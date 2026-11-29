@@ -9,11 +9,18 @@ export function sirenGain(dist: number, stars: number) {
   return 0.05 * Math.max(0, 1 - dist / 140);
 }
 
+/** Rotorlautstärke des Polizeihubschraubers aus dem waagerechten Abstand (hörbar bis etwa 280 m). */
+export function heliGain(dist: number) {
+  if (!Number.isFinite(dist)) return 0;
+  return 0.16 * Math.max(0, 1 - dist / 280) ** 1.4;
+}
+
 export class Sfx {
   private ctx: AudioContext | null = null;
   private master!: GainNode;
   private engine!: { osc: OscillatorNode; gain: GainNode };
   private siren!: { gain: GainNode };
+  private heli!: { gain: GainNode };
 
   /** Beim ersten Tastendruck/Klick aufrufen (Browser-Audio-Regel). */
   unlock() {
@@ -46,6 +53,20 @@ export class Sfx {
     so.start();
     lfo.start();
     this.siren = { gain: sg };
+
+    // Hubschrauber: tiefes Wummern (Sägezahn, tiefpassgefiltert), im Takt der Rotorblätter (11 Hz) pulsierend, dazu Turbinenrauschen
+    const ho = ctx.createOscillator(), hlp = ctx.createBiquadFilter(), hAm = ctx.createGain(), hLfo = ctx.createOscillator(), hLfoG = ctx.createGain(), hg = ctx.createGain();
+    ho.type = 'sawtooth'; ho.frequency.value = 46;
+    hlp.type = 'lowpass'; hlp.frequency.value = 220;
+    hAm.gain.value = 0.55; hLfo.frequency.value = 11; hLfoG.gain.value = 0.45;
+    hLfo.connect(hLfoG).connect(hAm.gain);
+    hg.gain.value = 0;
+    ho.connect(hlp).connect(hAm).connect(hg).connect(this.master);
+    const tur = ctx.createOscillator(), tg = ctx.createGain();
+    tur.type = 'triangle'; tur.frequency.value = 410; tg.gain.value = 0.05;
+    tur.connect(tg).connect(hg);
+    ho.start(); hLfo.start(); tur.start();
+    this.heli = { gain: hg };
   }
 
   get ready() { return !!this.ctx; }
@@ -54,12 +75,13 @@ export class Sfx {
   pause() { void this.ctx?.suspend(); }
   resume() { void this.ctx?.resume(); }
 
-  update(driving: boolean, speedRatio: number, throttle: number, copDist: number, stars: number) {
+  update(driving: boolean, speedRatio: number, throttle: number, copDist: number, stars: number, heliDist = Infinity) {
     if (!this.ctx) return;
     const t = this.ctx.currentTime;
     this.engine.osc.frequency.setTargetAtTime(engineFreq(speedRatio), t, 0.08);
     this.engine.gain.gain.setTargetAtTime(driving ? 0.05 + 0.07 * Math.abs(throttle) : 0, t, 0.1);
     this.siren.gain.gain.setTargetAtTime(sirenGain(copDist, stars), t, 0.15);
+    this.heli.gain.gain.setTargetAtTime(heliGain(heliDist), t, 0.3);
   }
 
   private noise(dur: number, vol: number, freq: number, type: BiquadFilterType) {

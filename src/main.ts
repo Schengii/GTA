@@ -1197,7 +1197,7 @@ function updateGameplay(dt: number) {
     }
   }
   const throttle = driving ? (keys.has('KeyW') ? 1 : 0) - (keys.has('KeyS') ? 1 : 0) : 0;
-  sfx.update(!!driving, driving ? Math.abs(driving.forwardSpeed) / driving.spec.maxSpeed : 0, throttle, police.nearest(px, pz), wanted.stars);
+  sfx.update(!!driving, driving ? Math.abs(driving.forwardSpeed) / driving.spec.maxSpeed : 0, throttle, police.nearest(px, pz), wanted.stars, police.heli ? police.heli.distTo(px, pz) : Infinity);
   particles.update(dt);
 
   police.update(dt, wanted.stars, driving ? driving.x : px, driving ? driving.z : pz, driving ? driving.speed : 0, city, driving && driving.speed > 6 ? { x: driving.vx, z: driving.vz } : undefined);

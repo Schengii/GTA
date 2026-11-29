@@ -168,7 +168,7 @@ describe('Speichern', () => {
   });
 });
 
-import { engineFreq, sirenGain } from '../audio/sfx';
+import { engineFreq, heliGain, sirenGain } from '../audio/sfx';
 describe('Sound-Hilfen', () => {
   it('Motorfrequenz steigt mit dem Tempo und bleibt begrenzt', () => {
     expect(engineFreq(0)).toBeLessThan(engineFreq(0.5));
@@ -477,5 +477,14 @@ describe('Waffenladen: Waffen und Munition', () => {
     expect(buyItem('gun', 2, { stats: ctx.stats, repair: ctx.repair, recolor: ctx.recolor }).ok).toBe(false);
     expect(buyItem('gun', 0, ctx).ok).toBe(true);
     expect(buyItem('gun', 1, ctx).ok).toBe(true);
+  });
+});
+
+describe('Hubschrauber-Ton', () => {
+  it('leise in der Ferne, lauter in der Nähe, ohne Hubschrauber stumm', () => {
+    expect(heliGain(Infinity)).toBe(0);
+    expect(heliGain(400)).toBe(0);
+    expect(heliGain(20)).toBeGreaterThan(heliGain(150));
+    expect(heliGain(150)).toBeGreaterThan(0);
   });
 });
