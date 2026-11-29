@@ -89,3 +89,16 @@ describe('Missionen', () => {
     expect(mm.phase).toBe('offer');
   });
 });
+
+import { Weather } from '../render/weather';
+describe('Wetter', () => {
+  it('Regen nähert sich dem Ziel und bleibt in 0..1', () => {
+    const w = new Weather(() => 0.9);
+    w.toggle();
+    for (let i = 0; i < 100; i++) { w.update(1); expect(w.rain).toBeGreaterThanOrEqual(0); expect(w.rain).toBeLessThanOrEqual(1); }
+    expect(w.rain).toBeGreaterThan(0.9);
+    w.toggle();
+    for (let i = 0; i < 100; i++) w.update(0.5);
+    expect(w.rain).toBeLessThan(0.1);
+  });
+});

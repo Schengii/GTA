@@ -9,6 +9,7 @@ import { patchAsphaltMaterial } from './render/materials';
 import { signalState } from './traffic/signals';
 import { PlayerStats } from './gameplay/health';
 import { Wanted } from './gameplay/wanted';
+import { Rain, Weather, overcast } from './render/weather';
 import { MissionManager } from './gameplay/missions';
 import { PoliceManager } from './npc/police';
 import { Clouds, HORIZON_COLOR, createSky, createStars } from './render/sky';
@@ -29,7 +30,8 @@ document.body.appendChild(renderer.domElement);
 
 const scene = new THREE.Scene();
 scene.background = new THREE.Color(HORIZON_COLOR);
-scene.fog = new THREE.Fog(HORIZON_COLOR, 130, 340);
+const fog = new THREE.Fog(HORIZON_COLOR, 130, 340);
+scene.fog = fog;
 
 const camera = new THREE.PerspectiveCamera(65, innerWidth / innerHeight, 0.1, 450);
 
@@ -37,6 +39,9 @@ const sky = createSky();
 const clouds = new Clouds();
 const stars = createStars();
 scene.add(sky, clouds.group, stars);
+const weather = new Weather();
+const rain = new Rain();
+scene.add(rain.lines);
 let timeOfDay = 0.4; // Vormittag; ein Tag dauert 10 Minuten
 const DAY_SECONDS = 600;
 
@@ -328,17 +333,21 @@ const skyUniforms = (sky.material as THREE.ShaderMaterial).uniforms;
 const clockEl = document.getElementById('clock')!;
 function applyAtmosphere() {
   const a = atmosphereAt(timeOfDay);
-  skyUniforms.top.value.copy(a.top);
-  skyUniforms.mid.value.copy(a.mid);
-  skyUniforms.horizon.value.copy(a.horizon);
-  (scene.background as THREE.Color).copy(a.horizon);
-  scene.fog!.color.copy(a.horizon);
+  const r = weather.rain, bright = Math.max(0.12, 1 - a.night * 0.88);
+  skyUniforms.top.value.copy(overcast(a.top, r, bright * 0.8));
+  skyUniforms.mid.value.copy(overcast(a.mid, r, bright));
+  skyUniforms.horizon.value.copy(overcast(a.horizon, r, bright));
+  (scene.background as THREE.Color).copy(skyUniforms.horizon.value);
+  fog.color.copy(skyUniforms.horizon.value);
+  fog.near = 130 - 90 * r;
+  fog.far = 340 - 170 * r;
   sun.color.copy(a.sun);
-  sun.intensity = a.sunIntensity;
-  hemi.intensity = a.hemiIntensity;
+  sun.intensity = a.sunIntensity * (1 - 0.65 * r);
+  hemi.intensity = a.hemiIntensity * (1 - 0.2 * r);
   nightUniform.value = a.night;
   (stars.material as THREE.PointsMaterial).opacity = Math.max(0, a.night * 1.2 - 0.2);
   clouds.mat.color.copy(a.horizon).lerp(new THREE.Color(0xffffff), 1 - a.night * 0.85);
+  overcast(clouds.mat.color, r, bright * 0.9);
   stars.position.copy(camera.position);
   clockEl.textContent = formatClock(timeOfDay);
 }
@@ -371,6 +380,9 @@ function update(dt: number) {
   speedEl.textContent = driving ? `${Math.round(Math.abs(driving.forwardSpeed) * 3.6)} km/h` : '';
   city.update(player.position.x, player.position.z);
   ground.position.set(player.position.x, 0, player.position.z);
+  weather.update(dt);
+  if (pressed.has('KeyR')) weather.toggle();
+  rain.update(dt, weather.rain, camera.position.x, camera.position.y, camera.position.z);
   timeOfDay = (timeOfDay + dt / DAY_SECONDS) % 1;
   if (pressed.has('KeyT')) timeOfDay = (timeOfDay + 1 / 24) % 1;
   applyAtmosphere();
@@ -385,7 +397,7 @@ function update(dt: number) {
 }
 
 if (import.meta.env.DEV) {
-  (window as unknown as Record<string, unknown>).__game = { missions, setTime: (t: number) => { timeOfDay = t; }, stats, wanted, police, player, vehicles, traffic, pedestrians, city, scene, renderer, step: update, getDriving: () => driving };
+  (window as unknown as Record<string, unknown>).__game = { weather, missions, setTime: (t: number) => { timeOfDay = t; }, stats, wanted, police, player, vehicles, traffic, pedestrians, city, scene, renderer, step: update, getDriving: () => driving };
 }
 
 renderer.setAnimationLoop(() => {
