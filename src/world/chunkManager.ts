@@ -3,6 +3,7 @@ import { BLOCK, CHUNK_SIZE, SIDEWALK_H, generateChunk, type Box, type ChunkData,
 import { rayAabb, rayCylinder, type Ray } from '../combat/hitbox';
 import { patchBuildingMaterial, patchGrassMaterial, patchSidewalkMaterial } from '../render/materials';
 import type { Axis, Light } from '../traffic/signals';
+import { buildLabelMeshes } from '../render/labels';
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 
 const unitBox = new THREE.BoxGeometry(1, 1, 1).translate(0, 0.5, 0);
@@ -256,6 +257,9 @@ function buildChunk(data: ChunkData): LoadedChunk {
   });
   add(pm2);
 
+  // Straßenschilder, Hausnummern, Plakate
+  if (data.labels.length) for (const m of buildLabelMeshes(data.labels)) add(m);
+
   return { group, boxes: data.buildings, meshes, lens, lensAxes, shops: data.shops, busStops: data.busStops, towers: data.towers, colliders: data.colliders };
 }
 
@@ -322,7 +326,7 @@ export class ChunkManager {
     for (const [key, c] of this.chunks) {
       if (wanted.has(key)) continue;
       this.scene.remove(c.group);
-      c.meshes.forEach((m) => m.dispose());
+      c.meshes.forEach((m) => { m.dispose(); if (m.geometry.getAttribute('aRect')) m.geometry.dispose(); });
       this.chunks.delete(key);
     }
     todo.slice(0, maxBuildsPerFrame).forEach(([cx, cz]) => {

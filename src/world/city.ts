@@ -1,5 +1,7 @@
 import { hashCoords, makeRng } from './rng';
 import { nodeKind, segment, ROAD_WIDTH } from './network';
+import { districtAt, streetName, type District } from './names';
+import type { Label } from '../render/labels';
 
 /** Ein Block (bebaubare Fläche) ist BLOCK breit, dazwischen liegt eine Straße der Breite ROAD. */
 export const BLOCK = 48;
@@ -43,6 +45,8 @@ export interface ChunkData {
   busStops: { x: number; z: number; dx: number; dz: number }[];
   /** Runde Hindernisse (Laternen, Ampelmasten, Baumstämme, Hydranten, Mülleimer, Haltestellenpfosten): Kreis r, Höhe h über dem Gehweg. */
   colliders: Collider[];
+  /** Straßenschilder, Hausnummern und Plakate (Texte, siehe render/labels.ts). */
+  labels: Label[];
 }
 
 export interface Collider { x: number; z: number; r: number; h: number }
@@ -53,6 +57,16 @@ const PALETTE = [0xc9c3b8, 0xa9b4c2, 0xb8a99a, 0x9fa8a0, 0xd2c6a5, 0x8e99a8, 0xb
 const darken = (c: number, f: number) => (Math.round(((c >> 16) & 255) * f) << 16) | (Math.round(((c >> 8) & 255) * f) << 8) | Math.round((c & 255) * f);
 const GABLE_COLORS = [0x9b4a34, 0x7a3b2b, 0x4f5660, 0x6b5a4a, 0x8a5a3c];
 const AWNING_COLORS = [0xc03a2b, 0x2b6cb0, 0x2f855a, 0xd69e2e, 0x6b46c1, 0xdd6b20];
+/** Bezirksstil: Höhenfaktor, zusätzliche Parkwahrscheinlichkeit, Farbpalette (8 Farben). */
+const DISTRICT_STYLE: Record<District, { h: number; park: number; palette: number[] }> = {
+  Zentrum: { h: 1.6, park: -0.06, palette: [0xa9b4c2, 0x8e99a8, 0xb7c0cc, 0x9aa7b8, 0xc4ccd6, 0x8793a3, 0xaab6c4, 0xd0d6de] },
+  Altstadt: { h: 0.75, park: 0, palette: [0xd9c7a0, 0xcdb48a, 0xe0d2b0, 0xb99b78, 0xd8b896, 0xc9a77c, 0xe4d9bd, 0xbf9f80] },
+  Hafenviertel: { h: 0.6, park: -0.1, palette: [0x7f8c96, 0x8a7d6e, 0x6f7d88, 0x9a8c7c, 0x76838d, 0x857868, 0x93a0a8, 0x7a6f64] },
+  Wohnviertel: { h: 0.5, park: 0.04, palette: [0xe0cfc0, 0xd6b8a8, 0xc9d3b8, 0xe6dcc0, 0xbfcad8, 0xe0c0b0, 0xd2d8c0, 0xeadccf] },
+  Industriegebiet: { h: 0.55, park: -0.12, palette: [0x8a8a86, 0x777b7e, 0x9a9488, 0x6f7274, 0x88857d, 0x7d8082, 0x959187, 0x727578] },
+  Parkviertel: { h: 0.55, park: 0.2, palette: [0xcfd6c0, 0xc0ccb0, 0xddd8c0, 0xb8c4a8, 0xd0d8c8, 0xc8cfb8, 0xe2dcc8, 0xbfc9b4] },
+};
+const BANNERS = ['BURGER', 'KONZERT HEUTE', 'ZIRKUS', 'BILLIG TANKEN', 'AUTOHAUS NEUSTADT', 'FRISCH & GUT', 'DISCO NIGHT', 'WAFFEN & JAGD', '2 FÜR 1', 'KINO', 'HOTEL', 'PIZZA', 'FRISEUR', 'APOTHEKE', 'BÄCKEREI', 'TATTOO'];
 const DIRS4: [number, number][] = [[1, 0], [-1, 0], [0, 1], [0, -1]];
 
 export const mod = (a: number, n: number) => ((a % n) + n) % n;
@@ -71,10 +85,60 @@ function density(i: number, j: number): number {
   return 0.5 + 0.5 * Math.sin(i * 0.37 + 1.1) * Math.cos(j * 0.31 + 0.4);
 }
 
+type Snapshot = Record<string, number>;
+const LOT_LISTS = ['buildings', 'towers', 'trims', 'gables', 'antennas', 'shops', 'roofs', 'awnings', 'labels'] as const;
+/** Merkt die Längen der Listen, damit ein Grundstück nachträglich geleert werden kann (Baustelle). */
+function snapshot(data: ChunkData): Snapshot {
+  const s: Snapshot = {};
+  for (const k of LOT_LISTS) s[k] = data[k].length;
+  return s;
+}
+function restore(data: ChunkData, s: Snapshot) {
+  for (const k of LOT_LISTS) (data[k] as unknown[]).length = s[k];
+}
+
+/** Baustelle auf einem Grundstück: Zaun mit Warnfarben, Rohbau-Stützen, Kran, Container, Leitkegel. */
+function addConstructionSite(data: ChunkData, cx: number, cz: number, size: number, i: number, j: number) {
+  const H = SIDEWALK_H, half = size / 2;
+  const P = (x: number, y: number, z: number, w: number, h: number, d: number, color: number) => data.props.push({ x, y, z, w, h, d, color });
+  P(cx, H, cz, size, 0.05, size, 0x6b6258); // aufgewühlter Boden
+  // Zaun (Südseite bleibt als Einfahrt offen), abwechselnd gelb/schwarz
+  const seg = 2;
+  for (let t = -half + seg / 2; t < half; t += seg) {
+    const c = Math.round((t + half) / seg) % 2 ? 0xf2c200 : 0x24262a;
+    P(cx + t, H, cz - half, seg, 1.5, 0.1, c); data.colliders.push({ x: cx + t, z: cz - half, r: 0.9, h: 1.5 });
+    P(cx - half, H, cz + t, 0.1, 1.5, seg, c); data.colliders.push({ x: cx - half, z: cz + t, r: 0.9, h: 1.5 });
+    P(cx + half, H, cz + t, 0.1, 1.5, seg, c); data.colliders.push({ x: cx + half, z: cz + t, r: 0.9, h: 1.5 });
+    if (Math.abs(t) > 3) { P(cx + t, H, cz + half, seg, 1.5, 0.1, c); data.colliders.push({ x: cx + t, z: cz + half, r: 0.9, h: 1.5 }); }
+  }
+  // Rohbau: vier Stützen und zwei Decken
+  for (const [sx, sz] of [[-4, -4], [4, -4], [-4, 4], [4, 4]]) {
+    P(cx + sx, H, cz + sz - 1, 0.6, 7.5, 0.6, 0x9b9a95); data.colliders.push({ x: cx + sx, z: cz + sz - 1, r: 0.4, h: 7.5 });
+  }
+  P(cx, H + 3.4, cz - 1, 9.4, 0.4, 9.4, 0x8d8c88);
+  P(cx, H + 7.1, cz - 1, 9.4, 0.4, 9.4, 0x8d8c88);
+  // Kran: Turm, Ausleger, Gegengewicht, Kabine
+  const kx = cx + half - 2.2, kz = cz - half + 2.2;
+  P(kx, H, kz, 0.9, 24, 0.9, 0xe8b300); data.colliders.push({ x: kx, z: kz, r: 0.6, h: 24 });
+  P(kx - 6, H + 24, kz, 17, 0.7, 0.7, 0xe8b300);
+  P(kx + 3.2, H + 22.8, kz, 2.2, 1.3, 1.3, 0x555a60);
+  P(kx, H + 24.7, kz, 1.4, 1.5, 1.6, 0x3d4a57);
+  P(kx - 11, H + 18, kz, 0.06, 6.2, 0.06, 0x222222); // Seil
+  P(kx - 11, H + 17.6, kz, 0.9, 0.5, 0.9, 0xc0392b); // Last
+  // Container und Material
+  const cc = [0xb03a2e, 0x1f618d, 0x1e8449, 0xca6f1e][hashCoords(i, j, 557) % 4];
+  P(cx - half + 3.6, H, cz + half - 2.4, 6, 2.6, 2.4, cc);
+  P(cx - half + 3.6, H + 2.6, cz + half - 2.4, 6, 2.6, 2.4, [0xca6f1e, 0x1e8449, 0xb03a2e, 0x1f618d][hashCoords(i, j, 558) % 4]);
+  for (const k of [1.6, 3.6, 5.6]) data.colliders.push({ x: cx - half + k, z: cz + half - 2.4, r: 0.9, h: 5 });
+  P(cx + 5, H, cz + 5.5, 2.4, 1.0, 1.4, 0x8a8f95); // Rohre / Material
+  // Leitkegel vor der Einfahrt
+  for (let k = -2; k <= 2; k += 2) P(cx + k * 2.5, H, cz + half + 1.2, 0.35, 0.6, 0.35, 0xe5671c);
+}
+
 export function generateChunk(cx: number, cz: number): ChunkData {
   const data: ChunkData = {
     cx, cz, buildings: [], towers: [], blocks: [], lamps: [], trees: [], dashes: [], roofs: [],
-    crosswalks: [], awnings: [], signals: [], trims: [], gables: [], antennas: [], shops: [], props: [], busStops: [], colliders: [],
+    crosswalks: [], awnings: [], signals: [], trims: [], gables: [], antennas: [], shops: [], props: [], busStops: [], colliders: [], labels: [],
   };
   const rng = makeRng(hashCoords(cx, cz));
   // Eigener Zufallsstrom für Zierrat: ändert die bestehende Stadtanordnung nicht
@@ -87,8 +151,18 @@ export function generateChunk(cx: number, cz: number): ChunkData {
       const j = cz * CHUNK_CELLS + b;
       const bx = i * CELL;
       const bz = j * CELL;
-      const park = rng() < 0.14;
+      const district = districtAt(bx + BLOCK / 2, bz + BLOCK / 2), DS = DISTRICT_STYLE[district];
+      const park = rng() < 0.14 + DS.park;
       data.blocks.push({ x: bx + BLOCK / 2, z: bz + BLOCK / 2, park });
+
+      // Straßenschilder: Mast an der Ecke zur Kreuzung (i, j) mit den Namen beider Straßen
+      {
+        const sx = bx + BLOCK - 0.7, sz = bz + BLOCK - 0.7;
+        data.props.push({ x: sx, y: SIDEWALK_H, z: sz, w: 0.1, h: 3.3, d: 0.1, color: 0x6a7077 });
+        data.colliders.push({ x: sx, z: sz, r: 0.12, h: 3.3 });
+        data.labels.push({ x: sx - 0.9, y: SIDEWALK_H + 3.1, z: sz, ry: 0, w: 1.8, h: 0.26, text: streetName('x', j), style: 'street' });
+        data.labels.push({ x: sx, y: SIDEWALK_H + 2.75, z: sz - 0.9, ry: Math.PI / 2, w: 1.8, h: 0.26, text: streetName('z', i), style: 'street' });
+      }
 
       // Zebrastreifen an den Fußgängerüberwegen (Linien der Gehweg-Knoten, siehe npc/pedGraph.ts)
       // (nicht über gesperrte Abschnitte)
@@ -126,18 +200,35 @@ export function generateChunk(cx: number, cz: number): ChunkData {
       const dens = density(i, j);
       for (let lx = 0; lx < 2; lx++) {
         for (let lz = 0; lz < 2; lz++) {
+          const siteLot = hashCoords(i, j, 555) % 100 < 7 && hashCoords(i, j, 556) % 4 === lx * 2 + lz && (Math.abs(i) > 1 || Math.abs(j) > 1);
+          const snap = siteLot ? snapshot(data) : null;
           const inset = 1.5 + rng() * 3;
           const w = lot - inset * 2 - rng() * 3;
           const dFull = lot - inset * 2 - rng() * 3;
-          const h = 6 + Math.pow(rng(), 1.8) * (14 + dens * 60);
+          const h = Math.max(4, (6 + Math.pow(rng(), 1.8) * (14 + dens * 60)) * DS.h);
           const bxc = bx + lx * lot + lot / 2, bzc0 = bz + lz * lot + lot / 2;
           // L-Form: Hauptbau nach hinten verkürzt, Seitenflügel in der freigewordenen Fläche (bleibt im Grundstück)
           const isL = h < 26 && drng() < 0.35;
           const lsign = drng() < 0.5 ? 1 : -1, wsx = drng() < 0.5 ? 1 : -1;
           const d = isL ? dFull * 0.55 : dFull;
           const bzc = isL ? bzc0 - lsign * dFull * 0.225 : bzc0;
-          const color = PALETTE[Math.floor(rng() * PALETTE.length)];
+          const color = DS.palette[Math.floor(rng() * DS.palette.length)];
           data.buildings.push({ x: bxc, z: bzc, w, d, h, color });
+          // Hausnummer (gerade/ungerade Straßenseite) und Werbetafel, nur aus Positions-Hashes (kein Zufallsstrom)
+          {
+            const hh = hashCoords(i * 2 + lx, j * 2 + lz, 31);
+            const faceX = (hh & 1) === 1;
+            const put = (x: number, y: number, z: number, ry: number, ww: number, hgt: number, text: string, style: Label['style']) => data.labels.push({ x, y, z, ry, w: ww, h: hgt, text, style });
+            const fx = (lx === 0 ? -1 : 1), fz = (lz === 0 ? -1 : 1);
+            const numFor = (along: number, slot: number, positive: boolean) => `${mod(along, 9) * 10 + slot * 4 + (positive ? 2 : 1)}`;
+            if (faceX) put(bxc + fx * (w / 2 + 0.04), SIDEWALK_H + 2.3, bzc + 1.5, fx > 0 ? Math.PI / 2 : -Math.PI / 2, 0.9, 0.11, numFor(j, lz, fx > 0), 'number');
+            else put(bxc + 1.5, SIDEWALK_H + 2.3, bzc + fz * (d / 2 + 0.04), fz > 0 ? 0 : Math.PI, 0.9, 0.11, numFor(i, lx, fz > 0), 'number');
+            if (!isL && h > 8 && hashCoords(i * 2 + lx, j * 2 + lz, 32) % 5 === 0) {
+              const text = BANNERS[hashCoords(i * 2 + lx, j * 2 + lz, 33) % BANNERS.length];
+              if (!faceX) put(bxc + fx * (w / 2 + 0.05), SIDEWALK_H + 5.2, bzc, fx > 0 ? Math.PI / 2 : -Math.PI / 2, Math.min(d * 0.7, 5), 0.62, text, 'poster');
+              else put(bxc, SIDEWALK_H + 5.2, bzc + fz * (d / 2 + 0.05), fz > 0 ? 0 : Math.PI, Math.min(w * 0.7, 5), 0.62, text, 'poster');
+            }
+          }
           if (isL) {
             const wd = dFull * 0.45 + 0.5, ww = w * 0.5, wh = Math.max(5, h * (0.45 + drng() * 0.25));
             const wx = bxc + wsx * w * 0.25, wz = bzc0 + lsign * (dFull * 0.275 - 0.25);
@@ -199,6 +290,7 @@ export function generateChunk(cx: number, cz: number): ChunkData {
             else if (face === 2) data.awnings.push({ x: bxc, z: bzc + d / 2 + 0.6, w: w * 0.75, d: 1.2, y, color: color2 });
             else data.awnings.push({ x: bxc, z: bzc - d / 2 - 0.6, w: w * 0.75, d: 1.2, y, color: color2 });
           }
+          if (snap) { restore(data, snap); addConstructionSite(data, bx + lx * lot + lot / 2, bz + lz * lot + lot / 2, lot - 3, i, j); }
         }
       }
     }
