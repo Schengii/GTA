@@ -4,6 +4,10 @@ import type { WeaponId } from '../combat/weapons';
 export interface ProgressData {
   kills: number;
   copKills: number;
+  /** Überfälle auf Passanten und Läden, verkaufte Autos. */
+  muggings: number;
+  holdups: number;
+  carsSold: number;
   deaths: number;
   busted: number;
   shots: number;
@@ -14,7 +18,7 @@ export interface ProgressData {
   pickups: number;
 }
 
-export const emptyProgress = (): ProgressData => ({ kills: 0, copKills: 0, deaths: 0, busted: 0, shots: 0, distance: 0, playSeconds: 0, pickups: 0 });
+export const emptyProgress = (): ProgressData => ({ kills: 0, copKills: 0, muggings: 0, holdups: 0, carsSold: 0, deaths: 0, busted: 0, shots: 0, distance: 0, playSeconds: 0, pickups: 0 });
 
 /** Liest gespeicherte Statistik streng; fehlende oder ungültige Felder werden 0. */
 export function parseProgress(raw: unknown): ProgressData {

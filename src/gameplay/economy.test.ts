@@ -1,0 +1,49 @@
+import { describe, expect, it } from 'vitest';
+import { carSellValue, muggingLoot, robberyLoot } from './shops';
+import { VEHICLE_SPECS } from '../vehicles/vehicle';
+import { parkedLook } from '../vehicles/parkedCars';
+import { generateChunk } from '../world/city';
+import { MissionManager } from './missions';
+
+describe('Autoankauf und Überfälle', () => {
+  it('Sportwagen bringt mehr als Limousine, Schaden senkt den Preis', () => {
+    const sedan = carSellValue(VEHICLE_SPECS.sedan, 100), sport = carSellValue(VEHICLE_SPECS.sport, 100);
+    expect(sport).toBeGreaterThan(sedan);
+    expect(carSellValue(VEHICLE_SPECS.sedan, 20)).toBeLessThan(sedan);
+    expect(carSellValue(VEHICLE_SPECS.sedan, 0)).toBeGreaterThanOrEqual(50);
+    expect(carSellValue(VEHICLE_SPECS.bike, 100)).toBeLessThan(sedan);
+  });
+  it('Beute liegt in der Spanne der Geschäftsart', () => {
+    for (const k of ['food', 'gun', 'garage', 'dealer'] as const) expect(robberyLoot(k, 1)).toBeGreaterThan(robberyLoot(k, 0));
+    expect(robberyLoot('dealer', 0)).toBeGreaterThan(robberyLoot('food', 1));
+    expect(muggingLoot(0)).toBeGreaterThanOrEqual(15);
+    expect(muggingLoot(1)).toBeLessThanOrEqual(180);
+  });
+});
+
+describe('Parkplätze', () => {
+  it('es gibt Stellplätze mit eindeutiger Kennung, und das Modell eines Platzes ist stabil', () => {
+    const ids = new Set<string>(); let total = 0;
+    for (let cx = -5; cx <= 5; cx++) for (let cz = -5; cz <= 5; cz++) for (const k of generateChunk(cx, cz).parking) { expect(ids.has(k.id)).toBe(false); ids.add(k.id); total++; expect(parkedLook(k.seed)).toEqual(parkedLook(k.seed)); }
+    expect(total).toBeGreaterThan(10);
+  });
+  it('mindestens eine Werkstatt kauft Autos an', () => {
+    let buys = 0, garages = 0;
+    for (let cx = -6; cx <= 6; cx++) for (let cz = -6; cz <= 6; cz++) for (const s of generateChunk(cx, cz).shops) if (s.kind === 'garage') { garages++; if (s.buys) buys++; }
+    expect(buys).toBeGreaterThan(0);
+    expect(buys).toBeLessThanOrEqual(garages);
+  });
+});
+
+describe('Missionen: Checkpoints', () => {
+  it('remaining listet nur die laufende Mission ab dem aktuellen Ziel', () => {
+    const m = new MissionManager(() => 0.5);
+    expect(m.remaining).toEqual([]);
+    m.offerNear(0, 0);
+    m.update(0.1, m.offer.x, m.offer.z, true);
+    expect(m.phase).toBe('active');
+    const all = m.remaining.length;
+    expect(all).toBeGreaterThan(0);
+    expect(m.remaining[0]).toEqual(m.target);
+  });
+});

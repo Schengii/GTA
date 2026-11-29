@@ -71,6 +71,7 @@ interface LoadedChunk {
   lens: THREE.InstancedMesh;
   lensAxes: Axis[];
   shops: ChunkData['shops'];
+  parking: ChunkData['parking'];
   busStops: ChunkData['busStops'];
   towers: ChunkData['towers'];
   colliders: Collider[];
@@ -322,7 +323,7 @@ function buildChunk(data: ChunkData): LoadedChunk {
   // Straßenschilder, Hausnummern, Plakate
   if (data.labels.length) for (const m of buildLabelMeshes(data.labels)) add(m);
 
-  return { group, boxes: data.buildings, meshes, extras, lens, lensAxes, shops: data.shops, busStops: data.busStops, towers: data.towers, colliders: data.colliders };
+  return { group, boxes: data.buildings, meshes, extras, lens, lensAxes, shops: data.shops, parking: data.parking, busStops: data.busStops, towers: data.towers, colliders: data.colliders };
 }
 
 /** Lädt Chunks rund um den Spieler und entlädt entfernte. */
@@ -354,6 +355,13 @@ export class ChunkManager {
   }
 
   /** Geladene Bushaltestellen im Umkreis r. */
+  /** Stellplätze abgestellter Autos im Umkreis r (Weltkoordinaten). */
+  parkingNear(x: number, z: number, r: number) {
+    const out: ChunkData['parking'] = [];
+    for (const c of this.chunks.values()) for (const k of c.parking) if (Math.hypot(k.x - x, k.z - z) < r) out.push(k);
+    return out;
+  }
+
   busStopsNear(x: number, z: number, r: number) {
     const out: ChunkData['busStops'] = [];
     for (const c of this.chunks.values()) for (const b of c.busStops) if (Math.hypot(b.x - x, b.z - z) < r) out.push(b);

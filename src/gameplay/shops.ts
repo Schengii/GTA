@@ -135,3 +135,23 @@ export function buy(kind: ShopKind, index: number, ctx: ShopCtx): BuyResult {
   pay();
   return { ok: true, msg: 'Neue Farbe, neuer Look.' };
 }
+
+/** Ankaufpreis einer Werkstatt für ein fremdes Auto: wächst mit Tempo und Beschleunigung, sinkt mit Schaden (Hehlerabschlag inklusive). */
+export function carSellValue(spec: { maxSpeed: number; accel: number; kind?: string }, hp: number): number {
+  const base = spec.maxSpeed * spec.maxSpeed * 1.1 + spec.accel * 60;
+  const kind = spec.kind === 'bike' ? 0.5 : spec.kind === 'bus' ? 0.8 : 1;
+  const raw = base * kind * (0.35 + 0.65 * Math.max(0, Math.min(100, hp)) / 100);
+  return Math.max(50, Math.round(raw / 10) * 10);
+}
+
+/** Beute eines Ladenüberfalls je Geschäftsart (Spanne), `r` in 0..1. */
+export function robberyLoot(kind: ShopKind, r: number): number {
+  const range: Record<ShopKind, [number, number]> = { food: [120, 380], gun: [300, 800], garage: [200, 550], dealer: [500, 1500], home: [0, 0] };
+  const [a, b] = range[kind];
+  return Math.round((a + (b - a) * r) / 10) * 10;
+}
+
+/** Beute eines überfallenen Passanten (meist wenig, manchmal viel). */
+export function muggingLoot(r: number): number {
+  return Math.round((15 + r * r * 160) / 5) * 5;
+}

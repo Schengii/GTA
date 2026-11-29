@@ -1,7 +1,7 @@
 # Handoff – Eigenes GTA (Three.js + TypeScript, Vite)
 
 ## Ziel
-GTA-inspiriertes Open-World-Spiel im Browser, Low-Poly, Einzelspieler. Start `npm run dev`, Tests `npm test` (216 grün), Build `npm run build`. Repo: github.com/Schengii/GTA (main, lokal weit vor origin).
+GTA-inspiriertes Open-World-Spiel im Browser, Low-Poly, Einzelspieler. Start `npm run dev`, Tests `npm test` (221 grün), Build `npm run build`. Repo: github.com/Schengii/GTA (main, lokal weit vor origin).
 
 ## Erledigt
 - Basis: Stadt, Verkehr, Passanten, Wetter, Tag/Nacht, Radio, Story (7 Kapitel), Nebenaufträge, Läden mit Innenräumen, Kampf und Waffen.
@@ -16,6 +16,9 @@ GTA-inspiriertes Open-World-Spiel im Browser, Low-Poly, Einzelspieler. Start `np
 - Schilder und Geschäfte grafisch: `render/labels.ts` hat drei Atlanten (breit, quadratisch, Geschäft) mit Verkehrszeichen (`speed`, `work`, `closed`, `police`, `warn`) und Leuchtschildern je Geschäftsart (`shopfood/gun/garage/dealer`). `decorateShops` in `city.ts` stellt je Art Dinge vor die Tür (Burger und Markise, Sandsäcke und Gitter, Rolltor und Reifen, Glasfront, Wimpel und Ausstellungswagen). Tempo-30/50-Schilder an Stadtblöcken, Tempo 100 an Landstraßen, Tempo 60 und Warnschild vor dem Tunnel, Baustellen mit Absperrschranken, Warnleuchten, Baustellen- und Tempo-30-Schild, gesperrte Straßen und Sackgassen mit gestreifter Schranke und Verbotsschild. Polizei-Sperren (`npc/roadblockDecor.ts`): Absperrgitter, Kegel-Trichter, Fackeln, Stopp-Schilder, Warndreieck. Im Browser geprüft.
 - Innenräume passend zur Außenansicht (`world/interior.ts`): Burger-Bude mit Karoboden, Theke, Küche, Menütafeln, Sitzecken; Waffenladen mit Waffenwand, Glastheke, Zielscheiben, Gewehrständer, Neon; Werkstatt mit Hebebühne und Wagen, Werkzeugwand, Reifenregal, Ölfässern, Rolltor; Autohaus mit Schachbrettboden, Pflanzen und Deckenstrahlern. Im Browser geprüft.
 - Möbelkollision in Innenräumen: `interiorBoxes(kind)` und `pushOutOfBoxes` in `world/interior.ts` (achsenparallele Körper, vor dem Tresen), in `main.ts` nach `clampToRoom` angewendet; hinter dem Tresen kommt man weiter nicht (Regel `CLERK_Z + 2.4`).
+- Karte und Missionen: Minikarte größer (250 px, 170 m Reichweite); bei laufender Mission (Story, Nebenauftrag, Zufallsmission, Taxi) zeigt sie nur deren Ziele (bei Rennen alle noch offenen Checkpoints, `MissionManager.remaining`), keine Läden und keine Startmarker/Story-Zeile anderer Aufträge.
+- Überfälle: Passanten (Schusswaffe, G zielen, E; `PedestrianManager.rob`, `muggingLoot`) und Läden (im Laden zielen, H; `robberyLoot`, Kasse 8 min leer, 2 Sterne); Statistik zählt `muggings`/`holdups`.
+- Parkplätze und Parkhäuser (`addParkingLot` in `city.ts`, `ChunkData.parking`): abgestellte, unbenutzte Autos (`vehicles/parkedCars.ts`, höchstens 22), werden bei Berührung normale Fahrzeuge. Autoankauf: zwei von drei Werkstätten (`shops[].buys`, Schild „Autoankauf“) kaufen fremde Autos (E im Auto, `carSellValue`; nicht bei Fahndung, nicht eigene oder Story-Wagen), Statistik `carsSold`. Alles im Browser geprüft.
 - Immobilien (`gameplay/home.ts`): Zuhause von Anfang an, Penthouse/Loft/Villa kaufbar, Miete (2 %/Spieltag), eigenes Lager je Immobilie, Respawn-Punkt, Kleiderschrank.
 
 ## Entscheidungen

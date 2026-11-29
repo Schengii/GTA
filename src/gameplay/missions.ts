@@ -68,6 +68,9 @@ export class MissionManager {
     return this.def ? this.def.steps[this.step] : null;
   }
 
+  /** Noch ausstehende Checkpoints der laufenden Mission (erster = aktuelles Ziel), sonst leer. */
+  get remaining(): Step[] { return this.phase === 'active' && this.def ? this.def.steps.slice(this.step) : []; }
+
   fail(): MissionEvent | null {
     if (this.phase !== 'active') return null;
     this.def = null;

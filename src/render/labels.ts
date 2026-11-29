@@ -7,7 +7,7 @@ import { nightUniform } from './daynight';
  * Jede Zelle wird beim ersten Gebrauch gezeichnet; je Atlas und Leuchtart ein Draw-Call pro Chunk.
  */
 export type ShopStyle = 'shopfood' | 'shopgun' | 'shopgarage' | 'shopdealer';
-export type LabelStyle = 'street' | 'number' | 'poster' | 'speed' | 'work' | 'closed' | 'police' | 'warn' | ShopStyle;
+export type LabelStyle = 'street' | 'number' | 'poster' | 'speed' | 'work' | 'closed' | 'police' | 'warn' | 'parking' | ShopStyle;
 export interface Label { x: number; y: number; z: number; /** Blickrichtung der Vorderseite (Normale = sin, cos) */ ry: number; w: number; h: number; text: string; style: LabelStyle }
 
 type AtlasName = 'wide' | 'sq' | 'shop';
@@ -55,6 +55,10 @@ function drawSquare(c: Ctx, style: LabelStyle, text: string, x: number, y: numbe
     c.beginPath(); c.arc(cx, cy, 60, 0, Math.PI * 2); c.fillStyle = '#c4281c'; c.fill();
     c.beginPath(); c.arc(cx, cy, 44, 0, Math.PI * 2); c.fillStyle = '#fbfbf4'; c.fill();
     c.fillStyle = '#15171a'; c.font = `800 ${text.length > 2 ? 40 : 54}px sans-serif`; c.fillText(text, cx, cy + 3, 76);
+  } else if (style === 'parking') { // blaues Parkplatzschild mit weißem P
+    c.fillStyle = '#fbfbf4'; c.fillRect(x + 4, y + 4, 120, 120);
+    c.fillStyle = '#1f5fbf'; c.fillRect(x + 10, y + 10, 108, 108);
+    c.fillStyle = '#fbfbf4'; c.font = '800 88px sans-serif'; c.fillText('P', cx, cy + 5);
   } else if (style === 'closed') { // Einfahrt verboten: roter Kreis mit weißem Balken
     c.beginPath(); c.arc(cx, cy, 60, 0, Math.PI * 2); c.fillStyle = '#c4281c'; c.fill();
     c.fillStyle = '#fbfbf4'; c.fillRect(cx - 40, cy - 9, 80, 18);

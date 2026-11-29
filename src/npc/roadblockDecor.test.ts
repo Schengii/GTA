@@ -26,7 +26,7 @@ describe('Stadt: Schilder und Geschäfte', () => {
     let found = 0;
     for (let cx = -3; cx <= 3; cx++) for (let cz = -3; cz <= 3; cz++) {
       const d = generateChunk(cx, cz);
-      const shopLabels = d.labels.filter((l) => l.style.startsWith('shop'));
+      const shopLabels = d.labels.filter((l) => l.style.startsWith('shop') && l.text !== 'PARKHAUS');
       expect(shopLabels.length).toBe(d.shops.filter((s) => s.kind !== 'home').length);
       found += shopLabels.length;
     }

@@ -39,7 +39,9 @@ export interface ChunkData {
   /** Antennenmasten mit Warnleuchte auf Hochhäusern; y = Dachkante. */
   antennas: { x: number; z: number; y: number; h: number }[];
   /** Ladeneingänge: Türpunkt auf dem Gehweg, Fassadennormale (nx,nz), Art des Ladens. */
-  shops: { x: number; z: number; nx: number; nz: number; kind: 'food' | 'gun' | 'garage' | 'dealer' | 'home'; /** Immobilien-Schlüssel (kind 'home') */ prop?: string }[];
+  shops: { x: number; z: number; nx: number; nz: number; kind: 'food' | 'gun' | 'garage' | 'dealer' | 'home'; /** Immobilien-Schlüssel (kind 'home') */ prop?: string; /** Werkstatt mit Autoankauf */ buys?: boolean }[];
+  /** Parkplätze für abgestellte, unbenutzte Autos (Kennung, Ausrichtung, Zufallswert für Modell und Farbe). */
+  parking: { x: number; z: number; heading: number; id: string; seed: number }[];
   /** Ampelmasten: Position und Fahrtrichtung (dx,dz), für die der Mast gilt. */
   signals: { x: number; z: number; dx: number; dz: number }[];
   /** Straßenmöbel als Quader (Fahrbahnrand, Haltestellen, Hydranten, Mülleimer, Bänke); y = Unterkante. */
@@ -184,13 +186,14 @@ function decorateShops(data: ChunkData) {
   for (const s of data.shops) {
     if (s.kind === 'home') continue; // Immobilien haben ihr eigenes Aussehen
     const look = SHOP_LOOK[s.kind];
+    const signText = s.buys ? 'Autoankauf' : look.name;
     const tx = -s.nz, tz = s.nx, alongX = s.nx !== 0;
     // a = entlang der Fassade, b = von der Tür nach außen (die Wand liegt bei b = -1)
     const at = (a: number, b: number) => ({ x: s.x + tx * a + s.nx * b, z: s.z + tz * a + s.nz * b });
     const B = (a: number, b: number, y: number, wt: number, dn: number, h: number, color: number) => data.props.push({ ...at(a, b), y: H + y, w: alongX ? dn : wt, d: alongX ? wt : dn, h, color });
     const G = (a: number, b: number, y: number, wt: number, dn: number, h: number, color: number) => data.glows.push({ ...at(a, b), y: H + y, w: alongX ? dn : wt, d: alongX ? wt : dn, h, color });
     const C = (a: number, b: number, r: number, h: number) => data.colliders.push({ ...at(a, b), r, h });
-    data.labels.push({ x: s.x - s.nx * 0.8, z: s.z - s.nz * 0.8, y: H + 3.3, ry: Math.atan2(s.nx, s.nz), w: 3.2, h: 0.8, text: look.name, style: look.style });
+    data.labels.push({ x: s.x - s.nx * 0.8, z: s.z - s.nz * 0.8, y: H + 3.3, ry: Math.atan2(s.nx, s.nz), w: 3.2, h: 0.8, text: signText, style: look.style });
 
     if (s.kind === 'food') {
       for (let k = -3; k < 3; k++) { // gestreifte Markise mit Volant
@@ -231,10 +234,44 @@ function decorateShops(data: ChunkData) {
   }
 }
 
+
+/** Parkplatz (offen) oder Parkhaus (überdacht) auf einem Grundstück: Markierungen und Stellplätze für abgestellte Autos. */
+function addParkingLot(data: ChunkData, cx: number, cz: number, size: number, i: number, j: number, lx: number, lz: number) {
+  const H = SIDEWALK_H, half = size / 2, covered = hashCoords(i, j, 882) % 2 === 0;
+  const P = (x: number, y: number, z: number, w: number, h: number, d: number, color: number) => data.props.push({ x, y, z, w, h, d, color });
+  P(cx, H, cz, size, 0.04, size, 0x3a3c41); // Asphalt
+  const stalls = Math.floor((size - 2) / 2.6), x0 = cx - (stalls * 2.6) / 2;
+  for (const row of [-1, 1]) {
+    const rz = cz + row * 5.4;
+    for (let n = 0; n <= stalls; n++) P(x0 + n * 2.6, H + 0.04, rz, 0.1, 0.01, 5, 0xe8e8e0); // Trennlinien
+    P(cx, H + 0.04, rz + row * 2.5, stalls * 2.6, 0.01, 0.1, 0xe8e8e0); // hintere Linie
+    for (let n = 0; n < stalls; n++) {
+      const id = `${i},${j},${lx},${lz},${n},${row}`, seed = hashCoords(i * 31 + n, j * 17 + row, 884);
+      if (seed % 100 < 62) data.parking.push({ x: x0 + n * 2.6 + 1.3, z: rz, heading: row < 0 ? 0 : Math.PI, id, seed }); // Nase zur Fahrgasse
+    }
+  }
+  for (const sx of [-1, 1]) for (const sz of [-1, 1]) { // Bordsteine an den Ecken
+    P(cx + sx * (half - 0.4), H, cz + sz * (half - 0.4), 0.8, 0.12, 0.8, 0x8d8b84);
+  }
+  if (covered) { // Parkhaus: Dach auf Pfeilern, Leuchten und Schild
+    const roofY = H + 3.6;
+    P(cx, roofY, cz, size, 0.4, size, 0x8d8c88);
+    P(cx, roofY + 0.4, cz, size + 0.4, 0.5, size + 0.4, 0xc4281c); // rote Dachkante
+    for (const px of [-half + 0.4, 0, half - 0.4]) for (const pz of [-half + 0.4, 0, half - 0.4]) {
+      if (px === 0 && pz === 0) continue;
+      P(cx + px, H, cz + pz, 0.7, 3.6, 0.7, 0x9b9a95); data.colliders.push({ x: cx + px, z: cz + pz, r: 0.42, h: 3.6 });
+    }
+    for (const lx2 of [-4.5, 4.5]) data.glows.push({ x: cx + lx2, y: roofY - 0.05, z: cz, w: 1.8, h: 0.08, d: 0.3, color: 0xfff4d0 });
+    data.labels.push({ x: cx, y: roofY + 0.3, z: cz + half + 0.22, ry: 0, w: 4.4, h: 0.85, text: 'PARKHAUS', style: 'shopdealer' });
+  }
+  data.labels.push({ x: cx + half - 0.6, y: H + 2.4, z: cz + half + 0.3, ry: 0, w: 1.0, h: 1.0, text: 'P', style: 'parking' });
+  P(cx + half - 0.6, H, cz + half + 0.3, 0.1, 2.0, 0.1, 0x6a7077);
+}
+
 export function generateChunk(cx: number, cz: number): ChunkData {
   const data: ChunkData = {
     cx, cz, kind: 'city', buildings: [], towers: [], blocks: [], lamps: [], trees: [], dashes: [], roofs: [],
-    crosswalks: [], awnings: [], signals: [], trims: [], gables: [], antennas: [], shops: [], props: [], glows: [], busStops: [], colliders: [], labels: [],
+    crosswalks: [], awnings: [], signals: [], trims: [], gables: [], antennas: [], shops: [], parking: [], props: [], glows: [], busStops: [], colliders: [], labels: [],
   };
   if (!isCityChunk(cx, cz)) { data.kind = 'wild'; fillWild(data, cx, cz); return data; }
   const rng = makeRng(hashCoords(cx, cz));
@@ -310,7 +347,8 @@ export function generateChunk(cx: number, cz: number): ChunkData {
         for (let lz = 0; lz < 2; lz++) {
           const propId = PROPERTY_IDS.find((id) => { const p = PROPERTIES[id]; return p.i === i && p.j === j && p.lx === lx && p.lz === lz; });
           const siteLot = !propId && hashCoords(i, j, 555) % 100 < 7 && hashCoords(i, j, 556) % 4 === lx * 2 + lz && (Math.abs(i) > 1 || Math.abs(j) > 1);
-          const snap = siteLot || propId ? snapshot(data) : null;
+          const parkLot = !propId && !siteLot && hashCoords(i, j, 880) % 100 < 8 && hashCoords(i, j, 881) % 4 === lx * 2 + lz && (Math.abs(i) > 0 || Math.abs(j) > 0);
+          const snap = siteLot || propId || parkLot ? snapshot(data) : null;
           const inset = 1.5 + rng() * 3;
           const w = lot - inset * 2 - rng() * 3;
           const dFull = lot - inset * 2 - rng() * 3;
@@ -402,6 +440,7 @@ export function generateChunk(cx: number, cz: number): ChunkData {
           if (snap) {
             restore(data, snap);
             if (propId) addPropertyBuilding(data, propId);
+            else if (parkLot) addParkingLot(data, bx + lx * lot + lot / 2, bz + lz * lot + lot / 2, lot - 3, i, j, lx, lz);
             else addConstructionSite(data, bx + lx * lot + lot / 2, bz + lz * lot + lot / 2, lot - 3, i, j);
           }
         }
@@ -426,6 +465,7 @@ export function generateChunk(cx: number, cz: number): ChunkData {
   }
   // Ein Teil der Werkstätten wird deterministisch zum Autohaus (ohne den Zufallsstrom zu verändern)
   for (const s of data.shops) if (s.kind === 'garage' && hashCoords(Math.round(s.x), Math.round(s.z)) % 2 === 0) s.kind = 'dealer';
+  for (const s of data.shops) if (s.kind === 'garage' && hashCoords(Math.round(s.x), Math.round(s.z), 313) % 3 !== 0) s.buys = true; // zwei von drei Werkstätten kaufen fremde Autos an
   decorateShops(data);
   decorate(data, cx, cz);
   decorateRoads(data, cx, cz);

@@ -98,11 +98,11 @@ export class Minimap {
   private ctx: CanvasRenderingContext2D;
 
   /** `range`: sichtbare Weltmeter vom Zentrum bis zum Rand. */
-  constructor(private size = 170, private range = 150) {
+  constructor(private size = 250, private range = 170) {
     const dpr = Math.min(2, window.devicePixelRatio || 1);
     this.canvas.width = this.canvas.height = Math.round(size * dpr);
     Object.assign(this.canvas.style, {
-      position: 'fixed', left: '16px', bottom: '52px', width: `${size}px`, height: `${size}px`,
+      position: 'fixed', left: '14px', bottom: '46px', width: `${size}px`, height: `${size}px`,
       borderRadius: '50%', border: '3px solid #ffffffcc', boxShadow: '0 2px 10px #000a',
       pointerEvents: 'none', background: '#1d261d',
     });

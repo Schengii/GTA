@@ -27,6 +27,8 @@ export interface Ped {
   len: number;
   speed: number;
   panic: number;
+  /** Wurde schon überfallen (nur einmal beraubbar). */
+  robbed?: boolean;
   state: State;
   downT: number;
   x: number; z: number;
@@ -70,6 +72,13 @@ export class PedestrianManager {
     if (!p.angry && Math.random() < (opts.anger ?? 0.15)) { p.angry = true; p.panic = 0; }
     else if (!p.angry) p.panic = 6;
     return 'hit';
+  }
+
+  /** Überfall: der Passant gibt sein Geld ab und flieht. false, wenn er schon beraubt wurde oder nicht läuft. */
+  rob(p: Ped): boolean {
+    if (p.state !== 'walk' || p.robbed || p.angry) return false;
+    p.robbed = true; p.panic = 10; p.speed = Math.max(p.speed, 1.8);
+    return true;
   }
 
   /** Explosion: alle Fußgänger im Radius gehen zu Boden. Gibt die Zahl der Opfer zurück. */

@@ -14,6 +14,7 @@ import { PedestrianManager, type Ped } from './npc/pedestrians';
 import { TrafficManager } from './traffic/trafficManager';
 import { CountryTraffic } from './traffic/countryTraffic';
 import { Wildlife } from './world/wildlife';
+import { ParkedCars } from './vehicles/parkedCars';
 import { makeWaterMaterial, waterTime, wetUniform } from './render/materials';
 import { biomeAt, biomeSky, roadDistance, SEA_LEVEL, TUNNEL_X, TUNNEL_Z, WILD_ROAD_SPACING, ROAD_OFFSET, bridgeNear, riverCenter, PIER_X, PIER_Z, terrainHeight, tunnelFloorAt } from './world/terrain';
 import { signalState } from './traffic/signals';
@@ -26,7 +27,7 @@ import { Sfx } from './audio/sfx';
 import { Particles } from './render/particles';
 import { Radio } from './audio/radio';
 import { Rain, Weather, overcast } from './render/weather';
-import { SHOPS, buy, MAX_OWNED, type DealerVehicle, type ShopKind } from './gameplay/shops';
+import { SHOPS, buy, MAX_OWNED, type DealerVehicle, type ShopKind, carSellValue, robberyLoot, muggingLoot } from './gameplay/shops';
 import { freeParkingSpot } from './world/parking';
 import { INTERIOR_Y, ROOM, CLERK_Z, DOOR_Z, buildInterior, clampToRoom, pushOutOfBoxes, type Interior } from './world/interior';
 import { SIDE_CHAPTERS, StoryRunner, type Cmd, type Line } from './gameplay/story';
@@ -126,6 +127,7 @@ let driving: Vehicle | null = null;
 const traffic = new TrafficManager(scene, vehicles, 14);
 const countryTraffic = new CountryTraffic(scene, vehicles, 6);
 const wildlife = new Wildlife(scene, 9);
+const parkedCars = new ParkedCars(scene, vehicles, 22);
 const pedestrians = new PedestrianManager(scene, 40);
 
 const stats = new PlayerStats();
@@ -395,6 +397,26 @@ function updateOnFoot(dt: number) {
     if (forSale) { const r = buyProperty(home, stats, door.prop!); banner(r.msg.toUpperCase()); saveGame(); }
     else enterShop(door.kind, door.x, door.z, door.prop);
   }
+  // Überfall auf Passanten: Schusswaffe gezückt und gezielt (G), Passant in Reichweite und im Blickfeld
+  if (aiming() && loadout.current !== 'grenade' && !door) {
+    const fx = Math.sin(player.rotation.y), fz = Math.cos(player.rotation.y);
+    let target: Ped | null = null, bd = 6.5;
+    for (const p of pedestrians.peds) {
+      if (p.state !== 'walk' || p.robbed || p.angry) continue;
+      const dx = p.x - player.position.x, dz = p.z - player.position.z, d = Math.hypot(dx, dz);
+      if (d < bd && d > 0.3 && (dx * fx + dz * fz) / d > 0.6) { bd = d; target = p; }
+    }
+    if (target) {
+      hintEl.textContent = 'E: Passanten überfallen';
+      if (pressed.has('KeyE') && pedestrians.rob(target)) {
+        const loot = muggingLoot(Math.random());
+        stats.earn(loot); progress.muggings++;
+        wanted.crime(1.3);
+        banner(`ÜBERFALL  +$${loot}`);
+        sfx.unlock();
+      }
+    }
+  }
   if (near && pressed.has('KeyF')) {
     driving = near;
     lastDriven = near;
@@ -413,7 +435,31 @@ function updateDriving(dt: number, v: Vehicle) {
   v.update(dt, { throttle, steer, handbrake: keys.has('Space') }, city);
   player.position.set(v.x, v.group.position.y, v.z);
 
-  hintEl.textContent = v.speed < 6 ? 'F: aussteigen' : '';
+  // Ankauf: an Werkstätten mit Autoankauf lassen sich fremde Autos verkaufen (nicht eigene, keine Story-Wagen, nicht bei Fahndung)
+  const buyer = city.shopNear(v.x, v.z, 10);
+  const foreign = !owned.some((o) => o.v === v) && ![...storyVehicles.values()].includes(v) && !v.wrecked;
+  const canSell = !!buyer && buyer.kind === 'garage' && !!buyer.buys && foreign && v.speed < 6;
+  hintEl.textContent = v.speed < 6 ? (canSell ? `E: Auto verkaufen (+$${carSellValue(v.spec, v.hp)}) · F: aussteigen` : 'F: aussteigen') : '';
+  if (canSell && pressed.has('KeyE')) {
+    if (wanted.stars > 0) banner('KEIN ANKAUF BEI FAHNDUNG');
+    else {
+      const price = carSellValue(v.spec, v.hp);
+      const sn = Math.sin(v.heading), cs = Math.cos(v.heading);
+      const ex = v.x + cs * (v.spec.width / 2 + 1), ez = v.z - sn * (v.spec.width / 2 + 1);
+      player.position.set(ex, groundHeight(ex, ez), ez);
+      player.rotation.y = v.heading;
+      player.visible = true;
+      driving = null;
+      scene.remove(v.group);
+      const k = vehicles.indexOf(v);
+      if (k >= 0) vehicles.splice(k, 1);
+      if (lastDriven === v) lastDriven = null;
+      stats.earn(price); progress.carsSold++;
+      banner(`AUTO VERKAUFT  +$${price}`);
+      sfx.unlock();
+      return;
+    }
+  }
   if (pressed.has('KeyF') && v.speed < 6) {
     const s = Math.sin(v.heading), c = Math.cos(v.heading);
     { const ex = v.x + c * (v.spec.width / 2 + 1), ez = v.z - s * (v.spec.width / 2 + 1); player.position.set(ex, groundHeight(ex, ez), ez); }
@@ -577,16 +623,36 @@ function renderShopMenu(msg = '') {
   shopEl.style.display = 'block';
 }
 
+/** Überfallene Läden (Schlüssel = Tür) mit Spielzeit des Überfalls; 8 Minuten Sperre, danach füllt sich die Kasse wieder. */
+const robbedShops = new Map<string, number>();
+const ROBBERY_COOLDOWN = 480;
+
 function interiorHints() {
   if (!interior) return;
   if (shopMenu) { hintEl.textContent = ''; return; }
   const lz = player.position.z - interior.cz;
   const nearClerk = lz < CLERK_Z + 3.2;
   const nearDoor = lz > DOOR_Z - 1.4;
-  hintEl.textContent = nearClerk ? (interior.kind === 'home' ? 'E: Lager, Garage, Kleiderschrank, Bett' : 'E: Mit Verkäufer sprechen') : nearDoor ? 'E: Laden verlassen' : '';
+  const key = `${Math.round(interior.cx)},${Math.round(interior.cz)}`;
+  const lastRob = robbedShops.get(key), emptyTill = lastRob !== undefined && progress.playSeconds - lastRob < ROBBERY_COOLDOWN;
+  const armedAim = keys.has('KeyG') && interior.kind !== 'home';
+  hintEl.textContent = nearClerk
+    ? (armedAim ? (emptyTill ? 'Die Kasse ist leer' : 'H: Kasse ausrauben') : emptyTill ? 'Der Verkäufer bedient dich nicht mehr' : interior.kind === 'home' ? 'E: Lager, Garage, Kleiderschrank, Bett' : 'E: Mit Verkäufer sprechen')
+    : nearDoor ? 'E: Laden verlassen' : '';
+  if (nearClerk && armedAim && !emptyTill && pressed.has('KeyH')) {
+    const loot = robberyLoot(interior.kind, Math.random());
+    stats.earn(loot); progress.holdups++;
+    robbedShops.set(key, progress.playSeconds);
+    wanted.crime(4.2); // Alarm: sofort zwei Sterne
+    banner(`ÜBERFALL  +$${loot}`);
+    sfx.unlock();
+    return;
+  }
   if (pressed.has('KeyE')) {
-    if (nearClerk) { shopMenu = interior.kind; homePage = 'main'; homeMsg = ''; keys.clear(); renderShopMenu(); }
-    else if (nearDoor) leaveShop();
+    if (nearClerk) {
+      if (emptyTill && interior.kind !== 'home') banner('DER VERKÄUFER WEIGERT SICH');
+      else { shopMenu = interior.kind; homePage = 'main'; homeMsg = ''; keys.clear(); renderShopMenu(); }
+    } else if (nearDoor) leaveShop();
   }
 }
 
@@ -1018,16 +1084,17 @@ function updateStory(dt: number, px: number, pz: number) {
     }
   };
   // Der aktive Strang zeigt Ziel und Marker; ohne aktiven Strang erscheinen beide Startmarker
-  show(storyMarker, story, !sideBusy);
-  show(sideMarker, side, !storyBusy);
+  const missionRunning = missions.phase === 'active';
+  show(storyMarker, story, !sideBusy && !missionRunning);
+  show(sideMarker, side, !storyBusy && !missionRunning);
   mapTargets.length = 0;
-  if (!sideBusy && story.mark) mapTargets.push({ x: story.mark.x, z: story.mark.z, color: '#b06bff', label: story.mark.text });
-  if (!storyBusy && side.mark) mapTargets.push({ x: side.mark.x, z: side.mark.z, color: '#b06bff', label: side.mark.text });
+  if (!sideBusy && !missionRunning && story.mark) mapTargets.push({ x: story.mark.x, z: story.mark.z, color: '#b06bff', label: story.mark.text });
+  if (!storyBusy && !missionRunning && side.mark) mapTargets.push({ x: side.mark.x, z: side.mark.z, color: '#b06bff', label: side.mark.text });
   const lead = sideBusy ? side : story.phase !== 'done' ? story : side;
   const m = lead.mark;
   const t = lead.hasTimer ? ` · ${Math.ceil(lead.time)} s` : '';
   const d = m ? ` · ${Math.round(Math.hypot(m.x - px, m.z - pz))} m` : '';
-  storyEl.textContent = lead.objectiveText ? lead.objectiveText + d + t : '';
+  storyEl.textContent = lead.objectiveText && !missionRunning ? lead.objectiveText + d + t : '';
 }
 
 function updateMissions(dt: number, px: number, pz: number) {
@@ -1040,8 +1107,9 @@ function updateMissions(dt: number, px: number, pz: number) {
     stats.earn(r);
     banner(`MISSION ERFOLGREICH  +$${r}`);
   }
-  const t = missions.target;
+  const t = questBusy && missions.phase === 'offer' ? null : missions.target; // während Story/Nebenauftrag kein Angebotsmarker
   marker.visible = !!t;
+  if (t && missions.phase === 'active') for (const r of missions.remaining.slice(1)) mapTargets.push({ x: r.x, z: r.z, color: '#7fdcff', label: r.label, r: 3.4 });
   if (t) {
     marker.position.set(t.x, 0.2, t.z);
     marker.scale.set(t.radius / 4, 1, t.radius / 4);
@@ -1222,7 +1290,8 @@ function updateGameplay(dt: number) {
   storyEl.style.display = missionEl.style.display = interior ? 'none' : '';
   minimap.visible = !interior;
   if (!interior) {
-    const dots: MapDot[] = city.shopsNear(px, pz, 200).map((sh) => ({ x: sh.x, z: sh.z, color: SHOP_COLORS[sh.kind], r: 4 }));
+    const onMission = questBusy || missions.phase === 'active' || taxiJob.phase === 'pickup' || taxiJob.phase === 'ride';
+    const dots: MapDot[] = onMission ? [] : city.shopsNear(px, pz, 200).map((sh) => ({ x: sh.x, z: sh.z, color: SHOP_COLORS[sh.kind], r: 4 }));
     const flash = Math.floor(performance.now() / 250) % 2 === 0;
     for (const v of vehicles) {
       if (v === driving) continue;
@@ -1303,6 +1372,7 @@ function update(dt: number) {
   if (!driving && !interior) obstacles.push({ x: player.position.x, z: player.position.z });
   traffic.update(dt, player.position.x, player.position.z, city, obstacles);
   countryTraffic.update(dt, player.position.x, player.position.z, city, obstacles);
+  parkedCars.update(dt, player.position.x, player.position.z, city, driving);
   wildlife.update(dt, player.position.x, player.position.z, [
     ...(driving || interior ? [] : [{ x: player.position.x, z: player.position.z, speed: 1 }]),
     ...vehicles.filter((v) => v.speed > 1 && Math.hypot(v.x - player.position.x, v.z - player.position.z) < 200).map((v) => ({ x: v.x, z: v.z, speed: v.speed })),
@@ -1432,6 +1502,8 @@ const menus = new Menus({
       ['Spielzeit', formatDuration(progress.playSeconds)],
       ['Getötete Passanten', String(progress.kills)],
       ['Besiegte Polizisten', String(progress.copKills)],
+      ['Überfälle (Passanten / Läden)', `${progress.muggings} / ${progress.holdups}`],
+      ['Verkaufte Autos', String(progress.carsSold)],
       ['Gestorben', String(progress.deaths)],
       ['Festgenommen', String(progress.busted)],
       ['Geld eingenommen', `$${stats.earned}`],
@@ -1502,7 +1574,8 @@ function frozenFrame(dt: number) {
     sky.position.copy(camera.position);
   } else if (state === 'map') {
     const px = player.position.x, pz = player.position.z;
-    const dots: MapDot[] = city.shopsNear(px, pz, bigMap.range * 1.3).map((sh) => ({ x: sh.x, z: sh.z, color: SHOP_COLORS[sh.kind], r: 4 }));
+    const onMissionMap = questBusy || missions.phase === 'active' || taxiJob.phase === 'pickup' || taxiJob.phase === 'ride';
+    const dots: MapDot[] = (onMissionMap ? [] : city.shopsNear(px, pz, bigMap.range * 1.3)).map((sh) => ({ x: sh.x, z: sh.z, color: SHOP_COLORS[sh.kind], r: 4 }));
     for (const o of owned) if (!o.v.wrecked) dots.push({ x: o.v.x, z: o.v.z, color: '#4cff8a', r: 4 });
     const bflash = Math.floor(performance.now() / 300) % 2 === 0;
     for (const c of police.cops) dots.push({ x: c.vehicle.x, z: c.vehicle.z, color: bflash ? '#ff3030' : '#3a7bff', r: 6, ring: '#ffffff' });
@@ -1517,7 +1590,7 @@ addEventListener('keydown', (e) => {
 });
 
 if (import.meta.env.DEV) {
-  (window as unknown as Record<string, unknown>).__game = { progress, pickups, onKill, ui: { start: () => { saveEnabled = true; markTutorialSeen(localStorage); setState('start'); }, state: () => state, setState, setTestMode: (v: boolean) => { testMode = v; }, menus, bigMap }, loadout, grenades, combo, explodeGrenade, bullets, hitDebug, melee, fireWeapon, throwGrenade, traceBullet, owned, taxiJob, side, shop: { enter: enterShop, leave: leaveShop, state: () => ({ interior: !!interior, menu: shopMenu }) }, story, storyVehicles, info: () => ({ calls: renderer.info.render.calls, tris: renderer.info.render.triangles, geos: renderer.info.memory.geometries, tex: renderer.info.memory.textures }), particles, sfx, saveGame, radio, weather, missions, setTime: (t: number) => { timeOfDay = t; }, stats, wanted, police, get player() { return player; }, vehicles, traffic, wildlife, countryTraffic, pedestrians, city, scene, renderer, step: update, getDriving: () => driving };
+  (window as unknown as Record<string, unknown>).__game = { progress, pickups, onKill, ui: { start: () => { saveEnabled = true; markTutorialSeen(localStorage); setState('start'); }, state: () => state, setState, setTestMode: (v: boolean) => { testMode = v; }, menus, bigMap }, loadout, grenades, combo, explodeGrenade, bullets, hitDebug, melee, fireWeapon, throwGrenade, traceBullet, owned, taxiJob, side, shop: { enter: enterShop, leave: leaveShop, state: () => ({ interior: !!interior, menu: shopMenu }) }, story, storyVehicles, info: () => ({ calls: renderer.info.render.calls, tris: renderer.info.render.triangles, geos: renderer.info.memory.geometries, tex: renderer.info.memory.textures }), particles, sfx, saveGame, radio, weather, missions, setTime: (t: number) => { timeOfDay = t; }, stats, wanted, police, get player() { return player; }, vehicles, traffic, wildlife, countryTraffic, parkedCars, pedestrians, city, scene, renderer, step: update, getDriving: () => driving };
 }
 
 // Leistungsanzeige (F3): FPS, Drawcalls, Dreiecke
