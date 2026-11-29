@@ -43,13 +43,15 @@ describe('Verkehrs-KI', () => {
       const o = laneOffset(d);
       const v = new Vehicle(VEHICLE_SPECS.sedan, c.x - d.dx * 30 + o.x, c.z - d.dz * 30 + o.z, Math.atan2(d.dx, d.dz));
       const ai = new TrafficAI(v, c, d, 12);
-      let offRoad = 0;
+      let offRoad = 0, travelled = 0;
       for (let i = 0; i < 120 * 30; i++) {
+        const px = v.x, pz = v.z;
         ai.step(1 / 30, null, [], []);
+        travelled += Math.hypot(v.x - px, v.z - pz);
         if (isOnBlock(v.x, v.z)) offRoad++;
       }
       expect(offRoad).toBe(0);
-      expect(Math.hypot(v.x, v.z)).toBeGreaterThan(100); // ist tatsächlich gefahren
+      expect(travelled).toBeGreaterThan(500); // ist tatsächlich gefahren (Zufallsabbiegungen können zurückführen)
     }
   });
 
