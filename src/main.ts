@@ -17,6 +17,7 @@ import { Rain, Weather, overcast } from './render/weather';
 import { SHOPS, buy, type ShopKind } from './gameplay/shops';
 import { INTERIOR_Y, ROOM, CLERK_Z, DOOR_Z, buildInterior, clampToRoom, type Interior } from './world/interior';
 import { SIDE_CHAPTERS, StoryRunner, type Cmd, type Line } from './gameplay/story';
+import { Minimap, type MapDot } from './ui/minimap';
 import { MissionManager } from './gameplay/missions';
 import { PoliceManager } from './npc/police';
 import { Clouds, HORIZON_COLOR, createSky, createStars } from './render/sky';
@@ -172,6 +173,9 @@ addEventListener('keyup', (e) => keys.delete(e.code));
 addEventListener('keydown', (e) => { if (e.code === 'KeyQ' && !e.repeat && driving) { radio.next(); radioEl.textContent = radio.stationName; } });
 addEventListener('blur', () => keys.clear());
 let yaw = 0, pitch = 0.35, dragging = false;
+const minimap = new Minimap();
+const mapTargets: MapDot[] = [];
+const SHOP_COLORS: Record<ShopKind, string> = { food: '#ff9d2e', gun: '#5fe05f', garage: '#3fd0ff' };
 addEventListener('mousedown', () => (dragging = true));
 addEventListener('mouseup', () => (dragging = false));
 addEventListener('mousemove', (e) => {
@@ -478,6 +482,9 @@ function updateStory(dt: number, px: number, pz: number) {
   // Der aktive Strang zeigt Ziel und Marker; ohne aktiven Strang erscheinen beide Startmarker
   show(storyMarker, story, !sideBusy);
   show(sideMarker, side, !storyBusy);
+  mapTargets.length = 0;
+  if (!sideBusy && story.mark) mapTargets.push({ x: story.mark.x, z: story.mark.z, color: '#b06bff' });
+  if (!storyBusy && side.mark) mapTargets.push({ x: side.mark.x, z: side.mark.z, color: '#b06bff' });
   const lead = sideBusy ? side : story.phase !== 'done' ? story : side;
   const m = lead.mark;
   const t = lead.hasTimer ? ` · ${Math.ceil(lead.time)} s` : '';
@@ -501,6 +508,7 @@ function updateMissions(dt: number, px: number, pz: number) {
     marker.position.set(t.x, 0.2, t.z);
     marker.scale.set(t.radius / 4, 1, t.radius / 4);
     const active = missions.phase === 'active';
+    mapTargets.push({ x: t.x, z: t.z, color: active ? '#3fd0ff' : '#ffd21f' });
     beamMat.color.setHex(active ? 0x3fd0ff : 0xffd21f);
     ringMesh.rotation.y += dt * 1.5;
     const d = Math.round(Math.hypot(t.x - px, t.z - pz));
@@ -611,6 +619,17 @@ function updateGameplay(dt: number) {
   updateMissions(dt, px, pz);
   starsEl.innerHTML = '★'.repeat(wanted.stars) + `<span class="off">${'★'.repeat(5 - wanted.stars)}</span>`;
   storyEl.style.display = missionEl.style.display = interior ? 'none' : '';
+  minimap.visible = !interior;
+  if (!interior) {
+    const dots: MapDot[] = city.shopsNear(px, pz, 200).map((sh) => ({ x: sh.x, z: sh.z, color: SHOP_COLORS[sh.kind], r: 4 }));
+    const flash = Math.floor(performance.now() / 250) % 2 === 0;
+    for (const v of vehicles) {
+      if (v === driving) continue;
+      const cop = police.isCop(v);
+      dots.push({ x: v.x, z: v.z, color: cop ? (flash ? '#ff3030' : '#3a7bff') : '#c9c9c9', r: cop ? 3.6 : 2.4 });
+    }
+    minimap.draw({ px, pz, yaw, dots, targets: mapTargets });
+  }
   moneyEl.textContent = `$${stats.money}`;
   armorEl.style.width = `${stats.armor}%`;
   hpEl.style.width = `${(stats.health / stats.maxHealth) * 100}%`;

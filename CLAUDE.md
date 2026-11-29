@@ -16,6 +16,7 @@ Alles läuft in `src/main.ts`: Es baut Renderer, Szene und Eingabe auf, hält de
 - **Gameplay** (`src/gameplay/`): `health.ts` (Gesundheit, Panzerung, Geld), `wanted.ts` (Hitze zu Sternen), `missions.ts` (Zufallsmissionen), `story.ts` (Hauptstory `CHAPTERS` und `SIDE_CHAPTERS`), `shops.ts`, `save.ts`.
 - **Story-Engine**: `StoryRunner` ist rein und datengetrieben, sie bekommt einen `StoryCtx` und liefert `Cmd`-Befehle (`say`, `spawn`, `heat`, `money`, ...), die `runStory()` in `main.ts` ausführt. Neue Kapitel und Aufträge sind Dateneinträge, Fahrzeug-Tags müssen eindeutig sein (Nebenaufträge: `side-...`). Hauptstory und Nebenauftrag sperren sich gegenseitig über `dialogueActive`.
 - **Läden/Interiors**: Der Innenraum (`world/interior.ts`) liegt 300 m unter dem Eingang bei gleicher x/z, `main.ts` setzt dafür Bodenhöhe, Kamera und Kollision um (`interior`-Zustand). Der Spielstand speichert dann die Türposition.
+- **UI** (`src/ui/minimap.ts`): runde Minikarte unten links (dreht sich mit der Kamera, Straßenraster, Läden, Fahrzeuge, Polizei blinkt, Ziele am Rand angeklemmt, im Laden ausgeblendet).
 - **Audio/Effekte**: `src/audio/` (Radio, Motor/Sirene, alles Web Audio, prozedural, braucht eine Nutzergeste), `render/` (Himmel, Tag/Nacht, Wetter, Partikel).
 
 ## Testen im Browser

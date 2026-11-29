@@ -249,6 +249,13 @@ export class ChunkManager {
     return best;
   }
 
+  /** Alle geladenen Ladeneingänge im Umkreis r (für die Minikarte). */
+  shopsNear(x: number, z: number, r: number) {
+    const out: ChunkData['shops'] = [];
+    for (const c of this.chunks.values()) for (const s of c.shops) if (Math.hypot(s.x - x, s.z - z) < r) out.push(s);
+    return out;
+  }
+
   private colorLenses(c: LoadedChunk) {
     const col = new THREE.Color();
     c.lensAxes.forEach((ax, i) => c.lens.setColorAt(i, col.setHex(LIGHT_COLORS[ax === 'x' ? this.lightX : this.lightZ])));
