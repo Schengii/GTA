@@ -1,6 +1,6 @@
 # Handoff – Eigenes GTA (Three.js + TypeScript, Vite)
 
-Repo: https://github.com/Schengii/GTA.git (main). Start: `npm run dev`, Tests: `npm test` (47 grün), Build: `npm run build`.
+Repo: https://github.com/Schengii/GTA.git (main). Start: `npm run dev`, Tests: `npm test` (53 grün), Build: `npm run build`.
 
 ## Erledigt (Phase 1–7)
 - Stadt per Seed, Chunk-Streaming, Fahrzeuge, Fußgänger, KI-Verkehr mit Ampeln, Optik 1+2.
@@ -17,10 +17,12 @@ WASD, Shift, Leertaste, F ein-/aussteigen, G schießen, Q Radio, T Zeit, R Regen
 
 - Lücken-Runde: Fußgänger beachten Ampeln (`pedMayCross` in signals.ts; Panikfliehende ignorieren sie), Fahrzeugschäden (hp, Rauch, Feuer, Explosion, Wracks), F3-Leistungsanzeige, Polizisten zu Fuß ab 2 Sternen (laufen, schießen, festnehmen, abschießbar).
 
+- Polizisten zu Fuß folgen dem Gehwegraster (`nearestNode`/`stepToward` in pedGraph.ts) und umgehen Hindernisse auf kurze Distanz (`pickHeading`).
+
 ## Messwerte
 Ca. 60 FPS im Test-Browser, 390 Drawcalls, 129k Dreiecke (auch bei Regen und 5 Sternen). Auf schwächerer Hardware mit F3 nachmessen.
 
 ## Offen
 - Phase 8: Interiors, Story (Karte streamt bereits unbegrenzt).
-- Polizisten laufen ohne Wegfindung geradeaus und bleiben an Gebäuden hängen; keine Fahrzeugreparatur/Werkstatt; Wetter beeinflusst Fahrphysik nicht.
-- Gebäude sind noch Boxen plus Türme.
+- Keine Fahrzeugreparatur/Werkstatt; Wetter beeinflusst Fahrphysik nicht.
+- Gebäude: Boxen plus Türme, jetzt mit Sockel, Gesims, Satteldächern (nur Häuser <16 m ohne Dachaufbau) und Antennen mit Warnleuchte. Noch keine L-Formen oder Interiors.

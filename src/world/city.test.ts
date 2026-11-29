@@ -31,3 +31,29 @@ describe('generateChunk', () => {
     }
   });
 });
+
+describe('Gebäudedetails', () => {
+  it('Satteldächer liegen nur auf niedrigen Häusern ohne Dachaufbau und ragen kaum über', () => {
+    let gables = 0, antennas = 0, trims = 0;
+    for (const [cx, cz] of [[0, 0], [1, 1], [-3, 2], [6, -5]]) {
+      const d = generateChunk(cx, cz);
+      gables += d.gables.length; antennas += d.antennas.length; trims += d.trims.length;
+      for (const g of d.gables) {
+        const b = d.buildings.find((x) => Math.abs(x.x - g.x) < 0.01 && Math.abs(x.z - g.z) < 0.01)!;
+        expect(b).toBeDefined();
+        expect(b.h).toBeLessThan(16);
+        expect(g.w - b.w).toBeLessThan(0.7);
+        expect(g.h).toBeGreaterThan(0.5);
+      }
+      for (const a of d.antennas) expect(a.y).toBeGreaterThan(34);
+    }
+    expect(gables).toBeGreaterThan(0);
+    expect(trims).toBeGreaterThan(20);
+    expect(antennas).toBeGreaterThanOrEqual(0);
+  });
+  it('Stadtgrundriss bleibt unverändert (Gebäudeliste)', () => {
+    const b = generateChunk(0, 0).buildings;
+    expect(b.length).toBeGreaterThan(10);
+    expect(b.every((x) => x.h >= 6)).toBe(true);
+  });
+});

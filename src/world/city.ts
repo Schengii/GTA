@@ -26,11 +26,19 @@ export interface ChunkData {
   crosswalks: { x: number; z: number; alongX: boolean }[];
   /** Markisen über Schaufenstern. */
   awnings: { x: number; z: number; w: number; d: number; y: number; color: number }[];
+  /** Sockel und Gesimse (reine Optik, kein Fensterraster). */
+  trims: { x: number; z: number; w: number; d: number; y: number; h: number; color: number }[];
+  /** Satteldächer; rot 0 = First entlang z, rot 1 = First entlang x. */
+  gables: { x: number; z: number; w: number; d: number; y: number; h: number; rot: 0 | 1; color: number }[];
+  /** Antennenmasten mit Warnleuchte auf Hochhäusern; y = Dachkante. */
+  antennas: { x: number; z: number; y: number; h: number }[];
   /** Ampelmasten: Position und Fahrtrichtung (dx,dz), für die der Mast gilt. */
   signals: { x: number; z: number; dx: number; dz: number }[];
 }
 
 const PALETTE = [0xc9c3b8, 0xa9b4c2, 0xb8a99a, 0x9fa8a0, 0xd2c6a5, 0x8e99a8, 0xbfa5a0, 0xe0dcd2];
+const darken = (c: number, f: number) => (Math.round(((c >> 16) & 255) * f) << 16) | (Math.round(((c >> 8) & 255) * f) << 8) | Math.round((c & 255) * f);
+const GABLE_COLORS = [0x9b4a34, 0x7a3b2b, 0x4f5660, 0x6b5a4a, 0x8a5a3c];
 const AWNING_COLORS = [0xc03a2b, 0x2b6cb0, 0x2f855a, 0xd69e2e, 0x6b46c1, 0xdd6b20];
 const DIRS4: [number, number][] = [[1, 0], [-1, 0], [0, 1], [0, -1]];
 
@@ -53,9 +61,11 @@ function density(i: number, j: number): number {
 export function generateChunk(cx: number, cz: number): ChunkData {
   const data: ChunkData = {
     cx, cz, buildings: [], towers: [], blocks: [], lamps: [], trees: [], dashes: [], roofs: [],
-    crosswalks: [], awnings: [], signals: [],
+    crosswalks: [], awnings: [], signals: [], trims: [], gables: [], antennas: [],
   };
   const rng = makeRng(hashCoords(cx, cz));
+  // Eigener Zufallsstrom für Zierrat: ändert die bestehende Stadtanordnung nicht
+  const drng = makeRng(hashCoords(cx + 7919, cz - 104729));
   const lot = BLOCK / 2;
 
   for (let a = 0; a < CHUNK_CELLS; a++) {
@@ -116,6 +126,7 @@ export function generateChunk(cx: number, cz: number): ChunkData {
             topY += th; topW = tw; topD = td;
           }
 
+          const roofsBefore = data.roofs.length;
           if (rng() < 0.55) {
             const rw = topW * (0.25 + rng() * 0.3), rd = topD * (0.25 + rng() * 0.3);
             data.roofs.push({
@@ -123,6 +134,18 @@ export function generateChunk(cx: number, cz: number): ChunkData {
               w: rw, d: rd, h: 1.2 + rng() * 2.2, y: topY,
             });
           }
+
+          // Zierrat: Sockel, Gesims bzw. Satteldach, Antenne
+          const dark = darken(color, 0.7);
+          data.trims.push({ x: bxc, z: bzc, w: w + 0.3, d: d + 0.3, y: SIDEWALK_H, h: 0.7, color: dark });
+          if (h < 16 && topY === SIDEWALK_H + h && data.roofs.length === roofsBefore && drng() < 0.6) {
+            const rot: 0 | 1 = w >= d ? 0 : 1;
+            const ridge = Math.min(w, d) * (0.22 + drng() * 0.12);
+            data.gables.push({ x: bxc, z: bzc, w: w + 0.6, d: d + 0.6, y: SIDEWALK_H + h, h: ridge, rot, color: GABLE_COLORS[Math.floor(drng() * GABLE_COLORS.length)] });
+          } else {
+            data.trims.push({ x: topX, z: topZ, w: topW + 0.5, d: topD + 0.5, y: topY - 0.5, h: 0.5, color: dark });
+          }
+          if (topY > 34 && drng() < 0.7) data.antennas.push({ x: topX + (drng() - 0.5) * topW * 0.4, z: topZ + (drng() - 0.5) * topD * 0.4, y: topY, h: 4 + drng() * 5 });
 
           // Markise über den Schaufenstern einer zufälligen Fassade
           if (rng() < 0.45) {

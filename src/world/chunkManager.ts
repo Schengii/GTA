@@ -9,6 +9,15 @@ const trunk = new THREE.CylinderGeometry(0.2, 0.25, 2, 6).translate(0, 1, 0);
 const crown = new THREE.ConeGeometry(1.5, 4, 7).translate(0, 4, 0);
 const roundCrown = new THREE.IcosahedronGeometry(1.7, 0).translate(0, 3.4, 0);
 const mast = new THREE.CylinderGeometry(0.07, 0.09, 4.6, 6).translate(0, 2.3, 0);
+const antennaGeo = new THREE.CylinderGeometry(0.06, 0.1, 1, 5).translate(0, 0.5, 0);
+// Dreiecksprisma für Satteldächer: Breite 1 (x), Höhe 1 (y), Länge 1 (z)
+const gableGeo = (() => {
+  const s = new THREE.Shape();
+  s.moveTo(-0.5, 0); s.lineTo(0.5, 0); s.lineTo(0, 1); s.closePath();
+  const g = new THREE.ExtrudeGeometry(s, { depth: 1, bevelEnabled: false });
+  g.translate(0, 0, -0.5);
+  return g;
+})();
 
 const buildingMat = patchBuildingMaterial(new THREE.MeshLambertMaterial());
 const sidewalkMat = patchSidewalkMaterial(new THREE.MeshLambertMaterial({ color: 0xa4a49f }));
@@ -22,6 +31,9 @@ const trunkMat = new THREE.MeshLambertMaterial({ color: 0x6b4a2f });
 const crownMat = new THREE.MeshLambertMaterial({ color: 0x2f6b3a });
 const roundCrownMat = new THREE.MeshLambertMaterial({ color: 0x4a8f3c });
 const awningMat = new THREE.MeshLambertMaterial();
+const trimMat = new THREE.MeshLambertMaterial();
+const gableMat = new THREE.MeshLambertMaterial();
+const beaconMat = new THREE.MeshBasicMaterial({ color: 0xff2a1a });
 const housingMat = new THREE.MeshLambertMaterial({ color: 0x1c1f23 });
 const lensMat = new THREE.MeshBasicMaterial();
 
@@ -64,6 +76,37 @@ function buildChunk(data: ChunkData): LoadedChunk {
     bm.setColorAt(i, col.setHex(t.color).multiplyScalar(0.92));
   });
   add(bm);
+
+  // Sockel und Gesimse
+  const tm = instanced(unitBox, trimMat, data.trims.length, true);
+  data.trims.forEach((t, i) => {
+    mtx.compose(new THREE.Vector3(t.x, t.y, t.z), q, new THREE.Vector3(t.w, t.h, t.d));
+    tm.setMatrixAt(i, mtx);
+    tm.setColorAt(i, col.setHex(t.color));
+  });
+  add(tm);
+
+  // Satteldächer: rot 0 = First entlang z (Prisma-Länge = d), rot 1 = entlang x
+  const gm = instanced(gableGeo, gableMat, data.gables.length, true);
+  const qy = new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(0, 1, 0), Math.PI / 2);
+  data.gables.forEach((g, i) => {
+    if (g.rot === 0) mtx.compose(new THREE.Vector3(g.x, g.y, g.z), q, new THREE.Vector3(g.w, g.h, g.d));
+    else mtx.compose(new THREE.Vector3(g.x, g.y, g.z), qy, new THREE.Vector3(g.d, g.h, g.w));
+    gm.setMatrixAt(i, mtx);
+    gm.setColorAt(i, col.setHex(g.color));
+  });
+  add(gm);
+
+  // Antennen mit Warnleuchte
+  const an = instanced(antennaGeo, poleMat, data.antennas.length, true);
+  const bc = instanced(unitBox, beaconMat, data.antennas.length);
+  data.antennas.forEach((a, i) => {
+    mtx.compose(new THREE.Vector3(a.x, a.y, a.z), q, new THREE.Vector3(1, a.h, 1));
+    an.setMatrixAt(i, mtx);
+    mtx.compose(new THREE.Vector3(a.x - 0.15, a.y + a.h, a.z - 0.15), q, new THREE.Vector3(0.3, 0.3, 0.3));
+    bc.setMatrixAt(i, mtx);
+  });
+  add(an); add(bc);
 
   // Markisen
   const am = instanced(unitBox, awningMat, data.awnings.length, true);
