@@ -126,7 +126,7 @@ describe('Radio', () => {
 
 import { parseSave, serializeSave } from './save';
 describe('Speichern', () => {
-  const ok = { money: 1234, health: 80, timeOfDay: 0.3, missionsCompleted: 2, x: 55, z: -20, story: 2 };
+  const ok = { money: 1234, health: 80, timeOfDay: 0.3, missionsCompleted: 2, x: 55, z: -20, story: 2, armor: 30, rapid: true };
   it('Rundreise erhält die Daten', () => {
     expect(parseSave(serializeSave(ok))).toEqual({ v: 1, ...ok });
   });
@@ -138,10 +138,14 @@ describe('Speichern', () => {
     expect(parseSave(serializeSave({ ...ok, x: NaN }))).toBeNull();
     expect(parseSave(JSON.stringify({ v: 2, ...ok }))).toBeNull();
     expect(parseSave(serializeSave({ ...ok, story: -1 }))).toBeNull();
+    expect(parseSave(serializeSave({ ...ok, armor: 500 }))).toBeNull();
   });
   it('alte Spielstände ohne Story laden mit Kapitel 0', () => {
-    const { story: _s, ...old } = ok;
-    expect(parseSave(JSON.stringify({ v: 1, ...old }))?.story).toBe(0);
+    const { story: _s, armor: _a, rapid: _r, ...old } = ok;
+    const loaded = parseSave(JSON.stringify({ v: 1, ...old }));
+    expect(loaded?.story).toBe(0);
+    expect(loaded?.armor).toBe(0);
+    expect(loaded?.rapid).toBe(false);
   });
 });
 
@@ -294,5 +298,53 @@ describe('Story', () => {
   it('gespeicherter Fortschritt wird übernommen', () => {
     expect(new StoryRunner(2).chapter!.id).toBe(CHAPTERS[2].id);
     expect(new StoryRunner(99).phase).toBe('done');
+  });
+});
+
+import { SHOPS, buy, type ShopCtx } from './shops';
+describe('Läden', () => {
+  const ctx = (over: Partial<ShopCtx> = {}, stats = new PlayerStats()): ShopCtx => ({ stats, repair: () => 'ok', recolor: () => true, ...over });
+  it('Rüstung fängt Schaden ab, danach geht er auf die Gesundheit', () => {
+    const s = new PlayerStats();
+    s.addArmor(50);
+    s.damage(40);
+    expect(s.armor).toBeCloseTo(22);
+    expect(s.health).toBeCloseTo(88);
+    s.damage(1000);
+    expect(s.armor).toBe(0);
+    expect(s.dead).toBe(true);
+  });
+  it('Essen: nur mit Geld und nur wenn verletzt', () => {
+    const s = new PlayerStats();
+    expect(buy('food', 0, ctx({}, s)).ok).toBe(false); // topfit
+    s.health = 30;
+    const m = s.money;
+    expect(buy('food', 0, ctx({}, s)).ok).toBe(true);
+    expect(s.health).toBe(70);
+    expect(s.money).toBe(m - SHOPS.food.items[0].price);
+    s.health = 10; s.money = 5;
+    expect(buy('food', 1, ctx({}, s)).ok).toBe(false);
+    expect(s.money).toBe(5);
+  });
+  it('Waffenladen: Weste und einmaliger Umbau', () => {
+    const s = new PlayerStats(); s.money = 1000;
+    expect(buy('gun', 0, ctx({}, s)).ok).toBe(true);
+    expect(s.armor).toBe(50);
+    expect(buy('gun', 1, ctx({}, s)).ok).toBe(true);
+    expect(s.rapid).toBe(true);
+    const m = s.money;
+    expect(buy('gun', 1, ctx({}, s)).ok).toBe(false);
+    expect(s.money).toBe(m);
+  });
+  it('Werkstatt: zahlt nur bei erfolgreicher Reparatur', () => {
+    const s = new PlayerStats(); s.money = 1000;
+    for (const r of ['none', 'full', 'wrecked'] as const) {
+      expect(buy('garage', 0, ctx({ repair: () => r }, s)).ok).toBe(false);
+      expect(s.money).toBe(1000);
+    }
+    expect(buy('garage', 0, ctx({}, s)).ok).toBe(true);
+    expect(s.money).toBe(850);
+    expect(buy('garage', 1, ctx({ recolor: () => false }, s)).ok).toBe(false);
+    expect(buy('garage', 7, ctx({}, s)).ok).toBe(false);
   });
 });

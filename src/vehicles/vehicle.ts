@@ -54,6 +54,8 @@ export function impactDamage(impact: number) {
 
 export class Vehicle {
   hp = 100;
+  /** Aktuelle Lackfarbe (pro Fahrzeug, die Spezifikation bleibt unverändert). */
+  paint: number;
   wrecked = false;
   /** Sekunden, die ein Wrack noch brennt (Rauch). */
   burn = 0;
@@ -72,6 +74,7 @@ export class Vehicle {
 
   constructor(readonly spec: VehicleSpec, x: number, z: number, heading: number) {
     this.x = x; this.z = z; this.heading = heading;
+    this.paint = spec.color;
     const { length: L, width: W } = spec;
     const bodyMat = this.bodyMat = new THREE.MeshLambertMaterial({ color: spec.color });
     const bodyY = 0.35 + spec.bodyH / 2;
@@ -122,13 +125,27 @@ export class Vehicle {
     this.hp = Math.max(0, this.hp - amount);
     if (this.hp > 0) {
       // Karosserie dunkelt mit dem Schaden nach
-      this.bodyMat.color.setHex(this.spec.color).multiplyScalar(0.45 + 0.55 * (this.hp / 100));
+      this.bodyMat.color.setHex(this.paint).multiplyScalar(0.45 + 0.55 * (this.hp / 100));
       return false;
     }
     this.wrecked = true;
     this.burn = 10;
     this.bodyMat.color.setHex(0x1a1a1a);
     return true;
+  }
+
+  /** Karosserie instand setzen (Werkstatt); Wracks sind nicht mehr zu retten. */
+  repair(): boolean {
+    if (this.wrecked) return false;
+    this.hp = 100;
+    this.bodyMat.color.setHex(this.paint);
+    return true;
+  }
+
+  /** Neue Lackfarbe (Werkstatt). */
+  recolor(color: number) {
+    this.paint = color;
+    this.bodyMat.color.setHex(color).multiplyScalar(0.45 + 0.55 * (this.hp / 100));
   }
 
   update(dt: number, input: DriveInput, world: ChunkManager | null) {

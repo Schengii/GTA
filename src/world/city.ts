@@ -32,6 +32,8 @@ export interface ChunkData {
   gables: { x: number; z: number; w: number; d: number; y: number; h: number; rot: 0 | 1; color: number }[];
   /** Antennenmasten mit Warnleuchte auf Hochhäusern; y = Dachkante. */
   antennas: { x: number; z: number; y: number; h: number }[];
+  /** Ladeneingänge: Türpunkt auf dem Gehweg, Fassadennormale (nx,nz), Art des Ladens. */
+  shops: { x: number; z: number; nx: number; nz: number; kind: 'food' | 'gun' | 'garage' }[];
   /** Ampelmasten: Position und Fahrtrichtung (dx,dz), für die der Mast gilt. */
   signals: { x: number; z: number; dx: number; dz: number }[];
 }
@@ -61,7 +63,7 @@ function density(i: number, j: number): number {
 export function generateChunk(cx: number, cz: number): ChunkData {
   const data: ChunkData = {
     cx, cz, buildings: [], towers: [], blocks: [], lamps: [], trees: [], dashes: [], roofs: [],
-    crosswalks: [], awnings: [], signals: [], trims: [], gables: [], antennas: [],
+    crosswalks: [], awnings: [], signals: [], trims: [], gables: [], antennas: [], shops: [],
   };
   const rng = makeRng(hashCoords(cx, cz));
   // Eigener Zufallsstrom für Zierrat: ändert die bestehende Stadtanordnung nicht
@@ -146,6 +148,20 @@ export function generateChunk(cx: number, cz: number): ChunkData {
             data.trims.push({ x: topX, z: topZ, w: topW + 0.5, d: topD + 0.5, y: topY - 0.5, h: 0.5, color: dark });
           }
           if (topY > 34 && drng() < 0.7) data.antennas.push({ x: topX + (drng() - 0.5) * topW * 0.4, z: topZ + (drng() - 0.5) * topD * 0.4, y: topY, h: 4 + drng() * 5 });
+
+          // Laden: Eingang an einer zur Straße gewandten Fassade
+          if (h < 30 && drng() < 0.2) {
+            const alongX = drng() < 0.5;
+            const kinds = ['food', 'gun', 'garage'] as const;
+            const kind = kinds[Math.floor(drng() * 3)];
+            if (alongX) {
+              const nx = lx === 0 ? -1 : 1;
+              data.shops.push({ x: bxc + nx * (w / 2 + 1.0), z: bzc, nx, nz: 0, kind });
+            } else {
+              const nz = lz === 0 ? -1 : 1;
+              data.shops.push({ x: bxc, z: bzc + nz * (d / 2 + 1.0), nx: 0, nz, kind });
+            }
+          }
 
           // Markise über den Schaufenstern einer zufälligen Fassade
           if (rng() < 0.45) {

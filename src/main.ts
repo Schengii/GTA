@@ -14,6 +14,8 @@ import { Sfx } from './audio/sfx';
 import { Particles } from './render/particles';
 import { Radio } from './audio/radio';
 import { Rain, Weather, overcast } from './render/weather';
+import { SHOPS, buy, type ShopKind } from './gameplay/shops';
+import { INTERIOR_Y, ROOM, CLERK_Z, DOOR_Z, buildInterior, clampToRoom, type Interior } from './world/interior';
 import { StoryRunner, type Cmd, type Line } from './gameplay/story';
 import { MissionManager } from './gameplay/missions';
 import { PoliceManager } from './npc/police';
@@ -116,6 +118,11 @@ storyMarker.add(new THREE.Mesh(new THREE.CylinderGeometry(3, 3, 90, 20, 1, true)
 storyMarker.children[0].position.y = 45;
 storyMarker.add(new THREE.Mesh(new THREE.TorusGeometry(4, 0.25, 8, 28).rotateX(Math.PI / 2), new THREE.MeshBasicMaterial({ color: 0xe6d1ff, fog: false })));
 scene.add(storyMarker);
+// Läden: Innenräume liegen unter der Stadt (siehe world/interior.ts)
+const interiors = new Map<ShopKind, Interior>();
+let interior: { kind: ShopKind; data: Interior; cx: number; cz: number } | null = null;
+let shopMenu: ShopKind | null = null;
+let lastDriven: Vehicle | null = null;
 let fireCooldown = 0;
 let bannerT = 0;
 
@@ -127,6 +134,8 @@ const bannerEl = document.getElementById('banner')!;
 const missionEl = document.getElementById('mission')!;
 const storyEl = document.getElementById('story')!;
 const dialogEl = document.getElementById('dialog')!;
+const shopEl = document.getElementById('shop')!;
+const armorEl = document.getElementById('armor')!;
 const dialogWho = document.getElementById('dialogWho')!;
 const dialogText = document.getElementById('dialogText')!;
 const radioEl = document.getElementById('radio')!;
@@ -209,6 +218,15 @@ function updateOnFoot(dt: number) {
   }
   vy -= 25 * dt;
   player.position.y += vy * dt;
+  if (interior) {
+    const c = clampToRoom(player.position.x, player.position.z, interior.cx, interior.cz);
+    // Tresen ist solide: nicht hinter den Tresen laufen
+    player.position.x = c.x;
+    player.position.z = Math.max(c.z, interior.cz + CLERK_Z + 2.4);
+    if (player.position.y <= INTERIOR_Y) { player.position.y = INTERIOR_Y; vy = 0; }
+    interiorHints();
+    return;
+  }
   city.resolveCollisions(player.position, 0.45);
   for (const v of vehicles) { // Fahrzeuge sind solide
     const dx = player.position.x - v.x, dz = player.position.z - v.z;
@@ -227,9 +245,12 @@ function updateOnFoot(dt: number) {
   if (player.position.y <= floor) { player.position.y = floor; vy = 0; if (keys.has('Space')) vy = 8; }
 
   const near = nearestVehicle();
-  hintEl.textContent = near ? `F: ${near.spec.name} einsteigen` : '';
+  const door = city.shopNear(player.position.x, player.position.z, 1.6);
+  hintEl.textContent = door ? `E: ${SHOPS[door.kind].name} betreten` : near ? `F: ${near.spec.name} einsteigen` : '';
+  if (door && pressed.has('KeyE')) enterShop(door.kind, door.x, door.z);
   if (near && pressed.has('KeyF')) {
     driving = near;
+    lastDriven = near;
     if (near.aiControlled) wanted.crime(1); // Auto-Klau
     traffic.release(near); // übernommenes KI-Auto
     player.visible = false;
@@ -269,17 +290,86 @@ function updateCamera(dt: number) {
     );
     camera.lookAt(driving.x, ty, driving.z);
   } else {
-    const dist = 7;
+    const dist = interior ? 3.6 : 7;
     camera.position.set(
       player.position.x + Math.sin(yaw) * Math.cos(pitch) * dist,
       player.position.y + 1.5 + Math.sin(pitch) * dist,
       player.position.z + Math.cos(yaw) * Math.cos(pitch) * dist,
     );
+    if (interior) { // Kamera bleibt im Raum
+      const c = clampToRoom(camera.position.x, camera.position.z, interior.cx, interior.cz, 0.35);
+      camera.position.x = c.x;
+      camera.position.z = c.z;
+      camera.position.y = Math.min(camera.position.y, INTERIOR_Y + ROOM.h - 0.3);
+      camera.position.y = Math.max(camera.position.y, INTERIOR_Y + 0.4);
+    }
     camera.lookAt(player.position.x, player.position.y + 1.5, player.position.z);
   }
 }
 
+function enterShop(kind: ShopKind, dx: number, dz: number) {
+  if (wanted.stars > 0) { banner('TÜR VERSCHLOSSEN'); return; }
+  let data = interiors.get(kind);
+  if (!data) { data = buildInterior(kind); interiors.set(kind, data); }
+  data.group.position.set(dx, INTERIOR_Y, dz);
+  scene.add(data.group);
+  interior = { kind, data, cx: dx, cz: dz };
+  player.position.set(dx, INTERIOR_Y, dz + ROOM.hz - 1.8);
+  player.rotation.y = Math.PI;
+  vy = 0;
+  yaw = 0;
+  pitch = 0.18;
+}
+
+function leaveShop() {
+  if (!interior) return;
+  scene.remove(interior.data.group);
+  const { cx, cz } = interior;
+  interior = null;
+  shopMenu = null;
+  shopEl.style.display = 'none';
+  player.position.set(cx, groundHeight(cx, cz), cz);
+  vy = 0;
+}
+
+function renderShopMenu(msg = '') {
+  if (!shopMenu) { shopEl.style.display = 'none'; return; }
+  const def = SHOPS[shopMenu];
+  shopEl.innerHTML = `<div class="sh-title">${def.name} · ${def.clerk}</div>` +
+    def.items.map((it, i) => `<div class="sh-item"><b>${i + 1}</b> ${it.label} <span>$${it.price}</span></div>`).join('') +
+    `<div class="sh-msg">${msg || `Du hast $${stats.money}`}</div><div class="sh-hint">Taste 1/2: kaufen · E/Esc: schließen</div>`;
+  shopEl.style.display = 'block';
+}
+
+function interiorHints() {
+  if (!interior || shopMenu) return;
+  const lz = player.position.z - interior.cz;
+  const nearClerk = lz < CLERK_Z + 3.2;
+  const nearDoor = lz > DOOR_Z - 1.4;
+  hintEl.textContent = nearClerk ? 'E: Mit Verkäufer sprechen' : nearDoor ? 'E: Laden verlassen' : '';
+  if (pressed.has('KeyE')) {
+    if (nearClerk) { shopMenu = interior.kind; keys.clear(); renderShopMenu(); }
+    else if (nearDoor) leaveShop();
+  }
+}
+
+// Während das Ladenmenü offen ist, stehen Figur und Kamera still; Tasten 1/2 kaufen
+addEventListener('keydown', (e) => {
+  if (!shopMenu) return;
+  if (e.code === 'KeyE' || e.code === 'Escape') { shopMenu = null; renderShopMenu(); }
+  else if (e.code === 'Digit1' || e.code === 'Digit2') {
+    const r = buy(shopMenu, e.code === 'Digit1' ? 0 : 1, {
+      stats,
+      repair: () => (!lastDriven ? 'none' : lastDriven.wrecked ? 'wrecked' : lastDriven.hp >= 100 ? 'full' : (lastDriven.repair(), 'ok')),
+      recolor: () => { if (!lastDriven) return false; lastDriven.recolor([0xc9302c, 0x2f6fb5, 0x2f8f4f, 0xe0b020, 0x6a3fa0, 0x202020, 0xe8e8e8][Math.floor(Math.random() * 7)]); return true; },
+    });
+    renderShopMenu(r.msg);
+  }
+  keys.delete(e.code); pressed.delete(e.code);
+});
+
 function respawnPlayer(text: string, penalty: number) {
+  leaveShop();
   const loss = stats.penalty(penalty);
   stats.respawn();
   wanted.clear();
@@ -461,7 +551,7 @@ function updateGameplay(dt: number) {
   }
   // Schießen (G): Treffer auf Passanten
   if (!driving && keys.has('KeyG') && fireCooldown <= 0) {
-    fireCooldown = 0.35;
+    fireCooldown = stats.rapid ? 0.18 : 0.35;
     const fx = Math.sin(player.rotation.y), fz = Math.cos(player.rotation.y);
     sfx.shot();
     particles.flash(px + fx * 0.8, 1.4, pz + fz * 0.8);
@@ -496,6 +586,7 @@ function updateGameplay(dt: number) {
   updateMissions(dt, px, pz);
   starsEl.textContent = '★'.repeat(wanted.stars) + '☆'.repeat(5 - wanted.stars);
   moneyEl.textContent = `$${stats.money}`;
+  armorEl.style.width = `${stats.armor}%`;
   hpEl.style.width = `${(stats.health / stats.maxHealth) * 100}%`;
   if (bannerT > 0 && (bannerT -= dt) <= 0) bannerEl.style.opacity = '0';
 }
@@ -530,7 +621,7 @@ function update(dt: number) {
   }
   // KI-Autos bremsen für Fußgänger und für den Spieler zu Fuß
   const obstacles = pedestrians.positions();
-  if (!driving) obstacles.push({ x: player.position.x, z: player.position.z });
+  if (!driving && !interior) obstacles.push({ x: player.position.x, z: player.position.z });
   traffic.update(dt, player.position.x, player.position.z, city, obstacles);
   city.setSignalStates(signalState(traffic.time, 'x'), signalState(traffic.time, 'z'));
   pedestrians.update(dt, player.position.x, player.position.z, vehicles, traffic.time);
@@ -556,6 +647,7 @@ function update(dt: number) {
   weather.update(dt);
   if (pressed.has('KeyR')) weather.toggle();
   rain.update(dt, weather.rain, camera.position.x, camera.position.y, camera.position.z);
+  if (interior) rain.lines.visible = false;
   timeOfDay = (timeOfDay + dt / DAY_SECONDS) % 1;
   if (pressed.has('KeyT')) timeOfDay = (timeOfDay + 1 / 24) % 1;
   applyAtmosphere();
@@ -573,13 +665,16 @@ function update(dt: number) {
 function saveGame() {
   writeSave({
     money: stats.money, health: Math.max(1, stats.health), timeOfDay,
-    missionsCompleted: missions.completed, x: player.position.x, z: player.position.z, story: story.index,
+    missionsCompleted: missions.completed, x: interior ? interior.cx : player.position.x, z: interior ? interior.cz : player.position.z, story: story.index,
+    armor: stats.armor, rapid: stats.rapid,
   });
 }
 const saved = loadSave();
 if (saved) {
   stats.money = saved.money;
   stats.health = saved.health;
+  stats.armor = saved.armor;
+  stats.rapid = saved.rapid;
   timeOfDay = saved.timeOfDay;
   missions.completed = saved.missionsCompleted;
   player.position.set(saved.x, groundHeight(saved.x, saved.z), saved.z);
@@ -594,7 +689,7 @@ addEventListener('keydown', (e) => {
 });
 
 if (import.meta.env.DEV) {
-  (window as unknown as Record<string, unknown>).__game = { story, storyVehicles, info: () => ({ calls: renderer.info.render.calls, tris: renderer.info.render.triangles, geos: renderer.info.memory.geometries, tex: renderer.info.memory.textures }), particles, sfx, saveGame, radio, weather, missions, setTime: (t: number) => { timeOfDay = t; }, stats, wanted, police, player, vehicles, traffic, pedestrians, city, scene, renderer, step: update, getDriving: () => driving };
+  (window as unknown as Record<string, unknown>).__game = { shop: { enter: enterShop, leave: leaveShop, state: () => ({ interior: !!interior, menu: shopMenu }) }, story, storyVehicles, info: () => ({ calls: renderer.info.render.calls, tris: renderer.info.render.triangles, geos: renderer.info.memory.geometries, tex: renderer.info.memory.textures }), particles, sfx, saveGame, radio, weather, missions, setTime: (t: number) => { timeOfDay = t; }, stats, wanted, police, player, vehicles, traffic, pedestrians, city, scene, renderer, step: update, getDriving: () => driving };
 }
 
 // Leistungsanzeige (F3): FPS, Drawcalls, Dreiecke

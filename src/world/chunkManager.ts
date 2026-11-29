@@ -34,6 +34,9 @@ const awningMat = new THREE.MeshLambertMaterial();
 const trimMat = new THREE.MeshLambertMaterial();
 const gableMat = new THREE.MeshLambertMaterial();
 const beaconMat = new THREE.MeshBasicMaterial({ color: 0xff2a1a });
+const signMat = new THREE.MeshBasicMaterial();
+const doorMatMat = new THREE.MeshBasicMaterial();
+export const SHOP_COLORS = { food: 0xf0a020, gun: 0xd03a2a, garage: 0x2f80e0 } as const;
 const housingMat = new THREE.MeshLambertMaterial({ color: 0x1c1f23 });
 const lensMat = new THREE.MeshBasicMaterial();
 
@@ -45,6 +48,7 @@ interface LoadedChunk {
   meshes: THREE.InstancedMesh[];
   lens: THREE.InstancedMesh;
   lensAxes: Axis[];
+  shops: ChunkData['shops'];
 }
 
 function instanced(geo: THREE.BufferGeometry, mat: THREE.Material, count: number, shadow = false) {
@@ -96,6 +100,20 @@ function buildChunk(data: ChunkData): LoadedChunk {
     gm.setColorAt(i, col.setHex(g.color));
   });
   add(gm);
+
+  // Laden: Leuchtschild über der Tür und farbige Bodenmatte davor
+  const ss = instanced(unitBox, signMat, data.shops.length);
+  const sm2 = instanced(unitBox, doorMatMat, data.shops.length);
+  data.shops.forEach((s, i) => {
+    const alongZ = s.nx !== 0; // Fassade steht senkrecht zur x-Achse -> Schild ist in z breit
+    mtx.compose(new THREE.Vector3(s.x - s.nx * 0.95, SIDEWALK_H + 3.3, s.z - s.nz * 0.95), q, alongZ ? new THREE.Vector3(0.25, 0.9, 3.4) : new THREE.Vector3(3.4, 0.9, 0.25));
+    ss.setMatrixAt(i, mtx);
+    ss.setColorAt(i, col.setHex(SHOP_COLORS[s.kind]));
+    mtx.compose(new THREE.Vector3(s.x, SIDEWALK_H + 0.01, s.z), q, new THREE.Vector3(1.8, 0.03, 1.8));
+    sm2.setMatrixAt(i, mtx);
+    sm2.setColorAt(i, col.setHex(SHOP_COLORS[s.kind]));
+  });
+  add(ss); add(sm2);
 
   // Antennen mit Warnleuchte
   const an = instanced(antennaGeo, poleMat, data.antennas.length, true);
@@ -207,7 +225,7 @@ function buildChunk(data: ChunkData): LoadedChunk {
     add(tt); add(tc); add(tr);
   }
 
-  return { group, boxes: data.buildings, meshes, lens, lensAxes };
+  return { group, boxes: data.buildings, meshes, lens, lensAxes, shops: data.shops };
 }
 
 /** Lädt Chunks rund um den Spieler und entlädt entfernte. */
@@ -218,6 +236,18 @@ export class ChunkManager {
   constructor(private scene: THREE.Scene, private radius = 1) {}
 
   get loadedCount() { return this.chunks.size; }
+
+  /** Nächster Ladeneingang im Umkreis r (Weltkoordinaten), oder null. */
+  shopNear(x: number, z: number, r: number) {
+    let best: ChunkData['shops'][number] | null = null, bd = r;
+    for (const c of this.chunks.values()) {
+      for (const s of c.shops) {
+        const d = Math.hypot(s.x - x, s.z - z);
+        if (d < bd) { bd = d; best = s; }
+      }
+    }
+    return best;
+  }
 
   private colorLenses(c: LoadedChunk) {
     const col = new THREE.Color();

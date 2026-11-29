@@ -64,3 +64,17 @@ describe('Fahrzeugschaden', () => {
     expect(v.speed).toBeLessThan(0.5);
   });
 });
+
+describe('Werkstatt', () => {
+  it('Reparatur stellt die Gesundheit her, Wracks nicht; Lackfarbe pro Fahrzeug', () => {
+    const v = new Vehicle(VEHICLE_SPECS.sedan, 0, 0, 0);
+    v.damage(60);
+    expect(v.repair()).toBe(true);
+    expect(v.hp).toBe(100);
+    v.recolor(0x123456);
+    expect(v.paint).toBe(0x123456);
+    expect(VEHICLE_SPECS.sedan.color).toBe(0x2f6fb5);
+    v.damage(1000);
+    expect(v.repair()).toBe(false);
+  });
+});

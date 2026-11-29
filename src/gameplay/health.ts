@@ -3,6 +3,10 @@ export class PlayerStats {
   readonly maxHealth = 100;
   health = 100;
   money = 500;
+  /** Panzerung 0..100: fängt 70 % jedes Schadens ab, bis sie aufgebraucht ist. */
+  armor = 0;
+  /** Schnellfeuer-Umbau der Pistole gekauft. */
+  rapid = false;
   /** Sekunden bis erneut Schaden durch Fahrzeugkontakt möglich ist. */
   private hurtCooldown = 0;
 
@@ -12,10 +16,17 @@ export class PlayerStats {
 
   damage(amount: number, cooldown = 0) {
     if (this.dead || (cooldown > 0 && this.hurtCooldown > 0)) return false;
+    if (this.armor > 0) {
+      const absorbed = Math.min(this.armor, amount * 0.7);
+      this.armor -= absorbed;
+      amount -= absorbed;
+    }
     this.health = Math.max(0, this.health - amount);
     if (cooldown > 0) this.hurtCooldown = cooldown;
     return true;
   }
+
+  addArmor(n: number) { this.armor = Math.min(100, this.armor + n); }
 
   heal(amount: number) { this.health = Math.min(this.maxHealth, this.health + amount); }
 
@@ -28,5 +39,5 @@ export class PlayerStats {
     return loss;
   }
 
-  respawn() { this.health = this.maxHealth; this.hurtCooldown = 0; }
+  respawn() { this.health = this.maxHealth; this.armor = 0; this.hurtCooldown = 0; }
 }
