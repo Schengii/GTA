@@ -15,7 +15,7 @@ export interface ShopDef { name: string; clerk: string; items: ShopItem[] }
 export const SHOPS: Record<ShopKind, ShopDef> = {
   food: {
     name: 'Burger-Bude', clerk: 'Verkäuferin',
-    items: [{ label: 'Burger: +40 Gesundheit', price: 25 }, { label: 'Großes Menü: +100 Gesundheit', price: 60 }],
+    items: [{ label: 'Burger: +80 Gesundheit', price: 25 }, { label: 'Großes Menü: volle Gesundheit', price: 60 }],
   },
   gun: {
     name: 'Waffen & Schutz', clerk: 'Händler',
