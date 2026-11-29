@@ -1,7 +1,7 @@
 import type { PlayerStats } from './health';
 import type { Loadout } from '../combat/weapons';
 
-export type ShopKind = 'food' | 'gun' | 'garage' | 'dealer';
+export type ShopKind = 'food' | 'gun' | 'garage' | 'dealer' | 'home';
 
 /** Fahrzeuge im Autohaus, gleiche Reihenfolge wie die Artikel (Schlüssel in VEHICLE_SPECS). */
 export const DEALER_STOCK = ['bike', 'taxi', 'sedan', 'sport', 'scooter', 'hatch', 'suv', 'pickup'] as const;
@@ -34,6 +34,7 @@ export const SHOPS: Record<ShopKind, ShopDef> = {
     name: 'Werkstatt', clerk: 'Mechaniker',
     items: [{ label: 'Reparatur deines letzten Wagens', price: 150 }, { label: 'Neulackierung deines letzten Wagens', price: 50 }],
   },
+  home: { name: 'Zuhause', clerk: 'Tresor', items: [] },
   dealer: {
     name: 'Autohaus', clerk: 'Verkäufer',
     items: [

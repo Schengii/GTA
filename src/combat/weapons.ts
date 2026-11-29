@@ -88,6 +88,15 @@ export class Loadout {
     return true;
   }
 
+  /** Waffe abgeben (Lager); die aktuelle Waffe wechselt auf eine andere besessene. */
+  remove(id: WeaponId): boolean {
+    if (!this.owned.has(id) || this.owned.size <= 1) return false;
+    this.owned.delete(id);
+    this.ammo[id] = { mag: 0, reserve: 0 };
+    if (this.current === id) { this.reloadT = 0; this.current = (['pistol', 'smg', 'shotgun', 'rifle', 'grenade'] as WeaponId[]).find((w) => this.owned.has(w)) ?? 'pistol'; }
+    return true;
+  }
+
   /** Alle besessenen Waffen mit einem Paket versorgen; false, wenn alles voll war. */
   addAmmoAll(): boolean {
     let any = false;

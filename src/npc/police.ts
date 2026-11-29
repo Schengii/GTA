@@ -4,15 +4,43 @@ import type { ChunkManager } from '../world/chunkManager';
 import { CELL, groundHeight } from '../world/city';
 import { createHuman, type Human } from './human';
 import { nearestNode, nodeCoord, stepToward } from './pedGraph';
+import { CHUNK_SIZE } from '../world/dims';
+import { SEA_LEVEL, WILD_ROAD_SPACING, ROAD_OFFSET, isCityChunk, terrainHeight } from '../world/terrain';
 import { DIRS, ROAD_CENTER, intersectionCenter, laneOffset } from '../traffic/trafficAI';
 
 const POLICE_SPEC: VehicleSpec = { ...VEHICLE_SPECS.sedan, name: 'Streifenwagen', style: 'police', color: 0x1b2a4a, maxSpeed: 30, accel: 9 };
+
+let glowTex: THREE.CanvasTexture | null = null;
+/** Leuchtfleck (additiv) für das Blaulicht; null ohne DOM (Tests). */
+function glowSprite(color: number): THREE.Sprite | null {
+  if (typeof document === 'undefined') return null;
+  if (!glowTex) {
+    const c = document.createElement('canvas'); c.width = c.height = 64;
+    const g = c.getContext('2d')!, gr = g.createRadialGradient(32, 32, 0, 32, 32, 32);
+    gr.addColorStop(0, 'rgba(255,255,255,1)'); gr.addColorStop(0.25, 'rgba(255,255,255,0.7)'); gr.addColorStop(1, 'rgba(255,255,255,0)');
+    g.fillStyle = gr; g.fillRect(0, 0, 64, 64);
+    glowTex = new THREE.CanvasTexture(c);
+  }
+  const s = new THREE.Sprite(new THREE.SpriteMaterial({ map: glowTex, color, blending: THREE.AdditiveBlending, depthWrite: false, transparent: true, fog: false }));
+  s.scale.setScalar(4.2);
+  s.visible = false;
+  return s;
+}
+
+/** phase 0 = Lichter aus, 1 = rot leuchtet, 2 = blau leuchtet. */
+function setBeacon(c: Cop, phase: 0 | 1 | 2) {
+  const b = c.vehicle.beacon;
+  if (b) { b.red.color.setHex(phase === 1 ? 0xff3020 : 0x400000); b.blue.color.setHex(phase === 2 ? 0x3a6bff : 0x000a40); }
+  if (c.glowR) c.glowR.visible = phase === 1;
+  if (c.glowB) c.glowB.visible = phase === 2;
+}
 
 interface Cop {
   vehicle: Vehicle;
   reverseT: number;
   stuckT: number;
-  lights: THREE.Mesh;
+  glowR: THREE.Sprite | null;
+  glowB: THREE.Sprite | null;
   busted: number;
 }
 
@@ -168,23 +196,53 @@ export class PoliceManager {
     for (let tries = 0; tries < 10; tries++) {
       const ang = Math.random() * Math.PI * 2, dist = 90 + Math.random() * 40;
       const gx = px + Math.cos(ang) * dist, gz = pz + Math.sin(ang) * dist;
+      if (!isCityChunk(Math.floor(px / CHUNK_SIZE), Math.floor(pz / CHUNK_SIZE))) {
+        // Außerhalb der Stadt: auf der nächsten Landstraße losfahren, Richtung Spieler
+        const snap = (v: number) => ROAD_OFFSET + Math.round((v - ROAD_OFFSET) / WILD_ROAD_SPACING) * WILD_ROAD_SPACING;
+        const alongZ = Math.abs(gx - snap(gx)) < Math.abs(gz - snap(gz));
+        const d = alongZ ? { dx: 0, dz: Math.sign(pz - gz) || 1 } : { dx: Math.sign(px - gx) || 1, dz: 0 };
+        const o = laneOffset(d);
+        const x = (alongZ ? snap(gx) : gx) + o.x, z = (alongZ ? gz : snap(gz)) + o.z;
+        if (Math.hypot(x - px, z - pz) < 70 || terrainHeight(x, z) < SEA_LEVEL + 0.8) continue;
+        if (this.vehicles.some((w) => Math.hypot(w.x - x, w.z - z) < 10)) continue;
+        this.spawnCop(x, z, Math.atan2(d.dx, d.dz));
+        return;
+      }
       const c = intersectionCenter(Math.round((gx - ROAD_CENTER) / CELL), Math.round((gz - ROAD_CENTER) / CELL));
       const d = DIRS[Math.floor(Math.random() * 4)];
       const o = laneOffset(d);
       const x = c.x - d.dx * 40 + o.x, z = c.z - d.dz * 40 + o.z;
       if (Math.hypot(x - px, z - pz) < 70) continue;
       if (this.vehicles.some((v) => Math.hypot(v.x - x, v.z - z) < 10)) continue;
-      const v = new Vehicle(POLICE_SPEC, x, z, Math.atan2(d.dx, d.dz));
-      v.aiControlled = true;
-      v.disposable = true;
-      const lights = new THREE.Mesh(new THREE.BoxGeometry(1.2, 0.18, 0.35), new THREE.MeshBasicMaterial({ color: 0xff2020 }));
-      lights.position.set(0, 1.62, -0.1);
-      v.group.add(lights);
-      this.scene.add(v.group);
-      this.vehicles.push(v);
-      this.cops.push({ vehicle: v, reverseT: 0, stuckT: 0, lights, busted: 0 });
+      this.spawnCop(x, z, Math.atan2(d.dx, d.dz));
       return;
     }
+  }
+
+  private spawnCop(x: number, z: number, heading: number) {
+    const v = new Vehicle(POLICE_SPEC, x, z, heading);
+    v.aiControlled = true;
+    v.disposable = true;
+    const glowR = glowSprite(0xff2a1a), glowB = glowSprite(0x2a5aff);
+    if (v.beacon) {
+      glowR?.position.set(-0.38, v.beacon.y + 0.15, v.beacon.z); glowB?.position.set(0.38, v.beacon.y + 0.15, v.beacon.z);
+      if (glowR) v.group.add(glowR);
+      if (glowB) v.group.add(glowB);
+    }
+    this.scene.add(v.group);
+    this.vehicles.push(v);
+    this.cops.push({ vehicle: v, reverseT: 0, stuckT: 0, glowR, glowB, busted: 0 });
+  }
+
+  /** Streifenwagen gehört dem Spieler (gestohlen): nicht mehr von der Polizei gesteuert, Lichter aus. */
+  release(v: Vehicle) {
+    const i = this.cops.findIndex((c) => c.vehicle === v);
+    if (i < 0) return false;
+    const c = this.cops[i];
+    setBeacon(c, 0);
+    v.aiControlled = false; v.disposable = false;
+    this.cops.splice(i, 1);
+    return true;
   }
 
   private remove(i: number) {
@@ -216,7 +274,7 @@ export class PoliceManager {
       if ((stars === 0 && dist > 120) || dist > 320 || (this.cops.length > want && dist > 160)) { this.remove(i); continue; }
 
       const red = Math.sin(this.flash * 14 + i) > 0;
-      (c.lights.material as THREE.MeshBasicMaterial).color.setHex(red ? 0xff2020 : 0x2060ff);
+      setBeacon(c, stars > 0 ? (red ? 1 : 2) : 0);
 
       let throttle = 0, steer = 0;
       if (stars > 0) {

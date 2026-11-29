@@ -5,7 +5,7 @@ import { SEA_LEVEL, isCityChunk, mapColorAt, roadDistance, terrainHeight } from 
 import { CHUNK_SIZE } from '../world/dims';
 import { segment, ROAD_WIDTH, type SegType } from '../world/network';
 
-export interface MapDot { x: number; z: number; color: string; r?: number; label?: string }
+export interface MapDot { x: number; z: number; color: string; r?: number; label?: string; /** Ring um den Punkt (Polizei) */ ring?: string }
 export interface MapFrame {
   px: number; pz: number;
   /** Kamera-Gierwinkel (Karte dreht sich so, dass "oben" die Blickrichtung ist). */
@@ -127,9 +127,27 @@ export class Minimap {
     drawTerrainTiles(ctx, f.px - ext, f.px + ext, f.pz - ext, f.pz + ext, 16);
     drawRoads(ctx, roadSegments(f.px - ext, f.px + ext, f.pz - ext, f.pz + ext), 0, true);
 
-    const dot = (d: MapDot, rr: number) => { ctx.fillStyle = d.color; ctx.beginPath(); ctx.arc(d.x, d.z, (d.r ?? rr) / k, 0, Math.PI * 2); ctx.fill(); };
+    const dot = (d: MapDot, rr: number) => {
+      if (d.ring) { ctx.strokeStyle = d.ring; ctx.lineWidth = 1.6 / k; ctx.beginPath(); ctx.arc(d.x, d.z, ((d.r ?? rr) + 3.2) / k, 0, Math.PI * 2); ctx.stroke(); }
+      ctx.fillStyle = d.color; ctx.beginPath(); ctx.arc(d.x, d.z, (d.r ?? rr) / k, 0, Math.PI * 2); ctx.fill();
+    };
     for (const d of f.dots) if (Math.hypot(d.x - f.px, d.z - f.pz) < range * 1.05) dot(d, 2.6);
     ctx.restore();
+
+    // Namen der Hauptstraßen (Bildschirmraum, drehen nicht mit): am Punkt der Straße, der dem Spieler am nächsten liegt
+    {
+      ctx.save();
+      ctx.font = '600 9px sans-serif'; ctx.textAlign = 'center'; ctx.textBaseline = 'middle'; ctx.lineWidth = 2.5; ctx.strokeStyle = 'rgba(0,0,0,0.85)'; ctx.fillStyle = '#d6dde4';
+      const co = Math.cos(f.yaw), si = Math.sin(f.yaw);
+      const put = (nm: string, wx: number, wz: number) => {
+        const dx = wx - f.px, dz = wz - f.pz;
+        const sx = c + k * (dx * co - dz * si), sy = c + k * (dx * si + dz * co);
+        if (Math.hypot(sx - c, sy - c) < c * 0.78) { ctx.strokeText(nm, sx, sy - 8); ctx.fillText(nm, sx, sy - 8); }
+      };
+      for (const x of roadLines(f.px - range, f.px + range)) { const i = Math.round((x - ROAD_CENTER) / CELL); if (i % 3 === 0) put(streetName('z', i), x, f.pz + range * 0.35); }
+      for (const z of roadLines(f.pz - range, f.pz + range)) { const j = Math.round((z - ROAD_CENTER) / CELL); if (j % 3 === 0) put(streetName('x', j), f.px - range * 0.3, z); }
+      ctx.restore();
+    }
 
     // Ziele: bei Überschreitung der Reichweite am Rand anklemmen (im Bildschirmraum)
     ctx.save();
@@ -237,21 +255,27 @@ export class BigMap {
     drawTerrainTiles(ctx, f.px - range, f.px + range, f.pz - range, f.pz + range, range > 450 ? 48 : range > 200 ? 24 : 12);
     drawRoads(ctx, roadSegments(f.px - range - ROAD, f.px + range + ROAD, f.pz - range - ROAD, f.pz + range + ROAD), 2.5 / k, ROAD * k > 6);
     ctx.restore();
-    // Straßennamen der Hauptstraßen am Kartenrand
-    if (ROAD * k > 6) {
-      ctx.font = '600 11px sans-serif'; ctx.textAlign = 'left'; ctx.textBaseline = 'middle'; ctx.fillStyle = '#c9d1d9'; ctx.strokeStyle = '#000'; ctx.lineWidth = 3;
+    // Straßennamen entlang der Straßen (Hauptstraßen immer, Nebenstraßen ab näherem Zoom), mit Abstand wiederholt
+    if (ROAD * k > 5) {
+      ctx.font = '600 11px sans-serif'; ctx.textAlign = 'center'; ctx.textBaseline = 'middle'; ctx.lineWidth = 3; ctx.strokeStyle = 'rgba(0,0,0,0.85)'; ctx.fillStyle = '#e4e9ee';
+      const showSide = range < 420, every = Math.max(1, Math.round(110 / (CELL * k)));
+      const label = (nm: string, x: number, y: number, rot: number) => { ctx.save(); ctx.translate(x, y); ctx.rotate(rot); ctx.strokeText(nm, 0, 0); ctx.fillText(nm, 0, 0); ctx.restore(); };
       for (const z of zs) {
-        const j = Math.round((z - ROAD_CENTER) / CELL);
-        if (j % 3 !== 0) continue;
-        const y = c + (z - f.pz) * k, nm = streetName('x', j);
-        if (y > 14 && y < size - 14) { ctx.strokeText(nm, 8, y - 9); ctx.fillText(nm, 8, y - 9); }
+        const j = Math.round((z - ROAD_CENTER) / CELL), main = j % 3 === 0;
+        if (!main && !showSide) continue;
+        const y = c + (z - f.pz) * k - Math.max(7, ROAD * k * 0.5 + 6) * (main ? 1 : 0.8) * (main ? 1 : 0);
+        const nm = streetName('x', j);
+        if (y < 10 || y > size - 10) continue;
+        for (let n = 0; n < xs.length; n += every) { const x = c + (xs[n] - f.px) * k + CELL * k / 2; if (x > 40 && x < size - 40) label(nm, x, y - (main ? 7 : 5), 0); }
       }
       for (const x of xs) {
-        const i = Math.round((x - ROAD_CENTER) / CELL);
-        if (i % 3 !== 0) continue;
+        const i = Math.round((x - ROAD_CENTER) / CELL), main = i % 3 === 0;
+        if (!main && !showSide) continue;
         const px = c + (x - f.px) * k, nm = streetName('z', i);
-        if (px > 14 && px < size - 14) { ctx.save(); ctx.translate(px - 9, size - 8); ctx.rotate(-Math.PI / 2); ctx.strokeText(nm, 0, 0); ctx.fillText(nm, 0, 0); ctx.restore(); }
+        if (px < 10 || px > size - 10) continue;
+        for (let n = 0; n < zs.length; n += every) { const y = c + (zs[n] - f.pz) * k + CELL * k / 2; if (y > 40 && y < size - 40) label(nm, px - (main ? 7 : 5), y, -Math.PI / 2); }
       }
+      ctx.textAlign = 'left';
     }
     // Läden und Fahrzeuge
     for (const d of f.dots) {
@@ -259,6 +283,7 @@ export class BigMap {
       if (p.x < -6 || p.y < -6 || p.x > size + 6 || p.y > size + 6) continue;
       ctx.fillStyle = d.color; ctx.strokeStyle = '#000'; ctx.lineWidth = 1.5;
       ctx.beginPath(); ctx.arc(p.x, p.y, Math.max(3, (d.r ?? 3) * 1.2), 0, Math.PI * 2); ctx.fill(); ctx.stroke();
+      if (d.ring) { ctx.strokeStyle = d.ring; ctx.lineWidth = 2; ctx.beginPath(); ctx.arc(p.x, p.y, Math.max(3, (d.r ?? 3) * 1.2) + 4, 0, Math.PI * 2); ctx.stroke(); }
     }
     // Ziele: am Rand angeklemmt, mit Beschriftung
     ctx.font = '600 12px sans-serif'; ctx.textBaseline = 'middle';

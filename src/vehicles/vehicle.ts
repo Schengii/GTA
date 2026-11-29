@@ -85,6 +85,8 @@ export class Vehicle {
   /** Sekunden, die ein Wrack noch brennt (Rauch). */
   burn = 0;
   private bodyMat: THREE.MeshLambertMaterial;
+  /** Polizei-Lichtbalken: Materialien des roten und blauen Lichts (zum Blinken), sonst null. */
+  beacon: { red: THREE.MeshBasicMaterial; blue: THREE.MeshBasicMaterial; x: number; y: number; z: number } | null = null;
   readonly group = new THREE.Group();
   x: number; z: number; heading: number;
   vx = 0; vz = 0;
@@ -244,7 +246,12 @@ export class Vehicle {
         break;
       }
       case 'police': {
-        bar(cabY + spec.cabinH / 2 + 0.1, L * spec.cabinZ);
+        const by = cabY + spec.cabinH / 2 + 0.12, bz = L * spec.cabinZ;
+        const red = new THREE.MeshBasicMaterial({ color: 0x400000 }), blue = new THREE.MeshBasicMaterial({ color: 0x000a40 });
+        this.group.add(box(0.7, 0.16, 0.32, red, -0.38, by, bz, false));
+        this.group.add(box(0.7, 0.16, 0.32, blue, 0.38, by, bz, false));
+        this.group.add(box(1.6, 0.06, 0.4, new THREE.MeshLambertMaterial({ color: 0x15171a }), 0, by - 0.1, bz, false));
+        this.beacon = { red, blue, x: 0, y: by + 0.1, z: bz };
         const white = new THREE.MeshLambertMaterial({ color: 0xf0f0f0 });
         for (const sx of [-1, 1]) this.group.add(box(0.04, 0.2, L * 0.34, white, sx * (W / 2 + 0.01), bodyY + 0.02, -0.1, false)); // Türstreifen
         break;

@@ -236,3 +236,19 @@ export function mapColorAt(x: number, z: number): string {
   const k = h < SEA_LEVEL ? [0.25, 0.5, 0.75] : [r * 0.7, g * 0.7, b * 0.7];
   return `rgb(${Math.round(k[0] * 255)},${Math.round(k[1] * 255)},${Math.round(k[2] * 255)})`;
 }
+
+export interface BiomeSky { color: [number, number, number]; amount: number; fogNear: number; fogFar: number }
+/** Himmelstönung und Sichtweite nach Gebiet (Stadt: neutral). Wüste warm und weit, Meer hell und klar, Hügel kühl und etwas diesig. */
+export function biomeSky(x: number, z: number): BiomeSky {
+  const f = smooth(0, 320, distToCity(x, z));
+  if (f <= 0) return { color: [1, 1, 1], amount: 0, fogNear: 0, fogFar: 0 };
+  const w = biomeWeights(x, z);
+  const mix = (a: [number, number, number], b: [number, number, number], c: [number, number, number]): [number, number, number] =>
+    [0, 1, 2].map((i) => w.desert * a[i] + w.sea * b[i] + w.hills * c[i]) as [number, number, number];
+  return {
+    color: mix([0.96, 0.78, 0.5], [0.55, 0.85, 1.0], [0.62, 0.75, 0.78]),
+    amount: f * (w.desert * 0.4 + w.sea * 0.3 + w.hills * 0.28),
+    fogNear: f * (w.desert * 50 + w.sea * 40 - w.hills * 25),
+    fogFar: f * (w.desert * 160 + w.sea * 120 - w.hills * 60),
+  };
+}

@@ -4,6 +4,7 @@ import { districtAt, streetName, type District } from './names';
 import type { Label } from '../render/labels';
 import { isCityChunk, terrainSurface } from './terrain';
 import { fillWild } from './wild';
+import { PROPERTIES, PROPERTY_IDS, PROPERTY_SIZE, propertyPos } from '../gameplay/home';
 
 /** Ein Block (bebaubare Fläche) ist BLOCK breit, dazwischen liegt eine Straße der Breite ROAD. */
 import { BLOCK, ROAD, CELL, CHUNK_CELLS, CHUNK_SIZE } from './dims';
@@ -38,7 +39,7 @@ export interface ChunkData {
   /** Antennenmasten mit Warnleuchte auf Hochhäusern; y = Dachkante. */
   antennas: { x: number; z: number; y: number; h: number }[];
   /** Ladeneingänge: Türpunkt auf dem Gehweg, Fassadennormale (nx,nz), Art des Ladens. */
-  shops: { x: number; z: number; nx: number; nz: number; kind: 'food' | 'gun' | 'garage' | 'dealer' }[];
+  shops: { x: number; z: number; nx: number; nz: number; kind: 'food' | 'gun' | 'garage' | 'dealer' | 'home'; /** Immobilien-Schlüssel (kind 'home') */ prop?: string }[];
   /** Ampelmasten: Position und Fahrtrichtung (dx,dz), für die der Mast gilt. */
   signals: { x: number; z: number; dx: number; dz: number }[];
   /** Straßenmöbel als Quader (Fahrbahnrand, Haltestellen, Hydranten, Mülleimer, Bänke); y = Unterkante. */
@@ -102,6 +103,16 @@ function snapshot(data: ChunkData): Snapshot {
 }
 function restore(data: ChunkData, s: Snapshot) {
   for (const k of LOT_LISTS) (data[k] as unknown[]).length = s[k];
+}
+
+/** Immobilie des Spielers: schlichtes Gebäude mit Eingang an der Ostseite (Innenraum siehe interior.ts). */
+function addPropertyBuilding(data: ChunkData, id: string) {
+  const p = PROPERTIES[id], { cx, cz, door } = propertyPos(id), { w, d } = PROPERTY_SIZE;
+  data.buildings.push({ x: cx, z: cz, w, d, h: p.h, color: p.color });
+  data.trims.push({ x: cx, z: cz, w: w + 0.3, d: d + 0.3, y: SIDEWALK_H, h: 0.7, color: darken(p.color, 0.7) });
+  data.trims.push({ x: cx, z: cz, w: w + 0.5, d: d + 0.5, y: SIDEWALK_H + p.h - 0.5, h: 0.5, color: darken(p.color, 0.7) });
+  data.shops.push({ x: door.x, z: door.z, nx: 1, nz: 0, kind: 'home', prop: id });
+  data.labels.push({ x: cx + w / 2 + 0.06, y: SIDEWALK_H + 4.6, z: cz, ry: Math.PI / 2, w: 5, h: 0.62, text: p.name.toUpperCase().slice(0, 28), style: 'poster' });
 }
 
 /** Baustelle auf einem Grundstück: Zaun mit Warnfarben, Rohbau-Stützen, Kran, Container, Leitkegel. */
@@ -208,8 +219,9 @@ export function generateChunk(cx: number, cz: number): ChunkData {
       const dens = density(i, j);
       for (let lx = 0; lx < 2; lx++) {
         for (let lz = 0; lz < 2; lz++) {
-          const siteLot = hashCoords(i, j, 555) % 100 < 7 && hashCoords(i, j, 556) % 4 === lx * 2 + lz && (Math.abs(i) > 1 || Math.abs(j) > 1);
-          const snap = siteLot ? snapshot(data) : null;
+          const propId = PROPERTY_IDS.find((id) => { const p = PROPERTIES[id]; return p.i === i && p.j === j && p.lx === lx && p.lz === lz; });
+          const siteLot = !propId && hashCoords(i, j, 555) % 100 < 7 && hashCoords(i, j, 556) % 4 === lx * 2 + lz && (Math.abs(i) > 1 || Math.abs(j) > 1);
+          const snap = siteLot || propId ? snapshot(data) : null;
           const inset = 1.5 + rng() * 3;
           const w = lot - inset * 2 - rng() * 3;
           const dFull = lot - inset * 2 - rng() * 3;
@@ -298,7 +310,11 @@ export function generateChunk(cx: number, cz: number): ChunkData {
             else if (face === 2) data.awnings.push({ x: bxc, z: bzc + d / 2 + 0.6, w: w * 0.75, d: 1.2, y, color: color2 });
             else data.awnings.push({ x: bxc, z: bzc - d / 2 - 0.6, w: w * 0.75, d: 1.2, y, color: color2 });
           }
-          if (snap) { restore(data, snap); addConstructionSite(data, bx + lx * lot + lot / 2, bz + lz * lot + lot / 2, lot - 3, i, j); }
+          if (snap) {
+            restore(data, snap);
+            if (propId) addPropertyBuilding(data, propId);
+            else addConstructionSite(data, bx + lx * lot + lot / 2, bz + lz * lot + lot / 2, lot - 3, i, j);
+          }
         }
       }
     }

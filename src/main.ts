@@ -13,11 +13,12 @@ import { HUMAN, aimAt, humanZone, rayCylinder, rayObb, vehicleTop, type Ray, typ
 import { PedestrianManager, type Ped } from './npc/pedestrians';
 import { TrafficManager } from './traffic/trafficManager';
 import { makeWaterMaterial, waterTime, wetUniform } from './render/materials';
-import { SEA_LEVEL, TUNNEL_X, TUNNEL_Z, WILD_ROAD_SPACING, ROAD_OFFSET, bridgeNear, riverCenter, terrainHeight, tunnelFloorAt } from './world/terrain';
+import { biomeAt, biomeSky, roadDistance, SEA_LEVEL, TUNNEL_X, TUNNEL_Z, WILD_ROAD_SPACING, ROAD_OFFSET, bridgeNear, riverCenter, terrainHeight, tunnelFloorAt } from './world/terrain';
 import { signalState } from './traffic/signals';
 import { PlayerStats } from './gameplay/health';
 import { Wanted } from './gameplay/wanted';
 import { clearSave, loadSave, writeSave } from './gameplay/save';
+import { OUTFITS, PROPERTIES, buyProperty, deposit, emptyHome, garageCapacity, parkVehicle, parseHome, propertyPos, storeWeapon, takeVehicle, takeWeapon, withdraw } from './gameplay/home';
 import { Pickups, emptyProgress, formatDistance, formatDuration, parseProgress, rollDrop, type Drop } from './gameplay/progress';
 import { Sfx } from './audio/sfx';
 import { Particles } from './render/particles';
@@ -98,8 +99,8 @@ const city = new ChunkManager(scene, 1);
 city.update(START_X, START_Z, 9);
 
 // Spielfigur (Low-Poly)
-const playerHuman = createHuman({ shirt: 0xd9531e, pants: 0x223355, skin: 0xf0c8a0, scale: 1.1 });
-const player = playerHuman.group;
+let playerHuman = createHuman({ shirt: 0xd9531e, pants: 0x223355, skin: 0xf0c8a0, scale: 1.1 });
+let player = playerHuman.group;
 player.position.set(START_X, 0, START_Z);
 scene.add(player);
 
@@ -183,7 +184,11 @@ sideMarker.add(new THREE.Mesh(new THREE.TorusGeometry(4, 0.25, 8, 28).rotateX(Ma
 scene.add(sideMarker);
 // Läden: Innenräume liegen unter der Stadt (siehe world/interior.ts)
 const interiors = new Map<ShopKind, Interior>();
-let interior: { kind: ShopKind; data: Interior; cx: number; cz: number } | null = null;
+let interior: { kind: ShopKind; data: Interior; cx: number; cz: number; prop?: string } | null = null;
+/** Immobilien, Lager und Garage des Spielers (siehe gameplay/home.ts). */
+let home = emptyHome();
+let homePage: 'main' | 'weapons' | 'garage' | 'wardrobe' | 'vault' | 'estates' = 'main';
+let homeMsg = '';
 let shopMenu: ShopKind | null = null;
 let lastDriven: Vehicle | null = null;
 /** Gekaufte Fahrzeuge (bleiben bestehen und werden gespeichert). */
@@ -277,7 +282,7 @@ let saveEnabled = false;
 let testMode = false; // Tests: Tod respawnt sofort ohne Todesbildschirm
 let mapReturn: GameState = 'playing';
 let deathInfo: { text: string; penalty: number } | null = null;
-const SHOP_COLORS: Record<ShopKind, string> = { food: '#ff9d2e', gun: '#ff5a4a', garage: '#3fd0ff', dealer: '#ff6bd5' };
+const SHOP_COLORS: Record<ShopKind, string> = { food: '#ff9d2e', gun: '#ff5a4a', garage: '#3fd0ff', dealer: '#ff6bd5', home: '#3ddc84' };
 addEventListener('mousedown', () => (dragging = true));
 addEventListener('mouseup', () => (dragging = false));
 addEventListener('mousemove', (e) => {
@@ -309,7 +314,7 @@ function nearestVehicle(): Vehicle | null {
   let best: Vehicle | null = null;
   let bestD = ENTER_RANGE;
   for (const v of vehicles) {
-    if (v.speed > 8 || police.isCop(v) || v.wrecked) continue; // fahrende Autos lassen sich nicht entern
+    if (v.speed > 8 || v.wrecked) continue; // fahrende Autos lassen sich nicht entern (Streifenwagen schon, wenn sie stehen)
     const d = Math.hypot(v.x - player.position.x, v.z - player.position.z);
     if (d < bestD) { best = v; bestD = d; }
   }
@@ -375,12 +380,17 @@ function updateOnFoot(dt: number) {
 
   const near = nearestVehicle();
   const door = city.shopNear(player.position.x, player.position.z, 1.6);
-  hintEl.textContent = door ? `E: ${SHOPS[door.kind].name} betreten` : near ? `F: ${near.spec.name} einsteigen` : '';
-  if (door && pressed.has('KeyE')) enterShop(door.kind, door.x, door.z);
+  const forSale = door && door.kind === 'home' && door.prop && !home.properties.includes(door.prop) ? PROPERTIES[door.prop] : null;
+  hintEl.textContent = door ? (forSale ? `E: ${forSale.name} kaufen ($${forSale.price})` : door.kind === 'home' ? `E: ${PROPERTIES[door.prop ?? 'home']?.name ?? 'Zuhause'} betreten` : `E: ${SHOPS[door.kind].name} betreten`) : near ? `F: ${near.spec.name} einsteigen` : '';
+  if (door && pressed.has('KeyE')) {
+    if (forSale) { const r = buyProperty(home, stats, door.prop!); banner(r.msg.toUpperCase()); saveGame(); }
+    else enterShop(door.kind, door.x, door.z, door.prop);
+  }
   if (near && pressed.has('KeyF')) {
     driving = near;
     lastDriven = near;
-    if (near.aiControlled) wanted.crime(1); // Auto-Klau
+    if (police.release(near)) { wanted.crime(2.5); banner('STREIFENWAGEN GEKLAUT'); } // Polizeiauto-Klau
+    else if (near.aiControlled) wanted.crime(1); // Auto-Klau
     traffic.release(near); // übernommenes KI-Auto
     player.visible = false;
     dragging = false;
@@ -452,13 +462,25 @@ function updateCameraBase(dt: number) {
   }
 }
 
-function enterShop(kind: ShopKind, dx: number, dz: number) {
+/** Kleidung wechseln: neue Figur mit denselben Maßen an derselben Stelle. */
+function setOutfit(i: number) {
+  const o = OUTFITS[i];
+  if (!o) return;
+  home.outfit = i;
+  const old = player;
+  playerHuman = createHuman({ shirt: o.shirt, pants: o.pants, skin: 0xf0c8a0, scale: 1.1, hair: o.hair, hairStyle: o.hairStyle, shortSleeves: o.shortSleeves, shorts: o.shorts });
+  player = playerHuman.group;
+  player.position.copy(old.position); player.rotation.copy(old.rotation); player.visible = old.visible;
+  scene.remove(old); scene.add(player);
+}
+
+function enterShop(kind: ShopKind, dx: number, dz: number, prop?: string) {
   if (wanted.stars > 0) { banner('TÜR VERSCHLOSSEN'); return; }
   let data = interiors.get(kind);
   if (!data) { data = buildInterior(kind); interiors.set(kind, data); }
   data.group.position.set(dx, INTERIOR_Y, dz);
   scene.add(data.group);
-  interior = { kind, data, cx: dx, cz: dz };
+  interior = { kind, data, cx: dx, cz: dz, prop };
   player.position.set(dx, INTERIOR_Y, dz + ROOM.hz - 1.8);
   player.rotation.y = Math.PI;
   vy = 0;
@@ -477,8 +499,60 @@ function leaveShop() {
   vy = 0;
 }
 
+type HomeItem = { label: string; run: () => string | void };
+/** Einträge der aktuellen Seite des Zuhause-Menüs (höchstens 9, per Zifferntaste). */
+function homeItems(): HomeItem[] {
+  const items: HomeItem[] = [];
+  const W = (id: string) => WEAPONS[id as WeaponId].name;
+  if (homePage === 'main') {
+    items.push({ label: 'Schlafen (heilen, speichern, bis zum Morgen)', run: () => { stats.health = stats.maxHealth; timeOfDay = 0.3; saveGame(); return 'Gut geschlafen. Spielstand gespeichert.'; } });
+    items.push({ label: 'Waffenlager', run: () => { homePage = 'weapons'; } });
+    items.push({ label: `Garage (${home.garage.length}/${garageCapacity(home)})`, run: () => { homePage = 'garage'; } });
+    items.push({ label: 'Kleiderschrank', run: () => { homePage = 'wardrobe'; } });
+    items.push({ label: `Tresor ($${home.vault})`, run: () => { homePage = 'vault'; } });
+    items.push({ label: `Immobilien & Respawn (${home.properties.length}/${Object.keys(PROPERTIES).length})`, run: () => { homePage = 'estates'; } });
+  } else if (homePage === 'weapons') {
+    for (const id of loadout.owned) items.push({ label: `Einlagern: ${W(id)} (${loadout.total(id)})`, run: () => storeWeapon(home, loadout, id).msg });
+    home.weapons.forEach((w, i) => items.push({ label: `Mitnehmen: ${W(w.id)} (${w.ammo})`, run: () => takeWeapon(home, loadout, i).msg }));
+  } else if (homePage === 'garage') {
+    for (const o of owned) if (!o.v.wrecked) items.push({ label: `Einparken: ${o.v.spec.name}`, run: () => {
+      const r = parkVehicle(home, o.key);
+      if (r.ok) { scene.remove(o.v.group); const k = vehicles.indexOf(o.v); if (k >= 0) vehicles.splice(k, 1); owned.splice(owned.indexOf(o), 1); if (lastDriven === o.v) lastDriven = null; }
+      return r.msg;
+    } });
+    home.garage.forEach((key, i) => items.push({ label: `Ausparken: ${VEHICLE_SPECS[key as DealerVehicle].name}`, run: () => {
+      if (!interior) return;
+      const spot = freeParkingSpot(interior.cx, interior.cz, (x, z) => !vehicles.some((o) => Math.hypot(o.x - x, o.z - z) < 5.5));
+      if (!spot || owned.filter((o) => !o.v.wrecked).length >= MAX_OWNED) return `Kein Platz draußen (höchstens ${MAX_OWNED} Fahrzeuge).`;
+      const k = takeVehicle(home, i);
+      if (k) addOwned(k as DealerVehicle, spot.x, spot.z, spot.heading);
+      return 'Fahrzeug steht vor der Tür.';
+    } }));
+  } else if (homePage === 'wardrobe') {
+    OUTFITS.forEach((o, i) => items.push({ label: `${i === home.outfit ? '✓ ' : ''}${o.name}`, run: () => { setOutfit(i); return 'Umgezogen.'; } }));
+  } else if (homePage === 'vault') {
+    items.push({ label: 'Einzahlen $500', run: () => deposit(home, stats, 500).msg });
+    items.push({ label: 'Alles einzahlen', run: () => deposit(home, stats, stats.money).msg });
+    items.push({ label: 'Abheben $500', run: () => withdraw(home, stats, 500).msg });
+    items.push({ label: 'Alles abheben', run: () => withdraw(home, stats, home.vault).msg });
+  } else {
+    for (const id of home.properties) items.push({ label: `${id === home.respawn ? '✓ ' : ''}${PROPERTIES[id].name} – hier aufwachen`, run: () => { home.respawn = id; return `Respawn-Punkt: ${PROPERTIES[id].name}`; } });
+    for (const id of Object.keys(PROPERTIES)) if (!home.properties.includes(id)) items.push({ label: `Zu kaufen: ${PROPERTIES[id].name} ($${PROPERTIES[id].price}) – Tür in der Stadt`, run: () => 'Zum Kaufen zur Tür des Hauses gehen (siehe Karte).' });
+  }
+  return items.slice(0, 9);
+}
+const HOME_TITLES = { main: 'Zuhause', weapons: 'Waffenlager', garage: 'Garage', wardrobe: 'Kleiderschrank', vault: 'Tresor', estates: 'Immobilien' } as const;
+
 function renderShopMenu(msg = '') {
   if (!shopMenu) { shopEl.style.display = 'none'; return; }
+  if (shopMenu === 'home') {
+    const items = homeItems();
+    shopEl.innerHTML = `<div class="sh-title">${HOME_TITLES[homePage]}${interior?.prop ? ' · ' + PROPERTIES[interior.prop].name : ''}</div>` +
+      items.map((it, i) => `<div class="sh-item"><b>${i + 1}</b> ${it.label}</div>`).join('') +
+      `<div class="sh-msg">${msg || homeMsg || `Du hast $${stats.money}`}</div><div class="sh-hint">Zifferntaste: wählen · E/Esc: ${homePage === 'main' ? 'schließen' : 'zurück'}</div>`;
+    shopEl.style.display = 'block';
+    return;
+  }
   const def = SHOPS[shopMenu];
   shopEl.innerHTML = `<div class="sh-title">${def.name} · ${def.clerk}</div>` +
     def.items.map((it, i) => `<div class="sh-item"><b>${i + 1}</b> ${it.label} <span>$${it.price}</span></div>`).join('') +
@@ -492,9 +566,9 @@ function interiorHints() {
   const lz = player.position.z - interior.cz;
   const nearClerk = lz < CLERK_Z + 3.2;
   const nearDoor = lz > DOOR_Z - 1.4;
-  hintEl.textContent = nearClerk ? 'E: Mit Verkäufer sprechen' : nearDoor ? 'E: Laden verlassen' : '';
+  hintEl.textContent = nearClerk ? (interior.kind === 'home' ? 'E: Lager, Garage, Kleiderschrank, Bett' : 'E: Mit Verkäufer sprechen') : nearDoor ? 'E: Laden verlassen' : '';
   if (pressed.has('KeyE')) {
-    if (nearClerk) { shopMenu = interior.kind; keys.clear(); renderShopMenu(); }
+    if (nearClerk) { shopMenu = interior.kind; homePage = 'main'; homeMsg = ''; keys.clear(); renderShopMenu(); }
     else if (nearDoor) leaveShop();
   }
 }
@@ -523,6 +597,16 @@ addEventListener('wheel', (e) => { if (state === 'playing' && !shopMenu && !dial
 // Während das Ladenmenü offen ist, stehen Figur und Kamera still; Tasten 1/2 kaufen
 addEventListener('keydown', (e) => {
   if (!shopMenu) return;
+  if (shopMenu === 'home') {
+    if (e.code === 'KeyE' || e.code === 'Escape') { if (homePage === 'main') { shopMenu = null; saveGame(); } else homePage = 'main'; homeMsg = ''; renderShopMenu(); }
+    else if (/^Digit[1-9]$/.test(e.code)) {
+      const it = homeItems()[Number(e.code.slice(5)) - 1];
+      const r = it ? it.run() : undefined;
+      renderShopMenu(typeof r === 'string' ? r : '');
+    }
+    keys.delete(e.code); pressed.delete(e.code);
+    return;
+  }
   if (e.code === 'KeyE' || e.code === 'Escape') { shopMenu = null; renderShopMenu(); }
   else if (/^Digit[1-9]$/.test(e.code) && Number(e.code.slice(5)) <= SHOPS[shopMenu].items.length) {
     const r = buy(shopMenu, Number(e.code.slice(5)) - 1, {
@@ -557,7 +641,11 @@ function respawnPlayer(text: string, penalty: number) {
   runStory(side.fail());
   if (driving) { driving = null; }
   player.visible = true;
-  player.position.set(START_X, 0, START_Z);
+  { // Aufwachen vor der Tür der Immobilie, die als Respawn-Punkt gewählt ist
+    const d = propertyPos(home.respawn in PROPERTIES ? home.respawn : 'home').door;
+    player.position.set(d.x + 1.8, groundHeight(d.x + 1.8, d.z), d.z);
+    player.rotation.y = Math.PI / 2; yaw = -Math.PI / 2;
+  }
   vy = 0;
   banner(`${text}  -$${loss}`);
 }
@@ -1115,8 +1203,9 @@ function updateGameplay(dt: number) {
       if (v === driving) continue;
       const cop = police.isCop(v);
       const mine = owned.some((o) => o.v === v);
-      dots.push({ x: v.x, z: v.z, color: mine ? '#4cff8a' : cop ? (flash ? '#ff3030' : '#3a7bff') : '#c9c9c9', r: mine ? 4 : cop ? 3.6 : 2.4 });
+      dots.push({ x: v.x, z: v.z, color: mine ? '#4cff8a' : cop ? (flash ? '#ff3030' : '#3a7bff') : '#c9c9c9', r: mine ? 4 : cop ? 5.2 : 2.4, ring: cop ? (wanted.stars > 0 ? (flash ? '#ffffff' : '#ffd24a') : '#7fa8ff') : undefined });
     }
+    for (const o of police.officers) if (o.state === 'run') dots.push({ x: o.x, z: o.z, color: flash ? '#ff3030' : '#3a7bff', r: 3.6, ring: '#ffffff' });
     minimap.draw({ px, pz, yaw, dots, targets: mapTargets });
   }
   moneyEl.textContent = `$${stats.money}`;
@@ -1129,17 +1218,24 @@ const skyUniforms = (sky.material as THREE.ShaderMaterial).uniforms;
 const clockEl = document.getElementById('clock')!;
 const placeEl = document.getElementById('place')!;
 let placeKey = '', placeHide = 0;
+// Gebiets-Himmel: weich zur Zielstimmung blenden (Tönung, Nebelweite)
+const biomeNow = { r: 1, g: 1, b: 1, amount: 0, near: 0, far: 0 };
+const tintTmp = new THREE.Color();
 function applyAtmosphere() {
   const a = atmosphereAt(timeOfDay);
   const r = weather.rain, bright = Math.max(0.12, 1 - a.night * 0.88);
-  skyUniforms.top.value.copy(overcast(a.top, r, bright * 0.8));
-  skyUniforms.mid.value.copy(overcast(a.mid, r, bright));
-  skyUniforms.horizon.value.copy(overcast(a.horizon, r, bright));
+  const bs = biomeSky(camera.position.x, camera.position.z), k = 0.04;
+  biomeNow.r += (bs.color[0] - biomeNow.r) * k; biomeNow.g += (bs.color[1] - biomeNow.g) * k; biomeNow.b += (bs.color[2] - biomeNow.b) * k;
+  biomeNow.amount += (bs.amount - biomeNow.amount) * k; biomeNow.near += (bs.fogNear - biomeNow.near) * k; biomeNow.far += (bs.fogFar - biomeNow.far) * k;
+  tintTmp.setRGB(biomeNow.r * bright, biomeNow.g * bright, biomeNow.b * bright);
+  skyUniforms.top.value.copy(overcast(a.top, r, bright * 0.8)).lerp(tintTmp, biomeNow.amount * 0.5);
+  skyUniforms.mid.value.copy(overcast(a.mid, r, bright)).lerp(tintTmp, biomeNow.amount * 0.8);
+  skyUniforms.horizon.value.copy(overcast(a.horizon, r, bright)).lerp(tintTmp, biomeNow.amount);
   (scene.background as THREE.Color).copy(skyUniforms.horizon.value);
   fog.color.copy(skyUniforms.horizon.value);
   roadConditions.grip = 1 - 0.38 * r; // Regen: rutschige Straße
-  fog.near = 130 - 90 * r;
-  fog.far = 340 - 170 * r;
+  fog.near = 130 - 90 * r + biomeNow.near * (1 - r);
+  fog.far = 340 - 170 * r + biomeNow.far * (1 - r);
   sun.color.copy(a.sun);
   sun.intensity = a.sunIntensity * (1 - 0.65 * r);
   hemi.intensity = a.hemiIntensity * (1 - 0.2 * r) + tunnelLight;
@@ -1152,10 +1248,12 @@ function applyAtmosphere() {
   clockEl.textContent = formatClock(timeOfDay);
   {
     const ppx = driving ? driving.x : player.position.x, ppz = driving ? driving.z : player.position.z;
-    const street = streetAt(ppx, ppz), district = districtAt(ppx, ppz), key = `${street}|${district}`;
+    const wildName: Record<string, string> = { desert: 'Wüste', hills: 'Hügelland', beach: 'Strand', sea: 'Meer' };
+    const biome = biomeAt(ppx, ppz), wild = biome !== 'city';
+    const street = wild ? (roadDistance(ppx, ppz) < 8 ? 'Landstraße' : wildName[biome]) : streetAt(ppx, ppz), district = wild ? wildName[biome] : districtAt(ppx, ppz), key = `${street}|${district}`;
     if (key !== placeKey) {
       placeKey = key;
-      placeEl.innerHTML = `${street}<small>${district} · ${CITY_NAME}</small>`;
+      placeEl.innerHTML = wild ? `${street}<small>${district}</small>` : `${street}<small>${district} · ${CITY_NAME}</small>`;
       placeEl.style.opacity = '1';
       placeHide = performance.now() + 4000;
     } else if (placeHide > 0 && performance.now() > placeHide) { placeHide = 0; placeEl.style.opacity = '0'; }
@@ -1220,7 +1318,7 @@ function saveGame() {
     armor: stats.armor, rapid: stats.rapid,
     owned: owned.filter((o) => !o.v.wrecked).map((o) => o.key),
     weapons: loadout.toJSON(),
-    progress, earned: stats.earned,
+    progress, earned: stats.earned, home,
   });
 }
 const saved = loadSave();
@@ -1229,6 +1327,8 @@ if (saved) {
   stats.health = saved.health;
   stats.earned = saved.earned ?? 0;
   Object.assign(progress, parseProgress(saved.progress));
+  home = parseHome(saved.home);
+  if (home.outfit > 0) setOutfit(home.outfit);
   stats.armor = saved.armor;
   stats.rapid = saved.rapid;
   timeOfDay = saved.timeOfDay;
@@ -1256,6 +1356,7 @@ function TRAVEL_SPOTS() {
   const zr = ROAD_OFFSET - 8 * WILD_ROAD_SPACING, br = bridgeNear(zr, 0.1);
   return [
     { name: 'Stadtmitte', x: START_X, z: START_Z, heading: 0 },
+    ...home.properties.map((id) => { const d = propertyPos(id).door; return { name: PROPERTIES[id].name, x: d.x + 1.8, z: d.z, heading: Math.PI / 2 }; }),
     { name: 'Strand', x: ROAD_OFFSET + 12, z: beachZ, heading: 0 },
     { name: 'Wüste', x: 2700, z: ROAD_OFFSET + 6, heading: Math.PI / 2 },
     { name: 'Hügelland', x: -2400, z: ROAD_OFFSET + 6, heading: -Math.PI / 2 },
@@ -1364,6 +1465,9 @@ function frozenFrame(dt: number) {
     const px = player.position.x, pz = player.position.z;
     const dots: MapDot[] = city.shopsNear(px, pz, bigMap.range * 1.3).map((sh) => ({ x: sh.x, z: sh.z, color: SHOP_COLORS[sh.kind], r: 4 }));
     for (const o of owned) if (!o.v.wrecked) dots.push({ x: o.v.x, z: o.v.z, color: '#4cff8a', r: 4 });
+    const bflash = Math.floor(performance.now() / 300) % 2 === 0;
+    for (const c of police.cops) dots.push({ x: c.vehicle.x, z: c.vehicle.z, color: bflash ? '#ff3030' : '#3a7bff', r: 6, ring: '#ffffff' });
+    for (const o of police.officers) if (o.state === 'run') dots.push({ x: o.x, z: o.z, color: '#3a7bff', r: 4, ring: '#ffffff' });
     bigMap.draw({ px, pz, heading: driving ? driving.heading : player.rotation.y, dots, targets: mapTargets });
   }
 }
@@ -1372,7 +1476,7 @@ addEventListener('keydown', (e) => {
 });
 
 if (import.meta.env.DEV) {
-  (window as unknown as Record<string, unknown>).__game = { progress, pickups, onKill, ui: { start: () => { saveEnabled = true; markTutorialSeen(localStorage); setState('start'); }, state: () => state, setState, setTestMode: (v: boolean) => { testMode = v; }, menus, bigMap }, loadout, grenades, combo, explodeGrenade, bullets, hitDebug, melee, fireWeapon, throwGrenade, traceBullet, owned, taxiJob, side, shop: { enter: enterShop, leave: leaveShop, state: () => ({ interior: !!interior, menu: shopMenu }) }, story, storyVehicles, info: () => ({ calls: renderer.info.render.calls, tris: renderer.info.render.triangles, geos: renderer.info.memory.geometries, tex: renderer.info.memory.textures }), particles, sfx, saveGame, radio, weather, missions, setTime: (t: number) => { timeOfDay = t; }, stats, wanted, police, player, vehicles, traffic, pedestrians, city, scene, renderer, step: update, getDriving: () => driving };
+  (window as unknown as Record<string, unknown>).__game = { progress, pickups, onKill, ui: { start: () => { saveEnabled = true; markTutorialSeen(localStorage); setState('start'); }, state: () => state, setState, setTestMode: (v: boolean) => { testMode = v; }, menus, bigMap }, loadout, grenades, combo, explodeGrenade, bullets, hitDebug, melee, fireWeapon, throwGrenade, traceBullet, owned, taxiJob, side, shop: { enter: enterShop, leave: leaveShop, state: () => ({ interior: !!interior, menu: shopMenu }) }, story, storyVehicles, info: () => ({ calls: renderer.info.render.calls, tris: renderer.info.render.triangles, geos: renderer.info.memory.geometries, tex: renderer.info.memory.textures }), particles, sfx, saveGame, radio, weather, missions, setTime: (t: number) => { timeOfDay = t; }, stats, wanted, police, get player() { return player; }, vehicles, traffic, pedestrians, city, scene, renderer, step: update, getDriving: () => driving };
 }
 
 // Leistungsanzeige (F3): FPS, Drawcalls, Dreiecke
