@@ -1,25 +1,25 @@
 # Handoff – Eigenes GTA (Three.js + TypeScript, Vite)
 
-Repo: https://github.com/Schengii/GTA.git (main). Start: `npm run dev`, Tests: `npm test` (70 grün), Build: `npm run build`. Alle Roadmap-Phasen 1–8 sind erledigt.
+## Ziel
+Eigenes GTA-inspiriertes Open-World-Spiel im Browser, Low-Poly, Einzelspieler, eigene Assets. Repo: https://github.com/Schengii/GTA.git (main). Start `npm run dev`, Tests `npm test` (70 grün), Build `npm run build`.
 
-## Funktionen
-- Stadt per Seed, unbegrenztes Chunk-Streaming, Gebäude (Türme, L-Formen, Satteldächer, Gesimse, Antennen), Ampeln, Fußgänger (beachten Ampeln), KI-Verkehr.
-- Fahrzeuge: Arcade-Physik, Schäden (Rauch, Feuer, Explosion, Wracks), Wetter wirkt auf Grip/Bremsweg (`roadConditions`).
-- Wanted (0–5 Sterne), Polizeiwagen und Polizisten zu Fuß (Gehwegraster-Wegfindung), Festnahme, Pistole (G), Gesundheit, Panzerung, Geld.
-- Tag/Nacht (T), Regen (R), Radio (Q), Sound (Motor, Sirene), Partikel, Speichern (localStorage, Umschalt+N = neues Spiel), F3 = Leistung.
-- Läden (E am Eingang): Burger-Bude, Waffen & Schutz, Werkstatt. Innenraum liegt 300 m unter dem Eingang (`world/interior.ts`), Menü 1/2 kaufen.
-- Zufallsmissionen (gelb), Story (lila, 7 Kapitel „Kai und Voss“, `gameplay/story.ts` `CHAPTERS`), Nebenaufträge (türkis, 6 wiederholbar mit +25 % je Runde, `SIDE_CHAPTERS`). Hauptstory und Nebenauftrag laufen nie gleichzeitig.
+## Erledigt
+- Alle Roadmap-Phasen 1–8 (`docs/ROADMAP.md`), alles committet und gepusht, letzter Stand `8f863d7`.
+- Stadt (Seed, Streaming, L-Gebäude, Ampeln), Fußgänger, KI-Verkehr, Fahrzeuge mit Schäden, Wetter-Grip.
+- Wanted, Polizeiwagen und Polizisten zu Fuß, Pistole, Gesundheit, Panzerung, Geld.
+- Tag/Nacht, Regen, Radio, Sound, Partikel, Speichern, F3-Leistungsanzeige (ca. 60 FPS).
+- Läden mit Innenräumen, Zufallsmissionen, Story (7 Kapitel), 6 wiederholbare Nebenaufträge.
 
-## Steuerung
-WASD, Shift, Leertaste, F ein-/aussteigen, E Laden/Dialog, Enter Dialog weiter, G schießen, Q Radio, T Zeit, R Regen, F3 Leistung, Maus ziehen Kamera.
+## Entscheidungen
+- Eigene Arcade-Physik statt Rapier; Stadt deterministisch per Seed.
+- Story-Engine rein und datengetrieben (`CHAPTERS`, `SIDE_CHAPTERS`), Ausführung über `Cmd` in `runStory()`.
+- Innenräume liegen 300 m unter dem Eingang (gleiche x/z), kein Streaming-Wechsel nötig.
+- Hauptstory und Nebenauftrag laufen nie gleichzeitig. Polizisten zu Fuß folgen dem Gehwegraster.
+- Test über `window.__game` (nur DEV). Audio braucht echten Tastendruck. Nach Browser-Tests Umschalt+N, da `beforeunload` speichert.
 
-## Test-Hinweise
-- Dev-Hook `window.__game` (nur DEV): step(dt), setTime, weather, missions, story, side, storyVehicles, shop, police, stats, wanted, sfx, radio, particles, city, info().
-- Audio braucht echten Tastendruck. Test-Bots: Ziele per Teleport anfahren, Dialoge mit synthetischem Enter weiterblättern.
-- Nach Test-Läufen im Browser Umschalt+N (neues Spiel), da `beforeunload` den Stand speichert.
+## Offene Punkte
+- Keine offenen Roadmap-Punkte. Schwierigkeit, Zeitlimits und Preise nur per Skript getestet, nicht von Hand gespielt.
+- Ideen: Minimap, Motorrad und Bus, Taxi-Missionen, Kleidung und Autohaus, Rapier-Physik.
 
-## Messwerte
-Ca. 60 FPS, ~390 Drawcalls, 130–170k Dreiecke (auch bei Regen und 5 Sternen).
-
-## Ideen für später
-Mehr Läden/Interiors (Kleidung, Autohaus), weitere Missionsarten (Taxi, Verfolgung), Fußgänger-Interaktion, Rapier-Physik, Mehr Fahrzeugtypen (Motorrad, Bus), Minimap.
+## Nächster Schritt
+Von Hand durchspielen und Balancing anpassen: Zeitlimits und Belohnungen in `src/gameplay/story.ts`, Preise in `src/gameplay/shops.ts`, Schadenswerte in `src/vehicles/vehicle.ts` und `src/main.ts`. Danach eine Minimap oder neue Fahrzeugtypen (`src/vehicles/vehicle.ts`).

@@ -1,0 +1,28 @@
+# CLAUDE.md
+
+This file provides guidance to Claude Code (claude.ai/code) when working with code in this repository.
+
+## Befehle
+- `npm run dev` startet Vite (Standard-Port 5173), `npm run build` führt `tsc --noEmit` und danach den Vite-Build aus. Ein Typfehler bricht also den Build ab, auch in Testdateien (`tsconfig` umfasst `src`).
+- `npm test` (Vitest, einmaliger Lauf), einzelne Datei: `npx vitest run src/gameplay/gameplay.test.ts`, einzelner Test: `npx vitest run -t "Teil des Testnamens"`.
+- Es gibt keinen Linter. Tests laufen in Node ohne DOM: Logikmodule dürfen kein `document`/`window` beim Import anfassen (Three.js-Objekte ohne Renderer sind ok, siehe `vehicle.test.ts`).
+- Sprache im Projekt: Deutsch (Kommentare, UI-Texte, Commits).
+
+## Architektur
+Alles läuft in `src/main.ts`: Es baut Renderer, Szene und Eingabe auf, hält den Spielzustand und ruft pro Frame `update(dt)` auf. Die Module darunter sind weitgehend rein und werden von dort verdrahtet:
+- **Welt** (`src/world/`): `city.ts` erzeugt je Chunk deterministische Daten (Seed per `hashCoords`, `generateChunk`), `chunkManager.ts` baut daraus InstancedMeshes, lädt/entlädt Chunks um den Spieler (unbegrenzte Stadt) und liefert Kollision (`pushOutCircle`, `resolveCollisions`) und `shopNear`. Neue optische Details brauchen einen **eigenen Zufallsstrom** (`drng`), sonst ändert sich die bestehende Stadtanordnung. Fassaden, Asphalt usw. sind Shader-Patches auf Lambert-Materialien in `src/render/materials.ts` (Weltkoordinaten, kein Texturmaterial).
+- **Fahrzeuge** (`src/vehicles/vehicle.ts`): eigene Arcade-Physik (kein Rapier). `roadConditions.grip` ist ein globaler Nässe-Faktor, den `main.ts` aus dem Regen setzt. `lastImpact` wird pro `update` zurückgesetzt und muss vom Spiel in dem Frame verbraucht werden (Schaden, Funken). Schaden/Wrack/Reparatur/Lackfarbe (`paint`, nie `spec` verändern, die Specs sind geteilt).
+- **Verkehr und NPCs** (`src/traffic/`, `src/npc/`): KI-Autos folgen Spurwegpunkten und Ampeln (`signals.ts`, zentrale Phasenfunktionen), Fußgänger und Polizisten zu Fuß laufen auf dem Gehwegraster (`pedGraph.ts`), `police.ts` enthält Streifenwagen und Polizisten. Die Fahrzeugliste `vehicles` in `main.ts` ist für alle Fahrzeuge gemeinsam (Spieler, KI, Polizei, Story).
+- **Gameplay** (`src/gameplay/`): `health.ts` (Gesundheit, Panzerung, Geld), `wanted.ts` (Hitze zu Sternen), `missions.ts` (Zufallsmissionen), `story.ts` (Hauptstory `CHAPTERS` und `SIDE_CHAPTERS`), `shops.ts`, `save.ts`.
+- **Story-Engine**: `StoryRunner` ist rein und datengetrieben, sie bekommt einen `StoryCtx` und liefert `Cmd`-Befehle (`say`, `spawn`, `heat`, `money`, ...), die `runStory()` in `main.ts` ausführt. Neue Kapitel und Aufträge sind Dateneinträge, Fahrzeug-Tags müssen eindeutig sein (Nebenaufträge: `side-...`). Hauptstory und Nebenauftrag sperren sich gegenseitig über `dialogueActive`.
+- **Läden/Interiors**: Der Innenraum (`world/interior.ts`) liegt 300 m unter dem Eingang bei gleicher x/z, `main.ts` setzt dafür Bodenhöhe, Kamera und Kollision um (`interior`-Zustand). Der Spielstand speichert dann die Türposition.
+- **Audio/Effekte**: `src/audio/` (Radio, Motor/Sirene, alles Web Audio, prozedural, braucht eine Nutzergeste), `render/` (Himmel, Tag/Nacht, Wetter, Partikel).
+
+## Testen im Browser
+- Im Dev-Modus gibt `main.ts` `window.__game` frei (u. a. `step(dt)`, `setTime`, `weather`, `story`, `side`, `shop`, `police`, `stats`, `wanted`, `info()`). Logik lässt sich mit `__game.step(0.05)` schnell simulieren, ohne auf Frames zu warten.
+- Synthetische Tastenevents (`KeyboardEvent`) steuern das Spiel, schalten aber kein Audio frei. Dafür ist ein echter Tastendruck nötig.
+- Der Spielstand liegt in localStorage (`gta-save-v1`) und wird per `beforeunload` überschrieben. Zum Zurücksetzen in Tests Umschalt+N (synthetisches Event mit `shiftKey: true`) statt `localStorage.clear()`.
+- F3 blendet FPS, Drawcalls und Dreiecke ein.
+
+## Stand
+Alle Roadmap-Phasen (`docs/ROADMAP.md`) sind erledigt. Offene Ideen und Test-Hinweise stehen in `HANDOFF.md`.
