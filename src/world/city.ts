@@ -33,7 +33,7 @@ export interface ChunkData {
   /** Antennenmasten mit Warnleuchte auf Hochhäusern; y = Dachkante. */
   antennas: { x: number; z: number; y: number; h: number }[];
   /** Ladeneingänge: Türpunkt auf dem Gehweg, Fassadennormale (nx,nz), Art des Ladens. */
-  shops: { x: number; z: number; nx: number; nz: number; kind: 'food' | 'gun' | 'garage' }[];
+  shops: { x: number; z: number; nx: number; nz: number; kind: 'food' | 'gun' | 'garage' | 'dealer' }[];
   /** Ampelmasten: Position und Fahrtrichtung (dx,dz), für die der Mast gilt. */
   signals: { x: number; z: number; dx: number; dz: number }[];
   /** Straßenmöbel als Quader (Fahrbahnrand, Haltestellen, Hydranten, Mülleimer, Bänke); y = Unterkante. */
@@ -207,6 +207,8 @@ export function generateChunk(cx: number, cz: number): ChunkData {
       if (mod(z0 + s + 1.5, CELL) < BLOCK - 2) data.dashes.push({ x: roadX, z: z0 + s + 1.5, alongX: false });
     }
   }
+  // Ein Teil der Werkstätten wird deterministisch zum Autohaus (ohne den Zufallsstrom zu verändern)
+  for (const s of data.shops) if (s.kind === 'garage' && hashCoords(Math.round(s.x), Math.round(s.z)) % 2 === 0) s.kind = 'dealer';
   decorate(data, cx, cz);
   return data;
 }

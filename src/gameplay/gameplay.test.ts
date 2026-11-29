@@ -129,9 +129,15 @@ describe('Radio', () => {
 
 import { parseSave, serializeSave } from './save';
 describe('Speichern', () => {
-  const ok = { money: 1234, health: 80, timeOfDay: 0.3, missionsCompleted: 2, x: 55, z: -20, story: 2, armor: 30, rapid: true, side: 3 };
+  const ok = { money: 1234, health: 80, timeOfDay: 0.3, missionsCompleted: 2, x: 55, z: -20, story: 2, armor: 30, rapid: true, side: 3, owned: ['taxi', 'sport'] };
   it('Rundreise erhält die Daten', () => {
     expect(parseSave(serializeSave(ok))).toEqual({ v: 1, ...ok });
+  });
+  it('filtert besessene Fahrzeuge: unbekannte raus, höchstens fünf, fehlend = leer', () => {
+    expect(parseSave(serializeSave({ ...ok, owned: ['bike', 'rakete', 'sport'] }))?.owned).toEqual(['bike', 'sport']);
+    expect(parseSave(serializeSave({ ...ok, owned: Array(9).fill('taxi') }))?.owned).toHaveLength(5);
+    const { owned: _o, ...old } = ok; void _o;
+    expect(parseSave(JSON.stringify({ v: 1, ...old }))?.owned).toEqual([]);
   });
   it('verwirft ungültige Spielstände', () => {
     expect(parseSave(null)).toBeNull();
@@ -394,5 +400,33 @@ describe('Nebenmissionen und neue Kapitel', () => {
     expect(pays[n * 2 - 1]).toBe(Math.round(SIDE_CHAPTERS[n - 1].reward * 1.25));
     expect(r.phase).not.toBe('done');
     expect(new StoryRunner(n + 2, SIDE_CHAPTERS, true).progress).toBe(n + 2);
+  });
+});
+
+import { DEALER_STOCK, MAX_OWNED, buy as buyItem } from './shops';
+describe('Autohaus', () => {
+  const mk = (money: number, ok = true) => {
+    const s = new PlayerStats(); s.money = money;
+    const got: string[] = [];
+    return { s, got, ctx: { stats: s, repair: () => 'none' as const, recolor: () => false, deliver: (k: string) => { if (!ok) return false; got.push(k); return true; } } };
+  };
+  it('verkauft in der Reihenfolge des Sortiments und zieht den Preis ab', () => {
+    const { s, got, ctx } = mk(10000);
+    expect(buyItem('dealer', 3, ctx).ok).toBe(true);
+    expect(got).toEqual([DEALER_STOCK[3]]);
+    expect(s.money).toBe(10000 - 6500);
+  });
+  it('zu wenig Geld: kein Fahrzeug, kein Abzug', () => {
+    const { s, got, ctx } = mk(1000);
+    expect(buyItem('dealer', 0, ctx).ok).toBe(false);
+    expect(got).toEqual([]);
+    expect(s.money).toBe(1000);
+  });
+  it('voller Parkplatz: es wird nicht bezahlt', () => {
+    const { s, ctx } = mk(10000, false);
+    const r = buyItem('dealer', 0, ctx);
+    expect(r.ok).toBe(false);
+    expect(r.msg).toContain(String(MAX_OWNED));
+    expect(s.money).toBe(10000);
   });
 });

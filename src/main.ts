@@ -1,7 +1,7 @@
 import * as THREE from 'three';
 import { ChunkManager } from './world/chunkManager';
 import { BLOCK, ROAD, groundHeight } from './world/city';
-import { Vehicle, VEHICLE_SPECS, collideVehicles, impactDamage, roadConditions } from './vehicles/vehicle';
+import { Vehicle, VEHICLE_SPECS, type VehicleSpec, collideVehicles, impactDamage, roadConditions } from './vehicles/vehicle';
 import { createHuman, randomLook } from './npc/human';
 import { TaxiJob } from './gameplay/taxi';
 import { PedestrianManager } from './npc/pedestrians';
@@ -15,7 +15,8 @@ import { Sfx } from './audio/sfx';
 import { Particles } from './render/particles';
 import { Radio } from './audio/radio';
 import { Rain, Weather, overcast } from './render/weather';
-import { SHOPS, buy, type ShopKind } from './gameplay/shops';
+import { SHOPS, buy, MAX_OWNED, type DealerVehicle, type ShopKind } from './gameplay/shops';
+import { freeParkingSpot } from './world/parking';
 import { INTERIOR_Y, ROOM, CLERK_Z, DOOR_Z, buildInterior, clampToRoom, type Interior } from './world/interior';
 import { SIDE_CHAPTERS, StoryRunner, type Cmd, type Line } from './gameplay/story';
 import { Minimap, type MapDot } from './ui/minimap';
@@ -134,6 +135,22 @@ const interiors = new Map<ShopKind, Interior>();
 let interior: { kind: ShopKind; data: Interior; cx: number; cz: number } | null = null;
 let shopMenu: ShopKind | null = null;
 let lastDriven: Vehicle | null = null;
+/** Gekaufte Fahrzeuge (bleiben bestehen und werden gespeichert). */
+const owned: { key: DealerVehicle; v: Vehicle }[] = [];
+const OWNED_COLORS = [0xc9302c, 0x2f6fb5, 0x2f8f4f, 0x202020, 0xe8e8e8, 0x6a3fa0];
+
+/** Stellt ein gekauftes Fahrzeug an einen Platz. Wracks und Entfernte fallen aus der Liste. */
+function addOwned(key: DealerVehicle, x: number, z: number, heading: number) {
+  for (let i = owned.length - 1; i >= 0; i--) if (owned[i].v.wrecked || !vehicles.includes(owned[i].v)) owned.splice(i, 1);
+  if (owned.length >= MAX_OWNED) return null;
+  const base: VehicleSpec = VEHICLE_SPECS[key];
+  const spec = base.fixedColor ? base : { ...base, color: OWNED_COLORS[Math.floor(Math.random() * OWNED_COLORS.length)] };
+  const v = new Vehicle(spec, x, z, heading);
+  scene.add(v.group);
+  vehicles.push(v);
+  owned.push({ key, v });
+  return v;
+}
 let fireCooldown = 0;
 let bannerT = 0;
 
@@ -191,7 +208,7 @@ const passenger = createHuman(randomLook());
 passenger.group.visible = false;
 scene.add(passenger.group);
 let questBusy = false;
-const SHOP_COLORS: Record<ShopKind, string> = { food: '#ff9d2e', gun: '#5fe05f', garage: '#3fd0ff' };
+const SHOP_COLORS: Record<ShopKind, string> = { food: '#ff9d2e', gun: '#5fe05f', garage: '#3fd0ff', dealer: '#ff6bd5' };
 addEventListener('mousedown', () => (dragging = true));
 addEventListener('mouseup', () => (dragging = false));
 addEventListener('mousemove', (e) => {
@@ -365,7 +382,7 @@ function renderShopMenu(msg = '') {
   const def = SHOPS[shopMenu];
   shopEl.innerHTML = `<div class="sh-title">${def.name} · ${def.clerk}</div>` +
     def.items.map((it, i) => `<div class="sh-item"><b>${i + 1}</b> ${it.label} <span>$${it.price}</span></div>`).join('') +
-    `<div class="sh-msg">${msg || `Du hast $${stats.money}`}</div><div class="sh-hint">Taste 1/2: kaufen · E/Esc: schließen</div>`;
+    `<div class="sh-msg">${msg || `Du hast $${stats.money}`}</div><div class="sh-hint">Taste 1-${def.items.length}: kaufen · E/Esc: schließen</div>`;
   shopEl.style.display = 'block';
 }
 
@@ -386,10 +403,15 @@ function interiorHints() {
 addEventListener('keydown', (e) => {
   if (!shopMenu) return;
   if (e.code === 'KeyE' || e.code === 'Escape') { shopMenu = null; renderShopMenu(); }
-  else if (e.code === 'Digit1' || e.code === 'Digit2') {
-    const r = buy(shopMenu, e.code === 'Digit1' ? 0 : 1, {
+  else if (/^Digit[1-9]$/.test(e.code) && Number(e.code.slice(5)) <= SHOPS[shopMenu].items.length) {
+    const r = buy(shopMenu, Number(e.code.slice(5)) - 1, {
       stats,
       repair: () => (!lastDriven ? 'none' : lastDriven.wrecked ? 'wrecked' : lastDriven.hp >= 100 ? 'full' : (lastDriven.repair(), 'ok')),
+      deliver: (key) => {
+        if (!interior) return false;
+        const spot = freeParkingSpot(interior.cx, interior.cz, (x, z) => !vehicles.some((o) => Math.hypot(o.x - x, o.z - z) < 5.5));
+        return !!spot && !!addOwned(key, spot.x, spot.z, spot.heading);
+      },
       recolor: () => { if (!lastDriven) return false; lastDriven.recolor([0xc9302c, 0x2f6fb5, 0x2f8f4f, 0xe0b020, 0x6a3fa0, 0x202020, 0xe8e8e8][Math.floor(Math.random() * 7)]); return true; },
     });
     renderShopMenu(r.msg);
@@ -671,7 +693,8 @@ function updateGameplay(dt: number) {
     for (const v of vehicles) {
       if (v === driving) continue;
       const cop = police.isCop(v);
-      dots.push({ x: v.x, z: v.z, color: cop ? (flash ? '#ff3030' : '#3a7bff') : '#c9c9c9', r: cop ? 3.6 : 2.4 });
+      const mine = owned.some((o) => o.v === v);
+      dots.push({ x: v.x, z: v.z, color: mine ? '#4cff8a' : cop ? (flash ? '#ff3030' : '#3a7bff') : '#c9c9c9', r: mine ? 4 : cop ? 3.6 : 2.4 });
     }
     minimap.draw({ px, pz, yaw, dots, targets: mapTargets });
   }
@@ -759,6 +782,7 @@ function saveGame() {
     money: stats.money, health: Math.max(1, stats.health), timeOfDay,
     missionsCompleted: missions.completed, x: interior ? interior.cx : player.position.x, z: interior ? interior.cz : player.position.z, story: story.index, side: side.progress,
     armor: stats.armor, rapid: stats.rapid,
+    owned: owned.filter((o) => !o.v.wrecked).map((o) => o.key),
   });
 }
 const saved = loadSave();
@@ -771,6 +795,8 @@ if (saved) {
   missions.completed = saved.missionsCompleted;
   player.position.set(saved.x, groundHeight(saved.x, saved.z), saved.z);
   city.update(saved.x, saved.z, 9);
+  // Gekaufte Fahrzeuge parken in einer Reihe am Bordstein neben dem Startpunkt
+  saved.owned.forEach((key, i) => addOwned(key as DealerVehicle, START_X + 18 + i * 9, START_Z - 5.5, -Math.PI / 2));
   missions.offerNear(saved.x, saved.z);
   banner('SPIEL GELADEN');
 }
@@ -781,7 +807,7 @@ addEventListener('keydown', (e) => {
 });
 
 if (import.meta.env.DEV) {
-  (window as unknown as Record<string, unknown>).__game = { taxiJob, side, shop: { enter: enterShop, leave: leaveShop, state: () => ({ interior: !!interior, menu: shopMenu }) }, story, storyVehicles, info: () => ({ calls: renderer.info.render.calls, tris: renderer.info.render.triangles, geos: renderer.info.memory.geometries, tex: renderer.info.memory.textures }), particles, sfx, saveGame, radio, weather, missions, setTime: (t: number) => { timeOfDay = t; }, stats, wanted, police, player, vehicles, traffic, pedestrians, city, scene, renderer, step: update, getDriving: () => driving };
+  (window as unknown as Record<string, unknown>).__game = { owned, taxiJob, side, shop: { enter: enterShop, leave: leaveShop, state: () => ({ interior: !!interior, menu: shopMenu }) }, story, storyVehicles, info: () => ({ calls: renderer.info.render.calls, tris: renderer.info.render.triangles, geos: renderer.info.memory.geometries, tex: renderer.info.memory.textures }), particles, sfx, saveGame, radio, weather, missions, setTime: (t: number) => { timeOfDay = t; }, stats, wanted, police, player, vehicles, traffic, pedestrians, city, scene, renderer, step: update, getDriving: () => driving };
 }
 
 // Leistungsanzeige (F3): FPS, Drawcalls, Dreiecke

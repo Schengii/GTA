@@ -22,7 +22,8 @@ Eigenes GTA-inspiriertes Open-World-Spiel im Browser, Low-Poly, Einzelspieler, e
 - Tod/Festnahme kostet 10 % bzw. 20 % des Geldes, höchstens `PENALTY_CAP` (500 $) in `src/main.ts`.
 - Neu: Motorrad, Linienbus (höchstens 2 im Verkehr), Taxi mit automatischen Fahrgästen (`src/gameplay/taxi.ts`, Marker orange, Trinkgeld bei wenig Schaden). Startplatz hat je eins.
 - Neu: Bushaltestellen (Wartehäuschen, Bus hält 6 s an der Spur-Haltestelle), Straßenmöbel (Randlinien, Hydranten, Mülleimer, Bänke, Briefkästen), Straßenbäume, fülligere Baumkronen mit Farbvariation, nasse Straßen mit Pfützen im Regen.
-- Ideen: Buslinien mit Fahrgästen, Motorrad-Sturz, Kleidung und Autohaus, Rapier-Physik.
+- Neu: Autohaus (`ShopKind` `dealer`, ein Teil der Werkstätten per Hash, Schaufenster mit 4 Ausstellungsfahrzeugen): Motorrad 1500, Taxi 2500, Limousine 3000, Sportwagen 6500; Lieferung an den Bordstein (`world/parking.ts`), höchstens 5 Fahrzeuge, im Spielstand (`owned`) und auf der Minikarte grün. Beim Laden parken sie in einer Reihe neben dem Start.
+- Ideen: Buslinien mit Fahrgästen, Motorrad-Sturz, Kleidung, Rapier-Physik.
 
 ## Nächster Schritt
 Von Hand durchspielen und Balancing anpassen: Zeitlimits und Belohnungen in `src/gameplay/story.ts`, Preise in `src/gameplay/shops.ts`, Schadenswerte in `src/vehicles/vehicle.ts` und `src/main.ts`. Danach neue Fahrzeugtypen (`src/vehicles/vehicle.ts`).

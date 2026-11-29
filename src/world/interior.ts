@@ -1,6 +1,7 @@
 import * as THREE from 'three';
 import { createHuman, type Human } from '../npc/human';
 import { SHOPS, type ShopKind } from '../gameplay/shops';
+import { VEHICLE_SPECS, Vehicle } from '../vehicles/vehicle';
 
 /**
  * Begehbare Läden: Der Innenraum steht 300 m unter der Stadt direkt unter dem Eingang.
@@ -16,6 +17,7 @@ const THEME: Record<ShopKind, { wall: number; floor: number; accent: number }> =
   food: { wall: 0xf1dcae, floor: 0x8a5a3c, accent: 0xf0a020 },
   gun: { wall: 0x4a4f58, floor: 0x2a2d33, accent: 0xd03a2a },
   garage: { wall: 0x7a8088, floor: 0x555a60, accent: 0x2f80e0 },
+  dealer: { wall: 0xe6eaee, floor: 0x2c3036, accent: 0x20b2aa },
 };
 
 export interface Interior {
@@ -46,6 +48,23 @@ function nameplate(text: string, accent: number) {
   return new THREE.Mesh(new THREE.PlaneGeometry(4.5, 0.85), new THREE.MeshBasicMaterial({ map: tex }));
 }
 
+/** Ausstellungsraum: vier Fahrzeuge quer an den Seitenwänden auf Sockeln (links Sport/Taxi, rechts Limousine/Motorrad). */
+function addShowroom(group: THREE.Group) {
+  const show: [keyof typeof VEHICLE_SPECS, number, number, number][] = [
+    ['sport', -4.2, -2.4, Math.PI / 2], ['taxi', -4.2, 2.0, Math.PI / 2],
+    ['sedan', 4.2, -2.4, -Math.PI / 2], ['bike', 4.2, 2.0, -Math.PI / 2],
+  ];
+  for (const [key, x, z, heading] of show) {
+    const spec = VEHICLE_SPECS[key];
+    group.add(box(2.6, 0.18, spec.length + 0.8, 0x1b1e22, x, 0.09, z)); // Sockel
+    group.add(box(2.7, 0.04, spec.length + 0.9, 0x20b2aa, x, 0.2, z)); // Leuchtkante
+    const v = new Vehicle(spec, 0, 0, 0);
+    v.group.position.set(x, 0.2, z);
+    v.group.rotation.y = heading;
+    group.add(v.group);
+  }
+}
+
 export function buildInterior(kind: ShopKind): Interior {
   const { hx, hz, h } = ROOM;
   const t = THEME[kind];
@@ -62,14 +81,15 @@ export function buildInterior(kind: ShopKind): Interior {
   group.add(box(5.4, 1.05, 0.9, t.accent, 0, 0.55, CLERK_Z + 1.5));
   group.add(box(5.6, 0.1, 1.1, 0xdddddd, 0, 1.1, CLERK_Z + 1.5));
   group.add(box(0.5, 2.0, hz * 1.6, 0x3b3f46, -hx + 0.4, 1.0, -0.5));
+  if (kind === 'dealer') addShowroom(group);
   const palette = kind === 'food' ? [0xe05a2a, 0xf5d142, 0x6aa84f, 0xffffff] : kind === 'gun' ? [0x222222, 0x666b73, 0x8a2b2b, 0x3a4a3a] : [0x2f80e0, 0xdddddd, 0x222222, 0xe0a020];
-  for (let row = 0; row < 3; row++) {
+  for (let row = 0; row < 3 && kind !== 'dealer'; row++) {
     for (let i = 0; i < 7; i++) {
       group.add(box(0.32, 0.3, 0.32, palette[(i + row) % palette.length], -hx + 0.75, 0.55 + row * 0.6, -3.3 + i * 0.95));
       group.add(box(0.32, 0.3, 0.32, palette[(i + row + 2) % palette.length], hx - 0.75, 0.55 + row * 0.6, -3.3 + i * 0.95));
     }
   }
-  group.add(box(0.5, 2.0, hz * 1.6, 0x3b3f46, hx - 0.4, 1.0, -0.5));
+  if (kind !== 'dealer') group.add(box(0.5, 2.0, hz * 1.6, 0x3b3f46, hx - 0.4, 1.0, -0.5));
 
   // Schild an der Rückwand und Tür
   const plate = nameplate(SHOPS[kind].name, t.accent);
