@@ -3,6 +3,7 @@ import { VEHICLE_SPECS, Vehicle, type VehicleSpec } from '../vehicles/vehicle';
 import type { ChunkManager } from '../world/chunkManager';
 import { CELL, groundHeight } from '../world/city';
 import { createHuman, type Human } from './human';
+import { nearestNode, nodeCoord, stepToward } from './pedGraph';
 import { DIRS, ROAD_CENTER, intersectionCenter, laneOffset } from '../traffic/trafficAI';
 
 const POLICE_SPEC: VehicleSpec = { ...VEHICLE_SPECS.sedan, name: 'Streifenwagen', color: 0x1b2a4a, maxSpeed: 46, accel: 17 };
@@ -15,7 +16,24 @@ interface Cop {
   busted: number;
 }
 
-interface Officer { human: Human; x: number; z: number; state: 'run' | 'down'; downT: number; shootCd: number }
+interface Officer { human: Human; x: number; z: number; state: 'run' | 'down'; downT: number; shootCd: number; side: number; node: [number, number] }
+
+const AVOID_OFFSETS = [0, 0.5, 1.0, 1.6, 2.2];
+
+/**
+ * Hindernisumgehung ohne Karte: Richtung zum Ziel, bei Blockade seitlich ausweichen.
+ * `side` (±1) merkt sich die Ausweichseite, damit der Läufer nicht hin und her springt.
+ */
+export function pickHeading(blocked: (x: number, z: number) => boolean, x: number, z: number, desired: number, side: number) {
+  const free = (a: number) => !blocked(x + Math.sin(a) * 1.5, z + Math.cos(a) * 1.5) && !blocked(x + Math.sin(a) * 3.5, z + Math.cos(a) * 3.5);
+  if (free(desired)) return { angle: desired, side }; // Seite merken, falls gleich wieder eine Wand kommt
+  const s = side || 1;
+  for (const k of AVOID_OFFSETS.slice(1)) {
+    if (free(desired + s * k)) return { angle: desired + s * k, side: s };
+    if (free(desired - s * k)) return { angle: desired - s * k, side: -s };
+  }
+  return { angle: desired + s * Math.PI, side: s }; // Sackgasse: zurück
+}
 
 /** Zahl der Polizisten zu Fuß: erst ab 2 Sternen, höchstens 4. */
 export const officersForStars = (stars: number) => (stars < 2 ? 0 : Math.min(4, stars - 1));
@@ -63,10 +81,12 @@ export class PoliceManager {
   private spawnOfficer(px: number, pz: number) {
     const ang = Math.random() * Math.PI * 2, dist = 45 + Math.random() * 25;
     const x = px + Math.cos(ang) * dist, z = pz + Math.sin(ang) * dist;
+    const [ni, nj] = nearestNode(x, z); // auf dem Gehweg starten
+    const sx = nodeCoord(ni), sz = nodeCoord(nj);
     const human = createHuman({ shirt: 0x1b2a4a, pants: 0x14192b, skin: 0xe8be96, scale: 1.1 });
-    human.group.position.set(x, groundHeight(x, z), z);
+    human.group.position.set(sx, groundHeight(sx, sz), sz);
     this.scene.add(human.group);
-    this.officers.push({ human, x, z, state: 'run', downT: 0, shootCd: 1 + Math.random() });
+    this.officers.push({ human, x: sx, z: sz, state: 'run', downT: 0, shootCd: 1 + Math.random(), side: 0, node: [ni, nj] });
   }
 
   private updateOfficers(dt: number, stars: number, tx: number, tz: number, targetSpeed: number, world: ChunkManager | null): boolean {
@@ -86,9 +106,22 @@ export class PoliceManager {
       // Laufen bis ca. 9 m, dann stehen bleiben und schießen; bei langsamem Ziel festnehmen
       const speed = dist > 9 ? 5.5 : 0;
       if (speed > 0) {
-        o.x += (dx / dist) * speed * dt;
-        o.z += (dz / dist) * speed * dt;
-        g.rotation.y = Math.atan2(dx, dz);
+        let desired = Math.atan2(dx, dz);
+        if (dist > 16) {
+          // Weit weg: dem Gehwegraster Richtung Spieler folgen
+          let [ni, nj] = o.node;
+          if (Math.hypot(nodeCoord(ni) - o.x, nodeCoord(nj) - o.z) < 0.9) {
+            const [gi, gj] = nearestNode(tx, tz);
+            o.node = stepToward(ni, nj, gi, gj);
+            [ni, nj] = o.node;
+          }
+          desired = Math.atan2(nodeCoord(ni) - o.x, nodeCoord(nj) - o.z);
+        }
+        const h = world && dist <= 16 ? pickHeading((bx, bz) => !!world.pushOutCircle(bx, bz, 0.7), o.x, o.z, desired, o.side) : { angle: desired, side: 0 };
+        o.side = h.side;
+        o.x += Math.sin(h.angle) * speed * dt;
+        o.z += Math.cos(h.angle) * speed * dt;
+        g.rotation.y = h.angle;
       } else g.rotation.y = Math.atan2(dx, dz);
       g.position.set(o.x, groundHeight(o.x, o.z), o.z);
       if (world) { world.resolveCollisions(g.position, 0.45); o.x = g.position.x; o.z = g.position.z; }

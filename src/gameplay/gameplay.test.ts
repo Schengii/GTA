@@ -164,3 +164,37 @@ describe('Polizisten zu Fuß', () => {
     expect(officersForStars(5)).toBe(4);
   });
 });
+
+import { pickHeading } from '../npc/police';
+describe('Hindernisumgehung', () => {
+  it('geradeaus, wenn frei', () => {
+    expect(pickHeading(() => false, 0, 0, 1, 0)).toEqual({ angle: 1, side: 0 });
+  });
+  it('umgeht eine Wand vor dem Läufer und behält die Seite', () => {
+    // Wand bei z > 2 (Ziel liegt in +z), Lücke bei x > 6
+    const wall = (x: number, z: number) => z > 2 && x < 6;
+    const r = pickHeading(wall, 0, 0, 0, 0);
+    expect(r.angle).not.toBe(0);
+    const r2 = pickHeading(wall, 0, 0, 0, r.side);
+    expect(Math.sign(r2.angle)).toBe(Math.sign(r.angle));
+  });
+});
+
+import { nearestNode, nodeCoord, stepToward } from '../npc/pedGraph';
+describe('Gehweg-Routing', () => {
+  it('nächster Knoten liegt in der Nähe des Punktes', () => {
+    for (const [x, z] of [[55, 55], [-130, 400], [10, -300], [301.2, 77.7]]) {
+      const [i, j] = nearestNode(x, z);
+      expect(Math.abs(nodeCoord(i) - x)).toBeLessThan(31);
+      expect(Math.abs(nodeCoord(j) - z)).toBeLessThan(31);
+    }
+  });
+  it('Schritt für Schritt erreicht man jeden Zielknoten auf kürzestem Weg', () => {
+    for (const [a, b, c, d] of [[0, 0, 9, -7], [-5, 12, 3, 3], [4, 4, 4, 4], [2, -3, -6, -3]]) {
+      let i = a, j = b, steps = 0;
+      while ((i !== c || j !== d) && steps < 100) { [i, j] = stepToward(i, j, c, d); steps++; }
+      expect([i, j]).toEqual([c, d]);
+      expect(steps).toBe(Math.abs(c - a) + Math.abs(d - b));
+    }
+  });
+});
