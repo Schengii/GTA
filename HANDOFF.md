@@ -1,7 +1,7 @@
 # Handoff – Eigenes GTA (Three.js + TypeScript, Vite)
 
 ## Ziel
-GTA-inspiriertes Open-World-Spiel im Browser, Low-Poly, Einzelspieler. Start `npm run dev`, Tests `npm test` (213 grün), Build `npm run build`. Repo: github.com/Schengii/GTA (main, lokal weit vor origin).
+GTA-inspiriertes Open-World-Spiel im Browser, Low-Poly, Einzelspieler. Start `npm run dev`, Tests `npm test` (216 grün), Build `npm run build`. Repo: github.com/Schengii/GTA (main, lokal weit vor origin).
 
 ## Erledigt
 - Basis: Stadt, Verkehr, Passanten, Wetter, Tag/Nacht, Radio, Story (7 Kapitel), Nebenaufträge, Läden mit Innenräumen, Kampf und Waffen.
@@ -15,6 +15,7 @@ GTA-inspiriertes Open-World-Spiel im Browser, Low-Poly, Einzelspieler. Start `np
 - Offene Punkte aus dem Testbericht erledigt: Laternen-Lichtpfützen nachts (`lampPool` im Shader, Raster 62 m), Küstenschaum im Terrain-Shader, Schatten unter Tieren, Kioske betretbar (Imbiss-Innenraum über `data.shops`), Pier mit Auto befahrbar bis zum Ende. Finale-Kapitel-7-Fehlschlag war ein Bot-Fehler (eigenes Auto zerstört).
 - Schilder und Geschäfte grafisch: `render/labels.ts` hat drei Atlanten (breit, quadratisch, Geschäft) mit Verkehrszeichen (`speed`, `work`, `closed`, `police`, `warn`) und Leuchtschildern je Geschäftsart (`shopfood/gun/garage/dealer`). `decorateShops` in `city.ts` stellt je Art Dinge vor die Tür (Burger und Markise, Sandsäcke und Gitter, Rolltor und Reifen, Glasfront, Wimpel und Ausstellungswagen). Tempo-30/50-Schilder an Stadtblöcken, Tempo 100 an Landstraßen, Tempo 60 und Warnschild vor dem Tunnel, Baustellen mit Absperrschranken, Warnleuchten, Baustellen- und Tempo-30-Schild, gesperrte Straßen und Sackgassen mit gestreifter Schranke und Verbotsschild. Polizei-Sperren (`npc/roadblockDecor.ts`): Absperrgitter, Kegel-Trichter, Fackeln, Stopp-Schilder, Warndreieck. Im Browser geprüft.
 - Innenräume passend zur Außenansicht (`world/interior.ts`): Burger-Bude mit Karoboden, Theke, Küche, Menütafeln, Sitzecken; Waffenladen mit Waffenwand, Glastheke, Zielscheiben, Gewehrständer, Neon; Werkstatt mit Hebebühne und Wagen, Werkzeugwand, Reifenregal, Ölfässern, Rolltor; Autohaus mit Schachbrettboden, Pflanzen und Deckenstrahlern. Im Browser geprüft.
+- Möbelkollision in Innenräumen: `interiorBoxes(kind)` und `pushOutOfBoxes` in `world/interior.ts` (achsenparallele Körper, vor dem Tresen), in `main.ts` nach `clampToRoom` angewendet; hinter dem Tresen kommt man weiter nicht (Regel `CLERK_Z + 2.4`).
 - Immobilien (`gameplay/home.ts`): Zuhause von Anfang an, Penthouse/Loft/Villa kaufbar, Miete (2 %/Spieltag), eigenes Lager je Immobilie, Respawn-Punkt, Kleiderschrank.
 
 ## Entscheidungen

@@ -276,3 +276,51 @@ export function clampToRoom(x: number, z: number, cx: number, cz: number, margin
     z: Math.max(cz - ROOM.hz + margin, Math.min(cz + ROOM.hz - margin, z)),
   };
 }
+
+/** Achsenparallele Möbelkörper (lokal zum Raummittelpunkt): Mitte x, z und halbe Ausdehnung. */
+export interface InteriorBox { x: number; z: number; hx: number; hz: number }
+
+/** Begehbare Möbel je Geschäftsart (nur der Bereich vor dem Tresen, hinter dem Tresen kommt man ohnehin nicht). */
+export function interiorBoxes(kind: ShopKind): InteriorBox[] {
+  const b = (x: number, z: number, hx: number, hz: number): InteriorBox => ({ x, z, hx, hz });
+  const out: InteriorBox[] = [];
+  if (kind === 'food') {
+    for (const sx of [-1, 1]) for (const z of [0.4, 3.0]) out.push(b(sx * 5.8, z, 1.25, 0.65)); // Sitzecken
+    for (const x of [-1.8, -0.6, 0.6, 1.8]) out.push(b(x, -0.4, 0.25, 0.25)); // Hocker
+  } else if (kind === 'gun') {
+    out.push(b(ROOM.hx - 0.4, 0.2, 0.3, 2.8)); // Gewehrständer
+    out.push(b(-5.95, 4.3, 0.9, 0.3)); // Munitionskisten
+  } else if (kind === 'garage') {
+    out.push(b(4.3, 1.4, 1.6, 1.6)); // Hebebühne mit Wagen
+    out.push(b(-ROOM.hx + 0.4, 0.3, 0.3, 2.6)); // Reifenregal
+  } else if (kind === 'dealer') {
+    const show: [keyof typeof VEHICLE_SPECS, number, number][] = [
+      ['sport', -4.6, -3.9], ['taxi', -4.6, -1.3], ['suv', -4.6, 1.3], ['hatch', -4.6, 3.9],
+      ['sedan', 4.6, -3.9], ['bike', 4.6, -1.3], ['pickup', 4.6, 1.3], ['scooter', 4.6, 3.9],
+    ];
+    for (const [key, x, z] of show) out.push(b(x, z, (VEHICLE_SPECS[key].length + 0.8) / 2, 1.2));
+    for (const [x, z] of [[-ROOM.hx + 0.9, ROOM.hz - 1.2], [ROOM.hx - 0.9, ROOM.hz - 1.2]]) out.push(b(x, z, 0.4, 0.4)); // Pflanzen
+  } else if (kind === 'home') {
+    out.push(b(-1.5, 2.75, 1.3, 0.6), b(-1.5, 1.4, 0.6, 0.35)); // Sofa, Couchtisch
+  }
+  return out;
+}
+
+/** Schiebt einen Kreis (Spieler, Radius r) aus den Möbeln des Ladens heraus; (cx, cz) = Raummittelpunkt in der Welt. */
+export function pushOutOfBoxes(x: number, z: number, cx: number, cz: number, kind: ShopKind, r = 0.4) {
+  const boxes = interiorBoxes(kind);
+  let px = x - cx, pz = z - cz;
+  for (let pass = 0; pass < 2; pass++) {
+    for (const o of boxes) {
+      const nx = Math.max(o.x - o.hx, Math.min(o.x + o.hx, px)), nz = Math.max(o.z - o.hz, Math.min(o.z + o.hz, pz));
+      const dx = px - nx, dz = pz - nz, d = Math.hypot(dx, dz);
+      if (d >= r) continue;
+      if (d > 1e-6) { px = nx + (dx / d) * r; pz = nz + (dz / d) * r; }
+      else { // Mittelpunkt liegt im Möbel: auf dem kürzesten Weg hinaus
+        const ex = o.hx - Math.abs(px - o.x), ez = o.hz - Math.abs(pz - o.z);
+        if (ex < ez) px = o.x + Math.sign(px - o.x || 1) * (o.hx + r); else pz = o.z + Math.sign(pz - o.z || 1) * (o.hz + r);
+      }
+    }
+  }
+  return { x: cx + px, z: cz + pz };
+}

@@ -28,7 +28,7 @@ import { Radio } from './audio/radio';
 import { Rain, Weather, overcast } from './render/weather';
 import { SHOPS, buy, MAX_OWNED, type DealerVehicle, type ShopKind } from './gameplay/shops';
 import { freeParkingSpot } from './world/parking';
-import { INTERIOR_Y, ROOM, CLERK_Z, DOOR_Z, buildInterior, clampToRoom, type Interior } from './world/interior';
+import { INTERIOR_Y, ROOM, CLERK_Z, DOOR_Z, buildInterior, clampToRoom, pushOutOfBoxes, type Interior } from './world/interior';
 import { SIDE_CHAPTERS, StoryRunner, type Cmd, type Line } from './gameplay/story';
 import { CITY_NAME, districtAt, streetAt } from './world/names';
 import { BigMap, Minimap, type MapDot } from './ui/minimap';
@@ -358,8 +358,9 @@ function updateOnFoot(dt: number) {
   if (interior) {
     const c = clampToRoom(player.position.x, player.position.z, interior.cx, interior.cz);
     // Tresen ist solide: nicht hinter den Tresen laufen
-    player.position.x = c.x;
-    player.position.z = Math.max(c.z, interior.cz + CLERK_Z + 2.4);
+    const p = pushOutOfBoxes(c.x, c.z, interior.cx, interior.cz, interior.kind); // Möbel sind solide
+    player.position.x = p.x;
+    player.position.z = Math.max(p.z, interior.cz + CLERK_Z + 2.4);
     if (player.position.y <= INTERIOR_Y) { player.position.y = INTERIOR_Y; vy = 0; }
     interiorHints();
     return;
