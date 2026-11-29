@@ -1,0 +1,68 @@
+import { describe, expect, it } from 'vitest';
+import { isOnBlock } from '../world/city';
+import { NEIGHBORS, isCrossing, nodeCoord } from './pedGraph';
+import { TrafficAI, intersectionCenter, laneOffset, planWaypoints, DIRS } from '../traffic/trafficAI';
+import { VEHICLE_SPECS, Vehicle } from '../vehicles/vehicle';
+
+describe('Fußgängergraph', () => {
+  it('alle Knoten liegen auf Gehwegen', () => {
+    for (let i = -6; i <= 6; i++) for (let j = -6; j <= 6; j++) {
+      expect(isOnBlock(nodeCoord(i), nodeCoord(j))).toBe(true);
+    }
+  });
+
+  it('Überwege führen über die Straße, Gehwegkanten bleiben auf dem Block', () => {
+    for (let n = -5; n <= 5; n++) {
+      for (const [di] of NEIGHBORS.filter(([a]) => a !== 0)) {
+        const a = nodeCoord(n), b = nodeCoord(n + di);
+        const mid = (a + b) / 2;
+        const z = nodeCoord(0);
+        expect(isOnBlock(mid, z)).toBe(!isCrossing(n, di as 1 | -1));
+      }
+    }
+  });
+});
+
+describe('Verkehrs-KI', () => {
+  it('Rechtsverkehr: Spur liegt rechts von der Fahrtrichtung', () => {
+    expect(laneOffset({ dx: 0, dz: 1 })).toEqual({ x: -3.5, z: 0 });
+    expect(laneOffset({ dx: 1, dz: 0 })).toEqual({ x: 0, z: 3.5 });
+  });
+
+  it('Wegpunkte liegen außerhalb der Kreuzung auf der richtigen Spur', () => {
+    const c = intersectionCenter(2, 3);
+    const d = { dx: 0, dz: 1 };
+    const [e, w] = planWaypoints(c, d, d);
+    expect(e).toEqual({ x: c.x - 3.5, z: c.z - 8 });
+    expect(w).toEqual({ x: c.x - 3.5, z: c.z + 8 });
+  });
+
+  it('Auto bleibt über mehrere Kreuzungen und Abbiegungen auf der Straße', () => {
+    for (const d of DIRS) {
+      const c = intersectionCenter(0, 0);
+      const o = laneOffset(d);
+      const v = new Vehicle(VEHICLE_SPECS.sedan, c.x - d.dx * 30 + o.x, c.z - d.dz * 30 + o.z, Math.atan2(d.dx, d.dz));
+      const ai = new TrafficAI(v, c, d, 12);
+      let offRoad = 0;
+      for (let i = 0; i < 120 * 30; i++) {
+        ai.step(1 / 30, null, [], []);
+        if (isOnBlock(v.x, v.z)) offRoad++;
+      }
+      expect(offRoad).toBe(0);
+      expect(Math.hypot(v.x, v.z)).toBeGreaterThan(100); // ist tatsächlich gefahren
+    }
+  });
+
+  it('bremst vor einem Hindernis', () => {
+    const c = intersectionCenter(0, 0);
+    const d = { dx: 0, dz: 1 };
+    const o = laneOffset(d);
+    const v = new Vehicle(VEHICLE_SPECS.sedan, c.x + o.x, c.z - 100, 0);
+    const blocker = new Vehicle(VEHICLE_SPECS.sedan, c.x + o.x, c.z - 40, 0);
+    const ai = new TrafficAI(v, c, { dx: 0, dz: 1 }, 14);
+    // 9 s: lang genug zum Anhalten, kürzer als der Stau-Auflöser (5 s Stillstand)
+    for (let i = 0; i < 9 * 30; i++) ai.step(1 / 30, null, [blocker], []);
+    expect(v.z).toBeLessThan(blocker.z - blocker.spec.length / 2 - 1);
+    expect(v.speed).toBeLessThan(1);
+  });
+});

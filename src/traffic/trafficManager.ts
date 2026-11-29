@@ -1,0 +1,71 @@
+import * as THREE from 'three';
+import { CELL } from '../world/city';
+import type { ChunkManager } from '../world/chunkManager';
+import { VEHICLE_SPECS, Vehicle, type VehicleSpec } from '../vehicles/vehicle';
+import { DIRS, ROAD_CENTER, TrafficAI, intersectionCenter, laneOffset, type Pt } from './trafficAI';
+
+const COLORS = [0x2f6fb5, 0x3c8d4f, 0xe2b93b, 0xcfcfcf, 0x222222, 0x8a4fb0, 0xc9302c, 0x6e7a85, 0xe07a2f];
+const SPECS: VehicleSpec[] = [VEHICLE_SPECS.sedan, VEHICLE_SPECS.sedan, VEHICLE_SPECS.sport, VEHICLE_SPECS.van];
+const rand = (a: number, b: number) => a + Math.random() * (b - a);
+
+/** Verwaltet KI-Autos rund um den Spieler. `vehicles` ist die gemeinsame Fahrzeugliste des Spiels. */
+export class TrafficManager {
+  private ais: TrafficAI[] = [];
+  private spawnTimer = 0;
+
+  constructor(private scene: THREE.Scene, private vehicles: Vehicle[], private target = 14) {}
+
+  get count() { return this.ais.length; }
+
+  /** Spieler übernimmt ein Auto: KI endet, das Auto bleibt als normales Fahrzeug bestehen. */
+  release(v: Vehicle) {
+    const i = this.ais.findIndex((a) => a.vehicle === v);
+    if (i >= 0) this.ais.splice(i, 1);
+    v.aiControlled = false;
+    v.disposable = true;
+  }
+
+  private remove(ai: TrafficAI) {
+    this.scene.remove(ai.vehicle.group);
+    const i = this.vehicles.indexOf(ai.vehicle);
+    if (i >= 0) this.vehicles.splice(i, 1);
+    this.ais.splice(this.ais.indexOf(ai), 1);
+  }
+
+  private spawn(px: number, pz: number) {
+    for (let tries = 0; tries < 8; tries++) {
+      const ang = Math.random() * Math.PI * 2, dist = rand(90, 200);
+      const gx = px + Math.cos(ang) * dist, gz = pz + Math.sin(ang) * dist;
+      const c: Pt = intersectionCenter(Math.round((gx - ROAD_CENTER) / CELL), Math.round((gz - ROAD_CENTER) / CELL));
+      const d = DIRS[Math.floor(Math.random() * 4)];
+      const o = laneOffset(d);
+      const back = rand(14, 40);
+      const x = c.x - d.dx * back + o.x, z = c.z - d.dz * back + o.z;
+      if (Math.hypot(x - px, z - pz) < 80) continue;
+      if (this.vehicles.some((v) => Math.hypot(v.x - x, v.z - z) < 12)) continue;
+
+      const spec: VehicleSpec = { ...SPECS[Math.floor(Math.random() * SPECS.length)], color: COLORS[Math.floor(Math.random() * COLORS.length)] };
+      const v = new Vehicle(spec, x, z, Math.atan2(d.dx, d.dz));
+      const ai = new TrafficAI(v, c, d);
+      v.vx = d.dx * ai.cruise * 0.8;
+      v.vz = d.dz * ai.cruise * 0.8;
+      this.scene.add(v.group);
+      this.vehicles.push(v);
+      this.ais.push(ai);
+      return;
+    }
+  }
+
+  update(dt: number, px: number, pz: number, world: ChunkManager | null, peds: Pt[]) {
+    for (const ai of [...this.ais]) {
+      ai.step(dt, world, this.vehicles, peds);
+      const v = ai.vehicle;
+      if (ai.stuck || Math.hypot(v.x - px, v.z - pz) > 270) this.remove(ai);
+    }
+    this.spawnTimer -= dt;
+    if (this.spawnTimer <= 0 && this.ais.length < this.target) {
+      this.spawn(px, pz);
+      this.spawnTimer = 0.4;
+    }
+  }
+}

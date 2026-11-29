@@ -2,6 +2,9 @@ import * as THREE from 'three';
 import { ChunkManager } from './world/chunkManager';
 import { BLOCK, ROAD, groundHeight } from './world/city';
 import { Vehicle, VEHICLE_SPECS, collideVehicles } from './vehicles/vehicle';
+import { createHuman } from './npc/human';
+import { PedestrianManager } from './npc/pedestrians';
+import { TrafficManager } from './traffic/trafficManager';
 
 // Start mitten auf einer Kreuzung
 const START_X = BLOCK + ROAD / 2;
@@ -42,14 +45,8 @@ const city = new ChunkManager(scene, 1);
 city.update(START_X, START_Z, 9);
 
 // Spielfigur (Low-Poly)
-const player = new THREE.Group();
-const body = new THREE.Mesh(new THREE.BoxGeometry(0.7, 1.0, 0.4), new THREE.MeshLambertMaterial({ color: 0xd9531e }));
-body.position.y = 1.1;
-const head = new THREE.Mesh(new THREE.BoxGeometry(0.4, 0.4, 0.4), new THREE.MeshLambertMaterial({ color: 0xf0c8a0 }));
-head.position.y = 1.8;
-const legs = new THREE.Mesh(new THREE.BoxGeometry(0.6, 0.6, 0.35), new THREE.MeshLambertMaterial({ color: 0x223355 }));
-legs.position.y = 0.3;
-for (const m of [body, head, legs]) { m.castShadow = true; player.add(m); }
+const playerHuman = createHuman({ shirt: 0xd9531e, pants: 0x223355, skin: 0xf0c8a0, scale: 1.1 });
+const player = playerHuman.group;
 player.position.set(START_X, 0, START_Z);
 scene.add(player);
 
@@ -61,6 +58,10 @@ const vehicles: Vehicle[] = [
 ];
 for (const v of vehicles) scene.add(v.group);
 let driving: Vehicle | null = null;
+
+// Leben in der Stadt: KI-Verkehr und Fußgänger
+const traffic = new TrafficManager(scene, vehicles, 14);
+const pedestrians = new PedestrianManager(scene, 40);
 
 // HUD
 const speedEl = document.getElementById('speed')!;
@@ -100,6 +101,7 @@ function nearestVehicle(): Vehicle | null {
   let best: Vehicle | null = null;
   let bestD = ENTER_RANGE;
   for (const v of vehicles) {
+    if (v.speed > 8) continue; // fahrende Autos lassen sich nicht entern
     const d = Math.hypot(v.x - player.position.x, v.z - player.position.z);
     if (d < bestD) { best = v; bestD = d; }
   }
@@ -122,6 +124,9 @@ function updateOnFoot(dt: number) {
     player.position.addScaledVector(dir, speed * dt);
     const target = Math.atan2(dir.x, dir.z);
     player.rotation.y += angleDelta(player.rotation.y, target) * Math.min(1, dt * 12);
+    playerHuman.animate(keys.has('ShiftLeft') ? 9 : 4.5, dt);
+  } else {
+    playerHuman.animate(0, dt);
   }
   vy -= 25 * dt;
   player.position.y += vy * dt;
@@ -146,6 +151,7 @@ function updateOnFoot(dt: number) {
   hintEl.textContent = near ? `F: ${near.spec.name} einsteigen` : '';
   if (near && pressed.has('KeyF')) {
     driving = near;
+    traffic.release(near); // übernommenes KI-Auto
     player.visible = false;
     dragging = false;
   }
@@ -196,7 +202,17 @@ function updateCamera(dt: number) {
 function update(dt: number) {
   // Fahrzeuge ohne Fahrer rollen aus und kollidieren
   for (const v of vehicles) {
-    if (v !== driving && v.speed > 0.02) v.update(dt, { throttle: 0, steer: 0, handbrake: true }, city);
+    if (v !== driving && !v.aiControlled && v.speed > 0.02) v.update(dt, { throttle: 0, steer: 0, handbrake: true }, city);
+  }
+  traffic.update(dt, player.position.x, player.position.z, city, pedestrians.positions());
+  pedestrians.update(dt, player.position.x, player.position.z, vehicles);
+  // Verlassene, weit entfernte Fahrzeuge aufräumen
+  for (let i = vehicles.length - 1; i >= 0; i--) {
+    const v = vehicles[i];
+    if (v.disposable && v !== driving && Math.hypot(v.x - player.position.x, v.z - player.position.z) > 350) {
+      scene.remove(v.group);
+      vehicles.splice(i, 1);
+    }
   }
   if (driving) updateDriving(dt, driving); else updateOnFoot(dt);
   for (let i = 0; i < vehicles.length; i++) {
@@ -214,7 +230,7 @@ function update(dt: number) {
 }
 
 if (import.meta.env.DEV) {
-  (window as unknown as Record<string, unknown>).__game = { player, vehicles, getDriving: () => driving };
+  (window as unknown as Record<string, unknown>).__game = { player, vehicles, traffic, pedestrians, step: update, getDriving: () => driving };
 }
 
 renderer.setAnimationLoop(() => {

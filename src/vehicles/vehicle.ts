@@ -49,6 +49,10 @@ export class Vehicle {
   vx = 0; vz = 0;
   steer = 0;
   lastImpact = 0;
+  /** Wird von der Verkehrs-KI gesteuert (nicht von main.ts bewegt). */
+  aiControlled = false;
+  /** Darf entfernt werden, wenn weit weg und ohne Fahrer. */
+  disposable = false;
   private frontPivots: THREE.Group[] = [];
   private spinners: THREE.Mesh[] = [];
 

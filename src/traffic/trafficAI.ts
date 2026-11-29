@@ -1,0 +1,122 @@
+import { BLOCK, CELL, ROAD } from '../world/city';
+import type { ChunkManager } from '../world/chunkManager';
+import type { Vehicle } from '../vehicles/vehicle';
+
+export interface Pt { x: number; z: number }
+export interface Dir { dx: number; dz: number }
+
+export const LANE = 3.5;
+const APPROACH = 8; // Abstand der Wegpunkte zur Kreuzungsmitte (Straße ist 14 breit)
+export const ROAD_CENTER = BLOCK + ROAD / 2;
+
+export const DIRS: Dir[] = [{ dx: 1, dz: 0 }, { dx: -1, dz: 0 }, { dx: 0, dz: 1 }, { dx: 0, dz: -1 }];
+
+export const intersectionCenter = (i: number, j: number): Pt => ({ x: i * CELL + ROAD_CENTER, z: j * CELL + ROAD_CENTER });
+
+/** Rechtsverkehr: Spurversatz nach rechts von der Fahrtrichtung. */
+export const laneOffset = (d: Dir): Pt => ({ x: -d.dz * LANE + 0, z: d.dx * LANE + 0 });
+
+export const left = (d: Dir): Dir => ({ dx: d.dz, dz: -d.dx });
+export const right = (d: Dir): Dir => ({ dx: -d.dz, dz: d.dx });
+
+/** Einfahrt- und Ausfahrtpunkt für eine Kreuzung bei Fahrtrichtung d → d2. */
+export function planWaypoints(c: Pt, d: Dir, d2: Dir): [Pt, Pt] {
+  const o1 = laneOffset(d), o2 = laneOffset(d2);
+  return [
+    { x: c.x - d.dx * APPROACH + o1.x, z: c.z - d.dz * APPROACH + o1.z },
+    { x: c.x + d2.dx * APPROACH + o2.x, z: c.z + d2.dz * APPROACH + o2.z },
+  ];
+}
+
+export function chooseTurn(d: Dir, r = Math.random()): Dir {
+  if (r < 0.6) return d;
+  return r < 0.8 ? left(d) : right(d);
+}
+
+const angleDelta = (from: number, to: number) => Math.atan2(Math.sin(to - from), Math.cos(to - from));
+const clamp = (v: number, a: number, b: number) => Math.max(a, Math.min(b, v));
+
+export class TrafficAI {
+  private queue: Pt[] = [];
+  private nextC: Pt;
+  private d: Dir;
+  private d2: Dir = { dx: 0, dz: 0 };
+  private stuckT = 0;
+  private ignoreT = 0;
+  readonly cruise: number;
+  /** Zu lange festgesteckt: Manager darf das Auto entfernen. */
+  stuck = false;
+
+  constructor(readonly vehicle: Vehicle, nextIntersection: Pt, d: Dir, cruise = 11 + Math.random() * 4) {
+    this.nextC = nextIntersection;
+    this.d = d;
+    this.cruise = cruise;
+    vehicle.aiControlled = true;
+    this.plan();
+  }
+
+  private plan() {
+    this.d2 = chooseTurn(this.d);
+    this.queue = planWaypoints(this.nextC, this.d, this.d2);
+  }
+
+  step(dt: number, world: ChunkManager | null, others: Vehicle[], peds: Pt[]) {
+    const v = this.vehicle;
+    const fs = v.forwardSpeed;
+
+    // Wegpunkte abarbeiten
+    const reach = 4 + Math.abs(fs) * 0.25;
+    while (this.queue.length) {
+      const t = this.queue[0];
+      if (Math.hypot(t.x - v.x, t.z - v.z) > reach) break;
+      this.queue.shift();
+      if (this.queue.length === 0) {
+        this.nextC = { x: this.nextC.x + this.d2.dx * CELL, z: this.nextC.z + this.d2.dz * CELL };
+        this.d = this.d2;
+        this.plan();
+      }
+    }
+    const target = this.queue[0];
+    const desiredHeading = Math.atan2(target.x - v.x, target.z - v.z);
+    const steer = clamp(angleDelta(v.heading, desiredHeading) * 2.2, -1, 1);
+
+    // Wunschtempo: Reiseflug, langsamer vor Abbiegungen
+    let desired = this.cruise;
+    const turning = this.d2.dx !== this.d.dx || this.d2.dz !== this.d.dz;
+    if (turning && Math.hypot(this.nextC.x - v.x, this.nextC.z - v.z) < 32) desired = Math.min(desired, 6.5);
+
+    // Hindernisse voraus (Fahrzeuge, Fußgänger)
+    if (this.ignoreT > 0) {
+      this.ignoreT -= dt;
+    } else {
+      const s = Math.sin(v.heading), c = Math.cos(v.heading);
+      let nearest = Infinity;
+      for (const o of others) {
+        if (o === v) continue;
+        const dx = o.x - v.x, dz = o.z - v.z;
+        const lz = dx * s + dz * c, lx = dx * -c + dz * s;
+        const look = 6 + Math.max(0, fs) * 1.0;
+        if (lz > 0.5 && lz < look + o.spec.length / 2 && Math.abs(lx) < (v.spec.width + o.spec.width) / 2 + 0.7) {
+          nearest = Math.min(nearest, lz - o.spec.length / 2);
+        }
+      }
+      for (const p of peds) {
+        const dx = p.x - v.x, dz = p.z - v.z;
+        const lz = dx * s + dz * c, lx = dx * -c + dz * s;
+        if (lz > 0.5 && lz < 7 + Math.max(0, fs) * 0.8 && Math.abs(lx) < 2.4) nearest = Math.min(nearest, lz);
+      }
+      if (nearest < Infinity) desired = Math.min(desired, Math.max(0, (nearest - 3.5) * 1.1));
+    }
+
+    // Festgefahren? Nach kurzer Zeit Hindernisse ignorieren, nach langer Zeit aufgeben.
+    if (Math.abs(fs) < 0.3 && desired < 0.1) this.stuckT += dt; else this.stuckT = 0;
+    if (this.stuckT > 5 && this.ignoreT <= 0) { this.ignoreT = 2.5; this.stuckT = 0; this.stuckCount++; }
+    if (this.stuckCount >= 4) this.stuck = true;
+
+    let throttle = clamp((desired - fs) * 0.5, -1, 1);
+    if (throttle < 0 && fs < 0.5) throttle = 0;
+    v.update(dt, { throttle, steer, handbrake: desired < 0.1 && fs < 1 }, world);
+  }
+
+  private stuckCount = 0;
+}
