@@ -1,5 +1,6 @@
 import { CELL, ROAD } from '../world/city';
 import { ROAD_CENTER } from '../traffic/trafficAI';
+import { streetName } from '../world/names';
 import { segment, ROAD_WIDTH, type SegType } from '../world/network';
 
 export interface MapDot { x: number; z: number; color: string; r?: number; label?: string }
@@ -211,6 +212,22 @@ export class BigMap {
     ctx.translate(c, c); ctx.scale(k, k); ctx.translate(-f.px, -f.pz);
     drawRoads(ctx, roadSegments(f.px - range - ROAD, f.px + range + ROAD, f.pz - range - ROAD, f.pz + range + ROAD), 2.5 / k, ROAD * k > 6);
     ctx.restore();
+    // Straßennamen der Hauptstraßen am Kartenrand
+    if (ROAD * k > 6) {
+      ctx.font = '600 11px sans-serif'; ctx.textAlign = 'left'; ctx.textBaseline = 'middle'; ctx.fillStyle = '#c9d1d9'; ctx.strokeStyle = '#000'; ctx.lineWidth = 3;
+      for (const z of zs) {
+        const j = Math.round((z - ROAD_CENTER) / CELL);
+        if (j % 3 !== 0) continue;
+        const y = c + (z - f.pz) * k, nm = streetName('x', j);
+        if (y > 14 && y < size - 14) { ctx.strokeText(nm, 8, y - 9); ctx.fillText(nm, 8, y - 9); }
+      }
+      for (const x of xs) {
+        const i = Math.round((x - ROAD_CENTER) / CELL);
+        if (i % 3 !== 0) continue;
+        const px = c + (x - f.px) * k, nm = streetName('z', i);
+        if (px > 14 && px < size - 14) { ctx.save(); ctx.translate(px - 9, size - 8); ctx.rotate(-Math.PI / 2); ctx.strokeText(nm, 0, 0); ctx.fillText(nm, 0, 0); ctx.restore(); }
+      }
+    }
     // Läden und Fahrzeuge
     for (const d of f.dots) {
       const p = toMap(d.x, d.z, f.px, f.pz, size, range);

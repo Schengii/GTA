@@ -4,6 +4,7 @@
 <title>Mein GTA</title>
 <style>html,body{margin:0;height:100%;overflow:hidden;background:#000;font-family:sans-serif}
 #hud{position:fixed;top:12px;left:12px;color:#fff;text-shadow:0 1px 3px #000;font-size:14px;pointer-events:none}
+#place{position:fixed;left:50%;bottom:26px;transform:translateX(-50%);color:#fff;font:600 18px sans-serif;text-shadow:0 2px 5px #000;text-align:center;pointer-events:none;opacity:0;transition:opacity .6s}#place small{display:block;font-size:12px;opacity:.8;letter-spacing:.1em;text-transform:uppercase}
 #speed{position:fixed;right:24px;bottom:20px;color:#fff;font:700 32px sans-serif;text-shadow:0 2px 4px #000;pointer-events:none}
 #hint{position:fixed;left:50%;bottom:28px;transform:translateX(-50%);color:#fff;font:600 18px sans-serif;text-shadow:0 2px 4px #000;pointer-events:none}#stats{position:fixed;top:12px;right:16px;color:#fff;text-align:right;font:700 18px sans-serif;text-shadow:0 2px 4px #000;pointer-events:none}
 #hpbar{width:160px;height:12px;background:#0008;border:1px solid #fff8;margin:6px 0 0 auto}#hp{height:100%;background:#d33;width:100%}
@@ -29,7 +30,7 @@
 #menus .m-page{font:600 14px sans-serif;color:#aab;margin-bottom:6px}
 #menus.m-tutorial .m-box{text-align:left;width:min(640px,92vw)}#menus.m-tutorial p{font:500 19px/1.5 sans-serif;margin:10px 0}#menus.m-tutorial .m-title{text-align:center}
 .frozen #banner{opacity:0 !important}
-.in-menu #hud,.in-menu #stats,.in-menu #radio,.in-menu #speed,.in-menu #mission,.in-menu #story,.in-menu #hint{opacity:0}
+.in-menu #hud,.in-menu #stats,.in-menu #radio,.in-menu #speed,.in-menu #mission,.in-menu #story,.in-menu #hint,.in-menu #place{opacity:0 !important}
 #bigmap{position:fixed;inset:0;z-index:40;background:#000c;flex-direction:column;align-items:center;justify-content:center;color:#fff;font-family:sans-serif}
 #bigmap canvas{border:2px solid #fffa;border-radius:10px;box-shadow:0 6px 30px #000}
 #bigmap .bm-title{font:800 26px sans-serif;margin-bottom:8px;letter-spacing:2px}
@@ -43,6 +44,6 @@
 #banner{position:fixed;left:50%;top:38%;transform:translateX(-50%);color:#fff;font:800 56px sans-serif;text-shadow:0 3px 8px #000;pointer-events:none;opacity:0;transition:opacity .4s}</style></head>
 <body><div id="hud">WASD gehen/fahren · Shift rennen · Leertaste springen · F Auto · E Laden · G zielen/schießen · 1-5 Waffe · X laden · V Nahkampf · M Karte · Esc Pause</div>
 <div id="stats"><div id="clock"></div><div id="stars"></div><div id="money"></div><div id="hpbar"><div id="hp"></div></div><div id="hpbar" style="margin-top:3px;height:7px"><div id="armor" style="height:100%;background:#4aa3ff;width:0"></div></div><div id="weapon"></div></div><div id="perf" style="display:none;position:fixed;left:12px;bottom:12px;color:#8f8;font:12px monospace;text-shadow:0 1px 2px #000;pointer-events:none"></div><div id="radio">Radio aus (Q)</div><div id="shop"></div><div id="story"></div><div id="mission"></div><div id="dialog"><div id="dialogWho"></div><div id="dialogText"></div><div id="dialogHint">Enter: weiter</div></div><div id="reticle"></div><div id="hitmark"></div><div id="hurt"></div><div id="banner"></div>
-<div id="speed"></div><div id="hint"></div>
+<div id="place"></div><div id="speed"></div><div id="hint"></div>
 <script type="module" src="/src/main.ts"></script></body>
 </html>

@@ -25,6 +25,7 @@ import { SHOPS, buy, MAX_OWNED, type DealerVehicle, type ShopKind } from './game
 import { freeParkingSpot } from './world/parking';
 import { INTERIOR_Y, ROOM, CLERK_Z, DOOR_Z, buildInterior, clampToRoom, type Interior } from './world/interior';
 import { SIDE_CHAPTERS, StoryRunner, type Cmd, type Line } from './gameplay/story';
+import { CITY_NAME, districtAt, streetAt } from './world/names';
 import { BigMap, Minimap, type MapDot } from './ui/minimap';
 import { Menus, markTutorialSeen, nextState, penaltyPreview, tutorialSeen, type GameEvent, type GameState } from './ui/menus';
 import { MissionManager } from './gameplay/missions';
@@ -1045,6 +1046,8 @@ function updateGameplay(dt: number) {
 
 const skyUniforms = (sky.material as THREE.ShaderMaterial).uniforms;
 const clockEl = document.getElementById('clock')!;
+const placeEl = document.getElementById('place')!;
+let placeKey = '', placeHide = 0;
 function applyAtmosphere() {
   const a = atmosphereAt(timeOfDay);
   const r = weather.rain, bright = Math.max(0.12, 1 - a.night * 0.88);
@@ -1066,6 +1069,16 @@ function applyAtmosphere() {
   overcast(clouds.mat.color, r, bright * 0.9);
   stars.position.copy(camera.position);
   clockEl.textContent = formatClock(timeOfDay);
+  {
+    const ppx = driving ? driving.x : player.position.x, ppz = driving ? driving.z : player.position.z;
+    const street = streetAt(ppx, ppz), district = districtAt(ppx, ppz), key = `${street}|${district}`;
+    if (key !== placeKey) {
+      placeKey = key;
+      placeEl.innerHTML = `${street}<small>${district} · ${CITY_NAME}</small>`;
+      placeEl.style.opacity = '1';
+      placeHide = performance.now() + 4000;
+    } else if (placeHide > 0 && performance.now() > placeHide) { placeHide = 0; placeEl.style.opacity = '0'; }
+  }
 }
 
 function update(dt: number) {
