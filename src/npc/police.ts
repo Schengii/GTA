@@ -114,6 +114,27 @@ export function roadblockSpot(px: number, pz: number, vx: number, vz: number, ah
   return { x, z, road: alongZ ? 'z' : 'x', dx, dz };
 }
 
+/**
+ * Fahrtrichtung eines Streifenwagens in der Wildnis: Solange der Spieler weit weg ist, auf die nächste Landstraße
+ * einlenken und ihr in Richtung Spieler folgen; nah dran oder in der Stadt direkt auf den Spieler zu.
+ */
+export function copHeading(x: number, z: number, tx: number, tz: number): number {
+  const direct = Math.atan2(tx - x, tz - z), dist = Math.hypot(tx - x, tz - z);
+  if (dist < 60 || isCityChunk(Math.floor(x / CHUNK_SIZE), Math.floor(z / CHUNK_SIZE))) return direct;
+  const rx = WILD_SNAP(x), rz = WILD_SNAP(z), ox = x - rx, oz = z - rz; // Abstand zur Nord-Süd- bzw. Ost-West-Straße
+  const alongZ = Math.abs(ox) <= Math.abs(oz); // nächste Straße verläuft in z-Richtung
+  const off = alongZ ? ox : oz;
+  if (Math.abs(off) > 9) { // abseits: im flachen Winkel auf die Straße zufahren
+    const ahead = alongZ ? tz - z : tx - x;
+    return alongZ ? Math.atan2(-off, Math.sign(ahead || 1) * 14) : Math.atan2(Math.sign(ahead || 1) * 14, -off);
+  }
+  const ahead = alongZ ? tz - z : tx - x;
+  if (Math.abs(ahead) < 25) return direct; // Ziel liegt quer: abbiegen
+  const sgn = Math.sign(ahead);
+  const side = Math.max(-1, Math.min(1, -off * 0.15)); // sanft zur Straßenmitte
+  return alongZ ? Math.atan2(side, sgn) : Math.atan2(sgn, side);
+}
+
 /** Zahl der Streifenwagen je Fahndungsstufe. */
 export const copsForStars = (stars: number) => (stars <= 0 ? 0 : Math.min(5, stars));
 
@@ -370,7 +391,7 @@ export class PoliceManager {
 
       let throttle = 0, steer = 0;
       if (stars > 0) {
-        const delta = angleDelta(v.heading, Math.atan2(dx, dz));
+        const delta = angleDelta(v.heading, copHeading(v.x, v.z, tx, tz));
         if (c.reverseT > 0) {
           c.reverseT -= dt;
           throttle = -1;
