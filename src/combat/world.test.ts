@@ -1,4 +1,4 @@
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 import * as THREE from 'three';
 import { ChunkManager } from '../world/chunkManager';
 import { generateChunk } from '../world/city';
@@ -71,7 +71,9 @@ describe('Lebenspunkte', () => {
     const peds = new PedestrianManager(new THREE.Scene(), 5);
     for (let i = 0; i < 12; i++) peds.update(0.1, 55, 55, []);
     const p = peds.peds[0];
+    const rnd = vi.spyOn(Math, 'random').mockReturnValue(0.9); // nicht wütend, sondern fliehend
     expect(peds.damage(p, 25, 1, 0)).toBe('hit');
+    rnd.mockRestore();
     expect(p.state).toBe('walk');
     expect(p.panic).toBeGreaterThan(0);
     expect(peds.damage(p, 25, 1, 0)).toBe('killed');
