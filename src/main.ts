@@ -70,6 +70,9 @@ let timeOfDay = 0.4; // Vormittag; ein Tag dauert 10 Minuten
 const DAY_SECONDS = 600;
 
 const hemi = new THREE.HemisphereLight(0xdcecff, 0x5d5a50, 0.9);
+/** Scheinwerfer des gefahrenen Autos (immer in der Szene, nachts hell, damit sich die Lichtanzahl der Shader nie ändert). */
+const headlight = new THREE.SpotLight(0xfff0d0, 0, 70, 0.55, 0.65, 1.2);
+scene.add(headlight, headlight.target);
 scene.add(hemi);
 const sun = new THREE.DirectionalLight(0xfff1dc, 1.6);
 sun.position.set(40, 60, 20);
@@ -1048,6 +1051,7 @@ function updateMissions(dt: number, px: number, pz: number) {
     const d = Math.round(Math.hypot(t.x - px, t.z - pz));
     if (active && missions.def) {
       missionEl.textContent = `${missions.def.title}: ${t.label} · ${d} m · ${Math.ceil(missions.timeLeft)} s`;
+      if (t.needVehicle && !driving) missionEl.textContent += ' · Du musst im Auto sitzen!';
     } else missionEl.textContent = `Gelber Marker: ${t.label} · ${d} m`;
   } else missionEl.textContent = '';
 }
@@ -1136,7 +1140,7 @@ function updateGameplay(dt: number) {
   { // Im Tunnel heller (Raumlicht), sanft ein- und ausblenden
     const ty = driving ? driving.group.position.y : player.position.y;
     const inTunnel = tunnelFloorAt(driving ? driving.x : px, driving ? driving.z : pz) !== null && ty < 40 + 60 && (tunnelFloorAt(driving ? driving.x : px, driving ? driving.z : pz) as number) + 7 > ty;
-    tunnelLight += ((inTunnel ? 0.9 : 0) - tunnelLight) * Math.min(1, dt * 4);
+    tunnelLight += ((inTunnel ? 0.9 : interior ? 1.1 : 0) - tunnelLight) * Math.min(1, dt * 4); // auch Innenräume bekommen Raumlicht (unabhängig von der Tageszeit)
   }
   // Fahrzeuge im Wasser werden gebremst und gehen nach wenigen Sekunden unter (Wrack)
   for (const v of vehicles) {
@@ -1262,6 +1266,12 @@ function applyAtmosphere() {
   sun.intensity = a.sunIntensity * (1 - 0.65 * r);
   hemi.intensity = a.hemiIntensity * (1 - 0.2 * r) + tunnelLight;
   nightUniform.value = a.night;
+  if (driving && !driving.wrecked && !interior && a.night > 0.15) {
+    const hs = Math.sin(driving.heading), hc = Math.cos(driving.heading), hy = driving.group.position.y;
+    headlight.position.set(driving.x + hs * 1.8, hy + 0.9, driving.z + hc * 1.8);
+    headlight.target.position.set(driving.x + hs * 24, hy - 0.2, driving.z + hc * 24);
+    headlight.intensity = 90 * a.night;
+  } else headlight.intensity = 0;
   wetUniform.value += (r - wetUniform.value) * 0.004; // Nässe folgt dem Regen langsam (Boden trocknet später)
   (stars.material as THREE.PointsMaterial).opacity = Math.max(0, a.night * 1.2 - 0.2);
   clouds.mat.color.copy(a.horizon).lerp(new THREE.Color(0xffffff), 1 - a.night * 0.85);

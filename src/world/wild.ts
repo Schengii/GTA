@@ -53,7 +53,7 @@ export function fillWild(data: ChunkData, cx: number, cz: number) {
         data.colliders.push({ x, z, r: 0.3, h: 5 * s, y: h });
       } else if (r1 < 0.2) { // Sonnenschirm mit Liegen
         const col = [0xd9453a, 0x2f80c8, 0xf2c200, 0xffffff, 0x2fa56a][Math.floor(r2 * 5)];
-        P(x, h, z, 0.1, 2.4, 0.1, 0xdddddd); P(x, h + 2.35, z, 2.6, 0.15, 2.6, col);
+        P(x, h, z, 0.16, 2.4, 0.16, 0xdddddd); P(x, h + 2.35, z, 2.6, 0.15, 2.6, col);
         P(x + 1.5, h, z + 0.4, 0.7, 0.3, 1.8, 0xf2f2ee); P(x - 1.5, h, z - 0.2, 0.7, 0.3, 1.8, 0xf2f2ee);
       } else if (r1 < 0.25) P(x, h, z, 0.5, 0.2, 0.9, 0xffffff - Math.floor(r2 * 0x00ffff)); // Handtuch
     }
@@ -182,6 +182,17 @@ export function fillWild(data: ChunkData, cx: number, cz: number) {
     }
     const bz = PIER_Z + 30; // Bank
     if (inZ(bz)) { P(PIER_X - 1.4, D, bz, 0.5, 0.5, 2.0, 0x8a6a3c); P(PIER_X - 1.65, D + 0.5, bz, 0.12, 0.6, 2.0, 0x8a6a3c); }
+    const az = PIER_Z + 52; // Angler am Geländer mit Eimer
+    if (inZ(az)) {
+      P(PIER_X + 1.6, D, az, 0.5, 0.9, 0.35, 0x2f6fb5); P(PIER_X + 1.6, D + 0.9, az, 0.45, 0.4, 0.4, 0xf0c8a0); P(PIER_X + 1.6, D + 1.3, az, 0.55, 0.15, 0.55, 0xd9c06a);
+      P(PIER_X + 1.95, D + 0.9, az + 1.4, 0.05, 0.05, 3.4, 0x3a2a1a); P(PIER_X + 1.95, D + 0.5, az + 2.9, 0.02, 1.2, 0.02, 0xdddddd); P(PIER_X + 1.2, D, az - 0.4, 0.3, 0.3, 0.3, 0xcfcfcf);
+    }
+    if (inZ(zE - 14)) { // Ruderboot am Steg (Rumpf auf dem Wasser)
+      const bx = PIER_X + PIER_HALF + 3.2, bz = zE - 14, wl = SEA_LEVEL + 0.05;
+      P(bx, wl, bz, 2.0, 0.55, 5.2, 0xb5651d); P(bx, wl + 0.5, bz, 2.2, 0.08, 5.4, 0x8a6a3c);
+      P(bx, wl + 0.55, bz - 0.6, 1.8, 0.1, 0.35, 0x5a4330); P(bx, wl + 0.55, bz + 0.9, 1.8, 0.1, 0.35, 0x5a4330);
+      P(PIER_X + PIER_HALF + 0.9, D - 0.3, bz, 2.4, 0.04, 0.05, 0xddd8c8); // Leine
+    }
     if (inZ(zE)) { // Endplattform mit Pollern
       P(PIER_X, D - 0.25, zE + 3, 10, 0.25, 6, 0x7e5f36);
       for (const [dx, dz] of [[-4.5, 5.5], [4.5, 5.5], [0, 5.8]]) { P(PIER_X + dx, D, zE + dz, 0.3, 0.5, 0.3, 0x3a3a3e); data.colliders.push({ x: PIER_X + dx, z: zE + dz, r: 0.4, h: 0.5, y: D }); }
@@ -198,6 +209,7 @@ export function fillWild(data: ChunkData, cx: number, cz: number) {
       for (const sgn of [-1, 1]) {
         P(X + sgn * (TUNNEL_INNER + 0.6), fl - 0.5, zs, 1.2, HI + 0.9, seg + 0.3, 0xcfcfc8);
         data.colliders.push({ x: X + sgn * (TUNNEL_INNER + 0.9), z: zs, r: 0.95, h: HI, y: fl - 0.5 });
+        if (n % 4 === 0) P(X + sgn * (TUNNEL_INNER + 0.25), fl + 0.6, zs, 0.5, HI - 0.6, 0.7, 0x9a9a94); // Wandrippen gegen die glatte Fläche
         if (n % 6 === 0) data.glows.push({ x: X + sgn * (TUNNEL_INNER - 0.1), y: fl + 3.2, z: zs, w: 0.12, h: 0.5, d: 1.6, color: 0xffe9a8 }); // Wandleuchten
       }
       P(X, fl + HI, zs, 2 * TUNNEL_INNER + 3.4, 0.9, seg + 0.3, 0xb4b4ae);

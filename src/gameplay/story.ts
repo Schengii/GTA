@@ -230,7 +230,8 @@ export class StoryRunner {
 
   /** Fortschritt für den Spielstand (bei loop inkl. Durchläufe). */
   get progress() { return this.rounds * this.chapters.length + this.index; }
-  private get mult() { return 1 + 0.25 * this.rounds; }
+  /** Wiederholte Durchläufe zahlen mehr, aber höchstens das Doppelte (sonst wächst das Geld ohne Grenze). */
+  private get mult() { return 1 + 0.25 * Math.min(this.rounds, 4); }
 
   get chapter(): Chapter | null { return this.index < this.chapters.length ? this.chapters[this.index] : null; }
   get time() { return this.timeLeft; }
