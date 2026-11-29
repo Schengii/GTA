@@ -29,4 +29,4 @@ GTA-inspiriertes Open-World-Spiel im Browser, Low-Poly, Einzelspieler. Start `np
 - Ideen: Rapier-Physik.
 
 ## Nächster Schritt
-Spiel von Hand durchspielen (Autoankauf wurde auf 35 % gesenkt, `SELL_FACTOR` in shops.ts) und Balance nachjustieren (`src/gameplay/health.ts`, `shops.ts`, `progress.ts`); Parkdeck und Kiosk-Verkäufer (Blockfigur hinter der Theke, `wild.ts`) optisch bei Tag prüfen.
+Spiel von Hand durchspielen (Autoankauf wurde auf 35 % gesenkt, `SELL_FACTOR` in shops.ts) und Balance nachjustieren (`src/gameplay/health.ts`, `shops.ts`, `progress.ts`); Parkdeck geprüft (Screenshots), Kiosk-Verkäufer ebenfalls; Dev-Helfer `__game.tp(x, z, heading, y?, pitch?)` zum Versetzen. Bus-Rundkurse noch nicht beobachtet.

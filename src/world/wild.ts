@@ -113,7 +113,7 @@ export function fillWild(data: ChunkData, cx: number, cz: number) {
       P(kx, kb + 1.0, kz + 1.95, 3.6, 0.12, 0.7, 0x8a6a3c); // Theke
       data.glows.push({ x: kx, y: kb + 2.0, z: kz + 1.75, w: 2.4, h: 0.5, d: 0.08, color: 0xfff0b0 }); // Schild
       { // Verkäufer hinter der Theke (Blockfigur, blickt zur Straße), Lage und Farben aus der Position
-        const hh = hashCoords(Math.round(kx), Math.round(kz), 997), sx = kx + ((hh % 5) - 2) * 0.35, sz = kz + 1.3;
+        const hh = hashCoords(Math.round(kx), Math.round(kz), 997), sx = kx + ((hh % 5) - 2) * 0.35, sz = kz + 1.85;
         const skin = [0xe0b48c, 0xc68d62, 0x8d5a3b, 0xf1c9a5][hh % 4], shirt = [0xffffff, awn, 0xf2c200][hh % 3];
         P(sx - 0.14, kb, sz, 0.22, 0.85, 0.24, 0x2a3040); P(sx + 0.14, kb, sz, 0.22, 0.85, 0.24, 0x2a3040); // Beine
         P(sx, kb + 0.85, sz, 0.55, 0.7, 0.3, shirt); // Oberkörper
