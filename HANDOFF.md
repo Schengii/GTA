@@ -23,7 +23,8 @@ Eigenes GTA-inspiriertes Open-World-Spiel im Browser, Low-Poly, Einzelspieler, e
 - Neu: Motorrad, Linienbus (höchstens 2 im Verkehr), Taxi mit automatischen Fahrgästen (`src/gameplay/taxi.ts`, Marker orange, Trinkgeld bei wenig Schaden). Startplatz hat je eins.
 - Neu: Bushaltestellen (Wartehäuschen, Bus hält 6 s an der Spur-Haltestelle), Straßenmöbel (Randlinien, Hydranten, Mülleimer, Bänke, Briefkästen), Straßenbäume, fülligere Baumkronen mit Farbvariation, nasse Straßen mit Pfützen im Regen.
 - Neu: Autohaus (`ShopKind` `dealer`, ein Teil der Werkstätten per Hash, Schaufenster mit 4 Ausstellungsfahrzeugen): Motorrad 1500, Taxi 2500, Limousine 3000, Sportwagen 6500; Lieferung an den Bordstein (`world/parking.ts`), höchstens 5 Fahrzeuge, im Spielstand (`owned`) und auf der Minikarte grün. Beim Laden parken sie in einer Reihe neben dem Start.
-- Ideen: Buslinien mit Fahrgästen, Motorrad-Sturz, Kleidung, Rapier-Physik.
+- Neu: Kampf und Trefferkörper (`src/combat/`): Geschosse mit Flugzeit (95 m/s Spieler, 70 m/s Polizei), Strahltests gegen Gebäude, Fahrzeug-Quader, Mensch-Zylinder (Kopf = Sofortabschuss) und runde Hindernisse (Masten, Stämme, Hydranten, Mülleimer; auch solide für Spieler und Fahrzeuge). G halten = zielen (Kamera über der Schulter, Fadenkreuz, Zielhilfe ±9°), V = Faustschlag, F4 = Trefferkörper sichtbar. Passanten 35 HP, Polizisten 70 HP; Story-Fahrzeuge nehmen keinen Schaden durch Schüsse.
+- Ideen: Waffenwechsel (Schrotflinte, Granaten), Deckung, Buslinien mit Fahrgästen, Motorrad-Sturz, Kleidung, Rapier-Physik.
 
 ## Nächster Schritt
 Von Hand durchspielen und Balancing anpassen: Zeitlimits und Belohnungen in `src/gameplay/story.ts`, Preise in `src/gameplay/shops.ts`, Schadenswerte in `src/vehicles/vehicle.ts` und `src/main.ts`. Danach neue Fahrzeugtypen (`src/vehicles/vehicle.ts`).

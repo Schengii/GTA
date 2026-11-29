@@ -40,7 +40,11 @@ export interface ChunkData {
   props: Prop[];
   /** Bushaltestellen: Haltepunkt der Busmitte auf der rechten Spur und Fahrtrichtung. */
   busStops: { x: number; z: number; dx: number; dz: number }[];
+  /** Runde Hindernisse (Laternen, Ampelmasten, Baumstämme, Hydranten, Mülleimer, Haltestellenpfosten): Kreis r, Höhe h über dem Gehweg. */
+  colliders: Collider[];
 }
+
+export interface Collider { x: number; z: number; r: number; h: number }
 
 export interface Prop { x: number; y: number; z: number; w: number; h: number; d: number; color: number }
 
@@ -69,7 +73,7 @@ function density(i: number, j: number): number {
 export function generateChunk(cx: number, cz: number): ChunkData {
   const data: ChunkData = {
     cx, cz, buildings: [], towers: [], blocks: [], lamps: [], trees: [], dashes: [], roofs: [],
-    crosswalks: [], awnings: [], signals: [], trims: [], gables: [], antennas: [], shops: [], props: [], busStops: [],
+    crosswalks: [], awnings: [], signals: [], trims: [], gables: [], antennas: [], shops: [], props: [], busStops: [], colliders: [],
   };
   const rng = makeRng(hashCoords(cx, cz));
   // Eigener Zufallsstrom für Zierrat: ändert die bestehende Stadtanordnung nicht
@@ -210,6 +214,10 @@ export function generateChunk(cx: number, cz: number): ChunkData {
   // Ein Teil der Werkstätten wird deterministisch zum Autohaus (ohne den Zufallsstrom zu verändern)
   for (const s of data.shops) if (s.kind === 'garage' && hashCoords(Math.round(s.x), Math.round(s.z)) % 2 === 0) s.kind = 'dealer';
   decorate(data, cx, cz);
+  // Hindernisse aus bestehenden Listen ableiten
+  for (const l of data.lamps) data.colliders.push({ x: l.x, z: l.z, r: 0.2, h: 6.2 });
+  for (const s of data.signals) data.colliders.push({ x: s.x, z: s.z, r: 0.18, h: 4.6 });
+  for (const t of data.trees) data.colliders.push({ x: t.x, z: t.z, r: 0.3 * t.s, h: 2.2 * t.s });
   return data;
 }
 
@@ -240,6 +248,7 @@ function decorate(data: ChunkData, cx: number, cz: number) {
         };
         const pt = (t: number, inset: number) => (sd.alongX ? { x: t0 + t, z: edge + sd.inward * inset } : { x: edge + sd.inward * inset, z: t0 + t });
 
+        const col = (t: number, inset: number, r: number, h: number) => { const p = pt(t, inset); data.colliders.push({ x: p.x, z: p.z, r, h }); };
         put(BLOCK / 2, -0.4, 0, BLOCK - 2, 0.14, 0.03, 0xd6d6cf); // weiße Randlinie am Bordstein
 
         const stop = pr() < 0.12;
@@ -252,6 +261,7 @@ function decorate(data: ChunkData, cx: number, cz: number) {
           put(T + 2.4, 0.3, H, 0.08, 0.08, 2.6, 0x8c9299); // Schildmast
           put(T + 2.4, 0.3, H + 2.2, 0.55, 0.06, 0.55, 0x1f5fbf); // Haltestellenschild
           put(T + 2.4, 0.3, H + 2.4, 0.3, 0.075, 0.1, 0xffffff);
+          col(T - 1.45, 0.3, 0.1, 2.45); col(T + 1.45, 0.3, 0.1, 2.45); col(T + 2.4, 0.3, 0.07, 2.6);
           const lane = -3.5; // Spur liegt 3,5 m vor der Kante (auf der Fahrbahn)
           const stopT = T - 3 * (sd.alongX ? sd.dx : sd.dz); // Tür des Busses (3 m vor der Mitte) auf Höhe der Bank
           const p = pt(stopT, lane);
@@ -267,10 +277,12 @@ function decorate(data: ChunkData, cx: number, cz: number) {
         if (pr() < 0.3) { // Hydrant
           const t = 6 + pr() * 36;
           put(t, 0.35, H, 0.28, 0.28, 0.6, 0xc22a1f); put(t, 0.35, H + 0.6, 0.38, 0.38, 0.12, 0xa51f16);
+          col(t, 0.35, 0.22, 0.72);
         }
         if (pr() < 0.3) { // Mülleimer
           const t = 6 + pr() * 36;
           put(t, 0.4, H, 0.5, 0.5, 0.85, 0x2f4a3a); put(t, 0.4, H + 0.85, 0.58, 0.58, 0.08, 0x202428);
+          col(t, 0.4, 0.3, 0.93);
         }
         if (!stop && pr() < 0.15) { // Parkbank mit Lehne
           const t = 8 + pr() * 32;
@@ -279,6 +291,7 @@ function decorate(data: ChunkData, cx: number, cz: number) {
         if (pr() < 0.07) { // Briefkasten
           const t = 8 + pr() * 32;
           put(t, 0.4, H, 0.5, 0.36, 1.0, 0xf2c200);
+          col(t, 0.4, 0.28, 1.0);
         }
       }
     }

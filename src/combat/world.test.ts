@@ -1,0 +1,95 @@
+import { describe, expect, it } from 'vitest';
+import * as THREE from 'three';
+import { ChunkManager } from '../world/chunkManager';
+import { generateChunk } from '../world/city';
+import { PedestrianManager } from '../npc/pedestrians';
+import { PoliceManager, OFFICER_HP } from '../npc/police';
+
+function loadedWorld() {
+  const world = new ChunkManager(new THREE.Scene(), 1);
+  world.update(55, 55, 9);
+  return world;
+}
+
+describe('Hindernisse (Kollider)', () => {
+  it('jeder Chunk hat Masten, Stämme und Möbel mit sinnvollen Maßen', () => {
+    for (const [cx, cz] of [[0, 0], [2, -3], [-4, 1]]) {
+      const c = generateChunk(cx, cz);
+      expect(c.colliders.length).toBeGreaterThan(40);
+      for (const o of c.colliders) {
+        expect(o.r).toBeGreaterThan(0.04);
+        expect(o.r).toBeLessThan(1);
+        expect(o.h).toBeGreaterThan(0.5);
+      }
+    }
+  });
+
+  it('schiebt Figuren und Fahrzeuge aus einem Mast heraus', () => {
+    const world = loadedWorld();
+    const mast = world.collidersNear(55, 55, 80).find((o) => o.h > 4)!;
+    const pos = new THREE.Vector3(mast.x + 0.2, 0.25, mast.z);
+    world.resolveCollisions(pos, 0.45);
+    expect(Math.hypot(pos.x - mast.x, pos.z - mast.z)).toBeCloseTo(0.45 + mast.r, 5);
+    const push = world.pushOutCircle(mast.x + 0.5, mast.z, 1.0)!;
+    expect(push.x).toBeGreaterThan(0);
+  });
+
+  it('Springen über niedrige Hindernisse: Hydrant blockiert in der Luft nicht', () => {
+    const world = loadedWorld();
+    const low = world.collidersNear(55, 55, 120).find((o) => o.h < 1.1)!;
+    const pos = new THREE.Vector3(low.x + 0.1, 0.25 + low.h + 0.3, low.z);
+    world.resolveCollisions(pos, 0.45);
+    expect(pos.x).toBeCloseTo(low.x + 0.1, 5);
+  });
+});
+
+describe('Strahl gegen die Welt', () => {
+  it('trifft Hauswand und Mast an der berechneten Stelle, verfehlt darüber', () => {
+    const world = loadedWorld();
+    const b = world.boxesNear(55, 55, 120)[0];
+    const ray = { ox: b.x - b.w / 2 - 6, oy: 1.4, oz: b.z, dx: 1, dy: 0, dz: 0 };
+    const hit = world.rayHit(ray, 60)!;
+    expect(hit.kind).toBe('building');
+    expect(hit.t).toBeCloseTo(6, 5);
+    expect(world.rayHit({ ...ray, oy: 400 }, 60)).toBeNull();
+    const mast = world.collidersNear(55, 55, 80).find((o) => o.h > 4)!;
+    const m = world.rayHit({ ox: mast.x - 5, oy: 1.2, oz: mast.z, dx: 1, dy: 0, dz: 0 }, 20)!;
+    expect(m.kind).toBe('prop');
+    expect(m.t).toBeCloseTo(5 - mast.r, 5);
+  });
+
+  it('Reichweite begrenzt den Treffer', () => {
+    const world = loadedWorld();
+    const b = world.boxesNear(55, 55, 120)[0];
+    expect(world.rayHit({ ox: b.x - b.w / 2 - 6, oy: 1.4, oz: b.z, dx: 1, dy: 0, dz: 0 }, 3)).toBeNull();
+  });
+});
+
+describe('Lebenspunkte', () => {
+  it('Passanten halten zwei Pistolentreffer aus, fliehen nach dem ersten', () => {
+    const peds = new PedestrianManager(new THREE.Scene(), 5);
+    for (let i = 0; i < 12; i++) peds.update(0.1, 55, 55, []);
+    const p = peds.peds[0];
+    expect(peds.damage(p, 25, 1, 0)).toBe('hit');
+    expect(p.state).toBe('walk');
+    expect(p.panic).toBeGreaterThan(0);
+    expect(peds.damage(p, 25, 1, 0)).toBe('killed');
+    expect(p.state).toBe('down');
+    expect(peds.damage(p, 25, 1, 0)).toBe('hit'); // schon am Boden: nicht erneut "killed"
+  });
+
+  it('Polizisten brauchen drei Treffer, ein Kopfschuss reicht', () => {
+    const police = new PoliceManager(new THREE.Scene(), []);
+    const mk = () => {
+      const w = new THREE.Group();
+      return { human: { group: w, animate() {}, fall() {}, punch() {} }, hp: OFFICER_HP, x: 0, z: 0, state: 'run' as const, downT: 0, shootCd: 1, side: 0, node: [0, 0] as [number, number] };
+    };
+    const o = mk();
+    expect(police.damageOfficer(o, 25)).toBe('hit');
+    expect(police.damageOfficer(o, 25)).toBe('hit');
+    expect(police.damageOfficer(o, 25)).toBe('killed');
+    expect(o.state).toBe('down');
+    const o2 = mk();
+    expect(police.damageOfficer(o2, 120)).toBe('killed');
+  });
+});

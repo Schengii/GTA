@@ -16,7 +16,7 @@ interface Cop {
   busted: number;
 }
 
-interface Officer { human: Human; x: number; z: number; state: 'run' | 'down'; downT: number; shootCd: number; side: number; node: [number, number] }
+export interface Officer { human: Human; hp: number; x: number; z: number; state: 'run' | 'down'; downT: number; shootCd: number; side: number; node: [number, number] }
 
 const AVOID_OFFSETS = [0, 0.5, 1.0, 1.6, 2.2];
 
@@ -39,8 +39,9 @@ export function pickHeading(blocked: (x: number, z: number) => boolean, x: numbe
 export const officersForStars = (stars: number) => (stars < 2 ? 0 : Math.min(4, stars - 1));
 
 const OFFICER_RANGE = 22;
-const OFFICER_HIT_CHANCE = 0.5;
-const OFFICER_DAMAGE = 6;
+/** Schaden eines Polizeischusses am Spieler (Trefferwahrscheinlichkeit ergibt sich aus Zielen und Trefferkörper). */
+export const OFFICER_DAMAGE = 7;
+export const OFFICER_HP = 70;
 
 const angleDelta = (a: number, b: number) => Math.atan2(Math.sin(b - a), Math.cos(b - a));
 
@@ -50,8 +51,8 @@ export const copsForStars = (stars: number) => (stars <= 0 ? 0 : Math.min(8, sta
 export class PoliceManager {
   readonly cops: Cop[] = [];
   readonly officers: Officer[] = [];
-  /** Schuss eines Polizisten: Position, Treffer?, Schaden. */
-  onOfficerFire: Array<(x: number, z: number, hit: boolean, dmg: number) => void> = [];
+  /** Schuss eines Polizisten: Mündungsposition und Zielpunkt (der Spieler); das Geschoss erzeugt main.ts. */
+  onOfficerFire: Array<(x: number, z: number, tx: number, tz: number) => void> = [];
   private spawnTimer = 0;
   private flash = 0;
   /** Sekunden, die der Spieler festgesetzt ist. */
@@ -63,19 +64,14 @@ export class PoliceManager {
   get count() { return this.cops.length; }
   get officerCount() { return this.officers.filter((o) => o.state === 'run').length; }
 
-  /** Schuss des Spielers auf Polizisten. Gibt true bei Treffer zurück. */
-  shoot(ox: number, oz: number, dx: number, dz: number, range: number): boolean {
-    let best: Officer | null = null, bestT = range;
-    for (const o of this.officers) {
-      if (o.state !== 'run') continue;
-      const rx = o.x - ox, rz = o.z - oz, t = rx * dx + rz * dz;
-      if (t < 0 || t > bestT) continue;
-      if (Math.abs(rx * dz - rz * dx) < 0.6) { best = o; bestT = t; }
-    }
-    if (!best) return false;
-    best.state = 'down';
-    best.downT = 0;
-    return true;
+  /** Schaden an einem Polizisten. 'killed', wenn er dadurch zu Boden geht. */
+  damageOfficer(o: Officer, amount: number): 'hit' | 'killed' {
+    if (o.state !== 'run') return 'hit';
+    o.hp -= amount;
+    if (o.hp > 0) return 'hit';
+    o.state = 'down';
+    o.downT = 0;
+    return 'killed';
   }
 
   private spawnOfficer(px: number, pz: number) {
@@ -86,7 +82,7 @@ export class PoliceManager {
     const human = createHuman({ shirt: 0x1b2a4a, pants: 0x14192b, skin: 0xe8be96, scale: 1.1 });
     human.group.position.set(sx, groundHeight(sx, sz), sz);
     this.scene.add(human.group);
-    this.officers.push({ human, x: sx, z: sz, state: 'run', downT: 0, shootCd: 1 + Math.random(), side: 0, node: [ni, nj] });
+    this.officers.push({ human, hp: OFFICER_HP, x: sx, z: sz, state: 'run', downT: 0, shootCd: 1 + Math.random(), side: 0, node: [ni, nj] });
   }
 
   private updateOfficers(dt: number, stars: number, tx: number, tz: number, targetSpeed: number, world: ChunkManager | null): boolean {
@@ -129,8 +125,7 @@ export class PoliceManager {
       o.shootCd -= dt;
       if (dist < OFFICER_RANGE && o.shootCd <= 0) {
         o.shootCd = 1.1 + Math.random() * 0.8;
-        const hit = Math.random() < OFFICER_HIT_CHANCE;
-        this.onOfficerFire.forEach((f) => f(o.x, o.z, hit, OFFICER_DAMAGE));
+        this.onOfficerFire.forEach((f) => f(o.x, o.z, tx, tz));
       }
       if (dist < 3 && targetSpeed < 3.5) arresting = true;
     }

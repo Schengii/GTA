@@ -15,6 +15,8 @@ export interface Human {
   animate(speed: number, dt: number): void;
   /** 0 = stehend, 1 = liegend. */
   fall(t: number): void;
+  /** Faustschlag: t = 0..1 (0 und 1 = Ruhestellung, 0,5 = ausgestreckt). */
+  punch(t: number): void;
 }
 
 export interface HumanOpts { shirt: number; pants: number; skin: number; scale?: number }
@@ -68,6 +70,10 @@ export function createHuman(opts: HumanOpts): Human {
       const sw = Math.sin(phase) * 0.8 * amp;
       legL.rotation.x = sw; legR.rotation.x = -sw;
       armL.rotation.x = -sw * 0.8; armR.rotation.x = sw * 0.8;
+    },
+    punch(t: number) {
+      if (t <= 0 || t >= 1) return;
+      armR.rotation.x = -Math.sin(t * Math.PI) * 1.5; // Arm nach vorn; animate() setzt ihn im nächsten Bild zurück
     },
     fall(t: number) {
       inner.rotation.x = -t * (Math.PI / 2);

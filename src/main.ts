@@ -4,7 +4,10 @@ import { BLOCK, ROAD, groundHeight } from './world/city';
 import { Vehicle, VEHICLE_SPECS, type VehicleSpec, collideVehicles, impactDamage, roadConditions } from './vehicles/vehicle';
 import { createHuman, randomLook } from './npc/human';
 import { TaxiJob } from './gameplay/taxi';
-import { PedestrianManager } from './npc/pedestrians';
+import { Bullets, type Bullet } from './combat/bullets';
+import { HitboxDebug } from './combat/debug';
+import { HUMAN, aimAt, humanZone, rayCylinder, rayObb, vehicleTop, type Ray, type Zone } from './combat/hitbox';
+import { PedestrianManager, type Ped } from './npc/pedestrians';
 import { TrafficManager } from './traffic/trafficManager';
 import { patchAsphaltMaterial, wetUniform } from './render/materials';
 import { signalState } from './traffic/signals';
@@ -21,7 +24,7 @@ import { INTERIOR_Y, ROOM, CLERK_Z, DOOR_Z, buildInterior, clampToRoom, type Int
 import { SIDE_CHAPTERS, StoryRunner, type Cmd, type Line } from './gameplay/story';
 import { Minimap, type MapDot } from './ui/minimap';
 import { MissionManager } from './gameplay/missions';
-import { PoliceManager } from './npc/police';
+import { PoliceManager, OFFICER_DAMAGE, type Officer } from './npc/police';
 import { Clouds, HORIZON_COLOR, createSky, createStars } from './render/sky';
 import { atmosphereAt, formatClock, nightUniform, sunDirection } from './render/daynight';
 
@@ -152,6 +155,13 @@ function addOwned(key: DealerVehicle, x: number, z: number, heading: number) {
   return v;
 }
 let fireCooldown = 0;
+// Kampf: Projektile, Nahkampf, Trefferkörper-Anzeige (F4)
+const bullets = new Bullets(scene);
+const hitDebug = new HitboxDebug(scene);
+const reticleEl = document.getElementById('reticle')!;
+const hitmarkEl = document.getElementById('hitmark')!;
+const hurtEl = document.getElementById('hurt')!;
+let meleeCd = 0, meleeT = 0, hitmarkT = 0, hurtT = 0;
 let bannerT = 0;
 
 // HUD
@@ -243,6 +253,9 @@ function angleDelta(from: number, to: number) {
   return Math.atan2(Math.sin(to - from), Math.cos(to - from));
 }
 
+/** Zielen: G halten (nur zu Fuß, nicht im Laden). */
+const aiming = () => !driving && !interior && keys.has('KeyG');
+
 function updateOnFoot(dt: number) {
   dir.set(0, 0, 0);
   if (keys.has('KeyW')) dir.z -= 1;
@@ -251,14 +264,15 @@ function updateOnFoot(dt: number) {
   if (keys.has('KeyD')) dir.x += 1;
   if (dir.lengthSq() > 0) {
     dir.normalize().applyAxisAngle(up, yaw);
-    const speed = keys.has('ShiftLeft') ? 9 : 4.5;
+    const speed = keys.has('ShiftLeft') && !aiming() ? 9 : 4.5;
     player.position.addScaledVector(dir, speed * dt);
     const target = Math.atan2(dir.x, dir.z);
-    player.rotation.y += angleDelta(player.rotation.y, target) * Math.min(1, dt * 12);
-    playerHuman.animate(keys.has('ShiftLeft') ? 9 : 4.5, dt);
+    if (!aiming()) player.rotation.y += angleDelta(player.rotation.y, target) * Math.min(1, dt * 12);
+    playerHuman.animate(speed, dt);
   } else {
     playerHuman.animate(0, dt);
   }
+  if (aiming()) player.rotation.y = Math.atan2(-Math.sin(yaw), -Math.cos(yaw)); // Zielen: Blick in Kamerarichtung
   vy -= 25 * dt;
   player.position.y += vy * dt;
   if (interior) {
@@ -335,11 +349,15 @@ function updateCamera(dt: number) {
     );
     camera.lookAt(driving.x, ty, driving.z);
   } else {
-    const dist = interior ? 4.6 : 7;
+    const aim = aiming();
+    if (aim && !dragging) pitch += (0.1 - pitch) * Math.min(1, dt * 6); // beim Zielen waagerecht blicken
+    const dist = interior ? 4.6 : aim ? 4.6 : 7;
+    // Zielen: Kamera über der rechten Schulter, damit das Fadenkreuz in der Bildmitte die Schussrichtung zeigt
+    const sx = aim ? Math.cos(yaw) * 0.9 : 0, sz = aim ? -Math.sin(yaw) * 0.9 : 0;
     camera.position.set(
-      player.position.x + Math.sin(yaw) * Math.cos(pitch) * dist,
+      player.position.x + sx + Math.sin(yaw) * Math.cos(pitch) * dist,
       player.position.y + 1.5 + Math.sin(pitch) * dist,
-      player.position.z + Math.cos(yaw) * Math.cos(pitch) * dist,
+      player.position.z + sz + Math.cos(yaw) * Math.cos(pitch) * dist,
     );
     if (interior) { // Kamera bleibt im Raum
       const c = clampToRoom(camera.position.x, camera.position.z, interior.cx, interior.cz, 0.35);
@@ -348,7 +366,7 @@ function updateCamera(dt: number) {
       camera.position.y = Math.min(camera.position.y, INTERIOR_Y + ROOM.h - 0.3);
       camera.position.y = Math.max(camera.position.y, INTERIOR_Y + 0.4);
     }
-    camera.lookAt(player.position.x, player.position.y + 1.5, player.position.z);
+    camera.lookAt(player.position.x + (aiming() ? Math.cos(yaw) * 0.9 : 0), player.position.y + 1.5, player.position.z + (aiming() ? -Math.sin(yaw) * 0.9 : 0));
   }
 }
 
@@ -437,11 +455,208 @@ function respawnPlayer(text: string, penalty: number) {
   vy = 0;
   banner(`${text}  -$${loss}`);
 }
-police.onOfficerFire.push((x, z, hit, dmg) => {
+
+// ---------------------------------------------------------------- Kampf und Trefferkörper
+
+type Hit = { t: number } & (
+  | { kind: 'world' | 'ground' }
+  | { kind: 'vehicle'; v: Vehicle }
+  | { kind: 'ped'; p: Ped; zone: Zone }
+  | { kind: 'officer'; o: Officer; zone: Zone }
+  | { kind: 'player'; zone: Zone }
+);
+
+const BULLET_DAMAGE = 25;
+const HEADSHOT_DAMAGE = 120;
+const isStoryVehicle = (v: Vehicle) => [...storyVehicles.values()].includes(v);
+
+/** Strahltest eines Geschosses gegen Welt, Fahrzeuge, Passanten, Polizisten und (bei Feindfeuer) den Spieler. */
+function traceBullet(b: Bullet, ox: number, oy: number, oz: number, dx: number, dy: number, dz: number, len: number): Hit | null {
+  const r: Ray = { ox, oy, oz, dx, dy, dz };
+  let best: Hit | null = null;
+  const take = (h: Hit) => { if (!best || h.t < best.t) best = h; };
+  const w = city.rayHit(r, len);
+  if (w) take({ t: w.t, kind: 'world' });
+  if (dy < 0) { const t = (0.1 - oy) / dy; if (t >= 0 && t <= len) take({ t, kind: 'ground' }); }
+  const limit = () => (best ? (best as Hit).t : len);
+  for (const v of vehicles) {
+    if (Math.hypot(v.x - ox, v.z - oz) > len + v.spec.length) continue;
+    const t = rayObb(r, v.x, v.z, v.heading, v.spec.width / 2, v.spec.length / 2, 0.25, vehicleTop(v.spec), limit());
+    if (t !== null) take({ t, kind: 'vehicle', v });
+  }
+  const human = (x: number, z: number, feetY: number) => {
+    const t = rayCylinder(r, x, z, HUMAN.radius, feetY, feetY + HUMAN.height, limit());
+    return t === null ? null : { t, zone: humanZone(oy + dy * t - feetY) };
+  };
+  for (const p of pedestrians.peds) {
+    if (p.state !== 'walk' || Math.hypot(p.x - ox, p.z - oz) > len + 1) continue;
+    const h = human(p.x, p.z, groundHeight(p.x, p.z));
+    if (h) take({ ...h, kind: 'ped', p });
+  }
+  if (b.owner === 'player') {
+    for (const o of police.officers) {
+      if (o.state !== 'run' || Math.hypot(o.x - ox, o.z - oz) > len + 1) continue;
+      const h = human(o.x, o.z, groundHeight(o.x, o.z));
+      if (h) take({ ...h, kind: 'officer', o });
+    }
+  } else if (!driving && !interior) {
+    const h = human(player.position.x, player.position.z, player.position.y);
+    if (h) take({ ...h, kind: 'player' });
+  }
+  return best;
+}
+
+function blood(x: number, y: number, z: number) {
+  for (let i = 0; i < 4; i++) particles.emit(x, y, z, (Math.random() - 0.5) * 3, 1 + Math.random() * 2, (Math.random() - 0.5) * 3, 0xb01818, 0.12, 0.5, 0, 0.9);
+}
+
+/** Trefferanzeige in der Bildmitte; bei einem Abschuss länger. */
+function hitMarker(kill: boolean) {
+  hitmarkEl.style.opacity = '1';
+  hitmarkT = kill ? 0.4 : 0.18;
+}
+
+function damageVehicle(v: Vehicle, amount: number) {
+  if (v.damage(amount)) explode(v);
+}
+
+function onBulletHit(b: Bullet, h: Hit, px: number, py: number, pz: number) {
+  const sp = Math.hypot(b.vx, b.vz) || 1;
+  const dx = b.vx / sp, dz = b.vz / sp;
+  const mine = b.owner === 'player';
+  switch (h.kind) {
+    case 'ground': case 'world':
+      particles.sparks(px, py, pz, 4);
+      break;
+    case 'vehicle':
+      particles.sparks(px, py, pz, 5);
+      sfx.crash(5);
+      // Story-Fahrzeuge zählen Schüsse nicht (siehe Auftragstext)
+      if (!(mine && isStoryVehicle(h.v))) damageVehicle(h.v, mine ? 9 : 5);
+      if (mine && police.isCop(h.v)) wanted.crime(0.4);
+      if (!mine && h.v === driving) stats.damage(1.5, 0.15); // Splitter
+      break;
+    case 'ped': {
+      blood(px, py, pz);
+      const res = pedestrians.damage(h.p, h.zone === 'head' ? HEADSHOT_DAMAGE : b.damage, dx, dz);
+      if (mine) { hitMarker(res === 'killed'); wanted.crime(res === 'killed' ? 2 : 0.8); if (res === 'killed') stats.earn(h.zone === 'head' ? 25 : 15); }
+      break;
+    }
+    case 'officer': {
+      blood(px, py, pz);
+      const res = police.damageOfficer(h.o, h.zone === 'head' ? HEADSHOT_DAMAGE : b.damage);
+      hitMarker(res === 'killed');
+      wanted.crime(res === 'killed' ? 3 : 1);
+      if (res === 'killed') stats.earn(h.zone === 'head' ? 75 : 50);
+      break;
+    }
+    case 'player':
+      blood(px, py, pz);
+      stats.damage(h.zone === 'head' ? b.damage * 2.2 : b.damage, 0.08);
+      hurtEl.style.opacity = '1'; hurtT = 0.4;
+      break;
+  }
+}
+
+/** Zielhilfe: Mensch nahe der Zielrichtung (±9°) im Umkreis von 40 m, Ziel ist die Brust. */
+function aimAssist(fx: number, fz: number, ox: number, oy: number, oz: number) {
+  let best: { dx: number; dy: number; dz: number } | null = null, bestAng = 0.16;
+  const consider = (x: number, z: number, feetY: number) => {
+    const a = aimAt(ox, oy, oz, x, feetY + 1.2, z);
+    if (!a || a.len > 40) return;
+    const dot = (a.dx * fx + a.dz * fz) / (Math.hypot(a.dx, a.dz) || 1);
+    const ang = Math.acos(Math.max(-1, Math.min(1, dot)));
+    if (ang < bestAng) { bestAng = ang; best = { dx: a.dx, dy: a.dy, dz: a.dz }; }
+  };
+  for (const p of pedestrians.peds) if (p.state === 'walk') consider(p.x, p.z, groundHeight(p.x, p.z));
+  for (const o of police.officers) if (o.state === 'run') consider(o.x, o.z, groundHeight(o.x, o.z));
+  return best as { dx: number; dy: number; dz: number } | null;
+}
+
+function firePlayerBullet() {
+  const fx = Math.sin(player.rotation.y), fz = Math.cos(player.rotation.y);
+  const mx = player.position.x + fx * 0.6, my = player.position.y + 1.35, mz = player.position.z + fz * 0.6;
+  const assist = aimAssist(fx, fz, mx, my, mz);
+  const sp = (Math.random() - 0.5) * 0.02; // leichte Streuung
+  let dx = assist ? assist.dx : fx, dz = assist ? assist.dz : fz;
+  const dy = assist ? assist.dy : 0;
+  dx += -fz * sp; dz += fx * sp;
+  sfx.shot();
+  particles.flash(mx, my, mz);
+  bullets.fire(mx, my, mz, dx, dy, dz, 95, BULLET_DAMAGE, 'player');
+  wanted.crime(0.15); // Schüsse in der Stadt fallen auf
+}
+
+/** Faustschlag (V): trifft den nächsten Menschen im Halbkreis vor dem Spieler (1,7 m). */
+function melee() {
+  const fx = Math.sin(player.rotation.y), fz = Math.cos(player.rotation.y);
+  type Target = { kind: 'ped'; p: Ped; d: number } | { kind: 'officer'; o: Officer; d: number };
+  let best: Target | null = null;
+  const test = (x: number, z: number) => {
+    const dx = x - player.position.x, dz = z - player.position.z, d = Math.hypot(dx, dz);
+    if (d > 1.7 || d < 1e-3) return null;
+    return (dx * fx + dz * fz) / d > 0.5 ? d : null; // innerhalb von ±60°
+  };
+  for (const p of pedestrians.peds) {
+    if (p.state !== 'walk') continue;
+    const d = test(p.x, p.z);
+    if (d !== null && (!best || d < (best as Target).d)) best = { kind: 'ped', p, d };
+  }
+  for (const o of police.officers) {
+    if (o.state !== 'run') continue;
+    const d = test(o.x, o.z);
+    if (d !== null && (!best || d < (best as Target).d)) best = { kind: 'officer', o, d };
+  }
+  sfx.crash(4);
+  const t = best as Target | null;
+  if (!t) return;
+  if (t.kind === 'ped') {
+    const res = pedestrians.damage(t.p, 18, fx, fz);
+    blood(t.p.x, 1.3, t.p.z); hitMarker(res === 'killed');
+    wanted.crime(res === 'killed' ? 1.5 : 0.8);
+    if (res === 'killed') stats.earn(10);
+  } else {
+    const res = police.damageOfficer(t.o, 18);
+    blood(t.o.x, 1.3, t.o.z); hitMarker(res === 'killed');
+    wanted.crime(res === 'killed' ? 3 : 1);
+    if (res === 'killed') stats.earn(50);
+  }
+}
+
+/** Trefferkörper sichtbar machen (F4): Fahrzeug-Quader, Zylinder für Figuren und Hindernisse, Gebäudekästen. */
+function drawHitboxes() {
+  const px = player.position.x, pz = player.position.z;
+  hitDebug.begin();
+  for (const v of vehicles) {
+    if (Math.hypot(v.x - px, v.z - pz) > 90) continue;
+    const col = police.isCop(v) ? 0xff4040 : owned.some((o) => o.v === v) ? 0x4cff8a : 0x4aa3ff;
+    hitDebug.box(v.x, v.z, v.heading, v.spec.width / 2, v.spec.length / 2, 0.25, vehicleTop(v.spec), col);
+  }
+  for (const p of pedestrians.peds) {
+    if (p.state !== 'walk' || Math.hypot(p.x - px, p.z - pz) > 70) continue;
+    const g = groundHeight(p.x, p.z);
+    hitDebug.cylinder(p.x, p.z, HUMAN.radius, g, g + HUMAN.height, 0xffe14d, g + HUMAN.headY);
+  }
+  for (const o of police.officers) {
+    if (o.state !== 'run') continue;
+    const g = groundHeight(o.x, o.z);
+    hitDebug.cylinder(o.x, o.z, HUMAN.radius, g, g + HUMAN.height, 0xff4040, g + HUMAN.headY);
+  }
+  if (!driving && !interior) hitDebug.cylinder(px, pz, HUMAN.radius, player.position.y, player.position.y + HUMAN.height, 0x3fe0ff, player.position.y + HUMAN.headY);
+  for (const o of city.collidersNear(px, pz, 45)) hitDebug.cylinder(o.x, o.z, o.r, 0.25, 0.25 + o.h, 0xff9f1a);
+  for (const b of city.boxesNear(px, pz, 35)) hitDebug.aabb(b.x, b.z, b.w / 2, b.d / 2, 0.25, 0.25 + b.h, 0x8f9aa8);
+  hitDebug.end();
+}
+
+// Polizisten schießen echte Geschosse: Streuung wächst mit der Entfernung, wer in Bewegung ist, wird seltener getroffen
+police.onOfficerFire.push((x, z, tx, tz) => {
   sfx.shot();
   particles.flash(x, 1.4, z);
-  if (hit && !driving) stats.damage(dmg, 0.2);
-  else if (hit && driving) driving.damage(dmg * 0.8); // Schüsse auf das Auto
+  const ty = driving ? 0.9 : player.position.y + 1.15;
+  const dist = Math.hypot(tx - x, tz - z);
+  const spread = 0.025 + dist * 0.0016, rnd = () => (Math.random() - 0.5) * 2 * spread * dist;
+  const a = aimAt(x, 1.35, z, tx + rnd(), ty + rnd() * 0.6, tz + rnd());
+  if (a) bullets.fire(x, 1.35, z, a.dx, a.dy, a.dz, 70, OFFICER_DAMAGE, 'enemy');
 });
 police.onBusted.push(() => respawnPlayer('FESTGENOMMEN', 0.2));
 
@@ -648,16 +863,19 @@ function updateGameplay(dt: number) {
   if (driving) for (const v of vehicles) {
     if (police.isCop(v) && Math.hypot(v.x - driving.x, v.z - driving.z) < 4.4 && driving.speed > 8) { wanted.crime(dt * 1.2); }
   }
-  // Schießen (G): Treffer auf Passanten
-  if (!driving && keys.has('KeyG') && fireCooldown <= 0) {
+  // Kampf: Zielen mit G (Fadenkreuz, Kamera über der Schulter), Nahkampf mit V
+  reticleEl.style.display = aiming() ? 'block' : 'none';
+  if (!driving && !interior && keys.has('KeyG') && fireCooldown <= 0) {
     fireCooldown = stats.rapid ? 0.18 : 0.35;
-    const fx = Math.sin(player.rotation.y), fz = Math.cos(player.rotation.y);
-    sfx.shot();
-    particles.flash(px + fx * 0.8, 1.4, pz + fz * 0.8);
-    if (police.shoot(px, pz, fx, fz, 40)) { wanted.crime(3); stats.earn(50); }
-    else if (pedestrians.shoot(px, pz, fx, fz, 40)) { wanted.crime(2); stats.earn(15); }
-    else wanted.crime(0.2);
+    firePlayerBullet();
   }
+  meleeCd = Math.max(0, meleeCd - dt);
+  if (meleeT > 0) { meleeT = Math.max(0, meleeT - dt * 3.2); playerHuman.punch(1 - meleeT); }
+  if (!driving && !interior && pressed.has('KeyV') && meleeCd <= 0) { meleeCd = 0.5; meleeT = 1; melee(); }
+  bullets.update(dt, traceBullet, onBulletHit);
+  hitmarkT = Math.max(0, hitmarkT - dt); if (hitmarkT <= 0) hitmarkEl.style.opacity = '0';
+  hurtT = Math.max(0, hurtT - dt); if (hurtT <= 0) hurtEl.style.opacity = '0';
+  if (hitDebug.visible) drawHitboxes();
   // Effekte: Aufprall, Reifenqualm
   if (driving) {
     crashCd -= dt;
@@ -807,13 +1025,14 @@ addEventListener('keydown', (e) => {
 });
 
 if (import.meta.env.DEV) {
-  (window as unknown as Record<string, unknown>).__game = { owned, taxiJob, side, shop: { enter: enterShop, leave: leaveShop, state: () => ({ interior: !!interior, menu: shopMenu }) }, story, storyVehicles, info: () => ({ calls: renderer.info.render.calls, tris: renderer.info.render.triangles, geos: renderer.info.memory.geometries, tex: renderer.info.memory.textures }), particles, sfx, saveGame, radio, weather, missions, setTime: (t: number) => { timeOfDay = t; }, stats, wanted, police, player, vehicles, traffic, pedestrians, city, scene, renderer, step: update, getDriving: () => driving };
+  (window as unknown as Record<string, unknown>).__game = { bullets, hitDebug, melee, firePlayerBullet, traceBullet, owned, taxiJob, side, shop: { enter: enterShop, leave: leaveShop, state: () => ({ interior: !!interior, menu: shopMenu }) }, story, storyVehicles, info: () => ({ calls: renderer.info.render.calls, tris: renderer.info.render.triangles, geos: renderer.info.memory.geometries, tex: renderer.info.memory.textures }), particles, sfx, saveGame, radio, weather, missions, setTime: (t: number) => { timeOfDay = t; }, stats, wanted, police, player, vehicles, traffic, pedestrians, city, scene, renderer, step: update, getDriving: () => driving };
 }
 
 // Leistungsanzeige (F3): FPS, Drawcalls, Dreiecke
 const perfEl = document.getElementById('perf')!;
 let perfOn = false, frames = 0, perfT = 0;
 addEventListener('keydown', (e) => {
+  if (e.code === 'F4') { e.preventDefault(); hitDebug.visible = !hitDebug.visible; banner(hitDebug.visible ? 'TREFFERKÖRPER AN' : 'TREFFERKÖRPER AUS'); }
   if (e.code === 'F3') { e.preventDefault(); perfOn = !perfOn; perfEl.style.display = perfOn ? 'block' : 'none'; }
 });
 

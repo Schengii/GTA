@@ -1,5 +1,6 @@
 import * as THREE from 'three';
-import { BLOCK, CHUNK_SIZE, SIDEWALK_H, generateChunk, type Box, type ChunkData } from './city';
+import { BLOCK, CHUNK_SIZE, SIDEWALK_H, generateChunk, type Box, type ChunkData, type Collider } from './city';
+import { rayAabb, rayCylinder, type Ray } from '../combat/hitbox';
 import { patchBuildingMaterial, patchGrassMaterial, patchSidewalkMaterial } from '../render/materials';
 import type { Axis, Light } from '../traffic/signals';
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
@@ -64,6 +65,8 @@ interface LoadedChunk {
   lensAxes: Axis[];
   shops: ChunkData['shops'];
   busStops: ChunkData['busStops'];
+  towers: ChunkData['towers'];
+  colliders: Collider[];
 }
 
 function instanced(geo: THREE.BufferGeometry, mat: THREE.Material, count: number, shadow = false) {
@@ -253,7 +256,7 @@ function buildChunk(data: ChunkData): LoadedChunk {
   });
   add(pm2);
 
-  return { group, boxes: data.buildings, meshes, lens, lensAxes, shops: data.shops, busStops: data.busStops };
+  return { group, boxes: data.buildings, meshes, lens, lensAxes, shops: data.shops, busStops: data.busStops, towers: data.towers, colliders: data.colliders };
 }
 
 /** Lädt Chunks rund um den Spieler und entlädt entfernte. */
@@ -354,6 +357,20 @@ export class ChunkManager {
         }
       }
     }
+    for (const c of this.chunks.values()) {
+      for (const o of c.colliders) {
+        const cx = x + px, cz = z + pz;
+        const dx = cx - o.x, dz = cz - o.z;
+        const min = radius + o.r;
+        if (Math.abs(dx) > min || Math.abs(dz) > min) continue;
+        const dist = Math.hypot(dx, dz);
+        if (dist >= min) continue;
+        hit = true;
+        if (dist < 1e-6) { px += min; continue; }
+        px += (dx / dist) * (min - dist);
+        pz += (dz / dist) * (min - dist);
+      }
+    }
     return hit ? { x: px, z: pz } : null;
   }
 
@@ -379,6 +396,61 @@ export class ChunkManager {
           pos.z += (dz / dist) * (radius - dist);
         }
       }
+      for (const o of c.colliders) { // Masten, Baumstämme, Hydranten, Mülleimer
+        if (pos.y > SIDEWALK_H + o.h) continue;
+        const dx = pos.x - o.x, dz = pos.z - o.z, min = radius + o.r;
+        if (Math.abs(dx) > min || Math.abs(dz) > min) continue;
+        const dist = Math.hypot(dx, dz);
+        if (dist >= min) continue;
+        if (dist < 1e-6) { pos.x += min; continue; }
+        pos.x += (dx / dist) * (min - dist);
+        pos.z += (dz / dist) * (min - dist);
+      }
     }
+  }
+
+  /** Alle geladenen runden Hindernisse im Umkreis r (für die Trefferkörper-Anzeige). */
+  collidersNear(x: number, z: number, r: number) {
+    const out: Collider[] = [];
+    for (const c of this.chunks.values()) for (const o of c.colliders) if (Math.hypot(o.x - x, o.z - z) < r) out.push(o);
+    return out;
+  }
+
+  /** Alle geladenen Gebäudequader im Umkreis r (für die Trefferkörper-Anzeige). */
+  boxesNear(x: number, z: number, r: number) {
+    const out: Box[] = [];
+    for (const c of this.chunks.values()) for (const b of c.boxes) if (Math.hypot(b.x - x, b.z - z) < r + Math.max(b.w, b.d)) out.push(b);
+    return out;
+  }
+
+  /**
+   * Strahl gegen Gebäude, Stufentürme und runde Hindernisse. Gibt den kleinsten Abstand t (<= maxT) und die Art zurück.
+   * Der Boden (y = 0) wird nicht geprüft.
+   */
+  rayHit(r: Ray, maxT: number): { t: number; kind: 'building' | 'prop' } | null {
+    let best: { t: number; kind: 'building' | 'prop' } | null = null;
+    const upd = (t: number | null, kind: 'building' | 'prop') => { if (t !== null && (!best || t < best.t)) best = { t, kind }; };
+    // Grobe Vorauswahl: Strahlsegment gegen Kreis um das Objekt
+    const ex = r.ox + r.dx * maxT, ez = r.oz + r.dz * maxT;
+    const segNear = (x: number, z: number, rad: number) => {
+      const sx = ex - r.ox, sz = ez - r.oz, l2 = sx * sx + sz * sz || 1;
+      const k = Math.max(0, Math.min(1, ((x - r.ox) * sx + (z - r.oz) * sz) / l2));
+      return Math.hypot(r.ox + sx * k - x, r.oz + sz * k - z) <= rad;
+    };
+    for (const c of this.chunks.values()) {
+      for (const b of c.boxes) {
+        if (!segNear(b.x, b.z, Math.hypot(b.w, b.d) / 2)) continue;
+        upd(rayAabb(r, b.x - b.w / 2, SIDEWALK_H, b.z - b.d / 2, b.x + b.w / 2, SIDEWALK_H + b.h, b.z + b.d / 2, best ? (best as { t: number }).t : maxT), 'building');
+      }
+      for (const t of c.towers) {
+        if (!segNear(t.x, t.z, Math.hypot(t.w, t.d) / 2)) continue;
+        upd(rayAabb(r, t.x - t.w / 2, t.y, t.z - t.d / 2, t.x + t.w / 2, t.y + t.h, t.z + t.d / 2, best ? (best as { t: number }).t : maxT), 'building');
+      }
+      for (const o of c.colliders) {
+        if (!segNear(o.x, o.z, o.r + 0.1)) continue;
+        upd(rayCylinder(r, o.x, o.z, o.r, SIDEWALK_H, SIDEWALK_H + o.h, best ? (best as { t: number }).t : maxT), 'prop');
+      }
+    }
+    return best;
   }
 }

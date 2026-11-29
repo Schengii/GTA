@@ -7,8 +7,10 @@ import { NEIGHBORS, isCrossing, nodeCoord } from './pedGraph';
 
 type State = 'walk' | 'down';
 
-interface Ped {
+export interface Ped {
   human: Human;
+  /** Lebenspunkte (Pistole 25, Kopftreffer tötet sofort, Faust 18). */
+  hp: number;
   ni: number; nj: number;     // Startknoten der aktuellen Kante
   ti: number; tj: number;     // Zielknoten
   pi: number; pj: number;     // vorheriger Knoten
@@ -35,21 +37,18 @@ export class PedestrianManager {
     return this.peds.filter((p) => p.state === 'walk');
   }
 
-  /** Schuss entlang eines Strahls (Richtung normiert). Trifft den nächsten stehenden Fußgänger. */
-  shoot(ox: number, oz: number, dx: number, dz: number, range: number): boolean {
-    let best: Ped | null = null, bestT = range;
-    for (const p of this.peds) {
-      if (p.state !== 'walk') continue;
-      const rx = p.x - ox, rz = p.z - oz;
-      const t = rx * dx + rz * dz;
-      if (t < 0 || t > bestT) continue;
-      if (Math.abs(rx * dz - rz * dx) < 0.6) { best = p; bestT = t; }
+  /** Schaden an einem Fußgänger; (dx,dz) = Stoßrichtung. 'killed', wenn er dadurch zu Boden geht. */
+  damage(p: Ped, amount: number, dx: number, dz: number): 'hit' | 'killed' {
+    if (p.state !== 'walk') return 'hit';
+    p.hp -= amount;
+    if (p.hp <= 0) {
+      p.state = 'down';
+      p.downT = 0;
+      p.vx = dx * 2.5; p.vz = dz * 2.5;
+      return 'killed';
     }
-    if (!best) return false;
-    best.state = 'down';
-    best.downT = 0;
-    best.vx = dx * 2; best.vz = dz * 2;
-    return true;
+    p.panic = 6; // verletzt: flieht
+    return 'hit';
   }
 
   /** Explosion: alle Fußgänger im Radius gehen zu Boden. Gibt die Zahl der Opfer zurück. */
@@ -96,7 +95,7 @@ export class PedestrianManager {
       const [di, dj] = NEIGHBORS[Math.floor(Math.random() * 4)];
       const human = createHuman(randomLook());
       const p: Ped = {
-        human, ni: ni - di, nj: nj - dj, ti: ni, tj: nj, pi: ni - di, pj: nj - dj,
+        human, hp: 35, ni: ni - di, nj: nj - dj, ti: ni, tj: nj, pi: ni - di, pj: nj - dj,
         t: 0, len: 1, speed: rand(1.2, 1.8), panic: 0, state: 'walk', downT: 0, x, z, vx: 0, vz: 0,
       };
       this.pickNext(p); // setzt ni,nj = Spawnknoten und wählt das Ziel
