@@ -1,0 +1,115 @@
+import * as THREE from 'three';
+import { CHUNK_SIZE } from '../world/city';
+import { ROAD_OFFSET, SEA_LEVEL, WILD_ROAD_SPACING, isCityChunk, terrainHeight } from '../world/terrain';
+import { VEHICLE_SPECS, Vehicle, type VehicleSpec } from '../vehicles/vehicle';
+import { LANE, laneOffset, type Pt } from './trafficAI';
+
+const S = VEHICLE_SPECS;
+const COLORS = [0x2f6fb5, 0x3c8d4f, 0xcfcfcf, 0x222222, 0xc9302c, 0x6e7a85, 0xe07a2f, 0xb89a6a];
+/** Landstraßenmix: Pickups und Geländewagen häufig, ab und zu Lieferwagen oder Motorrad. */
+const SPECS: VehicleSpec[] = [S.pickup, S.pickup, S.suv, S.suv, S.sedan, S.wagon, S.van, S.hatch, S.bike];
+const clamp = (v: number, a: number, b: number) => Math.max(a, Math.min(b, v));
+const angleDelta = (from: number, to: number) => Math.atan2(Math.sin(to - from), Math.cos(to - from));
+const snap = (v: number) => ROAD_OFFSET + Math.round((v - ROAD_OFFSET) / WILD_ROAD_SPACING) * WILD_ROAD_SPACING;
+
+interface Driver { vehicle: Vehicle; alongZ: boolean; sign: 1 | -1; cruise: number; line: number }
+
+/**
+ * Verkehr auf den Landstraßen außerhalb der Stadt: Autos fahren geradeaus auf ihrer Spur (Rechtsverkehr),
+ * halten Abstand zu Fahrzeugen und zum Spieler und verschwinden in der Ferne. Kreuzungen werden ohne Ampel passiert.
+ */
+export class CountryTraffic {
+  private drivers: Driver[] = [];
+  private spawnTimer = 0;
+
+  constructor(private scene: THREE.Scene, private vehicles: Vehicle[], private target = 6) {}
+
+  get count() { return this.drivers.length; }
+
+  /** Spieler übernimmt ein Auto: Fahrer endet, das Auto bleibt als normales Fahrzeug. */
+  release(v: Vehicle) {
+    const i = this.drivers.findIndex((d) => d.vehicle === v);
+    if (i < 0) return false;
+    this.drivers.splice(i, 1);
+    v.aiControlled = false;
+    v.disposable = true;
+    return true;
+  }
+
+  private remove(d: Driver) {
+    this.scene.remove(d.vehicle.group);
+    const i = this.vehicles.indexOf(d.vehicle);
+    if (i >= 0) this.vehicles.splice(i, 1);
+    this.drivers.splice(this.drivers.indexOf(d), 1);
+  }
+
+  private spawn(px: number, pz: number) {
+    for (let tries = 0; tries < 8; tries++) {
+      const ang = Math.random() * Math.PI * 2, dist = 110 + Math.random() * 110;
+      const gx = px + Math.cos(ang) * dist, gz = pz + Math.sin(ang) * dist;
+      const alongZ = Math.abs(gx - snap(gx)) < Math.abs(gz - snap(gz));
+      const sign: 1 | -1 = Math.random() < 0.5 ? 1 : -1;
+      const d = alongZ ? { dx: 0, dz: sign } : { dx: sign, dz: 0 };
+      const o = laneOffset(d);
+      const x = (alongZ ? snap(gx) : gx) + o.x, z = (alongZ ? gz : snap(gz)) + o.z;
+      if (isCityChunk(Math.floor(x / CHUNK_SIZE), Math.floor(z / CHUNK_SIZE))) continue;
+      if (Math.hypot(x - px, z - pz) < 90 || terrainHeight(x, z) < SEA_LEVEL + 0.8) continue;
+      if (this.vehicles.some((w) => Math.hypot(w.x - x, w.z - z) < 25)) continue;
+      const base = SPECS[Math.floor(Math.random() * SPECS.length)];
+      const spec: VehicleSpec = base.fixedColor ? base : { ...base, color: COLORS[Math.floor(Math.random() * COLORS.length)] };
+      const v = new Vehicle(spec, x, z, Math.atan2(d.dx, d.dz));
+      v.aiControlled = true;
+      v.disposable = true;
+      const cruise = 17 + Math.random() * 7;
+      v.vx = d.dx * cruise * 0.8; v.vz = d.dz * cruise * 0.8;
+      this.scene.add(v.group);
+      this.vehicles.push(v);
+      this.drivers.push({ vehicle: v, alongZ, sign, cruise, line: alongZ ? snap(gx) : snap(gz) });
+      return;
+    }
+  }
+
+  private step(dt: number, d: Driver, others: Vehicle[], peds: Pt[], world: Parameters<Vehicle['update']>[2]) {
+    const v = d.vehicle, fs = v.forwardSpeed;
+    const dir = d.alongZ ? { dx: 0, dz: d.sign } : { dx: d.sign, dz: 0 };
+    // Ziel: Spurmitte, 18 m voraus
+    const laneC = d.line + (d.alongZ ? -dir.dz * LANE : dir.dx * LANE) * 1; // Rechtsverkehr, wie laneOffset
+    const look = 18;
+    const tx = d.alongZ ? laneC : v.x + dir.dx * look, tz = d.alongZ ? v.z + dir.dz * look : laneC;
+    const steer = clamp(angleDelta(v.heading, Math.atan2(tx - v.x, tz - v.z)) * 2.2, -1, 1);
+
+    let desired = d.cruise;
+    const s = Math.sin(v.heading), c = Math.cos(v.heading);
+    let nearest = Infinity;
+    for (const o of others) {
+      if (o === v) continue;
+      const dx = o.x - v.x, dz = o.z - v.z, lz = dx * s + dz * c, lx = dx * -c + dz * s;
+      const reach = 10 + Math.max(0, fs) * 1.4;
+      if (lz > 0.5 && lz < reach + o.spec.length / 2 && Math.abs(lx) < (v.spec.width + o.spec.width) / 2 + 0.9) nearest = Math.min(nearest, lz - o.spec.length / 2);
+    }
+    for (const p of peds) {
+      const dx = p.x - v.x, dz = p.z - v.z, lz = dx * s + dz * c, lx = dx * -c + dz * s;
+      if (lz > 0.5 && lz < 9 + Math.max(0, fs) && Math.abs(lx) < 2.6) nearest = Math.min(nearest, lz);
+    }
+    if (nearest < Infinity) desired = Math.min(desired, Math.max(0, (nearest - 4) * 1.2));
+    const throttle = clamp((desired - fs) * 0.5, -1, 1);
+    v.update(dt, { throttle: throttle < 0 && fs < 0.5 ? 0 : throttle, steer, handbrake: desired < 0.1 && fs < 1 }, world);
+  }
+
+  update(dt: number, px: number, pz: number, world: Parameters<Vehicle['update']>[2], peds: Pt[]) {
+    for (const d of [...this.drivers]) {
+      const v = d.vehicle;
+      const off = Math.hypot(v.x - px, v.z - pz) > 300 || isCityChunk(Math.floor(v.x / CHUNK_SIZE), Math.floor(v.z / CHUNK_SIZE));
+      const lane = d.alongZ ? Math.abs(v.x - d.line) : Math.abs(v.z - d.line);
+      if (v.wrecked || lane > 12) { this.release(v); continue; } // Wracks und Abgekommene rollen aus
+      if (off) { this.remove(d); continue; }
+      this.step(dt, d, this.vehicles, peds, world);
+    }
+    this.spawnTimer -= dt;
+    const wild = !isCityChunk(Math.floor(px / CHUNK_SIZE), Math.floor(pz / CHUNK_SIZE));
+    if (wild && this.spawnTimer <= 0 && this.drivers.length < this.target) {
+      this.spawn(px, pz);
+      this.spawnTimer = 1.5;
+    }
+  }
+}

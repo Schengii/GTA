@@ -12,6 +12,7 @@ import { HitboxDebug } from './combat/debug';
 import { HUMAN, aimAt, humanZone, rayCylinder, rayObb, vehicleTop, type Ray, type Zone } from './combat/hitbox';
 import { PedestrianManager, type Ped } from './npc/pedestrians';
 import { TrafficManager } from './traffic/trafficManager';
+import { CountryTraffic } from './traffic/countryTraffic';
 import { makeWaterMaterial, waterTime, wetUniform } from './render/materials';
 import { biomeAt, biomeSky, roadDistance, SEA_LEVEL, TUNNEL_X, TUNNEL_Z, WILD_ROAD_SPACING, ROAD_OFFSET, bridgeNear, riverCenter, terrainHeight, tunnelFloorAt } from './world/terrain';
 import { signalState } from './traffic/signals';
@@ -119,6 +120,7 @@ let driving: Vehicle | null = null;
 
 // Leben in der Stadt: KI-Verkehr und Fußgänger
 const traffic = new TrafficManager(scene, vehicles, 14);
+const countryTraffic = new CountryTraffic(scene, vehicles, 6);
 const pedestrians = new PedestrianManager(scene, 40);
 
 const stats = new PlayerStats();
@@ -393,6 +395,7 @@ function updateOnFoot(dt: number) {
     if (police.release(near)) { wanted.crime(2.5); banner('STREIFENWAGEN GEKLAUT'); } // Polizeiauto-Klau
     else if (near.aiControlled) wanted.crime(1); // Auto-Klau
     traffic.release(near); // übernommenes KI-Auto
+    countryTraffic.release(near);
     player.visible = false;
     dragging = false;
   }
@@ -1286,6 +1289,7 @@ function update(dt: number) {
   const obstacles = pedestrians.positions();
   if (!driving && !interior) obstacles.push({ x: player.position.x, z: player.position.z });
   traffic.update(dt, player.position.x, player.position.z, city, obstacles);
+  countryTraffic.update(dt, player.position.x, player.position.z, city, obstacles);
   city.setSignalStates(signalState(traffic.time, 'x'), signalState(traffic.time, 'z'));
   pedestrians.update(dt, player.position.x, player.position.z, vehicles, traffic.time, city);
   // Verlassene, weit entfernte Fahrzeuge aufräumen
