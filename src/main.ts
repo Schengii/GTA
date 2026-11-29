@@ -1,6 +1,7 @@
 import * as THREE from 'three';
 import { ChunkManager } from './world/chunkManager';
 import { BLOCK, ROAD, groundHeight } from './world/city';
+import { Vehicle, VEHICLE_SPECS, collideVehicles } from './vehicles/vehicle';
 
 // Start mitten auf einer Kreuzung
 const START_X = BLOCK + ROAD / 2;
@@ -52,10 +53,29 @@ for (const m of [body, head, legs]) { m.castShadow = true; player.add(m); }
 player.position.set(START_X, 0, START_Z);
 scene.add(player);
 
+// Fahrzeuge: drei Parkplätze an der Straße vor dem Start
+const vehicles: Vehicle[] = [
+  new Vehicle(VEHICLE_SPECS.sport, START_X - 3.5, START_Z + 16, 0),
+  new Vehicle(VEHICLE_SPECS.sedan, START_X + 3.5, START_Z + 30, Math.PI),
+  new Vehicle(VEHICLE_SPECS.van, START_X - 3.5, START_Z + 44, 0),
+];
+for (const v of vehicles) scene.add(v.group);
+let driving: Vehicle | null = null;
+
+// HUD
+const speedEl = document.getElementById('speed')!;
+const hintEl = document.getElementById('hint')!;
+
 // Eingabe
 const keys = new Set<string>();
-addEventListener('keydown', (e) => keys.add(e.code));
+const pressed = new Set<string>();
+addEventListener('keydown', (e) => {
+  if (!keys.has(e.code)) pressed.add(e.code);
+  keys.add(e.code);
+  if (e.code === 'Space') e.preventDefault();
+});
 addEventListener('keyup', (e) => keys.delete(e.code));
+addEventListener('blur', () => keys.clear());
 let yaw = 0, pitch = 0.35, dragging = false;
 addEventListener('mousedown', () => (dragging = true));
 addEventListener('mouseup', () => (dragging = false));
@@ -72,42 +92,129 @@ addEventListener('resize', () => {
 
 let vy = 0;
 const dir = new THREE.Vector3();
+const up = new THREE.Vector3(0, 1, 0);
 const clock = new THREE.Clock();
+const ENTER_RANGE = 4;
 
-function update(dt: number) {
+function nearestVehicle(): Vehicle | null {
+  let best: Vehicle | null = null;
+  let bestD = ENTER_RANGE;
+  for (const v of vehicles) {
+    const d = Math.hypot(v.x - player.position.x, v.z - player.position.z);
+    if (d < bestD) { best = v; bestD = d; }
+  }
+  return best;
+}
+
+function angleDelta(from: number, to: number) {
+  return Math.atan2(Math.sin(to - from), Math.cos(to - from));
+}
+
+function updateOnFoot(dt: number) {
   dir.set(0, 0, 0);
   if (keys.has('KeyW')) dir.z -= 1;
   if (keys.has('KeyS')) dir.z += 1;
   if (keys.has('KeyA')) dir.x -= 1;
   if (keys.has('KeyD')) dir.x += 1;
   if (dir.lengthSq() > 0) {
-    dir.normalize().applyAxisAngle(new THREE.Vector3(0, 1, 0), yaw);
+    dir.normalize().applyAxisAngle(up, yaw);
     const speed = keys.has('ShiftLeft') ? 9 : 4.5;
     player.position.addScaledVector(dir, speed * dt);
     const target = Math.atan2(dir.x, dir.z);
-    let d = target - player.rotation.y;
-    d = Math.atan2(Math.sin(d), Math.cos(d));
-    player.rotation.y += d * Math.min(1, dt * 12);
+    player.rotation.y += angleDelta(player.rotation.y, target) * Math.min(1, dt * 12);
   }
   vy -= 25 * dt;
   player.position.y += vy * dt;
   city.resolveCollisions(player.position, 0.45);
+  for (const v of vehicles) { // Fahrzeuge sind solide
+    const dx = player.position.x - v.x, dz = player.position.z - v.z;
+    const s = Math.sin(v.heading), c = Math.cos(v.heading);
+    const lx = dx * c - dz * s, lz = dx * s + dz * c; // lokal: x = rechts/links, z = vorwärts
+    const hw = v.spec.width / 2 + 0.45, hl = v.spec.length / 2 + 0.45;
+    if (player.position.y < 1.6 && Math.abs(lx) < hw && Math.abs(lz) < hl) {
+      const ox = hw - Math.abs(lx), oz = hl - Math.abs(lz);
+      let px = 0, pz = 0;
+      if (ox < oz) px = Math.sign(lx || 1) * ox; else pz = Math.sign(lz || 1) * oz;
+      player.position.x += px * c + pz * s;
+      player.position.z += -px * s + pz * c;
+    }
+  }
   const floor = groundHeight(player.position.x, player.position.z);
   if (player.position.y <= floor) { player.position.y = floor; vy = 0; if (keys.has('Space')) vy = 8; }
 
+  const near = nearestVehicle();
+  hintEl.textContent = near ? `F: ${near.spec.name} einsteigen` : '';
+  if (near && pressed.has('KeyF')) {
+    driving = near;
+    player.visible = false;
+    dragging = false;
+  }
+}
+
+function updateDriving(dt: number, v: Vehicle) {
+  const throttle = (keys.has('KeyW') ? 1 : 0) - (keys.has('KeyS') ? 1 : 0);
+  const steer = (keys.has('KeyA') ? 1 : 0) - (keys.has('KeyD') ? 1 : 0);
+  v.update(dt, { throttle, steer, handbrake: keys.has('Space') }, city);
+  player.position.set(v.x, 0, v.z);
+
+  hintEl.textContent = v.speed < 6 ? 'F: aussteigen' : '';
+  if (pressed.has('KeyF') && v.speed < 6) {
+    const s = Math.sin(v.heading), c = Math.cos(v.heading);
+    player.position.set(v.x + c * (v.spec.width / 2 + 1), 0, v.z - s * (v.spec.width / 2 + 1));
+    player.rotation.y = v.heading;
+    player.visible = true;
+    driving = null;
+  }
+}
+
+function updateCamera(dt: number) {
+  if (driving) {
+    if (!dragging) {
+      // Kamera schwenkt hinter das Fahrzeug
+      yaw += angleDelta(yaw, driving.heading + Math.PI) * Math.min(1, dt * 3);
+      pitch += (0.22 - pitch) * Math.min(1, dt * 3);
+    }
+    const dist = 9 + driving.speed * 0.08;
+    const ty = 1.4;
+    camera.position.set(
+      driving.x + Math.sin(yaw) * Math.cos(pitch) * dist,
+      ty + Math.sin(pitch) * dist,
+      driving.z + Math.cos(yaw) * Math.cos(pitch) * dist,
+    );
+    camera.lookAt(driving.x, ty, driving.z);
+  } else {
+    const dist = 7;
+    camera.position.set(
+      player.position.x + Math.sin(yaw) * Math.cos(pitch) * dist,
+      player.position.y + 1.5 + Math.sin(pitch) * dist,
+      player.position.z + Math.cos(yaw) * Math.cos(pitch) * dist,
+    );
+    camera.lookAt(player.position.x, player.position.y + 1.5, player.position.z);
+  }
+}
+
+function update(dt: number) {
+  // Fahrzeuge ohne Fahrer rollen aus und kollidieren
+  for (const v of vehicles) {
+    if (v !== driving && v.speed > 0.02) v.update(dt, { throttle: 0, steer: 0, handbrake: true }, city);
+  }
+  if (driving) updateDriving(dt, driving); else updateOnFoot(dt);
+  for (let i = 0; i < vehicles.length; i++) {
+    for (let j = i + 1; j < vehicles.length; j++) collideVehicles(vehicles[i], vehicles[j]);
+  }
+
+  speedEl.textContent = driving ? `${Math.round(Math.abs(driving.forwardSpeed) * 3.6)} km/h` : '';
   city.update(player.position.x, player.position.z);
   ground.position.set(player.position.x, 0, player.position.z);
   sun.position.set(player.position.x + 40, 60, player.position.z + 20);
   sun.target.position.copy(player.position);
   sun.target.updateMatrixWorld();
+  updateCamera(dt);
+  pressed.clear();
+}
 
-  const dist = 7;
-  camera.position.set(
-    player.position.x + Math.sin(yaw) * Math.cos(pitch) * dist,
-    player.position.y + 1.5 + Math.sin(pitch) * dist,
-    player.position.z + Math.cos(yaw) * Math.cos(pitch) * dist,
-  );
-  camera.lookAt(player.position.x, player.position.y + 1.5, player.position.z);
+if (import.meta.env.DEV) {
+  (window as unknown as Record<string, unknown>).__game = { player, vehicles, getDriving: () => driving };
 }
 
 renderer.setAnimationLoop(() => {

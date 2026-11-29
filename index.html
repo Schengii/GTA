@@ -3,7 +3,10 @@
 <head><meta charset="UTF-8" /><meta name="viewport" content="width=device-width, initial-scale=1" />
 <title>Mein GTA</title>
 <style>html,body{margin:0;height:100%;overflow:hidden;background:#000;font-family:sans-serif}
-#hud{position:fixed;top:12px;left:12px;color:#fff;text-shadow:0 1px 3px #000;font-size:14px;pointer-events:none}</style></head>
-<body><div id="hud">WASD laufen · Shift rennen · Leertaste springen · Maus ziehen: Kamera</div>
+#hud{position:fixed;top:12px;left:12px;color:#fff;text-shadow:0 1px 3px #000;font-size:14px;pointer-events:none}
+#speed{position:fixed;right:24px;bottom:20px;color:#fff;font:700 32px sans-serif;text-shadow:0 2px 4px #000;pointer-events:none}
+#hint{position:fixed;left:50%;bottom:28px;transform:translateX(-50%);color:#fff;font:600 18px sans-serif;text-shadow:0 2px 4px #000;pointer-events:none}</style></head>
+<body><div id="hud">WASD laufen/fahren · Shift rennen · Leertaste springen/Handbremse · F ein-/aussteigen · Maus ziehen: Kamera</div>
+<div id="speed"></div><div id="hint"></div>
 <script type="module" src="/src/main.ts"></script></body>
 </html>

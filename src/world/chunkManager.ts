@@ -118,6 +118,33 @@ export class ChunkManager {
     });
   }
 
+  /** Liefert den Verschiebungsvektor, der einen Kreis (Fahrzeug) aus allen Gebäuden schiebt, oder null. */
+  pushOutCircle(x: number, z: number, radius: number): { x: number; z: number } | null {
+    let px = 0, pz = 0, hit = false;
+    for (const c of this.chunks.values()) {
+      for (const b of c.boxes) {
+        const hx = b.w / 2, hz = b.d / 2;
+        const cx = x + px, cz = z + pz;
+        if (Math.abs(cx - b.x) > hx + radius || Math.abs(cz - b.z) > hz + radius) continue;
+        const nx = Math.max(b.x - hx, Math.min(cx, b.x + hx));
+        const nz = Math.max(b.z - hz, Math.min(cz, b.z + hz));
+        const dx = cx - nx, dz = cz - nz;
+        const dist = Math.hypot(dx, dz);
+        if (dist >= radius) continue;
+        hit = true;
+        if (dist === 0) {
+          const ox = hx - Math.abs(cx - b.x), oz = hz - Math.abs(cz - b.z);
+          if (ox < oz) px += (cx >= b.x ? 1 : -1) * (ox + radius);
+          else pz += (cz >= b.z ? 1 : -1) * (oz + radius);
+        } else {
+          px += (dx / dist) * (radius - dist);
+          pz += (dz / dist) * (radius - dist);
+        }
+      }
+    }
+    return hit ? { x: px, z: pz } : null;
+  }
+
   /** Schiebt einen Kreis (Spieler) aus allen Gebäuden heraus. */
   resolveCollisions(pos: THREE.Vector3, radius: number) {
     for (const c of this.chunks.values()) {

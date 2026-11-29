@@ -1,0 +1,46 @@
+import { describe, expect, it } from 'vitest';
+import { VEHICLE_SPECS, Vehicle, collideVehicles } from './vehicle';
+
+const run = (v: Vehicle, secs: number, input: { throttle: number; steer: number; handbrake: boolean }) => {
+  for (let i = 0; i < secs * 60; i++) v.update(1 / 60, input, null);
+};
+
+describe('Vehicle', () => {
+  it('beschleunigt vorwärts und bleibt unter der Höchstgeschwindigkeit', () => {
+    const v = new Vehicle(VEHICLE_SPECS.sedan, 0, 0, 0);
+    run(v, 20, { throttle: 1, steer: 0, handbrake: false });
+    expect(v.z).toBeGreaterThan(100);
+    expect(v.forwardSpeed).toBeLessThanOrEqual(VEHICLE_SPECS.sedan.maxSpeed);
+    expect(v.forwardSpeed).toBeGreaterThan(VEHICLE_SPECS.sedan.maxSpeed * 0.8);
+  });
+
+  it('lenkt nach links bei positivem Lenkeinschlag', () => {
+    const v = new Vehicle(VEHICLE_SPECS.sport, 0, 0, 0);
+    run(v, 3, { throttle: 1, steer: 1, handbrake: false });
+    expect(v.heading).toBeGreaterThan(0.3);
+    expect(v.x).toBeGreaterThan(0); // Links bei Blick nach +z ist +x
+  });
+
+  it('bremst, rückwärts fahren ist langsamer', () => {
+    const v = new Vehicle(VEHICLE_SPECS.van, 0, 0, 0);
+    run(v, 6, { throttle: -1, steer: 0, handbrake: false });
+    expect(v.forwardSpeed).toBeLessThan(0);
+    expect(Math.abs(v.forwardSpeed)).toBeLessThan(VEHICLE_SPECS.van.maxSpeed * 0.4);
+  });
+
+  it('rollt ohne Gas aus', () => {
+    const v = new Vehicle(VEHICLE_SPECS.sedan, 0, 0, 0);
+    run(v, 5, { throttle: 1, steer: 0, handbrake: false });
+    run(v, 30, { throttle: 0, steer: 0, handbrake: false });
+    expect(v.speed).toBeLessThan(0.5);
+  });
+
+  it('Fahrzeuge durchdringen sich nicht', () => {
+    const a = new Vehicle(VEHICLE_SPECS.sedan, 0, 0, 0);
+    const b = new Vehicle(VEHICLE_SPECS.sedan, 0, 3, Math.PI);
+    a.vz = 10;
+    for (let i = 0; i < 30; i++) collideVehicles(a, b);
+    expect(Math.hypot(a.x - b.x, a.z - b.z)).toBeGreaterThan(3.2);
+    expect(a.vz).toBeLessThan(10);
+  });
+});

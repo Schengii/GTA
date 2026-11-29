@@ -2,7 +2,7 @@
 
 - [x] 1. Fundament: Game-Loop, Spielfigur, Third-Person-Kamera
 - [x] 2. Stadt: Straßenraster, Gebäude, Chunk-Streaming
-- [ ] 3. Fahrzeuge: Rapier-Physik, Ein-/Aussteigen
+- [x] 3. Fahrzeuge: Arcade-Physik (statt Rapier), Ein-/Aussteigen
 - [ ] 4. NPCs und Verkehr
 - [ ] 5. Gameplay-Kern: Wanted-System, Polizei, Waffen
 - [ ] 6. Missionen, Tag/Nacht, Wetter, Radio
