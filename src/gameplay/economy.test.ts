@@ -47,3 +47,14 @@ describe('Missionen: Checkpoints', () => {
     expect(m.remaining[0]).toEqual(m.target);
   });
 });
+
+import { SHOPS } from './shops';
+describe('Autoankauf lohnt nicht mehr als der Kauf', () => {
+  it('jedes Fahrzeug bringt weniger als die Hälfte seines Autohauspreises ein', () => {
+    const pairs: [keyof typeof VEHICLE_SPECS, string][] = [['bike', 'Motorrad'], ['taxi', 'Taxi'], ['sedan', 'Limousine'], ['sport', 'Sportwagen'], ['scooter', 'Roller'], ['hatch', 'Kleinwagen'], ['suv', 'Geländewagen'], ['pickup', 'Pickup']];
+    for (const [k, label] of pairs) {
+      const price = SHOPS.dealer.items.find((i) => i.label.startsWith(label))!.price;
+      expect(carSellValue(VEHICLE_SPECS[k], 100)).toBeLessThan(price / 2);
+    }
+  });
+});

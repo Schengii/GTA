@@ -137,10 +137,12 @@ export function buy(kind: ShopKind, index: number, ctx: ShopCtx): BuyResult {
 }
 
 /** Ankaufpreis einer Werkstatt für ein fremdes Auto: wächst mit Tempo und Beschleunigung, sinkt mit Schaden (Hehlerabschlag inklusive). */
+/** Gestohlene Wagen bringen nur einen Bruchteil des Neupreises (sonst lohnt Autodiebstahl mehr als jede Mission). */
+const SELL_FACTOR = 0.35;
 export function carSellValue(spec: { maxSpeed: number; accel: number; kind?: string }, hp: number): number {
   const base = spec.maxSpeed * spec.maxSpeed * 1.1 + spec.accel * 60;
   const kind = spec.kind === 'bike' ? 0.5 : spec.kind === 'bus' ? 0.8 : 1;
-  const raw = base * kind * (0.35 + 0.65 * Math.max(0, Math.min(100, hp)) / 100);
+  const raw = base * kind * SELL_FACTOR * (0.35 + 0.65 * Math.max(0, Math.min(100, hp)) / 100);
   return Math.max(50, Math.round(raw / 10) * 10);
 }
 
