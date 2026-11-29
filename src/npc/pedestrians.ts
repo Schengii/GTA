@@ -34,6 +34,23 @@ export class PedestrianManager {
     return this.peds.filter((p) => p.state === 'walk');
   }
 
+  /** Schuss entlang eines Strahls (Richtung normiert). Trifft den nächsten stehenden Fußgänger. */
+  shoot(ox: number, oz: number, dx: number, dz: number, range: number): boolean {
+    let best: Ped | null = null, bestT = range;
+    for (const p of this.peds) {
+      if (p.state !== 'walk') continue;
+      const rx = p.x - ox, rz = p.z - oz;
+      const t = rx * dx + rz * dz;
+      if (t < 0 || t > bestT) continue;
+      if (Math.abs(rx * dz - rz * dx) < 0.6) { best = p; bestT = t; }
+    }
+    if (!best) return false;
+    best.state = 'down';
+    best.downT = 0;
+    best.vx = dx * 2; best.vz = dz * 2;
+    return true;
+  }
+
   private pickNext(p: Ped) {
     const opts: { i: number; j: number; w: number }[] = [];
     for (const [di, dj] of NEIGHBORS) {

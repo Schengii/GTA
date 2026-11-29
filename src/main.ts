@@ -7,6 +7,9 @@ import { PedestrianManager } from './npc/pedestrians';
 import { TrafficManager } from './traffic/trafficManager';
 import { patchAsphaltMaterial } from './render/materials';
 import { signalState } from './traffic/signals';
+import { PlayerStats } from './gameplay/health';
+import { Wanted } from './gameplay/wanted';
+import { PoliceManager } from './npc/police';
 import { Clouds, HORIZON_COLOR, createSky } from './render/sky';
 
 // Start mitten auf einer Kreuzung
@@ -76,7 +79,21 @@ let driving: Vehicle | null = null;
 const traffic = new TrafficManager(scene, vehicles, 14);
 const pedestrians = new PedestrianManager(scene, 40);
 
+const stats = new PlayerStats();
+const wanted = new Wanted();
+const police = new PoliceManager(scene, vehicles);
+let fireCooldown = 0;
+let bannerT = 0;
+
 // HUD
+const starsEl = document.getElementById('stars')!;
+const moneyEl = document.getElementById('money')!;
+const hpEl = document.getElementById('hp')!;
+const bannerEl = document.getElementById('banner')!;
+function banner(text: string) { bannerEl.textContent = text; bannerEl.style.opacity = '1'; bannerT = 2.5; }
+
+// Verbrechen: Fußgänger überfahren
+pedestrians.onHit.push((v) => { if (v === driving) wanted.crime(1.5); });
 const speedEl = document.getElementById('speed')!;
 const hintEl = document.getElementById('hint')!;
 
@@ -114,7 +131,7 @@ function nearestVehicle(): Vehicle | null {
   let best: Vehicle | null = null;
   let bestD = ENTER_RANGE;
   for (const v of vehicles) {
-    if (v.speed > 8) continue; // fahrende Autos lassen sich nicht entern
+    if (v.speed > 8 || police.isCop(v)) continue; // fahrende Autos lassen sich nicht entern
     const d = Math.hypot(v.x - player.position.x, v.z - player.position.z);
     if (d < bestD) { best = v; bestD = d; }
   }
@@ -164,6 +181,7 @@ function updateOnFoot(dt: number) {
   hintEl.textContent = near ? `F: ${near.spec.name} einsteigen` : '';
   if (near && pressed.has('KeyF')) {
     driving = near;
+    if (near.aiControlled) wanted.crime(1); // Auto-Klau
     traffic.release(near); // übernommenes KI-Auto
     player.visible = false;
     dragging = false;
@@ -212,6 +230,57 @@ function updateCamera(dt: number) {
   }
 }
 
+function respawnPlayer(text: string, penalty: number) {
+  const loss = stats.penalty(penalty);
+  stats.respawn();
+  wanted.clear();
+  police.clear();
+  if (driving) { driving = null; }
+  player.visible = true;
+  player.position.set(START_X, 0, START_Z);
+  vy = 0;
+  banner(`${text}  -$${loss}`);
+}
+police.onBusted.push(() => respawnPlayer('FESTGENOMMEN', 0.2));
+
+function updateGameplay(dt: number) {
+  stats.update(dt);
+  fireCooldown = Math.max(0, fireCooldown - dt);
+  const px = player.position.x, pz = player.position.z;
+
+  // Schaden: Auto-Aufprall (Fahrer) bzw. Überfahren (zu Fuß)
+  if (driving) {
+    if (driving.lastImpact > 9) stats.damage((driving.lastImpact - 7) * 2.2, 0.3);
+  } else {
+    for (const v of vehicles) {
+      if (v.speed < 4 || Math.hypot(v.x - px, v.z - pz) > 4) continue;
+      stats.damage(v.speed * 2.5, 0.8);
+    }
+  }
+  // Rammen von Polizeiwagen durch den Spieler ist ein Verbrechen
+  if (driving) for (const v of vehicles) {
+    if (police.isCop(v) && Math.hypot(v.x - driving.x, v.z - driving.z) < 4.4 && driving.speed > 8) { wanted.crime(dt * 1.2); }
+  }
+  // Schießen (G): Treffer auf Passanten
+  if (!driving && keys.has('KeyG') && fireCooldown <= 0) {
+    fireCooldown = 0.35;
+    const fx = Math.sin(player.rotation.y), fz = Math.cos(player.rotation.y);
+    if (pedestrians.shoot(px, pz, fx, fz, 40)) { wanted.crime(2); stats.earn(15); }
+    else wanted.crime(0.2);
+  }
+  // Polizei greift auf Distanz an
+  if (wanted.stars >= 3 && !driving && police.nearest(px, pz) < 25) stats.damage(6 * dt);
+
+  police.update(dt, wanted.stars, driving ? driving.x : px, driving ? driving.z : pz, driving ? driving.speed : 0, city);
+  wanted.update(dt, police.nearest(px, pz) < 70);
+  if (stats.dead) respawnPlayer('GESTORBEN', 0.1);
+
+  starsEl.textContent = '★'.repeat(wanted.stars) + '☆'.repeat(5 - wanted.stars);
+  moneyEl.textContent = `$${stats.money}`;
+  hpEl.style.width = `${(stats.health / stats.maxHealth) * 100}%`;
+  if (bannerT > 0 && (bannerT -= dt) <= 0) bannerEl.style.opacity = '0';
+}
+
 function update(dt: number) {
   // Fahrzeuge ohne Fahrer rollen aus und kollidieren
   for (const v of vehicles) {
@@ -236,6 +305,7 @@ function update(dt: number) {
     for (let j = i + 1; j < vehicles.length; j++) collideVehicles(vehicles[i], vehicles[j]);
   }
 
+  updateGameplay(dt);
   speedEl.textContent = driving ? `${Math.round(Math.abs(driving.forwardSpeed) * 3.6)} km/h` : '';
   city.update(player.position.x, player.position.z);
   ground.position.set(player.position.x, 0, player.position.z);
@@ -249,7 +319,7 @@ function update(dt: number) {
 }
 
 if (import.meta.env.DEV) {
-  (window as unknown as Record<string, unknown>).__game = { player, vehicles, traffic, pedestrians, city, scene, renderer, step: update, getDriving: () => driving };
+  (window as unknown as Record<string, unknown>).__game = { stats, wanted, police, player, vehicles, traffic, pedestrians, city, scene, renderer, step: update, getDriving: () => driving };
 }
 
 renderer.setAnimationLoop(() => {
