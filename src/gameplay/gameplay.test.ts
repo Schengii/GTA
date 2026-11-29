@@ -24,13 +24,37 @@ describe('Fahndung', () => {
   });
 });
 
+describe('Spielerzustand: Haltbarkeit', () => {
+  it('nur ein Teil des Schadens kommt an, danach heilt der Spieler langsam', () => {
+    const s = new PlayerStats();
+    s.damage(100);
+    expect(s.health).toBeCloseTo(200 - 100 * PlayerStats.DAMAGE_TAKEN);
+    const low = s.health;
+    s.update(PlayerStats.REGEN_DELAY - 0.5);
+    expect(s.health).toBe(low); // noch keine Heilung
+    s.update(1.5 + 5);
+    expect(s.health).toBeGreaterThan(low + 15);
+    s.damage(10);
+    const h = s.health; s.update(3);
+    expect(s.health).toBe(h); // Treffer unterbricht die Heilung
+    s.update(500);
+    expect(s.health).toBe(s.maxHealth);
+  });
+  it('tot bleibt tot (keine Heilung)', () => {
+    const s = new PlayerStats();
+    s.damage(10000);
+    s.update(100);
+    expect(s.dead).toBe(true);
+  });
+});
+
 describe('Spielerzustand', () => {
   it('Schaden mit Abklingzeit, Tod, Strafe', () => {
     const s = new PlayerStats();
     expect(s.damage(30, 1)).toBe(true);
     expect(s.damage(30, 1)).toBe(false);
     s.update(1.1);
-    s.damage(200);
+    s.damage(400);
     expect(s.dead).toBe(true);
     expect(s.penalty(0.1)).toBe(50);
     s.money = 500;
@@ -329,7 +353,7 @@ describe('Läden', () => {
     s.addArmor(50);
     s.damage(40);
     expect(s.armor).toBeCloseTo(22);
-    expect(s.health).toBeCloseTo(188);
+    expect(s.health).toBeCloseTo(200 - 12 * PlayerStats.DAMAGE_TAKEN);
     s.damage(1000);
     expect(s.armor).toBe(0);
     expect(s.dead).toBe(true);

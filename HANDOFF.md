@@ -1,12 +1,12 @@
 # Handoff – Eigenes GTA (Three.js + TypeScript, Vite)
 
 ## Ziel
-GTA-inspiriertes Open-World-Spiel im Browser, Low-Poly, Einzelspieler. Start `npm run dev`, Tests `npm test` (221 grün), Build `npm run build`. Repo: github.com/Schengii/GTA (main, lokal weit vor origin).
+GTA-inspiriertes Open-World-Spiel im Browser, Low-Poly, Einzelspieler. Start `npm run dev`, Tests `npm test` (223 grün), Build `npm run build`. Repo: github.com/Schengii/GTA (main, lokal weit vor origin).
 
 ## Erledigt
 - Basis: Stadt, Verkehr, Passanten, Wetter, Tag/Nacht, Radio, Story (7 Kapitel), Nebenaufträge, Läden mit Innenräumen, Kampf und Waffen.
 - Plan `docs/PLAN-welt-ausbau.md` komplett (Etappen 1–4): Menüs/große Karte, Figuren/Fahrzeuge, Straßennetz mit Typen, Namen, Schilder, Hausnummern, Plakate, Baustellen, Bezirke; Gelände mit Strand/Meer, Wüste, Hügeln, Fluss mit Brücken, Tunnel, Landstraßen.
-- Balance und Systeme: schwächere Polizei, 200 Leben, geringere Todesstrafe, Beute (33 %), Statistik, Schnellreise, Gebiets-Himmel.
+- Balance und Systeme: schwächere Polizei, 200 Leben, geringere Todesstrafe, Beute (60 %), Statistik, Schnellreise, Gebiets-Himmel.
 - Polizei: Streifenwagen stehlbar, leuchtendes Blaulicht, Landstraßen-Spawn, Straßensperren (ab 3 Sternen), Hubschrauber (ab 4, Beschuss bei 5, Rotorton).
 - Landstraßen-Verkehr (`traffic/countryTraffic.ts`): Pickups, SUVs usw. fahren geradeaus auf der Spur, bremsen für Fahrzeuge/Fußgänger, nur in Wildnis-Chunks (nicht im Browser von Hand getestet).
 - Wildtiere (`world/wildlife.ts`): Rehe (Hügel), Kojoten (Wüste), kreisende Möwen (Strand); fliehen vor Spieler und schnellen Fahrzeugen, überfahrene Tiere verschwinden. Strand-Kioske (`fillWild`, eigener Zufallsstrom 998) mit Theke, Vordach, Schild und Tischen. Im Browser geprüft (Auto, Kiosk, Möwen, Rehe).
@@ -19,6 +19,7 @@ GTA-inspiriertes Open-World-Spiel im Browser, Low-Poly, Einzelspieler. Start `np
 - Karte und Missionen: Minikarte größer (250 px, 170 m Reichweite); bei laufender Mission (Story, Nebenauftrag, Zufallsmission, Taxi) zeigt sie nur deren Ziele (bei Rennen alle noch offenen Checkpoints, `MissionManager.remaining`), keine Läden und keine Startmarker/Story-Zeile anderer Aufträge.
 - Überfälle: Passanten (Schusswaffe, G zielen, E; `PedestrianManager.rob`, `muggingLoot`) und Läden (im Laden zielen, H; `robberyLoot`, Kasse 8 min leer, 2 Sterne); Statistik zählt `muggings`/`holdups`.
 - Parkplätze und Parkhäuser (`addParkingLot` in `city.ts`, `ChunkData.parking`): abgestellte, unbenutzte Autos (`vehicles/parkedCars.ts`, höchstens 22), werden bei Berührung normale Fahrzeuge. Autoankauf: zwei von drei Werkstätten (`shops[].buys`, Schild „Autoankauf“) kaufen fremde Autos (E im Auto, `carSellValue`; nicht bei Fahndung, nicht eigene oder Story-Wagen), Statistik `carsSold`. Alles im Browser geprüft.
+- Balance und Karte nach dem Gesamttest: Spieler nimmt nur 60 % Schaden (`PlayerStats.DAMAGE_TAKEN`) und heilt nach 7 s ohne Treffer 4 Leben/s; Drops von Getöteten 60 % (Geld 20-100 $), bis 40 Drops 90 s lang auf dem Boden; HUD (Missionszeile, Minikarte) hinter Start- und Pausenmenü ausgeblendet (CSS-Regel war defekt); große Karte mit Legende für Parkplätze und Ankauf-Werkstätten (Ring); Hinweis, wenn beim Überfall die Granate gewählt ist.
 - Immobilien (`gameplay/home.ts`): Zuhause von Anfang an, Penthouse/Loft/Villa kaufbar, Miete (2 %/Spieltag), eigenes Lager je Immobilie, Respawn-Punkt, Kleiderschrank.
 
 ## Entscheidungen

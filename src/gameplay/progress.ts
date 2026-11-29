@@ -49,13 +49,13 @@ export type Drop =
   | { kind: 'ammo'; weapon: Exclude<WeaponId, 'grenade'>; amount: number }
   | { kind: 'weapon'; weapon: WeaponId };
 
-export const DROP_CHANCE = 1 / 3;
+export const DROP_CHANCE = 0.6;
 
-/** Würfelt einen Drop: mit 33 % etwas, meist Geld, seltener Munition, selten eine Waffe. `r` liefert Zufall in [0,1). */
+/** Würfelt einen Drop: mit 60 % etwas, meist Geld, seltener Munition, selten eine Waffe. `r` liefert Zufall in [0,1). */
 export function rollDrop(r: () => number = Math.random): Drop | null {
   if (r() >= DROP_CHANCE) return null;
   const t = r();
-  if (t < 0.7) return { kind: 'money', amount: 10 + Math.floor(r() * 7) * 10 };
+  if (t < 0.7) return { kind: 'money', amount: 20 + Math.floor(r() * 9) * 10 };
   if (t < 0.92) {
     const w = r();
     const weapon = w < 0.55 ? 'pistol' : w < 0.8 ? 'smg' : w < 0.93 ? 'shotgun' : 'rifle';
@@ -67,9 +67,9 @@ export function rollDrop(r: () => number = Math.random): Drop | null {
 }
 
 export interface Pickup { id: number; x: number; z: number; drop: Drop; age: number }
-export const PICKUP_LIFETIME = 60;
+export const PICKUP_LIFETIME = 90;
 export const PICKUP_RADIUS = 1.6;
-const MAX_PICKUPS = 24;
+const MAX_PICKUPS = 40;
 
 /** Aufsammelbare Drops auf dem Boden. */
 export class Pickups {

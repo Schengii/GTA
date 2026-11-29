@@ -100,6 +100,7 @@ export class Minimap {
   /** `range`: sichtbare Weltmeter vom Zentrum bis zum Rand. */
   constructor(private size = 250, private range = 170) {
     const dpr = Math.min(2, window.devicePixelRatio || 1);
+    this.canvas.className = 'minimap';
     this.canvas.width = this.canvas.height = Math.round(size * dpr);
     Object.assign(this.canvas.style, {
       position: 'fixed', left: '14px', bottom: '46px', width: `${size}px`, height: `${size}px`,

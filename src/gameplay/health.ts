@@ -1,6 +1,12 @@
 /** Spielerzustand: Gesundheit, Geld, Tod. */
 export class PlayerStats {
   readonly maxHealth = 200;
+  /** Anteil des Schadens, der tatsächlich ankommt (nach der Rüstung). */
+  static readonly DAMAGE_TAKEN = 0.6;
+  /** Sekunden ohne Treffer, bis die Gesundheit langsam nachwächst, und Heilung pro Sekunde. */
+  static readonly REGEN_DELAY = 7;
+  static readonly REGEN_RATE = 4;
+  private sinceHit = 99;
   health = 200;
   money = 500;
   /** Insgesamt eingenommenes Geld (Statistik). */
@@ -14,7 +20,11 @@ export class PlayerStats {
 
   get dead() { return this.health <= 0; }
 
-  update(dt: number) { this.hurtCooldown = Math.max(0, this.hurtCooldown - dt); }
+  update(dt: number) {
+    this.hurtCooldown = Math.max(0, this.hurtCooldown - dt);
+    this.sinceHit += dt;
+    if (!this.dead && this.sinceHit > PlayerStats.REGEN_DELAY && this.health < this.maxHealth) this.heal(PlayerStats.REGEN_RATE * dt);
+  }
 
   damage(amount: number, cooldown = 0) {
     if (this.dead || (cooldown > 0 && this.hurtCooldown > 0)) return false;
@@ -23,7 +33,8 @@ export class PlayerStats {
       this.armor -= absorbed;
       amount -= absorbed;
     }
-    this.health = Math.max(0, this.health - amount);
+    this.health = Math.max(0, this.health - amount * PlayerStats.DAMAGE_TAKEN);
+    this.sinceHit = 0;
     if (cooldown > 0) this.hurtCooldown = cooldown;
     return true;
   }
@@ -41,5 +52,5 @@ export class PlayerStats {
     return loss;
   }
 
-  respawn() { this.health = this.maxHealth; this.armor = 0; this.hurtCooldown = 0; }
+  respawn() { this.health = this.maxHealth; this.armor = 0; this.hurtCooldown = 0; this.sinceHit = 99; }
 }

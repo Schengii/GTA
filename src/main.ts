@@ -398,6 +398,7 @@ function updateOnFoot(dt: number) {
     else enterShop(door.kind, door.x, door.z, door.prop);
   }
   // Überfall auf Passanten: Schusswaffe gezückt und gezielt (G), Passant in Reichweite und im Blickfeld
+  if (aiming() && !door && loadout.current === 'grenade' && pedestrians.peds.some((p) => p.state === 'walk' && !p.robbed && Math.hypot(p.x - player.position.x, p.z - player.position.z) < 6)) hintEl.textContent = 'Für einen Überfall eine Schusswaffe wählen (1-4)';
   if (aiming() && loadout.current !== 'grenade' && !door) {
     const fx = Math.sin(player.rotation.y), fz = Math.cos(player.rotation.y);
     let target: Ped | null = null, bd = 6.5;
@@ -1454,7 +1455,7 @@ addEventListener('beforeunload', saveGame);
 // ---------------------------------------------------------------- Menüs, Pause, Tod, Karte
 const SKIP_MENU_KEY = 'gta-skipmenu';
 const bigMap = new BigMap([
-  { color: '#ff9d2e', label: 'Burger-Bude' }, { color: '#ff5a4a', label: 'Waffen & Schutz' }, { color: '#3fd0ff', label: 'Werkstatt' }, { color: '#ff6bd5', label: 'Autohaus' },
+  { color: '#ff9d2e', label: 'Burger-Bude' }, { color: '#ff5a4a', label: 'Waffen & Schutz' }, { color: '#3fd0ff', label: 'Werkstatt' }, { color: '#ffffff', label: 'Autoankauf (Ring)' }, { color: '#6fa8ff', label: 'Parkplatz / Parkhaus' }, { color: '#ff6bd5', label: 'Autohaus' },
   { color: '#b06bff', label: 'Auftrag' }, { color: '#ffd21f', label: 'Mission' }, { color: '#ff9f1a', label: 'Taxi' }, { color: '#4cff8a', label: 'Deine Fahrzeuge' },
 ]);
 /** Schnellreise-Ziele (Pausenmenü): Stadt, Strand, Wüste, Hügel, Brücke, Tunnel, Pier. */
@@ -1576,6 +1577,11 @@ function frozenFrame(dt: number) {
     const px = player.position.x, pz = player.position.z;
     const onMissionMap = questBusy || missions.phase === 'active' || taxiJob.phase === 'pickup' || taxiJob.phase === 'ride';
     const dots: MapDot[] = (onMissionMap ? [] : city.shopsNear(px, pz, bigMap.range * 1.3)).map((sh) => ({ x: sh.x, z: sh.z, color: SHOP_COLORS[sh.kind], r: 4 }));
+    if (!onMissionMap) {
+      for (const d of dots) { const sh = city.shopsNear(d.x, d.z, 1).find((q) => q.buys); if (sh) d.ring = '#ffffff'; } // Werkstatt mit Autoankauf
+      const lots = new Set<string>();
+      for (const k of city.parkingNear(px, pz, bigMap.range * 1.3)) { const lot = k.id.split(',').slice(0, 4).join(','); if (lots.has(lot)) continue; lots.add(lot); dots.push({ x: k.x, z: k.z, color: '#6fa8ff', r: 3 }); }
+    }
     for (const o of owned) if (!o.v.wrecked) dots.push({ x: o.v.x, z: o.v.z, color: '#4cff8a', r: 4 });
     const bflash = Math.floor(performance.now() / 300) % 2 === 0;
     for (const c of police.cops) dots.push({ x: c.vehicle.x, z: c.vehicle.z, color: bflash ? '#ff3030' : '#3a7bff', r: 6, ring: '#ffffff' });
