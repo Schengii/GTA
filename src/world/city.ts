@@ -91,11 +91,13 @@ export function generateChunk(cx: number, cz: number): ChunkData {
       data.blocks.push({ x: bx + BLOCK / 2, z: bz + BLOCK / 2, park });
 
       // Zebrastreifen an den Fußgängerüberwegen (Linien der Gehweg-Knoten, siehe npc/pedGraph.ts)
+      // (nicht über gesperrte Abschnitte)
+      const zebraZ = segment('z', i, j - 1).type !== 'closed', zebraX = segment('x', j, i - 1).type !== 'closed';
       for (const edge of [0.75, BLOCK - 0.75]) {
         for (let k = 0; k < 8; k++) {
           const off = BLOCK + 0.8 + k * 1.65;
-          data.crosswalks.push({ x: bx + off, z: bz + edge, alongX: true });
-          data.crosswalks.push({ x: bx + edge, z: bz + off, alongX: false });
+          if (zebraZ) data.crosswalks.push({ x: bx + off, z: bz + edge, alongX: true });
+          if (zebraX) data.crosswalks.push({ x: bx + edge, z: bz + off, alongX: false });
         }
       }
 
@@ -327,8 +329,8 @@ function decorateRoads(data: ChunkData, cx: number, cz: number) {
             data.colliders.push({ x: p.x, z: p.z, r: 0.95, h: 0.9 });
           }
         };
-        if (seg.type === 'closed') { wall(1); wall(BLOCK - 1); continue; }
-        if (seg.type === 'deadend') wall(seg.dir === 1 ? BLOCK - 1 : 1);
+        if (seg.type === 'closed') { wall(3); wall(BLOCK - 3); continue; }
+        if (seg.type === 'deadend') wall(seg.dir === 1 ? BLOCK - 3 : 3);
         // Randstreifen: schmale Straße wirkt enger (flach, nur Optik)
         const strip = (ROAD - ROAD_WIDTH[seg.type]) / 2;
         for (const sgn of [-1, 1]) put(BLOCK / 2, sgn * (ROAD / 2 - strip / 2), BLOCK - 2, strip, 0.04, 0x8d8b84);

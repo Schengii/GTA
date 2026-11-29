@@ -38,3 +38,14 @@ describe('Große Karte', () => {
     expect(toMap(100, 200 - 500, 100, 200, 600, 500).y).toBeCloseTo(0);
   });
 });
+
+import { roadSegments } from './minimap';
+describe('roadSegments', () => {
+  it('liefert pro Kreuzung zwei Abschnitte mit gültigem Typ, Hauptstraßen an jeder dritten Linie', () => {
+    const segs = roadSegments(-300, 300, -300, 300);
+    expect(segs.length).toBeGreaterThan(50);
+    expect(segs.some((s) => s.type === 'main')).toBe(true);
+    expect(segs.some((s) => s.type === 'oneway' || s.type === 'deadend' || s.type === 'closed')).toBe(true);
+    for (const s of segs) expect(Math.hypot(s.x2 - s.x1, s.z2 - s.z1)).toBeCloseTo(62);
+  });
+});

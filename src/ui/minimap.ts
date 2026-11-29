@@ -1,5 +1,6 @@
 import { CELL, ROAD } from '../world/city';
 import { ROAD_CENTER } from '../traffic/trafficAI';
+import { segment, ROAD_WIDTH, type SegType } from '../world/network';
 
 export interface MapDot { x: number; z: number; color: string; r?: number; label?: string }
 export interface MapFrame {
@@ -17,6 +18,54 @@ export function roadLines(from: number, to: number): number[] {
   const first = Math.ceil((from - ROAD_CENTER) / CELL);
   for (let i = first; ROAD_CENTER + i * CELL <= to; i++) out.push(ROAD_CENTER + i * CELL);
   return out;
+}
+
+export interface RoadSeg { type: SegType; dir: 1 | -1; axis: 'x' | 'z'; x1: number; z1: number; x2: number; z2: number }
+
+/** Straßenabschnitte (Mitte zu Mitte benachbarter Kreuzungen) im Rechteck, mit Typ aus dem Straßennetz. */
+export function roadSegments(x0: number, x1: number, z0: number, z1: number): RoadSeg[] {
+  const out: RoadSeg[] = [];
+  const i0 = Math.floor((x0 - ROAD_CENTER) / CELL) - 1, i1 = Math.ceil((x1 - ROAD_CENTER) / CELL);
+  const j0 = Math.floor((z0 - ROAD_CENTER) / CELL) - 1, j1 = Math.ceil((z1 - ROAD_CENTER) / CELL);
+  for (let j = j0; j <= j1; j++) for (let i = i0; i <= i1; i++) {
+    const cx = ROAD_CENTER + i * CELL, cz = ROAD_CENTER + j * CELL;
+    const sx = segment('x', j, i), sz = segment('z', i, j);
+    out.push({ ...sx, axis: 'x', x1: cx, z1: cz, x2: cx + CELL, z2: cz });
+    out.push({ ...sz, axis: 'z', x1: cx, z1: cz, x2: cx, z2: cz + CELL });
+  }
+  return out;
+}
+
+/** Zeichnet Straßen nach Typ in Weltkoordinaten (Transform muss gesetzt sein). minW = Mindestbreite in Weltmetern. */
+export function drawRoads(ctx: CanvasRenderingContext2D, segs: RoadSeg[], minW = 0, lines = true) {
+  const COL: Record<SegType, string> = { main: '#5b6068', side: '#555a60', oneway: '#5b6068', deadend: '#555a60', closed: '#3a3f38' };
+  for (const sg of segs) {
+    const w = Math.max(minW, ROAD_WIDTH[sg.type] || 3);
+    let { x1, z1, x2, z2 } = sg;
+    if (sg.type === 'deadend') { // endet an der Absperrung kurz vor der Kreuzung
+      if (sg.axis === 'x') { if (sg.dir === 1) x2 -= ROAD; else x1 += ROAD; } else if (sg.dir === 1) z2 -= ROAD; else z1 += ROAD;
+    }
+    ctx.fillStyle = COL[sg.type];
+    if (sg.type === 'closed') {
+      ctx.save(); ctx.globalAlpha = 0.7;
+      if (sg.axis === 'x') ctx.fillRect(x1, z1 - 1.2, x2 - x1, 2.4); else ctx.fillRect(x1 - 1.2, z1, 2.4, z2 - z1);
+      ctx.restore();
+      continue;
+    }
+    if (sg.axis === 'x') ctx.fillRect(x1, z1 - w / 2, x2 - x1, w); else ctx.fillRect(x1 - w / 2, z1, w, z2 - z1);
+    if (!lines) continue;
+    if (sg.type === 'main') {
+      ctx.fillStyle = '#e9d27a';
+      if (sg.axis === 'x') ctx.fillRect(x1, z1 - 0.4, x2 - x1, 0.8); else ctx.fillRect(x1 - 0.4, z1, 0.8, z2 - z1);
+    } else if (sg.type === 'oneway') { // Pfeil in Fahrtrichtung
+      ctx.fillStyle = '#d8dde3';
+      const mx = (x1 + x2) / 2, mz = (z1 + z2) / 2, a = 4, d = sg.dir;
+      ctx.beginPath();
+      if (sg.axis === 'x') { ctx.moveTo(mx + d * a, mz); ctx.lineTo(mx - d * a, mz - a * 0.8); ctx.lineTo(mx - d * a, mz + a * 0.8); }
+      else { ctx.moveTo(mx, mz + d * a); ctx.lineTo(mx - a * 0.8, mz - d * a); ctx.lineTo(mx + a * 0.8, mz - d * a); }
+      ctx.fill();
+    }
+  }
 }
 
 /** Runde Minikarte unten links; zeichnet Straßenraster, Läden, Fahrzeuge, Ziele. */
@@ -51,12 +100,7 @@ export class Minimap {
     // Welt-Transform: Spieler im Zentrum, Blickrichtung nach oben
     ctx.translate(c, c); ctx.rotate(f.yaw); ctx.scale(k, k); ctx.translate(-f.px, -f.pz);
     const ext = range * 1.5;
-    ctx.fillStyle = '#4a4f55';
-    for (const x of roadLines(f.px - ext, f.px + ext)) ctx.fillRect(x - ROAD / 2, f.pz - ext, ROAD, ext * 2);
-    for (const z of roadLines(f.pz - ext, f.pz + ext)) ctx.fillRect(f.px - ext, z - ROAD / 2, ext * 2, ROAD);
-    ctx.fillStyle = '#e9d27a';
-    for (const x of roadLines(f.px - ext, f.px + ext)) ctx.fillRect(x - 0.4, f.pz - ext, 0.8, ext * 2);
-    for (const z of roadLines(f.pz - ext, f.pz + ext)) ctx.fillRect(f.px - ext, z - 0.4, ext * 2, 0.8);
+    drawRoads(ctx, roadSegments(f.px - ext, f.px + ext, f.pz - ext, f.pz + ext), 0, true);
 
     const dot = (d: MapDot, rr: number) => { ctx.fillStyle = d.color; ctx.beginPath(); ctx.arc(d.x, d.z, (d.r ?? rr) / k, 0, Math.PI * 2); ctx.fill(); };
     for (const d of f.dots) if (Math.hypot(d.x - f.px, d.z - f.pz) < range * 1.05) dot(d, 2.6);
@@ -162,16 +206,11 @@ export class BigMap {
         ctx.fillRect(a.x, a.y, (CELL - ROAD) * k, (CELL - ROAD) * k);
       }
     }
-    // Straßen
-    const w = Math.max(2.5, ROAD * k);
-    ctx.fillStyle = '#5b6068';
-    for (const x of xs) ctx.fillRect(c + (x - f.px) * k - w / 2, 0, w, size);
-    for (const z of zs) ctx.fillRect(0, c + (z - f.pz) * k - w / 2, size, w);
-    if (w > 6) {
-      ctx.fillStyle = '#e9d27a';
-      for (const x of xs) ctx.fillRect(c + (x - f.px) * k - 0.5, 0, 1, size);
-      for (const z of zs) ctx.fillRect(0, c + (z - f.pz) * k - 0.5, size, 1);
-    }
+    // Straßen nach Typ (Weltkoordinaten, Norden oben)
+    ctx.save();
+    ctx.translate(c, c); ctx.scale(k, k); ctx.translate(-f.px, -f.pz);
+    drawRoads(ctx, roadSegments(f.px - range - ROAD, f.px + range + ROAD, f.pz - range - ROAD, f.pz + range + ROAD), 2.5 / k, ROAD * k > 6);
+    ctx.restore();
     // Läden und Fahrzeuge
     for (const d of f.dots) {
       const p = toMap(d.x, d.z, f.px, f.pz, size, range);
