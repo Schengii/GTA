@@ -18,7 +18,7 @@ import { signalState } from './traffic/signals';
 import { PlayerStats } from './gameplay/health';
 import { Wanted } from './gameplay/wanted';
 import { clearSave, loadSave, writeSave } from './gameplay/save';
-import { OUTFITS, PROPERTIES, buyProperty, deposit, emptyHome, garageCapacity, parkVehicle, parseHome, propertyPos, storeWeapon, takeVehicle, takeWeapon, withdraw } from './gameplay/home';
+import { OUTFITS, PROPERTIES, RENT_MAX_DAYS, accrueRent, buyProperty, collectRent, deposit, emptyHome, garageCapacity, parkVehicle, parseHome, propertyPos, rentPerDay, stashOf, storeWeapon, takeVehicle, takeWeapon, withdraw } from './gameplay/home';
 import { Pickups, emptyProgress, formatDistance, formatDuration, parseProgress, rollDrop, type Drop } from './gameplay/progress';
 import { Sfx } from './audio/sfx';
 import { Particles } from './render/particles';
@@ -481,6 +481,7 @@ function enterShop(kind: ShopKind, dx: number, dz: number, prop?: string) {
   data.group.position.set(dx, INTERIOR_Y, dz);
   scene.add(data.group);
   interior = { kind, data, cx: dx, cz: dz, prop };
+  if (prop && (home.rent[prop] ?? 0) >= 1) banner(`MIETE WARTET: $${Math.floor(home.rent[prop])}`);
   player.position.set(dx, INTERIOR_Y, dz + ROOM.hz - 1.8);
   player.rotation.y = Math.PI;
   vy = 0;
@@ -504,40 +505,46 @@ type HomeItem = { label: string; run: () => string | void };
 function homeItems(): HomeItem[] {
   const items: HomeItem[] = [];
   const W = (id: string) => WEAPONS[id as WeaponId].name;
+  const pid = interior?.prop ?? 'home', st = stashOf(home, pid);
   if (homePage === 'main') {
+    const rent = Math.floor(home.rent[pid] ?? 0);
     items.push({ label: 'Schlafen (heilen, speichern, bis zum Morgen)', run: () => { stats.health = stats.maxHealth; timeOfDay = 0.3; saveGame(); return 'Gut geschlafen. Spielstand gespeichert.'; } });
-    items.push({ label: 'Waffenlager', run: () => { homePage = 'weapons'; } });
-    items.push({ label: `Garage (${home.garage.length}/${garageCapacity(home)})`, run: () => { homePage = 'garage'; } });
+    if (rentPerDay(pid) > 0) items.push({ label: `Miete abholen ($${rent} von höchstens $${rentPerDay(pid) * RENT_MAX_DAYS})`, run: () => collectRent(home, stats, pid).msg });
+    items.push({ label: `Waffenlager (${st.weapons.length})`, run: () => { homePage = 'weapons'; } });
+    items.push({ label: `Garage (${st.garage.length}/${garageCapacity(pid)})`, run: () => { homePage = 'garage'; } });
     items.push({ label: 'Kleiderschrank', run: () => { homePage = 'wardrobe'; } });
-    items.push({ label: `Tresor ($${home.vault})`, run: () => { homePage = 'vault'; } });
+    items.push({ label: `Tresor ($${st.vault})`, run: () => { homePage = 'vault'; } });
     items.push({ label: `Immobilien & Respawn (${home.properties.length}/${Object.keys(PROPERTIES).length})`, run: () => { homePage = 'estates'; } });
   } else if (homePage === 'weapons') {
-    for (const id of loadout.owned) items.push({ label: `Einlagern: ${W(id)} (${loadout.total(id)})`, run: () => storeWeapon(home, loadout, id).msg });
-    home.weapons.forEach((w, i) => items.push({ label: `Mitnehmen: ${W(w.id)} (${w.ammo})`, run: () => takeWeapon(home, loadout, i).msg }));
+    for (const id of loadout.owned) items.push({ label: `Einlagern: ${W(id)} (${loadout.total(id)})`, run: () => storeWeapon(home, pid, loadout, id).msg });
+    st.weapons.forEach((w, i) => items.push({ label: `Mitnehmen: ${W(w.id)} (${w.ammo})`, run: () => takeWeapon(home, pid, loadout, i).msg }));
   } else if (homePage === 'garage') {
     for (const o of owned) if (!o.v.wrecked) items.push({ label: `Einparken: ${o.v.spec.name}`, run: () => {
-      const r = parkVehicle(home, o.key);
+      const r = parkVehicle(home, pid, o.key);
       if (r.ok) { scene.remove(o.v.group); const k = vehicles.indexOf(o.v); if (k >= 0) vehicles.splice(k, 1); owned.splice(owned.indexOf(o), 1); if (lastDriven === o.v) lastDriven = null; }
       return r.msg;
     } });
-    home.garage.forEach((key, i) => items.push({ label: `Ausparken: ${VEHICLE_SPECS[key as DealerVehicle].name}`, run: () => {
+    st.garage.forEach((key, i) => items.push({ label: `Ausparken: ${VEHICLE_SPECS[key as DealerVehicle].name}`, run: () => {
       if (!interior) return;
       const spot = freeParkingSpot(interior.cx, interior.cz, (x, z) => !vehicles.some((o) => Math.hypot(o.x - x, o.z - z) < 5.5));
       if (!spot || owned.filter((o) => !o.v.wrecked).length >= MAX_OWNED) return `Kein Platz draußen (höchstens ${MAX_OWNED} Fahrzeuge).`;
-      const k = takeVehicle(home, i);
+      const k = takeVehicle(home, pid, i);
       if (k) addOwned(k as DealerVehicle, spot.x, spot.z, spot.heading);
       return 'Fahrzeug steht vor der Tür.';
     } }));
   } else if (homePage === 'wardrobe') {
     OUTFITS.forEach((o, i) => items.push({ label: `${i === home.outfit ? '✓ ' : ''}${o.name}`, run: () => { setOutfit(i); return 'Umgezogen.'; } }));
   } else if (homePage === 'vault') {
-    items.push({ label: 'Einzahlen $500', run: () => deposit(home, stats, 500).msg });
-    items.push({ label: 'Alles einzahlen', run: () => deposit(home, stats, stats.money).msg });
-    items.push({ label: 'Abheben $500', run: () => withdraw(home, stats, 500).msg });
-    items.push({ label: 'Alles abheben', run: () => withdraw(home, stats, home.vault).msg });
+    items.push({ label: 'Einzahlen $500', run: () => deposit(home, pid, stats, 500).msg });
+    items.push({ label: 'Alles einzahlen', run: () => deposit(home, pid, stats, stats.money).msg });
+    items.push({ label: 'Abheben $500', run: () => withdraw(home, pid, stats, 500).msg });
+    items.push({ label: 'Alles abheben', run: () => withdraw(home, pid, stats, st.vault).msg });
   } else {
-    for (const id of home.properties) items.push({ label: `${id === home.respawn ? '✓ ' : ''}${PROPERTIES[id].name} – hier aufwachen`, run: () => { home.respawn = id; return `Respawn-Punkt: ${PROPERTIES[id].name}`; } });
-    for (const id of Object.keys(PROPERTIES)) if (!home.properties.includes(id)) items.push({ label: `Zu kaufen: ${PROPERTIES[id].name} ($${PROPERTIES[id].price}) – Tür in der Stadt`, run: () => 'Zum Kaufen zur Tür des Hauses gehen (siehe Karte).' });
+    for (const id of home.properties) {
+      const r = rentPerDay(id), w = Math.floor(home.rent[id] ?? 0);
+      items.push({ label: `${id === home.respawn ? '✓ ' : ''}${PROPERTIES[id].name}${r > 0 ? ` · Miete $${r}/Tag (wartet: $${w})` : ''} – hier aufwachen`, run: () => { home.respawn = id; return `Respawn-Punkt: ${PROPERTIES[id].name}`; } });
+    }
+    for (const id of Object.keys(PROPERTIES)) if (!home.properties.includes(id)) items.push({ label: `Zu kaufen: ${PROPERTIES[id].name} ($${PROPERTIES[id].price}, Miete $${rentPerDay(id)}/Tag)`, run: () => 'Zum Kaufen zur Tür des Hauses gehen (siehe Karte).' });
   }
   return items.slice(0, 9);
 }
@@ -1113,6 +1120,7 @@ function updateGameplay(dt: number) {
   stats.update(dt);
   const px = player.position.x, pz = player.position.z;
   progress.playSeconds += dt;
+  accrueRent(home, dt / DAY_SECONDS);
   { // Im Tunnel heller (Raumlicht), sanft ein- und ausblenden
     const ty = driving ? driving.group.position.y : player.position.y;
     const inTunnel = tunnelFloorAt(driving ? driving.x : px, driving ? driving.z : pz) !== null && ty < 40 + 60 && (tunnelFloorAt(driving ? driving.x : px, driving ? driving.z : pz) as number) + 7 > ty;
