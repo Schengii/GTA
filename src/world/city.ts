@@ -41,7 +41,7 @@ export interface ChunkData {
   /** Ladeneingänge: Türpunkt auf dem Gehweg, Fassadennormale (nx,nz), Art des Ladens. */
   shops: { x: number; z: number; nx: number; nz: number; kind: 'food' | 'gun' | 'garage' | 'dealer' | 'home'; /** Immobilien-Schlüssel (kind 'home') */ prop?: string; /** Werkstatt mit Autoankauf */ buys?: boolean }[];
   /** Parkplätze für abgestellte, unbenutzte Autos (Kennung, Ausrichtung, Zufallswert für Modell und Farbe). */
-  parking: { x: number; z: number; heading: number; id: string; seed: number }[];
+  parking: { x: number; z: number; heading: number; id: string; seed: number; y?: number }[];
   /** Ampelmasten: Position und Fahrtrichtung (dx,dz), für die der Mast gilt. */
   signals: { x: number; z: number; dx: number; dz: number }[];
   /** Straßenmöbel als Quader (Fahrbahnrand, Haltestellen, Hydranten, Mülleimer, Bänke); y = Unterkante. */
@@ -84,10 +84,32 @@ export function isOnBlock(x: number, z: number): boolean {
   return mod(x, CELL) < BLOCK && mod(z, CELL) < BLOCK;
 }
 
+/** Parkhaus mit befahrbarem Dach: Mittelgasse als Rampe nach Westen, Dach über den Stellplatzreihen und am Westende. */
+export interface Deck { cx: number; cz: number; half: number; top: number }
+export const DECK_RISE = 4.0, DECK_AISLE = 2.9, DECK_CAP = 4;
+const decks = new Map<string, Deck[]>();
+
+function deckHeight(d: Deck, x: number, z: number): number | null {
+  const u = x - d.cx, w = z - d.cz;
+  if (Math.abs(u) > d.half || Math.abs(w) > d.half) return null;
+  if (u < -d.half + DECK_CAP || Math.abs(w) >= DECK_AISLE) return d.top;
+  return SIDEWALK_H + Math.min(1, (d.half - u) / (2 * d.half - DECK_CAP)) * (d.top - SIDEWALK_H); // Rampe
+}
+
+/** Liegt ein Parkhaus mit Dach in der Nähe (Neigung der Fahrzeuge berechnen)? */
+export function deckNear(x: number, z: number): boolean {
+  const l = decks.get(`${Math.floor(x / CHUNK_SIZE)},${Math.floor(z / CHUNK_SIZE)}`);
+  return !!l && l.some((d) => Math.abs(x - d.cx) < d.half + 3 && Math.abs(z - d.cz) < d.half + 3);
+}
+
 /** Tragende Bodenhöhe; y = Höhe des Objekts (damit unter und auf Brücken/in Tunneln die richtige Fläche gewählt wird). */
 export function groundHeight(x: number, z: number, y = Infinity): number {
-  if (!isCityChunk(Math.floor(x / CHUNK_SIZE), Math.floor(z / CHUNK_SIZE))) return terrainSurface(x, z, y);
-  return isOnBlock(x, z) ? SIDEWALK_H : 0;
+  const kx = Math.floor(x / CHUNK_SIZE), kz = Math.floor(z / CHUNK_SIZE);
+  if (!isCityChunk(kx, kz)) return terrainSurface(x, z, y);
+  const base = isOnBlock(x, z) ? SIDEWALK_H : 0;
+  const l = decks.size ? decks.get(`${kx},${kz}`) : undefined;
+  if (l) for (const d of l) { const h = deckHeight(d, x, z); if (h !== null && h > base && h <= y + 1.5) return h; }
+  return base;
 }
 
 /** Langsam variierende Dichte: hohe Werte = Hochhäuser. */
@@ -248,20 +270,44 @@ function addParkingLot(data: ChunkData, cx: number, cz: number, size: number, i:
     for (let n = 0; n < stalls; n++) {
       const id = `${i},${j},${lx},${lz},${n},${row}`, seed = hashCoords(i * 31 + n, j * 17 + row, 884);
       if (seed % 100 < 62) data.parking.push({ x: x0 + n * 2.6 + 1.3, z: rz, heading: row < 0 ? 0 : Math.PI, id, seed }); // Nase zur Fahrgasse
+      const seed2 = hashCoords(i * 37 + n, j * 19 + row, 885);
+      if (covered && x0 + n * 2.6 + 1.3 > cx - half + DECK_CAP + 1 && seed2 % 100 < 50) { // Parkdeck auf dem Dach
+        data.parking.push({ x: x0 + n * 2.6 + 1.3, z: rz, heading: row < 0 ? 0 : Math.PI, id: id + ',d', seed: seed2, y: H + DECK_RISE });
+      }
     }
   }
   for (const sx of [-1, 1]) for (const sz of [-1, 1]) { // Bordsteine an den Ecken
     P(cx + sx * (half - 0.4), H, cz + sz * (half - 0.4), 0.8, 0.12, 0.8, 0x8d8b84);
   }
   if (covered) { // Parkhaus: Dach auf Pfeilern, Leuchten und Schild
-    const roofY = H + 3.6;
-    P(cx, roofY, cz, size, 0.4, size, 0x8d8c88);
-    P(cx, roofY + 0.4, cz, size + 0.4, 0.5, size + 0.4, 0xc4281c); // rote Dachkante
-    for (const px of [-half + 0.4, 0, half - 0.4]) for (const pz of [-half + 0.4, 0, half - 0.4]) {
-      if (px === 0 && pz === 0) continue;
+    const roofY = H + 3.6, top = H + DECK_RISE, A = DECK_AISLE, strip = half - A;
+    const dk = decks.get(`${Math.floor(cx / CHUNK_SIZE)},${Math.floor(cz / CHUNK_SIZE)}`) ?? [];
+    dk.push({ cx, cz, half, top }); decks.set(`${Math.floor(cx / CHUNK_SIZE)},${Math.floor(cz / CHUNK_SIZE)}`, dk.filter((d, k) => dk.findIndex((o) => o.cx === d.cx && o.cz === d.cz) === k));
+    for (const s of [-1, 1]) P(cx, roofY, cz + s * (A + strip / 2), size, 0.4, strip, 0x8d8c88); // Dach über den Stellplatzreihen
+    P(cx - half + DECK_CAP / 2, roofY, cz, DECK_CAP, 0.4, 2 * A, 0x8d8c88); // Dach am Westende (Auffahrt endet hier)
+    const steps = 34, len = (2 * half - DECK_CAP) / steps;
+    for (let k = 0; k < steps; k++) { // Rampe als flache Stufen
+      const u = half - (k + 0.5) * len, t = (k + 0.5) / steps;
+      P(cx + u, H, cz, len + 0.02, 0.04 + t * (top - H - 0.04), 2 * A, k % 4 === 0 ? 0x6e7076 : 0x45474c);
+    }
+    const wall = (x: number, z: number, w: number, d: number) => {
+      P(x, top, z, w, 0.5, d, 0xc4281c); // rote Brüstung
+      const n = Math.max(1, Math.round(Math.max(w, d) / 1.6));
+      for (let k = 0; k < n; k++) { // Kollision als Kreisreihe
+        const f = (k + 0.5) / n - 0.5;
+        data.colliders.push({ x: x + (w > d ? f * w : 0), z: z + (w > d ? 0 : f * d), r: 0.45, h: 0.9, y: top });
+      }
+    };
+    for (const s of [-1, 1]) {
+      wall(cx, cz + s * (half - 0.15), size, 0.3); // Außenkante
+      wall(cx + DECK_CAP / 2, cz + s * A, size - DECK_CAP, 0.3); // Kante zur Rampe
+      wall(cx + half - 0.15, cz + s * (A + strip / 2), 0.3, strip); // Ostkante
+    }
+    wall(cx - half + 0.15, cz, 0.3, 2 * A); // Westkante am Ende der Rampe
+    for (const px of [-half + 0.4, 0, half - 0.4]) for (const pz of [-half + 0.4, -A - 0.55, A + 0.55, half - 0.4]) {
       P(cx + px, H, cz + pz, 0.7, 3.6, 0.7, 0x9b9a95); data.colliders.push({ x: cx + px, z: cz + pz, r: 0.42, h: 3.6 });
     }
-    for (const lx2 of [-4.5, 4.5]) data.glows.push({ x: cx + lx2, y: roofY - 0.05, z: cz, w: 1.8, h: 0.08, d: 0.3, color: 0xfff4d0 });
+    for (const lx2 of [-4.5, 4.5]) for (const s of [-1, 1]) data.glows.push({ x: cx + lx2, y: roofY - 0.05, z: cz + s * 6.2, w: 1.8, h: 0.08, d: 0.3, color: 0xfff4d0 });
     data.labels.push({ x: cx, y: roofY + 0.3, z: cz + half + 0.22, ry: 0, w: 4.4, h: 0.85, text: 'PARKHAUS', style: 'shopdealer' });
   }
   data.labels.push({ x: cx + half - 0.6, y: H + 2.4, z: cz + half + 0.3, ry: 0, w: 1.0, h: 1.0, text: 'P', style: 'parking' });

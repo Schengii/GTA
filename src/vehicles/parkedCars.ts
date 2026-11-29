@@ -43,9 +43,11 @@ export class ParkedCars {
       if (this.slots.size >= this.max) break;
       if (this.slots.has(sp.id) || this.taken.has(sp.id)) continue;
       if (Math.hypot(sp.x - px, sp.z - pz) < 12) continue; // nicht direkt vor der Nase einblenden
-      if (this.vehicles.some((o) => Math.hypot(o.x - sp.x, o.z - sp.z) < 3)) continue;
+      const sy = sp.y ?? 0;
+      if (this.vehicles.some((o) => Math.hypot(o.x - sp.x, o.z - sp.z) < 3 && Math.abs(o.group.position.y - sy) < 2.5)) continue;
       const look = parkedLook(sp.seed);
       const v = new Vehicle({ ...look.spec, color: look.color }, sp.x, sp.z, sp.heading);
+      if (sy > 0) { v.group.position.y = sy; v.sync(); }
       this.scene.add(v.group);
       this.vehicles.push(v);
       this.slots.set(sp.id, { id: sp.id, vehicle: v, x: sp.x, z: sp.z });

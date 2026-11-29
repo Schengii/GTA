@@ -317,7 +317,7 @@ function rescueFromWater() {
 }
 const dir = new THREE.Vector3();
 const up = new THREE.Vector3(0, 1, 0);
-const clock = new THREE.Clock();
+let lastFrameMs = performance.now();
 const ENTER_RANGE = 4;
 
 function nearestVehicle(): Vehicle | null {
@@ -1613,7 +1613,7 @@ if (sessionStorage.getItem(SKIP_MENU_KEY)) { sessionStorage.removeItem(SKIP_MENU
 else { document.body.classList.add('in-menu'); minimap.visible = false; menus.showStart(!!loadSave()); }
 
 renderer.setAnimationLoop(() => {
-  const dt = clock.getDelta();
+  const nowMs = performance.now(); const dt = (nowMs - lastFrameMs) / 1000; lastFrameMs = nowMs;
   if (state === 'playing') update(Math.min(dt, 0.05)); else frozenFrame(dt);
   renderer.render(scene, camera);
   frames++;
