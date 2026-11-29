@@ -1,7 +1,7 @@
 import * as THREE from 'three';
 import { ChunkManager } from './world/chunkManager';
 import { BLOCK, ROAD, groundHeight } from './world/city';
-import { Vehicle, VEHICLE_SPECS, collideVehicles } from './vehicles/vehicle';
+import { Vehicle, VEHICLE_SPECS, collideVehicles, impactDamage } from './vehicles/vehicle';
 import { createHuman } from './npc/human';
 import { PedestrianManager } from './npc/pedestrians';
 import { TrafficManager } from './traffic/trafficManager';
@@ -166,7 +166,7 @@ function nearestVehicle(): Vehicle | null {
   let best: Vehicle | null = null;
   let bestD = ENTER_RANGE;
   for (const v of vehicles) {
-    if (v.speed > 8 || police.isCop(v)) continue; // fahrende Autos lassen sich nicht entern
+    if (v.speed > 8 || police.isCop(v) || v.wrecked) continue; // fahrende Autos lassen sich nicht entern
     const d = Math.hypot(v.x - player.position.x, v.z - player.position.z);
     if (d < bestD) { best = v; bestD = d; }
   }
@@ -304,6 +304,52 @@ function updateMissions(dt: number, px: number, pz: number) {
   } else missionEl.textContent = '';
 }
 
+const fireTick = new WeakMap<Vehicle, number>();
+
+/** Fahrzeugschäden aus Aufprällen, Rauch, Feuer und Explosionen. */
+function updateVehicleDamage(dt: number) {
+  for (const v of vehicles) {
+    if (v.lastImpact > 0) {
+      const dmg = impactDamage(v.lastImpact);
+      v.lastImpact = 0; // verbraucht, sonst würden stehende Wracks jedes Bild erneut Schaden nehmen
+      if (v.damage(dmg)) explode(v);
+    }
+    const burning = v.wrecked ? v.burn > 0 : v.hp < 40;
+    if (v.wrecked && v.burn > 0) v.burn -= dt;
+    if (burning && Math.hypot(v.x - player.position.x, v.z - player.position.z) < 120) {
+      const t = (fireTick.get(v) ?? 0) - dt;
+      if (t <= 0) {
+        const dark = v.wrecked || v.hp < 20;
+        particles.smoke(v.x + Math.sin(v.heading) * 1.4, v.z + Math.cos(v.heading) * 1.4, 1.0, dark ? 0x222222 : 0xbbbbbb);
+        if (v.wrecked && v.burn > 5) particles.emit(v.x, 1.2, v.z, (Math.random() - 0.5) * 2, 2 + Math.random(), (Math.random() - 0.5) * 2, 0xff7a1a, 0.5, 0.5, 0.5, 0.9);
+        fireTick.set(v, 0.12);
+      } else fireTick.set(v, t);
+    }
+  }
+}
+
+function explode(v: Vehicle) {
+  sfx.crash(30);
+  particles.sparks(v.x, 1, v.z, 20);
+  for (let i = 0; i < 6; i++) particles.emit(v.x, 1, v.z, (Math.random() - 0.5) * 6, 2 + Math.random() * 3, (Math.random() - 0.5) * 6, 0xff8a1a, 1.0, 0.6, 1.5, 0.9);
+  const killed = pedestrians.blast(v.x, v.z, 7);
+  const px = player.position.x, pz = player.position.z;
+  if (v === driving) {
+    // Explosion im eigenen Wagen: Spieler wird herausgeschleudert
+    const s = Math.sin(v.heading), c = Math.cos(v.heading);
+    player.position.set(v.x + c * 3, 0, v.z - s * 3);
+    player.visible = true;
+    driving = null;
+    stats.damage(35);
+  } else if (Math.hypot(v.x - px, v.z - pz) < 6) stats.damage(45);
+  if (killed > 0) wanted.crime(killed * 1.5);
+  for (const o of vehicles) { // Druckwelle schiebt Nachbarn und beschädigt sie
+    if (o === v) continue;
+    const d = Math.hypot(o.x - v.x, o.z - v.z);
+    if (d < 7) { o.vx += ((o.x - v.x) / (d || 1)) * 6; o.vz += ((o.z - v.z) / (d || 1)) * 6; o.damage(25); }
+  }
+}
+
 function updateGameplay(dt: number) {
   stats.update(dt);
   fireCooldown = Math.max(0, fireCooldown - dt);
@@ -353,6 +399,7 @@ function updateGameplay(dt: number) {
 
   police.update(dt, wanted.stars, driving ? driving.x : px, driving ? driving.z : pz, driving ? driving.speed : 0, city);
   wanted.update(dt, police.nearest(px, pz) < 70);
+  updateVehicleDamage(dt);
   if (stats.dead) respawnPlayer('GESTORBEN', 0.1);
 
   updateMissions(dt, px, pz);

@@ -32,9 +32,9 @@ export class Particles {
     p.mesh.visible = true;
   }
 
-  smoke(x: number, z: number) {
+  smoke(x: number, z: number, y = 0.3, color = 0xd8d8d8) {
     const r = () => Math.random() - 0.5;
-    this.emit(x, 0.3, z, r() * 1.2, 0.8 + Math.random() * 0.6, r() * 1.2, 0xd8d8d8, 0.5, 1.1, 1.8, 0.45);
+    this.emit(x, y, z, r() * 1.2, 0.8 + Math.random() * 0.6, r() * 1.2, color, 0.5, 1.1, 1.8, 0.45);
   }
 
   sparks(x: number, y: number, z: number, n = 6) {

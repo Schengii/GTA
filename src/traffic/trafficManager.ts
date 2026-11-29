@@ -63,8 +63,9 @@ export class TrafficManager {
   update(dt: number, px: number, pz: number, world: ChunkManager | null, peds: Pt[]) {
     this.time += dt;
     for (const ai of [...this.ais]) {
-      ai.step(dt, world, this.vehicles, peds, this.time);
       const v = ai.vehicle;
+      if (v.wrecked) { this.release(v); continue; } // Wracks rollen aus
+      ai.step(dt, world, this.vehicles, peds, this.time);
       if (ai.stuck || Math.hypot(v.x - px, v.z - pz) > 270) this.remove(ai);
     }
     this.spawnTimer -= dt;

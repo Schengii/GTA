@@ -47,7 +47,17 @@ function box(w: number, h: number, d: number, mat: THREE.Material, x: number, y:
   return m;
 }
 
+/** Schaden an der Karosserie aus Aufprallgeschwindigkeit (m/s); kleine Rempler sind harmlos. */
+export function impactDamage(impact: number) {
+  return impact <= 5 ? 0 : (impact - 5) * 2.2;
+}
+
 export class Vehicle {
+  hp = 100;
+  wrecked = false;
+  /** Sekunden, die ein Wrack noch brennt (Rauch). */
+  burn = 0;
+  private bodyMat: THREE.MeshLambertMaterial;
   readonly group = new THREE.Group();
   x: number; z: number; heading: number;
   vx = 0; vz = 0;
@@ -63,7 +73,7 @@ export class Vehicle {
   constructor(readonly spec: VehicleSpec, x: number, z: number, heading: number) {
     this.x = x; this.z = z; this.heading = heading;
     const { length: L, width: W } = spec;
-    const bodyMat = new THREE.MeshLambertMaterial({ color: spec.color });
+    const bodyMat = this.bodyMat = new THREE.MeshLambertMaterial({ color: spec.color });
     const bodyY = 0.35 + spec.bodyH / 2;
     this.group.add(box(W, spec.bodyH, L, bodyMat, 0, bodyY, 0));
     const cabY = 0.35 + spec.bodyH + spec.cabinH / 2;
@@ -106,7 +116,23 @@ export class Vehicle {
   get forwardSpeed() { return this.vx * Math.sin(this.heading) + this.vz * Math.cos(this.heading); }
   get speed() { return Math.hypot(this.vx, this.vz); }
 
+  /** Schaden anrichten; gibt true zurück, wenn das Fahrzeug dadurch zum Wrack wurde. */
+  damage(amount: number): boolean {
+    if (this.wrecked || amount <= 0) return false;
+    this.hp = Math.max(0, this.hp - amount);
+    if (this.hp > 0) {
+      // Karosserie dunkelt mit dem Schaden nach
+      this.bodyMat.color.setHex(this.spec.color).multiplyScalar(0.45 + 0.55 * (this.hp / 100));
+      return false;
+    }
+    this.wrecked = true;
+    this.burn = 10;
+    this.bodyMat.color.setHex(0x1a1a1a);
+    return true;
+  }
+
   update(dt: number, input: DriveInput, world: ChunkManager | null) {
+    if (this.wrecked) input = { throttle: 0, steer: 0, handbrake: true };
     const { spec } = this;
     const sinH = Math.sin(this.heading), cosH = Math.cos(this.heading);
     let fs = this.vx * sinH + this.vz * cosH;

@@ -44,3 +44,23 @@ describe('Vehicle', () => {
     expect(a.vz).toBeLessThan(10);
   });
 });
+
+import { impactDamage } from './vehicle';
+describe('Fahrzeugschaden', () => {
+  it('kleine Rempler sind harmlos, harte Aufprälle schaden mehr', () => {
+    expect(impactDamage(3)).toBe(0);
+    expect(impactDamage(10)).toBeGreaterThan(0);
+    expect(impactDamage(20)).toBeGreaterThan(impactDamage(10));
+  });
+  it('Wrack entsteht bei 0 HP und ist danach nicht mehr steuerbar', () => {
+    const v = new Vehicle(VEHICLE_SPECS.sedan, 0, 0, 0);
+    expect(v.damage(40)).toBe(false);
+    expect(v.hp).toBe(60);
+    expect(v.damage(100)).toBe(true);
+    expect(v.wrecked).toBe(true);
+    expect(v.damage(10)).toBe(false);
+    v.vz = 10;
+    for (let i = 0; i < 200; i++) v.update(0.05, { throttle: 1, steer: 0, handbrake: false }, null);
+    expect(v.speed).toBeLessThan(0.5);
+  });
+});

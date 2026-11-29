@@ -84,6 +84,7 @@ export class PoliceManager {
     let arresting = false;
     for (let i = this.cops.length - 1; i >= 0; i--) {
       const c = this.cops[i], v = c.vehicle;
+      if (v.wrecked) { v.aiControlled = false; this.cops.splice(i, 1); continue; } // Wrack bleibt liegen
       const dx = tx - v.x, dz = tz - v.z;
       const dist = Math.hypot(dx, dz);
       // Überzählige oder weit entfernte Wagen abziehen

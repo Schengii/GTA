@@ -52,6 +52,21 @@ export class PedestrianManager {
     return true;
   }
 
+  /** Explosion: alle Fußgänger im Radius gehen zu Boden. Gibt die Zahl der Opfer zurück. */
+  blast(x: number, z: number, r: number): number {
+    let n = 0;
+    for (const p of this.peds) {
+      if (p.state !== 'walk') continue;
+      const dx = p.x - x, dz = p.z - z, d = Math.hypot(dx, dz);
+      if (d > r) continue;
+      p.state = 'down';
+      p.downT = 0;
+      p.vx = (dx / (d || 1)) * 6; p.vz = (dz / (d || 1)) * 6;
+      n++;
+    }
+    return n;
+  }
+
   private pickNext(p: Ped) {
     const opts: { i: number; j: number; w: number }[] = [];
     for (const [di, dj] of NEIGHBORS) {
