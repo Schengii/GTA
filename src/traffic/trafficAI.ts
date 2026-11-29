@@ -1,11 +1,13 @@
 import { BLOCK, CELL, ROAD } from '../world/city';
 import type { ChunkManager } from '../world/chunkManager';
 import type { Vehicle } from '../vehicles/vehicle';
+import { signalState } from './signals';
 
 export interface Pt { x: number; z: number }
 export interface Dir { dx: number; dz: number }
 
 export const LANE = 3.5;
+const STOP_AT = 11; // Abstand der Fahrzeugmitte zur Kreuzungsmitte an der Haltelinie
 const APPROACH = 8; // Abstand der Wegpunkte zur Kreuzungsmitte (Straße ist 14 breit)
 export const ROAD_CENTER = BLOCK + ROAD / 2;
 
@@ -60,7 +62,10 @@ export class TrafficAI {
     this.queue = planWaypoints(this.nextC, this.d, this.d2);
   }
 
-  step(dt: number, world: ChunkManager | null, others: Vehicle[], peds: Pt[]) {
+  /**
+   * @param time Spielzeit für die Ampeln; ohne Angabe werden Ampeln ignoriert (Tests).
+   */
+  step(dt: number, world: ChunkManager | null, others: Vehicle[], peds: Pt[], time?: number) {
     const v = this.vehicle;
     const fs = v.forwardSpeed;
 
@@ -73,6 +78,7 @@ export class TrafficAI {
       if (this.queue.length === 0) {
         this.nextC = { x: this.nextC.x + this.d2.dx * CELL, z: this.nextC.z + this.d2.dz * CELL };
         this.d = this.d2;
+        this.committed = false;
         this.plan();
       }
     }
@@ -84,6 +90,23 @@ export class TrafficAI {
     let desired = this.cruise;
     const turning = this.d2.dx !== this.d.dx || this.d2.dz !== this.d.dz;
     if (turning && Math.hypot(this.nextC.x - v.x, this.nextC.z - v.z) < 32) desired = Math.min(desired, 6.5);
+
+    // Ampel: vor der Haltelinie anhalten, wenn rot/gelb und Anhalten noch möglich ist
+    if (time !== undefined && !this.committed) {
+      const dC = (this.nextC.x - v.x) * this.d.dx + (this.nextC.z - v.z) * this.d.dz;
+      if (dC < 8) {
+        this.committed = true; // schon in der Kreuzung
+      } else if (dC < 45) {
+        const light = signalState(time, this.d.dz !== 0 ? 'z' : 'x');
+        if (light !== 'green') {
+          const stopDist = dC - STOP_AT;
+          // Sanftes Bremsprofil (7 m/s²) beim Heranfahren; durchfahren nur, wenn selbst Notbremsen (10 m/s²) nicht mehr reicht
+          const canStop = Math.abs(fs) < 1.5 || stopDist > (Math.max(0, fs) ** 2) / (2 * 10) - 0.5;
+          if (canStop) desired = Math.min(desired, Math.sqrt(Math.max(0, 14 * stopDist)));
+          else this.committed = true;
+        }
+      }
+    }
 
     // Hindernisse voraus (Fahrzeuge, Fußgänger)
     if (this.ignoreT > 0) {
@@ -119,4 +142,6 @@ export class TrafficAI {
   }
 
   private stuckCount = 0;
+  /** Hat sich für die aktuelle Kreuzung entschieden durchzufahren (Ampel wird nicht mehr beachtet). */
+  private committed = false;
 }

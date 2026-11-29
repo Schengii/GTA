@@ -12,6 +12,8 @@ const rand = (a: number, b: number) => a + Math.random() * (b - a);
 export class TrafficManager {
   private ais: TrafficAI[] = [];
   private spawnTimer = 0;
+  /** Spielzeit in Sekunden, treibt die Ampelphasen. */
+  time = 0;
 
   constructor(private scene: THREE.Scene, private vehicles: Vehicle[], private target = 14) {}
 
@@ -39,7 +41,9 @@ export class TrafficManager {
       const c: Pt = intersectionCenter(Math.round((gx - ROAD_CENTER) / CELL), Math.round((gz - ROAD_CENTER) / CELL));
       const d = DIRS[Math.floor(Math.random() * 4)];
       const o = laneOffset(d);
-      const back = rand(14, 40);
+      // Weit genug vor der Kreuzung (>45 m), damit das Auto an einer roten Ampel noch anhalten kann,
+      // aber nicht mehr in der Kreuzung davor (Abstand der Mitten ist 62 m, die Kreuzung ist 14 m breit)
+      const back = rand(46, 53);
       const x = c.x - d.dx * back + o.x, z = c.z - d.dz * back + o.z;
       if (Math.hypot(x - px, z - pz) < 80) continue;
       if (this.vehicles.some((v) => Math.hypot(v.x - x, v.z - z) < 12)) continue;
@@ -57,8 +61,9 @@ export class TrafficManager {
   }
 
   update(dt: number, px: number, pz: number, world: ChunkManager | null, peds: Pt[]) {
+    this.time += dt;
     for (const ai of [...this.ais]) {
-      ai.step(dt, world, this.vehicles, peds);
+      ai.step(dt, world, this.vehicles, peds, this.time);
       const v = ai.vehicle;
       if (ai.stuck || Math.hypot(v.x - px, v.z - pz) > 270) this.remove(ai);
     }

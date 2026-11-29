@@ -1,0 +1,106 @@
+import { describe, expect, it } from 'vitest';
+import { CYCLE, signalState } from './signals';
+import { TrafficAI, intersectionCenter, laneOffset } from './trafficAI';
+import { VEHICLE_SPECS, Vehicle } from '../vehicles/vehicle';
+import { BLOCK, CELL, ROAD, generateChunk, isOnBlock } from '../world/city';
+
+describe('Ampelphasen', () => {
+  it('beide Achsen sind nie gleichzeitig grün oder gelb', () => {
+    for (let t = 0; t < CYCLE * 2; t += 0.25) {
+      const x = signalState(t, 'x'), z = signalState(t, 'z');
+      expect(x === 'red' || z === 'red').toBe(true);
+    }
+  });
+
+  it('jede Achse durchläuft grün, gelb, rot und hat Rot-Rot-Pausen', () => {
+    const seen = new Set<string>();
+    let bothRed = false;
+    for (let t = 0; t < CYCLE; t += 0.25) {
+      seen.add(signalState(t, 'z'));
+      if (signalState(t, 'x') === 'red' && signalState(t, 'z') === 'red') bothRed = true;
+    }
+    expect([...seen].sort()).toEqual(['green', 'red', 'yellow']);
+    expect(bothRed).toBe(true);
+  });
+
+  it('wiederholt sich periodisch', () => {
+    expect(signalState(3, 'z')).toBe(signalState(3 + CYCLE, 'z'));
+    expect(signalState(-5, 'x')).toBe(signalState(CYCLE - 5, 'x'));
+  });
+});
+
+describe('KI an Ampeln', () => {
+  const setup = () => {
+    const c = intersectionCenter(0, 0);
+    const d = { dx: 0, dz: 1 };
+    const o = laneOffset(d);
+    const v = new Vehicle(VEHICLE_SPECS.sedan, c.x + o.x, c.z - 100, 0);
+    const ai = new TrafficAI(v, c, d, 14);
+    return { c, v, ai };
+  };
+
+  it('hält bei Rot vor der Kreuzung an', () => {
+    const { c, v, ai } = setup();
+    const redForZ = 20; // z-Achse: rot
+    expect(signalState(redForZ, 'z')).toBe('red');
+    for (let i = 0; i < 14 * 30; i++) ai.step(1 / 30, null, [], [], redForZ);
+    expect(v.speed).toBeLessThan(0.5);
+    expect(v.z).toBeLessThan(c.z - 8); // noch vor der Kreuzung
+    expect(v.z).toBeGreaterThan(c.z - 13); // aber nah an der Haltelinie
+  });
+
+  it('fährt bei Grün durch', () => {
+    const { c, v, ai } = setup();
+    const greenForZ = 2;
+    expect(signalState(greenForZ, 'z')).toBe('green');
+    // 30 s: genug Zeit auch für zufälliges, langsames Abbiegen
+    for (let i = 0; i < 30 * 30; i++) ai.step(1 / 30, null, [], [], greenForZ);
+    expect(Math.hypot(v.x - c.x, v.z - c.z)).toBeGreaterThan(8); // Kreuzung verlassen
+    expect(v.z).toBeGreaterThan(c.z - 6); // und tatsächlich hindurchgefahren (nicht vor der Haltelinie)
+  });
+
+  it('fährt an, sobald die Ampel grün wird', () => {
+    const { c, v, ai } = setup();
+    for (let i = 0; i < 14 * 30; i++) ai.step(1 / 30, null, [], [], 20);
+    expect(v.speed).toBeLessThan(0.5);
+    for (let i = 0; i < 15 * 30; i++) ai.step(1 / 30, null, [], [], 2);
+    expect(v.z).toBeGreaterThan(c.z - 8); // hat die Haltelinie überquert
+  });
+});
+
+describe('Stadtobjekte', () => {
+  it('Ampelmasten stehen auf Gehwegen, nicht auf der Fahrbahn', () => {
+    for (const s of generateChunk(0, 0).signals) {
+      expect(isOnBlock(s.x, s.z)).toBe(true);
+    }
+  });
+
+  it('jede Kreuzung hat vier Ampelmasten', () => {
+    expect(generateChunk(2, 1).signals.length).toBe(4 * 16);
+  });
+
+  it('Markisen ragen auf den Gehweg, nicht auf die Fahrbahn', () => {
+    for (const cx of [0, 1, -1]) {
+      for (const a of generateChunk(cx, 0).awnings) {
+        for (const sx of [-1, 1]) for (const sz of [-1, 1]) {
+          expect(isOnBlock(a.x + (sx * a.w) / 2 * 0.99, a.z + (sz * a.d) / 2 * 0.99)).toBe(true);
+        }
+      }
+    }
+  });
+
+  it('Stufentürme liegen innerhalb des Gebäudegrundrisses', () => {
+    const ch = generateChunk(3, 3);
+    expect(ch.towers.length).toBeGreaterThan(0);
+    for (const t of ch.towers) {
+      const b = ch.buildings.find((b) => b.x === t.x && b.z === t.z)!;
+      expect(t.w).toBeLessThan(b.w);
+      expect(t.d).toBeLessThan(b.d);
+      expect(t.y).toBeCloseTo(0.25 + b.h);
+    }
+  });
+
+  it('Konstanten passen zusammen', () => {
+    expect(CELL).toBe(BLOCK + ROAD);
+  });
+});

@@ -6,6 +6,7 @@ import { createHuman } from './npc/human';
 import { PedestrianManager } from './npc/pedestrians';
 import { TrafficManager } from './traffic/trafficManager';
 import { patchAsphaltMaterial } from './render/materials';
+import { signalState } from './traffic/signals';
 import { Clouds, HORIZON_COLOR, createSky } from './render/sky';
 
 // Start mitten auf einer Kreuzung
@@ -220,6 +221,7 @@ function update(dt: number) {
   const obstacles = pedestrians.positions();
   if (!driving) obstacles.push({ x: player.position.x, z: player.position.z });
   traffic.update(dt, player.position.x, player.position.z, city, obstacles);
+  city.setSignalStates(signalState(traffic.time, 'x'), signalState(traffic.time, 'z'));
   pedestrians.update(dt, player.position.x, player.position.z, vehicles);
   // Verlassene, weit entfernte Fahrzeuge aufräumen
   for (let i = vehicles.length - 1; i >= 0; i--) {

@@ -13,17 +13,26 @@ export interface BlockInfo { x: number; z: number; park: boolean }
 export interface ChunkData {
   cx: number; cz: number;
   buildings: Box[];
+  /** Oberstufen von Hochhäusern (Rücksprung); y = Unterkante. Keine eigene Kollision nötig (liegt im Grundriss). */
+  towers: (Box & { y: number })[];
   blocks: BlockInfo[];
   lamps: { x: number; z: number }[];
-  trees: { x: number; z: number; s: number }[];
+  /** kind 0 = Nadelbaum, 1 = Laubbaum */
+  trees: { x: number; z: number; s: number; kind: 0 | 1 }[];
   dashes: { x: number; z: number; alongX: boolean }[];
-  /** Dachaufbauten (Klimaanlagen, Treppenhäuser); y = Oberkante des Gebäudes. */
+  /** Dachaufbauten (Klimaanlagen, Treppenhäuser); y = Unterkante. */
   roofs: { x: number; z: number; w: number; d: number; h: number; y: number }[];
   /** Zebrastreifen-Balken; alongX = Balken ist 3 m lang in z-Richtung, schmal in x. */
   crosswalks: { x: number; z: number; alongX: boolean }[];
+  /** Markisen über Schaufenstern. */
+  awnings: { x: number; z: number; w: number; d: number; y: number; color: number }[];
+  /** Ampelmasten: Position und Fahrtrichtung (dx,dz), für die der Mast gilt. */
+  signals: { x: number; z: number; dx: number; dz: number }[];
 }
 
 const PALETTE = [0xc9c3b8, 0xa9b4c2, 0xb8a99a, 0x9fa8a0, 0xd2c6a5, 0x8e99a8, 0xbfa5a0, 0xe0dcd2];
+const AWNING_COLORS = [0xc03a2b, 0x2b6cb0, 0x2f855a, 0xd69e2e, 0x6b46c1, 0xdd6b20];
+const DIRS4: [number, number][] = [[1, 0], [-1, 0], [0, 1], [0, -1]];
 
 export const mod = (a: number, n: number) => ((a % n) + n) % n;
 
@@ -42,7 +51,10 @@ function density(i: number, j: number): number {
 }
 
 export function generateChunk(cx: number, cz: number): ChunkData {
-  const data: ChunkData = { cx, cz, buildings: [], blocks: [], lamps: [], trees: [], dashes: [], roofs: [], crosswalks: [] };
+  const data: ChunkData = {
+    cx, cz, buildings: [], towers: [], blocks: [], lamps: [], trees: [], dashes: [], roofs: [],
+    crosswalks: [], awnings: [], signals: [],
+  };
   const rng = makeRng(hashCoords(cx, cz));
   const lot = BLOCK / 2;
 
@@ -68,9 +80,19 @@ export function generateChunk(cx: number, cz: number): ChunkData {
         data.lamps.push({ x: lx, z: lz });
       }
 
+      // Ampelmasten an der Kreuzung oberhalb/rechts dieses Blocks: rechts neben der Anfahrspur, vor der Kreuzung
+      const cxc = bx + BLOCK + ROAD / 2, czc = bz + BLOCK + ROAD / 2;
+      for (const [dx, dz] of DIRS4) {
+        // Rechtsvektor der Fahrtrichtung: (-dz, dx)
+        data.signals.push({ x: cxc - dx * 9.5 + -dz * 7.5, z: czc - dz * 9.5 + dx * 7.5, dx, dz });
+      }
+
       if (park) {
         for (let t = 0; t < 8; t++) {
-          data.trees.push({ x: bx + 5 + rng() * (BLOCK - 10), z: bz + 5 + rng() * (BLOCK - 10), s: 0.8 + rng() * 0.8 });
+          data.trees.push({
+            x: bx + 5 + rng() * (BLOCK - 10), z: bz + 5 + rng() * (BLOCK - 10),
+            s: 0.8 + rng() * 0.8, kind: rng() < 0.45 ? 1 : 0,
+          });
         }
         continue;
       }
@@ -83,13 +105,34 @@ export function generateChunk(cx: number, cz: number): ChunkData {
           const d = lot - inset * 2 - rng() * 3;
           const h = 6 + Math.pow(rng(), 1.8) * (14 + dens * 60);
           const bxc = bx + lx * lot + lot / 2, bzc = bz + lz * lot + lot / 2;
-          data.buildings.push({ x: bxc, z: bzc, w, d, h, color: PALETTE[Math.floor(rng() * PALETTE.length)] });
+          const color = PALETTE[Math.floor(rng() * PALETTE.length)];
+          data.buildings.push({ x: bxc, z: bzc, w, d, h, color });
+
+          // Stufenturm: hohe Gebäude bekommen einen schmaleren Oberbau
+          let topY = SIDEWALK_H + h, topW = w, topD = d, topX = bxc, topZ = bzc;
+          if (h > 26 && rng() < 0.7) {
+            const tw = w * (0.55 + rng() * 0.2), td = d * (0.55 + rng() * 0.2), th = h * (0.2 + rng() * 0.25);
+            data.towers.push({ x: bxc, z: bzc, w: tw, d: td, h: th, y: topY, color });
+            topY += th; topW = tw; topD = td;
+          }
+
           if (rng() < 0.55) {
-            const rw = w * (0.25 + rng() * 0.3), rd = d * (0.25 + rng() * 0.3);
+            const rw = topW * (0.25 + rng() * 0.3), rd = topD * (0.25 + rng() * 0.3);
             data.roofs.push({
-              x: bxc + (rng() - 0.5) * (w - rw) * 0.8, z: bzc + (rng() - 0.5) * (d - rd) * 0.8,
-              w: rw, d: rd, h: 1.2 + rng() * 2.2, y: SIDEWALK_H + h,
+              x: topX + (rng() - 0.5) * (topW - rw) * 0.8, z: topZ + (rng() - 0.5) * (topD - rd) * 0.8,
+              w: rw, d: rd, h: 1.2 + rng() * 2.2, y: topY,
             });
+          }
+
+          // Markise über den Schaufenstern einer zufälligen Fassade
+          if (rng() < 0.45) {
+            const face = Math.floor(rng() * 4);
+            const color2 = AWNING_COLORS[Math.floor(rng() * AWNING_COLORS.length)];
+            const y = SIDEWALK_H + 3.4;
+            if (face === 0) data.awnings.push({ x: bxc + w / 2 + 0.6, z: bzc, w: 1.2, d: d * 0.75, y, color: color2 });
+            else if (face === 1) data.awnings.push({ x: bxc - w / 2 - 0.6, z: bzc, w: 1.2, d: d * 0.75, y, color: color2 });
+            else if (face === 2) data.awnings.push({ x: bxc, z: bzc + d / 2 + 0.6, w: w * 0.75, d: 1.2, y, color: color2 });
+            else data.awnings.push({ x: bxc, z: bzc - d / 2 - 0.6, w: w * 0.75, d: 1.2, y, color: color2 });
           }
         }
       }

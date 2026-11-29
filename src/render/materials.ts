@@ -66,7 +66,8 @@ export function patchBuildingMaterial(mat: THREE.MeshLambertMaterial) {
         float d = length(cameraPosition - vWPos);
         float fade = smoothstep(100.0, 240.0, d);
         float cover = mix(win, 0.3, fade);
-        vec3 wall = diffuseColor.rgb * (shop ? 0.82 : 1.0);
+        // Verlauf: unten dunkler (Schmutz, Verschattung zwischen Häusern), oben heller
+        vec3 wall = diffuseColor.rgb * (shop ? 0.82 : 1.0) * mix(0.78, 1.0, smoothstep(0.0, 16.0, y));
         diffuseColor.rgb = mix(wall, mix(glass, vec3(0.45, 0.52, 0.6), fade), cover * 0.92);
       }
     }

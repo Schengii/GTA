@@ -1,11 +1,14 @@
 import * as THREE from 'three';
 import { BLOCK, CHUNK_SIZE, SIDEWALK_H, generateChunk, type Box, type ChunkData } from './city';
 import { patchBuildingMaterial, patchGrassMaterial, patchSidewalkMaterial } from '../render/materials';
+import type { Axis, Light } from '../traffic/signals';
 
 const unitBox = new THREE.BoxGeometry(1, 1, 1).translate(0, 0.5, 0);
 const pole = new THREE.CylinderGeometry(0.08, 0.1, 6, 6).translate(0, 3, 0);
 const trunk = new THREE.CylinderGeometry(0.2, 0.25, 2, 6).translate(0, 1, 0);
 const crown = new THREE.ConeGeometry(1.5, 4, 7).translate(0, 4, 0);
+const roundCrown = new THREE.IcosahedronGeometry(1.7, 0).translate(0, 3.4, 0);
+const mast = new THREE.CylinderGeometry(0.07, 0.09, 4.6, 6).translate(0, 2.3, 0);
 
 const buildingMat = patchBuildingMaterial(new THREE.MeshLambertMaterial());
 const sidewalkMat = patchSidewalkMaterial(new THREE.MeshLambertMaterial({ color: 0xa4a49f }));
@@ -17,8 +20,20 @@ const poleMat = new THREE.MeshLambertMaterial({ color: 0x444a50 });
 const lampMat = new THREE.MeshBasicMaterial({ color: 0xfff1b0 });
 const trunkMat = new THREE.MeshLambertMaterial({ color: 0x6b4a2f });
 const crownMat = new THREE.MeshLambertMaterial({ color: 0x2f6b3a });
+const roundCrownMat = new THREE.MeshLambertMaterial({ color: 0x4a8f3c });
+const awningMat = new THREE.MeshLambertMaterial();
+const housingMat = new THREE.MeshLambertMaterial({ color: 0x1c1f23 });
+const lensMat = new THREE.MeshBasicMaterial();
 
-interface LoadedChunk { group: THREE.Group; boxes: Box[]; meshes: THREE.InstancedMesh[] }
+export const LIGHT_COLORS: Record<Light, number> = { green: 0x28e060, yellow: 0xffc820, red: 0xff2a1a };
+
+interface LoadedChunk {
+  group: THREE.Group;
+  boxes: Box[];
+  meshes: THREE.InstancedMesh[];
+  lens: THREE.InstancedMesh;
+  lensAxes: Axis[];
+}
 
 function instanced(geo: THREE.BufferGeometry, mat: THREE.Material, count: number, shadow = false) {
   const m = new THREE.InstancedMesh(geo, mat, count);
@@ -35,14 +50,50 @@ function buildChunk(data: ChunkData): LoadedChunk {
   const col = new THREE.Color();
   const add = (m: THREE.InstancedMesh) => { meshes.push(m); group.add(m); };
 
-  // Gebäude
-  const bm = instanced(unitBox, buildingMat, data.buildings.length, true);
+  // Gebäude und Stufentürme (gleiches Material, gemeinsames Fensterraster in Weltkoordinaten)
+  const bm = instanced(unitBox, buildingMat, data.buildings.length + data.towers.length, true);
   data.buildings.forEach((b, i) => {
     mtx.compose(new THREE.Vector3(b.x, SIDEWALK_H, b.z), q, new THREE.Vector3(b.w, b.h, b.d));
     bm.setMatrixAt(i, mtx);
     bm.setColorAt(i, col.setHex(b.color));
   });
+  data.towers.forEach((t, k) => {
+    const i = data.buildings.length + k;
+    mtx.compose(new THREE.Vector3(t.x, t.y, t.z), q, new THREE.Vector3(t.w, t.h, t.d));
+    bm.setMatrixAt(i, mtx);
+    bm.setColorAt(i, col.setHex(t.color).multiplyScalar(0.92));
+  });
   add(bm);
+
+  // Markisen
+  const am = instanced(unitBox, awningMat, data.awnings.length, true);
+  data.awnings.forEach((a, i) => {
+    mtx.compose(new THREE.Vector3(a.x, a.y, a.z), q, new THREE.Vector3(a.w, 0.18, a.d));
+    am.setMatrixAt(i, mtx);
+    am.setColorAt(i, col.setHex(a.color));
+  });
+  add(am);
+
+  // Ampeln: Mast, Gehäuse, farbige Linse (Farbe wird je Phase gesetzt)
+  const sp = instanced(mast, poleMat, data.signals.length, true);
+  const sh = instanced(unitBox, housingMat, data.signals.length, true);
+  const lens = instanced(unitBox, lensMat, data.signals.length);
+  const lensAxes: Axis[] = [];
+  const yAxis = new THREE.Vector3(0, 1, 0);
+  data.signals.forEach((s, i) => {
+    // Gehäuse zeigt dem herannahenden Fahrer entgegen (Richtung -d)
+    q.setFromAxisAngle(yAxis, Math.atan2(-s.dx, -s.dz));
+    mtx.compose(new THREE.Vector3(s.x, SIDEWALK_H, s.z), new THREE.Quaternion(), new THREE.Vector3(1, 1, 1));
+    sp.setMatrixAt(i, mtx);
+    mtx.compose(new THREE.Vector3(s.x - s.dx * 0.05, SIDEWALK_H + 3.7, s.z - s.dz * 0.05), q, new THREE.Vector3(0.42, 1.0, 0.34));
+    sh.setMatrixAt(i, mtx);
+    mtx.compose(new THREE.Vector3(s.x - s.dx * 0.24, SIDEWALK_H + 4.1, s.z - s.dz * 0.24), q, new THREE.Vector3(0.26, 0.26, 0.05));
+    lens.setMatrixAt(i, mtx);
+    lens.setColorAt(i, col.setHex(0xff2a1a));
+    lensAxes.push(s.dz !== 0 ? 'z' : 'x');
+  });
+  q.identity();
+  add(sp); add(sh); add(lens);
 
   // Dachaufbauten
   const rm = instanced(unitBox, roofMat, data.roofs.length, true);
@@ -92,25 +143,51 @@ function buildChunk(data: ChunkData): LoadedChunk {
 
   // Bäume
   if (data.trees.length) {
+    const pines = data.trees.filter((t) => t.kind === 0);
+    const rounds = data.trees.filter((t) => t.kind === 1);
     const tt = instanced(trunk, trunkMat, data.trees.length, true);
-    const tc = instanced(crown, crownMat, data.trees.length, true);
+    const tc = instanced(crown, crownMat, Math.max(1, pines.length), true);
+    const tr = instanced(roundCrown, roundCrownMat, Math.max(1, rounds.length), true);
+    tc.count = pines.length; tr.count = rounds.length;
     data.trees.forEach((t, i) => {
       mtx.compose(new THREE.Vector3(t.x, SIDEWALK_H, t.z), q, new THREE.Vector3(t.s, t.s, t.s));
       tt.setMatrixAt(i, mtx);
+    });
+    pines.forEach((t, i) => {
+      mtx.compose(new THREE.Vector3(t.x, SIDEWALK_H, t.z), q, new THREE.Vector3(t.s, t.s, t.s));
       tc.setMatrixAt(i, mtx);
     });
-    add(tt); add(tc);
+    rounds.forEach((t, i) => {
+      mtx.compose(new THREE.Vector3(t.x, SIDEWALK_H, t.z), q, new THREE.Vector3(t.s, t.s, t.s));
+      tr.setMatrixAt(i, mtx);
+    });
+    add(tt); add(tc); add(tr);
   }
 
-  return { group, boxes: data.buildings, meshes };
+  return { group, boxes: data.buildings, meshes, lens, lensAxes };
 }
 
 /** Lädt Chunks rund um den Spieler und entlädt entfernte. */
 export class ChunkManager {
   private chunks = new Map<string, LoadedChunk>();
+  private lightX: Light = 'red';
+  private lightZ: Light = 'green';
   constructor(private scene: THREE.Scene, private radius = 1) {}
 
   get loadedCount() { return this.chunks.size; }
+
+  private colorLenses(c: LoadedChunk) {
+    const col = new THREE.Color();
+    c.lensAxes.forEach((ax, i) => c.lens.setColorAt(i, col.setHex(LIGHT_COLORS[ax === 'x' ? this.lightX : this.lightZ])));
+    if (c.lens.instanceColor) c.lens.instanceColor.needsUpdate = true;
+  }
+
+  /** Setzt die aktuellen Ampelfarben je Fahrtachse und färbt alle geladenen Signalköpfe um. */
+  setSignalStates(x: Light, z: Light) {
+    if (x === this.lightX && z === this.lightZ) return;
+    this.lightX = x; this.lightZ = z;
+    for (const c of this.chunks.values()) this.colorLenses(c);
+  }
 
   update(px: number, pz: number, maxBuildsPerFrame = 3) {
     const ccx = Math.floor(px / CHUNK_SIZE);
@@ -132,6 +209,7 @@ export class ChunkManager {
     }
     todo.slice(0, maxBuildsPerFrame).forEach(([cx, cz]) => {
       const c = buildChunk(generateChunk(cx, cz));
+      this.colorLenses(c);
       this.scene.add(c.group);
       this.chunks.set(cx + ',' + cz, c);
     });

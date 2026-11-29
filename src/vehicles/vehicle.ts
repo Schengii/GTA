@@ -34,6 +34,10 @@ const wheelMat = new THREE.MeshLambertMaterial({ color: 0x151515 });
 const glassMat = new THREE.MeshLambertMaterial({ color: 0x1d2733 });
 const headMat = new THREE.MeshBasicMaterial({ color: 0xfff3c0 });
 const tailMat = new THREE.MeshBasicMaterial({ color: 0xd01818 });
+const trimMat = new THREE.MeshLambertMaterial({ color: 0x23262b });
+const plateMat = new THREE.MeshLambertMaterial({ color: 0xf1f1ea });
+const hubMat = new THREE.MeshLambertMaterial({ color: 0xb9bec4 });
+const hubGeo = new THREE.CylinderGeometry(0.19, 0.19, 0.04, 10).rotateZ(Math.PI / 2);
 
 function box(w: number, h: number, d: number, mat: THREE.Material, x: number, y: number, z: number, shadow = true) {
   const m = new THREE.Mesh(bodyGeo, mat);
@@ -71,7 +75,16 @@ export class Vehicle {
     for (const sx of [-1, 1]) {
       this.group.add(box(0.3, 0.14, 0.05, headMat, sx * W * 0.32, bodyY + 0.05, L / 2, false));
       this.group.add(box(0.3, 0.14, 0.05, tailMat, sx * W * 0.32, bodyY + 0.05, -L / 2, false));
+      if (spec.glass) { // Außenspiegel an der Windschutzscheibe
+        this.group.add(box(0.14, 0.1, 0.22, bodyMat, sx * (W / 2 + 0.1), cabY - spec.cabinH / 2 + 0.08, L * spec.cabinZ + (L * spec.cabinLen) / 2 - 0.1, false));
+      }
     }
+    // Stoßstangen, Kühlergrill, Kennzeichen
+    this.group.add(box(W * 1.02, 0.16, 0.14, trimMat, 0, 0.5, L / 2 + 0.02, false));
+    this.group.add(box(W * 1.02, 0.16, 0.14, trimMat, 0, 0.5, -L / 2 - 0.02, false));
+    this.group.add(box(W * 0.45, 0.14, 0.05, trimMat, 0, bodyY + 0.08, L / 2 + 0.01, false));
+    this.group.add(box(0.5, 0.12, 0.03, plateMat, 0, 0.5, L / 2 + 0.1, false));
+    this.group.add(box(0.5, 0.12, 0.03, plateMat, 0, 0.5, -L / 2 - 0.1, false));
     for (const sz of [1, -1]) {
       for (const sx of [-1, 1]) {
         const pivot = new THREE.Group();
@@ -79,6 +92,9 @@ export class Vehicle {
         const wheel = new THREE.Mesh(wheelGeo, wheelMat);
         wheel.castShadow = true;
         pivot.add(wheel);
+        const hub = new THREE.Mesh(hubGeo, hubMat);
+        hub.position.x = sx * 0.14;
+        wheel.add(hub);
         this.group.add(pivot);
         this.spinners.push(wheel);
         if (sz === 1) this.frontPivots.push(pivot);
