@@ -852,10 +852,14 @@ function aimAssist(fx: number, fz: number, ox: number, oy: number, oz: number, c
 }
 
 /** Schuss mit der gewählten Waffe: bei Schrot mehrere Kugeln, jede mit eigener Streuung (Kegel). */
+/** Schussrichtung aus dem Auto relativ zur Fahrtrichtung: 0 = vorn, -1 = links (Z), 1 = rechts (C). */
+let carFireSide = 0;
 function fireWeapon(id: WeaponId, spec: WeaponSpec) {
-  // Aus dem Auto: Schuss über die Motorhaube in Fahrtrichtung, größerer Zielassistent
-  const fx = driving ? Math.sin(driving.heading) : Math.sin(player.rotation.y), fz = driving ? Math.cos(driving.heading) : Math.cos(player.rotation.y);
-  const off = driving ? driving.spec.length / 2 + 0.5 : 0.7;
+  // Aus dem Auto: Schuss in Fahrtrichtung oder seitlich aus dem Fenster, größerer Zielassistent
+  const hs = driving ? Math.sin(driving.heading) : 0, hc = driving ? Math.cos(driving.heading) : 0;
+  const fx = driving ? (carFireSide === 0 ? hs : -carFireSide * hc) : Math.sin(player.rotation.y);
+  const fz = driving ? (carFireSide === 0 ? hc : carFireSide * hs) : Math.cos(player.rotation.y);
+  const off = driving ? (carFireSide === 0 ? driving.spec.length / 2 : driving.spec.width / 2) + 0.5 : 0.7;
   const bx0 = driving ? driving.x : player.position.x, bz0 = driving ? driving.z : player.position.z;
   const mx = bx0 + fx * off, my = (driving ? driving.group.position.y + 1.2 : player.position.y + 1.35), mz = bz0 + fz * off;
   const assist = aimAssist(fx, fz, mx, my, mz, driving ? 0.35 : 0.16);
@@ -1244,7 +1248,8 @@ function updateGameplay(dt: number) {
   reticleEl.style.display = aiming() ? 'block' : 'none';
   combatTime += dt;
   loadout.update(dt);
-  const carGun = !!driving && !interior && keys.has('KeyG') && (loadout.current === 'pistol' || loadout.current === 'smg');
+  carFireSide = keys.has('KeyZ') ? -1 : keys.has('KeyC') ? 1 : 0;
+  const carGun = !!driving && !interior && (keys.has('KeyG') || carFireSide !== 0) && (loadout.current === 'pistol' || loadout.current === 'smg');
   if (carGun || (!driving && !interior && keys.has('KeyG'))) {
     const shot = loadout.trigger(stats.rapid);
     if (shot && 'empty' in shot) { if (pressed.has('KeyG')) sfx.click(); }
