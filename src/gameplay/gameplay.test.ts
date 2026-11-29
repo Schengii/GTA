@@ -102,3 +102,24 @@ describe('Wetter', () => {
     expect(w.rain).toBeLessThan(0.1);
   });
 });
+
+import { STATIONS, midiToFreq, stepAt } from '../audio/radio';
+describe('Radio', () => {
+  it('Frequenzen und Muster', () => {
+    expect(midiToFreq(69)).toBeCloseTo(440);
+    expect(midiToFreq(57)).toBeCloseTo(220);
+  });
+  it('jeder Sender liefert Töne in hörbarem Bereich und hat Rhythmus', () => {
+    for (const st of STATIONS) {
+      let notes = 0, kicks = 0;
+      for (let n = 0; n < 32; n++) {
+        const s = stepAt(st, n);
+        for (const m of [s.bass, s.lead]) if (m !== null) { notes++; expect(midiToFreq(m)).toBeGreaterThan(30); expect(midiToFreq(m)).toBeLessThan(4000); }
+        if (s.kick) kicks++;
+      }
+      expect(notes).toBeGreaterThan(10);
+      expect(kicks).toBeGreaterThan(4);
+      expect(stepAt(st, 16)).toEqual(stepAt(st, 0));
+    }
+  });
+});

@@ -9,6 +9,7 @@ import { patchAsphaltMaterial } from './render/materials';
 import { signalState } from './traffic/signals';
 import { PlayerStats } from './gameplay/health';
 import { Wanted } from './gameplay/wanted';
+import { Radio } from './audio/radio';
 import { Rain, Weather, overcast } from './render/weather';
 import { MissionManager } from './gameplay/missions';
 import { PoliceManager } from './npc/police';
@@ -111,6 +112,8 @@ const moneyEl = document.getElementById('money')!;
 const hpEl = document.getElementById('hp')!;
 const bannerEl = document.getElementById('banner')!;
 const missionEl = document.getElementById('mission')!;
+const radioEl = document.getElementById('radio')!;
+const radio = new Radio();
 function banner(text: string) { bannerEl.textContent = text; bannerEl.style.opacity = '1'; bannerT = 2.5; }
 
 // Verbrechen: Fußgänger überfahren
@@ -127,6 +130,8 @@ addEventListener('keydown', (e) => {
   if (e.code === 'Space') e.preventDefault();
 });
 addEventListener('keyup', (e) => keys.delete(e.code));
+// Radio direkt im Tastendruck schalten (Browser erlauben Audio nur nach einer Nutzeraktion)
+addEventListener('keydown', (e) => { if (e.code === 'KeyQ' && !e.repeat && driving) { radio.next(); radioEl.textContent = radio.stationName; } });
 addEventListener('blur', () => keys.clear());
 let yaw = 0, pitch = 0.35, dragging = false;
 addEventListener('mousedown', () => (dragging = true));
@@ -377,6 +382,8 @@ function update(dt: number) {
   }
 
   updateGameplay(dt);
+  radio.setActive(!!driving);
+  radioEl.style.opacity = driving ? '1' : '0';
   speedEl.textContent = driving ? `${Math.round(Math.abs(driving.forwardSpeed) * 3.6)} km/h` : '';
   city.update(player.position.x, player.position.z);
   ground.position.set(player.position.x, 0, player.position.z);
@@ -397,7 +404,7 @@ function update(dt: number) {
 }
 
 if (import.meta.env.DEV) {
-  (window as unknown as Record<string, unknown>).__game = { weather, missions, setTime: (t: number) => { timeOfDay = t; }, stats, wanted, police, player, vehicles, traffic, pedestrians, city, scene, renderer, step: update, getDriving: () => driving };
+  (window as unknown as Record<string, unknown>).__game = { radio, weather, missions, setTime: (t: number) => { timeOfDay = t; }, stats, wanted, police, player, vehicles, traffic, pedestrians, city, scene, renderer, step: update, getDriving: () => driving };
 }
 
 renderer.setAnimationLoop(() => {
