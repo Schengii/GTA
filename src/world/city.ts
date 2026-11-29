@@ -43,6 +43,8 @@ export interface ChunkData {
   signals: { x: number; z: number; dx: number; dz: number }[];
   /** Straßenmöbel als Quader (Fahrbahnrand, Haltestellen, Hydranten, Mülleimer, Bänke); y = Unterkante. */
   props: Prop[];
+  /** Selbstleuchtende Quader (Tunnelbeleuchtung). */
+  glows: Prop[];
   /** Bushaltestellen: Haltepunkt der Busmitte auf der rechten Spur und Fahrtrichtung. */
   busStops: { x: number; z: number; dx: number; dz: number }[];
   /** Runde Hindernisse (Laternen, Ampelmasten, Baumstämme, Hydranten, Mülleimer, Haltestellenpfosten): Kreis r, Höhe h über dem Gehweg. */
@@ -143,7 +145,7 @@ function addConstructionSite(data: ChunkData, cx: number, cz: number, size: numb
 export function generateChunk(cx: number, cz: number): ChunkData {
   const data: ChunkData = {
     cx, cz, kind: 'city', buildings: [], towers: [], blocks: [], lamps: [], trees: [], dashes: [], roofs: [],
-    crosswalks: [], awnings: [], signals: [], trims: [], gables: [], antennas: [], shops: [], props: [], busStops: [], colliders: [], labels: [],
+    crosswalks: [], awnings: [], signals: [], trims: [], gables: [], antennas: [], shops: [], props: [], glows: [], busStops: [], colliders: [], labels: [],
   };
   if (!isCityChunk(cx, cz)) { data.kind = 'wild'; fillWild(data, cx, cz); return data; }
   const rng = makeRng(hashCoords(cx, cz));

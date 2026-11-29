@@ -47,6 +47,7 @@ const trunkMat = new THREE.MeshLambertMaterial({ color: 0x6b4a2f });
 const crownMat = new THREE.MeshLambertMaterial({ color: 0x2f6b3a });
 const roundCrownMat = new THREE.MeshLambertMaterial({ color: 0x4a8f3c });
 const propMat = new THREE.MeshLambertMaterial();
+const glowMat = new THREE.MeshBasicMaterial();
 /** Pseudozufall 0..1 aus der Position, damit Bäume je Instanz leicht unterschiedlich getönt sind. */
 const hash01 = (x: number, z: number) => { const h = Math.sin(x * 12.9898 + z * 78.233) * 43758.5453; return h - Math.floor(h); };
 const awningMat = new THREE.MeshLambertMaterial();
@@ -311,6 +312,12 @@ function buildChunk(data: ChunkData): LoadedChunk {
     pm2.setColorAt(i, col.setHex(p.color));
   });
   add(pm2);
+
+  if (data.glows.length) {
+    const gm2 = instanced(unitBox, glowMat, data.glows.length);
+    data.glows.forEach((p, i) => { mtx.compose(new THREE.Vector3(p.x, p.y, p.z), q, new THREE.Vector3(p.w, p.h, p.d)); gm2.setMatrixAt(i, mtx); gm2.setColorAt(i, col.setHex(p.color)); });
+    add(gm2);
+  }
 
   // Straßenschilder, Hausnummern, Plakate
   if (data.labels.length) for (const m of buildLabelMeshes(data.labels)) add(m);

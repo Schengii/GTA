@@ -68,6 +68,8 @@ export interface MenuHandlers {
   onMainMenu(): void;
   onRespawn(): void;
   onStats(): void;
+  onTravel(): void;
+  onTravelTo(i: number): void;
 }
 
 const esc = (s: string) => s.replace(/[&<>]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;' }[c] as string));
@@ -86,6 +88,7 @@ export class Menus {
     document.body.appendChild(this.el);
     this.el.addEventListener('click', (e) => {
       const b = (e.target as HTMLElement).closest('button[data-act]') as HTMLElement | null;
+      if (b && b.dataset.act === 'travelto') { this.h.onTravelTo(Number(b.dataset.i)); return; }
       if (b) this.act(b.dataset.act!);
     });
   }
@@ -103,6 +106,7 @@ export class Menus {
       case 'main': this.h.onMainMenu(); break;
       case 'respawn': this.h.onRespawn(); break;
       case 'stats': this.h.onStats(); break;
+      case 'travel': this.h.onTravel(); break;
       case 'statsback': { const b = this.statsBack; this.statsBack = null; b?.(); break; }
       case 'tnext': this.nextTutorialPage(); break;
       case 'tskip': this.finishTutorial(); break;
@@ -143,6 +147,7 @@ export class Menus {
       <div class="m-title small">Pause</div>
       <button class="primary" data-act="resume">Weiter</button>
       <button data-act="map">Karte</button>
+      <button data-act="travel">Schnellreise</button>
       <button data-act="stats">Statistik</button>
       <button data-act="tutorial">Anleitung</button>
       <button data-act="save">Speichern</button>
@@ -160,6 +165,17 @@ export class Menus {
       <button class="primary" data-act="statsback">Zurück</button>
       <div class="m-hint">Enter oder Esc: zurück</div>`);
     this.setKeys((e) => { if (e.code === 'Enter' || e.code === 'Space' || e.code === 'Escape') { e.preventDefault(); e.stopPropagation(); this.act('statsback'); } });
+  }
+
+  /** Schnellreise-Auswahl; `back` führt ins Pausenmenü zurück. */
+  showTravel(names: string[], back: () => void) {
+    this.statsBack = back;
+    this.render('m-pause', `
+      <div class="m-title small">Schnellreise</div>
+      ${names.map((n, i) => `<button ${i === 0 ? 'class="primary"' : ''} data-act="travelto" data-i="${i}">${esc(n)}</button>`).join('')}
+      <button data-act="statsback">Zurück</button>
+      <div class="m-hint">Esc: zurück</div>`);
+    this.setKeys((e) => { if (e.code === 'Escape') { e.preventDefault(); e.stopPropagation(); this.act('statsback'); } });
   }
 
   showDeath(title: string, loss: number) {

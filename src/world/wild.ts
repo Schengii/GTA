@@ -132,17 +132,18 @@ export function fillWild(data: ChunkData, cx: number, cz: number) {
 
   // Tunnel durch den Bergrücken (Nord-Süd-Landstraße)
   if (TUNNEL_X >= x0 && TUNNEL_X < x0 + CHUNK_SIZE && TUNNEL_Z >= z0 && TUNNEL_Z < z0 + CHUNK_SIZE) {
-    const X = TUNNEL_X, seg = 10, HI = TUNNEL_HEIGHT;
+    const X = TUNNEL_X, seg = 2.5, HI = TUNNEL_HEIGHT; // kurze Abschnitte, damit die Stufen im Gefälle (2 %) unmerklich bleiben
     for (let zs = TUNNEL_Z - TUNNEL_HALF + seg / 2; zs < TUNNEL_Z + TUNNEL_HALF; zs += seg) {
-      const fl = tunnelFloorAt(X, zs) ?? 0;
-      P(X, fl - 0.3, zs, 2 * TUNNEL_INNER + 3, 0.3, seg + 0.4, 0x2b2d31);
-      P(X, fl, zs, 0.22, 0.02, 3, 0xe0d8a0);
+      const fl = tunnelFloorAt(X, zs) ?? 0, n = Math.round((zs - TUNNEL_Z) / seg);
+      P(X, fl - 0.3, zs, 2 * TUNNEL_INNER + 3, 0.3, seg + 0.3, 0x4a4d52);
+      if (n % 4 === 0) P(X, fl, zs, 0.22, 0.02, 3.4, 0xe0d8a0);
       for (const sgn of [-1, 1]) {
-        P(X + sgn * (TUNNEL_INNER + 0.6), fl - 0.5, zs, 1.2, HI + 0.9, seg + 0.4, 0x9a9a96);
-        for (let k = -seg / 2; k < seg / 2; k += 2) data.colliders.push({ x: X + sgn * (TUNNEL_INNER + 0.9), z: zs + k + 1, r: 0.95, h: HI, y: fl - 0.5 });
+        P(X + sgn * (TUNNEL_INNER + 0.6), fl - 0.5, zs, 1.2, HI + 0.9, seg + 0.3, 0xcfcfc8);
+        data.colliders.push({ x: X + sgn * (TUNNEL_INNER + 0.9), z: zs, r: 0.95, h: HI, y: fl - 0.5 });
+        if (n % 6 === 0) data.glows.push({ x: X + sgn * (TUNNEL_INNER - 0.1), y: fl + 3.2, z: zs, w: 0.12, h: 0.5, d: 1.6, color: 0xffe9a8 }); // Wandleuchten
       }
-      P(X, fl + HI, zs, 2 * TUNNEL_INNER + 3.4, 0.9, seg + 0.4, 0x8a8a86);
-      if (Math.round((zs - TUNNEL_Z) / seg) % 2 === 0) P(X, fl + HI - 0.2, zs, 0.7, 0.15, 3.5, 0xfff0b8);
+      P(X, fl + HI, zs, 2 * TUNNEL_INNER + 3.4, 0.9, seg + 0.3, 0xb4b4ae);
+      if (n % 5 === 0) data.glows.push({ x: X, y: fl + HI - 0.12, z: zs, w: 0.9, h: 0.12, d: 2.2, color: 0xfff4c8 }); // Deckenleuchten
     }
     for (const sgn of [-1, 1]) { // Portale an beiden Enden
       const ze = TUNNEL_Z + sgn * TUNNEL_HALF, fl = tunnelFloorAt(X, ze - sgn * 1) ?? 0;

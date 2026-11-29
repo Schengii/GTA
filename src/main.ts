@@ -13,7 +13,7 @@ import { HUMAN, aimAt, humanZone, rayCylinder, rayObb, vehicleTop, type Ray, typ
 import { PedestrianManager, type Ped } from './npc/pedestrians';
 import { TrafficManager } from './traffic/trafficManager';
 import { makeWaterMaterial, waterTime, wetUniform } from './render/materials';
-import { SEA_LEVEL } from './world/terrain';
+import { SEA_LEVEL, TUNNEL_X, TUNNEL_Z, WILD_ROAD_SPACING, ROAD_OFFSET, bridgeNear, riverCenter, terrainHeight, tunnelFloorAt } from './world/terrain';
 import { signalState } from './traffic/signals';
 import { PlayerStats } from './gameplay/health';
 import { Wanted } from './gameplay/wanted';
@@ -1019,11 +1019,17 @@ function explode(v: Vehicle) {
 }
 
 const lootEl = document.getElementById('loot')!;
+let tunnelLight = 0;
 let lootT = 0, lastPx = NaN, lastPz = NaN;
 function updateGameplay(dt: number) {
   stats.update(dt);
   const px = player.position.x, pz = player.position.z;
   progress.playSeconds += dt;
+  { // Im Tunnel heller (Raumlicht), sanft ein- und ausblenden
+    const ty = driving ? driving.group.position.y : player.position.y;
+    const inTunnel = tunnelFloorAt(driving ? driving.x : px, driving ? driving.z : pz) !== null && ty < 40 + 60 && (tunnelFloorAt(driving ? driving.x : px, driving ? driving.z : pz) as number) + 7 > ty;
+    tunnelLight += ((inTunnel ? 0.9 : 0) - tunnelLight) * Math.min(1, dt * 4);
+  }
   // Fahrzeuge im Wasser werden gebremst und gehen nach wenigen Sekunden unter (Wrack)
   for (const v of vehicles) {
     if (v.wrecked || interior) continue;
@@ -1136,7 +1142,7 @@ function applyAtmosphere() {
   fog.far = 340 - 170 * r;
   sun.color.copy(a.sun);
   sun.intensity = a.sunIntensity * (1 - 0.65 * r);
-  hemi.intensity = a.hemiIntensity * (1 - 0.2 * r);
+  hemi.intensity = a.hemiIntensity * (1 - 0.2 * r) + tunnelLight;
   nightUniform.value = a.night;
   wetUniform.value += (r - wetUniform.value) * 0.004; // Nässe folgt dem Regen langsam (Boden trocknet später)
   (stars.material as THREE.PointsMaterial).opacity = Math.max(0, a.night * 1.2 - 0.2);
@@ -1243,6 +1249,21 @@ const bigMap = new BigMap([
   { color: '#ff9d2e', label: 'Burger-Bude' }, { color: '#ff5a4a', label: 'Waffen & Schutz' }, { color: '#3fd0ff', label: 'Werkstatt' }, { color: '#ff6bd5', label: 'Autohaus' },
   { color: '#b06bff', label: 'Auftrag' }, { color: '#ffd21f', label: 'Mission' }, { color: '#ff9f1a', label: 'Taxi' }, { color: '#4cff8a', label: 'Deine Fahrzeuge' },
 ]);
+/** Schnellreise-Ziele (Pausenmenü): Stadt, Strand, Wüste, Hügel, Brücke, Tunnel. */
+function TRAVEL_SPOTS() {
+  let beachZ = 1400;
+  for (let z = 900; z < 3000; z += 8) if (terrainHeight(ROAD_OFFSET, z) < 0.2) { beachZ = z - 40; break; }
+  const zr = ROAD_OFFSET - 8 * WILD_ROAD_SPACING, br = bridgeNear(zr, 0.1);
+  return [
+    { name: 'Stadtmitte', x: START_X, z: START_Z, heading: 0 },
+    { name: 'Strand', x: ROAD_OFFSET + 12, z: beachZ, heading: 0 },
+    { name: 'Wüste', x: 2700, z: ROAD_OFFSET + 6, heading: Math.PI / 2 },
+    { name: 'Hügelland', x: -2400, z: ROAD_OFFSET + 6, heading: -Math.PI / 2 },
+    { name: 'Brücke über den Fluss', x: (br ? br.xc : riverCenter(zr)) - 60, z: zr + 3, heading: Math.PI / 2 },
+    { name: 'Tunnel', x: TUNNEL_X + 3, z: TUNNEL_Z + 135, heading: Math.PI },
+  ];
+}
+
 const menus = new Menus({
   onContinue: () => beginPlay(),
   onNewGame: () => { clearSave(); sessionStorage.setItem(SKIP_MENU_KEY, '1'); removeEventListener('beforeunload', saveGame); location.reload(); },
@@ -1251,6 +1272,20 @@ const menus = new Menus({
   onMap: () => openMap('paused'),
   onSave: () => { saveGame(); const b = document.querySelector('#menus button[data-act="save"]'); if (b) b.textContent = 'Gespeichert'; },
   onMainMenu: () => { saveGame(); saveEnabled = false; setState('menu'); },
+  onTravel: () => menus.showTravel(TRAVEL_SPOTS().map((t) => t.name), () => menus.showPause()),
+  onTravelTo: (i) => {
+    const t = TRAVEL_SPOTS()[i];
+    if (!t || state !== 'paused') return;
+    if (interior) leaveShop();
+    driving = null;
+    player.visible = true;
+    player.rotation.y = t.heading; yaw = t.heading + Math.PI;
+    player.position.set(t.x, groundHeight(t.x, t.z) + 0.1, t.z);
+    vy = 0;
+    city.update(t.x, t.z, 20);
+    setState('resume');
+    banner(t.name.toUpperCase());
+  },
   onStats: () => {
     const back = state === 'paused' ? () => menus.showPause() : () => menus.showStart(!!loadSave());
     menus.showStats([
