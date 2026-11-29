@@ -1,6 +1,9 @@
 import * as THREE from 'three';
 import { nightUniform } from './daynight';
 
+/** Nässe der Oberflächen 0..1 (von main.ts aus dem Regen gesetzt). */
+export const wetUniform = { value: 0 };
+
 /**
  * Erweitert ein MeshLambertMaterial um Weltkoordinaten (vWPos) und Weltnormale (vWN),
  * damit prozedurale Muster (Fenster, Pflaster, Asphalt) ohne Texturen und
@@ -30,6 +33,7 @@ function patch(mat: THREE.MeshLambertMaterial, key: string, fragmentSnippet: str
         varying vec3 vWPos;
         varying vec3 vWN;
         uniform float uNight;
+        uniform float uWet;
         vec3 gGlow = vec3(0.0);
         float hash21(vec2 p) {
           p = fract(p * vec2(123.34, 456.21));
@@ -40,6 +44,7 @@ function patch(mat: THREE.MeshLambertMaterial, key: string, fragmentSnippet: str
       .replace('#include <color_fragment>', `#include <color_fragment>\n${fragmentSnippet}`)
       .replace('#include <emissivemap_fragment>', '#include <emissivemap_fragment>\ntotalEmissiveRadiance += gGlow * uNight;');
     shader.uniforms.uNight = nightUniform;
+    shader.uniforms.uWet = wetUniform;
   };
   mat.customProgramCacheKey = () => key;
   return mat;
@@ -74,6 +79,7 @@ export function patchBuildingMaterial(mat: THREE.MeshLambertMaterial) {
         // Verlauf: unten dunkler (Schmutz, Verschattung zwischen Häusern), oben heller
         vec3 wall = diffuseColor.rgb * (shop ? 0.82 : 1.0) * mix(0.78, 1.0, smoothstep(0.0, 16.0, y));
         diffuseColor.rgb = mix(wall, mix(glass, vec3(0.45, 0.52, 0.6), fade), cover * 0.92);
+        diffuseColor.rgb *= mix(1.0, 0.86, uWet);
         bool lit = (h > 0.85) || (shop && h > 0.4) || (!shop && h > 0.55 && h < 0.7);
         if (lit) gGlow = vec3(1.0, 0.82, 0.5) * win * (1.0 - fade) * 0.55;
       }
@@ -90,6 +96,13 @@ export function patchAsphaltMaterial(mat: THREE.MeshLambertMaterial) {
       float coarse = hash21(floor(vWPos.xz * 0.15));
       float k = 1.0 - smoothstep(40.0, 110.0, d);
       diffuseColor.rgb *= 1.0 + (fine - 0.5) * 0.14 * k + (coarse - 0.5) * 0.1;
+      // Regen: nasser, dunkler Asphalt mit spiegelnden Pfützen
+      vec2 pp = vWPos.xz * 0.2, pi = floor(pp), pf = fract(pp);
+      pf = pf * pf * (3.0 - 2.0 * pf);
+      float pn = mix(mix(hash21(pi), hash21(pi + vec2(1.0, 0.0)), pf.x), mix(hash21(pi + vec2(0.0, 1.0)), hash21(pi + vec2(1.0, 1.0)), pf.x), pf.y);
+      float puddle = smoothstep(0.58, 0.72, pn);
+      diffuseColor.rgb *= mix(1.0, 0.66, uWet);
+      diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.2, 0.25, 0.31), uWet * puddle * 0.6);
     }
   `);
 }
@@ -106,6 +119,7 @@ export function patchSidewalkMaterial(mat: THREE.MeshLambertMaterial) {
         float tile = hash21(floor(vWPos.xz / 1.6));
         diffuseColor.rgb *= 1.0 - 0.14 * line * k;
         diffuseColor.rgb *= 1.0 + (tile - 0.5) * 0.1 * k;
+        diffuseColor.rgb *= mix(1.0, 0.76, uWet);
       } else {
         diffuseColor.rgb *= 0.8; // Bordstein-Seite dunkler
       }
@@ -122,6 +136,7 @@ export function patchGrassMaterial(mat: THREE.MeshLambertMaterial) {
       float n = hash21(floor(vWPos.xz * 1.5));
       float b = hash21(floor(vWPos.xz * 0.12));
       diffuseColor.rgb *= 1.0 + (n - 0.5) * 0.18 * k + (b - 0.5) * 0.12;
+      diffuseColor.rgb *= mix(1.0, 0.85, uWet);
     }
   `);
 }

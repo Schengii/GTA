@@ -21,7 +21,8 @@ Eigenes GTA-inspiriertes Open-World-Spiel im Browser, Low-Poly, Einzelspieler, e
 - Keine offenen Roadmap-Punkte. Alle Läden, Hauptstory, Nebenaufträge, Zufallsmissionen, Polizei, Tod und Speichern per Skript durchgetestet (ohne Fehler). Nicht getestet: Audio (braucht echte Tasten), Fahrgefühl, Schwierigkeit und Zeitlimits von Hand.
 - Tod/Festnahme kostet 10 % bzw. 20 % des Geldes, höchstens `PENALTY_CAP` (500 $) in `src/main.ts`.
 - Neu: Motorrad, Linienbus (höchstens 2 im Verkehr), Taxi mit automatischen Fahrgästen (`src/gameplay/taxi.ts`, Marker orange, Trinkgeld bei wenig Schaden). Startplatz hat je eins.
-- Ideen: Bushaltestellen und Buslinien, Motorrad-Sturz, Kleidung und Autohaus, Rapier-Physik.
+- Neu: Bushaltestellen (Wartehäuschen, Bus hält 6 s an der Spur-Haltestelle), Straßenmöbel (Randlinien, Hydranten, Mülleimer, Bänke, Briefkästen), Straßenbäume, fülligere Baumkronen mit Farbvariation, nasse Straßen mit Pfützen im Regen.
+- Ideen: Buslinien mit Fahrgästen, Motorrad-Sturz, Kleidung und Autohaus, Rapier-Physik.
 
 ## Nächster Schritt
 Von Hand durchspielen und Balancing anpassen: Zeitlimits und Belohnungen in `src/gameplay/story.ts`, Preise in `src/gameplay/shops.ts`, Schadenswerte in `src/vehicles/vehicle.ts` und `src/main.ts`. Danach neue Fahrzeugtypen (`src/vehicles/vehicle.ts`).

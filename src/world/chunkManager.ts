@@ -2,12 +2,23 @@ import * as THREE from 'three';
 import { BLOCK, CHUNK_SIZE, SIDEWALK_H, generateChunk, type Box, type ChunkData } from './city';
 import { patchBuildingMaterial, patchGrassMaterial, patchSidewalkMaterial } from '../render/materials';
 import type { Axis, Light } from '../traffic/signals';
+import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 
 const unitBox = new THREE.BoxGeometry(1, 1, 1).translate(0, 0.5, 0);
 const pole = new THREE.CylinderGeometry(0.08, 0.1, 6, 6).translate(0, 3, 0);
 const trunk = new THREE.CylinderGeometry(0.2, 0.25, 2, 6).translate(0, 1, 0);
-const crown = new THREE.ConeGeometry(1.5, 4, 7).translate(0, 4, 0);
-const roundCrown = new THREE.IcosahedronGeometry(1.7, 0).translate(0, 3.4, 0);
+// Nadelbaum: drei gestapelte Kegel; Laubbaum: ein großer und drei kleinere Klumpen
+const crown = mergeGeometries([
+  new THREE.ConeGeometry(1.6, 2.6, 7).translate(0, 2.8, 0).toNonIndexed(),
+  new THREE.ConeGeometry(1.25, 2.4, 7).translate(0, 4.1, 0).toNonIndexed(),
+  new THREE.ConeGeometry(0.8, 2.0, 7).translate(0, 5.3, 0).toNonIndexed(),
+])!;
+const roundCrown = mergeGeometries([
+  new THREE.IcosahedronGeometry(1.7, 0).translate(0, 3.4, 0),
+  new THREE.IcosahedronGeometry(1.1, 0).translate(1.0, 3.0, 0.4),
+  new THREE.IcosahedronGeometry(1.0, 0).translate(-0.9, 3.8, -0.5),
+  new THREE.IcosahedronGeometry(0.9, 0).translate(0.2, 4.5, 0.2),
+])!;
 const mast = new THREE.CylinderGeometry(0.07, 0.09, 4.6, 6).translate(0, 2.3, 0);
 const antennaGeo = new THREE.CylinderGeometry(0.06, 0.1, 1, 5).translate(0, 0.5, 0);
 // Dreiecksprisma für Satteldächer: Breite 1 (x), Höhe 1 (y), Länge 1 (z)
@@ -30,6 +41,9 @@ const lampMat = new THREE.MeshBasicMaterial({ color: 0xfff1b0 });
 const trunkMat = new THREE.MeshLambertMaterial({ color: 0x6b4a2f });
 const crownMat = new THREE.MeshLambertMaterial({ color: 0x2f6b3a });
 const roundCrownMat = new THREE.MeshLambertMaterial({ color: 0x4a8f3c });
+const propMat = new THREE.MeshLambertMaterial();
+/** Pseudozufall 0..1 aus der Position, damit Bäume je Instanz leicht unterschiedlich getönt sind. */
+const hash01 = (x: number, z: number) => { const h = Math.sin(x * 12.9898 + z * 78.233) * 43758.5453; return h - Math.floor(h); };
 const awningMat = new THREE.MeshLambertMaterial();
 const trimMat = new THREE.MeshLambertMaterial();
 const gableMat = new THREE.MeshLambertMaterial();
@@ -49,6 +63,7 @@ interface LoadedChunk {
   lens: THREE.InstancedMesh;
   lensAxes: Axis[];
   shops: ChunkData['shops'];
+  busStops: ChunkData['busStops'];
 }
 
 function instanced(geo: THREE.BufferGeometry, mat: THREE.Material, count: number, shadow = false) {
@@ -217,15 +232,28 @@ function buildChunk(data: ChunkData): LoadedChunk {
     pines.forEach((t, i) => {
       mtx.compose(new THREE.Vector3(t.x, SIDEWALK_H, t.z), q, new THREE.Vector3(t.s, t.s, t.s));
       tc.setMatrixAt(i, mtx);
+      const h = hash01(t.x, t.z);
+      tc.setColorAt(i, col.setRGB(0.8 + 0.3 * h, 0.88 + 0.22 * h, 0.8 + 0.2 * (1 - h)));
     });
     rounds.forEach((t, i) => {
       mtx.compose(new THREE.Vector3(t.x, SIDEWALK_H, t.z), q, new THREE.Vector3(t.s, t.s, t.s));
       tr.setMatrixAt(i, mtx);
+      const h = hash01(t.z, t.x);
+      tr.setColorAt(i, col.setRGB(0.82 + 0.4 * h, 0.9 + 0.2 * h, 0.75 + 0.2 * (1 - h)));
     });
     add(tt); add(tc); add(tr);
   }
 
-  return { group, boxes: data.buildings, meshes, lens, lensAxes, shops: data.shops };
+  // Straßenmöbel: ein einziger Draw-Call für alle Quader
+  const pm2 = instanced(unitBox, propMat, data.props.length);
+  data.props.forEach((p, i) => {
+    mtx.compose(new THREE.Vector3(p.x, p.y, p.z), q, new THREE.Vector3(p.w, p.h, p.d));
+    pm2.setMatrixAt(i, mtx);
+    pm2.setColorAt(i, col.setHex(p.color));
+  });
+  add(pm2);
+
+  return { group, boxes: data.buildings, meshes, lens, lensAxes, shops: data.shops, busStops: data.busStops };
 }
 
 /** Lädt Chunks rund um den Spieler und entlädt entfernte. */
@@ -253,6 +281,13 @@ export class ChunkManager {
   shopsNear(x: number, z: number, r: number) {
     const out: ChunkData['shops'] = [];
     for (const c of this.chunks.values()) for (const s of c.shops) if (Math.hypot(s.x - x, s.z - z) < r) out.push(s);
+    return out;
+  }
+
+  /** Geladene Bushaltestellen im Umkreis r. */
+  busStopsNear(x: number, z: number, r: number) {
+    const out: ChunkData['busStops'] = [];
+    for (const c of this.chunks.values()) for (const b of c.busStops) if (Math.hypot(b.x - x, b.z - z) < r) out.push(b);
     return out;
   }
 

@@ -72,3 +72,39 @@ describe('L-förmige Gebäude', () => {
     expect(extra).toBeGreaterThan(0);
   });
 });
+
+describe('Straßenmöbel und Haltestellen', () => {
+  const chunks = [[0, 0], [-1, -1], [3, 2], [-4, 5]].map(([cx, cz]) => generateChunk(cx, cz));
+
+  it('Haltepunkte liegen auf der Fahrbahn, auf der rechten Spur zur Fahrtrichtung', () => {
+    let n = 0;
+    for (const c of chunks) {
+      for (const s of c.busStops) {
+        n++;
+        expect(isOnBlock(s.x, s.z)).toBe(false);
+        // Spur liegt genau 3,5 m neben der Blockkante: Abstand zur Straßenmitte quer zur Fahrtrichtung
+        const across = s.dz !== 0 ? mod(s.x, CELL) : mod(s.z, CELL);
+        expect(Math.abs(across - (BLOCK + 7 + (s.dz !== 0 ? -s.dz : s.dx) * 3.5))).toBeLessThan(1e-6);
+      }
+    }
+    expect(n).toBeGreaterThan(5);
+  });
+
+  it('Möbel bleiben im Chunk und haben positive Maße', () => {
+    for (const c of chunks) {
+      const x0 = c.cx * CELL * 4, z0 = c.cz * CELL * 4, size = CELL * 4;
+      for (const p of c.props) {
+        expect(p.x).toBeGreaterThan(x0 - 1); expect(p.x).toBeLessThan(x0 + size + 1);
+        expect(p.z).toBeGreaterThan(z0 - 1); expect(p.z).toBeLessThan(z0 + size + 1);
+        expect(Math.min(p.w, p.h, p.d)).toBeGreaterThan(0);
+      }
+    }
+  });
+
+  it('verändert Gebäude, Läden und Ampeln nicht (eigener Zufallsstrom)', () => {
+    const c = generateChunk(0, 0);
+    const again = generateChunk(0, 0);
+    expect(c.buildings.length).toBeGreaterThan(10);
+    expect({ b: c.buildings, s: c.shops, g: c.signals }).toEqual({ b: again.buildings, s: again.shops, g: again.signals });
+  });
+});

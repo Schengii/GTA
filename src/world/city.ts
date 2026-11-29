@@ -36,7 +36,13 @@ export interface ChunkData {
   shops: { x: number; z: number; nx: number; nz: number; kind: 'food' | 'gun' | 'garage' }[];
   /** Ampelmasten: Position und Fahrtrichtung (dx,dz), für die der Mast gilt. */
   signals: { x: number; z: number; dx: number; dz: number }[];
+  /** Straßenmöbel als Quader (Fahrbahnrand, Haltestellen, Hydranten, Mülleimer, Bänke); y = Unterkante. */
+  props: Prop[];
+  /** Bushaltestellen: Haltepunkt der Busmitte auf der rechten Spur und Fahrtrichtung. */
+  busStops: { x: number; z: number; dx: number; dz: number }[];
 }
+
+export interface Prop { x: number; y: number; z: number; w: number; h: number; d: number; color: number }
 
 const PALETTE = [0xc9c3b8, 0xa9b4c2, 0xb8a99a, 0x9fa8a0, 0xd2c6a5, 0x8e99a8, 0xbfa5a0, 0xe0dcd2];
 const darken = (c: number, f: number) => (Math.round(((c >> 16) & 255) * f) << 16) | (Math.round(((c >> 8) & 255) * f) << 8) | Math.round((c & 255) * f);
@@ -63,7 +69,7 @@ function density(i: number, j: number): number {
 export function generateChunk(cx: number, cz: number): ChunkData {
   const data: ChunkData = {
     cx, cz, buildings: [], towers: [], blocks: [], lamps: [], trees: [], dashes: [], roofs: [],
-    crosswalks: [], awnings: [], signals: [], trims: [], gables: [], antennas: [], shops: [],
+    crosswalks: [], awnings: [], signals: [], trims: [], gables: [], antennas: [], shops: [], props: [], busStops: [],
   };
   const rng = makeRng(hashCoords(cx, cz));
   // Eigener Zufallsstrom für Zierrat: ändert die bestehende Stadtanordnung nicht
@@ -201,5 +207,78 @@ export function generateChunk(cx: number, cz: number): ChunkData {
       if (mod(z0 + s + 1.5, CELL) < BLOCK - 2) data.dashes.push({ x: roadX, z: z0 + s + 1.5, alongX: false });
     }
   }
+  decorate(data, cx, cz);
   return data;
+}
+
+/**
+ * Straßenmöbel und Straßenbäume. Eigener Zufallsstrom und nur Anhängen an die Listen,
+ * damit die bestehende Stadtanordnung unverändert bleibt.
+ */
+function decorate(data: ChunkData, cx: number, cz: number) {
+  const pr = makeRng(hashCoords(cx - 6007, cz + 90053));
+  const H = SIDEWALK_H;
+  // Seiten eines Blocks: Kante, Richtung ins Blockinnere, Fahrtrichtung der Spur, deren rechter Rand die Kante ist
+  const SIDES = [
+    { alongX: false, inward: -1, edgeAt: BLOCK, dx: 0, dz: 1 }, // Ostkante
+    { alongX: false, inward: 1, edgeAt: 0, dx: 0, dz: -1 }, // Westkante
+    { alongX: true, inward: -1, edgeAt: BLOCK, dx: -1, dz: 0 }, // Südkante
+    { alongX: true, inward: 1, edgeAt: 0, dx: 1, dz: 0 }, // Nordkante
+  ];
+  for (let a = 0; a < CHUNK_CELLS; a++) {
+    for (let b = 0; b < CHUNK_CELLS; b++) {
+      const bx = (cx * CHUNK_CELLS + a) * CELL, bz = (cz * CHUNK_CELLS + b) * CELL;
+      for (const sd of SIDES) {
+        const t0 = sd.alongX ? bx : bz;
+        const edge = (sd.alongX ? bz : bx) + sd.edgeAt;
+        /** Quader in Kantenkoordinaten: t = Position entlang, inset = Abstand ins Blockinnere (negativ = Fahrbahn). */
+        const put = (t: number, inset: number, y: number, along: number, across: number, h: number, color: number) => {
+          const u = t0 + t, v = edge + sd.inward * inset;
+          data.props.push(sd.alongX ? { x: u, y, z: v, w: along, h, d: across, color } : { x: v, y, z: u, w: across, h, d: along, color });
+        };
+        const pt = (t: number, inset: number) => (sd.alongX ? { x: t0 + t, z: edge + sd.inward * inset } : { x: edge + sd.inward * inset, z: t0 + t });
+
+        put(BLOCK / 2, -0.4, 0, BLOCK - 2, 0.14, 0.03, 0xd6d6cf); // weiße Randlinie am Bordstein
+
+        const stop = pr() < 0.12;
+        if (stop) {
+          const T = BLOCK / 2;
+          put(T, 0.8, H + 2.45, 3.2, 1.35, 0.12, 0x3b4a5a); // Dach
+          put(T - 1.45, 0.3, H, 0.1, 0.1, 2.45, 0x2d3238); put(T + 1.45, 0.3, H, 0.1, 0.1, 2.45, 0x2d3238); // Pfosten
+          put(T, 1.32, H + 0.4, 2.9, 0.05, 1.95, 0x6f93ad); // Rückwand aus Glas
+          put(T, 1.0, H + 0.42, 1.7, 0.4, 0.08, 0x7a5a3a); // Bank
+          put(T + 2.4, 0.3, H, 0.08, 0.08, 2.6, 0x8c9299); // Schildmast
+          put(T + 2.4, 0.3, H + 2.2, 0.55, 0.06, 0.55, 0x1f5fbf); // Haltestellenschild
+          put(T + 2.4, 0.3, H + 2.4, 0.3, 0.075, 0.1, 0xffffff);
+          const lane = -3.5; // Spur liegt 3,5 m vor der Kante (auf der Fahrbahn)
+          const stopT = T - 3 * (sd.alongX ? sd.dx : sd.dz); // Tür des Busses (3 m vor der Mitte) auf Höhe der Bank
+          const p = pt(stopT, lane);
+          data.busStops.push({ x: p.x, z: p.z, dx: sd.dx, dz: sd.dz });
+        }
+        // Straßenbäume beidseits der Mitte
+        for (const t of [11, 37]) {
+          if (pr() < 0.5) {
+            const p = pt(t + (pr() - 0.5) * 4, 1.3);
+            data.trees.push({ x: p.x, z: p.z, s: 0.55 + pr() * 0.2, kind: pr() < 0.6 ? 1 : 0 });
+          }
+        }
+        if (pr() < 0.3) { // Hydrant
+          const t = 6 + pr() * 36;
+          put(t, 0.35, H, 0.28, 0.28, 0.6, 0xc22a1f); put(t, 0.35, H + 0.6, 0.38, 0.38, 0.12, 0xa51f16);
+        }
+        if (pr() < 0.3) { // Mülleimer
+          const t = 6 + pr() * 36;
+          put(t, 0.4, H, 0.5, 0.5, 0.85, 0x2f4a3a); put(t, 0.4, H + 0.85, 0.58, 0.58, 0.08, 0x202428);
+        }
+        if (!stop && pr() < 0.15) { // Parkbank mit Lehne
+          const t = 8 + pr() * 32;
+          put(t, 0.95, H + 0.42, 1.7, 0.45, 0.08, 0x7a5a3a); put(t, 1.2, H + 0.5, 1.7, 0.06, 0.4, 0x6a4c30);
+        }
+        if (pr() < 0.07) { // Briefkasten
+          const t = 8 + pr() * 32;
+          put(t, 0.4, H, 0.5, 0.36, 1.0, 0xf2c200);
+        }
+      }
+    }
+  }
 }

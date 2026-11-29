@@ -29,6 +29,22 @@ export class TrafficManager {
     v.disposable = true;
   }
 
+  /** Busse halten an Haltestellen auf ihrer Spur: nächste Haltestelle voraus bestimmen. */
+  private updateBusStop(ai: TrafficAI, world: ChunkManager | null) {
+    if (!world || ai.vehicle.spec.kind !== 'bus' || ai.dwell > 0) return;
+    const v = ai.vehicle, d = ai.dir;
+    let best: number | null = null;
+    for (const s of world.busStopsNear(v.x, v.z, 60)) {
+      if (s.dx !== d.dx || s.dz !== d.dz) continue;
+      const dx = s.x - v.x, dz = s.z - v.z;
+      const ahead = dx * d.dx + dz * d.dz, lat = Math.abs(dx * d.dz - dz * d.dx);
+      if (lat > 2.5 || ahead < -2 || ahead > 45) continue;
+      if (best === null || ahead < best) best = ahead;
+    }
+    if (best === null) ai.served = false; // Haltestelle passiert: nächste darf bedient werden
+    ai.stopAhead = ai.served ? null : best;
+  }
+
   private remove(ai: TrafficAI) {
     this.scene.remove(ai.vehicle.group);
     const i = this.vehicles.indexOf(ai.vehicle);
@@ -71,6 +87,7 @@ export class TrafficManager {
     for (const ai of [...this.ais]) {
       const v = ai.vehicle;
       if (v.wrecked) { this.release(v); continue; } // Wracks rollen aus
+      this.updateBusStop(ai, world);
       ai.step(dt, world, this.vehicles, peds, this.time);
       if (ai.stuck || Math.hypot(v.x - px, v.z - pz) > 270) this.remove(ai);
     }

@@ -48,6 +48,12 @@ export class TrafficAI {
   readonly cruise: number;
   /** Zu lange festgesteckt: Manager darf das Auto entfernen. */
   stuck = false;
+  /** Bus: Abstand zur nächsten Haltestelle voraus (vom Manager gesetzt), sonst null. */
+  stopAhead: number | null = null;
+  /** Verbleibende Haltezeit an einer Haltestelle in Sekunden. */
+  dwell = 0;
+  /** Die aktuelle Haltestelle wurde bereits bedient (kein zweiter Halt). */
+  served = false;
 
   constructor(readonly vehicle: Vehicle, nextIntersection: Pt, d: Dir, cruise = 11 + Math.random() * 4) {
     this.nextC = nextIntersection;
@@ -56,6 +62,9 @@ export class TrafficAI {
     vehicle.aiControlled = true;
     this.plan();
   }
+
+  /** Aktuelle Fahrtrichtung. */
+  get dir(): Dir { return this.d; }
 
   private plan() {
     this.d2 = chooseTurn(this.d);
@@ -108,6 +117,15 @@ export class TrafficAI {
       }
     }
 
+    // Haltestelle (nur Busse): sanft vor dem Haltepunkt bremsen und kurz warten
+    if (this.dwell > 0) {
+      desired = 0;
+      if (Math.abs(fs) < 0.4) this.dwell -= dt;
+    } else if (this.stopAhead !== null) {
+      desired = Math.min(desired, Math.sqrt(Math.max(0, 8 * (this.stopAhead - 0.3))));
+      if (this.stopAhead < 1.2 && Math.abs(fs) < 1) { this.dwell = 6; this.served = true; }
+    }
+
     // Hindernisse voraus (Fahrzeuge, Fußgänger)
     if (this.ignoreT > 0) {
       this.ignoreT -= dt;
@@ -132,7 +150,7 @@ export class TrafficAI {
     }
 
     // Festgefahren? Nach kurzer Zeit Hindernisse ignorieren, nach langer Zeit aufgeben.
-    if (Math.abs(fs) < 0.3 && desired < 0.1) this.stuckT += dt; else this.stuckT = 0;
+    if (Math.abs(fs) < 0.3 && desired < 0.1 && this.dwell <= 0) this.stuckT += dt; else this.stuckT = 0;
     if (this.stuckT > 5 && this.ignoreT <= 0) { this.ignoreT = 2.5; this.stuckT = 0; this.stuckCount++; }
     if (this.stuckCount >= 4) this.stuck = true;
 
