@@ -204,7 +204,10 @@ function update(dt: number) {
   for (const v of vehicles) {
     if (v !== driving && !v.aiControlled && v.speed > 0.02) v.update(dt, { throttle: 0, steer: 0, handbrake: true }, city);
   }
-  traffic.update(dt, player.position.x, player.position.z, city, pedestrians.positions());
+  // KI-Autos bremsen für Fußgänger und für den Spieler zu Fuß
+  const obstacles = pedestrians.positions();
+  if (!driving) obstacles.push({ x: player.position.x, z: player.position.z });
+  traffic.update(dt, player.position.x, player.position.z, city, obstacles);
   pedestrians.update(dt, player.position.x, player.position.z, vehicles);
   // Verlassene, weit entfernte Fahrzeuge aufräumen
   for (let i = vehicles.length - 1; i >= 0; i--) {
@@ -230,7 +233,7 @@ function update(dt: number) {
 }
 
 if (import.meta.env.DEV) {
-  (window as unknown as Record<string, unknown>).__game = { player, vehicles, traffic, pedestrians, step: update, getDriving: () => driving };
+  (window as unknown as Record<string, unknown>).__game = { player, vehicles, traffic, pedestrians, city, scene, renderer, step: update, getDriving: () => driving };
 }
 
 renderer.setAnimationLoop(() => {
