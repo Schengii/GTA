@@ -4,6 +4,7 @@ import { ChunkManager } from '../world/chunkManager';
 import { generateChunk } from '../world/city';
 import { PedestrianManager } from '../npc/pedestrians';
 import { PoliceManager, OFFICER_HP } from '../npc/police';
+import { createHuman } from '../npc/human';
 
 function loadedWorld() {
   const world = new ChunkManager(new THREE.Scene(), 1);
@@ -81,8 +82,7 @@ describe('Lebenspunkte', () => {
   it('Polizisten brauchen drei Treffer, ein Kopfschuss reicht', () => {
     const police = new PoliceManager(new THREE.Scene(), []);
     const mk = () => {
-      const w = new THREE.Group();
-      return { human: { group: w, animate() {}, fall() {}, punch() {} }, hp: OFFICER_HP, x: 0, z: 0, state: 'run' as const, downT: 0, shootCd: 1, side: 0, node: [0, 0] as [number, number] };
+      return { human: createHuman({ shirt: 1, pants: 2, skin: 3 }), hp: OFFICER_HP, x: 0, z: 0, state: 'run' as const, downT: 0, shootCd: 1, side: 0, node: [0, 0] as [number, number] };
     };
     const o = mk();
     expect(police.damageOfficer(o, 25)).toBe('hit');
@@ -91,5 +91,58 @@ describe('Lebenspunkte', () => {
     expect(o.state).toBe('down');
     const o2 = mk();
     expect(police.damageOfficer(o2, 120)).toBe('killed');
+  });
+});
+
+describe('Nahkampf-Folgen', () => {
+  const advance = (peds: PedestrianManager, secs: number) => { for (let t = 0; t < secs; t += 0.1) peds.update(0.1, 55, 55, []); };
+
+  it('Niederschlag: Passant liegt und steht dann wieder auf', () => {
+    const peds = new PedestrianManager(new THREE.Scene(), 3);
+    advance(peds, 1.2);
+    const p = peds.peds[0];
+    expect(peds.damage(p, 24, 1, 0, { stun: 1.5, knock: 4, anger: 0 })).toBe('hit');
+    expect(p.state).toBe('down');
+    advance(peds, 1.0);
+    expect(p.state).toBe('down');
+    advance(peds, 1.0);
+    expect(p.state).toBe('walk');
+    expect(p.hp).toBeGreaterThan(0);
+  });
+
+  it('wütender Passant läuft auf den Spieler zu und schlägt zu', () => {
+    const peds = new PedestrianManager(new THREE.Scene(), 1);
+    advance(peds, 1.0);
+    const p = peds.peds[0];
+    p.x = 55 + 12; p.z = 55;
+    expect(peds.damage(p, 5, 1, 0, { anger: 1 })).toBe('hit');
+    expect(p.angry).toBe(true);
+    const dmg: number[] = [];
+    peds.onAttack.push((d) => dmg.push(d));
+    advance(peds, 6);
+    expect(Math.hypot(p.x - 55, p.z - 55)).toBeLessThan(1.7);
+    expect(dmg.length).toBeGreaterThan(1);
+    expect(dmg[0]).toBeGreaterThan(0);
+  });
+
+  it('wütender Passant gibt auf, wenn der Spieler weit weg ist', () => {
+    const peds = new PedestrianManager(new THREE.Scene(), 1);
+    advance(peds, 1.0);
+    const p = peds.peds[0];
+    peds.damage(p, 5, 1, 0, { anger: 1 });
+    peds.update(0.1, 500, 500, []);
+    expect(peds.peds.includes(p)).toBe(false);
+  });
+
+  it('niedergeschlagener Polizist steht wieder auf, ein toter nicht', () => {
+    const police = new PoliceManager(new THREE.Scene(), []);
+    const mk = () => ({ human: createHuman({ shirt: 1, pants: 2, skin: 3 }), hp: OFFICER_HP, x: 0, z: 0, state: 'run' as 'run' | 'down', downT: 0, shootCd: 1, side: 0, node: [0, 0] as [number, number], stun: undefined as number | undefined });
+    const o = mk();
+    expect(police.damageOfficer(o, 24, { stun: 2 })).toBe('hit');
+    expect(o.state).toBe('down');
+    expect(o.hp).toBeGreaterThan(0);
+    const dead = mk();
+    expect(police.damageOfficer(dead, 200, { stun: 2 })).toBe('killed');
+    expect(dead.hp).toBeLessThanOrEqual(0);
   });
 });

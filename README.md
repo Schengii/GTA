@@ -9,7 +9,7 @@ npm run dev
 ```
 
 ## Steuerung
-WASD laufen/fahren, Shift rennen, Leertaste springen/Handbremse, F ein-/aussteigen, E Laden betreten/Dialog, Enter Dialog weiter, G zielen/schießen (Fadenkreuz), V Faustschlag, F4 Trefferkörper anzeigen, Q Radio (im Auto), T Zeit vorspulen, R Regen, F3 Leistung, Maus ziehen Kamera, Umschalt+N neues Spiel.
+WASD laufen/fahren, Shift rennen, Leertaste springen/Handbremse, F ein-/aussteigen, E Laden betreten/Dialog, Enter Dialog weiter, G zielen/schießen (Fadenkreuz), 1-5 Waffe wählen (Mausrad), X nachladen, V Nahkampf (Fäuste: Gerade, Gerade, Tritt), F4 Trefferkörper anzeigen, Q Radio (im Auto), T Zeit vorspulen, R Regen, F3 Leistung, Maus ziehen Kamera, Umschalt+N neues Spiel.
 
 ## Entwicklung
 ```

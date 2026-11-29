@@ -2,6 +2,7 @@ import * as THREE from 'three';
 import { CELL, groundHeight } from '../world/city';
 import type { Vehicle } from '../vehicles/vehicle';
 import { createHuman, randomLook, type Human } from './human';
+import type { ChunkManager } from '../world/chunkManager';
 import { pedMayCross } from '../traffic/signals';
 import { NEIGHBORS, isCrossing, nodeCoord } from './pedGraph';
 
@@ -9,8 +10,15 @@ type State = 'walk' | 'down';
 
 export interface Ped {
   human: Human;
-  /** Lebenspunkte (Pistole 25, Kopftreffer tötet sofort, Faust 18). */
+  /** Lebenspunkte (Pistole 25, Kopftreffer tötet sofort, Faust 12 bis 24). */
   hp: number;
+  /** Sekunden, die der Passant nach einem Niederschlag liegen bleibt (nur bei hp > 0). */
+  stun: number;
+  /** Wütend: läuft auf den Spieler zu und schlägt zu. */
+  angry: boolean;
+  atkCd: number;
+  punchT: number;
+  punchVar: 0 | 1;
   ni: number; nj: number;     // Startknoten der aktuellen Kante
   ti: number; tj: number;     // Zielknoten
   pi: number; pj: number;     // vorheriger Knoten
@@ -30,6 +38,8 @@ export class PedestrianManager {
   readonly peds: Ped[] = [];
   /** Wird aufgerufen, wenn ein Fahrzeug einen Fußgänger erfasst (Hook für Wanted-System). */
   onHit: Array<(v: Vehicle) => void> = [];
+  /** Wütender Passant trifft den Spieler mit der Faust (Schaden). */
+  onAttack: Array<(dmg: number) => void> = [];
 
   constructor(private scene: THREE.Scene, private target = 40) {}
 
@@ -38,16 +48,26 @@ export class PedestrianManager {
   }
 
   /** Schaden an einem Fußgänger; (dx,dz) = Stoßrichtung. 'killed', wenn er dadurch zu Boden geht. */
-  damage(p: Ped, amount: number, dx: number, dz: number): 'hit' | 'killed' {
+  damage(p: Ped, amount: number, dx: number, dz: number, opts: { stun?: number; knock?: number; anger?: number } = {}): 'hit' | 'killed' {
     if (p.state !== 'walk') return 'hit';
     p.hp -= amount;
     if (p.hp <= 0) {
       p.state = 'down';
       p.downT = 0;
+      p.stun = 0;
+      p.angry = false;
       p.vx = dx * 2.5; p.vz = dz * 2.5;
       return 'killed';
     }
-    p.panic = 6; // verletzt: flieht
+    if (opts.stun) { // Niederschlag: liegt kurz, steht dann wieder auf
+      p.state = 'down';
+      p.downT = 0;
+      p.stun = opts.stun;
+      p.vx = dx * (opts.knock ?? 3); p.vz = dz * (opts.knock ?? 3);
+    } else if (opts.knock) { p.x += dx * 0.25 * opts.knock; p.z += dz * 0.25 * opts.knock; }
+    // Verletzt: entweder wütend (schlägt zurück) oder flieht
+    if (!p.angry && Math.random() < (opts.anger ?? 0.15)) { p.angry = true; p.panic = 0; }
+    else if (!p.angry) p.panic = 6;
     return 'hit';
   }
 
@@ -95,7 +115,7 @@ export class PedestrianManager {
       const [di, dj] = NEIGHBORS[Math.floor(Math.random() * 4)];
       const human = createHuman(randomLook());
       const p: Ped = {
-        human, hp: 35, ni: ni - di, nj: nj - dj, ti: ni, tj: nj, pi: ni - di, pj: nj - dj,
+        human, hp: 35, stun: 0, angry: false, atkCd: 0.5, punchT: 0, punchVar: 0, ni: ni - di, nj: nj - dj, ti: ni, tj: nj, pi: ni - di, pj: nj - dj,
         t: 0, len: 1, speed: rand(1.2, 1.8), panic: 0, state: 'walk', downT: 0, x, z, vx: 0, vz: 0,
       };
       this.pickNext(p); // setzt ni,nj = Spawnknoten und wählt das Ziel
@@ -122,7 +142,7 @@ export class PedestrianManager {
     this.peds.splice(i, 1);
   }
 
-  update(dt: number, px: number, pz: number, vehicles: Vehicle[], time = Infinity) {
+  update(dt: number, px: number, pz: number, vehicles: Vehicle[], time = Infinity, world: ChunkManager | null = null) {
     for (let i = this.peds.length - 1; i >= 0; i--) {
       const p = this.peds[i];
       if (Math.hypot(p.x - px, p.z - pz) > 160) { this.remove(i); continue; }
@@ -134,7 +154,9 @@ export class PedestrianManager {
         p.human.fall(Math.min(1, p.downT / 0.35));
         p.human.group.position.set(p.x, groundHeight(p.x, p.z), p.z);
         p.human.animate(0, dt);
-        if (p.downT > 6) this.remove(i);
+        if (p.hp > 0) { // niedergeschlagen: steht nach der Betäubung wieder auf
+          if (p.downT > Math.max(0.5, p.stun)) { p.state = 'walk'; p.stun = 0; p.human.fall(0); }
+        } else if (p.downT > 6) this.remove(i);
         continue;
       }
 
@@ -157,6 +179,23 @@ export class PedestrianManager {
         if (sp > 8 && d < 8) p.panic = 3;
       }
       if (p.state === 'down') continue;
+
+      // Wütender Passant: läuft auf den Spieler zu und schlägt zu (gibt auf, wenn der Spieler weit weg ist)
+      if (p.angry) {
+        const dx = px - p.x, dz = pz - p.z, d = Math.hypot(dx, dz);
+        if (d > 45) { this.remove(i); continue; }
+        const sp = d > 1.2 ? 3.4 : 0;
+        if (sp > 0) { p.x += (dx / d) * sp * dt; p.z += (dz / d) * sp * dt; }
+        const g = p.human.group;
+        g.position.set(p.x, groundHeight(p.x, p.z), p.z);
+        if (world) { world.resolveCollisions(g.position, 0.4); p.x = g.position.x; p.z = g.position.z; }
+        g.rotation.y = Math.atan2(dx, dz);
+        p.human.animate(sp, dt);
+        p.atkCd -= dt;
+        if (d < 1.6 && p.atkCd <= 0) { p.atkCd = 1.1; p.punchT = 1; p.punchVar = p.punchVar === 0 ? 1 : 0; this.onAttack.forEach((f) => f(7)); }
+        if (p.punchT > 0) { p.punchT = Math.max(0, p.punchT - dt * 3); p.human.punch(1 - p.punchT, p.punchVar); }
+        continue;
+      }
 
       p.panic = Math.max(0, p.panic - dt);
       const spd = p.speed * (p.panic > 0 ? 2.4 : 1);

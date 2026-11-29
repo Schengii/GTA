@@ -74,7 +74,18 @@ export class Sfx {
     src.start();
   }
 
-  shot() { this.noise(0.14, 0.7, 1800, 'lowpass'); }
+  /** Schussgeräusch je Waffe; 'boom' = Explosion. */
+  shot(kind: 'pistol' | 'smg' | 'shotgun' | 'rifle' | 'boom' = 'pistol') {
+    switch (kind) {
+      case 'smg': this.noise(0.08, 0.5, 2200, 'lowpass'); break;
+      case 'shotgun': this.noise(0.28, 0.95, 900, 'lowpass'); break;
+      case 'rifle': this.noise(0.18, 0.8, 2600, 'lowpass'); break;
+      case 'boom': this.noise(0.7, 1, 220, 'lowpass'); break;
+      default: this.noise(0.14, 0.7, 1800, 'lowpass');
+    }
+  }
+  /** Nachladen: zwei kurze Klicks. */
+  click() { this.noise(0.03, 0.35, 4200, 'highpass'); setTimeout(() => this.noise(0.03, 0.3, 3600, 'highpass'), 90); }
   /** Aufprall, Stärke grob in m/s. */
   crash(strength: number) { this.noise(0.25, Math.min(1, strength / 20), 350, 'lowpass'); }
 }

@@ -15,6 +15,8 @@ export interface SaveData {
   side: number;
   /** Besessene Fahrzeuge (Schlüssel aus VEHICLE_SPECS), höchstens MAX_OWNED. */
   owned: string[];
+  /** Waffen, Munition, Schläger (siehe combat/weapons.ts); fehlt in alten Spielständen. */
+  weapons?: unknown;
 }
 
 const KEY = 'gta-save-v1';
@@ -37,7 +39,7 @@ export function parseSave(raw: string | null): SaveData | null {
     const owned = Array.isArray(o.owned) ? o.owned.filter((k): k is string => typeof k === 'string' && OWNABLE.includes(k)).slice(0, MAX_OWNED) : [];
     const mc = num(o.missionsCompleted, 0, 1e6), x = num(o.x, -1e6, 1e6), z = num(o.z, -1e6, 1e6);
     if (money === null || health === null || t === null || mc === null || x === null || z === null || story === null || armor === null || side === null) return null;
-    return { v: 1, money: Math.floor(money), health, timeOfDay: t, missionsCompleted: Math.floor(mc), x, z, story: Math.floor(story), armor, rapid: o.rapid === true, side: Math.floor(side), owned };
+    return { v: 1, money: Math.floor(money), health, timeOfDay: t, missionsCompleted: Math.floor(mc), x, z, story: Math.floor(story), armor, rapid: o.rapid === true, side: Math.floor(side), owned, weapons: o.weapons };
   } catch {
     return null;
   }

@@ -16,7 +16,7 @@ interface Cop {
   busted: number;
 }
 
-export interface Officer { human: Human; hp: number; x: number; z: number; state: 'run' | 'down'; downT: number; shootCd: number; side: number; node: [number, number] }
+export interface Officer { human: Human; hp: number; stun?: number; x: number; z: number; state: 'run' | 'down'; downT: number; shootCd: number; side: number; node: [number, number] }
 
 const AVOID_OFFSETS = [0, 0.5, 1.0, 1.6, 2.2];
 
@@ -65,13 +65,14 @@ export class PoliceManager {
   get officerCount() { return this.officers.filter((o) => o.state === 'run').length; }
 
   /** Schaden an einem Polizisten. 'killed', wenn er dadurch zu Boden geht. */
-  damageOfficer(o: Officer, amount: number): 'hit' | 'killed' {
+  damageOfficer(o: Officer, amount: number, opts: { stun?: number } = {}): 'hit' | 'killed' {
     if (o.state !== 'run') return 'hit';
     o.hp -= amount;
-    if (o.hp > 0) return 'hit';
+    if (o.hp > 0 && !opts.stun) return 'hit';
     o.state = 'down';
     o.downT = 0;
-    return 'killed';
+    o.stun = o.hp > 0 ? opts.stun : 0;
+    return o.hp > 0 ? 'hit' : 'killed';
   }
 
   private spawnOfficer(px: number, pz: number) {
@@ -95,7 +96,9 @@ export class PoliceManager {
       if (o.state === 'down') {
         o.downT += dt;
         o.human.fall(Math.min(1, o.downT / 0.35));
-        if (o.downT > 6) { this.scene.remove(g); this.officers.splice(i, 1); }
+        if (o.hp > 0) { // niedergeschlagen: steht wieder auf
+          if (o.downT > (o.stun ?? 2)) { o.state = 'run'; o.human.fall(0); }
+        } else if (o.downT > 6) { this.scene.remove(g); this.officers.splice(i, 1); }
         continue;
       }
       if (stars < 2 || dist > 170) { this.scene.remove(g); this.officers.splice(i, 1); continue; }

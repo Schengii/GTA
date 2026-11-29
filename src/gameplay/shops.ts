@@ -1,4 +1,5 @@
 import type { PlayerStats } from './health';
+import type { Loadout } from '../combat/weapons';
 
 export type ShopKind = 'food' | 'gun' | 'garage' | 'dealer';
 
@@ -18,7 +19,16 @@ export const SHOPS: Record<ShopKind, ShopDef> = {
   },
   gun: {
     name: 'Waffen & Schutz', clerk: 'Händler',
-    items: [{ label: 'Schutzweste: +50 Panzerung', price: 200 }, { label: 'Schnellfeuer-Umbau für die Pistole', price: 400 }],
+    items: [
+      { label: 'Schutzweste: +50 Panzerung', price: 200 },
+      { label: 'Schnellfeuer-Umbau für die Pistole', price: 400 },
+      { label: 'Maschinenpistole (Dauerfeuer)', price: 900 },
+      { label: 'Schrotflinte (8 Kugeln, kurze Distanz)', price: 1200 },
+      { label: 'Sturmgewehr (stark, präzise)', price: 2500 },
+      { label: '5 Granaten', price: 250 },
+      { label: 'Munition für alle Waffen', price: 120 },
+      { label: 'Baseballschläger (Nahkampf, V)', price: 150 },
+    ],
   },
   garage: {
     name: 'Werkstatt', clerk: 'Mechaniker',
@@ -42,6 +52,8 @@ export interface ShopCtx {
   recolor(): boolean;
   /** Liefert ein Fahrzeug vor die Ladentür; false, wenn kein Platz mehr ist. */
   deliver?(vehicle: DealerVehicle): boolean;
+  /** Waffen und Munition des Spielers. */
+  loadout?: Loadout;
 }
 
 export interface BuyResult { ok: boolean; msg: string }
@@ -74,10 +86,37 @@ export function buy(kind: ShopKind, index: number, ctx: ShopCtx): BuyResult {
       stats.addArmor(50);
       return { ok: true, msg: 'Weste angelegt.' };
     }
-    if (stats.rapid) return { ok: false, msg: 'Die Pistole ist schon umgebaut.' };
+    if (index === 1) {
+      if (stats.rapid) return { ok: false, msg: 'Die Pistole ist schon umgebaut.' };
+      pay();
+      stats.rapid = true;
+      return { ok: true, msg: 'Pistole feuert jetzt schneller.' };
+    }
+    const lo = ctx.loadout;
+    if (!lo) return { ok: false, msg: 'Das Waffenlager ist gerade zu.' };
+    if (index >= 2 && index <= 4) {
+      const id = (['smg', 'shotgun', 'rifle'] as const)[index - 2];
+      if (lo.owned.has(id)) return { ok: false, msg: 'Die hast du schon. Kauf Munition.' };
+      pay();
+      lo.give(id);
+      lo.select(id);
+      return { ok: true, msg: 'Gekauft und einsatzbereit (Tasten 1 bis 5 wechseln die Waffe).' };
+    }
+    if (index === 5) {
+      if (lo.total('grenade') >= 15) return { ok: false, msg: 'Mehr Granaten kannst du nicht tragen.' };
+      pay();
+      lo.give('grenade', 5);
+      return { ok: true, msg: 'Granaten gekauft (Taste 5 wählt sie, G wirft).' };
+    }
+    if (index === 6) {
+      if (!lo.addAmmoAll()) return { ok: false, msg: 'Deine Taschen sind voll.' };
+      pay();
+      return { ok: true, msg: 'Munition aufgefüllt.' };
+    }
+    if (lo.bat) return { ok: false, msg: 'Den Schläger hast du schon.' };
     pay();
-    stats.rapid = true;
-    return { ok: true, msg: 'Pistole feuert jetzt schneller.' };
+    lo.bat = true;
+    return { ok: true, msg: 'Schläger gekauft: V schlägt jetzt hart zu.' };
   }
   if (index === 0) {
     const r = ctx.repair();

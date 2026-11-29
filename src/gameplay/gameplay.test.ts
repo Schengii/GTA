@@ -430,3 +430,41 @@ describe('Autohaus', () => {
     expect(s.money).toBe(10000);
   });
 });
+
+import { Loadout } from '../combat/weapons';
+describe('Waffenladen: Waffen und Munition', () => {
+  const mk = (money: number) => { const s = new PlayerStats(); s.money = money; const lo = new Loadout(); return { s, lo, ctx: { stats: s, repair: () => 'none' as const, recolor: () => false, loadout: lo } }; };
+  it('neue Waffen kosten, kommen geladen und werden gleich gewählt; doppelt kaufen geht nicht', () => {
+    const { s, lo, ctx } = mk(10000);
+    expect(buyItem('gun', 2, ctx).ok).toBe(true);
+    expect(lo.owned.has('smg')).toBe(true);
+    expect(lo.current).toBe('smg');
+    expect(lo.ammo.smg.mag).toBe(30);
+    expect(s.money).toBe(9100);
+    expect(buyItem('gun', 2, ctx).ok).toBe(false);
+    expect(s.money).toBe(9100);
+    expect(buyItem('gun', 3, ctx).ok && buyItem('gun', 4, ctx).ok).toBe(true);
+    expect(s.money).toBe(9100 - 1200 - 2500);
+  });
+  it('Granaten in Fünferpacks bis zur Obergrenze, Munitionspaket nur wenn Platz ist', () => {
+    const { s, lo, ctx } = mk(10000);
+    for (let i = 0; i < 3; i++) expect(buyItem('gun', 5, ctx).ok).toBe(true);
+    expect(lo.total('grenade')).toBe(15);
+    expect(buyItem('gun', 5, ctx).ok).toBe(false);
+    expect(s.money).toBe(10000 - 750);
+    lo.ammo.pistol = { mag: 12, reserve: 108 }; // voll
+    expect(buyItem('gun', 6, ctx).ok).toBe(false);
+    lo.ammo.pistol.reserve = 10;
+    expect(buyItem('gun', 6, ctx).ok).toBe(true);
+    expect(lo.ammo.pistol.reserve).toBe(46);
+  });
+  it('Schläger einmalig, ohne Waffenlager keine Waffenkäufe, Weste und Schnellfeuer bleiben', () => {
+    const { lo, ctx } = mk(5000);
+    expect(buyItem('gun', 7, ctx).ok).toBe(true);
+    expect(lo.bat).toBe(true);
+    expect(buyItem('gun', 7, ctx).ok).toBe(false);
+    expect(buyItem('gun', 2, { stats: ctx.stats, repair: ctx.repair, recolor: ctx.recolor }).ok).toBe(false);
+    expect(buyItem('gun', 0, ctx).ok).toBe(true);
+    expect(buyItem('gun', 1, ctx).ok).toBe(true);
+  });
+});

@@ -5,6 +5,9 @@ import { Vehicle, VEHICLE_SPECS, type VehicleSpec, collideVehicles, impactDamage
 import { createHuman, randomLook } from './npc/human';
 import { TaxiJob } from './gameplay/taxi';
 import { Bullets, type Bullet } from './combat/bullets';
+import { Grenades, blastDamage } from './combat/grenades';
+import { Loadout, MeleeCombo, WEAPON_IDS, type WeaponId, type WeaponSpec } from './combat/weapons';
+import { heldModel, type HeldId } from './combat/models';
 import { HitboxDebug } from './combat/debug';
 import { HUMAN, aimAt, humanZone, rayCylinder, rayObb, vehicleTop, type Ray, type Zone } from './combat/hitbox';
 import { PedestrianManager, type Ped } from './npc/pedestrians';
@@ -154,14 +157,18 @@ function addOwned(key: DealerVehicle, x: number, z: number, heading: number) {
   owned.push({ key, v });
   return v;
 }
-let fireCooldown = 0;
 // Kampf: Projektile, Nahkampf, Trefferkörper-Anzeige (F4)
 const bullets = new Bullets(scene);
 const hitDebug = new HitboxDebug(scene);
 const reticleEl = document.getElementById('reticle')!;
 const hitmarkEl = document.getElementById('hitmark')!;
 const hurtEl = document.getElementById('hurt')!;
-let meleeCd = 0, meleeT = 0, hitmarkT = 0, hurtT = 0;
+let meleeCd = 0, meleeT = 0, meleeVar: 0 | 1 | 2 = 0, hitmarkT = 0, hurtT = 0, recoilT = 0, shakeT = 0, combatTime = 0;
+const loadout = Loadout.fromJSON(loadSave()?.weapons);
+const grenades = new Grenades(scene);
+const combo = new MeleeCombo();
+const weaponEl = document.getElementById('weapon')!;
+let wasReloading = false;
 let bannerT = 0;
 
 // HUD
@@ -188,6 +195,7 @@ function banner(text: string) { bannerEl.textContent = text; bannerEl.style.opac
 
 // Verbrechen: Fußgänger überfahren
 pedestrians.onHit.push((v) => { if (v === driving) wanted.crime(1.5); });
+pedestrians.onAttack.push((dmg) => { if (!driving && !interior) { stats.damage(dmg, 0.3); hurtEl.style.opacity = '1'; hurtT = 0.3; sfx.crash(4); } });
 const speedEl = document.getElementById('speed')!;
 const hintEl = document.getElementById('hint')!;
 
@@ -332,6 +340,14 @@ function updateDriving(dt: number, v: Vehicle) {
 }
 
 function updateCamera(dt: number) {
+  updateCameraBase(dt);
+  if (shakeT > 0 || recoilT > 0) { // Explosionsbeben und Rückstoß
+    const k = shakeT * 0.6 + recoilT * 1.5;
+    camera.position.x += (Math.random() - 0.5) * k; camera.position.y += (Math.random() - 0.5) * k * 0.7; camera.position.z += (Math.random() - 0.5) * k;
+  }
+}
+
+function updateCameraBase(dt: number) {
   const fov = interior ? 80 : 65; // Im kleinen Raum weiterer Blickwinkel
   if (camera.fov !== fov) { camera.fov = fov; camera.updateProjectionMatrix(); }
   if (driving) {
@@ -417,6 +433,14 @@ function interiorHints() {
   }
 }
 
+// Waffen wählen: Tasten 1 bis 5 oder Mausrad (nicht im Laden, nicht im Dialog, nicht im Auto)
+addEventListener('keydown', (e) => {
+  if (shopMenu || dialogue || driving || interior) return;
+  const m = /^Digit([1-5])$/.exec(e.code);
+  if (m) loadout.select(WEAPON_IDS[Number(m[1]) - 1]);
+});
+addEventListener('wheel', (e) => { if (!shopMenu && !dialogue && !driving && !interior && e.deltaY !== 0) loadout.cycle(e.deltaY > 0 ? 1 : -1); });
+
 // Während das Ladenmenü offen ist, stehen Figur und Kamera still; Tasten 1/2 kaufen
 addEventListener('keydown', (e) => {
   if (!shopMenu) return;
@@ -425,6 +449,7 @@ addEventListener('keydown', (e) => {
     const r = buy(shopMenu, Number(e.code.slice(5)) - 1, {
       stats,
       repair: () => (!lastDriven ? 'none' : lastDriven.wrecked ? 'wrecked' : lastDriven.hp >= 100 ? 'full' : (lastDriven.repair(), 'ok')),
+      loadout,
       deliver: (key) => {
         if (!interior) return false;
         const spot = freeParkingSpot(interior.cx, interior.cz, (x, z) => !vehicles.some((o) => Math.hypot(o.x - x, o.z - z) < 5.5));
@@ -467,7 +492,6 @@ type Hit = { t: number } & (
 );
 
 const BULLET_DAMAGE = 25;
-const HEADSHOT_DAMAGE = 120;
 const isStoryVehicle = (v: Vehicle) => [...storyVehicles.values()].includes(v);
 
 /** Strahltest eines Geschosses gegen Welt, Fahrzeuge, Passanten, Polizisten und (bei Feindfeuer) den Spieler. */
@@ -520,6 +544,7 @@ function damageVehicle(v: Vehicle, amount: number) {
   if (v.damage(amount)) explode(v);
 }
 
+const HEAD_MULT = 3;
 function onBulletHit(b: Bullet, h: Hit, px: number, py: number, pz: number) {
   const sp = Math.hypot(b.vx, b.vz) || 1;
   const dx = b.vx / sp, dz = b.vz / sp;
@@ -538,13 +563,13 @@ function onBulletHit(b: Bullet, h: Hit, px: number, py: number, pz: number) {
       break;
     case 'ped': {
       blood(px, py, pz);
-      const res = pedestrians.damage(h.p, h.zone === 'head' ? HEADSHOT_DAMAGE : b.damage, dx, dz);
+      const res = pedestrians.damage(h.p, h.zone === 'head' ? b.damage * HEAD_MULT : b.damage, dx, dz, { anger: mine ? 0.15 : 0.05 });
       if (mine) { hitMarker(res === 'killed'); wanted.crime(res === 'killed' ? 2 : 0.8); if (res === 'killed') stats.earn(h.zone === 'head' ? 25 : 15); }
       break;
     }
     case 'officer': {
       blood(px, py, pz);
-      const res = police.damageOfficer(h.o, h.zone === 'head' ? HEADSHOT_DAMAGE : b.damage);
+      const res = police.damageOfficer(h.o, h.zone === 'head' ? b.damage * HEAD_MULT : b.damage);
       hitMarker(res === 'killed');
       wanted.crime(res === 'killed' ? 3 : 1);
       if (res === 'killed') stats.earn(h.zone === 'head' ? 75 : 50);
@@ -573,28 +598,83 @@ function aimAssist(fx: number, fz: number, ox: number, oy: number, oz: number) {
   return best as { dx: number; dy: number; dz: number } | null;
 }
 
-function firePlayerBullet() {
+/** Schuss mit der gewählten Waffe: bei Schrot mehrere Kugeln, jede mit eigener Streuung (Kegel). */
+function fireWeapon(id: WeaponId, spec: WeaponSpec) {
   const fx = Math.sin(player.rotation.y), fz = Math.cos(player.rotation.y);
-  const mx = player.position.x + fx * 0.6, my = player.position.y + 1.35, mz = player.position.z + fz * 0.6;
+  const mx = player.position.x + fx * 0.7, my = player.position.y + 1.35, mz = player.position.z + fz * 0.7;
   const assist = aimAssist(fx, fz, mx, my, mz);
-  const sp = (Math.random() - 0.5) * 0.02; // leichte Streuung
-  let dx = assist ? assist.dx : fx, dz = assist ? assist.dz : fz;
-  const dy = assist ? assist.dy : 0;
-  dx += -fz * sp; dz += fx * sp;
-  sfx.shot();
+  const bx = assist ? assist.dx : fx, bz = assist ? assist.dz : fz, by = assist ? assist.dy : 0;
+  for (let i = 0; i < spec.pellets; i++) {
+    const a = (Math.random() - 0.5) * 2 * spec.spread, e = (Math.random() - 0.5) * 2 * spec.spread * 0.6;
+    const c = Math.cos(a), s = Math.sin(a);
+    bullets.fire(mx, my, mz, bx * c - bz * s, by + e, bx * s + bz * c, spec.speed, spec.damage, 'player', spec.life);
+  }
+  sfx.shot(spec.sound);
   particles.flash(mx, my, mz);
-  bullets.fire(mx, my, mz, dx, dy, dz, 95, BULLET_DAMAGE, 'player');
-  wanted.crime(0.15); // Schüsse in der Stadt fallen auf
+  if (id === 'shotgun') particles.flash(mx + fx * 0.3, my, mz + fz * 0.3);
+  recoilT = id === 'shotgun' ? 0.12 : 0.05;
+  wanted.crime(id === 'shotgun' ? 0.4 : 0.15); // Schüsse in der Stadt fallen auf
 }
 
-/** Faustschlag (V): trifft den nächsten Menschen im Halbkreis vor dem Spieler (1,7 m). */
+function throwGrenade() {
+  const fx = Math.sin(player.rotation.y), fz = Math.cos(player.rotation.y);
+  grenades.throw(player.position.x + fx * 0.6, player.position.y + 1.6, player.position.z + fz * 0.6, fx, fz, 15);
+  wanted.crime(0.5);
+}
+
+/** Explosion einer Granate: Schaden fällt mit dem Abstand; trifft Passanten, Polizisten, Fahrzeuge und den Spieler. */
+function explodeGrenade(x: number, y: number, z: number) {
+  sfx.shot('boom');
+  particles.sparks(x, y + 0.3, z, 20);
+  for (let i = 0; i < 10; i++) particles.emit(x, y + 0.4, z, (Math.random() - 0.5) * 7, 2 + Math.random() * 4, (Math.random() - 0.5) * 7, 0xff8a1a, 0.9, 0.6, 1.8, 0.9);
+  for (let i = 0; i < 6; i++) particles.smoke(x + (Math.random() - 0.5) * 2, z + (Math.random() - 0.5) * 2, y + 0.6, 0x2a2a2a);
+  shakeT = 0.45 * Math.max(0, 1 - Math.hypot(player.position.x - x, player.position.z - z) / 40);
+  let kills = 0;
+  for (const p of pedestrians.peds) {
+    if (p.state !== 'walk') continue;
+    const dx = p.x - x, dz = p.z - z, d = Math.hypot(dx, dz);
+    const dmg = blastDamage(120, d);
+    if (dmg <= 0) continue;
+    const res = pedestrians.damage(p, dmg, dx / (d || 1), dz / (d || 1), { stun: 1.8, knock: 5, anger: 0.1 });
+    if (res === 'killed') { kills++; stats.earn(15); }
+  }
+  for (const o of police.officers) {
+    if (o.state !== 'run') continue;
+    const dx = o.x - x, dz = o.z - z, d = Math.hypot(dx, dz);
+    const dmg = blastDamage(120, d);
+    if (dmg <= 0) continue;
+    if (police.damageOfficer(o, dmg, { stun: 2 }) === 'killed') { kills++; stats.earn(50); }
+  }
+  for (const v of vehicles) {
+    const dx = v.x - x, dz = v.z - z, d = Math.hypot(dx, dz);
+    const dmg = blastDamage(80, d, 6, 2);
+    if (dmg <= 0) continue;
+    v.vx += (dx / (d || 1)) * (dmg / 12); v.vz += (dz / (d || 1)) * (dmg / 12);
+    if (!isStoryVehicle(v)) damageVehicle(v, dmg);
+    if (police.isCop(v)) wanted.crime(0.5);
+  }
+  if (!interior) {
+    const dx = player.position.x - x, dz = player.position.z - z, d = Math.hypot(dx, dz);
+    const dmg = blastDamage(70, d);
+    if (dmg > 0) { stats.damage(dmg); hurtEl.style.opacity = '1'; hurtT = 0.6; if (!driving) { player.position.x += (dx / (d || 1)) * 1.2; player.position.z += (dz / (d || 1)) * 1.2; } }
+  }
+  wanted.crime(2 + kills * 1.2);
+}
+
+/**
+ * Nahkampf (V): Fausthieb-Kombination (Gerade, Gerade, Tritt mit Niederschlag) oder Schläger.
+ * Trifft den nächsten Menschen im Halbkreis (±60°) in Reichweite; der Spieler setzt dabei leicht nach.
+ */
 function melee() {
+  const strike = combo.next(combatTime, loadout.bat);
+  meleeVar = strike.variant;
+  meleeCd = strike.cooldown;
   const fx = Math.sin(player.rotation.y), fz = Math.cos(player.rotation.y);
   type Target = { kind: 'ped'; p: Ped; d: number } | { kind: 'officer'; o: Officer; d: number };
   let best: Target | null = null;
   const test = (x: number, z: number) => {
     const dx = x - player.position.x, dz = z - player.position.z, d = Math.hypot(dx, dz);
-    if (d > 1.7 || d < 1e-3) return null;
+    if (d > strike.reach || d < 1e-3) return null;
     return (dx * fx + dz * fz) / d > 0.5 ? d : null; // innerhalb von ±60°
   };
   for (const p of pedestrians.peds) {
@@ -607,20 +687,30 @@ function melee() {
     const d = test(o.x, o.z);
     if (d !== null && (!best || d < (best as Target).d)) best = { kind: 'officer', o, d };
   }
-  sfx.crash(4);
   const t = best as Target | null;
+  sfx.crash(t ? (strike.variant === 2 || loadout.bat ? 9 : 5) : 2);
   if (!t) return;
+  player.position.x += fx * 0.3; player.position.z += fz * 0.3; // Ausfallschritt
   if (t.kind === 'ped') {
-    const res = pedestrians.damage(t.p, 18, fx, fz);
-    blood(t.p.x, 1.3, t.p.z); hitMarker(res === 'killed');
+    const res = pedestrians.damage(t.p, strike.damage, fx, fz, { stun: strike.stun, knock: strike.knock, anger: 0.4 });
+    blood(t.p.x, 1.3, t.p.z); hitMarker(res === 'killed' || strike.stun > 0);
     wanted.crime(res === 'killed' ? 1.5 : 0.8);
     if (res === 'killed') stats.earn(10);
   } else {
-    const res = police.damageOfficer(t.o, 18);
-    blood(t.o.x, 1.3, t.o.z); hitMarker(res === 'killed');
+    const res = police.damageOfficer(t.o, strike.damage, { stun: strike.stun });
+    blood(t.o.x, 1.3, t.o.z); hitMarker(res === 'killed' || strike.stun > 0);
     wanted.crime(res === 'killed' ? 3 : 1);
-    if (res === 'killed') stats.earn(50);
+    if (res === 'killed') { stats.earn(50); loadout.addAmmo('pistol', 8); }
   }
+}
+
+/** Waffe in der Hand je nach Zustand: gewählte Waffe, beim Schlag mit Schläger der Schläger, im Auto nichts. */
+let heldKey: HeldId | null | undefined;
+function updateHeld() {
+  let want: HeldId | null = null;
+  if (!driving && !interior) want = meleeT > 0 && loadout.bat ? 'bat' : loadout.current;
+  if (want !== heldKey) { heldKey = want; playerHuman.hold(want ? heldModel(want) : null); }
+  playerHuman.setAim(!driving && !interior && keys.has('KeyG') && loadout.current !== 'grenade');
 }
 
 /** Trefferkörper sichtbar machen (F4): Fahrzeug-Quader, Zylinder für Figuren und Hindernisse, Gebäudekästen. */
@@ -847,7 +937,6 @@ function explode(v: Vehicle) {
 
 function updateGameplay(dt: number) {
   stats.update(dt);
-  fireCooldown = Math.max(0, fireCooldown - dt);
   const px = player.position.x, pz = player.position.z;
 
   // Schaden: Auto-Aufprall (Fahrer) bzw. Überfahren (zu Fuß)
@@ -865,13 +954,24 @@ function updateGameplay(dt: number) {
   }
   // Kampf: Zielen mit G (Fadenkreuz, Kamera über der Schulter), Nahkampf mit V
   reticleEl.style.display = aiming() ? 'block' : 'none';
-  if (!driving && !interior && keys.has('KeyG') && fireCooldown <= 0) {
-    fireCooldown = stats.rapid ? 0.18 : 0.35;
-    firePlayerBullet();
+  combatTime += dt;
+  loadout.update(dt);
+  if (!driving && !interior && keys.has('KeyG')) {
+    const shot = loadout.trigger(stats.rapid);
+    if (shot && 'empty' in shot) { if (pressed.has('KeyG')) sfx.click(); }
+    else if (shot) { if (shot.id === 'grenade') throwGrenade(); else fireWeapon(shot.id, shot.spec); }
   }
+  if (!driving && !interior && pressed.has('KeyX')) loadout.reload();
+  if (loadout.reloading && !wasReloading) sfx.click();
+  wasReloading = loadout.reloading;
+  grenades.update(dt, groundHeight, (ox, oy, oz, dx, dy, dz, len) => city.rayHit({ ox, oy, oz, dx, dy, dz }, len)?.t ?? null, explodeGrenade);
   meleeCd = Math.max(0, meleeCd - dt);
-  if (meleeT > 0) { meleeT = Math.max(0, meleeT - dt * 3.2); playerHuman.punch(1 - meleeT); }
-  if (!driving && !interior && pressed.has('KeyV') && meleeCd <= 0) { meleeCd = 0.5; meleeT = 1; melee(); }
+  if (meleeT > 0) { meleeT = Math.max(0, meleeT - dt * 3.2); playerHuman.punch(1 - meleeT, meleeVar); }
+  if (!driving && !interior && pressed.has('KeyV') && meleeCd <= 0) { meleeT = 1; melee(); }
+  updateHeld();
+  recoilT = Math.max(0, recoilT - dt); shakeT = Math.max(0, shakeT - dt);
+  weaponEl.textContent = driving || interior ? '' : loadout.hud();
+  weaponEl.classList.toggle('empty', !driving && loadout.total() === 0);
   bullets.update(dt, traceBullet, onBulletHit);
   hitmarkT = Math.max(0, hitmarkT - dt); if (hitmarkT <= 0) hitmarkEl.style.opacity = '0';
   hurtT = Math.max(0, hurtT - dt); if (hurtT <= 0) hurtEl.style.opacity = '0';
@@ -957,7 +1057,7 @@ function update(dt: number) {
   if (!driving && !interior) obstacles.push({ x: player.position.x, z: player.position.z });
   traffic.update(dt, player.position.x, player.position.z, city, obstacles);
   city.setSignalStates(signalState(traffic.time, 'x'), signalState(traffic.time, 'z'));
-  pedestrians.update(dt, player.position.x, player.position.z, vehicles, traffic.time);
+  pedestrians.update(dt, player.position.x, player.position.z, vehicles, traffic.time, city);
   // Verlassene, weit entfernte Fahrzeuge aufräumen
   for (let i = vehicles.length - 1; i >= 0; i--) {
     const v = vehicles[i];
@@ -1001,6 +1101,7 @@ function saveGame() {
     missionsCompleted: missions.completed, x: interior ? interior.cx : player.position.x, z: interior ? interior.cz : player.position.z, story: story.index, side: side.progress,
     armor: stats.armor, rapid: stats.rapid,
     owned: owned.filter((o) => !o.v.wrecked).map((o) => o.key),
+    weapons: loadout.toJSON(),
   });
 }
 const saved = loadSave();
@@ -1025,7 +1126,7 @@ addEventListener('keydown', (e) => {
 });
 
 if (import.meta.env.DEV) {
-  (window as unknown as Record<string, unknown>).__game = { bullets, hitDebug, melee, firePlayerBullet, traceBullet, owned, taxiJob, side, shop: { enter: enterShop, leave: leaveShop, state: () => ({ interior: !!interior, menu: shopMenu }) }, story, storyVehicles, info: () => ({ calls: renderer.info.render.calls, tris: renderer.info.render.triangles, geos: renderer.info.memory.geometries, tex: renderer.info.memory.textures }), particles, sfx, saveGame, radio, weather, missions, setTime: (t: number) => { timeOfDay = t; }, stats, wanted, police, player, vehicles, traffic, pedestrians, city, scene, renderer, step: update, getDriving: () => driving };
+  (window as unknown as Record<string, unknown>).__game = { loadout, grenades, combo, explodeGrenade, bullets, hitDebug, melee, fireWeapon, throwGrenade, traceBullet, owned, taxiJob, side, shop: { enter: enterShop, leave: leaveShop, state: () => ({ interior: !!interior, menu: shopMenu }) }, story, storyVehicles, info: () => ({ calls: renderer.info.render.calls, tris: renderer.info.render.triangles, geos: renderer.info.memory.geometries, tex: renderer.info.memory.textures }), particles, sfx, saveGame, radio, weather, missions, setTime: (t: number) => { timeOfDay = t; }, stats, wanted, police, player, vehicles, traffic, pedestrians, city, scene, renderer, step: update, getDriving: () => driving };
 }
 
 // Leistungsanzeige (F3): FPS, Drawcalls, Dreiecke
