@@ -9,6 +9,7 @@ import { patchAsphaltMaterial } from './render/materials';
 import { signalState } from './traffic/signals';
 import { PlayerStats } from './gameplay/health';
 import { Wanted } from './gameplay/wanted';
+import { MissionManager } from './gameplay/missions';
 import { PoliceManager } from './npc/police';
 import { Clouds, HORIZON_COLOR, createSky, createStars } from './render/sky';
 import { atmosphereAt, formatClock, nightUniform, sunDirection } from './render/daynight';
@@ -87,6 +88,15 @@ const pedestrians = new PedestrianManager(scene, 40);
 const stats = new PlayerStats();
 const wanted = new Wanted();
 const police = new PoliceManager(scene, vehicles);
+const missions = new MissionManager();
+missions.offerNear(START_X, START_Z);
+const marker = new THREE.Group();
+const beamMat = new THREE.MeshBasicMaterial({ color: 0xffd21f, transparent: true, opacity: 0.35, depthWrite: false, fog: false });
+marker.add(new THREE.Mesh(new THREE.CylinderGeometry(3, 3, 90, 20, 1, true), beamMat));
+const ringMesh = new THREE.Mesh(new THREE.TorusGeometry(4, 0.25, 8, 28).rotateX(Math.PI / 2), new THREE.MeshBasicMaterial({ color: 0xffffff, fog: false }));
+marker.add(ringMesh);
+marker.children[0].position.y = 45;
+scene.add(marker);
 let fireCooldown = 0;
 let bannerT = 0;
 
@@ -95,6 +105,7 @@ const starsEl = document.getElementById('stars')!;
 const moneyEl = document.getElementById('money')!;
 const hpEl = document.getElementById('hp')!;
 const bannerEl = document.getElementById('banner')!;
+const missionEl = document.getElementById('mission')!;
 function banner(text: string) { bannerEl.textContent = text; bannerEl.style.opacity = '1'; bannerT = 2.5; }
 
 // Verbrechen: Fußgänger überfahren
@@ -240,6 +251,7 @@ function respawnPlayer(text: string, penalty: number) {
   stats.respawn();
   wanted.clear();
   police.clear();
+  if (missions.fail()) banner('MISSION GESCHEITERT');
   if (driving) { driving = null; }
   player.visible = true;
   player.position.set(START_X, 0, START_Z);
@@ -247,6 +259,31 @@ function respawnPlayer(text: string, penalty: number) {
   banner(`${text}  -$${loss}`);
 }
 police.onBusted.push(() => respawnPlayer('FESTGENOMMEN', 0.2));
+
+function updateMissions(dt: number, px: number, pz: number) {
+  const ev = missions.update(dt, px, pz, !!driving);
+  if (ev === 'start') banner(missions.def!.title.toUpperCase());
+  else if (ev === 'step') banner('WEITER!');
+  else if (ev === 'fail') banner('ZEIT ABGELAUFEN');
+  else if (ev === 'complete') {
+    const r = missions.def!.reward;
+    stats.earn(r);
+    banner(`MISSION ERFOLGREICH  +$${r}`);
+  }
+  const t = missions.target;
+  marker.visible = !!t;
+  if (t) {
+    marker.position.set(t.x, 0.2, t.z);
+    marker.scale.set(t.radius / 4, 1, t.radius / 4);
+    const active = missions.phase === 'active';
+    beamMat.color.setHex(active ? 0x3fd0ff : 0xffd21f);
+    ringMesh.rotation.y += dt * 1.5;
+    const d = Math.round(Math.hypot(t.x - px, t.z - pz));
+    if (active && missions.def) {
+      missionEl.textContent = `${missions.def.title}: ${t.label} · ${d} m · ${Math.ceil(missions.timeLeft)} s`;
+    } else missionEl.textContent = `Gelber Marker: ${t.label} · ${d} m`;
+  } else missionEl.textContent = '';
+}
 
 function updateGameplay(dt: number) {
   stats.update(dt);
@@ -280,6 +317,7 @@ function updateGameplay(dt: number) {
   wanted.update(dt, police.nearest(px, pz) < 70);
   if (stats.dead) respawnPlayer('GESTORBEN', 0.1);
 
+  updateMissions(dt, px, pz);
   starsEl.textContent = '★'.repeat(wanted.stars) + '☆'.repeat(5 - wanted.stars);
   moneyEl.textContent = `$${stats.money}`;
   hpEl.style.width = `${(stats.health / stats.maxHealth) * 100}%`;
@@ -347,7 +385,7 @@ function update(dt: number) {
 }
 
 if (import.meta.env.DEV) {
-  (window as unknown as Record<string, unknown>).__game = { setTime: (t: number) => { timeOfDay = t; }, stats, wanted, police, player, vehicles, traffic, pedestrians, city, scene, renderer, step: update, getDriving: () => driving };
+  (window as unknown as Record<string, unknown>).__game = { missions, setTime: (t: number) => { timeOfDay = t; }, stats, wanted, police, player, vehicles, traffic, pedestrians, city, scene, renderer, step: update, getDriving: () => driving };
 }
 
 renderer.setAnimationLoop(() => {

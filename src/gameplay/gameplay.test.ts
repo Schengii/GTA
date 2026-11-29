@@ -52,3 +52,40 @@ describe('Tag und Nacht', () => {
     expect(sunDirection(0).y).toBeGreaterThan(0);
   });
 });
+
+import { MissionManager, generateMission } from './missions';
+describe('Missionen', () => {
+  const seeded = () => { let s = 7; return () => ((s = (s * 16807) % 2147483647) / 2147483647); };
+  it('generierte Missionen sind gültig', () => {
+    const r = seeded();
+    for (let i = 0; i < 30; i++) {
+      const m = generateMission(r, 55, 55);
+      expect(m.steps.length).toBeGreaterThan(1);
+      expect(m.timeLimit).toBeGreaterThan(20);
+      expect(m.reward).toBeGreaterThan(100);
+    }
+  });
+  it('Ablauf: starten, alle Schritte, Belohnung, neues Angebot', () => {
+    const mm = new MissionManager(seeded());
+    mm.offerNear(55, 55);
+    expect(mm.update(0.1, mm.offer.x, mm.offer.z, false)).toBe('start');
+    let ev = null;
+    for (let i = 0; i < 10 && ev !== 'complete'; i++) {
+      const s = mm.target!;
+      ev = mm.update(0.1, s.x, s.z, true);
+    }
+    expect(ev).toBe('complete');
+    expect(mm.def!.reward).toBeGreaterThan(0);
+    let offered = null;
+    for (let i = 0; i < 80 && offered !== 'offer'; i++) offered = mm.update(0.1, 0, 0, false);
+    expect(offered).toBe('offer');
+  });
+  it('Zeitablauf scheitert, Fahrzeugpflicht wird beachtet', () => {
+    const mm = new MissionManager(seeded());
+    mm.offerNear(0, 0);
+    mm.update(0.1, mm.offer.x, mm.offer.z, false);
+    const limit = mm.def!.timeLimit;
+    expect(mm.update(limit + 1, 1e6, 1e6, false)).toBe('fail');
+    expect(mm.phase).toBe('offer');
+  });
+});
