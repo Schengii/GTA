@@ -503,10 +503,27 @@ addEventListener('keydown', (e) => {
 });
 
 if (import.meta.env.DEV) {
-  (window as unknown as Record<string, unknown>).__game = { particles, sfx, saveGame, radio, weather, missions, setTime: (t: number) => { timeOfDay = t; }, stats, wanted, police, player, vehicles, traffic, pedestrians, city, scene, renderer, step: update, getDriving: () => driving };
+  (window as unknown as Record<string, unknown>).__game = { info: () => ({ calls: renderer.info.render.calls, tris: renderer.info.render.triangles, geos: renderer.info.memory.geometries, tex: renderer.info.memory.textures }), particles, sfx, saveGame, radio, weather, missions, setTime: (t: number) => { timeOfDay = t; }, stats, wanted, police, player, vehicles, traffic, pedestrians, city, scene, renderer, step: update, getDriving: () => driving };
 }
 
+// Leistungsanzeige (F3): FPS, Drawcalls, Dreiecke
+const perfEl = document.getElementById('perf')!;
+let perfOn = false, frames = 0, perfT = 0;
+addEventListener('keydown', (e) => {
+  if (e.code === 'F3') { e.preventDefault(); perfOn = !perfOn; perfEl.style.display = perfOn ? 'block' : 'none'; }
+});
+
 renderer.setAnimationLoop(() => {
-  update(Math.min(clock.getDelta(), 0.05));
+  const dt = clock.getDelta();
+  update(Math.min(dt, 0.05));
   renderer.render(scene, camera);
+  frames++;
+  perfT += dt;
+  if (perfT >= 0.5) {
+    if (perfOn) {
+      const i = renderer.info.render;
+      perfEl.textContent = `${Math.round(frames / perfT)} FPS · ${i.calls} Calls · ${(i.triangles / 1000).toFixed(0)}k Dreiecke`;
+    }
+    frames = 0; perfT = 0;
+  }
 });
