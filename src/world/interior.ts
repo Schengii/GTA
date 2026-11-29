@@ -81,6 +81,145 @@ function addHomeRoom(group: THREE.Group) {
   group.add(box(2.6, 0.03, 4.6, 0x3a3d42, hx - 2.2, 0.12, 2.6)); group.add(box(0.12, 0.04, 4.4, 0xe0d8a0, hx - 3.4, 0.14, 2.6));
 }
 
+
+function cyl(r: number, h: number, color: number, x: number, y: number, z: number) {
+  const m = new THREE.Mesh(new THREE.CylinderGeometry(r, r, h, 14), new THREE.MeshLambertMaterial({ color }));
+  m.position.set(x, y, z);
+  return m;
+}
+
+/** Leuchtender Quader (Neon, Lampen): sichtbar auch im dunklen Raum. */
+function glowBox(w: number, h: number, d: number, color: number, x: number, y: number, z: number) {
+  const m = new THREE.Mesh(new THREE.BoxGeometry(w, h, d), new THREE.MeshBasicMaterial({ color }));
+  m.position.set(x, y, z);
+  return m;
+}
+
+function glassBox(w: number, h: number, d: number, x: number, y: number, z: number, color = 0x9fd0e0, opacity = 0.32) {
+  const m = new THREE.Mesh(new THREE.BoxGeometry(w, h, d), new THREE.MeshLambertMaterial({ color, transparent: true, opacity, depthWrite: false }));
+  m.position.set(x, y, z);
+  return m;
+}
+
+/** Fläche mit Canvas-Textur (Karos, Tafeln, Poster). */
+function canvasPlane(w: number, h: number, pw: number, ph: number, draw: (g: CanvasRenderingContext2D) => void, x: number, y: number, z: number, opts: { rotY?: number; rotX?: number; repeat?: [number, number]; basic?: boolean } = {}) {
+  const c = document.createElement('canvas');
+  c.width = pw; c.height = ph;
+  draw(c.getContext('2d')!);
+  const tex = new THREE.CanvasTexture(c);
+  tex.colorSpace = THREE.SRGBColorSpace;
+  if (opts.repeat) { tex.wrapS = tex.wrapT = THREE.RepeatWrapping; tex.repeat.set(opts.repeat[0], opts.repeat[1]); }
+  const mat = opts.basic ? new THREE.MeshBasicMaterial({ map: tex }) : new THREE.MeshLambertMaterial({ map: tex });
+  const m = new THREE.Mesh(new THREE.PlaneGeometry(w, h), mat);
+  m.position.set(x, y, z);
+  if (opts.rotX) m.rotation.x = opts.rotX;
+  if (opts.rotY) m.rotation.y = opts.rotY;
+  return m;
+}
+
+const checker = (a: string, b: string) => (g: CanvasRenderingContext2D) => { g.fillStyle = a; g.fillRect(0, 0, 128, 128); g.fillStyle = b; g.fillRect(0, 0, 64, 64); g.fillRect(64, 64, 64, 64); };
+
+/** Burger-Bude: Karo-Boden, rote Theke mit Glasschutz, Küche mit Grill und Fritteuse, Menütafeln, Sitzecken, Hocker, Neon. */
+function addFoodRoom(group: THREE.Group) {
+  const { hx, hz } = ROOM;
+  group.add(canvasPlane(hx * 2 - 0.1, hz * 2 - 0.1, 128, 128, checker('#f4f0e4', '#c8321f'), 0, 0.115, 0, { rotX: -Math.PI / 2, repeat: [hx * 1.6, hz * 1.1] }));
+  group.add(box(5.4, 1.05, 0.9, 0xc8321f, 0, 0.55, CLERK_Z + 1.5), box(5.6, 0.1, 1.1, 0xf4f0e4, 0, 1.1, CLERK_Z + 1.5), box(5.4, 0.12, 0.05, 0xf2c200, 0, 0.75, CLERK_Z + 1.97));
+  group.add(glassBox(5.0, 0.45, 0.04, 0, 1.4, CLERK_Z + 1.9));
+  // Küche an der Rückwand
+  group.add(box(1.4, 1.9, 0.8, 0xc9ced3, -3.6, 1.0, -hz + 0.5)); group.add(box(0.05, 1.6, 0.04, 0x6a7077, -3.6, 1.0, -hz + 0.9)); // Kühlschrank
+  group.add(box(1.7, 0.95, 0.8, 0x2a2d31, -1.4, 0.55, -hz + 0.5)); group.add(box(1.5, 0.05, 0.6, 0xff6a2a, -1.4, 1.05, -hz + 0.5)); // Grillplatte
+  group.add(box(1.0, 0.95, 0.8, 0xc9ced3, 0.8, 0.55, -hz + 0.5)); group.add(box(0.7, 0.05, 0.5, 0xe0a020, 0.8, 1.05, -hz + 0.5)); // Fritteuse
+  group.add(box(3.2, 0.35, 1.1, 0xc9ced3, -0.7, 2.35, -hz + 0.7)); // Dunstabzug
+  group.add(box(1.6, 0.08, 0.5, 0x8a6a3c, 2.9, 1.7, -hz + 0.35));
+  for (let k = 0; k < 5; k++) group.add(box(0.26, 0.2, 0.26, 0xe0a458, 2.3 + k * 0.3, 1.84, -hz + 0.35)); // Brötchen im Regal
+  // Menütafeln beiderseits des Schilds
+  const menu = (lines: [string, string][], title: string) => (g: CanvasRenderingContext2D) => {
+    g.fillStyle = '#23262b'; g.fillRect(0, 0, 256, 128); g.fillStyle = '#f2c200'; g.font = '800 22px sans-serif'; g.textAlign = 'center'; g.fillText(title, 128, 24);
+    g.font = '700 17px sans-serif'; g.textAlign = 'left';
+    lines.forEach(([n, pr], i) => { g.fillStyle = '#f4f0e4'; g.fillText(n, 14, 52 + i * 24); g.textAlign = 'right'; g.fillStyle = '#ffb347'; g.fillText(pr, 242, 52 + i * 24); g.textAlign = 'left'; });
+  };
+  group.add(canvasPlane(2.8, 1.4, 256, 128, menu([['Burger', '$9'], ['Doppelburger', '$14'], ['Pommes', '$5'], ['Cola', '$4']], 'MENÜ'), -5.1, 2.5, -hz + 0.06, { basic: true }));
+  group.add(canvasPlane(2.8, 1.4, 256, 128, menu([['Wrap', '$8'], ['Milchshake', '$6'], ['Nuggets', '$7'], ['Eis', '$3']], 'ANGEBOT'), 5.1, 2.5, -hz + 0.06, { basic: true }));
+  // Sitzecken (zwei je Seite): Tisch, Bänke
+  for (const sx of [-1, 1]) for (const z of [0.4, 3.0]) {
+    group.add(box(1.3, 0.08, 0.9, 0xf4f0e4, sx * 5.8, 0.82, z)); group.add(box(0.12, 0.7, 0.12, 0x6a7077, sx * 5.8, 0.45, z));
+    for (const b of [-1, 1]) { group.add(box(0.5, 0.5, 1.3, 0xc8321f, sx * 5.8 + b * 1.0, 0.4, z)); group.add(box(0.12, 0.6, 1.3, 0xa82a1a, sx * 5.8 + b * 1.22, 0.9, z)); }
+  }
+  for (const x of [-1.8, -0.6, 0.6, 1.8]) { group.add(cyl(0.2, 0.08, 0xc8321f, x, 0.78, -0.4), cyl(0.04, 0.6, 0x9aa0a6, x, 0.45, -0.4)); } // Hocker an der Theke
+  // Neon und Hängelampen
+  group.add(glowBox(1.6, 0.28, 0.05, 0xff3b2b, 0, 2.15, hz - 0.12));
+  for (const x of [-4.5, -1.5, 1.5, 4.5]) { group.add(box(0.03, 0.8, 0.03, 0x222222, x, 3.6, 1.0)); group.add(glowBox(0.7, 0.14, 0.7, 0xffe9a8, x, 3.2, 1.0)); }
+}
+
+/** Waffenladen: dunkle Täfelung, Waffenwand mit Pistolen und Gewehren, Glastheke, Munitionskisten, Zielscheiben, rotes Neon. */
+function addGunRoom(group: THREE.Group) {
+  const { hx, hz } = ROOM;
+  group.add(canvasPlane(hx * 2 - 0.1, hz * 2 - 0.1, 128, 128, (g) => { g.fillStyle = '#4a4d54'; g.fillRect(0, 0, 128, 128); g.fillStyle = '#3e4148'; g.fillRect(0, 0, 64, 64); g.fillRect(64, 64, 64, 64); }, 0, 0.115, 0, { rotX: -Math.PI / 2, repeat: [hx * 0.6, hz * 0.4] }));
+  group.add(box(1.0, 0.02, 7.4, 0xc8483a, 0, 0.12, 1.4)); // roter Laufstreifen zur Theke
+  // Theke mit Glasvitrine
+  group.add(box(5.4, 1.05, 0.9, 0x23262b, 0, 0.55, CLERK_Z + 1.5), box(5.6, 0.1, 1.1, 0x15171a, 0, 1.1, CLERK_Z + 1.5));
+  group.add(glassBox(5.4, 0.2, 0.9, 0, 0.98, CLERK_Z + 1.5, 0x9fd0e0, 0.25));
+  for (let k = 0; k < 9; k++) group.add(box(0.36, 0.1, 0.12, k % 3 ? 0x222222 : 0x8a2b2b, -2.2 + k * 0.55, 0.88, CLERK_Z + 1.5)); // Pistolen in der Vitrine
+  // Waffenwand an der Rückwand
+  group.add(box(hx * 2 - 0.3, 2.0, 0.08, 0x59606a, 0, 1.5, -hz + 0.08));
+  for (let r = 0; r < 2; r++) for (let k = 0; k < 6; k++) {
+    const x = (k - 2.5) * 2.2 + (k > 2 ? 0 : 0), y = 0.95 + r * 1.0;
+    if (Math.abs(x) < 1.6) continue; // Platz für das Schild
+    if ((k + r) % 2) { // Gewehr
+      group.add(box(1.3, 0.09, 0.06, 0x2a2a2a, x, y + 0.25, -hz + 0.2), box(0.5, 0.14, 0.06, 0x6a4a2a, x - 0.7, y + 0.25, -hz + 0.2), box(0.35, 0.02, 0.02, 0x999999, x + 0.6, y + 0.35, -hz + 0.2));
+    } else { // Pistole
+      group.add(box(0.42, 0.13, 0.06, 0x222222, x, y + 0.25, -hz + 0.2), box(0.12, 0.26, 0.06, 0x3a3a3a, x - 0.14, y + 0.08, -hz + 0.2));
+    }
+  }
+  // Gewehrständer an der rechten Wand
+  group.add(box(0.5, 2.0, 5.6, 0x3b3f46, hx - 0.4, 1.0, 0.2));
+  for (let k = 0; k < 6; k++) { group.add(box(0.08, 1.3, 0.1, 0x2a2a2a, hx - 0.7, 1.35, -2.0 + k * 0.85), box(0.12, 0.4, 0.14, 0x6a4a2a, hx - 0.7, 0.85, -2.0 + k * 0.85)); }
+  // Zielscheiben an der linken Wand
+  const target = (g: CanvasRenderingContext2D) => { g.fillStyle = '#f4f0e4'; g.fillRect(0, 0, 128, 128); [60, 44, 28, 12].forEach((r, i) => { g.beginPath(); g.arc(64, 64, r, 0, Math.PI * 2); g.fillStyle = i % 2 ? '#f4f0e4' : '#c8483a'; g.fill(); }); g.strokeStyle = '#111'; g.lineWidth = 3; g.strokeRect(2, 2, 124, 124); };
+  for (const z of [-2.4, 0.4, 3.2]) group.add(canvasPlane(1.3, 1.3, 128, 128, target, -hx + 0.07, 2.0, z, { rotY: Math.PI / 2, basic: true }));
+  // Munitionskisten (zwei unten, eine oben)
+  group.add(box(0.8, 0.5, 0.6, 0x4b5d3a, -6.4, 0.35, 4.3), box(0.8, 0.5, 0.6, 0x4b5d3a, -5.5, 0.35, 4.3), box(0.8, 0.5, 0.6, 0x55683f, -5.95, 0.85, 4.3));
+  group.add(canvasPlane(2.2, 0.55, 256, 64, (g) => { g.fillStyle = '#000'; g.fillRect(0, 0, 256, 64); g.fillStyle = '#ff3b2b'; g.font = '800 42px sans-serif'; g.textAlign = 'center'; g.textBaseline = 'middle'; g.fillText('WAFFEN', 128, 34); }, -4.8, 2.9, -hz + 0.07, { basic: true })); // Neonschrift
+}
+
+/** Werkstatt: Hebebühne mit Wagen, Werkzeugwand und Werkzeugwagen, Reifenregal, Ölfässer, Rolltor, Warnstreifen am Boden. */
+function addGarageRoom(group: THREE.Group) {
+  const { hx, hz } = ROOM;
+  group.add(canvasPlane(hx * 2 - 0.1, hz * 2 - 0.1, 256, 256, (g) => {
+    g.fillStyle = '#585d63'; g.fillRect(0, 0, 256, 256);
+    g.strokeStyle = '#f2c200'; g.lineWidth = 8; g.setLineDash([22, 16]); g.strokeRect(10, 10, 236, 236);
+  }, 0, 0.115, 0, { rotX: -Math.PI / 2, repeat: [1, 1] }));
+  group.add(box(5.4, 1.05, 0.9, 0x1f5fbf, 0, 0.55, CLERK_Z + 1.5), box(5.6, 0.1, 1.1, 0xcfd3d8, 0, 1.1, CLERK_Z + 1.5));
+  // Hebebühne rechts mit Limousine
+  for (const dx of [-1.3, 1.3]) { group.add(box(0.35, 3.1, 0.35, 0x1f5fbf, 4.3 + dx, 1.6, 1.4), box(0.5, 0.15, 0.5, 0x2a2d31, 4.3 + dx, 0.18, 1.4)); }
+  group.add(box(0.35, 0.2, 3.0, 0x6a7077, 3.0, 1.15, 1.4), box(0.35, 0.2, 3.0, 0x6a7077, 5.6, 1.15, 1.4));
+  const car = new Vehicle({ ...VEHICLE_SPECS.sedan, color: 0xc9302c }, 0, 0, 0);
+  car.group.position.set(4.3, 1.3, 1.4); car.group.rotation.y = Math.PI / 2;
+  group.add(car.group);
+  // Werkzeugwand (Lochwand) und Werkzeugwagen
+  group.add(box(7.0, 1.8, 0.06, 0xb8bcc2, -2.2, 2.0, -hz + 0.07));
+  const tools = [0xc9302c, 0xf2c200, 0x2f80c8, 0x222222, 0xdddddd];
+  for (let k = 0; k < 14; k++) group.add(box(0.1, 0.5 + (k % 3) * 0.12, 0.05, tools[k % tools.length], -5.4 + k * 0.5, 2.0 + (k % 2) * 0.35, -hz + 0.12));
+  group.add(box(1.6, 1.2, 0.7, 0xc8321f, -5.4, 0.7, -hz + 0.5));
+  for (let k = 0; k < 4; k++) group.add(box(1.5, 0.02, 0.02, 0x2a2d31, -5.4, 0.35 + k * 0.28, -hz + 0.86));
+  // Reifenregal links
+  group.add(box(0.5, 2.0, 5.2, 0x3b3f46, -hx + 0.4, 1.0, 0.3));
+  for (let r = 0; r < 3; r++) for (let k = 0; k < 4; k++) group.add(box(0.4, 0.45, 0.5, 0x1b1b1d, -hx + 0.75, 0.55 + r * 0.6, -1.7 + k * 1.15), box(0.2, 0.2, 0.52, 0x8a8f95, -hx + 0.75, 0.55 + r * 0.6, -1.7 + k * 1.15));
+  // Ölfässer und Rolltor an der rechten Wand
+  for (const [x, z] of [[hx - 1.0, -4.6], [hx - 1.0, -3.8], [hx - 1.0, -3.0]]) group.add(cyl(0.32, 0.95, 0x1f5fbf, x, 0.58, z), cyl(0.33, 0.06, 0x14407f, x, 1.08, z));
+  group.add(box(0.1, 2.8, 3.6, 0x8d9298, hx - 0.07, 1.5, 3.0));
+  for (let y = 0.3; y < 2.8; y += 0.3) group.add(box(0.14, 0.04, 3.6, 0x6a7077, hx - 0.1, 0.2 + y, 3.0));
+  group.add(canvasPlane(2.2, 0.55, 256, 64, (g) => { g.fillStyle = '#1f5fbf'; g.fillRect(0, 0, 256, 64); g.fillStyle = '#f2c200'; g.font = '800 30px sans-serif'; g.textAlign = 'center'; g.textBaseline = 'middle'; g.fillText('SERVICE', 128, 34); }, -2.2, 3.3, -hz + 0.08, { basic: true }));
+}
+
+/** Autohaus-Zusätze: Schachbrettboden, Pflanzen, Deckenstrahler über den Fahrzeugen. */
+function addDealerExtras(group: THREE.Group) {
+  const { hx, hz } = ROOM;
+  group.add(canvasPlane(hx * 2 - 0.1, hz * 2 - 0.1, 128, 128, checker('#3a3f47', '#6b727c'), 0, 0.115, 0, { rotX: -Math.PI / 2, repeat: [hx * 0.5, hz * 0.4] }));
+  for (const [x, z] of [[-hx + 0.9, hz - 1.2], [hx - 0.9, hz - 1.2], [-hx + 0.9, -hz + 1.0], [hx - 0.9, -hz + 1.0]]) { group.add(cyl(0.3, 0.5, 0x5a3a24, x, 0.35, z)); group.add(box(0.7, 0.9, 0.7, 0x2f8f3a, x, 1.0, z)); }
+  for (const z of [-3.9, -1.3, 1.3, 3.9]) for (const x of [-4.6, 4.6]) group.add(glowBox(1.6, 0.06, 0.4, 0xfff4d0, x, 3.85, z));
+}
+
 export function buildInterior(kind: ShopKind): Interior {
   const { hx, hz, h } = ROOM;
   const t = THEME[kind];
@@ -93,22 +232,17 @@ export function buildInterior(kind: ShopKind): Interior {
   group.add(box(hx * 2 - 0.02, 0.1, hz * 2 - 0.02, t.floor, 0, 0.05, 0));
   group.add(box(hx * 2, 0.35, 0.3, t.accent, 0, 0.9, -hz + 0.2)); // Zierleiste hinten
 
-  // Tresen und Regale (Zuhause: Wohnraum mit Bett, Schrank, Tresor und Garagenplatz)
+  // Einrichtung je Geschäftsart (Zuhause: Wohnraum mit Bett, Schrank, Tresor und Garagenplatz)
   if (kind === 'home') addHomeRoom(group);
+  else if (kind === 'food') addFoodRoom(group);
+  else if (kind === 'gun') addGunRoom(group);
+  else if (kind === 'garage') addGarageRoom(group);
   else {
     group.add(box(5.4, 1.05, 0.9, t.accent, 0, 0.55, CLERK_Z + 1.5));
     group.add(box(5.6, 0.1, 1.1, 0xdddddd, 0, 1.1, CLERK_Z + 1.5));
-    group.add(box(0.5, 2.0, hz * 1.6, 0x3b3f46, -hx + 0.4, 1.0, -0.5));
+    addShowroom(group);
+    addDealerExtras(group);
   }
-  if (kind === 'dealer') addShowroom(group);
-  const palette = kind === 'food' ? [0xe05a2a, 0xf5d142, 0x6aa84f, 0xffffff] : kind === 'gun' ? [0x222222, 0x666b73, 0x8a2b2b, 0x3a4a3a] : [0x2f80e0, 0xdddddd, 0x222222, 0xe0a020];
-  for (let row = 0; row < 3 && kind !== 'dealer' && kind !== 'home'; row++) {
-    for (let i = 0; i < 7; i++) {
-      group.add(box(0.32, 0.3, 0.32, palette[(i + row) % palette.length], -hx + 0.75, 0.55 + row * 0.6, -3.3 + i * 0.95));
-      group.add(box(0.32, 0.3, 0.32, palette[(i + row + 2) % palette.length], hx - 0.75, 0.55 + row * 0.6, -3.3 + i * 0.95));
-    }
-  }
-  if (kind !== 'dealer' && kind !== 'home') group.add(box(0.5, 2.0, hz * 1.6, 0x3b3f46, hx - 0.4, 1.0, -0.5));
 
   // Schild an der Rückwand und Tür
   const plate = nameplate(SHOPS[kind].name, t.accent);
