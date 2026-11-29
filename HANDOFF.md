@@ -25,7 +25,8 @@ GTA-inspiriertes Open-World-Spiel im Browser, Low-Poly, Einzelspieler. Start `np
 - Polizei draußen folgt Landstraßen (`copHeading`), solange der Spieler >60 m weg ist, im Browser nicht geprüft.
 - Linienbusse fahren feste Rundkurse über 3x3 Straßenabschnitte (`chooseBusTurn`), im Browser nicht beobachtet.
 - Schießen aus dem Auto (G, Pistole/MP, nach vorn mit Zielhilfe) plus Z links und C rechts.
-- Ideen: Deckung, Rapier-Physik.
+- Deckung: C halten = ducken (`updateCrouch` in main.ts): Figur und Trefferhöhe 1,05 m, langsamer, kein Sprint/Sprung; Autos fangen Schüsse dann ab.
+- Ideen: Rapier-Physik.
 
 ## Nächster Schritt
 Spiel von Hand durchspielen und Balance nachjustieren (`src/gameplay/health.ts`, `shops.ts`, `progress.ts`); Parkdeck und Kiosk-Verkäufer (Blockfigur hinter der Theke, `wild.ts`) optisch bei Tag prüfen.

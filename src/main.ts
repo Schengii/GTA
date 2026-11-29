@@ -338,7 +338,20 @@ function angleDelta(from: number, to: number) {
 /** Zielen: G halten (nur zu Fuß, nicht im Laden). */
 const aiming = () => !driving && !interior && keys.has('KeyG');
 
+/** Ducken (C halten, zu Fuß): 0 = aufrecht, 1 = geduckt. Senkt Figur und Trefferhöhe, damit niedrige Deckung (Autos, Mauern) Schüsse abfängt. */
+let crouchK = 0;
+const CROUCH_HEIGHT = 1.05;
+const isCrouched = () => crouchK > 0.6;
+function updateCrouch(dt: number) {
+  const want = keys.has('KeyC') && !driving && !interior && !swimming;
+  crouchK += ((want ? 1 : 0) - crouchK) * Math.min(1, dt * 12);
+  if (Math.abs(crouchK) < 0.01) crouchK = 0;
+  const base = (player.userData.baseY ??= player.scale.y) as number;
+  player.scale.y = base * (1 - 0.4 * crouchK);
+}
+
 function updateOnFoot(dt: number) {
+  updateCrouch(dt);
   dir.set(0, 0, 0);
   if (keys.has('KeyW')) dir.z -= 1;
   if (keys.has('KeyS')) dir.z += 1;
@@ -346,7 +359,7 @@ function updateOnFoot(dt: number) {
   if (keys.has('KeyD')) dir.x += 1;
   if (dir.lengthSq() > 0) {
     dir.normalize().applyAxisAngle(up, yaw);
-    const speed = (keys.has('ShiftLeft') && !aiming() ? 9 : 4.5) * (swimming ? 0.45 : 1);
+    const speed = (keys.has('ShiftLeft') && !aiming() && !isCrouched() ? 9 : 4.5) * (swimming ? 0.45 : 1) * (1 - 0.55 * crouchK);
     player.position.addScaledVector(dir, speed * dt);
     const target = Math.atan2(dir.x, dir.z);
     if (!aiming()) player.rotation.y += angleDelta(player.rotation.y, target) * Math.min(1, dt * 12);
@@ -385,7 +398,7 @@ function updateOnFoot(dt: number) {
   swimming = terrain < SEA_LEVEL - 0.55;
   // Im Wasser schwimmt man an der Oberfläche (langsamer, kein Springen); wer lange schwimmt, wird ans Ufer gespült
   const floor = swimming ? SEA_LEVEL - 0.7 : terrain;
-  if (player.position.y <= floor) { player.position.y = floor; vy = 0; if (keys.has('Space') && !swimming) vy = 8; }
+  if (player.position.y <= floor) { player.position.y = floor; vy = 0; if (keys.has('Space') && !swimming && !isCrouched()) vy = 8; }
   swimT = swimming ? swimT + dt : 0;
   if (swimT > 30) { swimT = 0; rescueFromWater(); banner('AN LAND GESPÜLT'); }
 
@@ -515,7 +528,7 @@ function updateCameraBase(dt: number) {
       camera.position.y = Math.max(camera.position.y, INTERIOR_Y + 0.4);
     }
     if (!interior) camera.position.y = Math.max(camera.position.y, groundHeight(camera.position.x, camera.position.z, player.position.y) + 0.7);
-    camera.lookAt(player.position.x + (aiming() ? Math.cos(yaw) * 0.9 : 0), player.position.y + 1.5, player.position.z + (aiming() ? -Math.sin(yaw) * 0.9 : 0));
+    camera.lookAt(player.position.x + (aiming() ? Math.cos(yaw) * 0.9 : 0), player.position.y + 1.5 - 0.45 * crouchK, player.position.z + (aiming() ? -Math.sin(yaw) * 0.9 : 0));
   }
 }
 
@@ -761,8 +774,8 @@ function traceBullet(b: Bullet, ox: number, oy: number, oz: number, dx: number, 
     const t = rayObb(r, v.x, v.z, v.heading, v.spec.width / 2, v.spec.length / 2, 0.25, vehicleTop(v.spec), limit());
     if (t !== null) take({ t, kind: 'vehicle', v });
   }
-  const human = (x: number, z: number, feetY: number) => {
-    const t = rayCylinder(r, x, z, HUMAN.radius, feetY, feetY + HUMAN.height, limit());
+  const human = (x: number, z: number, feetY: number, height: number = HUMAN.height) => {
+    const t = rayCylinder(r, x, z, HUMAN.radius, feetY, feetY + height, limit());
     return t === null ? null : { t, zone: humanZone(oy + dy * t - feetY) };
   };
   for (const p of pedestrians.peds) {
@@ -777,7 +790,7 @@ function traceBullet(b: Bullet, ox: number, oy: number, oz: number, dx: number, 
       if (h) take({ ...h, kind: 'officer', o });
     }
   } else if (!driving && !interior) {
-    const h = human(player.position.x, player.position.z, player.position.y);
+    const h = human(player.position.x, player.position.z, player.position.y, isCrouched() ? CROUCH_HEIGHT : HUMAN.height);
     if (h) take({ ...h, kind: 'player' });
   }
   return best;
@@ -1003,7 +1016,7 @@ function drawHitboxes() {
 police.onOfficerFire.push((x, z, tx, tz) => {
   sfx.shot();
   particles.flash(x, 1.4, z);
-  const ty = driving ? 0.9 : player.position.y + 1.15;
+  const ty = driving ? 0.9 : player.position.y + (isCrouched() ? 0.6 : 1.15);
   const dist = Math.hypot(tx - x, tz - z);
   const spread = 0.025 + dist * 0.0016, rnd = () => (Math.random() - 0.5) * 2 * spread * dist;
   const a = aimAt(x, 1.35, z, tx + rnd(), ty + rnd() * 0.6, tz + rnd());
