@@ -21,7 +21,7 @@ export function nextState(s: GameState, e: GameEvent): GameState {
 export const isFrozen = (s: GameState) => s !== 'playing';
 
 /** Verlust, der auf dem Todesbildschirm angezeigt wird (gleiche Rechnung wie PlayerStats.penalty). */
-export const penaltyPreview = (money: number, fraction: number, cap: number) => Math.min(cap, Math.floor(money * fraction));
+export const penaltyPreview = (money: number, fraction: number, cap: number, keep = 0) => Math.min(cap, Math.floor(Math.max(0, money - keep) * fraction));
 
 export const TUTORIAL_KEY = 'gta-tutorial-v1';
 export interface KV { getItem(k: string): string | null; setItem(k: string, v: string): void }
@@ -67,6 +67,7 @@ export interface MenuHandlers {
   onSave(): void;
   onMainMenu(): void;
   onRespawn(): void;
+  onStats(): void;
 }
 
 const esc = (s: string) => s.replace(/[&<>]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;' }[c] as string));
@@ -76,6 +77,7 @@ export class Menus {
   readonly el = document.createElement('div');
   private tutorialPage = 0;
   private tutorialDone: (() => void) | null = null;
+  private statsBack: (() => void) | null = null;
   private keyHandler: ((e: KeyboardEvent) => void) | null = null;
 
   constructor(private h: MenuHandlers) {
@@ -100,6 +102,8 @@ export class Menus {
       case 'save': this.h.onSave(); break;
       case 'main': this.h.onMainMenu(); break;
       case 'respawn': this.h.onRespawn(); break;
+      case 'stats': this.h.onStats(); break;
+      case 'statsback': { const b = this.statsBack; this.statsBack = null; b?.(); break; }
       case 'tnext': this.nextTutorialPage(); break;
       case 'tskip': this.finishTutorial(); break;
     }
@@ -128,6 +132,7 @@ export class Menus {
       <div class="m-sub">Eine Stadt, ein Neuanfang</div>
       ${hasSave ? '<button class="primary" data-act="continue">Weiter</button>' : ''}
       <button class="${hasSave ? '' : 'primary'}" data-act="new">${hasSave ? 'Neues Spiel' : 'Spiel starten'}</button>
+      <button data-act="stats">Statistik</button>
       <button data-act="tutorial">Anleitung</button>
       <div class="m-hint">WASD laufen · F Auto · G zielen · V Nahkampf · M Karte · Esc Pause</div>`);
     this.setKeys(null);
@@ -138,11 +143,23 @@ export class Menus {
       <div class="m-title small">Pause</div>
       <button class="primary" data-act="resume">Weiter</button>
       <button data-act="map">Karte</button>
+      <button data-act="stats">Statistik</button>
       <button data-act="tutorial">Anleitung</button>
       <button data-act="save">Speichern</button>
       <button data-act="main">Hauptmenü</button>
       <button data-act="new">Neues Spiel</button>
       <div class="m-hint">Esc: weiter</div>`);
+  }
+
+  /** Statistik-Übersicht; `back` führt ins vorherige Menü zurück. */
+  showStats(rows: [string, string][], back: () => void) {
+    this.statsBack = back;
+    this.render('m-stats', `
+      <div class="m-title small">Statistik</div>
+      <table class="m-table">${rows.map(([k, v]) => `<tr><td>${esc(k)}</td><td>${esc(v)}</td></tr>`).join('')}</table>
+      <button class="primary" data-act="statsback">Zurück</button>
+      <div class="m-hint">Enter oder Esc: zurück</div>`);
+    this.setKeys((e) => { if (e.code === 'Enter' || e.code === 'Space' || e.code === 'Escape') { e.preventDefault(); e.stopPropagation(); this.act('statsback'); } });
   }
 
   showDeath(title: string, loss: number) {

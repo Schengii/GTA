@@ -79,13 +79,12 @@ describe('Lebenspunkte', () => {
     expect(peds.damage(p, 25, 1, 0)).toBe('hit'); // schon am Boden: nicht erneut "killed"
   });
 
-  it('Polizisten brauchen drei Treffer, ein Kopfschuss reicht', () => {
+  it('Polizisten brauchen zwei Treffer, ein Kopfschuss reicht', () => {
     const police = new PoliceManager(new THREE.Scene(), []);
     const mk = () => {
       return { human: createHuman({ shirt: 1, pants: 2, skin: 3 }), hp: OFFICER_HP, x: 0, z: 0, state: 'run' as const, downT: 0, shootCd: 1, side: 0, node: [0, 0] as [number, number] };
     };
     const o = mk();
-    expect(police.damageOfficer(o, 25)).toBe('hit');
     expect(police.damageOfficer(o, 25)).toBe('hit');
     expect(police.damageOfficer(o, 25)).toBe('killed');
     expect(o.state).toBe('down');

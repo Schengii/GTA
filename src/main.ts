@@ -6,7 +6,7 @@ import { createHuman, randomLook } from './npc/human';
 import { TaxiJob } from './gameplay/taxi';
 import { Bullets, type Bullet } from './combat/bullets';
 import { Grenades, blastDamage } from './combat/grenades';
-import { Loadout, MeleeCombo, WEAPON_IDS, type WeaponId, type WeaponSpec } from './combat/weapons';
+import { AMMO_PACK, Loadout, WEAPONS, MeleeCombo, WEAPON_IDS, type WeaponId, type WeaponSpec } from './combat/weapons';
 import { heldModel, type HeldId } from './combat/models';
 import { HitboxDebug } from './combat/debug';
 import { HUMAN, aimAt, humanZone, rayCylinder, rayObb, vehicleTop, type Ray, type Zone } from './combat/hitbox';
@@ -17,6 +17,7 @@ import { signalState } from './traffic/signals';
 import { PlayerStats } from './gameplay/health';
 import { Wanted } from './gameplay/wanted';
 import { clearSave, loadSave, writeSave } from './gameplay/save';
+import { Pickups, emptyProgress, formatDistance, formatDuration, parseProgress, rollDrop, type Drop } from './gameplay/progress';
 import { Sfx } from './audio/sfx';
 import { Particles } from './render/particles';
 import { Radio } from './audio/radio';
@@ -112,6 +113,41 @@ const traffic = new TrafficManager(scene, vehicles, 14);
 const pedestrians = new PedestrianManager(scene, 40);
 
 const stats = new PlayerStats();
+const progress = emptyProgress();
+
+// Beute getöteter Gegner: 33 % lassen etwas fallen (Geld, Munition, selten Waffen)
+const pickups = new Pickups();
+const pickupMeshes = new Map<number, THREE.Mesh>();
+const PICKUP_STYLE = { money: [0.5, 0.08, 0.3, 0x3cc86b], ammo: [0.32, 0.22, 0.22, 0xe3b53a], weapon: [0.6, 0.14, 0.22, 0x2b2f36] } as const;
+pickups.onRemove.push((p) => { const m = pickupMeshes.get(p.id); if (m) { scene.remove(m); m.geometry.dispose(); (m.material as THREE.Material).dispose(); pickupMeshes.delete(p.id); } });
+function dropAt(x: number, z: number) {
+  const drop = rollDrop();
+  if (!drop) return;
+  const p = pickups.add(x, z, drop);
+  const [w, h, d, color] = PICKUP_STYLE[drop.kind];
+  const m = new THREE.Mesh(new THREE.BoxGeometry(w, h, d), new THREE.MeshLambertMaterial({ color, emissive: color, emissiveIntensity: 0.35 }));
+  m.position.set(x, 0.6, z);
+  scene.add(m);
+  pickupMeshes.set(p.id, m);
+}
+function collectDrop(d: Drop): string {
+  progress.pickups++;
+  if (d.kind === 'money') { stats.earn(d.amount); return `+$${d.amount}`; }
+  if (d.kind === 'ammo') {
+    if (!loadout.owned.has(d.weapon)) { stats.earn(25); return '+$25'; }
+    loadout.addAmmo(d.weapon, d.amount);
+    return `+${d.amount} Schuss ${WEAPONS[d.weapon].name}`;
+  }
+  if (d.weapon === 'grenade') { loadout.give('grenade', 2); return '+2 Granaten'; }
+  if (loadout.owned.has(d.weapon)) { loadout.addAmmo(d.weapon, AMMO_PACK[d.weapon]); return `+Munition ${WEAPONS[d.weapon].name}`; }
+  loadout.give(d.weapon);
+  return `${WEAPONS[d.weapon].name} gefunden!`;
+}
+/** Ein Spieler-Kill: Statistik und Beute. */
+function onKill(kind: 'ped' | 'cop', x: number, z: number) {
+  if (kind === 'ped') progress.kills++; else progress.copKills++;
+  dropAt(x, z);
+}
 const wanted = new Wanted();
 const police = new PoliceManager(scene, vehicles);
 const missions = new MissionManager();
@@ -484,11 +520,13 @@ addEventListener('keydown', (e) => {
 });
 
 /** Höchstverlust bei Tod oder Festnahme in Dollar. */
-const PENALTY_CAP = 500;
+const PENALTY_CAP = 300;
+/** Die ersten Dollar sind beim Tod geschützt (Anfang nicht zu hart). */
+const PENALTY_KEEP = 150;
 
 function respawnPlayer(text: string, penalty: number) {
   leaveShop();
-  const loss = stats.penalty(penalty, PENALTY_CAP);
+  const loss = stats.penalty(penalty, PENALTY_CAP, PENALTY_KEEP);
   stats.respawn();
   wanted.clear();
   police.clear();
@@ -585,7 +623,7 @@ function onBulletHit(b: Bullet, h: Hit, px: number, py: number, pz: number) {
     case 'ped': {
       blood(px, py, pz);
       const res = pedestrians.damage(h.p, h.zone === 'head' ? b.damage * HEAD_MULT : b.damage, dx, dz, { anger: mine ? 0.15 : 0.05 });
-      if (mine) { hitMarker(res === 'killed'); wanted.crime(res === 'killed' ? 2 : 0.8); if (res === 'killed') stats.earn(h.zone === 'head' ? 25 : 15); }
+      if (mine) { hitMarker(res === 'killed'); wanted.crime(res === 'killed' ? 2 : 0.8); if (res === 'killed') { stats.earn(h.zone === 'head' ? 25 : 15); onKill('ped', h.p.x, h.p.z); } }
       break;
     }
     case 'officer': {
@@ -593,7 +631,7 @@ function onBulletHit(b: Bullet, h: Hit, px: number, py: number, pz: number) {
       const res = police.damageOfficer(h.o, h.zone === 'head' ? b.damage * HEAD_MULT : b.damage);
       hitMarker(res === 'killed');
       wanted.crime(res === 'killed' ? 3 : 1);
-      if (res === 'killed') stats.earn(h.zone === 'head' ? 75 : 50);
+      if (res === 'killed') { stats.earn(h.zone === 'head' ? 75 : 50); onKill('cop', h.o.x, h.o.z); }
       break;
     }
     case 'player':
@@ -630,6 +668,7 @@ function fireWeapon(id: WeaponId, spec: WeaponSpec) {
     const c = Math.cos(a), s = Math.sin(a);
     bullets.fire(mx, my, mz, bx * c - bz * s, by + e, bx * s + bz * c, spec.speed, spec.damage, 'player', spec.life);
   }
+  progress.shots++;
   sfx.shot(spec.sound);
   particles.flash(mx, my, mz);
   if (id === 'shotgun') particles.flash(mx + fx * 0.3, my, mz + fz * 0.3);
@@ -657,14 +696,14 @@ function explodeGrenade(x: number, y: number, z: number) {
     const dmg = blastDamage(120, d);
     if (dmg <= 0) continue;
     const res = pedestrians.damage(p, dmg, dx / (d || 1), dz / (d || 1), { stun: 1.8, knock: 5, anger: 0.1 });
-    if (res === 'killed') { kills++; stats.earn(15); }
+    if (res === 'killed') { kills++; stats.earn(15); onKill('ped', p.x, p.z); }
   }
   for (const o of police.officers) {
     if (o.state !== 'run') continue;
     const dx = o.x - x, dz = o.z - z, d = Math.hypot(dx, dz);
     const dmg = blastDamage(120, d);
     if (dmg <= 0) continue;
-    if (police.damageOfficer(o, dmg, { stun: 2 }) === 'killed') { kills++; stats.earn(50); }
+    if (police.damageOfficer(o, dmg, { stun: 2 }) === 'killed') { kills++; stats.earn(50); onKill('cop', o.x, o.z); }
   }
   for (const v of vehicles) {
     const dx = v.x - x, dz = v.z - z, d = Math.hypot(dx, dz);
@@ -716,12 +755,12 @@ function melee() {
     const res = pedestrians.damage(t.p, strike.damage, fx, fz, { stun: strike.stun, knock: strike.knock, anger: 0.4 });
     blood(t.p.x, 1.3, t.p.z); hitMarker(res === 'killed' || strike.stun > 0);
     wanted.crime(res === 'killed' ? 1.5 : 0.8);
-    if (res === 'killed') stats.earn(10);
+    if (res === 'killed') { stats.earn(10); onKill('ped', t.p.x, t.p.z); }
   } else {
     const res = police.damageOfficer(t.o, strike.damage, { stun: strike.stun });
     blood(t.o.x, 1.3, t.o.z); hitMarker(res === 'killed' || strike.stun > 0);
     wanted.crime(res === 'killed' ? 3 : 1);
-    if (res === 'killed') { stats.earn(50); loadout.addAmmo('pistol', 8); }
+    if (res === 'killed') { stats.earn(50); loadout.addAmmo('pistol', 8); onKill('cop', t.o.x, t.o.z); }
   }
 }
 
@@ -770,7 +809,7 @@ police.onOfficerFire.push((x, z, tx, tz) => {
   if (a) bullets.fire(x, 1.35, z, a.dx, a.dy, a.dz, 70, OFFICER_DAMAGE, 'enemy');
 });
 police.onOfficerMelee.push((dmg) => { if (!driving && !interior) { stats.damage(dmg, 0.3); hurtEl.style.opacity = '1'; hurtT = 0.3; sfx.crash(4); } });
-police.onBusted.push(() => triggerDeath('FESTGENOMMEN', 0.2));
+police.onBusted.push(() => triggerDeath('FESTGENOMMEN', 0.1));
 
 function showDialogue() {
   if (!dialogue) { dialogEl.style.display = 'none'; return; }
@@ -957,9 +996,18 @@ function explode(v: Vehicle) {
   }
 }
 
+const lootEl = document.getElementById('loot')!;
+let lootT = 0, lastPx = NaN, lastPz = NaN;
 function updateGameplay(dt: number) {
   stats.update(dt);
   const px = player.position.x, pz = player.position.z;
+  progress.playSeconds += dt;
+  { const fx = driving ? driving.x : px, fz = driving ? driving.z : pz; if (!Number.isNaN(lastPx)) { const dd = Math.hypot(fx - lastPx, fz - lastPz); if (dd < 20) progress.distance += dd; } lastPx = fx; lastPz = fz; }
+  for (const got of pickups.update(dt, driving ? driving.x : px, driving ? driving.z : pz, !interior)) {
+    lootEl.textContent = collectDrop(got.drop); lootEl.style.opacity = '1'; lootT = 1.8;
+  }
+  if (lootT > 0 && (lootT -= dt) <= 0) lootEl.style.opacity = '0';
+  for (const p of pickups.items) { const m = pickupMeshes.get(p.id); if (m) { m.position.y = 0.6 + Math.sin(p.age * 3) * 0.1; m.rotation.y += dt * 2; m.visible = p.age < 50 || Math.floor(p.age * 6) % 2 === 0; } }
 
   // Schaden: Auto-Aufprall (Fahrer) bzw. Überfahren (zu Fuß)
   if (driving) {
@@ -1019,7 +1067,7 @@ function updateGameplay(dt: number) {
   police.update(dt, wanted.stars, driving ? driving.x : px, driving ? driving.z : pz, driving ? driving.speed : 0, city);
   wanted.update(dt, police.nearest(px, pz) < 70);
   updateVehicleDamage(dt);
-  if (stats.dead) triggerDeath('GESTORBEN', 0.1);
+  if (stats.dead) triggerDeath('GESTORBEN', 0.05);
 
   updateStory(dt, px, pz);
   updateMissions(dt, px, pz);
@@ -1137,12 +1185,15 @@ function saveGame() {
     armor: stats.armor, rapid: stats.rapid,
     owned: owned.filter((o) => !o.v.wrecked).map((o) => o.key),
     weapons: loadout.toJSON(),
+    progress, earned: stats.earned,
   });
 }
 const saved = loadSave();
 if (saved) {
   stats.money = saved.money;
   stats.health = saved.health;
+  stats.earned = saved.earned ?? 0;
+  Object.assign(progress, parseProgress(saved.progress));
   stats.armor = saved.armor;
   stats.rapid = saved.rapid;
   timeOfDay = saved.timeOfDay;
@@ -1171,6 +1222,22 @@ const menus = new Menus({
   onMap: () => openMap('paused'),
   onSave: () => { saveGame(); const b = document.querySelector('#menus button[data-act="save"]'); if (b) b.textContent = 'Gespeichert'; },
   onMainMenu: () => { saveGame(); saveEnabled = false; setState('menu'); },
+  onStats: () => {
+    const back = state === 'paused' ? () => menus.showPause() : () => menus.showStart(!!loadSave());
+    menus.showStats([
+      ['Spielzeit', formatDuration(progress.playSeconds)],
+      ['Getötete Passanten', String(progress.kills)],
+      ['Besiegte Polizisten', String(progress.copKills)],
+      ['Gestorben', String(progress.deaths)],
+      ['Festgenommen', String(progress.busted)],
+      ['Geld eingenommen', `$${stats.earned}`],
+      ['Aktuelles Geld', `$${stats.money}`],
+      ['Schüsse abgegeben', String(progress.shots)],
+      ['Strecke', formatDistance(progress.distance)],
+      ['Aufträge erledigt', String(missions.completed + story.index + side.progress)],
+      ['Beute eingesammelt', String(progress.pickups)],
+    ], back);
+  },
   onRespawn: () => {
     if (state !== 'dead' || !deathInfo) return;
     const d = deathInfo; deathInfo = null;
@@ -1212,10 +1279,11 @@ function beginPlay() {
 
 function triggerDeath(text: string, penalty: number) {
   if (state !== 'playing') return;
-  if (testMode) { respawnPlayer(text, penalty); return; }
+  if (testMode) { if (text === 'FESTGENOMMEN') progress.busted++; else progress.deaths++; respawnPlayer(text, penalty); return; }
   deathInfo = { text, penalty };
+  if (text === 'FESTGENOMMEN') progress.busted++; else progress.deaths++;
   setState('die');
-  menus.showDeath(text, penaltyPreview(stats.money, penalty, PENALTY_CAP));
+  menus.showDeath(text, penaltyPreview(stats.money, penalty, PENALTY_CAP, PENALTY_KEEP));
 }
 
 /** Eingefrorenes Bild (Menü, Pause, Karte, Tod): nur Hintergrund und Karte zeichnen. */
@@ -1240,7 +1308,7 @@ addEventListener('keydown', (e) => {
 });
 
 if (import.meta.env.DEV) {
-  (window as unknown as Record<string, unknown>).__game = { ui: { start: () => { saveEnabled = true; markTutorialSeen(localStorage); setState('start'); }, state: () => state, setState, setTestMode: (v: boolean) => { testMode = v; }, menus, bigMap }, loadout, grenades, combo, explodeGrenade, bullets, hitDebug, melee, fireWeapon, throwGrenade, traceBullet, owned, taxiJob, side, shop: { enter: enterShop, leave: leaveShop, state: () => ({ interior: !!interior, menu: shopMenu }) }, story, storyVehicles, info: () => ({ calls: renderer.info.render.calls, tris: renderer.info.render.triangles, geos: renderer.info.memory.geometries, tex: renderer.info.memory.textures }), particles, sfx, saveGame, radio, weather, missions, setTime: (t: number) => { timeOfDay = t; }, stats, wanted, police, player, vehicles, traffic, pedestrians, city, scene, renderer, step: update, getDriving: () => driving };
+  (window as unknown as Record<string, unknown>).__game = { progress, pickups, onKill, ui: { start: () => { saveEnabled = true; markTutorialSeen(localStorage); setState('start'); }, state: () => state, setState, setTestMode: (v: boolean) => { testMode = v; }, menus, bigMap }, loadout, grenades, combo, explodeGrenade, bullets, hitDebug, melee, fireWeapon, throwGrenade, traceBullet, owned, taxiJob, side, shop: { enter: enterShop, leave: leaveShop, state: () => ({ interior: !!interior, menu: shopMenu }) }, story, storyVehicles, info: () => ({ calls: renderer.info.render.calls, tris: renderer.info.render.triangles, geos: renderer.info.memory.geometries, tex: renderer.info.memory.textures }), particles, sfx, saveGame, radio, weather, missions, setTime: (t: number) => { timeOfDay = t; }, stats, wanted, police, player, vehicles, traffic, pedestrians, city, scene, renderer, step: update, getDriving: () => driving };
 }
 
 // Leistungsanzeige (F3): FPS, Drawcalls, Dreiecke

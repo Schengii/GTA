@@ -80,7 +80,7 @@ export function buy(kind: ShopKind, index: number, ctx: ShopCtx): BuyResult {
   if (kind === 'food') {
     if (stats.health >= stats.maxHealth) return { ok: false, msg: 'Du bist topfit, kein Hunger.' };
     pay();
-    stats.heal(index === 0 ? 40 : 100);
+    stats.heal(index === 0 ? 80 : 200);
     return { ok: true, msg: 'Lecker. Gesundheit aufgefüllt.' };
   }
   if (kind === 'gun') {

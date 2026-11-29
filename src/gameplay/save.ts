@@ -17,6 +17,10 @@ export interface SaveData {
   owned: string[];
   /** Waffen, Munition, Schläger (siehe combat/weapons.ts); fehlt in alten Spielständen. */
   weapons?: unknown;
+  /** Spielstatistik (siehe progress.ts); fehlt in alten Spielständen. */
+  progress?: unknown;
+  /** Insgesamt eingenommenes Geld. */
+  earned?: number;
 }
 
 const KEY = 'gta-save-v1';
@@ -32,14 +36,14 @@ export function parseSave(raw: string | null): SaveData | null {
   try {
     const o = JSON.parse(raw) as Record<string, unknown>;
     if (o.v !== 1) return null;
-    const money = num(o.money, 0, 1e9), health = num(o.health, 1, 100), t = num(o.timeOfDay, 0, 1);
+    const money = num(o.money, 0, 1e9), health = num(o.health, 1, 1000), t = num(o.timeOfDay, 0, 1);
     const story = o.story === undefined ? 0 : num(o.story, 0, 1000);
     const armor = o.armor === undefined ? 0 : num(o.armor, 0, 100);
     const side = o.side === undefined ? 0 : num(o.side, 0, 100000);
     const owned = Array.isArray(o.owned) ? o.owned.filter((k): k is string => typeof k === 'string' && OWNABLE.includes(k)).slice(0, MAX_OWNED) : [];
     const mc = num(o.missionsCompleted, 0, 1e6), x = num(o.x, -1e6, 1e6), z = num(o.z, -1e6, 1e6);
     if (money === null || health === null || t === null || mc === null || x === null || z === null || story === null || armor === null || side === null) return null;
-    return { v: 1, money: Math.floor(money), health, timeOfDay: t, missionsCompleted: Math.floor(mc), x, z, story: Math.floor(story), armor, rapid: o.rapid === true, side: Math.floor(side), owned, weapons: o.weapons };
+    return { v: 1, money: Math.floor(money), health, timeOfDay: t, missionsCompleted: Math.floor(mc), x, z, story: Math.floor(story), armor, rapid: o.rapid === true, side: Math.floor(side), owned, weapons: o.weapons, progress: o.progress, earned: num(o.earned, 0, 1e12) ?? 0 };
   } catch {
     return null;
   }

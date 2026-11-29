@@ -1,8 +1,10 @@
 /** Spielerzustand: Gesundheit, Geld, Tod. */
 export class PlayerStats {
-  readonly maxHealth = 100;
-  health = 100;
+  readonly maxHealth = 200;
+  health = 200;
   money = 500;
+  /** Insgesamt eingenommenes Geld (Statistik). */
+  earned = 0;
   /** Panzerung 0..100: fängt 70 % jedes Schadens ab, bis sie aufgebraucht ist. */
   armor = 0;
   /** Schnellfeuer-Umbau der Pistole gekauft. */
@@ -30,11 +32,11 @@ export class PlayerStats {
 
   heal(amount: number) { this.health = Math.min(this.maxHealth, this.health + amount); }
 
-  earn(n: number) { this.money += n; }
+  earn(n: number) { this.money += n; if (n > 0) this.earned += n; }
 
-  /** Verliert einen Anteil des Geldes, höchstens `cap` (Tod, Festnahme). Gibt den Verlust zurück. */
-  penalty(fraction: number, cap = Infinity) {
-    const loss = Math.min(cap, Math.floor(this.money * fraction));
+  /** Verliert einen Anteil des Geldes, höchstens `cap` (Tod, Festnahme); die ersten `keep` Dollar sind geschützt. Gibt den Verlust zurück. */
+  penalty(fraction: number, cap = Infinity, keep = 0) {
+    const loss = Math.min(cap, Math.floor(Math.max(0, this.money - keep) * fraction));
     this.money -= loss;
     return loss;
   }

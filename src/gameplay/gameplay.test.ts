@@ -20,7 +20,7 @@ describe('Fahndung', () => {
   });
   it('Polizeistärke ist begrenzt', () => {
     expect(copsForStars(0)).toBe(0);
-    expect(copsForStars(5)).toBe(8);
+    expect(copsForStars(5)).toBe(5);
   });
 });
 
@@ -30,14 +30,24 @@ describe('Spielerzustand', () => {
     expect(s.damage(30, 1)).toBe(true);
     expect(s.damage(30, 1)).toBe(false);
     s.update(1.1);
-    s.damage(100);
+    s.damage(200);
     expect(s.dead).toBe(true);
     expect(s.penalty(0.1)).toBe(50);
+    s.money = 500;
+    expect(s.penalty(0.05, 300, 150)).toBe(17); // erste 150 $ geschützt
+    s.money = 100;
+    expect(s.penalty(0.5, 300, 150)).toBe(0);
     s.money = 10000;
     expect(s.penalty(0.2, 500)).toBe(500);
     expect(s.money).toBe(9500);
     s.respawn();
-    expect(s.health).toBe(100);
+    expect(s.health).toBe(s.maxHealth);
+    expect(s.maxHealth).toBe(200);
+  });
+  it('zählt eingenommenes Geld', () => {
+    const s = new PlayerStats();
+    s.earn(50); s.earn(25); s.penalty(0.5);
+    expect(s.earned).toBe(75);
   });
 });
 
@@ -131,7 +141,7 @@ import { parseSave, serializeSave } from './save';
 describe('Speichern', () => {
   const ok = { money: 1234, health: 80, timeOfDay: 0.3, missionsCompleted: 2, x: 55, z: -20, story: 2, armor: 30, rapid: true, side: 3, owned: ['taxi', 'sport'] };
   it('Rundreise erhält die Daten', () => {
-    expect(parseSave(serializeSave(ok))).toEqual({ v: 1, ...ok });
+    expect(parseSave(serializeSave(ok))).toEqual({ v: 1, ...ok, earned: 0 });
   });
   it('filtert besessene Fahrzeuge: unbekannte raus, höchstens fünf, fehlend = leer', () => {
     expect(parseSave(serializeSave({ ...ok, owned: ['bike', 'rakete', 'sport'] }))?.owned).toEqual(['bike', 'sport']);
@@ -175,12 +185,12 @@ describe('Sound-Hilfen', () => {
 
 import { officersForStars } from '../npc/police';
 describe('Polizisten zu Fuß', () => {
-  it('erst ab 2 Sternen, höchstens 4', () => {
+  it('ab 1 Stern, höchstens 3', () => {
     expect(officersForStars(0)).toBe(0);
     expect(officersForStars(1)).toBe(1);
     expect(officersForStars(2)).toBe(2);
     expect(officersForStars(3)).toBe(3);
-    expect(officersForStars(5)).toBe(4);
+    expect(officersForStars(5)).toBe(3);
   });
 });
 
@@ -319,7 +329,7 @@ describe('Läden', () => {
     s.addArmor(50);
     s.damage(40);
     expect(s.armor).toBeCloseTo(22);
-    expect(s.health).toBeCloseTo(88);
+    expect(s.health).toBeCloseTo(188);
     s.damage(1000);
     expect(s.armor).toBe(0);
     expect(s.dead).toBe(true);
@@ -330,7 +340,7 @@ describe('Läden', () => {
     s.health = 30;
     const m = s.money;
     expect(buy('food', 0, ctx({}, s)).ok).toBe(true);
-    expect(s.health).toBe(70);
+    expect(s.health).toBe(110);
     expect(s.money).toBe(m - SHOPS.food.items[0].price);
     s.health = 10; s.money = 5;
     expect(buy('food', 1, ctx({}, s)).ok).toBe(false);

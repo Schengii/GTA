@@ -6,7 +6,7 @@ import { createHuman, type Human } from './human';
 import { nearestNode, nodeCoord, stepToward } from './pedGraph';
 import { DIRS, ROAD_CENTER, intersectionCenter, laneOffset } from '../traffic/trafficAI';
 
-const POLICE_SPEC: VehicleSpec = { ...VEHICLE_SPECS.sedan, name: 'Streifenwagen', style: 'police', color: 0x1b2a4a, maxSpeed: 46, accel: 17 };
+const POLICE_SPEC: VehicleSpec = { ...VEHICLE_SPECS.sedan, name: 'Streifenwagen', style: 'police', color: 0x1b2a4a, maxSpeed: 30, accel: 9 };
 
 interface Cop {
   vehicle: Vehicle;
@@ -36,25 +36,25 @@ export function pickHeading(blocked: (x: number, z: number) => boolean, x: numbe
 }
 
 /** Zahl der Polizisten zu Fuß: erst ab 2 Sternen, höchstens 4. */
-export const officersForStars = (stars: number) => (stars < 1 ? 0 : stars === 1 ? 1 : Math.min(4, stars));
+export const officersForStars = (stars: number) => (stars < 1 ? 0 : Math.min(3, stars));
 
 /** Verhalten der Polizisten zu Fuß: 1 Stern nur Nahkampf, ab 2 Sternen zusätzlich Schüsse. */
 export type OfficerMode = 'none' | 'melee' | 'armed';
 export const officerMode = (stars: number): OfficerMode => (stars < 1 ? 'none' : stars === 1 ? 'melee' : 'armed');
 
 /** Schaden eines Polizeischlags und Abstand, ab dem ein Polizist zuschlägt. */
-export const OFFICER_PUNCH_DAMAGE = 6;
+export const OFFICER_PUNCH_DAMAGE = 3;
 const OFFICER_PUNCH_RANGE = 1.7;
 
 const OFFICER_RANGE = 22;
 /** Schaden eines Polizeischusses am Spieler (Trefferwahrscheinlichkeit ergibt sich aus Zielen und Trefferkörper). */
-export const OFFICER_DAMAGE = 7;
-export const OFFICER_HP = 70;
+export const OFFICER_DAMAGE = 3;
+export const OFFICER_HP = 40;
 
 const angleDelta = (a: number, b: number) => Math.atan2(Math.sin(b - a), Math.cos(b - a));
 
 /** Zahl der Streifenwagen je Fahndungsstufe. */
-export const copsForStars = (stars: number) => (stars <= 0 ? 0 : Math.min(8, stars * 2));
+export const copsForStars = (stars: number) => (stars <= 0 ? 0 : Math.min(5, stars));
 
 export class PoliceManager {
   readonly cops: Cop[] = [];
@@ -115,7 +115,7 @@ export class PoliceManager {
       if (stars < 1 || dist > 170) { this.scene.remove(g); this.officers.splice(i, 1); continue; }
       // Bewaffnet: bis ca. 9 m laufen, stehen bleiben und schießen. Nur Nahkampf (1 Stern): bis auf Schlagweite heran. Bei langsamem Ziel festnehmen
       const stopDist = mode === 'melee' ? 1.2 : 9;
-      const speed = dist > stopDist ? 5.5 : 0;
+      const speed = dist > stopDist ? 4.6 : 0;
       if (speed > 0) {
         let desired = Math.atan2(dx, dz);
         if (dist > 16) {
@@ -147,7 +147,7 @@ export class PoliceManager {
       }
       if ((o.punchT ?? 0) > 0) { o.punchT = Math.max(0, (o.punchT ?? 0) - dt * 3); o.human.punch(1 - (o.punchT ?? 0), 0); }
       if (mode === 'armed' && dist < OFFICER_RANGE && dist >= OFFICER_PUNCH_RANGE && o.shootCd <= 0) {
-        o.shootCd = 1.1 + Math.random() * 0.8;
+        o.shootCd = 2 + Math.random() * 1.2;
         this.onOfficerFire.forEach((f) => f(o.x, o.z, tx, tz));
       }
       if (dist < 3 && targetSpeed < 3.5) arresting = true;

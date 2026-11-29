@@ -23,7 +23,7 @@ export class Wanted {
     if (this.heat <= 0) return;
     if (copNear) { this.unseen = 0; return; }
     this.unseen += dt;
-    // Nach 12 s ohne Sichtkontakt kühlt die Fahndung ab
-    if (this.unseen > 12) this.heat = Math.max(0, this.heat - dt * 0.3);
+    // Nach 8 s ohne Sichtkontakt kühlt die Fahndung ab
+    if (this.unseen > 8) this.heat = Math.max(0, this.heat - dt * 0.5);
   }
 }
