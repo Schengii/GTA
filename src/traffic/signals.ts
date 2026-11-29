@@ -15,3 +15,14 @@ export function signalState(time: number, axis: Axis): Light {
   if (local < GREEN + YELLOW) return 'yellow';
   return 'red';
 }
+
+/**
+ * Dürfen Fußgänger jetzt eine Straße queren, auf der der Verkehr entlang `axis` fährt?
+ * Nur in der Rotphase dieser Richtung, mit 1 s Abstand zum Rotbeginn und genug Restzeit zum Queren.
+ */
+export function pedMayCross(time: number, axis: Axis, crossTime: number): boolean {
+  const t = ((time % CYCLE) + CYCLE) % CYCLE;
+  const local = axis === 'z' ? t : (t + CYCLE / 2) % CYCLE;
+  const redStart = GREEN + YELLOW;
+  return local >= redStart + 1 && CYCLE - local >= crossTime;
+}

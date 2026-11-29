@@ -2,6 +2,7 @@ import * as THREE from 'three';
 import { CELL, groundHeight } from '../world/city';
 import type { Vehicle } from '../vehicles/vehicle';
 import { createHuman, randomLook, type Human } from './human';
+import { pedMayCross } from '../traffic/signals';
 import { NEIGHBORS, isCrossing, nodeCoord } from './pedGraph';
 
 type State = 'walk' | 'down';
@@ -84,7 +85,10 @@ export class PedestrianManager {
         t: 0, len: 1, speed: rand(1.2, 1.8), panic: 0, state: 'walk', downT: 0, x, z, vx: 0, vz: 0,
       };
       this.pickNext(p); // setzt ni,nj = Spawnknoten und wählt das Ziel
-      p.t = Math.random();
+      // Auf Überwegen immer am Rand starten, damit die Ampelregel greift
+      const sdi = p.ti - p.ni, sdj = p.tj - p.nj;
+      const crossing = sdi !== 0 ? isCrossing(p.ni, sdi as 1 | -1) : isCrossing(p.nj, sdj as 1 | -1);
+      p.t = crossing ? 0 : Math.random();
       this.place(p);
       this.scene.add(human.group);
       this.peds.push(p);
@@ -104,7 +108,7 @@ export class PedestrianManager {
     this.peds.splice(i, 1);
   }
 
-  update(dt: number, px: number, pz: number, vehicles: Vehicle[]) {
+  update(dt: number, px: number, pz: number, vehicles: Vehicle[], time = Infinity) {
     for (let i = this.peds.length - 1; i >= 0; i--) {
       const p = this.peds[i];
       if (Math.hypot(p.x - px, p.z - pz) > 160) { this.remove(i); continue; }
@@ -142,6 +146,15 @@ export class PedestrianManager {
 
       p.panic = Math.max(0, p.panic - dt);
       const spd = p.speed * (p.panic > 0 ? 2.4 : 1);
+      // Vor dem Überweg warten, bis die Ampel für den Querverkehr rot ist
+      if (p.t < 0.02 && p.panic <= 0 && Number.isFinite(time)) {
+        const di = p.ti - p.ni, dj = p.tj - p.nj;
+        const crossing = di !== 0 ? isCrossing(p.ni, di as 1 | -1) : isCrossing(p.nj, dj as 1 | -1);
+        if (crossing && !pedMayCross(time, di !== 0 ? 'z' : 'x', p.len / p.speed + 1)) {
+          p.human.animate(0, dt);
+          continue;
+        }
+      }
       p.t += (spd * dt) / p.len;
       if (p.t >= 1) {
         this.pickNext(p);

@@ -395,7 +395,7 @@ function update(dt: number) {
   if (!driving) obstacles.push({ x: player.position.x, z: player.position.z });
   traffic.update(dt, player.position.x, player.position.z, city, obstacles);
   city.setSignalStates(signalState(traffic.time, 'x'), signalState(traffic.time, 'z'));
-  pedestrians.update(dt, player.position.x, player.position.z, vehicles);
+  pedestrians.update(dt, player.position.x, player.position.z, vehicles, traffic.time);
   // Verlassene, weit entfernte Fahrzeuge aufräumen
   for (let i = vehicles.length - 1; i >= 0; i--) {
     const v = vehicles[i];

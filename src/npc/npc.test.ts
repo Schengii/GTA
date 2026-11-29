@@ -68,3 +68,26 @@ describe('Verkehrs-KI', () => {
     expect(v.speed).toBeLessThan(1);
   });
 });
+
+import { CYCLE, pedMayCross, signalState } from '../traffic/signals';
+describe('Fußgängerampel', () => {
+  it('queren nur bei Rot der Querrichtung, nie bei Grün oder Gelb', () => {
+    for (let t = 0; t < CYCLE; t += 0.25) {
+      for (const axis of ['x', 'z'] as const) {
+        if (pedMayCross(t, axis, 9)) expect(signalState(t, axis)).toBe('red');
+      }
+    }
+  });
+  it('beide Achsen haben Zeitfenster, die sich nicht überlappen', () => {
+    let both = 0, xs = 0, zs = 0;
+    for (let t = 0; t < CYCLE; t += 0.25) {
+      const x = pedMayCross(t, 'x', 9), z = pedMayCross(t, 'z', 9);
+      if (x) xs++;
+      if (z) zs++;
+      if (x && z) both++;
+    }
+    expect(xs).toBeGreaterThan(0);
+    expect(zs).toBeGreaterThan(0);
+    expect(both).toBe(0);
+  });
+});
