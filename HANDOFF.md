@@ -21,9 +21,9 @@ GTA-inspiriertes Open-World-Spiel im Browser, Low-Poly, Einzelspieler. Start `np
 
 ## Offene Punkte
 - Von Hand testen: Ton, Fahrgefühl am Hang, Balance (Schaden, Beute, Mieten, Ankaufpreise).
-- Parkhaus: Dach als zweites Deck (Rampe in der Mittelgasse, `deckNear`/`groundHeight` in `city.ts`), im Browser noch nicht befahren; Kioske ohne Personal.
+- Parkhaus: Dach als zweites Deck (Rampe in der Mittelgasse, `deckNear`/`groundHeight` in `city.ts`), im Browser noch nicht befahren.
 - Polizei außerhalb der Stadt folgt keinen Straßen; Bezirke ändern keine Läden.
 - Ideen: Deckung, Schießen aus dem Auto, Buslinien, Rapier-Physik.
 
 ## Nächster Schritt
-Spiel von Hand durchspielen und Balance nachjustieren (`src/gameplay/health.ts`, `shops.ts`, `progress.ts`); Parkdeck optisch bei Tag prüfen.
+Spiel von Hand durchspielen und Balance nachjustieren (`src/gameplay/health.ts`, `shops.ts`, `progress.ts`); Parkdeck und Kiosk-Verkäufer (Blockfigur hinter der Theke, `wild.ts`) optisch bei Tag prüfen.

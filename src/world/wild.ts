@@ -112,6 +112,14 @@ export function fillWild(data: ChunkData, cx: number, cz: number) {
       for (const dx of [-2.3, 2.3]) P(kx + dx, kb, kz + 3.3, 0.12, 2.3, 0.12, 0xdddddd);
       P(kx, kb + 1.0, kz + 1.95, 3.6, 0.12, 0.7, 0x8a6a3c); // Theke
       data.glows.push({ x: kx, y: kb + 2.0, z: kz + 1.75, w: 2.4, h: 0.5, d: 0.08, color: 0xfff0b0 }); // Schild
+      { // Verkäufer hinter der Theke (Blockfigur, blickt zur Straße), Lage und Farben aus der Position
+        const hh = hashCoords(Math.round(kx), Math.round(kz), 997), sx = kx + ((hh % 5) - 2) * 0.35, sz = kz + 1.3;
+        const skin = [0xe0b48c, 0xc68d62, 0x8d5a3b, 0xf1c9a5][hh % 4], shirt = [0xffffff, awn, 0xf2c200][hh % 3];
+        P(sx - 0.14, kb, sz, 0.22, 0.85, 0.24, 0x2a3040); P(sx + 0.14, kb, sz, 0.22, 0.85, 0.24, 0x2a3040); // Beine
+        P(sx, kb + 0.85, sz, 0.55, 0.7, 0.3, shirt); // Oberkörper
+        for (const s of [-1, 1]) P(sx + s * 0.36, kb + 0.9, sz + 0.1, 0.16, 0.6, 0.16, shirt); // Arme auf der Theke
+        P(sx, kb + 1.55, sz, 0.3, 0.3, 0.3, skin); P(sx, kb + 1.83, sz, 0.34, 0.1, 0.34, awn); // Kopf und Mütze
+      }
       data.shops.push({ x: kx, z: kz + 2.7, nx: 0, nz: 1, kind: 'food' }); // betretbar (Imbiss-Innenraum)
       for (const [dx, dz] of [[-4, 5], [4.5, 6], [0.5, 8]]) { // Tische mit Schirm
         P(kx + dx, kb, kz + dz, 0.8, 0.8, 0.8, 0xf2f2ee); P(kx + dx, kb + 0.8, kz + dz, 0.08, 1.7, 0.08, 0xdddddd); P(kx + dx, kb + 2.5, kz + dz, 2.4, 0.12, 2.4, awn);
