@@ -37,3 +37,18 @@ describe('Spielerzustand', () => {
     expect(s.health).toBe(100);
   });
 });
+
+import { atmosphereAt, formatClock, sunDirection } from '../render/daynight';
+describe('Tag und Nacht', () => {
+  it('Mittag hell, Mitternacht dunkel, Übergang stetig', () => {
+    expect(atmosphereAt(0.5).night).toBe(0);
+    expect(atmosphereAt(0).night).toBe(1);
+    expect(atmosphereAt(0.5).sunIntensity).toBeGreaterThan(atmosphereAt(0.05).sunIntensity);
+    expect(Math.abs(atmosphereAt(0.2499).sunIntensity - atmosphereAt(0.2501).sunIntensity)).toBeLessThan(0.01);
+  });
+  it('Uhrzeit und Sonnenrichtung', () => {
+    expect(formatClock(0.5)).toBe('12:00');
+    expect(sunDirection(0.5).y).toBeGreaterThan(0.9);
+    expect(sunDirection(0).y).toBeGreaterThan(0);
+  });
+});

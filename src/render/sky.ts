@@ -42,9 +42,10 @@ export class Clouds {
   private items: { m: THREE.Group; bx: number; bz: number }[] = [];
   private t = 0;
   private static SPAN = 1000;
+  readonly mat: THREE.MeshBasicMaterial;
 
   constructor(count = 16) {
-    const mat = new THREE.MeshBasicMaterial({ color: 0xffffff, fog: false, transparent: true, opacity: 0.92 });
+    const mat = this.mat = new THREE.MeshBasicMaterial({ color: 0xffffff, fog: false, transparent: true, opacity: 0.92 });
     const geo = new THREE.BoxGeometry(1, 1, 1);
     for (let i = 0; i < count; i++) {
       const c = new THREE.Group();
@@ -70,4 +71,21 @@ export class Clouds {
       it.m.position.z = pz + ((((it.bz - pz) % S) + S) % S) - S / 2;
     }
   }
+}
+
+/** Sterne: Punkte auf der Himmelskuppel, nachts sichtbar. */
+export function createStars() {
+  const n = 500, pos = new Float32Array(n * 3);
+  for (let i = 0; i < n; i++) {
+    const u = Math.random(), v = 0.05 + Math.random() * 0.95;
+    const th = u * Math.PI * 2, r = Math.sqrt(1 - v * v);
+    pos.set([Math.cos(th) * r * 400, v * 400, Math.sin(th) * r * 400], i * 3);
+  }
+  const g = new THREE.BufferGeometry();
+  g.setAttribute('position', new THREE.BufferAttribute(pos, 3));
+  const mat = new THREE.PointsMaterial({ color: 0xffffff, size: 2, sizeAttenuation: false, fog: false, transparent: true, opacity: 0, depthWrite: false });
+  const pts = new THREE.Points(g, mat);
+  pts.frustumCulled = false;
+  pts.renderOrder = -1;
+  return pts;
 }

@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import { nightUniform } from './daynight';
 
 /**
  * Erweitert ein MeshLambertMaterial um Weltkoordinaten (vWPos) und Weltnormale (vWN),
@@ -28,13 +29,17 @@ function patch(mat: THREE.MeshLambertMaterial, key: string, fragmentSnippet: str
         `#include <common>
         varying vec3 vWPos;
         varying vec3 vWN;
+        uniform float uNight;
+        vec3 gGlow = vec3(0.0);
         float hash21(vec2 p) {
           p = fract(p * vec2(123.34, 456.21));
           p += dot(p, p + 45.32);
           return fract(p.x * p.y);
         }`,
       )
-      .replace('#include <color_fragment>', `#include <color_fragment>\n${fragmentSnippet}`);
+      .replace('#include <color_fragment>', `#include <color_fragment>\n${fragmentSnippet}`)
+      .replace('#include <emissivemap_fragment>', '#include <emissivemap_fragment>\ntotalEmissiveRadiance += gGlow * uNight;');
+    shader.uniforms.uNight = nightUniform;
   };
   mat.customProgramCacheKey = () => key;
   return mat;
@@ -69,6 +74,8 @@ export function patchBuildingMaterial(mat: THREE.MeshLambertMaterial) {
         // Verlauf: unten dunkler (Schmutz, Verschattung zwischen Häusern), oben heller
         vec3 wall = diffuseColor.rgb * (shop ? 0.82 : 1.0) * mix(0.78, 1.0, smoothstep(0.0, 16.0, y));
         diffuseColor.rgb = mix(wall, mix(glass, vec3(0.45, 0.52, 0.6), fade), cover * 0.92);
+        bool lit = (h > 0.85) || (shop && h > 0.4) || (!shop && h > 0.55 && h < 0.7);
+        if (lit) gGlow = vec3(1.0, 0.82, 0.5) * win * (1.0 - fade) * 0.55;
       }
     }
   `);

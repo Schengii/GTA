@@ -10,7 +10,8 @@ import { signalState } from './traffic/signals';
 import { PlayerStats } from './gameplay/health';
 import { Wanted } from './gameplay/wanted';
 import { PoliceManager } from './npc/police';
-import { Clouds, HORIZON_COLOR, createSky } from './render/sky';
+import { Clouds, HORIZON_COLOR, createSky, createStars } from './render/sky';
+import { atmosphereAt, formatClock, nightUniform, sunDirection } from './render/daynight';
 
 // Start mitten auf einer Kreuzung
 const START_X = BLOCK + ROAD / 2;
@@ -33,9 +34,13 @@ const camera = new THREE.PerspectiveCamera(65, innerWidth / innerHeight, 0.1, 45
 
 const sky = createSky();
 const clouds = new Clouds();
-scene.add(sky, clouds.group);
+const stars = createStars();
+scene.add(sky, clouds.group, stars);
+let timeOfDay = 0.4; // Vormittag; ein Tag dauert 10 Minuten
+const DAY_SECONDS = 600;
 
-scene.add(new THREE.HemisphereLight(0xdcecff, 0x5d5a50, 0.9));
+const hemi = new THREE.HemisphereLight(0xdcecff, 0x5d5a50, 0.9);
+scene.add(hemi);
 const sun = new THREE.DirectionalLight(0xfff1dc, 1.6);
 sun.position.set(40, 60, 20);
 sun.castShadow = true;
@@ -281,6 +286,25 @@ function updateGameplay(dt: number) {
   if (bannerT > 0 && (bannerT -= dt) <= 0) bannerEl.style.opacity = '0';
 }
 
+const skyUniforms = (sky.material as THREE.ShaderMaterial).uniforms;
+const clockEl = document.getElementById('clock')!;
+function applyAtmosphere() {
+  const a = atmosphereAt(timeOfDay);
+  skyUniforms.top.value.copy(a.top);
+  skyUniforms.mid.value.copy(a.mid);
+  skyUniforms.horizon.value.copy(a.horizon);
+  (scene.background as THREE.Color).copy(a.horizon);
+  scene.fog!.color.copy(a.horizon);
+  sun.color.copy(a.sun);
+  sun.intensity = a.sunIntensity;
+  hemi.intensity = a.hemiIntensity;
+  nightUniform.value = a.night;
+  (stars.material as THREE.PointsMaterial).opacity = Math.max(0, a.night * 1.2 - 0.2);
+  clouds.mat.color.copy(a.horizon).lerp(new THREE.Color(0xffffff), 1 - a.night * 0.85);
+  stars.position.copy(camera.position);
+  clockEl.textContent = formatClock(timeOfDay);
+}
+
 function update(dt: number) {
   // Fahrzeuge ohne Fahrer rollen aus und kollidieren
   for (const v of vehicles) {
@@ -309,7 +333,11 @@ function update(dt: number) {
   speedEl.textContent = driving ? `${Math.round(Math.abs(driving.forwardSpeed) * 3.6)} km/h` : '';
   city.update(player.position.x, player.position.z);
   ground.position.set(player.position.x, 0, player.position.z);
-  sun.position.set(player.position.x + 40, 60, player.position.z + 20);
+  timeOfDay = (timeOfDay + dt / DAY_SECONDS) % 1;
+  if (pressed.has('KeyT')) timeOfDay = (timeOfDay + 1 / 24) % 1;
+  applyAtmosphere();
+  const sd = sunDirection(timeOfDay).multiplyScalar(70);
+  sun.position.set(player.position.x + sd.x, sd.y, player.position.z + sd.z);
   sun.target.position.copy(player.position);
   sun.target.updateMatrixWorld();
   updateCamera(dt);
@@ -319,7 +347,7 @@ function update(dt: number) {
 }
 
 if (import.meta.env.DEV) {
-  (window as unknown as Record<string, unknown>).__game = { stats, wanted, police, player, vehicles, traffic, pedestrians, city, scene, renderer, step: update, getDriving: () => driving };
+  (window as unknown as Record<string, unknown>).__game = { setTime: (t: number) => { timeOfDay = t; }, stats, wanted, police, player, vehicles, traffic, pedestrians, city, scene, renderer, step: update, getDriving: () => driving };
 }
 
 renderer.setAnimationLoop(() => {

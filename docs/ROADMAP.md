@@ -5,6 +5,6 @@
 - [x] 3. Fahrzeuge: Arcade-Physik (statt Rapier), Ein-/Aussteigen
 - [x] 4. NPCs und Verkehr (Fußgängergraph, KI-Autos mit Spurführung, Hook onHit)
 - [x] 5. Gameplay-Kern: Wanted-System (0–5 Sterne), Polizei-KI (Verfolgung, Festnahme), Pistole (G), Gesundheit, Geld
-- [ ] 6. Missionen, Tag/Nacht, Wetter, Radio
+- [ ] 6. Missionen, Wetter, Radio (Tag/Nacht mit Sternen und Fensterlicht erledigt, Taste T spult vor)
 - [ ] 7. Politur: Sound, Partikel, Speichern
 - [ ] 8. Ausbau: größere Karte, Interiors, Story
