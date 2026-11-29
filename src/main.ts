@@ -1,4 +1,10 @@
 import * as THREE from 'three';
+import { ChunkManager } from './world/chunkManager';
+import { BLOCK, ROAD, groundHeight } from './world/city';
+
+// Start mitten auf einer Kreuzung
+const START_X = BLOCK + ROAD / 2;
+const START_Z = BLOCK + ROAD / 2;
 
 const renderer = new THREE.WebGLRenderer({ antialias: true });
 renderer.setPixelRatio(Math.min(devicePixelRatio, 2));
@@ -8,9 +14,9 @@ document.body.appendChild(renderer.domElement);
 
 const scene = new THREE.Scene();
 scene.background = new THREE.Color(0x87ceeb);
-scene.fog = new THREE.Fog(0x87ceeb, 60, 220);
+scene.fog = new THREE.Fog(0x87ceeb, 120, 330);
 
-const camera = new THREE.PerspectiveCamera(65, innerWidth / innerHeight, 0.1, 500);
+const camera = new THREE.PerspectiveCamera(65, innerWidth / innerHeight, 0.1, 450);
 
 scene.add(new THREE.HemisphereLight(0xffffff, 0x556655, 0.8));
 const sun = new THREE.DirectionalLight(0xffffff, 1.5);
@@ -19,26 +25,20 @@ sun.castShadow = true;
 sun.shadow.camera.left = sun.shadow.camera.bottom = -50;
 sun.shadow.camera.right = sun.shadow.camera.top = 50;
 sun.shadow.mapSize.set(2048, 2048);
-scene.add(sun);
+scene.add(sun, sun.target);
 
+// Asphalt-Boden, folgt dem Spieler
 const ground = new THREE.Mesh(
-  new THREE.PlaneGeometry(1000, 1000),
-  new THREE.MeshLambertMaterial({ color: 0x4a7c4a }),
+  new THREE.PlaneGeometry(1200, 1200),
+  new THREE.MeshLambertMaterial({ color: 0x3a3d42 }),
 );
 ground.rotation.x = -Math.PI / 2;
 ground.receiveShadow = true;
 scene.add(ground);
 
-// Platzhalter-Gebäude zur Orientierung
-const boxMat = new THREE.MeshLambertMaterial({ color: 0xb0b0b8 });
-for (let i = 0; i < 40; i++) {
-  const h = 4 + Math.random() * 20;
-  const b = new THREE.Mesh(new THREE.BoxGeometry(8, h, 8), boxMat);
-  b.position.set((Math.random() - 0.5) * 160, h / 2, (Math.random() - 0.5) * 160);
-  if (b.position.length() < 12) continue;
-  b.castShadow = b.receiveShadow = true;
-  scene.add(b);
-}
+// Stadt (Chunk-Streaming)
+const city = new ChunkManager(scene, 1);
+city.update(START_X, START_Z, 9);
 
 // Spielfigur (Low-Poly)
 const player = new THREE.Group();
@@ -49,6 +49,7 @@ head.position.y = 1.8;
 const legs = new THREE.Mesh(new THREE.BoxGeometry(0.6, 0.6, 0.35), new THREE.MeshLambertMaterial({ color: 0x223355 }));
 legs.position.y = 0.3;
 for (const m of [body, head, legs]) { m.castShadow = true; player.add(m); }
+player.position.set(START_X, 0, START_Z);
 scene.add(player);
 
 // Eingabe
@@ -90,7 +91,15 @@ function update(dt: number) {
   }
   vy -= 25 * dt;
   player.position.y += vy * dt;
-  if (player.position.y <= 0) { player.position.y = 0; vy = 0; if (keys.has('Space')) vy = 8; }
+  city.resolveCollisions(player.position, 0.45);
+  const floor = groundHeight(player.position.x, player.position.z);
+  if (player.position.y <= floor) { player.position.y = floor; vy = 0; if (keys.has('Space')) vy = 8; }
+
+  city.update(player.position.x, player.position.z);
+  ground.position.set(player.position.x, 0, player.position.z);
+  sun.position.set(player.position.x + 40, 60, player.position.z + 20);
+  sun.target.position.copy(player.position);
+  sun.target.updateMatrixWorld();
 
   const dist = 7;
   camera.position.set(
