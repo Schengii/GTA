@@ -6,7 +6,7 @@ import { createHuman, type Human } from './human';
 import { nearestNode, nodeCoord, stepToward } from './pedGraph';
 import { DIRS, ROAD_CENTER, intersectionCenter, laneOffset } from '../traffic/trafficAI';
 
-const POLICE_SPEC: VehicleSpec = { ...VEHICLE_SPECS.sedan, name: 'Streifenwagen', color: 0x1b2a4a, maxSpeed: 46, accel: 17 };
+const POLICE_SPEC: VehicleSpec = { ...VEHICLE_SPECS.sedan, name: 'Streifenwagen', style: 'police', color: 0x1b2a4a, maxSpeed: 46, accel: 17 };
 
 interface Cop {
   vehicle: Vehicle;
@@ -90,7 +90,7 @@ export class PoliceManager {
     const x = px + Math.cos(ang) * dist, z = pz + Math.sin(ang) * dist;
     const [ni, nj] = nearestNode(x, z); // auf dem Gehweg starten
     const sx = nodeCoord(ni), sz = nodeCoord(nj);
-    const human = createHuman({ shirt: 0x1b2a4a, pants: 0x14192b, skin: 0xe8be96, scale: 1.1 });
+    const human = createHuman({ shirt: 0x1b2a4a, pants: 0x14192b, skin: 0xe8be96, scale: 1.1, hair: 0x1b2a4a, hairStyle: 3 });
     human.group.position.set(sx, groundHeight(sx, sz), sz);
     this.scene.add(human.group);
     this.officers.push({ human, hp: OFFICER_HP, x: sx, z: sz, state: 'run', downT: 0, shootCd: 1 + Math.random(), side: 0, node: [ni, nj] });

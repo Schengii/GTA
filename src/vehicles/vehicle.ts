@@ -25,6 +25,8 @@ export interface VehicleSpec {
   fragile?: number;
   /** Lackfarbe darf der Verkehr nicht zufällig überschreiben (Taxi, Bus). */
   fixedColor?: boolean;
+  /** Zusatzausstattung der Karosserie: Pritsche, Müllaufbau, Blaulicht usw. */
+  style?: 'pickup' | 'ambulance' | 'police' | 'garbage' | 'wagon';
 }
 
 export const VEHICLE_SPECS = {
@@ -32,6 +34,12 @@ export const VEHICLE_SPECS = {
   sport: { name: 'Sportwagen', maxSpeed: 55, accel: 20, brake: 30, steerMax: 0.5, grip: 7.5, length: 4.2, width: 1.9, color: 0xc9302c, bodyH: 0.45, cabinLen: 0.38, cabinH: 0.4, cabinZ: -0.08, glass: true },
   van: { name: 'Lieferwagen', maxSpeed: 28, accel: 7, brake: 18, steerMax: 0.5, grip: 5, length: 5.2, width: 2.1, color: 0xe3d9b8, bodyH: 0.6, cabinLen: 0.72, cabinH: 1.0, cabinZ: -0.12, glass: false },
   taxi: { name: 'Taxi', maxSpeed: 40, accel: 13, brake: 24, steerMax: 0.55, grip: 6, length: 4.4, width: 1.85, color: 0xf2c200, bodyH: 0.55, cabinLen: 0.5, cabinH: 0.5, cabinZ: -0.05, glass: true, roofSign: true, fixedColor: true },
+  hatch: { name: 'Kleinwagen', maxSpeed: 33, accel: 10, brake: 22, steerMax: 0.6, grip: 6, length: 3.6, width: 1.7, color: 0x3c8d4f, bodyH: 0.55, cabinLen: 0.62, cabinH: 0.52, cabinZ: -0.1, glass: true },
+  wagon: { name: 'Kombi', maxSpeed: 36, accel: 11, brake: 23, steerMax: 0.55, grip: 6, length: 4.8, width: 1.85, color: 0x8a6a3c, bodyH: 0.55, cabinLen: 0.72, cabinH: 0.5, cabinZ: -0.12, glass: true, style: 'wagon' },
+  suv: { name: 'Geländewagen', maxSpeed: 35, accel: 11, brake: 22, steerMax: 0.5, grip: 5.5, length: 4.6, width: 2.0, color: 0x39424a, bodyH: 0.75, cabinLen: 0.62, cabinH: 0.55, cabinZ: -0.12, glass: true, fragile: 0.85 },
+  pickup: { name: 'Pickup', maxSpeed: 34, accel: 11, brake: 21, steerMax: 0.5, grip: 5.5, length: 5.2, width: 2.0, color: 0xb5651d, bodyH: 0.7, cabinLen: 0.34, cabinH: 0.5, cabinZ: 0.14, glass: true, style: 'pickup', fragile: 0.9 },
+  ambulance: { name: 'Krankenwagen', maxSpeed: 36, accel: 11, brake: 22, steerMax: 0.5, grip: 5, length: 5.4, width: 2.1, color: 0xf2f2f2, bodyH: 0.7, cabinLen: 0.7, cabinH: 0.95, cabinZ: -0.1, glass: false, style: 'ambulance', fixedColor: true, fragile: 0.8 },
+  garbage: { name: 'Müllwagen', maxSpeed: 22, accel: 5.5, brake: 17, steerMax: 0.45, grip: 4.8, length: 7.2, width: 2.4, color: 0x3c8d4f, bodyH: 1.3, cabinLen: 0.28, cabinH: 0.7, cabinZ: 0.36, glass: true, style: 'garbage', fixedColor: true, fragile: 0.6 },
   bike: { name: 'Motorrad', maxSpeed: 50, accel: 24, brake: 26, steerMax: 0.7, grip: 9, length: 2.2, width: 0.8, color: 0x1f6fd0, bodyH: 0.4, cabinLen: 0, cabinH: 0, cabinZ: 0, glass: false, kind: 'bike', fragile: 1.7 },
   bus: { name: 'Linienbus', maxSpeed: 22, accel: 5, brake: 16, steerMax: 0.4, grip: 4.5, length: 10, width: 2.6, color: 0xc8312b, bodyH: 1.9, cabinLen: 0, cabinH: 0, cabinZ: 0, glass: false, kind: 'bus', fragile: 0.55, fixedColor: true },
 } satisfies Record<string, VehicleSpec>;
@@ -195,8 +203,58 @@ export class Vehicle {
       this.group.add(box(0.7, 0.16, 0.3, signMat, 0, cabY + spec.cabinH / 2 + 0.12, L * spec.cabinZ, false));
       this.group.add(box(W * 1.01, 0.07, L * 0.9, trimMat, 0, bodyY + 0.02, 0, false));
     }
+    this.buildExtras(spec, bodyMat, bodyY, cabY);
     for (const sz of [1, -1]) {
       for (const sx of [-1, 1]) this.addWheel(this.group, sx * (W / 2 - 0.05), WHEEL_R, sz * L * 0.32, 1, sz === 1);
+    }
+  }
+
+  /** Aufbauten je Stil (Pritsche, Müllaufbau, Blaulicht, Streifen). */
+  private buildExtras(spec: VehicleSpec, bodyMat: THREE.MeshLambertMaterial, bodyY: number, cabY: number) {
+    const { length: L, width: W, bodyH: H } = spec;
+    const top = 0.35 + H;
+    const lightMat = (c: number) => new THREE.MeshBasicMaterial({ color: c });
+    const bar = (y: number, z: number) => {
+      this.group.add(box(0.5, 0.12, 0.28, lightMat(0xe02020), -0.3, y, z, false));
+      this.group.add(box(0.5, 0.12, 0.28, lightMat(0x2050ff), 0.3, y, z, false));
+    };
+    switch (spec.style) {
+      case 'pickup': { // offene Ladefläche hinter der Kabine
+        const bz = -L * 0.3, bl = L * 0.36;
+        this.group.add(box(W * 0.96, 0.08, bl, trimMat, 0, top + 0.02, bz));
+        this.group.add(box(0.08, 0.45, bl, bodyMat, -W / 2 + 0.06, top + 0.25, bz));
+        this.group.add(box(0.08, 0.45, bl, bodyMat, W / 2 - 0.06, top + 0.25, bz));
+        this.group.add(box(W * 0.96, 0.45, 0.08, bodyMat, 0, top + 0.25, bz - bl / 2 + 0.04));
+        break;
+      }
+      case 'wagon': // Dachreling
+        for (const sx of [-1, 1]) this.group.add(box(0.05, 0.06, L * 0.6, trimMat, sx * W * 0.4, cabY + spec.cabinH / 2 + 0.09, -L * 0.1, false));
+        break;
+      case 'ambulance': {
+        bar(cabY + spec.cabinH / 2 + 0.1, L * 0.2);
+        const red = lightMat(0xd01818);
+        this.group.add(box(W * 1.01, 0.12, L * 0.8, red, 0, bodyY + 0.1, -0.1, false)); // Streifen
+        this.group.add(box(0.05, 0.5, 0.14, red, W / 2 + 0.01, cabY + 0.1, -L * 0.18, false)); // Kreuz
+        this.group.add(box(0.05, 0.14, 0.5, red, W / 2 + 0.01, cabY + 0.1, -L * 0.18, false));
+        this.group.add(box(0.05, 0.5, 0.14, red, -W / 2 - 0.01, cabY + 0.1, -L * 0.18, false));
+        this.group.add(box(0.05, 0.14, 0.5, red, -W / 2 - 0.01, cabY + 0.1, -L * 0.18, false));
+        this.group.add(box(W * 0.9, 0.3, 0.05, glassMat, 0, cabY + 0.15, L * 0.3 + 0.03, false)); // Frontscheibe
+        break;
+      }
+      case 'police': {
+        bar(cabY + spec.cabinH / 2 + 0.1, L * spec.cabinZ);
+        const white = new THREE.MeshLambertMaterial({ color: 0xf0f0f0 });
+        for (const sx of [-1, 1]) this.group.add(box(0.04, 0.2, L * 0.34, white, sx * (W / 2 + 0.01), bodyY + 0.02, -0.1, false)); // Türstreifen
+        break;
+      }
+      case 'garbage': { // Pressaufbau hinter dem Führerhaus
+        const bl = L * 0.64, bz = -L * 0.18;
+        this.group.add(box(W * 0.98, 1.5, bl, bodyMat, 0, top + 0.75, bz));
+        this.group.add(box(W * 1.0, 0.1, bl * 0.97, trimMat, 0, top + 1.52, bz, false));
+        this.group.add(box(W * 0.8, 0.5, 0.2, trimMat, 0, top + 0.3, -L / 2 - 0.05, false));
+        this.group.add(box(0.5, 0.12, 0.28, lightMat(0xffa02e), 0, cabY + spec.cabinH / 2 + 0.1, L * spec.cabinZ, false));
+        break;
+      }
     }
   }
 

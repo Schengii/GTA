@@ -23,16 +23,106 @@ export interface Human {
   hold(obj: THREE.Object3D | null): void;
 }
 
-export interface HumanOpts { shirt: number; pants: number; skin: number; scale?: number }
+/** Frisur: 0 kahl, 1 kurz, 2 lang, 3 Mütze. */
+export type HairStyle = 0 | 1 | 2 | 3;
 
-const SHIRTS = [0xd9531e, 0x2f6fb5, 0x3c8d4f, 0xe2b93b, 0x8a4fb0, 0xcfcfcf, 0x222222, 0xc9302c];
-const PANTS = [0x223355, 0x333333, 0x5a4632, 0x4a5a6a];
+export interface HumanOpts {
+  shirt: number; pants: number; skin: number; scale?: number;
+  /** Haar-/Mützenfarbe (Standard dunkelbraun). */
+  hair?: number;
+  hairStyle?: HairStyle;
+  /** Schuhfarbe (Standard dunkel). */
+  shoes?: number;
+  /** Kurze Ärmel (Unterarme zeigen Haut). */
+  shortSleeves?: boolean;
+  /** Kurze Hose (Unterschenkel zeigen Haut). */
+  shorts?: boolean;
+}
+
+const SHIRTS = [0xd9531e, 0x2f6fb5, 0x3c8d4f, 0xe2b93b, 0x8a4fb0, 0xcfcfcf, 0x222222, 0xc9302c, 0x1f9aa8, 0xe58aa8];
+const PANTS = [0x223355, 0x333333, 0x5a4632, 0x4a5a6a, 0x7a7a6a, 0x2c3e2c];
 const SKINS = [0xf0c8a0, 0xd9a577, 0xa8714a, 0x7a4e2f];
+const HAIRS = [0x1a1410, 0x3b2616, 0x6b4423, 0xb98a3e, 0xc9c0b0, 0x8a2c1a, 0x222222];
+const SHOES = [0x1a1a1a, 0x3a2a1a, 0xdddddd, 0x2a3a6a, 0xa02820];
 const pick = <T,>(a: T[]) => a[Math.floor(Math.random() * a.length)];
 
 export function randomLook(): HumanOpts {
-  return { shirt: pick(SHIRTS), pants: pick(PANTS), skin: pick(SKINS), scale: 0.95 + Math.random() * 0.15 };
+  const hairStyle = pick<HairStyle>([0, 1, 1, 1, 2, 2, 3]);
+  return {
+    shirt: pick(SHIRTS), pants: pick(PANTS), skin: pick(SKINS), scale: 0.95 + Math.random() * 0.15,
+    hair: hairStyle === 3 ? pick(SHIRTS) : pick(HAIRS), hairStyle, shoes: pick(SHOES),
+    shortSleeves: Math.random() < 0.45, shorts: Math.random() < 0.15,
+  };
 }
+
+/**
+ * Körperteil-Material mit prozeduralem Detail im Objektraum der Einheitsbox
+ * (Gesicht und Haare, Schuhe, Hände): kein zusätzlicher Draw Call.
+ * mode 0 = Kopf, 1 = Bein, 2 = Arm. c1 = Haar/Schuh/Haut, u = Frisur bzw. Länge (0..1 Hautanteil).
+ */
+const detailCache = new Map<string, THREE.MeshLambertMaterial>();
+function detailMat(mode: 0 | 1 | 2, base: number, c1: number, u: number, c2 = 0): THREE.MeshLambertMaterial {
+  const key = `${mode}|${base}|${c1}|${u}|${c2}`;
+  let m = detailCache.get(key);
+  if (m) return m;
+  m = new THREE.MeshLambertMaterial({ color: base });
+  m.onBeforeCompile = (shader) => {
+    shader.uniforms.uC1 = { value: new THREE.Color(c1) };
+    shader.uniforms.uC2 = { value: new THREE.Color(c2) };
+    shader.uniforms.uU = { value: u };
+    shader.vertexShader = shader.vertexShader
+      .replace('#include <common>', `#include <common>
+varying vec3 vLP;
+varying vec3 vLN;`)
+      .replace('#include <begin_vertex>', `#include <begin_vertex>
+vLP = position;
+vLN = normal;`);
+    shader.fragmentShader = shader.fragmentShader
+      .replace('#include <common>', `#include <common>
+varying vec3 vLP;
+varying vec3 vLN;
+uniform vec3 uC1;
+uniform vec3 uC2;
+uniform float uU;`)
+      .replace('#include <color_fragment>', `#include <color_fragment>
+        {
+          vec3 p = vLP; vec3 n = vLN;
+          ${mode === 0 ? HEAD_GLSL : mode === 1 ? LEG_GLSL : ARM_GLSL}
+        }`);
+  };
+  m.customProgramCacheKey = () => `human-detail-${mode}`;
+  detailCache.set(key, m);
+  return m;
+}
+
+const HEAD_GLSL = /* glsl */ `
+  // Haare: uU = 1 kurz, 2 lang, 3 Mütze (uU = 0 kahl)
+  float front = step(0.5, n.z);
+  bool hair = false;
+  if (uU > 0.5) {
+    float limit = uU > 1.5 && uU < 2.5 ? -0.5 : 0.1;
+    if (n.y > 0.5) hair = true;
+    else if (front > 0.5) hair = p.y > (uU > 2.5 ? 0.18 : 0.3);
+    else hair = p.y > limit;
+    if (uU > 1.5 && uU < 2.5 && n.y < 0.5 && abs(n.x) > 0.5) hair = p.y > -0.3 && p.z < 0.2;
+  }
+  if (hair) diffuseColor.rgb = uC1;
+  else if (front > 0.5) {
+    float ex = abs(abs(p.x) - 0.2);
+    if (ex < 0.07 && abs(p.y - 0.08) < 0.07) diffuseColor.rgb = vec3(0.08, 0.07, 0.07);
+    else if (ex < 0.09 && abs(p.y - 0.2) < 0.025) diffuseColor.rgb *= 0.45;
+    else if (abs(p.x) < 0.12 && abs(p.y + 0.27) < 0.03) diffuseColor.rgb = diffuseColor.rgb * 0.55 + vec3(0.18, 0.02, 0.02);
+    else if (abs(p.x) < 0.04 && p.y < 0.0 && p.y > -0.12) diffuseColor.rgb *= 0.82;
+  }
+  if (uU > 2.5 && front > 0.5 && p.y > 0.18 && p.y < 0.3) diffuseColor.rgb *= 0.8; // Schirm
+`;
+const LEG_GLSL = /* glsl */ `
+  if (p.y < -0.34) diffuseColor.rgb = uC1;
+  else if (p.y < uU - 0.5) diffuseColor.rgb = uC2;
+`;
+const ARM_GLSL = /* glsl */ `
+  if (p.y < -0.38 || p.y < uU - 0.5) diffuseColor.rgb = uC1;
+`;
 
 export function createHuman(opts: HumanOpts): Human {
   const group = new THREE.Group();
@@ -51,19 +141,25 @@ export function createHuman(opts: HumanOpts): Human {
   };
 
   part(0.55, 0.65, 0.3, opts.shirt, 0, 0.95, 0, inner);
-  part(0.32, 0.32, 0.32, opts.skin, 0, 1.43, 0, inner);
+  const head = part(0.32, 0.32, 0.32, opts.skin, 0, 1.43, 0, inner);
+  head.material = detailMat(0, opts.skin, opts.hair ?? 0x2a1c12, opts.hairStyle ?? 1);
+  head.castShadow = false;
 
-  const mkLimb = (x: number, y: number, w: number, h: number, d: number, color: number) => {
+  const mkLimb = (x: number, y: number, w: number, h: number, d: number, color: number, mat?: THREE.MeshLambertMaterial) => {
     const pivot = new THREE.Group();
     pivot.position.set(x, y, 0);
-    part(w, h, d, color, 0, -h / 2, 0, pivot);
+    const mesh = part(w, h, d, color, 0, -h / 2, 0, pivot);
+    if (mat) { mesh.material = mat; mesh.castShadow = false; }
     inner.add(pivot);
     return pivot;
   };
-  const legL = mkLimb(-0.14, 0.62, 0.22, 0.62, 0.25, opts.pants);
-  const legR = mkLimb(0.14, 0.62, 0.22, 0.62, 0.25, opts.pants);
-  const armL = mkLimb(-0.38, 1.25, 0.14, 0.58, 0.16, opts.shirt);
-  const armR = mkLimb(0.38, 1.25, 0.14, 0.58, 0.16, opts.shirt);
+  const legMat = detailMat(1, opts.pants, opts.shoes ?? 0x1a1a1a, opts.shorts ? 0.5 : 0, opts.skin);
+  const armMat = detailMat(2, opts.shirt, opts.skin, opts.shortSleeves ? 0.5 : 0);
+  // Geometrie in Einheitsbox: Hautanteil (u) liegt unten, y von -0.5 bis -0.5+u
+  const legL = mkLimb(-0.14, 0.62, 0.22, 0.62, 0.25, opts.pants, legMat);
+  const legR = mkLimb(0.14, 0.62, 0.22, 0.62, 0.25, opts.pants, legMat);
+  const armL = mkLimb(-0.38, 1.25, 0.14, 0.58, 0.16, opts.shirt, armMat);
+  const armR = mkLimb(0.38, 1.25, 0.14, 0.58, 0.16, opts.shirt, armMat);
 
   const hand = new THREE.Group();
   hand.position.set(0, -0.58, 0.02);

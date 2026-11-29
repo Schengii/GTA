@@ -76,7 +76,8 @@ export function rayCylinder(r: Ray, cx: number, cz: number, rad: number, y0: num
 }
 
 /** Höhe des Trefferkörpers eines Fahrzeugs (Oberkante über dem Boden). */
-export function vehicleTop(spec: { bodyH: number; cabinH: number; kind?: string }): number {
+export function vehicleTop(spec: { bodyH: number; cabinH: number; kind?: string; style?: string }): number {
+  if (spec.style === 'garbage') return 0.35 + spec.bodyH + 1.65; // Müllaufbau
   if (spec.kind === 'bike') return 1.95; // inkl. Fahrer
   if (spec.kind === 'bus') return 0.45 + spec.bodyH + 0.2;
   return 0.35 + spec.bodyH + spec.cabinH + 0.1;

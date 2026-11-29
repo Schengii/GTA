@@ -143,3 +143,16 @@ describe('Motorrad, Bus, Taxi', () => {
     expect(Math.hypot(bus.x - car.x, bus.z - car.z)).toBeGreaterThan(1);
   });
 });
+
+describe('Fahrzeugtypen', () => {
+  it('alle Specs sind gültig und bauen ein Fahrzeug', () => {
+    for (const [key, spec] of Object.entries(VEHICLE_SPECS)) {
+      expect(spec.maxSpeed, key).toBeGreaterThan(0);
+      expect(spec.length, key).toBeGreaterThan(spec.width);
+      const v = new Vehicle(spec, 0, 0, 0);
+      let n = 0;
+      v.group.traverse(() => n++);
+      expect(n, key).toBeGreaterThan(5);
+    }
+  });
+});
