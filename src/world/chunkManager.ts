@@ -1,15 +1,18 @@
 import * as THREE from 'three';
 import { BLOCK, CHUNK_SIZE, SIDEWALK_H, generateChunk, type Box, type ChunkData } from './city';
+import { patchBuildingMaterial, patchGrassMaterial, patchSidewalkMaterial } from '../render/materials';
 
 const unitBox = new THREE.BoxGeometry(1, 1, 1).translate(0, 0.5, 0);
 const pole = new THREE.CylinderGeometry(0.08, 0.1, 6, 6).translate(0, 3, 0);
 const trunk = new THREE.CylinderGeometry(0.2, 0.25, 2, 6).translate(0, 1, 0);
 const crown = new THREE.ConeGeometry(1.5, 4, 7).translate(0, 4, 0);
 
-const buildingMat = new THREE.MeshLambertMaterial();
-const sidewalkMat = new THREE.MeshLambertMaterial({ color: 0x9d9d9a });
-const parkMat = new THREE.MeshLambertMaterial({ color: 0x5b8f4e });
+const buildingMat = patchBuildingMaterial(new THREE.MeshLambertMaterial());
+const sidewalkMat = patchSidewalkMaterial(new THREE.MeshLambertMaterial({ color: 0xa4a49f }));
+const parkMat = patchGrassMaterial(new THREE.MeshLambertMaterial({ color: 0x5b8f4e }));
+const roofMat = new THREE.MeshLambertMaterial({ color: 0x6f747a });
 const dashMat = new THREE.MeshBasicMaterial({ color: 0xe8e2b0 });
+const zebraMat = new THREE.MeshBasicMaterial({ color: 0xe9e9e4 });
 const poleMat = new THREE.MeshLambertMaterial({ color: 0x444a50 });
 const lampMat = new THREE.MeshBasicMaterial({ color: 0xfff1b0 });
 const trunkMat = new THREE.MeshLambertMaterial({ color: 0x6b4a2f });
@@ -40,6 +43,22 @@ function buildChunk(data: ChunkData): LoadedChunk {
     bm.setColorAt(i, col.setHex(b.color));
   });
   add(bm);
+
+  // Dachaufbauten
+  const rm = instanced(unitBox, roofMat, data.roofs.length, true);
+  data.roofs.forEach((r, i) => {
+    mtx.compose(new THREE.Vector3(r.x, r.y, r.z), q, new THREE.Vector3(r.w, r.h, r.d));
+    rm.setMatrixAt(i, mtx);
+  });
+  add(rm);
+
+  // Zebrastreifen
+  const zm = instanced(unitBox, zebraMat, data.crosswalks.length);
+  data.crosswalks.forEach((c, i) => {
+    mtx.compose(new THREE.Vector3(c.x, 0.015, c.z), q, c.alongX ? new THREE.Vector3(0.8, 0.02, 3) : new THREE.Vector3(3, 0.02, 0.8));
+    zm.setMatrixAt(i, mtx);
+  });
+  add(zm);
 
   // Gehwege und Parks
   const sm = instanced(unitBox, sidewalkMat, data.blocks.length);

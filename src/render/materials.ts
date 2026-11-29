@@ -1,0 +1,119 @@
+import * as THREE from 'three';
+
+/**
+ * Erweitert ein MeshLambertMaterial um Weltkoordinaten (vWPos) und Weltnormale (vWN),
+ * damit prozedurale Muster (Fenster, Pflaster, Asphalt) ohne Texturen und
+ * unabhängig von der Instanz-Skalierung gezeichnet werden können.
+ */
+function patch(mat: THREE.MeshLambertMaterial, key: string, fragmentSnippet: string) {
+  mat.onBeforeCompile = (shader) => {
+    shader.vertexShader = shader.vertexShader
+      .replace('#include <common>', '#include <common>\nvarying vec3 vWPos;\nvarying vec3 vWN;')
+      .replace(
+        '#include <project_vertex>',
+        `#include <project_vertex>
+        vec4 wp4 = vec4(transformed, 1.0);
+        vec3 wn3 = objectNormal;
+        #ifdef USE_INSTANCING
+          wp4 = instanceMatrix * wp4;
+          wn3 = mat3(instanceMatrix) * wn3;
+        #endif
+        wp4 = modelMatrix * wp4;
+        vWPos = wp4.xyz;
+        vWN = normalize(mat3(modelMatrix) * wn3);`,
+      );
+    shader.fragmentShader = shader.fragmentShader
+      .replace(
+        '#include <common>',
+        `#include <common>
+        varying vec3 vWPos;
+        varying vec3 vWN;
+        float hash21(vec2 p) {
+          p = fract(p * vec2(123.34, 456.21));
+          p += dot(p, p + 45.32);
+          return fract(p.x * p.y);
+        }`,
+      )
+      .replace('#include <color_fragment>', `#include <color_fragment>\n${fragmentSnippet}`);
+  };
+  mat.customProgramCacheKey = () => key;
+  return mat;
+}
+
+/** Fassaden mit Fensterraster, Erdgeschoss mit Schaufenstern, dunkleres Dach. */
+export function patchBuildingMaterial(mat: THREE.MeshLambertMaterial) {
+  return patch(mat, 'gta-building', /* glsl */ `
+    {
+      vec3 n = normalize(vWN);
+      if (abs(n.y) > 0.5) {
+        diffuseColor.rgb *= 0.55;
+      } else {
+        float along = abs(n.x) > 0.5 ? vWPos.z : vWPos.x;
+        float y = vWPos.y - 0.25;
+        bool shop = y < 4.0;
+        float row = shop ? 0.0 : 1.0 + floor((y - 4.0) / 3.4);
+        float fy = shop ? y / 4.0 : fract((y - 4.0) / 3.4);
+        float cw = shop ? 4.5 : 3.0;
+        float fx = fract(along / cw);
+        vec2 id = vec2(floor(along / cw), row) + vec2(floor(vWPos.x * 0.37), floor(vWPos.z * 0.41));
+        float win = shop
+          ? step(0.08, fx) * step(fx, 0.92) * step(0.12, fy) * step(fy, 0.72)
+          : step(0.2, fx) * step(fx, 0.8) * step(0.22, fy) * step(fy, 0.8);
+        float h = hash21(id);
+        vec3 glass = mix(vec3(0.14, 0.2, 0.28), vec3(0.5, 0.64, 0.76), fy);
+        if (h > 0.85) glass = vec3(0.95, 0.84, 0.55) * 0.8;
+        if (shop && h > 0.4) glass = vec3(0.95, 0.88, 0.65) * 0.75;
+        float d = length(cameraPosition - vWPos);
+        float fade = smoothstep(100.0, 240.0, d);
+        float cover = mix(win, 0.3, fade);
+        vec3 wall = diffuseColor.rgb * (shop ? 0.82 : 1.0);
+        diffuseColor.rgb = mix(wall, mix(glass, vec3(0.45, 0.52, 0.6), fade), cover * 0.92);
+      }
+    }
+  `);
+}
+
+/** Asphalt mit feiner Körnung und großflächigen Flecken. */
+export function patchAsphaltMaterial(mat: THREE.MeshLambertMaterial) {
+  return patch(mat, 'gta-asphalt', /* glsl */ `
+    {
+      float d = length(cameraPosition.xz - vWPos.xz);
+      float fine = hash21(floor(vWPos.xz * 2.5));
+      float coarse = hash21(floor(vWPos.xz * 0.15));
+      float k = 1.0 - smoothstep(40.0, 110.0, d);
+      diffuseColor.rgb *= 1.0 + (fine - 0.5) * 0.14 * k + (coarse - 0.5) * 0.1;
+    }
+  `);
+}
+
+/** Gehwegplatten mit Fugen, nur auf der Oberseite. */
+export function patchSidewalkMaterial(mat: THREE.MeshLambertMaterial) {
+  return patch(mat, 'gta-sidewalk', /* glsl */ `
+    {
+      if (vWN.y > 0.5) {
+        vec2 g = fract(vWPos.xz / 1.6);
+        float d = length(cameraPosition.xz - vWPos.xz);
+        float k = 1.0 - smoothstep(30.0, 90.0, d);
+        float line = min(step(g.x, 0.035) + step(g.y, 0.035), 1.0);
+        float tile = hash21(floor(vWPos.xz / 1.6));
+        diffuseColor.rgb *= 1.0 - 0.14 * line * k;
+        diffuseColor.rgb *= 1.0 + (tile - 0.5) * 0.1 * k;
+      } else {
+        diffuseColor.rgb *= 0.8; // Bordstein-Seite dunkler
+      }
+    }
+  `);
+}
+
+/** Gras mit leichter Variation. */
+export function patchGrassMaterial(mat: THREE.MeshLambertMaterial) {
+  return patch(mat, 'gta-grass', /* glsl */ `
+    {
+      float d = length(cameraPosition.xz - vWPos.xz);
+      float k = 1.0 - smoothstep(30.0, 100.0, d);
+      float n = hash21(floor(vWPos.xz * 1.5));
+      float b = hash21(floor(vWPos.xz * 0.12));
+      diffuseColor.rgb *= 1.0 + (n - 0.5) * 0.18 * k + (b - 0.5) * 0.12;
+    }
+  `);
+}

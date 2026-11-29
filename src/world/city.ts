@@ -17,6 +17,10 @@ export interface ChunkData {
   lamps: { x: number; z: number }[];
   trees: { x: number; z: number; s: number }[];
   dashes: { x: number; z: number; alongX: boolean }[];
+  /** Dachaufbauten (Klimaanlagen, Treppenhäuser); y = Oberkante des Gebäudes. */
+  roofs: { x: number; z: number; w: number; d: number; h: number; y: number }[];
+  /** Zebrastreifen-Balken; alongX = Balken ist 3 m lang in z-Richtung, schmal in x. */
+  crosswalks: { x: number; z: number; alongX: boolean }[];
 }
 
 const PALETTE = [0xc9c3b8, 0xa9b4c2, 0xb8a99a, 0x9fa8a0, 0xd2c6a5, 0x8e99a8, 0xbfa5a0, 0xe0dcd2];
@@ -38,7 +42,7 @@ function density(i: number, j: number): number {
 }
 
 export function generateChunk(cx: number, cz: number): ChunkData {
-  const data: ChunkData = { cx, cz, buildings: [], blocks: [], lamps: [], trees: [], dashes: [] };
+  const data: ChunkData = { cx, cz, buildings: [], blocks: [], lamps: [], trees: [], dashes: [], roofs: [], crosswalks: [] };
   const rng = makeRng(hashCoords(cx, cz));
   const lot = BLOCK / 2;
 
@@ -50,6 +54,15 @@ export function generateChunk(cx: number, cz: number): ChunkData {
       const bz = j * CELL;
       const park = rng() < 0.14;
       data.blocks.push({ x: bx + BLOCK / 2, z: bz + BLOCK / 2, park });
+
+      // Zebrastreifen an den Fußgängerüberwegen (Linien der Gehweg-Knoten, siehe npc/pedGraph.ts)
+      for (const edge of [0.75, BLOCK - 0.75]) {
+        for (let k = 0; k < 8; k++) {
+          const off = BLOCK + 0.8 + k * 1.65;
+          data.crosswalks.push({ x: bx + off, z: bz + edge, alongX: true });
+          data.crosswalks.push({ x: bx + edge, z: bz + off, alongX: false });
+        }
+      }
 
       for (const [lx, lz] of [[bx + 1, bz + 1], [bx + BLOCK - 1, bz + 1], [bx + 1, bz + BLOCK - 1], [bx + BLOCK - 1, bz + BLOCK - 1]]) {
         data.lamps.push({ x: lx, z: lz });
@@ -69,10 +82,15 @@ export function generateChunk(cx: number, cz: number): ChunkData {
           const w = lot - inset * 2 - rng() * 3;
           const d = lot - inset * 2 - rng() * 3;
           const h = 6 + Math.pow(rng(), 1.8) * (14 + dens * 60);
-          data.buildings.push({
-            x: bx + lx * lot + lot / 2, z: bz + lz * lot + lot / 2,
-            w, d, h, color: PALETTE[Math.floor(rng() * PALETTE.length)],
-          });
+          const bxc = bx + lx * lot + lot / 2, bzc = bz + lz * lot + lot / 2;
+          data.buildings.push({ x: bxc, z: bzc, w, d, h, color: PALETTE[Math.floor(rng() * PALETTE.length)] });
+          if (rng() < 0.55) {
+            const rw = w * (0.25 + rng() * 0.3), rd = d * (0.25 + rng() * 0.3);
+            data.roofs.push({
+              x: bxc + (rng() - 0.5) * (w - rw) * 0.8, z: bzc + (rng() - 0.5) * (d - rd) * 0.8,
+              w: rw, d: rd, h: 1.2 + rng() * 2.2, y: SIDEWALK_H + h,
+            });
+          }
         }
       }
     }

@@ -5,6 +5,8 @@ import { Vehicle, VEHICLE_SPECS, collideVehicles } from './vehicles/vehicle';
 import { createHuman } from './npc/human';
 import { PedestrianManager } from './npc/pedestrians';
 import { TrafficManager } from './traffic/trafficManager';
+import { patchAsphaltMaterial } from './render/materials';
+import { Clouds, HORIZON_COLOR, createSky } from './render/sky';
 
 // Start mitten auf einer Kreuzung
 const START_X = BLOCK + ROAD / 2;
@@ -14,27 +16,37 @@ const renderer = new THREE.WebGLRenderer({ antialias: true });
 renderer.setPixelRatio(Math.min(devicePixelRatio, 2));
 renderer.setSize(innerWidth, innerHeight);
 renderer.shadowMap.enabled = true;
+renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+renderer.toneMapping = THREE.NeutralToneMapping;
+renderer.toneMappingExposure = 1.0;
 document.body.appendChild(renderer.domElement);
 
 const scene = new THREE.Scene();
-scene.background = new THREE.Color(0x87ceeb);
-scene.fog = new THREE.Fog(0x87ceeb, 120, 330);
+scene.background = new THREE.Color(HORIZON_COLOR);
+scene.fog = new THREE.Fog(HORIZON_COLOR, 130, 340);
 
 const camera = new THREE.PerspectiveCamera(65, innerWidth / innerHeight, 0.1, 450);
 
-scene.add(new THREE.HemisphereLight(0xffffff, 0x556655, 0.8));
-const sun = new THREE.DirectionalLight(0xffffff, 1.5);
+const sky = createSky();
+const clouds = new Clouds();
+scene.add(sky, clouds.group);
+
+scene.add(new THREE.HemisphereLight(0xdcecff, 0x5d5a50, 0.9));
+const sun = new THREE.DirectionalLight(0xfff1dc, 1.6);
 sun.position.set(40, 60, 20);
 sun.castShadow = true;
-sun.shadow.camera.left = sun.shadow.camera.bottom = -50;
-sun.shadow.camera.right = sun.shadow.camera.top = 50;
+sun.shadow.camera.left = sun.shadow.camera.bottom = -55;
+sun.shadow.camera.right = sun.shadow.camera.top = 55;
+sun.shadow.camera.far = 220;
 sun.shadow.mapSize.set(2048, 2048);
+sun.shadow.bias = -0.0004;
+sun.shadow.normalBias = 0.04;
 scene.add(sun, sun.target);
 
 // Asphalt-Boden, folgt dem Spieler
 const ground = new THREE.Mesh(
   new THREE.PlaneGeometry(1200, 1200),
-  new THREE.MeshLambertMaterial({ color: 0x3a3d42 }),
+  patchAsphaltMaterial(new THREE.MeshLambertMaterial({ color: 0x3a3d42 })),
 );
 ground.rotation.x = -Math.PI / 2;
 ground.receiveShadow = true;
@@ -229,6 +241,8 @@ function update(dt: number) {
   sun.target.position.copy(player.position);
   sun.target.updateMatrixWorld();
   updateCamera(dt);
+  sky.position.copy(camera.position);
+  clouds.update(dt, camera.position.x, camera.position.z);
   pressed.clear();
 }
 
