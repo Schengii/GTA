@@ -1,6 +1,6 @@
 # Handoff – Eigenes GTA (Three.js + TypeScript, Vite)
 
-Repo: https://github.com/Schengii/GTA.git (main). Start: `npm run dev`, Tests: `npm test` (53 grün), Build: `npm run build`.
+Repo: https://github.com/Schengii/GTA.git (main). Start: `npm run dev`, Tests: `npm test` (59 grün), Build: `npm run build`.
 
 ## Erledigt (Phase 1–7)
 - Stadt per Seed, Chunk-Streaming, Fahrzeuge, Fußgänger, KI-Verkehr mit Ampeln, Optik 1+2.
@@ -19,10 +19,12 @@ WASD, Shift, Leertaste, F ein-/aussteigen, G schießen, Q Radio, T Zeit, R Regen
 
 - Polizisten zu Fuß folgen dem Gehwegraster (`nearestNode`/`stepToward` in pedGraph.ts) und umgehen Hindernisse auf kurze Distanz (`pickHeading`).
 
+- Story (`gameplay/story.ts`): 5 Kapitel "Kai und Voss" (Krimi), datengetrieben als `CHAPTERS` mit Zielarten goto/steal/deliver/escape/destroy, Dialogfenster (Enter/E), lila Marker, Fortschritt im Savegame (`story`). Neue Kapitel = Einträge in `CHAPTERS`. Engine ist rein, spricht über Befehle (`Cmd`), Ausführung in `runStory()` in main.ts.
+
 ## Messwerte
 Ca. 60 FPS im Test-Browser, 390 Drawcalls, 129k Dreiecke (auch bei Regen und 5 Sternen). Auf schwächerer Hardware mit F3 nachmessen.
 
 ## Offen
-- Phase 8: Interiors, Story (Karte streamt bereits unbegrenzt).
+- Phase 8: Interiors (begehbare Läden), weitere Story-Kapitel/Nebenmissionen. Karte streamt bereits unbegrenzt.
 - Keine Fahrzeugreparatur/Werkstatt; Wetter beeinflusst Fahrphysik nicht.
 - Gebäude: Boxen plus Türme, jetzt mit Sockel, Gesims, Satteldächern (nur Häuser <16 m ohne Dachaufbau) und Antennen mit Warnleuchte. Noch keine L-Formen oder Interiors.

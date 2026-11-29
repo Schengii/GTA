@@ -14,6 +14,7 @@ import { Sfx } from './audio/sfx';
 import { Particles } from './render/particles';
 import { Radio } from './audio/radio';
 import { Rain, Weather, overcast } from './render/weather';
+import { StoryRunner, type Cmd, type Line } from './gameplay/story';
 import { MissionManager } from './gameplay/missions';
 import { PoliceManager } from './npc/police';
 import { Clouds, HORIZON_COLOR, createSky, createStars } from './render/sky';
@@ -106,6 +107,15 @@ const ringMesh = new THREE.Mesh(new THREE.TorusGeometry(4, 0.25, 8, 28).rotateX(
 marker.add(ringMesh);
 marker.children[0].position.y = 45;
 scene.add(marker);
+// Story: Dialogfenster, Marker, markierte Fahrzeuge
+const story = new StoryRunner(loadSave()?.story ?? 0);
+const storyVehicles = new Map<string, Vehicle>();
+let dialogue: { lines: Line[]; i: number } | null = null;
+const storyMarker = new THREE.Group();
+storyMarker.add(new THREE.Mesh(new THREE.CylinderGeometry(3, 3, 90, 20, 1, true), new THREE.MeshBasicMaterial({ color: 0xb06bff, transparent: true, opacity: 0.38, depthWrite: false, fog: false })));
+storyMarker.children[0].position.y = 45;
+storyMarker.add(new THREE.Mesh(new THREE.TorusGeometry(4, 0.25, 8, 28).rotateX(Math.PI / 2), new THREE.MeshBasicMaterial({ color: 0xe6d1ff, fog: false })));
+scene.add(storyMarker);
 let fireCooldown = 0;
 let bannerT = 0;
 
@@ -115,6 +125,10 @@ const moneyEl = document.getElementById('money')!;
 const hpEl = document.getElementById('hp')!;
 const bannerEl = document.getElementById('banner')!;
 const missionEl = document.getElementById('mission')!;
+const storyEl = document.getElementById('story')!;
+const dialogEl = document.getElementById('dialog')!;
+const dialogWho = document.getElementById('dialogWho')!;
+const dialogText = document.getElementById('dialogText')!;
 const radioEl = document.getElementById('radio')!;
 let crashCd = 0;
 const radio = new Radio();
@@ -271,6 +285,7 @@ function respawnPlayer(text: string, penalty: number) {
   wanted.clear();
   police.clear();
   if (missions.fail()) banner('MISSION GESCHEITERT');
+  runStory(story.fail());
   if (driving) { driving = null; }
   player.visible = true;
   player.position.set(START_X, 0, START_Z);
@@ -284,6 +299,76 @@ police.onOfficerFire.push((x, z, hit, dmg) => {
   else if (hit && driving) driving.damage(dmg * 0.8); // Schüsse auf das Auto
 });
 police.onBusted.push(() => respawnPlayer('FESTGENOMMEN', 0.2));
+
+function showDialogue() {
+  if (!dialogue) { dialogEl.style.display = 'none'; return; }
+  const l = dialogue.lines[dialogue.i];
+  dialogWho.textContent = l.who;
+  dialogText.textContent = l.text;
+  dialogEl.style.display = 'block';
+}
+function advanceDialogue() {
+  if (!dialogue) return;
+  dialogue.i++;
+  if (dialogue.i >= dialogue.lines.length) dialogue = null;
+  showDialogue();
+}
+// Während eines Dialogs steht die Spielfigur still (Enter/E blättert weiter)
+addEventListener('keydown', (e) => {
+  if (!dialogue) return;
+  if (e.code === 'Enter' || e.code === 'KeyE') advanceDialogue();
+  if (e.code !== 'F3') { keys.delete(e.code); pressed.delete(e.code); }
+});
+
+function runStory(cmds: Cmd[]) {
+  for (const c of cmds) {
+    if (c.cmd === 'say') { dialogue = { lines: c.lines, i: 0 }; keys.clear(); showDialogue(); }
+    else if (c.cmd === 'money') stats.earn(c.amount);
+    else if (c.cmd === 'heat') wanted.crime(c.amount);
+    else if (c.cmd === 'banner') banner(c.text);
+    else if (c.cmd === 'spawn') {
+      const v = new Vehicle({ ...VEHICLE_SPECS[c.spec], color: c.spec === 'sport' ? 0xe03a2a : c.spec === 'sedan' ? 0x2a2a30 : 0xd9d2b0 }, c.x, c.z, 0);
+      scene.add(v.group);
+      vehicles.push(v);
+      storyVehicles.set(c.tag, v);
+    } else if (c.cmd === 'despawn' || c.cmd === 'release') {
+      const v = storyVehicles.get(c.tag);
+      storyVehicles.delete(c.tag);
+      if (!v) continue;
+      if (c.cmd === 'release') { v.disposable = true; continue; }
+      if (v === driving) {
+        const s = Math.sin(v.heading), co = Math.cos(v.heading);
+        player.position.set(v.x + co * 3, 0, v.z - s * 3);
+        player.visible = true;
+        driving = null;
+      }
+      scene.remove(v.group);
+      const k = vehicles.indexOf(v);
+      if (k >= 0) vehicles.splice(k, 1);
+    }
+  }
+}
+
+function updateStory(dt: number, px: number, pz: number) {
+  let drivingTag: string | null = null;
+  for (const [tag, v] of storyVehicles) if (v === driving) drivingTag = tag;
+  runStory(story.update(dt, {
+    px, pz, drivingTag, stars: wanted.stars,
+    wrecked: (tag) => !!storyVehicles.get(tag)?.wrecked,
+    tagPos: (tag) => { const v = storyVehicles.get(tag); return v ? { x: v.x, z: v.z } : null; },
+    dialogueActive: !!dialogue,
+  }));
+  const m = story.mark;
+  storyMarker.visible = !!m;
+  if (m) {
+    storyMarker.position.set(m.x, 0.2, m.z);
+    storyMarker.scale.set(m.radius / 4, 1, m.radius / 4);
+    storyMarker.children[1].rotation.y += dt * 1.2;
+  }
+  const t = story.hasTimer ? ` · ${Math.ceil(story.time)} s` : '';
+  const d = m ? ` · ${Math.round(Math.hypot(m.x - px, m.z - pz))} m` : '';
+  storyEl.textContent = story.objectiveText ? story.objectiveText + d + t : '';
+}
 
 function updateMissions(dt: number, px: number, pz: number) {
   const ev = missions.update(dt, px, pz, !!driving);
@@ -407,6 +492,7 @@ function updateGameplay(dt: number) {
   updateVehicleDamage(dt);
   if (stats.dead) respawnPlayer('GESTORBEN', 0.1);
 
+  updateStory(dt, px, pz);
   updateMissions(dt, px, pz);
   starsEl.textContent = '★'.repeat(wanted.stars) + '☆'.repeat(5 - wanted.stars);
   moneyEl.textContent = `$${stats.money}`;
@@ -487,7 +573,7 @@ function update(dt: number) {
 function saveGame() {
   writeSave({
     money: stats.money, health: Math.max(1, stats.health), timeOfDay,
-    missionsCompleted: missions.completed, x: player.position.x, z: player.position.z,
+    missionsCompleted: missions.completed, x: player.position.x, z: player.position.z, story: story.index,
   });
 }
 const saved = loadSave();
@@ -508,7 +594,7 @@ addEventListener('keydown', (e) => {
 });
 
 if (import.meta.env.DEV) {
-  (window as unknown as Record<string, unknown>).__game = { info: () => ({ calls: renderer.info.render.calls, tris: renderer.info.render.triangles, geos: renderer.info.memory.geometries, tex: renderer.info.memory.textures }), particles, sfx, saveGame, radio, weather, missions, setTime: (t: number) => { timeOfDay = t; }, stats, wanted, police, player, vehicles, traffic, pedestrians, city, scene, renderer, step: update, getDriving: () => driving };
+  (window as unknown as Record<string, unknown>).__game = { story, storyVehicles, info: () => ({ calls: renderer.info.render.calls, tris: renderer.info.render.triangles, geos: renderer.info.memory.geometries, tex: renderer.info.memory.textures }), particles, sfx, saveGame, radio, weather, missions, setTime: (t: number) => { timeOfDay = t; }, stats, wanted, police, player, vehicles, traffic, pedestrians, city, scene, renderer, step: update, getDriving: () => driving };
 }
 
 // Leistungsanzeige (F3): FPS, Drawcalls, Dreiecke

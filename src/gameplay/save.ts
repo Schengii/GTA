@@ -7,6 +7,8 @@ export interface SaveData {
   missionsCompleted: number;
   x: number;
   z: number;
+  /** Abgeschlossene Story-Kapitel. */
+  story: number;
 }
 
 const KEY = 'gta-save-v1';
@@ -21,9 +23,10 @@ export function parseSave(raw: string | null): SaveData | null {
     const o = JSON.parse(raw) as Record<string, unknown>;
     if (o.v !== 1) return null;
     const money = num(o.money, 0, 1e9), health = num(o.health, 1, 100), t = num(o.timeOfDay, 0, 1);
+    const story = o.story === undefined ? 0 : num(o.story, 0, 1000);
     const mc = num(o.missionsCompleted, 0, 1e6), x = num(o.x, -1e6, 1e6), z = num(o.z, -1e6, 1e6);
-    if (money === null || health === null || t === null || mc === null || x === null || z === null) return null;
-    return { v: 1, money: Math.floor(money), health, timeOfDay: t, missionsCompleted: Math.floor(mc), x, z };
+    if (money === null || health === null || t === null || mc === null || x === null || z === null || story === null) return null;
+    return { v: 1, money: Math.floor(money), health, timeOfDay: t, missionsCompleted: Math.floor(mc), x, z, story: Math.floor(story) };
   } catch {
     return null;
   }

@@ -1,0 +1,246 @@
+import { CELL } from '../world/city';
+import { ROAD_CENTER, intersectionCenter } from '../traffic/trafficAI';
+
+export interface Line { who: string; text: string }
+
+type Cell = { ci: number; cj: number };
+export type Objective =
+  | ({ type: 'goto'; radius: number; text: string } & Cell)
+  | ({ type: 'steal'; tag: string; spec: 'sport' | 'sedan' | 'van'; text: string; heat?: number } & Cell)
+  | ({ type: 'deliver'; tag: string; radius: number; text: string; timeLimit?: number } & Cell)
+  | { type: 'escape'; text: string; heat: number }
+  | ({ type: 'destroy'; tag: string; spec: 'sport' | 'sedan' | 'van'; text: string } & Cell);
+
+export interface Chapter {
+  id: string;
+  title: string;
+  start: Cell;
+  intro: Line[];
+  objectives: Objective[];
+  outro: Line[];
+  reward: number;
+}
+
+/** Befehle der Story-Engine an das Spiel. */
+export type Cmd =
+  | { cmd: 'say'; lines: Line[] }
+  | { cmd: 'spawn'; tag: string; spec: 'sport' | 'sedan' | 'van'; x: number; z: number }
+  | { cmd: 'despawn'; tag: string }
+  | { cmd: 'release'; tag: string }
+  | { cmd: 'heat'; amount: number }
+  | { cmd: 'money'; amount: number }
+  | { cmd: 'banner'; text: string };
+
+export interface StoryCtx {
+  px: number; pz: number;
+  drivingTag: string | null;
+  stars: number;
+  wrecked: (tag: string) => boolean;
+  tagPos: (tag: string) => { x: number; z: number } | null;
+  dialogueActive: boolean;
+}
+
+export const cellPos = (c: Cell) => intersectionCenter(c.ci, c.cj);
+export const cellOf = (v: number) => Math.round((v - ROAD_CENTER) / CELL);
+const dist = (ax: number, az: number, bx: number, bz: number) => Math.hypot(ax - bx, az - bz);
+
+export const CHAPTERS: Chapter[] = [
+  {
+    id: 'ankunft', title: 'Kapitel 1: Neu in der Stadt', start: { ci: 1, cj: 0 }, reward: 300,
+    intro: [
+      { who: 'Voss', text: 'Du bist also der Neue. Kai, richtig? Man sagt, du fährst schneller als dein Schatten.' },
+      { who: 'Kai', text: 'Ich brauche Arbeit. Und Geld. Möglichst beides schnell.' },
+      { who: 'Voss', text: 'Dann komm zu meiner Bar an der Ecke Hafenstraße. Und geh zu Fuß, das Auto fällt zu früh auf.' },
+    ],
+    objectives: [{ type: 'goto', ci: 2, cj: 1, radius: 6, text: 'Zu Voss\' Bar gehen' }],
+    outro: [
+      { who: 'Voss', text: 'Pünktlich. Das gefällt mir. Ein Sportwagen wartet im Westen, der gehört jemandem, der ihn nicht mehr braucht.' },
+      { who: 'Voss', text: 'Bring ihn zur Werkstatt im Norden. Und lass dich nicht erwischen.' },
+    ],
+  },
+  {
+    id: 'ware', title: 'Kapitel 2: Die erste Lieferung', start: { ci: 2, cj: 1 }, reward: 600,
+    intro: [{ who: 'Kai', text: 'Ein roter Sportwagen, unbewacht. Zu einfach, um wahr zu sein.' }],
+    objectives: [
+      { type: 'steal', tag: 'sport1', spec: 'sport', ci: -2, cj: 1, text: 'Den Sportwagen im Westen nehmen', heat: 3 },
+      { type: 'deliver', tag: 'sport1', ci: 0, cj: -3, radius: 8, text: 'Den Wagen zur Werkstatt im Norden bringen', timeLimit: 150 },
+    ],
+    outro: [{ who: 'Mechaniker', text: 'Sauber gemacht. Voss wird zufrieden sein. Der Kofferraum ist übrigens nicht leer, frag nicht.' }],
+  },
+  {
+    id: 'hitze', title: 'Kapitel 3: Heiße Ware', start: { ci: 0, cj: -3 }, reward: 900,
+    intro: [
+      { who: 'Voss', text: 'Die Polizei hat die Ladung gerochen. Nimm die Limousine vor der Werkstatt.' },
+      { who: 'Voss', text: 'Du musst sie abschütteln, bevor du zum Versteck im Osten fährst. Fahr schlau, nicht nur schnell.' },
+    ],
+    objectives: [
+      { type: 'steal', tag: 'sedan1', spec: 'sedan', ci: 0, cj: -2, text: 'In die Limousine steigen' },
+      { type: 'escape', heat: 5, text: 'Die Polizei abschütteln' },
+      { type: 'deliver', tag: 'sedan1', ci: 3, cj: 0, radius: 8, text: 'Zum Versteck im Osten fahren' },
+    ],
+    outro: [{ who: 'Voss', text: 'Du hast sie tatsächlich abgehängt. Beeindruckend. Aber jetzt wird es persönlich.' }],
+  },
+  {
+    id: 'abrechnung', title: 'Kapitel 4: Abrechnung', start: { ci: 3, cj: 0 }, reward: 1200,
+    intro: [
+      { who: 'Voss', text: 'Ein Rivale, Dante, benutzt einen Lieferwagen als rollendes Lager. Dieser Wagen darf die Stadt nicht verlassen.' },
+      { who: 'Kai', text: 'Du willst, dass ich ihn sprenge?' },
+      { who: 'Voss', text: 'Ich will, dass er nie angekommen ist.' },
+    ],
+    objectives: [
+      { type: 'destroy', tag: 'van1', spec: 'van', ci: 2, cj: 3, text: 'Dantes Lieferwagen zerstören (Aufprälle, Schüsse zählen nicht)' },
+      { type: 'goto', ci: 2, cj: 1, radius: 6, text: 'Zurück zur Bar' },
+    ],
+    outro: [{ who: 'Voss', text: 'Das Feuer sah man bis zum Hafen. Dante wird reden wollen. Wir haben nicht mehr viel Zeit.' }],
+  },
+  {
+    id: 'finale', title: 'Kapitel 5: Fahrt ins Ungewisse', start: { ci: 2, cj: 1 }, reward: 2500,
+    intro: [
+      { who: 'Voss', text: 'Dante hat die halbe Stadt auf uns gehetzt. Die Polizei ist zu seinem Verbündeten geworden.' },
+      { who: 'Voss', text: 'Nimm den letzten Wagen, fahr zum Hafen im Süden. Dort wartet dein Ticket hier raus.' },
+    ],
+    objectives: [
+      { type: 'steal', tag: 'sport2', spec: 'sport', ci: 1, cj: 1, text: 'In den Fluchtwagen steigen', heat: 7 },
+      { type: 'deliver', tag: 'sport2', ci: -1, cj: 4, radius: 10, text: 'Zum Hafen im Süden durchbrechen', timeLimit: 200 },
+    ],
+    outro: [
+      { who: 'Kai', text: 'Das Wasser, die Lichter. Und kein Voss, der mir sagt, wohin ich fahren soll.' },
+      { who: 'Erzähler', text: 'Kai verschwand in jener Nacht. Die Stadt erzählt sich noch heute, dass niemand schneller fuhr.' },
+      { who: 'Erzähler', text: 'ENDE. Du kannst weiter frei durch die Stadt fahren und Missionen annehmen.' },
+    ],
+  },
+];
+
+type Phase = 'offer' | 'intro' | 'play' | 'outro' | 'done';
+
+export class StoryRunner {
+  phase: Phase = 'offer';
+  /** Anzahl abgeschlossener Kapitel. */
+  index: number;
+  private obj = 0;
+  private waiting = false;
+  private entered = false;
+  private armed = 0;
+  private timeLeft = 0;
+  private tags = new Set<string>();
+  /** Aktuelles Ziel für Marker und HUD. */
+  mark: { x: number; z: number; radius: number; text: string } | null = null;
+
+  constructor(index = 0, private chapters: Chapter[] = CHAPTERS) {
+    this.index = Math.min(index, chapters.length);
+    if (this.index >= chapters.length) this.phase = 'done';
+  }
+
+  get chapter(): Chapter | null { return this.index < this.chapters.length ? this.chapters[this.index] : null; }
+  get time() { return this.timeLeft; }
+  get hasTimer() { return this.phase === 'play' && this.timeLeft > 0; }
+
+  /** Bei Misserfolg Fahrzeuge entfernen, bei Erfolg nur freigeben (der Spieler sitzt evtl. noch drin). */
+  private cleanup(keep = false): Cmd[] {
+    const out: Cmd[] = [...this.tags].map((tag) => ({ cmd: keep ? 'release' as const : 'despawn' as const, tag }));
+    this.tags.clear();
+    return out;
+  }
+
+  /** Mission abbrechen: Fahrzeuge entfernen, Kapitel von vorn anbieten. */
+  fail(): Cmd[] {
+    if (this.phase !== 'play' && this.phase !== 'intro') return [];
+    this.phase = 'offer';
+    this.obj = 0; this.entered = false; this.waiting = false; this.timeLeft = 0;
+    return [...this.cleanup(), { cmd: 'banner', text: 'KAPITEL GESCHEITERT' }];
+  }
+
+  update(dt: number, c: StoryCtx): Cmd[] {
+    const ch = this.chapter;
+    this.mark = null;
+    if (!ch) return [];
+    const out: Cmd[] = [];
+
+    if (this.phase === 'offer') {
+      const s = cellPos(ch.start);
+      this.mark = { x: s.x, z: s.z, radius: 4, text: ch.title };
+      if (dist(c.px, c.pz, s.x, s.z) < 4 && !c.dialogueActive) {
+        this.phase = 'intro';
+        this.waiting = true;
+        out.push({ cmd: 'say', lines: ch.intro });
+      }
+      return out;
+    }
+
+    if (this.phase === 'intro' || this.phase === 'outro') {
+      if (this.waiting && !c.dialogueActive) {
+        this.waiting = false;
+        if (this.phase === 'intro') { this.phase = 'play'; this.obj = 0; this.entered = false; }
+        else {
+          out.push({ cmd: 'money', amount: ch.reward }, { cmd: 'banner', text: `${ch.title.split(':')[0].toUpperCase()} ABGESCHLOSSEN  +$${ch.reward}` });
+          out.push(...this.cleanup(true));
+          this.index++;
+          this.phase = this.index >= this.chapters.length ? 'done' : 'offer';
+          this.timeLeft = 0;
+        }
+      }
+      return out;
+    }
+
+    if (this.phase !== 'play') return out;
+    const o = ch.objectives[this.obj];
+    const next = () => { this.obj++; this.entered = false; this.timeLeft = 0; };
+
+    if (!this.entered) {
+      this.entered = true;
+      this.armed = 0;
+      if (o.type === 'steal' || o.type === 'destroy') {
+        const p = cellPos(o);
+        this.tags.add(o.tag);
+        out.push({ cmd: 'spawn', tag: o.tag, spec: o.spec, x: p.x, z: p.z });
+      } else if (o.type === 'escape') out.push({ cmd: 'heat', amount: o.heat });
+      else if (o.type === 'deliver' && o.timeLimit) this.timeLeft = o.timeLimit;
+    }
+
+    if ((o.type === 'steal' || o.type === 'deliver') && c.wrecked(o.tag)) {
+      return [...out, ...this.fail()];
+    }
+    if (this.timeLeft > 0) {
+      this.timeLeft -= dt;
+      if (this.timeLeft <= 0) return [...out, ...this.fail()];
+    }
+
+    if (o.type === 'goto') {
+      const p = cellPos(o);
+      this.mark = { x: p.x, z: p.z, radius: o.radius, text: o.text };
+      if (dist(c.px, c.pz, p.x, p.z) < o.radius) next();
+    } else if (o.type === 'steal') {
+      const pos = c.tagPos(o.tag) ?? cellPos(o);
+      this.mark = { x: pos.x, z: pos.z, radius: 4, text: o.text };
+      if (c.drivingTag === o.tag) { if (o.heat) out.push({ cmd: 'heat', amount: o.heat }); next(); }
+    } else if (o.type === 'deliver') {
+      const p = cellPos(o);
+      this.mark = { x: p.x, z: p.z, radius: o.radius, text: o.text };
+      if (c.drivingTag === o.tag && dist(c.px, c.pz, p.x, p.z) < o.radius) next();
+    } else if (o.type === 'escape') {
+      this.armed += dt;
+      this.mark = null;
+      if (c.stars === 0 && this.armed > 1.5) next();
+    } else if (o.type === 'destroy') {
+      const pos = c.tagPos(o.tag) ?? cellPos(o);
+      this.mark = { x: pos.x, z: pos.z, radius: 4, text: o.text };
+      if (c.wrecked(o.tag)) next();
+    }
+
+    if (this.obj >= ch.objectives.length && this.phase === 'play') {
+      this.phase = 'outro';
+      this.waiting = true;
+      out.push({ cmd: 'say', lines: ch.outro });
+    }
+    return out;
+  }
+
+  /** Text des aktuellen Ziels für das HUD. */
+  get objectiveText(): string {
+    const ch = this.chapter;
+    if (!ch) return '';
+    if (this.phase === 'offer') return `${ch.title}: zum lila Marker gehen`;
+    if (this.phase === 'play') return ch.objectives[this.obj]?.text ?? '';
+    return '';
+  }
+}

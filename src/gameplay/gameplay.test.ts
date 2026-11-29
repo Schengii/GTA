@@ -126,7 +126,7 @@ describe('Radio', () => {
 
 import { parseSave, serializeSave } from './save';
 describe('Speichern', () => {
-  const ok = { money: 1234, health: 80, timeOfDay: 0.3, missionsCompleted: 2, x: 55, z: -20 };
+  const ok = { money: 1234, health: 80, timeOfDay: 0.3, missionsCompleted: 2, x: 55, z: -20, story: 2 };
   it('Rundreise erhält die Daten', () => {
     expect(parseSave(serializeSave(ok))).toEqual({ v: 1, ...ok });
   });
@@ -137,6 +137,11 @@ describe('Speichern', () => {
     expect(parseSave(serializeSave({ ...ok, health: 0 }))).toBeNull();
     expect(parseSave(serializeSave({ ...ok, x: NaN }))).toBeNull();
     expect(parseSave(JSON.stringify({ v: 2, ...ok }))).toBeNull();
+    expect(parseSave(serializeSave({ ...ok, story: -1 }))).toBeNull();
+  });
+  it('alte Spielstände ohne Story laden mit Kapitel 0', () => {
+    const { story: _s, ...old } = ok;
+    expect(parseSave(JSON.stringify({ v: 1, ...old }))?.story).toBe(0);
   });
 });
 
@@ -196,5 +201,98 @@ describe('Gehweg-Routing', () => {
       expect([i, j]).toEqual([c, d]);
       expect(steps).toBe(Math.abs(c - a) + Math.abs(d - b));
     }
+  });
+});
+
+import { CHAPTERS, StoryRunner, cellPos, type Cmd, type StoryCtx } from './story';
+describe('Story', () => {
+  const base = (over: Partial<StoryCtx> = {}): StoryCtx => ({
+    px: 1e6, pz: 1e6, drivingTag: null, stars: 0, wrecked: () => false, tagPos: () => null, dialogueActive: false, ...over,
+  });
+
+  it('alle Kapitel haben Dialog, Ziele und Belohnung', () => {
+    expect(CHAPTERS.length).toBeGreaterThanOrEqual(5);
+    for (const c of CHAPTERS) {
+      expect(c.intro.length).toBeGreaterThan(0);
+      expect(c.outro.length).toBeGreaterThan(0);
+      expect(c.objectives.length).toBeGreaterThan(0);
+      expect(c.reward).toBeGreaterThan(0);
+      // Steal/Destroy-Tags kommen vor jedem Deliver desselben Tags
+      const seen = new Set<string>();
+      for (const o of c.objectives) {
+        if (o.type === 'steal' || o.type === 'destroy') seen.add(o.tag);
+        if (o.type === 'deliver') expect(seen.has(o.tag)).toBe(true);
+      }
+    }
+  });
+
+  it('spielt die gesamte Geschichte durch und zahlt alle Belohnungen', () => {
+    const r = new StoryRunner();
+    let money = 0, spawned = new Map<string, { x: number; z: number }>(), stars = 0, wreck = new Set<string>();
+    let dialogue = 0, driving: string | null = null, px = 1e6, pz = 1e6;
+    const exec = (cmds: Cmd[]) => {
+      for (const c of cmds) {
+        if (c.cmd === 'say') dialogue = 2; // Dialog läuft zwei Aufrufe
+        if (c.cmd === 'money') money += c.amount;
+        if (c.cmd === 'spawn') spawned.set(c.tag, { x: c.x, z: c.z });
+        if (c.cmd === 'heat') stars = 3;
+        if (c.cmd === 'despawn' || c.cmd === 'release') spawned.delete(c.tag);
+      }
+    };
+    for (let step = 0; step < 4000 && r.phase !== 'done'; step++) {
+      const ch = r.chapter!;
+      // Spieler-Verhalten: immer zum aktuellen Ziel
+      const m = r.mark;
+      if (r.phase === 'offer') { const s = cellPos(ch.start); px = s.x; pz = s.z; }
+      else if (m) {
+        px = m.x; pz = m.z;
+        const o = ch.objectives.find(() => true);
+        void o;
+      }
+      const cur = r.phase === 'play' ? ch.objectives[(r as unknown as { obj: number }).obj] : null;
+      if (cur && (cur.type === 'steal' || cur.type === 'deliver')) driving = cur.tag; else if (cur && cur.type === 'destroy') { wreck.add(cur.tag); driving = null; } else driving = null;
+      if (cur && cur.type === 'escape') stars = step % 3 === 0 ? 0 : stars; // nach einiger Zeit entkommen
+      const ctx = base({ px, pz, drivingTag: driving, stars, wrecked: (t) => wreck.has(t) && cur?.type === 'destroy', tagPos: (t) => spawned.get(t) ?? null, dialogueActive: dialogue > 0 });
+      exec(r.update(0.5, ctx));
+      if (dialogue > 0) dialogue--;
+    }
+    expect(r.phase).toBe('done');
+    expect(r.index).toBe(CHAPTERS.length);
+    expect(money).toBe(CHAPTERS.reduce((s, c) => s + c.reward, 0));
+    expect(spawned.size).toBe(0);
+  });
+
+  it('Fehlschlag: Fahrzeuge entfernt, Kapitel beginnt von vorn', () => {
+    const r = new StoryRunner(1);
+    const s = cellPos(r.chapter!.start);
+    let cmds = r.update(0.1, base({ px: s.x, pz: s.z }));
+    expect(cmds[0].cmd).toBe('say');
+    r.update(0.1, base({ px: s.x, pz: s.z, dialogueActive: true }));
+    r.update(0.1, base({ px: s.x, pz: s.z })); // Dialog zu Ende: Kapitel startet
+    cmds = r.update(0.1, base({ px: s.x, pz: s.z }));
+    expect(cmds.some((c) => c.cmd === 'spawn')).toBe(true);
+    const f = r.fail();
+    expect(f.some((c) => c.cmd === 'despawn')).toBe(true);
+    expect(r.phase).toBe('offer');
+    expect(r.index).toBe(1);
+  });
+
+  it('Zeitlimit lässt die Lieferung scheitern', () => {
+    const r = new StoryRunner(1);
+    const s = cellPos(r.chapter!.start);
+    r.update(0.1, base({ px: s.x, pz: s.z }));
+    r.update(0.1, base({ px: s.x, pz: s.z, dialogueActive: true }));
+    r.update(0.1, base({ px: s.x, pz: s.z }));
+    const car = cellPos({ ci: -2, cj: 1 });
+    r.update(0.1, base({ px: car.x, pz: car.z, drivingTag: 'sport1' })); // gestohlen
+    let failed = false;
+    for (let i = 0; i < 400 && !failed; i++) failed = r.update(1, base({ drivingTag: 'sport1' })).some((c) => c.cmd === 'banner');
+    expect(failed).toBe(true);
+    expect(r.phase).toBe('offer');
+  });
+
+  it('gespeicherter Fortschritt wird übernommen', () => {
+    expect(new StoryRunner(2).chapter!.id).toBe(CHAPTERS[2].id);
+    expect(new StoryRunner(99).phase).toBe('done');
   });
 });

@@ -9,10 +9,13 @@
 #hpbar{width:160px;height:12px;background:#0008;border:1px solid #fff8;margin:6px 0 0 auto}#hp{height:100%;background:#d33;width:100%}
 #stars{font-size:26px;letter-spacing:2px;color:#ffd21f;min-height:30px}
 #radio{position:fixed;right:24px;bottom:62px;color:#fff;font:600 16px sans-serif;text-shadow:0 2px 4px #000;pointer-events:none;opacity:0;transition:opacity .3s}
+#story{position:fixed;left:50%;top:70px;transform:translateX(-50%);color:#e6d1ff;font:700 16px sans-serif;text-shadow:0 2px 4px #000;pointer-events:none}
+#dialog{display:none;position:fixed;left:50%;bottom:90px;transform:translateX(-50%);width:min(680px,86vw);background:#0c0a14dd;border:1px solid #b06bff;border-radius:8px;padding:14px 18px;color:#fff;pointer-events:none}
+#dialogWho{color:#b06bff;font:800 15px sans-serif;margin-bottom:6px}#dialogText{font:500 18px/1.4 sans-serif}#dialogHint{margin-top:8px;font:12px sans-serif;color:#aaa;text-align:right}
 #mission{position:fixed;left:50%;top:44px;transform:translateX(-50%);color:#fff;font:700 17px sans-serif;text-shadow:0 2px 4px #000;pointer-events:none}
 #banner{position:fixed;left:50%;top:38%;transform:translateX(-50%);color:#fff;font:800 56px sans-serif;text-shadow:0 3px 8px #000;pointer-events:none;opacity:0;transition:opacity .4s}</style></head>
 <body><div id="hud">WASD laufen/fahren · Shift rennen · Leertaste springen/Handbremse · F ein-/aussteigen · Maus ziehen: Kamera · G schießen · T Zeit vorspulen · Umschalt+N neues Spiel · F3 Leistung · R Regen · Q Radio (im Auto)</div>
-<div id="stats"><div id="clock"></div><div id="stars"></div><div id="money"></div><div id="hpbar"><div id="hp"></div></div></div><div id="perf" style="display:none;position:fixed;left:12px;bottom:12px;color:#8f8;font:12px monospace;text-shadow:0 1px 2px #000;pointer-events:none"></div><div id="radio">Radio aus (Q)</div><div id="mission"></div><div id="banner"></div>
+<div id="stats"><div id="clock"></div><div id="stars"></div><div id="money"></div><div id="hpbar"><div id="hp"></div></div></div><div id="perf" style="display:none;position:fixed;left:12px;bottom:12px;color:#8f8;font:12px monospace;text-shadow:0 1px 2px #000;pointer-events:none"></div><div id="radio">Radio aus (Q)</div><div id="story"></div><div id="mission"></div><div id="dialog"><div id="dialogWho"></div><div id="dialogText"></div><div id="dialogHint">Enter: weiter</div></div><div id="banner"></div>
 <div id="speed"></div><div id="hint"></div>
 <script type="module" src="/src/main.ts"></script></body>
 </html>
