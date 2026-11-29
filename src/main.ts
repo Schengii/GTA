@@ -33,6 +33,7 @@ import { BigMap, Minimap, type MapDot } from './ui/minimap';
 import { Menus, markTutorialSeen, nextState, penaltyPreview, tutorialSeen, type GameEvent, type GameState } from './ui/menus';
 import { MissionManager } from './gameplay/missions';
 import { PoliceManager, OFFICER_DAMAGE, type Officer } from './npc/police';
+import { HELI_DAMAGE } from './npc/helicopter';
 import { Clouds, HORIZON_COLOR, createSky, createStars } from './render/sky';
 import { atmosphereAt, formatClock, nightUniform, sunDirection } from './render/daynight';
 
@@ -925,6 +926,12 @@ police.onOfficerFire.push((x, z, tx, tz) => {
   const a = aimAt(x, 1.35, z, tx + rnd(), ty + rnd() * 0.6, tz + rnd());
   if (a) bullets.fire(x, 1.35, z, a.dx, a.dy, a.dz, 70, OFFICER_DAMAGE, 'enemy');
 });
+police.onHeliFire.push((x, y, z, tx, tz) => {
+  sfx.shot();
+  const ty = driving ? 0.9 + driving.group.position.y : player.position.y + 1.15;
+  const dist = Math.hypot(tx - x, tz - z, y - ty), spread = 0.05, rnd = () => (Math.random() - 0.5) * 2 * spread * dist;
+  bullets.fire(x, y, z, tx + rnd() - x, ty + rnd() - y, tz + rnd() - z, 80, HELI_DAMAGE, 'enemy', 1.6);
+});
 police.onOfficerMelee.push((dmg) => { if (!driving && !interior) { stats.damage(dmg, 0.3); hurtEl.style.opacity = '1'; hurtT = 0.3; sfx.crash(4); } });
 police.onBusted.push(() => triggerDeath('FESTGENOMMEN', 0.1));
 
@@ -1193,8 +1200,8 @@ function updateGameplay(dt: number) {
   sfx.update(!!driving, driving ? Math.abs(driving.forwardSpeed) / driving.spec.maxSpeed : 0, throttle, police.nearest(px, pz), wanted.stars);
   particles.update(dt);
 
-  police.update(dt, wanted.stars, driving ? driving.x : px, driving ? driving.z : pz, driving ? driving.speed : 0, city);
-  wanted.update(dt, police.nearest(px, pz) < 70);
+  police.update(dt, wanted.stars, driving ? driving.x : px, driving ? driving.z : pz, driving ? driving.speed : 0, city, driving && driving.speed > 6 ? { x: driving.vx, z: driving.vz } : undefined);
+  wanted.update(dt, police.nearest(px, pz) < 70 || police.heliDistance(px, pz) < 110);
   updateVehicleDamage(dt);
   if (stats.dead) triggerDeath('GESTORBEN', 0.05);
 
@@ -1214,6 +1221,8 @@ function updateGameplay(dt: number) {
       dots.push({ x: v.x, z: v.z, color: mine ? '#4cff8a' : cop ? (flash ? '#ff3030' : '#3a7bff') : '#c9c9c9', r: mine ? 4 : cop ? 5.2 : 2.4, ring: cop ? (wanted.stars > 0 ? (flash ? '#ffffff' : '#ffd24a') : '#7fa8ff') : undefined });
     }
     for (const o of police.officers) if (o.state === 'run') dots.push({ x: o.x, z: o.z, color: flash ? '#ff3030' : '#3a7bff', r: 3.6, ring: '#ffffff' });
+    for (const b of police.blocks) for (const c of b.cars) dots.push({ x: c.vehicle.x, z: c.vehicle.z, color: flash ? '#3a7bff' : '#ff3030', r: 4.4, ring: '#ffd24a' });
+    if (police.heli) dots.push({ x: police.heli.x, z: police.heli.z, color: '#ffffff', r: 5.5, ring: flash ? '#ff3030' : '#3a7bff' });
     minimap.draw({ px, pz, yaw, dots, targets: mapTargets });
   }
   moneyEl.textContent = `$${stats.money}`;
@@ -1475,6 +1484,8 @@ function frozenFrame(dt: number) {
     for (const o of owned) if (!o.v.wrecked) dots.push({ x: o.v.x, z: o.v.z, color: '#4cff8a', r: 4 });
     const bflash = Math.floor(performance.now() / 300) % 2 === 0;
     for (const c of police.cops) dots.push({ x: c.vehicle.x, z: c.vehicle.z, color: bflash ? '#ff3030' : '#3a7bff', r: 6, ring: '#ffffff' });
+    for (const b of police.blocks) for (const c of b.cars) dots.push({ x: c.vehicle.x, z: c.vehicle.z, color: bflash ? '#3a7bff' : '#ff3030', r: 5, ring: '#ffd24a' });
+    if (police.heli) dots.push({ x: police.heli.x, z: police.heli.z, color: '#ffffff', r: 7, ring: bflash ? '#ff3030' : '#3a7bff' });
     for (const o of police.officers) if (o.state === 'run') dots.push({ x: o.x, z: o.z, color: '#3a7bff', r: 4, ring: '#ffffff' });
     bigMap.draw({ px, pz, heading: driving ? driving.heading : player.rotation.y, dots, targets: mapTargets });
   }
