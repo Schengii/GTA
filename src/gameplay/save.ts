@@ -20,7 +20,7 @@ export interface SaveData {
 }
 
 const KEY = 'gta-save-v1';
-const OWNABLE = ['bike', 'taxi', 'sedan', 'sport'];
+const OWNABLE = ['bike', 'taxi', 'sedan', 'sport', 'scooter', 'hatch', 'suv', 'pickup'];
 const MAX_OWNED = 5;
 
 const num = (x: unknown, lo: number, hi: number): number | null =>

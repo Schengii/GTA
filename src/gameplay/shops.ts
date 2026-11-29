@@ -4,7 +4,7 @@ import type { Loadout } from '../combat/weapons';
 export type ShopKind = 'food' | 'gun' | 'garage' | 'dealer';
 
 /** Fahrzeuge im Autohaus, gleiche Reihenfolge wie die Artikel (Schlüssel in VEHICLE_SPECS). */
-export const DEALER_STOCK = ['bike', 'taxi', 'sedan', 'sport'] as const;
+export const DEALER_STOCK = ['bike', 'taxi', 'sedan', 'sport', 'scooter', 'hatch', 'suv', 'pickup'] as const;
 export type DealerVehicle = typeof DEALER_STOCK[number];
 /** Höchstzahl gleichzeitig besessener Fahrzeuge. */
 export const MAX_OWNED = 5;
@@ -41,6 +41,10 @@ export const SHOPS: Record<ShopKind, ShopDef> = {
       { label: 'Taxi (Fahrgäste, Trinkgeld)', price: 2500 },
       { label: 'Limousine (robust)', price: 3000 },
       { label: 'Sportwagen (Höchsttempo)', price: 6500 },
+      { label: 'Roller (günstig, gemütlich)', price: 600 },
+      { label: 'Kleinwagen (sparsam, wendig)', price: 1800 },
+      { label: 'Geländewagen (stabil, hoch)', price: 4200 },
+      { label: 'Pickup (robust, Ladefläche)', price: 3600 },
     ],
   },
 };

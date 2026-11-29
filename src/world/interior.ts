@@ -8,7 +8,7 @@ import { VEHICLE_SPECS, Vehicle } from '../vehicles/vehicle';
  * So bleiben Chunk-Streaming, Spieler-x/z und Kollisionen unverändert, die Stadt darüber ist durch die Decke verdeckt.
  */
 export const INTERIOR_Y = -300;
-export const ROOM = { hx: 6, hz: 5, h: 4 };
+export const ROOM = { hx: 8, hz: 5.6, h: 4 };
 /** Lokale Position des Verkäufers (hinter dem Tresen) und der Tür. */
 export const CLERK_Z = -3.4;
 export const DOOR_Z = ROOM.hz - 0.4;
@@ -48,16 +48,16 @@ function nameplate(text: string, accent: number) {
   return new THREE.Mesh(new THREE.PlaneGeometry(4.5, 0.85), new THREE.MeshBasicMaterial({ map: tex }));
 }
 
-/** Ausstellungsraum: vier Fahrzeuge quer an den Seitenwänden auf Sockeln (links Sport/Taxi, rechts Limousine/Motorrad). */
+/** Ausstellungsraum: acht Fahrzeuge längs an den Seitenwänden auf Sockeln. */
 function addShowroom(group: THREE.Group) {
   const show: [keyof typeof VEHICLE_SPECS, number, number, number][] = [
-    ['sport', -4.2, -2.4, Math.PI / 2], ['taxi', -4.2, 2.0, Math.PI / 2],
-    ['sedan', 4.2, -2.4, -Math.PI / 2], ['bike', 4.2, 2.0, -Math.PI / 2],
+    ['sport', -4.6, -3.9, Math.PI / 2], ['taxi', -4.6, -1.3, Math.PI / 2], ['suv', -4.6, 1.3, Math.PI / 2], ['hatch', -4.6, 3.9, Math.PI / 2],
+    ['sedan', 4.6, -3.9, -Math.PI / 2], ['bike', 4.6, -1.3, -Math.PI / 2], ['pickup', 4.6, 1.3, -Math.PI / 2], ['scooter', 4.6, 3.9, -Math.PI / 2],
   ];
   for (const [key, x, z, heading] of show) {
     const spec = VEHICLE_SPECS[key];
-    group.add(box(2.6, 0.18, spec.length + 0.8, 0x1b1e22, x, 0.09, z)); // Sockel
-    group.add(box(2.7, 0.04, spec.length + 0.9, 0x20b2aa, x, 0.2, z)); // Leuchtkante
+    group.add(box(spec.length + 0.8, 0.18, 2.4, 0x1b1e22, x, 0.09, z)); // Sockel
+    group.add(box(spec.length + 0.9, 0.04, 2.5, 0x20b2aa, x, 0.2, z)); // Leuchtkante
     const v = new Vehicle(spec, 0, 0, 0);
     v.group.position.set(x, 0.2, z);
     v.group.rotation.y = heading;
