@@ -1,7 +1,7 @@
 # Handoff – Eigenes GTA (Three.js + TypeScript, Vite)
 
 ## Ziel
-GTA-inspiriertes Open-World-Spiel im Browser, Low-Poly, Einzelspieler. Start `npm run dev`, Tests `npm test` (209 grün), Build `npm run build`. Repo: github.com/Schengii/GTA (main, lokal weit vor origin).
+GTA-inspiriertes Open-World-Spiel im Browser, Low-Poly, Einzelspieler. Start `npm run dev`, Tests `npm test` (213 grün), Build `npm run build`. Repo: github.com/Schengii/GTA (main, lokal weit vor origin).
 
 ## Erledigt
 - Basis: Stadt, Verkehr, Passanten, Wetter, Tag/Nacht, Radio, Story (7 Kapitel), Nebenaufträge, Läden mit Innenräumen, Kampf und Waffen.
@@ -13,6 +13,7 @@ GTA-inspiriertes Open-World-Spiel im Browser, Low-Poly, Einzelspieler. Start `np
 - Pier (`PIER_*` und `pierDeckAt` in `world/terrain.ts`, Bau in `fillWild`): 78 m Holzsteg bei x=980, z=1310 ins Meer mit Endplattform, Geländer (Collider), Laternen, Bank; trägt als eigene Fläche in `terrainSurface`; Schnellreiseziel „Pier“. Im Browser geprüft.
 - Testbericht-Fixes: Nebenauftrag-Belohnung höchstens 2x (`StoryRunner.mult`), Raumlicht in Innenräumen und hellere Böden (Waffenladen, Autohaus), Scheinwerfer-Spotlight nachts (`headlight` in `main.ts`), Gebietsname über dem Hinweis, Banner nicht unter dem Menü, Hinweis „im Auto sitzen“, Tunnel-Wandrippen, Angler und Ruderboot am Pier. Bericht im Vault: `01 Projects/Eigenes GTA/Testbericht 2026-11-29.md`.
 - Offene Punkte aus dem Testbericht erledigt: Laternen-Lichtpfützen nachts (`lampPool` im Shader, Raster 62 m), Küstenschaum im Terrain-Shader, Schatten unter Tieren, Kioske betretbar (Imbiss-Innenraum über `data.shops`), Pier mit Auto befahrbar bis zum Ende. Finale-Kapitel-7-Fehlschlag war ein Bot-Fehler (eigenes Auto zerstört).
+- Schilder und Geschäfte grafisch: `render/labels.ts` hat drei Atlanten (breit, quadratisch, Geschäft) mit Verkehrszeichen (`speed`, `work`, `closed`, `police`, `warn`) und Leuchtschildern je Geschäftsart (`shopfood/gun/garage/dealer`). `decorateShops` in `city.ts` stellt je Art Dinge vor die Tür (Burger und Markise, Sandsäcke und Gitter, Rolltor und Reifen, Glasfront, Wimpel und Ausstellungswagen). Tempo-30/50-Schilder an Stadtblöcken, Tempo 100 an Landstraßen, Tempo 60 und Warnschild vor dem Tunnel, Baustellen mit Absperrschranken, Warnleuchten, Baustellen- und Tempo-30-Schild, gesperrte Straßen und Sackgassen mit gestreifter Schranke und Verbotsschild. Polizei-Sperren (`npc/roadblockDecor.ts`): Absperrgitter, Kegel-Trichter, Fackeln, Stopp-Schilder, Warndreieck. Im Browser geprüft.
 - Immobilien (`gameplay/home.ts`): Zuhause von Anfang an, Penthouse/Loft/Villa kaufbar, Miete (2 %/Spieltag), eigenes Lager je Immobilie, Respawn-Punkt, Kleiderschrank.
 
 ## Entscheidungen

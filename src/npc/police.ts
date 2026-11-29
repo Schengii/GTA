@@ -7,6 +7,7 @@ import { nearestNode, nodeCoord, stepToward } from './pedGraph';
 import { BLOCK, CHUNK_SIZE } from '../world/dims';
 import { PoliceHeli, heliForStars, HELI_FIRE_RANGE } from './helicopter';
 import { SEA_LEVEL, WILD_ROAD_SPACING, ROAD_OFFSET, isCityChunk, terrainHeight } from '../world/terrain';
+import { buildRoadblockDecor } from './roadblockDecor';
 import { DIRS, ROAD_CENTER, intersectionCenter, laneOffset } from '../traffic/trafficAI';
 
 const POLICE_SPEC: VehicleSpec = { ...VEHICLE_SPECS.sedan, name: 'Streifenwagen', style: 'police', color: 0x1b2a4a, maxSpeed: 30, accel: 9 };
@@ -127,7 +128,7 @@ export class PoliceManager {
   arrestTimer = 0;
   onBusted: Array<() => void> = [];
   /** Straßensperren: je drei Streifenwagen quer über die Straße, dahinter Polizisten. */
-  readonly blocks: { x: number; z: number; cars: Cop[]; officers: Officer[] }[] = [];
+  readonly blocks: { x: number; z: number; cars: Cop[]; officers: Officer[]; decor: THREE.Group }[] = [];
   private blockTimer = 3;
   /** Polizeihubschrauber (ab 4 Sternen). */
   heli: PoliceHeli | null = null;
@@ -297,7 +298,9 @@ export class PoliceManager {
     for (const k of [-2.4, 2.4]) { // zwei Polizisten hinter der Sperre (vom Spieler aus gesehen)
       officers.push(this.spawnOfficerAt(s.x + across.x * k + s.dx * 5, s.z + across.z * k + s.dz * 5, true));
     }
-    this.blocks.push({ x: s.x, z: s.z, cars, officers });
+    const decor = buildRoadblockDecor(s);
+    this.scene.add(decor);
+    this.blocks.push({ x: s.x, z: s.z, cars, officers, decor });
   }
 
   private removeBlock(i: number) {
@@ -308,6 +311,7 @@ export class PoliceManager {
       if (k >= 0) this.vehicles.splice(k, 1);
     }
     for (const o of b.officers) { const k = this.officers.indexOf(o); if (k >= 0) { this.scene.remove(o.human.group); this.officers.splice(k, 1); } }
+    this.scene.remove(b.decor);
     this.blocks.splice(i, 1);
   }
 

@@ -2,113 +2,211 @@ import * as THREE from 'three';
 import { nightUniform } from './daynight';
 
 /**
- * Beschriftungen (Straßenschilder, Hausnummern, Plakate) aus einem gemeinsamen Textur-Atlas.
- * Jede Zeile ist ein Text in einem Stil; die Zellen werden bei Bedarf gezeichnet.
- * Eine Instanz-Plane je Schild, ein einziger Draw-Call je Stil-Gruppe.
+ * Beschriftungen und Schilder aus Textur-Atlanten: Straßenschilder, Hausnummern, Plakate (breit),
+ * Verkehrszeichen (quadratisch: Tempo, Baustelle, Verbot, Stopp, Warnung) und Geschäftsschilder.
+ * Jede Zelle wird beim ersten Gebrauch gezeichnet; je Atlas und Leuchtart ein Draw-Call pro Chunk.
  */
-export type LabelStyle = 'street' | 'number' | 'poster';
+export type ShopStyle = 'shopfood' | 'shopgun' | 'shopgarage' | 'shopdealer';
+export type LabelStyle = 'street' | 'number' | 'poster' | 'speed' | 'work' | 'closed' | 'police' | 'warn' | ShopStyle;
 export interface Label { x: number; y: number; z: number; /** Blickrichtung der Vorderseite (Normale = sin, cos) */ ry: number; w: number; h: number; text: string; style: LabelStyle }
 
-const CW = 256, CH = 32, COLS = 8, ROWS = 32;
+type AtlasName = 'wide' | 'sq' | 'shop';
+interface Atlas { cw: number; ch: number; cols: number; rows: number; canvas: HTMLCanvasElement | null; ctx: CanvasRenderingContext2D | null; tex: THREE.CanvasTexture | null; cells: Map<string, number> }
+const ATLAS: Record<AtlasName, Atlas> = {
+  wide: { cw: 256, ch: 32, cols: 8, rows: 32, canvas: null, ctx: null, tex: null, cells: new Map() },
+  sq: { cw: 128, ch: 128, cols: 8, rows: 8, canvas: null, ctx: null, tex: null, cells: new Map() },
+  shop: { cw: 256, ch: 64, cols: 4, rows: 16, canvas: null, ctx: null, tex: null, cells: new Map() },
+};
 const POSTER_BG = ['#c0392b', '#2471a3', '#1e8449', '#b9770e', '#7d3c98', '#17202a', '#d35400'];
 
-let canvas: HTMLCanvasElement | null = null;
-let ctx: CanvasRenderingContext2D | null = null;
-let texture: THREE.CanvasTexture | null = null;
-const cells = new Map<string, number>();
+const atlasOf = (s: LabelStyle): AtlasName => (s === 'street' || s === 'number' || s === 'poster' ? 'wide' : s.startsWith('shop') ? 'shop' : 'sq');
+/** Leuchtet nachts (Plakate, Geschäftsschilder). */
+const glows = (s: LabelStyle) => s === 'poster' || s.startsWith('shop');
 
-function ensure() {
-  if (canvas) return;
-  canvas = document.createElement('canvas');
-  canvas.width = CW * COLS; canvas.height = CH * ROWS;
-  ctx = canvas.getContext('2d')!;
-  texture = new THREE.CanvasTexture(canvas);
-  texture.colorSpace = THREE.SRGBColorSpace;
-  texture.anisotropy = 4;
+function ensure(a: Atlas) {
+  if (a.canvas) return;
+  a.canvas = document.createElement('canvas');
+  a.canvas.width = a.cw * a.cols; a.canvas.height = a.ch * a.rows;
+  a.ctx = a.canvas.getContext('2d')!;
+  a.tex = new THREE.CanvasTexture(a.canvas);
+  a.tex.colorSpace = THREE.SRGBColorSpace;
+  a.tex.anisotropy = 4;
 }
 
 const hashStr = (s: string) => { let h = 7; for (let i = 0; i < s.length; i++) h = (h * 31 + s.charCodeAt(i)) | 0; return Math.abs(h); };
 
-/** Zelle für (Stil, Text) im Atlas; zeichnet sie beim ersten Zugriff. Gibt (u, v, du, dv) zurück. */
-function cellFor(style: LabelStyle, text: string): [number, number, number, number] {
-  ensure();
-  const key = `${style}|${text}`;
-  let idx = cells.get(key);
-  if (idx === undefined) {
-    idx = cells.size % (COLS * ROWS);
-    cells.set(key, idx);
-    const c = ctx!, x = (idx % COLS) * CW, y = Math.floor(idx / COLS) * CH;
-    c.save();
-    c.beginPath(); c.rect(x, y, CW, CH); c.clip();
-    c.textAlign = 'center'; c.textBaseline = 'middle';
-    if (style === 'street') {
-      c.fillStyle = '#1f6b3a'; c.fillRect(x, y, CW, CH);
-      c.strokeStyle = '#f2f2ec'; c.lineWidth = 3; c.strokeRect(x + 2, y + 2, CW - 4, CH - 4);
-      c.fillStyle = '#f2f2ec'; c.font = '700 20px sans-serif';
-    } else if (style === 'number') {
-      c.fillStyle = '#f2f1ea'; c.fillRect(x, y, CW, CH);
-      c.strokeStyle = '#b3261e'; c.lineWidth = 3; c.strokeRect(x + 2, y + 2, CW - 4, CH - 4);
-      c.fillStyle = '#16181a'; c.font = '800 24px sans-serif';
-    } else {
-      c.fillStyle = POSTER_BG[hashStr(text) % POSTER_BG.length]; c.fillRect(x, y, CW, CH);
-      c.fillStyle = 'rgba(255,255,255,.18)';
-      for (let k = 0; k < CW; k += 24) c.fillRect(x + k, y, 10, CH);
-      c.fillStyle = '#ffe66d'; c.font = '800 21px sans-serif';
-    }
-    c.fillText(text, x + CW / 2, y + CH / 2 + 1, CW - 12);
-    c.restore();
-    texture!.needsUpdate = true;
-  }
-  return [(idx % COLS) / COLS, 1 - (Math.floor(idx / COLS) + 1) / ROWS, 1 / COLS, 1 / ROWS];
+type Ctx = CanvasRenderingContext2D;
+const poly = (c: Ctx, pts: [number, number][]) => { c.beginPath(); pts.forEach(([px, py], i) => (i ? c.lineTo(px, py) : c.moveTo(px, py))); c.closePath(); };
+
+/** Dreiecksschild (Spitze oben): weiß mit rotem Rand; Inhalt zeichnet `inner` (Koordinaten 0..128). */
+function triangleSign(c: Ctx, x: number, y: number, inner: (c: Ctx) => void) {
+  c.save(); c.translate(x, y);
+  poly(c, [[64, 6], [124, 114], [4, 114]]); c.fillStyle = '#c4281c'; c.fill();
+  poly(c, [[64, 26], [106, 104], [22, 104]]); c.fillStyle = '#fbfbf4'; c.fill();
+  c.lineJoin = 'round';
+  inner(c);
+  c.restore();
 }
 
-let mats: Record<'plain' | 'glow', THREE.MeshLambertMaterial> | null = null;
-function materials() {
-  ensure();
-  if (mats) return mats;
-  const make = (glow: boolean) => {
-    const m = new THREE.MeshLambertMaterial({ map: texture, side: THREE.DoubleSide });
-    if (glow) { m.emissive = new THREE.Color(0xffffff); m.emissiveMap = texture; }
-    m.onBeforeCompile = (shader) => {
-      shader.vertexShader = shader.vertexShader
-        .replace('#include <common>', '#include <common>\nattribute vec4 aRect;')
-        .replace('#include <uv_vertex>', '#include <uv_vertex>\nvMapUv = uv * aRect.zw + aRect.xy;');
-      if (glow) {
-        shader.uniforms.uNight = nightUniform;
-        shader.fragmentShader = shader.fragmentShader
-          .replace('#include <common>', '#include <common>\nuniform float uNight;')
-          .replace('#include <emissivemap_fragment>', '#include <emissivemap_fragment>\ntotalEmissiveRadiance *= uNight * 0.9;');
+function drawSquare(c: Ctx, style: LabelStyle, text: string, x: number, y: number) {
+  const cx = x + 64, cy = y + 64;
+  c.textAlign = 'center'; c.textBaseline = 'middle';
+  if (style === 'speed') { // Tempolimit: weiße Scheibe, roter Ring
+    c.beginPath(); c.arc(cx, cy, 60, 0, Math.PI * 2); c.fillStyle = '#c4281c'; c.fill();
+    c.beginPath(); c.arc(cx, cy, 44, 0, Math.PI * 2); c.fillStyle = '#fbfbf4'; c.fill();
+    c.fillStyle = '#15171a'; c.font = `800 ${text.length > 2 ? 40 : 54}px sans-serif`; c.fillText(text, cx, cy + 3, 76);
+  } else if (style === 'closed') { // Einfahrt verboten: roter Kreis mit weißem Balken
+    c.beginPath(); c.arc(cx, cy, 60, 0, Math.PI * 2); c.fillStyle = '#c4281c'; c.fill();
+    c.fillStyle = '#fbfbf4'; c.fillRect(cx - 40, cy - 9, 80, 18);
+  } else if (style === 'police') { // Achteck: STOPP / POLIZEI
+    const pts: [number, number][] = []; for (let k = 0; k < 8; k++) { const a = Math.PI / 8 + (k * Math.PI) / 4; pts.push([cx + Math.cos(a) * 62, cy + Math.sin(a) * 62]); }
+    poly(c, pts); c.fillStyle = '#fbfbf4'; c.fill();
+    const pts2 = pts.map(([px, py]) => [cx + (px - cx) * 0.9, cy + (py - cy) * 0.9] as [number, number]);
+    poly(c, pts2); c.fillStyle = '#b3261e'; c.fill();
+    c.fillStyle = '#fbfbf4'; c.font = '800 36px sans-serif'; c.fillText('STOPP', cx, cy - 8, 92);
+    c.fillStyle = '#9fc4ff'; c.font = '700 17px sans-serif'; c.fillText('POLIZEI', cx, cy + 24, 86);
+  } else if (style === 'warn') { // Gefahrstelle: Dreieck mit Ausrufezeichen
+    triangleSign(c, x, y, (k) => { k.fillStyle = '#15171a'; k.fillRect(60, 46, 9, 34); k.beginPath(); k.arc(64.5, 92, 5.5, 0, Math.PI * 2); k.fill(); });
+  } else { // work: Baustelle, Arbeiter mit Schaufel
+    triangleSign(c, x, y, (k) => {
+      k.fillStyle = '#15171a'; k.strokeStyle = '#15171a'; k.lineWidth = 4.5;
+      k.beginPath(); k.arc(58, 52, 6, 0, Math.PI * 2); k.fill(); // Kopf
+      k.beginPath(); k.moveTo(58, 59); k.lineTo(54, 80); k.lineTo(44, 98); k.moveTo(54, 80); k.lineTo(63, 98); k.stroke(); // Körper und Beine
+      k.beginPath(); k.moveTo(58, 62); k.lineTo(74, 74); k.stroke(); // Arm
+      k.lineWidth = 3.5; k.beginPath(); k.moveTo(70, 70); k.lineTo(84, 96); k.stroke(); // Stiel
+      poly(k, [[78, 96], [92, 96], [88, 104], [74, 104]]); k.fill(); // Schaufel
+      poly(k, [[86, 96], [112, 96], [100, 84]]); k.fill(); // Erdhaufen
+    });
+  }
+}
+
+function drawShop(c: Ctx, style: LabelStyle, text: string, x: number, y: number) {
+  const W = 256, H = 64;
+  c.textAlign = 'left'; c.textBaseline = 'middle';
+  const label = (col: string, size = 30, tx = 84) => { c.fillStyle = col; c.font = `800 ${size}px sans-serif`; c.fillText(text.toUpperCase(), x + tx, y + H / 2 + 2, W - tx - 8); };
+  if (style === 'shopfood') { // rot-gelb, Burger
+    c.fillStyle = '#c8321f'; c.fillRect(x, y, W, H);
+    c.fillStyle = '#f2c200'; c.fillRect(x, y, W, 6); c.fillRect(x, y + H - 6, W, 6);
+    c.fillStyle = '#e0a458'; c.beginPath(); c.ellipse(x + 40, y + 22, 24, 13, 0, Math.PI, 0); c.fill(); // Brötchen oben
+    c.fillStyle = '#4fa03a'; c.fillRect(x + 14, y + 24, 52, 5);
+    c.fillStyle = '#5a2e1a'; c.fillRect(x + 16, y + 29, 48, 8);
+    c.fillStyle = '#f2c200'; poly(c, [[x + 14, y + 37], [x + 66, y + 37], [x + 58, y + 43], [x + 22, y + 43]]); c.fill();
+    c.fillStyle = '#e0a458'; c.beginPath(); c.ellipse(x + 40, y + 47, 24, 7, 0, 0, Math.PI); c.fill(); // Brötchen unten
+    label('#fff7d6', 27);
+  } else if (style === 'shopgun') { // anthrazit, rotes Fadenkreuz
+    c.fillStyle = '#23262b'; c.fillRect(x, y, W, H);
+    c.strokeStyle = '#d03a2a'; c.lineWidth = 4; c.strokeRect(x + 3, y + 3, W - 6, H - 6);
+    c.strokeStyle = '#d03a2a'; c.lineWidth = 4; c.beginPath(); c.arc(x + 40, y + 32, 19, 0, Math.PI * 2); c.stroke();
+    c.beginPath(); c.moveTo(x + 40, y + 6); c.lineTo(x + 40, y + 58); c.moveTo(x + 14, y + 32); c.lineTo(x + 66, y + 32); c.stroke();
+    c.fillStyle = '#d03a2a'; c.beginPath(); c.arc(x + 40, y + 32, 4, 0, Math.PI * 2); c.fill();
+    label('#f0e6d8', 25);
+  } else if (style === 'shopgarage') { // blau mit Warnstreifen, Schraubenschlüssel
+    c.fillStyle = '#1f5fbf'; c.fillRect(x, y, W, H);
+    for (let k = -H; k < W; k += 22) { c.fillStyle = '#f2c200'; poly(c, [[x + k, y + H], [x + k + 11, y + H], [x + k + 23, y + H - 8], [x + k + 12, y + H - 8]]); c.fill(); poly(c, [[x + k, y], [x + k + 11, y], [x + k + 23, y + 8], [x + k + 12, y + 8]]); c.fill(); }
+    c.save(); c.translate(x + 40, y + 32); c.rotate(-0.7);
+    c.fillStyle = '#e8e8e4'; c.fillRect(-5, -22, 10, 44); c.beginPath(); c.arc(0, -24, 10, 0, Math.PI * 2); c.fill(); c.fillStyle = '#1f5fbf'; c.fillRect(-4, -36, 8, 12);
+    c.beginPath(); c.arc(0, 24, 9, 0, Math.PI * 2); c.fillStyle = '#e8e8e4'; c.fill(); c.restore();
+    label('#ffffff', 28);
+  } else { // shopdealer: türkis, Auto
+    const g = c.createLinearGradient(x, y, x, y + H); g.addColorStop(0, '#22c2b5'); g.addColorStop(1, '#127c78');
+    c.fillStyle = g; c.fillRect(x, y, W, H);
+    c.strokeStyle = '#f4fffe'; c.lineWidth = 3; c.strokeRect(x + 3, y + 3, W - 6, H - 6);
+    c.fillStyle = '#f4fffe'; poly(c, [[x + 10, y + 40], [x + 16, y + 28], [x + 34, y + 24], [x + 50, y + 24], [x + 62, y + 32], [x + 72, y + 34], [x + 74, y + 42]]); c.fill();
+    c.fillStyle = '#127c78'; c.beginPath(); c.arc(x + 28, y + 44, 8, 0, Math.PI * 2); c.arc(x + 58, y + 44, 8, 0, Math.PI * 2); c.fill();
+    c.fillStyle = '#f4fffe'; c.beginPath(); c.arc(x + 28, y + 44, 4, 0, Math.PI * 2); c.arc(x + 58, y + 44, 4, 0, Math.PI * 2); c.fill();
+    label('#ffffff', 30);
+  }
+}
+
+/** Zelle für (Stil, Text) im Atlas; zeichnet sie beim ersten Zugriff. Gibt (u, v, du, dv) zurück. */
+function cellFor(style: LabelStyle, text: string): [number, number, number, number] {
+  const a = ATLAS[atlasOf(style)];
+  ensure(a);
+  const key = `${style}|${text}`;
+  let idx = a.cells.get(key);
+  if (idx === undefined) {
+    idx = a.cells.size % (a.cols * a.rows);
+    a.cells.set(key, idx);
+    const c = a.ctx!, x = (idx % a.cols) * a.cw, y = Math.floor(idx / a.cols) * a.ch;
+    c.save();
+    c.beginPath(); c.rect(x, y, a.cw, a.ch); c.clip();
+    c.clearRect(x, y, a.cw, a.ch);
+    const an = atlasOf(style);
+    if (an === 'sq') drawSquare(c, style, text, x, y);
+    else if (an === 'shop') drawShop(c, style, text, x, y);
+    else {
+      const CW = a.cw, CH = a.ch;
+      c.textAlign = 'center'; c.textBaseline = 'middle';
+      if (style === 'street') {
+        c.fillStyle = '#1f6b3a'; c.fillRect(x, y, CW, CH);
+        c.strokeStyle = '#f2f2ec'; c.lineWidth = 3; c.strokeRect(x + 2, y + 2, CW - 4, CH - 4);
+        c.fillStyle = '#f2f2ec'; c.font = '700 20px sans-serif';
+      } else if (style === 'number') {
+        c.fillStyle = '#f2f1ea'; c.fillRect(x, y, CW, CH);
+        c.strokeStyle = '#b3261e'; c.lineWidth = 3; c.strokeRect(x + 2, y + 2, CW - 4, CH - 4);
+        c.fillStyle = '#16181a'; c.font = '800 24px sans-serif';
+      } else {
+        c.fillStyle = POSTER_BG[hashStr(text) % POSTER_BG.length]; c.fillRect(x, y, CW, CH);
+        c.fillStyle = 'rgba(255,255,255,.18)';
+        for (let k = 0; k < CW; k += 24) c.fillRect(x + k, y, 10, CH);
+        c.fillStyle = '#ffe66d'; c.font = '800 21px sans-serif';
       }
-    };
-    m.customProgramCacheKey = () => (glow ? 'gta-label-glow' : 'gta-label');
-    return m;
+      c.fillText(text, x + CW / 2, y + CH / 2 + 1, CW - 12);
+    }
+    c.restore();
+    a.tex!.needsUpdate = true;
+  }
+  return [(idx % a.cols) / a.cols, 1 - (Math.floor(idx / a.cols) + 1) / a.rows, 1 / a.cols, 1 / a.rows];
+}
+
+const matCache = new Map<string, THREE.MeshLambertMaterial>();
+function materialFor(an: AtlasName, glow: boolean) {
+  const key = `${an}${glow ? '-glow' : ''}`;
+  let m = matCache.get(key);
+  if (m) return m;
+  const a = ATLAS[an];
+  ensure(a);
+  m = new THREE.MeshLambertMaterial({ map: a.tex, side: THREE.DoubleSide, alphaTest: 0.4 });
+  if (glow) { m.emissive = new THREE.Color(0xffffff); m.emissiveMap = a.tex; }
+  m.onBeforeCompile = (shader) => {
+    shader.vertexShader = shader.vertexShader
+      .replace('#include <common>', '#include <common>\nattribute vec4 aRect;')
+      .replace('#include <uv_vertex>', '#include <uv_vertex>\nvMapUv = uv * aRect.zw + aRect.xy;');
+    if (glow) {
+      shader.uniforms.uNight = nightUniform;
+      shader.fragmentShader = shader.fragmentShader
+        .replace('#include <common>', '#include <common>\nuniform float uNight;')
+        .replace('#include <emissivemap_fragment>', '#include <emissivemap_fragment>\ntotalEmissiveRadiance *= (0.12 + uNight * 0.85);');
+    }
   };
-  mats = { plain: make(false), glow: make(true) };
-  return mats;
+  m.customProgramCacheKey = () => `gta-label-${key}`;
+  matCache.set(key, m);
+  return m;
 }
 
 const plane = new THREE.PlaneGeometry(1, 1);
 
-/** Baut die Schild-Meshes eines Chunks (Schilder/Hausnummern: unbeleuchtet nachts, Plakate leuchten nachts). */
+/** Baut die Schild-Meshes (gruppiert nach Atlas und Leuchtart). Ohne DOM (Tests) leer. */
 export function buildLabelMeshes(labels: Label[]): THREE.InstancedMesh[] {
   const out: THREE.InstancedMesh[] = [];
-  if (typeof document === 'undefined') return out; // Tests ohne DOM
-  const m = materials();
-  for (const glow of [false, true]) {
-    const list = labels.filter((l) => (l.style === 'poster') === glow);
-    if (!list.length) continue;
-    const geo = plane.clone();
-    const rect = new Float32Array(list.length * 4);
-    const mesh = new THREE.InstancedMesh(geo, glow ? m.glow : m.plain, list.length);
-    const mtx = new THREE.Matrix4(), q = new THREE.Quaternion(), up = new THREE.Vector3(0, 1, 0);
-    list.forEach((l, i) => {
-      q.setFromAxisAngle(up, l.ry);
-      mtx.compose(new THREE.Vector3(l.x, l.y, l.z), q, new THREE.Vector3(l.w, l.h, 1));
-      mesh.setMatrixAt(i, mtx);
-      rect.set(cellFor(l.style, l.text), i * 4);
-    });
-    geo.setAttribute('aRect', new THREE.InstancedBufferAttribute(rect, 4));
-    out.push(mesh);
+  if (typeof document === 'undefined') return out;
+  for (const an of ['wide', 'sq', 'shop'] as AtlasName[]) {
+    for (const glow of [false, true]) {
+      const list = labels.filter((l) => atlasOf(l.style) === an && glows(l.style) === glow);
+      if (!list.length) continue;
+      const geo = plane.clone();
+      const rect = new Float32Array(list.length * 4);
+      const mesh = new THREE.InstancedMesh(geo, materialFor(an, glow), list.length);
+      const mtx = new THREE.Matrix4(), q = new THREE.Quaternion(), up = new THREE.Vector3(0, 1, 0);
+      list.forEach((l, i) => {
+        q.setFromAxisAngle(up, l.ry);
+        mtx.compose(new THREE.Vector3(l.x, l.y, l.z), q, new THREE.Vector3(l.w, l.h, 1));
+        mesh.setMatrixAt(i, mtx);
+        rect.set(cellFor(l.style, l.text), i * 4);
+      });
+      geo.setAttribute('aRect', new THREE.InstancedBufferAttribute(rect, 4));
+      out.push(mesh);
+    }
   }
   return out;
 }

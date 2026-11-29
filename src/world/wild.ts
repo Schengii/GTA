@@ -133,6 +133,19 @@ export function fillWild(data: ChunkData, cx: number, cz: number) {
     }
   }
 
+  // Tempo-100-Schilder an den Landstraßen (je Chunk und Straße eines, an der rechten Seite)
+  const roadSign = (px: number, pz: number, ry: number, value: string, style: 'speed' | 'warn' = 'speed') => {
+    const w = biomeWeights(px, pz), h = terrainHeight(px, pz);
+    if (w.sea > 0.5 && h < SEA_LEVEL + 1) return;
+    P(px, h, pz, 0.1, 2.5, 0.1, 0x6a7077); data.colliders.push({ x: px, z: pz, r: 0.12, h: 2.5, y: h });
+    data.labels.push({ x: px, y: h + 2.3, z: pz, ry, w: 0.85, h: 0.85, text: value, style });
+  };
+  for (let k = firstK; k <= lastK; k++) roadSign(ROAD_OFFSET + k * WILD_ROAD_SPACING + 7.5, z0 + 47, 0, '100');
+  for (let m = Math.ceil((z0 - ROAD_OFFSET) / WILD_ROAD_SPACING); m <= Math.floor((z0 + CHUNK_SIZE - 1e-6 - ROAD_OFFSET) / WILD_ROAD_SPACING); m++) {
+    const zr = ROAD_OFFSET + m * WILD_ROAD_SPACING;
+    if (!bridgeNear(zr, 0.1)) roadSign(x0 + 83, zr + 7.5, Math.PI / 2, '100');
+  }
+
   // Brücken: Ost-West-Landstraßen über den Fluss (Deck, Fahrbahn, Geländer, Pfeiler)
   const mLo = Math.ceil((z0 - ROAD_OFFSET) / WILD_ROAD_SPACING), mHi = Math.floor((z0 + CHUNK_SIZE - 1e-6 - ROAD_OFFSET) / WILD_ROAD_SPACING);
   for (let m = mLo; m <= mHi; m++) {
@@ -215,6 +228,12 @@ export function fillWild(data: ChunkData, cx: number, cz: number) {
       }
       P(X, fl + HI, zs, 2 * TUNNEL_INNER + 3.4, 0.9, seg + 0.3, 0xb4b4ae);
       if (n % 5 === 0) data.glows.push({ x: X, y: fl + HI - 0.12, z: zs, w: 0.9, h: 0.12, d: 2.2, color: 0xfff4c8 }); // Deckenleuchten
+    }
+    for (const sgn of [-1, 1]) { // Tempo 60 und Warnschild vor den Portalen
+      const zs = TUNNEL_Z + sgn * (TUNNEL_HALF + 38), gh = terrainHeight(X + 7.5, zs);
+      P(X + 7.5, gh, zs, 0.1, 2.5, 0.1, 0x6a7077); data.colliders.push({ x: X + 7.5, z: zs, r: 0.12, h: 2.5, y: gh });
+      data.labels.push({ x: X + 7.5, y: gh + 2.3, z: zs, ry: 0, w: 0.85, h: 0.85, text: '60', style: 'speed' });
+      data.labels.push({ x: X + 7.5, y: gh + 1.4, z: zs, ry: 0, w: 0.85, h: 0.85, text: 'Tunnel', style: 'warn' });
     }
     for (const sgn of [-1, 1]) { // Portale an beiden Enden
       const ze = TUNNEL_Z + sgn * TUNNEL_HALF, fl = tunnelFloorAt(X, ze - sgn * 1) ?? 0;

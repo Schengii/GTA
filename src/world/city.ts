@@ -151,6 +151,84 @@ function addConstructionSite(data: ChunkData, cx: number, cz: number, size: numb
   P(cx + 5, H, cz + 5.5, 2.4, 1.0, 1.4, 0x8a8f95); // Rohre / Material
   // Leitkegel vor der Einfahrt
   for (let k = -2; k <= 2; k += 2) P(cx + k * 2.5, H, cz + half + 1.2, 0.35, 0.6, 0.35, 0xe5671c);
+  // Absperrschranken (rot-weiß) mit Warnleuchten, Baustellen- und Tempo-30-Schild vor der Einfahrt
+  for (const sx of [-2.4, 2.4]) {
+    for (let k = 0; k < 6; k++) P(cx + sx - 1.4 + k * 0.56 + 0.28, H + 0.7, cz + half + 1.5, 0.56, 0.3, 0.06, k % 2 ? 0xf4f0e4 : 0xc4281c);
+    for (const lx of [-1.3, 1.3]) {
+      P(cx + sx + lx, H, cz + half + 1.5, 0.08, 1.0, 0.08, 0x6a7077); data.colliders.push({ x: cx + sx + lx, z: cz + half + 1.5, r: 0.12, h: 1.0 });
+      data.glows.push({ x: cx + sx + lx, y: H + 1.05, z: cz + half + 1.5, w: 0.2, h: 0.2, d: 0.2, color: 0xffa21f });
+    }
+  }
+  for (const [sx, style, text] of [[-4.6, 'work', 'Baustelle'], [4.6, 'speed', '30']] as const) {
+    P(cx + sx, H, cz + half + 2.1, 0.08, 1.9, 0.08, 0x6a7077); data.colliders.push({ x: cx + sx, z: cz + half + 2.1, r: 0.12, h: 1.9 });
+    for (const fz of [-0.35, 0.35]) P(cx + sx, H, cz + half + 2.1 + fz, 0.5, 0.06, 0.06, 0x6a7077); // Standfüße
+    data.labels.push({ x: cx + sx, y: H + 1.55, z: cz + half + 2.1, ry: 0, w: 0.95, h: 0.95, text, style });
+  }
+}
+
+
+const SHOP_LOOK = {
+  food: { style: 'shopfood', name: 'Burger-Bude' },
+  gun: { style: 'shopgun', name: 'Waffen & Schutz' },
+  garage: { style: 'shopgarage', name: 'Werkstatt' },
+  dealer: { style: 'shopdealer', name: 'Autohaus' },
+} as const;
+
+/**
+ * Außenansicht der Geschäfte je Art: Leuchtschild mit Symbol (Burger, Fadenkreuz, Schraubenschlüssel, Auto)
+ * und typische Dinge vor der Tür (Markise und Burger, Sandsäcke und Gitter, Rolltor und Reifen, Glasfront und Ausstellungswagen).
+ * Rein deterministisch, ohne Zufallsstrom.
+ */
+function decorateShops(data: ChunkData) {
+  const H = SIDEWALK_H;
+  for (const s of data.shops) {
+    if (s.kind === 'home') continue; // Immobilien haben ihr eigenes Aussehen
+    const look = SHOP_LOOK[s.kind];
+    const tx = -s.nz, tz = s.nx, alongX = s.nx !== 0;
+    // a = entlang der Fassade, b = von der Tür nach außen (die Wand liegt bei b = -1)
+    const at = (a: number, b: number) => ({ x: s.x + tx * a + s.nx * b, z: s.z + tz * a + s.nz * b });
+    const B = (a: number, b: number, y: number, wt: number, dn: number, h: number, color: number) => data.props.push({ ...at(a, b), y: H + y, w: alongX ? dn : wt, d: alongX ? wt : dn, h, color });
+    const G = (a: number, b: number, y: number, wt: number, dn: number, h: number, color: number) => data.glows.push({ ...at(a, b), y: H + y, w: alongX ? dn : wt, d: alongX ? wt : dn, h, color });
+    const C = (a: number, b: number, r: number, h: number) => data.colliders.push({ ...at(a, b), r, h });
+    data.labels.push({ x: s.x - s.nx * 0.8, z: s.z - s.nz * 0.8, y: H + 3.3, ry: Math.atan2(s.nx, s.nz), w: 3.2, h: 0.8, text: look.name, style: look.style });
+
+    if (s.kind === 'food') {
+      for (let k = -3; k < 3; k++) { // gestreifte Markise mit Volant
+        const c = k % 2 ? 0xf4f0e4 : 0xc8321f;
+        B(k * 0.6 + 0.3, -0.35, 2.6, 0.6, 1.3, 0.1, c); B(k * 0.6 + 0.3, 0.3, 2.42, 0.6, 0.06, 0.22, c);
+      }
+      B(1.95, 0.15, 0, 0.9, 0.12, 1.3, 0x2a2d31); B(1.95, 0.22, 0.85, 0.7, 0.02, 0.1, 0xf2f2e8); B(1.95, 0.22, 0.6, 0.55, 0.02, 0.08, 0xf2c200); B(1.95, 0.22, 0.38, 0.62, 0.02, 0.08, 0xf2f2e8); // Aufsteller mit Menü
+      C(1.95, 0.15, 0.5, 1.3);
+      B(0, -0.6, 3.76, 1.5, 0.95, 0.2, 0xe0a458); B(0, -0.6, 3.96, 1.6, 1.0, 0.14, 0x4fa03a); B(0, -0.6, 4.1, 1.5, 0.95, 0.18, 0x5a2e1a); B(0, -0.6, 4.28, 1.5, 0.95, 0.06, 0xf2c200); B(0, -0.6, 4.34, 1.35, 0.9, 0.4, 0xe8b068); // Burger auf dem Schild
+    } else if (s.kind === 'gun') {
+      B(2.0, -0.9, 0.5, 1.7, 0.08, 1.7, 0x16181b);
+      for (let k = -4; k <= 4; k++) B(2.0 + k * 0.19, -0.82, 0.5, 0.05, 0.05, 1.7, 0x9aa0a6); // Gitterstäbe
+      for (const sg of [-1, 1]) { // Sandsäcke
+        B(sg * 1.55, 0.25, 0, 1.0, 0.55, 0.32, 0xb5a27a); B(sg * 1.55, 0.25, 0.32, 0.85, 0.5, 0.3, 0xa89870); B(sg * 1.55, 0.25, 0.62, 0.65, 0.45, 0.26, 0xb5a27a);
+        C(sg * 1.55, 0.25, 0.6, 0.9);
+      }
+      B(-2.4, 0.1, 0, 0.8, 0.8, 0.7, 0x5a4630); B(-2.4, 0.1, 0.7, 0.85, 0.85, 0.06, 0x3e2f20); C(-2.4, 0.1, 0.55, 0.76);
+      G(0, 0.0, 2.65, 1.7, 0.06, 0.12, 0xff3b2b); // rotes Leuchtband über der Tür
+    } else if (s.kind === 'garage') {
+      B(-2.4, -0.9, 0, 2.8, 0.12, 2.5, 0x8d9298);
+      for (let y = 0.3; y < 2.4; y += 0.3) B(-2.4, -0.82, y, 2.8, 0.04, 0.06, 0x6a7077); // Rolltor-Rippen
+      for (let k = 0; k < 10; k++) B(-1.8 + k * 0.4, -0.4, 2.62, 0.4, 0.1, 0.24, k % 2 ? 0x24262a : 0xf2c200); // Warnband
+      for (let y = 0; y < 0.75; y += 0.25) B(2.3, 0.3, y, 0.8, 0.8, 0.25, 0x1b1b1d); // Reifenstapel
+      C(2.3, 0.3, 0.55, 0.75);
+      B(1.5, 0.55, 0, 0.55, 0.55, 0.95, 0x1f5fbf); B(1.5, 0.55, 0.95, 0.5, 0.5, 0.05, 0x14407f); C(1.5, 0.55, 0.4, 1.0); // Ölfass
+    } else { // dealer
+      for (const sg of [-1, 1]) {
+        B(sg * 2.3, -0.88, 0.2, 1.9, 0.05, 2.5, 0x8fd0d8); B(sg * 2.3, -0.84, 0.2, 1.95, 0.02, 0.08, 0x2a3a44); B(sg * 2.3, -0.84, 2.6, 1.95, 0.02, 0.08, 0x2a3a44);
+        for (const k of [-0.97, 0, 0.97]) B(sg * 2.3 + k, -0.84, 0.2, 0.05, 0.02, 2.5, 0x2a3a44);
+      }
+      for (const sg of [-1, 1]) B(sg * 3.6, 0.5, 0, 0.08, 0.08, 3.3, 0x8a8f95); // Wimpelkette
+      for (let k = 0; k < 8; k++) B(-3.3 + k * 0.95, 0.5, 3.05 - Math.sin((k / 7) * Math.PI) * 0.25, 0.5, 0.03, 0.36, [0xc9302c, 0xf2c200, 0x2f80c8, 0xffffff][k % 4]);
+      B(3.3, 0.7, 0, 2.5, 1.5, 0.22, 0x2c3036); // Podest mit Ausstellungswagen
+      B(3.3, 0.7, 0.22, 2.1, 0.95, 0.38, 0xc9302c); B(3.25, 0.7, 0.6, 1.1, 0.8, 0.32, 0x22313f);
+      for (const wa of [-0.7, 0.7]) for (const wb of [-0.45, 0.45]) B(3.3 + wa, 0.7 + wb, 0.22, 0.42, 0.18, 0.28, 0x111111);
+      C(2.8, 0.7, 0.9, 1.0); C(3.8, 0.7, 0.9, 1.0);
+    }
+  }
 }
 
 export function generateChunk(cx: number, cz: number): ChunkData {
@@ -181,6 +259,17 @@ export function generateChunk(cx: number, cz: number): ChunkData {
         data.colliders.push({ x: sx, z: sz, r: 0.12, h: 3.3 });
         data.labels.push({ x: sx - 0.9, y: SIDEWALK_H + 3.1, z: sz, ry: 0, w: 1.8, h: 0.26, text: streetName('x', j), style: 'street' });
         data.labels.push({ x: sx, y: SIDEWALK_H + 2.75, z: sz - 0.9, ry: Math.PI / 2, w: 1.8, h: 0.26, text: streetName('z', i), style: 'street' });
+      }
+
+      // Tempolimit-Schild an der Straße südlich des Blocks (Hauptstraßen 50, sonst 30), nicht an jedem Block
+      {
+        const hv = hashCoords(i, j, 771) % 5;
+        if (hv < 2) {
+          const sx = bx + BLOCK / 2 - 8, sz = bz + BLOCK - 0.7, fast = segment('x', j, i - 1).type === 'main';
+          data.props.push({ x: sx, y: SIDEWALK_H, z: sz, w: 0.09, h: 2.7, d: 0.09, color: 0x6a7077 });
+          data.colliders.push({ x: sx, z: sz, r: 0.1, h: 2.7 });
+          data.labels.push({ x: sx, y: SIDEWALK_H + 2.5, z: sz, ry: Math.PI / 2, w: 0.78, h: 0.78, text: fast ? '50' : '30', style: 'speed' });
+        }
       }
 
       // Zebrastreifen an den Fußgängerüberwegen (Linien der Gehweg-Knoten, siehe npc/pedGraph.ts)
@@ -337,6 +426,7 @@ export function generateChunk(cx: number, cz: number): ChunkData {
   }
   // Ein Teil der Werkstätten wird deterministisch zum Autohaus (ohne den Zufallsstrom zu verändern)
   for (const s of data.shops) if (s.kind === 'garage' && hashCoords(Math.round(s.x), Math.round(s.z)) % 2 === 0) s.kind = 'dealer';
+  decorateShops(data);
   decorate(data, cx, cz);
   decorateRoads(data, cx, cz);
   // Hindernisse aus bestehenden Listen ableiten
@@ -437,9 +527,18 @@ function decorateRoads(data: ChunkData, cx: number, cz: number) {
         const c = (axis === 'x' ? bz : bx) + BLOCK + ROAD / 2;
         const put = (t: number, off: number, along: number, across: number, h: number, color: number) =>
           data.props.push(axis === 'x' ? { x: t0 + t, y: 0, z: c + off, w: along, h, d: across, color } : { x: c + off, y: 0, z: t0 + t, w: across, h, d: along, color });
-        const wall = (t: number) => { // rot-weiße Absperrung quer über die Fahrbahn
-          put(t, 0, 0.5, ROAD, 0.9, 0xd8d8d0);
-          put(t, 0, 0.55, ROAD, 0.25, 0xc4281c);
+        const putY = (t: number, off: number, y: number, along: number, across: number, h: number, color: number) =>
+          data.props.push(axis === 'x' ? { x: t0 + t, y, z: c + off, w: along, h, d: across, color } : { x: c + off, y, z: t0 + t, w: across, h, d: along, color });
+        const wall = (t: number) => { // gestreifte Absperrschranke quer über die Fahrbahn mit Pfosten, Warnleuchten und Verbotsschild
+          for (let k = -6.5; k <= 6.5; k += 1) {
+            const alt = Math.round(k + 6.5) % 2 === 0;
+            putY(t, k, 0.55, 0.12, 1.0, 0.3, alt ? 0xc4281c : 0xf4f0e4);
+            putY(t, k, 0.95, 0.12, 1.0, 0.3, alt ? 0xf4f0e4 : 0xc4281c);
+          }
+          for (const k of [-6.5, -2.2, 2.2, 6.5]) putY(t, k, 0, 0.14, 0.14, 1.35, 0x6a7077);
+          for (const k of [-6.5, 6.5]) data.glows.push(axis === 'x' ? { x: t0 + t, y: 1.4, z: c + k, w: 0.22, h: 0.22, d: 0.22, color: 0xffa21f } : { x: c + k, y: 1.4, z: t0 + t, w: 0.22, h: 0.22, d: 0.22, color: 0xffa21f });
+          putY(t, 0, 0, 0.1, 0.1, 1.9, 0x6a7077);
+          data.labels.push({ x: axis === 'x' ? t0 + t : c, y: 2.05, z: axis === 'x' ? c : t0 + t, ry: axis === 'x' ? Math.PI / 2 : 0, w: 0.85, h: 0.85, text: 'Gesperrt', style: 'closed' });
           for (let k = -3; k <= 3; k++) {
             const p = axis === 'x' ? { x: t0 + t, z: c + k * 2 } : { x: c + k * 2, z: t0 + t };
             data.colliders.push({ x: p.x, z: p.z, r: 0.95, h: 0.9 });
