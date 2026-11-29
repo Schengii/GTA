@@ -47,7 +47,9 @@ function buildModel(kind: AnimalKind): { group: THREE.Group; wings?: THREE.Mesh[
   return { group: g, legs };
 }
 
-interface Animal { kind: AnimalKind; group: THREE.Group; x: number; z: number; y: number; heading: number; speed: number; turnT: number; fleeT: number; phase: number; wings?: THREE.Mesh[]; legs: THREE.Mesh[]; cx?: number; cz?: number; rad?: number; alt?: number }
+interface Animal { kind: AnimalKind; group: THREE.Group; shadow: THREE.Mesh; x: number; z: number; y: number; heading: number; speed: number; turnT: number; fleeT: number; phase: number; wings?: THREE.Mesh[]; legs: THREE.Mesh[]; cx?: number; cz?: number; rad?: number; alt?: number }
+const shadowGeo = new THREE.CircleGeometry(1, 14).rotateX(-Math.PI / 2);
+const shadowMat = new THREE.MeshBasicMaterial({ color: 0x000000, transparent: true, opacity: 0.32, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -2 });
 export interface Threat { x: number; z: number; speed: number }
 
 /** Wildtiere in der Wildnis: Rehe (Hügel), Kojoten (Wüste), Möwen (Strand). Fliehen vor Spieler und schnellen Fahrzeugen. */
@@ -58,7 +60,16 @@ export class Wildlife {
   get count() { return this.animals.length; }
   get list() { return this.animals; }
 
-  private kill(a: Animal) { this.scene.remove(a.group); this.animals.splice(this.animals.indexOf(a), 1); }
+  private kill(a: Animal) { this.scene.remove(a.group, a.shadow); this.animals.splice(this.animals.indexOf(a), 1); }
+
+  /** Schattenfleck auf dem Boden unter dem Tier (bei Möwen kleiner und blasser mit der Flughöhe). */
+  private placeShadow(a: Animal) {
+    const gy = groundHeight(a.x, a.z, a.y + 3) + 0.05, up = Math.max(0, a.group.position.y - gy);
+    const s = a.kind === 'gull' ? 0.45 / (1 + up * 0.08) : a.kind === 'deer' ? 0.95 : 0.6;
+    a.shadow.position.set(a.x, gy, a.z);
+    a.shadow.scale.set(s * (a.kind === 'gull' ? 1 : 0.8), 1, s * (a.kind === 'gull' ? 1 : 1.5));
+    a.shadow.rotation.y = a.group.rotation.y;
+  }
 
   private spawn(px: number, pz: number) {
     for (let t = 0; t < 8; t++) {
@@ -68,10 +79,11 @@ export class Wildlife {
       const kind = animalFor(x, z);
       if (!kind) continue;
       const m = buildModel(kind);
-      const a: Animal = { kind, group: m.group, x, z, y: 0, heading: Math.random() * Math.PI * 2, speed: 0, turnT: 0, fleeT: 0, phase: Math.random() * 6, wings: m.wings, legs: m.legs };
+      const a: Animal = { kind, group: m.group, shadow: new THREE.Mesh(shadowGeo, shadowMat), x, z, y: 0, heading: Math.random() * Math.PI * 2, speed: 0, turnT: 0, fleeT: 0, phase: Math.random() * 6, wings: m.wings, legs: m.legs };
       if (kind === 'gull') { a.cx = x; a.cz = z; a.rad = 10 + Math.random() * 25; a.alt = 9 + Math.random() * 9; a.speed = 7; }
       a.y = kind === 'gull' ? a.alt! : groundHeight(x, z, 200);
-      this.scene.add(m.group);
+      this.scene.add(m.group, a.shadow);
+      this.placeShadow(a);
       this.animals.push(a);
       return;
     }
@@ -81,7 +93,7 @@ export class Wildlife {
     for (const a of [...this.animals]) {
       if (Math.hypot(a.x - px, a.z - pz) > 170) { this.kill(a); continue; }
       a.phase += dt;
-      if (a.kind === 'gull') { this.flyGull(a, dt); continue; }
+      if (a.kind === 'gull') { this.flyGull(a, dt); this.placeShadow(a); continue; }
       let fx = 0, fz = 0;
       for (const t of threats) {
         const d = Math.hypot(a.x - t.x, a.z - t.z), reach = t.speed > 4 ? 28 : 14;
@@ -102,6 +114,7 @@ export class Wildlife {
       a.group.rotation.y = a.heading;
       const sw = Math.sin(a.phase * (a.speed > 5 ? 14 : 6)) * Math.min(0.9, a.speed * 0.18);
       a.legs.forEach((l, i) => { l.rotation.x = (i % 3 === 0 ? 1 : -1) * sw; });
+      this.placeShadow(a);
     }
     this.spawnT -= dt;
     if (this.spawnT <= 0 && this.animals.length < this.max && !isCityChunk(Math.floor(px / CHUNK_SIZE), Math.floor(pz / CHUNK_SIZE))) { this.spawn(px, pz); this.spawnT = 1.2; }

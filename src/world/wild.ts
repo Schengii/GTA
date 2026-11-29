@@ -112,6 +112,7 @@ export function fillWild(data: ChunkData, cx: number, cz: number) {
       for (const dx of [-2.3, 2.3]) P(kx + dx, kb, kz + 3.3, 0.12, 2.3, 0.12, 0xdddddd);
       P(kx, kb + 1.0, kz + 1.95, 3.6, 0.12, 0.7, 0x8a6a3c); // Theke
       data.glows.push({ x: kx, y: kb + 2.0, z: kz + 1.75, w: 2.4, h: 0.5, d: 0.08, color: 0xfff0b0 }); // Schild
+      data.shops.push({ x: kx, z: kz + 2.7, nx: 0, nz: 1, kind: 'food' }); // betretbar (Imbiss-Innenraum)
       for (const [dx, dz] of [[-4, 5], [4.5, 6], [0.5, 8]]) { // Tische mit Schirm
         P(kx + dx, kb, kz + dz, 0.8, 0.8, 0.8, 0xf2f2ee); P(kx + dx, kb + 0.8, kz + dz, 0.08, 1.7, 0.08, 0xdddddd); P(kx + dx, kb + 2.5, kz + dz, 2.4, 0.12, 2.4, awn);
         data.colliders.push({ x: kx + dx, z: kz + dz, r: 0.5, h: 0.8, y: kb });

@@ -34,7 +34,15 @@ function patch(mat: THREE.MeshLambertMaterial, key: string, fragmentSnippet: str
         varying vec3 vWN;
         uniform float uNight;
         uniform float uWet;
+        uniform float uTime;
         vec3 gGlow = vec3(0.0);
+        // Lichtpfütze der Straßenlaternen (Blockecken bei 1 und 47 m, Raster 62 m), nur nachts sichtbar
+        float lampPool(vec2 p) {
+          vec2 q = mod(p, 62.0);
+          float ax = min(min(abs(q.x - 1.0), abs(q.x - 47.0)), min(abs(q.x - 63.0), abs(q.x + 15.0)));
+          float az = min(min(abs(q.y - 1.0), abs(q.y - 47.0)), min(abs(q.y - 63.0), abs(q.y + 15.0)));
+          return exp(-(ax * ax + az * az) / 48.0);
+        }
         float hash21(vec2 p) {
           p = fract(p * vec2(123.34, 456.21));
           p += dot(p, p + 45.32);
@@ -45,6 +53,7 @@ function patch(mat: THREE.MeshLambertMaterial, key: string, fragmentSnippet: str
       .replace('#include <emissivemap_fragment>', '#include <emissivemap_fragment>\ntotalEmissiveRadiance += gGlow * uNight;');
     shader.uniforms.uNight = nightUniform;
     shader.uniforms.uWet = wetUniform;
+    shader.uniforms.uTime = waterTime;
   };
   mat.customProgramCacheKey = () => key;
   return mat;
@@ -103,6 +112,7 @@ export function patchAsphaltMaterial(mat: THREE.MeshLambertMaterial) {
       float puddle = smoothstep(0.58, 0.72, pn);
       diffuseColor.rgb *= mix(1.0, 0.66, uWet);
       diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.2, 0.25, 0.31), uWet * puddle * 0.6);
+      gGlow += vec3(1.0, 0.78, 0.45) * lampPool(vWPos.xz) * 0.2; // Laternenlicht auf der Fahrbahn
     }
   `);
 }
@@ -120,6 +130,7 @@ export function patchSidewalkMaterial(mat: THREE.MeshLambertMaterial) {
         diffuseColor.rgb *= 1.0 - 0.14 * line * k;
         diffuseColor.rgb *= 1.0 + (tile - 0.5) * 0.1 * k;
         diffuseColor.rgb *= mix(1.0, 0.76, uWet);
+        gGlow += vec3(1.0, 0.78, 0.45) * lampPool(vWPos.xz) * 0.28; // Laternenlicht auf dem Gehweg
       } else {
         diffuseColor.rgb *= 0.8; // Bordstein-Seite dunkler
       }
@@ -155,6 +166,15 @@ export function patchTerrainMaterial(mat: THREE.MeshLambertMaterial) {
       float edge = smoothstep(3.6, 3.7, d) - smoothstep(3.95, 4.05, d);
       vec3 road = vec3(0.23, 0.24, 0.26) + vec3(0.85, 0.8, 0.5) * center * 0.9 + vec3(0.8) * edge * 0.6;
       diffuseColor.rgb = mix(diffuseColor.rgb, road, onRoad);
+    }
+    {
+      // Küstenschaum: bewegte weiße Linie an der Wasserlinie (SEA_LEVEL = -1.5)
+      float fh = vWPos.y + 1.5;
+      float wob = sin(vWPos.x * 0.35 + uTime * 0.8) * 0.5 + sin(vWPos.z * 0.28 - uTime * 0.6) * 0.5;
+      float ln = fh + wob * 0.12 + sin(uTime * 0.9) * 0.05;
+      float foam = smoothstep(-0.3, -0.16, ln) * (1.0 - smoothstep(-0.02, 0.06, ln));
+      float lace = 0.5 + 0.5 * sin(vWPos.x * 2.3 + uTime * 0.9) * sin(vWPos.z * 2.7 - uTime * 0.7);
+      diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.96, 0.97, 0.98), foam * (0.35 + 0.45 * lace));
     }
   `);
   const prev = base.onBeforeCompile;
