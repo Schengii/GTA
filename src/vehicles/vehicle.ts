@@ -340,7 +340,7 @@ export class Vehicle {
     const s = Math.sin(this.heading), c = Math.cos(this.heading);
     const r = this.spec.width * 0.55;
     for (const off of [this.spec.length * 0.3, 0, -this.spec.length * 0.3]) {
-      const push = world.pushOutCircle(this.x + s * off, this.z + c * off, r);
+      const push = world.pushOutCircle(this.x + s * off, this.z + c * off, r, this.group.position.y);
       if (!push) continue;
       this.x += push.x;
       this.z += push.z;
@@ -359,12 +359,13 @@ export class Vehicle {
   /** Mesh an Zustand anpassen. */
   sync(dt = 0) {
     const k = dt ? Math.min(1, dt * 15) : 1;
-    let gy = groundHeight(this.x, this.z), pitch = 0, roll = 0;
+    const cy = this.group.position.y;
+    let gy = groundHeight(this.x, this.z, cy), pitch = 0, roll = 0;
     if (!isCityChunk(Math.floor(this.x / CHUNK_SIZE), Math.floor(this.z / CHUNK_SIZE))) {
       // Gelände: Neigung aus den Höhen unter Front/Heck und beiden Seiten
       const s = Math.sin(this.heading), c = Math.cos(this.heading), L = this.spec.length / 2, Wd = this.spec.width / 2;
-      const hf = groundHeight(this.x + s * L, this.z + c * L), hb = groundHeight(this.x - s * L, this.z - c * L);
-      const hr = groundHeight(this.x + c * Wd, this.z - s * Wd), hl = groundHeight(this.x - c * Wd, this.z + s * Wd);
+      const hf = groundHeight(this.x + s * L, this.z + c * L, cy), hb = groundHeight(this.x - s * L, this.z - c * L, cy);
+      const hr = groundHeight(this.x + c * Wd, this.z - s * Wd, cy), hl = groundHeight(this.x - c * Wd, this.z + s * Wd, cy);
       gy = (hf + hb + hr + hl) / 4;
       pitch = -Math.atan2(hf - hb, this.spec.length);
       roll = Math.atan2(hr - hl, this.spec.width);

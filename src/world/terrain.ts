@@ -92,14 +92,103 @@ function baseHeights(x: number, z: number, dist: number, w: Weights) {
   return { low: land + sea, full: land + detail + sea, edge };
 }
 
-/** Geländehöhe (0 in der Stadt). Landstraßen sind eingeebnet, damit sie befahrbar bleiben. */
+// ---- Fluss und Brücken ----
+/** Ein Fluss fließt im Norden (Hügelland) mittig zwischen zwei Nord-Süd-Landstraßen; die Ost-West-Landstraßen queren ihn auf Brücken. */
+export const RIVER_X0 = ROAD_OFFSET + 2 * WILD_ROAD_SPACING + WILD_ROAD_SPACING / 2;
+export const RIVER_WATER_HALF = 14;
+export const BRIDGE_DECK = 4.2;
+export const BRIDGE_HALF = 40; // halbe Länge des freitragenden Decks
+export const BRIDGE_RAMP = 75; // Ende der Auffahrt
+export const BRIDGE_WIDTH = 11;
+export const riverCenter = (z: number) => RIVER_X0 + 35 * Math.sin(z / 600);
+/** 0 = kein Fluss (Quelle bei etwa z = -2000), 1 = voller Fluss. */
+export const riverStrength = (z: number) => 1 - smooth(-2350, -1950, z);
+const smin = (a: number, b: number, k: number) => { const h = Math.max(k - Math.abs(a - b), 0) / k; return Math.min(a, b) - h * h * k * 0.25; };
+/** Talform des Flusses: Flussbett, flache Böschung (12 %), schneidet die Hügel ein. */
+const valleyHeight = (dxr: number) => -3.2 + 0.12 * Math.max(0, dxr - RIVER_WATER_HALF);
+
+export interface Bridge { xc: number; zr: number; deck: number }
+/** Brücke an der Ost-West-Landstraße bei z (nur wenn z nahe einer Landstraße liegt und der Fluss voll ausgeprägt ist). */
+export function bridgeNear(z: number, margin = 14): Bridge | null {
+  const m = Math.round((z - ROAD_OFFSET) / WILD_ROAD_SPACING);
+  const zr = ROAD_OFFSET + m * WILD_ROAD_SPACING;
+  if (Math.abs(z - zr) > margin || riverStrength(zr) < 0.95) return null;
+  return { xc: riverCenter(zr), zr, deck: BRIDGE_DECK };
+}
+/** Brücke, deren Deck (Fahrfläche) an der Position liegt. */
+export function bridgeDeckAt(x: number, z: number): Bridge | null {
+  const b = bridgeNear(z, BRIDGE_WIDTH / 2);
+  return b && Math.abs(x - b.xc) <= BRIDGE_HALF ? b : null;
+}
+
+// ---- Tunnel ----
+export const TUNNEL_X = ROAD_OFFSET; // Nord-Süd-Landstraße
+export const TUNNEL_Z = -3851;
+export const TUNNEL_HALF = 85; // halbe Länge der Röhre
+export const TUNNEL_INNER = 5.5; // halbe Breite innen
+export const TUNNEL_HEIGHT = 6.4;
+const ridge = (x: number, z: number) => 55 * Math.exp(-(((z - TUNNEL_Z) / 55) ** 2)) * Math.exp(-(((x - TUNNEL_X) / 180) ** 2));
+
+/** Liegt der Punkt innerhalb der Tunnelröhre (Fahrfläche)? Gibt die Höhe der Fahrbahn zurück. */
+export function tunnelFloorAt(x: number, z: number): number | null {
+  if (Math.abs(x - TUNNEL_X) > TUNNEL_INNER || Math.abs(z - TUNNEL_Z) > TUNNEL_HALF) return null;
+  const dist = distToCity(TUNNEL_X, z);
+  return baseHeights(TUNNEL_X, z, dist, biomeWeights(TUNNEL_X, z)).low;
+}
+
+/** Geländehöhe (0 in der Stadt). Landstraßen sind eingeebnet, damit sie befahrbar bleiben; Fluss, Auffahrten und Bergrücken eingerechnet. */
 export function terrainHeight(x: number, z: number): number {
   const dist = distToCity(x, z);
   if (dist === 0) return 0;
   const w = biomeWeights(x, z);
   const b = baseHeights(x, z, dist, w);
-  const flat = 1 - smooth(9, 45, roadDistance(x, z));
-  return lerp(b.full, b.low, flat);
+  let low = b.low, full = b.full;
+  const rs = riverStrength(z);
+  let dxr = 1e9;
+  if (rs > 0) { // Flusstal
+    dxr = Math.abs(x - riverCenter(z));
+    const v = valleyHeight(dxr);
+    low = lerp(low, smin(low, v, 6), rs); full = lerp(full, smin(full, v, 6), rs);
+  }
+  const rd = roadDistance(x, z);
+  const flat = 1 - smooth(9, 45, rd);
+  let h = lerp(full, low, flat);
+  // Bergrücken mit Tunnel: über der Straße bleibt der Berg nur im Tunnelbereich erhalten, davor ist er eingeschnitten
+  const r = ridge(x, z);
+  if (r > 0.01) {
+    const open = smooth(58, 80, Math.abs(z - TUNNEL_Z));
+    const roadW = 1 - smooth(9, 45, Math.abs(x - TUNNEL_X));
+    h += r * (1 - roadW * open);
+  }
+  // Brücke: Auffahrten (Straßenhöhe wächst auf Deckhöhe) neben dem freitragenden Deck
+  if (rs > 0.95) {
+    const bz = bridgeNear(z, 12);
+    if (bz) {
+      const dxb = Math.abs(x - bz.xc);
+      if (dxb < BRIDGE_RAMP && dxb >= BRIDGE_HALF) {
+        const wz = 1 - smooth(BRIDGE_WIDTH / 2, 12, Math.abs(z - bz.zr));
+        h = lerp(h, lerp(bz.deck, h, smooth(BRIDGE_HALF, BRIDGE_RAMP, dxb)), wz);
+      }
+    }
+  }
+  return h;
+}
+
+/**
+ * Tragende Fläche an einer Position für ein Objekt in Höhe y: die höchste Fläche (Gelände, Brückendeck, Tunnelboden),
+ * die höchstens y + 1,5 hoch liegt. Ohne y: das Gelände bzw. Brückendeck.
+ */
+export function terrainSurface(x: number, z: number, y = Infinity): number {
+  const t = terrainHeight(x, z);
+  const cands: number[] = [t];
+  const br = bridgeDeckAt(x, z);
+  if (br && br.deck > t) cands.push(br.deck);
+  const tf = tunnelFloorAt(x, z);
+  if (tf !== null && y < tf + TUNNEL_HEIGHT + 0.5) return tf; // in der Röhre bleibt man auf der Fahrbahn, auf dem Berg darüber (y hoch) auf dem Gelände
+  if (cands.length === 1) return t;
+  let best = -Infinity, lowest = Infinity;
+  for (const c of cands) { if (c <= y + 1.5 && c > best) best = c; if (c < lowest) lowest = c; }
+  return best > -Infinity ? best : lowest;
 }
 
 /** Gebiet an einer Position (für Karte, Atmosphäre, Inhalte). */

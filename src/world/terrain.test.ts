@@ -55,3 +55,51 @@ describe('Gelände', () => {
     expect(distToCity(0, 1700)).toBeGreaterThan(0);
   });
 });
+
+import { BRIDGE_DECK, BRIDGE_HALF, BRIDGE_RAMP, TUNNEL_HALF, TUNNEL_X, TUNNEL_Z, TUNNEL_HEIGHT, bridgeDeckAt, bridgeNear, riverCenter, terrainSurface, tunnelFloorAt } from './terrain';
+import { groundHeight } from './city';
+
+describe('Brücke und Tunnel', () => {
+  const zr = ROAD_OFFSET + (-8) * WILD_ROAD_SPACING;
+  const br = bridgeNear(zr, 0.1)!;
+  it('Fluss im Norden hat Brücken an den Ost-West-Landstraßen, im Süden und nahe der Stadt keine', () => {
+    expect(br).not.toBeNull();
+    expect(br.xc).toBeCloseTo(riverCenter(zr));
+    expect(bridgeNear(ROAD_OFFSET + 3 * WILD_ROAD_SPACING, 0.1)).toBeNull();
+    expect(bridgeNear(ROAD_OFFSET - 3 * WILD_ROAD_SPACING, 0.1)).toBeNull(); // Quelle noch zu schwach
+  });
+  it('Flussbett liegt unter Wasser, Deck darüber', () => {
+    expect(terrainHeight(br.xc, br.zr)).toBeLessThan(SEA_LEVEL);
+    expect(bridgeDeckAt(br.xc, br.zr)).not.toBeNull();
+    expect(BRIDGE_DECK).toBeGreaterThan(SEA_LEVEL + 3);
+  });
+  it('Auf dem Deck trägt das Deck, darunter (Wasser) das Flussbett', () => {
+    expect(groundHeight(br.xc, br.zr, BRIDGE_DECK)).toBeCloseTo(BRIDGE_DECK);
+    expect(groundHeight(br.xc, br.zr, SEA_LEVEL - 0.7)).toBeLessThan(SEA_LEVEL);
+  });
+  it('Straße steigt zur Brücke stetig an (kein Sprung bei Deckanfang und Auffahrt)', () => {
+    let prev = terrainSurface(br.xc - BRIDGE_RAMP - 30, br.zr, 30);
+    for (let dx = BRIDGE_RAMP + 30; dx >= -BRIDGE_HALF; dx -= 2) {
+      const y = terrainSurface(br.xc - dx, br.zr, prev);
+      expect(Math.abs(y - prev)).toBeLessThan(0.7);
+      prev = y;
+    }
+  });
+  it('Tunnel: Fahrbahn unten, Berg oben', () => {
+    const floor = tunnelFloorAt(TUNNEL_X, TUNNEL_Z)!;
+    const top = terrainHeight(TUNNEL_X, TUNNEL_Z);
+    expect(top).toBeGreaterThan(floor + TUNNEL_HEIGHT + 3);
+    expect(terrainSurface(TUNNEL_X, TUNNEL_Z, floor)).toBeCloseTo(floor);
+    expect(terrainSurface(TUNNEL_X, TUNNEL_Z, top)).toBeCloseTo(top);
+    expect(tunnelFloorAt(TUNNEL_X + 20, TUNNEL_Z)).toBeNull();
+    expect(tunnelFloorAt(TUNNEL_X, TUNNEL_Z + TUNNEL_HALF + 5)).toBeNull();
+  });
+  it('Tunnelzufahrt ohne Sprung: Fahrbahnhöhe entlang der Straße ändert sich langsam', () => {
+    let prev = terrainSurface(TUNNEL_X, TUNNEL_Z - TUNNEL_HALF - 120, 20);
+    for (let z = TUNNEL_Z - TUNNEL_HALF - 120; z <= TUNNEL_Z + TUNNEL_HALF + 120; z += 2) {
+      const y = terrainSurface(TUNNEL_X, z, prev);
+      expect(Math.abs(y - prev)).toBeLessThan(0.6);
+      prev = y;
+    }
+  });
+});

@@ -2,7 +2,7 @@ import { hashCoords, makeRng } from './rng';
 import { nodeKind, segment, ROAD_WIDTH } from './network';
 import { districtAt, streetName, type District } from './names';
 import type { Label } from '../render/labels';
-import { isCityChunk, terrainHeight } from './terrain';
+import { isCityChunk, terrainSurface } from './terrain';
 import { fillWild } from './wild';
 
 /** Ein Block (bebaubare Fläche) ist BLOCK breit, dazwischen liegt eine Straße der Breite ROAD. */
@@ -79,8 +79,9 @@ export function isOnBlock(x: number, z: number): boolean {
   return mod(x, CELL) < BLOCK && mod(z, CELL) < BLOCK;
 }
 
-export function groundHeight(x: number, z: number): number {
-  if (!isCityChunk(Math.floor(x / CHUNK_SIZE), Math.floor(z / CHUNK_SIZE))) return terrainHeight(x, z);
+/** Tragende Bodenhöhe; y = Höhe des Objekts (damit unter und auf Brücken/in Tunneln die richtige Fläche gewählt wird). */
+export function groundHeight(x: number, z: number, y = Infinity): number {
+  if (!isCityChunk(Math.floor(x / CHUNK_SIZE), Math.floor(z / CHUNK_SIZE))) return terrainSurface(x, z, y);
   return isOnBlock(x, z) ? SIDEWALK_H : 0;
 }
 

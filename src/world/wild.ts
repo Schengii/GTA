@@ -1,6 +1,6 @@
 import { hashCoords, makeRng } from './rng';
 import { CHUNK_SIZE } from './dims';
-import { SEA_LEVEL, WILD_ROAD_SPACING, ROAD_OFFSET, biomeWeights, fbm, roadDistance, terrainHeight } from './terrain';
+import { BRIDGE_DECK, BRIDGE_HALF, BRIDGE_WIDTH, SEA_LEVEL, TUNNEL_HALF, TUNNEL_HEIGHT, TUNNEL_INNER, TUNNEL_X, TUNNEL_Z, WILD_ROAD_SPACING, ROAD_OFFSET, biomeWeights, bridgeNear, fbm, roadDistance, terrainHeight, tunnelFloorAt } from './terrain';
 import type { ChunkData } from './city';
 
 /**
@@ -34,7 +34,7 @@ export function fillWild(data: ChunkData, cx: number, cz: number) {
     if (w.hills > 0.5) {
       const forest = fbm(x * 0.004, z * 0.004, 61, 2);
       if (forest > 0.48 && r1 < 0.85) tree(x, h, z, 1.3 + r2 * 1.0, r3 < 0.55 ? 0 : 1);
-      else if (r1 < 0.93) { const s = 0.8 + r2 * 2.2; P(x, h - 0.3, z, s * 1.4, s, s * 1.1, r3 < 0.5 ? 0x7d7a74 : 0x6a6862); data.colliders.push({ x, z, r: s * 0.6, h: s * 0.7, y: h }); }
+      else if (r1 < 0.93) { const s = 0.8 + r2 * 2.2; P(x, h - 0.3, z, s * 1.4, s, s * 1.1, r3 < 0.5 ? 0xa09c92 : 0x8d8a82); data.colliders.push({ x, z, r: s * 0.6, h: s * 0.7, y: h }); }
     } else if (w.desert > 0.5) {
       if (r1 < 0.35) { // Kaktus: Stamm und Arme
         const s = 0.9 + r2 * 0.9;
@@ -106,6 +106,48 @@ export function fillWild(data: ChunkData, cx: number, cz: number) {
       if (w.sea > 0.5 || h < SEA_LEVEL + 1) continue;
       P(px, h, z, 0.28, 9, 0.28, 0x6a4f35); P(px, h + 8.2, z, 2.6, 0.18, 0.18, 0x5a4330);
       data.colliders.push({ x: px, z, r: 0.25, h: 9, y: h });
+    }
+  }
+
+  // Brücken: Ost-West-Landstraßen über den Fluss (Deck, Fahrbahn, Geländer, Pfeiler)
+  const mLo = Math.ceil((z0 - ROAD_OFFSET) / WILD_ROAD_SPACING), mHi = Math.floor((z0 + CHUNK_SIZE - 1e-6 - ROAD_OFFSET) / WILD_ROAD_SPACING);
+  for (let m = mLo; m <= mHi; m++) {
+    const br = bridgeNear(ROAD_OFFSET + m * WILD_ROAD_SPACING, 0.1);
+    if (!br || br.xc < x0 || br.xc >= x0 + CHUNK_SIZE) continue;
+    const { xc, zr } = br, D = BRIDGE_DECK;
+    P(xc, D - 0.6, zr, BRIDGE_HALF * 2, 0.55, BRIDGE_WIDTH, 0x8c8f93);
+    P(xc, D - 0.05, zr, BRIDGE_HALF * 2, 0.05, 9, 0x2b2d31);
+    for (let t = -36; t <= 36; t += 9) P(xc + t, D, zr, 3, 0.02, 0.22, 0xe0d8a0);
+    for (const sgn of [-1, 1]) {
+      P(xc, D, zr + sgn * 5.3, BRIDGE_HALF * 2, 0.9, 0.18, 0xb0b4b8);
+      for (let k = -BRIDGE_HALF; k <= BRIDGE_HALF; k += 1) data.colliders.push({ x: xc + k, z: zr + sgn * 5.3, r: 0.5, h: 1.0, y: D });
+    }
+    for (const t of [-32, -16, 0, 16, 32]) {
+      const bed = terrainHeight(xc + t, zr);
+      if (bed > D - 1) continue;
+      P(xc + t, bed - 0.6, zr, 1.8, D - bed, 7, 0x8c8f93);
+      for (const dz of [-2.4, 0, 2.4]) data.colliders.push({ x: xc + t, z: zr + dz, r: 0.95, h: D - bed, y: bed - 0.6 });
+    }
+  }
+
+  // Tunnel durch den Bergrücken (Nord-Süd-Landstraße)
+  if (TUNNEL_X >= x0 && TUNNEL_X < x0 + CHUNK_SIZE && TUNNEL_Z >= z0 && TUNNEL_Z < z0 + CHUNK_SIZE) {
+    const X = TUNNEL_X, seg = 10, HI = TUNNEL_HEIGHT;
+    for (let zs = TUNNEL_Z - TUNNEL_HALF + seg / 2; zs < TUNNEL_Z + TUNNEL_HALF; zs += seg) {
+      const fl = tunnelFloorAt(X, zs) ?? 0;
+      P(X, fl - 0.3, zs, 2 * TUNNEL_INNER + 3, 0.3, seg + 0.4, 0x2b2d31);
+      P(X, fl, zs, 0.22, 0.02, 3, 0xe0d8a0);
+      for (const sgn of [-1, 1]) {
+        P(X + sgn * (TUNNEL_INNER + 0.6), fl - 0.5, zs, 1.2, HI + 0.9, seg + 0.4, 0x9a9a96);
+        for (let k = -seg / 2; k < seg / 2; k += 2) data.colliders.push({ x: X + sgn * (TUNNEL_INNER + 0.9), z: zs + k + 1, r: 0.95, h: HI, y: fl - 0.5 });
+      }
+      P(X, fl + HI, zs, 2 * TUNNEL_INNER + 3.4, 0.9, seg + 0.4, 0x8a8a86);
+      if (Math.round((zs - TUNNEL_Z) / seg) % 2 === 0) P(X, fl + HI - 0.2, zs, 0.7, 0.15, 3.5, 0xfff0b8);
+    }
+    for (const sgn of [-1, 1]) { // Portale an beiden Enden
+      const ze = TUNNEL_Z + sgn * TUNNEL_HALF, fl = tunnelFloorAt(X, ze - sgn * 1) ?? 0;
+      P(X, fl + HI - 1.0, ze, 2 * TUNNEL_INNER + 4.6, 1.9, 1.4, 0xb4b4ae);
+      for (const sd of [-1, 1]) P(X + sd * (TUNNEL_INNER + 1.7), fl - 0.4, ze, 1.6, HI, 1.4, 0xb4b4ae);
     }
   }
 }

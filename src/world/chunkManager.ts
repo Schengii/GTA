@@ -2,7 +2,7 @@ import * as THREE from 'three';
 import { BLOCK, CHUNK_SIZE, SIDEWALK_H, generateChunk, type Box, type ChunkData, type Collider } from './city';
 import { rayAabb, rayCylinder, type Ray } from '../combat/hitbox';
 import { patchAsphaltMaterial, patchBuildingMaterial, patchGrassMaterial, patchSidewalkMaterial, patchTerrainMaterial } from '../render/materials';
-import { isCityChunk, terrainColor, terrainHeight } from './terrain';
+import { BRIDGE_HALF, TUNNEL_HALF, TUNNEL_X, TUNNEL_Z, bridgeNear, isCityChunk, terrainColor, terrainHeight } from './terrain';
 import type { Axis, Light } from '../traffic/signals';
 import { buildLabelMeshes } from '../render/labels';
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
@@ -99,6 +99,9 @@ function buildTerrainMesh(cx: number, cz: number): THREE.Mesh {
     const inv = 1 / Math.hypot(dx, 1, dz);
     pos.set([x, h, z], k * 3); nor.set([-dx * inv, inv, -dz * inv], k * 3);
     colr.set(terrainColor(x, z, h, Math.hypot(dx, dz)), k * 3);
+    // Keine Asphaltfarbe auf dem Berg über dem Tunnel und unter Brücken
+    const bz = bridgeNear(z, 8);
+    if ((Math.abs(x - TUNNEL_X) < 40 && Math.abs(z - TUNNEL_Z) < TUNNEL_HALF - 6) || (bz && Math.abs(x - bz.xc) < BRIDGE_HALF + 4)) road[k] = 0;
   }
   const idx = new Uint32Array(N * N * 6);
   let t = 0;
@@ -394,7 +397,7 @@ export class ChunkManager {
   }
 
   /** Liefert den Verschiebungsvektor, der einen Kreis (Fahrzeug) aus allen Gebäuden schiebt, oder null. */
-  pushOutCircle(x: number, z: number, radius: number): { x: number; z: number } | null {
+  pushOutCircle(x: number, z: number, radius: number, y?: number): { x: number; z: number } | null {
     let px = 0, pz = 0, hit = false;
     for (const c of this.chunks.values()) {
       for (const b of c.boxes) {
@@ -419,6 +422,7 @@ export class ChunkManager {
     }
     for (const c of this.chunks.values()) {
       for (const o of c.colliders) {
+        if (y !== undefined && (y < (o.y ?? SIDEWALK_H) - 2.5 || y > (o.y ?? SIDEWALK_H) + o.h + 1)) continue;
         const cx = x + px, cz = z + pz;
         const dx = cx - o.x, dz = cz - o.z;
         const min = radius + o.r;
@@ -457,7 +461,7 @@ export class ChunkManager {
         }
       }
       for (const o of c.colliders) { // Masten, Baumstämme, Hydranten, Mülleimer
-        if (pos.y > (o.y ?? SIDEWALK_H) + o.h) continue;
+        if (pos.y > (o.y ?? SIDEWALK_H) + o.h || pos.y < (o.y ?? SIDEWALK_H) - 2.5) continue; // über dem Hindernis oder weit darunter (unter der Brücke)
         const dx = pos.x - o.x, dz = pos.z - o.z, min = radius + o.r;
         if (Math.abs(dx) > min || Math.abs(dz) > min) continue;
         const dist = Math.hypot(dx, dz);

@@ -365,7 +365,7 @@ function updateOnFoot(dt: number) {
       player.position.z += -px * s + pz * c;
     }
   }
-  const terrain = groundHeight(player.position.x, player.position.z);
+  const terrain = groundHeight(player.position.x, player.position.z, player.position.y);
   swimming = terrain < SEA_LEVEL - 0.55;
   // Im Wasser schwimmt man an der Oberfläche (langsamer, kein Springen); wer lange schwimmt, wird ans Ufer gespült
   const floor = swimming ? SEA_LEVEL - 0.7 : terrain;
@@ -427,7 +427,7 @@ function updateCameraBase(dt: number) {
       ty + Math.sin(pitch) * dist,
       driving.z + Math.cos(yaw) * Math.cos(pitch) * dist,
     );
-    camera.position.y = Math.max(camera.position.y, groundHeight(camera.position.x, camera.position.z) + 0.7); // nicht in Hängen versinken
+    camera.position.y = Math.max(camera.position.y, groundHeight(camera.position.x, camera.position.z, driving.group.position.y) + 0.7); // nicht in Hängen versinken
     camera.lookAt(driving.x, ty, driving.z);
   } else {
     const aim = aiming();
@@ -447,7 +447,7 @@ function updateCameraBase(dt: number) {
       camera.position.y = Math.min(camera.position.y, INTERIOR_Y + ROOM.h - 0.3);
       camera.position.y = Math.max(camera.position.y, INTERIOR_Y + 0.4);
     }
-    if (!interior) camera.position.y = Math.max(camera.position.y, groundHeight(camera.position.x, camera.position.z) + 0.7);
+    if (!interior) camera.position.y = Math.max(camera.position.y, groundHeight(camera.position.x, camera.position.z, player.position.y) + 0.7);
     camera.lookAt(player.position.x + (aiming() ? Math.cos(yaw) * 0.9 : 0), player.position.y + 1.5, player.position.z + (aiming() ? -Math.sin(yaw) * 0.9 : 0));
   }
 }
@@ -1027,7 +1027,7 @@ function updateGameplay(dt: number) {
   // Fahrzeuge im Wasser werden gebremst und gehen nach wenigen Sekunden unter (Wrack)
   for (const v of vehicles) {
     if (v.wrecked || interior) continue;
-    if (groundHeight(v.x, v.z) < SEA_LEVEL - 0.5) { v.vx *= 1 - Math.min(1, dt * 1.8); v.vz *= 1 - Math.min(1, dt * 1.8); if (v.damage(dt * 30) && v === driving) banner('FAHRZEUG VERSUNKEN'); }
+    if (groundHeight(v.x, v.z, v.group.position.y) < SEA_LEVEL - 0.5) { v.vx *= 1 - Math.min(1, dt * 1.8); v.vz *= 1 - Math.min(1, dt * 1.8); if (v.damage(dt * 30) && v === driving) banner('FAHRZEUG VERSUNKEN'); }
   }
   { const fx = driving ? driving.x : px, fz = driving ? driving.z : pz; if (!Number.isNaN(lastPx)) { const dd = Math.hypot(fx - lastPx, fz - lastPz); if (dd < 20) progress.distance += dd; } lastPx = fx; lastPz = fz; }
   for (const got of pickups.update(dt, driving ? driving.x : px, driving ? driving.z : pz, !interior)) {

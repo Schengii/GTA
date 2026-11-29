@@ -36,7 +36,7 @@ Das Spiel (Three.js + TypeScript, `src/main.ts` plus reine Module) läuft stabil
 
 ---
 
-## Etappe 2: Figuren und Fahrzeuge (offen)
+## Etappe 2: Figuren und Fahrzeuge (erledigt)
 **Figuren** – `src/npc/human.ts`
 - `HumanOpts` erweitern (`hair`, `hairStyle`, `shoes`, `outfit`) mit Standardwerten, damit Spieler, Polizei, Verkäufer, Passanten weiter funktionieren. `randomLook()` mit mehr Varianten (Frisuren, Haarfarben, Jacke/Hemd/Kleid, Hosenlängen, Schuhe, Mützen).
 - Gesicht prozedural: Shader-Patch (`patch()` aus `render/materials.ts`) auf dem Kopfmaterial (Augen, Brauen, Mund auf der +z-Fläche, Nase als Schatten). Kein zusätzlicher Draw Call.
@@ -52,7 +52,7 @@ Das Spiel (Three.js + TypeScript, `src/main.ts` plus reine Module) läuft stabil
 
 ---
 
-## Etappe 3: Stadt glaubwürdiger (Raster mit Varianten) (offen)
+## Etappe 3: Stadt glaubwürdiger (Raster mit Varianten) (erledigt)
 **Straßennetz** – neu `src/world/network.ts` (rein, deterministisch per `hashCoords`)
 - Pro Abschnitt zwischen zwei Kreuzungen ein Typ: `main` (14 m, wie heute, jede 3. Linie immer, sorgt für Zusammenhang), `side` (schmal, ca. 9 m, optisch durch Randstreifen), `oneway±` (Richtung), `deadend` (Abschnitt endet vor der Kreuzung mit Wendehammer und Poller), `closed` (zugebaut/Park), `plaza` (Platz statt Block, z. B. Brunnen). Knotentypen: signalisierte 4-Wege-Kreuzung (nur Hauptstraßen), T-Einmündung, Vorfahrt ohne Ampel, Kreisverkehr (dekorativer Ring, KI fährt wie Einmündung).
 - Regeln: Kreuzungen (Zellindizes) bleiben alle bestehen, damit `story.ts`, `missions.ts`, `taxi.ts`, Parken weiter gültig sind; Zielknoten der Story liegen immer an Hauptstraßen.
@@ -77,7 +77,7 @@ Das Spiel (Three.js + TypeScript, `src/main.ts` plus reine Module) läuft stabil
 
 ---
 
-## Etappe 4: Gelände, Strand, Wüste, Hügel, Tunnel, Brücken (offen)
+## Etappe 4: Gelände, Strand, Wüste, Hügel, Tunnel, Brücken (erledigt)
 **Welt und Höhen** – neu `src/world/terrain.ts`, `src/world/biome.ts`
 - `biomeAt(x,z)`: Stadt im Kern, Übergangszone ab ca. 1,5–2 km (Rauschen für natürliche Ränder), Meer und Strand im Süden, Wüste im Osten, Hügelland im Norden/Westen. `terrainHeight(x,z)`: Stadt flach, Hügel (fbm-Rauschen), Dünen (flach), Strand fällt zum Meeresspiegel (−1,5 m).
 - `groundHeight` wird zum einzigen Zugang: `groundHeight(x, z, y = Infinity)` liefert die höchste tragende Fläche ≤ y + 1,5 (Terrain, Gehweg, Brücken-/Tunnelboden). Alle ~15 Aufrufer geben ihre eigene Höhe mit (Spieler, Fahrzeug, Passanten, Polizei, Granate, Ziel-Höhe); Konstanten `SIDEWALK_H` in Instanzmatrizen und `rayHit`/`resolveCollisions` werden um die Geländehöhe am Fuß erweitert; Kugel-Bodentest (`traceBullet`, `main.ts:504`) nutzt `groundHeight`.
