@@ -1,6 +1,6 @@
 # Handoff – Eigenes GTA (Three.js + TypeScript, Vite)
 
-Repo: https://github.com/Schengii/GTA.git (main). Start: `npm run dev`, Tests: `npm test` (42 grün), Build: `npm run build`.
+Repo: https://github.com/Schengii/GTA.git (main). Start: `npm run dev`, Tests: `npm test` (47 grün), Build: `npm run build`.
 
 ## Erledigt (Phase 1–7)
 - Stadt per Seed, Chunk-Streaming, Fahrzeuge, Fußgänger, KI-Verkehr mit Ampeln, Optik 1+2.
@@ -15,7 +15,12 @@ WASD, Shift, Leertaste, F ein-/aussteigen, G schießen, Q Radio, T Zeit, R Regen
 - Dev-Hook `window.__game` (nur DEV): step(dt), setTime, weather, missions, police, stats, wanted, sfx, radio, particles.
 - Browser-Pane ist langsam (ca. 1,5 FPS): Logik über `__game.step` simulieren. Audio braucht echten Tastendruck (kein synthetisches Event).
 
+- Lücken-Runde: Fußgänger beachten Ampeln (`pedMayCross` in signals.ts; Panikfliehende ignorieren sie), Fahrzeugschäden (hp, Rauch, Feuer, Explosion, Wracks), F3-Leistungsanzeige, Polizisten zu Fuß ab 2 Sternen (laufen, schießen, festnehmen, abschießbar).
+
+## Messwerte
+Ca. 60 FPS im Test-Browser, 390 Drawcalls, 129k Dreiecke (auch bei Regen und 5 Sternen). Auf schwächerer Hardware mit F3 nachmessen.
+
 ## Offen
-- Phase 8: größere Karte (Streaming ist schon unbegrenzt, Mission/Details fehlen), Interiors, Story.
-- Fußgänger ignorieren Ampeln; keine Polizisten zu Fuß; keine Fahrzeugschäden; echte FPS ungemessen.
-- Gebäude sind noch Boxen plus Türme; Wetter beeinflusst Fahrphysik nicht.
+- Phase 8: Interiors, Story (Karte streamt bereits unbegrenzt).
+- Polizisten laufen ohne Wegfindung geradeaus und bleiben an Gebäuden hängen; keine Fahrzeugreparatur/Werkstatt; Wetter beeinflusst Fahrphysik nicht.
+- Gebäude sind noch Boxen plus Türme.

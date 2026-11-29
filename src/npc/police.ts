@@ -1,7 +1,8 @@
 import * as THREE from 'three';
 import { VEHICLE_SPECS, Vehicle, type VehicleSpec } from '../vehicles/vehicle';
 import type { ChunkManager } from '../world/chunkManager';
-import { CELL } from '../world/city';
+import { CELL, groundHeight } from '../world/city';
+import { createHuman, type Human } from './human';
 import { DIRS, ROAD_CENTER, intersectionCenter, laneOffset } from '../traffic/trafficAI';
 
 const POLICE_SPEC: VehicleSpec = { ...VEHICLE_SPECS.sedan, name: 'Streifenwagen', color: 0x1b2a4a, maxSpeed: 46, accel: 17 };
@@ -14,6 +15,15 @@ interface Cop {
   busted: number;
 }
 
+interface Officer { human: Human; x: number; z: number; state: 'run' | 'down'; downT: number; shootCd: number }
+
+/** Zahl der Polizisten zu Fuß: erst ab 2 Sternen, höchstens 4. */
+export const officersForStars = (stars: number) => (stars < 2 ? 0 : Math.min(4, stars - 1));
+
+const OFFICER_RANGE = 22;
+const OFFICER_HIT_CHANCE = 0.5;
+const OFFICER_DAMAGE = 6;
+
 const angleDelta = (a: number, b: number) => Math.atan2(Math.sin(b - a), Math.cos(b - a));
 
 /** Zahl der Streifenwagen je Fahndungsstufe. */
@@ -21,6 +31,9 @@ export const copsForStars = (stars: number) => (stars <= 0 ? 0 : Math.min(8, sta
 
 export class PoliceManager {
   readonly cops: Cop[] = [];
+  readonly officers: Officer[] = [];
+  /** Schuss eines Polizisten: Position, Treffer?, Schaden. */
+  onOfficerFire: Array<(x: number, z: number, hit: boolean, dmg: number) => void> = [];
   private spawnTimer = 0;
   private flash = 0;
   /** Sekunden, die der Spieler festgesetzt ist. */
@@ -30,6 +43,66 @@ export class PoliceManager {
   constructor(private scene: THREE.Scene, private vehicles: Vehicle[]) {}
 
   get count() { return this.cops.length; }
+  get officerCount() { return this.officers.filter((o) => o.state === 'run').length; }
+
+  /** Schuss des Spielers auf Polizisten. Gibt true bei Treffer zurück. */
+  shoot(ox: number, oz: number, dx: number, dz: number, range: number): boolean {
+    let best: Officer | null = null, bestT = range;
+    for (const o of this.officers) {
+      if (o.state !== 'run') continue;
+      const rx = o.x - ox, rz = o.z - oz, t = rx * dx + rz * dz;
+      if (t < 0 || t > bestT) continue;
+      if (Math.abs(rx * dz - rz * dx) < 0.6) { best = o; bestT = t; }
+    }
+    if (!best) return false;
+    best.state = 'down';
+    best.downT = 0;
+    return true;
+  }
+
+  private spawnOfficer(px: number, pz: number) {
+    const ang = Math.random() * Math.PI * 2, dist = 45 + Math.random() * 25;
+    const x = px + Math.cos(ang) * dist, z = pz + Math.sin(ang) * dist;
+    const human = createHuman({ shirt: 0x1b2a4a, pants: 0x14192b, skin: 0xe8be96, scale: 1.1 });
+    human.group.position.set(x, groundHeight(x, z), z);
+    this.scene.add(human.group);
+    this.officers.push({ human, x, z, state: 'run', downT: 0, shootCd: 1 + Math.random() });
+  }
+
+  private updateOfficers(dt: number, stars: number, tx: number, tz: number, targetSpeed: number, world: ChunkManager | null): boolean {
+    const want = officersForStars(stars);
+    let arresting = false;
+    if (this.officerCount < want && Math.random() < dt * 0.8) this.spawnOfficer(tx, tz);
+    for (let i = this.officers.length - 1; i >= 0; i--) {
+      const o = this.officers[i], g = o.human.group;
+      const dx = tx - o.x, dz = tz - o.z, dist = Math.hypot(dx, dz);
+      if (o.state === 'down') {
+        o.downT += dt;
+        o.human.fall(Math.min(1, o.downT / 0.35));
+        if (o.downT > 6) { this.scene.remove(g); this.officers.splice(i, 1); }
+        continue;
+      }
+      if (stars < 2 || dist > 170) { this.scene.remove(g); this.officers.splice(i, 1); continue; }
+      // Laufen bis ca. 9 m, dann stehen bleiben und schießen; bei langsamem Ziel festnehmen
+      const speed = dist > 9 ? 5.5 : 0;
+      if (speed > 0) {
+        o.x += (dx / dist) * speed * dt;
+        o.z += (dz / dist) * speed * dt;
+        g.rotation.y = Math.atan2(dx, dz);
+      } else g.rotation.y = Math.atan2(dx, dz);
+      g.position.set(o.x, groundHeight(o.x, o.z), o.z);
+      if (world) { world.resolveCollisions(g.position, 0.45); o.x = g.position.x; o.z = g.position.z; }
+      o.human.animate(speed, dt);
+      o.shootCd -= dt;
+      if (dist < OFFICER_RANGE && o.shootCd <= 0) {
+        o.shootCd = 1.1 + Math.random() * 0.8;
+        const hit = Math.random() < OFFICER_HIT_CHANCE;
+        this.onOfficerFire.forEach((f) => f(o.x, o.z, hit, OFFICER_DAMAGE));
+      }
+      if (dist < 3 && targetSpeed < 3.5) arresting = true;
+    }
+    return arresting;
+  }
 
   isCop(v: Vehicle) { return this.cops.some((c) => c.vehicle === v); }
 
@@ -74,6 +147,7 @@ export class PoliceManager {
   /** `target`: Position des Spielers, `targetSpeed`: dessen Tempo (Auto oder zu Fuß). */
   update(dt: number, stars: number, tx: number, tz: number, targetSpeed: number, world: ChunkManager | null) {
     this.flash += dt;
+    const officerArrest = this.updateOfficers(dt, stars, tx, tz, targetSpeed, world);
     const want = copsForStars(stars);
     this.spawnTimer -= dt;
     if (this.cops.length < want && this.spawnTimer <= 0) {
@@ -116,6 +190,7 @@ export class PoliceManager {
       v.update(dt, { throttle, steer, handbrake: stars > 0 && dist < 20 && targetSpeed < 3.5 }, world);
     }
 
+    if (officerArrest) arresting = true;
     this.arrestTimer = arresting ? this.arrestTimer + dt : Math.max(0, this.arrestTimer - dt * 2);
     if (this.arrestTimer > 3) {
       this.arrestTimer = 0;
@@ -125,6 +200,8 @@ export class PoliceManager {
 
   clear() {
     for (let i = this.cops.length - 1; i >= 0; i--) this.remove(i);
+    for (const o of this.officers) this.scene.remove(o.human.group);
+    this.officers.length = 0;
     this.arrestTimer = 0;
   }
 }

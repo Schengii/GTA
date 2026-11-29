@@ -154,3 +154,13 @@ describe('Sound-Hilfen', () => {
     expect(sirenGain(Infinity, 3)).toBe(0);
   });
 });
+
+import { officersForStars } from '../npc/police';
+describe('Polizisten zu Fuß', () => {
+  it('erst ab 2 Sternen, höchstens 4', () => {
+    expect(officersForStars(0)).toBe(0);
+    expect(officersForStars(1)).toBe(0);
+    expect(officersForStars(2)).toBe(1);
+    expect(officersForStars(5)).toBe(4);
+  });
+});

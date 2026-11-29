@@ -277,6 +277,12 @@ function respawnPlayer(text: string, penalty: number) {
   vy = 0;
   banner(`${text}  -$${loss}`);
 }
+police.onOfficerFire.push((x, z, hit, dmg) => {
+  sfx.shot();
+  particles.flash(x, 1.4, z);
+  if (hit && !driving) stats.damage(dmg, 0.2);
+  else if (hit && driving) driving.damage(dmg * 0.8); // Schüsse auf das Auto
+});
 police.onBusted.push(() => respawnPlayer('FESTGENOMMEN', 0.2));
 
 function updateMissions(dt: number, px: number, pz: number) {
@@ -374,7 +380,8 @@ function updateGameplay(dt: number) {
     const fx = Math.sin(player.rotation.y), fz = Math.cos(player.rotation.y);
     sfx.shot();
     particles.flash(px + fx * 0.8, 1.4, pz + fz * 0.8);
-    if (pedestrians.shoot(px, pz, fx, fz, 40)) { wanted.crime(2); stats.earn(15); }
+    if (police.shoot(px, pz, fx, fz, 40)) { wanted.crime(3); stats.earn(50); }
+    else if (pedestrians.shoot(px, pz, fx, fz, 40)) { wanted.crime(2); stats.earn(15); }
     else wanted.crime(0.2);
   }
   // Effekte: Aufprall, Reifenqualm
@@ -394,8 +401,6 @@ function updateGameplay(dt: number) {
   const throttle = driving ? (keys.has('KeyW') ? 1 : 0) - (keys.has('KeyS') ? 1 : 0) : 0;
   sfx.update(!!driving, driving ? Math.abs(driving.forwardSpeed) / driving.spec.maxSpeed : 0, throttle, police.nearest(px, pz), wanted.stars);
   particles.update(dt);
-  // Polizei greift auf Distanz an
-  if (wanted.stars >= 3 && !driving && police.nearest(px, pz) < 25) stats.damage(6 * dt);
 
   police.update(dt, wanted.stars, driving ? driving.x : px, driving ? driving.z : pz, driving ? driving.speed : 0, city);
   wanted.update(dt, police.nearest(px, pz) < 70);
