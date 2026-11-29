@@ -146,3 +146,38 @@ describe('Nahkampf-Folgen', () => {
     expect(dead.hp).toBeLessThanOrEqual(0);
   });
 });
+
+import { officerMode, officersForStars, OFFICER_PUNCH_DAMAGE } from '../npc/police';
+describe('Polizei: Schwierigkeit nach Sternen', () => {
+  it('officerMode: 1 Stern Nahkampf, ab 2 bewaffnet', () => {
+    expect(officerMode(0)).toBe('none');
+    expect(officerMode(1)).toBe('melee');
+    expect(officerMode(2)).toBe('armed');
+    expect(officerMode(5)).toBe('armed');
+    expect(officersForStars(1)).toBe(1);
+  });
+
+  const simulate = (stars: number, seconds: number) => {
+    const police = new PoliceManager(new THREE.Scene(), []);
+    let shots = 0, punches = 0;
+    police.onOfficerFire.push(() => shots++);
+    police.onOfficerMelee.push((d) => { punches++; expect(d).toBe(OFFICER_PUNCH_DAMAGE); });
+    for (let t = 0; t < seconds; t += 0.1) police.update(0.1, stars, 55, 55, 0, null);
+    return { shots, punches, officers: police.officers.length };
+  };
+
+  it('1 Stern: Polizisten schlagen, schießen aber nie', () => {
+    const r = simulate(1, 40);
+    expect(r.shots).toBe(0);
+    expect(r.punches).toBeGreaterThan(0);
+  });
+
+  it('3 Sterne: Polizisten schießen', () => {
+    const r = simulate(3, 40);
+    expect(r.shots).toBeGreaterThan(0);
+  });
+
+  it('0 Sterne: keine Polizisten', () => {
+    expect(simulate(0, 10).officers).toBe(0);
+  });
+});

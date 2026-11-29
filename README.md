@@ -16,6 +16,8 @@ WASD laufen/fahren, Shift rennen, Leertaste springen/Handbremse, F ein-/aussteig
 npm test        # Vitest
 npm run build   # Typprüfung und Produktions-Build
 ```
+Beim ersten Start erscheint eine kurze Einweisung, Esc öffnet das Pausenmenü, M die große Karte.
+
 Architektur und Testhinweise stehen in [CLAUDE.md](CLAUDE.md), der aktuelle Stand in [HANDOFF.md](HANDOFF.md).
 
 ## Roadmap

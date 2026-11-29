@@ -1,7 +1,7 @@
 import { CELL, ROAD } from '../world/city';
 import { ROAD_CENTER } from '../traffic/trafficAI';
 
-export interface MapDot { x: number; z: number; color: string; r?: number }
+export interface MapDot { x: number; z: number; color: string; r?: number; label?: string }
 export interface MapFrame {
   px: number; pz: number;
   /** Kamera-Gierwinkel (Karte dreht sich so, dass "oben" die Blickrichtung ist). */
@@ -86,5 +86,121 @@ export class Minimap {
     const nxs = c + sin * (c - 8), nys = c - cos * (c - 8);
     ctx.fillText('N', nxs, nys);
     ctx.restore();
+  }
+}
+
+
+export interface BigMapFrame {
+  px: number; pz: number;
+  /** Blickrichtung der Spielfigur (Heading wie bei Fahrzeugen: Vorwärts = (sin, cos)). */
+  heading: number;
+  dots: MapDot[];
+  targets: MapDot[];
+}
+
+export const BIGMAP_RANGE = { min: 250, max: 1800, start: 700 };
+
+/** Halbe Kantenlänge der Karte (Meter) nach einem Zoomschritt; begrenzt auf den erlaubten Bereich. */
+export function zoomRange(range: number, dir: 1 | -1): number {
+  return Math.max(BIGMAP_RANGE.min, Math.min(BIGMAP_RANGE.max, Math.round(range * (dir > 0 ? 1.25 : 0.8))));
+}
+
+/** Weltposition -> Kartenpixel (Norden oben, Spieler in der Mitte). */
+export function toMap(x: number, z: number, px: number, pz: number, size: number, range: number) {
+  const k = size / 2 / range;
+  return { x: size / 2 + (x - px) * k, y: size / 2 + (z - pz) * k };
+}
+
+/** Große Kartenansicht (Taste M): Vollbild-Overlay, Norden oben, zoombar, mit Legende. */
+export class BigMap {
+  readonly root = document.createElement('div');
+  private canvas = document.createElement('canvas');
+  private ctx: CanvasRenderingContext2D;
+  range = BIGMAP_RANGE.start;
+  private size = 600;
+
+  constructor(legend: { color: string; label: string }[]) {
+    this.root.id = 'bigmap';
+    this.root.style.display = 'none';
+    const title = document.createElement('div');
+    title.className = 'bm-title';
+    title.textContent = 'Karte';
+    const leg = document.createElement('div');
+    leg.className = 'bm-legend';
+    leg.innerHTML = legend.map((l) => `<span><i style="background:${l.color}"></i>${l.label}</span>`).join('') + '<span class="bm-keys">Mausrad: Zoom · M oder Esc: schließen</span>';
+    this.root.append(title, this.canvas, leg);
+    document.body.appendChild(this.root);
+    this.ctx = this.canvas.getContext('2d')!;
+    this.root.addEventListener('wheel', (e) => { e.preventDefault(); this.range = zoomRange(this.range, e.deltaY < 0 ? -1 : 1); });
+    this.resize();
+    addEventListener('resize', () => this.resize());
+  }
+
+  get visible() { return this.root.style.display !== 'none'; }
+  open() { this.root.style.display = 'flex'; this.resize(); }
+  close() { this.root.style.display = 'none'; }
+
+  private resize() {
+    const dpr = Math.min(2, window.devicePixelRatio || 1);
+    this.size = Math.max(320, Math.floor(Math.min(innerWidth * 0.92, innerHeight * 0.8)));
+    this.canvas.width = this.canvas.height = Math.round(this.size * dpr);
+    this.canvas.style.width = this.canvas.style.height = `${this.size}px`;
+    this.ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+  }
+
+  draw(f: BigMapFrame) {
+    const { ctx, size, range } = this;
+    const k = size / 2 / range, c = size / 2;
+    ctx.clearRect(0, 0, size, size);
+    ctx.fillStyle = '#26352a'; ctx.fillRect(0, 0, size, size);
+    const xs = roadLines(f.px - range - ROAD, f.px + range + ROAD), zs = roadLines(f.pz - range - ROAD, f.pz + range + ROAD);
+    // Häuserblöcke zwischen den Straßen
+    ctx.fillStyle = '#35443a';
+    for (let i = 0; i + 1 < xs.length; i++) {
+      for (let j = 0; j + 1 < zs.length; j++) {
+        const a = toMap(xs[i] + ROAD / 2, zs[j] + ROAD / 2, f.px, f.pz, size, range);
+        ctx.fillRect(a.x, a.y, (CELL - ROAD) * k, (CELL - ROAD) * k);
+      }
+    }
+    // Straßen
+    const w = Math.max(2.5, ROAD * k);
+    ctx.fillStyle = '#5b6068';
+    for (const x of xs) ctx.fillRect(c + (x - f.px) * k - w / 2, 0, w, size);
+    for (const z of zs) ctx.fillRect(0, c + (z - f.pz) * k - w / 2, size, w);
+    if (w > 6) {
+      ctx.fillStyle = '#e9d27a';
+      for (const x of xs) ctx.fillRect(c + (x - f.px) * k - 0.5, 0, 1, size);
+      for (const z of zs) ctx.fillRect(0, c + (z - f.pz) * k - 0.5, size, 1);
+    }
+    // Läden und Fahrzeuge
+    for (const d of f.dots) {
+      const p = toMap(d.x, d.z, f.px, f.pz, size, range);
+      if (p.x < -6 || p.y < -6 || p.x > size + 6 || p.y > size + 6) continue;
+      ctx.fillStyle = d.color; ctx.strokeStyle = '#000'; ctx.lineWidth = 1.5;
+      ctx.beginPath(); ctx.arc(p.x, p.y, Math.max(3, (d.r ?? 3) * 1.2), 0, Math.PI * 2); ctx.fill(); ctx.stroke();
+    }
+    // Ziele: am Rand angeklemmt, mit Beschriftung
+    ctx.font = '600 12px sans-serif'; ctx.textBaseline = 'middle';
+    for (const t of f.targets) {
+      const p = toMap(t.x, t.z, f.px, f.pz, size, range);
+      const edge = p.x < 12 || p.y < 12 || p.x > size - 12 || p.y > size - 12;
+      const x = Math.max(12, Math.min(size - 12, p.x)), y = Math.max(12, Math.min(size - 12, p.y));
+      ctx.fillStyle = t.color; ctx.strokeStyle = '#000'; ctx.lineWidth = 2.5;
+      ctx.beginPath(); ctx.arc(x, y, edge ? 6 : 8, 0, Math.PI * 2); ctx.fill(); ctx.stroke();
+      if (t.label && !edge) { ctx.fillStyle = '#fff'; ctx.strokeStyle = '#000'; ctx.lineWidth = 3; ctx.strokeText(t.label, x + 12, y); ctx.fillText(t.label, x + 12, y); }
+    }
+    // Spieler
+    ctx.save();
+    ctx.translate(c, c); ctx.rotate(Math.PI - f.heading);
+    ctx.fillStyle = '#fff'; ctx.strokeStyle = '#000'; ctx.lineWidth = 2;
+    ctx.beginPath(); ctx.moveTo(0, -11); ctx.lineTo(8, 9); ctx.lineTo(0, 5); ctx.lineTo(-8, 9); ctx.closePath(); ctx.fill(); ctx.stroke();
+    ctx.restore();
+    // Norden und Maßstab
+    ctx.fillStyle = '#fff'; ctx.font = '700 14px sans-serif'; ctx.textAlign = 'center';
+    ctx.fillText('N', c, 14);
+    const bar = 100 * k;
+    ctx.textAlign = 'left';
+    ctx.fillStyle = '#fff'; ctx.fillRect(12, size - 16, bar, 3);
+    ctx.font = '600 12px sans-serif'; ctx.fillText('100 m', 12, size - 24);
   }
 }

@@ -177,8 +177,9 @@ import { officersForStars } from '../npc/police';
 describe('Polizisten zu Fuß', () => {
   it('erst ab 2 Sternen, höchstens 4', () => {
     expect(officersForStars(0)).toBe(0);
-    expect(officersForStars(1)).toBe(0);
-    expect(officersForStars(2)).toBe(1);
+    expect(officersForStars(1)).toBe(1);
+    expect(officersForStars(2)).toBe(2);
+    expect(officersForStars(3)).toBe(3);
     expect(officersForStars(5)).toBe(4);
   });
 });

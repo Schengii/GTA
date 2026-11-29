@@ -50,6 +50,10 @@ export class Sfx {
 
   get ready() { return !!this.ctx; }
 
+  /** Pause: Audio einfrieren (Motor und Sirene sind Dauertöne). */
+  pause() { void this.ctx?.suspend(); }
+  resume() { void this.ctx?.resume(); }
+
   update(driving: boolean, speedRatio: number, throttle: number, copDist: number, stars: number) {
     if (!this.ctx) return;
     const t = this.ctx.currentTime;

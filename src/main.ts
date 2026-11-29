@@ -25,7 +25,8 @@ import { SHOPS, buy, MAX_OWNED, type DealerVehicle, type ShopKind } from './game
 import { freeParkingSpot } from './world/parking';
 import { INTERIOR_Y, ROOM, CLERK_Z, DOOR_Z, buildInterior, clampToRoom, type Interior } from './world/interior';
 import { SIDE_CHAPTERS, StoryRunner, type Cmd, type Line } from './gameplay/story';
-import { Minimap, type MapDot } from './ui/minimap';
+import { BigMap, Minimap, type MapDot } from './ui/minimap';
+import { Menus, markTutorialSeen, nextState, penaltyPreview, tutorialSeen, type GameEvent, type GameState } from './ui/menus';
 import { MissionManager } from './gameplay/missions';
 import { PoliceManager, OFFICER_DAMAGE, type Officer } from './npc/police';
 import { Clouds, HORIZON_COLOR, createSky, createStars } from './render/sky';
@@ -209,7 +210,7 @@ addEventListener('keydown', (e) => {
 });
 addEventListener('keyup', (e) => keys.delete(e.code));
 // Radio direkt im Tastendruck schalten (Browser erlauben Audio nur nach einer Nutzeraktion)
-addEventListener('keydown', (e) => { if (e.code === 'KeyQ' && !e.repeat && driving) { radio.next(); radioEl.textContent = radio.stationName; } });
+addEventListener('keydown', (e) => { if (e.code === 'KeyQ' && !e.repeat && driving && state === 'playing') { radio.next(); radioEl.textContent = radio.stationName; } });
 addEventListener('blur', () => keys.clear());
 let yaw = 0, pitch = 0.35, dragging = false;
 const minimap = new Minimap();
@@ -226,11 +227,17 @@ const passenger = createHuman(randomLook());
 passenger.group.visible = false;
 scene.add(passenger.group);
 let questBusy = false;
-const SHOP_COLORS: Record<ShopKind, string> = { food: '#ff9d2e', gun: '#5fe05f', garage: '#3fd0ff', dealer: '#ff6bd5' };
+/** Spielzustand: die Welt läuft nur bei 'playing' (siehe Animation-Loop am Dateiende). */
+let state: GameState = 'menu';
+let saveEnabled = false;
+let testMode = false; // Tests: Tod respawnt sofort ohne Todesbildschirm
+let mapReturn: GameState = 'playing';
+let deathInfo: { text: string; penalty: number } | null = null;
+const SHOP_COLORS: Record<ShopKind, string> = { food: '#ff9d2e', gun: '#ff5a4a', garage: '#3fd0ff', dealer: '#ff6bd5' };
 addEventListener('mousedown', () => (dragging = true));
 addEventListener('mouseup', () => (dragging = false));
 addEventListener('mousemove', (e) => {
-  if (!dragging) return;
+  if (!dragging || state !== 'playing') return;
   yaw -= e.movementX * 0.005;
   pitch = THREE.MathUtils.clamp(pitch + e.movementY * 0.005, -0.2, 1.3);
 });
@@ -433,13 +440,26 @@ function interiorHints() {
   }
 }
 
+// Esc: Pause (im Laden und im Dialog schließt Esc zuerst diese); M: große Karte
+addEventListener('keydown', (e) => {
+  if (e.repeat) return;
+  if (e.code === 'Escape') {
+    if (state === 'playing') { if (!shopMenu && !dialogue) setState('pause'); }
+    else if (state === 'paused') setState('resume');
+    else if (state === 'map') closeMap();
+  } else if (e.code === 'KeyM') {
+    if (state === 'playing' && !interior && !shopMenu && !dialogue) openMap('playing');
+    else if (state === 'map') closeMap();
+  }
+});
+
 // Waffen wählen: Tasten 1 bis 5 oder Mausrad (nicht im Laden, nicht im Dialog, nicht im Auto)
 addEventListener('keydown', (e) => {
-  if (shopMenu || dialogue || driving || interior) return;
+  if (state !== 'playing' || shopMenu || dialogue || driving || interior) return;
   const m = /^Digit([1-5])$/.exec(e.code);
   if (m) loadout.select(WEAPON_IDS[Number(m[1]) - 1]);
 });
-addEventListener('wheel', (e) => { if (!shopMenu && !dialogue && !driving && !interior && e.deltaY !== 0) loadout.cycle(e.deltaY > 0 ? 1 : -1); });
+addEventListener('wheel', (e) => { if (state === 'playing' && !shopMenu && !dialogue && !driving && !interior && e.deltaY !== 0) loadout.cycle(e.deltaY > 0 ? 1 : -1); });
 
 // Während das Ladenmenü offen ist, stehen Figur und Kamera still; Tasten 1/2 kaufen
 addEventListener('keydown', (e) => {
@@ -748,7 +768,8 @@ police.onOfficerFire.push((x, z, tx, tz) => {
   const a = aimAt(x, 1.35, z, tx + rnd(), ty + rnd() * 0.6, tz + rnd());
   if (a) bullets.fire(x, 1.35, z, a.dx, a.dy, a.dz, 70, OFFICER_DAMAGE, 'enemy');
 });
-police.onBusted.push(() => respawnPlayer('FESTGENOMMEN', 0.2));
+police.onOfficerMelee.push((dmg) => { if (!driving && !interior) { stats.damage(dmg, 0.3); hurtEl.style.opacity = '1'; hurtT = 0.3; sfx.crash(4); } });
+police.onBusted.push(() => triggerDeath('FESTGENOMMEN', 0.2));
 
 function showDialogue() {
   if (!dialogue) { dialogEl.style.display = 'none'; return; }
@@ -827,8 +848,8 @@ function updateStory(dt: number, px: number, pz: number) {
   show(storyMarker, story, !sideBusy);
   show(sideMarker, side, !storyBusy);
   mapTargets.length = 0;
-  if (!sideBusy && story.mark) mapTargets.push({ x: story.mark.x, z: story.mark.z, color: '#b06bff' });
-  if (!storyBusy && side.mark) mapTargets.push({ x: side.mark.x, z: side.mark.z, color: '#b06bff' });
+  if (!sideBusy && story.mark) mapTargets.push({ x: story.mark.x, z: story.mark.z, color: '#b06bff', label: story.mark.text });
+  if (!storyBusy && side.mark) mapTargets.push({ x: side.mark.x, z: side.mark.z, color: '#b06bff', label: side.mark.text });
   const lead = sideBusy ? side : story.phase !== 'done' ? story : side;
   const m = lead.mark;
   const t = lead.hasTimer ? ` · ${Math.ceil(lead.time)} s` : '';
@@ -852,7 +873,7 @@ function updateMissions(dt: number, px: number, pz: number) {
     marker.position.set(t.x, 0.2, t.z);
     marker.scale.set(t.radius / 4, 1, t.radius / 4);
     const active = missions.phase === 'active';
-    mapTargets.push({ x: t.x, z: t.z, color: active ? '#3fd0ff' : '#ffd21f' });
+    mapTargets.push({ x: t.x, z: t.z, color: active ? '#3fd0ff' : '#ffd21f', label: t.label });
     beamMat.color.setHex(active ? 0x3fd0ff : 0xffd21f);
     ringMesh.rotation.y += dt * 1.5;
     const d = Math.round(Math.hypot(t.x - px, t.z - pz));
@@ -884,7 +905,7 @@ function updateTaxi(dt: number, px: number, pz: number) {
   taxiMarker.scale.set(t.radius / 4, 1, t.radius / 4);
   taxiMarker.children[1].rotation.y += dt * 1.4;
   if (taxiJob.phase === 'pickup') { passenger.group.position.set(t.x + 3, 0, t.z); passenger.animate(0, dt); }
-  mapTargets.push({ x: t.x, z: t.z, color: '#ff9f1a' });
+  mapTargets.push({ x: t.x, z: t.z, color: '#ff9f1a', label: t.label });
   const d = Math.round(Math.hypot(t.x - px, t.z - pz));
   missionEl.textContent = `Taxi: ${t.label} · ${d} m${taxiJob.phase === 'ride' ? ` · ${Math.ceil(taxiJob.timeLeft)} s` : ''}`;
 }
@@ -997,7 +1018,7 @@ function updateGameplay(dt: number) {
   police.update(dt, wanted.stars, driving ? driving.x : px, driving ? driving.z : pz, driving ? driving.speed : 0, city);
   wanted.update(dt, police.nearest(px, pz) < 70);
   updateVehicleDamage(dt);
-  if (stats.dead) respawnPlayer('GESTORBEN', 0.1);
+  if (stats.dead) triggerDeath('GESTORBEN', 0.1);
 
   updateStory(dt, px, pz);
   updateMissions(dt, px, pz);
@@ -1096,6 +1117,7 @@ function update(dt: number) {
 
 // Spielstand: beim Start laden, alle 10 s und beim Schließen speichern (Taste N: neues Spiel)
 function saveGame() {
+  if (!saveEnabled) return; // im Startmenü darf der Spielstand nicht überschrieben werden
   writeSave({
     money: stats.money, health: Math.max(1, stats.health), timeOfDay,
     missionsCompleted: missions.completed, x: interior ? interior.cx : player.position.x, z: interior ? interior.cz : player.position.z, story: story.index, side: side.progress,
@@ -1119,14 +1141,93 @@ if (saved) {
   missions.offerNear(saved.x, saved.z);
   banner('SPIEL GELADEN');
 }
-setInterval(() => { if (!document.hidden) saveGame(); }, 10000);
+setInterval(() => { if (!document.hidden && state === 'playing') saveGame(); }, 10000);
 addEventListener('beforeunload', saveGame);
+
+// ---------------------------------------------------------------- Menüs, Pause, Tod, Karte
+const SKIP_MENU_KEY = 'gta-skipmenu';
+const bigMap = new BigMap([
+  { color: '#ff9d2e', label: 'Burger-Bude' }, { color: '#ff5a4a', label: 'Waffen & Schutz' }, { color: '#3fd0ff', label: 'Werkstatt' }, { color: '#ff6bd5', label: 'Autohaus' },
+  { color: '#b06bff', label: 'Auftrag' }, { color: '#ffd21f', label: 'Mission' }, { color: '#ff9f1a', label: 'Taxi' }, { color: '#4cff8a', label: 'Deine Fahrzeuge' },
+]);
+const menus = new Menus({
+  onContinue: () => beginPlay(),
+  onNewGame: () => { clearSave(); sessionStorage.setItem(SKIP_MENU_KEY, '1'); removeEventListener('beforeunload', saveGame); location.reload(); },
+  onTutorial: () => { const back = state === 'paused' ? () => menus.showPause() : () => menus.showStart(!!loadSave()); menus.showTutorial(() => { markTutorialSeen(localStorage); back(); }); },
+  onResume: () => setState('resume'),
+  onMap: () => openMap('paused'),
+  onSave: () => { saveGame(); const b = document.querySelector('#menus button[data-act="save"]'); if (b) b.textContent = 'Gespeichert'; },
+  onMainMenu: () => { saveGame(); saveEnabled = false; setState('menu'); },
+  onRespawn: () => {
+    if (state !== 'dead' || !deathInfo) return;
+    const d = deathInfo; deathInfo = null;
+    setState('respawn');
+    respawnPlayer(d.text, d.penalty);
+  },
+});
+
+/** Zustandswechsel mit allen Nebenwirkungen (Eingabe leeren, Overlays, Audio). */
+function setState(ev: GameEvent): boolean {
+  const s = nextState(state, ev);
+  if (s === state) return false;
+  state = s;
+  keys.clear(); pressed.clear(); dragging = false;
+  document.body.classList.toggle('in-menu', state === 'menu');
+  document.body.classList.toggle('frozen', state !== 'playing');
+  if (state === 'playing') { menus.hide(); bigMap.close(); sfx.resume(); }
+  else if (state === 'paused') { sfx.pause(); menus.showPause(); }
+  else if (state === 'map') { menus.hide(); bigMap.open(); }
+  else if (state === 'menu') { sfx.pause(); minimap.visible = false; menus.showStart(!!loadSave()); }
+  else if (state === 'dead') sfx.pause();
+  return true;
+}
+
+function openMap(from: 'playing' | 'paused') { mapReturn = from === 'paused' ? 'paused' : 'playing'; setState('map'); }
+function closeMap() {
+  if (state !== 'map') return;
+  if (mapReturn === 'paused') { state = 'paused'; bigMap.close(); menus.showPause(); keys.clear(); pressed.clear(); } else setState('closeMap');
+}
+
+/** Spiel beginnen oder fortsetzen; beim allerersten Mal mit Einweisung. */
+function beginPlay() {
+  saveEnabled = true;
+  sfx.unlock();
+  const go = () => { setState('start'); };
+  if (tutorialSeen(localStorage)) go();
+  else menus.showTutorial(() => { markTutorialSeen(localStorage); go(); });
+}
+
+function triggerDeath(text: string, penalty: number) {
+  if (state !== 'playing') return;
+  if (testMode) { respawnPlayer(text, penalty); return; }
+  deathInfo = { text, penalty };
+  setState('die');
+  menus.showDeath(text, penaltyPreview(stats.money, penalty, PENALTY_CAP));
+}
+
+/** Eingefrorenes Bild (Menü, Pause, Karte, Tod): nur Hintergrund und Karte zeichnen. */
+function frozenFrame(dt: number) {
+  pressed.clear();
+  radio.setActive(false);
+  if (state === 'menu') { // langsame Kamerafahrt um den Spieler
+    yaw += dt * 0.08;
+    city.update(player.position.x, player.position.z, 3);
+    applyAtmosphere();
+    updateCamera(dt);
+    sky.position.copy(camera.position);
+  } else if (state === 'map') {
+    const px = player.position.x, pz = player.position.z;
+    const dots: MapDot[] = city.shopsNear(px, pz, bigMap.range * 1.3).map((sh) => ({ x: sh.x, z: sh.z, color: SHOP_COLORS[sh.kind], r: 4 }));
+    for (const o of owned) if (!o.v.wrecked) dots.push({ x: o.v.x, z: o.v.z, color: '#4cff8a', r: 4 });
+    bigMap.draw({ px, pz, heading: driving ? driving.heading : player.rotation.y, dots, targets: mapTargets });
+  }
+}
 addEventListener('keydown', (e) => {
   if (e.code === 'KeyN' && e.shiftKey) { clearSave(); removeEventListener('beforeunload', saveGame); location.reload(); }
 });
 
 if (import.meta.env.DEV) {
-  (window as unknown as Record<string, unknown>).__game = { loadout, grenades, combo, explodeGrenade, bullets, hitDebug, melee, fireWeapon, throwGrenade, traceBullet, owned, taxiJob, side, shop: { enter: enterShop, leave: leaveShop, state: () => ({ interior: !!interior, menu: shopMenu }) }, story, storyVehicles, info: () => ({ calls: renderer.info.render.calls, tris: renderer.info.render.triangles, geos: renderer.info.memory.geometries, tex: renderer.info.memory.textures }), particles, sfx, saveGame, radio, weather, missions, setTime: (t: number) => { timeOfDay = t; }, stats, wanted, police, player, vehicles, traffic, pedestrians, city, scene, renderer, step: update, getDriving: () => driving };
+  (window as unknown as Record<string, unknown>).__game = { ui: { start: () => { saveEnabled = true; markTutorialSeen(localStorage); setState('start'); }, state: () => state, setState, setTestMode: (v: boolean) => { testMode = v; }, menus, bigMap }, loadout, grenades, combo, explodeGrenade, bullets, hitDebug, melee, fireWeapon, throwGrenade, traceBullet, owned, taxiJob, side, shop: { enter: enterShop, leave: leaveShop, state: () => ({ interior: !!interior, menu: shopMenu }) }, story, storyVehicles, info: () => ({ calls: renderer.info.render.calls, tris: renderer.info.render.triangles, geos: renderer.info.memory.geometries, tex: renderer.info.memory.textures }), particles, sfx, saveGame, radio, weather, missions, setTime: (t: number) => { timeOfDay = t; }, stats, wanted, police, player, vehicles, traffic, pedestrians, city, scene, renderer, step: update, getDriving: () => driving };
 }
 
 // Leistungsanzeige (F3): FPS, Drawcalls, Dreiecke
@@ -1137,9 +1238,14 @@ addEventListener('keydown', (e) => {
   if (e.code === 'F3') { e.preventDefault(); perfOn = !perfOn; perfEl.style.display = perfOn ? 'block' : 'none'; }
 });
 
+// Start: Welt kurz vorwärmen (Hintergrund hinter dem Menü), dann Startmenü oder (nach "Neues Spiel") direkt los
+for (let i = 0; i < 3; i++) update(0.016);
+if (sessionStorage.getItem(SKIP_MENU_KEY)) { sessionStorage.removeItem(SKIP_MENU_KEY); beginPlay(); }
+else { document.body.classList.add('in-menu'); minimap.visible = false; menus.showStart(!!loadSave()); }
+
 renderer.setAnimationLoop(() => {
   const dt = clock.getDelta();
-  update(Math.min(dt, 0.05));
+  if (state === 'playing') update(Math.min(dt, 0.05)); else frozenFrame(dt);
   renderer.render(scene, camera);
   frames++;
   perfT += dt;

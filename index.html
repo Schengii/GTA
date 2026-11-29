@@ -16,12 +16,32 @@
 #dialog{display:none;position:fixed;left:50%;bottom:90px;transform:translateX(-50%);width:min(680px,86vw);background:#0c0a14dd;border:1px solid #b06bff;border-radius:8px;padding:14px 18px;color:#fff;pointer-events:none}
 #dialogWho{color:#b06bff;font:800 15px sans-serif;margin-bottom:6px}#dialogText{font:500 18px/1.4 sans-serif}#dialogHint{margin-top:8px;font:12px sans-serif;color:#aaa;text-align:right}
 #mission{position:fixed;left:50%;top:44px;transform:translateX(-50%);color:#fff;font:700 17px sans-serif;text-shadow:0 2px 4px #000;pointer-events:none}
+#menus{position:fixed;inset:0;z-index:50;align-items:center;justify-content:center;background:radial-gradient(ellipse at center,#0008 0%,#000d 100%);color:#fff;font-family:sans-serif;text-align:center}
+#menus.m-dead{background:radial-gradient(ellipse at center,#3a0000cc 0%,#1a0000ee 100%)}
+#menus .m-box{width:min(560px,90vw);padding:12px}
+#menus .m-title{font:900 64px sans-serif;letter-spacing:6px;text-shadow:0 4px 14px #000;margin-bottom:4px}#menus .m-title.small{font-size:38px;letter-spacing:3px;margin-bottom:16px}#menus .m-title.dead{color:#ff5a46;font-size:72px}
+#menus .m-sub{font:600 20px sans-serif;color:#d8d8d8;margin-bottom:22px}
+#menus button{display:block;width:min(300px,80vw);margin:8px auto;padding:13px 16px;border-radius:8px;border:1px solid #4a5a78;background:#1b2230;color:#fff;font:700 18px sans-serif;cursor:pointer}
+#menus button:hover,#menus button:focus{background:#2b3a55;outline:none;border-color:#9ab}
+#menus button.primary{background:#f0a020;border-color:#ffd070;color:#101418}#menus button.primary:hover,#menus button.primary:focus{background:#ffb83a}
+#menus button.ghost{background:transparent;border-color:#667;color:#bbb;font-size:15px;padding:8px}
+#menus .m-hint{margin-top:18px;font:13px sans-serif;color:#aab}
+#menus .m-page{font:600 14px sans-serif;color:#aab;margin-bottom:6px}
+#menus.m-tutorial .m-box{text-align:left;width:min(640px,92vw)}#menus.m-tutorial p{font:500 19px/1.5 sans-serif;margin:10px 0}#menus.m-tutorial .m-title{text-align:center}
+.frozen #banner{opacity:0 !important}
+.in-menu #hud,.in-menu #stats,.in-menu #radio,.in-menu #speed,.in-menu #mission,.in-menu #story,.in-menu #hint{opacity:0}
+#bigmap{position:fixed;inset:0;z-index:40;background:#000c;flex-direction:column;align-items:center;justify-content:center;color:#fff;font-family:sans-serif}
+#bigmap canvas{border:2px solid #fffa;border-radius:10px;box-shadow:0 6px 30px #000}
+#bigmap .bm-title{font:800 26px sans-serif;margin-bottom:8px;letter-spacing:2px}
+#bigmap .bm-legend{display:flex;flex-wrap:wrap;gap:6px 16px;justify-content:center;margin-top:10px;font:600 13px sans-serif;max-width:92vw}
+#bigmap .bm-legend i{display:inline-block;width:11px;height:11px;border-radius:50%;margin-right:5px;border:1px solid #000;vertical-align:-1px}
+#bigmap .bm-keys{color:#aab;font-weight:400}
 #weapon{margin-top:8px;font:700 15px sans-serif;color:#fff;text-shadow:0 2px 4px #000;min-height:18px}#weapon.empty{color:#ff7a7a}
 #reticle{position:fixed;left:50%;top:50%;width:26px;height:26px;margin:-13px 0 0 -13px;pointer-events:none;display:none}#reticle:before,#reticle:after{content:'';position:absolute;background:#fff;box-shadow:0 0 3px #000}#reticle:before{left:12px;top:0;width:2px;height:26px}#reticle:after{top:12px;left:0;height:2px;width:26px}
 #hitmark{position:fixed;left:50%;top:50%;width:34px;height:34px;margin:-17px 0 0 -17px;pointer-events:none;opacity:0;transition:opacity .25s;transform:rotate(45deg)}#hitmark:before,#hitmark:after{content:'';position:absolute;background:#fff}#hitmark:before{left:16px;top:0;width:3px;height:34px}#hitmark:after{top:16px;left:0;height:3px;width:34px}
 #hurt{position:fixed;inset:0;pointer-events:none;opacity:0;transition:opacity .35s;background:radial-gradient(ellipse at center,#0000 45%,#c0101099 100%)}
 #banner{position:fixed;left:50%;top:38%;transform:translateX(-50%);color:#fff;font:800 56px sans-serif;text-shadow:0 3px 8px #000;pointer-events:none;opacity:0;transition:opacity .4s}</style></head>
-<body><div id="hud">WASD gehen/fahren · Shift rennen · Leertaste springen · F Auto · E Laden · G zielen/schießen · 1-5 Waffe · X laden · V Nahkampf · Q Radio · T Zeit · R Regen · F3/F4 Debug · Umschalt+N neu</div>
+<body><div id="hud">WASD gehen/fahren · Shift rennen · Leertaste springen · F Auto · E Laden · G zielen/schießen · 1-5 Waffe · X laden · V Nahkampf · M Karte · Esc Pause</div>
 <div id="stats"><div id="clock"></div><div id="stars"></div><div id="money"></div><div id="hpbar"><div id="hp"></div></div><div id="hpbar" style="margin-top:3px;height:7px"><div id="armor" style="height:100%;background:#4aa3ff;width:0"></div></div><div id="weapon"></div></div><div id="perf" style="display:none;position:fixed;left:12px;bottom:12px;color:#8f8;font:12px monospace;text-shadow:0 1px 2px #000;pointer-events:none"></div><div id="radio">Radio aus (Q)</div><div id="shop"></div><div id="story"></div><div id="mission"></div><div id="dialog"><div id="dialogWho"></div><div id="dialogText"></div><div id="dialogHint">Enter: weiter</div></div><div id="reticle"></div><div id="hitmark"></div><div id="hurt"></div><div id="banner"></div>
 <div id="speed"></div><div id="hint"></div>
 <script type="module" src="/src/main.ts"></script></body>
