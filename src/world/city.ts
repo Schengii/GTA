@@ -84,6 +84,16 @@ export function isOnBlock(x: number, z: number): boolean {
   return mod(x, CELL) < BLOCK && mod(z, CELL) < BLOCK;
 }
 
+/** Ladenart je Bezirk (Gewichte food/gun/garage); u in 0..1 aus dem bestehenden Zufallsstrom, damit die Anordnung gleich bleibt. */
+const SHOP_WEIGHTS: Record<District, [number, number, number]> = {
+  Zentrum: [0.45, 0.2, 0.35], Altstadt: [0.4, 0.4, 0.2], Hafenviertel: [0.2, 0.3, 0.5],
+  Wohnviertel: [0.6, 0.1, 0.3], Industriegebiet: [0.15, 0.25, 0.6], Parkviertel: [0.7, 0.1, 0.2],
+};
+export function shopKindFor(district: District, u: number): 'food' | 'gun' | 'garage' {
+  const [f, g] = SHOP_WEIGHTS[district];
+  return u < f ? 'food' : u < f + g ? 'gun' : 'garage';
+}
+
 /** Parkhaus mit befahrbarem Dach: Mittelgasse als Rampe nach Westen, Dach über den Stellplatzreihen und am Westende. */
 export interface Deck { cx: number; cz: number; half: number; top: number }
 export const DECK_RISE = 4.0, DECK_AISLE = 2.9, DECK_CAP = 4;
@@ -462,8 +472,7 @@ export function generateChunk(cx: number, cz: number): ChunkData {
           // Laden: Eingang an einer zur Straße gewandten Fassade
           if (!isL && h < 30 && drng() < 0.2) {
             const alongX = drng() < 0.5;
-            const kinds = ['food', 'gun', 'garage'] as const;
-            const kind = kinds[Math.floor(drng() * 3)];
+            const kind = shopKindFor(district, drng());
             if (alongX) {
               const nx = lx === 0 ? -1 : 1;
               data.shops.push({ x: bxc + nx * (w / 2 + 1.0), z: bzc, nx, nz: 0, kind });

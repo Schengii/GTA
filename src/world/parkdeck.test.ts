@@ -16,3 +16,12 @@ describe('Parkhaus-Dach', () => {
     expect(found).toBe(true);
   });
 });
+
+import { shopKindFor } from './city';
+describe('Läden je Bezirk', () => {
+  it('Industrie hat mehr Werkstätten, Parkviertel mehr Imbisse', () => {
+    const count = (d: 'Industriegebiet' | 'Parkviertel') => { const c = { food: 0, gun: 0, garage: 0 }; for (let k = 0; k < 1000; k++) c[shopKindFor(d, (k + 0.5) / 1000)]++; return c; };
+    expect(count('Industriegebiet').garage).toBeGreaterThan(count('Parkviertel').garage * 2);
+    expect(count('Parkviertel').food).toBeGreaterThan(count('Industriegebiet').food * 3);
+  });
+});
