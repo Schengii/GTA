@@ -32,9 +32,9 @@ export class PlayerStats {
 
   earn(n: number) { this.money += n; }
 
-  /** Verliert einen Anteil des Geldes (Tod, Festnahme). Gibt den Verlust zurück. */
-  penalty(fraction: number) {
-    const loss = Math.floor(this.money * fraction);
+  /** Verliert einen Anteil des Geldes, höchstens `cap` (Tod, Festnahme). Gibt den Verlust zurück. */
+  penalty(fraction: number, cap = Infinity) {
+    const loss = Math.min(cap, Math.floor(this.money * fraction));
     this.money -= loss;
     return loss;
   }

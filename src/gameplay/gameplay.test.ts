@@ -33,6 +33,9 @@ describe('Spielerzustand', () => {
     s.damage(100);
     expect(s.dead).toBe(true);
     expect(s.penalty(0.1)).toBe(50);
+    s.money = 10000;
+    expect(s.penalty(0.2, 500)).toBe(500);
+    expect(s.money).toBe(9500);
     s.respawn();
     expect(s.health).toBe(100);
   });

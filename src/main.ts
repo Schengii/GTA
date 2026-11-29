@@ -348,7 +348,8 @@ function renderShopMenu(msg = '') {
 }
 
 function interiorHints() {
-  if (!interior || shopMenu) return;
+  if (!interior) return;
+  if (shopMenu) { hintEl.textContent = ''; return; }
   const lz = player.position.z - interior.cz;
   const nearClerk = lz < CLERK_Z + 3.2;
   const nearDoor = lz > DOOR_Z - 1.4;
@@ -374,9 +375,12 @@ addEventListener('keydown', (e) => {
   keys.delete(e.code); pressed.delete(e.code);
 });
 
+/** Höchstverlust bei Tod oder Festnahme in Dollar. */
+const PENALTY_CAP = 500;
+
 function respawnPlayer(text: string, penalty: number) {
   leaveShop();
-  const loss = stats.penalty(penalty);
+  const loss = stats.penalty(penalty, PENALTY_CAP);
   stats.respawn();
   wanted.clear();
   police.clear();
@@ -603,7 +607,8 @@ function updateGameplay(dt: number) {
 
   updateStory(dt, px, pz);
   updateMissions(dt, px, pz);
-  starsEl.textContent = '★'.repeat(wanted.stars) + '☆'.repeat(5 - wanted.stars);
+  starsEl.innerHTML = '★'.repeat(wanted.stars) + `<span class="off">${'★'.repeat(5 - wanted.stars)}</span>`;
+  storyEl.style.display = missionEl.style.display = interior ? 'none' : '';
   moneyEl.textContent = `$${stats.money}`;
   armorEl.style.width = `${stats.armor}%`;
   hpEl.style.width = `${(stats.health / stats.maxHealth) * 100}%`;
