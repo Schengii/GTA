@@ -317,8 +317,15 @@ function addParkingLot(data: ChunkData, cx: number, cz: number, size: number, i:
     for (const px of [-half + 0.4, 0, half - 0.4]) for (const pz of [-half + 0.4, -A - 0.55, A + 0.55, half - 0.4]) {
       P(cx + px, H, cz + pz, 0.7, 3.6, 0.7, 0x9b9a95); data.colliders.push({ x: cx + px, z: cz + pz, r: 0.42, h: 3.6 });
     }
+    for (const row of [-1, 1]) { // Stellplatzlinien auf dem Deck (nur östlich des Westendes)
+      const rz = cz + row * 5.4;
+      for (let n = 0; n <= stalls; n++) { const lx3 = x0 + n * 2.6; if (lx3 > cx - half + DECK_CAP + 0.5) P(lx3, top, rz, 0.1, 0.01, 5, 0xe8e8e0); }
+      P(cx + DECK_CAP / 2, top, rz + row * 2.5, 2 * half - DECK_CAP - 0.6, 0.01, 0.1, 0xe8e8e0);
+    }
     for (const lx2 of [-4.5, 4.5]) for (const s of [-1, 1]) data.glows.push({ x: cx + lx2, y: roofY - 0.05, z: cz + s * 6.2, w: 1.8, h: 0.08, d: 0.3, color: 0xfff4d0 });
     data.labels.push({ x: cx, y: roofY + 0.3, z: cz + half + 0.22, ry: 0, w: 4.4, h: 0.85, text: 'PARKHAUS', style: 'shopdealer' });
+    data.labels.push({ x: cx + half + 0.2, y: H + 3.3, z: cz, ry: Math.PI / 2, w: 5, h: 0.62, text: 'AUFFAHRT PARKDECK', style: 'poster' }); // Schild an der Rampeneinfahrt (über der Rampe aufgehängt)
+    P(cx + half + 0.1, H + 2.95, cz, 0.12, 0.95, 5.4, 0x2a3a44); // Schildträger quer über der Einfahrt
   }
   data.labels.push({ x: cx + half - 0.6, y: H + 2.4, z: cz + half + 0.3, ry: 0, w: 1.0, h: 1.0, text: 'P', style: 'parking' });
   P(cx + half - 0.6, H, cz + half + 0.3, 0.1, 2.0, 0.1, 0x6a7077);

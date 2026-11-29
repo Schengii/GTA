@@ -21,7 +21,7 @@ GTA-inspiriertes Open-World-Spiel im Browser, Low-Poly, Einzelspieler. Start `np
 
 ## Offene Punkte
 - Von Hand testen: Ton, Fahrgefühl am Hang, Balance (Schaden, Beute, Mieten, Ankaufpreise).
-- Parkhaus: Dach als zweites Deck (Rampe in der Mittelgasse, `deckNear`/`groundHeight` in `city.ts`), im Browser noch nicht befahren.
+- Parkhaus (mit Deck-Linien und Einfahrtsschild): Dach als zweites Deck (Rampe in der Mittelgasse, `deckNear`/`groundHeight` in `city.ts`), im Browser noch nicht befahren.
 - Polizei draußen folgt Landstraßen (`copHeading`), solange der Spieler >60 m weg ist, im Browser nicht geprüft.
 - Linienbusse fahren feste Rundkurse über 3x3 Straßenabschnitte (`chooseBusTurn`), im Browser nicht beobachtet.
 - Schießen aus dem Auto (G, Pistole/MP, nach vorn mit Zielhilfe) plus Z links und C rechts.
