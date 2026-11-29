@@ -78,3 +78,31 @@ describe('Werkstatt', () => {
     expect(v.repair()).toBe(false);
   });
 });
+
+import { roadConditions } from './vehicle';
+describe('Nasse Straße', () => {
+  const skid = (grip: number) => {
+    roadConditions.grip = grip;
+    const v = new Vehicle(VEHICLE_SPECS.sedan, 0, 0, 0);
+    v.vx = 8; v.vz = 12; // seitliche Geschwindigkeit
+    for (let i = 0; i < 20; i++) v.update(0.05, { throttle: 0, steer: 0, handbrake: false }, null);
+    const lateral = Math.abs(v.vx);
+    roadConditions.grip = 1;
+    return lateral;
+  };
+  const stop = (grip: number) => {
+    roadConditions.grip = grip;
+    const v = new Vehicle(VEHICLE_SPECS.sedan, 0, 0, 0);
+    v.vz = 25;
+    let d = 0;
+    for (let i = 0; i < 400 && v.speed > 0.3; i++) { v.update(0.02, { throttle: -1, steer: 0, handbrake: false }, null); d += v.speed * 0.02; }
+    roadConditions.grip = 1;
+    return d;
+  };
+  it('rutscht auf nasser Straße länger seitlich', () => {
+    expect(skid(0.62)).toBeGreaterThan(skid(1));
+  });
+  it('hat auf nasser Straße einen längeren Bremsweg', () => {
+    expect(stop(0.62)).toBeGreaterThan(stop(1) * 1.1);
+  });
+});

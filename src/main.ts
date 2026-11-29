@@ -1,7 +1,7 @@
 import * as THREE from 'three';
 import { ChunkManager } from './world/chunkManager';
 import { BLOCK, ROAD, groundHeight } from './world/city';
-import { Vehicle, VEHICLE_SPECS, collideVehicles, impactDamage } from './vehicles/vehicle';
+import { Vehicle, VEHICLE_SPECS, collideVehicles, impactDamage, roadConditions } from './vehicles/vehicle';
 import { createHuman } from './npc/human';
 import { PedestrianManager } from './npc/pedestrians';
 import { TrafficManager } from './traffic/trafficManager';
@@ -601,6 +601,7 @@ function applyAtmosphere() {
   skyUniforms.horizon.value.copy(overcast(a.horizon, r, bright));
   (scene.background as THREE.Color).copy(skyUniforms.horizon.value);
   fog.color.copy(skyUniforms.horizon.value);
+  roadConditions.grip = 1 - 0.38 * r; // Regen: rutschige Straße
   fog.near = 130 - 90 * r;
   fog.far = 340 - 170 * r;
   sun.color.copy(a.sun);

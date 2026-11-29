@@ -25,6 +25,9 @@ export const VEHICLE_SPECS = {
   van: { name: 'Lieferwagen', maxSpeed: 28, accel: 7, brake: 18, steerMax: 0.5, grip: 5, length: 5.2, width: 2.1, color: 0xe3d9b8, bodyH: 0.6, cabinLen: 0.72, cabinH: 1.0, cabinZ: -0.12, glass: false },
 } satisfies Record<string, VehicleSpec>;
 
+/** Fahrbahnzustand: grip 1 = trocken, kleiner = nass (Regen). Wird von main.ts gesetzt. */
+export const roadConditions = { grip: 1 };
+
 export interface DriveInput { throttle: number; steer: number; handbrake: boolean }
 
 const WHEEL_R = 0.35;
@@ -151,24 +154,26 @@ export class Vehicle {
   update(dt: number, input: DriveInput, world: ChunkManager | null) {
     if (this.wrecked) input = { throttle: 0, steer: 0, handbrake: true };
     const { spec } = this;
+    const brakePower = spec.brake * (0.55 + 0.45 * roadConditions.grip);
     const sinH = Math.sin(this.heading), cosH = Math.cos(this.heading);
     let fs = this.vx * sinH + this.vz * cosH;
     let ls = this.vx * -cosH + this.vz * sinH;
 
     const t = input.throttle;
     if (t > 0) {
-      if (fs < -0.5) fs += spec.brake * dt;
+      if (fs < -0.5) fs += brakePower * dt;
       else fs += spec.accel * t * dt * (1 - Math.max(0, fs) / spec.maxSpeed);
     } else if (t < 0) {
-      if (fs > 0.5) fs -= spec.brake * dt;
+      if (fs > 0.5) fs -= brakePower * dt;
       else fs += spec.accel * t * dt * (1 - Math.max(0, -fs) / (spec.maxSpeed * 0.35));
     } else {
       const drag = (1.5 + 0.02 * fs * fs) * dt;
       fs -= Math.sign(fs) * Math.min(Math.abs(fs), drag);
     }
-    let grip = spec.grip;
+    // Nasse Straße: weniger Seitenhalt (Rutschen) und längerer Bremsweg
+    let grip = spec.grip * roadConditions.grip;
     if (input.handbrake) {
-      fs -= Math.sign(fs) * Math.min(Math.abs(fs), spec.brake * 0.5 * dt);
+      fs -= Math.sign(fs) * Math.min(Math.abs(fs), brakePower * 0.5 * dt);
       grip *= 0.15;
     }
     ls *= Math.exp(-grip * dt);

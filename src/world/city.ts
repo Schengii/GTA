@@ -114,11 +114,23 @@ export function generateChunk(cx: number, cz: number): ChunkData {
         for (let lz = 0; lz < 2; lz++) {
           const inset = 1.5 + rng() * 3;
           const w = lot - inset * 2 - rng() * 3;
-          const d = lot - inset * 2 - rng() * 3;
+          const dFull = lot - inset * 2 - rng() * 3;
           const h = 6 + Math.pow(rng(), 1.8) * (14 + dens * 60);
-          const bxc = bx + lx * lot + lot / 2, bzc = bz + lz * lot + lot / 2;
+          const bxc = bx + lx * lot + lot / 2, bzc0 = bz + lz * lot + lot / 2;
+          // L-Form: Hauptbau nach hinten verkürzt, Seitenflügel in der freigewordenen Fläche (bleibt im Grundstück)
+          const isL = h < 26 && drng() < 0.35;
+          const lsign = drng() < 0.5 ? 1 : -1, wsx = drng() < 0.5 ? 1 : -1;
+          const d = isL ? dFull * 0.55 : dFull;
+          const bzc = isL ? bzc0 - lsign * dFull * 0.225 : bzc0;
           const color = PALETTE[Math.floor(rng() * PALETTE.length)];
           data.buildings.push({ x: bxc, z: bzc, w, d, h, color });
+          if (isL) {
+            const wd = dFull * 0.45 + 0.5, ww = w * 0.5, wh = Math.max(5, h * (0.45 + drng() * 0.25));
+            const wx = bxc + wsx * w * 0.25, wz = bzc0 + lsign * (dFull * 0.275 - 0.25);
+            data.buildings.push({ x: wx, z: wz, w: ww, d: wd, h: wh, color });
+            data.trims.push({ x: wx, z: wz, w: ww + 0.3, d: wd + 0.3, y: SIDEWALK_H, h: 0.7, color: darken(color, 0.7) });
+            data.trims.push({ x: wx, z: wz, w: ww + 0.5, d: wd + 0.5, y: SIDEWALK_H + wh - 0.5, h: 0.5, color: darken(color, 0.7) });
+          }
 
           // Stufenturm: hohe Gebäude bekommen einen schmaleren Oberbau
           let topY = SIDEWALK_H + h, topW = w, topD = d, topX = bxc, topZ = bzc;
@@ -150,7 +162,7 @@ export function generateChunk(cx: number, cz: number): ChunkData {
           if (topY > 34 && drng() < 0.7) data.antennas.push({ x: topX + (drng() - 0.5) * topW * 0.4, z: topZ + (drng() - 0.5) * topD * 0.4, y: topY, h: 4 + drng() * 5 });
 
           // Laden: Eingang an einer zur Straße gewandten Fassade
-          if (h < 30 && drng() < 0.2) {
+          if (!isL && h < 30 && drng() < 0.2) {
             const alongX = drng() < 0.5;
             const kinds = ['food', 'gun', 'garage'] as const;
             const kind = kinds[Math.floor(drng() * 3)];
@@ -164,7 +176,7 @@ export function generateChunk(cx: number, cz: number): ChunkData {
           }
 
           // Markise über den Schaufenstern einer zufälligen Fassade
-          if (rng() < 0.45) {
+          if (rng() < 0.45 && !isL) {
             const face = Math.floor(rng() * 4);
             const color2 = AWNING_COLORS[Math.floor(rng() * AWNING_COLORS.length)];
             const y = SIDEWALK_H + 3.4;

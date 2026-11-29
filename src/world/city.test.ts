@@ -54,6 +54,21 @@ describe('Gebäudedetails', () => {
   it('Stadtgrundriss bleibt unverändert (Gebäudeliste)', () => {
     const b = generateChunk(0, 0).buildings;
     expect(b.length).toBeGreaterThan(10);
-    expect(b.every((x) => x.h >= 6)).toBe(true);
+    expect(b.every((x) => x.h >= 5)).toBe(true); // Seitenflügel dürfen niedriger sein
+  });
+});
+
+describe('L-förmige Gebäude', () => {
+  it('es gibt Flügel, und alle Gebäude bleiben auf dem Block', () => {
+    let extra = 0;
+    for (const [cx, cz] of [[0, 0], [2, 1], [-3, 4], [5, -2], [7, 7]]) {
+      const d = generateChunk(cx, cz);
+      const lots = d.blocks.filter((b) => !b.park).length * 4;
+      extra += d.buildings.length - lots;
+      for (const b of d.buildings) {
+        for (const sx of [-1, 1]) for (const sz of [-1, 1]) expect(isOnBlock(b.x + sx * b.w / 2 - sx * 0.01, b.z + sz * b.d / 2 - sz * 0.01)).toBe(true);
+      }
+    }
+    expect(extra).toBeGreaterThan(0);
   });
 });
