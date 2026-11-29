@@ -126,7 +126,7 @@ describe('Radio', () => {
 
 import { parseSave, serializeSave } from './save';
 describe('Speichern', () => {
-  const ok = { money: 1234, health: 80, timeOfDay: 0.3, missionsCompleted: 2, x: 55, z: -20, story: 2, armor: 30, rapid: true };
+  const ok = { money: 1234, health: 80, timeOfDay: 0.3, missionsCompleted: 2, x: 55, z: -20, story: 2, armor: 30, rapid: true, side: 3 };
   it('Rundreise erhält die Daten', () => {
     expect(parseSave(serializeSave(ok))).toEqual({ v: 1, ...ok });
   });
@@ -141,7 +141,7 @@ describe('Speichern', () => {
     expect(parseSave(serializeSave({ ...ok, armor: 500 }))).toBeNull();
   });
   it('alte Spielstände ohne Story laden mit Kapitel 0', () => {
-    const { story: _s, armor: _a, rapid: _r, ...old } = ok;
+    const { story: _s, armor: _a, rapid: _r, side: _sd, ...old } = ok;
     const loaded = parseSave(JSON.stringify({ v: 1, ...old }));
     expect(loaded?.story).toBe(0);
     expect(loaded?.armor).toBe(0);
@@ -346,5 +346,50 @@ describe('Läden', () => {
     expect(s.money).toBe(850);
     expect(buy('garage', 1, ctx({ recolor: () => false }, s)).ok).toBe(false);
     expect(buy('garage', 7, ctx({}, s)).ok).toBe(false);
+  });
+});
+
+import { SIDE_CHAPTERS } from './story';
+describe('Nebenmissionen und neue Kapitel', () => {
+  it('Hauptgeschichte hat sieben Kapitel und endet mit dem ENDE-Hinweis', () => {
+    expect(CHAPTERS.length).toBe(7);
+    expect(CHAPTERS[6].outro.some((l) => l.text.startsWith('ENDE'))).toBe(true);
+    expect(CHAPTERS.slice(0, 6).every((c) => !c.outro.some((l) => l.text.startsWith('ENDE')))).toBe(true);
+  });
+  it('Nebenaufträge haben eigene Tags und gültige Ziele', () => {
+    const mainTags = new Set(CHAPTERS.flatMap((c) => c.objectives.flatMap((o) => ('tag' in o ? [o.tag] : []))));
+    expect(SIDE_CHAPTERS.length).toBeGreaterThanOrEqual(6);
+    for (const c of SIDE_CHAPTERS) {
+      const seen = new Set<string>();
+      for (const o of c.objectives) {
+        if ('tag' in o) { expect(mainTags.has(o.tag)).toBe(false); expect(o.tag.startsWith('side-')).toBe(true); }
+        if (o.type === 'steal' || o.type === 'destroy') seen.add(o.tag);
+        if (o.type === 'deliver') expect(seen.has(o.tag)).toBe(true);
+      }
+    }
+  });
+  it('Nebenaufträge laufen in Schleife, jede Runde zahlt 25 % mehr', () => {
+    const r = new StoryRunner(0, SIDE_CHAPTERS, true);
+    const pays: number[] = [];
+    let dialogue = 0, drivingTag: string | null = null, stars = 0;
+    const wreck = new Set<string>();
+    for (let step = 0; step < 20000 && pays.length < SIDE_CHAPTERS.length * 2; step++) {
+      const ch = r.chapter!;
+      let px = 1e6, pz = 1e6;
+      const cur = r.phase === 'play' ? ch.objectives[(r as unknown as { obj: number }).obj] : null;
+      if (r.phase === 'offer') { const s = cellPos(ch.start); px = s.x; pz = s.z; } else if (r.mark) { px = r.mark.x; pz = r.mark.z; }
+      drivingTag = cur && (cur.type === 'steal' || cur.type === 'deliver') ? cur.tag : null;
+      if (cur && cur.type === 'destroy') wreck.add(cur.tag);
+      if (cur && cur.type === 'escape') stars = step % 3 === 0 ? 0 : 2;
+      const cmds = r.update(0.5, { px, pz, drivingTag, stars, wrecked: (t) => wreck.has(t) && cur?.type === 'destroy', tagPos: () => null, dialogueActive: dialogue > 0 });
+      for (const c of cmds) { if (c.cmd === 'say') dialogue = 2; if (c.cmd === 'money') pays.push(c.amount); }
+      if (dialogue > 0) dialogue--;
+    }
+    const n = SIDE_CHAPTERS.length;
+    expect(pays.length).toBe(n * 2);
+    expect(pays[n]).toBe(Math.round(SIDE_CHAPTERS[0].reward * 1.25));
+    expect(pays[n * 2 - 1]).toBe(Math.round(SIDE_CHAPTERS[n - 1].reward * 1.25));
+    expect(r.phase).not.toBe('done');
+    expect(new StoryRunner(n + 2, SIDE_CHAPTERS, true).progress).toBe(n + 2);
   });
 });

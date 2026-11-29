@@ -7,4 +7,4 @@
 - [x] 5. Gameplay-Kern: Wanted-System (0–5 Sterne), Polizei-KI (Verfolgung, Festnahme), Pistole (G), Gesundheit, Geld
 - [x] 6. Missionen (Kurier, Rennen), Tag/Nacht (T), Wetter (R), Radio (Q, drei prozedurale Sender)
 - [x] 7. Politur: Sound (Motor, Sirene, Schuss, Aufprall), Partikel (Qualm, Funken, Mündungsfeuer), Speichern
-- [ ] 8. Ausbau: Story (5 Kapitel, Dialoge) erledigt; offen: Interiors, weitere Kapitel/Nebenmissionen
+- [x] 8. Ausbau: Streaming-Karte (unbegrenzt), begehbare Läden, Story (7 Kapitel), wiederholbare Nebenaufträge, L-Gebäude, Wetter-Fahrphysik

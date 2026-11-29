@@ -16,7 +16,7 @@ import { Radio } from './audio/radio';
 import { Rain, Weather, overcast } from './render/weather';
 import { SHOPS, buy, type ShopKind } from './gameplay/shops';
 import { INTERIOR_Y, ROOM, CLERK_Z, DOOR_Z, buildInterior, clampToRoom, type Interior } from './world/interior';
-import { StoryRunner, type Cmd, type Line } from './gameplay/story';
+import { SIDE_CHAPTERS, StoryRunner, type Cmd, type Line } from './gameplay/story';
 import { MissionManager } from './gameplay/missions';
 import { PoliceManager } from './npc/police';
 import { Clouds, HORIZON_COLOR, createSky, createStars } from './render/sky';
@@ -111,6 +111,7 @@ marker.children[0].position.y = 45;
 scene.add(marker);
 // Story: Dialogfenster, Marker, markierte Fahrzeuge
 const story = new StoryRunner(loadSave()?.story ?? 0);
+const side = new StoryRunner(loadSave()?.side ?? 0, SIDE_CHAPTERS, true);
 const storyVehicles = new Map<string, Vehicle>();
 let dialogue: { lines: Line[]; i: number } | null = null;
 const storyMarker = new THREE.Group();
@@ -118,6 +119,11 @@ storyMarker.add(new THREE.Mesh(new THREE.CylinderGeometry(3, 3, 90, 20, 1, true)
 storyMarker.children[0].position.y = 45;
 storyMarker.add(new THREE.Mesh(new THREE.TorusGeometry(4, 0.25, 8, 28).rotateX(Math.PI / 2), new THREE.MeshBasicMaterial({ color: 0xe6d1ff, fog: false })));
 scene.add(storyMarker);
+const sideMarker = new THREE.Group();
+sideMarker.add(new THREE.Mesh(new THREE.CylinderGeometry(3, 3, 90, 20, 1, true), new THREE.MeshBasicMaterial({ color: 0x2fe0c0, transparent: true, opacity: 0.38, depthWrite: false, fog: false })));
+sideMarker.children[0].position.y = 45;
+sideMarker.add(new THREE.Mesh(new THREE.TorusGeometry(4, 0.25, 8, 28).rotateX(Math.PI / 2), new THREE.MeshBasicMaterial({ color: 0xc8fff2, fog: false })));
+scene.add(sideMarker);
 // Läden: Innenräume liegen unter der Stadt (siehe world/interior.ts)
 const interiors = new Map<ShopKind, Interior>();
 let interior: { kind: ShopKind; data: Interior; cx: number; cz: number } | null = null;
@@ -376,6 +382,7 @@ function respawnPlayer(text: string, penalty: number) {
   police.clear();
   if (missions.fail()) banner('MISSION GESCHEITERT');
   runStory(story.fail());
+  runStory(side.fail());
   if (driving) { driving = null; }
   player.visible = true;
   player.position.set(START_X, 0, START_Z);
@@ -442,22 +449,34 @@ function runStory(cmds: Cmd[]) {
 function updateStory(dt: number, px: number, pz: number) {
   let drivingTag: string | null = null;
   for (const [tag, v] of storyVehicles) if (v === driving) drivingTag = tag;
-  runStory(story.update(dt, {
+  const base = {
     px, pz, drivingTag, stars: wanted.stars,
-    wrecked: (tag) => !!storyVehicles.get(tag)?.wrecked,
-    tagPos: (tag) => { const v = storyVehicles.get(tag); return v ? { x: v.x, z: v.z } : null; },
-    dialogueActive: !!dialogue,
-  }));
-  const m = story.mark;
-  storyMarker.visible = !!m;
-  if (m) {
-    storyMarker.position.set(m.x, 0.2, m.z);
-    storyMarker.scale.set(m.radius / 4, 1, m.radius / 4);
-    storyMarker.children[1].rotation.y += dt * 1.2;
-  }
-  const t = story.hasTimer ? ` · ${Math.ceil(story.time)} s` : '';
+    wrecked: (tag: string) => !!storyVehicles.get(tag)?.wrecked,
+    tagPos: (tag: string) => { const v = storyVehicles.get(tag); return v ? { x: v.x, z: v.z } : null; },
+  };
+  const busy = (r: StoryRunner) => r.phase === 'intro' || r.phase === 'play' || r.phase === 'outro';
+  const storyBusy = busy(story), sideBusy = busy(side);
+  // Hauptgeschichte und Nebenauftrag laufen nie gleichzeitig: ein aktiver Strang sperrt den Start des anderen
+  runStory(story.update(dt, { ...base, dialogueActive: !!dialogue || sideBusy }));
+  runStory(side.update(dt, { ...base, dialogueActive: !!dialogue || storyBusy }));
+
+  const show = (marker: THREE.Group, r: StoryRunner, visible: boolean) => {
+    const m = r.mark;
+    marker.visible = visible && !!m;
+    if (marker.visible && m) {
+      marker.position.set(m.x, 0.2, m.z);
+      marker.scale.set(m.radius / 4, 1, m.radius / 4);
+      marker.children[1].rotation.y += dt * 1.2;
+    }
+  };
+  // Der aktive Strang zeigt Ziel und Marker; ohne aktiven Strang erscheinen beide Startmarker
+  show(storyMarker, story, !sideBusy);
+  show(sideMarker, side, !storyBusy);
+  const lead = sideBusy ? side : story.phase !== 'done' ? story : side;
+  const m = lead.mark;
+  const t = lead.hasTimer ? ` · ${Math.ceil(lead.time)} s` : '';
   const d = m ? ` · ${Math.round(Math.hypot(m.x - px, m.z - pz))} m` : '';
-  storyEl.textContent = story.objectiveText ? story.objectiveText + d + t : '';
+  storyEl.textContent = lead.objectiveText ? lead.objectiveText + d + t : '';
 }
 
 function updateMissions(dt: number, px: number, pz: number) {
@@ -666,7 +685,7 @@ function update(dt: number) {
 function saveGame() {
   writeSave({
     money: stats.money, health: Math.max(1, stats.health), timeOfDay,
-    missionsCompleted: missions.completed, x: interior ? interior.cx : player.position.x, z: interior ? interior.cz : player.position.z, story: story.index,
+    missionsCompleted: missions.completed, x: interior ? interior.cx : player.position.x, z: interior ? interior.cz : player.position.z, story: story.index, side: side.progress,
     armor: stats.armor, rapid: stats.rapid,
   });
 }
@@ -690,7 +709,7 @@ addEventListener('keydown', (e) => {
 });
 
 if (import.meta.env.DEV) {
-  (window as unknown as Record<string, unknown>).__game = { shop: { enter: enterShop, leave: leaveShop, state: () => ({ interior: !!interior, menu: shopMenu }) }, story, storyVehicles, info: () => ({ calls: renderer.info.render.calls, tris: renderer.info.render.triangles, geos: renderer.info.memory.geometries, tex: renderer.info.memory.textures }), particles, sfx, saveGame, radio, weather, missions, setTime: (t: number) => { timeOfDay = t; }, stats, wanted, police, player, vehicles, traffic, pedestrians, city, scene, renderer, step: update, getDriving: () => driving };
+  (window as unknown as Record<string, unknown>).__game = { side, shop: { enter: enterShop, leave: leaveShop, state: () => ({ interior: !!interior, menu: shopMenu }) }, story, storyVehicles, info: () => ({ calls: renderer.info.render.calls, tris: renderer.info.render.triangles, geos: renderer.info.memory.geometries, tex: renderer.info.memory.textures }), particles, sfx, saveGame, radio, weather, missions, setTime: (t: number) => { timeOfDay = t; }, stats, wanted, police, player, vehicles, traffic, pedestrians, city, scene, renderer, step: update, getDriving: () => driving };
 }
 
 // Leistungsanzeige (F3): FPS, Drawcalls, Dreiecke

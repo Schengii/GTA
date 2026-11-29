@@ -1,30 +1,25 @@
 # Handoff – Eigenes GTA (Three.js + TypeScript, Vite)
 
-Repo: https://github.com/Schengii/GTA.git (main). Start: `npm run dev`, Tests: `npm test` (59 grün), Build: `npm run build`.
+Repo: https://github.com/Schengii/GTA.git (main). Start: `npm run dev`, Tests: `npm test` (70 grün), Build: `npm run build`. Alle Roadmap-Phasen 1–8 sind erledigt.
 
-## Erledigt (Phase 1–7)
-- Stadt per Seed, Chunk-Streaming, Fahrzeuge, Fußgänger, KI-Verkehr mit Ampeln, Optik 1+2.
-- Phase 5: Wanted (0–5 Sterne), Polizei-KI mit Festnahme, Pistole (G), Gesundheit/Geld/Tod (`src/gameplay/`, `src/npc/police.ts`).
-- Phase 6: Tag/Nacht (`render/daynight.ts`, T), Missionen Kurier+Rennen (`gameplay/missions.ts`), Wetter/Regen (`render/weather.ts`, R), Radio (`audio/radio.ts`, Q im Auto).
-- Phase 7: Speichern (`gameplay/save.ts`, Umschalt+N = neues Spiel), Sound (`audio/sfx.ts`), Partikel (`render/particles.ts`).
+## Funktionen
+- Stadt per Seed, unbegrenztes Chunk-Streaming, Gebäude (Türme, L-Formen, Satteldächer, Gesimse, Antennen), Ampeln, Fußgänger (beachten Ampeln), KI-Verkehr.
+- Fahrzeuge: Arcade-Physik, Schäden (Rauch, Feuer, Explosion, Wracks), Wetter wirkt auf Grip/Bremsweg (`roadConditions`).
+- Wanted (0–5 Sterne), Polizeiwagen und Polizisten zu Fuß (Gehwegraster-Wegfindung), Festnahme, Pistole (G), Gesundheit, Panzerung, Geld.
+- Tag/Nacht (T), Regen (R), Radio (Q), Sound (Motor, Sirene), Partikel, Speichern (localStorage, Umschalt+N = neues Spiel), F3 = Leistung.
+- Läden (E am Eingang): Burger-Bude, Waffen & Schutz, Werkstatt. Innenraum liegt 300 m unter dem Eingang (`world/interior.ts`), Menü 1/2 kaufen.
+- Zufallsmissionen (gelb), Story (lila, 7 Kapitel „Kai und Voss“, `gameplay/story.ts` `CHAPTERS`), Nebenaufträge (türkis, 6 wiederholbar mit +25 % je Runde, `SIDE_CHAPTERS`). Hauptstory und Nebenauftrag laufen nie gleichzeitig.
 
 ## Steuerung
-WASD, Shift, Leertaste, F ein-/aussteigen, G schießen, Q Radio, T Zeit, R Regen, Maus ziehen Kamera.
+WASD, Shift, Leertaste, F ein-/aussteigen, E Laden/Dialog, Enter Dialog weiter, G schießen, Q Radio, T Zeit, R Regen, F3 Leistung, Maus ziehen Kamera.
 
 ## Test-Hinweise
-- Dev-Hook `window.__game` (nur DEV): step(dt), setTime, weather, missions, police, stats, wanted, sfx, radio, particles.
-- Browser-Pane ist langsam (ca. 1,5 FPS): Logik über `__game.step` simulieren. Audio braucht echten Tastendruck (kein synthetisches Event).
-
-- Lücken-Runde: Fußgänger beachten Ampeln (`pedMayCross` in signals.ts; Panikfliehende ignorieren sie), Fahrzeugschäden (hp, Rauch, Feuer, Explosion, Wracks), F3-Leistungsanzeige, Polizisten zu Fuß ab 2 Sternen (laufen, schießen, festnehmen, abschießbar).
-
-- Polizisten zu Fuß folgen dem Gehwegraster (`nearestNode`/`stepToward` in pedGraph.ts) und umgehen Hindernisse auf kurze Distanz (`pickHeading`).
-
-- Story (`gameplay/story.ts`): 5 Kapitel "Kai und Voss" (Krimi), datengetrieben als `CHAPTERS` mit Zielarten goto/steal/deliver/escape/destroy, Dialogfenster (Enter/E), lila Marker, Fortschritt im Savegame (`story`). Neue Kapitel = Einträge in `CHAPTERS`. Engine ist rein, spricht über Befehle (`Cmd`), Ausführung in `runStory()` in main.ts.
+- Dev-Hook `window.__game` (nur DEV): step(dt), setTime, weather, missions, story, side, storyVehicles, shop, police, stats, wanted, sfx, radio, particles, city, info().
+- Audio braucht echten Tastendruck. Test-Bots: Ziele per Teleport anfahren, Dialoge mit synthetischem Enter weiterblättern.
+- Nach Test-Läufen im Browser Umschalt+N (neues Spiel), da `beforeunload` den Stand speichert.
 
 ## Messwerte
-Ca. 60 FPS im Test-Browser, 390 Drawcalls, 129k Dreiecke (auch bei Regen und 5 Sternen). Auf schwächerer Hardware mit F3 nachmessen.
+Ca. 60 FPS, ~390 Drawcalls, 130–170k Dreiecke (auch bei Regen und 5 Sternen).
 
-## Offen
-- Phase 8: Interiors (begehbare Läden), weitere Story-Kapitel/Nebenmissionen. Karte streamt bereits unbegrenzt.
-- Keine Fahrzeugreparatur/Werkstatt; Wetter beeinflusst Fahrphysik nicht.
-- Gebäude: Boxen plus Türme, jetzt mit Sockel, Gesims, Satteldächern (nur Häuser <16 m ohne Dachaufbau) und Antennen mit Warnleuchte. Noch keine L-Formen oder Interiors.
+## Ideen für später
+Mehr Läden/Interiors (Kleidung, Autohaus), weitere Missionsarten (Taxi, Verfolgung), Fußgänger-Interaktion, Rapier-Physik, Mehr Fahrzeugtypen (Motorrad, Bus), Minimap.

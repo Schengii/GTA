@@ -105,9 +105,102 @@ export const CHAPTERS: Chapter[] = [
     ],
     outro: [
       { who: 'Kai', text: 'Das Wasser, die Lichter. Und kein Voss, der mir sagt, wohin ich fahren soll.' },
-      { who: 'Erzähler', text: 'Kai verschwand in jener Nacht. Die Stadt erzählt sich noch heute, dass niemand schneller fuhr.' },
-      { who: 'Erzähler', text: 'ENDE. Du kannst weiter frei durch die Stadt fahren und Missionen annehmen.' },
+      { who: 'Rico', text: 'Dante lässt grüßen, Kai. Wir haben auf dich gewartet.' },
+      { who: 'Kai', text: 'Das Ticket hier raus war wohl nie echt.' },
     ],
+  },
+  {
+    id: 'hafen', title: 'Kapitel 6: Hinterhalt im Hafen', start: { ci: -1, cj: 4 }, reward: 3000,
+    intro: [
+      { who: 'Rico', text: 'Dantes Schmuggler stehen im Hafen. Wenn du lebend hier raus willst, räumst du den Laster aus dem Weg.' },
+      { who: 'Kai', text: 'Dante schickt mich also gegen sein eigenes Lager. Der Mann hat Humor.' },
+      { who: 'Rico', text: 'Er will wissen, ob Voss dich gut ausgebildet hat.' },
+    ],
+    objectives: [
+      { type: 'destroy', tag: 'van2', spec: 'van', ci: -3, cj: 5, text: 'Den Schmugglerlaster im Hafen zerstören' },
+      { type: 'escape', heat: 5, text: 'Die Hafenpolizei abschütteln' },
+      { type: 'goto', ci: 2, cj: 1, radius: 6, text: 'Zurück zu Voss\' Bar' },
+    ],
+    outro: [
+      { who: 'Voss', text: 'Du lebst. Und Dantes Lager brennt. Aber er weiß jetzt, wo wir sitzen.' },
+      { who: 'Voss', text: 'Ein letztes Mal, Kai. Dann gehört die Stadt uns.' },
+    ],
+  },
+  {
+    id: 'rechnung', title: 'Kapitel 7: Die letzte Rechnung', start: { ci: 2, cj: 1 }, reward: 5000,
+    intro: [
+      { who: 'Voss', text: 'Dantes Versteck liegt im Norden. Nimm den schnellsten Wagen, den wir haben.' },
+      { who: 'Kai', text: 'Und danach?' },
+      { who: 'Voss', text: 'Danach reden wir über deine Schulden.' },
+    ],
+    objectives: [
+      { type: 'steal', tag: 'sport3', spec: 'sport', ci: 4, cj: 1, text: 'In den schnellsten Wagen steigen', heat: 5 },
+      { type: 'deliver', tag: 'sport3', ci: 0, cj: -4, radius: 9, text: 'Zu Dantes Versteck im Norden rasen', timeLimit: 130 },
+      { type: 'destroy', tag: 'sedan2', spec: 'sedan', ci: -1, cj: -4, text: 'Dantes gepanzerte Limousine zerstören' },
+      { type: 'escape', heat: 6, text: 'Die ganze Stadt abschütteln' },
+      { type: 'goto', ci: 3, cj: 3, radius: 7, text: 'Zum Treffpunkt am Stadtrand fahren' },
+    ],
+    outro: [
+      { who: 'Kai', text: 'Dante ist Geschichte. Und Voss wartet nicht mehr auf mich.' },
+      { who: 'Erzähler', text: 'Kai verließ die Stadt, schneller als sein Schatten. Man erzählt sich noch heute von dieser Nacht.' },
+      { who: 'Erzähler', text: 'ENDE. Du kannst weiter frei durch die Stadt fahren, Nebenaufträge annehmen und Läden besuchen.' },
+    ],
+  },
+];
+
+/** Nebenmissionen: wiederholbar, jede Runde mit 25 % mehr Belohnung. Eigene Fahrzeug-Tags (side-...). */
+export const SIDE_CHAPTERS: Chapter[] = [
+  {
+    id: 'schrott', title: 'Auftrag 1: Schrottplatz', start: { ci: -3, cj: -1 }, reward: 400,
+    intro: [{ who: 'Vinnie', text: 'Ein Kunde will einen Laster nie wiedersehen. Mach ihn zu Schrott.' }],
+    objectives: [{ type: 'destroy', tag: 'side-van1', spec: 'van', ci: -3, cj: -3, text: 'Den Lieferwagen zerstören' }],
+    outro: [{ who: 'Vinnie', text: 'Sauber. Das Geld liegt bereit.' }],
+  },
+  {
+    id: 'probe', title: 'Auftrag 2: Probefahrt', start: { ci: 3, cj: 3 }, reward: 600,
+    intro: [{ who: 'Vinnie', text: 'Ein Käufer will den Sportwagen testen. Bring ihn hin, bevor er die Geduld verliert.' }],
+    objectives: [
+      { type: 'steal', tag: 'side-sport1', spec: 'sport', ci: 4, cj: 3, text: 'In den Sportwagen steigen', heat: 2 },
+      { type: 'deliver', tag: 'side-sport1', ci: -2, cj: -1, radius: 8, text: 'Den Wagen zum Käufer bringen', timeLimit: 100 },
+    ],
+    outro: [{ who: 'Käufer', text: 'Schnell und leise. Genau mein Geschmack.' }],
+  },
+  {
+    id: 'rauch', title: 'Auftrag 3: Rauchzeichen', start: { ci: 4, cj: -3 }, reward: 800,
+    intro: [{ who: 'Vinnie', text: 'Eine Limousine muss brennen, und die Polizei darf dich dabei nicht sehen. Viel Glück.' }],
+    objectives: [
+      { type: 'destroy', tag: 'side-sedan1', spec: 'sedan', ci: 5, cj: -3, text: 'Die Limousine zerstören' },
+      { type: 'escape', heat: 3, text: 'Die Polizei abschütteln' },
+    ],
+    outro: [{ who: 'Vinnie', text: 'Man sah den Rauch bis zum Hafen. Gute Arbeit.' }],
+  },
+  {
+    id: 'hafenkurier', title: 'Auftrag 4: Hafenkurier', start: { ci: -4, cj: 2 }, reward: 900,
+    intro: [{ who: 'Vinnie', text: 'Ein Lieferwagen voller Ware muss quer durch die Stadt. Fahr ruhig, die Ladung ist empfindlich.' }],
+    objectives: [
+      { type: 'steal', tag: 'side-van2', spec: 'van', ci: -4, cj: 3, text: 'In den Lieferwagen steigen' },
+      { type: 'deliver', tag: 'side-van2', ci: 4, cj: 3, radius: 9, text: 'Die Ware im Osten abliefern', timeLimit: 150 },
+    ],
+    outro: [{ who: 'Vinnie', text: 'Keine Beule. Du wirst langsam zum Profi.' }],
+  },
+  {
+    id: 'nacht', title: 'Auftrag 5: Nachtfahrt', start: { ci: -1, cj: -4 }, reward: 1200,
+    intro: [{ who: 'Vinnie', text: 'Eine Limousine, die nach Ärger riecht. Schüttle die Polizei ab und liefere sie in der Stadtmitte.' }],
+    objectives: [
+      { type: 'steal', tag: 'side-sedan2', spec: 'sedan', ci: -1, cj: -3, text: 'In die Limousine steigen', heat: 4 },
+      { type: 'escape', heat: 0, text: 'Die Polizei abschütteln' },
+      { type: 'deliver', tag: 'side-sedan2', ci: 2, cj: 2, radius: 8, text: 'Die Limousine in der Stadtmitte abstellen' },
+    ],
+    outro: [{ who: 'Vinnie', text: 'Das war knapp. Aber ich zahle nach Ergebnis.' }],
+  },
+  {
+    id: 'wettlauf', title: 'Auftrag 6: Wettlauf', start: { ci: 0, cj: 4 }, reward: 1500,
+    intro: [{ who: 'Vinnie', text: 'Ein Rivale behauptet, er sei schneller. Beweise ihm das Gegenteil. Du hast gerade mal 75 Sekunden.' }],
+    objectives: [
+      { type: 'steal', tag: 'side-sport2', spec: 'sport', ci: 0, cj: 3, text: 'In den Sportwagen steigen' },
+      { type: 'deliver', tag: 'side-sport2', ci: -3, cj: -3, radius: 9, text: 'Zur Ziellinie rasen', timeLimit: 75 },
+    ],
+    outro: [{ who: 'Vinnie', text: 'Neuer Streckenrekord. Der Rivale zahlt und schweigt.' }],
   },
 ];
 
@@ -126,10 +219,18 @@ export class StoryRunner {
   /** Aktuelles Ziel für Marker und HUD. */
   mark: { x: number; z: number; radius: number; text: string } | null = null;
 
-  constructor(index = 0, private chapters: Chapter[] = CHAPTERS) {
+  /** Anzahl vollständiger Durchläufe (nur bei loop = true). */
+  rounds = 0;
+
+  constructor(index = 0, private chapters: Chapter[] = CHAPTERS, private loop = false) {
+    if (loop) { this.rounds = Math.floor(index / chapters.length); index = index % chapters.length; }
     this.index = Math.min(index, chapters.length);
     if (this.index >= chapters.length) this.phase = 'done';
   }
+
+  /** Fortschritt für den Spielstand (bei loop inkl. Durchläufe). */
+  get progress() { return this.rounds * this.chapters.length + this.index; }
+  private get mult() { return 1 + 0.25 * this.rounds; }
 
   get chapter(): Chapter | null { return this.index < this.chapters.length ? this.chapters[this.index] : null; }
   get time() { return this.timeLeft; }
@@ -172,9 +273,11 @@ export class StoryRunner {
         this.waiting = false;
         if (this.phase === 'intro') { this.phase = 'play'; this.obj = 0; this.entered = false; }
         else {
-          out.push({ cmd: 'money', amount: ch.reward }, { cmd: 'banner', text: `${ch.title.split(':')[0].toUpperCase()} ABGESCHLOSSEN  +$${ch.reward}` });
+          const pay = Math.round(ch.reward * this.mult);
+          out.push({ cmd: 'money', amount: pay }, { cmd: 'banner', text: `${ch.title.split(':')[0].toUpperCase()} ABGESCHLOSSEN  +$${pay}` });
           out.push(...this.cleanup(true));
           this.index++;
+          if (this.loop && this.index >= this.chapters.length) { this.index = 0; this.rounds++; }
           this.phase = this.index >= this.chapters.length ? 'done' : 'offer';
           this.timeLeft = 0;
         }
@@ -193,7 +296,7 @@ export class StoryRunner {
         const p = cellPos(o);
         this.tags.add(o.tag);
         out.push({ cmd: 'spawn', tag: o.tag, spec: o.spec, x: p.x, z: p.z });
-      } else if (o.type === 'escape') out.push({ cmd: 'heat', amount: o.heat });
+      } else if (o.type === 'escape') { if (o.heat > 0) out.push({ cmd: 'heat', amount: o.heat }); }
       else if (o.type === 'deliver' && o.timeLimit) this.timeLeft = o.timeLimit;
     }
 
