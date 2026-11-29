@@ -281,6 +281,8 @@ function updateDriving(dt: number, v: Vehicle) {
 }
 
 function updateCamera(dt: number) {
+  const fov = interior ? 80 : 65; // Im kleinen Raum weiterer Blickwinkel
+  if (camera.fov !== fov) { camera.fov = fov; camera.updateProjectionMatrix(); }
   if (driving) {
     if (!dragging) {
       // Kamera schwenkt hinter das Fahrzeug
@@ -296,7 +298,7 @@ function updateCamera(dt: number) {
     );
     camera.lookAt(driving.x, ty, driving.z);
   } else {
-    const dist = interior ? 3.6 : 7;
+    const dist = interior ? 4.6 : 7;
     camera.position.set(
       player.position.x + Math.sin(yaw) * Math.cos(pitch) * dist,
       player.position.y + 1.5 + Math.sin(pitch) * dist,
@@ -324,7 +326,7 @@ function enterShop(kind: ShopKind, dx: number, dz: number) {
   player.rotation.y = Math.PI;
   vy = 0;
   yaw = 0;
-  pitch = 0.18;
+  pitch = 0.42;
 }
 
 function leaveShop() {
