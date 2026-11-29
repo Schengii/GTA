@@ -57,6 +57,42 @@ export function chooseTurnNet(i: number, j: number, d: Dir, r = Math.random()): 
 export const canApproach = (c: Pt, d: Dir) => { const [i, j] = cellIndex(c); return canEnter(i, j, d.dx, d.dz); };
 
 const angleDelta = (from: number, to: number) => Math.atan2(Math.sin(to - from), Math.cos(to - from));
+/** Buslinie: Rundkurs im Uhrzeigersinn über ein Quadrat aus n x n Straßenabschnitten (Kreuzungsindex der Ecke links oben + Kantenlänge). */
+export interface BusLoop { i0: number; j0: number; n: number }
+
+/** Sollrichtung auf dem Rundkurs an der Kreuzung (i, j), oder null, wenn sie nicht auf dem Kurs liegt. */
+export function busLoopDir(i: number, j: number, L: BusLoop): Dir | null {
+  const i1 = L.i0 + L.n, j1 = L.j0 + L.n;
+  if (i < L.i0 || i > i1 || j < L.j0 || j > j1) return null;
+  if (j === L.j0 && i < i1) return { dx: 1, dz: 0 };
+  if (i === i1 && j < j1) return { dx: 0, dz: 1 };
+  if (j === j1 && i > L.i0) return { dx: -1, dz: 0 };
+  if (i === L.i0 && j > L.j0) return { dx: 0, dz: -1 };
+  return null;
+}
+
+/** Abstand (in Kreuzungen) zum Rundkurs; innerhalb des Quadrats bis zum nächsten Rand. */
+export function busLoopDistance(i: number, j: number, L: BusLoop): number {
+  const i1 = L.i0 + L.n, j1 = L.j0 + L.n;
+  const dx = Math.max(L.i0 - i, 0, i - i1), dz = Math.max(L.j0 - j, 0, j - j1);
+  if (dx + dz > 0) return dx + dz;
+  return Math.min(i - L.i0, i1 - i, j - L.j0, j1 - j);
+}
+
+/** Abbiegen für Linienbusse: auf dem Kurs der Linie folgen, sonst zum Kurs hin fahren (keine Sackgassen). */
+export function chooseBusTurn(i: number, j: number, d: Dir, L: BusLoop, r = Math.random()): Dir {
+  const exits = exitsFor(i, j, d.dx, d.dz).map(([dx, dz]) => ({ dx, dz }));
+  const open = exits.filter((e) => segmentFrom(i, j, e.dx, e.dz).type !== 'deadend');
+  const pool = open.length ? open : exits;
+  const want = busLoopDir(i, j, L);
+  const hit = want && pool.find((e) => e.dx === want.dx && e.dz === want.dz);
+  if (hit) return hit;
+  const dist = pool.map((e) => busLoopDistance(i + e.dx, j + e.dz, L));
+  const best = Math.min(...dist);
+  const bestExits = pool.filter((_, k) => dist[k] === best);
+  return bestExits[Math.min(bestExits.length - 1, Math.floor(r * bestExits.length))];
+}
+
 const clamp = (v: number, a: number, b: number) => Math.max(a, Math.min(b, v));
 
 export class TrafficAI {
@@ -76,7 +112,7 @@ export class TrafficAI {
   /** Die aktuelle Haltestelle wurde bereits bedient (kein zweiter Halt). */
   served = false;
 
-  constructor(readonly vehicle: Vehicle, nextIntersection: Pt, d: Dir, cruise = 11 + Math.random() * 4) {
+  constructor(readonly vehicle: Vehicle, nextIntersection: Pt, d: Dir, cruise = 11 + Math.random() * 4, readonly loop?: BusLoop) {
     this.nextC = nextIntersection;
     this.d = d;
     this.cruise = cruise;
@@ -89,7 +125,7 @@ export class TrafficAI {
 
   private plan() {
     const [ci, cj] = cellIndex(this.nextC);
-    this.d2 = chooseTurnNet(ci, cj, this.d);
+    this.d2 = this.loop ? chooseBusTurn(ci, cj, this.d, this.loop) : chooseTurnNet(ci, cj, this.d);
     this.queue = planWaypoints(this.nextC, this.d, this.d2);
   }
 

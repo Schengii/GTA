@@ -75,7 +75,10 @@ export class TrafficManager {
       if (spec.length > 6 && this.vehicles.some((o) => Math.hypot(o.x - x, o.z - z) < 20)) continue;
       if (spec.kind === 'bus' && this.ais.filter((a) => a.vehicle.spec.kind === 'bus').length >= 2) continue; // höchstens zwei Busse
       const v = new Vehicle(spec, x, z, Math.atan2(d.dx, d.dz));
-      const ai = new TrafficAI(v, c, d, spec.kind === 'bus' ? 9 + Math.random() * 2 : undefined);
+      // Linienbus: fester Rundkurs über 3x3 Straßenabschnitte um das Stück, in dem er startet
+      const ci = Math.round((c.x - ROAD_CENTER) / CELL), cj = Math.round((c.z - ROAD_CENTER) / CELL);
+      const loop = spec.kind === 'bus' ? { i0: Math.floor(ci / 3) * 3, j0: Math.floor(cj / 3) * 3, n: 3 } : undefined;
+      const ai = new TrafficAI(v, c, d, spec.kind === 'bus' ? 9 + Math.random() * 2 : undefined, loop);
       v.vx = d.dx * ai.cruise * 0.8;
       v.vz = d.dz * ai.cruise * 0.8;
       this.scene.add(v.group);
