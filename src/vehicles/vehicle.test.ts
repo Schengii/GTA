@@ -106,3 +106,40 @@ describe('Nasse Straße', () => {
     expect(stop(0.62)).toBeGreaterThan(stop(1) * 1.1);
   });
 });
+
+describe('Motorrad, Bus, Taxi', () => {
+  const go = (spec: typeof VEHICLE_SPECS[keyof typeof VEHICLE_SPECS]) => {
+    const v = new Vehicle(spec, 0, 0, 0);
+    run(v, 25, { throttle: 1, steer: 0, handbrake: false });
+    return v;
+  };
+  it('Motorrad ist schmal und schnell, Bus lang und träge', () => {
+    expect(VEHICLE_SPECS.bike.width).toBeLessThan(1);
+    expect(VEHICLE_SPECS.bus.length).toBeGreaterThan(8);
+    const bike = go(VEHICLE_SPECS.bike), sedan = go(VEHICLE_SPECS.sedan), bus = go(VEHICLE_SPECS.bus);
+    expect(bike.forwardSpeed).toBeGreaterThan(sedan.forwardSpeed);
+    expect(bus.forwardSpeed).toBeLessThan(sedan.forwardSpeed);
+    expect(bus.forwardSpeed).toBeLessThanOrEqual(VEHICLE_SPECS.bus.maxSpeed);
+  });
+  it('Motorrad legt sich in der Kurve schräg, geradeaus aufrecht', () => {
+    const v = new Vehicle(VEHICLE_SPECS.bike, 0, 0, 0);
+    run(v, 3, { throttle: 1, steer: 0, handbrake: false });
+    run(v, 1, { throttle: 1, steer: 1, handbrake: false });
+    const lean = (v as unknown as { lean: { rotation: { z: number } } }).lean.rotation.z;
+    expect(Math.abs(lean)).toBeGreaterThan(0.15);
+    run(v, 2, { throttle: 1, steer: 0, handbrake: false });
+    expect(Math.abs((v as unknown as { lean: { rotation: { z: number } } }).lean.rotation.z)).toBeLessThan(0.05);
+  });
+  it('Taxi und Bus behalten ihre Farbe im Verkehr, Motorrad ist verwundbarer', () => {
+    expect(VEHICLE_SPECS.taxi.fixedColor && VEHICLE_SPECS.bus.fixedColor).toBe(true);
+    expect(VEHICLE_SPECS.bike.fragile!).toBeGreaterThan(1);
+    expect(VEHICLE_SPECS.bus.fragile!).toBeLessThan(1);
+    expect(VEHICLE_SPECS.taxi.name).toBe('Taxi');
+  });
+  it('Bus stößt mit mehreren Kontaktpunkten, auch seitlich am Heck', () => {
+    const bus = new Vehicle(VEHICLE_SPECS.bus, 0, 0, 0);
+    const car = new Vehicle(VEHICLE_SPECS.sedan, 0, -4.2, 0); // am hinteren Drittel des Busses
+    collideVehicles(bus, car);
+    expect(Math.hypot(bus.x - car.x, bus.z - car.z)).toBeGreaterThan(1);
+  });
+});

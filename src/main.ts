@@ -2,7 +2,8 @@ import * as THREE from 'three';
 import { ChunkManager } from './world/chunkManager';
 import { BLOCK, ROAD, groundHeight } from './world/city';
 import { Vehicle, VEHICLE_SPECS, collideVehicles, impactDamage, roadConditions } from './vehicles/vehicle';
-import { createHuman } from './npc/human';
+import { createHuman, randomLook } from './npc/human';
+import { TaxiJob } from './gameplay/taxi';
 import { PedestrianManager } from './npc/pedestrians';
 import { TrafficManager } from './traffic/trafficManager';
 import { patchAsphaltMaterial } from './render/materials';
@@ -90,6 +91,9 @@ const vehicles: Vehicle[] = [
   new Vehicle(VEHICLE_SPECS.sport, START_X - 3.5, START_Z + 16, 0),
   new Vehicle(VEHICLE_SPECS.sedan, START_X + 3.5, START_Z + 30, Math.PI),
   new Vehicle(VEHICLE_SPECS.van, START_X - 3.5, START_Z + 44, 0),
+  new Vehicle(VEHICLE_SPECS.taxi, START_X - 3.5, START_Z - 16, 0),
+  new Vehicle(VEHICLE_SPECS.bus, START_X + 3.5, START_Z - 34, 0),
+  new Vehicle(VEHICLE_SPECS.bike, START_X + 3.5, START_Z + 105, 0),
 ];
 for (const v of vehicles) scene.add(v.group);
 let driving: Vehicle | null = null;
@@ -175,6 +179,18 @@ addEventListener('blur', () => keys.clear());
 let yaw = 0, pitch = 0.35, dragging = false;
 const minimap = new Minimap();
 const mapTargets: MapDot[] = [];
+// Taxi-Fahrten: eigener Marker (orange) und wartender Fahrgast
+const taxiJob = new TaxiJob();
+const taxiMarker = new THREE.Group();
+taxiMarker.add(new THREE.Mesh(new THREE.CylinderGeometry(3, 3, 90, 20, 1, true), new THREE.MeshBasicMaterial({ color: 0xff9f1a, transparent: true, opacity: 0.4, depthWrite: false, fog: false })));
+taxiMarker.children[0].position.y = 45;
+taxiMarker.add(new THREE.Mesh(new THREE.TorusGeometry(4, 0.25, 8, 28).rotateX(Math.PI / 2), new THREE.MeshBasicMaterial({ color: 0xffe0b0, fog: false })));
+taxiMarker.visible = false;
+scene.add(taxiMarker);
+const passenger = createHuman(randomLook());
+passenger.group.visible = false;
+scene.add(passenger.group);
+let questBusy = false;
 const SHOP_COLORS: Record<ShopKind, string> = { food: '#ff9d2e', gun: '#5fe05f', garage: '#3fd0ff' };
 addEventListener('mousedown', () => (dragging = true));
 addEventListener('mouseup', () => (dragging = false));
@@ -293,8 +309,8 @@ function updateCamera(dt: number) {
       yaw += angleDelta(yaw, driving.heading + Math.PI) * Math.min(1, dt * 3);
       pitch += (0.22 - pitch) * Math.min(1, dt * 3);
     }
-    const dist = 9 + driving.speed * 0.08;
-    const ty = 1.4;
+    const dist = 5 + driving.spec.length + driving.speed * 0.08;
+    const ty = driving.spec.kind === 'bus' ? 2.4 : 1.4;
     camera.position.set(
       driving.x + Math.sin(yaw) * Math.cos(pitch) * dist,
       ty + Math.sin(pitch) * dist,
@@ -466,6 +482,7 @@ function updateStory(dt: number, px: number, pz: number) {
   };
   const busy = (r: StoryRunner) => r.phase === 'intro' || r.phase === 'play' || r.phase === 'outro';
   const storyBusy = busy(story), sideBusy = busy(side);
+  questBusy = storyBusy || sideBusy;
   // Hauptgeschichte und Nebenauftrag laufen nie gleichzeitig: ein aktiver Strang sperrt den Start des anderen
   runStory(story.update(dt, { ...base, dialogueActive: !!dialogue || sideBusy }));
   runStory(side.update(dt, { ...base, dialogueActive: !!dialogue || storyBusy }));
@@ -520,11 +537,38 @@ function updateMissions(dt: number, px: number, pz: number) {
 
 const fireTick = new WeakMap<Vehicle, number>();
 
+/** Taxi-Fahrten: laufen nur im Taxi, solange keine Story-, Neben- oder Zufallsmission aktiv ist. */
+function updateTaxi(dt: number, px: number, pz: number) {
+  const inTaxi = !!driving && driving.spec.name === 'Taxi' && !driving.wrecked;
+  const free = inTaxi && !interior && !questBusy && missions.phase !== 'active';
+  const ev = taxiJob.update(dt, { active: free, x: px, z: pz, speed: driving?.speed ?? 0, hp: driving?.hp ?? 100 });
+  if (ev?.type === 'offer') banner('TAXI: NEUER FAHRGAST');
+  else if (ev?.type === 'pickup') banner('FAHRGAST EINGESTIEGEN');
+  else if (ev?.type === 'fail') banner('FAHRGAST VERLOREN');
+  else if (ev?.type === 'done') {
+    stats.earn(ev.pay + ev.tip);
+    banner(`FAHRT  +$${ev.pay}${ev.tip ? `  +$${ev.tip} TIPP` : ''}`);
+  }
+  const t = taxiJob.target;
+  taxiMarker.visible = !!t;
+  passenger.group.visible = taxiJob.phase === 'pickup';
+  if (!t) return;
+  taxiMarker.position.set(t.x, 0.2, t.z);
+  taxiMarker.scale.set(t.radius / 4, 1, t.radius / 4);
+  taxiMarker.children[1].rotation.y += dt * 1.4;
+  if (taxiJob.phase === 'pickup') { passenger.group.position.set(t.x + 3, 0, t.z); passenger.animate(0, dt); }
+  mapTargets.push({ x: t.x, z: t.z, color: '#ff9f1a' });
+  const d = Math.round(Math.hypot(t.x - px, t.z - pz));
+  missionEl.textContent = `Taxi: ${t.label} · ${d} m${taxiJob.phase === 'ride' ? ` · ${Math.ceil(taxiJob.timeLeft)} s` : ''}`;
+}
+
 /** Fahrzeugschäden aus Aufprällen, Rauch, Feuer und Explosionen. */
 function updateVehicleDamage(dt: number) {
   for (const v of vehicles) {
     if (v.lastImpact > 0) {
-      const dmg = impactDamage(v.lastImpact);
+      const dmg = impactDamage(v.lastImpact) * (v.spec.fragile ?? 1);
+      // Motorradfahrer spüren harte Stürze am eigenen Körper
+      if (v === driving && v.spec.kind === 'bike' && v.lastImpact > 10) stats.damage(Math.min(30, (v.lastImpact - 10) * 1.2), 1.0);
       v.lastImpact = 0; // verbraucht, sonst würden stehende Wracks jedes Bild erneut Schaden nehmen
       if (v.damage(dmg)) explode(v);
     }
@@ -617,6 +661,7 @@ function updateGameplay(dt: number) {
 
   updateStory(dt, px, pz);
   updateMissions(dt, px, pz);
+  updateTaxi(dt, px, pz);
   starsEl.innerHTML = '★'.repeat(wanted.stars) + `<span class="off">${'★'.repeat(5 - wanted.stars)}</span>`;
   storyEl.style.display = missionEl.style.display = interior ? 'none' : '';
   minimap.visible = !interior;
@@ -735,7 +780,7 @@ addEventListener('keydown', (e) => {
 });
 
 if (import.meta.env.DEV) {
-  (window as unknown as Record<string, unknown>).__game = { side, shop: { enter: enterShop, leave: leaveShop, state: () => ({ interior: !!interior, menu: shopMenu }) }, story, storyVehicles, info: () => ({ calls: renderer.info.render.calls, tris: renderer.info.render.triangles, geos: renderer.info.memory.geometries, tex: renderer.info.memory.textures }), particles, sfx, saveGame, radio, weather, missions, setTime: (t: number) => { timeOfDay = t; }, stats, wanted, police, player, vehicles, traffic, pedestrians, city, scene, renderer, step: update, getDriving: () => driving };
+  (window as unknown as Record<string, unknown>).__game = { taxiJob, side, shop: { enter: enterShop, leave: leaveShop, state: () => ({ interior: !!interior, menu: shopMenu }) }, story, storyVehicles, info: () => ({ calls: renderer.info.render.calls, tris: renderer.info.render.triangles, geos: renderer.info.memory.geometries, tex: renderer.info.memory.textures }), particles, sfx, saveGame, radio, weather, missions, setTime: (t: number) => { timeOfDay = t; }, stats, wanted, police, player, vehicles, traffic, pedestrians, city, scene, renderer, step: update, getDriving: () => driving };
 }
 
 // Leistungsanzeige (F3): FPS, Drawcalls, Dreiecke

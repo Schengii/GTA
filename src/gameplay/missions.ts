@@ -9,7 +9,7 @@ const cellOf = (v: number) => Math.round((v - ROAD_CENTER) / CELL);
 const dist = (a: { x: number; z: number }, b: { x: number; z: number }) => Math.hypot(a.x - b.x, a.z - b.z);
 
 /** Zufällige Kreuzung im Abstand von minCells..maxCells Zellen (Rastermaß) um einen Punkt. */
-function randomJunction(rand: () => number, x: number, z: number, minCells: number, maxCells: number) {
+export function randomJunction(rand: () => number, x: number, z: number, minCells: number, maxCells: number) {
   const r = minCells + rand() * (maxCells - minCells), a = rand() * Math.PI * 2;
   return intersectionCenter(cellOf(x) + Math.round(Math.cos(a) * r), cellOf(z) + Math.round(Math.sin(a) * r));
 }

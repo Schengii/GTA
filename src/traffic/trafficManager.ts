@@ -5,7 +5,9 @@ import { VEHICLE_SPECS, Vehicle, type VehicleSpec } from '../vehicles/vehicle';
 import { DIRS, ROAD_CENTER, TrafficAI, intersectionCenter, laneOffset, type Pt } from './trafficAI';
 
 const COLORS = [0x2f6fb5, 0x3c8d4f, 0xe2b93b, 0xcfcfcf, 0x222222, 0x8a4fb0, 0xc9302c, 0x6e7a85, 0xe07a2f];
-const SPECS: VehicleSpec[] = [VEHICLE_SPECS.sedan, VEHICLE_SPECS.sedan, VEHICLE_SPECS.sport, VEHICLE_SPECS.van];
+const S = VEHICLE_SPECS;
+/** Verkehrsmix (gewichtet durch Wiederholung): Taxis häufig, Busse und Motorräder selten. */
+const SPECS: VehicleSpec[] = [S.sedan, S.sedan, S.sedan, S.sport, S.van, S.taxi, S.taxi, S.taxi, S.bike, S.bus];
 const rand = (a: number, b: number) => a + Math.random() * (b - a);
 
 /** Verwaltet KI-Autos rund um den Spieler. `vehicles` ist die gemeinsame Fahrzeugliste des Spiels. */
@@ -48,9 +50,13 @@ export class TrafficManager {
       if (Math.hypot(x - px, z - pz) < 80) continue;
       if (this.vehicles.some((v) => Math.hypot(v.x - x, v.z - z) < 12)) continue;
 
-      const spec: VehicleSpec = { ...SPECS[Math.floor(Math.random() * SPECS.length)], color: COLORS[Math.floor(Math.random() * COLORS.length)] };
+      const base = SPECS[Math.floor(Math.random() * SPECS.length)];
+      const spec: VehicleSpec = base.fixedColor ? base : { ...base, color: COLORS[Math.floor(Math.random() * COLORS.length)] };
+      // Der Bus ist lang: mehr Platz beim Spawnen, gemächlicheres Tempo
+      if (spec.length > 6 && this.vehicles.some((o) => Math.hypot(o.x - x, o.z - z) < 20)) continue;
+      if (spec.kind === 'bus' && this.ais.filter((a) => a.vehicle.spec.kind === 'bus').length >= 2) continue; // höchstens zwei Busse
       const v = new Vehicle(spec, x, z, Math.atan2(d.dx, d.dz));
-      const ai = new TrafficAI(v, c, d);
+      const ai = new TrafficAI(v, c, d, spec.kind === 'bus' ? 9 + Math.random() * 2 : undefined);
       v.vx = d.dx * ai.cruise * 0.8;
       v.vz = d.dz * ai.cruise * 0.8;
       this.scene.add(v.group);

@@ -17,12 +17,23 @@ export interface VehicleSpec {
   cabinH: number;
   cabinZ: number;
   glass: boolean;
+  /** Sonderkarosserie: Motorrad mit Fahrer oder Linienbus. */
+  kind?: 'bike' | 'bus';
+  /** Dachschild (Taxi). */
+  roofSign?: boolean;
+  /** Faktor auf Aufprallschaden (Motorrad > 1, Bus < 1). */
+  fragile?: number;
+  /** Lackfarbe darf der Verkehr nicht zufällig überschreiben (Taxi, Bus). */
+  fixedColor?: boolean;
 }
 
 export const VEHICLE_SPECS = {
   sedan: { name: 'Limousine', maxSpeed: 38, accel: 12, brake: 24, steerMax: 0.55, grip: 6, length: 4.4, width: 1.85, color: 0x2f6fb5, bodyH: 0.55, cabinLen: 0.5, cabinH: 0.5, cabinZ: -0.05, glass: true },
   sport: { name: 'Sportwagen', maxSpeed: 55, accel: 20, brake: 30, steerMax: 0.5, grip: 7.5, length: 4.2, width: 1.9, color: 0xc9302c, bodyH: 0.45, cabinLen: 0.38, cabinH: 0.4, cabinZ: -0.08, glass: true },
   van: { name: 'Lieferwagen', maxSpeed: 28, accel: 7, brake: 18, steerMax: 0.5, grip: 5, length: 5.2, width: 2.1, color: 0xe3d9b8, bodyH: 0.6, cabinLen: 0.72, cabinH: 1.0, cabinZ: -0.12, glass: false },
+  taxi: { name: 'Taxi', maxSpeed: 40, accel: 13, brake: 24, steerMax: 0.55, grip: 6, length: 4.4, width: 1.85, color: 0xf2c200, bodyH: 0.55, cabinLen: 0.5, cabinH: 0.5, cabinZ: -0.05, glass: true, roofSign: true, fixedColor: true },
+  bike: { name: 'Motorrad', maxSpeed: 50, accel: 24, brake: 26, steerMax: 0.7, grip: 9, length: 2.2, width: 0.8, color: 0x1f6fd0, bodyH: 0.4, cabinLen: 0, cabinH: 0, cabinZ: 0, glass: false, kind: 'bike', fragile: 1.7 },
+  bus: { name: 'Linienbus', maxSpeed: 22, accel: 5, brake: 16, steerMax: 0.4, grip: 4.5, length: 10, width: 2.6, color: 0xc8312b, bodyH: 1.9, cabinLen: 0, cabinH: 0, cabinZ: 0, glass: false, kind: 'bus', fragile: 0.55, fixedColor: true },
 } satisfies Record<string, VehicleSpec>;
 
 /** Fahrbahnzustand: grip 1 = trocken, kleiner = nass (Regen). Wird von main.ts gesetzt. */
@@ -39,7 +50,8 @@ const headMat = new THREE.MeshBasicMaterial({ color: 0xfff3c0 });
 const tailMat = new THREE.MeshBasicMaterial({ color: 0xd01818 });
 const trimMat = new THREE.MeshLambertMaterial({ color: 0x23262b });
 const plateMat = new THREE.MeshLambertMaterial({ color: 0xf1f1ea });
-const hubMat = new THREE.MeshLambertMaterial({ color: 0xb9bec4 });
+const signMat = new THREE.MeshBasicMaterial({ color: 0xfff2a8 });
+const hubMat =new THREE.MeshLambertMaterial({ color: 0xb9bec4 });
 const hubGeo = new THREE.CylinderGeometry(0.19, 0.19, 0.04, 10).rotateZ(Math.PI / 2);
 
 function box(w: number, h: number, d: number, mat: THREE.Material, x: number, y: number, z: number, shadow = true) {
@@ -74,12 +86,90 @@ export class Vehicle {
   disposable = false;
   private frontPivots: THREE.Group[] = [];
   private spinners: THREE.Mesh[] = [];
+  /** Motorrad: Gruppe, die sich in Kurven in die Schräglage legt. */
+  private lean: THREE.Group | null = null;
 
   constructor(readonly spec: VehicleSpec, x: number, z: number, heading: number) {
     this.x = x; this.z = z; this.heading = heading;
     this.paint = spec.color;
-    const { length: L, width: W } = spec;
     const bodyMat = this.bodyMat = new THREE.MeshLambertMaterial({ color: spec.color });
+    if (spec.kind === 'bike') this.buildBike(spec, bodyMat);
+    else if (spec.kind === 'bus') this.buildBus(spec, bodyMat);
+    else this.buildCar(spec, bodyMat);
+    this.sync();
+  }
+
+  private addWheel(parent: THREE.Object3D, x: number, y: number, z: number, scale: number, steered: boolean, thin = 1) {
+    const pivot = new THREE.Group();
+    pivot.position.set(x, y, z);
+    const wheel = new THREE.Mesh(wheelGeo, wheelMat);
+    wheel.scale.set(thin, scale, scale);
+    wheel.castShadow = true;
+    pivot.add(wheel);
+    if (thin === 1) {
+      const hub = new THREE.Mesh(hubGeo, hubMat);
+      hub.position.x = Math.sign(x) * 0.14;
+      wheel.add(hub);
+    }
+    parent.add(pivot);
+    this.spinners.push(wheel);
+    if (steered) this.frontPivots.push(pivot);
+  }
+
+  private buildBike(spec: VehicleSpec, bodyMat: THREE.MeshLambertMaterial) {
+    const lean = this.lean = new THREE.Group();
+    this.group.add(lean);
+    const L = spec.length;
+    const skin = new THREE.MeshLambertMaterial({ color: 0xe0b48c });
+    const jacket = new THREE.MeshLambertMaterial({ color: 0xc23b22 });
+    const helmet = new THREE.MeshLambertMaterial({ color: 0xe8e8e8 });
+    lean.add(box(0.22, 0.28, L * 0.55, trimMat, 0, 0.55, 0));
+    lean.add(box(0.34, 0.26, 0.6, bodyMat, 0, 0.82, 0.25)); // Tank
+    lean.add(box(0.3, 0.12, 0.7, trimMat, 0, 0.82, -0.4)); // Sitz
+    lean.add(box(0.3, 0.1, 0.5, bodyMat, 0, 0.7, -0.95)); // Heck
+    lean.add(box(0.1, 0.4, 0.1, trimMat, 0, 0.7, L * 0.38, false)); // Gabel (statisch, Rad lenkt)
+    lean.add(box(0.7, 0.07, 0.07, trimMat, 0, 1.06, L * 0.3, false)); // Lenker
+    lean.add(box(0.2, 0.16, 0.08, headMat, 0, 0.92, L * 0.47, false));
+    lean.add(box(0.2, 0.1, 0.05, tailMat, 0, 0.82, -L * 0.5, false));
+    // Fahrer
+    lean.add(box(0.42, 0.62, 0.3, jacket, 0, 1.4, -0.35));
+    lean.add(box(0.28, 0.28, 0.28, helmet, 0, 1.92, -0.28));
+    lean.add(box(0.26, 0.1, 0.02, glassMat, 0, 1.94, -0.13, false));
+    for (const sx of [-1, 1]) {
+      lean.add(box(0.14, 0.5, 0.18, jacket, sx * 0.28, 1.3, -0.1)); // Arme
+      lean.add(box(0.12, 0.12, 0.3, skin, sx * 0.3, 1.1, 0.0, false));
+      lean.add(box(0.17, 0.6, 0.2, new THREE.MeshLambertMaterial({ color: 0x2b3a55 }), sx * 0.19, 0.85, -0.3)); // Beine
+    }
+    this.addWheel(lean, 0, WHEEL_R, L * 0.38, 1, true, 0.55);
+    this.addWheel(lean, 0, WHEEL_R, -L * 0.38, 1, false, 0.7);
+  }
+
+  private buildBus(spec: VehicleSpec, bodyMat: THREE.MeshLambertMaterial) {
+    const { length: L, width: W, bodyH: H } = spec;
+    const y0 = 0.45;
+    this.group.add(box(W, H, L, bodyMat, 0, y0 + H / 2, 0));
+    this.group.add(box(W * 1.01, 0.75, L * 0.86, glassMat, 0, y0 + H * 0.62, -0.1)); // Fensterband
+    this.group.add(box(W * 0.9, 0.85, 0.05, glassMat, 0, y0 + H * 0.6, L / 2 + 0.01, false)); // Frontscheibe
+    this.group.add(box(W * 1.02, 0.12, L * 1.0, trimMat, 0, y0 + 0.25, 0, false)); // Sockel
+    this.group.add(box(W * 0.9, 0.12, L * 0.96, plateMat, 0, y0 + H + 0.06, 0, false)); // Dach
+    this.group.add(box(1.4, 0.3, 0.06, new THREE.MeshBasicMaterial({ color: 0xffa02e }), 0, y0 + H - 0.2, L / 2 + 0.03, false)); // Zielanzeige
+    for (const sx of [-1, 1]) {
+      this.group.add(box(0.3, 0.2, 0.05, headMat, sx * W * 0.36, y0 + 0.5, L / 2, false));
+      this.group.add(box(0.3, 0.2, 0.05, tailMat, sx * W * 0.36, y0 + 0.5, -L / 2, false));
+      this.group.add(box(0.05, 1.3, 0.9, trimMat, sx * (W / 2 + 0.01), y0 + 0.75, L * 0.3, false)); // Tür
+      this.group.add(box(0.12, 0.1, 0.25, trimMat, sx * (W / 2 + 0.1), y0 + H * 0.55, L / 2 - 0.4, false)); // Spiegel
+    }
+    this.group.add(box(W * 1.02, 0.18, 0.14, trimMat, 0, 0.55, L / 2 + 0.02, false));
+    this.group.add(box(W * 1.02, 0.18, 0.14, trimMat, 0, 0.55, -L / 2 - 0.02, false));
+    for (const sx of [-1, 1]) {
+      this.addWheel(this.group, sx * (W / 2 - 0.1), 0.45, L * 0.34, 1.28, true);
+      this.addWheel(this.group, sx * (W / 2 - 0.1), 0.45, -L * 0.3, 1.28, false);
+      this.addWheel(this.group, sx * (W / 2 - 0.1), 0.45, -L * 0.4, 1.28, false);
+    }
+  }
+
+  private buildCar(spec: VehicleSpec, bodyMat: THREE.MeshLambertMaterial) {
+    const { length: L, width: W } = spec;
     const bodyY = 0.35 + spec.bodyH / 2;
     this.group.add(box(W, spec.bodyH, L, bodyMat, 0, bodyY, 0));
     const cabY = 0.35 + spec.bodyH + spec.cabinH / 2;
@@ -101,22 +191,13 @@ export class Vehicle {
     this.group.add(box(W * 0.45, 0.14, 0.05, trimMat, 0, bodyY + 0.08, L / 2 + 0.01, false));
     this.group.add(box(0.5, 0.12, 0.03, plateMat, 0, 0.5, L / 2 + 0.1, false));
     this.group.add(box(0.5, 0.12, 0.03, plateMat, 0, 0.5, -L / 2 - 0.1, false));
-    for (const sz of [1, -1]) {
-      for (const sx of [-1, 1]) {
-        const pivot = new THREE.Group();
-        pivot.position.set(sx * (W / 2 - 0.05), WHEEL_R, sz * L * 0.32);
-        const wheel = new THREE.Mesh(wheelGeo, wheelMat);
-        wheel.castShadow = true;
-        pivot.add(wheel);
-        const hub = new THREE.Mesh(hubGeo, hubMat);
-        hub.position.x = sx * 0.14;
-        wheel.add(hub);
-        this.group.add(pivot);
-        this.spinners.push(wheel);
-        if (sz === 1) this.frontPivots.push(pivot);
-      }
+    if (spec.roofSign) { // Taxi: Dachschild und schwarzer Zierstreifen
+      this.group.add(box(0.7, 0.16, 0.3, signMat, 0, cabY + spec.cabinH / 2 + 0.12, L * spec.cabinZ, false));
+      this.group.add(box(W * 1.01, 0.07, L * 0.9, trimMat, 0, bodyY + 0.02, 0, false));
     }
-    this.sync();
+    for (const sz of [1, -1]) {
+      for (const sx of [-1, 1]) this.addWheel(this.group, sx * (W / 2 - 0.05), WHEEL_R, sz * L * 0.32, 1, sz === 1);
+    }
   }
 
   get forwardSpeed() { return this.vx * Math.sin(this.heading) + this.vz * Math.cos(this.heading); }
@@ -222,6 +303,10 @@ export class Vehicle {
     this.group.rotation.y = this.heading;
     const steerVis = this.steer * this.spec.steerMax;
     for (const p of this.frontPivots) p.rotation.y = steerVis;
+    if (this.lean) { // Schräglage in Kurven, nur bei Fahrt
+      const target = -this.steer * Math.min(1, this.speed / 12) * 0.45;
+      this.lean.rotation.z += (target - this.lean.rotation.z) * (dt ? Math.min(1, dt * 8) : 1);
+    }
     const spin = (this.forwardSpeed * dt) / WHEEL_R;
     for (const w of this.spinners) w.rotation.x += spin;
   }
@@ -232,7 +317,9 @@ export function collideVehicles(a: Vehicle, b: Vehicle) {
   if (Math.hypot(a.x - b.x, a.z - b.z) > (a.spec.length + b.spec.length) / 2 + 1) return;
   const pts = (v: Vehicle) => {
     const s = Math.sin(v.heading), c = Math.cos(v.heading), o = v.spec.length * 0.25;
-    return [[v.x + s * o, v.z + c * o], [v.x - s * o, v.z - c * o]];
+    const p = [[v.x + s * o, v.z + c * o], [v.x - s * o, v.z - c * o]];
+    if (v.spec.length > 6) p.push([v.x, v.z], [v.x + s * o * 1.8, v.z + c * o * 1.8], [v.x - s * o * 1.8, v.z - c * o * 1.8]); // Bus: Mitte und Enden
+    return p;
   };
   const ra = a.spec.width * 0.55, rb = b.spec.width * 0.55;
   for (const [ax, az] of pts(a)) {
