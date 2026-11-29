@@ -97,6 +97,29 @@ export function fillWild(data: ChunkData, cx: number, cz: number) {
     }
   }
 
+  // Strand-Kioske (eigener Zufallsstrom, damit die übrige Wildnis unverändert bleibt)
+  const krng = makeRng(hashCoords(cx, cz, 998));
+  if (krng() < 0.4) {
+    for (let t = 0; t < 8; t++) {
+      const kx = x0 + 30 + krng() * (CHUNK_SIZE - 60), kz = z0 + 30 + krng() * (CHUNK_SIZE - 60), th = terrainHeight(kx, kz);
+      if (biomeWeights(kx, kz).sea <= 0.5 || th < SEA_LEVEL + 0.7 || th > 2.8) continue;
+      const kb = flat(kx, kz, 5);
+      if (kb === null) continue;
+      const wall = [0xf2e6c8, 0x7fc4d8, 0xf0b84a][Math.floor(krng() * 3)], awn = [0xd9453a, 0x2f80c8, 0x2fa56a][Math.floor(krng() * 3)];
+      data.buildings.push({ x: kx, z: kz, w: 4.4, d: 3.4, h: 2.7, color: wall, y: kb });
+      P(kx, kb + 2.7, kz, 5.2, 0.2, 4.2, 0x6a4f35); // Dach
+      P(kx, kb + 2.3, kz + 2.6, 5.0, 0.15, 1.8, awn); // Vordach
+      for (const dx of [-2.3, 2.3]) P(kx + dx, kb, kz + 3.3, 0.12, 2.3, 0.12, 0xdddddd);
+      P(kx, kb + 1.0, kz + 1.95, 3.6, 0.12, 0.7, 0x8a6a3c); // Theke
+      data.glows.push({ x: kx, y: kb + 2.0, z: kz + 1.75, w: 2.4, h: 0.5, d: 0.08, color: 0xfff0b0 }); // Schild
+      for (const [dx, dz] of [[-4, 5], [4.5, 6], [0.5, 8]]) { // Tische mit Schirm
+        P(kx + dx, kb, kz + dz, 0.8, 0.8, 0.8, 0xf2f2ee); P(kx + dx, kb + 0.8, kz + dz, 0.08, 1.7, 0.08, 0xdddddd); P(kx + dx, kb + 2.5, kz + dz, 2.4, 0.12, 2.4, awn);
+        data.colliders.push({ x: kx + dx, z: kz + dz, r: 0.5, h: 0.8, y: kb });
+      }
+      break;
+    }
+  }
+
   // Strommasten entlang der Landstraßen (Wüste und Hügel), alle 62 m
   const firstK = Math.ceil((x0 - ROAD_OFFSET) / WILD_ROAD_SPACING), lastK = Math.floor((x0 + CHUNK_SIZE - ROAD_OFFSET) / WILD_ROAD_SPACING);
   for (let k = firstK; k <= lastK; k++) {

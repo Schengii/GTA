@@ -1,7 +1,7 @@
 # Handoff – Eigenes GTA (Three.js + TypeScript, Vite)
 
 ## Ziel
-GTA-inspiriertes Open-World-Spiel im Browser, Low-Poly, Einzelspieler. Start `npm run dev`, Tests `npm test` (204 grün), Build `npm run build`. Repo: github.com/Schengii/GTA (main, lokal weit vor origin).
+GTA-inspiriertes Open-World-Spiel im Browser, Low-Poly, Einzelspieler. Start `npm run dev`, Tests `npm test` (206 grün), Build `npm run build`. Repo: github.com/Schengii/GTA (main, lokal weit vor origin).
 
 ## Erledigt
 - Basis: Stadt, Verkehr, Passanten, Wetter, Tag/Nacht, Radio, Story (7 Kapitel), Nebenaufträge, Läden mit Innenräumen, Kampf und Waffen.
@@ -9,6 +9,7 @@ GTA-inspiriertes Open-World-Spiel im Browser, Low-Poly, Einzelspieler. Start `np
 - Balance und Systeme: schwächere Polizei, 200 Leben, geringere Todesstrafe, Beute (33 %), Statistik, Schnellreise, Gebiets-Himmel.
 - Polizei: Streifenwagen stehlbar, leuchtendes Blaulicht, Landstraßen-Spawn, Straßensperren (ab 3 Sternen), Hubschrauber (ab 4, Beschuss bei 5, Rotorton).
 - Landstraßen-Verkehr (`traffic/countryTraffic.ts`): Pickups, SUVs usw. fahren geradeaus auf der Spur, bremsen für Fahrzeuge/Fußgänger, nur in Wildnis-Chunks (nicht im Browser von Hand getestet).
+- Wildtiere (`world/wildlife.ts`): Rehe (Hügel), Kojoten (Wüste), kreisende Möwen (Strand); fliehen vor Spieler und schnellen Fahrzeugen, überfahrene Tiere verschwinden. Strand-Kioske (`fillWild`, eigener Zufallsstrom 998) mit Theke, Vordach, Schild und Tischen. Im Browser geprüft (Auto, Kiosk, Möwen, Rehe).
 - Immobilien (`gameplay/home.ts`): Zuhause von Anfang an, Penthouse/Loft/Villa kaufbar, Miete (2 %/Spieltag), eigenes Lager je Immobilie, Respawn-Punkt, Kleiderschrank.
 
 ## Entscheidungen
@@ -21,7 +22,7 @@ GTA-inspiriertes Open-World-Spiel im Browser, Low-Poly, Einzelspieler. Start `np
 - Nicht von Hand getestet: Audio, Fahrgefühl am Hang, Balance (Polizeitempo, Strafen, Beute, Mieten, Hubschrauber).
 - Tunnelboden hat feine Linien zwischen den Abschnitten; Himmel je Gebiet nur dezent.
 - Bezirke ändern keine Läden/Möbel; Polizei folgt außerhalb der Stadt keinen Straßen.
-- Ideen: Deckung, Schießen aus dem Auto, Buslinien, Rapier-Physik, Strand-Kioske/Pier.
+- Ideen: Pier (braucht tragende Fläche in `groundHeight`), Deckung, Schießen aus dem Auto, Buslinien, Rapier-Physik, Pier.
 
 ## Nächster Schritt
-Spiel durchspielen und Balance nachjustieren (`src/npc/police.ts`, `src/npc/helicopter.ts`, `src/gameplay/home.ts`); danach Wildnis weiter beleben (Tiere, Strand-Kioske/Pier in `src/world/wild.ts`).
+Spiel durchspielen und Balance nachjustieren (`src/npc/police.ts`, `src/npc/helicopter.ts`, `src/gameplay/home.ts`); danach Wildnis weiter beleben (Pier, mehr Tierarten).
