@@ -15,7 +15,7 @@ import { TrafficManager } from './traffic/trafficManager';
 import { CountryTraffic } from './traffic/countryTraffic';
 import { Wildlife } from './world/wildlife';
 import { makeWaterMaterial, waterTime, wetUniform } from './render/materials';
-import { biomeAt, biomeSky, roadDistance, SEA_LEVEL, TUNNEL_X, TUNNEL_Z, WILD_ROAD_SPACING, ROAD_OFFSET, bridgeNear, riverCenter, terrainHeight, tunnelFloorAt } from './world/terrain';
+import { biomeAt, biomeSky, roadDistance, SEA_LEVEL, TUNNEL_X, TUNNEL_Z, WILD_ROAD_SPACING, ROAD_OFFSET, bridgeNear, riverCenter, PIER_X, PIER_Z, terrainHeight, tunnelFloorAt } from './world/terrain';
 import { signalState } from './traffic/signals';
 import { PlayerStats } from './gameplay/health';
 import { Wanted } from './gameplay/wanted';
@@ -1376,7 +1376,7 @@ const bigMap = new BigMap([
   { color: '#ff9d2e', label: 'Burger-Bude' }, { color: '#ff5a4a', label: 'Waffen & Schutz' }, { color: '#3fd0ff', label: 'Werkstatt' }, { color: '#ff6bd5', label: 'Autohaus' },
   { color: '#b06bff', label: 'Auftrag' }, { color: '#ffd21f', label: 'Mission' }, { color: '#ff9f1a', label: 'Taxi' }, { color: '#4cff8a', label: 'Deine Fahrzeuge' },
 ]);
-/** Schnellreise-Ziele (Pausenmenü): Stadt, Strand, Wüste, Hügel, Brücke, Tunnel. */
+/** Schnellreise-Ziele (Pausenmenü): Stadt, Strand, Wüste, Hügel, Brücke, Tunnel, Pier. */
 function TRAVEL_SPOTS() {
   let beachZ = 1400;
   for (let z = 900; z < 3000; z += 8) if (terrainHeight(ROAD_OFFSET, z) < 0.2) { beachZ = z - 40; break; }
@@ -1385,6 +1385,7 @@ function TRAVEL_SPOTS() {
     { name: 'Stadtmitte', x: START_X, z: START_Z, heading: 0 },
     ...home.properties.map((id) => { const d = propertyPos(id).door; return { name: PROPERTIES[id].name, x: d.x + 1.8, z: d.z, heading: Math.PI / 2 }; }),
     { name: 'Strand', x: ROAD_OFFSET + 12, z: beachZ, heading: 0 },
+    { name: 'Pier', x: PIER_X, z: PIER_Z - 14, heading: 0 },
     { name: 'Wüste', x: 2700, z: ROAD_OFFSET + 6, heading: Math.PI / 2 },
     { name: 'Hügelland', x: -2400, z: ROAD_OFFSET + 6, heading: -Math.PI / 2 },
     { name: 'Brücke über den Fluss', x: (br ? br.xc : riverCenter(zr)) - 60, z: zr + 3, heading: Math.PI / 2 },

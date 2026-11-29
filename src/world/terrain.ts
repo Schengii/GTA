@@ -121,6 +121,21 @@ export function bridgeDeckAt(x: number, z: number): Bridge | null {
   return b && Math.abs(x - b.xc) <= BRIDGE_HALF ? b : null;
 }
 
+// ---- Pier ----
+/** Holzsteg am Südstrand: beginnt an Land bei PIER_Z und führt nach Süden (+z) ins Meer hinaus. */
+export const PIER_X = 980;
+export const PIER_Z = 1310;
+export const PIER_LEN = 78;
+export const PIER_LAND = 8; // so weit liegt der Steg an Land
+export const PIER_HALF = 2.4; // halbe Breite
+export const PIER_DECK = 0.4;
+/** Höhe des Stegdecks, wenn der Punkt auf dem Steg liegt, sonst null. */
+export function pierDeckAt(x: number, z: number): number | null {
+  const dx = Math.abs(x - PIER_X), end = PIER_Z + PIER_LEN;
+  if (dx <= PIER_HALF && z >= PIER_Z - PIER_LAND && z <= end) return PIER_DECK;
+  return dx <= 5 && z > end && z <= end + 6 ? PIER_DECK : null; // Endplattform
+}
+
 // ---- Tunnel ----
 export const TUNNEL_X = ROAD_OFFSET; // Nord-Süd-Landstraße
 export const TUNNEL_Z = -3851;
@@ -183,6 +198,8 @@ export function terrainSurface(x: number, z: number, y = Infinity): number {
   const cands: number[] = [t];
   const br = bridgeDeckAt(x, z);
   if (br && br.deck > t) cands.push(br.deck);
+  const pd = pierDeckAt(x, z);
+  if (pd !== null && pd > t) cands.push(pd);
   const tf = tunnelFloorAt(x, z);
   if (tf !== null && y < tf + TUNNEL_HEIGHT + 0.5) return tf; // in der Röhre bleibt man auf der Fahrbahn, auf dem Berg darüber (y hoch) auf dem Gelände
   if (cands.length === 1) return t;

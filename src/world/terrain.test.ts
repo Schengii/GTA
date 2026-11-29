@@ -103,3 +103,15 @@ describe('Brücke und Tunnel', () => {
     }
   });
 });
+
+describe('Pier', () => {
+  it('Steg trägt über dem Wasser und ist an Land bündig', async () => {
+    const T = await import('./terrain');
+    const mid = T.PIER_Z + T.PIER_LEN - 5;
+    expect(T.terrainHeight(T.PIER_X, mid)).toBeLessThan(T.SEA_LEVEL);
+    expect(T.terrainSurface(T.PIER_X, mid, 2)).toBe(T.PIER_DECK);
+    expect(T.terrainSurface(T.PIER_X + 10, mid, 2)).toBeLessThan(T.SEA_LEVEL);
+    expect(T.terrainSurface(T.PIER_X, T.PIER_Z + T.PIER_LEN + 3, 2)).toBe(T.PIER_DECK);
+    expect(Math.abs(T.terrainHeight(T.PIER_X, T.PIER_Z - T.PIER_LAND) - T.PIER_DECK)).toBeLessThan(1);
+  });
+});

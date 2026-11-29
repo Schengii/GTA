@@ -1,6 +1,6 @@
 import { hashCoords, makeRng } from './rng';
 import { CHUNK_SIZE } from './dims';
-import { BRIDGE_DECK, BRIDGE_HALF, BRIDGE_WIDTH, SEA_LEVEL, TUNNEL_HALF, TUNNEL_HEIGHT, TUNNEL_INNER, TUNNEL_X, TUNNEL_Z, WILD_ROAD_SPACING, ROAD_OFFSET, biomeWeights, bridgeNear, fbm, roadDistance, terrainHeight, tunnelFloorAt } from './terrain';
+import { BRIDGE_DECK, BRIDGE_HALF, BRIDGE_WIDTH, SEA_LEVEL, TUNNEL_HALF, TUNNEL_HEIGHT, TUNNEL_INNER, TUNNEL_X, TUNNEL_Z, PIER_DECK, PIER_HALF, PIER_LAND, PIER_LEN, PIER_X, PIER_Z, WILD_ROAD_SPACING, ROAD_OFFSET, biomeWeights, bridgeNear, fbm, roadDistance, terrainHeight, tunnelFloorAt } from './terrain';
 import type { ChunkData } from './city';
 
 /**
@@ -150,6 +150,41 @@ export function fillWild(data: ChunkData, cx: number, cz: number) {
       if (bed > D - 1) continue;
       P(xc + t, bed - 0.6, zr, 1.8, D - bed, 7, 0x8c8f93);
       for (const dz of [-2.4, 0, 2.4]) data.colliders.push({ x: xc + t, z: zr + dz, r: 0.95, h: D - bed, y: bed - 0.6 });
+    }
+  }
+
+  // Pier: Holzsteg ins Meer (Planken, Pfähle, Geländer, Laternen, Bänke, Plattform am Ende)
+  if (PIER_X + PIER_HALF + 1 >= x0 && PIER_X - PIER_HALF - 1 < x0 + CHUNK_SIZE) {
+    const D = PIER_DECK, zA = PIER_Z - PIER_LAND, zE = PIER_Z + PIER_LEN, inZ = (z: number) => z >= z0 && z < z0 + CHUNK_SIZE;
+    for (let z = zA + 1; z < zE; z += 2) {
+      if (!inZ(z)) continue;
+      P(PIER_X, D - 0.25, z, PIER_HALF * 2, 0.25, 2, (Math.round(z / 2) % 2) ? 0x8a6a3c : 0x7e5f36);
+    }
+    for (let z = zA + 3; z < zE; z += 6) { // Pfähle und Querbalken
+      if (!inZ(z)) continue;
+      P(PIER_X, D - 0.55, z, PIER_HALF * 2 + 0.5, 0.3, 0.4, 0x5a4330);
+      for (const sg of [-1, 1]) {
+        const bed = terrainHeight(PIER_X + sg * (PIER_HALF - 0.2), z);
+        if (bed < D - 0.5) P(PIER_X + sg * (PIER_HALF - 0.2), bed - 0.3, z, 0.35, D - bed - 0.3, 0.35, 0x4a3828);
+      }
+    }
+    for (let z = zA + 0.5; z < zE; z += 1) { // Geländer (blockiert seitlich, Ende bleibt offen)
+      if (!inZ(z)) continue;
+      for (const sg of [-1, 1]) {
+        data.colliders.push({ x: PIER_X + sg * PIER_HALF, z, r: 0.5, h: 1.0, y: D });
+        if (Math.round(z * 2) % 4 === 1) P(PIER_X + sg * PIER_HALF, D, z, 0.12, 1.0, 0.12, 0xd8d0c0);
+      }
+    }
+    for (const sg of [-1, 1]) if (inZ(zA + 1)) P(PIER_X + sg * PIER_HALF, D + 0.95, (zA + zE) / 2, 0.1, 0.08, zE - zA, 0xd8d0c0); // Handlauf (ein Stück, nur im Startchunk)
+    for (let z = zA + 14; z < zE - 2; z += 16) { // Laternen
+      if (!inZ(z)) continue;
+      for (const sg of [-1, 1]) { P(PIER_X + sg * PIER_HALF, D, z, 0.14, 3.2, 0.14, 0x3a3a3e); data.glows.push({ x: PIER_X + sg * (PIER_HALF - 0.25), y: D + 3.1, z, w: 0.4, h: 0.3, d: 0.4, color: 0xfff0b8 }); }
+    }
+    const bz = PIER_Z + 30; // Bank
+    if (inZ(bz)) { P(PIER_X - 1.4, D, bz, 0.5, 0.5, 2.0, 0x8a6a3c); P(PIER_X - 1.65, D + 0.5, bz, 0.12, 0.6, 2.0, 0x8a6a3c); }
+    if (inZ(zE)) { // Endplattform mit Pollern
+      P(PIER_X, D - 0.25, zE + 3, 10, 0.25, 6, 0x7e5f36);
+      for (const [dx, dz] of [[-4.5, 5.5], [4.5, 5.5], [0, 5.8]]) { P(PIER_X + dx, D, zE + dz, 0.3, 0.5, 0.3, 0x3a3a3e); data.colliders.push({ x: PIER_X + dx, z: zE + dz, r: 0.4, h: 0.5, y: D }); }
     }
   }
 

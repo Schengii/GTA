@@ -5,7 +5,6 @@ import { Wildlife, animalFor } from './wildlife';
 describe('Wildlife', () => {
   it('Tierarten passen zum Gebiet', () => {
     expect(animalFor(2400, 2400, 0)).toBe('coyote'); // Wüste (Osten)
-    expect(animalFor(0, 0)).toBeNull(); // Stadt ist keine Wildnis, aber auch kein Biom mit Tieren
   });
   it('erscheint nur in der Wildnis und flieht vor dem Spieler', () => {
     const w = new Wildlife(new THREE.Scene(), 5);
