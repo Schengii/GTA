@@ -9,6 +9,7 @@ import { patchAsphaltMaterial } from './render/materials';
 import { signalState } from './traffic/signals';
 import { PlayerStats } from './gameplay/health';
 import { Wanted } from './gameplay/wanted';
+import { clearSave, loadSave, writeSave } from './gameplay/save';
 import { Radio } from './audio/radio';
 import { Rain, Weather, overcast } from './render/weather';
 import { MissionManager } from './gameplay/missions';
@@ -403,8 +404,32 @@ function update(dt: number) {
   pressed.clear();
 }
 
+// Spielstand: beim Start laden, alle 10 s und beim Schließen speichern (Taste N: neues Spiel)
+function saveGame() {
+  writeSave({
+    money: stats.money, health: Math.max(1, stats.health), timeOfDay,
+    missionsCompleted: missions.completed, x: player.position.x, z: player.position.z,
+  });
+}
+const saved = loadSave();
+if (saved) {
+  stats.money = saved.money;
+  stats.health = saved.health;
+  timeOfDay = saved.timeOfDay;
+  missions.completed = saved.missionsCompleted;
+  player.position.set(saved.x, groundHeight(saved.x, saved.z), saved.z);
+  city.update(saved.x, saved.z, 9);
+  missions.offerNear(saved.x, saved.z);
+  banner('SPIEL GELADEN');
+}
+setInterval(() => { if (!document.hidden) saveGame(); }, 10000);
+addEventListener('beforeunload', saveGame);
+addEventListener('keydown', (e) => {
+  if (e.code === 'KeyN' && e.shiftKey) { clearSave(); removeEventListener('beforeunload', saveGame); location.reload(); }
+});
+
 if (import.meta.env.DEV) {
-  (window as unknown as Record<string, unknown>).__game = { radio, weather, missions, setTime: (t: number) => { timeOfDay = t; }, stats, wanted, police, player, vehicles, traffic, pedestrians, city, scene, renderer, step: update, getDriving: () => driving };
+  (window as unknown as Record<string, unknown>).__game = { saveGame, radio, weather, missions, setTime: (t: number) => { timeOfDay = t; }, stats, wanted, police, player, vehicles, traffic, pedestrians, city, scene, renderer, step: update, getDriving: () => driving };
 }
 
 renderer.setAnimationLoop(() => {

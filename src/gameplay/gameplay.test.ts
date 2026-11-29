@@ -123,3 +123,19 @@ describe('Radio', () => {
     }
   });
 });
+
+import { parseSave, serializeSave } from './save';
+describe('Speichern', () => {
+  const ok = { money: 1234, health: 80, timeOfDay: 0.3, missionsCompleted: 2, x: 55, z: -20 };
+  it('Rundreise erhält die Daten', () => {
+    expect(parseSave(serializeSave(ok))).toEqual({ v: 1, ...ok });
+  });
+  it('verwirft ungültige Spielstände', () => {
+    expect(parseSave(null)).toBeNull();
+    expect(parseSave('kaputt')).toBeNull();
+    expect(parseSave(serializeSave({ ...ok, money: -5 }))).toBeNull();
+    expect(parseSave(serializeSave({ ...ok, health: 0 }))).toBeNull();
+    expect(parseSave(serializeSave({ ...ok, x: NaN }))).toBeNull();
+    expect(parseSave(JSON.stringify({ v: 2, ...ok }))).toBeNull();
+  });
+});

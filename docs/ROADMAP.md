@@ -6,5 +6,5 @@
 - [x] 4. NPCs und Verkehr (Fußgängergraph, KI-Autos mit Spurführung, Hook onHit)
 - [x] 5. Gameplay-Kern: Wanted-System (0–5 Sterne), Polizei-KI (Verfolgung, Festnahme), Pistole (G), Gesundheit, Geld
 - [x] 6. Missionen (Kurier, Rennen), Tag/Nacht (T), Wetter (R), Radio (Q, drei prozedurale Sender)
-- [ ] 7. Politur: Sound, Partikel, Speichern
+- [ ] 7. Politur: Sound, Partikel (Speichern erledigt: Autosave alle 10 s, Umschalt+N = neues Spiel)
 - [ ] 8. Ausbau: größere Karte, Interiors, Story
