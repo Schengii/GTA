@@ -20,3 +20,16 @@ describe('Streifenwagen in der Wildnis', () => {
     expect(copHeading(road + 30, z, road + 60, z + 20)).toBeCloseTo(Math.atan2(30, 20), 5);
   });
 });
+
+import { terrainSteer } from './police';
+describe('Geländeausweichen', () => {
+  it('weicht Wasser voraus seitlich aus, bleibt bei freier Strecke geradeaus', () => {
+    const water = (x: number, z: number, px: number) => px > x + 5; // Wand im Osten
+    const free = terrainSteer(0, 0, Math.PI / 2, 0, () => false);
+    expect(free.angle).toBe(Math.PI / 2);
+    const r = terrainSteer(0, 0, Math.PI / 2, 0, water);
+    expect(r.angle).not.toBe(Math.PI / 2);
+    expect(Math.abs(Math.sin(r.angle))).toBeLessThan(0.95); // nicht mehr direkt hinein
+    expect(Math.abs(r.side)).toBe(1);
+  });
+});

@@ -44,6 +44,8 @@ interface Cop {
   glowR: THREE.Sprite | null;
   glowB: THREE.Sprite | null;
   busted: number;
+  /** Ausweichseite im Gelände (±1, 0 = noch keine) */
+  side: number;
 }
 
 export interface Officer { human: Human; hp: number; stun?: number; meleeCd?: number; punchT?: number; x: number; z: number; state: 'run' | 'down'; downT: number; shootCd: number; side: number; node: [number, number]; /** Posten an einer Straßensperre: bleibt stehen, bis der Spieler nah kommt */ post?: boolean }
@@ -118,6 +120,18 @@ export function roadblockSpot(px: number, pz: number, vx: number, vz: number, ah
  * Fahrtrichtung eines Streifenwagens in der Wildnis: Solange der Spieler weit weg ist, auf die nächste Landstraße
  * einlenken und ihr in Richtung Spieler folgen; nah dran oder in der Stadt direkt auf den Spieler zu.
  */
+/** Unpassbar für Autos: Wasser oder steiler Hang zwischen (x, z) und dem Punkt. */
+export function terrainBlocked(x: number, z: number, px: number, pz: number): boolean {
+  const h0 = terrainHeight(x, z), h1 = terrainHeight(px, pz);
+  if (h1 < SEA_LEVEL + 0.3) return true;
+  return Math.abs(h1 - h0) / Math.max(1, Math.hypot(px - x, pz - z)) > 0.6;
+}
+
+/** Richtung mit Geländeausweichen: Voraus in 6 m und 14 m prüfen, bei Wasser/Steilhang seitlich ausweichen. */
+export function terrainSteer(x: number, z: number, desired: number, side: number, blocked = terrainBlocked) {
+  return pickHeading((px, pz) => blocked(x, z, x + (px - x) * 4, z + (pz - z) * 4), x, z, desired, side);
+}
+
 export function copHeading(x: number, z: number, tx: number, tz: number): number {
   const direct = Math.atan2(tx - x, tz - z), dist = Math.hypot(tx - x, tz - z);
   if (dist < 60 || isCityChunk(Math.floor(x / CHUNK_SIZE), Math.floor(z / CHUNK_SIZE))) return direct;
@@ -137,6 +151,8 @@ export function copHeading(x: number, z: number, tx: number, tz: number): number
 
 /** Zahl der Streifenwagen je Fahndungsstufe. */
 export const copsForStars = (stars: number) => (stars <= 0 ? 0 : Math.min(5, stars));
+
+const inCityAt = (x: number, z: number) => isCityChunk(Math.floor(x / CHUNK_SIZE), Math.floor(z / CHUNK_SIZE));
 
 export class PoliceManager {
   readonly cops: Cop[] = [];
@@ -300,7 +316,7 @@ export class PoliceManager {
     }
     this.scene.add(v.group);
     this.vehicles.push(v);
-    return { vehicle: v, reverseT: 0, stuckT: 0, glowR, glowB, busted: 0 };
+    return { vehicle: v, reverseT: 0, stuckT: 0, glowR, glowB, busted: 0, side: 0 };
   }
 
   private spawnCop(x: number, z: number, heading: number) {
@@ -391,7 +407,9 @@ export class PoliceManager {
 
       let throttle = 0, steer = 0;
       if (stars > 0) {
-        const delta = angleDelta(v.heading, copHeading(v.x, v.z, tx, tz));
+        let want = copHeading(v.x, v.z, tx, tz);
+        if (!inCityAt(v.x, v.z)) { const r = terrainSteer(v.x, v.z, want, c.side); c.side = r.angle === want ? 0 : r.side; want = r.angle; }
+        const delta = angleDelta(v.heading, want);
         if (c.reverseT > 0) {
           c.reverseT -= dt;
           throttle = -1;
