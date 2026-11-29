@@ -2,7 +2,7 @@ import * as THREE from 'three';
 import { CELL } from '../world/city';
 import type { ChunkManager } from '../world/chunkManager';
 import { VEHICLE_SPECS, Vehicle, type VehicleSpec } from '../vehicles/vehicle';
-import { DIRS, ROAD_CENTER, TrafficAI, intersectionCenter, laneOffset, type Pt } from './trafficAI';
+import { DIRS, ROAD_CENTER, TrafficAI, canApproach, intersectionCenter, laneOffset, type Pt } from './trafficAI';
 
 const COLORS = [0x2f6fb5, 0x3c8d4f, 0xe2b93b, 0xcfcfcf, 0x222222, 0x8a4fb0, 0xc9302c, 0x6e7a85, 0xe07a2f];
 const S = VEHICLE_SPECS;
@@ -58,6 +58,7 @@ export class TrafficManager {
       const gx = px + Math.cos(ang) * dist, gz = pz + Math.sin(ang) * dist;
       const c: Pt = intersectionCenter(Math.round((gx - ROAD_CENTER) / CELL), Math.round((gz - ROAD_CENTER) / CELL));
       const d = DIRS[Math.floor(Math.random() * 4)];
+      if (!canApproach(c, d)) continue;
       const o = laneOffset(d);
       // Weit genug vor der Kreuzung (>45 m), damit das Auto an einer roten Ampel noch anhalten kann,
       // aber nicht mehr in der Kreuzung davor (Abstand der Mitten ist 62 m, die Kreuzung ist 14 m breit)

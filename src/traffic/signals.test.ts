@@ -1,4 +1,4 @@
-import { describe, expect, it } from 'vitest';
+import { afterEach, describe, expect, it, vi } from 'vitest';
 import { CYCLE, signalState } from './signals';
 import { TrafficAI, intersectionCenter, laneOffset } from './trafficAI';
 import { VEHICLE_SPECS, Vehicle } from '../vehicles/vehicle';
@@ -29,12 +29,15 @@ describe('Ampelphasen', () => {
   });
 });
 
+afterEach(() => vi.restoreAllMocks());
+
 describe('KI an Ampeln', () => {
   const setup = () => {
     const c = intersectionCenter(0, 0);
     const d = { dx: 0, dz: 1 };
     const o = laneOffset(d);
     const v = new Vehicle(VEHICLE_SPECS.sedan, c.x + o.x, c.z - 100, 0);
+    vi.spyOn(Math, 'random').mockReturnValue(0.1); // immer geradeaus
     const ai = new TrafficAI(v, c, d, 14);
     return { c, v, ai };
   };
@@ -75,8 +78,8 @@ describe('Stadtobjekte', () => {
     }
   });
 
-  it('jede Kreuzung hat vier Ampelmasten', () => {
-    expect(generateChunk(2, 1).signals.length).toBe(4 * 16);
+  it('jede Hauptkreuzung hat vier Ampelmasten (Chunk 2,1: eine Kreuzung zweier Hauptstraßen)', () => {
+    expect(generateChunk(2, 1).signals.length).toBe(4);
   });
 
   it('Markisen ragen auf den Gehweg, nicht auf die Fahrbahn', () => {

@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest';
-import { segment, canLeave, canEnter, exitsFor, nodeKind, isMainLine, yieldsTo } from './network';
+import { segment, segmentFrom, canLeave, canEnter, exitsFor, nodeKind, isMainLine, yieldsTo } from './network';
 
 const N = 24;
 const key = (i: number, j: number) => `${i},${j}`;
@@ -84,5 +84,19 @@ describe('Straßennetz', () => {
     expect(yieldsTo(0, 1, 0, 1)).toBe(false);
     expect(yieldsTo(1, 0, 0, 1)).toBe(true);
     expect(yieldsTo(0, 0, 0, 1)).toBe(false);
+  });
+});
+
+import { chooseTurnNet } from '../traffic/trafficAI';
+describe('chooseTurnNet', () => {
+  it('wählt nur erlaubte Ausfahrten und nie eine Sackgasse oder gesperrte Straße', () => {
+    for (let i = -9; i < 9; i++) for (let j = -9; j < 9; j++) for (const [dx, dz] of DIRS) {
+      if (!canEnter(i, j, dx, dz)) continue;
+      for (const r of [0, 0.3, 0.7, 0.95]) {
+        const t = chooseTurnNet(i, j, { dx, dz }, r);
+        expect(canLeave(i, j, t.dx, t.dz)).toBe(true);
+        expect(segmentFrom(i, j, t.dx, t.dz).type).not.toBe('deadend');
+      }
+    }
   });
 });

@@ -2,6 +2,7 @@ import { BLOCK, CELL, ROAD } from '../world/city';
 import type { ChunkManager } from '../world/chunkManager';
 import type { Vehicle } from '../vehicles/vehicle';
 import { signalState } from './signals';
+import { canEnter, exitsFor, segmentFrom, nodeKind, yieldsTo } from '../world/network';
 
 export interface Pt { x: number; z: number }
 export interface Dir { dx: number; dz: number }
@@ -35,6 +36,26 @@ export function chooseTurn(d: Dir, r = Math.random()): Dir {
   return r < 0.8 ? left(d) : right(d);
 }
 
+/** Kreuzungsindex der Kreuzungsmitte c. */
+export const cellIndex = (c: Pt): [number, number] => [Math.round((c.x - ROAD_CENTER) / CELL), Math.round((c.z - ROAD_CENTER) / CELL)];
+
+/** Abbiegeentscheidung mit Straßennetz: nur erlaubte Ausfahrten (Einbahn, Sackgasse, gesperrt), geradeaus bevorzugt. */
+export function chooseTurnNet(i: number, j: number, d: Dir, r = Math.random()): Dir {
+  let exits = exitsFor(i, j, d.dx, d.dz).map(([dx, dz]) => ({ dx, dz }));
+  // In Sackgassen fährt der Verkehr nicht hinein (am Ende steht eine Absperrung)
+  const open = exits.filter((e) => segmentFrom(i, j, e.dx, e.dz).type !== 'deadend');
+  if (open.length) exits = open;
+  const straight = exits.find((e) => e.dx === d.dx && e.dz === d.dz);
+  const others = exits.filter((e) => e !== straight);
+  if (straight && (others.length === 0 || r < 0.6)) return straight;
+  const pool = others.length ? others : exits;
+  const k = straight ? (r - 0.6) / 0.4 : r;
+  return pool[Math.min(pool.length - 1, Math.floor(k * pool.length))];
+}
+
+/** Darf ein Fahrzeug an der Kreuzung c in Richtung d anfahren (Abschnitt davor ist befahrbar)? */
+export const canApproach = (c: Pt, d: Dir) => { const [i, j] = cellIndex(c); return canEnter(i, j, d.dx, d.dz); };
+
 const angleDelta = (from: number, to: number) => Math.atan2(Math.sin(to - from), Math.cos(to - from));
 const clamp = (v: number, a: number, b: number) => Math.max(a, Math.min(b, v));
 
@@ -67,7 +88,8 @@ export class TrafficAI {
   get dir(): Dir { return this.d; }
 
   private plan() {
-    this.d2 = chooseTurn(this.d);
+    const [ci, cj] = cellIndex(this.nextC);
+    this.d2 = chooseTurnNet(ci, cj, this.d);
     this.queue = planWaypoints(this.nextC, this.d, this.d2);
   }
 
@@ -100,8 +122,17 @@ export class TrafficAI {
     const turning = this.d2.dx !== this.d.dx || this.d2.dz !== this.d.dz;
     if (turning && Math.hypot(this.nextC.x - v.x, this.nextC.z - v.z) < 32) desired = Math.min(desired, 6.5);
 
+    // Vorfahrt achten: an Einmündungen ohne Ampel vor der Kreuzung langsam werden
+    if (!this.committed) {
+      const [ci, cj] = cellIndex(this.nextC);
+      if (yieldsTo(ci, cj, this.d.dx, this.d.dz)) {
+        const dC = (this.nextC.x - v.x) * this.d.dx + (this.nextC.z - v.z) * this.d.dz;
+        if (dC < 24 && dC > 8) desired = Math.min(desired, 5);
+      }
+    }
+
     // Ampel: vor der Haltelinie anhalten, wenn rot/gelb und Anhalten noch möglich ist
-    if (time !== undefined && !this.committed) {
+    if (time !== undefined && !this.committed && nodeKind(...cellIndex(this.nextC)) === 'signal') {
       const dC = (this.nextC.x - v.x) * this.d.dx + (this.nextC.z - v.z) * this.d.dz;
       if (dC < 8) {
         this.committed = true; // schon in der Kreuzung

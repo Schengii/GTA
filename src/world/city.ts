@@ -1,4 +1,5 @@
 import { hashCoords, makeRng } from './rng';
+import { nodeKind, segment, ROAD_WIDTH } from './network';
 
 /** Ein Block (bebaubare Fläche) ist BLOCK breit, dazwischen liegt eine Straße der Breite ROAD. */
 export const BLOCK = 48;
@@ -105,6 +106,7 @@ export function generateChunk(cx: number, cz: number): ChunkData {
       // Ampelmasten an der Kreuzung oberhalb/rechts dieses Blocks: rechts neben der Anfahrspur, vor der Kreuzung
       const cxc = bx + BLOCK + ROAD / 2, czc = bz + BLOCK + ROAD / 2;
       for (const [dx, dz] of DIRS4) {
+        if (nodeKind(i, j) !== 'signal') continue; // Ampeln nur an Kreuzungen zweier Hauptstraßen
         // Rechtsvektor der Fahrtrichtung: (-dz, dx)
         data.signals.push({ x: cxc - dx * 9.5 + -dz * 7.5, z: czc - dz * 9.5 + dx * 7.5, dx, dz });
       }
@@ -207,13 +209,18 @@ export function generateChunk(cx: number, cz: number): ChunkData {
     const roadZ = z0 + k * CELL + BLOCK + ROAD / 2;
     const roadX = x0 + k * CELL + BLOCK + ROAD / 2;
     for (let s = 0; s < CHUNK_SIZE; s += 6) {
-      if (mod(x0 + s + 1.5, CELL) < BLOCK - 2) data.dashes.push({ x: x0 + s + 1.5, z: roadZ, alongX: true });
-      if (mod(z0 + s + 1.5, CELL) < BLOCK - 2) data.dashes.push({ x: roadX, z: z0 + s + 1.5, alongX: false });
+      const xs = x0 + s + 1.5, zs = z0 + s + 1.5;
+      // Abschnitt unter diesem Strich: Block-Index entlang der Achse, Abschnitt p = Block - 1
+      const jl = cz * CHUNK_CELLS + k, il = cx * CHUNK_CELLS + k;
+      const segX = segment('x', jl, Math.floor(xs / CELL) - 1).type, segZ = segment('z', il, Math.floor(zs / CELL) - 1).type;
+      if (mod(xs, CELL) < BLOCK - 2 && (segX === 'main' || segX === 'side')) data.dashes.push({ x: xs, z: roadZ, alongX: true });
+      if (mod(zs, CELL) < BLOCK - 2 && (segZ === 'main' || segZ === 'side')) data.dashes.push({ x: roadX, z: zs, alongX: false });
     }
   }
   // Ein Teil der Werkstätten wird deterministisch zum Autohaus (ohne den Zufallsstrom zu verändern)
   for (const s of data.shops) if (s.kind === 'garage' && hashCoords(Math.round(s.x), Math.round(s.z)) % 2 === 0) s.kind = 'dealer';
   decorate(data, cx, cz);
+  decorateRoads(data, cx, cz);
   // Hindernisse aus bestehenden Listen ableiten
   for (const l of data.lamps) data.colliders.push({ x: l.x, z: l.z, r: 0.2, h: 6.2 });
   for (const s of data.signals) data.colliders.push({ x: s.x, z: s.z, r: 0.18, h: 4.6 });
@@ -293,6 +300,38 @@ function decorate(data: ChunkData, cx: number, cz: number) {
           put(t, 0.4, H, 0.5, 0.36, 1.0, 0xf2c200);
           col(t, 0.4, 0.28, 1.0);
         }
+      }
+    }
+  }
+}
+
+/** Straßentypen sichtbar machen: Randstreifen schmaler Straßen, Absperrungen bei Sackgassen und gesperrten Abschnitten. */
+function decorateRoads(data: ChunkData, cx: number, cz: number) {
+  for (let a = 0; a < CHUNK_CELLS; a++) {
+    for (let b = 0; b < CHUNK_CELLS; b++) {
+      const i = cx * CHUNK_CELLS + a, j = cz * CHUNK_CELLS + b;
+      const bx = i * CELL, bz = j * CELL;
+      // Abschnitt entlang x oberhalb des Blocks (i, j): Kreuzung (i-1, j) bis (i, j); Straßenmitte z = bz + BLOCK + ROAD/2
+      for (const axis of ['x', 'z'] as const) {
+        const seg = axis === 'x' ? segment('x', j, i - 1) : segment('z', i, j - 1);
+        if (seg.type === 'main') continue;
+        const t0 = axis === 'x' ? bx : bz; // Abschnitt reicht von t0 bis t0 + BLOCK
+        const c = (axis === 'x' ? bz : bx) + BLOCK + ROAD / 2;
+        const put = (t: number, off: number, along: number, across: number, h: number, color: number) =>
+          data.props.push(axis === 'x' ? { x: t0 + t, y: 0, z: c + off, w: along, h, d: across, color } : { x: c + off, y: 0, z: t0 + t, w: across, h, d: along, color });
+        const wall = (t: number) => { // rot-weiße Absperrung quer über die Fahrbahn
+          put(t, 0, 0.5, ROAD, 0.9, 0xd8d8d0);
+          put(t, 0, 0.55, ROAD, 0.25, 0xc4281c);
+          for (let k = -3; k <= 3; k++) {
+            const p = axis === 'x' ? { x: t0 + t, z: c + k * 2 } : { x: c + k * 2, z: t0 + t };
+            data.colliders.push({ x: p.x, z: p.z, r: 0.95, h: 0.9 });
+          }
+        };
+        if (seg.type === 'closed') { wall(1); wall(BLOCK - 1); continue; }
+        if (seg.type === 'deadend') wall(seg.dir === 1 ? BLOCK - 1 : 1);
+        // Randstreifen: schmale Straße wirkt enger (flach, nur Optik)
+        const strip = (ROAD - ROAD_WIDTH[seg.type]) / 2;
+        for (const sgn of [-1, 1]) put(BLOCK / 2, sgn * (ROAD / 2 - strip / 2), BLOCK - 2, strip, 0.04, 0x8d8b84);
       }
     }
   }
