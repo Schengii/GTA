@@ -1,5 +1,6 @@
 import * as THREE from 'three';
-import { CELL } from '../world/city';
+import { CELL, CHUNK_SIZE } from '../world/city';
+import { isCityChunk } from '../world/terrain';
 import type { ChunkManager } from '../world/chunkManager';
 import { VEHICLE_SPECS, Vehicle, type VehicleSpec } from '../vehicles/vehicle';
 import { DIRS, ROAD_CENTER, TrafficAI, canApproach, intersectionCenter, laneOffset, type Pt } from './trafficAI';
@@ -59,6 +60,7 @@ export class TrafficManager {
       const c: Pt = intersectionCenter(Math.round((gx - ROAD_CENTER) / CELL), Math.round((gz - ROAD_CENTER) / CELL));
       const d = DIRS[Math.floor(Math.random() * 4)];
       if (!canApproach(c, d)) continue;
+      if (!isCityChunk(Math.floor(c.x / CHUNK_SIZE), Math.floor(c.z / CHUNK_SIZE))) continue;
       const o = laneOffset(d);
       // Weit genug vor der Kreuzung (>45 m), damit das Auto an einer roten Ampel noch anhalten kann,
       // aber nicht mehr in der Kreuzung davor (Abstand der Mitten ist 62 m, die Kreuzung ist 14 m breit)
@@ -90,7 +92,7 @@ export class TrafficManager {
       if (v.wrecked) { this.release(v); continue; } // Wracks rollen aus
       this.updateBusStop(ai, world);
       ai.step(dt, world, this.vehicles, peds, this.time);
-      if (ai.stuck || Math.hypot(v.x - px, v.z - pz) > 270) this.remove(ai);
+      if (ai.stuck || Math.hypot(v.x - px, v.z - pz) > 270 || !isCityChunk(Math.floor(v.x / CHUNK_SIZE), Math.floor(v.z / CHUNK_SIZE))) this.remove(ai);
     }
     this.spawnTimer -= dt;
     if (this.spawnTimer <= 0 && this.ais.length < this.target) {

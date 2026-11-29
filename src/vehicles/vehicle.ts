@@ -1,5 +1,6 @@
 import * as THREE from 'three';
-import { groundHeight } from '../world/city';
+import { CHUNK_SIZE, groundHeight } from '../world/city';
+import { isCityChunk } from '../world/terrain';
 import type { ChunkManager } from '../world/chunkManager';
 
 export interface VehicleSpec {
@@ -357,9 +358,22 @@ export class Vehicle {
 
   /** Mesh an Zustand anpassen. */
   sync(dt = 0) {
-    const gy = groundHeight(this.x, this.z);
-    this.group.position.set(this.x, THREE.MathUtils.lerp(this.group.position.y, gy, dt ? Math.min(1, dt * 15) : 1), this.z);
+    const k = dt ? Math.min(1, dt * 15) : 1;
+    let gy = groundHeight(this.x, this.z), pitch = 0, roll = 0;
+    if (!isCityChunk(Math.floor(this.x / CHUNK_SIZE), Math.floor(this.z / CHUNK_SIZE))) {
+      // Gelände: Neigung aus den Höhen unter Front/Heck und beiden Seiten
+      const s = Math.sin(this.heading), c = Math.cos(this.heading), L = this.spec.length / 2, Wd = this.spec.width / 2;
+      const hf = groundHeight(this.x + s * L, this.z + c * L), hb = groundHeight(this.x - s * L, this.z - c * L);
+      const hr = groundHeight(this.x + c * Wd, this.z - s * Wd), hl = groundHeight(this.x - c * Wd, this.z + s * Wd);
+      gy = (hf + hb + hr + hl) / 4;
+      pitch = -Math.atan2(hf - hb, this.spec.length);
+      roll = Math.atan2(hr - hl, this.spec.width);
+    }
+    this.group.rotation.order = 'YXZ';
+    this.group.position.set(this.x, THREE.MathUtils.lerp(this.group.position.y, gy, k), this.z);
     this.group.rotation.y = this.heading;
+    this.group.rotation.x += (pitch - this.group.rotation.x) * k;
+    this.group.rotation.z += (roll - this.group.rotation.z) * k;
     const steerVis = this.steer * this.spec.steerMax;
     for (const p of this.frontPivots) p.rotation.y = steerVis;
     if (this.lean) { // Schräglage in Kurven, nur bei Fahrt

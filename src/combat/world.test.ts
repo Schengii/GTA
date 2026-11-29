@@ -14,7 +14,7 @@ function loadedWorld() {
 
 describe('Hindernisse (Kollider)', () => {
   it('jeder Chunk hat Masten, Stämme und Möbel mit sinnvollen Maßen', () => {
-    for (const [cx, cz] of [[0, 0], [2, -3], [-4, 1]]) {
+    for (const [cx, cz] of [[0, 0], [1, -2], [-2, 1]]) {
       const c = generateChunk(cx, cz);
       expect(c.colliders.length).toBeGreaterThan(40);
       for (const o of c.colliders) {

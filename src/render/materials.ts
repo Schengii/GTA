@@ -140,3 +140,50 @@ export function patchGrassMaterial(mat: THREE.MeshLambertMaterial) {
     }
   `);
 }
+
+/** Gelände: Landstraßen (alle 372 m, Linien des Stadtrasters) als Asphalt mit Randlinien und gestrichelter Mitte. aRoad = 0 blendet sie aus (Tunnel). */
+export function patchTerrainMaterial(mat: THREE.MeshLambertMaterial) {
+  const base = patch(mat, 'gta-terrain', /* glsl */ `
+    {
+      float rx = abs(mod(vWPos.x - 55.0 + 186.0, 372.0) - 186.0);
+      float rz = abs(mod(vWPos.z - 55.0 + 186.0, 372.0) - 186.0);
+      float d = min(rx, rz);
+      float onRoad = (1.0 - smoothstep(4.3, 4.9, d)) * step(-0.7, vWPos.y) * vRoad;
+      float along = rx < rz ? vWPos.z : vWPos.x;
+      float dash = step(0.5, fract(along / 9.0));
+      float center = (1.0 - smoothstep(0.12, 0.2, d)) * dash;
+      float edge = smoothstep(3.6, 3.7, d) - smoothstep(3.95, 4.05, d);
+      vec3 road = vec3(0.23, 0.24, 0.26) + vec3(0.85, 0.8, 0.5) * center * 0.9 + vec3(0.8) * edge * 0.6;
+      diffuseColor.rgb = mix(diffuseColor.rgb, road, onRoad);
+    }
+  `);
+  const prev = base.onBeforeCompile;
+  base.onBeforeCompile = (shader, renderer) => {
+    shader.vertexShader = shader.vertexShader
+      .replace('#include <common>', '#include <common>\nattribute float aRoad;\nvarying float vRoad;')
+      .replace('#include <begin_vertex>', '#include <begin_vertex>\nvRoad = aRoad;');
+    prev.call(base, shader, renderer);
+    shader.fragmentShader = shader.fragmentShader.replace('varying vec3 vWN;', 'varying vec3 vWN;\nvarying float vRoad;');
+  };
+  return base;
+}
+
+/** Wasser: leicht durchsichtig, mit sanft wandernden Helligkeitswellen. */
+export const waterTime = { value: 0 };
+export function makeWaterMaterial() {
+  const m = new THREE.MeshLambertMaterial({ color: 0x2a78a0, transparent: true, opacity: 0.78, depthWrite: false });
+  m.onBeforeCompile = (shader) => {
+    shader.uniforms.uTime = waterTime;
+    shader.uniforms.uNight = nightUniform;
+    shader.vertexShader = shader.vertexShader
+      .replace('#include <common>', '#include <common>\nvarying vec3 vWP;')
+      .replace('#include <project_vertex>', '#include <project_vertex>\nvWP = (modelMatrix * vec4(transformed, 1.0)).xyz;');
+    shader.fragmentShader = shader.fragmentShader
+      .replace('#include <common>', '#include <common>\nvarying vec3 vWP;\nuniform float uTime;\nuniform float uNight;')
+      .replace('#include <color_fragment>', `#include <color_fragment>
+        float wv = sin(vWP.x * 0.21 + uTime * 0.9) * sin(vWP.z * 0.17 - uTime * 0.7) + 0.5 * sin((vWP.x + vWP.z) * 0.6 + uTime * 1.7);
+        diffuseColor.rgb += vec3(0.05, 0.07, 0.08) * wv;`);
+  };
+  m.customProgramCacheKey = () => 'gta-water';
+  return m;
+}

@@ -2,26 +2,28 @@ import { hashCoords, makeRng } from './rng';
 import { nodeKind, segment, ROAD_WIDTH } from './network';
 import { districtAt, streetName, type District } from './names';
 import type { Label } from '../render/labels';
+import { isCityChunk, terrainHeight } from './terrain';
+import { fillWild } from './wild';
 
 /** Ein Block (bebaubare Fläche) ist BLOCK breit, dazwischen liegt eine Straße der Breite ROAD. */
-export const BLOCK = 48;
-export const ROAD = 14;
-export const CELL = BLOCK + ROAD;
-export const CHUNK_CELLS = 4;
-export const CHUNK_SIZE = CELL * CHUNK_CELLS;
+import { BLOCK, ROAD, CELL, CHUNK_CELLS, CHUNK_SIZE } from './dims';
+export { BLOCK, ROAD, CELL, CHUNK_CELLS, CHUNK_SIZE };
 export const SIDEWALK_H = 0.25;
 
-export interface Box { x: number; z: number; w: number; d: number; h: number; color: number }
+/** y = Unterkante (fehlt in der Stadt: Gehwegniveau). */
+export interface Box { x: number; z: number; w: number; d: number; h: number; color: number; y?: number }
 export interface BlockInfo { x: number; z: number; park: boolean }
 export interface ChunkData {
   cx: number; cz: number;
+  /** 'wild' = Gelände mit Landstraßen statt Stadtraster. */
+  kind: 'city' | 'wild';
   buildings: Box[];
   /** Oberstufen von Hochhäusern (Rücksprung); y = Unterkante. Keine eigene Kollision nötig (liegt im Grundriss). */
   towers: (Box & { y: number })[];
   blocks: BlockInfo[];
   lamps: { x: number; z: number }[];
   /** kind 0 = Nadelbaum, 1 = Laubbaum */
-  trees: { x: number; z: number; s: number; kind: 0 | 1 }[];
+  trees: { x: number; z: number; s: number; kind: 0 | 1; y?: number }[];
   dashes: { x: number; z: number; alongX: boolean }[];
   /** Dachaufbauten (Klimaanlagen, Treppenhäuser); y = Unterkante. */
   roofs: { x: number; z: number; w: number; d: number; h: number; y: number }[];
@@ -49,7 +51,8 @@ export interface ChunkData {
   labels: Label[];
 }
 
-export interface Collider { x: number; z: number; r: number; h: number }
+/** y = Unterkante (fehlt in der Stadt: Gehwegniveau). */
+export interface Collider { x: number; z: number; r: number; h: number; y?: number }
 
 export interface Prop { x: number; y: number; z: number; w: number; h: number; d: number; color: number }
 
@@ -77,6 +80,7 @@ export function isOnBlock(x: number, z: number): boolean {
 }
 
 export function groundHeight(x: number, z: number): number {
+  if (!isCityChunk(Math.floor(x / CHUNK_SIZE), Math.floor(z / CHUNK_SIZE))) return terrainHeight(x, z);
   return isOnBlock(x, z) ? SIDEWALK_H : 0;
 }
 
@@ -137,9 +141,10 @@ function addConstructionSite(data: ChunkData, cx: number, cz: number, size: numb
 
 export function generateChunk(cx: number, cz: number): ChunkData {
   const data: ChunkData = {
-    cx, cz, buildings: [], towers: [], blocks: [], lamps: [], trees: [], dashes: [], roofs: [],
+    cx, cz, kind: 'city', buildings: [], towers: [], blocks: [], lamps: [], trees: [], dashes: [], roofs: [],
     crosswalks: [], awnings: [], signals: [], trims: [], gables: [], antennas: [], shops: [], props: [], busStops: [], colliders: [], labels: [],
   };
+  if (!isCityChunk(cx, cz)) { data.kind = 'wild'; fillWild(data, cx, cz); return data; }
   const rng = makeRng(hashCoords(cx, cz));
   // Eigener Zufallsstrom für Zierrat: ändert die bestehende Stadtanordnung nicht
   const drng = makeRng(hashCoords(cx + 7919, cz - 104729));

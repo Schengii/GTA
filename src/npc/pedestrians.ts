@@ -1,5 +1,6 @@
 import * as THREE from 'three';
-import { CELL, groundHeight } from '../world/city';
+import { CELL, CHUNK_SIZE, groundHeight } from '../world/city';
+import { isCityChunk } from '../world/terrain';
 import type { Vehicle } from '../vehicles/vehicle';
 import { createHuman, randomLook, type Human } from './human';
 import type { ChunkManager } from '../world/chunkManager';
@@ -145,7 +146,7 @@ export class PedestrianManager {
   update(dt: number, px: number, pz: number, vehicles: Vehicle[], time = Infinity, world: ChunkManager | null = null) {
     for (let i = this.peds.length - 1; i >= 0; i--) {
       const p = this.peds[i];
-      if (Math.hypot(p.x - px, p.z - pz) > 160) { this.remove(i); continue; }
+      if (Math.hypot(p.x - px, p.z - pz) > 160 || !isCityChunk(Math.floor(p.x / CHUNK_SIZE), Math.floor(p.z / CHUNK_SIZE))) { this.remove(i); continue; }
 
       if (p.state === 'down') {
         p.downT += dt;

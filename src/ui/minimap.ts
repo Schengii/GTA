@@ -1,6 +1,8 @@
 import { CELL, ROAD } from '../world/city';
 import { ROAD_CENTER } from '../traffic/trafficAI';
 import { streetName } from '../world/names';
+import { SEA_LEVEL, isCityChunk, mapColorAt, roadDistance, terrainHeight } from '../world/terrain';
+import { CHUNK_SIZE } from '../world/dims';
 import { segment, ROAD_WIDTH, type SegType } from '../world/network';
 
 export interface MapDot { x: number; z: number; color: string; r?: number; label?: string }
@@ -21,6 +23,26 @@ export function roadLines(from: number, to: number): number[] {
   return out;
 }
 
+const tileCache = new Map<string, string>();
+/** Gelände außerhalb der Stadt (Wasser, Sand, Gras) als Kacheln; Farben werden gemerkt. Landstraßen als graue Streifen. */
+export function drawTerrainTiles(ctx: CanvasRenderingContext2D, x0: number, x1: number, z0: number, z1: number, cell: number) {
+  if (tileCache.size > 30000) tileCache.clear();
+  const i0 = Math.floor(x0 / cell), i1 = Math.floor(x1 / cell), j0 = Math.floor(z0 / cell), j1 = Math.floor(z1 / cell);
+  for (let j = j0; j <= j1; j++) for (let i = i0; i <= i1; i++) {
+    const x = (i + 0.5) * cell, z = (j + 0.5) * cell;
+    if (isCityChunk(Math.floor(x / CHUNK_SIZE), Math.floor(z / CHUNK_SIZE))) continue;
+    const key = `${cell}:${i},${j}`;
+    let c = tileCache.get(key);
+    if (c === undefined) {
+      const road = roadDistance(x, z) < cell * 0.5 && terrainHeight(x, z) > SEA_LEVEL;
+      c = road ? '#6b6e73' : mapColorAt(x, z);
+      tileCache.set(key, c);
+    }
+    ctx.fillStyle = c;
+    ctx.fillRect(i * cell, j * cell, cell + 0.6, cell + 0.6);
+  }
+}
+
 export interface RoadSeg { type: SegType; dir: 1 | -1; axis: 'x' | 'z'; x1: number; z1: number; x2: number; z2: number }
 
 /** Straßenabschnitte (Mitte zu Mitte benachbarter Kreuzungen) im Rechteck, mit Typ aus dem Straßennetz. */
@@ -31,8 +53,9 @@ export function roadSegments(x0: number, x1: number, z0: number, z1: number): Ro
   for (let j = j0; j <= j1; j++) for (let i = i0; i <= i1; i++) {
     const cx = ROAD_CENTER + i * CELL, cz = ROAD_CENTER + j * CELL;
     const sx = segment('x', j, i), sz = segment('z', i, j);
-    out.push({ ...sx, axis: 'x', x1: cx, z1: cz, x2: cx + CELL, z2: cz });
-    out.push({ ...sz, axis: 'z', x1: cx, z1: cz, x2: cx, z2: cz + CELL });
+    const inCity = (x: number, z: number) => isCityChunk(Math.floor(x / CHUNK_SIZE), Math.floor(z / CHUNK_SIZE));
+    if (inCity(cx + CELL / 2, cz)) out.push({ ...sx, axis: 'x', x1: cx, z1: cz, x2: cx + CELL, z2: cz });
+    if (inCity(cx, cz + CELL / 2)) out.push({ ...sz, axis: 'z', x1: cx, z1: cz, x2: cx, z2: cz + CELL });
   }
   return out;
 }
@@ -101,6 +124,7 @@ export class Minimap {
     // Welt-Transform: Spieler im Zentrum, Blickrichtung nach oben
     ctx.translate(c, c); ctx.rotate(f.yaw); ctx.scale(k, k); ctx.translate(-f.px, -f.pz);
     const ext = range * 1.5;
+    drawTerrainTiles(ctx, f.px - ext, f.px + ext, f.pz - ext, f.pz + ext, 16);
     drawRoads(ctx, roadSegments(f.px - ext, f.px + ext, f.pz - ext, f.pz + ext), 0, true);
 
     const dot = (d: MapDot, rr: number) => { ctx.fillStyle = d.color; ctx.beginPath(); ctx.arc(d.x, d.z, (d.r ?? rr) / k, 0, Math.PI * 2); ctx.fill(); };
@@ -210,6 +234,7 @@ export class BigMap {
     // Straßen nach Typ (Weltkoordinaten, Norden oben)
     ctx.save();
     ctx.translate(c, c); ctx.scale(k, k); ctx.translate(-f.px, -f.pz);
+    drawTerrainTiles(ctx, f.px - range, f.px + range, f.pz - range, f.pz + range, range > 450 ? 48 : range > 200 ? 24 : 12);
     drawRoads(ctx, roadSegments(f.px - range - ROAD, f.px + range + ROAD, f.pz - range - ROAD, f.pz + range + ROAD), 2.5 / k, ROAD * k > 6);
     ctx.restore();
     // Straßennamen der Hauptstraßen am Kartenrand

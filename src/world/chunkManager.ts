@@ -1,7 +1,8 @@
 import * as THREE from 'three';
 import { BLOCK, CHUNK_SIZE, SIDEWALK_H, generateChunk, type Box, type ChunkData, type Collider } from './city';
 import { rayAabb, rayCylinder, type Ray } from '../combat/hitbox';
-import { patchBuildingMaterial, patchGrassMaterial, patchSidewalkMaterial } from '../render/materials';
+import { patchAsphaltMaterial, patchBuildingMaterial, patchGrassMaterial, patchSidewalkMaterial, patchTerrainMaterial } from '../render/materials';
+import { isCityChunk, terrainColor, terrainHeight } from './terrain';
 import type { Axis, Light } from '../traffic/signals';
 import { buildLabelMeshes } from '../render/labels';
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
@@ -34,6 +35,8 @@ const gableGeo = (() => {
 
 const buildingMat = patchBuildingMaterial(new THREE.MeshLambertMaterial());
 const sidewalkMat = patchSidewalkMaterial(new THREE.MeshLambertMaterial({ color: 0xa4a49f }));
+const asphaltMat = patchAsphaltMaterial(new THREE.MeshLambertMaterial({ color: 0x3a3d42 }));
+const terrainMat = patchTerrainMaterial(new THREE.MeshLambertMaterial({ vertexColors: true }));
 const parkMat = patchGrassMaterial(new THREE.MeshLambertMaterial({ color: 0x5b8f4e }));
 const roofMat = new THREE.MeshLambertMaterial({ color: 0x6f747a });
 const dashMat = new THREE.MeshBasicMaterial({ color: 0xe8e2b0 });
@@ -62,6 +65,8 @@ interface LoadedChunk {
   group: THREE.Group;
   boxes: Box[];
   meshes: THREE.InstancedMesh[];
+  /** Gelände- und Bodenflächen (eigene Geometrie, wird beim Entladen freigegeben). */
+  extras: THREE.Mesh[];
   lens: THREE.InstancedMesh;
   lensAxes: Axis[];
   shops: ChunkData['shops'];
@@ -77,8 +82,55 @@ function instanced(geo: THREE.BufferGeometry, mat: THREE.Material, count: number
   return m;
 }
 
+const TERRAIN_N = 32;
+
+/** Geländenetz eines Wildnis-Chunks: Höhen und Normalen aus der Höhenfunktion (nahtlos zu Nachbarn), Vertexfarben nach Gebiet. */
+function buildTerrainMesh(cx: number, cz: number): THREE.Mesh {
+  const N = TERRAIN_N, step = CHUNK_SIZE / N, x0 = cx * CHUNK_SIZE, z0 = cz * CHUNK_SIZE;
+  const W = N + 3; // Höhenraster mit je einem Rand für Normalen
+  const hs = new Float32Array(W * W);
+  for (let j = 0; j < W; j++) for (let i = 0; i < W; i++) hs[j * W + i] = terrainHeight(x0 + (i - 1) * step, z0 + (j - 1) * step);
+  const H = (i: number, j: number) => hs[(j + 1) * W + (i + 1)];
+  const V = (N + 1) * (N + 1);
+  const pos = new Float32Array(V * 3), nor = new Float32Array(V * 3), colr = new Float32Array(V * 3), road = new Float32Array(V).fill(1);
+  for (let j = 0; j <= N; j++) for (let i = 0; i <= N; i++) {
+    const k = j * (N + 1) + i, x = x0 + i * step, z = z0 + j * step, h = H(i, j);
+    const dx = (H(i + 1, j) - H(i - 1, j)) / (2 * step), dz = (H(i, j + 1) - H(i, j - 1)) / (2 * step);
+    const inv = 1 / Math.hypot(dx, 1, dz);
+    pos.set([x, h, z], k * 3); nor.set([-dx * inv, inv, -dz * inv], k * 3);
+    colr.set(terrainColor(x, z, h, Math.hypot(dx, dz)), k * 3);
+  }
+  const idx = new Uint32Array(N * N * 6);
+  let t = 0;
+  for (let j = 0; j < N; j++) for (let i = 0; i < N; i++) {
+    const a = j * (N + 1) + i, b = a + 1, c = a + N + 1, d = c + 1;
+    idx.set([a, c, b, b, c, d], t); t += 6;
+  }
+  const g = new THREE.BufferGeometry();
+  g.setAttribute('position', new THREE.BufferAttribute(pos, 3));
+  g.setAttribute('normal', new THREE.BufferAttribute(nor, 3));
+  g.setAttribute('color', new THREE.BufferAttribute(colr, 3));
+  g.setAttribute('aRoad', new THREE.BufferAttribute(road, 1));
+  g.setIndex(new THREE.BufferAttribute(idx, 1));
+  g.computeBoundingSphere(); g.computeBoundingBox();
+  const m = new THREE.Mesh(g, terrainMat);
+  m.receiveShadow = true;
+  return m;
+}
+
 function buildChunk(data: ChunkData): LoadedChunk {
   const group = new THREE.Group();
+  const extras: THREE.Mesh[] = [];
+  if (data.kind === 'wild') {
+    const tm = buildTerrainMesh(data.cx, data.cz);
+    extras.push(tm); group.add(tm);
+  } else { // Asphalt unter der Stadt
+    const gm = new THREE.Mesh(new THREE.PlaneGeometry(CHUNK_SIZE, CHUNK_SIZE), asphaltMat);
+    gm.rotation.x = -Math.PI / 2;
+    gm.position.set(data.cx * CHUNK_SIZE + CHUNK_SIZE / 2, 0, data.cz * CHUNK_SIZE + CHUNK_SIZE / 2);
+    gm.receiveShadow = true;
+    extras.push(gm); group.add(gm);
+  }
   const meshes: THREE.InstancedMesh[] = [];
   const mtx = new THREE.Matrix4();
   const q = new THREE.Quaternion();
@@ -88,7 +140,7 @@ function buildChunk(data: ChunkData): LoadedChunk {
   // Gebäude und Stufentürme (gleiches Material, gemeinsames Fensterraster in Weltkoordinaten)
   const bm = instanced(unitBox, buildingMat, data.buildings.length + data.towers.length, true);
   data.buildings.forEach((b, i) => {
-    mtx.compose(new THREE.Vector3(b.x, SIDEWALK_H, b.z), q, new THREE.Vector3(b.w, b.h, b.d));
+    mtx.compose(new THREE.Vector3(b.x, b.y ?? SIDEWALK_H, b.z), q, new THREE.Vector3(b.w, b.h, b.d));
     bm.setMatrixAt(i, mtx);
     bm.setColorAt(i, col.setHex(b.color));
   });
@@ -230,17 +282,17 @@ function buildChunk(data: ChunkData): LoadedChunk {
     const tr = instanced(roundCrown, roundCrownMat, Math.max(1, rounds.length), true);
     tc.count = pines.length; tr.count = rounds.length;
     data.trees.forEach((t, i) => {
-      mtx.compose(new THREE.Vector3(t.x, SIDEWALK_H, t.z), q, new THREE.Vector3(t.s, t.s, t.s));
+      mtx.compose(new THREE.Vector3(t.x, t.y ?? SIDEWALK_H, t.z), q, new THREE.Vector3(t.s, t.s, t.s));
       tt.setMatrixAt(i, mtx);
     });
     pines.forEach((t, i) => {
-      mtx.compose(new THREE.Vector3(t.x, SIDEWALK_H, t.z), q, new THREE.Vector3(t.s, t.s, t.s));
+      mtx.compose(new THREE.Vector3(t.x, t.y ?? SIDEWALK_H, t.z), q, new THREE.Vector3(t.s, t.s, t.s));
       tc.setMatrixAt(i, mtx);
       const h = hash01(t.x, t.z);
       tc.setColorAt(i, col.setRGB(0.8 + 0.3 * h, 0.88 + 0.22 * h, 0.8 + 0.2 * (1 - h)));
     });
     rounds.forEach((t, i) => {
-      mtx.compose(new THREE.Vector3(t.x, SIDEWALK_H, t.z), q, new THREE.Vector3(t.s, t.s, t.s));
+      mtx.compose(new THREE.Vector3(t.x, t.y ?? SIDEWALK_H, t.z), q, new THREE.Vector3(t.s, t.s, t.s));
       tr.setMatrixAt(i, mtx);
       const h = hash01(t.z, t.x);
       tr.setColorAt(i, col.setRGB(0.82 + 0.4 * h, 0.9 + 0.2 * h, 0.75 + 0.2 * (1 - h)));
@@ -260,7 +312,7 @@ function buildChunk(data: ChunkData): LoadedChunk {
   // Straßenschilder, Hausnummern, Plakate
   if (data.labels.length) for (const m of buildLabelMeshes(data.labels)) add(m);
 
-  return { group, boxes: data.buildings, meshes, lens, lensAxes, shops: data.shops, busStops: data.busStops, towers: data.towers, colliders: data.colliders };
+  return { group, boxes: data.buildings, meshes, extras, lens, lensAxes, shops: data.shops, busStops: data.busStops, towers: data.towers, colliders: data.colliders };
 }
 
 /** Lädt Chunks rund um den Spieler und entlädt entfernte. */
@@ -316,8 +368,11 @@ export class ChunkManager {
     const ccz = Math.floor(pz / CHUNK_SIZE);
     const wanted = new Set<string>();
     const todo: [number, number][] = [];
-    for (let dx = -this.radius; dx <= this.radius; dx++) {
-      for (let dz = -this.radius; dz <= this.radius; dz++) {
+    // Nahbereich voll; dahinter nur Wildnis-Chunks (günstig), damit das Gelände weiter sichtbar ist
+    const far = this.radius + 1;
+    for (let dx = -far; dx <= far; dx++) {
+      for (let dz = -far; dz <= far; dz++) {
+        if ((Math.abs(dx) > this.radius || Math.abs(dz) > this.radius) && isCityChunk(ccx + dx, ccz + dz)) continue;
         const key = (ccx + dx) + ',' + (ccz + dz);
         wanted.add(key);
         if (!this.chunks.has(key)) todo.push([ccx + dx, ccz + dz]);
@@ -326,6 +381,7 @@ export class ChunkManager {
     for (const [key, c] of this.chunks) {
       if (wanted.has(key)) continue;
       this.scene.remove(c.group);
+      c.extras.forEach((m) => m.geometry.dispose());
       c.meshes.forEach((m) => { m.dispose(); if (m.geometry.getAttribute('aRect')) m.geometry.dispose(); });
       this.chunks.delete(key);
     }
@@ -384,7 +440,7 @@ export class ChunkManager {
       for (const b of c.boxes) {
         const hx = b.w / 2, hz = b.d / 2;
         if (Math.abs(pos.x - b.x) > hx + radius || Math.abs(pos.z - b.z) > hz + radius) continue;
-        if (pos.y > SIDEWALK_H + b.h) continue;
+        if (pos.y > (b.y ?? SIDEWALK_H) + b.h) continue;
         const nx = Math.max(b.x - hx, Math.min(pos.x, b.x + hx));
         const nz = Math.max(b.z - hz, Math.min(pos.z, b.z + hz));
         const dx = pos.x - nx, dz = pos.z - nz;
@@ -401,7 +457,7 @@ export class ChunkManager {
         }
       }
       for (const o of c.colliders) { // Masten, Baumstämme, Hydranten, Mülleimer
-        if (pos.y > SIDEWALK_H + o.h) continue;
+        if (pos.y > (o.y ?? SIDEWALK_H) + o.h) continue;
         const dx = pos.x - o.x, dz = pos.z - o.z, min = radius + o.r;
         if (Math.abs(dx) > min || Math.abs(dz) > min) continue;
         const dist = Math.hypot(dx, dz);
@@ -444,7 +500,7 @@ export class ChunkManager {
     for (const c of this.chunks.values()) {
       for (const b of c.boxes) {
         if (!segNear(b.x, b.z, Math.hypot(b.w, b.d) / 2)) continue;
-        upd(rayAabb(r, b.x - b.w / 2, SIDEWALK_H, b.z - b.d / 2, b.x + b.w / 2, SIDEWALK_H + b.h, b.z + b.d / 2, best ? (best as { t: number }).t : maxT), 'building');
+        upd(rayAabb(r, b.x - b.w / 2, b.y ?? SIDEWALK_H, b.z - b.d / 2, b.x + b.w / 2, (b.y ?? SIDEWALK_H) + b.h, b.z + b.d / 2, best ? (best as { t: number }).t : maxT), 'building');
       }
       for (const t of c.towers) {
         if (!segNear(t.x, t.z, Math.hypot(t.w, t.d) / 2)) continue;
@@ -452,7 +508,7 @@ export class ChunkManager {
       }
       for (const o of c.colliders) {
         if (!segNear(o.x, o.z, o.r + 0.1)) continue;
-        upd(rayCylinder(r, o.x, o.z, o.r, SIDEWALK_H, SIDEWALK_H + o.h, best ? (best as { t: number }).t : maxT), 'prop');
+        upd(rayCylinder(r, o.x, o.z, o.r, o.y ?? SIDEWALK_H, (o.y ?? SIDEWALK_H) + o.h, best ? (best as { t: number }).t : maxT), 'prop');
       }
     }
     return best;

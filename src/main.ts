@@ -12,7 +12,8 @@ import { HitboxDebug } from './combat/debug';
 import { HUMAN, aimAt, humanZone, rayCylinder, rayObb, vehicleTop, type Ray, type Zone } from './combat/hitbox';
 import { PedestrianManager, type Ped } from './npc/pedestrians';
 import { TrafficManager } from './traffic/trafficManager';
-import { patchAsphaltMaterial, wetUniform } from './render/materials';
+import { makeWaterMaterial, waterTime, wetUniform } from './render/materials';
+import { SEA_LEVEL } from './world/terrain';
 import { signalState } from './traffic/signals';
 import { PlayerStats } from './gameplay/health';
 import { Wanted } from './gameplay/wanted';
@@ -77,14 +78,20 @@ sun.shadow.bias = -0.0004;
 sun.shadow.normalBias = 0.04;
 scene.add(sun, sun.target);
 
-// Asphalt-Boden, folgt dem Spieler
+// Ferner Boden unter allem (nur in nicht geladenen Bereichen sichtbar), folgt dem Spieler. Stadt: Asphalt je Chunk, Wildnis: Geländenetze.
 const ground = new THREE.Mesh(
-  new THREE.PlaneGeometry(1200, 1200),
-  patchAsphaltMaterial(new THREE.MeshLambertMaterial({ color: 0x3a3d42 })),
+  new THREE.PlaneGeometry(4000, 4000),
+  new THREE.MeshLambertMaterial({ color: 0x3a3d42 }),
 );
 ground.rotation.x = -Math.PI / 2;
-ground.receiveShadow = true;
 scene.add(ground);
+
+// Meer und Flüsse: eine Wasserfläche auf Meereshöhe, folgt dem Spieler
+const water = new THREE.Mesh(new THREE.PlaneGeometry(3000, 3000), makeWaterMaterial());
+water.rotation.x = -Math.PI / 2;
+water.position.y = SEA_LEVEL;
+water.renderOrder = 2;
+scene.add(water);
 
 // Stadt (Chunk-Streaming)
 const city = new ChunkManager(scene, 1);
@@ -285,6 +292,14 @@ addEventListener('resize', () => {
 });
 
 let vy = 0;
+let swimming = false, swimT = 0;
+/** Setzt den Spieler an den nächsten trockenen Punkt Richtung Stadt. */
+function rescueFromWater() {
+  let x = player.position.x, z = player.position.z;
+  const L = Math.hypot(x, z) || 1;
+  for (let k = 0; k < 400 && groundHeight(x, z) < SEA_LEVEL + 0.5; k++) { x -= (x / L) * 8; z -= (z / L) * 8; }
+  player.position.set(x, groundHeight(x, z), z);
+}
 const dir = new THREE.Vector3();
 const up = new THREE.Vector3(0, 1, 0);
 const clock = new THREE.Clock();
@@ -316,7 +331,7 @@ function updateOnFoot(dt: number) {
   if (keys.has('KeyD')) dir.x += 1;
   if (dir.lengthSq() > 0) {
     dir.normalize().applyAxisAngle(up, yaw);
-    const speed = keys.has('ShiftLeft') && !aiming() ? 9 : 4.5;
+    const speed = (keys.has('ShiftLeft') && !aiming() ? 9 : 4.5) * (swimming ? 0.45 : 1);
     player.position.addScaledVector(dir, speed * dt);
     const target = Math.atan2(dir.x, dir.z);
     if (!aiming()) player.rotation.y += angleDelta(player.rotation.y, target) * Math.min(1, dt * 12);
@@ -350,8 +365,13 @@ function updateOnFoot(dt: number) {
       player.position.z += -px * s + pz * c;
     }
   }
-  const floor = groundHeight(player.position.x, player.position.z);
-  if (player.position.y <= floor) { player.position.y = floor; vy = 0; if (keys.has('Space')) vy = 8; }
+  const terrain = groundHeight(player.position.x, player.position.z);
+  swimming = terrain < SEA_LEVEL - 0.55;
+  // Im Wasser schwimmt man an der Oberfläche (langsamer, kein Springen); wer lange schwimmt, wird ans Ufer gespült
+  const floor = swimming ? SEA_LEVEL - 0.7 : terrain;
+  if (player.position.y <= floor) { player.position.y = floor; vy = 0; if (keys.has('Space') && !swimming) vy = 8; }
+  swimT = swimming ? swimT + dt : 0;
+  if (swimT > 30) { swimT = 0; rescueFromWater(); banner('AN LAND GESPÜLT'); }
 
   const near = nearestVehicle();
   const door = city.shopNear(player.position.x, player.position.z, 1.6);
@@ -371,12 +391,12 @@ function updateDriving(dt: number, v: Vehicle) {
   const throttle = (keys.has('KeyW') ? 1 : 0) - (keys.has('KeyS') ? 1 : 0);
   const steer = (keys.has('KeyA') ? 1 : 0) - (keys.has('KeyD') ? 1 : 0);
   v.update(dt, { throttle, steer, handbrake: keys.has('Space') }, city);
-  player.position.set(v.x, 0, v.z);
+  player.position.set(v.x, v.group.position.y, v.z);
 
   hintEl.textContent = v.speed < 6 ? 'F: aussteigen' : '';
   if (pressed.has('KeyF') && v.speed < 6) {
     const s = Math.sin(v.heading), c = Math.cos(v.heading);
-    player.position.set(v.x + c * (v.spec.width / 2 + 1), 0, v.z - s * (v.spec.width / 2 + 1));
+    { const ex = v.x + c * (v.spec.width / 2 + 1), ez = v.z - s * (v.spec.width / 2 + 1); player.position.set(ex, groundHeight(ex, ez), ez); }
     player.rotation.y = v.heading;
     player.visible = true;
     driving = null;
@@ -401,12 +421,13 @@ function updateCameraBase(dt: number) {
       pitch += (0.22 - pitch) * Math.min(1, dt * 3);
     }
     const dist = 5 + driving.spec.length + driving.speed * 0.08;
-    const ty = driving.spec.kind === 'bus' ? 2.4 : 1.4;
+    const ty = (driving.spec.kind === 'bus' ? 2.4 : 1.4) + driving.group.position.y;
     camera.position.set(
       driving.x + Math.sin(yaw) * Math.cos(pitch) * dist,
       ty + Math.sin(pitch) * dist,
       driving.z + Math.cos(yaw) * Math.cos(pitch) * dist,
     );
+    camera.position.y = Math.max(camera.position.y, groundHeight(camera.position.x, camera.position.z) + 0.7); // nicht in Hängen versinken
     camera.lookAt(driving.x, ty, driving.z);
   } else {
     const aim = aiming();
@@ -426,6 +447,7 @@ function updateCameraBase(dt: number) {
       camera.position.y = Math.min(camera.position.y, INTERIOR_Y + ROOM.h - 0.3);
       camera.position.y = Math.max(camera.position.y, INTERIOR_Y + 0.4);
     }
+    if (!interior) camera.position.y = Math.max(camera.position.y, groundHeight(camera.position.x, camera.position.z) + 0.7);
     camera.lookAt(player.position.x + (aiming() ? Math.cos(yaw) * 0.9 : 0), player.position.y + 1.5, player.position.z + (aiming() ? -Math.sin(yaw) * 0.9 : 0));
   }
 }
@@ -1002,6 +1024,11 @@ function updateGameplay(dt: number) {
   stats.update(dt);
   const px = player.position.x, pz = player.position.z;
   progress.playSeconds += dt;
+  // Fahrzeuge im Wasser werden gebremst und gehen nach wenigen Sekunden unter (Wrack)
+  for (const v of vehicles) {
+    if (v.wrecked || interior) continue;
+    if (groundHeight(v.x, v.z) < SEA_LEVEL - 0.5) { v.vx *= 1 - Math.min(1, dt * 1.8); v.vz *= 1 - Math.min(1, dt * 1.8); if (v.damage(dt * 30) && v === driving) banner('FAHRZEUG VERSUNKEN'); }
+  }
   { const fx = driving ? driving.x : px, fz = driving ? driving.z : pz; if (!Number.isNaN(lastPx)) { const dd = Math.hypot(fx - lastPx, fz - lastPz); if (dd < 20) progress.distance += dd; } lastPx = fx; lastPz = fz; }
   for (const got of pickups.update(dt, driving ? driving.x : px, driving ? driving.z : pz, !interior)) {
     lootEl.textContent = collectDrop(got.drop); lootEl.style.opacity = '1'; lootT = 1.8;
@@ -1158,7 +1185,9 @@ function update(dt: number) {
   radioEl.style.opacity = driving ? '1' : '0';
   speedEl.textContent = driving ? `${Math.round(Math.abs(driving.forwardSpeed) * 3.6)} km/h` : '';
   city.update(player.position.x, player.position.z);
-  ground.position.set(player.position.x, 0, player.position.z);
+  ground.position.set(player.position.x, -14.5, player.position.z);
+  water.position.set(Math.round(player.position.x / 62) * 62, SEA_LEVEL, Math.round(player.position.z / 62) * 62);
+  waterTime.value += dt;
   weather.update(dt);
   if (pressed.has('KeyR')) weather.toggle();
   rain.update(dt, weather.rain, camera.position.x, camera.position.y, camera.position.z);
