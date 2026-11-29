@@ -670,13 +670,13 @@ addEventListener('keydown', (e) => {
   }
 });
 
-// Waffen wählen: Tasten 1 bis 5 oder Mausrad (nicht im Laden, nicht im Dialog, nicht im Auto)
+// Waffen wählen: Tasten 1 bis 5 oder Mausrad (nicht im Laden, nicht im Dialog)
 addEventListener('keydown', (e) => {
-  if (state !== 'playing' || shopMenu || dialogue || driving || interior) return;
+  if (state !== 'playing' || shopMenu || dialogue || interior) return;
   const m = /^Digit([1-5])$/.exec(e.code);
   if (m) loadout.select(WEAPON_IDS[Number(m[1]) - 1]);
 });
-addEventListener('wheel', (e) => { if (state === 'playing' && !shopMenu && !dialogue && !driving && !interior && e.deltaY !== 0) loadout.cycle(e.deltaY > 0 ? 1 : -1); });
+addEventListener('wheel', (e) => { if (state === 'playing' && !shopMenu && !dialogue && !interior && e.deltaY !== 0) loadout.cycle(e.deltaY > 0 ? 1 : -1); });
 
 // Während das Ladenmenü offen ist, stehen Figur und Kamera still; Tasten 1/2 kaufen
 addEventListener('keydown', (e) => {
@@ -837,8 +837,8 @@ function onBulletHit(b: Bullet, h: Hit, px: number, py: number, pz: number) {
 }
 
 /** Zielhilfe: Mensch nahe der Zielrichtung (±9°) im Umkreis von 40 m, Ziel ist die Brust. */
-function aimAssist(fx: number, fz: number, ox: number, oy: number, oz: number) {
-  let best: { dx: number; dy: number; dz: number } | null = null, bestAng = 0.16;
+function aimAssist(fx: number, fz: number, ox: number, oy: number, oz: number, cone = 0.16) {
+  let best: { dx: number; dy: number; dz: number } | null = null, bestAng = cone;
   const consider = (x: number, z: number, feetY: number) => {
     const a = aimAt(ox, oy, oz, x, feetY + 1.2, z);
     if (!a || a.len > 40) return;
@@ -853,9 +853,12 @@ function aimAssist(fx: number, fz: number, ox: number, oy: number, oz: number) {
 
 /** Schuss mit der gewählten Waffe: bei Schrot mehrere Kugeln, jede mit eigener Streuung (Kegel). */
 function fireWeapon(id: WeaponId, spec: WeaponSpec) {
-  const fx = Math.sin(player.rotation.y), fz = Math.cos(player.rotation.y);
-  const mx = player.position.x + fx * 0.7, my = player.position.y + 1.35, mz = player.position.z + fz * 0.7;
-  const assist = aimAssist(fx, fz, mx, my, mz);
+  // Aus dem Auto: Schuss über die Motorhaube in Fahrtrichtung, größerer Zielassistent
+  const fx = driving ? Math.sin(driving.heading) : Math.sin(player.rotation.y), fz = driving ? Math.cos(driving.heading) : Math.cos(player.rotation.y);
+  const off = driving ? driving.spec.length / 2 + 0.5 : 0.7;
+  const bx0 = driving ? driving.x : player.position.x, bz0 = driving ? driving.z : player.position.z;
+  const mx = bx0 + fx * off, my = (driving ? driving.group.position.y + 1.2 : player.position.y + 1.35), mz = bz0 + fz * off;
+  const assist = aimAssist(fx, fz, mx, my, mz, driving ? 0.35 : 0.16);
   const bx = assist ? assist.dx : fx, bz = assist ? assist.dz : fz, by = assist ? assist.dy : 0;
   for (let i = 0; i < spec.pellets; i++) {
     const a = (Math.random() - 0.5) * 2 * spec.spread, e = (Math.random() - 0.5) * 2 * spec.spread * 0.6;
@@ -1241,12 +1244,13 @@ function updateGameplay(dt: number) {
   reticleEl.style.display = aiming() ? 'block' : 'none';
   combatTime += dt;
   loadout.update(dt);
-  if (!driving && !interior && keys.has('KeyG')) {
+  const carGun = !!driving && !interior && keys.has('KeyG') && (loadout.current === 'pistol' || loadout.current === 'smg');
+  if (carGun || (!driving && !interior && keys.has('KeyG'))) {
     const shot = loadout.trigger(stats.rapid);
     if (shot && 'empty' in shot) { if (pressed.has('KeyG')) sfx.click(); }
     else if (shot) { if (shot.id === 'grenade') throwGrenade(); else fireWeapon(shot.id, shot.spec); }
   }
-  if (!driving && !interior && pressed.has('KeyX')) loadout.reload();
+  if (!interior && pressed.has('KeyX') && (!driving || loadout.current === 'pistol' || loadout.current === 'smg')) loadout.reload();
   if (loadout.reloading && !wasReloading) sfx.click();
   wasReloading = loadout.reloading;
   grenades.update(dt, groundHeight, (ox, oy, oz, dx, dy, dz, len) => city.rayHit({ ox, oy, oz, dx, dy, dz }, len)?.t ?? null, explodeGrenade);
