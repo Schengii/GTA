@@ -139,3 +139,18 @@ describe('Speichern', () => {
     expect(parseSave(JSON.stringify({ v: 2, ...ok }))).toBeNull();
   });
 });
+
+import { engineFreq, sirenGain } from '../audio/sfx';
+describe('Sound-Hilfen', () => {
+  it('Motorfrequenz steigt mit dem Tempo und bleibt begrenzt', () => {
+    expect(engineFreq(0)).toBeLessThan(engineFreq(0.5));
+    expect(engineFreq(5)).toBe(engineFreq(1));
+    expect(engineFreq(-1)).toBe(engineFreq(0));
+  });
+  it('Sirene nur mit Fahndung und in Reichweite', () => {
+    expect(sirenGain(10, 0)).toBe(0);
+    expect(sirenGain(500, 3)).toBe(0);
+    expect(sirenGain(10, 3)).toBeGreaterThan(sirenGain(100, 3));
+    expect(sirenGain(Infinity, 3)).toBe(0);
+  });
+});

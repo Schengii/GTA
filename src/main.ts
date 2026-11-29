@@ -10,6 +10,8 @@ import { signalState } from './traffic/signals';
 import { PlayerStats } from './gameplay/health';
 import { Wanted } from './gameplay/wanted';
 import { clearSave, loadSave, writeSave } from './gameplay/save';
+import { Sfx } from './audio/sfx';
+import { Particles } from './render/particles';
 import { Radio } from './audio/radio';
 import { Rain, Weather, overcast } from './render/weather';
 import { MissionManager } from './gameplay/missions';
@@ -114,7 +116,13 @@ const hpEl = document.getElementById('hp')!;
 const bannerEl = document.getElementById('banner')!;
 const missionEl = document.getElementById('mission')!;
 const radioEl = document.getElementById('radio')!;
+let crashCd = 0;
 const radio = new Radio();
+const sfx = new Sfx();
+const particles = new Particles(scene);
+const unlockAudio = () => sfx.unlock();
+addEventListener('keydown', unlockAudio);
+addEventListener('mousedown', unlockAudio);
 function banner(text: string) { bannerEl.textContent = text; bannerEl.style.opacity = '1'; bannerT = 2.5; }
 
 // Verbrechen: Fußgänger überfahren
@@ -318,9 +326,28 @@ function updateGameplay(dt: number) {
   if (!driving && keys.has('KeyG') && fireCooldown <= 0) {
     fireCooldown = 0.35;
     const fx = Math.sin(player.rotation.y), fz = Math.cos(player.rotation.y);
+    sfx.shot();
+    particles.flash(px + fx * 0.8, 1.4, pz + fz * 0.8);
     if (pedestrians.shoot(px, pz, fx, fz, 40)) { wanted.crime(2); stats.earn(15); }
     else wanted.crime(0.2);
   }
+  // Effekte: Aufprall, Reifenqualm
+  if (driving) {
+    crashCd -= dt;
+    if (driving.lastImpact > 5 && crashCd <= 0) {
+      crashCd = 0.25;
+      sfx.crash(driving.lastImpact);
+      particles.sparks(driving.x + Math.sin(driving.heading) * 2, 0.6, driving.z + Math.cos(driving.heading) * 2);
+    }
+    if (driving.speed > 7 && keys.has('Space')) {
+      const s = Math.sin(driving.heading), c = Math.cos(driving.heading);
+      particles.smoke(driving.x - s * 1.6 + c * 0.8, driving.z - c * 1.6 - s * 0.8);
+      particles.smoke(driving.x - s * 1.6 - c * 0.8, driving.z - c * 1.6 + s * 0.8);
+    }
+  }
+  const throttle = driving ? (keys.has('KeyW') ? 1 : 0) - (keys.has('KeyS') ? 1 : 0) : 0;
+  sfx.update(!!driving, driving ? Math.abs(driving.forwardSpeed) / driving.spec.maxSpeed : 0, throttle, police.nearest(px, pz), wanted.stars);
+  particles.update(dt);
   // Polizei greift auf Distanz an
   if (wanted.stars >= 3 && !driving && police.nearest(px, pz) < 25) stats.damage(6 * dt);
 
@@ -429,7 +456,7 @@ addEventListener('keydown', (e) => {
 });
 
 if (import.meta.env.DEV) {
-  (window as unknown as Record<string, unknown>).__game = { saveGame, radio, weather, missions, setTime: (t: number) => { timeOfDay = t; }, stats, wanted, police, player, vehicles, traffic, pedestrians, city, scene, renderer, step: update, getDriving: () => driving };
+  (window as unknown as Record<string, unknown>).__game = { particles, sfx, saveGame, radio, weather, missions, setTime: (t: number) => { timeOfDay = t; }, stats, wanted, police, player, vehicles, traffic, pedestrians, city, scene, renderer, step: update, getDriving: () => driving };
 }
 
 renderer.setAnimationLoop(() => {

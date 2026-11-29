@@ -1,0 +1,80 @@
+/** Prozedurale Soundeffekte: Motor, Polizeisirene, Schuss, Aufprall. */
+
+/** Motorfrequenz in Hz aus Tempoanteil 0..1. */
+export const engineFreq = (ratio: number) => 55 + Math.min(1, Math.max(0, ratio)) * 150;
+
+/** Sirenenlautstärke aus Abstand zum nächsten Streifenwagen. */
+export function sirenGain(dist: number, stars: number) {
+  if (stars <= 0 || !Number.isFinite(dist)) return 0;
+  return 0.05 * Math.max(0, 1 - dist / 140);
+}
+
+export class Sfx {
+  private ctx: AudioContext | null = null;
+  private master!: GainNode;
+  private engine!: { osc: OscillatorNode; gain: GainNode };
+  private siren!: { gain: GainNode };
+
+  /** Beim ersten Tastendruck/Klick aufrufen (Browser-Audio-Regel). */
+  unlock() {
+    if (this.ctx) { void this.ctx.resume(); return; }
+    const AC = window.AudioContext ?? (window as unknown as { webkitAudioContext: typeof AudioContext }).webkitAudioContext;
+    if (!AC) return;
+    const ctx = this.ctx = new AC();
+    this.master = ctx.createGain();
+    this.master.gain.value = 0.6;
+    this.master.connect(ctx.destination);
+
+    const osc = ctx.createOscillator(), lp = ctx.createBiquadFilter(), gain = ctx.createGain();
+    osc.type = 'sawtooth';
+    osc.frequency.value = 55;
+    lp.type = 'lowpass';
+    lp.frequency.value = 500;
+    gain.gain.value = 0;
+    osc.connect(lp).connect(gain).connect(this.master);
+    osc.start();
+    this.engine = { osc, gain };
+
+    const so = ctx.createOscillator(), lfo = ctx.createOscillator(), lfoGain = ctx.createGain(), sg = ctx.createGain();
+    so.type = 'square';
+    so.frequency.value = 780;
+    lfo.frequency.value = 1.6;
+    lfoGain.gain.value = 170;
+    lfo.connect(lfoGain).connect(so.frequency);
+    sg.gain.value = 0;
+    so.connect(sg).connect(this.master);
+    so.start();
+    lfo.start();
+    this.siren = { gain: sg };
+  }
+
+  get ready() { return !!this.ctx; }
+
+  update(driving: boolean, speedRatio: number, throttle: number, copDist: number, stars: number) {
+    if (!this.ctx) return;
+    const t = this.ctx.currentTime;
+    this.engine.osc.frequency.setTargetAtTime(engineFreq(speedRatio), t, 0.08);
+    this.engine.gain.gain.setTargetAtTime(driving ? 0.05 + 0.07 * Math.abs(throttle) : 0, t, 0.1);
+    this.siren.gain.gain.setTargetAtTime(sirenGain(copDist, stars), t, 0.15);
+  }
+
+  private noise(dur: number, vol: number, freq: number, type: BiquadFilterType) {
+    if (!this.ctx) return;
+    const ctx = this.ctx;
+    const len = Math.floor(ctx.sampleRate * dur);
+    const buf = ctx.createBuffer(1, len, ctx.sampleRate);
+    const d = buf.getChannelData(0);
+    for (let i = 0; i < len; i++) d[i] = (Math.random() * 2 - 1) * Math.pow(1 - i / len, 2);
+    const src = ctx.createBufferSource(), f = ctx.createBiquadFilter(), g = ctx.createGain();
+    f.type = type;
+    f.frequency.value = freq;
+    g.gain.value = vol;
+    src.buffer = buf;
+    src.connect(f).connect(g).connect(this.master);
+    src.start();
+  }
+
+  shot() { this.noise(0.14, 0.7, 1800, 'lowpass'); }
+  /** Aufprall, Stärke grob in m/s. */
+  crash(strength: number) { this.noise(0.25, Math.min(1, strength / 20), 350, 'lowpass'); }
+}
