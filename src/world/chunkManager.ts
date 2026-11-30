@@ -498,6 +498,30 @@ export class ChunkManager {
     }
   }
 
+  /**
+   * Trifft ein Punkt (x, y, z) mit Radius r einen festen Körper (Gebäude, Hochhausaufbau, Mast, Baum, Zaun)?
+   * Berücksichtigt die Höhe, damit man über Dächern fliegen kann.
+   */
+  solidAt(x: number, y: number, z: number, r: number): boolean {
+    for (const c of this.chunks.values()) {
+      for (const b of c.boxes) {
+        if (Math.abs(x - b.x) > b.w / 2 + r || Math.abs(z - b.z) > b.d / 2 + r) continue;
+        const y0 = b.y ?? SIDEWALK_H;
+        if (y >= y0 - r && y <= y0 + b.h + r) return true;
+      }
+      for (const b of c.towers) {
+        if (Math.abs(x - b.x) > b.w / 2 + r || Math.abs(z - b.z) > b.d / 2 + r) continue;
+        if (y >= b.y - r && y <= b.y + b.h + r) return true;
+      }
+      for (const o of c.colliders) {
+        if (Math.abs(x - o.x) > o.r + r || Math.abs(z - o.z) > o.r + r) continue;
+        const y0 = o.y ?? SIDEWALK_H;
+        if (y >= y0 - r && y <= y0 + o.h + r && Math.hypot(x - o.x, z - o.z) < o.r + r) return true;
+      }
+    }
+    return false;
+  }
+
   /** Alle geladenen runden Hindernisse im Umkreis r (für die Trefferkörper-Anzeige). */
   collidersNear(x: number, z: number, r: number) {
     const out: Collider[] = [];

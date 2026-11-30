@@ -42,6 +42,7 @@ import { Menus, markTutorialSeen, nextState, penaltyPreview, tutorialSeen, type 
 import { MissionManager } from './gameplay/missions';
 import { PoliceManager, OFFICER_DAMAGE, type Officer } from './npc/police';
 import { AirTraffic } from './traffic/airTraffic';
+import { BridgeWalkers } from './npc/bridgeWalkers';
 import { Aircraft, type FlightInput } from './vehicles/aircraft';
 import { FLYABLES } from './world/airport';
 import { airportY } from './world/terrain';
@@ -189,6 +190,7 @@ function onKill(kind: 'ped' | 'cop', x: number, z: number) {
 const wanted = new Wanted();
 const police = new PoliceManager(scene, vehicles);
 const airTraffic = new AirTraffic(scene);
+const bridgeWalkers = new BridgeWalkers(scene);
 /** Flugfähige Maschinen am Flughafen (Einsteigen mit F in der Nähe). */
 const aircraft: Aircraft[] = FLYABLES.map((f) => new Aircraft(f.kind, f.name, { x: f.x, z: f.z, y: airportY() + 0.1, heading: f.heading }, f.color, { jet: f.jet, scale: f.scale }));
 for (const a of aircraft) scene.add(a.group);
@@ -202,7 +204,16 @@ function updateFlying(dt: number, a: Aircraft) {
     ? { throttle: k('KeyW') - k('KeyS'), pitch: k('ArrowDown') + k('Space') - k('ArrowUp') - k('ShiftLeft'), turn: k('KeyD') + k('ArrowRight') - k('KeyA') - k('ArrowLeft') }
     : { throttle: k('Space') - k('KeyC') - k('ShiftLeft'), pitch: k('KeyW') + k('ArrowUp') - k('KeyS') - k('ArrowDown'), turn: k('KeyD') + k('ArrowRight') - k('KeyA') - k('ArrowLeft') };
   const ground = groundHeight(a.x, a.z, a.y);
-  const crashed = a.update(dt, input, ground, true);
+  let crashed = a.update(dt, input, ground, true);
+  if (!crashed && (a.y < ground + 150) && (Math.abs(a.speed) > 8 || a.y > ground + 1)) { // Zusammenstoß mit Gebäuden, Masten, Bäumen oder Zäunen
+    const s = Math.sin(a.heading), c = Math.cos(a.heading), len = a.kind === 'plane' ? 7 : 4, wing = a.kind === 'plane' ? 6 : 0;
+    const pts: [number, number][] = [[0, 0], [len, 0], [-len, 0]];
+    if (wing) pts.push([0, wing], [0, -wing]);
+    for (const [f, sd] of pts) {
+      if (city.solidAt(a.x + s * f + c * sd, a.y + 1.2, a.z + c * f - s * sd, a.kind === 'plane' ? 1.1 : 2.2)) { crashed = true; break; }
+    }
+    if (crashed) a.crashed = true;
+  }
   player.position.set(a.x, a.y, a.z);
   player.rotation.y = a.heading;
   vy = 0;
@@ -1562,6 +1573,7 @@ function updateGameplay(dt: number) {
   particles.update(dt);
 
   airTraffic.update(dt, px, pz);
+  bridgeWalkers.update(dt, px, pz);
   police.playerCar = driving;
   police.update(dt, wanted.stars, driving ? driving.x : px, driving ? driving.z : pz, driving ? driving.speed : 0, city, driving && driving.speed > 6 ? { x: driving.vx, z: driving.vz } : undefined);
   // Fahndung: gesehen wird man nur mit freier Sichtlinie (Häuser verdecken), der Hubschrauber sieht von oben
@@ -1915,7 +1927,7 @@ addEventListener('keydown', (e) => {
 });
 
 if (import.meta.env.DEV) {
-  (window as unknown as Record<string, unknown>).__game = { progress, pickups, onKill, ui: { start: () => { saveEnabled = true; markTutorialSeen(localStorage); setState('start'); }, state: () => state, setState, setTestMode: (v: boolean) => { testMode = v; }, menus, bigMap }, loadout, grenades, combo, explodeGrenade, bullets, hitDebug, melee, fireWeapon, throwGrenade, traceBullet, owned, taxiJob, side, shop: { enter: enterShop, leave: leaveShop, state: () => ({ interior: !!interior, menu: shopMenu }) }, story, storyVehicles, info: () => ({ calls: renderer.info.render.calls, tris: renderer.info.render.triangles, geos: renderer.info.memory.geometries, tex: renderer.info.memory.textures }), particles, sfx, saveGame, radio, weather, missions, setTime: (t: number) => { timeOfDay = t; }, busPassengers, trains, trainPassengers, tp: (x: number, z: number, heading = 0, y?: number, pit?: number) => { if (pit !== undefined) pitch = pit; if (interior) leaveShop(); driving = null; riding = null; player.visible = true; player.rotation.y = heading; yaw = heading + Math.PI; player.position.set(x, y ?? groundHeight(x, z) + 0.1, z); vy = 0; city.update(x, z, 20); }, stats, wanted, police, get player() { return player; }, vehicles, traffic, wildlife, countryTraffic, parkedCars, pedestrians, city, scene, renderer, airTraffic, aircraft, getFlying: () => flying, step: update, getDriving: () => driving };
+  (window as unknown as Record<string, unknown>).__game = { progress, pickups, onKill, ui: { start: () => { saveEnabled = true; markTutorialSeen(localStorage); setState('start'); }, state: () => state, setState, setTestMode: (v: boolean) => { testMode = v; }, menus, bigMap }, loadout, grenades, combo, explodeGrenade, bullets, hitDebug, melee, fireWeapon, throwGrenade, traceBullet, owned, taxiJob, side, shop: { enter: enterShop, leave: leaveShop, state: () => ({ interior: !!interior, menu: shopMenu }) }, story, storyVehicles, info: () => ({ calls: renderer.info.render.calls, tris: renderer.info.render.triangles, geos: renderer.info.memory.geometries, tex: renderer.info.memory.textures }), particles, sfx, saveGame, radio, weather, missions, setTime: (t: number) => { timeOfDay = t; }, busPassengers, trains, trainPassengers, tp: (x: number, z: number, heading = 0, y?: number, pit?: number) => { if (pit !== undefined) pitch = pit; if (interior) leaveShop(); driving = null; riding = null; player.visible = true; player.rotation.y = heading; yaw = heading + Math.PI; player.position.set(x, y ?? groundHeight(x, z) + 0.1, z); vy = 0; city.update(x, z, 20); }, stats, wanted, police, get player() { return player; }, vehicles, traffic, wildlife, countryTraffic, parkedCars, pedestrians, city, scene, renderer, airTraffic, bridgeWalkers, aircraft, getFlying: () => flying, step: update, getDriving: () => driving };
 }
 
 // Leistungsanzeige (F3): FPS, Drawcalls, Dreiecke
