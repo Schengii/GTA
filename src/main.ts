@@ -1881,6 +1881,10 @@ function updateMissions(dt: number, px: number, pz: number) {
 
 const fireTick = new WeakMap<Vehicle, number>();
 
+/** Fahrgast, der nach der Fahrt aussteigt und weggeht (Sekunden seit dem Aussteigen, Ausgangsort, Blickrichtung des Taxis). */
+let paxExit: { t: number; x: number; z: number; h: number } | null = null;
+/** Fahrgast, der zum Taxi läuft und einsteigt (Sekunden, Startort). */
+let paxBoard: { t: number; sx: number; sz: number } | null = null;
 /** Taxi-Fahrten: laufen nur im Taxi, solange keine Story-, Neben- oder Zufallsmission aktiv ist. */
 function updateTaxi(dt: number, px: number, pz: number) {
   const inTaxi = !!driving && driving.spec.name === 'Taxi' && !driving.wrecked;
@@ -1896,7 +1900,30 @@ function updateTaxi(dt: number, px: number, pz: number) {
   }
   const t = taxiJob.target;
   taxiMarker.visible = !!t;
-  passenger.group.visible = taxiJob.phase === 'pickup';
+  if (ev?.type === 'done' && driving) paxExit = { t: 0, x: driving.x + Math.cos(driving.heading) * 1.9, z: driving.z - Math.sin(driving.heading) * 1.9, h: driving.heading };
+  if (ev?.type === 'pickup') paxBoard = { t: 0, sx: taxiJob.pickup.x + 3, sz: taxiJob.pickup.z };
+  if (taxiJob.phase === 'ride' && driving) { // Fahrgast läuft zur rechten Tür und steigt ein (danach nicht mehr zu sehen: die Kabine ist dunkel verglast)
+    paxExit = null;
+    if (paxBoard) {
+      paxBoard.t += dt;
+      const k = Math.min(1, paxBoard.t / 1.8), tx = driving.x + Math.cos(driving.heading) * 1.7, tz = driving.z - Math.sin(driving.heading) * 1.7;
+      passenger.crouch(0);
+      passenger.group.visible = k < 1;
+      passenger.group.position.set(paxBoard.sx + (tx - paxBoard.sx) * k, groundHeight(tx, tz), paxBoard.sz + (tz - paxBoard.sz) * k);
+      passenger.group.rotation.y = Math.atan2(tx - paxBoard.sx, tz - paxBoard.sz);
+      passenger.animate(1.7, dt);
+      if (k >= 1) paxBoard = null;
+    } else passenger.group.visible = false;
+  } else if (paxExit) { // nach der Fahrt: steigt rechts aus und geht weg
+    paxExit.t += dt;
+    const rx = Math.cos(paxExit.h), rz = -Math.sin(paxExit.h);
+    passenger.crouch(0);
+    passenger.group.visible = paxExit.t < 6;
+    passenger.group.position.set(paxExit.x + rx * paxExit.t * 1.7, groundHeight(paxExit.x, paxExit.z), paxExit.z + rz * paxExit.t * 1.7);
+    passenger.group.rotation.y = Math.atan2(rx, rz);
+    passenger.animate(1.7, dt);
+    if (paxExit.t >= 6) paxExit = null;
+  } else { passenger.crouch(0); passenger.group.visible = taxiJob.phase === 'pickup'; }
   if (!t) return;
   taxiMarker.position.set(t.x, 0.2, t.z);
   taxiMarker.scale.set(t.radius / 4, 1, t.radius / 4);
