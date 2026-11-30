@@ -80,16 +80,21 @@ interface LoadedChunk {
   colliders: Collider[];
   /** Ursprung (Weltkoordinaten) des Chunks, wird beim Laden gesetzt. */
   ox: number; oz: number;
+  /** Werfen die Meshes gerade Schatten (nur nahe Chunks)? */
+  shadowOn?: boolean;
 }
 
 function instanced(geo: THREE.BufferGeometry, mat: THREE.Material, count: number, shadow = false) {
   const m = new THREE.InstancedMesh(geo, mat, count);
   m.castShadow = shadow;
+  m.userData.casts = shadow;
   m.receiveShadow = true;
   return m;
 }
 
 const TERRAIN_N = 32;
+/** Abstand vom Spieler, bis zu dem Chunks noch Schatten werfen. */
+const SHADOW_REACH = 80;
 
 /** Geländenetz eines Wildnis-Chunks: Höhen und Normalen aus der Höhenfunktion (nahtlos zu Nachbarn), Vertexfarben nach Gebiet. */
 function buildTerrainMesh(cx: number, cz: number): THREE.Mesh {
@@ -452,7 +457,19 @@ export class ChunkManager {
   /** Wirft den Chunk an dieser Stelle weg; der nächste update() baut ihn neu (z. B. nach einer Aufstockung). */
   reloadChunkAt(x: number, z: number) { this.dropChunk(Math.floor(x / CHUNK_SIZE) + ',' + Math.floor(z / CHUNK_SIZE)); }
 
+  /** Schattenwurf nur für Chunks im Bereich der Schattenkamera (±55 m um den Spieler, dazu Reserve für lange Schatten hoher Häuser). */
+  private updateShadowCasters(px: number, pz: number) {
+    const m = SHADOW_REACH;
+    for (const c of this.chunks.values()) {
+      const near = px > c.ox - m && px < c.ox + CHUNK_SIZE + m && pz > c.oz - m && pz < c.oz + CHUNK_SIZE + m;
+      if (c.shadowOn === near) continue;
+      c.shadowOn = near;
+      for (const mesh of c.meshes) if (mesh.userData.casts) mesh.castShadow = near;
+    }
+  }
+
   update(px: number, pz: number, maxBuildsPerFrame = 1) {
+    this.updateShadowCasters(px, pz);
     const ccx = Math.floor(px / CHUNK_SIZE);
     const ccz = Math.floor(pz / CHUNK_SIZE);
     const wanted = new Set<string>();
