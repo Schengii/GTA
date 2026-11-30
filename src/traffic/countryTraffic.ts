@@ -7,7 +7,7 @@ import { LANE, laneOffset, type Pt } from './trafficAI';
 const S = VEHICLE_SPECS;
 const COLORS = [0x2f6fb5, 0x3c8d4f, 0xcfcfcf, 0x222222, 0xc9302c, 0x6e7a85, 0xe07a2f, 0xb89a6a];
 /** Landstraßenmix: Pickups und Geländewagen häufig, ab und zu Lieferwagen oder Motorrad. */
-const SPECS: VehicleSpec[] = [S.pickup, S.pickup, S.suv, S.suv, S.sedan, S.wagon, S.van, S.hatch, S.bike];
+const SPECS: VehicleSpec[] = [S.pickup, S.pickup, S.suv, S.suv, S.sedan, S.wagon, S.van, S.hatch, S.bike, S.truck, S.camper, S.muscle, S.cabrio];
 const clamp = (v: number, a: number, b: number) => Math.max(a, Math.min(b, v));
 const angleDelta = (from: number, to: number) => Math.atan2(Math.sin(to - from), Math.cos(to - from));
 const snap = (v: number) => ROAD_OFFSET + Math.round((v - ROAD_OFFSET) / WILD_ROAD_SPACING) * WILD_ROAD_SPACING;

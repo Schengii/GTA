@@ -5,7 +5,7 @@ import type { ChunkManager } from '../world/chunkManager';
 const S = VEHICLE_SPECS;
 const COLORS = [0x2f6fb5, 0x3c8d4f, 0xe2b93b, 0xcfcfcf, 0x222222, 0x8a4fb0, 0xc9302c, 0x6e7a85, 0xe07a2f, 0x8a6a3c];
 /** Abgestellte Autos: Alltagsmodelle, selten ein Sportwagen. */
-const SPECS: VehicleSpec[] = [S.sedan, S.sedan, S.hatch, S.hatch, S.wagon, S.suv, S.pickup, S.van, S.hatch, S.sport];
+const SPECS: VehicleSpec[] = [S.sedan, S.sedan, S.hatch, S.hatch, S.wagon, S.suv, S.pickup, S.van, S.hatch, S.sport, S.cabrio, S.muscle, S.camper];
 
 /** Modell und Farbe eines Stellplatzes aus seinem Zufallswert (stabil, damit dasselbe Auto wieder dort steht). */
 export function parkedLook(seed: number): { spec: VehicleSpec; color: number } {

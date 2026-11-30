@@ -72,7 +72,7 @@ export class PoliceHeli {
   distTo(x: number, z: number) { return Math.hypot(this.x - x, this.z - z); }
 
   /** Fliegt Kreise um das Ziel (tx, tz); ty = Bodenhöhe dort. `flash` lässt das Blaulicht wechseln. */
-  update(dt: number, tx: number, tz: number, ty: number, flash: boolean) {
+  update(dt: number, tx: number, tz: number, ty: number, flash: boolean, lit = true) {
     if (!this.leaving) this.angle += dt * 0.5; // beim Abziehen in feste Richtung davonfliegen
     const R = this.leaving ? 400 : 22;
     const gx = tx + Math.cos(this.angle) * R, gz = tz + Math.sin(this.angle) * R;
@@ -102,7 +102,7 @@ export class PoliceHeli {
     this.cone.quaternion.setFromUnitVectors(new THREE.Vector3(0, -1, 0), dir.normalize()); // Kegelspitze (+y) zeigt zum Hubschrauber, Öffnung zum Ziel
     this.spot.position.set(tx, ty + 0.06, tz);
     this.spot.scale.setScalar(4.2 + len * 0.02);
-    this.cone.visible = this.spot.visible = !this.leaving;
+    this.cone.visible = this.spot.visible = !this.leaving && lit;
     if (this.leaving && this.y > ty + 100 && this.distTo(tx, tz) > 300) this.alive = false;
   }
 }

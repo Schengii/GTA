@@ -8,7 +8,7 @@ import { DIRS, ROAD_CENTER, TrafficAI, canApproach, intersectionCenter, laneOffs
 const COLORS = [0x2f6fb5, 0x3c8d4f, 0xe2b93b, 0xcfcfcf, 0x222222, 0x8a4fb0, 0xc9302c, 0x6e7a85, 0xe07a2f];
 const S = VEHICLE_SPECS;
 /** Verkehrsmix (gewichtet durch Wiederholung): Taxis häufig, Busse und Motorräder selten. */
-const SPECS: VehicleSpec[] = [S.sedan, S.sedan, S.hatch, S.hatch, S.wagon, S.suv, S.suv, S.pickup, S.sport, S.van, S.taxi, S.taxi, S.bike, S.bus, S.garbage, S.ambulance];
+const SPECS: VehicleSpec[] = [S.sedan, S.sedan, S.hatch, S.hatch, S.wagon, S.suv, S.suv, S.pickup, S.sport, S.van, S.taxi, S.taxi, S.bike, S.bus, S.garbage, S.ambulance, S.muscle, S.cabrio, S.cabrio, S.limo, S.truck, S.truck, S.firetruck, S.camper];
 const rand = (a: number, b: number) => a + Math.random() * (b - a);
 
 /** Verwaltet KI-Autos rund um den Spieler. `vehicles` ist die gemeinsame Fahrzeugliste des Spiels. */

@@ -10,6 +10,14 @@ import { SEA_LEVEL, WILD_ROAD_SPACING, ROAD_OFFSET, isCityChunk, terrainHeight }
 import { buildRoadblockDecor } from './roadblockDecor';
 import { DIRS, ROAD_CENTER, intersectionCenter, laneOffset } from '../traffic/trafficAI';
 
+/** Welche Art Wagen als Nächstes kommt: 4 Sterne zwei gepanzerte SUVs, 5 Sterne drei SUVs und ein Panzer, sonst Streifenwagen. */
+export function copKindFor(stars: number, armored: number, tanks: number): 'car' | 'armored' | 'tank' {
+  if (stars >= 5 && tanks < 1) return 'tank';
+  if (stars >= 4 && armored < stars - 2) return 'armored';
+  return 'car';
+}
+const ARMORED_SPEC: VehicleSpec = { ...VEHICLE_SPECS.suv, name: 'Gepanzerter SUV', style: 'armored', color: 0x16191d, fixedColor: true, maxSpeed: 33, accel: 10, length: 5.0, width: 2.1, bodyH: 0.85, tough: 0.3, fragile: 0.4 };
+const TANK_SPEC: VehicleSpec = { ...VEHICLE_SPECS.suv, name: 'Panzer', kind: 'tank', color: 0x4a5a3a, fixedColor: true, maxSpeed: 14, accel: 5, brake: 14, steerMax: 0.38, grip: 5, length: 7.0, width: 3.4, bodyH: 1.1, tough: 0.1, fragile: 0.1, glass: false };
 const POLICE_SPEC: VehicleSpec = { ...VEHICLE_SPECS.sedan, name: 'Streifenwagen', style: 'police', color: 0x1b2a4a, maxSpeed: 30, accel: 9 };
 
 let glowTex: THREE.CanvasTexture | null = null;
@@ -177,6 +185,11 @@ export class PoliceManager {
   onOfficerFire: Array<(x: number, z: number, tx: number, tz: number) => void> = [];
   private spawnTimer = 0;
   private flash = 0;
+  private stars = 0;
+  /** Der Suchscheinwerfer leuchtet gerade (4-5 Sterne, Hubschrauber nah und mit freier Sicht auf den Spieler). */
+  heliLit = false;
+  /** Sichtlinie (Welt) von A nach B; setzt main.ts. Ohne Funktion gilt freie Sicht. */
+  heliSight: ((ax: number, ay: number, az: number, bx: number, by: number, bz: number) => boolean) | null = null;
   /** Sekunden, die der Spieler festgesetzt ist. */
   arrestTimer = 0;
   onBusted: Array<() => void> = [];
@@ -329,8 +342,8 @@ export class PoliceManager {
   }
 
   /** Streifenwagen mit Lichtbalken und Leuchtflecken erzeugen (noch nicht in `cops`). */
-  private makeCopCar(x: number, z: number, heading: number): Cop {
-    const v = new Vehicle(POLICE_SPEC, x, z, heading);
+  private makeCopCar(x: number, z: number, heading: number, spec: VehicleSpec = POLICE_SPEC): Cop {
+    const v = new Vehicle(spec, x, z, heading);
     v.aiControlled = true;
     v.disposable = true;
     const glowR = glowSprite(0xff2a1a), glowB = glowSprite(0x2a5aff);
@@ -345,7 +358,9 @@ export class PoliceManager {
   }
 
   private spawnCop(x: number, z: number, heading: number) {
-    this.cops.push(this.makeCopCar(x, z, heading));
+    const armored = this.cops.filter((c) => c.vehicle.spec.style === 'armored').length, tanks = this.cops.filter((c) => c.vehicle.spec.kind === 'tank').length;
+    const kind = copKindFor(this.stars, armored, tanks);
+    this.cops.push(this.makeCopCar(x, z, heading, kind === 'tank' ? TANK_SPEC : kind === 'armored' ? ARMORED_SPEC : POLICE_SPEC));
   }
 
   /** Straßensperre: drei Wagen quer über die Straße (decken 14 m ab), zwei Polizisten dahinter. */
@@ -410,6 +425,7 @@ export class PoliceManager {
   /** `target`: Position des Spielers, `targetSpeed`: dessen Tempo (Auto oder zu Fuß). */
   update(dt: number, stars: number, tx: number, tz: number, targetSpeed: number, world: ChunkManager | null, dir?: { x: number; z: number }) {
     this.flash += dt;
+    this.stars = stars;
     this.updateBlocksAndHeli(dt, stars, tx, tz, dir);
     const officerArrest = this.updateOfficers(dt, stars, tx, tz, targetSpeed, world);
     const want = copsForStars(stars);
@@ -507,9 +523,12 @@ export class PoliceManager {
       for (const e of this.heli.extras) this.scene.add(e);
     }
     const h = this.heli;
+    if (!h) this.heliLit = false;
     if (h) {
       if (!want) h.leaving = true;
-      h.update(dt, tx, tz, groundHeight(tx, tz), phase);
+      const gy = groundHeight(tx, tz);
+      this.heliLit = stars >= 4 && !h.leaving && h.distTo(tx, tz) < 260 && (this.heliSight ? this.heliSight(h.x, h.y - 1.4, h.z, tx, gy + 1.5, tz) : true);
+      h.update(dt, tx, tz, gy, phase, this.heliLit);
       if (stars >= 5 && !h.leaving && h.distTo(tx, tz) < HELI_FIRE_RANGE) {
         h.fireCd -= dt;
         if (h.fireCd <= 0) { h.fireCd = 1.8 + Math.random() * 1.4; this.onHeliFire.forEach((f) => f(h.x, h.y - 1, h.z, tx, tz)); }

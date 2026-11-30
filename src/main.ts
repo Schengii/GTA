@@ -173,6 +173,11 @@ function onKill(kind: 'ped' | 'cop', x: number, z: number) {
 }
 const wanted = new Wanted();
 const police = new PoliceManager(scene, vehicles);
+/** Sichtlinie des Hubschraubers zum Spieler (Gebäude verdecken). */
+police.heliSight = (ax, ay, az, bx, by, bz) => {
+  const dx = bx - ax, dy = by - ay, dz = bz - az, d = Math.hypot(dx, dy, dz) || 1;
+  return !city.rayHit({ ox: ax, oy: ay, oz: az, dx: dx / d, dy: dy / d, dz: dz / d }, d - 2, 'building');
+};
 const missions = new MissionManager();
 missions.offerNear(START_X, START_Z);
 const marker = new THREE.Group();
@@ -505,7 +510,7 @@ function updateOnFoot(dt: number) {
     driving = near;
     lastDriven = near;
     if (police.release(near)) { wanted.crime(2.5); banner('STREIFENWAGEN GEKLAUT'); } // Polizeiauto-Klau
-    else if (near.aiControlled) wanted.crime(1); // Auto-Klau
+    else if (near.aiControlled) wanted.crime(0.8); // Auto-Klau
     traffic.release(near); // übernommenes KI-Auto
     countryTraffic.release(near);
     player.visible = false;
@@ -730,7 +735,7 @@ function interiorHints() {
     const loot = robberyLoot(interior.kind, Math.random());
     stats.earn(loot); progress.holdups++;
     robbedShops.set(key, progress.playSeconds);
-    wanted.crime(4.2); // Alarm: sofort zwei Sterne
+    wanted.crime(8.5); // Alarm: sofort zwei Sterne
     banner(`ÜBERFALL  +$${loot}`);
     sfx.unlock();
     return;
@@ -1149,7 +1154,7 @@ function runStory(cmds: Cmd[]) {
   for (const c of cmds) {
     if (c.cmd === 'say') { dialogue = { lines: c.lines, i: 0 }; keys.clear(); showDialogue(); }
     else if (c.cmd === 'money') stats.earn(c.amount);
-    else if (c.cmd === 'heat') wanted.crime(c.amount);
+    else if (c.cmd === 'heat') wanted.crime(c.amount * 3); // Story-Werte stammen aus der alten, empfindlicheren Skala
     else if (c.cmd === 'banner') banner(c.text);
     else if (c.cmd === 'spawn') {
       const v = new Vehicle({ ...VEHICLE_SPECS[c.spec], color: c.spec === 'sport' ? 0xe03a2a : c.spec === 'sedan' ? 0x2a2a30 : 0xd9d2b0 }, c.x, c.z, 0);
@@ -1355,7 +1360,7 @@ function updateGameplay(dt: number) {
   }
   // Rammen von Polizeiwagen durch den Spieler ist ein Verbrechen
   if (driving) for (const v of vehicles) {
-    if (police.isCop(v) && Math.hypot(v.x - driving.x, v.z - driving.z) < 4.4 && driving.speed > 8) { wanted.crime(dt * 1.2); }
+    if (police.isCop(v) && Math.hypot(v.x - driving.x, v.z - driving.z) < 4.4 && driving.speed > 8) { wanted.crime(dt * 0.6); }
   }
   // Kampf: Zielen mit G (Fadenkreuz, Kamera über der Schulter), Nahkampf mit V
   reticleEl.style.display = aiming() ? 'block' : 'none';
@@ -1408,7 +1413,7 @@ function updateGameplay(dt: number) {
     const d = Math.hypot(bx - ax, bz - az) || 1;
     return !city.rayHit({ ox: ax, oy: 1.6, oz: az, dx: (bx - ax) / d, dy: 0, dz: (bz - az) / d }, d - 1.5, 'building');
   };
-  wanted.update(dt, police.sees(px, pz, 70, copLos) || police.heliDistance(px, pz) < 110, police.nearest(px, pz) > 120 && police.heliDistance(px, pz) > 160);
+  wanted.update(dt, police.sees(px, pz, 70, copLos) || (police.heliLit && police.heliDistance(px, pz) < 150), police.nearest(px, pz) > 120 && police.heliDistance(px, pz) > 160);
   updateVehicleDamage(dt);
   if (stats.dead) triggerDeath('GESTORBEN', 0.05);
 

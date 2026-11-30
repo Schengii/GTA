@@ -6,9 +6,10 @@ import { copsForStars } from '../npc/police';
 describe('Fahndung', () => {
   it('Sterne wachsen mit der Hitze', () => {
     expect(starsForHeat(0)).toBe(0);
-    expect(starsForHeat(1)).toBe(1);
-    expect(starsForHeat(5)).toBe(3);
-    expect(starsForHeat(14)).toBe(5);
+    expect(starsForHeat(1)).toBe(0); // Kleinigkeiten bringen noch keinen Stern
+    expect(starsForHeat(3)).toBe(1);
+    expect(starsForHeat(15)).toBe(3);
+    expect(starsForHeat(38)).toBe(5);
   });
   it('kühlt ohne Sichtkontakt ab, nicht mit', () => {
     const w = new Wanted();

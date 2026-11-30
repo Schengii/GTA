@@ -1,0 +1,42 @@
+import { describe, expect, it } from 'vitest';
+import { copKindFor } from './police';
+import { VEHICLE_SPECS, Vehicle } from '../vehicles/vehicle';
+
+describe('Polizeifahrzeuge nach Fahndungsstufe', () => {
+  it('bis 3 Sterne nur Streifenwagen', () => {
+    for (const s of [1, 2, 3]) expect(copKindFor(s, 0, 0)).toBe('car');
+  });
+  it('4 Sterne: zwei gepanzerte SUVs, dann Streifenwagen, kein Panzer', () => {
+    expect(copKindFor(4, 0, 0)).toBe('armored');
+    expect(copKindFor(4, 1, 0)).toBe('armored');
+    expect(copKindFor(4, 2, 0)).toBe('car');
+  });
+  it('5 Sterne: erst ein Panzer, dann drei SUVs', () => {
+    expect(copKindFor(5, 0, 0)).toBe('tank');
+    expect(copKindFor(5, 0, 1)).toBe('armored');
+    expect(copKindFor(5, 3, 1)).toBe('car');
+  });
+});
+
+describe('Neue Fahrzeuge', () => {
+  it('lassen sich bauen und unterscheiden sich in Maßen oder Form', () => {
+    const keys = ['muscle', 'cabrio', 'limo', 'truck', 'firetruck', 'camper'] as const;
+    const sizes = new Set<string>();
+    for (const k of keys) {
+      const v = new Vehicle(VEHICLE_SPECS[k], 0, 0, 0);
+      expect(v.group.children.length).toBeGreaterThan(12);
+      sizes.add(`${VEHICLE_SPECS[k].length}x${VEHICLE_SPECS[k].width}`);
+    }
+    expect(sizes.size).toBe(keys.length);
+  });
+  it('Panzerung (tough) verringert Schaden', () => {
+    const a = new Vehicle({ ...VEHICLE_SPECS.suv, tough: 0.3 }, 0, 0, 0), b = new Vehicle(VEHICLE_SPECS.suv, 0, 0, 0);
+    a.damage(50); b.damage(50);
+    expect(a.hp).toBeGreaterThan(b.hp);
+  });
+  it('Panzer-Karosserie hat Ketten, Turm und Blaulicht', () => {
+    const t = new Vehicle({ ...VEHICLE_SPECS.suv, kind: 'tank', length: 7, width: 3.4, bodyH: 1.1, glass: false }, 0, 0, 0);
+    expect(t.beacon).not.toBeNull();
+    expect(t.group.children.length).toBeGreaterThan(8);
+  });
+});

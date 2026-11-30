@@ -19,7 +19,9 @@ export interface VehicleSpec {
   cabinZ: number;
   glass: boolean;
   /** Sonderkarosserie: Motorrad mit Fahrer oder Linienbus. */
-  kind?: 'bike' | 'bus';
+  kind?: 'bike' | 'bus' | 'tank';
+  /** Faktor auf jeden Schaden (Panzerung): kleiner = widerstandsfähiger. */
+  tough?: number;
   /** Dachschild (Taxi). */
   roofSign?: boolean;
   /** Faktor auf Aufprallschaden (Motorrad > 1, Bus < 1). */
@@ -27,7 +29,7 @@ export interface VehicleSpec {
   /** Lackfarbe darf der Verkehr nicht zufällig überschreiben (Taxi, Bus). */
   fixedColor?: boolean;
   /** Zusatzausstattung der Karosserie: Pritsche, Müllaufbau, Blaulicht usw. */
-  style?: 'pickup' | 'ambulance' | 'police' | 'garbage' | 'wagon';
+  style?: 'pickup' | 'ambulance' | 'police' | 'garbage' | 'wagon' | 'muscle' | 'cabrio' | 'limo' | 'truck' | 'fire' | 'camper' | 'armored';
 }
 
 export const VEHICLE_SPECS = {
@@ -43,6 +45,12 @@ export const VEHICLE_SPECS = {
   garbage: { name: 'Müllwagen', maxSpeed: 22, accel: 5.5, brake: 17, steerMax: 0.45, grip: 4.8, length: 7.2, width: 2.4, color: 0x3c8d4f, bodyH: 1.3, cabinLen: 0.28, cabinH: 0.7, cabinZ: 0.36, glass: true, style: 'garbage', fixedColor: true, fragile: 0.6 },
   scooter: { name: 'Roller', maxSpeed: 27, accel: 12, brake: 18, steerMax: 0.75, grip: 8, length: 1.8, width: 0.7, color: 0xe58aa8, bodyH: 0.35, cabinLen: 0, cabinH: 0, cabinZ: 0, glass: false, kind: 'bike', fragile: 1.8 },
   bike: { name: 'Motorrad', maxSpeed: 50, accel: 24, brake: 26, steerMax: 0.7, grip: 9, length: 2.2, width: 0.8, color: 0x1f6fd0, bodyH: 0.4, cabinLen: 0, cabinH: 0, cabinZ: 0, glass: false, kind: 'bike', fragile: 1.7 },
+  muscle: { name: 'Muscle Car', maxSpeed: 48, accel: 17, brake: 28, steerMax: 0.5, grip: 6.5, length: 4.8, width: 1.95, color: 0xe0a000, bodyH: 0.5, cabinLen: 0.38, cabinH: 0.4, cabinZ: -0.15, glass: true, style: 'muscle' },
+  cabrio: { name: 'Cabrio', maxSpeed: 42, accel: 14, brake: 25, steerMax: 0.55, grip: 6.5, length: 4.1, width: 1.8, color: 0x2fb5a8, bodyH: 0.5, cabinLen: 0.12, cabinH: 0.3, cabinZ: 0.1, glass: true, style: 'cabrio', fragile: 1.1 },
+  limo: { name: 'Stretchlimousine', maxSpeed: 36, accel: 8, brake: 20, steerMax: 0.4, grip: 5.5, length: 7.6, width: 1.9, color: 0x101114, bodyH: 0.55, cabinLen: 0.7, cabinH: 0.45, cabinZ: -0.08, glass: true, style: 'limo', fixedColor: true, fragile: 0.9 },
+  truck: { name: 'LKW', maxSpeed: 24, accel: 5, brake: 16, steerMax: 0.42, grip: 4.8, length: 9.0, width: 2.5, color: 0x2f5f9a, bodyH: 0.9, cabinLen: 0.24, cabinH: 0.95, cabinZ: 0.38, glass: true, style: 'truck', fragile: 0.5 },
+  firetruck: { name: 'Feuerwehr', maxSpeed: 30, accel: 7, brake: 18, steerMax: 0.42, grip: 5, length: 8.2, width: 2.4, color: 0xc8161d, bodyH: 1.0, cabinLen: 0.28, cabinH: 0.85, cabinZ: 0.36, glass: true, style: 'fire', fixedColor: true, fragile: 0.6 },
+  camper: { name: 'Wohnmobil', maxSpeed: 30, accel: 7, brake: 19, steerMax: 0.45, grip: 5, length: 6.6, width: 2.3, color: 0xf0efe8, bodyH: 0.8, cabinLen: 0.3, cabinH: 0.8, cabinZ: 0.35, glass: true, style: 'camper', fixedColor: true, fragile: 0.7 },
   bus: { name: 'Linienbus', maxSpeed: 22, accel: 5, brake: 16, steerMax: 0.4, grip: 4.5, length: 10, width: 2.6, color: 0xc8312b, bodyH: 1.9, cabinLen: 0, cabinH: 0, cabinZ: 0, glass: false, kind: 'bus', fragile: 0.55, fixedColor: true },
 } satisfies Record<string, VehicleSpec>;
 
@@ -62,6 +70,10 @@ const trimMat = new THREE.MeshLambertMaterial({ color: 0x23262b });
 const plateMat = new THREE.MeshLambertMaterial({ color: 0xf1f1ea });
 const signMat = new THREE.MeshBasicMaterial({ color: 0xfff2a8 });
 const hubMat =new THREE.MeshLambertMaterial({ color: 0xb9bec4 });
+const chromeMat = hubMat;
+const armorMat = new THREE.MeshLambertMaterial({ color: 0x2a2d31 });
+const whiteBoxMat = new THREE.MeshLambertMaterial({ color: 0xe9ecef });
+const blackMat = new THREE.MeshLambertMaterial({ color: 0x0c0d0f });
 const hubGeo = new THREE.CylinderGeometry(0.19, 0.19, 0.04, 10).rotateZ(Math.PI / 2);
 
 function box(w: number, h: number, d: number, mat: THREE.Material, x: number, y: number, z: number, shadow = true) {
@@ -107,6 +119,7 @@ export class Vehicle {
     const bodyMat = this.bodyMat = new THREE.MeshLambertMaterial({ color: spec.color });
     if (spec.kind === 'bike') this.buildBike(spec, bodyMat);
     else if (spec.kind === 'bus') this.buildBus(spec, bodyMat);
+    else if (spec.kind === 'tank') this.buildTank(spec, bodyMat);
     else this.buildCar(spec, bodyMat);
     this.sync();
   }
@@ -220,6 +233,28 @@ export class Vehicle {
     for (const sz of [1, -1]) {
       for (const sx of [-1, 1]) this.addWheel(this.group, sx * (W / 2 - 0.05), WHEEL_R, sz * L * 0.32, 1, sz === 1);
     }
+    if (spec.style === 'truck' || spec.style === 'fire' || spec.style === 'limo') { // zusätzliche Achse
+      for (const sx of [-1, 1]) this.addWheel(this.group, sx * (W / 2 - 0.05), WHEEL_R, -L * (spec.style === 'limo' ? 0.08 : 0.14), 1, false);
+    }
+  }
+
+  /** Panzer: Ketten, Wanne, Turm mit Rohr und Blaulicht. */
+  private buildTank(spec: VehicleSpec, bodyMat: THREE.MeshLambertMaterial) {
+    const { length: L, width: W } = spec;
+    for (const sx of [-1, 1]) {
+      this.group.add(box(W * 0.26, 0.85, L, armorMat, sx * (W / 2 - W * 0.13), 0.6, 0));
+      for (let k = -3; k <= 3; k++) this.addWheel(this.group, sx * (W / 2 + 0.02), 0.5, k * (L * 0.15), 1.25, false, 0.6);
+    }
+    this.group.add(box(W * 0.72, 0.8, L * 0.92, bodyMat, 0, 1.15, 0));
+    this.group.add(box(W * 0.6, 0.35, 1.4, bodyMat, 0, 0.95, L * 0.5 - 0.1)); // Bugplatte
+    this.group.add(box(W * 0.5, 0.6, L * 0.4, bodyMat, 0, 1.85, -0.3)); // Turm
+    this.group.add(box(0.24, 0.24, L * 0.55, armorMat, 0, 1.9, L * 0.38)); // Rohr
+    this.group.add(box(0.34, 0.34, 0.3, armorMat, 0, 1.9, L * 0.66)); // Mündungsbremse
+    this.group.add(box(0.5, 0.2, 0.5, armorMat, 0.5, 2.25, -0.5)); // Luke
+    for (const sx of [-1, 1]) this.group.add(box(0.3, 0.16, 0.06, headMat, sx * W * 0.28, 1.2, L * 0.46 + 0.03, false));
+    const red = new THREE.MeshBasicMaterial({ color: 0x400000 }), blue = new THREE.MeshBasicMaterial({ color: 0x000a40 });
+    this.group.add(box(0.4, 0.2, 0.3, red, -0.35, 2.25, 0.3, false), box(0.4, 0.2, 0.3, blue, 0.35, 2.25, 0.3, false));
+    this.beacon = { red, blue, x: 0, y: 2.4, z: 0.3 };
   }
 
   /** Aufbauten je Stil (Pritsche, Müllaufbau, Blaulicht, Streifen). */
@@ -265,6 +300,73 @@ export class Vehicle {
         for (const sx of [-1, 1]) this.group.add(box(0.04, 0.2, L * 0.34, white, sx * (W / 2 + 0.01), bodyY + 0.02, -0.1, false)); // Türstreifen
         break;
       }
+      case 'armored': { // Gepanzerter SUV: Rammschutz, Seitenpanzerung, Fensterblenden, Dachlicht
+        this.group.add(box(W * 1.06, 0.55, 0.3, armorMat, 0, 0.72, L / 2 + 0.12));
+        for (const sx of [-1, 1]) this.group.add(box(0.14, 0.55, L * 0.72, armorMat, sx * (W / 2 + 0.07), 0.78, -0.05));
+        this.group.add(box(W * 0.97, 0.2, L * spec.cabinLen * 0.95, armorMat, 0, cabY - 0.05, L * spec.cabinZ, false));
+        this.group.add(box(0.9, 0.28, 0.9, armorMat, 0, cabY + spec.cabinH / 2 + 0.2, -L * 0.18));
+        const by = cabY + spec.cabinH / 2 + 0.12, bz = L * spec.cabinZ + 0.5;
+        const red = new THREE.MeshBasicMaterial({ color: 0x400000 }), blue = new THREE.MeshBasicMaterial({ color: 0x000a40 });
+        this.group.add(box(0.7, 0.16, 0.32, red, -0.38, by, bz, false), box(0.7, 0.16, 0.32, blue, 0.38, by, bz, false));
+        this.beacon = { red, blue, x: 0, y: by + 0.1, z: bz };
+        for (const sx of [-1, 1]) this.group.add(box(0.04, 0.2, L * 0.3, whiteBoxMat, sx * (W / 2 + 0.16), bodyY + 0.2, -0.05, false));
+        break;
+      }
+      case 'muscle': { // Rennstreifen, Lufthutze, Heckspoiler
+        const top2 = top + 0.01;
+        for (const sx of [-0.22, 0.22]) this.group.add(box(0.2, 0.02, L * 0.98, blackMat, sx, top2, 0, false));
+        this.group.add(box(0.5, 0.13, 0.9, blackMat, 0, top + 0.06, L * 0.28, false));
+        this.group.add(box(W * 0.9, 0.06, 0.34, blackMat, 0, top + 0.32, -L / 2 + 0.2, false));
+        for (const sx of [-1, 1]) this.group.add(box(0.06, 0.28, 0.06, blackMat, sx * W * 0.35, top + 0.17, -L / 2 + 0.2, false));
+        break;
+      }
+      case 'cabrio': { // offenes Verdeck: Sitze, Kopfstützen, Überrollbügel
+        for (const sx of [-1, 1]) {
+          this.group.add(box(0.5, 0.3, 0.5, armorMat, sx * 0.42, top + 0.12, -L * 0.1, false));
+          this.group.add(box(0.5, 0.4, 0.1, armorMat, sx * 0.42, top + 0.35, -L * 0.1 - 0.28, false));
+          this.group.add(box(0.12, 0.45, 0.12, chromeMat, sx * 0.5, top + 0.4, -L * 0.3, false));
+        }
+        this.group.add(box(W * 0.8, 0.08, 0.1, chromeMat, 0, top + 0.62, -L * 0.3, false));
+        break;
+      }
+      case 'limo': { // Chromleisten, Dachfenster
+        for (const sx of [-1, 1]) this.group.add(box(0.04, 0.05, L * 0.94, chromeMat, sx * (W / 2 + 0.01), bodyY + 0.05, 0, false));
+        this.group.add(box(0.8, 0.02, L * 0.4, glassMat, 0, cabY + spec.cabinH / 2 + 0.05, -L * 0.1, false));
+        this.group.add(box(0.2, 0.12, 0.06, chromeMat, 0, bodyY + 0.12, L / 2 + 0.02, false));
+        break;
+      }
+      case 'truck': { // Koffer-Aufbau mit Farbband, Auspuffrohre, Heckleiste
+        const bl = L * 0.64, bz = -L * 0.17;
+        this.group.add(box(W * 0.98, 2.3, bl, whiteBoxMat, 0, top + 1.2, bz));
+        for (const sx of [-1, 1]) this.group.add(box(0.04, 0.55, bl * 0.96, bodyMat, sx * (W / 2 + 0.01), top + 1.3, bz, false));
+        this.group.add(box(W * 0.9, 0.12, 0.1, trimMat, 0, top + 0.1, -L / 2 - 0.05, false));
+        for (const sx of [-1, 1]) this.group.add(box(0.14, 2.0, 0.14, chromeMat, sx * (W / 2 - 0.15), top + 1.2, L * 0.17, false));
+        break;
+      }
+      case 'fire': { // Leiter auf dem Dach, weißer Streifen, Geräteklappen, Blaulicht
+        const lz = -L * 0.16, lt = top + 0.55;
+        for (const sx of [-1, 1]) this.group.add(box(0.08, 0.1, L * 0.6, chromeMat, sx * 0.4, lt, lz, false));
+        for (let k = -5; k <= 5; k++) this.group.add(box(0.8, 0.05, 0.05, chromeMat, 0, lt, lz + k * 0.45, false));
+        this.group.add(box(W * 0.9, 0.3, L * 0.6, bodyMat, 0, top + 0.1, lz));
+        for (const sx of [-1, 1]) {
+          this.group.add(box(0.04, 0.14, L * 0.95, whiteBoxMat, sx * (W / 2 + 0.01), bodyY + 0.15, 0, false));
+          this.group.add(box(0.04, 0.55, L * 0.42, armorMat, sx * (W / 2 + 0.01), bodyY - 0.05, lz, false));
+        }
+        const by = cabY + spec.cabinH / 2 + 0.12, bz = L * spec.cabinZ;
+        this.group.add(box(0.8, 0.14, 0.3, new THREE.MeshBasicMaterial({ color: 0xff2a1a }), -0.45, by, bz, false), box(0.8, 0.14, 0.3, new THREE.MeshBasicMaterial({ color: 0x2a5aff }), 0.45, by, bz, false));
+        break;
+      }
+      case 'camper': { // Wohnaufbau mit Farbstreifen, Fenstern, Dachklima
+        const bl = L * 0.62, bz = -L * 0.17;
+        this.group.add(box(W * 0.98, 1.5, bl, bodyMat, 0, top + 0.78, bz));
+        for (const sx of [-1, 1]) {
+          this.group.add(box(0.04, 0.2, bl * 0.98, chromeMat, sx * (W / 2 + 0.01), top + 0.3, bz, false));
+          this.group.add(box(0.04, 0.2, bl * 0.98, new THREE.MeshLambertMaterial({ color: 0x2f5f9a }), sx * (W / 2 + 0.01), top + 0.55, bz, false));
+          for (const k of [-0.22, 0.22]) this.group.add(box(0.04, 0.5, 0.9, glassMat, sx * (W / 2 + 0.01), top + 1.0, bz + k * bl, false));
+        }
+        this.group.add(box(0.9, 0.3, 1.0, chromeMat, 0, top + 1.65, bz + 0.5, false));
+        break;
+      }
       case 'garbage': { // Pressaufbau hinter dem Führerhaus
         const bl = L * 0.64, bz = -L * 0.18;
         this.group.add(box(W * 0.98, 1.5, bl, bodyMat, 0, top + 0.75, bz));
@@ -282,6 +384,7 @@ export class Vehicle {
   /** Schaden anrichten; gibt true zurück, wenn das Fahrzeug dadurch zum Wrack wurde. */
   damage(amount: number): boolean {
     if (this.wrecked || amount <= 0) return false;
+    amount *= this.spec.tough ?? 1;
     this.hp = Math.max(0, this.hp - amount);
     if (this.hp > 0) {
       // Karosserie dunkelt mit dem Schaden nach
