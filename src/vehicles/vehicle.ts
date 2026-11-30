@@ -447,7 +447,12 @@ export class Vehicle {
         this.group.add(box(1.6, 0.06, 0.4, new THREE.MeshLambertMaterial({ color: 0x15171a }), 0, by - 0.1, bz, false));
         this.beacon = { red, blue, x: 0, y: by + 0.1, z: bz };
         const white = new THREE.MeshLambertMaterial({ color: 0xf0f0f0 });
-        for (const sx of [-1, 1]) this.group.add(box(0.04, 0.2, L * 0.34, white, sx * (W / 2 + 0.01), bodyY + 0.02, -0.1, false)); // Türstreifen
+        const stripe = new THREE.MeshLambertMaterial({ color: 0x2a6bff });
+        for (const sx of [-1, 1]) {
+          this.group.add(box(0.05, spec.bodyH * 0.8, L * 0.36, white, sx * (W / 2 + 0.01), bodyY, -0.1, false)); // weiße Türen
+          this.group.add(box(0.055, 0.07, L * 0.36, stripe, sx * (W / 2 + 0.012), bodyY + 0.05, -0.1, false)); // blauer Streifen
+        }
+        this.group.add(box(W * 0.5, 0.03, L * 0.18, white, 0, 0.35 + spec.bodyH + 0.011, L * 0.3, false)); // weißer Fleck auf der Motorhaube
         break;
       }
       case 'armored': { // Gepanzerter SUV: Rammschutz, Seitenpanzerung, Fensterblenden, Dachlicht
