@@ -417,7 +417,7 @@ export class ChunkManager {
 
   /** Geladene Polizeiwachen im Umkreis r. */
   stationsNear(x: number, z: number, r: number) {
-    const out: { x: number; z: number; big: boolean; kind?: 'police' | 'hospital' | 'prison' | 'school' | 'military' | 'airport' }[] = [];
+    const out: { x: number; z: number; big: boolean; bays?: { x: number; z: number; heading: number }[]; kind?: 'police' | 'hospital' | 'prison' | 'school' | 'military' | 'airport' }[] = [];
     for (const c of this.chunks.values()) for (const s of c.stations) if (Math.hypot(s.x - x, s.z - z) < r) out.push(s);
     return out;
   }

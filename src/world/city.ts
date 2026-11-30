@@ -45,7 +45,7 @@ export interface ChunkData {
   antennas: { x: number; z: number; y: number; h: number }[];
   /** Ladeneingänge: Türpunkt auf dem Gehweg, Fassadennormale (nx,nz), Art des Ladens. */
   /** Polizeiwachen (Karte): big = Hauptwache. */
-  stations?: { x: number; z: number; big: boolean; kind?: 'police' | 'hospital' | 'prison' | 'school' | 'military' | 'airport' }[];
+  stations?: { x: number; z: number; big: boolean; /** Markierte Stellplätze der Wache (Fahrzeugmitte, Fahrtrichtung: Nase zum Gebäude). */ bays?: { x: number; z: number; heading: number }[]; kind?: 'police' | 'hospital' | 'prison' | 'school' | 'military' | 'airport' }[];
   shops: { x: number; z: number; nx: number; nz: number; kind: 'food' | 'gun' | 'garage' | 'dealer' | 'home' | 'hospital' | 'prison' | 'military' | 'airport' | 'realtor' | 'tower' | 'hangar' | 'barracks' | 'armory' | 'infirmary'; /** Immobilien-Schlüssel (kind 'home') */ prop?: string; /** Werkstatt mit Autoankauf */ buys?: boolean }[];
   /** Parkplätze für abgestellte, unbenutzte Autos (Kennung, Ausrichtung, Zufallswert für Modell und Farbe). */
   parking: { x: number; z: number; heading: number; id: string; seed: number; y?: number }[];
@@ -202,8 +202,24 @@ function addPoliceStation(data: ChunkData, cx: number, cz: number, big: boolean)
   data.labels.push({ x: cx + w / 2 + 0.06, y: H + h * 0.45 + 2.3, z: cz, ry: Math.PI / 2, w: big ? 9 : 4.6, h: 0.9, text: txt, style: 'poster' });
   data.labels.push({ x: cx - w / 2 - 0.06, y: H + h * 0.45 + 2.3, z: cz, ry: -Math.PI / 2, w: big ? 9 : 4.6, h: 0.9, text: txt, style: 'poster' });
   data.labels.push({ x: cx, y: H + h * 0.45 + 2.3, z: cz + d / 2 + 0.06, ry: 0, w: big ? 9 : 4.6, h: 0.9, text: txt, style: 'poster' });
+  // Stellplätze vor dem Gebäude auf eigener Asphaltfläche mit weißen Markierungen (Nase zur Wand)
+  const P = (x: number, y: number, z: number, pw: number, ph: number, pd: number, color: number) => data.props.push({ x, y, z, w: pw, h: ph, d: pd, color });
+  const nBays = big ? 4 : 2, gap = 3.2, bayLen = 5.5;
+  const padZ0 = cz + d / 2 + (big ? 1 : 0.3), padD = big ? 9.6 : bayLen + 0.2;
+  const bayZ = padZ0 + 0.3 + bayLen / 2;
+  P(cx, H, padZ0 + padD / 2, nBays * gap + 3, 0.04, padD, 0x3a3c41);
+  const bays: { x: number; z: number; heading: number }[] = [];
+  for (let k = 0; k <= nBays; k++) P(cx + (k - nBays / 2) * gap, H + 0.04, bayZ, 0.1, 0.01, bayLen, 0xe8e8e0); // Trennlinien
+  P(cx, H + 0.04, bayZ + bayLen / 2, nBays * gap, 0.01, 0.1, 0xe8e8e0); // hintere Linie
+  for (let k = 0; k < nBays; k++) {
+    const bx = cx + (k - (nBays - 1) / 2) * gap;
+    P(bx, H + 0.04, bayZ, 1.4, 0.01, 0.16, 0x2a6bff); // blaue Markierung je Platz
+    bays.push({ x: bx, z: bayZ, heading: Math.PI });
+  }
+  P(cx + nBays * gap / 2 + 1.1, H, bayZ, 0.1, 2.0, 0.1, 0x6a7077);
+  data.labels.push({ x: cx + nBays * gap / 2 + 1.1, y: H + 2.4, z: bayZ + 0.06, ry: 0, w: 1.0, h: 1.0, text: 'P', style: 'parking' });
   data.stations = data.stations ?? [];
-  data.stations.push({ x: cx, z: cz, big });
+  data.stations.push({ x: cx, z: cz, big, bays });
 }
 
 /** Baustelle auf einem Grundstück: Zaun mit Warnfarben, Rohbau-Stützen, Kran, Container, Leitkegel. */

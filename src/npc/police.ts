@@ -243,7 +243,7 @@ export class PoliceManager {
   onOfficerMelee: Array<(dmg: number) => void> = [];
 
   /** Polizeiwachen im Umkreis (setzt main.ts). An ihnen parken Streifenwagen, die bei Fahndung als Erste ausrücken. */
-  stationsNear: ((x: number, z: number, r: number) => { x: number; z: number; big: boolean }[]) | null = null;
+  stationsNear: ((x: number, z: number, r: number) => { x: number; z: number; big: boolean; bays?: { x: number; z: number; heading: number }[] }[]) | null = null;
   /** Vom Spieler gefahrenes Fahrzeug (setzt main.ts), damit ein Wachen-Streifenwagen nicht unter ihm ausrückt. */
   playerCar: Vehicle | null = null;
   /** Geparkte Streifenwagen an Wachen. */
@@ -273,7 +273,8 @@ export class PoliceManager {
     for (const st of this.stationsNear(px, pz, 150)) {
       const key = `${Math.round(st.x)},${Math.round(st.z)}`, have = this.idle.filter((e) => e.key === key).length, want = st.big ? 3 : 1;
       for (let n = have; n < want; n++) {
-        const spot = freeParkingSpot(st.x + n * 6.5, st.z, (x, z) => !this.vehicles.some((v) => Math.hypot(v.x - x, v.z - z) < 4.5));
+        const free = (x: number, z: number) => !this.vehicles.some((v) => Math.hypot(v.x - x, v.z - z) < 3.2);
+        const spot = st.bays ? st.bays.find((b) => free(b.x, b.z)) : freeParkingSpot(st.x + n * 6.5, st.z, free);
         if (!spot) break;
         const v = new Vehicle(POLICE_SPEC, spot.x, spot.z, spot.heading);
         v.disposable = true;
@@ -607,8 +608,9 @@ export class PoliceManager {
     const sts = this.stationsNear(v.x, v.z, 500).sort((a, b) => Math.hypot(a.x - v.x, a.z - v.z) - Math.hypot(b.x - v.x, b.z - v.z));
     for (const st of sts) {
       const key = `${Math.round(st.x)},${Math.round(st.z)}`, have = this.idle.filter((e) => e.key === key).length + this.cops.filter((c) => c.home?.key === key).length;
-      if (have >= (st.big ? 4 : 2)) continue;
-      const spot = freeParkingSpot(st.x + have * 6.5, st.z, (x, z) => !this.vehicles.some((w) => w !== v && Math.hypot(w.x - x, w.z - z) < 4.5));
+      if (have >= (st.bays ? st.bays.length : st.big ? 4 : 2)) continue;
+      const taken = (x: number, z: number) => this.vehicles.some((w) => w !== v && Math.hypot(w.x - x, w.z - z) < 3.2) || this.cops.some((c) => c.home && Math.hypot(c.home.x - x, c.home.z - z) < 1);
+      const spot = st.bays ? st.bays.find((b) => !taken(b.x, b.z)) : freeParkingSpot(st.x + have * 6.5, st.z, (x, z) => !taken(x, z));
       if (spot) return { x: spot.x, z: spot.z, heading: spot.heading, key };
     }
     return null;
