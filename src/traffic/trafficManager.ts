@@ -93,12 +93,15 @@ export class TrafficManager {
     }
   }
 
-  update(dt: number, px: number, pz: number, world: ChunkManager | null, peds: Pt[]) {
+  update(dt: number, px: number, pz: number, world: ChunkManager | null, peds: Pt[], emergency: Vehicle[] = []) {
     this.time += dt;
     for (const ai of [...this.ais]) {
       const v = ai.vehicle;
       if (v.wrecked) { this.release(v); continue; } // Wracks rollen aus
       this.updateBusStop(ai, world);
+      for (const e of emergency) { // Blaulichtfahrt: Autos in 38 m halten an und lassen den Einsatzwagen vorbei
+        if (e !== v && e.speed > 3 && Math.hypot(e.x - v.x, e.z - v.z) < 38) { ai.yieldT = Math.max(ai.yieldT, 1.4); break; }
+      }
       ai.step(dt, world, this.vehicles, peds, this.time);
       if (ai.stuck || Math.hypot(v.x - px, v.z - pz) > 270 || !isCityChunk(Math.floor(v.x / CHUNK_SIZE), Math.floor(v.z / CHUNK_SIZE))) this.remove(ai);
     }

@@ -64,6 +64,9 @@ export class RescueService {
 
   get active() { return this.incidents.length; }
 
+  /** Löschfahrzeuge mit Blaulicht auf der Anfahrt (Verkehr gibt Vorfahrt). */
+  get activeVehicles(): Vehicle[] { return this.incidents.filter((i) => i.fire && i.phase === 'fireArrive').map((i) => i.fire!.v); }
+
   /** Spieler übernimmt ein Einsatzfahrzeug: wird nicht mehr gesteuert. */
   release(v: Vehicle): boolean {
     let found = false;

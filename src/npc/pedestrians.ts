@@ -7,7 +7,7 @@ import type { Vehicle } from '../vehicles/vehicle';
 import { createHuman, randomLook, type Human } from './human';
 import type { ChunkManager } from '../world/chunkManager';
 import { pedMayCross } from '../traffic/signals';
-import { NEIGHBORS, isCrossing, nodeCoord } from './pedGraph';
+import { NEIGHBORS, isCrossing, nearestNode, nodeCoord } from './pedGraph';
 import { EDGE_LEN, boardS, bridgePlanFor, bridgePos, type BridgePlan } from './pedBridge';
 
 type State = 'walk' | 'down';
@@ -30,6 +30,12 @@ export interface Ped {
   len: number;
   speed: number;
   panic: number;
+  /** Flieht vor einer Gefahr (Feuer, Schüsse, Explosion): läuft vom Punkt weg. */
+  flee?: { x: number; z: number };
+  /** Hilft einem Verletzten ('aid') oder ruft die Polizei ('call'): geht zum Opfer und bleibt t Sekunden. */
+  help?: { x: number; z: number; mode: 'aid' | 'call'; t: number; done?: boolean };
+  /** Opfer: wurde von jemandem bemerkt (Hilfe, Anruf). */
+  aided?: boolean; called?: boolean;
   /** Schwer verletzt: bleibt liegen, bis der Rettungswagen kommt. */
   injured?: boolean;
   /** Wurde schon überfallen (nur einmal beraubbar). */
@@ -57,6 +63,40 @@ export class PedestrianManager {
   onTrainHit: Array<(p: Ped) => void> = [];
   /** Wütender Passant trifft den Spieler mit der Faust (Schaden). */
   onAttack: Array<(dmg: number) => void> = [];
+  /** Ein Passant hat ein Opfer bemerkt und ruft die Polizei (x, z des Opfers). */
+  onWitness: Array<(x: number, z: number) => void> = [];
+  private witnessT = 0;
+
+  /** Gefahr (Feuer, Schüsse, Explosion): Passanten im Radius geraten in Panik und laufen vom Punkt weg. */
+  alarm(x: number, z: number, r: number, secs: number) {
+    for (const p of this.peds) {
+      if (p.state !== 'walk' || p.angry || Math.hypot(p.x - x, p.z - z) > r) continue;
+      p.panic = Math.max(p.panic, secs);
+      p.flee = { x, z };
+      p.help = undefined;
+    }
+  }
+
+  /** Ein Passant steht nach einer Hilfsaktion wieder auf dem Gehwegraster. */
+  private reanchor(p: Ped) {
+    const [ti, tj] = nearestNode(p.x, p.z), [di, dj] = NEIGHBORS[0];
+    p.ti = ti; p.tj = tj; p.ni = p.pi = ti - di; p.nj = p.pj = tj - dj;
+    this.pickNext(p);
+    p.t = 0;
+    this.place(p);
+  }
+
+  /** Opfer am Boden werden bemerkt: einer ruft die Polizei, einer hilft. */
+  private scanVictims() {
+    for (const v of this.peds) {
+      if (v.state !== 'down' || v.downT < 1.2 || (v.hp > 0 && !v.injured)) continue;
+      for (const p of this.peds) {
+        if (p === v || p.state !== 'walk' || p.panic > 0 || p.angry || p.help || Math.hypot(p.x - v.x, p.z - v.z) > 24) continue;
+        if (!v.called && Math.random() < 0.6) { v.called = true; p.help = { x: v.x, z: v.z, mode: 'call', t: 4 }; }
+        else if (!v.aided && v.hp > 0 && Math.random() < 0.6) { v.aided = true; p.help = { x: v.x, z: v.z, mode: 'aid', t: 9 }; }
+      }
+    }
+  }
 
   constructor(private scene: THREE.Scene, private target = 40) {}
 
@@ -121,7 +161,12 @@ export class PedestrianManager {
       const i = p.ti + di, j = p.tj + dj;
       if (i === p.ni && j === p.nj) continue; // nicht zurücklaufen
       const crossing = di !== 0 ? isCrossing(p.ti, di as 1 | -1) : isCrossing(p.tj, dj as 1 | -1);
-      opts.push({ i, j, w: crossing ? 0.5 : 1 });
+      let w = crossing ? 0.5 : 1;
+      if (p.flee && p.panic > 0) { // Panik: vom Gefahrenpunkt weglaufen
+        const away = Math.hypot(nodeCoord(i) - p.flee.x, nodeCoord(j) - p.flee.z) - Math.hypot(nodeCoord(p.ti) - p.flee.x, nodeCoord(p.tj) - p.flee.z);
+        w *= away > 0 ? 4 : 0.1;
+      }
+      opts.push({ i, j, w });
     }
     let r = Math.random() * opts.reduce((s, o) => s + o.w, 0);
     let ch = opts[0];
@@ -177,6 +222,8 @@ export class PedestrianManager {
   }
 
   update(dt: number, px: number, pz: number, vehicles: Vehicle[], time = Infinity, world: ChunkManager | null = null) {
+    this.witnessT -= dt;
+    if (this.witnessT <= 0) { this.witnessT = 2; this.scanVictims(); }
     for (let i = this.peds.length - 1; i >= 0; i--) {
       const p = this.peds[i];
       const pd = Math.hypot(p.x - px, p.z - pz);
@@ -219,6 +266,26 @@ export class PedestrianManager {
         if (sp > 8 && d < 8) p.panic = 3;
       }
       if (p.state === 'down') continue;
+
+      if (p.help) { // geht zum Opfer, kniet dort (Hilfe) oder telefoniert (Anruf)
+        const h = p.help, dx = h.x - p.x, dz = h.z - p.z, d = Math.hypot(dx, dz);
+        if (p.panic > 0) p.help = undefined;
+        else if (d > 1.7) {
+          p.x += (dx / d) * 2.4 * dt; p.z += (dz / d) * 2.4 * dt;
+          p.human.group.rotation.y = Math.atan2(dx, dz);
+          p.human.group.position.set(p.x, groundHeight(p.x, p.z, p.human.group.position.y + 0.5), p.z);
+          p.human.animate(2.4, dt);
+          continue;
+        } else {
+          p.human.group.rotation.y = Math.atan2(dx, dz);
+          p.human.crouch(h.mode === 'aid' ? 0.7 : 0);
+          p.human.animate(0, dt);
+          if (h.mode === 'call' && !h.done) { h.done = true; this.onWitness.forEach((f) => f(h.x, h.z)); }
+          h.t -= dt;
+          if (h.t <= 0) { p.human.crouch(0); p.help = undefined; this.reanchor(p); }
+          continue;
+        }
+      }
 
       // Zug: wer auf dem Gleis vom fahrenden Zug erfasst wird, geht zu Boden und bleibt liegen
       if (railState.speed > 1.5 && Math.abs(p.z - RAIL_Z) < 1.9) {

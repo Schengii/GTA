@@ -420,6 +420,7 @@ addEventListener('mousedown', unlockAudio);
 function banner(text: string) { bannerEl.textContent = text; bannerEl.style.opacity = '1'; bannerT = 2.5; }
 
 // Verbrechen: Fußgänger überfahren
+pedestrians.onWitness.push((x, z) => { police.report(x, z); });
 pedestrians.onHit.push((v) => { if (v === driving) { wanted.crime(1.5); if (police.witness(v.x, v.z)) { wanted.atLeast(8); wanted.markLethal(); } } });
 pedestrians.onAttack.push((dmg) => { if (!driving && !interior) { stats.damage(dmg, 0.3); hurtEl.style.opacity = '1'; hurtT = 0.3; sfx.crash(4); } });
 const speedEl = document.getElementById('speed')!;
@@ -1343,6 +1344,7 @@ function showCarArm() {
   carArm.visible = true; carArmT = 0.22;
 }
 function fireWeapon(id: WeaponId, spec: WeaponSpec) {
+  pedestrians.alarm(player.position.x, player.position.z, 40, 5); // Schüsse: Passanten fliehen
   // Aus dem Auto: Schuss in Fahrtrichtung oder seitlich aus dem Fenster, größerer Zielassistent
   const hs = driving ? Math.sin(driving.heading) : 0, hc = driving ? Math.cos(driving.heading) : 0;
   const fx = driving ? (carFireSide === 0 ? hs : -carFireSide * hc) : Math.sin(player.rotation.y);
@@ -1382,6 +1384,7 @@ function throwGrenade() {
 
 /** Explosion einer Granate: Schaden fällt mit dem Abstand; trifft Passanten, Polizisten, Fahrzeuge und den Spieler. */
 function explodeGrenade(x: number, y: number, z: number) {
+  pedestrians.alarm(x, z, 70, 8);
   sfx.shot('boom');
   particles.sparks(x, y + 0.3, z, 20);
   for (let i = 0; i < 10; i++) particles.emit(x, y + 0.4, z, (Math.random() - 0.5) * 7, 2 + Math.random() * 4, (Math.random() - 0.5) * 7, 0xff8a1a, 0.9, 0.6, 1.8, 0.9);
@@ -1474,6 +1477,7 @@ function updateHeld() {
 /** Trefferkörper sichtbar machen (F4): Fahrzeug-Quader, Zylinder für Figuren und Hindernisse, Gebäudekästen. */
 // Polizisten schießen echte Geschosse: Streuung wächst mit der Entfernung, wer in Bewegung ist, wird seltener getroffen
 police.onOfficerFire.push((x, z, tx, tz, army) => {
+  pedestrians.alarm(x, z, 35, 5);
   sfx.shot();
   particles.flash(x, 1.4, z);
   const ty = driving ? 0.9 : player.position.y + (isCrouched() ? 0.8 : 1.15);
@@ -1674,6 +1678,7 @@ function updateVehicleDamage(dt: number) {
     }
     const burning = v.wrecked ? v.burn > 0 : v.hp < 40;
     if (v.wrecked && v.burn > 0) v.burn -= dt;
+    if (v.wrecked && v.burn > 0 && Math.hypot(v.x - player.position.x, v.z - player.position.z) < 120 && (dmgClock % 1.5) < dt) pedestrians.alarm(v.x, v.z, 26, 3.5); // Feuer: Abstand halten
     if (burning && Math.hypot(v.x - player.position.x, v.z - player.position.z) < 120) {
       const t = (fireTick.get(v) ?? 0) - dt;
       if (t <= 0) {
@@ -1687,6 +1692,7 @@ function updateVehicleDamage(dt: number) {
 }
 
 function explode(v: Vehicle) {
+  pedestrians.alarm(v.x, v.z, 70, 8);
   sfx.crash(30);
   particles.sparks(v.x, 1, v.z, 20);
   for (let i = 0; i < 6; i++) particles.emit(v.x, 1, v.z, (Math.random() - 0.5) * 6, 2 + Math.random() * 3, (Math.random() - 0.5) * 6, 0xff8a1a, 1.0, 0.6, 1.5, 0.9);
@@ -1900,6 +1906,14 @@ function applyAtmosphere() {
   }
 }
 
+/** Einsatzfahrzeuge mit Blaulicht im Einsatz: Verkehr gibt ihnen Vorfahrt. */
+function emergencyVehicles(): Vehicle[] {
+  const out: Vehicle[] = [...medics.vehiclesActive, ...rescue.activeVehicles];
+  if (wanted.stars > 0) for (const c of police.cops) out.push(c.vehicle);
+  for (const n of police.investigations.list) if (n.phase === 'drive') out.push(n.cop.vehicle);
+  return out;
+}
+
 function update(dt: number) {
   // Fahrzeuge ohne Fahrer rollen aus und kollidieren
   for (const v of vehicles) {
@@ -1908,7 +1922,8 @@ function update(dt: number) {
   // KI-Autos bremsen für Fußgänger und für den Spieler zu Fuß
   const obstacles = pedestrians.positions();
   if (!driving && !flying && !interior) obstacles.push({ x: player.position.x, z: player.position.z });
-  traffic.update(dt, player.position.x, player.position.z, city, obstacles);
+  for (const v of vehicles) if (v.wrecked && v.burn > 0 && Math.hypot(v.x - player.position.x, v.z - player.position.z) < 150) obstacles.push({ x: v.x, z: v.z }); // Fahrer umfahren Brandherde
+  traffic.update(dt, player.position.x, player.position.z, city, obstacles, emergencyVehicles());
   busPassengers.update(dt, player.position.x, player.position.z, city.busStopsNear(player.position.x, player.position.z, 110), traffic.buses);
   countryTraffic.update(dt, player.position.x, player.position.z, city, obstacles);
   parkedCars.update(dt, player.position.x, player.position.z, city, driving);

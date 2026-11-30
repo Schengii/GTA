@@ -110,6 +110,8 @@ export class TrafficAI {
   stopAhead: number | null = null;
   /** Verbleibende Haltezeit an einer Haltestelle in Sekunden. */
   dwell = 0;
+  /** Einsatzfahrzeug mit Blaulicht in der Nähe: Auto hält an und lässt es vorbei (Sekunden). */
+  yieldT = 0;
   /** Die aktuelle Haltestelle wurde bereits bedient (kein zweiter Halt). */
   served = false;
 
@@ -190,6 +192,8 @@ export class TrafficAI {
       const rs = railStopDistance(v.x, v.z, this.d.dx, this.d.dz);
       if (rs !== null) desired = Math.min(desired, Math.sqrt(Math.max(0, 8 * (rs - 0.5))));
     }
+
+    if (this.yieldT > 0) { this.yieldT -= dt; desired = 0; } // Vorfahrt für Einsatzfahrzeuge
 
     // Haltestelle (nur Busse): sanft vor dem Haltepunkt bremsen und kurz warten
     if (this.dwell > 0) {
