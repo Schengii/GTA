@@ -522,7 +522,7 @@ export class PoliceManager {
   private spawn(px: number, pz: number) {
     for (let tries = 0; tries < 10; tries++) {
       let ang = Math.random() * Math.PI * 2;
-      if (this.heading && this.stars >= 3 && Math.random() < 0.6) ang = Math.atan2(this.heading.z, this.heading.x) + (Math.random() - 0.5) * 2.0; // Verstärkung von vorn und der Seite
+      if (this.heading && this.stars >= 3 && Math.random() < 0.3) ang = Math.atan2(this.heading.z, this.heading.x) + (Math.random() - 0.5) * 2.0; // Verstärkung von vorn und der Seite
       const dist = 90 + Math.random() * 40;
       const gx = px + Math.cos(ang) * dist, gz = pz + Math.sin(ang) * dist;
       if (!isCityChunk(Math.floor(px / CHUNK_SIZE), Math.floor(pz / CHUNK_SIZE))) {
