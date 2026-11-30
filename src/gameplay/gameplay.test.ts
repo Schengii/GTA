@@ -166,7 +166,7 @@ import { parseSave, serializeSave } from './save';
 describe('Speichern', () => {
   const ok = { money: 1234, health: 80, timeOfDay: 0.3, missionsCompleted: 2, x: 55, z: -20, story: 2, armor: 30, rapid: true, side: 3, owned: ['taxi', 'sport'] };
   it('Rundreise erhält die Daten', () => {
-    expect(parseSave(serializeSave(ok))).toEqual({ v: 1, ...ok, earned: 0 });
+    expect(parseSave(serializeSave(ok))).toEqual({ v: 1, ...ok, earned: 0, fleet: [] });
   });
   it('filtert besessene Fahrzeuge: unbekannte raus, höchstens fünf, fehlend = leer', () => {
     expect(parseSave(serializeSave({ ...ok, owned: ['bike', 'rakete', 'sport'] }))?.owned).toEqual(['bike', 'sport']);

@@ -1,4 +1,5 @@
 import { CELL } from '../world/city';
+import { propertyPos } from './home';
 import { ROAD_CENTER, intersectionCenter } from '../traffic/trafficAI';
 
 export interface Line { who: string; text: string }
@@ -243,6 +244,9 @@ export const CHAPTERS: Chapter[] = [
   },
 ];
 
+/** Türen der Immobilien (Ziele der Immobilien-Aufträge). */
+const doorOf = (id: string) => propertyPos(id).door;
+
 /** Nebenmissionen: wiederholbar, jede Runde mit 25 % mehr Belohnung. Eigene Fahrzeug-Tags (side-...). */
 export const SIDE_CHAPTERS: Chapter[] = [
   {
@@ -324,6 +328,33 @@ export const SIDE_CHAPTERS: Chapter[] = [
       { type: 'escape', heat: 4, text: 'Die Wachen und die Polizei abschütteln' },
     ],
     outro: [{ who: 'Vinnie', text: 'Du lebst und der Umschlag auch. Ich zahle gern.' }],
+  },
+  {
+    id: 'besichtigung', title: 'Auftrag 10: Hausbesichtigung', start: { x: 126.3, z: 71.4 }, reward: 1500,
+    intro: [{ who: 'Vinnie', text: 'Ein Kunde will wissen, wie ein Makler arbeitet. Sieh dich im Büro um und zeig ihm dann dein Zuhause.' }],
+    objectives: [
+      { type: 'enter', kind: 'realtor', x: 126.3, z: 71.4, text: 'Das Maklerbüro betreten (gelbes Schild)' },
+      { type: 'enter', kind: 'home', x: doorOf('home').x, z: doorOf('home').z, text: 'Dein Zuhause betreten (grüner Mast)' },
+    ],
+    outro: [{ who: 'Vinnie', text: 'Er war begeistert. Wer ein Zuhause hat, kann auch ein zweites kaufen.' }],
+  },
+  {
+    id: 'umzug', title: 'Auftrag 11: Umzugswagen', start: { ci: 2, cj: 3 }, reward: 2200,
+    intro: [{ who: 'Vinnie', text: 'Eine Kundin zieht in die Villa im Parkviertel. Der Lieferwagen muss in 200 Sekunden vor der Tür stehen.' }],
+    objectives: [
+      { type: 'steal', tag: 'side-van3', spec: 'van', ci: 2, cj: 4, text: 'In den Lieferwagen steigen' },
+      { type: 'deliver', tag: 'side-van3', x: doorOf('villa').x + 2, z: doorOf('villa').z, radius: 12, text: 'Den Wagen zur Villa im Parkviertel bringen', timeLimit: 200 },
+    ],
+    outro: [{ who: 'Vinnie', text: 'Kein Kratzer am Sofa. Die Kundin zahlt gut.' }],
+  },
+  {
+    id: 'einweihung', title: 'Auftrag 12: Einweihungsfeier', start: { ci: -2, cj: 2 }, reward: 2600,
+    intro: [{ who: 'Vinnie', text: 'Im Penthouse steigt eine Party, und der Gastgeber braucht einen Sportwagen vor der Tür. Beeil dich.' }],
+    objectives: [
+      { type: 'steal', tag: 'side-sport3', spec: 'sport', ci: -2, cj: 3, text: 'In den Sportwagen steigen', heat: 1 },
+      { type: 'deliver', tag: 'side-sport3', x: doorOf('penthouse').x + 2, z: doorOf('penthouse').z, radius: 12, text: 'Den Wagen zum Penthouse bringen', timeLimit: 130 },
+    ],
+    outro: [{ who: 'Vinnie', text: 'Der Gastgeber hat sich ins Penthouse eingeladen gefühlt. Gute Party.' }],
   },
 ];
 

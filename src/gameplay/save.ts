@@ -1,4 +1,5 @@
 import { baseKey } from './tuning';
+import { parseFleet } from './fleet';
 
 /** Spielstand in localStorage (Version 1). */
 export interface SaveData {
@@ -25,6 +26,8 @@ export interface SaveData {
   home?: unknown;
   /** Insgesamt eingenommenes Geld. */
   earned?: number;
+  /** Eigene Flugzeuge und Boote mit Abstellposition (siehe fleet.ts). */
+  fleet?: unknown;
 }
 
 const KEY = 'gta-save-v1';
@@ -47,7 +50,7 @@ export function parseSave(raw: string | null): SaveData | null {
     const owned = Array.isArray(o.owned) ? o.owned.filter((k): k is string => typeof k === 'string' && OWNABLE.includes(baseKey(k)) && /^[a-z]+(:\d){0,3}$/.test(k)).slice(0, MAX_OWNED) : [];
     const mc = num(o.missionsCompleted, 0, 1e6), x = num(o.x, -1e6, 1e6), z = num(o.z, -1e6, 1e6);
     if (money === null || health === null || t === null || mc === null || x === null || z === null || story === null || armor === null || side === null) return null;
-    return { v: 1, money: Math.floor(money), health, timeOfDay: t, missionsCompleted: Math.floor(mc), x, z, story: Math.floor(story), armor, rapid: o.rapid === true, side: Math.floor(side), owned, weapons: o.weapons, progress: o.progress, home: o.home, earned: num(o.earned, 0, 1e12) ?? 0 };
+    return { v: 1, money: Math.floor(money), health, timeOfDay: t, missionsCompleted: Math.floor(mc), x, z, story: Math.floor(story), armor, rapid: o.rapid === true, side: Math.floor(side), owned, weapons: o.weapons, progress: o.progress, home: o.home, earned: num(o.earned, 0, 1e12) ?? 0, fleet: parseFleet(o.fleet) };
   } catch {
     return null;
   }

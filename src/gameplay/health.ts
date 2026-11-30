@@ -1,6 +1,7 @@
 /** Spielerzustand: Gesundheit, Geld, Tod. */
 export class PlayerStats {
-  readonly maxHealth = 200;
+  /** Höchstleben: 200, steigt mit dem Spieler-Level (siehe level.ts, main.ts setzt es). */
+  maxHealth = 200;
   /** Anteil des Schadens, der tatsächlich ankommt (nach der Rüstung). */
   static readonly DAMAGE_TAKEN = 0.6;
   /** Sekunden ohne Treffer, bis die Gesundheit langsam nachwächst, und Heilung pro Sekunde. */

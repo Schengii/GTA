@@ -66,3 +66,25 @@ describe('Wohnungs-Einrichtung', () => {
     expect(n[3]).toBeGreaterThan(n[2]);
   });
 });
+
+import { FLEET, FLEET_KINDS, MAX_FLEET, parseFleet } from './fleet';
+describe('Fuhrpark (Flugzeuge und Boote)', () => {
+  it('Hangar verkauft jede Art zum Flottenpreis, Kauf läuft über den Callback', () => {
+    expect(SHOPS.hangar.items.length).toBe(1 + FLEET_KINDS.length);
+    FLEET_KINDS.forEach((k, i) => expect(SHOPS.hangar.items[i + 1].price).toBe(FLEET[k].price));
+    const got: string[] = [];
+    const s = new PlayerStats();
+    s.money = 0;
+    const ctx = { stats: s, repair: () => 'none' as const, recolor: () => false, buyFleet: (k: string) => { got.push(k); return { ok: true, msg: 'ok' }; } };
+    expect(buy('hangar', 3, ctx).ok).toBe(true);
+    expect(got).toEqual(['heli']);
+  });
+  it('parseFleet liest streng, kappt bei MAX_FLEET und verwirft Ungültiges', () => {
+    const good = { kind: 'boat', x: 10, z: -20, heading: 1.5 };
+    expect(parseFleet([good, { kind: 'raumschiff', x: 1, z: 1, heading: 0 }, { kind: 'jet', x: NaN, z: 1, heading: 0 }, null, 5])).toEqual([good]);
+    expect(parseFleet(Array(10).fill(good)).length).toBe(MAX_FLEET);
+    expect(parseFleet('x')).toEqual([]);
+    const raw = serializeSave({ money: 1, health: 100, timeOfDay: 0.5, missionsCompleted: 0, x: 0, z: 0, story: 0, armor: 0, rapid: false, side: 0, owned: [], earned: 0, fleet: [good] });
+    expect(parseSave(raw)!.fleet).toEqual([good]);
+  });
+});

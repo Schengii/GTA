@@ -1,6 +1,7 @@
 import type { PlayerStats } from './health';
 import type { Loadout } from '../combat/weapons';
 import { TUNE_KEYS, type TuneKey } from './tuning';
+import { FLEET_KINDS, type FleetKind } from './fleet';
 
 export type ShopKind = 'food' | 'gun' | 'garage' | 'dealer' | 'home' | 'hospital' | 'prison' | 'military' | 'airport' | 'realtor' | 'tower' | 'hangar' | 'barracks' | 'armory' | 'infirmary';
 /** Einrichtungen (Krankenhaus, Gefängnis, Kommando, Terminal): nicht ausraubbar, Dienstleistungen statt Waren. */
@@ -113,6 +114,10 @@ export const SHOPS: Record<ShopKind, ShopDef> = {
     name: 'Hangar', clerk: 'Mechaniker',
     items: [
       { label: 'Maschinen zurück auf ihre Plätze (auch Wracks)', price: 60 },
+      { label: 'Propellermaschine kaufen (bleibt, wo du sie abstellst)', price: 25000 },
+      { label: 'Kleinjet kaufen', price: 70000 },
+      { label: 'Hubschrauber kaufen', price: 55000 },
+      { label: 'Motorboot kaufen (liegt am Pier)', price: 8000 },
     ],
   },
   realtor: {
@@ -150,6 +155,8 @@ export interface ShopCtx {
   recolor(): boolean;
   /** Werkstatt: eine Tuning-Stufe für den letzten eigenen Wagen kaufen (prüft und zahlt selbst). */
   tune?(key: TuneKey): BuyResult;
+  /** Hangar: eigenes Flugzeug, Hubschrauber oder Boot kaufen (prüft Platz und Geld, zahlt selbst). */
+  buyFleet?(kind: FleetKind): BuyResult;
   /** Liefert ein Fahrzeug vor die Ladentür; false, wenn kein Platz mehr ist. */
   deliver?(vehicle: DealerVehicle): boolean;
   /** Waffen und Munition des Spielers. */
@@ -174,6 +181,7 @@ export function buy(kind: ShopKind, index: number, ctx: ShopCtx): BuyResult {
   const item = SHOPS[kind].items[index];
   if (!item) return { ok: false, msg: 'Diesen Artikel gibt es nicht.' };
   const { stats } = ctx;
+  if (kind === 'hangar' && index >= 1) return ctx.buyFleet ? ctx.buyFleet(FLEET_KINDS[index - 1]) : { ok: false, msg: 'Der Hangar ist geschlossen.' };
   if (kind === 'garage' && index >= 2) return ctx.tune ? ctx.tune(TUNE_KEYS[index - 2]) : { ok: false, msg: 'Die Werkstatt ist geschlossen.' };
   if (stats.money < item.price) return { ok: false, msg: 'Nicht genug Geld.' };
   const pay = () => { stats.money -= item.price; };

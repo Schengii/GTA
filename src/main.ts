@@ -34,6 +34,9 @@ import { RAIL_H, RAIL_Z, STATIONS, stationX } from './world/rail';
 import { Particles } from './render/particles';
 import { Radio } from './audio/radio';
 import { Rain, Weather, overcast } from './render/weather';
+import { BOAT_SLOTS, FLEET, FLEET_PADS, MAX_FLEET, parseFleet, type FleetKind, type FleetSave } from './gameplay/fleet';
+import { HOME_TITLES, homeItems, type HomeCtx, type HomePage } from './ui/homeMenu';
+import { XP, addXp, levelInfo, levelOf, levelReward, maxHealthFor, xpForReward } from './gameplay/level';
 import { TUNES, TUNE_KEYS, TUNE_MAX, baseKey, decodeVehicle, encodeVehicle, isTuned, tuneCost } from './gameplay/tuning';
 import { SERVICE_KINDS, SHOPS, buy, MAX_OWNED, type DealerVehicle, type ShopKind, carSellValue, robberyLoot, muggingLoot } from './gameplay/shops';
 import { freeParkingSpot } from './world/parking';
@@ -192,8 +195,20 @@ function collectDrop(d: Drop): string {
   return `${WEAPONS[d.weapon].name} gefunden!`;
 }
 /** Ein Spieler-Kill: Statistik und Beute. */
+/** Erfahrungspunkte gutschreiben; bei neuer Stufe Prämie, mehr Leben und Hinweis. */
+function gainXp(n: number) {
+  const ups = addXp(progress, n);
+  if (!ups.length) return;
+  const lv = ups[ups.length - 1];
+  stats.maxHealth = maxHealthFor(lv);
+  stats.heal(stats.maxHealth * 0.25);
+  const reward = ups.reduce((s, l) => s + levelReward(l), 0);
+  stats.earn(reward);
+  banner(`LEVEL ${lv}!  +$${reward}`);
+}
 function onKill(kind: 'ped' | 'cop', x: number, z: number) {
   if (kind === 'ped') progress.kills++; else progress.copKills++;
+  gainXp(kind === 'ped' ? XP.kill : XP.copKill);
   dropAt(x, z);
 }
 const wanted = new Wanted();
@@ -203,6 +218,33 @@ const bridgeWalkers = new BridgeWalkers(scene);
 /** Flugfähige Maschinen am Flughafen (Einsteigen mit F in der Nähe). */
 const aircraft: Aircraft[] = FLYABLES.map((f) => new Aircraft(f.kind, f.name, { x: f.x, z: f.z, y: airportY() + 0.1, heading: f.heading }, f.color, { jet: f.jet, scale: f.scale }));
 for (const a of aircraft) scene.add(a.group);
+/** Eigene Flugzeuge und Boote (Hangar-Service, siehe fleet.ts). */
+const fleet: { kind: FleetKind; plane?: Aircraft; boat?: Vehicle }[] = [];
+function addFleet(kind: FleetKind, at?: { x: number; z: number; heading: number }) {
+  const def = FLEET[kind];
+  if (kind === 'boat') {
+    const n = fleet.filter((f) => f.boat).length, s = BOAT_SLOTS[n % BOAT_SLOTS.length];
+    const p = at ?? { x: PIER_X + s.dx, z: PIER_Z + PIER_LEN + s.dz, heading: 0.4 };
+    const v = new Vehicle({ ...VEHICLE_SPECS.boat, color: def.color }, p.x, p.z, p.heading);
+    scene.add(v.group); vehicles.push(v);
+    fleet.push({ kind, boat: v });
+    return;
+  }
+  const n = fleet.filter((f) => f.plane).length, pad = FLEET_PADS[n % FLEET_PADS.length];
+  const p = at ?? { x: pad.x, z: pad.z, heading: Math.PI / 2 };
+  const a = new Aircraft(kind === 'heli' ? 'heli' : 'plane', 'Eigene ' + def.name, { x: p.x, z: p.z, y: airportY() + 0.1, heading: p.heading }, def.color, kind === 'jet' ? { jet: true, scale: 1 } : kind === 'plane' ? { scale: 0.75 } : {});
+  scene.add(a.group); aircraft.push(a);
+  fleet.push({ kind, plane: a });
+}
+/** Abstellposition für den Spielstand (Flugzeuge in der Luft kehren zum Platz zurück). */
+function fleetSave(): FleetSave[] {
+  return fleet.flatMap((f): FleetSave[] => {
+    if (f.boat) return f.boat.wrecked ? [] : [{ kind: f.kind, x: f.boat.x, z: f.boat.z, heading: f.boat.heading }];
+    const a = f.plane!;
+    const parked = !a.crashed && a.y <= groundHeight(a.x, a.z, a.y) + 1.5;
+    return [{ kind: f.kind, x: parked ? a.x : a.home.x, z: parked ? a.z : a.home.z, heading: parked ? a.heading : a.home.heading }];
+  });
+}
 let flying: Aircraft | null = null;
 const NO_INPUT: FlightInput = { throttle: 0, pitch: 0, turn: 0 };
 const nearestAircraft = () => aircraft.find((a) => a !== flying && Math.hypot(a.x - player.position.x, a.z - player.position.z) < (a.kind === 'plane' ? 9 : 6) && Math.abs(a.y - player.position.y) < 4) ?? null;
@@ -293,7 +335,7 @@ const interiors = new Map<ShopKind, Interior>();
 let interior: { kind: ShopKind; data: Interior; cx: number; cz: number; prop?: string } | null = null;
 /** Immobilien, Lager und Garage des Spielers (siehe gameplay/home.ts). */
 let home = emptyHome();
-let homePage: 'main' | 'weapons' | 'garage' | 'wardrobe' | 'vault' | 'estates' | 'upgrades' = 'main';
+let homePage: HomePage = 'main';
 let homeMsg = '';
 let shopMenu: ShopKind | null = null;
 let lastDriven: Vehicle | null = null;
@@ -339,6 +381,8 @@ const storyEl = document.getElementById('story')!;
 const dialogEl = document.getElementById('dialog')!;
 const shopEl = document.getElementById('shop')!;
 const armorEl = document.getElementById('armor')!;
+const lvlTxtEl = document.getElementById('lvltxt')!;
+const lvlFillEl = document.getElementById('lvlfill')!;
 const dialogWho = document.getElementById('dialogWho')!;
 const dialogText = document.getElementById('dialogText')!;
 const radioEl = document.getElementById('radio')!;
@@ -627,7 +671,7 @@ function updateOnFoot(dt: number) {
       hintEl.textContent = 'E: Passanten überfallen';
       if (pressed.has('KeyE') && pedestrians.rob(target)) {
         const loot = muggingLoot(Math.random());
-        stats.earn(loot); progress.muggings++;
+        stats.earn(loot); progress.muggings++; gainXp(XP.mugging);
         wanted.crime(1.3);
         banner(`ÜBERFALL  +$${loot}`);
         sfx.unlock();
@@ -683,7 +727,7 @@ function updateDriving(dt: number, v: Vehicle) {
       const k = vehicles.indexOf(v);
       if (k >= 0) vehicles.splice(k, 1);
       if (lastDriven === v) lastDriven = null;
-      stats.earn(price); progress.carsSold++;
+      stats.earn(price); progress.carsSold++; gainXp(XP.carSold);
       banner(`AUTO VERKAUFT  +$${price}`);
       sfx.unlock();
       return;
@@ -799,70 +843,32 @@ function leaveShop() {
   vy = 0;
 }
 
-type HomeItem = { label: string; run: () => string | void };
-/** Einträge der aktuellen Seite des Zuhause-Menüs (höchstens 9, per Zifferntaste). */
-function homeItems(): HomeItem[] {
-  const items: HomeItem[] = [];
-  const W = (id: string) => WEAPONS[id as WeaponId].name;
-  const pid = interior?.prop ?? 'home', st = stashOf(home, pid);
-  if (homePage === 'main') {
-    const rent = Math.floor(home.rent[pid] ?? 0);
-    items.push({ label: 'Schlafen (heilen, speichern, bis zum Morgen)', run: () => { stats.health = stats.maxHealth; const cf = upgradeLevel(home, pid, 'comfort'); if (cf > 0) stats.addArmor(25 * cf); timeOfDay = 0.3; saveGame(); return cf > 0 ? 'Gut geschlafen auf der neuen Matratze: Panzerung nachgelegt. Spielstand gespeichert.' : 'Gut geschlafen. Spielstand gespeichert.'; } });
-    if (rentPerDay(pid, home) > 0) items.push({ label: `Miete abholen ($${rent} von höchstens $${rentPerDay(pid, home) * RENT_MAX_DAYS})`, run: () => collectRent(home, stats, pid).msg });
-    items.push({ label: `Waffenlager (${st.weapons.length}/${weaponCapacity(pid, home)})`, run: () => { homePage = 'weapons'; } });
-    items.push({ label: `Garage (${st.garage.length}/${garageCapacity(pid, home)})`, run: () => { homePage = 'garage'; } });
-    items.push({ label: 'Kleiderschrank', run: () => { homePage = 'wardrobe'; } });
-    items.push({ label: `Tresor ($${st.vault})`, run: () => { homePage = 'vault'; } });
-    items.push({ label: 'Ausbau & Aufwertung', run: () => { homePage = 'upgrades'; } });
-    items.push({ label: `Immobilien & Respawn (${home.properties.length}/${Object.keys(PROPERTIES).length})`, run: () => { homePage = 'estates'; } });
-  } else if (homePage === 'weapons') {
-    for (const id of loadout.owned) items.push({ label: `Einlagern: ${W(id)} (${loadout.total(id)})`, run: () => storeWeapon(home, pid, loadout, id).msg });
-    st.weapons.forEach((w, i) => items.push({ label: `Mitnehmen: ${W(w.id)} (${w.ammo})`, run: () => takeWeapon(home, pid, loadout, i).msg }));
-  } else if (homePage === 'garage') {
-    for (const o of owned) if (!o.v.wrecked) items.push({ label: `Einparken: ${o.v.spec.name}`, run: () => {
-      const r = parkVehicle(home, pid, encodeVehicle(o.key, o.v.tune));
-      if (r.ok) { scene.remove(o.v.group); const k = vehicles.indexOf(o.v); if (k >= 0) vehicles.splice(k, 1); owned.splice(owned.indexOf(o), 1); if (lastDriven === o.v) lastDriven = null; }
-      return r.msg;
-    } });
-    st.garage.forEach((key, i) => items.push({ label: `Ausparken: ${VEHICLE_SPECS[baseKey(key) as DealerVehicle].name}${isTuned(decodeVehicle(key).tune) ? ' (getunt)' : ''}`, run: () => {
-      if (!interior) return;
-      const spot = freeParkingSpot(interior.cx, interior.cz, (x, z) => !vehicles.some((o) => Math.hypot(o.x - x, o.z - z) < 5.5));
-      if (!spot || owned.filter((o) => !o.v.wrecked).length >= MAX_OWNED) return `Kein Platz draußen (höchstens ${MAX_OWNED} Fahrzeuge).`;
-      const k = takeVehicle(home, pid, i);
-      if (k) addOwned(k, spot.x, spot.z, spot.heading);
-      return 'Fahrzeug steht vor der Tür.';
-    } }));
-  } else if (homePage === 'upgrades') {
-    for (const k of UPGRADE_KEYS) {
-      const d = UPGRADES[k], lv = upgradeLevel(home, pid, k);
-      items.push({ label: lv >= d.max ? `${d.name}: Stufe ${lv}/${d.max} (voll ausgebaut)` : `${d.name} Stufe ${lv + 1}/${d.max} · ${d.desc} · $${upgradeCost(pid, k, lv)}`, run: () => {
-        const r = buyUpgrade(home, stats, pid, k);
-        if (r.ok && k === 'floors' && interior) city.reloadChunkAt(interior.cx, interior.cz); // Gebäude wird neu gebaut
-        return r.msg;
-      } });
-    }
-  } else if (homePage === 'wardrobe') {
-    OUTFITS.forEach((o, i) => items.push({ label: `${i === home.outfit ? '✓ ' : ''}${o.name}`, run: () => { setOutfit(i); return 'Umgezogen.'; } }));
-  } else if (homePage === 'vault') {
-    items.push({ label: 'Einzahlen $500', run: () => deposit(home, pid, stats, 500).msg });
-    items.push({ label: 'Alles einzahlen', run: () => deposit(home, pid, stats, stats.money).msg });
-    items.push({ label: 'Abheben $500', run: () => withdraw(home, pid, stats, 500).msg });
-    items.push({ label: 'Alles abheben', run: () => withdraw(home, pid, stats, st.vault).msg });
-  } else {
-    for (const id of home.properties) {
-      const r = rentPerDay(id, home), w = Math.floor(home.rent[id] ?? 0);
-      items.push({ label: `${id === home.respawn ? '✓ ' : ''}${PROPERTIES[id].name}${r > 0 ? ` · Miete $${r}/Tag (wartet: $${w})` : ''} – hier aufwachen`, run: () => { home.respawn = id; return `Respawn-Punkt: ${PROPERTIES[id].name}`; } });
-    }
-    for (const id of Object.keys(PROPERTIES)) if (!home.properties.includes(id)) items.push({ label: `Zu kaufen: ${PROPERTIES[id].name} ($${PROPERTIES[id].price}, Miete $${rentPerDay(id)}/Tag)`, run: () => 'Kaufen: beim Immobilienmakler (gelb auf der Karte) oder an der Tür des Hauses.' });
-  }
-  return items.slice(0, 9);
-}
-const HOME_TITLES = { main: 'Zuhause', weapons: 'Waffenlager', garage: 'Garage', wardrobe: 'Kleiderschrank', vault: 'Tresor', estates: 'Immobilien', upgrades: 'Ausbau & Aufwertung' } as const;
+/** Das Zuhause-Menü (ui/homeMenu.ts) bekommt Zugriff auf den Spielzustand über diesen Kontext. */
+const homeCtx: HomeCtx = {
+  get home() { return home; },
+  stats, loadout, owned, vehicles, scene,
+  get prop() { return interior?.prop ?? 'home'; },
+  get spot() { return interior ? { cx: interior.cx, cz: interior.cz } : null; },
+  setPage: (p) => { homePage = p; },
+  sleep: (pid) => {
+    stats.health = stats.maxHealth;
+    const cf = upgradeLevel(home, pid, 'comfort');
+    if (cf > 0) stats.addArmor(25 * cf);
+    timeOfDay = 0.3; saveGame();
+    return cf > 0 ? 'Gut geschlafen auf der neuen Matratze: Panzerung nachgelegt. Spielstand gespeichert.' : 'Gut geschlafen. Spielstand gespeichert.';
+  },
+  forgetVehicle: (v) => { if (lastDriven === v) lastDriven = null; },
+  addOwned: (key, x, z, h) => addOwned(key, x, z, h),
+  gainXp: (n) => gainXp(n),
+  rebuildHouse: () => { if (interior) city.reloadChunkAt(interior.cx, interior.cz); },
+  setOutfit: (i) => setOutfit(i),
+};
+const homeItemsNow = () => homeItems(homePage, homeCtx);
 
 function renderShopMenu(msg = '') {
   if (!shopMenu) { shopEl.style.display = 'none'; return; }
   if (shopMenu === 'home') {
-    const items = homeItems();
+    const items = homeItemsNow();
     shopEl.innerHTML = `<div class="sh-title">${HOME_TITLES[homePage]}${interior?.prop ? ' · ' + PROPERTIES[interior.prop].name : ''}</div>` +
       items.map((it, i) => `<div class="sh-item"><b>${i + 1}</b> ${it.label}</div>`).join('') +
       `<div class="sh-msg">${msg || homeMsg || `Du hast $${stats.money}`}</div><div class="sh-hint">Zifferntaste: wählen · E/Esc: ${homePage === 'main' ? 'schließen' : 'zurück'}</div>`;
@@ -900,7 +906,7 @@ function interiorHints() {
     : nearDoor ? 'E: Laden verlassen' : '';
   if (nearClerk && armedAim && !emptyTill && pressed.has('KeyH')) {
     const loot = robberyLoot(interior.kind, Math.random());
-    stats.earn(loot); progress.holdups++;
+    stats.earn(loot); progress.holdups++; gainXp(XP.holdup);
     robbedShops.set(key, progress.playSeconds);
     wanted.crime(8.5); // Alarm: sofort zwei Sterne
     banner(`ÜBERFALL  +$${loot}`);
@@ -963,7 +969,7 @@ addEventListener('keydown', (e) => {
   if (shopMenu === 'home') {
     if (e.code === 'KeyE' || e.code === 'Escape') { if (homePage === 'main') { shopMenu = null; saveGame(); } else homePage = 'main'; homeMsg = ''; renderShopMenu(); }
     else if (/^Digit[1-9]$/.test(e.code)) {
-      const it = homeItems()[Number(e.code.slice(5)) - 1];
+      const it = homeItemsNow()[Number(e.code.slice(5)) - 1];
       const r = it ? it.run() : undefined;
       renderShopMenu(typeof r === 'string' ? r : '');
     }
@@ -991,7 +997,17 @@ addEventListener('keydown', (e) => {
       clearSky: () => { if (weather.target === 0 && weather.rain < 0.05) return false; weather.target = 0; return true; },
       setDayTime: (t) => { timeOfDay = t; },
       resetAircraft: () => { let n = 0; for (const a of aircraft) if (a !== flying && (a.crashed || Math.hypot(a.x - a.home.x, a.z - a.home.z) > 3 || a.y > a.home.y + 1)) { a.reset(); n++; } return n; },
-      buyEstate: (id) => { const r = buyProperty(home, stats, id); if (r.ok) saveGame(); return r; },
+      buyFleet: (fk) => {
+        const def = FLEET[fk];
+        if (fleet.length >= MAX_FLEET) return { ok: false, msg: `Dein Fuhrpark ist voll (höchstens ${MAX_FLEET} Fahrzeuge).` };
+        if (stats.money < def.price) return { ok: false, msg: `Zu teuer: $${def.price} nötig.` };
+        stats.money -= def.price;
+        addFleet(fk);
+        gainXp(XP.fleet);
+        saveGame();
+        return { ok: true, msg: fk === 'boat' ? 'Motorboot gekauft: liegt am Pier (Südstrand).' : `${def.name} gekauft: steht auf dem Rollfeld nördlich vom Vorfeld.` };
+      },
+      buyEstate: (id) => { const r = buyProperty(home, stats, id); if (r.ok) { gainXp(XP.property); saveGame(); } return r; },
       travel: (dest) => {
         const spots = { city: { x: 12, z: 62 }, beach: { x: PIER_X - 30, z: PIER_Z - 30 }, north: { x: TUNNEL_X + 8, z: TUNNEL_Z + 150 } } as const;
         const d = spots[dest];
@@ -1010,6 +1026,7 @@ addEventListener('keydown', (e) => {
         if (stats.money < cost) return { ok: false, msg: `Zu teuer: $${cost} nötig.` };
         stats.money -= cost;
         o.v.setTune({ ...o.v.tune, [tk]: lv + 1 });
+        gainXp(XP.tune);
         return { ok: true, msg: `${TUNES[tk].name} Stufe ${lv + 1} eingebaut (${TUNES[tk].desc}).` };
       },
       recolor: () => { if (!lastDriven) return false; lastDriven.recolor([0xc9302c, 0x2f6fb5, 0x2f8f4f, 0xe0b020, 0x6a3fa0, 0x202020, 0xe8e8e8][Math.floor(Math.random() * 7)]); return true; },
@@ -1367,7 +1384,7 @@ addEventListener('keydown', (e) => {
 function runStory(cmds: Cmd[]) {
   for (const c of cmds) {
     if (c.cmd === 'say') { dialogue = { lines: c.lines, i: 0 }; keys.clear(); showDialogue(); }
-    else if (c.cmd === 'money') stats.earn(c.amount);
+    else if (c.cmd === 'money') { stats.earn(c.amount); gainXp(xpForReward(c.amount)); }
     else if (c.cmd === 'heat') wanted.crime(c.amount * 3); // Story-Werte stammen aus der alten, empfindlicheren Skala
     else if (c.cmd === 'banner') banner(c.text);
     else if (c.cmd === 'spawn') {
@@ -1442,6 +1459,7 @@ function updateMissions(dt: number, px: number, pz: number) {
   else if (ev === 'complete') {
     const r = missions.def!.reward;
     stats.earn(r);
+    gainXp(xpForReward(r));
     banner(`MISSION ERFOLGREICH  +$${r}`);
   }
   const t = questBusy && missions.phase === 'offer' ? null : missions.target; // während Story/Nebenauftrag kein Angebotsmarker
@@ -1668,6 +1686,9 @@ function updateGameplay(dt: number) {
   moneyEl.textContent = `$${stats.money}`;
   armorEl.style.width = `${stats.armor}%`;
   hpEl.style.width = `${(stats.health / stats.maxHealth) * 100}%`;
+  const li = levelInfo(progress.xp);
+  lvlTxtEl.textContent = li.need ? `Level ${li.level} · ${li.into}/${li.need} XP` : `Level ${li.level} (Höchststufe)`;
+  lvlFillEl.style.width = `${li.fraction * 100}%`;
   if (bannerT > 0 && (bannerT -= dt) <= 0) bannerEl.style.opacity = '0';
 }
 
@@ -1804,7 +1825,7 @@ function saveGame() {
     armor: stats.armor, rapid: stats.rapid,
     owned: owned.filter((o) => !o.v.wrecked).map((o) => encodeVehicle(o.key, o.v.tune)),
     weapons: loadout.toJSON(),
-    progress, earned: stats.earned, home,
+    progress, earned: stats.earned, home, fleet: fleetSave(),
   });
 }
 const saved = loadSave();
@@ -1813,8 +1834,10 @@ if (saved) {
   stats.health = saved.health;
   stats.earned = saved.earned ?? 0;
   Object.assign(progress, parseProgress(saved.progress));
+  stats.maxHealth = maxHealthFor(levelOf(progress.xp));
   home = parseHome(saved.home);
   syncVisuals(home);
+  for (const f of parseFleet(saved.fleet)) addFleet(f.kind, f);
   if (home.outfit > 0) setOutfit(home.outfit);
   stats.armor = saved.armor;
   stats.rapid = saved.rapid;
@@ -1873,6 +1896,7 @@ const menus = new Menus({
       ['Besiegte Polizisten', String(progress.copKills)],
       ['Überfälle (Passanten / Läden)', `${progress.muggings} / ${progress.holdups}`],
       ['Verkaufte Autos', String(progress.carsSold)],
+      ['Level', `${levelInfo(progress.xp).level} (${progress.xp} XP)`],
       ['Gestorben', String(progress.deaths)],
       ['Festgenommen', String(progress.busted)],
       ['Geld eingenommen', `$${stats.earned}`],
