@@ -335,6 +335,8 @@ function nearestVehicle(): Vehicle | null {
   return best;
 }
 
+/** Fahrpreis fürs Mitfahren im Linienbus. */
+const BUS_FARE = 3;
 /** Haltender Linienbus in Reichweite zum Mitfahren. */
 function nearestBus(): Vehicle | null {
   for (const b of traffic.buses) {
@@ -431,7 +433,7 @@ function updateOnFoot(dt: number) {
   const bus = nearestBus();
   const door = city.shopNear(player.position.x, player.position.z, 1.6);
   const forSale = door && door.kind === 'home' && door.prop && !home.properties.includes(door.prop) ? PROPERTIES[door.prop] : null;
-  hintEl.textContent = door ? (forSale ? `E: ${forSale.name} kaufen ($${forSale.price})` : door.kind === 'home' ? `E: ${PROPERTIES[door.prop ?? 'home']?.name ?? 'Zuhause'} betreten` : `E: ${SHOPS[door.kind].name} betreten`) : near ? `F: ${near.spec.name} einsteigen${bus === near ? ' · B: mitfahren' : ''}` : bus ? 'B: im Bus mitfahren' : '';
+  hintEl.textContent = door ? (forSale ? `E: ${forSale.name} kaufen ($${forSale.price})` : door.kind === 'home' ? `E: ${PROPERTIES[door.prop ?? 'home']?.name ?? 'Zuhause'} betreten` : `E: ${SHOPS[door.kind].name} betreten`) : near ? `F: ${near.spec.name} einsteigen${bus === near ? ` · B: mitfahren ($${BUS_FARE})` : ''}` : bus ? `B: im Bus mitfahren ($${BUS_FARE})` : '';
   if (door && pressed.has('KeyE')) {
     if (forSale) { const r = buyProperty(home, stats, door.prop!); banner(r.msg.toUpperCase()); saveGame(); }
     else enterShop(door.kind, door.x, door.z, door.prop);
@@ -457,7 +459,10 @@ function updateOnFoot(dt: number) {
       }
     }
   }
-  if (bus && pressed.has('KeyB')) { riding = bus; player.visible = false; dragging = false; return; }
+  if (bus && pressed.has('KeyB')) {
+    if (stats.money < BUS_FARE) banner('FAHRSCHEIN $' + BUS_FARE + ' – ZU WENIG GELD');
+    else { stats.earn(-BUS_FARE); banner('FAHRSCHEIN -$' + BUS_FARE); riding = bus; player.visible = false; dragging = false; return; }
+  }
   if (near && pressed.has('KeyF')) {
     driving = near;
     lastDriven = near;
