@@ -1,0 +1,11 @@
+import { defineConfig } from '@playwright/test';
+
+/** Browser-Szenarien gegen den Dev-Server (nutzt das installierte Chrome, kein Browser-Download). Start: npm run e2e */
+export default defineConfig({
+  testDir: 'e2e',
+  testMatch: '**/*.e2e.ts',
+  timeout: 60_000,
+  workers: 1,
+  use: { baseURL: 'http://localhost:5199', channel: 'chrome', headless: true },
+  webServer: { command: 'npm run dev -- --port 5199 --strictPort --bypass-lock', url: 'http://localhost:5199', reuseExistingServer: true, timeout: 60_000 },
+});

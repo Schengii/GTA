@@ -1,0 +1,111 @@
+import { test, expect, type Page } from '@playwright/test';
+
+/** Spiel starten (frischer Spielstand) und `window.__game` bereitstellen. */
+async function start(page: Page) {
+  await page.goto('/');
+  await page.waitForFunction(() => !!(window as any).__game);
+  await page.evaluate(() => { const g = (window as any).__game; g.ui.start(); g.step(0.05); });
+}
+const key = (page: Page, code: string, ms = 0) => page.evaluate(({ code, ms }) => { const g = (window as any).__game; window.dispatchEvent(new KeyboardEvent('keydown', { code })); g.step(Math.max(0.02, ms)); window.dispatchEvent(new KeyboardEvent('keyup', { code })); }, { code, ms });
+const steps = (page: Page, n: number, dt = 0.05) => page.evaluate(({ n, dt }) => { const g = (window as any).__game; for (let i = 0; i < n; i++) g.step(dt); }, { n, dt });
+
+test('Spiel startet ohne Fehler', async ({ page }) => {
+  const errors: string[] = [];
+  page.on('pageerror', (e) => errors.push(e.message));
+  await start(page);
+  await steps(page, 40);
+  expect(await page.evaluate(() => (window as any).__game.ui.state())).toBe('playing');
+  expect(errors).toEqual([]);
+});
+
+test('Gefängnis: Zelle, Haftzeit läuft, danach frei', async ({ page }) => {
+  await start(page);
+  await page.evaluate(() => (window as any).__game.jailTest.start(1));
+  await steps(page, 3);
+  expect(await page.evaluate(() => (window as any).__game.shop.state().interior)).toBe(true);
+  await steps(page, 900); // 45 s
+  expect(await page.evaluate(() => (window as any).__game.jailTest.state())).toBeNull();
+  expect(await page.evaluate(() => (window as any).__game.shop.state().interior)).toBe(false);
+});
+
+test('Hotel: Zimmer heilt voll und kostet Geld', async ({ page }) => {
+  await start(page);
+  const r = await page.evaluate(async () => {
+    const g = (window as any).__game, kd = (c: string, d: boolean) => window.dispatchEvent(new KeyboardEvent(d ? 'keydown' : 'keyup', { code: c }));
+    const sh = g.city.shopsNear(0, 0, 900).find((s: any) => s.kind === 'hotel') ?? { x: -16.1, z: -150 };
+    g.stats.health = 40; g.stats.money = 500;
+    g.shop.enter('hotel', sh.x, sh.z); g.step(0.05);
+    for (let i = 0; i < 60; i++) { kd('KeyW', true); g.step(0.05); } kd('KeyW', false);
+    kd('KeyE', true); g.step(0.05); kd('KeyE', false);
+    const menu = g.shop.state().menu;
+    kd('Digit1', true); g.step(0.05); kd('Digit1', false);
+    return { menu, health: g.stats.health, max: g.stats.maxHealth, money: g.stats.money };
+  });
+  expect(r.menu).toBe('hotel');
+  expect(r.health).toBe(r.max);
+  expect(r.money).toBeLessThan(500);
+});
+
+test('Bankraub: Beute, Alarm verriegelt die Tür, danach frei', async ({ page }) => {
+  await start(page);
+  const r = await page.evaluate(() => {
+    const g = (window as any).__game, kd = (c: string, d: boolean) => window.dispatchEvent(new KeyboardEvent(d ? 'keydown' : 'keyup', { code: c }));
+    const sh = g.city.shopsNear(0, 0, 900).find((s: any) => s.kind === 'bank');
+    g.tp(sh.x + sh.nx * 3, sh.z + sh.nz * 3, 0); g.step(0.05);
+    g.shop.enter('bank', sh.x, sh.z); g.step(0.05);
+    const m0 = g.stats.money;
+    kd('KeyG', true); for (let i = 0; i < 50; i++) { kd('KeyW', true); g.step(0.05); } kd('KeyW', false);
+    kd('KeyH', true); g.step(0.05); kd('KeyH', false);
+    const loot = g.stats.money - m0, stars = g.wanted.stars;
+    kd('KeyG', false);
+    for (let i = 0; i < 40; i++) { kd('KeyS', true); g.step(0.05); } kd('KeyS', false);
+    kd('KeyE', true); g.step(0.05); kd('KeyE', false); for (let i = 0; i < 20; i++) g.step(0.05);
+    const lockedIn = g.shop.state().interior;
+    for (let i = 0; i < 300; i++) g.step(0.05);
+    kd('KeyE', true); g.step(0.05); kd('KeyE', false); for (let i = 0; i < 20; i++) g.step(0.05);
+    return { loot, stars, lockedIn, freeAfter: !g.shop.state().interior };
+  });
+  expect(r.loot).toBeGreaterThanOrEqual(1500);
+  expect(r.stars).toBeGreaterThan(0);
+  expect(r.lockedIn).toBe(true);
+  expect(r.freeAfter).toBe(true);
+});
+
+test('Ladentür: E am Eingang führt in den Laden, E am Ausgang wieder hinaus', async ({ page }) => {
+  await start(page);
+  const r = await page.evaluate(() => {
+    const g = (window as any).__game, kd = (c: string, d: boolean) => window.dispatchEvent(new KeyboardEvent(d ? 'keydown' : 'keyup', { code: c }));
+    const sh = g.city.shopsNear(0, 0, 400).find((s: any) => s.kind === 'garage' || s.kind === 'food' || s.kind === 'gun');
+    g.tp(sh.x + sh.nx * 1.2, sh.z + sh.nz * 1.2, Math.atan2(-sh.nx, -sh.nz)); for (let i = 0; i < 20; i++) g.step(0.05);
+    kd('KeyE', true); g.step(0.02); kd('KeyE', false);
+    for (let i = 0; i < 30; i++) g.step(0.05);
+    const inside = g.shop.state().interior;
+    for (let i = 0; i < 30; i++) { kd('KeyS', true); g.step(0.05); } kd('KeyS', false);
+    kd('KeyE', true); g.step(0.02); kd('KeyE', false);
+    for (let i = 0; i < 30; i++) g.step(0.05);
+    return { inside, outside: !g.shop.state().interior };
+  });
+  expect(r.inside).toBe(true);
+  expect(r.outside).toBe(true);
+});
+
+test('Kanister und Pannenhilfe (Taste K)', async ({ page }) => {
+  await start(page);
+  await page.evaluate(() => { const g = (window as any).__game; g.stats.money = 500; g.tp(0, 0, 0); g.step(0.05); });
+  // Fahrzeug in der Nähe nehmen, Tank leeren, Pannenhilfe rufen
+  const r = await page.evaluate(() => {
+    const g = (window as any).__game, kd = (c: string, d: boolean) => window.dispatchEvent(new KeyboardEvent(d ? 'keydown' : 'keyup', { code: c }));
+    const v = g.parkedCars?.[0]?.v ?? g.parkedCars?.[0] ?? g.vehicles.find((x: any) => !x.wrecked && Math.abs(x.speed) < 1) ?? g.vehicles[0];
+    g.tp(v.x + 2.5, v.z, 0); for (let i = 0; i < 10; i++) g.step(0.05);
+    v.fuel = 0; const m0 = g.stats.money;
+    kd('KeyF', true); g.step(0.05); kd('KeyF', false); for (let i = 0; i < 40; i++) g.step(0.05);
+    const driving = g.getDriving();
+    if (!driving) return { driving: false };
+    driving.fuel = 0;
+    kd('KeyK', true); g.step(0.05); kd('KeyK', false);
+    return { driving: true, fuel: driving.fuel, paid: m0 - g.stats.money };
+  });
+  expect(r.driving).toBe(true);
+  expect(r.fuel).toBeGreaterThan(10);
+  expect(r.paid).toBe(80);
+});
