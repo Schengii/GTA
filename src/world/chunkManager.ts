@@ -439,7 +439,8 @@ export class ChunkManager {
     for (const c of this.chunks.values()) this.colorLenses(c);
   }
 
-  update(px: number, pz: number, maxBuildsPerFrame = 3) {
+  /** Pro Frame wird standardmäßig nur ein Chunk gebaut (nächster zuerst), damit das Nachladen beim Fahren nicht ruckelt; Teleport und Start übergeben mehr. */
+  update(px: number, pz: number, maxBuildsPerFrame = 1) {
     const ccx = Math.floor(px / CHUNK_SIZE);
     const ccz = Math.floor(pz / CHUNK_SIZE);
     const wanted = new Set<string>();
@@ -462,6 +463,7 @@ export class ChunkManager {
       this.gridRemove(c.colliders);
       this.chunks.delete(key);
     }
+    todo.sort((a, b) => Math.hypot(a[0] + 0.5 - px / CHUNK_SIZE, a[1] + 0.5 - pz / CHUNK_SIZE) - Math.hypot(b[0] + 0.5 - px / CHUNK_SIZE, b[1] + 0.5 - pz / CHUNK_SIZE));
     todo.slice(0, maxBuildsPerFrame).forEach(([cx, cz]) => {
       const c = buildChunk(generateChunk(cx, cz));
       c.ox = cx * CHUNK_SIZE; c.oz = cz * CHUNK_SIZE;

@@ -28,6 +28,8 @@ Alle neun Punkte aus "GTA Spielverbesserungen.txt", 270 Tests grün, Build saube
 
 - Fluggefühl (`vehicles/aircraft.ts`): Start ca. 80 m statt 59, Gas 0,4/s, Beschleunigung 6 m/s², Steigen kostet Fahrt (Zielfahrt minus sin(Nase)·38) und Sturzflug bringt Fahrt, max. Steigen ca. 16 m/s, Segelflug ohne Gas sinkt ca. 7 m/s. Militär: Armee-Hubschrauber `ARMY_HELI_CD`/`ARMY_HELI_DAMAGE` (1,0 bis 1,9 s, 1,4-facher Schaden), Panzer `TANK_CD` (4,5 bis 6,5 s). Nicht von Hand durchgespielt, nur Simulation und Messläufe mit hoher Streuung.
 
+- Optimierungen: Kollisionsraster in `chunkManager.ts` (`collidersAround`, 16-m-Zellen; pushOutCircle von 0,115 auf 0,0004 ms), ein Chunk pro Frame nächster zuerst, `distToCity`/`isCityChunk` gecacht (`terrain.ts`, terrainHeight 10 auf 1,3 µs). Spielschritt in der Stadt ca. 5,4 auf 1,3 ms. Zum Messen: Unterobjekte in `__game` (traffic, police, ...) von außen mit `performance.now()` umhüllen.
+
 ## Entscheidungen
 - Neue Inhalte nutzen koordinatenbasierte Hashes oder eigene Zufallsströme, die Stadt bleibt gleich.
 - Autobahn, Basis, Flughafen ebnen das Gelände in `terrainHeight` ein; Brücken wirken über `groundHeight`.

@@ -39,11 +39,30 @@ export function fbm(x: number, z: number, seed: number, octaves = 3) {
 const cityRadius = (a: number) => 5.2 + 1.1 * Math.sin(3 * a + 0.7) + 0.7 * Math.sin(5 * a + 2.1);
 
 /** Gehört der Chunk zur Stadt (Raster mit Häusern) statt zur Wildnis? */
+const cityChunkMemo = new Map<number, boolean>();
 export function isCityChunk(cx: number, cz: number): boolean {
-  const x = cx + 0.5, z = cz + 0.5;
-  const d = Math.hypot(x, z);
-  if (d < 3.2) return true;
-  return d < cityRadius(Math.atan2(z, x));
+  const key = (cx + 8192) * 16384 + (cz + 8192);
+  let v = cityChunkMemo.get(key);
+  if (v === undefined) {
+    const x = cx + 0.5, z = cz + 0.5;
+    const d = Math.hypot(x, z);
+    v = d < 3.2 || d < cityRadius(Math.atan2(z, x));
+    cityChunkMemo.set(key, v);
+  }
+  return v;
+}
+
+/** Stadt-Chunks im Umkreis von drei Chunks je Chunkzelle (flach: cx, cz, ...), einmal berechnet: distToCity ist der Kern jeder Geländehöhe. */
+const nearCityCache = new Map<number, number[]>();
+function nearCityChunks(cx0: number, cz0: number): number[] {
+  const key = (cx0 + 8192) * 16384 + (cz0 + 8192);
+  let l = nearCityCache.get(key);
+  if (!l) {
+    l = [];
+    for (let dx = -3; dx <= 3; dx++) for (let dz = -3; dz <= 3; dz++) if (isCityChunk(cx0 + dx, cz0 + dz)) l.push(cx0 + dx, cz0 + dz);
+    nearCityCache.set(key, l);
+  }
+  return l;
 }
 
 /** Abstand in Metern zur nächsten Stadt-Chunkfläche (0 innerhalb der Stadt). */
@@ -51,9 +70,9 @@ export function distToCity(x: number, z: number): number {
   const cx0 = Math.floor(x / CHUNK_SIZE), cz0 = Math.floor(z / CHUNK_SIZE);
   if (isCityChunk(cx0, cz0)) return 0;
   let best = Infinity;
-  for (let dx = -3; dx <= 3; dx++) for (let dz = -3; dz <= 3; dz++) {
-    const cx = cx0 + dx, cz = cz0 + dz;
-    if (!isCityChunk(cx, cz)) continue;
+  const near = nearCityChunks(cx0, cz0);
+  for (let n = 0; n < near.length; n += 2) {
+    const cx = near[n], cz = near[n + 1];
     const rx = Math.max(cx * CHUNK_SIZE - x, 0, x - (cx + 1) * CHUNK_SIZE);
     const rz = Math.max(cz * CHUNK_SIZE - z, 0, z - (cz + 1) * CHUNK_SIZE);
     best = Math.min(best, Math.hypot(rx, rz));
