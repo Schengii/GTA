@@ -471,7 +471,7 @@ export class Vehicle {
 
   private collideWorld(world: ChunkManager) {
     const s = Math.sin(this.heading), c = Math.cos(this.heading);
-    const r = this.spec.width * 0.55;
+    const r = this.spec.width * 0.5;
     for (const off of [this.spec.length * 0.3, 0, -this.spec.length * 0.3]) {
       const push = world.pushOutCircle(this.x + s * off, this.z + c * off, r, this.group.position.y);
       if (!push) continue;
@@ -481,10 +481,20 @@ export class Vehicle {
       const nx = push.x / len, nz = push.z / len;
       const vn = this.vx * nx + this.vz * nz;
       if (vn < 0) {
+        const fwdSpeed = this.vx * s + this.vz * c; // Fahrt vor dem Aufprall
         this.vx -= 1.25 * vn * nx;
         this.vz -= 1.25 * vn * nz;
         this.vx *= 0.92; this.vz *= 0.92;
         this.lastImpact = Math.max(this.lastImpact, -vn);
+        // An der Wand entlanggleiten: Fahrzeug dreht bei schrägem Aufprall in Richtung der Wand, statt hängen zu bleiben
+        if (Math.abs(fwdSpeed) > 1.5) {
+          const dir = fwdSpeed > 0 ? 1 : -1;
+          let tx = -nz, tz = nx;
+          if (tx * s * dir + tz * c * dir < 0) { tx = -tx; tz = -tz; }
+          let d = Math.atan2(tx, tz) - (dir > 0 ? this.heading : this.heading + Math.PI);
+          d = Math.atan2(Math.sin(d), Math.cos(d));
+          if (Math.abs(d) < 1.15) this.heading += d * 0.12;
+        }
       }
     }
   }

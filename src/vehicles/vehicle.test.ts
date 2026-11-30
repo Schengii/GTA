@@ -156,3 +156,16 @@ describe('Fahrzeugtypen', () => {
     }
   });
 });
+
+describe('Wandkontakt', () => {
+  it('gleitet bei schrägem Aufprall an der Wand entlang statt stehen zu bleiben', () => {
+    const car = new Vehicle(VEHICLE_SPECS.sedan, 0, 0, Math.PI / 2 - 0.5); // fährt nach +x, leicht schräg
+    const input = { throttle: 1, brake: 0, steer: 0, handbrake: false };
+    for (let i = 0; i < 60; i++) car.update(1 / 30, input, null);
+    const wall = car.x + 4;
+    const world = { pushOutCircle: (x: number) => (x > wall ? { x: wall - x, z: 0 } : null) } as never;
+    for (let i = 0; i < 60; i++) { car.update(1 / 30, input, world); }
+    expect(car.speed).toBeGreaterThan(5);
+    expect(car.x).toBeLessThan(wall + 1);
+  });
+});

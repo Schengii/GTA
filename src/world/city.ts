@@ -156,6 +156,9 @@ function addPropertyBuilding(data: ChunkData, id: string) {
   data.buildings.push({ x: cx, z: cz, w, d, h: p.h, color: p.color });
   data.trims.push({ x: cx, z: cz, w: w + 0.3, d: d + 0.3, y: SIDEWALK_H, h: 0.7, color: darken(p.color, 0.7) });
   data.trims.push({ x: cx, z: cz, w: w + 0.5, d: d + 0.5, y: SIDEWALK_H + p.h - 0.5, h: 0.5, color: darken(p.color, 0.7) });
+  // Leuchtturm-Mast in Grün: schon von Weitem als eigenes Zuhause erkennbar
+  data.trims.push({ x: cx, z: cz, w: 0.9, d: 0.9, y: SIDEWALK_H + p.h, h: 16, color: 0x3ddc84 });
+  data.trims.push({ x: cx, z: cz, w: 3.2, d: 3.2, y: SIDEWALK_H + p.h + 16, h: 1.2, color: 0x3ddc84 });
   data.shops.push({ x: door.x, z: door.z, nx: 1, nz: 0, kind: 'home', prop: id });
   data.labels.push({ x: cx + w / 2 + 0.06, y: SIDEWALK_H + 4.6, z: cz, ry: Math.PI / 2, w: 5, h: 0.62, text: p.name.toUpperCase().slice(0, 28), style: 'poster' });
 }

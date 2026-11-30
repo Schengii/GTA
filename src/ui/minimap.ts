@@ -16,7 +16,13 @@ function drawRail(ctx: CanvasRenderingContext2D, k: number, px = 3) {
   ctx.restore();
 }
 
-export interface MapDot { x: number; z: number; color: string; r?: number; label?: string; /** Art (Filter der großen Karte) */ kind?: string; /** Ring um den Punkt (Polizei) */ ring?: string }
+/** Haus-Symbol (Giebeldach) mit Mittelpunkt (x, y) und Halbbreite r. */
+function houseIcon(ctx: CanvasRenderingContext2D, x: number, y: number, r: number, fill: string, edge: string, lw: number) {
+  ctx.beginPath(); ctx.moveTo(x - r, y - r * 0.1); ctx.lineTo(x, y - r); ctx.lineTo(x + r, y - r * 0.1); ctx.lineTo(x + r * 0.7, y - r * 0.1); ctx.lineTo(x + r * 0.7, y + r * 0.8); ctx.lineTo(x - r * 0.7, y + r * 0.8); ctx.lineTo(x - r * 0.7, y - r * 0.1); ctx.closePath();
+  ctx.fillStyle = fill; ctx.strokeStyle = edge; ctx.lineWidth = lw; ctx.fill(); ctx.stroke();
+}
+
+export interface MapDot { x: number; z: number; color: string; r?: number; label?: string; /** Art (Filter der großen Karte) */ kind?: string; /** Ring um den Punkt (Polizei) */ ring?: string; /** Symbol statt Punkt */ icon?: 'home' }
 export interface MapFrame {
   px: number; pz: number;
   /** Kamera-Gierwinkel (Karte dreht sich so, dass "oben" die Blickrichtung ist). */
@@ -142,6 +148,7 @@ export class Minimap {
 
     const dot = (d: MapDot, rr: number) => {
       if (d.ring) { ctx.strokeStyle = d.ring; ctx.lineWidth = 1.6 / k; ctx.beginPath(); ctx.arc(d.x, d.z, ((d.r ?? rr) + 3.2) / k, 0, Math.PI * 2); ctx.stroke(); }
+      if (d.icon === 'home') { houseIcon(ctx, d.x, d.z, (d.r ?? rr) / k, d.color, '#000', 1.2 / k); return; }
       ctx.fillStyle = d.color; ctx.beginPath(); ctx.arc(d.x, d.z, (d.r ?? rr) / k, 0, Math.PI * 2); ctx.fill();
     };
     for (const d of f.dots) if (Math.hypot(d.x - f.px, d.z - f.pz) < range * 1.05) dot(d, 2.6);
@@ -312,8 +319,9 @@ export class BigMap {
       if (d.kind && this.hidden.has(d.kind)) continue;
       const p = toMap(d.x, d.z, f.px, f.pz, size, range);
       if (p.x < -6 || p.y < -6 || p.x > size + 6 || p.y > size + 6) continue;
-      ctx.fillStyle = d.color; ctx.strokeStyle = '#000'; ctx.lineWidth = 1.5;
-      ctx.beginPath(); ctx.arc(p.x, p.y, Math.max(3, (d.r ?? 3) * 1.2), 0, Math.PI * 2); ctx.fill(); ctx.stroke();
+      if (d.icon === 'home') houseIcon(ctx, p.x, p.y, 9, d.color, '#000', 1.8);
+      else { ctx.fillStyle = d.color; ctx.strokeStyle = '#000'; ctx.lineWidth = 1.5;
+      ctx.beginPath(); ctx.arc(p.x, p.y, Math.max(3, (d.r ?? 3) * 1.2), 0, Math.PI * 2); ctx.fill(); ctx.stroke(); }
       if (d.ring) { ctx.strokeStyle = d.ring; ctx.lineWidth = 2; ctx.beginPath(); ctx.arc(p.x, p.y, Math.max(3, (d.r ?? 3) * 1.2) + 4, 0, Math.PI * 2); ctx.stroke(); }
     }
     // Route zur Markierung: gestrichelte Luftlinie mit Entfernung

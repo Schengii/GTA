@@ -824,6 +824,27 @@ addEventListener('keydown', (e) => {
   const m = /^Digit([1-5])$/.exec(e.code);
   if (m) loadout.select(WEAPON_IDS[Number(m[1]) - 1]);
 });
+// Waffenmenü (Tab): alle Waffen mit Munition, Auswahl per Klick oder Ziffer
+const wmenuEl = document.getElementById('wmenu')!;
+let wmenuOpen = false;
+function renderWeaponMenu() {
+  wmenuEl.innerHTML = '<div class="sh-title">Waffen</div>' + WEAPON_IDS.map((id, i) => {
+    const has = loadout.owned.has(id), sp = WEAPONS[id], cur = loadout.current === id;
+    const ammo = id === 'grenade' ? `x${loadout.ammo.grenade.reserve}` : `${loadout.ammo[id].mag} / ${loadout.ammo[id].reserve}`;
+    return `<div class="wm-row${cur ? ' cur' : ''}${has ? '' : ' off'}" data-w="${id}"><b>${i + 1}</b> ${sp.name}<span>${has ? ammo : 'nicht im Besitz'}</span></div>`;
+  }).join('') + '<div class="wm-hint">Tab: schließen</div>';
+}
+function setWeaponMenu(on: boolean) { wmenuOpen = on; wmenuEl.style.display = on ? 'block' : 'none'; if (on) renderWeaponMenu(); }
+wmenuEl.addEventListener('mousedown', (e) => {
+  e.stopPropagation();
+  const row = (e.target as HTMLElement).closest('[data-w]') as HTMLElement | null;
+  if (row) { loadout.select(row.dataset.w as WeaponId); renderWeaponMenu(); }
+});
+addEventListener('keydown', (e) => {
+  if (e.code === 'Tab') { e.preventDefault(); if (e.repeat) return; setWeaponMenu(!wmenuOpen && state === 'playing' && !shopMenu && !dialogue && !interior); return; }
+  if (wmenuOpen && /^Digit[1-5]$/.test(e.code)) setTimeout(renderWeaponMenu, 0);
+  if (wmenuOpen && (state !== 'playing' || e.code === 'Escape')) setWeaponMenu(false);
+});
 addEventListener('wheel', (e) => { if (state === 'playing' && !shopMenu && !dialogue && !interior && e.deltaY !== 0) loadout.cycle(e.deltaY > 0 ? 1 : -1); });
 
 // Während das Ladenmenü offen ist, stehen Figur und Kamera still; Tasten 1/2 kaufen
@@ -1002,6 +1023,7 @@ function aimAssist(fx: number, fz: number, ox: number, oy: number, oz: number, c
 
 /** Schuss mit der gewählten Waffe: bei Schrot mehrere Kugeln, jede mit eigener Streuung (Kegel). */
 /** Schussrichtung aus dem Auto relativ zur Fahrtrichtung: 0 = vorn, -1 = links (Z), 1 = rechts (C). */
+const aimDir = new THREE.Vector3();
 let carFireSide = 0;
 /** Schießender Arm samt Waffe, der beim Schuss aus dem Autofenster ragt. */
 const carArm = new THREE.Group();
@@ -1030,10 +1052,18 @@ function fireWeapon(id: WeaponId, spec: WeaponSpec) {
   const off = driving ? (carFireSide === 0 ? driving.spec.length / 2 : driving.spec.width / 2) + 0.5 : 0.7;
   const bx0 = driving ? driving.x : player.position.x, bz0 = driving ? driving.z : player.position.z;
   const mx = bx0 + fx * off, my = (driving ? driving.group.position.y + 1.2 : player.position.y + 1.35), mz = bz0 + fz * off;
-  const assist = aimAssist(fx, fz, mx, my, mz, driving ? 0.35 : 0.16);
-  const bx = assist ? assist.dx : fx, bz = assist ? assist.dz : fz, by = assist ? assist.dy : 0;
+  const assist = aimAssist(fx, fz, mx, my, mz, driving ? 0.35 : 0.3);
+  let bx = assist ? assist.dx : fx, bz = assist ? assist.dz : fz, by = assist ? assist.dy : 0;
+  if (!assist && !driving && !interior) { // Zu Fuß: auf den Punkt in der Bildmitte zielen (Kamerastrahl), auch nach oben und unten
+    camera.getWorldDirection(aimDir);
+    const tx = camera.position.x + aimDir.x * 60, ty = camera.position.y + aimDir.y * 60, tz = camera.position.z + aimDir.z * 60;
+    const l = Math.hypot(tx - mx, ty - my, tz - mz) || 1;
+    bx = (tx - mx) / l; by = (ty - my) / l; bz = (tz - mz) / l;
+    const h = Math.hypot(bx, bz) || 1; bx /= h; bz /= h; by /= h; // waagerechten Anteil auf Länge 1, Neigung relativ dazu
+  }
+  const aimK = !driving && keys.has('KeyG') ? 0.45 : 1; // Zielen: deutlich weniger Streuung
   for (let i = 0; i < spec.pellets; i++) {
-    const a = (Math.random() - 0.5) * 2 * spec.spread, e = (Math.random() - 0.5) * 2 * spec.spread * 0.6;
+    const a = (Math.random() - 0.5) * 2 * spec.spread * aimK, e = (Math.random() - 0.5) * 2 * spec.spread * 0.6 * aimK;
     const c = Math.cos(a), s = Math.sin(a);
     bullets.fire(mx, my, mz, bx * c - bz * s, by + e, bx * s + bz * c, spec.speed, spec.damage, 'player', spec.life);
   }
@@ -1487,7 +1517,7 @@ function updateGameplay(dt: number) {
   minimap.visible = !interior;
   if (!interior) {
     const onMission = questBusy || missions.phase === 'active' || taxiJob.phase === 'pickup' || taxiJob.phase === 'ride';
-    const dots: MapDot[] = onMission ? [] : city.shopsNear(px, pz, 200).map((sh) => ({ x: sh.x, z: sh.z, color: SHOP_COLORS[sh.kind], r: 4 }));
+    const dots: MapDot[] = onMission ? [] : city.shopsNear(px, pz, 200).map((sh) => ({ x: sh.x, z: sh.z, color: SHOP_COLORS[sh.kind], r: sh.kind === 'home' ? 7 : 4, icon: sh.kind === 'home' ? 'home' as const : undefined }));
     for (const b of city.busStopsNear(px, pz, 200)) dots.push({ x: b.x, z: b.z, color: BUS_COLOR, r: 2.6 });
     for (const s of STATIONS) dots.push({ x: stationX(s), z: RAIL_Z, color: '#d8d8ff', r: 5, ring: '#2a5fa8' });
     dots.push({ x: trains.x, z: RAIL_Z, color: '#ffffff', r: 3.2 });
@@ -1797,7 +1827,7 @@ function frozenFrame(dt: number) {
   } else if (state === 'map') {
     const px = player.position.x, pz = player.position.z;
     const onMissionMap = questBusy || missions.phase === 'active' || taxiJob.phase === 'pickup' || taxiJob.phase === 'ride';
-    const dots: MapDot[] = (onMissionMap ? [] : city.shopsNear(px, pz, bigMap.range * 1.3)).map((sh) => ({ x: sh.x, z: sh.z, color: SHOP_COLORS[sh.kind], r: 4, kind: sh.kind }));
+    const dots: MapDot[] = (onMissionMap ? [] : city.shopsNear(px, pz, bigMap.range * 1.3)).map((sh) => ({ x: sh.x, z: sh.z, color: SHOP_COLORS[sh.kind], r: 4, kind: sh.kind, icon: sh.kind === 'home' ? 'home' as const : undefined }));
     for (const b of city.busStopsNear(px, pz, bigMap.range * 1.3)) dots.push({ x: b.x, z: b.z, color: BUS_COLOR, r: 2.6, kind: 'bus' });
     for (const s of STATIONS) dots.push({ x: stationX(s), z: RAIL_Z, color: '#d8d8ff', r: 5, ring: '#2a5fa8', kind: 'rail' });
     dots.push({ x: trains.x, z: RAIL_Z, color: '#ffffff', r: 3.5, kind: 'rail' });
