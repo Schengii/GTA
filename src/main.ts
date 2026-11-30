@@ -1,6 +1,6 @@
 import * as THREE from 'three';
 import { ChunkManager } from './world/chunkManager';
-import { BLOCK, ROAD, groundHeight, decksIn, deckNear, CHUNK_SIZE } from './world/city';
+import { BLOCK, ROAD, PRISON_BLOCK, groundHeight, decksIn, deckNear, CHUNK_SIZE } from './world/city';
 import { DEFAULT_SETTINGS, SETTINGS_KEY, changeSetting, parseSettings, settingRows, type Settings } from './ui/settings';
 import { Vehicle, VEHICLE_SPECS, type VehicleSpec, collideVehicles, impactDamage, roadConditions } from './vehicles/vehicle';
 import { createHuman, randomLook } from './npc/human';
@@ -1142,6 +1142,7 @@ const CLERK_HINT: Partial<Record<ShopKind, string>> = { bank: 'E: Schalter (Kont
 
 function interiorHints() {
   if (!interior) return;
+  if (jail) return;
   if (shopMenu) { hintEl.textContent = ''; return; }
   const lz = player.position.z - interior.cz;
   const nearClerk = lz < CLERK_Z + 3.2;
@@ -1302,6 +1303,7 @@ const PENALTY_KEEP = 150;
 function respawnPlayer(text: string, penalty: number) {
   cancelCine();
   leaveShop();
+  const starsBefore = wanted.stars;
   const loss = stats.penalty(penalty, PENALTY_CAP, PENALTY_KEEP);
   stats.respawn();
   wanted.clear();
@@ -1320,6 +1322,32 @@ function respawnPlayer(text: string, penalty: number) {
   }
   vy = 0;
   banner(`${text}  -$${loss}`);
+  if (text === 'FESTGENOMMEN' && !testMode) startJail(starsBefore);
+}
+
+/** Gefängnisaufenthalt: Zelle im Gefängnis, Wartezeit nach Schwere der Tat; F versucht den Ausbruch (30 %, bei Fehlschlag länger). */
+let jail: { t: number; fcd: number } | null = null;
+function startJail(stars: number) {
+  const pr = { x: PRISON_BLOCK.i * CELL + BLOCK / 2, z: PRISON_BLOCK.j * CELL + BLOCK / 2 + 5.2 }; // feste Lage des Gefängnisses
+  enterShop('prison', pr.x, pr.z);
+  player.position.set(pr.x - 5.6, INTERIOR_Y, pr.z + 1.2);
+  player.rotation.y = Math.PI / 2; yaw = -Math.PI / 2;
+  jail = { t: 25 + 12 * Math.max(1, stars), fcd: 0 };
+  banner(`GEFÄNGNIS: ${Math.ceil(jail.t)} S ABSITZEN · F: AUSBRUCH VERSUCHEN`);
+}
+function updateJail(dt: number) {
+  if (!jail) return;
+  if (!interior || interior.kind !== 'prison') { jail = null; return; }
+  jail.t -= dt; jail.fcd -= dt;
+  hintEl.textContent = `Zelle: noch ${Math.ceil(jail.t)} s · F: Ausbruch versuchen`;
+  if (pressed.has('KeyF') && jail.fcd <= 0) {
+    jail.fcd = 4;
+    if (Math.random() < 0.3) {
+      jail = null; wanted.atLeast(2); leaveShop(); banner('AUSBRUCH GEGLÜCKT – DIE POLIZEI SUCHT DICH'); sfx.unlock();
+    } else { jail.t += 10; banner('AUSBRUCH GESCHEITERT: +10 S'); sfx.crash(0.5); }
+  } else if (jail.t <= 0) {
+    jail = null; leaveShop(); banner('ENTLASSEN');
+  }
 }
 
 // ---------------------------------------------------------------- Kampf und Trefferkörper
@@ -2070,6 +2098,7 @@ function update(dt: number) {
   updateDoors(dt);
   if (cine) updateCine(dt); else if (flying) updateFlying(dt, flying); else if (driving) updateDriving(dt, driving); else if (riding) { if (isTrainCar(riding)) updateRidingTrain(dt, riding); else updateRiding(dt, riding); } else updateOnFoot(dt);
   updateFuelStation();
+  updateJail(dt);
   if (state === 'playing' && pressed.has('KeyK') && !cine) refuelHelp();
   for (let i = shells.length - 1; i >= 0; i--) { const s = shells[i]; s.t -= dt; if (s.t <= 0) { explodeGrenade(s.x, 0.4, s.z); shells.splice(i, 1); } }
   // Zug: fährt nach Fahrplan, Schranken, Kollision mit Fahrzeugen und der Spielfigur zu Fuß
@@ -2308,7 +2337,7 @@ addEventListener('keydown', (e) => {
 });
 
 if (import.meta.env.DEV) {
-  (window as unknown as Record<string, unknown>).__game = { progress, pickups, onKill, ui: { start: () => { saveEnabled = true; markTutorialSeen(localStorage); setState('start'); }, state: () => state, setState, setTestMode: (v: boolean) => { testMode = v; }, menus, bigMap }, loadout, grenades, combo, explodeGrenade, bullets, hitDebug, melee, fireWeapon, throwGrenade, traceBullet, owned, taxiJob, side, shop: { enter: enterShop, leave: leaveShop, state: () => ({ interior: !!interior, menu: shopMenu }) }, story, storyVehicles, info: () => ({ calls: renderer.info.render.calls, tris: renderer.info.render.triangles, geos: renderer.info.memory.geometries, tex: renderer.info.memory.textures }), particles, sfx, saveGame, radio, weather, missions, setTime: (t: number) => { timeOfDay = t; }, busPassengers, trains, trainPassengers, tp: (x: number, z: number, heading = 0, y?: number, pit?: number) => { cancelCine(); if (pit !== undefined) pitch = pit; if (interior) leaveShop(); driving = null; riding = null; player.visible = true; player.rotation.y = heading; yaw = heading + Math.PI; player.position.set(x, y ?? groundHeight(x, z) + 0.1, z); vy = 0; city.update(x, z, 20); }, stats, wanted, police, rescue, medics, get player() { return player; }, vehicles, traffic, wildlife, countryTraffic, parkedCars, pedestrians, city, scene, renderer, camera, airTraffic, bridgeWalkers, aircraft, getFlying: () => flying, step: update, getDriving: () => driving };
+  (window as unknown as Record<string, unknown>).__game = { progress, pickups, onKill, ui: { start: () => { saveEnabled = true; markTutorialSeen(localStorage); setState('start'); }, state: () => state, setState, setTestMode: (v: boolean) => { testMode = v; }, menus, bigMap }, loadout, grenades, combo, explodeGrenade, bullets, hitDebug, melee, fireWeapon, throwGrenade, traceBullet, owned, taxiJob, side, jailTest: { start: startJail, state: () => jail }, shop: { enter: enterShop, leave: leaveShop, state: () => ({ interior: !!interior, menu: shopMenu }) }, story, storyVehicles, info: () => ({ calls: renderer.info.render.calls, tris: renderer.info.render.triangles, geos: renderer.info.memory.geometries, tex: renderer.info.memory.textures }), particles, sfx, saveGame, radio, weather, missions, setTime: (t: number) => { timeOfDay = t; }, busPassengers, trains, trainPassengers, tp: (x: number, z: number, heading = 0, y?: number, pit?: number) => { cancelCine(); if (pit !== undefined) pitch = pit; if (interior) leaveShop(); driving = null; riding = null; player.visible = true; player.rotation.y = heading; yaw = heading + Math.PI; player.position.set(x, y ?? groundHeight(x, z) + 0.1, z); vy = 0; city.update(x, z, 20); }, stats, wanted, police, rescue, medics, get player() { return player; }, vehicles, traffic, wildlife, countryTraffic, parkedCars, pedestrians, city, scene, renderer, camera, airTraffic, bridgeWalkers, aircraft, getFlying: () => flying, step: update, getDriving: () => driving };
 }
 
 // Leistungsanzeige (F3): FPS, Drawcalls, Dreiecke
