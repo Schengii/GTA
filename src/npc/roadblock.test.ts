@@ -35,13 +35,13 @@ describe('Straßensperren', () => {
     expect(s.road).toBe('x');
     expect(s.z).toBeCloseTo(rz);
   });
-  it('Verwaltung: ab 3 Sternen entsteht eine Sperre aus drei Wagen und zwei Posten, bei 0 Sternen verschwindet sie', () => {
+  it('Verwaltung: ab 3 Sternen entsteht eine Sperre aus zwei Wagen mit Lücke und zwei Posten, bei 0 Sternen verschwindet sie', () => {
     const vehicles: Vehicle[] = [];
     const pm = new PoliceManager(new THREE.Scene(), vehicles);
     const x = ROAD_CENTER + 1, z = 30;
     for (let i = 0; i < 40; i++) pm.update(0.25, 3, x, z, 20, null, { x: 0, z: 20 });
     expect(pm.blocks.length).toBe(1);
-    expect(pm.blocks[0].cars).toHaveLength(3);
+    expect(pm.blocks[0].cars).toHaveLength(2);
     expect(pm.blocks[0].officers).toHaveLength(2);
     expect(pm.blocks[0].officers.every((o) => o.post)).toBe(true);
     expect(pm.isCop(pm.blocks[0].cars[0].vehicle)).toBe(true);

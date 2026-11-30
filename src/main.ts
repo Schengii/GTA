@@ -1403,7 +1403,12 @@ function updateGameplay(dt: number) {
   particles.update(dt);
 
   police.update(dt, wanted.stars, driving ? driving.x : px, driving ? driving.z : pz, driving ? driving.speed : 0, city, driving && driving.speed > 6 ? { x: driving.vx, z: driving.vz } : undefined);
-  wanted.update(dt, police.nearest(px, pz) < 70 || police.heliDistance(px, pz) < 110);
+  // Fahndung: gesehen wird man nur mit freier Sichtlinie (Häuser verdecken), der Hubschrauber sieht von oben
+  const copLos = (ax: number, az: number, bx: number, bz: number) => {
+    const d = Math.hypot(bx - ax, bz - az) || 1;
+    return !city.rayHit({ ox: ax, oy: 1.6, oz: az, dx: (bx - ax) / d, dy: 0, dz: (bz - az) / d }, d - 1.5, 'building');
+  };
+  wanted.update(dt, police.sees(px, pz, 70, copLos) || police.heliDistance(px, pz) < 110, police.nearest(px, pz) > 120 && police.heliDistance(px, pz) > 160);
   updateVehicleDamage(dt);
   if (stats.dead) triggerDeath('GESTORBEN', 0.05);
 

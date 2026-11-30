@@ -508,7 +508,7 @@ export class ChunkManager {
    * Strahl gegen Gebäude, Stufentürme und runde Hindernisse. Gibt den kleinsten Abstand t (<= maxT) und die Art zurück.
    * Der Boden (y = 0) wird nicht geprüft.
    */
-  rayHit(r: Ray, maxT: number): { t: number; kind: 'building' | 'prop' } | null {
+  rayHit(r: Ray, maxT: number, only?: 'building'): { t: number; kind: 'building' | 'prop' } | null {
     let best: { t: number; kind: 'building' | 'prop' } | null = null;
     const upd = (t: number | null, kind: 'building' | 'prop') => { if (t !== null && (!best || t < best.t)) best = { t, kind }; };
     // Grobe Vorauswahl: Strahlsegment gegen Kreis um das Objekt
@@ -527,6 +527,7 @@ export class ChunkManager {
         if (!segNear(t.x, t.z, Math.hypot(t.w, t.d) / 2)) continue;
         upd(rayAabb(r, t.x - t.w / 2, t.y, t.z - t.d / 2, t.x + t.w / 2, t.y + t.h, t.z + t.d / 2, best ? (best as { t: number }).t : maxT), 'building');
       }
+      if (only === 'building') continue; // Sichtlinie: Laternen und Bäume zählen nicht
       for (const o of c.colliders) {
         if (!segNear(o.x, o.z, o.r + 0.1)) continue;
         upd(rayCylinder(r, o.x, o.z, o.r, o.y ?? SIDEWALK_H, (o.y ?? SIDEWALK_H) + o.h, best ? (best as { t: number }).t : maxT), 'prop');

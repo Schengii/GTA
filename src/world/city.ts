@@ -552,6 +552,7 @@ export function generateChunk(cx: number, cz: number): ChunkData {
   decorateShops(data);
   decorate(data, cx, cz);
   decorateRoads(data, cx, cz);
+  varyStreets(data, cx, cz);
   // Hindernisse aus bestehenden Listen ableiten
   for (const l of data.lamps) data.colliders.push({ x: l.x, z: l.z, r: 0.2, h: 6.2 });
   for (const s of data.signals) data.colliders.push({ x: s.x, z: s.z, r: 0.18, h: 4.6 });
@@ -632,6 +633,92 @@ function decorate(data: ChunkData, cx: number, cz: number) {
           col(t, 0.4, 0.28, 1.0);
         }
       }
+    }
+  }
+}
+
+/**
+ * Abwechslung im Straßenbild (eigener Zufallsstrom, nur Anhängen): Flickstellen, Risse und Kanaldeckel im Asphalt,
+ * je Straßenabschnitt ein Charakter (Allee, Radstreifen, Baustelle, unscheinbar) und Parks mit eigener Ausstattung
+ * (Teich, Spielplatz, Bolzplatz, Brunnen). Farben sind dunkel gewählt, weil Props aufgehellt werden (PROP_BOOST).
+ */
+function varyStreets(data: ChunkData, cx: number, cz: number) {
+  const vr = makeRng(hashCoords(cx + 4421, cz - 1873));
+  const H = SIDEWALK_H;
+  for (let a = 0; a < CHUNK_CELLS; a++) {
+    for (let b = 0; b < CHUNK_CELLS; b++) {
+      const i = cx * CHUNK_CELLS + a, j = cz * CHUNK_CELLS + b;
+      const bx = i * CELL, bz = j * CELL;
+      for (const axis of ['x', 'z'] as const) {
+        const seg = axis === 'x' ? segment('x', j, i - 1) : segment('z', i, j - 1);
+        if (seg.type === 'closed') continue;
+        const t0 = axis === 'x' ? bx : bz, c = (axis === 'x' ? bz : bx) + BLOCK + ROAD / 2;
+        const put = (t: number, off: number, along: number, across: number, y: number, h: number, color: number) =>
+          data.props.push(axis === 'x' ? { x: t0 + t, y, z: c + off, w: along, h, d: across, color } : { x: c + off, y, z: t0 + t, w: across, h, d: along, color });
+        const at = (t: number, off: number) => (axis === 'x' ? { x: t0 + t, z: c + off } : { x: c + off, z: t0 + t });
+        // Flickstellen (dunkler Ausbesserungsbelag oder hellerer Altbelag), Risse und Kanaldeckel
+        for (let k = Math.floor(vr() * 4); k > 0; k--) {
+          put(6 + vr() * (BLOCK - 12), (vr() - 0.5) * 8, 1.5 + vr() * 3.5, 1 + vr() * 1.4, 0.01, 0.03, vr() < 0.55 ? 0x24262a : 0x3a3d42);
+        }
+        if (vr() < 0.35) put(5 + vr() * (BLOCK - 10), (vr() - 0.5) * 9, 3 + vr() * 5, 0.07, 0.012, 0.03, 0x1a1b1e);
+        if (vr() < 0.3) put(8 + vr() * (BLOCK - 16), (vr() < 0.5 ? -1 : 1) * (2.2 + vr() * 2), 0.8, 0.8, 0.012, 0.03, 0x30333a);
+        // Charakter des Abschnitts (aus der Lage, damit er stabil bleibt)
+        const style = hashCoords(i, j, axis === 'x' ? 61 : 62) % 7;
+        if (style === 0 && seg.type !== 'deadend') { // Allee: Bäume beidseits in Reihe
+          for (const t of [4.5, 17, 31, 44]) for (const sgn of [-1, 1]) {
+            const p = at(t + (vr() - 0.5) * 2, sgn * (ROAD / 2 + 1.3));
+            data.trees.push({ x: p.x, z: p.z, s: 0.85 + vr() * 0.3, kind: vr() < 0.7 ? 1 : 0 });
+          }
+        } else if (style === 1) { // Radstreifen am Rand mit Fahrradzeichen
+          const sgn = vr() < 0.5 ? -1 : 1;
+          put(BLOCK / 2, sgn * (ROAD / 2 - 1.0), BLOCK - 2, 1.5, 0.02, 0.03, 0x1d4a30);
+          for (const t of [10, 24, 38]) put(t, sgn * (ROAD / 2 - 1.0), 0.8, 0.14, 0.05, 0.02, 0x9a9a92);
+        } else if (style === 2 && seg.type !== 'deadend') { // Baustelle: Kegelreihe am Rand, Flickstelle
+          const sgn = vr() < 0.5 ? -1 : 1;
+          put(24, sgn * 3.6, 10, 2.6, 0.01, 0.03, 0x24262a);
+          for (let t = 12; t <= 36; t += 4) {
+            const off = sgn * (ROAD / 2 - 0.9);
+            put(t, off, 0.34, 0.34, 0, 0.7, 0xe5671c); put(t, off, 0.4, 0.4, 0.38, 0.08, 0xf4f0e4);
+            const p = at(t, off); data.colliders.push({ x: p.x, z: p.z, r: 0.22, h: 0.75 });
+          }
+        }
+      }
+    }
+  }
+  // Parks: je Block eine eigene Ausstattung, Zufallsbäume im belegten Bereich entfernen
+  for (const bl of data.blocks) {
+    if (!bl.park) continue;
+    const x = bl.x, z = bl.z, v = Math.floor(vr() * 5), y = H + 0.01;
+    const clear = (hw: number, hd: number) => { data.trees = data.trees.filter((t) => Math.abs(t.x - x) > hw || Math.abs(t.z - z) > hd); };
+    const bench = (px: number, pz: number, ry: boolean) => {
+      data.props.push({ x: px, y: H + 0.42, z: pz, w: ry ? 0.45 : 1.7, h: 0.08, d: ry ? 1.7 : 0.45, color: 0x7a5a3a });
+      data.props.push({ x: px + (ry ? -0.25 : 0), y: H + 0.5, z: pz + (ry ? 0 : -0.25), w: ry ? 0.06 : 1.7, h: 0.4, d: ry ? 1.7 : 0.06, color: 0x6a4c30 });
+    };
+    if (v === 0) { // Teich
+      clear(8, 6);
+      data.props.push({ x, y, z, w: 15, h: 0.02, d: 11, color: 0x3a3a34 }, { x, y: y + 0.01, z, w: 14, h: 0.03, d: 10, color: 0x1e3d57 });
+      bench(x - 9, z + 3, true); bench(x + 9, z - 3, true);
+    } else if (v === 1) { // Spielplatz: Sandfläche, Rutsche, Schaukelgestell
+      clear(7, 6);
+      data.props.push({ x, y, z, w: 12, h: 0.03, d: 9, color: 0x6a5a3a });
+      data.props.push({ x: x - 3, y: H, z, w: 0.3, h: 2.0, d: 0.3, color: 0xc4281c }, { x: x - 3, y: H + 1.9, z, w: 1.2, h: 0.12, d: 1.2, color: 0xc4281c }, { x: x - 1.9, y: H + 0.9, z, w: 2.6, h: 0.1, d: 0.8, color: 0x2f80c8 });
+      for (const sx of [2, 5]) data.props.push({ x: x + sx, y: H, z, w: 0.12, h: 2.4, d: 0.12, color: 0x8a8f96 });
+      data.props.push({ x: x + 3.5, y: H + 2.3, z, w: 3.2, h: 0.12, d: 0.12, color: 0x8a8f96 }, { x: x + 3, y: H + 0.5, z, w: 0.5, h: 0.08, d: 0.4, color: 0x2fa56a }, { x: x + 4, y: H + 0.5, z, w: 0.5, h: 0.08, d: 0.4, color: 0xf2c200 });
+      data.colliders.push({ x: x - 3, z, r: 0.7, h: 2 });
+      bench(x, z + 7, false);
+    } else if (v === 2) { // Bolzplatz: helles Rasenfeld mit Linien und Toren
+      clear(9, 7);
+      data.props.push({ x, y, z, w: 18, h: 0.03, d: 12, color: 0x2e6a2a }, { x, y: y + 0.03, z, w: 0.12, h: 0.01, d: 12, color: 0x9a9a92 }, { x, y: y + 0.03, z: z - 6, w: 18, h: 0.01, d: 0.12, color: 0x9a9a92 }, { x, y: y + 0.03, z: z + 6, w: 18, h: 0.01, d: 0.12, color: 0x9a9a92 });
+      for (const sx of [-9, 9]) { data.props.push({ x: x + sx, y: H, z, w: 0.1, h: 2.0, d: 3, color: 0xe0e0e0 }); for (const dz of [-1.2, 0, 1.2]) data.colliders.push({ x: x + sx, z: z + dz, r: 0.6, h: 2 }); }
+    } else if (v === 3) { // Brunnenplatz: Plattenfläche, Brunnen, Bänke ringsum
+      clear(8, 8);
+      data.props.push({ x, y, z, w: 17, h: 0.03, d: 17, color: 0x4a4a46 }, { x, y: H, z, w: 4.4, h: 0.6, d: 4.4, color: 0x5a5c5e }, { x, y: H + 0.6, z, w: 3.6, h: 0.05, d: 3.6, color: 0x2a5878 }, { x, y: H, z, w: 0.7, h: 2.0, d: 0.7, color: 0x6a6c6e });
+      for (const [dx, dz] of [[0, 0], [1.4, 1.4], [-1.4, 1.4], [1.4, -1.4], [-1.4, -1.4]]) data.colliders.push({ x: x + dx, z: z + dz, r: 0.8, h: 0.7 });
+      for (const [dx, dz, r] of [[-5.5, 0, true], [5.5, 0, true], [0, -5.5, false], [0, 5.5, false]] as const) bench(x + dx, z + dz, r);
+    } else { // Wiese mit Wegekreuz und Bänken
+      data.props.push({ x, y, z, w: 40, h: 0.03, d: 2.2, color: 0x7a7a70 }, { x, y, z, w: 2.2, h: 0.03, d: 40, color: 0x7a7a70 });
+      bench(x + 3, z + 4, false); bench(x - 4, z - 3, false);
+      data.trees = data.trees.filter((t) => (Math.abs(t.z - z) > 1.5 || Math.abs(t.x - x) > 21) && (Math.abs(t.x - x) > 1.5 || Math.abs(t.z - z) > 21));
     }
   }
 }

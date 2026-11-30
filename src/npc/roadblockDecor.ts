@@ -3,7 +3,7 @@ import { groundHeight } from '../world/city';
 import { buildLabelMeshes, type Label } from '../render/labels';
 
 /** Ort und Richtung einer Straßensperre (siehe police.ts). */
-export interface DecorSpot { x: number; z: number; road: 'x' | 'z'; dx: number; dz: number }
+export interface DecorSpot { x: number; z: number; road: 'x' | 'z'; dx: number; dz: number; /** Seite (Querkoordinate), auf der die Sperre eine Lücke zum Durchfahren lässt */ gap?: 1 | -1 }
 export interface DecorBox { x: number; y: number; z: number; w: number; h: number; d: number; color: number; glow?: boolean }
 
 const RED = 0xc4281c, WHITE = 0xf4f0e4, ORANGE = 0xe5671c, GREY = 0x6a7077;
@@ -32,6 +32,7 @@ export function roadblockDecorSpecs(s: DecorSpot, ground: (x: number, z: number)
 
   // Absperrgitter (vier Stück) mit zwei Brettern und Standbeinen
   for (const a of [-5.4, -1.8, 1.8, 5.4]) {
+    if (s.gap && a * s.gap > 0 && Math.abs(a) > 1) continue; // Lücke bleibt frei
     for (let k = 0; k < 6; k++) {
       const c = a - 1.4 + k * 0.56 + 0.28, alt = k % 2 === 0;
       B(-2.7, c, 0.78, 0.56, 0.07, 0.26, alt ? RED : WHITE);
@@ -50,7 +51,8 @@ export function roadblockDecorSpecs(s: DecorSpot, ground: (x: number, z: number)
   // Signalfackeln (leuchten) auf der Fahrbahn
   for (let k = 0; k < 5; k++) for (const sg of [-1, 1]) B(-8 - k * 5, sg * (2 + k * 0.3), 0.02, 0.18, 0.18, 0.12, 0xff5a2a, true);
   // Warnleuchten auf den Gittern
-  for (const a of [-5.4, 5.4]) B(-2.7, a, 1.05, 0.2, 0.2, 0.2, 0xffa21f, true);
+  for (const a of [-5.4, 5.4]) if (!(s.gap && a * s.gap > 0)) B(-2.7, a, 1.05, 0.2, 0.2, 0.2, 0xffa21f, true);
+  if (s.gap) for (const a of [2.0, 7.0]) { B(-2.7, s.gap * a, 0, 0.36, 0.36, 0.7, ORANGE); B(-2.7, s.gap * a, 0.38, 0.4, 0.4, 0.1, WHITE); } // Kegel markieren die Durchfahrt
 
   // Schilder: Stopp-Oktogon an beiden Straßenrändern, Warndreieck rechts weit vor der Sperre
   sign(-3.4, -7.6, 'police', 'STOPP', 0.95, 2.2);

@@ -512,3 +512,14 @@ describe('Hubschrauber-Ton', () => {
     expect(heliGain(150)).toBeGreaterThan(0);
   });
 });
+
+describe('Fahndung: Abhängen', () => {
+  it('kühlt weit entfernt schneller ab als in Sichtweite ohne Sichtkontakt', () => {
+    const a = new Wanted(), b = new Wanted();
+    a.crime(5); b.crime(5);
+    for (let i = 0; i < 100; i++) { a.update(0.1, false, true); b.update(0.1, false, false); }
+    expect(a.heat).toBeLessThan(b.heat);
+    a.crime(3); a.update(0.1, false, true); a.update(0.1, true);
+    expect(a.unseen).toBe(0);
+  });
+});

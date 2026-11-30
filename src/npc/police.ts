@@ -284,6 +284,15 @@ export class PoliceManager {
 
   isCop(v: Vehicle) { return this.cops.some((c) => c.vehicle === v) || this.blocks.some((b) => b.cars.some((c) => c.vehicle === v)); }
 
+  /** Sieht ein Streifenwagen oder Polizist den Punkt? Nah genug (`range`) und `los` meldet freie Sichtlinie. */
+  sees(x: number, z: number, range: number, los: (ax: number, az: number, bx: number, bz: number) => boolean) {
+    const ok = (ax: number, az: number) => Math.hypot(ax - x, az - z) < range && los(ax, az, x, z);
+    for (const c of this.cops) if (ok(c.vehicle.x, c.vehicle.z)) return true;
+    for (const b of this.blocks) for (const c of b.cars) if (ok(c.vehicle.x, c.vehicle.z)) return true;
+    for (const o of this.officers) if (ok(o.x, o.z)) return true;
+    return false;
+  }
+
   /** Kleinster Abstand eines Polizeiwagens zum Punkt. */
   nearest(x: number, z: number) {
     let d = Infinity;
@@ -344,14 +353,15 @@ export class PoliceManager {
     const cars: Cop[] = [], officers: Officer[] = [];
     const across = s.road === 'z' ? { x: 1, z: 0 } : { x: 0, z: 1 }; // quer zur Straße
     const heading = Math.atan2(across.x, across.z);
-    for (const k of [-4.7, 0, 4.7]) {
+    const gap: 1 | -1 = Math.random() < 0.5 ? 1 : -1; // Lücke auf einer Seite: dort kommt man langsam vorbei
+    for (const k of [-gap * 4.7, -gap * 0.2]) {
       const c = this.makeCopCar(s.x + across.x * k, s.z + across.z * k, heading);
       cars.push(c);
     }
-    for (const k of [-2.4, 2.4]) { // zwei Polizisten hinter der Sperre (vom Spieler aus gesehen)
+    for (const k of [-gap * 2.4, -gap * 6]) { // zwei Polizisten hinter der Sperre (vom Spieler aus gesehen), nie in der Lücke
       officers.push(this.spawnOfficerAt(s.x + across.x * k + s.dx * 5, s.z + across.z * k + s.dz * 5, true));
     }
-    const decor = buildRoadblockDecor(s);
+    const decor = buildRoadblockDecor({ ...s, gap });
     this.scene.add(decor);
     this.blocks.push({ x: s.x, z: s.z, cars, officers, decor });
   }
