@@ -23,6 +23,7 @@ Alles läuft in `src/main.ts`: Es baut Renderer, Szene und Eingabe auf, hält de
 - **UI** (`src/ui/minimap.ts`): runde Minikarte unten links (dreht sich mit der Kamera, Straßenraster, Läden, Fahrzeuge, Polizei blinkt, Ziele am Rand angeklemmt, im Laden ausgeblendet).
 - **Audio/Effekte**: `src/audio/` (Radio, Motor/Sirene, alles Web Audio, prozedural, braucht eine Nutzergeste), `render/` (Himmel, Tag/Nacht, Wetter, Partikel).
 
+- **Bahn** (`src/world/rail.ts`, `src/trains/train.ts`): Die Blockreihe `RAIL_J` ist Gleisbett (`carveRail` räumt nach der normalen Erzeugung ab, damit die übrige Stadt gleich bleibt). `TrainSystem` fährt nach Fahrplan zwischen `STATIONS`, setzt `railState.closed` (Bahnübergänge, vom Verkehr in `TrafficAI` beachtet), baut Schranken nur nahe dem Spieler und schiebt Fahrzeuge aus dem Wagenkasten (`collide`). Mitfahren: `riding` ist `Vehicle | TrainCar`.
 ## Testen im Browser
 - Im Dev-Modus gibt `main.ts` `window.__game` frei (u. a. `step(dt)`, `setTime`, `weather`, `story`, `side`, `shop`, `police`, `stats`, `wanted`, `info()`). Logik lässt sich mit `__game.step(0.05)` schnell simulieren, ohne auf Frames zu warten.
 - Synthetische Tastenevents (`KeyboardEvent`) steuern das Spiel, schalten aber kein Audio frei. Dafür ist ein echter Tastendruck nötig.

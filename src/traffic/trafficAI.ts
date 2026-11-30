@@ -1,3 +1,4 @@
+import { railStopDistance } from '../world/rail';
 import { BLOCK, CELL, ROAD } from '../world/city';
 import type { ChunkManager } from '../world/chunkManager';
 import type { Vehicle } from '../vehicles/vehicle';
@@ -182,6 +183,12 @@ export class TrafficAI {
           else this.committed = true;
         }
       }
+    }
+
+    // Geschlossener Bahnübergang voraus: vor der Haltelinie anhalten
+    {
+      const rs = railStopDistance(v.x, v.z, this.d.dx, this.d.dz);
+      if (rs !== null) desired = Math.min(desired, Math.sqrt(Math.max(0, 8 * (rs - 0.5))));
     }
 
     // Haltestelle (nur Busse): sanft vor dem Haltepunkt bremsen und kurz warten

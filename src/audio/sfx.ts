@@ -113,6 +113,15 @@ export class Sfx {
       default: this.noise(0.14, 0.7, 1800, 'lowpass');
     }
   }
+  /** Zughorn: zwei tiefe Töne, ca. 1,4 s. */
+  horn() {
+    if (!this.ctx) return;
+    const ctx = this.ctx, t = ctx.currentTime, g = ctx.createGain(), lp = ctx.createBiquadFilter();
+    lp.type = 'lowpass'; lp.frequency.value = 900;
+    g.gain.setValueAtTime(0, t); g.gain.linearRampToValueAtTime(0.5, t + 0.08); g.gain.setValueAtTime(0.5, t + 1.1); g.gain.linearRampToValueAtTime(0, t + 1.5);
+    for (const f of [311, 392]) { const o = ctx.createOscillator(); o.type = 'sawtooth'; o.frequency.value = f; o.connect(lp); o.start(t); o.stop(t + 1.55); }
+    lp.connect(g).connect(this.master);
+  }
   /** Nachladen: zwei kurze Klicks. */
   click() { this.noise(0.03, 0.35, 4200, 'highpass'); setTimeout(() => this.noise(0.03, 0.3, 3600, 'highpass'), 90); }
   /** Aufprall, Stärke grob in m/s. */

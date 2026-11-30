@@ -1,9 +1,20 @@
+import { RAIL_I0, RAIL_I1, RAIL_Z } from '../world/rail';
 import { CELL, ROAD } from '../world/city';
 import { ROAD_CENTER } from '../traffic/trafficAI';
 import { streetName } from '../world/names';
 import { SEA_LEVEL, isCityChunk, mapColorAt, roadDistance, terrainHeight } from '../world/terrain';
 import { CHUNK_SIZE } from '../world/dims';
 import { segment, ROAD_WIDTH, type SegType } from '../world/network';
+
+/** Bahnstrecke als Linie in Weltkoordinaten (in die schon transformierte Zeichenfläche; `px` = Linienbreite in Pixeln, `k` = Maßstab). */
+function drawRail(ctx: CanvasRenderingContext2D, k: number, px = 3) {
+  const x0 = RAIL_I0 * CELL, x1 = (RAIL_I1 + 1) * CELL - ROAD;
+  ctx.save();
+  ctx.lineCap = 'butt';
+  ctx.strokeStyle = '#15171a'; ctx.lineWidth = (px + 2) / k; ctx.beginPath(); ctx.moveTo(x0, RAIL_Z); ctx.lineTo(x1, RAIL_Z); ctx.stroke();
+  ctx.strokeStyle = '#e8e8f0'; ctx.lineWidth = px / k; ctx.setLineDash([7 / k, 5 / k]); ctx.beginPath(); ctx.moveTo(x0, RAIL_Z); ctx.lineTo(x1, RAIL_Z); ctx.stroke();
+  ctx.restore();
+}
 
 export interface MapDot { x: number; z: number; color: string; r?: number; label?: string; /** Art (Filter der großen Karte) */ kind?: string; /** Ring um den Punkt (Polizei) */ ring?: string }
 export interface MapFrame {
@@ -127,6 +138,7 @@ export class Minimap {
     const ext = range * 1.5;
     drawTerrainTiles(ctx, f.px - ext, f.px + ext, f.pz - ext, f.pz + ext, 16);
     drawRoads(ctx, roadSegments(f.px - ext, f.px + ext, f.pz - ext, f.pz + ext), 0, true);
+    drawRail(ctx, k, 2.5);
 
     const dot = (d: MapDot, rr: number) => {
       if (d.ring) { ctx.strokeStyle = d.ring; ctx.lineWidth = 1.6 / k; ctx.beginPath(); ctx.arc(d.x, d.z, ((d.r ?? rr) + 3.2) / k, 0, Math.PI * 2); ctx.stroke(); }
@@ -271,6 +283,7 @@ export class BigMap {
     ctx.translate(c, c); ctx.scale(k, k); ctx.translate(-f.px, -f.pz);
     drawTerrainTiles(ctx, f.px - range, f.px + range, f.pz - range, f.pz + range, range > 450 ? 48 : range > 200 ? 24 : 12);
     drawRoads(ctx, roadSegments(f.px - range - ROAD, f.px + range + ROAD, f.pz - range - ROAD, f.pz + range + ROAD), 2.5 / k, ROAD * k > 6);
+    if (!this.hidden.has('rail')) drawRail(ctx, k, 4);
     ctx.restore();
     // Straßennamen entlang der Straßen (Hauptstraßen immer, Nebenstraßen ab näherem Zoom), mit Abstand wiederholt
     if (ROAD * k > 5) {

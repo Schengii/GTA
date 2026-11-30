@@ -1,3 +1,4 @@
+import { carveRail } from './rail';
 import { hashCoords, makeRng } from './rng';
 import { nodeKind, segment, ROAD_WIDTH } from './network';
 import { districtAt, streetName, type District } from './names';
@@ -553,6 +554,7 @@ export function generateChunk(cx: number, cz: number): ChunkData {
   decorate(data, cx, cz);
   decorateRoads(data, cx, cz);
   varyStreets(data, cx, cz);
+  carveRail(data, cx, cz);
   // Hindernisse aus bestehenden Listen ableiten
   for (const l of data.lamps) data.colliders.push({ x: l.x, z: l.z, r: 0.2, h: 6.2 });
   for (const s of data.signals) data.colliders.push({ x: s.x, z: s.z, r: 0.18, h: 4.6 });

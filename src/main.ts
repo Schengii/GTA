@@ -26,6 +26,8 @@ import { clearSave, loadSave, writeSave } from './gameplay/save';
 import { OUTFITS, PROPERTIES, RENT_MAX_DAYS, accrueRent, buyProperty, collectRent, deposit, emptyHome, garageCapacity, parkVehicle, parseHome, propertyPos, rentPerDay, stashOf, storeWeapon, takeVehicle, takeWeapon, withdraw } from './gameplay/home';
 import { Pickups, emptyProgress, formatDistance, formatDuration, parseProgress, rollDrop, type Drop } from './gameplay/progress';
 import { Sfx } from './audio/sfx';
+import { TrainSystem, type TrainCar } from './trains/train';
+import { RAIL_H, RAIL_Z, STATIONS, stationX } from './world/rail';
 import { Particles } from './render/particles';
 import { Radio } from './audio/radio';
 import { Rain, Weather, overcast } from './render/weather';
@@ -125,10 +127,16 @@ const vehicles: Vehicle[] = [
 for (const v of vehicles) scene.add(v.group);
 let driving: Vehicle | null = null;
 /** Fahrgast im Linienbus (Spieler unsichtbar, Bus fährt weiter seinen Rundkurs). */
-let riding: Vehicle | null = null;
+/** Mitfahrt: Linienbus (Fahrzeug) oder Zug (Wagen). */
+type Rideable = Vehicle | TrainCar;
+let riding: Rideable | null = null;
+const isTrainCar = (r: Rideable): r is TrainCar => 'index' in r;
 
 // Leben in der Stadt: KI-Verkehr und Fußgänger
 const traffic = new TrafficManager(scene, vehicles, 14);
+const trains = new TrainSystem(scene);
+trains.onHorn = () => sfx.horn();
+let trainHitCd = 0;
 const countryTraffic = new CountryTraffic(scene, vehicles, 9);
 const wildlife = new Wildlife(scene, 14);
 const parkedCars = new ParkedCars(scene, vehicles, 22);
@@ -359,6 +367,8 @@ function nearestVehicle(): Vehicle | null {
 
 /** Fahrpreis fürs Mitfahren im Linienbus. */
 const BUS_FARE = 3;
+/** Fahrpreis im Zug. */
+const TRAIN_FARE = 6;
 /** Zeitraffer im Bus (Y halten): so viele Spielschritte je Bild. */
 const FAST_RIDE = 5;
 /** Haltender Linienbus in Reichweite zum Mitfahren. */
@@ -383,6 +393,20 @@ function nextBusStop(bus: Vehicle) {
   return best;
 }
 let lastStopAnnounced = '';
+/** Mitfahrt im Zug: Anzeige des nächsten Halts, Aussteigen nur am Bahnsteig. */
+function updateRidingTrain(dt: number, car: TrainCar) {
+  player.position.set(car.x, RAIL_H, car.z);
+  const at = trains.atStation, nx = trains.nextStop;
+  hintEl.textContent = (at ? `B: aussteigen (${at.name})` : `Im Zug – nächster Halt ${nx.name} in ${Math.round(nx.dist)} m`) + ' · Y halten: Zeitraffer';
+  if (pressed.has('KeyB') && at) {
+    const ex = car.x, ez = RAIL_Z + 4.2;
+    player.position.set(ex, groundHeight(ex, ez), ez);
+    player.rotation.y = Math.PI;
+    player.visible = true;
+    riding = null;
+  }
+}
+
 function updateRiding(dt: number, bus: Vehicle) {
   player.position.set(bus.x, bus.group.position.y, bus.z);
   const stop = nextBusStop(bus);
@@ -474,9 +498,10 @@ function updateOnFoot(dt: number) {
 
   const near = nearestVehicle();
   const bus = nearestBus();
+  const trainCar = !bus && trains.atStation ? trains.carNear(player.position.x, player.position.z, 5) : null;
   const door = city.shopNear(player.position.x, player.position.z, 1.6);
   const forSale = door && door.kind === 'home' && door.prop && !home.properties.includes(door.prop) ? PROPERTIES[door.prop] : null;
-  hintEl.textContent = door ? (forSale ? `E: ${forSale.name} kaufen ($${forSale.price})` : door.kind === 'home' ? `E: ${PROPERTIES[door.prop ?? 'home']?.name ?? 'Zuhause'} betreten` : `E: ${SHOPS[door.kind].name} betreten`) : near ? `F: ${near.spec.name} einsteigen${bus === near ? ` · B: mitfahren ($${BUS_FARE})` : ''}` : bus ? `B: im Bus mitfahren ($${BUS_FARE})` : '';
+  hintEl.textContent = door ? (forSale ? `E: ${forSale.name} kaufen ($${forSale.price})` : door.kind === 'home' ? `E: ${PROPERTIES[door.prop ?? 'home']?.name ?? 'Zuhause'} betreten` : `E: ${SHOPS[door.kind].name} betreten`) : near ? `F: ${near.spec.name} einsteigen${bus === near ? ` · B: mitfahren ($${BUS_FARE})` : ''}` : bus ? `B: im Bus mitfahren ($${BUS_FARE})` : trainCar ? `B: mit dem Zug fahren ($${TRAIN_FARE}) · ${trains.atStation!.name}` : '';
   if (door && pressed.has('KeyE')) {
     if (forSale) { const r = buyProperty(home, stats, door.prop!); banner(r.msg.toUpperCase()); saveGame(); }
     else enterShop(door.kind, door.x, door.z, door.prop);
@@ -505,6 +530,10 @@ function updateOnFoot(dt: number) {
   if (bus && pressed.has('KeyB')) {
     if (stats.money < BUS_FARE) banner('FAHRSCHEIN $' + BUS_FARE + ' – ZU WENIG GELD');
     else { stats.earn(-BUS_FARE); banner('FAHRSCHEIN -$' + BUS_FARE); riding = bus; player.visible = false; dragging = false; return; }
+  }
+  if (trainCar && pressed.has('KeyB')) {
+    if (stats.money < TRAIN_FARE) banner('FAHRKARTE $' + TRAIN_FARE + ' – ZU WENIG GELD');
+    else { stats.earn(-TRAIN_FARE); banner('FAHRKARTE -$' + TRAIN_FARE); riding = trainCar; player.visible = false; dragging = false; return; }
   }
   if (near && pressed.has('KeyF')) {
     driving = near;
@@ -579,7 +608,7 @@ function updateCameraBase(dt: number) {
       pitch += (0.22 - pitch) * Math.min(1, dt * 3);
     }
     const dist = 5 + cam.spec.length + cam.speed * 0.08;
-    const ty = (cam.spec.kind === 'bus' ? 2.4 : 1.4) + cam.group.position.y;
+    const ty = (cam.spec.kind === 'train' ? 3.2 : cam.spec.kind === 'bus' ? 2.4 : 1.4) + cam.group.position.y;
     camera.position.set(
       cam.x + Math.sin(yaw) * Math.cos(pitch) * dist,
       ty + Math.sin(pitch) * dist,
@@ -1427,6 +1456,8 @@ function updateGameplay(dt: number) {
     const onMission = questBusy || missions.phase === 'active' || taxiJob.phase === 'pickup' || taxiJob.phase === 'ride';
     const dots: MapDot[] = onMission ? [] : city.shopsNear(px, pz, 200).map((sh) => ({ x: sh.x, z: sh.z, color: SHOP_COLORS[sh.kind], r: 4 }));
     for (const b of city.busStopsNear(px, pz, 200)) dots.push({ x: b.x, z: b.z, color: BUS_COLOR, r: 2.6 });
+    for (const s of STATIONS) dots.push({ x: stationX(s), z: RAIL_Z, color: '#d8d8ff', r: 5, ring: '#2a5fa8' });
+    dots.push({ x: trains.x, z: RAIL_Z, color: '#ffffff', r: 3.2 });
     if (waypoint && Math.hypot(waypoint.x - px, waypoint.z - pz) < 18) { waypoint = null; banner('ZIEL ERREICHT'); }
     const flash = Math.floor(performance.now() / 250) % 2 === 0;
     for (const v of vehicles) {
@@ -1525,8 +1556,18 @@ function update(dt: number) {
       vehicles.splice(i, 1);
     }
   }
-  if (riding && !vehicles.includes(riding)) { riding = null; player.visible = true; }
-  if (driving) updateDriving(dt, driving); else if (riding) updateRiding(dt, riding); else updateOnFoot(dt);
+  if (riding && !isTrainCar(riding) && !vehicles.includes(riding)) { riding = null; player.visible = true; }
+  if (driving) updateDriving(dt, driving); else if (riding) { if (isTrainCar(riding)) updateRidingTrain(dt, riding); else updateRiding(dt, riding); } else updateOnFoot(dt);
+  // Zug: fährt nach Fahrplan, Schranken, Kollision mit Fahrzeugen und der Spielfigur zu Fuß
+  trains.update(dt, player.position.x, player.position.z, nightUniform.value);
+  {
+    const foot = !driving && !riding && !interior ? { x: player.position.x, z: player.position.z } : null;
+    trainHitCd -= dt;
+    trains.collide(vehicles, foot, (deadly) => {
+      if (deadly && trainHitCd <= 0) { trainHitCd = 1.5; stats.damage(400, 1.0); hurtEl.style.opacity = '1'; hurtT = 0.3; sfx.crash(20); banner('VOM ZUG ERFASST'); }
+    });
+    if (foot) player.position.z = foot.z;
+  }
   for (let i = 0; i < vehicles.length; i++) {
     for (let j = i + 1; j < vehicles.length; j++) collideVehicles(vehicles[i], vehicles[j]);
   }
@@ -1594,7 +1635,7 @@ addEventListener('beforeunload', saveGame);
 const SKIP_MENU_KEY = 'gta-skipmenu';
 const bigMap = new BigMap([
   { color: '#ff9d2e', label: 'Burger-Bude', key: 'food' }, { color: '#ff5a4a', label: 'Waffen & Schutz', key: 'gun' }, { color: '#3fd0ff', label: 'Werkstatt', key: 'garage' }, { color: '#ffffff', label: 'Autoankauf (Ring)' }, { color: '#6fa8ff', label: 'Parkplatz / Parkhaus', key: 'parking' }, { color: '#ff6bd5', label: 'Autohaus', key: 'dealer' },
-  { color: '#3ddc84', label: 'Immobilien', key: 'home' }, { color: BUS_COLOR, label: 'Bushaltestelle', key: 'bus' },
+  { color: '#3ddc84', label: 'Immobilien', key: 'home' }, { color: BUS_COLOR, label: 'Bushaltestelle', key: 'bus' }, { color: '#d8d8ff', label: 'Bahnhof / Zug', key: 'rail' },
   { color: '#b06bff', label: 'Auftrag' }, { color: '#ffd21f', label: 'Mission' }, { color: '#ff9f1a', label: 'Taxi' }, { color: '#4cff8a', label: 'Deine Fahrzeuge', key: 'owned' }, { color: '#ffffff', label: 'Markierung' },
 ]);
 bigMap.onPick = (x, z) => { waypoint = waypoint && Math.hypot(waypoint.x - x, waypoint.z - z) < bigMap.range * 0.05 ? null : { x, z }; };
@@ -1722,6 +1763,8 @@ function frozenFrame(dt: number) {
     const onMissionMap = questBusy || missions.phase === 'active' || taxiJob.phase === 'pickup' || taxiJob.phase === 'ride';
     const dots: MapDot[] = (onMissionMap ? [] : city.shopsNear(px, pz, bigMap.range * 1.3)).map((sh) => ({ x: sh.x, z: sh.z, color: SHOP_COLORS[sh.kind], r: 4, kind: sh.kind }));
     for (const b of city.busStopsNear(px, pz, bigMap.range * 1.3)) dots.push({ x: b.x, z: b.z, color: BUS_COLOR, r: 2.6, kind: 'bus' });
+    for (const s of STATIONS) dots.push({ x: stationX(s), z: RAIL_Z, color: '#d8d8ff', r: 5, ring: '#2a5fa8', kind: 'rail' });
+    dots.push({ x: trains.x, z: RAIL_Z, color: '#ffffff', r: 3.5, kind: 'rail' });
     if (!onMissionMap) {
       for (const d of dots) { const sh = city.shopsNear(d.x, d.z, 1).find((q) => q.buys); if (sh) d.ring = '#ffffff'; } // Werkstatt mit Autoankauf
       const lots = new Set<string>();
@@ -1741,7 +1784,7 @@ addEventListener('keydown', (e) => {
 });
 
 if (import.meta.env.DEV) {
-  (window as unknown as Record<string, unknown>).__game = { progress, pickups, onKill, ui: { start: () => { saveEnabled = true; markTutorialSeen(localStorage); setState('start'); }, state: () => state, setState, setTestMode: (v: boolean) => { testMode = v; }, menus, bigMap }, loadout, grenades, combo, explodeGrenade, bullets, hitDebug, melee, fireWeapon, throwGrenade, traceBullet, owned, taxiJob, side, shop: { enter: enterShop, leave: leaveShop, state: () => ({ interior: !!interior, menu: shopMenu }) }, story, storyVehicles, info: () => ({ calls: renderer.info.render.calls, tris: renderer.info.render.triangles, geos: renderer.info.memory.geometries, tex: renderer.info.memory.textures }), particles, sfx, saveGame, radio, weather, missions, setTime: (t: number) => { timeOfDay = t; }, busPassengers, tp: (x: number, z: number, heading = 0, y?: number, pit?: number) => { if (pit !== undefined) pitch = pit; if (interior) leaveShop(); driving = null; riding = null; player.visible = true; player.rotation.y = heading; yaw = heading + Math.PI; player.position.set(x, y ?? groundHeight(x, z) + 0.1, z); vy = 0; city.update(x, z, 20); }, stats, wanted, police, get player() { return player; }, vehicles, traffic, wildlife, countryTraffic, parkedCars, pedestrians, city, scene, renderer, step: update, getDriving: () => driving };
+  (window as unknown as Record<string, unknown>).__game = { progress, pickups, onKill, ui: { start: () => { saveEnabled = true; markTutorialSeen(localStorage); setState('start'); }, state: () => state, setState, setTestMode: (v: boolean) => { testMode = v; }, menus, bigMap }, loadout, grenades, combo, explodeGrenade, bullets, hitDebug, melee, fireWeapon, throwGrenade, traceBullet, owned, taxiJob, side, shop: { enter: enterShop, leave: leaveShop, state: () => ({ interior: !!interior, menu: shopMenu }) }, story, storyVehicles, info: () => ({ calls: renderer.info.render.calls, tris: renderer.info.render.triangles, geos: renderer.info.memory.geometries, tex: renderer.info.memory.textures }), particles, sfx, saveGame, radio, weather, missions, setTime: (t: number) => { timeOfDay = t; }, busPassengers, trains, tp: (x: number, z: number, heading = 0, y?: number, pit?: number) => { if (pit !== undefined) pitch = pit; if (interior) leaveShop(); driving = null; riding = null; player.visible = true; player.rotation.y = heading; yaw = heading + Math.PI; player.position.set(x, y ?? groundHeight(x, z) + 0.1, z); vy = 0; city.update(x, z, 20); }, stats, wanted, police, get player() { return player; }, vehicles, traffic, wildlife, countryTraffic, parkedCars, pedestrians, city, scene, renderer, step: update, getDriving: () => driving };
 }
 
 // Leistungsanzeige (F3): FPS, Drawcalls, Dreiecke
@@ -1759,7 +1802,7 @@ else { document.body.classList.add('in-menu'); minimap.visible = false; menus.sh
 
 renderer.setAnimationLoop(() => {
   const nowMs = performance.now(); const dt = (nowMs - lastFrameMs) / 1000; lastFrameMs = nowMs;
-  if (state === 'playing') { const fast = riding && keys.has('KeyY') && !((nextBusStop(riding)?.d ?? 999) < 45) ? FAST_RIDE : 1; // Zeitraffer endet vor der Haltestelle
+  if (state === 'playing') { const fast = riding && keys.has('KeyY') && (isTrainCar(riding) ? trains.nextStop.dist > 150 || trains.atStation !== null : !((nextBusStop(riding)?.d ?? 999) < 45)) ? FAST_RIDE : 1; // Zeitraffer endet vor der Haltestelle
        for (let k = 0; k < fast; k++) update(Math.min(dt, 0.05)); } else frozenFrame(dt); // Y im Bus: Zeitraffer
   renderer.render(scene, camera);
   frames++;
