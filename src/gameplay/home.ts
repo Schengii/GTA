@@ -22,6 +22,10 @@ export const PROPERTIES: Record<string, PropertyDef> = {
   penthouse: { name: 'Penthouse im Zentrum', price: 25000, i: -5, j: 1, lx: 1, lz: 0, h: 28, color: 0x7d8da3, slots: 4 },
   loft: { name: 'Loft in der Altstadt', price: 14000, i: -11, j: 6, lx: 1, lz: 1, h: 9, color: 0xc9a77c, slots: 3 },
   villa: { name: 'Villa im Parkviertel', price: 40000, i: -10, j: 10, lx: 1, lz: 1, h: 7, color: 0xe8e0d0, slots: 6 },
+  studio: { name: 'Studio am Bahnhof', price: 8000, i: 3, j: 2, lx: 0, lz: 1, h: 10, color: 0xb9c4cf, slots: 2 },
+  apartment: { name: 'Apartment am Westring', price: 19000, i: -7, j: -3, lx: 1, lz: 0, h: 15, color: 0xcfa98e, slots: 3 },
+  hillvilla: { name: 'Villa Hügelblick', price: 65000, i: -8, j: -7, lx: 0, lz: 1, h: 8, color: 0xf0ead8, slots: 7 },
+  manor: { name: 'Herrenhaus am Park', price: 120000, i: -4, j: 8, lx: 0, lz: 0, h: 11, color: 0xd9c9a8, slots: 9 },
 };
 export const PROPERTY_IDS = Object.keys(PROPERTIES);
 export const PROPERTY_SIZE = { w: 14, d: 12 };
@@ -56,24 +60,47 @@ export interface HomeState {
   /** aufgelaufene, noch nicht abgeholte Miete je Immobilie */
   rent: Record<string, number>;
   outfit: number;
+  /** Aufwertungsstufen je Immobilie */
+  upgrades: Record<string, Partial<Record<UpgradeKey, number>>>;
 }
 
 export const emptyStash = (): Stash => ({ vault: 0, weapons: [], garage: [] });
-export const emptyHome = (): HomeState => ({ properties: ['home'], respawn: 'home', stash: { home: emptyStash() }, rent: {}, outfit: 0 });
+export const emptyHome = (): HomeState => ({ properties: ['home'], respawn: 'home', stash: { home: emptyStash() }, rent: {}, outfit: 0, upgrades: {} });
 
 /** Lager einer Immobilie (wird bei Bedarf angelegt). */
 export function stashOf(h: HomeState, id: string): Stash { return (h.stash[id] ??= emptyStash()); }
-export const garageCapacity = (id: string) => PROPERTIES[id]?.slots ?? 0;
+/** Aufwertungen je Immobilie: Garagenanbau, Waffenschrank, Aufstockung (Gebäude, sichtbar) und Einrichtung (Wohnung). */
+export type UpgradeKey = 'garage' | 'weapons' | 'floors' | 'comfort';
+export interface UpgradeDef { name: string; desc: string; max: number; /** Kosten pro Stufe = Faktor × Preis (mindestens 10 000) × (Stufe + 1) */ factor: number }
+export const UPGRADES: Record<UpgradeKey, UpgradeDef> = {
+  garage: { name: 'Garagenanbau', desc: '+2 Garagenplätze', max: 3, factor: 0.2 },
+  weapons: { name: 'Waffenschrank', desc: '+6 Waffenplätze', max: 2, factor: 0.12 },
+  floors: { name: 'Aufstockung', desc: '+1 Stockwerk (3 m), Miete +15 %', max: 3, factor: 0.3 },
+  comfort: { name: 'Einrichtung', desc: 'Schlafen gibt +25 Panzerung', max: 3, factor: 0.15 },
+};
+export const UPGRADE_KEYS = Object.keys(UPGRADES) as UpgradeKey[];
+export const upgradeLevel = (h: Pick<HomeState, 'upgrades'>, id: string, key: UpgradeKey) => h.upgrades[id]?.[key] ?? 0;
+export const upgradeCost = (id: string, key: UpgradeKey, level: number) => Math.round((Math.max(PROPERTIES[id]?.price ?? 0, 10000) * UPGRADES[key].factor * (level + 1)) / 100) * 100;
+
+export const garageCapacity = (id: string, h?: Pick<HomeState, 'upgrades'>) => (PROPERTIES[id]?.slots ?? 0) + (h ? 2 * upgradeLevel(h, id, 'garage') : 0);
+export const weaponCapacity = (id: string, h?: Pick<HomeState, 'upgrades'>) => 12 + (h ? 6 * upgradeLevel(h, id, 'weapons') : 0);
+
+/** Aufstockungen für die Stadtanzeige (city.ts liest das beim Erzeugen des Chunks; main.ts hält es mit dem Spielstand synchron). */
+export const propertyFloors: Record<string, number> = {};
+export const FLOOR_HEIGHT = 3;
+export function syncVisuals(h: Pick<HomeState, 'upgrades'>) {
+  for (const id of Object.keys(PROPERTIES)) propertyFloors[id] = upgradeLevel(h, id, 'floors');
+}
 
 /** Miete: Anteil des Kaufpreises pro Spieltag (Zuhause bringt nichts), höchstens fünf Tage lang angesammelt. */
 export const RENT_PER_DAY = 0.02;
 export const RENT_MAX_DAYS = 5;
-export const rentPerDay = (id: string) => (id === 'home' ? 0 : Math.floor((PROPERTIES[id]?.price ?? 0) * RENT_PER_DAY));
+export const rentPerDay = (id: string, h?: Pick<HomeState, 'upgrades'>) => (id === 'home' ? 0 : Math.floor((PROPERTIES[id]?.price ?? 0) * RENT_PER_DAY * (1 + (h ? 0.15 * upgradeLevel(h, id, 'floors') : 0))));
 
 /** `days` Spieltage vergehen. */
 export function accrueRent(h: HomeState, days: number) {
   for (const id of h.properties) {
-    const r = rentPerDay(id);
+    const r = rentPerDay(id, h);
     if (r > 0) h.rent[id] = Math.min(r * RENT_MAX_DAYS, (h.rent[id] ?? 0) + r * days);
   }
 }
@@ -91,7 +118,7 @@ export function collectRent(h: HomeState, stats: PlayerStats, id: string): Actio
 
 const num = (v: unknown, hi: number) => (typeof v === 'number' && Number.isFinite(v) && v >= 0 && v <= hi ? v : 0);
 
-function parseStash(raw: unknown, slots: number): Stash {
+function parseStash(raw: unknown, slots: number, weaponSlots = 12): Stash {
   const st = emptyStash();
   if (!raw || typeof raw !== 'object') return st;
   const o = raw as Record<string, unknown>;
@@ -100,7 +127,7 @@ function parseStash(raw: unknown, slots: number): Stash {
     for (const w of o.weapons as StoredWeapon[]) {
       if (w && WEAPON_IDS.includes(w.id) && typeof w.ammo === 'number' && Number.isFinite(w.ammo)) st.weapons.push({ id: w.id, ammo: Math.max(0, Math.min(WEAPONS[w.id].maxTotal, Math.floor(w.ammo))) });
     }
-    st.weapons = st.weapons.slice(0, 12);
+    st.weapons = st.weapons.slice(0, weaponSlots);
   }
   if (Array.isArray(o.garage)) st.garage = (o.garage as unknown[]).filter((k): k is string => typeof k === 'string' && (DEALER_STOCK as readonly string[]).includes(k)).slice(0, slots);
   return st;
@@ -113,14 +140,24 @@ export function parseHome(raw: unknown): HomeState {
   const o = raw as Record<string, unknown>;
   if (Array.isArray(o.properties)) for (const id of o.properties) if (typeof id === 'string' && PROPERTIES[id] && !h.properties.includes(id)) h.properties.push(id);
   if (typeof o.respawn === 'string' && h.properties.includes(o.respawn)) h.respawn = o.respawn;
+  if (o.upgrades && typeof o.upgrades === 'object') {
+    for (const id of h.properties) {
+      const u = (o.upgrades as Record<string, unknown>)[id];
+      if (!u || typeof u !== 'object') continue;
+      for (const k of UPGRADE_KEYS) {
+        const n = (u as Record<string, unknown>)[k];
+        if (typeof n === 'number' && Number.isInteger(n) && n > 0) (h.upgrades[id] ??= {})[k] = Math.min(n, UPGRADES[k].max);
+      }
+    }
+  }
   if (o.stash && typeof o.stash === 'object') {
-    for (const id of h.properties) h.stash[id] = parseStash((o.stash as Record<string, unknown>)[id], garageCapacity(id));
+    for (const id of h.properties) h.stash[id] = parseStash((o.stash as Record<string, unknown>)[id], garageCapacity(id, h), weaponCapacity(id, h));
   } else if ('vault' in o || 'weapons' in o || 'garage' in o) h.stash.home = parseStash(o, garageCapacity('home')); // altes Format
   for (const id of h.properties) h.stash[id] ??= emptyStash();
   if (o.rent && typeof o.rent === 'object') {
     for (const id of h.properties) {
       const r = num((o.rent as Record<string, unknown>)[id], 1e8);
-      if (r > 0 && rentPerDay(id) > 0) h.rent[id] = Math.min(r, rentPerDay(id) * RENT_MAX_DAYS);
+      if (r > 0 && rentPerDay(id, h) > 0) h.rent[id] = Math.min(r, rentPerDay(id, h) * RENT_MAX_DAYS);
     }
   }
   if (typeof o.outfit === 'number' && Number.isInteger(o.outfit) && o.outfit >= 0 && o.outfit < OUTFITS.length) h.outfit = o.outfit;
@@ -135,7 +172,7 @@ export function buyProperty(h: HomeState, stats: PlayerStats, id: string): Actio
   stats.money -= p.price;
   h.properties.push(id);
   stashOf(h, id);
-  return { ok: true, msg: `${p.name} gekauft! Miete $${rentPerDay(id)} pro Tag, eigenes Lager mit ${p.slots} Garagenplätzen.` };
+  return { ok: true, msg: `${p.name} gekauft! Miete $${rentPerDay(id, h)} pro Tag, eigenes Lager mit ${p.slots} Garagenplätzen.` };
 }
 
 export function deposit(h: HomeState, id: string, stats: PlayerStats, amount: number): ActionResult {
@@ -159,7 +196,7 @@ export function storeWeapon(h: HomeState, pid: string, l: Loadout, id: WeaponId)
   const st = stashOf(h, pid);
   if (!l.owned.has(id)) return { ok: false, msg: 'Diese Waffe hast du nicht.' };
   if (l.owned.size <= 1) return { ok: false, msg: 'Mindestens eine Waffe behältst du bei dir.' };
-  if (st.weapons.length >= 12) return { ok: false, msg: 'Das Waffenlager ist voll.' };
+  if (st.weapons.length >= weaponCapacity(pid, h)) return { ok: false, msg: 'Das Waffenlager ist voll.' };
   const ammo = l.total(id);
   l.remove(id);
   st.weapons.push({ id, ammo });
@@ -179,7 +216,7 @@ export function takeWeapon(h: HomeState, pid: string, l: Loadout, index: number)
 export function parkVehicle(h: HomeState, pid: string, key: string): ActionResult {
   const st = stashOf(h, pid);
   if (!(DEALER_STOCK as readonly string[]).includes(key)) return { ok: false, msg: 'Dieses Fahrzeug passt nicht in die Garage.' };
-  if (st.garage.length >= garageCapacity(pid)) return { ok: false, msg: 'Die Garage ist voll.' };
+  if (st.garage.length >= garageCapacity(pid, h)) return { ok: false, msg: 'Die Garage ist voll.' };
   st.garage.push(key);
   return { ok: true, msg: 'Fahrzeug eingeparkt.' };
 }
@@ -189,4 +226,17 @@ export function takeVehicle(h: HomeState, pid: string, index: number): string | 
   if (k === undefined) return null;
   st.garage.splice(index, 1);
   return k;
+}
+
+/** Eine Stufe einer Aufwertung kaufen. */
+export function buyUpgrade(h: HomeState, stats: PlayerStats, id: string, key: UpgradeKey): ActionResult {
+  if (!PROPERTIES[id] || !h.properties.includes(id)) return { ok: false, msg: 'Das gehört dir nicht.' };
+  const def = UPGRADES[key], lv = upgradeLevel(h, id, key);
+  if (lv >= def.max) return { ok: false, msg: `${def.name} ist schon voll ausgebaut.` };
+  const cost = upgradeCost(id, key, lv);
+  if (stats.money < cost) return { ok: false, msg: `Zu teuer: $${cost} nötig.` };
+  stats.money -= cost;
+  (h.upgrades[id] ??= {})[key] = lv + 1;
+  syncVisuals(h);
+  return { ok: true, msg: `${def.name} Stufe ${lv + 1} fertig (${def.desc}).` };
 }

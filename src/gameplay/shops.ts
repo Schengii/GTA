@@ -5,7 +5,7 @@ export type ShopKind = 'food' | 'gun' | 'garage' | 'dealer' | 'home' | 'hospital
 /** Einrichtungen (Krankenhaus, Gefängnis, Kommando, Terminal): nicht ausraubbar, Dienstleistungen statt Waren. */
 export const SERVICE_KINDS: ShopKind[] = ['hospital', 'prison', 'military', 'airport', 'realtor', 'tower', 'hangar', 'barracks', 'armory', 'infirmary'];
 /** Immobilien im Maklerbüro, gleiche Reihenfolge wie die Artikel (Schlüssel in PROPERTIES, Preise stimmen mit home.ts überein). */
-export const REALTOR_STOCK = ['loft', 'penthouse', 'villa'] as const;
+export const REALTOR_STOCK = ['studio', 'loft', 'apartment', 'penthouse', 'villa', 'hillvilla', 'manor'] as const;
 
 /** Fahrzeuge im Autohaus, gleiche Reihenfolge wie die Artikel (Schlüssel in VEHICLE_SPECS). */
 export const DEALER_STOCK = ['bike', 'taxi', 'sedan', 'sport', 'scooter', 'hatch', 'suv', 'pickup', 'muscle'] as const;
@@ -114,9 +114,13 @@ export const SHOPS: Record<ShopKind, ShopDef> = {
   realtor: {
     name: 'Immobilienmakler', clerk: 'Maklerin',
     items: [
+      { label: 'Studio am Bahnhof (2 Garagenplätze)', price: 8000 },
       { label: 'Loft in der Altstadt (3 Garagenplätze)', price: 14000 },
+      { label: 'Apartment am Westring (3 Garagenplätze)', price: 19000 },
       { label: 'Penthouse im Zentrum (4 Garagenplätze)', price: 25000 },
       { label: 'Villa im Parkviertel (6 Garagenplätze)', price: 40000 },
+      { label: 'Villa Hügelblick (7 Garagenplätze)', price: 65000 },
+      { label: 'Herrenhaus am Park (9 Garagenplätze)', price: 120000 },
     ],
   },
   dealer: {

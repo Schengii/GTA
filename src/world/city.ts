@@ -9,7 +9,7 @@ import { isCityChunk, terrainSurface } from './terrain';
 import { fillWild } from './wild';
 import { overpassAxis, overpassHeight, overpassCenter } from './overpass';
 import { addGardenHouse, addHospital, addKindergarten, addMarket, addOfficePark, addPrison, addRealtor, addOverpass, addRoundabout, addSchool } from './civic';
-import { PROPERTIES, PROPERTY_IDS, PROPERTY_SIZE, propertyPos } from '../gameplay/home';
+import { FLOOR_HEIGHT, PROPERTIES, PROPERTY_IDS, PROPERTY_SIZE, propertyFloors, propertyPos } from '../gameplay/home';
 
 /** Ein Block (bebaubare Fläche) ist BLOCK breit, dazwischen liegt eine Straße der Breite ROAD. */
 import { BLOCK, ROAD, CELL, CHUNK_CELLS, CHUNK_SIZE } from './dims';
@@ -160,8 +160,10 @@ function restore(data: ChunkData, s: Snapshot) {
 
 /** Immobilie des Spielers: schlichtes Gebäude mit Eingang an der Ostseite (Innenraum siehe interior.ts). */
 function addPropertyBuilding(data: ChunkData, id: string) {
-  const p = PROPERTIES[id], { cx, cz, door } = propertyPos(id), { w, d } = PROPERTY_SIZE;
+  const p0 = PROPERTIES[id], { cx, cz, door } = propertyPos(id), { w, d } = PROPERTY_SIZE;
+  const floors = propertyFloors[id] ?? 0, p = floors ? { ...p0, h: p0.h + floors * FLOOR_HEIGHT } : p0;
   data.buildings.push({ x: cx, z: cz, w, d, h: p.h, color: p.color });
+  for (let k = 1; k <= floors; k++) data.trims.push({ x: cx, z: cz, w: w + 0.4, d: d + 0.4, y: SIDEWALK_H + p0.h + (k - 1) * FLOOR_HEIGHT - 0.2, h: 0.4, color: darken(p.color, 0.8) }); // Geschossband je Aufstockung
   data.trims.push({ x: cx, z: cz, w: w + 0.3, d: d + 0.3, y: SIDEWALK_H, h: 0.7, color: darken(p.color, 0.7) });
   data.trims.push({ x: cx, z: cz, w: w + 0.5, d: d + 0.5, y: SIDEWALK_H + p.h - 0.5, h: 0.5, color: darken(p.color, 0.7) });
   // Leuchtturm-Mast in Grün: schon von Weitem als eigenes Zuhause erkennbar

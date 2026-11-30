@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { OUTFITS, PROPERTIES, accrueRent, buyProperty, collectRent, deposit, emptyHome, garageCapacity, parkVehicle, parseHome, propertyPos, rentPerDay, storeWeapon, takeVehicle, takeWeapon, withdraw } from './home';
+import { OUTFITS, PROPERTIES, UPGRADES, buyUpgrade, propertyFloors, syncVisuals, upgradeCost, weaponCapacity, accrueRent, buyProperty, collectRent, deposit, emptyHome, garageCapacity, parkVehicle, parseHome, propertyPos, rentPerDay, storeWeapon, takeVehicle, takeWeapon, withdraw } from './home';
 import { PlayerStats } from './health';
 import { Loadout } from '../combat/weapons';
 import { generateChunk, CHUNK_CELLS, REALTOR_LOT, civicLot } from '../world/city';
@@ -121,12 +121,12 @@ describe('Immobilienmakler', () => {
     const s = new PlayerStats(), h = emptyHome();
     s.money = 15000;
     const ctx = { stats: s, repair: () => 'none' as const, recolor: () => false, buyEstate: (id: string) => buyProperty(h, s, id) };
-    const r = buy('realtor', 0, ctx);
+    const r = buy('realtor', 1, ctx);
     expect(r.ok).toBe(true);
     expect(h.properties).toContain('loft');
     expect(s.money).toBe(15000 - 14000);
-    expect(buy('realtor', 0, ctx).ok).toBe(false);
-    expect(buy('realtor', 2, ctx).ok).toBe(false); // Villa zu teuer
+    expect(buy('realtor', 1, ctx).ok).toBe(false);
+    expect(buy('realtor', 4, ctx).ok).toBe(false); // Villa zu teuer
     expect(s.money).toBe(1000);
   });
   it('der feste Maklerplatz steht im Spiel mit Tür', () => {
@@ -238,5 +238,56 @@ describe('Waffenkammer und Lazarett', () => {
     const d = generateChunk(Math.floor(3112 / 248), Math.floor(115 / 248));
     const kinds = new Set(d.shops.map((x) => x.kind));
     for (const k of ['armory', 'barracks', 'infirmary']) expect(kinds.has(k as never), k).toBe(true);
+  });
+});
+
+describe('Aufwertungen und mehrere Immobilien', () => {
+  it('es gibt mindestens acht Immobilien, alle im Makler (außer Zuhause) und mit eigenem Lager', () => {
+    expect(Object.keys(PROPERTIES).length).toBeGreaterThanOrEqual(8);
+    expect([...REALTOR_STOCK].sort()).toEqual(Object.keys(PROPERTIES).filter((id) => id !== 'home').sort());
+    const s = new PlayerStats(), h = emptyHome();
+    s.money = 1e7;
+    for (const id of REALTOR_STOCK) expect(buyProperty(h, s, id).ok, id).toBe(true);
+    expect(Object.keys(h.stash).sort()).toEqual(Object.keys(PROPERTIES).sort());
+  });
+  it('Garagenanbau und Waffenschrank vergrößern das Lager, Kosten steigen mit der Stufe', () => {
+    const s = new PlayerStats(), h = emptyHome();
+    s.money = 1e6;
+    const base = garageCapacity('home');
+    expect(buyUpgrade(h, s, 'home', 'garage').ok).toBe(true);
+    expect(garageCapacity('home', h)).toBe(base + 2);
+    expect(upgradeCost('home', 'garage', 1)).toBeGreaterThan(upgradeCost('home', 'garage', 0));
+    expect(buyUpgrade(h, s, 'home', 'weapons').ok).toBe(true);
+    expect(weaponCapacity('home', h)).toBe(18);
+  });
+  it('Stufen sind begrenzt, fehlendes Geld und fremde Immobilien scheitern', () => {
+    const s = new PlayerStats(), h = emptyHome();
+    s.money = 1e7;
+    for (let i = 0; i < UPGRADES.comfort.max; i++) expect(buyUpgrade(h, s, 'home', 'comfort').ok).toBe(true);
+    expect(buyUpgrade(h, s, 'home', 'comfort').ok).toBe(false);
+    expect(buyUpgrade(h, s, 'villa', 'garage').ok).toBe(false); // nicht gekauft
+    s.money = 10;
+    expect(buyUpgrade(h, s, 'home', 'garage').ok).toBe(false);
+  });
+  it('Aufstockung erhöht Miete und Gebäude, Speichern und Laden behalten die Stufen', () => {
+    const s = new PlayerStats(), h = emptyHome();
+    s.money = 1e7;
+    buyProperty(h, s, 'loft');
+    const r0 = rentPerDay('loft', h);
+    buyUpgrade(h, s, 'loft', 'floors');
+    expect(rentPerDay('loft', h)).toBeGreaterThan(r0);
+    expect(propertyFloors.loft).toBe(1);
+    const back = parseHome(JSON.parse(JSON.stringify(h)));
+    expect(back.upgrades.loft?.floors).toBe(1);
+    const p = PROPERTIES.loft, pos = propertyPos('loft');
+    const hAfter = generateChunk(Math.floor(p.i / CHUNK_CELLS), Math.floor(p.j / CHUNK_CELLS)).buildings.find((b) => Math.abs(b.x - pos.cx) < 0.01 && Math.abs(b.z - pos.cz) < 0.01)!.h;
+    expect(hAfter).toBe(p.h + 3);
+    syncVisuals(emptyHome());
+    expect(propertyFloors.loft).toBe(0);
+  });
+  it('kaputte Aufwertungsdaten im Spielstand werden verworfen', () => {
+    const h = parseHome({ properties: ['home'], upgrades: { home: { garage: 99, weapons: -1, floors: 'x' }, villa: { garage: 2 } } });
+    expect(h.upgrades.home).toEqual({ garage: 3 });
+    expect(h.upgrades.villa).toBeUndefined();
   });
 });

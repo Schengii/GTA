@@ -27,7 +27,7 @@ const SIDEWALK_H = 0.25;
 export const FB_DECK = SIDEWALK_H + FB.steps * FB.rise;
 
 /** Blöcke mit eigenem Aufbau, über die keine Brücke führt (Krankenhaus, Gefängnis, Hauptwache, Makler, Immobilien). */
-export const SPECIAL_BLOCKS: readonly (readonly [number, number])[] = [[-3, -2], [4, -5], [2, -2], [2, 1], [0, 0], [-5, 1], [-11, 6], [-10, 10]];
+export const SPECIAL_BLOCKS: readonly (readonly [number, number])[] = [[-3, -2], [4, -5], [2, -2], [2, 1], [0, 0], [-5, 1], [-11, 6], [-10, 10], [3, 2], [-7, -3], [-8, -7], [-4, 8]];
 
 const cache = new Map<string, boolean>();
 /** Steht über der Straße j in Blockspalte i eine Fußgängerbrücke? */

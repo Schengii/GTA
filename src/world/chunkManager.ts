@@ -440,6 +440,18 @@ export class ChunkManager {
   }
 
   /** Pro Frame wird standardmäßig nur ein Chunk gebaut (nächster zuerst), damit das Nachladen beim Fahren nicht ruckelt; Teleport und Start übergeben mehr. */
+  private dropChunk(key: string) {
+    const c = this.chunks.get(key);
+    if (!c) return;
+    this.scene.remove(c.group);
+    c.extras.forEach((m) => m.geometry.dispose());
+    c.meshes.forEach((m) => { m.dispose(); if (m.geometry.getAttribute('aRect')) m.geometry.dispose(); });
+    this.gridRemove(c.colliders);
+    this.chunks.delete(key);
+  }
+  /** Wirft den Chunk an dieser Stelle weg; der nächste update() baut ihn neu (z. B. nach einer Aufstockung). */
+  reloadChunkAt(x: number, z: number) { this.dropChunk(Math.floor(x / CHUNK_SIZE) + ',' + Math.floor(z / CHUNK_SIZE)); }
+
   update(px: number, pz: number, maxBuildsPerFrame = 1) {
     const ccx = Math.floor(px / CHUNK_SIZE);
     const ccz = Math.floor(pz / CHUNK_SIZE);
@@ -455,14 +467,7 @@ export class ChunkManager {
         if (!this.chunks.has(key)) todo.push([ccx + dx, ccz + dz]);
       }
     }
-    for (const [key, c] of this.chunks) {
-      if (wanted.has(key)) continue;
-      this.scene.remove(c.group);
-      c.extras.forEach((m) => m.geometry.dispose());
-      c.meshes.forEach((m) => { m.dispose(); if (m.geometry.getAttribute('aRect')) m.geometry.dispose(); });
-      this.gridRemove(c.colliders);
-      this.chunks.delete(key);
-    }
+    for (const [key] of this.chunks) if (!wanted.has(key)) this.dropChunk(key);
     todo.sort((a, b) => Math.hypot(a[0] + 0.5 - px / CHUNK_SIZE, a[1] + 0.5 - pz / CHUNK_SIZE) - Math.hypot(b[0] + 0.5 - px / CHUNK_SIZE, b[1] + 0.5 - pz / CHUNK_SIZE));
     todo.slice(0, maxBuildsPerFrame).forEach(([cx, cz]) => {
       const c = buildChunk(generateChunk(cx, cz));

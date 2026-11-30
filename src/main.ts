@@ -25,7 +25,7 @@ import { signalState } from './traffic/signals';
 import { PlayerStats } from './gameplay/health';
 import { Wanted, STAR_THRESHOLDS } from './gameplay/wanted';
 import { clearSave, loadSave, writeSave } from './gameplay/save';
-import { OUTFITS, PROPERTIES, RENT_MAX_DAYS, accrueRent, buyProperty, collectRent, deposit, emptyHome, garageCapacity, parkVehicle, parseHome, propertyPos, rentPerDay, stashOf, storeWeapon, takeVehicle, takeWeapon, withdraw } from './gameplay/home';
+import { OUTFITS, PROPERTIES, RENT_MAX_DAYS, UPGRADES, UPGRADE_KEYS, accrueRent, buyProperty, buyUpgrade, syncVisuals, upgradeCost, upgradeLevel, weaponCapacity, collectRent, deposit, emptyHome, garageCapacity, parkVehicle, parseHome, propertyPos, rentPerDay, stashOf, storeWeapon, takeVehicle, takeWeapon, withdraw } from './gameplay/home';
 import { Pickups, emptyProgress, formatDistance, formatDuration, parseProgress, rollDrop, type Drop } from './gameplay/progress';
 import { Sfx } from './audio/sfx';
 import { TrainSystem, type TrainCar } from './trains/train';
@@ -291,7 +291,7 @@ const interiors = new Map<ShopKind, Interior>();
 let interior: { kind: ShopKind; data: Interior; cx: number; cz: number; prop?: string } | null = null;
 /** Immobilien, Lager und Garage des Spielers (siehe gameplay/home.ts). */
 let home = emptyHome();
-let homePage: 'main' | 'weapons' | 'garage' | 'wardrobe' | 'vault' | 'estates' = 'main';
+let homePage: 'main' | 'weapons' | 'garage' | 'wardrobe' | 'vault' | 'estates' | 'upgrades' = 'main';
 let homeMsg = '';
 let shopMenu: ShopKind | null = null;
 let lastDriven: Vehicle | null = null;
@@ -797,12 +797,13 @@ function homeItems(): HomeItem[] {
   const pid = interior?.prop ?? 'home', st = stashOf(home, pid);
   if (homePage === 'main') {
     const rent = Math.floor(home.rent[pid] ?? 0);
-    items.push({ label: 'Schlafen (heilen, speichern, bis zum Morgen)', run: () => { stats.health = stats.maxHealth; timeOfDay = 0.3; saveGame(); return 'Gut geschlafen. Spielstand gespeichert.'; } });
-    if (rentPerDay(pid) > 0) items.push({ label: `Miete abholen ($${rent} von höchstens $${rentPerDay(pid) * RENT_MAX_DAYS})`, run: () => collectRent(home, stats, pid).msg });
-    items.push({ label: `Waffenlager (${st.weapons.length})`, run: () => { homePage = 'weapons'; } });
-    items.push({ label: `Garage (${st.garage.length}/${garageCapacity(pid)})`, run: () => { homePage = 'garage'; } });
+    items.push({ label: 'Schlafen (heilen, speichern, bis zum Morgen)', run: () => { stats.health = stats.maxHealth; const cf = upgradeLevel(home, pid, 'comfort'); if (cf > 0) stats.addArmor(25 * cf); timeOfDay = 0.3; saveGame(); return cf > 0 ? 'Gut geschlafen auf der neuen Matratze: Panzerung nachgelegt. Spielstand gespeichert.' : 'Gut geschlafen. Spielstand gespeichert.'; } });
+    if (rentPerDay(pid, home) > 0) items.push({ label: `Miete abholen ($${rent} von höchstens $${rentPerDay(pid, home) * RENT_MAX_DAYS})`, run: () => collectRent(home, stats, pid).msg });
+    items.push({ label: `Waffenlager (${st.weapons.length}/${weaponCapacity(pid, home)})`, run: () => { homePage = 'weapons'; } });
+    items.push({ label: `Garage (${st.garage.length}/${garageCapacity(pid, home)})`, run: () => { homePage = 'garage'; } });
     items.push({ label: 'Kleiderschrank', run: () => { homePage = 'wardrobe'; } });
     items.push({ label: `Tresor ($${st.vault})`, run: () => { homePage = 'vault'; } });
+    items.push({ label: 'Ausbau & Aufwertung', run: () => { homePage = 'upgrades'; } });
     items.push({ label: `Immobilien & Respawn (${home.properties.length}/${Object.keys(PROPERTIES).length})`, run: () => { homePage = 'estates'; } });
   } else if (homePage === 'weapons') {
     for (const id of loadout.owned) items.push({ label: `Einlagern: ${W(id)} (${loadout.total(id)})`, run: () => storeWeapon(home, pid, loadout, id).msg });
@@ -821,6 +822,15 @@ function homeItems(): HomeItem[] {
       if (k) addOwned(k as DealerVehicle, spot.x, spot.z, spot.heading);
       return 'Fahrzeug steht vor der Tür.';
     } }));
+  } else if (homePage === 'upgrades') {
+    for (const k of UPGRADE_KEYS) {
+      const d = UPGRADES[k], lv = upgradeLevel(home, pid, k);
+      items.push({ label: lv >= d.max ? `${d.name}: Stufe ${lv}/${d.max} (voll ausgebaut)` : `${d.name} Stufe ${lv + 1}/${d.max} · ${d.desc} · $${upgradeCost(pid, k, lv)}`, run: () => {
+        const r = buyUpgrade(home, stats, pid, k);
+        if (r.ok && k === 'floors' && interior) city.reloadChunkAt(interior.cx, interior.cz); // Gebäude wird neu gebaut
+        return r.msg;
+      } });
+    }
   } else if (homePage === 'wardrobe') {
     OUTFITS.forEach((o, i) => items.push({ label: `${i === home.outfit ? '✓ ' : ''}${o.name}`, run: () => { setOutfit(i); return 'Umgezogen.'; } }));
   } else if (homePage === 'vault') {
@@ -830,14 +840,14 @@ function homeItems(): HomeItem[] {
     items.push({ label: 'Alles abheben', run: () => withdraw(home, pid, stats, st.vault).msg });
   } else {
     for (const id of home.properties) {
-      const r = rentPerDay(id), w = Math.floor(home.rent[id] ?? 0);
+      const r = rentPerDay(id, home), w = Math.floor(home.rent[id] ?? 0);
       items.push({ label: `${id === home.respawn ? '✓ ' : ''}${PROPERTIES[id].name}${r > 0 ? ` · Miete $${r}/Tag (wartet: $${w})` : ''} – hier aufwachen`, run: () => { home.respawn = id; return `Respawn-Punkt: ${PROPERTIES[id].name}`; } });
     }
     for (const id of Object.keys(PROPERTIES)) if (!home.properties.includes(id)) items.push({ label: `Zu kaufen: ${PROPERTIES[id].name} ($${PROPERTIES[id].price}, Miete $${rentPerDay(id)}/Tag)`, run: () => 'Kaufen: beim Immobilienmakler (gelb auf der Karte) oder an der Tür des Hauses.' });
   }
   return items.slice(0, 9);
 }
-const HOME_TITLES = { main: 'Zuhause', weapons: 'Waffenlager', garage: 'Garage', wardrobe: 'Kleiderschrank', vault: 'Tresor', estates: 'Immobilien' } as const;
+const HOME_TITLES = { main: 'Zuhause', weapons: 'Waffenlager', garage: 'Garage', wardrobe: 'Kleiderschrank', vault: 'Tresor', estates: 'Immobilien', upgrades: 'Ausbau & Aufwertung' } as const;
 
 function renderShopMenu(msg = '') {
   if (!shopMenu) { shopEl.style.display = 'none'; return; }
@@ -1776,6 +1786,7 @@ if (saved) {
   stats.earned = saved.earned ?? 0;
   Object.assign(progress, parseProgress(saved.progress));
   home = parseHome(saved.home);
+  syncVisuals(home);
   if (home.outfit > 0) setOutfit(home.outfit);
   stats.armor = saved.armor;
   stats.rapid = saved.rapid;
