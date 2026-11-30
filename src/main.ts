@@ -340,7 +340,7 @@ const sfx = new Sfx();
 /** Einstellungen aus dem Pausenmenü (Lautstärke, Schatten). */
 let settings: Settings = (() => { try { return parseSettings(localStorage.getItem(SETTINGS_KEY)); } catch { return { ...DEFAULT_SETTINGS }; } })();
 function applySettings() {
-  radio.setVolume(settings.radio); sfx.setVolume(settings.sfx);
+  radio.setVolume(settings.radio); sfx.setVolume(settings.sfx); sfx.setBusVolumes({ motor: settings.motor, siren: settings.sirens, env: settings.ambient });
   sun.castShadow = settings.shadows;
   try { localStorage.setItem(SETTINGS_KEY, JSON.stringify(settings)); } catch { /* Speicher gesperrt */ }
 }

@@ -35,7 +35,7 @@ Alle neun Punkte aus "GTA Spielverbesserungen.txt", 270 Tests grün, Build saube
 - Von Hand testen: Fluggefühl, Militär-Balance, Autobahn im Hügelland (Westen), Überführungen.
 - Landebahn nur 332 m; Kulissenflugzeuge ohne Kollision.
 - Keine Treppen-Fußgängerbrücken, Passanten nutzen Überführungen nicht. Hallen, Kasernen und Tower ohne Zugang.
-- Alt: Ton-Mixer, neue Story-Kapitel.
+- Alt: (nichts Offenes aus der alten Liste).
 
 ## Nächster Schritt
 Durchspielen und Werte anpassen in `src/vehicles/aircraft.ts`, `src/npc/police.ts`, `src/gameplay/shops.ts`; dann `src/main.ts` in Module aufteilen und `git push`.

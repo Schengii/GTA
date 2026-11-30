@@ -19,6 +19,13 @@ export class Sfx {
   private ctx: AudioContext | null = null;
   private master!: GainNode;
   private vol = 1;
+  /** Untergruppen: Motor, Sirenen (inkl. Hubschrauber), Umgebung (Schüsse, Aufprall, Zughorn, Klicks); Lautstärke 0..1. */
+  private buses!: { motor: GainNode; siren: GainNode; env: GainNode };
+  private busVol = { motor: 1, siren: 1, env: 1 };
+  setBusVolumes(v: { motor: number; siren: number; env: number }) {
+    this.busVol = { ...v };
+    if (this.buses) { this.buses.motor.gain.value = v.motor; this.buses.siren.gain.value = v.siren; this.buses.env.gain.value = v.env; }
+  }
   /** Lautstärke 0..1 (Einstellungen). */
   setVolume(v: number) { this.vol = v; if (this.master) this.master.gain.value = 0.6 * v; }
   private engine!: { osc: OscillatorNode; gain: GainNode };
@@ -34,6 +41,8 @@ export class Sfx {
     this.master = ctx.createGain();
     this.master.gain.value = 0.6 * this.vol;
     this.master.connect(ctx.destination);
+    const bus = (v: number) => { const b = ctx.createGain(); b.gain.value = v; b.connect(this.master); return b; };
+    this.buses = { motor: bus(this.busVol.motor), siren: bus(this.busVol.siren), env: bus(this.busVol.env) };
 
     const osc = ctx.createOscillator(), lp = ctx.createBiquadFilter(), gain = ctx.createGain();
     osc.type = 'sawtooth';
@@ -41,7 +50,7 @@ export class Sfx {
     lp.type = 'lowpass';
     lp.frequency.value = 500;
     gain.gain.value = 0;
-    osc.connect(lp).connect(gain).connect(this.master);
+    osc.connect(lp).connect(gain).connect(this.buses.motor);
     osc.start();
     this.engine = { osc, gain };
 
@@ -52,7 +61,7 @@ export class Sfx {
     lfoGain.gain.value = 170;
     lfo.connect(lfoGain).connect(so.frequency);
     sg.gain.value = 0;
-    so.connect(sg).connect(this.master);
+    so.connect(sg).connect(this.buses.siren);
     so.start();
     lfo.start();
     this.siren = { gain: sg };
@@ -64,7 +73,7 @@ export class Sfx {
     hAm.gain.value = 0.55; hLfo.frequency.value = 11; hLfoG.gain.value = 0.45;
     hLfo.connect(hLfoG).connect(hAm.gain);
     hg.gain.value = 0;
-    ho.connect(hlp).connect(hAm).connect(hg).connect(this.master);
+    ho.connect(hlp).connect(hAm).connect(hg).connect(this.buses.siren);
     const tur = ctx.createOscillator(), tg = ctx.createGain();
     tur.type = 'triangle'; tur.frequency.value = 410; tg.gain.value = 0.05;
     tur.connect(tg).connect(hg);
@@ -99,7 +108,7 @@ export class Sfx {
     f.frequency.value = freq;
     g.gain.value = vol;
     src.buffer = buf;
-    src.connect(f).connect(g).connect(this.master);
+    src.connect(f).connect(g).connect(this.buses.env);
     src.start();
   }
 
@@ -120,7 +129,7 @@ export class Sfx {
     lp.type = 'lowpass'; lp.frequency.value = 900;
     g.gain.setValueAtTime(0, t); g.gain.linearRampToValueAtTime(0.5, t + 0.08); g.gain.setValueAtTime(0.5, t + 1.1); g.gain.linearRampToValueAtTime(0, t + 1.5);
     for (const f of [311, 392]) { const o = ctx.createOscillator(); o.type = 'sawtooth'; o.frequency.value = f; o.connect(lp); o.start(t); o.stop(t + 1.55); }
-    lp.connect(g).connect(this.master);
+    lp.connect(g).connect(this.buses.env);
   }
   /** Nachladen: zwei kurze Klicks. */
   click() { this.noise(0.03, 0.35, 4200, 'highpass'); setTimeout(() => this.noise(0.03, 0.3, 3600, 'highpass'), 90); }
