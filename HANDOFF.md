@@ -17,6 +17,8 @@ Alle neun Punkte aus "GTA Spielverbesserungen.txt", 270 Tests grün, Build saube
 - Punkt 10: Immobilienmakler (`addRealtor` in `world/civic.ts`, fester Platz `REALTOR_LOT` bei Block 2/1, dazu zufällig; Shop `realtor` in `gameplay/shops.ts`, `REALTOR_STOCK`). Kauf auch weiter an der Haustür.
 - Punkt 11: Stadtfluss (`world/river.ts`, Blockspalte 6, j -9..9): flaches Wasser zwischen Kaimauern (Hindernisse), Querstraßen = Brücken, Bahn quert auf dem Damm, Karte zeigt ihn blau. Einstiege (Stufen) in der Kaimauer je Ufer; im Fluss wird geschwommen (langsam, nach 30 s ans Ufer gespült), Fahrzeuge sinken.
 
+- Flughafen: Tower (Wetter, Tageszeit) und Hangar (Maschinen zurückholen) betretbar (`tower`/`hangar` in `gameplay/shops.ts`, Türen in `world/airport.ts`). Landebahn bleibt 332 m: das Gelände liegt zwischen vier Landstraßen, Verlängern hieße Gelände und Straßen verlegen.
+
 ## Entscheidungen
 - Neue Inhalte nutzen koordinatenbasierte Hashes oder eigene Zufallsströme, die Stadt bleibt gleich.
 - Autobahn, Basis, Flughafen ebnen das Gelände in `terrainHeight` ein; Brücken wirken über `groundHeight`.

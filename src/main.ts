@@ -394,7 +394,7 @@ let mapReturn: GameState = 'playing';
 let deathInfo: { text: string; penalty: number } | null = null;
 const BUS_COLOR = '#7fd0ff';
 const STATION_COLORS = { police: '#2a6bff', hospital: '#ff3b3b', prison: '#9aa0a6', school: '#f2c200', military: '#6b8e3a', airport: '#7fd0ff' };
-const SHOP_COLORS: Record<ShopKind, string> = { food: '#ff9d2e', gun: '#ff5a4a', garage: '#3fd0ff', dealer: '#ff6bd5', home: '#3ddc84', hospital: '#ff3b3b', prison: '#9aa0a6', military: '#6b8e3a', airport: '#7fd0ff', realtor: '#e8c64a' };
+const SHOP_COLORS: Record<ShopKind, string> = { food: '#ff9d2e', gun: '#ff5a4a', garage: '#3fd0ff', dealer: '#ff6bd5', home: '#3ddc84', hospital: '#ff3b3b', prison: '#9aa0a6', military: '#6b8e3a', airport: '#7fd0ff', realtor: '#e8c64a', tower: '#7fd0ff', hangar: '#7fd0ff' };
 addEventListener('mousedown', () => (dragging = true));
 addEventListener('mouseup', () => (dragging = false));
 addEventListener('mousemove', (e) => {
@@ -955,6 +955,9 @@ addEventListener('keydown', (e) => {
         if (left === 0) police.clear();
         return true;
       },
+      clearSky: () => { if (weather.target === 0 && weather.rain < 0.05) return false; weather.target = 0; return true; },
+      setDayTime: (t) => { timeOfDay = t; },
+      resetAircraft: () => { let n = 0; for (const a of aircraft) if (a !== flying && (a.crashed || Math.hypot(a.x - a.home.x, a.z - a.home.z) > 3 || a.y > a.home.y + 1)) { a.reset(); n++; } return n; },
       buyEstate: (id) => { const r = buyProperty(home, stats, id); if (r.ok) saveGame(); return r; },
       travel: (dest) => {
         const spots = { city: { x: 12, z: 62 }, beach: { x: PIER_X - 30, z: PIER_Z - 30 }, north: { x: TUNNEL_X + 8, z: TUNNEL_Z + 150 } } as const;

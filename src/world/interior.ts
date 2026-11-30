@@ -23,6 +23,8 @@ const THEME: Record<ShopKind, { wall: number; floor: number; accent: number }> =
   prison: { wall: 0x8c9096, floor: 0x55585d, accent: 0xe0a21f },
   military: { wall: 0x7d8468, floor: 0x4a4f3c, accent: 0x6b8e3a },
   airport: { wall: 0xdfe6ee, floor: 0x9aa3ad, accent: 0x2f80e0 },
+  tower: { wall: 0xd5dbe2, floor: 0x6a7480, accent: 0x2f80e0 },
+  hangar: { wall: 0xb8bcc0, floor: 0x55585d, accent: 0xe0a21f },
   realtor: { wall: 0xece6d6, floor: 0x8a7a5a, accent: 0xe8c64a },
 };
 
@@ -55,7 +57,7 @@ function nameplate(text: string, accent: number) {
 }
 
 /** Einrichtungen: Tresen mit Schalterkraft und Ausstattung je Art (Krankenbetten, Zellen, Kartentisch, Abflugtafel). */
-function addServiceRoom(group: THREE.Group, kind: 'hospital' | 'prison' | 'military' | 'airport' | 'realtor') {
+function addServiceRoom(group: THREE.Group, kind: 'hospital' | 'prison' | 'military' | 'airport' | 'realtor' | 'tower' | 'hangar') {
   const { hx, hz } = ROOM;
   const acc = THEME[kind].accent;
   group.add(box(5.4, 1.05, 0.9, acc, 0, 0.55, CLERK_Z + 1.5));
@@ -83,6 +85,18 @@ function addServiceRoom(group: THREE.Group, kind: 'hospital' | 'prison' | 'milit
     for (let k = 0; k < 4; k++) group.add(box(0.12, 1.2, 0.5, 0x222426, ROOM.hx - 0.3, 1.5, -2.6 + k * 0.7)); // Gewehrständer
     for (const [x, z] of [[5.2, 3.6], [6.2, 3.6], [5.7, 3.6]] as const) group.add(box(0.9, 0.7, 0.9, 0x5a6444, x, 0.45, z)); // Kisten
     group.add(box(0.1, 2.6, 0.1, 0xcfd2d6, -hx + 0.5, 1.4, -hz + 0.5), box(1.5, 0.9, 0.04, 0x3a5a2a, -hx + 1.3, 2.4, -hz + 0.5)); // Flagge
+  } else if (kind === 'tower') {
+    for (let k = 0; k < 3; k++) { // Radar- und Wetterschirme
+      group.add(box(1.8, 0.9, 0.8, 0x2a2e34, -4.2 + k * 4.2, 0.6, -hz + 0.9));
+      group.add(glowBox(1.5, 0.8, 0.05, [0x2a8a4a, 0x2a6a9a, 0x2a8a4a][k], -4.2 + k * 4.2, 1.3, -hz + 1.3));
+    }
+    group.add(canvasPlane(3.0, 2.0, 128, 96, (g) => { g.fillStyle = '#0b2a14'; g.fillRect(0, 0, 128, 96); g.strokeStyle = '#46e07a'; g.lineWidth = 2; g.beginPath(); g.arc(64, 48, 40, 0, 7); g.moveTo(64, 48); g.lineTo(100, 28); g.stroke(); g.fillStyle = '#46e07a'; g.fillRect(80, 40, 4, 4); }, 6.2, 2.2, -hz + 0.2));
+    for (const sx of [-1, 1]) group.add(box(0.8, 0.5, 0.8, 0x333840, sx * 5.2, 0.3, 3.4)); // Drehstühle
+  } else if (kind === 'hangar') {
+    group.add(box(3.6, 0.9, 0.8, 0x4a4036, -5.2, 0.5, -hz + 0.9), box(3.6, 0.06, 1.0, 0x9aa0a6, -5.2, 1.0, -hz + 0.9)); // Werkbank
+    group.add(box(0.7, 1.4, 0.7, 0xc9302c, 5.8, 0.75, -hz + 0.9), box(0.7, 0.3, 0.7, 0x8a8f96, 5.8, 1.55, -hz + 0.9)); // Werkzeugwagen
+    for (let k = 0; k < 4; k++) group.add(box(0.5, 0.5, 0.5, 0x2a2c30, -6.5 + k * 0.7, 0.3, 3.9)); // Reifen
+    group.add(box(1.4, 0.35, 3.6, 0xe9e9ee, 5.0, 0.45, 2.4), box(0.2, 0.9, 3.2, 0x7a2fbf, 5.4, 0.9, 2.4)); // Tragfläche auf dem Bock
   } else if (kind === 'realtor') {
     // Modelltisch mit drei Häusern (Loft, Penthouse, Villa) und Aushänge an der Rückwand
     group.add(box(3.8, 0.12, 1.8, 0x6a5a3a, -5.2, 0.9, 0.4));
@@ -287,7 +301,7 @@ export function buildInterior(kind: ShopKind): Interior {
   else if (kind === 'food') addFoodRoom(group);
   else if (kind === 'gun') addGunRoom(group);
   else if (kind === 'garage') addGarageRoom(group);
-  else if (kind === 'hospital' || kind === 'prison' || kind === 'military' || kind === 'airport' || kind === 'realtor') addServiceRoom(group, kind);
+  else if (kind === 'hospital' || kind === 'prison' || kind === 'military' || kind === 'airport' || kind === 'realtor' || kind === 'tower' || kind === 'hangar') addServiceRoom(group, kind);
   else {
     group.add(box(5.4, 1.05, 0.9, t.accent, 0, 0.55, CLERK_Z + 1.5));
     group.add(box(5.6, 0.1, 1.1, 0xdddddd, 0, 1.1, CLERK_Z + 1.5));
@@ -361,6 +375,10 @@ export function interiorBoxes(kind: ShopKind): InteriorBox[] {
     out.push(b(-5.2, 0.4, 1.9, 1.0), b(5.7, 3.6, 1.0, 0.5));
   } else if (kind === 'airport') {
     for (const sx of [-1, 1]) for (let r = 0; r < 2; r++) out.push(b(sx * 5.4, 1.2 + r * 2.6, 0.4, 1.3));
+  } else if (kind === 'tower') {
+    out.push(b(0, -5.5, 5.5, 0.7), b(-5.2, 3.4, 0.5, 0.5), b(5.2, 3.4, 0.5, 0.5));
+  } else if (kind === 'hangar') {
+    out.push(b(-5.2, -5.5, 1.9, 0.6), b(5.8, -5.5, 0.4, 0.4), b(-5.2, 3.9, 1.5, 0.3), b(5.0, 2.4, 0.9, 1.9));
   } else if (kind === 'realtor') {
     out.push(b(-5.2, 0.4, 1.9, 0.9), b(-5.8, 3.8, 0.6, 0.3), b(5.8, 3.8, 0.6, 0.3));
   }

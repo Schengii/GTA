@@ -1,9 +1,9 @@
 import type { PlayerStats } from './health';
 import type { Loadout } from '../combat/weapons';
 
-export type ShopKind = 'food' | 'gun' | 'garage' | 'dealer' | 'home' | 'hospital' | 'prison' | 'military' | 'airport' | 'realtor';
+export type ShopKind = 'food' | 'gun' | 'garage' | 'dealer' | 'home' | 'hospital' | 'prison' | 'military' | 'airport' | 'realtor' | 'tower' | 'hangar';
 /** Einrichtungen (Krankenhaus, Gefängnis, Kommando, Terminal): nicht ausraubbar, Dienstleistungen statt Waren. */
-export const SERVICE_KINDS: ShopKind[] = ['hospital', 'prison', 'military', 'airport', 'realtor'];
+export const SERVICE_KINDS: ShopKind[] = ['hospital', 'prison', 'military', 'airport', 'realtor', 'tower', 'hangar'];
 /** Immobilien im Maklerbüro, gleiche Reihenfolge wie die Artikel (Schlüssel in PROPERTIES, Preise stimmen mit home.ts überein). */
 export const REALTOR_STOCK = ['loft', 'penthouse', 'villa'] as const;
 
@@ -71,6 +71,21 @@ export const SHOPS: Record<ShopKind, ShopDef> = {
       { label: 'Flug in den Norden (Tunnel)', price: 60 },
     ],
   },
+  tower: {
+    name: 'Flughafen-Tower', clerk: 'Fluglotse',
+    items: [
+      { label: 'Wetterlage: klarer Himmel', price: 80 },
+      { label: 'Zeit: Morgen (7 Uhr)', price: 40 },
+      { label: 'Zeit: Mittag (12 Uhr)', price: 40 },
+      { label: 'Zeit: Nacht (23 Uhr)', price: 40 },
+    ],
+  },
+  hangar: {
+    name: 'Hangar', clerk: 'Mechaniker',
+    items: [
+      { label: 'Maschinen zurück auf ihre Plätze (auch Wracks)', price: 60 },
+    ],
+  },
   realtor: {
     name: 'Immobilienmakler', clerk: 'Maklerin',
     items: [
@@ -110,6 +125,11 @@ export interface ShopCtx {
   travel?(dest: 'city' | 'beach' | 'north'): void;
   /** Kauf einer Immobilie beim Makler (zahlt selbst, siehe buyProperty). */
   buyEstate?(id: string): BuyResult;
+  /** Tower: klarer Himmel (false, wenn er es schon ist) bzw. Tageszeit setzen. */
+  clearSky?(): boolean;
+  setDayTime?(t: number): void;
+  /** Hangar: Flugzeuge zurück an ihre Plätze; Anzahl der versetzten Maschinen. */
+  resetAircraft?(): number;
 }
 
 export interface BuyResult { ok: boolean; msg: string }
@@ -165,6 +185,22 @@ export function buy(kind: ShopKind, index: number, ctx: ShopCtx): BuyResult {
     if (!lo.addAmmoAll()) return { ok: false, msg: 'Deine Taschen sind voll.' };
     pay();
     return { ok: true, msg: 'Munition aufgefüllt.' };
+  }
+  if (kind === 'tower') {
+    if (index === 0) {
+      if (!ctx.clearSky || !ctx.clearSky()) return { ok: false, msg: 'Der Himmel ist schon klar.' };
+      pay();
+      return { ok: true, msg: 'Der Lotse meldet: Wetterberuhigung folgt.' };
+    }
+    if (!ctx.setDayTime) return { ok: false, msg: 'Keine Verbindung zum Tower.' };
+    pay(); ctx.setDayTime([0, 0.29, 0.5, 0.96][index]);
+    return { ok: true, msg: 'Zeit umgestellt.' };
+  }
+  if (kind === 'hangar') {
+    const n = ctx.resetAircraft ? ctx.resetAircraft() : 0;
+    if (n <= 0) return { ok: false, msg: 'Alle Maschinen stehen schon an ihrem Platz.' };
+    pay();
+    return { ok: true, msg: `${n} Maschine${n > 1 ? 'n' : ''} zurückgebracht.` };
   }
   if (kind === 'realtor') {
     if (!ctx.buyEstate) return { ok: false, msg: 'Das Büro ist geschlossen.' };
@@ -247,7 +283,7 @@ export function carSellValue(spec: { maxSpeed: number; accel: number; kind?: str
 
 /** Beute eines Ladenüberfalls je Geschäftsart (Spanne), `r` in 0..1. */
 export function robberyLoot(kind: ShopKind, r: number): number {
-  const range: Record<ShopKind, [number, number]> = { food: [120, 380], gun: [300, 800], garage: [200, 550], dealer: [500, 1500], home: [0, 0], hospital: [0, 0], prison: [0, 0], military: [0, 0], airport: [0, 0], realtor: [0, 0] };
+  const range: Record<ShopKind, [number, number]> = { food: [120, 380], gun: [300, 800], garage: [200, 550], dealer: [500, 1500], home: [0, 0], hospital: [0, 0], prison: [0, 0], military: [0, 0], airport: [0, 0], realtor: [0, 0], tower: [0, 0], hangar: [0, 0] };
   const [a, b] = range[kind];
   return Math.round((a + (b - a) * r) / 10) * 10;
 }

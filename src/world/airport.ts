@@ -85,6 +85,9 @@ export function addAirport(data: ChunkData, cx: number, cz: number) {
   data.labels.push({ x: 2130, y: y + 6.6, z: -574.9, ry: 0, w: 14, h: 1.4, text: 'FLUGHAFEN', style: 'poster' });
   T(2155, y, -574.7, 3.4, 3.4, 0.3, 0x2a3a5a); T(2155, y + 3.4, -574.7, 4.6, 0.35, 0.5, 0xf2c200); // Eingang
   data.shops.push({ x: 2155, z: -573.2, nx: 0, nz: 1, kind: 'airport' });
+  T(2238, y, -561.8, 2.4, 3.0, 0.3, 0x2a3a5a); T(2238, y + 3.0, -561.7, 3.4, 0.35, 0.5, 0x2f80e0); // Tower-Eingang
+  data.shops.push({ x: 2238, z: -560.6, nx: 0, nz: 1, kind: 'tower' });
+  data.labels.push({ x: 2238, y: y + 4.6, z: -561.8, ry: 0, w: 4.4, h: 0.8, text: 'TOWER', style: 'poster' });
   B(2238, -565, 6, 6, 26, 0xc9ccd0);
   T(2238, y + 26, -565, 9.5, 3, 9.5, 0x3d6a8a); T(2238, y + 29, -565, 10.5, 0.5, 10.5, 0x4a5560); T(2238, y + 29.5, -565, 0.4, 5, 0.4, 0x7a7e84);
   data.glows.push({ x: 2238, y: y + 34.6, z: -565, w: 0.8, h: 0.5, d: 0.8, color: 0xff3b2a });
@@ -93,6 +96,11 @@ export function addAirport(data: ChunkData, cx: number, cz: number) {
     data.gables.push({ x: hx, z: -600, w: 37, d: 27, y: y + 12, h: 3.4, rot: 1, color: 0x6a7077 });
     T(hx, y, -600, 36.4, 1, 26.4, 0x6a7077);
     P(hx, y, -586.6, 22, 9, 0.2, 0x4a5058); // Hallentor
+    if (hx === 1992) { // Seiteneingang der ersten Halle
+      T(hx + 14, y, -586.5, 2.4, 3.0, 0.3, 0x2a3a5a); T(hx + 14, y + 3.0, -586.4, 3.4, 0.35, 0.5, 0xe0a21f);
+      data.shops.push({ x: hx + 14, z: -585.3, nx: 0, nz: 1, kind: 'hangar' });
+      data.labels.push({ x: hx, y: y + 10, z: -586.9, ry: 0, w: 7, h: 1.1, text: 'HANGAR', style: 'poster' });
+    }
   }
 
   // Flugzeuge am Vorfeld und vor den Hallen

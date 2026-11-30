@@ -136,3 +136,36 @@ describe('Immobilienmakler', () => {
     expect(d.shops.some((s) => s.kind === 'realtor')).toBe(true);
   });
 });
+
+describe('Flughafen: Tower und Hangar', () => {
+  const mk = (extra: object) => { const s = new PlayerStats(); s.money = 500; return { s, ctx: { stats: s, repair: () => 'none' as const, recolor: () => false, ...extra } }; };
+  it('Tower: Wetter nur wenn nicht klar, Zeit setzt die Tageszeit', () => {
+    let t = -1, clear = false;
+    const { s, ctx } = mk({ clearSky: () => clear, setDayTime: (v: number) => { t = v; } });
+    expect(buy('tower', 0, ctx).ok).toBe(false);
+    expect(s.money).toBe(500);
+    clear = true;
+    expect(buy('tower', 0, ctx).ok).toBe(true);
+    expect(buy('tower', 2, ctx).ok).toBe(true);
+    expect(t).toBe(0.5);
+    expect(buy('tower', 3, ctx).ok).toBe(true);
+    expect(t).toBeGreaterThan(0.9);
+    expect(s.money).toBe(500 - 80 - 40 - 40);
+  });
+  it('Hangar: zahlt nur, wenn Maschinen versetzt wurden', () => {
+    let n = 0;
+    const { s, ctx } = mk({ resetAircraft: () => n });
+    expect(buy('hangar', 0, ctx).ok).toBe(false);
+    expect(s.money).toBe(500);
+    n = 2;
+    const r = buy('hangar', 0, ctx);
+    expect(r.ok).toBe(true);
+    expect(r.msg).toContain('2 Maschinen');
+    expect(s.money).toBe(440);
+  });
+  it('Türen stehen im Flughafen-Chunk', () => {
+    const d = generateChunk(Math.floor(2130 / 248), Math.floor(-585 / 248));
+    const kinds = d.shops.map((x) => x.kind);
+    for (const k of ['airport', 'tower', 'hangar']) expect(kinds, k).toContain(k);
+  });
+});
