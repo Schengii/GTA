@@ -30,3 +30,13 @@ Mein GTA: Three.js/TypeScript/Vite-Browserspiel (Stadt, Wildnis, Fahrzeuge, Poli
 
 ## Nächster Schritt
 Durchspielen und Werte anpassen in `src/gameplay/level.ts`, `src/vehicles/aircraft.ts`, `src/npc/police.ts`; danach Figuren-Instancing in `src/npc/human.ts` oder `main.ts` aufteilen.
+
+## Punkte 12 bis 18 (30.11.26, alle umgesetzt, im Browser per Skript getestet)
+- 12 Karte: `ui/mapSymbols.ts` (Buchstaben-Abzeichen P, ✚, PH, G, S, M, ✈, B, $, €, T), Legende mit Symbolen. Hotels gibt es im Spiel nicht, deshalb kein H.
+- 13 Streifen und Schweregrad: Streifenwagen im Verkehr (`isPatrol`, mehr an Banken/Wachen), `Wanted.lethal` (Mord, Schüsse auf Menschen, Angriff auf Polizisten) = scharfe Schüsse, sonst nur Festnahme mit Kaution (`menus.showBusted`) oder Gefängnis.
+- 14 Rettungsdienst (`traffic/medics.ts`): Schwerverletzte (`Ped.injured`, meist durch Autos) bleiben liegen, Rettungswagen holt sie, Patient im Krankenhaus nur gegen Bestechung (Geld oder Munition) mitnehmbar, 300 m fahren = Trinkgeld. Einsatzfahrzeuge fahren über das Straßenraster (`traffic/autodrive.ts` driveRoute).
+- 15 Reaktionen: `PedestrianManager.alarm` (Flucht), Helfer und Anrufer bei Opfern (`onWitness` -> `police.report`), `TrafficAI.yieldT` (Vorfahrt für Blaulicht), Brandherde als Hindernisse.
+- 16 Banken (`BANK_LOTS`, vier feste Grundstücke), Geldautomaten (`ChunkData.atms`), `stats.bank` im Spielstand, Geldtransporter (`BANKVAN_SPEC`, Streife fährt hinterher, nach Beschuss ausraubbar).
+- 17 Tankstellen (`FUEL_LOTS`, Kiosk `kind: 'kiosk'`, Zapfsäulen `pumps`), `Vehicle.fuel`, Tankbetrug beim Wegfahren ohne Zahlung. Eine der sechs Tankstellen (3,-1) wird nicht erzeugt (Grundstück belegt).
+- 18 Militär ab 4 Sternen (gepanzerte SUVs, Infanterie, Militärsperren, Soldaten schießen härter), Verstecken (Tunnel, Parkhaus, Gebäude: `police.playerHidden`) lässt Hubschrauber und Fahndung schneller nachlassen.
+- Nicht von Hand getestet: Optik von Bank, Tankstelle, Militärsperren, Balance der Fahndung, Spritverbrauch.
