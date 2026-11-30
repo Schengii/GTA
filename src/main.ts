@@ -834,7 +834,7 @@ function updateDriving(dt: number, v: Vehicle) {
   { // Spritverbrauch: Tankinhalt sinkt mit Tempo, bei 0 geht der Motor aus
     v.fuel = Math.max(0, v.fuel - (0.006 + Math.abs(v.speed) * 0.0022 * (0.6 + 0.4 * Math.abs(throttle))) * dt);
     if (v.fuel <= 0) { throttle = 0; if (fuelWarn !== 'empty') { fuelWarn = 'empty'; banner('TANK LEER'); } }
-    else if (v.fuel < 15 && fuelWarn === null) { fuelWarn = 'low'; banner('TANK FAST LEER – TANKSTELLE SUCHEN (T)'); }
+    else if (v.fuel < 15 && fuelWarn === null) { fuelWarn = 'low'; banner('TANK FAST LEER – TANKSTELLE SUCHEN (T) ODER K'); }
     else if (v.fuel >= 15) fuelWarn = null;
   }
   const steer = (keys.has('KeyA') ? 1 : 0) - (keys.has('KeyD') ? 1 : 0);
@@ -1020,6 +1020,19 @@ function payFuelDebt(): { ok: boolean; msg: string } {
   if (stats.money < price) return { ok: false, msg: `Du brauchst $${price}.` };
   stats.earn(-price); fuelDebt = 0; fuelAt = null;
   return { ok: true, msg: `Rechnung bezahlt: $${price}.` };
+}
+/** Benzinkanister in der Tasche; Pannenhilfe (Taste K) kostet mehr als ein Kanister. */
+let canisters = 0;
+const BREAKDOWN_FEE = 80;
+function refuelHelp() {
+  const v = driving ?? nearestVehicle();
+  if (!v || interior || flying) return;
+  if (v.fuel > 85) { banner('TANK NOCH VOLL GENUG'); return; }
+  if (canisters > 0) { canisters--; v.fuel = Math.min(100, v.fuel + 30); fuelWarn = null; banner(`KANISTER LEER GEKIPPT (NOCH ${canisters})`); return; }
+  if (!driving || v.fuel > 0) { banner('KEIN KANISTER (KIOSK, 25 $)'); return; }
+  if (wanted.stars > 0) { banner('PANNENHILFE KOMMT NICHT BEI FAHNDUNG'); return; }
+  if (stats.money < BREAKDOWN_FEE) { banner(`PANNENHILFE: ${BREAKDOWN_FEE} $ NÖTIG`); return; }
+  stats.earn(-BREAKDOWN_FEE); v.fuel = 20; fuelWarn = null; banner(`PANNENHILFE: 20 % SPRIT, ${BREAKDOWN_FEE} $`);
 }
 /** Tankstelle: am Zapfsäulenplatz tanken, Tankbetrug beim Wegfahren ohne Zahlung. */
 function updateFuelStation() {
@@ -1225,6 +1238,7 @@ addEventListener('keydown', (e) => {
       loadout,
       bank: (index) => bankAction(index),
       payFuel: () => payFuelDebt(),
+      addCanister: () => { if (canisters >= 3) return false; canisters++; return true; },
       deliver: (key) => {
         if (!interior) return false;
         const spot = freeParkingSpot(interior.cx, interior.cz, (x, z) => !vehicles.some((o) => Math.hypot(o.x - x, o.z - z) < 5.5));
@@ -1587,7 +1601,7 @@ police.onOfficerFire.push((x, z, tx, tz, army) => {
   particles.flash(x, 1.4, z);
   const ty = driving ? 0.9 : player.position.y + (isCrouched() ? 0.8 : 1.15);
   const dist = Math.hypot(tx - x, tz - z);
-  const spread = 0.025 + dist * 0.0016, rnd = () => (Math.random() - 0.5) * 2 * spread * dist;
+  const spread = 0.02 + dist * 0.0013, rnd = () => (Math.random() - 0.5) * 2 * spread * dist;
   const a = aimAt(x, 1.35, z, tx + rnd(), ty + rnd() * 0.6, tz + rnd());
   if (a) bullets.fire(x, 1.35, z, a.dx, a.dy, a.dz, army ? 90 : 70, OFFICER_DAMAGE * (army ? 2 : 1), 'enemy'); // Soldaten: Sturmgewehr, schneller und härter
 });
@@ -2056,6 +2070,7 @@ function update(dt: number) {
   updateDoors(dt);
   if (cine) updateCine(dt); else if (flying) updateFlying(dt, flying); else if (driving) updateDriving(dt, driving); else if (riding) { if (isTrainCar(riding)) updateRidingTrain(dt, riding); else updateRiding(dt, riding); } else updateOnFoot(dt);
   updateFuelStation();
+  if (state === 'playing' && pressed.has('KeyK') && !cine) refuelHelp();
   for (let i = shells.length - 1; i >= 0; i--) { const s = shells[i]; s.t -= dt; if (s.t <= 0) { explodeGrenade(s.x, 0.4, s.z); shells.splice(i, 1); } }
   // Zug: fährt nach Fahrplan, Schranken, Kollision mit Fahrzeugen und der Spielfigur zu Fuß
   if (trains.manual && !(riding && isTrainCar(riding))) trains.releaseManual();

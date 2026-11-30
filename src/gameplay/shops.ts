@@ -46,7 +46,7 @@ export const SHOPS: Record<ShopKind, ShopDef> = {
   home: { name: 'Zuhause', clerk: 'Tresor', items: [] },
   kiosk: {
     name: 'Tankstellen-Kiosk', clerk: 'Kassierer',
-    items: [{ label: 'Tankrechnung bezahlen', price: 0 }, { label: 'Snack: +30 Gesundheit', price: 8 }, { label: 'Kaffee: +60 Gesundheit', price: 15 }],
+    items: [{ label: 'Tankrechnung bezahlen', price: 0 }, { label: 'Snack: +30 Gesundheit', price: 8 }, { label: 'Kaffee: +60 Gesundheit', price: 15 }, { label: 'Benzinkanister: +30 % Sprit (Taste K)', price: 25 }],
   },
   bank: {
     name: 'Bank', clerk: 'Kassiererin',
@@ -163,6 +163,8 @@ export interface ShopCtx {
   stats: PlayerStats;
   /** Offene Tankrechnung bezahlen (liefert die Antwort). */
   payFuel?: () => BuyResult;
+  /** Benzinkanister einpacken (liefert false, wenn die Tasche voll ist). */
+  addCanister?: () => boolean;
   /** Bankgeschäft (Index des Postens). */
   bank?: (index: number) => BuyResult;
   /** Preisfaktor durch das Spieler-Level (1 = voller Preis, siehe level.ts priceFactor). */
@@ -224,6 +226,11 @@ export function buy(kind: ShopKind, index: number, ctx: ShopCtx): BuyResult {
     if (stats.health >= stats.maxHealth) return { ok: false, msg: 'Dir fehlt nichts.' };
     pay(); stats.heal(index === 0 ? 100 : 300);
     return { ok: true, msg: index === 0 ? 'Notdürftig versorgt.' : 'Wieder wie neu.' };
+  }
+  if (kind === 'kiosk' && index === 3) {
+    if (!ctx.addCanister || !ctx.addCanister()) return { ok: false, msg: 'Du kannst höchstens 3 Kanister tragen.' };
+    pay();
+    return { ok: true, msg: 'Kanister gekauft. Mit K nachfüllen.' };
   }
   if (kind === 'kiosk') { // Snack oder Kaffee
     if (stats.health >= stats.maxHealth) return { ok: false, msg: 'Dir fehlt nichts.' };

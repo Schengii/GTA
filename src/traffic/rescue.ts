@@ -31,10 +31,10 @@ export interface RescueHooks {
   smoke: (x: number, z: number) => void;
 }
 
-/** Einsatzfahrzeug auf einer Straße in 110 bis 150 m Abstand zum Ziel (ax, az) absetzen (nur Stadt, nicht in Spielernähe). */
+/** Einsatzfahrzeug auf einer Straße in 70 bis 100 m Abstand zum Ziel (ax, az) absetzen (nur Stadt, nicht in Spielernähe). */
 export function spawnOnRoad(scene: THREE.Scene, vehicles: Vehicle[], spec: VehicleSpec, ax: number, az: number, px: number, pz: number): Responder | null {
   for (let tries = 0; tries < 12; tries++) {
-    const ang = Math.random() * Math.PI * 2, dist = 110 + Math.random() * 40;
+    const ang = Math.random() * Math.PI * 2, dist = 70 + Math.random() * 30;
     const gx = ax + Math.cos(ang) * dist, gz = az + Math.sin(ang) * dist;
     if (!isCityChunk(Math.floor(gx / CHUNK_SIZE), Math.floor(gz / CHUNK_SIZE))) continue;
     const c = intersectionCenter(Math.round((gx - ROAD_CENTER) / CELL), Math.round((gz - ROAD_CENTER) / CELL));
