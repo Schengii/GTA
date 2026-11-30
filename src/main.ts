@@ -337,6 +337,8 @@ function nearestVehicle(): Vehicle | null {
 
 /** Fahrpreis fürs Mitfahren im Linienbus. */
 const BUS_FARE = 3;
+/** Zeitraffer im Bus (Y halten): so viele Spielschritte je Bild. */
+const FAST_RIDE = 5;
 /** Haltender Linienbus in Reichweite zum Mitfahren. */
 function nearestBus(): Vehicle | null {
   for (const b of traffic.buses) {
@@ -348,7 +350,7 @@ function nearestBus(): Vehicle | null {
 
 function updateRiding(dt: number, bus: Vehicle) {
   player.position.set(bus.x, bus.group.position.y, bus.z);
-  hintEl.textContent = bus.speed < 3 ? 'B: aussteigen' : 'Im Bus – aussteigen, sobald er hält';
+  hintEl.textContent = (bus.speed < 3 ? 'B: aussteigen' : 'Im Bus – aussteigen, sobald er hält') + ' · Y halten: Zeitraffer';
   if (pressed.has('KeyB') && bus.speed < 3) {
     const s = Math.sin(bus.heading), c = Math.cos(bus.heading);
     const ex = bus.x + c * (bus.spec.width / 2 + 1.5), ez = bus.z - s * (bus.spec.width / 2 + 1.5);
@@ -1693,7 +1695,7 @@ else { document.body.classList.add('in-menu'); minimap.visible = false; menus.sh
 
 renderer.setAnimationLoop(() => {
   const nowMs = performance.now(); const dt = (nowMs - lastFrameMs) / 1000; lastFrameMs = nowMs;
-  if (state === 'playing') update(Math.min(dt, 0.05)); else frozenFrame(dt);
+  if (state === 'playing') { const fast = riding && keys.has('KeyY') ? FAST_RIDE : 1; for (let k = 0; k < fast; k++) update(Math.min(dt, 0.05)); } else frozenFrame(dt); // Y im Bus: Zeitraffer
   renderer.render(scene, camera);
   frames++;
   perfT += dt;

@@ -162,6 +162,15 @@ export class Vehicle {
     this.group.add(box(W, H, L, bodyMat, 0, y0 + H / 2, 0));
     this.group.add(box(W * 1.01, 0.75, L * 0.86, glassMat, 0, y0 + H * 0.62, -0.1)); // Fensterband
     this.group.add(box(W * 0.9, 0.85, 0.05, glassMat, 0, y0 + H * 0.6, L / 2 + 0.01, false)); // Frontscheibe
+    // Fahrgäste hinter dem Fensterband: Kopf und Schultern als dunkle Silhouetten (zufällig besetzte Sitzplätze)
+    const skin = [0xd9a47c, 0xb97a56, 0xf0c8a0, 0x8a5a3a];
+    const cloth = [0x2d3a4a, 0x6a2f2f, 0x3d5a3a, 0x555555, 0xcfa32a];
+    for (const sx of [-1, 1]) for (let z = -L * 0.38; z <= L * 0.36; z += 1.05) {
+      if (Math.random() < 0.55) continue;
+      const px = sx * (W / 2 + 0.02), by = y0 + H * 0.62 - 0.12;
+      this.group.add(box(0.04, 0.34, 0.5, new THREE.MeshLambertMaterial({ color: cloth[Math.floor(Math.random() * cloth.length)] }), px, by, z, false));
+      this.group.add(box(0.04, 0.26, 0.26, new THREE.MeshLambertMaterial({ color: skin[Math.floor(Math.random() * skin.length)] }), px, by + 0.3, z, false));
+    }
     this.group.add(box(W * 1.02, 0.12, L * 1.0, trimMat, 0, y0 + 0.25, 0, false)); // Sockel
     this.group.add(box(W * 0.9, 0.12, L * 0.96, plateMat, 0, y0 + H + 0.06, 0, false)); // Dach
     this.group.add(box(1.4, 0.3, 0.06, new THREE.MeshBasicMaterial({ color: 0xffa02e }), 0, y0 + H - 0.2, L / 2 + 0.03, false)); // Zielanzeige

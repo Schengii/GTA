@@ -37,6 +37,8 @@ function setBeacon(c: Cop, phase: 0 | 1 | 2) {
   if (c.glowB) c.glowB.visible = phase === 2;
 }
 
+import { findPath, type Pt } from './pathfind';
+
 interface Cop {
   vehicle: Vehicle;
   reverseT: number;
@@ -44,6 +46,10 @@ interface Cop {
   /** Bestmögliche Entfernung zum Spieler und Sekunden ohne Annäherung (Wagen im Gelände, die hängen bleiben) */
   bestDist: number;
   lostT: number;
+  /** Umweg um Wasser und Steilhänge (Wegpunkte), Alter in Sekunden und Zeit bis zur nächsten Berechnung */
+  path: Pt[] | null;
+  pathAge: number;
+  pathT: number;
   glowR: THREE.Sprite | null;
   glowB: THREE.Sprite | null;
   busted: number;
@@ -326,7 +332,7 @@ export class PoliceManager {
     }
     this.scene.add(v.group);
     this.vehicles.push(v);
-    return { vehicle: v, reverseT: 0, stuckT: 0, bestDist: Infinity, lostT: 0, glowR, glowB, busted: 0, side: 0 };
+    return { vehicle: v, reverseT: 0, stuckT: 0, bestDist: Infinity, lostT: 0, path: null, pathAge: 0, pathT: 0, glowR, glowB, busted: 0, side: 0 };
   }
 
   private spawnCop(x: number, z: number, heading: number) {
@@ -416,9 +422,22 @@ export class PoliceManager {
       setBeacon(c, stars > 0 ? (red ? 1 : 2) : 0);
 
       let throttle = 0, steer = 0;
-      if (stars > 0 && !inCityAt(v.x, v.z) && trackProgress(c, dist, dt)) { this.remove(i); continue; } // hängt fest: Ersatz fährt von einer Landstraße los
+      const wild = stars > 0 && !inCityAt(v.x, v.z);
+      if (wild && c.path) { // Umweg läuft: Wegpunkte abfahren, nach 25 s oder in Spielernähe wieder direkt fahren
+        c.pathAge += dt;
+        while (c.path.length > 1 && Math.hypot(c.path[0].x - v.x, c.path[0].z - v.z) < 16) c.path.shift();
+        if (c.pathAge > 25 || dist < 50) { c.path = null; c.lostT = 0; c.bestDist = dist; }
+      } else if (wild) {
+        c.pathT -= dt;
+        if (c.lostT > 2 && c.pathT <= 0 && dist > 60) { // hängt fest: Weg um das Hindernis suchen
+          c.pathT = 3;
+          const p = findPath(v.x, v.z, tx, tz, terrainBlocked);
+          if (p && p.length > 1) { c.path = p; c.pathAge = 0; }
+        }
+      }
+      if (wild && !c.path && trackProgress(c, dist, dt)) { this.remove(i); continue; } // hängt fest: Ersatz fährt von einer Landstraße los
       if (stars > 0) {
-        let want = copHeading(v.x, v.z, tx, tz);
+        let want = wild && c.path ? Math.atan2(c.path[0].x - v.x, c.path[0].z - v.z) : copHeading(v.x, v.z, tx, tz);
         if (!inCityAt(v.x, v.z)) { const r = terrainSteer(v.x, v.z, want, c.side); c.side = r.angle === want ? 0 : r.side; want = r.angle; }
         const delta = angleDelta(v.heading, want);
         if (c.reverseT > 0) {
