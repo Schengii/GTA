@@ -1377,6 +1377,9 @@ function updateStory(dt: number, px: number, pz: number) {
   for (const [tag, v] of storyVehicles) if (v === driving) drivingTag = tag;
   const base = {
     px, pz, drivingTag, stars: wanted.stars,
+    interiorKind: interior ? interior.kind : null,
+    flying: !!flying,
+    altitude: flying ? flying.y - groundHeight(flying.x, flying.z, flying.y) : 0,
     wrecked: (tag: string) => !!storyVehicles.get(tag)?.wrecked,
     tagPos: (tag: string) => { const v = storyVehicles.get(tag); return v ? { x: v.x, z: v.z } : null; },
   };

@@ -4,17 +4,22 @@ import { ROAD_CENTER, intersectionCenter } from '../traffic/trafficAI';
 export interface Line { who: string; text: string }
 
 type Cell = { ci: number; cj: number };
+/** Kreuzung (Zelle) oder beliebiger Weltpunkt (für Orte außerhalb des Stadtrasters wie Flughafen und Basis). */
+export type Pt = Cell | { x: number; z: number };
 export type Objective =
-  | ({ type: 'goto'; radius: number; text: string } & Cell)
+  | ({ type: 'goto'; radius: number; text: string; /** nur gültig, wenn man gerade fliegt */ flying?: boolean } & Pt)
+  | ({ type: 'enter'; kind: string; text: string } & Pt)
+  | { type: 'fly'; text: string }
+  | { type: 'altitude'; min: number; text: string }
   | ({ type: 'steal'; tag: string; spec: 'sport' | 'sedan' | 'van'; text: string; heat?: number } & Cell)
-  | ({ type: 'deliver'; tag: string; radius: number; text: string; timeLimit?: number } & Cell)
+  | ({ type: 'deliver'; tag: string; radius: number; text: string; timeLimit?: number } & Pt)
   | { type: 'escape'; text: string; heat: number }
   | ({ type: 'destroy'; tag: string; spec: 'sport' | 'sedan' | 'van'; text: string } & Cell);
 
 export interface Chapter {
   id: string;
   title: string;
-  start: Cell;
+  start: Pt;
   intro: Line[];
   objectives: Objective[];
   outro: Line[];
@@ -38,9 +43,14 @@ export interface StoryCtx {
   wrecked: (tag: string) => boolean;
   tagPos: (tag: string) => { x: number; z: number } | null;
   dialogueActive: boolean;
+  /** Art des Ladens, in dem der Spieler gerade steht (null = draußen). */
+  interiorKind?: string | null;
+  /** Sitzt der Spieler gerade in einem Flugzeug oder Hubschrauber, und wie hoch über dem Boden. */
+  flying?: boolean;
+  altitude?: number;
 }
 
-export const cellPos = (c: Cell) => intersectionCenter(c.ci, c.cj);
+export const cellPos = (c: Pt): { x: number; z: number } => ('x' in c ? { x: c.x, z: c.z } : intersectionCenter(c.ci, c.cj));
 export const cellOf = (v: number) => Math.round((v - ROAD_CENTER) / CELL);
 const dist = (ax: number, az: number, bx: number, bz: number) => Math.hypot(ax - bx, az - bz);
 
@@ -142,7 +152,92 @@ export const CHAPTERS: Chapter[] = [
     ],
     outro: [
       { who: 'Kai', text: 'Dante ist Geschichte. Und Voss wartet nicht mehr auf mich.' },
-      { who: 'Erzähler', text: 'Kai verließ die Stadt, schneller als sein Schatten. Man erzählt sich noch heute von dieser Nacht.' },
+      { who: 'Voss', text: 'Nicht so schnell, Kai. Dantes Geld ist verschwunden, und das steckt irgendwo in dieser Stadt.' },
+      { who: 'Kai', text: 'Dann fangen wir wohl noch einmal an.' },
+    ],
+  },
+  {
+    id: 'makler', title: 'Kapitel 8: Die Maklerin', start: { ci: 2, cj: 1 }, reward: 1500,
+    intro: [
+      { who: 'Voss', text: 'Dante hat Häuser gekauft, über eine Maklerin. Ihr Büro liegt nahe der Stadtmitte, gelbes Schild.' },
+      { who: 'Kai', text: 'Und wenn sie nicht reden will?' },
+      { who: 'Voss', text: 'Sie redet. Sie trifft sich danach am Fluss, sie mag frische Luft.' },
+    ],
+    objectives: [
+      { type: 'enter', kind: 'realtor', x: 126.3, z: 71.4, text: 'Das Maklerbüro betreten (gelbes Schild)' },
+      { type: 'goto', x: 377, z: 14, radius: 6, text: 'Zur Maklerin an die Uferpromenade am Fluss' },
+    ],
+    outro: [
+      { who: 'Maklerin', text: 'Dante hat den Koffer nicht aus der Stadt gebracht. Er liegt im Fluss, bei den Stufen in der Mitte.' },
+      { who: 'Kai', text: 'Im Wasser? Du machst Witze.' },
+      { who: 'Maklerin', text: 'Nur ein Arm tief. Aber ich bin nie hineingestiegen.' },
+    ],
+  },
+  {
+    id: 'fluss', title: 'Kapitel 9: Was der Fluss verbirgt', start: { x: 377, z: 14 }, reward: 2000,
+    intro: [
+      { who: 'Kai', text: 'Schuhe aus, Kopf hoch. Der Einstieg liegt gleich neben der Bank.' },
+      { who: 'Maklerin', text: 'Ich halte Wache. Pass auf, in der Stadt hört man jedes Platschen.' },
+    ],
+    objectives: [
+      { type: 'goto', x: 396, z: 24, radius: 5, text: 'Durch den Einstieg in den Fluss steigen und zur Flussmitte schwimmen' },
+      { type: 'goto', x: 377, z: 14, radius: 5, text: 'Mit dem Koffer zurück ans Ufer' },
+      { type: 'escape', heat: 3, text: 'Die Polizei abschütteln: jemand hat den Koffer gesehen' },
+    ],
+    outro: [
+      { who: 'Maklerin', text: 'Nass, aber vollständig. Im Koffer: ein Flugplan. Dante wollte alles per Flugzeug nach Osten bringen.' },
+      { who: 'Kai', text: 'Dann fliegen wir ihm hinterher.' },
+    ],
+  },
+  {
+    id: 'abflug', title: 'Kapitel 10: Abflug', start: { x: 2155, z: -571 }, reward: 3000,
+    intro: [
+      { who: 'Kai', text: 'Der Flughafen. Ich brauche eine Freigabe und eine Maschine, in dieser Reihenfolge.' },
+      { who: 'Voss', text: 'Der Lotse im Tower schuldet mir einen Gefallen. Der Mechaniker im Hangar auch.' },
+    ],
+    objectives: [
+      { type: 'enter', kind: 'tower', x: 2238, z: -560.6, text: 'Im Tower die Freigabe holen' },
+      { type: 'enter', kind: 'hangar', x: 2006, z: -585.3, text: 'Im Hangar mit dem Mechaniker sprechen' },
+      { type: 'fly', text: 'In ein Flugzeug oder den Hubschrauber steigen (F)' },
+      { type: 'altitude', min: 60, text: 'Auf 60 m Höhe steigen' },
+      { type: 'goto', x: 3112, z: 115, radius: 70, flying: true, text: 'Nach Osten fliegen, über die Militärbasis' },
+    ],
+    outro: [
+      { who: 'Kai', text: 'Dantes Lieferung steht in der Kaserne. Hübsch bewacht von oben.' },
+      { who: 'Voss', text: 'Setz irgendwo in der Wüste auf. Zu Fuß kommst du näher als mit dem Flugzeug.' },
+    ],
+  },
+  {
+    id: 'kaserne', title: 'Kapitel 11: Sperrgebiet', start: { x: 3108, z: 130 }, reward: 3500,
+    intro: [
+      { who: 'Kai', text: 'Wachen, Zaun, Wachtürme. Die Kaserne in der Mitte ist das Ziel.' },
+      { who: 'Voss', text: 'Dante hat einen Unteroffizier bestochen. Er hat dein Paket, und das Kommando den Befehl dazu.' },
+    ],
+    objectives: [
+      { type: 'enter', kind: 'barracks', x: 3108, z: 142.25, text: 'Die mittlere Kaserne betreten (Kaserne 2)' },
+      { type: 'enter', kind: 'military', x: 3145.2, z: 112, text: 'Im Kommando den Befehl abholen' },
+      { type: 'escape', heat: 5, text: 'Die Wachen und die Polizei abschütteln' },
+    ],
+    outro: [
+      { who: 'Unteroffizier', text: 'Der Befehl ist echt. Dante hat ihn gekauft, du hast ihn dir geholt. So läuft das.' },
+      { who: 'Kai', text: 'Damit kann ich die letzte Fracht freigeben.' },
+    ],
+  },
+  {
+    id: 'fracht', title: 'Kapitel 12: Die letzte Fracht', start: { ci: 2, cj: 1 }, reward: 6000,
+    intro: [
+      { who: 'Voss', text: 'Die letzte Lieferung steht in einer Limousine. Bring sie zum Flughafen, Dantes Maschine wartet schon.' },
+      { who: 'Kai', text: 'Und wenn sich jemand dagegenstellt?' },
+      { who: 'Voss', text: 'Dann fährst du schneller als dein Schatten.' },
+    ],
+    objectives: [
+      { type: 'steal', tag: 'sedan3', spec: 'sedan', ci: 1, cj: 2, text: 'In die Limousine steigen', heat: 4 },
+      { type: 'deliver', tag: 'sedan3', x: 2155, z: -565, radius: 14, text: 'Die Fracht zum Flughafen-Terminal bringen', timeLimit: 300 },
+      { type: 'escape', heat: 0, text: 'Die Polizei abschütteln' },
+    ],
+    outro: [
+      { who: 'Kai', text: 'Die Maschine hebt ab, und mit ihr Dantes letzte Pläne.' },
+      { who: 'Erzähler', text: 'Kai blieb in der Stadt, am Fluss, im Tower, in der Kaserne. Man erzählt sich noch heute von diesen Wochen.' },
       { who: 'Erzähler', text: 'ENDE. Du kannst weiter frei durch die Stadt fahren, Nebenaufträge annehmen und Läden besuchen.' },
     ],
   },
@@ -312,7 +407,15 @@ export class StoryRunner {
     if (o.type === 'goto') {
       const p = cellPos(o);
       this.mark = { x: p.x, z: p.z, radius: o.radius, text: o.text };
-      if (dist(c.px, c.pz, p.x, p.z) < o.radius) next();
+      if (dist(c.px, c.pz, p.x, p.z) < o.radius && (!o.flying || c.flying)) next();
+    } else if (o.type === 'enter') {
+      const p = cellPos(o);
+      this.mark = { x: p.x, z: p.z, radius: 3, text: o.text };
+      if (c.interiorKind === o.kind) next();
+    } else if (o.type === 'fly') {
+      if (c.flying) next();
+    } else if (o.type === 'altitude') {
+      if (c.flying && (c.altitude ?? 0) >= o.min) next();
     } else if (o.type === 'steal') {
       const pos = c.tagPos(o.tag) ?? cellPos(o);
       this.mark = { x: pos.x, z: pos.z, radius: 4, text: o.text };

@@ -22,6 +22,8 @@ Alle neun Punkte aus "GTA Spielverbesserungen.txt", 270 Tests grün, Build saube
 - Passanten auf Überführungen: `npc/pedBridge.ts` (Plan, Position) + `pedestrians.ts` (Ped.bridge): am Rampenende steigen Fußgänger mit 50 % auf, überqueren die Brücke und gehen im Raster weiter. Die Kulissen-Brückengänger (`bridgeWalkers.ts`) laufen zusätzlich.
 - Kaserne (mittleres Gebäude der Basis): betretbar auch bei Fahndung, Kantine, Pritsche (Morgen, volle Gesundheit), Dienstbefehl (-1 Stern). Kaserne 1 und 3 nur Fassade.
 
+- Story: Hauptgeschichte hat jetzt 12 Kapitel (8 Maklerin, 9 Fluss, 10 Abflug, 11 Kaserne, 12 Fracht); ENDE-Text steht im letzten Kapitel. Neue Zieltypen `enter` (Ladenart), `fly`, `altitude`, `goto` mit `flying`; Ziele dürfen Weltpunkte `{x,z}` sein (`Pt`). Ladentüren der enter-Ziele prüft `storyPlaces.test.ts`.
+
 ## Entscheidungen
 - Neue Inhalte nutzen koordinatenbasierte Hashes oder eigene Zufallsströme, die Stadt bleibt gleich.
 - Autobahn, Basis, Flughafen ebnen das Gelände in `terrainHeight` ein; Brücken wirken über `groundHeight`.

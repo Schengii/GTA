@@ -301,7 +301,8 @@ describe('Story', () => {
       const cur = r.phase === 'play' ? ch.objectives[(r as unknown as { obj: number }).obj] : null;
       if (cur && (cur.type === 'steal' || cur.type === 'deliver')) driving = cur.tag; else if (cur && cur.type === 'destroy') { wreck.add(cur.tag); driving = null; } else driving = null;
       if (cur && cur.type === 'escape') stars = step % 3 === 0 ? 0 : stars; // nach einiger Zeit entkommen
-      const ctx = base({ px, pz, drivingTag: driving, stars, wrecked: (t) => wreck.has(t) && cur?.type === 'destroy', tagPos: (t) => spawned.get(t) ?? null, dialogueActive: dialogue > 0 });
+      const air = !!cur && (cur.type === 'fly' || cur.type === 'altitude' || (cur.type === 'goto' && !!cur.flying));
+      const ctx = base({ px, pz, drivingTag: driving, stars, wrecked: (t) => wreck.has(t) && cur?.type === 'destroy', tagPos: (t) => spawned.get(t) ?? null, dialogueActive: dialogue > 0, interiorKind: cur?.type === 'enter' ? cur.kind : null, flying: air, altitude: air ? 100 : 0 });
       exec(r.update(0.5, ctx));
       if (dialogue > 0) dialogue--;
     }
@@ -396,10 +397,10 @@ describe('Läden', () => {
 
 import { SIDE_CHAPTERS } from './story';
 describe('Nebenmissionen und neue Kapitel', () => {
-  it('Hauptgeschichte hat sieben Kapitel und endet mit dem ENDE-Hinweis', () => {
-    expect(CHAPTERS.length).toBe(7);
-    expect(CHAPTERS[6].outro.some((l) => l.text.startsWith('ENDE'))).toBe(true);
-    expect(CHAPTERS.slice(0, 6).every((c) => !c.outro.some((l) => l.text.startsWith('ENDE')))).toBe(true);
+  it('Hauptgeschichte hat zwölf Kapitel und endet mit dem ENDE-Hinweis', () => {
+    expect(CHAPTERS.length).toBe(12);
+    expect(CHAPTERS[11].outro.some((l) => l.text.startsWith('ENDE'))).toBe(true);
+    expect(CHAPTERS.slice(0, 11).every((c) => !c.outro.some((l) => l.text.startsWith('ENDE')))).toBe(true);
   });
   it('Nebenaufträge haben eigene Tags und gültige Ziele', () => {
     const mainTags = new Set(CHAPTERS.flatMap((c) => c.objectives.flatMap((o) => ('tag' in o ? [o.tag] : []))));
