@@ -134,6 +134,7 @@ export function carveRail(data: ChunkData, cx: number, cz: number) {
           P(bx + BLOCK / 2, H, zc + s * 3.9, 44, 0.05, 3.6, 0x9a968c);
           P(bx + BLOCK / 2, H + 0.05, zc + s * 2.3, 44, 0.01, 0.22, 0xe3c93a);
           P(bx + BLOCK / 2, H + 3.5, zc + s * 4.6, 44, 0.16, 5.2, 0x555b62);
+          for (const lz of [-1.4, 1.4]) data.glows.push({ x: bx + BLOCK / 2, y: H + 3.38, z: zc + s * 4.6 + lz, w: 40, h: 0.06, d: 0.35, color: 0xdfe6ee }); // Lichtbänder unter dem Dach (die Unterseite wäre sonst schwarz)
           for (let t = bx + 4; t < bx + BLOCK - 2; t += 9) {
             P(t, H, zc + s * 6.6, 0.22, 3.5, 0.22, 0x4a5058);
             data.colliders.push({ x: t, z: zc + s * 6.6, r: 0.22, h: 3.5 });

@@ -1371,7 +1371,7 @@ function respawnPlayer(text: string, penalty: number) {
   { // Aufwachen vor der Tür der Immobilie, die als Respawn-Punkt gewählt ist
     const d = propertyPos(home.respawn in PROPERTIES ? home.respawn : 'home').door;
     player.position.set(d.x + 1.8, groundHeight(d.x + 1.8, d.z), d.z);
-    player.rotation.y = Math.PI / 2; yaw = -Math.PI / 2;
+    player.rotation.y = -Math.PI / 2; yaw = Math.PI / 2; // zur Tür gedreht, Kamera auf der Straßenseite
   }
   vy = 0;
   banner(`${text}  -$${loss}`);
