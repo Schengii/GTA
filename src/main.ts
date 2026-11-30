@@ -29,7 +29,8 @@ import { Wanted, STAR_THRESHOLDS } from './gameplay/wanted';
 import { clearSave, loadSave, writeSave } from './gameplay/save';
 import { OUTFITS, PROPERTIES, RENT_MAX_DAYS, UPGRADES, UPGRADE_KEYS, accrueRent, buyProperty, buyUpgrade, syncVisuals, upgradeCost, upgradeLevel, weaponCapacity, collectRent, deposit, emptyHome, garageCapacity, parkVehicle, parseHome, propertyPos, rentPerDay, stashOf, storeWeapon, takeVehicle, takeWeapon, withdraw } from './gameplay/home';
 import { Pickups, emptyProgress, formatDistance, formatDuration, parseProgress, rollDrop, type Drop } from './gameplay/progress';
-import { Sfx } from './audio/sfx';
+import { Sfx, sirenPan, type SirenEmitter, type SirenKind } from './audio/sfx';
+const camDir = new THREE.Vector3();
 import { TrainSystem, type TrainCar } from './trains/train';
 import { TrainPassengers } from './trains/passengers';
 import { RAIL_H, RAIL_Z, STATIONS, stationX } from './world/rail';
@@ -651,7 +652,7 @@ function startCine(o: { kind: Cine['kind']; tx?: number; tz?: number; face?: num
   cine = { kind: o.kind, t: 0, dur: o.kind === 'fade' ? 0.45 : Math.max(0.35, Math.min(0.8, dist / 4.5 + 0.2)), sx, sz, tx, tz, face: o.face ?? player.rotation.y, done: o.done, faded: false, veh: o.veh };
   dragging = false;
   keys.clear();
-  if (o.kind !== 'car') sfx.crash(1);
+  if (o.kind === 'door' || o.kind === 'exit') sfx.door(true); else if (o.kind === 'fade') sfx.door(false);
   if (o.kind === 'door') placeAnimDoor(tx, tz); else animDoor.visible = false;
   if (o.kind === 'exit') { player.position.set(sx, groundHeight(sx, sz, player.position.y + 0.5), sz); player.visible = true; }
 }
@@ -850,7 +851,7 @@ function boardVehicle(near: Vehicle) {
     player.visible = false;
     dragging = false;
     playerHuman.crouch(0);
-    sfx.crash(1);
+    sfx.door(false);
   }
 }
 
@@ -1074,7 +1075,7 @@ function updateFuelStation() {
   hintEl.textContent = `E: tanken (${Math.round(100 - driving.fuel)} % = $${cost}, bezahlen im Kiosk)`;
   if (pressed.has('KeyE')) {
     fuelDebt += (100 - driving.fuel) * 0.6; fuelAt = { x: pump.x, z: pump.z };
-    driving.fuel = 100; fuelWarn = null; sfx.crash(1);
+    driving.fuel = 100; fuelWarn = null; sfx.pump();
     banner(`GETANKT – RECHNUNG $${Math.ceil(fuelDebt)}, BITTE IM KIOSK BEZAHLEN`);
   }
 }
@@ -1988,7 +1989,16 @@ function updateGameplay(dt: number) {
     }
   }
   const throttle = driving ? (keys.has('KeyW') ? 1 : 0) - (keys.has('KeyS') ? 1 : 0) : 0;
-  sfx.update(!!driving, driving ? Math.abs(driving.forwardSpeed) / driving.spec.maxSpeed : 0, throttle, Math.min(police.nearest(px, pz), ...medics.vehiclesActive.map((a) => Math.hypot(a.x - px, a.z - pz))), Math.max(wanted.stars, medics.vehiclesActive.length ? 1 : 0), police.heli ? police.heli.distTo(px, pz) : Infinity);
+  sfx.update(!!driving, driving ? Math.abs(driving.forwardSpeed) / driving.spec.maxSpeed : 0, throttle, Infinity, 0, police.heli ? police.heli.distTo(px, pz) : Infinity);
+  {
+    const em: SirenEmitter[] = [], yawC = Math.atan2(camera.getWorldDirection(camDir).x, camDir.z);
+    const add = (v: Vehicle, kind: SirenKind) => { const dx = v.x - px, dz = v.z - pz; em.push({ kind, dist: Math.hypot(dx, dz), pan: sirenPan(dx, dz, yawC) }); };
+    if (wanted.stars > 0) for (const c of police.cops) add(c.vehicle, 'police');
+    for (const v of medics.vehiclesActive) add(v, 'ambulance');
+    for (const v of rescue.fireActive) add(v, 'fire');
+    em.sort((a, b) => a.dist - b.dist);
+    sfx.setSirens(em.slice(0, 3));
+  }
   particles.update(dt);
 
   airTraffic.update(dt, px, pz);

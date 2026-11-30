@@ -15,6 +15,28 @@ export function heliGain(dist: number) {
   return 0.16 * Math.max(0, 1 - dist / 280) ** 1.4;
 }
 
+/** Art der Sirene: Streifenwagen (schnelles Jaulen), Rettung (langsames Hi-Lo), Feuerwehr (tiefes Horn). */
+export type SirenKind = 'police' | 'ambulance' | 'fire';
+export const SIREN_TONE: Record<SirenKind, { base: number; rate: number; depth: number }> = {
+  police: { base: 780, rate: 1.6, depth: 170 },
+  ambulance: { base: 700, rate: 0.9, depth: 260 },
+  fire: { base: 480, rate: 0.55, depth: 130 },
+};
+/** Lautstärke einer einzelnen Sirene aus dem Abstand (hörbar bis etwa 150 m). */
+export function emitterGain(dist: number) {
+  if (!Number.isFinite(dist)) return 0;
+  return 0.05 * Math.max(0, 1 - dist / 150) ** 1.3;
+}
+/** Stereo-Lage -1 (links) bis 1 (rechts) einer Quelle bei (dx, dz) relativ zum Hörer, der in Richtung yaw blickt (Blick = (sin yaw, cos yaw)). */
+export function sirenPan(dx: number, dz: number, yaw: number) {
+  const d = Math.hypot(dx, dz);
+  if (d < 1) return 0;
+  const rx = Math.cos(yaw), rz = -Math.sin(yaw); // rechts vom Blick
+  return Math.max(-1, Math.min(1, ((dx * rx + dz * rz) / d) * 0.9));
+}
+export interface SirenEmitter { kind: SirenKind; dist: number; pan: number }
+const SIREN_VOICES = 3;
+
 export class Sfx {
   private ctx: AudioContext | null = null;
   private master!: GainNode;
@@ -30,6 +52,7 @@ export class Sfx {
   setVolume(v: number) { this.vol = v; if (this.master) this.master.gain.value = 0.6 * v; }
   private engine!: { osc: OscillatorNode; gain: GainNode };
   private siren!: { gain: GainNode };
+  private voices: { osc: OscillatorNode; lfo: OscillatorNode; depth: GainNode; gain: GainNode; pan: StereoPannerNode }[] = [];
   private heli!: { gain: GainNode };
 
   /** Beim ersten Tastendruck/Klick aufrufen (Browser-Audio-Regel). */
@@ -65,6 +88,14 @@ export class Sfx {
     so.start();
     lfo.start();
     this.siren = { gain: sg };
+    for (let k = 0; k < SIREN_VOICES; k++) { // Sirenen je Fahrzeug: eigene Stimme mit Lautstärke und Stereolage
+      const o = ctx.createOscillator(), l = ctx.createOscillator(), d = ctx.createGain(), g = ctx.createGain(), p = ctx.createStereoPanner();
+      o.type = 'square'; o.frequency.value = 780; l.frequency.value = 1.6; d.gain.value = 170; g.gain.value = 0;
+      l.connect(d).connect(o.frequency);
+      o.connect(g).connect(p).connect(this.buses.siren);
+      o.start(); l.start();
+      this.voices.push({ osc: o, lfo: l, depth: d, gain: g, pan: p });
+    }
 
     // Hubschrauber: tiefes Wummern (Sägezahn, tiefpassgefiltert), im Takt der Rotorblätter (11 Hz) pulsierend, dazu Turbinenrauschen
     const ho = ctx.createOscillator(), hlp = ctx.createBiquadFilter(), hAm = ctx.createGain(), hLfo = ctx.createOscillator(), hLfoG = ctx.createGain(), hg = ctx.createGain();
@@ -94,6 +125,32 @@ export class Sfx {
     this.engine.gain.gain.setTargetAtTime(driving ? 0.05 + 0.07 * Math.abs(throttle) : 0, t, 0.1);
     this.siren.gain.gain.setTargetAtTime(sirenGain(copDist, stars), t, 0.15);
     this.heli.gain.gain.setTargetAtTime(heliGain(heliDist), t, 0.3);
+  }
+
+  /** Sirenen der nächsten Einsatzfahrzeuge (höchstens drei Stimmen), jede mit eigener Tonart, Lautstärke und Stereolage. */
+  setSirens(list: SirenEmitter[]) {
+    if (!this.ctx) return;
+    const t = this.ctx.currentTime;
+    this.voices.forEach((v, i) => {
+      const e = list[i];
+      if (!e) { v.gain.gain.setTargetAtTime(0, t, 0.15); return; }
+      const tone = SIREN_TONE[e.kind];
+      v.osc.frequency.setTargetAtTime(tone.base, t, 0.05); v.lfo.frequency.setTargetAtTime(tone.rate, t, 0.05); v.depth.gain.setTargetAtTime(tone.depth, t, 0.05);
+      v.gain.gain.setTargetAtTime(emitterGain(e.dist), t, 0.15);
+      v.pan.pan.setTargetAtTime(e.pan, t, 0.1);
+    });
+  }
+
+  /** Tür: öffnen (kurzes Knarzen) oder zuschlagen (dumpfer Schlag). */
+  door(open: boolean) {
+    if (open) { this.noise(0.12, 0.25, 900, 'bandpass'); setTimeout(() => this.noise(0.09, 0.18, 1400, 'bandpass'), 110); }
+    else { this.noise(0.14, 0.55, 260, 'lowpass'); setTimeout(() => this.noise(0.05, 0.25, 1800, 'highpass'), 20); }
+  }
+  /** Zapfsäule: Klacken des Zapfhahns, dann gluckerndes Rauschen. */
+  pump() {
+    this.noise(0.04, 0.45, 3000, 'highpass');
+    for (let k = 0; k < 6; k++) setTimeout(() => this.noise(0.22, 0.18, 500 + k * 90, 'bandpass'), 120 + k * 200);
+    setTimeout(() => this.noise(0.05, 0.4, 2600, 'highpass'), 1500);
   }
 
   private noise(dur: number, vol: number, freq: number, type: BiquadFilterType) {

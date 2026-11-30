@@ -86,6 +86,8 @@ export function spawnOnRoad(scene: THREE.Scene, vehicles: Vehicle[], spec: Vehic
  */
 export class RescueService {
   readonly incidents: Incident[] = [];
+  /** Feuerwehrwagen und Abschleppwagen im Einsatz (für den Ton). */
+  get fireActive(): Vehicle[] { return this.incidents.filter((i) => i.fire && !i.fire.leaving).map((i) => i.fire!.v); }
   private scanT = 0;
   private flash = 0;
 
