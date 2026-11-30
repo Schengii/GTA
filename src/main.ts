@@ -619,6 +619,27 @@ function updateCrouch(dt: number) {
 const fadeEl = document.createElement('div');
 fadeEl.style.cssText = 'position:fixed;inset:0;background:#000;opacity:0;pointer-events:none;z-index:40;transition:opacity .3s ease';
 document.body.appendChild(fadeEl);
+/** Türblatt für die Eintritts-Animation: schwingt am Ladeneingang nach außen auf. */
+const animDoor = new THREE.Group();
+const animDoorPivot = new THREE.Group();
+{
+  const leaf = new THREE.Mesh(new THREE.BoxGeometry(1.2, 2.4, 0.08), new THREE.MeshLambertMaterial({ color: 0x5a7fa6 }));
+  leaf.position.set(0.6, 1.2, 0);
+  const handle = new THREE.Mesh(new THREE.BoxGeometry(0.06, 0.06, 0.2), new THREE.MeshLambertMaterial({ color: 0xd8d8d8 }));
+  handle.position.set(1.05, 1.1, 0);
+  animDoorPivot.add(leaf, handle);
+  animDoorPivot.position.x = -0.6;
+  animDoor.add(animDoorPivot);
+  animDoor.visible = false;
+  scene.add(animDoor);
+}
+function placeAnimDoor(tx: number, tz: number) {
+  const sh = city.shopsNear(tx, tz, 1.5)[0];
+  if (!sh) { animDoor.visible = false; return; }
+  animDoor.position.set(sh.x - sh.nx * 0.82, groundHeight(sh.x, sh.z), sh.z - sh.nz * 0.82);
+  animDoor.rotation.y = Math.atan2(sh.nx, sh.nz);
+  animDoor.visible = true;
+}
 interface Cine { kind: 'car' | 'exit' | 'door' | 'fade'; veh?: Vehicle; t: number; dur: number; sx: number; sz: number; tx: number; tz: number; face: number; done: () => void; faded: boolean }
 let cine: Cine | null = null;
 /** Türen, die nach dem Ein- oder Aussteigen noch zufallen. */
@@ -631,6 +652,7 @@ function startCine(o: { kind: Cine['kind']; tx?: number; tz?: number; face?: num
   dragging = false;
   keys.clear();
   if (o.kind !== 'car') sfx.crash(1);
+  if (o.kind === 'door') placeAnimDoor(tx, tz); else animDoor.visible = false;
   if (o.kind === 'exit') { player.position.set(sx, groundHeight(sx, sz, player.position.y + 0.5), sz); player.visible = true; }
 }
 function updateCine(dt: number) {
@@ -655,10 +677,12 @@ function updateCine(dt: number) {
       c.veh?.setDoor(k < 0.5 ? ss(0, 0.25, k) : 1 - ss(0.65, 0.95, k));
     }
   }
+  if (c.kind === 'door') animDoorPivot.rotation.y = -1.75 * Math.min(1, Math.max(0, (k - 0.05) / 0.4));
   if ((c.kind === 'door' || c.kind === 'fade') && !c.faded && k > (c.kind === 'fade' ? 0.35 : 0.55)) { c.faded = true; fadeEl.style.opacity = '1'; }
   void e;
   if (c.t >= c.dur) {
     cine = null;
+    animDoor.visible = false;
     c.done();
     if (c.veh) { if (c.kind === 'car') closingDoors.push({ v: c.veh, k: 1 }); else c.veh.setDoor(0); }
     playerHuman.crouch(0);
@@ -668,6 +692,7 @@ function updateCine(dt: number) {
 
 /** Zwischenanimation abbrechen (Teleport, Tod, Menüwechsel): Überblendung und Türen zurücksetzen. */
 function cancelCine() {
+  animDoor.visible = false;
   if (cine?.veh) cine.veh.setDoor(0);
   cine = null;
   fadeEl.style.opacity = '0';

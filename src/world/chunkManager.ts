@@ -58,6 +58,8 @@ const gableMat = new THREE.MeshLambertMaterial();
 const beaconMat = new THREE.MeshBasicMaterial({ color: 0xff2a1a });
 const signMat = new THREE.MeshBasicMaterial();
 const doorMatMat = new THREE.MeshBasicMaterial();
+const doorFrameMat = new THREE.MeshLambertMaterial({ color: 0xc8cdd2 });
+const doorLeafMat = new THREE.MeshLambertMaterial({ color: 0x4f7088 });
 export const SHOP_COLORS = { kiosk: 0xe07b1a, bank: 0x2e9e5b, food: 0xf0a020, gun: 0xd03a2a, garage: 0x2f80e0, dealer: 0x20b2aa, home: 0x3ddc84, hospital: 0xd0202a, prison: 0xe0a21f, military: 0x6b8e3a, airport: 0x2f80e0, realtor: 0xe8c64a, tower: 0x2f80e0, hangar: 0x2f80e0, barracks: 0x6b8e3a, armory: 0x6b8e3a, infirmary: 0x6b8e3a } as const;
 const housingMat = new THREE.MeshLambertMaterial({ color: 0x1c1f23 });
 const lensMat = new THREE.MeshBasicMaterial();
@@ -206,6 +208,16 @@ function buildChunk(data: ChunkData): LoadedChunk {
     sm2.setColorAt(i, col.setHex(SHOP_COLORS[s.kind]));
   });
   addDetail(ss); addDetail(sm2);
+  // sichtbare Tür: Rahmen und dunkles Türblatt in der Fassade (Wand liegt etwa 0,95 m hinter dem Türpunkt)
+  const df = instanced(unitBox, doorFrameMat, data.shops.length), dl = instanced(unitBox, doorLeafMat, data.shops.length);
+  data.shops.forEach((s, i) => {
+    const alongZ = s.nx !== 0, y = SIDEWALK_H + 1.25;
+    mtx.compose(new THREE.Vector3(s.x - s.nx * 0.93, y + 0.05, s.z - s.nz * 0.93), q, alongZ ? new THREE.Vector3(0.14, 2.6, 1.55) : new THREE.Vector3(1.55, 2.6, 0.14));
+    df.setMatrixAt(i, mtx);
+    mtx.compose(new THREE.Vector3(s.x - s.nx * 0.88, y, s.z - s.nz * 0.88), q, alongZ ? new THREE.Vector3(0.1, 2.4, 1.25) : new THREE.Vector3(1.25, 2.4, 0.1));
+    dl.setMatrixAt(i, mtx);
+  });
+  addDetail(df); addDetail(dl);
 
   // Antennen mit Warnleuchte
   const an = instanced(antennaGeo, poleMat, data.antennas.length, true);
