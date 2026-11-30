@@ -1,39 +1,34 @@
-# Handoff – Eigenes GTA (Three.js + TypeScript, Vite)
+# HANDOFF
 
 ## Ziel
-GTA-inspiriertes Open-World-Spiel im Browser, Low-Poly, Einzelspieler. Start `npm run dev`, Tests `npm test` (235 grün), Build `npm run build`. Repo: github.com/Schengii/GTA (main, lokal weit vor origin, nicht gepusht). Testbericht im Vault: `01 Projects/Eigenes GTA/Testbericht 2026-11-29.md`.
+Mein GTA: Three.js/TypeScript/Vite-Browserspiel (Stadt, Wildnis, Fahrzeuge, Polizei, Militär, Story, Zug, Flugzeuge). Alles lokal committet (letzter Stand `1f2bcc5`), nichts gepusht. Dev-Server: `npm run dev` (Port 5173, bei laufender Instanz 5174).
 
-## Erledigt
-- Basis: Stadt, Verkehr, Passanten, Wetter, Tag/Nacht, Radio, Story (7 Kapitel), Nebenaufträge, Läden mit Innenräumen, Kampf, Speichern, Wildnis (Strand, Wüste, Hügel, Fluss, Tunnel), Polizei bis 5 Sterne, Immobilien, Überfälle, Parkplätze, Autoankauf.
-- Diese Sitzung:
-  - Parkhaus mit befahrbarem Dach: Rampe in der Mittelgasse, Brüstungen, Deck-Autos, Stellplatzlinien, Einfahrtsschild (`city.ts`: `groundHeight`, `deckNear`).
-  - Strand-Kioske mit Verkäufer (`wild.ts`); Ladenarten je Bezirk (`shopKindFor`).
-  - Polizei draußen: Landstraßen (`copHeading`) und Ausweichen vor Wasser/Steilhang (`terrainSteer`) in `police.ts`.
-  - Linienbusse mit festen Rundkursen (`chooseBusTurn` in `trafficAI.ts`), Fahrgäste an Haltestellen (`traffic/busPassengers.ts`).
-  - Schießen aus dem Auto (G vorn, Z links, C rechts; Pistole/MP) mit Arm im Fenster (`carArm` in `main.ts`).
-  - Deckung: C halten = ducken, echte Hocke (`human.ts` `crouch`), Trefferhöhe 1,3 m.
-  - Balance: Autoankauf auf 35 % (`SELL_FACTOR` in `shops.ts`); `THREE.Clock` entfernt.
-  - Dev-Helfer: `__game.tp(x, z, heading, y?, pitch?)` und `__game.busPassengers`.
-
-- Verbesserungspaket 1-5 (siehe Vault `Verbesserungsvorschlag 2026-11-30`): HUD nur noch "H: Steuerung" mit Hilfefenster (H); Aufprallschaden `impactDamage` (Schwelle 6, max. 45) mit 0,5 s Pause je Fahrzeug; Taxi-Fahrgäste nur nach J (Taxi-Dienst, `taxiDuty`); Einstellungen im Pausenmenü (`ui/settings.ts`: Radio, Effekte, Schatten; Schlüssel `gta-settings-v1`); Props/Felsen heller (`PROP_BOOST` in `chunkManager.ts`).
+## Erledigt (Liste "GTA Spielverbesserungen.txt", alle neun Punkte)
+- **1 Zuhause:** grüner Leuchtmast auf dem Dach, Haus-Symbol auf Minikarte und großer Karte (`ui/minimap.ts`, `MapDot.icon`).
+- **2 Waffen:** Waffenmenü mit Tab (`#wmenu` in `index.html`, `main.ts`), zu Fuß schießt man auf den Kamerastrahl (Fadenkreuz), weniger Streuung und größerer Zielassistent beim Zielen.
+- **3 Autobahn A1** (`world/terrain.ts` HW_*, `world/highway.ts`, Shader in `render/materials.ts`, Verkehr in `traffic/countryTraffic.ts`): Ost-West z = 241, 6 km je Richtung, zwei Spuren je Richtung, Leitplanken mit Kollision, Schilderbrücken, Anschlussstellen als Einmündungen an den Landstraßen.
+- **4 Brücken** (`world/overpass.ts`, `addOverpass` in `world/civic.ts`, `groundHeight` in `city.ts`): an ca. 9 % der Kreuzungen steigt eine Hauptstraße über die Nebenstraße (nie j 2-6, nie in der Mitte). KI-Verkehr fährt darüber, Fußgänger-Kulisse (`npc/bridgeWalkers.ts`).
+- **5 Polizeiwachen** (`addPoliceStation` in `city.ts`): Hauptpräsidium Block (2, -2), kleine Wachen auf 4 % der Grundstücke; Streifenwagen parken dort (3 bzw. 1) und rücken zuerst aus (`PoliceManager.updateIdle/takeIdle`).
+- **6 Einrichtungen** (`world/civic.ts`): Krankenhaus (-3,-2), Gefängnis (4,-5), Schulen, Kindergärten, Büroparks, Märkte, Gärten mit Zäunen, Mini-Kreisverkehre (überfahrbar, ohne Kollision).
+- **7 Autos hängen:** Wandgleiten in `Vehicle.collideWorld`, kleinere Kollisionskreise.
+- **8 Flughafen** (`world/airport.ts`, `traffic/airTraffic.ts`, `vehicles/aircraft.ts`): Landebahn 332 m, Terminal, Tower, Hallen, Zaun mit Toren; landende und startende Kulissenflugzeuge; flugfähig mit F: Propellermaschine, Kleinjet, Hubschrauber (Arcade-Flugmodell, Absturz bei Gebäuden, `ChunkManager.solidAt`).
+- **9 Militärbasis** (`world/military.ts`, Polizeilogik in `npc/police.ts`): Mauer mit zwei Toren, Hallen, Kaserne, Kommando; sechs Wachsoldaten schießen auf Eindringlinge; ab 5 Sternen rücken Panzer (bis 3), Infanterie und ein Militärhubschrauber an.
+- **Betretbar** (`gameplay/shops.ts` `SERVICE_KINDS`, `world/interior.ts` `addServiceRoom`): Krankenhaus (Heilung), Gefängnis (Anwalt/Kaution), Kommando (Ausrüstung), Flughafen-Terminal (Schnellflug). Gefängnis und Kommando bleiben bei Fahndung offen.
+- 270 Tests grün, `npm run build` sauber.
 
 ## Entscheidungen
-- Raster mit Straßentypen; Stadt-Chunks flach, Wildnis mit Gelände; `groundHeight(x, z, y)` immer mit eigener Höhe.
-- Neue Optik mit eigenem Zufallsstrom bzw. deterministisch, damit die Stadtanordnung bleibt.
-- Rapier-Physik bewusst nicht: die Arcade-Fahrphysik passt, der Umbau wäre teuer.
-- Verbesserungspaket 6-10: Wildnis (`wild.ts`, eigener Strom 996: Rastplätze, Dünen, Dörfer, Wild-/Hitze-Schilder; `wildlife.ts`: Wanderer `hiker`, 14 Tiere; Landstraßenverkehr 9); Nacht/Regen (Laternenlicht und Pfützenglanz in `materials.ts`, dichterer Regen); Bus: Haltestellenanzeige im Bus, Zeitraffer endet 45 m vor der Haltestelle, Haltestellen auf beiden Karten; Karte: Klick setzt Markierung mit Luftlinie, Legende filtert (`BigMap.hidden`, `MapDot.kind`); Laden: Menü rechts, Kamera 6,4 m, Straßenname aus.
-- Polizei abhängen: Fahndung sieht nur mit freier Sichtlinie (`PoliceManager.sees`, `city.rayHit(..., 'building')`), kühlt bei >120 m Abstand doppelt so schnell ab (`Wanted.update(dt, near, farAway)`); Straßensperren haben eine Lücke (zwei Wagen, `gap` in `roadblockDecor.ts`). Straßenbild: `varyStreets` in `city.ts` (eigener Strom: Flicken, Risse, Kanaldeckel, Alleen, Radstreifen, Baustellen, fünf Park-Varianten).
-- Fahndung/Polizei/Fahrzeuge/Zug: Sterne ab Hitze 3/8/15/25/38 (`wanted.ts`, Story-Hitze x3, Alarm 8,5); Scheinwerfer nur bei 4-5 Sternen und freier Sicht (`PoliceManager.heliLit`/`heliSight`); `copKindFor` (4 Sterne: 2 gepanzerte SUVs, 5: 3 SUVs + 1 Panzer, `tough` in `VehicleSpec`); neue Fahrzeuge Muscle Car, Cabrio, Stretchlimousine, LKW, Feuerwehr, Wohnmobil (im Verkehr und geparkt, Muscle Car im Autohaus); Zug: Blockreihe `RAIL_J` = 4 mit Gleisen (`world/rail.ts`, `carveRail`), `trains/train.ts` (3 Wagen, Bahnhöfe Westend/Hauptbahnhof/Ostbahnhof, Schranken, Verkehr hält über `railStopDistance` in `trafficAI.ts`, Mitfahren mit B für $6, Y Zeitraffer, Hupe `sfx.horn`). Nicht von Hand geprüft: Ton der Hupe, Panzer im Gelände, Fußgänger auf den Gleisen (laufen noch hindurch).
-- Paket 1-5 (Zug/Polizei): Fußgänger warten vor geschlossenen Bahnübergängen und werden vom fahrenden Zug erfasst (`railState.cars`); Panzer dreht den Turm und schießt bei 5 Sternen Granaten (`onTankFire`, Einschlag nach Flugzeit, Ausweichen möglich); Polizei: Nagelband vor 60 % der Sperren (`Vehicle.flat`), Sperren mit Lücke, Suche am letzten bekannten Ort (`lastSeen`, Hubschrauber kreist dort), Verstärkung zu 60 % von vorn/seitlich; nach 6 s ohne Sicht durch Streifenwagen oder Hubschrauber kommen keine frischen Wagen, Sperren oder Polizisten (`lostT`/`engaged`); Zug: Bahnsteig-Fahrgäste (`passengers.ts`), Fahrgäste an den Fenstern, Durchsagen, Schnellreise 1-3 ($10), Zugführer-Modus (F am Bahnsteig, W/S, E Richtung). Fluchtsimulation (gerade Flucht, Auto ohne Kollisionen): 2 Sterne ~19 s, 3 Sterne ~25 s, 5 Sterne ~35-40 s bis 0 Sterne.
-- Browsertests über `window.__game` (nur DEV); im Browser fällt das Spiel zwischen Aufrufen ins Menü, daher `__game.ui.start()` im selben Aufruf mitschicken. Dev-Server mit `--bypass-lock`; mehrzeiliges Python per Datei statt Heredoc.
+- Eigene Zufallsströme beziehungsweise rein koordinatenbasierte Hashes für neue Inhalte, damit die bestehende Stadt gleich bleibt.
+- Terrain-Einebnungen (Autobahn, Basis, Flughafen) in `terrainHeight`; Streuobjekte in `wild.ts` halten Abstand über den lokalen `roadDistance`-Wrapper.
+- Überführung und Autobahn wirken über `groundHeight`/`terrainHeight`, nicht über eigene Physik.
+- Browsertests über `window.__game` (nur DEV; neu: `airTraffic`, `aircraft`, `getFlying`, `bridgeWalkers`), `__game.ui.start()` im selben Aufruf mitschicken.
+- Mehrzeiliges Python/Heredocs per Datei statt Shell-Heredoc; Dateien haben CRLF.
 
 ## Offene Punkte
-- Von Hand testen: Ton, Fahrgefühl am Hang und auf der Parkhaus-Rampe, Balance (Schaden, Beute, Mieten); Duck-Pose und Bus-Fahrgäste (nur mit simuliertem Bus geprüft); Bus-Rundkurse nie beobachtet.
-- Polizei außerhalb der Stadt: Umweg per A* (`pathfind.ts`), sonst werden hängende Wagen abgezogen (`trackProgress`).
-- Mitfahren im Bus (B an haltendem Bus, B zum Aussteigen, `riding` in `main.ts`) nur per Typecheck geprüft, nicht im Browser; Fahrschein $3 (`BUS_FARE`).
-- Parkhaus hat drei Ebenen (Boden, Ebene 1 auf 3 m, Dach auf 6 m; `DECK_LEVELS`, `DECK_GAP` in `city.ts`): Auffahrt per Skript geprüft, Fahrgefühl auf der steileren Rampe (~0,35) von Hand testen. Rampenkörper hat keine Kollision (Bodenautos fahren hindurch).
-- Bus: Fahrgäste als Silhouetten in den Fenstern (`buildBus`), Y im Bus = Zeitraffer (5 Schritte je Bild, `FAST_RIDE`).
-- Polizei im Gelände: A*-Umweg (`npc/pathfind.ts`, Raster 24 m) wenn ein Wagen 2 s ohne Fortschritt ist; Test an drei Geländepunkten: Wagen erreichen den Spieler. Hängende Wagen ohne Weg werden weiter nach 8 s ersetzt.
+- Von Hand testen: Fluggefühl (Start/Landung, Hubschrauber), Balance Militär (Wachen töten schnell), Autobahn-Westabschnitt im Hügelland, Fahrgefühl auf Überführungen.
+- Landebahn nur 332 m (passt zwischen vier Landstraßen); Flugzeuge der Kulisse haben keine Kollision.
+- Keine eigenen Fußgängerbrücken mit Treppen; Passanten-NPCs nutzen die Überführungen nicht (nur Kulissen-Fußgänger).
+- Hallen, Kasernen, Hangars und Tower ohne Zugang; Innenräume sind Ladengröße.
+- Alt: Sperren ohne Wegfindung, Fußgänger laufen durch stehende Züge, Ton-Mixer, neue Story-Kapitel.
 
 ## Nächster Schritt
-Spiel von Hand durchspielen und Balance nachjustieren (`src/gameplay/health.ts`, `shops.ts`, `progress.ts`); danach optional grobe Polizei-Wegfindung über das Landstraßennetz (`src/npc/police.ts`) und `git push`.
+Spiel von Hand durchspielen (Flug, Verfolgung mit Militär, Überführungen), Werte nachjustieren in `src/vehicles/aircraft.ts`, `src/npc/police.ts`, `src/gameplay/shops.ts`; danach `main.ts` in Module aufteilen und `git push`.
