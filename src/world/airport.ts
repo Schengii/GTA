@@ -3,7 +3,7 @@ import { AIRPORT, airportY } from './terrain';
 import type { ChunkData } from './city';
 
 /** Landebahn (Ost-West): Mittellinie z, Anfang (Schwelle West) und Ende (Ost), Breite. */
-export const RUNWAY = { z: -400, x0: 1935, x1: 2267, w: 26 };
+export const RUNWAY = { z: -400, x0: 1935, x1: 2600, w: 26 };
 export const TAXI_Z = -440;
 export const AIRPORT_CENTER = { x: (AIRPORT.x0 + AIRPORT.x1) / 2, z: (AIRPORT.z0 + AIRPORT.z1) / 2 };
 /** Hubschrauberlandeplätze. */
@@ -45,10 +45,35 @@ function parkedHeli(P: P, x: number, y: number, z: number, color: number) {
 }
 
 /**
+ * Landebahn (665 m, reicht östlich über die Landstraße x = 2287 hinaus, die dort unterbrochen ist). Jedes Teilstück gehört dem Chunk,
+ * in dem seine Mitte liegt, damit nichts doppelt gezeichnet wird.
+ */
+function addRunway(data: ChunkData, cx: number, cz: number) {
+  const y = airportY(), zc = RUNWAY.z;
+  if (Math.floor(zc / CHUNK_SIZE) !== cz) return;
+  const mine = (x: number) => Math.floor(x / CHUNK_SIZE) === cx;
+  const P: P = (x, yy, z, w, h, d, color) => { if (mine(x)) data.props.push({ x, y: yy, z, w, h, d, color }); };
+  const SEG = 40, xa = RUNWAY.x0 - 10, xb = RUNWAY.x1 + 10;
+  for (let x = xa; x < xb; x += SEG) {
+    const w = Math.min(SEG, xb - x), c = x + w / 2;
+    P(c, y + 0.04, zc, w + 0.2, 0.08, RUNWAY.w, 0x2b2d31);
+    for (const sd of [-1, 1]) P(c, y + 0.12, zc + sd * (RUNWAY.w / 2 - 0.7), w, 0.02, 0.4, 0xf0f0f0); // Randlinien
+  }
+  for (let x = RUNWAY.x0 + 20; x < RUNWAY.x1 - 20; x += 18) P(x, y + 0.12, zc, 9, 0.02, 0.55, 0xf0f0f0); // Mittellinie
+  for (const [ex, dir] of [[RUNWAY.x0 + 2, 1], [RUNWAY.x1 - 2, -1]] as const) { // Schwellenbalken
+    for (let k = -4; k <= 4; k++) if (k !== 0) P(ex + dir * 5, y + 0.12, zc + k * 2.5, 10, 0.02, 1.2, 0xf0f0f0);
+    P(ex + dir * 20, y + 0.12, zc, 3, 0.02, 6, 0xf0f0f0); // Zielmarke
+  }
+  for (let x = RUNWAY.x0 - 5; x <= RUNWAY.x1 + 5; x += 24) if (mine(x)) for (const sd of [-1, 1]) // Randfeuer
+    data.glows.push({ x, y: y + 0.15, z: zc + sd * (RUNWAY.w / 2 + 0.8), w: 0.35, h: 0.2, d: 0.35, color: 0xfff2c0 });
+}
+
+/**
  * Regionalflughafen zwischen vier Landstraßen: Landebahn mit Markierungen und Befeuerung, Rollweg, Vorfeld, Terminal, Tower,
  * zwei Hallen, geparkte Flugzeuge und Hubschrauber. Bewegte Flugzeuge kommen aus traffic/airTraffic.ts.
  */
 export function addAirport(data: ChunkData, cx: number, cz: number) {
+  addRunway(data, cx, cz);
   const x0 = cx * CHUNK_SIZE, z0 = cz * CHUNK_SIZE;
   if (AIRPORT_CENTER.x < x0 || AIRPORT_CENTER.x >= x0 + CHUNK_SIZE || AIRPORT_CENTER.z < z0 || AIRPORT_CENTER.z >= z0 + CHUNK_SIZE) return;
   const y = airportY();
@@ -58,18 +83,7 @@ export function addAirport(data: ChunkData, cx: number, cz: number) {
   data.stations = data.stations ?? [];
   data.stations.push({ x: AIRPORT_CENTER.x, z: AIRPORT_CENTER.z, big: true, kind: 'airport' });
 
-  const rl = RUNWAY.x1 - RUNWAY.x0, rcx = (RUNWAY.x0 + RUNWAY.x1) / 2;
-  P(AIRPORT_CENTER.x, y, AIRPORT_CENTER.z, AIRPORT.x1 - AIRPORT.x0, 0.03, AIRPORT.z1 - AIRPORT.z0, 0xb7a98a); // Flughafengelände (Schotter)
-  // Landebahn
-  P(rcx, y + 0.04, RUNWAY.z, rl + 20, 0.08, RUNWAY.w, 0x2b2d31);
-  for (let x = RUNWAY.x0 + 20; x < RUNWAY.x1 - 20; x += 18) P(x, y + 0.12, RUNWAY.z, 9, 0.02, 0.55, 0xf0f0f0); // Mittellinie
-  for (const sd of [-1, 1]) P(rcx, y + 0.12, RUNWAY.z + sd * (RUNWAY.w / 2 - 0.7), rl, 0.02, 0.4, 0xf0f0f0); // Randlinien
-  for (const [ex, dir] of [[RUNWAY.x0 + 2, 1], [RUNWAY.x1 - 2, -1]] as const) { // Schwellenbalken
-    for (let k = -4; k <= 4; k++) if (k !== 0) P(ex + dir * 5, y + 0.12, RUNWAY.z + k * 2.5, 10, 0.02, 1.2, 0xf0f0f0);
-    P(ex + dir * 20, y + 0.12, RUNWAY.z, 3, 0.02, 6, 0xf0f0f0); // Zielmarke
-  }
-  for (let x = RUNWAY.x0 - 5; x <= RUNWAY.x1 + 5; x += 24) for (const sd of [-1, 1]) // Randfeuer
-    data.glows.push({ x, y: y + 0.15, z: RUNWAY.z + sd * (RUNWAY.w / 2 + 0.8), w: 0.35, h: 0.2, d: 0.35, color: 0xfff2c0 });
+  const rcx = 2101; // Mitte der ursprünglichen Bahn (Rollweg)
   // Rollweg parallel mit Verbindungen, Vorfeld
   P(rcx - 5, y + 0.04, TAXI_Z, 310, 0.07, 10, 0x34363b);
   P(rcx - 5, y + 0.11, TAXI_Z, 310, 0.02, 0.25, 0xe0b400);
@@ -120,7 +134,7 @@ export function addAirport(data: ChunkData, cx: number, cz: number) {
   P(2100, y, -545, 6, 2.2, 2.4, 0xd9d9d4); P(2100, y + 2.2, -545, 6, 0.2, 2.6, 0xc9302c);
   for (let k = 0; k < 3; k++) P(2160 + k * 3.5, y, -540, 3, 1.1, 1.6, 0x3a6a9a);
   // Zaun um das ganze Gelände (mit Kollision), Tore zu den Landstraßen: Westen z = -480, Osten z = -560, Norden x = 2130
-  const gates = (side: 'w' | 'e' | 'n' | 's', t: number) => (side === 'w' && Math.abs(t + 480) < 9) || (side === 'e' && Math.abs(t + 560) < 9) || (side === 'n' && Math.abs(t - 2130) < 9) || (side === 's' && Math.abs(t - 2130) < 9);
+  const gates = (side: 'w' | 'e' | 'n' | 's', t: number) => (side === 'w' && Math.abs(t + 480) < 9) || (side === 'e' && (Math.abs(t + 560) < 9 || Math.abs(t - RUNWAY.z) < 20)) || (side === 'n' && Math.abs(t - 2130) < 9) || (side === 's' && Math.abs(t - 2130) < 9);
   const post = (px: number, pz: number, along: 'x' | 'z') => {
     P(px, y, pz, along === 'x' ? 4.05 : 0.12, 2.2, along === 'z' ? 4.05 : 0.12, 0x8a9096);
     P(px, y + 2.2, pz, along === 'x' ? 4.05 : 0.2, 0.3, along === 'z' ? 4.05 : 0.2, 0x5c6066); // Überstand mit Stacheldraht
