@@ -230,11 +230,11 @@ export function takeVehicle(h: HomeState, pid: string, index: number): string | 
 }
 
 /** Eine Stufe einer Aufwertung kaufen. */
-export function buyUpgrade(h: HomeState, stats: PlayerStats, id: string, key: UpgradeKey): ActionResult {
+export function buyUpgrade(h: HomeState, stats: PlayerStats, id: string, key: UpgradeKey, factor = 1): ActionResult {
   if (!PROPERTIES[id] || !h.properties.includes(id)) return { ok: false, msg: 'Das gehört dir nicht.' };
   const def = UPGRADES[key], lv = upgradeLevel(h, id, key);
   if (lv >= def.max) return { ok: false, msg: `${def.name} ist schon voll ausgebaut.` };
-  const cost = upgradeCost(id, key, lv);
+  const cost = Math.round(upgradeCost(id, key, lv) * factor);
   if (stats.money < cost) return { ok: false, msg: `Zu teuer: $${cost} nötig.` };
   stats.money -= cost;
   (h.upgrades[id] ??= {})[key] = lv + 1;

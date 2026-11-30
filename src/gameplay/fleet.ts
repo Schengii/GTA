@@ -4,7 +4,8 @@
  */
 export type FleetKind = 'plane' | 'jet' | 'heli' | 'boat';
 export const FLEET_KINDS: readonly FleetKind[] = ['plane', 'jet', 'heli', 'boat'];
-export const MAX_FLEET = 4;
+/** Absolute Obergrenze (je nach Spieler-Level sind weniger erlaubt, siehe level.ts fleetCapFor). */
+export const MAX_FLEET = 6;
 
 export const FLEET: Record<FleetKind, { name: string; price: number; color: number }> = {
   plane: { name: 'Propellermaschine', price: 25000, color: 0xd9531e },

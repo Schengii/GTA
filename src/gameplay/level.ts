@@ -29,6 +29,16 @@ export const levelReward = (level: number) => 250 * level;
 /** Treuerabatt in den Läden: 0,5 % je Stufe über 1, höchstens 14,5 % (Faktor für den Preis). */
 export const priceFactor = (level: number) => 1 - 0.005 * (Math.min(MAX_LEVEL, Math.max(1, level)) - 1);
 
+/** Stufen-Vorteile: mehr Parkplätze für eigene Autos (ab Stufe 10 und 20) und ein größerer Fuhrpark (ab 15 und 25). */
+export const ownedCapFor = (level: number) => 5 + (level >= 10 ? 1 : 0) + (level >= 20 ? 1 : 0);
+export const fleetCapFor = (level: number) => 4 + (level >= 15 ? 1 : 0) + (level >= 25 ? 1 : 0);
+/** Hinweistext, wenn auf dieser Stufe ein Vorteil dazukommt, sonst leer. */
+export function perkText(level: number): string {
+  if (level === 10 || level === 20) return `  · Platz für ${ownedCapFor(level)} eigene Autos`;
+  if (level === 15 || level === 25) return `  · Fuhrpark für ${fleetCapFor(level)} Maschinen`;
+  return '';
+}
+
 /** XP-Quellen. */
 export const XP = {
   kill: 10, copKill: 25, mugging: 8, holdup: 25, carSold: 20,

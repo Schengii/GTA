@@ -32,7 +32,7 @@ export interface SaveData {
 
 const KEY = 'gta-save-v1';
 const OWNABLE = ['bike', 'taxi', 'sedan', 'sport', 'scooter', 'hatch', 'suv', 'pickup', 'muscle'];
-const MAX_OWNED = 5;
+const MAX_OWNED = 7; // Obergrenze; erlaubt sind je nach Level 5 bis 7 (level.ts ownedCapFor)
 
 const num = (x: unknown, lo: number, hi: number): number | null =>
   typeof x === 'number' && Number.isFinite(x) && x >= lo && x <= hi ? x : null;

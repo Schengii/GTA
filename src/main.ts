@@ -34,11 +34,11 @@ import { RAIL_H, RAIL_Z, STATIONS, stationX } from './world/rail';
 import { Particles } from './render/particles';
 import { Radio } from './audio/radio';
 import { Rain, Weather, overcast } from './render/weather';
-import { BOAT_SLOTS, FLEET, FLEET_PADS, MAX_FLEET, parseFleet, type FleetKind, type FleetSave } from './gameplay/fleet';
+import { BOAT_SLOTS, FLEET, FLEET_PADS, parseFleet, type FleetKind, type FleetSave } from './gameplay/fleet';
 import { HOME_TITLES, homeItems, type HomeCtx, type HomePage } from './ui/homeMenu';
-import { XP, addXp, levelInfo, levelOf, levelReward, maxHealthFor, priceFactor, xpForReward } from './gameplay/level';
+import { XP, addXp, fleetCapFor, levelInfo, levelOf, levelReward, maxHealthFor, ownedCapFor, perkText, priceFactor, xpForReward } from './gameplay/level';
 import { TUNES, TUNE_KEYS, TUNE_MAX, baseKey, decodeVehicle, encodeVehicle, isTuned, tuneCost } from './gameplay/tuning';
-import { SERVICE_KINDS, SHOPS, buy, MAX_OWNED, type DealerVehicle, type ShopKind, carSellValue, robberyLoot, muggingLoot } from './gameplay/shops';
+import { SERVICE_KINDS, SHOPS, buy, type DealerVehicle, type ShopKind, carSellValue, robberyLoot, muggingLoot } from './gameplay/shops';
 import { freeParkingSpot } from './world/parking';
 import { homeDecor } from './world/interior';
 import { INTERIOR_Y, ROOM, CLERK_Z, DOOR_Z, buildInterior, clampToRoom, pushOutOfBoxes, type Interior } from './world/interior';
@@ -204,7 +204,7 @@ function gainXp(n: number) {
   stats.heal(stats.maxHealth * 0.25);
   const reward = ups.reduce((s, l) => s + levelReward(l), 0);
   stats.earn(reward);
-  banner(`LEVEL ${lv}!  +$${reward}`);
+  banner(`LEVEL ${lv}!  +$${reward}${ups.map(perkText).join('')}`);
 }
 function onKill(kind: 'ped' | 'cop', x: number, z: number) {
   if (kind === 'ped') progress.kills++; else progress.copKills++;
@@ -347,7 +347,7 @@ const OWNED_COLORS = [0xc9302c, 0x2f6fb5, 0x2f8f4f, 0x202020, 0xe8e8e8, 0x6a3fa0
 function addOwned(keyRaw: string, x: number, z: number, heading: number) {
   const { key: k0, tune } = decodeVehicle(keyRaw), key = k0 as DealerVehicle;
   for (let i = owned.length - 1; i >= 0; i--) if (owned[i].v.wrecked || !vehicles.includes(owned[i].v)) owned.splice(i, 1);
-  if (owned.length >= MAX_OWNED) return null;
+  if (owned.length >= ownedCapFor(levelOf(progress.xp))) return null;
   const base: VehicleSpec = VEHICLE_SPECS[key];
   const spec: VehicleSpec = { ...base, color: base.fixedColor ? base.color : OWNED_COLORS[Math.floor(Math.random() * OWNED_COLORS.length)] }; // immer eine eigene Kopie (Tuning ändert die Werte)
   const v = new Vehicle(spec, x, z, heading);
@@ -847,6 +847,8 @@ function leaveShop() {
 const homeCtx: HomeCtx = {
   get home() { return home; },
   stats, loadout, owned, vehicles, scene,
+  get priceFactor() { return priceFactor(levelOf(progress.xp)); },
+  get ownedCap() { return ownedCapFor(levelOf(progress.xp)); },
   get prop() { return interior?.prop ?? 'home'; },
   get spot() { return interior ? { cx: interior.cx, cz: interior.cz } : null; },
   setPage: (p) => { homePage = p; },
@@ -881,7 +883,7 @@ function renderShopMenu(msg = '') {
   const lines = def.items.map((it, i) => {
     if (shopMenu !== 'garage' || i < 2) return `<div class="sh-item"><b>${i + 1}</b> ${it.label} <span>$${Math.round(it.price * pf)}</span></div>`;
     const tk = TUNE_KEYS[i - 2], lv = cur ? cur.v.tune[tk] : 0;
-    return `<div class="sh-item"><b>${i + 1}</b> ${TUNES[tk].name} ${lv >= TUNE_MAX ? `Stufe ${lv}/${TUNE_MAX} (voll)` : `Stufe ${lv + 1}/${TUNE_MAX} · ${TUNES[tk].desc}`} <span>${lv >= TUNE_MAX ? '' : '$' + tuneCost(tk, lv)}</span></div>`;
+    return `<div class="sh-item"><b>${i + 1}</b> ${TUNES[tk].name} ${lv >= TUNE_MAX ? `Stufe ${lv}/${TUNE_MAX} (voll)` : `Stufe ${lv + 1}/${TUNE_MAX} · ${TUNES[tk].desc}`} <span>${lv >= TUNE_MAX ? '' : '$' + Math.round(tuneCost(tk, lv) * pf)}</span></div>`;
   });
   shopEl.innerHTML = `<div class="sh-title">${def.name} · ${def.clerk}</div>` +
     lines.join('') +
@@ -982,6 +984,7 @@ addEventListener('keydown', (e) => {
     const r = buy(shopMenu, Number(e.code.slice(5)) - 1, {
       stats,
       priceFactor: priceFactor(levelOf(progress.xp)),
+      ownedCap: ownedCapFor(levelOf(progress.xp)),
       repair: () => (!lastDriven ? 'none' : lastDriven.wrecked ? 'wrecked' : lastDriven.hp >= 100 ? 'full' : (lastDriven.repair(), 'ok')),
       loadout,
       deliver: (key) => {
@@ -1001,9 +1004,10 @@ addEventListener('keydown', (e) => {
       resetAircraft: () => { let n = 0; for (const a of aircraft) if (a !== flying && (a.crashed || (!fleet.some((f) => f.plane === a) && (Math.hypot(a.x - a.home.x, a.z - a.home.z) > 3 || a.y > a.home.y + 1)))) { a.reset(); n++; } return n; },
       buyFleet: (fk) => {
         const def = FLEET[fk];
-        if (fleet.length >= MAX_FLEET) return { ok: false, msg: `Dein Fuhrpark ist voll (höchstens ${MAX_FLEET} Fahrzeuge).` };
-        if (stats.money < def.price) return { ok: false, msg: `Zu teuer: $${def.price} nötig.` };
-        stats.money -= def.price;
+        const cap = fleetCapFor(levelOf(progress.xp)), price = Math.round(def.price * priceFactor(levelOf(progress.xp)));
+        if (fleet.length >= cap) return { ok: false, msg: `Dein Fuhrpark ist voll (höchstens ${cap} Fahrzeuge, mehr ab Level 15 und 25).` };
+        if (stats.money < price) return { ok: false, msg: `Zu teuer: $${price} nötig.` };
+        stats.money -= price;
         addFleet(fk);
         gainXp(XP.fleet);
         saveGame();
@@ -1024,7 +1028,7 @@ addEventListener('keydown', (e) => {
         if (o.v.wrecked) return { ok: false, msg: 'Totalschaden. Da hilft kein Tuning.' };
         const lv = o.v.tune[tk];
         if (lv >= TUNE_MAX) return { ok: false, msg: `${TUNES[tk].name} ist schon voll ausgebaut.` };
-        const cost = tuneCost(tk, lv);
+        const cost = Math.round(tuneCost(tk, lv) * priceFactor(levelOf(progress.xp)));
         if (stats.money < cost) return { ok: false, msg: `Zu teuer: $${cost} nötig.` };
         stats.money -= cost;
         o.v.setTune({ ...o.v.tune, [tk]: lv + 1 });
@@ -1419,6 +1423,7 @@ function updateStory(dt: number, px: number, pz: number) {
     px, pz, drivingTag, stars: wanted.stars,
     interiorKind: interior ? interior.kind : null,
     flying: !!flying,
+    boating: driving?.spec.kind === 'boat',
     altitude: flying ? flying.y - groundHeight(flying.x, flying.z, flying.y) : 0,
     wrecked: (tag: string) => !!storyVehicles.get(tag)?.wrecked,
     tagPos: (tag: string) => { const v = storyVehicles.get(tag); return v ? { x: v.x, z: v.z } : null; },

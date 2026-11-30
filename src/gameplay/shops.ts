@@ -152,6 +152,8 @@ export interface ShopCtx {
   stats: PlayerStats;
   /** Preisfaktor durch das Spieler-Level (1 = voller Preis, siehe level.ts priceFactor). */
   priceFactor?: number;
+  /** Erlaubte Zahl eigener Autos (Standard MAX_OWNED, steigt mit dem Level). */
+  ownedCap?: number;
   /** Repariert den zuletzt gefahrenen Wagen: 'ok', 'none' (kein Wagen), 'full' (unbeschädigt), 'wrecked'. */
   repair(): 'ok' | 'none' | 'full' | 'wrecked';
   recolor(): boolean;
@@ -191,7 +193,7 @@ export function buy(kind: ShopKind, index: number, ctx: ShopCtx): BuyResult {
 
   if (kind === 'dealer') {
     if (!ctx.deliver) return { ok: false, msg: 'Kein Lieferservice verfügbar.' };
-    if (!ctx.deliver(DEALER_STOCK[index])) return { ok: false, msg: `Dein Parkplatz ist voll (höchstens ${MAX_OWNED} Fahrzeuge).` };
+    if (!ctx.deliver(DEALER_STOCK[index])) return { ok: false, msg: `Dein Parkplatz ist voll (höchstens ${ctx.ownedCap ?? MAX_OWNED} Fahrzeuge).` };
     pay();
     return { ok: true, msg: 'Verkauft! Der Wagen steht vor der Tür.' };
   }

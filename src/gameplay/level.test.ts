@@ -59,3 +59,23 @@ describe('Treuerabatt', () => {
     expect(mk(0.5)).toBe(20);
   });
 });
+
+import { fleetCapFor, ownedCapFor, perkText } from './level';
+import { buyUpgrade, emptyHome, upgradeCost } from './home';
+describe('Stufen-Vorteile', () => {
+  it('mehr eigene Autos ab 10 und 20, größerer Fuhrpark ab 15 und 25', () => {
+    expect([1, 9, 10, 19, 20, 30].map(ownedCapFor)).toEqual([5, 5, 6, 6, 7, 7]);
+    expect([1, 14, 15, 24, 25, 30].map(fleetCapFor)).toEqual([4, 4, 5, 5, 6, 6]);
+    expect(perkText(10)).toContain('6');
+    expect(perkText(15)).toContain('5');
+    expect(perkText(11)).toBe('');
+  });
+  it('Rabatt gilt auch für Aufwertungen', () => {
+    const full = new PlayerStats(), disc = new PlayerStats();
+    full.money = disc.money = 100000;
+    buyUpgrade(emptyHome(), full, 'home', 'garage', 1);
+    buyUpgrade(emptyHome(), disc, 'home', 'garage', 0.9);
+    expect(100000 - full.money).toBe(upgradeCost('home', 'garage', 0));
+    expect(100000 - disc.money).toBe(Math.round(upgradeCost('home', 'garage', 0) * 0.9));
+  });
+});

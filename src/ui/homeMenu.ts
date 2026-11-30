@@ -1,7 +1,7 @@
 import type * as THREE from 'three';
 import { WEAPONS, type Loadout, type WeaponId } from '../combat/weapons';
 import { OUTFITS, PROPERTIES, RENT_MAX_DAYS, UPGRADES, UPGRADE_KEYS, buyUpgrade, collectRent, deposit, garageCapacity, parkVehicle, rentPerDay, stashOf, storeWeapon, takeVehicle, takeWeapon, upgradeCost, upgradeLevel, weaponCapacity, withdraw, type HomeState } from '../gameplay/home';
-import { MAX_OWNED, type DealerVehicle } from '../gameplay/shops';
+import { type DealerVehicle } from '../gameplay/shops';
 import { XP } from '../gameplay/level';
 import { baseKey, decodeVehicle, encodeVehicle, isTuned } from '../gameplay/tuning';
 import { VEHICLE_SPECS, type Vehicle } from '../vehicles/vehicle';
@@ -21,6 +21,9 @@ export interface HomeCtx {
   /** Immobilie, in der der Spieler steht, und Mittelpunkt des Innenraums (= Position der Tür draußen). */
   readonly prop: string;
   readonly spot: { cx: number; cz: number } | null;
+  /** Preisfaktor (Level-Rabatt) und erlaubte Zahl eigener Autos. */
+  readonly priceFactor: number;
+  readonly ownedCap: number;
   readonly owned: { key: DealerVehicle; v: Vehicle }[];
   readonly vehicles: Vehicle[];
   readonly scene: THREE.Scene;
@@ -64,7 +67,7 @@ export function homeItems(page: HomePage, c: HomeCtx): HomeItem[] {
     st.garage.forEach((key, i) => items.push({ label: `Ausparken: ${VEHICLE_SPECS[baseKey(key) as DealerVehicle].name}${isTuned(decodeVehicle(key).tune) ? ' (getunt)' : ''}`, run: () => {
       if (!c.spot) return;
       const spot = freeParkingSpot(c.spot.cx, c.spot.cz, (x, z) => !vehicles.some((o) => Math.hypot(o.x - x, o.z - z) < 5.5));
-      if (!spot || owned.filter((o) => !o.v.wrecked).length >= MAX_OWNED) return `Kein Platz draußen (höchstens ${MAX_OWNED} Fahrzeuge).`;
+      if (!spot || owned.filter((o) => !o.v.wrecked).length >= c.ownedCap) return `Kein Platz draußen (höchstens ${c.ownedCap} Fahrzeuge).`;
       const k = takeVehicle(home, pid, i);
       if (k) c.addOwned(k, spot.x, spot.z, spot.heading);
       return 'Fahrzeug steht vor der Tür.';
@@ -72,15 +75,15 @@ export function homeItems(page: HomePage, c: HomeCtx): HomeItem[] {
   } else if (page === 'upgrades') {
     for (const k of UPGRADE_KEYS) {
       const d = UPGRADES[k], lv = upgradeLevel(home, pid, k);
-      items.push({ label: lv >= d.max ? `${d.name}: Stufe ${lv}/${d.max} (voll ausgebaut)` : `${d.name} Stufe ${lv + 1}/${d.max} · ${d.desc} · $${upgradeCost(pid, k, lv)}`, run: () => {
-        const r = buyUpgrade(home, stats, pid, k);
+      items.push({ label: lv >= d.max ? `${d.name}: Stufe ${lv}/${d.max} (voll ausgebaut)` : `${d.name} Stufe ${lv + 1}/${d.max} · ${d.desc} · $${Math.round(upgradeCost(pid, k, lv) * c.priceFactor)}`, run: () => {
+        const r = buyUpgrade(home, stats, pid, k, c.priceFactor);
         if (r.ok) c.gainXp(XP.upgrade * lv + XP.upgrade);
         if (r.ok && k === 'floors') c.rebuildHouse();
         return r.msg;
       } });
     }
     const todo = UPGRADE_KEYS.filter((k) => upgradeLevel(home, pid, k) < UPGRADES[k].max).sort((a, b) => upgradeCost(pid, a, upgradeLevel(home, pid, a)) - upgradeCost(pid, b, upgradeLevel(home, pid, b)))[0];
-    items.push({ label: todo ? `Tipp: ${UPGRADES[todo].name} ist die günstigste Aufwertung ($${upgradeCost(pid, todo, upgradeLevel(home, pid, todo))})` : 'Alles voll ausgebaut. Mehr geht nicht.', run: () => 'Ausbau und Einrichtung erhöhen Wert, Miete und Lager.' });
+    items.push({ label: todo ? `Tipp: ${UPGRADES[todo].name} ist die günstigste Aufwertung ($${Math.round(upgradeCost(pid, todo, upgradeLevel(home, pid, todo)) * c.priceFactor)})` : 'Alles voll ausgebaut. Mehr geht nicht.', run: () => 'Ausbau und Einrichtung erhöhen Wert, Miete und Lager.' });
   } else if (page === 'wardrobe') {
     OUTFITS.forEach((o, i) => items.push({ label: `${i === home.outfit ? '✓ ' : ''}${o.name}`, run: () => { c.setOutfit(i); return 'Umgezogen.'; } }));
   } else if (page === 'vault') {

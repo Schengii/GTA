@@ -1,5 +1,6 @@
 import { CELL } from '../world/city';
 import { propertyPos } from './home';
+import { PIER_LEN, PIER_X, PIER_Z } from '../world/terrain';
 import { ROAD_CENTER, intersectionCenter } from '../traffic/trafficAI';
 
 export interface Line { who: string; text: string }
@@ -8,7 +9,7 @@ type Cell = { ci: number; cj: number };
 /** Kreuzung (Zelle) oder beliebiger Weltpunkt (für Orte außerhalb des Stadtrasters wie Flughafen und Basis). */
 export type Pt = Cell | { x: number; z: number };
 export type Objective =
-  | ({ type: 'goto'; radius: number; text: string; /** nur gültig, wenn man gerade fliegt */ flying?: boolean } & Pt)
+  | ({ type: 'goto'; radius: number; text: string; /** nur gültig, wenn man gerade fliegt */ flying?: boolean; /** nur gültig, wenn man gerade ein Boot fährt */ boat?: boolean } & Pt)
   | ({ type: 'enter'; kind: string; text: string } & Pt)
   | { type: 'fly'; text: string }
   | { type: 'altitude'; min: number; text: string }
@@ -48,6 +49,8 @@ export interface StoryCtx {
   interiorKind?: string | null;
   /** Sitzt der Spieler gerade in einem Flugzeug oder Hubschrauber, und wie hoch über dem Boden. */
   flying?: boolean;
+  /** Sitzt der Spieler gerade in einem Boot. */
+  boating?: boolean;
   altitude?: number;
 }
 
@@ -356,6 +359,15 @@ export const SIDE_CHAPTERS: Chapter[] = [
     ],
     outro: [{ who: 'Vinnie', text: 'Der Gastgeber hat sich ins Penthouse eingeladen gefühlt. Gute Party.' }],
   },
+  {
+    id: 'seefracht', title: 'Auftrag 13: Seefracht', start: { x: PIER_X, z: PIER_Z + 12 }, reward: 2400,
+    intro: [{ who: 'Vinnie', text: 'Ein Kutter wartet draußen auf dem Meer auf ein Paket. Nimm ein Motorboot vom Pier, bring es hin und komm zurück. Das Meer ist offen, aber nicht leer.' }],
+    objectives: [
+      { type: 'goto', x: PIER_X - 120, z: PIER_Z + PIER_LEN + 170, radius: 30, boat: true, text: 'Mit einem Motorboot zum Kutter draußen auf dem Meer fahren (F am Steg)' },
+      { type: 'goto', x: PIER_X + 6, z: PIER_Z + PIER_LEN - 6, radius: 24, boat: true, text: 'Mit dem Boot zurück zum Pier fahren' },
+    ],
+    outro: [{ who: 'Vinnie', text: 'Das Paket ist übergeben und du warst pünktlich zurück. Ein Seemann bist du.' }],
+  },
 ];
 
 type Phase = 'offer' | 'intro' | 'play' | 'outro' | 'done';
@@ -466,7 +478,7 @@ export class StoryRunner {
     if (o.type === 'goto') {
       const p = cellPos(o);
       this.mark = { x: p.x, z: p.z, radius: o.radius, text: o.text };
-      if (dist(c.px, c.pz, p.x, p.z) < o.radius && (!o.flying || c.flying)) next();
+      if (dist(c.px, c.pz, p.x, p.z) < o.radius && (!o.flying || c.flying) && (!o.boat || c.boating)) next();
     } else if (o.type === 'enter') {
       const p = cellPos(o);
       this.mark = { x: p.x, z: p.z, radius: 3, text: o.text };
