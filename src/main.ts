@@ -616,22 +616,50 @@ function updateCrouch(dt: number) {
   playerHuman.crouch(crouchK);
 }
 
-/** Voss, der Auftraggeber des ersten Kapitels: steht neben dem Markierungsring, später an seiner Bar, und sieht dem Spieler nach. */
-const voss = createHuman({ shirt: 0x24262e, pants: 0x16171c, skin: 0xd9a577, hair: 0x1a1410, hairStyle: 3, scale: 1.12 });
-voss.group.visible = false;
-scene.add(voss.group);
-function updateVoss(dt: number) {
-  const ch = story.chapter;
-  if (!ch || ch.id !== 'ankunft' || interior || state !== 'playing') { voss.group.visible = false; return; }
-  const goal = cellPos(story.phase === 'offer' || story.phase === 'intro' ? ch.start : ch.objectives[0] as { ci: number; cj: number });
-  const x = goal.x + 3.6, z = goal.z + 3.4;
-  const px = driving ? driving.x : player.position.x, pz = driving ? driving.z : player.position.z;
-  const near = Math.hypot(px - x, pz - z) < 160;
-  voss.group.visible = near;
-  if (!near) return;
-  voss.group.position.set(x, groundHeight(x, z), z);
-  voss.group.rotation.y = Math.atan2(px - x, pz - z);
-  voss.animate(0, dt);
+/** Auftraggeber der Story als Figuren: stehen neben dem Markierungsring (Voss im ersten Kapitel später an seiner Bar) und sehen dem Spieler nach. */
+const CONTACT_LOOKS: Record<string, Parameters<typeof createHuman>[0]> = {
+  Voss: { shirt: 0x24262e, pants: 0x16171c, skin: 0xd9a577, hair: 0x1a1410, hairStyle: 3, scale: 1.12 },
+  Vinnie: { shirt: 0xb3261e, pants: 0x222226, skin: 0xc99366, hair: 0x1a1410, hairStyle: 1, scale: 1.1 },
+  Rico: { shirt: 0x2f6a3a, pants: 0x3a3a2c, skin: 0xa8714a, hairStyle: 0, shortSleeves: true, scale: 1.12 },
+  Maklerin: { shirt: 0xe8c64a, pants: 0x2a2a3a, skin: 0xf0c8a0, hair: 0x6b4423, hairStyle: 2, scale: 1.05 },
+  Unteroffizier: { shirt: 0x6b8e3a, pants: 0x4a5a3a, skin: 0xd9a577, hair: 0x3a4a2a, hairStyle: 3, scale: 1.12 },
+  Pilot: { shirt: 0xeeeeee, pants: 0x223355, skin: 0xf0c8a0, hair: 0x222222, hairStyle: 3, scale: 1.1 },
+  Mechaniker: { shirt: 0x2f80e0, pants: 0x2f80e0, skin: 0xd9a577, hair: 0x2a2a2a, hairStyle: 3, scale: 1.1 },
+  Käufer: { shirt: 0x7a5a3a, pants: 0x333333, skin: 0xd9a577, hair: 0x1a1410, hairStyle: 1, scale: 1.1 },
+};
+const contacts = new Map<string, ReturnType<typeof createHuman>>();
+function contactHuman(name: string) {
+  let h = contacts.get(name);
+  if (!h) {
+    h = createHuman(CONTACT_LOOKS[name] ?? { shirt: 0x555555, pants: 0x333333, skin: 0xd9a577, scale: 1.1 });
+    h.group.visible = false;
+    scene.add(h.group);
+    contacts.set(name, h);
+  }
+  return h;
+}
+function updateContacts(dt: number) {
+  const shown = new Set<string>();
+  if (!interior && state === 'playing') {
+    const px = driving ? driving.x : player.position.x, pz = driving ? driving.z : player.position.z;
+    for (const runner of [story, side]) {
+      const ch = runner.chapter;
+      if (!ch) continue;
+      const speaker = ch.intro.find((l) => l.who !== 'Kai' && l.who !== 'Erzähler')?.who;
+      if (!speaker || shown.has(speaker)) continue;
+      const atStart = runner.phase === 'offer' || runner.phase === 'intro';
+      if (!atStart && ch.id !== 'ankunft') continue; // nur Voss wartet später an der Bar
+      const goal = cellPos(atStart ? ch.start : ch.objectives[0] as { ci: number; cj: number });
+      const x = goal.x + 3.6, z = goal.z + 3.4;
+      if (Math.hypot(px - x, pz - z) > 160) continue;
+      const h = contactHuman(speaker);
+      h.group.visible = true; shown.add(speaker);
+      h.group.position.set(x, groundHeight(x, z), z);
+      h.group.rotation.y = Math.atan2(px - x, pz - z);
+      h.animate(0, dt);
+    }
+  }
+  for (const [name, h] of contacts) if (!shown.has(name)) h.group.visible = false;
 }
 
 // Zwischenanimationen: Einsteigen (zur Tür gehen, hineinbeugen), Gebäude betreten und verlassen (Überblendung)
@@ -2181,7 +2209,7 @@ function update(dt: number) {
   updateDoors(dt);
   if (cine) updateCine(dt); else if (flying) updateFlying(dt, flying); else if (driving) updateDriving(dt, driving); else if (riding) { if (isTrainCar(riding)) updateRidingTrain(dt, riding); else updateRiding(dt, riding); } else updateOnFoot(dt);
   updateFuelStation();
-  updateVoss(dt);
+  updateContacts(dt);
   updateJail(dt);
   updateBankAlarm(dt);
   if (state === 'playing' && pressed.has('KeyK') && !cine) refuelHelp();

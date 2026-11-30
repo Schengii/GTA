@@ -90,6 +90,14 @@ export function addAirport(data: ChunkData, cx: number, cz: number) {
   for (const tx of [1950, 2238]) { P(tx, y + 0.045, (RUNWAY.z + TAXI_Z) / 2, 10, 0.07, TAXI_Z - RUNWAY.z - 8, 0x34363b); P(tx, y + 0.11, (RUNWAY.z + TAXI_Z) / 2, 0.25, 0.02, TAXI_Z - RUNWAY.z - 8, 0xe0b400); }
   P(2130, y + 0.05, -515, 260, 0.07, 90, 0x3a3c41);
   for (let x = 2030; x <= 2230; x += 50) P(x, y + 0.12, -515, 0.2, 0.02, 20, 0xe0b400); // Standplatzlinien
+  // Vorfeld-Markierungen: Zufahrtslinien vom Rollweg zu den Standplätzen, Standplatznummern, weiße Randlinien, Haltebalken vor der Bahn
+  for (const [k, sx] of [2070, 2130, 2195].entries()) {
+    P(sx, y + 0.045, -457.5, 12, 0.07, 28, 0x34363b); // Verbindung vom Rollweg zum Vorfeld
+    P(sx, y + 0.12, -465, 0.28, 0.02, 50, 0xe0b400); // Leitlinie zum Standplatz
+    data.labels.push({ x: sx, y: y + 0.2, z: -482, ry: 0, w: 3.2, h: 3.2, text: String(k + 1), style: 'parking' });
+  }
+  for (const ez of [-470.3, -559.7]) P(2130, y + 0.11, ez, 258, 0.02, 0.3, 0xf2f2ee); // Randlinien des Vorfelds
+  for (const tx of [1950, 2238]) for (const dz of [0, 0.7]) P(tx, y + 0.12, RUNWAY.z - 12 - dz, 10, 0.02, 0.22, 0xe0b400); // Haltebalken vor der Piste
 
   // Terminal mit Schild, Tower, Hallen
   B(2130, -585, 74, 20, 10, 0x9fb3c4);
