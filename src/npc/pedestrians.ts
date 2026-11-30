@@ -8,6 +8,8 @@ import { createHuman, randomLook, type Human } from './human';
 import type { ChunkManager } from '../world/chunkManager';
 import { pedMayCross } from '../traffic/signals';
 import { NEIGHBORS, isCrossing, nodeCoord } from './pedGraph';
+import { BOARD_T, EDGE_LEN, EXIT_T, boardS, bridgePlanFor, bridgePos, type BridgePlan } from './pedBridge';
+import { OP_REACH } from '../world/overpass';
 
 type State = 'walk' | 'down';
 
@@ -35,6 +37,10 @@ export interface Ped {
   downT: number;
   x: number; z: number;
   vx: number; vz: number;
+  /** Will am Rampenende auf eine Überführung steigen (wird beim Kantenfortschritt BOARD_T ausgelöst). */
+  bridgePlan?: BridgePlan | null;
+  /** Läuft gerade auf einer Überführung: s = Abstand zur Brückenmitte. */
+  bridge?: { plan: BridgePlan; s: number };
 }
 
 const rand = (a: number, b: number) => a + Math.random() * (b - a);
@@ -116,6 +122,7 @@ export class PedestrianManager {
     p.ti = ch.i; p.tj = ch.j;
     p.t = 0;
     p.len = Math.hypot(nodeCoord(p.ti) - nodeCoord(p.ni), nodeCoord(p.tj) - nodeCoord(p.nj));
+    p.bridgePlan = Math.random() < 0.5 ? bridgePlanFor(p.ni, p.nj, p.ti, p.tj) : null;
   }
 
   private spawn(px: number, pz: number) {
@@ -133,6 +140,7 @@ export class PedestrianManager {
         t: 0, len: 1, speed: rand(1.2, 1.8), panic: 0, state: 'walk', downT: 0, x, z, vx: 0, vz: 0,
       };
       this.pickNext(p); // setzt ni,nj = Spawnknoten und wählt das Ziel
+      p.bridgePlan = null; // Aufsteigen nur nach regulärem Kantenstart (sonst Sprung)
       // Auf Überwegen immer am Rand starten, damit die Ampelregel greift
       const sdi = p.ti - p.ni, sdj = p.tj - p.nj;
       const crossing = sdi !== 0 ? isCrossing(p.ni, sdi as 1 | -1) : isCrossing(p.nj, sdj as 1 | -1);
@@ -148,7 +156,7 @@ export class PedestrianManager {
     const x0 = nodeCoord(p.ni), z0 = nodeCoord(p.nj), x1 = nodeCoord(p.ti), z1 = nodeCoord(p.tj);
     p.x = x0 + (x1 - x0) * p.t;
     p.z = z0 + (z1 - z0) * p.t;
-    p.human.group.position.set(p.x, p.state === 'walk' ? groundHeight(p.x, p.z) : p.human.group.position.y, p.z);
+    p.human.group.position.set(p.x, p.state === 'walk' ? groundHeight(p.x, p.z, p.human.group.position.y + 0.5) : p.human.group.position.y, p.z);
   }
 
   private remove(i: number) {
@@ -166,7 +174,7 @@ export class PedestrianManager {
         p.x += p.vx * dt; p.z += p.vz * dt;
         p.vx *= Math.exp(-3 * dt); p.vz *= Math.exp(-3 * dt);
         p.human.fall(Math.min(1, p.downT / 0.35));
-        p.human.group.position.set(p.x, groundHeight(p.x, p.z), p.z);
+        p.human.group.position.set(p.x, groundHeight(p.x, p.z, p.human.group.position.y + 0.5), p.z);
         p.human.animate(0, dt);
         if (p.hp > 0) { // niedergeschlagen: steht nach der Betäubung wieder auf
           if (p.downT > Math.max(0.5, p.stun)) { p.state = 'walk'; p.stun = 0; p.human.fall(0); }
@@ -180,7 +188,7 @@ export class PedestrianManager {
         if (sp < 3) continue;
         const dx = p.x - v.x, dz = p.z - v.z;
         const d = Math.hypot(dx, dz);
-        if (d > 12) continue;
+        if (d > 12 || Math.abs(v.group.position.y - p.human.group.position.y) > 2.2) continue; // anderes Stockwerk (Brücke/Straße darunter)
         const s = Math.sin(v.heading), c = Math.cos(v.heading);
         const lx = dx * -c + dz * s, lz = dx * s + dz * c;
         if (Math.abs(lx) < v.spec.width / 2 + 0.3 && Math.abs(lz) < v.spec.length / 2 + 0.3) {
@@ -207,12 +215,13 @@ export class PedestrianManager {
 
       // Wütender Passant: läuft auf den Spieler zu und schlägt zu (gibt auf, wenn der Spieler weit weg ist)
       if (p.angry) {
+        p.bridge = undefined; p.bridgePlan = null;
         const dx = px - p.x, dz = pz - p.z, d = Math.hypot(dx, dz);
         if (d > 45) { this.remove(i); continue; }
         const sp = d > 1.2 ? 3.4 : 0;
         if (sp > 0) { p.x += (dx / d) * sp * dt; p.z += (dz / d) * sp * dt; }
         const g = p.human.group;
-        g.position.set(p.x, groundHeight(p.x, p.z), p.z);
+        g.position.set(p.x, groundHeight(p.x, p.z, g.position.y + 0.5), p.z);
         if (world) { world.resolveCollisions(g.position, 0.4); p.x = g.position.x; p.z = g.position.z; }
         g.rotation.y = Math.atan2(dx, dz);
         p.human.animate(sp, dt);
@@ -224,6 +233,25 @@ export class PedestrianManager {
 
       p.panic = Math.max(0, p.panic - dt);
       const spd = p.speed * (p.panic > 0 ? 2.4 : 1);
+      // Auf der Überführung: Rampe hoch, drüber, am anderen Ende zurück ins Raster
+      if (p.bridge) {
+        const b = p.bridge;
+        b.s += b.plan.dir * spd * dt;
+        const ang = b.plan.axis === 'z' ? (b.plan.dir === 1 ? 0 : Math.PI) : (b.plan.dir === 1 ? Math.PI / 2 : -Math.PI / 2);
+        if (b.plan.dir * b.s >= OP_REACH) {
+          const e = b.plan.exit;
+          p.ni = e.ni; p.nj = e.nj; p.ti = e.ti; p.tj = e.tj; p.pi = e.ni; p.pj = e.nj;
+          p.t = EXIT_T; p.len = EDGE_LEN; p.bridge = undefined; p.bridgePlan = null;
+          this.place(p);
+        } else {
+          const q = bridgePos(b.plan, b.s);
+          p.x = q.x; p.z = q.z;
+          p.human.group.position.set(q.x, q.y, q.z);
+        }
+        p.human.group.rotation.y = ang;
+        p.human.animate(spd, dt);
+        continue;
+      }
       // Vor dem Überweg warten, bis die Ampel für den Querverkehr rot ist
       if (p.t < 0.02 && p.panic <= 0 && Number.isFinite(time)) {
         const di = p.ti - p.ni, dj = p.tj - p.nj;
@@ -243,6 +271,11 @@ export class PedestrianManager {
         }
       }
       p.t += (spd * dt) / p.len;
+      if (p.bridgePlan && p.t >= BOARD_T && p.t < 0.5) { // Rampe erreicht: auf die Brücke steigen
+        p.bridge = { plan: p.bridgePlan, s: boardS(p.bridgePlan) };
+        p.bridgePlan = null;
+        continue;
+      }
       if (p.t >= 1) {
         this.pickNext(p);
         p.t = Math.max(0, p.t - 1);
