@@ -24,6 +24,8 @@ Alle neun Punkte aus "GTA Spielverbesserungen.txt", 270 Tests grün, Build saube
 
 - Story: Hauptgeschichte hat jetzt 12 Kapitel (8 Maklerin, 9 Fluss, 10 Abflug, 11 Kaserne, 12 Fracht); ENDE-Text steht im letzten Kapitel. Neue Zieltypen `enter` (Ladenart), `fly`, `altitude`, `goto` mit `flying`; Ziele dürfen Weltpunkte `{x,z}` sein (`Pt`). Ladentüren der enter-Ziele prüft `storyPlaces.test.ts`.
 
+- Fußgängerbrücken mit Treppen (`world/footbridge.ts`, ca. 6 % der Straßen, Blockspalte-links): Höhe über `footbridgeHeight` in `groundHeight`, Passanten steigen über `pedBridge.ts` (kind 'foot') auf. Verkehrsflugzeuge (`airTraffic.hit/groundHazard`) prallen mit dem Spieler-Flugzeug zusammen und erfassen Fußgänger/Fahrzeuge auf der Piste. Streifenwagen weichen in der Stadt Häusern und Sperrwagen mit Vorausschau aus (`pickHeading` mit Prüfpunkten, `nearCars`).
+
 ## Entscheidungen
 - Neue Inhalte nutzen koordinatenbasierte Hashes oder eigene Zufallsströme, die Stadt bleibt gleich.
 - Autobahn, Basis, Flughafen ebnen das Gelände in `terrainHeight` ein; Brücken wirken über `groundHeight`.
@@ -33,7 +35,7 @@ Alle neun Punkte aus "GTA Spielverbesserungen.txt", 270 Tests grün, Build saube
 - Von Hand testen: Fluggefühl, Militär-Balance, Autobahn im Hügelland (Westen), Überführungen.
 - Landebahn nur 332 m; Kulissenflugzeuge ohne Kollision.
 - Keine Treppen-Fußgängerbrücken, Passanten nutzen Überführungen nicht. Hallen, Kasernen und Tower ohne Zugang.
-- Alt: Sperren ohne Wegfindung, Fußgänger laufen durch Züge, Ton-Mixer, neue Story-Kapitel.
+- Alt: Fußgänger laufen durch Züge, Ton-Mixer, neue Story-Kapitel.
 
 ## Nächster Schritt
 Durchspielen und Werte anpassen in `src/vehicles/aircraft.ts`, `src/npc/police.ts`, `src/gameplay/shops.ts`; dann `src/main.ts` in Module aufteilen und `git push`.

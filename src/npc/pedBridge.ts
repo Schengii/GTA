@@ -1,5 +1,7 @@
 import { BLOCK, ROAD } from '../world/dims';
 import { OP, OP_REACH, overpassAxis, overpassCenter, profileAt } from '../world/overpass';
+import { FB, FB_REACH, fbProfile, footbridgeAt, gapZ, stegX } from '../world/footbridge';
+import { CELL } from '../world/dims';
 
 /**
  * Passanten auf Überführungen: Ein Fußgänger, der auf dem Gehwegraster (pedGraph) am Ende einer Rampe losgeht,
@@ -11,13 +13,19 @@ const INSET = 0.75;
 const S_FAR = ROAD / 2 + BLOCK - INSET;
 const S_NEAR = ROAD / 2 + INSET;
 export const EDGE_LEN = S_FAR - S_NEAR;
-/** Kantenfortschritt, bei dem man vom Raster auf die Rampe wechselt (Brückenanfang), und der Rückweg-Wert am anderen Ende. */
+/** Kantenfortschritt, bei dem man vom Raster auf die Rampe wechselt (Brückenanfang), und der Rückweg-Wert am anderen Ende (Überführung). */
 export const BOARD_T = (S_FAR - OP_REACH) / EDGE_LEN;
 export const EXIT_T = 1 - BOARD_T;
+/** Dasselbe für die Fußgängerbrücke: Treppenanfang liegt FB_REACH von der Straßenmitte entfernt. */
+const FOOT_BOARD_T = (S_FAR - FB_REACH) / EDGE_LEN;
 /** Seitenabstand auf dem Brückengehweg. */
 const DECK_LAT = OP.half - 1.65;
 
 export interface BridgePlan {
+  /** 'road' = Überführung einer Hauptstraße, 'foot' = Fußgängerbrücke mit Treppen. */
+  kind: 'road' | 'foot';
+  /** Halbe Länge bis zum Ende der Rampe bzw. Treppe, und Kantenfortschritt beim Betreten und beim Rückweg. */
+  reach: number; boardT: number; exitT: number;
   axis: 'x' | 'z';
   i: number; j: number;
   /** Laufrichtung längs der Achse (+1 = steigende Koordinate). */
@@ -40,7 +48,7 @@ export function bridgePlanFor(ni: number, nj: number, ti: number, tj: number): B
       if (dir === 1 && !(nj === 2 * j && tj === 2 * j + 1)) continue;
       if (dir === -1 && !(nj === 2 * j + 3 && tj === 2 * j + 2)) continue;
       if (overpassAxis(i, j) !== 'z') continue;
-      return { axis: 'z', i, j, dir, side, exit: dir === 1 ? { ni, nj: 2 * j + 2, ti: ni, tj: 2 * j + 3 } : { ni, nj: 2 * j + 1, ti: ni, tj: 2 * j } };
+      return { kind: 'road', reach: OP_REACH, boardT: BOARD_T, exitT: EXIT_T, axis: 'z', i, j, dir, side, exit: dir === 1 ? { ni, nj: 2 * j + 2, ti: ni, tj: 2 * j + 3 } : { ni, nj: 2 * j + 1, ti: ni, tj: 2 * j } };
     }
   }
   // Ost-West-Hauptstraße (Achse x): Zeile 2j+1 / 2j+2, Kante läuft in x
@@ -52,17 +60,34 @@ export function bridgePlanFor(ni: number, nj: number, ti: number, tj: number): B
       if (dir === 1 && !(ni === 2 * i && ti === 2 * i + 1)) continue;
       if (dir === -1 && !(ni === 2 * i + 3 && ti === 2 * i + 2)) continue;
       if (overpassAxis(i, j) !== 'x') continue;
-      return { axis: 'x', i, j, dir, side, exit: dir === 1 ? { ni: 2 * i + 2, nj, ti: 2 * i + 3, tj: nj } : { ni: 2 * i + 1, nj, ti: 2 * i, tj: nj } };
+      return { kind: 'road', reach: OP_REACH, boardT: BOARD_T, exitT: EXIT_T, axis: 'x', i, j, dir, side, exit: dir === 1 ? { ni: 2 * i + 2, nj, ti: 2 * i + 3, tj: nj } : { ni: 2 * i + 1, nj, ti: 2 * i, tj: nj } };
     }
+  }
+  return footPlanFor(ni, nj, ti, tj);
+}
+
+/** Fußgängerbrücke: Kante in z-Richtung am linken Blockrand (Spalte 2i), die zur Straße j hin läuft. */
+function footPlanFor(ni: number, nj: number, ti: number, tj: number): BridgePlan | null {
+  if (ni !== ti || ni % 2 !== 0 || Math.abs(tj - nj) !== 1) return null;
+  const i = ni / 2;
+  for (const [j, dir] of [[Math.floor(nj / 2), 1], [Math.floor((nj - 3) / 2), -1]] as const) {
+    if (dir === 1 && !(nj === 2 * j && tj === 2 * j + 1)) continue;
+    if (dir === -1 && !(nj === 2 * j + 3 && tj === 2 * j + 2)) continue;
+    if (!footbridgeAt(i, j)) continue;
+    return { kind: 'foot', reach: FB_REACH, boardT: FOOT_BOARD_T, exitT: 1 - FOOT_BOARD_T, axis: 'z', i, j, dir, side: -1, exit: dir === 1 ? { ni, nj: 2 * j + 2, ti: ni, tj: 2 * j + 3 } : { ni, nj: 2 * j + 1, ti: ni, tj: 2 * j } };
   }
   return null;
 }
 
 /** Startwert von s (Abstand zur Brückenmitte längs der Achse) beim Betreten. */
-export const boardS = (plan: BridgePlan) => -plan.dir * OP_REACH;
+export const boardS = (plan: BridgePlan) => -plan.dir * plan.reach;
 
 /** Weltposition und Höhe bei Abstand s zur Brückenmitte; am Rampenende liegt der Gehweg wie im Raster außen am Block. */
 export function bridgePos(plan: BridgePlan, s: number) {
+  if (plan.kind === 'foot') { // vom Knoten (0,75 m) zur Stegmitte hinüberschwenken, auf den Stufen laufen
+    const u = Math.max(0, Math.min(1, (plan.reach - Math.abs(s)) / 3));
+    return { x: plan.i * CELL + 0.75 + (FB.x - 0.75) * u, z: gapZ(plan.j) + s, y: Math.max(0.25, fbProfile(s)) };
+  }
   const c = overpassCenter(plan.i, plan.j);
   const u = Math.max(0, Math.min(1, (OP_REACH - Math.abs(s)) / 6));
   const lat = plan.side * (S_NEAR + (DECK_LAT - S_NEAR) * u);

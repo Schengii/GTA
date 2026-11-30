@@ -1,5 +1,6 @@
 import { carveRail } from './rail';
 import { carveRiver } from './river';
+import { addFootbridges, footbridgeHeight } from './footbridge';
 import { hashCoords, makeRng } from './rng';
 import { nodeKind, segment, ROAD_WIDTH } from './network';
 import { districtAt, streetName, type District } from './names';
@@ -129,7 +130,7 @@ export function deckNear(x: number, z: number): boolean {
 
 /** Tragende Bodenhöhe; y = Höhe des Objekts (damit unter und auf Brücken/in Tunneln die richtige Fläche gewählt wird). */
 export function groundHeight(x: number, z: number, y = Infinity): number {
-  const ob = overpassHeight(x, z);
+  const ob = Math.max(overpassHeight(x, z), footbridgeHeight(x, z));
   const kx = Math.floor(x / CHUNK_SIZE), kz = Math.floor(z / CHUNK_SIZE);
   if (!isCityChunk(kx, kz)) return terrainSurface(x, z, y);
   const base = isOnBlock(x, z) ? SIDEWALK_H : 0;
@@ -631,6 +632,7 @@ export function generateChunk(cx: number, cz: number): ChunkData {
   varyStreets(data, cx, cz);
   carveRail(data, cx, cz);
   carveRiver(data, cx, cz);
+  addFootbridges(data, cx, cz);
   // Hindernisse aus bestehenden Listen ableiten
   for (const l of data.lamps) data.colliders.push({ x: l.x, z: l.z, r: 0.2, h: 6.2 });
   for (const s of data.signals) data.colliders.push({ x: s.x, z: s.z, r: 0.18, h: 4.6 });

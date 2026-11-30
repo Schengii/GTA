@@ -8,8 +8,7 @@ import { createHuman, randomLook, type Human } from './human';
 import type { ChunkManager } from '../world/chunkManager';
 import { pedMayCross } from '../traffic/signals';
 import { NEIGHBORS, isCrossing, nodeCoord } from './pedGraph';
-import { BOARD_T, EDGE_LEN, EXIT_T, boardS, bridgePlanFor, bridgePos, type BridgePlan } from './pedBridge';
-import { OP_REACH } from '../world/overpass';
+import { EDGE_LEN, boardS, bridgePlanFor, bridgePos, type BridgePlan } from './pedBridge';
 
 type State = 'walk' | 'down';
 
@@ -238,10 +237,10 @@ export class PedestrianManager {
         const b = p.bridge;
         b.s += b.plan.dir * spd * dt;
         const ang = b.plan.axis === 'z' ? (b.plan.dir === 1 ? 0 : Math.PI) : (b.plan.dir === 1 ? Math.PI / 2 : -Math.PI / 2);
-        if (b.plan.dir * b.s >= OP_REACH) {
+        if (b.plan.dir * b.s >= b.plan.reach) {
           const e = b.plan.exit;
           p.ni = e.ni; p.nj = e.nj; p.ti = e.ti; p.tj = e.tj; p.pi = e.ni; p.pj = e.nj;
-          p.t = EXIT_T; p.len = EDGE_LEN; p.bridge = undefined; p.bridgePlan = null;
+          p.t = b.plan.exitT; p.len = EDGE_LEN; p.bridge = undefined; p.bridgePlan = null;
           this.place(p);
         } else {
           const q = bridgePos(b.plan, b.s);
@@ -271,7 +270,7 @@ export class PedestrianManager {
         }
       }
       p.t += (spd * dt) / p.len;
-      if (p.bridgePlan && p.t >= BOARD_T && p.t < 0.5) { // Rampe erreicht: auf die Brücke steigen
+      if (p.bridgePlan && p.t >= p.bridgePlan.boardT && p.t < p.bridgePlan.boardT + 0.2) { // Rampe erreicht: auf die Brücke steigen
         p.bridge = { plan: p.bridgePlan, s: boardS(p.bridgePlan) };
         p.bridgePlan = null;
         continue;

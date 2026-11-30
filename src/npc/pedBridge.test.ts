@@ -49,3 +49,37 @@ describe('Passanten auf Überführungen', () => {
     expect(bridgePlanFor(2 * o.i + 1, 2 * o.j, 2 * o.i + 1, 2 * o.j - 1)).toBeNull(); // vom Rampenende weg
   });
 });
+
+import { footbridgeAt, FB_DECK, FB_REACH } from '../world/footbridge';
+describe('Passanten auf Fußgängerbrücken', () => {
+  const list: { i: number; j: number }[] = [];
+  for (let i = -20; i <= 20; i++) for (let j = -20; j <= 20; j++) if (footbridgeAt(i, j)) list.push({ i, j });
+  it('jede Treppen-Kante liefert einen Plan, Positionen schließen ohne Sprung an das Raster an', () => {
+    expect(list.length).toBeGreaterThan(5);
+    for (const { i, j } of list.slice(0, 12)) {
+      for (const [from, to, dir] of [[2 * j, 2 * j + 1, 1], [2 * j + 3, 2 * j + 2, -1]] as const) {
+        const plan = bridgePlanFor(2 * i, from, 2 * i, to);
+        expect(plan, `${i},${j}`).not.toBeNull();
+        expect(plan!.kind).toBe('foot');
+        expect(plan!.dir).toBe(dir);
+        const x0 = nodeCoord(2 * i), z0 = nodeCoord(from), z1 = nodeCoord(to);
+        const b = bridgePos(plan!, boardS(plan!));
+        expect(Math.hypot(b.x - x0, b.z - (z0 + (z1 - z0) * plan!.boardT))).toBeLessThan(0.1);
+        expect(b.y).toBeCloseTo(0.25);
+        expect(bridgePos(plan!, 0).y).toBeCloseTo(FB_DECK);
+        const e = plan!.exit, ex = nodeCoord(e.ni) + (nodeCoord(e.ti) - nodeCoord(e.ni)) * plan!.exitT, ez = nodeCoord(e.nj) + (nodeCoord(e.tj) - nodeCoord(e.nj)) * plan!.exitT;
+        const end = bridgePos(plan!, plan!.dir * FB_REACH);
+        expect(Math.hypot(end.x - ex, end.z - ez)).toBeLessThan(0.1);
+        // Höhe steigt auf dem Hinweg stetig in Stufen (nie mehr als eine Stufe pro Schritt von 0,2 m)
+        let y = 0.25, worst = 0;
+        for (let s = boardS(plan!); plan!.dir * s < 0; s += plan!.dir * 0.2) { const h = bridgePos(plan!, s).y; worst = Math.max(worst, Math.abs(h - y)); y = h; }
+        expect(worst).toBeLessThanOrEqual(0.53);
+      }
+    }
+  });
+  it('Kanten ohne Brücke liefern keinen Fußplan', () => {
+    const { i, j } = list[0];
+    expect(bridgePlanFor(2 * i, 2 * j + 1, 2 * i, 2 * j)).toBeNull(); // von der Straße weg
+    expect(bridgePlanFor(2 * i + 1, 2 * j, 2 * i + 1, 2 * j + 1)).toBeNull(); // rechter Blockrand
+  });
+});
