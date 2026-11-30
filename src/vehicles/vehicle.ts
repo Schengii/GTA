@@ -66,6 +66,7 @@ const WHEEL_R = 0.35;
 const bodyGeo = new THREE.BoxGeometry(1, 1, 1);
 const wheelGeo = new THREE.CylinderGeometry(WHEEL_R, WHEEL_R, 0.26, 12).rotateZ(Math.PI / 2);
 const wheelMat = new THREE.MeshLambertMaterial({ color: 0x151515 });
+const paxMat = new THREE.MeshLambertMaterial({ vertexColors: true });
 const glassMat = new THREE.MeshLambertMaterial({ color: 0x1d2733 });
 const headMat = new THREE.MeshBasicMaterial({ color: 0xfff3c0 });
 const tailMat = new THREE.MeshBasicMaterial({ color: 0xd01818 });
@@ -246,12 +247,21 @@ export class Vehicle {
     // Fahrgäste hinter dem Fensterband: Kopf und Schultern als dunkle Silhouetten (zufällig besetzte Sitzplätze)
     const skin = [0xd9a47c, 0xb97a56, 0xf0c8a0, 0x8a5a3a];
     const cloth = [0x2d3a4a, 0x6a2f2f, 0x3d5a3a, 0x555555, 0xcfa32a];
+    const pax: THREE.BufferGeometry[] = [];
+    const paxBox = (w: number, h: number, d: number, color: number, x: number, y: number, z: number) => { // Vertexfarben: alle Fahrgäste ein einziges Mesh
+      const g = bodyGeo.clone().applyMatrix4(new THREE.Matrix4().compose(new THREE.Vector3(x, y, z), new THREE.Quaternion(), new THREE.Vector3(w, h, d)));
+      const c = new THREE.Color(color), n = g.getAttribute('position').count, arr = new Float32Array(n * 3);
+      for (let i = 0; i < n; i++) arr.set([c.r, c.g, c.b], i * 3);
+      g.setAttribute('color', new THREE.BufferAttribute(arr, 3));
+      pax.push(g);
+    };
     for (const sx of [-1, 1]) for (let z = -L * 0.38; z <= L * 0.36; z += 1.05) {
       if (Math.random() < 0.55) continue;
       const px = sx * (W / 2 + 0.02), by = y0 + H * 0.62 - 0.12;
-      this.group.add(box(0.04, 0.34, 0.5, new THREE.MeshLambertMaterial({ color: cloth[Math.floor(Math.random() * cloth.length)] }), px, by, z, false));
-      this.group.add(box(0.04, 0.26, 0.26, new THREE.MeshLambertMaterial({ color: skin[Math.floor(Math.random() * skin.length)] }), px, by + 0.3, z, false));
+      paxBox(0.04, 0.34, 0.5, cloth[Math.floor(Math.random() * cloth.length)], px, by, z);
+      paxBox(0.04, 0.26, 0.26, skin[Math.floor(Math.random() * skin.length)], px, by + 0.3, z);
     }
+    if (pax.length) { const pm = new THREE.Mesh(mergeGeometries(pax)!, paxMat); this.group.add(pm); pax.forEach((g) => g.dispose()); }
     this.group.add(box(W * 1.02, 0.12, L * 1.0, trimMat, 0, y0 + 0.25, 0, false)); // Sockel
     this.group.add(box(W * 0.9, 0.12, L * 0.96, plateMat, 0, y0 + H + 0.06, 0, false)); // Dach
     this.group.add(box(1.4, 0.3, 0.06, new THREE.MeshBasicMaterial({ color: 0xffa02e }), 0, y0 + H - 0.2, L / 2 + 0.03, false)); // Zielanzeige
