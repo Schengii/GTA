@@ -530,7 +530,8 @@ export class PoliceManager {
         const d = alongZ ? { dx: 0, dz: Math.sign(pz - gz) || 1 } : { dx: Math.sign(px - gx) || 1, dz: 0 };
         const o = laneOffset(d);
         const x = (alongZ ? snap(gx) : gx) + o.x, z = (alongZ ? gz : snap(gz)) + o.z;
-        if (Math.hypot(x - px, z - pz) < 70 || terrainHeight(x, z) < SEA_LEVEL + 0.8) continue;
+        const dd = Math.hypot(x - px, z - pz);
+        if (dd < 70 || dd > 280 || terrainHeight(x, z) < SEA_LEVEL + 0.8) continue; // zu weit: würde sofort wieder abgezogen (Grenze 320 m)
         if (this.vehicles.some((w) => Math.hypot(w.x - x, w.z - z) < 10)) continue;
         this.spawnCop(x, z, Math.atan2(d.dx, d.dz));
         return;
