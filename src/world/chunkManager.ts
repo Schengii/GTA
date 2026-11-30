@@ -66,6 +66,9 @@ const housingMat = new THREE.MeshLambertMaterial({ color: 0x1c1f23 });
 const lensMat = new THREE.MeshBasicMaterial();
 
 export const LIGHT_COLORS: Record<Light, number> = { green: 0x28e060, yellow: 0xffc820, red: 0xff2a1a };
+/** Erloschene Linsen (oben rot, Mitte gelb, unten grün) und Reihenfolge der Linsen im Gehäuse. */
+const LIGHT_DARK: Record<Light, number> = { red: 0x3a1410, yellow: 0x3a3010, green: 0x103a1c };
+const LENS_ORDER: Light[] = ['red', 'yellow', 'green'];
 
 interface LoadedChunk {
   group: THREE.Group;
@@ -243,7 +246,7 @@ function buildChunk(data: ChunkData): LoadedChunk {
   // Ampeln: Mast, Gehäuse, farbige Linse (Farbe wird je Phase gesetzt)
   const sp = instanced(mast, poleMat, data.signals.length, true);
   const sh = instanced(unitBox, housingMat, data.signals.length, true);
-  const lens = instanced(unitBox, lensMat, data.signals.length);
+  const lens = instanced(unitBox, lensMat, data.signals.length * 3); // drei Linsen je Ampel
   const lensAxes: Axis[] = [];
   const yAxis = new THREE.Vector3(0, 1, 0);
   data.signals.forEach((s, i) => {
@@ -251,11 +254,13 @@ function buildChunk(data: ChunkData): LoadedChunk {
     q.setFromAxisAngle(yAxis, Math.atan2(-s.dx, -s.dz));
     mtx.compose(new THREE.Vector3(s.x, SIDEWALK_H, s.z), new THREE.Quaternion(), new THREE.Vector3(1, 1, 1));
     sp.setMatrixAt(i, mtx);
-    mtx.compose(new THREE.Vector3(s.x - s.dx * 0.05, SIDEWALK_H + 3.7, s.z - s.dz * 0.05), q, new THREE.Vector3(0.42, 1.0, 0.34));
+    mtx.compose(new THREE.Vector3(s.x - s.dx * 0.05, SIDEWALK_H + 3.78, s.z - s.dz * 0.05), q, new THREE.Vector3(0.44, 1.3, 0.34));
     sh.setMatrixAt(i, mtx);
-    mtx.compose(new THREE.Vector3(s.x - s.dx * 0.24, SIDEWALK_H + 4.1, s.z - s.dz * 0.24), q, new THREE.Vector3(0.26, 0.26, 0.05));
-    lens.setMatrixAt(i, mtx);
-    lens.setColorAt(i, col.setHex(0xff2a1a));
+    for (let k = 0; k < 3; k++) {
+      mtx.compose(new THREE.Vector3(s.x - s.dx * 0.24, SIDEWALK_H + 4.2 - k * 0.4, s.z - s.dz * 0.24), q, new THREE.Vector3(0.27, 0.27, 0.05));
+      lens.setMatrixAt(i * 3 + k, mtx);
+      lens.setColorAt(i * 3 + k, col.setHex(k === 0 ? 0xff2a1a : LIGHT_DARK[LENS_ORDER[k]]));
+    }
     lensAxes.push(s.dz !== 0 ? 'z' : 'x');
   });
   q.identity();
@@ -474,7 +479,10 @@ export class ChunkManager {
 
   private colorLenses(c: LoadedChunk) {
     const col = new THREE.Color();
-    c.lensAxes.forEach((ax, i) => c.lens.setColorAt(i, col.setHex(LIGHT_COLORS[ax === 'x' ? this.lightX : this.lightZ])));
+    c.lensAxes.forEach((ax, i) => {
+      const st = ax === 'x' ? this.lightX : this.lightZ;
+      for (let k = 0; k < 3; k++) c.lens.setColorAt(i * 3 + k, col.setHex(LENS_ORDER[k] === st ? LIGHT_COLORS[st] : LIGHT_DARK[LENS_ORDER[k]]));
+    });
     if (c.lens.instanceColor) c.lens.instanceColor.needsUpdate = true;
   }
 
