@@ -24,7 +24,7 @@ GTA-inspiriertes Open-World-Spiel im Browser, Low-Poly, Einzelspieler. Start `np
 ## Offene Punkte
 - Von Hand testen: Ton, Fahrgefühl am Hang und auf der Parkhaus-Rampe, Balance (Schaden, Beute, Mieten); Duck-Pose und Bus-Fahrgäste (nur mit simuliertem Bus geprüft); Bus-Rundkurse nie beobachtet.
 - Polizei außerhalb der Stadt: hängende Wagen (8 s ohne Annäherung, `trackProgress`) werden abgezogen und starten neu auf einer Landstraße; echte Wegfindung gibt es weiter nicht.
-- Spieler kann nicht in den Bus einsteigen; Parkhaus nur Dach als zweite Ebene.
+- Mitfahren im Bus (B an haltendem Bus, B zum Aussteigen, `riding` in `main.ts`) nur per Typecheck geprüft, nicht im Browser; Parkhaus nur Dach als zweite Ebene.
 
 ## Nächster Schritt
 Spiel von Hand durchspielen und Balance nachjustieren (`src/gameplay/health.ts`, `shops.ts`, `progress.ts`); danach optional grobe Polizei-Wegfindung über das Landstraßennetz (`src/npc/police.ts`) und `git push`.

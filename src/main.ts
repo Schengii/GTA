@@ -123,6 +123,8 @@ const vehicles: Vehicle[] = [
 ];
 for (const v of vehicles) scene.add(v.group);
 let driving: Vehicle | null = null;
+/** Fahrgast im Linienbus (Spieler unsichtbar, Bus fährt weiter seinen Rundkurs). */
+let riding: Vehicle | null = null;
 
 // Leben in der Stadt: KI-Verkehr und Fußgänger
 const traffic = new TrafficManager(scene, vehicles, 14);
@@ -333,6 +335,28 @@ function nearestVehicle(): Vehicle | null {
   return best;
 }
 
+/** Haltender Linienbus in Reichweite zum Mitfahren. */
+function nearestBus(): Vehicle | null {
+  for (const b of traffic.buses) {
+    const v = b.vehicle;
+    if (!v.wrecked && v.speed < 3 && Math.hypot(v.x - player.position.x, v.z - player.position.z) < 6) return v;
+  }
+  return null;
+}
+
+function updateRiding(dt: number, bus: Vehicle) {
+  player.position.set(bus.x, bus.group.position.y, bus.z);
+  hintEl.textContent = bus.speed < 3 ? 'B: aussteigen' : 'Im Bus – aussteigen, sobald er hält';
+  if (pressed.has('KeyB') && bus.speed < 3) {
+    const s = Math.sin(bus.heading), c = Math.cos(bus.heading);
+    const ex = bus.x + c * (bus.spec.width / 2 + 1.5), ez = bus.z - s * (bus.spec.width / 2 + 1.5);
+    player.position.set(ex, groundHeight(ex, ez), ez);
+    player.rotation.y = bus.heading;
+    player.visible = true;
+    riding = null;
+  }
+}
+
 function angleDelta(from: number, to: number) {
   return Math.atan2(Math.sin(to - from), Math.cos(to - from));
 }
@@ -404,9 +428,10 @@ function updateOnFoot(dt: number) {
   if (swimT > 30) { swimT = 0; rescueFromWater(); banner('AN LAND GESPÜLT'); }
 
   const near = nearestVehicle();
+  const bus = nearestBus();
   const door = city.shopNear(player.position.x, player.position.z, 1.6);
   const forSale = door && door.kind === 'home' && door.prop && !home.properties.includes(door.prop) ? PROPERTIES[door.prop] : null;
-  hintEl.textContent = door ? (forSale ? `E: ${forSale.name} kaufen ($${forSale.price})` : door.kind === 'home' ? `E: ${PROPERTIES[door.prop ?? 'home']?.name ?? 'Zuhause'} betreten` : `E: ${SHOPS[door.kind].name} betreten`) : near ? `F: ${near.spec.name} einsteigen` : '';
+  hintEl.textContent = door ? (forSale ? `E: ${forSale.name} kaufen ($${forSale.price})` : door.kind === 'home' ? `E: ${PROPERTIES[door.prop ?? 'home']?.name ?? 'Zuhause'} betreten` : `E: ${SHOPS[door.kind].name} betreten`) : near ? `F: ${near.spec.name} einsteigen${bus === near ? ' · B: mitfahren' : ''}` : bus ? 'B: im Bus mitfahren' : '';
   if (door && pressed.has('KeyE')) {
     if (forSale) { const r = buyProperty(home, stats, door.prop!); banner(r.msg.toUpperCase()); saveGame(); }
     else enterShop(door.kind, door.x, door.z, door.prop);
@@ -432,6 +457,7 @@ function updateOnFoot(dt: number) {
       }
     }
   }
+  if (bus && pressed.has('KeyB')) { riding = bus; player.visible = false; dragging = false; return; }
   if (near && pressed.has('KeyF')) {
     driving = near;
     lastDriven = near;
@@ -495,21 +521,22 @@ function updateCamera(dt: number) {
 function updateCameraBase(dt: number) {
   const fov = interior ? 80 : 65; // Im kleinen Raum weiterer Blickwinkel
   if (camera.fov !== fov) { camera.fov = fov; camera.updateProjectionMatrix(); }
-  if (driving) {
+  const cam = driving ?? riding;
+  if (cam) {
     if (!dragging) {
       // Kamera schwenkt hinter das Fahrzeug
-      yaw += angleDelta(yaw, driving.heading + Math.PI) * Math.min(1, dt * 3);
+      yaw += angleDelta(yaw, cam.heading + Math.PI) * Math.min(1, dt * 3);
       pitch += (0.22 - pitch) * Math.min(1, dt * 3);
     }
-    const dist = 5 + driving.spec.length + driving.speed * 0.08;
-    const ty = (driving.spec.kind === 'bus' ? 2.4 : 1.4) + driving.group.position.y;
+    const dist = 5 + cam.spec.length + cam.speed * 0.08;
+    const ty = (cam.spec.kind === 'bus' ? 2.4 : 1.4) + cam.group.position.y;
     camera.position.set(
-      driving.x + Math.sin(yaw) * Math.cos(pitch) * dist,
+      cam.x + Math.sin(yaw) * Math.cos(pitch) * dist,
       ty + Math.sin(pitch) * dist,
-      driving.z + Math.cos(yaw) * Math.cos(pitch) * dist,
+      cam.z + Math.cos(yaw) * Math.cos(pitch) * dist,
     );
-    camera.position.y = Math.max(camera.position.y, groundHeight(camera.position.x, camera.position.z, driving.group.position.y) + 0.7); // nicht in Hängen versinken
-    camera.lookAt(driving.x, ty, driving.z);
+    camera.position.y = Math.max(camera.position.y, groundHeight(camera.position.x, camera.position.z, cam.group.position.y) + 0.7); // nicht in Hängen versinken
+    camera.lookAt(cam.x, ty, cam.z);
   } else {
     const aim = aiming();
     if (aim && !dragging) pitch += (0.1 - pitch) * Math.min(1, dt * 6); // beim Zielen waagerecht blicken
@@ -1428,12 +1455,13 @@ function update(dt: number) {
   // Verlassene, weit entfernte Fahrzeuge aufräumen
   for (let i = vehicles.length - 1; i >= 0; i--) {
     const v = vehicles[i];
-    if (v.disposable && v !== driving && Math.hypot(v.x - player.position.x, v.z - player.position.z) > 350) {
+    if (v.disposable && v !== driving && v !== riding && Math.hypot(v.x - player.position.x, v.z - player.position.z) > 350) {
       scene.remove(v.group);
       vehicles.splice(i, 1);
     }
   }
-  if (driving) updateDriving(dt, driving); else updateOnFoot(dt);
+  if (riding && !vehicles.includes(riding)) { riding = null; player.visible = true; }
+  if (driving) updateDriving(dt, driving); else if (riding) updateRiding(dt, riding); else updateOnFoot(dt);
   for (let i = 0; i < vehicles.length; i++) {
     for (let j = i + 1; j < vehicles.length; j++) collideVehicles(vehicles[i], vehicles[j]);
   }
@@ -1641,7 +1669,7 @@ addEventListener('keydown', (e) => {
 });
 
 if (import.meta.env.DEV) {
-  (window as unknown as Record<string, unknown>).__game = { progress, pickups, onKill, ui: { start: () => { saveEnabled = true; markTutorialSeen(localStorage); setState('start'); }, state: () => state, setState, setTestMode: (v: boolean) => { testMode = v; }, menus, bigMap }, loadout, grenades, combo, explodeGrenade, bullets, hitDebug, melee, fireWeapon, throwGrenade, traceBullet, owned, taxiJob, side, shop: { enter: enterShop, leave: leaveShop, state: () => ({ interior: !!interior, menu: shopMenu }) }, story, storyVehicles, info: () => ({ calls: renderer.info.render.calls, tris: renderer.info.render.triangles, geos: renderer.info.memory.geometries, tex: renderer.info.memory.textures }), particles, sfx, saveGame, radio, weather, missions, setTime: (t: number) => { timeOfDay = t; }, busPassengers, tp: (x: number, z: number, heading = 0, y?: number, pit?: number) => { if (pit !== undefined) pitch = pit; if (interior) leaveShop(); driving = null; player.visible = true; player.rotation.y = heading; yaw = heading + Math.PI; player.position.set(x, y ?? groundHeight(x, z) + 0.1, z); vy = 0; city.update(x, z, 20); }, stats, wanted, police, get player() { return player; }, vehicles, traffic, wildlife, countryTraffic, parkedCars, pedestrians, city, scene, renderer, step: update, getDriving: () => driving };
+  (window as unknown as Record<string, unknown>).__game = { progress, pickups, onKill, ui: { start: () => { saveEnabled = true; markTutorialSeen(localStorage); setState('start'); }, state: () => state, setState, setTestMode: (v: boolean) => { testMode = v; }, menus, bigMap }, loadout, grenades, combo, explodeGrenade, bullets, hitDebug, melee, fireWeapon, throwGrenade, traceBullet, owned, taxiJob, side, shop: { enter: enterShop, leave: leaveShop, state: () => ({ interior: !!interior, menu: shopMenu }) }, story, storyVehicles, info: () => ({ calls: renderer.info.render.calls, tris: renderer.info.render.triangles, geos: renderer.info.memory.geometries, tex: renderer.info.memory.textures }), particles, sfx, saveGame, radio, weather, missions, setTime: (t: number) => { timeOfDay = t; }, busPassengers, tp: (x: number, z: number, heading = 0, y?: number, pit?: number) => { if (pit !== undefined) pitch = pit; if (interior) leaveShop(); driving = null; riding = null; player.visible = true; player.rotation.y = heading; yaw = heading + Math.PI; player.position.set(x, y ?? groundHeight(x, z) + 0.1, z); vy = 0; city.update(x, z, 20); }, stats, wanted, police, get player() { return player; }, vehicles, traffic, wildlife, countryTraffic, parkedCars, pedestrians, city, scene, renderer, step: update, getDriving: () => driving };
 }
 
 // Leistungsanzeige (F3): FPS, Drawcalls, Dreiecke
