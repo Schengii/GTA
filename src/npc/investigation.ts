@@ -5,7 +5,7 @@ import { CELL, groundHeight } from '../world/city';
 import { CHUNK_SIZE } from '../world/dims';
 import { isCityChunk } from '../world/terrain';
 import { DIRS, ROAD_CENTER, intersectionCenter, laneOffset } from '../traffic/trafficAI';
-import { driveTo, type DriveState } from '../traffic/autodrive';
+import { driveRoute as driveTo, type RouteState as DriveState } from '../traffic/autodrive';
 import type { Cop, Officer, PoliceManager } from './police';
 
 /** Sekunden, die die Beamten am Tatort ermitteln. */

@@ -17,6 +17,7 @@ import { CountryTraffic } from './traffic/countryTraffic';
 import { Wildlife } from './world/wildlife';
 import { ParkedCars } from './vehicles/parkedCars';
 import { RescueService } from './traffic/rescue';
+import { MedicService, BRIBE, BRIBE_AMMO } from './traffic/medics';
 import { BusPassengers } from './traffic/busPassengers';
 import { makeWaterMaterial, waterTime, wetUniform } from './render/materials';
 import { inCityRiver, riverBlockWater, RIVER_SWIM_Y } from './world/river';
@@ -215,7 +216,10 @@ function onKill(kind: 'ped' | 'cop', x: number, z: number) {
 }
 const wanted = new Wanted();
 const police = new PoliceManager(scene, vehicles);
+/** Rettungsdienst (Verletzte ins Krankenhaus), Patienten wartet im Krankenhaus. */
+let medics!: MedicService;
 police.releasePatrol = (v) => { traffic.release(v); v.disposable = true; };
+medics = new MedicService(scene, vehicles, pedestrians, { hospitals: (x, z, r) => city.stationsNear(x, z, r).filter((s) => s.kind === 'hospital') });
 const rescue = new RescueService(scene, vehicles, {
   skip: (v) => v === driving || v === riding || owned.some((o) => o.v === v) || [...storyVehicles.values()].includes(v),
   spray: (x, y, z, tx, ty, tz) => particles.emit(x, y, z, (tx - x) / 0.55, (ty - y) / 0.55 + 2.2, (tz - z) / 0.55, 0xbfe6ff, 0.28, 0.55, 0.6, 0.75),
@@ -781,6 +785,7 @@ function boardVehicle(near: Vehicle) {
     if (police.release(near)) { wanted.crime(2.5); wanted.atLeast(8); banner('STREIFENWAGEN GEKLAUT – VERFOLGUNG!'); } // Polizeiauto-Klau
     else if (near.aiControlled) { wanted.crime(0.8); if (police.witness(near.x, near.z)) wanted.atLeast(3); } // Auto-Klau: bei Zeugen Verhaftung
     rescue.release(near);
+    medics.release(near);
     traffic.release(near); // übernommenes KI-Auto
     countryTraffic.release(near);
     player.visible = false;
@@ -957,6 +962,35 @@ const homeCtx: HomeCtx = {
 };
 const homeItemsNow = () => homeItems(homePage, homeCtx);
 
+/** Mitgenommener Patient (nach der Bestechung): Dank gibt es nach 300 m Fahrt. */
+let patient: { x: number; z: number } | null = null;
+function takePatient(withAmmo: boolean): string {
+  if (!interior) return '';
+  if (patient) return 'Du hast schon einen Patienten.';
+  if (withAmmo) {
+    const a = loadout.ammo.pistol;
+    if (a.mag + a.reserve < BRIBE_AMMO) return 'So viel Munition hast du nicht.';
+    const fromReserve = Math.min(a.reserve, BRIBE_AMMO); a.reserve -= fromReserve; a.mag = Math.max(0, a.mag - (BRIBE_AMMO - fromReserve));
+  } else {
+    if (stats.money < BRIBE) return 'Nicht genug Geld.';
+    stats.earn(-BRIBE);
+  }
+  medics.takePatient(interior.cx, interior.cz);
+  patient = { x: interior.cx, z: interior.cz };
+  return 'Der Pfleger schaut weg. Der Patient wartet vor der Tür.';
+}
+/** Patient im Auto: Dank und Trinkgeld, wenn du ihn 300 m weit gebracht hast; steigst du vorher aus, läuft er davon. */
+function updatePatient() {
+  if (!patient) return;
+  if (!driving) { if (!interior && Math.hypot(player.position.x - patient.x, player.position.z - patient.z) > 8) { patient = null; banner('PATIENT IST AUSGESTIEGEN'); } return; }
+  hintEl.textContent = hintEl.textContent || `Patient an Bord (${Math.max(0, Math.round(300 - Math.hypot(driving.x - patient.x, driving.z - patient.z)))} m)`;
+  if (Math.hypot(driving.x - patient.x, driving.z - patient.z) > 300) {
+    const tip = 150 + Math.floor(Math.random() * 200);
+    stats.earn(tip); gainXp(XP.holdup); patient = null;
+    banner(`PATIENT ABGELIEFERT  +$${tip}`);
+  }
+}
+
 function renderShopMenu(msg = '') {
   if (!shopMenu) { shopEl.style.display = 'none'; return; }
   if (shopMenu === 'home') {
@@ -975,9 +1009,14 @@ function renderShopMenu(msg = '') {
     const tk = TUNE_KEYS[i - 2], lv = cur ? cur.v.tune[tk] : 0;
     return `<div class="sh-item"><b>${i + 1}</b> ${TUNES[tk].name} ${lv >= TUNE_MAX ? `Stufe ${lv}/${TUNE_MAX} (voll)` : `Stufe ${lv + 1}/${TUNE_MAX} · ${TUNES[tk].desc}`} <span>${lv >= TUNE_MAX ? '' : '$' + Math.round(tuneCost(tk, lv) * pf)}</span></div>`;
   });
+  let extra = '', maxKey = def.items.length;
+  if (shopMenu === 'hospital' && interior && medics.patientsAt(interior.cx, interior.cz).length) { // Patient wartet: nur gegen Bestechung herauszuholen
+    extra = `<div class="sh-item"><b>4</b> Patient mitnehmen: Pfleger bestechen <span>$${BRIBE}</span></div><div class="sh-item"><b>5</b> Patient mitnehmen: Gegenleistung (${BRIBE_AMMO} Schuss Pistolenmunition)</div>`;
+    maxKey = 5;
+  }
   shopEl.innerHTML = `<div class="sh-title">${def.name} · ${def.clerk}</div>` +
-    lines.join('') +
-    `<div class="sh-msg">${msg || `Du hast $${stats.money}`}</div><div class="sh-hint">Taste 1-${def.items.length}: kaufen · E/Esc: schließen</div>`;
+    lines.join('') + extra +
+    `<div class="sh-msg">${msg || `Du hast $${stats.money}`}</div><div class="sh-hint">Taste 1-${maxKey}: wählen · E/Esc: schließen</div>`;
   shopEl.style.display = 'block';
 }
 
@@ -1071,6 +1110,9 @@ addEventListener('keydown', (e) => {
     return;
   }
   if (e.code === 'KeyE' || e.code === 'Escape') { shopMenu = null; renderShopMenu(); }
+  else if (shopMenu === 'hospital' && interior && (e.code === 'Digit4' || e.code === 'Digit5') && medics.patientsAt(interior.cx, interior.cz).length) {
+    renderShopMenu(takePatient(e.code === 'Digit5'));
+  }
   else if (/^Digit[1-9]$/.test(e.code) && Number(e.code.slice(5)) <= SHOPS[shopMenu].items.length) {
     const r = buy(shopMenu, Number(e.code.slice(5)) - 1, {
       stats,
@@ -1746,7 +1788,7 @@ function updateGameplay(dt: number) {
     }
   }
   const throttle = driving ? (keys.has('KeyW') ? 1 : 0) - (keys.has('KeyS') ? 1 : 0) : 0;
-  sfx.update(!!driving, driving ? Math.abs(driving.forwardSpeed) / driving.spec.maxSpeed : 0, throttle, police.nearest(px, pz), wanted.stars, police.heli ? police.heli.distTo(px, pz) : Infinity);
+  sfx.update(!!driving, driving ? Math.abs(driving.forwardSpeed) / driving.spec.maxSpeed : 0, throttle, Math.min(police.nearest(px, pz), ...medics.vehiclesActive.map((a) => Math.hypot(a.x - px, a.z - pz))), Math.max(wanted.stars, medics.vehiclesActive.length ? 1 : 0), police.heli ? police.heli.distTo(px, pz) : Infinity);
   particles.update(dt);
 
   airTraffic.update(dt, px, pz);
@@ -1877,6 +1919,8 @@ function update(dt: number) {
   city.setSignalStates(signalState(traffic.time, 'x'), signalState(traffic.time, 'z'));
   pedestrians.update(dt, player.position.x, player.position.z, vehicles, traffic.time, city);
   rescue.update(dt, player.position.x, player.position.z, city);
+  medics.update(dt, player.position.x, player.position.z, city);
+  updatePatient();
   // Verlassene, weit entfernte Fahrzeuge aufräumen
   for (let i = vehicles.length - 1; i >= 0; i--) {
     const v = vehicles[i];
@@ -2123,7 +2167,7 @@ addEventListener('keydown', (e) => {
 });
 
 if (import.meta.env.DEV) {
-  (window as unknown as Record<string, unknown>).__game = { progress, pickups, onKill, ui: { start: () => { saveEnabled = true; markTutorialSeen(localStorage); setState('start'); }, state: () => state, setState, setTestMode: (v: boolean) => { testMode = v; }, menus, bigMap }, loadout, grenades, combo, explodeGrenade, bullets, hitDebug, melee, fireWeapon, throwGrenade, traceBullet, owned, taxiJob, side, shop: { enter: enterShop, leave: leaveShop, state: () => ({ interior: !!interior, menu: shopMenu }) }, story, storyVehicles, info: () => ({ calls: renderer.info.render.calls, tris: renderer.info.render.triangles, geos: renderer.info.memory.geometries, tex: renderer.info.memory.textures }), particles, sfx, saveGame, radio, weather, missions, setTime: (t: number) => { timeOfDay = t; }, busPassengers, trains, trainPassengers, tp: (x: number, z: number, heading = 0, y?: number, pit?: number) => { if (pit !== undefined) pitch = pit; if (interior) leaveShop(); driving = null; riding = null; player.visible = true; player.rotation.y = heading; yaw = heading + Math.PI; player.position.set(x, y ?? groundHeight(x, z) + 0.1, z); vy = 0; city.update(x, z, 20); }, stats, wanted, police, rescue, get player() { return player; }, vehicles, traffic, wildlife, countryTraffic, parkedCars, pedestrians, city, scene, renderer, camera, airTraffic, bridgeWalkers, aircraft, getFlying: () => flying, step: update, getDriving: () => driving };
+  (window as unknown as Record<string, unknown>).__game = { progress, pickups, onKill, ui: { start: () => { saveEnabled = true; markTutorialSeen(localStorage); setState('start'); }, state: () => state, setState, setTestMode: (v: boolean) => { testMode = v; }, menus, bigMap }, loadout, grenades, combo, explodeGrenade, bullets, hitDebug, melee, fireWeapon, throwGrenade, traceBullet, owned, taxiJob, side, shop: { enter: enterShop, leave: leaveShop, state: () => ({ interior: !!interior, menu: shopMenu }) }, story, storyVehicles, info: () => ({ calls: renderer.info.render.calls, tris: renderer.info.render.triangles, geos: renderer.info.memory.geometries, tex: renderer.info.memory.textures }), particles, sfx, saveGame, radio, weather, missions, setTime: (t: number) => { timeOfDay = t; }, busPassengers, trains, trainPassengers, tp: (x: number, z: number, heading = 0, y?: number, pit?: number) => { if (pit !== undefined) pitch = pit; if (interior) leaveShop(); driving = null; riding = null; player.visible = true; player.rotation.y = heading; yaw = heading + Math.PI; player.position.set(x, y ?? groundHeight(x, z) + 0.1, z); vy = 0; city.update(x, z, 20); }, stats, wanted, police, rescue, medics, get player() { return player; }, vehicles, traffic, wildlife, countryTraffic, parkedCars, pedestrians, city, scene, renderer, camera, airTraffic, bridgeWalkers, aircraft, getFlying: () => flying, step: update, getDriving: () => driving };
 }
 
 // Leistungsanzeige (F3): FPS, Drawcalls, Dreiecke

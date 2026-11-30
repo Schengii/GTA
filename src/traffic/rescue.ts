@@ -5,7 +5,7 @@ import { CHUNK_SIZE } from '../world/dims';
 import { isCityChunk } from '../world/terrain';
 import { DIRS, ROAD_CENTER, intersectionCenter, laneOffset } from './trafficAI';
 import { CELL } from '../world/city';
-import { driveTo } from './autodrive';
+import { driveRoute as driveTo } from './autodrive';
 
 /** Abschleppwagen: gelber Pickup. */
 export const TOW_SPEC: VehicleSpec = { ...VEHICLE_SPECS.pickup, name: 'Abschleppwagen', color: 0xf2c200, fixedColor: true };
@@ -17,7 +17,7 @@ export const DISPATCH_DELAY = 3, SPRAY_TIME = 6, TOW_DELAY = 2.5, HOOK_TIME = 3;
 /** Abstand des Wracks hinter dem Abschleppwagen (Mitte zu Mitte). */
 export const TOW_HITCH = 5.6;
 
-interface Responder { v: Vehicle; origin: { x: number; z: number }; side: number; stuckT: number; reverseT: number; leaving: boolean; age: number }
+export interface Responder { v: Vehicle; origin: { x: number; z: number }; side: number; stuckT: number; reverseT: number; leaving: boolean; age: number }
 
 type Phase = 'burn' | 'fireArrive' | 'spray' | 'towWait' | 'towArrive' | 'hook' | 'haul';
 interface Incident { wreck: Vehicle; phase: Phase; t: number; fire: Responder | null; tow: Responder | null }
@@ -29,6 +29,26 @@ export interface RescueHooks {
   spray: (x: number, y: number, z: number, tx: number, ty: number, tz: number) => void;
   /** Rauchfahne (nach dem Löschen). */
   smoke: (x: number, z: number) => void;
+}
+
+/** Einsatzfahrzeug auf einer Straße in 110 bis 150 m Abstand zum Ziel (ax, az) absetzen (nur Stadt, nicht in Spielernähe). */
+export function spawnOnRoad(scene: THREE.Scene, vehicles: Vehicle[], spec: VehicleSpec, ax: number, az: number, px: number, pz: number): Responder | null {
+  for (let tries = 0; tries < 12; tries++) {
+    const ang = Math.random() * Math.PI * 2, dist = 110 + Math.random() * 40;
+    const gx = ax + Math.cos(ang) * dist, gz = az + Math.sin(ang) * dist;
+    if (!isCityChunk(Math.floor(gx / CHUNK_SIZE), Math.floor(gz / CHUNK_SIZE))) continue;
+    const c = intersectionCenter(Math.round((gx - ROAD_CENTER) / CELL), Math.round((gz - ROAD_CENTER) / CELL));
+    const d = DIRS[Math.floor(Math.random() * 4)], o = laneOffset(d);
+    const x = c.x - d.dx * 40 + o.x, z = c.z - d.dz * 40 + o.z;
+    if (Math.hypot(x - px, z - pz) < 60 || vehicles.some((w) => Math.hypot(w.x - x, w.z - z) < 12)) continue;
+    const v = new Vehicle(spec, x, z, Math.atan2(d.dx, d.dz));
+    v.aiControlled = true;
+    v.disposable = false;
+    scene.add(v.group);
+    vehicles.push(v);
+    return { v, origin: { x, z }, side: 0, stuckT: 0, reverseT: 0, leaving: false, age: 0 };
+  }
+  return null;
 }
 
 /**
@@ -65,22 +85,7 @@ export class RescueService {
   }
 
   private spawnResponder(spec: VehicleSpec, wreck: Vehicle, px: number, pz: number): Responder | null {
-    for (let tries = 0; tries < 12; tries++) {
-      const ang = Math.random() * Math.PI * 2, dist = 110 + Math.random() * 40;
-      const gx = wreck.x + Math.cos(ang) * dist, gz = wreck.z + Math.sin(ang) * dist;
-      if (!isCityChunk(Math.floor(gx / CHUNK_SIZE), Math.floor(gz / CHUNK_SIZE))) continue;
-      const c = intersectionCenter(Math.round((gx - ROAD_CENTER) / CELL), Math.round((gz - ROAD_CENTER) / CELL));
-      const d = DIRS[Math.floor(Math.random() * 4)], o = laneOffset(d);
-      const x = c.x - d.dx * 40 + o.x, z = c.z - d.dz * 40 + o.z;
-      if (Math.hypot(x - px, z - pz) < 60 || this.vehicles.some((w) => Math.hypot(w.x - x, w.z - z) < 12)) continue;
-      const v = new Vehicle(spec, x, z, Math.atan2(d.dx, d.dz));
-      v.aiControlled = true;
-      v.disposable = false;
-      this.scene.add(v.group);
-      this.vehicles.push(v);
-      return { v, origin: { x, z }, side: 0, stuckT: 0, reverseT: 0, leaving: false, age: 0 };
-    }
-    return null;
+    return spawnOnRoad(this.scene, this.vehicles, spec, wreck.x, wreck.z, px, pz);
   }
 
   private flashLights(r: Responder | null) {

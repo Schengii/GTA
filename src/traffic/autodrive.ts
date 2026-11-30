@@ -28,3 +28,41 @@ export function driveTo(v: Vehicle, st: DriveState, tx: number, tz: number, stop
   v.update(dt, { throttle, steer, handbrake: d <= stop }, world);
   return d;
 }
+
+import { CELL } from '../world/city';
+import { ROAD_CENTER, intersectionCenter } from './trafficAI';
+
+/** Zustand der Routenfahrt: Wegpunkte über Kreuzungen und das Ziel, für das sie berechnet wurden. */
+export interface RouteState extends DriveState { route?: { x: number; z: number }[]; routeTo?: { x: number; z: number } }
+
+/** Kreuzungsweg (erst in x-, dann in z-Richtung) von der Kreuzung nahe (ax, az) zu der nahe (bx, bz). */
+export function gridRoute(ax: number, az: number, bx: number, bz: number): { x: number; z: number }[] {
+  const i0 = Math.round((ax - ROAD_CENTER) / CELL), j0 = Math.round((az - ROAD_CENTER) / CELL);
+  const i1 = Math.round((bx - ROAD_CENTER) / CELL), j1 = Math.round((bz - ROAD_CENTER) / CELL);
+  const out: { x: number; z: number }[] = [];
+  const horizFirst = Math.abs(bx - ax) >= Math.abs(bz - az);
+  const push = (i: number, j: number) => out.push(intersectionCenter(i, j));
+  let i = i0, j = j0;
+  push(i, j);
+  if (horizFirst) { while (i !== i1) { i += Math.sign(i1 - i); push(i, j); } while (j !== j1) { j += Math.sign(j1 - j); push(i, j); } }
+  else { while (j !== j1) { j += Math.sign(j1 - j); push(i, j); } while (i !== i1) { i += Math.sign(i1 - i); push(i, j); } }
+  return out;
+}
+
+/**
+ * Fährt wie driveTo, aber über das Straßenraster: bei größerer Entfernung über Kreuzungen (statt Luftlinie durch Häuser),
+ * auf den letzten 60 m direkt zum Ziel.
+ */
+export function driveRoute(v: Vehicle, st: RouteState, tx: number, tz: number, stop: number, dt: number, world: ChunkManager | null): number {
+  const dist = Math.hypot(tx - v.x, tz - v.z);
+  if (dist < 70) { st.route = undefined; return driveTo(v, st, tx, tz, stop, dt, world); }
+  if (!st.route || !st.routeTo || Math.hypot(st.routeTo.x - tx, st.routeTo.z - tz) > 25) {
+    st.route = gridRoute(v.x, v.z, tx, tz);
+    st.routeTo = { x: tx, z: tz };
+  }
+  while (st.route.length > 0 && Math.hypot(st.route[0].x - v.x, st.route[0].z - v.z) < 12) st.route.shift();
+  const aim = st.route[0];
+  if (!aim) return driveTo(v, st, tx, tz, stop, dt, world);
+  driveTo(v, st, aim.x, aim.z, 0.5, dt, world);
+  return dist;
+}

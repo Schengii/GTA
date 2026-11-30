@@ -30,6 +30,8 @@ export interface Ped {
   len: number;
   speed: number;
   panic: number;
+  /** Schwer verletzt: bleibt liegen, bis der Rettungswagen kommt. */
+  injured?: boolean;
   /** Wurde schon überfallen (nur einmal beraubbar). */
   robbed?: boolean;
   state: State;
@@ -73,6 +75,11 @@ export class PedestrianManager {
       p.angry = false;
       p.vx = dx * 2.5; p.vz = dz * 2.5;
       return 'killed';
+    }
+    if (p.hp < 6) { // schwer verletzt: bleibt liegen und braucht den Rettungsdienst
+      p.state = 'down'; p.downT = 0; p.stun = 0; p.injured = true; p.angry = false;
+      p.vx = dx * 2; p.vz = dz * 2;
+      return 'hit';
     }
     if (opts.stun) { // Niederschlag: liegt kurz, steht dann wieder auf
       p.state = 'down';
@@ -161,6 +168,9 @@ export class PedestrianManager {
     p.human.group.position.set(p.x, p.state === 'walk' ? groundHeight(p.x, p.z, p.human.group.position.y + 0.5) : p.human.group.position.y, p.z);
   }
 
+  /** Passanten aus dem Spiel nehmen (Rettungsdienst lädt ihn ein). */
+  removePed(p: Ped) { const i = this.peds.indexOf(p); if (i >= 0) this.remove(i); }
+
   private remove(i: number) {
     this.scene.remove(this.peds[i].human.group);
     this.peds.splice(i, 1);
@@ -181,7 +191,8 @@ export class PedestrianManager {
         p.human.group.position.set(p.x, groundHeight(p.x, p.z, p.human.group.position.y + 0.5), p.z);
         p.human.animate(0, dt);
         if (p.hp > 0) { // niedergeschlagen: steht nach der Betäubung wieder auf
-          if (p.downT > Math.max(0.5, p.stun)) { p.state = 'walk'; p.stun = 0; p.human.fall(0); }
+          if (p.injured) { if (p.downT > 150) this.remove(i); } // liegt, bis der Rettungswagen kommt
+          else if (p.downT > Math.max(0.5, p.stun)) { p.state = 'walk'; p.stun = 0; p.human.fall(0); }
         } else if (p.downT > 6) this.remove(i);
         continue;
       }
@@ -199,6 +210,9 @@ export class PedestrianManager {
           p.state = 'down';
           p.downT = 0;
           p.vx = v.vx * 0.8; p.vz = v.vz * 0.8;
+          p.hp -= sp * 3.5; // Aufprall: schnell = tot, mittel = schwer verletzt
+          if (p.hp > 0 && p.hp < 18) p.injured = true;
+          if (p.hp <= 0) { p.hp = 0; p.stun = 0; }
           this.onHit.forEach((f) => f(v));
           break;
         }
