@@ -1,0 +1,176 @@
+import type { ChunkData } from './city';
+
+/** Gehwegniveau (gleicher Wert wie SIDEWALK_H in city.ts, hier dupliziert wegen Importzyklus). */
+const H = 0.25;
+
+type Ctx = { data: ChunkData; rnd: () => number };
+const P = (c: Ctx, x: number, y: number, z: number, w: number, h: number, d: number, color: number) => c.data.props.push({ x, y, z, w, h, d, color });
+const T = (c: Ctx, x: number, y: number, z: number, w: number, h: number, d: number, color: number) => c.data.trims.push({ x, z, w, d, y, h, color });
+const label = (c: Ctx, x: number, y: number, z: number, ry: number, w: number, text: string) => c.data.labels.push({ x, y, z, ry, w, h: w / Math.max(5, text.length * 0.62), text, style: 'poster' });
+const mark = (c: Ctx, x: number, z: number, big: boolean, kind: 'police' | 'hospital' | 'prison' | 'school') => {
+  c.data.stations = c.data.stations ?? [];
+  c.data.stations.push({ x, z, big, kind });
+};
+
+/** Niedriger Zaun (Pfosten + zwei Latten) um ein Rechteck, an einer Seite offen (Tor). gate: 0 = +x, 1 = -x, 2 = +z, 3 = -z. */
+function fenceRect(c: Ctx, cx: number, cz: number, w: number, d: number, gate: number, color = 0xd8d2c4, hgt = 1.1) {
+  const gap = 3.2;
+  const run = (x0: number, z0: number, len: number, alongX: boolean, side: number) => {
+    const seg = (s: number, l: number) => { // Latten für das Teilstück [s, s+l]
+      if (l <= 0.1) return;
+      const mx = alongX ? x0 + s + l / 2 : x0, mz = alongX ? z0 : z0 + s + l / 2;
+      P(c, mx, H + hgt * 0.35, mz, alongX ? l : 0.06, 0.07, alongX ? 0.06 : l, color);
+      P(c, mx, H + hgt * 0.8, mz, alongX ? l : 0.06, 0.07, alongX ? 0.06 : l, color);
+      const n = Math.max(1, Math.round(l / 2.2));
+      for (let k = 0; k <= n; k++) {
+        const t = s + (l * k) / n;
+        P(c, alongX ? x0 + t : x0, H, alongX ? z0 : z0 + t, 0.1, hgt, 0.1, color);
+      }
+    };
+    if (side === gate) { const a = (len - gap) / 2; seg(0, a); seg(len - a, a); } else seg(0, len);
+  };
+  run(cx - w / 2, cz - d / 2, w, true, 3);
+  run(cx - w / 2, cz + d / 2, w, true, 2);
+  run(cx - w / 2, cz - d / 2, d, false, 1);
+  run(cx + w / 2, cz - d / 2, d, false, 0);
+}
+
+const tree = (c: Ctx, x: number, z: number, s = 0.9) => c.data.trees.push({ x, z, s, kind: c.rnd() < 0.5 ? 1 : 0 });
+
+/** Wohnhaus mit Garten und Zaun auf einem Grundstück. */
+export function addGardenHouse(data: ChunkData, cx: number, cz: number, size: number, rnd: () => number) {
+  const c: Ctx = { data, rnd };
+  const wall = [0xe6d9c0, 0xd9b99a, 0xc9d4c0, 0xe9e2d6][Math.floor(rnd() * 4)], roof = [0x9a4a3a, 0x5a5f66, 0x7a5a44][Math.floor(rnd() * 3)];
+  const hw = 9 + rnd() * 2, hd = 7 + rnd() * 2, back = cz - size / 2 + hd / 2 + 2.5;
+  data.buildings.push({ x: cx, z: back, w: hw, d: hd, h: 4.2, color: wall });
+  data.gables.push({ x: cx, z: back, w: hw + 0.6, d: hd + 0.6, y: H + 4.2, h: 2.2, rot: 0, color: roof });
+  fenceRect(c, cx, cz, size - 1, size - 1, 2);
+  P(c, cx, H, cz + 1.5, size - 3, 0.04, size - hd - 6, 0x5f9a4a); // Rasen
+  P(c, cx, H, cz + size / 2 - 3.5, 1.6, 0.03, 7, 0xb9ad98); // Gartenweg zum Tor
+  for (let k = 0; k < 6; k++) P(c, cx - size / 2 + 3 + k * 2.2, H, back + hd / 2 + 1.4, 0.9, 0.35, 0.9, [0xe0507a, 0xf2c200, 0xffffff, 0xb455e0][k % 4]); // Blumenbeet
+  tree(c, cx - size / 2 + 3.2, cz + 2 + rnd() * 3);
+  if (rnd() < 0.6) tree(c, cx + size / 2 - 3.2, cz + rnd() * 5);
+  if (rnd() < 0.5) { P(c, cx + size / 2 - 3, H, back + 1, 2.2, 2, 2, 0x8a6a48); P(c, cx + size / 2 - 3, H + 2, back + 1, 2.6, 0.2, 2.6, 0x4a4f55); } // Geräteschuppen
+}
+
+/** Schule: Backsteinbau mit Schulhof, Zaun, Fahnenmast. */
+export function addSchool(data: ChunkData, cx: number, cz: number, size: number, rnd: () => number) {
+  const c: Ctx = { data, rnd };
+  const bz = cz - size / 2 + 5.5;
+  data.buildings.push({ x: cx, z: bz, w: size - 5, d: 9, h: 9, color: 0xb5523a });
+  T(c, cx, H + 4.2, bz, size - 4.6, 0.5, 9.4, 0xe8dcc8); T(c, cx, H + 9 - 0.4, bz, size - 4.4, 0.4, 9.4, 0xe8dcc8);
+  T(c, cx, H, bz, size - 4.6, 0.8, 9.4, 0x6a3a2a);
+  data.roofs.push({ x: cx, z: bz, w: 3, d: 3, h: 3.5, y: H + 9 }); // Uhrenturm
+  label(c, cx, H + 6.2, bz + 4.56, 0, 7, 'SCHULE'); label(c, cx + (size - 5) / 2 + 0.06, H + 6.2, bz, Math.PI / 2, 5, 'SCHULE');
+  fenceRect(c, cx, cz, size - 1, size - 1, 2, 0x4a5a6a, 1.6);
+  P(c, cx, H, cz + 5, size - 4, 0.04, size - 15, 0xb8b2a6); // Hof
+  P(c, cx, H + 0.04, cz + 5, 0.08, 0.01, size - 15, 0xffffff); P(c, cx, H + 0.04, cz + 5, size - 4, 0.01, 0.08, 0xffffff);
+  P(c, cx - size / 2 + 3, H, cz + size / 2 - 3, 0.15, 7, 0.15, 0xcfd2d6); P(c, cx - size / 2 + 3.5, H + 6.2, cz + size / 2 - 3, 1, 0.7, 0.04, 0xc9302c); // Fahne
+  P(c, cx + size / 2 - 4, H, cz + 3, 0.1, 3, 0.1, 0x888888); P(c, cx + size / 2 - 4, H + 2.9, cz + 3, 0.9, 0.08, 0.9, 0xf2c200); // Korb
+  tree(c, cx - size / 2 + 3, cz + 2); tree(c, cx + size / 2 - 3, cz - 1);
+  mark(c, cx, cz, false, 'school');
+}
+
+/** Kindergarten: kleiner bunter Bau mit Spielplatz. */
+export function addKindergarten(data: ChunkData, cx: number, cz: number, size: number, rnd: () => number) {
+  const c: Ctx = { data, rnd };
+  const bz = cz - size / 2 + 4.5, col = [0xf2c14e, 0x7fc8a9, 0xf08a9c, 0x8ab6f0][Math.floor(rnd() * 4)];
+  data.buildings.push({ x: cx, z: bz, w: 13, d: 7, h: 4, color: col });
+  data.gables.push({ x: cx, z: bz, w: 13.6, d: 7.6, y: H + 4, h: 1.8, rot: 0, color: 0xc9473a });
+  T(c, cx, H, bz, 13.3, 0.6, 7.3, 0x6a6f76);
+  label(c, cx, H + 3, bz + 3.56, 0, 6, 'KINDERGARTEN');
+  fenceRect(c, cx, cz, size - 1, size - 1, 2, 0xf2c200, 1.0);
+  P(c, cx, H, cz + 4, size - 4, 0.04, size - 11, 0xd9c28c); // Sandboden
+  P(c, cx - 3, H, cz + 3, 3, 0.3, 3, 0x7a5a2a); // Sandkasten
+  P(c, cx + 3, H + 1.2, cz + 3, 0.2, 1.2, 2.6, 0xc9302c); P(c, cx + 3, H, cz + 4.2, 2, 0.15, 0.8, 0x2f80c8); // Rutsche
+  P(c, cx + 5.5, H, cz + 6, 0.1, 2.2, 0.1, 0x888888); P(c, cx + 7, H, cz + 6, 0.1, 2.2, 0.1, 0x888888); P(c, cx + 6.25, H + 2.1, cz + 6, 1.7, 0.1, 0.1, 0x888888); // Schaukel
+  tree(c, cx - size / 2 + 2.6, cz + 5); tree(c, cx + size / 2 - 2.6, cz - 2);
+}
+
+/** Büropark: zwei verbundene Glastürme. */
+export function addOfficePark(data: ChunkData, cx: number, cz: number, size: number, rnd: () => number) {
+  const c: Ctx = { data, rnd };
+  const h1 = 30 + rnd() * 18, h2 = 18 + rnd() * 8;
+  data.buildings.push({ x: cx - 4, z: cz, w: 11, d: size - 8, h: h1, color: 0x6f8fb0 });
+  data.buildings.push({ x: cx + 5, z: cz, w: 9, d: size - 8, h: h2, color: 0x89a4bf });
+  T(c, cx - 4, H, cz, 11.4, 1.2, size - 7.6, 0x2a3440); T(c, cx + 5, H, cz, 9.4, 1.2, size - 7.6, 0x2a3440);
+  T(c, cx - 4, H + h1 - 0.5, cz, 11.4, 0.6, size - 7.6, 0x2a3440);
+  data.antennas.push({ x: cx - 4, z: cz, y: H + h1, h: 8 });
+  label(c, cx + 9.56, H + 5.5, cz, Math.PI / 2, 7, 'BÜROPARK');
+  P(c, cx, H, cz + size / 2 - 1.8, size - 2, 0.05, 2.4, 0x6a6e74); // Zufahrt
+  tree(c, cx - size / 2 + 2, cz - size / 2 + 2); tree(c, cx + size / 2 - 2, cz - size / 2 + 2);
+}
+
+/** Markt: Stände mit Markisen und Kisten, Schild. */
+export function addMarket(data: ChunkData, cx: number, cz: number, size: number, rnd: () => number) {
+  const c: Ctx = { data, rnd };
+  P(c, cx, H, cz, size - 1, 0.04, size - 1, 0xb3aa98); // Pflaster
+  const cols = [0xc9302c, 0x2f80c8, 0xf2c200, 0x3fa34d, 0xe07a1f];
+  for (let r = 0; r < 2; r++) for (let k = 0; k < 3; k++) {
+    const x = cx - 6.5 + k * 6.5, z = cz - 4.5 + r * 8;
+    P(c, x, H, z, 3.6, 0.9, 1.6, 0x8a6a48); // Tresen
+    for (const [dx, dz] of [[-1.7, -0.7], [1.7, -0.7], [-1.7, 0.7], [1.7, 0.7]]) P(c, x + dx, H, z + dz, 0.08, 2.4, 0.08, 0x666666);
+    data.awnings.push({ x, z, w: 3.9, d: 2.2, y: H + 2.4, color: cols[(k + r * 2 + Math.floor(rnd() * 5)) % cols.length] });
+    for (let q = 0; q < 4; q++) P(c, x - 1.4 + q * 0.9, H + 0.9, z, 0.6, 0.3 + rnd() * 0.15, 0.6, [0xd9402c, 0xf2a21f, 0x6ab04c, 0xb455e0][q]); // Ware
+    for (const dx of [-1.2, 0, 1.2]) data.colliders.push({ x: x + dx, z, r: 0.9, h: 2.4 });
+  }
+  P(c, cx + size / 2 - 2, H, cz + size / 2 - 2, 0.12, 3.2, 0.12, 0x666666);
+  label(c, cx, H + 3.8, cz + size / 2 - 0.2, 0, 7, 'MARKT');
+  for (let k = 0; k < 4; k++) P(c, cx - 8 + k * 5, H, cz + size / 2 - 2, 0.8, 0.6, 0.8, 0x9a7a52); // Kisten
+}
+
+/** Krankenhaus: weißer Block mit rotem Kreuz, Landeplatz. Belegt einen ganzen Block. */
+export function addHospital(data: ChunkData, cx: number, cz: number, rnd: () => number) {
+  const c: Ctx = { data, rnd };
+  data.buildings.push({ x: cx, z: cz + 3, w: 38, d: 22, h: 22, color: 0xeaeff2 });
+  data.buildings.push({ x: cx - 12, z: cz - 12, w: 14, d: 8, h: 10, color: 0xdde4e8 });
+  T(c, cx, H, cz + 3, 38.4, 1.2, 22.4, 0x7a8a96); T(c, cx, H + 22 - 0.5, cz + 3, 38.4, 0.6, 22.4, 0xc0262c);
+  T(c, cx, H + 11, cz + 3, 38.4, 0.7, 22.4, 0xc0262c);
+  T(c, cx + 10, H + 22, cz + 3, 12, 0.25, 12, 0x555a60); // Landeplatz
+  label(c, cx + 10, H + 22.3, cz + 3, 0, 5, 'H');
+  T(c, cx, H + 13.5, cz + 14.2, 1.6, 6, 0.35, 0xd0202a); T(c, cx, H + 15.7, cz + 14.2, 6, 1.6, 0.35, 0xd0202a); // rotes Kreuz an der Südfront
+  label(c, cx, H + 8, cz + 14.18, 0, 12, 'KRANKENHAUS');
+  label(c, cx + 19.06, H + 8, cz + 3, Math.PI / 2, 10, 'KRANKENHAUS');
+  T(c, cx, H + 22.25, cz - 8, 0.7, 10, 0.7, 0xd0202a);
+  data.glows.push({ x: cx, y: H + 33, z: cz - 8, w: 1.6, h: 0.6, d: 1.6, color: 0xff3b3b });
+  P(c, cx, H, cz + 18, 20, 0.04, 6, 0xc9ccd0); // Zufahrt
+  mark(c, cx, cz, true, 'hospital');
+}
+
+/** Gefängnis: Mauerring mit Wachtürmen und Zellenblock. Belegt einen ganzen Block (Tor im Süden). */
+export function addPrison(data: ChunkData, cx: number, cz: number, block: number, rnd: () => number) {
+  const c: Ctx = { data, rnd };
+  const half = block / 2 - 3, wall = 0x8b8f94, t = 1, gap = 5;
+  data.buildings.push({ x: cx, z: cz - half, w: half * 2, d: t, h: 4, color: wall }); // Nord
+  data.buildings.push({ x: cx - half, z: cz, w: t, d: half * 2, h: 4, color: wall }); // West
+  data.buildings.push({ x: cx + half, z: cz, w: t, d: half * 2, h: 4, color: wall }); // Ost
+  const sw = (half * 2 - gap) / 2;
+  data.buildings.push({ x: cx - gap / 2 - sw / 2, z: cz + half, w: sw, d: t, h: 4, color: wall }); // Süd mit Tor
+  data.buildings.push({ x: cx + gap / 2 + sw / 2, z: cz + half, w: sw, d: t, h: 4, color: wall });
+  for (const [sx, sz] of [[-1, -1], [1, -1], [-1, 1], [1, 1]]) {
+    data.buildings.push({ x: cx + sx * half, z: cz + sz * half, w: 3.4, d: 3.4, h: 11, color: 0x6e7378 });
+    T(c, cx + sx * half, H + 11, cz + sz * half, 4.4, 0.8, 4.4, 0x3a3e44);
+    data.glows.push({ x: cx + sx * half, y: H + 11.4, z: cz + sz * half, w: 1.2, h: 0.5, d: 1.2, color: 0xfff2a0 });
+  }
+  data.buildings.push({ x: cx, z: cz - 3, w: 24, d: 14, h: 12, color: 0x9a9da2 });
+  T(c, cx, H + 12, cz - 3, 24.4, 0.6, 14.4, 0x44484e);
+  P(c, cx, H, cz + 9, 24, 0.04, 8, 0x77797c); // Hof
+  for (let k = 0; k < 5; k++) P(c, cx - 8 + k * 4, H, cz + 9, 0.05, 2.5, 5, 0x333333); // Gitter
+  label(c, cx, H + 5.2, cz + half + 0.56, 0, 9, 'GEFÄNGNIS');
+  label(c, cx, H + 5.2, cz + half - 0.56, Math.PI, 9, 'GEFÄNGNIS');
+  mark(c, cx, cz, true, 'prison');
+}
+
+/** Mini-Kreisverkehr: überfahrbare Mittelinsel mit Ring und Bepflanzung (ohne Kollision, damit der Verkehr nicht hängt). */
+export function addRoundabout(data: ChunkData, x: number, z: number, rnd: () => number) {
+  const c: Ctx = { data, rnd };
+  const ring = (r: number, h: number, y: number, color: number) => { // Achteck aus zwei Kästen angenähert
+    P(c, x, y, z, r * 2, h, r * 0.83 * 2, color); P(c, x, y, z, r * 0.83 * 2, h, r * 2, color);
+  };
+  ring(4.2, 0.03, 0.02, 0xe8e8e0);
+  ring(3.6, 0.05, 0.02, 0x6a6e74);
+  ring(2.6, 0.1, 0.02, 0xa9a49a);
+  ring(2.2, 0.14, 0.02, 0x5f9a4a);
+  data.trees.push({ x, z, s: 0.9, kind: 1 });
+  for (let k = 0; k < 4; k++) P(c, x + Math.cos(k * 1.571) * 1.4, 0.1, z + Math.sin(k * 1.571) * 1.4, 0.5, 0.35, 0.5, [0xe0507a, 0xf2c200, 0xffffff, 0xb455e0][k]);
+}

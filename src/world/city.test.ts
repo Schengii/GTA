@@ -56,7 +56,7 @@ describe('Gebäudedetails', () => {
   it('Stadtgrundriss bleibt unverändert (Gebäudeliste)', () => {
     const b = generateChunk(0, 0).buildings;
     expect(b.length).toBeGreaterThan(10);
-    expect(b.every((x) => x.h >= 5)).toBe(true); // Seitenflügel dürfen niedriger sein
+    expect(b.every((x) => x.h >= 4)).toBe(true); // Seitenflügel dürfen niedriger sein
   });
 });
 
@@ -108,5 +108,20 @@ describe('Straßenmöbel und Haltestellen', () => {
     const again = generateChunk(0, 0);
     expect(c.buildings.length).toBeGreaterThan(10);
     expect({ b: c.buildings, s: c.shops, g: c.signals }).toEqual({ b: again.buildings, s: again.shops, g: again.signals });
+  });
+});
+
+describe('Einrichtungen', () => {
+  const kinds = new Set<string>();
+  let police = 0, gardens = 0;
+  for (let cx = -4; cx <= 4; cx++) for (let cz = -4; cz <= 4; cz++) {
+    const d = generateChunk(cx, cz);
+    for (const s of d.stations ?? []) { kinds.add(s.kind ?? 'police'); if (!s.kind) police++; }
+    gardens += d.gables.length;
+  }
+  it('Hauptwache, Krankenhaus, Gefängnis und Schule kommen genau passend vor', () => {
+    for (const k of ['police', 'hospital', 'prison', 'school']) expect(kinds.has(k), k).toBe(true);
+    expect(police).toBeGreaterThan(0);
+    expect(gardens).toBeGreaterThan(0);
   });
 });
