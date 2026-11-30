@@ -56,7 +56,7 @@ describe('Streifenwagen im Verkehr', () => {
 import { BASE_CENTER } from '../world/military';
 describe('Militär ab 4 Sternen', () => {
   let restore = () => {};
-  beforeEach(() => { restore = seedRandom(3); }); // fester Zufall: kein zufälliges Rot im Gesamtlauf
+  beforeEach(() => { restore = seedRandom(1); }); // fester Zufall (Fehlerfall Seed 2 und 18 war der Abzugs-Fehler, behoben)
   afterEach(() => restore());
   it('schickt bei 4 Sternen einen gepanzerten Wagen mit Infanterie, bei 5 einen Panzer', () => {
     for (const [stars, kind] of [[4, 'armored'], [5, 'tank']] as const) {
