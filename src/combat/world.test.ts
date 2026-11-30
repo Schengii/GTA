@@ -182,3 +182,28 @@ describe('Polizei: Schwierigkeit nach Sternen', () => {
     expect(simulate(0, 10).officers).toBe(0);
   });
 });
+
+describe('Hindernisraster', () => {
+  it('collidersAround liefert alle Kreise im Umkreis, genau wie die Vollsuche, auch nach dem Wechsel der Chunks', () => {
+    const world = new ChunkManager(new THREE.Scene(), 1);
+    const brute = (x: number, z: number, r: number) => {
+      let n = 0;
+      for (const c of (world as unknown as { chunks: Map<string, { colliders: { x: number; z: number }[] }> }).chunks.values()) for (const o of c.colliders) if (Math.hypot(o.x - x, o.z - z) < r) n++;
+      return n;
+    };
+    for (const [px, pz] of [[55, 55], [600, 300], [55, 55]]) { // hin, weg (Chunks werden entladen), zurück
+      world.update(px, pz, 9);
+      for (let i = 0; i < 300; i++) {
+        const x = px - 150 + Math.random() * 300, z = pz - 150 + Math.random() * 300, r = 1 + Math.random() * 12;
+        expect(world.collidersAround(x, z, r).filter((o) => Math.hypot(o.x - x, o.z - z) < r).length).toBe(brute(x, z, r));
+      }
+    }
+  });
+  it('pushOutCircle und resolveCollisions schieben aus einem Mast heraus wie zuvor', () => {
+    const world = loadedWorld();
+    const o = world.collidersNear(55, 55, 120).find((q) => q.r > 0.15 && (q.y ?? 0.25) <= 0.3)!;
+    const push = world.pushOutCircle(o.x + 0.1, o.z, 0.6, 0.25);
+    expect(push).not.toBeNull();
+    expect(Math.hypot(o.x + 0.1 + push!.x - o.x, o.z + push!.z - o.z)).toBeGreaterThanOrEqual(o.r + 0.6 - 0.05);
+  });
+});

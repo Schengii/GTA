@@ -78,6 +78,8 @@ interface LoadedChunk {
   busStops: ChunkData['busStops'];
   towers: ChunkData['towers'];
   colliders: Collider[];
+  /** Ursprung (Weltkoordinaten) des Chunks, wird beim Laden gesetzt. */
+  ox: number; oz: number;
 }
 
 function instanced(geo: THREE.BufferGeometry, mat: THREE.Material, count: number, shadow = false) {
@@ -326,12 +328,58 @@ function buildChunk(data: ChunkData): LoadedChunk {
   // Straßenschilder, Hausnummern, Plakate
   if (data.labels.length) for (const m of buildLabelMeshes(data.labels)) add(m);
 
-  return { group, boxes: data.buildings, meshes, extras, lens, lensAxes, shops: data.shops, stations: data.stations ?? [], parking: data.parking, busStops: data.busStops, towers: data.towers, colliders: data.colliders };
+  return { group, boxes: data.buildings, meshes, extras, lens, lensAxes, shops: data.shops, stations: data.stations ?? [], parking: data.parking, busStops: data.busStops, towers: data.towers, colliders: data.colliders, ox: 0, oz: 0 };
 }
+
+const GRID_CELL = 16;
 
 /** Lädt Chunks rund um den Spieler und entlädt entfernte. */
 export class ChunkManager {
   private chunks = new Map<string, LoadedChunk>();
+  /** Raster (16 m) über alle geladenen Kreishindernisse: Abfragen prüfen nur Zellen in der Nähe statt tausender Kreise. */
+  private grid = new Map<number, Collider[]>();
+  private maxR = 0.5;
+  private scratch: Collider[] = [];
+  private static gk(ix: number, iz: number) { return (ix + 8192) * 16384 + (iz + 8192); }
+  private gridAdd(list: readonly Collider[]) {
+    for (const o of list) {
+      const k = ChunkManager.gk(Math.floor(o.x / GRID_CELL), Math.floor(o.z / GRID_CELL));
+      let a = this.grid.get(k);
+      if (!a) this.grid.set(k, a = []);
+      a.push(o);
+      if (o.r > this.maxR) this.maxR = o.r;
+    }
+  }
+  private gridRemove(list: readonly Collider[]) {
+    for (const o of list) {
+      const k = ChunkManager.gk(Math.floor(o.x / GRID_CELL), Math.floor(o.z / GRID_CELL));
+      const a = this.grid.get(k);
+      if (!a) continue;
+      const i = a.indexOf(o);
+      if (i >= 0) a.splice(i, 1);
+      if (!a.length) this.grid.delete(k);
+    }
+  }
+  /** Kreishindernisse, deren Mitte höchstens `reach` (plus größter Radius) von (x, z) entfernt liegt. Der Puffer wird bei jedem Aufruf wiederverwendet. */
+  collidersAround(x: number, z: number, reach: number): Collider[] {
+    const out = this.scratch;
+    out.length = 0;
+    const r = reach + this.maxR;
+    const i0 = Math.floor((x - r) / GRID_CELL), i1 = Math.floor((x + r) / GRID_CELL), j0 = Math.floor((z - r) / GRID_CELL), j1 = Math.floor((z + r) / GRID_CELL);
+    for (let i = i0; i <= i1; i++) for (let j = j0; j <= j1; j++) {
+      const a = this.grid.get(ChunkManager.gk(i, j));
+      if (a) for (let n = 0; n < a.length; n++) out.push(a[n]);
+    }
+    return out;
+  }
+  /** Geladene Chunks, deren Fläche (um `m` erweitert) den Punkt enthält. */
+  private chunksNear(x: number, z: number, m: number): LoadedChunk[] {
+    const out: LoadedChunk[] = [];
+    for (const c of this.chunks.values()) {
+      if (x >= c.ox - m && x < c.ox + CHUNK_SIZE + m && z >= c.oz - m && z < c.oz + CHUNK_SIZE + m) out.push(c);
+    }
+    return out;
+  }
   private lightX: Light = 'red';
   private lightZ: Light = 'green';
   constructor(private scene: THREE.Scene, private radius = 1) {}
@@ -411,10 +459,13 @@ export class ChunkManager {
       this.scene.remove(c.group);
       c.extras.forEach((m) => m.geometry.dispose());
       c.meshes.forEach((m) => { m.dispose(); if (m.geometry.getAttribute('aRect')) m.geometry.dispose(); });
+      this.gridRemove(c.colliders);
       this.chunks.delete(key);
     }
     todo.slice(0, maxBuildsPerFrame).forEach(([cx, cz]) => {
       const c = buildChunk(generateChunk(cx, cz));
+      c.ox = cx * CHUNK_SIZE; c.oz = cz * CHUNK_SIZE;
+      this.gridAdd(c.colliders);
       this.colorLenses(c);
       this.scene.add(c.group);
       this.chunks.set(cx + ',' + cz, c);
@@ -424,7 +475,7 @@ export class ChunkManager {
   /** Liefert den Verschiebungsvektor, der einen Kreis (Fahrzeug) aus allen Gebäuden schiebt, oder null. */
   pushOutCircle(x: number, z: number, radius: number, y?: number): { x: number; z: number } | null {
     let px = 0, pz = 0, hit = false;
-    for (const c of this.chunks.values()) {
+    for (const c of this.chunksNear(x, z, radius + 70)) {
       for (const b of c.boxes) {
         const hx = b.w / 2, hz = b.d / 2;
         const cx = x + px, cz = z + pz;
@@ -445,8 +496,8 @@ export class ChunkManager {
         }
       }
     }
-    for (const c of this.chunks.values()) {
-      for (const o of c.colliders) {
+    {
+      for (const o of this.collidersAround(x, z, radius + 3)) {
         if (y !== undefined && (y < (o.y ?? SIDEWALK_H) - 2.5 || y > (o.y ?? SIDEWALK_H) + o.h + 1)) continue;
         const cx = x + px, cz = z + pz;
         const dx = cx - o.x, dz = cz - o.z;
@@ -465,7 +516,7 @@ export class ChunkManager {
 
   /** Schiebt einen Kreis (Spieler) aus allen Gebäuden heraus. */
   resolveCollisions(pos: THREE.Vector3, radius: number) {
-    for (const c of this.chunks.values()) {
+    for (const c of this.chunksNear(pos.x, pos.z, radius + 70)) {
       for (const b of c.boxes) {
         const hx = b.w / 2, hz = b.d / 2;
         if (Math.abs(pos.x - b.x) > hx + radius || Math.abs(pos.z - b.z) > hz + radius) continue;
@@ -485,16 +536,16 @@ export class ChunkManager {
           pos.z += (dz / dist) * (radius - dist);
         }
       }
-      for (const o of c.colliders) { // Masten, Baumstämme, Hydranten, Mülleimer
-        if (pos.y > (o.y ?? SIDEWALK_H) + o.h || pos.y < (o.y ?? SIDEWALK_H) - 2.5) continue; // über dem Hindernis oder weit darunter (unter der Brücke)
-        const dx = pos.x - o.x, dz = pos.z - o.z, min = radius + o.r;
-        if (Math.abs(dx) > min || Math.abs(dz) > min) continue;
-        const dist = Math.hypot(dx, dz);
-        if (dist >= min) continue;
-        if (dist < 1e-6) { pos.x += min; continue; }
-        pos.x += (dx / dist) * (min - dist);
-        pos.z += (dz / dist) * (min - dist);
-      }
+    }
+    for (const o of this.collidersAround(pos.x, pos.z, radius + 3)) { // Masten, Baumstämme, Hydranten, Mülleimer
+      if (pos.y > (o.y ?? SIDEWALK_H) + o.h || pos.y < (o.y ?? SIDEWALK_H) - 2.5) continue; // über dem Hindernis oder weit darunter (unter der Brücke)
+      const dx = pos.x - o.x, dz = pos.z - o.z, min = radius + o.r;
+      if (Math.abs(dx) > min || Math.abs(dz) > min) continue;
+      const dist = Math.hypot(dx, dz);
+      if (dist >= min) continue;
+      if (dist < 1e-6) { pos.x += min; continue; }
+      pos.x += (dx / dist) * (min - dist);
+      pos.z += (dz / dist) * (min - dist);
     }
   }
 
@@ -503,7 +554,12 @@ export class ChunkManager {
    * Berücksichtigt die Höhe, damit man über Dächern fliegen kann.
    */
   solidAt(x: number, y: number, z: number, r: number): boolean {
-    for (const c of this.chunks.values()) {
+    for (const o of this.collidersAround(x, z, r + 3)) {
+      if (Math.abs(x - o.x) > o.r + r || Math.abs(z - o.z) > o.r + r) continue;
+      const y0 = o.y ?? SIDEWALK_H;
+      if (y >= y0 - r && y <= y0 + o.h + r && Math.hypot(x - o.x, z - o.z) < o.r + r) return true;
+    }
+    for (const c of this.chunksNear(x, z, r + 70)) {
       for (const b of c.boxes) {
         if (Math.abs(x - b.x) > b.w / 2 + r || Math.abs(z - b.z) > b.d / 2 + r) continue;
         const y0 = b.y ?? SIDEWALK_H;
@@ -513,11 +569,6 @@ export class ChunkManager {
         if (Math.abs(x - b.x) > b.w / 2 + r || Math.abs(z - b.z) > b.d / 2 + r) continue;
         if (y >= b.y - r && y <= b.y + b.h + r) return true;
       }
-      for (const o of c.colliders) {
-        if (Math.abs(x - o.x) > o.r + r || Math.abs(z - o.z) > o.r + r) continue;
-        const y0 = o.y ?? SIDEWALK_H;
-        if (y >= y0 - r && y <= y0 + o.h + r && Math.hypot(x - o.x, z - o.z) < o.r + r) return true;
-      }
     }
     return false;
   }
@@ -525,7 +576,7 @@ export class ChunkManager {
   /** Alle geladenen runden Hindernisse im Umkreis r (für die Trefferkörper-Anzeige). */
   collidersNear(x: number, z: number, r: number) {
     const out: Collider[] = [];
-    for (const c of this.chunks.values()) for (const o of c.colliders) if (Math.hypot(o.x - x, o.z - z) < r) out.push(o);
+    for (const o of this.collidersAround(x, z, r)) if (Math.hypot(o.x - x, o.z - z) < r) out.push(o);
     return out;
   }
 
