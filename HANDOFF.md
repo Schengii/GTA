@@ -1,33 +1,30 @@
 # Handoff – Eigenes GTA (Three.js + TypeScript, Vite)
 
 ## Ziel
-GTA-inspiriertes Open-World-Spiel im Browser, Low-Poly, Einzelspieler. Start `npm run dev`, Tests `npm test` (223 grün), Build `npm run build`. Repo: github.com/Schengii/GTA (main, lokal weit vor origin). Testbericht im Vault: `01 Projects/Eigenes GTA/Testbericht 2026-11-29.md`.
+GTA-inspiriertes Open-World-Spiel im Browser, Low-Poly, Einzelspieler. Start `npm run dev`, Tests `npm test` (235 grün), Build `npm run build`. Repo: github.com/Schengii/GTA (main, lokal weit vor origin, nicht gepusht). Testbericht im Vault: `01 Projects/Eigenes GTA/Testbericht 2026-11-29.md`.
 
 ## Erledigt
-- Basis: Stadt, Verkehr, Passanten, Wetter, Tag/Nacht, Radio, Story (7 Kapitel), Nebenaufträge, Läden mit Innenräumen, Kampf, Speichern.
-- Welt: Strand, Meer, Wüste, Hügel, Fluss mit Brücken, Tunnel, Pier, Küstenschaum, Landstraßen-Verkehr, Tiere, betretbare Strand-Kioske.
-- Polizei bis 5 Sterne (Sperren mit Gittern und Schildern, Hubschrauber), Immobilien mit Lager und Miete.
-- Grafik: Verkehrszeichen-Atlas (`render/labels.ts`), Geschäftsschilder und Außendekoration je Art, Innenräume je Art mit Möbelkollision (`world/interior.ts`), Laternenlicht, Scheinwerfer nachts.
-- Karte/Missionen: größere Minikarte, bei Mission nur deren Ziele; große Karte mit Parkplätzen und Ankaufwerkstätten.
-- Überfälle auf Passanten (G zielen, E) und Läden (G zielen, H), Parkplätze und Parkhäuser mit Autos (`vehicles/parkedCars.ts`), Autoankauf in Werkstätten (E im Auto).
-- Balance: Spieler nimmt 60 % Schaden und heilt nach 7 s, Drops 60 %, Nebenauftrag-Belohnung höchstens 2x.
-- Gesamttest im Browser: keine Konsolenfehler, ≈60 FPS, Story und Speichern fehlerfrei.
+- Basis: Stadt, Verkehr, Passanten, Wetter, Tag/Nacht, Radio, Story (7 Kapitel), Nebenaufträge, Läden mit Innenräumen, Kampf, Speichern, Wildnis (Strand, Wüste, Hügel, Fluss, Tunnel), Polizei bis 5 Sterne, Immobilien, Überfälle, Parkplätze, Autoankauf.
+- Diese Sitzung:
+  - Parkhaus mit befahrbarem Dach: Rampe in der Mittelgasse, Brüstungen, Deck-Autos, Stellplatzlinien, Einfahrtsschild (`city.ts`: `groundHeight`, `deckNear`).
+  - Strand-Kioske mit Verkäufer (`wild.ts`); Ladenarten je Bezirk (`shopKindFor`).
+  - Polizei draußen: Landstraßen (`copHeading`) und Ausweichen vor Wasser/Steilhang (`terrainSteer`) in `police.ts`.
+  - Linienbusse mit festen Rundkursen (`chooseBusTurn` in `trafficAI.ts`), Fahrgäste an Haltestellen (`traffic/busPassengers.ts`).
+  - Schießen aus dem Auto (G vorn, Z links, C rechts; Pistole/MP) mit Arm im Fenster (`carArm` in `main.ts`).
+  - Deckung: C halten = ducken, echte Hocke (`human.ts` `crouch`), Trefferhöhe 1,3 m.
+  - Balance: Autoankauf auf 35 % (`SELL_FACTOR` in `shops.ts`); `THREE.Clock` entfernt.
+  - Dev-Helfer: `__game.tp(x, z, heading, y?, pitch?)` und `__game.busPassengers`.
 
 ## Entscheidungen
-- Raster mit Straßentypen; Stadt-Chunks flach, Wildnis-Chunks mit Gelände; `groundHeight(x, z, y)` immer mit eigener Höhe.
+- Raster mit Straßentypen; Stadt-Chunks flach, Wildnis mit Gelände; `groundHeight(x, z, y)` immer mit eigener Höhe.
 - Neue Optik mit eigenem Zufallsstrom bzw. deterministisch, damit die Stadtanordnung bleibt.
-- Tests im Browser über `window.__game` (nur DEV); Dev-Server mit `--bypass-lock`; mehrzeiliges Python per Datei statt Heredoc.
-- Testskripte: `setState` nicht aufrufen, Spieler nicht während der Fahrt versetzen.
+- Rapier-Physik bewusst nicht: die Arcade-Fahrphysik passt, der Umbau wäre teuer.
+- Browsertests über `window.__game` (nur DEV); im Browser fällt das Spiel zwischen Aufrufen ins Menü, daher `__game.ui.start()` im selben Aufruf mitschicken. Dev-Server mit `--bypass-lock`; mehrzeiliges Python per Datei statt Heredoc.
 
 ## Offene Punkte
-- Von Hand testen: Ton, Fahrgefühl am Hang, Balance (Schaden, Beute, Mieten, Ankaufpreise).
-- Parkhaus (mit Deck-Linien und Einfahrtsschild): Dach als zweites Deck (Rampe in der Mittelgasse, `deckNear`/`groundHeight` in `city.ts`), im Browser noch nicht befahren.
-- Polizei draußen folgt Landstraßen (`copHeading`), solange der Spieler >60 m weg ist, im Browser nicht geprüft.
-- Linienbusse fahren feste Rundkurse über 3x3 Straßenabschnitte (`chooseBusTurn`), im Browser nicht beobachtet.
-- Schießen aus dem Auto (G, Pistole/MP, nach vorn mit Zielhilfe) plus Z links und C rechts.
-- Deckung: C halten = ducken (`updateCrouch` in main.ts): Figur und Trefferhöhe 1,05 m, langsamer, kein Sprint/Sprung; Autos fangen Schüsse dann ab.
-- Fahrgäste an Bushaltestellen (`traffic/busPassengers.ts`): Wartende steigen beim Halt ein, Aussteiger gehen weg; Duck-Pose in `human.ts` (`crouch`), Arm im Autofenster (`carArm` in main.ts). Nur mit simuliertem Bus geprüft.
-- Ideen: Rapier-Physik.
+- Von Hand testen: Ton, Fahrgefühl am Hang und auf der Parkhaus-Rampe, Balance (Schaden, Beute, Mieten); Duck-Pose und Bus-Fahrgäste (nur mit simuliertem Bus geprüft); Bus-Rundkurse nie beobachtet.
+- Polizei außerhalb der Stadt: hängende Wagen (8 s ohne Annäherung, `trackProgress`) werden abgezogen und starten neu auf einer Landstraße; echte Wegfindung gibt es weiter nicht.
+- Spieler kann nicht in den Bus einsteigen; Parkhaus nur Dach als zweite Ebene.
 
 ## Nächster Schritt
-Spiel von Hand durchspielen (Autoankauf wurde auf 35 % gesenkt, `SELL_FACTOR` in shops.ts) und Balance nachjustieren (`src/gameplay/health.ts`, `shops.ts`, `progress.ts`); Parkdeck geprüft (Screenshots), Kiosk-Verkäufer ebenfalls; Dev-Helfer `__game.tp(x, z, heading, y?, pitch?)` zum Versetzen. Bus-Rundkurse noch nicht beobachtet.
+Spiel von Hand durchspielen und Balance nachjustieren (`src/gameplay/health.ts`, `shops.ts`, `progress.ts`); danach optional grobe Polizei-Wegfindung über das Landstraßennetz (`src/npc/police.ts`) und `git push`.

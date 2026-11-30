@@ -33,3 +33,19 @@ describe('Geländeausweichen', () => {
     expect(Math.abs(r.side)).toBe(1);
   });
 });
+
+import { trackProgress, LOST_AFTER } from './police';
+describe('trackProgress', () => {
+  it('meldet hängende Wagen erst nach LOST_AFTER Sekunden ohne Annäherung', () => {
+    const c = { bestDist: Infinity, lostT: 0 };
+    expect(trackProgress(c, 200, 1)).toBe(false);
+    let lost = false;
+    for (let t = 0; t < LOST_AFTER + 2; t++) lost = trackProgress(c, 195, 1);
+    expect(lost).toBe(true);
+  });
+  it('setzt den Zähler bei Annäherung zurück', () => {
+    const c = { bestDist: 200, lostT: 7 };
+    expect(trackProgress(c, 150, 1)).toBe(false);
+    expect(c.lostT).toBe(0);
+  });
+});

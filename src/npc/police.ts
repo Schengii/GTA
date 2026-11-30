@@ -41,6 +41,9 @@ interface Cop {
   vehicle: Vehicle;
   reverseT: number;
   stuckT: number;
+  /** Bestmögliche Entfernung zum Spieler und Sekunden ohne Annäherung (Wagen im Gelände, die hängen bleiben) */
+  bestDist: number;
+  lostT: number;
   glowR: THREE.Sprite | null;
   glowB: THREE.Sprite | null;
   busted: number;
@@ -147,6 +150,13 @@ export function copHeading(x: number, z: number, tx: number, tz: number): number
   const sgn = Math.sign(ahead);
   const side = Math.max(-1, Math.min(1, -off * 0.15)); // sanft zur Straßenmitte
   return alongZ ? Math.atan2(side, sgn) : Math.atan2(sgn, side);
+}
+
+/** Wagen im Gelände, der sich nicht mehr nähert: nach `LOST_AFTER` Sekunden ohne 15 m Fortschritt gilt er als hängengeblieben. */
+export const LOST_AFTER = 8;
+export function trackProgress(c: { bestDist: number; lostT: number }, dist: number, dt: number): boolean {
+  if (dist < c.bestDist - 15) { c.bestDist = dist; c.lostT = 0; } else c.lostT += dt;
+  return c.lostT > LOST_AFTER && dist > 60;
 }
 
 /** Zahl der Streifenwagen je Fahndungsstufe. */
@@ -316,7 +326,7 @@ export class PoliceManager {
     }
     this.scene.add(v.group);
     this.vehicles.push(v);
-    return { vehicle: v, reverseT: 0, stuckT: 0, glowR, glowB, busted: 0, side: 0 };
+    return { vehicle: v, reverseT: 0, stuckT: 0, bestDist: Infinity, lostT: 0, glowR, glowB, busted: 0, side: 0 };
   }
 
   private spawnCop(x: number, z: number, heading: number) {
@@ -406,6 +416,7 @@ export class PoliceManager {
       setBeacon(c, stars > 0 ? (red ? 1 : 2) : 0);
 
       let throttle = 0, steer = 0;
+      if (stars > 0 && !inCityAt(v.x, v.z) && trackProgress(c, dist, dt)) { this.remove(i); continue; } // hängt fest: Ersatz fährt von einer Landstraße los
       if (stars > 0) {
         let want = copHeading(v.x, v.z, tx, tz);
         if (!inCityAt(v.x, v.z)) { const r = terrainSteer(v.x, v.z, want, c.side); c.side = r.angle === want ? 0 : r.side; want = r.angle; }
