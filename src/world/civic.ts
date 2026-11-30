@@ -121,6 +121,32 @@ export function addRealtor(data: ChunkData, cx: number, cz: number, size: number
   data.shops.push({ x: fx + side * 1.2, z: cz - 2.6, nx: side, nz: 0, kind: 'realtor' });
 }
 
+/** Bank: Steinbau mit Säulen und Schild, zwei Geldautomaten an der Fassade. */
+export function addBank(data: ChunkData, cx: number, cz: number, size: number, rnd: () => number, side: number) {
+  const c: Ctx = { data, rnd };
+  const bw = 10, bd = 15, h = 9;
+  const bx = cx + side * (size / 2 - 7 - 0.5);
+  data.buildings.push({ x: bx, z: cz, w: bw, d: bd, h, color: 0xd6dbd4 });
+  T(c, bx, H, cz, bw + 0.3, 1.1, bd + 0.3, 0x5d6a60); T(c, bx, H + h - 0.6, cz, bw + 0.5, 0.7, bd + 0.5, 0x2e9e5b);
+  const fx = bx + side * (bw / 2);
+  for (const dz of [-5.4, -2.6, 2.6, 5.4]) T(c, fx + side * 0.3, H, cz + dz, 0.6, h - 0.8, 0.6, 0xe9ece6); // Säulen
+  T(c, fx + side * 0.1, H, cz, 0.3, 3.2, 3.0, 0x3a4a56); // Tür
+  T(c, fx + side * 0.25, H + 3.3, cz, 0.7, 0.4, 5.2, 0x2e9e5b);
+  data.labels.push({ x: fx + side * 0.07, y: H + 6.0, z: cz, ry: side > 0 ? Math.PI / 2 : -Math.PI / 2, w: 6, h: 1.2, text: 'BANK', style: 'poster' });
+  data.glows.push({ x: fx + side * 0.5, y: H + h + 1.6, z: cz, w: 0.5, h: 0.5, d: 0.5, color: 0x58f08a });
+  P(c, cx - side * (size / 2 - 3), H, cz, 2.4, 0.05, size - 4, 0x6a6e74);
+  data.shops.push({ x: fx + side * 1.4, z: cz, nx: side, nz: 0, kind: 'bank' });
+  // Geldautomaten links und rechts der Tür
+  data.atms = data.atms ?? [];
+  for (const dz of [-8.2, 8.2]) {
+    const ax = fx + side * 0.5;
+    P(c, ax, H, cz + dz, 0.5, 1.9, 1.0, 0x2a2f36);
+    data.glows.push({ x: ax + side * 0.28, y: H + 1.3, z: cz + dz, w: 0.05, h: 0.45, d: 0.7, color: 0x40d070 });
+    data.colliders.push({ x: ax, z: cz + dz, r: 0.6, h: 1.9 });
+    data.atms.push({ x: ax + side * 1.1, z: cz + dz, nx: side, nz: 0 });
+  }
+}
+
 /** Markt: Stände mit Markisen und Kisten, Schild. */
 export function addMarket(data: ChunkData, cx: number, cz: number, size: number, rnd: () => number) {
   const c: Ctx = { data, rnd };

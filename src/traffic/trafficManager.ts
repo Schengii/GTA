@@ -4,6 +4,9 @@ import { isCityChunk } from '../world/terrain';
 import type { ChunkManager } from '../world/chunkManager';
 import { VEHICLE_SPECS, Vehicle, type VehicleSpec } from '../vehicles/vehicle';
 import { POLICE_SPEC } from '../npc/police';
+
+/** Geldtransporter: gepanzerter Kastenwagen, fährt zwischen den Banken (Streife fährt dahinter). */
+export const BANKVAN_SPEC: VehicleSpec = { ...VEHICLE_SPECS.van, name: 'Geldtransporter', color: 0x2f5a3a, fixedColor: true, tough: 0.5, fragile: 0.5, maxSpeed: 26 };
 import { DIRS, ROAD_CENTER, TrafficAI, canApproach, intersectionCenter, laneOffset, type Pt } from './trafficAI';
 
 const COLORS = [0x2f6fb5, 0x3c8d4f, 0xe2b93b, 0xcfcfcf, 0x222222, 0x8a4fb0, 0xc9302c, 0x6e7a85, 0xe07a2f];
@@ -19,7 +22,15 @@ export class TrafficManager {
   /** Spielzeit in Sekunden, treibt die Ampelphasen. */
   time = 0;
 
+  /** Orte mit erhöhter Polizeipräsenz und Geldtransportern (Banken, Wachen), setzt main.ts. */
+  hotspots: () => { x: number; z: number; bank?: boolean }[] = () => [];
+  /** Streife, die dem Geldtransporter folgt: Kreuzung, Richtung und Abstand. */
+  private escort: { c: Pt; d: { dx: number; dz: number }; back: number } | null = null;
+
   constructor(private scene: THREE.Scene, private vehicles: Vehicle[], private target = 14) {}
+
+  /** Aktive Geldtransporter. */
+  get vans() { return this.ais.filter((a) => a.vehicle.spec === BANKVAN_SPEC).map((a) => a.vehicle); }
 
   get count() { return this.ais.length; }
 
@@ -61,20 +72,25 @@ export class TrafficManager {
     for (let tries = 0; tries < 8; tries++) {
       const ang = Math.random() * Math.PI * 2, dist = rand(90, 200);
       const gx = px + Math.cos(ang) * dist, gz = pz + Math.sin(ang) * dist;
-      const c: Pt = intersectionCenter(Math.round((gx - ROAD_CENTER) / CELL), Math.round((gz - ROAD_CENTER) / CELL));
-      const d = DIRS[Math.floor(Math.random() * 4)];
+      const esc = this.escort; this.escort = null;
+      const c: Pt = esc ? esc.c : intersectionCenter(Math.round((gx - ROAD_CENTER) / CELL), Math.round((gz - ROAD_CENTER) / CELL));
+      const d = esc ? esc.d : DIRS[Math.floor(Math.random() * 4)];
       if (!canApproach(c, d)) continue;
       if (!isCityChunk(Math.floor(c.x / CHUNK_SIZE), Math.floor(c.z / CHUNK_SIZE))) continue;
       const o = laneOffset(d);
       // Weit genug vor der Kreuzung (>45 m), damit das Auto an einer roten Ampel noch anhalten kann,
       // aber nicht mehr in der Kreuzung davor (Abstand der Mitten ist 62 m, die Kreuzung ist 14 m breit)
-      const back = rand(46, 53);
+      const back = esc ? esc.back + 16 : rand(46, 53);
       const x = c.x - d.dx * back + o.x, z = c.z - d.dz * back + o.z;
-      if (Math.hypot(x - px, z - pz) < 80) continue;
+      if (!esc && Math.hypot(x - px, z - pz) < 80) continue;
       if (this.vehicles.some((v) => Math.hypot(v.x - x, v.z - z) < 12)) continue;
 
       let base = SPECS[Math.floor(Math.random() * SPECS.length)];
-      if (Math.random() < 0.07 && this.ais.filter((a) => a.vehicle.spec === POLICE_SPEC).length < 2) base = POLICE_SPEC; // wenige Streifenwagen im Alltagsverkehr
+      const hot = this.hotspots().filter((h) => Math.hypot(h.x - x, h.z - z) < 170);
+      const patrols = this.ais.filter((a) => a.vehicle.spec === POLICE_SPEC).length;
+      if (esc) base = POLICE_SPEC; // Streife folgt dem Geldtransporter
+      else if (hot.some((h) => h.bank) && Math.random() < 0.12 && this.vans.length < 1) base = BANKVAN_SPEC;
+      else if (Math.random() < (hot.length ? 0.3 : 0.07) && patrols < (hot.length ? 4 : 2)) base = POLICE_SPEC; // Streifen: wenige, an Banken und Wachen mehr
       const spec: VehicleSpec = base.fixedColor ? base : { ...base, color: COLORS[Math.floor(Math.random() * COLORS.length)] };
       // Der Bus ist lang: mehr Platz beim Spawnen, gemächlicheres Tempo
       if (spec.length > 6 && this.vehicles.some((o) => Math.hypot(o.x - x, o.z - z) < 20)) continue;
@@ -89,6 +105,7 @@ export class TrafficManager {
       this.scene.add(v.group);
       this.vehicles.push(v);
       this.ais.push(ai);
+      if (spec === BANKVAN_SPEC) this.escort = { c, d, back };
       return;
     }
   }

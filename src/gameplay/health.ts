@@ -10,6 +10,8 @@ export class PlayerStats {
   private sinceHit = 99;
   health = 200;
   money = 500;
+  /** Guthaben auf dem Bankkonto (sicher vor dem Verlust nach Tod und Festnahme). */
+  bank = 0;
   /** Insgesamt eingenommenes Geld (Statistik). */
   earned = 0;
   /** Panzerung 0..100: fängt 70 % jedes Schadens ab, bis sie aufgebraucht ist. */

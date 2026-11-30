@@ -58,7 +58,7 @@ const gableMat = new THREE.MeshLambertMaterial();
 const beaconMat = new THREE.MeshBasicMaterial({ color: 0xff2a1a });
 const signMat = new THREE.MeshBasicMaterial();
 const doorMatMat = new THREE.MeshBasicMaterial();
-export const SHOP_COLORS = { food: 0xf0a020, gun: 0xd03a2a, garage: 0x2f80e0, dealer: 0x20b2aa, home: 0x3ddc84, hospital: 0xd0202a, prison: 0xe0a21f, military: 0x6b8e3a, airport: 0x2f80e0, realtor: 0xe8c64a, tower: 0x2f80e0, hangar: 0x2f80e0, barracks: 0x6b8e3a, armory: 0x6b8e3a, infirmary: 0x6b8e3a } as const;
+export const SHOP_COLORS = { bank: 0x2e9e5b, food: 0xf0a020, gun: 0xd03a2a, garage: 0x2f80e0, dealer: 0x20b2aa, home: 0x3ddc84, hospital: 0xd0202a, prison: 0xe0a21f, military: 0x6b8e3a, airport: 0x2f80e0, realtor: 0xe8c64a, tower: 0x2f80e0, hangar: 0x2f80e0, barracks: 0x6b8e3a, armory: 0x6b8e3a, infirmary: 0x6b8e3a } as const;
 const housingMat = new THREE.MeshLambertMaterial({ color: 0x1c1f23 });
 const lensMat = new THREE.MeshBasicMaterial();
 
@@ -74,6 +74,7 @@ interface LoadedChunk {
   lensAxes: Axis[];
   shops: ChunkData['shops'];
   stations: NonNullable<ChunkData['stations']>;
+  atms: NonNullable<ChunkData['atms']>;
   parking: ChunkData['parking'];
   busStops: ChunkData['busStops'];
   towers: ChunkData['towers'];
@@ -338,7 +339,7 @@ function buildChunk(data: ChunkData): LoadedChunk {
   // Straßenschilder, Hausnummern, Plakate
   if (data.labels.length) for (const m of buildLabelMeshes(data.labels)) addDetail(m);
 
-  return { group, boxes: data.buildings, meshes, extras, lens, lensAxes, shops: data.shops, stations: data.stations ?? [], parking: data.parking, busStops: data.busStops, towers: data.towers, colliders: data.colliders, ox: 0, oz: 0, wild: data.kind === 'wild' };
+  return { group, boxes: data.buildings, meshes, extras, lens, lensAxes, shops: data.shops, stations: data.stations ?? [], atms: data.atms ?? [], parking: data.parking, busStops: data.busStops, towers: data.towers, colliders: data.colliders, ox: 0, oz: 0, wild: data.kind === 'wild' };
 }
 
 const GRID_CELL = 16;
@@ -395,6 +396,20 @@ export class ChunkManager {
   constructor(private scene: THREE.Scene, private radius = 1) {}
 
   get loadedCount() { return this.chunks.size; }
+
+  /** Nächster Geldautomat im Umkreis r (Standplatz davor), oder null. */
+  atmNear(x: number, z: number, r: number) {
+    let best: { x: number; z: number; nx: number; nz: number } | null = null, bd = r;
+    for (const c of this.chunks.values()) for (const a of c.atms) { const d = Math.hypot(a.x - x, a.z - z); if (d < bd) { bd = d; best = a; } }
+    return best;
+  }
+
+  /** Geldautomaten im Umkreis r (für die Karte). */
+  atmsNear(x: number, z: number, r: number) {
+    const out: { x: number; z: number }[] = [];
+    for (const c of this.chunks.values()) for (const a of c.atms) if (Math.hypot(a.x - x, a.z - z) < r) out.push(a);
+    return out;
+  }
 
   /** Nächster Ladeneingang im Umkreis r (Weltkoordinaten), oder null. */
   shopNear(x: number, z: number, r: number) {

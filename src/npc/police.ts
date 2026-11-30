@@ -21,7 +21,7 @@ export function copKindFor(stars: number, armored: number, tanks: number): 'car'
 }
 const ARMORED_SPEC: VehicleSpec = { ...VEHICLE_SPECS.suv, name: 'Gepanzerter SUV', style: 'armored', color: 0x16191d, fixedColor: true, maxSpeed: 33, accel: 10, length: 5.0, width: 2.1, bodyH: 0.85, tough: 0.3, fragile: 0.4 };
 const TANK_SPEC: VehicleSpec = { ...VEHICLE_SPECS.suv, name: 'Panzer', kind: 'tank', color: 0x4a5a3a, fixedColor: true, maxSpeed: 16, accel: 6, brake: 14, steerMax: 0.5, grip: 5, length: 6.2, width: 3.0, bodyH: 1.1, tough: 0.1, fragile: 0.1, glass: false };
-export const POLICE_SPEC: VehicleSpec = { ...VEHICLE_SPECS.sedan, name: 'Streifenwagen', style: 'police', color: 0x1b2a4a, maxSpeed: 30, accel: 9 };
+export const POLICE_SPEC: VehicleSpec = { ...VEHICLE_SPECS.sedan, name: 'Streifenwagen', style: 'police', color: 0x1b2a4a, fixedColor: true, maxSpeed: 30, accel: 9 };
 
 let glowTex: THREE.CanvasTexture | null = null;
 /** Leuchtfleck (additiv) für das Blaulicht; null ohne DOM (Tests). */

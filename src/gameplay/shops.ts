@@ -3,9 +3,9 @@ import type { Loadout } from '../combat/weapons';
 import { TUNE_KEYS, type TuneKey } from './tuning';
 import { FLEET_KINDS, type FleetKind } from './fleet';
 
-export type ShopKind = 'food' | 'gun' | 'garage' | 'dealer' | 'home' | 'hospital' | 'prison' | 'military' | 'airport' | 'realtor' | 'tower' | 'hangar' | 'barracks' | 'armory' | 'infirmary';
+export type ShopKind = 'bank' | 'food' | 'gun' | 'garage' | 'dealer' | 'home' | 'hospital' | 'prison' | 'military' | 'airport' | 'realtor' | 'tower' | 'hangar' | 'barracks' | 'armory' | 'infirmary';
 /** Einrichtungen (Krankenhaus, Gefängnis, Kommando, Terminal): nicht ausraubbar, Dienstleistungen statt Waren. */
-export const SERVICE_KINDS: ShopKind[] = ['hospital', 'prison', 'military', 'airport', 'realtor', 'tower', 'hangar', 'barracks', 'armory', 'infirmary'];
+export const SERVICE_KINDS: ShopKind[] = ['bank', 'hospital', 'prison', 'military', 'airport', 'realtor', 'tower', 'hangar', 'barracks', 'armory', 'infirmary'];
 /** Immobilien im Maklerbüro, gleiche Reihenfolge wie die Artikel (Schlüssel in PROPERTIES, Preise stimmen mit home.ts überein). */
 export const REALTOR_STOCK = ['studio', 'loft', 'apartment', 'penthouse', 'villa', 'hillvilla', 'manor'] as const;
 
@@ -44,6 +44,13 @@ export const SHOPS: Record<ShopKind, ShopDef> = {
     ],
   },
   home: { name: 'Zuhause', clerk: 'Tresor', items: [] },
+  bank: {
+    name: 'Bank', clerk: 'Kassiererin',
+    items: [
+      { label: 'Abheben: $100', price: 0 }, { label: 'Abheben: $500', price: 0 }, { label: 'Alles abheben', price: 0 },
+      { label: 'Einzahlen: $500', price: 0 }, { label: 'Alles einzahlen', price: 0 }, { label: 'Starthilfe: $300 (nur bei Geldnot)', price: 0 },
+    ],
+  },
   hospital: {
     name: 'Krankenhaus', clerk: 'Ärztin',
     items: [
@@ -150,6 +157,8 @@ export const SHOPS: Record<ShopKind, ShopDef> = {
 
 export interface ShopCtx {
   stats: PlayerStats;
+  /** Bankgeschäft (Index des Postens). */
+  bank?: (index: number) => BuyResult;
   /** Preisfaktor durch das Spieler-Level (1 = voller Preis, siehe level.ts priceFactor). */
   priceFactor?: number;
   /** Erlaubte Zahl eigener Autos (Standard MAX_OWNED, steigt mit dem Level). */
@@ -185,6 +194,7 @@ export function buy(kind: ShopKind, index: number, ctx: ShopCtx): BuyResult {
   const item = SHOPS[kind].items[index];
   if (!item) return { ok: false, msg: 'Diesen Artikel gibt es nicht.' };
   const { stats } = ctx;
+  if (kind === 'bank') return ctx.bank ? ctx.bank(index) : { ok: false, msg: 'Die Bank ist geschlossen.' };
   if (kind === 'hangar' && index >= 1) return ctx.buyFleet ? ctx.buyFleet(FLEET_KINDS[index - 1]) : { ok: false, msg: 'Der Hangar ist geschlossen.' };
   if (kind === 'garage' && index >= 2) return ctx.tune ? ctx.tune(TUNE_KEYS[index - 2]) : { ok: false, msg: 'Die Werkstatt ist geschlossen.' };
   const price = Math.round(item.price * (ctx.priceFactor ?? 1));
@@ -379,7 +389,7 @@ export function carSellValue(spec: { maxSpeed: number; accel: number; kind?: str
 
 /** Beute eines Ladenüberfalls je Geschäftsart (Spanne), `r` in 0..1. */
 export function robberyLoot(kind: ShopKind, r: number): number {
-  const range: Record<ShopKind, [number, number]> = { food: [120, 380], gun: [300, 800], garage: [200, 550], dealer: [500, 1500], home: [0, 0], hospital: [0, 0], prison: [0, 0], military: [0, 0], airport: [0, 0], realtor: [0, 0], tower: [0, 0], hangar: [0, 0], barracks: [0, 0], armory: [0, 0], infirmary: [0, 0] };
+  const range: Record<ShopKind, [number, number]> = { bank: [0, 0], food: [120, 380], gun: [300, 800], garage: [200, 550], dealer: [500, 1500], home: [0, 0], hospital: [0, 0], prison: [0, 0], military: [0, 0], airport: [0, 0], realtor: [0, 0], tower: [0, 0], hangar: [0, 0], barracks: [0, 0], armory: [0, 0], infirmary: [0, 0] };
   const [a, b] = range[kind];
   return Math.round((a + (b - a) * r) / 10) * 10;
 }

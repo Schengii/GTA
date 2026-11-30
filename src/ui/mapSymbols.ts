@@ -10,6 +10,7 @@ export const SHOP_SYMBOLS: Partial<Record<ShopKind, Sym>> = {
   garage: { glyph: 'K', color: '#3fd0ff' },
   dealer: { glyph: 'A', color: '#ff6bd5' },
   realtor: { glyph: 'I', color: '#e8c64a' },
+  bank: { glyph: '$', color: '#2e9e5b' },
 };
 
 /** Öffentliche Einrichtungen (Wachen, Krankenhaus usw.). */

@@ -47,7 +47,8 @@ import { INTERIOR_Y, ROOM, CLERK_Z, DOOR_Z, buildInterior, clampToRoom, pushOutO
 import { SIDE_CHAPTERS, StoryRunner, type Cmd, type Line } from './gameplay/story';
 import { CITY_NAME, districtAt, streetAt } from './world/names';
 import { BigMap, Minimap, type MapDot } from './ui/minimap';
-import { SHOP_SYMBOLS, STATION_SYMBOLS, PARKHAUS_SYMBOL, RAIL_SYMBOL } from './ui/mapSymbols';
+import { SHOP_SYMBOLS, STATION_SYMBOLS, PARKHAUS_SYMBOL, RAIL_SYMBOL, ATM_SYMBOL } from './ui/mapSymbols';
+import { BANKVAN_SPEC } from './traffic/trafficManager';
 import { Menus, markTutorialSeen, nextState, penaltyPreview, tutorialSeen, type GameEvent, type GameState } from './ui/menus';
 import { MissionManager } from './gameplay/missions';
 import { PoliceManager, OFFICER_DAMAGE, ARMY_HELI_DAMAGE, type Officer } from './npc/police';
@@ -155,6 +156,7 @@ const isTrainCar = (r: Rideable): r is TrainCar => 'index' in r;
 
 // Leben in der Stadt: KI-Verkehr und Fußgänger
 const traffic = new TrafficManager(scene, vehicles, 14);
+traffic.hotspots = () => [...city.shopsNear(player.position.x, player.position.z, 500).filter((s) => s.kind === 'bank').map((s) => ({ x: s.x, z: s.z, bank: true })), ...city.stationsNear(player.position.x, player.position.z, 500).filter((s) => !s.kind || s.kind === 'police')];
 const trains = new TrainSystem(scene);
 const trainPassengers = new TrainPassengers(scene);
 trains.onHorn = () => sfx.horn();
@@ -472,7 +474,7 @@ function decksNearPlayer(px: number, pz: number, r: number) {
   return out;
 }
 const STATION_COLORS = { police: '#2a6bff', hospital: '#ff3b3b', prison: '#9aa0a6', school: '#f2c200', military: '#6b8e3a', airport: '#7fd0ff' };
-const SHOP_COLORS: Record<ShopKind, string> = { food: '#ff9d2e', gun: '#ff5a4a', garage: '#3fd0ff', dealer: '#ff6bd5', home: '#3ddc84', hospital: '#ff3b3b', prison: '#9aa0a6', military: '#6b8e3a', airport: '#7fd0ff', realtor: '#e8c64a', tower: '#7fd0ff', hangar: '#7fd0ff', barracks: '#6b8e3a', armory: '#6b8e3a', infirmary: '#6b8e3a' };
+const SHOP_COLORS: Record<ShopKind, string> = { bank: '#2e9e5b', food: '#ff9d2e', gun: '#ff5a4a', garage: '#3fd0ff', dealer: '#ff6bd5', home: '#3ddc84', hospital: '#ff3b3b', prison: '#9aa0a6', military: '#6b8e3a', airport: '#7fd0ff', realtor: '#e8c64a', tower: '#7fd0ff', hangar: '#7fd0ff', barracks: '#6b8e3a', armory: '#6b8e3a', infirmary: '#6b8e3a' };
 addEventListener('mousedown', () => (dragging = true));
 addEventListener('mouseup', () => (dragging = false));
 addEventListener('mousemove', (e) => {
@@ -733,6 +735,27 @@ function updateOnFoot(dt: number) {
   const door = city.shopNear(player.position.x, player.position.z, 1.6);
   const forSale = door && door.kind === 'home' && door.prop && !home.properties.includes(door.prop) ? PROPERTIES[door.prop] : null;
   hintEl.textContent = door ? (forSale ? `E: ${forSale.name} kaufen ($${forSale.price})` : door.kind === 'home' ? `E: ${PROPERTIES[door.prop ?? 'home']?.name ?? 'Zuhause'} betreten` : `E: ${SHOPS[door.kind].name} betreten`) : near ? `F: ${near.spec.name} einsteigen${bus === near ? ` · B: mitfahren ($${BUS_FARE})` : ''}` : bus ? `B: im Bus mitfahren ($${BUS_FARE})` : trainCar ? `B: mit dem Zug fahren ($${TRAIN_FARE}) · ${trains.atStation!.name}` : '';
+  { // Geldautomat und Geldtransporter
+    const px0 = player.position.x, pz0 = player.position.z;
+    if (shopMenu === 'bank' && !interior && !city.atmNear(px0, pz0, 3.5)) { shopMenu = null; renderShopMenu(); }
+    const atm = !door && !interior && !shopMenu ? city.atmNear(px0, pz0, 2.4) : null;
+    if (atm) {
+      hintEl.textContent = 'E: Geldautomat';
+      if (pressed.has('KeyE')) { shopMenu = 'bank'; homePage = 'main'; homeMsg = ''; keys.clear(); renderShopMenu(); }
+    }
+    const van = !door && !atm && !interior ? vehicles.find((v) => v.spec === BANKVAN_SPEC && !v.wrecked && v.hp < 60 && v.speed < 1.5 && !robbedVans.has(v) && Math.hypot(v.x - px0, v.z - pz0) < 4.5) : undefined;
+    if (van) {
+      hintEl.textContent = 'E: Geldtransporter ausrauben';
+      if (pressed.has('KeyE')) {
+        robbedVans.add(van);
+        const loot = 1500 + Math.floor(Math.random() * 2500);
+        stats.earn(loot); gainXp(XP.holdup * 2); progress.holdups++;
+        wanted.crime(6); wanted.atLeast(8); police.report(van.x, van.z);
+        banner(`GELDTRANSPORTER AUSGERAUBT  +$${loot}`);
+        sfx.unlock();
+      }
+    }
+  }
   if (door && pressed.has('KeyE')) {
     if (forSale) { const r = buyProperty(home, stats, door.prop!); banner(r.msg.toUpperCase()); saveGame(); }
     else if (wanted.stars > 0) enterShop(door.kind, door.x, door.z, door.prop); // verschlossen: nur Hinweis
@@ -963,6 +986,26 @@ const homeCtx: HomeCtx = {
 };
 const homeItemsNow = () => homeItems(homePage, homeCtx);
 
+/** Ausgeraubte Geldtransporter (nur einmal). */
+const robbedVans = new WeakSet<Vehicle>();
+
+/** Bankgeschäfte am Schalter und am Geldautomaten. */
+function bankAction(index: number): { ok: boolean; msg: string } {
+  const take = (n: number) => { const x = Math.min(n, stats.bank); if (x <= 0) return { ok: false, msg: 'Auf dem Konto ist nichts.' }; stats.bank -= x; stats.money += x; return { ok: true, msg: `$${x} abgehoben.` }; };
+  const put = (n: number) => { const x = Math.min(n, stats.money); if (x <= 0) return { ok: false, msg: 'Du hast kein Bargeld.' }; stats.money -= x; stats.bank += x; return { ok: true, msg: `$${x} eingezahlt.` }; };
+  switch (index) {
+    case 0: return take(100);
+    case 1: return take(500);
+    case 2: return take(stats.bank);
+    case 3: return stats.money < 500 ? { ok: false, msg: 'So viel Bargeld hast du nicht.' } : put(500);
+    case 4: return put(stats.money);
+    default:
+      if (stats.money + stats.bank >= 100) return { ok: false, msg: 'Du hast noch genug Geld.' };
+      stats.earn(300);
+      return { ok: true, msg: 'Die Bank gibt dir $300 Starthilfe.' };
+  }
+}
+
 /** Mitgenommener Patient (nach der Bestechung): Dank gibt es nach 300 m Fahrt. */
 let patient: { x: number; z: number } | null = null;
 function takePatient(withAmmo: boolean): string {
@@ -1006,6 +1049,7 @@ function renderShopMenu(msg = '') {
   const pf = priceFactor(levelOf(progress.xp));
   const cur = shopMenu === 'garage' ? owned.find((e) => e.v === lastDriven) : undefined; // Tuning-Stufen des letzten eigenen Wagens
   const lines = def.items.map((it, i) => {
+    if (shopMenu === 'bank') return `<div class="sh-item"><b>${i + 1}</b> ${it.label}</div>`;
     if (shopMenu !== 'garage' || i < 2) return `<div class="sh-item"><b>${i + 1}</b> ${it.label} <span>$${Math.round(it.price * pf)}</span></div>`;
     const tk = TUNE_KEYS[i - 2], lv = cur ? cur.v.tune[tk] : 0;
     return `<div class="sh-item"><b>${i + 1}</b> ${TUNES[tk].name} ${lv >= TUNE_MAX ? `Stufe ${lv}/${TUNE_MAX} (voll)` : `Stufe ${lv + 1}/${TUNE_MAX} · ${TUNES[tk].desc}`} <span>${lv >= TUNE_MAX ? '' : '$' + Math.round(tuneCost(tk, lv) * pf)}</span></div>`;
@@ -1017,7 +1061,7 @@ function renderShopMenu(msg = '') {
   }
   shopEl.innerHTML = `<div class="sh-title">${def.name} · ${def.clerk}</div>` +
     lines.join('') + extra +
-    `<div class="sh-msg">${msg || `Du hast $${stats.money}`}</div><div class="sh-hint">Taste 1-${maxKey}: wählen · E/Esc: schließen</div>`;
+    `<div class="sh-msg">${msg || (shopMenu === 'bank' ? `Bargeld $${stats.money} · Konto $${stats.bank}` : `Du hast $${stats.money}`)}</div><div class="sh-hint">Taste 1-${maxKey}: wählen · E/Esc: schließen</div>`;
   shopEl.style.display = 'block';
 }
 
@@ -1121,6 +1165,7 @@ addEventListener('keydown', (e) => {
       ownedCap: ownedCapFor(levelOf(progress.xp)),
       repair: () => (!lastDriven ? 'none' : lastDriven.wrecked ? 'wrecked' : lastDriven.hp >= 100 ? 'full' : (lastDriven.repair(), 'ok')),
       loadout,
+      bank: (index) => bankAction(index),
       deliver: (key) => {
         if (!interior) return false;
         const spot = freeParkingSpot(interior.cx, interior.cz, (x, z) => !vehicles.some((o) => Math.hypot(o.x - x, o.z - z) < 5.5));
@@ -1826,6 +1871,7 @@ function updateGameplay(dt: number) {
     const onMission = questBusy || missions.phase === 'active' || taxiJob.phase === 'pickup' || taxiJob.phase === 'ride';
     const dots: MapDot[] = onMission ? [] : city.shopsNear(px, pz, 200).map((sh) => ({ x: sh.x, z: sh.z, color: SHOP_COLORS[sh.kind], r: sh.kind === 'home' ? 7 : 4, icon: sh.kind === 'home' ? 'home' as const : undefined, glyph: SHOP_SYMBOLS[sh.kind]?.glyph }));
     if (!onMission) for (const d of decksNearPlayer(px, pz, 220)) dots.push({ x: d.cx, z: d.cz, color: PARKHAUS_SYMBOL.color, glyph: PARKHAUS_SYMBOL.glyph });
+    if (!onMission) for (const a of city.atmsNear(px, pz, 120)) dots.push({ x: a.x, z: a.z, color: ATM_SYMBOL.color, glyph: ATM_SYMBOL.glyph });
     for (const b of city.busStopsNear(px, pz, 200)) dots.push({ x: b.x, z: b.z, color: BUS_COLOR, r: 2.6 });
     for (const p of city.stationsNear(px, pz, 200)) dots.push({ x: p.x, z: p.z, color: STATION_COLORS[p.kind ?? 'police'], r: p.big ? 7 : 5, ring: '#ffffff', glyph: STATION_SYMBOLS[p.kind ?? 'police'].glyph });
     for (const s of STATIONS) dots.push({ x: stationX(s), z: RAIL_Z, color: RAIL_SYMBOL.color, r: 5, glyph: RAIL_SYMBOL.glyph });
@@ -1922,6 +1968,7 @@ function update(dt: number) {
   // KI-Autos bremsen für Fußgänger und für den Spieler zu Fuß
   const obstacles = pedestrians.positions();
   if (!driving && !flying && !interior) obstacles.push({ x: player.position.x, z: player.position.z });
+  for (const v of vehicles) if (v.spec === BANKVAN_SPEC && v.aiControlled && !v.wrecked && v.hp < 60) { traffic.release(v); banner('DER FAHRER HÄLT AN'); } // Fahrer gibt auf
   for (const v of vehicles) if (v.wrecked && v.burn > 0 && Math.hypot(v.x - player.position.x, v.z - player.position.z) < 150) obstacles.push({ x: v.x, z: v.z }); // Fahrer umfahren Brandherde
   traffic.update(dt, player.position.x, player.position.z, city, obstacles, emergencyVehicles());
   busPassengers.update(dt, player.position.x, player.position.z, city.busStopsNear(player.position.x, player.position.z, 110), traffic.buses);
@@ -1994,7 +2041,7 @@ function update(dt: number) {
 function saveGame() {
   if (!saveEnabled) return; // im Startmenü darf der Spielstand nicht überschrieben werden
   writeSave({
-    money: stats.money, health: Math.max(1, stats.health), timeOfDay,
+    money: stats.money, bank: stats.bank, health: Math.max(1, stats.health), timeOfDay,
     missionsCompleted: missions.completed, x: interior ? interior.cx : player.position.x, z: interior ? interior.cz : player.position.z, story: story.index, side: side.progress,
     armor: stats.armor, rapid: stats.rapid,
     owned: owned.filter((o) => !o.v.wrecked).map((o) => encodeVehicle(o.key, o.v.tune)),
@@ -2005,6 +2052,7 @@ function saveGame() {
 const saved = loadSave();
 if (saved) {
   stats.money = saved.money;
+  stats.bank = saved.bank ?? 0;
   stats.health = saved.health;
   stats.earned = saved.earned ?? 0;
   Object.assign(progress, parseProgress(saved.progress));
@@ -2031,7 +2079,7 @@ addEventListener('beforeunload', saveGame);
 const SKIP_MENU_KEY = 'gta-skipmenu';
 const bigMap = new BigMap([
   { color: '#ff9d2e', label: 'Burger-Bude', glyph: 'E', key: 'food' }, { color: '#ff5a4a', label: 'Waffen & Schutz', glyph: 'W', key: 'gun' }, { color: '#3fd0ff', label: 'Werkstatt', glyph: 'K', key: 'garage' }, { color: '#ffffff', label: 'Autoankauf (Ring)' }, { color: '#6fa8ff', label: 'Parkplatz / Parkhaus (PH)', glyph: 'PH', key: 'parking' }, { color: '#ff6bd5', label: 'Autohaus', glyph: 'A', key: 'dealer' },
-  { color: '#3ddc84', label: 'Immobilien', key: 'home' }, { color: '#e8c64a', label: 'Immobilienmakler', glyph: 'I', key: 'realtor' }, { color: BUS_COLOR, label: 'Bushaltestelle', key: 'bus' }, { color: '#5a63c8', label: 'Bahnhof / Zug', glyph: 'B', key: 'rail' }, { color: '#2a6bff', label: 'Polizeiwache', glyph: 'P', key: 'police' }, { color: '#ff3b3b', label: 'Krankenhaus ✚ / Gefängnis G / Schule S / Militär M / Flughafen ✈', key: 'civic' },
+  { color: '#3ddc84', label: 'Immobilien', key: 'home' }, { color: '#e8c64a', label: 'Immobilienmakler', glyph: 'I', key: 'realtor' }, { color: '#2e9e5b', label: 'Bank $ / Geldautomat €', glyph: '$', key: 'bank' }, { color: BUS_COLOR, label: 'Bushaltestelle', key: 'bus' }, { color: '#5a63c8', label: 'Bahnhof / Zug', glyph: 'B', key: 'rail' }, { color: '#2a6bff', label: 'Polizeiwache', glyph: 'P', key: 'police' }, { color: '#ff3b3b', label: 'Krankenhaus ✚ / Gefängnis G / Schule S / Militär M / Flughafen ✈', key: 'civic' },
   { color: '#b06bff', label: 'Auftrag' }, { color: '#ffd21f', label: 'Mission' }, { color: '#ff9f1a', label: 'Taxi' }, { color: '#4cff8a', label: 'Deine Fahrzeuge', key: 'owned' }, { color: '#ffffff', label: 'Markierung' },
 ]);
 bigMap.onPick = (x, z) => { waypoint = waypoint && Math.hypot(waypoint.x - x, waypoint.z - z) < bigMap.range * 0.05 ? null : { x, z }; };
@@ -2156,6 +2204,7 @@ function frozenFrame(dt: number) {
     const px = player.position.x, pz = player.position.z;
     const onMissionMap = questBusy || missions.phase === 'active' || taxiJob.phase === 'pickup' || taxiJob.phase === 'ride';
     const dots: MapDot[] = (onMissionMap ? [] : city.shopsNear(px, pz, bigMap.range * 1.3)).map((sh) => ({ x: sh.x, z: sh.z, color: SHOP_COLORS[sh.kind], r: 4, kind: sh.kind, icon: sh.kind === 'home' ? 'home' as const : undefined, glyph: SHOP_SYMBOLS[sh.kind]?.glyph }));
+    if (!onMissionMap) for (const a of city.atmsNear(px, pz, bigMap.range * 1.3)) dots.push({ x: a.x, z: a.z, color: ATM_SYMBOL.color, r: 4, kind: 'bank', glyph: ATM_SYMBOL.glyph });
     if (!onMissionMap) for (const d of decksNearPlayer(px, pz, bigMap.range * 1.3)) dots.push({ x: d.cx, z: d.cz, color: PARKHAUS_SYMBOL.color, r: 5, kind: 'parking', glyph: PARKHAUS_SYMBOL.glyph });
     for (const b of city.busStopsNear(px, pz, bigMap.range * 1.3)) dots.push({ x: b.x, z: b.z, color: BUS_COLOR, r: 2.6, kind: 'bus' });
     for (const p of city.stationsNear(px, pz, bigMap.range * 1.3)) dots.push({ x: p.x, z: p.z, color: STATION_COLORS[p.kind ?? 'police'], r: p.big ? 8 : 5, ring: '#ffffff', kind: p.kind === 'police' || !p.kind ? 'police' : 'civic', glyph: STATION_SYMBOLS[p.kind ?? 'police'].glyph });
