@@ -228,9 +228,11 @@ export function makeWaterMaterial() {
         float wv = sin(vWP.x * 0.21 + uTime * 0.9) * sin(vWP.z * 0.17 - uTime * 0.7) + 0.5 * sin((vWP.x + vWP.z) * 0.6 + uTime * 1.7);
         diffuseColor.rgb += vec3(0.05, 0.07, 0.08) * wv;
         // Lichtglitzern auf kleinen Wellenkämmen (tagsüber) und feine Schaumlinien auf den Kämmen
-        float gl = pow(max(0.0, sin(vWP.x * 1.7 + uTime * 2.1) * sin(vWP.z * 1.9 - uTime * 1.6)), 14.0);
-        float crest = smoothstep(1.05, 1.35, wv + 0.25 * sin(vWP.x * 1.3 + vWP.z * 0.9 + uTime * 2.4));
-        diffuseColor.rgb += vec3(0.9, 0.95, 1.0) * (gl * 0.45 * (1.0 - uNight) + crest * 0.22);`);
+        float gph = sin(vWP.z * 0.37 + uTime * 0.3) * 1.3 + sin(vWP.x * 0.29 - uTime * 0.2) * 1.1; // verschobene Phase: kein starres Raster
+        float gl = pow(max(0.0, sin(vWP.x * 1.7 + gph + uTime * 2.1) * sin(vWP.z * 1.9 - gph * 0.8 - uTime * 1.6)), 16.0);
+        gl *= smoothstep(0.1, 0.7, 0.5 + 0.5 * sin(vWP.x * 0.13 + vWP.z * 0.11 + uTime * 0.25)); // großflächig mal mehr, mal weniger Glitzern
+        float crest = smoothstep(1.2, 1.55, wv + 0.25 * sin(vWP.x * 1.3 + vWP.z * 0.9 + uTime * 2.4));
+        diffuseColor.rgb += vec3(0.9, 0.95, 1.0) * (gl * 0.3 * (1.0 - uNight) + crest * 0.1);`);
   };
   m.customProgramCacheKey = () => 'gta-water';
   return m;

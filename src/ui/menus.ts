@@ -51,7 +51,9 @@ export const TUTORIAL_PAGES: TutorialPage[] = [
   { title: 'Geld, Läden, Polizei', lines: [
     'E betritt Läden: Burger heilen, Waffenladen verkauft Waffen, Munition und Westen, die Werkstatt repariert, das Autohaus verkauft Fahrzeuge.',
     'Verbrechen geben Sterne. Ein Stern: Polizisten schlagen zu. Ab zwei Sternen schießen sie auch. Bleib in Bewegung oder versteck dich, um die Fahndung abzuschütteln.',
-    'Wer stirbt oder festgenommen wird, verliert Geld (höchstens $500).' ] },
+    'Wer stirbt oder festgenommen wird, verliert Geld (höchstens $500). Wer sich festnehmen lässt, kommt ins Gefängnis; mit F kann man dort ausbrechen.',
+    'Hotels (H auf der Karte) lassen dich schlafen. Banken überfällt man am Schalter (G zielen, H), aber der Wachmann schießt, bis du ihn mit V niederschlägst.',
+    'Tankstellen: E tankt, bezahlen im Kiosk. Ein Kanister (Kiosk) oder die Pannenhilfe helfen mit K, wenn der Tank leer ist.' ] },
   { title: 'Karte und Tasten', lines: [
     'Die Minikarte unten links dreht sich mit der Kamera. M öffnet die große Karte, Esc das Pausenmenü.',
     'T spult die Zeit vor, R schaltet Regen, F3 zeigt die Leistung, F4 die Trefferkörper.',
