@@ -1,4 +1,5 @@
 import type { ChunkData } from './city';
+import { OP, OP_REACH, profileAt } from './overpass';
 
 /** Gehwegniveau (gleicher Wert wie SIDEWALK_H in city.ts, hier dupliziert wegen Importzyklus). */
 const H = 0.25;
@@ -173,4 +174,42 @@ export function addRoundabout(data: ChunkData, x: number, z: number, rnd: () => 
   ring(2.2, 0.14, 0.02, 0x5f9a4a);
   data.trees.push({ x, z, s: 0.9, kind: 1 });
   for (let k = 0; k < 4; k++) P(c, x + Math.cos(k * 1.571) * 1.4, 0.1, z + Math.sin(k * 1.571) * 1.4, 0.5, 0.35, 0.5, [0xe0507a, 0xf2c200, 0xffffff, 0xb455e0][k]);
+}
+
+/**
+ * Überführung: Die Hauptstraße (Achse 'z' = Nord-Süd, 'x' = Ost-West) steigt auf massiven Rampen an und läuft auf einer Brücke
+ * über die Querstraße. Fahrbahn mit Mittellinie, Gehwege an beiden Seiten, Brüstungen (mit Kollision auf Brückenhöhe) und vier Pfeiler.
+ * Die begehbare Höhe liefert overpassHeight() in groundHeight().
+ */
+export function addOverpass(data: ChunkData, cx: number, cz: number, axis: 'z' | 'x', bounds: { x0: number; z0: number; size: number }) {
+  const inside = (x: number, z: number) => x >= bounds.x0 && x < bounds.x0 + bounds.size && z >= bounds.z0 && z < bounds.z0 + bounds.size;
+  const c: Ctx = { data, rnd: () => 0.5 };
+  const reach = OP_REACH, step = 2;
+  const place = (s: number, lat: number, y: number, along: number, w: number, h: number, color: number) => { // along = Länge längs der Achse, w = Breite quer
+    const px = axis === 'z' ? cx + lat : cx + s, pz = axis === 'z' ? cz + s : cz + lat;
+    if (!inside(px, pz)) return;
+    if (axis === 'z') P(c, px, y, pz, w, h, along, color); else P(c, px, y, pz, along, h, w, color);
+  };
+  for (let s0 = -reach; s0 < reach; s0 += step) {
+    const s = s0 + step / 2, h = profileAt(s);
+    if (h < 0) continue;
+    const flat = Math.abs(s) <= OP.flat;
+    if (flat) place(s, 0, h - 0.8, step + 0.02, OP.half * 2, 0.8, 0x8d8c86); // Brückenplatte
+    else place(s, 0, 0, step + 0.02, OP.half * 2, Math.max(0.05, h), 0x8d8c86); // massive Rampe
+    place(s, 0, h, step + 0.02, 11.2, 0.05, 0x3a3c41); // Fahrbahn
+    place(s, -OP.half + 1.65, h, step + 0.02, 2.2, 0.1, 0xb9b6ac); place(s, OP.half - 1.65, h, step + 0.02, 2.2, 0.1, 0xb9b6ac); // Gehwege
+    place(s, -OP.half + 0.15, h, step + 0.02, 0.3, 0.9, 0x9c9a94); place(s, OP.half - 0.15, h, step + 0.02, 0.3, 0.9, 0x9c9a94); // Brüstung
+    if (Math.abs(Math.round(s / step)) % 3 === 0) {
+      place(s, 0, h + 0.05, 1.4, 0.18, 0.02, 0xf2f2ee); // Mittellinie
+      for (const sd of [-1, 1]) { // Kollision der Brüstung
+        const o = axis === 'z' ? { x: cx + sd * (OP.half - 0.15), z: cz + s } : { x: cx + s, z: cz + sd * (OP.half - 0.15) };
+        if (inside(o.x, o.z)) data.colliders.push({ x: o.x, z: o.z, r: 0.9, h: 1.0, y: h });
+      }
+    }
+  }
+  for (const s of [-8.2, 8.2]) for (const sd of [-1, 1]) { // Pfeiler an den Ecken der Kreuzung
+    place(s, sd * (OP.half - 0.5), 0, 1.0, 1.0, OP.h - 0.8, 0x8d8c86);
+    const o = axis === 'z' ? { x: cx + sd * (OP.half - 0.5), z: cz + s } : { x: cx + s, z: cz + sd * (OP.half - 0.5) };
+    if (inside(o.x, o.z)) data.colliders.push({ x: o.x, z: o.z, r: 0.7, h: OP.h, y: 0 });
+  }
 }

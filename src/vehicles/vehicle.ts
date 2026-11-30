@@ -1,5 +1,6 @@
 import * as THREE from 'three';
 import { CHUNK_SIZE, deckNear, groundHeight } from '../world/city';
+import { overpassHeight } from '../world/overpass';
 import { isCityChunk } from '../world/terrain';
 import type { ChunkManager } from '../world/chunkManager';
 
@@ -504,7 +505,7 @@ export class Vehicle {
     const k = dt ? Math.min(1, dt * 15) : 1;
     const cy = this.group.position.y;
     let gy = groundHeight(this.x, this.z, cy), pitch = 0, roll = 0;
-    if (!isCityChunk(Math.floor(this.x / CHUNK_SIZE), Math.floor(this.z / CHUNK_SIZE)) || deckNear(this.x, this.z)) {
+    if (!isCityChunk(Math.floor(this.x / CHUNK_SIZE), Math.floor(this.z / CHUNK_SIZE)) || deckNear(this.x, this.z) || overpassHeight(this.x, this.z) >= 0) {
       // Gelände: Neigung aus den Höhen unter Front/Heck und beiden Seiten
       const s = Math.sin(this.heading), c = Math.cos(this.heading), L = this.spec.length / 2, Wd = this.spec.width / 2;
       const hf = groundHeight(this.x + s * L, this.z + c * L, cy), hb = groundHeight(this.x - s * L, this.z - c * L, cy);

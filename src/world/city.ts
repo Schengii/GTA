@@ -5,7 +5,8 @@ import { districtAt, streetName, type District } from './names';
 import type { Label } from '../render/labels';
 import { isCityChunk, terrainSurface } from './terrain';
 import { fillWild } from './wild';
-import { addGardenHouse, addHospital, addKindergarten, addMarket, addOfficePark, addPrison, addRoundabout, addSchool } from './civic';
+import { overpassAxis, overpassHeight, overpassCenter } from './overpass';
+import { addGardenHouse, addHospital, addKindergarten, addMarket, addOfficePark, addPrison, addOverpass, addRoundabout, addSchool } from './civic';
 import { PROPERTIES, PROPERTY_IDS, PROPERTY_SIZE, propertyPos } from '../gameplay/home';
 
 /** Ein Block (bebaubare Fläche) ist BLOCK breit, dazwischen liegt eine Straße der Breite ROAD. */
@@ -127,12 +128,14 @@ export function deckNear(x: number, z: number): boolean {
 
 /** Tragende Bodenhöhe; y = Höhe des Objekts (damit unter und auf Brücken/in Tunneln die richtige Fläche gewählt wird). */
 export function groundHeight(x: number, z: number, y = Infinity): number {
+  const ob = overpassHeight(x, z);
   const kx = Math.floor(x / CHUNK_SIZE), kz = Math.floor(z / CHUNK_SIZE);
   if (!isCityChunk(kx, kz)) return terrainSurface(x, z, y);
   const base = isOnBlock(x, z) ? SIDEWALK_H : 0;
   const l = decks.size ? decks.get(`${kx},${kz}`) : undefined;
   let best = base;
   if (l) for (const d of l) for (const h of deckHeights(d, x, z)) if (h > best && h <= y + 1.5) best = h; // höchste Fläche, die man erreicht
+  if (ob > best && ob <= y + 1.5) best = ob; // Überführung
   return best;
 }
 
@@ -586,11 +589,18 @@ export function generateChunk(cx: number, cz: number): ChunkData {
         const cr = makeRng(hashCoords(i, j, 1210));
         if (i === HOSPITAL_BLOCK.i) addHospital(data, bx + BLOCK / 2, bz + BLOCK / 2, cr); else addPrison(data, bx + BLOCK / 2, bz + BLOCK / 2, BLOCK, cr);
       }
+      // Überführung auf manchen Kreuzungen (Hauptstraße über Nebenstraße)
+      const opAxis = overpassAxis(i, j);
       // Mini-Kreisverkehr auf manchen Nebenstraßen-Kreuzungen
-      if (nodeKind(i, j) !== 'signal' && hashCoords(i, j, 1220) % 100 < 12 && (Math.abs(i) > 1 || Math.abs(j) > 1)) addRoundabout(data, bx + BLOCK + ROAD / 2, bz + BLOCK + ROAD / 2, makeRng(hashCoords(i, j, 1221)));
+      if (!opAxis && nodeKind(i, j) !== 'signal' && hashCoords(i, j, 1220) % 100 < 12 && (Math.abs(i) > 1 || Math.abs(j) > 1)) addRoundabout(data, bx + BLOCK + ROAD / 2, bz + BLOCK + ROAD / 2, makeRng(hashCoords(i, j, 1221)));
     }
   }
 
+  // Überführungen (unabhängig von Parkblöcken, damit Bauwerk und begehbare Höhe immer zusammenpassen)
+  for (let a = -1; a <= CHUNK_CELLS; a++) for (let b = -1; b <= CHUNK_CELLS; b++) { // auch Kreuzungen der Nachbarchunks: ihre Rampen reichen herüber
+    const i = cx * CHUNK_CELLS + a, j = cz * CHUNK_CELLS + b, ax = overpassAxis(i, j);
+    if (ax) { const oc = overpassCenter(i, j); addOverpass(data, oc.x, oc.z, ax, { x0: cx * CHUNK_SIZE, z0: cz * CHUNK_SIZE, size: CHUNK_SIZE }); }
+  }
   // Mittellinien der Straßen (gestrichelt, nicht auf Kreuzungen)
   const x0 = cx * CHUNK_SIZE;
   const z0 = cz * CHUNK_SIZE;
