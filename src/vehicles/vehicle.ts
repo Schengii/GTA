@@ -494,9 +494,11 @@ export class Vehicle {
         break;
       }
       case 'fire': { // Leiter auf dem Dach, weißer Streifen, Geräteklappen, Blaulicht
-        const lz = -L * 0.16, lt = top + 0.55;
-        for (const sx of [-1, 1]) this.group.add(box(0.08, 0.1, L * 0.6, chromeMat, sx * 0.4, lt, lz, false));
-        for (let k = -5; k <= 5; k++) this.group.add(box(0.8, 0.05, 0.05, chromeMat, 0, lt, lz + k * 0.45, false));
+        const lz = -L * 0.16, lt = top + 0.8;
+        this.group.add(box(W * 0.6, 0.5, 1.1, armorMat, 0, top + 0.5, -L * 0.3)); // Drehkranz
+        for (const sx of [-1, 1]) this.group.add(box(0.12, 0.14, L * 0.72, whiteBoxMat, sx * 0.42, lt, lz + L * 0.04, false)); // weiße Holme der Drehleiter
+        for (let k = -7; k <= 7; k++) this.group.add(box(0.84, 0.07, 0.07, chromeMat, 0, lt, lz + L * 0.04 + k * 0.38, false)); // Sprossen
+        for (const sx of [-1, 1]) this.group.add(box(0.1, 0.34, 0.1, whiteBoxMat, sx * 0.42, top + 0.65, lz + L * 0.04 - L * 0.34, false), box(0.1, 0.34, 0.1, whiteBoxMat, sx * 0.42, top + 0.65, lz + L * 0.04 + L * 0.3, false)); // Stützen
         this.group.add(box(W * 0.9, 0.3, L * 0.6, bodyMat, 0, top + 0.1, lz));
         for (const sx of [-1, 1]) {
           this.group.add(box(0.04, 0.14, L * 0.95, whiteBoxMat, sx * (W / 2 + 0.01), bodyY + 0.15, 0, false));
