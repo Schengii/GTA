@@ -96,7 +96,7 @@ const TERRAIN_N = 32;
 /** Stadt-Chunks, deren nächste Kante weiter als das vom Spieler entfernt ist, liegen im Nebel (Sichtweite ca. 340 m) und werden nicht gezeichnet. */
 const VISIBLE_REACH = 380;
 /** Kleinteile (Laternen, Schilder, Bäume, Möbel, Markierungen) nur in Chunks, deren nächste Kante näher als das liegt. */
-const DETAIL_REACH = 170;
+const DETAIL_REACH = 230;
 
 /** Geländenetz eines Wildnis-Chunks: Höhen und Normalen aus der Höhenfunktion (nahtlos zu Nachbarn), Vertexfarben nach Gebiet. */
 function buildTerrainMesh(cx: number, cz: number): THREE.Mesh {
