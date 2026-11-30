@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import { type Tune, emptyTune, tunedStats } from '../gameplay/tuning';
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 import { CHUNK_SIZE, deckNear, groundHeight } from '../world/city';
 import { overpassHeight } from '../world/overpass';
@@ -131,6 +132,9 @@ export class Vehicle {
   /** Sekunden, die ein Wrack noch brennt (Rauch). */
   burn = 0;
   private bodyMat: THREE.MeshLambertMaterial;
+  /** Tuning (nur für eigene Fahrzeuge mit eigener Spezifikation, siehe setTune). */
+  tune: Tune = emptyTune();
+  private baseStats: { maxSpeed: number; accel: number; grip: number; brake: number; tough: number };
   /** Polizei-Lichtbalken: Materialien des roten und blauen Lichts (zum Blinken), sonst null. */
   beacon: { red: THREE.MeshBasicMaterial; blue: THREE.MeshBasicMaterial; x: number; y: number; z: number } | null = null;
   readonly group = new THREE.Group();
@@ -154,6 +158,7 @@ export class Vehicle {
   constructor(readonly spec: VehicleSpec, x: number, z: number, heading: number) {
     this.x = x; this.z = z; this.heading = heading;
     this.paint = spec.color;
+    this.baseStats = { maxSpeed: spec.maxSpeed, accel: spec.accel, grip: spec.grip, brake: spec.brake, tough: spec.tough ?? 1 };
     const bodyMat = this.bodyMat = new THREE.MeshLambertMaterial({ color: spec.color });
     if (spec.kind === 'bike') this.buildBike(spec, bodyMat);
     else if (spec.kind === 'bus') this.buildBus(spec, bodyMat);
@@ -162,6 +167,12 @@ export class Vehicle {
     else this.buildCar(spec, bodyMat);
     if (spec.kind !== 'bike') this.mergeStatic(spec, bodyMat);
     this.sync();
+  }
+
+  /** Setzt das Tuning und schreibt die Werte in die Spezifikation. Nur aufrufen, wenn die Spezifikation diesem Fahrzeug allein gehört (Kopie), nie bei geteilten Specs. */
+  setTune(t: Tune) {
+    this.tune = { ...t };
+    Object.assign(this.spec, tunedStats(this.baseStats, this.tune));
   }
 
   /**

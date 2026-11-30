@@ -1,3 +1,5 @@
+import { baseKey } from './tuning';
+
 /** Spielstand in localStorage (Version 1). */
 export interface SaveData {
   v: 1;
@@ -26,7 +28,7 @@ export interface SaveData {
 }
 
 const KEY = 'gta-save-v1';
-const OWNABLE = ['bike', 'taxi', 'sedan', 'sport', 'scooter', 'hatch', 'suv', 'pickup'];
+const OWNABLE = ['bike', 'taxi', 'sedan', 'sport', 'scooter', 'hatch', 'suv', 'pickup', 'muscle'];
 const MAX_OWNED = 5;
 
 const num = (x: unknown, lo: number, hi: number): number | null =>
@@ -42,7 +44,7 @@ export function parseSave(raw: string | null): SaveData | null {
     const story = o.story === undefined ? 0 : num(o.story, 0, 1000);
     const armor = o.armor === undefined ? 0 : num(o.armor, 0, 100);
     const side = o.side === undefined ? 0 : num(o.side, 0, 100000);
-    const owned = Array.isArray(o.owned) ? o.owned.filter((k): k is string => typeof k === 'string' && OWNABLE.includes(k)).slice(0, MAX_OWNED) : [];
+    const owned = Array.isArray(o.owned) ? o.owned.filter((k): k is string => typeof k === 'string' && OWNABLE.includes(baseKey(k)) && /^[a-z]+(:\d){0,3}$/.test(k)).slice(0, MAX_OWNED) : [];
     const mc = num(o.missionsCompleted, 0, 1e6), x = num(o.x, -1e6, 1e6), z = num(o.z, -1e6, 1e6);
     if (money === null || health === null || t === null || mc === null || x === null || z === null || story === null || armor === null || side === null) return null;
     return { v: 1, money: Math.floor(money), health, timeOfDay: t, missionsCompleted: Math.floor(mc), x, z, story: Math.floor(story), armor, rapid: o.rapid === true, side: Math.floor(side), owned, weapons: o.weapons, progress: o.progress, home: o.home, earned: num(o.earned, 0, 1e12) ?? 0 };

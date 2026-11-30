@@ -1,6 +1,7 @@
 import { WEAPON_IDS, WEAPONS, type Loadout, type WeaponId } from '../combat/weapons';
 import { DEALER_STOCK } from './shops';
 import type { PlayerStats } from './health';
+import { baseKey } from './tuning';
 
 /**
  * Immobilien des Spielers: „Zuhause“ (Garage) gehört von Anfang an, weitere lassen sich kaufen.
@@ -129,7 +130,7 @@ function parseStash(raw: unknown, slots: number, weaponSlots = 12): Stash {
     }
     st.weapons = st.weapons.slice(0, weaponSlots);
   }
-  if (Array.isArray(o.garage)) st.garage = (o.garage as unknown[]).filter((k): k is string => typeof k === 'string' && (DEALER_STOCK as readonly string[]).includes(k)).slice(0, slots);
+  if (Array.isArray(o.garage)) st.garage = (o.garage as unknown[]).filter((k): k is string => typeof k === 'string' && (DEALER_STOCK as readonly string[]).includes(baseKey(k)) && /^[a-z]+(:\d){0,3}$/.test(k)).slice(0, slots);
   return st;
 }
 
@@ -215,7 +216,7 @@ export function takeWeapon(h: HomeState, pid: string, l: Loadout, index: number)
 
 export function parkVehicle(h: HomeState, pid: string, key: string): ActionResult {
   const st = stashOf(h, pid);
-  if (!(DEALER_STOCK as readonly string[]).includes(key)) return { ok: false, msg: 'Dieses Fahrzeug passt nicht in die Garage.' };
+  if (!(DEALER_STOCK as readonly string[]).includes(baseKey(key))) return { ok: false, msg: 'Dieses Fahrzeug passt nicht in die Garage.' };
   if (st.garage.length >= garageCapacity(pid, h)) return { ok: false, msg: 'Die Garage ist voll.' };
   st.garage.push(key);
   return { ok: true, msg: 'Fahrzeug eingeparkt.' };

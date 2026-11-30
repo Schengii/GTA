@@ -1,5 +1,6 @@
 import type { PlayerStats } from './health';
 import type { Loadout } from '../combat/weapons';
+import { TUNE_KEYS, type TuneKey } from './tuning';
 
 export type ShopKind = 'food' | 'gun' | 'garage' | 'dealer' | 'home' | 'hospital' | 'prison' | 'military' | 'airport' | 'realtor' | 'tower' | 'hangar' | 'barracks' | 'armory' | 'infirmary';
 /** Einrichtungen (Krankenhaus, Gefängnis, Kommando, Terminal): nicht ausraubbar, Dienstleistungen statt Waren. */
@@ -36,7 +37,10 @@ export const SHOPS: Record<ShopKind, ShopDef> = {
   },
   garage: {
     name: 'Werkstatt', clerk: 'Mechaniker',
-    items: [{ label: 'Reparatur deines letzten Wagens', price: 150 }, { label: 'Neulackierung deines letzten Wagens', price: 50 }],
+    items: [
+      { label: 'Reparatur deines letzten Wagens', price: 150 }, { label: 'Neulackierung deines letzten Wagens', price: 50 },
+      { label: 'Motor-Tuning (Stufe 1 bis 3)', price: 800 }, { label: 'Panzerung (Stufe 1 bis 3)', price: 600 }, { label: 'Sportreifen (Stufe 1 bis 3)', price: 500 },
+    ],
   },
   home: { name: 'Zuhause', clerk: 'Tresor', items: [] },
   hospital: {
@@ -144,6 +148,8 @@ export interface ShopCtx {
   /** Repariert den zuletzt gefahrenen Wagen: 'ok', 'none' (kein Wagen), 'full' (unbeschädigt), 'wrecked'. */
   repair(): 'ok' | 'none' | 'full' | 'wrecked';
   recolor(): boolean;
+  /** Werkstatt: eine Tuning-Stufe für den letzten eigenen Wagen kaufen (prüft und zahlt selbst). */
+  tune?(key: TuneKey): BuyResult;
   /** Liefert ein Fahrzeug vor die Ladentür; false, wenn kein Platz mehr ist. */
   deliver?(vehicle: DealerVehicle): boolean;
   /** Waffen und Munition des Spielers. */
@@ -168,6 +174,7 @@ export function buy(kind: ShopKind, index: number, ctx: ShopCtx): BuyResult {
   const item = SHOPS[kind].items[index];
   if (!item) return { ok: false, msg: 'Diesen Artikel gibt es nicht.' };
   const { stats } = ctx;
+  if (kind === 'garage' && index >= 2) return ctx.tune ? ctx.tune(TUNE_KEYS[index - 2]) : { ok: false, msg: 'Die Werkstatt ist geschlossen.' };
   if (stats.money < item.price) return { ok: false, msg: 'Nicht genug Geld.' };
   const pay = () => { stats.money -= item.price; };
 

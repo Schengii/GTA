@@ -34,6 +34,7 @@ import { RAIL_H, RAIL_Z, STATIONS, stationX } from './world/rail';
 import { Particles } from './render/particles';
 import { Radio } from './audio/radio';
 import { Rain, Weather, overcast } from './render/weather';
+import { TUNES, TUNE_KEYS, TUNE_MAX, baseKey, decodeVehicle, encodeVehicle, isTuned, tuneCost } from './gameplay/tuning';
 import { SERVICE_KINDS, SHOPS, buy, MAX_OWNED, type DealerVehicle, type ShopKind, carSellValue, robberyLoot, muggingLoot } from './gameplay/shops';
 import { freeParkingSpot } from './world/parking';
 import { INTERIOR_Y, ROOM, CLERK_Z, DOOR_Z, buildInterior, clampToRoom, pushOutOfBoxes, type Interior } from './world/interior';
@@ -300,12 +301,14 @@ const owned: { key: DealerVehicle; v: Vehicle }[] = [];
 const OWNED_COLORS = [0xc9302c, 0x2f6fb5, 0x2f8f4f, 0x202020, 0xe8e8e8, 0x6a3fa0];
 
 /** Stellt ein gekauftes Fahrzeug an einen Platz. Wracks und Entfernte fallen aus der Liste. */
-function addOwned(key: DealerVehicle, x: number, z: number, heading: number) {
+function addOwned(keyRaw: string, x: number, z: number, heading: number) {
+  const { key: k0, tune } = decodeVehicle(keyRaw), key = k0 as DealerVehicle;
   for (let i = owned.length - 1; i >= 0; i--) if (owned[i].v.wrecked || !vehicles.includes(owned[i].v)) owned.splice(i, 1);
   if (owned.length >= MAX_OWNED) return null;
   const base: VehicleSpec = VEHICLE_SPECS[key];
-  const spec = base.fixedColor ? base : { ...base, color: OWNED_COLORS[Math.floor(Math.random() * OWNED_COLORS.length)] };
+  const spec: VehicleSpec = { ...base, color: base.fixedColor ? base.color : OWNED_COLORS[Math.floor(Math.random() * OWNED_COLORS.length)] }; // immer eine eigene Kopie (Tuning ändert die Werte)
   const v = new Vehicle(spec, x, z, heading);
+  if (isTuned(tune)) v.setTune(tune);
   scene.add(v.group);
   vehicles.push(v);
   owned.push({ key, v });
@@ -810,16 +813,16 @@ function homeItems(): HomeItem[] {
     st.weapons.forEach((w, i) => items.push({ label: `Mitnehmen: ${W(w.id)} (${w.ammo})`, run: () => takeWeapon(home, pid, loadout, i).msg }));
   } else if (homePage === 'garage') {
     for (const o of owned) if (!o.v.wrecked) items.push({ label: `Einparken: ${o.v.spec.name}`, run: () => {
-      const r = parkVehicle(home, pid, o.key);
+      const r = parkVehicle(home, pid, encodeVehicle(o.key, o.v.tune));
       if (r.ok) { scene.remove(o.v.group); const k = vehicles.indexOf(o.v); if (k >= 0) vehicles.splice(k, 1); owned.splice(owned.indexOf(o), 1); if (lastDriven === o.v) lastDriven = null; }
       return r.msg;
     } });
-    st.garage.forEach((key, i) => items.push({ label: `Ausparken: ${VEHICLE_SPECS[key as DealerVehicle].name}`, run: () => {
+    st.garage.forEach((key, i) => items.push({ label: `Ausparken: ${VEHICLE_SPECS[baseKey(key) as DealerVehicle].name}${isTuned(decodeVehicle(key).tune) ? ' (getunt)' : ''}`, run: () => {
       if (!interior) return;
       const spot = freeParkingSpot(interior.cx, interior.cz, (x, z) => !vehicles.some((o) => Math.hypot(o.x - x, o.z - z) < 5.5));
       if (!spot || owned.filter((o) => !o.v.wrecked).length >= MAX_OWNED) return `Kein Platz draußen (höchstens ${MAX_OWNED} Fahrzeuge).`;
       const k = takeVehicle(home, pid, i);
-      if (k) addOwned(k as DealerVehicle, spot.x, spot.z, spot.heading);
+      if (k) addOwned(k, spot.x, spot.z, spot.heading);
       return 'Fahrzeug steht vor der Tür.';
     } }));
   } else if (homePage === 'upgrades') {
@@ -860,8 +863,14 @@ function renderShopMenu(msg = '') {
     return;
   }
   const def = SHOPS[shopMenu];
+  const cur = shopMenu === 'garage' ? owned.find((e) => e.v === lastDriven) : undefined; // Tuning-Stufen des letzten eigenen Wagens
+  const lines = def.items.map((it, i) => {
+    if (shopMenu !== 'garage' || i < 2) return `<div class="sh-item"><b>${i + 1}</b> ${it.label} <span>$${it.price}</span></div>`;
+    const tk = TUNE_KEYS[i - 2], lv = cur ? cur.v.tune[tk] : 0;
+    return `<div class="sh-item"><b>${i + 1}</b> ${TUNES[tk].name} ${lv >= TUNE_MAX ? `Stufe ${lv}/${TUNE_MAX} (voll)` : `Stufe ${lv + 1}/${TUNE_MAX} · ${TUNES[tk].desc}`} <span>${lv >= TUNE_MAX ? '' : '$' + tuneCost(tk, lv)}</span></div>`;
+  });
   shopEl.innerHTML = `<div class="sh-title">${def.name} · ${def.clerk}</div>` +
-    def.items.map((it, i) => `<div class="sh-item"><b>${i + 1}</b> ${it.label} <span>$${it.price}</span></div>`).join('') +
+    lines.join('') +
     `<div class="sh-msg">${msg || `Du hast $${stats.money}`}</div><div class="sh-hint">Taste 1-${def.items.length}: kaufen · E/Esc: schließen</div>`;
   shopEl.style.display = 'block';
 }
@@ -983,6 +992,18 @@ addEventListener('keydown', (e) => {
         player.position.set(d.x, groundHeight(d.x, d.z) + 0.1, d.z);
         city.update(d.x, d.z, 20);
         vy = 0;
+      },
+      tune: (tk) => {
+        const o = lastDriven ? owned.find((e) => e.v === lastDriven) : undefined;
+        if (!o) return { ok: false, msg: 'Getunt werden nur eigene Fahrzeuge (zuletzt gefahren).' };
+        if (o.v.wrecked) return { ok: false, msg: 'Totalschaden. Da hilft kein Tuning.' };
+        const lv = o.v.tune[tk];
+        if (lv >= TUNE_MAX) return { ok: false, msg: `${TUNES[tk].name} ist schon voll ausgebaut.` };
+        const cost = tuneCost(tk, lv);
+        if (stats.money < cost) return { ok: false, msg: `Zu teuer: $${cost} nötig.` };
+        stats.money -= cost;
+        o.v.setTune({ ...o.v.tune, [tk]: lv + 1 });
+        return { ok: true, msg: `${TUNES[tk].name} Stufe ${lv + 1} eingebaut (${TUNES[tk].desc}).` };
       },
       recolor: () => { if (!lastDriven) return false; lastDriven.recolor([0xc9302c, 0x2f6fb5, 0x2f8f4f, 0xe0b020, 0x6a3fa0, 0x202020, 0xe8e8e8][Math.floor(Math.random() * 7)]); return true; },
     });
@@ -1774,7 +1795,7 @@ function saveGame() {
     money: stats.money, health: Math.max(1, stats.health), timeOfDay,
     missionsCompleted: missions.completed, x: interior ? interior.cx : player.position.x, z: interior ? interior.cz : player.position.z, story: story.index, side: side.progress,
     armor: stats.armor, rapid: stats.rapid,
-    owned: owned.filter((o) => !o.v.wrecked).map((o) => o.key),
+    owned: owned.filter((o) => !o.v.wrecked).map((o) => encodeVehicle(o.key, o.v.tune)),
     weapons: loadout.toJSON(),
     progress, earned: stats.earned, home,
   });
@@ -1795,7 +1816,7 @@ if (saved) {
   player.position.set(saved.x, groundHeight(saved.x, saved.z), saved.z);
   city.update(saved.x, saved.z, 9);
   // Gekaufte Fahrzeuge parken in einer Reihe am Bordstein neben dem Startpunkt
-  saved.owned.forEach((key, i) => addOwned(key as DealerVehicle, START_X + 18 + i * 9, START_Z - 5.5, -Math.PI / 2));
+  saved.owned.forEach((key, i) => addOwned(key, START_X + 18 + i * 9, START_Z - 5.5, -Math.PI / 2));
   missions.offerNear(saved.x, saved.z);
   banner('SPIEL GELADEN');
 }
