@@ -80,8 +80,8 @@ interface LoadedChunk {
   colliders: Collider[];
   /** Ursprung (Weltkoordinaten) des Chunks, wird beim Laden gesetzt. */
   ox: number; oz: number;
-  /** Werfen die Meshes gerade Schatten (nur nahe Chunks)? */
-  shadowOn?: boolean;
+  /** Wildnis-Chunk (Nebel reicht dort weiter, wird immer gezeichnet). */
+  wild: boolean;
 }
 
 function instanced(geo: THREE.BufferGeometry, mat: THREE.Material, count: number, shadow = false) {
@@ -93,8 +93,10 @@ function instanced(geo: THREE.BufferGeometry, mat: THREE.Material, count: number
 }
 
 const TERRAIN_N = 32;
-/** Abstand vom Spieler, bis zu dem Chunks noch Schatten werfen. */
-const SHADOW_REACH = 80;
+/** Stadt-Chunks, deren nächste Kante weiter als das vom Spieler entfernt ist, liegen im Nebel (Sichtweite ca. 340 m) und werden nicht gezeichnet. */
+const VISIBLE_REACH = 380;
+/** Kleinteile (Laternen, Schilder, Bäume, Möbel, Markierungen) nur in Chunks, deren nächste Kante näher als das liegt. */
+const DETAIL_REACH = 170;
 
 /** Geländenetz eines Wildnis-Chunks: Höhen und Normalen aus der Höhenfunktion (nahtlos zu Nachbarn), Vertexfarben nach Gebiet. */
 function buildTerrainMesh(cx: number, cz: number): THREE.Mesh {
@@ -150,7 +152,9 @@ function buildChunk(data: ChunkData): LoadedChunk {
   const mtx = new THREE.Matrix4();
   const q = new THREE.Quaternion();
   const col = new THREE.Color();
-  const add = (m: THREE.InstancedMesh) => { meshes.push(m); group.add(m); };
+  const add = (m: THREE.InstancedMesh) => { meshes.push(m); };
+  /** Kleinteile (Schilder, Laternen, Bäume, Möbel, Markierungen): nur in der Nähe gezeichnet. */
+  const addDetail = (m: THREE.InstancedMesh) => { m.userData.detail = true; meshes.push(m); }; // Datenhalter: gezeichnet werden die über alle Chunks verschmolzenen Meshes (ChunkManager.rebuildMerged)
 
   // Gebäude und Stufentürme (gleiches Material, gemeinsames Fensterraster in Weltkoordinaten)
   const bm = instanced(unitBox, buildingMat, data.buildings.length + data.towers.length, true);
@@ -174,7 +178,7 @@ function buildChunk(data: ChunkData): LoadedChunk {
     tm.setMatrixAt(i, mtx);
     tm.setColorAt(i, col.setHex(t.color));
   });
-  add(tm);
+  addDetail(tm);
 
   // Satteldächer: rot 0 = First entlang z (Prisma-Länge = d), rot 1 = entlang x
   const gm = instanced(gableGeo, gableMat, data.gables.length, true);
@@ -199,7 +203,7 @@ function buildChunk(data: ChunkData): LoadedChunk {
     sm2.setMatrixAt(i, mtx);
     sm2.setColorAt(i, col.setHex(SHOP_COLORS[s.kind]));
   });
-  add(ss); add(sm2);
+  addDetail(ss); addDetail(sm2);
 
   // Antennen mit Warnleuchte
   const an = instanced(antennaGeo, poleMat, data.antennas.length, true);
@@ -210,7 +214,7 @@ function buildChunk(data: ChunkData): LoadedChunk {
     mtx.compose(new THREE.Vector3(a.x - 0.15, a.y + a.h, a.z - 0.15), q, new THREE.Vector3(0.3, 0.3, 0.3));
     bc.setMatrixAt(i, mtx);
   });
-  add(an); add(bc);
+  addDetail(an); addDetail(bc);
 
   // Markisen
   const am = instanced(unitBox, awningMat, data.awnings.length, true);
@@ -219,7 +223,7 @@ function buildChunk(data: ChunkData): LoadedChunk {
     am.setMatrixAt(i, mtx);
     am.setColorAt(i, col.setHex(a.color));
   });
-  add(am);
+  addDetail(am);
 
   // Ampeln: Mast, Gehäuse, farbige Linse (Farbe wird je Phase gesetzt)
   const sp = instanced(mast, poleMat, data.signals.length, true);
@@ -240,7 +244,8 @@ function buildChunk(data: ChunkData): LoadedChunk {
     lensAxes.push(s.dz !== 0 ? 'z' : 'x');
   });
   q.identity();
-  add(sp); add(sh); add(lens);
+  addDetail(sp); addDetail(sh); addDetail(lens);
+  group.add(lens); // Linsen ändern ihre Farbe je Ampelphase und bleiben deshalb je Chunk eigene Meshes
 
   // Dachaufbauten
   const rm = instanced(unitBox, roofMat, data.roofs.length, true);
@@ -256,7 +261,7 @@ function buildChunk(data: ChunkData): LoadedChunk {
     mtx.compose(new THREE.Vector3(c.x, 0.015, c.z), q, c.alongX ? new THREE.Vector3(0.8, 0.02, 3) : new THREE.Vector3(3, 0.02, 0.8));
     zm.setMatrixAt(i, mtx);
   });
-  add(zm);
+  addDetail(zm);
 
   // Gehwege und Parks
   const sm = instanced(unitBox, sidewalkMat, data.blocks.length);
@@ -275,7 +280,7 @@ function buildChunk(data: ChunkData): LoadedChunk {
     mtx.compose(new THREE.Vector3(d.x, 0.02, d.z), q, d.alongX ? new THREE.Vector3(3, 0.02, 0.3) : new THREE.Vector3(0.3, 0.02, 3));
     dm.setMatrixAt(i, mtx);
   });
-  add(dm);
+  addDetail(dm);
 
   // Laternen
   const pl = instanced(pole, poleMat, data.lamps.length, true);
@@ -286,7 +291,7 @@ function buildChunk(data: ChunkData): LoadedChunk {
     mtx.compose(new THREE.Vector3(l.x, SIDEWALK_H + 6, l.z), q, new THREE.Vector3(0.5, 0.2, 0.5));
     lh.setMatrixAt(i, mtx);
   });
-  add(pl); add(lh);
+  addDetail(pl); addDetail(lh);
 
   // Bäume
   if (data.trees.length) {
@@ -312,7 +317,7 @@ function buildChunk(data: ChunkData): LoadedChunk {
       const h = hash01(t.z, t.x);
       tr.setColorAt(i, col.setRGB(0.82 + 0.4 * h, 0.9 + 0.2 * h, 0.75 + 0.2 * (1 - h)));
     });
-    add(tt); add(tc); add(tr);
+    addDetail(tt); addDetail(tc); addDetail(tr);
   }
 
   // Straßenmöbel: ein einziger Draw-Call für alle Quader
@@ -322,18 +327,18 @@ function buildChunk(data: ChunkData): LoadedChunk {
     pm2.setMatrixAt(i, mtx);
     pm2.setColorAt(i, col.setHex(p.color).multiplyScalar(PROP_BOOST));
   });
-  add(pm2);
+  addDetail(pm2);
 
   if (data.glows.length) {
     const gm2 = instanced(unitBox, glowMat, data.glows.length);
     data.glows.forEach((p, i) => { mtx.compose(new THREE.Vector3(p.x, p.y, p.z), q, new THREE.Vector3(p.w, p.h, p.d)); gm2.setMatrixAt(i, mtx); gm2.setColorAt(i, col.setHex(p.color)); });
-    add(gm2);
+    addDetail(gm2);
   }
 
   // Straßenschilder, Hausnummern, Plakate
-  if (data.labels.length) for (const m of buildLabelMeshes(data.labels)) add(m);
+  if (data.labels.length) for (const m of buildLabelMeshes(data.labels)) addDetail(m);
 
-  return { group, boxes: data.buildings, meshes, extras, lens, lensAxes, shops: data.shops, stations: data.stations ?? [], parking: data.parking, busStops: data.busStops, towers: data.towers, colliders: data.colliders, ox: 0, oz: 0 };
+  return { group, boxes: data.buildings, meshes, extras, lens, lensAxes, shops: data.shops, stations: data.stations ?? [], parking: data.parking, busStops: data.busStops, towers: data.towers, colliders: data.colliders, ox: 0, oz: 0, wild: data.kind === 'wild' };
 }
 
 const GRID_CELL = 16;
@@ -453,23 +458,98 @@ export class ChunkManager {
     c.meshes.forEach((m) => { m.dispose(); if (m.geometry.getAttribute('aRect')) m.geometry.dispose(); });
     this.gridRemove(c.colliders);
     this.chunks.delete(key);
+    this.mergedDirty = true;
   }
   /** Wirft den Chunk an dieser Stelle weg; der nächste update() baut ihn neu (z. B. nach einer Aufstockung). */
   reloadChunkAt(x: number, z: number) { this.dropChunk(Math.floor(x / CHUNK_SIZE) + ',' + Math.floor(z / CHUNK_SIZE)); }
 
-  /** Schattenwurf nur für Chunks im Bereich der Schattenkamera (±55 m um den Spieler, dazu Reserve für lange Schatten hoher Häuser). */
-  private updateShadowCasters(px: number, pz: number) {
-    const m = SHADOW_REACH;
-    for (const c of this.chunks.values()) {
-      const near = px > c.ox - m && px < c.ox + CHUNK_SIZE + m && pz > c.oz - m && pz < c.oz + CHUNK_SIZE + m;
-      if (c.shadowOn === near) continue;
-      c.shadowOn = near;
-      for (const mesh of c.meshes) if (mesh.userData.casts) mesh.castShadow = near;
+  /** Meshes aller geladenen Chunks je (Geometrie, Material, Schatten) zu einem einzigen InstancedMesh vereint: ein Zeichenaufruf statt einer je Chunk (auch im Schattenpass). */
+  private merged = new Map<string, THREE.InstancedMesh>();
+  private mergedDirty = false;
+  /** Chunks, die näher als die Nebelgrenze am Spieler liegen (nur diese gehen in die verschmolzenen Meshes). */
+  private visibleKeys = new Map<string, boolean>(); // Chunk -> mit Kleinteilen?
+  private visibleSig = '';
+  private updateVisible(px: number, pz: number) {
+    const keys: string[] = [];
+    const next = new Map<string, boolean>();
+    for (const [ck, c] of this.chunks) {
+      const dx = Math.max(c.ox - px, 0, px - (c.ox + CHUNK_SIZE)), dz = Math.max(c.oz - pz, 0, pz - (c.oz + CHUNK_SIZE));
+      const d = Math.hypot(dx, dz);
+      if (!c.wild && d >= VISIBLE_REACH) continue;
+      const full = c.wild || d < DETAIL_REACH;
+      next.set(ck, full);
+      keys.push(ck + (full ? '+' : '-'));
+      c.lens.visible = full; // Ampellinsen gehören zu den Kleinteilen
+    }
+    keys.sort();
+    const sig = keys.join(';');
+    if (sig === this.visibleSig) return;
+    this.visibleSig = sig;
+    this.visibleKeys = next;
+    this.mergedDirty = true;
+  }
+  private rebuildMerged() {
+    this.mergedDirty = false;
+    const groups = new Map<string, THREE.InstancedMesh[]>();
+    for (const [ck, c] of this.chunks) {
+      const full = this.visibleKeys.get(ck);
+      if (full === undefined) continue; // jenseits der Nebelgrenze: nicht zeichnen
+      for (const m of c.meshes) {
+        if (m === c.lens || m.count === 0 || (!full && m.userData.detail)) continue;
+        const key = (m.geometry.getAttribute('aRect') ? 'label' : m.geometry.uuid) + '|' + (m.material as THREE.Material).uuid + '|' + (m.userData.casts ? 1 : 0);
+        const l = groups.get(key);
+        if (l) l.push(m); else groups.set(key, [m]);
+      }
+    }
+    for (const [key, mesh] of this.merged) {
+      if (groups.has(key)) continue;
+      this.scene.remove(mesh);
+      mesh.dispose();
+      if (mesh.userData.ownGeo) mesh.geometry.dispose();
+      this.merged.delete(key);
+    }
+    for (const [key, list] of groups) {
+      let total = 0, colored = false;
+      for (const m of list) { total += m.count; if (m.instanceColor) colored = true; }
+      const label = !!list[0].geometry.getAttribute('aRect');
+      let mesh = this.merged.get(key);
+      if (!mesh || mesh.userData.cap < total || (colored && !mesh.instanceColor)) {
+        if (mesh) { this.scene.remove(mesh); mesh.dispose(); if (mesh.userData.ownGeo) mesh.geometry.dispose(); }
+        const cap = Math.ceil(total * 1.4) + 16;
+        let geo = list[0].geometry;
+        if (label) {
+          geo = geo.clone();
+          geo.setAttribute('aRect', new THREE.InstancedBufferAttribute(new Float32Array(cap * 4), 4));
+        }
+        mesh = new THREE.InstancedMesh(geo, list[0].material, cap);
+        mesh.castShadow = !!list[0].userData.casts;
+        mesh.receiveShadow = true;
+        mesh.userData.cap = cap; mesh.userData.ownGeo = label;
+        mesh.frustumCulled = false; // Mittelpunkt/Radius über alle Chunks ändern sich laufend; die Chunks selbst liegen ohnehin im Sichtbereich
+        this.scene.add(mesh);
+        this.merged.set(key, mesh);
+      }
+      mesh.count = total;
+      const mat = mesh.instanceMatrix.array as Float32Array;
+      const colArr = colored ? (mesh.instanceColor ?? (mesh.instanceColor = new THREE.InstancedBufferAttribute(new Float32Array(mesh.userData.cap * 3).fill(1), 3))).array as Float32Array : null;
+      const rect = label ? (mesh.geometry.getAttribute('aRect') as THREE.InstancedBufferAttribute) : null;
+      let o = 0;
+      for (const m of list) {
+        mat.set((m.instanceMatrix.array as Float32Array).subarray(0, m.count * 16), o * 16);
+        if (colArr) {
+          if (m.instanceColor) colArr.set((m.instanceColor.array as Float32Array).subarray(0, m.count * 3), o * 3);
+          else colArr.fill(1, o * 3, (o + m.count) * 3);
+        }
+        if (rect) rect.array.set((m.geometry.getAttribute('aRect').array as Float32Array).subarray(0, m.count * 4), o * 4);
+        o += m.count;
+      }
+      mesh.instanceMatrix.needsUpdate = true;
+      if (mesh.instanceColor) mesh.instanceColor.needsUpdate = true;
+      if (rect) rect.needsUpdate = true;
     }
   }
 
   update(px: number, pz: number, maxBuildsPerFrame = 1) {
-    this.updateShadowCasters(px, pz);
     const ccx = Math.floor(px / CHUNK_SIZE);
     const ccz = Math.floor(pz / CHUNK_SIZE);
     const wanted = new Set<string>();
@@ -493,7 +573,10 @@ export class ChunkManager {
       this.colorLenses(c);
       this.scene.add(c.group);
       this.chunks.set(cx + ',' + cz, c);
+      this.mergedDirty = true;
     });
+    this.updateVisible(px, pz);
+    if (this.mergedDirty) this.rebuildMerged();
   }
 
   /** Liefert den Verschiebungsvektor, der einen Kreis (Fahrzeug) aus allen Gebäuden schiebt, oder null. */
