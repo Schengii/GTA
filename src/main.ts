@@ -860,7 +860,7 @@ function updateDriving(dt: number, v: Vehicle) {
   { // Spritverbrauch: Tankinhalt sinkt mit Tempo, bei 0 geht der Motor aus
     v.fuel = Math.max(0, v.fuel - (0.006 + Math.abs(v.speed) * 0.0022 * (0.6 + 0.4 * Math.abs(throttle))) * dt);
     if (v.fuel <= 0) { throttle = 0; if (fuelWarn !== 'empty') { fuelWarn = 'empty'; banner('TANK LEER'); } }
-    else if (v.fuel < 15 && fuelWarn === null) { fuelWarn = 'low'; banner('TANK FAST LEER – TANKSTELLE SUCHEN (T) ODER K'); }
+    else if (v.fuel < 15 && fuelWarn === null) { fuelWarn = 'low'; banner('TANK FAST LEER · TANKSTELLE ODER K'); }
     else if (v.fuel >= 15) fuelWarn = null;
   }
   const steer = (keys.has('KeyA') ? 1 : 0) - (keys.has('KeyD') ? 1 : 0);
@@ -1177,7 +1177,7 @@ function updateBankAlarm(dt: number) {
     sfx.shot();
     if (Math.random() < 0.65) { stats.damage(14, 0.2); hurtEl.style.opacity = '1'; hurtT = 0.5; }
   }
-  if (alarm.t <= 0) { alarm = null; banner('TÜREN ENTRIEGELT – RAUS HIER'); }
+  if (alarm.t <= 0) { alarm = null; banner('TÜREN OFFEN · RAUS'); }
   else hintEl.textContent = `Alarm: Türen noch ${Math.ceil(alarm.t)} s verriegelt`;
 }
 function interiorHints() {
@@ -1199,7 +1199,7 @@ function interiorHints() {
     stats.earn(loot); progress.holdups++; gainXp(XP.holdup);
     robbedShops.set(key, progress.playSeconds);
     wanted.crime(interior.kind === 'bank' ? 11 : 8.5); // Alarm: sofort zwei Sterne, bei der Bank mehr
-    if (interior.kind === 'bank') { wanted.atLeast(3); alarm = { t: 12, shoot: 1.2 }; banner('ALARM! TÜREN VERRIEGELT – DER WACHMANN SCHIESST'); }
+    if (interior.kind === 'bank') { wanted.atLeast(15); alarm = { t: 12, shoot: 1.2 }; banner('ALARM · TÜREN ZU · WACHMANN SCHIESST'); }
     police.report(interior.cx, interior.cz); // Streifenwagen rückt zum Laden aus
     banner(`ÜBERFALL  +$${loot}`);
     sfx.unlock();
@@ -1381,7 +1381,7 @@ function startJail(stars: number) {
   player.position.set(pr.x - 5.6, INTERIOR_Y, pr.z + 1.2);
   player.rotation.y = Math.PI / 2; yaw = -Math.PI / 2;
   jail = { t: 25 + 12 * Math.max(1, stars), fcd: 0 };
-  banner(`GEFÄNGNIS: ${Math.ceil(jail.t)} S ABSITZEN · F: AUSBRUCH VERSUCHEN`);
+  banner(`GEFÄNGNIS · ${Math.ceil(jail.t)} S`);
 }
 function updateJail(dt: number) {
   if (!jail) return;
@@ -1391,7 +1391,7 @@ function updateJail(dt: number) {
   if (pressed.has('KeyF') && jail.fcd <= 0) {
     jail.fcd = 4;
     if (Math.random() < 0.3) {
-      jail = null; wanted.atLeast(2); leaveShop(); banner('AUSBRUCH GEGLÜCKT – DIE POLIZEI SUCHT DICH'); sfx.unlock();
+      jail = null; wanted.atLeast(8); leaveShop(); banner('AUSBRUCH GEGLÜCKT'); sfx.unlock();
     } else { jail.t += 10; banner('AUSBRUCH GESCHEITERT: +10 S'); sfx.crash(0.5); }
   } else if (jail.t <= 0) {
     jail = null; leaveShop(); banner('ENTLASSEN');
@@ -2209,7 +2209,7 @@ function saveGame() {
     armor: stats.armor, rapid: stats.rapid,
     owned: owned.filter((o) => !o.v.wrecked).map((o) => encodeVehicle(o.key, o.v.tune)),
     weapons: loadout.toJSON(),
-    progress, earned: stats.earned, home, fleet: fleetSave(),
+    progress, earned: stats.earned, home, fleet: fleetSave(), canisters,
   });
 }
 const saved = loadSave();
@@ -2223,6 +2223,7 @@ if (saved) {
   home = parseHome(saved.home);
   syncVisuals(home);
   for (const f of parseFleet(saved.fleet)) addFleet(f.kind, f);
+  canisters = saved.canisters ?? 0;
   if (home.outfit > 0) setOutfit(home.outfit);
   stats.armor = saved.armor;
   stats.rapid = saved.rapid;
@@ -2242,7 +2243,7 @@ addEventListener('beforeunload', saveGame);
 const SKIP_MENU_KEY = 'gta-skipmenu';
 const bigMap = new BigMap([
   { color: '#ff9d2e', label: 'Burger-Bude', glyph: 'E', key: 'food' }, { color: '#ff5a4a', label: 'Waffen & Schutz', glyph: 'W', key: 'gun' }, { color: '#3fd0ff', label: 'Werkstatt', glyph: 'K', key: 'garage' }, { color: '#ffffff', label: 'Autoankauf (Ring)' }, { color: '#6fa8ff', label: 'Parkplatz / Parkhaus (PH)', glyph: 'PH', key: 'parking' }, { color: '#ff6bd5', label: 'Autohaus', glyph: 'A', key: 'dealer' },
-  { color: '#3ddc84', label: 'Immobilien', key: 'home' }, { color: '#e8c64a', label: 'Immobilienmakler', glyph: 'I', key: 'realtor' }, { color: '#2e9e5b', label: 'Bank $ / Geldautomat €', glyph: '$', key: 'bank' }, { color: '#e07b1a', label: 'Tankstelle', glyph: 'T', key: 'kiosk' }, { color: BUS_COLOR, label: 'Bushaltestelle', key: 'bus' }, { color: '#5a63c8', label: 'Bahnhof / Zug', glyph: 'B', key: 'rail' }, { color: '#2a6bff', label: 'Polizeiwache', glyph: 'P', key: 'police' }, { color: '#ff3b3b', label: 'Krankenhaus ✚ / Gefängnis G / Schule S / Militär M / Flughafen ✈', key: 'civic' },
+  { color: '#3ddc84', label: 'Immobilien', key: 'home' }, { color: '#e8c64a', label: 'Immobilienmakler', glyph: 'I', key: 'realtor' }, { color: '#2e9e5b', label: 'Bank $ / Geldautomat €', glyph: '$', key: 'bank' }, { color: '#e07b1a', label: 'Tankstelle', glyph: 'T', key: 'kiosk' }, { color: '#b57edc', label: 'Hotel', glyph: 'H', key: 'hotel' }, { color: BUS_COLOR, label: 'Bushaltestelle', key: 'bus' }, { color: '#5a63c8', label: 'Bahnhof / Zug', glyph: 'B', key: 'rail' }, { color: '#2a6bff', label: 'Polizeiwache', glyph: 'P', key: 'police' }, { color: '#ff3b3b', label: 'Krankenhaus ✚ / Gefängnis G / Schule S / Militär M / Flughafen ✈ / Feuerwehr F / Rettung R', key: 'civic' },
   { color: '#b06bff', label: 'Auftrag' }, { color: '#ffd21f', label: 'Mission' }, { color: '#ff9f1a', label: 'Taxi' }, { color: '#4cff8a', label: 'Deine Fahrzeuge', key: 'owned' }, { color: '#ffffff', label: 'Markierung' },
 ]);
 bigMap.onPick = (x, z) => { waypoint = waypoint && Math.hypot(waypoint.x - x, waypoint.z - z) < bigMap.range * 0.05 ? null : { x, z }; };

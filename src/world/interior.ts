@@ -14,7 +14,7 @@ export const CLERK_Z = -3.4;
 export const DOOR_Z = ROOM.hz - 0.4;
 
 const THEME: Record<ShopKind, { wall: number; floor: number; accent: number }> = {
-  hotel: { wall: 0xefe6d6, floor: 0x6a4a5a, accent: 0xb57edc },
+  hotel: { wall: 0xf3ecdc, floor: 0x8a6e7e, accent: 0xb57edc },
   food: { wall: 0xf1dcae, floor: 0x8a5a3c, accent: 0xf0a020 },
   gun: { wall: 0x7a808a, floor: 0x5a5e66, accent: 0xc8483a },
   garage: { wall: 0x7a8088, floor: 0x555a60, accent: 0x2f80e0 },
@@ -403,8 +403,8 @@ export function buildInterior(kind: ShopKind): Interior {
   let guard: Human | undefined;
   if (kind === 'bank') {
     guard = createHuman({ shirt: 0x1b2a44, pants: 0x1b2a44, skin: 0xe0b48c, scale: 1.12 });
-    guard.group.position.set(3.4, 0.1, 3.6);
-    guard.group.rotation.y = Math.PI; // blickt in den Raum
+    guard.group.position.set(-3.2, 0.1, 1.2);
+    guard.group.rotation.y = 0; // blickt zur Tür
     group.add(guard.group);
   }
   return { kind, group, clerk, guard };

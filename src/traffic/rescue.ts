@@ -60,7 +60,7 @@ function spawnAtStation(scene: THREE.Scene, vehicles: Vehicle[], spec: VehicleSp
 }
 
 export function spawnOnRoad(scene: THREE.Scene, vehicles: Vehicle[], spec: VehicleSpec, ax: number, az: number, px: number, pz: number, stations?: StationLot[]): Responder | null {
-  const st = nearestStation(stations, ax, az);
+  const st = nearestStation(stations, ax, az, 170); // weiter entfernte Wachen brauchen länger als ein Start 70 bis 100 m vom Einsatzort
   if (st) { const r = spawnAtStation(scene, vehicles, spec, st, px, pz); if (r) return r; }
   for (let tries = 0; tries < 12; tries++) {
     const ang = Math.random() * Math.PI * 2, dist = 70 + Math.random() * 30;
