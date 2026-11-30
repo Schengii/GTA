@@ -32,11 +32,12 @@ export class Wanted {
    * `copNear`: ein Polizist sieht den Spieler (nah und Sichtlinie frei).
    * `farAway`: kein Polizist näher als ~120 m – wer sich absetzt, wird schneller vergessen.
    */
-  update(dt: number, copNear: boolean, farAway = false) {
+  update(dt: number, copNear: boolean, farAway = false, hidden = false) {
     if (this.heat <= 0) { this.lethal = false; return; }
     if (copNear) { this.unseen = 0; return; }
     this.unseen += dt;
     // Nach 8 s ohne Sichtkontakt kühlt die Fahndung ab, nach 4 s wenn die Polizei weit weg ist (doppelt so schnell)
-    if (this.unseen > (farAway ? 4 : 8)) this.heat = Math.max(0, this.heat - dt * (farAway ? 2 : 1));
+    // Versteckt (Tunnel, Parkhaus, Gebäude) oder weit weg: schneller vergessen
+    if (this.unseen > (farAway || hidden ? 4 : 8)) this.heat = Math.max(0, this.heat - dt * (farAway ? 2 : 1) * (hidden ? 2.5 : 1));
   }
 }

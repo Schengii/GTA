@@ -1,6 +1,6 @@
 import * as THREE from 'three';
 import { ChunkManager } from './world/chunkManager';
-import { BLOCK, ROAD, groundHeight, decksIn, CHUNK_SIZE } from './world/city';
+import { BLOCK, ROAD, groundHeight, decksIn, deckNear, CHUNK_SIZE } from './world/city';
 import { DEFAULT_SETTINGS, SETTINGS_KEY, changeSetting, parseSettings, settingRows, type Settings } from './ui/settings';
 import { Vehicle, VEHICLE_SPECS, type VehicleSpec, collideVehicles, impactDamage, roadConditions } from './vehicles/vehicle';
 import { createHuman, randomLook } from './npc/human';
@@ -1431,14 +1431,14 @@ function updateHeld() {
 
 /** Trefferkörper sichtbar machen (F4): Fahrzeug-Quader, Zylinder für Figuren und Hindernisse, Gebäudekästen. */
 // Polizisten schießen echte Geschosse: Streuung wächst mit der Entfernung, wer in Bewegung ist, wird seltener getroffen
-police.onOfficerFire.push((x, z, tx, tz) => {
+police.onOfficerFire.push((x, z, tx, tz, army) => {
   sfx.shot();
   particles.flash(x, 1.4, z);
   const ty = driving ? 0.9 : player.position.y + (isCrouched() ? 0.8 : 1.15);
   const dist = Math.hypot(tx - x, tz - z);
   const spread = 0.025 + dist * 0.0016, rnd = () => (Math.random() - 0.5) * 2 * spread * dist;
   const a = aimAt(x, 1.35, z, tx + rnd(), ty + rnd() * 0.6, tz + rnd());
-  if (a) bullets.fire(x, 1.35, z, a.dx, a.dy, a.dz, 70, OFFICER_DAMAGE, 'enemy');
+  if (a) bullets.fire(x, 1.35, z, a.dx, a.dy, a.dz, army ? 90 : 70, OFFICER_DAMAGE * (army ? 2 : 1), 'enemy'); // Soldaten: Sturmgewehr, schneller und härter
 });
 police.onHeliFire.push((x, y, z, tx, tz, army) => {
   sfx.shot();
@@ -1758,9 +1758,13 @@ function updateGameplay(dt: number) {
   bridgeWalkers.update(dt, px, pz);
   police.playerCar = driving;
   police.lethal = wanted.lethal;
+  { // Versteckt: im Tunnel, im Parkhaus oder im Gebäude sieht der Hubschrauber den Spieler nicht
+    const tf = tunnelFloorAt(driving ? driving.x : px, driving ? driving.z : pz);
+    police.playerHidden = !!interior || (tf !== null && Math.abs(player.position.y - tf) < 6) || deckNear(driving ? driving.x : px, driving ? driving.z : pz);
+  }
   police.update(dt, wanted.stars, driving ? driving.x : px, driving ? driving.z : pz, driving ? driving.speed : 0, city, driving && driving.speed > 6 ? { x: driving.vx, z: driving.vz } : undefined);
   // Fahndung: gesehen wird man nur mit freier Sichtlinie (Häuser verdecken), der Hubschrauber sieht von oben
-  wanted.update(dt, police.sees(px, pz, 70, police.copLos!) || (police.heliLit && police.heliDistance(px, pz) < 150), police.nearest(px, pz) > 120 && police.heliDistance(px, pz) > 160);
+  wanted.update(dt, police.sees(px, pz, 70, police.copLos!) || (police.heliLit && police.heliDistance(px, pz) < 150), police.nearest(px, pz) > 120 && police.heliDistance(px, pz) > 160, police.playerHidden);
   updateVehicleDamage(dt);
   if (stats.dead) triggerDeath('GESTORBEN', 0.05);
 

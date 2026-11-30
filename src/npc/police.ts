@@ -206,12 +206,14 @@ export class PoliceManager {
   readonly cops: Cop[] = [];
   readonly officers: Officer[] = [];
   /** Schuss eines Polizisten: Mündungsposition und Zielpunkt (der Spieler); das Geschoss erzeugt main.ts. */
-  onOfficerFire: Array<(x: number, z: number, tx: number, tz: number) => void> = [];
+  onOfficerFire: Array<(x: number, z: number, tx: number, tz: number, army?: boolean) => void> = [];
   private spawnTimer = 0;
   private flash = 0;
   private stars = 0;
   /** Der Suchscheinwerfer leuchtet gerade (4-5 Sterne, Hubschrauber nah und mit freier Sicht auf den Spieler). */
   heliLit = false;
+  /** Der Spieler ist unter Dach versteckt (Tunnel, Parkhaus, Gebäude): der Hubschrauber verliert ihn (setzt main.ts). */
+  playerHidden = false;
   /** Sichtlinie (Welt) von A nach B; setzt main.ts. Ohne Funktion gilt freie Sicht. */
   heliSight: ((ax: number, ay: number, az: number, bx: number, by: number, bz: number) => boolean) | null = null;
   /** Sekunden, die der Spieler festgesetzt ist. */
@@ -254,7 +256,7 @@ export class PoliceManager {
   onMilitary: Array<() => void> = [];
   private milT = 0;
   private milSpawnT = 0;
-  private forceKind: 'tank' | null = null;
+  private forceKind: 'tank' | 'armored' | null = null;
   private idleTimer = 0;
   private px = 0;
   private pz = 0;
@@ -460,8 +462,8 @@ export class PoliceManager {
       }
       if ((o.punchT ?? 0) > 0) { o.punchT = Math.max(0, (o.punchT ?? 0) - dt * 3); o.human.punch(1 - (o.punchT ?? 0), 0); }
       if (mode === 'armed' && dist < OFFICER_RANGE && dist >= OFFICER_PUNCH_RANGE && o.shootCd <= 0) {
-        o.shootCd = 2 + Math.random() * 1.2;
-        this.onOfficerFire.forEach((f) => f(o.x, o.z, tx, tz));
+        o.shootCd = (o.army ? 1.0 : 2) + Math.random() * (o.army ? 0.7 : 1.2);
+        this.onOfficerFire.forEach((f) => f(o.x, o.z, tx, tz, !!o.army));
       }
       if (dist < 3 && targetSpeed < 3.5) arresting = true;
     }
@@ -566,7 +568,7 @@ export class PoliceManager {
     const spec = kind === 'tank' ? TANK_SPEC : kind === 'armored' ? ARMORED_SPEC : POLICE_SPEC;
     const parked = kind === 'car' && !inCity ? null : this.takeIdle(this.px, this.pz, kind);
     const cop = parked ? this.makeCopCar(parked.x, parked.z, parked.heading, spec, parked) : this.makeCopCar(x, z, heading, spec);
-    cop.military = this.forceKind === 'tank';
+    cop.military = this.forceKind !== null;
     this.cops.push(cop);
   }
 
@@ -576,12 +578,13 @@ export class PoliceManager {
     const across = s.road === 'z' ? { x: 1, z: 0 } : { x: 0, z: 1 }; // quer zur Straße
     const heading = Math.atan2(across.x, across.z);
     const gap: 1 | -1 = Math.random() < 0.5 ? 1 : -1; // Lücke auf einer Seite: dort kommt man langsam vorbei
+    const mil = this.stars >= 4; // Militärsperre: gepanzerte Wagen, Soldaten
     for (const k of [-gap * 4.7, -gap * 0.2]) {
-      const c = this.makeCopCar(s.x + across.x * k, s.z + across.z * k, heading);
+      const c = this.makeCopCar(s.x + across.x * k, s.z + across.z * k, heading, mil ? ARMORED_SPEC : POLICE_SPEC);
       cars.push(c);
     }
     for (const k of [-gap * 2.4, -gap * 6]) { // zwei Polizisten hinter der Sperre (vom Spieler aus gesehen), nie in der Lücke
-      officers.push(this.spawnOfficerAt(s.x + across.x * k + s.dx * 5, s.z + across.z * k + s.dz * 5, true));
+      officers.push(this.spawnOfficerAt(s.x + across.x * k + s.dx * 5, s.z + across.z * k + s.dz * 5, true, mil));
     }
     const strip = Math.random() < 0.6;
     const decor = buildRoadblockDecor({ ...s, gap, strip });
@@ -687,15 +690,16 @@ export class PoliceManager {
     this.updateBlocksAndHeli(dt, stars, tx, tz, dir, ax, az);
     const officerArrest = this.updateOfficers(dt, stars, tx, tz, targetSpeed, world);
     const want = copsForStars(stars);
-    if (stars >= 5) { // Das Militär schickt Panzer aus der Basis: nah dran sofort, sonst nach der Anfahrtszeit
+    if (stars >= 4) { // Das Militär unterstützt die Polizei: ab 4 Sternen gepanzerte SUVs mit Infanterie, ab 5 Sternen Panzer; nah dran sofort, sonst nach der Anfahrtszeit
+      const milKind: 'tank' | 'armored' = stars >= 5 ? 'tank' : 'armored';
       this.milT += dt; this.milSpawnT -= dt;
       const dBase = Math.hypot(tx - BASE_CENTER.x, tz - BASE_CENTER.z);
-      const near = this.idle.some((e) => e.kind === 'tank' && Math.hypot(e.v.x - tx, e.v.z - tz) < 700);
+      const near = this.idle.some((e) => e.kind === milKind && Math.hypot(e.v.x - tx, e.v.z - tz) < 700);
       const delay = near ? 3 : Math.min(120, Math.max(10, dBase / 22));
       const mil = this.cops.filter((c) => c.military && !c.vehicle.wrecked).length;
-      if (dBase < 4000 && this.milT > delay && this.milSpawnT <= 0 && mil < 3 && (!this.engaged || this.lostT < 6)) {
+      if (dBase < 4000 && this.milT > delay && this.milSpawnT <= 0 && mil < (stars >= 5 ? 3 : 2) && (!this.engaged || this.lostT < 6)) {
         const before = this.cops.length;
-        this.forceKind = 'tank';
+        this.forceKind = milKind;
         this.spawn(tx, tz);
         this.forceKind = null;
         if (this.cops.length > before) {
@@ -878,7 +882,7 @@ export class PoliceManager {
     if (h) {
       if (!want) h.leaving = true;
       const gy = groundHeight(tx, tz);
-      this.heliLit = stars >= 4 && !h.leaving && h.distTo(tx, tz) < 260 && (this.heliSight ? this.heliSight(h.x, h.y - 1.4, h.z, tx, gy + 1.5, tz) : true);
+      this.heliLit = !this.playerHidden && stars >= 4 && !h.leaving && h.distTo(tx, tz) < 260 && (this.heliSight ? this.heliSight(h.x, h.y - 1.4, h.z, tx, gy + 1.5, tz) : true);
       h.update(dt, ax, az, groundHeight(ax, az), phase, this.heliLit); // ohne Sicht kreist er über dem letzten bekannten Ort
       if (stars >= 5 && !h.leaving && this.heliLit && h.distTo(tx, tz) < HELI_FIRE_RANGE) {
         h.fireCd -= dt;

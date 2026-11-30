@@ -51,3 +51,20 @@ describe('Streifenwagen im Verkehr', () => {
     expect(police.isPatrol(v)).toBe(false);
   });
 });
+
+import { BASE_CENTER } from '../world/military';
+describe('Militär ab 4 Sternen', () => {
+  it('schickt bei 4 Sternen einen gepanzerten Wagen mit Infanterie, bei 5 einen Panzer', () => {
+    for (const [stars, kind] of [[4, 'armored'], [5, 'tank']] as const) {
+      const police = new PoliceManager(new THREE.Scene(), []);
+      let mil = false;
+      police.onMilitary.push(() => { mil = true; });
+      for (let t = 0; t < 120 && !mil; t += 0.25) police.update(0.25, stars, BASE_CENTER.x + 400, BASE_CENTER.z, 0, null);
+      expect(mil).toBe(true);
+      const c = police.cops.find((q) => q.military);
+      expect(c).toBeDefined();
+      expect(kind === 'tank' ? c!.vehicle.spec.kind === 'tank' : c!.vehicle.spec.style === 'armored').toBe(true);
+      expect(police.officers.some((o) => o.army)).toBe(true);
+    }
+  });
+});
