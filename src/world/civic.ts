@@ -274,6 +274,8 @@ export function addPrison(data: ChunkData, cx: number, cz: number, block: number
   const sw = (half * 2 - gap) / 2;
   data.buildings.push({ x: cx - gap / 2 - sw / 2, z: cz + half, w: sw, d: t, h: 4, color: wall }); // Süd mit Tor
   data.buildings.push({ x: cx + gap / 2 + sw / 2, z: cz + half, w: sw, d: t, h: 4, color: wall });
+  // Die Mauer ist als Gebäude nur Kollision; sichtbar wird eine glatte, minimal größere Hülle (der Fassadenshader würde sonst Schaufenster aufmalen)
+  for (const w of data.buildings.slice(-5)) P(c, w.x, H, w.z, w.w + 0.12, w.h + 0.05, w.d + 0.12, wall);
   for (const [sx, sz] of [[-1, -1], [1, -1], [-1, 1], [1, 1]]) {
     data.buildings.push({ x: cx + sx * half, z: cz + sz * half, w: 3.4, d: 3.4, h: 11, color: 0x6e7378 });
     T(c, cx + sx * half, H + 11, cz + sz * half, 4.4, 0.8, 4.4, 0x3a3e44);
