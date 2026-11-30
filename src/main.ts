@@ -50,6 +50,9 @@ import { FLYABLES } from './world/airport';
 import { airportY } from './world/terrain';
 import { HELI_DAMAGE } from './npc/helicopter';
 import { Clouds, HORIZON_COLOR, createSky, createStars } from './render/sky';
+import { angleDelta } from './util/angle';
+import { drawHitboxes } from './combat/hitboxView';
+import { travelSpots } from './world/travelSpots';
 import { atmosphereAt, formatClock, nightUniform, sunDirection } from './render/daynight';
 
 // Start mitten auf einer Kreuzung
@@ -527,9 +530,6 @@ function updateRiding(dt: number, bus: Vehicle) {
   }
 }
 
-function angleDelta(from: number, to: number) {
-  return Math.atan2(Math.sin(to - from), Math.cos(to - from));
-}
 
 /** Zielen: G halten (nur zu Fuß, nicht im Laden). */
 const aiming = () => !driving && !flying && !interior && keys.has('KeyG');
@@ -1278,30 +1278,6 @@ function updateHeld() {
 }
 
 /** Trefferkörper sichtbar machen (F4): Fahrzeug-Quader, Zylinder für Figuren und Hindernisse, Gebäudekästen. */
-function drawHitboxes() {
-  const px = player.position.x, pz = player.position.z;
-  hitDebug.begin();
-  for (const v of vehicles) {
-    if (Math.hypot(v.x - px, v.z - pz) > 90) continue;
-    const col = police.isCop(v) ? 0xff4040 : owned.some((o) => o.v === v) ? 0x4cff8a : 0x4aa3ff;
-    hitDebug.box(v.x, v.z, v.heading, v.spec.width / 2, v.spec.length / 2, 0.25, vehicleTop(v.spec), col);
-  }
-  for (const p of pedestrians.peds) {
-    if (p.state !== 'walk' || Math.hypot(p.x - px, p.z - pz) > 70) continue;
-    const g = groundHeight(p.x, p.z);
-    hitDebug.cylinder(p.x, p.z, HUMAN.radius, g, g + HUMAN.height, 0xffe14d, g + HUMAN.headY);
-  }
-  for (const o of police.officers) {
-    if (o.state !== 'run') continue;
-    const g = groundHeight(o.x, o.z);
-    hitDebug.cylinder(o.x, o.z, HUMAN.radius, g, g + HUMAN.height, 0xff4040, g + HUMAN.headY);
-  }
-  if (!driving && !interior) hitDebug.cylinder(px, pz, HUMAN.radius, player.position.y, player.position.y + HUMAN.height, 0x3fe0ff, player.position.y + HUMAN.headY);
-  for (const o of city.collidersNear(px, pz, 45)) hitDebug.cylinder(o.x, o.z, o.r, 0.25, 0.25 + o.h, 0xff9f1a);
-  for (const b of city.boxesNear(px, pz, 35)) hitDebug.aabb(b.x, b.z, b.w / 2, b.d / 2, 0.25, 0.25 + b.h, 0x8f9aa8);
-  hitDebug.end();
-}
-
 // Polizisten schießen echte Geschosse: Streuung wächst mit der Entfernung, wer in Bewegung ist, wird seltener getroffen
 police.onOfficerFire.push((x, z, tx, tz) => {
   sfx.shot();
@@ -1591,7 +1567,7 @@ function updateGameplay(dt: number) {
   bullets.update(dt, traceBullet, onBulletHit);
   hitmarkT = Math.max(0, hitmarkT - dt); if (hitmarkT <= 0) hitmarkEl.style.opacity = '0';
   hurtT = Math.max(0, hurtT - dt); if (hurtT <= 0) hurtEl.style.opacity = '0';
-  if (hitDebug.visible) drawHitboxes();
+  if (hitDebug.visible) drawHitboxes(hitDebug, { vehicles, peds: pedestrians.peds, police, owned, city, player, driving, interior: !!interior });
   // Effekte: Aufprall, Reifenqualm
   if (driving) {
     crashCd -= dt;
@@ -1823,22 +1799,6 @@ const bigMap = new BigMap([
   { color: '#b06bff', label: 'Auftrag' }, { color: '#ffd21f', label: 'Mission' }, { color: '#ff9f1a', label: 'Taxi' }, { color: '#4cff8a', label: 'Deine Fahrzeuge', key: 'owned' }, { color: '#ffffff', label: 'Markierung' },
 ]);
 bigMap.onPick = (x, z) => { waypoint = waypoint && Math.hypot(waypoint.x - x, waypoint.z - z) < bigMap.range * 0.05 ? null : { x, z }; };
-/** Schnellreise-Ziele (Pausenmenü): Stadt, Strand, Wüste, Hügel, Brücke, Tunnel, Pier. */
-function TRAVEL_SPOTS() {
-  let beachZ = 1400;
-  for (let z = 900; z < 3000; z += 8) if (terrainHeight(ROAD_OFFSET, z) < 0.2) { beachZ = z - 40; break; }
-  const zr = ROAD_OFFSET - 8 * WILD_ROAD_SPACING, br = bridgeNear(zr, 0.1);
-  return [
-    { name: 'Stadtmitte', x: START_X, z: START_Z, heading: 0 },
-    ...home.properties.map((id) => { const d = propertyPos(id).door; return { name: PROPERTIES[id].name, x: d.x + 1.8, z: d.z, heading: Math.PI / 2 }; }),
-    { name: 'Strand', x: ROAD_OFFSET + 12, z: beachZ, heading: 0 },
-    { name: 'Pier', x: PIER_X, z: PIER_Z - 14, heading: 0 },
-    { name: 'Wüste', x: 2700, z: ROAD_OFFSET + 6, heading: Math.PI / 2 },
-    { name: 'Hügelland', x: -2400, z: ROAD_OFFSET + 6, heading: -Math.PI / 2 },
-    { name: 'Brücke über den Fluss', x: (br ? br.xc : riverCenter(zr)) - 60, z: zr + 3, heading: Math.PI / 2 },
-    { name: 'Tunnel', x: TUNNEL_X + 3, z: TUNNEL_Z + 135, heading: Math.PI },
-  ];
-}
 
 function showSettingsMenu() { menus.showSettings(settingRows(settings), () => menus.showPause()); }
 
@@ -1852,9 +1812,9 @@ const menus = new Menus({
   onMainMenu: () => { saveGame(); saveEnabled = false; setState('menu'); },
   onSettings: () => showSettingsMenu(),
   onSetting: (key, dir) => { settings = changeSetting(settings, key as keyof Settings, dir); applySettings(); showSettingsMenu(); },
-  onTravel: () => menus.showTravel(TRAVEL_SPOTS().map((t) => t.name), () => menus.showPause()),
+  onTravel: () => menus.showTravel(travelSpots(home.properties, START_X, START_Z).map((t) => t.name), () => menus.showPause()),
   onTravelTo: (i) => {
-    const t = TRAVEL_SPOTS()[i];
+    const t = travelSpots(home.properties, START_X, START_Z)[i];
     if (!t || state !== 'paused') return;
     if (interior) leaveShop();
     driving = null; riding = null;
