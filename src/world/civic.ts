@@ -318,17 +318,24 @@ export function addOverpass(data: ChunkData, cx: number, cz: number, axis: 'z' |
     if (!inside(px, pz)) return;
     if (axis === 'z') P(c, px, y, pz, w, h, along, color); else P(c, px, y, pz, along, h, w, color);
   };
-  for (let s0 = -reach; s0 < reach; s0 += step) {
-    const s = s0 + step / 2, h = profileAt(s);
+  // Abschnitte: Rampen in feinen Stufen (glatterer Anstieg), flaches Mittelstück in 2-m-Stücken
+  const segs: { s0: number; len: number }[] = [];
+  const cut = (a: number, b: number, n: number) => { for (let k = 0; k < n; k++) segs.push({ s0: a + ((b - a) * k) / n, len: (b - a) / n }); };
+  cut(-reach, -OP.flat, Math.ceil((reach - OP.flat) / 0.7)); cut(-OP.flat, OP.flat, Math.round((OP.flat * 2) / step)); cut(OP.flat, reach, Math.ceil((reach - OP.flat) / 0.7));
+  let sinceMark = 0, sinceCol = 0;
+  for (const sg of segs) {
+    const s = sg.s0 + sg.len / 2, h = profileAt(s), L = sg.len + 0.02;
     if (h < 0) continue;
     const flat = Math.abs(s) <= OP.flat;
-    if (flat) place(s, 0, h - 0.8, step + 0.02, OP.half * 2, 0.8, 0x8d8c86); // Brückenplatte
-    else place(s, 0, 0, step + 0.02, OP.half * 2, Math.max(0.05, h), 0x8d8c86); // massive Rampe
-    place(s, 0, h, step + 0.02, 11.2, 0.05, 0x3a3c41); // Fahrbahn
-    place(s, -OP.half + 1.65, h, step + 0.02, 2.2, 0.1, 0xb9b6ac); place(s, OP.half - 1.65, h, step + 0.02, 2.2, 0.1, 0xb9b6ac); // Gehwege
-    place(s, -OP.half + 0.15, h, step + 0.02, 0.3, 0.9, 0x9c9a94); place(s, OP.half - 0.15, h, step + 0.02, 0.3, 0.9, 0x9c9a94); // Brüstung
-    if (Math.abs(Math.round(s / step)) % 3 === 0) {
-      place(s, 0, h + 0.05, 1.4, 0.18, 0.02, 0xf2f2ee); // Mittellinie
+    if (flat) place(s, 0, h - 0.8, L, OP.half * 2, 0.8, 0x8d8c86); // Brückenplatte
+    else place(s, 0, 0, L, OP.half * 2, Math.max(0.05, h), 0x8d8c86); // massive Rampe
+    place(s, 0, h, L, 11.2, 0.05, 0x3a3c41); // Fahrbahn
+    place(s, -OP.half + 1.65, h, L, 2.2, 0.1, 0xb9b6ac); place(s, OP.half - 1.65, h, L, 2.2, 0.1, 0xb9b6ac); // Gehwege
+    place(s, -OP.half + 0.15, h, L, 0.3, 0.9, 0x9c9a94); place(s, OP.half - 0.15, h, L, 0.3, 0.9, 0x9c9a94); // Brüstung
+    sinceMark += sg.len; sinceCol += sg.len;
+    if (sinceMark >= 6) { sinceMark = 0; place(s, 0, h + 0.05, 1.4, 0.18, 0.02, 0xf2f2ee); } // Mittellinie
+    if (sinceCol >= 2) {
+      sinceCol = 0;
       for (const sd of [-1, 1]) { // Kollision der Brüstung
         const o = axis === 'z' ? { x: cx + sd * (OP.half - 0.15), z: cz + s } : { x: cx + s, z: cz + sd * (OP.half - 0.15) };
         if (inside(o.x, o.z)) data.colliders.push({ x: o.x, z: o.z, r: 0.9, h: 1.0, y: h });
