@@ -207,3 +207,36 @@ describe('Hindernisraster', () => {
     expect(Math.hypot(o.x + 0.1 + push!.x - o.x, o.z + push!.z - o.z)).toBeGreaterThanOrEqual(o.r + 0.6 - 0.05);
   });
 });
+
+import { Vehicle, VEHICLE_SPECS } from '../vehicles/vehicle';
+describe('Polizei: überfahren, stehlen, zurückparken', () => {
+  it('ein schnelles Auto überfährt einen Polizisten', () => {
+    const car = new Vehicle(VEHICLE_SPECS.sedan, 0, 0, 0);
+    car.vx = 0; car.vz = 14; // heading 0 = +z
+    const police = new PoliceManager(new THREE.Scene(), [car]);
+    const o = (police as unknown as { spawnOfficerAt(x: number, z: number, post: boolean): { hp: number; state: string } }).spawnOfficerAt(0, 1, true);
+    let killed: boolean | null = null;
+    police.onRunOver.push((_o, _v, k) => { killed = k; });
+    police.update(0.05, 1, 100, 100, 0, null);
+    expect(killed).toBe(true);
+    expect(o.state).toBe('down');
+  });
+
+  it('ein stehendes Auto verletzt niemanden', () => {
+    const car = new Vehicle(VEHICLE_SPECS.sedan, 0, 0, 0);
+    const police = new PoliceManager(new THREE.Scene(), [car]);
+    const o = (police as unknown as { spawnOfficerAt(x: number, z: number, post: boolean): { state: string } }).spawnOfficerAt(0, 1, true);
+    police.update(0.05, 1, 100, 100, 0, null);
+    expect(o.state).toBe('run');
+  });
+
+  it('geparkter Wachen-Streifenwagen lässt sich stehlen', () => {
+    const car = new Vehicle(VEHICLE_SPECS.sedan, 0, 0, 0);
+    car.disposable = true;
+    const police = new PoliceManager(new THREE.Scene(), [car]);
+    police.idle.push({ v: car, key: 'x', kind: 'car' });
+    expect(police.release(car)).toBe(true);
+    expect(police.idle.length).toBe(0);
+    expect(car.disposable).toBe(false);
+  });
+});

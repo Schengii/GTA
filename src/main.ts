@@ -1364,6 +1364,12 @@ police.onTankFire.push((x, y, z, tx, tz) => {
   bullets.fire(x, y, z, lx - x, 0.4 - y, lz - z, 48, 0, 'enemy', t + 0.05);
   shells.push({ t, x: lx, z: lz });
 });
+police.onRunOver.push((o, v, killed) => {
+  if (v !== driving) return;
+  wanted.crime(killed ? 2 : 1);
+  sfx.crash(6);
+  if (killed) { stats.earn(50); onKill('cop', o.x, o.z); }
+});
 police.onOfficerMelee.push((dmg) => { if (!driving && !interior) { stats.damage(dmg, 0.3); hurtEl.style.opacity = '1'; hurtT = 0.3; sfx.crash(4); } });
 police.onBusted.push(() => triggerDeath('FESTGENOMMEN', 0.1));
 

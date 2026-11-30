@@ -72,6 +72,9 @@ interface Cop {
   busted: number;
   /** Ausweichseite im Gelände (±1, 0 = noch keine) */
   side: number;
+  homeT?: number;
+  /** Rückfahrt zur Wache nach der Fahndung: Stellplatz und Wachenschlüssel */
+  home?: { x: number; z: number; heading: number; key: string } | null;
 }
 
 export interface Officer { /** Wachsoldat der Basis (patrouilliert, greift Eindringlinge an) */ soldier?: boolean; /** Soldat der Verstärkung bei 5 Sternen */ army?: boolean; wp?: number; human: Human; hp: number; stun?: number; meleeCd?: number; punchT?: number; x: number; z: number; state: 'run' | 'down'; downT: number; shootCd: number; side: number; node: [number, number]; /** Posten an einer Straßensperre: bleibt stehen, bis der Spieler nah kommt */ post?: boolean }
@@ -235,6 +238,8 @@ export class PoliceManager {
   /** Panzergranate abgefeuert (Mündung x, y, z, Ziel). */
   onTankFire: Array<(x: number, y: number, z: number, tx: number, tz: number) => void> = [];
   /** Polizist schlägt den Spieler (Schaden). */
+  /** Polizist von einem Fahrzeug erfasst (killed = tot). */
+  onRunOver: Array<(o: Officer, v: Vehicle, killed: boolean) => void> = [];
   onOfficerMelee: Array<(dmg: number) => void> = [];
 
   /** Polizeiwachen im Umkreis (setzt main.ts). An ihnen parken Streifenwagen, die bei Fahndung als Erste ausrücken. */
@@ -385,6 +390,21 @@ export class PoliceManager {
           if (o.downT > (o.stun ?? 2)) { o.state = 'run'; o.human.fall(0); }
         } else if (o.downT > 6) { if (o.soldier) this.soldierCool = 25; this.scene.remove(g); this.officers.splice(i, 1); }
         continue;
+      }
+      if (o.state === 'run') { // überfahren
+        for (const v of this.vehicles) {
+          if (Math.abs(v.speed) < 3 || v.wrecked || this.isCop(v) || Math.abs(v.group.position.y - g.position.y) > 2.2) continue;
+          const vx = o.x - v.x, vz = o.z - v.z;
+          if (Math.abs(vx) > 6 || Math.abs(vz) > 6) continue;
+          const sn = Math.sin(v.heading), cs = Math.cos(v.heading);
+          const lx = vx * -cs + vz * sn, lz = vx * sn + vz * cs;
+          if (Math.abs(lx) < v.spec.width / 2 + 0.3 && Math.abs(lz) < v.spec.length / 2 + 0.3) {
+            const res = this.damageOfficer(o, Math.abs(v.speed) * 5, { stun: 2.5 });
+            this.onRunOver.forEach((f) => f(o, v, res === 'killed'));
+            break;
+          }
+        }
+        if ((o.state as string) === 'down') continue;
       }
       if (o.soldier) {
         if (this.updateSoldier(o, dt, tx, tz, world)) { this.trespassT -= dt; if (this.trespassT <= 0) { this.trespassT = 2; this.onTrespass.forEach((f) => f()); } }
@@ -562,6 +582,8 @@ export class PoliceManager {
 
   /** Streifenwagen gehört dem Spieler (gestohlen): nicht mehr von der Polizei gesteuert, Lichter aus. */
   release(v: Vehicle) {
+    const k = this.idle.findIndex((e) => e.v === v);
+    if (k >= 0) { this.idle.splice(k, 1); v.aiControlled = false; v.disposable = false; return true; } // geparkter Wagen an der Wache
     const i = this.cops.findIndex((c) => c.vehicle === v);
     if (i < 0) return false;
     const c = this.cops[i];
@@ -577,6 +599,29 @@ export class PoliceManager {
     const k = this.vehicles.indexOf(c.vehicle);
     if (k >= 0) this.vehicles.splice(k, 1);
     this.cops.splice(i, 1);
+  }
+
+  /** Nächste Wache mit freiem Stellplatz (bis 500 m) als Rückfahrziel eines Streifenwagens ohne Fahndung. */
+  private pickHome(v: Vehicle): Cop['home'] {
+    if (!this.stationsNear || v.spec !== POLICE_SPEC) return null;
+    const sts = this.stationsNear(v.x, v.z, 500).sort((a, b) => Math.hypot(a.x - v.x, a.z - v.z) - Math.hypot(b.x - v.x, b.z - v.z));
+    for (const st of sts) {
+      const key = `${Math.round(st.x)},${Math.round(st.z)}`, have = this.idle.filter((e) => e.key === key).length + this.cops.filter((c) => c.home?.key === key).length;
+      if (have >= (st.big ? 4 : 2)) continue;
+      const spot = freeParkingSpot(st.x + have * 6.5, st.z, (x, z) => !this.vehicles.some((w) => w !== v && Math.hypot(w.x - x, w.z - z) < 4.5));
+      if (spot) return { x: spot.x, z: spot.z, heading: spot.heading, key };
+    }
+    return null;
+  }
+
+  /** Streifenwagen steht an der Wache: Lichter und Leuchtflecken weg, als geparkter Wagen führen (stehlbar). */
+  private parkCop(i: number, c: Cop) {
+    const v = c.vehicle;
+    setBeacon(c, 0);
+    c.glowR?.removeFromParent(); c.glowB?.removeFromParent();
+    v.aiControlled = false; v.disposable = true;
+    this.cops.splice(i, 1);
+    this.idle.push({ v, key: c.home!.key, kind: 'car' });
   }
 
   /** `target`: Position des Spielers, `targetSpeed`: dessen Tempo (Auto oder zu Fuß). */
@@ -631,7 +676,7 @@ export class PoliceManager {
       const dx = tx - v.x, dz = tz - v.z;
       const dist = Math.hypot(dx, dz);
       // Überzählige oder weit entfernte Wagen abziehen
-      if ((stars === 0 && dist > 120) || dist > 320 || (this.cops.length > want && dist > 160)) { this.remove(i); continue; }
+      if ((stars === 0 && dist > 120 && !c.home) || dist > 320 || (this.cops.length > want && dist > 160)) { this.remove(i); continue; }
 
       const red = Math.sin(this.flash * 14 + i) > 0;
       setBeacon(c, stars > 0 ? (red ? 1 : 2) : 0);
@@ -685,8 +730,23 @@ export class PoliceManager {
         }
         if (dist < 14 && targetSpeed < 3.5) arresting = true;
       } else {
-        throttle = 0.5; // ohne Fahndung langsam weiterrollen und verschwinden
-        steer = 0;
+        if (c.home === undefined) c.home = this.pickHome(v);
+        if (c.home) { // zurück zur Wache und dort parken
+          const h = c.home, hd = Math.hypot(h.x - v.x, h.z - v.z);
+          let want = copHeading(v.x, v.z, h.x, h.z);
+          if (world && v.speed > 2.5 && hd > 12 && inCityAt(v.x, v.z)) {
+            const look = Math.max(6, Math.min(22, v.speed * 0.9));
+            const r = pickHeading((bx, bz) => !!world.pushOutCircle(bx, bz, 1.5), v.x, v.z, want, c.side, [look * 0.3, look * 0.6, look]);
+            c.side = r.angle === want ? 0 : r.side; want = r.angle;
+          }
+          steer = THREE.MathUtils.clamp(angleDelta(v.heading, want) * 2.2, -1, 1);
+          throttle = hd > 30 ? 0.7 : hd > 10 ? 0.35 : 0;
+          c.homeT = (c.homeT ?? 0) + dt;
+          if (hd < 10 && v.speed < 1.2 || c.homeT > 150) { this.parkCop(i, c); continue; }
+        } else {
+          throttle = 0.5; // keine Wache in der Nähe: langsam weiterrollen und verschwinden
+          steer = 0;
+        }
       }
       if (v.spec.kind === 'tank' && v.turret) { // Turm folgt dem Ziel, bei 5 Sternen Granaten aus 14-95 m mit freier Sicht
         const aim = angleDelta(v.turret.rotation.y, Math.atan2(dx, dz) - v.heading);
