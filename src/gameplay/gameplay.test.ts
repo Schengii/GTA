@@ -219,7 +219,7 @@ describe('Polizisten zu Fuß', () => {
   });
 });
 
-import { pickHeading } from '../npc/police';
+import { nearCars, pickHeading } from '../npc/police';
 describe('Hindernisumgehung', () => {
   it('geradeaus, wenn frei', () => {
     expect(pickHeading(() => false, 0, 0, 1, 0)).toEqual({ angle: 1, side: 0 });
@@ -231,6 +231,19 @@ describe('Hindernisumgehung', () => {
     expect(r.angle).not.toBe(0);
     const r2 = pickHeading(wall, 0, 0, 0, r.side);
     expect(Math.sign(r2.angle)).toBe(Math.sign(r.angle));
+  });
+  it('weiter vorausschauende Prüfpunkte erkennen ein fernes Hindernis (Sperre)', () => {
+    const wall = (x: number, z: number) => Math.abs(z - 20) < 2 && Math.abs(x) < 8; // Hindernis erst 20 m voraus
+    expect(pickHeading(wall, 0, 0, 0, 0).angle).toBe(0); // kurze Prüfpunkte sehen es nicht
+    const r = pickHeading(wall, 0, 0, 0, 0, [6, 12, 20]);
+    expect(r.angle).not.toBe(0);
+    expect(Math.abs(r.angle)).toBeLessThan(Math.PI / 2);
+  });
+  it('nearCars: Abstand zu Sperrwagen, der eigene Wagen zählt nicht', () => {
+    const a = { x: 10, z: 0 }, b = { x: 0, z: 0 };
+    expect(nearCars(9, 1, [a, b], 3.4)).toBe(true);
+    expect(nearCars(30, 0, [a, b], 3.4)).toBe(false);
+    expect(nearCars(10, 0.5, [a], 3.4, a)).toBe(false);
   });
 });
 

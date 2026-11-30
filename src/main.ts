@@ -216,6 +216,10 @@ function updateFlying(dt: number, a: Aircraft) {
     }
     if (crashed) a.crashed = true;
   }
+  if (!crashed) { // Zusammenstoß mit Verkehrsmaschine oder Hubschrauber: beide verunglücken
+    const at = airTraffic.hit(a.x, a.y + 1, a.z, a.kind === 'plane' ? 5 : 3, true);
+    if (at) { explodeGrenade(at.x, at.y, at.z); a.crashed = true; crashed = true; }
+  }
   player.position.set(a.x, a.y, a.z);
   player.rotation.y = a.heading;
   vy = 0;
@@ -330,6 +334,7 @@ const dialogWho = document.getElementById('dialogWho')!;
 const dialogText = document.getElementById('dialogText')!;
 const radioEl = document.getElementById('radio')!;
 let crashCd = 0;
+let airHitCd = 0;
 const radio = new Radio();
 const sfx = new Sfx();
 /** Einstellungen aus dem Pausenmenü (Lautstärke, Schatten). */
@@ -1604,6 +1609,11 @@ function updateGameplay(dt: number) {
   particles.update(dt);
 
   airTraffic.update(dt, px, pz);
+  airHitCd = Math.max(0, airHitCd - dt);
+  if (airHitCd <= 0 && airTraffic.count > 0) { // rollendes Flugzeug erfasst Fußgänger und Fahrzeuge auf der Piste
+    if (!driving && !flying && !interior && !riding && airTraffic.groundHazard(px, pz, 1.2)) { stats.damage(70, 0.3); hurtEl.style.opacity = '1'; hurtT = 0.3; sfx.crash(6); banner('VOM FLUGZEUG ERFASST'); airHitCd = 1.5; }
+    for (const v of vehicles) if (!v.wrecked && airTraffic.groundHazard(v.x, v.z, v.spec.length / 2)) { if (v.damage(120)) explode(v); sfx.crash(6); airHitCd = 1.5; }
+  }
   bridgeWalkers.update(dt, px, pz);
   police.playerCar = driving;
   police.update(dt, wanted.stars, driving ? driving.x : px, driving ? driving.z : pz, driving ? driving.speed : 0, city, driving && driving.speed > 6 ? { x: driving.vx, z: driving.vz } : undefined);

@@ -33,11 +33,14 @@ class Plane {
   /** Sekunden bis zum (Neu-)Start. */
   idle: number;
 
-  constructor(color: number, jet: boolean, s: number, delay: number) {
+  constructor(color: number, jet: boolean, readonly s: number, delay: number) {
     this.group = buildPlane(color, jet, s);
     this.group.visible = false;
     this.idle = delay;
   }
+
+  /** Maschine zerstört: verschwindet und startet nach einer Pause neu. */
+  destroy() { this.group.visible = false; this.idle = 60; this.speed = 0; }
 
   private reset(y0: number) {
     const a = ROUTE[0];
@@ -92,6 +95,29 @@ export class AirTraffic {
 
   get count() { return this.planes.filter((p) => p.group.visible).length + (this.heli ? 1 : 0); }
   get positions() { return [...this.planes.filter((p) => p.group.visible).map((p) => ({ x: p.x, z: p.z })), ...(this.heli ? [{ x: this.heli.x, z: this.heli.z }] : [])]; }
+
+  /**
+   * Trifft ein Körper (Mitte x,y,z, Radius r) eine Verkehrsmaschine oder den Hubschrauber? Gibt dessen Mitte zurück.
+   * Mit destroy = true verschwindet die getroffene Maschine (Zusammenstoß in der Luft).
+   */
+  hit(x: number, y: number, z: number, r: number, destroy = false): { x: number; y: number; z: number } | null {
+    for (const p of this.planes) {
+      if (!p.group.visible) continue;
+      if (Math.hypot(p.x - x, p.z - z) < 8 * p.s + r && Math.abs(p.y + 1.2 * p.s - y) < 3.5 * p.s + r) {
+        const at = { x: p.x, y: p.y + p.s, z: p.z };
+        if (destroy) p.destroy();
+        return at;
+      }
+    }
+    if (this.heli && Math.hypot(this.heli.x - x, this.heli.z - z) < 6 + r && Math.abs(this.heli.y - y) < 4 + r) return { x: this.heli.x, y: this.heli.y, z: this.heli.z };
+    return null;
+  }
+
+  /** Rollende oder tief fliegende Maschine an dieser Bodenstelle (für Fußgänger und Fahrzeuge)? */
+  groundHazard(x: number, z: number, r: number): boolean {
+    const y0 = airportY();
+    return this.planes.some((p) => p.group.visible && p.speed > 4 && p.y < y0 + 6 && Math.hypot(p.x - x, p.z - z) < 4.5 * p.s + r);
+  }
 
   private start() {
     this.planes = [new Plane(0x1f5fbf, true, 1.5, 3), new Plane(0xc9302c, true, 1.3, 38), new Plane(0xe0a21f, false, 0.8, 70)];

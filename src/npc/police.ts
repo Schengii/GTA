@@ -82,8 +82,8 @@ const AVOID_OFFSETS = [0, 0.5, 1.0, 1.6, 2.2];
  * Hindernisumgehung ohne Karte: Richtung zum Ziel, bei Blockade seitlich ausweichen.
  * `side` (±1) merkt sich die Ausweichseite, damit der Läufer nicht hin und her springt.
  */
-export function pickHeading(blocked: (x: number, z: number) => boolean, x: number, z: number, desired: number, side: number) {
-  const free = (a: number) => !blocked(x + Math.sin(a) * 1.5, z + Math.cos(a) * 1.5) && !blocked(x + Math.sin(a) * 3.5, z + Math.cos(a) * 3.5);
+export function pickHeading(blocked: (x: number, z: number) => boolean, x: number, z: number, desired: number, side: number, probes: readonly number[] = [1.5, 3.5]) {
+  const free = (a: number) => probes.every((d) => !blocked(x + Math.sin(a) * d, z + Math.cos(a) * d));
   if (free(desired)) return { angle: desired, side }; // Seite merken, falls gleich wieder eine Wand kommt
   const s = side || 1;
   for (const k of AVOID_OFFSETS.slice(1)) {
@@ -91,6 +91,11 @@ export function pickHeading(blocked: (x: number, z: number) => boolean, x: numbe
     if (free(desired - s * k)) return { angle: desired - s * k, side: -s };
   }
   return { angle: desired + s * Math.PI, side: s }; // Sackgasse: zurück
+}
+
+/** Liegt (x, z) innerhalb von `r` m um eines der Hindernisfahrzeuge (z. B. Sperrwagen), das nicht `self` ist? */
+export function nearCars(x: number, z: number, cars: readonly { x: number; z: number }[], r: number, self?: unknown): boolean {
+  return cars.some((c) => c !== self && Math.hypot(c.x - x, c.z - z) < r);
 }
 
 /** Zahl der Polizisten zu Fuß: erst ab 2 Sternen, höchstens 4. */
@@ -651,6 +656,12 @@ export class PoliceManager {
           want = c.searchA ?? want;
         }
         if (!inCityAt(v.x, v.z)) { const r = terrainSteer(v.x, v.z, want, c.side); c.side = r.angle === want ? 0 : r.side; want = r.angle; }
+        else if (world && v.speed > 2.5 && dist > 12) { // Stadt: Häusern, Masten und Sperrwagen vorausschauend ausweichen (Strecke wächst mit dem Tempo)
+          const look = Math.max(6, Math.min(26, v.speed * 0.9));
+          const blockCars = this.blocks.flatMap((b) => b.cars.map((q) => q.vehicle));
+          const r = pickHeading((bx, bz) => !!world.pushOutCircle(bx, bz, 1.5) || nearCars(bx, bz, blockCars, 2.9, v), v.x, v.z, want, c.side, [look * 0.3, look * 0.6, look]);
+          c.side = r.angle === want ? 0 : r.side; want = r.angle;
+        }
         const delta = angleDelta(v.heading, want);
         if (c.reverseT > 0) {
           c.reverseT -= dt;
