@@ -68,6 +68,8 @@ const bodyGeo = new THREE.BoxGeometry(1, 1, 1);
 const wheelGeo = new THREE.CylinderGeometry(WHEEL_R, WHEEL_R, 0.26, 12).rotateZ(Math.PI / 2);
 const wheelMat = new THREE.MeshLambertMaterial({ color: 0x151515 });
 const paxMat = new THREE.MeshLambertMaterial({ vertexColors: true });
+const crewMats = new Map<number, THREE.MeshLambertMaterial>();
+const crewMat = (c: number) => { let m = crewMats.get(c); if (!m) { m = new THREE.MeshLambertMaterial({ color: c }); crewMats.set(c, m); } return m; };
 const glassMat = new THREE.MeshLambertMaterial({ color: 0x1d2733 });
 /** Taxi: durchsichtige Scheiben, damit man den Fahrgast auf dem Rücksitz sieht (nicht in SHARED_MATS: wird nicht verschmolzen). */
 const taxiGlassMat = new THREE.MeshLambertMaterial({ color: 0x2a3a4a, transparent: true, opacity: 0.4, depthWrite: false });
@@ -270,6 +272,14 @@ export class Vehicle {
     this.addWheel(lean, 0, WHEEL_R, -L * 0.38, 1, false, 0.7);
   }
 
+  /** Besatzung hinter der Seitenscheibe: Schultern und Kopf als flache Silhouette an der Außenfläche (Einsatzfahrzeuge). */
+  private addCrew(sides: number[], x: number, y: number, z: number, shirt: number, skin = 0xd9a47c) {
+    for (const sx of sides) {
+      this.group.add(box(0.04, 0.3, 0.5, crewMat(shirt), sx * x, y, z, false));
+      this.group.add(box(0.04, 0.24, 0.26, crewMat(skin), sx * x, y + 0.27, z, false));
+    }
+  }
+
   private buildBus(spec: VehicleSpec, bodyMat: THREE.MeshLambertMaterial) {
     const { length: L, width: W, bodyH: H } = spec;
     const y0 = 0.45;
@@ -437,6 +447,8 @@ export class Vehicle {
         this.group.add(box(0.05, 0.5, 0.14, red, -W / 2 - 0.01, cabY + 0.1, -L * 0.18, false));
         this.group.add(box(0.05, 0.14, 0.5, red, -W / 2 - 0.01, cabY + 0.1, -L * 0.18, false));
         this.group.add(box(W * 0.9, 0.3, 0.05, glassMat, 0, cabY + 0.15, L * 0.3 + 0.03, false)); // Frontscheibe
+        for (const sx of [-1, 1]) this.group.add(box(0.04, 0.32, 0.9, glassMat, sx * (W / 2 + 0.015), cabY + 0.2, L * 0.17, false)); // Seitenfenster vorn
+        this.addCrew([1], W / 2 + 0.04, cabY + 0.07, L * 0.17, 0xd01818); // Fahrer in roter Rettungsjacke
         break;
       }
       case 'police': {
@@ -447,6 +459,7 @@ export class Vehicle {
         this.group.add(box(1.6, 0.06, 0.4, new THREE.MeshLambertMaterial({ color: 0x15171a }), 0, by - 0.1, bz, false));
         this.beacon = { red, blue, x: 0, y: by + 0.1, z: bz };
         const white = new THREE.MeshLambertMaterial({ color: 0xf0f0f0 });
+        this.addCrew([-1, 1], W * 0.46 + 0.03, cabY - 0.02, L * spec.cabinZ + L * spec.cabinLen * 0.12, 0x2a3f6a); // zwei Beamte
         const stripe = new THREE.MeshLambertMaterial({ color: 0x2a6bff });
         for (const sx of [-1, 1]) {
           this.group.add(box(0.05, spec.bodyH * 0.8, L * 0.36, white, sx * (W / 2 + 0.01), bodyY, -0.1, false)); // weiße Türen
@@ -509,6 +522,7 @@ export class Vehicle {
           this.group.add(box(0.04, 0.14, L * 0.95, whiteBoxMat, sx * (W / 2 + 0.01), bodyY + 0.15, 0, false));
           this.group.add(box(0.04, 0.55, L * 0.42, armorMat, sx * (W / 2 + 0.01), bodyY - 0.05, lz, false));
         }
+        this.addCrew([-1, 1], W * 0.46 + 0.03, cabY - 0.05, L * spec.cabinZ, 0xe0b400); // Besatzung in gelber Jacke
         const by = cabY + spec.cabinH / 2 + 0.12, bz = L * spec.cabinZ;
         this.group.add(box(0.8, 0.14, 0.3, new THREE.MeshBasicMaterial({ color: 0xff2a1a }), -0.45, by, bz, false), box(0.8, 0.14, 0.3, new THREE.MeshBasicMaterial({ color: 0x2a5aff }), 0.45, by, bz, false));
         break;
