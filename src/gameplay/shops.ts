@@ -421,7 +421,7 @@ export function carSellValue(spec: { maxSpeed: number; accel: number; kind?: str
 
 /** Beute eines Ladenüberfalls je Geschäftsart (Spanne), `r` in 0..1. */
 export function robberyLoot(kind: ShopKind, r: number): number {
-  const range: Record<ShopKind, [number, number]> = { kiosk: [80, 260], hotel: [0, 0], bank: [0, 0], food: [120, 380], gun: [300, 800], garage: [200, 550], dealer: [500, 1500], home: [0, 0], hospital: [0, 0], prison: [0, 0], military: [0, 0], airport: [0, 0], realtor: [0, 0], tower: [0, 0], hangar: [0, 0], barracks: [0, 0], armory: [0, 0], infirmary: [0, 0] };
+  const range: Record<ShopKind, [number, number]> = { kiosk: [80, 260], hotel: [0, 0], bank: [1500, 4000], food: [120, 380], gun: [300, 800], garage: [200, 550], dealer: [500, 1500], home: [0, 0], hospital: [0, 0], prison: [0, 0], military: [0, 0], airport: [0, 0], realtor: [0, 0], tower: [0, 0], hangar: [0, 0], barracks: [0, 0], armory: [0, 0], infirmary: [0, 0] };
   const [a, b] = range[kind];
   return Math.round((a + (b - a) * r) / 10) * 10;
 }

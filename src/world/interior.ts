@@ -38,6 +38,8 @@ export interface Interior {
   kind: ShopKind;
   group: THREE.Group;
   clerk: Human;
+  /** Wachmann (nur Bank): schießt bei einem Überfall. */
+  guard?: Human;
 }
 
 function box(w: number, h: number, d: number, color: number, x: number, y: number, z: number) {
@@ -398,7 +400,14 @@ export function buildInterior(kind: ShopKind): Interior {
   const l2 = new THREE.PointLight(0xfff0d8, 35, 16, 1.2);
   l2.position.set(0, h - 0.5, 2.5);
   group.add(l1, l2);
-  return { kind, group, clerk };
+  let guard: Human | undefined;
+  if (kind === 'bank') {
+    guard = createHuman({ shirt: 0x1b2a44, pants: 0x1b2a44, skin: 0xe0b48c, scale: 1.12 });
+    guard.group.position.set(3.4, 0.1, 3.6);
+    guard.group.rotation.y = Math.PI; // blickt in den Raum
+    group.add(guard.group);
+  }
+  return { kind, group, clerk, guard };
 }
 
 /** Hält eine Weltposition innerhalb des Raums (Mittelpunkt cx,cz). */

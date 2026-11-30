@@ -1165,6 +1165,20 @@ const ROBBERY_COOLDOWN = 480;
 
 const CLERK_HINT: Partial<Record<ShopKind, string>> = { bank: 'E: Schalter (Konto, Einzahlen, Abheben)', hospital: 'E: Ärztin (Behandlung, Patienten)', kiosk: 'E: Kasse (Tankrechnung, Snacks)', prison: 'E: Wärter (Anwalt, Kaution)', hotel: 'E: Rezeption (Zimmer, Suite)', realtor: 'E: Makler (Immobilien)' };
 
+/** Bankalarm: Türen sind kurz verriegelt, der Wachmann schießt auf den Spieler. */
+let alarm: { t: number; shoot: number } | null = null;
+function updateBankAlarm(dt: number) {
+  if (!alarm) return;
+  if (!interior || interior.kind !== 'bank') { alarm = null; return; }
+  alarm.t -= dt; alarm.shoot -= dt;
+  if (alarm.shoot <= 0) {
+    alarm.shoot = 1.4;
+    sfx.shot();
+    if (Math.random() < 0.65) { stats.damage(14, 0.2); hurtEl.style.opacity = '1'; hurtT = 0.5; }
+  }
+  if (alarm.t <= 0) { alarm = null; banner('TÜREN ENTRIEGELT – RAUS HIER'); }
+  else hintEl.textContent = `Alarm: Türen noch ${Math.ceil(alarm.t)} s verriegelt`;
+}
 function interiorHints() {
   if (!interior) return;
   if (jail) return;
@@ -1174,7 +1188,8 @@ function interiorHints() {
   const nearDoor = lz > DOOR_Z - 1.4;
   const key = `${Math.round(interior.cx)},${Math.round(interior.cz)}`;
   const lastRob = robbedShops.get(key), emptyTill = lastRob !== undefined && progress.playSeconds - lastRob < ROBBERY_COOLDOWN;
-  const armedAim = keys.has('KeyG') && interior.kind !== 'home' && !SERVICE_KINDS.includes(interior.kind);
+  const armedAim = keys.has('KeyG') && interior.kind !== 'home' && (!SERVICE_KINDS.includes(interior.kind) || interior.kind === 'bank');
+
   hintEl.textContent = nearClerk
     ? (armedAim ? (emptyTill ? 'Die Kasse ist leer' : 'H: Kasse ausrauben') : emptyTill ? 'Der Verkäufer bedient dich nicht mehr' : interior.kind === 'home' ? 'E: Lager, Garage, Kleiderschrank, Bett' : (CLERK_HINT[interior.kind] ?? 'E: Mit Verkäufer sprechen'))
     : nearDoor ? 'E: Laden verlassen' : '';
@@ -1182,7 +1197,8 @@ function interiorHints() {
     const loot = robberyLoot(interior.kind, Math.random());
     stats.earn(loot); progress.holdups++; gainXp(XP.holdup);
     robbedShops.set(key, progress.playSeconds);
-    wanted.crime(8.5); // Alarm: sofort zwei Sterne
+    wanted.crime(interior.kind === 'bank' ? 11 : 8.5); // Alarm: sofort zwei Sterne, bei der Bank mehr
+    if (interior.kind === 'bank') { wanted.atLeast(3); alarm = { t: 12, shoot: 1.2 }; banner('ALARM! TÜREN VERRIEGELT – DER WACHMANN SCHIESST'); }
     police.report(interior.cx, interior.cz); // Streifenwagen rückt zum Laden aus
     banner(`ÜBERFALL  +$${loot}`);
     sfx.unlock();
@@ -1192,7 +1208,7 @@ function interiorHints() {
     if (nearClerk) {
       if (emptyTill && interior.kind !== 'home') banner('DER VERKÄUFER WEIGERT SICH');
       else { shopMenu = interior.kind; homePage = 'main'; homeMsg = ''; keys.clear(); renderShopMenu(); }
-    } else if (nearDoor) startCine({ kind: 'fade', done: () => leaveShop() });
+    } else if (nearDoor) { if (alarm) banner('TÜR VERRIEGELT'); else startCine({ kind: 'fade', done: () => leaveShop() }); }
   }
 }
 
@@ -2130,6 +2146,7 @@ function update(dt: number) {
   if (cine) updateCine(dt); else if (flying) updateFlying(dt, flying); else if (driving) updateDriving(dt, driving); else if (riding) { if (isTrainCar(riding)) updateRidingTrain(dt, riding); else updateRiding(dt, riding); } else updateOnFoot(dt);
   updateFuelStation();
   updateJail(dt);
+  updateBankAlarm(dt);
   if (state === 'playing' && pressed.has('KeyK') && !cine) refuelHelp();
   for (let i = shells.length - 1; i >= 0; i--) { const s = shells[i]; s.t -= dt; if (s.t <= 0) { explodeGrenade(s.x, 0.4, s.z); shells.splice(i, 1); } }
   // Zug: fährt nach Fahrplan, Schranken, Kollision mit Fahrzeugen und der Spielfigur zu Fuß
