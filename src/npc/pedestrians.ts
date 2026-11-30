@@ -74,6 +74,9 @@ export class PedestrianManager {
       p.panic = Math.max(p.panic, secs);
       p.flee = { x, z };
       p.help = undefined;
+      if (!p.bridge && Math.hypot(nodeCoord(p.ti) - x, nodeCoord(p.tj) - z) < Math.hypot(nodeCoord(p.ni) - x, nodeCoord(p.nj) - z)) { // läuft auf die Gefahr zu: sofort kehrtmachen
+        [p.ni, p.ti] = [p.ti, p.ni]; [p.nj, p.tj] = [p.tj, p.nj]; p.t = 1 - p.t; p.bridgePlan = null;
+      }
     }
   }
 
