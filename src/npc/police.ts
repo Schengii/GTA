@@ -8,6 +8,7 @@ import { BLOCK, CHUNK_SIZE } from '../world/dims';
 import { PoliceHeli, heliForStars, HELI_FIRE_RANGE } from './helicopter';
 import { SEA_LEVEL, WILD_ROAD_SPACING, ROAD_OFFSET, isCityChunk, terrainHeight } from '../world/terrain';
 import { buildRoadblockDecor } from './roadblockDecor';
+import { freeParkingSpot } from '../world/parking';
 import { DIRS, ROAD_CENTER, intersectionCenter, laneOffset } from '../traffic/trafficAI';
 
 /** Welche Art Wagen als Nächstes kommt: 4 Sterne zwei gepanzerte SUVs, 5 Sterne drei SUVs und ein Panzer, sonst Streifenwagen. */
@@ -222,7 +223,50 @@ export class PoliceManager {
   /** Polizist schlägt den Spieler (Schaden). */
   onOfficerMelee: Array<(dmg: number) => void> = [];
 
+  /** Polizeiwachen im Umkreis (setzt main.ts). An ihnen parken Streifenwagen, die bei Fahndung als Erste ausrücken. */
+  stationsNear: ((x: number, z: number, r: number) => { x: number; z: number; big: boolean }[]) | null = null;
+  /** Vom Spieler gefahrenes Fahrzeug (setzt main.ts), damit ein Wachen-Streifenwagen nicht unter ihm ausrückt. */
+  playerCar: Vehicle | null = null;
+  /** Geparkte Streifenwagen an Wachen. */
+  readonly idle: { v: Vehicle; key: string }[] = [];
+  private idleTimer = 0;
+  private px = 0;
+  private pz = 0;
+
   constructor(private scene: THREE.Scene, private vehicles: Vehicle[]) {}
+
+  /** Hält an Wachen in der Nähe die vorgesehene Zahl Streifenwagen am Bordstein bereit (Hauptwache 3, kleine Wache 1). */
+  private updateIdle(dt: number, px: number, pz: number) {
+    for (let i = this.idle.length - 1; i >= 0; i--) { // entfernte, gefahrene oder zerstörte Wagen vergessen
+      const e = this.idle[i];
+      if (!this.vehicles.includes(e.v) || e.v.wrecked || e.v === this.playerCar || e.v.speed > 2) this.idle.splice(i, 1);
+    }
+    this.idleTimer -= dt;
+    if (this.idleTimer > 0 || !this.stationsNear) return;
+    this.idleTimer = 1.5;
+    for (const st of this.stationsNear(px, pz, 150)) {
+      const key = `${Math.round(st.x)},${Math.round(st.z)}`, have = this.idle.filter((e) => e.key === key).length, want = st.big ? 3 : 1;
+      for (let n = have; n < want; n++) {
+        const spot = freeParkingSpot(st.x + n * 6.5, st.z, (x, z) => !this.vehicles.some((v) => Math.hypot(v.x - x, v.z - z) < 4.5));
+        if (!spot) break;
+        const v = new Vehicle(POLICE_SPEC, spot.x, spot.z, spot.heading);
+        v.disposable = true;
+        this.scene.add(v.group);
+        this.vehicles.push(v);
+        this.idle.push({ v, key });
+      }
+    }
+  }
+
+  /** Nächster geparkter Wachenwagen, der ausrücken kann (35 bis 420 m vom Ziel). */
+  private takeIdle(px: number, pz: number): Vehicle | null {
+    let best = -1, bd = 420;
+    this.idle.forEach((e, i) => {
+      const d = Math.hypot(e.v.x - px, e.v.z - pz);
+      if (d > 35 && d < bd && e.v !== this.playerCar && e.v.speed < 0.5 && !e.v.wrecked) { best = i; bd = d; }
+    });
+    return best < 0 ? null : this.idle.splice(best, 1)[0].v;
+  }
 
   get count() { return this.cops.length; }
   get officerCount() { return this.officers.filter((o) => o.state === 'run' && !o.post).length; }
@@ -363,8 +407,8 @@ export class PoliceManager {
   }
 
   /** Streifenwagen mit Lichtbalken und Leuchtflecken erzeugen (noch nicht in `cops`). */
-  private makeCopCar(x: number, z: number, heading: number, spec: VehicleSpec = POLICE_SPEC): Cop {
-    const v = new Vehicle(spec, x, z, heading);
+  private makeCopCar(x: number, z: number, heading: number, spec: VehicleSpec = POLICE_SPEC, existing?: Vehicle): Cop {
+    const v = existing ?? new Vehicle(spec, x, z, heading);
     v.aiControlled = true;
     v.disposable = true;
     const glowR = glowSprite(0xff2a1a), glowB = glowSprite(0x2a5aff);
@@ -373,14 +417,16 @@ export class PoliceManager {
       if (glowR) v.group.add(glowR);
       if (glowB) v.group.add(glowB);
     }
-    this.scene.add(v.group);
-    this.vehicles.push(v);
+    if (!existing) { this.scene.add(v.group); this.vehicles.push(v); }
     return { vehicle: v, reverseT: 0, stuckT: 0, bestDist: Infinity, lostT: 0, path: null, pathAge: 0, pathT: 0, glowR, glowB, busted: 0, side: 0 };
   }
 
   private spawnCop(x: number, z: number, heading: number) {
     const armored = this.cops.filter((c) => c.vehicle.spec.style === 'armored').length, tanks = this.cops.filter((c) => c.vehicle.spec.kind === 'tank').length;
     const kind = copKindFor(this.stars, armored, tanks);
+    const inCity = isCityChunk(Math.floor(this.px / CHUNK_SIZE), Math.floor(this.pz / CHUNK_SIZE));
+    const station = kind === 'car' && inCity ? this.takeIdle(this.px, this.pz) : null;
+    if (station) { this.cops.push(this.makeCopCar(station.x, station.z, station.heading, POLICE_SPEC, station)); return; }
     this.cops.push(this.makeCopCar(x, z, heading, kind === 'tank' ? TANK_SPEC : kind === 'armored' ? ARMORED_SPEC : POLICE_SPEC));
   }
 
@@ -448,6 +494,8 @@ export class PoliceManager {
   update(dt: number, stars: number, tx: number, tz: number, targetSpeed: number, world: ChunkManager | null, dir?: { x: number; z: number }) {
     this.flash += dt;
     this.stars = stars;
+    this.px = tx; this.pz = tz;
+    this.updateIdle(dt, tx, tz);
     this.heading = dir ? { x: dir.x / (Math.hypot(dir.x, dir.z) || 1), z: dir.z / (Math.hypot(dir.x, dir.z) || 1) } : null;
     const los = this.copLos ?? (() => true);
     const sawNow = this.sees(tx, tz, 70, los, false, false) || this.heliLit; // nur Streifenwagen und Hubschrauber halten die Verfolgung am Laufen (nicht Sperren, nicht neu erscheinende Polizisten zu Fuß)

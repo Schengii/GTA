@@ -184,6 +184,7 @@ function onKill(kind: 'ped' | 'cop', x: number, z: number) {
 }
 const wanted = new Wanted();
 const police = new PoliceManager(scene, vehicles);
+police.stationsNear = (x, z, r) => city.stationsNear(x, z, r).filter((s) => !s.kind || s.kind === 'police');
 /** Sichtlinie des Hubschraubers zum Spieler (Gebäude verdecken). */
 police.copLos = (ax, az, bx, bz) => {
   const d = Math.hypot(bx - ax, bz - az) || 1;
@@ -1504,6 +1505,7 @@ function updateGameplay(dt: number) {
   sfx.update(!!driving, driving ? Math.abs(driving.forwardSpeed) / driving.spec.maxSpeed : 0, throttle, police.nearest(px, pz), wanted.stars, police.heli ? police.heli.distTo(px, pz) : Infinity);
   particles.update(dt);
 
+  police.playerCar = driving;
   police.update(dt, wanted.stars, driving ? driving.x : px, driving ? driving.z : pz, driving ? driving.speed : 0, city, driving && driving.speed > 6 ? { x: driving.vx, z: driving.vz } : undefined);
   // Fahndung: gesehen wird man nur mit freier Sichtlinie (Häuser verdecken), der Hubschrauber sieht von oben
   wanted.update(dt, police.sees(px, pz, 70, police.copLos!) || (police.heliLit && police.heliDistance(px, pz) < 150), police.nearest(px, pz) > 120 && police.heliDistance(px, pz) > 160);
