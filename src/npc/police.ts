@@ -202,6 +202,10 @@ export class PoliceManager {
   readonly blocks: { x: number; z: number; cars: Cop[]; officers: Officer[]; decor: THREE.Group; strip?: { x: number; z: number; dx: number; dz: number } }[] = [];
   /** Letzter Ort, an dem die Polizei den Spieler gesehen hat; ohne Sicht suchen Wagen und Hubschrauber dort. */
   lastSeen: { x: number; z: number } | null = null;
+  /** Sekunden ohne Sicht auf den Spieler; nach 6 s schickt die Polizei keine frischen Wagen mehr. */
+  private lostT = 0;
+  private engaged = false;
+  private prevStars = 0;
   /** Sichtlinie am Boden (A nach B), setzt main.ts; ohne Funktion gilt freie Sicht. */
   copLos: ((ax: number, az: number, bx: number, bz: number) => boolean) | null = null;
   /** Fahrtrichtung des Spielers (für Verstärkung von vorn und von der Seite). */
@@ -254,7 +258,7 @@ export class PoliceManager {
     const want = officersForStars(stars);
     const mode = officerMode(stars);
     let arresting = false;
-    if (this.officerCount < want && Math.random() < dt * 0.8) this.spawnOfficer(tx, tz);
+    if (this.officerCount < want && Math.random() < dt * 0.8 && (!this.engaged || this.lostT < 6)) this.spawnOfficer(tx, tz); // nach dem Abhängen kommen keine frischen Polizisten
     for (let i = this.officers.length - 1; i >= 0; i--) {
       const o = this.officers[i], g = o.human.group;
       const dx = tx - o.x, dz = tz - o.z, dist = Math.hypot(dx, dz);
@@ -313,11 +317,11 @@ export class PoliceManager {
   isCop(v: Vehicle) { return this.cops.some((c) => c.vehicle === v) || this.blocks.some((b) => b.cars.some((c) => c.vehicle === v)); }
 
   /** Sieht ein Streifenwagen oder Polizist den Punkt? Nah genug (`range`) und `los` meldet freie Sichtlinie. */
-  sees(x: number, z: number, range: number, los: (ax: number, az: number, bx: number, bz: number) => boolean) {
+  sees(x: number, z: number, range: number, los: (ax: number, az: number, bx: number, bz: number) => boolean, includeBlocks = true, includeOfficers = true) {
     const ok = (ax: number, az: number) => Math.hypot(ax - x, az - z) < range && los(ax, az, x, z);
     for (const c of this.cops) if (ok(c.vehicle.x, c.vehicle.z)) return true;
-    for (const b of this.blocks) for (const c of b.cars) if (ok(c.vehicle.x, c.vehicle.z)) return true;
-    for (const o of this.officers) if (ok(o.x, o.z)) return true;
+    if (includeBlocks) for (const b of this.blocks) for (const c of b.cars) if (ok(c.vehicle.x, c.vehicle.z)) return true;
+    if (includeOfficers) for (const o of this.officers) if (ok(o.x, o.z)) return true;
     return false;
   }
 
@@ -445,14 +449,21 @@ export class PoliceManager {
     this.flash += dt;
     this.stars = stars;
     this.heading = dir ? { x: dir.x / (Math.hypot(dir.x, dir.z) || 1), z: dir.z / (Math.hypot(dir.x, dir.z) || 1) } : null;
-    const seen = stars === 0 || this.sees(tx, tz, 70, this.copLos ?? (() => true)) || this.heliLit;
+    const los = this.copLos ?? (() => true);
+    const sawNow = this.sees(tx, tz, 70, los, false, false) || this.heliLit; // nur Streifenwagen und Hubschrauber halten die Verfolgung am Laufen (nicht Sperren, nicht neu erscheinende Polizisten zu Fuß)
+    const sawAny = sawNow || this.sees(tx, tz, 70, los, false, true);
+    if (stars === 0) { this.engaged = false; this.lostT = 0; }
+    if (sawNow) this.engaged = true;
+    this.lostT = sawNow || stars > this.prevStars ? 0 : this.lostT + dt;
+    this.prevStars = stars;
+    const seen = stars === 0 || sawAny;
     if (seen || !this.lastSeen) this.lastSeen = { x: tx, z: tz };
     const ax = seen ? tx : this.lastSeen.x, az = seen ? tz : this.lastSeen.z; // Ziel der Suche
     this.updateBlocksAndHeli(dt, stars, tx, tz, dir, ax, az);
     const officerArrest = this.updateOfficers(dt, stars, tx, tz, targetSpeed, world);
     const want = copsForStars(stars);
     this.spawnTimer -= dt;
-    if (this.cops.length < want && this.spawnTimer <= 0) {
+    if (this.cops.length < want && this.spawnTimer <= 0 && (!this.engaged || this.lostT < 6)) {
       this.spawn(tx, tz);
       this.spawnTimer = 1.2;
     }
@@ -536,7 +547,7 @@ export class PoliceManager {
     const phase = Math.sin(this.flash * 14) > 0;
     // Straßensperren: neue vor dem fahrenden Spieler, alte abbauen, wenn weit weg oder die Fahndung nachlässt
     this.blockTimer -= dt;
-    if (this.blocks.length < roadblocksForStars(stars) && this.blockTimer <= 0 && dir) {
+    if (this.blocks.length < roadblocksForStars(stars) && this.blockTimer <= 0 && dir && (!this.engaged || this.lostT < 6)) {
       this.blockTimer = 1.5;
       for (const ahead of [170, 190, 150, 210]) { // freie Stelle suchen (nicht auf Verkehr)
         const s = roadblockSpot(tx, tz, dir.x, dir.z, ahead);
