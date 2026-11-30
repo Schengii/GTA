@@ -1,8 +1,12 @@
-import { describe, it, expect } from 'vitest';
+import { describe, it, expect, beforeEach, afterEach } from 'vitest';
+import { seedRandom } from '../testUtil';
 import * as THREE from 'three';
 import { PedestrianManager } from './pedestrians';
 
 describe('Reaktionen auf Gefahr', () => {
+  let restore = () => {};
+  beforeEach(() => { restore = seedRandom(1); }); // fester Zufall: kein zufälliges Rot im Gesamtlauf
+  afterEach(() => restore());
   it('Passanten fliehen von einer Gefahr', () => {
     const peds = new PedestrianManager(new THREE.Scene(), 8);
     for (let t = 0; t < 4; t += 0.1) peds.update(0.1, 55, 55, []);

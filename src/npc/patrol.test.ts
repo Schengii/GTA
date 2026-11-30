@@ -1,4 +1,5 @@
-import { describe, it, expect } from 'vitest';
+import { describe, it, expect, beforeEach, afterEach } from 'vitest';
+import { seedRandom } from '../testUtil';
 import * as THREE from 'three';
 import { PoliceManager, POLICE_SPEC, officerMode } from './police';
 import { Vehicle } from '../vehicles/vehicle';
@@ -54,6 +55,9 @@ describe('Streifenwagen im Verkehr', () => {
 
 import { BASE_CENTER } from '../world/military';
 describe('Militär ab 4 Sternen', () => {
+  let restore = () => {};
+  beforeEach(() => { restore = seedRandom(3); }); // fester Zufall: kein zufälliges Rot im Gesamtlauf
+  afterEach(() => restore());
   it('schickt bei 4 Sternen einen gepanzerten Wagen mit Infanterie, bei 5 einen Panzer', () => {
     for (const [stars, kind] of [[4, 'armored'], [5, 'tank']] as const) {
       const police = new PoliceManager(new THREE.Scene(), []);
