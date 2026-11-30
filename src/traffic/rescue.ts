@@ -4,8 +4,44 @@ import type { ChunkManager } from '../world/chunkManager';
 import { CHUNK_SIZE } from '../world/dims';
 import { isCityChunk } from '../world/terrain';
 import { DIRS, ROAD_CENTER, intersectionCenter, laneOffset } from './trafficAI';
-import { CELL, BLOCK, FIRE_LOTS } from '../world/city';
+import { CELL, BLOCK, FIRE_LOTS, groundHeight } from '../world/city';
 import { driveRoute as driveTo } from './autodrive';
+
+/** Streifenwagen an der Absperrung (steht still, Blaulicht). */
+const SCENE_CAR: VehicleSpec = { ...VEHICLE_SPECS.sedan, name: 'Streifenwagen', style: 'police', color: 0x1b2a4a, fixedColor: true };
+let tapeTex: THREE.CanvasTexture | null = null;
+function tapeTexture(): THREE.CanvasTexture | null {
+  if (tapeTex) return tapeTex;
+  if (typeof document === 'undefined') return null; // Tests ohne DOM: einfarbiges Band
+  const c = document.createElement('canvas'); c.width = 64; c.height = 8;
+  const g = c.getContext('2d')!;
+  for (let k = 0; k < 4; k++) { g.fillStyle = k % 2 ? '#f4f4f4' : '#d8261c'; g.fillRect(k * 16, 0, 16, 8); }
+  tapeTex = new THREE.CanvasTexture(c); tapeTex.wrapS = THREE.RepeatWrapping; tapeTex.magFilter = THREE.NearestFilter;
+  return tapeTex;
+}
+/** Absperrung um einen Einsatzort: Leitkegel an den Ecken, rot-weißes Flatterband dazwischen. */
+export function buildCordon(x: number, z: number, y: number, half = 5.5): THREE.Group {
+  const g = new THREE.Group();
+  const coneMat = new THREE.MeshLambertMaterial({ color: 0xff6a1a }), bandMat = new THREE.MeshLambertMaterial({ color: 0xffffff });
+  const cone = new THREE.ConeGeometry(0.24, 0.75, 8), band = new THREE.BoxGeometry(0.3, 0.06, 0.3);
+  const corners: [number, number][] = [[-half, -half], [half, -half], [half, half], [-half, half]];
+  for (const [cx, cz] of corners) {
+    const m = new THREE.Mesh(cone, coneMat); m.position.set(x + cx, y + 0.38, z + cz); g.add(m);
+    const b = new THREE.Mesh(band, bandMat); b.position.set(x + cx, y + 0.42, z + cz); g.add(b);
+    const pole = new THREE.Mesh(new THREE.BoxGeometry(0.06, 1.2, 0.06), new THREE.MeshLambertMaterial({ color: 0x444444 })); pole.position.set(x + cx, y + 0.6, z + cz); g.add(pole);
+  }
+  for (let k = 0; k < 4; k++) {
+    const [ax, az] = corners[k], [bx, bz] = corners[(k + 1) % 4];
+    const len = Math.hypot(bx - ax, bz - az);
+    const base = tapeTexture(), tex = base ? base.clone() : null;
+    if (tex) { tex.needsUpdate = true; tex.repeat.set(len / 1.0, 1); }
+    const m = new THREE.Mesh(new THREE.BoxGeometry(len, 0.14, 0.02), new THREE.MeshBasicMaterial(tex ? { map: tex } : { color: 0xd8261c }));
+    m.position.set(x + (ax + bx) / 2, y + 1.1, z + (az + bz) / 2);
+    m.rotation.y = Math.atan2(bx - ax, bz - az) + Math.PI / 2;
+    g.add(m);
+  }
+  return g;
+}
 
 /** Abschleppwagen: gelber Pickup. */
 export const TOW_SPEC: VehicleSpec = { ...VEHICLE_SPECS.pickup, name: 'Abschleppwagen', color: 0xf2c200, fixedColor: true };
@@ -20,7 +56,7 @@ export const TOW_HITCH = 5.6;
 export interface Responder { v: Vehicle; origin: { x: number; z: number }; side: number; stuckT: number; reverseT: number; leaving: boolean; age: number }
 
 type Phase = 'burn' | 'fireArrive' | 'spray' | 'towWait' | 'towArrive' | 'hook' | 'haul';
-interface Incident { wreck: Vehicle; phase: Phase; t: number; fire: Responder | null; tow: Responder | null }
+interface Incident { cordon?: { group: THREE.Group; car: Vehicle | null }; wreck: Vehicle; phase: Phase; t: number; fire: Responder | null; tow: Responder | null }
 
 export interface RescueHooks {
   /** Fahrzeuge, die nie abgeschleppt werden (Spielerwagen, Story, Fahrzeug des Spielers). */
@@ -122,6 +158,24 @@ export class RescueService {
     return spawnOnRoad(this.scene, this.vehicles, spec, wreck.x, wreck.z, px, pz, spec === TOW_SPEC ? undefined : FIRE_LOTS);
   }
 
+  /** Polizei sperrt den Einsatzort ab: Leitkegel mit Flatterband und ein Streifenwagen mit Blaulicht am Rand. */
+  private setupCordon(inc: Incident, world: ChunkManager | null) {
+    const w = inc.wreck, y = groundHeight(w.x, w.z);
+    const group = buildCordon(w.x, w.z, y);
+    this.scene.add(group);
+    let car: Vehicle | null = null;
+    const s = Math.sin(w.heading), c = Math.cos(w.heading);
+    for (const [along, side] of [[-9, 2.5], [9, -2.5], [-9, -2.5], [9, 2.5]]) {
+      const x = w.x + s * along + c * side, z = w.z + c * along - s * side;
+      if (world?.pushOutCircle(x, z, 2.6) || this.vehicles.some((o) => Math.hypot(o.x - x, o.z - z) < 5)) continue;
+      car = new Vehicle(SCENE_CAR, x, z, w.heading + (along < 0 ? 0.55 : -0.55) * (side > 0 ? 1 : -1));
+      car.disposable = false; car.aiControlled = false;
+      this.scene.add(car.group); this.vehicles.push(car);
+      break;
+    }
+    inc.cordon = { group, car };
+  }
+
   private flashLights(r: Responder | null) {
     const b = r?.v.beacon;
     if (!b || !r) return;
@@ -135,6 +189,7 @@ export class RescueService {
     const inc = this.incidents[i];
     if (inc.fire && !inc.fire.leaving) this.remove(inc.fire.v);
     if (inc.tow) this.remove(inc.tow.v);
+    if (inc.cordon) { this.scene.remove(inc.cordon.group); if (inc.cordon.car) this.remove(inc.cordon.car); }
     if (!keepWreck) this.remove(inc.wreck);
     this.incidents.splice(i, 1);
   }
@@ -154,6 +209,7 @@ export class RescueService {
         this.incidents.push({ wreck: v, phase: 'burn', t: 0, fire: null, tow: null });
       }
     }
+    for (const n of this.incidents) if (n.cordon?.car) this.flashLights({ v: n.cordon.car } as Responder);
     for (let i = this.incidents.length - 1; i >= 0; i--) {
       const inc = this.incidents[i], w = inc.wreck;
       if (!this.vehicles.includes(w)) { this.finish(i, true); continue; } // anderweitig entfernt
@@ -169,6 +225,7 @@ export class RescueService {
         w.burn = BURN_UNTIL_EXTINGUISHED;
         const r = inc.fire;
         if (!r) { inc.phase = 'burn'; inc.t = 0; continue; }
+        if (!inc.cordon && Math.hypot(r.v.x - w.x, r.v.z - w.z) < 70) this.setupCordon(inc, world);
         this.flashLights(r);
         const d = driveTo(r.v, r, w.x, w.z, 10, dt, world);
         if ((d < 12 && r.v.speed < 1.5) || inc.t > 100) { inc.phase = 'spray'; inc.t = 0; }
