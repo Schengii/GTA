@@ -394,7 +394,7 @@ let mapReturn: GameState = 'playing';
 let deathInfo: { text: string; penalty: number } | null = null;
 const BUS_COLOR = '#7fd0ff';
 const STATION_COLORS = { police: '#2a6bff', hospital: '#ff3b3b', prison: '#9aa0a6', school: '#f2c200', military: '#6b8e3a', airport: '#7fd0ff' };
-const SHOP_COLORS: Record<ShopKind, string> = { food: '#ff9d2e', gun: '#ff5a4a', garage: '#3fd0ff', dealer: '#ff6bd5', home: '#3ddc84', hospital: '#ff3b3b', prison: '#9aa0a6', military: '#6b8e3a', airport: '#7fd0ff', realtor: '#e8c64a', tower: '#7fd0ff', hangar: '#7fd0ff' };
+const SHOP_COLORS: Record<ShopKind, string> = { food: '#ff9d2e', gun: '#ff5a4a', garage: '#3fd0ff', dealer: '#ff6bd5', home: '#3ddc84', hospital: '#ff3b3b', prison: '#9aa0a6', military: '#6b8e3a', airport: '#7fd0ff', realtor: '#e8c64a', tower: '#7fd0ff', hangar: '#7fd0ff', barracks: '#6b8e3a' };
 addEventListener('mousedown', () => (dragging = true));
 addEventListener('mouseup', () => (dragging = false));
 addEventListener('mousemove', (e) => {
@@ -757,7 +757,7 @@ function setOutfit(i: number) {
 }
 
 function enterShop(kind: ShopKind, dx: number, dz: number, prop?: string) {
-  if (wanted.stars > 0 && kind !== 'prison' && kind !== 'military') { banner('TÜR VERSCHLOSSEN'); return; } // Gefängnis (Kaution) und Kommando (Sperrgebiet, Wachen) bleiben bei Fahndung offen
+  if (wanted.stars > 0 && kind !== 'prison' && kind !== 'military' && kind !== 'barracks') { banner('TÜR VERSCHLOSSEN'); return; } // Gefängnis (Kaution), Kommando und Kaserne (Sperrgebiet, Wachen) bleiben bei Fahndung offen
   let data = interiors.get(kind);
   if (!data) { data = buildInterior(kind); interiors.set(kind, data); }
   data.group.position.set(dx, INTERIOR_Y, dz);

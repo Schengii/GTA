@@ -19,6 +19,9 @@ Alle neun Punkte aus "GTA Spielverbesserungen.txt", 270 Tests grün, Build saube
 
 - Flughafen: Tower (Wetter, Tageszeit) und Hangar (Maschinen zurückholen) betretbar (`tower`/`hangar` in `gameplay/shops.ts`, Türen in `world/airport.ts`). Landebahn bleibt 332 m: das Gelände liegt zwischen vier Landstraßen, Verlängern hieße Gelände und Straßen verlegen.
 
+- Passanten auf Überführungen: `npc/pedBridge.ts` (Plan, Position) + `pedestrians.ts` (Ped.bridge): am Rampenende steigen Fußgänger mit 50 % auf, überqueren die Brücke und gehen im Raster weiter. Die Kulissen-Brückengänger (`bridgeWalkers.ts`) laufen zusätzlich.
+- Kaserne (mittleres Gebäude der Basis): betretbar auch bei Fahndung, Kantine, Pritsche (Morgen, volle Gesundheit), Dienstbefehl (-1 Stern). Kaserne 1 und 3 nur Fassade.
+
 ## Entscheidungen
 - Neue Inhalte nutzen koordinatenbasierte Hashes oder eigene Zufallsströme, die Stadt bleibt gleich.
 - Autobahn, Basis, Flughafen ebnen das Gelände in `terrainHeight` ein; Brücken wirken über `groundHeight`.

@@ -1,9 +1,9 @@
 import type { PlayerStats } from './health';
 import type { Loadout } from '../combat/weapons';
 
-export type ShopKind = 'food' | 'gun' | 'garage' | 'dealer' | 'home' | 'hospital' | 'prison' | 'military' | 'airport' | 'realtor' | 'tower' | 'hangar';
+export type ShopKind = 'food' | 'gun' | 'garage' | 'dealer' | 'home' | 'hospital' | 'prison' | 'military' | 'airport' | 'realtor' | 'tower' | 'hangar' | 'barracks';
 /** Einrichtungen (Krankenhaus, Gefängnis, Kommando, Terminal): nicht ausraubbar, Dienstleistungen statt Waren. */
-export const SERVICE_KINDS: ShopKind[] = ['hospital', 'prison', 'military', 'airport', 'realtor', 'tower', 'hangar'];
+export const SERVICE_KINDS: ShopKind[] = ['hospital', 'prison', 'military', 'airport', 'realtor', 'tower', 'hangar', 'barracks'];
 /** Immobilien im Maklerbüro, gleiche Reihenfolge wie die Artikel (Schlüssel in PROPERTIES, Preise stimmen mit home.ts überein). */
 export const REALTOR_STOCK = ['loft', 'penthouse', 'villa'] as const;
 
@@ -78,6 +78,14 @@ export const SHOPS: Record<ShopKind, ShopDef> = {
       { label: 'Zeit: Morgen (7 Uhr)', price: 40 },
       { label: 'Zeit: Mittag (12 Uhr)', price: 40 },
       { label: 'Zeit: Nacht (23 Uhr)', price: 40 },
+    ],
+  },
+  barracks: {
+    name: 'Kaserne', clerk: 'Unteroffizier',
+    items: [
+      { label: 'Kantinenessen (+100 Leben)', price: 30 },
+      { label: 'Pritsche: schlafen bis zum Morgen (volle Gesundheit)', price: 60 },
+      { label: 'Dienstbefehl fälschen (Fahndung -1 Stern)', price: 400 },
     ],
   },
   hangar: {
@@ -196,6 +204,21 @@ export function buy(kind: ShopKind, index: number, ctx: ShopCtx): BuyResult {
     pay(); ctx.setDayTime([0, 0.29, 0.5, 0.96][index]);
     return { ok: true, msg: 'Zeit umgestellt.' };
   }
+  if (kind === 'barracks') {
+    if (index === 0) {
+      if (stats.health >= stats.maxHealth) return { ok: false, msg: 'Du bist satt und gesund.' };
+      pay(); stats.heal(100);
+      return { ok: true, msg: 'Eintopf. Schmeckt nach Kaserne, hilft aber.' };
+    }
+    if (index === 1) {
+      pay(); stats.heal(stats.maxHealth);
+      if (ctx.setDayTime) ctx.setDayTime(0.29);
+      return { ok: true, msg: 'Geschlafen. Es ist Morgen, du bist wieder fit.' };
+    }
+    if (!ctx.lowerWanted || !ctx.lowerWanted(1)) return { ok: false, msg: 'Gegen dich liegt nichts vor.' };
+    pay();
+    return { ok: true, msg: 'Der Befehl wirkt: ein Stern weniger.' };
+  }
   if (kind === 'hangar') {
     const n = ctx.resetAircraft ? ctx.resetAircraft() : 0;
     if (n <= 0) return { ok: false, msg: 'Alle Maschinen stehen schon an ihrem Platz.' };
@@ -283,7 +306,7 @@ export function carSellValue(spec: { maxSpeed: number; accel: number; kind?: str
 
 /** Beute eines Ladenüberfalls je Geschäftsart (Spanne), `r` in 0..1. */
 export function robberyLoot(kind: ShopKind, r: number): number {
-  const range: Record<ShopKind, [number, number]> = { food: [120, 380], gun: [300, 800], garage: [200, 550], dealer: [500, 1500], home: [0, 0], hospital: [0, 0], prison: [0, 0], military: [0, 0], airport: [0, 0], realtor: [0, 0], tower: [0, 0], hangar: [0, 0] };
+  const range: Record<ShopKind, [number, number]> = { food: [120, 380], gun: [300, 800], garage: [200, 550], dealer: [500, 1500], home: [0, 0], hospital: [0, 0], prison: [0, 0], military: [0, 0], airport: [0, 0], realtor: [0, 0], tower: [0, 0], hangar: [0, 0], barracks: [0, 0] };
   const [a, b] = range[kind];
   return Math.round((a + (b - a) * r) / 10) * 10;
 }

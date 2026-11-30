@@ -74,6 +74,12 @@ export function addMilitaryBase(data: ChunkData, cx: number, cz: number) {
     B(kx, BASE.z1 - 22, 28, 9, 4.6, sand);
     data.gables.push({ x: kx, z: BASE.z1 - 22, w: 29, d: 10, y: y + 4.6, h: 2, rot: 1, color: 0x5a5f48 });
     T(kx, y, BASE.z1 - 22, 28.3, 0.7, 9.3, 0x6e6a52);
+    // Eingang, Nummer und Sandsäcke an der Nordseite (zum Hof); nur die mittlere Kaserne ist betretbar
+    const dz = BASE.z1 - 22 - 4.65;
+    T(kx, y, dz - 0.1, 2.6, 3.0, 0.3, 0x3a3d36); T(kx, y + 3.0, dz - 0.2, 3.6, 0.35, 0.5, 0x6b8e3a);
+    data.labels.push({ x: kx, y: y + 3.9, z: dz - 0.12, ry: Math.PI, w: 4.8, h: 0.8, text: `KASERNE ${[22, 56, 90].indexOf(kx - BASE.x0) + 1}`, style: 'poster' });
+    for (let k = 0; k < 4; k++) P(kx + (k < 2 ? -6.5 + k * 1.5 : 5 + (k - 2) * 1.5), y, dz - 1.6, 1.3, 0.6 + (k % 2) * 0.25, 0.7, 0x8a8467); // Sandsäcke
+    if (kx === BASE.x0 + 56) data.shops.push({ x: kx, z: dz - 1.1, nx: 0, nz: -1, kind: 'barracks' });
   }
   // Stab mit Flaggenmast
   const hqx = BASE.x1 - 18, hqz = 112;

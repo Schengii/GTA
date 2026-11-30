@@ -169,3 +169,36 @@ describe('Flughafen: Tower und Hangar', () => {
     for (const k of ['airport', 'tower', 'hangar']) expect(kinds, k).toContain(k);
   });
 });
+
+describe('Kaserne', () => {
+  const mk = (extra: object, health = 40) => { const s = new PlayerStats(); s.money = 1000; s.health = health; return { s, ctx: { stats: s, repair: () => 'none' as const, recolor: () => false, ...extra } }; };
+  it('Kantine heilt nur, wenn etwas fehlt', () => {
+    const { s, ctx } = mk({}, 40);
+    expect(buy('barracks', 0, ctx).ok).toBe(true);
+    expect(s.health).toBeGreaterThan(40);
+    s.health = s.maxHealth;
+    expect(buy('barracks', 0, ctx).ok).toBe(false);
+    expect(s.money).toBe(970);
+  });
+  it('Pritsche: volle Gesundheit und Morgen', () => {
+    let t = -1;
+    const { s, ctx } = mk({ setDayTime: (v: number) => { t = v; } }, 10);
+    expect(buy('barracks', 1, ctx).ok).toBe(true);
+    expect(s.health).toBe(s.maxHealth);
+    expect(t).toBeCloseTo(0.29);
+    expect(s.money).toBe(940);
+  });
+  it('Dienstbefehl: nur mit Fahndung, kostet nur bei Erfolg', () => {
+    let on = false;
+    const { s, ctx } = mk({ lowerWanted: () => on });
+    expect(buy('barracks', 2, ctx).ok).toBe(false);
+    expect(s.money).toBe(1000);
+    on = true;
+    expect(buy('barracks', 2, ctx).ok).toBe(true);
+    expect(s.money).toBe(600);
+  });
+  it('Tür steht in der Basis', () => {
+    const d = generateChunk(Math.floor(3112 / 248), Math.floor(115 / 248));
+    expect(d.shops.some((x) => x.kind === 'barracks')).toBe(true);
+  });
+});
