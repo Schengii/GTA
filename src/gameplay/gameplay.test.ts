@@ -440,7 +440,7 @@ describe('Nebenmissionen und neue Kapitel', () => {
       drivingTag = cur && (cur.type === 'steal' || cur.type === 'deliver') ? cur.tag : null;
       if (cur && cur.type === 'destroy') wreck.add(cur.tag);
       if (cur && cur.type === 'escape') stars = step % 3 === 0 ? 0 : 2;
-      const cmds = r.update(0.5, { px, pz, drivingTag, stars, wrecked: (t) => wreck.has(t) && cur?.type === 'destroy', tagPos: () => null, dialogueActive: dialogue > 0 });
+      const cmds = r.update(0.5, { px, pz, drivingTag, stars, interiorKind: cur && cur.type === 'enter' ? cur.kind : null, flying: cur?.type === 'fly' || cur?.type === 'altitude' || (cur?.type === 'goto' && !!cur.flying), altitude: cur?.type === 'altitude' ? cur.min + 1 : 100, wrecked: (t) => wreck.has(t) && cur?.type === 'destroy', tagPos: () => null, dialogueActive: dialogue > 0 });
       for (const c of cmds) { if (c.cmd === 'say') dialogue = 2; if (c.cmd === 'money') pays.push(c.amount); }
       if (dialogue > 0) dialogue--;
     }

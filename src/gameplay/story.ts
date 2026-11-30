@@ -297,6 +297,34 @@ export const SIDE_CHAPTERS: Chapter[] = [
     ],
     outro: [{ who: 'Vinnie', text: 'Neuer Streckenrekord. Der Rivale zahlt und schweigt.' }],
   },
+  {
+    id: 'tower', title: 'Auftrag 7: Freigabe', start: { x: 2155, z: -571 }, reward: 1800,
+    intro: [{ who: 'Vinnie', text: 'Ein Pilot wartet auf seine Starterlaubnis. Hol sie im Tower und sprich danach im Hangar vor.' }],
+    objectives: [
+      { type: 'enter', kind: 'tower', x: 2238, z: -560.6, text: 'Im Tower die Freigabe holen' },
+      { type: 'enter', kind: 'hangar', x: 2006, z: -585.3, text: 'Im Hangar die Papiere abgeben' },
+    ],
+    outro: [{ who: 'Pilot', text: 'Freigabe und Papiere in Ordnung. Er hebt in zehn Minuten ab.' }],
+  },
+  {
+    id: 'rundflug', title: 'Auftrag 8: Rundflug', start: { x: 2155, z: -571 }, reward: 2200,
+    intro: [{ who: 'Vinnie', text: 'Ein Kunde zahlt für einen Blick von oben. Setz dich in eine Maschine und steig hoch.' }],
+    objectives: [
+      { type: 'fly', text: 'In ein Flugzeug oder den Hubschrauber steigen (F)' },
+      { type: 'altitude', min: 80, text: 'Auf 80 m Höhe steigen' },
+      { type: 'goto', x: 2155, z: -571, radius: 90, flying: true, text: 'Zurück über den Flughafen fliegen' },
+    ],
+    outro: [{ who: 'Vinnie', text: 'Der Kunde hat gestrahlt. Trinkgeld inklusive.' }],
+  },
+  {
+    id: 'kommando', title: 'Auftrag 9: Kommandobefehl', start: { x: 3108, z: 130 }, reward: 2800,
+    intro: [{ who: 'Vinnie', text: 'In der Kaserne liegt ein Umschlag für mich. Hol ihn ab und lass dich nicht erwischen.' }],
+    objectives: [
+      { type: 'enter', kind: 'military', x: 3145.2, z: 112, text: 'Im Kommando den Umschlag abholen' },
+      { type: 'escape', heat: 4, text: 'Die Wachen und die Polizei abschütteln' },
+    ],
+    outro: [{ who: 'Vinnie', text: 'Du lebst und der Umschlag auch. Ich zahle gern.' }],
+  },
 ];
 
 type Phase = 'offer' | 'intro' | 'play' | 'outro' | 'done';
