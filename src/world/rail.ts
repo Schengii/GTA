@@ -27,7 +27,13 @@ export const RAIL_H = 0.25;
 export const STOP_LINE = 6.5;
 
 /** Zustand für den Verkehr: welche Bahnübergänge (Index k = Straße rechts von Block k) gerade geschlossen sind. */
-export const railState = { closed: new Set<number>() };
+export const railState = {
+  closed: new Set<number>(),
+  /** Wagen (Mitte x, halbe Länge) und Tempo/Richtung des Zuges, vom TrainSystem gesetzt (für Fußgänger). */
+  cars: [] as { x: number; hl: number }[],
+  speed: 0,
+  dir: 1,
+};
 
 /** Abstand (m) bis zur Haltelinie vor einem geschlossenen Bahnübergang in Fahrtrichtung (dx, dz), sonst null. */
 export function railStopDistance(x: number, z: number, dx: number, dz: number): number | null {

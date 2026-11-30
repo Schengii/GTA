@@ -40,3 +40,12 @@ describe('Neue Fahrzeuge', () => {
     expect(t.group.children.length).toBeGreaterThan(8);
   });
 });
+
+describe('Nagelband', () => {
+  it('platte Reifen bremsen das Fahrzeug auf etwa die halbe Höchstgeschwindigkeit', () => {
+    const a = new Vehicle(VEHICLE_SPECS.sport, 0, 0, 0), b = new Vehicle(VEHICLE_SPECS.sport, 0, 0, 0);
+    b.flat = 12;
+    for (let i = 0; i < 200; i++) { a.update(0.05, { throttle: 1, steer: 0, handbrake: false }, null); b.update(0.05, { throttle: 1, steer: 0, handbrake: false }, null); }
+    expect(b.speed).toBeLessThan(a.speed * 0.7);
+  });
+});

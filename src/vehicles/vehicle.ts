@@ -91,6 +91,8 @@ export function impactDamage(impact: number) {
 
 export class Vehicle {
   hp = 100;
+  /** Sekunden, die die Reifen noch platt sind (Nagelband): langsamer, zieht zur Seite, weniger Halt. */
+  flat = 0;
   /** Aktuelle Lackfarbe (pro Fahrzeug, die Spezifikation bleibt unverändert). */
   paint: number;
   wrecked = false;
@@ -110,6 +112,8 @@ export class Vehicle {
   disposable = false;
   private frontPivots: THREE.Group[] = [];
   private spinners: THREE.Mesh[] = [];
+  /** Panzer: drehbarer Turm mit Rohr (zeigt zum Ziel), sonst null. */
+  turret: THREE.Group | null = null;
   /** Motorrad: Gruppe, die sich in Kurven in die Schräglage legt. */
   private lean: THREE.Group | null = null;
 
@@ -247,10 +251,13 @@ export class Vehicle {
     }
     this.group.add(box(W * 0.72, 0.8, L * 0.92, bodyMat, 0, 1.15, 0));
     this.group.add(box(W * 0.6, 0.35, 1.4, bodyMat, 0, 0.95, L * 0.5 - 0.1)); // Bugplatte
-    this.group.add(box(W * 0.5, 0.6, L * 0.4, bodyMat, 0, 1.85, -0.3)); // Turm
-    this.group.add(box(0.24, 0.24, L * 0.55, armorMat, 0, 1.9, L * 0.38)); // Rohr
-    this.group.add(box(0.34, 0.34, 0.3, armorMat, 0, 1.9, L * 0.66)); // Mündungsbremse
-    this.group.add(box(0.5, 0.2, 0.5, armorMat, 0.5, 2.25, -0.5)); // Luke
+    const turret = this.turret = new THREE.Group();
+    turret.position.set(0, 1.85, -0.3);
+    turret.add(box(W * 0.5, 0.6, L * 0.4, bodyMat, 0, 0, 0)); // Turm
+    turret.add(box(0.24, 0.24, L * 0.55, armorMat, 0, 0.05, L * 0.38 + 0.3)); // Rohr
+    turret.add(box(0.34, 0.34, 0.3, armorMat, 0, 0.05, L * 0.66 + 0.3)); // Mündungsbremse
+    turret.add(box(0.5, 0.2, 0.5, armorMat, 0.5, 0.4, -0.2)); // Luke
+    this.group.add(turret);
     for (const sx of [-1, 1]) this.group.add(box(0.3, 0.16, 0.06, headMat, sx * W * 0.28, 1.2, L * 0.46 + 0.03, false));
     const red = new THREE.MeshBasicMaterial({ color: 0x400000 }), blue = new THREE.MeshBasicMaterial({ color: 0x000a40 });
     this.group.add(box(0.4, 0.2, 0.3, red, -0.35, 2.25, 0.3, false), box(0.4, 0.2, 0.3, blue, 0.35, 2.25, 0.3, false));
@@ -438,6 +445,13 @@ export class Vehicle {
     }
     ls *= Math.exp(-grip * dt);
 
+    if (this.flat > 0) {
+      this.flat -= dt;
+      const cap = spec.maxSpeed * 0.45;
+      if (fs > cap) fs -= (fs - cap) * Math.min(1, dt * 2.5);
+      this.heading += 0.3 * Math.min(1, Math.abs(fs) / 10) * dt; // zieht zur Seite
+      grip *= 0.7;
+    }
     const target = input.steer;
     this.steer += (target - this.steer) * Math.min(1, dt * 8);
     const steerAngle = this.steer * spec.steerMax / (1 + Math.abs(fs) / 14);

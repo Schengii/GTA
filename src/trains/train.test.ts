@@ -64,3 +64,25 @@ describe('Zug', () => {
     expect(Math.abs(foot.z - RAIL_Z)).toBeGreaterThan(1.5);
   });
 });
+
+describe('Zugführer-Modus', () => {
+  it('Gas beschleunigt, Bremse hält an, Prellbock begrenzt, Abgeben setzt den Fahrplan fort', () => {
+    const t = new TrainSystem(new THREE.Scene());
+    t.dwell = 0; t.manual = true;
+    t.input = 1;
+    for (let i = 0; i < 100; i++) t.update(0.1, 0, 0, 0);
+    expect(t.speed).toBeGreaterThan(8);
+    t.input = -1;
+    for (let i = 0; i < 400; i++) t.update(0.1, 0, 0, 0);
+    expect(t.speed).toBe(0);
+    t.input = 1; t.dir = 1;
+    for (let i = 0; i < 6000; i++) t.update(0.1, 0, 0, 0);
+    expect(t.x).toBeLessThanOrEqual(stationX(STATIONS[2]) + 0.6);
+    t.input = -1;
+    for (let i = 0; i < 300; i++) t.update(0.1, 0, 0, 0);
+    t.releaseManual();
+    expect(t.manual).toBe(false);
+    expect(t.atStation?.name).toBe('Ostbahnhof');
+    expect(t.dwell).toBeGreaterThan(0);
+  });
+});

@@ -1,5 +1,5 @@
 import * as THREE from 'three';
-import { CELL, ROAD } from '../world/dims';
+import { BLOCK, CELL, ROAD } from '../world/dims';
 import { RAIL_H, RAIL_I0, RAIL_I1, RAIL_Z, STATIONS, STOP_LINE, gapX, railState, stationX } from '../world/rail';
 import type { Vehicle } from '../vehicles/vehicle';
 
@@ -17,6 +17,8 @@ export interface TrainCar {
   group: THREE.Group;
   spec: { name: string; length: number; width: number; kind: 'train' };
   index: number;
+  /** Fahrgast-Silhouetten an den Fenstern (je Halt zufällig besetzt) */
+  pax: THREE.Object3D[];
 }
 
 const mat = (c: number) => new THREE.MeshLambertMaterial({ color: c });
@@ -31,11 +33,14 @@ const box = (w: number, h: number, d: number, m: THREE.Material, x: number, y: n
   mesh.position.set(x, y, z);
   return mesh;
 };
+const SKIN = [0xd9a47c, 0xb97a56, 0xf0c8a0, 0x8a5a3a].map((c) => mat(c)), CLOTH = [0x2d3a4a, 0x6a2f2f, 0x3d5a3a, 0x555555, 0xcfa32a, 0x2a5fa8].map((c) => mat(c));
 const wheelGeo = new THREE.CylinderGeometry(0.46, 0.46, 0.14, 12).rotateZ(Math.PI / 2);
 
 /** Ein Wagen mit der Längsachse z; cab: -1 Führerstand am -z-Ende, 1 am +z-Ende, 0 keiner. */
 function buildCar(len: number, cab: -1 | 0 | 1): THREE.Group {
   const g = new THREE.Group();
+  const pax: THREE.Object3D[] = [];
+  g.userData.pax = pax;
   g.add(box(WIDTH * 0.92, 0.5, len * 0.97, M.under, 0, 0.7, 0));
   g.add(box(WIDTH, 2.5, len, M.body, 0, 2.2, 0));
   g.add(box(WIDTH + 0.02, 0.45, len * 0.995, M.stripe, 0, 1.25, 0));
@@ -44,6 +49,13 @@ function buildCar(len: number, cab: -1 | 0 | 1): THREE.Group {
     const n = Math.floor((len - 5) / 2.6);
     for (let k = 0; k < n; k++) g.add(box(0.05, 0.95, 1.7, windowMat, s * (WIDTH / 2 + 0.01), 2.55, (k - (n - 1) / 2) * 2.6));
     for (const t of [-1, 1]) g.add(box(0.06, 2.0, 1.15, M.door, s * (WIDTH / 2 + 0.015), 1.95, t * (len / 2 - 1.9)));
+    for (let k = 0; k < n; k++) { // Fahrgäste hinter dem Fensterglas
+      const wz = (k - (n - 1) / 2) * 2.6, grp = new THREE.Group();
+      grp.add(box(0.04, 0.3, 0.32, SKIN[(k + len) % SKIN.length], s * (WIDTH / 2 + 0.045), 2.85, wz), box(0.04, 0.42, 0.62, CLOTH[(k * 3 + len) % CLOTH.length], s * (WIDTH / 2 + 0.045), 2.45, wz));
+      grp.visible = false;
+      g.add(grp);
+      pax.push(grp);
+    }
   }
   g.add(box(1.1, 0.35, 1.0, M.metal, 0, 3.95, len * 0.2), box(1.1, 0.35, 1.0, M.metal, 0, 3.95, -len * 0.2)); // Klimaanlagen
   for (const t of [-0.3, 0.3]) for (const s of [-1, 1]) { // Drehgestelle mit Rädern
@@ -100,6 +112,12 @@ export class TrainSystem {
   /** Index in STATIONS, zu dem der Zug fährt (oder an dem er steht). */
   target = 1;
   dwell = 8;
+  /** Zugführer-Modus: der Spieler fährt selbst (Gas/Bremse über `input` -1..1). */
+  manual = false;
+  input = 0;
+  /** Durchsagen (Abfahrt, nächster Halt, Ankunft). */
+  onAnnounce: ((text: string) => void) | null = null;
+  private announcedNear = false;
   private crossings = new Map<number, Crossing>();
   private blink = 0;
   /** Beim Anfahren eines Bahnübergangs: Hupe (vom Spiel verdrahtet). */
@@ -113,7 +131,7 @@ export class TrainSystem {
       g.position.y = RAIL_H;
       g.rotation.y = Math.PI / 2;
       this.group.add(g);
-      this.cars.push({ x: 0, z: RAIL_Z, heading: Math.PI / 2, speed: 0, wrecked: false, group: g, spec: { name: 'Zug', length: len, width: WIDTH, kind: 'train' }, index });
+      this.cars.push({ x: 0, z: RAIL_Z, heading: Math.PI / 2, speed: 0, wrecked: false, group: g, spec: { name: 'Zug', length: len, width: WIDTH, kind: 'train' }, index, pax: g.userData.pax as THREE.Object3D[] });
     });
     scene.add(this.group);
     this.placeCars();
@@ -135,12 +153,37 @@ export class TrainSystem {
   }
 
   /** Steht am Bahnsteig (Türen offen), sonst null. */
-  get atStation() { return this.speed < 0.3 && this.dwell > 0 ? STATIONS[this.target] : null; }
+  get atStation() {
+    if (this.manual) return this.speed < 0.3 ? STATIONS.find((s) => Math.abs(stationX(s) - this.x) < 6) ?? null : null;
+    return this.speed < 0.3 && this.dwell > 0 ? STATIONS[this.target] : null;
+  }
 
   /** Nächster Halt und Entfernung dorthin. */
   get nextStop() {
+    if (this.manual) { // nächster Bahnhof in Fahrtrichtung
+      const ahead = STATIONS.filter((s) => (stationX(s) - this.x) * this.dir > -6).sort((a, b) => Math.abs(stationX(a) - this.x) - Math.abs(stationX(b) - this.x))[0] ?? STATIONS[this.target];
+      return { name: ahead.name, dist: Math.abs(stationX(ahead) - this.x) };
+    }
     const s = STATIONS[this.target];
     return { name: s.name, dist: Math.abs(stationX(s) - this.x) };
+  }
+
+  /** Besetzung der Fenster neu würfeln (nach jedem Halt). */
+  private shuffleOccupants() {
+    for (const c of this.cars) for (const p of c.pax) p.visible = Math.random() < 0.4;
+  }
+
+  /** Fahrtrichtung wechseln (nur im Stand, Zugführer-Modus). */
+  reverse() { if (this.speed < 0.3) this.dir = (this.dir * -1) as 1 | -1; }
+
+  /** Zugführer-Modus beenden: der Zug folgt wieder dem Fahrplan (am nächsten Bahnhof). */
+  releaseManual() {
+    this.manual = false;
+    let best = 0;
+    STATIONS.forEach((s, i) => { if (Math.abs(stationX(s) - this.x) < Math.abs(stationX(STATIONS[best]) - this.x)) best = i; });
+    this.target = best;
+    if (Math.abs(stationX(STATIONS[best]) - this.x) < 6) { this.x = stationX(STATIONS[best]); this.speed = 0; this.dwell = 10; }
+    else { this.dwell = 0; this.dir = (Math.sign(stationX(STATIONS[best]) - this.x) || 1) as 1 | -1; }
   }
 
   /** Nächster Wagen im Umkreis von r um den Punkt (Tür-Reichweite) oder null. */
@@ -164,7 +207,14 @@ export class TrainSystem {
     // Fahrplan: Halt, dann zum nächsten Bahnhof; an den Endbahnhöfen wenden
     const tx = stationX(STATIONS[this.target]);
     const remaining = (tx - this.x) * this.dir;
-    if (this.dwell > 0) {
+    if (this.manual) {
+      if (this.input > 0) this.speed = Math.min(TRAIN_SPEED, this.speed + ACCEL * dt);
+      else if (this.input < 0) this.speed = Math.max(0, this.speed - BRAKE * 1.4 * dt);
+      else this.speed = Math.max(0, this.speed - 0.15 * dt);
+      this.x += this.dir * this.speed * dt;
+      const lo = RAIL_I0 * CELL + HALF_SPAN + 3, hi = stationX(STATIONS[STATIONS.length - 1]) + 0.5;
+      if (this.x < lo || this.x > hi) { this.x = Math.min(hi, Math.max(lo, this.x)); this.speed = 0; } // Prellbock
+    } else if (this.dwell > 0) {
       this.speed = Math.max(0, this.speed - BRAKE * dt);
       if (this.speed < 0.3) { this.speed = 0; this.dwell -= dt; }
       if (this.dwell <= 0) {
@@ -173,14 +223,21 @@ export class TrainSystem {
         this.target = next;
         this.dir = Math.sign(stationX(STATIONS[next]) - this.x) as 1 | -1 || 1;
         this.hornCd = 0;
+        this.announcedNear = false;
+        this.shuffleOccupants();
+        this.onAnnounce?.(`ABFAHRT – NÄCHSTER HALT ${STATIONS[next].name.toUpperCase()}`);
       }
     } else {
       const desired = Math.min(TRAIN_SPEED, Math.sqrt(Math.max(0, 2 * BRAKE * Math.max(0, remaining - 0.4))));
       this.speed += Math.max(-BRAKE * dt, Math.min(ACCEL * dt, desired - this.speed));
       this.x += this.dir * this.speed * dt;
-      if (remaining < 0.35 && this.speed < 1.2) { this.x = tx; this.speed = 0; this.dwell = DWELL; }
+      if (!this.announcedNear && remaining < 400) { this.announcedNear = true; this.onAnnounce?.(`NÄCHSTER HALT ${STATIONS[this.target].name.toUpperCase()}`); }
+      if (remaining < 0.35 && this.speed < 1.2) { this.x = tx; this.speed = 0; this.dwell = DWELL; this.onAnnounce?.(`ANKUNFT ${STATIONS[this.target].name.toUpperCase()}`); }
     }
     this.placeCars();
+    railState.cars = this.cars.map((c) => ({ x: c.x, hl: c.spec.length / 2 }));
+    railState.speed = this.speed;
+    railState.dir = this.dir;
     windowMat.color.setHex(night > 0.35 ? 0xffe6a0 : 0x1d2733);
     lampEast.color.setHex(this.dir > 0 ? 0xfff6cc : 0xd01818);
     lampWest.color.setHex(this.dir > 0 ? 0xd01818 : 0xfff6cc);

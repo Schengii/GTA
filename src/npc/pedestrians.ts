@@ -1,3 +1,5 @@
+import { RAIL_Z, gapX, railState } from '../world/rail';
+import { ROAD } from '../world/dims';
 import * as THREE from 'three';
 import { CELL, CHUNK_SIZE, groundHeight } from '../world/city';
 import { isCityChunk } from '../world/terrain';
@@ -41,6 +43,8 @@ export class PedestrianManager {
   readonly peds: Ped[] = [];
   /** Wird aufgerufen, wenn ein Fahrzeug einen Fußgänger erfasst (Hook für Wanted-System). */
   onHit: Array<(v: Vehicle) => void> = [];
+  /** Vom Zug erfasst. */
+  onTrainHit: Array<(p: Ped) => void> = [];
   /** Wütender Passant trifft den Spieler mit der Faust (Schaden). */
   onAttack: Array<(dmg: number) => void> = [];
 
@@ -190,6 +194,17 @@ export class PedestrianManager {
       }
       if (p.state === 'down') continue;
 
+      // Zug: wer auf dem Gleis vom fahrenden Zug erfasst wird, geht zu Boden und bleibt liegen
+      if (railState.speed > 1.5 && Math.abs(p.z - RAIL_Z) < 1.9) {
+        const hit = railState.cars.find((c) => Math.abs(p.x - c.x) < c.hl + 0.3);
+        if (hit) {
+          p.state = 'down'; p.downT = 0; p.hp = 0;
+          p.vx = railState.dir * railState.speed * 0.6; p.vz = 0;
+          this.onTrainHit.forEach((f) => f(p));
+          continue;
+        }
+      }
+
       // Wütender Passant: läuft auf den Spieler zu und schlägt zu (gibt auf, wenn der Spieler weit weg ist)
       if (p.angry) {
         const dx = px - p.x, dz = pz - p.z, d = Math.hypot(dx, dz);
@@ -216,6 +231,15 @@ export class PedestrianManager {
         if (crossing && !pedMayCross(time, di !== 0 ? 'z' : 'x', p.len / p.speed + 1)) {
           p.human.animate(0, dt);
           continue;
+        }
+      }
+      // Geschlossener Bahnübergang: vor dem Gleisband warten, wer schon darauf steht, geht weiter
+      if (p.panic <= 0 && railState.closed.size > 0) {
+        const off = Math.abs(p.z - RAIL_Z);
+        const k = Math.round((p.x - gapX(0)) / CELL);
+        if (off > 3.6 && off < 10 && railState.closed.has(k) && Math.abs(p.x - gapX(k)) < ROAD / 2 + 3) {
+          const dz = nodeCoord(p.tj) - nodeCoord(p.nj);
+          if ((RAIL_Z - p.z) * dz > 0) { p.human.animate(0, dt); continue; }
         }
       }
       p.t += (spd * dt) / p.len;

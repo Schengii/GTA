@@ -17,7 +17,7 @@ export function copKindFor(stars: number, armored: number, tanks: number): 'car'
   return 'car';
 }
 const ARMORED_SPEC: VehicleSpec = { ...VEHICLE_SPECS.suv, name: 'Gepanzerter SUV', style: 'armored', color: 0x16191d, fixedColor: true, maxSpeed: 33, accel: 10, length: 5.0, width: 2.1, bodyH: 0.85, tough: 0.3, fragile: 0.4 };
-const TANK_SPEC: VehicleSpec = { ...VEHICLE_SPECS.suv, name: 'Panzer', kind: 'tank', color: 0x4a5a3a, fixedColor: true, maxSpeed: 14, accel: 5, brake: 14, steerMax: 0.38, grip: 5, length: 7.0, width: 3.4, bodyH: 1.1, tough: 0.1, fragile: 0.1, glass: false };
+const TANK_SPEC: VehicleSpec = { ...VEHICLE_SPECS.suv, name: 'Panzer', kind: 'tank', color: 0x4a5a3a, fixedColor: true, maxSpeed: 16, accel: 6, brake: 14, steerMax: 0.5, grip: 5, length: 6.2, width: 3.0, bodyH: 1.1, tough: 0.1, fragile: 0.1, glass: false };
 const POLICE_SPEC: VehicleSpec = { ...VEHICLE_SPECS.sedan, name: 'Streifenwagen', style: 'police', color: 0x1b2a4a, maxSpeed: 30, accel: 9 };
 
 let glowTex: THREE.CanvasTexture | null = null;
@@ -51,6 +51,11 @@ interface Cop {
   vehicle: Vehicle;
   reverseT: number;
   stuckT: number;
+  /** Panzer: Sekunden bis zum nächsten Schuss */
+  fireCd?: number;
+  /** Suche am letzten bekannten Ort: Richtung und Zeit bis zur nächsten Änderung */
+  searchT?: number;
+  searchA?: number;
   /** Bestmögliche Entfernung zum Spieler und Sekunden ohne Annäherung (Wagen im Gelände, die hängen bleiben) */
   bestDist: number;
   lostT: number;
@@ -194,12 +199,22 @@ export class PoliceManager {
   arrestTimer = 0;
   onBusted: Array<() => void> = [];
   /** Straßensperren: je drei Streifenwagen quer über die Straße, dahinter Polizisten. */
-  readonly blocks: { x: number; z: number; cars: Cop[]; officers: Officer[]; decor: THREE.Group }[] = [];
+  readonly blocks: { x: number; z: number; cars: Cop[]; officers: Officer[]; decor: THREE.Group; strip?: { x: number; z: number; dx: number; dz: number } }[] = [];
+  /** Letzter Ort, an dem die Polizei den Spieler gesehen hat; ohne Sicht suchen Wagen und Hubschrauber dort. */
+  lastSeen: { x: number; z: number } | null = null;
+  /** Sichtlinie am Boden (A nach B), setzt main.ts; ohne Funktion gilt freie Sicht. */
+  copLos: ((ax: number, az: number, bx: number, bz: number) => boolean) | null = null;
+  /** Fahrtrichtung des Spielers (für Verstärkung von vorn und von der Seite). */
+  private heading: { x: number; z: number } | null = null;
+  /** Ein Fahrzeug ist in ein Nagelband gefahren. */
+  onStrip: Array<(v: Vehicle) => void> = [];
   private blockTimer = 3;
   /** Polizeihubschrauber (ab 4 Sternen). */
   heli: PoliceHeli | null = null;
   /** Hubschrauber schießt: Position (x, y, z) und Ziel (x, z). */
   onHeliFire: Array<(x: number, y: number, z: number, tx: number, tz: number) => void> = [];
+  /** Panzergranate abgefeuert (Mündung x, y, z, Ziel). */
+  onTankFire: Array<(x: number, y: number, z: number, tx: number, tz: number) => void> = [];
   /** Polizist schlägt den Spieler (Schaden). */
   onOfficerMelee: Array<(dmg: number) => void> = [];
 
@@ -316,7 +331,9 @@ export class PoliceManager {
 
   private spawn(px: number, pz: number) {
     for (let tries = 0; tries < 10; tries++) {
-      const ang = Math.random() * Math.PI * 2, dist = 90 + Math.random() * 40;
+      let ang = Math.random() * Math.PI * 2;
+      if (this.heading && this.stars >= 3 && Math.random() < 0.6) ang = Math.atan2(this.heading.z, this.heading.x) + (Math.random() - 0.5) * 2.0; // Verstärkung von vorn und der Seite
+      const dist = 90 + Math.random() * 40;
       const gx = px + Math.cos(ang) * dist, gz = pz + Math.sin(ang) * dist;
       if (!isCityChunk(Math.floor(px / CHUNK_SIZE), Math.floor(pz / CHUNK_SIZE))) {
         // Außerhalb der Stadt: auf der nächsten Landstraße losfahren, Richtung Spieler
@@ -376,9 +393,10 @@ export class PoliceManager {
     for (const k of [-gap * 2.4, -gap * 6]) { // zwei Polizisten hinter der Sperre (vom Spieler aus gesehen), nie in der Lücke
       officers.push(this.spawnOfficerAt(s.x + across.x * k + s.dx * 5, s.z + across.z * k + s.dz * 5, true));
     }
-    const decor = buildRoadblockDecor({ ...s, gap });
+    const strip = Math.random() < 0.6;
+    const decor = buildRoadblockDecor({ ...s, gap, strip });
     this.scene.add(decor);
-    this.blocks.push({ x: s.x, z: s.z, cars, officers, decor });
+    this.blocks.push({ x: s.x, z: s.z, cars, officers, decor, strip: strip ? { x: s.x - s.dx * 14, z: s.z - s.dz * 14, dx: s.dx, dz: s.dz } : undefined });
   }
 
   private removeBlock(i: number) {
@@ -426,7 +444,11 @@ export class PoliceManager {
   update(dt: number, stars: number, tx: number, tz: number, targetSpeed: number, world: ChunkManager | null, dir?: { x: number; z: number }) {
     this.flash += dt;
     this.stars = stars;
-    this.updateBlocksAndHeli(dt, stars, tx, tz, dir);
+    this.heading = dir ? { x: dir.x / (Math.hypot(dir.x, dir.z) || 1), z: dir.z / (Math.hypot(dir.x, dir.z) || 1) } : null;
+    const seen = stars === 0 || this.sees(tx, tz, 70, this.copLos ?? (() => true)) || this.heliLit;
+    if (seen || !this.lastSeen) this.lastSeen = { x: tx, z: tz };
+    const ax = seen ? tx : this.lastSeen.x, az = seen ? tz : this.lastSeen.z; // Ziel der Suche
+    this.updateBlocksAndHeli(dt, stars, tx, tz, dir, ax, az);
     const officerArrest = this.updateOfficers(dt, stars, tx, tz, targetSpeed, world);
     const want = copsForStars(stars);
     this.spawnTimer -= dt;
@@ -457,13 +479,19 @@ export class PoliceManager {
         c.pathT -= dt;
         if (c.lostT > 2 && c.pathT <= 0 && dist > 60) { // hängt fest: Weg um das Hindernis suchen
           c.pathT = 3;
-          const p = findPath(v.x, v.z, tx, tz, terrainBlocked);
+          const p = findPath(v.x, v.z, ax, az, terrainBlocked);
           if (p && p.length > 1) { c.path = p; c.pathAge = 0; }
         }
       }
       if (wild && !c.path && trackProgress(c, dist, dt)) { this.remove(i); continue; } // hängt fest: Ersatz fährt von einer Landstraße los
       if (stars > 0) {
-        let want = wild && c.path ? Math.atan2(c.path[0].x - v.x, c.path[0].z - v.z) : copHeading(v.x, v.z, tx, tz);
+        let want = wild && c.path ? Math.atan2(c.path[0].x - v.x, c.path[0].z - v.z) : copHeading(v.x, v.z, ax, az);
+        const adist = Math.hypot(ax - v.x, az - v.z);
+        if (!seen && adist < 22) { // am letzten bekannten Ort: langsam umherstreifen und suchen
+          c.searchT = (c.searchT ?? 0) - dt;
+          if (c.searchT <= 0) { c.searchT = 3 + Math.random() * 3; c.searchA = Math.random() * Math.PI * 2; }
+          want = c.searchA ?? want;
+        }
         if (!inCityAt(v.x, v.z)) { const r = terrainSteer(v.x, v.z, want, c.side); c.side = r.angle === want ? 0 : r.side; want = r.angle; }
         const delta = angleDelta(v.heading, want);
         if (c.reverseT > 0) {
@@ -472,7 +500,7 @@ export class PoliceManager {
           steer = -Math.sign(delta) * 0.8;
         } else {
           steer = THREE.MathUtils.clamp(delta * 2.2, -1, 1);
-          throttle = Math.abs(delta) > 1.9 ? 0.4 : dist < 20 && targetSpeed < 3.5 ? 0 : 1;
+          throttle = Math.abs(delta) > 1.9 ? 0.4 : dist < 20 && targetSpeed < 3.5 ? 0 : !seen && Math.hypot(ax - v.x, az - v.z) < 22 ? 0.3 : 1;
           if (v.speed < 1 && dist > 20) {
             c.stuckT += dt;
             if (c.stuckT > 1.5) { c.reverseT = 1.4; c.stuckT = 0; }
@@ -482,6 +510,16 @@ export class PoliceManager {
       } else {
         throttle = 0.5; // ohne Fahndung langsam weiterrollen und verschwinden
         steer = 0;
+      }
+      if (v.spec.kind === 'tank' && v.turret) { // Turm folgt dem Ziel, bei 5 Sternen Granaten aus 14-95 m mit freier Sicht
+        const aim = angleDelta(v.turret.rotation.y, Math.atan2(dx, dz) - v.heading);
+        v.turret.rotation.y += aim * Math.min(1, dt * 2.5);
+        c.fireCd = (c.fireCd ?? 4) - dt;
+        if (stars >= 5 && c.fireCd <= 0 && dist > 14 && dist < 120 && Math.abs(aim) < 0.2 && (!this.heliSight || this.heliSight(v.x, 2.2, v.z, tx, 1.2, tz))) {
+          c.fireCd = 5 + Math.random() * 2.5;
+          const a = v.heading + v.turret.rotation.y;
+          this.onTankFire.forEach((f) => f(v.x + Math.sin(a) * 5, 2.2, v.z + Math.cos(a) * 5, tx, tz));
+        }
       }
       v.update(dt, { throttle, steer, handbrake: stars > 0 && dist < 20 && targetSpeed < 3.5 }, world);
     }
@@ -494,7 +532,7 @@ export class PoliceManager {
     }
   }
 
-  private updateBlocksAndHeli(dt: number, stars: number, tx: number, tz: number, dir?: { x: number; z: number }) {
+  private updateBlocksAndHeli(dt: number, stars: number, tx: number, tz: number, dir: { x: number; z: number } | undefined, ax: number, az: number) {
     const phase = Math.sin(this.flash * 14) > 0;
     // Straßensperren: neue vor dem fahrenden Spieler, alte abbauen, wenn weit weg oder die Fahndung nachlässt
     this.blockTimer -= dt;
@@ -507,6 +545,14 @@ export class PoliceManager {
         this.spawnRoadblock(s);
         this.blockTimer = 4;
         break;
+      }
+    }
+    for (const b of this.blocks) {
+      if (!b.strip) continue;
+      for (const v of this.vehicles) {
+        if (v.flat > 0 || v.speed < 2 || this.isCop(v)) continue;
+        const rx = v.x - b.strip.x, rz = v.z - b.strip.z;
+        if (Math.abs(rx * b.strip.dx + rz * b.strip.dz) < 1.4 && Math.abs(-rx * b.strip.dz + rz * b.strip.dx) < 7.5) { v.flat = 12; this.onStrip.forEach((f) => f(v)); }
       }
     }
     for (let i = this.blocks.length - 1; i >= 0; i--) {
@@ -528,8 +574,8 @@ export class PoliceManager {
       if (!want) h.leaving = true;
       const gy = groundHeight(tx, tz);
       this.heliLit = stars >= 4 && !h.leaving && h.distTo(tx, tz) < 260 && (this.heliSight ? this.heliSight(h.x, h.y - 1.4, h.z, tx, gy + 1.5, tz) : true);
-      h.update(dt, tx, tz, gy, phase, this.heliLit);
-      if (stars >= 5 && !h.leaving && h.distTo(tx, tz) < HELI_FIRE_RANGE) {
+      h.update(dt, ax, az, groundHeight(ax, az), phase, this.heliLit); // ohne Sicht kreist er über dem letzten bekannten Ort
+      if (stars >= 5 && !h.leaving && this.heliLit && h.distTo(tx, tz) < HELI_FIRE_RANGE) {
         h.fireCd -= dt;
         if (h.fireCd <= 0) { h.fireCd = 1.8 + Math.random() * 1.4; this.onHeliFire.forEach((f) => f(h.x, h.y - 1, h.z, tx, tz)); }
       }

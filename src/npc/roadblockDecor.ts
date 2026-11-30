@@ -3,7 +3,7 @@ import { groundHeight } from '../world/city';
 import { buildLabelMeshes, type Label } from '../render/labels';
 
 /** Ort und Richtung einer Straßensperre (siehe police.ts). */
-export interface DecorSpot { x: number; z: number; road: 'x' | 'z'; dx: number; dz: number; /** Seite (Querkoordinate), auf der die Sperre eine Lücke zum Durchfahren lässt */ gap?: 1 | -1 }
+export interface DecorSpot { x: number; z: number; road: 'x' | 'z'; dx: number; dz: number; /** Seite (Querkoordinate), auf der die Sperre eine Lücke zum Durchfahren lässt */ gap?: 1 | -1; /** Nagelband 14 m vor der Sperre */ strip?: boolean }
 export interface DecorBox { x: number; y: number; z: number; w: number; h: number; d: number; color: number; glow?: boolean }
 
 const RED = 0xc4281c, WHITE = 0xf4f0e4, ORANGE = 0xe5671c, GREY = 0x6a7077;
@@ -47,6 +47,11 @@ export function roadblockDecorSpecs(s: DecorSpot, ground: (x: number, z: number)
       B(along, sg * spread, 0, 0.36, 0.36, 0.7, ORANGE);
       B(along, sg * spread, 0.38, 0.4, 0.4, 0.1, WHITE);
     }
+  }
+  if (s.strip) { // Nagelband quer über die Fahrbahn
+    B(-14, 0, 0.0, 13.5, 0.5, 0.07, 0x22252a);
+    for (let k = -6; k <= 6; k += 0.75) B(-14, k, 0.07, 0.07, 0.4, 0.1, 0xb9bec4);
+    sign(-26, 7.4 * right, 'warn', 'Nägel', 0.95, 2.3);
   }
   // Signalfackeln (leuchten) auf der Fahrbahn
   for (let k = 0; k < 5; k++) for (const sg of [-1, 1]) B(-8 - k * 5, sg * (2 + k * 0.3), 0.02, 0.18, 0.18, 0.12, 0xff5a2a, true);
