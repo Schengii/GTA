@@ -1,42 +1,26 @@
 # HANDOFF
 
 ## Ziel
-Mein GTA: Three.js/TypeScript/Vite-Browserspiel (Stadt, Wildnis, Fahrzeuge, Polizei, Militär, Story, Zug, Flugzeuge, Boote). `npm run dev` (Port 5173, oder 5174 bei laufendem Server). 354 Tests grün, Build sauber, alles gepusht bis `fe04cd3`.
+Mein GTA: Three.js/TypeScript/Vite-Browserspiel (Stadt, Wildnis, Fahrzeuge, Polizei, Militär, Story, Zug, Flugzeuge). `npm run dev` (Port 5173). 377 Tests grün (`npm test`), 6 Browser-Szenarien (`npm run e2e`, Playwright mit installiertem Chrome, eigener Server auf Port 5199), Build sauber. Plan und Berichte: Vault `01 Projects/Eigenes GTA/Testbericht und Verbesserungsplan 2026-11-30.md`.
 
-## Erledigt
-- Alle 11 Punkte aus "GTA Spielverbesserungen.txt", Landebahn auf 665 m (`world/airport.ts`, `world/terrain.ts` RUNWAY_EXT).
-- Immobilien: 8 Stück mit eigenem Lager, Aufwertungen (Garage, Waffenschrank, Aufstockung, Einrichtung) in `gameplay/home.ts`, Wohnraum-Schmuck `homeDecor` in `world/interior.ts`, Menü in `ui/homeMenu.ts`.
-- Werkstatt-Tuning (`gameplay/tuning.ts`), Fuhrpark aus Hangar: Flugzeuge, Hubschrauber, Boot (`gameplay/fleet.ts`, Position im Spielstand).
-- Spieler-Level mit XP, Rabatt, Stufen-Vorteile (`gameplay/level.ts`, HUD in `index.html`).
-- 13 Nebenaufträge, darunter Immobilien- und Boots-Auftrag (`gameplay/story.ts`).
-- Optimierung: Chunk-Meshes verschmolzen, Nebelgrenze und Kleinteil-Stufe (`world/chunkManager.ts`), Bus-Fahrgäste ein Mesh (`vehicles/vehicle.ts`).
+## Erledigt (alle vier Stufen des Plans)
+- Stufe 1 und 2: Fehler A1 bis A8, Innenraum-Kamera, Kartenzoom, Militärsperre, Tankstelle, Bank-Innenraum.
+- Stufe 3: Einsatzfahrzeuge starten an der nächsten Wache (höchstens 170 m, sonst zufällig 70 bis 100 m), Beamte zielen etwas genauer, Benzinkanister (Kiosk, $25) und Pannenhilfe ($80) auf Taste K, Kanister im Spielstand.
+- Stufe 4: Gefängnisaufenthalt (`startJail` in `main.ts`, Zelle, Haftzeit 25 s + 12 s je Stern, F = Ausbruch 30 %), sichtbare Ladentüren (`chunkManager.ts`) mit aufschwingender Tür beim Betreten, Hotels (`HOTEL_LOTS`, Zimmer $60, Suite $150), Feuer- und Rettungswachen (`FIRE_LOTS`, `EMS_LOTS`), Bankraub am Schalter mit Alarm und Wachmann (`updateBankAlarm`), Ton (Sirenen je Fahrzeug `Sfx.setSirens`, Tür, Zapfsäule), Playwright-Szenarien in `e2e/`.
+- Testlauf aller Stufen: 8 Fehler behoben (u. a. `wanted.atLeast` erwartet Hitze, nicht Sterne: 3 Sterne = 15, 2 Sterne = 8), Bäume vor Ladentüren entfernt.
 
 ## Entscheidungen
-- Neue Inhalte nutzen eigene Zufallsströme oder Koordinaten-Hashes, die Stadt bleibt gleich.
-- Tuning ändert nur die eigene Spezifikation gekaufter Autos, nie geteilte Specs; Spielstand speichert "sport:2:1:1".
-- Level-Rabatt gilt für Läden, Tuning, Fuhrpark, Aufwertungen, nicht für den Immobilienkaufpreis.
-- Verschmolzene Chunk-Meshes sind nicht per Sichtfeld aussortiert (`frustumCulled = false`), dafür Distanzstufen.
-- Python fehlt; Dateiänderungen per Node-Skript, Dateien teils CRLF. Der Shell-Check blockt manche Heredocs, dann Skript per Write-Tool ablegen.
+- Neue Inhalte auf festen Grundstücken (`BANK_LOTS`, `FUEL_LOTS`, `HOTEL_LOTS`, `FIRE_LOTS`, `EMS_LOTS` in `world/city.ts`), Stadt bleibt gleich. Test `lots.test.ts` prüft, dass alle erzeugt werden (Block 3,-1 liefert keine Grundstücke).
+- Straßensperren entstehen nur vor dem fahrenden Spieler, zu Fuß gibt es keine (gewollt).
+- Schwere Tat (`Wanted.lethal`): keine Festnahme, scharfe Schüsse; Diebstahl: nur Festnahme mit Kaution.
+- Python fehlt; Änderungen per Node-Skript, Dateien teils CRLF. Heredocs mit Sonderzeichen scheitern teils, dann Skript per Write-Tool ablegen. Vite lädt die Seite nach jeder Dateiänderung neu (Test danach neu starten).
 
 ## Offene Punkte
-- Nicht von Hand gespielt: Fluggefühl, Militär-Balance, Level-Balance, Optik der Aufstockung von außen.
-- Kleinteile jetzt bis 230 m (`DETAIL_REACH`); bei Rucklern auf 200 senken.
-- Figuren-LOD: ab 40 m ein verschmolzenes Mesh (`Human.setFar`, steif, ohne Gesicht); Motorrad noch einzelne Meshes. Polizei parkt nach Fahndung an der Wache (`pickHome`/`parkCop`), Polizisten überfahrbar (`onRunOver`) – beides nicht von Hand getestet.
-- Feuerwehr/Abschleppdienst (`traffic/rescue.ts`): Wracks in der Stadt brennen bis die Feuerwehr löscht, danach schleppt ein Abschleppwagen ab; Polizeiklau, Polizistenmord/-überfahren und Mord vor Polizei lösen sofort Fahndung aus (`Wanted.atLeast`).
-- Tatort (`npc/investigation.ts`): Mord, Passanten- und Laden-Überfall melden `police.report`; Streifenwagen fährt mit Blaulicht hin, zwei Beamte ermitteln 25 s, dann Rückfahrt zur Wache. Zwischenanimationen (`startCine` in main.ts): Einsteigen (zur Fahrertür, hineinbeugen), Laden betreten/verlassen mit Überblendung.
-- `main.ts` hat ca. 2030 Zeilen, weitere Aufteilung braucht einen gemeinsamen Spielzustand.
-- Mein Browsertest hat den lokalen Spielstand verändert (Level 3, Fuhrpark, Aufwertungen); Umschalt+N setzt zurück.
-- "GTA Spielverbesserungen.txt" ist unversioniert.
+- Nicht von Hand gespielt: Balance Fahndung (Beamte), Spritverbrauch, Preise, Level, Fluggefühl, Ton (nur per Test), Optik der Tür-Animation.
+- Wachmann ist unverwundbar, Tresor nur Kulisse; Wachen außen nur Kulisse (keine geparkten Fahrzeuge); Kartencluster, Zapfsäulenschlauch, Schalterfenster, Sanitäter-Trage, Wasserschlauch, sichtbarer Patient.
+- Wände der Wachen wirken grau, Hotel innen sehr rosa.
+- `patrol.test.ts` (Militär) ist zufallsabhängig und schlug einmal im Gesamtlauf fehl.
+- `main.ts` hat über 2.300 Zeilen. Mein Browsertest hat den lokalen Spielstand verändert (Umschalt+N setzt zurück).
 
 ## Nächster Schritt
-Durchspielen und Werte anpassen in `src/gameplay/level.ts`, `src/vehicles/aircraft.ts`, `src/npc/police.ts`; danach Figuren-Instancing in `src/npc/human.ts` oder `main.ts` aufteilen.
-
-## Punkte 12 bis 18 (30.11.26, alle umgesetzt, im Browser per Skript getestet)
-- 12 Karte: `ui/mapSymbols.ts` (Buchstaben-Abzeichen P, ✚, PH, G, S, M, ✈, B, $, €, T), Legende mit Symbolen. Hotels gibt es im Spiel nicht, deshalb kein H.
-- 13 Streifen und Schweregrad: Streifenwagen im Verkehr (`isPatrol`, mehr an Banken/Wachen), `Wanted.lethal` (Mord, Schüsse auf Menschen, Angriff auf Polizisten) = scharfe Schüsse, sonst nur Festnahme mit Kaution (`menus.showBusted`) oder Gefängnis.
-- 14 Rettungsdienst (`traffic/medics.ts`): Schwerverletzte (`Ped.injured`, meist durch Autos) bleiben liegen, Rettungswagen holt sie, Patient im Krankenhaus nur gegen Bestechung (Geld oder Munition) mitnehmbar, 300 m fahren = Trinkgeld. Einsatzfahrzeuge fahren über das Straßenraster (`traffic/autodrive.ts` driveRoute).
-- 15 Reaktionen: `PedestrianManager.alarm` (Flucht), Helfer und Anrufer bei Opfern (`onWitness` -> `police.report`), `TrafficAI.yieldT` (Vorfahrt für Blaulicht), Brandherde als Hindernisse.
-- 16 Banken (`BANK_LOTS`, vier feste Grundstücke), Geldautomaten (`ChunkData.atms`), `stats.bank` im Spielstand, Geldtransporter (`BANKVAN_SPEC`, Streife fährt hinterher, nach Beschuss ausraubbar).
-- 17 Tankstellen (`FUEL_LOTS`, Kiosk `kind: 'kiosk'`, Zapfsäulen `pumps`), `Vehicle.fuel`, Tankbetrug beim Wegfahren ohne Zahlung. Eine der sechs Tankstellen (3,-1) wird nicht erzeugt (Grundstück belegt).
-- 18 Militär ab 4 Sternen (gepanzerte SUVs, Infanterie, Militärsperren, Soldaten schießen härter), Verstecken (Tunnel, Parkhaus, Gebäude: `police.playerHidden`) lässt Hubschrauber und Fahndung schneller nachlassen.
-- Nicht von Hand getestet: Optik von Bank, Tankstelle, Militärsperren, Balance der Fahndung, Spritverbrauch.
+Spieltest durch dich (Fahndung, Wachmann, Gefängnis, Ton), danach Feinschliff nach deinen Eindrücken.

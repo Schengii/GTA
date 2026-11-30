@@ -676,6 +676,8 @@ export function generateChunk(cx: number, cz: number): ChunkData {
   carveRail(data, cx, cz);
   carveRiver(data, cx, cz);
   addFootbridges(data, cx, cz);
+  // Bäume nicht vor Ladentüren (Zugang und Sicht frei halten)
+  if (data.shops.length) data.trees = data.trees.filter((t) => !data.shops.some((sh) => Math.hypot(t.x - sh.x, t.z - sh.z) < 2.6));
   // Hindernisse aus bestehenden Listen ableiten
   for (const l of data.lamps) data.colliders.push({ x: l.x, z: l.z, r: 0.2, h: 6.2 });
   for (const s of data.signals) data.colliders.push({ x: s.x, z: s.z, r: 0.18, h: 4.6 });
