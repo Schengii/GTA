@@ -84,13 +84,22 @@ export function patchBuildingMaterial(mat: THREE.MeshLambertMaterial) {
         if (shop && h > 0.4) glass = vec3(0.95, 0.88, 0.65) * 0.75;
         float d = length(cameraPosition - vWPos);
         float fade = smoothstep(100.0, 240.0, d);
-        float cover = mix(win, 0.3, fade);
+        float inner = step(0.27, fx) * step(fx, 0.73) * step(0.29, fy) * step(fy, 0.76);
+        float winUse = shop ? win : inner;
+        float cover = mix(winUse, 0.3, fade);
         // Verlauf: unten dunkler (Schmutz, Verschattung zwischen Häusern), oben heller
         vec3 wall = diffuseColor.rgb * (shop ? 0.82 : 1.0) * mix(0.78, 1.0, smoothstep(0.0, 16.0, y));
+        if (!shop) { // Fensterrahmen, Fensterbank und Geschossband (nur in der Nähe)
+          float kn = 1.0 - fade;
+          wall = mix(wall, wall * 0.5, (win - inner) * kn);
+          float sill = step(0.15, fy) * step(fy, 0.21) * step(0.17, fx) * step(fx, 0.83);
+          wall = mix(wall, min(wall * 1.25 + 0.04, vec3(1.0)), sill * kn);
+          wall = mix(wall, wall * 0.86, step(fy, 0.045) * kn);
+        }
         diffuseColor.rgb = mix(wall, mix(glass, vec3(0.45, 0.52, 0.6), fade), cover * 0.92);
         diffuseColor.rgb *= mix(1.0, 0.86, uWet);
         bool lit = (h > 0.85) || (shop && h > 0.4) || (!shop && h > 0.55 && h < 0.7);
-        if (lit) gGlow = vec3(1.0, 0.82, 0.5) * win * (1.0 - fade) * 0.55;
+        if (lit) gGlow = vec3(1.0, 0.82, 0.5) * winUse * (1.0 - fade) * 0.55;
       }
     }
   `);
