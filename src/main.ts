@@ -42,7 +42,7 @@ import { CITY_NAME, districtAt, streetAt } from './world/names';
 import { BigMap, Minimap, type MapDot } from './ui/minimap';
 import { Menus, markTutorialSeen, nextState, penaltyPreview, tutorialSeen, type GameEvent, type GameState } from './ui/menus';
 import { MissionManager } from './gameplay/missions';
-import { PoliceManager, OFFICER_DAMAGE, type Officer } from './npc/police';
+import { PoliceManager, OFFICER_DAMAGE, ARMY_HELI_DAMAGE, type Officer } from './npc/police';
 import { AirTraffic } from './traffic/airTraffic';
 import { BridgeWalkers } from './npc/bridgeWalkers';
 import { Aircraft, type FlightInput } from './vehicles/aircraft';
@@ -1310,11 +1310,11 @@ police.onOfficerFire.push((x, z, tx, tz) => {
   const a = aimAt(x, 1.35, z, tx + rnd(), ty + rnd() * 0.6, tz + rnd());
   if (a) bullets.fire(x, 1.35, z, a.dx, a.dy, a.dz, 70, OFFICER_DAMAGE, 'enemy');
 });
-police.onHeliFire.push((x, y, z, tx, tz) => {
+police.onHeliFire.push((x, y, z, tx, tz, army) => {
   sfx.shot();
   const ty = driving ? 0.9 + driving.group.position.y : player.position.y + 1.15;
   const dist = Math.hypot(tx - x, tz - z, y - ty), spread = 0.05, rnd = () => (Math.random() - 0.5) * 2 * spread * dist;
-  bullets.fire(x, y, z, tx + rnd() - x, ty + rnd() - y, tz + rnd() - z, 80, HELI_DAMAGE, 'enemy', 1.6);
+  bullets.fire(x, y, z, tx + rnd() - x, ty + rnd() - y, tz + rnd() - z, 80, HELI_DAMAGE * (army ? ARMY_HELI_DAMAGE : 1), 'enemy', 1.6);
 });
 /** Panzergranaten im Flug: schlagen nach der Flugzeit am Zielpunkt ein (Ausweichen möglich). */
 const shells: { t: number; x: number; z: number }[] = [];

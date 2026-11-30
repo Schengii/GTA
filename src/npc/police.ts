@@ -76,6 +76,11 @@ interface Cop {
 
 export interface Officer { /** Wachsoldat der Basis (patrouilliert, greift Eindringlinge an) */ soldier?: boolean; /** Soldat der Verstärkung bei 5 Sternen */ army?: boolean; wp?: number; human: Human; hp: number; stun?: number; meleeCd?: number; punchT?: number; x: number; z: number; state: 'run' | 'down'; downT: number; shootCd: number; side: number; node: [number, number]; /** Posten an einer Straßensperre: bleibt stehen, bis der Spieler nah kommt */ post?: boolean }
 
+/** Feuerpausen (Sekunden: Mindestwert, Zufallsanteil) und Schadensfaktor der Armee bei 5 Sternen. */
+export const ARMY_HELI_CD: readonly [number, number] = [1.0, 0.9];
+export const ARMY_HELI_DAMAGE = 1.4;
+export const TANK_CD: readonly [number, number] = [4.5, 2];
+
 const AVOID_OFFSETS = [0, 0.5, 1.0, 1.6, 2.2];
 
 /**
@@ -225,7 +230,8 @@ export class PoliceManager {
   /** Polizeihubschrauber (ab 4 Sternen). */
   heli: PoliceHeli | null = null;
   /** Hubschrauber schießt: Position (x, y, z) und Ziel (x, z). */
-  onHeliFire: Array<(x: number, y: number, z: number, tx: number, tz: number) => void> = [];
+  /** army = Kampfhubschrauber der Armee (feuert öfter und härter als der Polizeihubschrauber) */
+  onHeliFire: Array<(x: number, y: number, z: number, tx: number, tz: number, army?: boolean) => void> = [];
   /** Panzergranate abgefeuert (Mündung x, y, z, Ziel). */
   onTankFire: Array<(x: number, y: number, z: number, tx: number, tz: number) => void> = [];
   /** Polizist schlägt den Spieler (Schaden). */
@@ -685,7 +691,7 @@ export class PoliceManager {
         v.turret.rotation.y += aim * Math.min(1, dt * 2.5);
         c.fireCd = (c.fireCd ?? 4) - dt;
         if (stars >= 5 && c.fireCd <= 0 && dist > 14 && dist < 120 && Math.abs(aim) < 0.2 && (!this.heliSight || this.heliSight(v.x, 2.2, v.z, tx, 1.2, tz))) {
-          c.fireCd = 5 + Math.random() * 2.5;
+          c.fireCd = TANK_CD[0] + Math.random() * TANK_CD[1];
           const a = v.heading + v.turret.rotation.y;
           this.onTankFire.forEach((f) => f(v.x + Math.sin(a) * 5, 2.2, v.z + Math.cos(a) * 5, tx, tz));
         }
@@ -752,7 +758,7 @@ export class PoliceManager {
       const sight = this.heliSight ? this.heliSight(ah.x, ah.y - 1.4, ah.z, tx, groundHeight(tx, tz) + 1.5, tz) : true;
       if (stars >= 5 && !ah.leaving && sight && ah.distTo(tx, tz) < HELI_FIRE_RANGE + 15) {
         ah.fireCd -= dt;
-        if (ah.fireCd <= 0) { ah.fireCd = 1.3 + Math.random() * 1.0; this.onHeliFire.forEach((f) => f(ah.x, ah.y - 1, ah.z, tx, tz)); }
+        if (ah.fireCd <= 0) { ah.fireCd = ARMY_HELI_CD[0] + Math.random() * ARMY_HELI_CD[1]; this.onHeliFire.forEach((f) => f(ah.x, ah.y - 1, ah.z, tx, tz, true)); }
       }
       if (!ah.alive) this.removeArmyHeli();
     }

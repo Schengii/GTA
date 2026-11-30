@@ -538,3 +538,18 @@ describe('Fahndung: Abhängen', () => {
     expect(a.unseen).toBe(0);
   });
 });
+
+import { ARMY_HELI_CD, ARMY_HELI_DAMAGE, TANK_CD } from '../npc/police';
+import { HELI_DAMAGE } from '../npc/helicopter';
+describe('Militär-Balance (5 Sterne)', () => {
+  it('Armee-Hubschrauber feuert öfter und härter als der Polizeihubschrauber, bleibt aber unter dem doppelten Schaden', () => {
+    expect(ARMY_HELI_DAMAGE).toBeGreaterThan(1);
+    expect(ARMY_HELI_DAMAGE).toBeLessThanOrEqual(2);
+    expect(ARMY_HELI_CD[0] + ARMY_HELI_CD[1] / 2).toBeLessThan(1.8 + 1.4 / 2); // kürzere Pause als die Polizei
+    expect(HELI_DAMAGE * ARMY_HELI_DAMAGE).toBeLessThan(5);
+  });
+  it('Panzer: Feuerpause zwischen vier und siebeneinhalb Sekunden', () => {
+    expect(TANK_CD[0]).toBeGreaterThanOrEqual(4);
+    expect(TANK_CD[0] + TANK_CD[1]).toBeLessThanOrEqual(7.5);
+  });
+});

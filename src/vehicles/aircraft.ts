@@ -112,10 +112,11 @@ export class Aircraft {
   }
 
   private updatePlane(dt: number, inp: FlightInput, ground: number, grounded: boolean, piloted: boolean) {
-    this.throttle = Math.max(0, Math.min(1, this.throttle + inp.throttle * 0.5 * dt));
+    this.throttle = Math.max(0, Math.min(1, this.throttle + inp.throttle * 0.4 * dt));
     if (!piloted) this.throttle = 0;
-    const target = this.throttle * this.maxSpeed;
-    const rate = target > this.speed ? 9 : grounded ? 6 : 4;
+    // Steigen kostet Fahrt, Sturzflug bringt welche (Nase hoch 0,32 rad = etwa -12 m/s Zielfahrt); am Boden keine Kopplung
+    const target = Math.max(0, this.throttle * this.maxSpeed - (grounded ? 0 : Math.sin(this.pitch) * 38));
+    const rate = target > this.speed ? 6 : grounded ? 6 : 3;
     this.speed += Math.sign(target - this.speed) * Math.min(Math.abs(target - this.speed), rate * dt);
     const lift = Math.max(0, Math.min(1, (this.speed - (this.stallSpeed - 6)) / 12));
     if (grounded) {
@@ -127,12 +128,12 @@ export class Aircraft {
       this.vy = this.speed > this.stallSpeed + 2 && this.pitch > 0.12 ? Math.sin(this.pitch) * this.speed * 0.8 : 0;
       this.y += this.vy * dt;
     } else {
-      this.pitch += (inp.pitch * 0.38 - this.pitch) * Math.min(1, dt * 1.6);
+      this.pitch += (inp.pitch * 0.32 - this.pitch) * Math.min(1, dt * 1.6);
       if (inp.pitch === 0) this.pitch += (0.04 - this.pitch) * Math.min(1, dt * 0.8);
       this.roll += (inp.turn * 0.7 - this.roll) * Math.min(1, dt * 2.2);
       this.heading -= Math.tan(this.roll) * 0.55 * (Math.min(this.speed, 40) / 40) * dt * 1.4;
       const climb = Math.sin(this.pitch) * this.speed * lift;
-      const sink = (1 - lift) * (10 + (this.stallSpeed - this.speed) * 0.4);
+      const sink = (1 - lift) * (7 + Math.max(0, this.stallSpeed - this.speed) * 0.3);
       this.vy += (climb - sink - this.vy) * Math.min(1, dt * 1.8);
       this.y += this.vy * dt;
       // ohne Fahrt kippt die Nase

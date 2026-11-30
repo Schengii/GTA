@@ -26,6 +26,8 @@ Alle neun Punkte aus "GTA Spielverbesserungen.txt", 270 Tests grün, Build saube
 
 - Fußgängerbrücken mit Treppen (`world/footbridge.ts`, ca. 6 % der Straßen, Blockspalte-links): Höhe über `footbridgeHeight` in `groundHeight`, Passanten steigen über `pedBridge.ts` (kind 'foot') auf. Verkehrsflugzeuge (`airTraffic.hit/groundHazard`) prallen mit dem Spieler-Flugzeug zusammen und erfassen Fußgänger/Fahrzeuge auf der Piste. Streifenwagen weichen in der Stadt Häusern und Sperrwagen mit Vorausschau aus (`pickHeading` mit Prüfpunkten, `nearCars`).
 
+- Fluggefühl (`vehicles/aircraft.ts`): Start ca. 80 m statt 59, Gas 0,4/s, Beschleunigung 6 m/s², Steigen kostet Fahrt (Zielfahrt minus sin(Nase)·38) und Sturzflug bringt Fahrt, max. Steigen ca. 16 m/s, Segelflug ohne Gas sinkt ca. 7 m/s. Militär: Armee-Hubschrauber `ARMY_HELI_CD`/`ARMY_HELI_DAMAGE` (1,0 bis 1,9 s, 1,4-facher Schaden), Panzer `TANK_CD` (4,5 bis 6,5 s). Nicht von Hand durchgespielt, nur Simulation und Messläufe mit hoher Streuung.
+
 ## Entscheidungen
 - Neue Inhalte nutzen koordinatenbasierte Hashes oder eigene Zufallsströme, die Stadt bleibt gleich.
 - Autobahn, Basis, Flughafen ebnen das Gelände in `terrainHeight` ein; Brücken wirken über `groundHeight`.
