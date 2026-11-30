@@ -765,6 +765,7 @@ function respawnPlayer(text: string, penalty: number) {
   runStory(story.fail());
   runStory(side.fail());
   if (driving) { driving = null; }
+  riding = null;
   player.visible = true;
   { // Aufwachen vor der Tür der Immobilie, die als Respawn-Punkt gewählt ist
     const d = propertyPos(home.respawn in PROPERTIES ? home.respawn : 'home').door;
@@ -1561,7 +1562,7 @@ const menus = new Menus({
     const t = TRAVEL_SPOTS()[i];
     if (!t || state !== 'paused') return;
     if (interior) leaveShop();
-    driving = null;
+    driving = null; riding = null;
     player.visible = true;
     player.rotation.y = t.heading; yaw = t.heading + Math.PI;
     player.position.set(t.x, groundHeight(t.x, t.z) + 0.1, t.z);
