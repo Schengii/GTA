@@ -49,3 +49,15 @@ describe('roadSegments', () => {
     for (const s of segs) expect(Math.hypot(s.x2 - s.x1, s.z2 - s.z1)).toBeCloseTo(62);
   });
 });
+
+import { fromMap } from './minimap';
+describe('Markierung auf der Karte', () => {
+  it('fromMap kehrt toMap um', () => {
+    for (const [x, z] of [[120, -80], [-300, 410], [100, 200]]) {
+      const m = toMap(x, z, 100, 200, 600, 500);
+      const w = fromMap(m.x, m.y, 100, 200, 600, 500);
+      expect(w.x).toBeCloseTo(x, 6);
+      expect(w.z).toBeCloseTo(z, 6);
+    }
+  });
+});

@@ -1,8 +1,9 @@
 import * as THREE from 'three';
 import { CHUNK_SIZE, groundHeight } from './city';
 import { SEA_LEVEL, biomeWeights, isCityChunk, terrainHeight } from './terrain';
+import { createHuman, randomLook, type Human } from '../npc/human';
 
-export type AnimalKind = 'deer' | 'coyote' | 'gull';
+export type AnimalKind = 'deer' | 'coyote' | 'gull' | 'hiker';
 
 /** Welche Tierart passt an eine Stelle der Wildnis (null = keine). */
 export function animalFor(x: number, z: number, r = Math.random()): AnimalKind | null {
@@ -24,8 +25,9 @@ const box = (g: THREE.Group, w: number, h: number, d: number, x: number, y: numb
   return mesh;
 };
 
-function buildModel(kind: AnimalKind): { group: THREE.Group; wings?: THREE.Mesh[]; legs: THREE.Mesh[] } {
+function buildModel(kind: AnimalKind): { group: THREE.Group; wings?: THREE.Mesh[]; legs: THREE.Mesh[]; human?: Human } {
   const g = new THREE.Group(), legs: THREE.Mesh[] = [];
+  if (kind === 'hiker') { const human = createHuman(randomLook()); return { group: human.group, legs, human }; }
   if (kind === 'gull') {
     box(g, 0.22, 0.2, 0.55, 0, 0, 0, 0xf2f2ee); box(g, 0.12, 0.12, 0.15, 0, 0.08, 0.3, 0xf2f2ee); box(g, 0.05, 0.04, 0.12, 0, 0.07, 0.42, 0xe8a020);
     const wings = [-1, 1].map((sg) => { const w = box(g, 0.8, 0.04, 0.3, sg * 0.4, 0.05, 0, 0xe4e4e0); w.geometry.translate(sg * 0.4, 0, 0); w.position.x = 0; return w; });
@@ -47,7 +49,7 @@ function buildModel(kind: AnimalKind): { group: THREE.Group; wings?: THREE.Mesh[
   return { group: g, legs };
 }
 
-interface Animal { kind: AnimalKind; group: THREE.Group; shadow: THREE.Mesh; x: number; z: number; y: number; heading: number; speed: number; turnT: number; fleeT: number; phase: number; wings?: THREE.Mesh[]; legs: THREE.Mesh[]; cx?: number; cz?: number; rad?: number; alt?: number }
+interface Animal { kind: AnimalKind; group: THREE.Group; shadow: THREE.Mesh; x: number; z: number; y: number; heading: number; speed: number; turnT: number; fleeT: number; phase: number; wings?: THREE.Mesh[]; legs: THREE.Mesh[]; human?: Human; cx?: number; cz?: number; rad?: number; alt?: number }
 const shadowGeo = new THREE.CircleGeometry(1, 14).rotateX(-Math.PI / 2);
 const shadowMat = new THREE.MeshBasicMaterial({ color: 0x000000, transparent: true, opacity: 0.32, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -2 });
 export interface Threat { x: number; z: number; speed: number }
@@ -65,7 +67,7 @@ export class Wildlife {
   /** Schattenfleck auf dem Boden unter dem Tier (bei Möwen kleiner und blasser mit der Flughöhe). */
   private placeShadow(a: Animal) {
     const gy = groundHeight(a.x, a.z, a.y + 3) + 0.05, up = Math.max(0, a.group.position.y - gy);
-    const s = a.kind === 'gull' ? 0.45 / (1 + up * 0.08) : a.kind === 'deer' ? 0.95 : 0.6;
+    const s = a.kind === 'gull' ? 0.45 / (1 + up * 0.08) : a.kind === 'deer' ? 0.95 : a.kind === 'hiker' ? 0.5 : 0.6;
     a.shadow.position.set(a.x, gy, a.z);
     a.shadow.scale.set(s * (a.kind === 'gull' ? 1 : 0.8), 1, s * (a.kind === 'gull' ? 1 : 1.5));
     a.shadow.rotation.y = a.group.rotation.y;
@@ -76,10 +78,11 @@ export class Wildlife {
       const ang = Math.random() * Math.PI * 2, dist = 50 + Math.random() * 90;
       const x = px + Math.cos(ang) * dist, z = pz + Math.sin(ang) * dist;
       if (isCityChunk(Math.floor(x / CHUNK_SIZE), Math.floor(z / CHUNK_SIZE))) continue;
-      const kind = animalFor(x, z);
+      let kind = animalFor(x, z);
       if (!kind) continue;
+      if ((kind === 'deer' || kind === 'coyote') && Math.random() < 0.22) kind = 'hiker'; // Wanderer in Hügeln und Wüste
       const m = buildModel(kind);
-      const a: Animal = { kind, group: m.group, shadow: new THREE.Mesh(shadowGeo, shadowMat), x, z, y: 0, heading: Math.random() * Math.PI * 2, speed: 0, turnT: 0, fleeT: 0, phase: Math.random() * 6, wings: m.wings, legs: m.legs };
+      const a: Animal = { kind, group: m.group, shadow: new THREE.Mesh(shadowGeo, shadowMat), x, z, y: 0, heading: Math.random() * Math.PI * 2, speed: 0, turnT: 0, fleeT: 0, phase: Math.random() * 6, wings: m.wings, legs: m.legs, human: m.human };
       if (kind === 'gull') { a.cx = x; a.cz = z; a.rad = 10 + Math.random() * 25; a.alt = 9 + Math.random() * 9; a.speed = 7; }
       a.y = kind === 'gull' ? a.alt! : groundHeight(x, z, 200);
       this.scene.add(m.group, a.shadow);
@@ -97,14 +100,14 @@ export class Wildlife {
       let fx = 0, fz = 0;
       for (const t of threats) {
         const d = Math.hypot(a.x - t.x, a.z - t.z), reach = t.speed > 4 ? 28 : 14;
-        if (d < reach) { fx += (a.x - t.x) / (d + 0.1); fz += (a.z - t.z) / (d + 0.1); if (t.speed > 8 && d < 1.9) { this.kill(a); fx = 0; break; } }
+        if (d < reach) { fx += (a.x - t.x) / (d + 0.1); fz += (a.z - t.z) / (d + 0.1); if (t.speed > 8 && d < 1.9 && a.kind !== 'hiker') { this.kill(a); fx = 0; break; } }
       }
       if (!this.animals.includes(a)) continue;
       if (fx || fz) { a.fleeT = 2.5; a.heading = Math.atan2(fx, fz); }
-      if (a.fleeT > 0) { a.fleeT -= dt; a.speed = a.kind === 'deer' ? 11 : 9; }
+      if (a.fleeT > 0) { a.fleeT -= dt; a.speed = a.kind === 'deer' ? 11 : a.kind === 'hiker' ? 4.5 : 9; }
       else {
         a.turnT -= dt;
-        if (a.turnT <= 0) { a.turnT = 3 + Math.random() * 4; if (Math.random() < 0.5) a.speed = 0; else { a.speed = 1.3; a.heading += (Math.random() - 0.5) * 2.5; } }
+        if (a.turnT <= 0) { a.turnT = 3 + Math.random() * 4; if (Math.random() < (a.kind === 'hiker' ? 0.2 : 0.5)) a.speed = 0; else { a.speed = a.kind === 'hiker' ? 1.5 : 1.3; a.heading += (Math.random() - 0.5) * 2.5; } }
       }
       const nx = a.x + Math.sin(a.heading) * a.speed * dt, nz = a.z + Math.cos(a.heading) * a.speed * dt;
       if (terrainHeight(nx, nz) < SEA_LEVEL + 0.4 || isCityChunk(Math.floor(nx / CHUNK_SIZE), Math.floor(nz / CHUNK_SIZE))) { a.heading += Math.PI * 0.75; a.fleeT = 0; }
@@ -114,6 +117,7 @@ export class Wildlife {
       a.group.rotation.y = a.heading;
       const sw = Math.sin(a.phase * (a.speed > 5 ? 14 : 6)) * Math.min(0.9, a.speed * 0.18);
       a.legs.forEach((l, i) => { l.rotation.x = (i % 3 === 0 ? 1 : -1) * sw; });
+      a.human?.animate(a.speed, dt);
       this.placeShadow(a);
     }
     this.spawnT -= dt;

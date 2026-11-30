@@ -129,8 +129,8 @@ let riding: Vehicle | null = null;
 
 // Leben in der Stadt: KI-Verkehr und Fußgänger
 const traffic = new TrafficManager(scene, vehicles, 14);
-const countryTraffic = new CountryTraffic(scene, vehicles, 6);
-const wildlife = new Wildlife(scene, 9);
+const countryTraffic = new CountryTraffic(scene, vehicles, 9);
+const wildlife = new Wildlife(scene, 14);
 const parkedCars = new ParkedCars(scene, vehicles, 22);
 const busPassengers = new BusPassengers(scene);
 const pedestrians = new PedestrianManager(scene, 40);
@@ -291,6 +291,9 @@ addEventListener('blur', () => keys.clear());
 let yaw = 0, pitch = 0.35, dragging = false;
 const minimap = new Minimap();
 const mapTargets: MapDot[] = [];
+/** Eigene Markierung auf der großen Karte (Klick); erscheint auch auf der Minikarte. */
+let waypoint: { x: number; z: number } | null = null;
+const withWaypoint = (): MapDot[] => (waypoint ? [...mapTargets, { x: waypoint.x, z: waypoint.z, color: '#ffffff', label: 'Markierung' }] : mapTargets);
 // Taxi-Fahrten: eigener Marker (orange) und wartender Fahrgast
 const taxiJob = new TaxiJob();
 const taxiMarker = new THREE.Group();
@@ -309,6 +312,7 @@ let saveEnabled = false;
 let testMode = false; // Tests: Tod respawnt sofort ohne Todesbildschirm
 let mapReturn: GameState = 'playing';
 let deathInfo: { text: string; penalty: number } | null = null;
+const BUS_COLOR = '#7fd0ff';
 const SHOP_COLORS: Record<ShopKind, string> = { food: '#ff9d2e', gun: '#ff5a4a', garage: '#3fd0ff', dealer: '#ff6bd5', home: '#3ddc84' };
 addEventListener('mousedown', () => (dragging = true));
 addEventListener('mouseup', () => (dragging = false));
@@ -361,9 +365,28 @@ function nearestBus(): Vehicle | null {
   return null;
 }
 
+/** Nächste Haltestelle vor dem Bus (oder die, an der er gerade hält) mit Entfernung. */
+function nextBusStop(bus: Vehicle) {
+  const s = Math.sin(bus.heading), c = Math.cos(bus.heading);
+  let best: { x: number; z: number; d: number } | null = null;
+  for (const b of city.busStopsNear(bus.x, bus.z, 500)) {
+    const dx = b.x - bus.x, dz = b.z - bus.z, ahead = dx * s + dz * c;
+    if (ahead < -6) continue;
+    const d = Math.hypot(dx, dz);
+    if (!best || d < best.d) best = { x: b.x, z: b.z, d };
+  }
+  return best;
+}
+let lastStopAnnounced = '';
 function updateRiding(dt: number, bus: Vehicle) {
   player.position.set(bus.x, bus.group.position.y, bus.z);
-  hintEl.textContent = (bus.speed < 3 ? 'B: aussteigen' : 'Im Bus – aussteigen, sobald er hält') + ' · Y halten: Zeitraffer';
+  const stop = nextBusStop(bus);
+  const stopTxt = stop ? ` · Haltestelle ${streetAt(stop.x, stop.z)} in ${Math.round(stop.d)} m` : '';
+  if (stop && stop.d < 9 && bus.speed < 1.5) {
+    const key = `${Math.round(stop.x)},${Math.round(stop.z)}`;
+    if (key !== lastStopAnnounced) { lastStopAnnounced = key; banner('HALTESTELLE ' + streetAt(stop.x, stop.z).toUpperCase()); }
+  }
+  hintEl.textContent = (bus.speed < 3 ? 'B: aussteigen' : 'Im Bus – aussteigen, sobald er hält') + ' · Y halten: Zeitraffer' + stopTxt;
   if (pressed.has('KeyB') && bus.speed < 3) {
     const s = Math.sin(bus.heading), c = Math.cos(bus.heading);
     const ex = bus.x + c * (bus.spec.width / 2 + 1.5), ez = bus.z - s * (bus.spec.width / 2 + 1.5);
@@ -562,7 +585,7 @@ function updateCameraBase(dt: number) {
   } else {
     const aim = aiming();
     if (aim && !dragging) pitch += (0.1 - pitch) * Math.min(1, dt * 6); // beim Zielen waagerecht blicken
-    const dist = interior ? 4.6 : aim ? 4.6 : 7;
+    const dist = interior ? 6.4 : aim ? 4.6 : 7;
     // Zielen: Kamera über der rechten Schulter, damit das Fadenkreuz in der Bildmitte die Schussrichtung zeigt
     const sx = aim ? Math.cos(yaw) * 0.9 : 0, sz = aim ? -Math.sin(yaw) * 0.9 : 0;
     camera.position.set(
@@ -1393,6 +1416,8 @@ function updateGameplay(dt: number) {
   if (!interior) {
     const onMission = questBusy || missions.phase === 'active' || taxiJob.phase === 'pickup' || taxiJob.phase === 'ride';
     const dots: MapDot[] = onMission ? [] : city.shopsNear(px, pz, 200).map((sh) => ({ x: sh.x, z: sh.z, color: SHOP_COLORS[sh.kind], r: 4 }));
+    for (const b of city.busStopsNear(px, pz, 200)) dots.push({ x: b.x, z: b.z, color: BUS_COLOR, r: 2.6 });
+    if (waypoint && Math.hypot(waypoint.x - px, waypoint.z - pz) < 18) { waypoint = null; banner('ZIEL ERREICHT'); }
     const flash = Math.floor(performance.now() / 250) % 2 === 0;
     for (const v of vehicles) {
       if (v === driving) continue;
@@ -1403,7 +1428,7 @@ function updateGameplay(dt: number) {
     for (const o of police.officers) if (o.state === 'run') dots.push({ x: o.x, z: o.z, color: flash ? '#ff3030' : '#3a7bff', r: 3.6, ring: '#ffffff' });
     for (const b of police.blocks) for (const c of b.cars) dots.push({ x: c.vehicle.x, z: c.vehicle.z, color: flash ? '#3a7bff' : '#ff3030', r: 4.4, ring: '#ffd24a' });
     if (police.heli) dots.push({ x: police.heli.x, z: police.heli.z, color: '#ffffff', r: 5.5, ring: flash ? '#ff3030' : '#3a7bff' });
-    minimap.draw({ px, pz, yaw, dots, targets: mapTargets });
+    minimap.draw({ px, pz, yaw, dots, targets: withWaypoint() });
   }
   moneyEl.textContent = `$${stats.money}`;
   armorEl.style.width = `${stats.armor}%`;
@@ -1454,7 +1479,8 @@ function applyAtmosphere() {
     const wildName: Record<string, string> = { desert: 'Wüste', hills: 'Hügelland', beach: 'Strand', sea: 'Meer' };
     const biome = biomeAt(ppx, ppz), wild = biome !== 'city';
     const street = wild ? (roadDistance(ppx, ppz) < 8 ? 'Landstraße' : wildName[biome]) : streetAt(ppx, ppz), district = wild ? wildName[biome] : districtAt(ppx, ppz), key = `${street}|${district}`;
-    if (key !== placeKey) {
+    if (interior) { placeEl.style.opacity = '0'; placeKey = ''; placeHide = 0; }
+    else if (key !== placeKey) {
       placeKey = key;
       placeEl.innerHTML = wild ? `${street}<small>${district}</small>` : `${street}<small>${district} · ${CITY_NAME}</small>`;
       placeEl.style.opacity = '1';
@@ -1557,9 +1583,11 @@ addEventListener('beforeunload', saveGame);
 // ---------------------------------------------------------------- Menüs, Pause, Tod, Karte
 const SKIP_MENU_KEY = 'gta-skipmenu';
 const bigMap = new BigMap([
-  { color: '#ff9d2e', label: 'Burger-Bude' }, { color: '#ff5a4a', label: 'Waffen & Schutz' }, { color: '#3fd0ff', label: 'Werkstatt' }, { color: '#ffffff', label: 'Autoankauf (Ring)' }, { color: '#6fa8ff', label: 'Parkplatz / Parkhaus' }, { color: '#ff6bd5', label: 'Autohaus' },
-  { color: '#b06bff', label: 'Auftrag' }, { color: '#ffd21f', label: 'Mission' }, { color: '#ff9f1a', label: 'Taxi' }, { color: '#4cff8a', label: 'Deine Fahrzeuge' },
+  { color: '#ff9d2e', label: 'Burger-Bude', key: 'food' }, { color: '#ff5a4a', label: 'Waffen & Schutz', key: 'gun' }, { color: '#3fd0ff', label: 'Werkstatt', key: 'garage' }, { color: '#ffffff', label: 'Autoankauf (Ring)' }, { color: '#6fa8ff', label: 'Parkplatz / Parkhaus', key: 'parking' }, { color: '#ff6bd5', label: 'Autohaus', key: 'dealer' },
+  { color: '#3ddc84', label: 'Immobilien', key: 'home' }, { color: BUS_COLOR, label: 'Bushaltestelle', key: 'bus' },
+  { color: '#b06bff', label: 'Auftrag' }, { color: '#ffd21f', label: 'Mission' }, { color: '#ff9f1a', label: 'Taxi' }, { color: '#4cff8a', label: 'Deine Fahrzeuge', key: 'owned' }, { color: '#ffffff', label: 'Markierung' },
 ]);
+bigMap.onPick = (x, z) => { waypoint = waypoint && Math.hypot(waypoint.x - x, waypoint.z - z) < bigMap.range * 0.05 ? null : { x, z }; };
 /** Schnellreise-Ziele (Pausenmenü): Stadt, Strand, Wüste, Hügel, Brücke, Tunnel, Pier. */
 function TRAVEL_SPOTS() {
   let beachZ = 1400;
@@ -1682,19 +1710,20 @@ function frozenFrame(dt: number) {
   } else if (state === 'map') {
     const px = player.position.x, pz = player.position.z;
     const onMissionMap = questBusy || missions.phase === 'active' || taxiJob.phase === 'pickup' || taxiJob.phase === 'ride';
-    const dots: MapDot[] = (onMissionMap ? [] : city.shopsNear(px, pz, bigMap.range * 1.3)).map((sh) => ({ x: sh.x, z: sh.z, color: SHOP_COLORS[sh.kind], r: 4 }));
+    const dots: MapDot[] = (onMissionMap ? [] : city.shopsNear(px, pz, bigMap.range * 1.3)).map((sh) => ({ x: sh.x, z: sh.z, color: SHOP_COLORS[sh.kind], r: 4, kind: sh.kind }));
+    for (const b of city.busStopsNear(px, pz, bigMap.range * 1.3)) dots.push({ x: b.x, z: b.z, color: BUS_COLOR, r: 2.6, kind: 'bus' });
     if (!onMissionMap) {
       for (const d of dots) { const sh = city.shopsNear(d.x, d.z, 1).find((q) => q.buys); if (sh) d.ring = '#ffffff'; } // Werkstatt mit Autoankauf
       const lots = new Set<string>();
-      for (const k of city.parkingNear(px, pz, bigMap.range * 1.3)) { const lot = k.id.split(',').slice(0, 4).join(','); if (lots.has(lot)) continue; lots.add(lot); dots.push({ x: k.x, z: k.z, color: '#6fa8ff', r: 3 }); }
+      for (const k of city.parkingNear(px, pz, bigMap.range * 1.3)) { const lot = k.id.split(',').slice(0, 4).join(','); if (lots.has(lot)) continue; lots.add(lot); dots.push({ x: k.x, z: k.z, color: '#6fa8ff', r: 3, kind: 'parking' }); }
     }
-    for (const o of owned) if (!o.v.wrecked) dots.push({ x: o.v.x, z: o.v.z, color: '#4cff8a', r: 4 });
+    for (const o of owned) if (!o.v.wrecked) dots.push({ x: o.v.x, z: o.v.z, color: '#4cff8a', r: 4, kind: 'owned' });
     const bflash = Math.floor(performance.now() / 300) % 2 === 0;
     for (const c of police.cops) dots.push({ x: c.vehicle.x, z: c.vehicle.z, color: bflash ? '#ff3030' : '#3a7bff', r: 6, ring: '#ffffff' });
     for (const b of police.blocks) for (const c of b.cars) dots.push({ x: c.vehicle.x, z: c.vehicle.z, color: bflash ? '#3a7bff' : '#ff3030', r: 5, ring: '#ffd24a' });
     if (police.heli) dots.push({ x: police.heli.x, z: police.heli.z, color: '#ffffff', r: 7, ring: bflash ? '#ff3030' : '#3a7bff' });
     for (const o of police.officers) if (o.state === 'run') dots.push({ x: o.x, z: o.z, color: '#3a7bff', r: 4, ring: '#ffffff' });
-    bigMap.draw({ px, pz, heading: driving ? driving.heading : player.rotation.y, dots, targets: mapTargets });
+    bigMap.draw({ px, pz, heading: driving ? driving.heading : player.rotation.y, dots, targets: withWaypoint(), route: waypoint });
   }
 }
 addEventListener('keydown', (e) => {
@@ -1720,7 +1749,8 @@ else { document.body.classList.add('in-menu'); minimap.visible = false; menus.sh
 
 renderer.setAnimationLoop(() => {
   const nowMs = performance.now(); const dt = (nowMs - lastFrameMs) / 1000; lastFrameMs = nowMs;
-  if (state === 'playing') { const fast = riding && keys.has('KeyY') ? FAST_RIDE : 1; for (let k = 0; k < fast; k++) update(Math.min(dt, 0.05)); } else frozenFrame(dt); // Y im Bus: Zeitraffer
+  if (state === 'playing') { const fast = riding && keys.has('KeyY') && !((nextBusStop(riding)?.d ?? 999) < 45) ? FAST_RIDE : 1; // Zeitraffer endet vor der Haltestelle
+       for (let k = 0; k < fast; k++) update(Math.min(dt, 0.05)); } else frozenFrame(dt); // Y im Bus: Zeitraffer
   renderer.render(scene, camera);
   frames++;
   perfT += dt;

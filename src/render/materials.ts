@@ -112,7 +112,11 @@ export function patchAsphaltMaterial(mat: THREE.MeshLambertMaterial) {
       float puddle = smoothstep(0.58, 0.72, pn);
       diffuseColor.rgb *= mix(1.0, 0.66, uWet);
       diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.2, 0.25, 0.31), uWet * puddle * 0.6);
-      gGlow += vec3(1.0, 0.78, 0.45) * lampPool(vWPos.xz) * 0.2; // Laternenlicht auf der Fahrbahn
+      // Laternenlicht auf der Fahrbahn: nass deutlich heller, Pfützen spiegeln die Lampen als Glanzflecken
+      float pool = lampPool(vWPos.xz);
+      float spark = 0.6 + 0.4 * hash21(floor(vWPos.xz * 3.0));
+      gGlow += vec3(1.0, 0.78, 0.45) * pool * (0.4 + uWet * (0.35 + puddle * 1.1 * spark));
+      gGlow += vec3(0.5, 0.6, 0.8) * uWet * puddle * 0.05; // matter Himmelsschimmer in Pfützen
     }
   `);
 }

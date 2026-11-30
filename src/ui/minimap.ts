@@ -5,7 +5,7 @@ import { SEA_LEVEL, isCityChunk, mapColorAt, roadDistance, terrainHeight } from 
 import { CHUNK_SIZE } from '../world/dims';
 import { segment, ROAD_WIDTH, type SegType } from '../world/network';
 
-export interface MapDot { x: number; z: number; color: string; r?: number; label?: string; /** Ring um den Punkt (Polizei) */ ring?: string }
+export interface MapDot { x: number; z: number; color: string; r?: number; label?: string; /** Art (Filter der großen Karte) */ kind?: string; /** Ring um den Punkt (Polizei) */ ring?: string }
 export interface MapFrame {
   px: number; pz: number;
   /** Kamera-Gierwinkel (Karte dreht sich so, dass "oben" die Blickrichtung ist). */
@@ -184,6 +184,14 @@ export interface BigMapFrame {
   heading: number;
   dots: MapDot[];
   targets: MapDot[];
+  /** Gesetzte Markierung: Luftlinie und Entfernung vom Spieler dorthin. */
+  route?: { x: number; z: number } | null;
+}
+
+/** Kartenpixel -> Weltposition (Umkehrung von toMap). */
+export function fromMap(mx: number, my: number, px: number, pz: number, size: number, range: number) {
+  const k = size / 2 / range;
+  return { x: px + (mx - size / 2) / k, z: pz + (my - size / 2) / k };
 }
 
 export const BIGMAP_RANGE = { min: 250, max: 1800, start: 700 };
@@ -206,8 +214,13 @@ export class BigMap {
   private ctx: CanvasRenderingContext2D;
   range = BIGMAP_RANGE.start;
   private size = 600;
+  /** Ausgeblendete Punktarten (Legende anklicken). */
+  readonly hidden = new Set<string>();
+  /** Klick auf die Karte: Weltposition (für die Markierung). */
+  onPick: ((x: number, z: number) => void) | null = null;
+  private last = { px: 0, pz: 0 };
 
-  constructor(legend: { color: string; label: string }[]) {
+  constructor(legend: { color: string; label: string; key?: string }[]) {
     this.root.id = 'bigmap';
     this.root.style.display = 'none';
     const title = document.createElement('div');
@@ -215,7 +228,9 @@ export class BigMap {
     title.textContent = 'Karte';
     const leg = document.createElement('div');
     leg.className = 'bm-legend';
-    leg.innerHTML = legend.map((l) => `<span><i style="background:${l.color}"></i>${l.label}</span>`).join('') + '<span class="bm-keys">Mausrad: Zoom · M oder Esc: schließen</span>';
+    leg.innerHTML = legend.map((l) => `<span${l.key ? ` data-key="${l.key}" class="bm-f"` : ''}><i style="background:${l.color}"></i>${l.label}</span>`).join('') + '<span class="bm-keys">Mausrad: Zoom · Klick: Markierung setzen oder entfernen · Legende anklicken: ein- und ausblenden · M oder Esc: schließen</span>';
+    leg.addEventListener('click', (e) => { const el = (e.target as HTMLElement).closest<HTMLElement>('[data-key]'); if (!el) return; const k = el.dataset.key!; if (this.hidden.has(k)) this.hidden.delete(k); else this.hidden.add(k); el.classList.toggle('off', this.hidden.has(k)); });
+    this.canvas.addEventListener('click', (e) => { const r = this.canvas.getBoundingClientRect(); const w = fromMap((e.clientX - r.left) * (this.size / r.width), (e.clientY - r.top) * (this.size / r.height), this.last.px, this.last.pz, this.size, this.range); this.onPick?.(w.x, w.z); });
     this.root.append(title, this.canvas, leg);
     document.body.appendChild(this.root);
     this.ctx = this.canvas.getContext('2d')!;
@@ -239,6 +254,7 @@ export class BigMap {
   draw(f: BigMapFrame) {
     const { ctx, size, range } = this;
     const k = size / 2 / range, c = size / 2;
+    this.last = { px: f.px, pz: f.pz };
     ctx.clearRect(0, 0, size, size);
     ctx.fillStyle = '#26352a'; ctx.fillRect(0, 0, size, size);
     const xs = roadLines(f.px - range - ROAD, f.px + range + ROAD), zs = roadLines(f.pz - range - ROAD, f.pz + range + ROAD);
@@ -280,11 +296,24 @@ export class BigMap {
     }
     // Läden und Fahrzeuge
     for (const d of f.dots) {
+      if (d.kind && this.hidden.has(d.kind)) continue;
       const p = toMap(d.x, d.z, f.px, f.pz, size, range);
       if (p.x < -6 || p.y < -6 || p.x > size + 6 || p.y > size + 6) continue;
       ctx.fillStyle = d.color; ctx.strokeStyle = '#000'; ctx.lineWidth = 1.5;
       ctx.beginPath(); ctx.arc(p.x, p.y, Math.max(3, (d.r ?? 3) * 1.2), 0, Math.PI * 2); ctx.fill(); ctx.stroke();
       if (d.ring) { ctx.strokeStyle = d.ring; ctx.lineWidth = 2; ctx.beginPath(); ctx.arc(p.x, p.y, Math.max(3, (d.r ?? 3) * 1.2) + 4, 0, Math.PI * 2); ctx.stroke(); }
+    }
+    // Route zur Markierung: gestrichelte Luftlinie mit Entfernung
+    if (f.route) {
+      const t = toMap(f.route.x, f.route.z, f.px, f.pz, size, range), dist = Math.hypot(f.route.x - f.px, f.route.z - f.pz);
+      ctx.save();
+      ctx.setLineDash([8, 6]); ctx.strokeStyle = '#ffffffcc'; ctx.lineWidth = 2.5;
+      ctx.beginPath(); ctx.moveTo(c, c); ctx.lineTo(t.x, t.y); ctx.stroke();
+      ctx.setLineDash([]);
+      const mx = (c + t.x) / 2, my = (c + t.y) / 2, txt = dist >= 1000 ? `${(dist / 1000).toFixed(1)} km` : `${Math.round(dist)} m`;
+      ctx.font = '700 12px sans-serif'; ctx.textAlign = 'center'; ctx.textBaseline = 'middle'; ctx.lineWidth = 3; ctx.strokeStyle = '#000'; ctx.fillStyle = '#fff';
+      ctx.strokeText(txt, mx, my - 8); ctx.fillText(txt, mx, my - 8);
+      ctx.restore();
     }
     // Ziele: am Rand angeklemmt, mit Beschriftung
     ctx.font = '600 12px sans-serif'; ctx.textBaseline = 'middle';

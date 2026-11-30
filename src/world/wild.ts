@@ -129,6 +129,67 @@ export function fillWild(data: ChunkData, cx: number, cz: number) {
     }
   }
 
+  // Zusatzleben (eigener Zufallsstrom 996, damit alles Übrige unverändert bleibt): Rastplätze, Dünen, Dörfer, Warnschilder
+  {
+    const lrng = makeRng(hashCoords(cx, cz, 996));
+    const rk0 = Math.ceil((x0 - ROAD_OFFSET) / WILD_ROAD_SPACING), rk1 = Math.floor((x0 + CHUNK_SIZE - ROAD_OFFSET) / WILD_ROAD_SPACING);
+    // Rastplatz an einer Nord-Süd-Landstraße: Schotterfläche, Picknicktisch mit Bänken, Unterstand, Mülleimer
+    if (lrng() < 0.22 && rk1 >= rk0) {
+      const rx = ROAD_OFFSET + (rk0 + Math.floor(lrng() * (rk1 - rk0 + 1))) * WILD_ROAD_SPACING, side = lrng() < 0.5 ? -1 : 1;
+      const px = rx + side * 22, pz = z0 + 60 + lrng() * (CHUNK_SIZE - 120), wb = biomeWeights(px, pz), hb = flat(px, pz, 7);
+      if (hb !== null && wb.sea < 0.5) {
+        P(px, hb, pz, 13, 0.06, 11, 0x8b8579); // Schotter
+        P(px - side * 11.5, hb, pz, 12, 0.05, 3.5, 0x3a3d42); // Zufahrt zur Straße
+        P(px, hb, pz, 1.9, 0.78, 0.9, 0x8a6a3c); // Tisch
+        P(px, hb + 0.4, pz - 1.0, 1.9, 0.12, 0.45, 0x7a5b3a); P(px, hb + 0.4, pz + 1.0, 1.9, 0.12, 0.45, 0x7a5b3a); // Bänke
+        for (const [dx, dz] of [[-2.2, -2.4], [2.2, -2.4], [-2.2, 2.4], [2.2, 2.4]]) P(px + dx, hb, pz + dz + 3.6, 0.15, 2.5, 0.15, 0x5a4330); // Unterstand: Pfosten
+        P(px, hb + 2.5, pz + 3.6, 5.2, 0.18, 5.4, 0x8a3b2b); // Dach
+        P(px + 5, hb, pz - 4, 0.55, 0.9, 0.55, 0x2f6f4a); // Mülleimer
+        data.colliders.push({ x: px, z: pz, r: 1.2, h: 0.8, y: hb }, { x: px + 5, z: pz - 4, r: 0.4, h: 0.9, y: hb });
+        P(px - side * 3.5, hb, pz - 5.5, 0.1, 2.3, 0.1, 0x6a7077); data.colliders.push({ x: px - side * 3.5, z: pz - 5.5, r: 0.12, h: 2.3, y: hb });
+        data.labels.push({ x: px - side * 3.5, y: hb + 2.15, z: pz - 5.5, ry: 0, w: 0.85, h: 0.85, text: 'Rast', style: 'warn' });
+      }
+    }
+    // Dünen (Wüste): flache Sandhügel aus gestuften Platten, ohne Collider (Autos fahren drüber)
+    if (biomeWeights(x0 + CHUNK_SIZE / 2, z0 + CHUNK_SIZE / 2).desert > 0.5) {
+      for (let i = 0; i < 4; i++) {
+        const dx = x0 + lrng() * CHUNK_SIZE, dz = z0 + lrng() * CHUNK_SIZE, r1 = lrng();
+        if (roadDistance(dx, dz) < 24 || biomeWeights(dx, dz).desert < 0.7) continue;
+        const dh = terrainHeight(dx, dz), L = 18 + r1 * 16;
+        P(dx, dh - 0.1, dz, L, 0.5, L * 0.55, 0xd8bf86); P(dx + 1, dh + 0.3, dz - 1, L * 0.62, 0.45, L * 0.34, 0xe0c88f); P(dx + 2, dh + 0.7, dz - 2, L * 0.3, 0.35, L * 0.16, 0xe6d198);
+      }
+    }
+    // Dorf als Ziel (Hügel und Wüste): sechs Häuser, Brunnen, Bäume; Häuser stehen auf der tiefsten Ecke des Grundstücks
+    if (lrng() < 0.09) {
+      const vx = x0 + 70 + lrng() * (CHUNK_SIZE - 140), vz = z0 + 70 + lrng() * (CHUNK_SIZE - 140), wv = biomeWeights(vx, vz);
+      if (wv.sea < 0.5 && roadDistance(vx, vz) > 40 && terrainHeight(vx, vz) > SEA_LEVEL + 3) {
+        const walls = wv.desert > 0.5 ? [0xe0d2b0, 0xd8c39a, 0xefe3c4] : [0xe6dcc8, 0xd9cdb5, 0xc9b48f], roofs = [0x8a3b2b, 0x7a3a2a, 0x5a4a40];
+        for (let i = 0; i < 6; i++) {
+          const hx = vx + ((i % 3) - 1) * 22 + (lrng() - 0.5) * 6, hz = vz + (i < 3 ? -14 : 14) + (lrng() - 0.5) * 6;
+          const w = 7 + lrng() * 3, d = 6 + lrng() * 3, hh = 3.2 + lrng() * 1.6;
+          const hs = [[0, 0], [w / 2, d / 2], [-w / 2, d / 2], [w / 2, -d / 2], [-w / 2, -d / 2]].map(([ox, oz]) => terrainHeight(hx + ox, hz + oz));
+          const lo = Math.min(...hs), hi = Math.max(...hs);
+          if (lo < SEA_LEVEL + 1 || hi - lo > 2.2 || roadDistance(hx, hz) < 14) continue;
+          data.buildings.push({ x: hx, z: hz, w, d, h: hh + (hi - lo), color: walls[i % walls.length], y: lo });
+          data.gables.push({ x: hx, z: hz, w: w + 0.6, d: d + 0.6, y: lo + hh + (hi - lo), h: 2.2, rot: (i % 2) as 0 | 1, color: roofs[i % roofs.length] });
+        }
+        const bh = terrainHeight(vx, vz); // Brunnen
+        P(vx, bh, vz, 2, 0.9, 2, 0x8c8f93); P(vx, bh + 0.9, vz, 1.4, 0.1, 1.4, 0x2a4a6a); data.colliders.push({ x: vx, z: vz, r: 1.2, h: 0.9, y: bh });
+        tree(vx + 12, terrainHeight(vx + 12, vz + 2), vz + 2, 1.5, 1);
+      }
+    }
+    // Wildwechsel-Schild an Landstraßen im Hügelland, Hitze-Warnung in der Wüste (je Chunk höchstens eines)
+    if (rk1 >= rk0 && lrng() < 0.5) {
+      const rx = ROAD_OFFSET + (rk0 + Math.floor(lrng() * (rk1 - rk0 + 1))) * WILD_ROAD_SPACING, sz2 = z0 + 20 + lrng() * (CHUNK_SIZE - 40), wb2 = biomeWeights(rx + 7.5, sz2);
+      const txt = wb2.hills > 0.5 ? 'Wild' : wb2.desert > 0.5 ? 'Hitze' : '';
+      if (txt) {
+        const sh = terrainHeight(rx + 7.5, sz2);
+        P(rx + 7.5, sh, sz2, 0.1, 2.5, 0.1, 0x6a7077); data.colliders.push({ x: rx + 7.5, z: sz2, r: 0.12, h: 2.5, y: sh });
+        data.labels.push({ x: rx + 7.5, y: sh + 2.3, z: sz2, ry: 0, w: 0.85, h: 0.85, text: txt, style: 'warn' });
+      }
+    }
+  }
+
   // Strommasten entlang der Landstraßen (Wüste und Hügel), alle 62 m
   const firstK = Math.ceil((x0 - ROAD_OFFSET) / WILD_ROAD_SPACING), lastK = Math.floor((x0 + CHUNK_SIZE - ROAD_OFFSET) / WILD_ROAD_SPACING);
   for (let k = firstK; k <= lastK; k++) {

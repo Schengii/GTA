@@ -12,7 +12,9 @@ describe('generateChunk', () => {
 
   it('platziert Gebäude nur auf Blöcken, nie auf Straßen', () => {
     for (const [cx, cz] of [[0, 0], [-1, -1], [5, 2], [-4, 7]]) {
-      for (const b of generateChunk(cx, cz).buildings) {
+      const ch = generateChunk(cx, cz);
+      if (ch.kind !== 'city') continue; // Wildnis hat Gehöfte und Dörfer abseits des Rasters
+      for (const b of ch.buildings) {
         for (const sx of [-1, 1]) {
           for (const sz of [-1, 1]) {
             expect(isOnBlock(b.x + (sx * b.w) / 2 - sx * 0.01, b.z + (sz * b.d) / 2 - sz * 0.01)).toBe(true);

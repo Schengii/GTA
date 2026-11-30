@@ -21,6 +21,7 @@ GTA-inspiriertes Open-World-Spiel im Browser, Low-Poly, Einzelspieler. Start `np
 - Raster mit Straßentypen; Stadt-Chunks flach, Wildnis mit Gelände; `groundHeight(x, z, y)` immer mit eigener Höhe.
 - Neue Optik mit eigenem Zufallsstrom bzw. deterministisch, damit die Stadtanordnung bleibt.
 - Rapier-Physik bewusst nicht: die Arcade-Fahrphysik passt, der Umbau wäre teuer.
+- Verbesserungspaket 6-10: Wildnis (`wild.ts`, eigener Strom 996: Rastplätze, Dünen, Dörfer, Wild-/Hitze-Schilder; `wildlife.ts`: Wanderer `hiker`, 14 Tiere; Landstraßenverkehr 9); Nacht/Regen (Laternenlicht und Pfützenglanz in `materials.ts`, dichterer Regen); Bus: Haltestellenanzeige im Bus, Zeitraffer endet 45 m vor der Haltestelle, Haltestellen auf beiden Karten; Karte: Klick setzt Markierung mit Luftlinie, Legende filtert (`BigMap.hidden`, `MapDot.kind`); Laden: Menü rechts, Kamera 6,4 m, Straßenname aus.
 - Browsertests über `window.__game` (nur DEV); im Browser fällt das Spiel zwischen Aufrufen ins Menü, daher `__game.ui.start()` im selben Aufruf mitschicken. Dev-Server mit `--bypass-lock`; mehrzeiliges Python per Datei statt Heredoc.
 
 ## Offene Punkte

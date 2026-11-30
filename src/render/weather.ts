@@ -39,7 +39,7 @@ export function overcast(c: THREE.Color, rain: number, brightness: number) {
 export class Rain {
   readonly lines: THREE.LineSegments;
   private pos: Float32Array;
-  private static N = 2500;
+  private static N = 4500;
   private static BOX = 40;
   private static H = 30;
 
@@ -47,11 +47,11 @@ export class Rain {
     this.pos = new Float32Array(Rain.N * 6);
     for (let i = 0; i < Rain.N; i++) {
       const x = (Math.random() - 0.5) * Rain.BOX * 2, y = Math.random() * Rain.H, z = (Math.random() - 0.5) * Rain.BOX * 2;
-      this.pos.set([x, y, z, x, y - 0.9, z], i * 6);
+      this.pos.set([x, y, z, x, y - 1.5, z], i * 6);
     }
     const g = new THREE.BufferGeometry();
     g.setAttribute('position', new THREE.BufferAttribute(this.pos, 3));
-    const m = new THREE.LineBasicMaterial({ color: 0xb9c6d6, transparent: true, opacity: 0.45, fog: false, depthWrite: false });
+    const m = new THREE.LineBasicMaterial({ color: 0xb9c6d6, transparent: true, opacity: 0.5, fog: false, depthWrite: false });
     this.lines = new THREE.LineSegments(g, m);
     this.lines.frustumCulled = false;
     this.lines.visible = false;
@@ -61,7 +61,7 @@ export class Rain {
     this.lines.visible = intensity > 0.03;
     if (!this.lines.visible) return;
     this.lines.position.set(cx, Math.max(0, cy - 4), cz);
-    (this.lines.material as THREE.LineBasicMaterial).opacity = 0.15 + 0.35 * intensity;
+    (this.lines.material as THREE.LineBasicMaterial).opacity = 0.22 + 0.4 * intensity;
     this.lines.geometry.setDrawRange(0, Math.floor(Rain.N * intensity) * 2);
     const fall = 28 * dt;
     for (let i = 0; i < Rain.N; i++) {
