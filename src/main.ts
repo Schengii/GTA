@@ -1900,6 +1900,7 @@ function updateTaxi(dt: number, px: number, pz: number) {
   }
   const t = taxiJob.target;
   taxiMarker.visible = !!t;
+  for (const o of vehicles) if (o.spec.name === 'Taxi') o.setPassengerView(o === driving && taxiJob.phase === 'ride'); // Glasdach nur mit Fahrgast
   if (ev?.type === 'done' && driving) paxExit = { t: 0, x: driving.x + Math.cos(driving.heading) * 1.9, z: driving.z - Math.sin(driving.heading) * 1.9, h: driving.heading };
   if (ev?.type === 'pickup') paxBoard = { t: 0, sx: taxiJob.pickup.x + 3, sz: taxiJob.pickup.z };
   if (taxiJob.phase === 'ride' && driving) { // Fahrgast läuft zur rechten Tür und steigt ein (danach nicht mehr zu sehen: die Kabine ist dunkel verglast)

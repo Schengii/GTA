@@ -153,6 +153,9 @@ export class Vehicle {
   private frontPivots: THREE.Group[] = [];
   /** Fahrertür (nur Pkw-Karosserien): Gelenk an der vorderen Kante, sonst null. */
   private doorPivot: THREE.Group | null = null;
+  /** Taxi: Kabine und Dach lassen sich durchsichtig schalten (Fahrgast an Bord). */
+  private paxView = false;
+  private taxiView: { cab: THREE.MeshLambertMaterial; roofBody: THREE.Mesh; roofGlass: THREE.Mesh } | null = null;
   /** Boote: Zeit für das Schaukeln auf den Wellen. */
   private bobT = 0;
   private spinners: THREE.Mesh[] = [];
@@ -176,6 +179,14 @@ export class Vehicle {
   }
 
   /** Fahrertür öffnen (0 = zu, 1 = ganz offen, schwingt nach außen). Fahrzeuge ohne Tür ignorieren das. */
+  /** Taxi: durchsichtige Scheiben und Glasdach, solange ein Fahrgast an Bord ist; sonst normale Blechkabine. */
+  setPassengerView(on: boolean) {
+    const t = this.taxiView;
+    if (!t || this.paxView === on) return;
+    this.paxView = on;
+    t.cab.transparent = on; t.cab.opacity = on ? 0.4 : 1; t.cab.depthWrite = !on; t.cab.needsUpdate = true;
+    t.roofBody.visible = !on; t.roofGlass.visible = on;
+  }
   setDoor(k: number) { if (this.doorPivot) this.doorPivot.rotation.y = -Math.max(0, Math.min(1, k)) * 1.05; }
   get hasDoor() { return !!this.doorPivot; }
 
@@ -306,10 +317,18 @@ export class Vehicle {
     const bodyY = 0.35 + spec.bodyH / 2;
     this.group.add(box(W, spec.bodyH, L, bodyMat, 0, bodyY, 0));
     const cabY = 0.35 + spec.bodyH + spec.cabinH / 2;
-    const cabMat = spec.glass ? (spec.roofSign ? taxiGlassMat : glassMat) : bodyMat;
+    const taxiCab = spec.roofSign ? new THREE.MeshLambertMaterial({ color: 0x1d2733 }) : null; // eigene Kabinenfarbe, damit sie sich durchsichtig schalten lässt
+    const cabMat = spec.glass ? (taxiCab ?? glassMat) : bodyMat;
     this.group.add(box(W * 0.92, spec.cabinH, L * spec.cabinLen, cabMat, 0, cabY, L * spec.cabinZ));
     if (spec.glass) {
-      this.group.add(box(W * 0.94, 0.06, L * spec.cabinLen * 0.92, spec.roofSign ? taxiGlassMat : bodyMat, 0, cabY + spec.cabinH / 2, L * spec.cabinZ)); // Taxi: Glasdach, damit man den Fahrgast sieht
+      const roofBody = box(W * 0.94, 0.06, L * spec.cabinLen * 0.92, bodyMat, 0, cabY + spec.cabinH / 2, L * spec.cabinZ);
+      this.group.add(roofBody);
+      if (taxiCab) { // Taxi: zweites Dach aus Glas, nur sichtbar mit Fahrgast
+        const roofGlass = box(W * 0.94, 0.06, L * spec.cabinLen * 0.92, taxiGlassMat, 0, cabY + spec.cabinH / 2, L * spec.cabinZ);
+        roofGlass.visible = false;
+        this.group.add(roofGlass);
+        this.taxiView = { cab: taxiCab, roofBody, roofGlass };
+      }
     }
     for (const sx of [-1, 1]) {
       this.group.add(box(0.3, 0.14, 0.05, headMat, sx * W * 0.32, bodyY + 0.05, L / 2, false));
@@ -325,7 +344,7 @@ export class Vehicle {
     this.group.add(box(0.5, 0.12, 0.03, plateMat, 0, 0.5, L / 2 + 0.1, false));
     this.group.add(box(0.5, 0.12, 0.03, plateMat, 0, 0.5, -L / 2 - 0.1, false));
     { // Fahrertür auf der linken Seite (+x): unteres Blech und oberes Fenster, drehbar an der Vorderkante
-      const dl = Math.max(0.75, Math.min(1.2, L * spec.cabinLen * 0.75)), cabMatD = spec.glass ? (spec.roofSign ? taxiGlassMat : glassMat) : bodyMat;
+      const dl = Math.max(0.75, Math.min(1.2, L * spec.cabinLen * 0.75)), cabMatD = spec.glass ? (taxiCab ?? glassMat) : bodyMat;
       const pivot = new THREE.Group();
       pivot.position.set(W / 2 + 0.04, 0, L * spec.cabinZ + (L * spec.cabinLen) / 2 - 0.08);
       pivot.add(box(0.07, spec.bodyH * 0.96, dl, bodyMat, 0, bodyY, -dl / 2, false));
