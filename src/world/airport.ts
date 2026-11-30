@@ -8,6 +8,14 @@ export const TAXI_Z = -440;
 export const AIRPORT_CENTER = { x: (AIRPORT.x0 + AIRPORT.x1) / 2, z: (AIRPORT.z0 + AIRPORT.z1) / 2 };
 /** Hubschrauberlandeplätze. */
 export const HELIPADS = [{ x: 2252, z: -495 }, { x: 2252, z: -525 }];
+const HELIPADS_Z2 = HELIPADS[1];
+
+/** Flugfähige Maschinen (Abstellplätze, Heading nach Osten = π/2): Propellermaschine am Bahnanfang, Kleinjet am Rollweg, Hubschrauber am zweiten Landeplatz. */
+export const FLYABLES: { kind: 'plane' | 'heli'; name: string; x: number; z: number; heading: number; color: number; jet?: boolean; scale?: number }[] = [
+  { kind: 'plane', name: 'Propellermaschine', x: 1975, z: -402, heading: Math.PI / 2, color: 0xe0a21f, scale: 0.75 },
+  { kind: 'plane', name: 'Kleinjet', x: 2030, z: -470, heading: Math.PI / 2, color: 0x7a2fbf, jet: true, scale: 1.0 },
+  { kind: 'heli', name: 'Hubschrauber', x: HELIPADS_Z2.x, z: HELIPADS_Z2.z, heading: 0, color: 0xe8e8f0 },
+];
 
 type P = (x: number, y: number, z: number, w: number, h: number, d: number, color: number) => void;
 
@@ -101,6 +109,22 @@ export function addAirport(data: ChunkData, cx: number, cz: number) {
   // Tankwagen und Gepäckwagen auf dem Vorfeld
   P(2100, y, -545, 6, 2.2, 2.4, 0xd9d9d4); P(2100, y + 2.2, -545, 6, 0.2, 2.6, 0xc9302c);
   for (let k = 0; k < 3; k++) P(2160 + k * 3.5, y, -540, 3, 1.1, 1.6, 0x3a6a9a);
+  // Zaun um das ganze Gelände (mit Kollision), Tore zu den Landstraßen: Westen z = -480, Osten z = -560, Norden x = 2130
+  const gates = (side: 'w' | 'e' | 'n' | 's', t: number) => (side === 'w' && Math.abs(t + 480) < 9) || (side === 'e' && Math.abs(t + 560) < 9) || (side === 'n' && Math.abs(t - 2130) < 9) || (side === 's' && Math.abs(t - 2130) < 9);
+  const post = (px: number, pz: number, along: 'x' | 'z') => {
+    P(px, y, pz, along === 'x' ? 4.05 : 0.12, 2.2, along === 'z' ? 4.05 : 0.12, 0x8a9096);
+    P(px, y + 2.2, pz, along === 'x' ? 4.05 : 0.2, 0.3, along === 'z' ? 4.05 : 0.2, 0x5c6066); // Überstand mit Stacheldraht
+    data.colliders.push({ x: px, z: pz, r: 1.1, h: 2.4, y });
+  };
+  for (let x = AIRPORT.x0 + 2; x < AIRPORT.x1; x += 4) {
+    if (!gates('n', x)) post(x, AIRPORT.z0, 'x');
+    if (!gates('s', x)) post(x, AIRPORT.z1, 'x');
+  }
+  for (let z = AIRPORT.z0 + 2; z < AIRPORT.z1; z += 4) {
+    if (!gates('w', z)) post(AIRPORT.x0, z, 'z');
+    if (!gates('e', z)) post(AIRPORT.x1, z, 'z');
+  }
+  data.labels.push({ x: AIRPORT.x0 - 0.2, y: y + 3.6, z: -480, ry: -Math.PI / 2, w: 7, h: 1, text: 'FLUGHAFEN · EINFAHRT', style: 'poster' });
   // Windsack
   P(2270, y, -430, 0.15, 6, 0.15, 0xcfd2d6); P(2271.4, y + 5.6, -430, 2.8, 0.7, 0.7, 0xe07a1f);
 }

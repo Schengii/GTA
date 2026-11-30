@@ -2,6 +2,7 @@ import * as THREE from 'three';
 import { AIRPORT_CENTER, RUNWAY, TAXI_Z } from '../world/airport';
 import { airportY } from '../world/terrain';
 import { PoliceHeli } from '../npc/helicopter';
+import { buildPlane } from '../vehicles/aircraft';
 
 /** Wegpunkt: Position relativ zur Flughafenhöhe, Zielgeschwindigkeit, Wartezeit nach Ankunft. */
 interface Key { x: number; y: number; z: number; v: number; wait?: number }
@@ -23,28 +24,6 @@ const ROUTE: Key[] = [
   { x: 2650, y: 60, z: R, v: 56 },
   { x: 3500, y: 170, z: R, v: 60 },
 ];
-
-const box = (w: number, h: number, d: number, color: number, x = 0, y = 0, z = 0) => {
-  const m = new THREE.Mesh(new THREE.BoxGeometry(w, h, d), new THREE.MeshLambertMaterial({ color }));
-  m.position.set(x, y, z);
-  return m;
-};
-
-/** Flugzeug, Nase nach +z. */
-function buildPlane(color: number, jet: boolean, s: number) {
-  const g = new THREE.Group();
-  g.add(box(1.7 * s, 1.7 * s, 14 * s, 0xf2f3f5, 0, 1.2 * s, 0));
-  g.add(box(1.3 * s, 1.3 * s, 1.8 * s, 0xf2f3f5, 0, 1.2 * s, 7.4 * s));
-  g.add(box(1.75 * s, 0.55 * s, 3 * s, 0x22303c, 0, 1.7 * s, 4.5 * s));
-  g.add(box(1.75 * s, 0.22 * s, 8 * s, color, 0, 1.6 * s, 0));
-  g.add(box(17 * s, 0.25 * s, 3.2 * s, 0xdadde2, 0, 1.0 * s, -0.4 * s));
-  g.add(box(0.25 * s, 2.6 * s, 2.2 * s, color, 0, 2.5 * s, -6.6 * s));
-  g.add(box(5.5 * s, 0.2 * s, 1.8 * s, 0xdadde2, 0, 1.9 * s, -6.8 * s));
-  if (jet) for (const sd of [-1, 1]) g.add(box(1.0 * s, 1.0 * s, 3.4 * s, 0x8b9096, sd * 4.2 * s, 0.5 * s, 0.4 * s));
-  else g.add(box(3.2 * s, 0.25 * s, 0.25 * s, 0x2a2c30, 0, 1.2 * s, 8.4 * s));
-  for (const [wx, wz] of [[0, 4], [-1.2, -1.5], [1.2, -1.5]]) g.add(box(0.35 * s, 0.7 * s, 0.6 * s, 0x1a1b1d, wx * s, 0.35 * s, wz * s));
-  return g;
-}
 
 class Plane {
   readonly group: THREE.Group;
