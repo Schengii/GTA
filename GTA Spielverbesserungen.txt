@@ -1,0 +1,22 @@
+GTA Spielverbesserungen:
+
+30.11.26:
+1. Das Zuhause soll auf generell sichtbarer zu erkennen sein, auch auf der Karte mit einem Simbol
+2. Es soll ein Waffenmenü geben in dem man alle Waffen auswählen kann, das schiesen an sich soll auch verbessert werden, da es aktuell viel zu ungenau und schwierig zu zielen und schiessen ist.
+3. Autobahn fehlt bisher vollständig.
+4. Brücken in der Stadt fehlen für Fußgänger und für Autos
+5. Polizeistation soll sichtbarer sein, eine große zentrale Hauptpolizeiwache und einige kleinere.
+6. Es Fehlen noch ein Krankenhaus, Gefängnis, Büros, Gärten, Zäune von Grundstücken, Kindergarten, Schulen, Kreisverkehr, Märkte
+7. Autos bleiben aktuell noch zu oft an Gegenständen auf den Straßen oder Gebäuden hängen
+8. Flughafen mit Flugzeugen, Hubschrauber und Landebahnen fehlen.
+9. Militärbasis fehlen.
+10. die Immobilien sollen in einem Geschäft erwerbbar sein.
+11. Es soll auch einen FLuss in der Stadt geben.
+
+12. Die Karte sieht noch sehr verwirrend aus. Ich möchte mehr symbole wie z.B. ein PH für Parkhaus, ein H für Hotels, ein P für Polizei, ein Kreuz für Krankenhaus usw.
+13. Es soll ein paar wenige Polizisten in der Stadt geben die auf Streife fahren. Bei kleineren Vergehen wie Diebstahl wird man nur verhaftet und kann sich gegen gefängnis oder Geld freikaufen. Bei Mord oder schwerer Körperverletzung versucht die Polizei dich zu töten.
+14. Verletzte sollen von den Rettungswins Krankenhaus gebracht werden, wo sie dann behandelt werden und man dann mit Geld oder einer Gegenleistung bestechen muss um sie mit ins Auto nehmen zu können. Der Rettungswfährt mit Blaulicht zu Verletzten und darf sich dann auch mit Blaulicht und Sirene durch den Verkehr beweg fahren.
+15. Die Passanten und Autofahrer reagieren aktuell noch unrealistisch auf Gefahrensituationen (Feuer, Schiessereien, explodierende Autos usw.).Sie soin Panik geraten und versuchen sich aus dem gefährlichen Bereich zu entfernen. Sie sollen auch auf verletzte Persreagieren und versuchen zu helfen oder auf die Polizei aufmerksam machen. Bei Verfolgungsjagden oder Blaulichtfahrten machen geben sie den Kräften vorfahrt.
+16. Banken als Gebäude, Geld automaten um geld abzuheben fehlen noch, wo man sich aber trotzdem ein kleines Startkapital geben lassen kann bei Bedarf. Es soll Banktransporter Geld geben die man überfallen kann um an Geld zu kommen. Um die Banken gibt es häufiger Polizeistreifen genau wie vor den Polizeistationen und auf den Fahrrouten von den Geldtransportern die zwischen den Banken hin und her fahren.
+17. Es fehlen noch Tankstellen für die Autos. Diese sollen ein kleinen Laden oder Kiosk haben zum bezahlen. Diese Tankstellen soll man auch überfallen können und dann geld bekommen.
+18. Bei genau den gleichen gleichmäßigen Straßen ist ein Entkommen ab 4 Sternen extrem schwer vorallem wenn die Helikopter unterwegs sind. Außerdem soll das Militär ab 4 Sternen die Polizei unterstützen und eventuell auch Panzer oder andere gepanzerte Fahrzeuge einsetzen. Auch Straßensperren sollen eingerichtet werden mit Militärfahrzeugen und Personal das noch besser bewaffnet ist.
