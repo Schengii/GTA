@@ -23,6 +23,7 @@ Mein GTA: Three.js/TypeScript/Vite-Browserspiel (Stadt, Wildnis, Fahrzeuge, Poli
 - Kleinteile jetzt bis 230 m (`DETAIL_REACH`); bei Rucklern auf 200 senken.
 - Figuren-LOD: ab 40 m ein verschmolzenes Mesh (`Human.setFar`, steif, ohne Gesicht); Motorrad noch einzelne Meshes. Polizei parkt nach Fahndung an der Wache (`pickHome`/`parkCop`), Polizisten überfahrbar (`onRunOver`) – beides nicht von Hand getestet.
 - Feuerwehr/Abschleppdienst (`traffic/rescue.ts`): Wracks in der Stadt brennen bis die Feuerwehr löscht, danach schleppt ein Abschleppwagen ab; Polizeiklau, Polizistenmord/-überfahren und Mord vor Polizei lösen sofort Fahndung aus (`Wanted.atLeast`).
+- Tatort (`npc/investigation.ts`): Mord, Passanten- und Laden-Überfall melden `police.report`; Streifenwagen fährt mit Blaulicht hin, zwei Beamte ermitteln 25 s, dann Rückfahrt zur Wache. Zwischenanimationen (`startCine` in main.ts): Einsteigen (zur Fahrertür, hineinbeugen), Laden betreten/verlassen mit Überblendung.
 - `main.ts` hat ca. 2030 Zeilen, weitere Aufteilung braucht einen gemeinsamen Spielzustand.
 - Mein Browsertest hat den lokalen Spielstand verändert (Level 3, Fuhrpark, Aufwertungen); Umschalt+N setzt zurück.
 - "GTA Spielverbesserungen.txt" ist unversioniert.

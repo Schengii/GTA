@@ -11,6 +11,7 @@ import { buildRoadblockDecor } from './roadblockDecor';
 import { freeParkingSpot } from '../world/parking';
 import { BASE_CENTER, BASE_GATES, BASE_PAD, BASE_PATROL, BASE_SPOTS } from '../world/military';
 import { DIRS, ROAD_CENTER, intersectionCenter, laneOffset } from '../traffic/trafficAI';
+import { Investigations } from './investigation';
 
 /** Welche Art Wagen als Nächstes kommt: 4 Sterne zwei gepanzerte SUVs, 5 Sterne drei SUVs und ein Panzer, sonst Streifenwagen. */
 export function copKindFor(stars: number, armored: number, tanks: number): 'car' | 'armored' | 'tank' {
@@ -49,7 +50,7 @@ function setBeacon(c: Cop, phase: 0 | 1 | 2) {
 
 import { findPath, type Pt } from './pathfind';
 
-interface Cop {
+export interface Cop {
   vehicle: Vehicle;
   /** Vom Militär entsandt (Panzer aus der Basis, ab 5 Sternen). */
   military?: boolean;
@@ -77,7 +78,7 @@ interface Cop {
   home?: { x: number; z: number; heading: number; key: string } | null;
 }
 
-export interface Officer { /** Wachsoldat der Basis (patrouilliert, greift Eindringlinge an) */ soldier?: boolean; /** Soldat der Verstärkung bei 5 Sternen */ army?: boolean; wp?: number; human: Human; hp: number; stun?: number; meleeCd?: number; punchT?: number; x: number; z: number; state: 'run' | 'down'; downT: number; shootCd: number; side: number; node: [number, number]; /** Posten an einer Straßensperre: bleibt stehen, bis der Spieler nah kommt */ post?: boolean }
+export interface Officer { /** Ermittler am Tatort: wird von Investigations gesteuert, bleibt auch ohne Fahndung */ invest?: boolean; /** Wachsoldat der Basis (patrouilliert, greift Eindringlinge an) */ soldier?: boolean; /** Soldat der Verstärkung bei 5 Sternen */ army?: boolean; wp?: number; human: Human; hp: number; stun?: number; meleeCd?: number; punchT?: number; x: number; z: number; state: 'run' | 'down'; downT: number; shootCd: number; side: number; node: [number, number]; /** Posten an einer Straßensperre: bleibt stehen, bis der Spieler nah kommt */ post?: boolean }
 
 /** Feuerpausen (Sekunden: Mindestwert, Zufallsanteil) und Schadensfaktor der Armee bei 5 Sternen. */
 export const ARMY_HELI_CD: readonly [number, number] = [1.0, 0.9];
@@ -257,7 +258,8 @@ export class PoliceManager {
   private px = 0;
   private pz = 0;
 
-  constructor(private scene: THREE.Scene, private vehicles: Vehicle[]) {}
+  readonly investigations: Investigations;
+  constructor(private scene: THREE.Scene, private vehicles: Vehicle[]) { this.investigations = new Investigations(this, scene, vehicles); }
 
   /** Hält an Wachen in der Nähe die vorgesehene Zahl Streifenwagen am Bordstein bereit (Hauptwache 3, kleine Wache 1). */
   private updateIdle(dt: number, px: number, pz: number) {
@@ -347,7 +349,7 @@ export class PoliceManager {
   }
 
   get count() { return this.cops.length; }
-  get officerCount() { return this.officers.filter((o) => o.state === 'run' && !o.post && !o.soldier && !o.army).length; }
+  get officerCount() { return this.officers.filter((o) => o.state === 'run' && !o.post && !o.soldier && !o.army && !o.invest).length; }
 
   /** Schaden an einem Polizisten. 'killed', wenn er dadurch zu Boden geht. */
   damageOfficer(o: Officer, amount: number, opts: { stun?: number } = {}): 'hit' | 'killed' {
@@ -365,7 +367,7 @@ export class PoliceManager {
     this.spawnOfficerAt(px + Math.cos(ang) * dist, pz + Math.sin(ang) * dist, false);
   }
 
-  private spawnOfficerAt(x: number, z: number, post: boolean, army = false): Officer {
+  spawnOfficerAt(x: number, z: number, post: boolean, army = false): Officer {
     const [ni, nj] = post ? [0, 0] as [number, number] : nearestNode(x, z); // Streife startet auf dem Gehweg, Posten genau am Platz
     const sx = post ? x : nodeCoord(ni), sz = post ? z : nodeCoord(nj);
     const human = createHuman(army ? { shirt: 0x4a5a3a, pants: 0x3a4630, skin: 0xe8be96, scale: 1.1, hair: 0x2a2218, hairStyle: 3 } : { shirt: 0x1b2a4a, pants: 0x14192b, skin: 0xe8be96, scale: 1.1, hair: 0x1b2a4a, hairStyle: 3 });
@@ -407,6 +409,7 @@ export class PoliceManager {
         }
         if ((o.state as string) === 'down') continue;
       }
+      if (o.invest) continue; // Ermittler: Bewegung in Investigations
       if (o.soldier) {
         if (this.updateSoldier(o, dt, tx, tz, world)) { this.trespassT -= dt; if (this.trespassT <= 0) { this.trespassT = 2; this.onTrespass.forEach((f) => f()); } }
         else if (dist > 400) { this.scene.remove(g); this.officers.splice(i, 1); }
@@ -457,7 +460,23 @@ export class PoliceManager {
     return arresting;
   }
 
-  isCop(v: Vehicle) { return this.cops.some((c) => c.vehicle === v) || this.blocks.some((b) => b.cars.some((c) => c.vehicle === v)); }
+  /** Tat melden (Mord, Überfall): ein Streifenwagen fährt mit Blaulicht zum Tatort und ermittelt. */
+  report(x: number, z: number) { return this.investigations.report(x, z); }
+
+  /** Blaulicht eines Wagens (0 aus, 1 rot, 2 blau). */
+  setBeaconPhase(c: Cop, phase: 0 | 1 | 2) { setBeacon(c, phase); }
+
+  /** Nächster geparkter Streifenwagen an einer Wache (bis 700 m), wird aus der Parkliste genommen. */
+  dispatchIdle(x: number, z: number): Vehicle | null {
+    let best = -1, bd = 700;
+    this.idle.forEach((e, i) => {
+      const d = Math.hypot(e.v.x - x, e.v.z - z);
+      if (e.kind === 'car' && e.v !== this.playerCar && e.v.speed < 0.5 && !e.v.wrecked && d < bd) { best = i; bd = d; }
+    });
+    return best < 0 ? null : this.idle.splice(best, 1)[0].v;
+  }
+
+  isCop(v: Vehicle) { return this.cops.some((c) => c.vehicle === v) || this.investigations.hasCar(v) || this.blocks.some((b) => b.cars.some((c) => c.vehicle === v)); }
 
   /** Sieht ein Streifenwagen oder Polizist den Punkt? Nah genug (`range`) und `los` meldet freie Sichtlinie. */
   sees(x: number, z: number, range: number, los: (ax: number, az: number, bx: number, bz: number) => boolean, includeBlocks = true, includeOfficers = true) {
@@ -512,7 +531,7 @@ export class PoliceManager {
   }
 
   /** Streifenwagen mit Lichtbalken und Leuchtflecken erzeugen (noch nicht in `cops`). */
-  private makeCopCar(x: number, z: number, heading: number, spec: VehicleSpec = POLICE_SPEC, existing?: Vehicle): Cop {
+  makeCopCar(x: number, z: number, heading: number, spec: VehicleSpec = POLICE_SPEC, existing?: Vehicle): Cop {
     const v = existing ?? new Vehicle(spec, x, z, heading);
     v.aiControlled = true;
     v.disposable = true;
@@ -589,6 +608,7 @@ export class PoliceManager {
 
   /** Streifenwagen gehört dem Spieler (gestohlen): nicht mehr von der Polizei gesteuert, Lichter aus. */
   release(v: Vehicle) {
+    if (this.investigations.release(v)) return true;
     const k = this.idle.findIndex((e) => e.v === v);
     if (k >= 0) { this.idle.splice(k, 1); v.aiControlled = false; v.disposable = false; return true; } // geparkter Wagen an der Wache
     const i = this.cops.findIndex((c) => c.vehicle === v);
@@ -684,7 +704,7 @@ export class PoliceManager {
       const dx = tx - v.x, dz = tz - v.z;
       const dist = Math.hypot(dx, dz);
       // Überzählige oder weit entfernte Wagen abziehen
-      if ((stars === 0 && dist > 120 && !c.home) || dist > 320 || (this.cops.length > want && dist > 160)) { this.remove(i); continue; }
+      if ((stars === 0 && dist > 120 && c.home === null) || dist > 320 || (this.cops.length > want && dist > 160)) { this.remove(i); continue; }
 
       const red = Math.sin(this.flash * 14 + i) > 0;
       setBeacon(c, stars > 0 ? (red ? 1 : 2) : 0);
@@ -769,6 +789,7 @@ export class PoliceManager {
       v.update(dt, { throttle, steer, handbrake: stars > 0 && dist < 20 && targetSpeed < 3.5 }, world);
     }
 
+    this.investigations.update(dt, tx, tz, world);
     if (officerArrest) arresting = true;
     this.arrestTimer = arresting ? this.arrestTimer + dt : Math.max(0, this.arrestTimer - dt * 2);
     if (this.arrestTimer > 3) {
@@ -848,6 +869,7 @@ export class PoliceManager {
   }
 
   clear() {
+    this.investigations.clear();
     for (let i = this.blocks.length - 1; i >= 0; i--) this.removeBlock(i);
     this.removeHeli();
     this.removeArmyHeli();

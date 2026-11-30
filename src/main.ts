@@ -208,7 +208,7 @@ function gainXp(n: number) {
   banner(`LEVEL ${lv}!  +$${reward}${ups.map(perkText).join('')}`);
 }
 function onKill(kind: 'ped' | 'cop', x: number, z: number) {
-  if (kind === 'ped') { progress.kills++; if (police.witness(x, z)) wanted.atLeast(8); } else { progress.copKills++; wanted.atLeast(15); }
+  if (kind === 'ped') { progress.kills++; if (police.witness(x, z)) wanted.atLeast(8); police.report(x, z); } else { progress.copKills++; wanted.atLeast(15); }
   gainXp(kind === 'ped' ? XP.kill : XP.copKill);
   dropAt(x, z);
 }
@@ -599,6 +599,45 @@ function updateCrouch(dt: number) {
   playerHuman.crouch(crouchK);
 }
 
+// Zwischenanimationen: Einsteigen (zur Tür gehen, hineinbeugen), Gebäude betreten und verlassen (Überblendung)
+const fadeEl = document.createElement('div');
+fadeEl.style.cssText = 'position:fixed;inset:0;background:#000;opacity:0;pointer-events:none;z-index:40;transition:opacity .3s ease';
+document.body.appendChild(fadeEl);
+interface Cine { kind: 'car' | 'door' | 'fade'; t: number; dur: number; sx: number; sz: number; tx: number; tz: number; face: number; done: () => void; faded: boolean }
+let cine: Cine | null = null;
+function startCine(o: { kind: Cine['kind']; tx?: number; tz?: number; face?: number; done: () => void }) {
+  if (cine) return;
+  const sx = player.position.x, sz = player.position.z, tx = o.tx ?? sx, tz = o.tz ?? sz;
+  const dist = Math.hypot(tx - sx, tz - sz);
+  cine = { kind: o.kind, t: 0, dur: o.kind === 'fade' ? 0.45 : Math.max(0.35, Math.min(0.8, dist / 4.5 + 0.2)), sx, sz, tx, tz, face: o.face ?? player.rotation.y, done: o.done, faded: false };
+  dragging = false;
+  keys.clear();
+  if (o.kind !== 'car') sfx.crash(1);
+}
+function updateCine(dt: number) {
+  const c = cine!;
+  if (stats.health <= 0) { cine = null; fadeEl.style.opacity = '0'; return; }
+  c.t += dt;
+  const k = Math.min(1, c.t / c.dur), e = k * k * (3 - 2 * k);
+  if (c.kind !== 'fade') { // zum Ziel gehen
+    const walk = Math.min(1, k / 0.75);
+    player.position.x = c.sx + (c.tx - c.sx) * walk; player.position.z = c.sz + (c.tz - c.sz) * walk;
+    if (!interior) player.position.y = groundHeight(player.position.x, player.position.z, player.position.y + 0.5);
+    const mv = Math.atan2(c.tx - c.sx, c.tz - c.sz);
+    player.rotation.y += angleDelta(player.rotation.y, k < 0.75 && Math.hypot(c.tx - c.sx, c.tz - c.sz) > 0.3 ? mv : c.face) * Math.min(1, dt * 14);
+    playerHuman.animate(k < 0.75 ? 3 : 0, dt);
+    if (c.kind === 'car') playerHuman.crouch(k > 0.6 ? (k - 0.6) / 0.4 * 0.7 : 0); // hineinbeugen
+  }
+  if (c.kind !== 'car' && !c.faded && k > (c.kind === 'fade' ? 0.35 : 0.55)) { c.faded = true; fadeEl.style.opacity = '1'; }
+  void e;
+  if (c.t >= c.dur) {
+    cine = null;
+    c.done();
+    playerHuman.crouch(0);
+    if (c.faded) fadeEl.style.opacity = '0'; // Überblendung wieder auf
+  }
+}
+
 function updateOnFoot(dt: number) {
   updateCrouch(dt);
   dir.set(0, 0, 0);
@@ -661,7 +700,8 @@ function updateOnFoot(dt: number) {
   hintEl.textContent = door ? (forSale ? `E: ${forSale.name} kaufen ($${forSale.price})` : door.kind === 'home' ? `E: ${PROPERTIES[door.prop ?? 'home']?.name ?? 'Zuhause'} betreten` : `E: ${SHOPS[door.kind].name} betreten`) : near ? `F: ${near.spec.name} einsteigen${bus === near ? ` · B: mitfahren ($${BUS_FARE})` : ''}` : bus ? `B: im Bus mitfahren ($${BUS_FARE})` : trainCar ? `B: mit dem Zug fahren ($${TRAIN_FARE}) · ${trains.atStation!.name}` : '';
   if (door && pressed.has('KeyE')) {
     if (forSale) { const r = buyProperty(home, stats, door.prop!); banner(r.msg.toUpperCase()); saveGame(); }
-    else enterShop(door.kind, door.x, door.z, door.prop);
+    else if (wanted.stars > 0) enterShop(door.kind, door.x, door.z, door.prop); // verschlossen: nur Hinweis
+    else startCine({ kind: 'door', tx: door.x, tz: door.z, face: Math.atan2(door.x - player.position.x, door.z - player.position.z), done: () => enterShop(door.kind, door.x, door.z, door.prop) });
   }
   // Überfall auf Passanten: Schusswaffe gezückt und gezielt (G), Passant in Reichweite und im Blickfeld
   if (aiming() && !door && loadout.current === 'grenade' && pedestrians.peds.some((p) => p.state === 'walk' && !p.robbed && Math.hypot(p.x - player.position.x, p.z - player.position.z) < 6)) hintEl.textContent = 'Für einen Überfall eine Schusswaffe wählen (1-4)';
@@ -679,6 +719,7 @@ function updateOnFoot(dt: number) {
         const loot = muggingLoot(Math.random());
         stats.earn(loot); progress.muggings++; gainXp(XP.mugging);
         wanted.crime(1.3);
+        police.report(target.x, target.z);
         banner(`ÜBERFALL  +$${loot}`);
         sfx.unlock();
       }
@@ -695,6 +736,15 @@ function updateOnFoot(dt: number) {
   if (plane && !door) hintEl.textContent = `F: ${plane.name} einsteigen`;
   if (plane && pressed.has('KeyF') && !door) { flying = plane; player.visible = false; dragging = false; banner(plane.name.toUpperCase()); return; }
   if (near && pressed.has('KeyF')) {
+    const s = Math.sin(near.heading), c = Math.cos(near.heading);
+    const ex = near.x + c * (near.spec.width / 2 + 1), ez = near.z - s * (near.spec.width / 2 + 1); // Fahrertür (Seite, auf der man auch aussteigt)
+    startCine({ kind: 'car', tx: ex, tz: ez, face: Math.atan2(near.x - ex, near.z - ez), done: () => boardVehicle(near) });
+  }
+}
+
+/** Einsteigen: Fahrzeug übernehmen (nach der Einstiegsanimation). */
+function boardVehicle(near: Vehicle) {
+  {
     driving = near;
     lastDriven = near;
     if (police.release(near)) { wanted.crime(2.5); wanted.atLeast(8); banner('STREIFENWAGEN GEKLAUT – VERFOLGUNG!'); } // Polizeiauto-Klau
@@ -704,6 +754,8 @@ function updateOnFoot(dt: number) {
     countryTraffic.release(near);
     player.visible = false;
     dragging = false;
+    playerHuman.crouch(0);
+    sfx.crash(1);
   }
 }
 
@@ -919,6 +971,7 @@ function interiorHints() {
     stats.earn(loot); progress.holdups++; gainXp(XP.holdup);
     robbedShops.set(key, progress.playSeconds);
     wanted.crime(8.5); // Alarm: sofort zwei Sterne
+    police.report(interior.cx, interior.cz); // Streifenwagen rückt zum Laden aus
     banner(`ÜBERFALL  +$${loot}`);
     sfx.unlock();
     return;
@@ -927,7 +980,7 @@ function interiorHints() {
     if (nearClerk) {
       if (emptyTill && interior.kind !== 'home') banner('DER VERKÄUFER WEIGERT SICH');
       else { shopMenu = interior.kind; homePage = 'main'; homeMsg = ''; keys.clear(); renderShopMenu(); }
-    } else if (nearDoor) leaveShop();
+    } else if (nearDoor) startCine({ kind: 'fade', done: () => leaveShop() });
   }
 }
 
@@ -1795,7 +1848,7 @@ function update(dt: number) {
   }
   if (riding && !isTrainCar(riding) && !vehicles.includes(riding)) { riding = null; player.visible = true; }
   for (const a of aircraft) if (a !== flying) a.update(dt, NO_INPUT, groundHeight(a.x, a.z, a.y), false);
-  if (flying) updateFlying(dt, flying); else if (driving) updateDriving(dt, driving); else if (riding) { if (isTrainCar(riding)) updateRidingTrain(dt, riding); else updateRiding(dt, riding); } else updateOnFoot(dt);
+  if (cine) updateCine(dt); else if (flying) updateFlying(dt, flying); else if (driving) updateDriving(dt, driving); else if (riding) { if (isTrainCar(riding)) updateRidingTrain(dt, riding); else updateRiding(dt, riding); } else updateOnFoot(dt);
   for (let i = shells.length - 1; i >= 0; i--) { const s = shells[i]; s.t -= dt; if (s.t <= 0) { explodeGrenade(s.x, 0.4, s.z); shells.splice(i, 1); } }
   // Zug: fährt nach Fahrplan, Schranken, Kollision mit Fahrzeugen und der Spielfigur zu Fuß
   if (trains.manual && !(riding && isTrainCar(riding))) trains.releaseManual();

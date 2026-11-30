@@ -5,12 +5,10 @@ import { CHUNK_SIZE } from '../world/dims';
 import { isCityChunk } from '../world/terrain';
 import { DIRS, ROAD_CENTER, intersectionCenter, laneOffset } from './trafficAI';
 import { CELL } from '../world/city';
-import { pickHeading } from '../npc/police';
+import { driveTo } from './autodrive';
 
 /** Abschleppwagen: gelber Pickup. */
 export const TOW_SPEC: VehicleSpec = { ...VEHICLE_SPECS.pickup, name: 'Abschleppwagen', color: 0xf2c200, fixedColor: true };
-
-const angleDelta = (a: number, b: number) => Math.atan2(Math.sin(b - a), Math.cos(b - a));
 
 /** Wie lange ein Wrack ohne Feuerwehr brennt, bevor die Feuerwehr eintrifft (wird beim Löschen auf 0 gesetzt). */
 export const BURN_UNTIL_EXTINGUISHED = 600;
@@ -85,27 +83,6 @@ export class RescueService {
     return null;
   }
 
-  /** Fährt zum Ziel bis auf `stop` Meter heran; gibt die Entfernung zurück. */
-  private driveTo(r: Responder, tx: number, tz: number, stop: number, dt: number, world: ChunkManager | null): number {
-    const v = r.v, dx = tx - v.x, dz = tz - v.z, d = Math.hypot(dx, dz);
-    let want = Math.atan2(dx, dz);
-    if (world && v.speed > 2.5 && d > 12) {
-      const look = Math.max(6, Math.min(24, v.speed * 0.9));
-      const res = pickHeading((bx, bz) => !!world.pushOutCircle(bx, bz, 1.8), v.x, v.z, want, r.side, [look * 0.3, look * 0.6, look]);
-      r.side = res.angle === want ? 0 : res.side; want = res.angle;
-    }
-    const delta = angleDelta(v.heading, want);
-    let throttle = 0, steer = 0;
-    if (r.reverseT > 0) { r.reverseT -= dt; throttle = -1; steer = -Math.sign(delta) * 0.8; }
-    else {
-      steer = THREE.MathUtils.clamp(delta * 2.2, -1, 1);
-      throttle = d <= stop ? 0 : Math.abs(delta) > 1.9 ? 0.4 : d > 45 ? 0.9 : d > stop + 10 ? 0.5 : 0.25;
-      if (v.speed < 1 && d > stop + 2) { r.stuckT += dt; if (r.stuckT > 1.5) { r.reverseT = 1.4; r.stuckT = 0; } } else r.stuckT = 0;
-    }
-    v.update(dt, { throttle, steer, handbrake: d <= stop }, world);
-    return d;
-  }
-
   private flashLights(r: Responder | null) {
     const b = r?.v.beacon;
     if (!b || !r) return;
@@ -154,7 +131,7 @@ export class RescueService {
         const r = inc.fire;
         if (!r) { inc.phase = 'burn'; inc.t = 0; continue; }
         this.flashLights(r);
-        const d = this.driveTo(r, w.x, w.z, 10, dt, world);
+        const d = driveTo(r.v, r, w.x, w.z, 10, dt, world);
         if ((d < 12 && r.v.speed < 1.5) || inc.t > 100) { inc.phase = 'spray'; inc.t = 0; }
       } else if (inc.phase === 'spray') {
         const r = inc.fire;
@@ -179,7 +156,7 @@ export class RescueService {
       } else if (inc.phase === 'towArrive') {
         const r = inc.tow;
         if (!r) { inc.phase = 'towWait'; inc.t = 0; continue; }
-        const d = this.driveTo(r, w.x, w.z, 6.6, dt, world);
+        const d = driveTo(r.v, r, w.x, w.z, 6.6, dt, world);
         if ((d < 8.5 && r.v.speed < 1.5) || inc.t > 100) { inc.phase = 'hook'; inc.t = 0; }
       } else if (inc.phase === 'hook') {
         const r = inc.tow;
@@ -189,7 +166,7 @@ export class RescueService {
       } else if (inc.phase === 'haul') {
         const r = inc.tow;
         if (!r) { this.finish(i, true); continue; }
-        const d = this.driveTo(r, r.origin.x, r.origin.z, 4, dt, world);
+        const d = driveTo(r.v, r, r.origin.x, r.origin.z, 4, dt, world);
         const t = r.v;
         w.vx = 0; w.vz = 0;
         w.heading = t.heading;
@@ -203,7 +180,7 @@ export class RescueService {
       const r = this.leavers[i];
       r.age += dt;
       this.flashLights(r);
-      const d = this.driveTo(r, r.origin.x, r.origin.z, 4, dt, world);
+      const d = driveTo(r.v, r, r.origin.x, r.origin.z, 4, dt, world);
       if (d < 30 || r.age > 40 || Math.hypot(r.v.x - px, r.v.z - pz) > 220 || !this.vehicles.includes(r.v)) { this.remove(r.v); this.leavers.splice(i, 1); }
     }
   }
