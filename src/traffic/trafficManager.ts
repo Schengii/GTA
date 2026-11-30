@@ -22,6 +22,9 @@ export class TrafficManager {
 
   get count() { return this.ais.length; }
 
+  /** Linienbusse (für Fahrgäste an den Haltestellen). */
+  get buses() { return this.ais.filter((a) => a.vehicle.spec.kind === 'bus'); }
+
   /** Spieler übernimmt ein Auto: KI endet, das Auto bleibt als normales Fahrzeug bestehen. */
   release(v: Vehicle) {
     const i = this.ais.findIndex((a) => a.vehicle === v);

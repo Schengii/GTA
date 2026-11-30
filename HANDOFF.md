@@ -26,6 +26,7 @@ GTA-inspiriertes Open-World-Spiel im Browser, Low-Poly, Einzelspieler. Start `np
 - Linienbusse fahren feste Rundkurse über 3x3 Straßenabschnitte (`chooseBusTurn`), im Browser nicht beobachtet.
 - Schießen aus dem Auto (G, Pistole/MP, nach vorn mit Zielhilfe) plus Z links und C rechts.
 - Deckung: C halten = ducken (`updateCrouch` in main.ts): Figur und Trefferhöhe 1,05 m, langsamer, kein Sprint/Sprung; Autos fangen Schüsse dann ab.
+- Fahrgäste an Bushaltestellen (`traffic/busPassengers.ts`): Wartende steigen beim Halt ein, Aussteiger gehen weg; Duck-Pose in `human.ts` (`crouch`), Arm im Autofenster (`carArm` in main.ts). Nur mit simuliertem Bus geprüft.
 - Ideen: Rapier-Physik.
 
 ## Nächster Schritt

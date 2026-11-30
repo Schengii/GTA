@@ -15,6 +15,7 @@ import { TrafficManager } from './traffic/trafficManager';
 import { CountryTraffic } from './traffic/countryTraffic';
 import { Wildlife } from './world/wildlife';
 import { ParkedCars } from './vehicles/parkedCars';
+import { BusPassengers } from './traffic/busPassengers';
 import { makeWaterMaterial, waterTime, wetUniform } from './render/materials';
 import { biomeAt, biomeSky, roadDistance, SEA_LEVEL, TUNNEL_X, TUNNEL_Z, WILD_ROAD_SPACING, ROAD_OFFSET, bridgeNear, riverCenter, PIER_X, PIER_Z, terrainHeight, tunnelFloorAt } from './world/terrain';
 import { signalState } from './traffic/signals';
@@ -128,6 +129,7 @@ const traffic = new TrafficManager(scene, vehicles, 14);
 const countryTraffic = new CountryTraffic(scene, vehicles, 6);
 const wildlife = new Wildlife(scene, 9);
 const parkedCars = new ParkedCars(scene, vehicles, 22);
+const busPassengers = new BusPassengers(scene);
 const pedestrians = new PedestrianManager(scene, 40);
 
 const stats = new PlayerStats();
@@ -340,14 +342,13 @@ const aiming = () => !driving && !interior && keys.has('KeyG');
 
 /** Ducken (C halten, zu Fuß): 0 = aufrecht, 1 = geduckt. Senkt Figur und Trefferhöhe, damit niedrige Deckung (Autos, Mauern) Schüsse abfängt. */
 let crouchK = 0;
-const CROUCH_HEIGHT = 1.05;
+const CROUCH_HEIGHT = 1.3;
 const isCrouched = () => crouchK > 0.6;
 function updateCrouch(dt: number) {
   const want = keys.has('KeyC') && !driving && !interior && !swimming;
   crouchK += ((want ? 1 : 0) - crouchK) * Math.min(1, dt * 12);
   if (Math.abs(crouchK) < 0.01) crouchK = 0;
-  const base = (player.userData.baseY ??= player.scale.y) as number;
-  player.scale.y = base * (1 - 0.4 * crouchK);
+  playerHuman.crouch(crouchK);
 }
 
 function updateOnFoot(dt: number) {
@@ -867,6 +868,25 @@ function aimAssist(fx: number, fz: number, ox: number, oy: number, oz: number, c
 /** Schuss mit der gewählten Waffe: bei Schrot mehrere Kugeln, jede mit eigener Streuung (Kegel). */
 /** Schussrichtung aus dem Auto relativ zur Fahrtrichtung: 0 = vorn, -1 = links (Z), 1 = rechts (C). */
 let carFireSide = 0;
+/** Schießender Arm samt Waffe, der beim Schuss aus dem Autofenster ragt. */
+const carArm = new THREE.Group();
+{
+  const bx = (w: number, h: number, d: number, c: number, x: number, y: number, z: number) => { const m = new THREE.Mesh(new THREE.BoxGeometry(w, h, d), new THREE.MeshLambertMaterial({ color: c })); m.position.set(x, y, z); carArm.add(m); };
+  bx(0.2, 0.2, 0.4, 0xd9531e, 0, 0, 0.1); // Ärmel
+  bx(0.13, 0.13, 0.4, 0xf0c8a0, 0, 0, 0.45); // Unterarm und Hand
+  bx(0.09, 0.15, 0.32, 0x1a1a1c, 0, 0.1, 0.78); // Waffe
+  carArm.visible = false;
+}
+let carArmT = 0;
+function showCarArm() {
+  if (!driving) return;
+  const sp = driving.spec;
+  if (carArm.parent !== driving.group) driving.group.add(carArm);
+  // Fahrzeug-lokal: +z vorn, -x rechts
+  if (carFireSide === 0) { carArm.position.set(0.35, 1.05, sp.length / 2 - 0.9); carArm.rotation.y = 0; }
+  else { carArm.position.set(-carFireSide * (sp.width / 2 - 0.1), 1.0, 0.3); carArm.rotation.y = -carFireSide * Math.PI / 2; }
+  carArm.visible = true; carArmT = 0.22;
+}
 function fireWeapon(id: WeaponId, spec: WeaponSpec) {
   // Aus dem Auto: Schuss in Fahrtrichtung oder seitlich aus dem Fenster, größerer Zielassistent
   const hs = driving ? Math.sin(driving.heading) : 0, hc = driving ? Math.cos(driving.heading) : 0;
@@ -883,6 +903,7 @@ function fireWeapon(id: WeaponId, spec: WeaponSpec) {
     bullets.fire(mx, my, mz, bx * c - bz * s, by + e, bx * s + bz * c, spec.speed, spec.damage, 'player', spec.life);
   }
   progress.shots++;
+  if (driving) showCarArm();
   sfx.shot(spec.sound);
   particles.flash(mx, my, mz);
   if (id === 'shotgun') particles.flash(mx + fx * 0.3, my, mz + fz * 0.3);
@@ -1016,7 +1037,7 @@ function drawHitboxes() {
 police.onOfficerFire.push((x, z, tx, tz) => {
   sfx.shot();
   particles.flash(x, 1.4, z);
-  const ty = driving ? 0.9 : player.position.y + (isCrouched() ? 0.6 : 1.15);
+  const ty = driving ? 0.9 : player.position.y + (isCrouched() ? 0.8 : 1.15);
   const dist = Math.hypot(tx - x, tz - z);
   const spread = 0.025 + dist * 0.0016, rnd = () => (Math.random() - 0.5) * 2 * spread * dist;
   const a = aimAt(x, 1.35, z, tx + rnd(), ty + rnd() * 0.6, tz + rnd());
@@ -1261,6 +1282,7 @@ function updateGameplay(dt: number) {
   reticleEl.style.display = aiming() ? 'block' : 'none';
   combatTime += dt;
   loadout.update(dt);
+  if (carArmT > 0 && (carArmT -= dt) <= 0 || !driving) carArm.visible = false;
   carFireSide = keys.has('KeyZ') ? -1 : keys.has('KeyC') ? 1 : 0;
   const carGun = !!driving && !interior && (keys.has('KeyG') || carFireSide !== 0) && (loadout.current === 'pistol' || loadout.current === 'smg');
   if (carGun || (!driving && !interior && keys.has('KeyG'))) {
@@ -1394,6 +1416,7 @@ function update(dt: number) {
   const obstacles = pedestrians.positions();
   if (!driving && !interior) obstacles.push({ x: player.position.x, z: player.position.z });
   traffic.update(dt, player.position.x, player.position.z, city, obstacles);
+  busPassengers.update(dt, player.position.x, player.position.z, city.busStopsNear(player.position.x, player.position.z, 110), traffic.buses);
   countryTraffic.update(dt, player.position.x, player.position.z, city, obstacles);
   parkedCars.update(dt, player.position.x, player.position.z, city, driving);
   wildlife.update(dt, player.position.x, player.position.z, [
@@ -1618,7 +1641,7 @@ addEventListener('keydown', (e) => {
 });
 
 if (import.meta.env.DEV) {
-  (window as unknown as Record<string, unknown>).__game = { progress, pickups, onKill, ui: { start: () => { saveEnabled = true; markTutorialSeen(localStorage); setState('start'); }, state: () => state, setState, setTestMode: (v: boolean) => { testMode = v; }, menus, bigMap }, loadout, grenades, combo, explodeGrenade, bullets, hitDebug, melee, fireWeapon, throwGrenade, traceBullet, owned, taxiJob, side, shop: { enter: enterShop, leave: leaveShop, state: () => ({ interior: !!interior, menu: shopMenu }) }, story, storyVehicles, info: () => ({ calls: renderer.info.render.calls, tris: renderer.info.render.triangles, geos: renderer.info.memory.geometries, tex: renderer.info.memory.textures }), particles, sfx, saveGame, radio, weather, missions, setTime: (t: number) => { timeOfDay = t; }, tp: (x: number, z: number, heading = 0, y?: number, pit?: number) => { if (pit !== undefined) pitch = pit; if (interior) leaveShop(); driving = null; player.visible = true; player.rotation.y = heading; yaw = heading + Math.PI; player.position.set(x, y ?? groundHeight(x, z) + 0.1, z); vy = 0; city.update(x, z, 20); }, stats, wanted, police, get player() { return player; }, vehicles, traffic, wildlife, countryTraffic, parkedCars, pedestrians, city, scene, renderer, step: update, getDriving: () => driving };
+  (window as unknown as Record<string, unknown>).__game = { progress, pickups, onKill, ui: { start: () => { saveEnabled = true; markTutorialSeen(localStorage); setState('start'); }, state: () => state, setState, setTestMode: (v: boolean) => { testMode = v; }, menus, bigMap }, loadout, grenades, combo, explodeGrenade, bullets, hitDebug, melee, fireWeapon, throwGrenade, traceBullet, owned, taxiJob, side, shop: { enter: enterShop, leave: leaveShop, state: () => ({ interior: !!interior, menu: shopMenu }) }, story, storyVehicles, info: () => ({ calls: renderer.info.render.calls, tris: renderer.info.render.triangles, geos: renderer.info.memory.geometries, tex: renderer.info.memory.textures }), particles, sfx, saveGame, radio, weather, missions, setTime: (t: number) => { timeOfDay = t; }, busPassengers, tp: (x: number, z: number, heading = 0, y?: number, pit?: number) => { if (pit !== undefined) pitch = pit; if (interior) leaveShop(); driving = null; player.visible = true; player.rotation.y = heading; yaw = heading + Math.PI; player.position.set(x, y ?? groundHeight(x, z) + 0.1, z); vy = 0; city.update(x, z, 20); }, stats, wanted, police, get player() { return player; }, vehicles, traffic, wildlife, countryTraffic, parkedCars, pedestrians, city, scene, renderer, step: update, getDriving: () => driving };
 }
 
 // Leistungsanzeige (F3): FPS, Drawcalls, Dreiecke

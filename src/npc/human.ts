@@ -17,6 +17,8 @@ export interface Human {
   fall(t: number): void;
   /** Schlag: t = 0..1 (0 und 1 = Ruhestellung, 0,5 = ausgestreckt); variant 0 rechte, 1 linke Gerade, 2 Tritt. */
   punch(t: number, variant?: 0 | 1 | 2): void;
+  /** Hocke: 0 = aufrecht, 1 = tief geduckt (Hüfte runter, Beine angewinkelt, Arme vor dem Körper). */
+  crouch(k: number): void;
   /** Waffenarm waagerecht nach vorn halten (Zielen). */
   setAim(on: boolean): void;
   /** Gegenstand in die rechte Hand nehmen (lange Achse entlang -y, Spitze zeigt beim Zielen nach vorn); null = leer. */
@@ -164,7 +166,7 @@ export function createHuman(opts: HumanOpts): Human {
   const hand = new THREE.Group();
   hand.position.set(0, -0.58, 0.02);
   armR.add(hand);
-  let aim = false;
+  let aim = false, crouchK = 0, wasCrouched = false;
   let phase = Math.random() * Math.PI * 2;
   return {
     group,
@@ -174,8 +176,17 @@ export function createHuman(opts: HumanOpts): Human {
       const sw = Math.sin(phase) * 0.8 * amp;
       legL.rotation.x = sw; legR.rotation.x = -sw;
       armL.rotation.x = -sw * 0.8; armR.rotation.x = sw * 0.8;
+      if (crouchK > 0) { // Hocke: Oberschenkel nach vorn, Hüfte sinkt um die Beinverkürzung
+        const th = 1.05 * crouchK;
+        legL.rotation.x = legL.rotation.x * (1 - crouchK) - th; legR.rotation.x = legR.rotation.x * (1 - crouchK) - th * 0.92;
+        armL.rotation.x = armL.rotation.x * (1 - crouchK) - 0.5 * crouchK;
+        if (!aim) armR.rotation.x = armR.rotation.x * (1 - crouchK) - 0.5 * crouchK;
+        inner.position.y = -0.62 * s * (1 - Math.cos(th));
+        wasCrouched = true;
+      } else if (wasCrouched) { inner.position.y = 0; wasCrouched = false; }
       if (aim) armR.rotation.x = -1.45;
     },
+    crouch(k: number) { crouchK = Math.max(0, Math.min(1, k)); },
     setAim(on: boolean) { aim = on; },
     hold(obj: THREE.Object3D | null) {
       hand.clear();
