@@ -8,7 +8,8 @@ type Ctx = { data: ChunkData; rnd: () => number };
 const P = (c: Ctx, x: number, y: number, z: number, w: number, h: number, d: number, color: number) => c.data.props.push({ x, y, z, w, h, d, color });
 const T = (c: Ctx, x: number, y: number, z: number, w: number, h: number, d: number, color: number) => c.data.trims.push({ x, z, w, d, y, h, color });
 const label = (c: Ctx, x: number, y: number, z: number, ry: number, w: number, text: string) => c.data.labels.push({ x, y, z, ry, w, h: w / Math.max(5, text.length * 0.62), text, style: 'poster' });
-const mark = (c: Ctx, x: number, z: number, big: boolean, kind: 'police' | 'hospital' | 'prison' | 'school' | 'military' | 'airport') => {
+export type StationKind = 'police' | 'hospital' | 'prison' | 'school' | 'military' | 'airport' | 'fire' | 'ems';
+const mark = (c: Ctx, x: number, z: number, big: boolean, kind: StationKind) => {
   c.data.stations = c.data.stations ?? [];
   c.data.stations.push({ x, z, big, kind });
 };
@@ -145,6 +146,44 @@ export function addBank(data: ChunkData, cx: number, cz: number, size: number, r
     data.colliders.push({ x: ax, z: cz + dz, r: 0.6, h: 1.9 });
     data.atms.push({ x: ax + side * 1.1, z: cz + dz, nx: side, nz: 0 });
   }
+}
+
+/** Hotel: hohes Haus mit Säulen, Schild und Rezeption (Tür an der Straßenseite). */
+export function addHotel(data: ChunkData, cx: number, cz: number, size: number, rnd: () => number, side: number) {
+  const c: Ctx = { data, rnd };
+  const bw = 12, bd = 18, h = 24;
+  const bx = cx + side * (size / 2 - 8 - 0.5);
+  data.buildings.push({ x: bx, z: cz, w: bw, d: bd, h, color: 0xe6d8bf });
+  T(c, bx, H, cz, bw + 0.3, 1.4, bd + 0.3, 0x6a4a8a); T(c, bx, H + h - 0.8, cz, bw + 0.6, 0.9, bd + 0.6, 0xb57edc);
+  T(c, bx, H + 8, cz, bw + 0.3, 0.5, bd + 0.3, 0x6a4a8a);
+  const fx = bx + side * (bw / 2);
+  T(c, fx + side * 0.1, H, cz, 0.3, 3.4, 3.2, 0x3a4a56); // Tür
+  T(c, fx + side * 1.2, H + 3.5, cz, 2.4, 0.3, 6.0, 0xb57edc); // Vordach
+  for (const dz of [-3, 3]) T(c, fx + side * 2.2, H, cz + dz, 0.4, 3.5, 0.4, 0xe9e2f0); // Pfosten
+  data.labels.push({ x: fx + side * 0.07, y: H + h - 4, z: cz, ry: side > 0 ? Math.PI / 2 : -Math.PI / 2, w: 8, h: 1.6, text: 'HOTEL', style: 'poster' });
+  data.glows.push({ x: fx + side * 0.5, y: H + h + 1.6, z: cz, w: 0.6, h: 0.6, d: 0.6, color: 0xd9a8ff });
+  P(c, cx - side * (size / 2 - 3), H, cz, 2.4, 0.05, size - 4, 0x6a6e74);
+  data.shops.push({ x: fx + side * 1.4, z: cz, nx: side, nz: 0, kind: 'hotel' });
+}
+
+/** Feuerwache oder Rettungswache: Hallenhaus mit drei Rolltoren, Schild und Vorplatz. */
+export function addEmergencyStation(data: ChunkData, cx: number, cz: number, size: number, rnd: () => number, side: number, kind: 'fire' | 'ems') {
+  const c: Ctx = { data, rnd };
+  const bw = 12, bd = 22, h = 7;
+  const fire = kind === 'fire';
+  const main = fire ? 0xc8161d : 0xf2f4f6, accent = fire ? 0xf2f2f2 : 0xe8453c;
+  const bx = cx + side * (size / 2 - 7 - 0.5);
+  data.buildings.push({ x: bx, z: cz, w: bw, d: bd, h, color: fire ? 0xd9c9c0 : 0xe4eaee });
+  T(c, bx, H, cz, bw + 0.3, 1.0, bd + 0.3, main); T(c, bx, H + h - 0.7, cz, bw + 0.5, 0.8, bd + 0.5, main);
+  const fx = bx + side * (bw / 2);
+  for (const dz of [-6.5, 0, 6.5]) { // Rolltore
+    T(c, fx + side * 0.1, H, cz + dz, 0.3, 3.6, 5.0, 0x7a7e84);
+    T(c, fx + side * 0.2, H + 3.6, cz + dz, 0.2, 0.3, 5.3, accent);
+  }
+  data.labels.push({ x: fx + side * 0.07, y: H + h - 1.7, z: cz, ry: side > 0 ? Math.PI / 2 : -Math.PI / 2, w: fire ? 8.5 : 9.5, h: 1.2, text: fire ? 'FEUERWEHR' : 'RETTUNGSWACHE', style: 'poster' });
+  data.glows.push({ x: bx, y: H + h + 0.4, z: cz, w: 0.6, h: 0.6, d: 0.6, color: fire ? 0xff3a2a : 0x5aa8ff });
+  P(c, cx - side * (size / 2 - 3.5), H, cz, 9, 0.05, size - 4, 0x55585d); // Vorplatz
+  mark(c, bx, cz, false, kind);
 }
 
 /** Tankstelle: Kiosk mit Tür, Dach über vier Zapfsäulen, Preisschild. */

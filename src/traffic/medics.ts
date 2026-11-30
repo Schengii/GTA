@@ -1,7 +1,7 @@
 import * as THREE from 'three';
 import { VEHICLE_SPECS, Vehicle } from '../vehicles/vehicle';
 import type { ChunkManager } from '../world/chunkManager';
-import { groundHeight } from '../world/city';
+import { groundHeight, EMS_LOTS } from '../world/city';
 import { createHuman, type Human } from '../npc/human';
 import type { Ped, PedestrianManager } from '../npc/pedestrians';
 import { driveRoute as driveTo } from './autodrive';
@@ -117,7 +117,7 @@ export class MedicService {
       if (inc.phase === 'wait') {
         if (gone) { this.incidents.splice(i, 1); continue; }
         if (inc.t > DISPATCH_DELAY) {
-          inc.amb = spawnOnRoad(this.scene, this.vehicles, VEHICLE_SPECS.ambulance, p.x, p.z, px, pz);
+          inc.amb = spawnOnRoad(this.scene, this.vehicles, VEHICLE_SPECS.ambulance, p.x, p.z, px, pz, EMS_LOTS);
           if (inc.amb) { inc.phase = 'drive'; inc.t = 0; }
         }
       } else if (inc.phase === 'drive' && inc.amb) {

@@ -12,16 +12,19 @@ export const SHOP_SYMBOLS: Partial<Record<ShopKind, Sym>> = {
   realtor: { glyph: 'I', color: '#e8c64a' },
   bank: { glyph: '$', color: '#2e9e5b' },
   kiosk: { glyph: 'T', color: '#e07b1a' },
+  hotel: { glyph: 'H', color: '#b57edc' },
 };
 
 /** Öffentliche Einrichtungen (Wachen, Krankenhaus usw.). */
-export const STATION_SYMBOLS: Record<'police' | 'hospital' | 'prison' | 'school' | 'military' | 'airport', Sym> = {
+export const STATION_SYMBOLS: Record<'police' | 'hospital' | 'prison' | 'school' | 'military' | 'airport' | 'fire' | 'ems', Sym> = {
   police: { glyph: 'P', color: '#2a6bff' },
   hospital: { glyph: '✚', color: '#e03030' },
   prison: { glyph: 'G', color: '#7d848a' },
   school: { glyph: 'S', color: '#d9ad00' },
   military: { glyph: 'M', color: '#6b8e3a' },
   airport: { glyph: '✈', color: '#3a9fd8' },
+  fire: { glyph: 'F', color: '#ff6a1a' },
+  ems: { glyph: 'R', color: '#e8453c' },
 };
 
 export const PARKHAUS_SYMBOL: Sym = { glyph: 'PH', color: '#3a7bd5' };

@@ -8,7 +8,8 @@ import type { Label } from '../render/labels';
 import { isCityChunk, terrainSurface } from './terrain';
 import { fillWild } from './wild';
 import { overpassAxis, overpassHeight, overpassCenter } from './overpass';
-import { addBank, addFuelStation, addGardenHouse, addHospital, addKindergarten, addMarket, addOfficePark, addPrison, addRealtor, addOverpass, addRoundabout, addSchool } from './civic';
+import type { StationKind } from './civic';
+import { addHotel, addEmergencyStation, addBank, addFuelStation, addGardenHouse, addHospital, addKindergarten, addMarket, addOfficePark, addPrison, addRealtor, addOverpass, addRoundabout, addSchool } from './civic';
 import { FLOOR_HEIGHT, PROPERTIES, PROPERTY_IDS, PROPERTY_SIZE, propertyFloors, propertyPos } from '../gameplay/home';
 
 /** Ein Block (bebaubare Fläche) ist BLOCK breit, dazwischen liegt eine Straße der Breite ROAD. */
@@ -49,8 +50,8 @@ export interface ChunkData {
   atms?: { x: number; z: number; nx: number; nz: number }[];
   /** Zapfsäulen (Standplatz des Autos daneben). */
   pumps?: { x: number; z: number }[];
-  stations?: { x: number; z: number; big: boolean; /** Markierte Stellplätze der Wache (Fahrzeugmitte, Fahrtrichtung: Nase zum Gebäude). */ bays?: { x: number; z: number; heading: number }[]; kind?: 'police' | 'hospital' | 'prison' | 'school' | 'military' | 'airport' }[];
-  shops: { x: number; z: number; nx: number; nz: number; kind: 'kiosk' | 'bank' | 'food' | 'gun' | 'garage' | 'dealer' | 'home' | 'hospital' | 'prison' | 'military' | 'airport' | 'realtor' | 'tower' | 'hangar' | 'barracks' | 'armory' | 'infirmary'; /** Immobilien-Schlüssel (kind 'home') */ prop?: string; /** Werkstatt mit Autoankauf */ buys?: boolean }[];
+  stations?: { x: number; z: number; big: boolean; /** Markierte Stellplätze der Wache (Fahrzeugmitte, Fahrtrichtung: Nase zum Gebäude). */ bays?: { x: number; z: number; heading: number }[]; kind?: StationKind }[];
+  shops: { x: number; z: number; nx: number; nz: number; kind: 'kiosk' | 'hotel' | 'bank' | 'food' | 'gun' | 'garage' | 'dealer' | 'home' | 'hospital' | 'prison' | 'military' | 'airport' | 'realtor' | 'tower' | 'hangar' | 'barracks' | 'armory' | 'infirmary'; /** Immobilien-Schlüssel (kind 'home') */ prop?: string; /** Werkstatt mit Autoankauf */ buys?: boolean }[];
   /** Parkplätze für abgestellte, unbenutzte Autos (Kennung, Ausrichtung, Zufallswert für Modell und Farbe). */
   parking: { x: number; z: number; heading: number; id: string; seed: number; y?: number }[];
   /** Ampelmasten: Position und Fahrtrichtung (dx,dz), für die der Mast gilt. */
@@ -188,13 +189,21 @@ export const REALTOR_LOT = { i: 2, j: 1, lx: 0, lz: 0 };
 export const BANK_LOTS = [{ i: -2, j: -1, lx: 0, lz: 1 }, { i: 1, j: -3, lx: 1, lz: 0 }, { i: -1, j: 2, lx: 0, lz: 0 }, { i: 4, j: 0, lx: 1, lz: 1 }];
 /** Tankstellen: feste Grundstücke. */
 export const FUEL_LOTS = [{ i: 0, j: -2, lx: 1, lz: 1 }, { i: -3, j: 1, lx: 0, lz: 0 }, { i: 2, j: 3, lx: 1, lz: 1 }, { i: 5, j: 2, lx: 1, lz: 0 }, { i: -2, j: -4, lx: 0, lz: 0 }, { i: 1, j: 5, lx: 1, lz: 1 }];
+/** Hotels, Feuerwachen und Rettungswachen: feste Grundstücke (Einsatzfahrzeuge starten an der nächsten Wache). */
+export const HOTEL_LOTS = [{ i: -1, j: -3, lx: 1, lz: 1 }, { i: -4, j: 2, lx: 0, lz: 0 }];
+export const FIRE_LOTS = [{ i: -2, j: 3, lx: 1, lz: 0 }, { i: 4, j: -3, lx: 0, lz: 1 }];
+export const EMS_LOTS = [{ i: 0, j: 3, lx: 1, lz: 0 }, { i: -4, j: -1, lx: 0, lz: 1 }];
+const sameLot = (l: { i: number; j: number; lx: number; lz: number }, i: number, j: number, lx: number, lz: number) => l.i === i && l.j === j && l.lx === lx && l.lz === lz;
 export const isFuelLot = (i: number, j: number, lx: number, lz: number) => FUEL_LOTS.some((b) => b.i === i && b.j === j && b.lx === lx && b.lz === lz);
 export const isBankLot = (i: number, j: number, lx: number, lz: number) => BANK_LOTS.some((b) => b.i === i && b.j === j && b.lx === lx && b.lz === lz);
 /** Besondere Grundstücke (ohne Zufallsstrom: deterministisch aus Koordinaten). */
-export function civicLot(i: number, j: number, lx: number, lz: number): 'fuel' | 'bank' | 'garden' | 'school' | 'kinder' | 'office' | 'market' | 'realtor' | null {
+export function civicLot(i: number, j: number, lx: number, lz: number): 'fuel' | 'bank' | 'garden' | 'school' | 'kinder' | 'office' | 'market' | 'realtor' | 'hotel' | 'fire' | 'ems' | null {
   if (i === REALTOR_LOT.i && j === REALTOR_LOT.j && lx === REALTOR_LOT.lx && lz === REALTOR_LOT.lz) return 'realtor'; // ein Makler nahe der Stadtmitte
   if (isBankLot(i, j, lx, lz)) return 'bank';
   if (isFuelLot(i, j, lx, lz)) return 'fuel';
+  if (HOTEL_LOTS.some((l) => sameLot(l, i, j, lx, lz))) return 'hotel';
+  if (FIRE_LOTS.some((l) => sameLot(l, i, j, lx, lz))) return 'fire';
+  if (EMS_LOTS.some((l) => sameLot(l, i, j, lx, lz))) return 'ems';
   if (Math.abs(i) <= 1 && Math.abs(j) <= 1) return null;
   if (hashCoords(i, j, 1201) % 4 !== lx * 2 + lz) return null;
   const v = hashCoords(i, j, 1202) % 100;
@@ -301,7 +310,7 @@ const SHOP_LOOK = {
 function decorateShops(data: ChunkData) {
   const H = SIDEWALK_H;
   for (const s of data.shops) {
-    if (s.kind === 'kiosk' || s.kind === 'bank' || s.kind === 'home' || s.kind === 'hospital' || s.kind === 'prison' || s.kind === 'military' || s.kind === 'airport' || s.kind === 'realtor' || s.kind === 'tower' || s.kind === 'hangar' || s.kind === 'barracks' || s.kind === 'armory' || s.kind === 'infirmary') continue; // Immobilien und Einrichtungen haben ihr eigenes Aussehen
+    if (s.kind === 'kiosk' || s.kind === 'bank' || s.kind === 'home' || s.kind === 'hospital' || s.kind === 'prison' || s.kind === 'military' || s.kind === 'airport' || s.kind === 'realtor' || s.kind === 'tower' || s.kind === 'hangar' || s.kind === 'barracks' || s.kind === 'armory' || s.kind === 'infirmary' || s.kind === 'hotel') continue; // Immobilien und Einrichtungen haben ihr eigenes Aussehen
     const look = SHOP_LOOK[s.kind];
     const signText = s.buys ? 'Autoankauf' : look.name;
     const tx = -s.nz, tz = s.nx, alongX = s.nx !== 0;
@@ -611,6 +620,8 @@ export function generateChunk(cx: number, cz: number): ChunkData {
               else if (civic === 'realtor') addRealtor(data, gx, gz, lot - 2, cr, lx === 0 ? -1 : 1);
               else if (civic === 'bank') addBank(data, gx, gz, lot - 2, cr, lx === 0 ? -1 : 1);
               else if (civic === 'fuel') addFuelStation(data, gx, gz, lot - 2, cr, lx === 0 ? -1 : 1);
+              else if (civic === 'hotel') addHotel(data, gx, gz, lot - 2, cr, lx === 0 ? -1 : 1);
+              else if (civic === 'fire' || civic === 'ems') addEmergencyStation(data, gx, gz, lot - 2, cr, lx === 0 ? -1 : 1, civic);
               else addMarket(data, gx, gz, lot - 2, cr);
             }
             else if (policeLot) addPoliceStation(data, bx + lx * lot + lot / 2, bz + lz * lot + lot / 2, false);

@@ -14,6 +14,7 @@ export const CLERK_Z = -3.4;
 export const DOOR_Z = ROOM.hz - 0.4;
 
 const THEME: Record<ShopKind, { wall: number; floor: number; accent: number }> = {
+  hotel: { wall: 0xefe6d6, floor: 0x6a4a5a, accent: 0xb57edc },
   food: { wall: 0xf1dcae, floor: 0x8a5a3c, accent: 0xf0a020 },
   gun: { wall: 0x7a808a, floor: 0x5a5e66, accent: 0xc8483a },
   garage: { wall: 0x7a8088, floor: 0x555a60, accent: 0x2f80e0 },
@@ -62,12 +63,17 @@ function nameplate(text: string, accent: number) {
 }
 
 /** Einrichtungen: Tresen mit Schalterkraft und Ausstattung je Art (Krankenbetten, Zellen, Kartentisch, Abflugtafel). */
-function addServiceRoom(group: THREE.Group, kind: 'bank' | 'hospital' | 'prison' | 'military' | 'airport' | 'realtor' | 'tower' | 'hangar' | 'barracks' | 'armory' | 'infirmary') {
+function addServiceRoom(group: THREE.Group, kind: 'bank' | 'hospital' | 'prison' | 'military' | 'airport' | 'realtor' | 'tower' | 'hangar' | 'barracks' | 'armory' | 'infirmary' | 'hotel') {
   const { hx, hz } = ROOM;
   const acc = THEME[kind].accent;
   group.add(box(5.4, 1.05, 0.9, acc, 0, 0.55, CLERK_Z + 1.5));
   group.add(box(5.6, 0.1, 1.1, 0xdddddd, 0, 1.1, CLERK_Z + 1.5));
-  if (kind === 'hospital') {
+  if (kind === 'hotel') {
+    group.add(box(2.4, 0.5, 0.9, 0x8a5a7a, -5.5, 0.3, 3.0), box(2.4, 0.5, 0.25, 0x8a5a7a, -5.5, 0.7, 3.4)); // Sofa
+    group.add(box(0.8, 0.5, 0.8, 0x5a4a3a, -5.5, 0.28, 1.7)); // Couchtisch
+    for (let k = 0; k < 6; k++) group.add(box(0.14, 0.2, 0.05, 0xd9a8ff, -1.2 + k * 0.5, 2.2, -hz + 0.2)); // Schlüsselbrett
+    group.add(box(0.5, 0.9, 0.5, 0x2f6a3a, hx - 0.9, 0.5, hz - 1.2)); // Pflanze
+  } else if (kind === 'hospital') {
     for (const sx of [-1, 1]) for (const z of [1.0, 3.4]) {
       group.add(box(2.0, 0.5, 0.95, 0xf2f5f7, sx * 5.8, 0.4, z)); // Bett
       group.add(box(1.5, 0.12, 0.9, 0x5aa0d8, sx * 5.5, 0.7, z)); // Decke
@@ -362,7 +368,7 @@ export function buildInterior(kind: ShopKind): Interior {
   else if (kind === 'food') addFoodRoom(group);
   else if (kind === 'gun') addGunRoom(group);
   else if (kind === 'garage') addGarageRoom(group);
-  else if (kind === 'bank' || kind === 'hospital' || kind === 'prison' || kind === 'military' || kind === 'airport' || kind === 'realtor' || kind === 'tower' || kind === 'hangar' || kind === 'barracks' || kind === 'armory' || kind === 'infirmary') addServiceRoom(group, kind);
+  else if (kind === 'bank' || kind === 'hospital' || kind === 'prison' || kind === 'military' || kind === 'airport' || kind === 'realtor' || kind === 'tower' || kind === 'hangar' || kind === 'barracks' || kind === 'armory' || kind === 'infirmary' || kind === 'hotel') addServiceRoom(group, kind);
   else {
     group.add(box(5.4, 1.05, 0.9, t.accent, 0, 0.55, CLERK_Z + 1.5));
     group.add(box(5.6, 0.1, 1.1, 0xdddddd, 0, 1.1, CLERK_Z + 1.5));
@@ -426,6 +432,8 @@ export function interiorBoxes(kind: ShopKind): InteriorBox[] {
     ];
     for (const [key, x, z] of show) out.push(b(x, z, (VEHICLE_SPECS[key].length + 0.8) / 2, 1.2));
     for (const [x, z] of [[-ROOM.hx + 0.9, ROOM.hz - 1.2], [ROOM.hx - 0.9, ROOM.hz - 1.2]]) out.push(b(x, z, 0.4, 0.4)); // Pflanzen
+  } else if (kind === 'hotel') {
+    out.push(b(-5.5, 3.1, 1.3, 0.55), b(-5.5, 1.7, 0.45, 0.45));
   } else if (kind === 'home') {
     out.push(b(-1.5, 2.75, 1.3, 0.6), b(-1.5, 1.4, 0.6, 0.35)); // Sofa, Couchtisch
   } else if (kind === 'hospital') {

@@ -1,5 +1,6 @@
 import * as THREE from 'three';
 import { BLOCK, CHUNK_SIZE, SIDEWALK_H, generateChunk, type Box, type ChunkData, type Collider } from './city';
+import type { StationKind } from './civic';
 import { rayAabb, rayCylinder, type Ray } from '../combat/hitbox';
 import { patchAsphaltMaterial, patchBuildingMaterial, patchGrassMaterial, patchSidewalkMaterial, patchTerrainMaterial } from '../render/materials';
 import { BRIDGE_HALF, TUNNEL_HALF, TUNNEL_X, TUNNEL_Z, bridgeNear, isCityChunk, terrainColor, terrainHeight } from './terrain';
@@ -60,7 +61,7 @@ const signMat = new THREE.MeshBasicMaterial();
 const doorMatMat = new THREE.MeshBasicMaterial();
 const doorFrameMat = new THREE.MeshLambertMaterial({ color: 0xc8cdd2 });
 const doorLeafMat = new THREE.MeshLambertMaterial({ color: 0x4f7088 });
-export const SHOP_COLORS = { kiosk: 0xe07b1a, bank: 0x2e9e5b, food: 0xf0a020, gun: 0xd03a2a, garage: 0x2f80e0, dealer: 0x20b2aa, home: 0x3ddc84, hospital: 0xd0202a, prison: 0xe0a21f, military: 0x6b8e3a, airport: 0x2f80e0, realtor: 0xe8c64a, tower: 0x2f80e0, hangar: 0x2f80e0, barracks: 0x6b8e3a, armory: 0x6b8e3a, infirmary: 0x6b8e3a } as const;
+export const SHOP_COLORS = { hotel: 0xb57edc, kiosk: 0xe07b1a, bank: 0x2e9e5b, food: 0xf0a020, gun: 0xd03a2a, garage: 0x2f80e0, dealer: 0x20b2aa, home: 0x3ddc84, hospital: 0xd0202a, prison: 0xe0a21f, military: 0x6b8e3a, airport: 0x2f80e0, realtor: 0xe8c64a, tower: 0x2f80e0, hangar: 0x2f80e0, barracks: 0x6b8e3a, armory: 0x6b8e3a, infirmary: 0x6b8e3a } as const;
 const housingMat = new THREE.MeshLambertMaterial({ color: 0x1c1f23 });
 const lensMat = new THREE.MeshBasicMaterial();
 
@@ -452,7 +453,7 @@ export class ChunkManager {
 
   /** Geladene Polizeiwachen im Umkreis r. */
   stationsNear(x: number, z: number, r: number) {
-    const out: { x: number; z: number; big: boolean; bays?: { x: number; z: number; heading: number }[]; kind?: 'police' | 'hospital' | 'prison' | 'school' | 'military' | 'airport' }[] = [];
+    const out: { x: number; z: number; big: boolean; bays?: { x: number; z: number; heading: number }[]; kind?: StationKind }[] = [];
     for (const c of this.chunks.values()) for (const s of c.stations) if (Math.hypot(s.x - x, s.z - z) < r) out.push(s);
     return out;
   }

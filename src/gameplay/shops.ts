@@ -3,9 +3,9 @@ import type { Loadout } from '../combat/weapons';
 import { TUNE_KEYS, type TuneKey } from './tuning';
 import { FLEET_KINDS, type FleetKind } from './fleet';
 
-export type ShopKind = 'kiosk' | 'bank' | 'food' | 'gun' | 'garage' | 'dealer' | 'home' | 'hospital' | 'prison' | 'military' | 'airport' | 'realtor' | 'tower' | 'hangar' | 'barracks' | 'armory' | 'infirmary';
+export type ShopKind = 'kiosk' | 'bank' | 'food' | 'gun' | 'garage' | 'dealer' | 'home' | 'hospital' | 'prison' | 'military' | 'airport' | 'realtor' | 'tower' | 'hangar' | 'barracks' | 'armory' | 'infirmary' | 'hotel';
 /** Einrichtungen (Krankenhaus, Gefängnis, Kommando, Terminal): nicht ausraubbar, Dienstleistungen statt Waren. */
-export const SERVICE_KINDS: ShopKind[] = ['bank', 'hospital', 'prison', 'military', 'airport', 'realtor', 'tower', 'hangar', 'barracks', 'armory', 'infirmary'];
+export const SERVICE_KINDS: ShopKind[] = ['bank', 'hospital', 'prison', 'military', 'airport', 'realtor', 'tower', 'hangar', 'barracks', 'armory', 'infirmary', 'hotel'];
 /** Immobilien im Maklerbüro, gleiche Reihenfolge wie die Artikel (Schlüssel in PROPERTIES, Preise stimmen mit home.ts überein). */
 export const REALTOR_STOCK = ['studio', 'loft', 'apartment', 'penthouse', 'villa', 'hillvilla', 'manor'] as const;
 
@@ -44,6 +44,10 @@ export const SHOPS: Record<ShopKind, ShopDef> = {
     ],
   },
   home: { name: 'Zuhause', clerk: 'Tresor', items: [] },
+  hotel: {
+    name: 'Hotel', clerk: 'Rezeption',
+    items: [{ label: 'Zimmer: ausschlafen, heilen, speichern', price: 60 }, { label: 'Suite: wie Zimmer, dazu Weste (+50)', price: 150 }],
+  },
   kiosk: {
     name: 'Tankstellen-Kiosk', clerk: 'Kassierer',
     items: [{ label: 'Tankrechnung bezahlen', price: 0 }, { label: 'Snack: +30 Gesundheit', price: 8 }, { label: 'Kaffee: +60 Gesundheit', price: 15 }, { label: 'Benzinkanister: +30 % Sprit (Taste K)', price: 25 }],
@@ -163,6 +167,8 @@ export interface ShopCtx {
   stats: PlayerStats;
   /** Offene Tankrechnung bezahlen (liefert die Antwort). */
   payFuel?: () => BuyResult;
+  /** Hotelzimmer: schlafen (Suite mit Panzerung), liefert die Meldung. */
+  hotelSleep?: (suite: boolean) => string;
   /** Benzinkanister einpacken (liefert false, wenn die Tasche voll ist). */
   addCanister?: () => boolean;
   /** Bankgeschäft (Index des Postens). */
@@ -226,6 +232,13 @@ export function buy(kind: ShopKind, index: number, ctx: ShopCtx): BuyResult {
     if (stats.health >= stats.maxHealth) return { ok: false, msg: 'Dir fehlt nichts.' };
     pay(); stats.heal(index === 0 ? 100 : 300);
     return { ok: true, msg: index === 0 ? 'Notdürftig versorgt.' : 'Wieder wie neu.' };
+  }
+  if (kind === 'hotel') {
+    if (!ctx.hotelSleep) return { ok: false, msg: 'Die Rezeption ist unbesetzt.' };
+    const price = Math.round(item.price * (ctx.priceFactor ?? 1));
+    if (stats.money < price) return { ok: false, msg: 'Nicht genug Geld.' };
+    stats.money -= price;
+    return { ok: true, msg: ctx.hotelSleep(index === 1) };
   }
   if (kind === 'kiosk' && index === 3) {
     if (!ctx.addCanister || !ctx.addCanister()) return { ok: false, msg: 'Du kannst höchstens 3 Kanister tragen.' };
@@ -408,7 +421,7 @@ export function carSellValue(spec: { maxSpeed: number; accel: number; kind?: str
 
 /** Beute eines Ladenüberfalls je Geschäftsart (Spanne), `r` in 0..1. */
 export function robberyLoot(kind: ShopKind, r: number): number {
-  const range: Record<ShopKind, [number, number]> = { kiosk: [80, 260], bank: [0, 0], food: [120, 380], gun: [300, 800], garage: [200, 550], dealer: [500, 1500], home: [0, 0], hospital: [0, 0], prison: [0, 0], military: [0, 0], airport: [0, 0], realtor: [0, 0], tower: [0, 0], hangar: [0, 0], barracks: [0, 0], armory: [0, 0], infirmary: [0, 0] };
+  const range: Record<ShopKind, [number, number]> = { kiosk: [80, 260], hotel: [0, 0], bank: [0, 0], food: [120, 380], gun: [300, 800], garage: [200, 550], dealer: [500, 1500], home: [0, 0], hospital: [0, 0], prison: [0, 0], military: [0, 0], airport: [0, 0], realtor: [0, 0], tower: [0, 0], hangar: [0, 0], barracks: [0, 0], armory: [0, 0], infirmary: [0, 0] };
   const [a, b] = range[kind];
   return Math.round((a + (b - a) * r) / 10) * 10;
 }

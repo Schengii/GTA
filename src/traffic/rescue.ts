@@ -4,7 +4,7 @@ import type { ChunkManager } from '../world/chunkManager';
 import { CHUNK_SIZE } from '../world/dims';
 import { isCityChunk } from '../world/terrain';
 import { DIRS, ROAD_CENTER, intersectionCenter, laneOffset } from './trafficAI';
-import { CELL } from '../world/city';
+import { CELL, BLOCK, FIRE_LOTS } from '../world/city';
 import { driveRoute as driveTo } from './autodrive';
 
 /** Abschleppwagen: gelber Pickup. */
@@ -32,7 +32,36 @@ export interface RescueHooks {
 }
 
 /** Einsatzfahrzeug auf einer Straße in 70 bis 100 m Abstand zum Ziel (ax, az) absetzen (nur Stadt, nicht in Spielernähe). */
-export function spawnOnRoad(scene: THREE.Scene, vehicles: Vehicle[], spec: VehicleSpec, ax: number, az: number, px: number, pz: number): Responder | null {
+export type StationLot = { i: number; j: number };
+/** Nächste Wache im Umkreis (Mitte des Grundstücks) oder null. */
+export function nearestStation(stations: StationLot[] | undefined, ax: number, az: number, reach = 500): StationLot | null {
+  let best: StationLot | null = null, bd = reach;
+  for (const s of stations ?? []) {
+    const d = Math.hypot(s.i * CELL + BLOCK / 2 - ax, s.j * CELL + BLOCK / 2 - az);
+    if (d < bd) { best = s; bd = d; }
+  }
+  return best;
+}
+/** Einsatzfahrzeug fährt an der Kreuzung neben der Wache los (20 m vor der Kreuzung, in Fahrtrichtung der Spur). */
+function spawnAtStation(scene: THREE.Scene, vehicles: Vehicle[], spec: VehicleSpec, st: StationLot, px: number, pz: number): Responder | null {
+  const c = intersectionCenter(st.i, st.j);
+  for (let k = 0; k < 4; k++) {
+    const d = DIRS[(Math.floor(Math.random() * 4) + k) % 4], o = laneOffset(d);
+    const x = c.x - d.dx * 20 + o.x, z = c.z - d.dz * 20 + o.z;
+    if (Math.hypot(x - px, z - pz) < 40 || vehicles.some((w) => Math.hypot(w.x - x, w.z - z) < 12)) continue;
+    const v = new Vehicle(spec, x, z, Math.atan2(d.dx, d.dz));
+    v.aiControlled = true;
+    v.disposable = false;
+    scene.add(v.group);
+    vehicles.push(v);
+    return { v, origin: { x, z }, side: 0, stuckT: 0, reverseT: 0, leaving: false, age: 0 };
+  }
+  return null;
+}
+
+export function spawnOnRoad(scene: THREE.Scene, vehicles: Vehicle[], spec: VehicleSpec, ax: number, az: number, px: number, pz: number, stations?: StationLot[]): Responder | null {
+  const st = nearestStation(stations, ax, az);
+  if (st) { const r = spawnAtStation(scene, vehicles, spec, st, px, pz); if (r) return r; }
   for (let tries = 0; tries < 12; tries++) {
     const ang = Math.random() * Math.PI * 2, dist = 70 + Math.random() * 30;
     const gx = ax + Math.cos(ang) * dist, gz = az + Math.sin(ang) * dist;
@@ -88,7 +117,7 @@ export class RescueService {
   }
 
   private spawnResponder(spec: VehicleSpec, wreck: Vehicle, px: number, pz: number): Responder | null {
-    return spawnOnRoad(this.scene, this.vehicles, spec, wreck.x, wreck.z, px, pz);
+    return spawnOnRoad(this.scene, this.vehicles, spec, wreck.x, wreck.z, px, pz, spec === TOW_SPEC ? undefined : FIRE_LOTS);
   }
 
   private flashLights(r: Responder | null) {

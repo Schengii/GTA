@@ -28,7 +28,7 @@ describe('Stadt: Schilder und Geschäfte', () => {
     for (let cx = -3; cx <= 3; cx++) for (let cz = -3; cz <= 3; cz++) {
       const d = generateChunk(cx, cz);
       const shopLabels = d.labels.filter((l) => l.style.startsWith('shop') && l.text !== 'PARKHAUS' && !STATIONS.some((s) => s.name.toUpperCase() === l.text));
-      expect(shopLabels.length).toBe(d.shops.filter((s) => !['kiosk', 'bank', 'home', 'hospital', 'prison', 'military', 'airport', 'realtor', 'tower', 'hangar', 'barracks', 'armory', 'infirmary'].includes(s.kind)).length);
+      expect(shopLabels.length).toBe(d.shops.filter((s) => !['kiosk', 'hotel', 'bank', 'home', 'hospital', 'prison', 'military', 'airport', 'realtor', 'tower', 'hangar', 'barracks', 'armory', 'infirmary'].includes(s.kind)).length);
       found += shopLabels.length;
     }
     expect(found).toBeGreaterThan(5);

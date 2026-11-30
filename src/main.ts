@@ -473,8 +473,8 @@ function decksNearPlayer(px: number, pz: number, r: number) {
   for (let kx = kx0; kx <= kx1; kx++) for (let kz = kz0; kz <= kz1; kz++) for (const d of decksIn(kx, kz)) if (Math.hypot(d.cx - px, d.cz - pz) < r) out.push(d);
   return out;
 }
-const STATION_COLORS = { police: '#2a6bff', hospital: '#ff3b3b', prison: '#9aa0a6', school: '#f2c200', military: '#6b8e3a', airport: '#7fd0ff' };
-const SHOP_COLORS: Record<ShopKind, string> = { kiosk: '#e07b1a', bank: '#2e9e5b', food: '#ff9d2e', gun: '#ff5a4a', garage: '#3fd0ff', dealer: '#ff6bd5', home: '#3ddc84', hospital: '#ff3b3b', prison: '#9aa0a6', military: '#6b8e3a', airport: '#7fd0ff', realtor: '#e8c64a', tower: '#7fd0ff', hangar: '#7fd0ff', barracks: '#6b8e3a', armory: '#6b8e3a', infirmary: '#6b8e3a' };
+const STATION_COLORS = { police: '#2a6bff', hospital: '#ff3b3b', prison: '#9aa0a6', school: '#f2c200', military: '#6b8e3a', airport: '#7fd0ff', fire: '#ff6a1a', ems: '#e8453c' };
+const SHOP_COLORS: Record<ShopKind, string> = { hotel: '#b57edc', kiosk: '#e07b1a', bank: '#2e9e5b', food: '#ff9d2e', gun: '#ff5a4a', garage: '#3fd0ff', dealer: '#ff6bd5', home: '#3ddc84', hospital: '#ff3b3b', prison: '#9aa0a6', military: '#6b8e3a', airport: '#7fd0ff', realtor: '#e8c64a', tower: '#7fd0ff', hangar: '#7fd0ff', barracks: '#6b8e3a', armory: '#6b8e3a', infirmary: '#6b8e3a' };
 addEventListener('mousedown', () => (dragging = true));
 addEventListener('mouseup', () => (dragging = false));
 addEventListener('mousemove', (e) => {
@@ -1163,7 +1163,7 @@ function renderShopMenu(msg = '') {
 const robbedShops = new Map<string, number>();
 const ROBBERY_COOLDOWN = 480;
 
-const CLERK_HINT: Partial<Record<ShopKind, string>> = { bank: 'E: Schalter (Konto, Einzahlen, Abheben)', hospital: 'E: Ärztin (Behandlung, Patienten)', kiosk: 'E: Kasse (Tankrechnung, Snacks)', prison: 'E: Wärter (Anwalt, Kaution)', realtor: 'E: Makler (Immobilien)' };
+const CLERK_HINT: Partial<Record<ShopKind, string>> = { bank: 'E: Schalter (Konto, Einzahlen, Abheben)', hospital: 'E: Ärztin (Behandlung, Patienten)', kiosk: 'E: Kasse (Tankrechnung, Snacks)', prison: 'E: Wärter (Anwalt, Kaution)', hotel: 'E: Rezeption (Zimmer, Suite)', realtor: 'E: Makler (Immobilien)' };
 
 function interiorHints() {
   if (!interior) return;
@@ -1264,6 +1264,12 @@ addEventListener('keydown', (e) => {
       loadout,
       bank: (index) => bankAction(index),
       payFuel: () => payFuelDebt(),
+      hotelSleep: (suite) => {
+        stats.health = stats.maxHealth;
+        if (suite) stats.addArmor(50);
+        timeOfDay = 0.3; saveGame();
+        return suite ? 'Suite bezogen: ausgeschlafen, Weste angelegt. Spielstand gespeichert.' : 'Gut geschlafen. Spielstand gespeichert.';
+      },
       addCanister: () => { if (canisters >= 3) return false; canisters++; return true; },
       deliver: (key) => {
         if (!interior) return false;
