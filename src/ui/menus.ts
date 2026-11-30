@@ -138,7 +138,7 @@ export class Menus {
       <button class="${hasSave ? '' : 'primary'}" data-act="new">${hasSave ? 'Neues Spiel' : 'Spiel starten'}</button>
       <button data-act="stats">Statistik</button>
       <button data-act="tutorial">Anleitung</button>
-      <div class="m-hint">WASD laufen · F Auto · G zielen · V Nahkampf · M Karte · Esc Pause</div>`);
+      <div class="m-hint">WASD laufen · F Auto · B Bus · G zielen · V Nahkampf · M Karte · Esc Pause</div>`);
     this.setKeys(null);
   }
 
