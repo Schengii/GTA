@@ -39,11 +39,11 @@ export class PoliceHeli {
   /** Militärhubschrauber: olivgrün, ohne Blaulicht und Suchscheinwerfer. */
   readonly army: boolean;
 
-  constructor(x: number, z: number, army = false, startY?: number) {
+  constructor(x: number, z: number, army = false, startY?: number, bodyColor?: number) {
     this.army = army;
     this.x = x; this.z = z; this.y = startY ?? terrainHeight(x, z) + 40;
     const g = this.group;
-    const bodyMat = army ? armyMat : policeBody;
+    const bodyMat = bodyColor !== undefined ? new THREE.MeshLambertMaterial({ color: bodyColor }) : army ? armyMat : policeBody;
     g.add(box(2.2, 1.8, 4.6, bodyMat, 0, 0, 0)); // Rumpf
     g.add(box(2.0, 0.7, 3.0, whiteMat, 0, -0.7, 0.2)); // Unterseite
     g.add(box(1.8, 0.9, 1.5, glassMat, 0, 0.35, 1.9)); // Kanzel

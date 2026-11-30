@@ -225,10 +225,25 @@ let baseYCache: number | null = null;
 /** Höhe der Basisfläche: Fahrbahnhöhe der Autobahn in der Mitte der Basis. */
 export function baseY() { return baseYCache ?? (baseYCache = highwayHeight((BASE.x0 + BASE.x1) / 2)); }
 
+/** Flughafen in der Wüste nordöstlich der Stadt, genau zwischen zwei Nord-Süd-Landstraßen (x = 1915 und 2287) und zwei Ost-West-Landstraßen (z = -317 und -689). */
+export const AIRPORT = { x0: 1925, x1: 2277, z0: -680, z1: -326 };
+export const airportDist = (x: number, z: number) => Math.hypot(Math.max(AIRPORT.x0 - x, 0, x - AIRPORT.x1), Math.max(AIRPORT.z0 - z, 0, z - AIRPORT.z1));
+let airportYCache: number | null = null;
+/** Höhe der Flughafenfläche: mittleres Wüstengelände dort. */
+export function airportY() {
+  if (airportYCache === null) {
+    let sum = 0;
+    for (const [fx, fz] of [[0.5, 0.5], [0.2, 0.2], [0.8, 0.2], [0.2, 0.8], [0.8, 0.8]]) sum += baseTerrainHeight(AIRPORT.x0 + fx * (AIRPORT.x1 - AIRPORT.x0), AIRPORT.z0 + fz * (AIRPORT.z1 - AIRPORT.z0));
+    airportYCache = Math.max(2.5, sum / 5);
+  }
+  return airportYCache;
+}
+
 export function terrainHeight(x: number, z: number): number {
-  const h = withHighway(x, z);
-  if (x < BASE.x0 - 40 || x > BASE.x1 + 40 || z < BASE.z0 - 40 || z > BASE.z1 + 40) return h;
-  return lerp(h, baseY(), 1 - smooth(2, 40, baseDist(x, z)));
+  let h = withHighway(x, z);
+  if (x > BASE.x0 - 40 && x < BASE.x1 + 40 && z > BASE.z0 - 40 && z < BASE.z1 + 40) h = lerp(h, baseY(), 1 - smooth(2, 40, baseDist(x, z)));
+  if (x > AIRPORT.x0 - 40 && x < AIRPORT.x1 + 40 && z > AIRPORT.z0 - 40 && z < AIRPORT.z1 + 40) h = lerp(h, airportY(), 1 - smooth(2, 40, airportDist(x, z)));
+  return h;
 }
 
 function withHighway(x: number, z: number): number {

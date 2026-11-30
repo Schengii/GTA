@@ -42,7 +42,7 @@ export interface ChunkData {
   antennas: { x: number; z: number; y: number; h: number }[];
   /** Ladeneingänge: Türpunkt auf dem Gehweg, Fassadennormale (nx,nz), Art des Ladens. */
   /** Polizeiwachen (Karte): big = Hauptwache. */
-  stations?: { x: number; z: number; big: boolean; kind?: 'police' | 'hospital' | 'prison' | 'school' | 'military' }[];
+  stations?: { x: number; z: number; big: boolean; kind?: 'police' | 'hospital' | 'prison' | 'school' | 'military' | 'airport' }[];
   shops: { x: number; z: number; nx: number; nz: number; kind: 'food' | 'gun' | 'garage' | 'dealer' | 'home'; /** Immobilien-Schlüssel (kind 'home') */ prop?: string; /** Werkstatt mit Autoankauf */ buys?: boolean }[];
   /** Parkplätze für abgestellte, unbenutzte Autos (Kennung, Ausrichtung, Zufallswert für Modell und Farbe). */
   parking: { x: number; z: number; heading: number; id: string; seed: number; y?: number }[];
