@@ -16,6 +16,7 @@ import { TrafficManager } from './traffic/trafficManager';
 import { CountryTraffic } from './traffic/countryTraffic';
 import { Wildlife } from './world/wildlife';
 import { ParkedCars } from './vehicles/parkedCars';
+import { RescueService } from './traffic/rescue';
 import { BusPassengers } from './traffic/busPassengers';
 import { makeWaterMaterial, waterTime, wetUniform } from './render/materials';
 import { inCityRiver, riverBlockWater, RIVER_SWIM_Y } from './world/river';
@@ -207,12 +208,17 @@ function gainXp(n: number) {
   banner(`LEVEL ${lv}!  +$${reward}${ups.map(perkText).join('')}`);
 }
 function onKill(kind: 'ped' | 'cop', x: number, z: number) {
-  if (kind === 'ped') progress.kills++; else progress.copKills++;
+  if (kind === 'ped') { progress.kills++; if (police.witness(x, z)) wanted.atLeast(8); } else { progress.copKills++; wanted.atLeast(15); }
   gainXp(kind === 'ped' ? XP.kill : XP.copKill);
   dropAt(x, z);
 }
 const wanted = new Wanted();
 const police = new PoliceManager(scene, vehicles);
+const rescue = new RescueService(scene, vehicles, {
+  skip: (v) => v === driving || v === riding || owned.some((o) => o.v === v) || [...storyVehicles.values()].includes(v),
+  spray: (x, y, z, tx, ty, tz) => particles.emit(x, y, z, (tx - x) / 0.55, (ty - y) / 0.55 + 2.2, (tz - z) / 0.55, 0xbfe6ff, 0.28, 0.55, 0.6, 0.75),
+  smoke: (x, z) => particles.smoke(x + (Math.random() - 0.5) * 2, z + (Math.random() - 0.5) * 2, 0.8, 0xd0d0d0),
+});
 const airTraffic = new AirTraffic(scene);
 const bridgeWalkers = new BridgeWalkers(scene);
 /** Flugfähige Maschinen am Flughafen (Einsteigen mit F in der Nähe). */
@@ -691,8 +697,9 @@ function updateOnFoot(dt: number) {
   if (near && pressed.has('KeyF')) {
     driving = near;
     lastDriven = near;
-    if (police.release(near)) { wanted.crime(2.5); banner('STREIFENWAGEN GEKLAUT'); } // Polizeiauto-Klau
+    if (police.release(near)) { wanted.crime(2.5); wanted.atLeast(8); banner('STREIFENWAGEN GEKLAUT – VERFOLGUNG!'); } // Polizeiauto-Klau
     else if (near.aiControlled) wanted.crime(0.8); // Auto-Klau
+    rescue.release(near);
     traffic.release(near); // übernommenes KI-Auto
     countryTraffic.release(near);
     player.visible = false;
@@ -1367,6 +1374,7 @@ police.onTankFire.push((x, y, z, tx, tz) => {
 police.onRunOver.push((o, v, killed) => {
   if (v !== driving) return;
   wanted.crime(killed ? 2 : 1);
+  wanted.atLeast(killed ? 15 : 8);
   sfx.crash(6);
   if (killed) { stats.earn(50); onKill('cop', o.x, o.z); }
 });
@@ -1776,6 +1784,7 @@ function update(dt: number) {
   ]);
   city.setSignalStates(signalState(traffic.time, 'x'), signalState(traffic.time, 'z'));
   pedestrians.update(dt, player.position.x, player.position.z, vehicles, traffic.time, city);
+  rescue.update(dt, player.position.x, player.position.z, city);
   // Verlassene, weit entfernte Fahrzeuge aufräumen
   for (let i = vehicles.length - 1; i >= 0; i--) {
     const v = vehicles[i];
@@ -2007,7 +2016,7 @@ addEventListener('keydown', (e) => {
 });
 
 if (import.meta.env.DEV) {
-  (window as unknown as Record<string, unknown>).__game = { progress, pickups, onKill, ui: { start: () => { saveEnabled = true; markTutorialSeen(localStorage); setState('start'); }, state: () => state, setState, setTestMode: (v: boolean) => { testMode = v; }, menus, bigMap }, loadout, grenades, combo, explodeGrenade, bullets, hitDebug, melee, fireWeapon, throwGrenade, traceBullet, owned, taxiJob, side, shop: { enter: enterShop, leave: leaveShop, state: () => ({ interior: !!interior, menu: shopMenu }) }, story, storyVehicles, info: () => ({ calls: renderer.info.render.calls, tris: renderer.info.render.triangles, geos: renderer.info.memory.geometries, tex: renderer.info.memory.textures }), particles, sfx, saveGame, radio, weather, missions, setTime: (t: number) => { timeOfDay = t; }, busPassengers, trains, trainPassengers, tp: (x: number, z: number, heading = 0, y?: number, pit?: number) => { if (pit !== undefined) pitch = pit; if (interior) leaveShop(); driving = null; riding = null; player.visible = true; player.rotation.y = heading; yaw = heading + Math.PI; player.position.set(x, y ?? groundHeight(x, z) + 0.1, z); vy = 0; city.update(x, z, 20); }, stats, wanted, police, get player() { return player; }, vehicles, traffic, wildlife, countryTraffic, parkedCars, pedestrians, city, scene, renderer, camera, airTraffic, bridgeWalkers, aircraft, getFlying: () => flying, step: update, getDriving: () => driving };
+  (window as unknown as Record<string, unknown>).__game = { progress, pickups, onKill, ui: { start: () => { saveEnabled = true; markTutorialSeen(localStorage); setState('start'); }, state: () => state, setState, setTestMode: (v: boolean) => { testMode = v; }, menus, bigMap }, loadout, grenades, combo, explodeGrenade, bullets, hitDebug, melee, fireWeapon, throwGrenade, traceBullet, owned, taxiJob, side, shop: { enter: enterShop, leave: leaveShop, state: () => ({ interior: !!interior, menu: shopMenu }) }, story, storyVehicles, info: () => ({ calls: renderer.info.render.calls, tris: renderer.info.render.triangles, geos: renderer.info.memory.geometries, tex: renderer.info.memory.textures }), particles, sfx, saveGame, radio, weather, missions, setTime: (t: number) => { timeOfDay = t; }, busPassengers, trains, trainPassengers, tp: (x: number, z: number, heading = 0, y?: number, pit?: number) => { if (pit !== undefined) pitch = pit; if (interior) leaveShop(); driving = null; riding = null; player.visible = true; player.rotation.y = heading; yaw = heading + Math.PI; player.position.set(x, y ?? groundHeight(x, z) + 0.1, z); vy = 0; city.update(x, z, 20); }, stats, wanted, police, rescue, get player() { return player; }, vehicles, traffic, wildlife, countryTraffic, parkedCars, pedestrians, city, scene, renderer, camera, airTraffic, bridgeWalkers, aircraft, getFlying: () => flying, step: update, getDriving: () => driving };
 }
 
 // Leistungsanzeige (F3): FPS, Drawcalls, Dreiecke

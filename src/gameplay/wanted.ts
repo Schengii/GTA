@@ -18,6 +18,9 @@ export class Wanted {
 
   crime(points: number) { this.heat = Math.min(MAX_HEAT, this.heat + points); this.unseen = 0; }
 
+  /** Verbrechen mit sofortiger Verfolgung: Hitze mindestens auf `min` anheben (2 Sterne = 8, 3 Sterne = 15). */
+  atLeast(min: number) { this.heat = Math.min(MAX_HEAT, Math.max(this.heat, min)); this.unseen = 0; }
+
   clear() { this.heat = 0; this.unseen = 0; }
 
   /**

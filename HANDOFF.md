@@ -22,6 +22,7 @@ Mein GTA: Three.js/TypeScript/Vite-Browserspiel (Stadt, Wildnis, Fahrzeuge, Poli
 - Nicht von Hand gespielt: Fluggefühl, Militär-Balance, Level-Balance, Optik der Aufstockung von außen.
 - Kleinteile jetzt bis 230 m (`DETAIL_REACH`); bei Rucklern auf 200 senken.
 - Figuren-LOD: ab 40 m ein verschmolzenes Mesh (`Human.setFar`, steif, ohne Gesicht); Motorrad noch einzelne Meshes. Polizei parkt nach Fahndung an der Wache (`pickHome`/`parkCop`), Polizisten überfahrbar (`onRunOver`) – beides nicht von Hand getestet.
+- Feuerwehr/Abschleppdienst (`traffic/rescue.ts`): Wracks in der Stadt brennen bis die Feuerwehr löscht, danach schleppt ein Abschleppwagen ab; Polizeiklau, Polizistenmord/-überfahren und Mord vor Polizei lösen sofort Fahndung aus (`Wanted.atLeast`).
 - `main.ts` hat ca. 2030 Zeilen, weitere Aufteilung braucht einen gemeinsamen Spielzustand.
 - Mein Browsertest hat den lokalen Spielstand verändert (Level 3, Fuhrpark, Aufwertungen); Umschalt+N setzt zurück.
 - "GTA Spielverbesserungen.txt" ist unversioniert.

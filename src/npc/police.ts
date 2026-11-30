@@ -468,6 +468,12 @@ export class PoliceManager {
     return false;
   }
 
+  /** Hat ein Polizist (zu Fuß, im Wagen oder an einer Wache geparkt) das Verbrechen an diesem Punkt mitbekommen? */
+  witness(x: number, z: number, range = 60) {
+    if (this.sees(x, z, range, this.copLos ?? (() => true))) return true;
+    return this.idle.some((e) => Math.hypot(e.v.x - x, e.v.z - z) < range + 10);
+  }
+
   /** Kleinster Abstand eines Polizeiwagens zum Punkt. */
   nearest(x: number, z: number) {
     let d = Infinity;
