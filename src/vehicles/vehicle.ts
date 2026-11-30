@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 import { CHUNK_SIZE, deckNear, groundHeight } from '../world/city';
 import { overpassHeight } from '../world/overpass';
 import { isCityChunk } from '../world/terrain';
@@ -77,6 +78,34 @@ const whiteBoxMat = new THREE.MeshLambertMaterial({ color: 0xe9ecef });
 const blackMat = new THREE.MeshLambertMaterial({ color: 0x0c0d0f });
 const hubGeo = new THREE.CylinderGeometry(0.19, 0.19, 0.04, 10).rotateZ(Math.PI / 2);
 
+/** Reifen und Nabe als ein Mesh (Vertexfarben), je Seite und Nabe ja/nein einmal gebaut: ein Rad kostet einen Draw-Call statt zwei. */
+const wheelHubMat = new THREE.MeshLambertMaterial({ vertexColors: true });
+const wheelGeoCache = new Map<string, THREE.BufferGeometry>();
+function paintedClone(g: THREE.BufferGeometry, color: number, dx = 0) {
+  const c = g.clone();
+  if (dx) c.translate(dx, 0, 0);
+  const col = new THREE.Color(color), n = c.attributes.position.count, arr = new Float32Array(n * 3);
+  for (let i = 0; i < n; i++) { arr[i * 3] = col.r; arr[i * 3 + 1] = col.g; arr[i * 3 + 2] = col.b; }
+  c.setAttribute('color', new THREE.BufferAttribute(arr, 3));
+  return c;
+}
+function wheelWithHub(side: number, hub: boolean) {
+  const key = `${side}|${hub}`;
+  let g = wheelGeoCache.get(key);
+  if (!g) {
+    const parts = [paintedClone(wheelGeo, 0x151515)];
+    if (hub) parts.push(paintedClone(hubGeo, 0xb9bec4, side * 0.14));
+    g = mergeGeometries(parts)!;
+    wheelGeoCache.set(key, g);
+  }
+  return g;
+}
+
+/** Materialien, die alle Fahrzeuge gemeinsam nutzen (und die nie einzeln verändert werden): ihre Teile lassen sich zusammenfassen. */
+const SHARED_MATS = new Set<THREE.Material>([wheelMat, glassMat, headMat, tailMat, trimMat, plateMat, signMat, hubMat, armorMat, whiteBoxMat, blackMat]);
+const mergedCache = new Map<string, THREE.BufferGeometry>();
+const SHARED_NAMES = new Map<THREE.Material, string>([[wheelMat, 'wheel'], [glassMat, 'glass'], [headMat, 'head'], [tailMat, 'tail'], [trimMat, 'trim'], [plateMat, 'plate'], [signMat, 'sign'], [hubMat, 'hub'], [armorMat, 'armor'], [whiteBoxMat, 'white'], [blackMat, 'black']]);
+
 function box(w: number, h: number, d: number, mat: THREE.Material, x: number, y: number, z: number, shadow = true) {
   const m = new THREE.Mesh(bodyGeo, mat);
   m.scale.set(w, h, d);
@@ -126,21 +155,51 @@ export class Vehicle {
     else if (spec.kind === 'bus') this.buildBus(spec, bodyMat);
     else if (spec.kind === 'tank') this.buildTank(spec, bodyMat);
     else this.buildCar(spec, bodyMat);
+    if (spec.kind !== 'bike') this.mergeStatic(spec, bodyMat);
     this.sync();
+  }
+
+  /**
+   * Fasst die festen Karosserieteile (direkte Kindmeshes mit Karosserie- oder gemeinsamem Material) je Material und Schattenwurf zu einem Mesh zusammen.
+   * Die zusammengefasste Geometrie hängt nur von der Fahrzeugart ab und wird gecacht; Farbe und Zustand liegen weiter im Material.
+   */
+  private mergeStatic(spec: VehicleSpec, bodyMat: THREE.Material) {
+    const buckets = new Map<string, { mat: THREE.Material; cast: boolean; meshes: THREE.Mesh[] }>();
+    const mats: THREE.Material[] = [];
+    for (const c of this.group.children) {
+      if (!(c instanceof THREE.Mesh) || c.geometry !== bodyGeo) continue;
+      const m = c.material as THREE.Material;
+      if (m !== bodyMat && !SHARED_MATS.has(m)) continue;
+      let mi = mats.indexOf(m);
+      if (mi < 0) { mi = mats.length; mats.push(m); }
+      const key = `${m === bodyMat ? 'body' : mi}|${c.castShadow}`;
+      let b = buckets.get(key);
+      if (!b) buckets.set(key, b = { mat: m, cast: c.castShadow, meshes: [] });
+      b.meshes.push(c);
+    }
+    const specKey = JSON.stringify({ ...spec, color: 0 });
+    for (const [key, b] of buckets) {
+      if (b.meshes.length < 2) continue;
+      const cacheKey = `${specKey}|${key}|${b.mat === bodyMat ? 'body' : SHARED_NAMES.get(b.mat)}`;
+      let geo = mergedCache.get(cacheKey);
+      if (!geo) {
+        geo = mergeGeometries(b.meshes.map((m) => { m.updateMatrix(); return bodyGeo.clone().applyMatrix4(m.matrix); }))!;
+        mergedCache.set(cacheKey, geo);
+      }
+      for (const m of b.meshes) this.group.remove(m);
+      const merged = new THREE.Mesh(geo, b.mat);
+      merged.castShadow = b.cast;
+      this.group.add(merged);
+    }
   }
 
   private addWheel(parent: THREE.Object3D, x: number, y: number, z: number, scale: number, steered: boolean, thin = 1) {
     const pivot = new THREE.Group();
     pivot.position.set(x, y, z);
-    const wheel = new THREE.Mesh(wheelGeo, wheelMat);
+    const wheel = new THREE.Mesh(wheelWithHub(Math.sign(x) || 1, thin === 1), wheelHubMat);
     wheel.scale.set(thin, scale, scale);
     wheel.castShadow = true;
     pivot.add(wheel);
-    if (thin === 1) {
-      const hub = new THREE.Mesh(hubGeo, hubMat);
-      hub.position.x = Math.sign(x) * 0.14;
-      wheel.add(hub);
-    }
     parent.add(pivot);
     this.spinners.push(wheel);
     if (steered) this.frontPivots.push(pivot);

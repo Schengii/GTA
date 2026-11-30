@@ -1,4 +1,5 @@
 import { describe, expect, it } from 'vitest';
+import * as THREE from 'three';
 import { copKindFor } from './police';
 import { VEHICLE_SPECS, Vehicle } from '../vehicles/vehicle';
 
@@ -24,7 +25,8 @@ describe('Neue Fahrzeuge', () => {
     const sizes = new Set<string>();
     for (const k of keys) {
       const v = new Vehicle(VEHICLE_SPECS[k], 0, 0, 0);
-      expect(v.group.children.length).toBeGreaterThan(12);
+      let tris = 0; v.group.traverse((o) => { const m = o as THREE.Mesh; if (m.isMesh) tris += (m.geometry.index ? m.geometry.index.count : m.geometry.attributes.position.count) / 3; });
+      expect(tris).toBeGreaterThan(12 * 12); // mindestens zwölf Kästen Karosserie, auch wenn sie zu wenigen Meshes verschmolzen sind
       sizes.add(`${VEHICLE_SPECS[k].length}x${VEHICLE_SPECS[k].width}`);
     }
     expect(sizes.size).toBe(keys.length);

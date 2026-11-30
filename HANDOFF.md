@@ -30,6 +30,8 @@ Alle neun Punkte aus "GTA Spielverbesserungen.txt", 270 Tests grün, Build saube
 
 - Optimierungen: Kollisionsraster in `chunkManager.ts` (`collidersAround`, 16-m-Zellen; pushOutCircle von 0,115 auf 0,0004 ms), ein Chunk pro Frame nächster zuerst, `distToCity`/`isCityChunk` gecacht (`terrain.ts`, terrainHeight 10 auf 1,3 µs). Spielschritt in der Stadt ca. 5,4 auf 1,3 ms. Zum Messen: Unterobjekte in `__game` (traffic, police, ...) von außen mit `performance.now()` umhüllen.
 
+- Zeichenlast: Fahrzeuge fassen feste Karosserieteile pro Material zu einem Mesh zusammen (`mergeStatic` in `vehicle.ts`, Geometrie je Fahrzeugart gecacht), Reifen und Nabe sind ein Mesh (`wheelWithHub`). Pro Auto ca. 12 statt 24 Draw-Calls (Szene mit 42 Fahrzeugen: 1046 auf 753 Calls). Messen im Browser: `__game.camera` und `renderer.render(scene, camera)` plus `gl.finish()`. Bike und Bus-Fahrgäste sind noch einzelne Meshes.
+
 ## Entscheidungen
 - Neue Inhalte nutzen koordinatenbasierte Hashes oder eigene Zufallsströme, die Stadt bleibt gleich.
 - Autobahn, Basis, Flughafen ebnen das Gelände in `terrainHeight` ein; Brücken wirken über `groundHeight`.

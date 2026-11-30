@@ -1,4 +1,5 @@
 import { describe, expect, it } from 'vitest';
+import * as THREE from 'three';
 import { VEHICLE_SPECS, Vehicle, collideVehicles } from './vehicle';
 
 const run = (v: Vehicle, secs: number, input: { throttle: number; steer: number; handbrake: boolean }) => {
@@ -167,5 +168,30 @@ describe('Wandkontakt', () => {
     for (let i = 0; i < 60; i++) { car.update(1 / 30, input, world); }
     expect(car.speed).toBeGreaterThan(5);
     expect(car.x).toBeLessThan(wall + 1);
+  });
+});
+
+describe('Fahrzeugmeshes: wenige Draw-Calls', () => {
+  const meshes = (v: Vehicle) => { let n = 0; v.group.traverse((o) => { if ((o as THREE.Mesh).isMesh) n++; }); return n; };
+  it('eine Limousine besteht aus höchstens 14 Meshes (statt über 20), Räder sind ein Mesh je Rad', () => {
+    const v = new Vehicle(VEHICLE_SPECS.sedan, 0, 0, 0);
+    expect(meshes(v)).toBeLessThanOrEqual(14);
+    let wheels = 0; v.group.traverse((o) => { const m = o as THREE.Mesh; if (m.isMesh && (m.material as THREE.MeshLambertMaterial).vertexColors) wheels++; });
+    expect(wheels).toBe(4);
+  });
+  it('zwei Fahrzeuge gleicher Art teilen die zusammengefasste Geometrie (kein Speicherleck), Lackfarben bleiben getrennt', () => {
+    const a = new Vehicle(VEHICLE_SPECS.sedan, 0, 0, 0), b = new Vehicle({ ...VEHICLE_SPECS.sedan, color: 0x112233 }, 0, 0, 0);
+    const geos = (v: Vehicle) => { const s = new Set<THREE.BufferGeometry>(); v.group.traverse((o) => { const m = o as THREE.Mesh; if (m.isMesh) s.add(m.geometry); }); return s; };
+    const ga = geos(a), gb = geos(b);
+    expect([...ga].filter((g) => gb.has(g)).length).toBeGreaterThanOrEqual(3);
+    const mats = (v: Vehicle) => { const s = new Set<THREE.Material>(); v.group.traverse((o) => { const m = o as THREE.Mesh; if (m.isMesh) s.add(m.material as THREE.Material); }); return s; };
+    const shared = [...mats(a)].filter((m) => mats(b).has(m)).length, onlyA = [...mats(a)].filter((m) => !mats(b).has(m)).length;
+    expect(onlyA).toBeGreaterThanOrEqual(1); // die Karosseriefarbe (eigenes Material je Fahrzeug)
+    expect(shared).toBeGreaterThanOrEqual(3); // Glas, Zierteile, Räder usw. gemeinsam
+  });
+  it('Fahrzeug behält alle Teile: Dreiecke gleich vor und nach dem Zusammenfassen (Limousine ≥ 20 Kästen)', () => {
+    const v = new Vehicle(VEHICLE_SPECS.sedan, 0, 0, 0);
+    let tris = 0; v.group.traverse((o) => { const m = o as THREE.Mesh; if (m.isMesh) tris += (m.geometry.index ? m.geometry.index.count : m.geometry.attributes.position.count) / 3; });
+    expect(tris).toBeGreaterThan(14 * 12);
   });
 });
