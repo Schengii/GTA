@@ -19,6 +19,10 @@ const THEME: Record<ShopKind, { wall: number; floor: number; accent: number }> =
   garage: { wall: 0x7a8088, floor: 0x555a60, accent: 0x2f80e0 },
   dealer: { wall: 0xe6eaee, floor: 0x50555c, accent: 0x20b2aa },
   home: { wall: 0xd9d2c3, floor: 0x7a5a3c, accent: 0x3ddc84 },
+  hospital: { wall: 0xeef3f5, floor: 0xc9d4da, accent: 0xd0202a },
+  prison: { wall: 0x8c9096, floor: 0x55585d, accent: 0xe0a21f },
+  military: { wall: 0x7d8468, floor: 0x4a4f3c, accent: 0x6b8e3a },
+  airport: { wall: 0xdfe6ee, floor: 0x9aa3ad, accent: 0x2f80e0 },
 };
 
 export interface Interior {
@@ -47,6 +51,44 @@ function nameplate(text: string, accent: number) {
   const tex = new THREE.CanvasTexture(c);
   tex.colorSpace = THREE.SRGBColorSpace;
   return new THREE.Mesh(new THREE.PlaneGeometry(4.5, 0.85), new THREE.MeshBasicMaterial({ map: tex }));
+}
+
+/** Einrichtungen: Tresen mit Schalterkraft und Ausstattung je Art (Krankenbetten, Zellen, Kartentisch, Abflugtafel). */
+function addServiceRoom(group: THREE.Group, kind: 'hospital' | 'prison' | 'military' | 'airport') {
+  const { hx, hz } = ROOM;
+  const acc = THEME[kind].accent;
+  group.add(box(5.4, 1.05, 0.9, acc, 0, 0.55, CLERK_Z + 1.5));
+  group.add(box(5.6, 0.1, 1.1, 0xdddddd, 0, 1.1, CLERK_Z + 1.5));
+  if (kind === 'hospital') {
+    for (const sx of [-1, 1]) for (const z of [1.0, 3.4]) {
+      group.add(box(2.0, 0.5, 0.95, 0xf2f5f7, sx * 5.8, 0.4, z)); // Bett
+      group.add(box(1.5, 0.12, 0.9, 0x5aa0d8, sx * 5.5, 0.7, z)); // Decke
+      group.add(box(0.35, 0.1, 0.7, 0xffffff, sx * 6.65, 0.72, z)); // Kissen
+      group.add(box(0.06, 1.7, 0.06, 0xc8ccd0, sx * 4.7, 0.95, z + 0.55)); // Infusionsständer
+    }
+    group.add(box(0.5, 1.6, 0.12, 0xd0202a, 0, 3.0, -hz + 0.2), box(1.6, 0.5, 0.12, 0xd0202a, 0, 3.0, -hz + 0.2)); // rotes Kreuz
+  } else if (kind === 'prison') {
+    for (const z of [1.2, 3.4]) { // Zellen: Gitterstäbe an der linken Seite
+      for (let k = 0; k < 7; k++) group.add(box(0.06, 2.6, 0.06, 0x2a2c30, -4.0, 1.4, z - 1.0 + k * 0.33));
+      group.add(box(0.12, 0.12, 2.2, 0x2a2c30, -4.0, 2.7, z + 0.1));
+      group.add(box(1.6, 0.35, 0.7, 0x6a5a48, -6.6, 0.3, z)); // Pritsche
+    }
+    group.add(box(1.4, 0.8, 0.7, 0x4a4036, 4.8, 0.45, 2.0), box(1.4, 0.05, 0.9, 0x887a68, 4.8, 0.9, 2.0)); // Schreibtisch
+    group.add(box(0.9, 0.9, 0.9, 0x5a5d62, 6.8, 0.5, 0.2)); // Aktenschrank
+  } else if (kind === 'military') {
+    group.add(box(3.6, 0.15, 1.9, 0x4a5a3a, -5.2, 0.95, 0.4)); // Kartentisch
+    for (const sx of [-1, 1]) group.add(box(0.15, 0.9, 0.15, 0x333333, -5.2 + sx * 1.6, 0.5, 0.4));
+    group.add(canvasPlane(3.2, 1.5, 128, 64, (g) => { g.fillStyle = '#3d5a2c'; g.fillRect(0, 0, 128, 64); g.strokeStyle = '#d9d0a0'; g.lineWidth = 2; g.strokeRect(10, 8, 108, 48); g.fillStyle = '#c9302c'; g.fillRect(70, 22, 8, 8); }, -5.2, 1.04, 0.4, { rotX: -Math.PI / 2 }));
+    for (let k = 0; k < 4; k++) group.add(box(0.12, 1.2, 0.5, 0x222426, ROOM.hx - 0.3, 1.5, -2.6 + k * 0.7)); // Gewehrständer
+    for (const [x, z] of [[5.2, 3.6], [6.2, 3.6], [5.7, 3.6]] as const) group.add(box(0.9, 0.7, 0.9, 0x5a6444, x, 0.45, z)); // Kisten
+    group.add(box(0.1, 2.6, 0.1, 0xcfd2d6, -hx + 0.5, 1.4, -hz + 0.5), box(1.5, 0.9, 0.04, 0x3a5a2a, -hx + 1.3, 2.4, -hz + 0.5)); // Flagge
+  } else {
+    group.add(box(6.2, 0.12, 0.05, 0xf2c200, 0, 0.75, CLERK_Z + 1.97));
+    group.add(glowBox(5.4, 1.1, 0.12, 0x1a1c20, 0, 3.0, -hz + 0.25)); // Abflugtafel
+    for (let k = 0; k < 4; k++) group.add(glowBox(3.4, 0.1, 0.05, k % 2 ? 0xffb020 : 0x60d060, 0, 3.4 - k * 0.22, -hz + 0.33));
+    for (const sx of [-1, 1]) for (let r = 0; r < 2; r++) group.add(box(0.7, 0.45, 2.6, 0x2a3a5a, sx * 5.4, 0.3, 1.2 + r * 2.6)); // Wartebänke
+    for (const [x, z] of [[-6.8, 4.6], [-6.2, 4.7], [6.6, -0.4]] as const) group.add(box(0.7, 0.9, 0.35, 0x8a3a2a, x, 0.5, z)); // Koffer
+  }
 }
 
 /** Ausstellungsraum: acht Fahrzeuge längs an den Seitenwänden auf Sockeln. */
@@ -237,6 +279,7 @@ export function buildInterior(kind: ShopKind): Interior {
   else if (kind === 'food') addFoodRoom(group);
   else if (kind === 'gun') addGunRoom(group);
   else if (kind === 'garage') addGarageRoom(group);
+  else if (kind === 'hospital' || kind === 'prison' || kind === 'military' || kind === 'airport') addServiceRoom(group, kind);
   else {
     group.add(box(5.4, 1.05, 0.9, t.accent, 0, 0.55, CLERK_Z + 1.5));
     group.add(box(5.6, 0.1, 1.1, 0xdddddd, 0, 1.1, CLERK_Z + 1.5));
@@ -302,6 +345,14 @@ export function interiorBoxes(kind: ShopKind): InteriorBox[] {
     for (const [x, z] of [[-ROOM.hx + 0.9, ROOM.hz - 1.2], [ROOM.hx - 0.9, ROOM.hz - 1.2]]) out.push(b(x, z, 0.4, 0.4)); // Pflanzen
   } else if (kind === 'home') {
     out.push(b(-1.5, 2.75, 1.3, 0.6), b(-1.5, 1.4, 0.6, 0.35)); // Sofa, Couchtisch
+  } else if (kind === 'hospital') {
+    for (const sx of [-1, 1]) for (const z of [1.0, 3.4]) out.push(b(sx * 5.8, z, 1.1, 0.55)); // Betten
+  } else if (kind === 'prison') {
+    out.push(b(-4.0, 2.3, 0.2, 1.5), b(4.8, 2.0, 0.8, 0.45), b(6.8, 0.2, 0.5, 0.5));
+  } else if (kind === 'military') {
+    out.push(b(-5.2, 0.4, 1.9, 1.0), b(5.7, 3.6, 1.0, 0.5));
+  } else if (kind === 'airport') {
+    for (const sx of [-1, 1]) for (let r = 0; r < 2; r++) out.push(b(sx * 5.4, 1.2 + r * 2.6, 0.4, 1.3));
   }
   return out;
 }

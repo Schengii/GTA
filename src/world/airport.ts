@@ -83,6 +83,8 @@ export function addAirport(data: ChunkData, cx: number, cz: number) {
   P(2130, y, -573.5, 70, 0.15, 3.4, 0xd7d9dc); P(2130, y + 3.1, -573.2, 70, 0.2, 3.6, 0x4a5560); // Vordach
   data.labels.push({ x: 2130, y: y + 7.4, z: -595.1, ry: Math.PI, w: 14, h: 1.4, text: 'FLUGHAFEN', style: 'poster' });
   data.labels.push({ x: 2130, y: y + 6.6, z: -574.9, ry: 0, w: 14, h: 1.4, text: 'FLUGHAFEN', style: 'poster' });
+  T(2155, y, -574.7, 3.4, 3.4, 0.3, 0x2a3a5a); T(2155, y + 3.4, -574.7, 4.6, 0.35, 0.5, 0xf2c200); // Eingang
+  data.shops.push({ x: 2155, z: -573.2, nx: 0, nz: 1, kind: 'airport' });
   B(2238, -565, 6, 6, 26, 0xc9ccd0);
   T(2238, y + 26, -565, 9.5, 3, 9.5, 0x3d6a8a); T(2238, y + 29, -565, 10.5, 0.5, 10.5, 0x4a5560); T(2238, y + 29.5, -565, 0.4, 5, 0.4, 0x7a7e84);
   data.glows.push({ x: 2238, y: y + 34.6, z: -565, w: 0.8, h: 0.5, d: 0.8, color: 0xff3b2a });

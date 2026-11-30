@@ -21,7 +21,7 @@ import { makeWaterMaterial, waterTime, wetUniform } from './render/materials';
 import { biomeAt, biomeSky, highwayDist, roadDistance, SEA_LEVEL, TUNNEL_X, TUNNEL_Z, WILD_ROAD_SPACING, ROAD_OFFSET, bridgeNear, riverCenter, PIER_X, PIER_Z, terrainHeight, tunnelFloorAt } from './world/terrain';
 import { signalState } from './traffic/signals';
 import { PlayerStats } from './gameplay/health';
-import { Wanted } from './gameplay/wanted';
+import { Wanted, STAR_THRESHOLDS } from './gameplay/wanted';
 import { clearSave, loadSave, writeSave } from './gameplay/save';
 import { OUTFITS, PROPERTIES, RENT_MAX_DAYS, accrueRent, buyProperty, collectRent, deposit, emptyHome, garageCapacity, parkVehicle, parseHome, propertyPos, rentPerDay, stashOf, storeWeapon, takeVehicle, takeWeapon, withdraw } from './gameplay/home';
 import { Pickups, emptyProgress, formatDistance, formatDuration, parseProgress, rollDrop, type Drop } from './gameplay/progress';
@@ -32,7 +32,7 @@ import { RAIL_H, RAIL_Z, STATIONS, stationX } from './world/rail';
 import { Particles } from './render/particles';
 import { Radio } from './audio/radio';
 import { Rain, Weather, overcast } from './render/weather';
-import { SHOPS, buy, MAX_OWNED, type DealerVehicle, type ShopKind, carSellValue, robberyLoot, muggingLoot } from './gameplay/shops';
+import { SERVICE_KINDS, SHOPS, buy, MAX_OWNED, type DealerVehicle, type ShopKind, carSellValue, robberyLoot, muggingLoot } from './gameplay/shops';
 import { freeParkingSpot } from './world/parking';
 import { INTERIOR_Y, ROOM, CLERK_Z, DOOR_Z, buildInterior, clampToRoom, pushOutOfBoxes, type Interior } from './world/interior';
 import { SIDE_CHAPTERS, StoryRunner, type Cmd, type Line } from './gameplay/story';
@@ -392,7 +392,7 @@ let mapReturn: GameState = 'playing';
 let deathInfo: { text: string; penalty: number } | null = null;
 const BUS_COLOR = '#7fd0ff';
 const STATION_COLORS = { police: '#2a6bff', hospital: '#ff3b3b', prison: '#9aa0a6', school: '#f2c200', military: '#6b8e3a', airport: '#7fd0ff' };
-const SHOP_COLORS: Record<ShopKind, string> = { food: '#ff9d2e', gun: '#ff5a4a', garage: '#3fd0ff', dealer: '#ff6bd5', home: '#3ddc84' };
+const SHOP_COLORS: Record<ShopKind, string> = { food: '#ff9d2e', gun: '#ff5a4a', garage: '#3fd0ff', dealer: '#ff6bd5', home: '#3ddc84', hospital: '#ff3b3b', prison: '#9aa0a6', military: '#6b8e3a', airport: '#7fd0ff' };
 addEventListener('mousedown', () => (dragging = true));
 addEventListener('mouseup', () => (dragging = false));
 addEventListener('mousemove', (e) => {
@@ -748,7 +748,7 @@ function setOutfit(i: number) {
 }
 
 function enterShop(kind: ShopKind, dx: number, dz: number, prop?: string) {
-  if (wanted.stars > 0) { banner('TÜR VERSCHLOSSEN'); return; }
+  if (wanted.stars > 0 && kind !== 'prison' && kind !== 'military') { banner('TÜR VERSCHLOSSEN'); return; } // Gefängnis (Kaution) und Kommando (Sperrgebiet, Wachen) bleiben bei Fahndung offen
   let data = interiors.get(kind);
   if (!data) { data = buildInterior(kind); interiors.set(kind, data); }
   data.group.position.set(dx, INTERIOR_Y, dz);
@@ -852,7 +852,7 @@ function interiorHints() {
   const nearDoor = lz > DOOR_Z - 1.4;
   const key = `${Math.round(interior.cx)},${Math.round(interior.cz)}`;
   const lastRob = robbedShops.get(key), emptyTill = lastRob !== undefined && progress.playSeconds - lastRob < ROBBERY_COOLDOWN;
-  const armedAim = keys.has('KeyG') && interior.kind !== 'home';
+  const armedAim = keys.has('KeyG') && interior.kind !== 'home' && !SERVICE_KINDS.includes(interior.kind);
   hintEl.textContent = nearClerk
     ? (armedAim ? (emptyTill ? 'Die Kasse ist leer' : 'H: Kasse ausrauben') : emptyTill ? 'Der Verkäufer bedient dich nicht mehr' : interior.kind === 'home' ? 'E: Lager, Garage, Kleiderschrank, Bett' : 'E: Mit Verkäufer sprechen')
     : nearDoor ? 'E: Laden verlassen' : '';
@@ -938,6 +938,21 @@ addEventListener('keydown', (e) => {
         if (!interior) return false;
         const spot = freeParkingSpot(interior.cx, interior.cz, (x, z) => !vehicles.some((o) => Math.hypot(o.x - x, o.z - z) < 5.5));
         return !!spot && !!addOwned(key, spot.x, spot.z, spot.heading);
+      },
+      lowerWanted: (n) => {
+        if (wanted.stars <= 0) return false;
+        const left = n === 'all' ? 0 : Math.max(0, wanted.stars - n);
+        wanted.heat = left > 0 ? STAR_THRESHOLDS[left - 1] : 0;
+        if (left === 0) police.clear();
+        return true;
+      },
+      travel: (dest) => {
+        const spots = { city: { x: 12, z: 62 }, beach: { x: PIER_X - 30, z: PIER_Z - 30 }, north: { x: TUNNEL_X + 8, z: TUNNEL_Z + 150 } } as const;
+        const d = spots[dest];
+        leaveShop();
+        player.position.set(d.x, groundHeight(d.x, d.z) + 0.1, d.z);
+        city.update(d.x, d.z, 20);
+        vy = 0;
       },
       recolor: () => { if (!lastDriven) return false; lastDriven.recolor([0xc9302c, 0x2f6fb5, 0x2f8f4f, 0xe0b020, 0x6a3fa0, 0x202020, 0xe8e8e8][Math.floor(Math.random() * 7)]); return true; },
     });

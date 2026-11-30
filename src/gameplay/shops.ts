@@ -1,7 +1,9 @@
 import type { PlayerStats } from './health';
 import type { Loadout } from '../combat/weapons';
 
-export type ShopKind = 'food' | 'gun' | 'garage' | 'dealer' | 'home';
+export type ShopKind = 'food' | 'gun' | 'garage' | 'dealer' | 'home' | 'hospital' | 'prison' | 'military' | 'airport';
+/** Einrichtungen (Krankenhaus, Gefängnis, Kommando, Terminal): nicht ausraubbar, Dienstleistungen statt Waren. */
+export const SERVICE_KINDS: ShopKind[] = ['hospital', 'prison', 'military', 'airport'];
 
 /** Fahrzeuge im Autohaus, gleiche Reihenfolge wie die Artikel (Schlüssel in VEHICLE_SPECS). */
 export const DEALER_STOCK = ['bike', 'taxi', 'sedan', 'sport', 'scooter', 'hatch', 'suv', 'pickup', 'muscle'] as const;
@@ -35,6 +37,38 @@ export const SHOPS: Record<ShopKind, ShopDef> = {
     items: [{ label: 'Reparatur deines letzten Wagens', price: 150 }, { label: 'Neulackierung deines letzten Wagens', price: 50 }],
   },
   home: { name: 'Zuhause', clerk: 'Tresor', items: [] },
+  hospital: {
+    name: 'Krankenhaus', clerk: 'Ärztin',
+    items: [
+      { label: 'Erste Hilfe: +100 Gesundheit', price: 40 },
+      { label: 'Volle Behandlung: Gesundheit auffüllen', price: 90 },
+      { label: 'Schutzweste: volle Panzerung', price: 250 },
+    ],
+  },
+  prison: {
+    name: 'Gefängnis', clerk: 'Wärter',
+    items: [
+      { label: 'Anwalt: Fahndung um 2 Sterne senken', price: 400 },
+      { label: 'Kaution: Fahndung beenden', price: 900 },
+    ],
+  },
+  military: {
+    name: 'Kommando', clerk: 'Quartiermeister',
+    items: [
+      { label: 'Kampfweste: volle Panzerung', price: 300 },
+      { label: 'Sturmgewehr (Armeebestand)', price: 2000 },
+      { label: '5 Granaten', price: 220 },
+      { label: 'Munition für alle Waffen', price: 100 },
+    ],
+  },
+  airport: {
+    name: 'Flughafen-Terminal', clerk: 'Schalter',
+    items: [
+      { label: 'Flug in die Stadtmitte', price: 30 },
+      { label: 'Flug zum Strand (Steg)', price: 60 },
+      { label: 'Flug in den Norden (Tunnel)', price: 60 },
+    ],
+  },
   dealer: {
     name: 'Autohaus', clerk: 'Verkäufer',
     items: [
@@ -60,6 +94,10 @@ export interface ShopCtx {
   deliver?(vehicle: DealerVehicle): boolean;
   /** Waffen und Munition des Spielers. */
   loadout?: Loadout;
+  /** Fahndung um n Sterne senken ('all' = beenden); false, wenn keine Fahndung läuft. */
+  lowerWanted?(stars: number | 'all'): boolean;
+  /** Schnellreise vom Flughafen. */
+  travel?(dest: 'city' | 'beach' | 'north'): void;
 }
 
 export interface BuyResult { ok: boolean; msg: string }
@@ -77,6 +115,50 @@ export function buy(kind: ShopKind, index: number, ctx: ShopCtx): BuyResult {
     if (!ctx.deliver(DEALER_STOCK[index])) return { ok: false, msg: `Dein Parkplatz ist voll (höchstens ${MAX_OWNED} Fahrzeuge).` };
     pay();
     return { ok: true, msg: 'Verkauft! Der Wagen steht vor der Tür.' };
+  }
+
+  if (kind === 'hospital') {
+    if (index === 2) {
+      if (stats.armor >= 100) return { ok: false, msg: 'Deine Weste ist noch intakt.' };
+      pay(); stats.addArmor(100);
+      return { ok: true, msg: 'Weste angelegt.' };
+    }
+    if (stats.health >= stats.maxHealth) return { ok: false, msg: 'Dir fehlt nichts.' };
+    pay(); stats.heal(index === 0 ? 100 : 300);
+    return { ok: true, msg: index === 0 ? 'Notdürftig versorgt.' : 'Wieder wie neu.' };
+  }
+  if (kind === 'prison') {
+    if (!ctx.lowerWanted || !ctx.lowerWanted(index === 0 ? 2 : 'all')) return { ok: false, msg: 'Gegen dich liegt nichts vor.' };
+    pay();
+    return { ok: true, msg: index === 0 ? 'Der Anwalt hat zwei Anzeigen vom Tisch.' : 'Kaution bezahlt. Die Fahndung ist beendet.' };
+  }
+  if (kind === 'military') {
+    const lo = ctx.loadout;
+    if (index === 0) {
+      if (stats.armor >= 100) return { ok: false, msg: 'Deine Weste ist noch intakt.' };
+      pay(); stats.addArmor(100);
+      return { ok: true, msg: 'Kampfweste angelegt.' };
+    }
+    if (!lo) return { ok: false, msg: 'Das Waffenlager ist zu.' };
+    if (index === 1) {
+      if (lo.owned.has('rifle')) return { ok: false, msg: 'Das Sturmgewehr hast du schon.' };
+      pay(); lo.give('rifle'); lo.select('rifle');
+      return { ok: true, msg: 'Sturmgewehr ausgegeben.' };
+    }
+    if (index === 2) {
+      if (lo.total('grenade') >= 15) return { ok: false, msg: 'Mehr Granaten kannst du nicht tragen.' };
+      pay(); lo.give('grenade', 5);
+      return { ok: true, msg: 'Granaten ausgegeben.' };
+    }
+    if (!lo.addAmmoAll()) return { ok: false, msg: 'Deine Taschen sind voll.' };
+    pay();
+    return { ok: true, msg: 'Munition aufgefüllt.' };
+  }
+  if (kind === 'airport') {
+    if (!ctx.travel) return { ok: false, msg: 'Kein Flug verfügbar.' };
+    pay();
+    ctx.travel((['city', 'beach', 'north'] as const)[index]);
+    return { ok: true, msg: 'Guten Flug!' };
   }
 
   if (kind === 'food') {
@@ -149,7 +231,7 @@ export function carSellValue(spec: { maxSpeed: number; accel: number; kind?: str
 
 /** Beute eines Ladenüberfalls je Geschäftsart (Spanne), `r` in 0..1. */
 export function robberyLoot(kind: ShopKind, r: number): number {
-  const range: Record<ShopKind, [number, number]> = { food: [120, 380], gun: [300, 800], garage: [200, 550], dealer: [500, 1500], home: [0, 0] };
+  const range: Record<ShopKind, [number, number]> = { food: [120, 380], gun: [300, 800], garage: [200, 550], dealer: [500, 1500], home: [0, 0], hospital: [0, 0], prison: [0, 0], military: [0, 0], airport: [0, 0] };
   const [a, b] = range[kind];
   return Math.round((a + (b - a) * r) / 10) * 10;
 }

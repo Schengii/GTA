@@ -81,6 +81,8 @@ export function addMilitaryBase(data: ChunkData, cx: number, cz: number) {
   T(hqx, y + 6.5 - 0.4, hqz, 15.4, 0.5, 12.4, 0x55584f);
   P(hqx + 11, y, hqz + 8, 0.2, 11, 0.2, 0xcfd2d6); P(hqx + 11.9, y + 9.6, hqz + 8, 1.6, 1.0, 0.05, 0x3a5a2a); // Mast, Flagge
   data.labels.push({ x: hqx - 7.56, y: y + 4.6, z: hqz, ry: -Math.PI / 2, w: 5.5, h: 0.9, text: 'KOMMANDO', style: 'poster' });
+  T(hqx - 7.6, y, hqz, 0.3, 3.2, 3, 0x3a3d36); T(hqx - 7.7, y + 3.2, hqz, 0.5, 0.35, 4.2, 0x6b8e3a); // Eingang
+  data.shops.push({ x: hqx - 8.8, z: hqz, nx: -1, nz: 0, kind: 'military' });
   // Landeplatz
   P(BASE.x1 - 22, y + 0.06, BASE.z0 + 24, 20, 0.08, 20, 0x5c5f58); P(BASE.x1 - 22, y + 0.14, BASE.z0 + 24, 12, 0.02, 12, 0xe6e0c8);
   data.labels.push({ x: BASE.x1 - 22, y: y + 0.2, z: BASE.z0 + 24, ry: 0, w: 5, h: 5, text: 'H', style: 'parking' });

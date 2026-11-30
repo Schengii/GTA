@@ -135,6 +135,8 @@ export function addHospital(data: ChunkData, cx: number, cz: number, rnd: () => 
   T(c, cx, H + 22.25, cz - 8, 0.7, 10, 0.7, 0xd0202a);
   data.glows.push({ x: cx, y: H + 33, z: cz - 8, w: 1.6, h: 0.6, d: 1.6, color: 0xff3b3b });
   P(c, cx, H, cz + 18, 20, 0.04, 6, 0xc9ccd0); // Zufahrt
+  T(c, cx + 8, H, cz + 14.25, 3.2, 3.4, 0.3, 0x3a4a56); T(c, cx + 8, H + 3.4, cz + 14.25, 4.4, 0.35, 0.5, 0xd0202a); // Eingang
+  data.shops.push({ x: cx + 8, z: cz + 15.2, nx: 0, nz: 1, kind: 'hospital' });
   mark(c, cx, cz, true, 'hospital');
 }
 
@@ -159,6 +161,8 @@ export function addPrison(data: ChunkData, cx: number, cz: number, block: number
   for (let k = 0; k < 5; k++) P(c, cx - 8 + k * 4, H, cz + 9, 0.05, 2.5, 5, 0x333333); // Gitter
   label(c, cx, H + 5.2, cz + half + 0.56, 0, 9, 'GEFÄNGNIS');
   label(c, cx, H + 5.2, cz + half - 0.56, Math.PI, 9, 'GEFÄNGNIS');
+  T(c, cx, H, cz + 4.15, 3, 3.2, 0.3, 0x2a2c30); T(c, cx, H + 3.2, cz + 4.15, 4.2, 0.35, 0.5, 0xe0a21f); // Eingang zum Zellenblock
+  data.shops.push({ x: cx, z: cz + 5.2, nx: 0, nz: 1, kind: 'prison' });
   mark(c, cx, cz, true, 'prison');
 }
 
