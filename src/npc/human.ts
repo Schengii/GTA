@@ -8,6 +8,8 @@ const mat = (c: number) => {
   return m;
 };
 
+const farMat = new THREE.MeshLambertMaterial({ vertexColors: true });
+
 export interface Human {
   /** Äußere Gruppe: Position und Blickrichtung (rotation.y). */
   group: THREE.Group;
@@ -23,6 +25,8 @@ export interface Human {
   setAim(on: boolean): void;
   /** Gegenstand in die rechte Hand nehmen (lange Achse entlang -y, Spitze zeigt beim Zielen nach vorn); null = leer. */
   hold(obj: THREE.Object3D | null): void;
+  /** Ferne Darstellung: ein verschmolzenes Mesh statt sechs Körperteile (ein Zeichenaufruf). Animation läuft unsichtbar weiter, gehaltene Gegenstände bleiben sichtbar. */
+  setFar(far: boolean): void;
 }
 
 /** Frisur: 0 kahl, 1 kurz, 2 lang, 3 Mütze. */
@@ -163,6 +167,43 @@ export function createHuman(opts: HumanOpts): Human {
   const armL = mkLimb(-0.38, 1.25, 0.14, 0.58, 0.16, opts.shirt, armMat);
   const armR = mkLimb(0.38, 1.25, 0.14, 0.58, 0.16, opts.shirt, armMat);
 
+  const bodyParts: THREE.Mesh[] = [];
+  inner.traverse((o) => { if ((o as THREE.Mesh).isMesh) bodyParts.push(o as THREE.Mesh); });
+  let farMesh: THREE.Mesh | null = null;
+  let isFar = false;
+  /** Ruhepose aller Körperteile in eine Geometrie mit Vertexfarben backen (Kopf: Haut, oben Haarfarbe). */
+  const buildFar = () => {
+    const colors = [opts.shirt, opts.skin, opts.pants, opts.pants, opts.shirt, opts.shirt];
+    const pos: number[] = [], nor: number[] = [], col: number[] = [], idx: number[] = [];
+    const c = new THREE.Color();
+    inner.updateMatrixWorld(true);
+    const invInner = inner.matrixWorld.clone().invert();
+    const nm = new THREE.Matrix3();
+    bodyParts.forEach((m, k) => {
+      const mat4 = invInner.clone().multiply(m.matrixWorld);
+      nm.getNormalMatrix(mat4);
+      const g = boxGeo, p = g.getAttribute('position'), n = g.getAttribute('normal'), base = pos.length / 3;
+      const v = new THREE.Vector3();
+      for (let i = 0; i < p.count; i++) {
+        v.fromBufferAttribute(p, i).applyMatrix4(mat4); pos.push(v.x, v.y, v.z);
+        v.fromBufferAttribute(n, i).applyMatrix3(nm).normalize(); nor.push(v.x, v.y, v.z);
+        const hairTop = k === 1 && (opts.hairStyle ?? 1) > 0 && p.getY(i) > 0.1;
+        c.set(hairTop ? (opts.hair ?? 0x2a1c12) : colors[k] ?? opts.shirt);
+        col.push(c.r, c.g, c.b);
+      }
+      for (let i = 0; i < g.index!.count; i++) idx.push(base + g.index!.getX(i));
+    });
+    const geo = new THREE.BufferGeometry();
+    geo.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
+    geo.setAttribute('normal', new THREE.Float32BufferAttribute(nor, 3));
+    geo.setAttribute('color', new THREE.Float32BufferAttribute(col, 3));
+    geo.setIndex(idx);
+    const mesh = new THREE.Mesh(geo, farMat);
+    mesh.castShadow = true;
+    inner.add(mesh);
+    return mesh;
+  };
+
   const hand = new THREE.Group();
   hand.position.set(0, -0.58, 0.02);
   armR.add(hand);
@@ -188,6 +229,13 @@ export function createHuman(opts: HumanOpts): Human {
     },
     crouch(k: number) { crouchK = Math.max(0, Math.min(1, k)); },
     setAim(on: boolean) { aim = on; },
+    setFar(far: boolean) {
+      if (far === isFar) return;
+      isFar = far;
+      if (far && !farMesh) farMesh = buildFar();
+      for (const m of bodyParts) m.visible = !far;
+      if (farMesh) farMesh.visible = far;
+    },
     hold(obj: THREE.Object3D | null) {
       hand.clear();
       if (obj) hand.add(obj);

@@ -44,6 +44,9 @@ export interface Ped {
 
 const rand = (a: number, b: number) => a + Math.random() * (b - a);
 
+/** Ab diesem Abstand zeichnet ein Fußgänger nur ein verschmolzenes Mesh. */
+const FAR_DIST = 40;
+
 export class PedestrianManager {
   readonly peds: Ped[] = [];
   /** Wird aufgerufen, wenn ein Fahrzeug einen Fußgänger erfasst (Hook für Wanted-System). */
@@ -166,7 +169,9 @@ export class PedestrianManager {
   update(dt: number, px: number, pz: number, vehicles: Vehicle[], time = Infinity, world: ChunkManager | null = null) {
     for (let i = this.peds.length - 1; i >= 0; i--) {
       const p = this.peds[i];
-      if (Math.hypot(p.x - px, p.z - pz) > 160 || !isCityChunk(Math.floor(p.x / CHUNK_SIZE), Math.floor(p.z / CHUNK_SIZE))) { this.remove(i); continue; }
+      const pd = Math.hypot(p.x - px, p.z - pz);
+      p.human.setFar(pd > FAR_DIST);
+      if (pd > 160 || !isCityChunk(Math.floor(p.x / CHUNK_SIZE), Math.floor(p.z / CHUNK_SIZE))) { this.remove(i); continue; }
 
       if (p.state === 'down') {
         p.downT += dt;
