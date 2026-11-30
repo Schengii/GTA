@@ -1,6 +1,6 @@
 import * as THREE from 'three';
 import { CHUNK_SIZE } from '../world/city';
-import { ROAD_OFFSET, SEA_LEVEL, WILD_ROAD_SPACING, isCityChunk, terrainHeight } from '../world/terrain';
+import { HW_LEN, HW_Z, highwayDist, ROAD_OFFSET, SEA_LEVEL, WILD_ROAD_SPACING, isCityChunk, terrainHeight } from '../world/terrain';
 import { VEHICLE_SPECS, Vehicle, type VehicleSpec } from '../vehicles/vehicle';
 import { LANE, laneOffset, type Pt } from './trafficAI';
 
@@ -12,7 +12,7 @@ const clamp = (v: number, a: number, b: number) => Math.max(a, Math.min(b, v));
 const angleDelta = (from: number, to: number) => Math.atan2(Math.sin(to - from), Math.cos(to - from));
 const snap = (v: number) => ROAD_OFFSET + Math.round((v - ROAD_OFFSET) / WILD_ROAD_SPACING) * WILD_ROAD_SPACING;
 
-interface Driver { vehicle: Vehicle; alongZ: boolean; sign: 1 | -1; cruise: number; line: number }
+interface Driver { vehicle: Vehicle; alongZ: boolean; sign: 1 | -1; cruise: number; line: number; /** Abstand der Spurmitte von der Straßenmitte */ lane: number }
 
 /**
  * Verkehr auf den Landstraßen außerhalb der Stadt: Autos fahren geradeaus auf ihrer Spur (Rechtsverkehr),
@@ -43,7 +43,27 @@ export class CountryTraffic {
     this.drivers.splice(this.drivers.indexOf(d), 1);
   }
 
+  /** Autobahn: je Richtung zwei Spuren (innen schneller), Verkehr nur in der Nähe des Spielers. */
+  private spawnHighway(px: number) {
+    const sign: 1 | -1 = Math.random() < 0.5 ? 1 : -1, inner = Math.random() < 0.45, lane = inner ? 2.75 : 6.25;
+    const x = px + (Math.random() - 0.5) * 2 * 260, z = HW_Z + sign * lane;
+    if (Math.abs(x) > HW_LEN - 50 || isCityChunk(Math.floor(x / CHUNK_SIZE), Math.floor(z / CHUNK_SIZE))) return false;
+    if (Math.abs(x - px) < 90 || this.vehicles.some((w) => Math.hypot(w.x - x, w.z - z) < 30)) return false;
+    const base = SPECS[Math.floor(Math.random() * SPECS.length)];
+    const spec: VehicleSpec = base.fixedColor ? base : { ...base, color: COLORS[Math.floor(Math.random() * COLORS.length)] };
+    const v = new Vehicle(spec, x, z, Math.atan2(sign, 0));
+    v.aiControlled = true;
+    v.disposable = true;
+    const cruise = inner ? 27 + Math.random() * 9 : 19 + Math.random() * 7;
+    v.vx = sign * cruise * 0.8; v.vz = 0;
+    this.scene.add(v.group);
+    this.vehicles.push(v);
+    this.drivers.push({ vehicle: v, alongZ: false, sign, cruise, line: HW_Z, lane });
+    return true;
+  }
+
   private spawn(px: number, pz: number) {
+    if (highwayDist(px, pz) < 400 && Math.random() < 0.7 && this.spawnHighway(px)) return;
     for (let tries = 0; tries < 8; tries++) {
       const ang = Math.random() * Math.PI * 2, dist = 110 + Math.random() * 110;
       const gx = px + Math.cos(ang) * dist, gz = pz + Math.sin(ang) * dist;
@@ -64,7 +84,7 @@ export class CountryTraffic {
       v.vx = d.dx * cruise * 0.8; v.vz = d.dz * cruise * 0.8;
       this.scene.add(v.group);
       this.vehicles.push(v);
-      this.drivers.push({ vehicle: v, alongZ, sign, cruise, line: alongZ ? snap(gx) : snap(gz) });
+      this.drivers.push({ vehicle: v, alongZ, sign, cruise, line: alongZ ? snap(gx) : snap(gz), lane: LANE });
       return;
     }
   }
@@ -73,7 +93,7 @@ export class CountryTraffic {
     const v = d.vehicle, fs = v.forwardSpeed;
     const dir = d.alongZ ? { dx: 0, dz: d.sign } : { dx: d.sign, dz: 0 };
     // Ziel: Spurmitte, 18 m voraus
-    const laneC = d.line + (d.alongZ ? -dir.dz * LANE : dir.dx * LANE) * 1; // Rechtsverkehr, wie laneOffset
+    const laneC = d.line + (d.alongZ ? -dir.dz * d.lane : dir.dx * d.lane); // Rechtsverkehr, wie laneOffset
     const look = 18;
     const tx = d.alongZ ? laneC : v.x + dir.dx * look, tz = d.alongZ ? v.z + dir.dz * look : laneC;
     const steer = clamp(angleDelta(v.heading, Math.atan2(tx - v.x, tz - v.z)) * 2.2, -1, 1);
@@ -107,7 +127,7 @@ export class CountryTraffic {
     }
     this.spawnTimer -= dt;
     const wild = !isCityChunk(Math.floor(px / CHUNK_SIZE), Math.floor(pz / CHUNK_SIZE));
-    if (wild && this.spawnTimer <= 0 && this.drivers.length < this.target) {
+    if (wild && this.spawnTimer <= 0 && this.drivers.length < this.target + (highwayDist(px, pz) < 400 ? 8 : 0)) {
       this.spawn(px, pz);
       this.spawnTimer = 1.5;
     }

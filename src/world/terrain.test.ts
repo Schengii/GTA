@@ -115,3 +115,14 @@ describe('Pier', () => {
     expect(Math.abs(T.terrainHeight(T.PIER_X, T.PIER_Z - T.PIER_LAND) - T.PIER_DECK)).toBeLessThan(1);
   });
 });
+
+describe('Autobahn', () => {
+  it('Fahrbahn ist quer eben und längs flach genug, Gelände fügt sich an', async () => {
+    const { HW_Z, HW_HALF, highwayHeight } = await import('./terrain');
+    for (const x of [-4000, -2500, 1800, 2600, 4200]) {
+      const h = highwayHeight(x);
+      for (const dz of [-HW_HALF, -5, 0, 5, HW_HALF]) expect(Math.abs(terrainHeight(x, HW_Z + dz) - h)).toBeLessThan(0.01);
+      expect(Math.abs(highwayHeight(x + 10) - h) / 10).toBeLessThan(0.12);
+    }
+  });
+});

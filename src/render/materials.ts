@@ -172,6 +172,17 @@ export function patchTerrainMaterial(mat: THREE.MeshLambertMaterial) {
       diffuseColor.rgb = mix(diffuseColor.rgb, road, onRoad);
     }
     {
+      // Autobahn A1 (Mitte z = 241): Betonmittelstreifen, zwei Spuren je Richtung, Randlinien, Standstreifen
+      float hd = abs(vWPos.z - 241.0);
+      float onHw = (1.0 - smoothstep(10.7, 11.1, hd)) * step(abs(vWPos.x), 6000.0) * step(-0.7, vWPos.y) * vRoad;
+      vec3 hw = vec3(0.19, 0.195, 0.21) * (hd > 8.6 ? 1.12 : 1.0);
+      hw = mix(hw, vec3(0.52, 0.53, 0.54), 1.0 - smoothstep(0.85, 1.05, hd));
+      float dashL = (1.0 - smoothstep(0.08, 0.17, abs(hd - 4.7))) * step(0.5, fract(vWPos.x / 14.0));
+      float edgeL = 1.0 - smoothstep(0.1, 0.19, abs(hd - 8.5));
+      hw = mix(hw, vec3(0.92), max(dashL, edgeL) * 0.9);
+      diffuseColor.rgb = mix(diffuseColor.rgb, hw, onHw);
+    }
+    {
       // Küstenschaum: bewegte weiße Linie an der Wasserlinie (SEA_LEVEL = -1.5)
       float fh = vWPos.y + 1.5;
       float wob = sin(vWPos.x * 0.35 + uTime * 0.8) * 0.5 + sin(vWPos.z * 0.28 - uTime * 0.6) * 0.5;

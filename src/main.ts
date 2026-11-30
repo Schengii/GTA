@@ -18,7 +18,7 @@ import { Wildlife } from './world/wildlife';
 import { ParkedCars } from './vehicles/parkedCars';
 import { BusPassengers } from './traffic/busPassengers';
 import { makeWaterMaterial, waterTime, wetUniform } from './render/materials';
-import { biomeAt, biomeSky, roadDistance, SEA_LEVEL, TUNNEL_X, TUNNEL_Z, WILD_ROAD_SPACING, ROAD_OFFSET, bridgeNear, riverCenter, PIER_X, PIER_Z, terrainHeight, tunnelFloorAt } from './world/terrain';
+import { biomeAt, biomeSky, highwayDist, roadDistance, SEA_LEVEL, TUNNEL_X, TUNNEL_Z, WILD_ROAD_SPACING, ROAD_OFFSET, bridgeNear, riverCenter, PIER_X, PIER_Z, terrainHeight, tunnelFloorAt } from './world/terrain';
 import { signalState } from './traffic/signals';
 import { PlayerStats } from './gameplay/health';
 import { Wanted } from './gameplay/wanted';
@@ -1586,7 +1586,7 @@ function applyAtmosphere() {
     const ppx = driving ? driving.x : player.position.x, ppz = driving ? driving.z : player.position.z;
     const wildName: Record<string, string> = { desert: 'Wüste', hills: 'Hügelland', beach: 'Strand', sea: 'Meer' };
     const biome = biomeAt(ppx, ppz), wild = biome !== 'city';
-    const street = wild ? (roadDistance(ppx, ppz) < 8 ? 'Landstraße' : wildName[biome]) : streetAt(ppx, ppz), district = wild ? wildName[biome] : districtAt(ppx, ppz), key = `${street}|${district}`;
+    const street = wild ? (highwayDist(ppx, ppz) < 12 ? 'Autobahn A1' : roadDistance(ppx, ppz) < 8 ? 'Landstraße' : wildName[biome]) : streetAt(ppx, ppz), district = wild ? wildName[biome] : districtAt(ppx, ppz), key = `${street}|${district}`;
     if (interior) { placeEl.style.opacity = '0'; placeKey = ''; placeHide = 0; }
     else if (key !== placeKey) {
       placeKey = key;

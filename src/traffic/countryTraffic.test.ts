@@ -12,7 +12,7 @@ describe('CountryTraffic', () => {
     for (let i = 0; i < 20; i++) ct.update(0.5, 0, 0, null, []);
     expect(ct.count).toBe(0);
     // Wüste im Osten, mitten auf einer Landstraße
-    const px = 2400, pz = ROAD_OFFSET + WILD_ROAD_SPACING;
+    const px = 2400, pz = ROAD_OFFSET + 2 * WILD_ROAD_SPACING; // weit genug von der Autobahn
     for (let i = 0; i < 60; i++) ct.update(0.5, px, pz, null, []);
     expect(ct.count).toBeGreaterThan(0);
     const start = vehicles.map((v) => ({ v, x: v.x, z: v.z }));

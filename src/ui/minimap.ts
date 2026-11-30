@@ -2,7 +2,7 @@ import { RAIL_I0, RAIL_I1, RAIL_Z } from '../world/rail';
 import { CELL, ROAD } from '../world/city';
 import { ROAD_CENTER } from '../traffic/trafficAI';
 import { streetName } from '../world/names';
-import { SEA_LEVEL, isCityChunk, mapColorAt, roadDistance, terrainHeight } from '../world/terrain';
+import { SEA_LEVEL, highwayDist, isCityChunk, mapColorAt, roadDistance, terrainHeight } from '../world/terrain';
 import { CHUNK_SIZE } from '../world/dims';
 import { segment, ROAD_WIDTH, type SegType } from '../world/network';
 
@@ -52,7 +52,8 @@ export function drawTerrainTiles(ctx: CanvasRenderingContext2D, x0: number, x1: 
     let c = tileCache.get(key);
     if (c === undefined) {
       const road = roadDistance(x, z) < cell * 0.5 && terrainHeight(x, z) > SEA_LEVEL;
-      c = road ? '#6b6e73' : mapColorAt(x, z);
+      const hw = highwayDist(x, z) < Math.max(11, cell * 0.5) && terrainHeight(x, z) > SEA_LEVEL;
+      c = hw ? '#d9a441' : road ? '#6b6e73' : mapColorAt(x, z);
       tileCache.set(key, c);
     }
     ctx.fillStyle = c;

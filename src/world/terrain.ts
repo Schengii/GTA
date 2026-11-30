@@ -152,7 +152,7 @@ export function tunnelFloorAt(x: number, z: number): number | null {
 }
 
 /** Geländehöhe (0 in der Stadt). Landstraßen sind eingeebnet, damit sie befahrbar bleiben; Fluss, Auffahrten und Bergrücken eingerechnet. */
-export function terrainHeight(x: number, z: number): number {
+function baseTerrainHeight(x: number, z: number): number {
   const dist = distToCity(x, z);
   if (dist === 0) return 0;
   const w = biomeWeights(x, z);
@@ -187,6 +187,45 @@ export function terrainHeight(x: number, z: number): number {
     }
   }
   return h;
+}
+
+// ---- Autobahn ----
+/** Ost-West-Autobahn A1: setzt die Hauptstraße j = 3 der Stadt in die Wildnis fort (mittig zwischen zwei Landstraßen). */
+export const HW_Z = ROAD_OFFSET + WILD_ROAD_SPACING / 2;
+/** Halbe Breite der Fahrbahn samt Standstreifen. */
+export const HW_HALF = 11;
+/** Länge in jede Richtung ab dem Ursprung. */
+export const HW_LEN = 6000;
+/** Abstand zur Autobahnmitte, 1e9 jenseits ihrer Enden. */
+export function highwayDist(x: number, z: number): number {
+  return Math.abs(x) > HW_LEN ? 1e9 : Math.abs(z - HW_Z);
+}
+const hwNodes = new Map<number, number>();
+/** Fahrbahnhöhe an der Stelle x: geglättetes Gelände entlang der Achse (Mittel über ±120 m), nicht unter dem Wasser. */
+export function highwayHeight(x: number): number {
+  const n = (k: number) => {
+    let v = hwNodes.get(k);
+    if (v === undefined) {
+      let sum = 0;
+      for (let q = -3; q <= 3; q++) sum += baseTerrainHeight(k * 8 + q * 40, HW_Z);
+      v = Math.max(SEA_LEVEL + 1.6, sum / 7);
+      if (hwNodes.size > 20000) hwNodes.clear();
+      hwNodes.set(k, v);
+    }
+    return v;
+  };
+  const f = x / 8, k = Math.floor(f);
+  return lerp(n(k), n(k + 1), f - k);
+}
+
+export function terrainHeight(x: number, z: number): number {
+  const h = baseTerrainHeight(x, z);
+  const hd = highwayDist(x, z);
+  if (hd >= 60) return h;
+  const f = 1 - smooth(HW_HALF + 3, 55, hd);
+  const e = (1 - smooth(HW_LEN - 60, HW_LEN, Math.abs(x))) * smooth(0, 220, distToCity(x, z)); // am Stadtrand und an den Enden geht die Fahrbahn ins Gelände über
+  if (f * e <= 0) return h;
+  return lerp(h, highwayHeight(x), f * e);
 }
 
 /**
