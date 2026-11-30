@@ -304,6 +304,7 @@ export class PoliceManager {
     g.rotation.y = ang;
     g.position.set(o.x, groundHeight(o.x, o.z), o.z);
     if (world) { world.resolveCollisions(g.position, 0.45); o.x = g.position.x; o.z = g.position.z; }
+    o.human.setFar(dist > 40);
     o.human.animate(speed, dt);
     return trespass && dist < 160;
   }
@@ -415,6 +416,7 @@ export class PoliceManager {
       } else g.rotation.y = Math.atan2(dx, dz);
       g.position.set(o.x, groundHeight(o.x, o.z), o.z);
       if (world) { world.resolveCollisions(g.position, 0.45); o.x = g.position.x; o.z = g.position.z; }
+      o.human.setFar(dist > 40);
       o.human.animate(speed, dt);
       o.shootCd -= dt;
       // Nahkampf: Schlag mit der Faust, wenn der Spieler in Reichweite ist (auch bewaffnete Polizisten schlagen aus der Nähe)
