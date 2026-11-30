@@ -70,6 +70,8 @@ export interface MenuHandlers {
   onStats(): void;
   onTravel(): void;
   onTravelTo(i: number): void;
+  onSettings(): void;
+  onSetting(key: string, dir: number): void;
 }
 
 const esc = (s: string) => s.replace(/[&<>]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;' }[c] as string));
@@ -89,6 +91,7 @@ export class Menus {
     this.el.addEventListener('click', (e) => {
       const b = (e.target as HTMLElement).closest('button[data-act]') as HTMLElement | null;
       if (b && b.dataset.act === 'travelto') { this.h.onTravelTo(Number(b.dataset.i)); return; }
+      if (b && b.dataset.act === 'set') { this.h.onSetting(b.dataset.key!, Number(b.dataset.dir)); return; }
       if (b) this.act(b.dataset.act!);
     });
   }
@@ -107,6 +110,7 @@ export class Menus {
       case 'respawn': this.h.onRespawn(); break;
       case 'stats': this.h.onStats(); break;
       case 'travel': this.h.onTravel(); break;
+      case 'settings': this.h.onSettings(); break;
       case 'statsback': { const b = this.statsBack; this.statsBack = null; b?.(); break; }
       case 'tnext': this.nextTutorialPage(); break;
       case 'tskip': this.finishTutorial(); break;
@@ -150,10 +154,21 @@ export class Menus {
       <button data-act="travel">Schnellreise</button>
       <button data-act="stats">Statistik</button>
       <button data-act="tutorial">Anleitung</button>
+      <button data-act="settings">Einstellungen</button>
       <button data-act="save">Speichern</button>
       <button data-act="main">Hauptmenü</button>
       <button data-act="new">Neues Spiel</button>
       <div class="m-hint">Esc: weiter</div>`);
+  }
+
+  /** Einstellungen (Lautstärke, Schatten); `back` führt ins Pausenmenü zurück. */
+  showSettings(rows: { key: string; label: string; value: string }[], back: () => void) {
+    this.statsBack = back;
+    this.render('m-pause', `
+      <div class="m-title small">Einstellungen</div>
+      ${rows.map((r) => `<div class="m-row"><span>${esc(r.label)}</span><button data-act="set" data-key="${r.key}" data-dir="-1">−</button><b>${esc(r.value)}</b><button data-act="set" data-key="${r.key}" data-dir="1">+</button></div>`).join('')}
+      <button class="primary" data-act="statsback">Zurück</button>
+      <div class="m-hint">Wird automatisch gespeichert</div>`);
   }
 
   /** Statistik-Übersicht; `back` führt ins vorherige Menü zurück. */

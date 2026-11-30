@@ -34,7 +34,7 @@ export function fillWild(data: ChunkData, cx: number, cz: number) {
     if (w.hills > 0.5) {
       const forest = fbm(x * 0.004, z * 0.004, 61, 2);
       if (forest > 0.48 && r1 < 0.85) tree(x, h, z, 1.3 + r2 * 1.0, r3 < 0.55 ? 0 : 1);
-      else if (r1 < 0.93) { const s = 0.8 + r2 * 2.2; P(x, h - 0.3, z, s * 1.4, s, s * 1.1, r3 < 0.5 ? 0xa09c92 : 0x8d8a82); data.colliders.push({ x, z, r: s * 0.6, h: s * 0.7, y: h }); }
+      else if (r1 < 0.93) { const s = 0.8 + r2 * 2.2; P(x, h - 0.3, z, s * 1.4, s, s * 1.1, r3 < 0.5 ? 0xd2ccbe : 0xc0baab); data.colliders.push({ x, z, r: s * 0.6, h: s * 0.7, y: h }); }
     } else if (w.desert > 0.5) {
       if (r1 < 0.35) { // Kaktus: Stamm und Arme
         const s = 0.9 + r2 * 0.9;

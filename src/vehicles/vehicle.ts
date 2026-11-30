@@ -74,7 +74,7 @@ function box(w: number, h: number, d: number, mat: THREE.Material, x: number, y:
 
 /** Schaden an der Karosserie aus Aufprallgeschwindigkeit (m/s); kleine Rempler sind harmlos. */
 export function impactDamage(impact: number) {
-  return impact <= 5 ? 0 : (impact - 5) * 2.2;
+  return impact <= 6 ? 0 : Math.min(45, (impact - 6) * 1.7);
 }
 
 export class Vehicle {

@@ -4,6 +4,7 @@
 <title>Mein GTA</title>
 <style>html,body{margin:0;height:100%;overflow:hidden;background:#000;font-family:sans-serif}
 #hud{position:fixed;top:12px;left:12px;color:#fff;text-shadow:0 1px 3px #000;font-size:14px;pointer-events:none}
+#help{position:fixed;top:40px;left:12px;max-width:380px;background:#000b;color:#fff;border-radius:8px;padding:12px 16px;font:14px/1.6 sans-serif;pointer-events:none;display:none}#help b{color:#ffd27a}#help.on{display:block}
 #loot{position:fixed;left:50%;bottom:90px;transform:translateX(-50%);color:#ffe27a;font:700 22px sans-serif;text-shadow:0 2px 5px #000;pointer-events:none;opacity:0;transition:opacity .4s}
 #place{position:fixed;left:50%;bottom:74px;transform:translateX(-50%);color:#fff;font:600 18px sans-serif;text-shadow:0 2px 5px #000;text-align:center;pointer-events:none;opacity:0;transition:opacity .6s}#place small{display:block;font-size:12px;opacity:.8;letter-spacing:.1em;text-transform:uppercase}
 #speed{position:fixed;right:24px;bottom:20px;color:#fff;font:700 32px sans-serif;text-shadow:0 2px 4px #000;pointer-events:none}
@@ -31,7 +32,7 @@
 #menus .m-page{font:600 14px sans-serif;color:#aab;margin-bottom:6px}
 #menus.m-tutorial .m-box{text-align:left;width:min(640px,92vw)}#menus.m-tutorial p{font:500 19px/1.5 sans-serif;margin:10px 0}#menus.m-tutorial .m-title{text-align:center}
 .frozen #banner{opacity:0 !important}
-.in-menu #hud,.in-menu #stats,.in-menu #radio,.in-menu #speed,.in-menu #mission,.in-menu #story,.frozen #mission,.frozen #story,.frozen .minimap{opacity:0 !important;visibility:hidden}.m-table{width:100%;border-collapse:collapse;margin:8px 0 14px;font:15px sans-serif}.m-table td{padding:5px 10px;border-bottom:1px solid #ffffff22}.m-table td:last-child{text-align:right;font-weight:700;color:#ffd27a}
+.in-menu #hud,.in-menu #stats,.in-menu #radio,.in-menu #speed,.in-menu #mission,.in-menu #story,.frozen #mission,.frozen #story,.frozen .minimap{opacity:0 !important;visibility:hidden}#menus .m-row{display:flex;align-items:center;gap:10px;margin:8px 0;color:#fff;font:15px sans-serif}#menus .m-row span{flex:1;text-align:left;white-space:nowrap}#menus .m-row b{min-width:64px;text-align:center;color:#ffd27a}#menus .m-row button{width:40px;flex:none;margin:0;padding:6px 0}.m-table{width:100%;border-collapse:collapse;margin:8px 0 14px;font:15px sans-serif}.m-table td{padding:5px 10px;border-bottom:1px solid #ffffff22}.m-table td:last-child{text-align:right;font-weight:700;color:#ffd27a}
 .in-menu #hint,.in-menu #loot,.in-menu #place,.in-menu #banner{opacity:0 !important}
 #bigmap{position:fixed;inset:0;z-index:40;background:#000c;flex-direction:column;align-items:center;justify-content:center;color:#fff;font-family:sans-serif}
 #bigmap canvas{border:2px solid #fffa;border-radius:10px;box-shadow:0 6px 30px #000}
@@ -44,7 +45,7 @@
 #hitmark{position:fixed;left:50%;top:50%;width:34px;height:34px;margin:-17px 0 0 -17px;pointer-events:none;opacity:0;transition:opacity .25s;transform:rotate(45deg)}#hitmark:before,#hitmark:after{content:'';position:absolute;background:#fff}#hitmark:before{left:16px;top:0;width:3px;height:34px}#hitmark:after{top:16px;left:0;height:3px;width:34px}
 #hurt{position:fixed;inset:0;pointer-events:none;opacity:0;transition:opacity .35s;background:radial-gradient(ellipse at center,#0000 45%,#c0101099 100%)}
 #banner{position:fixed;left:50%;top:38%;transform:translateX(-50%);color:#fff;font:800 56px sans-serif;text-shadow:0 3px 8px #000;pointer-events:none;opacity:0;transition:opacity .4s}</style></head>
-<body><div id="hud">WASD gehen/fahren · Shift rennen · Leertaste springen · F Auto · B Bus mitfahren (Y: Zeitraffer) · E Laden · G zielen/schießen (im Auto: G vorn, Z links, C rechts, Pistole oder MP) · 1-5 Waffe · X laden · C ducken · V Nahkampf · M Karte · Esc Pause</div>
+<body><div id="hud">H: Steuerung · M: Karte · Esc: Pause</div><div id="help"><b>Gehen:</b> WASD, Shift rennen, Leertaste springen, C ducken<br><b>Auto:</b> F ein/aus, W/S Gas/Bremse, A/D lenken, Leertaste Handbremse, Q Radio, J Taxi-Dienst<br><b>Bus:</b> B mitfahren/aussteigen, Y gedrückt: Zeitraffer<br><b>Kampf:</b> G zielen/schießen (im Auto: G vorn, Z links, C rechts), 1-5 Waffe, X laden, V Nahkampf<br><b>Sonst:</b> E Läden, M Karte, Esc Pause, H Hilfe schließen</div>
 <div id="stats"><div id="clock"></div><div id="stars"></div><div id="money"></div><div id="hpbar"><div id="hp"></div></div><div id="hpbar" style="margin-top:3px;height:7px"><div id="armor" style="height:100%;background:#4aa3ff;width:0"></div></div><div id="weapon"></div></div><div id="perf" style="display:none;position:fixed;left:12px;bottom:12px;color:#8f8;font:12px monospace;text-shadow:0 1px 2px #000;pointer-events:none"></div><div id="radio">Radio aus (Q)</div><div id="shop"></div><div id="story"></div><div id="mission"></div><div id="dialog"><div id="dialogWho"></div><div id="dialogText"></div><div id="dialogHint">Enter: weiter</div></div><div id="reticle"></div><div id="hitmark"></div><div id="hurt"></div><div id="banner"></div>
 <div id="place"></div><div id="loot"></div><div id="speed"></div><div id="hint"></div>
 <script type="module" src="/src/main.ts"></script></body>

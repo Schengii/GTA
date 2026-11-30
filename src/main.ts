@@ -1,6 +1,7 @@
 import * as THREE from 'three';
 import { ChunkManager } from './world/chunkManager';
 import { BLOCK, ROAD, groundHeight } from './world/city';
+import { DEFAULT_SETTINGS, SETTINGS_KEY, changeSetting, parseSettings, settingRows, type Settings } from './ui/settings';
 import { Vehicle, VEHICLE_SPECS, type VehicleSpec, collideVehicles, impactDamage, roadConditions } from './vehicles/vehicle';
 import { createHuman, randomLook } from './npc/human';
 import { TaxiJob } from './gameplay/taxi';
@@ -251,6 +252,17 @@ const radioEl = document.getElementById('radio')!;
 let crashCd = 0;
 const radio = new Radio();
 const sfx = new Sfx();
+/** Einstellungen aus dem Pausenmenü (Lautstärke, Schatten). */
+let settings: Settings = (() => { try { return parseSettings(localStorage.getItem(SETTINGS_KEY)); } catch { return { ...DEFAULT_SETTINGS }; } })();
+function applySettings() {
+  radio.setVolume(settings.radio); sfx.setVolume(settings.sfx);
+  sun.castShadow = settings.shadows;
+  try { localStorage.setItem(SETTINGS_KEY, JSON.stringify(settings)); } catch { /* Speicher gesperrt */ }
+}
+applySettings();
+const helpEl = document.getElementById('help')!;
+/** Taxi-Dienst: Fahrgäste gibt es nur, wenn der Spieler ihn im Taxi mit J einschaltet. */
+let taxiDuty = false;
 const particles = new Particles(scene);
 const unlockAudio = () => sfx.unlock();
 addEventListener('keydown', unlockAudio);
@@ -270,6 +282,7 @@ addEventListener('keydown', (e) => {
   if (!keys.has(e.code)) pressed.add(e.code);
   keys.add(e.code);
   if (e.code === 'Space') e.preventDefault();
+  if (e.code === 'KeyH' && !e.repeat && state === 'playing' && !interior) helpEl.classList.toggle('on'); // H: Steuerungshilfe
 });
 addEventListener('keyup', (e) => keys.delete(e.code));
 // Radio direkt im Tastendruck schalten (Browser erlauben Audio nur nach einer Nutzeraktion)
@@ -487,7 +500,9 @@ function updateDriving(dt: number, v: Vehicle) {
   const buyer = city.shopNear(v.x, v.z, 10);
   const foreign = !owned.some((o) => o.v === v) && ![...storyVehicles.values()].includes(v) && !v.wrecked;
   const canSell = !!buyer && buyer.kind === 'garage' && !!buyer.buys && foreign && v.speed < 6;
-  hintEl.textContent = v.speed < 6 ? (canSell ? `E: Auto verkaufen (+$${carSellValue(v.spec, v.hp)}) · F: aussteigen` : 'F: aussteigen') : '';
+  if (v.spec.name === 'Taxi' && pressed.has('KeyJ')) { taxiDuty = !taxiDuty; banner(taxiDuty ? 'TAXI-DIENST AN' : 'TAXI-DIENST AUS'); }
+  const taxiHint = v.spec.name === 'Taxi' ? (taxiDuty ? ' · J: Dienst beenden' : ' · J: Taxi-Dienst starten') : '';
+  hintEl.textContent = v.speed < 6 ? (canSell ? `E: Auto verkaufen (+$${carSellValue(v.spec, v.hp)}) · F: aussteigen` : 'F: aussteigen') + taxiHint : '';
   if (canSell && pressed.has('KeyE')) {
     if (wanted.stars > 0) banner('KEIN ANKAUF BEI FAHNDUNG');
     else {
@@ -1207,7 +1222,8 @@ const fireTick = new WeakMap<Vehicle, number>();
 /** Taxi-Fahrten: laufen nur im Taxi, solange keine Story-, Neben- oder Zufallsmission aktiv ist. */
 function updateTaxi(dt: number, px: number, pz: number) {
   const inTaxi = !!driving && driving.spec.name === 'Taxi' && !driving.wrecked;
-  const free = inTaxi && !interior && !questBusy && missions.phase !== 'active';
+  if (!inTaxi) taxiDuty = false;
+  const free = inTaxi && taxiDuty && !interior && !questBusy && missions.phase !== 'active';
   const ev = taxiJob.update(dt, { active: free, x: px, z: pz, speed: driving?.speed ?? 0, hp: driving?.hp ?? 100 });
   if (ev?.type === 'offer') banner('TAXI: NEUER FAHRGAST');
   else if (ev?.type === 'pickup') banner('FAHRGAST EINGESTIEGEN');
@@ -1229,11 +1245,16 @@ function updateTaxi(dt: number, px: number, pz: number) {
   missionEl.textContent = `Taxi: ${t.label} · ${d} m${taxiJob.phase === 'ride' ? ` · ${Math.ceil(taxiJob.timeLeft)} s` : ''}`;
 }
 
+let dmgClock = 0;
+const lastHitAt = new WeakMap<Vehicle, number>();
 /** Fahrzeugschäden aus Aufprällen, Rauch, Feuer und Explosionen. */
 function updateVehicleDamage(dt: number) {
+  dmgClock += dt;
   for (const v of vehicles) {
     if (v.lastImpact > 0) {
-      const dmg = impactDamage(v.lastImpact) * (v.spec.fragile ?? 1);
+      const cool = dmgClock - (lastHitAt.get(v) ?? -9) < 0.5; // Schleifen an der Wand zählt nicht Bild für Bild
+      const dmg = cool ? 0 : impactDamage(v.lastImpact) * (v.spec.fragile ?? 1);
+      if (dmg > 0) lastHitAt.set(v, dmgClock);
       // Motorradfahrer spüren harte Stürze am eigenen Körper
       if (v === driving && v.spec.kind === 'bike' && v.lastImpact > 10) stats.damage(Math.min(30, (v.lastImpact - 10) * 1.2), 1.0);
       v.lastImpact = 0; // verbraucht, sonst würden stehende Wracks jedes Bild erneut Schaden nehmen
@@ -1556,6 +1577,8 @@ function TRAVEL_SPOTS() {
   ];
 }
 
+function showSettingsMenu() { menus.showSettings(settingRows(settings), () => menus.showPause()); }
+
 const menus = new Menus({
   onContinue: () => beginPlay(),
   onNewGame: () => { clearSave(); sessionStorage.setItem(SKIP_MENU_KEY, '1'); removeEventListener('beforeunload', saveGame); location.reload(); },
@@ -1564,6 +1587,8 @@ const menus = new Menus({
   onMap: () => openMap('paused'),
   onSave: () => { saveGame(); const b = document.querySelector('#menus button[data-act="save"]'); if (b) b.textContent = 'Gespeichert'; },
   onMainMenu: () => { saveGame(); saveEnabled = false; setState('menu'); },
+  onSettings: () => showSettingsMenu(),
+  onSetting: (key, dir) => { settings = changeSetting(settings, key as keyof Settings, dir); applySettings(); showSettingsMenu(); },
   onTravel: () => menus.showTravel(TRAVEL_SPOTS().map((t) => t.name), () => menus.showPause()),
   onTravelTo: (i) => {
     const t = TRAVEL_SPOTS()[i];

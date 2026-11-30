@@ -18,6 +18,9 @@ export function heliGain(dist: number) {
 export class Sfx {
   private ctx: AudioContext | null = null;
   private master!: GainNode;
+  private vol = 1;
+  /** Lautstärke 0..1 (Einstellungen). */
+  setVolume(v: number) { this.vol = v; if (this.master) this.master.gain.value = 0.6 * v; }
   private engine!: { osc: OscillatorNode; gain: GainNode };
   private siren!: { gain: GainNode };
   private heli!: { gain: GainNode };
@@ -29,7 +32,7 @@ export class Sfx {
     if (!AC) return;
     const ctx = this.ctx = new AC();
     this.master = ctx.createGain();
-    this.master.gain.value = 0.6;
+    this.master.gain.value = 0.6 * this.vol;
     this.master.connect(ctx.destination);
 
     const osc = ctx.createOscillator(), lp = ctx.createBiquadFilter(), gain = ctx.createGain();

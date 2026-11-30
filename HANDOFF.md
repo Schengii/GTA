@@ -15,6 +15,8 @@ GTA-inspiriertes Open-World-Spiel im Browser, Low-Poly, Einzelspieler. Start `np
   - Balance: Autoankauf auf 35 % (`SELL_FACTOR` in `shops.ts`); `THREE.Clock` entfernt.
   - Dev-Helfer: `__game.tp(x, z, heading, y?, pitch?)` und `__game.busPassengers`.
 
+- Verbesserungspaket 1-5 (siehe Vault `Verbesserungsvorschlag 2026-11-30`): HUD nur noch "H: Steuerung" mit Hilfefenster (H); Aufprallschaden `impactDamage` (Schwelle 6, max. 45) mit 0,5 s Pause je Fahrzeug; Taxi-Fahrgäste nur nach J (Taxi-Dienst, `taxiDuty`); Einstellungen im Pausenmenü (`ui/settings.ts`: Radio, Effekte, Schatten; Schlüssel `gta-settings-v1`); Props/Felsen heller (`PROP_BOOST` in `chunkManager.ts`).
+
 ## Entscheidungen
 - Raster mit Straßentypen; Stadt-Chunks flach, Wildnis mit Gelände; `groundHeight(x, z, y)` immer mit eigener Höhe.
 - Neue Optik mit eigenem Zufallsstrom bzw. deterministisch, damit die Stadtanordnung bleibt.
