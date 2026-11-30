@@ -7,7 +7,7 @@ type Ctx = { data: ChunkData; rnd: () => number };
 const P = (c: Ctx, x: number, y: number, z: number, w: number, h: number, d: number, color: number) => c.data.props.push({ x, y, z, w, h, d, color });
 const T = (c: Ctx, x: number, y: number, z: number, w: number, h: number, d: number, color: number) => c.data.trims.push({ x, z, w, d, y, h, color });
 const label = (c: Ctx, x: number, y: number, z: number, ry: number, w: number, text: string) => c.data.labels.push({ x, y, z, ry, w, h: w / Math.max(5, text.length * 0.62), text, style: 'poster' });
-const mark = (c: Ctx, x: number, z: number, big: boolean, kind: 'police' | 'hospital' | 'prison' | 'school') => {
+const mark = (c: Ctx, x: number, z: number, big: boolean, kind: 'police' | 'hospital' | 'prison' | 'school' | 'military') => {
   c.data.stations = c.data.stations ?? [];
   c.data.stations.push({ x, z, big, kind });
 };

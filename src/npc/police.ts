@@ -6,9 +6,10 @@ import { createHuman, type Human } from './human';
 import { nearestNode, nodeCoord, stepToward } from './pedGraph';
 import { BLOCK, CHUNK_SIZE } from '../world/dims';
 import { PoliceHeli, heliForStars, HELI_FIRE_RANGE } from './helicopter';
-import { SEA_LEVEL, WILD_ROAD_SPACING, ROAD_OFFSET, isCityChunk, terrainHeight } from '../world/terrain';
+import { BASE, SEA_LEVEL, WILD_ROAD_SPACING, ROAD_OFFSET, isCityChunk, terrainHeight } from '../world/terrain';
 import { buildRoadblockDecor } from './roadblockDecor';
 import { freeParkingSpot } from '../world/parking';
+import { BASE_CENTER, BASE_GATES, BASE_SPOTS } from '../world/military';
 import { DIRS, ROAD_CENTER, intersectionCenter, laneOffset } from '../traffic/trafficAI';
 
 /** Welche Art Wagen als Nächstes kommt: 4 Sterne zwei gepanzerte SUVs, 5 Sterne drei SUVs und ein Panzer, sonst Streifenwagen. */
@@ -50,6 +51,8 @@ import { findPath, type Pt } from './pathfind';
 
 interface Cop {
   vehicle: Vehicle;
+  /** Vom Militär entsandt (Panzer aus der Basis, ab 5 Sternen). */
+  military?: boolean;
   reverseT: number;
   stuckT: number;
   /** Panzer: Sekunden bis zum nächsten Schuss */
@@ -228,7 +231,12 @@ export class PoliceManager {
   /** Vom Spieler gefahrenes Fahrzeug (setzt main.ts), damit ein Wachen-Streifenwagen nicht unter ihm ausrückt. */
   playerCar: Vehicle | null = null;
   /** Geparkte Streifenwagen an Wachen. */
-  readonly idle: { v: Vehicle; key: string }[] = [];
+  readonly idle: { v: Vehicle; key: string; kind: 'car' | 'tank' | 'armored' }[] = [];
+  /** Das Militär rückt an (einmal je Fahndung). */
+  onMilitary: Array<() => void> = [];
+  private milT = 0;
+  private milSpawnT = 0;
+  private forceKind: 'tank' | null = null;
   private idleTimer = 0;
   private px = 0;
   private pz = 0;
@@ -242,8 +250,10 @@ export class PoliceManager {
       if (!this.vehicles.includes(e.v) || e.v.wrecked || e.v === this.playerCar || e.v.speed > 2) this.idle.splice(i, 1);
     }
     this.idleTimer -= dt;
-    if (this.idleTimer > 0 || !this.stationsNear) return;
+    if (this.idleTimer > 0) return;
     this.idleTimer = 1.5;
+    this.updateBase(px, pz);
+    if (!this.stationsNear) return;
     for (const st of this.stationsNear(px, pz, 150)) {
       const key = `${Math.round(st.x)},${Math.round(st.z)}`, have = this.idle.filter((e) => e.key === key).length, want = st.big ? 3 : 1;
       for (let n = have; n < want; n++) {
@@ -253,17 +263,31 @@ export class PoliceManager {
         v.disposable = true;
         this.scene.add(v.group);
         this.vehicles.push(v);
-        this.idle.push({ v, key });
+        this.idle.push({ v, key, kind: 'car' });
       }
     }
   }
 
-  /** Nächster geparkter Wachenwagen, der ausrücken kann (35 bis 420 m vom Ziel). */
-  private takeIdle(px: number, pz: number): Vehicle | null {
-    let best = -1, bd = 420;
+  /** Stellt Panzer und gepanzerte SUVs auf die Stellplätze der Militärbasis, solange der Spieler in der Nähe ist. */
+  private updateBase(px: number, pz: number) {
+    if (Math.hypot(px - BASE_CENTER.x, pz - BASE_CENTER.z) > 230) return;
+    BASE_SPOTS.forEach((sp, n) => {
+      const key = `base${n}`;
+      if (this.idle.some((e) => e.key === key) || this.vehicles.some((v) => Math.hypot(v.x - sp.x, v.z - sp.z) < 4)) return;
+      const v = new Vehicle(sp.kind === 'tank' ? TANK_SPEC : ARMORED_SPEC, sp.x, sp.z, sp.heading);
+      v.disposable = true;
+      this.scene.add(v.group);
+      this.vehicles.push(v);
+      this.idle.push({ v, key, kind: sp.kind });
+    });
+  }
+
+  /** Nächster geparkter Wagen der Art `kind`, der ausrücken kann (35 bis 420 m, Panzer bis 700 m vom Ziel). */
+  private takeIdle(px: number, pz: number, kind: 'car' | 'tank' | 'armored' = 'car'): Vehicle | null {
+    let best = -1, bd = kind === 'car' ? 420 : 700;
     this.idle.forEach((e, i) => {
       const d = Math.hypot(e.v.x - px, e.v.z - pz);
-      if (d > 35 && d < bd && e.v !== this.playerCar && e.v.speed < 0.5 && !e.v.wrecked) { best = i; bd = d; }
+      if (e.kind === kind && d > 35 && d < bd && e.v !== this.playerCar && e.v.speed < 0.5 && !e.v.wrecked) { best = i; bd = d; }
     });
     return best < 0 ? null : this.idle.splice(best, 1)[0].v;
   }
@@ -423,11 +447,13 @@ export class PoliceManager {
 
   private spawnCop(x: number, z: number, heading: number) {
     const armored = this.cops.filter((c) => c.vehicle.spec.style === 'armored').length, tanks = this.cops.filter((c) => c.vehicle.spec.kind === 'tank').length;
-    const kind = copKindFor(this.stars, armored, tanks);
+    const kind = this.forceKind ?? copKindFor(this.stars, armored, tanks);
     const inCity = isCityChunk(Math.floor(this.px / CHUNK_SIZE), Math.floor(this.pz / CHUNK_SIZE));
-    const station = kind === 'car' && inCity ? this.takeIdle(this.px, this.pz) : null;
-    if (station) { this.cops.push(this.makeCopCar(station.x, station.z, station.heading, POLICE_SPEC, station)); return; }
-    this.cops.push(this.makeCopCar(x, z, heading, kind === 'tank' ? TANK_SPEC : kind === 'armored' ? ARMORED_SPEC : POLICE_SPEC));
+    const spec = kind === 'tank' ? TANK_SPEC : kind === 'armored' ? ARMORED_SPEC : POLICE_SPEC;
+    const parked = kind === 'car' && !inCity ? null : this.takeIdle(this.px, this.pz, kind);
+    const cop = parked ? this.makeCopCar(parked.x, parked.z, parked.heading, spec, parked) : this.makeCopCar(x, z, heading, spec);
+    cop.military = this.forceKind === 'tank';
+    this.cops.push(cop);
   }
 
   /** Straßensperre: drei Wagen quer über die Straße (decken 14 m ab), zwei Polizisten dahinter. */
@@ -510,6 +536,20 @@ export class PoliceManager {
     this.updateBlocksAndHeli(dt, stars, tx, tz, dir, ax, az);
     const officerArrest = this.updateOfficers(dt, stars, tx, tz, targetSpeed, world);
     const want = copsForStars(stars);
+    if (stars >= 5) { // Das Militär schickt Panzer aus der Basis: nah dran sofort, sonst nach der Anfahrtszeit
+      this.milT += dt; this.milSpawnT -= dt;
+      const dBase = Math.hypot(tx - BASE_CENTER.x, tz - BASE_CENTER.z);
+      const near = this.idle.some((e) => e.kind === 'tank' && Math.hypot(e.v.x - tx, e.v.z - tz) < 700);
+      const delay = near ? 3 : Math.min(120, Math.max(10, dBase / 22));
+      const mil = this.cops.filter((c) => c.military && !c.vehicle.wrecked).length;
+      if (dBase < 4000 && this.milT > delay && this.milSpawnT <= 0 && mil < 3 && (!this.engaged || this.lostT < 6)) {
+        const before = this.cops.length;
+        this.forceKind = 'tank';
+        this.spawn(tx, tz);
+        this.forceKind = null;
+        if (this.cops.length > before) { this.milSpawnT = 18; if (mil === 0) for (const f of this.onMilitary) f(); } else this.milSpawnT = 3;
+      }
+    } else this.milT = 0;
     this.spawnTimer -= dt;
     if (this.cops.length < want && this.spawnTimer <= 0 && (!this.engaged || this.lostT < 6)) {
       this.spawn(tx, tz);
@@ -545,6 +585,10 @@ export class PoliceManager {
       if (wild && !c.path && trackProgress(c, dist, dt)) { this.remove(i); continue; } // hängt fest: Ersatz fährt von einer Landstraße los
       if (stars > 0) {
         let want = wild && c.path ? Math.atan2(c.path[0].x - v.x, c.path[0].z - v.z) : copHeading(v.x, v.z, ax, az);
+        if (v.x > BASE.x0 && v.x < BASE.x1 && v.z > BASE.z0 && v.z < BASE.z1) { // in der Basis: erst durch das nächstgelegene Tor
+          const g = BASE_GATES.map((q) => ({ q, d: Math.hypot(q.x - v.x, q.z - v.z) + Math.hypot(q.x - ax, q.z - az) })).sort((m, n) => m.d - n.d)[0].q;
+          want = Math.atan2(g.x - v.x, g.z - v.z);
+        }
         const adist = Math.hypot(ax - v.x, az - v.z);
         if (!seen && adist < 22) { // am letzten bekannten Ort: langsam umherstreifen und suchen
           c.searchT = (c.searchT ?? 0) - dt;

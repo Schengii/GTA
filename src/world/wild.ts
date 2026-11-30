@@ -1,9 +1,10 @@
 import { hashCoords, makeRng } from './rng';
 import { CHUNK_SIZE } from './dims';
-import { BRIDGE_DECK, BRIDGE_HALF, BRIDGE_WIDTH, SEA_LEVEL, TUNNEL_HALF, TUNNEL_HEIGHT, TUNNEL_INNER, TUNNEL_X, TUNNEL_Z, PIER_DECK, PIER_HALF, PIER_LAND, PIER_LEN, PIER_X, PIER_Z, WILD_ROAD_SPACING, ROAD_OFFSET, biomeWeights, bridgeNear, fbm, roadDistance as rawRoadDistance, highwayDist, terrainHeight, tunnelFloorAt } from './terrain';
+import { BRIDGE_DECK, BRIDGE_HALF, BRIDGE_WIDTH, SEA_LEVEL, TUNNEL_HALF, TUNNEL_HEIGHT, TUNNEL_INNER, TUNNEL_X, TUNNEL_Z, PIER_DECK, PIER_HALF, PIER_LAND, PIER_LEN, PIER_X, PIER_Z, WILD_ROAD_SPACING, ROAD_OFFSET, biomeWeights, bridgeNear, fbm, roadDistance as rawRoadDistance, highwayDist, baseDist, terrainHeight, tunnelFloorAt } from './terrain';
 import { addHighway } from './highway';
+import { addMilitaryBase } from './military';
 /** Abstand zur nächsten Straße, die Autobahn zählt mit (ihr Rand liegt 11 m von der Mitte, daher −6 als Puffer). */
-const roadDistance = (x: number, z: number) => Math.min(rawRoadDistance(x, z), highwayDist(x, z) - 6);
+const roadDistance = (x: number, z: number) => Math.min(rawRoadDistance(x, z), highwayDist(x, z) - 6, baseDist(x, z) - 8);
 import type { ChunkData } from './city';
 
 /**
@@ -314,4 +315,5 @@ export function fillWild(data: ChunkData, cx: number, cz: number) {
     }
   }
   addHighway(data, cx, cz);
+  addMilitaryBase(data, cx, cz);
 }

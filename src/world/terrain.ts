@@ -218,7 +218,20 @@ export function highwayHeight(x: number): number {
   return lerp(n(k), n(k + 1), f - k);
 }
 
+/** Militärbasis (Rechteck in der Wüste östlich der Stadt, nördlich der Autobahn, östlich der Landstraße x = 3031); Fläche eingeebnet. */
+export const BASE = { x0: 3052, x1: 3172, z0: 60, z1: 170 };
+export const baseDist = (x: number, z: number) => Math.hypot(Math.max(BASE.x0 - x, 0, x - BASE.x1), Math.max(BASE.z0 - z, 0, z - BASE.z1));
+let baseYCache: number | null = null;
+/** Höhe der Basisfläche: Fahrbahnhöhe der Autobahn in der Mitte der Basis. */
+export function baseY() { return baseYCache ?? (baseYCache = highwayHeight((BASE.x0 + BASE.x1) / 2)); }
+
 export function terrainHeight(x: number, z: number): number {
+  const h = withHighway(x, z);
+  if (x < BASE.x0 - 40 || x > BASE.x1 + 40 || z < BASE.z0 - 40 || z > BASE.z1 + 40) return h;
+  return lerp(h, baseY(), 1 - smooth(2, 40, baseDist(x, z)));
+}
+
+function withHighway(x: number, z: number): number {
   const h = baseTerrainHeight(x, z);
   const hd = highwayDist(x, z);
   if (hd >= 60) return h;
