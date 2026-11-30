@@ -1913,7 +1913,13 @@ function updateTaxi(dt: number, px: number, pz: number) {
       passenger.group.rotation.y = Math.atan2(tx - paxBoard.sx, tz - paxBoard.sz);
       passenger.animate(1.7, dt);
       if (k >= 1) paxBoard = null;
-    } else passenger.group.visible = false;
+    } else { // sitzt hinten rechts im Taxi (die Scheiben sind durchsichtig)
+      const sn = Math.sin(driving.heading), cs = Math.cos(driving.heading);
+      passenger.group.visible = true;
+      passenger.group.position.set(driving.x - sn * 0.8 + cs * 0.42, driving.group.position.y - 0.2, driving.z - cs * 0.8 - sn * 0.42);
+      passenger.group.rotation.y = driving.heading;
+      passenger.crouch(1); passenger.animate(0, dt);
+    }
   } else if (paxExit) { // nach der Fahrt: steigt rechts aus und geht weg
     paxExit.t += dt;
     const rx = Math.cos(paxExit.h), rz = -Math.sin(paxExit.h);
