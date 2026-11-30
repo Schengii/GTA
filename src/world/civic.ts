@@ -102,6 +102,25 @@ export function addOfficePark(data: ChunkData, cx: number, cz: number, size: num
   tree(c, cx - size / 2 + 2, cz - size / 2 + 2); tree(c, cx + size / 2 - 2, cz - size / 2 + 2);
 }
 
+/** Immobilienmakler: kleines Büro mit gelbem Schild und Schaufenster; side = Seite (-1/+1 in x), an der die Straße liegt. */
+export function addRealtor(data: ChunkData, cx: number, cz: number, size: number, rnd: () => number, side: number) {
+  const c: Ctx = { data, rnd };
+  const bw = 9, bd = 13, h = 7;
+  const bx = cx + side * (size / 2 - 6.5 - 0.5);
+  data.buildings.push({ x: bx, z: cz, w: bw, d: bd, h, color: 0xe9e2d0 });
+  T(c, bx, H, cz, bw + 0.3, 1.1, bd + 0.3, 0x8a7a4a); T(c, bx, H + h - 0.5, cz, bw + 0.4, 0.6, bd + 0.4, 0xc9a227);
+  const fx = bx + side * (bw / 2); // Fassade zur Straße
+  T(c, fx + side * 0.1, H + 1.1, cz + 3.4, 0.2, 2.4, 4.2, 0x9fd0e8); // Schaufenster
+  T(c, fx + side * 0.1, H, cz - 2.6, 0.3, 3.2, 3.0, 0x3a4a56); // Tür
+  T(c, fx + side * 0.2, H + 3.3, cz - 2.6, 0.6, 0.35, 4.4, 0xe8c64a);
+  data.labels.push({ x: fx + side * 0.07, y: H + 5.2, z: cz, ry: side > 0 ? Math.PI / 2 : -Math.PI / 2, w: 8, h: 1.2, text: 'IMMOBILIEN', style: 'poster' });
+  data.glows.push({ x: fx + side * 0.4, y: H + h + 2.2, z: cz, w: 0.5, h: 0.5, d: 0.5, color: 0xffd23a });
+  T(c, bx, H + h, cz, 0.3, 2.2, 0.3, 0xe8c64a); // Mast mit Leuchte
+  P(c, cx - side * (size / 2 - 3), H, cz, 2.4, 0.05, size - 4, 0x6a6e74); // Hof
+  tree(c, cx - side * 3, cz - size / 2 + 2);
+  data.shops.push({ x: fx + side * 1.2, z: cz - 2.6, nx: side, nz: 0, kind: 'realtor' });
+}
+
 /** Markt: Stände mit Markisen und Kisten, Schild. */
 export function addMarket(data: ChunkData, cx: number, cz: number, size: number, rnd: () => number) {
   const c: Ctx = { data, rnd };

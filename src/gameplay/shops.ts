@@ -1,9 +1,11 @@
 import type { PlayerStats } from './health';
 import type { Loadout } from '../combat/weapons';
 
-export type ShopKind = 'food' | 'gun' | 'garage' | 'dealer' | 'home' | 'hospital' | 'prison' | 'military' | 'airport';
+export type ShopKind = 'food' | 'gun' | 'garage' | 'dealer' | 'home' | 'hospital' | 'prison' | 'military' | 'airport' | 'realtor';
 /** Einrichtungen (Krankenhaus, Gefängnis, Kommando, Terminal): nicht ausraubbar, Dienstleistungen statt Waren. */
-export const SERVICE_KINDS: ShopKind[] = ['hospital', 'prison', 'military', 'airport'];
+export const SERVICE_KINDS: ShopKind[] = ['hospital', 'prison', 'military', 'airport', 'realtor'];
+/** Immobilien im Maklerbüro, gleiche Reihenfolge wie die Artikel (Schlüssel in PROPERTIES, Preise stimmen mit home.ts überein). */
+export const REALTOR_STOCK = ['loft', 'penthouse', 'villa'] as const;
 
 /** Fahrzeuge im Autohaus, gleiche Reihenfolge wie die Artikel (Schlüssel in VEHICLE_SPECS). */
 export const DEALER_STOCK = ['bike', 'taxi', 'sedan', 'sport', 'scooter', 'hatch', 'suv', 'pickup', 'muscle'] as const;
@@ -69,6 +71,14 @@ export const SHOPS: Record<ShopKind, ShopDef> = {
       { label: 'Flug in den Norden (Tunnel)', price: 60 },
     ],
   },
+  realtor: {
+    name: 'Immobilienmakler', clerk: 'Maklerin',
+    items: [
+      { label: 'Loft in der Altstadt (3 Garagenplätze)', price: 14000 },
+      { label: 'Penthouse im Zentrum (4 Garagenplätze)', price: 25000 },
+      { label: 'Villa im Parkviertel (6 Garagenplätze)', price: 40000 },
+    ],
+  },
   dealer: {
     name: 'Autohaus', clerk: 'Verkäufer',
     items: [
@@ -98,6 +108,8 @@ export interface ShopCtx {
   lowerWanted?(stars: number | 'all'): boolean;
   /** Schnellreise vom Flughafen. */
   travel?(dest: 'city' | 'beach' | 'north'): void;
+  /** Kauf einer Immobilie beim Makler (zahlt selbst, siehe buyProperty). */
+  buyEstate?(id: string): BuyResult;
 }
 
 export interface BuyResult { ok: boolean; msg: string }
@@ -153,6 +165,10 @@ export function buy(kind: ShopKind, index: number, ctx: ShopCtx): BuyResult {
     if (!lo.addAmmoAll()) return { ok: false, msg: 'Deine Taschen sind voll.' };
     pay();
     return { ok: true, msg: 'Munition aufgefüllt.' };
+  }
+  if (kind === 'realtor') {
+    if (!ctx.buyEstate) return { ok: false, msg: 'Das Büro ist geschlossen.' };
+    return ctx.buyEstate(REALTOR_STOCK[index]);
   }
   if (kind === 'airport') {
     if (!ctx.travel) return { ok: false, msg: 'Kein Flug verfügbar.' };
@@ -231,7 +247,7 @@ export function carSellValue(spec: { maxSpeed: number; accel: number; kind?: str
 
 /** Beute eines Ladenüberfalls je Geschäftsart (Spanne), `r` in 0..1. */
 export function robberyLoot(kind: ShopKind, r: number): number {
-  const range: Record<ShopKind, [number, number]> = { food: [120, 380], gun: [300, 800], garage: [200, 550], dealer: [500, 1500], home: [0, 0], hospital: [0, 0], prison: [0, 0], military: [0, 0], airport: [0, 0] };
+  const range: Record<ShopKind, [number, number]> = { food: [120, 380], gun: [300, 800], garage: [200, 550], dealer: [500, 1500], home: [0, 0], hospital: [0, 0], prison: [0, 0], military: [0, 0], airport: [0, 0], realtor: [0, 0] };
   const [a, b] = range[kind];
   return Math.round((a + (b - a) * r) / 10) * 10;
 }

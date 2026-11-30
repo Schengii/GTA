@@ -1,0 +1,123 @@
+import { CELL, BLOCK, CHUNK_CELLS } from './dims';
+import { RAIL_J, RAIL_Z } from './rail';
+import type { ChunkData, Prop } from './city';
+
+/**
+ * Stadtfluss: Eine Blockspalte (Spalte RIVER_I) von RIVER_J0 bis RIVER_J1 gehört dem Fluss. Das Wasser liegt als flache Platte
+ * zwischen Kaimauern in den Blöcken; die Querstraßen (Lücken zwischen den Blöcken) sind die Brücken, mit Brüstungen am Wasserrand.
+ * Die Bahn quert den Fluss im Block RAIL_J auf ihrem Damm. Alles deterministisch ohne Zufallsstrom (kommt nach der übrigen Stadt).
+ */
+export const RIVER_I = 6;
+export const RIVER_J0 = -9;
+export const RIVER_J1 = 9;
+/** Wasserbreite (m), mittig im Block. */
+export const RIVER_W = 30;
+/** Abstand der Brüstungen zur Blockkante: dazwischen liegen Gehweg und Brückenzufahrt (Fußgängerknoten bei 0,75 m). */
+export const BRIDGE_INSET = 2.8;
+const H = 0.25;
+const WATER_TOP = 0.34;
+
+/** Wasserfläche im Weltraum: x-Bereich und z-Bereich eines Flussblocks j (ohne Brückenzufahrten). */
+export function riverBlockWater(j: number) {
+  const bx = RIVER_I * CELL, bz = j * CELL;
+  return { x0: bx + (BLOCK - RIVER_W) / 2, x1: bx + (BLOCK + RIVER_W) / 2, z0: bz + BRIDGE_INSET, z1: bz + BLOCK - BRIDGE_INSET };
+}
+
+/** Liegt (x, z) im Wasser (nicht auf Brücken und nicht im Gleisdamm)? */
+export function inCityRiver(x: number, z: number): boolean {
+  const j = Math.floor(z / CELL);
+  if (j < RIVER_J0 || j > RIVER_J1) return false;
+  const w = riverBlockWater(j);
+  if (x < w.x0 || x > w.x1 || z < w.z0 || z > w.z1) return false;
+  return !(j === RAIL_J && Math.abs(z - RAIL_Z) < 3.4);
+}
+
+/** Alle Wasserblöcke (für die Karte). */
+export function riverBlocks() {
+  const out: { x0: number; x1: number; z0: number; z1: number }[] = [];
+  for (let j = RIVER_J0; j <= RIVER_J1; j++) {
+    const w = riverBlockWater(j);
+    if (j === RAIL_J) { out.push({ ...w, z1: RAIL_Z - 3.4 }, { ...w, z0: RAIL_Z + 3.4 }); } else out.push(w);
+  }
+  return out;
+}
+
+export function carveRiver(data: ChunkData, cx: number, cz: number) {
+  const P = (x: number, y: number, z: number, w: number, h: number, d: number, color: number) => data.props.push({ x, y, z, w, h, d, color } as Prop);
+  const i = RIVER_I;
+  if (Math.floor(i / CHUNK_CELLS) !== cx) return;
+  for (let b = 0; b < CHUNK_CELLS; b++) {
+    const j = cz * CHUNK_CELLS + b;
+    if (j < RIVER_J0 || j > RIVER_J1) continue;
+    const bx = i * CELL, bz = j * CELL, mx = bx + BLOCK / 2, mz = bz + BLOCK / 2;
+    const m = 1.2;
+    const inside = (x: number, z: number) => x > bx + m && x < bx + BLOCK - m && z > bz + m && z < bz + BLOCK - m;
+    const rail = j === RAIL_J; // der Gleisdamm wurde schon freigeräumt und bleibt erhalten
+    if (!rail) {
+      data.buildings = data.buildings.filter((o) => !inside(o.x, o.z));
+      data.towers = data.towers.filter((o) => !inside(o.x, o.z));
+      data.roofs = data.roofs.filter((o) => !inside(o.x, o.z));
+      data.trims = data.trims.filter((o) => !inside(o.x, o.z));
+      data.gables = data.gables.filter((o) => !inside(o.x, o.z));
+      data.antennas = data.antennas.filter((o) => !inside(o.x, o.z));
+      data.awnings = data.awnings.filter((o) => !inside(o.x, o.z));
+      data.shops = data.shops.filter((o) => !inside(o.x, o.z));
+      data.parking = data.parking.filter((o) => !inside(o.x, o.z));
+      data.trees = data.trees.filter((o) => !inside(o.x, o.z));
+      data.props = data.props.filter((o) => !inside(o.x, o.z));
+      data.glows = data.glows.filter((o) => !inside(o.x, o.z));
+      data.colliders = data.colliders.filter((o) => !inside(o.x, o.z));
+      data.labels = data.labels.filter((o) => !inside(o.x, o.z));
+      data.lamps = data.lamps.filter((o) => !inside(o.x, o.z));
+      data.stations = (data.stations ?? []).filter((o) => !inside(o.x, o.z));
+      P(mx, H, mz, BLOCK - 2, 0.04, BLOCK - 2, 0xb3aa98); // Promenade
+    }
+    const w = riverBlockWater(j);
+    const wm = (w.x0 + w.x1) / 2, ws = RIVER_W;
+    const zs: [number, number][] = rail ? [[w.z0, RAIL_Z - 3.4], [RAIL_Z + 3.4, w.z1]] : [[w.z0, w.z1]];
+    for (const [z0, z1] of zs) {
+      const zm = (z0 + z1) / 2, zl = z1 - z0;
+      P(wm, H, zm, ws, WATER_TOP - H, zl, 0x2c6a8c); // Wasser
+      P(wm, WATER_TOP, zm, ws - 4, 0.012, zl - 3, 0x4f93b5); // hellere Mitte (Strömung)
+      for (const sx of [w.x0 - 0.35, w.x1 + 0.35]) { // Kaimauer links und rechts, Brüstung zur Straße
+        P(sx, H, zm, 0.7, 0.75, zl + 0.7, 0x8c8a84);
+        for (let z = z0 + 1; z < z1; z += 1.2) data.colliders.push({ x: sx, z, r: 0.95, h: 0.8 });
+      }
+      for (const sz of [z0 - 0.35, z1 + 0.35]) { // Stirnseite = Brüstung der Brücke bzw. Gleisdamm
+        if (rail && ((sz === z1 + 0.35 && z1 < RAIL_Z) || (sz === z0 - 0.35 && z0 > RAIL_Z))) { // Dammseite: nur niedrige Mauer
+          P(wm, H, sz, ws + 1.4, 0.6, 0.7, 0x77746e);
+        } else {
+          P(wm, H, sz, ws + 1.4, 1.0, 0.7, 0x8c8a84);
+          P(wm, H + 1.0, sz, ws + 1.6, 0.12, 0.9, 0xa9a69e);
+        }
+        for (let x = w.x0 - 0.5; x <= w.x1 + 0.5; x += 1.2) data.colliders.push({ x, z: sz, r: 0.95, h: 1.0 });
+      }
+    }
+    // Promenade: Laternen, Bänke, Bäume entlang beider Ufer (feste Abstände)
+    for (const side of [-1, 1]) {
+      const px = side < 0 ? w.x0 - 3.6 : w.x1 + 3.6;
+      for (const t of [0.2, 0.5, 0.8]) {
+        const z = bz + BLOCK * t;
+        if (rail && Math.abs(z - RAIL_Z) < 6) continue;
+        data.lamps.push({ x: px, z });
+      }
+      for (const t of [0.35, 0.65]) {
+        const z = bz + BLOCK * t;
+        if (rail && Math.abs(z - RAIL_Z) < 6) continue;
+        P(px + side * 1.2, H, z, 0.6, 0.45, 1.8, 0x7a5a3a);
+        P(px + side * 1.5, H + 0.45, z, 0.12, 0.45, 1.8, 0x7a5a3a);
+      }
+      for (const t of [0.12, 0.38, 0.62, 0.88]) {
+        const z = bz + BLOCK * t;
+        if (rail && Math.abs(z - RAIL_Z) < 6) continue;
+        data.trees.push({ x: px + side * 3.4, z, s: 0.9 + (t * 7 % 1) * 0.4, kind: 1 });
+      }
+    }
+    // Ruderboote auf dem Wasser
+    if ((j + 100) % 3 === 0 && !rail) for (const [dx, dz, rot] of [[-5, -8, 0], [6, 9, 1]] as const) {
+      const bxm = wm + dx, bzm = mz + dz;
+      P(bxm, WATER_TOP, bzm, rot ? 3.6 : 1.5, 0.35, rot ? 1.5 : 3.6, 0x8a4a2c);
+      P(bxm, WATER_TOP + 0.3, bzm, rot ? 3.2 : 1.1, 0.06, rot ? 1.1 : 3.2, 0xb8946a);
+    }
+  }
+}

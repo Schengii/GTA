@@ -2,7 +2,8 @@ import { describe, expect, it } from 'vitest';
 import { OUTFITS, PROPERTIES, accrueRent, buyProperty, collectRent, deposit, emptyHome, garageCapacity, parkVehicle, parseHome, propertyPos, rentPerDay, storeWeapon, takeVehicle, takeWeapon, withdraw } from './home';
 import { PlayerStats } from './health';
 import { Loadout } from '../combat/weapons';
-import { generateChunk, CHUNK_CELLS } from '../world/city';
+import { generateChunk, CHUNK_CELLS, REALTOR_LOT, civicLot } from '../world/city';
+import { REALTOR_STOCK, SHOPS, buy } from './shops';
 import { isCityChunk } from '../world/terrain';
 
 describe('Immobilien', () => {
@@ -108,5 +109,30 @@ describe('Immobilien', () => {
       expect(door!.x).toBeCloseTo(pos.door.x);
       expect(door!.z).toBeCloseTo(pos.door.z);
     }
+  });
+});
+
+describe('Immobilienmakler', () => {
+  it('Maklerpreise stimmen mit den Immobilien überein', () => {
+    REALTOR_STOCK.forEach((id, i) => expect(SHOPS.realtor.items[i].price, id).toBe(PROPERTIES[id].price));
+    expect(SHOPS.realtor.items).toHaveLength(REALTOR_STOCK.length);
+  });
+  it('Kauf über den Makler: zahlt einmal, ein zweiter Kauf scheitert', () => {
+    const s = new PlayerStats(), h = emptyHome();
+    s.money = 15000;
+    const ctx = { stats: s, repair: () => 'none' as const, recolor: () => false, buyEstate: (id: string) => buyProperty(h, s, id) };
+    const r = buy('realtor', 0, ctx);
+    expect(r.ok).toBe(true);
+    expect(h.properties).toContain('loft');
+    expect(s.money).toBe(15000 - 14000);
+    expect(buy('realtor', 0, ctx).ok).toBe(false);
+    expect(buy('realtor', 2, ctx).ok).toBe(false); // Villa zu teuer
+    expect(s.money).toBe(1000);
+  });
+  it('der feste Maklerplatz steht im Spiel mit Tür', () => {
+    const { i, j, lx, lz } = REALTOR_LOT;
+    expect(civicLot(i, j, lx, lz)).toBe('realtor');
+    const d = generateChunk(Math.floor(i / CHUNK_CELLS), Math.floor(j / CHUNK_CELLS));
+    expect(d.shops.some((s) => s.kind === 'realtor')).toBe(true);
   });
 });

@@ -1,4 +1,5 @@
 import { carveRail } from './rail';
+import { carveRiver } from './river';
 import { hashCoords, makeRng } from './rng';
 import { nodeKind, segment, ROAD_WIDTH } from './network';
 import { districtAt, streetName, type District } from './names';
@@ -6,7 +7,7 @@ import type { Label } from '../render/labels';
 import { isCityChunk, terrainSurface } from './terrain';
 import { fillWild } from './wild';
 import { overpassAxis, overpassHeight, overpassCenter } from './overpass';
-import { addGardenHouse, addHospital, addKindergarten, addMarket, addOfficePark, addPrison, addOverpass, addRoundabout, addSchool } from './civic';
+import { addGardenHouse, addHospital, addKindergarten, addMarket, addOfficePark, addPrison, addRealtor, addOverpass, addRoundabout, addSchool } from './civic';
 import { PROPERTIES, PROPERTY_IDS, PROPERTY_SIZE, propertyPos } from '../gameplay/home';
 
 /** Ein Block (bebaubare Fläche) ist BLOCK breit, dazwischen liegt eine Straße der Breite ROAD. */
@@ -44,7 +45,7 @@ export interface ChunkData {
   /** Ladeneingänge: Türpunkt auf dem Gehweg, Fassadennormale (nx,nz), Art des Ladens. */
   /** Polizeiwachen (Karte): big = Hauptwache. */
   stations?: { x: number; z: number; big: boolean; kind?: 'police' | 'hospital' | 'prison' | 'school' | 'military' | 'airport' }[];
-  shops: { x: number; z: number; nx: number; nz: number; kind: 'food' | 'gun' | 'garage' | 'dealer' | 'home' | 'hospital' | 'prison' | 'military' | 'airport'; /** Immobilien-Schlüssel (kind 'home') */ prop?: string; /** Werkstatt mit Autoankauf */ buys?: boolean }[];
+  shops: { x: number; z: number; nx: number; nz: number; kind: 'food' | 'gun' | 'garage' | 'dealer' | 'home' | 'hospital' | 'prison' | 'military' | 'airport' | 'realtor'; /** Immobilien-Schlüssel (kind 'home') */ prop?: string; /** Werkstatt mit Autoankauf */ buys?: boolean }[];
   /** Parkplätze für abgestellte, unbenutzte Autos (Kennung, Ausrichtung, Zufallswert für Modell und Farbe). */
   parking: { x: number; z: number; heading: number; id: string; seed: number; y?: number }[];
   /** Ampelmasten: Position und Fahrtrichtung (dx,dz), für die der Mast gilt. */
@@ -174,12 +175,15 @@ export const MAIN_STATION = { i: 2, j: -2 };
 /** Ganze Blöcke für Krankenhaus und Gefängnis. */
 export const HOSPITAL_BLOCK = { i: -3, j: -2 };
 export const PRISON_BLOCK = { i: 4, j: -5 };
+/** Immobilienmakler: festes Grundstück nahe der Mitte, dazu zufällig weitere (4 % der Zufallsgrundstücke). */
+export const REALTOR_LOT = { i: 2, j: 1, lx: 0, lz: 0 };
 /** Besondere Grundstücke (ohne Zufallsstrom: deterministisch aus Koordinaten). */
-export function civicLot(i: number, j: number, lx: number, lz: number): 'garden' | 'school' | 'kinder' | 'office' | 'market' | null {
+export function civicLot(i: number, j: number, lx: number, lz: number): 'garden' | 'school' | 'kinder' | 'office' | 'market' | 'realtor' | null {
+  if (i === REALTOR_LOT.i && j === REALTOR_LOT.j && lx === REALTOR_LOT.lx && lz === REALTOR_LOT.lz) return 'realtor'; // ein Makler nahe der Stadtmitte
   if (Math.abs(i) <= 1 && Math.abs(j) <= 1) return null;
   if (hashCoords(i, j, 1201) % 4 !== lx * 2 + lz) return null;
   const v = hashCoords(i, j, 1202) % 100;
-  return v < 4 ? 'school' : v < 8 ? 'kinder' : v < 13 ? 'office' : v < 18 ? 'market' : v < 36 ? 'garden' : null;
+  return v < 4 ? 'school' : v < 8 ? 'kinder' : v < 13 ? 'office' : v < 18 ? 'market' : v < 36 ? 'garden' : v < 40 ? 'realtor' : null;
 }
 function addPoliceStation(data: ChunkData, cx: number, cz: number, big: boolean) {
   const w = big ? 36 : 14, d = big ? 26 : 12, h = big ? 15 : 6, H = SIDEWALK_H;
@@ -266,7 +270,7 @@ const SHOP_LOOK = {
 function decorateShops(data: ChunkData) {
   const H = SIDEWALK_H;
   for (const s of data.shops) {
-    if (s.kind === 'home' || s.kind === 'hospital' || s.kind === 'prison' || s.kind === 'military' || s.kind === 'airport') continue; // Immobilien und Einrichtungen haben ihr eigenes Aussehen
+    if (s.kind === 'home' || s.kind === 'hospital' || s.kind === 'prison' || s.kind === 'military' || s.kind === 'airport' || s.kind === 'realtor') continue; // Immobilien und Einrichtungen haben ihr eigenes Aussehen
     const look = SHOP_LOOK[s.kind];
     const signText = s.buys ? 'Autoankauf' : look.name;
     const tx = -s.nz, tz = s.nx, alongX = s.nx !== 0;
@@ -471,9 +475,10 @@ export function generateChunk(cx: number, cz: number): ChunkData {
       for (let lx = 0; lx < 2; lx++) {
         for (let lz = 0; lz < 2; lz++) {
           const propId = PROPERTY_IDS.find((id) => { const p = PROPERTIES[id]; return p.i === i && p.j === j && p.lx === lx && p.lz === lz; });
-          const siteLot = !propId && hashCoords(i, j, 555) % 100 < 7 && hashCoords(i, j, 556) % 4 === lx * 2 + lz && (Math.abs(i) > 1 || Math.abs(j) > 1);
-          const parkLot = !propId && !siteLot && hashCoords(i, j, 880) % 100 < 8 && hashCoords(i, j, 881) % 4 === lx * 2 + lz && (Math.abs(i) > 0 || Math.abs(j) > 0);
-          const policeLot = !propId && !siteLot && !parkLot && !(i === MAIN_STATION.i && j === MAIN_STATION.j) && hashCoords(i, j, 990) % 100 < 4 && hashCoords(i, j, 991) % 4 === lx * 2 + lz && (Math.abs(i) > 1 || Math.abs(j) > 1);
+          const realtorLot = i === REALTOR_LOT.i && j === REALTOR_LOT.j && lx === REALTOR_LOT.lx && lz === REALTOR_LOT.lz;
+          const siteLot = !propId && !realtorLot && hashCoords(i, j, 555) % 100 < 7 && hashCoords(i, j, 556) % 4 === lx * 2 + lz && (Math.abs(i) > 1 || Math.abs(j) > 1);
+          const parkLot = !propId && !realtorLot && !siteLot && hashCoords(i, j, 880) % 100 < 8 && hashCoords(i, j, 881) % 4 === lx * 2 + lz && (Math.abs(i) > 0 || Math.abs(j) > 0);
+          const policeLot = !propId && !realtorLot && !siteLot && !parkLot && !(i === MAIN_STATION.i && j === MAIN_STATION.j) && hashCoords(i, j, 990) % 100 < 4 && hashCoords(i, j, 991) % 4 === lx * 2 + lz && (Math.abs(i) > 1 || Math.abs(j) > 1);
           const civic = !propId && !siteLot && !parkLot && !policeLot ? civicLot(i, j, lx, lz) : null;
           const snap = siteLot || propId || parkLot || policeLot || civic ? snapshot(data) : null;
           const inset = 1.5 + rng() * 3;
@@ -572,6 +577,7 @@ export function generateChunk(cx: number, cz: number): ChunkData {
               else if (civic === 'school') addSchool(data, gx, gz, lot - 2, cr);
               else if (civic === 'kinder') addKindergarten(data, gx, gz, lot - 2, cr);
               else if (civic === 'office') addOfficePark(data, gx, gz, lot - 2, cr);
+              else if (civic === 'realtor') addRealtor(data, gx, gz, lot - 2, cr, lx === 0 ? -1 : 1);
               else addMarket(data, gx, gz, lot - 2, cr);
             }
             else if (policeLot) addPoliceStation(data, bx + lx * lot + lot / 2, bz + lz * lot + lot / 2, false);
@@ -624,6 +630,7 @@ export function generateChunk(cx: number, cz: number): ChunkData {
   decorateRoads(data, cx, cz);
   varyStreets(data, cx, cz);
   carveRail(data, cx, cz);
+  carveRiver(data, cx, cz);
   // Hindernisse aus bestehenden Listen ableiten
   for (const l of data.lamps) data.colliders.push({ x: l.x, z: l.z, r: 0.2, h: 6.2 });
   for (const s of data.signals) data.colliders.push({ x: s.x, z: s.z, r: 0.18, h: 4.6 });

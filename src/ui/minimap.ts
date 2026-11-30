@@ -1,10 +1,17 @@
 import { RAIL_I0, RAIL_I1, RAIL_Z } from '../world/rail';
+import { riverBlocks } from '../world/river';
 import { CELL, ROAD } from '../world/city';
 import { ROAD_CENTER } from '../traffic/trafficAI';
 import { streetName } from '../world/names';
 import { SEA_LEVEL, highwayDist, isCityChunk, mapColorAt, roadDistance, terrainHeight } from '../world/terrain';
 import { CHUNK_SIZE } from '../world/dims';
 import { segment, ROAD_WIDTH, type SegType } from '../world/network';
+
+/** Stadtfluss als blaue Flächen (in die schon transformierte Zeichenfläche). */
+function drawRiver(ctx: CanvasRenderingContext2D) {
+  ctx.fillStyle = '#3b86b0';
+  for (const b of riverBlocks()) ctx.fillRect(b.x0, b.z0, b.x1 - b.x0, b.z1 - b.z0);
+}
 
 /** Bahnstrecke als Linie in Weltkoordinaten (in die schon transformierte Zeichenfläche; `px` = Linienbreite in Pixeln, `k` = Maßstab). */
 function drawRail(ctx: CanvasRenderingContext2D, k: number, px = 3) {
@@ -145,6 +152,7 @@ export class Minimap {
     const ext = range * 1.5;
     drawTerrainTiles(ctx, f.px - ext, f.px + ext, f.pz - ext, f.pz + ext, 16);
     drawRoads(ctx, roadSegments(f.px - ext, f.px + ext, f.pz - ext, f.pz + ext), 0, true);
+    drawRiver(ctx);
     drawRail(ctx, k, 2.5);
 
     const dot = (d: MapDot, rr: number) => {
@@ -291,6 +299,7 @@ export class BigMap {
     ctx.translate(c, c); ctx.scale(k, k); ctx.translate(-f.px, -f.pz);
     drawTerrainTiles(ctx, f.px - range, f.px + range, f.pz - range, f.pz + range, range > 450 ? 48 : range > 200 ? 24 : 12);
     drawRoads(ctx, roadSegments(f.px - range - ROAD, f.px + range + ROAD, f.pz - range - ROAD, f.pz + range + ROAD), 2.5 / k, ROAD * k > 6);
+    drawRiver(ctx);
     if (!this.hidden.has('rail')) drawRail(ctx, k, 4);
     ctx.restore();
     // Straßennamen entlang der Straßen (Hauptstraßen immer, Nebenstraßen ab näherem Zoom), mit Abstand wiederholt

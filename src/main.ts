@@ -392,7 +392,7 @@ let mapReturn: GameState = 'playing';
 let deathInfo: { text: string; penalty: number } | null = null;
 const BUS_COLOR = '#7fd0ff';
 const STATION_COLORS = { police: '#2a6bff', hospital: '#ff3b3b', prison: '#9aa0a6', school: '#f2c200', military: '#6b8e3a', airport: '#7fd0ff' };
-const SHOP_COLORS: Record<ShopKind, string> = { food: '#ff9d2e', gun: '#ff5a4a', garage: '#3fd0ff', dealer: '#ff6bd5', home: '#3ddc84', hospital: '#ff3b3b', prison: '#9aa0a6', military: '#6b8e3a', airport: '#7fd0ff' };
+const SHOP_COLORS: Record<ShopKind, string> = { food: '#ff9d2e', gun: '#ff5a4a', garage: '#3fd0ff', dealer: '#ff6bd5', home: '#3ddc84', hospital: '#ff3b3b', prison: '#9aa0a6', military: '#6b8e3a', airport: '#7fd0ff', realtor: '#e8c64a' };
 addEventListener('mousedown', () => (dragging = true));
 addEventListener('mouseup', () => (dragging = false));
 addEventListener('mousemove', (e) => {
@@ -817,7 +817,7 @@ function homeItems(): HomeItem[] {
       const r = rentPerDay(id), w = Math.floor(home.rent[id] ?? 0);
       items.push({ label: `${id === home.respawn ? '✓ ' : ''}${PROPERTIES[id].name}${r > 0 ? ` · Miete $${r}/Tag (wartet: $${w})` : ''} – hier aufwachen`, run: () => { home.respawn = id; return `Respawn-Punkt: ${PROPERTIES[id].name}`; } });
     }
-    for (const id of Object.keys(PROPERTIES)) if (!home.properties.includes(id)) items.push({ label: `Zu kaufen: ${PROPERTIES[id].name} ($${PROPERTIES[id].price}, Miete $${rentPerDay(id)}/Tag)`, run: () => 'Zum Kaufen zur Tür des Hauses gehen (siehe Karte).' });
+    for (const id of Object.keys(PROPERTIES)) if (!home.properties.includes(id)) items.push({ label: `Zu kaufen: ${PROPERTIES[id].name} ($${PROPERTIES[id].price}, Miete $${rentPerDay(id)}/Tag)`, run: () => 'Kaufen: beim Immobilienmakler (gelb auf der Karte) oder an der Tür des Hauses.' });
   }
   return items.slice(0, 9);
 }
@@ -946,6 +946,7 @@ addEventListener('keydown', (e) => {
         if (left === 0) police.clear();
         return true;
       },
+      buyEstate: (id) => { const r = buyProperty(home, stats, id); if (r.ok) saveGame(); return r; },
       travel: (dest) => {
         const spots = { city: { x: 12, z: 62 }, beach: { x: PIER_X - 30, z: PIER_Z - 30 }, north: { x: TUNNEL_X + 8, z: TUNNEL_Z + 150 } } as const;
         const d = spots[dest];
@@ -1791,7 +1792,7 @@ addEventListener('beforeunload', saveGame);
 const SKIP_MENU_KEY = 'gta-skipmenu';
 const bigMap = new BigMap([
   { color: '#ff9d2e', label: 'Burger-Bude', key: 'food' }, { color: '#ff5a4a', label: 'Waffen & Schutz', key: 'gun' }, { color: '#3fd0ff', label: 'Werkstatt', key: 'garage' }, { color: '#ffffff', label: 'Autoankauf (Ring)' }, { color: '#6fa8ff', label: 'Parkplatz / Parkhaus', key: 'parking' }, { color: '#ff6bd5', label: 'Autohaus', key: 'dealer' },
-  { color: '#3ddc84', label: 'Immobilien', key: 'home' }, { color: BUS_COLOR, label: 'Bushaltestelle', key: 'bus' }, { color: '#d8d8ff', label: 'Bahnhof / Zug', key: 'rail' }, { color: '#2a6bff', label: 'Polizeiwache', key: 'police' }, { color: '#ff3b3b', label: 'Krankenhaus / Gefängnis / Schule / Militär', key: 'civic' },
+  { color: '#3ddc84', label: 'Immobilien', key: 'home' }, { color: '#e8c64a', label: 'Immobilienmakler', key: 'realtor' }, { color: BUS_COLOR, label: 'Bushaltestelle', key: 'bus' }, { color: '#d8d8ff', label: 'Bahnhof / Zug', key: 'rail' }, { color: '#2a6bff', label: 'Polizeiwache', key: 'police' }, { color: '#ff3b3b', label: 'Krankenhaus / Gefängnis / Schule / Militär', key: 'civic' },
   { color: '#b06bff', label: 'Auftrag' }, { color: '#ffd21f', label: 'Mission' }, { color: '#ff9f1a', label: 'Taxi' }, { color: '#4cff8a', label: 'Deine Fahrzeuge', key: 'owned' }, { color: '#ffffff', label: 'Markierung' },
 ]);
 bigMap.onPick = (x, z) => { waypoint = waypoint && Math.hypot(waypoint.x - x, waypoint.z - z) < bigMap.range * 0.05 ? null : { x, z }; };

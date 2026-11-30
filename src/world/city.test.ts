@@ -63,7 +63,7 @@ describe('Gebäudedetails', () => {
 describe('L-förmige Gebäude', () => {
   it('es gibt Flügel, und alle Gebäude bleiben auf dem Block', () => {
     let extra = 0;
-    for (const [cx, cz] of [[0, 0], [1, 1], [-2, 1], [1, -2], [-1, -2]]) {
+    for (const [cx, cz] of [[0, 0], [-1, 1], [-2, 1], [-2, -2], [-1, -2]]) {
       const d = generateChunk(cx, cz);
       const lots = d.blocks.filter((b) => !b.park).length * 4;
       extra += d.buildings.length - lots;
