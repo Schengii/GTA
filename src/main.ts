@@ -45,7 +45,7 @@ import { SERVICE_KINDS, SHOPS, buy, type DealerVehicle, type ShopKind, carSellVa
 import { freeParkingSpot } from './world/parking';
 import { homeDecor } from './world/interior';
 import { INTERIOR_Y, ROOM, CLERK_Z, DOOR_Z, buildInterior, clampToRoom, pushOutOfBoxes, type Interior } from './world/interior';
-import { SIDE_CHAPTERS, StoryRunner, type Cmd, type Line } from './gameplay/story';
+import { SIDE_CHAPTERS, StoryRunner, cellPos, type Cmd, type Line } from './gameplay/story';
 import { CITY_NAME, districtAt, streetAt } from './world/names';
 import { BigMap, Minimap, type MapDot } from './ui/minimap';
 import { SHOP_SYMBOLS, STATION_SYMBOLS, PARKHAUS_SYMBOL, RAIL_SYMBOL, ATM_SYMBOL } from './ui/mapSymbols';
@@ -614,6 +614,24 @@ function updateCrouch(dt: number) {
   crouchK += ((want ? 1 : 0) - crouchK) * Math.min(1, dt * 12);
   if (Math.abs(crouchK) < 0.01) crouchK = 0;
   playerHuman.crouch(crouchK);
+}
+
+/** Voss, der Auftraggeber des ersten Kapitels: steht neben dem Markierungsring, später an seiner Bar, und sieht dem Spieler nach. */
+const voss = createHuman({ shirt: 0x24262e, pants: 0x16171c, skin: 0xd9a577, hair: 0x1a1410, hairStyle: 3, scale: 1.12 });
+voss.group.visible = false;
+scene.add(voss.group);
+function updateVoss(dt: number) {
+  const ch = story.chapter;
+  if (!ch || ch.id !== 'ankunft' || interior || state !== 'playing') { voss.group.visible = false; return; }
+  const goal = cellPos(story.phase === 'offer' || story.phase === 'intro' ? ch.start : ch.objectives[0] as { ci: number; cj: number });
+  const x = goal.x + 3.6, z = goal.z + 3.4;
+  const px = driving ? driving.x : player.position.x, pz = driving ? driving.z : player.position.z;
+  const near = Math.hypot(px - x, pz - z) < 160;
+  voss.group.visible = near;
+  if (!near) return;
+  voss.group.position.set(x, groundHeight(x, z), z);
+  voss.group.rotation.y = Math.atan2(px - x, pz - z);
+  voss.animate(0, dt);
 }
 
 // Zwischenanimationen: Einsteigen (zur Tür gehen, hineinbeugen), Gebäude betreten und verlassen (Überblendung)
@@ -2163,6 +2181,7 @@ function update(dt: number) {
   updateDoors(dt);
   if (cine) updateCine(dt); else if (flying) updateFlying(dt, flying); else if (driving) updateDriving(dt, driving); else if (riding) { if (isTrainCar(riding)) updateRidingTrain(dt, riding); else updateRiding(dt, riding); } else updateOnFoot(dt);
   updateFuelStation();
+  updateVoss(dt);
   updateJail(dt);
   updateBankAlarm(dt);
   if (state === 'playing' && pressed.has('KeyK') && !cine) refuelHelp();
