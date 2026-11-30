@@ -37,6 +37,7 @@ import { Rain, Weather, overcast } from './render/weather';
 import { TUNES, TUNE_KEYS, TUNE_MAX, baseKey, decodeVehicle, encodeVehicle, isTuned, tuneCost } from './gameplay/tuning';
 import { SERVICE_KINDS, SHOPS, buy, MAX_OWNED, type DealerVehicle, type ShopKind, carSellValue, robberyLoot, muggingLoot } from './gameplay/shops';
 import { freeParkingSpot } from './world/parking';
+import { homeDecor } from './world/interior';
 import { INTERIOR_Y, ROOM, CLERK_Z, DOOR_Z, buildInterior, clampToRoom, pushOutOfBoxes, type Interior } from './world/interior';
 import { SIDE_CHAPTERS, StoryRunner, type Cmd, type Line } from './gameplay/story';
 import { CITY_NAME, districtAt, streetAt } from './world/names';
@@ -766,10 +767,16 @@ function setOutfit(i: number) {
   scene.remove(old); scene.add(player);
 }
 
+let decor: THREE.Group | null = null, decorLevel = -1;
 function enterShop(kind: ShopKind, dx: number, dz: number, prop?: string) {
   if (wanted.stars > 0 && kind !== 'prison' && kind !== 'military' && kind !== 'barracks' && kind !== 'armory' && kind !== 'infirmary') { banner('TÜR VERSCHLOSSEN'); return; } // Gefängnis (Kaution), Kommando und Kaserne (Sperrgebiet, Wachen) bleiben bei Fahndung offen
   let data = interiors.get(kind);
   if (!data) { data = buildInterior(kind); interiors.set(kind, data); }
+  if (kind === 'home') { // Einrichtungsstufe der Immobilie als Schmuck im Wohnraum
+    const lv = upgradeLevel(home, prop ?? 'home', 'comfort');
+    if (decorLevel !== lv || !decor) { if (decor) data.group.remove(decor); decor = homeDecor(lv); decorLevel = lv; }
+    data.group.add(decor);
+  }
   data.group.position.set(dx, INTERIOR_Y, dz);
   scene.add(data.group);
   interior = { kind, data, cx: dx, cz: dz, prop };

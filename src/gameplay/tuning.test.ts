@@ -55,3 +55,14 @@ describe('Fahrzeug-Tuning', () => {
     expect(calls).toEqual(['engine', 'tires']);
   });
 });
+
+import { homeDecor } from '../world/interior';
+describe('Wohnungs-Einrichtung', () => {
+  it('jede Stufe stellt mehr Schmuck in den Raum', () => {
+    const n = [0, 1, 2, 3].map((l) => homeDecor(l).children.length);
+    expect(n[0]).toBe(0);
+    expect(n[1]).toBeGreaterThan(n[0]);
+    expect(n[2]).toBeGreaterThan(n[1]);
+    expect(n[3]).toBeGreaterThan(n[2]);
+  });
+});

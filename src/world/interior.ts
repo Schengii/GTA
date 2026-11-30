@@ -171,6 +171,30 @@ function addHomeRoom(group: THREE.Group) {
 }
 
 
+/**
+ * Wohnlicher Schmuck je Einrichtungsstufe (Aufwertung „Einrichtung“ in home.ts): Stufe 1 Bild und Stehlampe, 2 dazu Fernseher und Pflanze,
+ * 3 dazu Kronleuchter, Bar und goldene Leiste. Liefert eine eigene Gruppe, die beim Betreten an den Wohnraum gehängt wird.
+ */
+export function homeDecor(level: number): THREE.Group {
+  const g = new THREE.Group();
+  const { hx, hz, h } = ROOM;
+  if (level >= 1) {
+    g.add(box(1.8, 1.1, 0.05, 0x2a2d31, -1.6, 2.2, -hz + 0.1)); g.add(box(1.6, 0.9, 0.06, 0x5a8fb0, -1.6, 2.2, -hz + 0.12)); // Bild
+    g.add(cyl(0.05, 1.7, 0x33363b, -hx + 0.7, 0.95, 3.4)); g.add(glowBox(0.5, 0.35, 0.5, 0xffe9b0, -hx + 0.7, 1.9, 3.4)); // Stehlampe
+  }
+  if (level >= 2) {
+    g.add(box(0.12, 0.95, 1.7, 0x16181b, -hx + 0.12, 1.5, 0.6)); g.add(glowBox(0.04, 0.8, 1.55, 0x4a7ac0, -hx + 0.2, 1.5, 0.6)); // Fernseher
+    g.add(box(0.5, 0.4, 0.5, 0x8a4a2a, hx - 0.8, 0.2, hz - 1.4)); g.add(box(0.7, 0.9, 0.7, 0x2f7a3a, hx - 0.8, 0.85, hz - 1.4)); // Pflanze
+  }
+  if (level >= 3) {
+    g.add(glowBox(1.4, 0.12, 1.4, 0xf0c860, 0, h - 0.35, 0.6)); g.add(box(0.06, 0.4, 0.06, 0xc9a24a, 0, h - 0.15, 0.6)); // Kronleuchter
+    g.add(box(0.9, 1.05, 2.4, 0x3a2418, hx - 0.6, 0.55, -0.6)); g.add(box(1.0, 0.08, 2.5, 0xc9a24a, hx - 0.6, 1.1, -0.6)); // Bar
+    for (let k = 0; k < 3; k++) g.add(cyl(0.07, 0.3, 0x6fd0a0, hx - 0.6, 1.3, -1.4 + k * 0.8)); // Flaschen
+    g.add(box(hx * 2 - 0.1, 0.12, 0.06, 0xc9a24a, 0, 2.6, -hz + 0.08)); // goldene Leiste
+  }
+  return g;
+}
+
 function cyl(r: number, h: number, color: number, x: number, y: number, z: number) {
   const m = new THREE.Mesh(new THREE.CylinderGeometry(r, r, h, 14), new THREE.MeshLambertMaterial({ color }));
   m.position.set(x, y, z);
