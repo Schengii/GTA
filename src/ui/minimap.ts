@@ -1,4 +1,5 @@
 import { RAIL_I0, RAIL_I1, RAIL_Z } from '../world/rail';
+import { drawGlyph } from './mapSymbols';
 import { riverBlocks } from '../world/river';
 import { CELL, ROAD } from '../world/city';
 import { ROAD_CENTER } from '../traffic/trafficAI';
@@ -29,7 +30,7 @@ function houseIcon(ctx: CanvasRenderingContext2D, x: number, y: number, r: numbe
   ctx.fillStyle = fill; ctx.strokeStyle = edge; ctx.lineWidth = lw; ctx.fill(); ctx.stroke();
 }
 
-export interface MapDot { x: number; z: number; color: string; r?: number; label?: string; /** Art (Filter der großen Karte) */ kind?: string; /** Ring um den Punkt (Polizei) */ ring?: string; /** Symbol statt Punkt */ icon?: 'home' }
+export interface MapDot { x: number; z: number; color: string; r?: number; label?: string; /** Art (Filter der großen Karte) */ kind?: string; /** Ring um den Punkt (Polizei) */ ring?: string; /** Symbol statt Punkt */ icon?: 'home'; /** Buchstabe(n) im Kreis statt Punkt (Polizei, Krankenhaus, Parkhaus ...) */ glyph?: string }
 export interface MapFrame {
   px: number; pz: number;
   /** Kamera-Gierwinkel (Karte dreht sich so, dass "oben" die Blickrichtung ist). */
@@ -158,6 +159,7 @@ export class Minimap {
     const dot = (d: MapDot, rr: number) => {
       if (d.ring) { ctx.strokeStyle = d.ring; ctx.lineWidth = 1.6 / k; ctx.beginPath(); ctx.arc(d.x, d.z, ((d.r ?? rr) + 3.2) / k, 0, Math.PI * 2); ctx.stroke(); }
       if (d.icon === 'home') { houseIcon(ctx, d.x, d.z, (d.r ?? rr) / k, d.color, '#000', 1.2 / k); return; }
+      if (d.glyph) { ctx.save(); ctx.translate(d.x, d.z); ctx.rotate(-f.yaw); ctx.scale(1 / k, 1 / k); drawGlyph(ctx, 0, 0, 6.5, d.glyph, d.color); ctx.restore(); return; }
       ctx.fillStyle = d.color; ctx.beginPath(); ctx.arc(d.x, d.z, (d.r ?? rr) / k, 0, Math.PI * 2); ctx.fill();
     };
     for (const d of f.dots) if (Math.hypot(d.x - f.px, d.z - f.pz) < range * 1.05) dot(d, 2.6);
@@ -248,7 +250,7 @@ export class BigMap {
   onPick: ((x: number, z: number) => void) | null = null;
   private last = { px: 0, pz: 0 };
 
-  constructor(legend: { color: string; label: string; key?: string }[]) {
+  constructor(legend: { color: string; label: string; key?: string; glyph?: string }[]) {
     this.root.id = 'bigmap';
     this.root.style.display = 'none';
     const title = document.createElement('div');
@@ -256,7 +258,7 @@ export class BigMap {
     title.textContent = 'Karte';
     const leg = document.createElement('div');
     leg.className = 'bm-legend';
-    leg.innerHTML = legend.map((l) => `<span${l.key ? ` data-key="${l.key}" class="bm-f"` : ''}><i style="background:${l.color}"></i>${l.label}</span>`).join('') + '<span class="bm-keys">Mausrad: Zoom · Klick: Markierung setzen oder entfernen · Legende anklicken: ein- und ausblenden · M oder Esc: schließen</span>';
+    leg.innerHTML = legend.map((l) => `<span${l.key ? ` data-key="${l.key}" class="bm-f"` : ''}><i style="background:${l.color}">${l.glyph ?? ''}</i>${l.label}</span>`).join('') + '<span class="bm-keys">Mausrad: Zoom · Klick: Markierung setzen oder entfernen · Legende anklicken: ein- und ausblenden · M oder Esc: schließen</span>';
     leg.addEventListener('click', (e) => { const el = (e.target as HTMLElement).closest<HTMLElement>('[data-key]'); if (!el) return; const k = el.dataset.key!; if (this.hidden.has(k)) this.hidden.delete(k); else this.hidden.add(k); el.classList.toggle('off', this.hidden.has(k)); });
     this.canvas.addEventListener('click', (e) => { const r = this.canvas.getBoundingClientRect(); const w = fromMap((e.clientX - r.left) * (this.size / r.width), (e.clientY - r.top) * (this.size / r.height), this.last.px, this.last.pz, this.size, this.range); this.onPick?.(w.x, w.z); });
     this.root.append(title, this.canvas, leg);
@@ -330,9 +332,10 @@ export class BigMap {
       const p = toMap(d.x, d.z, f.px, f.pz, size, range);
       if (p.x < -6 || p.y < -6 || p.x > size + 6 || p.y > size + 6) continue;
       if (d.icon === 'home') houseIcon(ctx, p.x, p.y, 9, d.color, '#000', 1.8);
+      else if (d.glyph) drawGlyph(ctx, p.x, p.y, 10, d.glyph, d.color);
       else { ctx.fillStyle = d.color; ctx.strokeStyle = '#000'; ctx.lineWidth = 1.5;
       ctx.beginPath(); ctx.arc(p.x, p.y, Math.max(3, (d.r ?? 3) * 1.2), 0, Math.PI * 2); ctx.fill(); ctx.stroke(); }
-      if (d.ring) { ctx.strokeStyle = d.ring; ctx.lineWidth = 2; ctx.beginPath(); ctx.arc(p.x, p.y, Math.max(3, (d.r ?? 3) * 1.2) + 4, 0, Math.PI * 2); ctx.stroke(); }
+      if (d.ring && !d.glyph) { ctx.strokeStyle = d.ring; ctx.lineWidth = 2; ctx.beginPath(); ctx.arc(p.x, p.y, Math.max(3, (d.r ?? 3) * 1.2) + 4, 0, Math.PI * 2); ctx.stroke(); }
     }
     // Route zur Markierung: gestrichelte Luftlinie mit Entfernung
     if (f.route) {

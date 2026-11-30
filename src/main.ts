@@ -1,6 +1,6 @@
 import * as THREE from 'three';
 import { ChunkManager } from './world/chunkManager';
-import { BLOCK, ROAD, groundHeight } from './world/city';
+import { BLOCK, ROAD, groundHeight, decksIn, CHUNK_SIZE } from './world/city';
 import { DEFAULT_SETTINGS, SETTINGS_KEY, changeSetting, parseSettings, settingRows, type Settings } from './ui/settings';
 import { Vehicle, VEHICLE_SPECS, type VehicleSpec, collideVehicles, impactDamage, roadConditions } from './vehicles/vehicle';
 import { createHuman, randomLook } from './npc/human';
@@ -46,6 +46,7 @@ import { INTERIOR_Y, ROOM, CLERK_Z, DOOR_Z, buildInterior, clampToRoom, pushOutO
 import { SIDE_CHAPTERS, StoryRunner, type Cmd, type Line } from './gameplay/story';
 import { CITY_NAME, districtAt, streetAt } from './world/names';
 import { BigMap, Minimap, type MapDot } from './ui/minimap';
+import { SHOP_SYMBOLS, STATION_SYMBOLS, PARKHAUS_SYMBOL, RAIL_SYMBOL } from './ui/mapSymbols';
 import { Menus, markTutorialSeen, nextState, penaltyPreview, tutorialSeen, type GameEvent, type GameState } from './ui/menus';
 import { MissionManager } from './gameplay/missions';
 import { PoliceManager, OFFICER_DAMAGE, ARMY_HELI_DAMAGE, type Officer } from './npc/police';
@@ -457,6 +458,13 @@ let testMode = false; // Tests: Tod respawnt sofort ohne Todesbildschirm
 let mapReturn: GameState = 'playing';
 let deathInfo: { text: string; penalty: number } | null = null;
 const BUS_COLOR = '#7fd0ff';
+/** Parkhäuser um den Spieler (Chunk-Daten). */
+function decksNearPlayer(px: number, pz: number, r: number) {
+  const out: { cx: number; cz: number }[] = [];
+  const kx0 = Math.floor((px - r) / CHUNK_SIZE), kx1 = Math.floor((px + r) / CHUNK_SIZE), kz0 = Math.floor((pz - r) / CHUNK_SIZE), kz1 = Math.floor((pz + r) / CHUNK_SIZE);
+  for (let kx = kx0; kx <= kx1; kx++) for (let kz = kz0; kz <= kz1; kz++) for (const d of decksIn(kx, kz)) if (Math.hypot(d.cx - px, d.cz - pz) < r) out.push(d);
+  return out;
+}
 const STATION_COLORS = { police: '#2a6bff', hospital: '#ff3b3b', prison: '#9aa0a6', school: '#f2c200', military: '#6b8e3a', airport: '#7fd0ff' };
 const SHOP_COLORS: Record<ShopKind, string> = { food: '#ff9d2e', gun: '#ff5a4a', garage: '#3fd0ff', dealer: '#ff6bd5', home: '#3ddc84', hospital: '#ff3b3b', prison: '#9aa0a6', military: '#6b8e3a', airport: '#7fd0ff', realtor: '#e8c64a', tower: '#7fd0ff', hangar: '#7fd0ff', barracks: '#6b8e3a', armory: '#6b8e3a', infirmary: '#6b8e3a' };
 addEventListener('mousedown', () => (dragging = true));
@@ -1759,10 +1767,11 @@ function updateGameplay(dt: number) {
   minimap.visible = !interior;
   if (!interior) {
     const onMission = questBusy || missions.phase === 'active' || taxiJob.phase === 'pickup' || taxiJob.phase === 'ride';
-    const dots: MapDot[] = onMission ? [] : city.shopsNear(px, pz, 200).map((sh) => ({ x: sh.x, z: sh.z, color: SHOP_COLORS[sh.kind], r: sh.kind === 'home' ? 7 : 4, icon: sh.kind === 'home' ? 'home' as const : undefined }));
+    const dots: MapDot[] = onMission ? [] : city.shopsNear(px, pz, 200).map((sh) => ({ x: sh.x, z: sh.z, color: SHOP_COLORS[sh.kind], r: sh.kind === 'home' ? 7 : 4, icon: sh.kind === 'home' ? 'home' as const : undefined, glyph: SHOP_SYMBOLS[sh.kind]?.glyph }));
+    if (!onMission) for (const d of decksNearPlayer(px, pz, 220)) dots.push({ x: d.cx, z: d.cz, color: PARKHAUS_SYMBOL.color, glyph: PARKHAUS_SYMBOL.glyph });
     for (const b of city.busStopsNear(px, pz, 200)) dots.push({ x: b.x, z: b.z, color: BUS_COLOR, r: 2.6 });
-    for (const p of city.stationsNear(px, pz, 200)) dots.push({ x: p.x, z: p.z, color: STATION_COLORS[p.kind ?? 'police'], r: p.big ? 7 : 5, ring: '#ffffff' });
-    for (const s of STATIONS) dots.push({ x: stationX(s), z: RAIL_Z, color: '#d8d8ff', r: 5, ring: '#2a5fa8' });
+    for (const p of city.stationsNear(px, pz, 200)) dots.push({ x: p.x, z: p.z, color: STATION_COLORS[p.kind ?? 'police'], r: p.big ? 7 : 5, ring: '#ffffff', glyph: STATION_SYMBOLS[p.kind ?? 'police'].glyph });
+    for (const s of STATIONS) dots.push({ x: stationX(s), z: RAIL_Z, color: RAIL_SYMBOL.color, r: 5, glyph: RAIL_SYMBOL.glyph });
     dots.push({ x: trains.x, z: RAIL_Z, color: '#ffffff', r: 3.2 });
     if (waypoint && Math.hypot(waypoint.x - px, waypoint.z - pz) < 18) { waypoint = null; banner('ZIEL ERREICHT'); }
     const flash = Math.floor(performance.now() / 250) % 2 === 0;
@@ -1953,8 +1962,8 @@ addEventListener('beforeunload', saveGame);
 // ---------------------------------------------------------------- Menüs, Pause, Tod, Karte
 const SKIP_MENU_KEY = 'gta-skipmenu';
 const bigMap = new BigMap([
-  { color: '#ff9d2e', label: 'Burger-Bude', key: 'food' }, { color: '#ff5a4a', label: 'Waffen & Schutz', key: 'gun' }, { color: '#3fd0ff', label: 'Werkstatt', key: 'garage' }, { color: '#ffffff', label: 'Autoankauf (Ring)' }, { color: '#6fa8ff', label: 'Parkplatz / Parkhaus', key: 'parking' }, { color: '#ff6bd5', label: 'Autohaus', key: 'dealer' },
-  { color: '#3ddc84', label: 'Immobilien', key: 'home' }, { color: '#e8c64a', label: 'Immobilienmakler', key: 'realtor' }, { color: BUS_COLOR, label: 'Bushaltestelle', key: 'bus' }, { color: '#d8d8ff', label: 'Bahnhof / Zug', key: 'rail' }, { color: '#2a6bff', label: 'Polizeiwache', key: 'police' }, { color: '#ff3b3b', label: 'Krankenhaus / Gefängnis / Schule / Militär', key: 'civic' },
+  { color: '#ff9d2e', label: 'Burger-Bude', glyph: 'E', key: 'food' }, { color: '#ff5a4a', label: 'Waffen & Schutz', glyph: 'W', key: 'gun' }, { color: '#3fd0ff', label: 'Werkstatt', glyph: 'K', key: 'garage' }, { color: '#ffffff', label: 'Autoankauf (Ring)' }, { color: '#6fa8ff', label: 'Parkplatz / Parkhaus (PH)', glyph: 'PH', key: 'parking' }, { color: '#ff6bd5', label: 'Autohaus', glyph: 'A', key: 'dealer' },
+  { color: '#3ddc84', label: 'Immobilien', key: 'home' }, { color: '#e8c64a', label: 'Immobilienmakler', glyph: 'I', key: 'realtor' }, { color: BUS_COLOR, label: 'Bushaltestelle', key: 'bus' }, { color: '#5a63c8', label: 'Bahnhof / Zug', glyph: 'B', key: 'rail' }, { color: '#2a6bff', label: 'Polizeiwache', glyph: 'P', key: 'police' }, { color: '#ff3b3b', label: 'Krankenhaus ✚ / Gefängnis G / Schule S / Militär M / Flughafen ✈', key: 'civic' },
   { color: '#b06bff', label: 'Auftrag' }, { color: '#ffd21f', label: 'Mission' }, { color: '#ff9f1a', label: 'Taxi' }, { color: '#4cff8a', label: 'Deine Fahrzeuge', key: 'owned' }, { color: '#ffffff', label: 'Markierung' },
 ]);
 bigMap.onPick = (x, z) => { waypoint = waypoint && Math.hypot(waypoint.x - x, waypoint.z - z) < bigMap.range * 0.05 ? null : { x, z }; };
@@ -2065,10 +2074,11 @@ function frozenFrame(dt: number) {
   } else if (state === 'map') {
     const px = player.position.x, pz = player.position.z;
     const onMissionMap = questBusy || missions.phase === 'active' || taxiJob.phase === 'pickup' || taxiJob.phase === 'ride';
-    const dots: MapDot[] = (onMissionMap ? [] : city.shopsNear(px, pz, bigMap.range * 1.3)).map((sh) => ({ x: sh.x, z: sh.z, color: SHOP_COLORS[sh.kind], r: 4, kind: sh.kind, icon: sh.kind === 'home' ? 'home' as const : undefined }));
+    const dots: MapDot[] = (onMissionMap ? [] : city.shopsNear(px, pz, bigMap.range * 1.3)).map((sh) => ({ x: sh.x, z: sh.z, color: SHOP_COLORS[sh.kind], r: 4, kind: sh.kind, icon: sh.kind === 'home' ? 'home' as const : undefined, glyph: SHOP_SYMBOLS[sh.kind]?.glyph }));
+    if (!onMissionMap) for (const d of decksNearPlayer(px, pz, bigMap.range * 1.3)) dots.push({ x: d.cx, z: d.cz, color: PARKHAUS_SYMBOL.color, r: 5, kind: 'parking', glyph: PARKHAUS_SYMBOL.glyph });
     for (const b of city.busStopsNear(px, pz, bigMap.range * 1.3)) dots.push({ x: b.x, z: b.z, color: BUS_COLOR, r: 2.6, kind: 'bus' });
-    for (const p of city.stationsNear(px, pz, bigMap.range * 1.3)) dots.push({ x: p.x, z: p.z, color: STATION_COLORS[p.kind ?? 'police'], r: p.big ? 8 : 5, ring: '#ffffff', kind: p.kind === 'police' || !p.kind ? 'police' : 'civic' });
-    for (const s of STATIONS) dots.push({ x: stationX(s), z: RAIL_Z, color: '#d8d8ff', r: 5, ring: '#2a5fa8', kind: 'rail' });
+    for (const p of city.stationsNear(px, pz, bigMap.range * 1.3)) dots.push({ x: p.x, z: p.z, color: STATION_COLORS[p.kind ?? 'police'], r: p.big ? 8 : 5, ring: '#ffffff', kind: p.kind === 'police' || !p.kind ? 'police' : 'civic', glyph: STATION_SYMBOLS[p.kind ?? 'police'].glyph });
+    for (const s of STATIONS) dots.push({ x: stationX(s), z: RAIL_Z, color: RAIL_SYMBOL.color, r: 5, kind: 'rail', glyph: RAIL_SYMBOL.glyph });
     dots.push({ x: trains.x, z: RAIL_Z, color: '#ffffff', r: 3.5, kind: 'rail' });
     if (!onMissionMap) {
       for (const d of dots) { const sh = city.shopsNear(d.x, d.z, 1).find((q) => q.buys); if (sh) d.ring = '#ffffff'; } // Werkstatt mit Autoankauf
