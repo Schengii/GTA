@@ -474,7 +474,7 @@ function decksNearPlayer(px: number, pz: number, r: number) {
   return out;
 }
 const STATION_COLORS = { police: '#2a6bff', hospital: '#ff3b3b', prison: '#9aa0a6', school: '#f2c200', military: '#6b8e3a', airport: '#7fd0ff' };
-const SHOP_COLORS: Record<ShopKind, string> = { bank: '#2e9e5b', food: '#ff9d2e', gun: '#ff5a4a', garage: '#3fd0ff', dealer: '#ff6bd5', home: '#3ddc84', hospital: '#ff3b3b', prison: '#9aa0a6', military: '#6b8e3a', airport: '#7fd0ff', realtor: '#e8c64a', tower: '#7fd0ff', hangar: '#7fd0ff', barracks: '#6b8e3a', armory: '#6b8e3a', infirmary: '#6b8e3a' };
+const SHOP_COLORS: Record<ShopKind, string> = { kiosk: '#e07b1a', bank: '#2e9e5b', food: '#ff9d2e', gun: '#ff5a4a', garage: '#3fd0ff', dealer: '#ff6bd5', home: '#3ddc84', hospital: '#ff3b3b', prison: '#9aa0a6', military: '#6b8e3a', airport: '#7fd0ff', realtor: '#e8c64a', tower: '#7fd0ff', hangar: '#7fd0ff', barracks: '#6b8e3a', armory: '#6b8e3a', infirmary: '#6b8e3a' };
 addEventListener('mousedown', () => (dragging = true));
 addEventListener('mouseup', () => (dragging = false));
 addEventListener('mousemove', (e) => {
@@ -803,6 +803,8 @@ function updateOnFoot(dt: number) {
 
 /** Einsteigen: Fahrzeug übernehmen (nach der Einstiegsanimation). */
 function boardVehicle(near: Vehicle) {
+  if (near.aiControlled) near.fuel = 25 + Math.random() * 75; // fremdes Auto: Tankinhalt zufällig
+  fuelWarn = null;
   {
     driving = near;
     lastDriven = near;
@@ -820,7 +822,13 @@ function boardVehicle(near: Vehicle) {
 }
 
 function updateDriving(dt: number, v: Vehicle) {
-  const throttle = (keys.has('KeyW') ? 1 : 0) - (keys.has('KeyS') ? 1 : 0);
+  let throttle = (keys.has('KeyW') ? 1 : 0) - (keys.has('KeyS') ? 1 : 0);
+  { // Spritverbrauch: Tankinhalt sinkt mit Tempo, bei 0 geht der Motor aus
+    v.fuel = Math.max(0, v.fuel - (0.006 + Math.abs(v.speed) * 0.0022 * (0.6 + 0.4 * Math.abs(throttle))) * dt);
+    if (v.fuel <= 0) { throttle = 0; if (fuelWarn !== 'empty') { fuelWarn = 'empty'; banner('TANK LEER'); } }
+    else if (v.fuel < 15 && fuelWarn === null) { fuelWarn = 'low'; banner('TANK FAST LEER – TANKSTELLE SUCHEN (T)'); }
+    else if (v.fuel >= 15) fuelWarn = null;
+  }
   const steer = (keys.has('KeyA') ? 1 : 0) - (keys.has('KeyD') ? 1 : 0);
   v.update(dt, { throttle, steer, handbrake: keys.has('Space') }, city);
   player.position.set(v.x, v.group.position.y, v.z);
@@ -986,6 +994,37 @@ const homeCtx: HomeCtx = {
 };
 const homeItemsNow = () => homeItems(homePage, homeCtx);
 
+/** Spritverbrauch: Warnstufe (damit der Hinweis nur einmal kommt). */
+let fuelWarn: 'low' | 'empty' | null = null;
+/** Offene Tankrechnung (im Kiosk bezahlen) und Ort der Tankstelle; wer wegfährt, begeht Tankbetrug. */
+let fuelDebt = 0, fuelAt: { x: number; z: number } | null = null;
+function payFuelDebt(): { ok: boolean; msg: string } {
+  if (fuelDebt <= 0) return { ok: false, msg: 'Es ist keine Rechnung offen.' };
+  const price = Math.ceil(fuelDebt);
+  if (stats.money < price) return { ok: false, msg: `Du brauchst $${price}.` };
+  stats.earn(-price); fuelDebt = 0; fuelAt = null;
+  return { ok: true, msg: `Rechnung bezahlt: $${price}.` };
+}
+/** Tankstelle: am Zapfsäulenplatz tanken, Tankbetrug beim Wegfahren ohne Zahlung. */
+function updateFuelStation() {
+  const pos = driving ? { x: driving.x, z: driving.z } : { x: player.position.x, z: player.position.z };
+  if (fuelDebt > 0 && fuelAt && !interior && Math.hypot(pos.x - fuelAt.x, pos.z - fuelAt.z) > 45) {
+    police.report(fuelAt.x, fuelAt.z); wanted.crime(1.2); wanted.atLeast(3);
+    banner('TANKBETRUG! DIE POLIZEI WURDE GERUFEN');
+    fuelDebt = 0; fuelAt = null;
+  }
+  if (!driving || interior) return;
+  const pump = city.pumpNear(driving.x, driving.z, 4.5);
+  if (!pump || driving.speed > 2.5 || driving.fuel > 97) return;
+  const cost = Math.round((100 - driving.fuel) * 0.6);
+  hintEl.textContent = `E: tanken (${Math.round(100 - driving.fuel)} % = $${cost}, bezahlen im Kiosk)`;
+  if (pressed.has('KeyE')) {
+    fuelDebt += (100 - driving.fuel) * 0.6; fuelAt = { x: pump.x, z: pump.z };
+    driving.fuel = 100; fuelWarn = null; sfx.crash(1);
+    banner(`GETANKT – RECHNUNG $${Math.ceil(fuelDebt)}, BITTE IM KIOSK BEZAHLEN`);
+  }
+}
+
 /** Ausgeraubte Geldtransporter (nur einmal). */
 const robbedVans = new WeakSet<Vehicle>();
 
@@ -1049,6 +1088,7 @@ function renderShopMenu(msg = '') {
   const pf = priceFactor(levelOf(progress.xp));
   const cur = shopMenu === 'garage' ? owned.find((e) => e.v === lastDriven) : undefined; // Tuning-Stufen des letzten eigenen Wagens
   const lines = def.items.map((it, i) => {
+    if (shopMenu === 'kiosk' && i === 0) return `<div class="sh-item"><b>1</b> Tankrechnung bezahlen <span>${fuelDebt > 0 ? '$' + Math.ceil(fuelDebt) : 'keine offen'}</span></div>`;
     if (shopMenu === 'bank') return `<div class="sh-item"><b>${i + 1}</b> ${it.label}</div>`;
     if (shopMenu !== 'garage' || i < 2) return `<div class="sh-item"><b>${i + 1}</b> ${it.label} <span>$${Math.round(it.price * pf)}</span></div>`;
     const tk = TUNE_KEYS[i - 2], lv = cur ? cur.v.tune[tk] : 0;
@@ -1166,6 +1206,7 @@ addEventListener('keydown', (e) => {
       repair: () => (!lastDriven ? 'none' : lastDriven.wrecked ? 'wrecked' : lastDriven.hp >= 100 ? 'full' : (lastDriven.repair(), 'ok')),
       loadout,
       bank: (index) => bankAction(index),
+      payFuel: () => payFuelDebt(),
       deliver: (key) => {
         if (!interior) return false;
         const spot = freeParkingSpot(interior.cx, interior.cz, (x, z) => !vehicles.some((o) => Math.hypot(o.x - x, o.z - z) < 5.5));
@@ -1995,6 +2036,7 @@ function update(dt: number) {
   for (const a of aircraft) if (a !== flying) a.update(dt, NO_INPUT, groundHeight(a.x, a.z, a.y), false);
   updateDoors(dt);
   if (cine) updateCine(dt); else if (flying) updateFlying(dt, flying); else if (driving) updateDriving(dt, driving); else if (riding) { if (isTrainCar(riding)) updateRidingTrain(dt, riding); else updateRiding(dt, riding); } else updateOnFoot(dt);
+  updateFuelStation();
   for (let i = shells.length - 1; i >= 0; i--) { const s = shells[i]; s.t -= dt; if (s.t <= 0) { explodeGrenade(s.x, 0.4, s.z); shells.splice(i, 1); } }
   // Zug: fährt nach Fahrplan, Schranken, Kollision mit Fahrzeugen und der Spielfigur zu Fuß
   if (trains.manual && !(riding && isTrainCar(riding))) trains.releaseManual();
@@ -2015,7 +2057,7 @@ function update(dt: number) {
   updateGameplay(dt);
   radio.setActive(!!driving);
   radioEl.style.opacity = driving ? '1' : '0';
-  speedEl.textContent = driving ? `${Math.round(Math.abs(driving.forwardSpeed) * 3.6)} km/h` : '';
+  speedEl.textContent = driving ? `${Math.round(Math.abs(driving.forwardSpeed) * 3.6)} km/h · Tank ${Math.round(driving.fuel)} %` : '';
   city.update(player.position.x, player.position.z);
   ground.position.set(player.position.x, -14.5, player.position.z);
   water.position.set(Math.round(player.position.x / 62) * 62, SEA_LEVEL, Math.round(player.position.z / 62) * 62);

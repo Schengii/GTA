@@ -147,6 +147,33 @@ export function addBank(data: ChunkData, cx: number, cz: number, size: number, r
   }
 }
 
+/** Tankstelle: Kiosk mit Tür, Dach über vier Zapfsäulen, Preisschild. */
+export function addFuelStation(data: ChunkData, cx: number, cz: number, size: number, rnd: () => number, side: number) {
+  const c: Ctx = { data, rnd };
+  P(c, cx, H, cz, size - 1, 0.04, size - 1, 0x4a4c50); // Asphalt
+  const kw = 8, kd = 6, kx = cx - side * (size / 2 - 5), kzz = cz - size / 2 + 5;
+  data.buildings.push({ x: kx, z: kzz, w: kw, d: kd, h: 4, color: 0xf0e6d0 });
+  T(c, kx, H + 3.4, kzz, kw + 0.6, 0.6, kd + 0.6, 0xe07b1a);
+  T(c, kx, H, kzz, kw + 0.3, 0.9, kd + 0.3, 0x8a5a2a);
+  data.labels.push({ x: kx, y: H + 3.7, z: kzz + kd / 2 + 0.34, ry: 0, w: 6.5, h: 0.9, text: 'TANKSTELLE', style: 'poster' });
+  data.shops.push({ x: kx, z: kzz + kd / 2 + 1.2, nx: 0, nz: 1, kind: 'kiosk' });
+  // Dach über den Zapfsäulen
+  const roofY = H + 4.6, pz = cz + 3.5;
+  for (const sx of [-1, 1]) for (const sz of [-1, 1]) { P(c, cx + sx * 6, H, pz + sz * 3.4, 0.5, 4.6, 0.5, 0xd8d8d8); data.colliders.push({ x: cx + sx * 6, z: pz + sz * 3.4, r: 0.4, h: 4.6 }); }
+  P(c, cx, roofY, pz, 14, 0.5, 9.5, 0xe07b1a);
+  T(c, cx, roofY - 0.2, pz, 14.2, 0.3, 9.7, 0xf2f2f2);
+  data.pumps = data.pumps ?? [];
+  for (const px of [-3, 3]) for (const sz of [-1, 1]) {
+    const zz = pz + sz * 1.7;
+    P(c, cx + px, H, zz, 0.7, 1.5, 1.4, 0xc8161d);
+    P(c, cx + px, H + 1.5, zz, 0.7, 0.35, 1.2, 0x2a2f36);
+    data.colliders.push({ x: cx + px, z: zz, r: 0.6, h: 1.5 });
+    data.pumps.push({ x: cx + px, z: zz + sz * 2.4 });
+  }
+  data.glows.push({ x: cx, y: roofY + 0.9, z: pz + 4.8, w: 6, h: 0.5, d: 0.1, color: 0xffd23a });
+  tree(c, cx - side * (size / 2 - 2), cz + size / 2 - 3);
+}
+
 /** Markt: Stände mit Markisen und Kisten, Schild. */
 export function addMarket(data: ChunkData, cx: number, cz: number, size: number, rnd: () => number) {
   const c: Ctx = { data, rnd };

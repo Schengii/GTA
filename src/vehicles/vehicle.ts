@@ -129,6 +129,8 @@ export class Vehicle {
   /** Aktuelle Lackfarbe (pro Fahrzeug, die Spezifikation bleibt unverändert). */
   paint: number;
   wrecked = false;
+  /** Tankinhalt in Prozent (0 = Motor aus). */
+  fuel = 100;
   /** Sekunden, die ein Wrack noch brennt (Rauch). */
   burn = 0;
   private bodyMat: THREE.MeshLambertMaterial;

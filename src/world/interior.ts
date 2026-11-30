@@ -30,6 +30,7 @@ const THEME: Record<ShopKind, { wall: number; floor: number; accent: number }> =
   hangar: { wall: 0xb8bcc0, floor: 0x55585d, accent: 0xe0a21f },
   realtor: { wall: 0xece6d6, floor: 0x8a7a5a, accent: 0xe8c64a },
   bank: { wall: 0xe4e9e4, floor: 0x6b7a6e, accent: 0x2e9e5b },
+  kiosk: { wall: 0xf0e6d0, floor: 0x5a5a5a, accent: 0xe07b1a },
 };
 
 export interface Interior {
