@@ -991,6 +991,7 @@ function enterShop(kind: ShopKind, dx: number, dz: number, prop?: string) {
     data.group.add(decor);
   }
   data.group.position.set(dx, INTERIOR_Y, dz);
+  data.guard?.fall(0); // Wachmann steht wieder
   scene.add(data.group);
   interior = { kind, data, cx: dx, cz: dz, prop };
   if (prop && (home.rent[prop] ?? 0) >= 1) banner(`MIETE WARTET: $${Math.floor(home.rent[prop])}`);
@@ -1167,18 +1168,22 @@ const ROBBERY_COOLDOWN = 480;
 const CLERK_HINT: Partial<Record<ShopKind, string>> = { bank: 'E: Schalter (Konto, Einzahlen, Abheben)', hospital: 'E: Ärztin (Behandlung, Patienten)', kiosk: 'E: Kasse (Tankrechnung, Snacks)', prison: 'E: Wärter (Anwalt, Kaution)', hotel: 'E: Rezeption (Zimmer, Suite)', realtor: 'E: Makler (Immobilien)' };
 
 /** Bankalarm: Türen sind kurz verriegelt, der Wachmann schießt auf den Spieler. */
-let alarm: { t: number; shoot: number } | null = null;
+let alarm: { t: number; shoot: number; down: boolean } | null = null;
 function updateBankAlarm(dt: number) {
   if (!alarm) return;
   if (!interior || interior.kind !== 'bank') { alarm = null; return; }
   alarm.t -= dt; alarm.shoot -= dt;
-  if (alarm.shoot <= 0) {
+  const gd = interior.data.guard;
+  if (gd && !alarm.down && pressed.has('KeyV') && Math.hypot(player.position.x - (interior.cx + gd.group.position.x), player.position.z - (interior.cz + gd.group.position.z)) < 2.6) {
+    alarm.down = true; gd.fall(1); sfx.crash(6); banner('WACHMANN AUSGESCHALTET');
+  }
+  if (alarm.shoot <= 0 && !alarm.down) {
     alarm.shoot = 1.4;
     sfx.shot();
     if (Math.random() < 0.65) { stats.damage(14, 0.2); hurtEl.style.opacity = '1'; hurtT = 0.5; }
   }
   if (alarm.t <= 0) { alarm = null; banner('TÜREN OFFEN · RAUS'); }
-  else hintEl.textContent = `Alarm: Türen noch ${Math.ceil(alarm.t)} s verriegelt`;
+  else hintEl.textContent = alarm.down ? `Alarm: Türen noch ${Math.ceil(alarm.t)} s verriegelt` : `Alarm: Türen noch ${Math.ceil(alarm.t)} s verriegelt · V: Wachmann niederschlagen`;
 }
 function interiorHints() {
   if (!interior) return;
@@ -1199,7 +1204,7 @@ function interiorHints() {
     stats.earn(loot); progress.holdups++; gainXp(XP.holdup);
     robbedShops.set(key, progress.playSeconds);
     wanted.crime(interior.kind === 'bank' ? 11 : 8.5); // Alarm: sofort zwei Sterne, bei der Bank mehr
-    if (interior.kind === 'bank') { wanted.atLeast(15); alarm = { t: 12, shoot: 1.2 }; banner('ALARM · TÜREN ZU · WACHMANN SCHIESST'); }
+    if (interior.kind === 'bank') { wanted.atLeast(15); alarm = { t: 12, shoot: 1.2, down: false }; banner('ALARM · TÜREN ZU · WACHMANN SCHIESST'); }
     police.report(interior.cx, interior.cz); // Streifenwagen rückt zum Laden aus
     banner(`ÜBERFALL  +$${loot}`);
     sfx.unlock();

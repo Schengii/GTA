@@ -215,7 +215,7 @@ export function patchTerrainMaterial(mat: THREE.MeshLambertMaterial) {
 /** Wasser: leicht durchsichtig, mit sanft wandernden Helligkeitswellen. */
 export const waterTime = { value: 0 };
 export function makeWaterMaterial() {
-  const m = new THREE.MeshLambertMaterial({ color: 0x2a78a0, transparent: true, opacity: 0.78, depthWrite: false });
+  const m = new THREE.MeshLambertMaterial({ color: 0x226e96, transparent: true, opacity: 0.84, depthWrite: false });
   m.onBeforeCompile = (shader) => {
     shader.uniforms.uTime = waterTime;
     shader.uniforms.uNight = nightUniform;
@@ -226,7 +226,11 @@ export function makeWaterMaterial() {
       .replace('#include <common>', '#include <common>\nvarying vec3 vWP;\nuniform float uTime;\nuniform float uNight;')
       .replace('#include <color_fragment>', `#include <color_fragment>
         float wv = sin(vWP.x * 0.21 + uTime * 0.9) * sin(vWP.z * 0.17 - uTime * 0.7) + 0.5 * sin((vWP.x + vWP.z) * 0.6 + uTime * 1.7);
-        diffuseColor.rgb += vec3(0.05, 0.07, 0.08) * wv;`);
+        diffuseColor.rgb += vec3(0.05, 0.07, 0.08) * wv;
+        // Lichtglitzern auf kleinen Wellenkämmen (tagsüber) und feine Schaumlinien auf den Kämmen
+        float gl = pow(max(0.0, sin(vWP.x * 1.7 + uTime * 2.1) * sin(vWP.z * 1.9 - uTime * 1.6)), 14.0);
+        float crest = smoothstep(1.05, 1.35, wv + 0.25 * sin(vWP.x * 1.3 + vWP.z * 0.9 + uTime * 2.4));
+        diffuseColor.rgb += vec3(0.9, 0.95, 1.0) * (gl * 0.45 * (1.0 - uNight) + crest * 0.22);`);
   };
   m.customProgramCacheKey = () => 'gta-water';
   return m;
