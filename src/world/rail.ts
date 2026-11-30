@@ -35,6 +35,19 @@ export const railState = {
   dir: 1,
 };
 
+/**
+ * Muss ein Fußgänger an (x, z) vor dem Gleisband warten? Ja, wenn er auf das Band zugeht (dzToward = Vorzeichen seiner z-Bewegung
+ * zum Gleis hin) und dort ein Wagen steht oder in wenigen Sekunden vorbeikommt. Wer schon auf dem Band steht, geht weiter.
+ */
+export function pedMustWaitForTrain(x: number, z: number, dzToward: number, cars = railState.cars, speed = railState.speed): boolean {
+  if (cars.length === 0 || dzToward === 0) return false;
+  const off = Math.abs(z - RAIL_Z);
+  if (off < 2.6 || off > 8) return false; // auf dem Band: weitergehen; weit weg: noch kein Grund
+  if ((RAIL_Z - z) * dzToward <= 0) return false; // läuft vom Gleis weg
+  const reach = Math.abs(speed) > 1.5 ? Math.abs(speed) * 3 : 0; // fahrender Zug: Vorlauf von etwa drei Sekunden
+  return cars.some((c) => Math.abs(x - c.x) < c.hl + 1 + reach);
+}
+
 /** Abstand (m) bis zur Haltelinie vor einem geschlossenen Bahnübergang in Fahrtrichtung (dx, dz), sonst null. */
 export function railStopDistance(x: number, z: number, dx: number, dz: number): number | null {
   if (dz === 0 || railState.closed.size === 0) return null;

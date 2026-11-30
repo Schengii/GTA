@@ -1,4 +1,4 @@
-import { RAIL_Z, gapX, railState } from '../world/rail';
+import { RAIL_Z, gapX, pedMustWaitForTrain, railState } from '../world/rail';
 import { ROAD } from '../world/dims';
 import * as THREE from 'three';
 import { CELL, CHUNK_SIZE, groundHeight } from '../world/city';
@@ -269,6 +269,7 @@ export class PedestrianManager {
           if ((RAIL_Z - p.z) * dz > 0) { p.human.animate(0, dt); continue; }
         }
       }
+      if (p.panic <= 0 && railState.cars.length > 0 && pedMustWaitForTrain(p.x, p.z, Math.sign(nodeCoord(p.tj) - nodeCoord(p.nj)))) { p.human.animate(0, dt); continue; } // Zug steht oder naht: vor dem Gleis warten
       p.t += (spd * dt) / p.len;
       if (p.bridgePlan && p.t >= p.bridgePlan.boardT && p.t < p.bridgePlan.boardT + 0.2) { // Rampe erreicht: auf die Brücke steigen
         p.bridge = { plan: p.bridgePlan, s: boardS(p.bridgePlan) };
