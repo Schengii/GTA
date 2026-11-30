@@ -18,6 +18,8 @@ import { Wildlife } from './world/wildlife';
 import { ParkedCars } from './vehicles/parkedCars';
 import { BusPassengers } from './traffic/busPassengers';
 import { makeWaterMaterial, waterTime, wetUniform } from './render/materials';
+import { inCityRiver, riverBlockWater, RIVER_SWIM_Y } from './world/river';
+import { CELL } from './world/dims';
 import { biomeAt, biomeSky, highwayDist, roadDistance, SEA_LEVEL, TUNNEL_X, TUNNEL_Z, WILD_ROAD_SPACING, ROAD_OFFSET, bridgeNear, riverCenter, PIER_X, PIER_Z, terrainHeight, tunnelFloorAt } from './world/terrain';
 import { signalState } from './traffic/signals';
 import { PlayerStats } from './gameplay/health';
@@ -410,6 +412,12 @@ let vy = 0;
 let swimming = false, swimT = 0;
 /** Setzt den Spieler an den nächsten trockenen Punkt Richtung Stadt. */
 function rescueFromWater() {
+  if (inCityRiver(player.position.x, player.position.z)) { // Stadtfluss: ans nächste Ufer
+    const w = riverBlockWater(Math.floor(player.position.z / CELL));
+    const x = player.position.x < (w.x0 + w.x1) / 2 ? w.x0 - 4 : w.x1 + 4;
+    player.position.set(x, 0.25, player.position.z);
+    return;
+  }
   let x = player.position.x, z = player.position.z;
   const L = Math.hypot(x, z) || 1;
   for (let k = 0; k < 400 && groundHeight(x, z) < SEA_LEVEL + 0.5; k++) { x -= (x / L) * 8; z -= (z / L) * 8; }
@@ -575,9 +583,10 @@ function updateOnFoot(dt: number) {
     }
   }
   const terrain = groundHeight(player.position.x, player.position.z, player.position.y);
-  swimming = terrain < SEA_LEVEL - 0.55;
+  const inRiver = player.position.y < 1 && inCityRiver(player.position.x, player.position.z);
+  swimming = inRiver || terrain < SEA_LEVEL - 0.55;
   // Im Wasser schwimmt man an der Oberfläche (langsamer, kein Springen); wer lange schwimmt, wird ans Ufer gespült
-  const floor = swimming ? SEA_LEVEL - 0.7 : terrain;
+  const floor = inRiver ? RIVER_SWIM_Y : swimming ? SEA_LEVEL - 0.7 : terrain;
   if (player.position.y <= floor) { player.position.y = floor; vy = 0; if (keys.has('Space') && !swimming && !isCrouched()) vy = 8; }
   swimT = swimming ? swimT + dt : 0;
   if (swimT > 30) { swimT = 0; rescueFromWater(); banner('AN LAND GESPÜLT'); }
@@ -1521,7 +1530,7 @@ function updateGameplay(dt: number) {
   // Fahrzeuge im Wasser werden gebremst und gehen nach wenigen Sekunden unter (Wrack)
   for (const v of vehicles) {
     if (v.wrecked || interior) continue;
-    if (groundHeight(v.x, v.z, v.group.position.y) < SEA_LEVEL - 0.5) { v.vx *= 1 - Math.min(1, dt * 1.8); v.vz *= 1 - Math.min(1, dt * 1.8); if (v.damage(dt * 30) && v === driving) banner('FAHRZEUG VERSUNKEN'); }
+    if (groundHeight(v.x, v.z, v.group.position.y) < SEA_LEVEL - 0.5 || (v.group.position.y < 1 && inCityRiver(v.x, v.z))) { v.vx *= 1 - Math.min(1, dt * 1.8); v.vz *= 1 - Math.min(1, dt * 1.8); if (v.damage(dt * 30) && v === driving) banner('FAHRZEUG VERSUNKEN'); }
   }
   { const fx = driving ? driving.x : px, fz = driving ? driving.z : pz; if (!Number.isNaN(lastPx)) { const dd = Math.hypot(fx - lastPx, fz - lastPz); if (dd < 20) progress.distance += dd; } lastPx = fx; lastPz = fz; }
   for (const got of pickups.update(dt, driving ? driving.x : px, driving ? driving.z : pz, !interior)) {

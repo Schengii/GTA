@@ -16,6 +16,10 @@ export const RIVER_W = 30;
 export const BRIDGE_INSET = 2.8;
 const H = 0.25;
 const WATER_TOP = 0.34;
+/** Halbe Breite des Einstiegs in der Kaimauer (m). */
+const STEP_HALF = 2.4;
+/** Höhe, auf der man im Wasser schwimmt. */
+export const RIVER_SWIM_Y = 0.12;
 
 /** Wasserfläche im Weltraum: x-Bereich und z-Bereich eines Flussblocks j (ohne Brückenzufahrten). */
 export function riverBlockWater(j: number) {
@@ -79,9 +83,12 @@ export function carveRiver(data: ChunkData, cx: number, cz: number) {
       const zm = (z0 + z1) / 2, zl = z1 - z0;
       P(wm, H, zm, ws, WATER_TOP - H, zl, 0x2c6a8c); // Wasser
       P(wm, WATER_TOP, zm, ws - 4, 0.012, zl - 3, 0x4f93b5); // hellere Mitte (Strömung)
-      for (const sx of [w.x0 - 0.35, w.x1 + 0.35]) { // Kaimauer links und rechts, Brüstung zur Straße
-        P(sx, H, zm, 0.7, 0.75, zl + 0.7, 0x8c8a84);
-        for (let z = z0 + 1; z < z1; z += 1.2) data.colliders.push({ x: sx, z, r: 0.95, h: 0.8 });
+      for (const sx of [w.x0 - 0.35, w.x1 + 0.35]) { // Kaimauer links und rechts mit einem Einstieg (Stufen) in der Mitte
+        const a = z0 - 0.35, b = z1 + 0.35;
+        P(sx, H, (a + zm - STEP_HALF) / 2, 0.7, 0.75, zm - STEP_HALF - a, 0x8c8a84);
+        P(sx, H, (b + zm + STEP_HALF) / 2, 0.7, 0.75, b - zm - STEP_HALF, 0x8c8a84);
+        P(sx, H, zm, 0.7, 0.07, STEP_HALF * 2, 0xa9a69e); // Einstiegsstufe
+        for (let z = z0 + 1; z < z1; z += 1.2) if (Math.abs(z - zm) > STEP_HALF + 0.3) data.colliders.push({ x: sx, z, r: 0.95, h: 0.8 });
       }
       for (const sz of [z0 - 0.35, z1 + 0.35]) { // Stirnseite = Brüstung der Brücke bzw. Gleisdamm
         if (rail && ((sz === z1 + 0.35 && z1 < RAIL_Z) || (sz === z0 - 0.35 && z0 > RAIL_Z))) { // Dammseite: nur niedrige Mauer

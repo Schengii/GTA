@@ -33,6 +33,13 @@ describe('Stadtfluss', () => {
       if (j !== RAIL_J) { expect(d.buildings.filter(inBlock), `Gebäude j=${j}`).toHaveLength(0); expect(d.shops.filter(inBlock)).toHaveLength(0); expect(d.parking.filter(inBlock)).toHaveLength(0); }
     }
   });
+  it('jedes Ufer hat einen Einstieg ohne Hindernisse', () => {
+    for (let j = RIVER_J0; j <= RIVER_J1; j++) {
+      const d = chunkOf(RIVER_I, j), w = riverBlockWater(j), zm = (w.z0 + w.z1) / 2;
+      if (j === RAIL_J) continue;
+      for (const sx of [w.x0 - 0.35, w.x1 + 0.35]) expect(d.colliders.filter((c) => Math.abs(c.x - sx) < 0.01 && Math.abs(c.z - zm) < 2.5), `j=${j}`).toHaveLength(0);
+    }
+  });
   it('Straße über den Fluss bleibt frei (keine Hindernisse auf der Fahrbahn der Brücke)', () => {
     for (let j = RIVER_J0; j < RIVER_J1; j++) {
       const d = chunkOf(RIVER_I, j);

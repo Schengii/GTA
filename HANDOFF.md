@@ -15,7 +15,7 @@ Alle neun Punkte aus "GTA Spielverbesserungen.txt", 270 Tests grün, Build saube
 - Betretbar: Krankenhaus, Gefängnis, Kommando, Terminal (`gameplay/shops.ts` SERVICE_KINDS, `world/interior.ts`).
 
 - Punkt 10: Immobilienmakler (`addRealtor` in `world/civic.ts`, fester Platz `REALTOR_LOT` bei Block 2/1, dazu zufällig; Shop `realtor` in `gameplay/shops.ts`, `REALTOR_STOCK`). Kauf auch weiter an der Haustür.
-- Punkt 11: Stadtfluss (`world/river.ts`, Blockspalte 6, j -9..9): flaches Wasser zwischen Kaimauern (Hindernisse), Querstraßen = Brücken, Bahn quert auf dem Damm, Karte zeigt ihn blau. Kein Schwimmen, Wasser ist nicht betretbar.
+- Punkt 11: Stadtfluss (`world/river.ts`, Blockspalte 6, j -9..9): flaches Wasser zwischen Kaimauern (Hindernisse), Querstraßen = Brücken, Bahn quert auf dem Damm, Karte zeigt ihn blau. Einstiege (Stufen) in der Kaimauer je Ufer; im Fluss wird geschwommen (langsam, nach 30 s ans Ufer gespült), Fahrzeuge sinken.
 
 ## Entscheidungen
 - Neue Inhalte nutzen koordinatenbasierte Hashes oder eigene Zufallsströme, die Stadt bleibt gleich.
