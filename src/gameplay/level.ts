@@ -26,6 +26,9 @@ export const maxHealthFor = (level: number) => 200 + 4 * (level - 1);
 /** Prämie beim Erreichen einer Stufe. */
 export const levelReward = (level: number) => 250 * level;
 
+/** Treuerabatt in den Läden: 0,5 % je Stufe über 1, höchstens 14,5 % (Faktor für den Preis). */
+export const priceFactor = (level: number) => 1 - 0.005 * (Math.min(MAX_LEVEL, Math.max(1, level)) - 1);
+
 /** XP-Quellen. */
 export const XP = {
   kill: 10, copKill: 25, mugging: 8, holdup: 25, carSold: 20,

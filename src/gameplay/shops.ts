@@ -150,6 +150,8 @@ export const SHOPS: Record<ShopKind, ShopDef> = {
 
 export interface ShopCtx {
   stats: PlayerStats;
+  /** Preisfaktor durch das Spieler-Level (1 = voller Preis, siehe level.ts priceFactor). */
+  priceFactor?: number;
   /** Repariert den zuletzt gefahrenen Wagen: 'ok', 'none' (kein Wagen), 'full' (unbeschädigt), 'wrecked'. */
   repair(): 'ok' | 'none' | 'full' | 'wrecked';
   recolor(): boolean;
@@ -183,8 +185,9 @@ export function buy(kind: ShopKind, index: number, ctx: ShopCtx): BuyResult {
   const { stats } = ctx;
   if (kind === 'hangar' && index >= 1) return ctx.buyFleet ? ctx.buyFleet(FLEET_KINDS[index - 1]) : { ok: false, msg: 'Der Hangar ist geschlossen.' };
   if (kind === 'garage' && index >= 2) return ctx.tune ? ctx.tune(TUNE_KEYS[index - 2]) : { ok: false, msg: 'Die Werkstatt ist geschlossen.' };
-  if (stats.money < item.price) return { ok: false, msg: 'Nicht genug Geld.' };
-  const pay = () => { stats.money -= item.price; };
+  const price = Math.round(item.price * (ctx.priceFactor ?? 1));
+  if (stats.money < price) return { ok: false, msg: 'Nicht genug Geld.' };
+  const pay = () => { stats.money -= price; };
 
   if (kind === 'dealer') {
     if (!ctx.deliver) return { ok: false, msg: 'Kein Lieferservice verfügbar.' };

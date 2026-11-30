@@ -44,3 +44,18 @@ describe('Spieler-Level', () => {
     expect(parseProgress({}).xp).toBe(0);
   });
 });
+
+import { priceFactor, MAX_LEVEL as ML } from './level';
+import { buy } from './shops';
+import { PlayerStats } from './health';
+describe('Treuerabatt', () => {
+  it('Faktor sinkt je Stufe, ist gedeckelt und senkt den Ladenpreis', () => {
+    expect(priceFactor(1)).toBe(1);
+    expect(priceFactor(11)).toBeCloseTo(0.95);
+    expect(priceFactor(ML)).toBeCloseTo(0.855);
+    expect(priceFactor(999)).toBe(priceFactor(ML));
+    const mk = (f: number) => { const s = new PlayerStats(); s.money = 1000; s.health = 10; buy('hospital', 0, { stats: s, repair: () => 'none', recolor: () => false, priceFactor: f }); return 1000 - s.money; };
+    expect(mk(1)).toBe(40);
+    expect(mk(0.5)).toBe(20);
+  });
+});

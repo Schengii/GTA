@@ -36,7 +36,7 @@ import { Radio } from './audio/radio';
 import { Rain, Weather, overcast } from './render/weather';
 import { BOAT_SLOTS, FLEET, FLEET_PADS, MAX_FLEET, parseFleet, type FleetKind, type FleetSave } from './gameplay/fleet';
 import { HOME_TITLES, homeItems, type HomeCtx, type HomePage } from './ui/homeMenu';
-import { XP, addXp, levelInfo, levelOf, levelReward, maxHealthFor, xpForReward } from './gameplay/level';
+import { XP, addXp, levelInfo, levelOf, levelReward, maxHealthFor, priceFactor, xpForReward } from './gameplay/level';
 import { TUNES, TUNE_KEYS, TUNE_MAX, baseKey, decodeVehicle, encodeVehicle, isTuned, tuneCost } from './gameplay/tuning';
 import { SERVICE_KINDS, SHOPS, buy, MAX_OWNED, type DealerVehicle, type ShopKind, carSellValue, robberyLoot, muggingLoot } from './gameplay/shops';
 import { freeParkingSpot } from './world/parking';
@@ -876,9 +876,10 @@ function renderShopMenu(msg = '') {
     return;
   }
   const def = SHOPS[shopMenu];
+  const pf = priceFactor(levelOf(progress.xp));
   const cur = shopMenu === 'garage' ? owned.find((e) => e.v === lastDriven) : undefined; // Tuning-Stufen des letzten eigenen Wagens
   const lines = def.items.map((it, i) => {
-    if (shopMenu !== 'garage' || i < 2) return `<div class="sh-item"><b>${i + 1}</b> ${it.label} <span>$${it.price}</span></div>`;
+    if (shopMenu !== 'garage' || i < 2) return `<div class="sh-item"><b>${i + 1}</b> ${it.label} <span>$${Math.round(it.price * pf)}</span></div>`;
     const tk = TUNE_KEYS[i - 2], lv = cur ? cur.v.tune[tk] : 0;
     return `<div class="sh-item"><b>${i + 1}</b> ${TUNES[tk].name} ${lv >= TUNE_MAX ? `Stufe ${lv}/${TUNE_MAX} (voll)` : `Stufe ${lv + 1}/${TUNE_MAX} · ${TUNES[tk].desc}`} <span>${lv >= TUNE_MAX ? '' : '$' + tuneCost(tk, lv)}</span></div>`;
   });
@@ -980,6 +981,7 @@ addEventListener('keydown', (e) => {
   else if (/^Digit[1-9]$/.test(e.code) && Number(e.code.slice(5)) <= SHOPS[shopMenu].items.length) {
     const r = buy(shopMenu, Number(e.code.slice(5)) - 1, {
       stats,
+      priceFactor: priceFactor(levelOf(progress.xp)),
       repair: () => (!lastDriven ? 'none' : lastDriven.wrecked ? 'wrecked' : lastDriven.hp >= 100 ? 'full' : (lastDriven.repair(), 'ok')),
       loadout,
       deliver: (key) => {
@@ -996,7 +998,7 @@ addEventListener('keydown', (e) => {
       },
       clearSky: () => { if (weather.target === 0 && weather.rain < 0.05) return false; weather.target = 0; return true; },
       setDayTime: (t) => { timeOfDay = t; },
-      resetAircraft: () => { let n = 0; for (const a of aircraft) if (a !== flying && (a.crashed || Math.hypot(a.x - a.home.x, a.z - a.home.z) > 3 || a.y > a.home.y + 1)) { a.reset(); n++; } return n; },
+      resetAircraft: () => { let n = 0; for (const a of aircraft) if (a !== flying && (a.crashed || (!fleet.some((f) => f.plane === a) && (Math.hypot(a.x - a.home.x, a.z - a.home.z) > 3 || a.y > a.home.y + 1)))) { a.reset(); n++; } return n; },
       buyFleet: (fk) => {
         const def = FLEET[fk];
         if (fleet.length >= MAX_FLEET) return { ok: false, msg: `Dein Fuhrpark ist voll (höchstens ${MAX_FLEET} Fahrzeuge).` };
@@ -1979,6 +1981,7 @@ function frozenFrame(dt: number) {
       for (const k of city.parkingNear(px, pz, bigMap.range * 1.3)) { const lot = k.id.split(',').slice(0, 4).join(','); if (lots.has(lot)) continue; lots.add(lot); dots.push({ x: k.x, z: k.z, color: '#6fa8ff', r: 3, kind: 'parking' }); }
     }
     for (const o of owned) if (!o.v.wrecked) dots.push({ x: o.v.x, z: o.v.z, color: '#4cff8a', r: 4, kind: 'owned' });
+    for (const f of fleet) { const p = f.plane ?? f.boat!; dots.push({ x: p.x, z: p.z, color: '#4cff8a', r: 4, kind: 'owned' }); }
     const bflash = Math.floor(performance.now() / 300) % 2 === 0;
     for (const c of police.cops) dots.push({ x: c.vehicle.x, z: c.vehicle.z, color: bflash ? '#ff3030' : '#3a7bff', r: 6, ring: '#ffffff' });
     for (const b of police.blocks) for (const c of b.cars) dots.push({ x: c.vehicle.x, z: c.vehicle.z, color: bflash ? '#3a7bff' : '#ff3030', r: 5, ring: '#ffd24a' });
