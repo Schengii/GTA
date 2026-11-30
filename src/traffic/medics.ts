@@ -14,7 +14,9 @@ export const BRIBE = 300;
 /** Munition (Pistole) als Gegenleistung. */
 export const BRIBE_AMMO = 20;
 
-export interface Patient { hx: number; hz: number }
+/** Höchstzahl wartender Patienten je Krankenhaus und Sekunden, nach denen ein Patient entlassen wird. */
+export const MAX_PATIENTS = 3, PATIENT_STAY = 300;
+export interface Patient { hx: number; hz: number; age: number }
 
 type Phase = 'wait' | 'drive' | 'treat' | 'return' | 'transport' | 'leave';
 interface Incident { hadPatient: boolean; ped: Ped; phase: Phase; t: number; amb: Responder | null; medics: Human[]; mx: number[]; mz: number[] }
@@ -97,6 +99,7 @@ export class MedicService {
 
   update(dt: number, px: number, pz: number, world: ChunkManager | null) {
     this.flash += dt;
+    for (let i = this.patients.length - 1; i >= 0; i--) { this.patients[i].age += dt; if (this.patients[i].age > PATIENT_STAY) this.patients.splice(i, 1); } // entlassen
     this.scanT -= dt;
     if (this.scanT <= 0) {
       this.scanT = 1;
@@ -170,7 +173,7 @@ export class MedicService {
         const h = this.hooks.hospitals(v.x, v.z, 900).sort((a, b) => Math.hypot(a.x - v.x, a.z - v.z) - Math.hypot(b.x - v.x, b.z - v.z))[0];
         if (!h) { inc.phase = 'leave'; inc.t = 0; continue; }
         const d = driveTo(v, r, h.x, h.z, 32, dt, world);
-        if ((d < 34 && v.speed < 2) || inc.t > 150) { this.patients.push({ hx: h.x, hz: h.z }); inc.phase = 'leave'; inc.t = 0; }
+        if ((d < 34 && v.speed < 2) || inc.t > 150) { if (this.patientsAt(h.x, h.z).length < MAX_PATIENTS) this.patients.push({ hx: h.x, hz: h.z, age: 0 }); inc.phase = 'leave'; inc.t = 0; }
       } else if (inc.phase === 'leave' && inc.amb) {
         const r = inc.amb, v = r.v;
         this.flashLights(v);

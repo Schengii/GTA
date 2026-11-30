@@ -723,7 +723,7 @@ export class PoliceManager {
       const dx = tx - v.x, dz = tz - v.z;
       const dist = Math.hypot(dx, dz);
       // Überzählige oder weit entfernte Wagen abziehen
-      if ((stars === 0 && dist > 120 && c.home === null) || dist > 320 || (this.cops.length > want && dist > 160)) { this.remove(i); continue; }
+      if ((stars === 0 && dist > 120 && c.home === null) || dist > 320 || (stars > 0 && this.cops.length > want && dist > 160)) { this.remove(i); continue; }
 
       const red = Math.sin(this.flash * 14 + i) > 0;
       setBeacon(c, stars > 0 ? (red ? 1 : 2) : 0);
@@ -815,6 +815,7 @@ export class PoliceManager {
     }
     this.investigations.update(dt, tx, tz, world);
     if (officerArrest) arresting = true;
+    if (this.lethal && stars > 0) arresting = false; // schwere Tat: keine Festnahme, die Polizei schießt
     this.arrestTimer = arresting ? this.arrestTimer + dt : Math.max(0, this.arrestTimer - dt * 2);
     if (this.arrestTimer > 3) {
       this.arrestTimer = 0;

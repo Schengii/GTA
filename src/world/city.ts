@@ -187,7 +187,7 @@ export const REALTOR_LOT = { i: 2, j: 1, lx: 0, lz: 0 };
 /** Banken: feste Grundstücke (verteilt über die Stadt). */
 export const BANK_LOTS = [{ i: -2, j: -1, lx: 0, lz: 1 }, { i: 1, j: -3, lx: 1, lz: 0 }, { i: -1, j: 2, lx: 0, lz: 0 }, { i: 4, j: 0, lx: 1, lz: 1 }];
 /** Tankstellen: feste Grundstücke. */
-export const FUEL_LOTS = [{ i: 0, j: -2, lx: 1, lz: 1 }, { i: -3, j: 1, lx: 0, lz: 0 }, { i: 3, j: -1, lx: 0, lz: 1 }, { i: 5, j: 2, lx: 1, lz: 0 }, { i: -2, j: -4, lx: 0, lz: 0 }, { i: 1, j: 5, lx: 1, lz: 1 }];
+export const FUEL_LOTS = [{ i: 0, j: -2, lx: 1, lz: 1 }, { i: -3, j: 1, lx: 0, lz: 0 }, { i: 2, j: 3, lx: 1, lz: 1 }, { i: 5, j: 2, lx: 1, lz: 0 }, { i: -2, j: -4, lx: 0, lz: 0 }, { i: 1, j: 5, lx: 1, lz: 1 }];
 export const isFuelLot = (i: number, j: number, lx: number, lz: number) => FUEL_LOTS.some((b) => b.i === i && b.j === j && b.lx === lx && b.lz === lz);
 export const isBankLot = (i: number, j: number, lx: number, lz: number) => BANK_LOTS.some((b) => b.i === i && b.j === j && b.lx === lx && b.lz === lz);
 /** Besondere Grundstücke (ohne Zufallsstrom: deterministisch aus Koordinaten). */
