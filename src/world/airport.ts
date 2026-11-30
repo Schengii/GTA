@@ -94,7 +94,9 @@ export function addAirport(data: ChunkData, cx: number, cz: number) {
   for (const [k, sx] of [2070, 2130, 2195].entries()) {
     P(sx, y + 0.045, -457.5, 12, 0.07, 28, 0x34363b); // Verbindung vom Rollweg zum Vorfeld
     P(sx, y + 0.12, -465, 0.28, 0.02, 50, 0xe0b400); // Leitlinie zum Standplatz
-    data.labels.push({ x: sx, y: y + 0.2, z: -482, ry: 0, w: 3.2, h: 3.2, text: String(k + 1), style: 'parking' });
+    P(sx, y, -472, 0.2, 3.0, 0.2, 0x5c6066); // Pfosten mit großer Standplatznummer
+    data.labels.push({ x: sx, y: y + 3.1, z: -471.8, ry: 0, w: 2.6, h: 1.9, text: String(k + 1), style: 'poster' });
+    data.labels.push({ x: sx, y: y + 3.1, z: -472.2, ry: Math.PI, w: 2.6, h: 1.9, text: String(k + 1), style: 'poster' });
   }
   for (const ez of [-470.3, -559.7]) P(2130, y + 0.11, ez, 258, 0.02, 0.3, 0xf2f2ee); // Randlinien des Vorfelds
   for (const tx of [1950, 2238]) for (const dz of [0, 0.7]) P(tx, y + 0.12, RUNWAY.z - 12 - dz, 10, 0.02, 0.22, 0xe0b400); // Haltebalken vor der Piste
