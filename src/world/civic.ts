@@ -171,10 +171,11 @@ export function addEmergencyStation(data: ChunkData, cx: number, cz: number, siz
   const c: Ctx = { data, rnd };
   const bw = 12, bd = 22, h = 7;
   const fire = kind === 'fire';
-  const main = fire ? 0xc8161d : 0xf2f4f6, accent = fire ? 0xf2f2f2 : 0xe8453c;
+  const main = fire ? 0x7a1a16 : 0xdfe4e8, accent = fire ? 0xf2f2f2 : 0xe8453c;
   const bx = cx + side * (size / 2 - 7 - 0.5);
-  data.buildings.push({ x: bx, z: cz, w: bw, d: bd, h, color: fire ? 0xd9c9c0 : 0xe4eaee });
+  data.buildings.push({ x: bx, z: cz, w: bw, d: bd, h, color: fire ? 0xe2594a : 0xfafcfd });
   T(c, bx, H, cz, bw + 0.3, 1.0, bd + 0.3, main); T(c, bx, H + h - 0.7, cz, bw + 0.5, 0.8, bd + 0.5, main);
+  T(c, bx, H + h * 0.55, cz, bw + 0.4, 0.8, bd + 0.4, accent); // Farbband rund um das Haus (Rettung rot, Feuerwehr weiß)
   const fx = bx + side * (bw / 2);
   for (const dz of [-6.5, 0, 6.5]) { // Rolltore
     T(c, fx + side * 0.1, H, cz + dz, 0.3, 3.6, 5.0, 0x7a7e84);

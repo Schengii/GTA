@@ -14,13 +14,13 @@ export const CLERK_Z = -3.4;
 export const DOOR_Z = ROOM.hz - 0.4;
 
 const THEME: Record<ShopKind, { wall: number; floor: number; accent: number }> = {
-  hotel: { wall: 0xf3ecdc, floor: 0x8a6e7e, accent: 0xb57edc },
+  hotel: { wall: 0xf3ecdc, floor: 0x7d6a58, accent: 0xb57edc },
   food: { wall: 0xf1dcae, floor: 0x8a5a3c, accent: 0xf0a020 },
   gun: { wall: 0x7a808a, floor: 0x5a5e66, accent: 0xc8483a },
   garage: { wall: 0x7a8088, floor: 0x555a60, accent: 0x2f80e0 },
   dealer: { wall: 0xe6eaee, floor: 0x50555c, accent: 0x20b2aa },
   home: { wall: 0xd9d2c3, floor: 0x7a5a3c, accent: 0x3ddc84 },
-  hospital: { wall: 0xeef3f5, floor: 0xc9d4da, accent: 0xd0202a },
+  hospital: { wall: 0xdfe8ec, floor: 0xa9b8c0, accent: 0xd0202a },
   prison: { wall: 0x8c9096, floor: 0x55585d, accent: 0xe0a21f },
   military: { wall: 0x7d8468, floor: 0x4a4f3c, accent: 0x6b8e3a },
   airport: { wall: 0xdfe6ee, floor: 0x9aa3ad, accent: 0x2f80e0 },
@@ -82,7 +82,7 @@ function addServiceRoom(group: THREE.Group, kind: 'bank' | 'hospital' | 'prison'
       group.add(box(0.35, 0.1, 0.7, 0xffffff, sx * 6.65, 0.72, z)); // Kissen
       group.add(box(0.06, 1.7, 0.06, 0xc8ccd0, sx * 4.7, 0.95, z + 0.55)); // Infusionsständer
     }
-    group.add(box(0.5, 1.6, 0.12, 0xd0202a, 0, 3.0, -hz + 0.2), box(1.6, 0.5, 0.12, 0xd0202a, 0, 3.0, -hz + 0.2)); // rotes Kreuz
+    group.add(box(0.5, 1.6, 0.12, 0xd0202a, 4.8, 2.9, -hz + 0.2), box(1.6, 0.5, 0.12, 0xd0202a, 4.8, 2.9, -hz + 0.2)); // rotes Kreuz (neben dem Schild)
   } else if (kind === 'prison') {
     for (const z of [1.2, 3.4]) { // Zellen: Gitterstäbe an der linken Seite
       for (let k = 0; k < 7; k++) group.add(box(0.06, 2.6, 0.06, 0x2a2c30, -4.0, 1.4, z - 1.0 + k * 0.33));
@@ -116,7 +116,7 @@ function addServiceRoom(group: THREE.Group, kind: 'bank' | 'hospital' | 'prison'
     for (const sx of [-1, 1]) for (const z of [0.8, 3.4]) {
       group.add(box(2.0, 0.5, 0.95, 0xf2f5f7, sx * 5.8, 0.4, z), box(1.5, 0.12, 0.9, 0x7aa05a, sx * 5.5, 0.7, z), box(0.35, 0.1, 0.7, 0xffffff, sx * 6.65, 0.72, z)); // Feldbetten
     }
-    group.add(box(0.5, 1.6, 0.12, 0xd0202a, 0, 3.0, -hz + 0.2), box(1.6, 0.5, 0.12, 0xd0202a, 0, 3.0, -hz + 0.2)); // rotes Kreuz
+    group.add(box(0.5, 1.6, 0.12, 0xd0202a, 4.8, 2.9, -hz + 0.2), box(1.6, 0.5, 0.12, 0xd0202a, 4.8, 2.9, -hz + 0.2)); // rotes Kreuz (neben dem Schild)
     group.add(box(1.2, 1.8, 0.5, 0xdfe3e6, -4.2, 1.0, -hz + 0.5), box(1.2, 1.8, 0.5, 0xdfe3e6, 4.2, 1.0, -hz + 0.5)); // Medikamentenschränke
   } else if (kind === 'barracks') {
     for (const sx of [-1, 1]) for (const z of [0.6, 3.4]) { // Stockbetten
