@@ -209,12 +209,13 @@ function gainXp(n: number) {
   banner(`LEVEL ${lv}!  +$${reward}${ups.map(perkText).join('')}`);
 }
 function onKill(kind: 'ped' | 'cop', x: number, z: number) {
-  if (kind === 'ped') { progress.kills++; if (police.witness(x, z)) wanted.atLeast(8); police.report(x, z); } else { progress.copKills++; wanted.atLeast(15); }
+  if (kind === 'ped') { progress.kills++; if (police.witness(x, z)) { wanted.atLeast(8); wanted.markLethal(); } police.report(x, z); } else { progress.copKills++; wanted.atLeast(15); wanted.markLethal(); }
   gainXp(kind === 'ped' ? XP.kill : XP.copKill);
   dropAt(x, z);
 }
 const wanted = new Wanted();
 const police = new PoliceManager(scene, vehicles);
+police.releasePatrol = (v) => { traffic.release(v); v.disposable = true; };
 const rescue = new RescueService(scene, vehicles, {
   skip: (v) => v === driving || v === riding || owned.some((o) => o.v === v) || [...storyVehicles.values()].includes(v),
   spray: (x, y, z, tx, ty, tz) => particles.emit(x, y, z, (tx - x) / 0.55, (ty - y) / 0.55 + 2.2, (tz - z) / 0.55, 0xbfe6ff, 0.28, 0.55, 0.6, 0.75),
@@ -415,7 +416,7 @@ addEventListener('mousedown', unlockAudio);
 function banner(text: string) { bannerEl.textContent = text; bannerEl.style.opacity = '1'; bannerT = 2.5; }
 
 // Verbrechen: Fußgänger überfahren
-pedestrians.onHit.push((v) => { if (v === driving) wanted.crime(1.5); });
+pedestrians.onHit.push((v) => { if (v === driving) { wanted.crime(1.5); if (police.witness(v.x, v.z)) { wanted.atLeast(8); wanted.markLethal(); } } });
 pedestrians.onAttack.push((dmg) => { if (!driving && !interior) { stats.damage(dmg, 0.3); hurtEl.style.opacity = '1'; hurtT = 0.3; sfx.crash(4); } });
 const speedEl = document.getElementById('speed')!;
 const hintEl = document.getElementById('hint')!;
@@ -749,6 +750,7 @@ function updateOnFoot(dt: number) {
         stats.earn(loot); progress.muggings++; gainXp(XP.mugging);
         wanted.crime(1.3);
         police.report(target.x, target.z);
+        if (police.witness(target.x, target.z)) wanted.atLeast(3);
         banner(`ÜBERFALL  +$${loot}`);
         sfx.unlock();
       }
@@ -777,7 +779,7 @@ function boardVehicle(near: Vehicle) {
     driving = near;
     lastDriven = near;
     if (police.release(near)) { wanted.crime(2.5); wanted.atLeast(8); banner('STREIFENWAGEN GEKLAUT – VERFOLGUNG!'); } // Polizeiauto-Klau
-    else if (near.aiControlled) wanted.crime(0.8); // Auto-Klau
+    else if (near.aiControlled) { wanted.crime(0.8); if (police.witness(near.x, near.z)) wanted.atLeast(3); } // Auto-Klau: bei Zeugen Verhaftung
     rescue.release(near);
     traffic.release(near); // übernommenes KI-Auto
     countryTraffic.release(near);
@@ -1241,7 +1243,7 @@ function onBulletHit(b: Bullet, h: Hit, px: number, py: number, pz: number) {
     case 'ped': {
       blood(px, py, pz);
       const res = pedestrians.damage(h.p, h.zone === 'head' ? b.damage * HEAD_MULT : b.damage, dx, dz, { anger: mine ? 0.15 : 0.05 });
-      if (mine) { hitMarker(res === 'killed'); wanted.crime(res === 'killed' ? 2 : 0.8); if (res === 'killed') { stats.earn(h.zone === 'head' ? 25 : 15); onKill('ped', h.p.x, h.p.z); } }
+      if (mine) { hitMarker(res === 'killed'); wanted.crime(res === 'killed' ? 2 : 0.8); if (police.witness(h.p.x, h.p.z)) { wanted.atLeast(8); wanted.markLethal(); } if (res === 'killed') { stats.earn(h.zone === 'head' ? 25 : 15); onKill('ped', h.p.x, h.p.z); } }
       break;
     }
     case 'officer': {
@@ -1453,10 +1455,12 @@ police.onTankFire.push((x, y, z, tx, tz) => {
   bullets.fire(x, y, z, lx - x, 0.4 - y, lz - z, 48, 0, 'enemy', t + 0.05);
   shells.push({ t, x: lx, z: lz });
 });
+police.onOfficerHurt.push(() => { wanted.crime(1); wanted.atLeast(8); wanted.markLethal(); });
 police.onRunOver.push((o, v, killed) => {
   if (v !== driving) return;
   wanted.crime(killed ? 2 : 1);
   wanted.atLeast(killed ? 15 : 8);
+  wanted.markLethal();
   sfx.crash(6);
   if (killed) { stats.earn(50); onKill('cop', o.x, o.z); }
 });
@@ -1753,6 +1757,7 @@ function updateGameplay(dt: number) {
   }
   bridgeWalkers.update(dt, px, pz);
   police.playerCar = driving;
+  police.lethal = wanted.lethal;
   police.update(dt, wanted.stars, driving ? driving.x : px, driving ? driving.z : pz, driving ? driving.speed : 0, city, driving && driving.speed > 6 ? { x: driving.vx, z: driving.vz } : undefined);
   // Fahndung: gesehen wird man nur mit freier Sichtlinie (Häuser verdecken), der Hubschrauber sieht von oben
   wanted.update(dt, police.sees(px, pz, 70, police.copLos!) || (police.heliLit && police.heliDistance(px, pz) < 150), police.nearest(px, pz) > 120 && police.heliDistance(px, pz) > 160);
@@ -2013,6 +2018,14 @@ const menus = new Menus({
       ['Beute eingesammelt', String(progress.pickups)],
     ], back);
   },
+  onBail: () => {
+    if (state !== 'dead' || !deathInfo || bailOffer === null || stats.money < bailOffer) return;
+    const price = bailOffer; deathInfo = null; bailOffer = null;
+    setState('respawn');
+    stats.earn(-price);
+    wanted.clear(); police.clear();
+    banner(`KAUTION BEZAHLT  -$${price}`);
+  },
   onRespawn: () => {
     if (state !== 'dead' || !deathInfo) return;
     const d = deathInfo; deathInfo = null;
@@ -2052,13 +2065,18 @@ function beginPlay() {
   else menus.showTutorial(() => { markTutorialSeen(localStorage); go(); });
 }
 
+let bailOffer: number | null = null;
 function triggerDeath(text: string, penalty: number) {
   if (state !== 'playing') return;
   if (testMode) { if (text === 'FESTGENOMMEN') progress.busted++; else progress.deaths++; respawnPlayer(text, penalty); return; }
   deathInfo = { text, penalty };
   if (text === 'FESTGENOMMEN') progress.busted++; else progress.deaths++;
   setState('die');
-  menus.showDeath(text, penaltyPreview(stats.money, penalty, PENALTY_CAP, PENALTY_KEEP));
+  if (text === 'FESTGENOMMEN') { // Wer nur gestohlen hat, kann sich freikaufen; bei schweren Taten gibt es keine Kaution
+    const bail = wanted.lethal || wanted.stars >= 4 ? null : 250 + 250 * wanted.stars;
+    bailOffer = bail;
+    menus.showBusted(bail, bail !== null && stats.money >= bail, penaltyPreview(stats.money, penalty, PENALTY_CAP, PENALTY_KEEP));
+  } else menus.showDeath(text, penaltyPreview(stats.money, penalty, PENALTY_CAP, PENALTY_KEEP));
 }
 
 /** Eingefrorenes Bild (Menü, Pause, Karte, Tod): nur Hintergrund und Karte zeichnen. */

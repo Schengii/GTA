@@ -21,7 +21,7 @@ export function copKindFor(stars: number, armored: number, tanks: number): 'car'
 }
 const ARMORED_SPEC: VehicleSpec = { ...VEHICLE_SPECS.suv, name: 'Gepanzerter SUV', style: 'armored', color: 0x16191d, fixedColor: true, maxSpeed: 33, accel: 10, length: 5.0, width: 2.1, bodyH: 0.85, tough: 0.3, fragile: 0.4 };
 const TANK_SPEC: VehicleSpec = { ...VEHICLE_SPECS.suv, name: 'Panzer', kind: 'tank', color: 0x4a5a3a, fixedColor: true, maxSpeed: 16, accel: 6, brake: 14, steerMax: 0.5, grip: 5, length: 6.2, width: 3.0, bodyH: 1.1, tough: 0.1, fragile: 0.1, glass: false };
-const POLICE_SPEC: VehicleSpec = { ...VEHICLE_SPECS.sedan, name: 'Streifenwagen', style: 'police', color: 0x1b2a4a, maxSpeed: 30, accel: 9 };
+export const POLICE_SPEC: VehicleSpec = { ...VEHICLE_SPECS.sedan, name: 'Streifenwagen', style: 'police', color: 0x1b2a4a, maxSpeed: 30, accel: 9 };
 
 let glowTex: THREE.CanvasTexture | null = null;
 /** Leuchtfleck (additiv) für das Blaulicht; null ohne DOM (Tests). */
@@ -112,7 +112,8 @@ export const officersForStars = (stars: number) => (stars < 1 ? 0 : Math.min(3, 
 
 /** Verhalten der Polizisten zu Fuß: 1 Stern nur Nahkampf, ab 2 Sternen zusätzlich Schüsse. */
 export type OfficerMode = 'none' | 'melee' | 'armed';
-export const officerMode = (stars: number): OfficerMode => (stars < 1 ? 'none' : stars === 1 ? 'melee' : 'armed');
+/** Ohne schwere Tat (nur Diebstahl und Ähnliches) wird bis 2 Sterne nur verhaftet; bei Mord, Schüssen auf Menschen oder ab 3 Sternen wird scharf geschossen. */
+export const officerMode = (stars: number, lethal = true): OfficerMode => (stars < 1 ? 'none' : stars === 1 || (stars === 2 && !lethal) ? 'melee' : 'armed');
 
 /** Schaden eines Polizeischlags und Abstand, ab dem ein Polizist zuschlägt. */
 export const OFFICER_PUNCH_DAMAGE = 3;
@@ -258,6 +259,12 @@ export class PoliceManager {
   private px = 0;
   private pz = 0;
 
+  /** Die Fahndung gilt einer schweren Tat (setzt main.ts aus Wanted.lethal). */
+  lethal = true;
+  /** Streife übernommen (Fahrzeug aus dem Alltagsverkehr lösen), setzt main.ts. */
+  releasePatrol: ((v: Vehicle) => void) | null = null;
+  /** Ein Polizist wird verletzt (schwere Tat). */
+  onOfficerHurt: Array<() => void> = [];
   readonly investigations: Investigations;
   constructor(private scene: THREE.Scene, private vehicles: Vehicle[]) { this.investigations = new Investigations(this, scene, vehicles); }
 
@@ -354,6 +361,7 @@ export class PoliceManager {
   /** Schaden an einem Polizisten. 'killed', wenn er dadurch zu Boden geht. */
   damageOfficer(o: Officer, amount: number, opts: { stun?: number } = {}): 'hit' | 'killed' {
     if (o.state !== 'run') return 'hit';
+    this.onOfficerHurt.forEach((fn) => fn());
     o.hp -= amount;
     if (o.hp > 0 && !opts.stun) return 'hit';
     o.state = 'down';
@@ -380,7 +388,7 @@ export class PoliceManager {
 
   private updateOfficers(dt: number, stars: number, tx: number, tz: number, targetSpeed: number, world: ChunkManager | null): boolean {
     const want = officersForStars(stars);
-    const mode = officerMode(stars);
+    const mode = officerMode(stars, this.lethal);
     let arresting = false;
     if (this.officerCount < want && Math.random() < dt * 0.8 && (!this.engaged || this.lostT < 6)) this.spawnOfficer(tx, tz); // nach dem Abhängen kommen keine frischen Polizisten
     for (let i = this.officers.length - 1; i >= 0; i--) {
@@ -476,7 +484,12 @@ export class PoliceManager {
     return best < 0 ? null : this.idle.splice(best, 1)[0].v;
   }
 
-  isCop(v: Vehicle) { return this.cops.some((c) => c.vehicle === v) || this.investigations.hasCar(v) || this.blocks.some((b) => b.cars.some((c) => c.vehicle === v)); }
+  /** Streifenwagen im Alltagsverkehr (fährt ohne Fahndung seine Runden). */
+  isPatrol(v: Vehicle) {
+    return v.spec === POLICE_SPEC && v.aiControlled && !v.wrecked && !this.cops.some((c) => c.vehicle === v) && !this.investigations.hasCar(v) && !this.idle.some((e) => e.v === v);
+  }
+
+  isCop(v: Vehicle) { return this.cops.some((c) => c.vehicle === v) || this.investigations.hasCar(v) || this.isPatrol(v) || this.blocks.some((b) => b.cars.some((c) => c.vehicle === v)); }
 
   /** Sieht ein Streifenwagen oder Polizist den Punkt? Nah genug (`range`) und `los` meldet freie Sichtlinie. */
   sees(x: number, z: number, range: number, los: (ax: number, az: number, bx: number, bz: number) => boolean, includeBlocks = true, includeOfficers = true) {
@@ -490,6 +503,7 @@ export class PoliceManager {
   /** Hat ein Polizist (zu Fuß, im Wagen oder an einer Wache geparkt) das Verbrechen an diesem Punkt mitbekommen? */
   witness(x: number, z: number, range = 60) {
     if (this.sees(x, z, range, this.copLos ?? (() => true))) return true;
+    if (this.vehicles.some((v) => this.isPatrol(v) && Math.hypot(v.x - x, v.z - z) < range + 10)) return true;
     return this.idle.some((e) => Math.hypot(e.v.x - x, e.v.z - z) < range + 10);
   }
 
@@ -609,6 +623,7 @@ export class PoliceManager {
   /** Streifenwagen gehört dem Spieler (gestohlen): nicht mehr von der Polizei gesteuert, Lichter aus. */
   release(v: Vehicle) {
     if (this.investigations.release(v)) return true;
+    if (this.isPatrol(v)) { v.aiControlled = false; v.disposable = false; return true; }
     const k = this.idle.findIndex((e) => e.v === v);
     if (k >= 0) { this.idle.splice(k, 1); v.aiControlled = false; v.disposable = false; return true; } // geparkter Wagen an der Wache
     const i = this.cops.findIndex((c) => c.vehicle === v);
@@ -789,6 +804,11 @@ export class PoliceManager {
       v.update(dt, { throttle, steer, handbrake: stars > 0 && dist < 20 && targetSpeed < 3.5 }, world);
     }
 
+    if (stars > 0) { // Streifenwagen in der Nähe schließen sich der Verfolgung an
+      for (const v of [...this.vehicles]) {
+        if (this.isPatrol(v) && Math.hypot(v.x - tx, v.z - tz) < 110) { this.releasePatrol?.(v); this.cops.push(this.makeCopCar(v.x, v.z, v.heading, undefined, v)); }
+      }
+    }
     this.investigations.update(dt, tx, tz, world);
     if (officerArrest) arresting = true;
     this.arrestTimer = arresting ? this.arrestTimer + dt : Math.max(0, this.arrestTimer - dt * 2);

@@ -3,6 +3,7 @@ import { CELL, CHUNK_SIZE } from '../world/city';
 import { isCityChunk } from '../world/terrain';
 import type { ChunkManager } from '../world/chunkManager';
 import { VEHICLE_SPECS, Vehicle, type VehicleSpec } from '../vehicles/vehicle';
+import { POLICE_SPEC } from '../npc/police';
 import { DIRS, ROAD_CENTER, TrafficAI, canApproach, intersectionCenter, laneOffset, type Pt } from './trafficAI';
 
 const COLORS = [0x2f6fb5, 0x3c8d4f, 0xe2b93b, 0xcfcfcf, 0x222222, 0x8a4fb0, 0xc9302c, 0x6e7a85, 0xe07a2f];
@@ -72,7 +73,8 @@ export class TrafficManager {
       if (Math.hypot(x - px, z - pz) < 80) continue;
       if (this.vehicles.some((v) => Math.hypot(v.x - x, v.z - z) < 12)) continue;
 
-      const base = SPECS[Math.floor(Math.random() * SPECS.length)];
+      let base = SPECS[Math.floor(Math.random() * SPECS.length)];
+      if (Math.random() < 0.07 && this.ais.filter((a) => a.vehicle.spec === POLICE_SPEC).length < 2) base = POLICE_SPEC; // wenige Streifenwagen im Alltagsverkehr
       const spec: VehicleSpec = base.fixedColor ? base : { ...base, color: COLORS[Math.floor(Math.random() * COLORS.length)] };
       // Der Bus ist lang: mehr Platz beim Spawnen, gemächlicheres Tempo
       if (spec.length > 6 && this.vehicles.some((o) => Math.hypot(o.x - x, o.z - z) < 20)) continue;
