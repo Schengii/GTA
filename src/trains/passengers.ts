@@ -66,6 +66,7 @@ export class TrainPassengers {
       for (let k = s.people.length - 1; k >= 0; k--) {
         const p = s.people[k], g = p.human.group;
         const dx = p.tx - p.x, dz = p.tz - p.z, d = Math.hypot(dx, dz);
+        p.human.setFar(Math.hypot(p.x - px, p.z - pz) > 40);
         if (p.state === 'wait') { p.human.animate(0, dt); continue; }
         p.t += dt;
         if (d > 0.25) {
