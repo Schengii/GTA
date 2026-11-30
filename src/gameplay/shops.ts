@@ -1,9 +1,9 @@
 import type { PlayerStats } from './health';
 import type { Loadout } from '../combat/weapons';
 
-export type ShopKind = 'food' | 'gun' | 'garage' | 'dealer' | 'home' | 'hospital' | 'prison' | 'military' | 'airport' | 'realtor' | 'tower' | 'hangar' | 'barracks';
+export type ShopKind = 'food' | 'gun' | 'garage' | 'dealer' | 'home' | 'hospital' | 'prison' | 'military' | 'airport' | 'realtor' | 'tower' | 'hangar' | 'barracks' | 'armory' | 'infirmary';
 /** Einrichtungen (Krankenhaus, Gefängnis, Kommando, Terminal): nicht ausraubbar, Dienstleistungen statt Waren. */
-export const SERVICE_KINDS: ShopKind[] = ['hospital', 'prison', 'military', 'airport', 'realtor', 'tower', 'hangar', 'barracks'];
+export const SERVICE_KINDS: ShopKind[] = ['hospital', 'prison', 'military', 'airport', 'realtor', 'tower', 'hangar', 'barracks', 'armory', 'infirmary'];
 /** Immobilien im Maklerbüro, gleiche Reihenfolge wie die Artikel (Schlüssel in PROPERTIES, Preise stimmen mit home.ts überein). */
 export const REALTOR_STOCK = ['loft', 'penthouse', 'villa'] as const;
 
@@ -78,6 +78,23 @@ export const SHOPS: Record<ShopKind, ShopDef> = {
       { label: 'Zeit: Morgen (7 Uhr)', price: 40 },
       { label: 'Zeit: Mittag (12 Uhr)', price: 40 },
       { label: 'Zeit: Nacht (23 Uhr)', price: 40 },
+    ],
+  },
+  armory: {
+    name: 'Waffenkammer', clerk: 'Waffenmeister',
+    items: [
+      { label: 'Munition für alle Waffen', price: 80 },
+      { label: '5 Granaten', price: 200 },
+      { label: 'Kampfweste: volle Panzerung', price: 250 },
+      { label: 'Maschinenpistole (Armeebestand)', price: 900 },
+    ],
+  },
+  infirmary: {
+    name: 'Lazarett', clerk: 'Sanitäter',
+    items: [
+      { label: 'Verbandskasten (+150 Leben)', price: 50 },
+      { label: 'Volle Behandlung', price: 120 },
+      { label: 'Entlassungspapiere: Fahndung -2 Sterne', price: 700 },
     ],
   },
   barracks: {
@@ -204,6 +221,38 @@ export function buy(kind: ShopKind, index: number, ctx: ShopCtx): BuyResult {
     pay(); ctx.setDayTime([0, 0.29, 0.5, 0.96][index]);
     return { ok: true, msg: 'Zeit umgestellt.' };
   }
+  if (kind === 'armory') {
+    const lo = ctx.loadout;
+    if (index === 2) {
+      if (stats.armor >= 100) return { ok: false, msg: 'Deine Weste ist noch intakt.' };
+      pay(); stats.addArmor(100);
+      return { ok: true, msg: 'Weste angelegt.' };
+    }
+    if (!lo) return { ok: false, msg: 'Die Waffenkammer ist zu.' };
+    if (index === 0) {
+      if (!lo.addAmmoAll()) return { ok: false, msg: 'Deine Taschen sind voll.' };
+      pay();
+      return { ok: true, msg: 'Munition aufgefüllt.' };
+    }
+    if (index === 1) {
+      if (lo.total('grenade') >= 15) return { ok: false, msg: 'Mehr Granaten kannst du nicht tragen.' };
+      pay(); lo.give('grenade', 5);
+      return { ok: true, msg: 'Granaten ausgegeben.' };
+    }
+    if (lo.owned.has('smg')) return { ok: false, msg: 'Die hast du schon. Nimm Munition.' };
+    pay(); lo.give('smg'); lo.select('smg');
+    return { ok: true, msg: 'Maschinenpistole ausgegeben.' };
+  }
+  if (kind === 'infirmary') {
+    if (index === 2) {
+      if (!ctx.lowerWanted || !ctx.lowerWanted(2)) return { ok: false, msg: 'Gegen dich liegt nichts vor.' };
+      pay();
+      return { ok: true, msg: 'Die Papiere sind gefälscht, aber sie wirken: zwei Sterne weniger.' };
+    }
+    if (stats.health >= stats.maxHealth) return { ok: false, msg: 'Dir fehlt nichts.' };
+    pay(); stats.heal(index === 0 ? 150 : stats.maxHealth);
+    return { ok: true, msg: index === 0 ? 'Verbunden.' : 'Wieder wie neu.' };
+  }
   if (kind === 'barracks') {
     if (index === 0) {
       if (stats.health >= stats.maxHealth) return { ok: false, msg: 'Du bist satt und gesund.' };
@@ -306,7 +355,7 @@ export function carSellValue(spec: { maxSpeed: number; accel: number; kind?: str
 
 /** Beute eines Ladenüberfalls je Geschäftsart (Spanne), `r` in 0..1. */
 export function robberyLoot(kind: ShopKind, r: number): number {
-  const range: Record<ShopKind, [number, number]> = { food: [120, 380], gun: [300, 800], garage: [200, 550], dealer: [500, 1500], home: [0, 0], hospital: [0, 0], prison: [0, 0], military: [0, 0], airport: [0, 0], realtor: [0, 0], tower: [0, 0], hangar: [0, 0], barracks: [0, 0] };
+  const range: Record<ShopKind, [number, number]> = { food: [120, 380], gun: [300, 800], garage: [200, 550], dealer: [500, 1500], home: [0, 0], hospital: [0, 0], prison: [0, 0], military: [0, 0], airport: [0, 0], realtor: [0, 0], tower: [0, 0], hangar: [0, 0], barracks: [0, 0], armory: [0, 0], infirmary: [0, 0] };
   const [a, b] = range[kind];
   return Math.round((a + (b - a) * r) / 10) * 10;
 }

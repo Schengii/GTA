@@ -20,7 +20,7 @@ Alle neun Punkte aus "GTA Spielverbesserungen.txt", 270 Tests grün, Build saube
 - Flughafen: Tower (Wetter, Tageszeit) und Hangar (Maschinen zurückholen) betretbar (`tower`/`hangar` in `gameplay/shops.ts`, Türen in `world/airport.ts`). Landebahn bleibt 332 m: das Gelände liegt zwischen vier Landstraßen, Verlängern hieße Gelände und Straßen verlegen.
 
 - Passanten auf Überführungen: `npc/pedBridge.ts` (Plan, Position) + `pedestrians.ts` (Ped.bridge): am Rampenende steigen Fußgänger mit 50 % auf, überqueren die Brücke und gehen im Raster weiter. Die Kulissen-Brückengänger (`bridgeWalkers.ts`) laufen zusätzlich.
-- Kaserne (mittleres Gebäude der Basis): betretbar auch bei Fahndung, Kantine, Pritsche (Morgen, volle Gesundheit), Dienstbefehl (-1 Stern). Kaserne 1 und 3 nur Fassade.
+- Kaserne (mittleres Gebäude der Basis): betretbar auch bei Fahndung, Kantine, Pritsche (Morgen, volle Gesundheit), Dienstbefehl (-1 Stern). Kaserne 1 = Waffenkammer (`armory`), 3 = Lazarett (`infirmary`), beide wie Kaserne 2 auch bei Fahndung offen.
 
 - Story: Hauptgeschichte hat jetzt 12 Kapitel (8 Maklerin, 9 Fluss, 10 Abflug, 11 Kaserne, 12 Fracht); ENDE-Text steht im letzten Kapitel. Neue Zieltypen `enter` (Ladenart), `fly`, `altitude`, `goto` mit `flying`; Ziele dürfen Weltpunkte `{x,z}` sein (`Pt`). Ladentüren der enter-Ziele prüft `storyPlaces.test.ts`.
 

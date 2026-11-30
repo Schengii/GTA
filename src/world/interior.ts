@@ -24,6 +24,8 @@ const THEME: Record<ShopKind, { wall: number; floor: number; accent: number }> =
   military: { wall: 0x7d8468, floor: 0x4a4f3c, accent: 0x6b8e3a },
   airport: { wall: 0xdfe6ee, floor: 0x9aa3ad, accent: 0x2f80e0 },
   tower: { wall: 0xd5dbe2, floor: 0x6a7480, accent: 0x2f80e0 },
+  armory: { wall: 0xb9b69a, floor: 0x4a4c3e, accent: 0x6b8e3a },
+  infirmary: { wall: 0xe9eee8, floor: 0x7a8a7a, accent: 0xd0202a },
   barracks: { wall: 0xc9c2a4, floor: 0x5a5a48, accent: 0x6b8e3a },
   hangar: { wall: 0xb8bcc0, floor: 0x55585d, accent: 0xe0a21f },
   realtor: { wall: 0xece6d6, floor: 0x8a7a5a, accent: 0xe8c64a },
@@ -58,7 +60,7 @@ function nameplate(text: string, accent: number) {
 }
 
 /** Einrichtungen: Tresen mit Schalterkraft und Ausstattung je Art (Krankenbetten, Zellen, Kartentisch, Abflugtafel). */
-function addServiceRoom(group: THREE.Group, kind: 'hospital' | 'prison' | 'military' | 'airport' | 'realtor' | 'tower' | 'hangar' | 'barracks') {
+function addServiceRoom(group: THREE.Group, kind: 'hospital' | 'prison' | 'military' | 'airport' | 'realtor' | 'tower' | 'hangar' | 'barracks' | 'armory' | 'infirmary') {
   const { hx, hz } = ROOM;
   const acc = THEME[kind].accent;
   group.add(box(5.4, 1.05, 0.9, acc, 0, 0.55, CLERK_Z + 1.5));
@@ -93,6 +95,19 @@ function addServiceRoom(group: THREE.Group, kind: 'hospital' | 'prison' | 'milit
     }
     group.add(canvasPlane(3.0, 2.0, 128, 96, (g) => { g.fillStyle = '#0b2a14'; g.fillRect(0, 0, 128, 96); g.strokeStyle = '#46e07a'; g.lineWidth = 2; g.beginPath(); g.arc(64, 48, 40, 0, 7); g.moveTo(64, 48); g.lineTo(100, 28); g.stroke(); g.fillStyle = '#46e07a'; g.fillRect(80, 40, 4, 4); }, 6.2, 2.2, -hz + 0.2));
     for (const sx of [-1, 1]) group.add(box(0.8, 0.5, 0.8, 0x333840, sx * 5.2, 0.3, 3.4)); // Drehstühle
+  } else if (kind === 'armory') {
+    for (let k = 0; k < 5; k++) { // Gewehrständer an der Rückwand
+      group.add(box(0.14, 1.3, 0.5, 0x222426, -6.4 + k * 1.2, 1.4, -hz + 0.5));
+      group.add(box(0.5, 0.1, 0.1, 0x5a5d62, -6.4 + k * 1.2, 2.0, -hz + 0.5));
+    }
+    for (const [x, z, c] of [[-6.2, 3.4, 0x5a6444], [-5.2, 3.4, 0x4a5238], [-5.7, 3.4, 0x5a6444], [6.0, 3.6, 0x4a5238], [6.8, 3.6, 0x5a6444]] as const) group.add(box(0.9, 0.7, 0.9, c, x, 0.45, z)); // Munitionskisten
+    group.add(box(2.6, 0.1, 0.9, 0x6a5a3a, 5.6, 0.9, 0.4), box(0.1, 0.8, 0.8, 0x333333, 4.4, 0.45, 0.4), box(0.1, 0.8, 0.8, 0x333333, 6.8, 0.45, 0.4)); // Werkbank
+  } else if (kind === 'infirmary') {
+    for (const sx of [-1, 1]) for (const z of [0.8, 3.4]) {
+      group.add(box(2.0, 0.5, 0.95, 0xf2f5f7, sx * 5.8, 0.4, z), box(1.5, 0.12, 0.9, 0x7aa05a, sx * 5.5, 0.7, z), box(0.35, 0.1, 0.7, 0xffffff, sx * 6.65, 0.72, z)); // Feldbetten
+    }
+    group.add(box(0.5, 1.6, 0.12, 0xd0202a, 0, 3.0, -hz + 0.2), box(1.6, 0.5, 0.12, 0xd0202a, 0, 3.0, -hz + 0.2)); // rotes Kreuz
+    group.add(box(1.2, 1.8, 0.5, 0xdfe3e6, -4.2, 1.0, -hz + 0.5), box(1.2, 1.8, 0.5, 0xdfe3e6, 4.2, 1.0, -hz + 0.5)); // Medikamentenschränke
   } else if (kind === 'barracks') {
     for (const sx of [-1, 1]) for (const z of [0.6, 3.4]) { // Stockbetten
       group.add(box(2.0, 0.12, 0.95, 0x4a4036, sx * 5.8, 0.35, z), box(2.0, 0.12, 0.95, 0x4a4036, sx * 5.8, 1.2, z));
@@ -311,7 +326,7 @@ export function buildInterior(kind: ShopKind): Interior {
   else if (kind === 'food') addFoodRoom(group);
   else if (kind === 'gun') addGunRoom(group);
   else if (kind === 'garage') addGarageRoom(group);
-  else if (kind === 'hospital' || kind === 'prison' || kind === 'military' || kind === 'airport' || kind === 'realtor' || kind === 'tower' || kind === 'hangar' || kind === 'barracks') addServiceRoom(group, kind);
+  else if (kind === 'hospital' || kind === 'prison' || kind === 'military' || kind === 'airport' || kind === 'realtor' || kind === 'tower' || kind === 'hangar' || kind === 'barracks' || kind === 'armory' || kind === 'infirmary') addServiceRoom(group, kind);
   else {
     group.add(box(5.4, 1.05, 0.9, t.accent, 0, 0.55, CLERK_Z + 1.5));
     group.add(box(5.6, 0.1, 1.1, 0xdddddd, 0, 1.1, CLERK_Z + 1.5));
@@ -387,6 +402,10 @@ export function interiorBoxes(kind: ShopKind): InteriorBox[] {
     for (const sx of [-1, 1]) for (let r = 0; r < 2; r++) out.push(b(sx * 5.4, 1.2 + r * 2.6, 0.4, 1.3));
   } else if (kind === 'tower') {
     out.push(b(0, -5.5, 5.5, 0.7), b(-5.2, 3.4, 0.5, 0.5), b(5.2, 3.4, 0.5, 0.5));
+  } else if (kind === 'armory') {
+    out.push(b(-5.7, 3.4, 1.0, 0.5), b(6.4, 3.6, 0.9, 0.5), b(5.6, 0.4, 1.3, 0.5), b(-2.4, -5.5, 4.4, 0.4));
+  } else if (kind === 'infirmary') {
+    for (const sx of [-1, 1]) for (const z of [0.8, 3.4]) out.push(b(sx * 5.8, z, 1.1, 0.55));
   } else if (kind === 'barracks') {
     for (const sx of [-1, 1]) for (const z of [0.6, 3.4]) out.push(b(sx * 5.8, z, 1.1, 0.55));
     out.push(b(0, 4.2, 1.3, 0.55), b(-4.5, -5.5, 2.0, 0.4));

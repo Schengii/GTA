@@ -202,3 +202,41 @@ describe('Kaserne', () => {
     expect(d.shops.some((x) => x.kind === 'barracks')).toBe(true);
   });
 });
+
+describe('Waffenkammer und Lazarett', () => {
+  const mk = (extra: object, health = 40) => { const s = new PlayerStats(); s.money = 2000; s.health = health; return { s, ctx: { stats: s, repair: () => 'none' as const, recolor: () => false, ...extra } }; };
+  it('Waffenkammer: Weste, Granaten, Maschinenpistole nur einmal', () => {
+    const lo = new Loadout();
+    const { s, ctx } = mk({ loadout: lo });
+    expect(buy('armory', 2, ctx).ok).toBe(true);
+    expect(s.armor).toBe(100);
+    expect(buy('armory', 2, ctx).ok).toBe(false);
+    const g0 = lo.total('grenade');
+    expect(buy('armory', 1, ctx).ok).toBe(true);
+    expect(lo.total('grenade')).toBe(g0 + 5);
+    expect(buy('armory', 3, ctx).ok).toBe(true);
+    expect(lo.owned.has('smg')).toBe(true);
+    const money = s.money;
+    expect(buy('armory', 3, ctx).ok).toBe(false);
+    expect(s.money).toBe(money);
+  });
+  it('Lazarett: heilt nur bei Bedarf, Papiere nur mit Fahndung', () => {
+    let on = false;
+    const { s, ctx } = mk({ lowerWanted: () => on }, 30);
+    expect(buy('infirmary', 0, ctx).ok).toBe(true);
+    expect(s.health).toBeGreaterThan(30);
+    expect(buy('infirmary', 1, ctx).ok).toBe(true);
+    expect(s.health).toBe(s.maxHealth);
+    expect(buy('infirmary', 1, ctx).ok).toBe(false);
+    expect(buy('infirmary', 2, ctx).ok).toBe(false);
+    on = true;
+    const m = s.money;
+    expect(buy('infirmary', 2, ctx).ok).toBe(true);
+    expect(s.money).toBe(m - 700);
+  });
+  it('alle drei Kasernen haben eine Tür', () => {
+    const d = generateChunk(Math.floor(3112 / 248), Math.floor(115 / 248));
+    const kinds = new Set(d.shops.map((x) => x.kind));
+    for (const k of ['armory', 'barracks', 'infirmary']) expect(kinds.has(k as never), k).toBe(true);
+  });
+});
