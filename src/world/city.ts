@@ -94,17 +94,26 @@ export function shopKindFor(district: District, u: number): 'food' | 'gun' | 'ga
   return u < f ? 'food' : u < f + g ? 'gun' : 'garage';
 }
 
-/** Parkhaus mit befahrbarem Dach: Mittelgasse als Rampe nach Westen, Dach über den Stellplatzreihen und am Westende. */
+/**
+ * Parkhaus mit drei Ebenen (Boden, Ebene 1 auf 3 m, Dach auf 6 m): Die Mittelgasse ist eine Rampe nach Westen bis aufs Dach.
+ * Auf halber Höhe ist die Rampenwand offen, dort fährt man seitlich auf Ebene 1. Ebene 1 und Dach liegen über den Stellplatzreihen.
+ */
 export interface Deck { cx: number; cz: number; half: number; top: number }
-export const DECK_RISE = 4.0, DECK_AISLE = 2.9, DECK_CAP = 4;
+export const DECK_RISE = 3.0, DECK_AISLE = 2.9, DECK_CAP = 4, DECK_LEVELS = 2;
+/** Anteil der Rampe (0 = Einfahrt, 1 = Dach), in dem die Wand zu Ebene 1 offen ist. */
+export const DECK_GAP: [number, number] = [0.33, 0.67];
 const decks = new Map<string, Deck[]>();
 
-function deckHeight(d: Deck, x: number, z: number): number | null {
+function deckHeights(d: Deck, x: number, z: number): number[] {
   const u = x - d.cx, w = z - d.cz;
-  if (Math.abs(u) > d.half || Math.abs(w) > d.half) return null;
-  if (u < -d.half + DECK_CAP || Math.abs(w) >= DECK_AISLE) return d.top;
-  return SIDEWALK_H + Math.min(1, (d.half - u) / (2 * d.half - DECK_CAP)) * (d.top - SIDEWALK_H); // Rampe
+  if (Math.abs(u) > d.half || Math.abs(w) > d.half) return [];
+  if (Math.abs(w) >= DECK_AISLE) return Array.from({ length: DECK_LEVELS }, (_, k) => SIDEWALK_H + (k + 1) * DECK_RISE); // Ebenen über den Stellplatzreihen
+  if (u < -d.half + DECK_CAP) return [d.top]; // Dach am Westende
+  return [SIDEWALK_H + Math.min(1, (d.half - u) / (2 * d.half - DECK_CAP)) * (d.top - SIDEWALK_H)]; // Rampe
 }
+
+/** Parkhäuser eines Chunks (Tests, Dev-Helfer). */
+export const decksIn = (kx: number, kz: number): readonly Deck[] => decks.get(`${kx},${kz}`) ?? [];
 
 /** Liegt ein Parkhaus mit Dach in der Nähe (Neigung der Fahrzeuge berechnen)? */
 export function deckNear(x: number, z: number): boolean {
@@ -118,8 +127,9 @@ export function groundHeight(x: number, z: number, y = Infinity): number {
   if (!isCityChunk(kx, kz)) return terrainSurface(x, z, y);
   const base = isOnBlock(x, z) ? SIDEWALK_H : 0;
   const l = decks.size ? decks.get(`${kx},${kz}`) : undefined;
-  if (l) for (const d of l) { const h = deckHeight(d, x, z); if (h !== null && h > base && h <= y + 1.5) return h; }
-  return base;
+  let best = base;
+  if (l) for (const d of l) for (const h of deckHeights(d, x, z)) if (h > best && h <= y + 1.5) best = h; // höchste Fläche, die man erreicht
+  return best;
 }
 
 /** Langsam variierende Dichte: hohe Werte = Hochhäuser. */
@@ -280,51 +290,62 @@ function addParkingLot(data: ChunkData, cx: number, cz: number, size: number, i:
     for (let n = 0; n < stalls; n++) {
       const id = `${i},${j},${lx},${lz},${n},${row}`, seed = hashCoords(i * 31 + n, j * 17 + row, 884);
       if (seed % 100 < 62) data.parking.push({ x: x0 + n * 2.6 + 1.3, z: rz, heading: row < 0 ? 0 : Math.PI, id, seed }); // Nase zur Fahrgasse
-      const seed2 = hashCoords(i * 37 + n, j * 19 + row, 885);
-      if (covered && x0 + n * 2.6 + 1.3 > cx - half + DECK_CAP + 1 && seed2 % 100 < 50) { // Parkdeck auf dem Dach
-        data.parking.push({ x: x0 + n * 2.6 + 1.3, z: rz, heading: row < 0 ? 0 : Math.PI, id: id + ',d', seed: seed2, y: H + DECK_RISE });
+      for (let lv = 1; covered && lv <= DECK_LEVELS; lv++) { // Autos auf Ebene 1 und dem Dach (nicht an der Rampenöffnung)
+        const sx = x0 + n * 2.6 + 1.3, t = (cx + half - sx) / (2 * half - DECK_CAP), sl = lv === 1 ? hashCoords(i * 37 + n, j * 19 + row, 885) : hashCoords(i * 41 + n, j * 23 + row, 886);
+        if (sx > cx - half + 1 && sl % 100 < 50 && !(lv === 1 && t > DECK_GAP[0] - 0.05 && t < DECK_GAP[1] + 0.05)) {
+          data.parking.push({ x: sx, z: rz, heading: row < 0 ? 0 : Math.PI, id: id + (lv === 1 ? ',d' : ',e'), seed: sl, y: H + lv * DECK_RISE });
+        }
       }
     }
   }
   for (const sx of [-1, 1]) for (const sz of [-1, 1]) { // Bordsteine an den Ecken
     P(cx + sx * (half - 0.4), H, cz + sz * (half - 0.4), 0.8, 0.12, 0.8, 0x8d8b84);
   }
-  if (covered) { // Parkhaus: Dach auf Pfeilern, Leuchten und Schild
-    const roofY = H + 3.6, top = H + DECK_RISE, A = DECK_AISLE, strip = half - A;
+  if (covered) { // Parkhaus: zwei Ebenen auf Pfeilern, Leuchten und Schild
+    const roofY = H + DECK_RISE - 0.4, A = DECK_AISLE, strip = half - A, top = H + DECK_LEVELS * DECK_RISE;
     const dk = decks.get(`${Math.floor(cx / CHUNK_SIZE)},${Math.floor(cz / CHUNK_SIZE)}`) ?? [];
     dk.push({ cx, cz, half, top }); decks.set(`${Math.floor(cx / CHUNK_SIZE)},${Math.floor(cz / CHUNK_SIZE)}`, dk.filter((d, k) => dk.findIndex((o) => o.cx === d.cx && o.cz === d.cz) === k));
-    for (const s of [-1, 1]) P(cx, roofY, cz + s * (A + strip / 2), size, 0.4, strip, 0x8d8c88); // Dach über den Stellplatzreihen
-    P(cx - half + DECK_CAP / 2, roofY, cz, DECK_CAP, 0.4, 2 * A, 0x8d8c88); // Dach am Westende (Auffahrt endet hier)
-    const steps = 34, len = (2 * half - DECK_CAP) / steps;
+    for (let lv = 1; lv <= DECK_LEVELS; lv++) for (const s of [-1, 1]) P(cx, H + lv * DECK_RISE - 0.4, cz + s * (A + strip / 2), size, 0.4, strip, 0x8d8c88); // Decken über den Stellplatzreihen
+    P(cx - half + DECK_CAP / 2, top - 0.4, cz, DECK_CAP, 0.4, 2 * A, 0x8d8c88); // Dach am Westende (Rampe endet hier)
+    const steps = 50, len = (2 * half - DECK_CAP) / steps;
     for (let k = 0; k < steps; k++) { // Rampe als flache Stufen
       const u = half - (k + 0.5) * len, t = (k + 0.5) / steps;
       P(cx + u, H, cz, len + 0.02, 0.04 + t * (top - H - 0.04), 2 * A, k % 4 === 0 ? 0x6e7076 : 0x45474c);
     }
-    const wall = (x: number, z: number, w: number, d: number) => {
-      P(x, top, z, w, 0.5, d, 0xc4281c); // rote Brüstung
+    const wall = (x: number, z: number, w: number, d: number, wy: number) => {
+      P(x, wy, z, w, 0.5, d, 0xc4281c); // rote Brüstung
       const n = Math.max(1, Math.round(Math.max(w, d) / 1.6));
       for (let k = 0; k < n; k++) { // Kollision als Kreisreihe
         const f = (k + 0.5) / n - 0.5;
-        data.colliders.push({ x: x + (w > d ? f * w : 0), z: z + (w > d ? 0 : f * d), r: 0.45, h: 0.9, y: top });
+        data.colliders.push({ x: x + (w > d ? f * w : 0), z: z + (w > d ? 0 : f * d), r: 0.45, h: 0.9, y: wy });
       }
     };
-    for (const s of [-1, 1]) {
-      wall(cx, cz + s * (half - 0.15), size, 0.3); // Außenkante
-      wall(cx + DECK_CAP / 2, cz + s * A, size - DECK_CAP, 0.3); // Kante zur Rampe
-      wall(cx + half - 0.15, cz + s * (A + strip / 2), 0.3, strip); // Ostkante
+    const rampU = (t: number) => half - t * (2 * half - DECK_CAP); // Abstand der Rampe vom Mittelpunkt bei Anteil t
+    for (let lv = 1; lv <= DECK_LEVELS; lv++) {
+      const wy = H + lv * DECK_RISE;
+      for (const s of [-1, 1]) {
+        wall(cx, cz + s * (half - 0.15), size, 0.3, wy); // Außenkante
+        wall(cx + half - 0.15, cz + s * (A + strip / 2), 0.3, strip, wy); // Ostkante
+        if (lv === DECK_LEVELS) wall(cx + DECK_CAP / 2, cz + s * A, size - DECK_CAP, 0.3, wy); // Kante zur Rampe (Dach)
+        else { // Ebene 1: nur vor der Rampe, dann Öffnung, hinter ihr ist die Rampe höher
+          const e0 = cx + half, e1 = cx + rampU(DECK_GAP[0]);
+          wall((e0 + e1) / 2, cz + s * A, e0 - e1, 0.3, wy);
+        }
+      }
+      if (lv === DECK_LEVELS) wall(cx - half + 0.15, cz, 0.3, 2 * A, wy); // Westkante am Ende der Rampe
+      for (const s of [-1, 1]) wall(cx - half + 0.15, cz + s * (A + strip / 2), 0.3, strip, wy); // Westkante der Stellplatzreihen
     }
-    wall(cx - half + 0.15, cz, 0.3, 2 * A); // Westkante am Ende der Rampe
     for (const px of [-half + 0.4, 0, half - 0.4]) for (const pz of [-half + 0.4, -A - 0.55, A + 0.55, half - 0.4]) {
-      P(cx + px, H, cz + pz, 0.7, 3.6, 0.7, 0x9b9a95); data.colliders.push({ x: cx + px, z: cz + pz, r: 0.42, h: 3.6 });
+      P(cx + px, H, cz + pz, 0.7, top - H - 0.4, 0.7, 0x9b9a95); data.colliders.push({ x: cx + px, z: cz + pz, r: 0.42, h: top - H - 0.4 });
     }
-    for (const row of [-1, 1]) { // Stellplatzlinien auf dem Deck (nur östlich des Westendes)
-      const rz = cz + row * 5.4;
-      for (let n = 0; n <= stalls; n++) { const lx3 = x0 + n * 2.6; if (lx3 > cx - half + DECK_CAP + 0.5) P(lx3, top, rz, 0.1, 0.01, 5, 0xe8e8e0); }
-      P(cx + DECK_CAP / 2, top, rz + row * 2.5, 2 * half - DECK_CAP - 0.6, 0.01, 0.1, 0xe8e8e0);
+    for (let lv = 1; lv <= DECK_LEVELS; lv++) for (const row of [-1, 1]) { // Stellplatzlinien auf den Ebenen
+      const rz = cz + row * 5.4, ly = H + lv * DECK_RISE;
+      for (let n = 0; n <= stalls; n++) { const lx3 = x0 + n * 2.6; if (lx3 > cx - half + 0.5) P(lx3, ly, rz, 0.1, 0.01, 5, 0xe8e8e0); }
+      P(cx, ly, rz + row * 2.5, stalls * 2.6, 0.01, 0.1, 0xe8e8e0);
     }
-    for (const lx2 of [-4.5, 4.5]) for (const s of [-1, 1]) data.glows.push({ x: cx + lx2, y: roofY - 0.05, z: cz + s * 6.2, w: 1.8, h: 0.08, d: 0.3, color: 0xfff4d0 });
-    data.labels.push({ x: cx, y: roofY + 0.3, z: cz + half + 0.22, ry: 0, w: 4.4, h: 0.85, text: 'PARKHAUS', style: 'shopdealer' });
-    data.labels.push({ x: cx + half + 0.2, y: H + 3.3, z: cz, ry: Math.PI / 2, w: 5, h: 0.62, text: 'AUFFAHRT PARKDECK', style: 'poster' }); // Schild an der Rampeneinfahrt (über der Rampe aufgehängt)
+    for (let lv = 0; lv < DECK_LEVELS; lv++) for (const lx2 of [-4.5, 4.5]) for (const s of [-1, 1]) data.glows.push({ x: cx + lx2, y: roofY - 0.05 + lv * DECK_RISE, z: cz + s * 6.2, w: 1.8, h: 0.08, d: 0.3, color: 0xfff4d0 });
+    data.labels.push({ x: cx, y: top - 0.7, z: cz + half + 0.22, ry: 0, w: 4.4, h: 0.85, text: 'PARKHAUS', style: 'shopdealer' });
+    data.labels.push({ x: cx + half + 0.2, y: H + 3.3, z: cz, ry: Math.PI / 2, w: 5, h: 0.62, text: 'AUFFAHRT EBENEN 1-2', style: 'poster' }); // Schild an der Rampeneinfahrt (über der Rampe aufgehängt)
     P(cx + half + 0.1, H + 2.95, cz, 0.12, 0.95, 5.4, 0x2a3a44); // Schildträger quer über der Einfahrt
   }
   data.labels.push({ x: cx + half - 0.6, y: H + 2.4, z: cz + half + 0.3, ry: 0, w: 1.0, h: 1.0, text: 'P', style: 'parking' });

@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { DECK_RISE, SIDEWALK_H, generateChunk, groundHeight } from './city';
+import { DECK_LEVELS, DECK_RISE, SIDEWALK_H, generateChunk, groundHeight } from './city';
 
 describe('Parkhaus-Dach', () => {
   it('Rampe führt hoch, Stellplätze darunter bleiben am Boden, Deck-Autos haben Höhe', () => {
@@ -9,9 +9,11 @@ describe('Parkhaus-Dach', () => {
       if (!deckCars.length) continue;
       found = true;
       const k = deckCars[0];
-      expect(k.y).toBeCloseTo(SIDEWALK_H + DECK_RISE - 0.25 + 0.25, 5);
+      expect((k.y! - SIDEWALK_H) / DECK_RISE).toBeCloseTo(Math.round((k.y! - SIDEWALK_H) / DECK_RISE), 5); // ganze Ebenen
+      expect(Math.round((k.y! - SIDEWALK_H) / DECK_RISE)).toBeLessThanOrEqual(DECK_LEVELS);
       expect(groundHeight(k.x, k.z, k.y)).toBeCloseTo(k.y!, 5); // oben: Deck
       expect(groundHeight(k.x, k.z, 0.25)).toBe(SIDEWALK_H); // unten: Boden
+      expect(groundHeight(k.x, k.z, k.y! - DECK_RISE)).toBeCloseTo(k.y! - DECK_RISE, 5); // eine Ebene tiefer
     }
     expect(found).toBe(true);
   });
