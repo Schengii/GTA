@@ -130,6 +130,10 @@ function addServiceRoom(group: THREE.Group, kind: 'bank' | 'hospital' | 'prison'
     group.add(box(5.6, 0.9, 0.06, 0xbfe4f0, 0, 1.7, CLERK_Z + 1.9));
     group.add(box(1.0, 1.9, 0.8, 0x2a2f36, -6.4, 1.0, -hz + 1.2), glowBox(0.7, 0.5, 0.05, 0x40d070, -6.4, 1.5, -hz + 1.62));
     for (const sx of [-1, 1]) group.add(box(1.2, 0.5, 0.6, 0x3a4a5a, sx * 5.8, 0.3, 3.8));
+    group.add(box(2.6, 0.04, 1.6, 0x2e9e5b, 4.8, 0.02, 0.6)); // Teppich im Wartebereich
+    for (const z of [-0.2, 1.4]) group.add(box(1.4, 0.45, 0.5, 0x3a4a5a, 4.8, 0.28, z)); // Wartebänke
+    group.add(glowBox(2.2, 0.45, 0.05, 0x40d070, 0, 3.4, -hz + 0.28)); // Leuchtschild über dem Tresor
+    for (const k of [-2, 0, 2]) group.add(box(0.9, 0.1, 0.6, 0x1a1c20, k * 1.3, 1.18, CLERK_Z + 1.5)); // Kassenterminals
   } else if (kind === 'realtor') {
     // Modelltisch mit drei Häusern (Loft, Penthouse, Villa) und Aushänge an der Rückwand
     group.add(box(3.8, 0.12, 1.8, 0x6a5a3a, -5.2, 0.9, 0.4));

@@ -870,7 +870,10 @@ function updateDriving(dt: number, v: Vehicle) {
   }
   if (pressed.has('KeyF') && v.speed < 6) {
     const s = Math.sin(v.heading), c = Math.cos(v.heading), hw = v.spec.width / 2;
-    const sx = v.x + c * 0.3, sz = v.z - s * 0.3, ex = v.x + c * (hw + 1), ez = v.z - s * (hw + 1);
+    // Austritt links neben der Tür; steht dort ein Hindernis, ein Stück vor oder zurück versetzen
+    let off = 0;
+    for (const o of [0, 1.6, -1.6, 3.2, -3.2]) { if (!city.pushOutCircle(v.x + c * (hw + 1) + s * o, v.z - s * (hw + 1) + c * o, 0.6)) { off = o; break; } }
+    const sx = v.x + c * 0.3, sz = v.z - s * 0.3, ex = v.x + c * (hw + 1) + s * off, ez = v.z - s * (hw + 1) + c * off;
     player.rotation.y = v.heading + Math.PI / 2;
     driving = null;
     startCine({ kind: 'exit', veh: v, from: { x: sx, z: sz }, tx: ex, tz: ez, face: v.heading, done: () => { player.rotation.y = v.heading; } });
@@ -930,7 +933,12 @@ function updateCameraBase(dt: number) {
       camera.position.y = Math.max(camera.position.y, INTERIOR_Y + 0.4);
     }
     if (!interior) camera.position.y = Math.max(camera.position.y, groundHeight(camera.position.x, camera.position.z, player.position.y) + 0.7);
-    camera.lookAt(player.position.x + (aiming() ? Math.cos(yaw) * 0.9 : 0), player.position.y + 1.5 - 0.45 * crouchK, player.position.z + (aiming() ? -Math.sin(yaw) * 0.9 : 0));
+    let ax = 0, az = 0;
+    if (interior) { // im Raum etwas vor die Figur schauen, damit Tresen und Einrichtung im Bild liegen
+      const fx = player.position.x - camera.position.x, fz = player.position.z - camera.position.z, fl = Math.hypot(fx, fz) || 1;
+      ax = (fx / fl) * 2.4; az = (fz / fl) * 2.4;
+    }
+    camera.lookAt(player.position.x + ax + (aiming() ? Math.cos(yaw) * 0.9 : 0), player.position.y + (interior ? 1.1 : 1.5) - 0.45 * crouchK, player.position.z + az + (aiming() ? -Math.sin(yaw) * 0.9 : 0));
   }
 }
 

@@ -19,6 +19,8 @@ export function copKindFor(stars: number, armored: number, tanks: number): 'car'
   if (stars >= 4 && armored < stars - 2) return 'armored';
   return 'car';
 }
+/** Militärfahrzeug an Sperren: olivgrün statt schwarz. */
+const MIL_SPEC_COLOR = 0x56653d;
 const ARMORED_SPEC: VehicleSpec = { ...VEHICLE_SPECS.suv, name: 'Gepanzerter SUV', style: 'armored', color: 0x16191d, fixedColor: true, maxSpeed: 33, accel: 10, length: 5.0, width: 2.1, bodyH: 0.85, tough: 0.3, fragile: 0.4 };
 const TANK_SPEC: VehicleSpec = { ...VEHICLE_SPECS.suv, name: 'Panzer', kind: 'tank', color: 0x4a5a3a, fixedColor: true, maxSpeed: 16, accel: 6, brake: 14, steerMax: 0.5, grip: 5, length: 6.2, width: 3.0, bodyH: 1.1, tough: 0.1, fragile: 0.1, glass: false };
 export const POLICE_SPEC: VehicleSpec = { ...VEHICLE_SPECS.sedan, name: 'Streifenwagen', style: 'police', color: 0x1b2a4a, fixedColor: true, maxSpeed: 30, accel: 9 };
@@ -566,7 +568,7 @@ export class PoliceManager {
     const armored = this.cops.filter((c) => c.vehicle.spec.style === 'armored').length, tanks = this.cops.filter((c) => c.vehicle.spec.kind === 'tank').length;
     const kind = this.forceKind ?? copKindFor(this.stars, armored, tanks);
     const inCity = isCityChunk(Math.floor(this.px / CHUNK_SIZE), Math.floor(this.pz / CHUNK_SIZE));
-    const spec = kind === 'tank' ? TANK_SPEC : kind === 'armored' ? ARMORED_SPEC : POLICE_SPEC;
+    const spec = kind === 'tank' ? TANK_SPEC : kind === 'armored' ? (this.forceKind ? { ...ARMORED_SPEC, name: 'Militärfahrzeug', color: MIL_SPEC_COLOR } : ARMORED_SPEC) : POLICE_SPEC;
     const parked = kind === 'car' && !inCity ? null : this.takeIdle(this.px, this.pz, kind);
     const cop = parked ? this.makeCopCar(parked.x, parked.z, parked.heading, spec, parked) : this.makeCopCar(x, z, heading, spec);
     cop.military = this.forceKind !== null;
@@ -581,14 +583,14 @@ export class PoliceManager {
     const gap: 1 | -1 = Math.random() < 0.5 ? 1 : -1; // Lücke auf einer Seite: dort kommt man langsam vorbei
     const mil = this.stars >= 4; // Militärsperre: gepanzerte Wagen, Soldaten
     for (const k of [-gap * 4.7, -gap * 0.2]) {
-      const c = this.makeCopCar(s.x + across.x * k, s.z + across.z * k, heading, mil ? ARMORED_SPEC : POLICE_SPEC);
+      const c = this.makeCopCar(s.x + across.x * k, s.z + across.z * k, heading, mil ? { ...ARMORED_SPEC, name: 'Militärfahrzeug', color: MIL_SPEC_COLOR } : POLICE_SPEC);
       cars.push(c);
     }
     for (const k of [-gap * 2.4, -gap * 6]) { // zwei Polizisten hinter der Sperre (vom Spieler aus gesehen), nie in der Lücke
       officers.push(this.spawnOfficerAt(s.x + across.x * k + s.dx * 5, s.z + across.z * k + s.dz * 5, true, mil));
     }
     const strip = Math.random() < 0.6;
-    const decor = buildRoadblockDecor({ ...s, gap, strip });
+    const decor = buildRoadblockDecor({ ...s, gap, strip, military: mil });
     this.scene.add(decor);
     this.blocks.push({ x: s.x, z: s.z, cars, officers, decor, strip: strip ? { x: s.x - s.dx * 14, z: s.z - s.dz * 14, dx: s.dx, dz: s.dz } : undefined });
   }

@@ -171,6 +171,18 @@ export function addFuelStation(data: ChunkData, cx: number, cz: number, size: nu
     data.pumps.push({ x: cx + px, z: zz + sz * 2.4 });
   }
   data.glows.push({ x: cx, y: roofY + 0.9, z: pz + 4.8, w: 6, h: 0.5, d: 0.1, color: 0xffd23a });
+  // Standplätze am Zapfhahn: weiße Markierung auf dem Asphalt
+  for (const p of data.pumps ?? []) {
+    if (Math.abs(p.x - cx) > 3.5 || Math.abs(p.z - pz) > 5) continue; // nur die dieser Tankstelle
+    for (const dz of [-1.1, 1.1]) P(c, p.x, H + 0.04, p.z + dz, 4.4, 0.01, 0.1, 0xe8e8e0);
+    for (const dx of [-2.2, 2.2]) P(c, p.x + dx, H + 0.04, p.z, 0.1, 0.01, 2.3, 0xe8e8e0);
+  }
+  // Preismast an der Einfahrt: Schild mit Preis, Leuchte
+  P(c, cx + side * (size / 2 - 1.2), H, cz + size / 2 - 1.2, 0.3, 6.5, 0.3, 0x6a7077);
+  P(c, cx + side * (size / 2 - 1.2), H + 5.2, cz + size / 2 - 1.2, 0.5, 2.6, 2.4, 0x2a2f36);
+  data.labels.push({ x: cx + side * (size / 2 - 1.2), y: H + 6.1, z: cz + size / 2 - 0.05, ry: 0, w: 2.2, h: 0.9, text: 'SUPER 1,79', style: 'poster' });
+  data.labels.push({ x: cx + side * (size / 2 - 1.2), y: H + 5.4, z: cz + size / 2 - 0.05, ry: 0, w: 2.2, h: 0.9, text: 'DIESEL 1,69', style: 'poster' });
+  data.glows.push({ x: cx + side * (size / 2 - 1.2), y: H + 7.1, z: cz + size / 2 - 1.2, w: 0.6, h: 0.3, d: 0.6, color: 0xffd23a });
   tree(c, cx - side * (size / 2 - 2), cz + size / 2 - 3);
 }
 

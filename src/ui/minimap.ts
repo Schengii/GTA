@@ -159,7 +159,7 @@ export class Minimap {
     const dot = (d: MapDot, rr: number) => {
       if (d.ring) { ctx.strokeStyle = d.ring; ctx.lineWidth = 1.6 / k; ctx.beginPath(); ctx.arc(d.x, d.z, ((d.r ?? rr) + 3.2) / k, 0, Math.PI * 2); ctx.stroke(); }
       if (d.icon === 'home') { houseIcon(ctx, d.x, d.z, (d.r ?? rr) / k, d.color, '#000', 1.2 / k); return; }
-      if (d.glyph) { ctx.save(); ctx.translate(d.x, d.z); ctx.rotate(-f.yaw); ctx.scale(1 / k, 1 / k); drawGlyph(ctx, 0, 0, 6.5, d.glyph, d.color); ctx.restore(); return; }
+      if (d.glyph) { ctx.save(); ctx.translate(d.x, d.z); ctx.rotate(-f.yaw); ctx.scale(1 / k, 1 / k); drawGlyph(ctx, 0, 0, (d.r ?? 5) < 5 ? 5.2 : 6.5, d.glyph, d.color); ctx.restore(); return; }
       ctx.fillStyle = d.color; ctx.beginPath(); ctx.arc(d.x, d.z, (d.r ?? rr) / k, 0, Math.PI * 2); ctx.fill();
     };
     for (const d of f.dots) if (Math.hypot(d.x - f.px, d.z - f.pz) < range * 1.05) dot(d, 2.6);
@@ -329,10 +329,11 @@ export class BigMap {
     // Läden und Fahrzeuge
     for (const d of f.dots) {
       if (d.kind && this.hidden.has(d.kind)) continue;
+      if (d.glyph && (d.r ?? 5) < 5 && range > 520) continue; // weit herausgezoomt: nur die großen Symbole (Wachen, Krankenhaus, Parkhaus), Läden erst ab näherem Zoom
       const p = toMap(d.x, d.z, f.px, f.pz, size, range);
       if (p.x < -6 || p.y < -6 || p.x > size + 6 || p.y > size + 6) continue;
       if (d.icon === 'home') houseIcon(ctx, p.x, p.y, 9, d.color, '#000', 1.8);
-      else if (d.glyph) drawGlyph(ctx, p.x, p.y, 10, d.glyph, d.color);
+      else if (d.glyph) drawGlyph(ctx, p.x, p.y, (d.r ?? 5) < 5 ? 7.5 : 10, d.glyph, d.color); // Läden kleiner als Wachen und Krankenhaus
       else { ctx.fillStyle = d.color; ctx.strokeStyle = '#000'; ctx.lineWidth = 1.5;
       ctx.beginPath(); ctx.arc(p.x, p.y, Math.max(3, (d.r ?? 3) * 1.2), 0, Math.PI * 2); ctx.fill(); ctx.stroke(); }
       if (d.ring && !d.glyph) { ctx.strokeStyle = d.ring; ctx.lineWidth = 2; ctx.beginPath(); ctx.arc(p.x, p.y, Math.max(3, (d.r ?? 3) * 1.2) + 4, 0, Math.PI * 2); ctx.stroke(); }
