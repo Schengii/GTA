@@ -603,21 +603,25 @@ function updateCrouch(dt: number) {
 const fadeEl = document.createElement('div');
 fadeEl.style.cssText = 'position:fixed;inset:0;background:#000;opacity:0;pointer-events:none;z-index:40;transition:opacity .3s ease';
 document.body.appendChild(fadeEl);
-interface Cine { kind: 'car' | 'door' | 'fade'; t: number; dur: number; sx: number; sz: number; tx: number; tz: number; face: number; done: () => void; faded: boolean }
+interface Cine { kind: 'car' | 'exit' | 'door' | 'fade'; veh?: Vehicle; t: number; dur: number; sx: number; sz: number; tx: number; tz: number; face: number; done: () => void; faded: boolean }
 let cine: Cine | null = null;
-function startCine(o: { kind: Cine['kind']; tx?: number; tz?: number; face?: number; done: () => void }) {
+/** Türen, die nach dem Ein- oder Aussteigen noch zufallen. */
+const closingDoors: { v: Vehicle; k: number }[] = [];
+function startCine(o: { kind: Cine['kind']; tx?: number; tz?: number; face?: number; done: () => void; veh?: Vehicle; from?: { x: number; z: number } }) {
   if (cine) return;
-  const sx = player.position.x, sz = player.position.z, tx = o.tx ?? sx, tz = o.tz ?? sz;
+  const sx = o.from?.x ?? player.position.x, sz = o.from?.z ?? player.position.z, tx = o.tx ?? sx, tz = o.tz ?? sz;
   const dist = Math.hypot(tx - sx, tz - sz);
-  cine = { kind: o.kind, t: 0, dur: o.kind === 'fade' ? 0.45 : Math.max(0.35, Math.min(0.8, dist / 4.5 + 0.2)), sx, sz, tx, tz, face: o.face ?? player.rotation.y, done: o.done, faded: false };
+  cine = { kind: o.kind, t: 0, dur: o.kind === 'fade' ? 0.45 : Math.max(0.35, Math.min(0.8, dist / 4.5 + 0.2)), sx, sz, tx, tz, face: o.face ?? player.rotation.y, done: o.done, faded: false, veh: o.veh };
   dragging = false;
   keys.clear();
   if (o.kind !== 'car') sfx.crash(1);
+  if (o.kind === 'exit') { player.position.set(sx, groundHeight(sx, sz, player.position.y + 0.5), sz); player.visible = true; }
 }
 function updateCine(dt: number) {
   const c = cine!;
   if (stats.health <= 0) { cine = null; fadeEl.style.opacity = '0'; return; }
   c.t += dt;
+  hintEl.textContent = '';
   const k = Math.min(1, c.t / c.dur), e = k * k * (3 - 2 * k);
   if (c.kind !== 'fade') { // zum Ziel gehen
     const walk = Math.min(1, k / 0.75);
@@ -626,15 +630,32 @@ function updateCine(dt: number) {
     const mv = Math.atan2(c.tx - c.sx, c.tz - c.sz);
     player.rotation.y += angleDelta(player.rotation.y, k < 0.75 && Math.hypot(c.tx - c.sx, c.tz - c.sz) > 0.3 ? mv : c.face) * Math.min(1, dt * 14);
     playerHuman.animate(k < 0.75 ? 3 : 0, dt);
-    if (c.kind === 'car') playerHuman.crouch(k > 0.6 ? (k - 0.6) / 0.4 * 0.7 : 0); // hineinbeugen
+    const ss = (a: number, b: number, x: number) => { const t = Math.max(0, Math.min(1, (x - a) / (b - a))); return t * t * (3 - 2 * t); };
+    if (c.kind === 'car') { // Tür auf, hineinbeugen
+      playerHuman.crouch(k > 0.6 ? (k - 0.6) / 0.4 * 0.7 : 0);
+      c.veh?.setDoor(ss(0.2, 0.55, k));
+    } else if (c.kind === 'exit') { // Tür auf, aufstehen, Tür zu
+      playerHuman.crouch(0.7 * (1 - ss(0, 0.35, k)));
+      c.veh?.setDoor(k < 0.5 ? ss(0, 0.25, k) : 1 - ss(0.65, 0.95, k));
+    }
   }
-  if (c.kind !== 'car' && !c.faded && k > (c.kind === 'fade' ? 0.35 : 0.55)) { c.faded = true; fadeEl.style.opacity = '1'; }
+  if ((c.kind === 'door' || c.kind === 'fade') && !c.faded && k > (c.kind === 'fade' ? 0.35 : 0.55)) { c.faded = true; fadeEl.style.opacity = '1'; }
   void e;
   if (c.t >= c.dur) {
     cine = null;
     c.done();
+    if (c.veh) { if (c.kind === 'car') closingDoors.push({ v: c.veh, k: 1 }); else c.veh.setDoor(0); }
     playerHuman.crouch(0);
     if (c.faded) fadeEl.style.opacity = '0'; // Überblendung wieder auf
+  }
+}
+
+function updateDoors(dt: number) {
+  for (let i = closingDoors.length - 1; i >= 0; i--) {
+    const d = closingDoors[i];
+    d.k -= dt * 4;
+    d.v.setDoor(Math.max(0, d.k));
+    if (d.k <= 0) closingDoors.splice(i, 1);
   }
 }
 
@@ -738,7 +759,7 @@ function updateOnFoot(dt: number) {
   if (near && pressed.has('KeyF')) {
     const s = Math.sin(near.heading), c = Math.cos(near.heading);
     const ex = near.x + c * (near.spec.width / 2 + 1), ez = near.z - s * (near.spec.width / 2 + 1); // Fahrertür (Seite, auf der man auch aussteigt)
-    startCine({ kind: 'car', tx: ex, tz: ez, face: Math.atan2(near.x - ex, near.z - ez), done: () => boardVehicle(near) });
+    startCine({ kind: 'car', veh: near, tx: ex, tz: ez, face: Math.atan2(near.x - ex, near.z - ez), done: () => boardVehicle(near) });
   }
 }
 
@@ -793,11 +814,11 @@ function updateDriving(dt: number, v: Vehicle) {
     }
   }
   if (pressed.has('KeyF') && v.speed < 6) {
-    const s = Math.sin(v.heading), c = Math.cos(v.heading);
-    { const ex = v.x + c * (v.spec.width / 2 + 1), ez = v.z - s * (v.spec.width / 2 + 1); player.position.set(ex, groundHeight(ex, ez), ez); }
-    player.rotation.y = v.heading;
-    player.visible = true;
+    const s = Math.sin(v.heading), c = Math.cos(v.heading), hw = v.spec.width / 2;
+    const sx = v.x + c * 0.3, sz = v.z - s * 0.3, ex = v.x + c * (hw + 1), ez = v.z - s * (hw + 1);
+    player.rotation.y = v.heading + Math.PI / 2;
     driving = null;
+    startCine({ kind: 'exit', veh: v, from: { x: sx, z: sz }, tx: ex, tz: ez, face: v.heading, done: () => { player.rotation.y = v.heading; } });
   }
 }
 
@@ -1848,6 +1869,7 @@ function update(dt: number) {
   }
   if (riding && !isTrainCar(riding) && !vehicles.includes(riding)) { riding = null; player.visible = true; }
   for (const a of aircraft) if (a !== flying) a.update(dt, NO_INPUT, groundHeight(a.x, a.z, a.y), false);
+  updateDoors(dt);
   if (cine) updateCine(dt); else if (flying) updateFlying(dt, flying); else if (driving) updateDriving(dt, driving); else if (riding) { if (isTrainCar(riding)) updateRidingTrain(dt, riding); else updateRiding(dt, riding); } else updateOnFoot(dt);
   for (let i = shells.length - 1; i >= 0; i--) { const s = shells[i]; s.t -= dt; if (s.t <= 0) { explodeGrenade(s.x, 0.4, s.z); shells.splice(i, 1); } }
   // Zug: fährt nach Fahrplan, Schranken, Kollision mit Fahrzeugen und der Spielfigur zu Fuß

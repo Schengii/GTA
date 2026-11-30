@@ -147,6 +147,8 @@ export class Vehicle {
   /** Darf entfernt werden, wenn weit weg und ohne Fahrer. */
   disposable = false;
   private frontPivots: THREE.Group[] = [];
+  /** Fahrertür (nur Pkw-Karosserien): Gelenk an der vorderen Kante, sonst null. */
+  private doorPivot: THREE.Group | null = null;
   /** Boote: Zeit für das Schaukeln auf den Wellen. */
   private bobT = 0;
   private spinners: THREE.Mesh[] = [];
@@ -168,6 +170,10 @@ export class Vehicle {
     if (spec.kind !== 'bike') this.mergeStatic(spec, bodyMat);
     this.sync();
   }
+
+  /** Fahrertür öffnen (0 = zu, 1 = ganz offen, schwingt nach außen). Fahrzeuge ohne Tür ignorieren das. */
+  setDoor(k: number) { if (this.doorPivot) this.doorPivot.rotation.y = -Math.max(0, Math.min(1, k)) * 1.05; }
+  get hasDoor() { return !!this.doorPivot; }
 
   /** Setzt das Tuning und schreibt die Werte in die Spezifikation. Nur aufrufen, wenn die Spezifikation diesem Fahrzeug allein gehört (Kopie), nie bei geteilten Specs. */
   setTune(t: Tune) {
@@ -314,6 +320,15 @@ export class Vehicle {
     this.group.add(box(W * 0.45, 0.14, 0.05, trimMat, 0, bodyY + 0.08, L / 2 + 0.01, false));
     this.group.add(box(0.5, 0.12, 0.03, plateMat, 0, 0.5, L / 2 + 0.1, false));
     this.group.add(box(0.5, 0.12, 0.03, plateMat, 0, 0.5, -L / 2 - 0.1, false));
+    { // Fahrertür auf der linken Seite (+x): unteres Blech und oberes Fenster, drehbar an der Vorderkante
+      const dl = Math.max(0.75, Math.min(1.2, L * spec.cabinLen * 0.75)), cabMatD = spec.glass ? glassMat : bodyMat;
+      const pivot = new THREE.Group();
+      pivot.position.set(W / 2 + 0.04, 0, L * spec.cabinZ + (L * spec.cabinLen) / 2 - 0.08);
+      pivot.add(box(0.07, spec.bodyH * 0.96, dl, bodyMat, 0, bodyY, -dl / 2, false));
+      pivot.add(box(0.07, spec.cabinH * 0.8, dl * 0.9, cabMatD, -W * 0.04, cabY, -dl * 0.5, false));
+      this.group.add(pivot);
+      this.doorPivot = pivot;
+    }
     if (spec.roofSign) { // Taxi: Dachschild und schwarzer Zierstreifen
       this.group.add(box(0.7, 0.16, 0.3, signMat, 0, cabY + spec.cabinH / 2 + 0.12, L * spec.cabinZ, false));
       this.group.add(box(W * 1.01, 0.07, L * 0.9, trimMat, 0, bodyY + 0.02, 0, false));

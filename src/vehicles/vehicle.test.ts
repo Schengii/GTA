@@ -236,3 +236,15 @@ describe('Motorboot', () => {
     for (const [dx, dz] of [[8, PIER_LEN - 4], [-9, PIER_LEN + 8]]) expect(Vehicle.waterAt(PIER_X + dx, PIER_Z + dz)).toBe(true);
   });
 });
+
+describe('Fahrertür', () => {
+  it('Pkw haben eine Tür, die aufschwingt; Motorrad nicht', () => {
+    const car = new Vehicle(VEHICLE_SPECS.sedan, 0, 0, 0);
+    expect(car.hasDoor).toBe(true);
+    car.setDoor(1);
+    expect(car.group.children.some((c) => c instanceof THREE.Group && Math.abs(c.rotation.y) > 0.9)).toBe(true);
+    car.setDoor(0);
+    expect(car.group.children.some((c) => c instanceof THREE.Group && Math.abs(c.rotation.y) > 0.1)).toBe(false);
+    expect(new Vehicle(VEHICLE_SPECS.bike, 0, 0, 0).hasDoor).toBe(false);
+  });
+});
