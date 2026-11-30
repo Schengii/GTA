@@ -2,7 +2,7 @@ import * as THREE from 'three';
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 import { CHUNK_SIZE, deckNear, groundHeight } from '../world/city';
 import { overpassHeight } from '../world/overpass';
-import { isCityChunk } from '../world/terrain';
+import { SEA_LEVEL, isCityChunk, pierDeckAt, terrainHeight } from '../world/terrain';
 import type { ChunkManager } from '../world/chunkManager';
 
 export interface VehicleSpec {
@@ -21,7 +21,7 @@ export interface VehicleSpec {
   cabinZ: number;
   glass: boolean;
   /** Sonderkarosserie: Motorrad mit Fahrer oder Linienbus. */
-  kind?: 'bike' | 'bus' | 'tank';
+  kind?: 'bike' | 'bus' | 'tank' | 'boat';
   /** Faktor auf jeden Schaden (Panzerung): kleiner = widerstandsfähiger. */
   tough?: number;
   /** Dachschild (Taxi). */
@@ -53,6 +53,7 @@ export const VEHICLE_SPECS = {
   truck: { name: 'LKW', maxSpeed: 24, accel: 5, brake: 16, steerMax: 0.42, grip: 4.8, length: 9.0, width: 2.5, color: 0x2f5f9a, bodyH: 0.9, cabinLen: 0.24, cabinH: 0.95, cabinZ: 0.38, glass: true, style: 'truck', fragile: 0.5 },
   firetruck: { name: 'Feuerwehr', maxSpeed: 30, accel: 7, brake: 18, steerMax: 0.42, grip: 5, length: 8.2, width: 2.4, color: 0xc8161d, bodyH: 1.0, cabinLen: 0.28, cabinH: 0.85, cabinZ: 0.36, glass: true, style: 'fire', fixedColor: true, fragile: 0.6 },
   camper: { name: 'Wohnmobil', maxSpeed: 30, accel: 7, brake: 19, steerMax: 0.45, grip: 5, length: 6.6, width: 2.3, color: 0xf0efe8, bodyH: 0.8, cabinLen: 0.3, cabinH: 0.8, cabinZ: 0.35, glass: true, style: 'camper', fixedColor: true, fragile: 0.7 },
+  boat: { name: 'Motorboot', maxSpeed: 26, accel: 7, brake: 9, steerMax: 0.6, grip: 1.4, length: 5.8, width: 2.2, color: 0xf2f2f2, bodyH: 0.6, cabinLen: 0, cabinH: 0, cabinZ: 0, glass: false, kind: 'boat', fragile: 1, fixedColor: true },
   bus: { name: 'Linienbus', maxSpeed: 22, accel: 5, brake: 16, steerMax: 0.4, grip: 4.5, length: 10, width: 2.6, color: 0xc8312b, bodyH: 1.9, cabinLen: 0, cabinH: 0, cabinZ: 0, glass: false, kind: 'bus', fragile: 0.55, fixedColor: true },
 } satisfies Record<string, VehicleSpec>;
 
@@ -141,6 +142,8 @@ export class Vehicle {
   /** Darf entfernt werden, wenn weit weg und ohne Fahrer. */
   disposable = false;
   private frontPivots: THREE.Group[] = [];
+  /** Boote: Zeit für das Schaukeln auf den Wellen. */
+  private bobT = 0;
   private spinners: THREE.Mesh[] = [];
   /** Panzer: drehbarer Turm mit Rohr (zeigt zum Ziel), sonst null. */
   turret: THREE.Group | null = null;
@@ -154,6 +157,7 @@ export class Vehicle {
     if (spec.kind === 'bike') this.buildBike(spec, bodyMat);
     else if (spec.kind === 'bus') this.buildBus(spec, bodyMat);
     else if (spec.kind === 'tank') this.buildTank(spec, bodyMat);
+    else if (spec.kind === 'boat') this.buildBoat(spec, bodyMat);
     else this.buildCar(spec, bodyMat);
     if (spec.kind !== 'bike') this.mergeStatic(spec, bodyMat);
     this.sync();
@@ -300,6 +304,26 @@ export class Vehicle {
     if (spec.style === 'truck' || spec.style === 'fire' || spec.style === 'limo') { // zusätzliche Achse
       for (const sx of [-1, 1]) this.addWheel(this.group, sx * (W / 2 - 0.05), WHEEL_R, -L * (spec.style === 'limo' ? 0.08 : 0.14), 1, false);
     }
+  }
+
+  /** Motorboot: weißer Rumpf mit spitzem Bug, blauer Streifen, Windschutz, Sitzbank und Außenborder. Ursprung auf der Wasserlinie. */
+  private buildBoat(spec: VehicleSpec, bodyMat: THREE.MeshLambertMaterial) {
+    const { length: L, width: W } = spec;
+    const hull = new THREE.MeshLambertMaterial({ color: 0x1f4f8a });
+    this.group.add(box(W * 0.92, 0.35, L * 0.78, hull, 0, -0.1, -L * 0.05)); // Unterwasserschiff
+    this.group.add(box(W, 0.5, L * 0.66, bodyMat, 0, 0.3, -L * 0.12)); // Rumpf
+    this.group.add(box(W * 0.78, 0.46, L * 0.2, bodyMat, 0, 0.3, L * 0.31)); // Bug, gestuft verjüngt
+    this.group.add(box(W * 0.5, 0.4, L * 0.14, bodyMat, 0, 0.3, L * 0.46));
+    this.group.add(box(W * 0.24, 0.34, L * 0.08, bodyMat, 0, 0.3, L * 0.55));
+    this.group.add(box(W * 1.01, 0.1, L * 0.66, hull, 0, 0.5, -L * 0.12, false)); // Zierstreifen
+    this.group.add(box(W * 0.9, 0.06, L * 0.72, trimMat, 0, 0.58, -L * 0.1, false)); // Deck
+    this.group.add(box(W * 0.84, 0.46, 0.08, glassMat, 0, 0.88, L * 0.08, false)); // Windschutz
+    this.group.add(box(0.1, 0.46, 0.1, trimMat, -W * 0.42, 0.88, L * 0.08, false), box(0.1, 0.46, 0.1, trimMat, W * 0.42, 0.88, L * 0.08, false));
+    this.group.add(box(W * 0.7, 0.3, 0.7, trimMat, 0, 0.78, -L * 0.14)); // Sitzbank
+    this.group.add(box(0.5, 0.5, 0.3, trimMat, 0, 0.8, -L * 0.5 - 0.1)); // Außenborder
+    this.group.add(box(0.12, 0.5, 0.12, armorMat, 0, 0.3, -L * 0.5 - 0.1, false));
+    this.group.add(box(0.3, 0.12, 0.05, headMat, 0, 0.55, L * 0.52, false));
+    this.group.add(box(0.2, 0.1, 0.05, tailMat, W * 0.35, 0.6, -L * 0.5, false));
   }
 
   /** Panzer: Ketten, Wanne, Turm mit Rohr und Blaulicht. */
@@ -481,6 +505,7 @@ export class Vehicle {
   update(dt: number, input: DriveInput, world: ChunkManager | null) {
     if (this.wrecked) input = { throttle: 0, steer: 0, handbrake: true };
     const { spec } = this;
+    if (spec.kind === 'boat') { this.updateBoat(dt, input); return; }
     const brakePower = spec.brake * (0.55 + 0.45 * roadConditions.grip);
     const sinH = Math.sin(this.heading), cosH = Math.cos(this.heading);
     let fs = this.vx * sinH + this.vz * cosH;
@@ -529,6 +554,39 @@ export class Vehicle {
     this.sync(dt);
   }
 
+  /** Ist an (x, z) offenes Wasser (kein Land, kein Steg)? */
+  static waterAt(x: number, z: number) { return terrainHeight(x, z) < SEA_LEVEL - 0.25 && pierDeckAt(x, z) === null; }
+
+  /** Motorboot: Schub und Wasserwiderstand, seitliches Rutschen, Lenken nur mit Fahrt; Ufer und Steg sind Hindernisse. */
+  private updateBoat(dt: number, input: DriveInput) {
+    const { spec } = this;
+    this.bobT += dt;
+    const sinH = Math.sin(this.heading), cosH = Math.cos(this.heading);
+    let fs = this.vx * sinH + this.vz * cosH;
+    let ls = this.vx * -cosH + this.vz * sinH;
+    const t = input.throttle;
+    if (t > 0) fs += spec.accel * t * dt * (1 - Math.max(0, fs) / spec.maxSpeed) * (fs < -0.5 ? 2 : 1);
+    else if (t < 0) { if (fs > 0.5) fs -= spec.brake * dt; else fs += spec.accel * t * dt * (1 - Math.max(0, -fs) / (spec.maxSpeed * 0.3)); }
+    else fs -= Math.sign(fs) * Math.min(Math.abs(fs), (0.6 + 0.025 * fs * fs) * dt);
+    if (input.handbrake) fs -= Math.sign(fs) * Math.min(Math.abs(fs), spec.brake * 0.8 * dt);
+    ls *= Math.exp(-spec.grip * dt);
+    this.steer += (input.steer - this.steer) * Math.min(1, dt * 5);
+    this.heading += this.steer * 1.05 * Math.min(1, Math.abs(fs) / 4) * Math.sign(fs || 1) / (1 + Math.abs(fs) / 40) * dt;
+    const s2 = Math.sin(this.heading), c2 = Math.cos(this.heading);
+    this.vx = s2 * fs + -c2 * ls;
+    this.vz = c2 * fs + s2 * ls;
+    this.lastImpact = 0;
+    const nx = this.x + this.vx * dt, nz = this.z + this.vz * dt, L = spec.length / 2;
+    // Prüfpunkte: Mitte und der vordere Punkt in Fahrtrichtung (so kommt das Boot aus flachem Wasser auch wieder heraus)
+    const sp = Math.hypot(this.vx, this.vz), ux = sp > 0.3 ? this.vx / sp : s2, uz = sp > 0.3 ? this.vz / sp : c2;
+    const free = (x: number, z: number) => Vehicle.waterAt(x, z) && Vehicle.waterAt(x + ux * L, z + uz * L);
+    if (free(nx, nz)) { this.x = nx; this.z = nz; }
+    else if (free(nx, this.z)) { this.x = nx; this.vz *= -0.3; this.lastImpact = Math.abs(this.vz) + 1; } // am Ufer entlang
+    else if (free(this.x, nz)) { this.z = nz; this.vx *= -0.3; this.lastImpact = Math.abs(this.vx) + 1; }
+    else { this.lastImpact = Math.hypot(this.vx, this.vz); this.vx *= -0.25; this.vz *= -0.25; }
+    this.sync(dt);
+  }
+
   private collideWorld(world: ChunkManager) {
     const s = Math.sin(this.heading), c = Math.cos(this.heading);
     const r = this.spec.width * 0.5;
@@ -562,6 +620,15 @@ export class Vehicle {
   /** Mesh an Zustand anpassen. */
   sync(dt = 0) {
     const k = dt ? Math.min(1, dt * 15) : 1;
+    if (this.spec.kind === 'boat') { // auf der Wasserfläche schaukeln, vorn hoch bei Fahrt, in Kurven zur Seite geneigt
+      const f = this.forwardSpeed, r = Math.min(1, Math.abs(f) / this.spec.maxSpeed);
+      this.group.rotation.order = 'YXZ';
+      this.group.position.set(this.x, SEA_LEVEL + 0.15 + Math.sin(this.bobT * 1.7) * 0.06, this.z);
+      this.group.rotation.y = this.heading;
+      this.group.rotation.x += (-(0.16 * Math.sin(r * Math.PI * 0.75)) + Math.sin(this.bobT * 1.3) * 0.015 - this.group.rotation.x) * k;
+      this.group.rotation.z += (-this.steer * r * 0.2 + Math.sin(this.bobT * 1.9) * 0.02 - this.group.rotation.z) * k;
+      return;
+    }
     const cy = this.group.position.y;
     let gy = groundHeight(this.x, this.z, cy), pitch = 0, roll = 0;
     if (!isCityChunk(Math.floor(this.x / CHUNK_SIZE), Math.floor(this.z / CHUNK_SIZE)) || deckNear(this.x, this.z) || overpassHeight(this.x, this.z) >= 0) {

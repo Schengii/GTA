@@ -32,6 +32,8 @@ Alle neun Punkte aus "GTA Spielverbesserungen.txt", 270 Tests grün, Build saube
 
 - Zeichenlast: Fahrzeuge fassen feste Karosserieteile pro Material zu einem Mesh zusammen (`mergeStatic` in `vehicle.ts`, Geometrie je Fahrzeugart gecacht), Reifen und Nabe sind ein Mesh (`wheelWithHub`). Pro Auto ca. 12 statt 24 Draw-Calls (Szene mit 42 Fahrzeugen: 1046 auf 753 Calls). Messen im Browser: `__game.camera` und `renderer.render(scene, camera)` plus `gl.finish()`. Bike und Bus-Fahrgäste sind noch einzelne Meshes.
 
+- Boote: `VEHICLE_SPECS.boat` (kind 'boat', `updateBoat` und Schaukeln in `sync` in `vehicle.ts`, `Vehicle.waterAt` = Gelände unter SEA_LEVEL-0,25 und kein Steg). Zwei Motorboote liegen am Pier (`main.ts` beim Fahrzeug-Start), Einsteigen mit F. Prüfpunkte nur Mitte und Bug in Fahrtrichtung. Der Stadtfluss ist wegen der Kaimauern nicht befahrbar.
+
 ## Entscheidungen
 - Neue Inhalte nutzen koordinatenbasierte Hashes oder eigene Zufallsströme, die Stadt bleibt gleich.
 - Autobahn, Basis, Flughafen ebnen das Gelände in `terrainHeight` ein; Brücken wirken über `groundHeight`.

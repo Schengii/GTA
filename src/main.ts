@@ -20,7 +20,7 @@ import { BusPassengers } from './traffic/busPassengers';
 import { makeWaterMaterial, waterTime, wetUniform } from './render/materials';
 import { inCityRiver, riverBlockWater, RIVER_SWIM_Y } from './world/river';
 import { CELL } from './world/dims';
-import { biomeAt, biomeSky, highwayDist, roadDistance, SEA_LEVEL, TUNNEL_X, TUNNEL_Z, WILD_ROAD_SPACING, ROAD_OFFSET, bridgeNear, riverCenter, PIER_X, PIER_Z, terrainHeight, tunnelFloorAt } from './world/terrain';
+import { biomeAt, biomeSky, highwayDist, roadDistance, SEA_LEVEL, TUNNEL_X, TUNNEL_Z, WILD_ROAD_SPACING, ROAD_OFFSET, bridgeNear, riverCenter, PIER_X, PIER_Z, PIER_LEN, terrainHeight, tunnelFloorAt } from './world/terrain';
 import { signalState } from './traffic/signals';
 import { PlayerStats } from './gameplay/health';
 import { Wanted, STAR_THRESHOLDS } from './gameplay/wanted';
@@ -132,6 +132,8 @@ const vehicles: Vehicle[] = [
   new Vehicle(VEHICLE_SPECS.bus, START_X + 3.5, START_Z - 34, 0),
   new Vehicle(VEHICLE_SPECS.bike, START_X + 3.5, START_Z + 105, 0),
 ];
+// Zwei Motorboote am Pier (Südstrand), im offenen Wasser neben dem Steg
+for (const [dx, dz, h] of [[8, PIER_LEN - 4, 0.3], [-9, PIER_LEN + 8, -0.2]] as const) vehicles.push(new Vehicle(VEHICLE_SPECS.boat, PIER_X + dx, PIER_Z + dz, h));
 for (const v of vehicles) scene.add(v.group);
 let driving: Vehicle | null = null;
 /** Fahrgast im Linienbus (Spieler unsichtbar, Bus fährt weiter seinen Rundkurs). */
@@ -1541,7 +1543,7 @@ function updateGameplay(dt: number) {
   // Fahrzeuge im Wasser werden gebremst und gehen nach wenigen Sekunden unter (Wrack)
   for (const v of vehicles) {
     if (v.wrecked || interior) continue;
-    if (groundHeight(v.x, v.z, v.group.position.y) < SEA_LEVEL - 0.5 || (v.group.position.y < 1 && inCityRiver(v.x, v.z))) { v.vx *= 1 - Math.min(1, dt * 1.8); v.vz *= 1 - Math.min(1, dt * 1.8); if (v.damage(dt * 30) && v === driving) banner('FAHRZEUG VERSUNKEN'); }
+    if (v.spec.kind !== 'boat' && groundHeight(v.x, v.z, v.group.position.y) < SEA_LEVEL - 0.5 || (v.group.position.y < 1 && inCityRiver(v.x, v.z))) { v.vx *= 1 - Math.min(1, dt * 1.8); v.vz *= 1 - Math.min(1, dt * 1.8); if (v.damage(dt * 30) && v === driving) banner('FAHRZEUG VERSUNKEN'); }
   }
   { const fx = driving ? driving.x : px, fz = driving ? driving.z : pz; if (!Number.isNaN(lastPx)) { const dd = Math.hypot(fx - lastPx, fz - lastPz); if (dd < 20) progress.distance += dd; } lastPx = fx; lastPz = fz; }
   for (const got of pickups.update(dt, driving ? driving.x : px, driving ? driving.z : pz, !interior)) {

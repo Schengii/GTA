@@ -195,3 +195,44 @@ describe('Fahrzeugmeshes: wenige Draw-Calls', () => {
     expect(tris).toBeGreaterThan(14 * 12);
   });
 });
+
+import { PIER_X, PIER_Z, PIER_LEN, SEA_LEVEL } from '../world/terrain';
+describe('Motorboot', () => {
+  const sea = { x: PIER_X + 60, z: PIER_Z + PIER_LEN + 60 };
+  const mk = () => new Vehicle(VEHICLE_SPECS.boat, sea.x, sea.z, 0);
+  const drive = (v: Vehicle, secs: number, input: { throttle: number; steer: number; handbrake: boolean }) => { for (let i = 0; i < secs * 20; i++) v.update(0.05, input, null); };
+  it('liegt auf der Wasserlinie und beschleunigt bis nahe an die Höchstgeschwindigkeit', () => {
+    const v = mk();
+    drive(v, 12, { throttle: 1, steer: 0, handbrake: false });
+    expect(v.group.position.y).toBeGreaterThan(SEA_LEVEL);
+    expect(v.group.position.y).toBeLessThan(SEA_LEVEL + 0.4);
+    expect(v.speed).toBeGreaterThan(VEHICLE_SPECS.boat.maxSpeed * 0.8);
+    expect(v.speed).toBeLessThanOrEqual(VEHICLE_SPECS.boat.maxSpeed + 0.5);
+  });
+  it('lenkt nur mit Fahrt und rutscht in der Kurve seitlich', () => {
+    const a = mk(); drive(a, 3, { throttle: 0, steer: 1, handbrake: false });
+    expect(Math.abs(a.heading)).toBeLessThan(0.01); // im Stand keine Drehung
+    const b = mk(); drive(b, 4, { throttle: 1, steer: 0, handbrake: false });
+    const h0 = b.heading; drive(b, 3, { throttle: 1, steer: 1, handbrake: false });
+    expect(b.heading - h0).toBeGreaterThan(1);
+  });
+  it('bremst im Wasser und fährt rückwärts langsamer als vorwärts', () => {
+    const v = mk(); drive(v, 8, { throttle: 1, steer: 0, handbrake: false });
+    drive(v, 10, { throttle: -1, steer: 0, handbrake: false });
+    expect(v.forwardSpeed).toBeLessThan(0);
+    expect(Math.abs(v.forwardSpeed)).toBeLessThan(VEHICLE_SPECS.boat.maxSpeed * 0.4);
+  });
+  it('Land und Steg sind Hindernisse: das Boot bleibt im Wasser und rammt das Ufer', () => {
+    const v = new Vehicle(VEHICLE_SPECS.boat, PIER_X + 60, PIER_Z + PIER_LEN + 60, Math.PI); // Nase zum Strand (Norden)
+    let impact = 0;
+    for (let i = 0; i < 20 * 40; i++) { v.update(0.05, { throttle: 1, steer: 0, handbrake: false }, null); impact = Math.max(impact, v.lastImpact); }
+    expect(Vehicle.waterAt(v.x, v.z)).toBe(true);
+    expect(v.z).toBeGreaterThan(PIER_Z + 20); // nie auf dem Sand
+    expect(impact).toBeGreaterThan(3);
+    expect(Vehicle.waterAt(PIER_X, PIER_Z + 30)).toBe(false); // Steg
+    expect(Vehicle.waterAt(PIER_X, PIER_Z - 50)).toBe(false); // Strand
+  });
+  it('die Boote am Pier stehen im Wasser', () => {
+    for (const [dx, dz] of [[8, PIER_LEN - 4], [-9, PIER_LEN + 8]]) expect(Vehicle.waterAt(PIER_X + dx, PIER_Z + dz)).toBe(true);
+  });
+});
