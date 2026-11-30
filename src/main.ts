@@ -185,6 +185,7 @@ function onKill(kind: 'ped' | 'cop', x: number, z: number) {
 const wanted = new Wanted();
 const police = new PoliceManager(scene, vehicles);
 police.onMilitary.push(() => banner('DAS MILITÄR RÜCKT AN'));
+police.onTrespass.push(() => { wanted.crime(3); banner('SPERRGEBIET! WACHEN SCHIESSEN'); });
 police.stationsNear = (x, z, r) => city.stationsNear(x, z, r).filter((s) => !s.kind || s.kind === 'police');
 /** Sichtlinie des Hubschraubers zum Spieler (Gebäude verdecken). */
 police.copLos = (ax, az, bx, bz) => {
@@ -1537,6 +1538,7 @@ function updateGameplay(dt: number) {
     for (const o of police.officers) if (o.state === 'run') dots.push({ x: o.x, z: o.z, color: flash ? '#ff3030' : '#3a7bff', r: 3.6, ring: '#ffffff' });
     for (const b of police.blocks) for (const c of b.cars) dots.push({ x: c.vehicle.x, z: c.vehicle.z, color: flash ? '#3a7bff' : '#ff3030', r: 4.4, ring: '#ffd24a' });
     if (police.heli) dots.push({ x: police.heli.x, z: police.heli.z, color: '#ffffff', r: 5.5, ring: flash ? '#ff3030' : '#3a7bff' });
+    if (police.armyHeli) dots.push({ x: police.armyHeli.x, z: police.armyHeli.z, color: '#6b8e3a', r: 5.5, ring: '#ffffff' });
     minimap.draw({ px, pz, yaw, dots, targets: withWaypoint() });
   }
   moneyEl.textContent = `$${stats.money}`;
@@ -1847,6 +1849,7 @@ function frozenFrame(dt: number) {
     for (const c of police.cops) dots.push({ x: c.vehicle.x, z: c.vehicle.z, color: bflash ? '#ff3030' : '#3a7bff', r: 6, ring: '#ffffff' });
     for (const b of police.blocks) for (const c of b.cars) dots.push({ x: c.vehicle.x, z: c.vehicle.z, color: bflash ? '#3a7bff' : '#ff3030', r: 5, ring: '#ffd24a' });
     if (police.heli) dots.push({ x: police.heli.x, z: police.heli.z, color: '#ffffff', r: 7, ring: bflash ? '#ff3030' : '#3a7bff' });
+    if (police.armyHeli) dots.push({ x: police.armyHeli.x, z: police.armyHeli.z, color: '#6b8e3a', r: 7, ring: '#ffffff' });
     for (const o of police.officers) if (o.state === 'run') dots.push({ x: o.x, z: o.z, color: '#3a7bff', r: 4, ring: '#ffffff' });
     bigMap.draw({ px, pz, heading: driving ? driving.heading : player.rotation.y, dots, targets: withWaypoint(), route: waypoint });
   }

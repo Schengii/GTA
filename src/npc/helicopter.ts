@@ -6,7 +6,8 @@ export const heliForStars = (stars: number) => stars >= 4;
 export const HELI_FIRE_RANGE = 70;
 export const HELI_DAMAGE = 2.5;
 
-const bodyMat = new THREE.MeshLambertMaterial({ color: 0x1b2a4a });
+const policeBody = new THREE.MeshLambertMaterial({ color: 0x1b2a4a });
+const armyMat = new THREE.MeshLambertMaterial({ color: 0x4a5a3a });
 const whiteMat = new THREE.MeshLambertMaterial({ color: 0xe8ecf2 });
 const darkMat = new THREE.MeshLambertMaterial({ color: 0x15171a });
 const glassMat = new THREE.MeshLambertMaterial({ color: 0x6fa8c8 });
@@ -35,10 +36,14 @@ export class PoliceHeli {
   /** Zieht ab (Fahndung vorbei). */
   leaving = false;
   alive = true;
+  /** Militärhubschrauber: olivgrün, ohne Blaulicht und Suchscheinwerfer. */
+  readonly army: boolean;
 
-  constructor(x: number, z: number) {
-    this.x = x; this.z = z; this.y = terrainHeight(x, z) + 40;
+  constructor(x: number, z: number, army = false, startY?: number) {
+    this.army = army;
+    this.x = x; this.z = z; this.y = startY ?? terrainHeight(x, z) + 40;
     const g = this.group;
+    const bodyMat = army ? armyMat : policeBody;
     g.add(box(2.2, 1.8, 4.6, bodyMat, 0, 0, 0)); // Rumpf
     g.add(box(2.0, 0.7, 3.0, whiteMat, 0, -0.7, 0.2)); // Unterseite
     g.add(box(1.8, 0.9, 1.5, glassMat, 0, 0.35, 1.9)); // Kanzel
@@ -89,8 +94,11 @@ export class PoliceHeli {
     this.rotor.rotation.y += dt * 40;
     this.tailRotor.rotation.x += dt * 50;
     const parts = this.group.userData.parts as { red: THREE.Mesh; blue: THREE.Mesh };
-    (parts.red.material as THREE.MeshBasicMaterial).color.setHex(flash ? 0xff3020 : 0x300000);
-    (parts.blue.material as THREE.MeshBasicMaterial).color.setHex(flash ? 0x000a30 : 0x3a6bff);
+    if (this.army) { (parts.red.material as THREE.MeshBasicMaterial).color.setHex(0x1a2a14); (parts.blue.material as THREE.MeshBasicMaterial).color.setHex(0x1a2a14); }
+    else {
+      (parts.red.material as THREE.MeshBasicMaterial).color.setHex(flash ? 0xff3020 : 0x300000);
+      (parts.blue.material as THREE.MeshBasicMaterial).color.setHex(flash ? 0x000a30 : 0x3a6bff);
+    }
     // Scheinwerfer: vom Hubschrauber auf das Ziel
     const len = Math.max(1, this.y - 1.5 - ty);
     const ox = this.x, oy = this.y - 1.4, oz = this.z;
@@ -102,7 +110,7 @@ export class PoliceHeli {
     this.cone.quaternion.setFromUnitVectors(new THREE.Vector3(0, -1, 0), dir.normalize()); // Kegelspitze (+y) zeigt zum Hubschrauber, Öffnung zum Ziel
     this.spot.position.set(tx, ty + 0.06, tz);
     this.spot.scale.setScalar(4.2 + len * 0.02);
-    this.cone.visible = this.spot.visible = !this.leaving && lit;
+    this.cone.visible = this.spot.visible = !this.leaving && lit && !this.army;
     if (this.leaving && this.y > ty + 100 && this.distTo(tx, tz) > 300) this.alive = false;
   }
 }

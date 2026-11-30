@@ -11,6 +11,10 @@ export const BASE_SPOTS: { x: number; z: number; heading: number; kind: 'tank' |
 ];
 /** Ausfahrtspunkte vor den beiden Toren (Westtor zur Landstraße, Südtor Richtung Autobahn). */
 export const BASE_GATES = [{ x: BASE.x0 - 14, z: 115 }, { x: BASE.x0 + 33, z: BASE.z1 + 14 }];
+/** Streifenwege der Wachsoldaten (offene Flächen zwischen den Gebäuden). */
+export const BASE_PATROL = [{ x: BASE.x0 + 12, z: 118 }, { x: BASE.x0 + 48, z: 118 }, { x: BASE.x0 + 73, z: 126 }, { x: BASE.x0 + 66, z: 100 }, { x: BASE.x0 + 33, z: 128 }, { x: BASE.x0 + 12, z: 90 }, { x: BASE.x0 + 83, z: 136 }, { x: BASE.x0 + 53, z: 92 }];
+/** Landeplatz (Mitte). */
+export const BASE_PAD = { x: BASE.x1 - 22, z: BASE.z0 + 24 };
 export const BASE_CENTER = { x: (BASE.x0 + BASE.x1) / 2, z: (BASE.z0 + BASE.z1) / 2 };
 
 /**

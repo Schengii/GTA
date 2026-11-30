@@ -9,7 +9,7 @@ import { PoliceHeli, heliForStars, HELI_FIRE_RANGE } from './helicopter';
 import { BASE, SEA_LEVEL, WILD_ROAD_SPACING, ROAD_OFFSET, isCityChunk, terrainHeight } from '../world/terrain';
 import { buildRoadblockDecor } from './roadblockDecor';
 import { freeParkingSpot } from '../world/parking';
-import { BASE_CENTER, BASE_GATES, BASE_SPOTS } from '../world/military';
+import { BASE_CENTER, BASE_GATES, BASE_PAD, BASE_PATROL, BASE_SPOTS } from '../world/military';
 import { DIRS, ROAD_CENTER, intersectionCenter, laneOffset } from '../traffic/trafficAI';
 
 /** Welche Art Wagen als Nächstes kommt: 4 Sterne zwei gepanzerte SUVs, 5 Sterne drei SUVs und ein Panzer, sonst Streifenwagen. */
@@ -74,7 +74,7 @@ interface Cop {
   side: number;
 }
 
-export interface Officer { human: Human; hp: number; stun?: number; meleeCd?: number; punchT?: number; x: number; z: number; state: 'run' | 'down'; downT: number; shootCd: number; side: number; node: [number, number]; /** Posten an einer Straßensperre: bleibt stehen, bis der Spieler nah kommt */ post?: boolean }
+export interface Officer { /** Wachsoldat der Basis (patrouilliert, greift Eindringlinge an) */ soldier?: boolean; /** Soldat der Verstärkung bei 5 Sternen */ army?: boolean; wp?: number; human: Human; hp: number; stun?: number; meleeCd?: number; punchT?: number; x: number; z: number; state: 'run' | 'down'; downT: number; shootCd: number; side: number; node: [number, number]; /** Posten an einer Straßensperre: bleibt stehen, bis der Spieler nah kommt */ post?: boolean }
 
 const AVOID_OFFSETS = [0, 0.5, 1.0, 1.6, 2.2];
 
@@ -268,9 +268,45 @@ export class PoliceManager {
     }
   }
 
-  /** Stellt Panzer und gepanzerte SUVs auf die Stellplätze der Militärbasis, solange der Spieler in der Nähe ist. */
+  /** Eindringling in der Basis: main.ts erhöht die Fahndung. */
+  onTrespass: Array<() => void> = [];
+  private soldierCool = 0;
+  private trespassT = 0;
+
+  /** Wachsoldat der Basis: patrouilliert zwischen Wegpunkten; wer die Basis betritt, wird beschossen. Gibt zurück, ob er gerade einen Eindringling bekämpft. */
+  private updateSoldier(o: Officer, dt: number, tx: number, tz: number, world: ChunkManager | null): boolean {
+    const g = o.human.group, dx = tx - o.x, dz = tz - o.z, dist = Math.hypot(dx, dz);
+    const trespass = tx > BASE.x0 - 4 && tx < BASE.x1 + 4 && tz > BASE.z0 - 4 && tz < BASE.z1 + 4;
+    let speed = 0, ang = g.rotation.y;
+    if (trespass && dist < 160) {
+      ang = Math.atan2(dx, dz);
+      speed = dist > 12 ? 5 : 0;
+      o.shootCd -= dt;
+      if (dist < OFFICER_RANGE + 12 && o.shootCd <= 0) { o.shootCd = 1.3 + Math.random() * 0.8; this.onOfficerFire.forEach((f) => f(o.x, o.z, tx, tz)); }
+    } else {
+      const w = BASE_PATROL[(o.wp ?? 0) % BASE_PATROL.length];
+      if (Math.hypot(w.x - o.x, w.z - o.z) < 1.6) o.wp = ((o.wp ?? 0) + 1) % BASE_PATROL.length;
+      ang = Math.atan2(w.x - o.x, w.z - o.z);
+      speed = 1.9;
+    }
+    if (speed > 0) { o.x += Math.sin(ang) * speed * dt; o.z += Math.cos(ang) * speed * dt; }
+    g.rotation.y = ang;
+    g.position.set(o.x, groundHeight(o.x, o.z), o.z);
+    if (world) { world.resolveCollisions(g.position, 0.45); o.x = g.position.x; o.z = g.position.z; }
+    o.human.animate(speed, dt);
+    return trespass && dist < 160;
+  }
+
+  /** Stellt Panzer und gepanzerte SUVs auf die Stellplätze der Militärbasis und sechs Wachsoldaten auf Streife, solange der Spieler in der Nähe ist. */
   private updateBase(px: number, pz: number) {
     if (Math.hypot(px - BASE_CENTER.x, pz - BASE_CENTER.z) > 230) return;
+    this.soldierCool -= 1.5;
+    const guards = this.officers.filter((o) => o.soldier).length;
+    if (guards < 6 && this.soldierCool <= 0) {
+      const w = BASE_PATROL[guards % BASE_PATROL.length];
+      const o = this.spawnOfficerAt(w.x, w.z, true, true);
+      o.soldier = true; o.post = false; o.army = undefined; o.wp = guards; o.hp = OFFICER_HP * 1.5;
+    }
     BASE_SPOTS.forEach((sp, n) => {
       const key = `base${n}`;
       if (this.idle.some((e) => e.key === key) || this.vehicles.some((v) => Math.hypot(v.x - sp.x, v.z - sp.z) < 4)) return;
@@ -293,7 +329,7 @@ export class PoliceManager {
   }
 
   get count() { return this.cops.length; }
-  get officerCount() { return this.officers.filter((o) => o.state === 'run' && !o.post).length; }
+  get officerCount() { return this.officers.filter((o) => o.state === 'run' && !o.post && !o.soldier && !o.army).length; }
 
   /** Schaden an einem Polizisten. 'killed', wenn er dadurch zu Boden geht. */
   damageOfficer(o: Officer, amount: number, opts: { stun?: number } = {}): 'hit' | 'killed' {
@@ -311,13 +347,13 @@ export class PoliceManager {
     this.spawnOfficerAt(px + Math.cos(ang) * dist, pz + Math.sin(ang) * dist, false);
   }
 
-  private spawnOfficerAt(x: number, z: number, post: boolean): Officer {
+  private spawnOfficerAt(x: number, z: number, post: boolean, army = false): Officer {
     const [ni, nj] = post ? [0, 0] as [number, number] : nearestNode(x, z); // Streife startet auf dem Gehweg, Posten genau am Platz
     const sx = post ? x : nodeCoord(ni), sz = post ? z : nodeCoord(nj);
-    const human = createHuman({ shirt: 0x1b2a4a, pants: 0x14192b, skin: 0xe8be96, scale: 1.1, hair: 0x1b2a4a, hairStyle: 3 });
+    const human = createHuman(army ? { shirt: 0x4a5a3a, pants: 0x3a4630, skin: 0xe8be96, scale: 1.1, hair: 0x2a2218, hairStyle: 3 } : { shirt: 0x1b2a4a, pants: 0x14192b, skin: 0xe8be96, scale: 1.1, hair: 0x1b2a4a, hairStyle: 3 });
     human.group.position.set(sx, groundHeight(sx, sz), sz);
     this.scene.add(human.group);
-    const o: Officer = { human, hp: OFFICER_HP, x: sx, z: sz, state: 'run', downT: 0, shootCd: 1 + Math.random(), side: 0, node: post ? nearestNode(sx, sz) : [ni, nj], post };
+    const o: Officer = { human, hp: OFFICER_HP, x: sx, z: sz, state: 'run', downT: 0, shootCd: 1 + Math.random(), side: 0, node: post ? nearestNode(sx, sz) : [ni, nj], post, army: army || undefined };
     this.officers.push(o);
     return o;
   }
@@ -335,7 +371,12 @@ export class PoliceManager {
         o.human.fall(Math.min(1, o.downT / 0.35));
         if (o.hp > 0) { // niedergeschlagen: steht wieder auf
           if (o.downT > (o.stun ?? 2)) { o.state = 'run'; o.human.fall(0); }
-        } else if (o.downT > 6) { this.scene.remove(g); this.officers.splice(i, 1); }
+        } else if (o.downT > 6) { if (o.soldier) this.soldierCool = 25; this.scene.remove(g); this.officers.splice(i, 1); }
+        continue;
+      }
+      if (o.soldier) {
+        if (this.updateSoldier(o, dt, tx, tz, world)) { this.trespassT -= dt; if (this.trespassT <= 0) { this.trespassT = 2; this.onTrespass.forEach((f) => f()); } }
+        else if (dist > 400) { this.scene.remove(g); this.officers.splice(i, 1); }
         continue;
       }
       if (stars < 1 || (dist > 170 && !o.post)) { this.scene.remove(g); this.officers.splice(i, 1); continue; }
@@ -490,6 +531,15 @@ export class PoliceManager {
   /** Abstand zum nächsten Hubschrauber (waagerecht), sonst unendlich. */
   heliDistance(x: number, z: number) { return this.heli && !this.heli.leaving ? this.heli.distTo(x, z) : Infinity; }
 
+  /** Militärhubschrauber (ab 5 Sternen, kommt aus der Basis; beschießt den Spieler). */
+  armyHeli: PoliceHeli | null = null;
+  private removeArmyHeli() {
+    if (!this.armyHeli) return;
+    this.scene.remove(this.armyHeli.group);
+    for (const e of this.armyHeli.extras) this.scene.remove(e);
+    this.armyHeli = null;
+  }
+
   private removeHeli() {
     if (!this.heli) return;
     this.scene.remove(this.heli.group);
@@ -547,7 +597,12 @@ export class PoliceManager {
         this.forceKind = 'tank';
         this.spawn(tx, tz);
         this.forceKind = null;
-        if (this.cops.length > before) { this.milSpawnT = 18; if (mil === 0) for (const f of this.onMilitary) f(); } else this.milSpawnT = 3;
+        if (this.cops.length > before) {
+          this.milSpawnT = 18;
+          if (mil === 0) for (const f of this.onMilitary) f();
+          const t = this.cops[this.cops.length - 1].vehicle;
+          for (const k of [-3, 3]) this.spawnOfficerAt(t.x + k, t.z + 2, false, true); // Infanterie begleitet den Panzer
+        } else this.milSpawnT = 3;
       }
     } else this.milT = 0;
     this.spawnTimer -= dt;
@@ -671,6 +726,25 @@ export class PoliceManager {
       this.scene.add(this.heli.group);
       for (const e of this.heli.extras) this.scene.add(e);
     }
+    // Militärhubschrauber: startet am Landeplatz der Basis (nah) oder erscheint nach der Anflugzeit am Rand der Sichtweite
+    const dBase = Math.hypot(tx - BASE_CENTER.x, tz - BASE_CENTER.z);
+    const wantArmy = stars >= 5 && dBase < 4000 && this.milT > (dBase < 260 ? 5 : Math.min(75, dBase / 35));
+    if (wantArmy && !this.armyHeli) {
+      if (dBase < 260) this.armyHeli = new PoliceHeli(BASE_PAD.x, BASE_PAD.z, true, groundHeight(BASE_PAD.x, BASE_PAD.z) + 2);
+      else { const a = Math.atan2(BASE_CENTER.z - tz, BASE_CENTER.x - tx); this.armyHeli = new PoliceHeli(tx + Math.cos(a) * 330, tz + Math.sin(a) * 330, true); }
+      this.scene.add(this.armyHeli.group);
+    }
+    const ah = this.armyHeli;
+    if (ah) {
+      if (!wantArmy) ah.leaving = true;
+      ah.update(dt, ax, az, groundHeight(ax, az), false, false);
+      const sight = this.heliSight ? this.heliSight(ah.x, ah.y - 1.4, ah.z, tx, groundHeight(tx, tz) + 1.5, tz) : true;
+      if (stars >= 5 && !ah.leaving && sight && ah.distTo(tx, tz) < HELI_FIRE_RANGE + 15) {
+        ah.fireCd -= dt;
+        if (ah.fireCd <= 0) { ah.fireCd = 1.3 + Math.random() * 1.0; this.onHeliFire.forEach((f) => f(ah.x, ah.y - 1, ah.z, tx, tz)); }
+      }
+      if (!ah.alive) this.removeArmyHeli();
+    }
     const h = this.heli;
     if (!h) this.heliLit = false;
     if (h) {
@@ -689,6 +763,7 @@ export class PoliceManager {
   clear() {
     for (let i = this.blocks.length - 1; i >= 0; i--) this.removeBlock(i);
     this.removeHeli();
+    this.removeArmyHeli();
     for (let i = this.cops.length - 1; i >= 0; i--) this.remove(i);
     for (const o of this.officers) this.scene.remove(o.human.group);
     this.officers.length = 0;
