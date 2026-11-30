@@ -40,6 +40,8 @@ export interface ChunkData {
   /** Antennenmasten mit Warnleuchte auf Hochhäusern; y = Dachkante. */
   antennas: { x: number; z: number; y: number; h: number }[];
   /** Ladeneingänge: Türpunkt auf dem Gehweg, Fassadennormale (nx,nz), Art des Ladens. */
+  /** Polizeiwachen (Karte): big = Hauptwache. */
+  stations?: { x: number; z: number; big: boolean }[];
   shops: { x: number; z: number; nx: number; nz: number; kind: 'food' | 'gun' | 'garage' | 'dealer' | 'home'; /** Immobilien-Schlüssel (kind 'home') */ prop?: string; /** Werkstatt mit Autoankauf */ buys?: boolean }[];
   /** Parkplätze für abgestellte, unbenutzte Autos (Kennung, Ausrichtung, Zufallswert für Modell und Farbe). */
   parking: { x: number; z: number; heading: number; id: string; seed: number; y?: number }[];
@@ -161,6 +163,26 @@ function addPropertyBuilding(data: ChunkData, id: string) {
   data.trims.push({ x: cx, z: cz, w: 3.2, d: 3.2, y: SIDEWALK_H + p.h + 16, h: 1.2, color: 0x3ddc84 });
   data.shops.push({ x: door.x, z: door.z, nx: 1, nz: 0, kind: 'home', prop: id });
   data.labels.push({ x: cx + w / 2 + 0.06, y: SIDEWALK_H + 4.6, z: cz, ry: Math.PI / 2, w: 5, h: 0.62, text: p.name.toUpperCase().slice(0, 28), style: 'poster' });
+}
+
+/** Hauptwache: ein ganzer Block. Kleine Wachen: ein Grundstück. Blau-weiß, mit Leuchtmast und Schild. */
+export const MAIN_STATION = { i: 2, j: -2 };
+function addPoliceStation(data: ChunkData, cx: number, cz: number, big: boolean) {
+  const w = big ? 36 : 14, d = big ? 26 : 12, h = big ? 15 : 6, H = SIDEWALK_H;
+  data.buildings.push({ x: cx, z: cz, w, d, h, color: 0xc9d3de });
+  data.trims.push({ x: cx, z: cz, w: w + 0.3, d: d + 0.3, y: H, h: 1.1, color: 0x1b3d7a });
+  data.trims.push({ x: cx, z: cz, w: w + 0.5, d: d + 0.5, y: H + h * 0.45, h: 0.9, color: 0x1b3d7a }); // blaues Band
+  data.trims.push({ x: cx, z: cz, w: w + 0.6, d: d + 0.6, y: H + h - 0.6, h: 0.6, color: 0x1b3d7a });
+  const my = H + h, mh = big ? 20 : 9;
+  data.trims.push({ x: cx, z: cz, w: 0.7, d: 0.7, y: my, h: mh, color: 0x2a6bff });
+  data.trims.push({ x: cx, z: cz, w: big ? 3.4 : 2.4, d: big ? 3.4 : 2.4, y: my + mh, h: 1.2, color: 0x2a6bff });
+  data.glows.push({ x: cx, y: my + mh + 0.3, z: cz, w: 1.6, h: 0.6, d: 1.6, color: 0x4a8bff });
+  const txt = big ? 'POLIZEIPRÄSIDIUM' : 'POLIZEI';
+  data.labels.push({ x: cx + w / 2 + 0.06, y: H + h * 0.45 + 2.3, z: cz, ry: Math.PI / 2, w: big ? 9 : 4.6, h: 0.9, text: txt, style: 'poster' });
+  data.labels.push({ x: cx - w / 2 - 0.06, y: H + h * 0.45 + 2.3, z: cz, ry: -Math.PI / 2, w: big ? 9 : 4.6, h: 0.9, text: txt, style: 'poster' });
+  data.labels.push({ x: cx, y: H + h * 0.45 + 2.3, z: cz + d / 2 + 0.06, ry: 0, w: big ? 9 : 4.6, h: 0.9, text: txt, style: 'poster' });
+  data.stations = data.stations ?? [];
+  data.stations.push({ x: cx, z: cz, big });
 }
 
 /** Baustelle auf einem Grundstück: Zaun mit Warnfarben, Rohbau-Stützen, Kran, Container, Leitkegel. */
@@ -430,13 +452,15 @@ export function generateChunk(cx: number, cz: number): ChunkData {
         continue;
       }
 
+      const mainSnap = snapshot(data);
       const dens = density(i, j);
       for (let lx = 0; lx < 2; lx++) {
         for (let lz = 0; lz < 2; lz++) {
           const propId = PROPERTY_IDS.find((id) => { const p = PROPERTIES[id]; return p.i === i && p.j === j && p.lx === lx && p.lz === lz; });
           const siteLot = !propId && hashCoords(i, j, 555) % 100 < 7 && hashCoords(i, j, 556) % 4 === lx * 2 + lz && (Math.abs(i) > 1 || Math.abs(j) > 1);
           const parkLot = !propId && !siteLot && hashCoords(i, j, 880) % 100 < 8 && hashCoords(i, j, 881) % 4 === lx * 2 + lz && (Math.abs(i) > 0 || Math.abs(j) > 0);
-          const snap = siteLot || propId || parkLot ? snapshot(data) : null;
+          const policeLot = !propId && !siteLot && !parkLot && !(i === MAIN_STATION.i && j === MAIN_STATION.j) && hashCoords(i, j, 990) % 100 < 4 && hashCoords(i, j, 991) % 4 === lx * 2 + lz && (Math.abs(i) > 1 || Math.abs(j) > 1);
+          const snap = siteLot || propId || parkLot || policeLot ? snapshot(data) : null;
           const inset = 1.5 + rng() * 3;
           const w = lot - inset * 2 - rng() * 3;
           const dFull = lot - inset * 2 - rng() * 3;
@@ -527,10 +551,15 @@ export function generateChunk(cx: number, cz: number): ChunkData {
           if (snap) {
             restore(data, snap);
             if (propId) addPropertyBuilding(data, propId);
+            else if (policeLot) addPoliceStation(data, bx + lx * lot + lot / 2, bz + lz * lot + lot / 2, false);
             else if (parkLot) addParkingLot(data, bx + lx * lot + lot / 2, bz + lz * lot + lot / 2, lot - 3, i, j, lx, lz);
             else addConstructionSite(data, bx + lx * lot + lot / 2, bz + lz * lot + lot / 2, lot - 3, i, j);
           }
         }
+      }
+      if (i === MAIN_STATION.i && j === MAIN_STATION.j) { // Hauptwache ersetzt den ganzen Block
+        for (const k of LOT_LISTS) (data[k] as unknown[]).length = mainSnap[k];
+        addPoliceStation(data, bx + BLOCK / 2, bz + BLOCK / 2, true);
       }
     }
   }

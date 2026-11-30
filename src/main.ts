@@ -1519,6 +1519,7 @@ function updateGameplay(dt: number) {
     const onMission = questBusy || missions.phase === 'active' || taxiJob.phase === 'pickup' || taxiJob.phase === 'ride';
     const dots: MapDot[] = onMission ? [] : city.shopsNear(px, pz, 200).map((sh) => ({ x: sh.x, z: sh.z, color: SHOP_COLORS[sh.kind], r: sh.kind === 'home' ? 7 : 4, icon: sh.kind === 'home' ? 'home' as const : undefined }));
     for (const b of city.busStopsNear(px, pz, 200)) dots.push({ x: b.x, z: b.z, color: BUS_COLOR, r: 2.6 });
+    for (const p of city.stationsNear(px, pz, 200)) dots.push({ x: p.x, z: p.z, color: '#2a6bff', r: p.big ? 7 : 5, ring: '#ffffff' });
     for (const s of STATIONS) dots.push({ x: stationX(s), z: RAIL_Z, color: '#d8d8ff', r: 5, ring: '#2a5fa8' });
     dots.push({ x: trains.x, z: RAIL_Z, color: '#ffffff', r: 3.2 });
     if (waypoint && Math.hypot(waypoint.x - px, waypoint.z - pz) < 18) { waypoint = null; banner('ZIEL ERREICHT'); }
@@ -1701,7 +1702,7 @@ addEventListener('beforeunload', saveGame);
 const SKIP_MENU_KEY = 'gta-skipmenu';
 const bigMap = new BigMap([
   { color: '#ff9d2e', label: 'Burger-Bude', key: 'food' }, { color: '#ff5a4a', label: 'Waffen & Schutz', key: 'gun' }, { color: '#3fd0ff', label: 'Werkstatt', key: 'garage' }, { color: '#ffffff', label: 'Autoankauf (Ring)' }, { color: '#6fa8ff', label: 'Parkplatz / Parkhaus', key: 'parking' }, { color: '#ff6bd5', label: 'Autohaus', key: 'dealer' },
-  { color: '#3ddc84', label: 'Immobilien', key: 'home' }, { color: BUS_COLOR, label: 'Bushaltestelle', key: 'bus' }, { color: '#d8d8ff', label: 'Bahnhof / Zug', key: 'rail' },
+  { color: '#3ddc84', label: 'Immobilien', key: 'home' }, { color: BUS_COLOR, label: 'Bushaltestelle', key: 'bus' }, { color: '#d8d8ff', label: 'Bahnhof / Zug', key: 'rail' }, { color: '#2a6bff', label: 'Polizeiwache', key: 'police' },
   { color: '#b06bff', label: 'Auftrag' }, { color: '#ffd21f', label: 'Mission' }, { color: '#ff9f1a', label: 'Taxi' }, { color: '#4cff8a', label: 'Deine Fahrzeuge', key: 'owned' }, { color: '#ffffff', label: 'Markierung' },
 ]);
 bigMap.onPick = (x, z) => { waypoint = waypoint && Math.hypot(waypoint.x - x, waypoint.z - z) < bigMap.range * 0.05 ? null : { x, z }; };
@@ -1829,6 +1830,7 @@ function frozenFrame(dt: number) {
     const onMissionMap = questBusy || missions.phase === 'active' || taxiJob.phase === 'pickup' || taxiJob.phase === 'ride';
     const dots: MapDot[] = (onMissionMap ? [] : city.shopsNear(px, pz, bigMap.range * 1.3)).map((sh) => ({ x: sh.x, z: sh.z, color: SHOP_COLORS[sh.kind], r: 4, kind: sh.kind, icon: sh.kind === 'home' ? 'home' as const : undefined }));
     for (const b of city.busStopsNear(px, pz, bigMap.range * 1.3)) dots.push({ x: b.x, z: b.z, color: BUS_COLOR, r: 2.6, kind: 'bus' });
+    for (const p of city.stationsNear(px, pz, bigMap.range * 1.3)) dots.push({ x: p.x, z: p.z, color: '#2a6bff', r: p.big ? 8 : 5, ring: '#ffffff', kind: 'police' });
     for (const s of STATIONS) dots.push({ x: stationX(s), z: RAIL_Z, color: '#d8d8ff', r: 5, ring: '#2a5fa8', kind: 'rail' });
     dots.push({ x: trains.x, z: RAIL_Z, color: '#ffffff', r: 3.5, kind: 'rail' });
     if (!onMissionMap) {
