@@ -4,7 +4,7 @@ import { riverBlocks } from '../world/river';
 import { CELL, ROAD } from '../world/city';
 import { ROAD_CENTER } from '../traffic/trafficAI';
 import { streetName } from '../world/names';
-import { SEA_LEVEL, highwayDist, isCityChunk, mapColorAt, roadDistance, terrainHeight } from '../world/terrain';
+import { HW_Z, ROAD_OFFSET, SEA_LEVEL, WILD_ROAD_SPACING, highwayDist, isCityChunk, mapColorAt, roadDistance, terrainHeight } from '../world/terrain';
 import { CHUNK_SIZE } from '../world/dims';
 import { segment, ROAD_WIDTH, type SegType } from '../world/network';
 
@@ -61,13 +61,30 @@ export function drawTerrainTiles(ctx: CanvasRenderingContext2D, x0: number, x1: 
     const key = `${cell}:${i},${j}`;
     let c = tileCache.get(key);
     if (c === undefined) {
-      const road = roadDistance(x, z) < cell * 0.5 && terrainHeight(x, z) > SEA_LEVEL;
-      const hw = highwayDist(x, z) < Math.max(11, cell * 0.5) && terrainHeight(x, z) > SEA_LEVEL;
+      // grobe Kacheln (weit herausgezoomt): Straßen werden unten als dünne Streifen gezeichnet, nicht als ganze Kachel
+      const fine = cell <= 48;
+      const road = fine && roadDistance(x, z) < cell * 0.5 && terrainHeight(x, z) > SEA_LEVEL;
+      const hw = fine && highwayDist(x, z) < Math.max(11, cell * 0.5) && terrainHeight(x, z) > SEA_LEVEL;
       c = hw ? '#d9a441' : road ? '#6b6e73' : mapColorAt(x, z);
       tileCache.set(key, c);
     }
     ctx.fillStyle = c;
     ctx.fillRect(i * cell, j * cell, cell + 0.6, cell + 0.6);
+  }
+  if (cell > 48) {
+    const w = Math.max(14, cell * 0.14), land = (x: number, z: number) => !isCityChunk(Math.floor(x / CHUNK_SIZE), Math.floor(z / CHUNK_SIZE)) && terrainHeight(x, z) > SEA_LEVEL;
+    const S = WILD_ROAD_SPACING;
+    ctx.fillStyle = '#6b6e73';
+    for (let n = Math.ceil((x0 - ROAD_OFFSET) / S); ROAD_OFFSET + n * S <= x1; n++) {
+      const rx = ROAD_OFFSET + n * S;
+      for (let j = j0; j <= j1; j++) if (land(rx, (j + 0.5) * cell)) ctx.fillRect(rx - w / 2, j * cell, w, cell + 0.6);
+    }
+    for (let n = Math.ceil((z0 - ROAD_OFFSET) / S); ROAD_OFFSET + n * S <= z1; n++) {
+      const rz = ROAD_OFFSET + n * S;
+      for (let i = i0; i <= i1; i++) if (land((i + 0.5) * cell, rz)) ctx.fillRect(i * cell, rz - w / 2, cell + 0.6, w);
+    }
+    ctx.fillStyle = '#d9a441';
+    for (let i = i0; i <= i1; i++) { const x = (i + 0.5) * cell; if (highwayDist(x, HW_Z) < 1 && land(x, HW_Z)) ctx.fillRect(i * cell, HW_Z - w * 0.6, cell + 0.6, w * 1.2); }
   }
 }
 
@@ -232,7 +249,7 @@ export function fromMap(mx: number, my: number, px: number, pz: number, size: nu
   return { x: px + (mx - size / 2) / k, z: pz + (my - size / 2) / k };
 }
 
-export const BIGMAP_RANGE = { min: 250, max: 1800, start: 700 };
+export const BIGMAP_RANGE = { min: 250, max: 5200, start: 700 };
 
 /** Halbe Kantenlänge der Karte (Meter) nach einem Zoomschritt; begrenzt auf den erlaubten Bereich. */
 export function zoomRange(range: number, dir: 1 | -1): number {
@@ -321,7 +338,7 @@ export class BigMap {
     // Straßen nach Typ (Weltkoordinaten, Norden oben)
     ctx.save();
     ctx.translate(c, c); ctx.scale(k, k); ctx.translate(-f.px, -f.pz);
-    drawTerrainTiles(ctx, f.px - range, f.px + range, f.pz - range, f.pz + range, range > 450 ? 48 : range > 200 ? 24 : 12);
+    drawTerrainTiles(ctx, f.px - range, f.px + range, f.pz - range, f.pz + range, range > 2400 ? 192 : range > 1100 ? 96 : range > 450 ? 48 : range > 200 ? 24 : 12);
     drawRoads(ctx, roadSegments(f.px - range - ROAD, f.px + range + ROAD, f.pz - range - ROAD, f.pz + range + ROAD), 2.5 / k, ROAD * k > 6);
     drawRiver(ctx);
     if (!this.hidden.has('rail')) drawRail(ctx, k, 4);
@@ -394,9 +411,9 @@ export class BigMap {
     // Norden und Maßstab
     ctx.fillStyle = '#fff'; ctx.font = '700 14px sans-serif'; ctx.textAlign = 'center';
     ctx.fillText('N', c, 14);
-    const bar = 100 * k;
+    const meters = [100, 200, 500, 1000, 2000].find((m) => m * k >= 50) ?? 2000, bar = meters * k; // Maßstab: runde Länge, mindestens 50 px
     ctx.textAlign = 'left';
     ctx.fillStyle = '#fff'; ctx.fillRect(12, size - 16, bar, 3);
-    ctx.font = '600 12px sans-serif'; ctx.fillText('100 m', 12, size - 24);
+    ctx.font = '600 12px sans-serif'; ctx.fillText(meters >= 1000 ? `${meters / 1000} km` : `${meters} m`, 12, size - 24);
   }
 }
