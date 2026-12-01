@@ -4,9 +4,9 @@ import { defineConfig } from '@playwright/test';
 export default defineConfig({
   testDir: 'e2e',
   testMatch: '**/*.e2e.ts',
-  timeout: 60_000,
+  timeout: 120_000, // Software-GL in der CI ist rund zehnmal langsamer als lokal
   workers: 1,
   reporter: [['list'], ['html', { open: 'never' }]],
-  use: { baseURL: 'http://localhost:5199', channel: 'chrome', headless: true },
+  use: { baseURL: 'http://localhost:5199', channel: 'chrome', headless: true, viewport: { width: 800, height: 450 } },
   webServer: { command: 'npm run dev -- --port 5199 --strictPort --bypass-lock', url: 'http://localhost:5199', reuseExistingServer: true, timeout: 60_000 },
 });
