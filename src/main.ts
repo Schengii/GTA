@@ -40,6 +40,7 @@ import { signalState } from './traffic/signals';
 import { PlayerStats } from './gameplay/health';
 import { Wanted } from './gameplay/wanted';
 import { clearSave, loadSave, writeSave } from './gameplay/save';
+import { Input, type InputTarget } from './ui/input';
 import { saveToState, snapshotToSave } from './gameplay/saveState';
 import { OUTFITS, PROPERTIES, accrueRent, buyProperty, syncVisuals, upgradeLevel, emptyHome, propertyPos } from './gameplay/home';
 import { Pickups, emptyProgress, rollDrop, type Drop } from './gameplay/progress';
@@ -485,18 +486,14 @@ const speedEl = document.getElementById('speed')!;
 const hintEl = document.getElementById('hint')!;
 
 // Eingabe
-const keys = new Set<string>();
-const pressed = new Set<string>();
-addEventListener('keydown', (e) => {
-  if (!keys.has(e.code)) pressed.add(e.code);
-  keys.add(e.code);
+const input = new Input(window as unknown as InputTarget);
+const { keys, pressed } = input;
+input.onKeyDown((e) => {
   if (e.code === 'Space') e.preventDefault();
   if (e.code === 'KeyH' && !e.repeat && state === 'playing' && !interior) helpEl.classList.toggle('on'); // H: Steuerungshilfe
 });
-addEventListener('keyup', (e) => keys.delete(e.code));
 // Radio direkt im Tastendruck schalten (Browser erlauben Audio nur nach einer Nutzeraktion)
-addEventListener('keydown', (e) => { if (e.code === 'KeyQ' && !e.repeat && driving && state === 'playing') { radio.next(); radioEl.textContent = radio.stationName; } });
-addEventListener('blur', () => keys.clear());
+input.onKeyDown((e) => { if (e.code === 'KeyQ' && !e.repeat && driving && state === 'playing') { radio.next(); radioEl.textContent = radio.stationName; } });
 let yaw = 0, pitch = 0.35, dragging = false;
 const minimap = new Minimap();
 const mapTargets: MapDot[] = [];
@@ -1548,7 +1545,7 @@ function interiorHints() {
 }
 
 // Esc: Pause (im Laden und im Dialog schließt Esc zuerst diese); M: große Karte
-addEventListener('keydown', (e) => {
+input.onKeyDown((e) => {
   if (e.repeat) return;
   if (e.code === 'Escape') {
     if (state === 'playing') { if (!shopMenu && !dialogue) setState('pause'); }
@@ -1665,7 +1662,7 @@ const phoneEnv: PhoneEnv = {
 const phone = new PhoneMenu(phoneEnv);
 const phoneView = createPhoneView(phone, () => formatClock(timeOfDay), () => {});
 const closePhone = () => { phone.hide(); phoneView.render(); };
-addEventListener('keydown', (e) => {
+input.onKeyDown((e) => {
   if (e.code === 'KeyP' && !e.repeat) {
     if (phone.open) { closePhone(); return; }
     if (state !== 'playing' || shopMenu || dialogue) return;
@@ -1680,7 +1677,7 @@ addEventListener('keydown', (e) => {
 });
 
 // Während das Ladenmenü offen ist, stehen Figur und Kamera still; Tasten 1/2 kaufen
-addEventListener('keydown', (e) => {
+input.onKeyDown((e) => {
   if (!shopMenu) return;
   if (shopMenu === 'home') {
     if (e.code === 'KeyE' || e.code === 'Escape') { if (homePage === 'main') { shopMenu = null; saveGame(); } else homePage = 'main'; homeMsg = ''; renderShopMenu(); }
@@ -1689,7 +1686,7 @@ addEventListener('keydown', (e) => {
       const r = it ? it.run() : undefined;
       renderShopMenu(typeof r === 'string' ? r : '');
     }
-    keys.delete(e.code); pressed.delete(e.code);
+    input.consume(e.code);
     return;
   }
   if (e.code === 'KeyE' || e.code === 'Escape') { shopMenu = null; renderShopMenu(); }
@@ -1700,7 +1697,7 @@ addEventListener('keydown', (e) => {
     const r = buy(shopMenu, Number(e.code.slice(5)) - 1, shopCtx());
     renderShopMenu(r.msg);
   }
-  keys.delete(e.code); pressed.delete(e.code);
+  input.consume(e.code);
 });
 
 /** Höchstverlust bei Tod oder Festnahme in Dollar. */
@@ -2082,10 +2079,10 @@ function advanceDialogue() {
   showDialogue();
 }
 // Während eines Dialogs steht die Spielfigur still (Enter/E blättert weiter)
-addEventListener('keydown', (e) => {
+input.onKeyDown((e) => {
   if (!dialogue) return;
   if (e.code === 'Enter' || e.code === 'KeyE') advanceDialogue();
-  if (e.code !== 'F3') { keys.delete(e.code); pressed.delete(e.code); }
+  if (e.code !== 'F3') { input.consume(e.code); }
 });
 
 const storyExecEnv: StoryExecEnv = {
@@ -2751,7 +2748,7 @@ function frozenFrame(dt: number) {
     bigMap.draw({ px, pz, heading: driving ? driving.heading : player.rotation.y, dots, targets: withWaypoint(), route: waypoint });
   }
 }
-addEventListener('keydown', (e) => {
+input.onKeyDown((e) => {
   if (e.code === 'KeyN' && e.shiftKey) { clearSave(); removeEventListener('beforeunload', saveGame); location.reload(); }
 });
 
@@ -2762,7 +2759,7 @@ if (import.meta.env.DEV) {
 // Leistungsanzeige (F3): FPS, Drawcalls, Dreiecke
 const perfEl = document.getElementById('perf')!;
 let perfOn = false, frames = 0, perfT = 0;
-addEventListener('keydown', (e) => {
+input.onKeyDown((e) => {
   if (e.code === 'F4') { e.preventDefault(); hitDebug.visible = !hitDebug.visible; banner(hitDebug.visible ? 'TREFFERKÖRPER AN' : 'TREFFERKÖRPER AUS'); }
   if (e.code === 'F3') { e.preventDefault(); perfOn = !perfOn; perfEl.style.display = perfOn ? 'block' : 'none'; }
 });
