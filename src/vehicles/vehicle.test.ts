@@ -248,3 +248,10 @@ describe('Fahrertür', () => {
     expect(new Vehicle(VEHICLE_SPECS.bike, 0, 0, 0).hasDoor).toBe(false);
   });
 });
+
+describe('Blaulicht an Einsatzfahrzeugen', () => {
+  it('Streifenwagen, Krankenwagen und Feuerwehr haben ein blinkfähiges Blaulicht', () => {
+    for (const k of ['ambulance', 'firetruck'] as const) expect(new Vehicle(VEHICLE_SPECS[k], 0, 0, 0).beacon, k).not.toBeNull();
+    expect(new Vehicle(VEHICLE_SPECS.sedan, 0, 0, 0).beacon).toBeNull();
+  });
+});

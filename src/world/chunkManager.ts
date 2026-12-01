@@ -642,7 +642,8 @@ export class ChunkManager {
         for (let i = o.br[0]; i < o.br[1]; i++) { if (i === o.br[0] && pm.instanceColor) { pm.getColorAt(i, col); color = col.getHex(); } pm.getMatrixAt(i, mtx); p.setFromMatrixPosition(mtx); pm.setMatrixAt(i, zero.clone().setPosition(p)); }
         pm.instanceMatrix.needsUpdate = true;
         out.push({ x: o.x, z: o.z, h: o.h, color });
-        o.r = -1e3; // erloschen (der Kollisionsraster überspringt negative Radien)
+        const [b0, b1] = o.br;
+        for (const q of c.colliders) if (q.br && q.br[0] === b0 && q.br[1] === b1) q.r = -1e3; // erloschen (der Kollisionsraster überspringt negative Radien); alle Pfosten des Zaunfelds
         this.mergedDirty = true;
       }
     }

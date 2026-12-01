@@ -20,6 +20,7 @@ function fenceRect(c: Ctx, cx: number, cz: number, w: number, d: number, gate: n
   const run = (x0: number, z0: number, len: number, alongX: boolean, side: number) => {
     const seg = (s: number, l: number) => { // Latten für das Teilstück [s, s+l]
       if (l <= 0.1) return;
+      const n0 = c.data.props.length, posts: { x: number; z: number }[] = [];
       const mx = alongX ? x0 + s + l / 2 : x0, mz = alongX ? z0 : z0 + s + l / 2;
       P(c, mx, H + hgt * 0.35, mz, alongX ? l : 0.06, 0.07, alongX ? 0.06 : l, color);
       P(c, mx, H + hgt * 0.8, mz, alongX ? l : 0.06, 0.07, alongX ? 0.06 : l, color);
@@ -27,7 +28,9 @@ function fenceRect(c: Ctx, cx: number, cz: number, w: number, d: number, gate: n
       for (let k = 0; k <= n; k++) {
         const t = s + (l * k) / n;
         P(c, alongX ? x0 + t : x0, H, alongX ? z0 : z0 + t, 0.1, hgt, 0.1, color);
+        posts.push({ x: alongX ? x0 + t : x0, z: alongX ? z0 : z0 + t });
       }
+      for (const p of posts) c.data.colliders.push({ x: p.x, z: p.z, r: 0.3, h: hgt, br: [n0, c.data.props.length] }); // Zaunfeld: zerbricht als Ganzes
     };
     if (side === gate) { const a = (len - gap) / 2; seg(0, a); seg(len - a, a); } else seg(0, len);
   };

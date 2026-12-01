@@ -440,7 +440,11 @@ export class Vehicle {
         for (const sx of [-1, 1]) this.group.add(box(0.05, 0.06, L * 0.6, trimMat, sx * W * 0.4, cabY + spec.cabinH / 2 + 0.09, -L * 0.1, false));
         break;
       case 'ambulance': {
-        bar(cabY + spec.cabinH / 2 + 0.1, L * 0.2);
+        { // Blaulicht-Balken auf dem Dach (blinkt im Einsatz)
+          const y = cabY + spec.cabinH / 2 + 0.1, z = L * 0.2, red = new THREE.MeshBasicMaterial({ color: 0x400000 }), blue = new THREE.MeshBasicMaterial({ color: 0x000a40 });
+          this.group.add(box(0.5, 0.12, 0.28, red, -0.3, y, z, false), box(0.5, 0.12, 0.28, blue, 0.3, y, z, false));
+          this.beacon = { red, blue, x: 0, y: y + 0.1, z };
+        }
         const red = lightMat(0xd01818);
         this.group.add(box(W * 1.01, 0.12, L * 0.8, red, 0, bodyY + 0.1, -0.1, false)); // Streifen
         this.group.add(box(0.05, 0.5, 0.14, red, W / 2 + 0.01, cabY + 0.1, -L * 0.18, false)); // Kreuz
@@ -525,7 +529,9 @@ export class Vehicle {
         }
         this.addCrew([-1, 1], W * 0.46 + 0.03, cabY - 0.05, L * spec.cabinZ, 0xe0b400); // Besatzung in gelber Jacke
         const by = cabY + spec.cabinH / 2 + 0.12, bz = L * spec.cabinZ;
-        this.group.add(box(0.8, 0.14, 0.3, new THREE.MeshBasicMaterial({ color: 0xff2a1a }), -0.45, by, bz, false), box(0.8, 0.14, 0.3, new THREE.MeshBasicMaterial({ color: 0x2a5aff }), 0.45, by, bz, false));
+        const fred = new THREE.MeshBasicMaterial({ color: 0x400000 }), fblue = new THREE.MeshBasicMaterial({ color: 0x000a40 });
+        this.group.add(box(0.8, 0.14, 0.3, fred, -0.45, by, bz, false), box(0.8, 0.14, 0.3, fblue, 0.45, by, bz, false));
+        this.beacon = { red: fred, blue: fblue, x: 0, y: by + 0.1, z: bz };
         break;
       }
       case 'camper': { // Wohnaufbau mit Farbstreifen, Fenstern, Dachklima
