@@ -23,7 +23,7 @@ Erstellt am 2026-12-01 aus einer reinen Analyse (keine Code-Änderung). **PLAN.m
 
 ### Phase 2 – Schutznetz (vor jedem Umbau)
 - [ ] C1 | E2E in CI ausführen, Bericht bei Fehlern hochladen | P1 | M | `.github/workflows/ci.yml`, `playwright.config.ts` | `ci.yml:17-19` (kein E2E-Schritt); `playwright.config.ts:7` (`channel: 'chrome'`, Runner-Chrome nötig); 21 Szenarien in `e2e/` | Fertig wenn: PR-Lauf führt `npm run e2e` aus, 21/21 grün, bei absichtlich gebrochenem Test lädt CI `playwright-report/` hoch (einmal geprüft)
-- [ ] Q1 | Coverage messen und Ausgangswert festhalten | P1 | S | `package.json`, `PLAN.md` (Wert eintragen) | Kein Coverage-Werkzeug in `devDependencies` (`package.json:16-22`); Logik in `main.ts` ohne Einheitentests | Fertig wenn: `npm run test:cov` gibt Tabelle je Datei aus, Gesamtwert und die 5 schwächsten Dateien stehen in Abschnitt 4 (neue Abhängigkeit `@vitest/coverage-v8`: vorher Freigabe)
+- [x] Q1 | Coverage messen und Ausgangswert festhalten | P1 | S | `package.json`, `PLAN.md` (Wert eintragen) | Kein Coverage-Werkzeug in `devDependencies` (`package.json:16-22`); Logik in `main.ts` ohne Einheitentests | Fertig wenn: `npm run test:cov` gibt Tabelle je Datei aus, Gesamtwert und die 5 schwächsten Dateien stehen in Abschnitt 4 (neue Abhängigkeit `@vitest/coverage-v8`: vorher Freigabe)
 - [ ] C2 | Leistungsbudget als echte Prüfung statt reiner Messung | P2 | M | `e2e/perf.e2e.ts` | `perf.e2e.ts:4` („kein Test mit Prüfung“), nur `console.log`; Referenz in CLAUDE.md: 514 Draw-Calls, 259k Dreiecke im Zentrum | Fertig wenn: Test schlägt fehl, wenn Draw-Calls > 700 oder Dreiecke > 350k an einem der drei Orte (einmal mit gesenktem Grenzwert als Fehlschlag bestätigt); FPS wird nicht geprüft (Software-GL)
 - [ ] C3 | Bundle-Größe in CI sichtbar machen | P3 | S | `.github/workflows/ci.yml`, `vite.config.ts` | `vite.config.ts:5` (Warnlimit 700 kB, kein Budget); `dist/assets/index-*.js` 480 kB | Fertig wenn: CI schreibt die Chunk-Größen in die Job-Zusammenfassung und bricht ab, wenn `index-*.js` > 600 kB
 
@@ -66,7 +66,7 @@ Erstellt am 2026-12-01 aus einer reinen Analyse (keine Code-Änderung). **PLAN.m
 - **E2E in CI:** `channel: 'chrome'` setzt Chrome auf dem Runner voraus, Software-GL kann langsamer sein als lokal (55 s). Zeitlimit und Flakiness nach dem ersten CI-Lauf prüfen.
 - **TypeScript 7 und Vite 8:** beide neu; strengere Flags (T1) oder spätere ESLint-Einführung können an Plugin-Kompatibilität scheitern.
 - **`__game` (A5):** Umbenennungen brechen alle E2E-Dateien. Schnittstellenname und Einträge unverändert lassen.
-- **Coverage-Ausgangswert (Q1):** noch nicht gemessen, hier eintragen: `Gesamt: ___ % · schwächste Dateien: ___`.
+- **Coverage-Ausgangswert (Q1):** `Gesamt (gemessen 2026-12-01): Anweisungen 57,7 %, Zweige 52,1 %, Funktionen 56,1 %, Zeilen 62,4 % · schwächste Dateien (0 %): src/main.ts, src/traffic/trafficManager.ts, src/combat/models.ts, src/render/particles.ts, src/render/sky.ts`.
 - **Offene Fragen an dich:**
   1. Neue Dev-Abhängigkeit `@vitest/coverage-v8` (Q1) freigeben?
   2. ESLint einführen? Ohne Linter bleibt nur der strengere `tsc` (T1). Siehe Optional.
