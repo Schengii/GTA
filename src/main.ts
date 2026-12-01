@@ -40,8 +40,9 @@ import { signalState } from './traffic/signals';
 import { PlayerStats } from './gameplay/health';
 import { Wanted } from './gameplay/wanted';
 import { clearSave, loadSave, writeSave } from './gameplay/save';
-import { OUTFITS, PROPERTIES, accrueRent, buyProperty, syncVisuals, upgradeLevel, emptyHome, parseHome, propertyPos } from './gameplay/home';
-import { Pickups, emptyProgress, parseProgress, rollDrop, type Drop } from './gameplay/progress';
+import { saveToState, snapshotToSave } from './gameplay/saveState';
+import { OUTFITS, PROPERTIES, accrueRent, buyProperty, syncVisuals, upgradeLevel, emptyHome, propertyPos } from './gameplay/home';
+import { Pickups, emptyProgress, rollDrop, type Drop } from './gameplay/progress';
 import { Sfx, sirenPan, type SirenEmitter, type SirenKind } from './audio/sfx';
 const camDir = new THREE.Vector3();
 import { TrainSystem, type TrainCar } from './trains/train';
@@ -50,7 +51,7 @@ import { RAIL_H, RAIL_Z, STATIONS, stationX } from './world/rail';
 import { Particles } from './render/particles';
 import { Radio } from './audio/radio';
 import { Rain, Weather, overcast } from './render/weather';
-import { BOAT_SLOTS, FLEET, FLEET_PADS, parseFleet, type FleetKind, type FleetSave } from './gameplay/fleet';
+import { BOAT_SLOTS, FLEET, FLEET_PADS, type FleetKind, type FleetSave } from './gameplay/fleet';
 import { HOME_TITLES, homeItems, type HomeCtx, type HomePage } from './ui/homeMenu';
 import { XP, addXp, levelInfo, levelOf, levelReward, maxHealthFor, ownedCapFor, perkText, priceFactor, xpForReward } from './gameplay/level';
 import { TUNES, TUNE_KEYS, TUNE_MAX, decodeVehicle, encodeVehicle, isTuned, tuneCost } from './gameplay/tuning';
@@ -2569,27 +2570,28 @@ function update(dt: number) {
 // Spielstand: beim Start laden, alle 10 s und beim Schließen speichern (Taste N: neues Spiel)
 function saveGame() {
   if (!saveEnabled) return; // im Startmenü darf der Spielstand nicht überschrieben werden
-  writeSave({
-    money: stats.money, bank: stats.bank, health: Math.max(1, stats.health), timeOfDay,
+  writeSave(snapshotToSave({
+    money: stats.money, bank: stats.bank, health: stats.health, timeOfDay,
     missionsCompleted: missions.completed, x: interior ? interior.cx : player.position.x, z: interior ? interior.cz : player.position.z, story: story.index, side: side.progress,
     armor: stats.armor, rapid: stats.rapid,
     owned: owned.filter((o) => !o.v.wrecked).map((o) => encodeVehicle(o.key, o.v.tune)),
     weapons: loadout.toJSON(),
     progress, earned: stats.earned, home, fleet: fleetSave(), canisters,
-  });
+  }));
 }
-const saved = loadSave();
-if (saved) {
+const loaded = loadSave();
+if (loaded) {
+  const saved = saveToState(loaded);
   stats.money = saved.money;
-  stats.bank = saved.bank ?? 0;
+  stats.bank = saved.bank;
   stats.health = saved.health;
-  stats.earned = saved.earned ?? 0;
-  Object.assign(progress, parseProgress(saved.progress));
-  stats.maxHealth = maxHealthFor(levelOf(progress.xp));
-  home = parseHome(saved.home);
+  stats.earned = saved.earned;
+  Object.assign(progress, saved.progress);
+  stats.maxHealth = saved.maxHealth;
+  home = saved.home;
   syncVisuals(home);
-  for (const f of parseFleet(saved.fleet)) addFleet(f.kind, f);
-  canisters = saved.canisters ?? 0;
+  for (const f of saved.fleet) addFleet(f.kind, f);
+  canisters = saved.canisters;
   if (home.outfit > 0) setOutfit(home.outfit);
   stats.armor = saved.armor;
   stats.rapid = saved.rapid;
