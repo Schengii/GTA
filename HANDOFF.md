@@ -24,3 +24,7 @@ Mein GTA: Three.js/TypeScript/Vite-Browserspiel (Stadt, Wildnis, Fahrzeuge, Poli
 
 ## Nächster Schritt
 Spieltest durch dich (Fahndung, Wachmann, Gefängnis, Ton), danach Feinschliff nach deinen Eindrücken.
+
+## Verbesserungsrunde 2026-12-01
+- Erledigt: Polizeischaden 10 (Fahndung tödlich), Speicherleck behoben (`render/autoDispose.ts`: eigene Geometrien mit `ownGeometry` markieren, `scene.remove` gibt sie frei; neue Meshes mit eigener Geometrie ebenso markieren), Waffenmenü und Ortsanzeige aus `main.ts` ausgelagert, defekter Spielstand wird gesichert, fünf Missionsarten, E2E-Szenarien Fahndung, Speicher, Mission, Messung (`e2e/perf.e2e.ts`).
+- Offen: `main.ts` hat weiter etwa 2.500 Zeilen (nächste Kandidaten: Gefängnis, Bankalarm, Ladenmenü-Käufe). Geparkte Streifenwagen an Wachen, Kartencluster, Tür-Animation und Ton von Hand prüfen.
