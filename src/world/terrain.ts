@@ -203,11 +203,12 @@ function baseTerrainHeight(x: number, z: number): number {
   }
   // Brücke: Auffahrten (Straßenhöhe wächst auf Deckhöhe) neben dem freitragenden Deck
   if (rs > 0.95) {
-    const bz = bridgeNear(z, 12);
+    const bz = bridgeNear(z, 24);
     if (bz) {
       const dxb = Math.abs(x - bz.xc);
-      if (dxb < BRIDGE_RAMP && dxb >= BRIDGE_HALF) {
-        const wz = 1 - smooth(BRIDGE_WIDTH / 2, 12, Math.abs(z - bz.zr));
+      // Der Damm beginnt eine Netzzelle früher unter dem Deckende, sonst verschmiert das Dreiecksnetz die Stufe zum Flusstal in die Straße (Kerbe).
+      if (dxb < BRIDGE_RAMP && dxb >= BRIDGE_HALF - TERRAIN_STEP) {
+        const wz = 1 - smooth(BRIDGE_WIDTH / 2 + 4, 24, Math.abs(z - bz.zr));
         h = lerp(h, lerp(bz.deck, h, smooth(BRIDGE_HALF, BRIDGE_RAMP, dxb)), wz);
       }
     }
@@ -268,11 +269,41 @@ export function airportY() {
   return airportYCache;
 }
 
-export function terrainHeight(x: number, z: number): number {
+/** Kantenlänge der Dreiecke des Geländenetzes (32 Zellen je Chunk); Netz und Höhenabfrage müssen übereinstimmen. */
+export const TERRAIN_N = 32;
+export const TERRAIN_STEP = CHUNK_SIZE / TERRAIN_N;
+export function terrainHeightExact(x: number, z: number): number {
   let h = withHighway(x, z);
   if (x > BASE.x0 - 40 && x < BASE.x1 + 40 && z > BASE.z0 - 40 && z < BASE.z1 + 40) h = lerp(h, baseY(), 1 - smooth(2, 40, baseDist(x, z)));
   if (x > AIRPORT.x0 - 40 && x < RUNWAY_EXT.x1 + 40 && z > AIRPORT.z0 - 40 && z < AIRPORT.z1 + 40) h = lerp(h, airportY(), 1 - smooth(2, 40, airportDist(x, z)));
   return h;
+}
+
+const nodeCache = new Map<number, number>();
+const OFS = 1 << 20, STRIDE = 1 << 21;
+function node(i: number, j: number): number {
+  const key = (i + OFS) * STRIDE + (j + OFS);
+  let h = nodeCache.get(key);
+  if (h === undefined) {
+    if (nodeCache.size > 600000) nodeCache.clear();
+    h = terrainHeightExact(i * TERRAIN_STEP, j * TERRAIN_STEP);
+    nodeCache.set(key, h);
+  }
+  return h;
+}
+/**
+ * Höhe der sichtbaren Geländefläche: das Netz ist stückweise linear (Diagonale b–c je Zelle, wie im Index von buildTerrainMesh).
+ * Spieler, Fahrzeuge, Felsen und Bäume stehen so genau auf dem gezeichneten Boden, statt einzusinken oder zu schweben.
+ */
+export function terrainHeight(x: number, z: number): number {
+  const fx = x / TERRAIN_STEP, fz = z / TERRAIN_STEP;
+  const i = Math.floor(fx), j = Math.floor(fz), u = fx - i, v = fz - j;
+  if (u + v <= 1) {
+    const a = node(i, j);
+    return a + u * (node(i + 1, j) - a) + v * (node(i, j + 1) - a);
+  }
+  const d = node(i + 1, j + 1);
+  return d + (1 - u) * (node(i, j + 1) - d) + (1 - v) * (node(i + 1, j) - d);
 }
 
 function withHighway(x: number, z: number): number {

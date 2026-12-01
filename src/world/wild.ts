@@ -233,6 +233,23 @@ export function fillWild(data: ChunkData, cx: number, cz: number) {
       P(xc, D, zr + sgn * 5.3, BRIDGE_HALF * 2, 0.9, 0.18, 0xb0b4b8);
       for (let k = -BRIDGE_HALF; k <= BRIDGE_HALF; k += 1) data.colliders.push({ x: xc + k, z: zr + sgn * 5.3, r: 0.5, h: 1.0, y: D });
     }
+    // Beleuchtung: Laternenmasten mit Ausleger über der Fahrbahn auf beiden Seiten, versetzt
+    for (let t = -32; t <= 32; t += 16) for (const sgn of [-1, 1]) {
+      const lx = xc + t + (sgn > 0 ? 8 : 0), lz = zr + sgn * 5.3;
+      if (lx < xc - BRIDGE_HALF + 2 || lx > xc + BRIDGE_HALF - 2) continue;
+      P(lx, D, lz, 0.14, 4.6, 0.14, 0x3a3a3e);
+      P(lx, D + 4.5, lz - sgn * 1.0, 0.1, 0.1, 2.0, 0x3a3a3e);
+      data.glows.push({ x: lx, y: D + 4.4, z: lz - sgn * 1.9, w: 0.7, h: 0.14, d: 0.4, color: 0xfff0b8 });
+      data.colliders.push({ x: lx, z: lz, r: 0.2, h: 4.6, y: D });
+    }
+    // Schilder an den Deckenden (Tempo 60 und Warnung), zur Anfahrt gerichtet; Namensschild an beiden Seiten des Decks
+    for (const ex of [-1, 1]) for (const sgn of [-1, 1]) {
+      const sx = xc + ex * (BRIDGE_HALF - 1.5), sz = zr + sgn * 4.9;
+      P(sx, D, sz, 0.1, 2.5, 0.1, 0x6a7077); data.colliders.push({ x: sx, z: sz, r: 0.12, h: 2.5, y: D });
+      data.labels.push({ x: sx + ex * 0.08, y: D + 2.3, z: sz, ry: ex * Math.PI / 2, w: 0.85, h: 0.85, text: '60', style: 'speed' });
+      data.labels.push({ x: sx + ex * 0.08, y: D + 1.4, z: sz, ry: ex * Math.PI / 2, w: 0.85, h: 0.85, text: 'Brücke', style: 'warn' });
+    }
+    for (const sgn of [-1, 1]) data.labels.push({ x: xc, y: D - 0.33, z: zr + sgn * (BRIDGE_WIDTH / 2 + 0.07), ry: sgn > 0 ? 0 : Math.PI, w: 9, h: 0.42, text: 'FLUSSBRÜCKE', style: 'poster' });
     for (const t of [-32, -16, 0, 16, 32]) {
       const bed = terrainHeight(xc + t, zr);
       if (bed > D - 1) continue;

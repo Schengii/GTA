@@ -3,7 +3,7 @@ import { BLOCK, CHUNK_SIZE, SIDEWALK_H, generateChunk, type Box, type ChunkData,
 import type { StationKind } from './civic';
 import { rayAabb, rayCylinder, type Ray } from '../combat/hitbox';
 import { patchAsphaltMaterial, patchBuildingMaterial, patchGrassMaterial, patchSidewalkMaterial, patchTerrainMaterial } from '../render/materials';
-import { BRIDGE_HALF, TUNNEL_HALF, TUNNEL_X, TUNNEL_Z, bridgeNear, isCityChunk, terrainColor, terrainHeight } from './terrain';
+import { BRIDGE_HALF, TUNNEL_HALF, TUNNEL_X, TUNNEL_Z, bridgeNear, isCityChunk, terrainColor, terrainHeightExact, TERRAIN_N } from './terrain';
 import type { Axis, Light } from '../traffic/signals';
 import { buildLabelMeshes } from '../render/labels';
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
@@ -100,7 +100,6 @@ function instanced(geo: THREE.BufferGeometry, mat: THREE.Material, count: number
   return m;
 }
 
-const TERRAIN_N = 32;
 /** Stadt-Chunks, deren nächste Kante weiter als das vom Spieler entfernt ist, liegen im Nebel (Sichtweite ca. 340 m) und werden nicht gezeichnet. */
 const VISIBLE_REACH = 380;
 /** Kleinteile (Laternen, Schilder, Bäume, Möbel, Markierungen) nur in Chunks, deren nächste Kante näher als das liegt. */
@@ -111,7 +110,7 @@ function buildTerrainMesh(cx: number, cz: number): THREE.Mesh {
   const N = TERRAIN_N, step = CHUNK_SIZE / N, x0 = cx * CHUNK_SIZE, z0 = cz * CHUNK_SIZE;
   const W = N + 3; // Höhenraster mit je einem Rand für Normalen
   const hs = new Float32Array(W * W);
-  for (let j = 0; j < W; j++) for (let i = 0; i < W; i++) hs[j * W + i] = terrainHeight(x0 + (i - 1) * step, z0 + (j - 1) * step);
+  for (let j = 0; j < W; j++) for (let i = 0; i < W; i++) hs[j * W + i] = terrainHeightExact(x0 + (i - 1) * step, z0 + (j - 1) * step);
   const H = (i: number, j: number) => hs[(j + 1) * W + (i + 1)];
   const V = (N + 1) * (N + 1);
   const pos = new Float32Array(V * 3), nor = new Float32Array(V * 3), colr = new Float32Array(V * 3), road = new Float32Array(V).fill(1);
