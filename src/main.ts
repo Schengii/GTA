@@ -58,6 +58,7 @@ import { homeDecor } from './world/interior';
 import { INTERIOR_Y, ROOM, CLERK_Z, DOOR_Z, buildInterior, clampToRoom, pushOutOfBoxes, type Interior } from './world/interior';
 import { hideSpot, type HideSpot } from './gameplay/hiding';
 import { overpassHeight } from './world/overpass';
+import { SoldCars } from './gameplay/carSale';
 import { TaxiPassenger } from './gameplay/taxiPassenger';
 import { runStoryCommands, type StoryExecEnv } from './gameplay/storyExec';
 import { SIDE_CHAPTERS, StoryRunner, cellPos, type Cmd, type Line } from './gameplay/story';
@@ -551,7 +552,7 @@ function nearestVehicle(): Vehicle | null {
   let best: Vehicle | null = null;
   let bestD = ENTER_RANGE;
   for (const v of vehicles) {
-    if (v.speed > 8 || v.wrecked) continue; // fahrende Autos lassen sich nicht entern (Streifenwagen schon, wenn sie stehen)
+    if (v.speed > 8 || v.wrecked || soldCars.has(v)) continue; // verkaufte Wagen gehören dem Käufer; fahrende Autos lassen sich nicht entern (Streifenwagen schon, wenn sie stehen)
     const d = Math.hypot(v.x - player.position.x, v.z - player.position.z);
     if (d < bestD) { best = v; bestD = d; }
   }
@@ -709,7 +710,7 @@ const bustBlinkEl = document.createElement('div');
 bustBlinkEl.style.cssText = 'position:fixed;inset:0;background:radial-gradient(circle at 20% 50%,rgba(255,40,30,.55),transparent 55%),radial-gradient(circle at 80% 50%,rgba(40,90,255,.55),transparent 55%);opacity:0;pointer-events:none;z-index:39';
 document.body.appendChild(bustBlinkEl);
 /** Verkaufte Wagen: der Käufer fährt sie weg, danach verschwinden sie. */
-const soldCars: { v: Vehicle; t: number }[] = [];
+const soldCars = new SoldCars(scene, vehicles);
 /** Türblatt für die Eintritts-Animation: schwingt am Ladeneingang nach außen auf. */
 const animDoor = new THREE.Group();
 const animDoorPivot = new THREE.Group();
@@ -987,13 +988,9 @@ function updateDriving(dt: number, v: Vehicle) {
       const price = carSellValue(v.spec, v.hp);
       const sn = Math.sin(v.heading), cs = Math.cos(v.heading);
       const ex = v.x + cs * (v.spec.width / 2 + 1), ez = v.z - sn * (v.spec.width / 2 + 1);
-      player.position.set(ex, groundHeight(ex, ez), ez);
-      player.rotation.y = v.heading;
-      player.visible = true;
       driving = null;
-      const k = vehicles.indexOf(v);
-      if (k >= 0) vehicles.splice(k, 1);
-      soldCars.push({ v, t: 0 }); // Käufer fährt den Wagen weg
+      soldCars.add(v, { x: ex, z: ez }, { x: buyer!.x, z: buyer!.z }); // der Käufer kommt aus der Werkstatt und fährt ihn weg
+      startCine({ kind: 'exit', veh: v, from: { x: v.x + cs * 0.3, z: v.z - sn * 0.3 }, tx: ex, tz: ez, face: v.heading, done: () => { player.rotation.y = v.heading; } });
       if (lastDriven === v) lastDriven = null;
       stats.earn(price); progress.carsSold++; gainXp(XP.carSold);
       banner(`AUTO VERKAUFT  +$${price}`);
@@ -2270,7 +2267,7 @@ function update(dt: number) {
   if (riding && !isTrainCar(riding) && !vehicles.includes(riding)) { riding = null; player.visible = true; }
   for (const a of aircraft) if (a !== flying) a.update(dt, NO_INPUT, groundHeight(a.x, a.z, a.y), false);
   updateDoors(dt);
-  for (let i = soldCars.length - 1; i >= 0; i--) { const sc = soldCars[i]; sc.t += dt; sc.v.update(dt, { throttle: sc.t > 0.8 ? 0.9 : 0, steer: 0, handbrake: false }, city); if (sc.t > 5) { scene.remove(sc.v.group); soldCars.splice(i, 1); } }
+  soldCars.update(dt, city, player.position.x, player.position.z);
   debris.update(dt);
   ejectedDrivers.update(dt, (x, z, y) => groundHeight(x, z, y));
   if (cine) updateCine(dt); else if (flying) updateFlying(dt, flying); else if (driving) updateDriving(dt, driving); else if (riding) { if (isTrainCar(riding)) updateRidingTrain(dt, riding); else updateRiding(dt, riding); } else updateOnFoot(dt);
