@@ -565,3 +565,18 @@ describe('Spielstand-Sicherung', () => {
     delete (globalThis as any).localStorage;
   });
 });
+
+describe('Missionsvielfalt', () => {
+  it('erzeugt alle fünf Arten, jede gültig', () => {
+    let s = 11; const r = () => ((s = (s * 16807) % 2147483647) / 2147483647);
+    const titles = new Set<string>();
+    for (let i = 0; i < 200; i++) {
+      const m = generateMission(r, 55, 55);
+      titles.add(m.title);
+      expect(m.steps.length).toBeGreaterThan(1);
+      expect(m.reward).toBeGreaterThan(100);
+      expect(m.timeLimit).toBeGreaterThan(20);
+    }
+    expect([...titles].sort()).toEqual(['Botengang zu Fuß', 'Eilfahrt', 'Kurierfahrt', 'Mehrfachlieferung', 'Straßenrennen']);
+  });
+});

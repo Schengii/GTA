@@ -140,3 +140,17 @@ test('Waffenmenü (Tab) und Ortsanzeige funktionieren nach Auslagerung', async (
   expect(await page.evaluate(() => document.getElementById('place')!.textContent!.length)).toBeGreaterThan(3);
   expect(errors).toEqual([]);
 });
+
+test('Zufallsmission startet am Marker, Zeit läuft, Ziel wird angezeigt', async ({ page }) => {
+  await start(page);
+  const r = await page.evaluate(() => {
+    const g = (window as any).__game, m = g.missions;
+    g.tp(m.offer.x, m.offer.z); g.step(0.05); g.step(0.05);
+    const t0 = m.timeLeft; for (let i = 0; i < 20; i++) g.step(0.05);
+    return { phase: m.phase, title: m.def?.title, steps: m.def?.steps.length, ran: t0 - m.timeLeft, hint: document.getElementById('mission')?.textContent ?? '' };
+  });
+  expect(r.phase).toBe('active');
+  expect(r.steps).toBeGreaterThan(1);
+  expect(r.ran).toBeGreaterThan(0.5);
+  expect(r.hint).toContain(r.title);
+});
