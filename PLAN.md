@@ -98,3 +98,10 @@ Erstellt am 2026-12-01 aus einer reinen Analyse (keine Code-Änderung). **PLAN.m
 ## Ergebnis (2026-12-01)
 Alle 24 Maßnahmen erledigt (T1–T4, C1–C3, Q1–Q3, A1–A5, B1–B3, S1, D1–D3, F1–F2), keine blockiert. Gesamttest: `npm run check` grün (534 Tests in 81 Dateien, Build 487 kB Spielcode), `npm run e2e` 27/27 grün (zweimal hintereinander), `npm audit` 0 Lücken. Coverage: Anweisungen 59,6 % (vorher 57,7 %), Zeilen 64,2 % (vorher 62,4 %). Details zu Abweichungen von den ursprünglichen Kriterien stehen unter „Neu gefunden“.
 - CI: Der E2E-Job braucht mit Software-Rendering 12 bis 14 Minuten (27 Szenarien); Zeitlimit deshalb von 15 auf 25 Minuten erhöht. Ein Teil der Laufzeit ließe sich mit mehreren Workern sparen (`workers: 1` ist gesetzt, weil sich die Szenarien den Dev-Server teilen).
+
+## Folgearbeiten (nächste Schritte nach der Umsetzung)
+- [x] N1 | `wildlife.test.ts` mit festem Zufallsstartwert | Fertig wenn: 10 Läufe grün, Test prüft das Tier wirklich (kein stilles Überspringen)
+- [ ] N2 | Beutesack nicht in Hindernissen, Kamera am Transporter-Heck | Fertig wenn: Test belegt, dass Säcke nie in Kollidern liegen; Kamera bleibt außerhalb der Karosserie
+- [ ] N3 | Hinweistexte im Spiel folgen der Tastenbelegung | Fertig wenn: Test belegt, dass „E:“ usw. im Hinweis die geänderte Taste zeigt
+- [ ] N4 | E2E mit festem Zufallsstartwert, schnellere CI | Fertig wenn: 5 Vollläufe ohne Flake, CI-E2E unter 8 Minuten
+- [ ] N5 | Feuerwehr-Routing verbessern (Sprung nur Notfall) | Fertig wenn: Median unter 20 s und höchstens 3 % der Läufe mit Sprung
