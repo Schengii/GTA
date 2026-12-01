@@ -18,6 +18,7 @@ export function createPhoneView(menu: PhoneMenu, clock: () => string, onChange: 
   document.head.appendChild(style);
   const el = document.createElement('div');
   el.id = 'phone';
+  el.setAttribute('role', 'dialog'); el.setAttribute('aria-label', 'Handy');
   document.body.appendChild(el);
 
   function render() {

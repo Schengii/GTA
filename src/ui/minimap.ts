@@ -291,6 +291,7 @@ export class BigMap {
 
   constructor(legend: { color: string; label: string; key?: string; glyph?: string }[]) {
     this.root.id = 'bigmap';
+    this.root.setAttribute('role', 'dialog'); this.root.setAttribute('aria-modal', 'true'); this.root.setAttribute('aria-label', 'Große Karte');
     this.root.style.display = 'none';
     const title = document.createElement('div');
     title.className = 'bm-title';

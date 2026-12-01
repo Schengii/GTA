@@ -43,6 +43,7 @@ import { Wanted } from './gameplay/wanted';
 import { clearSave, loadSave, writeSave } from './gameplay/save';
 import { Input, type InputTarget } from './ui/input';
 import { installDebugApi } from './debugApi';
+import { prefersReducedMotion, shakeFactor } from './ui/motion';
 import { saveToState, snapshotToSave } from './gameplay/saveState';
 import { OUTFITS, PROPERTIES, accrueRent, buyProperty, syncVisuals, upgradeLevel, emptyHome, propertyPos } from './gameplay/home';
 import { Pickups, emptyProgress, rollDrop, type Drop } from './gameplay/progress';
@@ -1044,7 +1045,7 @@ function updateDriving(dt: number, v: Vehicle) {
 function updateCamera(dt: number) {
   updateCameraBase(dt);
   if (shakeT > 0 || recoilT > 0) { // Explosionsbeben und Rückstoß
-    const k = shakeT * 0.6 + recoilT * 1.5;
+    const k = (shakeT * 0.6 + recoilT * 1.5) * shakeFactor(prefersReducedMotion());
     camera.position.x += (Math.random() - 0.5) * k; camera.position.y += (Math.random() - 0.5) * k * 0.7; camera.position.z += (Math.random() - 0.5) * k;
   }
 }

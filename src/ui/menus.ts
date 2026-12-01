@@ -95,6 +95,7 @@ export class Menus {
 
   constructor(private h: MenuHandlers) {
     this.el.id = 'menus';
+    this.el.setAttribute('role', 'dialog'); this.el.setAttribute('aria-modal', 'true'); this.el.setAttribute('aria-label', 'Menü');
     this.el.style.display = 'none';
     document.body.appendChild(this.el);
     this.el.addEventListener('click', (e) => {
