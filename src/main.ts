@@ -2013,7 +2013,9 @@ function updateVehicleDamage(dt: number) {
         for (const s of smashed) { debris.burst(s.x, s.z, s.h, s.color, v.x, v.z, Math.abs(v.lastImpact) + 4, groundHeight(s.x, s.z)); particles.sparks(s.x, 0.5, s.z); sfx.crash(Math.min(6, v.lastImpact)); }
       }
       v.lastImpact = 0; // verbraucht, sonst würden stehende Wracks jedes Bild erneut Schaden nehmen
-      if (v.damage(dmg)) explode(v);
+      const wrecked = v.damage(dmg);
+      if (wrecked) explode(v);
+      if ((wrecked || dmg >= 20) && v.spec.style !== 'police' && Math.hypot(v.x - player.position.x, v.z - player.position.z) < 160) police.report(v.x, v.z, true); // Unfall: Streife sichert die Stelle ab
     }
     const burning = v.wrecked ? v.burn > 0 : v.hp < 40;
     if (v.wrecked && v.burn > 0) v.burn -= dt;

@@ -492,7 +492,7 @@ export class PoliceManager {
   }
 
   /** Tat melden (Mord, Überfall): ein Streifenwagen fährt mit Blaulicht zum Tatort und ermittelt. */
-  report(x: number, z: number) { return this.investigations.report(x, z); }
+  report(x: number, z: number, accident = false) { return this.investigations.report(x, z, accident); }
 
   /** Blaulicht eines Wagens (0 aus, 1 rot, 2 blau). */
   setBeaconPhase(c: Cop, phase: 0 | 1 | 2) { setBeacon(c, phase); }

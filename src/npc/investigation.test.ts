@@ -45,3 +45,30 @@ describe('Tatortarbeit', () => {
     expect(busted).toBe(0);
   });
 });
+
+describe('Unfallstelle', () => {
+  it('Beamte stellen Leitkegel auf und räumen sie nach dem Einsatz wieder weg', () => {
+    const scene = new THREE.Scene();
+    const vehicles: Vehicle[] = [];
+    const police = new PoliceManager(scene, vehicles);
+    expect(police.report(30, 40, true)).toBe(true);
+    let coneGroup: THREE.Object3D | undefined, coneSeen = false;
+    for (let t = 0; t < 200; t += 0.1) {
+      police.update(0.1, 0, 0, 0, 0, null);
+      coneGroup = coneGroup ?? police.investigations.list.find((n) => n.cones)?.cones;
+      if (coneGroup && !coneSeen) expect(coneGroup.parent).toBe(scene);
+      coneSeen = coneSeen || police.investigations.list.some((n) => !!n.cones);
+      if (police.investigations.list.length === 0) break;
+    }
+    expect(coneSeen).toBe(true);
+    expect(police.investigations.active).toBe(0);
+    expect(coneGroup!.children.length).toBe(24); // 8 Kegel mit je 3 Teilen
+    expect(coneGroup!.parent).toBeNull(); // nach dem Einsatz weggeräumt
+  });
+  it('Einsatz bei einem Verbrechen stellt keine Kegel auf', () => {
+    const police = new PoliceManager(new THREE.Scene(), []);
+    police.report(30, 40);
+    for (let t = 0; t < 60; t += 0.1) police.update(0.1, 0, 0, 0, 0, null);
+    expect(police.investigations.list.every((n) => !n.cones)).toBe(true);
+  });
+});

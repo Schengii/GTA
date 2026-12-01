@@ -24,6 +24,23 @@ interface Investigation {
   cops: Officer[];
   /** Position der Beamten am Tatort (je Beamter) */
   spots: { x: number; z: number }[];
+  /** Unfallstelle: Beamte sichern sie mit Leitkegeln (Gruppe in der Szene, solange der Einsatz läuft) */
+  accident?: boolean;
+  cones?: THREE.Group;
+}
+
+/** Leitkegel im Ring um die Unfallstelle (kleine rot-weiße Kegel aus Quadern). */
+export function buildCones(x: number, z: number, radius = 5, n = 8): THREE.Group {
+  const g = new THREE.Group();
+  const orange = new THREE.MeshLambertMaterial({ color: 0xff6a1a }), white = new THREE.MeshLambertMaterial({ color: 0xffffff });
+  for (let k = 0; k < n; k++) {
+    const a = (k / n) * Math.PI * 2, cx = x + Math.cos(a) * radius, cz = z + Math.sin(a) * radius;
+    const base = new THREE.Mesh(new THREE.BoxGeometry(0.45, 0.06, 0.45), orange), body = new THREE.Mesh(new THREE.BoxGeometry(0.3, 0.55, 0.3), orange), band = new THREE.Mesh(new THREE.BoxGeometry(0.32, 0.12, 0.32), white);
+    const y = groundHeight(cx, cz);
+    base.position.set(cx, y + 0.03, cz); body.position.set(cx, y + 0.34, cz); band.position.set(cx, y + 0.42, cz);
+    g.add(base, body, band);
+  }
+  return g;
 }
 
 /**
@@ -47,12 +64,13 @@ export class Investigations {
     this.police.setBeaconPhase(n.cop, 0);
     v.aiControlled = false; v.disposable = false;
     this.dismiss(n);
+    this.dropCones(n);
     this.list.splice(i, 1);
     return true;
   }
 
   /** Tat melden: schickt (wenn nötig) einen Streifenwagen zum Tatort. */
-  report(x: number, z: number): boolean {
+  report(x: number, z: number, accident = false): boolean {
     if (this.list.length >= MAX_INVESTIGATIONS || this.list.some((n) => Math.hypot(n.x - x, n.z - z) < 40)) return false;
     if (!isCityChunk(Math.floor(x / CHUNK_SIZE), Math.floor(z / CHUNK_SIZE))) return false;
     let cop: Cop | null = null;
@@ -71,8 +89,15 @@ export class Investigations {
     }
     if (!cop) return false;
     cop.vehicle.aiControlled = true;
-    this.list.push({ x, z, cop, phase: 'drive', t: 0, drive: { side: 0, stuckT: 0, reverseT: 0 }, cops: [], spots: [] });
+    this.list.push({ x, z, cop, phase: 'drive', t: 0, drive: { side: 0, stuckT: 0, reverseT: 0 }, cops: [], spots: [], accident });
     return true;
+  }
+
+  private dropCones(n: Investigation) {
+    if (!n.cones) return;
+    n.cones.traverse((o) => { const m = o as THREE.Mesh; if (m.geometry) m.geometry.dispose(); });
+    this.scene.remove(n.cones);
+    n.cones = undefined;
   }
 
   private dismiss(n: Investigation) {
@@ -104,6 +129,7 @@ export class Investigations {
       n.t += dt;
       if (!this.vehicles.includes(v) || v.wrecked || Math.hypot(v.x - px, v.z - pz) > 420) { // Wagen weg, zerstört oder weit entfernt
         for (const o of n.cops) this.removeCop(o);
+        this.dropCones(n);
         this.police.setBeaconPhase(n.cop, 0);
         n.cop.glowR?.removeFromParent(); n.cop.glowB?.removeFromParent();
         if (this.vehicles.includes(v) && !v.wrecked) { v.group.removeFromParent(); this.vehicles.splice(this.vehicles.indexOf(v), 1); }
@@ -123,6 +149,7 @@ export class Investigations {
             n.cops.push(o);
           }
           n.spots = [{ x: n.x + 0.9, z: n.z + 0.4 }, { x: n.x - 1.4, z: n.z - 0.8 }];
+          if (n.accident) { n.cones = buildCones(n.x, n.z); this.scene.add(n.cones); }
         }
       } else if (n.phase === 'work') {
         v.update(dt, { throttle: 0, steer: 0, handbrake: true }, world);
@@ -148,6 +175,7 @@ export class Investigations {
           if (!this.police.officers.includes(o) || o.state !== 'run') continue;
           if (this.walk(o, v.x, v.z, dt, world) || Math.hypot(o.x - v.x, o.z - v.z) < 2.2) { this.removeCop(o); } else waiting++;
         }
+        if (n.cones && (waiting === 0 || n.t > 20)) this.dropCones(n);
         if (waiting === 0 || n.t > 20) { for (const o of n.cops) if (this.police.officers.includes(o)) this.removeCop(o); n.phase = 'leave'; n.t = 0; }
       } else {
         // Abfahrt: ab jetzt wie ein Streifenwagen ohne Fahndung (fährt zur Wache und parkt dort)
@@ -159,7 +187,7 @@ export class Investigations {
   }
 
   clear() {
-    for (const n of this.list) for (const o of n.cops) this.removeCop(o);
+    for (const n of this.list) { for (const o of n.cops) this.removeCop(o); this.dropCones(n); }
     this.list.length = 0;
   }
 }
