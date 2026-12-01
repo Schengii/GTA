@@ -1132,7 +1132,9 @@ function enterShop(kind: ShopKind, dx: number, dz: number, prop?: string) {
   data.guard?.fall(0); // Wachmann steht wieder
   scene.add(data.group);
   interior = { kind, data, cx: dx, cz: dz, prop };
-  if (wanted.stars > 0 && canHideIn(kind, prop)) banner('VERSTECKT · DIE FAHNDUNG KLINGT AB');
+  policeAlarmed = false;
+  if (kind === 'police' && wanted.stars > 0) banner('DER WACHTMEISTER MUSTERT DICH · E: ZUM STELLEN');
+  else if (wanted.stars > 0 && canHideIn(kind, prop)) banner('VERSTECKT · DIE FAHNDUNG KLINGT AB');
   if (prop && (home.rent[prop] ?? 0) >= 1) banner(`MIETE WARTET: $${Math.floor(home.rent[prop])}`);
   player.position.set(dx, INTERIOR_Y, dz + ROOM.hz - 1.8);
   player.rotation.y = Math.PI;
@@ -1269,7 +1271,7 @@ function startVanHeist(van: Vehicle) {
     guardFire: () => {
       const d = Math.hypot(van.x - player.position.x, van.z - player.position.z);
       if (d > 24 || driving || interior || state !== 'playing') return;
-      sfx.shot('pistol'); { const gp = guardHuman?.group.position; particles.sparks(gp ? gp.x : van.x, (gp ? gp.y : 0) + 1.3, gp ? gp.z : van.z, 4); }
+      pedestrians.alarm(van.x, van.z, 35, 4); sfx.shot('pistol'); { const gp = guardHuman?.group.position; particles.sparks(gp ? gp.x : van.x, (gp ? gp.y : 0) + 1.3, gp ? gp.z : van.z, 4); }
       if (Math.random() < 0.55) { stats.damage(12, 0.3); hurtEl.style.opacity = '1'; hurtT = 0.3; sfx.crash(4); }
     },
     guardFlee: () => {
@@ -1290,7 +1292,7 @@ function startVanHeist(van: Vehicle) {
       sfx.crash(6);
     },
     banner,
-    crime: (pts) => { wanted.crime(pts); wanted.atLeast(8); police.report(van.x, van.z); },
+    crime: (pts) => { wanted.crime(pts); wanted.atLeast(8); police.report(van.x, van.z); pedestrians.alarm(van.x, van.z, 35, 7); },
     pay: () => {
       const loot = total - bagVal * BAGS;
       stats.earn(loot); gainXp(XP.holdup * 2); progress.holdups++;
@@ -1306,7 +1308,7 @@ const stallHoldup = createShopHoldup({
   clerk: () => stallRob?.vendor,
   rnd: Math.random,
   banner,
-  crime: (p) => wanted.crime(p * 0.6),
+  crime: (p) => { wanted.crime(p * 0.6); if (stallRob) pedestrians.alarm(stallRob.x, stallRob.z, 25, 6); }, // Passanten laufen weg
   alarm: () => { if (stallRob) { wanted.crime(2.5); police.report(stallRob.x, stallRob.z); } },
   pay: () => {
     const r = stallRob; stallRob = null;
@@ -1440,6 +1442,8 @@ function renderShopMenu(msg = '') {
 
 /** Überfallene Läden (Schlüssel = Tür) mit Spielzeit des Überfalls; 8 Minuten Sperre, danach füllt sich die Kasse wieder. */
 const robbedShops = new Map<string, number>();
+/** Waffe in der Polizeiwache gezogen: der Wachtmeister hat schon Alarm gegeben (pro Besuch einmal). */
+let policeAlarmed = false;
 const ROBBERY_COOLDOWN = 480;
 
 const CLERK_HINT: Partial<Record<ShopKind, string>> = { bank: 'E: Schalter (Konto, Einzahlen, Abheben)', hospital: 'E: Ärztin (Behandlung, Patienten)', kiosk: 'E: Kasse (Tankrechnung, Snacks)', police: 'E: Wachtmeister (Verwarngeld, Sich stellen, Weste)', prison: 'E: Wärter (Anwalt, Kaution)', hotel: 'E: Rezeption (Zimmer, Suite)', realtor: 'E: Makler (Immobilien)' };
@@ -1494,6 +1498,11 @@ function interiorHints() {
   const nearDoor = lz > DOOR_Z - 1.4;
   const key = `${Math.round(interior.cx)},${Math.round(interior.cz)}`;
   const lastRob = robbedShops.get(key), emptyTill = lastRob !== undefined && progress.playSeconds - lastRob < ROBBERY_COOLDOWN;
+  if (interior.kind === 'police' && keys.has('KeyG') && !policeAlarmed) { // Waffe in der Wache: sofortiger Alarm
+    policeAlarmed = true; wanted.crime(10); wanted.atLeast(15); police.report(interior.cx, interior.cz);
+    interior.data.clerk?.handsUp(1); interior.data.clerk?.animate(0, 0);
+    banner('WAFFE GEZOGEN! DER WACHTMEISTER ALARMIERT ALLE STREIFEN');
+  }
   const armedAim = keys.has('KeyG') && interior.kind !== 'home' && (!SERVICE_KINDS.includes(interior.kind) || interior.kind === 'bank');
 
   hintEl.textContent = nearClerk
