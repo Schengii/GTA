@@ -56,6 +56,8 @@ import { PRIVATE_KINDS, SERVICE_KINDS, SHOPS, buy, type DealerVehicle, type Shop
 import { freeParkingSpot } from './world/parking';
 import { homeDecor } from './world/interior';
 import { INTERIOR_Y, ROOM, CLERK_Z, DOOR_Z, buildInterior, clampToRoom, pushOutOfBoxes, type Interior } from './world/interior';
+import { TaxiPassenger } from './gameplay/taxiPassenger';
+import { runStoryCommands, type StoryExecEnv } from './gameplay/storyExec';
 import { SIDE_CHAPTERS, StoryRunner, cellPos, type Cmd, type Line } from './gameplay/story';
 import { CITY_NAME, districtAt, streetAt } from './world/names';
 import { BigMap, Minimap, type MapDot } from './ui/minimap';
@@ -1846,34 +1848,16 @@ addEventListener('keydown', (e) => {
   if (e.code !== 'F3') { keys.delete(e.code); pressed.delete(e.code); }
 });
 
-function runStory(cmds: Cmd[]) {
-  for (const c of cmds) {
-    if (c.cmd === 'say') { dialogue = { lines: c.lines, i: 0 }; keys.clear(); showDialogue(); }
-    else if (c.cmd === 'money') { stats.earn(c.amount); gainXp(xpForReward(c.amount)); }
-    else if (c.cmd === 'heat') wanted.crime(c.amount * 3); // Story-Werte stammen aus der alten, empfindlicheren Skala
-    else if (c.cmd === 'banner') banner(c.text);
-    else if (c.cmd === 'spawn') {
-      const v = new Vehicle({ ...VEHICLE_SPECS[c.spec], color: c.spec === 'sport' ? 0xe03a2a : c.spec === 'sedan' ? 0x2a2a30 : 0xd9d2b0 }, c.x, c.z, 0);
-      scene.add(v.group);
-      vehicles.push(v);
-      storyVehicles.set(c.tag, v);
-    } else if (c.cmd === 'despawn' || c.cmd === 'release') {
-      const v = storyVehicles.get(c.tag);
-      storyVehicles.delete(c.tag);
-      if (!v) continue;
-      if (c.cmd === 'release') { v.disposable = true; continue; }
-      if (v === driving) {
-        const s = Math.sin(v.heading), co = Math.cos(v.heading);
-        player.position.set(v.x + co * 3, 0, v.z - s * 3);
-        player.visible = true;
-        driving = null;
-      }
-      scene.remove(v.group);
-      const k = vehicles.indexOf(v);
-      if (k >= 0) vehicles.splice(k, 1);
-    }
-  }
-}
+const storyExecEnv: StoryExecEnv = {
+  scene, vehicles, storyVehicles,
+  say: (lines) => { dialogue = { lines, i: 0 }; keys.clear(); showDialogue(); },
+  reward: (amount) => { stats.earn(amount); gainXp(xpForReward(amount)); },
+  crime: (amount) => wanted.crime(amount),
+  banner: (text) => banner(text),
+  driving: () => driving,
+  dismount: (x, z) => { player.position.set(x, 0, z); player.visible = true; driving = null; },
+};
+const runStory = (cmds: Cmd[]) => runStoryCommands(cmds, storyExecEnv);
 
 function updateStory(dt: number, px: number, pz: number) {
   let drivingTag: string | null = null;
@@ -1949,10 +1933,8 @@ function updateMissions(dt: number, px: number, pz: number) {
 
 const fireTick = new WeakMap<Vehicle, number>();
 
-/** Fahrgast, der nach der Fahrt aussteigt und weggeht (Sekunden seit dem Aussteigen, Ausgangsort, Blickrichtung des Taxis). */
-let paxExit: { t: number; x: number; z: number; h: number } | null = null;
-/** Fahrgast, der zum Taxi läuft und einsteigt (Sekunden, Startort). */
-let paxBoard: { t: number; sx: number; sz: number } | null = null;
+/** Animation des Fahrgasts (Einsteigen, Mitfahren, Aussteigen). */
+const taxiPassenger = new TaxiPassenger(passenger, (x, z) => groundHeight(x, z));
 /** Taxi-Fahrten: laufen nur im Taxi, solange keine Story-, Neben- oder Zufallsmission aktiv ist. */
 function updateTaxi(dt: number, px: number, pz: number) {
   const inTaxi = !!driving && driving.spec.name === 'Taxi' && !driving.wrecked;
@@ -1969,36 +1951,9 @@ function updateTaxi(dt: number, px: number, pz: number) {
   const t = taxiJob.target;
   taxiMarker.visible = !!t;
   for (const o of vehicles) if (o.spec.name === 'Taxi') o.setPassengerView(o === driving && taxiJob.phase === 'ride'); // Glasdach nur mit Fahrgast
-  if (ev?.type === 'done' && driving) paxExit = { t: 0, x: driving.x + Math.cos(driving.heading) * 1.9, z: driving.z - Math.sin(driving.heading) * 1.9, h: driving.heading };
-  if (ev?.type === 'pickup') paxBoard = { t: 0, sx: taxiJob.pickup.x + 3, sz: taxiJob.pickup.z };
-  if (taxiJob.phase === 'ride' && driving) { // Fahrgast läuft zur rechten Tür und steigt ein (danach nicht mehr zu sehen: die Kabine ist dunkel verglast)
-    paxExit = null;
-    if (paxBoard) {
-      paxBoard.t += dt;
-      const k = Math.min(1, paxBoard.t / 1.8), tx = driving.x + Math.cos(driving.heading) * 1.7, tz = driving.z - Math.sin(driving.heading) * 1.7;
-      passenger.crouch(0);
-      passenger.group.visible = k < 1;
-      passenger.group.position.set(paxBoard.sx + (tx - paxBoard.sx) * k, groundHeight(tx, tz), paxBoard.sz + (tz - paxBoard.sz) * k);
-      passenger.group.rotation.y = Math.atan2(tx - paxBoard.sx, tz - paxBoard.sz);
-      passenger.animate(1.7, dt);
-      if (k >= 1) paxBoard = null;
-    } else { // sitzt hinten rechts im Taxi (die Scheiben sind durchsichtig)
-      const sn = Math.sin(driving.heading), cs = Math.cos(driving.heading);
-      passenger.group.visible = true;
-      passenger.group.position.set(driving.x - sn * 0.8 + cs * 0.42, driving.group.position.y - 0.2, driving.z - cs * 0.8 - sn * 0.42);
-      passenger.group.rotation.y = driving.heading;
-      passenger.crouch(1); passenger.animate(0, dt);
-    }
-  } else if (paxExit) { // nach der Fahrt: steigt rechts aus und geht weg
-    paxExit.t += dt;
-    const rx = Math.cos(paxExit.h), rz = -Math.sin(paxExit.h);
-    passenger.crouch(0);
-    passenger.group.visible = paxExit.t < 6;
-    passenger.group.position.set(paxExit.x + rx * paxExit.t * 1.7, groundHeight(paxExit.x, paxExit.z), paxExit.z + rz * paxExit.t * 1.7);
-    passenger.group.rotation.y = Math.atan2(rx, rz);
-    passenger.animate(1.7, dt);
-    if (paxExit.t >= 6) paxExit = null;
-  } else { passenger.crouch(0); passenger.group.visible = taxiJob.phase === 'pickup'; }
+  if (ev?.type === 'done' && driving) taxiPassenger.startExit({ x: driving.x, z: driving.z, y: driving.group.position.y, heading: driving.heading });
+  if (ev?.type === 'pickup') taxiPassenger.startBoard(taxiJob.pickup.x, taxiJob.pickup.z);
+  taxiPassenger.update(dt, taxiJob.phase, driving ? { x: driving.x, z: driving.z, y: driving.group.position.y, heading: driving.heading } : null);
   if (!t) return;
   taxiMarker.position.set(t.x, 0.2, t.z);
   taxiMarker.scale.set(t.radius / 4, 1, t.radius / 4);
