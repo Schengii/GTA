@@ -69,7 +69,7 @@ export interface ChunkData {
 }
 
 /** y = Unterkante (fehlt in der Stadt: Gehwegniveau). */
-export interface Collider { x: number; z: number; r: number; h: number; y?: number; /** Zerbrechliches Straßenmöbel: Bereich [von, bis) in den Props des Chunks, den ein Aufprall wegschleudert */ br?: [number, number] }
+export interface Collider { x: number; z: number; r: number; h: number; y?: number; /** Zerbrechliches Straßenmöbel: Bereich [von, bis) in den Props des Chunks, den ein Aufprall wegschleudert */ br?: [number, number]; /** Mast: Laterne oder Ampel (Index in lamps bzw. signals des Chunks), kippt bei hartem Aufprall um */ pole?: { kind: 'lamp' | 'signal'; i: number } }
 
 export interface Prop { x: number; y: number; z: number; w: number; h: number; d: number; color: number }
 
@@ -683,8 +683,8 @@ export function generateChunk(cx: number, cz: number): ChunkData {
   // Bäume nicht vor Ladentüren (Zugang und Sicht frei halten)
   if (data.shops.length) data.trees = data.trees.filter((t) => !data.shops.some((sh) => Math.hypot(t.x - sh.x, t.z - sh.z) < 2.6));
   // Hindernisse aus bestehenden Listen ableiten
-  for (const l of data.lamps) data.colliders.push({ x: l.x, z: l.z, r: 0.2, h: 6.2 });
-  for (const s of data.signals) data.colliders.push({ x: s.x, z: s.z, r: 0.18, h: 4.6 });
+  data.lamps.forEach((l, i) => data.colliders.push({ x: l.x, z: l.z, r: 0.2, h: 6.2, pole: { kind: 'lamp', i } }));
+  data.signals.forEach((s, i) => data.colliders.push({ x: s.x, z: s.z, r: 0.18, h: 4.6, pole: { kind: 'signal', i } }));
   for (const t of data.trees) data.colliders.push({ x: t.x, z: t.z, r: 0.3 * t.s, h: 2.2 * t.s });
   return data;
 }

@@ -21,13 +21,15 @@ describe('Wachen vor Polizeistationen', () => {
     expect(guards(police).length).toBe(2);
     expect(guards(police).every((g) => g.post && g.x !== 100)).toBe(true);
   });
-  it('schießen auf Gesuchte in Reichweite, ohne Fahndung nie', () => {
+  it('schießen ab zwei Sternen in Reichweite, sonst nie', () => {
     const { police, shots } = setup();
     for (let t = 0; t < 5; t += 0.1) police.update(0.1, 0, 100, 250, 0, null);
     expect(guards(police).length).toBe(2);
     const px = 100, pz = 100 + 6 + 1.2 + GUARD_RANGE - 6; // innerhalb der Reichweite
     for (let t = 0; t < 10; t += 0.1) police.update(0.1, 0, px, pz, 0, null);
     expect(shots.length).toBe(0); // 0 Sterne: stehen nur da
+    for (let t = 0; t < 10; t += 0.1) police.update(0.1, 1, px, pz, 0, null);
+    expect(shots.length).toBe(0); // ein Stern: nur Abstand halten
     for (let t = 0; t < 10; t += 0.1) police.update(0.1, 3, px, pz, 0, null);
     expect(shots.length).toBeGreaterThan(2);
   });

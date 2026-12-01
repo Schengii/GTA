@@ -1982,8 +1982,8 @@ function updateVehicleDamage(dt: number) {
       if (v === driving && v.spec.kind === 'bike' && v.lastImpact > 10) stats.damage(Math.min(30, (v.lastImpact - 10) * 1.2), 1.0);
       if (v.lastImpact > 2.5 && Math.hypot(v.x - player.position.x, v.z - player.position.z) < 90) { // Straßenmöbel zerschlagen
         const fx = v.x + Math.sin(v.heading) * v.spec.length * 0.5 * Math.sign(v.speed || 1), fz = v.z + Math.cos(v.heading) * v.spec.length * 0.5 * Math.sign(v.speed || 1);
-        const smashed = city.smashProps(fx, fz, 1.6);
-        for (const s of smashed) { debris.burst(s.x, s.z, s.h, s.color, v.x, v.z, Math.abs(v.lastImpact) + 4, groundHeight(s.x, s.z)); particles.sparks(s.x, 0.5, s.z); sfx.crash(Math.min(6, v.lastImpact)); }
+        const smashed = city.smashProps(fx, fz, 1.6, v.lastImpact);
+        for (const s of smashed) { if (s.pole) { debris.topple(s.x, s.z, s.h, s.color, v.x, v.z, groundHeight(s.x, s.z), s.pole === 'lamp'); particles.sparks(s.x, 1.2, s.z); sfx.crash(Math.min(6, v.lastImpact)); continue; } debris.burst(s.x, s.z, s.h, s.color, v.x, v.z, Math.abs(v.lastImpact) + 4, groundHeight(s.x, s.z)); particles.sparks(s.x, 0.5, s.z); sfx.crash(Math.min(6, v.lastImpact)); }
       }
       v.lastImpact = 0; // verbraucht, sonst würden stehende Wracks jedes Bild erneut Schaden nehmen
       const wrecked = v.damage(dmg);

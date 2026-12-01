@@ -88,7 +88,9 @@ export const ARMY_HELI_DAMAGE = 1.4;
 export const TANK_CD: readonly [number, number] = [4.5, 2];
 
 /** Reichweite, in der Wachen vor Polizeistationen auf Gesuchte schießen. */
-export const GUARD_RANGE = 32;
+export const GUARD_RANGE = 26;
+/** Wachen schießen erst ab zwei Sternen (bei kleineren Vergehen halten sie dich nur auf Abstand) und langsamer als Streifen. */
+export const GUARD_MIN_STARS = 2, GUARD_CD: readonly [number, number] = [2.4, 1.2];
 const AVOID_OFFSETS = [0, 0.5, 1.0, 1.6, 2.2];
 
 /**
@@ -301,9 +303,9 @@ export class PoliceManager {
     }
   }
 
-  /** Vor jeder Wache stehen Beamte (Hauptwache 4, kleine 2); sie tauchen nur außer Sichtweite neu auf. */
+  /** Vor jeder Wache stehen Beamte (Hauptwache 3, kleine 2); sie tauchen nur außer Sichtweite neu auf. */
   private updateGuardPosts(st: { x: number; z: number; big: boolean }, key: string, px: number, pz: number) {
-    const want = st.big ? 4 : 2, have = this.officers.filter((o) => o.guard?.key === key).length;
+    const want = st.big ? 3 : 2, have = this.officers.filter((o) => o.guard?.key === key).length;
     if (have >= want) return;
     const gz = st.z + (st.big ? 13 : 6) + 1.2;
     for (let n = have; n < want; n++) {
@@ -320,10 +322,10 @@ export class PoliceManager {
     const g = o.human.group, dx = tx - o.x, dz = tz - o.z, dist = Math.hypot(dx, dz);
     if (dist > 260) { this.scene.remove(g); this.officers.splice(this.officers.indexOf(o), 1); return; }
     o.human.setFar(dist > 40);
-    if (stars > 0 && dist < GUARD_RANGE) {
+    if (stars >= GUARD_MIN_STARS && dist < GUARD_RANGE) {
       g.rotation.y = Math.atan2(dx, dz);
       o.shootCd -= dt;
-      if (o.shootCd <= 0 && dist < OFFICER_RANGE + 8) { o.shootCd = 1.4 + Math.random() * 0.9; this.onOfficerFire.forEach((f) => f(o.x, o.z, tx, tz)); }
+      if (o.shootCd <= 0 && dist < OFFICER_RANGE + 8) { o.shootCd = GUARD_CD[0] + Math.random() * GUARD_CD[1]; this.onOfficerFire.forEach((f) => f(o.x, o.z, tx, tz)); }
       o.human.setAim(true);
     } else o.human.setAim(false);
     o.human.animate(0, dt);

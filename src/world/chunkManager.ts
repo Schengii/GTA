@@ -247,6 +247,7 @@ function buildChunk(data: ChunkData): LoadedChunk {
   const sp = instanced(mast, poleMat, data.signals.length, true);
   const sh = instanced(unitBox, housingMat, data.signals.length, true);
   const lens = instanced(unitBox, lensMat, data.signals.length * 3); // drei Linsen je Ampel
+  sp.userData.pole = 'signal'; sh.userData.pole = 'signal'; lens.userData.pole = 'signal'; lens.userData.stride = 3;
   const lensAxes: Axis[] = [];
   const yAxis = new THREE.Vector3(0, 1, 0);
   data.signals.forEach((s, i) => {
@@ -311,6 +312,7 @@ function buildChunk(data: ChunkData): LoadedChunk {
     mtx.compose(new THREE.Vector3(l.x, SIDEWALK_H + 6, l.z), q, new THREE.Vector3(0.5, 0.2, 0.5));
     lh.setMatrixAt(i, mtx);
   });
+  pl.userData.pole = 'lamp'; lh.userData.pole = 'lamp';
   addDetail(pl); addDetail(lh);
 
   // Bäume
@@ -365,6 +367,8 @@ function buildChunk(data: ChunkData): LoadedChunk {
 const GRID_CELL = 16;
 
 /** Lädt Chunks rund um den Spieler und entlädt entfernte. */
+/** Mindest-Aufprall (lastImpact), bei dem Laternen und Ampeln umknicken (Straßenmöbel brechen schon ab 2,5). */
+export const POLE_POWER = 7;
 export class ChunkManager {
   private chunks = new Map<string, LoadedChunk>();
   /** Raster (16 m) über alle geladenen Kreishindernisse: Abfragen prüfen nur Zellen in der Nähe statt tausender Kreise. */
@@ -628,9 +632,24 @@ export class ChunkManager {
    * Zerbrechliches Straßenmöbel (Hydrant, Mülleimer, Briefkasten) im Kreis um (x, z) wird weggeschleudert: Collider erlischt,
    * die Quader verschwinden. Liefert Trümmerdaten (Position, Höhe, Farbe) für die Animation.
    */
-  smashProps(x: number, z: number, reach: number): { x: number; z: number; h: number; color: number }[] {
-    const out: { x: number; z: number; h: number; color: number }[] = [];
+  smashProps(x: number, z: number, reach: number, power = 99): { x: number; z: number; h: number; color: number; pole?: 'lamp' | 'signal' }[] {
+    const out: { x: number; z: number; h: number; color: number; pole?: 'lamp' | 'signal' }[] = [];
     for (const c of this.chunksNear(x, z, reach + 4)) {
+      if (power >= POLE_POWER) { // Laternen und Ampeln kippen erst bei hartem Aufprall um
+        for (const o of c.colliders) {
+          if (!o.pole || o.r < 0 || Math.hypot(o.x - x, o.z - z) > reach + o.r) continue;
+          const zero = new THREE.Matrix4().makeScale(0, 0, 0), mtx = new THREE.Matrix4(), p = new THREE.Vector3();
+          for (const m of c.meshes) {
+            if (m.userData.pole !== o.pole.kind) continue;
+            const stride = (m.userData.stride as number | undefined) ?? 1;
+            for (let k = 0; k < stride; k++) { const idx = o.pole.i * stride + k; m.getMatrixAt(idx, mtx); p.setFromMatrixPosition(mtx); m.setMatrixAt(idx, zero.clone().setPosition(p)); }
+            m.instanceMatrix.needsUpdate = true;
+          }
+          o.r = -1e3;
+          this.mergedDirty = true;
+          out.push({ x: o.x, z: o.z, h: o.h, color: o.pole.kind === 'lamp' ? 0x6a7077 : 0x2d3238, pole: o.pole.kind });
+        }
+      }
       let pm: THREE.InstancedMesh | undefined;
       for (const o of c.colliders) {
         if (!o.br || o.r < 0 || Math.hypot(o.x - x, o.z - z) > reach + o.r) continue;
