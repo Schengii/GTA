@@ -528,7 +528,7 @@ function decksNearPlayer(px: number, pz: number, r: number) {
   return out;
 }
 const STATION_COLORS = { police: '#2a6bff', hospital: '#ff3b3b', prison: '#9aa0a6', school: '#f2c200', military: '#6b8e3a', airport: '#7fd0ff', fire: '#ff6a1a', ems: '#e8453c' };
-const SHOP_COLORS: Record<ShopKind, string> = { hotel: '#b57edc', jewelry: '#e8c64a', house: '#d9b99a', office: '#6f8fb0', school: '#b5523a', kinder: '#f2c14e', kiosk: '#e07b1a', bank: '#2e9e5b', food: '#ff9d2e', gun: '#ff5a4a', garage: '#3fd0ff', dealer: '#ff6bd5', home: '#3ddc84', hospital: '#ff3b3b', prison: '#9aa0a6', military: '#6b8e3a', airport: '#7fd0ff', realtor: '#e8c64a', tower: '#7fd0ff', hangar: '#7fd0ff', barracks: '#6b8e3a', armory: '#6b8e3a', infirmary: '#6b8e3a' };
+const SHOP_COLORS: Record<ShopKind, string> = { hotel: '#b57edc', jewelry: '#e8c64a', house: '#d9b99a', office: '#6f8fb0', school: '#b5523a', kinder: '#f2c14e', kiosk: '#e07b1a', bank: '#2e9e5b', food: '#ff9d2e', gun: '#ff5a4a', garage: '#3fd0ff', dealer: '#ff6bd5', home: '#3ddc84', hospital: '#ff3b3b', police: '#2a6bff', prison: '#9aa0a6', military: '#6b8e3a', airport: '#7fd0ff', realtor: '#e8c64a', tower: '#7fd0ff', hangar: '#7fd0ff', barracks: '#6b8e3a', armory: '#6b8e3a', infirmary: '#6b8e3a' };
 addEventListener('mousedown', () => (dragging = true));
 addEventListener('mouseup', () => (dragging = false));
 addEventListener('mousemove', (e) => {
@@ -1107,7 +1107,7 @@ let decor: THREE.Group | null = null, decorLevel = -1;
 /** Garagen und das eigene Zuhause nehmen Flüchtige bis vier Sterne auf (Versteck: die Fahndung klingt dort ab). */
 const canHideIn = (kind: ShopKind, prop?: string) => wanted.stars < 5 && (kind === 'garage' || (kind === 'home' && !!prop && home.properties.includes(prop)));
 function enterShop(kind: ShopKind, dx: number, dz: number, prop?: string) {
-  if (wanted.stars > 0 && !canHideIn(kind, prop) && kind !== 'prison' && kind !== 'military' && kind !== 'barracks' && kind !== 'armory' && kind !== 'infirmary') { banner('TÜR VERSCHLOSSEN'); return; } // Gefängnis (Kaution), Kommando und Kaserne (Sperrgebiet, Wachen) bleiben bei Fahndung offen
+  if (wanted.stars > 0 && !canHideIn(kind, prop) && kind !== 'prison' && kind !== 'police' && kind !== 'military' && kind !== 'barracks' && kind !== 'armory' && kind !== 'infirmary') { banner('TÜR VERSCHLOSSEN'); return; } // Gefängnis (Kaution), Kommando und Kaserne (Sperrgebiet, Wachen) bleiben bei Fahndung offen
   let data = interiors.get(kind);
   if (!data) { data = buildInterior(kind); interiors.set(kind, data); }
   if (kind === 'home') { // Einrichtungsstufe der Immobilie als Schmuck im Wohnraum
@@ -1215,6 +1215,9 @@ const bagGeo = new THREE.BoxGeometry(0.5, 0.34, 0.36);
 const bagMats = [new THREE.MeshLambertMaterial({ color: 0x2d6a3f }), new THREE.MeshLambertMaterial({ color: 0xc9a227 })];
 const vanBags: { m: THREE.Mesh; t: number; vx: number; vz: number; y: number; val: number }[] = [];
 let heistVan: Vehicle | null = null, heistFlap: THREE.Group | null = null;
+/** Der Wachmann des Geldtransporters: steht neben dem Wagen, zielt auf den Spieler und schießt, bis das Heck offen ist. */
+let guardHuman: ReturnType<typeof createHuman> | null = null;
+function removeGuard() { if (guardHuman) { scene.remove(guardHuman.group); guardHuman = null; } }
 let vanHeist: ReturnType<typeof createVanHeist> | null = null;
 const vanRear = (v: Vehicle, d = 0) => ({ x: v.x - Math.sin(v.heading) * (v.spec.length / 2 + d), z: v.z - Math.cos(v.heading) * (v.spec.length / 2 + d) });
 const vanNearRear = (v: Vehicle, x: number, z: number) => { const r = vanRear(v, 1.2); return Math.hypot(x - r.x, z - r.z) < 3.2; };
@@ -1235,7 +1238,11 @@ function startVanHeist(van: Vehicle) {
       traffic.release(van); // Wagen steht still
       const y = van.group.position.y, c = Math.cos(van.heading), sn = Math.sin(van.heading);
       ejectedDrivers.spawn(van.x + c * 0.8, van.z - sn * 0.8, y, van.heading); // Fahrer
-      if (!guard) ejectedDrivers.spawn(van.x - c * 0.8, van.z + sn * 0.8, y, van.heading + Math.PI); // Beifahrer; der Wachmann im Geldtransporter bleibt drin und schießt
+      if (guard) { // Wachmann steigt aus, geht in Deckung hinter die offene Beifahrertür und zielt
+        const gh = createHuman(randomLook());
+        gh.group.position.set(van.x - c * 1.9 + sn * 1.3, y, van.z + sn * 1.9 + c * 1.3);
+        gh.setAim(true); scene.add(gh.group); guardHuman = gh;
+      } else ejectedDrivers.spawn(van.x - c * 0.8, van.z + sn * 0.8, y, van.heading + Math.PI); // Beifahrer; der Wachmann im Geldtransporter bleibt drin und schießt
     },
     openDoor: (k) => {
       if (!heistFlap) {
@@ -1249,10 +1256,15 @@ function startVanHeist(van: Vehicle) {
     guardFire: () => {
       const d = Math.hypot(van.x - player.position.x, van.z - player.position.z);
       if (d > 24 || driving || interior || state !== 'playing') return;
-      sfx.shot('pistol'); particles.sparks(van.x + Math.cos(van.heading) * 0.9, 1.4, van.z - Math.sin(van.heading) * 0.9, 4);
+      sfx.shot('pistol'); { const gp = guardHuman?.group.position; particles.sparks(gp ? gp.x : van.x, (gp ? gp.y : 0) + 1.3, gp ? gp.z : van.z, 4); }
       if (Math.random() < 0.55) { stats.damage(12, 0.3); hurtEl.style.opacity = '1'; hurtT = 0.3; sfx.crash(4); }
     },
-    guardFlee: () => { ejectedDrivers.spawn(van.x - Math.cos(van.heading) * 0.8, van.z + Math.sin(van.heading) * 0.8, van.group.position.y, van.heading + Math.PI); banner('DER WACHMANN GIBT AUF'); },
+    guardFlee: () => {
+      const gp = guardHuman?.group.position;
+      removeGuard();
+      ejectedDrivers.spawn(gp ? gp.x : van.x, gp ? gp.z : van.z, van.group.position.y, van.heading + Math.PI);
+      banner('DER WACHMANN GIBT AUF');
+    },
     dropLoot: () => {
       const r = vanRear(van, 0.9);
       for (let i = 0; i < BAGS; i++) {
@@ -1276,9 +1288,14 @@ function startVanHeist(van: Vehicle) {
 }
 function updateVanHeist(dt: number, px: number, pz: number) {
   if (vanHeist && heistVan) {
-    if (!vehicles.includes(heistVan) || heistVan.wrecked || Math.hypot(heistVan.x - px, heistVan.z - pz) > 70) { vanHeist = null; heistVan = null; heistFlap = null; }
+    if (!vehicles.includes(heistVan) || heistVan.wrecked || Math.hypot(heistVan.x - px, heistVan.z - pz) > 70) { vanHeist = null; heistVan = null; heistFlap = null; removeGuard(); }
     else {
       vanHeist.update(dt, !driving && !interior && vanNearRear(heistVan, px, pz));
+      if (guardHuman) { // dreht sich zum Spieler und hält die Waffe im Anschlag
+        const gp = guardHuman.group.position;
+        guardHuman.group.rotation.y = Math.atan2(px - gp.x, pz - gp.z);
+        guardHuman.animate(0, dt);
+      }
       if (vanHeist.phase === 'done') { vanHeist = null; heistVan = null; heistFlap = null; }
     }
   }
@@ -1376,7 +1393,7 @@ function renderShopMenu(msg = '') {
 const robbedShops = new Map<string, number>();
 const ROBBERY_COOLDOWN = 480;
 
-const CLERK_HINT: Partial<Record<ShopKind, string>> = { bank: 'E: Schalter (Konto, Einzahlen, Abheben)', hospital: 'E: Ärztin (Behandlung, Patienten)', kiosk: 'E: Kasse (Tankrechnung, Snacks)', prison: 'E: Wärter (Anwalt, Kaution)', hotel: 'E: Rezeption (Zimmer, Suite)', realtor: 'E: Makler (Immobilien)' };
+const CLERK_HINT: Partial<Record<ShopKind, string>> = { bank: 'E: Schalter (Konto, Einzahlen, Abheben)', hospital: 'E: Ärztin (Behandlung, Patienten)', kiosk: 'E: Kasse (Tankrechnung, Snacks)', police: 'E: Wachtmeister (Verwarngeld, Sich stellen, Weste)', prison: 'E: Wärter (Anwalt, Kaution)', hotel: 'E: Rezeption (Zimmer, Suite)', realtor: 'E: Makler (Immobilien)' };
 
 /** Gefängnis und Bankalarm (gameplay/lockups.ts) */
 const lockupEnv: LockupEnv = {
