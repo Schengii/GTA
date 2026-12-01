@@ -123,7 +123,7 @@ const OFFICER_PUNCH_RANGE = 1.7;
 
 const OFFICER_RANGE = 22;
 /** Schaden eines Polizeischusses am Spieler (Trefferwahrscheinlichkeit ergibt sich aus Zielen und Trefferkörper). */
-export const OFFICER_DAMAGE = 3;
+export const OFFICER_DAMAGE = 10;
 export const OFFICER_HP = 40;
 
 const angleDelta = (a: number, b: number) => Math.atan2(Math.sin(b - a), Math.cos(b - a));

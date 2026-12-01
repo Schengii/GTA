@@ -109,3 +109,18 @@ test('Kanister und Pannenhilfe (Taste K)', async ({ page }) => {
   expect(r.fuel).toBeGreaterThan(10);
   expect(r.paid).toBe(80);
 });
+
+test('Fahndung: schwere Tat bei 3 Sternen kostet Leben, Spieler stirbt nicht in Sekunden', async ({ page }) => {
+  await start(page);
+  const r = await page.evaluate(() => {
+    const g = (window as any).__game;
+    g.wanted.atLeast(15); g.wanted.markLethal();
+    const h0 = g.stats.health;
+    let t = 0, minH = h0;
+    for (let i = 0; i < 1200 && g.stats.health > 0; i++) { g.step(0.05); t += 0.05; minH = Math.min(minH, g.stats.health); }
+    return { h0, minH, t, stars: g.wanted.stars };
+  });
+  console.log('Fahndung:', JSON.stringify(r));
+  expect(r.minH).toBeLessThan(r.h0); // Polizei trifft
+  expect(r.t).toBeGreaterThan(5); // aber kein Tod in wenigen Sekunden
+});
