@@ -112,7 +112,7 @@ scene.add(rain.lines);
 let timeOfDay = 0.4; // Vormittag; ein Tag dauert 10 Minuten
 const DAY_SECONDS = 600;
 
-const hemi = new THREE.HemisphereLight(0xdcecff, 0x5d5a50, 0.9);
+const hemi = new THREE.HemisphereLight(0xdcecff, 0x7d7a6c, 0.9);
 /** Scheinwerfer des gefahrenen Autos (immer in der Szene, nachts hell, damit sich die Lichtanzahl der Shader nie ändert). */
 const headlight = new THREE.SpotLight(0xfff0d0, 0, 70, 0.55, 0.65, 1.2);
 scene.add(headlight, headlight.target);
