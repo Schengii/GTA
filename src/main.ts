@@ -116,6 +116,18 @@ const hemi = new THREE.HemisphereLight(0xdcecff, 0x7d7a6c, 0.9);
 /** Scheinwerfer des gefahrenen Autos (immer in der Szene, nachts hell, damit sich die Lichtanzahl der Shader nie ändert). */
 const headlight = new THREE.SpotLight(0xfff0d0, 0, 70, 0.55, 0.65, 1.2);
 scene.add(headlight, headlight.target);
+/** Sichtbarer Lichtkegel (additiv, zum Ende hin ausgeblendet), nur nachts am gefahrenen Auto. */
+const beamCone = (() => {
+  const len = 26, g = new THREE.ConeGeometry(5.5, len, 18, 1, true);
+  g.translate(0, -len / 2, 0); g.rotateX(-Math.PI / 2); // Spitze im Ursprung, Öffnung nach +z
+  const pos = g.attributes.position, col = new Float32Array(pos.count * 3);
+  for (let i = 0; i < pos.count; i++) { const k = 0.55 * (1 - pos.getZ(i) / len); col[i * 3] = col[i * 3 + 1] = col[i * 3 + 2] = k; }
+  g.setAttribute('color', new THREE.BufferAttribute(col, 3));
+  const m = new THREE.Mesh(g, new THREE.MeshBasicMaterial({ color: 0xfff0d0, vertexColors: true, transparent: true, opacity: 0, blending: THREE.AdditiveBlending, depthWrite: false, side: THREE.DoubleSide, fog: false }));
+  m.visible = false; m.frustumCulled = false;
+  return m;
+})();
+scene.add(beamCone);
 scene.add(hemi);
 const sun = new THREE.DirectionalLight(0xfff1dc, 1.6);
 sun.position.set(40, 60, 20);
@@ -2226,7 +2238,11 @@ function applyAtmosphere() {
     headlight.position.set(driving.x + hs * 1.8, hy + 0.9, driving.z + hc * 1.8);
     headlight.target.position.set(driving.x + hs * 24, hy - 0.2, driving.z + hc * 24);
     headlight.intensity = 90 * a.night;
-  } else headlight.intensity = 0;
+    beamCone.visible = true;
+    beamCone.position.set(driving.x + hs * 2.2, hy + 0.75, driving.z + hc * 2.2);
+    beamCone.rotation.set(0.04, driving.heading, 0, 'YXZ');
+    (beamCone.material as THREE.MeshBasicMaterial).opacity = 0.22 * a.night * (1 + r);
+  } else { headlight.intensity = 0; beamCone.visible = false; }
   wetUniform.value += (r - wetUniform.value) * 0.004; // Nässe folgt dem Regen langsam (Boden trocknet später)
   (stars.material as THREE.PointsMaterial).opacity = Math.max(0, a.night * 1.2 - 0.2);
   clouds.mat.color.copy(a.horizon).lerp(new THREE.Color(0xffffff), 1 - a.night * 0.85);
