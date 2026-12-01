@@ -177,7 +177,7 @@ test('Durchlauf aller neuen Funktionen', async ({ page }) => {
     return { good: !!good };
   });
   await page.evaluate(() => { /* defekten Stand beim Laden prüfen */ });
-  const reloaded = await page.evaluate(async () => { const m = await import('/src/gameplay/save.ts'); const r = m.loadSave(); return { r, backup: localStorage.getItem(m.BACKUP_KEY) }; });
+  const reloaded = await page.evaluate(async () => { const p = '/src/gameplay/save.ts'; const m: any = await import(p); const r = m.loadSave(); return { r, backup: localStorage.getItem(m.BACKUP_KEY) }; });
   ok('Defekter Spielstand wird gesichert', save.good && reloaded.r === null && reloaded.backup === '{"v":1,"money":-5}');
 
   // 10. Speicherleck: Weltdurchquerung
