@@ -97,3 +97,4 @@ Erstellt am 2026-12-01 aus einer reinen Analyse (keine Code-Änderung). **PLAN.m
 
 ## Ergebnis (2026-12-01)
 Alle 24 Maßnahmen erledigt (T1–T4, C1–C3, Q1–Q3, A1–A5, B1–B3, S1, D1–D3, F1–F2), keine blockiert. Gesamttest: `npm run check` grün (534 Tests in 81 Dateien, Build 487 kB Spielcode), `npm run e2e` 27/27 grün (zweimal hintereinander), `npm audit` 0 Lücken. Coverage: Anweisungen 59,6 % (vorher 57,7 %), Zeilen 64,2 % (vorher 62,4 %). Details zu Abweichungen von den ursprünglichen Kriterien stehen unter „Neu gefunden“.
+- CI: Der E2E-Job braucht mit Software-Rendering 12 bis 14 Minuten (27 Szenarien); Zeitlimit deshalb von 15 auf 25 Minuten erhöht. Ein Teil der Laufzeit ließe sich mit mehreren Workern sparen (`workers: 1` ist gesetzt, weil sich die Szenarien den Dev-Server teilen).
