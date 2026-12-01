@@ -95,3 +95,23 @@ describe('Input mit Tastenbelegung', () => {
     expect(seen).toEqual(['Space']);
   });
 });
+
+import { localizeKeys } from './keymap';
+describe('Hinweistexte folgen der Belegung', () => {
+  const b: KeyBindings = { KeyE: 'KeyU', KeyF: 'KeyL' };
+  it('ersetzt Tastenkürzel vor dem Doppelpunkt', () => {
+    expect(localizeKeys('E: Marktstand (Obst und Gemüse)', b)).toBe('U: Marktstand (Obst und Gemüse)');
+    expect(localizeKeys('F: Geldtransporter einsteigen', b)).toBe('L: Geldtransporter einsteigen');
+    expect(localizeKeys('Im Bus · B: aussteigen', b)).toBe('Im Bus · B: aussteigen'); // B ist nicht umgelegt
+    expect(localizeKeys('Taxi (E: annehmen · F: ablehnen)', b)).toBe('Taxi (U: annehmen · L: ablehnen)');
+  });
+  it('lässt Text ohne Kürzel und die Standardbelegung unverändert', () => {
+    expect(localizeKeys('Händler: Hände hoch …', b)).toBe('Händler: Hände hoch …'); // „r:“ ist kein Großbuchstabe allein
+    expect(localizeKeys('E: Geldautomat', {})).toBe('E: Geldautomat');
+    expect(localizeKeys('Stufe 2/3 · E: kaufen $50', b)).toBe('Stufe 2/3 · U: kaufen $50');
+  });
+  it('ändert nur Kürzel, keine Wörter mit Großbuchstaben am Anfang', () => {
+    expect(localizeKeys('Esc: zurück', b)).toBe('Esc: zurück');
+    expect(localizeKeys('A:', b)).toBe('A:'); // A ist änderbar, aber nicht umgelegt: bleibt A
+  });
+});

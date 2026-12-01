@@ -30,4 +30,4 @@ Umsetzung von `PLAN.md` (Analyse und Maßnahmenplan vom selben Tag). Alle 24 Ma�
 ### Bekannt
 - Beutesäcke beim Transporter-Überfall können an einem Hindernis landen und dann unerreichbar sein; am Heck sitzt die Kamera in der Karosserie.
 - Einzelne E2E-Szenarien und `wildlife.test.ts` sind zufallsabhängig (Flakes), siehe `PLAN.md`, „Neu gefunden“.
-- Hinweistexte im Spiel nennen weiter die Standardtasten, auch bei geänderter Belegung.
+- Die Hilfe (`H`) und das Startmenü nennen weiter die Standardtasten; Hinweise im Spiel (`E: …`) folgen der Belegung.

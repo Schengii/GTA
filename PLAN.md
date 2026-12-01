@@ -102,7 +102,8 @@ Alle 24 Maßnahmen erledigt (T1–T4, C1–C3, Q1–Q3, A1–A5, B1–B3, S1, D1
 ## Folgearbeiten (nächste Schritte nach der Umsetzung)
 - [x] N1 | `wildlife.test.ts` mit festem Zufallsstartwert | Fertig wenn: 10 Läufe grün, Test prüft das Tier wirklich (kein stilles Überspringen)
 - [x] N2 | Beutesack nicht in Hindernissen, Kamera am Transporter-Heck | Fertig wenn: Test belegt, dass Säcke nie in Kollidern liegen; Kamera bleibt außerhalb der Karosserie
-- [ ] N3 | Hinweistexte im Spiel folgen der Tastenbelegung | Fertig wenn: Test belegt, dass „E:“ usw. im Hinweis die geänderte Taste zeigt
+- [x] N3 | Hinweistexte im Spiel folgen der Tastenbelegung | Fertig wenn: Test belegt, dass „E:“ usw. im Hinweis die geänderte Taste zeigt
 - [ ] N4 | E2E mit festem Zufallsstartwert, schnellere CI | Fertig wenn: 5 Vollläufe ohne Flake, CI-E2E unter 8 Minuten
 - [ ] N5 | Feuerwehr-Routing verbessern (Sprung nur Notfall) | Fertig wenn: Median unter 20 s und höchstens 3 % der Läufe mit Sprung
 - N2 behoben: Beutesäcke werden wie die Figur aus Gebäuden, Masten und Bäumen geschoben (`pushOut` in `holdupWiring.ts`); die Kamera wird aus Fahrzeug-Quadern gezogen (`render/cameraClip.ts`). Ursache des Flakes war ein Sack neben einem Mast, den die Figur nicht erreichen konnte.
+- N3 umgesetzt: `localizeKeys` (ui/keymap.ts) ersetzt Kürzel wie „E:“ in allen Hinweisen (`#hint`) durch die belegte Taste; Hilfe und Startmenü nennen weiter Standardtasten (Fußnote in der Hilfe).

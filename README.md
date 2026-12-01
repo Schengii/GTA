@@ -45,7 +45,7 @@ npm run dev
 | Umschalt+N | neues Spiel | Entwicklung |
 <!-- KEYS:END -->
 
-Buchstabentasten lassen sich im Pausenmenü unter Einstellungen > Tastenbelegung ändern (gespeichert im Browser). Hinweise im Spiel nennen weiter die Standardtasten.
+Buchstabentasten lassen sich im Pausenmenü unter Einstellungen > Tastenbelegung ändern (gespeichert im Browser). Hinweise im Spiel (z. B. „E: Läden“) zeigen die belegte Taste, die Hilfe die Standardtasten.
 
 ## Entwicklung
 ```

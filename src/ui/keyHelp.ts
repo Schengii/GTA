@@ -58,7 +58,7 @@ export function helpHtml(table: readonly KeyHelp[] = KEY_HELP): string {
   return GROUPS.map((g) => ({ g, items: table.filter((k) => k.group === g && k.inGameHelp) }))
     .filter((x) => x.items.length > 0)
     .map((x) => `<b>${x.g}:</b> ${x.items.map((k) => k.text ?? `${k.keys} ${k.action}`).join(', ')}`)
-    .join('<br>');
+    .join('<br>') + '<br><i>Standardtasten; Buchstaben änderbar unter Pause › Einstellungen › Tastenbelegung</i>';
 }
 
 /** Abschnitt „Steuerung“ im README: eine Tabelle je Tastenliste, einschließlich der Entwicklungstasten. */

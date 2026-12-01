@@ -68,3 +68,26 @@ test('B3: Standard wiederherstellen stellt P als Handy-Taste zurück', async ({ 
   await page.keyboard.press('KeyP');
   expect(await phoneOpen(page)).toBe(true);
 });
+
+test('N3: Hinweise im Spiel nennen die belegte Taste statt der Standardtaste', async ({ page }) => {
+  await page.goto('/');
+  await page.waitForFunction(() => !!(window as any).__game);
+  await page.evaluate(() => { localStorage.setItem('gta-keys-v1', '{"KeyE":"KeyU"}'); });
+  await page.reload();
+  await page.waitForFunction(() => !!(window as any).__game);
+  await page.evaluate(() => { const g = (window as any).__game; g.ui.start(); g.ui.setTestMode(true); g.step(0.05); });
+  // Marktstand suchen und davor stellen
+  const hint = await page.evaluate(() => {
+    const g = (window as any).__game;
+    let st: any = null;
+    for (let x = -700; x <= 700 && !st; x += 140) for (let z = -700; z <= 700 && !st; z += 140) { g.tp(x, z, 0); for (let i = 0; i < 2; i++) g.step(0.05); const a = g.city.stallsNear(x, z, 160); if (a.length) st = a[0]; }
+    g.tp(st.x, st.z - 2.0, 0);
+    for (let i = 0; i < 12; i++) g.step(0.05);
+    return document.getElementById('hint')!.textContent;
+  });
+  expect(hint).toContain('U: Marktstand');
+  expect(hint).not.toContain('E: Marktstand');
+  // und die Hilfe verweist auf die Belegung
+  await page.keyboard.press('KeyH');
+  expect(await page.locator('#help').textContent()).toContain('Tastenbelegung');
+});

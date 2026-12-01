@@ -24,7 +24,7 @@ if (readme.includes(README_KEYS_START)) {
   const h = readme.indexOf('## Steuerung\n');
   if (h < 0) throw new Error('Abschnitt Steuerung im README nicht gefunden');
   const start = h + '## Steuerung\n'.length, end = readme.indexOf('\n## ', start);
-  readme = readme.slice(0, start) + block + '\n\nBuchstabentasten lassen sich im Pausenmenü unter Einstellungen > Tastenbelegung ändern (gespeichert im Browser). Hinweise im Spiel nennen weiter die Standardtasten.\n' + readme.slice(end);
+  readme = readme.slice(0, start) + block + '\n\nBuchstabentasten lassen sich im Pausenmenü unter Einstellungen > Tastenbelegung ändern (gespeichert im Browser). Hinweise im Spiel (z. B. „E: Läden“) zeigen die belegte Taste, die Hilfe die Standardtasten.\n' + readme.slice(end);
 }
 write('README.md', readme);
 console.log('Tastenliste aktualisiert: index.html, README.md');

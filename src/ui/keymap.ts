@@ -67,3 +67,15 @@ export function translate(b: KeyBindings, physical: string): string | null {
 }
 
 export const bindingRows = (b: KeyBindings) => REBINDABLE.map((r) => ({ code: r.code, label: r.label, key: keyLabel(physicalOf(b, r.code)), changed: r.code in b }));
+
+/**
+ * Hinweistexte im Spiel nennen Tasten in der Form „E: Läden“ (ein Großbuchstabe vor einem Doppelpunkt). Ersetzt solche Kürzel durch die
+ * aktuell belegte Taste; unbekannte oder nicht änderbare Buchstaben bleiben unverändert.
+ */
+export function localizeKeys(text: string, b: KeyBindings): string {
+  if (Object.keys(b).length === 0) return text;
+  return text.replace(/(^|[\s(·])([A-Z]):/g, (m, pre: string, letter: string) => {
+    const code = `Key${letter}`;
+    return LOGICAL.has(code) ? `${pre}${keyLabel(physicalOf(b, code))}:` : m;
+  });
+}

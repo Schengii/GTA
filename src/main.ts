@@ -45,7 +45,7 @@ import { Input, type InputTarget } from './ui/input';
 import { installDebugApi } from './debugApi';
 import { pullCameraOut, type ClipBox } from './render/cameraClip';
 import { esc } from './ui/html';
-import { KEYMAP_KEY, REBINDABLE, bindingRows, keyLabel, parseBindings, rebind, translate, type KeyBindings } from './ui/keymap';
+import { KEYMAP_KEY, REBINDABLE, bindingRows, keyLabel, localizeKeys, parseBindings, rebind, translate, type KeyBindings } from './ui/keymap';
 import { prefersReducedMotion, shakeFactor } from './ui/motion';
 import { saveToState, snapshotToSave } from './gameplay/saveState';
 import { OUTFITS, PROPERTIES, accrueRent, buyProperty, syncVisuals, upgradeLevel, emptyHome, propertyPos } from './gameplay/home';
@@ -501,6 +501,11 @@ function applyBindings() {
   try { localStorage.setItem(KEYMAP_KEY, JSON.stringify(bindings)); } catch { /* Speicher gesperrt */ }
 }
 applyBindings();
+// Hinweistexte („E: Läden“) zeigen die belegte Taste: jede Zuweisung an #hint läuft durch localizeKeys
+{
+  const proto = Object.getOwnPropertyDescriptor(Node.prototype, 'textContent')!;
+  Object.defineProperty(hintEl, 'textContent', { configurable: true, get() { return proto.get!.call(this); }, set(v: string) { proto.set!.call(this, localizeKeys(String(v), bindings)); } });
+}
 input.onKeyDown((e) => {
   if (e.code === 'Space') e.preventDefault();
   if (e.code === 'KeyH' && !e.repeat && state === 'playing' && !interior) helpEl.classList.toggle('on'); // H: Steuerungshilfe
