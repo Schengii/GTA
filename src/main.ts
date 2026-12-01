@@ -42,6 +42,7 @@ import { PlayerStats } from './gameplay/health';
 import { Wanted } from './gameplay/wanted';
 import { clearSave, loadSave, writeSave } from './gameplay/save';
 import { Input, type InputTarget } from './ui/input';
+import { installDebugApi } from './debugApi';
 import { saveToState, snapshotToSave } from './gameplay/saveState';
 import { OUTFITS, PROPERTIES, accrueRent, buyProperty, syncVisuals, upgradeLevel, emptyHome, propertyPos } from './gameplay/home';
 import { Pickups, emptyProgress, rollDrop, type Drop } from './gameplay/progress';
@@ -2623,9 +2624,79 @@ input.onKeyDown((e) => {
   if (e.code === 'KeyN' && e.shiftKey) { clearSave(); removeEventListener('beforeunload', saveGame); location.reload(); }
 });
 
-if (import.meta.env.DEV) {
-  (window as unknown as Record<string, unknown>).__game = { progress, pickups, onKill, ui: { start: () => { saveEnabled = true; markTutorialSeen(localStorage); setState('start'); }, state: () => state, setState, setTestMode: (v: boolean) => { testMode = v; }, menus, bigMap }, loadout, grenades, combo, explodeGrenade, explode, contactHuman, CONTACT_LOOKS, VehicleCls: Vehicle, SPECS: VEHICLE_SPECS, bullets, hitDebug, melee, fireWeapon, throwGrenade, traceBullet, owned, taxiJob, side, phone, phoneEnv, dispatch, ejectedDrivers, debris, soldCars, jailTest: { start: startJail, state: () => jailer.state }, shop: { enter: enterShop, leave: leaveShop, state: () => ({ interior: !!interior, menu: shopMenu }) }, story, storyVehicles, info: () => ({ calls: renderer.info.render.calls, tris: renderer.info.render.triangles, geos: renderer.info.memory.geometries, tex: renderer.info.memory.textures }), particles, sfx, saveGame, radio, weather, missions, setTime: (t: number) => { timeOfDay = t; }, busPassengers, trains, trainPassengers, tp: (x: number, z: number, heading = 0, y?: number, pit?: number) => { cancelCine(); if (pit !== undefined) pitch = pit; if (interior) leaveShop(); driving = null; riding = null; player.visible = true; player.rotation.y = heading; yaw = heading + Math.PI; player.position.set(x, y ?? groundHeight(x, z) + 0.1, z); vy = 0; city.update(x, z, 20); }, stats, wanted, police, rescue, medics, get player() { return player; }, vehicles, traffic, wildlife, countryTraffic, parkedCars, pedestrians, city, scene, renderer, camera, airTraffic, bridgeWalkers, aircraft, getFlying: () => flying, step: update, getDriving: () => driving, heist: () => ({ van: vans.heist?.phase ?? null, shop: shopHoldup.phase, bags: vans.bagCount, robbed: vans.van ? vans.robbed.has(vans.van) : null }), robbedVans: vans.robbed, BANKVAN_SPEC, JEWELVAN_SPEC, repairCrew };
-}
+if (import.meta.env.DEV) installDebugApi({
+  progress,
+  pickups,
+  onKill,
+  ui: { start: () => { saveEnabled = true; markTutorialSeen(localStorage); setState('start'); }, state: () => state, setState, setTestMode: (v: boolean) => { testMode = v; }, menus, bigMap },
+  loadout,
+  grenades,
+  combo,
+  explodeGrenade,
+  explode,
+  contactHuman,
+  CONTACT_LOOKS,
+  VehicleCls: Vehicle,
+  SPECS: VEHICLE_SPECS,
+  bullets,
+  hitDebug,
+  melee,
+  fireWeapon,
+  throwGrenade,
+  traceBullet,
+  owned,
+  taxiJob,
+  side,
+  phone,
+  phoneEnv,
+  dispatch,
+  ejectedDrivers,
+  debris,
+  soldCars,
+  jailTest: { start: startJail, state: () => jailer.state },
+  shop: { enter: enterShop, leave: leaveShop, state: () => ({ interior: !!interior, menu: shopMenu }) },
+  story,
+  storyVehicles,
+  info: () => ({ calls: renderer.info.render.calls, tris: renderer.info.render.triangles, geos: renderer.info.memory.geometries, tex: renderer.info.memory.textures }),
+  particles,
+  sfx,
+  saveGame,
+  radio,
+  weather,
+  missions,
+  setTime: (t: number) => { timeOfDay = t; },
+  busPassengers,
+  trains,
+  trainPassengers,
+  tp: (x: number, z: number, heading = 0, y?: number, pit?: number) => { cancelCine(); if (pit !== undefined) pitch = pit; if (interior) leaveShop(); driving = null; riding = null; player.visible = true; player.rotation.y = heading; yaw = heading + Math.PI; player.position.set(x, y ?? groundHeight(x, z) + 0.1, z); vy = 0; city.update(x, z, 20); },
+  stats,
+  wanted,
+  police,
+  rescue,
+  medics,
+  get player() { return player; },
+  vehicles,
+  traffic,
+  wildlife,
+  countryTraffic,
+  parkedCars,
+  pedestrians,
+  city,
+  scene,
+  renderer,
+  camera,
+  airTraffic,
+  bridgeWalkers,
+  aircraft,
+  getFlying: () => flying,
+  step: update,
+  getDriving: () => driving,
+  heist: () => ({ van: vans.heist?.phase ?? null, shop: shopHoldup.phase, bags: vans.bagCount, robbed: vans.van ? vans.robbed.has(vans.van) : null }),
+  robbedVans: vans.robbed,
+  BANKVAN_SPEC,
+  JEWELVAN_SPEC,
+  repairCrew,
+});
 
 // Leistungsanzeige (F3): FPS, Drawcalls, Dreiecke
 const perfEl = document.getElementById('perf')!;
