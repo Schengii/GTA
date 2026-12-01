@@ -4,10 +4,10 @@ import { isCityChunk } from './terrain';
 import { BLOCK, CELL, CHUNK_SIZE, ROAD } from './dims';
 
 /**
- * Überführungen in der Stadt: Eine Hauptstraße steigt auf rund 100 m an, läuft auf einer Brücke über eine Nebenstraße und senkt sich wieder.
+ * Überführungen in der Stadt: Eine Hauptstraße steigt auf rund 40 m an, läuft auf einer Brücke über eine Nebenstraße und senkt sich wieder.
  * Die Lage ist rein aus den Koordinaten bestimmt (kein Zufallsstrom), die Höhe liefert `overpassHeight` für groundHeight().
  */
-export const OP = { flat: 15, ramp: 34, h: 3.6, half: 7.5 };
+export const OP = { flat: 13, ramp: 38, h: 4.6, half: 7.5 };
 export const OP_REACH = OP.flat + OP.ramp;
 const ROAD0 = BLOCK + ROAD / 2;
 
@@ -19,8 +19,8 @@ export function overpassAxis(i: number, j: number): OverpassAxis | null {
   if (j >= 2 && j <= 6) return null; // Bahnstrecke und Autobahn-Anschluss
   const cx = ROAD0 + i * CELL, cz = ROAD0 + j * CELL, R = OP_REACH + 8;
   for (const [dx, dz] of [[0, 0], [R, R], [-R, R], [R, -R], [-R, -R]]) if (!isCityChunk(Math.floor((cx + dx) / CHUNK_SIZE), Math.floor((cz + dz) / CHUNK_SIZE))) return null;
-  if (isMainLine(i) && !isMainLine(j) && hashCoords(i, j, 1301) % 100 < 9) return 'z';
-  if (isMainLine(j) && !isMainLine(i) && hashCoords(i, j, 1302) % 100 < 9) return 'x';
+  if (isMainLine(i) && !isMainLine(j) && hashCoords(i, j, 1301) % 100 < 13) return 'z';
+  if (isMainLine(j) && !isMainLine(i) && hashCoords(i, j, 1302) % 100 < 13) return 'x';
   return null;
 }
 
