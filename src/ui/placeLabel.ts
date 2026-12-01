@@ -8,7 +8,8 @@ export function createPlaceLabel(el: HTMLElement) {
   let key = '', hideAt = 0;
   return function update(x: number, z: number, inInterior: boolean) {
     const biome = biomeAt(x, z), wild = biome !== 'city';
-    const street = wild ? (highwayDist(x, z) < 12 ? 'Autobahn A1' : roadDistance(x, z) < 8 ? 'Landstraße' : WILD_NAME[biome]) : streetAt(x, z);
+    const onRoad = biome !== 'sea'; // im Meer gibt es keine Straße
+    const street = wild ? (onRoad && highwayDist(x, z) < 12 ? 'Autobahn A1' : onRoad && roadDistance(x, z) < 8 ? 'Landstraße' : WILD_NAME[biome]) : streetAt(x, z);
     const district = wild ? WILD_NAME[biome] : districtAt(x, z), k = `${street}|${district}`;
     if (inInterior) { el.style.opacity = '0'; key = ''; hideAt = 0; }
     else if (k !== key) {
