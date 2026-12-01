@@ -18,7 +18,7 @@ export const DISPATCH_INFO: Record<DispatchKind, { name: string; fee: number; se
 };
 
 type Phase = 'drive' | 'serve' | 'leave';
-interface Call { kind: DispatchKind; r: Responder; phase: Phase; t: number; /** Sekunden, die der Spieler tatsächlich beim Wagen war */ served: number; warned: boolean; /** Sekunden ohne Fortschritt auf der Anfahrt */ stuck: number; /** wie oft schon näher an den Spieler gesetzt, und Fahrzeit seit dem letzten Mal */ relocations: number; sinceMove: number; /** Sekunden, die der Wagen dicht (NEAR_STOP_DIST) am Spieler steht */ nearStop: number }
+interface Call { kind: DispatchKind; r: Responder; phase: Phase; t: number; /** Sekunden, die der Spieler tatsächlich beim Wagen war */ served: number; warned: boolean; /** Sekunden ohne Fortschritt auf der Anfahrt */ stuck: number; /** wie oft schon näher an den Spieler gesetzt, und Fahrzeit seit dem letzten Mal */ relocations: number; sinceMove: number; /** Sekunden, die der Wagen dicht (NEAR_STOP_DIST) am Spieler steht */ nearStop: number; /** bisher kleinste Entfernung zum Spieler und Sekunden ohne Verbesserung um 8 m */ bestD: number; noGain: number }
 
 const specOf = (kind: DispatchKind) => kind === 'ambulance' ? VEHICLE_SPECS.ambulance : kind === 'fire' ? VEHICLE_SPECS.firetruck : POLICE_SPEC;
 
@@ -29,8 +29,10 @@ export const SERVE_WAIT = 45;
 /** Mindest-Lebenspunkte eines Einsatzwagens im Dienst (von 100). */
 export const MIN_HP = 45;
 /** Notbremse der Anfahrt: nach so vielen Sekunden Stillstand oder Fahrzeit (und mehr als RELOCATE_DIST Entfernung) wird der Wagen näher gesetzt, höchstens MAX_RELOCATIONS mal. */
-export const STUCK_LIMIT = 10, DRIVE_LIMIT = 45, RELOCATE_DIST = 45, MAX_RELOCATIONS = 3;
+export const STUCK_LIMIT = 10, DRIVE_LIMIT = 45, RELOCATE_DIST = 38, MAX_RELOCATIONS = 5;
 /** Steht der Wagen so dicht und kommt nicht näher (Spieler abseits der Straße), gilt er nach NEAR_STOP_TIME Sekunden als angekommen. */
+/** Kommt der Wagen so lange nicht näher (Umweg im Kreis), wird er ebenfalls näher gesetzt. */
+export const NO_GAIN_LIMIT = 20;
 export const NEAR_STOP_DIST = 35, NEAR_STOP_TIME = 3;
 /** Längste Anfahrt in Sekunden, danach gilt der Wagen als angekommen. */
 export const ARRIVE_TIMEOUT = 90;
@@ -65,7 +67,7 @@ export class DispatchService {
     if (this.busy(kind) || !dispatchableAt(px, pz)) return false;
     const r = spawnOnRoad(this.scene, this.vehicles, specOf(kind), px, pz, px, pz, kind === 'ambulance' ? EMS_LOTS : kind === 'fire' ? FIRE_LOTS : undefined);
     if (!r) return false;
-    this.calls.push({ kind, r, phase: 'drive', t: 0, served: 0, warned: false, stuck: 0, relocations: 0, sinceMove: 0, nearStop: 0 });
+    this.calls.push({ kind, r, phase: 'drive', t: 0, served: 0, warned: false, stuck: 0, relocations: 0, sinceMove: 0, nearStop: 0, bestD: Infinity, noGain: 0 });
     return true;
   }
 
@@ -80,8 +82,8 @@ export class DispatchService {
 
   /** Notbremse: Der Wagen hängt fest oder braucht zu lange; ein frischer Wagen steht 45 bis 65 m vom Spieler auf einer freien Straße. */
   private relocate(c: Call, px: number, pz: number) {
-    c.relocations++; c.stuck = 0; c.sinceMove = 0;
-    const r = spawnOnRoad(this.scene, this.vehicles, specOf(c.kind), px, pz, px, pz, undefined, [45, 65]);
+    c.relocations++; c.stuck = 0; c.sinceMove = 0; c.bestD = Infinity; c.noGain = 0;
+    const r = spawnOnRoad(this.scene, this.vehicles, specOf(c.kind), px, pz, px, pz, undefined, c.relocations >= 2 ? [28, 40] : [45, 65]);
     if (!r) return;
     this.remove(c);
     c.r = r;
@@ -113,7 +115,8 @@ export class DispatchService {
         if (v.speed < 0.5) c.stuck += dt;
         c.sinceMove += dt;
         const d = driveRoute(v, c.r, px, pz, 8, dt, world);
-        if (c.relocations < MAX_RELOCATIONS && d > RELOCATE_DIST && (c.stuck > STUCK_LIMIT || c.sinceMove > DRIVE_LIMIT)) this.relocate(c, px, pz);
+        if (d < c.bestD - 8) { c.bestD = d; c.noGain = 0; } else c.noGain += dt;
+        if (c.relocations < MAX_RELOCATIONS && d > RELOCATE_DIST && (c.stuck > STUCK_LIMIT || c.sinceMove > DRIVE_LIMIT || c.noGain > NO_GAIN_LIMIT)) this.relocate(c, px, pz);
         c.nearStop = d < NEAR_STOP_DIST && v.speed < 0.6 ? c.nearStop + dt : 0;
         if ((d < 11 && v.speed < 1.5) || c.nearStop >= NEAR_STOP_TIME || c.t > ARRIVE_TIMEOUT) { c.phase = 'serve'; c.t = 0; this.hooks.arrived(c.kind); }
       } else if (c.phase === 'serve') {
