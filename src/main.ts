@@ -56,6 +56,8 @@ import { PRIVATE_KINDS, SERVICE_KINDS, SHOPS, buy, type DealerVehicle, type Shop
 import { freeParkingSpot } from './world/parking';
 import { homeDecor } from './world/interior';
 import { INTERIOR_Y, ROOM, CLERK_Z, DOOR_Z, buildInterior, clampToRoom, pushOutOfBoxes, type Interior } from './world/interior';
+import { hideSpot, type HideSpot } from './gameplay/hiding';
+import { overpassHeight } from './world/overpass';
 import { TaxiPassenger } from './gameplay/taxiPassenger';
 import { runStoryCommands, type StoryExecEnv } from './gameplay/storyExec';
 import { SIDE_CHAPTERS, StoryRunner, cellPos, type Cmd, type Line } from './gameplay/story';
@@ -502,6 +504,8 @@ let mapReturn: GameState = 'playing';
 let deathInfo: { text: string; penalty: number } | null = null;
 const BUS_COLOR = '#7fd0ff';
 /** Parkhäuser um den Spieler (Chunk-Daten). */
+/** Wo der Spieler gerade verborgen ist (für die Meldung beim Betreten eines Verstecks). */
+let hideSpotNow: HideSpot | null = null;
 function decksNearPlayer(px: number, pz: number, r: number) {
   const out: { cx: number; cz: number }[] = [];
   const kx0 = Math.floor((px - r) / CHUNK_SIZE), kx1 = Math.floor((px + r) / CHUNK_SIZE), kz0 = Math.floor((pz - r) / CHUNK_SIZE), kz1 = Math.floor((pz + r) / CHUNK_SIZE);
@@ -2130,8 +2134,10 @@ function updateGameplay(dt: number) {
   police.playerCar = driving;
   police.lethal = wanted.lethal;
   { // Versteckt: im Tunnel, im Parkhaus oder im Gebäude sieht der Hubschrauber den Spieler nicht
-    const tf = tunnelFloorAt(driving ? driving.x : px, driving ? driving.z : pz);
-    police.playerHidden = !!interior || (tf !== null && Math.abs(player.position.y - tf) < 6) || deckNear(driving ? driving.x : px, driving ? driving.z : pz);
+    const spot = hideSpot({ x: driving ? driving.x : px, z: driving ? driving.z : pz, y: player.position.y, inInterior: !!interior, tunnelFloor: tunnelFloorAt, deck: deckNear, overpass: overpassHeight });
+    police.playerHidden = spot !== null;
+    if (spot !== hideSpotNow && spot && wanted.stars > 0) banner(`VERSTECKT: ${spot.toUpperCase()}`);
+    hideSpotNow = spot;
   }
   police.update(dt, wanted.stars, driving ? driving.x : px, driving ? driving.z : pz, driving ? driving.speed : 0, city, driving && driving.speed > 6 ? { x: driving.vx, z: driving.vz } : undefined);
   // Fahndung: gesehen wird man nur mit freier Sichtlinie (Häuser verdecken), der Hubschrauber sieht von oben
