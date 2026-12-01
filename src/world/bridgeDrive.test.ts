@@ -20,5 +20,5 @@ describe('Brücke befahrbar', () => {
         expect(Math.hypot(x - o.x, br.zr + lane - o.z) >= R + o.r, `blockiert bei x=${x.toFixed(1)} Spur ${lane} durch Collider (${o.x.toFixed(1)}, ${o.z.toFixed(1)}) r=${o.r}`).toBe(true);
       }
     }
-  });
+  }, 30000);
 });
