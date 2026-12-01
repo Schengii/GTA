@@ -732,7 +732,7 @@ function placeAnimDoor(tx: number, tz: number) {
   animDoor.rotation.y = Math.atan2(sh.nx, sh.nz);
   animDoor.visible = true;
 }
-interface Cine { kind: 'car' | 'exit' | 'door' | 'fade' | 'bust'; veh?: Vehicle; t: number; dur: number; sx: number; sz: number; tx: number; tz: number; face: number; done: () => void; faded: boolean }
+interface Cine { kind: 'car' | 'exit' | 'door' | 'fade' | 'bust' | 'fall' | 'wake'; veh?: Vehicle; t: number; dur: number; sx: number; sz: number; tx: number; tz: number; face: number; done: () => void; faded: boolean }
 let cine: Cine | null = null;
 /** Türen, die nach dem Ein- oder Aussteigen noch zufallen. */
 const closingDoors: { v: Vehicle; k: number }[] = [];
@@ -740,7 +740,7 @@ function startCine(o: { kind: Cine['kind']; tx?: number; tz?: number; face?: num
   if (cine) return;
   const sx = o.from?.x ?? player.position.x, sz = o.from?.z ?? player.position.z, tx = o.tx ?? sx, tz = o.tz ?? sz;
   const dist = Math.hypot(tx - sx, tz - sz);
-  cine = { kind: o.kind, t: 0, dur: o.kind === 'fade' ? 0.45 : o.kind === 'bust' ? 1.9 : Math.max(0.35, Math.min(0.8, dist / 4.5 + 0.2)), sx, sz, tx, tz, face: o.face ?? player.rotation.y, done: o.done, faded: false, veh: o.veh };
+  cine = { kind: o.kind, t: 0, dur: o.kind === 'fade' ? 0.45 : o.kind === 'bust' ? 1.9 : o.kind === 'fall' ? 1.15 : o.kind === 'wake' ? 1.8 : Math.max(0.35, Math.min(0.8, dist / 4.5 + 0.2)), sx, sz, tx, tz, face: o.face ?? player.rotation.y, done: o.done, faded: false, veh: o.veh };
   dragging = false;
   keys.clear();
   if (o.kind === 'door' || o.kind === 'exit') sfx.door(true); else if (o.kind === 'fade') sfx.door(false);
@@ -749,7 +749,7 @@ function startCine(o: { kind: Cine['kind']; tx?: number; tz?: number; face?: num
 }
 function updateCine(dt: number) {
   const c = cine!;
-  if (stats.health <= 0) { cine = null; fadeEl.style.opacity = '0'; return; }
+  if (stats.health <= 0 && c.kind !== 'fall') { cine = null; fadeEl.style.opacity = '0'; return; }
   c.t += dt;
   hintEl.textContent = '';
   const k = Math.min(1, c.t / c.dur), e = k * k * (3 - 2 * k);
@@ -765,9 +765,14 @@ function updateCine(dt: number) {
       playerHuman.crouch(k > 0.6 ? (k - 0.6) / 0.4 * 0.7 : 0);
       c.veh?.setDoor(ss(0.2, 0.55, k));
     } else if (c.kind === 'bust') { // Festnahme: Hände hoch (Waffenarm), in die Knie, Beamte stehen rundum
-      playerHuman.setAim(k > 0.15);
-      playerHuman.crouch(ss(0.1, 0.6, k) * 0.85);
+      playerHuman.handsUp(ss(0, 0.25, k)); // Hände hoch, dann auf die Knie
+      playerHuman.crouch(ss(0.35, 0.8, k) * 0.85);
       bustBlinkEl.style.opacity = String(0.25 + 0.25 * Math.sin(c.t * 14));
+    } else if (c.kind === 'fall') { // Tod: bricht zusammen, bleibt liegen
+      playerHuman.fall(ss(0, 0.8, k));
+    } else if (c.kind === 'wake') { // Aufwachen nach dem Krankenhaus: liegt, richtet sich auf
+      playerHuman.fall(1 - ss(0.25, 0.95, k));
+      fadeEl.style.opacity = String(Math.max(0, 1 - k * 2.2));
     } else if (c.kind === 'exit') { // Tür auf, aufstehen, Tür zu
       playerHuman.crouch(0.7 * (1 - ss(0, 0.35, k)));
       c.veh?.setDoor(k < 0.5 ? ss(0, 0.25, k) : 1 - ss(0.65, 0.95, k));
@@ -779,7 +784,8 @@ function updateCine(dt: number) {
   if (c.t >= c.dur) {
     cine = null;
     animDoor.visible = false;
-    if (c.kind === 'bust') { bustBlinkEl.style.opacity = '0'; playerHuman.setAim(false); }
+    if (c.kind === 'bust') { bustBlinkEl.style.opacity = '0'; playerHuman.handsUp(0); }
+    if (c.kind === 'wake') { playerHuman.fall(0); fadeEl.style.opacity = '0'; }
     c.done();
     if (c.veh) { if (c.kind === 'car') closingDoors.push({ v: c.veh, k: 1 }); else c.veh.setDoor(0); }
     playerHuman.crouch(0);
@@ -790,7 +796,8 @@ function updateCine(dt: number) {
 /** Zwischenanimation abbrechen (Teleport, Tod, Menüwechsel): Überblendung und Türen zurücksetzen. */
 function cancelCine() {
   animDoor.visible = false;
-  bustBlinkEl.style.opacity = '0'; playerHuman.setAim(false);
+  bustBlinkEl.style.opacity = '0'; playerHuman.handsUp(0);
+  if (cine?.kind === 'wake') playerHuman.fall(0);
   if (cine?.veh) cine.veh.setDoor(0);
   cine = null;
   fadeEl.style.opacity = '0';
@@ -1308,6 +1315,7 @@ function interiorHints() {
     const loot = robberyLoot(interior.kind, Math.random());
     stats.earn(loot); progress.holdups++; gainXp(XP.holdup);
     robbedShops.set(key, progress.playSeconds);
+    interior.data.clerk?.handsUp(1); interior.data.clerk?.animate(0, 0); // Verkäufer hebt die Hände
     wanted.crime(interior.kind === 'bank' ? 11 : 8.5); // Alarm: sofort zwei Sterne, bei der Bank mehr
     if (interior.kind === 'bank') { wanted.atLeast(15); bankAlarm.start(); banner('ALARM · TÜREN ZU · WACHMANN SCHIESST'); }
     police.report(interior.cx, interior.cz); // Streifenwagen rückt zum Laden aus
@@ -1507,6 +1515,7 @@ function respawnPlayer(text: string, penalty: number) {
   vy = 0;
   banner(`${text}  -$${loss}`);
   if (text === 'FESTGENOMMEN' && !testMode) startJail(starsBefore);
+  else if (!testMode) { playerHuman.fall(1); startCine({ kind: 'wake', done: () => {} }); } // wacht vor der Tür auf
 }
 
 // ---------------------------------------------------------------- Kampf und Trefferkörper
@@ -1777,6 +1786,7 @@ function updateHeld() {
   let want: HeldId | null = null;
   if (!driving && !interior) want = meleeT > 0 && loadout.bat ? 'bat' : loadout.current;
   if (want !== heldKey) { heldKey = want; playerHuman.hold(want ? heldModel(want) : null); }
+  playerHuman.reload(!driving && !interior && loadout.reloading ? 1 - loadout.reloadT / WEAPONS[loadout.current].reload : 0);
   playerHuman.setAim(!driving && !interior && keys.has('KeyG') && loadout.current !== 'grenade');
 }
 
@@ -2445,8 +2455,14 @@ function beginPlay() {
 }
 
 let bailOffer: number | null = null;
+let deathFallDone = false;
 function triggerDeath(text: string, penalty: number) {
   if (state !== 'playing') return;
+  if (cine?.kind === 'fall') return; // Zusammenbruch läuft noch
+  if (!testMode && !deathFallDone && text !== 'FESTGENOMMEN' && !cine && !driving && !riding && !flying && !interior) {
+    startCine({ kind: 'fall', done: () => { deathFallDone = true; triggerDeath(text, penalty); deathFallDone = false; } });
+    return;
+  }
   if (testMode) { if (text === 'FESTGENOMMEN') progress.busted++; else progress.deaths++; respawnPlayer(text, penalty); return; }
   deathInfo = { text, penalty };
   if (text === 'FESTGENOMMEN') progress.busted++; else progress.deaths++;

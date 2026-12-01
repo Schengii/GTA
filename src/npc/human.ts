@@ -22,6 +22,12 @@ export interface Human {
   punch(t: number, variant?: 0 | 1 | 2): void;
   /** Hocke: 0 = aufrecht, 1 = tief geduckt (Hüfte runter, Beine angewinkelt, Arme vor dem Körper). */
   crouch(k: number): void;
+  /** Beide Arme nach oben (Hände hoch): 0 = unten, 1 = ganz oben. Wirkt bei animate(). */
+  handsUp(k: number): void;
+  /** Nachladen: Fortschritt 0..1 (0 = aus). Waffe wird vor die Brust genommen, gekippt, Magazin gewechselt. Wirkt bei animate(). */
+  reload(progress: number): void;
+  /** Rechten Arm hochhalten und winken. Wirkt bei animate(). */
+  wave(on: boolean): void;
   /** Waffenarm waagerecht nach vorn halten (Zielen). */
   setAim(on: boolean): void;
   /** Gegenstand in die rechte Hand nehmen (lange Achse entlang -y, Spitze zeigt beim Zielen nach vorn); null = leer. */
@@ -208,7 +214,7 @@ export function createHuman(opts: HumanOpts): Human {
   const hand = new THREE.Group();
   hand.position.set(0, -0.58, 0.02);
   armR.add(hand);
-  let aim = false, crouchK = 0, wasCrouched = false;
+  let aim = false, crouchK = 0, wasCrouched = false, handsK = 0, waving = false, wavePhase = 0, reloadK = 0;
   let phase = Math.random() * Math.PI * 2;
   return {
     group,
@@ -226,8 +232,23 @@ export function createHuman(opts: HumanOpts): Human {
         inner.position.y = -0.62 * s * (1 - Math.cos(th));
         wasCrouched = true;
       } else if (wasCrouched) { inner.position.y = 0; wasCrouched = false; }
-      if (aim) armR.rotation.x = -1.45;
+      armL.rotation.z = 0; armR.rotation.z = 0;
+      if (handsK > 0) { // Hände hoch: Arme über den Kopf, leicht nach außen
+        armL.rotation.x = armL.rotation.x * (1 - handsK) - 2.7 * handsK; armL.rotation.z = 0.28 * handsK;
+        armR.rotation.x = armR.rotation.x * (1 - handsK) - 2.7 * handsK; armR.rotation.z = -0.28 * handsK;
+      }
+      if (waving) { wavePhase += dt * 9; armR.rotation.x = -2.5; armR.rotation.z = -0.3 + Math.sin(wavePhase) * 0.4; }
+      hand.rotation.x = 0;
+      if (reloadK > 0) { // Waffe zur Brust, kippen, mit der linken Hand das Magazin wechseln, wieder anlegen
+        const e = Math.sin(Math.min(1, reloadK) * Math.PI);
+        armR.rotation.x = -0.75 - 0.35 * e; armL.rotation.x = -0.35 - 1.0 * e; armL.rotation.z = -0.25 * e;
+        hand.rotation.x = -0.9 * e;
+      }
+      if (aim && handsK < 0.5 && !waving && reloadK <= 0) armR.rotation.x = -1.45;
     },
+    handsUp(k: number) { handsK = Math.max(0, Math.min(1, k)); },
+    wave(on: boolean) { waving = on; },
+    reload(progress: number) { reloadK = Math.max(0, Math.min(1, progress)); },
     crouch(k: number) { crouchK = Math.max(0, Math.min(1, k)); },
     setAim(on: boolean) { aim = on; },
     setFar(far: boolean) {

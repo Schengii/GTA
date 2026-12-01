@@ -287,7 +287,7 @@ export class RescueService {
           const tx = (inj?.x ?? w.x) + (k ? 0.8 : -0.8), tz = (inj?.z ?? w.z) + 0.5;
           if (inc.ambT < MEDIC_WALK + MEDIC_TREAT) {
             const there = this.walk(m, tx, tz, 3, dt);
-            m.h.crouch(there ? 0.8 : 0);
+            m.h.crouch(there ? 0.75 + 0.08 * Math.sin(inc.ambT * 9) : 0); // Herzdruckmassage: wippt im Takt
             if (there && inj) m.h.group.rotation.y = Math.atan2(inj.x - m.x, inj.z - m.z);
           } else { m.h.crouch(0); this.walk(m, ax, az, 3, dt); if (inj) inj.h.group.visible = false; } // Verletzter ist verladen
         });

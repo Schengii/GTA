@@ -3,6 +3,8 @@ export interface PassengerBody {
   group: { visible: boolean; position: { set(x: number, y: number, z: number): void }; rotation: { y: number } };
   crouch(k: number): void;
   animate(speed: number, dt: number): void;
+  /** Winken (optional, Human kann es). */
+  wave?(on: boolean): void;
 }
 export interface TaxiPose { x: number; z: number; y: number; heading: number }
 
@@ -29,6 +31,7 @@ export class TaxiPassenger {
   /** Pro Bild: Phase der Taxi-Fahrt ('pickup' wartet, 'ride' fährt), Taxi des Spielers (oder null). */
   update(dt: number, phase: string, taxi: TaxiPose | null) {
     const b = this.body, g = b.group;
+    if (phase !== 'pickup') b.wave?.(false);
     if (phase === 'ride' && taxi) {
       this.exit = null;
       if (this.board) {
@@ -57,6 +60,6 @@ export class TaxiPassenger {
       g.rotation.y = Math.atan2(rx, rz);
       b.animate(PAX_WALK, dt);
       if (e.t >= EXIT_TIME) this.exit = null;
-    } else { b.crouch(0); g.visible = phase === 'pickup'; }
+    } else { b.crouch(0); g.visible = phase === 'pickup'; b.wave?.(phase === 'pickup'); }
   }
 }

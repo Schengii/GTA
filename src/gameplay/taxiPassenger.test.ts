@@ -3,8 +3,8 @@ import { TaxiPassenger, BOARD_TIME, EXIT_TIME, type PassengerBody } from './taxi
 
 function body() {
   const pos = { x: 0, y: 0, z: 0 };
-  const b: PassengerBody & { crouchK: number; pos: typeof pos } = {
-    pos, crouchK: 0,
+  const b: PassengerBody & { crouchK: number; pos: typeof pos; waving: boolean } = {
+    pos, crouchK: 0, waving: false, wave(on: boolean) { this.waving = on; },
     group: { visible: false, position: { set: (x, y, z) => { pos.x = x; pos.y = y; pos.z = z; } }, rotation: { y: 0 } },
     crouch(k) { this.crouchK = k; }, animate() {},
   };
@@ -49,5 +49,14 @@ describe('Taxi-Fahrgast', () => {
     p.startBoard(5, 5);
     p.update(0.1, 'ride', taxi);
     expect(p.leaving).toBe(false);
+  });
+
+  it('Fahrgast winkt, solange er auf das Taxi wartet, und hört beim Einsteigen auf', () => {
+    const b = body(), p = new TaxiPassenger(b, () => 0);
+    p.update(0.1, 'pickup', null);
+    expect(b.waving).toBe(true);
+    p.startBoard(8, 20);
+    p.update(0.1, 'ride', taxi);
+    expect(b.waving).toBe(false);
   });
 });

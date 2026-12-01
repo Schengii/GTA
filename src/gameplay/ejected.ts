@@ -10,6 +10,8 @@ export interface Ejected {
   dx: number; dz: number; flee: number;
 }
 
+/** So lange rennt der Fahrer nach dem Aufstehen noch mit erhobenen Händen. */
+export const PANIC_TIME = 1.2;
 export const THROW_TIME = 0.5, LIE_TIME = 1.2, GETUP_TIME = 0.6, FLEE_TIME = 4, THROW_DIST = 2.2;
 export const TOTAL_TIME = THROW_TIME + LIE_TIME + GETUP_TIME + FLEE_TIME;
 
@@ -43,9 +45,12 @@ export class EjectedDrivers {
         h.fall(1);
       } else if (e.t < THROW_TIME + LIE_TIME + GETUP_TIME) {
         h.fall(1 - (e.t - THROW_TIME - LIE_TIME) / GETUP_TIME);
+        h.handsUp((e.t - THROW_TIME - LIE_TIME) / GETUP_TIME); // steht mit erhobenen Händen auf
+        h.animate(0, dt);
         h.group.rotation.y += (e.flee - h.group.rotation.y) * Math.min(1, dt * 6);
       } else {
         h.fall(0);
+        h.handsUp(Math.max(0, 1 - (e.t - THROW_TIME - LIE_TIME - GETUP_TIME) / PANIC_TIME)); // rennt zuerst mit erhobenen Händen davon
         h.group.rotation.y = e.flee;
         e.x += Math.sin(e.flee) * 5 * dt; e.z += Math.cos(e.flee) * 5 * dt;
         h.animate(5, dt);

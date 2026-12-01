@@ -12,12 +12,16 @@ import { EDGE_LEN, boardS, bridgePlanFor, bridgePos, type BridgePlan } from './p
 
 type State = 'walk' | 'down';
 
+/** So lange stehen Überfallene mit erhobenen Händen da. */
+export const ROB_FREEZE = 1.4;
 export interface Ped {
   human: Human;
   /** Lebenspunkte (Pistole 25, Kopftreffer tötet sofort, Faust 12 bis 24). */
   hp: number;
   /** Sekunden, die der Passant nach einem Niederschlag liegen bleibt (nur bei hp > 0). */
   stun: number;
+  /** Überfallen: steht so lange mit erhobenen Händen da (Sekunden), bevor er flieht. */
+  freezeT?: number;
   /** Wütend: läuft auf den Spieler zu und schlägt zu. */
   angry: boolean;
   atkCd: number;
@@ -139,7 +143,7 @@ export class PedestrianManager {
   /** Überfall: der Passant gibt sein Geld ab und flieht. false, wenn er schon beraubt wurde oder nicht läuft. */
   rob(p: Ped): boolean {
     if (p.state !== 'walk' || p.robbed || p.angry) return false;
-    p.robbed = true; p.panic = 10; p.speed = Math.max(p.speed, 1.8);
+    p.robbed = true; p.panic = 10; p.speed = Math.max(p.speed, 1.8); p.freezeT = ROB_FREEZE;
     return true;
   }
 
@@ -319,6 +323,11 @@ export class PedestrianManager {
         continue;
       }
 
+      if (p.freezeT !== undefined) { // Überfall: Hände hoch, stehen bleiben, dann Panik
+        p.freezeT -= dt;
+        if (p.freezeT > 0) { p.human.handsUp(Math.min(1, (ROB_FREEZE - p.freezeT) / 0.25)); p.human.animate(0, dt); continue; }
+        p.freezeT = undefined; p.human.handsUp(0);
+      }
       p.panic = Math.max(0, p.panic - dt);
       const spd = p.speed * (p.panic > 0 ? 2.4 : 1);
       // Auf der Überführung: Rampe hoch, drüber, am anderen Ende zurück ins Raster

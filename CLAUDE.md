@@ -33,6 +33,8 @@ Alles läuft in `src/main.ts`: Es baut Renderer, Szene und Eingabe auf, hält de
 - **Begehbare Gebäude**: `PRIVATE_KINDS` in `gameplay/shops.ts` (Wohnhaus, Büro, Schule, Kindergarten, kein Verkäufer); Innenräume in `world/interior.ts` (`addPrivateRoom`, `parkCar`). Neue Ladenart braucht Einträge in `ShopKind`, `SHOPS`, `THEME`, `SHOP_COLORS` (main und chunkManager) und der Ausnahmeliste in `npc/roadblockDecor.test.ts`.
 - **Juwelier** (`kind: 'jewelry'`, `JEWELRY_LOTS`) mit `JEWELVAN_SPEC`; **Wachen** vor Stationen (`Officer.guard`, `GUARD_*`), **Fesseln** (`police.cuff`), **Verstecke** (`gameplay/hiding.ts`), **Handy-Aufträge** (`createJobBoard` in `gameplay/phone.ts`).
 
+- **Figuren-Posen** (`npc/human.ts`): `crouch`, `setAim`, `handsUp(k)`, `wave(on)`, `reload(progress)`, `fall(t)`; alle wirken über `animate()` (Glieder werden dort jedes Bild neu gesetzt, also vor `animate` setzen). Cines in `main.ts` (`startCine`): `car`, `exit`, `door`, `fade`, `bust` (Hände hoch, Knien), `fall` (Tod, bricht zusammen), `wake` (Aufwachen nach dem Tod). Überfallene Passanten stehen `ROB_FREEZE` mit erhobenen Händen da.
+
 ## Testen im Browser
 - Im Dev-Modus gibt `main.ts` `window.__game` frei (u. a. `step(dt)`, `setTime`, `weather`, `story`, `side`, `shop`, `police`, `stats`, `wanted`, `info()`). Logik lässt sich mit `__game.step(0.05)` schnell simulieren, ohne auf Frames zu warten.
 - Synthetische Tastenevents (`KeyboardEvent`) steuern das Spiel, schalten aber kein Audio frei. Dafür ist ein echter Tastendruck nötig.

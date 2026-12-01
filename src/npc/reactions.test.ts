@@ -34,4 +34,18 @@ describe('Reaktionen auf Gefahr', () => {
     expect(calls.length).toBe(1);
     expect(victim.aided).toBe(true);
   });
+
+  it('Überfallener hebt die Hände, bleibt stehen und flieht erst danach', () => {
+    const peds = new PedestrianManager(new THREE.Scene(), 8);
+    for (let t = 0; t < 4; t += 0.1) peds.update(0.1, 55, 55, []);
+    const p = peds.peds.find((q) => q.state === 'walk' && !q.angry)!;
+    expect(peds.rob(p)).toBe(true);
+    const x0 = p.x, z0 = p.z;
+    for (let t = 0; t < 1.0; t += 0.1) peds.update(0.1, 55, 55, []);
+    expect(Math.hypot(p.x - x0, p.z - z0)).toBeLessThan(0.3); // steht
+    expect(p.freezeT).toBeGreaterThan(0);
+    for (let t = 0; t < 3; t += 0.1) peds.update(0.1, 55, 55, []);
+    expect(p.freezeT).toBeUndefined();
+    expect(Math.hypot(p.x - x0, p.z - z0)).toBeGreaterThan(2); // läuft weg
+  });
 });
