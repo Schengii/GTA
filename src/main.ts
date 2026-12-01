@@ -1324,6 +1324,8 @@ const stallHoldup = createShopHoldup({
 });
 /** Händler an den Marktständen in der Nähe (höchstens 8 Figuren, werden mit dem Stand erzeugt und entfernt). */
 const stallVendors = new Map<string, ReturnType<typeof createHuman>>();
+/** Kunden an etwa jedem zweiten Stand; beim Überfall laufen sie davon, sonst stehen sie am Tresen. */
+const stallCustomers = new Map<string, { h: ReturnType<typeof createHuman>; away: number }>();
 function updateStallVendors(dt: number, px: number, pz: number) {
   const near = new Set<string>();
   for (const s of city.stallsNear(px, pz, 60)) {
@@ -1339,6 +1341,20 @@ function updateStallVendors(dt: number, px: number, pz: number) {
     }
   }
   for (const [k, h] of stallVendors) if (!near.has(k)) { scene.remove(h.group); stallVendors.delete(k); }
+  for (const s of city.stallsNear(px, pz, 60)) {
+    const key = `${Math.round(s.x)},${Math.round(s.z)}`;
+    if (!near.has(key) || Math.abs(Math.round(s.x) * 7 + Math.round(s.z) * 13) % 2 === 0) continue; // nur jeder zweite Stand hat einen Kunden
+    let c = stallCustomers.get(key);
+    if (!c) { const h = createHuman(randomLook()); scene.add(h.group); c = { h, away: 0 }; stallCustomers.set(key, c); }
+    const robbed = !!stallRob && stallRob.x === s.x && stallRob.z === s.z && stallHoldup.phase !== 'idle';
+    const shot = progress.playSeconds - lastShot.t < 4 && Math.hypot(lastShot.x - s.x, lastShot.z - s.z) < 30;
+    if (robbed || shot) c.away = Math.min(40, c.away + dt * 4.5); // flieht vom Stand weg (Richtung -z)
+    const gx = s.x + 1.1, gz = s.z - 1.7 - c.away;
+    c.h.group.position.set(gx, groundHeight(gx, gz), gz);
+    c.h.group.rotation.y = c.away > 0.1 ? Math.PI : Math.atan2(s.x - gx, s.z - gz);
+    c.h.handsUp(c.away > 0.1 && c.away < 39 ? 0.6 : 0); c.h.animate(c.away > 0.1 && c.away < 39 ? 4.5 : 0, dt);
+  }
+  for (const [k, c] of stallCustomers) if (!near.has(k)) { scene.remove(c.h.group); stallCustomers.delete(k); }
 }
 function updateVanHeist(dt: number, px: number, pz: number) {
   if (vanHeist && heistVan) {
@@ -1504,7 +1520,8 @@ function interiorHints() {
   if (interior.kind === 'police' && keys.has('KeyG') && !policeAlarmed) { // Waffe in der Wache: sofortiger Alarm
     policeAlarmed = true; wanted.crime(10); wanted.atLeast(15); police.report(interior.cx, interior.cz);
     interior.data.clerk?.handsUp(1); interior.data.clerk?.animate(0, 0);
-    banner('WAFFE GEZOGEN! DER WACHTMEISTER ALARMIERT ALLE STREIFEN');
+    bankAlarm.start(); // Türen verriegelt, der Beamte im Raum schießt (V schlägt ihn nieder)
+    banner('WAFFE GEZOGEN! TÜREN ZU · BEAMTER SCHIESST');
   }
   const armedAim = keys.has('KeyG') && interior.kind !== 'home' && (!SERVICE_KINDS.includes(interior.kind) || interior.kind === 'bank');
 

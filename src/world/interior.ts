@@ -462,9 +462,9 @@ export function buildInterior(kind: ShopKind): Interior {
   l2.position.set(0, h - 0.5, 2.5);
   group.add(l1, l2);
   let guard: Human | undefined;
-  if (kind === 'bank') {
+  if (kind === 'bank' || kind === 'police') {
     guard = createHuman({ shirt: 0x1b2a44, pants: 0x1b2a44, skin: 0xe0b48c, scale: 1.12 });
-    guard.group.position.set(-3.2, 0.1, 1.2);
+    guard.group.position.set(kind === 'police' ? 1.2 : -3.2, 0.1, kind === 'police' ? 2.4 : 1.2); // in der Wache neben dem Tresen, nicht in der Zelle
     guard.group.rotation.y = 0; // blickt zur Tür
     group.add(guard.group);
   }

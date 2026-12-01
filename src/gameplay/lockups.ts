@@ -62,7 +62,7 @@ export function createBankAlarm(env: LockupEnv) {
     update(dt: number) {
       if (!alarm) return;
       const it = env.interior();
-      if (!it || it.kind !== 'bank') { alarm = null; return; }
+      if (!it || (it.kind !== 'bank' && it.kind !== 'police')) { alarm = null; return; }
       alarm.t -= dt; alarm.shoot -= dt;
       const gd = it.data.guard, p = env.playerPos();
       if (gd && !alarm.down && env.pressed('KeyV') && Math.hypot(p.x - (it.cx + gd.group.position.x), p.z - (it.cz + gd.group.position.z)) < 2.6) {
