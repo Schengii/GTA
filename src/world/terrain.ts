@@ -99,7 +99,14 @@ export function roadDistance(x: number, z: number): number {
 const hillLow = (x: number, z: number) => 4 + 55 * Math.pow(fbm(x * 0.0014, z * 0.0014, 21, 2), 2.2);
 const hillDetail = (x: number, z: number) => (fbm(x * 0.012, z * 0.012, 22, 3) - 0.5) * 16;
 const desertLow = (x: number, z: number) => 1 + 7 * fbm(x * 0.0012, z * 0.0012, 32, 2);
-const desertDetail = (x: number, z: number) => (fbm(x * 0.012, z * 0.006, 33, 2) - 0.5) * 5;
+/** Dünen: weiche Kämme (Wellenlänge um 90 m), durch langwelliges Rauschen verbogen und nach Windrichtung gestreckt. */
+const duneRidge = (x: number, z: number) => {
+  const warp = fbm(x * 0.004, z * 0.004, 34, 2) * 6;
+  const ph = (x * 0.8 + z * 0.6) / 28 + warp;
+  const s = 1 - Math.abs(Math.sin(ph));
+  return s * s * (0.4 + 0.9 * fbm(x * 0.003, z * 0.003, 35, 2));
+};
+const desertDetail = (x: number, z: number) => (fbm(x * 0.012, z * 0.006, 33, 2) - 0.5) * 5 + duneRidge(x, z) * 3.8;
 const seaDepth = (dist: number, x: number, z: number) => Math.max(-14, -0.0105 * dist - 0.00002 * dist * dist + (dist < 160 ? (fbm(x * 0.02, z * 0.02, 41, 2) - 0.5) * 0.9 * smooth(0, 40, dist) : 0));
 
 /** Grundhöhe der Wildnis ohne Landstraßen-Einebnung und ohne Sonderbauten (low = nur langwellig). */
