@@ -255,3 +255,27 @@ describe('Blaulicht an Einsatzfahrzeugen', () => {
     expect(new Vehicle(VEHICLE_SPECS.sedan, 0, 0, 0).beacon).toBeNull();
   });
 });
+
+describe('Bremslicht', () => {
+  it('leuchtet beim Bremsen und mit Handbremse in Fahrt, nicht beim Gasgeben oder Stehen', () => {
+    const v = new Vehicle(VEHICLE_SPECS.sedan, 0, 0, 0);
+    expect(v.brakeLights.length).toBe(1);
+    expect(v.braking).toBe(false);
+    run(v, 2, { throttle: 1, steer: 0, handbrake: false });
+    expect(v.braking).toBe(false);
+    v.update(1 / 60, { throttle: -1, steer: 0, handbrake: false }, null);
+    expect(v.braking).toBe(true);
+    run(v, 0.2, { throttle: 1, steer: 0, handbrake: false });
+    expect(v.braking).toBe(false);
+    v.update(1 / 60, { throttle: 0, steer: 0, handbrake: true }, null);
+    expect(v.braking).toBe(true);
+    run(v, 6, { throttle: 0, steer: 0, handbrake: true }); // steht
+    run(v, 0.1, { throttle: 0, steer: 0, handbrake: true });
+    expect(v.braking).toBe(true); // Stillstand mit Handbremse (Ampel): Licht bleibt an
+    run(v, 0.1, { throttle: 0, steer: 0, handbrake: false });
+    expect(v.braking).toBe(false);
+  });
+  it('Motorrad hat kein Bremslicht', () => {
+    expect(new Vehicle(VEHICLE_SPECS.bike, 0, 0, 0).brakeLights.length).toBe(0);
+  });
+});

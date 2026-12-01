@@ -76,6 +76,8 @@ const glassMat = new THREE.MeshLambertMaterial({ color: 0x1d2733 });
 const taxiGlassMat = new THREE.MeshLambertMaterial({ color: 0x2a3a4a, transparent: true, opacity: 0.4, depthWrite: false });
 const headMat = new THREE.MeshBasicMaterial({ color: 0xfff3c0 });
 const tailMat = new THREE.MeshBasicMaterial({ color: 0xd01818 });
+/** Bremslicht: heller und etwas größer als das Schlusslicht, nur beim Bremsen sichtbar (je Fahrzeug ein Paar Quader). */
+const brakeMat = new THREE.MeshBasicMaterial({ color: 0xff3a2a });
 const trimMat = new THREE.MeshLambertMaterial({ color: 0x23262b });
 const plateMat = new THREE.MeshLambertMaterial({ color: 0xf1f1ea });
 const signMat = new THREE.MeshBasicMaterial({ color: 0xfff2a8 });
@@ -341,12 +343,21 @@ export class Vehicle {
         this.taxiView = { cab: taxiCab, roofBody, roofGlass };
       }
     }
+    const brakeParts: THREE.BufferGeometry[] = [];
     for (const sx of [-1, 1]) {
       this.group.add(box(0.3, 0.14, 0.05, headMat, sx * W * 0.32, bodyY + 0.05, L / 2, false));
       this.group.add(box(0.3, 0.14, 0.05, tailMat, sx * W * 0.32, bodyY + 0.05, -L / 2, false));
+      brakeParts.push(new THREE.BoxGeometry(0.42, 0.2, 0.06).translate(sx * W * 0.32, bodyY + 0.05, -L / 2 - 0.03));
       if (spec.glass) { // Außenspiegel an der Windschutzscheibe
         this.group.add(box(0.14, 0.1, 0.22, bodyMat, sx * (W / 2 + 0.1), cabY - spec.cabinH / 2 + 0.08, L * spec.cabinZ + (L * spec.cabinLen) / 2 - 0.1, false));
       }
+    }
+    { // beide Bremslichter als ein Mesh (ein Zeichenaufruf), nur beim Bremsen sichtbar
+      const bm = ownGeometry(new THREE.Mesh(mergeGeometries(brakeParts)!, brakeMat));
+      brakeParts.forEach((g) => g.dispose());
+      bm.visible = false;
+      this.group.add(bm);
+      this.brakeLights.push(bm);
     }
     // Stoßstangen, Kühlergrill, Kennzeichen
     this.group.add(box(W * 1.02, 0.16, 0.14, trimMat, 0, 0.5, L / 2 + 0.02, false));
@@ -556,6 +567,10 @@ export class Vehicle {
     }
   }
 
+  /** Bremslichter (leer bei Fahrzeugen ohne). */
+  readonly brakeLights: THREE.Mesh[] = [];
+  /** Bremst das Fahrzeug gerade (Bremslicht an)? */
+  get braking() { return this.brakeLights.length > 0 && this.brakeLights[0].visible; }
   get forwardSpeed() { return this.vx * Math.sin(this.heading) + this.vz * Math.cos(this.heading); }
   get speed() { return Math.hypot(this.vx, this.vz); }
 
@@ -599,6 +614,10 @@ export class Vehicle {
     let ls = this.vx * -cosH + this.vz * sinH;
 
     const t = input.throttle;
+    if (this.brakeLights.length) { // Bremslicht: Gegenschub zur Fahrtrichtung oder Handbremse
+      const on = (t < -0.05 && fs > 0.3) || (t > 0.05 && fs < -0.3) || input.handbrake; // auch im Stand mit Handbremse (Ampel)
+      if (this.brakeLights[0].visible !== on) for (const b of this.brakeLights) b.visible = on;
+    }
     if (t > 0) {
       if (fs < -0.5) fs += brakePower * dt;
       else fs += spec.accel * t * dt * (1 - Math.max(0, fs) / spec.maxSpeed);
