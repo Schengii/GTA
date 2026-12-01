@@ -232,6 +232,20 @@ export function zoomRange(range: number, dir: 1 | -1): number {
 }
 
 /** Weltposition -> Kartenpixel (Norden oben, Spieler in der Mitte). */
+/**
+ * Dünnt Kartensymbole aus: Von gleichartigen Symbolen (gleiches Zeichen) bleibt innerhalb von `minDist` Pixeln nur eines, größere gewinnen.
+ * Liefert die Indizes der zu zeichnenden Einträge (Reihenfolge wie in der Eingabe).
+ */
+export function thinGlyphs(items: { x: number; y: number; glyph: string; size: number }[], minDist: number): Set<number> {
+  const order = items.map((_, i) => i).sort((a, b) => items[b].size - items[a].size || a - b);
+  const kept: number[] = [];
+  for (const i of order) {
+    const it = items[i];
+    if (!kept.some((k) => items[k].glyph === it.glyph && Math.hypot(items[k].x - it.x, items[k].y - it.y) < minDist)) kept.push(i);
+  }
+  return new Set(kept);
+}
+
 export function toMap(x: number, z: number, px: number, pz: number, size: number, range: number) {
   const k = size / 2 / range;
   return { x: size / 2 + (x - px) * k, y: size / 2 + (z - pz) * k };
@@ -327,10 +341,13 @@ export class BigMap {
       ctx.textAlign = 'left';
     }
     // Läden und Fahrzeuge
-    for (const d of f.dots) {
-      if (d.kind && this.hidden.has(d.kind)) continue;
-      if (d.glyph && (d.r ?? 5) < 5 && range > 520) continue; // weit herausgezoomt: nur die großen Symbole (Wachen, Krankenhaus, Parkhaus), Läden erst ab näherem Zoom
-      const p = toMap(d.x, d.z, f.px, f.pz, size, range);
+    const shown = f.dots.filter((d) => !(d.kind && this.hidden.has(d.kind)) && !(d.glyph && (d.r ?? 5) < 5 && range > 520)); // weit herausgezoomt: nur die großen Symbole (Wachen, Krankenhaus, Parkhaus), Läden erst ab näherem Zoom
+    const gl = shown.map((d) => ({ ...toMap(d.x, d.z, f.px, f.pz, size, range), glyph: d.glyph ?? '', size: d.r ?? 5 }));
+    const keep = thinGlyphs(gl.map((g, i) => (shown[i].glyph ? g : { ...g, x: -1e9 - i, y: -1e9 })), 16); // Cluster: gleiche Symbole dicht beieinander nur einmal
+    for (let di = 0; di < shown.length; di++) {
+      const d = shown[di];
+      if (d.glyph && !keep.has(di)) continue;
+      const p = gl[di];
       if (p.x < -6 || p.y < -6 || p.x > size + 6 || p.y > size + 6) continue;
       if (d.icon === 'home') houseIcon(ctx, p.x, p.y, 9, d.color, '#000', 1.8);
       else if (d.glyph) drawGlyph(ctx, p.x, p.y, (d.r ?? 5) < 5 ? 7.5 : 10, d.glyph, d.color); // Läden kleiner als Wachen und Krankenhaus

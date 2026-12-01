@@ -53,7 +53,7 @@ export interface ChunkData {
   stations?: { x: number; z: number; big: boolean; /** Markierte Stellplätze der Wache (Fahrzeugmitte, Fahrtrichtung: Nase zum Gebäude). */ bays?: { x: number; z: number; heading: number }[]; kind?: StationKind }[];
   shops: { x: number; z: number; nx: number; nz: number; kind: 'kiosk' | 'hotel' | 'bank' | 'food' | 'gun' | 'garage' | 'dealer' | 'home' | 'hospital' | 'prison' | 'military' | 'airport' | 'realtor' | 'tower' | 'hangar' | 'barracks' | 'armory' | 'infirmary'; /** Immobilien-Schlüssel (kind 'home') */ prop?: string; /** Werkstatt mit Autoankauf */ buys?: boolean }[];
   /** Parkplätze für abgestellte, unbenutzte Autos (Kennung, Ausrichtung, Zufallswert für Modell und Farbe). */
-  parking: { x: number; z: number; heading: number; id: string; seed: number; y?: number }[];
+  parking: { x: number; z: number; heading: number; id: string; seed: number; y?: number; /** festes Modell (Einsatzfahrzeug an der Wache) statt Alltagsauto */ model?: 'ambulance' | 'firetruck' }[];
   /** Ampelmasten: Position und Fahrtrichtung (dx,dz), für die der Mast gilt. */
   signals: { x: number; z: number; dx: number; dz: number }[];
   /** Straßenmöbel als Quader (Fahrbahnrand, Haltestellen, Hydranten, Mülleimer, Bänke); y = Unterkante. */

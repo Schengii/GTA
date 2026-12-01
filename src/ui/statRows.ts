@@ -1,0 +1,22 @@
+import { formatDistance, formatDuration, type ProgressData } from '../gameplay/progress';
+import { levelInfo } from '../gameplay/level';
+
+/** Zeilen der Statistikseite im Menü (Beschriftung, Wert). */
+export function statRows(progress: ProgressData, money: number, earned: number, jobsDone: number): [string, string][] {
+  return [
+    ['Spielzeit', formatDuration(progress.playSeconds)],
+    ['Getötete Passanten', String(progress.kills)],
+    ['Besiegte Polizisten', String(progress.copKills)],
+    ['Überfälle (Passanten / Läden)', `${progress.muggings} / ${progress.holdups}`],
+    ['Verkaufte Autos', String(progress.carsSold)],
+    ['Level', `${levelInfo(progress.xp).level} (${progress.xp} XP)`],
+    ['Gestorben', String(progress.deaths)],
+    ['Festgenommen', String(progress.busted)],
+    ['Geld eingenommen', `$${earned}`],
+    ['Aktuelles Geld', `$${money}`],
+    ['Schüsse abgegeben', String(progress.shots)],
+    ['Strecke', formatDistance(progress.distance)],
+    ['Aufträge erledigt', String(jobsDone)],
+    ['Beute eingesammelt', String(progress.pickups)],
+  ];
+}

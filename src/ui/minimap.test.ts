@@ -61,3 +61,16 @@ describe('Markierung auf der Karte', () => {
     }
   });
 });
+
+import { thinGlyphs } from './minimap';
+describe('Kartencluster', () => {
+  it('gleiche Symbole dicht beieinander werden zu einem, größere gewinnen, andere Symbole bleiben', () => {
+    const keep = thinGlyphs([
+      { x: 100, y: 100, glyph: 'H', size: 4 },
+      { x: 105, y: 102, glyph: 'H', size: 5 }, // größer, gewinnt
+      { x: 103, y: 101, glyph: 'P', size: 4 }, // anderes Symbol, bleibt
+      { x: 300, y: 300, glyph: 'H', size: 4 }, // weit weg, bleibt
+    ], 16);
+    expect([...keep].sort()).toEqual([1, 2, 3]);
+  });
+});

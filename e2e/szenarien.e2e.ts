@@ -154,3 +154,22 @@ test('Zufallsmission startet am Marker, Zeit läuft, Ziel wird angezeigt', async
   expect(r.ran).toBeGreaterThan(0.5);
   expect(r.hint).toContain(r.title);
 });
+
+test('Wachen: Feuerwehr und Rettung haben Bereitschaftswagen auf dem Vorplatz', async ({ page }) => {
+  await page.setViewportSize({ width: 1100, height: 650 });
+  await start(page);
+  const r = await page.evaluate(() => {
+    const g = (window as any).__game, out: Record<string, number> = {};
+    for (const kind of ['fire', 'ems']) {
+      const st = g.city.stationsNear(0, 0, 1500).find((s: any) => s.kind === kind);
+      if (!st) { out[kind] = -1; continue; }
+      g.tp(st.x + 25, st.z, -Math.PI / 2); for (let i = 0; i < 80; i++) g.step(0.05);
+      const name = kind === 'fire' ? 'Feuerwehr' : 'Krankenwagen';
+      out[kind] = g.vehicles.filter((v: any) => v.spec.name === name && !v.aiControlled && Math.hypot(v.x - st.x, v.z - st.z) < 40).length;
+    }
+    return out;
+  });
+  await page.screenshot({ path: 'test-results/wache.png' });
+  expect(r.fire).toBeGreaterThanOrEqual(1);
+  expect(r.ems).toBeGreaterThanOrEqual(1);
+});

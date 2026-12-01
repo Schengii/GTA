@@ -11,6 +11,7 @@ import { AMMO_PACK, Loadout, WEAPONS, MeleeCombo, WEAPON_IDS, type WeaponId, typ
 import { installAutoDispose } from './render/autoDispose';
 import { createBankAlarm, createJail, type LockupEnv } from './gameplay/lockups';
 import { createShopCtx } from './ui/shopContext';
+import { statRows } from './ui/statRows';
 import { createPlaceLabel } from './ui/placeLabel';
 import { createWeaponMenu } from './ui/weaponMenu';
 import { heldModel, type HeldId } from './combat/models';
@@ -2256,22 +2257,7 @@ const menus = new Menus({
   },
   onStats: () => {
     const back = state === 'paused' ? () => menus.showPause() : () => menus.showStart(!!loadSave());
-    menus.showStats([
-      ['Spielzeit', formatDuration(progress.playSeconds)],
-      ['Getötete Passanten', String(progress.kills)],
-      ['Besiegte Polizisten', String(progress.copKills)],
-      ['Überfälle (Passanten / Läden)', `${progress.muggings} / ${progress.holdups}`],
-      ['Verkaufte Autos', String(progress.carsSold)],
-      ['Level', `${levelInfo(progress.xp).level} (${progress.xp} XP)`],
-      ['Gestorben', String(progress.deaths)],
-      ['Festgenommen', String(progress.busted)],
-      ['Geld eingenommen', `$${stats.earned}`],
-      ['Aktuelles Geld', `$${stats.money}`],
-      ['Schüsse abgegeben', String(progress.shots)],
-      ['Strecke', formatDistance(progress.distance)],
-      ['Aufträge erledigt', String(missions.completed + story.index + side.progress)],
-      ['Beute eingesammelt', String(progress.pickups)],
-    ], back);
+    menus.showStats(statRows(progress, stats.money, stats.earned, missions.completed + story.index + side.progress), back);
   },
   onBail: () => {
     if (state !== 'dead' || !deathInfo || bailOffer === null || stats.money < bailOffer) return;

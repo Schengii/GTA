@@ -183,7 +183,9 @@ export function addEmergencyStation(data: ChunkData, cx: number, cz: number, siz
   }
   data.labels.push({ x: fx + side * 0.07, y: H + h - 1.7, z: cz, ry: side > 0 ? Math.PI / 2 : -Math.PI / 2, w: fire ? 8.5 : 9.5, h: 1.2, text: fire ? 'FEUERWEHR' : 'RETTUNGSWACHE', style: 'poster' });
   data.glows.push({ x: bx, y: H + h + 0.4, z: cz, w: 0.6, h: 0.6, d: 0.6, color: fire ? 0xff3a2a : 0x5aa8ff });
-  P(c, cx - side * (size / 2 - 3.5), H, cz, 9, 0.05, size - 4, 0x55585d); // Vorplatz
+  const apronX = cx - side * (size / 2 - 3.5);
+  P(c, apronX, H, cz, 9, 0.05, size - 4, 0x55585d); // Vorplatz
+  for (const dz of [-7, 7]) data.parking.push({ x: apronX, z: cz + dz, heading: 0, id: `emg${Math.round(cx)},${Math.round(cz)},${dz}`, seed: 0, model: fire ? 'firetruck' : 'ambulance' }); // Bereitschaftswagen
   mark(c, bx, cz, false, kind);
 }
 

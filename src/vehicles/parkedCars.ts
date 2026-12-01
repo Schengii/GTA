@@ -45,7 +45,7 @@ export class ParkedCars {
       if (Math.hypot(sp.x - px, sp.z - pz) < 12) continue; // nicht direkt vor der Nase einblenden
       const sy = sp.y ?? 0;
       if (this.vehicles.some((o) => Math.hypot(o.x - sp.x, o.z - sp.z) < 3 && Math.abs(o.group.position.y - sy) < 2.5)) continue;
-      const look = parkedLook(sp.seed);
+      const look = sp.model ? { spec: S[sp.model], color: S[sp.model].color } : parkedLook(sp.seed);
       const v = new Vehicle({ ...look.spec, color: look.color }, sp.x, sp.z, sp.heading);
       if (sy > 0) { v.group.position.y = sy; v.sync(); }
       this.scene.add(v.group);
