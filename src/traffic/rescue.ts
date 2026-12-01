@@ -47,6 +47,14 @@ export function buildCordon(x: number, z: number, y: number, half = 5.5): THREE.
 }
 
 /** Abschleppwagen: gelber Pickup. */
+const amberGeo = new THREE.BoxGeometry(0.34, 0.15, 0.26);
+/** Gelbes Rundumlicht auf dem Dach des Abschleppwagens (blinkt abwechselnd, im Dunkeln gut sichtbar). */
+export function addAmber(v: Vehicle) {
+  const a = new THREE.MeshBasicMaterial({ color: 0x4a3000 }), b = new THREE.MeshBasicMaterial({ color: 0x4a3000 });
+  const y = 0.35 + v.spec.bodyH + v.spec.cabinH + 0.1, z = v.spec.length * v.spec.cabinZ;
+  for (const [m, x] of [[a, -0.38], [b, 0.38]] as const) { const mesh = new THREE.Mesh(amberGeo, m); mesh.position.set(x, y, z); v.group.add(mesh); }
+  return { a, b };
+}
 export const TOW_SPEC: VehicleSpec = { ...VEHICLE_SPECS.pickup, name: 'Abschleppwagen', color: 0xf2c200, fixedColor: true };
 
 /** Wie lange ein Wrack ohne Feuerwehr brennt, bevor die Feuerwehr eintrifft (wird beim Löschen auf 0 gesetzt). */
@@ -56,7 +64,7 @@ export const DISPATCH_DELAY = 3, SPRAY_TIME = 6, TOW_DELAY = 2.5;
 /** Abstand des Wracks hinter dem Abschleppwagen: siehe towAnim.ts. */
 export { TOW_HITCH } from './towAnim';
 
-export interface Responder { v: Vehicle; origin: { x: number; z: number }; side: number; stuckT: number; reverseT: number; leaving: boolean; age: number; /** Erfolglose Rückwärtsgänge in Folge (von driveTo gezählt). */ jams?: number }
+export interface Responder { v: Vehicle; origin: { x: number; z: number }; side: number; stuckT: number; reverseT: number; leaving: boolean; age: number; /** Erfolglose Rückwärtsgänge in Folge (von driveTo gezählt). */ jams?: number; /** Gelbe Warnleuchten (nur Abschleppwagen). */ amber?: { a: THREE.MeshBasicMaterial; b: THREE.MeshBasicMaterial } }
 
 type Phase = 'burn' | 'fireArrive' | 'spray' | 'towWait' | 'towArrive' | 'hook' | 'haul' | 'drop';
 interface Incident {
@@ -198,6 +206,7 @@ export class RescueService {
   }
 
   private flashLights(r: Responder | null) {
+    if (r?.amber) { const on = Math.sin(this.flash * 9) > 0; r.amber.a.color.setHex(on ? 0xffb000 : 0x4a3000); r.amber.b.color.setHex(on ? 0x4a3000 : 0xffb000); return; }
     const b = r?.v.beacon;
     if (!b || !r) return;
     const on = Math.sin(this.flash * 12) > 0;
@@ -373,18 +382,21 @@ export class RescueService {
         // Der Abschleppwagen kommt erst, wenn Polizei, Rettungswagen und Feuerwehr fertig sind
         if (inc.t > TOW_DELAY && (this.sceneReady(inc) || inc.t > TOW_WAIT_MAX)) {
           inc.tow = this.spawnResponder(TOW_SPEC, w, px, pz);
+          if (inc.tow) inc.tow.amber = addAmber(inc.tow.v);
           if (inc.tow) { inc.phase = 'towArrive'; inc.t = 0; }
         }
       } else if (inc.phase === 'towArrive') {
         const r = inc.tow;
         if (!r) { inc.phase = 'towWait'; inc.t = 0; continue; }
         if ((r.jams ?? 0) >= 3 && (inc.jamMoves ?? 0) < 3) { inc.jamMoves = (inc.jamMoves ?? 0) + 1; inc.tow = this.relocate(r, r.v.spec, w, px, pz, true); continue; } // festgefahren: versetzen
+        this.flashLights(r);
         const d = driveTo(r.v, r, w.x, w.z, 6.6, dt, world);
         if ((d < 8.5 && r.v.speed < 1.5) || inc.t > 100) { inc.phase = 'hook'; inc.t = 0; inc.rig = new TowRig(this.scene, r.v, w); }
       } else if (inc.phase === 'hook') {
         const r = inc.tow;
         if (!r || !inc.rig) { this.dropRig(inc); inc.phase = 'towWait'; inc.t = 0; continue; }
         r.v.update(dt, { throttle: 0, steer: 0, handbrake: true }, world);
+        this.flashLights(r);
         const t0 = inc.rig.t, done = inc.rig.hookUpdate(dt), t1 = inc.rig.t;
         if (t0 < T_ATTACH && t1 >= T_ATTACH) this.hooks.sound?.('hook', w.x, w.z);
         if (t0 < T_BACK && t1 >= T_BACK) this.hooks.sound?.('winch', w.x, w.z);
@@ -398,6 +410,7 @@ export class RescueService {
         if (!r || !inc.rig) { this.dropRig(inc); this.finish(i, true); continue; }
         const dest = inc.dest ?? r.origin;
         const d = driveTo(r.v, r, dest.x, dest.z, 4, dt, world);
+        this.flashLights(r);
         inc.rig.haulUpdate();
         if ((d < 12 && r.v.speed < 4) || inc.t > HAUL_TIMEOUT) { inc.phase = 'drop'; inc.t = 0; }
         else if (Math.hypot(r.v.x - px, r.v.z - pz) > 260) this.finish(i, false); // Spieler ist weit weg: Wrack gilt als entsorgt
@@ -405,6 +418,7 @@ export class RescueService {
         const r = inc.tow;
         if (!r || !inc.rig) { this.dropRig(inc); this.finish(i, true); continue; }
         r.v.update(dt, { throttle: 0, steer: 0, handbrake: true }, world);
+        this.flashLights(r);
         if (inc.rig.dropUpdate(dt)) { // abgesetzt: Wrack kommt in die Presse, Wagen fährt weg
           this.hooks.sound?.('drop', w.x, w.z);
           for (let k = 0; k < 3; k++) this.hooks.smoke(w.x, w.z);

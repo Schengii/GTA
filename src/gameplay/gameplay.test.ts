@@ -21,7 +21,8 @@ describe('Fahndung', () => {
   });
   it('Polizeistärke ist begrenzt', () => {
     expect(copsForStars(0)).toBe(0);
-    expect(copsForStars(5)).toBe(5);
+    expect(copsForStars(2)).toBe(1);
+    expect(copsForStars(5)).toBe(4);
   });
 });
 

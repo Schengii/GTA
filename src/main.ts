@@ -13,6 +13,7 @@ import { EjectedDrivers } from './gameplay/ejected';
 import { DebrisField } from './gameplay/debris';
 import { createBankAlarm, createJail, type LockupEnv } from './gameplay/lockups';
 import { createShopHoldup, createVanHeist } from './gameplay/holdup';
+import { RepairCrew } from './traffic/repairCrew';
 import { createShopCtx } from './ui/shopContext';
 import { statRows } from './ui/statRows';
 import { DispatchService, DISPATCH_INFO, dispatchableAt, type DispatchKind } from './traffic/dispatch';
@@ -256,6 +257,8 @@ medics = new MedicService(scene, vehicles, pedestrians, { hospitals: (x, z, r) =
 /** Notruf vom Handy: Streife, Rettungswagen und Feuerwehr fahren zum Spieler (traffic/dispatch.ts). */
 const ejectedDrivers = new EjectedDrivers(scene);
 const debris = new DebrisField(scene);
+/** Bautrupp richtet umgefahrene Laternen und Ampeln wieder auf. */
+const repairCrew = new RepairCrew(scene, vehicles, { spark: (x, y, z) => particles.sparks(x, y, z, 5), sound: (_k, x, z) => { const g = 1 - Math.hypot(x - player.position.x, z - player.position.z) / 60; if (g > 0.05) sfx.crash(3 * g); } });
 const dispatch: DispatchService = new DispatchService(scene, vehicles, {
   arrived: (kind) => banner(`${DISPATCH_INFO[kind].name.toUpperCase()} IST DA`),
   near: (v) => Math.hypot(v.x - (driving ? driving.x : player.position.x), v.z - (driving ? driving.z : player.position.z)) < 35,
@@ -2024,6 +2027,20 @@ police.onRunOver.push((o, v, killed) => {
 police.onOfficerMelee.push((dmg) => { if (!driving && !interior) { stats.damage(dmg, 0.3); hurtEl.style.opacity = '1'; hurtT = 0.3; sfx.crash(4); } });
 police.onBusted.push(() => {
   if (cine) return;
+  // Am Steuer: Polizisten reißen die Tür auf und ziehen den Fahrer heraus (ab 3 Sternen ruppig), dann die Festnahme-Szene
+  if (!testMode && driving && !flying && !interior && state === 'playing') {
+    const v = driving, s = Math.sin(v.heading), c = Math.cos(v.heading), hw = v.spec.width / 2;
+    const sx = v.x + c * 0.3, sz = v.z - s * 0.3, ex = v.x + c * (hw + 1.2), ez = v.z - s * (hw + 1.2);
+    player.rotation.y = v.heading + Math.PI / 2;
+    driving = null;
+    banner(wanted.stars >= 3 ? 'AUS DEM WAGEN! DIE POLIZEI ZIEHT DICH HERAUS' : 'AUSSTEIGEN! FESTNAHME'); sfx.unlock(); sfx.door(true);
+    startCine({ kind: 'exit', veh: v, from: { x: sx, z: sz }, tx: ex, tz: ez, face: v.heading, done: () => { sfx.door(false); if (state === 'playing') policeBustedOnFoot(); } });
+    return;
+  }
+  policeBustedOnFoot();
+});
+function policeBustedOnFoot() {
+  if (cine) return;
   // Zu Fuß: kurze Festnahme-Szene (Hände hoch, in die Knie, Blaulicht-Blitz), danach die Verhaftungsmeldung
   if (!testMode && !driving && !riding && !flying && !interior && state === 'playing') {
     let face = player.rotation.y, bd = 40;
@@ -2032,7 +2049,7 @@ police.onBusted.push(() => {
     banner('FESTNAHME!'); sfx.unlock();
     startCine({ kind: 'bust', face, done: () => triggerDeath('FESTGENOMMEN', 0.1) });
   } else triggerDeath('FESTGENOMMEN', 0.1);
-});
+}
 
 function showDialogue() {
   if (!dialogue) { dialogEl.style.display = 'none'; return; }
@@ -2185,7 +2202,7 @@ function updateVehicleDamage(dt: number) {
       if (v.lastImpact > 2.5 && Math.hypot(v.x - player.position.x, v.z - player.position.z) < 90) { // Straßenmöbel zerschlagen
         const fx = v.x + Math.sin(v.heading) * v.spec.length * 0.5 * Math.sign(v.speed || 1), fz = v.z + Math.cos(v.heading) * v.spec.length * 0.5 * Math.sign(v.speed || 1);
         const smashed = city.smashProps(fx, fz, 1.6, v.lastImpact);
-        for (const s of smashed) { if (s.pole) { debris.topple(s.x, s.z, s.h, s.color, v.x, v.z, groundHeight(s.x, s.z), s.pole === 'lamp'); particles.sparks(s.x, 1.2, s.z); sfx.crash(Math.min(6, v.lastImpact)); continue; } debris.burst(s.x, s.z, s.h, s.color, v.x, v.z, Math.abs(v.lastImpact) + 4, groundHeight(s.x, s.z)); particles.sparks(s.x, 0.5, s.z); sfx.crash(Math.min(6, v.lastImpact)); }
+        for (const s of smashed) { if (s.pole) { if (s.restore) repairCrew.report(s.x, s.z, s.restore); debris.topple(s.x, s.z, s.h, s.color, v.x, v.z, groundHeight(s.x, s.z), s.pole === 'lamp'); particles.sparks(s.x, 1.2, s.z); sfx.crash(Math.min(6, v.lastImpact)); continue; } debris.burst(s.x, s.z, s.h, s.color, v.x, v.z, Math.abs(v.lastImpact) + 4, groundHeight(s.x, s.z)); particles.sparks(s.x, 0.5, s.z); sfx.crash(Math.min(6, v.lastImpact)); }
       }
       v.lastImpact = 0; // verbraucht, sonst würden stehende Wracks jedes Bild erneut Schaden nehmen
       const wrecked = v.damage(dmg);
@@ -2486,6 +2503,7 @@ function update(dt: number) {
   bankAlarm.update(dt);
   updateVanHeist(dt, player.position.x, player.position.z);
   updateStallVendors(dt, player.position.x, player.position.z);
+  repairCrew.update(dt, player.position.x, player.position.z, city);
   stallHoldup.update(dt, !!stallRob && !interior && !driving && Math.hypot(stallRob.x - player.position.x, stallRob.z - player.position.z) < 3.6);
   if (stallHoldup.phase === 'idle') stallRob = null; // abgebrochen: Händler steht wieder normal
   shopHoldup.update(dt, !!interior && player.position.z - interior.cz < CLERK_Z + 4.2);
@@ -2720,7 +2738,7 @@ addEventListener('keydown', (e) => {
 });
 
 if (import.meta.env.DEV) {
-  (window as unknown as Record<string, unknown>).__game = { progress, pickups, onKill, ui: { start: () => { saveEnabled = true; markTutorialSeen(localStorage); setState('start'); }, state: () => state, setState, setTestMode: (v: boolean) => { testMode = v; }, menus, bigMap }, loadout, grenades, combo, explodeGrenade, explode, contactHuman, CONTACT_LOOKS, VehicleCls: Vehicle, SPECS: VEHICLE_SPECS, bullets, hitDebug, melee, fireWeapon, throwGrenade, traceBullet, owned, taxiJob, side, phone, phoneEnv, dispatch, ejectedDrivers, debris, soldCars, jailTest: { start: startJail, state: () => jailer.state }, shop: { enter: enterShop, leave: leaveShop, state: () => ({ interior: !!interior, menu: shopMenu }) }, story, storyVehicles, info: () => ({ calls: renderer.info.render.calls, tris: renderer.info.render.triangles, geos: renderer.info.memory.geometries, tex: renderer.info.memory.textures }), particles, sfx, saveGame, radio, weather, missions, setTime: (t: number) => { timeOfDay = t; }, busPassengers, trains, trainPassengers, tp: (x: number, z: number, heading = 0, y?: number, pit?: number) => { cancelCine(); if (pit !== undefined) pitch = pit; if (interior) leaveShop(); driving = null; riding = null; player.visible = true; player.rotation.y = heading; yaw = heading + Math.PI; player.position.set(x, y ?? groundHeight(x, z) + 0.1, z); vy = 0; city.update(x, z, 20); }, stats, wanted, police, rescue, medics, get player() { return player; }, vehicles, traffic, wildlife, countryTraffic, parkedCars, pedestrians, city, scene, renderer, camera, airTraffic, bridgeWalkers, aircraft, getFlying: () => flying, step: update, getDriving: () => driving, heist: () => ({ van: vanHeist?.phase ?? null, shop: shopHoldup.phase, bags: vanBags.length, robbed: heistVan ? robbedVans.has(heistVan) : null }), robbedVans, BANKVAN_SPEC, JEWELVAN_SPEC };
+  (window as unknown as Record<string, unknown>).__game = { progress, pickups, onKill, ui: { start: () => { saveEnabled = true; markTutorialSeen(localStorage); setState('start'); }, state: () => state, setState, setTestMode: (v: boolean) => { testMode = v; }, menus, bigMap }, loadout, grenades, combo, explodeGrenade, explode, contactHuman, CONTACT_LOOKS, VehicleCls: Vehicle, SPECS: VEHICLE_SPECS, bullets, hitDebug, melee, fireWeapon, throwGrenade, traceBullet, owned, taxiJob, side, phone, phoneEnv, dispatch, ejectedDrivers, debris, soldCars, jailTest: { start: startJail, state: () => jailer.state }, shop: { enter: enterShop, leave: leaveShop, state: () => ({ interior: !!interior, menu: shopMenu }) }, story, storyVehicles, info: () => ({ calls: renderer.info.render.calls, tris: renderer.info.render.triangles, geos: renderer.info.memory.geometries, tex: renderer.info.memory.textures }), particles, sfx, saveGame, radio, weather, missions, setTime: (t: number) => { timeOfDay = t; }, busPassengers, trains, trainPassengers, tp: (x: number, z: number, heading = 0, y?: number, pit?: number) => { cancelCine(); if (pit !== undefined) pitch = pit; if (interior) leaveShop(); driving = null; riding = null; player.visible = true; player.rotation.y = heading; yaw = heading + Math.PI; player.position.set(x, y ?? groundHeight(x, z) + 0.1, z); vy = 0; city.update(x, z, 20); }, stats, wanted, police, rescue, medics, get player() { return player; }, vehicles, traffic, wildlife, countryTraffic, parkedCars, pedestrians, city, scene, renderer, camera, airTraffic, bridgeWalkers, aircraft, getFlying: () => flying, step: update, getDriving: () => driving, heist: () => ({ van: vanHeist?.phase ?? null, shop: shopHoldup.phase, bags: vanBags.length, robbed: heistVan ? robbedVans.has(heistVan) : null }), robbedVans, BANKVAN_SPEC, JEWELVAN_SPEC, repairCrew };
 }
 
 // Leistungsanzeige (F3): FPS, Drawcalls, Dreiecke

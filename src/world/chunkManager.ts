@@ -646,22 +646,24 @@ export class ChunkManager {
    * Zerbrechliches Straßenmöbel (Hydrant, Mülleimer, Briefkasten) im Kreis um (x, z) wird weggeschleudert: Collider erlischt,
    * die Quader verschwinden. Liefert Trümmerdaten (Position, Höhe, Farbe) für die Animation.
    */
-  smashProps(x: number, z: number, reach: number, power = 99): { x: number; z: number; h: number; color: number; pole?: 'lamp' | 'signal' }[] {
-    const out: { x: number; z: number; h: number; color: number; pole?: 'lamp' | 'signal' }[] = [];
+  smashProps(x: number, z: number, reach: number, power = 99): { x: number; z: number; h: number; color: number; pole?: 'lamp' | 'signal'; /** Stellt den Mast wieder auf (Bautrupp). */ restore?: () => void }[] {
+    const out: { x: number; z: number; h: number; color: number; pole?: 'lamp' | 'signal'; restore?: () => void }[] = [];
     for (const c of this.chunksNear(x, z, reach + 4)) {
       if (power >= POLE_POWER) { // Laternen und Ampeln kippen erst bei hartem Aufprall um
         for (const o of c.colliders) {
           if (!o.pole || o.r < 0 || Math.hypot(o.x - x, o.z - z) > reach + o.r) continue;
           const zero = new THREE.Matrix4().makeScale(0, 0, 0), mtx = new THREE.Matrix4(), p = new THREE.Vector3();
+          const saved: { m: THREE.InstancedMesh; idx: number; mat: THREE.Matrix4 }[] = [], r0 = o.r;
           for (const m of c.meshes) {
             if (m.userData.pole !== o.pole.kind) continue;
             const stride = (m.userData.stride as number | undefined) ?? 1;
-            for (let k = 0; k < stride; k++) { const idx = o.pole.i * stride + k; m.getMatrixAt(idx, mtx); p.setFromMatrixPosition(mtx); m.setMatrixAt(idx, zero.clone().setPosition(p)); }
+            for (let k = 0; k < stride; k++) { const idx = o.pole.i * stride + k; m.getMatrixAt(idx, mtx); saved.push({ m, idx, mat: mtx.clone() }); p.setFromMatrixPosition(mtx); m.setMatrixAt(idx, zero.clone().setPosition(p)); }
             m.instanceMatrix.needsUpdate = true;
           }
           o.r = -1e3;
           this.mergedDirty = true;
-          out.push({ x: o.x, z: o.z, h: o.h, color: o.pole.kind === 'lamp' ? 0x6a7077 : 0x2d3238, pole: o.pole.kind });
+          const restore = () => { for (const s of saved) { s.m.setMatrixAt(s.idx, s.mat); s.m.instanceMatrix.needsUpdate = true; } o.r = r0; this.mergedDirty = true; };
+          out.push({ x: o.x, z: o.z, h: o.h, color: o.pole.kind === 'lamp' ? 0x6a7077 : 0x2d3238, pole: o.pole.kind, restore });
         }
       }
       let pm: THREE.InstancedMesh | undefined;

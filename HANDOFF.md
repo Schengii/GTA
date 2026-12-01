@@ -18,11 +18,10 @@ Mein GTA: Three.js/TypeScript/Vite-Browserspiel (`npm run dev`, Port 5173). Stan
 - `saveGame` bleibt in `main.ts`. Änderungen per Node-Skript in der Scratchpad-Datei, nicht per Shell-Heredoc mit Backticks.
 
 ## Offene Punkte
-- Ton fehlt: Sirenen, Türen, Abschleppwinde, Wrack (nur von Hand prüfbar).
-- Spielerauto bleibt teils an Straßenmöbeln hängen (nicht gemessen).
-- Feuerwehr braucht bei weit entfernter Wache bis etwa 100 s.
-- Polizeistationen ohne Innenraum, Märkte nur Stände, keine Scheinwerferkegel bei Nacht, keine Garagen als Versteck.
-- Leistung auf schwacher Hardware ungetestet.
+- Ton nur von Hand prüfbar (Sirenen, Türen, Winde, Löschstrahl, Hammerschläge).
+- Leistung auf schwacher Hardware ungetestet (Zentrum: 514 Draw-Calls, 259k Dreiecke, Update unter 1 ms).
+- Marktkunden und Beamte in der Wache reagieren nicht gesondert.
+- Feuerwehr braucht 13 bis 55 s Anfahrt (Losfahren aus der Wache und Ecken).
 
 ## Nächster Schritt
-Geräusche ergänzen (`src/audio/`, Einbindung in `main.ts`), danach Spieltest durch dich und Feinschliff (`gameplay/carSale.ts`, `traffic/rescue.ts`, `npc/police.ts` `GUARD_*`).
+Spieltest durch dich: Überfälle (Laden, Stand, Transporter), Bautrupp, Festnahme am Steuer, Polizeiwache; danach Feinschliff nach deinen Eindrücken.

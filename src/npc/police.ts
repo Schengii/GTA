@@ -204,7 +204,9 @@ export function trackProgress(c: { bestDist: number; lostT: number }, dist: numb
 }
 
 /** Zahl der Streifenwagen je Fahndungsstufe. */
-export const copsForStars = (stars: number) => (stars <= 0 ? 0 : Math.min(5, stars));
+/** Streifenwagen je Stern: bewusst knapp, sonst treiben die Wagen die Fahndung hoch und ein Entkommen wird unmöglich (Hubschrauber und Militär kommen separat). */
+const COPS_BY_STARS = [0, 1, 1, 2, 3, 4];
+export const copsForStars = (stars: number) => COPS_BY_STARS[Math.max(0, Math.min(5, Math.floor(stars)))];
 
 const inCityAt = (x: number, z: number) => isCityChunk(Math.floor(x / CHUNK_SIZE), Math.floor(z / CHUNK_SIZE));
 
