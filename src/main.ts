@@ -12,6 +12,7 @@ import { installAutoDispose } from './render/autoDispose';
 import { EjectedDrivers } from './gameplay/ejected';
 import { DebrisField } from './gameplay/debris';
 import { createBankAlarm, createJail, type LockupEnv } from './gameplay/lockups';
+import { createShopHoldup, createVanHeist } from './gameplay/holdup';
 import { createShopCtx } from './ui/shopContext';
 import { statRows } from './ui/statRows';
 import { DispatchService, DISPATCH_INFO, dispatchableAt, type DispatchKind } from './traffic/dispatch';
@@ -894,17 +895,12 @@ function updateOnFoot(dt: number) {
       hintEl.textContent = 'E: Geldautomat';
       if (pressed.has('KeyE')) { shopMenu = 'bank'; homePage = 'main'; homeMsg = ''; keys.clear(); renderShopMenu(); }
     }
-    const van = !door && !atm && !interior ? vehicles.find((v) => isCashVan(v.spec) && !v.wrecked && v.hp < 60 && v.speed < 1.5 && !robbedVans.has(v) && Math.hypot(v.x - px0, v.z - pz0) < 4.5) : undefined;
-    if (van) {
-      hintEl.textContent = van.spec === JEWELVAN_SPEC ? 'E: Schmucktransporter ausrauben' : 'E: Geldtransporter ausrauben';
-      if (pressed.has('KeyE')) {
-        robbedVans.add(van);
-        const loot = van.spec === JEWELVAN_SPEC ? 2500 + Math.floor(Math.random() * 3500) : 1500 + Math.floor(Math.random() * 2500);
-        stats.earn(loot); gainXp(XP.holdup * 2); progress.holdups++;
-        wanted.crime(6); wanted.atLeast(8); police.report(van.x, van.z);
-        banner(`${van.spec === JEWELVAN_SPEC ? 'SCHMUCKTRANSPORTER' : 'GELDTRANSPORTER'} AUSGERAUBT  +$${loot}`);
-        sfx.unlock();
-      }
+    const van = !door && !atm && !interior ? vehicles.find((v) => isCashVan(v.spec) && !v.wrecked && v.speed < 1.5 && !robbedVans.has(v) && Math.hypot(v.x - px0, v.z - pz0) < 4.5 && (v.hp < 60 || keys.has('KeyG'))) : undefined;
+    if (vanHeist?.active && heistVan) {
+      hintEl.textContent = vanHeist.phase === 'surrender' ? 'Besatzung steigt aus …' : vanNearRear(heistVan, px0, pz0) ? `Heck wird aufgebrochen … ${Math.round(vanHeist.progress * 100)} %` : 'Zum Heck des Transporters gehen';
+    } else if (van) {
+      hintEl.textContent = van.spec === JEWELVAN_SPEC ? 'E: Schmucktransporter überfallen' : 'E: Geldtransporter überfallen';
+      if (pressed.has('KeyE')) { startVanHeist(van); sfx.unlock(); }
     }
   }
   if (door && pressed.has('KeyE')) {
@@ -1210,6 +1206,78 @@ function updateFuelStation() {
 
 /** Ausgeraubte Geldtransporter (nur einmal). */
 const robbedVans = new WeakSet<Vehicle>();
+/** Transporter-Überfall: Besatzung steigt aus, Heck wird aufgebrochen (Hecktür schwingt auf), Beutesäcke fallen heraus. */
+const flapGeo = new THREE.BoxGeometry(1, 1, 1), flapMat = new THREE.MeshLambertMaterial({ color: 0x3a3d42 });
+const bagGeo = new THREE.BoxGeometry(0.5, 0.34, 0.36);
+const bagMats = [new THREE.MeshLambertMaterial({ color: 0x2d6a3f }), new THREE.MeshLambertMaterial({ color: 0xc9a227 })];
+const vanBags: { m: THREE.Mesh; t: number; vx: number; vz: number; y: number }[] = [];
+let heistVan: Vehicle | null = null, heistFlap: THREE.Group | null = null;
+let vanHeist: ReturnType<typeof createVanHeist> | null = null;
+const vanRear = (v: Vehicle, d = 0) => ({ x: v.x - Math.sin(v.heading) * (v.spec.length / 2 + d), z: v.z - Math.cos(v.heading) * (v.spec.length / 2 + d) });
+const vanNearRear = (v: Vehicle, x: number, z: number) => { const r = vanRear(v, 1.2); return Math.hypot(x - r.x, z - r.z) < 3.2; };
+/** Der Spieler zielt (G) zu Fuß aus kurzer Entfernung auf den Transporter: der Fahrer gibt auf. */
+function aimedAtVan(v: Vehicle) {
+  if (driving || flying || interior || !keys.has('KeyG')) return false;
+  const dx = v.x - player.position.x, dz = v.z - player.position.z, d = Math.hypot(dx, dz);
+  return d < 16 && d > 0.5 && (dx * Math.sin(player.rotation.y) + dz * Math.cos(player.rotation.y)) / d > 0.75;
+}
+function startVanHeist(van: Vehicle) {
+  robbedVans.add(van);
+  heistVan = van;
+  const jewel = van.spec === JEWELVAN_SPEC;
+  vanHeist = createVanHeist({
+    evacuate: () => {
+      traffic.release(van); // Wagen steht still
+      const y = van.group.position.y, c = Math.cos(van.heading), sn = Math.sin(van.heading);
+      ejectedDrivers.spawn(van.x + c * 0.8, van.z - sn * 0.8, y, van.heading); // Fahrer
+      ejectedDrivers.spawn(van.x - c * 0.8, van.z + sn * 0.8, y, van.heading + Math.PI); // Beifahrer (Wachmann)
+    },
+    openDoor: (k) => {
+      if (!heistFlap) {
+        const w = van.spec.width, g = new THREE.Group(), m = new THREE.Mesh(flapGeo, flapMat);
+        m.scale.set(w * 0.92, 1.7, 0.06); m.position.x = -w * 0.46;
+        g.add(m); g.position.set(w * 0.46, 1.2, -van.spec.length / 2 - 0.03);
+        van.group.add(g); heistFlap = g;
+      }
+      heistFlap.rotation.y = -k * 1.9;
+    },
+    dropLoot: () => {
+      const r = vanRear(van, 0.9);
+      for (let i = 0; i < 7; i++) {
+        const m = new THREE.Mesh(bagGeo, bagMats[jewel ? 1 : i % 2 === 0 ? 0 : 1]);
+        const a = Math.random() * 6.28, v = 1.2 + Math.random() * 1.6;
+        m.position.set(r.x, 1.1, r.z); m.rotation.y = Math.random() * 6.28;
+        scene.add(m);
+        vanBags.push({ m, t: 0, vx: Math.sin(a) * v - Math.sin(van.heading) * 1.4, vz: Math.cos(a) * v - Math.cos(van.heading) * 1.4, y: groundHeight(r.x, r.z, van.group.position.y + 0.5) });
+      }
+      sfx.crash(6);
+    },
+    banner,
+    crime: (pts) => { wanted.crime(pts); wanted.atLeast(8); police.report(van.x, van.z); },
+    pay: () => {
+      const loot = jewel ? 2500 + Math.floor(Math.random() * 3500) : 1500 + Math.floor(Math.random() * 2500);
+      stats.earn(loot); gainXp(XP.holdup * 2); progress.holdups++;
+      return loot;
+    },
+  });
+  vanHeist.start();
+}
+function updateVanHeist(dt: number, px: number, pz: number) {
+  if (vanHeist && heistVan) {
+    if (!vehicles.includes(heistVan) || heistVan.wrecked) { vanHeist = null; heistVan = null; heistFlap = null; }
+    else {
+      vanHeist.update(dt, !driving && !interior && vanNearRear(heistVan, px, pz));
+      if (vanHeist.phase === 'done') { vanHeist = null; heistVan = null; heistFlap = null; }
+    }
+  }
+  for (let i = vanBags.length - 1; i >= 0; i--) {
+    const b = vanBags[i]; b.t += dt;
+    const k = Math.min(b.t, 0.6);
+    b.m.position.x += b.vx * dt * (1 - k / 0.7); b.m.position.z += b.vz * dt * (1 - k / 0.7);
+    b.m.position.y = Math.max(b.y + 0.17, b.m.position.y - (3 + b.t * 14) * dt);
+    if (b.t > 40) { scene.remove(b.m); vanBags.splice(i, 1); }
+  }
+}
 
 /** Bankgeschäfte am Schalter und am Geldautomaten. */
 function bankAction(index: number): { ok: boolean; msg: string } {
@@ -1305,6 +1373,28 @@ const lockupEnv: LockupEnv = {
   hurtPlayer: (d) => { stats.damage(d, 0.2); hurtEl.style.opacity = '1'; hurtT = 0.5; },
 };
 const bankAlarm = createBankAlarm(lockupEnv);
+/** Laden-Überfall als Ablauf: Hände hoch, Kasse leeren (Fortschritt), stiller Alarm, Auszahlung. */
+let holdupShop: { key: string; kind: ShopKind } | null = null;
+const shopHoldup = createShopHoldup({
+  clerk: () => interior?.data.clerk,
+  rnd: Math.random,
+  banner,
+  crime: (p) => wanted.crime(p),
+  alarm: (bank) => {
+    if (!interior) return;
+    wanted.crime(bank ? 5 : 4.5);
+    if (bank) { wanted.atLeast(15); bankAlarm.start(); banner('ALARM · TÜREN ZU · WACHMANN SCHIESST'); }
+    police.report(interior.cx, interior.cz); // Streifenwagen rückt zum Laden aus
+  },
+  pay: () => {
+    const h = holdupShop; holdupShop = null;
+    if (!h) return 0;
+    const loot = robberyLoot(h.kind, Math.random());
+    stats.earn(loot); progress.holdups++; gainXp(XP.holdup);
+    robbedShops.set(h.key, progress.playSeconds);
+    return loot;
+  },
+});
 const jailer = createJail(lockupEnv, () => {
   const pr = { x: PRISON_BLOCK.i * CELL + BLOCK / 2, z: PRISON_BLOCK.j * CELL + BLOCK / 2 + 5.2 }; // feste Lage des Gefängnisses
   enterShop('prison', pr.x, pr.z);
@@ -1327,15 +1417,13 @@ function interiorHints() {
   hintEl.textContent = nearClerk
     ? (armedAim ? (emptyTill ? 'Die Kasse ist leer' : 'H: Kasse ausrauben') : emptyTill ? 'Der Verkäufer bedient dich nicht mehr' : interior.kind === 'home' ? 'E: Lager, Garage, Kleiderschrank, Bett' : (CLERK_HINT[interior.kind] ?? 'E: Mit Verkäufer sprechen'))
     : nearDoor ? 'E: Laden verlassen' : '';
-  if (nearClerk && armedAim && !emptyTill && pressed.has('KeyH')) {
-    const loot = robberyLoot(interior.kind, Math.random());
-    stats.earn(loot); progress.holdups++; gainXp(XP.holdup);
-    robbedShops.set(key, progress.playSeconds);
-    interior.data.clerk?.handsUp(1); interior.data.clerk?.animate(0, 0); // Verkäufer hebt die Hände
-    wanted.crime(interior.kind === 'bank' ? 11 : 8.5); // Alarm: sofort zwei Sterne, bei der Bank mehr
-    if (interior.kind === 'bank') { wanted.atLeast(15); bankAlarm.start(); banner('ALARM · TÜREN ZU · WACHMANN SCHIESST'); }
-    police.report(interior.cx, interior.cz); // Streifenwagen rückt zum Laden aus
-    banner(`ÜBERFALL  +$${loot}`);
+  if (shopHoldup.active) { // Überfall läuft: Fortschritt anzeigen, Menü gesperrt
+    hintEl.textContent = shopHoldup.phase === 'threat' ? 'Verkäufer: Hände hoch …' : `Kasse wird geleert … ${Math.round(shopHoldup.progress * 100)} %  (nicht wegbewegen)`;
+    return;
+  }
+  if (nearClerk && armedAim && !emptyTill && pressed.has('KeyH') && shopHoldup.phase === 'idle') {
+    holdupShop = { key, kind: interior.kind };
+    shopHoldup.start(interior.kind === 'bank');
     sfx.unlock();
     return;
   }
@@ -2269,7 +2357,7 @@ function update(dt: number) {
   // KI-Autos bremsen für Fußgänger und für den Spieler zu Fuß
   const obstacles = pedestrians.positions();
   if (!driving && !flying && !interior) obstacles.push({ x: player.position.x, z: player.position.z });
-  for (const v of vehicles) if (isCashVan(v.spec) && v.aiControlled && !v.wrecked && v.hp < 60) { traffic.release(v); banner('DER FAHRER HÄLT AN'); } // Fahrer gibt auf
+  for (const v of vehicles) if (isCashVan(v.spec) && v.aiControlled && !v.wrecked && (v.hp < 60 || aimedAtVan(v))) { traffic.release(v); banner('DER FAHRER HÄLT AN'); } // Fahrer gibt auf
   for (const v of vehicles) if (v.wrecked && v.burn > 0 && Math.hypot(v.x - player.position.x, v.z - player.position.z) < 150) obstacles.push({ x: v.x, z: v.z }); // Fahrer umfahren Brandherde
   traffic.update(dt, player.position.x, player.position.z, city, obstacles, emergencyVehicles());
   busPassengers.update(dt, player.position.x, player.position.z, city.busStopsNear(player.position.x, player.position.z, 110), traffic.buses);
@@ -2305,6 +2393,8 @@ function update(dt: number) {
   updateContacts(dt);
   jailer.update(dt);
   bankAlarm.update(dt);
+  updateVanHeist(dt, player.position.x, player.position.z);
+  shopHoldup.update(dt, !!interior && player.position.z - interior.cz < CLERK_Z + 4.2);
   if (state === 'playing' && pressed.has('KeyK') && !cine) refuelHelp();
   for (let i = shells.length - 1; i >= 0; i--) { const s = shells[i]; s.t -= dt; if (s.t <= 0) { explodeGrenade(s.x, 0.4, s.z); shells.splice(i, 1); } }
   // Zug: fährt nach Fahrplan, Schranken, Kollision mit Fahrzeugen und der Spielfigur zu Fuß
@@ -2536,7 +2626,7 @@ addEventListener('keydown', (e) => {
 });
 
 if (import.meta.env.DEV) {
-  (window as unknown as Record<string, unknown>).__game = { progress, pickups, onKill, ui: { start: () => { saveEnabled = true; markTutorialSeen(localStorage); setState('start'); }, state: () => state, setState, setTestMode: (v: boolean) => { testMode = v; }, menus, bigMap }, loadout, grenades, combo, explodeGrenade, explode, contactHuman, CONTACT_LOOKS, VehicleCls: Vehicle, SPECS: VEHICLE_SPECS, bullets, hitDebug, melee, fireWeapon, throwGrenade, traceBullet, owned, taxiJob, side, phone, phoneEnv, dispatch, ejectedDrivers, debris, soldCars, jailTest: { start: startJail, state: () => jailer.state }, shop: { enter: enterShop, leave: leaveShop, state: () => ({ interior: !!interior, menu: shopMenu }) }, story, storyVehicles, info: () => ({ calls: renderer.info.render.calls, tris: renderer.info.render.triangles, geos: renderer.info.memory.geometries, tex: renderer.info.memory.textures }), particles, sfx, saveGame, radio, weather, missions, setTime: (t: number) => { timeOfDay = t; }, busPassengers, trains, trainPassengers, tp: (x: number, z: number, heading = 0, y?: number, pit?: number) => { cancelCine(); if (pit !== undefined) pitch = pit; if (interior) leaveShop(); driving = null; riding = null; player.visible = true; player.rotation.y = heading; yaw = heading + Math.PI; player.position.set(x, y ?? groundHeight(x, z) + 0.1, z); vy = 0; city.update(x, z, 20); }, stats, wanted, police, rescue, medics, get player() { return player; }, vehicles, traffic, wildlife, countryTraffic, parkedCars, pedestrians, city, scene, renderer, camera, airTraffic, bridgeWalkers, aircraft, getFlying: () => flying, step: update, getDriving: () => driving };
+  (window as unknown as Record<string, unknown>).__game = { progress, pickups, onKill, ui: { start: () => { saveEnabled = true; markTutorialSeen(localStorage); setState('start'); }, state: () => state, setState, setTestMode: (v: boolean) => { testMode = v; }, menus, bigMap }, loadout, grenades, combo, explodeGrenade, explode, contactHuman, CONTACT_LOOKS, VehicleCls: Vehicle, SPECS: VEHICLE_SPECS, bullets, hitDebug, melee, fireWeapon, throwGrenade, traceBullet, owned, taxiJob, side, phone, phoneEnv, dispatch, ejectedDrivers, debris, soldCars, jailTest: { start: startJail, state: () => jailer.state }, shop: { enter: enterShop, leave: leaveShop, state: () => ({ interior: !!interior, menu: shopMenu }) }, story, storyVehicles, info: () => ({ calls: renderer.info.render.calls, tris: renderer.info.render.triangles, geos: renderer.info.memory.geometries, tex: renderer.info.memory.textures }), particles, sfx, saveGame, radio, weather, missions, setTime: (t: number) => { timeOfDay = t; }, busPassengers, trains, trainPassengers, tp: (x: number, z: number, heading = 0, y?: number, pit?: number) => { cancelCine(); if (pit !== undefined) pitch = pit; if (interior) leaveShop(); driving = null; riding = null; player.visible = true; player.rotation.y = heading; yaw = heading + Math.PI; player.position.set(x, y ?? groundHeight(x, z) + 0.1, z); vy = 0; city.update(x, z, 20); }, stats, wanted, police, rescue, medics, get player() { return player; }, vehicles, traffic, wildlife, countryTraffic, parkedCars, pedestrians, city, scene, renderer, camera, airTraffic, bridgeWalkers, aircraft, getFlying: () => flying, step: update, getDriving: () => driving, heist: () => ({ van: vanHeist?.phase ?? null, shop: shopHoldup.phase, bags: vanBags.length, robbed: heistVan ? robbedVans.has(heistVan) : null }), robbedVans, BANKVAN_SPEC, JEWELVAN_SPEC };
 }
 
 // Leistungsanzeige (F3): FPS, Drawcalls, Dreiecke
