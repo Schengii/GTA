@@ -2140,9 +2140,9 @@ function explode(v: Vehicle) {
 const lootEl = document.getElementById('loot')!;
 let tunnelLight = 0;
 let lootT = 0, lastPx = NaN, lastPz = NaN;
-function updateGameplay(dt: number) {
+/** Gesundheit, Miete, Tunnellicht, Wasser, Strecke, Beute am Boden. */
+function updateWorldState(dt: number, px: number, pz: number) {
   stats.update(dt);
-  const px = player.position.x, pz = player.position.z;
   progress.playSeconds += dt;
   accrueRent(home, dt / DAY_SECONDS);
   { // Im Tunnel heller (Raumlicht), sanft ein- und ausblenden
@@ -2161,7 +2161,10 @@ function updateGameplay(dt: number) {
   }
   if (lootT > 0 && (lootT -= dt) <= 0) lootEl.style.opacity = '0';
   for (const p of pickups.items) { const m = pickupMeshes.get(p.id); if (m) { m.position.y = 0.6 + Math.sin(p.age * 3) * 0.1; m.rotation.y += dt * 2; m.visible = p.age < 50 || Math.floor(p.age * 6) % 2 === 0; } }
+}
 
+/** Schaden durch Aufprall und Überfahren, Rammen von Polizeiwagen. */
+function updateCollisionDamage(dt: number, px: number, pz: number) {
   // Schaden: Auto-Aufprall (Fahrer) bzw. Überfahren (zu Fuß)
   if (driving) {
     if (driving.lastImpact > 9) stats.damage((driving.lastImpact - 7) * 2.2, 0.3);
@@ -2175,6 +2178,10 @@ function updateGameplay(dt: number) {
   if (driving) for (const v of vehicles) {
     if (police.isCop(v) && Math.hypot(v.x - driving.x, v.z - driving.z) < 4.4 && driving.speed > 8) { wanted.crime(dt * 0.6); }
   }
+}
+
+/** Kampf: Zielen, Schießen, Nachladen, Granaten, Nahkampf, Projektile. */
+function updateCombat(dt: number) {
   // Kampf: Zielen mit G (Fadenkreuz, Kamera über der Schulter), Nahkampf mit V
   reticleEl.style.display = aiming() ? 'block' : 'none';
   combatTime += dt;
@@ -2202,6 +2209,10 @@ function updateGameplay(dt: number) {
   hitmarkT = Math.max(0, hitmarkT - dt); if (hitmarkT <= 0) hitmarkEl.style.opacity = '0';
   hurtT = Math.max(0, hurtT - dt); if (hurtT <= 0) hurtEl.style.opacity = '0';
   if (hitDebug.visible) drawHitboxes(hitDebug, { vehicles, peds: pedestrians.peds, police, owned, city, player, driving, interior: !!interior });
+}
+
+/** Effekte und Ton: Aufprall, Reifenqualm, Motor, Sirenen, Partikel. */
+function updateVehicleEffects(dt: number, px: number, pz: number) {
   // Effekte: Aufprall, Reifenqualm
   if (driving) {
     crashCd -= dt;
@@ -2229,7 +2240,10 @@ function updateGameplay(dt: number) {
     sfx.setSirens(em.slice(0, 3));
   }
   particles.update(dt);
+}
 
+/** Flugverkehr, Brückengänger, Polizei, Fahndung, Fahrzeugschaden, Tod. */
+function updatePolice(dt: number, px: number, pz: number) {
   airTraffic.update(dt, px, pz);
   airHitCd = Math.max(0, airHitCd - dt);
   if (airHitCd <= 0 && airTraffic.count > 0) { // rollendes Flugzeug erfasst Fußgänger und Fahrzeuge auf der Piste
@@ -2250,10 +2264,10 @@ function updateGameplay(dt: number) {
   wanted.update(dt, police.sees(px, pz, 70, police.copLos!) || (police.heliLit && police.heliDistance(px, pz) < 150), police.nearest(px, pz) > 120 && police.heliDistance(px, pz) > 160, police.playerHidden);
   updateVehicleDamage(dt);
   if (stats.dead) triggerDeath('GESTORBEN', 0.05);
+}
 
-  updateStory(dt, px, pz);
-  updateMissions(dt, px, pz);
-  updateTaxi(dt, px, pz);
+/** Anzeige: Sterne, Minikarte, Geld, Leben, Level. */
+function updateHud(dt: number, px: number, pz: number) {
   starsEl.innerHTML = '★'.repeat(wanted.stars) + `<span class="off">${'★'.repeat(5 - wanted.stars)}</span>` + (police.searching ? ' <span class="srch">POLIZEI SUCHT</span>' : '');
   storyEl.style.display = missionEl.style.display = interior ? 'none' : '';
   minimap.visible = !interior;
@@ -2288,6 +2302,19 @@ function updateGameplay(dt: number) {
   lvlTxtEl.textContent = li.need ? `Level ${li.level} · ${li.into}/${li.need} XP` : `Level ${li.level} (Höchststufe)`;
   lvlFillEl.style.width = `${li.fraction * 100}%`;
   if (bannerT > 0 && (bannerT -= dt) <= 0) bannerEl.style.opacity = '0';
+}
+
+function updateGameplay(dt: number) {
+  const px = player.position.x, pz = player.position.z;
+  updateWorldState(dt, px, pz);
+  updateCollisionDamage(dt, px, pz);
+  updateCombat(dt);
+  updateVehicleEffects(dt, px, pz);
+  updatePolice(dt, px, pz);
+  updateStory(dt, px, pz);
+  updateMissions(dt, px, pz);
+  updateTaxi(dt, px, pz);
+  updateHud(dt, px, pz);
 }
 
 const skyUniforms = (sky.material as THREE.ShaderMaterial).uniforms;
