@@ -1,27 +1,29 @@
 # HANDOFF
 
 ## Ziel
-Mein GTA: Three.js/TypeScript/Vite-Browserspiel (`npm run dev`, Port 5173). Stand: 456 Einheitentests (`npm test`), 17 Browser-Szenarien (`npm run e2e`), Build sauber. Letzter Commit `ed28048`. Wunschliste `GTA Spielverbesserungen.txt` (Punkte 1 bis 29) ist umgesetzt.
+Mein GTA: Three.js/TypeScript/Vite-Browserspiel (`npm run dev`, Port 5173). Stand: 465 Einheitstests (`npm test`), 21 Browser-Szenarien (`npm run e2e`), Typcheck sauber. Wunschliste `GTA Spielverbesserungen.txt` (Punkte 1 bis 33) ist umgesetzt.
 
 ## Erledigt
-- Punkte 19 bis 29: Juwelier, Wachen (`npc/police.ts`, `gameplay/lockups.ts`), begehbare Gebäude (`world/interior.ts`), Autoklau-Animation (`gameplay/ejected.ts`), Fesseln, Verstecke (`gameplay/hiding.ts`), Blaulicht.
-- Zerstörbares Straßenmöbel inkl. Laternen und Ampeln (`gameplay/debris.ts`, `ChunkManager.smashProps`).
-- Wrack-Einsatz mit Abschleppwagen und Schrottplatz (`traffic/rescue.ts`, `traffic/towAnim.ts`); Notruf-Wagen bremsen vor dem Ziel (`traffic/autodrive.ts`).
-- Autoverkauf (`gameplay/carSale.ts`), Festnahme-, Tod- und Aufwach-Szenen, neue Posen (`npc/human.ts`), Handy-Aufträge (`gameplay/phone.ts`).
-- Verkehr: Halten mit Grund zählt nicht als festgefahren (`hold` in `traffic/trafficAI.ts`); Bremslichter (`vehicles/vehicle.ts`).
-- Fahndung: Suchzone auf der Minikarte (`npc/police.ts` `searching`/`lastSeen`, `ui/minimap.ts`), Kamera-Zoom bei Szenen (`main.ts` `updateCameraBase`), neue Anleitungsseite (`ui/menus.ts`), E2E für Wrack-Einsatz (`e2e/szenarien.e2e.ts`).
+- Überfälle als Abläufe (`gameplay/holdup.ts`): Laden (Hände hoch, Kasse leeren, stiller Alarm), Marktstand, Geld-/Schmucktransporter (Besatzung steigt aus, Heck aufbrechen, 7 Beutesäcke, Wachmann schießt sichtbar).
+- Polizeiwache begehbar (`kind: 'police'`): Menü Verwarngeld, Sich stellen, Weste; ab 4 Sternen gesperrt; Waffe ziehen löst Alarm aus, Beamter schießt (`gameplay/lockups.ts`).
+- Marktstände mit Händlern und Kunden; Garage und eigenes Zuhause als Versteck bis 4 Sterne (`canHideIn` in `main.ts`).
+- Bautrupp (`traffic/repairCrew.ts`) richtet umgefahrene Laternen/Ampeln auf; gelbe Warnleuchten am Abschleppwagen (`addAmber`).
+- Festnahme am Steuer zieht den Fahrer heraus; Streifenwagen je Stern gesenkt (`COPS_BY_STARS` in `npc/police.ts`).
+- Einsatzfahrten (`traffic/autodrive.ts`, `rescue.ts`): Wagen drehen beim Start, fahren Zwischenpunkte durch, festgefahrene werden versetzt; Feuerwehr 13 bis 55 s statt 30 bis 97 s.
+- Neue Browsertests `e2e/ueberfaelle.e2e.ts`; Ton für Abschleppen und Löschstrahl (`audio/sfx.ts`); Scheinwerferkegel nachts am Spielerauto.
 
 ## Entscheidungen
-- Rettungswagen 150 $; Wachen schießen ab 2 Sternen, 26 m, Hauptwache 3 Wachen.
-- Überführungs-Rampen höchstens 51 m (`npc/pedBridge.ts`).
-- Bäume und Schilder bleiben unzerstörbar (Textur-Labels würden schweben).
-- `saveGame` bleibt in `main.ts`. Änderungen per Node-Skript in der Scratchpad-Datei, nicht per Shell-Heredoc mit Backticks.
+- Beute Transporter: 40 % sofort, 60 % in den Säcken; Überfall bricht über 70 m Abstand ab.
+- Wachmann im Geldtransporter schießt (55 % Treffer, 12 Schaden), Schmucktransporter ohne Wachmann.
+- Polizeiwache bei 1 bis 3 Sternen offen (zum Stellen), bei 4 und mehr gesperrt.
+- `dynamic import` einer Spezifikation im Browsertest liefert eine andere Modulinstanz: Specs über `__game` (`BANKVAN_SPEC`, `JEWELVAN_SPEC`) nutzen.
+- Änderungen per Node-Skript in der Scratchpad-Datei, nicht per Shell-Heredoc mit Backticks.
 
 ## Offene Punkte
 - Ton nur von Hand prüfbar (Sirenen, Türen, Winde, Löschstrahl, Hammerschläge).
 - Leistung auf schwacher Hardware ungetestet (Zentrum: 514 Draw-Calls, 259k Dreiecke, Update unter 1 ms).
-- Marktkunden und Beamte in der Wache reagieren nicht gesondert.
-- Feuerwehr braucht 13 bis 55 s Anfahrt (Losfahren aus der Wache und Ecken).
+- Feuerwehr-Anfahrt noch 13 bis 55 s (Losfahren aus der Wache, Ecken).
+- Passanten und Beamte reagieren nur grob auf Überfälle; Tür der Polizeiwache nur flüchtig von außen gesehen.
 
 ## Nächster Schritt
-Spieltest durch dich: Überfälle (Laden, Stand, Transporter), Bautrupp, Festnahme am Steuer, Polizeiwache; danach Feinschliff nach deinen Eindrücken.
+Spieltest durch dich (Überfälle, Bautrupp, Festnahme am Steuer, Polizeiwache), danach Feinschliff in `main.ts`, `gameplay/holdup.ts`, `traffic/rescue.ts`, `traffic/autodrive.ts`.
