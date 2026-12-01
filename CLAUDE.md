@@ -4,6 +4,7 @@ This file provides guidance to Claude Code (claude.ai/code) when working with co
 
 ## Befehle
 - `npm run dev` startet Vite (Standard-Port 5173), `npm run build` führt `tsc --noEmit` und danach den Vite-Build aus. Ein Typfehler bricht also den Build ab, auch in Testdateien (`tsconfig` umfasst `src`).
+- `npm run check` prüft alles (Typen für `src` und `e2e`, Tests, Build); CI ruft genau das auf.
 - `npm test` (Vitest, einmaliger Lauf), einzelne Datei: `npx vitest run src/gameplay/gameplay.test.ts`, einzelner Test: `npx vitest run -t "Teil des Testnamens"`.
 - Es gibt keinen Linter. Tests laufen in Node ohne DOM: Logikmodule dürfen kein `document`/`window` beim Import anfassen (Three.js-Objekte ohne Renderer sind ok, siehe `vehicle.test.ts`).
 - Sprache im Projekt: Deutsch (Kommentare, UI-Texte, Commits).
