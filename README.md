@@ -49,10 +49,14 @@ Buchstabentasten lassen sich im Pausenmenü unter Einstellungen > Tastenbelegung
 
 ## Entwicklung
 ```
-npm test        # Vitest (Einheitentests)
-npm run e2e     # Playwright (Browser-Szenarien)
-npm run build   # Typprüfung und Produktions-Build
+npm run check      # alles: Typen (src und e2e), Tests, Produktions-Build (das läuft auch in der CI)
+npm test           # Vitest (Einheitentests)
+npm run test:cov   # Vitest mit Coverage-Bericht
+npm run e2e        # Playwright (Browser-Szenarien, braucht Chrome)
+npm run build      # Typprüfung und Produktions-Build
+npm run docs:keys  # Tastenliste aus src/ui/keyHelp.ts in README und Hilfe schreiben
 ```
+Node 22.12 oder neuer (siehe `.nvmrc`).
 Beim ersten Start erscheint eine kurze Einweisung, Esc öffnet das Pausenmenü, M die große Karte, P das Handy (Notruf, Taxi, Bank, Navi, Aufträge per SMS).
 
 ## Was es gibt
@@ -61,4 +65,4 @@ Unbegrenzte Stadt mit Wildnis, Fahrzeuge (Auto, Motorrad, Bus, Zug, Flugzeug, Bo
 Architektur und Testhinweise stehen in [CLAUDE.md](CLAUDE.md), der aktuelle Stand in [HANDOFF.md](HANDOFF.md).
 
 ## Roadmap
-Siehe [docs/ROADMAP.md](docs/ROADMAP.md).
+Abgeschlossen, siehe [docs/ROADMAP.md](docs/ROADMAP.md) (Archiv). Umsetzungsplan der letzten Überarbeitung: [PLAN.md](PLAN.md), Änderungen: [CHANGELOG.md](CHANGELOG.md), Spieltest: [docs/SPIELTEST.md](docs/SPIELTEST.md).
