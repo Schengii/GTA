@@ -43,6 +43,7 @@ import { Wanted } from './gameplay/wanted';
 import { clearSave, loadSave, writeSave } from './gameplay/save';
 import { Input, type InputTarget } from './ui/input';
 import { installDebugApi } from './debugApi';
+import { KEYMAP_KEY, REBINDABLE, bindingRows, keyLabel, parseBindings, rebind, translate, type KeyBindings } from './ui/keymap';
 import { prefersReducedMotion, shakeFactor } from './ui/motion';
 import { saveToState, snapshotToSave } from './gameplay/saveState';
 import { OUTFITS, PROPERTIES, accrueRent, buyProperty, syncVisuals, upgradeLevel, emptyHome, propertyPos } from './gameplay/home';
@@ -491,6 +492,13 @@ const hintEl = document.getElementById('hint')!;
 // Eingabe
 const input = new Input(window as unknown as InputTarget);
 const { keys, pressed } = input;
+/** Änderbare Tastenbelegung (ui/keymap.ts): echte Taste → logische Taste, gespeichert in `gta-keys-v1`. */
+let bindings = (() => { try { return parseBindings(localStorage.getItem(KEYMAP_KEY)); } catch { return {} as KeyBindings; } })();
+function applyBindings() {
+  input.setTranslator((c) => translate(bindings, c));
+  try { localStorage.setItem(KEYMAP_KEY, JSON.stringify(bindings)); } catch { /* Speicher gesperrt */ }
+}
+applyBindings();
 input.onKeyDown((e) => {
   if (e.code === 'Space') e.preventDefault();
   if (e.code === 'KeyH' && !e.repeat && state === 'playing' && !interior) helpEl.classList.toggle('on'); // H: Steuerungshilfe
@@ -2514,6 +2522,7 @@ const bigMap = new BigMap([
 bigMap.onPick = (x, z) => { waypoint = waypoint && Math.hypot(waypoint.x - x, waypoint.z - z) < bigMap.range * 0.05 ? null : { x, z }; };
 
 function showSettingsMenu() { menus.showSettings(settingRows(settings), () => menus.showPause()); }
+function showKeysMenu() { menus.showKeys(bindingRows(bindings), () => showSettingsMenu()); }
 
 const menus = new Menus({
   onContinue: () => beginPlay(),
@@ -2525,6 +2534,14 @@ const menus = new Menus({
   onMainMenu: () => { saveGame(); saveEnabled = false; setState('menu'); },
   onSettings: () => showSettingsMenu(),
   onSetting: (key, dir) => { settings = changeSetting(settings, key as keyof Settings, dir); applySettings(); showSettingsMenu(); },
+  onKeys: () => showKeysMenu(),
+  onKeyBind: (logical, physical) => {
+    const r = rebind(bindings, logical, physical);
+    if (!r.ok) return r.reason;
+    bindings = r.bindings; applyBindings();
+    return `Gespeichert: ${REBINDABLE.find((x) => x.code === logical)?.label} = ${keyLabel(physical)}`;
+  },
+  onKeysReset: () => { bindings = {}; applyBindings(); showKeysMenu(); },
   onTravel: () => menus.showTravel(travelSpots(home.properties, START_X, START_Z).map((t) => t.name), () => menus.showPause()),
   onTravelTo: (i) => {
     const t = travelSpots(home.properties, START_X, START_Z)[i];
