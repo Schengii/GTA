@@ -50,6 +50,7 @@ export function addGardenHouse(data: ChunkData, cx: number, cz: number, size: nu
   data.buildings.push({ x: cx, z: back, w: hw, d: hd, h: 4.2, color: wall });
   data.gables.push({ x: cx, z: back, w: hw + 0.6, d: hd + 0.6, y: H + 4.2, h: 2.2, rot: 0, color: roof });
   fenceRect(c, cx, cz, size - 1, size - 1, 2);
+  { const fz = back + hd / 2; T(c, cx, H, fz + 0.06, 1.3, 2.4, 0.16, 0x5a3a22); data.shops.push({ x: cx, z: fz + 0.9, nx: 0, nz: 1, kind: 'house' }); } // Haustür
   P(c, cx, H, cz + 1.5, size - 3, 0.04, size - hd - 6, 0x5f9a4a); // Rasen
   P(c, cx, H, cz + size / 2 - 3.5, 1.6, 0.03, 7, 0xb9ad98); // Gartenweg zum Tor
   for (let k = 0; k < 6; k++) P(c, cx - size / 2 + 3 + k * 2.2, H, back + hd / 2 + 1.4, 0.9, 0.35, 0.9, [0xe0507a, 0xf2c200, 0xffffff, 0xb455e0][k % 4]); // Blumenbeet
@@ -73,6 +74,7 @@ export function addSchool(data: ChunkData, cx: number, cz: number, size: number,
   P(c, cx - size / 2 + 3, H, cz + size / 2 - 3, 0.15, 7, 0.15, 0xcfd2d6); P(c, cx - size / 2 + 3.5, H + 6.2, cz + size / 2 - 3, 1, 0.7, 0.04, 0xc9302c); // Fahne
   P(c, cx + size / 2 - 4, H, cz + 3, 0.1, 3, 0.1, 0x888888); P(c, cx + size / 2 - 4, H + 2.9, cz + 3, 0.9, 0.08, 0.9, 0xf2c200); // Korb
   tree(c, cx - size / 2 + 3, cz + 2); tree(c, cx + size / 2 - 3, cz - 1);
+  T(c, cx + 3, H, bz + 4.56, 2.2, 3.0, 0.16, 0x3a4a56); data.shops.push({ x: cx + 3, z: bz + 5.4, nx: 0, nz: 1, kind: 'school' }); // Haupteingang
   mark(c, cx, cz, false, 'school');
 }
 
@@ -84,6 +86,7 @@ export function addKindergarten(data: ChunkData, cx: number, cz: number, size: n
   data.gables.push({ x: cx, z: bz, w: 13.6, d: 7.6, y: H + 4, h: 1.8, rot: 0, color: 0xc9473a });
   T(c, cx, H, bz, 13.3, 0.6, 7.3, 0x6a6f76);
   label(c, cx, H + 3, bz + 3.56, 0, 6, 'KINDERGARTEN');
+  T(c, cx + 4, H, bz + 3.56, 1.6, 2.4, 0.16, 0x7a4a2a); data.shops.push({ x: cx + 4, z: bz + 4.4, nx: 0, nz: 1, kind: 'kinder' }); // Eingang
   fenceRect(c, cx, cz, size - 1, size - 1, 2, 0xf2c200, 1.0);
   P(c, cx, H, cz + 4, size - 4, 0.04, size - 11, 0xd9c28c); // Sandboden
   P(c, cx - 3, H, cz + 3, 3, 0.3, 3, 0x7a5a2a); // Sandkasten
@@ -102,6 +105,7 @@ export function addOfficePark(data: ChunkData, cx: number, cz: number, size: num
   T(c, cx - 4, H + h1 - 0.5, cz, 11.4, 0.6, size - 7.6, 0x2a3440);
   data.antennas.push({ x: cx - 4, z: cz, y: H + h1, h: 8 });
   label(c, cx + 9.56, H + 5.5, cz, Math.PI / 2, 7, 'BÜROPARK');
+  T(c, cx + 9.56, H, cz + 4, 0.16, 3.0, 2.6, 0x2a3440); data.shops.push({ x: cx + 10.4, z: cz + 4, nx: 1, nz: 0, kind: 'office' }); // Haupteingang
   P(c, cx, H, cz + size / 2 - 1.8, size - 2, 0.05, 2.4, 0x6a6e74); // Zufahrt
   tree(c, cx - size / 2 + 2, cz - size / 2 + 2); tree(c, cx + size / 2 - 2, cz - size / 2 + 2);
 }

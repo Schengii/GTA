@@ -41,3 +41,18 @@ describe('Juweliere', () => {
     for (const j of jew) expect(others.some((o) => Math.hypot(o.x - j.x, o.z - j.z) < 12)).toBe(false);
   });
 });
+
+describe('Begehbare Gebäude', () => {
+  it('Wohnhäuser, Büros, Schulen und Kindergärten haben eine Tür und stehen nicht im Gebäude', () => {
+    const count: Record<string, number> = { house: 0, office: 0, school: 0, kinder: 0 };
+    for (let cx = -8; cx <= 8; cx++) for (let cz = -8; cz <= 8; cz++) {
+      const d = generateChunk(cx, cz);
+      for (const s of d.shops) if (s.kind in count) {
+        count[s.kind]++;
+        // Der Türpunkt liegt vor der Wand, nicht im Gebäude
+        expect(d.buildings.some((b) => Math.abs(s.x - b.x) < b.w / 2 - 0.2 && Math.abs(s.z - b.z) < b.d / 2 - 0.2), s.kind).toBe(false);
+      }
+    }
+    for (const k of Object.keys(count)) expect(count[k], k).toBeGreaterThan(0);
+  });
+});

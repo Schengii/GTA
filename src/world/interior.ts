@@ -15,6 +15,10 @@ export const DOOR_Z = ROOM.hz - 0.4;
 
 const THEME: Record<ShopKind, { wall: number; floor: number; accent: number }> = {
   hotel: { wall: 0xf3ecdc, floor: 0x7d6a58, accent: 0xb57edc },
+  house: { wall: 0xefe6d6, floor: 0x9a7a52, accent: 0xc9473a },
+  office: { wall: 0xe4e8ee, floor: 0x5a6068, accent: 0x6f8fb0 },
+  school: { wall: 0xeadfc9, floor: 0x8a6a48, accent: 0xb5523a },
+  kinder: { wall: 0xfdf1d0, floor: 0x7fc8a9, accent: 0xf08a9c },
   jewelry: { wall: 0xe9e4da, floor: 0x3a3a42, accent: 0xc9a227 },
   food: { wall: 0xf1dcae, floor: 0x8a5a3c, accent: 0xf0a020 },
   gun: { wall: 0x7a808a, floor: 0x5a5e66, accent: 0xc8483a },
@@ -63,6 +67,48 @@ function nameplate(text: string, accent: number) {
   const tex = new THREE.CanvasTexture(c);
   tex.colorSpace = THREE.SRGBColorSpace;
   return new THREE.Mesh(new THREE.PlaneGeometry(4.5, 0.85), new THREE.MeshBasicMaterial({ map: tex }));
+}
+
+/** Begehbare Gebäude ohne Verkäufer: Einrichtung je Art (Wohnhaus, Büro mit Schreibtischen, Klassenzimmer, Kindergarten). */
+function addPrivateRoom(group: THREE.Group, kind: 'house' | 'office' | 'school' | 'kinder') {
+  const { hx, hz } = ROOM;
+  const acc = THEME[kind].accent;
+  const plant = (x: number, z: number) => group.add(box(0.5, 0.9, 0.5, 0x2f6a3a, x, 0.5, z));
+  if (kind === 'house') {
+    group.add(box(2.6, 0.5, 1.0, 0x6a7a9a, -4.5, 0.3, -3.6), box(2.6, 0.55, 0.25, 0x6a7a9a, -4.5, 0.75, -4.0)); // Sofa
+    group.add(box(1.2, 0.45, 0.8, 0x6a4a2a, -4.5, 0.25, -2.4)); // Couchtisch
+    group.add(box(1.6, 0.9, 0.5, 0x1d1f24, -4.5, 1.1, -hz + 0.3)); // Fernseher
+    group.add(box(2.4, 0.5, 2.0, 0xe6e0f0, 5.2, 0.3, -3.6), box(2.4, 0.6, 0.2, 0x8a5a3a, 5.2, 0.6, -4.7)); // Bett
+    group.add(box(3.2, 0.95, 0.7, 0xdad6cc, 0.8, 0.5, -hz + 0.5)); // Küchenzeile
+    group.add(box(1.8, 0.1, 1.0, 0x7a5a3a, 0.5, 0.78, -0.5)); // Esstisch
+    for (const dx of [-0.6, 1.6]) group.add(box(0.45, 0.5, 0.45, 0x5a3a22, dx, 0.3, -0.5));
+    plant(hx - 0.9, 3.5);
+  } else if (kind === 'office') {
+    for (const x of [-5, -1.7, 1.7, 5]) for (const z of [-3.2, 0.2]) {
+      group.add(box(2.0, 0.08, 0.9, 0x8a8e96, x, 0.8, z)); // Schreibtisch
+      group.add(box(0.6, 0.4, 0.06, 0x14171c, x, 1.1, z - 0.25)); // Bildschirm
+      group.add(box(0.5, 0.5, 0.5, 0x2a3440, x, 0.3, z + 0.7)); // Stuhl
+    }
+    group.add(box(3.6, 0.9, 0.5, acc, 0, 0.5, -hz + 0.3)); // Aktenregal
+    group.add(box(1.2, 1.6, 0.8, 0x9aa0a8, hx - 1.0, 0.9, -hz + 0.6)); // Drucker/Schrank
+    plant(-hx + 0.8, 3.6); plant(hx - 0.8, 3.6);
+  } else if (kind === 'school') {
+    group.add(box(6, 1.6, 0.1, 0x1f3a2c, 0, 1.9, -hz + 0.1)); // Tafel
+    group.add(box(2.0, 0.08, 1.0, 0x6a4a2a, -3.6, 0.8, -3.6)); // Lehrerpult
+    for (const x of [-5.2, -2.6, 0, 2.6, 5.2]) for (const z of [-1.2, 1.0]) {
+      group.add(box(1.2, 0.07, 0.7, 0xc9a56a, x, 0.72, z)); // Schülertisch
+      group.add(box(0.4, 0.45, 0.4, acc, x, 0.25, z + 0.55)); // Stuhl
+    }
+    group.add(box(0.3, 0.9, 3.0, 0x7a8088, -hx + 0.3, 0.5, 2.0)); // Garderobe
+  } else {
+    for (const [x, z, c] of [[-4.6, -3.2, 0xf2c14e], [-1.2, -3.2, 0x7fc8a9], [2.2, -3.2, 0xf08a9c], [5.4, -3.2, 0x8ab6f0]] as const) {
+      group.add(box(1.5, 0.08, 1.1, c, x, 0.5, z)); // niedriger Tisch
+      group.add(box(0.4, 0.3, 0.4, 0xc9473a, x - 0.5, 0.2, z + 0.9), box(0.4, 0.3, 0.4, 0x2f80c8, x + 0.5, 0.2, z + 0.9)); // Hocker
+    }
+    group.add(box(3.4, 0.14, 2.8, 0xf08a9c, -3.0, 0.1, 1.2)); // Spielteppich
+    for (let k = 0; k < 5; k++) group.add(box(0.4, 0.4, 0.4, [0xc9473a, 0x2f80c8, 0xf2c200, 0x3fa34d, 0xb455e0][k], -4.0 + k * 0.7, 0.34, 1.2 + (k % 2) * 0.6)); // Bauklötze
+    group.add(box(0.5, 1.2, 3.2, 0xd9c28c, hx - 0.4, 0.7, 1.5)); // Spielzeugregal
+  }
 }
 
 /** Einrichtungen: Tresen mit Schalterkraft und Ausstattung je Art (Krankenbetten, Zellen, Kartentisch, Abflugtafel). */
@@ -367,7 +413,8 @@ export function buildInterior(kind: ShopKind): Interior {
   group.add(box(hx * 2, 0.35, 0.3, t.accent, 0, 0.9, -hz + 0.2)); // Zierleiste hinten
 
   // Einrichtung je Geschäftsart (Zuhause: Wohnraum mit Bett, Schrank, Tresor und Garagenplatz)
-  if (kind === 'home') addHomeRoom(group);
+  if (kind === 'house' || kind === 'office' || kind === 'school' || kind === 'kinder') addPrivateRoom(group, kind);
+  else if (kind === 'home') addHomeRoom(group);
   else if (kind === 'food') addFoodRoom(group);
   else if (kind === 'gun') addGunRoom(group);
   else if (kind === 'garage') addGarageRoom(group);
@@ -392,7 +439,7 @@ export function buildInterior(kind: ShopKind): Interior {
   const clerk = createHuman({ shirt: t.accent, pants: 0x222833, skin: 0xe0b48c, scale: 1.1 });
   clerk.group.position.set(0, 0.1, CLERK_Z + 0.4);
   clerk.group.rotation.y = 0; // blickt zur Tür (+z)
-  clerk.group.visible = kind !== 'home';
+  clerk.group.visible = kind !== 'home' && kind !== 'house' && kind !== 'office' && kind !== 'school' && kind !== 'kinder';
   group.add(clerk.group);
 
   // Licht nur mit begrenzter Reichweite, damit die Stadt darüber nicht beeinflusst wird
