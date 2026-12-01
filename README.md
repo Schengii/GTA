@@ -9,7 +9,43 @@ npm run dev
 ```
 
 ## Steuerung
-WASD laufen/fahren, Shift rennen, Leertaste springen/Handbremse, F ein-/aussteigen, E Laden betreten/Dialog, Enter Dialog weiter, G zielen/schießen (Fadenkreuz), 1-5 Waffe wählen (Mausrad), X nachladen, V Nahkampf (Fäuste: Gerade, Gerade, Tritt), F4 Trefferkörper anzeigen, Q Radio (im Auto), T Zeit vorspulen, R Regen, F3 Leistung, Maus ziehen Kamera, Umschalt+N neues Spiel.
+<!-- KEYS:START (erzeugt aus src/ui/keyHelp.ts, npm run docs:keys) -->
+| Taste | Wirkung | Bereich |
+| --- | --- | --- |
+| WASD | laufen und fahren | Gehen |
+| Shift | rennen | Gehen |
+| Leertaste | springen | Gehen |
+| C | ducken | Gehen |
+| Maus ziehen | Kamera drehen | Gehen |
+| F | ein/aus | Auto |
+| W/S | Gas/Bremse | Auto |
+| A/D | lenken | Auto |
+| Leertaste | Handbremse | Auto |
+| Q | Radio | Auto |
+| J | Taxi-Dienst | Auto |
+| B | mitfahren/aussteigen | Bus |
+| Y | gedrückt: Zeitraffer | Bus |
+| G | zielen/schießen (im Auto: G vorn, Z links, C rechts) | Kampf |
+| 1-5 | Waffe | Kampf |
+| Mausrad | Waffe wählen | Kampf |
+| X | laden | Kampf |
+| V | Nahkampf (Fäuste: Gerade, Gerade, Tritt) | Kampf |
+| P | Handy (Notruf, Taxi, Wagen holen, Bank, Navi) | Sonst |
+| Tab | Waffenmenü | Sonst |
+| E | Läden betreten, Dialog | Sonst |
+| Enter | Dialog weiter | Sonst |
+| K | Kanister/Pannenhilfe | Sonst |
+| M | Karte | Sonst |
+| Esc | Pause | Sonst |
+| H | Hilfe schließen | Sonst |
+| T | Zeit vorspulen | Entwicklung |
+| R | Regen | Entwicklung |
+| F3 | Leistung anzeigen | Entwicklung |
+| F4 | Trefferkörper anzeigen | Entwicklung |
+| Umschalt+N | neues Spiel | Entwicklung |
+<!-- KEYS:END -->
+
+Buchstabentasten lassen sich im Pausenmenü unter Einstellungen > Tastenbelegung ändern (gespeichert im Browser). Hinweise im Spiel nennen weiter die Standardtasten.
 
 ## Entwicklung
 ```

@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { Input, KEY_HELP, type InputTarget, type KeyEventLike } from './input';
+import { Input, type InputTarget, type KeyEventLike } from './input';
 
 function fake() {
   const l: Record<string, ((e: KeyEventLike) => void)[]> = {};
@@ -37,12 +37,5 @@ describe('Input', () => {
     expect(log).toEqual(['a:KeyE:true', 'b']);
     expect(inp.keys.has('KeyE')).toBe(false);
     expect(inp.pressed.has('KeyE')).toBe(false);
-  });
-});
-
-describe('KEY_HELP', () => {
-  it('hat keine doppelten Einträge', () => {
-    const ids = KEY_HELP.map((k) => `${k.group}|${k.keys}|${k.action}`);
-    expect(new Set(ids).size).toBe(ids.length);
   });
 });

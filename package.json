@@ -11,6 +11,7 @@
     "build": "tsc --noEmit && vite build",
     "preview": "vite preview",
     "typecheck": "tsc --noEmit && tsc -p e2e/tsconfig.json --noEmit",
+    "docs:keys": "node scripts/sync-keys.mjs",
     "test": "vitest run",
     "test:cov": "vitest run --coverage --coverage.reporter=text-summary --coverage.reporter=text --coverage.include=src/**/*.ts --coverage.exclude=**/*.test.ts",
     "e2e": "playwright test",
