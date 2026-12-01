@@ -897,7 +897,13 @@ function updateOnFoot(dt: number) {
     }
     const stall = !door && !atm && !interior && !shopMenu && !vanHeist?.active ? city.stallNear(px0, pz0, 2.8) : null;
     if (shopMenu === 'market' && (interior || !city.stallNear(px0, pz0, 4.2))) { shopMenu = null; renderShopMenu(); } // vom Stand weggegangen
-    if (stall) {
+    if (stallHoldup.active) {
+      hintEl.textContent = stallHoldup.phase === 'threat' ? 'Händler: Hände hoch …' : `Kasse wird geleert … ${Math.round(stallHoldup.progress * 100)} %  (nicht wegbewegen)`;
+    } else if (stall && keys.has('KeyG') && stallHoldup.phase === 'idle') {
+      const k = `stall ${Math.round(stall.x)},${Math.round(stall.z)}`, lr = robbedShops.get(k), empty = lr !== undefined && progress.playSeconds - lr < ROBBERY_COOLDOWN;
+      hintEl.textContent = empty ? 'Die Kasse ist leer' : 'E: Stand ausrauben';
+      if (!empty && pressed.has('KeyE')) { const v = stallVendors.get(`${Math.round(stall.x)},${Math.round(stall.z)}`); if (v) { stallRob = { key: k, vendor: v, x: stall.x, z: stall.z }; stallHoldup.start(false); sfx.unlock(); } }
+    } else if (stall) {
       hintEl.textContent = 'E: Marktstand (Obst und Gemüse)';
       if (pressed.has('KeyE')) { shopMenu = 'market'; homePage = 'main'; homeMsg = ''; keys.clear(); renderShopMenu(); }
     }
@@ -911,7 +917,7 @@ function updateOnFoot(dt: number) {
   }
   if (door && pressed.has('KeyE')) {
     if (forSale) { const r = buyProperty(home, stats, door.prop!); banner(r.msg.toUpperCase()); saveGame(); }
-    else if (wanted.stars > 0 && !canHideIn(door.kind, door.prop)) enterShop(door.kind, door.x, door.z, door.prop); // verschlossen: nur Hinweis
+    else if ((wanted.stars > 0 && !canHideIn(door.kind, door.prop) && door.kind !== 'police') || (door.kind === 'police' && wanted.stars >= 4)) enterShop(door.kind, door.x, door.z, door.prop); // verschlossen: nur Hinweis
     else startCine({ kind: 'door', tx: door.x, tz: door.z, face: Math.atan2(door.x - player.position.x, door.z - player.position.z), done: () => enterShop(door.kind, door.x, door.z, door.prop) });
   }
   { // Niedergeschlagenen Polizisten oder Soldaten fesseln und ausnehmen
@@ -1113,7 +1119,8 @@ let decor: THREE.Group | null = null, decorLevel = -1;
 /** Garagen und das eigene Zuhause nehmen Flüchtige bis vier Sterne auf (Versteck: die Fahndung klingt dort ab). */
 const canHideIn = (kind: ShopKind, prop?: string) => wanted.stars < 5 && (kind === 'garage' || (kind === 'home' && !!prop && home.properties.includes(prop)));
 function enterShop(kind: ShopKind, dx: number, dz: number, prop?: string) {
-  if (wanted.stars > 0 && !canHideIn(kind, prop) && kind !== 'prison' && kind !== 'police' && kind !== 'military' && kind !== 'barracks' && kind !== 'armory' && kind !== 'infirmary') { banner('TÜR VERSCHLOSSEN'); return; } // Gefängnis (Kaution), Kommando und Kaserne (Sperrgebiet, Wachen) bleiben bei Fahndung offen
+  if (kind === 'police' && wanted.stars >= 4) { banner('DIE WACHEN SPERREN DIE TÜR'); return; }
+  if (wanted.stars > 0 && !canHideIn(kind, prop) && kind !== 'prison' && (kind !== 'police' || wanted.stars >= 4) && kind !== 'military' && kind !== 'barracks' && kind !== 'armory' && kind !== 'infirmary') { banner('TÜR VERSCHLOSSEN'); return; } // Gefängnis (Kaution), Kommando und Kaserne (Sperrgebiet, Wachen) bleiben bei Fahndung offen
   let data = interiors.get(kind);
   if (!data) { data = buildInterior(kind); interiors.set(kind, data); }
   if (kind === 'home') { // Einrichtungsstufe der Immobilie als Schmuck im Wohnraum
@@ -1292,6 +1299,24 @@ function startVanHeist(van: Vehicle) {
   }, guard);
   vanHeist.start();
 }
+/** Überfall auf einen Marktstand (gleicher Ablauf wie im Laden, kleinere Beute). */
+let stallRob: { key: string; vendor: ReturnType<typeof createHuman>; x: number; z: number } | null = null;
+let lastShot = { t: -99, x: 0, z: 0 };
+const stallHoldup = createShopHoldup({
+  clerk: () => stallRob?.vendor,
+  rnd: Math.random,
+  banner,
+  crime: (p) => wanted.crime(p * 0.6),
+  alarm: () => { if (stallRob) { wanted.crime(2.5); police.report(stallRob.x, stallRob.z); } },
+  pay: () => {
+    const r = stallRob; stallRob = null;
+    if (!r) return 0;
+    const loot = 40 + Math.floor(Math.random() * 110);
+    stats.earn(loot); progress.holdups++; gainXp(XP.holdup * 0.5);
+    robbedShops.set(r.key, progress.playSeconds);
+    return loot;
+  },
+});
 /** Händler an den Marktständen in der Nähe (höchstens 8 Figuren, werden mit dem Stand erzeugt und entfernt). */
 const stallVendors = new Map<string, ReturnType<typeof createHuman>>();
 function updateStallVendors(dt: number, px: number, pz: number) {
@@ -1303,7 +1328,10 @@ function updateStallVendors(dt: number, px: number, pz: number) {
     let h = stallVendors.get(key);
     if (!h) { h = createHuman(randomLook()); h.group.position.set(s.x, groundHeight(s.x, s.z + 1.5), s.z + 1.5); scene.add(h.group); stallVendors.set(key, h); }
     h.group.rotation.y = Math.atan2(px - s.x, pz - (s.z + 1.5)); // wendet sich dem Spieler zu
-    h.animate(0, dt);
+    if (stallRob?.vendor !== h) { // Schüsse in der Nähe: Händler duckt sich und hebt die Hände
+      const scared = progress.playSeconds - lastShot.t < 4 && Math.hypot(lastShot.x - s.x, lastShot.z - s.z) < 30;
+      h.crouch(scared ? 1 : 0); h.handsUp(scared ? 0.7 : 0); h.animate(0, dt);
+    }
   }
   for (const [k, h] of stallVendors) if (!near.has(k)) { scene.remove(h.group); stallVendors.delete(k); }
 }
@@ -1842,7 +1870,7 @@ function fireWeapon(id: WeaponId, spec: WeaponSpec) {
   }
   progress.shots++;
   if (driving) showCarArm();
-  sfx.shot(spec.sound);
+  sfx.shot(spec.sound); lastShot = { t: progress.playSeconds, x: player.position.x, z: player.position.z };
   particles.flash(mx, my, mz);
   if (id === 'shotgun') particles.flash(mx + fx * 0.3, my, mz + fz * 0.3);
   recoilT = id === 'shotgun' ? 0.12 : 0.05;
@@ -2449,6 +2477,8 @@ function update(dt: number) {
   bankAlarm.update(dt);
   updateVanHeist(dt, player.position.x, player.position.z);
   updateStallVendors(dt, player.position.x, player.position.z);
+  stallHoldup.update(dt, !!stallRob && !interior && !driving && Math.hypot(stallRob.x - player.position.x, stallRob.z - player.position.z) < 3.6);
+  if (stallHoldup.phase === 'idle') stallRob = null; // abgebrochen: Händler steht wieder normal
   shopHoldup.update(dt, !!interior && player.position.z - interior.cz < CLERK_Z + 4.2);
   if (state === 'playing' && pressed.has('KeyK') && !cine) refuelHelp();
   for (let i = shells.length - 1; i >= 0; i--) { const s = shells[i]; s.t -= dt; if (s.t <= 0) { explodeGrenade(s.x, 0.4, s.z); shells.splice(i, 1); } }
