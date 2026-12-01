@@ -60,7 +60,7 @@ import { SIDE_CHAPTERS, StoryRunner, cellPos, type Cmd, type Line } from './game
 import { CITY_NAME, districtAt, streetAt } from './world/names';
 import { BigMap, Minimap, type MapDot } from './ui/minimap';
 import { SHOP_SYMBOLS, STATION_SYMBOLS, PARKHAUS_SYMBOL, RAIL_SYMBOL, ATM_SYMBOL } from './ui/mapSymbols';
-import { BANKVAN_SPEC } from './traffic/trafficManager';
+import { BANKVAN_SPEC, JEWELVAN_SPEC, isCashVan } from './traffic/trafficManager';
 import { Menus, markTutorialSeen, nextState, penaltyPreview, tutorialSeen, type GameEvent, type GameState } from './ui/menus';
 import { MissionManager } from './gameplay/missions';
 import { PoliceManager, OFFICER_DAMAGE, ARMY_HELI_DAMAGE, type Officer } from './npc/police';
@@ -169,7 +169,7 @@ const isTrainCar = (r: Rideable): r is TrainCar => 'index' in r;
 
 // Leben in der Stadt: KI-Verkehr und Fußgänger
 const traffic = new TrafficManager(scene, vehicles, 14);
-traffic.hotspots = () => [...city.shopsNear(player.position.x, player.position.z, 500).filter((s) => s.kind === 'bank').map((s) => ({ x: s.x, z: s.z, bank: true })), ...city.stationsNear(player.position.x, player.position.z, 500).filter((s) => !s.kind || s.kind === 'police')];
+traffic.hotspots = () => [...city.shopsNear(player.position.x, player.position.z, 500).filter((s) => s.kind === 'bank').map((s) => ({ x: s.x, z: s.z, bank: true })), ...city.shopsNear(player.position.x, player.position.z, 500).filter((s) => s.kind === 'jewelry').map((s) => ({ x: s.x, z: s.z, jewel: true })), ...city.stationsNear(player.position.x, player.position.z, 500).filter((s) => !s.kind || s.kind === 'police')];
 const trains = new TrainSystem(scene);
 const trainPassengers = new TrainPassengers(scene);
 trains.onHorn = () => sfx.horn();
@@ -507,7 +507,7 @@ function decksNearPlayer(px: number, pz: number, r: number) {
   return out;
 }
 const STATION_COLORS = { police: '#2a6bff', hospital: '#ff3b3b', prison: '#9aa0a6', school: '#f2c200', military: '#6b8e3a', airport: '#7fd0ff', fire: '#ff6a1a', ems: '#e8453c' };
-const SHOP_COLORS: Record<ShopKind, string> = { hotel: '#b57edc', kiosk: '#e07b1a', bank: '#2e9e5b', food: '#ff9d2e', gun: '#ff5a4a', garage: '#3fd0ff', dealer: '#ff6bd5', home: '#3ddc84', hospital: '#ff3b3b', prison: '#9aa0a6', military: '#6b8e3a', airport: '#7fd0ff', realtor: '#e8c64a', tower: '#7fd0ff', hangar: '#7fd0ff', barracks: '#6b8e3a', armory: '#6b8e3a', infirmary: '#6b8e3a' };
+const SHOP_COLORS: Record<ShopKind, string> = { hotel: '#b57edc', jewelry: '#e8c64a', kiosk: '#e07b1a', bank: '#2e9e5b', food: '#ff9d2e', gun: '#ff5a4a', garage: '#3fd0ff', dealer: '#ff6bd5', home: '#3ddc84', hospital: '#ff3b3b', prison: '#9aa0a6', military: '#6b8e3a', airport: '#7fd0ff', realtor: '#e8c64a', tower: '#7fd0ff', hangar: '#7fd0ff', barracks: '#6b8e3a', armory: '#6b8e3a', infirmary: '#6b8e3a' };
 addEventListener('mousedown', () => (dragging = true));
 addEventListener('mouseup', () => (dragging = false));
 addEventListener('mousemove', (e) => {
@@ -855,15 +855,15 @@ function updateOnFoot(dt: number) {
       hintEl.textContent = 'E: Geldautomat';
       if (pressed.has('KeyE')) { shopMenu = 'bank'; homePage = 'main'; homeMsg = ''; keys.clear(); renderShopMenu(); }
     }
-    const van = !door && !atm && !interior ? vehicles.find((v) => v.spec === BANKVAN_SPEC && !v.wrecked && v.hp < 60 && v.speed < 1.5 && !robbedVans.has(v) && Math.hypot(v.x - px0, v.z - pz0) < 4.5) : undefined;
+    const van = !door && !atm && !interior ? vehicles.find((v) => isCashVan(v.spec) && !v.wrecked && v.hp < 60 && v.speed < 1.5 && !robbedVans.has(v) && Math.hypot(v.x - px0, v.z - pz0) < 4.5) : undefined;
     if (van) {
-      hintEl.textContent = 'E: Geldtransporter ausrauben';
+      hintEl.textContent = van.spec === JEWELVAN_SPEC ? 'E: Schmucktransporter ausrauben' : 'E: Geldtransporter ausrauben';
       if (pressed.has('KeyE')) {
         robbedVans.add(van);
-        const loot = 1500 + Math.floor(Math.random() * 2500);
+        const loot = van.spec === JEWELVAN_SPEC ? 2500 + Math.floor(Math.random() * 3500) : 1500 + Math.floor(Math.random() * 2500);
         stats.earn(loot); gainXp(XP.holdup * 2); progress.holdups++;
         wanted.crime(6); wanted.atLeast(8); police.report(van.x, van.z);
-        banner(`GELDTRANSPORTER AUSGERAUBT  +$${loot}`);
+        banner(`${van.spec === JEWELVAN_SPEC ? 'SCHMUCKTRANSPORTER' : 'GELDTRANSPORTER'} AUSGERAUBT  +$${loot}`);
         sfx.unlock();
       }
     }
@@ -2242,7 +2242,7 @@ function update(dt: number) {
   // KI-Autos bremsen für Fußgänger und für den Spieler zu Fuß
   const obstacles = pedestrians.positions();
   if (!driving && !flying && !interior) obstacles.push({ x: player.position.x, z: player.position.z });
-  for (const v of vehicles) if (v.spec === BANKVAN_SPEC && v.aiControlled && !v.wrecked && v.hp < 60) { traffic.release(v); banner('DER FAHRER HÄLT AN'); } // Fahrer gibt auf
+  for (const v of vehicles) if (isCashVan(v.spec) && v.aiControlled && !v.wrecked && v.hp < 60) { traffic.release(v); banner('DER FAHRER HÄLT AN'); } // Fahrer gibt auf
   for (const v of vehicles) if (v.wrecked && v.burn > 0 && Math.hypot(v.x - player.position.x, v.z - player.position.z) < 150) obstacles.push({ x: v.x, z: v.z }); // Fahrer umfahren Brandherde
   traffic.update(dt, player.position.x, player.position.z, city, obstacles, emergencyVehicles());
   busPassengers.update(dt, player.position.x, player.position.z, city.busStopsNear(player.position.x, player.position.z, 110), traffic.buses);
@@ -2363,7 +2363,7 @@ addEventListener('beforeunload', saveGame);
 const SKIP_MENU_KEY = 'gta-skipmenu';
 const bigMap = new BigMap([
   { color: '#ff9d2e', label: 'Burger-Bude', glyph: 'E', key: 'food' }, { color: '#ff5a4a', label: 'Waffen & Schutz', glyph: 'W', key: 'gun' }, { color: '#3fd0ff', label: 'Werkstatt', glyph: 'K', key: 'garage' }, { color: '#ffffff', label: 'Autoankauf (Ring)' }, { color: '#6fa8ff', label: 'Parkplatz / Parkhaus (PH)', glyph: 'PH', key: 'parking' }, { color: '#ff6bd5', label: 'Autohaus', glyph: 'A', key: 'dealer' },
-  { color: '#3ddc84', label: 'Immobilien', key: 'home' }, { color: '#e8c64a', label: 'Immobilienmakler', glyph: 'I', key: 'realtor' }, { color: '#2e9e5b', label: 'Bank $ / Geldautomat €', glyph: '$', key: 'bank' }, { color: '#e07b1a', label: 'Tankstelle', glyph: 'T', key: 'kiosk' }, { color: '#b57edc', label: 'Hotel', glyph: 'H', key: 'hotel' }, { color: BUS_COLOR, label: 'Bushaltestelle', key: 'bus' }, { color: '#5a63c8', label: 'Bahnhof / Zug', glyph: 'B', key: 'rail' }, { color: '#2a6bff', label: 'Polizeiwache', glyph: 'P', key: 'police' }, { color: '#ff3b3b', label: 'Krankenhaus ✚ / Gefängnis G / Schule S / Militär M / Flughafen ✈ / Feuerwehr F / Rettung R', key: 'civic' },
+  { color: '#3ddc84', label: 'Immobilien', key: 'home' }, { color: '#e8c64a', label: 'Immobilienmakler', glyph: 'I', key: 'realtor' }, { color: '#e8c64a', label: 'Juwelier', glyph: 'J', key: 'jewelry' }, { color: '#2e9e5b', label: 'Bank $ / Geldautomat €', glyph: '$', key: 'bank' }, { color: '#e07b1a', label: 'Tankstelle', glyph: 'T', key: 'kiosk' }, { color: '#b57edc', label: 'Hotel', glyph: 'H', key: 'hotel' }, { color: BUS_COLOR, label: 'Bushaltestelle', key: 'bus' }, { color: '#5a63c8', label: 'Bahnhof / Zug', glyph: 'B', key: 'rail' }, { color: '#2a6bff', label: 'Polizeiwache', glyph: 'P', key: 'police' }, { color: '#ff3b3b', label: 'Krankenhaus ✚ / Gefängnis G / Schule S / Militär M / Flughafen ✈ / Feuerwehr F / Rettung R', key: 'civic' },
   { color: '#b06bff', label: 'Auftrag' }, { color: '#ffd21f', label: 'Mission' }, { color: '#ff9f1a', label: 'Taxi' }, { color: '#4cff8a', label: 'Deine Fahrzeuge', key: 'owned' }, { color: '#ffffff', label: 'Markierung' },
 ]);
 bigMap.onPick = (x, z) => { waypoint = waypoint && Math.hypot(waypoint.x - x, waypoint.z - z) < bigMap.range * 0.05 ? null : { x, z }; };

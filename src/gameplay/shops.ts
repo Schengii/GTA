@@ -3,7 +3,7 @@ import type { Loadout } from '../combat/weapons';
 import { TUNE_KEYS, type TuneKey } from './tuning';
 import { FLEET_KINDS, type FleetKind } from './fleet';
 
-export type ShopKind = 'kiosk' | 'bank' | 'food' | 'gun' | 'garage' | 'dealer' | 'home' | 'hospital' | 'prison' | 'military' | 'airport' | 'realtor' | 'tower' | 'hangar' | 'barracks' | 'armory' | 'infirmary' | 'hotel';
+export type ShopKind = 'kiosk' | 'bank' | 'food' | 'gun' | 'garage' | 'dealer' | 'home' | 'hospital' | 'prison' | 'military' | 'airport' | 'realtor' | 'tower' | 'hangar' | 'barracks' | 'armory' | 'infirmary' | 'hotel' | 'jewelry';
 /** Einrichtungen (Krankenhaus, Gefängnis, Kommando, Terminal): nicht ausraubbar, Dienstleistungen statt Waren. */
 export const SERVICE_KINDS: ShopKind[] = ['bank', 'hospital', 'prison', 'military', 'airport', 'realtor', 'tower', 'hangar', 'barracks', 'armory', 'infirmary', 'hotel'];
 /** Immobilien im Maklerbüro, gleiche Reihenfolge wie die Artikel (Schlüssel in PROPERTIES, Preise stimmen mit home.ts überein). */
@@ -44,6 +44,10 @@ export const SHOPS: Record<ShopKind, ShopDef> = {
     ],
   },
   home: { name: 'Zuhause', clerk: 'Tresor', items: [] },
+  jewelry: {
+    name: 'Juwelier', clerk: 'Juwelier',
+    items: [{ label: 'Silberkette (Glücksbringer): +30 Weste', price: 350 }, { label: 'Goldkette (Glücksbringer): +70 Weste', price: 900 }],
+  },
   hotel: {
     name: 'Hotel', clerk: 'Rezeption',
     items: [{ label: 'Zimmer: ausschlafen, heilen, speichern', price: 60 }, { label: 'Suite: wie Zimmer, dazu Weste (+50)', price: 150 }],
@@ -223,6 +227,11 @@ export function buy(kind: ShopKind, index: number, ctx: ShopCtx): BuyResult {
     return { ok: true, msg: 'Verkauft! Der Wagen steht vor der Tür.' };
   }
 
+  if (kind === 'jewelry') {
+    if (stats.armor >= 100) return { ok: false, msg: 'Deine Weste ist noch intakt.' };
+    pay(); stats.addArmor(index === 0 ? 30 : 70);
+    return { ok: true, msg: index === 0 ? 'Die Silberkette glänzt.' : 'Die Goldkette sitzt.' };
+  }
   if (kind === 'hospital') {
     if (index === 2) {
       if (stats.armor >= 100) return { ok: false, msg: 'Deine Weste ist noch intakt.' };
@@ -421,7 +430,7 @@ export function carSellValue(spec: { maxSpeed: number; accel: number; kind?: str
 
 /** Beute eines Ladenüberfalls je Geschäftsart (Spanne), `r` in 0..1. */
 export function robberyLoot(kind: ShopKind, r: number): number {
-  const range: Record<ShopKind, [number, number]> = { kiosk: [80, 260], hotel: [0, 0], bank: [1500, 4000], food: [120, 380], gun: [300, 800], garage: [200, 550], dealer: [500, 1500], home: [0, 0], hospital: [0, 0], prison: [0, 0], military: [0, 0], airport: [0, 0], realtor: [0, 0], tower: [0, 0], hangar: [0, 0], barracks: [0, 0], armory: [0, 0], infirmary: [0, 0] };
+  const range: Record<ShopKind, [number, number]> = { kiosk: [80, 260], hotel: [0, 0], jewelry: [900, 2600], bank: [1500, 4000], food: [120, 380], gun: [300, 800], garage: [200, 550], dealer: [500, 1500], home: [0, 0], hospital: [0, 0], prison: [0, 0], military: [0, 0], airport: [0, 0], realtor: [0, 0], tower: [0, 0], hangar: [0, 0], barracks: [0, 0], armory: [0, 0], infirmary: [0, 0] };
   const [a, b] = range[kind];
   return Math.round((a + (b - a) * r) / 10) * 10;
 }

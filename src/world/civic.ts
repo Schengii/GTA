@@ -166,6 +166,24 @@ export function addHotel(data: ChunkData, cx: number, cz: number, size: number, 
   data.shops.push({ x: fx + side * 1.4, z: cz, nx: side, nz: 0, kind: 'hotel' });
 }
 
+/** Juwelier: schmaler Laden mit Goldschild, Schaufenster und Sicherheitsgitter. */
+export function addJewelry(data: ChunkData, cx: number, cz: number, size: number, rnd: () => number, side: number) {
+  const c: Ctx = { data, rnd };
+  const bw = 8, bd = 12, h = 6;
+  const bx = cx + side * (size / 2 - 5.5 - 0.5);
+  data.buildings.push({ x: bx, z: cz, w: bw, d: bd, h, color: 0xe8e4dc });
+  T(c, bx, H, cz, bw + 0.3, 1.0, bd + 0.3, 0x3a3a42); T(c, bx, H + h - 0.5, cz, bw + 0.4, 0.6, bd + 0.4, 0xc9a227);
+  const fx = bx + side * (bw / 2);
+  T(c, fx + side * 0.1, H + 1.0, cz + 3.0, 0.2, 2.2, 4.4, 0x9fd0e8); // Schaufenster
+  T(c, fx + side * 0.25, H + 1.0, cz + 3.0, 0.1, 2.2, 0.15, 0xc9a227); T(c, fx + side * 0.25, H + 2.1, cz + 3.0, 0.1, 0.12, 4.4, 0xc9a227); // Gitter
+  T(c, fx + side * 0.1, H, cz - 3.0, 0.3, 3.0, 2.6, 0x2a2a32); // Tür
+  T(c, fx + side * 0.2, H + 3.1, cz, 0.6, 0.4, 7.0, 0xc9a227);
+  data.labels.push({ x: fx + side * 0.07, y: H + 4.6, z: cz, ry: side > 0 ? Math.PI / 2 : -Math.PI / 2, w: 7, h: 1.2, text: 'JUWELIER', style: 'poster' });
+  data.glows.push({ x: fx + side * 0.4, y: H + h + 1.2, z: cz, w: 0.5, h: 0.5, d: 0.5, color: 0xffe27a });
+  P(c, cx - side * (size / 2 - 3), H, cz, 2.4, 0.05, size - 4, 0x6a6e74);
+  data.shops.push({ x: fx + side * 1.3, z: cz - 3.0, nx: side, nz: 0, kind: 'jewelry' });
+}
+
 /** Feuerwache oder Rettungswache: Hallenhaus mit drei Rolltoren, Schild und Vorplatz. */
 export function addEmergencyStation(data: ChunkData, cx: number, cz: number, size: number, rnd: () => number, side: number, kind: 'fire' | 'ems') {
   const c: Ctx = { data, rnd };

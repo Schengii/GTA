@@ -15,6 +15,7 @@ export const DOOR_Z = ROOM.hz - 0.4;
 
 const THEME: Record<ShopKind, { wall: number; floor: number; accent: number }> = {
   hotel: { wall: 0xf3ecdc, floor: 0x7d6a58, accent: 0xb57edc },
+  jewelry: { wall: 0xe9e4da, floor: 0x3a3a42, accent: 0xc9a227 },
   food: { wall: 0xf1dcae, floor: 0x8a5a3c, accent: 0xf0a020 },
   gun: { wall: 0x7a808a, floor: 0x5a5e66, accent: 0xc8483a },
   garage: { wall: 0x7a8088, floor: 0x555a60, accent: 0x2f80e0 },

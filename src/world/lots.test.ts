@@ -28,3 +28,16 @@ describe('Hotels und Wachen', () => {
     expect(ems).toBe(EMS_LOTS.length);
   });
 });
+
+describe('Juweliere', () => {
+  it('alle Juweliere sind vorhanden und liegen nicht auf anderen Läden', async () => {
+    const { JEWELRY_LOTS } = await import('./city');
+    const jew: { x: number; z: number }[] = [], others: { x: number; z: number }[] = [];
+    for (let cx = -8; cx <= 8; cx++) for (let cz = -8; cz <= 8; cz++) {
+      const d = generateChunk(cx, cz);
+      for (const s of d.shops) (s.kind === 'jewelry' ? jew : others).push(s);
+    }
+    expect(jew.length).toBe(JEWELRY_LOTS.length);
+    for (const j of jew) expect(others.some((o) => Math.hypot(o.x - j.x, o.z - j.z) < 12)).toBe(false);
+  });
+});

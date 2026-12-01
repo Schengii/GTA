@@ -13,6 +13,7 @@ export const SHOP_SYMBOLS: Partial<Record<ShopKind, Sym>> = {
   bank: { glyph: '$', color: '#2e9e5b' },
   kiosk: { glyph: 'T', color: '#e07b1a' },
   hotel: { glyph: 'H', color: '#b57edc' },
+  jewelry: { glyph: 'J', color: '#e8c64a' },
 };
 
 /** Öffentliche Einrichtungen (Wachen, Krankenhaus usw.). */

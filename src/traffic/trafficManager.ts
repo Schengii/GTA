@@ -7,6 +7,10 @@ import { POLICE_SPEC } from '../npc/police';
 
 /** Geldtransporter: gepanzerter Kastenwagen, fährt zwischen den Banken (Streife fährt dahinter). */
 export const BANKVAN_SPEC: VehicleSpec = { ...VEHICLE_SPECS.van, name: 'Geldtransporter', color: 0x2f5a3a, fixedColor: true, tough: 0.5, fragile: 0.5, maxSpeed: 26 };
+/** Schmucktransporter: weißer, gepanzerter Kastenwagen mit Goldstreifen, fährt zwischen den Juwelieren (Streife folgt). */
+export const JEWELVAN_SPEC: VehicleSpec = { ...VEHICLE_SPECS.van, name: 'Schmucktransporter', color: 0xe9e4d8, fixedColor: true, tough: 0.5, fragile: 0.5, maxSpeed: 26 };
+/** Geld- und Schmucktransporter lassen sich nach einem Unfall ausrauben. */
+export const isCashVan = (spec: VehicleSpec) => spec === BANKVAN_SPEC || spec === JEWELVAN_SPEC;
 import { DIRS, ROAD_CENTER, TrafficAI, canApproach, intersectionCenter, laneOffset, type Pt } from './trafficAI';
 
 const COLORS = [0x2f6fb5, 0x3c8d4f, 0xe2b93b, 0xcfcfcf, 0x222222, 0x8a4fb0, 0xc9302c, 0x6e7a85, 0xe07a2f];
@@ -23,14 +27,14 @@ export class TrafficManager {
   time = 0;
 
   /** Orte mit erhöhter Polizeipräsenz und Geldtransportern (Banken, Wachen), setzt main.ts. */
-  hotspots: () => { x: number; z: number; bank?: boolean }[] = () => [];
+  hotspots: () => { x: number; z: number; bank?: boolean; jewel?: boolean }[] = () => [];
   /** Streife, die dem Geldtransporter folgt: Kreuzung, Richtung und Abstand. */
   private escort: { c: Pt; d: { dx: number; dz: number }; back: number } | null = null;
 
   constructor(private scene: THREE.Scene, private vehicles: Vehicle[], private target = 14) {}
 
   /** Aktive Geldtransporter. */
-  get vans() { return this.ais.filter((a) => a.vehicle.spec === BANKVAN_SPEC).map((a) => a.vehicle); }
+  get vans() { return this.ais.filter((a) => isCashVan(a.vehicle.spec)).map((a) => a.vehicle); }
 
   get count() { return this.ais.length; }
 
@@ -90,6 +94,7 @@ export class TrafficManager {
       const patrols = this.ais.filter((a) => a.vehicle.spec === POLICE_SPEC).length;
       if (esc) base = POLICE_SPEC; // Streife folgt dem Geldtransporter
       else if (hot.some((h) => h.bank) && Math.random() < 0.12 && this.vans.length < 1) base = BANKVAN_SPEC;
+      else if (hot.some((h) => h.jewel) && Math.random() < 0.12 && this.vans.length < 1) base = JEWELVAN_SPEC;
       else if (Math.random() < (hot.length ? 0.3 : 0.07) && patrols < (hot.length ? 4 : 2)) base = POLICE_SPEC; // Streifen: wenige, an Banken und Wachen mehr
       const spec: VehicleSpec = base.fixedColor ? base : { ...base, color: COLORS[Math.floor(Math.random() * COLORS.length)] };
       // Der Bus ist lang: mehr Platz beim Spawnen, gemächlicheres Tempo
@@ -105,7 +110,7 @@ export class TrafficManager {
       this.scene.add(v.group);
       this.vehicles.push(v);
       this.ais.push(ai);
-      if (spec === BANKVAN_SPEC) this.escort = { c, d, back };
+      if (isCashVan(spec)) this.escort = { c, d, back };
       return;
     }
   }
