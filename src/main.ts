@@ -12,7 +12,7 @@ import { installAutoDispose } from './render/autoDispose';
 import { createBankAlarm, createJail, type LockupEnv } from './gameplay/lockups';
 import { createShopCtx } from './ui/shopContext';
 import { statRows } from './ui/statRows';
-import { DispatchService, DISPATCH_INFO, type DispatchKind } from './traffic/dispatch';
+import { DispatchService, DISPATCH_INFO, dispatchableAt, type DispatchKind } from './traffic/dispatch';
 import { PhoneMenu, taxiFare, FETCH_FEE, type PhoneEnv, type NavTarget } from './gameplay/phone';
 import { createPhoneView } from './ui/phone';
 import { createPlaceLabel } from './ui/placeLabel';
@@ -236,10 +236,11 @@ medics = new MedicService(scene, vehicles, pedestrians, { hospitals: (x, z, r) =
 /** Notruf vom Handy: Streife, Rettungswagen und Feuerwehr fahren zum Spieler (traffic/dispatch.ts). */
 const dispatch: DispatchService = new DispatchService(scene, vehicles, {
   arrived: (kind) => banner(`${DISPATCH_INFO[kind].name.toUpperCase()} IST DA`),
+  near: (v) => Math.hypot(v.x - (driving ? driving.x : player.position.x), v.z - (driving ? driving.z : player.position.z)) < 35,
+  notice: (_kind, text) => banner(text.toUpperCase()),
   serve: (kind, dt, done) => {
     const call = dispatch.calls.find((c) => c.kind === kind);
-    const px = driving ? driving.x : player.position.x, pz = driving ? driving.z : player.position.z;
-    if (!call || Math.hypot(call.r.v.x - px, call.r.v.z - pz) > 22) { if (done) banner('KOMM ZUM EINSATZWAGEN, SONST FÄHRT ER WEG'); return; }
+    if (!call) return;
     if (kind === 'ambulance') {
       stats.heal(stats.maxHealth / DISPATCH_INFO.ambulance.serveTime * dt);
       if (done) { stats.heal(stats.maxHealth); const fee = Math.min(DISPATCH_INFO.ambulance.fee, stats.money); stats.earn(-fee); banner(`VERSORGT  -$${fee}`); }
@@ -922,6 +923,7 @@ function boardVehicle(near: Vehicle) {
     medics.release(near);
     traffic.release(near); // übernommenes KI-Auto
     countryTraffic.release(near);
+    if (owned.some((o) => o.v === near)) near.disposable = false; // eigener Wagen bleibt bestehen, auch weit weg (traffic.release markiert sonst jedes Auto als wegräumbar)
     player.visible = false;
     dragging = false;
     playerHuman.crouch(0);
@@ -1330,6 +1332,7 @@ const phoneEnv: PhoneEnv = {
     const bl = phoneBlock(); if (bl) return bl;
     const p = phonePos(), info = DISPATCH_INFO[kind];
     if (interior) return 'Drinnen kommt kein Einsatzwagen. Geh nach draußen.';
+    if (!dispatchableAt(p.x, p.z)) return 'Hier draußen findet dich kein Einsatzwagen. Geh in die Stadt.';
     if (kind === 'police' && wanted.stars > 0) { wanted.crime(2); wanted.atLeast(8); return 'Das war keine gute Idee: Der Anruf wurde zurückverfolgt!'; }
     if (dispatch.busy(kind)) return `${info.name} ist schon unterwegs.`;
     if (kind === 'ambulance' && stats.health >= stats.maxHealth) return 'Dir fehlt nichts.';

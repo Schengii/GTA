@@ -70,6 +70,7 @@ test('Durchlauf aller neuen Funktionen', async ({ page }) => {
   const shopRun = async (kind: string, keys: string[], pre?: string) => {
     return page.evaluate(async ({ kind, keys, pre }) => {
       const q = (window as any).__game;
+      for (let i = 0; i < 14; i++) { window.dispatchEvent(new KeyboardEvent('keydown', { code: 'Enter' })); q.step(0.05); window.dispatchEvent(new KeyboardEvent('keyup', { code: 'Enter' })); } // Story-Dialog wegklicken, falls ein Marker ausgelöst wurde
       let sh: any = null;
       for (let k = 0; k < 60 && !sh; k++) { q.tp(12 + (k % 8) * 200 - 700, 62 + Math.floor(k / 8) * 200 - 500); for (let i = 0; i < 4; i++) q.step(0.05); sh = q.city.shopsNear(q.player.position.x, q.player.position.z, 400).find((s: any) => s.kind === kind) ?? null; }
       if (!sh) return { missing: true };

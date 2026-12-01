@@ -225,3 +225,32 @@ test('Handy (P): Notruf, Bank, Navi, Taxi, Sperre im Gefängnis', async ({ page 
   await tap('KeyP');
   expect(await vis()).toBe('none');
 });
+
+test('Eigener Wagen bleibt bestehen, wenn man weit weggeht, und lässt sich per Handy holen', async ({ page }) => {
+  await start(page);
+  const r = await page.evaluate(() => {
+    const g = (window as any).__game, kd = (c: string, d: boolean) => window.dispatchEvent(new KeyboardEvent(d ? 'keydown' : 'keyup', { code: c }));
+    let sh: any = null;
+    for (let k = 0; k < 60 && !sh; k++) { g.tp(12 + (k % 8) * 200 - 700, 62 + Math.floor(k / 8) * 200 - 500); for (let i = 0; i < 4; i++) g.step(0.05); sh = g.city.shopsNear(g.player.position.x, g.player.position.z, 400).find((s: any) => s.kind === 'dealer') ?? null; }
+    g.stats.money = 90000; g.tp(sh.x + (sh.nx ?? 0) * 3, sh.z + (sh.nz ?? 0) * 3, 0); g.step(0.05);
+    g.shop.enter('dealer', sh.x, sh.z); g.step(0.05);
+    for (let i = 0; i < 60; i++) { kd('KeyW', true); g.step(0.05); } kd('KeyW', false);
+    kd('KeyE', true); g.step(0.05); kd('KeyE', false); kd('Digit2', true); g.step(0.05); kd('Digit2', false); kd('KeyE', true); g.step(0.05); kd('KeyE', false); g.shop.leave();
+    for (let i = 0; i < 20; i++) g.step(0.05);
+    const o = g.owned[g.owned.length - 1]; const res: any = { bought: !!o };
+    g.tp(o.v.x + 1.5, o.v.z + 1.5, 0); g.step(0.05); kd('KeyF', true); g.step(0.05); kd('KeyF', false); for (let i = 0; i < 60; i++) g.step(0.05);
+    res.boarded = g.getDriving() === o.v; res.disposable = o.v.disposable;
+    kd('KeyF', true); g.step(0.05); kd('KeyF', false); for (let i = 0; i < 80; i++) g.step(0.05);
+    g.tp(o.v.x + 500, o.v.z + 100, 0); for (let i = 0; i < 40; i++) g.step(0.05);
+    res.stillThere = g.vehicles.includes(o.v) && g.owned.some((e: any) => e.v === o.v);
+    const m0 = g.stats.money; res.msg = g.phoneEnv.fetchCar(); res.paid = m0 - g.stats.money;
+    res.dist = Math.round(Math.hypot(o.v.x - g.player.position.x, o.v.z - g.player.position.z));
+    return res;
+  });
+  expect(r.bought).toBe(true);
+  expect(r.boarded).toBe(true);
+  expect(r.disposable).toBe(false);
+  expect(r.stillThere).toBe(true);
+  expect(r.paid).toBe(50);
+  expect(r.dist).toBeLessThan(30);
+});
