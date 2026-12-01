@@ -698,6 +698,12 @@ function updateContacts(dt: number) {
 const fadeEl = document.createElement('div');
 fadeEl.style.cssText = 'position:fixed;inset:0;background:#000;opacity:0;pointer-events:none;z-index:40;transition:opacity .3s ease';
 document.body.appendChild(fadeEl);
+/** Blaulicht-Blitz bei der Festnahme. */
+const bustBlinkEl = document.createElement('div');
+bustBlinkEl.style.cssText = 'position:fixed;inset:0;background:radial-gradient(circle at 20% 50%,rgba(255,40,30,.55),transparent 55%),radial-gradient(circle at 80% 50%,rgba(40,90,255,.55),transparent 55%);opacity:0;pointer-events:none;z-index:39';
+document.body.appendChild(bustBlinkEl);
+/** Verkaufte Wagen: der Käufer fährt sie weg, danach verschwinden sie. */
+const soldCars: { v: Vehicle; t: number }[] = [];
 /** Türblatt für die Eintritts-Animation: schwingt am Ladeneingang nach außen auf. */
 const animDoor = new THREE.Group();
 const animDoorPivot = new THREE.Group();
@@ -719,7 +725,7 @@ function placeAnimDoor(tx: number, tz: number) {
   animDoor.rotation.y = Math.atan2(sh.nx, sh.nz);
   animDoor.visible = true;
 }
-interface Cine { kind: 'car' | 'exit' | 'door' | 'fade'; veh?: Vehicle; t: number; dur: number; sx: number; sz: number; tx: number; tz: number; face: number; done: () => void; faded: boolean }
+interface Cine { kind: 'car' | 'exit' | 'door' | 'fade' | 'bust'; veh?: Vehicle; t: number; dur: number; sx: number; sz: number; tx: number; tz: number; face: number; done: () => void; faded: boolean }
 let cine: Cine | null = null;
 /** Türen, die nach dem Ein- oder Aussteigen noch zufallen. */
 const closingDoors: { v: Vehicle; k: number }[] = [];
@@ -727,7 +733,7 @@ function startCine(o: { kind: Cine['kind']; tx?: number; tz?: number; face?: num
   if (cine) return;
   const sx = o.from?.x ?? player.position.x, sz = o.from?.z ?? player.position.z, tx = o.tx ?? sx, tz = o.tz ?? sz;
   const dist = Math.hypot(tx - sx, tz - sz);
-  cine = { kind: o.kind, t: 0, dur: o.kind === 'fade' ? 0.45 : Math.max(0.35, Math.min(0.8, dist / 4.5 + 0.2)), sx, sz, tx, tz, face: o.face ?? player.rotation.y, done: o.done, faded: false, veh: o.veh };
+  cine = { kind: o.kind, t: 0, dur: o.kind === 'fade' ? 0.45 : o.kind === 'bust' ? 1.9 : Math.max(0.35, Math.min(0.8, dist / 4.5 + 0.2)), sx, sz, tx, tz, face: o.face ?? player.rotation.y, done: o.done, faded: false, veh: o.veh };
   dragging = false;
   keys.clear();
   if (o.kind === 'door' || o.kind === 'exit') sfx.door(true); else if (o.kind === 'fade') sfx.door(false);
@@ -751,6 +757,10 @@ function updateCine(dt: number) {
     if (c.kind === 'car') { // Tür auf, hineinbeugen
       playerHuman.crouch(k > 0.6 ? (k - 0.6) / 0.4 * 0.7 : 0);
       c.veh?.setDoor(ss(0.2, 0.55, k));
+    } else if (c.kind === 'bust') { // Festnahme: Hände hoch (Waffenarm), in die Knie, Beamte stehen rundum
+      playerHuman.setAim(k > 0.15);
+      playerHuman.crouch(ss(0.1, 0.6, k) * 0.85);
+      bustBlinkEl.style.opacity = String(0.25 + 0.25 * Math.sin(c.t * 14));
     } else if (c.kind === 'exit') { // Tür auf, aufstehen, Tür zu
       playerHuman.crouch(0.7 * (1 - ss(0, 0.35, k)));
       c.veh?.setDoor(k < 0.5 ? ss(0, 0.25, k) : 1 - ss(0.65, 0.95, k));
@@ -762,6 +772,7 @@ function updateCine(dt: number) {
   if (c.t >= c.dur) {
     cine = null;
     animDoor.visible = false;
+    if (c.kind === 'bust') { bustBlinkEl.style.opacity = '0'; playerHuman.setAim(false); }
     c.done();
     if (c.veh) { if (c.kind === 'car') closingDoors.push({ v: c.veh, k: 1 }); else c.veh.setDoor(0); }
     playerHuman.crouch(0);
@@ -772,6 +783,7 @@ function updateCine(dt: number) {
 /** Zwischenanimation abbrechen (Teleport, Tod, Menüwechsel): Überblendung und Türen zurücksetzen. */
 function cancelCine() {
   animDoor.visible = false;
+  bustBlinkEl.style.opacity = '0'; playerHuman.setAim(false);
   if (cine?.veh) cine.veh.setDoor(0);
   cine = null;
   fadeEl.style.opacity = '0';
@@ -973,9 +985,9 @@ function updateDriving(dt: number, v: Vehicle) {
       player.rotation.y = v.heading;
       player.visible = true;
       driving = null;
-      scene.remove(v.group);
       const k = vehicles.indexOf(v);
       if (k >= 0) vehicles.splice(k, 1);
+      soldCars.push({ v, t: 0 }); // Käufer fährt den Wagen weg
       if (lastDriven === v) lastDriven = null;
       stats.earn(price); progress.carsSold++; gainXp(XP.carSold);
       banner(`AUTO VERKAUFT  +$${price}`);
@@ -1789,7 +1801,17 @@ police.onRunOver.push((o, v, killed) => {
   if (killed) { stats.earn(50); onKill('cop', o.x, o.z); }
 });
 police.onOfficerMelee.push((dmg) => { if (!driving && !interior) { stats.damage(dmg, 0.3); hurtEl.style.opacity = '1'; hurtT = 0.3; sfx.crash(4); } });
-police.onBusted.push(() => triggerDeath('FESTGENOMMEN', 0.1));
+police.onBusted.push(() => {
+  if (cine) return;
+  // Zu Fuß: kurze Festnahme-Szene (Hände hoch, in die Knie, Blaulicht-Blitz), danach die Verhaftungsmeldung
+  if (!testMode && !driving && !riding && !flying && !interior && state === 'playing') {
+    let face = player.rotation.y, bd = 40;
+    for (const o of police.officers) { const d = Math.hypot(o.x - player.position.x, o.z - player.position.z); if (d < bd) { bd = d; face = Math.atan2(o.x - player.position.x, o.z - player.position.z); } }
+    for (const c of police.cops) { const d = Math.hypot(c.vehicle.x - player.position.x, c.vehicle.z - player.position.z); if (d < bd) { bd = d; face = Math.atan2(c.vehicle.x - player.position.x, c.vehicle.z - player.position.z); } }
+    banner('FESTNAHME!'); sfx.unlock();
+    startCine({ kind: 'bust', face, done: () => triggerDeath('FESTGENOMMEN', 0.1) });
+  } else triggerDeath('FESTGENOMMEN', 0.1);
+});
 
 function showDialogue() {
   if (!dialogue) { dialogEl.style.display = 'none'; return; }
@@ -2270,6 +2292,7 @@ function update(dt: number) {
   if (riding && !isTrainCar(riding) && !vehicles.includes(riding)) { riding = null; player.visible = true; }
   for (const a of aircraft) if (a !== flying) a.update(dt, NO_INPUT, groundHeight(a.x, a.z, a.y), false);
   updateDoors(dt);
+  for (let i = soldCars.length - 1; i >= 0; i--) { const sc = soldCars[i]; sc.t += dt; sc.v.update(dt, { throttle: sc.t > 0.8 ? 0.9 : 0, steer: 0, handbrake: false }, city); if (sc.t > 5) { scene.remove(sc.v.group); soldCars.splice(i, 1); } }
   debris.update(dt);
   ejectedDrivers.update(dt, (x, z, y) => groundHeight(x, z, y));
   if (cine) updateCine(dt); else if (flying) updateFlying(dt, flying); else if (driving) updateDriving(dt, driving); else if (riding) { if (isTrainCar(riding)) updateRidingTrain(dt, riding); else updateRiding(dt, riding); } else updateOnFoot(dt);
@@ -2501,7 +2524,7 @@ addEventListener('keydown', (e) => {
 });
 
 if (import.meta.env.DEV) {
-  (window as unknown as Record<string, unknown>).__game = { progress, pickups, onKill, ui: { start: () => { saveEnabled = true; markTutorialSeen(localStorage); setState('start'); }, state: () => state, setState, setTestMode: (v: boolean) => { testMode = v; }, menus, bigMap }, loadout, grenades, combo, explodeGrenade, explode, contactHuman, CONTACT_LOOKS, VehicleCls: Vehicle, SPECS: VEHICLE_SPECS, bullets, hitDebug, melee, fireWeapon, throwGrenade, traceBullet, owned, taxiJob, side, phone, phoneEnv, dispatch, ejectedDrivers, debris, jailTest: { start: startJail, state: () => jailer.state }, shop: { enter: enterShop, leave: leaveShop, state: () => ({ interior: !!interior, menu: shopMenu }) }, story, storyVehicles, info: () => ({ calls: renderer.info.render.calls, tris: renderer.info.render.triangles, geos: renderer.info.memory.geometries, tex: renderer.info.memory.textures }), particles, sfx, saveGame, radio, weather, missions, setTime: (t: number) => { timeOfDay = t; }, busPassengers, trains, trainPassengers, tp: (x: number, z: number, heading = 0, y?: number, pit?: number) => { cancelCine(); if (pit !== undefined) pitch = pit; if (interior) leaveShop(); driving = null; riding = null; player.visible = true; player.rotation.y = heading; yaw = heading + Math.PI; player.position.set(x, y ?? groundHeight(x, z) + 0.1, z); vy = 0; city.update(x, z, 20); }, stats, wanted, police, rescue, medics, get player() { return player; }, vehicles, traffic, wildlife, countryTraffic, parkedCars, pedestrians, city, scene, renderer, camera, airTraffic, bridgeWalkers, aircraft, getFlying: () => flying, step: update, getDriving: () => driving };
+  (window as unknown as Record<string, unknown>).__game = { progress, pickups, onKill, ui: { start: () => { saveEnabled = true; markTutorialSeen(localStorage); setState('start'); }, state: () => state, setState, setTestMode: (v: boolean) => { testMode = v; }, menus, bigMap }, loadout, grenades, combo, explodeGrenade, explode, contactHuman, CONTACT_LOOKS, VehicleCls: Vehicle, SPECS: VEHICLE_SPECS, bullets, hitDebug, melee, fireWeapon, throwGrenade, traceBullet, owned, taxiJob, side, phone, phoneEnv, dispatch, ejectedDrivers, debris, soldCars, jailTest: { start: startJail, state: () => jailer.state }, shop: { enter: enterShop, leave: leaveShop, state: () => ({ interior: !!interior, menu: shopMenu }) }, story, storyVehicles, info: () => ({ calls: renderer.info.render.calls, tris: renderer.info.render.triangles, geos: renderer.info.memory.geometries, tex: renderer.info.memory.textures }), particles, sfx, saveGame, radio, weather, missions, setTime: (t: number) => { timeOfDay = t; }, busPassengers, trains, trainPassengers, tp: (x: number, z: number, heading = 0, y?: number, pit?: number) => { cancelCine(); if (pit !== undefined) pitch = pit; if (interior) leaveShop(); driving = null; riding = null; player.visible = true; player.rotation.y = heading; yaw = heading + Math.PI; player.position.set(x, y ?? groundHeight(x, z) + 0.1, z); vy = 0; city.update(x, z, 20); }, stats, wanted, police, rescue, medics, get player() { return player; }, vehicles, traffic, wildlife, countryTraffic, parkedCars, pedestrians, city, scene, renderer, camera, airTraffic, bridgeWalkers, aircraft, getFlying: () => flying, step: update, getDriving: () => driving };
 }
 
 // Leistungsanzeige (F3): FPS, Drawcalls, Dreiecke
