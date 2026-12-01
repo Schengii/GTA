@@ -24,7 +24,7 @@ describe('Streifenwagen in der Wildnis', () => {
 import { terrainSteer } from './police';
 describe('Geländeausweichen', () => {
   it('weicht Wasser voraus seitlich aus, bleibt bei freier Strecke geradeaus', () => {
-    const water = (x: number, z: number, px: number) => px > x + 5; // Wand im Osten
+    const water = (x: number, _z: number, px: number) => px > x + 5; // Wand im Osten
     const free = terrainSteer(0, 0, Math.PI / 2, 0, () => false);
     expect(free.angle).toBe(Math.PI / 2);
     const r = terrainSteer(0, 0, Math.PI / 2, 0, water);

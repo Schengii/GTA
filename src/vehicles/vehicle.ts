@@ -434,10 +434,6 @@ export class Vehicle {
     const { length: L, width: W, bodyH: H } = spec;
     const top = 0.35 + H;
     const lightMat = (c: number) => new THREE.MeshBasicMaterial({ color: c });
-    const bar = (y: number, z: number) => {
-      this.group.add(box(0.5, 0.12, 0.28, lightMat(0xe02020), -0.3, y, z, false));
-      this.group.add(box(0.5, 0.12, 0.28, lightMat(0x2050ff), 0.3, y, z, false));
-    };
     switch (spec.style) {
       case 'pickup': { // offene Ladefläche hinter der Kabine
         const bz = -L * 0.3, bl = L * 0.36;

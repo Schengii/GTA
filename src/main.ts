@@ -7,7 +7,7 @@ import { createHuman, randomLook } from './npc/human';
 import { TaxiJob } from './gameplay/taxi';
 import { Bullets, type Bullet } from './combat/bullets';
 import { Grenades, blastDamage } from './combat/grenades';
-import { AMMO_PACK, Loadout, WEAPONS, MeleeCombo, WEAPON_IDS, type WeaponId, type WeaponSpec } from './combat/weapons';
+import { AMMO_PACK, Loadout, WEAPONS, MeleeCombo, type WeaponId, type WeaponSpec } from './combat/weapons';
 import { installAutoDispose } from './render/autoDispose';
 import { EjectedDrivers } from './gameplay/ejected';
 import { DebrisField } from './gameplay/debris';
@@ -35,13 +35,13 @@ import { BusPassengers } from './traffic/busPassengers';
 import { makeWaterMaterial, waterTime, wetUniform } from './render/materials';
 import { inCityRiver, riverBlockWater, RIVER_SWIM_Y } from './world/river';
 import { CELL } from './world/dims';
-import { biomeAt, biomeSky, highwayDist, roadDistance, SEA_LEVEL, TUNNEL_X, TUNNEL_Z, WILD_ROAD_SPACING, ROAD_OFFSET, bridgeNear, riverCenter, PIER_X, PIER_Z, PIER_LEN, terrainHeight, tunnelFloorAt } from './world/terrain';
+import { biomeSky, SEA_LEVEL, PIER_X, PIER_Z, PIER_LEN, tunnelFloorAt } from './world/terrain';
 import { signalState } from './traffic/signals';
 import { PlayerStats } from './gameplay/health';
-import { Wanted, STAR_THRESHOLDS } from './gameplay/wanted';
+import { Wanted } from './gameplay/wanted';
 import { clearSave, loadSave, writeSave } from './gameplay/save';
-import { OUTFITS, PROPERTIES, RENT_MAX_DAYS, UPGRADES, UPGRADE_KEYS, accrueRent, buyProperty, buyUpgrade, syncVisuals, upgradeCost, upgradeLevel, weaponCapacity, collectRent, deposit, emptyHome, garageCapacity, parkVehicle, parseHome, propertyPos, rentPerDay, stashOf, storeWeapon, takeVehicle, takeWeapon, withdraw } from './gameplay/home';
-import { Pickups, emptyProgress, formatDistance, formatDuration, parseProgress, rollDrop, type Drop } from './gameplay/progress';
+import { OUTFITS, PROPERTIES, accrueRent, buyProperty, syncVisuals, upgradeLevel, emptyHome, parseHome, propertyPos } from './gameplay/home';
+import { Pickups, emptyProgress, parseProgress, rollDrop, type Drop } from './gameplay/progress';
 import { Sfx, sirenPan, type SirenEmitter, type SirenKind } from './audio/sfx';
 const camDir = new THREE.Vector3();
 import { TrainSystem, type TrainCar } from './trains/train';
@@ -52,8 +52,8 @@ import { Radio } from './audio/radio';
 import { Rain, Weather, overcast } from './render/weather';
 import { BOAT_SLOTS, FLEET, FLEET_PADS, parseFleet, type FleetKind, type FleetSave } from './gameplay/fleet';
 import { HOME_TITLES, homeItems, type HomeCtx, type HomePage } from './ui/homeMenu';
-import { XP, addXp, fleetCapFor, levelInfo, levelOf, levelReward, maxHealthFor, ownedCapFor, perkText, priceFactor, xpForReward } from './gameplay/level';
-import { TUNES, TUNE_KEYS, TUNE_MAX, baseKey, decodeVehicle, encodeVehicle, isTuned, tuneCost } from './gameplay/tuning';
+import { XP, addXp, levelInfo, levelOf, levelReward, maxHealthFor, ownedCapFor, perkText, priceFactor, xpForReward } from './gameplay/level';
+import { TUNES, TUNE_KEYS, TUNE_MAX, decodeVehicle, encodeVehicle, isTuned, tuneCost } from './gameplay/tuning';
 import { PRIVATE_KINDS, SERVICE_KINDS, SHOPS, buy, type DealerVehicle, type ShopKind, carSellValue, robberyLoot, muggingLoot } from './gameplay/shops';
 import { freeParkingSpot } from './world/parking';
 import { homeDecor } from './world/interior';
@@ -64,7 +64,7 @@ import { SoldCars } from './gameplay/carSale';
 import { TaxiPassenger } from './gameplay/taxiPassenger';
 import { runStoryCommands, type StoryExecEnv } from './gameplay/storyExec';
 import { SIDE_CHAPTERS, StoryRunner, cellPos, type Cmd, type Line } from './gameplay/story';
-import { CITY_NAME, districtAt, streetAt } from './world/names';
+import { streetAt } from './world/names';
 import { BigMap, Minimap, type MapDot } from './ui/minimap';
 import { SHOP_SYMBOLS, STATION_SYMBOLS, PARKHAUS_SYMBOL, SCRAP_SYMBOL, RAIL_SYMBOL, ATM_SYMBOL } from './ui/mapSymbols';
 import { BANKVAN_SPEC, JEWELVAN_SPEC, isCashVan } from './traffic/trafficManager';
@@ -605,7 +605,7 @@ function nextBusStop(bus: Vehicle) {
 }
 let lastStopAnnounced = '';
 /** Mitfahrt im Zug: Anzeige des nächsten Halts, Aussteigen nur am Bahnsteig. */
-function updateRidingTrain(dt: number, car: TrainCar) {
+function updateRidingTrain(_dt: number, car: TrainCar) {
   player.position.set(car.x, RAIL_H, car.z);
   const at = trains.atStation, nx = trains.nextStop;
   // Schnellreise (1-3): sofort zum Bahnsteig eines Bahnhofs
@@ -638,7 +638,7 @@ function updateRidingTrain(dt: number, car: TrainCar) {
   }
 }
 
-function updateRiding(dt: number, bus: Vehicle) {
+function updateRiding(_dt: number, bus: Vehicle) {
   player.position.set(bus.x, bus.group.position.y, bus.z);
   const stop = nextBusStop(bus);
   const stopTxt = stop ? ` · Haltestelle ${streetAt(stop.x, stop.z)} in ${Math.round(stop.d)} m` : '';
@@ -1743,7 +1743,6 @@ type Hit = { t: number } & (
   | { kind: 'player'; zone: Zone }
 );
 
-const BULLET_DAMAGE = 25;
 const isStoryVehicle = (v: Vehicle) => [...storyVehicles.values()].includes(v);
 
 /** Strahltest eines Geschosses gegen Welt, Fahrzeuge, Passanten, Polizisten und (bei Feindfeuer) den Spieler. */

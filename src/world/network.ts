@@ -67,7 +67,7 @@ export type NodeKind = 'signal' | 'priority';
 export const nodeKind = (i: number, j: number): NodeKind => (isMainLine(i) && isMainLine(j) ? 'signal' : 'priority');
 
 /** Muss ein Fahrzeug an Kreuzung (i, j) mit Fahrtrichtung (dx, dz) der querenden Hauptstraße Vorfahrt gewähren? */
-export function yieldsTo(i: number, j: number, dx: number, dz: number): boolean {
+export function yieldsTo(i: number, j: number, dx: number, _dz: number): boolean {
   if (nodeKind(i, j) === 'signal') return false;
   const mineMain = dx !== 0 ? isMainLine(j) : isMainLine(i);
   const crossMain = dx !== 0 ? isMainLine(i) : isMainLine(j);
