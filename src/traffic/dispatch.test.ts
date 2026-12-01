@@ -148,3 +148,18 @@ describe('Notruf: Notbremse', () => {
   });
   it('Rettungswagen kostet 150', () => { expect(DISPATCH_INFO.ambulance.fee).toBe(150); });
 });
+
+describe('Besatzung beim Wagenklau', () => {
+  it('Klaut der Spieler den Einsatzwagen, verschwindet die Besatzung', () => {
+    const scene = new THREE.Scene();
+    const vehicles: Vehicle[] = [];
+    restore = seedRandom(5);
+    const svc = new DispatchService(scene, vehicles, { arrived: () => {}, near: () => false, notice: () => {}, serve: () => {} });
+    expect(svc.call('ambulance', PX, PZ)).toBe(true);
+    for (let t = 0; t < 200 && !svc.calls[0].crew; t += 0.05) svc.update(0.05, PX, PZ, null);
+    expect(svc.calls[0].crew?.length).toBe(2);
+    const before = scene.children.length;
+    expect(svc.release(vehicles[0])).toBe(true);
+    expect(scene.children.length).toBe(before - 2);
+  });
+});

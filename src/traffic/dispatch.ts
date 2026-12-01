@@ -77,6 +77,7 @@ export class DispatchService {
     const i = this.calls.findIndex((c) => c.r.v === v);
     if (i < 0) return false;
     v.aiControlled = false; v.disposable = false;
+    this.dropCrew(this.calls[i]); // Besatzung steigt nicht mehr ein, wenn der Spieler den Wagen klaut
     this.calls.splice(i, 1);
     return true;
   }
