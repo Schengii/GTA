@@ -173,3 +173,55 @@ test('Wachen: Feuerwehr und Rettung haben Bereitschaftswagen auf dem Vorplatz', 
   expect(r.fire).toBeGreaterThanOrEqual(1);
   expect(r.ems).toBeGreaterThanOrEqual(1);
 });
+
+test('Handy (P): Notruf, Bank, Navi, Taxi, Sperre im Gefängnis', async ({ page }) => {
+  await page.setViewportSize({ width: 1100, height: 650 });
+  await start(page);
+  const q = (fn: string) => page.evaluate(`(${fn})(window.__game)`);
+  const tap = async (code: string) => { await page.keyboard.press(code); await steps(page, 2); };
+  const vis = () => page.evaluate(() => getComputedStyle(document.getElementById('phone')!).display);
+
+  await q('(g) => { g.tp(55, 55); g.stats.money = 1000; g.stats.bank = 0; }'); await steps(page, 20);
+  await tap('KeyP');
+  expect(await vis()).toBe('block');
+  const wpn0 = await q('(g) => g.loadout.current');
+  await tap('Digit2'); // Taxi ohne Markierung: Meldung, keine Waffenwahl
+  expect(await page.evaluate(() => document.querySelector('#phone .ph-msg')!.textContent)).toContain('Markierung');
+  expect(await q('(g) => g.loadout.current')).toBe(wpn0);
+
+  // Bank: 100 einzahlen
+  await tap('Digit4'); await tap('Digit1');
+  expect(await q('(g) => [g.stats.money, g.stats.bank]')).toEqual([900, 100]);
+  await tap('Backspace');
+
+  // Navi: erstes Ziel wählen, Markierung steht
+  await tap('Digit5'); await tap('Digit1');
+  expect(await page.evaluate(() => document.querySelector('#phone .ph-msg')!.textContent)).toContain('Navi');
+  await page.screenshot({ path: 'test-results/handy-navi.png' });
+  await tap('Backspace');
+
+  // Notruf: Rettungswagen kommt, heilt, kostet 75
+  await q('(g) => { g.stats.health = 60; }');
+  await tap('Digit1'); await tap('Digit2');
+  await page.screenshot({ path: 'test-results/handy-notruf.png' });
+  const r = await q(`(g) => { const m0 = g.stats.money; let arrived = false, t = 0;
+    for (let i = 0; i < 4000 && (g.dispatch.calls.length); i++) { g.step(0.05); t += 0.05; const c = g.dispatch.calls[0]; if (c) { g.tp(c.r.v.x + 8, c.r.v.z, 0); arrived = arrived || c.phase !== 'drive'; } }
+    return { arrived, t: Math.round(t), health: g.stats.health, max: g.stats.maxHealth, paid: m0 - g.stats.money, left: g.dispatch.calls.length }; }`) as any;
+  expect(r.arrived).toBe(true);
+  expect(r.health).toBe(r.max);
+  expect(r.paid).toBe(75);
+  expect(r.left).toBe(0);
+  await tap('KeyP'); expect(await vis()).toBe('none');
+
+  // Taxi zur Markierung (weit weg)
+  await q('(g) => { g.tp(55, 55); g.phoneEnv.setWaypoint(55 + 900, 55, "Test"); }'); await steps(page, 10);
+  const taxi = await q(`(g) => { const m0 = g.stats.money; const msg = g.phoneEnv.taxiToWaypoint(); for (let i = 0; i < 40; i++) g.step(0.05); return { msg, paid: m0 - g.stats.money, x: Math.round(g.player.position.x) }; }`) as any;
+  expect(taxi.msg).toContain('Taxi unterwegs');
+  expect(taxi.paid).toBe(75);
+  expect(taxi.x).toBeGreaterThan(900);
+
+  // Gefängnis: Handy einkassiert
+  await q('(g) => g.jailTest.start(1)'); await steps(page, 5);
+  await tap('KeyP');
+  expect(await vis()).toBe('none');
+});

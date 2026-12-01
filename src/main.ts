@@ -12,6 +12,9 @@ import { installAutoDispose } from './render/autoDispose';
 import { createBankAlarm, createJail, type LockupEnv } from './gameplay/lockups';
 import { createShopCtx } from './ui/shopContext';
 import { statRows } from './ui/statRows';
+import { DispatchService, DISPATCH_INFO, type DispatchKind } from './traffic/dispatch';
+import { PhoneMenu, taxiFare, FETCH_FEE, type PhoneEnv, type NavTarget } from './gameplay/phone';
+import { createPhoneView } from './ui/phone';
 import { createPlaceLabel } from './ui/placeLabel';
 import { createWeaponMenu } from './ui/weaponMenu';
 import { heldModel, type HeldId } from './combat/models';
@@ -230,6 +233,23 @@ const police = new PoliceManager(scene, vehicles);
 let medics!: MedicService;
 police.releasePatrol = (v) => { traffic.release(v); v.disposable = true; };
 medics = new MedicService(scene, vehicles, pedestrians, { hospitals: (x, z, r) => city.stationsNear(x, z, r).filter((s) => s.kind === 'hospital') });
+/** Notruf vom Handy: Streife, Rettungswagen und Feuerwehr fahren zum Spieler (traffic/dispatch.ts). */
+const dispatch: DispatchService = new DispatchService(scene, vehicles, {
+  arrived: (kind) => banner(`${DISPATCH_INFO[kind].name.toUpperCase()} IST DA`),
+  serve: (kind, dt, done) => {
+    const call = dispatch.calls.find((c) => c.kind === kind);
+    const px = driving ? driving.x : player.position.x, pz = driving ? driving.z : player.position.z;
+    if (!call || Math.hypot(call.r.v.x - px, call.r.v.z - pz) > 22) { if (done) banner('KOMM ZUM EINSATZWAGEN, SONST FÄHRT ER WEG'); return; }
+    if (kind === 'ambulance') {
+      stats.heal(stats.maxHealth / DISPATCH_INFO.ambulance.serveTime * dt);
+      if (done) { stats.heal(stats.maxHealth); const fee = Math.min(DISPATCH_INFO.ambulance.fee, stats.money); stats.earn(-fee); banner(`VERSORGT  -$${fee}`); }
+    } else if (kind === 'fire') {
+      const fire = vehicles.find((v) => v.wrecked && v.burn > 0 && Math.hypot(v.x - call.r.v.x, v.z - call.r.v.z) < 90);
+      if (fire) particles.emit(call.r.v.x, 2.6, call.r.v.z, (fire.x - call.r.v.x) / 0.55, 2.2, (fire.z - call.r.v.z) / 0.55, 0xbfe6ff, 0.28, 0.55, 0.6, 0.75);
+      if (done) { for (const v of vehicles) if (v.wrecked && v.burn > 0 && Math.hypot(v.x - call.r.v.x, v.z - call.r.v.z) < 90) v.burn = Math.min(v.burn, 6); banner('BRAND GELÖSCHT'); }
+    } else if (done) banner('STREIFE: ANZEIGE AUFGENOMMEN');
+  },
+});
 const rescue = new RescueService(scene, vehicles, {
   skip: (v) => v === driving || v === riding || owned.some((o) => o.v === v) || [...storyVehicles.values()].includes(v),
   spray: (x, y, z, tx, ty, tz) => particles.emit(x, y, z, (tx - x) / 0.55, (ty - y) / 0.55 + 2.2, (tz - z) / 0.55, 0xbfe6ff, 0.28, 0.55, 0.6, 0.75),
@@ -895,7 +915,8 @@ function boardVehicle(near: Vehicle) {
   {
     driving = near;
     lastDriven = near;
-    if (police.release(near)) { wanted.crime(2.5); wanted.atLeast(8); banner('STREIFENWAGEN GEKLAUT – VERFOLGUNG!'); } // Polizeiauto-Klau
+    const wasDispatch = dispatch.release(near);
+    if (police.release(near) || (wasDispatch && near.spec.style === 'police')) { wanted.crime(2.5); wanted.atLeast(8); banner('STREIFENWAGEN GEKLAUT – VERFOLGUNG!'); } // Polizeiauto-Klau
     else if (near.aiControlled) { wanted.crime(0.8); if (police.witness(near.x, near.z)) wanted.atLeast(3); } // Auto-Klau: bei Zeugen Verhaftung
     rescue.release(near);
     medics.release(near);
@@ -1286,7 +1307,7 @@ addEventListener('keydown', (e) => {
 });
 
 // Waffenmenü (Tab), Tasten 1 bis 5 und Mausrad: siehe ui/weaponMenu.ts
-createWeaponMenu(loadout, document.getElementById('wmenu')!, () => state === 'playing' && !shopMenu && !dialogue && !interior, () => state === 'playing');
+createWeaponMenu(loadout, document.getElementById('wmenu')!, () => state === 'playing' && !shopMenu && !dialogue && !interior && !phone.open, () => state === 'playing');
 
 /** Kaufkontext für Läden (ui/shopContext.ts): frisch pro Kauf, damit Level und Preisfaktor aktuell sind. */
 const shopCtx = () => createShopCtx({
@@ -1297,6 +1318,97 @@ const shopCtx = () => createShopCtx({
   addCanister: () => { if (canisters >= 3) return false; canisters++; return true; },
   addOwned: (key, x, z, h) => addOwned(key, x, z, h), addFleet: (k) => addFleet(k), gainXp: (n) => gainXp(n),
   teleport: (x, z) => { leaveShop(); player.position.set(x, groundHeight(x, z) + 0.1, z); city.update(x, z, 20); vy = 0; },
+});
+
+/** Handy (Taste P): Notruf, Taxi, Wagen holen, Bank, Navi (gameplay/phone.ts, ui/phone.ts). */
+const phonePos = () => ({ x: driving ? driving.x : player.position.x, z: driving ? driving.z : player.position.z });
+const phoneBlock = (): string | null => jailer.state ? 'Dein Handy wurde einkassiert.' : cine ? 'Gerade nicht möglich.' : null;
+const nearest = (list: { x: number; z: number }[]) => { const p = phonePos(); return list.slice().sort((a, b) => Math.hypot(a.x - p.x, a.z - p.z) - Math.hypot(b.x - p.x, b.z - p.z))[0]; };
+const phoneEnv: PhoneEnv = {
+  money: () => stats.money, bank: () => stats.bank, stars: () => wanted.stars,
+  emergency: (kind: DispatchKind) => {
+    const bl = phoneBlock(); if (bl) return bl;
+    const p = phonePos(), info = DISPATCH_INFO[kind];
+    if (interior) return 'Drinnen kommt kein Einsatzwagen. Geh nach draußen.';
+    if (kind === 'police' && wanted.stars > 0) { wanted.crime(2); wanted.atLeast(8); return 'Das war keine gute Idee: Der Anruf wurde zurückverfolgt!'; }
+    if (dispatch.busy(kind)) return `${info.name} ist schon unterwegs.`;
+    if (kind === 'ambulance' && stats.health >= stats.maxHealth) return 'Dir fehlt nichts.';
+    if (kind === 'ambulance' && stats.money < info.fee) return `Zu teuer: $${info.fee} nötig.`;
+    if (kind === 'fire' && !vehicles.some((v) => v.wrecked && v.burn > 0 && Math.hypot(v.x - p.x, v.z - p.z) < 90)) return 'Hier brennt nichts.';
+    if (!dispatch.call(kind, p.x, p.z)) return 'Kein Fahrzeug verfügbar. Versuch es auf einer Straße in der Stadt.';
+    return kind === 'ambulance' ? `Rettungswagen unterwegs. Bleib auf der Straße (${'$'}${info.fee} bei Behandlung).` : `${info.name} ist unterwegs.`;
+  },
+  taxiToWaypoint: () => {
+    const bl = phoneBlock(); if (bl) return bl;
+    if (interior) return 'Geh erst nach draußen.';
+    if (driving || riding) return 'Steig erst aus.';
+    if (wanted.stars > 0) return 'Der Fahrer nimmt dich nicht mit: Du wirst gesucht.';
+    if (!waypoint) return 'Setze erst eine Markierung (Karte M oder Navi).';
+    const p = phonePos(), dist = Math.hypot(waypoint.x - p.x, waypoint.z - p.z), fare = taxiFare(dist);
+    if (dist < 80) return 'Das Ziel ist zu nah, geh zu Fuß.';
+    if (stats.money < fare) return `Zu teuer: $${fare} nötig.`;
+    const w = waypoint;
+    phone.hide(); phoneView.render();
+    startCine({ kind: 'fade', done: () => {
+      stats.earn(-fare);
+      player.position.set(w.x, groundHeight(w.x, w.z) + 0.1, w.z); city.update(w.x, w.z, 20); vy = 0;
+      waypoint = null;
+      banner(`TAXI ANGEKOMMEN  -$${fare}`);
+    } });
+    return `Taxi unterwegs: $${fare}`;
+  },
+  fetchCar: () => {
+    const bl = phoneBlock(); if (bl) return bl;
+    const o = lastDriven ? owned.find((e) => e.v === lastDriven) : undefined;
+    if (!o) return 'Du brauchst einen eigenen Wagen (zuletzt gefahren).';
+    if (driving) return 'Du sitzt schon im Auto.';
+    if (o.v.wrecked) return 'Totalschaden. Der Wagen kommt nicht mehr.';
+    if (!vehicles.includes(o.v)) return 'Der Wagen steht in der Garage.';
+    if (stats.money < FETCH_FEE) return `Zu teuer: $${FETCH_FEE} nötig.`;
+    const p = phonePos();
+    const spot = freeParkingSpot(p.x, p.z, (x, z) => !vehicles.some((w) => w !== o.v && Math.hypot(w.x - x, w.z - z) < 5.5));
+    if (!spot) return 'Kein Parkplatz in der Nähe.';
+    stats.earn(-FETCH_FEE);
+    o.v.x = spot.x; o.v.z = spot.z; o.v.heading = spot.heading; o.v.vx = 0; o.v.vz = 0;
+    o.v.group.position.y = groundHeight(spot.x, spot.z); o.v.sync();
+    return `Dein ${o.v.spec.name} steht am Bordstein. -$${FETCH_FEE}`;
+  },
+  deposit: (amount) => {
+    const n = amount === 'all' ? Math.floor(stats.money) : amount;
+    if (n <= 0 || stats.money < n) return 'Nicht genug Bargeld.';
+    stats.money -= n; stats.bank += n; return `$${n} eingezahlt. Konto: $${stats.bank}`;
+  },
+  withdraw: (amount) => {
+    const n = amount === 'all' ? Math.floor(stats.bank) : amount;
+    if (n <= 0 || stats.bank < n) return 'Nicht genug auf dem Konto.';
+    stats.bank -= n; stats.money += n; return `$${n} abgehoben. Bargeld: $${Math.floor(stats.money)}`;
+  },
+  navTargets: () => {
+    const p = phonePos(), out: NavTarget[] = [];
+    const add = (label: string, t: { x: number; z: number } | undefined | null) => { if (t) out.push({ label, x: t.x, z: t.z, dist: Math.hypot(t.x - p.x, t.z - p.z) }); };
+    for (const t of travelSpots(home.properties, START_X, START_Z)) if (home.properties.some((id) => PROPERTIES[id].name === t.name)) add(t.name, t);
+    add('Tankstelle', city.pumpNear(p.x, p.z, 1500));
+    for (const [kind, label] of [['hospital', 'Krankenhaus'], ['police', 'Polizeiwache'], ['fire', 'Feuerwache']] as const) add(label, nearest(city.stationsNear(p.x, p.z, 1500).filter((st) => (st.kind ?? 'police') === kind)));
+    return out.sort((a, b) => a.dist - b.dist);
+  },
+  setWaypoint: (x, z, label) => { waypoint = { x, z }; return `Navi: ${label}. Markierung gesetzt.`; },
+  clearWaypoint: () => { waypoint = null; return 'Markierung gelöscht.'; },
+};
+const phone = new PhoneMenu(phoneEnv);
+const phoneView = createPhoneView(phone, () => formatClock(timeOfDay), () => {});
+const closePhone = () => { phone.hide(); phoneView.render(); };
+addEventListener('keydown', (e) => {
+  if (e.code === 'KeyP' && !e.repeat) {
+    if (phone.open) { closePhone(); return; }
+    if (state !== 'playing' || shopMenu || dialogue) return;
+    const bl = phoneBlock(); if (bl) { banner(bl); return; }
+    phone.show(); phoneView.render();
+    return;
+  }
+  if (!phone.open) return;
+  if (state !== 'playing' || shopMenu) { closePhone(); return; }
+  if (/^Digit[1-9]$/.test(e.code)) { phone.choose(Number(e.code.slice(5))); phoneView.render(); }
+  else if (e.code === 'Backspace') { e.preventDefault(); phone.back(); phoneView.render(); }
 });
 
 // Während das Ladenmenü offen ist, stehen Figur und Kamera still; Tasten 1/2 kaufen
@@ -1988,6 +2100,7 @@ function updateGameplay(dt: number) {
     if (wanted.stars > 0) for (const c of police.cops) add(c.vehicle, 'police');
     for (const v of medics.vehiclesActive) add(v, 'ambulance');
     for (const v of rescue.fireActive) add(v, 'fire');
+    for (const c of dispatch.calls) add(c.r.v, c.kind);
     em.sort((a, b) => a.dist - b.dist);
     sfx.setSirens(em.slice(0, 3));
   }
@@ -2093,12 +2206,13 @@ function applyAtmosphere() {
 
 /** Einsatzfahrzeuge mit Blaulicht im Einsatz: Verkehr gibt ihnen Vorfahrt. */
 function emergencyVehicles(): Vehicle[] {
-  const out: Vehicle[] = [...medics.vehiclesActive, ...rescue.activeVehicles];
+  const out: Vehicle[] = [...medics.vehiclesActive, ...rescue.activeVehicles, ...dispatch.active];
   if (wanted.stars > 0) for (const c of police.cops) out.push(c.vehicle);
   for (const n of police.investigations.list) if (n.phase === 'drive') out.push(n.cop.vehicle);
   return out;
 }
 
+let phoneT = 0;
 function update(dt: number) {
   // Fahrzeuge ohne Fahrer rollen aus und kollidieren
   for (const v of vehicles) {
@@ -2121,6 +2235,8 @@ function update(dt: number) {
   pedestrians.update(dt, player.position.x, player.position.z, vehicles, traffic.time, city);
   rescue.update(dt, player.position.x, player.position.z, city);
   medics.update(dt, player.position.x, player.position.z, city);
+  dispatch.update(dt, player.position.x, player.position.z, city);
+  if (phone.open) { if (state !== 'playing' || phoneBlock() || interior) closePhone(); else { phoneT -= dt; if (phoneT <= 0) { phoneT = 0.5; phoneView.render(); } } }
   updatePatient();
   // Verlassene, weit entfernte Fahrzeuge aufräumen
   for (let i = vehicles.length - 1; i >= 0; i--) {
@@ -2362,7 +2478,7 @@ addEventListener('keydown', (e) => {
 });
 
 if (import.meta.env.DEV) {
-  (window as unknown as Record<string, unknown>).__game = { progress, pickups, onKill, ui: { start: () => { saveEnabled = true; markTutorialSeen(localStorage); setState('start'); }, state: () => state, setState, setTestMode: (v: boolean) => { testMode = v; }, menus, bigMap }, loadout, grenades, combo, explodeGrenade, explode, contactHuman, CONTACT_LOOKS, VehicleCls: Vehicle, SPECS: VEHICLE_SPECS, bullets, hitDebug, melee, fireWeapon, throwGrenade, traceBullet, owned, taxiJob, side, jailTest: { start: startJail, state: () => jailer.state }, shop: { enter: enterShop, leave: leaveShop, state: () => ({ interior: !!interior, menu: shopMenu }) }, story, storyVehicles, info: () => ({ calls: renderer.info.render.calls, tris: renderer.info.render.triangles, geos: renderer.info.memory.geometries, tex: renderer.info.memory.textures }), particles, sfx, saveGame, radio, weather, missions, setTime: (t: number) => { timeOfDay = t; }, busPassengers, trains, trainPassengers, tp: (x: number, z: number, heading = 0, y?: number, pit?: number) => { cancelCine(); if (pit !== undefined) pitch = pit; if (interior) leaveShop(); driving = null; riding = null; player.visible = true; player.rotation.y = heading; yaw = heading + Math.PI; player.position.set(x, y ?? groundHeight(x, z) + 0.1, z); vy = 0; city.update(x, z, 20); }, stats, wanted, police, rescue, medics, get player() { return player; }, vehicles, traffic, wildlife, countryTraffic, parkedCars, pedestrians, city, scene, renderer, camera, airTraffic, bridgeWalkers, aircraft, getFlying: () => flying, step: update, getDriving: () => driving };
+  (window as unknown as Record<string, unknown>).__game = { progress, pickups, onKill, ui: { start: () => { saveEnabled = true; markTutorialSeen(localStorage); setState('start'); }, state: () => state, setState, setTestMode: (v: boolean) => { testMode = v; }, menus, bigMap }, loadout, grenades, combo, explodeGrenade, explode, contactHuman, CONTACT_LOOKS, VehicleCls: Vehicle, SPECS: VEHICLE_SPECS, bullets, hitDebug, melee, fireWeapon, throwGrenade, traceBullet, owned, taxiJob, side, phone, phoneEnv, dispatch, jailTest: { start: startJail, state: () => jailer.state }, shop: { enter: enterShop, leave: leaveShop, state: () => ({ interior: !!interior, menu: shopMenu }) }, story, storyVehicles, info: () => ({ calls: renderer.info.render.calls, tris: renderer.info.render.triangles, geos: renderer.info.memory.geometries, tex: renderer.info.memory.textures }), particles, sfx, saveGame, radio, weather, missions, setTime: (t: number) => { timeOfDay = t; }, busPassengers, trains, trainPassengers, tp: (x: number, z: number, heading = 0, y?: number, pit?: number) => { cancelCine(); if (pit !== undefined) pitch = pit; if (interior) leaveShop(); driving = null; riding = null; player.visible = true; player.rotation.y = heading; yaw = heading + Math.PI; player.position.set(x, y ?? groundHeight(x, z) + 0.1, z); vy = 0; city.update(x, z, 20); }, stats, wanted, police, rescue, medics, get player() { return player; }, vehicles, traffic, wildlife, countryTraffic, parkedCars, pedestrians, city, scene, renderer, camera, airTraffic, bridgeWalkers, aircraft, getFlying: () => flying, step: update, getDriving: () => driving };
 }
 
 // Leistungsanzeige (F3): FPS, Drawcalls, Dreiecke

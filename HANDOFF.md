@@ -33,3 +33,7 @@ Spieltest durch dich (Fahndung, Wachmann, Gefängnis, Ton), danach Feinschliff n
 - main.ts jetzt etwa 2.400 Zeilen: Gefängnis, Bankalarm, Kaufkontext, Statistikzeilen ausgelagert (siehe CLAUDE.md). Nächste Kandidaten: `saveGame`, Story-Ausführung (`runStory`), Taxi.
 - Neu: Kartencluster (`thinGlyphs` in `ui/minimap.ts`), Bereitschaftswagen an Feuer-/Rettungswachen (Streifenwagen standen schon an den Wachen).
 - Weiter von Hand prüfen: Ton (Sirenen, Tür, Zapfsäule), Tür-Animation, Spielgefühl der Fahndung.
+
+## Handy (neu)
+- Taste P: Notruf (Polizei, Rettungswagen, Feuerwehr), Taxi zur Markierung, Wagen holen, Bank, Navi. Code: `gameplay/phone.ts`, `ui/phone.ts`, `traffic/dispatch.ts`, Verdrahtung in `main.ts` (`phoneEnv`, `dispatch`).
+- Ideen für später: Nachrichten und Aufträge per SMS, Kontakte (Taxifahrer, Waffenhändler), Lieferdienst, Wecker, Sprachanruf-Ton.
