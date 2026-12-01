@@ -6,6 +6,7 @@ export default defineConfig({
   testMatch: '**/*.e2e.ts',
   timeout: 60_000,
   workers: 1,
+  reporter: [['list'], ['html', { open: 'never' }]],
   use: { baseURL: 'http://localhost:5199', channel: 'chrome', headless: true },
   webServer: { command: 'npm run dev -- --port 5199 --strictPort --bypass-lock', url: 'http://localhost:5199', reuseExistingServer: true, timeout: 60_000 },
 });
