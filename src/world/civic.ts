@@ -287,6 +287,7 @@ export function addMarket(data: ChunkData, cx: number, cz: number, size: number,
     data.awnings.push({ x, z, w: 3.9, d: 2.2, y: H + 2.4, color: cols[(k + r * 2 + Math.floor(rnd() * 5)) % cols.length] });
     for (let q = 0; q < 4; q++) P(c, x - 1.4 + q * 0.9, H + 0.9, z, 0.6, 0.3 + rnd() * 0.15, 0.6, [0xd9402c, 0xf2a21f, 0x6ab04c, 0xb455e0][q]); // Ware
     for (const dx of [-1.2, 0, 1.2]) data.colliders.push({ x: x + dx, z, r: 0.9, h: 2.4 });
+    (data.stalls ??= []).push({ x, z });
   }
   P(c, cx + size / 2 - 2, H, cz + size / 2 - 2, 0.12, 3.2, 0.12, 0x666666);
   label(c, cx, H + 3.8, cz + size / 2 - 0.2, 0, 7, 'MARKT');

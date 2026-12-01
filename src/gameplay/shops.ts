@@ -3,7 +3,7 @@ import type { Loadout } from '../combat/weapons';
 import { TUNE_KEYS, type TuneKey } from './tuning';
 import { FLEET_KINDS, type FleetKind } from './fleet';
 
-export type ShopKind = 'kiosk' | 'bank' | 'food' | 'gun' | 'garage' | 'dealer' | 'home' | 'hospital' | 'prison' | 'police' | 'military' | 'airport' | 'realtor' | 'tower' | 'hangar' | 'barracks' | 'armory' | 'infirmary' | 'hotel' | 'jewelry' | 'house' | 'office' | 'school' | 'kinder';
+export type ShopKind = 'kiosk' | 'bank' | 'food' | 'gun' | 'garage' | 'dealer' | 'home' | 'hospital' | 'prison' | 'police' | 'market' | 'military' | 'airport' | 'realtor' | 'tower' | 'hangar' | 'barracks' | 'armory' | 'infirmary' | 'hotel' | 'jewelry' | 'house' | 'office' | 'school' | 'kinder';
 /** Begehbare Gebäude ohne Verkäufer (Wohnhaus, Büro, Schule, Kindergarten): nur ansehen, kein Laden, nicht ausraubbar. */
 export const PRIVATE_KINDS: ShopKind[] = ['house', 'office', 'school', 'kinder'];
 /** Einrichtungen (Krankenhaus, Gefängnis, Kommando, Terminal): nicht ausraubbar, Dienstleistungen statt Waren. */
@@ -76,6 +76,10 @@ export const SHOPS: Record<ShopKind, ShopDef> = {
       { label: 'Volle Behandlung: Gesundheit auffüllen', price: 90 },
       { label: 'Schutzweste: volle Panzerung', price: 250 },
     ],
+  },
+  market: {
+    name: 'Marktstand', clerk: 'Händler',
+    items: [{ label: 'Äpfel: +25 Gesundheit', price: 6 }, { label: 'Gemüsekorb: +60 Gesundheit', price: 18 }, { label: 'Frischer Saft: +100 Gesundheit', price: 30 }],
   },
   police: {
     name: 'Polizeiwache', clerk: 'Wachtmeister',
@@ -273,6 +277,11 @@ export function buy(kind: ShopKind, index: number, ctx: ShopCtx): BuyResult {
     pay(); stats.heal(index === 1 ? 30 : 60);
     return { ok: true, msg: index === 1 ? 'Lecker.' : 'Der Kaffee wirkt.' };
   }
+  if (kind === 'market') {
+    if (stats.health >= stats.maxHealth) return { ok: false, msg: 'Dir fehlt nichts.' };
+    pay(); stats.heal([25, 60, 100][index] ?? 25);
+    return { ok: true, msg: ['Knackige Äpfel.', 'Frisches Gemüse, gesund!', 'Der Saft belebt.'][index] ?? 'Danke!' };
+  }
   if (kind === 'police') {
     if (index === 2) {
       if (stats.armor >= 100) return { ok: false, msg: 'Deine Weste ist noch intakt.' };
@@ -454,7 +463,7 @@ export function carSellValue(spec: { maxSpeed: number; accel: number; kind?: str
 
 /** Beute eines Ladenüberfalls je Geschäftsart (Spanne), `r` in 0..1. */
 export function robberyLoot(kind: ShopKind, r: number): number {
-  const range: Record<ShopKind, [number, number]> = { kiosk: [80, 260], hotel: [0, 0], house: [0, 0], office: [0, 0], school: [0, 0], kinder: [0, 0], jewelry: [900, 2600], bank: [1500, 4000], food: [120, 380], gun: [300, 800], garage: [200, 550], dealer: [500, 1500], home: [0, 0], hospital: [0, 0], prison: [0, 0], police: [0, 0], military: [0, 0], airport: [0, 0], realtor: [0, 0], tower: [0, 0], hangar: [0, 0], barracks: [0, 0], armory: [0, 0], infirmary: [0, 0] };
+  const range: Record<ShopKind, [number, number]> = { kiosk: [80, 260], hotel: [0, 0], house: [0, 0], office: [0, 0], school: [0, 0], kinder: [0, 0], jewelry: [900, 2600], bank: [1500, 4000], food: [120, 380], gun: [300, 800], garage: [200, 550], dealer: [500, 1500], home: [0, 0], hospital: [0, 0], prison: [0, 0], police: [0, 0], market: [0, 0], military: [0, 0], airport: [0, 0], realtor: [0, 0], tower: [0, 0], hangar: [0, 0], barracks: [0, 0], armory: [0, 0], infirmary: [0, 0] };
   const [a, b] = range[kind];
   return Math.round((a + (b - a) * r) / 10) * 10;
 }

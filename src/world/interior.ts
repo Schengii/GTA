@@ -27,6 +27,7 @@ const THEME: Record<ShopKind, { wall: number; floor: number; accent: number }> =
   home: { wall: 0xd9d2c3, floor: 0x7a5a3c, accent: 0x3ddc84 },
   hospital: { wall: 0xdfe8ec, floor: 0xa9b8c0, accent: 0xd0202a },
   prison: { wall: 0x8c9096, floor: 0x55585d, accent: 0xe0a21f },
+  market: { wall: 0xe8dcc0, floor: 0x9a8a68, accent: 0x3fa34d },
   police: { wall: 0xc9d3de, floor: 0x4a4f58, accent: 0x2a6bff },
   military: { wall: 0x7d8468, floor: 0x4a4f3c, accent: 0x6b8e3a },
   airport: { wall: 0xdfe6ee, floor: 0x9aa3ad, accent: 0x2f80e0 },

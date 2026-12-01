@@ -528,7 +528,7 @@ function decksNearPlayer(px: number, pz: number, r: number) {
   return out;
 }
 const STATION_COLORS = { police: '#2a6bff', hospital: '#ff3b3b', prison: '#9aa0a6', school: '#f2c200', military: '#6b8e3a', airport: '#7fd0ff', fire: '#ff6a1a', ems: '#e8453c' };
-const SHOP_COLORS: Record<ShopKind, string> = { hotel: '#b57edc', jewelry: '#e8c64a', house: '#d9b99a', office: '#6f8fb0', school: '#b5523a', kinder: '#f2c14e', kiosk: '#e07b1a', bank: '#2e9e5b', food: '#ff9d2e', gun: '#ff5a4a', garage: '#3fd0ff', dealer: '#ff6bd5', home: '#3ddc84', hospital: '#ff3b3b', police: '#2a6bff', prison: '#9aa0a6', military: '#6b8e3a', airport: '#7fd0ff', realtor: '#e8c64a', tower: '#7fd0ff', hangar: '#7fd0ff', barracks: '#6b8e3a', armory: '#6b8e3a', infirmary: '#6b8e3a' };
+const SHOP_COLORS: Record<ShopKind, string> = { hotel: '#b57edc', jewelry: '#e8c64a', house: '#d9b99a', office: '#6f8fb0', school: '#b5523a', kinder: '#f2c14e', kiosk: '#e07b1a', bank: '#2e9e5b', food: '#ff9d2e', gun: '#ff5a4a', garage: '#3fd0ff', dealer: '#ff6bd5', home: '#3ddc84', hospital: '#ff3b3b', market: '#3fa34d', police: '#2a6bff', prison: '#9aa0a6', military: '#6b8e3a', airport: '#7fd0ff', realtor: '#e8c64a', tower: '#7fd0ff', hangar: '#7fd0ff', barracks: '#6b8e3a', armory: '#6b8e3a', infirmary: '#6b8e3a' };
 addEventListener('mousedown', () => (dragging = true));
 addEventListener('mouseup', () => (dragging = false));
 addEventListener('mousemove', (e) => {
@@ -894,6 +894,12 @@ function updateOnFoot(dt: number) {
     if (atm) {
       hintEl.textContent = 'E: Geldautomat';
       if (pressed.has('KeyE')) { shopMenu = 'bank'; homePage = 'main'; homeMsg = ''; keys.clear(); renderShopMenu(); }
+    }
+    const stall = !door && !atm && !interior && !shopMenu && !vanHeist?.active ? city.stallNear(px0, pz0, 2.8) : null;
+    if (shopMenu === 'market' && (interior || !city.stallNear(px0, pz0, 4.2))) { shopMenu = null; renderShopMenu(); } // vom Stand weggegangen
+    if (stall) {
+      hintEl.textContent = 'E: Marktstand (Obst und Gemüse)';
+      if (pressed.has('KeyE')) { shopMenu = 'market'; homePage = 'main'; homeMsg = ''; keys.clear(); renderShopMenu(); }
     }
     const van = !door && !atm && !interior ? vehicles.find((v) => isCashVan(v.spec) && !v.wrecked && v.speed < 1.5 && !robbedVans.has(v) && !vanHeist && Math.hypot(v.x - px0, v.z - pz0) < 4.5 && (v.hp < 60 || keys.has('KeyG'))) : undefined;
     if (vanHeist?.active && heistVan) {
@@ -1285,6 +1291,21 @@ function startVanHeist(van: Vehicle) {
     },
   }, guard);
   vanHeist.start();
+}
+/** Händler an den Marktständen in der Nähe (höchstens 8 Figuren, werden mit dem Stand erzeugt und entfernt). */
+const stallVendors = new Map<string, ReturnType<typeof createHuman>>();
+function updateStallVendors(dt: number, px: number, pz: number) {
+  const near = new Set<string>();
+  for (const s of city.stallsNear(px, pz, 60)) {
+    const key = `${Math.round(s.x)},${Math.round(s.z)}`;
+    if (Math.hypot(s.x - px, s.z - pz) > 60 || near.size >= 8) continue;
+    near.add(key);
+    let h = stallVendors.get(key);
+    if (!h) { h = createHuman(randomLook()); h.group.position.set(s.x, groundHeight(s.x, s.z + 1.5), s.z + 1.5); scene.add(h.group); stallVendors.set(key, h); }
+    h.group.rotation.y = Math.atan2(px - s.x, pz - (s.z + 1.5)); // wendet sich dem Spieler zu
+    h.animate(0, dt);
+  }
+  for (const [k, h] of stallVendors) if (!near.has(k)) { scene.remove(h.group); stallVendors.delete(k); }
 }
 function updateVanHeist(dt: number, px: number, pz: number) {
   if (vanHeist && heistVan) {
@@ -2427,6 +2448,7 @@ function update(dt: number) {
   jailer.update(dt);
   bankAlarm.update(dt);
   updateVanHeist(dt, player.position.x, player.position.z);
+  updateStallVendors(dt, player.position.x, player.position.z);
   shopHoldup.update(dt, !!interior && player.position.z - interior.cz < CLERK_Z + 4.2);
   if (state === 'playing' && pressed.has('KeyK') && !cine) refuelHelp();
   for (let i = shells.length - 1; i >= 0; i--) { const s = shells[i]; s.t -= dt; if (s.t <= 0) { explodeGrenade(s.x, 0.4, s.z); shells.splice(i, 1); } }
