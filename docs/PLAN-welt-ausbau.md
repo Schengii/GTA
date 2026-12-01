@@ -1,3 +1,5 @@
+> **Archiv, abgeschlossen.** Dieser Plan ist umgesetzt und nur noch Nachschlagewerk. Die aktuelle Arbeitsgrundlage ist [PLAN.md](../PLAN.md) im Projektroot.
+
 # Plan: Spielwelt, Menüs, Figuren, Fahrzeuge und Gebiete
 
 ## Kontext

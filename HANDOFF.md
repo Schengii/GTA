@@ -1,7 +1,7 @@
 # HANDOFF
 
 ## Ziel
-Mein GTA: Three.js/TypeScript/Vite-Browserspiel (`npm run dev`, Port 5173). Stand: 465 Einheitstests (`npm test`), 21 Browser-Szenarien (`npm run e2e`), Typcheck sauber. Wunschliste `GTA Spielverbesserungen.txt` (Punkte 1 bis 33) ist umgesetzt.
+Mein GTA: Three.js/TypeScript/Vite-Browserspiel (`npm run dev`, Port 5173). Stand: 465 Einheitstests (`npm test`), 21 Browser-Szenarien (`npm run e2e`), Typcheck sauber. Wunschliste `docs/GTA Spielverbesserungen.txt` (Punkte 1 bis 33) ist umgesetzt.
 
 ## Erledigt
 - Überfälle als Abläufe (`gameplay/holdup.ts`): Laden (Hände hoch, Kasse leeren, stiller Alarm), Marktstand, Geld-/Schmucktransporter (Besatzung steigt aus, Heck aufbrechen, 7 Beutesäcke, Wachmann schießt sichtbar).

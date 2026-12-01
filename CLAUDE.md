@@ -43,7 +43,7 @@ Alles läuft in `src/main.ts`: Es baut Renderer, Szene und Eingabe auf, hält de
 - F3 blendet FPS, Drawcalls und Dreiecke ein.
 
 ## Stand
-Alle Roadmap-Phasen (`docs/ROADMAP.md`) sind erledigt, ebenso die Wunschliste `GTA Spielverbesserungen.txt` bis auf die in `HANDOFF.md` genannten Lücken. Offene Ideen und Test-Hinweise stehen in `HANDOFF.md`.
+Alle Roadmap-Phasen (`docs/ROADMAP.md`) sind erledigt, ebenso die Wunschliste `docs/GTA Spielverbesserungen.txt` bis auf die in `HANDOFF.md` genannten Lücken. Offene Ideen und Test-Hinweise stehen in `HANDOFF.md`.
 
 ## Ausgelagerte Teile von main.ts
 `gameplay/storyExec.ts` (Story-Befehle ausführen, `StoryExecEnv`), `gameplay/taxiPassenger.ts` (Fahrgast-Animation). `ui/weaponMenu.ts` (Tab-Menü, Waffenwahl), `ui/placeLabel.ts` (Ortsanzeige), `ui/shopContext.ts` (`createShopCtx` baut den Kaufkontext aus einem `ShopEnv`), `ui/statRows.ts`, `gameplay/lockups.ts` (Gefängnis `createJail`, Bankalarm `createBankAlarm`, Zustand über `LockupEnv`, testbar ohne DOM). `render/autoDispose.ts`: Meshes mit eigener Geometrie mit `ownGeometry()` markieren, `scene.remove` gibt sie frei (sonst Speicherleck); geteilte Geometrien nie markieren. Stellplätze (`ChunkData.parking`) können ein festes `model` haben (Bereitschaftswagen an Feuer-/Rettungswachen). Browsertests: `npm run e2e` (Playwright, `e2e/`).
