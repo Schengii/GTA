@@ -1,26 +1,27 @@
 # HANDOFF
 
 ## Ziel
-Mein GTA: Three.js/TypeScript/Vite-Browserspiel (Stadt, Wildnis, Fahrzeuge, Polizei, Story, Zug, Flugzeuge). `npm run dev` (Port 5173). Stand: 404 Einheitentests (`npm test`), 16 Browser-Szenarien (`npm run e2e`, Playwright, Port 5199), Build sauber. Letzter Commit `838e68b`. Plan und Berichte im Vault: `01 Projects/Eigenes GTA/Testbericht und Verbesserungsplan 2026-11-30.md`.
+Mein GTA: Three.js/TypeScript/Vite-Browserspiel (`npm run dev`, Port 5173). Stand: 447 Einheitentests (`npm test`), 16 Browser-Szenarien (`npm run e2e`), Build sauber. Letzter Commit `3a417e2`. Wunschliste: `GTA Spielverbesserungen.txt` (Punkte 1 bis 29).
 
 ## Erledigt
-- Balance: Polizeischaden 10 (Fahndung bei schwerer Tat tödlich, Tod nach 40 bis 65 s).
-- Speicherleck behoben (`render/autoDispose.ts`: `ownGeometry()` markieren, `scene.remove` gibt frei). Fehler behoben: eigener Wagen verschwand nach 350 m (`boardVehicle` in `main.ts`).
-- `main.ts` aufgeteilt (etwa 2.400 Zeilen): `ui/weaponMenu.ts`, `ui/placeLabel.ts`, `ui/shopContext.ts`, `ui/statRows.ts`, `gameplay/lockups.ts` (Gefängnis, Bankalarm).
-- Fünf Missionsarten (`gameplay/missions.ts`), Kartencluster (`thinGlyphs` in `ui/minimap.ts`), Bereitschaftswagen an Feuer- und Rettungswachen, defekter Spielstand wird gesichert (`gta-save-v1-defekt`).
-- Handy (Taste P): `gameplay/phone.ts`, `ui/phone.ts`, `traffic/dispatch.ts`, Verdrahtung `phoneEnv` und `dispatch` in `main.ts`. Notruf (Streife, Rettungswagen 75 $, Feuerwehr), Taxi-Schnellreise, Wagen holen 50 $, Bank, Navi. Im Gefängnis einkassiert.
+- Punkte 19 bis 29: Juwelier und Schmucktransporter (`world/civic.ts`, `traffic/trafficManager.ts`), keine Verhaftung ohne Fahndung, Wachen in Gefängnis (`gameplay/lockups.ts`) und vor Stationen (`npc/police.ts`), begehbare Wohnhäuser, Büros, Schulen und Kindergärten mit Autos (`world/interior.ts`), Autoklau-Animation (`gameplay/ejected.ts`), Fesseln von Polizisten, Verstecke (`gameplay/hiding.ts`, auch unter Überführungen), Blaulicht an Krankenwagen und Feuerwehr.
+- Zerstörbar: Hydranten, Mülleimer, Briefkästen, Zaunfelder (`gameplay/debris.ts`, `ChunkManager.smashProps`), Laternen und Ampeln knicken ab Aufprall 7 um.
+- Wrack-Einsatz (`traffic/rescue.ts`, `traffic/towAnim.ts`): Polizei, Rettungswagen mit Sanitätern, Feuerwehr, dann Abschleppwagen mit Anhänge-Animation zum Schrottplatz (`SCRAP_LOTS` in `world/city.ts`).
+- Autoverkauf mit Käufer (`gameplay/carSale.ts`), Festnahme-Szene, Unfall-Einsatz mit Leitkegeln, Handy-Aufträge per SMS (`gameplay/phone.ts`), Überführungen 4,6 m hoch.
+- `main.ts` verkleinert: `gameplay/storyExec.ts`, `gameplay/taxiPassenger.ts`.
+- Einsatzwagen bremsen vor dem Ziel (`traffic/autodrive.ts`, `APPROACH_DECEL`), Notruf-Wagen kommen zuverlässig an.
 
 ## Entscheidungen
-- Einsatzwagen nur in Stadt-Chunks (`dispatchableAt`), robust (`MIN_HP`), Notbremse bis 3 mal (`relocate`), warten 45 s auf den Spieler.
-- Eigene Wagen nie `disposable`. Wachmann bleibt per V ausschaltbar (Schießen in Innenräumen gesperrt).
-- Python fehlt; Änderungen per Node-Skript, Dateien teils CRLF. In Skripten `String.replace` mit Funktion nutzen (`$'` im Text).
-- Beobachtungsskripte ohne Prüfung: `e2e/perf.e2e.ts`, `e2e/leak.e2e.ts`, `e2e/handy-beobachtung.e2e.ts`.
+- Rettungswagen kostet 150 $. Stationswachen schießen erst ab 2 Sternen, 26 m, Hauptwache 3 Wachen.
+- Überführungs-Rampen höchstens 51 m lang (Fußgänger-Einstiege zwischen den Blöcken, `npc/pedBridge.ts`).
+- Skripte: Python fehlt, Änderungen per Node-Skript in der Scratchpad-Datei, nicht per Shell-Heredoc mit Backticks.
+- `saveGame` bleibt in `main.ts` (zu viele Abhängigkeiten).
 
 ## Offene Punkte
-- Von Hand prüfen: Ton (Sirenen, Tür, Zapfsäule), Tür-Animation, Spielgefühl von Fahndung und Handy.
-- Selbstheilung (etwa 4 Leben/s) macht den Rettungswagen billig; Gebühr oder Heilrate ggf. anpassen.
-- Feuerwehr braucht 40 bis 90 s; keine Sanitäter-Figuren am Rettungswagen.
-- Weiter verkleinern: `saveGame`, Story-Ausführung (`runStory`), Taxi in `main.ts`.
+- Von Hand prüfen: Ton (Sirenen, Tür), Spielgefühl von Fahndung, Wachen, Handy-Aufträgen, Verkaufs- und Abschleppanimation.
+- Feuerwehr braucht noch bis etwa 100 s, wenn die Wache weit weg ist.
+- Bäume, Bushaltestellen und Schilder sind nicht zerstörbar. Polizeistationen haben keinen Innenraum.
+- Märkte sind nur Stände ohne Innenraum.
 
 ## Nächster Schritt
-Spieltest durch dich (Handy, Fahndung, Notruf), danach Feinschliff. Ideen: SMS-Aufträge und Kontakte in `gameplay/phone.ts`, Sanitäter-Figuren in `traffic/dispatch.ts`.
+Spieltest durch dich, dann Feinschliff nach deiner Rückmeldung (Tempo und Look in `gameplay/carSale.ts`, Zeiten in `traffic/rescue.ts`, Wachen in `npc/police.ts` `GUARD_*`).
