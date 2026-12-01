@@ -54,6 +54,11 @@ export const TUTORIAL_PAGES: TutorialPage[] = [
     'Wer stirbt oder festgenommen wird, verliert Geld (höchstens $500). Wer sich festnehmen lässt, kommt ins Gefängnis; mit F kann man dort ausbrechen.',
     'Hotels (H auf der Karte) lassen dich schlafen. Banken überfällt man am Schalter (G zielen, H), aber der Wachmann schießt, bis du ihn mit V niederschlägst.',
     'Tankstellen: E tankt, bezahlen im Kiosk. Ein Kanister (Kiosk) oder die Pannenhilfe helfen mit K, wenn der Tank leer ist.' ] },
+  { title: 'Handy, Einsätze, Verstecke', lines: [
+    'P öffnet das Handy: Notruf (Polizei, Rettungswagen, Feuerwehr), Taxi, Bank, Navi und Aufträge per SMS.',
+    'Bei Fahndung zeigt ein roter Kreis auf der Minikarte, wo die Polizei dich zuletzt gesehen hat. Bleib außer Sicht, bis die Fahndung nachlässt.',
+    'Verstecke: Tunnel, Parkhaus, Läden und Unterführungen. Polizisten zu Fuß lassen sich mit E fesseln und ausnehmen, wenn sie am Boden liegen.',
+    'Straßenmöbel (Hydranten, Laternen, Ampeln, Zäune) gehen kaputt, wenn du sie hart rammst.' ] },
   { title: 'Karte und Tasten', lines: [
     'Die Minikarte unten links dreht sich mit der Kamera. M öffnet die große Karte, Esc das Pausenmenü.',
     'T spult die Zeit vor, R schaltet Regen, F3 zeigt die Leistung, F4 die Trefferkörper.',

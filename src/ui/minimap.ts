@@ -38,6 +38,8 @@ export interface MapFrame {
   dots: MapDot[];
   /** Ziele (Story, Mission), am Rand angeklemmt, wenn außerhalb der Reichweite. */
   targets: MapDot[];
+  /** Suchzone der Polizei (zuletzt gesehene Position, Radius in Metern). */
+  zone?: { x: number; z: number; r: number } | null;
 }
 
 /** Mittellinien der Straßen (Weltkoordinaten) im Intervall [from, to]. */
@@ -156,6 +158,11 @@ export class Minimap {
     drawRiver(ctx);
     drawRail(ctx, k, 2.5);
 
+    if (f.zone) { // Suchzone: blinkender Kreis um die letzte bekannte Position
+      const pulse = 0.5 + 0.5 * Math.sin(performance.now() / 260);
+      ctx.fillStyle = `rgba(255,60,60,${0.12 + 0.08 * pulse})`; ctx.strokeStyle = `rgba(255,90,90,${0.55 + 0.3 * pulse})`; ctx.lineWidth = 1.6 / k;
+      ctx.beginPath(); ctx.arc(f.zone.x, f.zone.z, f.zone.r, 0, Math.PI * 2); ctx.fill(); ctx.stroke();
+    }
     const dot = (d: MapDot, rr: number) => {
       if (d.ring) { ctx.strokeStyle = d.ring; ctx.lineWidth = 1.6 / k; ctx.beginPath(); ctx.arc(d.x, d.z, ((d.r ?? rr) + 3.2) / k, 0, Math.PI * 2); ctx.stroke(); }
       if (d.icon === 'home') { houseIcon(ctx, d.x, d.z, (d.r ?? rr) / k, d.color, '#000', 1.2 / k); return; }

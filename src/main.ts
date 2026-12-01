@@ -1026,8 +1026,11 @@ function updateCamera(dt: number) {
 }
 
 function updateCameraBase(dt: number) {
-  const fov = interior ? 80 : 65; // Im kleinen Raum weiterer Blickwinkel
-  if (camera.fov !== fov) { camera.fov = fov; camera.updateProjectionMatrix(); }
+  // Im kleinen Raum weiterer Blickwinkel; bei Festnahme, Tod und Aufwachen zoomt die Kamera sanft heran bzw. wieder heraus
+  const dramatic = cine && (cine.kind === 'bust' || cine.kind === 'fall' || cine.kind === 'wake') ? Math.min(1, cine.t / cine.dur) : 0;
+  const zoom = cine?.kind === 'wake' ? 1 - dramatic : dramatic;
+  const fov = (interior ? 80 : 65) - 11 * zoom;
+  if (Math.abs(camera.fov - fov) > 0.01) { camera.fov = fov; camera.updateProjectionMatrix(); }
   const cam = driving ?? riding;
   if (flying) {
     const a = flying;
@@ -2155,7 +2158,7 @@ function updateGameplay(dt: number) {
   updateStory(dt, px, pz);
   updateMissions(dt, px, pz);
   updateTaxi(dt, px, pz);
-  starsEl.innerHTML = '★'.repeat(wanted.stars) + `<span class="off">${'★'.repeat(5 - wanted.stars)}</span>`;
+  starsEl.innerHTML = '★'.repeat(wanted.stars) + `<span class="off">${'★'.repeat(5 - wanted.stars)}</span>` + (police.searching ? ' <span class="srch">POLIZEI SUCHT</span>' : '');
   storyEl.style.display = missionEl.style.display = interior ? 'none' : '';
   minimap.visible = !interior;
   if (!interior) {
@@ -2180,7 +2183,7 @@ function updateGameplay(dt: number) {
     for (const b of police.blocks) for (const c of b.cars) dots.push({ x: c.vehicle.x, z: c.vehicle.z, color: flash ? '#3a7bff' : '#ff3030', r: 4.4, ring: '#ffd24a' });
     if (police.heli) dots.push({ x: police.heli.x, z: police.heli.z, color: '#ffffff', r: 5.5, ring: flash ? '#ff3030' : '#3a7bff' });
     if (police.armyHeli) dots.push({ x: police.armyHeli.x, z: police.armyHeli.z, color: '#6b8e3a', r: 5.5, ring: '#ffffff' });
-    minimap.draw({ px, pz, yaw, dots, targets: withWaypoint() });
+    minimap.draw({ px, pz, yaw, dots, targets: withWaypoint(), zone: police.searching && police.lastSeen ? { x: police.lastSeen.x, z: police.lastSeen.z, r: 90 } : null });
   }
   moneyEl.textContent = `$${stats.money}`;
   armorEl.style.width = `${stats.armor}%`;

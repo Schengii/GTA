@@ -263,3 +263,30 @@ test('Eigener Wagen bleibt bestehen, wenn man weit weggeht, und lässt sich per 
   expect(r.paid).toBe(50);
   expect(r.dist).toBeLessThan(30);
 });
+
+test('Wrack-Einsatz: Polizei, Rettung, Feuerwehr, dann Abschleppwagen, Wrack verschwindet', async ({ page }) => {
+  test.setTimeout(120_000);
+  const errors: string[] = [];
+  page.on('pageerror', (e) => errors.push(e.message));
+  await start(page);
+  const r = await page.evaluate(() => {
+    const g = (window as any).__game;
+    g.tp(0, 0); g.step(0.1);
+    const spec = g.vehicles[0].spec;
+    const ctor = g.vehicles[0].constructor;
+    const wreck = new ctor(spec, 30, 40, 0);
+    wreck.damage(1000);
+    g.vehicles.push(wreck);
+    g.scene?.add?.(wreck.group);
+    let phases = new Set<string>(), gone = -1;
+    for (let i = 0; i < 4000; i++) { // 200 s
+      g.step(0.05);
+      for (const inc of g.rescue.incidents) phases.add(String(inc.phase));
+      if (!g.vehicles.includes(wreck)) { gone = i * 0.05; break; }
+    }
+    return { phases: [...phases], gone, incidents: g.rescue.incidents.length };
+  });
+  expect(r.gone).toBeGreaterThan(0); // Wrack wurde abgeschleppt
+  expect(r.phases).toContain('haul');
+  expect(errors).toEqual([]);
+});

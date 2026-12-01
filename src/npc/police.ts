@@ -229,6 +229,8 @@ export class PoliceManager {
   readonly blocks: { x: number; z: number; cars: Cop[]; officers: Officer[]; decor: THREE.Group; strip?: { x: number; z: number; dx: number; dz: number } }[] = [];
   /** Letzter Ort, an dem die Polizei den Spieler gesehen hat; ohne Sicht suchen Wagen und Hubschrauber dort. */
   lastSeen: { x: number; z: number } | null = null;
+  /** Fahndung läuft, aber die Polizei sieht den Spieler gerade nicht (sie sucht um `lastSeen`). */
+  searching = false;
   /** Sekunden ohne Sicht auf den Spieler; nach 6 s schickt die Polizei keine frischen Wagen mehr. */
   private lostT = 0;
   private engaged = false;
@@ -743,6 +745,7 @@ export class PoliceManager {
     this.lostT = sawNow || stars > this.prevStars ? 0 : this.lostT + dt;
     this.prevStars = stars;
     const seen = stars === 0 || sawAny;
+    this.searching = stars > 0 && !seen;
     if (seen || !this.lastSeen) this.lastSeen = { x: tx, z: tz };
     const ax = seen ? tx : this.lastSeen.x, az = seen ? tz : this.lastSeen.z; // Ziel der Suche
     this.updateBlocksAndHeli(dt, stars, tx, tz, dir, ax, az);

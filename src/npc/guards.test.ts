@@ -39,3 +39,17 @@ describe('Wachen vor Polizeistationen', () => {
     expect(police.officerCount).toBe(0);
   });
 });
+
+describe('Suchzone der Fahndung', () => {
+  it('sucht nur bei Sternen ohne Sichtkontakt und merkt sich die letzte Position', () => {
+    const { police } = setup();
+    police.update(0.1, 0, 500, 500, 0, null);
+    expect(police.searching).toBe(false); // keine Fahndung
+    police.sees = () => false; // Sichtlinie versperrt
+    for (let t = 0; t < 3; t += 0.1) police.update(0.1, 2, 500, 500, 0, null); // niemand in der Nähe, der sie sieht
+    expect(police.searching).toBe(true);
+    expect(police.lastSeen).not.toBeNull();
+    police.update(0.1, 0, 500, 500, 0, null);
+    expect(police.searching).toBe(false);
+  });
+});
