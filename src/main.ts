@@ -905,7 +905,7 @@ function updateOnFoot(dt: number) {
   }
   if (door && pressed.has('KeyE')) {
     if (forSale) { const r = buyProperty(home, stats, door.prop!); banner(r.msg.toUpperCase()); saveGame(); }
-    else if (wanted.stars > 0) enterShop(door.kind, door.x, door.z, door.prop); // verschlossen: nur Hinweis
+    else if (wanted.stars > 0 && !canHideIn(door.kind, door.prop)) enterShop(door.kind, door.x, door.z, door.prop); // verschlossen: nur Hinweis
     else startCine({ kind: 'door', tx: door.x, tz: door.z, face: Math.atan2(door.x - player.position.x, door.z - player.position.z), done: () => enterShop(door.kind, door.x, door.z, door.prop) });
   }
   { // Niedergeschlagenen Polizisten oder Soldaten fesseln und ausnehmen
@@ -1104,8 +1104,10 @@ function setOutfit(i: number) {
 }
 
 let decor: THREE.Group | null = null, decorLevel = -1;
+/** Garagen und das eigene Zuhause nehmen Flüchtige bis vier Sterne auf (Versteck: die Fahndung klingt dort ab). */
+const canHideIn = (kind: ShopKind, prop?: string) => wanted.stars < 5 && (kind === 'garage' || (kind === 'home' && !!prop && home.properties.includes(prop)));
 function enterShop(kind: ShopKind, dx: number, dz: number, prop?: string) {
-  if (wanted.stars > 0 && kind !== 'prison' && kind !== 'military' && kind !== 'barracks' && kind !== 'armory' && kind !== 'infirmary') { banner('TÜR VERSCHLOSSEN'); return; } // Gefängnis (Kaution), Kommando und Kaserne (Sperrgebiet, Wachen) bleiben bei Fahndung offen
+  if (wanted.stars > 0 && !canHideIn(kind, prop) && kind !== 'prison' && kind !== 'military' && kind !== 'barracks' && kind !== 'armory' && kind !== 'infirmary') { banner('TÜR VERSCHLOSSEN'); return; } // Gefängnis (Kaution), Kommando und Kaserne (Sperrgebiet, Wachen) bleiben bei Fahndung offen
   let data = interiors.get(kind);
   if (!data) { data = buildInterior(kind); interiors.set(kind, data); }
   if (kind === 'home') { // Einrichtungsstufe der Immobilie als Schmuck im Wohnraum
@@ -1117,6 +1119,7 @@ function enterShop(kind: ShopKind, dx: number, dz: number, prop?: string) {
   data.guard?.fall(0); // Wachmann steht wieder
   scene.add(data.group);
   interior = { kind, data, cx: dx, cz: dz, prop };
+  if (wanted.stars > 0 && canHideIn(kind, prop)) banner('VERSTECKT · DIE FAHNDUNG KLINGT AB');
   if (prop && (home.rent[prop] ?? 0) >= 1) banner(`MIETE WARTET: $${Math.floor(home.rent[prop])}`);
   player.position.set(dx, INTERIOR_Y, dz + ROOM.hz - 1.8);
   player.rotation.y = Math.PI;

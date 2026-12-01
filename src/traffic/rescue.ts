@@ -83,7 +83,7 @@ export interface RescueHooks {
   /** Rauchfahne (nach dem Löschen). */
   smoke: (x: number, z: number) => void;
   /** Geräusch beim Abschleppen: Haken einhängen, Winde zieht an, Wrack aufgesetzt. */
-  sound?: (kind: 'hook' | 'winch' | 'drop', x: number, z: number) => void;
+  sound?: (kind: 'hook' | 'winch' | 'drop' | 'spray', x: number, z: number) => void;
 }
 
 /** Einsatzfahrzeug auf einer Straße in 70 bis 100 m Abstand zum Ziel (ax, az) absetzen (nur Stadt, nicht in Spielernähe). */
@@ -349,7 +349,7 @@ export class RescueService {
         if (inc.t > FIRE_RELOCATE_AFTER && !inc.fireMoved) { inc.fireMoved = true; r = inc.fire = this.relocate(r, VEHICLE_SPECS.firetruck, w, px, pz); }
         this.flashLights(r);
         const d = driveTo(r.v, r, w.x, w.z, 10, dt, world);
-        if ((d < 12 && r.v.speed < 1.5) || inc.t > 100) { inc.phase = 'spray'; inc.t = 0; }
+        if ((d < 12 && r.v.speed < 1.5) || inc.t > 100) { inc.phase = 'spray'; inc.t = 0; this.hooks.sound?.('spray', w.x, w.z); }
       } else if (inc.phase === 'spray') {
         const r = inc.fire;
         if (r) {

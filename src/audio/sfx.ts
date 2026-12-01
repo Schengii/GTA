@@ -189,7 +189,8 @@ export class Sfx {
     lp.connect(g).connect(this.buses.env);
   }
   /** Abschleppen: 'hook' Metallklacken, 'winch' knarrende Seilwinde (ca. 2,4 s), 'drop' dumpfes Aufsetzen. */
-  tow(kind: 'hook' | 'winch' | 'drop', gain = 1) {
+  tow(kind: 'hook' | 'winch' | 'drop' | 'spray', gain = 1) {
+    if (kind === 'spray') { for (let k = 0; k < 6; k++) setTimeout(() => this.noise(0.9, 0.3 * gain, 3400, 'highpass'), k * 900); return; } // Wasserstrahl der Feuerwehr, ca. 5 s
     if (kind === 'hook') { this.noise(0.05, 0.5 * gain, 3200, 'highpass'); setTimeout(() => this.noise(0.06, 0.4 * gain, 2200, 'bandpass'), 140); }
     else if (kind === 'winch') for (let k = 0; k < 10; k++) setTimeout(() => this.noise(0.09, 0.28 * gain, 700 + (k % 2) * 300, 'bandpass'), k * 240);
     else { this.noise(0.3, 0.8 * gain, 200, 'lowpass'); setTimeout(() => this.noise(0.1, 0.4 * gain, 1500, 'bandpass'), 60); }
