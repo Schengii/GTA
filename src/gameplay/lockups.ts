@@ -15,6 +15,12 @@ export interface LockupEnv {
   hurtPlayer: (damage: number) => void;
 }
 
+/** Wachen schießen bei einem Fluchtversuch: drei Schüsse, jeder trifft mit 55 %. */
+export const JAIL_SHOTS = 3, JAIL_HIT = 0.55, JAIL_DAMAGE = 12;
+function jailGuardsFire(env: LockupEnv) {
+  for (let i = 0; i < JAIL_SHOTS; i++) { env.sfx.shot(); if (Math.random() < JAIL_HIT) env.hurtPlayer(JAIL_DAMAGE); }
+}
+
 export interface JailState { t: number; fcd: number }
 
 /** Gefängnisaufenthalt: Wartezeit nach Schwere der Tat; F versucht den Ausbruch (30 %, bei Fehlschlag 10 s länger). */
@@ -36,8 +42,8 @@ export function createJail(env: LockupEnv, enter: () => void) {
       if (env.pressed('KeyF') && jail.fcd <= 0) {
         jail.fcd = 4;
         if (Math.random() < 0.3) {
-          jail = null; env.wantedAtLeast(8); env.leaveShop(); env.banner('AUSBRUCH GEGLÜCKT'); env.sfx.unlock();
-        } else { jail.t += 10; env.banner('AUSBRUCH GESCHEITERT: +10 S'); env.sfx.crash(0.5); }
+          jail = null; env.wantedAtLeast(8); env.leaveShop(); env.banner('AUSBRUCH GEGLÜCKT · WACHEN SCHIESSEN'); env.sfx.unlock(); jailGuardsFire(env);
+        } else { jail.t += 10; env.banner('AUSBRUCH GESCHEITERT: +10 S · WACHEN SCHIESSEN'); env.sfx.crash(0.5); jailGuardsFire(env); }
       } else if (jail.t <= 0) {
         jail = null; env.leaveShop(); env.banner('ENTLASSEN');
       }

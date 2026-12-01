@@ -44,6 +44,17 @@ describe('Gefängnis', () => {
     expect(j.state).toBeNull();
     expect(log).toContain('wanted:8');
   });
+  it('Wachen schießen bei Fluchtversuch (Fehlschlag und Erfolg)', () => {
+    const p = new Set(['KeyF']);
+    const { env, log } = makeEnv('prison', p);
+    const j = createJail(env, () => {});
+    j.start(1);
+    Math.random = () => 0.9; j.update(0.1);
+    expect(log.filter((l) => l === 'shot').length).toBe(3);
+    Math.random = () => 0.1; j.state!.fcd = 0; j.update(0.1);
+    expect(log.filter((l) => l === 'shot').length).toBe(6);
+    expect(log.filter((l) => l.startsWith('hurt:')).length).toBe(3); // beim Fehlschlag (0,9) kein Treffer, bei Erfolg (0,1) alle drei
+  });
 });
 
 describe('Bankalarm', () => {

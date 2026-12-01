@@ -31,4 +31,17 @@ describe('Tatortarbeit', () => {
     expect(police.release(vehicles[0])).toBe(true);
     expect(police.investigations.active).toBe(0);
   });
+
+  it('Unbeteiligter neben den Ermittlern wird nicht verhaftet (0 Sterne)', () => {
+    const vehicles: Vehicle[] = [];
+    const police = new PoliceManager(new THREE.Scene(), vehicles);
+    let busted = 0;
+    police.onBusted.push(() => busted++);
+    police.report(30, 40);
+    // Spieler steht direkt am Tatort neben Wagen und Beamten
+    let worked = false;
+    for (let t = 0; t < 60; t += 0.1) { police.update(0.1, 0, 31, 41, 0, null); worked = worked || police.officers.some((o) => o.invest); }
+    expect(worked).toBe(true);
+    expect(busted).toBe(0);
+  });
 });

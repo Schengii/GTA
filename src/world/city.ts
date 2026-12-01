@@ -69,7 +69,7 @@ export interface ChunkData {
 }
 
 /** y = Unterkante (fehlt in der Stadt: Gehwegniveau). */
-export interface Collider { x: number; z: number; r: number; h: number; y?: number }
+export interface Collider { x: number; z: number; r: number; h: number; y?: number; /** Zerbrechliches Straßenmöbel: Bereich [von, bis) in den Props des Chunks, den ein Aufprall wegschleudert */ br?: [number, number] }
 
 export interface Prop { x: number; y: number; z: number; w: number; h: number; d: number; color: number }
 
@@ -712,7 +712,7 @@ function decorate(data: ChunkData, cx: number, cz: number) {
         };
         const pt = (t: number, inset: number) => (sd.alongX ? { x: t0 + t, z: edge + sd.inward * inset } : { x: edge + sd.inward * inset, z: t0 + t });
 
-        const col = (t: number, inset: number, r: number, h: number) => { const p = pt(t, inset); data.colliders.push({ x: p.x, z: p.z, r, h }); };
+        const col = (t: number, inset: number, r: number, h: number, br?: [number, number]) => { const p = pt(t, inset); data.colliders.push(br ? { x: p.x, z: p.z, r, h, br } : { x: p.x, z: p.z, r, h }); };
         put(BLOCK / 2, -0.4, 0, BLOCK - 2, 0.14, 0.03, 0xd6d6cf); // weiße Randlinie am Bordstein
 
         const stop = pr() < 0.12;
@@ -739,23 +739,23 @@ function decorate(data: ChunkData, cx: number, cz: number) {
           }
         }
         if (pr() < 0.3) { // Hydrant
-          const t = 6 + pr() * 36;
+          const t = 6 + pr() * 36, n0 = data.props.length;
           put(t, 0.35, H, 0.28, 0.28, 0.6, 0xc22a1f); put(t, 0.35, H + 0.6, 0.38, 0.38, 0.12, 0xa51f16);
-          col(t, 0.35, 0.22, 0.72);
+          col(t, 0.35, 0.22, 0.72, [n0, data.props.length]);
         }
         if (pr() < 0.3) { // Mülleimer
-          const t = 6 + pr() * 36;
+          const t = 6 + pr() * 36, n0 = data.props.length;
           put(t, 0.4, H, 0.5, 0.5, 0.85, 0x2f4a3a); put(t, 0.4, H + 0.85, 0.58, 0.58, 0.08, 0x202428);
-          col(t, 0.4, 0.3, 0.93);
+          col(t, 0.4, 0.3, 0.93, [n0, data.props.length]);
         }
         if (!stop && pr() < 0.15) { // Parkbank mit Lehne
           const t = 8 + pr() * 32;
           put(t, 0.95, H + 0.42, 1.7, 0.45, 0.08, 0x7a5a3a); put(t, 1.2, H + 0.5, 1.7, 0.06, 0.4, 0x6a4c30);
         }
         if (pr() < 0.07) { // Briefkasten
-          const t = 8 + pr() * 32;
+          const t = 8 + pr() * 32, n0 = data.props.length;
           put(t, 0.4, H, 0.5, 0.36, 1.0, 0xf2c200);
-          col(t, 0.4, 0.28, 1.0);
+          col(t, 0.4, 0.28, 1.0, [n0, data.props.length]);
         }
       }
     }

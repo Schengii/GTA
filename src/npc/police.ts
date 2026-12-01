@@ -819,6 +819,7 @@ export class PoliceManager {
     }
     this.investigations.update(dt, tx, tz, world);
     if (officerArrest) arresting = true;
+    if (stars === 0) arresting = false; // wer nichts getan hat (Tatort, Streife am Straßenrand), wird nie verhaftet
     if (this.lethal && stars > 0) arresting = false; // schwere Tat: keine Festnahme, die Polizei schießt
     this.arrestTimer = arresting ? this.arrestTimer + dt : Math.max(0, this.arrestTimer - dt * 2);
     if (this.arrestTimer > 3) {

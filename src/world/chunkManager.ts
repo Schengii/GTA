@@ -347,6 +347,7 @@ function buildChunk(data: ChunkData): LoadedChunk {
     pm2.setMatrixAt(i, mtx);
     pm2.setColorAt(i, col.setHex(p.color).multiplyScalar(PROP_BOOST));
   });
+  pm2.userData.props = true;
   addDetail(pm2);
 
   if (data.glows.length) {
@@ -621,6 +622,31 @@ export class ChunkManager {
     });
     this.updateVisible(px, pz);
     if (this.mergedDirty) this.rebuildMerged();
+  }
+
+  /**
+   * Zerbrechliches Straßenmöbel (Hydrant, Mülleimer, Briefkasten) im Kreis um (x, z) wird weggeschleudert: Collider erlischt,
+   * die Quader verschwinden. Liefert Trümmerdaten (Position, Höhe, Farbe) für die Animation.
+   */
+  smashProps(x: number, z: number, reach: number): { x: number; z: number; h: number; color: number }[] {
+    const out: { x: number; z: number; h: number; color: number }[] = [];
+    for (const c of this.chunksNear(x, z, reach + 4)) {
+      let pm: THREE.InstancedMesh | undefined;
+      for (const o of c.colliders) {
+        if (!o.br || o.r < 0 || Math.hypot(o.x - x, o.z - z) > reach + o.r) continue;
+        pm ??= c.meshes.find((m) => m.userData.props);
+        if (!pm) continue;
+        const mtx = new THREE.Matrix4(), p = new THREE.Vector3(), zero = new THREE.Matrix4().makeScale(0, 0, 0);
+        let color = 0xcccccc;
+        const col = new THREE.Color();
+        for (let i = o.br[0]; i < o.br[1]; i++) { if (i === o.br[0] && pm.instanceColor) { pm.getColorAt(i, col); color = col.getHex(); } pm.getMatrixAt(i, mtx); p.setFromMatrixPosition(mtx); pm.setMatrixAt(i, zero.clone().setPosition(p)); }
+        pm.instanceMatrix.needsUpdate = true;
+        out.push({ x: o.x, z: o.z, h: o.h, color });
+        o.r = -1e3; // erloschen (der Kollisionsraster überspringt negative Radien)
+        this.mergedDirty = true;
+      }
+    }
+    return out;
   }
 
   /** Liefert den Verschiebungsvektor, der einen Kreis (Fahrzeug) aus allen Gebäuden schiebt, oder null. */
