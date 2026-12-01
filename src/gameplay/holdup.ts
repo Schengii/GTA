@@ -80,6 +80,8 @@ export function createShopHoldup(env: ShopHoldupEnv) {
 }
 
 export const VAN_SURRENDER_TIME = 1.4, VAN_BREACH_TIME = 3.2;
+/** Der Wachmann im Geldtransporter schießt in diesem Takt, solange das Heck aufgebrochen wird. */
+export const GUARD_INTERVAL = 1.3;
 export type VanPhase = 'idle' | 'surrender' | 'breach' | 'done';
 
 export interface VanHeistEnv {
@@ -87,6 +89,10 @@ export interface VanHeistEnv {
   evacuate(): void;
   /** Hecktür öffnet sich, k = 0..1. */
   openDoor(k: number): void;
+  /** Wachmann (nur Geldtransporter) feuert aus dem Fenster; Trefferwahl macht der Aufrufer. */
+  guardFire?(): void;
+  /** Wachmann gibt auf und flieht (nach dem Aufbrechen). */
+  guardFlee?(): void;
   /** Beutesäcke fallen heraus. */
   dropLoot(): void;
   banner(text: string): void;
@@ -95,11 +101,13 @@ export interface VanHeistEnv {
   pay(): number;
 }
 
-export function createVanHeist(env: VanHeistEnv) {
-  let phase: VanPhase = 'idle', t = 0, breach = 0;
+/** `guard`: ein bewaffneter Wachmann bleibt im Wagen und schießt, bis das Heck offen ist. */
+export function createVanHeist(env: VanHeistEnv, guard = false) {
+  let phase: VanPhase = 'idle', t = 0, breach = 0, shotT = 0;
   return {
     get phase() { return phase; },
     get active() { return phase === 'surrender' || phase === 'breach'; },
+    get hasGuard() { return guard && phase !== 'done'; },
     get progress() { return phase === 'breach' ? breach / VAN_BREACH_TIME : phase === 'done' ? 1 : 0; },
     start() {
       if (phase !== 'idle') return;
@@ -114,10 +122,12 @@ export function createVanHeist(env: VanHeistEnv) {
         t += dt;
         if (t >= VAN_SURRENDER_TIME) { phase = 'breach'; breach = 0; env.banner('HECK WIRD AUFGEBROCHEN …'); }
       } else if (phase === 'breach') {
+        if (guard) { shotT += dt; if (shotT >= GUARD_INTERVAL) { shotT = 0; env.guardFire?.(); } }
         if (near) breach = Math.min(VAN_BREACH_TIME, breach + dt);
         env.openDoor(breach / VAN_BREACH_TIME);
         if (breach >= VAN_BREACH_TIME) {
           phase = 'done';
+          if (guard) env.guardFlee?.();
           env.dropLoot();
           env.banner(`TRANSPORTER AUSGERAUBT  +$${env.pay()}`);
         }

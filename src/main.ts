@@ -895,7 +895,7 @@ function updateOnFoot(dt: number) {
       hintEl.textContent = 'E: Geldautomat';
       if (pressed.has('KeyE')) { shopMenu = 'bank'; homePage = 'main'; homeMsg = ''; keys.clear(); renderShopMenu(); }
     }
-    const van = !door && !atm && !interior ? vehicles.find((v) => isCashVan(v.spec) && !v.wrecked && v.speed < 1.5 && !robbedVans.has(v) && Math.hypot(v.x - px0, v.z - pz0) < 4.5 && (v.hp < 60 || keys.has('KeyG'))) : undefined;
+    const van = !door && !atm && !interior ? vehicles.find((v) => isCashVan(v.spec) && !v.wrecked && v.speed < 1.5 && !robbedVans.has(v) && !vanHeist && Math.hypot(v.x - px0, v.z - pz0) < 4.5 && (v.hp < 60 || keys.has('KeyG'))) : undefined;
     if (vanHeist?.active && heistVan) {
       hintEl.textContent = vanHeist.phase === 'surrender' ? 'Besatzung steigt aus …' : vanNearRear(heistVan, px0, pz0) ? `Heck wird aufgebrochen … ${Math.round(vanHeist.progress * 100)} %` : 'Zum Heck des Transporters gehen';
     } else if (van) {
@@ -1210,7 +1210,7 @@ const robbedVans = new WeakSet<Vehicle>();
 const flapGeo = new THREE.BoxGeometry(1, 1, 1), flapMat = new THREE.MeshLambertMaterial({ color: 0x3a3d42 });
 const bagGeo = new THREE.BoxGeometry(0.5, 0.34, 0.36);
 const bagMats = [new THREE.MeshLambertMaterial({ color: 0x2d6a3f }), new THREE.MeshLambertMaterial({ color: 0xc9a227 })];
-const vanBags: { m: THREE.Mesh; t: number; vx: number; vz: number; y: number }[] = [];
+const vanBags: { m: THREE.Mesh; t: number; vx: number; vz: number; y: number; val: number }[] = [];
 let heistVan: Vehicle | null = null, heistFlap: THREE.Group | null = null;
 let vanHeist: ReturnType<typeof createVanHeist> | null = null;
 const vanRear = (v: Vehicle, d = 0) => ({ x: v.x - Math.sin(v.heading) * (v.spec.length / 2 + d), z: v.z - Math.cos(v.heading) * (v.spec.length / 2 + d) });
@@ -1224,13 +1224,15 @@ function aimedAtVan(v: Vehicle) {
 function startVanHeist(van: Vehicle) {
   robbedVans.add(van);
   heistVan = van;
-  const jewel = van.spec === JEWELVAN_SPEC;
+  const jewel = van.spec === JEWELVAN_SPEC, guard = van.spec === BANKVAN_SPEC;
+  const total = jewel ? 2500 + Math.floor(Math.random() * 3500) : 1500 + Math.floor(Math.random() * 2500);
+  const BAGS = 7, bagVal = Math.floor(total * 0.6 / BAGS); // 40 % sofort, der Rest steckt in den Säcken
   vanHeist = createVanHeist({
     evacuate: () => {
       traffic.release(van); // Wagen steht still
       const y = van.group.position.y, c = Math.cos(van.heading), sn = Math.sin(van.heading);
       ejectedDrivers.spawn(van.x + c * 0.8, van.z - sn * 0.8, y, van.heading); // Fahrer
-      ejectedDrivers.spawn(van.x - c * 0.8, van.z + sn * 0.8, y, van.heading + Math.PI); // Beifahrer (Wachmann)
+      if (!guard) ejectedDrivers.spawn(van.x - c * 0.8, van.z + sn * 0.8, y, van.heading + Math.PI); // Beifahrer; der Wachmann im Geldtransporter bleibt drin und schießt
     },
     openDoor: (k) => {
       if (!heistFlap) {
@@ -1241,30 +1243,37 @@ function startVanHeist(van: Vehicle) {
       }
       heistFlap.rotation.y = -k * 1.9;
     },
+    guardFire: () => {
+      const d = Math.hypot(van.x - player.position.x, van.z - player.position.z);
+      if (d > 24 || driving || interior || state !== 'playing') return;
+      sfx.shot('pistol'); particles.sparks(van.x + Math.cos(van.heading) * 0.9, 1.4, van.z - Math.sin(van.heading) * 0.9, 4);
+      if (Math.random() < 0.55) { stats.damage(12, 0.3); hurtEl.style.opacity = '1'; hurtT = 0.3; sfx.crash(4); }
+    },
+    guardFlee: () => { ejectedDrivers.spawn(van.x - Math.cos(van.heading) * 0.8, van.z + Math.sin(van.heading) * 0.8, van.group.position.y, van.heading + Math.PI); banner('DER WACHMANN GIBT AUF'); },
     dropLoot: () => {
       const r = vanRear(van, 0.9);
-      for (let i = 0; i < 7; i++) {
+      for (let i = 0; i < BAGS; i++) {
         const m = new THREE.Mesh(bagGeo, bagMats[jewel ? 1 : i % 2 === 0 ? 0 : 1]);
-        const a = Math.random() * 6.28, v = 1.2 + Math.random() * 1.6;
+        const a = Math.random() * 6.28, v = 5 + Math.random() * 4;
         m.position.set(r.x, 1.1, r.z); m.rotation.y = Math.random() * 6.28;
         scene.add(m);
-        vanBags.push({ m, t: 0, vx: Math.sin(a) * v - Math.sin(van.heading) * 1.4, vz: Math.cos(a) * v - Math.cos(van.heading) * 1.4, y: groundHeight(r.x, r.z, van.group.position.y + 0.5) });
+        vanBags.push({ m, t: 0, vx: Math.sin(a) * v - Math.sin(van.heading) * 1.4, vz: Math.cos(a) * v - Math.cos(van.heading) * 1.4, y: groundHeight(r.x, r.z, van.group.position.y + 0.5), val: bagVal });
       }
       sfx.crash(6);
     },
     banner,
     crime: (pts) => { wanted.crime(pts); wanted.atLeast(8); police.report(van.x, van.z); },
     pay: () => {
-      const loot = jewel ? 2500 + Math.floor(Math.random() * 3500) : 1500 + Math.floor(Math.random() * 2500);
+      const loot = total - bagVal * BAGS;
       stats.earn(loot); gainXp(XP.holdup * 2); progress.holdups++;
       return loot;
     },
-  });
+  }, guard);
   vanHeist.start();
 }
 function updateVanHeist(dt: number, px: number, pz: number) {
   if (vanHeist && heistVan) {
-    if (!vehicles.includes(heistVan) || heistVan.wrecked) { vanHeist = null; heistVan = null; heistFlap = null; }
+    if (!vehicles.includes(heistVan) || heistVan.wrecked || Math.hypot(heistVan.x - px, heistVan.z - pz) > 70) { vanHeist = null; heistVan = null; heistFlap = null; }
     else {
       vanHeist.update(dt, !driving && !interior && vanNearRear(heistVan, px, pz));
       if (vanHeist.phase === 'done') { vanHeist = null; heistVan = null; heistFlap = null; }
@@ -1272,8 +1281,12 @@ function updateVanHeist(dt: number, px: number, pz: number) {
   }
   for (let i = vanBags.length - 1; i >= 0; i--) {
     const b = vanBags[i]; b.t += dt;
+    if (!driving && !interior && !flying && b.t > 1.2 && Math.hypot(b.m.position.x - px, b.m.position.z - pz) < 1.3 && Math.abs(b.m.position.y - player.position.y) < 2.5) {
+      stats.earn(b.val); sfx.click(); banner(`BEUTESACK  +$${b.val}`);
+      scene.remove(b.m); vanBags.splice(i, 1); continue;
+    }
     const k = Math.min(b.t, 0.6);
-    b.m.position.x += b.vx * dt * (1 - k / 0.7); b.m.position.z += b.vz * dt * (1 - k / 0.7);
+    if (b.t < 0.6) { b.m.position.x += b.vx * dt * (1 - k / 0.7); b.m.position.z += b.vz * dt * (1 - k / 0.7); } // fliegt nur kurz
     b.m.position.y = Math.max(b.y + 0.17, b.m.position.y - (3 + b.t * 14) * dt);
     if (b.t > 40) { scene.remove(b.m); vanBags.splice(i, 1); }
   }

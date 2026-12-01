@@ -125,7 +125,7 @@ test('Durchlauf aller neuen Funktionen', async ({ page }) => {
     for (let i = 0; i < 40; i++) { kd('KeyW', true); q.step(0.05); } kd('KeyW', false);
     const m0 = q.stats.money;
     kd('KeyG', true); for (let i = 0; i < 50; i++) { kd('KeyW', true); q.step(0.05); } kd('KeyW', false);
-    kd('KeyH', true); q.step(0.05); kd('KeyH', false); kd('KeyG', false);
+    kd('KeyH', true); q.step(0.05); kd('KeyH', false); for (let i = 0; i < 90; i++) q.step(0.05); kd('KeyG', false); // Kasse leeren dauert etwa 3,6 s
     r.loot = q.stats.money - m0; r.stars = q.wanted.stars;
     r.hint = document.getElementById('hint')?.textContent;
     const h0 = q.stats.health; for (let i = 0; i < 60; i++) q.step(0.05); r.hurt = h0 - q.stats.health;

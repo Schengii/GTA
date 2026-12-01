@@ -55,7 +55,7 @@ test('Bankraub: Beute, Alarm verriegelt die Tür, danach frei', async ({ page })
     g.shop.enter('bank', sh.x, sh.z); g.step(0.05);
     const m0 = g.stats.money;
     kd('KeyG', true); for (let i = 0; i < 50; i++) { kd('KeyW', true); g.step(0.05); } kd('KeyW', false);
-    kd('KeyH', true); g.step(0.05); kd('KeyH', false);
+    kd('KeyH', true); g.step(0.05); kd('KeyH', false); for (let i = 0; i < 90; i++) g.step(0.05); // Kasse leeren dauert etwa 3,6 s
     const loot = g.stats.money - m0, stars = g.wanted.stars;
     kd('KeyG', false);
     for (let i = 0; i < 40; i++) { kd('KeyS', true); g.step(0.05); } kd('KeyS', false);

@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { ALARM_AT, SHOP_THREAT_TIME, SHOP_TILL_TIME, VAN_BREACH_TIME, VAN_SURRENDER_TIME, createShopHoldup, createVanHeist } from './holdup';
+import { GUARD_INTERVAL, ALARM_AT, SHOP_THREAT_TIME, SHOP_TILL_TIME, VAN_BREACH_TIME, VAN_SURRENDER_TIME, createShopHoldup, createVanHeist } from './holdup';
 
 const shopEnv = (rnd = 0) => {
   const log: string[] = [], clerk = { handsUp: () => {}, crouch: () => {}, animate: () => {} };
@@ -57,5 +57,23 @@ describe('Transporter-Überfall', () => {
     run((dt) => h.update(dt, true), VAN_BREACH_TIME);
     expect(h.phase).toBe('done');
     expect(log.filter((l) => l === 'pay').length).toBe(1);
+  });
+});
+
+describe('Wachmann im Geldtransporter', () => {
+  it('schießt im Takt, bis das Heck offen ist, und flieht dann', () => {
+    let shots = 0, fled = 0;
+    const mk = (guard: boolean) => createVanHeist({ evacuate: () => {}, openDoor: () => {}, dropLoot: () => {}, banner: () => {}, crime: () => {}, pay: () => 1, guardFire: () => { shots++; }, guardFlee: () => { fled++; } }, guard);
+    const h = mk(true); h.start();
+    run((dt) => h.update(dt, true), VAN_SURRENDER_TIME + 0.1);
+    run((dt) => h.update(dt, true), VAN_BREACH_TIME + 0.2);
+    expect(h.phase).toBe('done');
+    expect(shots).toBeGreaterThanOrEqual(Math.floor(VAN_BREACH_TIME / GUARD_INTERVAL) - 1);
+    expect(shots).toBeLessThanOrEqual(Math.ceil(VAN_BREACH_TIME / GUARD_INTERVAL));
+    expect(fled).toBe(1);
+    shots = 0; fled = 0;
+    const h2 = mk(false); h2.start();
+    run((dt) => h2.update(dt, true), 10);
+    expect(shots).toBe(0); expect(fled).toBe(0);
   });
 });
