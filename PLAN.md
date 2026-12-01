@@ -24,7 +24,7 @@ Erstellt am 2026-12-01 aus einer reinen Analyse (keine Code-Änderung). **PLAN.m
 ### Phase 2 – Schutznetz (vor jedem Umbau)
 - [x] C1 | E2E in CI ausführen, Bericht bei Fehlern hochladen | P1 | M | `.github/workflows/ci.yml`, `playwright.config.ts` | `ci.yml:17-19` (kein E2E-Schritt); `playwright.config.ts:7` (`channel: 'chrome'`, Runner-Chrome nötig); 21 Szenarien in `e2e/` | Fertig wenn: PR-Lauf führt `npm run e2e` aus, 21/21 grün, bei absichtlich gebrochenem Test lädt CI `playwright-report/` hoch (einmal geprüft)
 - [x] Q1 | Coverage messen und Ausgangswert festhalten | P1 | S | `package.json`, `PLAN.md` (Wert eintragen) | Kein Coverage-Werkzeug in `devDependencies` (`package.json:16-22`); Logik in `main.ts` ohne Einheitentests | Fertig wenn: `npm run test:cov` gibt Tabelle je Datei aus, Gesamtwert und die 5 schwächsten Dateien stehen in Abschnitt 4 (neue Abhängigkeit `@vitest/coverage-v8`: vorher Freigabe)
-- [ ] C2 | Leistungsbudget als echte Prüfung statt reiner Messung | P2 | M | `e2e/perf.e2e.ts` | `perf.e2e.ts:4` („kein Test mit Prüfung“), nur `console.log`; Referenz in CLAUDE.md: 514 Draw-Calls, 259k Dreiecke im Zentrum | Fertig wenn: Test schlägt fehl, wenn Draw-Calls > 700 oder Dreiecke > 350k an einem der drei Orte (einmal mit gesenktem Grenzwert als Fehlschlag bestätigt); FPS wird nicht geprüft (Software-GL)
+- [x] C2 | Leistungsbudget als echte Prüfung statt reiner Messung | P2 | M | `e2e/perf.e2e.ts` | `perf.e2e.ts:4` („kein Test mit Prüfung“), nur `console.log`; Referenz in CLAUDE.md: 514 Draw-Calls, 259k Dreiecke im Zentrum | Fertig wenn: Test schlägt fehl, wenn Draw-Calls oder Dreiecke an einem der drei Orte das Budget überschreiten (Budgets ca. 25 % über Messwert; ursprünglich 700 / 350k angesetzt, Stadtrand misst aber 511k Dreiecke; einmal mit gesenktem Grenzwert als Fehlschlag bestätigt); FPS wird nicht geprüft (Software-GL)
 - [ ] C3 | Bundle-Größe in CI sichtbar machen | P3 | S | `.github/workflows/ci.yml`, `vite.config.ts` | `vite.config.ts:5` (Warnlimit 700 kB, kein Budget); `dist/assets/index-*.js` 480 kB | Fertig wenn: CI schreibt die Chunk-Größen in die Job-Zusammenfassung und bricht ab, wenn `index-*.js` > 600 kB
 
 ### Phase 3 – Architektur und Codequalität
@@ -81,3 +81,6 @@ Erstellt am 2026-12-01 aus einer reinen Analyse (keine Code-Änderung). **PLAN.m
 - UI-Skalierung für kleine Schrift (mehrere Hinweise mit 12 px in `index.html`).
 - `isolate: false` in Vitest (Ausgabe schätzt ca. 2 s Gewinn bei 4,5 s Laufzeit; nur sinnvoll, wenn die Laufzeit stört).
 - Wöchentlicher CI-Lauf mit `npm audit` (aktuell 0 Lücken, Dependabot läuft monatlich).
+
+## Neu gefunden (während der Umsetzung)
+- CLAUDE.md nennt für das Zentrum 514 Draw-Calls und 259k Dreiecke; gemessen am 2026-12-01: Zentrum 409 / 343k, Stadtrand 245 / 511k, Wüste 74 / 125k. Die Dreiecke am Stadtrand sind der höchste Wert und der erste Kandidat für Optimierung (Wert in D3 in CLAUDE.md korrigieren).

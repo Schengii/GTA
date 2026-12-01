@@ -1,6 +1,12 @@
-import { test } from '@playwright/test';
+import { test, expect } from '@playwright/test';
 
-/** Messung (kein Test mit Prüfung): update-Zeit je Ort, Drawcalls und Dreiecke nach echten Frames. Headless nutzt Software-GL, die FPS gelten nur als Vergleich. */
+/** Messung mit Budget: Drawcalls und Dreiecke je Ort nach echten Frames. Die Budgets liegen rund 25 % über dem Stand vom 2026-12-01 (Stadt 409 / 343k, Stadtrand 245 / 511k, Wüste 74 / 125k). Headless nutzt Software-GL, die FPS werden nur ausgegeben, nicht geprüft. */
+const BUDGET: Record<string, { calls: number; tris: number }> = {
+  stadt: { calls: 520, tris: 430_000 },
+  'stadt-rand': { calls: 320, tris: 640_000 },
+  wueste: { calls: 100, tris: 160_000 },
+};
+
 test('Messung: update-Zeit und Renderlast', async ({ page }) => {
   await page.goto('/');
   await page.waitForFunction(() => !!(window as any).__game);
@@ -16,4 +22,8 @@ test('Messung: update-Zeit und Renderlast', async ({ page }) => {
     });
   }
   console.log('PERF', JSON.stringify(res));
+  for (const [name, b] of Object.entries(BUDGET)) {
+    expect(res[name].calls, `Drawcalls ${name}`).toBeLessThanOrEqual(b.calls);
+    expect(res[name].tris, `Dreiecke ${name}`).toBeLessThanOrEqual(b.tris);
+  }
 });
