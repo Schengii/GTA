@@ -254,7 +254,7 @@ export function fillWild(data: ChunkData, cx: number, cz: number) {
       const bed = terrainHeight(xc + t, zr);
       if (bed > D - 1) continue;
       P(xc + t, bed - 0.6, zr, 1.8, D - bed, 7, 0x8c8f93);
-      for (const dz of [-2.4, 0, 2.4]) data.colliders.push({ x: xc + t, z: zr + dz, r: 0.95, h: D - bed, y: bed - 0.6 });
+      for (const dz of [-2.4, 0, 2.4]) data.colliders.push({ x: xc + t, z: zr + dz, r: 0.95, h: D - bed - 1.8, y: bed - 0.6 }); // Oberkante weit genug unter dem Deck: Fahrzeuge dürfen auf der Brücke nicht an den Pfeilern hängen (Fahrzeugprüfung gibt 1 m zu)
     }
   }
 
