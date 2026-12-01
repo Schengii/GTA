@@ -69,6 +69,8 @@ interface Incident {
 /** Sanitäter: Gehzeit zum Verletzten, Behandlung, Rückweg (Sekunden); längste Fahrt des Abschleppwagens zum Schrottplatz. */
 /** Nach so vielen Sekunden Anfahrt wird ein Einsatzwagen näher gesetzt; so lange wartet der Abschleppwagen höchstens auf die anderen. */
 export const RELOCATE_AFTER = 45, TOW_WAIT_MAX = 150;
+/** Die Feuerwehr (oft von der fernsten Wache) wird früher näher gesetzt, damit das Feuer nicht ewig brennt. */
+export const FIRE_RELOCATE_AFTER = 30;
 export const MEDIC_WALK = 3, MEDIC_TREAT = 6, MEDIC_BACK = 3, HAUL_TIMEOUT = 240;
 
 export interface RescueHooks {
@@ -344,7 +346,7 @@ export class RescueService {
         w.burn = BURN_UNTIL_EXTINGUISHED;
         let r = inc.fire;
         if (!r) { inc.phase = 'burn'; inc.t = 0; continue; }
-        if (inc.t > RELOCATE_AFTER && !inc.fireMoved) { inc.fireMoved = true; r = inc.fire = this.relocate(r, VEHICLE_SPECS.firetruck, w, px, pz); }
+        if (inc.t > FIRE_RELOCATE_AFTER && !inc.fireMoved) { inc.fireMoved = true; r = inc.fire = this.relocate(r, VEHICLE_SPECS.firetruck, w, px, pz); }
         this.flashLights(r);
         const d = driveTo(r.v, r, w.x, w.z, 10, dt, world);
         if ((d < 12 && r.v.speed < 1.5) || inc.t > 100) { inc.phase = 'spray'; inc.t = 0; }
