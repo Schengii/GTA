@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import { ownGeometry } from '../render/autoDispose';
 import { type Tune, emptyTune, tunedStats } from '../gameplay/tuning';
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 import { CHUNK_SIZE, deckNear, groundHeight } from '../world/city';
@@ -303,7 +304,7 @@ export class Vehicle {
       paxBox(0.04, 0.34, 0.5, cloth[Math.floor(Math.random() * cloth.length)], px, by, z);
       paxBox(0.04, 0.26, 0.26, skin[Math.floor(Math.random() * skin.length)], px, by + 0.3, z);
     }
-    if (pax.length) { const pm = new THREE.Mesh(mergeGeometries(pax)!, paxMat); this.group.add(pm); pax.forEach((g) => g.dispose()); }
+    if (pax.length) { const pm = ownGeometry(new THREE.Mesh(mergeGeometries(pax)!, paxMat)); this.group.add(pm); pax.forEach((g) => g.dispose()); }
     this.group.add(box(W * 1.02, 0.12, L * 1.0, trimMat, 0, y0 + 0.25, 0, false)); // Sockel
     this.group.add(box(W * 0.9, 0.12, L * 0.96, plateMat, 0, y0 + H + 0.06, 0, false)); // Dach
     this.group.add(box(1.4, 0.3, 0.06, new THREE.MeshBasicMaterial({ color: 0xffa02e }), 0, y0 + H - 0.2, L / 2 + 0.03, false)); // Zielanzeige

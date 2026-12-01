@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import { ownGeometry } from '../render/autoDispose';
 import { VEHICLE_SPECS, Vehicle, type VehicleSpec } from '../vehicles/vehicle';
 import type { ChunkManager } from '../world/chunkManager';
 import { CHUNK_SIZE } from '../world/dims';
@@ -28,14 +29,14 @@ export function buildCordon(x: number, z: number, y: number, half = 5.5): THREE.
   for (const [cx, cz] of corners) {
     const m = new THREE.Mesh(cone, coneMat); m.position.set(x + cx, y + 0.38, z + cz); g.add(m);
     const b = new THREE.Mesh(band, bandMat); b.position.set(x + cx, y + 0.42, z + cz); g.add(b);
-    const pole = new THREE.Mesh(new THREE.BoxGeometry(0.06, 1.2, 0.06), new THREE.MeshLambertMaterial({ color: 0x444444 })); pole.position.set(x + cx, y + 0.6, z + cz); g.add(pole);
+    const pole = ownGeometry(new THREE.Mesh(new THREE.BoxGeometry(0.06, 1.2, 0.06), new THREE.MeshLambertMaterial({ color: 0x444444 }))); pole.position.set(x + cx, y + 0.6, z + cz); g.add(pole);
   }
   for (let k = 0; k < 4; k++) {
     const [ax, az] = corners[k], [bx, bz] = corners[(k + 1) % 4];
     const len = Math.hypot(bx - ax, bz - az);
     const base = tapeTexture(), tex = base ? base.clone() : null;
     if (tex) { tex.needsUpdate = true; tex.repeat.set(len / 1.0, 1); }
-    const m = new THREE.Mesh(new THREE.BoxGeometry(len, 0.14, 0.02), new THREE.MeshBasicMaterial(tex ? { map: tex } : { color: 0xd8261c }));
+    const m = ownGeometry(new THREE.Mesh(new THREE.BoxGeometry(len, 0.14, 0.02), new THREE.MeshBasicMaterial(tex ? { map: tex } : { color: 0xd8261c })));
     m.position.set(x + (ax + bx) / 2, y + 1.1, z + (az + bz) / 2);
     m.rotation.y = Math.atan2(bx - ax, bz - az) + Math.PI / 2;
     g.add(m);

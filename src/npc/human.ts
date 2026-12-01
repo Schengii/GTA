@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import { ownGeometry } from '../render/autoDispose';
 
 const boxGeo = new THREE.BoxGeometry(1, 1, 1);
 const matCache = new Map<number, THREE.MeshLambertMaterial>();
@@ -198,7 +199,7 @@ export function createHuman(opts: HumanOpts): Human {
     geo.setAttribute('normal', new THREE.Float32BufferAttribute(nor, 3));
     geo.setAttribute('color', new THREE.Float32BufferAttribute(col, 3));
     geo.setIndex(idx);
-    const mesh = new THREE.Mesh(geo, farMat);
+    const mesh = ownGeometry(new THREE.Mesh(geo, farMat));
     mesh.castShadow = true;
     inner.add(mesh);
     return mesh;

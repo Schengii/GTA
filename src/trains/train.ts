@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import { ownGeometry } from '../render/autoDispose';
 import { BLOCK, CELL, ROAD } from '../world/dims';
 import { RAIL_H, RAIL_I0, RAIL_I1, RAIL_Z, STATIONS, STOP_LINE, gapX, railState, stationX } from '../world/rail';
 import type { Vehicle } from '../vehicles/vehicle';
@@ -29,7 +30,7 @@ const M = {
 const windowMat = new THREE.MeshBasicMaterial({ color: 0x1d2733 });
 const lampEast = new THREE.MeshBasicMaterial({ color: 0xfff6cc }), lampWest = new THREE.MeshBasicMaterial({ color: 0xd01818 });
 const box = (w: number, h: number, d: number, m: THREE.Material, x: number, y: number, z: number) => {
-  const mesh = new THREE.Mesh(new THREE.BoxGeometry(w, h, d), m);
+  const mesh = ownGeometry(new THREE.Mesh(new THREE.BoxGeometry(w, h, d), m));
   mesh.position.set(x, y, z);
   return mesh;
 };

@@ -1,7 +1,8 @@
 import * as THREE from 'three';
+import { ownGeometry } from '../render/autoDispose';
 
 const box = (w: number, h: number, d: number, color: number, x = 0, y = 0, z = 0) => {
-  const m = new THREE.Mesh(new THREE.BoxGeometry(w, h, d), new THREE.MeshLambertMaterial({ color }));
+  const m = ownGeometry(new THREE.Mesh(new THREE.BoxGeometry(w, h, d), new THREE.MeshLambertMaterial({ color })));
   m.position.set(x, y, z);
   return m;
 };

@@ -8,6 +8,7 @@ import { TaxiJob } from './gameplay/taxi';
 import { Bullets, type Bullet } from './combat/bullets';
 import { Grenades, blastDamage } from './combat/grenades';
 import { AMMO_PACK, Loadout, WEAPONS, MeleeCombo, WEAPON_IDS, type WeaponId, type WeaponSpec } from './combat/weapons';
+import { installAutoDispose } from './render/autoDispose';
 import { createPlaceLabel } from './ui/placeLabel';
 import { createWeaponMenu } from './ui/weaponMenu';
 import { heldModel, type HeldId } from './combat/models';
@@ -81,6 +82,7 @@ renderer.toneMappingExposure = 1.0;
 document.body.appendChild(renderer.domElement);
 
 const scene = new THREE.Scene();
+installAutoDispose(scene);
 scene.background = new THREE.Color(HORIZON_COLOR);
 const fog = new THREE.Fog(HORIZON_COLOR, 130, 340);
 scene.fog = fog;

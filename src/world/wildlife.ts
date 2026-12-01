@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import { ownGeometry } from '../render/autoDispose';
 import { CHUNK_SIZE, groundHeight } from './city';
 import { SEA_LEVEL, biomeWeights, isCityChunk, terrainHeight } from './terrain';
 import { createHuman, randomLook, type Human } from '../npc/human';
@@ -19,7 +20,7 @@ const mat = new Map<number, THREE.MeshLambertMaterial>();
 const box = (g: THREE.Group, w: number, h: number, d: number, x: number, y: number, z: number, color: number) => {
   let m = mat.get(color);
   if (!m) { m = new THREE.MeshLambertMaterial({ color }); mat.set(color, m); }
-  const mesh = new THREE.Mesh(new THREE.BoxGeometry(w, h, d), m);
+  const mesh = ownGeometry(new THREE.Mesh(new THREE.BoxGeometry(w, h, d), m));
   mesh.position.set(x, y, z);
   g.add(mesh);
   return mesh;

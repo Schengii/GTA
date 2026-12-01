@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import { ownGeometry } from '../render/autoDispose';
 import { terrainHeight } from '../world/terrain';
 
 /** Hubschrauber ab 4 Sternen, Beschuss bei 5. */
@@ -13,7 +14,7 @@ const darkMat = new THREE.MeshLambertMaterial({ color: 0x15171a });
 const glassMat = new THREE.MeshLambertMaterial({ color: 0x6fa8c8 });
 
 const box = (w: number, h: number, d: number, m: THREE.Material, x = 0, y = 0, z = 0) => {
-  const mesh = new THREE.Mesh(new THREE.BoxGeometry(w, h, d), m);
+  const mesh = ownGeometry(new THREE.Mesh(new THREE.BoxGeometry(w, h, d), m));
   mesh.position.set(x, y, z);
   return mesh;
 };
