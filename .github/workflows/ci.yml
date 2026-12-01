@@ -16,6 +16,15 @@ jobs:
           cache: npm
       - run: npm ci
       - run: npm run check
+      - name: Bundle-Größe prüfen
+        run: |
+          echo "### Bundle-Größe" >> "$GITHUB_STEP_SUMMARY"
+          for f in dist/assets/*.js; do
+            echo "- $(basename "$f"): $(( $(stat -c%s "$f") / 1000 )) kB" >> "$GITHUB_STEP_SUMMARY"
+          done
+          size=$(stat -c%s dist/assets/index-*.js)
+          echo "Spielcode: $size Bytes (Budget 600000)"
+          test "$size" -le 600000
 
   e2e:
     runs-on: ubuntu-latest
