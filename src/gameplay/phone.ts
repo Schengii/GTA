@@ -23,6 +23,35 @@ export interface PhoneEnv {
   navTargets: () => NavTarget[];
   setWaypoint: (x: number, z: number, label: string) => string;
   clearWaypoint: () => string;
+  /** Kontakt um einen Auftrag bitten (Markierung wird gesetzt); liefert seine Antwort. */
+  requestJob: (contact: string) => string;
+}
+
+/** Kontakte, die per SMS Aufträge schicken: Bonus auf die Belohnung, Wartezeit bis zum nächsten Auftrag (Spielsekunden), Fahndungshitze bei heißer Ware. */
+export interface JobContact { name: string; role: string; bonus: number; cooldown: number; heat: number; text: string }
+export const JOB_CONTACTS: JobContact[] = [
+  { name: 'Tony', role: 'Taxi-Kumpel', bonus: 1.25, cooldown: 90, heat: 0, text: 'Hab was für dich, steht auf der Karte. Beeil dich.' },
+  { name: 'Lena', role: 'Kurierin', bonus: 1.4, cooldown: 150, heat: 0, text: 'Eilige Lieferung. Wer schneller ist, kassiert mehr.' },
+  { name: 'Vince', role: 'Hehler', bonus: 1.8, cooldown: 240, heat: 3, text: 'Heiße Ware. Zahlt gut, aber die Bullen wissen Bescheid.' },
+];
+
+/** Auftragsvergabe per SMS: je Kontakt eine Wartezeit; nie zwei Aufträge gleichzeitig. */
+export function createJobBoard() {
+  const readyAt = new Map<string, number>();
+  return {
+    /** now = Spielzeit in Sekunden, busy = es läuft schon ein Auftrag. */
+    request(name: string, now: number, busy: boolean): { ok: boolean; msg: string; contact?: JobContact } {
+      const c = JOB_CONTACTS.find((q) => q.name === name);
+      if (!c) return { ok: false, msg: 'Kontakt unbekannt.' };
+      if (busy) return { ok: false, msg: `${c.name}: Du hast doch schon einen Auftrag.` };
+      const t = readyAt.get(name) ?? 0;
+      if (now < t) return { ok: false, msg: `${c.name}: Ruf in ${Math.ceil(t - now)} s noch mal an, gerade nichts frei.` };
+      readyAt.set(name, now + c.cooldown);
+      return { ok: true, msg: `${c.name}: ${c.text}`, contact: c };
+    },
+    /** Wartezeit in Sekunden (0 = bereit). */
+    wait(name: string, now: number) { return Math.max(0, Math.ceil((readyAt.get(name) ?? 0) - now)); },
+  };
 }
 
 /** Taxipreis nach Luftlinie: 1 $ je 12 m, mindestens 15 $. */
@@ -40,6 +69,7 @@ export function phoneHome(env: PhoneEnv): PhonePage {
       { label: 'Taxi', hint: 'zur Markierung auf der Karte', run: () => env.taxiToWaypoint() },
       { label: 'Wagen holen', hint: `$${FETCH_FEE}`, run: () => env.fetchCar() },
       { label: 'Bank', hint: `Konto $${env.bank()}`, run: () => bankPage(env) },
+      { label: 'Aufträge', hint: 'Tony · Lena · Vince per SMS', run: () => jobsPage(env) },
       { label: 'Navi', hint: 'Zuhause, Tankstelle, Krankenhaus, Wache', run: () => navPage(env) },
     ],
   };
@@ -67,6 +97,14 @@ function bankPage(env: PhoneEnv): PhonePage {
       { label: 'Abheben $100', run: () => env.withdraw(100) },
       { label: 'Alles abheben', run: () => env.withdraw('all') },
     ],
+  };
+}
+
+function jobsPage(env: PhoneEnv): PhonePage {
+  return {
+    rebuild: () => jobsPage(env),
+    title: 'Aufträge · Kontakte',
+    items: JOB_CONTACTS.map((c) => ({ label: `${c.name} (${c.role})`, hint: `+${Math.round((c.bonus - 1) * 100)} % Belohnung${c.heat ? ' · heiß' : ''}`, run: () => env.requestJob(c.name) })),
   };
 }
 

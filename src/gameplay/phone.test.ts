@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest';
-import { PhoneMenu, taxiFare, type PhoneEnv } from './phone';
+import { PhoneMenu, taxiFare, createJobBoard, JOB_CONTACTS, type PhoneEnv } from './phone';
 
 function env(over: Partial<PhoneEnv> = {}) {
   const log: string[] = [];
@@ -14,6 +14,7 @@ function env(over: Partial<PhoneEnv> = {}) {
     navTargets: () => [{ label: 'Zuhause', x: 1, z: 2, dist: 40 }, { label: 'Tankstelle', x: 3, z: 4, dist: 1500 }],
     setWaypoint: (x, z, l) => { log.push(`wp:${l}:${x},${z}`); return 'Markiert'; },
     clearWaypoint: () => { log.push('clear'); return 'gelöscht'; },
+    requestJob: (c) => { log.push('job:' + c); return 'Auftrag'; },
     ...over,
   };
   return { e, log, state: () => ({ money, bank }) };
@@ -24,12 +25,12 @@ describe('Handy', () => {
     expect(taxiFare(10)).toBe(15);
     expect(taxiFare(1200)).toBe(100);
   });
-  it('öffnen, Startseite hat fünf Einträge, schließen', () => {
+  it('öffnen, Startseite hat sechs Einträge, schließen', () => {
     const { e } = env();
     const m = new PhoneMenu(e);
     expect(m.view()).toBeNull();
     m.show();
-    expect(m.view()!.items.map((i) => i.label)).toEqual(['Notruf', 'Taxi', 'Wagen holen', 'Bank', 'Navi']);
+    expect(m.view()!.items.map((i) => i.label)).toEqual(['Notruf', 'Taxi', 'Wagen holen', 'Bank', 'Aufträge', 'Navi']);
     m.hide();
     expect(m.open).toBe(false);
   });
@@ -61,7 +62,7 @@ describe('Handy', () => {
   });
   it('Navi: Ziele mit Entfernung, Auswahl setzt die Markierung', () => {
     const { e, log } = env();
-    const m = new PhoneMenu(e); m.show(); m.choose(5);
+    const m = new PhoneMenu(e); m.show(); m.choose(6);
     const v = m.view()!;
     expect(v.items[0]).toEqual({ label: 'Zuhause', hint: '40 m' });
     expect(v.items[1].hint).toBe('1.5 km');
@@ -77,5 +78,41 @@ describe('Handy', () => {
     m.show();
     expect(m.choose(9)).toBe('');
     expect(log).toEqual([]);
+  });
+
+  it('Aufträge-Seite listet die Kontakte, Auswahl fragt den Kontakt an', () => {
+    const { e, log } = env();
+    const m = new PhoneMenu(e);
+    m.show();
+    m.choose(5); // Aufträge
+    expect(m.view()!.items.map((i) => i.label)).toEqual(JOB_CONTACTS.map((c) => c.name + ' (' + c.role + ')'));
+    expect(m.choose(3)).toBe('Auftrag');
+    expect(log).toContain('job:Vince');
+  });
+});
+
+describe('Auftragsvergabe per SMS', () => {
+  it('Kontakt vergibt einen Auftrag mit Bonus und hat danach Wartezeit', () => {
+    const b = createJobBoard();
+    const r = b.request('Lena', 100, false);
+    expect(r.ok).toBe(true);
+    expect(r.contact!.bonus).toBe(1.4);
+    expect(b.wait('Lena', 100)).toBe(150);
+    const again = b.request('Lena', 160, false);
+    expect(again.ok).toBe(false);
+    expect(again.msg).toContain('noch mal');
+    expect(b.request('Lena', 250, false).ok).toBe(true); // Wartezeit vorbei
+    expect(b.request('Tony', 100, false).ok).toBe(true); // andere Kontakte unabhängig
+  });
+  it('bei laufendem Auftrag oder unbekanntem Kontakt kommt nichts', () => {
+    const b = createJobBoard();
+    expect(b.request('Tony', 0, true).ok).toBe(false);
+    expect(b.wait('Tony', 0)).toBe(0); // Wartezeit wurde nicht verbraucht
+    expect(b.request('Niemand', 0, false).ok).toBe(false);
+  });
+  it('heiße Ware gibt Fahndungshitze, höhere Belohnung', () => {
+    const v = JOB_CONTACTS.find((c) => c.name === 'Vince')!;
+    expect(v.heat).toBeGreaterThan(0);
+    expect(v.bonus).toBeGreaterThan(JOB_CONTACTS.find((c) => c.name === 'Tony')!.bonus);
   });
 });

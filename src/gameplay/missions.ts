@@ -93,6 +93,9 @@ export class MissionManager {
     this.def = null;
   }
 
+  /** Auftrag erzwingen (SMS): Startmarker nahe dem Spieler, auch während der Pause nach einem Fehlschlag. */
+  forceOffer(px: number, pz: number) { this.pending = false; this.offerNear(px, pz); }
+
   get target(): Step | { x: number; z: number; radius: number; needVehicle: boolean; label: string } | null {
     if (this.phase === 'offer') return this.pending ? null : { ...this.offer, radius: 4, needVehicle: false, label: 'Mission starten' };
     return this.def ? this.def.steps[this.step] : null;

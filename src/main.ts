@@ -15,7 +15,7 @@ import { createBankAlarm, createJail, type LockupEnv } from './gameplay/lockups'
 import { createShopCtx } from './ui/shopContext';
 import { statRows } from './ui/statRows';
 import { DispatchService, DISPATCH_INFO, dispatchableAt, type DispatchKind } from './traffic/dispatch';
-import { PhoneMenu, taxiFare, FETCH_FEE, type PhoneEnv, type NavTarget } from './gameplay/phone';
+import { PhoneMenu, taxiFare, FETCH_FEE, createJobBoard, type JobContact, type PhoneEnv, type NavTarget } from './gameplay/phone';
 import { createPhoneView } from './ui/phone';
 import { createPlaceLabel } from './ui/placeLabel';
 import { createWeaponMenu } from './ui/weaponMenu';
@@ -1351,6 +1351,9 @@ const shopCtx = () => createShopCtx({
 const phonePos = () => ({ x: driving ? driving.x : player.position.x, z: driving ? driving.z : player.position.z });
 const phoneBlock = (): string | null => jailer.state ? 'Dein Handy wurde einkassiert.' : cine ? 'Gerade nicht möglich.' : null;
 const nearest = (list: { x: number; z: number }[]) => { const p = phonePos(); return list.slice().sort((a, b) => Math.hypot(a.x - p.x, a.z - p.z) - Math.hypot(b.x - p.x, b.z - p.z))[0]; };
+const jobBoard = createJobBoard();
+/** Auftrag, den ein Kontakt per SMS vergeben hat (Bonus, Hitze bei heißer Ware). */
+let smsJob: JobContact | null = null;
 const phoneEnv: PhoneEnv = {
   money: () => stats.money, bank: () => stats.bank, stars: () => wanted.stars,
   emergency: (kind: DispatchKind) => {
@@ -1421,6 +1424,16 @@ const phoneEnv: PhoneEnv = {
   },
   setWaypoint: (x, z, label) => { waypoint = { x, z }; return `Navi: ${label}. Markierung gesetzt.`; },
   clearWaypoint: () => { waypoint = null; return 'Markierung gelöscht.'; },
+  requestJob: (name) => {
+    const bl = phoneBlock(); if (bl) return bl;
+    const r = jobBoard.request(name, progress.playSeconds, questBusy || missions.phase === 'active');
+    if (!r.ok || !r.contact) return r.msg;
+    const p = phonePos();
+    missions.forceOffer(p.x, p.z);
+    smsJob = r.contact;
+    waypoint = { x: missions.offer.x, z: missions.offer.z };
+    return r.msg;
+  },
 };
 const phone = new PhoneMenu(phoneEnv);
 const phoneView = createPhoneView(phone, () => formatClock(timeOfDay), () => {});
@@ -1476,7 +1489,7 @@ function respawnPlayer(text: string, penalty: number) {
   stats.respawn();
   wanted.clear();
   police.clear();
-  if (missions.fail()) banner('MISSION GESCHEITERT');
+  if (missions.fail()) { banner('MISSION GESCHEITERT'); smsJob = null; }
   runStory(story.fail());
   runStory(side.fail());
   if (driving) { driving = null; }
@@ -1906,11 +1919,12 @@ function updateStory(dt: number, px: number, pz: number) {
 
 function updateMissions(dt: number, px: number, pz: number) {
   const ev = missions.update(dt, px, pz, !!driving);
-  if (ev === 'start') banner(missions.def!.title.toUpperCase());
+  if (ev === 'start') { banner(missions.def!.title.toUpperCase()); if (smsJob?.heat) { wanted.atLeast(smsJob.heat); police.report(px, pz); } }
   else if (ev === 'step') banner('WEITER!');
-  else if (ev === 'fail') banner('ZEIT ABGELAUFEN');
+  else if (ev === 'fail') { banner('ZEIT ABGELAUFEN'); smsJob = null; }
   else if (ev === 'complete') {
-    const r = missions.def!.reward;
+    const r = Math.round(missions.def!.reward * (smsJob?.bonus ?? 1));
+    smsJob = null;
     stats.earn(r);
     gainXp(xpForReward(r));
     banner(`MISSION ERFOLGREICH  +$${r}`);

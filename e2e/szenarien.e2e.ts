@@ -195,9 +195,18 @@ test('Handy (P): Notruf, Bank, Navi, Taxi, Sperre im Gefängnis', async ({ page 
   await tap('Backspace');
 
   // Navi: erstes Ziel wählen, Markierung steht
-  await tap('Digit5'); await tap('Digit1');
+  await tap('Digit6'); await tap('Digit1');
   expect(await page.evaluate(() => document.querySelector('#phone .ph-msg')!.textContent)).toContain('Navi');
   await page.screenshot({ path: 'test-results/handy-navi.png' });
+  await tap('Backspace');
+
+  // Aufträge per SMS: Kontakt schickt einen Auftrag, Startmarker steht, zweiter Anruf wird abgelehnt
+  await q('(g) => { g.missions.phase = "offer"; }');
+  await tap('Digit5'); await tap('Digit2');
+  expect(await page.evaluate(() => document.querySelector('#phone .ph-msg')!.textContent)).toContain('Lena');
+  expect(await q('(g) => g.missions.phase')).toBe('offer');
+  await tap('Digit2');
+  expect(await page.evaluate(() => document.querySelector('#phone .ph-msg')!.textContent)).toContain('noch mal');
   await tap('Backspace');
 
   // Notruf: Rettungswagen kommt, heilt, kostet 150
