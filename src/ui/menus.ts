@@ -1,3 +1,4 @@
+import { esc } from './html';
 /** Spielzustand, Menüs (Start, Pause, Tod) und die Einweisung beim ersten Start. */
 
 export type GameState = 'menu' | 'playing' | 'paused' | 'dead' | 'map';
@@ -88,7 +89,6 @@ export interface MenuHandlers {
   onKeysReset?(): void;
 }
 
-const esc = (s: string) => s.replace(/[&<>]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;' }[c] as string));
 
 /** DOM-Overlays: ein einziges Element, dessen Inhalt je Menü ausgetauscht wird. */
 export class Menus {

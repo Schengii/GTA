@@ -43,6 +43,7 @@ import { Wanted } from './gameplay/wanted';
 import { clearSave, loadSave, writeSave } from './gameplay/save';
 import { Input, type InputTarget } from './ui/input';
 import { installDebugApi } from './debugApi';
+import { esc } from './ui/html';
 import { KEYMAP_KEY, REBINDABLE, bindingRows, keyLabel, parseBindings, rebind, translate, type KeyBindings } from './ui/keymap';
 import { prefersReducedMotion, shakeFactor } from './ui/motion';
 import { saveToState, snapshotToSave } from './gameplay/saveState';
@@ -1314,9 +1315,9 @@ function renderShopMenu(msg = '') {
   if (!shopMenu) { shopEl.style.display = 'none'; return; }
   if (shopMenu === 'home') {
     const items = homeItemsNow();
-    shopEl.innerHTML = `<div class="sh-title">${HOME_TITLES[homePage]}${interior?.prop ? ' · ' + PROPERTIES[interior.prop].name : ''}</div>` +
-      items.map((it, i) => `<div class="sh-item"><b>${i + 1}</b> ${it.label}</div>`).join('') +
-      `<div class="sh-msg">${msg || homeMsg || `Du hast $${stats.money}`}</div><div class="sh-hint">Zifferntaste: wählen · E/Esc: ${homePage === 'main' ? 'schließen' : 'zurück'}</div>`;
+    shopEl.innerHTML = `<div class="sh-title">${esc(HOME_TITLES[homePage] + (interior?.prop ? ' · ' + PROPERTIES[interior.prop].name : ''))}</div>` +
+      items.map((it, i) => `<div class="sh-item"><b>${i + 1}</b> ${esc(it.label)}</div>`).join('') +
+      `<div class="sh-msg">${esc(msg || homeMsg || `Du hast $${stats.money}`)}</div><div class="sh-hint">Zifferntaste: wählen · E/Esc: ${homePage === 'main' ? 'schließen' : 'zurück'}</div>`;
     shopEl.style.display = 'block';
     return;
   }
@@ -1325,19 +1326,19 @@ function renderShopMenu(msg = '') {
   const cur = shopMenu === 'garage' ? owned.find((e) => e.v === lastDriven) : undefined; // Tuning-Stufen des letzten eigenen Wagens
   const lines = def.items.map((it, i) => {
     if (shopMenu === 'kiosk' && i === 0) return `<div class="sh-item"><b>1</b> Tankrechnung bezahlen <span>${fuelDebt > 0 ? '$' + Math.ceil(fuelDebt) : 'keine offen'}</span></div>`;
-    if (shopMenu === 'bank') return `<div class="sh-item"><b>${i + 1}</b> ${it.label}</div>`;
-    if (shopMenu !== 'garage' || i < 2) return `<div class="sh-item"><b>${i + 1}</b> ${it.label} <span>$${Math.round(it.price * pf)}</span></div>`;
+    if (shopMenu === 'bank') return `<div class="sh-item"><b>${i + 1}</b> ${esc(it.label)}</div>`;
+    if (shopMenu !== 'garage' || i < 2) return `<div class="sh-item"><b>${i + 1}</b> ${esc(it.label)} <span>$${Math.round(it.price * pf)}</span></div>`;
     const tk = TUNE_KEYS[i - 2], lv = cur ? cur.v.tune[tk] : 0;
-    return `<div class="sh-item"><b>${i + 1}</b> ${TUNES[tk].name} ${lv >= TUNE_MAX ? `Stufe ${lv}/${TUNE_MAX} (voll)` : `Stufe ${lv + 1}/${TUNE_MAX} · ${TUNES[tk].desc}`} <span>${lv >= TUNE_MAX ? '' : '$' + Math.round(tuneCost(tk, lv) * pf)}</span></div>`;
+    return `<div class="sh-item"><b>${i + 1}</b> ${esc(TUNES[tk].name)} ${lv >= TUNE_MAX ? `Stufe ${lv}/${TUNE_MAX} (voll)` : `Stufe ${lv + 1}/${TUNE_MAX} · ${esc(TUNES[tk].desc)}`} <span>${lv >= TUNE_MAX ? '' : '$' + Math.round(tuneCost(tk, lv) * pf)}</span></div>`;
   });
   let extra = '', maxKey = def.items.length;
   if (shopMenu === 'hospital' && interior && medics.patientsAt(interior.cx, interior.cz).length) { // Patient wartet: nur gegen Bestechung herauszuholen
     extra = `<div class="sh-item"><b>4</b> Patient mitnehmen: Pfleger bestechen <span>$${BRIBE}</span></div><div class="sh-item"><b>5</b> Patient mitnehmen: Gegenleistung (${BRIBE_AMMO} Schuss Pistolenmunition)</div>`;
     maxKey = 5;
   }
-  shopEl.innerHTML = `<div class="sh-title">${def.name} · ${def.clerk}</div>` +
+  shopEl.innerHTML = `<div class="sh-title">${esc(def.name + ' · ' + def.clerk)}</div>` +
     lines.join('') + extra +
-    `<div class="sh-msg">${msg || (shopMenu === 'bank' ? `Bargeld $${stats.money} · Konto $${stats.bank}` : `Du hast $${stats.money}`)}</div><div class="sh-hint">Taste 1-${maxKey}: wählen · E/Esc: schließen</div>`;
+    `<div class="sh-msg">${esc(msg || (shopMenu === 'bank' ? `Bargeld $${stats.money} · Konto $${stats.bank}` : `Du hast $${stats.money}`))}</div><div class="sh-hint">Taste 1-${maxKey}: wählen · E/Esc: schließen</div>`;
   shopEl.style.display = 'block';
 }
 

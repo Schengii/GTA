@@ -1,3 +1,4 @@
+import { esc } from './html';
 import type { PhoneMenu } from '../gameplay/phone';
 
 const CSS = `
@@ -25,9 +26,9 @@ export function createPhoneView(menu: PhoneMenu, clock: () => string, onChange: 
     const v = menu.view();
     if (!v) { el.style.display = 'none'; return; }
     el.style.display = 'block';
-    el.innerHTML = `<div class="ph-bar"><span>${clock()}</span><span>Handy</span></div><div class="ph-title">${v.title}</div>` +
-      v.items.map((it, i) => `<div class="ph-row" data-n="${i + 1}"><span><b>${i + 1}</b>${it.label}</span>${it.hint ? `<small>${it.hint}</small>` : ''}</div>`).join('') +
-      `<div class="ph-msg">${v.msg}</div><div class="ph-hint">${v.canGoBack ? 'Rücktaste: zurück · ' : ''}P/Esc: schließen</div>`;
+    el.innerHTML = `<div class="ph-bar"><span>${clock()}</span><span>Handy</span></div><div class="ph-title">${esc(v.title)}</div>` +
+      v.items.map((it, i) => `<div class="ph-row" data-n="${i + 1}"><span><b>${i + 1}</b>${esc(it.label)}</span>${it.hint ? `<small>${esc(it.hint)}</small>` : ''}</div>`).join('') +
+      `<div class="ph-msg">${esc(v.msg)}</div><div class="ph-hint">${v.canGoBack ? 'Rücktaste: zurück · ' : ''}P/Esc: schließen</div>`;
   }
   el.addEventListener('mousedown', (e) => {
     e.stopPropagation();
