@@ -9,6 +9,8 @@ import { Bullets, type Bullet } from './combat/bullets';
 import { Grenades, blastDamage } from './combat/grenades';
 import { AMMO_PACK, Loadout, WEAPONS, MeleeCombo, WEAPON_IDS, type WeaponId, type WeaponSpec } from './combat/weapons';
 import { installAutoDispose } from './render/autoDispose';
+import { createBankAlarm, createJail, type LockupEnv } from './gameplay/lockups';
+import { createShopCtx } from './ui/shopContext';
 import { createPlaceLabel } from './ui/placeLabel';
 import { createWeaponMenu } from './ui/weaponMenu';
 import { heldModel, type HeldId } from './combat/models';
@@ -1217,27 +1219,28 @@ const ROBBERY_COOLDOWN = 480;
 
 const CLERK_HINT: Partial<Record<ShopKind, string>> = { bank: 'E: Schalter (Konto, Einzahlen, Abheben)', hospital: 'E: Ärztin (Behandlung, Patienten)', kiosk: 'E: Kasse (Tankrechnung, Snacks)', prison: 'E: Wärter (Anwalt, Kaution)', hotel: 'E: Rezeption (Zimmer, Suite)', realtor: 'E: Makler (Immobilien)' };
 
-/** Bankalarm: Türen sind kurz verriegelt, der Wachmann schießt auf den Spieler. */
-let alarm: { t: number; shoot: number; down: boolean } | null = null;
-function updateBankAlarm(dt: number) {
-  if (!alarm) return;
-  if (!interior || interior.kind !== 'bank') { alarm = null; return; }
-  alarm.t -= dt; alarm.shoot -= dt;
-  const gd = interior.data.guard;
-  if (gd && !alarm.down && pressed.has('KeyV') && Math.hypot(player.position.x - (interior.cx + gd.group.position.x), player.position.z - (interior.cz + gd.group.position.z)) < 2.6) {
-    alarm.down = true; gd.fall(1); sfx.crash(6); banner('WACHMANN AUSGESCHALTET');
-  }
-  if (alarm.shoot <= 0 && !alarm.down) {
-    alarm.shoot = 1.4;
-    sfx.shot();
-    if (Math.random() < 0.65) { stats.damage(14, 0.2); hurtEl.style.opacity = '1'; hurtT = 0.5; }
-  }
-  if (alarm.t <= 0) { alarm = null; banner('TÜREN OFFEN · RAUS'); }
-  else hintEl.textContent = alarm.down ? `Alarm: Türen noch ${Math.ceil(alarm.t)} s verriegelt` : `Alarm: Türen noch ${Math.ceil(alarm.t)} s verriegelt · V: Wachmann niederschlagen`;
-}
+/** Gefängnis und Bankalarm (gameplay/lockups.ts) */
+const lockupEnv: LockupEnv = {
+  interior: () => interior,
+  playerPos: () => ({ x: player.position.x, z: player.position.z }),
+  pressed: (c) => pressed.has(c),
+  banner, hint: (t) => { hintEl.textContent = t; }, leaveShop: () => leaveShop(),
+  wantedAtLeast: (h) => wanted.atLeast(h),
+  sfx: { unlock: () => sfx.unlock(), crash: (n) => sfx.crash(n), shot: () => sfx.shot() },
+  hurtPlayer: (d) => { stats.damage(d, 0.2); hurtEl.style.opacity = '1'; hurtT = 0.5; },
+};
+const bankAlarm = createBankAlarm(lockupEnv);
+const jailer = createJail(lockupEnv, () => {
+  const pr = { x: PRISON_BLOCK.i * CELL + BLOCK / 2, z: PRISON_BLOCK.j * CELL + BLOCK / 2 + 5.2 }; // feste Lage des Gefängnisses
+  enterShop('prison', pr.x, pr.z);
+  player.position.set(pr.x - 5.6, INTERIOR_Y, pr.z + 1.2);
+  player.rotation.y = Math.PI / 2; yaw = -Math.PI / 2;
+});
+const startJail = (stars: number) => jailer.start(stars);
+
 function interiorHints() {
   if (!interior) return;
-  if (jail) return;
+  if (jailer.state) return;
   if (shopMenu) { hintEl.textContent = ''; return; }
   const lz = player.position.z - interior.cz;
   const nearClerk = lz < CLERK_Z + 3.2;
@@ -1254,7 +1257,7 @@ function interiorHints() {
     stats.earn(loot); progress.holdups++; gainXp(XP.holdup);
     robbedShops.set(key, progress.playSeconds);
     wanted.crime(interior.kind === 'bank' ? 11 : 8.5); // Alarm: sofort zwei Sterne, bei der Bank mehr
-    if (interior.kind === 'bank') { wanted.atLeast(15); alarm = { t: 12, shoot: 1.2, down: false }; banner('ALARM · TÜREN ZU · WACHMANN SCHIESST'); }
+    if (interior.kind === 'bank') { wanted.atLeast(15); bankAlarm.start(); banner('ALARM · TÜREN ZU · WACHMANN SCHIESST'); }
     police.report(interior.cx, interior.cz); // Streifenwagen rückt zum Laden aus
     banner(`ÜBERFALL  +$${loot}`);
     sfx.unlock();
@@ -1264,7 +1267,7 @@ function interiorHints() {
     if (nearClerk) {
       if (emptyTill && interior.kind !== 'home') banner('DER VERKÄUFER WEIGERT SICH');
       else { shopMenu = interior.kind; homePage = 'main'; homeMsg = ''; keys.clear(); renderShopMenu(); }
-    } else if (nearDoor) { if (alarm) banner('TÜR VERRIEGELT'); else startCine({ kind: 'fade', done: () => leaveShop() }); }
+    } else if (nearDoor) { if (bankAlarm.state) banner('TÜR VERRIEGELT'); else startCine({ kind: 'fade', done: () => leaveShop() }); }
   }
 }
 
@@ -1284,6 +1287,17 @@ addEventListener('keydown', (e) => {
 // Waffenmenü (Tab), Tasten 1 bis 5 und Mausrad: siehe ui/weaponMenu.ts
 createWeaponMenu(loadout, document.getElementById('wmenu')!, () => state === 'playing' && !shopMenu && !dialogue && !interior, () => state === 'playing');
 
+/** Kaufkontext für Läden (ui/shopContext.ts): frisch pro Kauf, damit Level und Preisfaktor aktuell sind. */
+const shopCtx = () => createShopCtx({
+  stats, loadout, wanted, police, weather, home, vehicles, aircraft, fleet, owned,
+  xp: () => progress.xp, lastDriven: () => lastDriven, flying: () => flying, interior: () => interior,
+  bankAction: (i) => bankAction(i), payFuelDebt: () => payFuelDebt(),
+  setTimeOfDay: (t) => { timeOfDay = t; }, save: () => saveGame(),
+  addCanister: () => { if (canisters >= 3) return false; canisters++; return true; },
+  addOwned: (key, x, z, h) => addOwned(key, x, z, h), addFleet: (k) => addFleet(k), gainXp: (n) => gainXp(n),
+  teleport: (x, z) => { leaveShop(); player.position.set(x, groundHeight(x, z) + 0.1, z); city.update(x, z, 20); vy = 0; },
+});
+
 // Während das Ladenmenü offen ist, stehen Figur und Kamera still; Tasten 1/2 kaufen
 addEventListener('keydown', (e) => {
   if (!shopMenu) return;
@@ -1302,71 +1316,7 @@ addEventListener('keydown', (e) => {
     renderShopMenu(takePatient(e.code === 'Digit5'));
   }
   else if (/^Digit[1-9]$/.test(e.code) && Number(e.code.slice(5)) <= SHOPS[shopMenu].items.length) {
-    const r = buy(shopMenu, Number(e.code.slice(5)) - 1, {
-      stats,
-      priceFactor: priceFactor(levelOf(progress.xp)),
-      ownedCap: ownedCapFor(levelOf(progress.xp)),
-      repair: () => (!lastDriven ? 'none' : lastDriven.wrecked ? 'wrecked' : lastDriven.hp >= 100 ? 'full' : (lastDriven.repair(), 'ok')),
-      loadout,
-      bank: (index) => bankAction(index),
-      payFuel: () => payFuelDebt(),
-      hotelSleep: (suite) => {
-        stats.health = stats.maxHealth;
-        if (suite) stats.addArmor(50);
-        timeOfDay = 0.3; saveGame();
-        return suite ? 'Suite bezogen: ausgeschlafen, Weste angelegt. Spielstand gespeichert.' : 'Gut geschlafen. Spielstand gespeichert.';
-      },
-      addCanister: () => { if (canisters >= 3) return false; canisters++; return true; },
-      deliver: (key) => {
-        if (!interior) return false;
-        const spot = freeParkingSpot(interior.cx, interior.cz, (x, z) => !vehicles.some((o) => Math.hypot(o.x - x, o.z - z) < 5.5));
-        return !!spot && !!addOwned(key, spot.x, spot.z, spot.heading);
-      },
-      lowerWanted: (n) => {
-        if (wanted.stars <= 0) return false;
-        const left = n === 'all' ? 0 : Math.max(0, wanted.stars - n);
-        wanted.heat = left > 0 ? STAR_THRESHOLDS[left - 1] : 0;
-        if (left === 0) police.clear();
-        return true;
-      },
-      clearSky: () => { if (weather.target === 0 && weather.rain < 0.05) return false; weather.target = 0; return true; },
-      setDayTime: (t) => { timeOfDay = t; },
-      resetAircraft: () => { let n = 0; for (const a of aircraft) if (a !== flying && (a.crashed || (!fleet.some((f) => f.plane === a) && (Math.hypot(a.x - a.home.x, a.z - a.home.z) > 3 || a.y > a.home.y + 1)))) { a.reset(); n++; } return n; },
-      buyFleet: (fk) => {
-        const def = FLEET[fk];
-        const cap = fleetCapFor(levelOf(progress.xp)), price = Math.round(def.price * priceFactor(levelOf(progress.xp)));
-        if (fleet.length >= cap) return { ok: false, msg: `Dein Fuhrpark ist voll (höchstens ${cap} Fahrzeuge, mehr ab Level 15 und 25).` };
-        if (stats.money < price) return { ok: false, msg: `Zu teuer: $${price} nötig.` };
-        stats.money -= price;
-        addFleet(fk);
-        gainXp(XP.fleet);
-        saveGame();
-        return { ok: true, msg: fk === 'boat' ? 'Motorboot gekauft: liegt am Pier (Südstrand).' : `${def.name} gekauft: steht auf dem Rollfeld nördlich vom Vorfeld.` };
-      },
-      buyEstate: (id) => { const r = buyProperty(home, stats, id); if (r.ok) { gainXp(XP.property); saveGame(); } return r; },
-      travel: (dest) => {
-        const spots = { city: { x: 12, z: 62 }, beach: { x: PIER_X - 30, z: PIER_Z - 30 }, north: { x: TUNNEL_X + 8, z: TUNNEL_Z + 150 } } as const;
-        const d = spots[dest];
-        leaveShop();
-        player.position.set(d.x, groundHeight(d.x, d.z) + 0.1, d.z);
-        city.update(d.x, d.z, 20);
-        vy = 0;
-      },
-      tune: (tk) => {
-        const o = lastDriven ? owned.find((e) => e.v === lastDriven) : undefined;
-        if (!o) return { ok: false, msg: 'Getunt werden nur eigene Fahrzeuge (zuletzt gefahren).' };
-        if (o.v.wrecked) return { ok: false, msg: 'Totalschaden. Da hilft kein Tuning.' };
-        const lv = o.v.tune[tk];
-        if (lv >= TUNE_MAX) return { ok: false, msg: `${TUNES[tk].name} ist schon voll ausgebaut.` };
-        const cost = Math.round(tuneCost(tk, lv) * priceFactor(levelOf(progress.xp)));
-        if (stats.money < cost) return { ok: false, msg: `Zu teuer: $${cost} nötig.` };
-        stats.money -= cost;
-        o.v.setTune({ ...o.v.tune, [tk]: lv + 1 });
-        gainXp(XP.tune);
-        return { ok: true, msg: `${TUNES[tk].name} Stufe ${lv + 1} eingebaut (${TUNES[tk].desc}).` };
-      },
-      recolor: () => { if (!lastDriven) return false; lastDriven.recolor([0xc9302c, 0x2f6fb5, 0x2f8f4f, 0xe0b020, 0x6a3fa0, 0x202020, 0xe8e8e8][Math.floor(Math.random() * 7)]); return true; },
-    });
+    const r = buy(shopMenu, Number(e.code.slice(5)) - 1, shopCtx());
     renderShopMenu(r.msg);
   }
   keys.delete(e.code); pressed.delete(e.code);
@@ -1400,31 +1350,6 @@ function respawnPlayer(text: string, penalty: number) {
   vy = 0;
   banner(`${text}  -$${loss}`);
   if (text === 'FESTGENOMMEN' && !testMode) startJail(starsBefore);
-}
-
-/** Gefängnisaufenthalt: Zelle im Gefängnis, Wartezeit nach Schwere der Tat; F versucht den Ausbruch (30 %, bei Fehlschlag länger). */
-let jail: { t: number; fcd: number } | null = null;
-function startJail(stars: number) {
-  const pr = { x: PRISON_BLOCK.i * CELL + BLOCK / 2, z: PRISON_BLOCK.j * CELL + BLOCK / 2 + 5.2 }; // feste Lage des Gefängnisses
-  enterShop('prison', pr.x, pr.z);
-  player.position.set(pr.x - 5.6, INTERIOR_Y, pr.z + 1.2);
-  player.rotation.y = Math.PI / 2; yaw = -Math.PI / 2;
-  jail = { t: 25 + 12 * Math.max(1, stars), fcd: 0 };
-  banner(`GEFÄNGNIS · ${Math.ceil(jail.t)} S`);
-}
-function updateJail(dt: number) {
-  if (!jail) return;
-  if (!interior || interior.kind !== 'prison') { jail = null; return; }
-  jail.t -= dt; jail.fcd -= dt;
-  hintEl.textContent = `Zelle: noch ${Math.ceil(jail.t)} s · F: Ausbruch versuchen`;
-  if (pressed.has('KeyF') && jail.fcd <= 0) {
-    jail.fcd = 4;
-    if (Math.random() < 0.3) {
-      jail = null; wanted.atLeast(8); leaveShop(); banner('AUSBRUCH GEGLÜCKT'); sfx.unlock();
-    } else { jail.t += 10; banner('AUSBRUCH GESCHEITERT: +10 S'); sfx.crash(0.5); }
-  } else if (jail.t <= 0) {
-    jail = null; leaveShop(); banner('ENTLASSEN');
-  }
 }
 
 // ---------------------------------------------------------------- Kampf und Trefferkörper
@@ -2210,8 +2135,8 @@ function update(dt: number) {
   if (cine) updateCine(dt); else if (flying) updateFlying(dt, flying); else if (driving) updateDriving(dt, driving); else if (riding) { if (isTrainCar(riding)) updateRidingTrain(dt, riding); else updateRiding(dt, riding); } else updateOnFoot(dt);
   updateFuelStation();
   updateContacts(dt);
-  updateJail(dt);
-  updateBankAlarm(dt);
+  jailer.update(dt);
+  bankAlarm.update(dt);
   if (state === 'playing' && pressed.has('KeyK') && !cine) refuelHelp();
   for (let i = shells.length - 1; i >= 0; i--) { const s = shells[i]; s.t -= dt; if (s.t <= 0) { explodeGrenade(s.x, 0.4, s.z); shells.splice(i, 1); } }
   // Zug: fährt nach Fahrplan, Schranken, Kollision mit Fahrzeugen und der Spielfigur zu Fuß
@@ -2451,7 +2376,7 @@ addEventListener('keydown', (e) => {
 });
 
 if (import.meta.env.DEV) {
-  (window as unknown as Record<string, unknown>).__game = { progress, pickups, onKill, ui: { start: () => { saveEnabled = true; markTutorialSeen(localStorage); setState('start'); }, state: () => state, setState, setTestMode: (v: boolean) => { testMode = v; }, menus, bigMap }, loadout, grenades, combo, explodeGrenade, explode, contactHuman, CONTACT_LOOKS, VehicleCls: Vehicle, SPECS: VEHICLE_SPECS, bullets, hitDebug, melee, fireWeapon, throwGrenade, traceBullet, owned, taxiJob, side, jailTest: { start: startJail, state: () => jail }, shop: { enter: enterShop, leave: leaveShop, state: () => ({ interior: !!interior, menu: shopMenu }) }, story, storyVehicles, info: () => ({ calls: renderer.info.render.calls, tris: renderer.info.render.triangles, geos: renderer.info.memory.geometries, tex: renderer.info.memory.textures }), particles, sfx, saveGame, radio, weather, missions, setTime: (t: number) => { timeOfDay = t; }, busPassengers, trains, trainPassengers, tp: (x: number, z: number, heading = 0, y?: number, pit?: number) => { cancelCine(); if (pit !== undefined) pitch = pit; if (interior) leaveShop(); driving = null; riding = null; player.visible = true; player.rotation.y = heading; yaw = heading + Math.PI; player.position.set(x, y ?? groundHeight(x, z) + 0.1, z); vy = 0; city.update(x, z, 20); }, stats, wanted, police, rescue, medics, get player() { return player; }, vehicles, traffic, wildlife, countryTraffic, parkedCars, pedestrians, city, scene, renderer, camera, airTraffic, bridgeWalkers, aircraft, getFlying: () => flying, step: update, getDriving: () => driving };
+  (window as unknown as Record<string, unknown>).__game = { progress, pickups, onKill, ui: { start: () => { saveEnabled = true; markTutorialSeen(localStorage); setState('start'); }, state: () => state, setState, setTestMode: (v: boolean) => { testMode = v; }, menus, bigMap }, loadout, grenades, combo, explodeGrenade, explode, contactHuman, CONTACT_LOOKS, VehicleCls: Vehicle, SPECS: VEHICLE_SPECS, bullets, hitDebug, melee, fireWeapon, throwGrenade, traceBullet, owned, taxiJob, side, jailTest: { start: startJail, state: () => jailer.state }, shop: { enter: enterShop, leave: leaveShop, state: () => ({ interior: !!interior, menu: shopMenu }) }, story, storyVehicles, info: () => ({ calls: renderer.info.render.calls, tris: renderer.info.render.triangles, geos: renderer.info.memory.geometries, tex: renderer.info.memory.textures }), particles, sfx, saveGame, radio, weather, missions, setTime: (t: number) => { timeOfDay = t; }, busPassengers, trains, trainPassengers, tp: (x: number, z: number, heading = 0, y?: number, pit?: number) => { cancelCine(); if (pit !== undefined) pitch = pit; if (interior) leaveShop(); driving = null; riding = null; player.visible = true; player.rotation.y = heading; yaw = heading + Math.PI; player.position.set(x, y ?? groundHeight(x, z) + 0.1, z); vy = 0; city.update(x, z, 20); }, stats, wanted, police, rescue, medics, get player() { return player; }, vehicles, traffic, wildlife, countryTraffic, parkedCars, pedestrians, city, scene, renderer, camera, airTraffic, bridgeWalkers, aircraft, getFlying: () => flying, step: update, getDriving: () => driving };
 }
 
 // Leistungsanzeige (F3): FPS, Drawcalls, Dreiecke
