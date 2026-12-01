@@ -80,7 +80,7 @@ export interface Cop {
   home?: { x: number; z: number; heading: number; key: string } | null;
 }
 
-export interface Officer { /** Ermittler am Tatort: wird von Investigations gesteuert, bleibt auch ohne Fahndung */ invest?: boolean; /** Wachsoldat der Basis (patrouilliert, greift Eindringlinge an) */ soldier?: boolean; /** Soldat der Verstärkung bei 5 Sternen */ army?: boolean; wp?: number; human: Human; hp: number; stun?: number; meleeCd?: number; punchT?: number; x: number; z: number; state: 'run' | 'down'; downT: number; shootCd: number; side: number; node: [number, number]; /** Posten an einer Straßensperre: bleibt stehen, bis der Spieler nah kommt */ post?: boolean }
+export interface Officer { /** Ermittler am Tatort: wird von Investigations gesteuert, bleibt auch ohne Fahndung */ invest?: boolean; /** Wachsoldat der Basis (patrouilliert, greift Eindringlinge an) */ soldier?: boolean; /** Soldat der Verstärkung bei 5 Sternen */ army?: boolean; wp?: number; human: Human; hp: number; stun?: number; meleeCd?: number; punchT?: number; x: number; z: number; state: 'run' | 'down'; downT: number; shootCd: number; side: number; node: [number, number]; /** Posten an einer Straßensperre: bleibt stehen, bis der Spieler nah kommt */ post?: boolean; /** Vom Spieler gefesselt (blieb niedergeschlagen liegen, Beute genommen) */ cuffed?: boolean }
 
 /** Feuerpausen (Sekunden: Mindestwert, Zufallsanteil) und Schadensfaktor der Armee bei 5 Sternen. */
 export const ARMY_HELI_CD: readonly [number, number] = [1.0, 0.9];
@@ -374,6 +374,24 @@ export class PoliceManager {
     return o.hp > 0 ? 'hit' : 'killed';
   }
 
+  /** Niedergeschlagenen (noch lebenden) Polizisten oder Soldaten fesseln und ausnehmen; Beute in Dollar, 0 wenn nicht möglich. */
+  cuff(o: Officer): number {
+    if (o.state !== 'down' || o.hp <= 0 || o.cuffed) return 0;
+    o.cuffed = true;
+    return (o.army || o.soldier ? 250 : 120) + Math.floor(Math.random() * 180);
+  }
+
+  /** Nächster niedergeschlagener, noch lebender, nicht gefesselter Beamter in Reichweite. */
+  cuffable(x: number, z: number, reach = 2.2): Officer | null {
+    let best: Officer | null = null, bd = reach;
+    for (const o of this.officers) {
+      if (o.state !== 'down' || o.hp <= 0 || o.cuffed) continue;
+      const d = Math.hypot(o.x - x, o.z - z);
+      if (d < bd) { best = o; bd = d; }
+    }
+    return best;
+  }
+
   private spawnOfficer(px: number, pz: number) {
     const ang = Math.random() * Math.PI * 2, dist = 45 + Math.random() * 25;
     this.spawnOfficerAt(px + Math.cos(ang) * dist, pz + Math.sin(ang) * dist, false);
@@ -401,6 +419,7 @@ export class PoliceManager {
       if (o.state === 'down') {
         o.downT += dt;
         o.human.fall(Math.min(1, o.downT / 0.35));
+        if (o.cuffed) { if (o.downT > 20) { this.scene.remove(g); this.officers.splice(i, 1); } continue; } // gefesselt: bleibt liegen
         if (o.hp > 0) { // niedergeschlagen: steht wieder auf
           if (o.downT > (o.stun ?? 2)) { o.state = 'run'; o.human.fall(0); }
         } else if (o.downT > 6) { if (o.soldier) this.soldierCool = 25; this.scene.remove(g); this.officers.splice(i, 1); }

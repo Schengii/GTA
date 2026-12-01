@@ -873,6 +873,13 @@ function updateOnFoot(dt: number) {
     else if (wanted.stars > 0) enterShop(door.kind, door.x, door.z, door.prop); // verschlossen: nur Hinweis
     else startCine({ kind: 'door', tx: door.x, tz: door.z, face: Math.atan2(door.x - player.position.x, door.z - player.position.z), done: () => enterShop(door.kind, door.x, door.z, door.prop) });
   }
+  { // Niedergeschlagenen Polizisten oder Soldaten fesseln und ausnehmen
+    const cop = !door && !driving ? police.cuffable(player.position.x, player.position.z) : null;
+    if (cop) {
+      hintEl.textContent = cop.army || cop.soldier ? 'E: Soldaten fesseln und ausnehmen' : 'E: Polizisten fesseln und ausnehmen';
+      if (pressed.has('KeyE')) { const loot = police.cuff(cop); if (loot > 0) { stats.earn(loot); wanted.atLeast(8); banner(`FESTGENOMMEN & AUSGENOMMEN  +$${loot}`); sfx.unlock(); } }
+    }
+  }
   // Überfall auf Passanten: Schusswaffe gezückt und gezielt (G), Passant in Reichweite und im Blickfeld
   if (aiming() && !door && loadout.current === 'grenade' && pedestrians.peds.some((p) => p.state === 'walk' && !p.robbed && Math.hypot(p.x - player.position.x, p.z - player.position.z) < 6)) hintEl.textContent = 'Für einen Überfall eine Schusswaffe wählen (1-4)';
   if (aiming() && loadout.current !== 'grenade' && !door) {
