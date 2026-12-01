@@ -55,6 +55,20 @@ describe('Verkehrs-KI', () => {
     }
   });
 
+  it('Anhalten mit gutem Grund (Einsatzfahrzeug, Ampel) zählt nicht als festgefahren', () => {
+    const c = intersectionCenter(0, 0);
+    const d = { dx: 0, dz: 1 };
+    const o = laneOffset(d);
+    const v = new Vehicle(VEHICLE_SPECS.sedan, c.x + o.x, c.z - 60, 0);
+    const ai = new TrafficAI(v, c, d, 14);
+    for (let i = 0; i < 60 * 30; i++) { ai.yieldT = 1.4; ai.step(1 / 30, null, [], []); } // 60 s lang Platz machen
+    expect(ai.stuck).toBe(false);
+    expect(v.speed).toBeLessThan(0.5);
+    ai.yieldT = 0;
+    for (let i = 0; i < 6 * 30; i++) ai.step(1 / 30, null, [], []);
+    expect(v.speed).toBeGreaterThan(3); // fährt nach der Durchfahrt des Einsatzwagens wieder los
+  });
+
   it('bremst vor einem Hindernis', () => {
     const c = intersectionCenter(0, 0);
     const d = { dx: 0, dz: 1 };

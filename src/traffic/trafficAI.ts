@@ -158,6 +158,7 @@ export class TrafficAI {
 
     // Wunschtempo: Reiseflug, langsamer vor Abbiegungen
     let desired = this.cruise;
+    let hold = false; // Anhalten mit gutem Grund (Ampel, Bahnübergang, Einsatzfahrzeug, Haltestelle): zählt nicht als Festgefahren
     const turning = this.d2.dx !== this.d.dx || this.d2.dz !== this.d.dz;
     if (turning && Math.hypot(this.nextC.x - v.x, this.nextC.z - v.z) < 32) desired = Math.min(desired, 6.5);
 
@@ -181,7 +182,7 @@ export class TrafficAI {
           const stopDist = dC - STOP_AT;
           // Sanftes Bremsprofil (7 m/s²) beim Heranfahren; durchfahren nur, wenn selbst Notbremsen (10 m/s²) nicht mehr reicht
           const canStop = Math.abs(fs) < 1.5 || stopDist > (Math.max(0, fs) ** 2) / (2 * 10) - 0.5;
-          if (canStop) desired = Math.min(desired, Math.sqrt(Math.max(0, 14 * stopDist)));
+          if (canStop) { desired = Math.min(desired, Math.sqrt(Math.max(0, 14 * stopDist))); hold = true; }
           else this.committed = true;
         }
       }
@@ -190,14 +191,14 @@ export class TrafficAI {
     // Geschlossener Bahnübergang voraus: vor der Haltelinie anhalten
     {
       const rs = railStopDistance(v.x, v.z, this.d.dx, this.d.dz);
-      if (rs !== null) desired = Math.min(desired, Math.sqrt(Math.max(0, 8 * (rs - 0.5))));
+      if (rs !== null) { desired = Math.min(desired, Math.sqrt(Math.max(0, 8 * (rs - 0.5)))); hold = true; }
     }
 
-    if (this.yieldT > 0) { this.yieldT -= dt; desired = 0; } // Vorfahrt für Einsatzfahrzeuge
+    if (this.yieldT > 0) { this.yieldT -= dt; desired = 0; hold = true; } // Vorfahrt für Einsatzfahrzeuge
 
     // Haltestelle (nur Busse): sanft vor dem Haltepunkt bremsen und kurz warten
     if (this.dwell > 0) {
-      desired = 0;
+      desired = 0; hold = true;
       if (Math.abs(fs) < 0.4) this.dwell -= dt;
     } else if (this.stopAhead !== null) {
       desired = Math.min(desired, Math.sqrt(Math.max(0, 8 * (this.stopAhead - 0.3))));
@@ -228,7 +229,7 @@ export class TrafficAI {
     }
 
     // Festgefahren? Nach kurzer Zeit Hindernisse ignorieren, nach langer Zeit aufgeben.
-    if (Math.abs(fs) < 0.3 && desired < 0.1 && this.dwell <= 0) this.stuckT += dt; else this.stuckT = 0;
+    if (Math.abs(fs) < 0.3 && desired < 0.1 && this.dwell <= 0 && !hold) this.stuckT += dt; else this.stuckT = 0;
     if (this.stuckT > 5 && this.ignoreT <= 0) { this.ignoreT = 2.5; this.stuckT = 0; this.stuckCount++; }
     if (this.stuckCount >= 4) this.stuck = true;
 
