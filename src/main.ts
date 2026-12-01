@@ -8,6 +8,8 @@ import { TaxiJob } from './gameplay/taxi';
 import { Bullets, type Bullet } from './combat/bullets';
 import { Grenades, blastDamage } from './combat/grenades';
 import { AMMO_PACK, Loadout, WEAPONS, MeleeCombo, WEAPON_IDS, type WeaponId, type WeaponSpec } from './combat/weapons';
+import { createPlaceLabel } from './ui/placeLabel';
+import { createWeaponMenu } from './ui/weaponMenu';
 import { heldModel, type HeldId } from './combat/models';
 import { HitboxDebug } from './combat/debug';
 import { HUMAN, aimAt, humanZone, rayCylinder, rayObb, vehicleTop, type Ray, type Zone } from './combat/hitbox';
@@ -1277,34 +1279,8 @@ addEventListener('keydown', (e) => {
   }
 });
 
-// Waffen wählen: Tasten 1 bis 5 oder Mausrad (nicht im Laden, nicht im Dialog)
-addEventListener('keydown', (e) => {
-  if (state !== 'playing' || shopMenu || dialogue || interior) return;
-  const m = /^Digit([1-5])$/.exec(e.code);
-  if (m) loadout.select(WEAPON_IDS[Number(m[1]) - 1]);
-});
-// Waffenmenü (Tab): alle Waffen mit Munition, Auswahl per Klick oder Ziffer
-const wmenuEl = document.getElementById('wmenu')!;
-let wmenuOpen = false;
-function renderWeaponMenu() {
-  wmenuEl.innerHTML = '<div class="sh-title">Waffen</div>' + WEAPON_IDS.map((id, i) => {
-    const has = loadout.owned.has(id), sp = WEAPONS[id], cur = loadout.current === id;
-    const ammo = id === 'grenade' ? `x${loadout.ammo.grenade.reserve}` : `${loadout.ammo[id].mag} / ${loadout.ammo[id].reserve}`;
-    return `<div class="wm-row${cur ? ' cur' : ''}${has ? '' : ' off'}" data-w="${id}"><b>${i + 1}</b> ${sp.name}<span>${has ? ammo : 'nicht im Besitz'}</span></div>`;
-  }).join('') + '<div class="wm-hint">Tab: schließen</div>';
-}
-function setWeaponMenu(on: boolean) { wmenuOpen = on; wmenuEl.style.display = on ? 'block' : 'none'; if (on) renderWeaponMenu(); }
-wmenuEl.addEventListener('mousedown', (e) => {
-  e.stopPropagation();
-  const row = (e.target as HTMLElement).closest('[data-w]') as HTMLElement | null;
-  if (row) { loadout.select(row.dataset.w as WeaponId); renderWeaponMenu(); }
-});
-addEventListener('keydown', (e) => {
-  if (e.code === 'Tab') { e.preventDefault(); if (e.repeat) return; setWeaponMenu(!wmenuOpen && state === 'playing' && !shopMenu && !dialogue && !interior); return; }
-  if (wmenuOpen && /^Digit[1-5]$/.test(e.code)) setTimeout(renderWeaponMenu, 0);
-  if (wmenuOpen && (state !== 'playing' || e.code === 'Escape')) setWeaponMenu(false);
-});
-addEventListener('wheel', (e) => { if (state === 'playing' && !shopMenu && !dialogue && !interior && e.deltaY !== 0) loadout.cycle(e.deltaY > 0 ? 1 : -1); });
+// Waffenmenü (Tab), Tasten 1 bis 5 und Mausrad: siehe ui/weaponMenu.ts
+createWeaponMenu(loadout, document.getElementById('wmenu')!, () => state === 'playing' && !shopMenu && !dialogue && !interior, () => state === 'playing');
 
 // Während das Ladenmenü offen ist, stehen Figur und Kamera still; Tasten 1/2 kaufen
 addEventListener('keydown', (e) => {
@@ -2149,7 +2125,7 @@ function updateGameplay(dt: number) {
 const skyUniforms = (sky.material as THREE.ShaderMaterial).uniforms;
 const clockEl = document.getElementById('clock')!;
 const placeEl = document.getElementById('place')!;
-let placeKey = '', placeHide = 0;
+const updatePlace = createPlaceLabel(placeEl);
 // Gebiets-Himmel: weich zur Zielstimmung blenden (Tönung, Nebelweite)
 const biomeNow = { r: 1, g: 1, b: 1, amount: 0, near: 0, far: 0 };
 const tintTmp = new THREE.Color();
@@ -2184,19 +2160,7 @@ function applyAtmosphere() {
   overcast(clouds.mat.color, r, bright * 0.9);
   stars.position.copy(camera.position);
   clockEl.textContent = formatClock(timeOfDay);
-  {
-    const ppx = driving ? driving.x : player.position.x, ppz = driving ? driving.z : player.position.z;
-    const wildName: Record<string, string> = { desert: 'Wüste', hills: 'Hügelland', beach: 'Strand', sea: 'Meer' };
-    const biome = biomeAt(ppx, ppz), wild = biome !== 'city';
-    const street = wild ? (highwayDist(ppx, ppz) < 12 ? 'Autobahn A1' : roadDistance(ppx, ppz) < 8 ? 'Landstraße' : wildName[biome]) : streetAt(ppx, ppz), district = wild ? wildName[biome] : districtAt(ppx, ppz), key = `${street}|${district}`;
-    if (interior) { placeEl.style.opacity = '0'; placeKey = ''; placeHide = 0; }
-    else if (key !== placeKey) {
-      placeKey = key;
-      placeEl.innerHTML = wild ? `${street}<small>${district}</small>` : `${street}<small>${district} · ${CITY_NAME}</small>`;
-      placeEl.style.opacity = '1';
-      placeHide = performance.now() + 4000;
-    } else if (placeHide > 0 && performance.now() > placeHide) { placeHide = 0; placeEl.style.opacity = '0'; }
-  }
+  updatePlace(driving ? driving.x : player.position.x, driving ? driving.z : player.position.z, !!interior);
 }
 
 /** Einsatzfahrzeuge mit Blaulicht im Einsatz: Verkehr gibt ihnen Vorfahrt. */

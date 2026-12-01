@@ -35,6 +35,8 @@ export interface SaveData {
 }
 
 const KEY = 'gta-save-v1';
+/** Kopie des letzten unlesbaren Spielstands (z. B. nach Formatänderung), zur manuellen Rettung. */
+export const BACKUP_KEY = 'gta-save-v1-defekt';
 const OWNABLE = ['bike', 'taxi', 'sedan', 'sport', 'scooter', 'hatch', 'suv', 'pickup', 'muscle'];
 const MAX_OWNED = 7; // Obergrenze; erlaubt sind je nach Level 5 bis 7 (level.ts ownedCapFor)
 
@@ -65,7 +67,11 @@ export function serializeSave(d: Omit<SaveData, 'v'>): string {
 }
 
 export function loadSave(): SaveData | null {
-  try { return parseSave(localStorage.getItem(KEY)); } catch { return null; }
+  try {
+    const raw = localStorage.getItem(KEY), d = parseSave(raw);
+    if (raw && !d) localStorage.setItem(BACKUP_KEY, raw); // unlesbarer Stand: Kopie sichern, bevor Autosave ihn überschreibt
+    return d;
+  } catch { return null; }
 }
 
 export function writeSave(d: Omit<SaveData, 'v'>) {

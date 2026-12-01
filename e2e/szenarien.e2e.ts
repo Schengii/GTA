@@ -124,3 +124,19 @@ test('Fahndung: schwere Tat bei 3 Sternen kostet Leben, Spieler stirbt nicht in 
   expect(r.minH).toBeLessThan(r.h0); // Polizei trifft
   expect(r.t).toBeGreaterThan(5); // aber kein Tod in wenigen Sekunden
 });
+
+test('Waffenmenü (Tab) und Ortsanzeige funktionieren nach Auslagerung', async ({ page }) => {
+  const errors: string[] = [];
+  page.on('pageerror', (e) => errors.push(e.message));
+  await start(page);
+  await key(page, 'Tab');
+  expect(await page.evaluate(() => getComputedStyle(document.getElementById('wmenu')!).display)).toBe('block');
+  expect(await page.evaluate(() => document.querySelectorAll('#wmenu .wm-row').length)).toBe(5);
+  await key(page, 'Digit2');
+  await steps(page, 3);
+  await key(page, 'Tab');
+  expect(await page.evaluate(() => getComputedStyle(document.getElementById('wmenu')!).display)).toBe('none');
+  await steps(page, 5);
+  expect(await page.evaluate(() => document.getElementById('place')!.textContent!.length)).toBeGreaterThan(3);
+  expect(errors).toEqual([]);
+});

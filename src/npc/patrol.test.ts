@@ -5,6 +5,11 @@ import { PoliceManager, POLICE_SPEC, officerMode } from './police';
 import { Vehicle } from '../vehicles/vehicle';
 import { Wanted } from '../gameplay/wanted';
 
+// Ganze Datei mit festem Zufall, damit kein Lauf vom Zufall abhängt
+let restoreAll = () => {};
+beforeEach(() => { restoreAll = seedRandom(7); });
+afterEach(() => restoreAll());
+
 describe('Schweregrad der Fahndung', () => {
   it('ohne schwere Tat wird bei 1 und 2 Sternen nur verhaftet', () => {
     expect(officerMode(1, false)).toBe('melee');

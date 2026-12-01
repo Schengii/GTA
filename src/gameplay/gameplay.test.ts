@@ -553,3 +553,15 @@ describe('Militär-Balance (5 Sterne)', () => {
     expect(TANK_CD[0] + TANK_CD[1]).toBeLessThanOrEqual(7.5);
   });
 });
+
+import { loadSave, BACKUP_KEY } from './save';
+describe('Spielstand-Sicherung', () => {
+  it('unlesbarer Stand wird nicht verworfen, sondern kopiert', () => {
+    const store = new Map<string, string>();
+    (globalThis as any).localStorage = { getItem: (k: string) => store.get(k) ?? null, setItem: (k: string, v: string) => void store.set(k, v), removeItem: (k: string) => void store.delete(k) };
+    store.set('gta-save-v1', '{"v":1,"money":-5}');
+    expect(loadSave()).toBeNull();
+    expect(store.get(BACKUP_KEY)).toBe('{"v":1,"money":-5}');
+    delete (globalThis as any).localStorage;
+  });
+});
