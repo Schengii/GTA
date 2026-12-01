@@ -28,3 +28,8 @@ Spieltest durch dich (Fahndung, Wachmann, Gefängnis, Ton), danach Feinschliff n
 ## Verbesserungsrunde 2026-12-01
 - Erledigt: Polizeischaden 10 (Fahndung tödlich), Speicherleck behoben (`render/autoDispose.ts`: eigene Geometrien mit `ownGeometry` markieren, `scene.remove` gibt sie frei; neue Meshes mit eigener Geometrie ebenso markieren), Waffenmenü und Ortsanzeige aus `main.ts` ausgelagert, defekter Spielstand wird gesichert, fünf Missionsarten, E2E-Szenarien Fahndung, Speicher, Mission, Messung (`e2e/perf.e2e.ts`).
 - Offen: `main.ts` hat weiter etwa 2.500 Zeilen (nächste Kandidaten: Gefängnis, Bankalarm, Ladenmenü-Käufe). Geparkte Streifenwagen an Wachen, Kartencluster, Tür-Animation und Ton von Hand prüfen.
+
+## Folgerunde (main.ts, offene Punkte)
+- main.ts jetzt etwa 2.400 Zeilen: Gefängnis, Bankalarm, Kaufkontext, Statistikzeilen ausgelagert (siehe CLAUDE.md). Nächste Kandidaten: `saveGame`, Story-Ausführung (`runStory`), Taxi.
+- Neu: Kartencluster (`thinGlyphs` in `ui/minimap.ts`), Bereitschaftswagen an Feuer-/Rettungswachen (Streifenwagen standen schon an den Wachen).
+- Weiter von Hand prüfen: Ton (Sirenen, Tür, Zapfsäule), Tür-Animation, Spielgefühl der Fahndung.
