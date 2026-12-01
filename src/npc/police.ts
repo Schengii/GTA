@@ -80,13 +80,15 @@ export interface Cop {
   home?: { x: number; z: number; heading: number; key: string } | null;
 }
 
-export interface Officer { /** Ermittler am Tatort: wird von Investigations gesteuert, bleibt auch ohne Fahndung */ invest?: boolean; /** Wachsoldat der Basis (patrouilliert, greift Eindringlinge an) */ soldier?: boolean; /** Soldat der Verstärkung bei 5 Sternen */ army?: boolean; wp?: number; human: Human; hp: number; stun?: number; meleeCd?: number; punchT?: number; x: number; z: number; state: 'run' | 'down'; downT: number; shootCd: number; side: number; node: [number, number]; /** Posten an einer Straßensperre: bleibt stehen, bis der Spieler nah kommt */ post?: boolean; /** Vom Spieler gefesselt (blieb niedergeschlagen liegen, Beute genommen) */ cuffed?: boolean }
+export interface Officer { /** Ermittler am Tatort: wird von Investigations gesteuert, bleibt auch ohne Fahndung */ invest?: boolean; /** Wachsoldat der Basis (patrouilliert, greift Eindringlinge an) */ soldier?: boolean; /** Soldat der Verstärkung bei 5 Sternen */ army?: boolean; wp?: number; human: Human; hp: number; stun?: number; meleeCd?: number; punchT?: number; x: number; z: number; state: 'run' | 'down'; downT: number; shootCd: number; side: number; node: [number, number]; /** Posten an einer Straßensperre: bleibt stehen, bis der Spieler nah kommt */ post?: boolean; /** Vom Spieler gefesselt (blieb niedergeschlagen liegen, Beute genommen) */ cuffed?: boolean; /** Wache vor einer Polizeistation: Standort (schießt auf Gesuchte in Reichweite) */ guard?: { x: number; z: number; key: string } }
 
 /** Feuerpausen (Sekunden: Mindestwert, Zufallsanteil) und Schadensfaktor der Armee bei 5 Sternen. */
 export const ARMY_HELI_CD: readonly [number, number] = [1.0, 0.9];
 export const ARMY_HELI_DAMAGE = 1.4;
 export const TANK_CD: readonly [number, number] = [4.5, 2];
 
+/** Reichweite, in der Wachen vor Polizeistationen auf Gesuchte schießen. */
+export const GUARD_RANGE = 32;
 const AVOID_OFFSETS = [0, 0.5, 1.0, 1.6, 2.2];
 
 /**
@@ -295,7 +297,38 @@ export class PoliceManager {
         this.vehicles.push(v);
         this.idle.push({ v, key, kind: 'car' });
       }
+      this.updateGuardPosts(st, key, px, pz);
     }
+  }
+
+  /** Vor jeder Wache stehen Beamte (Hauptwache 4, kleine 2); sie tauchen nur außer Sichtweite neu auf. */
+  private updateGuardPosts(st: { x: number; z: number; big: boolean }, key: string, px: number, pz: number) {
+    const want = st.big ? 4 : 2, have = this.officers.filter((o) => o.guard?.key === key).length;
+    if (have >= want) return;
+    const gz = st.z + (st.big ? 13 : 6) + 1.2;
+    for (let n = have; n < want; n++) {
+      const gx = st.x + (n % 2 ? 1 : -1) * (st.big ? 5 + 3 * Math.floor(n / 2) : 3);
+      if (Math.hypot(gx - px, gz - pz) < 35) continue; // nicht vor den Augen des Spielers auftauchen
+      const o = this.spawnOfficerAt(gx, gz, true);
+      o.guard = { x: gx, z: gz, key };
+      o.human.group.rotation.y = 0;
+    }
+  }
+
+  /** Wache: steht am Posten, bei Fahndung und Reichweite zielt und schießt sie, sonst bleibt sie stehen. */
+  private updateGuard(o: Officer, dt: number, stars: number, tx: number, tz: number, world: ChunkManager | null) {
+    const g = o.human.group, dx = tx - o.x, dz = tz - o.z, dist = Math.hypot(dx, dz);
+    if (dist > 260) { this.scene.remove(g); this.officers.splice(this.officers.indexOf(o), 1); return; }
+    o.human.setFar(dist > 40);
+    if (stars > 0 && dist < GUARD_RANGE) {
+      g.rotation.y = Math.atan2(dx, dz);
+      o.shootCd -= dt;
+      if (o.shootCd <= 0 && dist < OFFICER_RANGE + 8) { o.shootCd = 1.4 + Math.random() * 0.9; this.onOfficerFire.forEach((f) => f(o.x, o.z, tx, tz)); }
+      o.human.setAim(true);
+    } else o.human.setAim(false);
+    o.human.animate(0, dt);
+    g.position.set(o.x, groundHeight(o.x, o.z), o.z);
+    void world;
   }
 
   /** Eindringling in der Basis: main.ts erhöht die Fahndung. */
@@ -360,7 +393,7 @@ export class PoliceManager {
   }
 
   get count() { return this.cops.length; }
-  get officerCount() { return this.officers.filter((o) => o.state === 'run' && !o.post && !o.soldier && !o.army && !o.invest).length; }
+  get officerCount() { return this.officers.filter((o) => o.state === 'run' && !o.post && !o.soldier && !o.army && !o.invest && !o.guard).length; }
 
   /** Schaden an einem Polizisten. 'killed', wenn er dadurch zu Boden geht. */
   damageOfficer(o: Officer, amount: number, opts: { stun?: number } = {}): 'hit' | 'killed' {
@@ -441,6 +474,7 @@ export class PoliceManager {
         if ((o.state as string) === 'down') continue;
       }
       if (o.invest) continue; // Ermittler: Bewegung in Investigations
+      if (o.guard) { this.updateGuard(o, dt, stars, tx, tz, world); continue; }
       if (o.soldier) {
         if (this.updateSoldier(o, dt, tx, tz, world)) { this.trespassT -= dt; if (this.trespassT <= 0) { this.trespassT = 2; this.onTrespass.forEach((f) => f()); } }
         else if (dist > 400) { this.scene.remove(g); this.officers.splice(i, 1); }
