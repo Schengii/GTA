@@ -204,7 +204,7 @@ function buildChunk(data: ChunkData): LoadedChunk {
   const sm2 = instanced(unitBox, doorMatMat, data.shops.length);
   data.shops.forEach((s, i) => {
     const alongZ = s.nx !== 0; // Fassade steht senkrecht zur x-Achse -> Schild ist in z breit
-    mtx.compose(new THREE.Vector3(s.x - s.nx * 0.95, SIDEWALK_H + 3.3, s.z - s.nz * 0.95), q, alongZ ? new THREE.Vector3(0.25, 0.9, 3.4) : new THREE.Vector3(3.4, 0.9, 0.25));
+    mtx.compose(new THREE.Vector3(s.x - s.nx * 0.95, SIDEWALK_H + 2.95, s.z - s.nz * 0.95), q, alongZ ? new THREE.Vector3(0.45, 0.3, 3.4) : new THREE.Vector3(3.4, 0.3, 0.45));
     ss.setMatrixAt(i, mtx);
     ss.setColorAt(i, col.setHex(SHOP_COLORS[s.kind]));
     mtx.compose(new THREE.Vector3(s.x, SIDEWALK_H + 0.01, s.z), q, new THREE.Vector3(1.8, 0.03, 1.8));
