@@ -227,7 +227,7 @@ export function fillWild(data: ChunkData, cx: number, cz: number) {
     if (!br || br.xc < x0 || br.xc >= x0 + CHUNK_SIZE) continue;
     const { xc, zr } = br, D = BRIDGE_DECK;
     P(xc, D - 0.6, zr, BRIDGE_HALF * 2, 0.55, BRIDGE_WIDTH, 0x8c8f93);
-    P(xc, D - 0.05, zr, BRIDGE_HALF * 2, 0.05, 9, 0x2b2d31);
+    P(xc, D - 0.05, zr, BRIDGE_HALF * 2, 0.05, 9, 0x575a5f);
     for (let t = -36; t <= 36; t += 9) P(xc + t, D, zr, 3, 0.02, 0.22, 0xe0d8a0);
     for (const sgn of [-1, 1]) {
       P(xc, D, zr + sgn * 5.3, BRIDGE_HALF * 2, 0.9, 0.18, 0xb0b4b8);

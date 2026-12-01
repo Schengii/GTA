@@ -195,7 +195,7 @@ export class Minimap {
       ctx.font = '600 9px sans-serif'; ctx.textAlign = 'center'; ctx.textBaseline = 'middle'; ctx.lineWidth = 2.5; ctx.strokeStyle = 'rgba(0,0,0,0.85)'; ctx.fillStyle = '#d6dde4';
       const co = Math.cos(f.yaw), si = Math.sin(f.yaw);
       const put = (nm: string, wx: number, wz: number) => {
-        if (terrainHeight(wx, wz) <= SEA_LEVEL) return; // kein Straßenname über Wasser
+        if (!isCityChunk(Math.floor(wx / CHUNK_SIZE), Math.floor(wz / CHUNK_SIZE))) return; // Stadtnamen nur in der Stadt (Umland: Landstraßen ohne Namen)
         const dx = wx - f.px, dz = wz - f.pz;
         const sx = c + k * (dx * co - dz * si), sy = c + k * (dx * si + dz * co);
         if (Math.hypot(sx - c, sy - c) < c * 0.78) { ctx.strokeText(nm, sx, sy - 8); ctx.fillText(nm, sx, sy - 8); }
