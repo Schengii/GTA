@@ -9,6 +9,7 @@ import { Bullets, type Bullet } from './combat/bullets';
 import { Grenades, blastDamage } from './combat/grenades';
 import { AMMO_PACK, Loadout, WEAPONS, MeleeCombo, WEAPON_IDS, type WeaponId, type WeaponSpec } from './combat/weapons';
 import { installAutoDispose } from './render/autoDispose';
+import { EjectedDrivers } from './gameplay/ejected';
 import { createBankAlarm, createJail, type LockupEnv } from './gameplay/lockups';
 import { createShopCtx } from './ui/shopContext';
 import { statRows } from './ui/statRows';
@@ -234,6 +235,7 @@ let medics!: MedicService;
 police.releasePatrol = (v) => { traffic.release(v); v.disposable = true; };
 medics = new MedicService(scene, vehicles, pedestrians, { hospitals: (x, z, r) => city.stationsNear(x, z, r).filter((s) => s.kind === 'hospital') });
 /** Notruf vom Handy: Streife, Rettungswagen und Feuerwehr fahren zum Spieler (traffic/dispatch.ts). */
+const ejectedDrivers = new EjectedDrivers(scene);
 const dispatch: DispatchService = new DispatchService(scene, vehicles, {
   arrived: (kind) => banner(`${DISPATCH_INFO[kind].name.toUpperCase()} IST DA`),
   near: (v) => Math.hypot(v.x - (driving ? driving.x : player.position.x), v.z - (driving ? driving.z : player.position.z)) < 35,
@@ -911,12 +913,14 @@ function updateOnFoot(dt: number) {
 
 /** Einsteigen: Fahrzeug übernehmen (nach der Einstiegsanimation). */
 function boardVehicle(near: Vehicle) {
+  const wasAi = near.aiControlled;
   if (near.aiControlled) near.fuel = 25 + Math.random() * 75; // fremdes Auto: Tankinhalt zufällig
   fuelWarn = null;
   {
     driving = near;
     lastDriven = near;
     const wasDispatch = dispatch.release(near);
+    if (wasAi && near.spec.kind !== 'bus') ejectedDrivers.spawn(near.x + Math.cos(near.heading) * 0.8, near.z - Math.sin(near.heading) * 0.8, near.group.position.y, near.heading); // Fahrer fliegt raus
     if (police.release(near) || (wasDispatch && near.spec.style === 'police')) { wanted.crime(2.5); wanted.atLeast(8); banner('STREIFENWAGEN GEKLAUT – VERFOLGUNG!'); } // Polizeiauto-Klau
     else if (near.aiControlled) { wanted.crime(0.8); if (police.witness(near.x, near.z)) wanted.atLeast(3); } // Auto-Klau: bei Zeugen Verhaftung
     rescue.release(near);
@@ -2252,6 +2256,7 @@ function update(dt: number) {
   if (riding && !isTrainCar(riding) && !vehicles.includes(riding)) { riding = null; player.visible = true; }
   for (const a of aircraft) if (a !== flying) a.update(dt, NO_INPUT, groundHeight(a.x, a.z, a.y), false);
   updateDoors(dt);
+  ejectedDrivers.update(dt, (x, z, y) => groundHeight(x, z, y));
   if (cine) updateCine(dt); else if (flying) updateFlying(dt, flying); else if (driving) updateDriving(dt, driving); else if (riding) { if (isTrainCar(riding)) updateRidingTrain(dt, riding); else updateRiding(dt, riding); } else updateOnFoot(dt);
   updateFuelStation();
   updateContacts(dt);
@@ -2481,7 +2486,7 @@ addEventListener('keydown', (e) => {
 });
 
 if (import.meta.env.DEV) {
-  (window as unknown as Record<string, unknown>).__game = { progress, pickups, onKill, ui: { start: () => { saveEnabled = true; markTutorialSeen(localStorage); setState('start'); }, state: () => state, setState, setTestMode: (v: boolean) => { testMode = v; }, menus, bigMap }, loadout, grenades, combo, explodeGrenade, explode, contactHuman, CONTACT_LOOKS, VehicleCls: Vehicle, SPECS: VEHICLE_SPECS, bullets, hitDebug, melee, fireWeapon, throwGrenade, traceBullet, owned, taxiJob, side, phone, phoneEnv, dispatch, jailTest: { start: startJail, state: () => jailer.state }, shop: { enter: enterShop, leave: leaveShop, state: () => ({ interior: !!interior, menu: shopMenu }) }, story, storyVehicles, info: () => ({ calls: renderer.info.render.calls, tris: renderer.info.render.triangles, geos: renderer.info.memory.geometries, tex: renderer.info.memory.textures }), particles, sfx, saveGame, radio, weather, missions, setTime: (t: number) => { timeOfDay = t; }, busPassengers, trains, trainPassengers, tp: (x: number, z: number, heading = 0, y?: number, pit?: number) => { cancelCine(); if (pit !== undefined) pitch = pit; if (interior) leaveShop(); driving = null; riding = null; player.visible = true; player.rotation.y = heading; yaw = heading + Math.PI; player.position.set(x, y ?? groundHeight(x, z) + 0.1, z); vy = 0; city.update(x, z, 20); }, stats, wanted, police, rescue, medics, get player() { return player; }, vehicles, traffic, wildlife, countryTraffic, parkedCars, pedestrians, city, scene, renderer, camera, airTraffic, bridgeWalkers, aircraft, getFlying: () => flying, step: update, getDriving: () => driving };
+  (window as unknown as Record<string, unknown>).__game = { progress, pickups, onKill, ui: { start: () => { saveEnabled = true; markTutorialSeen(localStorage); setState('start'); }, state: () => state, setState, setTestMode: (v: boolean) => { testMode = v; }, menus, bigMap }, loadout, grenades, combo, explodeGrenade, explode, contactHuman, CONTACT_LOOKS, VehicleCls: Vehicle, SPECS: VEHICLE_SPECS, bullets, hitDebug, melee, fireWeapon, throwGrenade, traceBullet, owned, taxiJob, side, phone, phoneEnv, dispatch, ejectedDrivers, jailTest: { start: startJail, state: () => jailer.state }, shop: { enter: enterShop, leave: leaveShop, state: () => ({ interior: !!interior, menu: shopMenu }) }, story, storyVehicles, info: () => ({ calls: renderer.info.render.calls, tris: renderer.info.render.triangles, geos: renderer.info.memory.geometries, tex: renderer.info.memory.textures }), particles, sfx, saveGame, radio, weather, missions, setTime: (t: number) => { timeOfDay = t; }, busPassengers, trains, trainPassengers, tp: (x: number, z: number, heading = 0, y?: number, pit?: number) => { cancelCine(); if (pit !== undefined) pitch = pit; if (interior) leaveShop(); driving = null; riding = null; player.visible = true; player.rotation.y = heading; yaw = heading + Math.PI; player.position.set(x, y ?? groundHeight(x, z) + 0.1, z); vy = 0; city.update(x, z, 20); }, stats, wanted, police, rescue, medics, get player() { return player; }, vehicles, traffic, wildlife, countryTraffic, parkedCars, pedestrians, city, scene, renderer, camera, airTraffic, bridgeWalkers, aircraft, getFlying: () => flying, step: update, getDriving: () => driving };
 }
 
 // Leistungsanzeige (F3): FPS, Drawcalls, Dreiecke
