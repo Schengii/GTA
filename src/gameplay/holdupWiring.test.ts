@@ -94,6 +94,29 @@ describe('Transporter-Überfall (Verdrahtung)', () => {
     expect(t.runner.bagCount).toBeLessThan(7);
   });
 
+  it('Beutesäcke landen nie in einer Wand, auch wenn sie dorthin fliegen', () => {
+    // Wand ab x = 1,5: wer weiter rechts liegt, wird zurückgeschoben
+    const wall = (x: number, _z: number, r: number) => (x + r > 1.5 ? { x: 1.5 - (x + r), z: 0 } : null);
+    const t = vanEnv({ pushOut: wall, rnd: () => 0.25 }); // Flugrichtung +x, direkt in die Wand
+    const van = new Vehicle(JEWELVAN_SPEC, 0, 0, 0); t.vehicles.push(van);
+    t.runner.start(van);
+    standAtRear(t, van, VAN_SURRENDER_TIME + VAN_BREACH_TIME + 0.3);
+    for (let s = 0; s < 1; s += 0.1) t.runner.update(0.1, 40, 40); // Spieler weit weg: nichts wird aufgehoben
+    const bags = t.scene.children.filter((c) => c instanceof THREE.Mesh);
+    expect(bags.length).toBe(7);
+    for (const b of bags) expect(b.position.x + 0.4).toBeLessThanOrEqual(1.5 + 0.001);
+  });
+
+  it('ohne Wand fliegen die Säcke in die Flugrichtung (Gegenprobe)', () => {
+    const t = vanEnv({ rnd: () => 0.25 });
+    const van = new Vehicle(JEWELVAN_SPEC, 0, 0, 0); t.vehicles.push(van);
+    t.runner.start(van);
+    standAtRear(t, van, VAN_SURRENDER_TIME + VAN_BREACH_TIME + 0.3);
+    for (let s = 0; s < 1; s += 0.1) t.runner.update(0.1, 40, 40);
+    const bags = t.scene.children.filter((c) => c instanceof THREE.Mesh);
+    expect(Math.max(...bags.map((b) => b.position.x)) + 0.4).toBeGreaterThan(1.5); // ohne Wand läge mindestens ein Sack hinter der Wandlinie
+  });
+
   it('Zielen aus der Nähe lässt einen Transporter anhalten, ohne Zielen nicht', () => {
     let aim = false;
     const t = vanEnv({ aimKeyDown: () => aim });

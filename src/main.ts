@@ -43,6 +43,7 @@ import { Wanted } from './gameplay/wanted';
 import { clearSave, loadSave, writeSave } from './gameplay/save';
 import { Input, type InputTarget } from './ui/input';
 import { installDebugApi } from './debugApi';
+import { pullCameraOut, type ClipBox } from './render/cameraClip';
 import { esc } from './ui/html';
 import { KEYMAP_KEY, REBINDABLE, bindingRows, keyLabel, parseBindings, rebind, translate, type KeyBindings } from './ui/keymap';
 import { prefersReducedMotion, shakeFactor } from './ui/motion';
@@ -1107,6 +1108,14 @@ function updateCameraBase(dt: number) {
       camera.position.y = Math.max(camera.position.y, INTERIOR_Y + 0.4);
     }
     if (!interior) camera.position.y = Math.max(camera.position.y, groundHeight(camera.position.x, camera.position.z, player.position.y) + 0.7);
+    if (!interior) { // Kamera nicht in der Karosserie (z. B. am Heck eines Transporters)
+      const boxes: ClipBox[] = [];
+      for (const v of vehicles) {
+        if (v === driving || Math.hypot(v.x - camera.position.x, v.z - camera.position.z) > 14) continue;
+        boxes.push({ x: v.x, z: v.z, heading: v.heading, halfW: v.spec.width / 2, halfL: v.spec.length / 2, top: v.spec.bodyH + v.spec.cabinH + 0.3, y: v.group.position.y });
+      }
+      if (boxes.length) { const p = pullCameraOut(camera.position, { x: player.position.x, y: player.position.y + 1.5, z: player.position.z }, boxes); camera.position.set(p.x, p.y, p.z); }
+    }
     let ax = 0, az = 0;
     if (interior) { // im Raum etwas vor die Figur schauen, damit Tresen und Einrichtung im Bild liegen
       const fx = player.position.x - camera.position.x, fz = player.position.z - camera.position.z, fl = Math.hypot(fx, fz) || 1;
@@ -1251,6 +1260,10 @@ const vans = createVanHeistRunner({
   alarm: (x, z, r, n) => pedestrians.alarm(x, z, r, n),
   sfxShot: () => sfx.shot('pistol'), sfxCrash: (n) => sfx.crash(n), sfxClick: () => sfx.click(),
   sparks: (x, y, z, n) => particles.sparks(x, y, z, n),
+  pushOut: (x, z, r) => { // wie die Figur aus Gebäuden, Masten und Bäumen schieben, damit jeder Sack erreichbar bleibt
+    const p = new THREE.Vector3(x, groundHeight(x, z) + 0.3, z); city.resolveCollisions(p, r + 0.5);
+    return p.x !== x || p.z !== z ? { x: p.x - x, z: p.z - z } : null;
+  },
   hurt: (dmg) => { stats.damage(dmg, 0.3); hurtEl.style.opacity = '1'; hurtT = 0.3; sfx.crash(4); },
   earn: (n) => stats.earn(n),
   holdupDone: () => { gainXp(XP.holdup * 2); progress.holdups++; },

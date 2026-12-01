@@ -23,18 +23,21 @@ test('Transporter-Überfall: Besatzung, Heck aufbrechen, Beute, Säcke', async (
     const start = g.heist().van;
     const rear = { x: van.x - Math.sin(van.heading) * 3.8, z: van.z - Math.cos(van.heading) * 3.8 };
     step(110, () => { g.player.position.x = rear.x; g.player.position.z = rear.z; });
+    // Kamera darf nicht in der Karosserie liegen (Figur steht am Heck)
+    const cp = g.camera.position, ddx = cp.x - van.x, ddz = cp.z - van.z, sn = Math.sin(van.heading), cs = Math.cos(van.heading);
+    const camInside = Math.abs(ddx * cs - ddz * sn) < van.spec.width / 2 && Math.abs(ddx * sn + ddz * cs) < van.spec.length / 2 && cp.y < 3;
     const paid = g.stats.money - m0, bags = g.heist().bags;
     step(30); // Säcke müssen erst liegen (Aufheben ab 1,2 s)
     const bagObjs = g.scene.children.filter((c: any) => c.isMesh && c.geometry.parameters?.width === 0.5);
-    // Zwei Durchgänge: ein Sack kann an einem Hindernis landen und lässt sich dann nicht erreichen (zufällige Flugrichtung)
-    for (let pass = 0; pass < 2; pass++) for (const b of bagObjs) { if (!b.parent) continue; g.player.position.set(b.position.x, b.position.y, b.position.z); step(2); }
-    return { start, paid, bags, total: g.stats.money - m0, left: g.heist().bags, after: g.heist().van };
+    for (let pass = 0; pass < 1; pass++) for (const b of bagObjs) { if (!b.parent) continue; g.player.position.set(b.position.x, b.position.y, b.position.z); step(2); }
+    return { camInside, start, paid, bags, total: g.stats.money - m0, left: g.heist().bags, after: g.heist().van };
   });
+  expect(r.camInside).toBe(false);
   expect(r.start).toBe('surrender');
   expect(r.bags).toBe(7);
   expect(r.paid).toBeGreaterThan(500);
-  expect(r.total).toBeGreaterThanOrEqual(1300); // sofortige Beute plus mindestens sechs von sieben Säcken
-  expect(r.left).toBeLessThanOrEqual(1);
+  expect(r.total).toBeGreaterThanOrEqual(1500); // sofortige Beute plus alle sieben Säcke
+  expect(r.left).toBe(0);
   expect(r.after).toBeNull();
   expect(errors).toEqual([]);
 });

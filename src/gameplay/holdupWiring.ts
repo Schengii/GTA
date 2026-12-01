@@ -33,6 +33,8 @@ export interface VanHeistEnv {
   sfxCrash(n: number): void;
   sfxClick(): void;
   sparks(x: number, y: number, z: number, n: number): void;
+  /** Verschiebung, die einen Kreis aus Gebäuden schiebt (oder null): Beutesäcke liegen nie in Wänden. */
+  pushOut?(x: number, z: number, radius: number): { x: number; z: number } | null;
   /** Schaden am Spieler mit Treffer-Anzeige. */
   hurt(dmg: number): void;
   earn(amount: number): void;
@@ -146,6 +148,8 @@ export function createVanHeistRunner(env: VanHeistEnv) {
       }
       const k = Math.min(b.t, 0.6);
       if (b.t < 0.6) { b.m.position.x += b.vx * dt * (1 - k / 0.7); b.m.position.z += b.vz * dt * (1 - k / 0.7); } // fliegt nur kurz
+      const out = env.pushOut?.(b.m.position.x, b.m.position.z, 0.4);
+      if (out) { b.m.position.x += out.x; b.m.position.z += out.z; b.vx = 0; b.vz = 0; }
       b.m.position.y = Math.max(b.y + 0.17, b.m.position.y - (3 + b.t * 14) * dt);
       if (b.t > 40) { env.scene.remove(b.m); bags.splice(i, 1); }
     }
