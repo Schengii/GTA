@@ -11,7 +11,7 @@ export const APPROACH_DECEL = 7;
 const angleDelta = (a: number, b: number) => Math.atan2(Math.sin(b - a), Math.cos(b - a));
 
 /** Fährt ein Fahrzeug einen Schritt zum Ziel, weicht Hindernissen aus und hält `stop` Meter davor. Gibt die Entfernung zurück. */
-export function driveTo(v: Vehicle, st: DriveState, tx: number, tz: number, stop: number, dt: number, world: ChunkManager | null): number {
+export function driveTo(v: Vehicle, st: DriveState, tx: number, tz: number, stop: number, dt: number, world: ChunkManager | null, passSpeed?: number): number {
   const dx = tx - v.x, dz = tz - v.z, d = Math.hypot(dx, dz);
   let want = Math.atan2(dx, dz);
   if (world && v.speed > 2.5 && d > 12) {
@@ -26,7 +26,8 @@ export function driveTo(v: Vehicle, st: DriveState, tx: number, tz: number, stop
     steer = THREE.MathUtils.clamp(delta * 2.2, -1, 1);
     throttle = d <= stop ? 0 : Math.abs(delta) > 1.9 ? 0.4 : d > 45 ? 0.9 : d > stop + 10 ? 0.5 : 0.25;
     // Vor dem Ziel rechtzeitig bremsen (sonst kreist ein Wagen mit Höchsttempo um den Haltepunkt): erlaubtes Tempo fällt mit der Reststrecke
-    if (d < 70 && d > stop && v.speed > Math.max(4, Math.sqrt(2 * APPROACH_DECEL * (d - stop)))) throttle = -1;
+    if (passSpeed !== undefined) { if (d < 30 && v.speed > passSpeed) throttle = -1; } // Zwischenpunkt: nur vor Kurven bremsen, nicht anhalten
+    else if (d < 70 && d > stop && v.speed > Math.max(4, Math.sqrt(2 * APPROACH_DECEL * (d - stop)))) throttle = -1;
     if (v.speed < 1 && d > stop + 2) { st.stuckT += dt; if (st.stuckT > 1.5) {
         st.jams = (st.jams ?? 0) + 1;
         // Zweiter erfolgloser Rückwärtsgang: ein Stück frei in Zielrichtung versetzen (enge Kurve, Baumstamm, Mast am Rand)
@@ -79,6 +80,12 @@ export function driveRoute(v: Vehicle, st: RouteState, tx: number, tz: number, s
   let aim = st.route[0];
   if (aim && Math.hypot(aim.x - v.x, aim.z - v.z) < ORBIT_DIST) { st.nearT = (st.nearT ?? 0) + dt; if (st.nearT > ORBIT_TIME && st.route.length > 1) { st.route.shift(); st.nearT = 0; aim = st.route[0]; } } else st.nearT = 0;
   if (!aim) return driveTo(v, st, tx, tz, stop, dt, world);
-  driveTo(v, st, aim.x, aim.z, 0.5, dt, world);
+  let pass: number | undefined;
+  if (st.route.length > 1) { // nicht der letzte Wegpunkt: durchfahren, vor einer Kurve auf Kurventempo
+    const next = st.route[1], a1 = Math.atan2(aim.x - v.x, aim.z - v.z), a2 = Math.atan2(next.x - aim.x, next.z - aim.z);
+    const turn = Math.abs(Math.atan2(Math.sin(a2 - a1), Math.cos(a2 - a1)));
+    pass = turn > 0.6 ? 9 : 40;
+  }
+  driveTo(v, st, aim.x, aim.z, 0.5, dt, world, pass);
   return dist;
 }

@@ -32,3 +32,9 @@ GTA Spielverbesserungen:
 27. bei gefahrenen Autos soll es eine Animation geben, wenn der Spieler sich dann das Auto klaut und den aktuellen Fahrer aus dem Fahrzeug wirft.
 28. Man soll die Polizisten und das befaffnete Militär besser als Menschen erkennen können und man soll diese auch überfahren, überfallen, gefangennehmen und töten können.
 29. Die Feuerwehr und Polizei und Krankenwagen dürfen im Notfall mit Blaulicht fahren und sollen gut erkennbar sein. Teste die verschiedenen Situationen
+
+30. In der Stadt sind bei 2 Sternen zu viele Streifenwagen bei einer Verfolgung dabei. Es ist zu schwer zu entkommen und durch die ganzen Polizeistreifen werden die sterne schnell auf 3 oder noch mehr erhöht.
+31. Die Polizei soll ab 3 Sternen versuchen die Person aus dem Wagen zu ziehen und zu verhaften.
+32. Es soll noch bauarbeiter geben, die Baustellen auf der Straße bauen und absperren sollen und die z.B. umgefahrene Lampen oder sonstige Sachen auf den Straßen wieder errichten sollen mit Animationen.
+33. Der Abschleppdienst soll ein gelbes Warnlicht auf dem Dach haben und soll so vorallem im dunkeln besser zu sehen sein, wenn er ein Auto abschleppen möchte.
+34.

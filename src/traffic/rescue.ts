@@ -56,13 +56,13 @@ export const DISPATCH_DELAY = 3, SPRAY_TIME = 6, TOW_DELAY = 2.5;
 /** Abstand des Wracks hinter dem Abschleppwagen: siehe towAnim.ts. */
 export { TOW_HITCH } from './towAnim';
 
-export interface Responder { v: Vehicle; origin: { x: number; z: number }; side: number; stuckT: number; reverseT: number; leaving: boolean; age: number }
+export interface Responder { v: Vehicle; origin: { x: number; z: number }; side: number; stuckT: number; reverseT: number; leaving: boolean; age: number; /** Erfolglose Rückwärtsgänge in Folge (von driveTo gezählt). */ jams?: number }
 
 type Phase = 'burn' | 'fireArrive' | 'spray' | 'towWait' | 'towArrive' | 'hook' | 'haul' | 'drop';
 interface Incident {
   cordon?: { group: THREE.Group; car: Vehicle | null }; wreck: Vehicle; phase: Phase; t: number; age: number;
   fire: Responder | null; tow: Responder | null; cop: Responder | null; amb: Responder | null;
-  copState: 'drive' | 'scene'; ambState: 'drive' | 'treat' | 'done'; ambT: number; copMoved?: boolean; ambMoved?: boolean; fireMoved?: boolean;
+  copState: 'drive' | 'scene'; ambState: 'drive' | 'treat' | 'done'; ambT: number; copMoved?: boolean; ambMoved?: boolean; fireMoved?: boolean; /** Wie oft ein festgefahrener Einsatzwagen schon versetzt wurde. */ jamMoves?: number;
   injured?: { h: Human; x: number; z: number }; medics?: { h: Human; x: number; z: number }[];
   rig?: TowRig; dest?: { x: number; z: number } | null;
 }
@@ -247,9 +247,12 @@ export class RescueService {
 
   /** Streife (sperrt ab) und Rettungswagen (Sanitäter versorgen den Verletzten neben dem Wrack). */
   /** Einsatzwagen hat zu lange gebraucht (weite Wache, Umwege): frischer Wagen 45 bis 65 m vor dem Einsatzort. */
-  private relocate(r: Responder, spec: VehicleSpec, w: Vehicle, px: number, pz: number): Responder {
+  private relocate(r: Responder, spec: VehicleSpec, w: Vehicle, px: number, pz: number, force = false): Responder {
+    const dOld = Math.hypot(r.v.x - w.x, r.v.z - w.z);
+    if (!force && dOld < 70) return r; // schon nah genug: nicht weiter weg setzen
     const n = spawnOnRoad(this.scene, this.vehicles, spec, w.x, w.z, px, pz, undefined, [45, 65]);
     if (!n) return r;
+    if (!force && Math.hypot(n.v.x - w.x, n.v.z - w.z) >= dOld) { this.remove(n.v); return r; } // der neue Platz wäre nicht näher
     this.remove(r.v);
     return n;
   }
@@ -347,6 +350,7 @@ export class RescueService {
         let r = inc.fire;
         if (!r) { inc.phase = 'burn'; inc.t = 0; continue; }
         if (inc.t > FIRE_RELOCATE_AFTER && !inc.fireMoved) { inc.fireMoved = true; r = inc.fire = this.relocate(r, VEHICLE_SPECS.firetruck, w, px, pz); }
+        else if ((r.jams ?? 0) >= 3 && (inc.jamMoves ?? 0) < 3) { inc.jamMoves = (inc.jamMoves ?? 0) + 1; r = inc.fire = this.relocate(r, VEHICLE_SPECS.firetruck, w, px, pz, true); } // festgefahren: an freien Platz versetzen
         this.flashLights(r);
         const d = driveTo(r.v, r, w.x, w.z, 10, dt, world);
         if ((d < 12 && r.v.speed < 1.5) || inc.t > 100) { inc.phase = 'spray'; inc.t = 0; this.hooks.sound?.('spray', w.x, w.z); }
@@ -374,6 +378,7 @@ export class RescueService {
       } else if (inc.phase === 'towArrive') {
         const r = inc.tow;
         if (!r) { inc.phase = 'towWait'; inc.t = 0; continue; }
+        if ((r.jams ?? 0) >= 3 && (inc.jamMoves ?? 0) < 3) { inc.jamMoves = (inc.jamMoves ?? 0) + 1; inc.tow = this.relocate(r, r.v.spec, w, px, pz, true); continue; } // festgefahren: versetzen
         const d = driveTo(r.v, r, w.x, w.z, 6.6, dt, world);
         if ((d < 8.5 && r.v.speed < 1.5) || inc.t > 100) { inc.phase = 'hook'; inc.t = 0; inc.rig = new TowRig(this.scene, r.v, w); }
       } else if (inc.phase === 'hook') {
