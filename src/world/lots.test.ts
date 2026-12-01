@@ -56,3 +56,24 @@ describe('Begehbare Gebäude', () => {
     for (const k of Object.keys(count)) expect(count[k], k).toBeGreaterThan(0);
   });
 });
+
+describe('Schrottplätze', () => {
+  it('alle Schrottplätze sind vorhanden, haben ein Tor-Ziel auf der Straße und liegen nicht auf anderen Läden', async () => {
+    const { SCRAP_LOTS, scrapGateNear, lotCenter } = await import('./city');
+    let labels = 0;
+    const others: { x: number; z: number }[] = [];
+    for (let cx = -8; cx <= 8; cx++) for (let cz = -8; cz <= 8; cz++) {
+      const d = generateChunk(cx, cz);
+      labels += d.labels.filter((l) => l.text === 'SCHROTTPLATZ').length;
+      others.push(...d.shops);
+    }
+    expect(labels).toBe(SCRAP_LOTS.length);
+    for (const l of SCRAP_LOTS) {
+      const c = lotCenter(l);
+      expect(others.some((o) => Math.hypot(o.x - c.x, o.z - c.z) < 14)).toBe(false);
+      const g = scrapGateNear(c.x, c.z)!;
+      expect(g).not.toBeNull();
+      expect(Math.hypot(g.x - c.x, g.z - c.z)).toBeLessThan(40);
+    }
+  });
+});

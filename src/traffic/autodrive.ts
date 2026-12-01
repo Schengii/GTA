@@ -6,6 +6,8 @@ import { pickHeading } from '../npc/police';
 /** Zustand der einfachen Zielfahrt (Ausweichseite, Zeit ohne Fortschritt, Rückwärtsfahren). */
 export interface DriveState { side: number; stuckT: number; reverseT: number; /** Rückwärts-Versuche in Folge ohne freie Fahrt */ jams?: number }
 
+/** Verzögerung (m/s²), mit der ein Wagen vor dem Ziel einplant. */
+export const APPROACH_DECEL = 7;
 const angleDelta = (a: number, b: number) => Math.atan2(Math.sin(b - a), Math.cos(b - a));
 
 /** Fährt ein Fahrzeug einen Schritt zum Ziel, weicht Hindernissen aus und hält `stop` Meter davor. Gibt die Entfernung zurück. */
@@ -23,6 +25,8 @@ export function driveTo(v: Vehicle, st: DriveState, tx: number, tz: number, stop
   else {
     steer = THREE.MathUtils.clamp(delta * 2.2, -1, 1);
     throttle = d <= stop ? 0 : Math.abs(delta) > 1.9 ? 0.4 : d > 45 ? 0.9 : d > stop + 10 ? 0.5 : 0.25;
+    // Vor dem Ziel rechtzeitig bremsen (sonst kreist ein Wagen mit Höchsttempo um den Haltepunkt): erlaubtes Tempo fällt mit der Reststrecke
+    if (d < 70 && d > stop && v.speed > Math.max(4, Math.sqrt(2 * APPROACH_DECEL * (d - stop)))) throttle = -1;
     if (v.speed < 1 && d > stop + 2) { st.stuckT += dt; if (st.stuckT > 1.5) {
         st.jams = (st.jams ?? 0) + 1;
         // Zweiter erfolgloser Rückwärtsgang: ein Stück frei in Zielrichtung versetzen (enge Kurve, Baumstamm, Mast am Rand)

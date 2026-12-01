@@ -9,7 +9,7 @@ import { isCityChunk, terrainSurface } from './terrain';
 import { fillWild } from './wild';
 import { overpassAxis, overpassHeight, overpassCenter } from './overpass';
 import type { StationKind } from './civic';
-import { addJewelry, addHotel, addEmergencyStation, addBank, addFuelStation, addGardenHouse, addHospital, addKindergarten, addMarket, addOfficePark, addPrison, addRealtor, addOverpass, addRoundabout, addSchool } from './civic';
+import { addScrapyard, addJewelry, addHotel, addEmergencyStation, addBank, addFuelStation, addGardenHouse, addHospital, addKindergarten, addMarket, addOfficePark, addPrison, addRealtor, addOverpass, addRoundabout, addSchool } from './civic';
 import { FLOOR_HEIGHT, PROPERTIES, PROPERTY_IDS, PROPERTY_SIZE, propertyFloors, propertyPos } from '../gameplay/home';
 
 /** Ein Block (bebaubare Fläche) ist BLOCK breit, dazwischen liegt eine Straße der Breite ROAD. */
@@ -193,18 +193,33 @@ export const FUEL_LOTS = [{ i: 0, j: -2, lx: 1, lz: 1 }, { i: -3, j: 1, lx: 0, l
 export const HOTEL_LOTS = [{ i: -1, j: -3, lx: 1, lz: 1 }, { i: -4, j: 2, lx: 0, lz: 0 }];
 /** Juweliere: feste Grundstücke; von dort fahren Schmucktransporter durch die Stadt. */
 export const JEWELRY_LOTS = [{ i: 0, j: 1, lx: 1, lz: 0 }, { i: -2, j: 1, lx: 1, lz: 0 }, { i: 3, j: 2, lx: 1, lz: 1 }];
+/** Schrottplätze: feste Grundstücke am Stadtrand; Abschleppwagen bringen Wracks hierher. */
+export const SCRAP_LOTS = [{ i: -4, j: -3, lx: 0, lz: 1 }, { i: 5, j: -2, lx: 1, lz: 0 }, { i: -2, j: 5, lx: 0, lz: 1 }];
+/** Mittelpunkt eines Grundstücks. */
+export const lotCenter = (l: { i: number; j: number; lx: number; lz: number }) => ({ x: l.i * CELL + l.lx * (BLOCK / 2) + BLOCK / 4, z: l.j * CELL + l.lz * (BLOCK / 2) + BLOCK / 4 });
+/** Zufahrt zum Schrottplatz auf der Straße vor dem Tor, nächster zu (x, z) (oder null). */
+export function scrapGateNear(x: number, z: number, reach = 900): { x: number; z: number } | null {
+  let best: { x: number; z: number } | null = null, bd = reach;
+  for (const l of SCRAP_LOTS) {
+    const c = lotCenter(l), out = l.lz === 1 ? 1 : -1, g = { x: c.x, z: c.z + out * (BLOCK / 4 + 8) };
+    const d = Math.hypot(g.x - x, g.z - z);
+    if (d < bd) { best = g; bd = d; }
+  }
+  return best;
+}
 export const FIRE_LOTS = [{ i: -2, j: 3, lx: 1, lz: 0 }, { i: 4, j: -3, lx: 0, lz: 1 }];
 export const EMS_LOTS = [{ i: 0, j: 3, lx: 1, lz: 0 }, { i: -4, j: -1, lx: 0, lz: 1 }];
 const sameLot = (l: { i: number; j: number; lx: number; lz: number }, i: number, j: number, lx: number, lz: number) => l.i === i && l.j === j && l.lx === lx && l.lz === lz;
 export const isFuelLot = (i: number, j: number, lx: number, lz: number) => FUEL_LOTS.some((b) => b.i === i && b.j === j && b.lx === lx && b.lz === lz);
 export const isBankLot = (i: number, j: number, lx: number, lz: number) => BANK_LOTS.some((b) => b.i === i && b.j === j && b.lx === lx && b.lz === lz);
 /** Besondere Grundstücke (ohne Zufallsstrom: deterministisch aus Koordinaten). */
-export function civicLot(i: number, j: number, lx: number, lz: number): 'fuel' | 'bank' | 'garden' | 'school' | 'kinder' | 'office' | 'market' | 'realtor' | 'hotel' | 'jewelry' | 'fire' | 'ems' | null {
+export function civicLot(i: number, j: number, lx: number, lz: number): 'fuel' | 'bank' | 'garden' | 'school' | 'kinder' | 'office' | 'market' | 'realtor' | 'hotel' | 'jewelry' | 'scrap' | 'fire' | 'ems' | null {
   if (i === REALTOR_LOT.i && j === REALTOR_LOT.j && lx === REALTOR_LOT.lx && lz === REALTOR_LOT.lz) return 'realtor'; // ein Makler nahe der Stadtmitte
   if (isBankLot(i, j, lx, lz)) return 'bank';
   if (isFuelLot(i, j, lx, lz)) return 'fuel';
   if (HOTEL_LOTS.some((l) => sameLot(l, i, j, lx, lz))) return 'hotel';
   if (JEWELRY_LOTS.some((l) => sameLot(l, i, j, lx, lz))) return 'jewelry';
+  if (SCRAP_LOTS.some((l) => sameLot(l, i, j, lx, lz))) return 'scrap';
   if (FIRE_LOTS.some((l) => sameLot(l, i, j, lx, lz))) return 'fire';
   if (EMS_LOTS.some((l) => sameLot(l, i, j, lx, lz))) return 'ems';
   if (Math.abs(i) <= 1 && Math.abs(j) <= 1) return null;
@@ -624,6 +639,7 @@ export function generateChunk(cx: number, cz: number): ChunkData {
               else if (civic === 'bank') addBank(data, gx, gz, lot - 2, cr, lx === 0 ? -1 : 1);
               else if (civic === 'fuel') addFuelStation(data, gx, gz, lot - 2, cr, lx === 0 ? -1 : 1);
               else if (civic === 'hotel') addHotel(data, gx, gz, lot - 2, cr, lx === 0 ? -1 : 1);
+              else if (civic === 'scrap') addScrapyard(data, gx, gz, lot - 2, cr, lz);
               else if (civic === 'jewelry') addJewelry(data, gx, gz, lot - 2, cr, lx === 0 ? -1 : 1);
               else if (civic === 'fire' || civic === 'ems') addEmergencyStation(data, gx, gz, lot - 2, cr, lx === 0 ? -1 : 1, civic);
               else addMarket(data, gx, gz, lot - 2, cr);

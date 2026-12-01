@@ -42,6 +42,28 @@ function fenceRect(c: Ctx, cx: number, cz: number, w: number, d: number, gate: n
 
 const tree = (c: Ctx, x: number, z: number, s = 0.9) => c.data.trees.push({ x, z, s, kind: c.rnd() < 0.5 ? 1 : 0 });
 
+/** Schrottplatz: hoher Zaun mit Tor zur Straße (lz = 1: Tor nach +z, sonst -z), Autopressen-Stapel, Kran, Bürocontainer und Schild. */
+export function addScrapyard(data: ChunkData, cx: number, cz: number, size: number, rnd: () => number, lz: number) {
+  const c: Ctx = { data, rnd };
+  const out = lz === 1 ? 1 : -1; // Richtung zur Straße
+  fenceRect(c, cx, cz, size - 1, size - 1, lz === 1 ? 2 : 3, 0x6a6e74, 2.2);
+  P(c, cx, H, cz, size - 2, 0.04, size - 2, 0x4a4743); // Schotterboden
+  const rust = [0x8a4a32, 0x6a6e74, 0x3a5a7a, 0x7a6a3a, 0x5a3a3a, 0x4a4f55];
+  // Stapel zerquetschter Autos (Quader), je mit Hindernis
+  for (const [dx, dz] of [[-6, -out * 3], [-1, -out * 6], [5, -out * 3]] as const) {
+    const n = 2 + Math.floor(rnd() * 3);
+    for (let k = 0; k < n; k++) P(c, cx + dx + (rnd() - 0.5) * 0.4, H + k * 0.7, cz + dz + (rnd() - 0.5) * 0.4, 3.8, 0.65, 1.8, rust[Math.floor(rnd() * rust.length)]);
+    data.colliders.push({ x: cx + dx, z: cz + dz, r: 2.0, h: 0.7 * n });
+  }
+  // Kran: Mast, Ausleger, Seil und Magnet
+  P(c, cx + 8, H, cz - out * 8, 0.6, 9, 0.6, 0xe8b300); P(c, cx + 4, H + 9, cz - out * 8, 9, 0.4, 0.5, 0xe8b300); P(c, cx + 1, H + 5, cz - out * 8, 0.06, 4, 0.06, 0x333333); P(c, cx + 1, H + 4.6, cz - out * 8, 1.2, 0.4, 1.2, 0x555a60);
+  data.colliders.push({ x: cx + 8, z: cz - out * 8, r: 0.6, h: 9 });
+  // Bürocontainer am Tor
+  data.buildings.push({ x: cx - 7, z: cz + out * (size / 2 - 3), w: 5.6, d: 5.2, h: 2.6, color: 0x3a6a9a });
+  data.labels.push({ x: cx, y: H + 3.1, z: cz + out * (size / 2 + 0.1), ry: out > 0 ? 0 : Math.PI, w: 7, h: 1.1, text: 'SCHROTTPLATZ', style: 'poster' });
+  data.glows.push({ x: cx + 4, y: H + 9.4, z: cz - out * 8, w: 0.4, h: 0.4, d: 0.4, color: 0xff6a1a });
+}
+
 /** Wohnhaus mit Garten und Zaun auf einem Grundstück. */
 export function addGardenHouse(data: ChunkData, cx: number, cz: number, size: number, rnd: () => number) {
   const c: Ctx = { data, rnd };

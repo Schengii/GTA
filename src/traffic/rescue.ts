@@ -5,7 +5,9 @@ import type { ChunkManager } from '../world/chunkManager';
 import { CHUNK_SIZE } from '../world/dims';
 import { isCityChunk } from '../world/terrain';
 import { DIRS, ROAD_CENTER, intersectionCenter, laneOffset } from './trafficAI';
-import { CELL, BLOCK, FIRE_LOTS, groundHeight } from '../world/city';
+import { CELL, BLOCK, FIRE_LOTS, EMS_LOTS, groundHeight, scrapGateNear } from '../world/city';
+import { createHuman, type Human } from '../npc/human';
+import { TowRig } from './towAnim';
 import { driveRoute as driveTo } from './autodrive';
 
 /** Streifenwagen an der Absperrung (steht still, Blaulicht). */
@@ -50,16 +52,28 @@ export const TOW_SPEC: VehicleSpec = { ...VEHICLE_SPECS.pickup, name: 'Abschlepp
 /** Wie lange ein Wrack ohne Feuerwehr brennt, bevor die Feuerwehr eintrifft (wird beim Löschen auf 0 gesetzt). */
 export const BURN_UNTIL_EXTINGUISHED = 600;
 /** Sekunden bis zum Alarm, Löschdauer, Sekunden bis zum Abschleppwagen, Anhängen. */
-export const DISPATCH_DELAY = 3, SPRAY_TIME = 6, TOW_DELAY = 2.5, HOOK_TIME = 3;
-/** Abstand des Wracks hinter dem Abschleppwagen (Mitte zu Mitte). */
-export const TOW_HITCH = 5.6;
+export const DISPATCH_DELAY = 3, SPRAY_TIME = 6, TOW_DELAY = 2.5;
+/** Abstand des Wracks hinter dem Abschleppwagen: siehe towAnim.ts. */
+export { TOW_HITCH } from './towAnim';
 
 export interface Responder { v: Vehicle; origin: { x: number; z: number }; side: number; stuckT: number; reverseT: number; leaving: boolean; age: number }
 
-type Phase = 'burn' | 'fireArrive' | 'spray' | 'towWait' | 'towArrive' | 'hook' | 'haul';
-interface Incident { cordon?: { group: THREE.Group; car: Vehicle | null }; wreck: Vehicle; phase: Phase; t: number; fire: Responder | null; tow: Responder | null }
+type Phase = 'burn' | 'fireArrive' | 'spray' | 'towWait' | 'towArrive' | 'hook' | 'haul' | 'drop';
+interface Incident {
+  cordon?: { group: THREE.Group; car: Vehicle | null }; wreck: Vehicle; phase: Phase; t: number; age: number;
+  fire: Responder | null; tow: Responder | null; cop: Responder | null; amb: Responder | null;
+  copState: 'drive' | 'scene'; ambState: 'drive' | 'treat' | 'done'; ambT: number; copMoved?: boolean; ambMoved?: boolean; fireMoved?: boolean;
+  injured?: { h: Human; x: number; z: number }; medics?: { h: Human; x: number; z: number }[];
+  rig?: TowRig; dest?: { x: number; z: number } | null;
+}
+/** Sanitäter: Gehzeit zum Verletzten, Behandlung, Rückweg (Sekunden); längste Fahrt des Abschleppwagens zum Schrottplatz. */
+/** Nach so vielen Sekunden Anfahrt wird ein Einsatzwagen näher gesetzt; so lange wartet der Abschleppwagen höchstens auf die anderen. */
+export const RELOCATE_AFTER = 45, TOW_WAIT_MAX = 150;
+export const MEDIC_WALK = 3, MEDIC_TREAT = 6, MEDIC_BACK = 3, HAUL_TIMEOUT = 240;
 
 export interface RescueHooks {
+  /** Ziel für den Abschleppwagen (Tor des Schrottplatzes) oder null; ohne Angabe der nächste Schrottplatz der Stadt. */
+  scrapyard?: (x: number, z: number) => { x: number; z: number } | null;
   /** Fahrzeuge, die nie abgeschleppt werden (Spielerwagen, Story, Fahrzeug des Spielers). */
   skip: (v: Vehicle) => boolean;
   /** Wasserstrahl von (x,y,z) zum Ziel. */
@@ -118,12 +132,12 @@ export function spawnOnRoad(scene: THREE.Scene, vehicles: Vehicle[], spec: Vehic
 }
 
 /**
- * Feuerwehr und Abschleppdienst: Ein zerstörtes Auto in der Stadt brennt, bis die Feuerwehr eintrifft und es löscht.
- * Danach kommt ein Abschleppwagen, hängt das Wrack an und fährt es weg.
+ * Einsatz nach einem Wrack (Unfall oder Brand): Polizei sperrt ab, der Rettungswagen versorgt den Verletzten, die Feuerwehr löscht.
+ * Erst danach kommt der Abschleppwagen, hängt das Wrack an (Animation) und fährt es zum Schrottplatz.
  */
 export class RescueService {
   readonly incidents: Incident[] = [];
-  /** Feuerwehrwagen und Abschleppwagen im Einsatz (für den Ton). */
+  /** Feuerwehrwagen im Einsatz (für den Ton). */
   get fireActive(): Vehicle[] { return this.incidents.filter((i) => i.fire && !i.fire.leaving).map((i) => i.fire!.v); }
   private scanT = 0;
   private flash = 0;
@@ -132,8 +146,16 @@ export class RescueService {
 
   get active() { return this.incidents.length; }
 
-  /** Löschfahrzeuge mit Blaulicht auf der Anfahrt (Verkehr gibt Vorfahrt). */
-  get activeVehicles(): Vehicle[] { return this.incidents.filter((i) => i.fire && i.phase === 'fireArrive').map((i) => i.fire!.v); }
+  /** Einsatzfahrzeuge mit Blaulicht auf der Anfahrt (Verkehr gibt Vorfahrt). */
+  get activeVehicles(): Vehicle[] {
+    const out: Vehicle[] = [];
+    for (const i of this.incidents) {
+      if (i.fire && i.phase === 'fireArrive') out.push(i.fire.v);
+      if (i.cop && i.copState === 'drive') out.push(i.cop.v);
+      if (i.amb && i.ambState === 'drive') out.push(i.amb.v);
+    }
+    return out;
+  }
 
   /** Spieler übernimmt ein Einsatzfahrzeug: wird nicht mehr gesteuert. */
   release(v: Vehicle): boolean {
@@ -141,9 +163,13 @@ export class RescueService {
     const li = this.leavers.findIndex((r) => r.v === v);
     if (li >= 0) { this.leavers.splice(li, 1); v.aiControlled = false; v.disposable = false; found = true; }
     for (const inc of this.incidents) {
-      for (const k of ['fire', 'tow'] as const) {
+      for (const k of ['fire', 'tow', 'cop', 'amb'] as const) {
         const r = inc[k];
-        if (r && r.v === v) { v.aiControlled = false; v.disposable = false; inc[k] = null; found = true; if (k === 'tow' && inc.phase === 'haul') inc.phase = 'burn'; }
+        if (r && r.v === v) {
+          v.aiControlled = false; v.disposable = false; inc[k] = null; found = true;
+          if (k === 'tow') { this.dropRig(inc); if (inc.phase === 'haul' || inc.phase === 'hook' || inc.phase === 'drop') inc.phase = 'towWait'; }
+          if (k === 'amb') { this.dropMedics(inc); inc.ambState = 'done'; }
+        }
       }
     }
     return found;
@@ -156,25 +182,15 @@ export class RescueService {
   }
 
   private spawnResponder(spec: VehicleSpec, wreck: Vehicle, px: number, pz: number): Responder | null {
-    return spawnOnRoad(this.scene, this.vehicles, spec, wreck.x, wreck.z, px, pz, spec === TOW_SPEC ? undefined : FIRE_LOTS);
+    return spawnOnRoad(this.scene, this.vehicles, spec, wreck.x, wreck.z, px, pz, spec === VEHICLE_SPECS.firetruck ? FIRE_LOTS : spec === VEHICLE_SPECS.ambulance ? EMS_LOTS : undefined);
   }
 
-  /** Polizei sperrt den Einsatzort ab: Leitkegel mit Flatterband und ein Streifenwagen mit Blaulicht am Rand. */
-  private setupCordon(inc: Incident, world: ChunkManager | null) {
+  /** Polizei sperrt den Einsatzort ab: Leitkegel mit Flatterband (der Streifenwagen steht schon am Rand). */
+  private setupCordon(inc: Incident) {
     const w = inc.wreck, y = groundHeight(w.x, w.z);
     const group = buildCordon(w.x, w.z, y);
     this.scene.add(group);
-    let car: Vehicle | null = null;
-    const s = Math.sin(w.heading), c = Math.cos(w.heading);
-    for (const [along, side] of [[-9, 2.5], [9, -2.5], [-9, -2.5], [9, 2.5]]) {
-      const x = w.x + s * along + c * side, z = w.z + c * along - s * side;
-      if (world?.pushOutCircle(x, z, 2.6) || this.vehicles.some((o) => Math.hypot(o.x - x, o.z - z) < 5)) continue;
-      car = new Vehicle(SCENE_CAR, x, z, w.heading + (along < 0 ? 0.55 : -0.55) * (side > 0 ? 1 : -1));
-      car.disposable = false; car.aiControlled = false;
-      this.scene.add(car.group); this.vehicles.push(car);
-      break;
-    }
-    inc.cordon = { group, car };
+    inc.cordon = { group, car: null };
   }
 
   private flashLights(r: Responder | null) {
@@ -185,17 +201,104 @@ export class RescueService {
     b.blue.color.setHex(on ? 0x000a40 : 0x3a6bff);
   }
 
-  /** Einsatz beenden: Einsatzfahrzeuge entfernen, Wrack bleibt, wenn `keepWreck`. */
+  private dropRig(inc: Incident) { inc.rig?.dispose(); inc.rig = undefined; }
+  private dropMedics(inc: Incident) {
+    for (const m of inc.medics ?? []) this.scene.remove(m.h.group);
+    inc.medics = undefined;
+    if (inc.injured) { this.scene.remove(inc.injured.h.group); inc.injured = undefined; }
+  }
+
+  /** Einsatz abbrechen: Einsatzfahrzeuge entfernen, Wrack bleibt, wenn `keepWreck`. */
   private finish(i: number, keepWreck: boolean) {
     const inc = this.incidents[i];
     if (inc.fire && !inc.fire.leaving) this.remove(inc.fire.v);
-    if (inc.tow) this.remove(inc.tow.v);
+    for (const k of ['tow', 'cop', 'amb'] as const) { const r = inc[k]; if (r) { this.remove(r.v); inc[k] = null; } }
+    this.dropRig(inc);
+    this.dropMedics(inc);
     if (inc.cordon) { this.scene.remove(inc.cordon.group); if (inc.cordon.car) this.remove(inc.cordon.car); }
     if (!keepWreck) this.remove(inc.wreck);
     this.incidents.splice(i, 1);
   }
 
+  /** Normales Ende: Polizei und Abschleppwagen fahren zurück zur Wache und verschwinden dort. */
+  private wrapUp(inc: Incident) {
+    for (const k of ['cop', 'amb', 'tow'] as const) { const r = inc[k]; if (r) { r.leaving = true; r.age = 0; this.leavers.push(r); inc[k] = null; } }
+  }
+
   private leavers: Responder[] = [];
+
+  /** Bereit für den Abschleppwagen: Polizei steht an der Stelle und der Verletzte ist versorgt. */
+  private sceneReady(inc: Incident) { return (!inc.cop || inc.copState !== 'drive') && inc.ambState === 'done'; }
+
+  private walk(m: { h: Human; x: number; z: number }, tx: number, tz: number, speed: number, dt: number): boolean {
+    const dx = tx - m.x, dz = tz - m.z, d = Math.hypot(dx, dz);
+    if (d < 0.2) { m.h.animate(0, dt); return true; }
+    const s = Math.min(d, speed * dt);
+    m.x += (dx / d) * s; m.z += (dz / d) * s;
+    m.h.group.rotation.y = Math.atan2(dx, dz);
+    m.h.group.position.set(m.x, groundHeight(m.x, m.z), m.z);
+    m.h.animate(speed, dt);
+    return false;
+  }
+
+  /** Streife (sperrt ab) und Rettungswagen (Sanitäter versorgen den Verletzten neben dem Wrack). */
+  /** Einsatzwagen hat zu lange gebraucht (weite Wache, Umwege): frischer Wagen 45 bis 65 m vor dem Einsatzort. */
+  private relocate(r: Responder, spec: VehicleSpec, w: Vehicle, px: number, pz: number): Responder {
+    const n = spawnOnRoad(this.scene, this.vehicles, spec, w.x, w.z, px, pz, undefined, [45, 65]);
+    if (!n) return r;
+    this.remove(r.v);
+    return n;
+  }
+
+  private tickScene(inc: Incident, dt: number, px: number, pz: number, world: ChunkManager | null) {
+    const w = inc.wreck;
+    if (inc.cop && inc.copState === 'drive' && inc.age > RELOCATE_AFTER && !inc.copMoved) { inc.copMoved = true; inc.cop = this.relocate(inc.cop, SCENE_CAR, w, px, pz); }
+    if (inc.amb && inc.ambState === 'drive' && inc.age > RELOCATE_AFTER && !inc.ambMoved) { inc.ambMoved = true; inc.amb = this.relocate(inc.amb, VEHICLE_SPECS.ambulance, w, px, pz); }
+    if (inc.cop) {
+      const r = inc.cop;
+      this.flashLights(r);
+      if (inc.copState === 'drive') {
+        const d = driveTo(r.v, r, w.x, w.z, 13, dt, world);
+        if ((d < 17 && r.v.speed < 2) || inc.age > 90) { inc.copState = 'scene'; this.setupCordon(inc); }
+      } else r.v.update(dt, { throttle: 0, steer: 0, handbrake: true }, world);
+    }
+    const amb = inc.amb;
+    if (amb) {
+      this.flashLights(amb);
+      if (inc.ambState === 'drive') {
+        const d = driveTo(amb.v, amb, w.x, w.z, 10, dt, world);
+        if ((d < 14 && amb.v.speed < 2) || inc.age > 120) {
+          inc.ambState = 'treat'; inc.ambT = 0;
+          const sn = Math.sin(amb.v.heading), cs = Math.cos(amb.v.heading);
+          inc.medics = [-0.8, 0.8].map((k) => {
+            const h = createHuman({ shirt: 0xe0401c, pants: 0x222833, skin: 0xe0b48c, scale: 1.1 });
+            const x = amb.v.x - sn * (amb.v.spec.length / 2 + 0.8) + cs * k, z = amb.v.z - cs * (amb.v.spec.length / 2 + 0.8) - sn * k;
+            h.group.position.set(x, groundHeight(x, z), z);
+            this.scene.add(h.group);
+            return { h, x, z };
+          });
+        }
+      } else if (inc.ambState === 'treat') {
+        amb.v.update(dt, { throttle: 0, steer: 0, handbrake: true }, world);
+        inc.ambT += dt;
+        const inj = inc.injured, medics = inc.medics ?? [];
+        const ax = amb.v.x - Math.sin(amb.v.heading) * (amb.v.spec.length / 2 + 0.8), az = amb.v.z - Math.cos(amb.v.heading) * (amb.v.spec.length / 2 + 0.8);
+        medics.forEach((m, k) => {
+          const tx = (inj?.x ?? w.x) + (k ? 0.8 : -0.8), tz = (inj?.z ?? w.z) + 0.5;
+          if (inc.ambT < MEDIC_WALK + MEDIC_TREAT) {
+            const there = this.walk(m, tx, tz, 3, dt);
+            m.h.crouch(there ? 0.8 : 0);
+            if (there && inj) m.h.group.rotation.y = Math.atan2(inj.x - m.x, inj.z - m.z);
+          } else { m.h.crouch(0); this.walk(m, ax, az, 3, dt); if (inj) inj.h.group.visible = false; } // Verletzter ist verladen
+        });
+        if (inc.ambT >= MEDIC_WALK + MEDIC_TREAT + MEDIC_BACK) {
+          this.dropMedics(inc);
+          inc.ambState = 'done';
+          amb.leaving = true; amb.age = 0; this.leavers.push(amb); inc.amb = null;
+        }
+      }
+    }
+  }
 
   update(dt: number, px: number, pz: number, world: ChunkManager | null) {
     this.flash += dt;
@@ -207,26 +310,39 @@ export class RescueService {
         if (v.spec.kind === 'boat' || v.spec.kind === 'tank') continue;
         if (Math.hypot(v.x - px, v.z - pz) > 250 || !isCityChunk(Math.floor(v.x / CHUNK_SIZE), Math.floor(v.z / CHUNK_SIZE))) continue;
         v.burn = BURN_UNTIL_EXTINGUISHED;
-        this.incidents.push({ wreck: v, phase: 'burn', t: 0, fire: null, tow: null });
+        const inc: Incident = { wreck: v, phase: 'burn', t: 0, age: 0, fire: null, tow: null, cop: null, amb: null, copState: 'drive', ambState: 'drive', ambT: 0 };
+        // Verletzter liegt neben dem Wrack
+        const h = createHuman({ shirt: 0x6a7a9a, pants: 0x3a3a44, skin: 0xe0b48c, scale: 1.1 });
+        const ix = v.x + Math.cos(v.heading) * (v.spec.width / 2 + 2.2), iz = v.z - Math.sin(v.heading) * (v.spec.width / 2 + 2.2);
+        h.group.position.set(ix, groundHeight(ix, iz), iz); h.group.rotation.y = v.heading + 1.2; h.fall(1);
+        this.scene.add(h.group);
+        inc.injured = { h, x: ix, z: iz };
+        this.incidents.push(inc);
       }
     }
-    for (const n of this.incidents) if (n.cordon?.car) this.flashLights({ v: n.cordon.car } as Responder);
     for (let i = this.incidents.length - 1; i >= 0; i--) {
       const inc = this.incidents[i], w = inc.wreck;
       if (!this.vehicles.includes(w)) { this.finish(i, true); continue; } // anderweitig entfernt
-      if (Math.hypot(w.x - px, w.z - pz) > 420) { if (inc.phase !== 'haul') w.burn = 0; this.finish(i, true); continue; }
+      inc.age += dt;
+      const towing = inc.phase === 'haul' || inc.phase === 'drop' || inc.phase === 'hook';
+      if (Math.hypot(w.x - px, w.z - pz) > 420) { if (!towing) w.burn = 0; this.finish(i, !towing); continue; }
       inc.t += dt;
+      this.tickScene(inc, dt, px, pz, world);
       if (inc.phase === 'burn') {
         w.burn = BURN_UNTIL_EXTINGUISHED;
         if (inc.t > DISPATCH_DELAY) {
           inc.fire = this.spawnResponder(VEHICLE_SPECS.firetruck, w, px, pz);
+          inc.cop = this.spawnResponder(SCENE_CAR, w, px, pz);
+          inc.amb = this.spawnResponder(VEHICLE_SPECS.ambulance, w, px, pz);
+          if (inc.cop) inc.cop.v.disposable = false; else inc.copState = 'scene';
+          if (!inc.amb) { inc.ambState = 'done'; this.dropMedics(inc); }
           if (inc.fire) { inc.phase = 'fireArrive'; inc.t = 0; }
         }
       } else if (inc.phase === 'fireArrive') {
         w.burn = BURN_UNTIL_EXTINGUISHED;
-        const r = inc.fire;
+        let r = inc.fire;
         if (!r) { inc.phase = 'burn'; inc.t = 0; continue; }
-        if (!inc.cordon && Math.hypot(r.v.x - w.x, r.v.z - w.z) < 70) this.setupCordon(inc, world);
+        if (inc.t > RELOCATE_AFTER && !inc.fireMoved) { inc.fireMoved = true; r = inc.fire = this.relocate(r, VEHICLE_SPECS.firetruck, w, px, pz); }
         this.flashLights(r);
         const d = driveTo(r.v, r, w.x, w.z, 10, dt, world);
         if ((d < 12 && r.v.speed < 1.5) || inc.t > 100) { inc.phase = 'spray'; inc.t = 0; }
@@ -238,7 +354,7 @@ export class RescueService {
           const sx = r.v.x + Math.sin(r.v.heading) * 2.5, sz = r.v.z + Math.cos(r.v.heading) * 2.5;
           for (let k = 0; k < 2; k++) this.hooks.spray(sx, 2.6, sz, w.x + (Math.random() - 0.5) * 1.5, 0.6, w.z + (Math.random() - 0.5) * 1.5);
         }
-        w.burn = Math.max(0, BURN_UNTIL_EXTINGUISHED * (1 - inc.t / SPRAY_TIME)) ;
+        w.burn = Math.max(0, BURN_UNTIL_EXTINGUISHED * (1 - inc.t / SPRAY_TIME));
         if (inc.t >= SPRAY_TIME || !r) {
           w.burn = 0;
           for (let k = 0; k < 4; k++) this.hooks.smoke(w.x, w.z);
@@ -246,7 +362,8 @@ export class RescueService {
           inc.phase = 'towWait'; inc.t = 0;
         }
       } else if (inc.phase === 'towWait') {
-        if (inc.t > TOW_DELAY) {
+        // Der Abschleppwagen kommt erst, wenn Polizei, Rettungswagen und Feuerwehr fertig sind
+        if (inc.t > TOW_DELAY && (this.sceneReady(inc) || inc.t > TOW_WAIT_MAX)) {
           inc.tow = this.spawnResponder(TOW_SPEC, w, px, pz);
           if (inc.tow) { inc.phase = 'towArrive'; inc.t = 0; }
         }
@@ -254,26 +371,39 @@ export class RescueService {
         const r = inc.tow;
         if (!r) { inc.phase = 'towWait'; inc.t = 0; continue; }
         const d = driveTo(r.v, r, w.x, w.z, 6.6, dt, world);
-        if ((d < 8.5 && r.v.speed < 1.5) || inc.t > 100) { inc.phase = 'hook'; inc.t = 0; }
+        if ((d < 8.5 && r.v.speed < 1.5) || inc.t > 100) { inc.phase = 'hook'; inc.t = 0; inc.rig = new TowRig(this.scene, r.v, w); }
       } else if (inc.phase === 'hook') {
         const r = inc.tow;
-        if (!r) { inc.phase = 'towWait'; inc.t = 0; continue; }
+        if (!r || !inc.rig) { this.dropRig(inc); inc.phase = 'towWait'; inc.t = 0; continue; }
         r.v.update(dt, { throttle: 0, steer: 0, handbrake: true }, world);
-        if (inc.t >= HOOK_TIME) { inc.phase = 'haul'; inc.t = 0; }
+        if (inc.rig.hookUpdate(dt)) {
+          inc.phase = 'haul'; inc.t = 0;
+          inc.dest = this.hooks.scrapyard ? this.hooks.scrapyard(w.x, w.z) : scrapGateNear(w.x, w.z);
+          if (!inc.dest) inc.dest = { x: r.origin.x, z: r.origin.z };
+        }
       } else if (inc.phase === 'haul') {
         const r = inc.tow;
-        if (!r) { this.finish(i, true); continue; }
-        const d = driveTo(r.v, r, r.origin.x, r.origin.z, 4, dt, world);
-        const t = r.v;
-        w.vx = 0; w.vz = 0;
-        w.heading = t.heading;
-        w.x = t.x - Math.sin(t.heading) * TOW_HITCH; w.z = t.z - Math.cos(t.heading) * TOW_HITCH;
-        w.group.position.x = w.x; w.group.position.z = w.z; w.group.position.y = t.group.position.y + 0.35;
-        w.group.rotation.y = w.heading;
-        if (d < 30 || inc.t > 60 || Math.hypot(t.x - px, t.z - pz) > 220) this.finish(i, false);
+        if (!r || !inc.rig) { this.dropRig(inc); this.finish(i, true); continue; }
+        const dest = inc.dest ?? r.origin;
+        const d = driveTo(r.v, r, dest.x, dest.z, 4, dt, world);
+        inc.rig.haulUpdate();
+        if ((d < 12 && r.v.speed < 4) || inc.t > HAUL_TIMEOUT) { inc.phase = 'drop'; inc.t = 0; }
+        else if (Math.hypot(r.v.x - px, r.v.z - pz) > 260) this.finish(i, false); // Spieler ist weit weg: Wrack gilt als entsorgt
+      } else if (inc.phase === 'drop') {
+        const r = inc.tow;
+        if (!r || !inc.rig) { this.dropRig(inc); this.finish(i, true); continue; }
+        r.v.update(dt, { throttle: 0, steer: 0, handbrake: true }, world);
+        if (inc.rig.dropUpdate(dt)) { // abgesetzt: Wrack kommt in die Presse, Wagen fährt weg
+          for (let k = 0; k < 3; k++) this.hooks.smoke(w.x, w.z);
+          this.dropRig(inc);
+          this.remove(w);
+          if (inc.cordon) { this.scene.remove(inc.cordon.group); inc.cordon = undefined; }
+          this.wrapUp(inc);
+          this.incidents.splice(i, 1);
+        }
       }
     }
-    for (let i = this.leavers.length - 1; i >= 0; i--) { // Feuerwehr fährt zurück und verschwindet
+    for (let i = this.leavers.length - 1; i >= 0; i--) { // Einsatzwagen fahren zurück und verschwinden
       const r = this.leavers[i];
       r.age += dt;
       this.flashLights(r);
