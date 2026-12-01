@@ -140,3 +140,35 @@ test('Bautrupp richtet umgefahrene Laternen wieder auf', async ({ page }) => {
   expect(r.trucks).toBe(0);
   expect(errors).toEqual([]);
 });
+
+test('Festnahme am Steuer: Fahrer wird aus dem Wagen gezogen, danach Festnahme-Menü', async ({ page }) => {
+  const errors: string[] = [];
+  page.on('pageerror', (e) => errors.push(e.message));
+  await start(page);
+  const r = await page.evaluate(() => {
+    const g = (window as any).__game, kd = (c: string, d: boolean) => window.dispatchEvent(new KeyboardEvent(d ? 'keydown' : 'keyup', { code: c }));
+    const step = (n: number) => { for (let i = 0; i < n; i++) g.step(0.05); };
+    g.ui.setTestMode(false); // echte Szenen (Ausziehen, Festnahme) statt sofortigem Respawn
+    g.tp(55, 55, 0); step(10);
+    const car = new g.VehicleCls(g.SPECS.sedan, 57.5, 55, 0); g.scene.add(car.group); g.vehicles.push(car);
+    step(2); kd('KeyF', true); g.step(0.05); kd('KeyF', false); step(30);
+    const out: any = { driving: g.getDriving() === car };
+    g.wanted.atLeast(8);
+    g.police.onBusted.forEach((f: () => void) => f());
+    out.stateDuringExit = g.ui.state();
+    step(5); out.drivingAfterStart = g.getDriving() !== null;
+    step(200);
+    out.drivingAfter = g.getDriving() !== null;
+    return out;
+  });
+  await page.waitForFunction(() => (window as any).__game.ui.state() === 'dead', undefined, { timeout: 10_000 });
+  r.state = await page.evaluate(() => (window as any).__game.ui.state());
+  r.menu = await page.evaluate(() => document.querySelector('#menus')?.textContent ?? '');
+  expect(r.driving).toBe(true);
+  expect(r.stateDuringExit).toBe('playing'); // Szene läuft noch, erst danach das Menü
+  expect(r.drivingAfterStart).toBe(false);   // Fahrer wurde sofort aus dem Wagen genommen
+  expect(r.drivingAfter).toBe(false);
+  expect(r.state).toBe('dead');
+  expect(r.menu).toContain('FESTGENOMMEN');
+  expect(errors).toEqual([]);
+});
