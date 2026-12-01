@@ -7,7 +7,7 @@ import { isCityChunk } from '../world/terrain';
 import { DIRS, ROAD_CENTER, intersectionCenter, laneOffset } from './trafficAI';
 import { CELL, BLOCK, FIRE_LOTS, EMS_LOTS, groundHeight, scrapGateNear } from '../world/city';
 import { createHuman, type Human } from '../npc/human';
-import { TowRig } from './towAnim';
+import { TowRig, T_ATTACH, T_BACK } from './towAnim';
 import { driveRoute as driveTo } from './autodrive';
 
 /** Streifenwagen an der Absperrung (steht still, Blaulicht). */
@@ -80,6 +80,8 @@ export interface RescueHooks {
   spray: (x: number, y: number, z: number, tx: number, ty: number, tz: number) => void;
   /** Rauchfahne (nach dem Löschen). */
   smoke: (x: number, z: number) => void;
+  /** Geräusch beim Abschleppen: Haken einhängen, Winde zieht an, Wrack aufgesetzt. */
+  sound?: (kind: 'hook' | 'winch' | 'drop', x: number, z: number) => void;
 }
 
 /** Einsatzfahrzeug auf einer Straße in 70 bis 100 m Abstand zum Ziel (ax, az) absetzen (nur Stadt, nicht in Spielernähe). */
@@ -376,7 +378,10 @@ export class RescueService {
         const r = inc.tow;
         if (!r || !inc.rig) { this.dropRig(inc); inc.phase = 'towWait'; inc.t = 0; continue; }
         r.v.update(dt, { throttle: 0, steer: 0, handbrake: true }, world);
-        if (inc.rig.hookUpdate(dt)) {
+        const t0 = inc.rig.t, done = inc.rig.hookUpdate(dt), t1 = inc.rig.t;
+        if (t0 < T_ATTACH && t1 >= T_ATTACH) this.hooks.sound?.('hook', w.x, w.z);
+        if (t0 < T_BACK && t1 >= T_BACK) this.hooks.sound?.('winch', w.x, w.z);
+        if (done) {
           inc.phase = 'haul'; inc.t = 0;
           inc.dest = this.hooks.scrapyard ? this.hooks.scrapyard(w.x, w.z) : scrapGateNear(w.x, w.z);
           if (!inc.dest) inc.dest = { x: r.origin.x, z: r.origin.z };
@@ -394,6 +399,7 @@ export class RescueService {
         if (!r || !inc.rig) { this.dropRig(inc); this.finish(i, true); continue; }
         r.v.update(dt, { throttle: 0, steer: 0, handbrake: true }, world);
         if (inc.rig.dropUpdate(dt)) { // abgesetzt: Wrack kommt in die Presse, Wagen fährt weg
+          this.hooks.sound?.('drop', w.x, w.z);
           for (let k = 0; k < 3; k++) this.hooks.smoke(w.x, w.z);
           this.dropRig(inc);
           this.remove(w);

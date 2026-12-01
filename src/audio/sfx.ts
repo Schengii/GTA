@@ -188,6 +188,12 @@ export class Sfx {
     for (const f of [311, 392]) { const o = ctx.createOscillator(); o.type = 'sawtooth'; o.frequency.value = f; o.connect(lp); o.start(t); o.stop(t + 1.55); }
     lp.connect(g).connect(this.buses.env);
   }
+  /** Abschleppen: 'hook' Metallklacken, 'winch' knarrende Seilwinde (ca. 2,4 s), 'drop' dumpfes Aufsetzen. */
+  tow(kind: 'hook' | 'winch' | 'drop', gain = 1) {
+    if (kind === 'hook') { this.noise(0.05, 0.5 * gain, 3200, 'highpass'); setTimeout(() => this.noise(0.06, 0.4 * gain, 2200, 'bandpass'), 140); }
+    else if (kind === 'winch') for (let k = 0; k < 10; k++) setTimeout(() => this.noise(0.09, 0.28 * gain, 700 + (k % 2) * 300, 'bandpass'), k * 240);
+    else { this.noise(0.3, 0.8 * gain, 200, 'lowpass'); setTimeout(() => this.noise(0.1, 0.4 * gain, 1500, 'bandpass'), 60); }
+  }
   /** Nachladen: zwei kurze Klicks. */
   click() { this.noise(0.03, 0.35, 4200, 'highpass'); setTimeout(() => this.noise(0.03, 0.3, 3600, 'highpass'), 90); }
   /** Aufprall, Stärke grob in m/s. */
