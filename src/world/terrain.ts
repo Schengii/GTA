@@ -330,7 +330,9 @@ export function terrainColor(x: number, z: number, h: number, slope: number): [n
   const grass: [number, number, number] = [0.33 + n, 0.55 + n * 1.2, 0.27 + n];
   const stone: [number, number, number] = [0.5 + n, 0.48 + n, 0.45 + n];
   const hills = grass.map((c, i) => lerp(c, stone[i], Math.min(1, rock)));
-  const desert: [number, number, number] = [0.87 + n, 0.72 + n, 0.45 + n];
+  // Wüste: Dünenkämme heller, Mulden wärmer und dunkler; feine Windrippen quer dazu
+  const dune = w.desert > 0 ? duneRidge(x, z) - 0.35 : 0, ripple = w.desert > 0 ? (fbm(x * 0.16, z * 0.05, 52, 2) - 0.5) * 0.06 : 0;
+  const desert: [number, number, number] = [0.87 + n + dune * 0.1 + ripple, 0.72 + n + dune * 0.09 + ripple * 0.9 - 0.01, 0.45 + n + dune * 0.07 + ripple * 0.7 - Math.max(0, -dune) * 0.05];
   // Strand/Meer: Sand, unter Wasser dunkler
   const wet = smooth(0.6, -1.2, h);
   const deep = smooth(SEA_LEVEL, -9, h);
