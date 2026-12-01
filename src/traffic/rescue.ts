@@ -106,7 +106,7 @@ export function spawnOnRoad(scene: THREE.Scene, vehicles: Vehicle[], spec: Vehic
     const c = intersectionCenter(Math.round((gx - ROAD_CENTER) / CELL), Math.round((gz - ROAD_CENTER) / CELL));
     const d = DIRS[Math.floor(Math.random() * 4)], o = laneOffset(d);
     const x = c.x - d.dx * 40 + o.x, z = c.z - d.dz * 40 + o.z;
-    if (Math.hypot(x - px, z - pz) < Math.min(60, range[0] - 10) || vehicles.some((w) => Math.hypot(w.x - x, w.z - z) < 12)) continue;
+    if (Math.hypot(x - ax, z - az) > range[1] + 25 || Math.hypot(x - px, z - pz) < Math.min(60, range[0] - 10) || vehicles.some((w) => Math.hypot(w.x - x, w.z - z) < 12)) continue;
     const v = new Vehicle(spec, x, z, Math.atan2(d.dx, d.dz));
     v.aiControlled = true;
     v.disposable = false;

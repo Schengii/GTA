@@ -200,7 +200,7 @@ test('Handy (P): Notruf, Bank, Navi, Taxi, Sperre im Gefängnis', async ({ page 
   await page.screenshot({ path: 'test-results/handy-navi.png' });
   await tap('Backspace');
 
-  // Notruf: Rettungswagen kommt, heilt, kostet 75
+  // Notruf: Rettungswagen kommt, heilt, kostet 150
   await q('(g) => { g.stats.health = 60; }');
   await tap('Digit1'); await tap('Digit2');
   await page.screenshot({ path: 'test-results/handy-notruf.png' });
@@ -209,7 +209,7 @@ test('Handy (P): Notruf, Bank, Navi, Taxi, Sperre im Gefängnis', async ({ page 
     return { arrived, t: Math.round(t), health: g.stats.health, max: g.stats.maxHealth, paid: m0 - g.stats.money, left: g.dispatch.calls.length }; }`) as any;
   expect(r.arrived).toBe(true);
   expect(r.health).toBe(r.max);
-  expect(r.paid).toBe(75);
+  expect(r.paid).toBe(150);
   expect(r.left).toBe(0);
   await tap('KeyP'); expect(await vis()).toBe('none');
 

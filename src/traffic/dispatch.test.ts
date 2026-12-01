@@ -129,4 +129,22 @@ describe('Notruf: Notbremse', () => {
     svc.update(0.05, PX, PZ, null);
     expect(vehicles[0]).toBe(v0);
   });
+
+  it('Besatzung steigt aus, geht zum Spieler und verschwindet mit der Abfahrt', () => {
+    const scene = new THREE.Scene();
+    const vehicles: Vehicle[] = [];
+    restore = seedRandom(5);
+    const svc = new DispatchService(scene, vehicles, { arrived: () => {}, near: () => true, notice: () => {}, serve: () => {} });
+    expect(svc.call('ambulance', PX, PZ)).toBe(true);
+    let crew = 0, closest = Infinity;
+    for (let t = 0; t < 200 && svc.calls.length; t += 0.05) {
+      svc.update(0.05, PX, PZ, null);
+      const c = svc.calls[0];
+      if (c?.crew) { crew = Math.max(crew, c.crew.length); for (const m of c.crew) closest = Math.min(closest, Math.hypot(m.x - PX, m.z - PZ)); }
+    }
+    expect(crew).toBe(2);
+    expect(closest).toBeLessThan(2.5); // bis zum Spieler gelaufen
+    expect(scene.children.length).toBe(0); // Besatzung und Wagen weggeräumt
+  });
+  it('Rettungswagen kostet 150', () => { expect(DISPATCH_INFO.ambulance.fee).toBe(150); });
 });

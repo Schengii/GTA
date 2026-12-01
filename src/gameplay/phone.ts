@@ -51,7 +51,7 @@ function emergencyPage(env: PhoneEnv): PhonePage {
     title: 'Notruf',
     items: [
       { label: 'Polizei (110)', hint: env.stars() > 0 ? 'Achtung: du wirst gesucht!' : 'Streife kommt', run: () => env.emergency('police') },
-      { label: 'Rettungswagen (112)', hint: '$75, heilt dich', run: () => env.emergency('ambulance') },
+      { label: 'Rettungswagen (112)', hint: '$150, heilt dich', run: () => env.emergency('ambulance') },
       { label: 'Feuerwehr', hint: 'löscht Brände in der Nähe', run: () => env.emergency('fire') },
     ],
   };

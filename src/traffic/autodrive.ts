@@ -4,7 +4,7 @@ import type { ChunkManager } from '../world/chunkManager';
 import { pickHeading } from '../npc/police';
 
 /** Zustand der einfachen Zielfahrt (Ausweichseite, Zeit ohne Fortschritt, Rückwärtsfahren). */
-export interface DriveState { side: number; stuckT: number; reverseT: number }
+export interface DriveState { side: number; stuckT: number; reverseT: number; /** Rückwärts-Versuche in Folge ohne freie Fahrt */ jams?: number }
 
 const angleDelta = (a: number, b: number) => Math.atan2(Math.sin(b - a), Math.cos(b - a));
 
@@ -23,7 +23,16 @@ export function driveTo(v: Vehicle, st: DriveState, tx: number, tz: number, stop
   else {
     steer = THREE.MathUtils.clamp(delta * 2.2, -1, 1);
     throttle = d <= stop ? 0 : Math.abs(delta) > 1.9 ? 0.4 : d > 45 ? 0.9 : d > stop + 10 ? 0.5 : 0.25;
-    if (v.speed < 1 && d > stop + 2) { st.stuckT += dt; if (st.stuckT > 1.5) { st.reverseT = 1.4; st.stuckT = 0; } } else st.stuckT = 0;
+    if (v.speed < 1 && d > stop + 2) { st.stuckT += dt; if (st.stuckT > 1.5) {
+        st.jams = (st.jams ?? 0) + 1;
+        // Zweiter erfolgloser Rückwärtsgang: ein Stück frei in Zielrichtung versetzen (enge Kurve, Baumstamm, Mast am Rand)
+        if (st.jams >= 2 && world) {
+          const sx = Math.sin(want) * 2.5, sz = Math.cos(want) * 2.5;
+          if (!world.pushOutCircle(v.x + sx, v.z + sz, v.spec.width * 0.5 + 0.1)) { v.x += sx; v.z += sz; v.heading = want; v.sync(); st.jams = 0; st.stuckT = 0; }
+          else { st.reverseT = 1.4; st.stuckT = 0; }
+        } else { st.reverseT = 1.4; st.stuckT = 0; }
+      }
+    } else { st.stuckT = 0; if (v.speed > 4) st.jams = 0; }
   }
   v.update(dt, { throttle, steer, handbrake: d <= stop }, world);
   return d;
@@ -33,7 +42,9 @@ import { CELL } from '../world/city';
 import { ROAD_CENTER, intersectionCenter } from './trafficAI';
 
 /** Zustand der Routenfahrt: Wegpunkte über Kreuzungen und das Ziel, für das sie berechnet wurden. */
-export interface RouteState extends DriveState { route?: { x: number; z: number }[]; routeTo?: { x: number; z: number } }
+export interface RouteState extends DriveState { route?: { x: number; z: number }[]; routeTo?: { x: number; z: number }; /** Sekunden, die das Fahrzeug schon dicht (unter ORBIT_DIST) am nächsten Wegpunkt kreist */ nearT?: number }
+/** Kreist ein Fahrzeug (enger Wendekreis) so lange um den Wegpunkt, wird er übersprungen. */
+export const ORBIT_DIST = 30, ORBIT_TIME = 5;
 
 /** Kreuzungsweg (erst in x-, dann in z-Richtung) von der Kreuzung nahe (ax, az) zu der nahe (bx, bz). */
 export function gridRoute(ax: number, az: number, bx: number, bz: number): { x: number; z: number }[] {
@@ -61,7 +72,8 @@ export function driveRoute(v: Vehicle, st: RouteState, tx: number, tz: number, s
     st.routeTo = { x: tx, z: tz };
   }
   while (st.route.length > 0 && Math.hypot(st.route[0].x - v.x, st.route[0].z - v.z) < 12) st.route.shift();
-  const aim = st.route[0];
+  let aim = st.route[0];
+  if (aim && Math.hypot(aim.x - v.x, aim.z - v.z) < ORBIT_DIST) { st.nearT = (st.nearT ?? 0) + dt; if (st.nearT > ORBIT_TIME && st.route.length > 1) { st.route.shift(); st.nearT = 0; aim = st.route[0]; } } else st.nearT = 0;
   if (!aim) return driveTo(v, st, tx, tz, stop, dt, world);
   driveTo(v, st, aim.x, aim.z, 0.5, dt, world);
   return dist;

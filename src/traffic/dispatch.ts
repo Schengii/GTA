@@ -7,18 +7,19 @@ import { spawnOnRoad, type Responder } from './rescue';
 import { POLICE_SPEC } from '../npc/police';
 import { CHUNK_SIZE } from '../world/dims';
 import { isCityChunk } from '../world/terrain';
+import { createHuman, type Human } from '../npc/human';
 
 /** Notruf vom Handy: Polizei (110), Rettungswagen (112), Feuerwehr. */
 export type DispatchKind = 'police' | 'ambulance' | 'fire';
 
 export const DISPATCH_INFO: Record<DispatchKind, { name: string; fee: number; serveTime: number }> = {
   police: { name: 'Streife', fee: 0, serveTime: 4 },
-  ambulance: { name: 'Rettungswagen', fee: 75, serveTime: 5 },
+  ambulance: { name: 'Rettungswagen', fee: 150, serveTime: 5 },
   fire: { name: 'Feuerwehr', fee: 0, serveTime: 4 },
 };
 
 type Phase = 'drive' | 'serve' | 'leave';
-interface Call { kind: DispatchKind; r: Responder; phase: Phase; t: number; /** Sekunden, die der Spieler tatsächlich beim Wagen war */ served: number; warned: boolean; /** Sekunden ohne Fortschritt auf der Anfahrt */ stuck: number; /** wie oft schon näher an den Spieler gesetzt, und Fahrzeit seit dem letzten Mal */ relocations: number; sinceMove: number; /** Sekunden, die der Wagen dicht (NEAR_STOP_DIST) am Spieler steht */ nearStop: number; /** bisher kleinste Entfernung zum Spieler und Sekunden ohne Verbesserung um 8 m */ bestD: number; noGain: number }
+interface Call { kind: DispatchKind; r: Responder; phase: Phase; t: number; /** Sekunden, die der Spieler tatsächlich beim Wagen war */ served: number; warned: boolean; /** Sekunden ohne Fortschritt auf der Anfahrt */ stuck: number; /** wie oft schon näher an den Spieler gesetzt, und Fahrzeit seit dem letzten Mal */ relocations: number; sinceMove: number; /** Sekunden, die der Wagen dicht (NEAR_STOP_DIST) am Spieler steht */ nearStop: number; /** bisher kleinste Entfernung zum Spieler und Sekunden ohne Verbesserung um 8 m */ bestD: number; noGain: number; /** Besatzung (Sanitäter, Feuerwehrleute, Beamte), die zum Spieler geht, solange der Wagen wartet */ crew?: { h: Human; x: number; z: number }[] }
 
 const specOf = (kind: DispatchKind) => kind === 'ambulance' ? VEHICLE_SPECS.ambulance : kind === 'fire' ? VEHICLE_SPECS.firetruck : POLICE_SPEC;
 
@@ -29,13 +30,13 @@ export const SERVE_WAIT = 45;
 /** Mindest-Lebenspunkte eines Einsatzwagens im Dienst (von 100). */
 export const MIN_HP = 45;
 /** Notbremse der Anfahrt: nach so vielen Sekunden Stillstand oder Fahrzeit (und mehr als RELOCATE_DIST Entfernung) wird der Wagen näher gesetzt, höchstens MAX_RELOCATIONS mal. */
-export const STUCK_LIMIT = 10, DRIVE_LIMIT = 45, RELOCATE_DIST = 38, MAX_RELOCATIONS = 5;
+export const STUCK_LIMIT = 10, DRIVE_LIMIT = 30, RELOCATE_DIST = 38, MAX_RELOCATIONS = 5;
 /** Steht der Wagen so dicht und kommt nicht näher (Spieler abseits der Straße), gilt er nach NEAR_STOP_TIME Sekunden als angekommen. */
 /** Kommt der Wagen so lange nicht näher (Umweg im Kreis), wird er ebenfalls näher gesetzt. */
-export const NO_GAIN_LIMIT = 20;
+export const NO_GAIN_LIMIT = 35;
 export const NEAR_STOP_DIST = 35, NEAR_STOP_TIME = 3;
 /** Längste Anfahrt in Sekunden, danach gilt der Wagen als angekommen. */
-export const ARRIVE_TIMEOUT = 90;
+export const ARRIVE_TIMEOUT = 120;
 
 export interface DispatchHooks {
   /** Einsatzfahrzeug ist angekommen (Meldung). */
@@ -89,7 +90,36 @@ export class DispatchService {
     c.r = r;
   }
 
+  private dropCrew(c: Call) {
+    for (const m of c.crew ?? []) this.scene.remove(m.h.group);
+    c.crew = undefined;
+  }
+
+  /** Besatzung steigt hinten aus (zwei Figuren in Berufsfarben). */
+  private spawnCrew(c: Call) {
+    const v = c.r.v, sn = Math.sin(v.heading), cs = Math.cos(v.heading);
+    const shirt = c.kind === 'ambulance' ? 0xe0401c : c.kind === 'fire' ? 0xe0b400 : 0x2a3f6a;
+    c.crew = [-0.8, 0.8].map((k) => {
+      const h = createHuman({ shirt, pants: 0x222833, skin: 0xe0b48c, scale: 1.1 });
+      const x = v.x - sn * (v.spec.length / 2 + 0.8) + cs * k, z = v.z - cs * (v.spec.length / 2 + 0.8) - sn * k;
+      h.group.position.set(x, v.group.position.y, z);
+      this.scene.add(h.group);
+      return { h, x, z };
+    });
+  }
+
+  /** Besatzung geht zum Spieler und kniet sich daneben. */
+  private updateCrew(c: Call, px: number, pz: number, dt: number) {
+    for (const [i, m] of (c.crew ?? []).entries()) {
+      const tx = px + (i ? 0.7 : -0.7), tz = pz + 0.6, dx = tx - m.x, dz = tz - m.z, d = Math.hypot(dx, dz);
+      if (d > 1.0 && d < 40) { m.x += (dx / d) * 2.6 * dt; m.z += (dz / d) * 2.6 * dt; m.h.group.rotation.y = Math.atan2(dx, dz); m.h.animate(2.6, dt); m.h.crouch(0); }
+      else { m.h.animate(0, dt); m.h.group.rotation.y = Math.atan2(px - m.x, pz - m.z); m.h.crouch(c.phase === 'serve' && d < 40 ? 0.8 : 0); }
+      m.h.group.position.x = m.x; m.h.group.position.z = m.z;
+    }
+  }
+
   private remove(c: Call) {
+    this.dropCrew(c);
     this.scene.remove(c.r.v.group);
     const k = this.vehicles.indexOf(c.r.v);
     if (k >= 0) this.vehicles.splice(k, 1);
@@ -118,15 +148,16 @@ export class DispatchService {
         if (d < c.bestD - 8) { c.bestD = d; c.noGain = 0; } else c.noGain += dt;
         if (c.relocations < MAX_RELOCATIONS && d > RELOCATE_DIST && (c.stuck > STUCK_LIMIT || c.sinceMove > DRIVE_LIMIT || c.noGain > NO_GAIN_LIMIT)) this.relocate(c, px, pz);
         c.nearStop = d < NEAR_STOP_DIST && v.speed < 0.6 ? c.nearStop + dt : 0;
-        if ((d < 11 && v.speed < 1.5) || c.nearStop >= NEAR_STOP_TIME || c.t > ARRIVE_TIMEOUT) { c.phase = 'serve'; c.t = 0; this.hooks.arrived(c.kind); }
+        if ((d < 11 && v.speed < 1.5) || c.nearStop >= NEAR_STOP_TIME || (d < NEAR_STOP_DIST && c.stuck > 4) || c.t > ARRIVE_TIMEOUT) { c.phase = 'serve'; c.t = 0; this.hooks.arrived(c.kind); this.spawnCrew(c); }
       } else if (c.phase === 'serve') {
         v.update(dt, { throttle: 0, steer: 0, handbrake: true }, world);
+        this.updateCrew(c, px, pz, dt);
         if (this.hooks.near(v)) {
           c.served += dt;
           const done = c.served >= DISPATCH_INFO[c.kind].serveTime;
           this.hooks.serve(c.kind, dt, done);
-          if (done) { c.phase = 'leave'; c.t = 0; }
-        } else if (c.t > SERVE_WAIT) { this.hooks.notice(c.kind, `${DISPATCH_INFO[c.kind].name} fährt ab: Du warst nicht beim Wagen.`); c.phase = 'leave'; c.t = 0; }
+          if (done) { c.phase = 'leave'; c.t = 0; this.dropCrew(c); }
+        } else if (c.t > SERVE_WAIT) { this.hooks.notice(c.kind, `${DISPATCH_INFO[c.kind].name} fährt ab: Du warst nicht beim Wagen.`); c.phase = 'leave'; c.t = 0; this.dropCrew(c); }
         else if (!c.warned && c.t > 3) { c.warned = true; this.hooks.notice(c.kind, 'Komm zum Einsatzwagen!'); }
       } else {
         const d = driveRoute(v, c.r, c.r.origin.x, c.r.origin.z, 4, dt, world);
