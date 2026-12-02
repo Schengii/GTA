@@ -5,6 +5,12 @@ import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js
 import { CHUNK_SIZE, deckNear, groundHeight } from '../world/city';
 import { overpassHeight } from '../world/overpass';
 import { SEA_LEVEL, isCityChunk, pierDeckAt, terrainHeight } from '../world/terrain';
+import { RAMP_H, RAMP_LEN, rampAt } from '../world/ramps';
+
+/** Schwerkraft in der Flugphase (etwas über 9,81, damit Sprünge knackig wirken). */
+export const AIR_GRAVITY = 14;
+/** Ab dieser Sinkgeschwindigkeit (m/s) zählt eine Landung als Aufprall (`lastImpact`). */
+export const HARD_LANDING = 9;
 import type { ChunkManager } from '../world/chunkManager';
 import { carGeometries, carShape, profiledCar, wheelGeometry } from './carBody';
 import { busGeometries, busShape, roundedBoxGeo, tankGeo, truckDeflector, vanGeometries, vanShape } from './heavyBody';
@@ -152,6 +158,13 @@ export class Vehicle {
   vx = 0; vz = 0;
   steer = 0;
   lastImpact = 0;
+  /** Flugphase nach einer Rampe: senkrechte Geschwindigkeit, in der Luft, Nummer der Absprung-Rampe. */
+  vy = 0;
+  airborne = false;
+  launchRamp: number | null = null;
+  /** Rampe unter dem Wagen im letzten Bild und Steiggeschwindigkeit dort (für den Absprung). */
+  private onRamp: number | null = null;
+  private rampVy = 0;
   /** Wird von der Verkehrs-KI gesteuert (nicht von main.ts bewegt). */
   aiControlled = false;
   /** Darf entfernt werden, wenn weit weg und ohne Fahrer. */
@@ -931,6 +944,14 @@ export class Vehicle {
     if (this.wrecked) input = { throttle: 0, steer: 0, handbrake: true };
     const { spec } = this;
     if (spec.kind === 'boat') { this.updateBoat(dt, input); return; }
+    if (this.airborne) { // in der Luft: kein Antrieb, keine Lenkung, Richtung und Tempo bleiben
+      this.steer += (input.steer - this.steer) * Math.min(1, dt * 8);
+      this.x += this.vx * dt; this.z += this.vz * dt;
+      this.lastImpact = 0;
+      if (world) this.collideWorld(world);
+      this.sync(dt);
+      return;
+    }
     const brakePower = spec.brake * (0.55 + 0.45 * roadConditions.grip);
     const sinH = Math.sin(this.heading), cosH = Math.cos(this.heading);
     let fs = this.vx * sinH + this.vz * cosH;
@@ -1069,8 +1090,31 @@ export class Vehicle {
       pitch = -Math.atan2(hf - hb, this.spec.length);
       roll = Math.atan2(hr - hl, this.spec.width);
     }
+    // Flugphase: Wer eine Rampe am hohen Ende verlässt, fliegt ballistisch weiter; sync() ohne dt (Teleport) beendet den Flug.
+    let y: number;
+    const ramp = rampAt(this.x, this.z);
+    if (dt && this.airborne) {
+      this.vy -= AIR_GRAVITY * dt;
+      y = cy + this.vy * dt;
+      if (y <= gy) { // Landung
+        y = gy;
+        if (-this.vy > HARD_LANDING) this.lastImpact = Math.max(this.lastImpact, -this.vy - HARD_LANDING);
+        this.airborne = false; this.vy = 0;
+      } else { pitch = -Math.atan2(this.vy, Math.max(8, this.speed)) * 0.7; roll = 0; } // Nase folgt der Flugbahn
+    } else if (dt && this.onRamp !== null && !ramp && cy - gy > 0.6 && this.forwardSpeed > 6) { // Absprung
+      this.airborne = true; this.launchRamp = this.onRamp; this.vy = this.rampVy;
+      y = cy + this.vy * dt;
+      pitch = this.group.rotation.x; roll = 0;
+    } else {
+      if (!dt) { this.airborne = false; this.vy = 0; }
+      y = THREE.MathUtils.lerp(cy, gy, k);
+    }
+    if (!this.airborne) {
+      this.onRamp = ramp && this.forwardSpeed > 0 ? ramp.ramp.id : null;
+      this.rampVy = ramp ? this.forwardSpeed * RAMP_H / RAMP_LEN : 0;
+    }
     this.group.rotation.order = 'YXZ';
-    this.group.position.set(this.x, THREE.MathUtils.lerp(this.group.position.y, gy, k), this.z);
+    this.group.position.set(this.x, y, this.z);
     this.group.rotation.y = this.heading;
     this.group.rotation.x += (pitch - this.group.rotation.x) * k;
     this.group.rotation.z += (roll - this.group.rotation.z) * k;

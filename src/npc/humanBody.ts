@@ -11,10 +11,12 @@ export const BODY = {
   hipY: 0.84, hipX: 0.095, thigh: 0.4, shin: 0.4,
   shoulderY: 1.34, shoulderX: 0.235, upperArm: 0.28, foreArm: 0.25,
   neckY: 1.42, headY: 1.55, headR: 0.112,
+  /** Drehpunkt der Wirbelsäule (Oberkörper gegen Becken). */
+  spineY: 0.98,
 } as const;
 
 /** Knochen-Reihenfolge des Skeletts. */
-export const BONE = { root: 0, head: 1, legL: 2, kneeL: 3, legR: 4, kneeR: 5, armL: 6, elbowL: 7, armR: 8, elbowR: 9 } as const;
+export const BONE = { root: 0, head: 1, legL: 2, kneeL: 3, legR: 4, kneeR: 5, armL: 6, elbowL: 7, armR: 8, elbowR: 9, spine: 10 } as const;
 
 /** Oberteil: 0 schlicht, 1 gestreift, 2 Hemd (Knopfleiste, Brusttasche), 3 offene Jacke, 4 Kapuzenpulli, 5 kariert, 6 Warnkleidung (Reflexstreifen). */
 export type TopStyle = 0 | 1 | 2 | 3 | 4 | 5 | 6;
@@ -92,13 +94,13 @@ export function buildBodyGeometry(l: BodyLook): THREE.BufferGeometry {
   // Rumpf: Taille schmal, Brust und Schultern breit, flacher Querschnitt; Kragen etwas dunkler
   const torso = lathe([[0.0, 0.86], [0.135, 0.86], [0.14, 0.95], [0.15, 1.08], [0.165, 1.2], [0.17, 1.28], [0.15, 1.35], [0.1, 1.4], [0.0, 1.42]], 10, 1.22, 0.7);
   const top = l.top ? () => CLOTH_TORSO + l.top : () => 0;
-  parts.push(finish(torso, (v) => (v.y > 1.38 ? dark(l.shirt, 0.8) : l.shirt), fixed(BONE.root), false, top, l.accent));
+  parts.push(finish(torso, (v) => (v.y > 1.38 ? dark(l.shirt, 0.8) : l.shirt), joint(BONE.root, BONE.spine, 0.95, 1.12), false, top, l.accent));
   // Becken und Gürtel (Hosenfarbe), Gürtelschnalle
   const pelvis = lathe([[0.0, 0.74], [0.12, 0.74], [0.145, 0.8], [0.145, 0.9], [0.0, 0.905]], 10, 1.12, 0.78);
   parts.push(finish(pelvis, (v) => (v.y > 0.875 ? 0x1c1a18 : l.pants), (v) => (v.y < 0.8 ? [BONE.root, v.x < 0 ? BONE.legL : BONE.legR, 0.5] : [BONE.root, BONE.root, 0]), false, (v) => (v.y > 0.875 ? 0 : CLOTH_PELVIS + l.legs)));
   parts.push(finish(new THREE.BoxGeometry(0.05, 0.03, 0.02).translate(0, 0.89, 0.11), 0xb8a46a, fixed(BONE.root)));
   // Hals
-  parts.push(finish(lathe([[0.05, 1.38], [0.048, 1.47], [0.0, 1.48]], 8), l.skin, joint(BONE.root, BONE.head, 1.43, 1.47)));
+  parts.push(finish(lathe([[0.05, 1.38], [0.048, 1.47], [0.0, 1.48]], 8), l.skin, joint(BONE.spine, BONE.head, 1.43, 1.47)));
 
   // Kopf: leicht hochoval, Kinn schmaler; Nase, Ohren
   const head = new THREE.SphereGeometry(B.headR, 12, 9);
@@ -121,7 +123,7 @@ export function buildBodyGeometry(l: BodyLook): THREE.BufferGeometry {
     }
     if (l.hairStyle === 2) {
       const fall = new THREE.CylinderGeometry(0.1, 0.115, 0.22, 10, 1, true, Math.PI * 0.55, Math.PI * 0.9).scale(1, 1, 0.75).translate(0, B.headY - 0.1, -0.02);
-      parts.push(finish(fall, l.hair, joint(BONE.head, BONE.root, B.headY - 0.04, B.headY - 0.18)));
+      parts.push(finish(fall, l.hair, joint(BONE.head, BONE.spine, B.headY - 0.04, B.headY - 0.18)));
     }
     if (l.hairStyle === 3) parts.push(finish(new THREE.CylinderGeometry(0.085, 0.09, 0.012, 10, 1, false, -Math.PI / 2, Math.PI).scale(1, 1, 1.1).translate(0, B.headY + 0.045, 0.07), dark(l.hair, 0.8), fixed(BONE.head)));
   }

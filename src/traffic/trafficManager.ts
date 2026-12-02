@@ -20,7 +20,18 @@ const SPECS: VehicleSpec[] = [S.sedan, S.sedan, S.hatch, S.hatch, S.wagon, S.suv
 const rand = (a: number, b: number) => a + Math.random() * (b - a);
 
 /** Verwaltet KI-Autos rund um den Spieler. `vehicles` ist die gemeinsame Fahrzeugliste des Spiels. */
+/**
+ * Anteil und Höchstzahl der Streifenwagen unter neu erzeugten Autos. `night` (0 Tag … 1 Nacht) hebt beides an:
+ * nachts fahren etwa doppelt so viele Streifen (Grundwert 2 → 4, an Banken und Wachen 4 → 6).
+ */
+export function patrolPlan(night: number, hot: boolean): { chance: number; max: number } {
+  const n = Math.min(1, Math.max(0, night));
+  return hot ? { chance: 0.3 + 0.15 * n, max: 4 + Math.round(2 * n) } : { chance: 0.07 + 0.11 * n, max: 2 + Math.round(2 * n) };
+}
+
 export class TrafficManager {
+  /** Dunkelheit 0..1 aus dem Tag-Nacht-Wechsel (main.ts), für die Zahl der Streifen. */
+  night = 0;
   private ais: TrafficAI[] = [];
   private spawnTimer = 0;
   /** Spielzeit in Sekunden, treibt die Ampelphasen. */
@@ -95,7 +106,7 @@ export class TrafficManager {
       if (esc) base = POLICE_SPEC; // Streife folgt dem Geldtransporter
       else if (hot.some((h) => h.bank) && Math.random() < 0.12 && this.vans.length < 1) base = BANKVAN_SPEC;
       else if (hot.some((h) => h.jewel) && Math.random() < 0.12 && this.vans.length < 1) base = JEWELVAN_SPEC;
-      else if (Math.random() < (hot.length ? 0.3 : 0.07) && patrols < (hot.length ? 4 : 2)) base = POLICE_SPEC; // Streifen: wenige, an Banken und Wachen mehr
+      else { const pl = patrolPlan(this.night, hot.length > 0); if (Math.random() < pl.chance && patrols < pl.max) base = POLICE_SPEC; } // Streifen: an Banken und Wachen und nachts mehr
       const spec: VehicleSpec = base.fixedColor ? base : { ...base, color: COLORS[Math.floor(Math.random() * COLORS.length)] };
       // Der Bus ist lang: mehr Platz beim Spawnen, gemächlicheres Tempo
       if (spec.length > 6 && this.vehicles.some((o) => Math.hypot(o.x - x, o.z - z) < 20)) continue;

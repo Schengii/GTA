@@ -195,7 +195,9 @@ test('Marktstand-Überfall: ein Zeuge ruft die Polizei, ein Beamter in Sichtweit
     const callers = g.pedestrians.peds.filter((p: any) => p.help?.mode === 'report').length;
     const reports: number[] = [];
     g.pedestrians.onReport.push(() => reports.push(g.wanted.heat));
-    for (let i = 0; i < 140; i++) { g.player.position.set(st.x, g.player.position.y, st.z - 2.0); g.step(0.05); }
+    // Verkehr am Stand anhalten (Zeuge steht 16 bis 40 m entfernt): ein vorbeirasendes Auto erschreckt den Zeugen (Anruf bricht ab) oder fährt ihn um
+    const calm = () => { for (const v of g.vehicles) if (Math.hypot(v.x - st.x, v.z - st.z) < 60) { v.vx = 0; v.vz = 0; } };
+    for (let i = 0; i < 140; i++) { calm(); g.player.position.set(st.x, g.player.position.y, st.z - 2.0); g.step(0.05); }
     return { found: true, callers, reports: reports.length };
   });
   expect(r.found).toBe(true);

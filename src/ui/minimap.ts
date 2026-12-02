@@ -8,6 +8,24 @@ import { streetName } from '../world/names';
 import { HW_Z, ROAD_OFFSET, SEA_LEVEL, WILD_ROAD_SPACING, highwayDist, isCityChunk, mapColorAt, roadDistance, terrainHeight } from '../world/terrain';
 import { CHUNK_SIZE } from '../world/dims';
 import { segment, ROAD_WIDTH, type SegType } from '../world/network';
+import { TRAM_LENGTH, tramPoint } from '../world/tramRoute';
+
+/** Farbe der Straßenbahn (Linie, Haltestellen, Bahnen) auf beiden Karten. */
+export const TRAM_COLOR = '#f2c200';
+/** Streckenpunkte der Straßenbahn alle 6 m (einmal berechnet). */
+let tramPath: { x: number; z: number }[] | null = null;
+/** Straßenbahn-Ring als gelbe Linie mit dunklem Rand (in die schon transformierte Zeichenfläche). */
+function drawTram(ctx: CanvasRenderingContext2D, k: number, px = 2) {
+  if (!tramPath) { tramPath = []; for (let s = 0; s < TRAM_LENGTH; s += 6) tramPath.push(tramPoint(s)); }
+  ctx.save();
+  ctx.lineJoin = 'round';
+  for (const [w, col] of [[px + 2, '#15171a'], [px, TRAM_COLOR]] as const) {
+    ctx.strokeStyle = col; ctx.lineWidth = w / k; ctx.beginPath();
+    tramPath.forEach((p, i) => (i ? ctx.lineTo(p.x, p.z) : ctx.moveTo(p.x, p.z)));
+    ctx.closePath(); ctx.stroke();
+  }
+  ctx.restore();
+}
 
 /** Stadtfluss als blaue Flächen (in die schon transformierte Zeichenfläche). */
 function drawRiver(ctx: CanvasRenderingContext2D) {
@@ -175,6 +193,7 @@ export class Minimap {
     drawRoads(ctx, roadSegments(f.px - ext, f.px + ext, f.pz - ext, f.pz + ext), 0, true);
     drawRiver(ctx);
     drawRail(ctx, k, 2.5);
+    drawTram(ctx, k, 1.8);
 
     if (f.zone) { // Suchzone: blinkender Kreis um die letzte bekannte Position
       const pulse = 0.5 + 0.5 * Math.sin(performance.now() / 260);
@@ -226,9 +245,13 @@ export class Minimap {
     ctx.restore();
     ctx.save();
     ctx.fillStyle = '#fff'; ctx.font = '700 11px sans-serif'; ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
-    // Norden (Weltrichtung -z) durch dieselbe Rotation in den Bildschirmraum
-    const nxs = c + sin * (c - 8), nys = c - cos * (c - 8);
-    ctx.fillText('N', nxs, nys);
+    // Himmelsrichtungen (Norden = Weltrichtung -z) durch dieselbe Rotation in den Bildschirmraum; N hervorgehoben
+    for (const [label, a] of COMPASS) {
+      const sa = Math.sin(a), ca = Math.cos(a), dx = sin * ca + cos * sa, dy = -(cos * ca - sin * sa);
+      ctx.fillStyle = label === 'N' ? '#ff6b5a' : '#fff';
+      ctx.font = label === 'N' ? '700 12px sans-serif' : '700 10px sans-serif';
+      ctx.fillText(label, c + dx * (c - 8), c + dy * (c - 8));
+    }
     ctx.restore();
   }
 }
@@ -256,6 +279,9 @@ export const BIGMAP_RANGE = { min: 250, max: 5200, start: 700 };
 export function zoomRange(range: number, dir: 1 | -1): number {
   return Math.max(BIGMAP_RANGE.min, Math.min(BIGMAP_RANGE.max, Math.round(range * (dir > 0 ? 1.25 : 0.8))));
 }
+
+/** Himmelsrichtungen mit Winkel im Uhrzeigersinn ab Norden (Osten = +x). */
+const COMPASS: readonly (readonly [string, number])[] = [['N', 0], ['O', Math.PI / 2], ['S', Math.PI], ['W', -Math.PI / 2]];
 
 /** Weltposition -> Kartenpixel (Norden oben, Spieler in der Mitte). */
 /**
@@ -344,6 +370,7 @@ export class BigMap {
     drawRoads(ctx, roadSegments(f.px - range - ROAD, f.px + range + ROAD, f.pz - range - ROAD, f.pz + range + ROAD), 2.5 / k, ROAD * k > 6);
     drawRiver(ctx);
     if (!this.hidden.has('rail')) drawRail(ctx, k, 4);
+    if (!this.hidden.has('tram')) drawTram(ctx, k, 3);
     ctx.restore();
     // Straßennamen entlang der Straßen (Hauptstraßen immer, Nebenstraßen ab näherem Zoom), mit Abstand wiederholt
     if (ROAD * k > 5) {
@@ -411,8 +438,13 @@ export class BigMap {
     ctx.beginPath(); ctx.moveTo(0, -11); ctx.lineTo(8, 9); ctx.lineTo(0, 5); ctx.lineTo(-8, 9); ctx.closePath(); ctx.fill(); ctx.stroke();
     ctx.restore();
     // Norden und Maßstab
-    ctx.fillStyle = '#fff'; ctx.font = '700 14px sans-serif'; ctx.textAlign = 'center';
-    ctx.fillText('N', c, 14);
+    ctx.font = '700 14px sans-serif'; ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+    ctx.strokeStyle = 'rgba(0,0,0,0.7)'; ctx.lineWidth = 3;
+    for (const [label, x, y] of [['N', c, 14], ['O', size - 14, c], ['S', c, size - 12], ['W', 14, c]] as const) {
+      ctx.fillStyle = label === 'N' ? '#ff6b5a' : '#fff';
+      ctx.strokeText(label, x, y); ctx.fillText(label, x, y);
+    }
+    ctx.textBaseline = 'alphabetic'; ctx.fillStyle = '#fff';
     const meters = [100, 200, 500, 1000, 2000].find((m) => m * k >= 50) ?? 2000, bar = meters * k; // Maßstab: runde Länge, mindestens 50 px
     ctx.textAlign = 'left';
     ctx.fillStyle = '#fff'; ctx.fillRect(12, size - 16, bar, 3);

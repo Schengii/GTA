@@ -60,6 +60,7 @@ describe('Einsatzreihenfolge bei einem Wrack', () => {
     const first: Record<string, number> = {};
     const mark = (k: string, t: number) => { if (first[k] === undefined) first[k] = t; };
     let towSeenAtGate = false, rigSeen = false, removedAt = -1;
+    const crewPhases = new Set<string>();
     for (let t = 0; t < 600; t += 0.1) {
       rescue.update(0.1, 0, 0, null);
       if (vehicles.some((v) => v.spec.style === 'police')) mark('cop', t);
@@ -67,7 +68,9 @@ describe('Einsatzreihenfolge bei einem Wrack', () => {
       if (vehicles.some((v) => v.spec.name === 'Feuerwehr')) mark('fire', t);
       if (vehicles.some((v) => v.spec.name === 'Abschleppwagen')) mark('tow', t);
       if (rescue.incidents[0]?.cordon) mark('cordon', t);
-      if (rescue.incidents[0]?.medics) mark('medics', t);
+      const crew = rescue.incidents[0]?.crew;
+      if (crew) { mark('medics', t); crewPhases.add(crew.phase); }
+      if (rescue.incidents[0]?.cordon?.build.done) mark('secured', t);
       if (rescue.incidents[0]?.rig) rigSeen = true;
       const tow = vehicles.find((v) => v.spec.name === 'Abschleppwagen');
       if (tow && rescue.incidents[0]?.phase === 'drop' && Math.hypot(tow.x - gate.x, tow.z - gate.z) < 12) towSeenAtGate = true;
@@ -78,6 +81,8 @@ describe('Einsatzreihenfolge bei einem Wrack', () => {
     expect(first.fire).toBeDefined();
     expect(first.cordon).toBeDefined(); // Polizei sperrt ab
     expect(first.medics).toBeDefined(); // Sanitäter versorgen den Verletzten
+    expect(first.secured).toBeDefined(); // Absperrung vollständig aufgebaut
+    for (const ph of ['out', 'approach', 'treat', 'lift', 'back', 'load', 'board']) expect(crewPhases).toContain(ph); // Trage: holen, hinschieben, versorgen, umlagern, einladen
     expect(first.tow).toBeGreaterThan(first.cordon);
     expect(first.tow).toBeGreaterThan(first.medics + 8); // erst nach der Behandlung
     expect(rigSeen).toBe(true);

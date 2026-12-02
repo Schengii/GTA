@@ -1,5 +1,4 @@
 import * as THREE from 'three';
-import { ownGeometry } from '../render/autoDispose';
 import { VEHICLE_SPECS, Vehicle, type VehicleSpec } from '../vehicles/vehicle';
 import type { ChunkManager } from '../world/chunkManager';
 import { CHUNK_SIZE } from '../world/dims';
@@ -10,43 +9,11 @@ import { CELL, BLOCK, FIRE_LOTS, EMS_LOTS, groundHeight, scrapGateNear } from '.
 import { createHuman, type Human } from '../npc/human';
 import { TowRig, T_ATTACH, T_BACK } from './towAnim';
 import { driveRoute as driveTo } from './autodrive';
+import { CordonBuild, type CordonWalker, type WalkFn } from './cordon';
+import { StretcherCrew } from './stretcher';
 
 /** Streifenwagen an der Absperrung (steht still, Blaulicht). */
 const SCENE_CAR: VehicleSpec = { ...VEHICLE_SPECS.sedan, name: 'Streifenwagen', style: 'police', color: 0x1b2a4a, fixedColor: true };
-let tapeTex: THREE.CanvasTexture | null = null;
-function tapeTexture(): THREE.CanvasTexture | null {
-  if (tapeTex) return tapeTex;
-  if (typeof document === 'undefined') return null; // Tests ohne DOM: einfarbiges Band
-  const c = document.createElement('canvas'); c.width = 64; c.height = 8;
-  const g = c.getContext('2d')!;
-  for (let k = 0; k < 4; k++) { g.fillStyle = k % 2 ? '#f4f4f4' : '#d8261c'; g.fillRect(k * 16, 0, 16, 8); }
-  tapeTex = new THREE.CanvasTexture(c); tapeTex.wrapS = THREE.RepeatWrapping; tapeTex.magFilter = THREE.NearestFilter;
-  return tapeTex;
-}
-/** Absperrung um einen Einsatzort: Leitkegel an den Ecken, rot-weißes Flatterband dazwischen. */
-export function buildCordon(x: number, z: number, y: number, half = 5.5): THREE.Group {
-  const g = new THREE.Group();
-  const coneMat = new THREE.MeshLambertMaterial({ color: 0xff6a1a }), bandMat = new THREE.MeshLambertMaterial({ color: 0xffffff });
-  const cone = new THREE.ConeGeometry(0.24, 0.75, 8), band = new THREE.BoxGeometry(0.3, 0.06, 0.3);
-  const corners: [number, number][] = [[-half, -half], [half, -half], [half, half], [-half, half]];
-  for (const [cx, cz] of corners) {
-    const m = new THREE.Mesh(cone, coneMat); m.position.set(x + cx, y + 0.38, z + cz); g.add(m);
-    const b = new THREE.Mesh(band, bandMat); b.position.set(x + cx, y + 0.42, z + cz); g.add(b);
-    const pole = ownGeometry(new THREE.Mesh(new THREE.BoxGeometry(0.06, 1.2, 0.06), new THREE.MeshLambertMaterial({ color: 0x444444 }))); pole.position.set(x + cx, y + 0.6, z + cz); g.add(pole);
-  }
-  for (let k = 0; k < 4; k++) {
-    const [ax, az] = corners[k], [bx, bz] = corners[(k + 1) % 4];
-    const len = Math.hypot(bx - ax, bz - az);
-    const base = tapeTexture(), tex = base ? base.clone() : null;
-    if (tex) { tex.needsUpdate = true; tex.repeat.set(len / 1.0, 1); }
-    const m = ownGeometry(new THREE.Mesh(new THREE.BoxGeometry(len, 0.14, 0.02), new THREE.MeshBasicMaterial(tex ? { map: tex } : { color: 0xd8261c })));
-    m.position.set(x + (ax + bx) / 2, y + 1.1, z + (az + bz) / 2);
-    m.rotation.y = Math.atan2(bx - ax, bz - az) + Math.PI / 2;
-    g.add(m);
-  }
-  return g;
-}
-
 /** Abschleppwagen: gelber Pickup. */
 const amberGeo = new THREE.BoxGeometry(0.34, 0.15, 0.26);
 /** Gelbes Rundumlicht auf dem Dach des Abschleppwagens (blinkt abwechselnd, im Dunkeln gut sichtbar). */
@@ -69,10 +36,10 @@ export interface Responder { v: Vehicle; origin: { x: number; z: number }; side:
 
 type Phase = 'burn' | 'fireArrive' | 'spray' | 'towWait' | 'towArrive' | 'hook' | 'haul' | 'drop';
 interface Incident {
-  cordon?: { group: THREE.Group; car: Vehicle | null }; wreck: Vehicle; phase: Phase; t: number; age: number;
+  cordon?: { build: CordonBuild; officers: CordonWalker[] }; wreck: Vehicle; phase: Phase; t: number; age: number;
   fire: Responder | null; tow: Responder | null; cop: Responder | null; amb: Responder | null;
   copState: 'drive' | 'scene'; ambState: 'drive' | 'treat' | 'done'; ambT: number; copMoved?: boolean; ambMoved?: boolean; fireMoved?: boolean; /** Wie oft ein festgefahrener Einsatzwagen schon versetzt wurde. */ jamMoves?: number;
-  injured?: { h: Human; x: number; z: number }; medics?: { h: Human; x: number; z: number }[];
+  injured?: { h: Human; x: number; z: number }; /** Sanitäter mit Trage (siehe stretcher.ts). */ crew?: StretcherCrew;
   rig?: TowRig; dest?: { x: number; z: number } | null;
 }
 /** Sanitäter: Gehzeit zum Verletzten, Behandlung, Rückweg (Sekunden); längste Fahrt des Abschleppwagens zum Schrottplatz. */
@@ -80,7 +47,8 @@ interface Incident {
 export const RELOCATE_AFTER = 45, TOW_WAIT_MAX = 150;
 /** Die Feuerwehr (oft von der fernsten Wache) wird früher näher gesetzt, damit das Feuer nicht ewig brennt. */
 export const FIRE_RELOCATE_AFTER = 30;
-export const MEDIC_WALK = 3, MEDIC_TREAT = 6, MEDIC_BACK = 3, HAUL_TIMEOUT = 240;
+/** Längste Zeit für Trage und Einladen (danach fährt der Rettungswagen trotzdem), längste Fahrt zum Schrottplatz. */
+export const CREW_TIMEOUT = 110, HAUL_TIMEOUT = 240;
 
 export interface RescueHooks {
   /** Ziel für den Abschleppwagen (Tor des Schrottplatzes) oder null; ohne Angabe der nächste Schrottplatz der Stadt. */
@@ -207,13 +175,42 @@ export class RescueService {
     return spawnOnRoad(this.scene, this.vehicles, spec, wreck.x, wreck.z, px, pz, spec === VEHICLE_SPECS.firetruck ? FIRE_LOTS : spec === VEHICLE_SPECS.ambulance ? EMS_LOTS : undefined);
   }
 
-  /** Polizei sperrt den Einsatzort ab: Leitkegel mit Flatterband (der Streifenwagen steht schon am Rand). */
+  /**
+   * Polizei sperrt den Einsatzort ab: zwei Beamte steigen aus dem Streifenwagen, stellen ringsum Leitkegel und Baken mit
+   * Blinkleuchten auf, spannen Flatterband und bleiben danach an zwei Ecken stehen (siehe `cordon.ts`).
+   */
   private setupCordon(inc: Incident) {
-    const w = inc.wreck, y = groundHeight(w.x, w.z);
-    const group = buildCordon(w.x, w.z, y);
-    this.scene.add(group);
-    inc.cordon = { group, car: null };
+    const w = inc.wreck, y = groundHeight(w.x, w.z), car = inc.cop?.v;
+    const build = new CordonBuild(w.x, w.z, y, w.spec.width / 2 + 4.4, w.spec.length / 2 + 3.4, w.heading, car ? { x: car.x, z: car.z } : undefined);
+    this.scene.add(build.group);
+    const officers: CordonWalker[] = [];
+    if (car) {
+      const sn = Math.sin(car.heading), cs = Math.cos(car.heading);
+      for (const k of [-1, 1]) { // Fahrer und Beifahrer steigen links und rechts aus
+        const human = createHuman({ shirt: 0x1b2a4a, pants: 0x14192b, skin: 0xe8be96, scale: 1.1, hair: 0x1b2a4a, hairStyle: 3, top: 2, accent: 0xc8ccd4 });
+        const x = car.x + cs * k * (car.spec.width / 2 + 0.6), z = car.z - sn * k * (car.spec.width / 2 + 0.6);
+        human.group.position.set(x, groundHeight(x, z), z); human.group.rotation.y = car.heading;
+        this.scene.add(human.group);
+        officers.push({ human, x, z });
+      }
+    } else build.placeAll();
+    inc.cordon = { build, officers };
   }
+
+  /** Absperrung abbauen (Beamte steigen wieder ein). */
+  private dropCordon(inc: Incident) {
+    if (!inc.cordon) return;
+    inc.cordon.build.dispose();
+    for (const o of inc.cordon.officers) this.scene.remove(o.human.group);
+    inc.cordon = undefined;
+  }
+
+  private cordonWalk: WalkFn = (o, tx, tz, dt) => {
+    const m = { h: o.human, x: o.x, z: o.z };
+    const r = this.walk(m, tx, tz, 2.1, dt);
+    o.x = m.x; o.z = m.z;
+    return r;
+  };
 
   private flashLights(r: Responder | null) {
     if (r?.amber) { const on = Math.sin(this.flash * 9) > 0; r.amber.a.color.setHex(on ? 0xffb000 : 0x4a3000); r.amber.b.color.setHex(on ? 0x4a3000 : 0xffb000); return; }
@@ -226,8 +223,8 @@ export class RescueService {
 
   private dropRig(inc: Incident) { inc.rig?.dispose(); inc.rig = undefined; }
   private dropMedics(inc: Incident) {
-    for (const m of inc.medics ?? []) this.scene.remove(m.h.group);
-    inc.medics = undefined;
+    inc.crew?.dispose();
+    inc.crew = undefined;
     if (inc.injured) { this.scene.remove(inc.injured.h.group); inc.injured = undefined; }
   }
 
@@ -238,7 +235,7 @@ export class RescueService {
     for (const k of ['tow', 'cop', 'amb'] as const) { const r = inc[k]; if (r) { this.remove(r.v); inc[k] = null; } }
     this.dropRig(inc);
     this.dropMedics(inc);
-    if (inc.cordon) { this.scene.remove(inc.cordon.group); if (inc.cordon.car) this.remove(inc.cordon.car); }
+    this.dropCordon(inc);
     if (!keepWreck) this.remove(inc.wreck);
     this.incidents.splice(i, 1);
   }
@@ -288,6 +285,11 @@ export class RescueService {
         if ((d < 17 && r.v.speed < 2) || inc.age > 90) { inc.copState = 'scene'; this.setupCordon(inc); }
       } else r.v.update(dt, { throttle: 0, steer: 0, handbrake: true }, world);
     }
+    if (inc.cordon) {
+      const c = inc.cordon;
+      c.officers.forEach((o, k) => c.build.drive(k as 0 | 1, o, dt, this.cordonWalk));
+      c.build.update(dt);
+    }
     const amb = inc.amb;
     if (amb) {
       this.flashLights(amb);
@@ -295,29 +297,16 @@ export class RescueService {
         const d = driveTo(amb.v, amb, w.x, w.z, 10, dt, world);
         if ((d < 14 && amb.v.speed < 2) || inc.age > 120) {
           inc.ambState = 'treat'; inc.ambT = 0;
-          const sn = Math.sin(amb.v.heading), cs = Math.cos(amb.v.heading);
-          inc.medics = [-0.8, 0.8].map((k) => {
-            const h = createHuman({ shirt: 0xe0401c, pants: 0x222833, skin: 0xe0b48c, scale: 1.1, top: 6, accent: 0xd8e2e2 });
-            const x = amb.v.x - sn * (amb.v.spec.length / 2 + 0.8) + cs * k, z = amb.v.z - cs * (amb.v.spec.length / 2 + 0.8) - sn * k;
-            h.group.position.set(x, groundHeight(x, z), z);
-            this.scene.add(h.group);
-            return { h, x, z };
-          });
+          const wk = inc.wreck;
+          inc.crew = new StretcherCrew(this.scene, amb.v, inc.injured ?? null, (x, z) => groundHeight(x, z),
+            () => [{ x: wk.x, z: wk.z, heading: wk.heading, hl: wk.spec.length / 2, hw: wk.spec.width / 2 }], { x: wk.x, z: wk.z });
         }
       } else if (inc.ambState === 'treat') {
         amb.v.update(dt, { throttle: 0, steer: 0, handbrake: true }, world);
         inc.ambT += dt;
-        const inj = inc.injured, medics = inc.medics ?? [];
-        const ax = amb.v.x - Math.sin(amb.v.heading) * (amb.v.spec.length / 2 + 0.8), az = amb.v.z - Math.cos(amb.v.heading) * (amb.v.spec.length / 2 + 0.8);
-        medics.forEach((m, k) => {
-          const tx = (inj?.x ?? w.x) + (k ? 0.8 : -0.8), tz = (inj?.z ?? w.z) + 0.5;
-          if (inc.ambT < MEDIC_WALK + MEDIC_TREAT) {
-            const there = this.walk(m, tx, tz, 3, dt);
-            m.h.crouch(there ? 0.75 + 0.08 * Math.sin(inc.ambT * 9) : 0); // Herzdruckmassage: wippt im Takt
-            if (there && inj) m.h.group.rotation.y = Math.atan2(inj.x - m.x, inj.z - m.z);
-          } else { m.h.crouch(0); this.walk(m, ax, az, 3, dt); if (inj) inj.h.group.visible = false; } // Verletzter ist verladen
-        });
-        if (inc.ambT >= MEDIC_WALK + MEDIC_TREAT + MEDIC_BACK) {
+        // Sanitäter holen die Trage, versorgen den Verletzten, heben ihn darauf und laden ihn ein
+        const loaded = inc.crew?.update(dt) ?? true;
+        if (loaded || inc.ambT > CREW_TIMEOUT) {
           this.dropMedics(inc);
           inc.ambState = 'done';
           amb.leaving = true; amb.age = 0; this.leavers.push(amb); inc.amb = null;
@@ -339,8 +328,9 @@ export class RescueService {
         const inc: Incident = { wreck: v, phase: 'burn', t: 0, age: 0, fire: null, tow: null, cop: null, amb: null, copState: 'drive', ambState: 'drive', ambT: 0 };
         // Verletzter liegt neben dem Wrack
         const h = createHuman({ shirt: 0x6a7a9a, pants: 0x3a3a44, skin: 0xe0b48c, scale: 1.1, top: 2, accent: 0xe8e8e8 });
-        const ix = v.x + Math.cos(v.heading) * (v.spec.width / 2 + 2.2), iz = v.z - Math.sin(v.heading) * (v.spec.width / 2 + 2.2);
-        h.group.position.set(ix, groundHeight(ix, iz), iz); h.group.rotation.y = v.heading + 1.2; h.fall(1);
+        // liegt parallel neben dem Wagen (Füße zum Heck), damit die Sanitäter rundherum Platz haben
+        const sd = v.spec.width / 2 + 2.0, ix = v.x + Math.cos(v.heading) * sd - Math.sin(v.heading) * 0.9, iz = v.z - Math.sin(v.heading) * sd - Math.cos(v.heading) * 0.9;
+        h.group.position.set(ix, groundHeight(ix, iz), iz); h.group.rotation.y = v.heading + Math.PI + (Math.random() - 0.5) * 0.3; h.fall(1);
         this.scene.add(h.group);
         inc.injured = { h, x: ix, z: iz };
         this.incidents.push(inc);
@@ -434,7 +424,7 @@ export class RescueService {
           for (let k = 0; k < 3; k++) this.hooks.smoke(w.x, w.z);
           this.dropRig(inc);
           this.remove(w);
-          if (inc.cordon) { this.scene.remove(inc.cordon.group); inc.cordon = undefined; }
+          this.dropCordon(inc);
           this.wrapUp(inc);
           this.incidents.splice(i, 1);
         }

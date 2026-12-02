@@ -15,11 +15,11 @@ describe('Figur: ein verformbares Mesh', () => {
   it('Knie beugen sich beim Gehen, im Stand bleiben die Beine fast gestreckt', () => {
     const h = createHuman({ shirt: 1, pants: 2, skin: 3 });
     const inner = h.group.children[0];
-    const legs = inner.children.filter((c) => c.type === 'Group' && c.position.y < 1);
+    const legs = [inner.getObjectByName('legL')!, inner.getObjectByName('legR')!];
     let maxKnee = 0;
     for (let i = 0; i < 40; i++) { h.animate(1.5, 0.05); maxKnee = Math.max(maxKnee, legs[0].children.find((c) => c.type === 'Group')!.rotation.x); }
     expect(maxKnee).toBeGreaterThan(0.2);
-    h.animate(0, 0.05);
+    for (let i = 0; i < 12; i++) h.animate(0, 0.05); // kommt weich zum Stehen
     expect(legs[0].children.find((c) => c.type === 'Group')!.rotation.x).toBeLessThan(0.1);
   });
   it('Frisuren und Ärmel ändern die Geometrie, Gesicht liegt am Kopf', () => {
@@ -40,14 +40,14 @@ describe('Figur: ein verformbares Mesh', () => {
 
 describe('Figur: Hände hoch und Winken', () => {
   const mk = () => createHuman({ shirt: 0xff0000, pants: 0x0000ff, skin: 0xf0c8a0 });
-  const arms = (h: ReturnType<typeof createHuman>) => { const inner = h.group.children[0]; const piv = inner.children.filter((c) => c.type === 'Group' && c.position.y > 1); return piv; };
+  const arms = (h: ReturnType<typeof createHuman>) => { const inner = h.group.children[0]; return [inner.getObjectByName('armL')!, inner.getObjectByName('armR')!]; };
   it('handsUp hebt beide Arme über den Kopf und setzt sie wieder ab', () => {
     const h = mk();
     h.handsUp(1); h.animate(0, 0.016);
     const [l, r] = arms(h);
     expect(l.rotation.x).toBeLessThan(-2.4); expect(r.rotation.x).toBeLessThan(-2.4);
     h.handsUp(0); h.animate(0, 0.016);
-    expect(Math.abs(l.rotation.x)).toBeLessThan(0.01); expect(l.rotation.z).toBe(0);
+    expect(Math.abs(l.rotation.x)).toBeLessThan(0.01); expect(Math.abs(l.rotation.z)).toBeLessThan(0.15); // hängt locker, leicht vom Körper weg
   });
   it('wave hebt den rechten Arm und schwenkt ihn', () => {
     const h = mk();
@@ -57,7 +57,7 @@ describe('Figur: Hände hoch und Winken', () => {
     expect(arms(h)[1].rotation.x).toBeCloseTo(-2.5, 1);
     expect(zs.size).toBeGreaterThan(3); // schwenkt
     h.wave(false); h.animate(0, 0.05);
-    expect(arms(h)[1].rotation.z).toBe(0);
+    expect(Math.abs(arms(h)[1].rotation.z)).toBeLessThan(0.15);
   });
 });
 
@@ -65,7 +65,7 @@ describe('Figur: Nachladen', () => {
   it('Arme gehen zur Brust und kippen die Waffe in der Mitte des Nachladens, danach zurück', () => {
     const h = createHuman({ shirt: 0xff0000, pants: 0x0000ff, skin: 0xf0c8a0 });
     const inner = h.group.children[0];
-    const piv = inner.children.filter((c) => c.type === 'Group' && c.position.y > 1);
+    const piv = [inner.getObjectByName('armL')!, inner.getObjectByName('armR')!];
     const armR = piv[1];
     h.setAim(true);
     h.animate(0, 0.016);
@@ -109,5 +109,35 @@ describe('Figur: Nachladen', () => {
     expect([...codes].sort((a, b) => a - b)).toEqual([0, 2, 12, 20, 30]); // Haut/Schuhe, Hemd, Ärmel, Jeansbeine, Jeansbecken
     expect(headCode).toBe(0);
     for (let k = 0; k < 20; k++) { const l = randomLook(); expect(l.top).toBeGreaterThanOrEqual(0); expect(l.top).toBeLessThanOrEqual(5); }
+  });
+});
+
+describe('Figur: natürlicher Gang', () => {
+  const mk = () => createHuman({ shirt: 1, pants: 2, skin: 3 });
+  it('Schrittlänge passt zum Tempo: die Füße rutschen nicht (Weg je Doppelschritt ≈ zwei Schrittlängen)', () => {
+    for (const v of [1.4, 4.5]) {
+      const h = mk(), legL = h.group.getObjectByName('legL')!;
+      for (let i = 0; i < 60; i++) h.animate(v, 0.02); // Tempo einschwingen
+      // Zeit für einen vollen Beinzyklus messen: zwei Nulldurchgänge von vorn nach hinten
+      let t = 0, last = legL.rotation.x, crossings = 0, t0 = 0;
+      while (crossings < 3 && t < 5) { h.animate(v, 0.002); t += 0.002; const x = legL.rotation.x; if (last < 0 && x >= 0) { crossings++; if (crossings === 1) t0 = t; } last = x; }
+      const cycle = t - t0, steps = 2 / (cycle / 2) / 2; // Schritte je Sekunde
+      expect(steps * 2).toBeGreaterThan(v < 2 ? 1.5 : 2.4);
+      expect(steps * 2).toBeLessThan(v < 2 ? 2.6 : 3.4);
+    }
+  });
+  it('Oberkörper dreht gegen das Becken und bleibt im Stand nicht starr', () => {
+    const h = mk(), spine = h.group.getObjectByName('spine')!, inner = h.group.children[0];
+    let maxTwist = 0;
+    for (let i = 0; i < 80; i++) { h.animate(1.5, 0.03); maxTwist = Math.max(maxTwist, Math.abs(spine.rotation.y)); if (spine.rotation.y !== 0) expect(Math.sign(inner.rotation.y)).toBe(-Math.sign(spine.rotation.y)); }
+    expect(maxTwist).toBeGreaterThan(0.1);
+    const seen = new Set<number>();
+    for (let i = 0; i < 1200; i++) { h.animate(0, 0.05); seen.add(Math.round(h.group.getObjectByName('elbowL')!.rotation.x * 10)); }
+    expect(seen.size).toBeGreaterThan(3); // Ruhehaltung wechselt (Arme verschränkt, Uhr, Hüfte …)
+  });
+  it('zwei Figuren gehen nicht im Gleichschritt', () => {
+    const a = mk(), b = mk();
+    for (let i = 0; i < 50; i++) { a.animate(1.5, 0.03); b.animate(1.5, 0.03); }
+    expect(a.group.getObjectByName('legL')!.rotation.x).not.toBeCloseTo(b.group.getObjectByName('legL')!.rotation.x, 3);
   });
 });

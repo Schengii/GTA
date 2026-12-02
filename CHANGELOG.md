@@ -4,6 +4,20 @@ Format nach [Keep a Changelog](https://keepachangelog.com/de/1.1.0/). Versionen 
 
 ## [Unreleased]
 
+### Hinzugefügt
+- Stunt-Sprünge: 20 Rampen im Umland (`world/ramps.ts`, Darstellung `world/rampMesh.ts` als ein InstancedMesh). Fahrzeuge fliegen nach dem Absprung ballistisch (`Vehicle.airborne`, `vy`, `AIR_GRAVITY`), harte Landungen zählen als Aufprall. Wertung `gameplay/stunts.ts`: Geld nach Weite und Flugzeit, erster Sprung über 24 m je Rampe +$250 und XP; Statistik „Stunt-Sprünge x/20“ und „Weitester Sprung“, Rampen auf der großen Karte (grau = geschafft). Anlauf und Landezone sind frei von Bäumen und Felsen.
+- Handtest-Checkliste in `docs/SPIELTEST.md`.
+- Offene Stunt-Rampen auch auf der Minikarte.
+- Sammelobjekte: 50 versteckte Päckchen (`world/collectibles.ts`, 32 am Gehwegrand der Stadt, 18 im Umland, darunter Steg-Ende und Tunnel). Fund zu Fuß oder im Fahrzeug: $100 und XP, jede Zehnerstufe Bonus ($1000 × Stufe). Statistik „Päckchen gefunden x/50“, Browsertest `e2e/sammeln.e2e.ts`.
+- Straßenbahn mitfahren: B an einer Haltestelle (bis 7 m vom Schild) oder direkt am Wagen, solange die Bahn hält ($2). Anzeige der nächsten Haltestelle mit Straßenname, Ansage am Halt, Aussteigen mit B auf den Gehweg an der Türseite, Y für Zeitraffer bis 60 m vor dem Halt; Kamera hinter dem letzten Wagenteil.
+- Straßenbahn auf Mini- und großer Karte: gelber Ring, Haltestellen und die fahrenden Bahnen; Legendeneintrag „Straßenbahn“ zum Ein- und Ausblenden.
+- Einsatzfahrten im Dienstwagen (`gameplay/duty.ts`, rein, getestet): Im Rettungswagen, Löschfahrzeug oder Streifenwagen startet J eine Schicht. Rettungsdienst: Verletzten abholen (anhalten, 3 s Einsteigen), ins Krankenhaus; Feuerwehr: neben dem brennenden Wrack halten, bis gelöscht; Streife: Fluchtwagen rammen oder neben dem stehenden Wagen festnehmen. Jeder Erfolg hebt die Stufe (+20 % Lohn bis Stufe 10), Fehlschlag oder Zeitablauf setzt sie zurück. Statistik „Einsätze im Dienstwagen“, Browsertest `e2e/einsatzdienst.e2e.ts`.
+
+### Geändert
+- Einsatzfahrten planen die Route neu, wenn der Wagen eine Abbiegung verpasst und sich vom Wegpunkt entfernt (`MISS_REPLAN` in `traffic/autodrive.ts`): Feuerwehr-Anfahrten mit Sprung 3,6 % → 2,1 %, Maximum 42 → 38 s (192 Messläufe).
+- Browsertest Zeugen-Anruf hält den Verkehr am Stand an (ein vorbeifahrendes Auto brach den Anruf ab).
+- Tests: Innenraum für alle 25 Ladenarten (keine Einrichtung ragt durch die Wände), Wächter gegen nicht escapte HTML-Einsetzungen (`ui/escaping.test.ts`), Browsertest `e2e/stunts.e2e.ts`. Coverage 70,4 %, Mindestwert 69 %.
+
 ## [0.3.0] - 2026-12-02
 
 ### Hinzugefügt

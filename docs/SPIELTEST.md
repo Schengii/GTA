@@ -6,7 +6,7 @@ Stand: 2026-12-01, Branch `feat/plan-umsetzung`. Geprüft per Browser-Automatisi
 | --- | --- | --- |
 | Laden überfallen (Hände hoch, Kasse leeren, stiller Alarm, Bank) | E2E `szenarien` (Bankraub), `holdup.test.ts` | ok |
 | Marktstand: Menü heilt, Überfall bringt $40 bis $149, Sperrfrist | E2E `ueberfaelle` (Marktstand), `holdupWiring.test.ts`, Bild | ok |
-| Geld- und Schmucktransporter: Besatzung steigt aus, Heck aufbrechen, 7 Beutesäcke, Wachmann schießt | E2E `ueberfaelle` (Transporter), `holdupWiring.test.ts` | ok; ein Sack kann unerreichbar landen (siehe PLAN.md „Neu gefunden“) |
+| Geld- und Schmucktransporter: Besatzung steigt aus, Heck aufbrechen, 7 Beutesäcke, Wachmann schießt | E2E `ueberfaelle` (Transporter), `holdupWiring.test.ts` | ok (unerreichbare Säcke behoben, siehe CHANGELOG) |
 | Polizeiwache: stellen beendet Fahndung, ab 4 Sternen gesperrt, Waffe löst Alarm aus | E2E `ueberfaelle` (Polizeiwache), Bild | ok |
 | Bautrupp richtet umgefahrene Laternen und Ampeln auf | E2E `ueberfaelle` (Bautrupp), Bild (zwei Arbeiter, Leitkegel) | ok |
 | Festnahme am Steuer: Fahrer wird herausgezogen, danach Festnahme-Menü | neues E2E `ueberfaelle` (Festnahme am Steuer, 3 Läufe) | ok |
@@ -16,7 +16,7 @@ Stand: 2026-12-01, Branch `feat/plan-umsetzung`. Geprüft per Browser-Automatisi
 | Leistung (Drawcalls, Dreiecke) | E2E `perf` mit Budget | ok |
 
 ## Beobachtungen aus den Bildern
-- Am Heck eines Transporters sitzt die Kamera in der Karosserie (grüne Fläche über dem Bild), wenn die Figur direkt dahinter steht. Das stört beim Aufbrechen. Eintrag in PLAN.md „Neu gefunden“.
+- Am Heck eines Transporters sitzt die Kamera in der Karosserie (grüne Fläche über dem Bild), wenn die Figur direkt dahinter steht. Behoben: `render/cameraClip.ts` zieht die Kamera aus Fahrzeugen.
 - Marktstand-Überfall: Meldung „KASSE WIRD GELEERT …“ und Fortschritt in Prozent sichtbar, Händler hinter dem Tresen.
 - Polizeiwache innen: Schalter mit Beamtem, vier Fahndungsplakate, Zellengitter, Wachbeamter im Raum.
 
@@ -34,8 +34,31 @@ Produktions-Build (`vite preview`) in Chrome headless, 1280×720, CPU-Drosselung
 - Grenze der Simulation: Die Grafik lief auf der Entwickler-GPU, nicht auf einem schwachen Grafikchip; ein echter Test auf schwacher Hardware steht aus.
 
 ## Von Hand zu prüfen (vom Entwickler)
-- Ton: Sirenen, Türen, Winde, Löschstrahl, Hammerschläge, Schüsse des Wachmanns.
-- Spielgefühl: Dauer des Aufbrechens, Schwierigkeit des Wachmanns, Sichtbarkeit des Umsetzens der Feuerwehr (Wagen taucht nach spätestens 38 s neben der Straße auf).
-- Leistung auf echter schwacher Hardware, vor allem schwacher Grafikchip (CPU-Drosselung simuliert, siehe oben).
-- Controller (echtes Gerät, Standard-Layout).
-- Screenreader (NVDA, VoiceOver) mit Menüs und Meldungen.
+Checkliste zum Abhaken. Vorher einmal eine echte Taste drücken (schaltet den Ton frei), F3 blendet FPS ein. Ergebnis mit Datum und Gerät unten eintragen.
+
+**Ton** (Kopfhörer, Lautstärke im Menü Einstellungen)
+- [ ] Radio: im Auto Q (Controller B) schaltet den Sender, Wechsel hörbar, kein Knacken
+- [ ] Motor: Drehzahl steigt mit Gas, Leerlauf beim Stehen
+- [ ] Sirene: Streifenwagen bei 1 Stern und Feuerwehr per Handy (P, Notruf) hörbar, wird mit Abstand leiser
+- [ ] Schüsse: eigene Waffe, Wachmann am Geldtransporter
+- [ ] Türen, Winde des Abschleppwagens, Löschstrahl, Hammerschläge des Bautrupps
+
+**Controller** (Standard-Layout, Modell notieren)
+- [ ] Zu Fuß: Sticks laufen/Kamera, A rennen, X springen, Y einsteigen, B Nahkampf, RT zielen/schießen, LT nachladen
+- [ ] Auto: RT Gas, LT Bremse stufenlos, A Handbremse, B Radio
+- [ ] LB Waffenmenü, Steuerkreuz hoch Handy, Ansicht Karte
+- [ ] Läden und Handy: hoch/runter wählen, A bestätigen, B zurück
+- [ ] Hinweise im Spiel nennen die Knöpfe statt der Tasten
+
+**Schwacher Grafikchip** (z. B. Laptop mit Onboard-Grafik)
+- [ ] FPS je Grafikstufe niedrig/mittel/hoch in der Stadtmitte (F3), Ziel über 30
+- [ ] Wechsel der Grafikstufe im Menü wirkt sofort
+
+**Spielgefühl**
+- [ ] Dauer des Aufbrechens am Transporter, Schwierigkeit des Wachmanns
+- [ ] Umsetzen der Feuerwehr (Wagen taucht nach spätestens 38 s auf) stört nicht
+- [ ] Screenreader (NVDA): Menüs und Meldungen werden vorgelesen
+
+| Datum | Gerät / Controller | Grafikstufe: FPS | Ergebnis |
+| --- | --- | --- | --- |
+| | | | |

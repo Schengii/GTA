@@ -1,0 +1,96 @@
+import { describe, expect, it } from 'vitest';
+import { DutyJob, dutyPay, EXTINGUISH_TIME, LOAD_TIME, type DutyCtx, type DutyEvent } from './duty';
+
+const HOSP = { x: -500, z: -300 };
+const seq = (vals: number[]) => { let i = 0; return () => vals[i++ % vals.length]; };
+
+/** Schritte bis zu einem Ereignis (höchstens n); `move` setzt die Position je Schritt. */
+function run(job: DutyJob, c: DutyCtx, n: number, move?: (c: DutyCtx) => void): DutyEvent[] {
+  const out: DutyEvent[] = [];
+  for (let i = 0; i < n; i++) { move?.(c); const e = job.update(0.1, c); if (e) out.push(e); }
+  return out;
+}
+
+describe('Einsatzfahrten', () => {
+  it('Rettungswagen: Angebot, anhalten, einsteigen, Krankenhaus, Bezahlung, Stufe steigt', () => {
+    const job = new DutyJob(HOSP, () => true, seq([0.5, 0.25]));
+    const c: DutyCtx = { kind: 'ambulance', x: 0, z: 0, speed: 0 };
+    expect(run(job, c, 40).map((e) => e.type)).toEqual(['offer']);
+    expect(job.phase).toBe('goto');
+    c.x = job.target.x + 3; c.z = job.target.z; c.speed = 10;
+    expect(run(job, c, 5)).toEqual([]); // zu schnell
+    c.speed = 0.5;
+    expect(run(job, c, 1)[0].type).toBe('arrived');
+    const ev = run(job, c, Math.ceil(LOAD_TIME / 0.1) + 1);
+    expect(ev.map((e) => e.type)).toEqual(['loaded']);
+    expect(job.target).toEqual(HOSP);
+    c.x = HOSP.x; c.z = HOSP.z;
+    const done = run(job, c, 1)[0];
+    expect(done.type).toBe('done');
+    if (done.type === 'done') { expect(done.level).toBe(1); expect(done.pay).toBeGreaterThan(200); }
+    expect(job.level).toBe(2);
+  });
+
+  it('Feuerwehr: Löschen dauert, Wegfahren lässt den Fortschritt schwinden', () => {
+    const job = new DutyJob(HOSP, () => true, seq([0.3, 0.7]));
+    const c: DutyCtx = { kind: 'fire', x: 0, z: 0, speed: 0 };
+    run(job, c, 40);
+    c.x = job.target.x + 10; c.z = job.target.z;
+    run(job, c, 1);
+    expect(job.phase).toBe('work');
+    run(job, c, 30);
+    const p = job.progress;
+    c.x += 40; run(job, c, 10);
+    expect(job.progress).toBeLessThan(p);
+    c.x -= 40;
+    const ev = run(job, c, Math.ceil(EXTINGUISH_TIME / 0.1) + 5);
+    expect(ev.at(-1)?.type).toBe('done');
+  });
+
+  it('Polizei: Rammen bis Schaden stellt den Fluchtwagen; Entkommen setzt die Stufe zurück', () => {
+    const job = new DutyJob(HOSP, () => true, seq([0.5, 0.5]));
+    job.level = 3;
+    const s = { x: 100, z: 0, hp: 100, speed: 15 };
+    const c: DutyCtx = { kind: 'police', x: 0, z: 0, speed: 20, suspect: s };
+    run(job, c, 40);
+    expect(job.phase).toBe('goto');
+    s.hp = 40;
+    const done = run(job, c, 1)[0];
+    expect(done).toEqual({ type: 'done', pay: dutyPay('police', 3), level: 3 });
+    // nächster Einsatz: Fluchtwagen entkommt
+    s.hp = 100; // neuer Fluchtwagen
+    run(job, c, 50);
+    s.x = 400;
+    expect(run(job, c, 1)[0]).toEqual({ type: 'fail', reason: 'Der Fluchtwagen ist entkommen.' });
+    expect(job.level).toBe(1);
+  });
+
+  it('Polizei: anhalten neben dem stehenden Fluchtwagen nimmt fest', () => {
+    const job = new DutyJob(HOSP, () => true, seq([0.5, 0.5]));
+    const s = { x: 5, z: 0, hp: 100, speed: 0 };
+    const c: DutyCtx = { kind: 'police', x: 0, z: 0, speed: 0, suspect: s };
+    const ev = run(job, c, 80);
+    expect(ev.map((e) => e.type)).toEqual(['offer', 'done']);
+  });
+
+  it('Zeit abgelaufen: Fehlschlag; Aussteigen bricht ab; ungültige Orte werden übersprungen', () => {
+    let calls = 0;
+    const job = new DutyJob(HOSP, () => ++calls > 3, seq([0.5, 0.1]));
+    const c: DutyCtx = { kind: 'fire', x: 0, z: 0, speed: 0 };
+    run(job, c, 40);
+    expect(calls).toBe(4);
+    job.timeLeft = 0.05;
+    expect(run(job, c, 1)[0]).toEqual({ type: 'fail', reason: 'Zu spät.' });
+    run(job, c, 50);
+    expect(job.busy).toBe(true);
+    expect(run(job, { ...c, kind: null }, 1)[0]).toEqual({ type: 'cancel' });
+    expect(job.phase).toBe('off');
+  });
+
+  it('Bezahlung wächst mit der Stufe bis 10', () => {
+    expect(dutyPay('fire', 1)).toBe(250);
+    expect(dutyPay('fire', 2)).toBe(300);
+    expect(dutyPay('fire', 15)).toBe(dutyPay('fire', 10));
+    expect(dutyPay('ambulance', 1, 1000)).toBe(500);
+  });
+});

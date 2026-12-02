@@ -1,24 +1,24 @@
 # HANDOFF
 
 ## Ziel
-Mein GTA: Three.js/TypeScript/Vite-Browserspiel (`npm run dev`, Port 5173). Stand 2026-12-02, Version 0.3.0: 645 Einheitstests, 32 Browser-Szenarien, Coverage 68,2 % Zeilen. PR #1 bis #14 in `main` (PR #14: `PLAN.md` umgesetzt, gemergt ohne CI wegen GitHub-Actions-Ausfall, lokal alles grün).
+Mein GTA: Three.js/TypeScript/Vite-Browserspiel (`npm run dev`, Port 5173). Stand 2026-12-02, Version 0.3.0 in `main` (PR #1 bis #14); Branch `feat/naechste-runde` mit Stunt-Sprüngen und Tests: 36 Browser-Szenarien (709 Einheitstests), Coverage 70,4 % Zeilen.
 
 ## Erledigt
-- Grafik: Pkw-Seitenlinie, Nutzfahrzeuge (`buildCabOver`, `buildVan`, `buildBus`), Figuren mit Skelett, Kleidungsmustern und Fingern (`npc/humanBody.ts`), Baum-Fernstufe (`chunkManager.ts`), Grafikstufe niedrig/mittel/hoch.
-- Sterbe- und Festnahme-Szene (`fall`, `kneel` in `npc/human.ts`); Laden-Überfall mit Folgen draußen (`gameplay/robberyAftermath.ts`).
-- PLAN.md (2026-12-02): Spielstand-Migration (`migrate` in `gameplay/save.ts`), Notruf ohne Doppelsprung (`RELOCATE_CUTOFF`), `__game.playerHuman`, Tests für sechs ungetestete Module, Coverage-Schwelle 67 % und Flaky-Meldung in der CI, E2E nur mit `E2E_REUSE=1` gegen einen laufenden Server, CSP im Build, `updateOnFoot` zerlegt, `ui/shopMenu.ts`.
+- Grafik: Pkw-Seitenlinie, Nutzfahrzeuge, Figuren mit Skelett, Kleidung und Fingern (`npc/humanBody.ts`), Baum-Fernstufe, Grafikstufe.
+- `PLAN.md` umgesetzt (PR #14): Spielstand-Migration, Notruf ohne Doppelsprung (`RELOCATE_CUTOFF`), `ui/shopMenu.ts`, CSP im Build, Favicon. CI auf `main` danach grün.
+- `feat/naechste-runde`: Stunt-Sprünge (20 Rampen im Umland, Flugphase in `Vehicle.sync`, Wertung `gameplay/stunts.ts`), Rampen auf der Minikarte, Neuplanung bei verpasster Abbiegung, 50 Päckchen als Sammelobjekte, Einsatzfahrten im Dienstwagen (`gameplay/duty.ts`, Taste J), Handtest-Checkliste (`docs/SPIELTEST.md`), Escaping-Wächter (`ui/escaping.test.ts`), Innenraum-Test für alle Ladenarten, Coverage-Schwelle 69 %. Danach: natürlicherer Gang, Absperrung mit Aufbau (`traffic/cordon.ts`), Sanitäter mit Trage (`traffic/stretcher.ts`), Straßenbahn-Ring (`trains/tram.ts`) mit Mitfahren (B an der Haltestelle, $2) und Anzeige auf beiden Karten, nachts mehr Streife.
 
 ## Entscheidungen
-- Straßenraster bleibt; neue Optik nur mit eigenem Zufallsstrom.
+- Straßenraster bleibt; neue Optik nur mit eigenem Zufallsstrom. Rampen nur im Umland, abseits der Straßen (kein KI-Verkehr hinein).
 - Leistungsbudget 510k/550k Dreiecke (`e2e/perf.e2e.ts`); zuletzt Stadt 410k, Stadtrand 449k.
-- Grafikstufe spart vor allem Pixel, kaum Dreiecke (Last liegt in der Nähe).
-- PRs öffnet Claude, gemergt wird nur nach Freigabe; Änderungen per Node-Skript im Scratchpad; eigene Dev-Server beenden.
+- Grafikstufe spart Pixel, nicht CPU. Bundle-Budget 650 kB (zuletzt 547 kB).
+- PRs öffnet Claude, gemergt wird nur nach Freigabe; eigene Dev-Server beenden.
 
 ## Offene Punkte
-- Bundle-Budget 650 kB (Spielcode 542 kB); Analyse je Modul in `PLAN.md` unter „Neu gefunden“ (P1).
-- PLAN M1 teilweise: schwaches Gerät per CPU-Drosselung simuliert (37 bis 56 Bilder/s, `docs/SPIELTEST.md`); echter Grafikchip, Controller und Ton von Hand prüfen.
-- Notruf: Rest-Sprünge in 3,6 % der Läufe, alle einzeln bei `FINAL_LIMIT`.
+- Handtest fehlt: Controller, Ton, schwacher Grafikchip, Spielgefühl der Sprünge und Einsatzfahrten (Fluchtwagen schwer genug?) (Checkliste in `docs/SPIELTEST.md`).
+- Notruf: 2,1 % der Anfahrten mit Einzelsprung bei `FINAL_LIMIT` (vorher 3,6 %). Behoben war die Hauptursache: verpasste Abbiegung ohne Neuplanung (`MISS_REPLAN` in `traffic/autodrive.ts`). Verworfen: Ziel `roadSpotNear` statt Spieler (5,2 %).
 
 ## Nächster Schritt
-1. Handtest: Controller, Ton, schwacher Grafikchip (`docs/SPIELTEST.md`, Abschnitt „Von Hand zu prüfen“).
-2. Notruf-Restsprünge mit `npm run measure:dispatch` weiter beobachten.
+1. PR für `feat/naechste-runde` prüfen und freigeben.
+2. Handtest nach `docs/SPIELTEST.md`, Ergebnis dort eintragen.
+3. Notruf weiter nur mit `npm run measure:dispatch` (Vergleich `e2e/messung-feuerwehr.e2e.ts`); Rest-Sprünge liegen verstreut (Rauschgrenze); untersucht: Feuerwehr bleibt nach weiter Kurve zwischen Pollern und Hauswand hängen (Nord, x≈25, z≈438). Langsamere Kurven für lange Wagen verschlechterten auf 2,6 % und wurden verworfen.

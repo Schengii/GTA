@@ -1,6 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import * as THREE from 'three';
-import { BANKVAN_SPEC, JEWELVAN_SPEC, TrafficManager, isCashVan } from './trafficManager';
+import { BANKVAN_SPEC, JEWELVAN_SPEC, TrafficManager, isCashVan, patrolPlan } from './trafficManager';
 import { DIRS, TrafficAI, intersectionCenter } from './trafficAI';
 import { VEHICLE_SPECS, Vehicle } from '../vehicles/vehicle';
 import type { ChunkManager } from '../world/chunkManager';
@@ -158,5 +158,16 @@ describe('TrafficManager: Busse halten an Haltestellen', () => {
     ai.dwell = 5;
     tm.update(0.01, bus.x, bus.z, worldWith([stop(bus.x + 20, bus.z, 1, 0)]), []);
     expect(ai.stopAhead ?? null).toBeNull();
+  });
+});
+
+describe('Streifen bei Nacht', () => {
+  it('nachts doppelt so viele Streifenwagen, an Banken und Wachen mehr', () => {
+    expect(patrolPlan(0, false)).toEqual({ chance: 0.07, max: 2 });
+    expect(patrolPlan(1, false).max).toBe(4);
+    expect(patrolPlan(1, false).chance).toBeGreaterThan(patrolPlan(0, false).chance * 2);
+    expect(patrolPlan(0, true).max).toBe(4);
+    expect(patrolPlan(1, true).max).toBe(6);
+    expect(patrolPlan(5, false)).toEqual(patrolPlan(1, false));
   });
 });

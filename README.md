@@ -22,7 +22,7 @@ npm run dev
 | A/D | lenken | Auto |
 | Leertaste | Handbremse | Auto |
 | Q | Radio | Auto |
-| J | Taxi-Dienst | Auto |
+| J | Taxi- oder Einsatzdienst | Auto |
 | B | mitfahren/aussteigen | Bus |
 | Y | gedrückt: Zeitraffer | Bus |
 | G | zielen/schießen (im Auto: G vorn, Z links, C rechts) | Kampf |

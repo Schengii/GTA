@@ -303,3 +303,30 @@ test('Test-Schnittstelle: Spielerfigur hebt die Hände (__game.playerHuman)', as
   expect(await armsUp()).toBeGreaterThanOrEqual(2);
   expect(await page.evaluate(() => { const g = (window as any).__game; return g.playerHuman.group === g.player; })).toBe(true);
 });
+
+test('Straßenbahn: an der Haltestelle einsteigen, bis zum nächsten Halt fahren, aussteigen', async ({ page }) => {
+  const errors: string[] = [];
+  page.on('pageerror', (e) => errors.push(e.message));
+  await start(page);
+  const r = await page.evaluate(() => {
+    const g = (window as any).__game;
+    const key = (code: string) => { window.dispatchEvent(new KeyboardEvent('keydown', { code })); g.step(0.05); window.dispatchEvent(new KeyboardEvent('keyup', { code })); g.step(0.05); };
+    let t: any = null;
+    for (let i = 0; i < 6000 && !t; i++) { g.step(0.05); t = g.trams.trams.find((x: any) => x.dwell > 4); }
+    const sp = g.trams.stopSpot(t); g.tp(sp.x, sp.z, 0); g.step(0.05);
+    const m0 = g.stats.money;
+    key('KeyB');
+    const boarded = !g.player.visible, paid = m0 - g.stats.money, first = t.nextStop;
+    let moved = false;
+    for (let i = 0; i < 8000; i++) { g.step(0.05); if (t.nextStop !== first) moved = true; if (moved && t.dwell > 4) break; }
+    key('KeyB');
+    const sp2 = g.trams.stopSpot(t);
+    return { boarded, paid, moved, visible: g.player.visible, d: Math.hypot(g.player.position.x - sp2.x, g.player.position.z - sp2.z) };
+  });
+  expect(r.boarded).toBe(true);
+  expect(r.paid).toBe(2);
+  expect(r.moved).toBe(true);
+  expect(r.visible).toBe(true);
+  expect(r.d).toBeLessThan(3);
+  expect(errors).toEqual([]);
+});
