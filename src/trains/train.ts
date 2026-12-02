@@ -1,5 +1,6 @@
 import * as THREE from 'three';
 import { ownGeometry } from '../render/autoDispose';
+import { extrudeY, extrudeZ, merge, nosePlan, rod, roofProfile, taperZ, vbox, vcyl, type Geo } from '../render/vcGeo';
 import { CELL, ROAD } from '../world/dims';
 import { RAIL_H, RAIL_I0, RAIL_I1, RAIL_Z, STATIONS, STOP_LINE, gapX, railState, stationX } from '../world/rail';
 import type { Vehicle } from '../vehicles/vehicle';
@@ -23,57 +24,126 @@ export interface TrainCar {
 }
 
 const mat = (c: number) => new THREE.MeshLambertMaterial({ color: c });
-const M = {
-  body: mat(0xe6e8ec), stripe: mat(0x2a5fa8), roof: mat(0x5a5f66), under: mat(0x2b2e33), cab: mat(0xc1272d), door: mat(0xb9c0c8), wheel: mat(0x16181b),
-  metal: mat(0x7c8288),
-};
-const windowMat = new THREE.MeshBasicMaterial({ color: 0x1d2733 });
-const lampEast = new THREE.MeshBasicMaterial({ color: 0xfff6cc }), lampWest = new THREE.MeshBasicMaterial({ color: 0xd01818 });
+const windowMat = new THREE.MeshBasicMaterial({ color: 0x1d2733, vertexColors: true });
+const lampEast = new THREE.MeshBasicMaterial({ color: 0xfff6cc, vertexColors: true }), lampWest = new THREE.MeshBasicMaterial({ color: 0xd01818, vertexColors: true });
+const bodyMat = new THREE.MeshLambertMaterial({ vertexColors: true });
 const box = (w: number, h: number, d: number, m: THREE.Material, x: number, y: number, z: number) => {
   const mesh = ownGeometry(new THREE.Mesh(new THREE.BoxGeometry(w, h, d), m));
   mesh.position.set(x, y, z);
   return mesh;
 };
 const SKIN = [0xd9a47c, 0xb97a56, 0xf0c8a0, 0x8a5a3a].map((c) => mat(c)), CLOTH = [0x2d3a4a, 0x6a2f2f, 0x3d5a3a, 0x555555, 0xcfa32a, 0x2a5fa8].map((c) => mat(c));
-const wheelGeo = new THREE.CylinderGeometry(0.46, 0.46, 0.14, 12).rotateZ(Math.PI / 2);
+
+const WHITE = 0xe6e8ec, BLUE = 0x2a5fa8, RED = 0xc1272d, ROOF = 0x9aa0a6, UNDER = 0x2b2e33, DOOR = 0xc3c9d0, METAL = 0x7c8288, BLACK = 0x15181c;
+/** Höhenbänder des Wagenkastens (Unterkante, Oberkante, halbe Breite). */
+const BAND = { under: [0.5, 0.95, 1.38], low: [0.95, 1.3, 1.5], stripe: [1.3, 1.62, 1.505], mid: [1.62, 2.0, 1.5], glass: [2.0, 2.95, 1.48], up: [2.95, 3.35, 1.46], roof: [3.35, 3.78, 1.46] } as const;
+/** Länge der Kopfform am Führerstand (in der Wagenlänge enthalten); Lage der Doppeltüren; Fahrdrahthöhe über dem Wagenboden. */
+const NOSE = 2.4, DOOR_Z = 3.9, WIRE_LOCAL = 5.5;
+const rect = (hw: number, y0: number, y1: number): [number, number][] => [[-hw, y0], [hw, y0], [hw, y1], [-hw, y1]];
+
+/** Kopf für die Spitze in +z ab z = 0 (danach gedreht und an das Wagenende geschoben): rote Front, schräge Scheibe. */
+function headParts(cab: 1 | -1, e: number) {
+  const body: Geo[] = [], glass: Geo[] = [], lamp: Geo[] = [];
+  const place = (g: Geo) => { if (cab < 0) g.rotateY(Math.PI); g.translate(0, 0, e - cab * NOSE); return g; };
+  const band = (b: readonly [number, number, number], depth: number, k1: number, color: number, tip = 0.62) =>
+    place(taperZ(extrudeY(nosePlan(b[2], 0, depth, tip, 8), b[0], b[1], color), 0, b[0], b[1], k1));
+  body.push(band(BAND.under, NOSE - 0.25, 1, UNDER), band(BAND.low, NOSE, 0.98, RED), band(BAND.stripe, NOSE * 0.98, 0.99, BLUE), band(BAND.mid, NOSE * 0.97, 0.93, RED));
+  glass.push(band(BAND.glass, NOSE * 0.9, 0.45, 0xffffff));
+  body.push(band(BAND.up, NOSE * 0.4, 0.8, WHITE), band([BAND.roof[0], BAND.roof[1] - 0.08, BAND.roof[2]], NOSE * 0.32, 0.35, ROOF));
+  body.push(place(vbox(1.8, 0.3, 0.3, 0, 0.75, NOSE - 0.2, BLACK))); // Schienenräumer
+  body.push(place(rod(0, 2.02, NOSE * 0.86 + 0.02, 0, 2.93, NOSE * 0.4 + 0.02, 0.03, BLACK, 4))); // Mittelholm
+  for (const sx of [-1, 1]) lamp.push(place(vbox(0.42, 0.18, 0.3, sx * 0.95, 1.5, NOSE * 0.74, 0xffffff)));
+  lamp.push(place(vbox(0.3, 0.14, 0.2, 0, 3.12, NOSE * 0.38, 0xffffff))); // Spitzenlicht oben
+  return { body, glass, lamp };
+}
+
+/** Scherenstromabnehmer bis an den Fahrdraht (bei z = zc auf dem Dach). */
+function pantograph(zc: number): Geo[] {
+  const out: Geo[] = [], y0 = BAND.roof[1] + 0.12, top = WIRE_LOCAL - 0.03, mid = (y0 + top) / 2;
+  out.push(vbox(1.2, 0.1, 1.6, 0, y0 - 0.05, zc, UNDER));
+  for (const [x, z] of [[-0.5, -0.65], [0.5, -0.65], [-0.5, 0.65], [0.5, 0.65]]) out.push(vcyl(0.06, 0.07, 0.14, x, BAND.roof[1] - 0.02, zc + z, 0x6b3b2a, 6));
+  for (const sx of [-0.35, 0.35]) { // Raute aus vier Armen je Seite
+    out.push(rod(sx, y0, zc - 0.7, sx * 0.6, mid, zc, 0.03, METAL), rod(sx, y0, zc + 0.7, sx * 0.6, mid, zc, 0.03, METAL));
+    out.push(rod(sx * 0.6, mid, zc, sx * 0.3, top - 0.08, zc - 0.45, 0.03, METAL), rod(sx * 0.6, mid, zc, sx * 0.3, top - 0.08, zc + 0.45, 0.03, METAL));
+  }
+  for (const dz of [-0.45, 0.45]) out.push(rod(-0.85, top - 0.04, zc + dz * 0.5, 0.85, top - 0.04, zc + dz * 0.5, 0.035, BLACK)); // Schleifleisten
+  for (const sx of [-1, 1]) out.push(rod(sx * 0.85, top - 0.04, zc, sx * 1.02, top - 0.25, zc, 0.03, BLACK));
+  out.push(rod(-0.15, top - 0.08, zc - 0.45, -0.15, top - 0.08, zc + 0.45, 0.025, METAL), rod(0.15, top - 0.08, zc - 0.45, 0.15, top - 0.08, zc + 0.45, 0.025, METAL));
+  return out;
+}
 
 /** Ein Wagen mit der Längsachse z; cab: -1 Führerstand am -z-Ende, 1 am +z-Ende, 0 keiner. */
 function buildCar(len: number, cab: -1 | 0 | 1): THREE.Group {
   const g = new THREE.Group();
   const pax: THREE.Object3D[] = [];
   g.userData.pax = pax;
-  g.add(box(WIDTH * 0.92, 0.5, len * 0.97, M.under, 0, 0.7, 0));
-  g.add(box(WIDTH, 2.5, len, M.body, 0, 2.2, 0));
-  g.add(box(WIDTH + 0.02, 0.45, len * 0.995, M.stripe, 0, 1.25, 0));
-  g.add(box(WIDTH * 0.86, 0.3, len * 0.97, M.roof, 0, 3.6, 0));
+  const body: Geo[] = [], glass: Geo[] = [], lamp: Geo[] = [];
+  const hl = len / 2, z0 = cab < 0 ? -hl + NOSE : -hl + 0.15, z1 = cab > 0 ? hl - NOSE : hl - 0.15, B = BAND;
+  body.push(extrudeZ(rect(B.under[2], B.under[0], B.under[1]), z0 + 0.3, z1 - 0.3, UNDER));
+  body.push(extrudeZ(rect(B.low[2], B.low[0], B.low[1]), z0, z1, WHITE));
+  body.push(extrudeZ(rect(B.stripe[2], B.stripe[0], B.stripe[1]), z0, z1, BLUE));
+  body.push(extrudeZ(rect(B.mid[2], B.mid[0], B.mid[1]), z0, z1, WHITE));
+  glass.push(extrudeZ(rect(B.glass[2], B.glass[0], B.glass[1]), z0, z1, 0xffffff));
+  body.push(extrudeZ(rect(B.up[2], B.up[0], B.up[1]), z0, z1, WHITE));
+  body.push(extrudeZ(roofProfile(B.roof[2], B.roof[0], B.roof[1], 0.42, 5), z0, z1, ROOF));
+  // Fenster: 1,9 m breit, dazwischen weiße Holme; die Fahrgäste sitzen hinter den mittleren Fenstern
+  const n = Math.floor((len - 5) / 2.6), wins: number[] = [];
+  for (let k = 0; k < n; k++) wins.push((k - (n - 1) / 2) * 2.6);
+  for (const t of [-1, 1]) { const wz = t * (DOOR_Z + 0.75 + 1.25); if (wz - 1 > z0 && wz + 1 < z1) wins.push(wz); }
+  const gx = B.glass[2] + 0.006;
   for (const s of [-1, 1]) {
-    const n = Math.floor((len - 5) / 2.6);
-    for (let k = 0; k < n; k++) g.add(box(0.05, 0.95, 1.7, windowMat, s * (WIDTH / 2 + 0.01), 2.55, (k - (n - 1) / 2) * 2.6));
-    for (const t of [-1, 1]) g.add(box(0.06, 2.0, 1.15, M.door, s * (WIDTH / 2 + 0.015), 1.95, t * (len / 2 - 1.9)));
-    for (let k = 0; k < n; k++) { // Fahrgäste hinter dem Fensterglas
-      const wz = (k - (n - 1) / 2) * 2.6, grp = new THREE.Group();
-      grp.add(box(0.04, 0.3, 0.32, SKIN[(k + len) % SKIN.length], s * (WIDTH / 2 + 0.045), 2.85, wz), box(0.04, 0.42, 0.62, CLOTH[(k * 3 + len) % CLOTH.length], s * (WIDTH / 2 + 0.045), 2.45, wz));
+    // weiße Flächen zwischen den Fenstern (Fensterband ist durchgehend dunkel)
+    const edges = [z0, ...wins.flatMap((w) => [w - 0.95, w + 0.95]).sort((a, b) => a - b), z1];
+    for (let k = 0; k + 1 < edges.length; k += 2) {
+      const a = edges[k], b = edges[k + 1];
+      if (b - a > 0.05) body.push(vbox(0.02, 0.95, b - a, s * gx, 2.475, (a + b) / 2, WHITE));
+    }
+    for (const w of wins) body.push(vbox(0.025, 0.06, 1.9, s * (gx + 0.002), 2.03, w, BLACK), vbox(0.025, 0.06, 1.9, s * (gx + 0.002), 2.92, w, BLACK)); // Fensterrahmen
+    for (const t of [-1, 1]) { // Doppeltür mit Scheiben, Trittstufe, grüner Taster
+      const dz = t * DOOR_Z;
+      body.push(vbox(0.03, 2.05, 1.5, s * 1.51, 1.98, dz, 0x101214));
+      for (const f of [-1, 1]) body.push(vbox(0.04, 2.0, 0.72, s * 1.525, 1.98, dz + f * 0.37, DOOR), vbox(0.045, 0.85, 0.46, s * 1.53, 2.45, dz + f * 0.37, 0x1d2733));
+      body.push(vbox(0.05, 0.6, 0.03, s * 1.535, 1.98, dz, 0x30343a), vbox(0.06, 0.1, 0.1, s * 1.54, 1.7, dz + 0.85, 0x3aa84a));
+      body.push(vbox(0.25, 0.06, 1.5, s * 1.55, 0.92, dz, METAL));
+    }
+    for (const wz of wins.slice(0, n)) { // Fahrgäste vor dem Fensterband
+      const grp = new THREE.Group();
+      grp.add(box(0.04, 0.3, 0.32, SKIN[Math.abs(Math.round(wz + len)) % SKIN.length], s * (gx + 0.03), 2.75, wz), box(0.04, 0.42, 0.62, CLOTH[Math.abs(Math.round(wz * 3 + len)) % CLOTH.length], s * (gx + 0.03), 2.3, wz));
       grp.visible = false;
       g.add(grp);
       pax.push(grp);
     }
   }
-  g.add(box(1.1, 0.35, 1.0, M.metal, 0, 3.95, len * 0.2), box(1.1, 0.35, 1.0, M.metal, 0, 3.95, -len * 0.2)); // Klimaanlagen
-  for (const t of [-0.3, 0.3]) for (const s of [-1, 1]) { // Drehgestelle mit Rädern
-    const bz = t * len * 1.1;
-    g.add(box(2.4, 0.4, 3.4, M.under, 0, 0.55, bz));
-    for (const az of [-1.1, 1.1]) { const w = new THREE.Mesh(wheelGeo, M.wheel); w.position.set(s * 0.72, 0.46, bz + az); g.add(w); }
+  // Drehgestelle: Rahmen, Räder, Federn; Unterflurkästen dazwischen
+  for (const t of [-1, 1]) {
+    const bz = t * len * 0.33;
+    body.push(vbox(2.2, 0.25, 3.0, 0, 0.62, bz, UNDER));
+    for (const s of [-1, 1]) {
+      body.push(vbox(0.16, 0.4, 3.2, s * 1.05, 0.5, bz, 0x24272b));
+      for (const az of [-1.1, 1.1]) {
+        body.push(rod(s * 0.65, 0.46, bz + az, s * 0.8, 0.46, bz + az, 0.46, 0x16181b, 14));
+        body.push(rod(s * 0.83, 0.46, bz + az, s * 0.88, 0.46, bz + az, 0.16, METAL, 8)); // Radlagerdeckel
+        body.push(vcyl(0.11, 0.11, 0.3, s * 1.05, 0.72, bz + az * 0.55, 0x8a2a20, 6)); // Feder
+      }
+    }
   }
+  for (const [z, w] of [[0, 3.2], [len * 0.17, 1.4], [-len * 0.17, 1.4]] as const) body.push(vbox(2.2, 0.45, w, 0, 0.62, z, 0x3a3e44));
+  // Dach: Klimageräte, bei Führerstandswagen der Stromabnehmer
+  for (const t of [-1, 1]) if (!(cab && t === cab)) body.push(extrudeZ(roofProfile(0.75, B.roof[1] - 0.05, B.roof[1] + 0.3, 0.14), t * len * 0.2 - 1.0, t * len * 0.2 + 1.0, 0xb4b9be));
   if (cab !== 0) {
-    const e = cab * (len / 2);
-    g.add(box(WIDTH + 0.04, 2.5, 1.6, M.cab, 0, 2.2, e - cab * 0.8)); // Kopf in Rot
-    g.add(box(WIDTH * 0.8, 1.0, 0.06, windowMat, 0, 2.85, e + cab * 0.02)); // Frontscheibe
-    for (const s of [-1, 1]) g.add(box(0.34, 0.2, 0.06, cab > 0 ? lampEast : lampWest, s * 1.1, 1.45, e + cab * 0.03));
-    g.add(box(0.12, 0.12, 1.6, M.metal, 0, 4.2, e - cab * 3), box(1.6, 0.08, 0.1, M.metal, 0, 4.9, e - cab * 3.0)); // Stromabnehmer
-    g.add(box(0.1, 0.9, 0.1, M.metal, 0.2, 4.4, e - cab * 3), box(0.1, 0.9, 0.1, M.metal, -0.2, 4.4, e - cab * 3));
-  } else {
-    for (const s of [-1, 1]) g.add(box(1.2, 2.3, 0.1, M.under, 0, 2.2, s * len / 2)); // Übergang
+    const e = cab * hl;
+    const h = headParts(cab, e); body.push(...h.body); glass.push(...h.glass); lamp.push(...h.lamp);
+    body.push(...pantograph(e - cab * 4.4));
   }
+  for (const s of [-1, 1]) { // Übergang zum Nachbarwagen: Faltenbalg (je Wagen die halbe Lücke), Kupplung
+    if (cab === s) continue;
+    const e0 = s * (hl - 0.15);
+    for (let k = 0; k < 4; k++) { const a = e0 + s * k * 0.1, b = e0 + s * (k + 1) * 0.1; body.push(extrudeZ(roofProfile(1.2 - (k % 2) * 0.08, 0.95, 3.45, 0.3), Math.min(a, b), Math.max(a, b), k % 2 ? 0x24272b : 0x3a3e44)); }
+    body.push(vbox(0.8, 0.22, 0.4, 0, 0.8, s * (hl - 0.05), BLACK));
+  }
+  const bm = new THREE.Mesh(merge(body), bodyMat); bm.castShadow = true;
+  g.add(ownGeometry(bm), ownGeometry(new THREE.Mesh(merge(glass), windowMat)));
+  if (lamp.length) g.add(ownGeometry(new THREE.Mesh(merge(lamp), cab > 0 ? lampEast : lampWest)));
   return g;
 }
 
