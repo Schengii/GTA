@@ -115,6 +115,6 @@ export function padLocalize(text: string, ctx: PadContext): string {
 export const PAD_LEGEND: readonly string[] = [
   'Zu Fuß: Sticks laufen/Kamera · A rennen · X springen · Y Auto · B Nahkampf · RB benutzen · RT zielen/schießen · LT nachladen',
   'LB Waffenmenü · ←/→ Waffe · ↑ Handy · ↓ Kanister · L3 ducken · R3 Bus · Ansicht Karte',
-  'Auto: RT Gas · LT Bremse · A Handbremse · X/LB/RB schießen · B Radio · ← Taxi · → benutzen',
+  'Auto: RT Gas · LT Bremse · A Handbremse · X/LB/RB schießen · B Radio · ← Taxi/Einsatz · → benutzen',
   'Läden und Handy: ↑/↓ Nummer wählen · A bestätigen · B zurück',
 ];

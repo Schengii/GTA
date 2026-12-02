@@ -23,6 +23,7 @@ export function statRows(progress: ProgressData, money: number, earned: number, 
     ['Beute eingesammelt', String(progress.pickups)],
     ['Stunt-Sprünge', `${stuntCount(progress.stuntMask)} / ${ramps().length}`],
     ['Weitester Sprung', `${progress.bestJump} m`],
+    ['Einsätze im Dienstwagen', String(progress.dutyJobs)],
     ['Päckchen gefunden', `${foundCount(progress.pkgA, progress.pkgB)} / ${COLLECTIBLE_COUNT}`],
   ];
 }

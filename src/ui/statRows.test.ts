@@ -4,9 +4,9 @@ import { emptyProgress } from '../gameplay/progress';
 
 describe('Statistikzeilen', () => {
   it('liefert alle Zeilen mit Geld, Level und Aufträgen', () => {
-    const rows = statRows({ ...emptyProgress(), kills: 3, xp: 0, stuntMask: 2 ** 0 + 2 ** 4, bestJump: 31, pkgA: 2 ** 3, pkgB: 2 ** 1 }, 250, 900, 7);
+    const rows = statRows({ ...emptyProgress(), kills: 3, xp: 0, stuntMask: 2 ** 0 + 2 ** 4, bestJump: 31, pkgA: 2 ** 3, pkgB: 2 ** 1, dutyJobs: 4 }, 250, 900, 7);
     const m = new Map(rows);
-    expect(rows).toHaveLength(17);
+    expect(rows).toHaveLength(18);
     expect(m.get('Aktuelles Geld')).toBe('$250');
     expect(m.get('Geld eingenommen')).toBe('$900');
     expect(m.get('Aufträge erledigt')).toBe('7');
@@ -15,5 +15,6 @@ describe('Statistikzeilen', () => {
     expect(m.get('Stunt-Sprünge')).toBe('2 / 20');
     expect(m.get('Weitester Sprung')).toBe('31 m');
     expect(m.get('Päckchen gefunden')).toBe('2 / 50');
+    expect(m.get('Einsätze im Dienstwagen')).toBe('4');
   });
 });

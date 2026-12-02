@@ -1,7 +1,7 @@
 import { manualTime, noRender } from './devFlags';
 import * as THREE from 'three';
 import { ChunkManager } from './world/chunkManager';
-import { BLOCK, ROAD, PRISON_BLOCK, groundHeight, decksIn, deckNear, CHUNK_SIZE, SCRAP_LOTS, lotCenter } from './world/city';
+import { BLOCK, ROAD, PRISON_BLOCK, HOSPITAL_BLOCK, groundHeight, decksIn, deckNear, CHUNK_SIZE, SCRAP_LOTS, lotCenter } from './world/city';
 import { DEFAULT_SETTINGS, QUALITY, SETTINGS_KEY, changeSetting, parseSettings, pixelRatioFor, settingRows, type Settings } from './ui/settings';
 import { Vehicle, VEHICLE_SPECS, type VehicleSpec, collideVehicles, impactDamage, roadConditions } from './vehicles/vehicle';
 import { createHuman, randomLook } from './npc/human';
@@ -87,7 +87,9 @@ import { SHOP_SYMBOLS, STATION_SYMBOLS, PARKHAUS_SYMBOL, SCRAP_SYMBOL, RAIL_SYMB
 import { BANKVAN_SPEC, JEWELVAN_SPEC, isCashVan } from './traffic/trafficManager';
 import { Menus, markTutorialSeen, nextState, penaltyPreview, tutorialSeen, type GameEvent, type GameState } from './ui/menus';
 import { MissionManager } from './gameplay/missions';
-import { PoliceManager, OFFICER_DAMAGE, ARMY_HELI_DAMAGE, type Officer } from './npc/police';
+import { PoliceManager, OFFICER_DAMAGE, ARMY_HELI_DAMAGE, POLICE_SPEC, type Officer } from './npc/police';
+import { DutyJob, DUTY_NAMES, DUTY_XP, type DutyKind } from './gameplay/duty';
+import { driveRoute, type RouteState } from './traffic/autodrive';
 import { AirTraffic } from './traffic/airTraffic';
 import { BridgeWalkers } from './npc/bridgeWalkers';
 import { Aircraft, type FlightInput } from './vehicles/aircraft';
@@ -296,7 +298,7 @@ const dispatch: DispatchService = new DispatchService(scene, vehicles, {
   },
 });
 const rescue = new RescueService(scene, vehicles, {
-  skip: (v) => v === driving || v === riding || owned.some((o) => o.v === v) || [...storyVehicles.values()].includes(v),
+  skip: (v) => v === driving || v === riding || v === dutyWreck || dutyDoneWrecks.has(v) || v === dutySuspect?.v || owned.some((o) => o.v === v) || [...storyVehicles.values()].includes(v),
   spray: (x, y, z, tx, ty, tz) => particles.emit(x, y, z, (tx - x) / 0.55, (ty - y) / 0.55 + 2.2, (tz - z) / 0.55, 0xbfe6ff, 0.28, 0.55, 0.6, 0.75),
   smoke: (x, z) => particles.steam(x, 0.9, z),
   sound: (kind, x, z) => { const g = 1 - Math.hypot(x - (driving ? driving.x : player.position.x), z - (driving ? driving.z : player.position.z)) / 90; if (g > 0.05) sfx.tow(kind, g); },
@@ -1128,7 +1130,9 @@ function updateDriving(dt: number, v: Vehicle) {
   const foreign = !owned.some((o) => o.v === v) && ![...storyVehicles.values()].includes(v) && !v.wrecked;
   const canSell = !!buyer && buyer.kind === 'garage' && !!buyer.buys && foreign && v.speed < 6;
   if (v.spec.name === 'Taxi' && pressed.has('KeyJ')) { taxiDuty = !taxiDuty; banner(taxiDuty ? 'TAXI-DIENST AN' : 'TAXI-DIENST AUS'); }
-  const taxiHint = v.spec.name === 'Taxi' ? (taxiDuty ? ' · J: Dienst beenden' : ' · J: Taxi-Dienst starten') : '';
+  const dk = DUTY_VEHICLE[v.spec.name];
+  if (dk && pressed.has('KeyJ')) { dutyOn = !dutyOn; banner(dutyOn ? `${DUTY_NAMES[dk].toUpperCase()}: DIENST AN` : 'DIENST BEENDET'); }
+  const taxiHint = v.spec.name === 'Taxi' ? (taxiDuty ? ' · J: Dienst beenden' : ' · J: Taxi-Dienst starten') : dk ? (dutyOn ? ' · J: Dienst beenden' : ' · J: Einsatzdienst starten') : '';
   hintEl.textContent = v.speed < 6 ? (canSell ? `E: Auto verkaufen (+$${carSellValue(v.spec, v.hp)}) · F: aussteigen` : 'F: aussteigen') + taxiHint : '';
   if (canSell && pressed.has('KeyE')) {
     if (wanted.stars > 0) banner('KEIN ANKAUF BEI FAHNDUNG');
@@ -2210,6 +2214,95 @@ function updateTaxi(dt: number, px: number, pz: number) {
   missionEl.textContent = `Taxi: ${t.label} · ${d} m${taxiJob.phase === 'ride' ? ` · ${Math.ceil(taxiJob.timeLeft)} s` : ''}`;
 }
 
+// ---------------------------------------------------------------- Einsatzfahrten im Dienstwagen (J)
+const DUTY_VEHICLE: Record<string, DutyKind> = { [VEHICLE_SPECS.ambulance.name]: 'ambulance', [VEHICLE_SPECS.firetruck.name]: 'fire', [POLICE_SPEC.name]: 'police' };
+/** Ziel des Rettungswagens: Straße an der Südseite des Krankenhauses. */
+const HOSPITAL_DROP = { x: HOSPITAL_BLOCK.i * CELL + BLOCK / 2, z: HOSPITAL_BLOCK.j * CELL + BLOCK + ROAD / 2 };
+const duty = new DutyJob(HOSPITAL_DROP, dispatchableAt);
+let dutyOn = false;
+let dutyPatient: ReturnType<typeof createHuman> | null = null;
+let dutyWreck: Vehicle | null = null;
+/** Vom Spieler gelöschte Wracks: der Rettungsdienst würde sie sonst neu entzünden; sie verschwinden aus der Ferne. */
+const dutyDoneWrecks = new WeakSet<Vehicle>();
+let dutySuspect: { v: Vehicle; st: RouteState; aimT: number; tx: number; tz: number } | null = null;
+const dutyMarker = taxiMarker.clone();
+dutyMarker.visible = false;
+scene.add(dutyMarker);
+
+/** Einsatzort aufräumen; der Brand bleibt nach Fehlschlag stehen und geht an den Rettungsdienst. */
+function dutyCleanup() {
+  if (dutyPatient) { scene.remove(dutyPatient.group); dutyPatient = null; }
+  dutyWreck = null;
+  if (dutySuspect) { dutySuspect.v.aiControlled = false; dutySuspect.v.disposable = true; dutySuspect = null; }
+}
+
+/** Einsatzort einrichten: Verletzter am Gehweg, brennendes Wrack am Straßenrand oder Fluchtwagen. */
+function dutySpawn(kind: DutyKind) {
+  const t = duty.target, side = ROAD / 2 + 2;
+  if (kind === 'ambulance') {
+    const h = createHuman({ ...randomLook(), scale: 1.1 });
+    const x = t.x + side, z = t.z + side;
+    h.group.position.set(x, groundHeight(x, z), z); h.group.rotation.y = 0.8; h.fall(1);
+    scene.add(h.group);
+    dutyPatient = h;
+  } else if (kind === 'fire') {
+    const car = new Vehicle(VEHICLE_SPECS.sedan, t.x + 18, t.z + 3.5, Math.PI / 2);
+    scene.add(car.group); vehicles.push(car);
+    car.damage(9999); car.burn = 900; car.sync();
+    dutyWreck = car;
+    duty.target = { x: car.x, z: car.z };
+  } else {
+    const specs = [VEHICLE_SPECS.sedan, VEHICLE_SPECS.sport, VEHICLE_SPECS.muscle];
+    const v = new Vehicle(specs[Math.floor(Math.random() * specs.length)], t.x + 3.5, t.z + 20, 0);
+    v.aiControlled = true; v.disposable = false;
+    scene.add(v.group); vehicles.push(v); v.sync();
+    dutySuspect = { v, st: { side: 0, stuckT: 0, reverseT: 0 }, aimT: 0, tx: v.x, tz: v.z + 100 };
+  }
+}
+
+function updateDuty(dt: number, px: number, pz: number) {
+  const v = driving, kind = v && !v.wrecked ? DUTY_VEHICLE[v.spec.name] ?? null : null;
+  if (!kind) dutyOn = false;
+  const free = kind && dutyOn && !interior && !questBusy && missions.phase !== 'active' && !(kind === 'police' && wanted.stars > 0);
+  const s = dutySuspect;
+  const ev = duty.update(dt, { kind: free ? kind : null, x: px, z: pz, speed: v?.speed ?? 0, suspect: s ? { x: s.v.x, z: s.v.z, hp: s.v.wrecked ? 0 : s.v.hp, speed: s.v.speed } : null });
+  if (ev?.type === 'offer') {
+    dutySpawn(ev.kind);
+    banner(ev.kind === 'ambulance' ? 'EINSATZ: VERLETZTE PERSON' : ev.kind === 'fire' ? 'EINSATZ: FAHRZEUGBRAND' : 'EINSATZ: FLUCHTWAGEN STELLEN');
+  } else if (ev?.type === 'arrived') banner(duty.kind === 'fire' ? 'LÖSCHEN – STEHEN BLEIBEN' : 'VERLETZTER STEIGT EIN – STEHEN BLEIBEN');
+  else if (ev?.type === 'loaded') { if (dutyPatient) { scene.remove(dutyPatient.group); dutyPatient = null; } banner('INS KRANKENHAUS'); }
+  else if (ev?.type === 'done') {
+    if (dutyWreck) { dutyWreck.burn = Math.min(dutyWreck.burn, 6); dutyDoneWrecks.add(dutyWreck); dutyWreck.disposable = true; }
+    dutyCleanup();
+    stats.earn(ev.pay); progress.dutyJobs++; gainXp(DUTY_XP);
+    banner(`EINSATZ ERLEDIGT · STUFE ${ev.level}  +${ev.pay}`);
+  } else if (ev?.type === 'fail') { dutyCleanup(); banner(`EINSATZ GESCHEITERT: ${ev.reason}`); }
+  else if (ev?.type === 'cancel') { dutyCleanup(); banner('EINSATZ ABGEBROCHEN'); }
+
+  // Fluchtwagen fährt vom Spieler weg (Ziel alle 3 s neu, 200 m voraus in Fluchtrichtung)
+  if (dutySuspect && duty.busy && !dutySuspect.v.wrecked && dutySuspect.v.hp > 45) {
+    const d = dutySuspect;
+    if ((d.aimT -= dt) <= 0) {
+      d.aimT = 3;
+      const ax = d.v.x - px, az = d.v.z - pz, l = Math.hypot(ax, az) || 1;
+      d.tx = d.v.x + (ax / l) * 200; d.tz = d.v.z + (az / l) * 200;
+    }
+    driveRoute(d.v, d.st, d.tx, d.tz, 8, dt, city);
+  }
+  // Löschen: Flammen werden mit dem Fortschritt kleiner
+  if (dutyWreck && duty.phase === 'work') dutyWreck.burn = Math.max(0.5, 10 * (1 - duty.progress));
+
+  const busy = duty.busy;
+  dutyMarker.visible = busy && duty.kind !== 'police';
+  if (!busy) return;
+  const t = duty.target;
+  dutyMarker.position.set(t.x, 0.2, t.z);
+  dutyMarker.children[1].rotation.y += dt * 1.4;
+  mapTargets.push({ x: t.x, z: t.z, color: '#ff4040', label: duty.label });
+  const dist = Math.round(Math.hypot(t.x - px, t.z - pz));
+  missionEl.textContent = `${DUTY_NAMES[duty.kind!]} · Stufe ${duty.level}: ${duty.label} · ${dist} m · ${Math.ceil(duty.timeLeft)} s${duty.phase === 'work' ? ` · ${Math.round(duty.progress * 100)} %` : ''}`;
+}
+
 let dmgClock = 0;
 const lastHitAt = new WeakMap<Vehicle, number>();
 /** Fahrzeugschäden aus Aufprällen, Rauch, Feuer und Explosionen. */
@@ -2453,6 +2546,7 @@ function updateGameplay(dt: number) {
   updateStory(dt, px, pz);
   updateMissions(dt, px, pz);
   updateTaxi(dt, px, pz);
+  updateDuty(dt, px, pz);
   updateHud(dt, px, pz);
 }
 
@@ -2806,6 +2900,9 @@ if (import.meta.env.DEV) installDebugApi({
   ramps,
   stunts,
   collectibles,
+  duty,
+  getDutySuspect: () => dutySuspect?.v ?? null,
+  getDutyWreck: () => dutyWreck,
   pickups,
   onKill,
   ui: { start: () => { saveEnabled = true; markTutorialSeen(localStorage); setState('start'); }, state: () => state, setState, setTestMode: (v: boolean) => { testMode = v; }, menus, bigMap },
@@ -2818,6 +2915,7 @@ if (import.meta.env.DEV) installDebugApi({
   CONTACT_LOOKS,
   VehicleCls: Vehicle,
   SPECS: VEHICLE_SPECS,
+  POLICE_SPEC,
   bullets,
   hitDebug,
   melee,

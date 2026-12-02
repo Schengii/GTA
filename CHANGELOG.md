@@ -9,6 +9,7 @@ Format nach [Keep a Changelog](https://keepachangelog.com/de/1.1.0/). Versionen 
 - Handtest-Checkliste in `docs/SPIELTEST.md`.
 - Offene Stunt-Rampen auch auf der Minikarte.
 - Sammelobjekte: 50 versteckte Päckchen (`world/collectibles.ts`, 32 am Gehwegrand der Stadt, 18 im Umland, darunter Steg-Ende und Tunnel). Fund zu Fuß oder im Fahrzeug: $100 und XP, jede Zehnerstufe Bonus ($1000 × Stufe). Statistik „Päckchen gefunden x/50“, Browsertest `e2e/sammeln.e2e.ts`.
+- Einsatzfahrten im Dienstwagen (`gameplay/duty.ts`, rein, getestet): Im Rettungswagen, Löschfahrzeug oder Streifenwagen startet J eine Schicht. Rettungsdienst: Verletzten abholen (anhalten, 3 s Einsteigen), ins Krankenhaus; Feuerwehr: neben dem brennenden Wrack halten, bis gelöscht; Streife: Fluchtwagen rammen oder neben dem stehenden Wagen festnehmen. Jeder Erfolg hebt die Stufe (+20 % Lohn bis Stufe 10), Fehlschlag oder Zeitablauf setzt sie zurück. Statistik „Einsätze im Dienstwagen“, Browsertest `e2e/einsatzdienst.e2e.ts`.
 
 ### Geändert
 - Einsatzfahrten planen die Route neu, wenn der Wagen eine Abbiegung verpasst und sich vom Wegpunkt entfernt (`MISS_REPLAN` in `traffic/autodrive.ts`): Feuerwehr-Anfahrten mit Sprung 3,6 % → 2,1 %, Maximum 42 → 38 s (192 Messläufe).

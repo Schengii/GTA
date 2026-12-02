@@ -1,12 +1,12 @@
 # HANDOFF
 
 ## Ziel
-Mein GTA: Three.js/TypeScript/Vite-Browserspiel (`npm run dev`, Port 5173). Stand 2026-12-02, Version 0.3.0 in `main` (PR #1 bis #14); Branch `feat/naechste-runde` mit Stunt-Sprüngen und Tests: 691 Einheitstests, 34 Browser-Szenarien, Coverage 70,4 % Zeilen.
+Mein GTA: Three.js/TypeScript/Vite-Browserspiel (`npm run dev`, Port 5173). Stand 2026-12-02, Version 0.3.0 in `main` (PR #1 bis #14); Branch `feat/naechste-runde` mit Stunt-Sprüngen und Tests: 35 Browser-Szenarien (697 Einheitstests), Coverage 70,4 % Zeilen.
 
 ## Erledigt
 - Grafik: Pkw-Seitenlinie, Nutzfahrzeuge, Figuren mit Skelett, Kleidung und Fingern (`npc/humanBody.ts`), Baum-Fernstufe, Grafikstufe.
 - `PLAN.md` umgesetzt (PR #14): Spielstand-Migration, Notruf ohne Doppelsprung (`RELOCATE_CUTOFF`), `ui/shopMenu.ts`, CSP im Build, Favicon. CI auf `main` danach grün.
-- `feat/naechste-runde`: Stunt-Sprünge (20 Rampen im Umland, Flugphase in `Vehicle.sync`, Wertung `gameplay/stunts.ts`), Rampen auf der Minikarte, Neuplanung bei verpasster Abbiegung, 50 Päckchen als Sammelobjekte, Handtest-Checkliste (`docs/SPIELTEST.md`), Escaping-Wächter (`ui/escaping.test.ts`), Innenraum-Test für alle Ladenarten, Coverage-Schwelle 69 %.
+- `feat/naechste-runde`: Stunt-Sprünge (20 Rampen im Umland, Flugphase in `Vehicle.sync`, Wertung `gameplay/stunts.ts`), Rampen auf der Minikarte, Neuplanung bei verpasster Abbiegung, 50 Päckchen als Sammelobjekte, Einsatzfahrten im Dienstwagen (`gameplay/duty.ts`, Taste J), Handtest-Checkliste (`docs/SPIELTEST.md`), Escaping-Wächter (`ui/escaping.test.ts`), Innenraum-Test für alle Ladenarten, Coverage-Schwelle 69 %.
 
 ## Entscheidungen
 - Straßenraster bleibt; neue Optik nur mit eigenem Zufallsstrom. Rampen nur im Umland, abseits der Straßen (kein KI-Verkehr hinein).
@@ -15,7 +15,7 @@ Mein GTA: Three.js/TypeScript/Vite-Browserspiel (`npm run dev`, Port 5173). Stan
 - PRs öffnet Claude, gemergt wird nur nach Freigabe; eigene Dev-Server beenden.
 
 ## Offene Punkte
-- Handtest fehlt: Controller, Ton, schwacher Grafikchip, Spielgefühl der Sprünge (Checkliste in `docs/SPIELTEST.md`).
+- Handtest fehlt: Controller, Ton, schwacher Grafikchip, Spielgefühl der Sprünge und Einsatzfahrten (Fluchtwagen schwer genug?) (Checkliste in `docs/SPIELTEST.md`).
 - Notruf: 2,1 % der Anfahrten mit Einzelsprung bei `FINAL_LIMIT` (vorher 3,6 %). Behoben war die Hauptursache: verpasste Abbiegung ohne Neuplanung (`MISS_REPLAN` in `traffic/autodrive.ts`). Verworfen: Ziel `roadSpotNear` statt Spieler (5,2 %).
 
 ## Nächster Schritt
