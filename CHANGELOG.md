@@ -12,6 +12,7 @@ Format nach [Keep a Changelog](https://keepachangelog.com/de/1.1.0/). Versionen 
 - Kamera wird aus Fahrzeugen gezogen (`render/cameraClip.ts`).
 
 ### Geändert
+- Kleidung: Passanten tragen schlichte, gestreifte oder karierte Oberteile, Hemden mit Knopfleiste und Brusttasche, offene Jacken mit Shirt darunter oder Kapuzenpullis; Jeans mit Nähten und Taschen oder Stoffhosen mit Bügelfalte. Polizei und Verkäufer im Hemd, Rettungskräfte und Arbeiter mit Reflexstreifen. Alles im Shader, ohne zusätzliche Dreiecke.
 - Grafik: Pkw mit echter Seitenlinie (Motorhaube, schräge Scheiben, Dach mit Säulen, Radkästen), Felgen mit Speichen, glänzender Lack (`vehicles/carBody.ts`).
 - Grafik: Straßenmöbel mit eigenen Formen (Zylinder, Hydrant, Leitkegel, Glas, abgerundete Kästen, `world/propShapes.ts`): Wartehäuschen mit Glas und Werbevitrine, Lattenbänke, Abfallbehälter am Pfosten, Briefkästen; Laternen mit Ausleger, Ampelmasten mit Sockel, natürlichere Bäume.
 - Grafik: Figuren als ein verformbares Mesh mit Skelett (`npc/humanBody.ts`): Rumpf mit Schultern und Taille, Hals, Kopf mit Gesicht, Nase und Ohren, Frisuren, Hände, Schuhe, Gürtel; Knie und Ellbogen beugen sich beim Gehen und Laufen, leichtes Auf und Ab, Atmen im Stand. Ein Zeichenaufruf je Figur statt sechs; Skelett wird beim Entfernen freigegeben.

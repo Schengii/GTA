@@ -38,7 +38,7 @@ export class TowRig {
     this.start = { x: wreck.x, z: wreck.z, h: wreck.heading };
     const s = Math.sin(truck.heading), c = Math.cos(truck.heading);
     this.door = { x: truck.x + c * 1.7, z: truck.z - s * 1.7 };
-    this.driver = createHuman({ shirt: 0xe0b400, pants: 0x2a3140, skin: 0xe0b48c, scale: 1.1 });
+    this.driver = createHuman({ shirt: 0xe0b400, pants: 0x2a3140, skin: 0xe0b48c, scale: 1.1, top: 6, accent: 0xd8e2e2 });
     this.driver.group.position.set(this.door.x, truck.group.position.y, this.door.z);
     this.cable = new THREE.Mesh(box, cableMat);
     this.hook = new THREE.Mesh(box, hookMat);
