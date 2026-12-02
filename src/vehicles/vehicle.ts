@@ -7,7 +7,7 @@ import { overpassHeight } from '../world/overpass';
 import { SEA_LEVEL, isCityChunk, pierDeckAt, terrainHeight } from '../world/terrain';
 import type { ChunkManager } from '../world/chunkManager';
 import { carGeometries, carShape, profiledCar, wheelGeometry } from './carBody';
-import { busGeometries, busShape, roundedBoxGeo, tankGeo, truckDeflector } from './heavyBody';
+import { busGeometries, busShape, roundedBoxGeo, tankGeo, truckDeflector, vanGeometries, vanShape } from './heavyBody';
 
 export interface VehicleSpec {
   name: string;
@@ -526,9 +526,88 @@ export class Vehicle {
     this.group.add(box(0.5, 0.12, 0.28, displayMat, 0, cabT + 0.08, cabZ, false)); // Rundumlicht
   }
 
+  /**
+   * Kastenwagen (Lieferwagen und Abwandlungen, Rettungswagen): Seitenlinie mit kurzer Haube, schräger Frontscheibe und hohem Dach,
+   * Schiebetür rechts, Hecktüren, große Spiegel. Der Rettungswagen bekommt Blaulichtbalken, Warnstreifen, Kreuze und Besatzung.
+   */
+  private buildVan(spec: VehicleSpec, bodyMat: THREE.MeshPhongMaterial) {
+    const { length: L, width: W } = spec;
+    const sh = vanShape(spec), geos = vanGeometries(spec), { bot, top: t, roof: R } = sh;
+    const fz = L / 2, rz = -L / 2, sx0 = W / 2 + 0.02;
+    this.part(geos.body, bodyMat);
+    this.part(geos.glass, glassMat, false);
+    for (const az of sh.axles) this.group.add(box(W * 0.72, 0.42, 0.95, blackMat, 0, 0.56, az, false)); // Radkästen innen
+    this.group.add(box(W * 0.9, 0.06, L * 0.86, blackMat, 0, 0.3, 0, false)); // Unterboden
+    // Front: Scheinwerfer, Blinker, Grill mit Streben, Stoßfänger, Kennzeichen
+    const nose = t - 0.3;
+    for (const sx of [-1, 1]) {
+      this.group.add(box(0.42, 0.16, 0.1, headMat, sx * W * 0.33, nose, fz - 0.02, false));
+      this.group.add(box(0.12, 0.08, 0.1, displayMat, sx * W * 0.46, nose - 0.08, fz - 0.03, false));
+    }
+    this.group.add(box(W * 0.42, 0.24, 0.06, blackMat, 0, nose - 0.04, fz + 0.01, false));
+    for (const k of [-1, 0, 1]) this.group.add(box(W * 0.42, 0.02, 0.07, chromeMat, 0, nose - 0.04 + k * 0.07, fz + 0.015, false));
+    this.group.add(box(W * 1.0, 0.22, 0.16, trimMat, 0, bot + 0.13, fz + 0.03, false));
+    this.group.add(box(0.52, 0.12, 0.03, plateMat, 0, bot + 0.16, fz + 0.12, false));
+    // Seiten: große Spiegel, Scheuerleiste, Schiebetür rechts (-x) mit Fuge, Schiene und Griff
+    for (const sx of [-1, 1]) {
+      this.group.add(box(0.06, 0.06, 0.2, trimMat, sx * (W / 2 + 0.08), t + 0.3, sh.zWin - 0.1, false));
+      this.group.add(box(0.06, 0.34, 0.14, blackMat, sx * (W / 2 + 0.16), t + 0.38, sh.zWin - 0.14, false));
+      this.group.add(box(0.04, 0.1, L * 0.86, trimMat, sx * sx0, bot + 0.3, 0, false));
+    }
+    const dz0 = sh.zCab - 0.08, dz1 = dz0 - 1.35;
+    for (const z of [dz0, dz1]) this.group.add(box(0.03, R - bot - 0.25, 0.03, trimMat, -sx0, (R + bot) / 2 - 0.03, z, false));
+    this.group.add(box(0.03, 0.04, dz0 - dz1 + 0.5, trimMat, -sx0, t + 0.62, (dz0 + dz1) / 2 - 0.25, false)); // Laufschiene
+    this.group.add(box(0.05, 0.05, 0.16, chromeMat, -sx0 - 0.01, t - 0.05, dz0 - 0.2, false));
+    // Heck: Türfuge, Fenster, senkrechte Leuchten, Stoßfänger, Kennzeichen, Bremslichter
+    this.group.add(box(0.03, R - bot - 0.2, 0.03, trimMat, 0, (R + bot) / 2, rz - 0.01, false));
+    for (const sx of [-1, 1]) {
+      this.group.add(box(W * 0.3, 0.38, 0.03, glassMat, sx * W * 0.22, R - 0.42, rz - 0.01, false));
+      this.group.add(box(0.05, 0.05, 0.14, chromeMat, sx * 0.1, t - 0.05, rz - 0.03, false));
+    }
+    this.group.add(box(W * 1.0, 0.22, 0.16, trimMat, 0, bot + 0.13, rz - 0.03, false));
+    this.group.add(box(0.52, 0.12, 0.03, plateMat, 0, bot + 0.32, rz - 0.04, false));
+    const brake: THREE.BufferGeometry[] = [];
+    for (const sx of [-1, 1]) {
+      this.group.add(box(0.14, 0.5, 0.05, tailMat, sx * (W / 2 - 0.1), t - 0.1, rz - 0.01, false));
+      brake.push(new THREE.BoxGeometry(0.17, 0.2, 0.06).translate(sx * (W / 2 - 0.1), t - 0.25, rz - 0.04));
+    }
+    this.addBrakeLights(brake);
+    { // Fahrertür (+x): liegt geschlossen in der Seitenwand, schwenkt beim Aussteigen auf
+      const dl = sh.zWin - sh.zCab - 0.05, pivot = new THREE.Group();
+      pivot.position.set(W / 2 + 0.03, 0, sh.zWin - 0.02);
+      const door = box(0.04, t - 0.38, dl, bodyMat, 0, (t + 0.38) / 2, -dl / 2, false);
+      const win = box(0.04, R - t - 0.2, dl * 0.8, glassMat, 0, (R + t) / 2 - 0.05, -dl * 0.55, false);
+      door.visible = false; win.visible = false;
+      pivot.add(door, win);
+      this.group.add(pivot);
+      this.doorPivot = pivot;
+      this.doorHides = true;
+    }
+    if (spec.style === 'ambulance') {
+      const red = crewMat(0xd01818), yellow = crewMat(0xf2c200);
+      { // Blaulichtbalken über der Frontscheibe, blinkt im Einsatz
+        const y = R + 0.1, z = sh.zRoof - 0.15, fr = new THREE.MeshBasicMaterial({ color: 0x400000 }), fb = new THREE.MeshBasicMaterial({ color: 0x000a40 });
+        this.group.add(box(0.6, 0.12, 0.28, fr, -0.34, y, z, false), box(0.6, 0.12, 0.28, fb, 0.34, y, z, false));
+        this.group.add(box(1.5, 0.05, 0.34, trimMat, 0, R + 0.02, z, false));
+        this.beacon = { red: fr, blue: fb, x: 0, y: y + 0.1, z };
+      }
+      for (const sx of [-1, 1]) {
+        const x = sx * (W / 2 + 0.012);
+        this.group.add(box(0.03, 0.14, L * 0.82, red, x, t - 0.05, -0.15, false)); // roter Streifen
+        for (let k = 0; k < 8; k++) this.group.add(box(0.032, 0.16, 0.3, k % 2 ? red : yellow, x, t + 0.12, rz + 0.35 + k * 0.32, false)); // Warnmuster hinten
+        this.group.add(box(0.03, 0.5, 0.14, red, x, R - 0.42, -L * 0.12, false)); // Kreuz
+        this.group.add(box(0.03, 0.14, 0.5, red, x, R - 0.42, -L * 0.12, false));
+      }
+      for (let k = 0; k < 6; k++) this.group.add(box(0.3, 0.16, 0.03, k % 2 ? red : yellow, -W * 0.42 + k * W * 0.168, bot + 0.45, rz - 0.02, false)); // Warnmuster am Heck
+      this.addCrew([1], W / 2 + 0.035, t + 0.3, sh.zCab + 0.35, 0xd01818); // Fahrer in roter Rettungsjacke
+    }
+    for (const az of sh.axles) for (const sx of [-1, 1]) this.addWheel(this.group, sx * (W / 2 - 0.08), WHEEL_R, az, 1, az === sh.axles[0]);
+  }
+
   private buildCar(spec: VehicleSpec, bodyMat: THREE.MeshPhongMaterial) {
     if (profiledCar(spec)) { this.buildProfiledCar(spec, bodyMat); return; }
     if (spec.style === 'truck' || spec.style === 'fire' || spec.style === 'garbage') { this.buildCabOver(spec, bodyMat); return; }
+    if (!spec.glass) { this.buildVan(spec, bodyMat); return; } // Lieferwagen, Transporter, Rettungswagen
     const { length: L, width: W } = spec;
     const bodyY = 0.35 + spec.bodyH / 2;
     this.group.add(box(W, spec.bodyH, L, bodyMat, 0, bodyY, 0));
@@ -712,7 +791,6 @@ export class Vehicle {
   private buildExtras(spec: VehicleSpec, bodyMat: THREE.MeshPhongMaterial, bodyY: number, cabY: number) {
     const { length: L, width: W, bodyH: H } = spec;
     const top = 0.35 + H;
-    const lightMat = (c: number) => new THREE.MeshBasicMaterial({ color: c });
     switch (spec.style) {
       case 'pickup': { // offene Ladefläche hinter der Kabine
         const bz = -L * 0.3, bl = L * 0.36;
@@ -725,23 +803,6 @@ export class Vehicle {
       case 'wagon': // Dachreling
         for (const sx of [-1, 1]) this.group.add(box(0.05, 0.06, L * 0.6, trimMat, sx * W * 0.4, cabY + spec.cabinH / 2 + 0.09, -L * 0.1, false));
         break;
-      case 'ambulance': {
-        { // Blaulicht-Balken auf dem Dach (blinkt im Einsatz)
-          const y = cabY + spec.cabinH / 2 + 0.1, z = L * 0.2, red = new THREE.MeshBasicMaterial({ color: 0x400000 }), blue = new THREE.MeshBasicMaterial({ color: 0x000a40 });
-          this.group.add(box(0.5, 0.12, 0.28, red, -0.3, y, z, false), box(0.5, 0.12, 0.28, blue, 0.3, y, z, false));
-          this.beacon = { red, blue, x: 0, y: y + 0.1, z };
-        }
-        const red = lightMat(0xd01818);
-        this.group.add(box(W * 1.01, 0.12, L * 0.8, red, 0, bodyY + 0.1, -0.1, false)); // Streifen
-        this.group.add(box(0.05, 0.5, 0.14, red, W / 2 + 0.01, cabY + 0.1, -L * 0.18, false)); // Kreuz
-        this.group.add(box(0.05, 0.14, 0.5, red, W / 2 + 0.01, cabY + 0.1, -L * 0.18, false));
-        this.group.add(box(0.05, 0.5, 0.14, red, -W / 2 - 0.01, cabY + 0.1, -L * 0.18, false));
-        this.group.add(box(0.05, 0.14, 0.5, red, -W / 2 - 0.01, cabY + 0.1, -L * 0.18, false));
-        this.group.add(box(W * 0.9, 0.3, 0.05, glassMat, 0, cabY + 0.15, L * 0.3 + 0.03, false)); // Frontscheibe
-        for (const sx of [-1, 1]) this.group.add(box(0.04, 0.32, 0.9, glassMat, sx * (W / 2 + 0.015), cabY + 0.2, L * 0.17, false)); // Seitenfenster vorn
-        this.addCrew([1], W / 2 + 0.04, cabY + 0.07, L * 0.17, 0xd01818); // Fahrer in roter Rettungsjacke
-        break;
-      }
       case 'police': {
         const by = cabY + spec.cabinH / 2 + 0.12, bz = L * spec.cabinZ;
         const red = new THREE.MeshBasicMaterial({ color: 0x400000 }), blue = new THREE.MeshBasicMaterial({ color: 0x000a40 });

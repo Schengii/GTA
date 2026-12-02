@@ -180,7 +180,7 @@ describe('Fahrzeugmeshes: wenige Draw-Calls', () => {
     expect(wheels).toBe(4);
   });
   it('Frontlenker (Feuerwehr, Müllwagen) haben Bremslichter und Fahrertür, die Feuerwehr ihr Blaulicht', () => {
-    for (const k of ['firetruck', 'garbage'] as const) { const v = new Vehicle(VEHICLE_SPECS[k], 0, 0, 0); expect(v.brakeLights.length, k).toBe(1); expect(v.hasDoor, k).toBe(true); expect(meshes(v), k).toBeLessThanOrEqual(26); }
+    for (const k of ['firetruck', 'garbage', 'van', 'ambulance'] as const) { const v = new Vehicle(VEHICLE_SPECS[k], 0, 0, 0); expect(v.brakeLights.length, k).toBe(1); expect(v.hasDoor, k).toBe(true); expect(meshes(v), k).toBeLessThanOrEqual(26); }
     expect(new Vehicle(VEHICLE_SPECS.firetruck, 0, 0, 0).beacon!.y).toBeGreaterThan(3);
   });
   it('Bus und LKW: Bremslichter, zusammengefasste Teile, LKW mit Fahrertür und drei Achsen', () => {
