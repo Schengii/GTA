@@ -14,6 +14,7 @@ Format nach [Keep a Changelog](https://keepachangelog.com/de/1.1.0/). Versionen 
 - Bricht ein Alarm eine Hilfsaktion ab, bleibt der Passant nicht mehr geduckt.
 - Beutesäcke werden aus Gebäuden, Masten und Bäumen geschoben und sind immer erreichbar.
 - Einsatzwagen planen ihre Route über das Straßennetz (`traffic/netRoute.ts`): gesperrte Abschnitte und Sackgassen werden umfahren, Start an der Kreuzung voraus, Startrichtung zum Einsatzort, Ankunft auch bei kreisendem Wagen in der Nähe; Feuerwehr-Anfahrt im Median 16 statt 36 s, höchstens 44 s, Sprünge in 7 statt 59 % der Läufe (192 Messläufe).
+- Weniger Dreiecke: Stadtteile außerhalb des Kamerablicks werden nicht mehr gezeichnet (im Mittel 27 bis 43 % weniger je Ort, Bildvergleich in 80 Ansichten ohne Unterschied).
 - Weniger Dreiecke: Der Schattendurchgang zeichnet nur noch Chunks, deren Schattenwerfer den Schattenbereich erreichen; Masten und Stämme ohne unsichtbare Deckel. Zentrum 345k → 289k, Stadtrand 512k → 412k Dreiecke, Bildvergleich ohne sichtbaren Unterschied.
 - `wildlife.test.ts` mit festem Zufallsstrom; E2E-Szenarien reproduzierbar, CI-E2E 5 bis 8 statt 9 bis 14 Minuten.
 

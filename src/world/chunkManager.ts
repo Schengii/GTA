@@ -94,6 +94,8 @@ interface LoadedChunk {
   wild: boolean;
   /** Hülle aller schattenwerfenden Instanzen: nur wenn sie den Schattenbereich schneidet, geht der Chunk in den Schattendurchgang. */
   casterBox: THREE.Box3;
+  /** Hülle aller Instanzen: Chunks außerhalb des Kamerablicks (und des Schattenbereichs) werden nicht gezeichnet. */
+  viewBox: THREE.Box3;
 }
 
 function instanced(geo: THREE.BufferGeometry, mat: THREE.Material, count: number, shadow = false) {
@@ -103,6 +105,9 @@ function instanced(geo: THREE.BufferGeometry, mat: THREE.Material, count: number
   m.receiveShadow = true;
   return m;
 }
+
+/** Zugabe (m) um die Hülle eines Chunks beim Sichttest. */
+const VIEW_PAD = 4;
 
 /** Im Schattendurchgang nur die ersten `userData.shadowCount` Instanzen zeichnen (Three.js liest `count` erst nach `onBeforeShadow`). */
 function limitShadowInstances(m: THREE.InstancedMesh) {
@@ -371,10 +376,15 @@ function buildChunk(data: ChunkData): LoadedChunk {
   // Straßenschilder, Hausnummern, Plakate
   if (data.labels.length) for (const m of buildLabelMeshes(data.labels)) addDetail(m);
 
-  const casterBox = new THREE.Box3();
-  for (const m of meshes) { if (!m.userData.casts || m.count === 0) continue; m.computeBoundingBox(); casterBox.union(m.boundingBox!); }
+  const casterBox = new THREE.Box3(), viewBox = new THREE.Box3();
+  for (const m of meshes) {
+    if (m.count === 0) continue;
+    m.computeBoundingBox(); viewBox.union(m.boundingBox!);
+    if (m.userData.casts) casterBox.union(m.boundingBox!);
+  }
+  viewBox.expandByScalar(VIEW_PAD);
 
-  return { casterBox, group, boxes: data.buildings, meshes, extras, lens, lensAxes, shops: data.shops, stations: data.stations ?? [], atms: data.atms ?? [], pumps: data.pumps ?? [], stalls: data.stalls ?? [], parking: data.parking, busStops: data.busStops, towers: data.towers, colliders: data.colliders, ox: 0, oz: 0, wild: data.kind === 'wild' };
+  return { casterBox, viewBox, group, boxes: data.buildings, meshes, extras, lens, lensAxes, shops: data.shops, stations: data.stations ?? [], atms: data.atms ?? [], pumps: data.pumps ?? [], stalls: data.stalls ?? [], parking: data.parking, busStops: data.busStops, towers: data.towers, colliders: data.colliders, ox: 0, oz: 0, wild: data.kind === 'wild' };
 }
 
 const GRID_CELL = 16;
@@ -544,8 +554,20 @@ export class ChunkManager {
   private mergedDirty = false;
   /** Chunks, die näher als die Nebelgrenze am Spieler liegen (nur diese gehen in die verschmolzenen Meshes). */
   private visibleKeys = new Map<string, boolean>(); // Chunk -> mit Kleinteilen?
-  /** Chunks, deren Schattenwerfer den Schattenbereich der Sonne erreichen. */
-  private shadowKeys = new Set<string>();
+  /** Reihenfolge im Puffer: 0 = im Schattenbereich, 1 = nur im Blick, 2 = weder noch (wird nicht gezeichnet). */
+  private ranks = new Map<string, number>();
+  /** Blickfeld der Kamera (`cull`). Ohne Aufruf gilt alles als sichtbar. */
+  private view: THREE.Frustum | null = null;
+  private lastX = 0; private lastZ = 0;
+  private viewMtx = new THREE.Matrix4();
+
+  /** Unmittelbar vor dem Zeichnen aufrufen: Chunks außerhalb des Kamerablicks fallen aus dem Hauptdurchgang. */
+  cull(camera: THREE.Camera) {
+    camera.updateMatrixWorld();
+    (this.view ??= new THREE.Frustum()).setFromProjectionMatrix(this.viewMtx.multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse));
+    this.updateVisible(this.lastX, this.lastZ);
+    if (this.mergedDirty) this.rebuildMerged();
+  }
   /** Schattenwerfendes Licht (Sonne). Ohne Angabe zeichnet der Schattendurchgang alle sichtbaren Chunks. */
   shadowLight: THREE.DirectionalLight | null = null;
   private shadowArea(): THREE.Frustum | null {
@@ -556,17 +578,18 @@ export class ChunkManager {
   }
   private visibleSig = '';
   private updateVisible(px: number, pz: number) {
+    this.lastX = px; this.lastZ = pz;
     const keys: string[] = [];
-    const next = new Map<string, boolean>(), shadows = new Set<string>(), area = this.shadowArea();
+    const next = new Map<string, boolean>(), ranks = new Map<string, number>(), area = this.shadowArea();
     for (const [ck, c] of this.chunks) {
       const dx = Math.max(c.ox - px, 0, px - (c.ox + CHUNK_SIZE)), dz = Math.max(c.oz - pz, 0, pz - (c.oz + CHUNK_SIZE));
       const d = Math.hypot(dx, dz);
       if (!c.wild && d >= VISIBLE_REACH) continue;
       const full = c.wild || d < DETAIL_REACH;
       next.set(ck, full);
-      const shadow = !area || area.intersectsBox(c.casterBox);
-      if (shadow) shadows.add(ck);
-      keys.push(ck + (full ? '+' : '-') + (shadow ? 's' : ''));
+      const rank = !area || area.intersectsBox(c.casterBox) ? 0 : !this.view || this.view.intersectsBox(c.viewBox) ? 1 : 2;
+      ranks.set(ck, rank);
+      keys.push(ck + (full ? '+' : '-') + rank);
       c.lens.visible = full; // Ampellinsen gehören zu den Kleinteilen
     }
     keys.sort();
@@ -574,14 +597,16 @@ export class ChunkManager {
     if (sig === this.visibleSig) return;
     this.visibleSig = sig;
     this.visibleKeys = next;
-    this.shadowKeys = shadows;
+    this.ranks = ranks;
     this.mergedDirty = true;
   }
   private rebuildMerged() {
     this.mergedDirty = false;
-    const groups = new Map<string, THREE.InstancedMesh[]>(), shadowCounts = new Map<string, number>();
-    // Chunks im Schattenbereich zuerst: ihre Instanzen bilden den Anfang jedes Puffers, nur den zeichnet der Schattendurchgang
-    const ordered = [...this.chunks].sort((a, b) => Number(this.shadowKeys.has(b[0])) - Number(this.shadowKeys.has(a[0])));
+    const groups = new Map<string, THREE.InstancedMesh[]>(), shadowCounts = new Map<string, number>(), drawCounts = new Map<string, number>();
+    // Chunks im Schattenbereich zuerst, dann die im Blick, dann der Rest: der Schattendurchgang zeichnet den ersten Teil,
+    // der Hauptdurchgang die ersten beiden (beides ist ein Anfangsstück desselben Puffers, also kein zusätzlicher Zeichenaufruf)
+    const rank = (key: string) => this.ranks.get(key) ?? 2;
+    const ordered = [...this.chunks].sort((a, b) => rank(a[0]) - rank(b[0]));
     for (const [ck, c] of ordered) {
       const full = this.visibleKeys.get(ck);
       if (full === undefined) continue; // jenseits der Nebelgrenze: nicht zeichnen
@@ -590,7 +615,8 @@ export class ChunkManager {
         const key = (m.geometry.getAttribute('aRect') ? 'label' : m.geometry.uuid) + '|' + (m.material as THREE.Material).uuid + '|' + (m.userData.casts ? 1 : 0);
         const l = groups.get(key);
         if (l) l.push(m); else groups.set(key, [m]);
-        if (this.shadowKeys.has(ck)) shadowCounts.set(key, (shadowCounts.get(key) ?? 0) + m.count);
+        if (rank(ck) === 0) shadowCounts.set(key, (shadowCounts.get(key) ?? 0) + m.count);
+        if (rank(ck) < 2) drawCounts.set(key, (drawCounts.get(key) ?? 0) + m.count);
       }
     }
     for (const [key, mesh] of this.merged) {
@@ -622,7 +648,7 @@ export class ChunkManager {
         this.scene.add(mesh);
         this.merged.set(key, mesh);
       }
-      mesh.count = total;
+      mesh.count = drawCounts.get(key) ?? 0;
       mesh.userData.shadowCount = shadowCounts.get(key) ?? 0;
       const mat = mesh.instanceMatrix.array as Float32Array;
       const colArr = colored ? (mesh.instanceColor ?? (mesh.instanceColor = new THREE.InstancedBufferAttribute(new Float32Array(mesh.userData.cap * 3).fill(1), 3))).array as Float32Array : null;

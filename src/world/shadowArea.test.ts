@@ -3,6 +3,7 @@ import * as THREE from 'three';
 import { ChunkManager } from './chunkManager';
 
 const PX = 12, PZ = 62;
+let last: ChunkManager;
 function setup(withLight: boolean) {
   const scene = new THREE.Scene(), world = new ChunkManager(scene, 1);
   if (withLight) {
@@ -13,6 +14,7 @@ function setup(withLight: boolean) {
     world.shadowLight = sun;
   }
   world.update(PX, PZ, 25);
+  last = world;
   return scene.children.filter((o): o is THREE.InstancedMesh => o instanceof THREE.InstancedMesh && o.castShadow);
 }
 /** Instanzzahl, die im Schattendurchgang gezeichnet wird. */
@@ -48,5 +50,46 @@ describe('Schattenbereich der zusammengelegten Meshes', () => {
     const casters = setup(false);
     expect(casters.length).toBeGreaterThan(0);
     for (const m of casters) expect(shadowCount(m)).toBe(m.count);
+  });
+});
+
+describe('Blickfeld der zusammengelegten Meshes', () => {
+  const look = (dx: number, dz: number) => {
+    const cam = new THREE.PerspectiveCamera(65, 16 / 9, 0.1, 450);
+    cam.position.set(PX, 6, PZ); cam.lookAt(PX + dx, 4, PZ + dz);
+    return cam;
+  };
+  const merged = () => setup(true);
+  const drawn = (list: THREE.InstancedMesh[]) => list.reduce((s, m) => s + m.count, 0);
+
+  it('zeichnet nach cull() weniger, aber alles im Blick und alle Schattenwerfer', () => {
+    const casters = merged(), before = drawn(casters), shadowBefore = casters.reduce((s, m) => s + shadowCount(m), 0);
+    const cam = look(0, 100);
+    last.cull(cam);
+    expect(drawn(casters)).toBeLessThan(before * 0.85);
+    expect(casters.reduce((s, m) => s + shadowCount(m), 0)).toBe(shadowBefore);
+    const f = new THREE.Frustum().setFromProjectionMatrix(new THREE.Matrix4().multiplyMatrices(cam.projectionMatrix, cam.matrixWorldInverse));
+    const mtx = new THREE.Matrix4(), p = new THREE.Vector3();
+    let inView = 0;
+    for (const m of casters) {
+      expect(shadowCount(m)).toBeLessThanOrEqual(m.count);
+      const cap = m.userData.cap as number;
+      for (let i = m.count; i < cap; i++) { // nicht gezeichnete Plätze dürfen nichts enthalten, was im Blick liegt
+        m.getMatrixAt(i, mtx);
+        if (mtx.elements[0] === 1 && mtx.elements[12] === 0 && mtx.elements[14] === 0) continue; // ungenutzter Platz
+        p.setFromMatrixPosition(mtx);
+        if (Math.hypot(p.x - PX, p.z - PZ) < 330 && f.containsPoint(p)) inView++;
+      }
+    }
+    expect(inView).toBe(0);
+  });
+
+  it('Umdrehen holt die andere Seite zurück', () => {
+    const casters = merged();
+    last.cull(look(0, 100));
+    const north = drawn(casters);
+    last.cull(look(0, -100));
+    last.cull(look(0, 100));
+    expect(drawn(casters)).toBe(north);
   });
 });
