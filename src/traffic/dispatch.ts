@@ -47,7 +47,7 @@ export const SERVE_WAIT = 45;
 /** Mindest-Lebenspunkte eines Einsatzwagens im Dienst (von 100). */
 export const MIN_HP = 45;
 /** Notbremse der Anfahrt: nach so vielen Sekunden Stillstand oder Fahrzeit (und mehr als RELOCATE_DIST Entfernung) wird der Wagen näher gesetzt, höchstens MAX_RELOCATIONS mal. */
-export const STUCK_LIMIT = 10, DRIVE_LIMIT = 20, RELOCATE_DIST = 38, MAX_RELOCATIONS = 5;
+export const STUCK_LIMIT = 10, DRIVE_LIMIT = 36, RELOCATE_DIST = 38, MAX_RELOCATIONS = 5;
 /** Nach dem ersten Umsetzen gilt eine kürzere Frist: so bleibt die Anfahrt insgesamt unter einer Minute (Messung: e2e/einsatz.e2e.ts). */
 export const DRIVE_LIMIT_RETRY = 12;
 /** Harte Obergrenze: Ist der Wagen nach so vielen Sekunden noch nicht da (Umwege, Gleise, Sackgassen), springt er einmal auf die nächste Straße neben den Spieler. */

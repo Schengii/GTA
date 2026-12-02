@@ -134,7 +134,7 @@ describe('driveRoute', () => {
     // Abstand zum ersten Wegpunkt: größer als der Weitergabe-Radius (12 m), kleiner als ORBIT_DIST
     const d = 20;
     expect(d).toBeLessThan(ORBIT_DIST);
-    const { v } = stuckCar(a.x + d, a.z, Math.PI / 2);
+    const { v } = stuckCar(a.x + CELL - d, a.z, Math.PI / 2); // Kreuzung a.x + CELL liegt d Meter voraus
     const st: RouteState = { side: 0, stuckT: 0, reverseT: 0 };
     driveRoute(v, st, a.x + 6 * CELL, a.z, 4, 0.1, null);
     const first = st.route![0];
@@ -156,5 +156,25 @@ describe('driveRoute', () => {
     expect(st.route).toBe(before);
     driveRoute(v, st, a.x, a.z + 4 * CELL, 4, 0.05, null);       // weit weg: neu
     expect(st.route).not.toBe(before);
+  });
+});
+
+describe('driveRoute: Startkreuzung liegt vor dem Wagen', () => {
+  it('ein Wagen kurz hinter einer Kreuzung fährt nicht erst dorthin zurück', () => {
+    const a = intersectionCenter(0, 0);
+    // 22 m hinter der Kreuzung bei a, Blick nach +x, Ziel weit in +x: erste Wegmarke ist die nächste Kreuzung voraus
+    const { v, raw } = stuckCar(a.x + 22, a.z, Math.PI / 2);
+    const st: RouteState = { side: 0, stuckT: 0, reverseT: 0 };
+    driveRoute(v, st, a.x + 6 * CELL, a.z, 4, 0.05, null);
+    expect(st.route![0].x).toBeGreaterThan(raw.x);
+    expect(st.route![0].x).toBeCloseTo(a.x + CELL, 3);
+  });
+
+  it('ein Wagen kurz vor einer Kreuzung nimmt genau diese als Start', () => {
+    const a = intersectionCenter(0, 0);
+    const { v } = stuckCar(a.x - 40, a.z, Math.PI / 2); // 40 m vor der Kreuzung, wie spawnOnRoad
+    const st: RouteState = { side: 0, stuckT: 0, reverseT: 0 };
+    driveRoute(v, st, a.x + 6 * CELL, a.z, 4, 0.05, null);
+    expect(st.route![0]).toEqual(a);
   });
 });

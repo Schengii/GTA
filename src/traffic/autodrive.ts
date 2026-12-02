@@ -50,6 +50,8 @@ import { ROAD_CENTER, intersectionCenter } from './trafficAI';
 export interface RouteState extends DriveState { /** Schon beim Losfahren in Richtung des ersten Wegpunkts gedreht? */ aligned?: boolean; route?: { x: number; z: number }[]; routeTo?: { x: number; z: number }; /** Sekunden, die das Fahrzeug schon dicht (unter ORBIT_DIST) am nächsten Wegpunkt kreist */ nearT?: number }
 /** Kreist ein Fahrzeug (enger Wendekreis) so lange um den Wegpunkt, wird er übersprungen. */
 export const ORBIT_DIST = 30, ORBIT_TIME = 5;
+/** Wie weit voraus der Wagen die Startkreuzung seiner Route sucht (m). */
+export const ROUTE_LOOKAHEAD = 20;
 
 /** Kreuzungsweg (erst in x-, dann in z-Richtung) von der Kreuzung nahe (ax, az) zu der nahe (bx, bz). */
 export function gridRoute(ax: number, az: number, bx: number, bz: number): { x: number; z: number }[] {
@@ -73,7 +75,9 @@ export function driveRoute(v: Vehicle, st: RouteState, tx: number, tz: number, s
   const dist = Math.hypot(tx - v.x, tz - v.z);
   if (dist < 30) { st.route = undefined; return driveTo(v, st, tx, tz, stop, dt, world); }
   if (!st.route || !st.routeTo || Math.hypot(st.routeTo.x - tx, st.routeTo.z - tz) > 25) {
-    st.route = gridRoute(v.x, v.z, tx, tz);
+    // Start an der Kreuzung VOR dem Wagen (20 m in Fahrtrichtung), nicht an der nächsten: ein Wagen kurz hinter einer Kreuzung
+    // würde sonst zuerst dorthin zurückfahren (Wenden, Umweg von 30 bis 60 m)
+    st.route = gridRoute(v.x + Math.sin(v.heading) * ROUTE_LOOKAHEAD, v.z + Math.cos(v.heading) * ROUTE_LOOKAHEAD, tx, tz);
     st.routeTo = { x: tx, z: tz };
   }
   while (st.route.length > 0 && Math.hypot(st.route[0].x - v.x, st.route[0].z - v.z) < 12) st.route.shift();

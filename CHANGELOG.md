@@ -4,6 +4,16 @@ Format nach [Keep a Changelog](https://keepachangelog.com/de/1.1.0/). Versionen 
 
 ## [Unreleased]
 
+### Hinzugefügt
+- Hinweise im Spiel („E: Läden“) zeigen die belegte Taste (`localizeKeys`); die Hilfe verweist auf die Tastenbelegung.
+- Dev-Schalter `?seed`, `?norender`, `?manual` für reproduzierbare und schnellere Browsertests (`src/devFlags.ts`).
+- Kamera wird aus Fahrzeugen gezogen (`render/cameraClip.ts`).
+
+### Geändert
+- Beutesäcke werden aus Gebäuden, Masten und Bäumen geschoben und sind immer erreichbar.
+- Einsatzwagen: Routenstart an der Kreuzung vor dem Wagen, Startrichtung zum Einsatzort, mehr Spawn-Versuche; Feuerwehr-Anfahrt im Median 23 statt 36 s, Sprünge in 25 statt 59 % der Läufe.
+- `wildlife.test.ts` mit festem Zufallsstrom; E2E-Szenarien reproduzierbar, CI-E2E 8:14 statt 9 bis 14 Minuten.
+
 ## [0.2.0] - 2026-12-01
 
 Umsetzung von `PLAN.md` (Analyse und Maßnahmenplan vom selben Tag). Alle 24 Maßnahmen sind erledigt, keine blockiert.
@@ -28,6 +38,5 @@ Umsetzung von `PLAN.md` (Analyse und Maßnahmenplan vom selben Tag). Alle 24 Ma�
 - Alte Pläne als Archiv markiert, Wunschliste nach `docs/` verschoben.
 
 ### Bekannt
-- Beutesäcke beim Transporter-Überfall können an einem Hindernis landen und dann unerreichbar sein; am Heck sitzt die Kamera in der Karosserie.
-- Einzelne E2E-Szenarien und `wildlife.test.ts` sind zufallsabhängig (Flakes), siehe `PLAN.md`, „Neu gefunden“.
+- Einsatzwagen umfahren keine gesperrten Straßenabschnitte (Baustellenzäune); dann greifen die Notbremsen (Umsetzen, Sprung nach 38 s).
 - Die Hilfe (`H`) und das Startmenü nennen weiter die Standardtasten; Hinweise im Spiel (`E: …`) folgen der Belegung.
