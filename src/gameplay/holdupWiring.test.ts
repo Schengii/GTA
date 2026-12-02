@@ -30,6 +30,15 @@ function standAtRear(t: ReturnType<typeof vanEnv>, van: Vehicle, seconds: number
 }
 
 describe('Transporter-Überfall (Verdrahtung)', () => {
+  it('meldet den Beginn genau einmal an Zeugen und Beamte', () => {
+    const seen: [number, number][] = [];
+    const t = vanEnv({ witnessed: (x, z) => { seen.push([x, z]); } });
+    const van = new Vehicle(BANKVAN_SPEC, 100, 100, 0); t.vehicles.push(van);
+    t.runner.start(van);
+    standAtRear(t, van, VAN_SURRENDER_TIME + VAN_BREACH_TIME + 0.5);
+    expect(seen).toEqual([[100, 100]]);
+  });
+
   it('Geldtransporter: Besatzung steigt aus, Wachmann zielt, Heck bricht auf, 7 Beutesäcke', () => {
     const t = vanEnv();
     const van = new Vehicle(BANKVAN_SPEC, 100, 100, 0); t.vehicles.push(van);

@@ -570,6 +570,12 @@ export class PoliceManager {
     return this.idle.some((e) => Math.hypot(e.v.x - x, e.v.z - z) < range + 10);
   }
 
+  /** Sieht ein Beamter (Verfolger, Sperre, zu Fuß oder Streife) den Punkt mit freier Sichtlinie? Geparkte, leere Wagen zählen nicht. */
+  spots(x: number, z: number, range = 40) {
+    const los = this.copLos ?? (() => true);
+    return this.sees(x, z, range, los) || this.vehicles.some((v) => this.isPatrol(v) && Math.hypot(v.x - x, v.z - z) < range && los(v.x, v.z, x, z));
+  }
+
   /** Kleinster Abstand eines Polizeiwagens zum Punkt. */
   nearest(x: number, z: number) {
     let d = Infinity;

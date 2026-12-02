@@ -29,6 +29,8 @@ export interface VanHeistEnv {
   releaseTraffic(v: Vehicle): void;
   spawnEjected(x: number, z: number, y: number, heading: number): void;
   alarm(x: number, z: number, radius: number, level: number): void;
+  /** Der Überfall beginnt bei (x, z): Zeugen und Beamte in der Nähe reagieren (einmal je Überfall). */
+  witnessed?(x: number, z: number): void;
   sfxShot(): void;
   sfxCrash(n: number): void;
   sfxClick(): void;
@@ -125,6 +127,7 @@ export function createVanHeistRunner(env: VanHeistEnv) {
       },
     }, guard);
     heist.start();
+    env.witnessed?.(v.x, v.z);
   }
 
   function update(dt: number, px: number, pz: number) {
@@ -177,6 +180,8 @@ export interface StallEnv {
   crime(points: number): void;
   alarm(x: number, z: number, radius: number, level: number): void;
   reportPolice(x: number, z: number): void;
+  /** Der Überfall beginnt bei (x, z): Zeugen und Beamte in der Nähe reagieren (einmal je Überfall). */
+  witnessed?(x: number, z: number): void;
   earn(amount: number): void;
   holdupDone(): void;
   /** Erfahrungspunkte für einen Standüberfall. */
@@ -251,6 +256,7 @@ export function createStallRunner(env: StallEnv) {
       if (!v) return false;
       rob = { key: `stall ${stallKey(s)}`, vendor: v, x: s.x, z: s.z };
       holdup.start(false);
+      env.witnessed?.(s.x, s.z);
       return true;
     },
     /** Je Bild: Überfall fortschreiben; `onFootOutside` = Spieler zu Fuß und draußen. */

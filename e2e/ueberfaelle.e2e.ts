@@ -175,3 +175,31 @@ test('Festnahme am Steuer: Fahrer wird aus dem Wagen gezogen, danach Festnahme-M
   expect(r.menu).toContain('FESTGENOMMEN');
   expect(errors).toEqual([]);
 });
+
+test('Marktstand-Überfall: ein Zeuge ruft die Polizei, ein Beamter in Sichtweite löst sofort Fahndung aus', async ({ page }) => {
+  const errors: string[] = [];
+  page.on('pageerror', (e) => errors.push(e.message));
+  await start(page);
+  const r = await page.evaluate(() => {
+    const g = (window as any).__game, kd = (c: string, d: boolean) => window.dispatchEvent(new KeyboardEvent(d ? 'keydown' : 'keyup', { code: c }));
+    const step = (n: number) => { for (let i = 0; i < n; i++) g.step(0.05); };
+    let st: any = null;
+    for (let x = -700; x <= 700 && !st; x += 140) for (let z = -700; z <= 700 && !st; z += 140) { g.tp(x, z, 0); step(2); const a = g.city.stallsNear(x, z, 160); if (a.length) st = a[0]; }
+    if (!st) return { found: false };
+    g.tp(st.x, st.z - 2.0, 0); step(120); // Passanten nachrücken lassen
+    g.police.clear(); g.wanted.clear();
+    const ped = g.pedestrians.peds.find((p: any) => p.state === 'walk' && !p.bridge);
+    ped.x = st.x + 17; ped.z = st.z - 2;
+    kd('KeyG', true); step(3);
+    kd('KeyE', true); g.step(0.05); kd('KeyE', false);
+    const callers = g.pedestrians.peds.filter((p: any) => p.help?.mode === 'report').length;
+    const reports: number[] = [];
+    g.pedestrians.onReport.push(() => reports.push(g.wanted.heat));
+    for (let i = 0; i < 140; i++) { g.player.position.set(st.x, g.player.position.y, st.z - 2.0); g.step(0.05); }
+    return { found: true, callers, reports: reports.length };
+  });
+  expect(r.found).toBe(true);
+  expect(r.callers).toBe(1);
+  expect(r.reports).toBe(1);
+  expect(errors).toEqual([]);
+});

@@ -28,6 +28,8 @@ export interface Human {
   reload(progress: number): void;
   /** Rechten Arm hochhalten und winken. Wirkt bei animate(). */
   wave(on: boolean): void;
+  /** Rechte Hand ans Ohr (telefonieren). Wirkt bei animate(). */
+  phone(on: boolean): void;
   /** Waffenarm waagerecht nach vorn halten (Zielen). */
   setAim(on: boolean): void;
   /** Gegenstand in die rechte Hand nehmen (lange Achse entlang -y, Spitze zeigt beim Zielen nach vorn); null = leer. */
@@ -214,7 +216,7 @@ export function createHuman(opts: HumanOpts): Human {
   const hand = new THREE.Group();
   hand.position.set(0, -0.58, 0.02);
   armR.add(hand);
-  let aim = false, crouchK = 0, wasCrouched = false, handsK = 0, waving = false, wavePhase = 0, reloadK = 0;
+  let aim = false, crouchK = 0, wasCrouched = false, handsK = 0, waving = false, wavePhase = 0, reloadK = 0, calling = false;
   let phase = Math.random() * Math.PI * 2;
   return {
     group,
@@ -238,6 +240,7 @@ export function createHuman(opts: HumanOpts): Human {
         armR.rotation.x = armR.rotation.x * (1 - handsK) - 2.7 * handsK; armR.rotation.z = -0.28 * handsK;
       }
       if (waving) { wavePhase += dt * 9; armR.rotation.x = -2.5; armR.rotation.z = -0.3 + Math.sin(wavePhase) * 0.4; }
+      if (calling && handsK <= 0) { armR.rotation.x = -2.5; armR.rotation.z = -0.5; } // Hand ans Ohr (rechter Arm liegt bei +x: negatives z führt zum Kopf)
       hand.rotation.x = 0;
       if (reloadK > 0) { // Waffe zur Brust, kippen, mit der linken Hand das Magazin wechseln, wieder anlegen
         const e = Math.sin(Math.min(1, reloadK) * Math.PI);
@@ -248,6 +251,7 @@ export function createHuman(opts: HumanOpts): Human {
     },
     handsUp(k: number) { handsK = Math.max(0, Math.min(1, k)); },
     wave(on: boolean) { waving = on; },
+    phone(on: boolean) { calling = on; },
     reload(progress: number) { reloadK = Math.max(0, Math.min(1, progress)); },
     crouch(k: number) { crouchK = Math.max(0, Math.min(1, k)); },
     setAim(on: boolean) { aim = on; },

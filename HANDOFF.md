@@ -1,7 +1,7 @@
 # HANDOFF
 
 ## Ziel
-Mein GTA: Three.js/TypeScript/Vite-Browserspiel (`npm run dev`, Port 5173). Stand 2026-12-02: 564 Einheitstests (`npm test`), 28 Browser-Szenarien (`npm run e2e`), Typcheck sauber. Wunschliste `docs/GTA Spielverbesserungen.txt` (Punkte 1 bis 33) ist umgesetzt.
+Mein GTA: Three.js/TypeScript/Vite-Browserspiel (`npm run dev`, Port 5173). Stand 2026-12-02: 570 Einheitstests (`npm test`), 29 Browser-Szenarien (`npm run e2e`), Typcheck sauber. Wunschliste `docs/GTA Spielverbesserungen.txt` (Punkte 1 bis 33) ist umgesetzt.
 
 ## Erledigt
 - Überfälle als Abläufe (`gameplay/holdup.ts`): Laden (Hände hoch, Kasse leeren, stiller Alarm), Marktstand, Geld-/Schmucktransporter (Besatzung steigt aus, Heck aufbrechen, 7 Beutesäcke, Wachmann schießt sichtbar).
@@ -23,7 +23,7 @@ Mein GTA: Three.js/TypeScript/Vite-Browserspiel (`npm run dev`, Port 5173). Stan
 - Ton nur von Hand prüfbar (Sirenen, Türen, Winde, Löschstrahl, Hammerschläge).
 - Leistung auf schwacher Hardware ungetestet (Stand 2026-12-02: Zentrum 289k, Stadtrand 412k Dreiecke). Der Hauptdurchgang zeichnet auch Chunks hinter der Kamera (`frustumCulled = false`).
 - Feuerwehr: Median 16 bis 17 s, höchstens 42 s, aber in 8 % der Läufe Sprung (Ziel 3 % nicht erreicht, Versuche in `PLAN.md`, „N5 Nacharbeit“).
-- Passanten und Beamte reagieren nur grob auf Überfälle; Tür der Polizeiwache nur flüchtig von außen gesehen.
+- Zeugen und Beamte reagieren auf Transporter- und Stand-Überfälle (Stand 2026-12-02), beim Laden-Überfall im Innenraum nur der stille Alarm; Tür der Polizeiwache nur flüchtig von außen gesehen.
 
 ## Nächster Schritt
 Spieltest durch dich (Überfälle, Bautrupp, Festnahme am Steuer, Polizeiwache) und Reaktionen von Passanten und Beamten auf Überfälle.

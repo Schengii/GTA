@@ -5,11 +5,13 @@ Format nach [Keep a Changelog](https://keepachangelog.com/de/1.1.0/). Versionen 
 ## [Unreleased]
 
 ### Hinzugefügt
+- Zeugen bei Überfällen auf Transporter und Marktstände: Nahe Passanten heben die Hände, ein entfernter ruft sichtbar mit dem Handy die Polizei (6 s, verhinderbar); Beamte mit Sichtlinie lösen sofort die Fahndung aus.
 - Hinweise im Spiel („E: Läden“) zeigen die belegte Taste (`localizeKeys`); die Hilfe verweist auf die Tastenbelegung.
 - Dev-Schalter `?seed`, `?norender`, `?manual` für reproduzierbare und schnellere Browsertests (`src/devFlags.ts`).
 - Kamera wird aus Fahrzeugen gezogen (`render/cameraClip.ts`).
 
 ### Geändert
+- Bricht ein Alarm eine Hilfsaktion ab, bleibt der Passant nicht mehr geduckt.
 - Beutesäcke werden aus Gebäuden, Masten und Bäumen geschoben und sind immer erreichbar.
 - Einsatzwagen planen ihre Route über das Straßennetz (`traffic/netRoute.ts`): gesperrte Abschnitte und Sackgassen werden umfahren, Start an der Kreuzung voraus, Startrichtung zum Einsatzort, Ankunft auch bei kreisendem Wagen in der Nähe; Feuerwehr-Anfahrt im Median 16 statt 36 s, höchstens 44 s, Sprünge in 7 statt 59 % der Läufe (192 Messläufe).
 - Weniger Dreiecke: Der Schattendurchgang zeichnet nur noch Chunks, deren Schattenwerfer den Schattenbereich erreichen; Masten und Stämme ohne unsichtbare Deckel. Zentrum 345k → 289k, Stadtrand 512k → 412k Dreiecke, Bildvergleich ohne sichtbaren Unterschied.

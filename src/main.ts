@@ -489,6 +489,7 @@ function banner(text: string) { bannerEl.textContent = text; bannerEl.style.opac
 
 // Verbrechen: Fußgänger überfahren
 pedestrians.onWitness.push((x, z) => { police.report(x, z); });
+pedestrians.onReport.push((x, z) => { wanted.crime(1.5); police.report(x, z); banner('EIN ZEUGE HAT DIE POLIZEI GERUFEN'); });
 pedestrians.onHit.push((v) => { if (v === driving) { wanted.crime(1.5); if (police.witness(v.x, v.z)) { wanted.atLeast(8); wanted.markLethal(); } } });
 pedestrians.onAttack.push((dmg) => { if (!driving && !interior) { stats.damage(dmg, 0.3); hurtEl.style.opacity = '1'; hurtT = 0.3; sfx.crash(4); } });
 const speedEl = document.getElementById('speed')!;
@@ -1256,7 +1257,13 @@ function updateFuelStation() {
 const robbedShops = new Map<string, number>();
 /** Überfälle auf Transporter und Marktstände: Ablauf in gameplay/holdupWiring.ts, hier nur die Anbindung an den Spielzustand. */
 const crimeAt = (x: number, z: number, pts: number) => { wanted.crime(pts); wanted.atLeast(8); police.report(x, z); pedestrians.alarm(x, z, 35, 7); };
+/** Überfall vor Zeugen: Passanten reagieren; sieht ein Beamter hin, beginnt die Fahndung sofort (`heat`: 8 = 1 Stern, 15 = 2 Sterne). */
+const witnessHoldup = (x: number, z: number, heat: number) => {
+  pedestrians.witnessHoldup(x, z);
+  if (police.spots(x, z)) { wanted.atLeast(heat); police.report(x, z); banner('EIN BEAMTER HAT DICH GESEHEN'); }
+};
 const vans = createVanHeistRunner({
+  witnessed: (x, z) => witnessHoldup(x, z, 15),
   scene, vehicles: () => vehicles,
   player: () => ({ x: player.position.x, y: player.position.y, z: player.position.z, heading: player.rotation.y }),
   onFoot: () => !driving && !flying && !interior,
@@ -1280,6 +1287,7 @@ const vans = createVanHeistRunner({
   rnd: Math.random,
 });
 const stalls = createStallRunner({
+  witnessed: (x, z) => witnessHoldup(x, z, 8),
   scene, stallsNear: (x, z, r) => city.stallsNear(x, z, r), now: () => progress.playSeconds, banner,
   crime: (p) => wanted.crime(p), alarm: (x, z, r, n) => pedestrians.alarm(x, z, r, n), reportPolice: (x, z) => police.report(x, z),
   earn: (n) => stats.earn(n), holdupDone: () => { progress.holdups++; }, gainXp: () => gainXp(XP.holdup * 0.5),
