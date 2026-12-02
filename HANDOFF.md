@@ -6,7 +6,7 @@ Mein GTA: Three.js/TypeScript/Vite-Browserspiel (`npm run dev`, Port 5173). Stan
 ## Erledigt
 - Grafik: Pkw-Seitenlinie, Nutzfahrzeuge, Figuren mit Skelett, Kleidung und Fingern (`npc/humanBody.ts`), Baum-Fernstufe, Grafikstufe.
 - `PLAN.md` umgesetzt (PR #14): Spielstand-Migration, Notruf ohne Doppelsprung (`RELOCATE_CUTOFF`), `ui/shopMenu.ts`, CSP im Build, Favicon. CI auf `main` danach grün.
-- `feat/naechste-runde`: Stunt-Sprünge (20 Rampen im Umland, Flugphase in `Vehicle.sync`, Wertung `gameplay/stunts.ts`), Handtest-Checkliste (`docs/SPIELTEST.md`), Escaping-Wächter (`ui/escaping.test.ts`), Innenraum-Test für alle Ladenarten, Coverage-Schwelle 69 %.
+- `feat/naechste-runde`: Stunt-Sprünge (20 Rampen im Umland, Flugphase in `Vehicle.sync`, Wertung `gameplay/stunts.ts`), Rampen auf der Minikarte, Neuplanung bei verpasster Abbiegung, Handtest-Checkliste (`docs/SPIELTEST.md`), Escaping-Wächter (`ui/escaping.test.ts`), Innenraum-Test für alle Ladenarten, Coverage-Schwelle 69 %.
 
 ## Entscheidungen
 - Straßenraster bleibt; neue Optik nur mit eigenem Zufallsstrom. Rampen nur im Umland, abseits der Straßen (kein KI-Verkehr hinein).
@@ -16,10 +16,9 @@ Mein GTA: Three.js/TypeScript/Vite-Browserspiel (`npm run dev`, Port 5173). Stan
 
 ## Offene Punkte
 - Handtest fehlt: Controller, Ton, schwacher Grafikchip, Spielgefühl der Sprünge (Checkliste in `docs/SPIELTEST.md`).
-- Notruf: 3,6 % der Anfahrten mit Einzelsprung bei `FINAL_LIMIT`. Ursache (Spur aus dem Messlauf): Der Wagen kommt auf 48 bis 78 m heran, steuert nach der letzten Kreuzung direkt auf den Spieler zu und kurvt herum; `noGain` erreicht 20 s erst nach `RELOCATE_CUTOFF`. Versuch „Ziel = `roadSpotNear` statt Spieler“ verschlechterte auf 5,2 % und wurde verworfen.
-- Rampen erscheinen nur auf der großen Karte, nicht auf der Minikarte.
+- Notruf: 2,1 % der Anfahrten mit Einzelsprung bei `FINAL_LIMIT` (vorher 3,6 %). Behoben war die Hauptursache: verpasste Abbiegung ohne Neuplanung (`MISS_REPLAN` in `traffic/autodrive.ts`). Verworfen: Ziel `roadSpotNear` statt Spieler (5,2 %).
 
 ## Nächster Schritt
 1. PR für `feat/naechste-runde` prüfen und freigeben.
 2. Handtest nach `docs/SPIELTEST.md`, Ergebnis dort eintragen.
-3. Notruf weiter nur mit `npm run measure:dispatch` (Vergleich `e2e/messung-feuerwehr.e2e.ts`); Ansatz: Kreisen nahe dem Spieler (`noGain` bei d < 80 m) früher erkennen.
+3. Notruf weiter nur mit `npm run measure:dispatch` (Vergleich `e2e/messung-feuerwehr.e2e.ts`); Rest-Sprünge erst mit einer Spur je Fahrt untersuchen (Diagnose wie im Messlauf, Ausgabe je Sekunde).

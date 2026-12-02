@@ -6,6 +6,7 @@ import { test } from '@playwright/test';
  * Ausgabe: Ankunftszeiten (Median, P90, Maximum) und Sprünge (Umsetzen oder harter Sprung bei FINAL_LIMIT).
  * Vergleichswerte (2026-12-02, PLAN F2): vor RELOCATE_CUTOFF 4,7 % Läufe mit Sprung, 17 Sprünge, 7 doppelt;
  * danach 3,6 %, 7 Sprünge, 0 doppelt; Median 15 s, Maximum 42 s.
+ * Mit Neuplanung bei verpasster Abbiegung (MISS_REPLAN in traffic/autodrive.ts): 2,1 %, 4 Sprünge, Median 15,0 s, P90 22,6 s, Maximum 38,1 s.
  */
 const SPOTS: [string, number, number][] = [['Mitte', 55, 55], ['West', -300, -250], ['Ost', 300, 200], ['Nord-West', -150, 350], ['Süd-Ost', 450, -120], ['Süd-West', -250, -100], ['Nord', 50, 400], ['Nord-Ost', 250, 380]];
 const SEEDS = [1, 2, 3], RUNS = 8;
