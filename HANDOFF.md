@@ -1,7 +1,7 @@
 # HANDOFF
 
 ## Ziel
-Mein GTA: Three.js/TypeScript/Vite-Browserspiel (`npm run dev`, Port 5173). Stand 2026-12-02, Version 0.3.0: 645 Einheitstests, 32 Browser-Szenarien, Coverage 68,1 % Zeilen. PR #1 bis #13 in `main`; `PLAN.md` umgesetzt auf Branch `feat/plan-umsetzung` (PR offen, wartet auf Freigabe).
+Mein GTA: Three.js/TypeScript/Vite-Browserspiel (`npm run dev`, Port 5173). Stand 2026-12-02, Version 0.3.0: 645 Einheitstests, 32 Browser-Szenarien, Coverage 68,1 % Zeilen. PR #1 bis #13 in `main`; `PLAN.md` umgesetzt auf Branch `feat/plan-umsetzung` (PR #14).
 
 ## Erledigt
 - Grafik: Pkw-Seitenlinie, Nutzfahrzeuge (`buildCabOver`, `buildVan`, `buildBus`), Figuren mit Skelett, Kleidungsmustern und Fingern (`npc/humanBody.ts`), Baum-Fernstufe (`chunkManager.ts`), Grafikstufe niedrig/mittel/hoch.
@@ -16,10 +16,9 @@ Mein GTA: Three.js/TypeScript/Vite-Browserspiel (`npm run dev`, Port 5173). Stan
 
 ## Offene Punkte
 - Bundle-Budget 650 kB (Spielcode 542 kB); Analyse je Modul in `PLAN.md` unter „Neu gefunden“ (P1).
-- PLAN M1 blockiert: Handtest auf schwachem Gerät, mit Controller und Ton.
+- PLAN M1 teilweise: schwaches Gerät per CPU-Drosselung simuliert (37 bis 56 Bilder/s, `docs/SPIELTEST.md`); echter Grafikchip, Controller und Ton von Hand prüfen.
 - Notruf: Rest-Sprünge in 3,6 % der Läufe, alle einzeln bei `FINAL_LIMIT`.
 
 ## Nächster Schritt
-1. PR von `feat/plan-umsetzung` prüfen und mergen.
-2. Entscheidung zu P1 (Bundle-Budget) treffen.
-3. Handtest M1 nach `docs/SPIELTEST.md`.
+1. Handtest: Controller, Ton, schwacher Grafikchip (`docs/SPIELTEST.md`, Abschnitt „Von Hand zu prüfen“).
+2. Notruf-Restsprünge mit `npm run measure:dispatch` weiter beobachten.
