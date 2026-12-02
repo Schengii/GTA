@@ -14,7 +14,7 @@ Mein GTA: Three.js/TypeScript/Vite-Browserspiel (`npm run dev`, Port 5173). Stan
 ## Entscheidungen
 - Straßenraster bleibt (Verkehr, Fußgänger, Routen, Tests hängen daran); echte Kurven verworfen.
 - Leistungsbudget `e2e/perf.e2e.ts` auf 510k/550k Dreiecke angehoben; Stadt zuletzt 472k (knapp).
-- Pkw-Karosserien nur für `profiledCar`; Bus, LKW, Feuerwehr bleiben kastig. Limousine höchstens 14 Meshes.
+- Pkw-Karosserien über `profiledCar`, Nutzfahrzeuge über `buildCabOver`/`buildVan`/`buildBus`. Limousine höchstens 14 Meshes.
 - Neue Optik nur mit eigenem Zufallsstrom; Sonderbauten (Brücken, Bahn, Fluss) aussparen.
 - Änderungen per Node-Skript im Scratchpad; selbst gestartete Dev-Server wieder beenden.
 
@@ -22,7 +22,7 @@ Mein GTA: Three.js/TypeScript/Vite-Browserspiel (`npm run dev`, Port 5173). Stan
 - PR #5: CI-Ergebnis abwarten, Merge durch den Nutzer.
 - Nicht von Hand geprüft: schwache Hardware, echter Controller, Ton. Sterbe-/Festnahme-Szenen per Bildfolge geprüft und korrigiert.
 - Figuren ohne Finger. Kleidungsmuster und Nutzfahrzeuge neu.
-- Feuerwehr: 8 % Läufe mit Sprung (Ziel 3 %, `PLAN.md`). Laden-Überfall hat Folgen draußen (Farbbeutel, Absperrung, Radiomeldung).
+- Feuerwehr: 2,8 % Läufe mit Sprung (640 Anfahrten, Ziel 3 % erreicht, `PLAN.md` N8); die übrigen Sprünge sind Wagen, die nach 36 s noch unterwegs sind. Laden-Überfall hat Folgen draußen (Farbbeutel, Absperrung, Radiomeldung).
 
 ## Nächster Schritt
 1. CI von PR #5 prüfen (`gh pr checks 5`), Fehler auf `feat/grafik` beheben.
