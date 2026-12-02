@@ -1,0 +1,84 @@
+import { describe, expect, it } from 'vitest';
+import { readdirSync, readFileSync } from 'node:fs';
+import { join, relative } from 'node:path';
+
+/**
+ * Wächter gegen HTML-Einschleusung: Jede Einsetzung `${…}` in einer Zeile mit HTML-Tag (in Dateien, die
+ * `innerHTML` setzen oder `…Html(` bauen) muss `esc(…)` nutzen, offensichtlich harmlos sein (Zahl, Ternär
+ * aus festen Texten, enthält selbst `esc(`) oder hier geprüft eingetragen sein. Neue Fundstelle: prüfen,
+ * ob der Wert vom Spieler oder aus dem Spielstand kommen kann; dann `esc`, sonst hier mit Grund eintragen.
+ */
+const REVIEWED: Record<string, string[]> = {
+  'main.ts': ["'★'.repeat(5 - wanted.stars)"], // Zahl
+  'ui/keyHelp.ts': ['x.g', 'k.keys', 'k.action', 'x.items.map((k) => k.text ?? `${k.keys} ${k.action}`).join(\', \')'], // feste Tabelle KEY_HELP
+  'ui/menus.ts': [
+    'html', // render(): Aufrufer liefern fertiges, escaptes HTML
+    'msg', // Tastenbelegung: schon mit esc gebaut
+    'r.key', 'r.code', // feste Schlüssel der Einstellungen bzw. KeyboardEvent.code-Werte aus der Belegungstabelle
+    'loss', 'bail', // Zahlen
+  ],
+  'ui/phone.ts': ['clock()'], // Uhrzeit hh:mm
+  'ui/shopMenu.ts': ['label', 'right', 'maxKey'], // item(): Aufrufer escapen Bezeichnungen, Preise sind Zahlen
+  'ui/weaponMenu.ts': ['id', 'has ? ammo : \'nicht im Besitz\''], // WeaponId und Munitionszahlen
+};
+
+const SRC = join(__dirname, '..');
+
+function walk(dir: string): string[] {
+  return readdirSync(dir, { withFileTypes: true }).flatMap((e) =>
+    e.isDirectory() ? walk(join(dir, e.name)) : e.name.endsWith('.ts') && !e.name.endsWith('.test.ts') ? [join(dir, e.name)] : []);
+}
+
+/** Inhalte aller `${…}` einer Zeile (verschachtelte Klammern berücksichtigt). */
+function interpolations(line: string): string[] {
+  const out: string[] = [];
+  for (let i = line.indexOf('${'); i >= 0; i = line.indexOf('${', i + 2)) {
+    let depth = 1, j = i + 2;
+    while (j < line.length && depth > 0) { if (line[j] === '{') depth++; else if (line[j] === '}') depth--; j++; }
+    out.push(line.slice(i + 2, j - 1).trim());
+  }
+  return out;
+}
+
+// Feste Texte oder Vorlagen; deren innere `${…}` prüft interpolations() ohnehin einzeln.
+const literal = String.raw`(?:'[^']*'|"[^"]*"|\`[^\`]*\`)`;
+const SAFE = [
+  /^esc\(/, // escapt
+  /esc\(/, // Baustein, der selbst escapt (map über Zeilen)
+  new RegExp(String.raw`^[\w.!=&|() ]+ \? ${literal} : ${literal}$`), // Ternär aus Texten
+  /^(i|n|[\w.]+ \+ 1|[\w.]+\.length)$/, // Zähler und Längen
+];
+
+function findUnreviewed() {
+  const found: Record<string, string[]> = {};
+  const used = new Set<string>();
+  for (const file of walk(SRC)) {
+    const src = readFileSync(file, 'utf8');
+    if (!/innerHTML|Html\(/.test(src)) continue;
+    const rel = relative(SRC, file).replace(/\\/g, '/');
+    for (const line of src.split('\n')) {
+      if (!/<[a-z]/.test(line)) continue;
+      for (const e of interpolations(line)) {
+        if (SAFE.some((re) => re.test(e))) continue;
+        if ((REVIEWED[rel] ?? []).includes(e)) { used.add(rel + ' ' + e); continue; }
+        (found[rel] ??= []).push(e);
+      }
+    }
+  }
+  const stale = Object.entries(REVIEWED).flatMap(([f, list]) => list.filter((e) => !used.has(f + ' ' + e)).map((e) => f + ' ' + e));
+  return { found, stale };
+}
+
+describe('Escaping in HTML-Bausteinen', () => {
+  it('keine ungeprüfte Einsetzung ohne esc()', () => {
+    const { found, stale } = findUnreviewed();
+    expect(found).toEqual({});
+    expect(stale).toEqual([]); // Eintrag in REVIEWED kommt nicht mehr vor: entfernen
+  });
+
+  it('Wächter erkennt eine neue, nicht escapte Einsetzung', () => {
+    expect(interpolations('el.innerHTML = `<b>${name}</b><i>${esc(x)}</i>`')).toEqual(['name', 'esc(x)']);
+    const e = 'name';
+    expect(SAFE.some((re) => re.test(e))).toBe(false);
+  });
+});
