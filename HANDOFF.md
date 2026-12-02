@@ -1,29 +1,30 @@
 # HANDOFF
 
 ## Ziel
-Mein GTA: Three.js/TypeScript/Vite-Browserspiel (`npm run dev`, Port 5173). Stand 2026-12-02: 584 Einheitstests (`npm test`), 30 Browser-Szenarien (`npm run e2e`), Build grün.
+Mein GTA: Three.js/TypeScript/Vite-Browserspiel (`npm run dev`, Port 5173). Stand 2026-12-02: 587 Einheitstests, 30 Browser-Szenarien, Build grün. Aktuell: echtere Grafik (PR #5, Branch `feat/grafik`).
 
 ## Erledigt
-- Wunschliste `docs/GTA Spielverbesserungen.txt` (1 bis 33) und `PLAN.md` umgesetzt.
-- Leistung: Schattendurchgang und Blickfeld begrenzt (`ChunkManager.cull`, `world/chunkManager.ts`); Zentrum 238k, Stadtrand 325k, Wüste 86k Dreiecke.
-- Zeugen bei Transporter- und Stand-Überfällen (`npc/pedestrians.ts` `witnessHoldup`, `police.spots`).
-- Controller-Steuerung (`ui/gamepad.ts`, `ui/gamepadDom.ts`, `e2e/gamepad.e2e.ts`), CI auf `checkout@v7`/`setup-node@v7`.
-- PR #1 bis #4 sind in `main` (Merge `84d3a68`).
+- Autos mit Seitenlinie, Felgen, Glanzlack (`src/vehicles/carBody.ts`, `buildProfiledCar` in `vehicle.ts`).
+- Figuren als SkinnedMesh mit Skelett, Gesicht, Frisuren, Knie/Ellbogen (`src/npc/humanBody.ts`, `human.ts`); Skelett-Freigabe in `render/autoDispose.ts`.
+- Straßenmöbel-Formen, Laternen, Ampeln, Bäume (`src/world/propShapes.ts`, `Prop.shape`, `userData.slots` in `chunkManager.ts`).
+- Fassadenstil je Gebäude aus der Instanzmatrix (`patchBuildingMaterial`, `vBC`/`vBS` in `render/materials.ts`).
+- Straßencharakter: Mittelstreifen, Busspur, Pflaster, Spielstraßen, Parkbuchten (`characterStreets` in `world/city.ts`, `ChunkData.pavings`, `patchPavingMaterial`).
+- Wettlauf in `e2e/durchlauf.e2e.ts` behoben (Commit `99eae8b`). PR #1 bis #4 sind in `main`.
 
 ## Entscheidungen
-- Anderer Routenstart für Einsatzwagen verworfen (kein klarer Gewinn); Vergleiche brauchen mindestens fünf Startwerte.
-- Controller löst dieselben logischen Tasten aus wie die Tastatur; neue Tasten in `PAD_MAP` und `PAD_LEGEND` eintragen.
-- Spezifikationen im Browsertest über `__game` holen (`dynamic import` liefert eine andere Modulinstanz).
-- Änderungen per Node-Skript im Scratchpad, nicht per Shell-Heredoc.
-- Selbst gestartete Dev-Server wieder beenden (ein verwaister Server auf 5173 zeigte nur Schwarz).
+- Straßenraster bleibt (Verkehr, Fußgänger, Routen, Tests hängen daran); echte Kurven verworfen.
+- Leistungsbudget `e2e/perf.e2e.ts` auf 510k/550k Dreiecke angehoben; Stadt zuletzt 472k (knapp).
+- Pkw-Karosserien nur für `profiledCar`; Bus, LKW, Feuerwehr bleiben kastig. Limousine höchstens 14 Meshes.
+- Neue Optik nur mit eigenem Zufallsstrom; Sonderbauten (Brücken, Bahn, Fluss) aussparen.
+- Änderungen per Node-Skript im Scratchpad; selbst gestartete Dev-Server wieder beenden.
 
 ## Offene Punkte
-- Nur von Hand prüfbar: echter Controller, Ton, Fairness von Zeugenanruf (6 s) und 2 Sternen beim Transporter, Aufploppen beim schnellen Drehen, schwache Hardware.
-- Flugzeug und Hubschrauber mit Controller nicht im Browser getestet.
-- Feuerwehr: Median 16 bis 17 s, aber 8 % Läufe mit Sprung (Ziel 3 %, Versuche in `PLAN.md`).
-- Laden-Überfall im Innenraum: keine Reaktion draußen, nur stiller Alarm.
+- PR #5: CI-Ergebnis abwarten, Merge durch den Nutzer.
+- Nicht von Hand geprüft: Sterbe-/Festnahme-Cines mit neuen Figuren, schwache Hardware, echter Controller, Ton.
+- Figuren ohne Finger, einfarbige Kleidung; Busse/LKW im alten Stil.
+- Feuerwehr: 8 % Läufe mit Sprung (Ziel 3 %, `PLAN.md`); Laden-Überfall ohne Folgen draußen.
 
 ## Nächster Schritt
-1. Uncommittet auf `main`: `HANDOFF.md` und die Behebung eines Wettlaufs in `e2e/durchlauf.e2e.ts` (CI auf `b548a02` deshalb rot); auf eigenem Branch committen, CI auf `main` prüfen (`gh run list --branch main`).
-2. Spieltest; Controller-Belegung und Empfindlichkeit in `src/ui/gamepad.ts` anpassen.
-3. Danach auf eigenem Branch: Tastenbelegung in Hilfe und Startmenü (`src/ui/keyHelp.ts`, `src/ui/menus.ts`, `src/ui/keymap.ts`) oder Folgen draußen nach dem Ladenüberfall (`src/main.ts` `shopHoldup`, `src/npc/pedestrians.ts`).
+1. CI von PR #5 prüfen (`gh pr checks 5`), Fehler auf `feat/grafik` beheben.
+2. Dreiecke entlasten, bevor neue Details kommen: Bäume in der Ferne vereinfachen (`src/world/chunkManager.ts`, `src/world/propShapes.ts`).
+3. Danach: Busse/LKW (`src/vehicles/vehicle.ts` `buildBus`, `buildExtras`) oder Kleidungsdetails (`src/npc/humanBody.ts`).
