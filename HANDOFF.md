@@ -1,24 +1,25 @@
 # HANDOFF
 
 ## Ziel
-Mein GTA: Three.js/TypeScript/Vite-Browserspiel (`npm run dev`, Port 5173). Stand 2026-12-02, Version 0.3.0: 645 Einheitstests, 32 Browser-Szenarien, Coverage 68,2 % Zeilen. PR #1 bis #14 in `main` (PR #14: `PLAN.md` umgesetzt, gemergt ohne CI wegen GitHub-Actions-Ausfall, lokal alles grün).
+Mein GTA: Three.js/TypeScript/Vite-Browserspiel (`npm run dev`, Port 5173). Stand 2026-12-02, Version 0.3.0, alles in `main` (PR #1 bis #14): 645 Einheitstests, 32 Browser-Szenarien, Coverage 68,2 % Zeilen.
 
 ## Erledigt
-- Grafik: Pkw-Seitenlinie, Nutzfahrzeuge (`buildCabOver`, `buildVan`, `buildBus`), Figuren mit Skelett, Kleidungsmustern und Fingern (`npc/humanBody.ts`), Baum-Fernstufe (`chunkManager.ts`), Grafikstufe niedrig/mittel/hoch.
-- Sterbe- und Festnahme-Szene (`fall`, `kneel` in `npc/human.ts`); Laden-Überfall mit Folgen draußen (`gameplay/robberyAftermath.ts`).
-- PLAN.md (2026-12-02): Spielstand-Migration (`migrate` in `gameplay/save.ts`), Notruf ohne Doppelsprung (`RELOCATE_CUTOFF`), `__game.playerHuman`, Tests für sechs ungetestete Module, Coverage-Schwelle 67 % und Flaky-Meldung in der CI, E2E nur mit `E2E_REUSE=1` gegen einen laufenden Server, CSP im Build, `updateOnFoot` zerlegt, `ui/shopMenu.ts`.
+- Grafik: Pkw-Seitenlinie, Nutzfahrzeuge, Figuren mit Skelett, Kleidung und Fingern (`npc/humanBody.ts`), Baum-Fernstufe, Grafikstufe.
+- `PLAN.md` umgesetzt (PR #14): Spielstand-Migration (`gameplay/save.ts`), Notruf ohne Doppelsprung (`RELOCATE_CUTOFF` in `traffic/dispatch.ts`), `__game.playerHuman`, `ui/shopMenu.ts`, `updateOnFoot` zerlegt, CSP im Build (`vite.config.ts`), Favicon.
+- CI: Coverage-Schwelle 67 %, Flaky-Meldung, Bundle-Budget 650 kB (`.github/workflows/ci.yml`).
+- Werkzeuge: `npm run measure:dispatch` (Feuerwehr-Messlauf), E2E gegen laufenden Server nur mit `E2E_REUSE=1`.
 
 ## Entscheidungen
 - Straßenraster bleibt; neue Optik nur mit eigenem Zufallsstrom.
 - Leistungsbudget 510k/550k Dreiecke (`e2e/perf.e2e.ts`); zuletzt Stadt 410k, Stadtrand 449k.
-- Grafikstufe spart vor allem Pixel, kaum Dreiecke (Last liegt in der Nähe).
-- PRs öffnet Claude, gemergt wird nur nach Freigabe; Änderungen per Node-Skript im Scratchpad; eigene Dev-Server beenden.
+- Grafikstufe spart Pixel, nicht CPU (bei gedrosselter CPU kein messbarer Unterschied).
+- Bundle: Budget angehoben statt Nachladen umzubauen (Analyse in `PLAN.md`, P1).
+- PRs öffnet Claude, gemergt wird nur nach Freigabe; eigene Dev-Server beenden.
 
 ## Offene Punkte
-- Bundle-Budget 650 kB (Spielcode 542 kB); Analyse je Modul in `PLAN.md` unter „Neu gefunden“ (P1).
-- PLAN M1 teilweise: schwaches Gerät per CPU-Drosselung simuliert (37 bis 56 Bilder/s, `docs/SPIELTEST.md`); echter Grafikchip, Controller und Ton von Hand prüfen.
-- Notruf: Rest-Sprünge in 3,6 % der Läufe, alle einzeln bei `FINAL_LIMIT`.
+- Handtest fehlt: Controller, Ton, schwacher Grafikchip (CPU-Drosselung simuliert: 37 bis 56 Bilder/s).
+- Notruf: 3,6 % der Anfahrten mit Einzelsprung bei `FINAL_LIMIT`.
 
 ## Nächster Schritt
-1. Handtest: Controller, Ton, schwacher Grafikchip (`docs/SPIELTEST.md`, Abschnitt „Von Hand zu prüfen“).
-2. Notruf-Restsprünge mit `npm run measure:dispatch` weiter beobachten.
+1. Handtest nach `docs/SPIELTEST.md` („Von Hand zu prüfen“), Ergebnis dort eintragen.
+2. Bei Änderungen am Notruf `npm run measure:dispatch` mit den Werten in `e2e/messung-feuerwehr.e2e.ts` vergleichen.
