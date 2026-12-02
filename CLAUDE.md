@@ -6,7 +6,7 @@ This file provides guidance to Claude Code (claude.ai/code) when working with co
 - `npm run dev` startet Vite (Standard-Port 5173), `npm run build` führt `tsc --noEmit` und danach den Vite-Build aus. Ein Typfehler bricht also den Build ab, auch in Testdateien (`tsconfig` umfasst `src`).
 - `npm run check` prüft alles (Typen für `src` und `e2e`, Tests, Build); CI ruft genau das auf.
 - `npm test` (Vitest, einmaliger Lauf), einzelne Datei: `npx vitest run src/gameplay/gameplay.test.ts`, einzelner Test: `npx vitest run -t "Teil des Testnamens"`.
-- Weitere Skripte: `npm run typecheck` (nur Typen, `src` und `e2e`), `npm run test:cov` (Coverage, Stand 2026-12-01: Zeilen 62 %), `npm run docs:keys` (Tastenliste neu in README und Hilfe schreiben), `npm run e2e` (Playwright, braucht Chrome).
+- Weitere Skripte: `npm run typecheck` (nur Typen, `src` und `e2e`), `npm run test:cov` (Coverage, Stand 2026-12-02: Zeilen 66,5 %), `npm run docs:keys` (Tastenliste neu in README und Hilfe schreiben), `npm run e2e` (Playwright, braucht Chrome).
 - Es gibt keinen ESLint; die Prüfung übernimmt `tsc` mit `noUnusedLocals`, `noUnusedParameters`, `noFallthroughCasesInSwitch` (ein ungenutzter Import bricht den Build). Node ab 22.12 (`.nvmrc`, `engines`). Tests laufen in Node ohne DOM: Logikmodule dürfen kein `document`/`window` beim Import anfassen (Three.js-Objekte ohne Renderer sind ok, siehe `vehicle.test.ts`).
 - Sprache im Projekt: Deutsch (Kommentare, UI-Texte, Commits).
 

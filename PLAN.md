@@ -1,4 +1,4 @@
-- [x] D1 |- [x] R1 |# PLAN.md – Umsetzungsplan GTA (Three.js/TypeScript/Vite)
+- [x] D2 |- [x] D1 |- [x] R1 |# PLAN.md – Umsetzungsplan GTA (Three.js/TypeScript/Vite)
 
 Erstellt am 2026-12-02 aus einer reinen Analyse (keine Code-Änderung). **PLAN.md ist ab jetzt die einzige Arbeitsgrundlage für Umsetzung und Tests.** Der vorige Plan (24 Maßnahmen, alle erledigt) liegt in der Git-Historie (`git show abd768d:PLAN.md`).
 
