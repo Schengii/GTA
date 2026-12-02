@@ -220,6 +220,39 @@ describe('Notruf: harte Obergrenze der Anfahrt', () => {
   });
 });
 
+import { RELOCATE_CUTOFF } from './dispatch';
+describe('Notruf: kein Umsetzen kurz vor der harten Obergrenze', () => {
+  it('nach RELOCATE_CUTOFF wird nicht mehr umgesetzt, bei FINAL_LIMIT genau ein Sprung', () => {
+    const { svc, vehicles } = setup();
+    svc.call('fire', PX, PZ);
+    const c = svc.calls[0], v = vehicles[0];
+    v.x = PX + 400; v.z = PZ; c.r.origin.x = v.x;
+    c.t = FINAL_LIMIT - 2; c.sinceMove = DRIVE_LIMIT + 1; c.stuck = 20; // früher: Umsetzen bei 36 s, Sprung bei 38 s
+    svc.update(0.05, PX, PZ, null);
+    expect(c.relocations).toBe(0);
+    expect(vehicles[0]).toBe(v);
+    let jumps = 0, last = { x: v.x, z: v.z };
+    for (let i = 0; i < 80 && c.phase === 'drive'; i++) {
+      svc.update(0.05, PX, PZ, null);
+      const w = c.r.v;
+      if (w !== v || Math.hypot(w.x - last.x, w.z - last.z) > 30) jumps++;
+      last = { x: w.x, z: w.z };
+    }
+    expect(jumps).toBe(1);                // nur der Sprung bei FINAL_LIMIT
+    expect(c.relocations).toBe(0);
+    expect(c.final).toBe(true);
+  });
+  it('vor RELOCATE_CUTOFF greift das Umsetzen weiter', () => {
+    const { svc, vehicles } = setup();
+    svc.call('fire', PX, PZ);
+    const c = svc.calls[0];
+    vehicles[0].x = PX + 400; c.r.origin.x = vehicles[0].x; c.t = RELOCATE_CUTOFF - 1; c.stuck = 20;
+    svc.update(0.05, PX, PZ, null);
+    expect(c.relocations).toBe(1);
+    expect(RELOCATE_CUTOFF).toBeLessThan(DRIVE_LIMIT);
+  });
+});
+
 import { NEAR_NOGAIN, NEAR_STOP_DIST } from './dispatch';
 describe('Notruf: Ankunft in der Nähe', () => {
   it('ein Wagen nahe am Spieler, der sich nicht mehr annähert (kreist), gilt nach NEAR_NOGAIN Sekunden als angekommen', () => {
