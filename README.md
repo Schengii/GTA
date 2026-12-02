@@ -45,6 +45,19 @@ npm run dev
 | Umschalt+N | neues Spiel | Entwicklung |
 <!-- KEYS:END -->
 
+### Controller
+Ein angeschlossener Controller (Standard-Layout, Xbox-Bezeichnungen) wird erkannt, sobald eine Taste gedrückt wird. Im Pausenmenü steht die Belegung links.
+
+| Lage | Belegung |
+| --- | --- |
+| Zu Fuß | Sticks laufen und Kamera, A rennen, X springen, Y ein-/aussteigen, B Nahkampf, RB benutzen, RT zielen und schießen, LT nachladen, LB Waffenmenü, ←/→ Waffe, ↑ Handy, ↓ Kanister, L3 ducken, R3 Bus, Ansicht Karte, Menü Pause |
+| Auto | linker Stick lenken, RT Gas, LT Bremse, A Handbremse, X/LB/RB schießen (vorn/links/rechts), B Radio, ← Taxi-Dienst, → benutzen |
+| Flugzeug, Hubschrauber | linker Stick wie WASD, rechter Stick Nase, RT/A steigen, LT sinken |
+| Läden und Handy | ↑/↓ Nummer wählen, A bestätigen, B zurück |
+| Menüs | ↑/↓ Knopf wählen, A bestätigen, B zurück |
+
+Ton startet erst nach einem Mausklick oder Tastendruck (Vorgabe der Browser).
+
 Buchstabentasten lassen sich im Pausenmenü unter Einstellungen > Tastenbelegung ändern (gespeichert im Browser). Hinweise im Spiel (z. B. „E: Läden“) zeigen die belegte Taste, die Hilfe die Standardtasten.
 
 ## Entwicklung

@@ -1,7 +1,7 @@
 # HANDOFF
 
 ## Ziel
-Mein GTA: Three.js/TypeScript/Vite-Browserspiel (`npm run dev`, Port 5173). Stand 2026-12-02: 572 Einheitstests (`npm test`), 29 Browser-Szenarien (`npm run e2e`), Typcheck sauber. Wunschliste `docs/GTA Spielverbesserungen.txt` (Punkte 1 bis 33) ist umgesetzt.
+Mein GTA: Three.js/TypeScript/Vite-Browserspiel (`npm run dev`, Port 5173). Stand 2026-12-02: 584 Einheitstests (`npm test`), 30 Browser-Szenarien (`npm run e2e`), Typcheck sauber. Wunschliste `docs/GTA Spielverbesserungen.txt` (Punkte 1 bis 33) ist umgesetzt.
 
 ## Erledigt
 - Überfälle als Abläufe (`gameplay/holdup.ts`): Laden (Hände hoch, Kasse leeren, stiller Alarm), Marktstand, Geld-/Schmucktransporter (Besatzung steigt aus, Heck aufbrechen, 7 Beutesäcke, Wachmann schießt sichtbar).
@@ -26,4 +26,4 @@ Mein GTA: Three.js/TypeScript/Vite-Browserspiel (`npm run dev`, Port 5173). Stan
 - Zeugen und Beamte reagieren auf Transporter- und Stand-Überfälle (Stand 2026-12-02), beim Laden-Überfall im Innenraum nur der stille Alarm; Tür der Polizeiwache nur flüchtig von außen gesehen.
 
 ## Nächster Schritt
-Stand vom 2026-12-02 ist über PR #3 in `main`; neue Arbeit auf einem eigenen Branch. Spieltest durch dich (Zeugenanruf, 2 Sterne beim Transporter, Aufploppen beim schnellen Drehen, Ton), danach Kandidaten: Gamepad, Tastenbelegung in Hilfe und Startmenü, Folgen draußen nach dem Ladenüberfall.
+Stand vom 2026-12-02 ist über PR #3 in `main` (dazu die Update-PRs #1 und #2). Controller-Steuerung ist ebenfalls in `main`, aber mit keinem echten Controller geprüft; neue Arbeit auf einem eigenen Branch. Spieltest durch dich (Zeugenanruf, 2 Sterne beim Transporter, Aufploppen beim schnellen Drehen, Ton), danach Kandidaten: Tastenbelegung in Hilfe und Startmenü, Folgen draußen nach dem Ladenüberfall.
