@@ -1,15 +1,6 @@
 import * as THREE from 'three';
 import { ownGeometry } from '../render/autoDispose';
-
-const boxGeo = new THREE.BoxGeometry(1, 1, 1);
-const matCache = new Map<number, THREE.MeshLambertMaterial>();
-const mat = (c: number) => {
-  let m = matCache.get(c);
-  if (!m) { m = new THREE.MeshLambertMaterial({ color: c }); matCache.set(c, m); }
-  return m;
-};
-
-const farMat = new THREE.MeshLambertMaterial({ vertexColors: true });
+import { BODY, bodyMat, buildBodyGeometry, type BodyLook } from './humanBody';
 
 export interface Human {
   /** Äußere Gruppe: Position und Blickrichtung (rotation.y). */
@@ -70,184 +61,87 @@ export function randomLook(): HumanOpts {
   };
 }
 
-/**
- * Körperteil-Material mit prozeduralem Detail im Objektraum der Einheitsbox
- * (Gesicht und Haare, Schuhe, Hände): kein zusätzlicher Draw Call.
- * mode 0 = Kopf, 1 = Bein, 2 = Arm. c1 = Haar/Schuh/Haut, u = Frisur bzw. Länge (0..1 Hautanteil).
- */
-const detailCache = new Map<string, THREE.MeshLambertMaterial>();
-function detailMat(mode: 0 | 1 | 2, base: number, c1: number, u: number, c2 = 0): THREE.MeshLambertMaterial {
-  const key = `${mode}|${base}|${c1}|${u}|${c2}`;
-  let m = detailCache.get(key);
-  if (m) return m;
-  m = new THREE.MeshLambertMaterial({ color: base });
-  m.onBeforeCompile = (shader) => {
-    shader.uniforms.uC1 = { value: new THREE.Color(c1) };
-    shader.uniforms.uC2 = { value: new THREE.Color(c2) };
-    shader.uniforms.uU = { value: u };
-    shader.vertexShader = shader.vertexShader
-      .replace('#include <common>', `#include <common>
-varying vec3 vLP;
-varying vec3 vLN;`)
-      .replace('#include <begin_vertex>', `#include <begin_vertex>
-vLP = position;
-vLN = normal;`);
-    shader.fragmentShader = shader.fragmentShader
-      .replace('#include <common>', `#include <common>
-varying vec3 vLP;
-varying vec3 vLN;
-uniform vec3 uC1;
-uniform vec3 uC2;
-uniform float uU;`)
-      .replace('#include <color_fragment>', `#include <color_fragment>
-        {
-          vec3 p = vLP; vec3 n = vLN;
-          ${mode === 0 ? HEAD_GLSL : mode === 1 ? LEG_GLSL : ARM_GLSL}
-        }`);
-  };
-  m.customProgramCacheKey = () => `human-detail-${mode}`;
-  detailCache.set(key, m);
-  return m;
-}
-
-const HEAD_GLSL = /* glsl */ `
-  // Haare: uU = 1 kurz, 2 lang, 3 Mütze (uU = 0 kahl)
-  float front = step(0.5, n.z);
-  bool hair = false;
-  if (uU > 0.5) {
-    float limit = uU > 1.5 && uU < 2.5 ? -0.5 : 0.1;
-    if (n.y > 0.5) hair = true;
-    else if (front > 0.5) hair = p.y > (uU > 2.5 ? 0.18 : 0.3);
-    else hair = p.y > limit;
-    if (uU > 1.5 && uU < 2.5 && n.y < 0.5 && abs(n.x) > 0.5) hair = p.y > -0.3 && p.z < 0.2;
-  }
-  if (hair) diffuseColor.rgb = uC1;
-  else if (front > 0.5) {
-    float ex = abs(abs(p.x) - 0.2);
-    if (ex < 0.07 && abs(p.y - 0.08) < 0.07) diffuseColor.rgb = vec3(0.08, 0.07, 0.07);
-    else if (ex < 0.09 && abs(p.y - 0.2) < 0.025) diffuseColor.rgb *= 0.45;
-    else if (abs(p.x) < 0.12 && abs(p.y + 0.27) < 0.03) diffuseColor.rgb = diffuseColor.rgb * 0.55 + vec3(0.18, 0.02, 0.02);
-    else if (abs(p.x) < 0.04 && p.y < 0.0 && p.y > -0.12) diffuseColor.rgb *= 0.82;
-  }
-  if (uU > 2.5 && front > 0.5 && p.y > 0.18 && p.y < 0.3) diffuseColor.rgb *= 0.8; // Schirm
-`;
-const LEG_GLSL = /* glsl */ `
-  if (p.y < -0.34) diffuseColor.rgb = uC1;
-  else if (p.y < uU - 0.5) diffuseColor.rgb = uC2;
-`;
-const ARM_GLSL = /* glsl */ `
-  if (p.y < -0.38 || p.y < uU - 0.5) diffuseColor.rgb = uC1;
-`;
-
 export function createHuman(opts: HumanOpts): Human {
   const group = new THREE.Group();
   const inner = new THREE.Group();
   group.add(inner);
   const s = opts.scale ?? 1;
   inner.scale.setScalar(s);
+  const B = BODY;
 
-  const part = (w: number, h: number, d: number, color: number, x: number, y: number, z: number, parent: THREE.Object3D) => {
-    const m = new THREE.Mesh(boxGeo, mat(color));
-    m.scale.set(w, h, d);
-    m.position.set(x, y, z);
-    m.castShadow = true;
-    parent.add(m);
-    return m;
+  // Gerüst: Gelenkgruppen (von animate gedreht), je mit einem Knochen für die Hautverformung
+  const bones: THREE.Bone[] = [];
+  const bone = (parent: THREE.Object3D) => { const b = new THREE.Bone(); parent.add(b); bones.push(b); return b; };
+  const joint = (parent: THREE.Object3D, x: number, y: number) => { const g = new THREE.Group(); g.position.set(x, y, 0); parent.add(g); return g; };
+  bone(inner); // Rumpf
+  const legL = joint(inner, -B.hipX, B.hipY), legR = joint(inner, B.hipX, B.hipY);
+  const armL = joint(inner, -B.shoulderX, B.shoulderY), armR = joint(inner, B.shoulderX, B.shoulderY);
+  const headJ = joint(inner, 0, B.neckY);
+  const kneeL = joint(legL, 0, -B.thigh), kneeR = joint(legR, 0, -B.thigh);
+  const elbowL = joint(armL, 0, -B.upperArm), elbowR = joint(armR, 0, -B.upperArm);
+  // Reihenfolge wie BONE: root, head, legL, kneeL, legR, kneeR, armL, elbowL, armR, elbowR
+  bone(headJ); bone(legL); bone(kneeL); bone(legR); bone(kneeR); bone(armL); bone(elbowL); bone(armR); bone(elbowR);
+
+  const look: BodyLook = {
+    shirt: opts.shirt, pants: opts.pants, skin: opts.skin, hair: opts.hair ?? 0x2a1c12, hairStyle: opts.hairStyle ?? 1,
+    shoes: opts.shoes ?? 0x1a1a1a, shortSleeves: !!opts.shortSleeves, shorts: !!opts.shorts,
   };
-
-  part(0.55, 0.65, 0.3, opts.shirt, 0, 0.95, 0, inner);
-  const head = part(0.32, 0.32, 0.32, opts.skin, 0, 1.43, 0, inner);
-  head.material = detailMat(0, opts.skin, opts.hair ?? 0x2a1c12, opts.hairStyle ?? 1);
-  head.castShadow = false;
-
-  const mkLimb = (x: number, y: number, w: number, h: number, d: number, color: number, mat?: THREE.MeshLambertMaterial) => {
-    const pivot = new THREE.Group();
-    pivot.position.set(x, y, 0);
-    const mesh = part(w, h, d, color, 0, -h / 2, 0, pivot);
-    if (mat) { mesh.material = mat; mesh.castShadow = false; }
-    inner.add(pivot);
-    return pivot;
-  };
-  const legMat = detailMat(1, opts.pants, opts.shoes ?? 0x1a1a1a, opts.shorts ? 0.5 : 0, opts.skin);
-  const armMat = detailMat(2, opts.shirt, opts.skin, opts.shortSleeves ? 0.5 : 0);
-  // Geometrie in Einheitsbox: Hautanteil (u) liegt unten, y von -0.5 bis -0.5+u
-  const legL = mkLimb(-0.14, 0.62, 0.22, 0.62, 0.25, opts.pants, legMat);
-  const legR = mkLimb(0.14, 0.62, 0.22, 0.62, 0.25, opts.pants, legMat);
-  const armL = mkLimb(-0.38, 1.25, 0.14, 0.58, 0.16, opts.shirt, armMat);
-  const armR = mkLimb(0.38, 1.25, 0.14, 0.58, 0.16, opts.shirt, armMat);
-
-  const bodyParts: THREE.Mesh[] = [];
-  inner.traverse((o) => { if ((o as THREE.Mesh).isMesh) bodyParts.push(o as THREE.Mesh); });
-  let farMesh: THREE.Mesh | null = null;
-  let isFar = false;
-  /** Ruhepose aller Körperteile in eine Geometrie mit Vertexfarben backen (Kopf: Haut, oben Haarfarbe). */
-  const buildFar = () => {
-    const colors = [opts.shirt, opts.skin, opts.pants, opts.pants, opts.shirt, opts.shirt];
-    const pos: number[] = [], nor: number[] = [], col: number[] = [], idx: number[] = [];
-    const c = new THREE.Color();
-    inner.updateMatrixWorld(true);
-    const invInner = inner.matrixWorld.clone().invert();
-    const nm = new THREE.Matrix3();
-    bodyParts.forEach((m, k) => {
-      const mat4 = invInner.clone().multiply(m.matrixWorld);
-      nm.getNormalMatrix(mat4);
-      const g = boxGeo, p = g.getAttribute('position'), n = g.getAttribute('normal'), base = pos.length / 3;
-      const v = new THREE.Vector3();
-      for (let i = 0; i < p.count; i++) {
-        v.fromBufferAttribute(p, i).applyMatrix4(mat4); pos.push(v.x, v.y, v.z);
-        v.fromBufferAttribute(n, i).applyMatrix3(nm).normalize(); nor.push(v.x, v.y, v.z);
-        const hairTop = k === 1 && (opts.hairStyle ?? 1) > 0 && p.getY(i) > 0.1;
-        c.set(hairTop ? (opts.hair ?? 0x2a1c12) : colors[k] ?? opts.shirt);
-        col.push(c.r, c.g, c.b);
-      }
-      for (let i = 0; i < g.index!.count; i++) idx.push(base + g.index!.getX(i));
-    });
-    const geo = new THREE.BufferGeometry();
-    geo.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
-    geo.setAttribute('normal', new THREE.Float32BufferAttribute(nor, 3));
-    geo.setAttribute('color', new THREE.Float32BufferAttribute(col, 3));
-    geo.setIndex(idx);
-    const mesh = ownGeometry(new THREE.Mesh(geo, farMat));
-    mesh.castShadow = true;
-    inner.add(mesh);
-    return mesh;
-  };
+  const body = ownGeometry(new THREE.SkinnedMesh(buildBodyGeometry(look), bodyMat));
+  body.castShadow = true;
+  inner.add(body);
+  group.updateMatrixWorld(true);
+  body.bind(new THREE.Skeleton(bones));
 
   const hand = new THREE.Group();
-  hand.position.set(0, -0.58, 0.02);
-  armR.add(hand);
+  hand.position.set(0, -B.foreArm - 0.04, 0.02);
+  elbowR.add(hand);
   let aim = false, crouchK = 0, wasCrouched = false, handsK = 0, waving = false, wavePhase = 0, reloadK = 0, calling = false;
-  let phase = Math.random() * Math.PI * 2;
+  let phase = Math.random() * Math.PI * 2, idle = Math.random() * 10;
+  const legLen = B.thigh + B.shin;
   return {
     group,
     animate(speed: number, dt: number) {
-      const amp = Math.min(1, speed / 3);
+      const amp = Math.min(1, speed / 3), run = THREE.MathUtils.clamp((speed - 3) / 3, 0, 1);
       phase += speed * dt * 2.4;
-      const sw = Math.sin(phase) * 0.8 * amp;
+      idle += dt;
+      const sw = Math.sin(phase) * (0.65 + 0.2 * run) * amp;
       legL.rotation.x = sw; legR.rotation.x = -sw;
-      armL.rotation.x = -sw * 0.8; armR.rotation.x = sw * 0.8;
-      if (crouchK > 0) { // Hocke: Oberschenkel nach vorn, Hüfte sinkt um die Beinverkürzung
+      // Knie beugen sich, wenn das Bein nach hinten schwingt und beim Vorziehen; Laufen stärker
+      const kb = (0.35 + 0.7 * run) * amp;
+      kneeL.rotation.x = kb * Math.max(0, Math.sin(phase + 1.2)) + 0.05;
+      kneeR.rotation.x = kb * Math.max(0, Math.sin(phase + 1.2 + Math.PI)) + 0.05;
+      // Arme schwingen gegengleich, Ellbogen leicht angewinkelt (beim Laufen stärker), im Stand leichtes Atmen
+      const breath = Math.sin(idle * 1.7) * 0.03 * (1 - amp);
+      armL.rotation.x = -sw * 0.75; armR.rotation.x = sw * 0.75;
+      elbowL.rotation.x = -0.18 + breath - 0.9 * run * amp - Math.max(0, -sw) * 0.3;
+      elbowR.rotation.x = -0.18 + breath - 0.9 * run * amp - Math.max(0, sw) * 0.3;
+      headJ.rotation.x = 0.04 * amp; headJ.rotation.y = Math.sin(idle * 0.4) * 0.12 * (1 - amp);
+      if (crouchK <= 0 && inner.rotation.x === 0) inner.position.y = Math.abs(Math.cos(phase)) * 0.025 * amp * s; // Auf und Ab beim Gehen (nicht beim Fallen)
+      if (crouchK > 0) { // Hocke: Oberschenkel nach vorn, Knie doppelt zurück (Schienbein senkrecht), Hüfte sinkt
         const th = 1.05 * crouchK;
         legL.rotation.x = legL.rotation.x * (1 - crouchK) - th; legR.rotation.x = legR.rotation.x * (1 - crouchK) - th * 0.92;
-        armL.rotation.x = armL.rotation.x * (1 - crouchK) - 0.5 * crouchK;
-        if (!aim) armR.rotation.x = armR.rotation.x * (1 - crouchK) - 0.5 * crouchK;
-        inner.position.y = -0.62 * s * (1 - Math.cos(th));
+        kneeL.rotation.x = kneeL.rotation.x * (1 - crouchK) + 2 * th; kneeR.rotation.x = kneeR.rotation.x * (1 - crouchK) + 2 * th * 0.92;
+        armL.rotation.x = armL.rotation.x * (1 - crouchK) - 0.5 * crouchK; elbowL.rotation.x -= 0.6 * crouchK;
+        if (!aim) { armR.rotation.x = armR.rotation.x * (1 - crouchK) - 0.5 * crouchK; elbowR.rotation.x -= 0.6 * crouchK; }
+        inner.position.y = -legLen * s * (1 - Math.cos(th));
         wasCrouched = true;
       } else if (wasCrouched) { inner.position.y = 0; wasCrouched = false; }
       armL.rotation.z = 0; armR.rotation.z = 0;
-      if (handsK > 0) { // Hände hoch: Arme über den Kopf, leicht nach außen
+      if (handsK > 0) { // Hände hoch: Arme über den Kopf, leicht nach außen, Ellbogen etwas gebeugt
         armL.rotation.x = armL.rotation.x * (1 - handsK) - 2.7 * handsK; armL.rotation.z = 0.28 * handsK;
         armR.rotation.x = armR.rotation.x * (1 - handsK) - 2.7 * handsK; armR.rotation.z = -0.28 * handsK;
+        elbowL.rotation.x = -0.35 * handsK; elbowR.rotation.x = -0.35 * handsK;
       }
-      if (waving) { wavePhase += dt * 9; armR.rotation.x = -2.5; armR.rotation.z = -0.3 + Math.sin(wavePhase) * 0.4; }
-      if (calling && handsK <= 0) { armR.rotation.x = -2.5; armR.rotation.z = -0.5; } // Hand ans Ohr (rechter Arm liegt bei +x: negatives z führt zum Kopf)
+      if (waving) { wavePhase += dt * 9; armR.rotation.x = -2.5; armR.rotation.z = -0.3 + Math.sin(wavePhase) * 0.4; elbowR.rotation.x = -0.4; }
+      if (calling && handsK <= 0) { armR.rotation.x = -0.55; armR.rotation.z = -0.35; elbowR.rotation.x = -2.35; } // Hand ans Ohr
       hand.rotation.x = 0;
       if (reloadK > 0) { // Waffe zur Brust, kippen, mit der linken Hand das Magazin wechseln, wieder anlegen
         const e = Math.sin(Math.min(1, reloadK) * Math.PI);
         armR.rotation.x = -0.75 - 0.35 * e; armL.rotation.x = -0.35 - 1.0 * e; armL.rotation.z = -0.25 * e;
+        elbowR.rotation.x = -0.5 * e; elbowL.rotation.x = -0.9 * e;
         hand.rotation.x = -0.9 * e;
       }
-      if (aim && handsK < 0.5 && !waving && reloadK <= 0) armR.rotation.x = -1.45;
+      if (aim && handsK < 0.5 && !waving && reloadK <= 0) { armR.rotation.x = -1.45; elbowR.rotation.x = 0; }
     },
     handsUp(k: number) { handsK = Math.max(0, Math.min(1, k)); },
     wave(on: boolean) { waving = on; },
@@ -255,13 +149,7 @@ export function createHuman(opts: HumanOpts): Human {
     reload(progress: number) { reloadK = Math.max(0, Math.min(1, progress)); },
     crouch(k: number) { crouchK = Math.max(0, Math.min(1, k)); },
     setAim(on: boolean) { aim = on; },
-    setFar(far: boolean) {
-      if (far === isFar) return;
-      isFar = far;
-      if (far && !farMesh) farMesh = buildFar();
-      for (const m of bodyParts) m.visible = !far;
-      if (farMesh) farMesh.visible = far;
-    },
+    setFar() { return; }, // ein einziges verformbares Mesh: auch in der Nähe nur ein Zeichenaufruf
     hold(obj: THREE.Object3D | null) {
       hand.clear();
       if (obj) hand.add(obj);
@@ -269,9 +157,9 @@ export function createHuman(opts: HumanOpts): Human {
     punch(t: number, variant: 0 | 1 | 2 = 0) {
       if (t <= 0 || t >= 1) return;
       const k = Math.sin(t * Math.PI); // Schlag nach vorn; animate() setzt die Glieder im nächsten Bild zurück
-      if (variant === 0) armR.rotation.x = -k * 1.5;
-      else if (variant === 1) armL.rotation.x = -k * 1.5;
-      else legR.rotation.x = -k * 1.35;
+      if (variant === 0) { armR.rotation.x = -k * 1.5; elbowR.rotation.x = -(1 - k) * 1.2; }
+      else if (variant === 1) { armL.rotation.x = -k * 1.5; elbowL.rotation.x = -(1 - k) * 1.2; }
+      else { legR.rotation.x = -k * 1.35; kneeR.rotation.x = (1 - k) * 1.2; }
     },
     fall(t: number) {
       inner.rotation.x = -t * (Math.PI / 2);

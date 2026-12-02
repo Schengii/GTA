@@ -1,29 +1,30 @@
 # HANDOFF
 
 ## Ziel
-Mein GTA: Three.js/TypeScript/Vite-Browserspiel (`npm run dev`, Port 5173). Stand 2026-12-02: 584 Einheitstests (`npm test`), 30 Browser-Szenarien (`npm run e2e`), Typcheck sauber. Wunschliste `docs/GTA Spielverbesserungen.txt` (Punkte 1 bis 33) ist umgesetzt.
+Mein GTA: Three.js/TypeScript/Vite-Browserspiel (`npm run dev`, Port 5173). Stand 2026-12-02: 587 Einheitstests, 30 Browser-Szenarien, Build grün. Aktuell: echtere Grafik (PR #5, Branch `feat/grafik`).
 
 ## Erledigt
-- Überfälle als Abläufe (`gameplay/holdup.ts`): Laden (Hände hoch, Kasse leeren, stiller Alarm), Marktstand, Geld-/Schmucktransporter (Besatzung steigt aus, Heck aufbrechen, 7 Beutesäcke, Wachmann schießt sichtbar).
-- Polizeiwache begehbar (`kind: 'police'`): Menü Verwarngeld, Sich stellen, Weste; ab 4 Sternen gesperrt; Waffe ziehen löst Alarm aus, Beamter schießt (`gameplay/lockups.ts`).
-- Marktstände mit Händlern und Kunden; Garage und eigenes Zuhause als Versteck bis 4 Sterne (`canHideIn` in `main.ts`).
-- Bautrupp (`traffic/repairCrew.ts`) richtet umgefahrene Laternen/Ampeln auf; gelbe Warnleuchten am Abschleppwagen (`addAmber`).
-- Festnahme am Steuer zieht den Fahrer heraus; Streifenwagen je Stern gesenkt (`COPS_BY_STARS` in `npc/police.ts`).
-- Einsatzfahrten (`traffic/autodrive.ts`, `rescue.ts`): Wagen drehen beim Start, fahren Zwischenpunkte durch, festgefahrene werden versetzt; Feuerwehr 13 bis 55 s statt 30 bis 97 s.
-- Neue Browsertests `e2e/ueberfaelle.e2e.ts`; Ton für Abschleppen und Löschstrahl (`audio/sfx.ts`); Scheinwerferkegel nachts am Spielerauto.
+- Autos mit Seitenlinie, Felgen, Glanzlack (`src/vehicles/carBody.ts`, `buildProfiledCar` in `vehicle.ts`).
+- Figuren als SkinnedMesh mit Skelett, Gesicht, Frisuren, Knie/Ellbogen (`src/npc/humanBody.ts`, `human.ts`); Skelett-Freigabe in `render/autoDispose.ts`.
+- Straßenmöbel-Formen, Laternen, Ampeln, Bäume (`src/world/propShapes.ts`, `Prop.shape`, `userData.slots` in `chunkManager.ts`).
+- Fassadenstil je Gebäude aus der Instanzmatrix (`patchBuildingMaterial`, `vBC`/`vBS` in `render/materials.ts`).
+- Straßencharakter: Mittelstreifen, Busspur, Pflaster, Spielstraßen, Parkbuchten (`characterStreets` in `world/city.ts`, `ChunkData.pavings`, `patchPavingMaterial`).
+- Wettlauf in `e2e/durchlauf.e2e.ts` behoben (Commit `99eae8b`). PR #1 bis #4 sind in `main`.
 
 ## Entscheidungen
-- Beute Transporter: 40 % sofort, 60 % in den Säcken; Überfall bricht über 70 m Abstand ab.
-- Wachmann im Geldtransporter schießt (55 % Treffer, 12 Schaden), Schmucktransporter ohne Wachmann.
-- Polizeiwache bei 1 bis 3 Sternen offen (zum Stellen), bei 4 und mehr gesperrt.
-- `dynamic import` einer Spezifikation im Browsertest liefert eine andere Modulinstanz: Specs über `__game` (`BANKVAN_SPEC`, `JEWELVAN_SPEC`) nutzen.
-- Änderungen per Node-Skript in der Scratchpad-Datei, nicht per Shell-Heredoc mit Backticks.
+- Straßenraster bleibt (Verkehr, Fußgänger, Routen, Tests hängen daran); echte Kurven verworfen.
+- Leistungsbudget `e2e/perf.e2e.ts` auf 510k/550k Dreiecke angehoben; Stadt zuletzt 472k (knapp).
+- Pkw-Karosserien nur für `profiledCar`; Bus, LKW, Feuerwehr bleiben kastig. Limousine höchstens 14 Meshes.
+- Neue Optik nur mit eigenem Zufallsstrom; Sonderbauten (Brücken, Bahn, Fluss) aussparen.
+- Änderungen per Node-Skript im Scratchpad; selbst gestartete Dev-Server wieder beenden.
 
 ## Offene Punkte
-- Ton nur von Hand prüfbar (Sirenen, Türen, Winde, Löschstrahl, Hammerschläge).
-- Leistung auf schwacher Hardware ungetestet (Stand 2026-12-02: Zentrum 238k, Stadtrand 325k, Wüste 86k Dreiecke).
-- Feuerwehr: Median 16 bis 17 s, höchstens 42 s, aber in 8 % der Läufe Sprung (Ziel 3 % nicht erreicht, Versuche in `PLAN.md`, „N5 Nacharbeit“).
-- Zeugen und Beamte reagieren auf Transporter- und Stand-Überfälle (Stand 2026-12-02), beim Laden-Überfall im Innenraum nur der stille Alarm; Tür der Polizeiwache nur flüchtig von außen gesehen.
+- PR #5: CI-Ergebnis abwarten, Merge durch den Nutzer.
+- Nicht von Hand geprüft: Sterbe-/Festnahme-Cines mit neuen Figuren, schwache Hardware, echter Controller, Ton.
+- Figuren ohne Finger, einfarbige Kleidung; Busse/LKW im alten Stil.
+- Feuerwehr: 8 % Läufe mit Sprung (Ziel 3 %, `PLAN.md`); Laden-Überfall ohne Folgen draußen.
 
 ## Nächster Schritt
-Stand vom 2026-12-02 ist über PR #3 in `main` (dazu die Update-PRs #1 und #2). Controller-Steuerung ist ebenfalls in `main`, aber mit keinem echten Controller geprüft; neue Arbeit auf einem eigenen Branch. Spieltest durch dich (Zeugenanruf, 2 Sterne beim Transporter, Aufploppen beim schnellen Drehen, Ton), danach Kandidaten: Tastenbelegung in Hilfe und Startmenü, Folgen draußen nach dem Ladenüberfall.
+1. CI von PR #5 prüfen (`gh pr checks 5`), Fehler auf `feat/grafik` beheben.
+2. Dreiecke entlasten, bevor neue Details kommen: Bäume in der Ferne vereinfachen (`src/world/chunkManager.ts`, `src/world/propShapes.ts`).
+3. Danach: Busse/LKW (`src/vehicles/vehicle.ts` `buildBus`, `buildExtras`) oder Kleidungsdetails (`src/npc/humanBody.ts`).
