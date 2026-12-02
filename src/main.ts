@@ -46,8 +46,8 @@ import { Input, type InputTarget } from './ui/input';
 import { createGamepad } from './ui/gamepadDom';
 import { padLocalize } from './ui/gamepad';
 import { installDebugApi } from './debugApi';
+import { homeMenuHtml, interiorHint, shopMenuHtml } from './ui/shopMenu';
 import { pullCameraOut, type ClipBox } from './render/cameraClip';
-import { esc } from './ui/html';
 import { KEYMAP_KEY, REBINDABLE, bindingRows, keyLabel, localizeKeys, parseBindings, rebind, translate, type KeyBindings } from './ui/keymap';
 import { prefersReducedMotion, shakeFactor } from './ui/motion';
 import { saveToState, snapshotToSave } from './gameplay/saveState';
@@ -64,7 +64,7 @@ import { Rain, Weather, overcast } from './render/weather';
 import { BOAT_SLOTS, FLEET, FLEET_PADS, type FleetKind, type FleetSave } from './gameplay/fleet';
 import { HOME_TITLES, homeItems, type HomeCtx, type HomePage } from './ui/homeMenu';
 import { XP, addXp, levelInfo, levelOf, levelReward, maxHealthFor, ownedCapFor, perkText, priceFactor, xpForReward } from './gameplay/level';
-import { TUNES, TUNE_KEYS, TUNE_MAX, decodeVehicle, encodeVehicle, isTuned, tuneCost } from './gameplay/tuning';
+import { decodeVehicle, encodeVehicle, isTuned } from './gameplay/tuning';
 import { createRobberyAftermath } from './gameplay/robberyAftermath';
 import { PRIVATE_KINDS, SERVICE_KINDS, SHOPS, buy, type DealerVehicle, type ShopKind, carSellValue, robberyLoot, muggingLoot } from './gameplay/shops';
 import { freeParkingSpot } from './world/parking';
@@ -1403,39 +1403,20 @@ function updatePatient() {
 function renderShopMenu(msg = '') {
   if (!shopMenu) { shopEl.style.display = 'none'; return; }
   if (shopMenu === 'home') {
-    const items = homeItemsNow();
-    shopEl.innerHTML = `<div class="sh-title">${esc(HOME_TITLES[homePage] + (interior?.prop ? ' · ' + PROPERTIES[interior.prop].name : ''))}</div>` +
-      items.map((it, i) => `<div class="sh-item"><b>${i + 1}</b> ${esc(it.label)}</div>`).join('') +
-      `<div class="sh-msg">${esc(msg || homeMsg || `Du hast $${stats.money}`)}</div><div class="sh-hint">Zifferntaste: wählen · E/Esc: ${homePage === 'main' ? 'schließen' : 'zurück'}</div>`;
-    shopEl.style.display = 'block';
-    return;
+    const title = HOME_TITLES[homePage] + (interior?.prop ? ' · ' + PROPERTIES[interior.prop].name : '');
+    shopEl.innerHTML = homeMenuHtml(title, homeItemsNow().map((it) => it.label), msg || homeMsg || `Du hast $${stats.money}`, homePage === 'main');
+  } else {
+    const cur = shopMenu === 'garage' ? owned.find((e) => e.v === lastDriven) : undefined; // Tuning-Stufen des letzten eigenen Wagens
+    const patient = shopMenu === 'hospital' && interior && medics.patientsAt(interior.cx, interior.cz).length ? { bribe: BRIBE, ammo: BRIBE_AMMO } : undefined; // nur gegen Bestechung herauszuholen
+    const info = shopMenu === 'bank' ? `Bargeld $${stats.money} · Konto $${stats.bank}` : `Du hast $${stats.money}`;
+    shopEl.innerHTML = shopMenuHtml({ kind: shopMenu, priceFactor: priceFactor(levelOf(progress.xp)), tune: cur?.v.tune, fuelDebt, patient, msg: msg || info });
   }
-  const def = SHOPS[shopMenu];
-  const pf = priceFactor(levelOf(progress.xp));
-  const cur = shopMenu === 'garage' ? owned.find((e) => e.v === lastDriven) : undefined; // Tuning-Stufen des letzten eigenen Wagens
-  const lines = def.items.map((it, i) => {
-    if (shopMenu === 'kiosk' && i === 0) return `<div class="sh-item"><b>1</b> Tankrechnung bezahlen <span>${fuelDebt > 0 ? '$' + Math.ceil(fuelDebt) : 'keine offen'}</span></div>`;
-    if (shopMenu === 'bank') return `<div class="sh-item"><b>${i + 1}</b> ${esc(it.label)}</div>`;
-    if (shopMenu !== 'garage' || i < 2) return `<div class="sh-item"><b>${i + 1}</b> ${esc(it.label)} <span>$${Math.round(it.price * pf)}</span></div>`;
-    const tk = TUNE_KEYS[i - 2], lv = cur ? cur.v.tune[tk] : 0;
-    return `<div class="sh-item"><b>${i + 1}</b> ${esc(TUNES[tk].name)} ${lv >= TUNE_MAX ? `Stufe ${lv}/${TUNE_MAX} (voll)` : `Stufe ${lv + 1}/${TUNE_MAX} · ${esc(TUNES[tk].desc)}`} <span>${lv >= TUNE_MAX ? '' : '$' + Math.round(tuneCost(tk, lv) * pf)}</span></div>`;
-  });
-  let extra = '', maxKey = def.items.length;
-  if (shopMenu === 'hospital' && interior && medics.patientsAt(interior.cx, interior.cz).length) { // Patient wartet: nur gegen Bestechung herauszuholen
-    extra = `<div class="sh-item"><b>4</b> Patient mitnehmen: Pfleger bestechen <span>$${BRIBE}</span></div><div class="sh-item"><b>5</b> Patient mitnehmen: Gegenleistung (${BRIBE_AMMO} Schuss Pistolenmunition)</div>`;
-    maxKey = 5;
-  }
-  shopEl.innerHTML = `<div class="sh-title">${esc(def.name + ' · ' + def.clerk)}</div>` +
-    lines.join('') + extra +
-    `<div class="sh-msg">${esc(msg || (shopMenu === 'bank' ? `Bargeld $${stats.money} · Konto $${stats.bank}` : `Du hast $${stats.money}`))}</div><div class="sh-hint">Taste 1-${maxKey}: wählen · E/Esc: schließen</div>`;
   shopEl.style.display = 'block';
 }
 
 /** Waffe in der Polizeiwache gezogen: der Wachtmeister hat schon Alarm gegeben (pro Besuch einmal). */
 let policeAlarmed = false;
 const ROBBERY_COOLDOWN = 480;
-
-const CLERK_HINT: Partial<Record<ShopKind, string>> = { bank: 'E: Schalter (Konto, Einzahlen, Abheben)', hospital: 'E: Ärztin (Behandlung, Patienten)', kiosk: 'E: Kasse (Tankrechnung, Snacks)', police: 'E: Wachtmeister (Verwarngeld, Sich stellen, Weste)', prison: 'E: Wärter (Anwalt, Kaution)', hotel: 'E: Rezeption (Zimmer, Suite)', realtor: 'E: Makler (Immobilien)' };
 
 /** Gefängnis und Bankalarm (gameplay/lockups.ts) */
 const lockupEnv: LockupEnv = {
@@ -1508,9 +1489,7 @@ function interiorHints() {
   }
   const armedAim = keys.has('KeyG') && interior.kind !== 'home' && (!SERVICE_KINDS.includes(interior.kind) || interior.kind === 'bank');
 
-  hintEl.textContent = nearClerk
-    ? (armedAim ? (emptyTill ? 'Die Kasse ist leer' : 'H: Kasse ausrauben') : emptyTill ? 'Der Verkäufer bedient dich nicht mehr' : interior.kind === 'home' ? 'E: Lager, Garage, Kleiderschrank, Bett' : (CLERK_HINT[interior.kind] ?? 'E: Mit Verkäufer sprechen'))
-    : nearDoor ? 'E: Laden verlassen' : '';
+  hintEl.textContent = interiorHint({ kind: interior.kind, nearClerk, nearDoor, armedAim, emptyTill });
   if (shopHoldup.active) { // Überfall läuft: Fortschritt anzeigen, Menü gesperrt
     hintEl.textContent = shopHoldup.phase === 'threat' ? 'Verkäufer: Hände hoch …' : `Kasse wird geleert … ${Math.round(shopHoldup.progress * 100)} %  (nicht wegbewegen)`;
     return;
