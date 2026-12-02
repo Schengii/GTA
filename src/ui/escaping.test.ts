@@ -1,6 +1,4 @@
 import { describe, expect, it } from 'vitest';
-import { readdirSync, readFileSync } from 'node:fs';
-import { join, relative } from 'node:path';
 
 /**
  * Wächter gegen HTML-Einschleusung: Jede Einsetzung `${…}` in einer Zeile mit HTML-Tag (in Dateien, die
@@ -22,12 +20,10 @@ const REVIEWED: Record<string, string[]> = {
   'ui/weaponMenu.ts': ['id', 'has ? ammo : \'nicht im Besitz\''], // WeaponId und Munitionszahlen
 };
 
-const SRC = join(__dirname, '..');
-
-function walk(dir: string): string[] {
-  return readdirSync(dir, { withFileTypes: true }).flatMap((e) =>
-    e.isDirectory() ? walk(join(dir, e.name)) : e.name.endsWith('.ts') && !e.name.endsWith('.test.ts') ? [join(dir, e.name)] : []);
-}
+/** Quelltext aller Module unter src (ohne Tests), Schlüssel relativ zu src. */
+const SOURCES: Record<string, string> = Object.fromEntries(
+  Object.entries(import.meta.glob<string>(['../**/*.ts', '!../**/*.test.ts'], { query: '?raw', import: 'default', eager: true }))
+    .map(([k, v]) => [k.replace(/^\.\//, 'ui/').replace(/^\.\.\//, ''), v]));
 
 /** Inhalte aller `${…}` einer Zeile (verschachtelte Klammern berücksichtigt). */
 function interpolations(line: string): string[] {
@@ -52,10 +48,8 @@ const SAFE = [
 function findUnreviewed() {
   const found: Record<string, string[]> = {};
   const used = new Set<string>();
-  for (const file of walk(SRC)) {
-    const src = readFileSync(file, 'utf8');
+  for (const [rel, src] of Object.entries(SOURCES)) {
     if (!/innerHTML|Html\(/.test(src)) continue;
-    const rel = relative(SRC, file).replace(/\\/g, '/');
     for (const line of src.split('\n')) {
       if (!/<[a-z]/.test(line)) continue;
       for (const e of interpolations(line)) {
@@ -74,6 +68,11 @@ describe('Escaping in HTML-Bausteinen', () => {
     const { found, stale } = findUnreviewed();
     expect(found).toEqual({});
     expect(stale).toEqual([]); // Eintrag in REVIEWED kommt nicht mehr vor: entfernen
+  });
+
+  it('liest die Quellen (main.ts und ui/menus.ts dabei)', () => {
+    expect(SOURCES['main.ts']).toContain('innerHTML');
+    expect(SOURCES['ui/menus.ts']).toContain('innerHTML');
   });
 
   it('Wächter erkennt eine neue, nicht escapte Einsetzung', () => {
