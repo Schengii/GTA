@@ -24,8 +24,8 @@ npm run dev
 | Q | Radio | Auto |
 | J | Taxi- oder Einsatzdienst | Auto |
 | B | mitfahren/aussteigen | Bus |
-| Y | gedrückt: Zeitraffer | Bus |
-| G | zielen/schießen (im Auto: G vorn, Z links, C rechts) | Kampf |
+| Z | gedrückt: Zeitraffer | Bus |
+| G | zielen/schießen (im Auto: G vorn, Y links, C rechts) | Kampf |
 | 1-5 | Waffe | Kampf |
 | Mausrad | Waffe wählen | Kampf |
 | X | laden | Kampf |

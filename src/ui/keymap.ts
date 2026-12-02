@@ -3,6 +3,8 @@
  * die Belegung übersetzt nur, welche echte Taste welche logische auslöst. So bleibt der Spielcode unverändert.
  * Änderbar sind die Buchstabentasten; Umschalt, Leertaste, Tab, Esc, Enter, Zahlen und F-Tasten bleiben fest.
  */
+import { qwertzLabel } from './keyHelp';
+
 export const KEYMAP_KEY = 'gta-keys-v1';
 
 export interface Rebindable { /** Logische Taste (Standardbelegung), z. B. `KeyP`. */ code: string; /** Wofür sie im Spiel steht. */ label: string }
@@ -25,8 +27,15 @@ export type KeyBindings = Record<string, string>;
 const LOGICAL = new Set(REBINDABLE.map((r) => r.code));
 const isLetterKey = (c: unknown): c is string => typeof c === 'string' && /^Key[A-Z]$/.test(c);
 
-/** Anzeige einer Taste („KeyP“ → „P“). */
-export const keyLabel = (code: string) => code.replace(/^Key/, '');
+/** Beschriftungen der echten Tastatur (`navigator.keyboard.getLayoutMap()`), sofern der Browser sie liefert. */
+let layoutLabels: ReadonlyMap<string, string> | null = null;
+export function setKeyLayout(m: ReadonlyMap<string, string> | null) { layoutLabels = m; }
+
+/** Anzeige einer physischen Taste („KeyP“ → „P“): Beschriftung der echten Tastatur, sonst deutsche Tastatur (Y und Z vertauscht). */
+export const keyLabel = (code: string) => {
+  const l = layoutLabels?.get(code);
+  return l && /^[a-zäöüß]$/i.test(l) ? l.toUpperCase() : qwertzLabel(code);
+};
 
 /** Echte Taste, die für die logische gilt. */
 export const physicalOf = (b: KeyBindings, logical: string) => b[logical] ?? logical;
@@ -69,11 +78,10 @@ export function translate(b: KeyBindings, physical: string): string | null {
 export const bindingRows = (b: KeyBindings) => REBINDABLE.map((r) => ({ code: r.code, label: r.label, key: keyLabel(physicalOf(b, r.code)), changed: r.code in b }));
 
 /**
- * Hinweistexte im Spiel nennen Tasten in der Form „E: Läden“ (ein Großbuchstabe vor einem Doppelpunkt). Ersetzt solche Kürzel durch die
- * aktuell belegte Taste; unbekannte oder nicht änderbare Buchstaben bleiben unverändert.
+ * Hinweistexte im Spiel nennen Tasten in der Form „E: Läden“ (Buchstabe des Codes vor einem Doppelpunkt). Ersetzt solche Kürzel durch die
+ * Beschriftung der aktuell belegten Taste (auch ohne eigene Belegung, wegen Y/Z auf QWERTZ); unbekannte oder nicht änderbare Buchstaben bleiben unverändert.
  */
 export function localizeKeys(text: string, b: KeyBindings): string {
-  if (Object.keys(b).length === 0) return text;
   return text.replace(/(^|[\s(·])([A-Z]):/g, (m, pre: string, letter: string) => {
     const code = `Key${letter}`;
     return LOGICAL.has(code) ? `${pre}${keyLabel(physicalOf(b, code))}:` : m;

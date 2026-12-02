@@ -54,7 +54,8 @@ import { padLocalize } from './ui/gamepad';
 import { installDebugApi } from './debugApi';
 import { homeMenuHtml, interiorHint, shopMenuHtml } from './ui/shopMenu';
 import { pullCameraOut, type ClipBox } from './render/cameraClip';
-import { KEYMAP_KEY, REBINDABLE, bindingRows, keyLabel, localizeKeys, parseBindings, rebind, translate, type KeyBindings } from './ui/keymap';
+import { KEYMAP_KEY, REBINDABLE, bindingRows, keyLabel, localizeKeys, parseBindings, rebind, setKeyLayout, translate, type KeyBindings } from './ui/keymap';
+import { KEY_HELP, helpHtml } from './ui/keyHelp';
 import { prefersReducedMotion, shakeFactor } from './ui/motion';
 import { saveToState, settlePendingDeath, snapshotToSave, type GameSnapshot, type PendingDeath } from './gameplay/saveState';
 import { OUTFITS, PROPERTIES, accrueRent, buyProperty, syncVisuals, upgradeLevel, emptyHome, propertyPos } from './gameplay/home';
@@ -535,6 +536,10 @@ function applyBindings() {
   try { localStorage.setItem(KEYMAP_KEY, JSON.stringify(bindings)); } catch { /* Speicher gesperrt */ }
 }
 applyBindings();
+// Tastenbeschriftung der echten Tastatur (Chrome, Edge); ohne sie gilt die deutsche Belegung (Y und Z vertauscht)
+(navigator as Navigator & { keyboard?: { getLayoutMap?: () => Promise<ReadonlyMap<string, string>> } }).keyboard?.getLayoutMap?.()
+  .then((m) => { setKeyLayout(m); helpEl.innerHTML = helpHtml(KEY_HELP, keyLabel); })
+  .catch(() => { /* nicht verfügbar */ });
 // Hinweistexte („E: Läden“) zeigen die belegte Taste: jede Zuweisung an #hint läuft durch localizeKeys
 {
   const proto = Object.getOwnPropertyDescriptor(Node.prototype, 'textContent')!;
@@ -741,7 +746,7 @@ function updateRidingTram(car: TramCar) {
     const key = `tram ${Math.round(nx.x)},${Math.round(nx.z)}`;
     if (key !== lastStopAnnounced) { lastStopAnnounced = key; banner('HALTESTELLE ' + name.toUpperCase()); }
   }
-  hintEl.textContent = (at ? `B: aussteigen (${name})` : `In der Straßenbahn – nächster Halt ${name} in ${Math.round(nx.dist)} m`) + ' · Y halten: Zeitraffer';
+  hintEl.textContent = (at ? `B: aussteigen (${name})` : `In der Straßenbahn – nächster Halt ${name} in ${Math.round(nx.dist)} m`) + ' · Y: Zeitraffer (halten)';
   if (pressed.has('KeyB') && at) {
     const sp = trams.stopSpot(car.tram), along = 1.2;
     const ex = sp.x + Math.sin(sp.heading) * along, ez = sp.z + Math.cos(sp.heading) * along;
@@ -760,7 +765,7 @@ function updateRiding(_dt: number, bus: Vehicle) {
     const key = `${Math.round(stop.x)},${Math.round(stop.z)}`;
     if (key !== lastStopAnnounced) { lastStopAnnounced = key; banner('HALTESTELLE ' + streetAt(stop.x, stop.z).toUpperCase()); }
   }
-  hintEl.textContent = (bus.speed < 3 ? 'B: aussteigen' : 'Im Bus – aussteigen, sobald er hält') + ' · Y halten: Zeitraffer' + stopTxt;
+  hintEl.textContent = (bus.speed < 3 ? 'B: aussteigen' : 'Im Bus – aussteigen, sobald er hält') + ' · Y: Zeitraffer (halten)' + stopTxt;
   if (pressed.has('KeyB') && bus.speed < 3) {
     const s = Math.sin(bus.heading), c = Math.cos(bus.heading);
     const ex = bus.x + c * (bus.spec.width / 2 + 1.5), ez = bus.z - s * (bus.spec.width / 2 + 1.5);

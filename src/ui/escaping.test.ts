@@ -8,7 +8,8 @@ import { describe, expect, it } from 'vitest';
  */
 const REVIEWED: Record<string, string[]> = {
   'main.ts': ["'★'.repeat(5 - wanted.stars)"], // Zahl
-  'ui/keyHelp.ts': ['x.g', 'k.keys', 'k.action', 'x.items.map((k) => k.text ?? `${k.keys} ${k.action}`).join(\', \')'], // feste Tabelle KEY_HELP
+  // feste Tabelle KEY_HELP; Tastenbeschriftungen lässt keyLabel nur als einzelnen Buchstaben durch
+  'ui/keyHelp.ts': ['x.g', 'k.keys', 'k.action', 'x.items.map((k) => fillKeys(k.text ?? `${k.keys} ${k.action}`, label)).join(\', \')'],
   'ui/menus.ts': [
     'html', // render(): Aufrufer liefern fertiges, escaptes HTML
     'msg', // Tastenbelegung: schon mit esc gebaut

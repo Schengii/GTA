@@ -5,8 +5,17 @@
  */
 export type KeyGroup = 'Gehen' | 'Auto' | 'Bus' | 'Kampf' | 'Sonst' | 'Entwicklung';
 
+/**
+ * Beschriftung einer physischen Taste (`KeyboardEvent.code`) auf der deutschen Tastatur (QWERTZ): Y und Z sind gegenüber den Codes vertauscht.
+ * Das Spiel liest physische Codes; ohne diese Umrechnung stünde in der Hilfe „Z“ für die Taste, auf der „Y“ steht.
+ */
+export const QWERTZ_LABELS: Readonly<Record<string, string>> = { KeyY: 'Z', KeyZ: 'Y' };
+export const qwertzLabel = (code: string) => QWERTZ_LABELS[code] ?? code.replace(/^Key/, '');
+/** Ersetzt Platzhalter wie `{KeyY}` durch die Beschriftung der Taste (Vorgabe: deutsche Tastatur). */
+export const fillKeys = (text: string, label: (code: string) => string = qwertzLabel) => text.replace(/\{(Key[A-Z])\}/g, (_m, c: string) => label(c));
+
 export interface KeyHelp {
-  /** Anzeige, z. B. „WASD“ oder „Umschalt+N“. */
+  /** Anzeige, z. B. „WASD“ oder „Umschalt+N“; Tasten, deren Beschriftung von der Tastatur abhängt, als Platzhalter `{KeyY}`. */
   keys: string;
   /** Wirkung, so wie sie im README steht. */
   action: string;
@@ -30,8 +39,8 @@ export const KEY_HELP: readonly KeyHelp[] = [
   { keys: 'Q', action: 'Radio', group: 'Auto', inGameHelp: true },
   { keys: 'J', action: 'Taxi- oder Einsatzdienst', group: 'Auto', inGameHelp: true },
   { keys: 'B', action: 'mitfahren/aussteigen', group: 'Bus', inGameHelp: true },
-  { keys: 'Y', action: 'gedrückt: Zeitraffer', group: 'Bus', inGameHelp: true },
-  { keys: 'G', action: 'zielen/schießen (im Auto: G vorn, Z links, C rechts)', group: 'Kampf', inGameHelp: true },
+  { keys: '{KeyY}', action: 'gedrückt: Zeitraffer', group: 'Bus', inGameHelp: true },
+  { keys: 'G', action: 'zielen/schießen (im Auto: G vorn, {KeyZ} links, C rechts)', group: 'Kampf', inGameHelp: true },
   { keys: '1-5', action: 'Waffe', group: 'Kampf', inGameHelp: true },
   { keys: 'Mausrad', action: 'Waffe wählen', group: 'Kampf', inGameHelp: false },
   { keys: 'X', action: 'laden', group: 'Kampf', inGameHelp: true },
@@ -54,16 +63,16 @@ export const KEY_HELP: readonly KeyHelp[] = [
 const GROUPS: readonly KeyGroup[] = ['Gehen', 'Auto', 'Bus', 'Kampf', 'Sonst', 'Entwicklung'];
 
 /** Inhalt von `#help`: eine Zeile je Gruppe („Gruppe: Taste Wirkung, …“), ohne Entwicklungstasten. */
-export function helpHtml(table: readonly KeyHelp[] = KEY_HELP): string {
+export function helpHtml(table: readonly KeyHelp[] = KEY_HELP, label: (code: string) => string = qwertzLabel): string {
   return GROUPS.map((g) => ({ g, items: table.filter((k) => k.group === g && k.inGameHelp) }))
     .filter((x) => x.items.length > 0)
-    .map((x) => `<b>${x.g}:</b> ${x.items.map((k) => k.text ?? `${k.keys} ${k.action}`).join(', ')}`)
+    .map((x) => `<b>${x.g}:</b> ${x.items.map((k) => fillKeys(k.text ?? `${k.keys} ${k.action}`, label)).join(', ')}`)
     .join('<br>') + '<br><i>Standardtasten; Buchstaben änderbar unter Pause › Einstellungen › Tastenbelegung</i>';
 }
 
 /** Abschnitt „Steuerung“ im README: eine Tabelle je Tastenliste, einschließlich der Entwicklungstasten. */
 export function keysMarkdown(table: readonly KeyHelp[] = KEY_HELP): string {
-  const rows = table.map((k) => `| ${k.keys} | ${k.action} | ${k.group} |`);
+  const rows = table.map((k) => fillKeys(`| ${k.keys} | ${k.action} | ${k.group} |`));
   return ['| Taste | Wirkung | Bereich |', '| --- | --- | --- |', ...rows].join('\n');
 }
 
