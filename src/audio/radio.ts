@@ -58,6 +58,9 @@ export class Radio {
   index = 0;
   private ctx: AudioContext | null = null;
   private master: GainNode | null = null;
+  private vol = 1;
+  /** Lautstärke 0..1 (Einstellungen). */
+  setVolume(v: number) { this.vol = v; if (this.master) this.master.gain.value = 0.18 * v; }
   private timer = 0;
   private nextTime = 0;
   private stepNo = 0;
@@ -86,7 +89,7 @@ export class Radio {
     if (!AC) return;
     this.ctx = new AC();
     this.master = this.ctx.createGain();
-    this.master.gain.value = 0.18;
+    this.master.gain.value = 0.18 * this.vol;
     this.master.connect(this.ctx.destination);
   }
 

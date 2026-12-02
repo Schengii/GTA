@@ -1,0 +1,40 @@
+GTA Spielverbesserungen:
+
+30.11.26:
+1. Das Zuhause soll auf generell sichtbarer zu erkennen sein, auch auf der Karte mit einem Simbol
+2. Es soll ein Waffenmenü geben in dem man alle Waffen auswählen kann, das schiesen an sich soll auch verbessert werden, da es aktuell viel zu ungenau und schwierig zu zielen und schiessen ist.
+3. Autobahn fehlt bisher vollständig.
+4. Brücken in der Stadt fehlen für Fußgänger und für Autos
+5. Polizeistation soll sichtbarer sein, eine große zentrale Hauptpolizeiwache und einige kleinere.
+6. Es Fehlen noch ein Krankenhaus, Gefängnis, Büros, Gärten, Zäune von Grundstücken, Kindergarten, Schulen, Kreisverkehr, Märkte
+7. Autos bleiben aktuell noch zu oft an Gegenständen auf den Straßen oder Gebäuden hängen
+8. Flughafen mit Flugzeugen, Hubschrauber und Landebahnen fehlen.
+9. Militärbasis fehlen.
+10. die Immobilien sollen in einem Geschäft erwerbbar sein.
+11. Es soll auch einen FLuss in der Stadt geben.
+12. Die Karte sieht noch sehr verwirrend aus. Ich möchte mehr symbole wie z.B. ein PH für Parkhaus, ein H für Hotels, ein P für Polizei, ein Kreuz für Krankenhaus usw.
+13. Es soll ein paar wenige Polizisten in der Stadt geben die auf Streife fahren. Bei kleineren Vergehen wie Diebstahl wird man nur verhaftet und kann sich gegen gefängnis oder Geld freikaufen. Bei Mord oder schwerer Körperverletzung versucht die Polizei dich zu töten.
+14. Verletzte sollen von den Rettungswins Krankenhaus gebracht werden, wo sie dann behandelt werden und man dann mit Geld oder einer Gegenleistung bestechen muss um sie mit ins Auto nehmen zu können. Der Rettungswfährt mit Blaulicht zu Verletzten und darf sich dann auch mit Blaulicht und Sirene durch den Verkehr beweg fahren.
+15. Die Passanten und Autofahrer reagieren aktuell noch unrealistisch auf Gefahrensituationen (Feuer, Schiessereien, explodierende Autos usw.).Sie soin Panik geraten und versuchen sich aus dem gefährlichen Bereich zu entfernen. Sie sollen auch auf verletzte Persreagieren und versuchen zu helfen oder auf die Polizei aufmerksam machen. Bei Verfolgungsjagden oder Blaulichtfahrten machen geben sie den Kräften vorfahrt.
+16. Banken als Gebäude, Geld automaten um geld abzuheben fehlen noch, wo man sich aber trotzdem ein kleines Startkapital geben lassen kann bei Bedarf. Es soll Banktransporter Geld geben die man überfallen kann um an Geld zu kommen. Um die Banken gibt es häufiger Polizeistreifen genau wie vor den Polizeistationen und auf den Fahrrouten von den Geldtransportern die zwischen den Banken hin und her fahren.
+17. Es fehlen noch Tankstellen für die Autos. Diese sollen ein kleinen Laden oder Kiosk haben zum bezahlen. Diese Tankstellen soll man auch überfallen können und dann geld bekommen.
+18. Bei genau den gleichen gleichmäßigen Straßen ist ein Entkommen ab 4 Sternen extrem schwer vorallem wenn die Helikopter unterwegs sind. Außerdem soll das Militär ab 4 Sternen die Polizei unterstützen und eventuell auch Panzer oder andere gepanzerte Fahrzeuge einsetzen. Auch Straßensperren sollen eingerichtet werden mit Militärfahrzeugen und Personal das noch besser bewaffnet ist.
+
+01.12.26
+19. Juweliere und Schmuck und Goldläden mit Transportern die durch die Stadt fahren.
+20. Aktuell wird der Benutzer als Spieler auch verhaftet, wenn die Polizei wegen eines Vergehens an einem Ort ist und der Spieler dann nur dazu kommt, ohne etwas selbst getan zu haben.
+21. Das Gefängnis und die Polizeistationen sollen mit Wachen besetzt sein, die dann auch versuchen dich bei einem Fluchtversuch zu töten und nicht nur wenn du draußen mit Polizisten in Berührung kommst und dich verfolgen.
+22. Alle begehbaren Räume in Gebäuden sollen begehbar sein und auch ein paar Autos mehr, und mehr Grafiken und passende Designs für die jeweiligen Gebäude.
+23. Es soll neue schöne Animationen geben, z.B. wenn der Spieler ein Gebäude betritt, oder wenn er ein Fahrzeug verkauft oder wenn jemand festgenommen wird oder wenn ein Unfall passiert ist und die Stelle von der Polizei abgesichert werden muss.
+24. Mehr möglichkeiten in der Stadt sich vor der Polizei und bei Verfolgungsjagden zu verstecken.
+25. Es sollen noch einige grafische Details wie z.B. Schilder, Briefkästen, Mülltonnen, Straßenlaternen, Parkbänke, Blumenkübel, Hydranten, Zäune von Grundstücken und vieles mehr in der Stadt verteilt werden. Und die bisherigen Gegenstände auf Straßen sollen eine hitbox besitzen wie z.B. Zäune und Ampeln. Sie sollen allerdings auch zerstörbar sein mit einer kleinen Animation wenn man z.B. gegen fährt.
+26. Die Fahrzeuge sollen sich weniger an Gebäuden oder Gegenständen auf der Straße verhängen.
+27. bei gefahrenen Autos soll es eine Animation geben, wenn der Spieler sich dann das Auto klaut und den aktuellen Fahrer aus dem Fahrzeug wirft.
+28. Man soll die Polizisten und das befaffnete Militär besser als Menschen erkennen können und man soll diese auch überfahren, überfallen, gefangennehmen und töten können.
+29. Die Feuerwehr und Polizei und Krankenwagen dürfen im Notfall mit Blaulicht fahren und sollen gut erkennbar sein. Teste die verschiedenen Situationen
+
+30. In der Stadt sind bei 2 Sternen zu viele Streifenwagen bei einer Verfolgung dabei. Es ist zu schwer zu entkommen und durch die ganzen Polizeistreifen werden die sterne schnell auf 3 oder noch mehr erhöht.
+31. Die Polizei soll ab 3 Sternen versuchen die Person aus dem Wagen zu ziehen und zu verhaften.
+32. Es soll noch bauarbeiter geben, die Baustellen auf der Straße bauen und absperren sollen und die z.B. umgefahrene Lampen oder sonstige Sachen auf den Straßen wieder errichten sollen mit Animationen.
+33. Der Abschleppdienst soll ein gelbes Warnlicht auf dem Dach haben und soll so vorallem im dunkeln besser zu sehen sein, wenn er ein Auto abschleppen möchte.
+34.

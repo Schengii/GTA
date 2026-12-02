@@ -6,9 +6,10 @@ import { copsForStars } from '../npc/police';
 describe('Fahndung', () => {
   it('Sterne wachsen mit der Hitze', () => {
     expect(starsForHeat(0)).toBe(0);
-    expect(starsForHeat(1)).toBe(1);
-    expect(starsForHeat(5)).toBe(3);
-    expect(starsForHeat(14)).toBe(5);
+    expect(starsForHeat(1)).toBe(0); // Kleinigkeiten bringen noch keinen Stern
+    expect(starsForHeat(3)).toBe(1);
+    expect(starsForHeat(15)).toBe(3);
+    expect(starsForHeat(38)).toBe(5);
   });
   it('kühlt ohne Sichtkontakt ab, nicht mit', () => {
     const w = new Wanted();
@@ -20,7 +21,32 @@ describe('Fahndung', () => {
   });
   it('Polizeistärke ist begrenzt', () => {
     expect(copsForStars(0)).toBe(0);
-    expect(copsForStars(5)).toBe(8);
+    expect(copsForStars(2)).toBe(1);
+    expect(copsForStars(5)).toBe(4);
+  });
+});
+
+describe('Spielerzustand: Haltbarkeit', () => {
+  it('nur ein Teil des Schadens kommt an, danach heilt der Spieler langsam', () => {
+    const s = new PlayerStats();
+    s.damage(100);
+    expect(s.health).toBeCloseTo(200 - 100 * PlayerStats.DAMAGE_TAKEN);
+    const low = s.health;
+    s.update(PlayerStats.REGEN_DELAY - 0.5);
+    expect(s.health).toBe(low); // noch keine Heilung
+    s.update(1.5 + 5);
+    expect(s.health).toBeGreaterThan(low + 15);
+    s.damage(10);
+    const h = s.health; s.update(3);
+    expect(s.health).toBe(h); // Treffer unterbricht die Heilung
+    s.update(500);
+    expect(s.health).toBe(s.maxHealth);
+  });
+  it('tot bleibt tot (keine Heilung)', () => {
+    const s = new PlayerStats();
+    s.damage(10000);
+    s.update(100);
+    expect(s.dead).toBe(true);
   });
 });
 
@@ -30,11 +56,24 @@ describe('Spielerzustand', () => {
     expect(s.damage(30, 1)).toBe(true);
     expect(s.damage(30, 1)).toBe(false);
     s.update(1.1);
-    s.damage(100);
+    s.damage(400);
     expect(s.dead).toBe(true);
     expect(s.penalty(0.1)).toBe(50);
+    s.money = 500;
+    expect(s.penalty(0.05, 300, 150)).toBe(17); // erste 150 $ geschützt
+    s.money = 100;
+    expect(s.penalty(0.5, 300, 150)).toBe(0);
+    s.money = 10000;
+    expect(s.penalty(0.2, 500)).toBe(500);
+    expect(s.money).toBe(9500);
     s.respawn();
-    expect(s.health).toBe(100);
+    expect(s.health).toBe(s.maxHealth);
+    expect(s.maxHealth).toBe(200);
+  });
+  it('zählt eingenommenes Geld', () => {
+    const s = new PlayerStats();
+    s.earn(50); s.earn(25); s.penalty(0.5);
+    expect(s.earned).toBe(75);
   });
 });
 
@@ -126,9 +165,15 @@ describe('Radio', () => {
 
 import { parseSave, serializeSave } from './save';
 describe('Speichern', () => {
-  const ok = { money: 1234, health: 80, timeOfDay: 0.3, missionsCompleted: 2, x: 55, z: -20, story: 2, armor: 30, rapid: true, side: 3 };
+  const ok = { money: 1234, health: 80, timeOfDay: 0.3, missionsCompleted: 2, x: 55, z: -20, story: 2, armor: 30, rapid: true, side: 3, owned: ['taxi', 'sport'] };
   it('Rundreise erhält die Daten', () => {
-    expect(parseSave(serializeSave(ok))).toEqual({ v: 1, ...ok });
+    expect(parseSave(serializeSave(ok))).toEqual({ v: 1, ...ok, earned: 0, fleet: [] });
+  });
+  it('filtert besessene Fahrzeuge: unbekannte raus, höchstens sieben (Level-Obergrenze), fehlend = leer', () => {
+    expect(parseSave(serializeSave({ ...ok, owned: ['bike', 'rakete', 'sport'] }))?.owned).toEqual(['bike', 'sport']);
+    expect(parseSave(serializeSave({ ...ok, owned: Array(9).fill('taxi') }))?.owned).toHaveLength(7);
+    const { owned: _o, ...old } = ok; void _o;
+    expect(parseSave(JSON.stringify({ v: 1, ...old }))?.owned).toEqual([]);
   });
   it('verwirft ungültige Spielstände', () => {
     expect(parseSave(null)).toBeNull();
@@ -149,7 +194,7 @@ describe('Speichern', () => {
   });
 });
 
-import { engineFreq, sirenGain } from '../audio/sfx';
+import { engineFreq, heliGain, sirenGain } from '../audio/sfx';
 describe('Sound-Hilfen', () => {
   it('Motorfrequenz steigt mit dem Tempo und bleibt begrenzt', () => {
     expect(engineFreq(0)).toBeLessThan(engineFreq(0.5));
@@ -166,15 +211,16 @@ describe('Sound-Hilfen', () => {
 
 import { officersForStars } from '../npc/police';
 describe('Polizisten zu Fuß', () => {
-  it('erst ab 2 Sternen, höchstens 4', () => {
+  it('ab 1 Stern, höchstens 3', () => {
     expect(officersForStars(0)).toBe(0);
-    expect(officersForStars(1)).toBe(0);
-    expect(officersForStars(2)).toBe(1);
-    expect(officersForStars(5)).toBe(4);
+    expect(officersForStars(1)).toBe(1);
+    expect(officersForStars(2)).toBe(2);
+    expect(officersForStars(3)).toBe(3);
+    expect(officersForStars(5)).toBe(3);
   });
 });
 
-import { pickHeading } from '../npc/police';
+import { nearCars, pickHeading } from '../npc/police';
 describe('Hindernisumgehung', () => {
   it('geradeaus, wenn frei', () => {
     expect(pickHeading(() => false, 0, 0, 1, 0)).toEqual({ angle: 1, side: 0 });
@@ -186,6 +232,19 @@ describe('Hindernisumgehung', () => {
     expect(r.angle).not.toBe(0);
     const r2 = pickHeading(wall, 0, 0, 0, r.side);
     expect(Math.sign(r2.angle)).toBe(Math.sign(r.angle));
+  });
+  it('weiter vorausschauende Prüfpunkte erkennen ein fernes Hindernis (Sperre)', () => {
+    const wall = (x: number, z: number) => Math.abs(z - 20) < 2 && Math.abs(x) < 8; // Hindernis erst 20 m voraus
+    expect(pickHeading(wall, 0, 0, 0, 0).angle).toBe(0); // kurze Prüfpunkte sehen es nicht
+    const r = pickHeading(wall, 0, 0, 0, 0, [6, 12, 20]);
+    expect(r.angle).not.toBe(0);
+    expect(Math.abs(r.angle)).toBeLessThan(Math.PI / 2);
+  });
+  it('nearCars: Abstand zu Sperrwagen, der eigene Wagen zählt nicht', () => {
+    const a = { x: 10, z: 0 }, b = { x: 0, z: 0 };
+    expect(nearCars(9, 1, [a, b], 3.4)).toBe(true);
+    expect(nearCars(30, 0, [a, b], 3.4)).toBe(false);
+    expect(nearCars(10, 0.5, [a], 3.4, a)).toBe(false);
   });
 });
 
@@ -256,7 +315,8 @@ describe('Story', () => {
       const cur = r.phase === 'play' ? ch.objectives[(r as unknown as { obj: number }).obj] : null;
       if (cur && (cur.type === 'steal' || cur.type === 'deliver')) driving = cur.tag; else if (cur && cur.type === 'destroy') { wreck.add(cur.tag); driving = null; } else driving = null;
       if (cur && cur.type === 'escape') stars = step % 3 === 0 ? 0 : stars; // nach einiger Zeit entkommen
-      const ctx = base({ px, pz, drivingTag: driving, stars, wrecked: (t) => wreck.has(t) && cur?.type === 'destroy', tagPos: (t) => spawned.get(t) ?? null, dialogueActive: dialogue > 0 });
+      const air = !!cur && (cur.type === 'fly' || cur.type === 'altitude' || (cur.type === 'goto' && !!cur.flying));
+      const ctx = base({ px, pz, drivingTag: driving, stars, wrecked: (t) => wreck.has(t) && cur?.type === 'destroy', tagPos: (t) => spawned.get(t) ?? null, dialogueActive: dialogue > 0, interiorKind: cur?.type === 'enter' ? cur.kind : null, flying: air, altitude: air ? 100 : 0 });
       exec(r.update(0.5, ctx));
       if (dialogue > 0) dialogue--;
     }
@@ -309,7 +369,7 @@ describe('Läden', () => {
     s.addArmor(50);
     s.damage(40);
     expect(s.armor).toBeCloseTo(22);
-    expect(s.health).toBeCloseTo(88);
+    expect(s.health).toBeCloseTo(200 - 12 * PlayerStats.DAMAGE_TAKEN);
     s.damage(1000);
     expect(s.armor).toBe(0);
     expect(s.dead).toBe(true);
@@ -320,7 +380,7 @@ describe('Läden', () => {
     s.health = 30;
     const m = s.money;
     expect(buy('food', 0, ctx({}, s)).ok).toBe(true);
-    expect(s.health).toBe(70);
+    expect(s.health).toBe(110);
     expect(s.money).toBe(m - SHOPS.food.items[0].price);
     s.health = 10; s.money = 5;
     expect(buy('food', 1, ctx({}, s)).ok).toBe(false);
@@ -351,10 +411,10 @@ describe('Läden', () => {
 
 import { SIDE_CHAPTERS } from './story';
 describe('Nebenmissionen und neue Kapitel', () => {
-  it('Hauptgeschichte hat sieben Kapitel und endet mit dem ENDE-Hinweis', () => {
-    expect(CHAPTERS.length).toBe(7);
-    expect(CHAPTERS[6].outro.some((l) => l.text.startsWith('ENDE'))).toBe(true);
-    expect(CHAPTERS.slice(0, 6).every((c) => !c.outro.some((l) => l.text.startsWith('ENDE')))).toBe(true);
+  it('Hauptgeschichte hat zwölf Kapitel und endet mit dem ENDE-Hinweis', () => {
+    expect(CHAPTERS.length).toBe(12);
+    expect(CHAPTERS[11].outro.some((l) => l.text.startsWith('ENDE'))).toBe(true);
+    expect(CHAPTERS.slice(0, 11).every((c) => !c.outro.some((l) => l.text.startsWith('ENDE')))).toBe(true);
   });
   it('Nebenaufträge haben eigene Tags und gültige Ziele', () => {
     const mainTags = new Set(CHAPTERS.flatMap((c) => c.objectives.flatMap((o) => ('tag' in o ? [o.tag] : []))));
@@ -381,7 +441,7 @@ describe('Nebenmissionen und neue Kapitel', () => {
       drivingTag = cur && (cur.type === 'steal' || cur.type === 'deliver') ? cur.tag : null;
       if (cur && cur.type === 'destroy') wreck.add(cur.tag);
       if (cur && cur.type === 'escape') stars = step % 3 === 0 ? 0 : 2;
-      const cmds = r.update(0.5, { px, pz, drivingTag, stars, wrecked: (t) => wreck.has(t) && cur?.type === 'destroy', tagPos: () => null, dialogueActive: dialogue > 0 });
+      const cmds = r.update(0.5, { px, pz, drivingTag, stars, interiorKind: cur && cur.type === 'enter' ? cur.kind : null, flying: cur?.type === 'fly' || cur?.type === 'altitude' || (cur?.type === 'goto' && !!cur.flying), boating: cur?.type === 'goto' && !!cur.boat, altitude: cur?.type === 'altitude' ? cur.min + 1 : 100, wrecked: (t) => wreck.has(t) && cur?.type === 'destroy', tagPos: () => null, dialogueActive: dialogue > 0 });
       for (const c of cmds) { if (c.cmd === 'say') dialogue = 2; if (c.cmd === 'money') pays.push(c.amount); }
       if (dialogue > 0) dialogue--;
     }
@@ -391,5 +451,133 @@ describe('Nebenmissionen und neue Kapitel', () => {
     expect(pays[n * 2 - 1]).toBe(Math.round(SIDE_CHAPTERS[n - 1].reward * 1.25));
     expect(r.phase).not.toBe('done');
     expect(new StoryRunner(n + 2, SIDE_CHAPTERS, true).progress).toBe(n + 2);
+  });
+});
+
+import { DEALER_STOCK, MAX_OWNED, buy as buyItem } from './shops';
+describe('Autohaus', () => {
+  const mk = (money: number, ok = true) => {
+    const s = new PlayerStats(); s.money = money;
+    const got: string[] = [];
+    return { s, got, ctx: { stats: s, repair: () => 'none' as const, recolor: () => false, deliver: (k: string) => { if (!ok) return false; got.push(k); return true; } } };
+  };
+  it('verkauft in der Reihenfolge des Sortiments und zieht den Preis ab', () => {
+    const { s, got, ctx } = mk(10000);
+    expect(buyItem('dealer', 3, ctx).ok).toBe(true);
+    expect(got).toEqual([DEALER_STOCK[3]]);
+    expect(s.money).toBe(10000 - 6500);
+  });
+  it('zu wenig Geld: kein Fahrzeug, kein Abzug', () => {
+    const { s, got, ctx } = mk(1000);
+    expect(buyItem('dealer', 0, ctx).ok).toBe(false);
+    expect(got).toEqual([]);
+    expect(s.money).toBe(1000);
+  });
+  it('voller Parkplatz: es wird nicht bezahlt', () => {
+    const { s, ctx } = mk(10000, false);
+    const r = buyItem('dealer', 0, ctx);
+    expect(r.ok).toBe(false);
+    expect(r.msg).toContain(String(MAX_OWNED));
+    expect(s.money).toBe(10000);
+  });
+});
+
+import { Loadout } from '../combat/weapons';
+describe('Waffenladen: Waffen und Munition', () => {
+  const mk = (money: number) => { const s = new PlayerStats(); s.money = money; const lo = new Loadout(); return { s, lo, ctx: { stats: s, repair: () => 'none' as const, recolor: () => false, loadout: lo } }; };
+  it('neue Waffen kosten, kommen geladen und werden gleich gewählt; doppelt kaufen geht nicht', () => {
+    const { s, lo, ctx } = mk(10000);
+    expect(buyItem('gun', 2, ctx).ok).toBe(true);
+    expect(lo.owned.has('smg')).toBe(true);
+    expect(lo.current).toBe('smg');
+    expect(lo.ammo.smg.mag).toBe(30);
+    expect(s.money).toBe(9100);
+    expect(buyItem('gun', 2, ctx).ok).toBe(false);
+    expect(s.money).toBe(9100);
+    expect(buyItem('gun', 3, ctx).ok && buyItem('gun', 4, ctx).ok).toBe(true);
+    expect(s.money).toBe(9100 - 1200 - 2500);
+  });
+  it('Granaten in Fünferpacks bis zur Obergrenze, Munitionspaket nur wenn Platz ist', () => {
+    const { s, lo, ctx } = mk(10000);
+    for (let i = 0; i < 3; i++) expect(buyItem('gun', 5, ctx).ok).toBe(true);
+    expect(lo.total('grenade')).toBe(15);
+    expect(buyItem('gun', 5, ctx).ok).toBe(false);
+    expect(s.money).toBe(10000 - 750);
+    lo.ammo.pistol = { mag: 12, reserve: 108 }; // voll
+    expect(buyItem('gun', 6, ctx).ok).toBe(false);
+    lo.ammo.pistol.reserve = 10;
+    expect(buyItem('gun', 6, ctx).ok).toBe(true);
+    expect(lo.ammo.pistol.reserve).toBe(46);
+  });
+  it('Schläger einmalig, ohne Waffenlager keine Waffenkäufe, Weste und Schnellfeuer bleiben', () => {
+    const { lo, ctx } = mk(5000);
+    expect(buyItem('gun', 7, ctx).ok).toBe(true);
+    expect(lo.bat).toBe(true);
+    expect(buyItem('gun', 7, ctx).ok).toBe(false);
+    expect(buyItem('gun', 2, { stats: ctx.stats, repair: ctx.repair, recolor: ctx.recolor }).ok).toBe(false);
+    expect(buyItem('gun', 0, ctx).ok).toBe(true);
+    expect(buyItem('gun', 1, ctx).ok).toBe(true);
+  });
+});
+
+describe('Hubschrauber-Ton', () => {
+  it('leise in der Ferne, lauter in der Nähe, ohne Hubschrauber stumm', () => {
+    expect(heliGain(Infinity)).toBe(0);
+    expect(heliGain(400)).toBe(0);
+    expect(heliGain(20)).toBeGreaterThan(heliGain(150));
+    expect(heliGain(150)).toBeGreaterThan(0);
+  });
+});
+
+describe('Fahndung: Abhängen', () => {
+  it('kühlt weit entfernt schneller ab als in Sichtweite ohne Sichtkontakt', () => {
+    const a = new Wanted(), b = new Wanted();
+    a.crime(5); b.crime(5);
+    for (let i = 0; i < 100; i++) { a.update(0.1, false, true); b.update(0.1, false, false); }
+    expect(a.heat).toBeLessThan(b.heat);
+    a.crime(3); a.update(0.1, false, true); a.update(0.1, true);
+    expect(a.unseen).toBe(0);
+  });
+});
+
+import { ARMY_HELI_CD, ARMY_HELI_DAMAGE, TANK_CD } from '../npc/police';
+import { HELI_DAMAGE } from '../npc/helicopter';
+describe('Militär-Balance (5 Sterne)', () => {
+  it('Armee-Hubschrauber feuert öfter und härter als der Polizeihubschrauber, bleibt aber unter dem doppelten Schaden', () => {
+    expect(ARMY_HELI_DAMAGE).toBeGreaterThan(1);
+    expect(ARMY_HELI_DAMAGE).toBeLessThanOrEqual(2);
+    expect(ARMY_HELI_CD[0] + ARMY_HELI_CD[1] / 2).toBeLessThan(1.8 + 1.4 / 2); // kürzere Pause als die Polizei
+    expect(HELI_DAMAGE * ARMY_HELI_DAMAGE).toBeLessThan(5);
+  });
+  it('Panzer: Feuerpause zwischen vier und siebeneinhalb Sekunden', () => {
+    expect(TANK_CD[0]).toBeGreaterThanOrEqual(4);
+    expect(TANK_CD[0] + TANK_CD[1]).toBeLessThanOrEqual(7.5);
+  });
+});
+
+import { loadSave, BACKUP_KEY } from './save';
+describe('Spielstand-Sicherung', () => {
+  it('unlesbarer Stand wird nicht verworfen, sondern kopiert', () => {
+    const store = new Map<string, string>();
+    (globalThis as any).localStorage = { getItem: (k: string) => store.get(k) ?? null, setItem: (k: string, v: string) => void store.set(k, v), removeItem: (k: string) => void store.delete(k) };
+    store.set('gta-save-v1', '{"v":1,"money":-5}');
+    expect(loadSave()).toBeNull();
+    expect(store.get(BACKUP_KEY)).toBe('{"v":1,"money":-5}');
+    delete (globalThis as any).localStorage;
+  });
+});
+
+describe('Missionsvielfalt', () => {
+  it('erzeugt alle fünf Arten, jede gültig', () => {
+    let s = 11; const r = () => ((s = (s * 16807) % 2147483647) / 2147483647);
+    const titles = new Set<string>();
+    for (let i = 0; i < 200; i++) {
+      const m = generateMission(r, 55, 55);
+      titles.add(m.title);
+      expect(m.steps.length).toBeGreaterThan(1);
+      expect(m.reward).toBeGreaterThan(100);
+      expect(m.timeLimit).toBeGreaterThan(20);
+    }
+    expect([...titles].sort()).toEqual(['Botengang zu Fuß', 'Eilfahrt', 'Kurierfahrt', 'Mehrfachlieferung', 'Straßenrennen']);
   });
 });

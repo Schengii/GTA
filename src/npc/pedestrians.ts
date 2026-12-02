@@ -1,14 +1,42 @@
+import { RAIL_Z, gapX, pedMustWaitForTrain, railState } from '../world/rail';
+import { ROAD } from '../world/dims';
 import * as THREE from 'three';
-import { CELL, groundHeight } from '../world/city';
+import { CELL, CHUNK_SIZE, groundHeight } from '../world/city';
+import { isCityChunk } from '../world/terrain';
 import type { Vehicle } from '../vehicles/vehicle';
 import { createHuman, randomLook, type Human } from './human';
+import type { ChunkManager } from '../world/chunkManager';
 import { pedMayCross } from '../traffic/signals';
-import { NEIGHBORS, isCrossing, nodeCoord } from './pedGraph';
+import { NEIGHBORS, isCrossing, nearestNode, nodeCoord } from './pedGraph';
+import { EDGE_LEN, boardS, bridgePlanFor, bridgePos, type BridgePlan } from './pedBridge';
 
 type State = 'walk' | 'down';
 
-interface Ped {
+/** So lange stehen Überfallene mit erhobenen Händen da. */
+export const ROB_FREEZE = 1.4;
+/** Überfall: Passanten bis zu diesem Abstand (m) heben die Hände, bevor sie fliehen. */
+export const HANDS_RANGE = 9;
+/** Überfall: der Zeuge, der die Polizei ruft, steht in diesem Abstand (m). Außerhalb der Fluchtwege-Schüsse, noch als Figur sichtbar. */
+export const CALLER_RANGE: readonly [number, number] = [16, 40];
+/** So lange dauert der Anruf (s): Zeit, den Zeugen zu verscheuchen. */
+export const CALL_TIME = 6;
+/** Eine Gefahr näher als so (m) bricht den Anruf ab. */
+export const CALL_SCARE = 14;
+
+const phoneGeo = new THREE.BoxGeometry(0.07, 0.16, 0.04), phoneMat = new THREE.MeshBasicMaterial({ color: 0x9fd8ff });
+export interface Ped {
   human: Human;
+  /** Lebenspunkte (Pistole 25, Kopftreffer tötet sofort, Faust 12 bis 24). */
+  hp: number;
+  /** Sekunden, die der Passant nach einem Niederschlag liegen bleibt (nur bei hp > 0). */
+  stun: number;
+  /** Überfallen: steht so lange mit erhobenen Händen da (Sekunden), bevor er flieht. */
+  freezeT?: number;
+  /** Wütend: läuft auf den Spieler zu und schlägt zu. */
+  angry: boolean;
+  atkCd: number;
+  punchT: number;
+  punchVar: 0 | 1;
   ni: number; nj: number;     // Startknoten der aktuellen Kante
   ti: number; tj: number;     // Zielknoten
   pi: number; pj: number;     // vorheriger Knoten
@@ -16,18 +44,107 @@ interface Ped {
   len: number;
   speed: number;
   panic: number;
+  /** Flieht vor einer Gefahr (Feuer, Schüsse, Explosion): läuft vom Punkt weg. */
+  flee?: { x: number; z: number };
+  /** Hilft einem Verletzten ('aid') oder ruft die Polizei ('call'): geht zum Opfer und bleibt t Sekunden. 'report': bleibt stehen und meldet einen Überfall bei (x, z). */
+  help?: { x: number; z: number; mode: 'aid' | 'call' | 'report'; t: number; done?: boolean };
+  /** Opfer: wurde von jemandem bemerkt (Hilfe, Anruf). */
+  aided?: boolean; called?: boolean;
+  /** Schwer verletzt: bleibt liegen, bis der Rettungswagen kommt. */
+  injured?: boolean;
+  /** Wurde schon überfallen (nur einmal beraubbar). */
+  robbed?: boolean;
   state: State;
   downT: number;
   x: number; z: number;
   vx: number; vz: number;
+  /** Will am Rampenende auf eine Überführung steigen (wird beim Kantenfortschritt BOARD_T ausgelöst). */
+  bridgePlan?: BridgePlan | null;
+  /** Läuft gerade auf einer Überführung: s = Abstand zur Brückenmitte. */
+  bridge?: { plan: BridgePlan; s: number };
 }
 
 const rand = (a: number, b: number) => a + Math.random() * (b - a);
+
+/** Ab diesem Abstand zeichnet ein Fußgänger nur ein verschmolzenes Mesh. */
+const FAR_DIST = 40;
 
 export class PedestrianManager {
   readonly peds: Ped[] = [];
   /** Wird aufgerufen, wenn ein Fahrzeug einen Fußgänger erfasst (Hook für Wanted-System). */
   onHit: Array<(v: Vehicle) => void> = [];
+  /** Vom Zug erfasst. */
+  onTrainHit: Array<(p: Ped) => void> = [];
+  /** Wütender Passant trifft den Spieler mit der Faust (Schaden). */
+  onAttack: Array<(dmg: number) => void> = [];
+  /** Ein Passant hat ein Opfer bemerkt und ruft die Polizei (x, z des Opfers). */
+  onWitness: Array<(x: number, z: number) => void> = [];
+  private witnessT = 0;
+  /** Ein Zeuge hat seinen Anruf beendet: Überfall bei (x, z) gemeldet. */
+  onReport: Array<(x: number, z: number) => void> = [];
+
+  /** Hilfe oder Anruf abbrechen und die Haltung dazu (Hocke, Telefon) zurücknehmen. */
+  private dropHelp(p: Ped) {
+    if (!p.help) return;
+    if (p.help.mode === 'report') { p.human.phone(false); p.human.hold(null); }
+    p.human.crouch(0);
+    p.help = undefined;
+  }
+
+  /**
+   * Zeugen eines Überfalls bei (x, z): wer dicht dran ist, hebt kurz die Hände und flieht dann; ein Passant in sicherer
+   * Entfernung bleibt stehen und ruft die Polizei (`onReport` nach CALL_TIME). Gibt den Anrufer zurück.
+   */
+  witnessHoldup(x: number, z: number): Ped | null {
+    let caller: Ped | null = null, best = Infinity;
+    for (const p of this.peds) {
+      if (p.state !== 'walk' || p.angry) continue;
+      const d = Math.hypot(p.x - x, p.z - z);
+      if (d <= HANDS_RANGE && p.freezeT === undefined) { this.alarm(p.x, p.z, 0.1, 7); p.flee = { x, z }; p.freezeT = ROB_FREEZE; }
+      else if (d >= CALLER_RANGE[0] && d <= CALLER_RANGE[1] && !p.bridge && !p.injured && d < best) { caller = p; best = d; }
+    }
+    if (!caller) return null;
+    this.dropHelp(caller);
+    caller.panic = 0; caller.flee = undefined; caller.freezeT = undefined;
+    caller.help = { x, z, mode: 'report', t: CALL_TIME };
+    caller.human.handsUp(0); caller.human.phone(true); caller.human.hold(new THREE.Mesh(phoneGeo, phoneMat));
+    return caller;
+  }
+
+  /** Gefahr (Feuer, Schüsse, Explosion): Passanten im Radius geraten in Panik und laufen vom Punkt weg. */
+  alarm(x: number, z: number, r: number, secs: number) {
+    for (const p of this.peds) {
+      if (p.state !== 'walk' || p.angry || Math.hypot(p.x - x, p.z - z) > r) continue;
+      if (p.help?.mode === 'report' && Math.hypot(p.x - x, p.z - z) > CALL_SCARE) continue; // der Zeuge telefoniert aus der Distanz weiter
+      p.panic = Math.max(p.panic, secs);
+      p.flee = { x, z };
+      this.dropHelp(p);
+      if (!p.bridge && Math.hypot(nodeCoord(p.ti) - x, nodeCoord(p.tj) - z) < Math.hypot(nodeCoord(p.ni) - x, nodeCoord(p.nj) - z)) { // läuft auf die Gefahr zu: sofort kehrtmachen
+        [p.ni, p.ti] = [p.ti, p.ni]; [p.nj, p.tj] = [p.tj, p.nj]; p.t = 1 - p.t; p.bridgePlan = null;
+      }
+    }
+  }
+
+  /** Ein Passant steht nach einer Hilfsaktion wieder auf dem Gehwegraster. */
+  private reanchor(p: Ped) {
+    const [ti, tj] = nearestNode(p.x, p.z), [di, dj] = NEIGHBORS[0];
+    p.ti = ti; p.tj = tj; p.ni = p.pi = ti - di; p.nj = p.pj = tj - dj;
+    this.pickNext(p);
+    p.t = 0;
+    this.place(p);
+  }
+
+  /** Opfer am Boden werden bemerkt: einer ruft die Polizei, einer hilft. */
+  private scanVictims() {
+    for (const v of this.peds) {
+      if (v.state !== 'down' || v.downT < 1.2 || (v.hp > 0 && !v.injured)) continue;
+      for (const p of this.peds) {
+        if (p === v || p.state !== 'walk' || p.panic > 0 || p.angry || p.help || Math.hypot(p.x - v.x, p.z - v.z) > 24) continue;
+        if (!v.called && Math.random() < 0.6) { v.called = true; p.help = { x: v.x, z: v.z, mode: 'call', t: 4 }; }
+        else if (!v.aided && v.hp > 0 && Math.random() < 0.6) { v.aided = true; p.help = { x: v.x, z: v.z, mode: 'aid', t: 9 }; }
+      }
+    }
+  }
 
   constructor(private scene: THREE.Scene, private target = 40) {}
 
@@ -35,20 +152,41 @@ export class PedestrianManager {
     return this.peds.filter((p) => p.state === 'walk');
   }
 
-  /** Schuss entlang eines Strahls (Richtung normiert). Trifft den nächsten stehenden Fußgänger. */
-  shoot(ox: number, oz: number, dx: number, dz: number, range: number): boolean {
-    let best: Ped | null = null, bestT = range;
-    for (const p of this.peds) {
-      if (p.state !== 'walk') continue;
-      const rx = p.x - ox, rz = p.z - oz;
-      const t = rx * dx + rz * dz;
-      if (t < 0 || t > bestT) continue;
-      if (Math.abs(rx * dz - rz * dx) < 0.6) { best = p; bestT = t; }
+  /** Schaden an einem Fußgänger; (dx,dz) = Stoßrichtung. 'killed', wenn er dadurch zu Boden geht. */
+  damage(p: Ped, amount: number, dx: number, dz: number, opts: { stun?: number; knock?: number; anger?: number } = {}): 'hit' | 'killed' {
+    if (p.state !== 'walk') return 'hit';
+    p.hp -= amount;
+    this.dropHelp(p);
+    if (p.hp <= 0) {
+      p.state = 'down';
+      p.downT = 0;
+      p.stun = 0;
+      p.angry = false;
+      p.vx = dx * 2.5; p.vz = dz * 2.5;
+      return 'killed';
     }
-    if (!best) return false;
-    best.state = 'down';
-    best.downT = 0;
-    best.vx = dx * 2; best.vz = dz * 2;
+    if (p.hp < 6) { // schwer verletzt: bleibt liegen und braucht den Rettungsdienst
+      p.state = 'down'; p.downT = 0; p.stun = 0; p.injured = true; p.angry = false;
+      p.vx = dx * 2; p.vz = dz * 2;
+      return 'hit';
+    }
+    if (opts.stun) { // Niederschlag: liegt kurz, steht dann wieder auf
+      p.state = 'down';
+      p.downT = 0;
+      p.stun = opts.stun;
+      p.vx = dx * (opts.knock ?? 3); p.vz = dz * (opts.knock ?? 3);
+    } else if (opts.knock) { p.x += dx * 0.25 * opts.knock; p.z += dz * 0.25 * opts.knock; }
+    // Verletzt: entweder wütend (schlägt zurück) oder flieht
+    if (!p.angry && Math.random() < (opts.anger ?? 0.15)) { p.angry = true; p.panic = 0; }
+    else if (!p.angry) p.panic = 6;
+    return 'hit';
+  }
+
+  /** Überfall: der Passant gibt sein Geld ab und flieht. false, wenn er schon beraubt wurde oder nicht läuft. */
+  rob(p: Ped): boolean {
+    if (p.state !== 'walk' || p.robbed || p.angry) return false;
+    this.dropHelp(p);
+    p.robbed = true; p.panic = 10; p.speed = Math.max(p.speed, 1.8); p.freezeT = ROB_FREEZE;
     return true;
   }
 
@@ -59,6 +197,7 @@ export class PedestrianManager {
       if (p.state !== 'walk') continue;
       const dx = p.x - x, dz = p.z - z, d = Math.hypot(dx, dz);
       if (d > r) continue;
+      this.dropHelp(p);
       p.state = 'down';
       p.downT = 0;
       p.vx = (dx / (d || 1)) * 6; p.vz = (dz / (d || 1)) * 6;
@@ -73,7 +212,12 @@ export class PedestrianManager {
       const i = p.ti + di, j = p.tj + dj;
       if (i === p.ni && j === p.nj) continue; // nicht zurücklaufen
       const crossing = di !== 0 ? isCrossing(p.ti, di as 1 | -1) : isCrossing(p.tj, dj as 1 | -1);
-      opts.push({ i, j, w: crossing ? 0.5 : 1 });
+      let w = crossing ? 0.5 : 1;
+      if (p.flee && p.panic > 0) { // Panik: vom Gefahrenpunkt weglaufen
+        const away = Math.hypot(nodeCoord(i) - p.flee.x, nodeCoord(j) - p.flee.z) - Math.hypot(nodeCoord(p.ti) - p.flee.x, nodeCoord(p.tj) - p.flee.z);
+        w *= away > 0 ? 4 : 0.1;
+      }
+      opts.push({ i, j, w });
     }
     let r = Math.random() * opts.reduce((s, o) => s + o.w, 0);
     let ch = opts[0];
@@ -83,6 +227,7 @@ export class PedestrianManager {
     p.ti = ch.i; p.tj = ch.j;
     p.t = 0;
     p.len = Math.hypot(nodeCoord(p.ti) - nodeCoord(p.ni), nodeCoord(p.tj) - nodeCoord(p.nj));
+    p.bridgePlan = Math.random() < 0.5 ? bridgePlanFor(p.ni, p.nj, p.ti, p.tj) : null;
   }
 
   private spawn(px: number, pz: number) {
@@ -96,10 +241,11 @@ export class PedestrianManager {
       const [di, dj] = NEIGHBORS[Math.floor(Math.random() * 4)];
       const human = createHuman(randomLook());
       const p: Ped = {
-        human, ni: ni - di, nj: nj - dj, ti: ni, tj: nj, pi: ni - di, pj: nj - dj,
+        human, hp: 35, stun: 0, angry: false, atkCd: 0.5, punchT: 0, punchVar: 0, ni: ni - di, nj: nj - dj, ti: ni, tj: nj, pi: ni - di, pj: nj - dj,
         t: 0, len: 1, speed: rand(1.2, 1.8), panic: 0, state: 'walk', downT: 0, x, z, vx: 0, vz: 0,
       };
       this.pickNext(p); // setzt ni,nj = Spawnknoten und wählt das Ziel
+      p.bridgePlan = null; // Aufsteigen nur nach regulärem Kantenstart (sonst Sprung)
       // Auf Überwegen immer am Rand starten, damit die Ampelregel greift
       const sdi = p.ti - p.ni, sdj = p.tj - p.nj;
       const crossing = sdi !== 0 ? isCrossing(p.ni, sdi as 1 | -1) : isCrossing(p.nj, sdj as 1 | -1);
@@ -115,27 +261,37 @@ export class PedestrianManager {
     const x0 = nodeCoord(p.ni), z0 = nodeCoord(p.nj), x1 = nodeCoord(p.ti), z1 = nodeCoord(p.tj);
     p.x = x0 + (x1 - x0) * p.t;
     p.z = z0 + (z1 - z0) * p.t;
-    p.human.group.position.set(p.x, p.state === 'walk' ? groundHeight(p.x, p.z) : p.human.group.position.y, p.z);
+    p.human.group.position.set(p.x, p.state === 'walk' ? groundHeight(p.x, p.z, p.human.group.position.y + 0.5) : p.human.group.position.y, p.z);
   }
+
+  /** Passanten aus dem Spiel nehmen (Rettungsdienst lädt ihn ein). */
+  removePed(p: Ped) { const i = this.peds.indexOf(p); if (i >= 0) this.remove(i); }
 
   private remove(i: number) {
     this.scene.remove(this.peds[i].human.group);
     this.peds.splice(i, 1);
   }
 
-  update(dt: number, px: number, pz: number, vehicles: Vehicle[], time = Infinity) {
+  update(dt: number, px: number, pz: number, vehicles: Vehicle[], time = Infinity, world: ChunkManager | null = null) {
+    this.witnessT -= dt;
+    if (this.witnessT <= 0) { this.witnessT = 2; this.scanVictims(); }
     for (let i = this.peds.length - 1; i >= 0; i--) {
       const p = this.peds[i];
-      if (Math.hypot(p.x - px, p.z - pz) > 160) { this.remove(i); continue; }
+      const pd = Math.hypot(p.x - px, p.z - pz);
+      p.human.setFar(pd > FAR_DIST);
+      if (pd > 160 || !isCityChunk(Math.floor(p.x / CHUNK_SIZE), Math.floor(p.z / CHUNK_SIZE))) { this.remove(i); continue; }
 
       if (p.state === 'down') {
         p.downT += dt;
         p.x += p.vx * dt; p.z += p.vz * dt;
         p.vx *= Math.exp(-3 * dt); p.vz *= Math.exp(-3 * dt);
         p.human.fall(Math.min(1, p.downT / 0.35));
-        p.human.group.position.set(p.x, groundHeight(p.x, p.z), p.z);
+        p.human.group.position.set(p.x, groundHeight(p.x, p.z, p.human.group.position.y + 0.5), p.z);
         p.human.animate(0, dt);
-        if (p.downT > 6) this.remove(i);
+        if (p.hp > 0) { // niedergeschlagen: steht nach der Betäubung wieder auf
+          if (p.injured) { if (p.downT > 150) this.remove(i); } // liegt, bis der Rettungswagen kommt
+          else if (p.downT > Math.max(0.5, p.stun)) { p.state = 'walk'; p.stun = 0; p.human.fall(0); }
+        } else if (p.downT > 6) this.remove(i);
         continue;
       }
 
@@ -145,13 +301,17 @@ export class PedestrianManager {
         if (sp < 3) continue;
         const dx = p.x - v.x, dz = p.z - v.z;
         const d = Math.hypot(dx, dz);
-        if (d > 12) continue;
+        if (d > 12 || Math.abs(v.group.position.y - p.human.group.position.y) > 2.2) continue; // anderes Stockwerk (Brücke/Straße darunter)
         const s = Math.sin(v.heading), c = Math.cos(v.heading);
         const lx = dx * -c + dz * s, lz = dx * s + dz * c;
         if (Math.abs(lx) < v.spec.width / 2 + 0.3 && Math.abs(lz) < v.spec.length / 2 + 0.3) {
+          this.dropHelp(p);
           p.state = 'down';
           p.downT = 0;
           p.vx = v.vx * 0.8; p.vz = v.vz * 0.8;
+          p.hp -= sp * 3.5; // Aufprall: schnell = tot, mittel = schwer verletzt
+          if (p.hp > 0 && p.hp < 18) p.injured = true;
+          if (p.hp <= 0) { p.hp = 0; p.stun = 0; }
           this.onHit.forEach((f) => f(v));
           break;
         }
@@ -159,8 +319,87 @@ export class PedestrianManager {
       }
       if (p.state === 'down') continue;
 
+      if (p.help) { // geht zum Opfer, kniet dort (Hilfe) oder telefoniert (Anruf)
+        const h = p.help, dx = h.x - p.x, dz = h.z - p.z, d = Math.hypot(dx, dz);
+        if (p.panic > 0) this.dropHelp(p);
+        else if (h.mode === 'report') { // steht, schaut zum Überfall und telefoniert
+          p.human.group.rotation.y = Math.atan2(dx, dz);
+          p.human.animate(0, dt);
+          h.t -= dt;
+          if (h.t <= 0) { this.dropHelp(p); p.panic = 5; p.flee = { x: h.x, z: h.z }; this.reanchor(p); this.onReport.forEach((f) => f(h.x, h.z)); }
+          continue;
+        } else if (d > 1.7) {
+          p.x += (dx / d) * 2.4 * dt; p.z += (dz / d) * 2.4 * dt;
+          p.human.group.rotation.y = Math.atan2(dx, dz);
+          p.human.group.position.set(p.x, groundHeight(p.x, p.z, p.human.group.position.y + 0.5), p.z);
+          p.human.animate(2.4, dt);
+          continue;
+        } else {
+          p.human.group.rotation.y = Math.atan2(dx, dz);
+          p.human.crouch(h.mode === 'aid' ? 0.7 : 0);
+          p.human.animate(0, dt);
+          if (h.mode === 'call' && !h.done) { h.done = true; this.onWitness.forEach((f) => f(h.x, h.z)); }
+          h.t -= dt;
+          if (h.t <= 0) { p.human.crouch(0); p.help = undefined; this.reanchor(p); }
+          continue;
+        }
+      }
+
+      // Zug: wer auf dem Gleis vom fahrenden Zug erfasst wird, geht zu Boden und bleibt liegen
+      if (railState.speed > 1.5 && Math.abs(p.z - RAIL_Z) < 1.9) {
+        const hit = railState.cars.find((c) => Math.abs(p.x - c.x) < c.hl + 0.3);
+        if (hit) {
+          p.state = 'down'; p.downT = 0; p.hp = 0;
+          p.vx = railState.dir * railState.speed * 0.6; p.vz = 0;
+          this.onTrainHit.forEach((f) => f(p));
+          continue;
+        }
+      }
+
+      // Wütender Passant: läuft auf den Spieler zu und schlägt zu (gibt auf, wenn der Spieler weit weg ist)
+      if (p.angry) {
+        p.bridge = undefined; p.bridgePlan = null;
+        const dx = px - p.x, dz = pz - p.z, d = Math.hypot(dx, dz);
+        if (d > 45) { this.remove(i); continue; }
+        const sp = d > 1.2 ? 3.4 : 0;
+        if (sp > 0) { p.x += (dx / d) * sp * dt; p.z += (dz / d) * sp * dt; }
+        const g = p.human.group;
+        g.position.set(p.x, groundHeight(p.x, p.z, g.position.y + 0.5), p.z);
+        if (world) { world.resolveCollisions(g.position, 0.4); p.x = g.position.x; p.z = g.position.z; }
+        g.rotation.y = Math.atan2(dx, dz);
+        p.human.animate(sp, dt);
+        p.atkCd -= dt;
+        if (d < 1.6 && p.atkCd <= 0) { p.atkCd = 1.1; p.punchT = 1; p.punchVar = p.punchVar === 0 ? 1 : 0; this.onAttack.forEach((f) => f(7)); }
+        if (p.punchT > 0) { p.punchT = Math.max(0, p.punchT - dt * 3); p.human.punch(1 - p.punchT, p.punchVar); }
+        continue;
+      }
+
+      if (p.freezeT !== undefined) { // Überfall: Hände hoch, stehen bleiben, dann Panik
+        p.freezeT -= dt;
+        if (p.freezeT > 0) { p.human.handsUp(Math.min(1, (ROB_FREEZE - p.freezeT) / 0.25)); p.human.animate(0, dt); continue; }
+        p.freezeT = undefined; p.human.handsUp(0);
+      }
       p.panic = Math.max(0, p.panic - dt);
       const spd = p.speed * (p.panic > 0 ? 2.4 : 1);
+      // Auf der Überführung: Rampe hoch, drüber, am anderen Ende zurück ins Raster
+      if (p.bridge) {
+        const b = p.bridge;
+        b.s += b.plan.dir * spd * dt;
+        const ang = b.plan.axis === 'z' ? (b.plan.dir === 1 ? 0 : Math.PI) : (b.plan.dir === 1 ? Math.PI / 2 : -Math.PI / 2);
+        if (b.plan.dir * b.s >= b.plan.reach) {
+          const e = b.plan.exit;
+          p.ni = e.ni; p.nj = e.nj; p.ti = e.ti; p.tj = e.tj; p.pi = e.ni; p.pj = e.nj;
+          p.t = b.plan.exitT; p.len = EDGE_LEN; p.bridge = undefined; p.bridgePlan = null;
+          this.place(p);
+        } else {
+          const q = bridgePos(b.plan, b.s);
+          p.x = q.x; p.z = q.z;
+          p.human.group.position.set(q.x, q.y, q.z);
+        }
+        p.human.group.rotation.y = ang;
+        p.human.animate(spd, dt);
+        continue;
+      }
       // Vor dem Überweg warten, bis die Ampel für den Querverkehr rot ist
       if (p.t < 0.02 && p.panic <= 0 && Number.isFinite(time)) {
         const di = p.ti - p.ni, dj = p.tj - p.nj;
@@ -170,7 +409,22 @@ export class PedestrianManager {
           continue;
         }
       }
+      // Geschlossener Bahnübergang: vor dem Gleisband warten, wer schon darauf steht, geht weiter
+      if (p.panic <= 0 && railState.closed.size > 0) {
+        const off = Math.abs(p.z - RAIL_Z);
+        const k = Math.round((p.x - gapX(0)) / CELL);
+        if (off > 3.6 && off < 10 && railState.closed.has(k) && Math.abs(p.x - gapX(k)) < ROAD / 2 + 3) {
+          const dz = nodeCoord(p.tj) - nodeCoord(p.nj);
+          if ((RAIL_Z - p.z) * dz > 0) { p.human.animate(0, dt); continue; }
+        }
+      }
+      if (p.panic <= 0 && railState.cars.length > 0 && pedMustWaitForTrain(p.x, p.z, Math.sign(nodeCoord(p.tj) - nodeCoord(p.nj)))) { p.human.animate(0, dt); continue; } // Zug steht oder naht: vor dem Gleis warten
       p.t += (spd * dt) / p.len;
+      if (p.bridgePlan && p.t >= p.bridgePlan.boardT && p.t < p.bridgePlan.boardT + 0.2) { // Rampe erreicht: auf die Brücke steigen
+        p.bridge = { plan: p.bridgePlan, s: boardS(p.bridgePlan) };
+        p.bridgePlan = null;
+        continue;
+      }
       if (p.t >= 1) {
         this.pickNext(p);
         p.t = Math.max(0, p.t - 1);

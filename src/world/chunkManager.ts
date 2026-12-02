@@ -1,14 +1,30 @@
 import * as THREE from 'three';
-import { BLOCK, CHUNK_SIZE, SIDEWALK_H, generateChunk, type Box, type ChunkData } from './city';
-import { patchBuildingMaterial, patchGrassMaterial, patchSidewalkMaterial } from '../render/materials';
+import { BLOCK, CHUNK_SIZE, SIDEWALK_H, generateChunk, type Box, type ChunkData, type Collider } from './city';
+import type { StationKind } from './civic';
+import { rayAabb, rayCylinder, type Ray } from '../combat/hitbox';
+import { patchAsphaltMaterial, patchBuildingMaterial, patchGrassMaterial, patchSidewalkMaterial, patchTerrainMaterial } from '../render/materials';
+import { BRIDGE_HALF, TUNNEL_HALF, TUNNEL_X, TUNNEL_Z, bridgeNear, isCityChunk, terrainColor, terrainHeightExact, TERRAIN_N } from './terrain';
 import type { Axis, Light } from '../traffic/signals';
+import { buildLabelMeshes } from '../render/labels';
+import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 
 const unitBox = new THREE.BoxGeometry(1, 1, 1).translate(0, 0.5, 0);
-const pole = new THREE.CylinderGeometry(0.08, 0.1, 6, 6).translate(0, 3, 0);
-const trunk = new THREE.CylinderGeometry(0.2, 0.25, 2, 6).translate(0, 1, 0);
-const crown = new THREE.ConeGeometry(1.5, 4, 7).translate(0, 4, 0);
-const roundCrown = new THREE.IcosahedronGeometry(1.7, 0).translate(0, 3.4, 0);
-const mast = new THREE.CylinderGeometry(0.07, 0.09, 4.6, 6).translate(0, 2.3, 0);
+// Masten und Stämme ohne Deckel: unten stehen sie auf dem Boden, oben sitzt Lampe, Ampelgehäuse oder Krone davor (halbiert die Dreiecke)
+const pole = new THREE.CylinderGeometry(0.08, 0.1, 6, 6, 1, true).translate(0, 3, 0);
+const trunk = new THREE.CylinderGeometry(0.2, 0.25, 2, 6, 1, true).translate(0, 1, 0);
+// Nadelbaum: drei gestapelte Kegel; Laubbaum: ein großer und drei kleinere Klumpen
+const crown = mergeGeometries([
+  new THREE.ConeGeometry(1.6, 2.6, 7).translate(0, 2.8, 0).toNonIndexed(),
+  new THREE.ConeGeometry(1.25, 2.4, 7).translate(0, 4.1, 0).toNonIndexed(),
+  new THREE.ConeGeometry(0.8, 2.0, 7).translate(0, 5.3, 0).toNonIndexed(),
+])!;
+const roundCrown = mergeGeometries([
+  new THREE.IcosahedronGeometry(1.7, 0).translate(0, 3.4, 0),
+  new THREE.IcosahedronGeometry(1.1, 0).translate(1.0, 3.0, 0.4),
+  new THREE.IcosahedronGeometry(1.0, 0).translate(-0.9, 3.8, -0.5),
+  new THREE.IcosahedronGeometry(0.9, 0).translate(0.2, 4.5, 0.2),
+])!;
+const mast = new THREE.CylinderGeometry(0.07, 0.09, 4.6, 6, 1, true).translate(0, 2.3, 0);
 const antennaGeo = new THREE.CylinderGeometry(0.06, 0.1, 1, 5).translate(0, 0.5, 0);
 // Dreiecksprisma für Satteldächer: Breite 1 (x), Höhe 1 (y), Länge 1 (z)
 const gableGeo = (() => {
@@ -21,6 +37,8 @@ const gableGeo = (() => {
 
 const buildingMat = patchBuildingMaterial(new THREE.MeshLambertMaterial());
 const sidewalkMat = patchSidewalkMaterial(new THREE.MeshLambertMaterial({ color: 0xa4a49f }));
+const asphaltMat = patchAsphaltMaterial(new THREE.MeshLambertMaterial({ color: 0x3a3d42 }));
+const terrainMat = patchTerrainMaterial(new THREE.MeshLambertMaterial({ vertexColors: true }));
 const parkMat = patchGrassMaterial(new THREE.MeshLambertMaterial({ color: 0x5b8f4e }));
 const roofMat = new THREE.MeshLambertMaterial({ color: 0x6f747a });
 const dashMat = new THREE.MeshBasicMaterial({ color: 0xe8e2b0 });
@@ -30,46 +48,141 @@ const lampMat = new THREE.MeshBasicMaterial({ color: 0xfff1b0 });
 const trunkMat = new THREE.MeshLambertMaterial({ color: 0x6b4a2f });
 const crownMat = new THREE.MeshLambertMaterial({ color: 0x2f6b3a });
 const roundCrownMat = new THREE.MeshLambertMaterial({ color: 0x4a8f3c });
+const propMat = new THREE.MeshLambertMaterial();
+/** Straßenmöbel und Felsen wirkten bei Tageslicht zu dunkel (Lambert ohne Fassaden-Shader): Instanzfarbe aufhellen. */
+const PROP_BOOST = 1.9;
+const glowMat = new THREE.MeshBasicMaterial();
+/** Pseudozufall 0..1 aus der Position, damit Bäume je Instanz leicht unterschiedlich getönt sind. */
+const hash01 = (x: number, z: number) => { const h = Math.sin(x * 12.9898 + z * 78.233) * 43758.5453; return h - Math.floor(h); };
 const awningMat = new THREE.MeshLambertMaterial();
 const trimMat = new THREE.MeshLambertMaterial();
 const gableMat = new THREE.MeshLambertMaterial();
 const beaconMat = new THREE.MeshBasicMaterial({ color: 0xff2a1a });
 const signMat = new THREE.MeshBasicMaterial();
 const doorMatMat = new THREE.MeshBasicMaterial();
-export const SHOP_COLORS = { food: 0xf0a020, gun: 0xd03a2a, garage: 0x2f80e0 } as const;
+const doorFrameMat = new THREE.MeshLambertMaterial({ color: 0xc8cdd2 });
+const doorLeafMat = new THREE.MeshLambertMaterial({ color: 0x4f7088 });
+export const SHOP_COLORS = { hotel: 0xb57edc, jewelry: 0xc9a227, house: 0xd9b99a, office: 0x6f8fb0, school: 0xb5523a, kinder: 0xf2c14e, kiosk: 0xe07b1a, bank: 0x2e9e5b, food: 0xf0a020, gun: 0xd03a2a, garage: 0x2f80e0, dealer: 0x20b2aa, home: 0x3ddc84, market: 0x3fa34d, hospital: 0xd0202a, police: 0x2a6bff, prison: 0xe0a21f, military: 0x6b8e3a, airport: 0x2f80e0, realtor: 0xe8c64a, tower: 0x2f80e0, hangar: 0x2f80e0, barracks: 0x6b8e3a, armory: 0x6b8e3a, infirmary: 0x6b8e3a } as const;
 const housingMat = new THREE.MeshLambertMaterial({ color: 0x1c1f23 });
 const lensMat = new THREE.MeshBasicMaterial();
 
 export const LIGHT_COLORS: Record<Light, number> = { green: 0x28e060, yellow: 0xffc820, red: 0xff2a1a };
+/** Erloschene Linsen (oben rot, Mitte gelb, unten grün) und Reihenfolge der Linsen im Gehäuse. */
+const LIGHT_DARK: Record<Light, number> = { red: 0x3a1410, yellow: 0x3a3010, green: 0x103a1c };
+const LENS_ORDER: Light[] = ['red', 'yellow', 'green'];
 
 interface LoadedChunk {
   group: THREE.Group;
   boxes: Box[];
   meshes: THREE.InstancedMesh[];
+  /** Gelände- und Bodenflächen (eigene Geometrie, wird beim Entladen freigegeben). */
+  extras: THREE.Mesh[];
   lens: THREE.InstancedMesh;
   lensAxes: Axis[];
   shops: ChunkData['shops'];
+  stations: NonNullable<ChunkData['stations']>;
+  atms: NonNullable<ChunkData['atms']>;
+  pumps: NonNullable<ChunkData['pumps']>;
+  stalls: NonNullable<ChunkData['stalls']>;
+  parking: ChunkData['parking'];
+  busStops: ChunkData['busStops'];
+  towers: ChunkData['towers'];
+  colliders: Collider[];
+  /** Ursprung (Weltkoordinaten) des Chunks, wird beim Laden gesetzt. */
+  ox: number; oz: number;
+  /** Wildnis-Chunk (Nebel reicht dort weiter, wird immer gezeichnet). */
+  wild: boolean;
+  /** Hülle aller schattenwerfenden Instanzen: nur wenn sie den Schattenbereich schneidet, geht der Chunk in den Schattendurchgang. */
+  casterBox: THREE.Box3;
+  /** Hülle aller Instanzen: Chunks außerhalb des Kamerablicks (und des Schattenbereichs) werden nicht gezeichnet. */
+  viewBox: THREE.Box3;
 }
 
 function instanced(geo: THREE.BufferGeometry, mat: THREE.Material, count: number, shadow = false) {
   const m = new THREE.InstancedMesh(geo, mat, count);
   m.castShadow = shadow;
+  m.userData.casts = shadow;
+  m.receiveShadow = true;
+  return m;
+}
+
+/** Zugabe (m) um die Hülle eines Chunks beim Sichttest. */
+const VIEW_PAD = 4;
+
+/** Im Schattendurchgang nur die ersten `userData.shadowCount` Instanzen zeichnen (Three.js liest `count` erst nach `onBeforeShadow`). */
+function limitShadowInstances(m: THREE.InstancedMesh) {
+  let total = 0;
+  m.onBeforeShadow = () => { total = m.count; m.count = m.userData.shadowCount as number; };
+  m.onAfterShadow = () => { m.count = total; };
+}
+
+/** Stadt-Chunks, deren nächste Kante weiter als das vom Spieler entfernt ist, liegen im Nebel (Sichtweite ca. 340 m) und werden nicht gezeichnet. */
+const VISIBLE_REACH = 380;
+/** Kleinteile (Laternen, Schilder, Bäume, Möbel, Markierungen) nur in Chunks, deren nächste Kante näher als das liegt. */
+const DETAIL_REACH = 230;
+
+/** Geländenetz eines Wildnis-Chunks: Höhen und Normalen aus der Höhenfunktion (nahtlos zu Nachbarn), Vertexfarben nach Gebiet. */
+function buildTerrainMesh(cx: number, cz: number): THREE.Mesh {
+  const N = TERRAIN_N, step = CHUNK_SIZE / N, x0 = cx * CHUNK_SIZE, z0 = cz * CHUNK_SIZE;
+  const W = N + 3; // Höhenraster mit je einem Rand für Normalen
+  const hs = new Float32Array(W * W);
+  for (let j = 0; j < W; j++) for (let i = 0; i < W; i++) hs[j * W + i] = terrainHeightExact(x0 + (i - 1) * step, z0 + (j - 1) * step);
+  const H = (i: number, j: number) => hs[(j + 1) * W + (i + 1)];
+  const V = (N + 1) * (N + 1);
+  const pos = new Float32Array(V * 3), nor = new Float32Array(V * 3), colr = new Float32Array(V * 3), road = new Float32Array(V).fill(1);
+  for (let j = 0; j <= N; j++) for (let i = 0; i <= N; i++) {
+    const k = j * (N + 1) + i, x = x0 + i * step, z = z0 + j * step, h = H(i, j);
+    const dx = (H(i + 1, j) - H(i - 1, j)) / (2 * step), dz = (H(i, j + 1) - H(i, j - 1)) / (2 * step);
+    const inv = 1 / Math.hypot(dx, 1, dz);
+    pos.set([x, h, z], k * 3); nor.set([-dx * inv, inv, -dz * inv], k * 3);
+    colr.set(terrainColor(x, z, h, Math.hypot(dx, dz)), k * 3);
+    // Keine Asphaltfarbe auf dem Berg über dem Tunnel und unter Brücken
+    const bz = bridgeNear(z, 8);
+    if ((Math.abs(x - TUNNEL_X) < 40 && Math.abs(z - TUNNEL_Z) < TUNNEL_HALF - 6) || (bz && Math.abs(x - bz.xc) < BRIDGE_HALF + 4)) road[k] = 0;
+  }
+  const idx = new Uint32Array(N * N * 6);
+  let t = 0;
+  for (let j = 0; j < N; j++) for (let i = 0; i < N; i++) {
+    const a = j * (N + 1) + i, b = a + 1, c = a + N + 1, d = c + 1;
+    idx.set([a, c, b, b, c, d], t); t += 6;
+  }
+  const g = new THREE.BufferGeometry();
+  g.setAttribute('position', new THREE.BufferAttribute(pos, 3));
+  g.setAttribute('normal', new THREE.BufferAttribute(nor, 3));
+  g.setAttribute('color', new THREE.BufferAttribute(colr, 3));
+  g.setAttribute('aRoad', new THREE.BufferAttribute(road, 1));
+  g.setIndex(new THREE.BufferAttribute(idx, 1));
+  g.computeBoundingSphere(); g.computeBoundingBox();
+  const m = new THREE.Mesh(g, terrainMat);
   m.receiveShadow = true;
   return m;
 }
 
 function buildChunk(data: ChunkData): LoadedChunk {
   const group = new THREE.Group();
+  const extras: THREE.Mesh[] = [];
+  if (data.kind === 'wild') {
+    const tm = buildTerrainMesh(data.cx, data.cz);
+    extras.push(tm); group.add(tm);
+  } else { // Asphalt unter der Stadt
+    const gm = new THREE.Mesh(new THREE.PlaneGeometry(CHUNK_SIZE, CHUNK_SIZE), asphaltMat);
+    gm.rotation.x = -Math.PI / 2;
+    gm.position.set(data.cx * CHUNK_SIZE + CHUNK_SIZE / 2, 0, data.cz * CHUNK_SIZE + CHUNK_SIZE / 2);
+    gm.receiveShadow = true;
+    extras.push(gm); group.add(gm);
+  }
   const meshes: THREE.InstancedMesh[] = [];
   const mtx = new THREE.Matrix4();
   const q = new THREE.Quaternion();
   const col = new THREE.Color();
-  const add = (m: THREE.InstancedMesh) => { meshes.push(m); group.add(m); };
+  const add = (m: THREE.InstancedMesh) => { meshes.push(m); };
+  /** Kleinteile (Schilder, Laternen, Bäume, Möbel, Markierungen): nur in der Nähe gezeichnet. */
+  const addDetail = (m: THREE.InstancedMesh) => { m.userData.detail = true; meshes.push(m); }; // Datenhalter: gezeichnet werden die über alle Chunks verschmolzenen Meshes (ChunkManager.rebuildMerged)
 
   // Gebäude und Stufentürme (gleiches Material, gemeinsames Fensterraster in Weltkoordinaten)
   const bm = instanced(unitBox, buildingMat, data.buildings.length + data.towers.length, true);
   data.buildings.forEach((b, i) => {
-    mtx.compose(new THREE.Vector3(b.x, SIDEWALK_H, b.z), q, new THREE.Vector3(b.w, b.h, b.d));
+    mtx.compose(new THREE.Vector3(b.x, b.y ?? SIDEWALK_H, b.z), q, new THREE.Vector3(b.w, b.h, b.d));
     bm.setMatrixAt(i, mtx);
     bm.setColorAt(i, col.setHex(b.color));
   });
@@ -88,7 +201,7 @@ function buildChunk(data: ChunkData): LoadedChunk {
     tm.setMatrixAt(i, mtx);
     tm.setColorAt(i, col.setHex(t.color));
   });
-  add(tm);
+  addDetail(tm);
 
   // Satteldächer: rot 0 = First entlang z (Prisma-Länge = d), rot 1 = entlang x
   const gm = instanced(gableGeo, gableMat, data.gables.length, true);
@@ -106,14 +219,24 @@ function buildChunk(data: ChunkData): LoadedChunk {
   const sm2 = instanced(unitBox, doorMatMat, data.shops.length);
   data.shops.forEach((s, i) => {
     const alongZ = s.nx !== 0; // Fassade steht senkrecht zur x-Achse -> Schild ist in z breit
-    mtx.compose(new THREE.Vector3(s.x - s.nx * 0.95, SIDEWALK_H + 3.3, s.z - s.nz * 0.95), q, alongZ ? new THREE.Vector3(0.25, 0.9, 3.4) : new THREE.Vector3(3.4, 0.9, 0.25));
+    mtx.compose(new THREE.Vector3(s.x - s.nx * 0.95, SIDEWALK_H + 2.95, s.z - s.nz * 0.95), q, alongZ ? new THREE.Vector3(0.45, 0.3, 3.4) : new THREE.Vector3(3.4, 0.3, 0.45));
     ss.setMatrixAt(i, mtx);
     ss.setColorAt(i, col.setHex(SHOP_COLORS[s.kind]));
     mtx.compose(new THREE.Vector3(s.x, SIDEWALK_H + 0.01, s.z), q, new THREE.Vector3(1.8, 0.03, 1.8));
     sm2.setMatrixAt(i, mtx);
     sm2.setColorAt(i, col.setHex(SHOP_COLORS[s.kind]));
   });
-  add(ss); add(sm2);
+  addDetail(ss); addDetail(sm2);
+  // sichtbare Tür: Rahmen und dunkles Türblatt in der Fassade (Wand liegt etwa 0,95 m hinter dem Türpunkt)
+  const df = instanced(unitBox, doorFrameMat, data.shops.length), dl = instanced(unitBox, doorLeafMat, data.shops.length);
+  data.shops.forEach((s, i) => {
+    const alongZ = s.nx !== 0, y = SIDEWALK_H + 1.25;
+    mtx.compose(new THREE.Vector3(s.x - s.nx * 0.93, y + 0.05, s.z - s.nz * 0.93), q, alongZ ? new THREE.Vector3(0.14, 2.6, 1.55) : new THREE.Vector3(1.55, 2.6, 0.14));
+    df.setMatrixAt(i, mtx);
+    mtx.compose(new THREE.Vector3(s.x - s.nx * 0.88, y, s.z - s.nz * 0.88), q, alongZ ? new THREE.Vector3(0.1, 2.4, 1.25) : new THREE.Vector3(1.25, 2.4, 0.1));
+    dl.setMatrixAt(i, mtx);
+  });
+  addDetail(df); addDetail(dl);
 
   // Antennen mit Warnleuchte
   const an = instanced(antennaGeo, poleMat, data.antennas.length, true);
@@ -124,7 +247,7 @@ function buildChunk(data: ChunkData): LoadedChunk {
     mtx.compose(new THREE.Vector3(a.x - 0.15, a.y + a.h, a.z - 0.15), q, new THREE.Vector3(0.3, 0.3, 0.3));
     bc.setMatrixAt(i, mtx);
   });
-  add(an); add(bc);
+  addDetail(an); addDetail(bc);
 
   // Markisen
   const am = instanced(unitBox, awningMat, data.awnings.length, true);
@@ -133,12 +256,13 @@ function buildChunk(data: ChunkData): LoadedChunk {
     am.setMatrixAt(i, mtx);
     am.setColorAt(i, col.setHex(a.color));
   });
-  add(am);
+  addDetail(am);
 
   // Ampeln: Mast, Gehäuse, farbige Linse (Farbe wird je Phase gesetzt)
   const sp = instanced(mast, poleMat, data.signals.length, true);
   const sh = instanced(unitBox, housingMat, data.signals.length, true);
-  const lens = instanced(unitBox, lensMat, data.signals.length);
+  const lens = instanced(unitBox, lensMat, data.signals.length * 3); // drei Linsen je Ampel
+  sp.userData.pole = 'signal'; sh.userData.pole = 'signal'; lens.userData.pole = 'signal'; lens.userData.stride = 3;
   const lensAxes: Axis[] = [];
   const yAxis = new THREE.Vector3(0, 1, 0);
   data.signals.forEach((s, i) => {
@@ -146,15 +270,18 @@ function buildChunk(data: ChunkData): LoadedChunk {
     q.setFromAxisAngle(yAxis, Math.atan2(-s.dx, -s.dz));
     mtx.compose(new THREE.Vector3(s.x, SIDEWALK_H, s.z), new THREE.Quaternion(), new THREE.Vector3(1, 1, 1));
     sp.setMatrixAt(i, mtx);
-    mtx.compose(new THREE.Vector3(s.x - s.dx * 0.05, SIDEWALK_H + 3.7, s.z - s.dz * 0.05), q, new THREE.Vector3(0.42, 1.0, 0.34));
+    mtx.compose(new THREE.Vector3(s.x - s.dx * 0.05, SIDEWALK_H + 3.78, s.z - s.dz * 0.05), q, new THREE.Vector3(0.44, 1.3, 0.34));
     sh.setMatrixAt(i, mtx);
-    mtx.compose(new THREE.Vector3(s.x - s.dx * 0.24, SIDEWALK_H + 4.1, s.z - s.dz * 0.24), q, new THREE.Vector3(0.26, 0.26, 0.05));
-    lens.setMatrixAt(i, mtx);
-    lens.setColorAt(i, col.setHex(0xff2a1a));
+    for (let k = 0; k < 3; k++) {
+      mtx.compose(new THREE.Vector3(s.x - s.dx * 0.24, SIDEWALK_H + 4.2 - k * 0.4, s.z - s.dz * 0.24), q, new THREE.Vector3(0.27, 0.27, 0.05));
+      lens.setMatrixAt(i * 3 + k, mtx);
+      lens.setColorAt(i * 3 + k, col.setHex(k === 0 ? 0xff2a1a : LIGHT_DARK[LENS_ORDER[k]]));
+    }
     lensAxes.push(s.dz !== 0 ? 'z' : 'x');
   });
   q.identity();
-  add(sp); add(sh); add(lens);
+  addDetail(sp); addDetail(sh); addDetail(lens);
+  group.add(lens); // Linsen ändern ihre Farbe je Ampelphase und bleiben deshalb je Chunk eigene Meshes
 
   // Dachaufbauten
   const rm = instanced(unitBox, roofMat, data.roofs.length, true);
@@ -170,7 +297,7 @@ function buildChunk(data: ChunkData): LoadedChunk {
     mtx.compose(new THREE.Vector3(c.x, 0.015, c.z), q, c.alongX ? new THREE.Vector3(0.8, 0.02, 3) : new THREE.Vector3(3, 0.02, 0.8));
     zm.setMatrixAt(i, mtx);
   });
-  add(zm);
+  addDetail(zm);
 
   // Gehwege und Parks
   const sm = instanced(unitBox, sidewalkMat, data.blocks.length);
@@ -189,7 +316,7 @@ function buildChunk(data: ChunkData): LoadedChunk {
     mtx.compose(new THREE.Vector3(d.x, 0.02, d.z), q, d.alongX ? new THREE.Vector3(3, 0.02, 0.3) : new THREE.Vector3(0.3, 0.02, 3));
     dm.setMatrixAt(i, mtx);
   });
-  add(dm);
+  addDetail(dm);
 
   // Laternen
   const pl = instanced(pole, poleMat, data.lamps.length, true);
@@ -200,7 +327,8 @@ function buildChunk(data: ChunkData): LoadedChunk {
     mtx.compose(new THREE.Vector3(l.x, SIDEWALK_H + 6, l.z), q, new THREE.Vector3(0.5, 0.2, 0.5));
     lh.setMatrixAt(i, mtx);
   });
-  add(pl); add(lh);
+  pl.userData.pole = 'lamp'; lh.userData.pole = 'lamp';
+  addDetail(pl); addDetail(lh);
 
   // Bäume
   if (data.trees.length) {
@@ -211,31 +339,145 @@ function buildChunk(data: ChunkData): LoadedChunk {
     const tr = instanced(roundCrown, roundCrownMat, Math.max(1, rounds.length), true);
     tc.count = pines.length; tr.count = rounds.length;
     data.trees.forEach((t, i) => {
-      mtx.compose(new THREE.Vector3(t.x, SIDEWALK_H, t.z), q, new THREE.Vector3(t.s, t.s, t.s));
+      mtx.compose(new THREE.Vector3(t.x, t.y ?? SIDEWALK_H, t.z), q, new THREE.Vector3(t.s, t.s, t.s));
       tt.setMatrixAt(i, mtx);
     });
     pines.forEach((t, i) => {
-      mtx.compose(new THREE.Vector3(t.x, SIDEWALK_H, t.z), q, new THREE.Vector3(t.s, t.s, t.s));
+      mtx.compose(new THREE.Vector3(t.x, t.y ?? SIDEWALK_H, t.z), q, new THREE.Vector3(t.s, t.s, t.s));
       tc.setMatrixAt(i, mtx);
+      const h = hash01(t.x, t.z);
+      tc.setColorAt(i, col.setRGB(0.8 + 0.3 * h, 0.88 + 0.22 * h, 0.8 + 0.2 * (1 - h)));
     });
     rounds.forEach((t, i) => {
-      mtx.compose(new THREE.Vector3(t.x, SIDEWALK_H, t.z), q, new THREE.Vector3(t.s, t.s, t.s));
+      mtx.compose(new THREE.Vector3(t.x, t.y ?? SIDEWALK_H, t.z), q, new THREE.Vector3(t.s, t.s, t.s));
       tr.setMatrixAt(i, mtx);
+      const h = hash01(t.z, t.x);
+      tr.setColorAt(i, col.setRGB(0.82 + 0.4 * h, 0.9 + 0.2 * h, 0.75 + 0.2 * (1 - h)));
     });
-    add(tt); add(tc); add(tr);
+    addDetail(tt); addDetail(tc); addDetail(tr);
   }
 
-  return { group, boxes: data.buildings, meshes, lens, lensAxes, shops: data.shops };
+  // Straßenmöbel: ein einziger Draw-Call für alle Quader
+  const pm2 = instanced(unitBox, propMat, data.props.length);
+  data.props.forEach((p, i) => {
+    mtx.compose(new THREE.Vector3(p.x, p.y, p.z), q, new THREE.Vector3(p.w, p.h, p.d));
+    pm2.setMatrixAt(i, mtx);
+    pm2.setColorAt(i, col.setHex(p.color).multiplyScalar(PROP_BOOST));
+  });
+  pm2.userData.props = true;
+  addDetail(pm2);
+
+  if (data.glows.length) {
+    const gm2 = instanced(unitBox, glowMat, data.glows.length);
+    data.glows.forEach((p, i) => { mtx.compose(new THREE.Vector3(p.x, p.y, p.z), q, new THREE.Vector3(p.w, p.h, p.d)); gm2.setMatrixAt(i, mtx); gm2.setColorAt(i, col.setHex(p.color)); });
+    addDetail(gm2);
+  }
+
+  // Straßenschilder, Hausnummern, Plakate
+  if (data.labels.length) for (const m of buildLabelMeshes(data.labels)) addDetail(m);
+
+  const casterBox = new THREE.Box3(), viewBox = new THREE.Box3();
+  for (const m of meshes) {
+    if (m.count === 0) continue;
+    m.computeBoundingBox(); viewBox.union(m.boundingBox!);
+    if (m.userData.casts) casterBox.union(m.boundingBox!);
+  }
+  viewBox.expandByScalar(VIEW_PAD);
+
+  return { casterBox, viewBox, group, boxes: data.buildings, meshes, extras, lens, lensAxes, shops: data.shops, stations: data.stations ?? [], atms: data.atms ?? [], pumps: data.pumps ?? [], stalls: data.stalls ?? [], parking: data.parking, busStops: data.busStops, towers: data.towers, colliders: data.colliders, ox: 0, oz: 0, wild: data.kind === 'wild' };
 }
 
+const GRID_CELL = 16;
+
 /** Lädt Chunks rund um den Spieler und entlädt entfernte. */
+/** Mindest-Aufprall (lastImpact), bei dem Laternen und Ampeln umknicken (Straßenmöbel brechen schon ab 2,5). */
+export const POLE_POWER = 7;
 export class ChunkManager {
   private chunks = new Map<string, LoadedChunk>();
+  /** Raster (16 m) über alle geladenen Kreishindernisse: Abfragen prüfen nur Zellen in der Nähe statt tausender Kreise. */
+  private grid = new Map<number, Collider[]>();
+  private maxR = 0.5;
+  private scratch: Collider[] = [];
+  private static gk(ix: number, iz: number) { return (ix + 8192) * 16384 + (iz + 8192); }
+  private gridAdd(list: readonly Collider[]) {
+    for (const o of list) {
+      const k = ChunkManager.gk(Math.floor(o.x / GRID_CELL), Math.floor(o.z / GRID_CELL));
+      let a = this.grid.get(k);
+      if (!a) this.grid.set(k, a = []);
+      a.push(o);
+      if (o.r > this.maxR) this.maxR = o.r;
+    }
+  }
+  private gridRemove(list: readonly Collider[]) {
+    for (const o of list) {
+      const k = ChunkManager.gk(Math.floor(o.x / GRID_CELL), Math.floor(o.z / GRID_CELL));
+      const a = this.grid.get(k);
+      if (!a) continue;
+      const i = a.indexOf(o);
+      if (i >= 0) a.splice(i, 1);
+      if (!a.length) this.grid.delete(k);
+    }
+  }
+  /** Kreishindernisse, deren Mitte höchstens `reach` (plus größter Radius) von (x, z) entfernt liegt. Der Puffer wird bei jedem Aufruf wiederverwendet. */
+  collidersAround(x: number, z: number, reach: number): Collider[] {
+    const out = this.scratch;
+    out.length = 0;
+    const r = reach + this.maxR;
+    const i0 = Math.floor((x - r) / GRID_CELL), i1 = Math.floor((x + r) / GRID_CELL), j0 = Math.floor((z - r) / GRID_CELL), j1 = Math.floor((z + r) / GRID_CELL);
+    for (let i = i0; i <= i1; i++) for (let j = j0; j <= j1; j++) {
+      const a = this.grid.get(ChunkManager.gk(i, j));
+      if (a) for (let n = 0; n < a.length; n++) out.push(a[n]);
+    }
+    return out;
+  }
+  /** Geladene Chunks, deren Fläche (um `m` erweitert) den Punkt enthält. */
+  private chunksNear(x: number, z: number, m: number): LoadedChunk[] {
+    const out: LoadedChunk[] = [];
+    for (const c of this.chunks.values()) {
+      if (x >= c.ox - m && x < c.ox + CHUNK_SIZE + m && z >= c.oz - m && z < c.oz + CHUNK_SIZE + m) out.push(c);
+    }
+    return out;
+  }
   private lightX: Light = 'red';
   private lightZ: Light = 'green';
   constructor(private scene: THREE.Scene, private radius = 1) {}
 
   get loadedCount() { return this.chunks.size; }
+
+  /** Nächste Zapfsäule im Umkreis r (Standplatz daneben), oder null. */
+  pumpNear(x: number, z: number, r: number) {
+    let best: { x: number; z: number } | null = null, bd = r;
+    for (const c of this.chunks.values()) for (const a of c.pumps) { const d = Math.hypot(a.x - x, a.z - z); if (d < bd) { bd = d; best = a; } }
+    return best;
+  }
+
+  /** Nächster Geldautomat im Umkreis r (Standplatz davor), oder null. */
+  atmNear(x: number, z: number, r: number) {
+    let best: { x: number; z: number; nx: number; nz: number } | null = null, bd = r;
+    for (const c of this.chunks.values()) for (const a of c.atms) { const d = Math.hypot(a.x - x, a.z - z); if (d < bd) { bd = d; best = a; } }
+    return best;
+  }
+
+  /** Alle Marktstände im Umkreis r. */
+  stallsNear(x: number, z: number, r: number) {
+    const out: { x: number; z: number }[] = [];
+    for (const c of this.chunks.values()) for (const a of c.stalls) if (Math.hypot(a.x - x, a.z - z) < r) out.push(a);
+    return out;
+  }
+
+  /** Nächster Marktstand im Umkreis r, oder null. */
+  stallNear(x: number, z: number, r: number) {
+    let best: { x: number; z: number } | null = null, bd = r;
+    for (const c of this.chunks.values()) for (const a of c.stalls) { const d = Math.hypot(a.x - x, a.z - z); if (d < bd) { bd = d; best = a; } }
+    return best;
+  }
+
+  /** Geldautomaten im Umkreis r (für die Karte). */
+  atmsNear(x: number, z: number, r: number) {
+    const out: { x: number; z: number }[] = [];
+    for (const c of this.chunks.values()) for (const a of c.atms) if (Math.hypot(a.x - x, a.z - z) < r) out.push(a);
+    return out;
+  }
 
   /** Nächster Ladeneingang im Umkreis r (Weltkoordinaten), oder null. */
   shopNear(x: number, z: number, r: number) {
@@ -249,9 +491,40 @@ export class ChunkManager {
     return best;
   }
 
+  /** Alle geladenen Ladeneingänge im Umkreis r (für die Minikarte). */
+  shopsNear(x: number, z: number, r: number) {
+    const out: ChunkData['shops'] = [];
+    for (const c of this.chunks.values()) for (const s of c.shops) if (Math.hypot(s.x - x, s.z - z) < r) out.push(s);
+    return out;
+  }
+
+  /** Geladene Polizeiwachen im Umkreis r. */
+  stationsNear(x: number, z: number, r: number) {
+    const out: { x: number; z: number; big: boolean; bays?: { x: number; z: number; heading: number }[]; kind?: StationKind }[] = [];
+    for (const c of this.chunks.values()) for (const s of c.stations) if (Math.hypot(s.x - x, s.z - z) < r) out.push(s);
+    return out;
+  }
+
+  /** Geladene Bushaltestellen im Umkreis r. */
+  /** Stellplätze abgestellter Autos im Umkreis r (Weltkoordinaten). */
+  parkingNear(x: number, z: number, r: number) {
+    const out: ChunkData['parking'] = [];
+    for (const c of this.chunks.values()) for (const k of c.parking) if (Math.hypot(k.x - x, k.z - z) < r) out.push(k);
+    return out;
+  }
+
+  busStopsNear(x: number, z: number, r: number) {
+    const out: ChunkData['busStops'] = [];
+    for (const c of this.chunks.values()) for (const b of c.busStops) if (Math.hypot(b.x - x, b.z - z) < r) out.push(b);
+    return out;
+  }
+
   private colorLenses(c: LoadedChunk) {
     const col = new THREE.Color();
-    c.lensAxes.forEach((ax, i) => c.lens.setColorAt(i, col.setHex(LIGHT_COLORS[ax === 'x' ? this.lightX : this.lightZ])));
+    c.lensAxes.forEach((ax, i) => {
+      const st = ax === 'x' ? this.lightX : this.lightZ;
+      for (let k = 0; k < 3; k++) c.lens.setColorAt(i * 3 + k, col.setHex(LENS_ORDER[k] === st ? LIGHT_COLORS[st] : LIGHT_DARK[LENS_ORDER[k]]));
+    });
     if (c.lens.instanceColor) c.lens.instanceColor.needsUpdate = true;
   }
 
@@ -262,36 +535,217 @@ export class ChunkManager {
     for (const c of this.chunks.values()) this.colorLenses(c);
   }
 
-  update(px: number, pz: number, maxBuildsPerFrame = 3) {
+  /** Pro Frame wird standardmäßig nur ein Chunk gebaut (nächster zuerst), damit das Nachladen beim Fahren nicht ruckelt; Teleport und Start übergeben mehr. */
+  private dropChunk(key: string) {
+    const c = this.chunks.get(key);
+    if (!c) return;
+    this.scene.remove(c.group);
+    c.extras.forEach((m) => m.geometry.dispose());
+    c.meshes.forEach((m) => { m.dispose(); if (m.geometry.getAttribute('aRect')) m.geometry.dispose(); });
+    this.gridRemove(c.colliders);
+    this.chunks.delete(key);
+    this.mergedDirty = true;
+  }
+  /** Wirft den Chunk an dieser Stelle weg; der nächste update() baut ihn neu (z. B. nach einer Aufstockung). */
+  reloadChunkAt(x: number, z: number) { this.dropChunk(Math.floor(x / CHUNK_SIZE) + ',' + Math.floor(z / CHUNK_SIZE)); }
+
+  /** Meshes aller geladenen Chunks je (Geometrie, Material, Schatten) zu einem einzigen InstancedMesh vereint: ein Zeichenaufruf statt einer je Chunk (auch im Schattenpass). */
+  private merged = new Map<string, THREE.InstancedMesh>();
+  private mergedDirty = false;
+  /** Chunks, die näher als die Nebelgrenze am Spieler liegen (nur diese gehen in die verschmolzenen Meshes). */
+  private visibleKeys = new Map<string, boolean>(); // Chunk -> mit Kleinteilen?
+  /** Reihenfolge im Puffer: 0 = im Schattenbereich, 1 = nur im Blick, 2 = weder noch (wird nicht gezeichnet). */
+  private ranks = new Map<string, number>();
+  /** Blickfeld der Kamera (`cull`). Ohne Aufruf gilt alles als sichtbar. */
+  private view: THREE.Frustum | null = null;
+  private lastX = 0; private lastZ = 0;
+  private viewMtx = new THREE.Matrix4();
+
+  /** Unmittelbar vor dem Zeichnen aufrufen: Chunks außerhalb des Kamerablicks fallen aus dem Hauptdurchgang. */
+  cull(camera: THREE.Camera) {
+    camera.updateMatrixWorld();
+    (this.view ??= new THREE.Frustum()).setFromProjectionMatrix(this.viewMtx.multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse));
+    this.updateVisible(this.lastX, this.lastZ);
+    if (this.mergedDirty) this.rebuildMerged();
+  }
+  /** Schattenwerfendes Licht (Sonne). Ohne Angabe zeichnet der Schattendurchgang alle sichtbaren Chunks. */
+  shadowLight: THREE.DirectionalLight | null = null;
+  private shadowArea(): THREE.Frustum | null {
+    const l = this.shadowLight;
+    if (!l) return null;
+    l.updateMatrixWorld(); l.target.updateMatrixWorld(); l.shadow.updateMatrices(l);
+    return l.shadow.getFrustum();
+  }
+  private visibleSig = '';
+  private updateVisible(px: number, pz: number) {
+    this.lastX = px; this.lastZ = pz;
+    const keys: string[] = [];
+    const next = new Map<string, boolean>(), ranks = new Map<string, number>(), area = this.shadowArea();
+    for (const [ck, c] of this.chunks) {
+      const dx = Math.max(c.ox - px, 0, px - (c.ox + CHUNK_SIZE)), dz = Math.max(c.oz - pz, 0, pz - (c.oz + CHUNK_SIZE));
+      const d = Math.hypot(dx, dz);
+      if (!c.wild && d >= VISIBLE_REACH) continue;
+      const full = c.wild || d < DETAIL_REACH;
+      next.set(ck, full);
+      const rank = !area || area.intersectsBox(c.casterBox) ? 0 : !this.view || this.view.intersectsBox(c.viewBox) ? 1 : 2;
+      ranks.set(ck, rank);
+      keys.push(ck + (full ? '+' : '-') + rank);
+      c.lens.visible = full; // Ampellinsen gehören zu den Kleinteilen
+    }
+    keys.sort();
+    const sig = keys.join(';');
+    if (sig === this.visibleSig) return;
+    this.visibleSig = sig;
+    this.visibleKeys = next;
+    this.ranks = ranks;
+    this.mergedDirty = true;
+  }
+  private rebuildMerged() {
+    this.mergedDirty = false;
+    const groups = new Map<string, THREE.InstancedMesh[]>(), shadowCounts = new Map<string, number>(), drawCounts = new Map<string, number>();
+    // Chunks im Schattenbereich zuerst, dann die im Blick, dann der Rest: der Schattendurchgang zeichnet den ersten Teil,
+    // der Hauptdurchgang die ersten beiden (beides ist ein Anfangsstück desselben Puffers, also kein zusätzlicher Zeichenaufruf)
+    const rank = (key: string) => this.ranks.get(key) ?? 2;
+    const ordered = [...this.chunks].sort((a, b) => rank(a[0]) - rank(b[0]));
+    for (const [ck, c] of ordered) {
+      const full = this.visibleKeys.get(ck);
+      if (full === undefined) continue; // jenseits der Nebelgrenze: nicht zeichnen
+      for (const m of c.meshes) {
+        if (m === c.lens || m.count === 0 || (!full && m.userData.detail)) continue;
+        const key = (m.geometry.getAttribute('aRect') ? 'label' : m.geometry.uuid) + '|' + (m.material as THREE.Material).uuid + '|' + (m.userData.casts ? 1 : 0);
+        const l = groups.get(key);
+        if (l) l.push(m); else groups.set(key, [m]);
+        if (rank(ck) === 0) shadowCounts.set(key, (shadowCounts.get(key) ?? 0) + m.count);
+        if (rank(ck) < 2) drawCounts.set(key, (drawCounts.get(key) ?? 0) + m.count);
+      }
+    }
+    for (const [key, mesh] of this.merged) {
+      if (groups.has(key)) continue;
+      this.scene.remove(mesh);
+      mesh.dispose();
+      if (mesh.userData.ownGeo) mesh.geometry.dispose();
+      this.merged.delete(key);
+    }
+    for (const [key, list] of groups) {
+      let total = 0, colored = false;
+      for (const m of list) { total += m.count; if (m.instanceColor) colored = true; }
+      const label = !!list[0].geometry.getAttribute('aRect');
+      let mesh = this.merged.get(key);
+      if (!mesh || mesh.userData.cap < total || (colored && !mesh.instanceColor)) {
+        if (mesh) { this.scene.remove(mesh); mesh.dispose(); if (mesh.userData.ownGeo) mesh.geometry.dispose(); }
+        const cap = Math.ceil(total * 1.4) + 16;
+        let geo = list[0].geometry;
+        if (label) {
+          geo = geo.clone();
+          geo.setAttribute('aRect', new THREE.InstancedBufferAttribute(new Float32Array(cap * 4), 4));
+        }
+        mesh = new THREE.InstancedMesh(geo, list[0].material, cap);
+        mesh.castShadow = !!list[0].userData.casts;
+        mesh.receiveShadow = true;
+        mesh.userData.cap = cap; mesh.userData.ownGeo = label;
+        if (mesh.castShadow) limitShadowInstances(mesh);
+        mesh.frustumCulled = false; // Mittelpunkt/Radius über alle Chunks ändern sich laufend; die Chunks selbst liegen ohnehin im Sichtbereich
+        this.scene.add(mesh);
+        this.merged.set(key, mesh);
+      }
+      mesh.count = drawCounts.get(key) ?? 0;
+      mesh.userData.shadowCount = shadowCounts.get(key) ?? 0;
+      const mat = mesh.instanceMatrix.array as Float32Array;
+      const colArr = colored ? (mesh.instanceColor ?? (mesh.instanceColor = new THREE.InstancedBufferAttribute(new Float32Array(mesh.userData.cap * 3).fill(1), 3))).array as Float32Array : null;
+      const rect = label ? (mesh.geometry.getAttribute('aRect') as THREE.InstancedBufferAttribute) : null;
+      let o = 0;
+      for (const m of list) {
+        mat.set((m.instanceMatrix.array as Float32Array).subarray(0, m.count * 16), o * 16);
+        if (colArr) {
+          if (m.instanceColor) colArr.set((m.instanceColor.array as Float32Array).subarray(0, m.count * 3), o * 3);
+          else colArr.fill(1, o * 3, (o + m.count) * 3);
+        }
+        if (rect) rect.array.set((m.geometry.getAttribute('aRect').array as Float32Array).subarray(0, m.count * 4), o * 4);
+        o += m.count;
+      }
+      mesh.instanceMatrix.needsUpdate = true;
+      if (mesh.instanceColor) mesh.instanceColor.needsUpdate = true;
+      if (rect) rect.needsUpdate = true;
+    }
+  }
+
+  update(px: number, pz: number, maxBuildsPerFrame = 1) {
     const ccx = Math.floor(px / CHUNK_SIZE);
     const ccz = Math.floor(pz / CHUNK_SIZE);
     const wanted = new Set<string>();
     const todo: [number, number][] = [];
-    for (let dx = -this.radius; dx <= this.radius; dx++) {
-      for (let dz = -this.radius; dz <= this.radius; dz++) {
+    // Nahbereich voll; dahinter nur Wildnis-Chunks (günstig), damit das Gelände weiter sichtbar ist
+    const far = this.radius + 1;
+    for (let dx = -far; dx <= far; dx++) {
+      for (let dz = -far; dz <= far; dz++) {
+        if ((Math.abs(dx) > this.radius || Math.abs(dz) > this.radius) && isCityChunk(ccx + dx, ccz + dz)) continue;
         const key = (ccx + dx) + ',' + (ccz + dz);
         wanted.add(key);
         if (!this.chunks.has(key)) todo.push([ccx + dx, ccz + dz]);
       }
     }
-    for (const [key, c] of this.chunks) {
-      if (wanted.has(key)) continue;
-      this.scene.remove(c.group);
-      c.meshes.forEach((m) => m.dispose());
-      this.chunks.delete(key);
-    }
+    for (const [key] of this.chunks) if (!wanted.has(key)) this.dropChunk(key);
+    todo.sort((a, b) => Math.hypot(a[0] + 0.5 - px / CHUNK_SIZE, a[1] + 0.5 - pz / CHUNK_SIZE) - Math.hypot(b[0] + 0.5 - px / CHUNK_SIZE, b[1] + 0.5 - pz / CHUNK_SIZE));
     todo.slice(0, maxBuildsPerFrame).forEach(([cx, cz]) => {
       const c = buildChunk(generateChunk(cx, cz));
+      c.ox = cx * CHUNK_SIZE; c.oz = cz * CHUNK_SIZE;
+      this.gridAdd(c.colliders);
       this.colorLenses(c);
       this.scene.add(c.group);
       this.chunks.set(cx + ',' + cz, c);
+      this.mergedDirty = true;
     });
+    this.updateVisible(px, pz);
+    if (this.mergedDirty) this.rebuildMerged();
+  }
+
+  /**
+   * Zerbrechliches Straßenmöbel (Hydrant, Mülleimer, Briefkasten) im Kreis um (x, z) wird weggeschleudert: Collider erlischt,
+   * die Quader verschwinden. Liefert Trümmerdaten (Position, Höhe, Farbe) für die Animation.
+   */
+  smashProps(x: number, z: number, reach: number, power = 99): { x: number; z: number; h: number; color: number; pole?: 'lamp' | 'signal'; /** Stellt den Mast wieder auf (Bautrupp). */ restore?: () => void }[] {
+    const out: { x: number; z: number; h: number; color: number; pole?: 'lamp' | 'signal'; restore?: () => void }[] = [];
+    for (const c of this.chunksNear(x, z, reach + 4)) {
+      if (power >= POLE_POWER) { // Laternen und Ampeln kippen erst bei hartem Aufprall um
+        for (const o of c.colliders) {
+          if (!o.pole || o.r < 0 || Math.hypot(o.x - x, o.z - z) > reach + o.r) continue;
+          const zero = new THREE.Matrix4().makeScale(0, 0, 0), mtx = new THREE.Matrix4(), p = new THREE.Vector3();
+          const saved: { m: THREE.InstancedMesh; idx: number; mat: THREE.Matrix4 }[] = [], r0 = o.r;
+          for (const m of c.meshes) {
+            if (m.userData.pole !== o.pole.kind) continue;
+            const stride = (m.userData.stride as number | undefined) ?? 1;
+            for (let k = 0; k < stride; k++) { const idx = o.pole.i * stride + k; m.getMatrixAt(idx, mtx); saved.push({ m, idx, mat: mtx.clone() }); p.setFromMatrixPosition(mtx); m.setMatrixAt(idx, zero.clone().setPosition(p)); }
+            m.instanceMatrix.needsUpdate = true;
+          }
+          o.r = -1e3;
+          this.mergedDirty = true;
+          const restore = () => { for (const s of saved) { s.m.setMatrixAt(s.idx, s.mat); s.m.instanceMatrix.needsUpdate = true; } o.r = r0; this.mergedDirty = true; };
+          out.push({ x: o.x, z: o.z, h: o.h, color: o.pole.kind === 'lamp' ? 0x6a7077 : 0x2d3238, pole: o.pole.kind, restore });
+        }
+      }
+      let pm: THREE.InstancedMesh | undefined;
+      for (const o of c.colliders) {
+        if (!o.br || o.r < 0 || Math.hypot(o.x - x, o.z - z) > reach + o.r) continue;
+        pm ??= c.meshes.find((m) => m.userData.props);
+        if (!pm) continue;
+        const mtx = new THREE.Matrix4(), p = new THREE.Vector3(), zero = new THREE.Matrix4().makeScale(0, 0, 0);
+        let color = 0xcccccc;
+        const col = new THREE.Color();
+        for (let i = o.br[0]; i < o.br[1]; i++) { if (i === o.br[0] && pm.instanceColor) { pm.getColorAt(i, col); color = col.getHex(); } pm.getMatrixAt(i, mtx); p.setFromMatrixPosition(mtx); pm.setMatrixAt(i, zero.clone().setPosition(p)); }
+        pm.instanceMatrix.needsUpdate = true;
+        out.push({ x: o.x, z: o.z, h: o.h, color });
+        const [b0, b1] = o.br;
+        for (const q of c.colliders) if (q.br && q.br[0] === b0 && q.br[1] === b1) q.r = -1e3; // erloschen (der Kollisionsraster überspringt negative Radien); alle Pfosten des Zaunfelds
+        this.mergedDirty = true;
+      }
+    }
+    return out;
   }
 
   /** Liefert den Verschiebungsvektor, der einen Kreis (Fahrzeug) aus allen Gebäuden schiebt, oder null. */
-  pushOutCircle(x: number, z: number, radius: number): { x: number; z: number } | null {
+  pushOutCircle(x: number, z: number, radius: number, y?: number): { x: number; z: number } | null {
     let px = 0, pz = 0, hit = false;
-    for (const c of this.chunks.values()) {
+    for (const c of this.chunksNear(x, z, radius + 70)) {
       for (const b of c.boxes) {
         const hx = b.w / 2, hz = b.d / 2;
         const cx = x + px, cz = z + pz;
@@ -312,16 +766,31 @@ export class ChunkManager {
         }
       }
     }
+    {
+      for (const o of this.collidersAround(x, z, radius + 3)) {
+        if (y !== undefined && (y < (o.y ?? SIDEWALK_H) - 2.5 || y > (o.y ?? SIDEWALK_H) + o.h + 1)) continue;
+        const cx = x + px, cz = z + pz;
+        const dx = cx - o.x, dz = cz - o.z;
+        const min = radius + o.r;
+        if (Math.abs(dx) > min || Math.abs(dz) > min) continue;
+        const dist = Math.hypot(dx, dz);
+        if (dist >= min) continue;
+        hit = true;
+        if (dist < 1e-6) { px += min; continue; }
+        px += (dx / dist) * (min - dist);
+        pz += (dz / dist) * (min - dist);
+      }
+    }
     return hit ? { x: px, z: pz } : null;
   }
 
   /** Schiebt einen Kreis (Spieler) aus allen Gebäuden heraus. */
   resolveCollisions(pos: THREE.Vector3, radius: number) {
-    for (const c of this.chunks.values()) {
+    for (const c of this.chunksNear(pos.x, pos.z, radius + 70)) {
       for (const b of c.boxes) {
         const hx = b.w / 2, hz = b.d / 2;
         if (Math.abs(pos.x - b.x) > hx + radius || Math.abs(pos.z - b.z) > hz + radius) continue;
-        if (pos.y > SIDEWALK_H + b.h) continue;
+        if (pos.y > (b.y ?? SIDEWALK_H) + b.h) continue;
         const nx = Math.max(b.x - hx, Math.min(pos.x, b.x + hx));
         const nz = Math.max(b.z - hz, Math.min(pos.z, b.z + hz));
         const dx = pos.x - nx, dz = pos.z - nz;
@@ -338,5 +807,85 @@ export class ChunkManager {
         }
       }
     }
+    for (const o of this.collidersAround(pos.x, pos.z, radius + 3)) { // Masten, Baumstämme, Hydranten, Mülleimer
+      if (pos.y > (o.y ?? SIDEWALK_H) + o.h || pos.y < (o.y ?? SIDEWALK_H) - 2.5) continue; // über dem Hindernis oder weit darunter (unter der Brücke)
+      const dx = pos.x - o.x, dz = pos.z - o.z, min = radius + o.r;
+      if (Math.abs(dx) > min || Math.abs(dz) > min) continue;
+      const dist = Math.hypot(dx, dz);
+      if (dist >= min) continue;
+      if (dist < 1e-6) { pos.x += min; continue; }
+      pos.x += (dx / dist) * (min - dist);
+      pos.z += (dz / dist) * (min - dist);
+    }
+  }
+
+  /**
+   * Trifft ein Punkt (x, y, z) mit Radius r einen festen Körper (Gebäude, Hochhausaufbau, Mast, Baum, Zaun)?
+   * Berücksichtigt die Höhe, damit man über Dächern fliegen kann.
+   */
+  solidAt(x: number, y: number, z: number, r: number): boolean {
+    for (const o of this.collidersAround(x, z, r + 3)) {
+      if (Math.abs(x - o.x) > o.r + r || Math.abs(z - o.z) > o.r + r) continue;
+      const y0 = o.y ?? SIDEWALK_H;
+      if (y >= y0 - r && y <= y0 + o.h + r && Math.hypot(x - o.x, z - o.z) < o.r + r) return true;
+    }
+    for (const c of this.chunksNear(x, z, r + 70)) {
+      for (const b of c.boxes) {
+        if (Math.abs(x - b.x) > b.w / 2 + r || Math.abs(z - b.z) > b.d / 2 + r) continue;
+        const y0 = b.y ?? SIDEWALK_H;
+        if (y >= y0 - r && y <= y0 + b.h + r) return true;
+      }
+      for (const b of c.towers) {
+        if (Math.abs(x - b.x) > b.w / 2 + r || Math.abs(z - b.z) > b.d / 2 + r) continue;
+        if (y >= b.y - r && y <= b.y + b.h + r) return true;
+      }
+    }
+    return false;
+  }
+
+  /** Alle geladenen runden Hindernisse im Umkreis r (für die Trefferkörper-Anzeige). */
+  collidersNear(x: number, z: number, r: number) {
+    const out: Collider[] = [];
+    for (const o of this.collidersAround(x, z, r)) if (Math.hypot(o.x - x, o.z - z) < r) out.push(o);
+    return out;
+  }
+
+  /** Alle geladenen Gebäudequader im Umkreis r (für die Trefferkörper-Anzeige). */
+  boxesNear(x: number, z: number, r: number) {
+    const out: Box[] = [];
+    for (const c of this.chunks.values()) for (const b of c.boxes) if (Math.hypot(b.x - x, b.z - z) < r + Math.max(b.w, b.d)) out.push(b);
+    return out;
+  }
+
+  /**
+   * Strahl gegen Gebäude, Stufentürme und runde Hindernisse. Gibt den kleinsten Abstand t (<= maxT) und die Art zurück.
+   * Der Boden (y = 0) wird nicht geprüft.
+   */
+  rayHit(r: Ray, maxT: number, only?: 'building'): { t: number; kind: 'building' | 'prop' } | null {
+    let best: { t: number; kind: 'building' | 'prop' } | null = null;
+    const upd = (t: number | null, kind: 'building' | 'prop') => { if (t !== null && (!best || t < best.t)) best = { t, kind }; };
+    // Grobe Vorauswahl: Strahlsegment gegen Kreis um das Objekt
+    const ex = r.ox + r.dx * maxT, ez = r.oz + r.dz * maxT;
+    const segNear = (x: number, z: number, rad: number) => {
+      const sx = ex - r.ox, sz = ez - r.oz, l2 = sx * sx + sz * sz || 1;
+      const k = Math.max(0, Math.min(1, ((x - r.ox) * sx + (z - r.oz) * sz) / l2));
+      return Math.hypot(r.ox + sx * k - x, r.oz + sz * k - z) <= rad;
+    };
+    for (const c of this.chunks.values()) {
+      for (const b of c.boxes) {
+        if (!segNear(b.x, b.z, Math.hypot(b.w, b.d) / 2)) continue;
+        upd(rayAabb(r, b.x - b.w / 2, b.y ?? SIDEWALK_H, b.z - b.d / 2, b.x + b.w / 2, (b.y ?? SIDEWALK_H) + b.h, b.z + b.d / 2, best ? (best as { t: number }).t : maxT), 'building');
+      }
+      for (const t of c.towers) {
+        if (!segNear(t.x, t.z, Math.hypot(t.w, t.d) / 2)) continue;
+        upd(rayAabb(r, t.x - t.w / 2, t.y, t.z - t.d / 2, t.x + t.w / 2, t.y + t.h, t.z + t.d / 2, best ? (best as { t: number }).t : maxT), 'building');
+      }
+      if (only === 'building') continue; // Sichtlinie: Laternen und Bäume zählen nicht
+      for (const o of c.colliders) {
+        if (!segNear(o.x, o.z, o.r + 0.1)) continue;
+        upd(rayCylinder(r, o.x, o.z, o.r, o.y ?? SIDEWALK_H, (o.y ?? SIDEWALK_H) + o.h, best ? (best as { t: number }).t : maxT), 'prop');
+      }
+    }
+    return best;
   }
 }

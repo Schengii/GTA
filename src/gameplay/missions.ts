@@ -9,14 +9,29 @@ const cellOf = (v: number) => Math.round((v - ROAD_CENTER) / CELL);
 const dist = (a: { x: number; z: number }, b: { x: number; z: number }) => Math.hypot(a.x - b.x, a.z - b.z);
 
 /** Zufällige Kreuzung im Abstand von minCells..maxCells Zellen (Rastermaß) um einen Punkt. */
-function randomJunction(rand: () => number, x: number, z: number, minCells: number, maxCells: number) {
+export function randomJunction(rand: () => number, x: number, z: number, minCells: number, maxCells: number) {
   const r = minCells + rand() * (maxCells - minCells), a = rand() * Math.PI * 2;
   return intersectionCenter(cellOf(x) + Math.round(Math.cos(a) * r), cellOf(z) + Math.round(Math.sin(a) * r));
 }
 
+/** Kette von Kreuzungen ab dem Start (Abstand je Etappe in Zellen), liefert Schritte und Gesamtlänge. */
+function chain(rand: () => number, start: { x: number; z: number }, n: number, minC: number, maxC: number, mk: (i: number) => Omit<Step, 'x' | 'z'>) {
+  const steps: Step[] = [];
+  let cur = start, total = 0;
+  for (let i = 0; i < n; i++) {
+    const p = randomJunction(rand, cur.x, cur.z, minC, maxC);
+    steps.push({ x: p.x, z: p.z, ...mk(i) });
+    total += dist(cur, p);
+    cur = p;
+  }
+  return { steps, total };
+}
+
+/** Zufallsmission; Abwechslung durch fünf Arten (Kurier, Rennen, Eilfahrt, Botengang zu Fuß, Mehrfachlieferung). */
 export function generateMission(rand: () => number, px: number, pz: number): MissionDef {
   const start = { x: px, z: pz };
-  if (rand() < 0.5) {
+  const roll = rand();
+  if (roll < 0.3) {
     const a = randomJunction(rand, px, pz, 1, 3);
     const b = randomJunction(rand, a.x, a.z, 3, 6);
     const total = dist(start, a) + dist(a, b);
@@ -30,15 +45,30 @@ export function generateMission(rand: () => number, px: number, pz: number): Mis
       reward: Math.round(150 + total * 0.6),
     };
   }
-  const steps: Step[] = [];
-  let cur = start, total = 0;
-  for (let i = 0; i < 5; i++) {
-    const p = randomJunction(rand, cur.x, cur.z, 2, 4);
-    steps.push({ ...p, radius: 9, needVehicle: true, label: `Checkpoint ${i + 1}/5` });
-    total += dist(cur, p);
-    cur = p;
+  if (roll < 0.55) {
+    const { steps, total } = chain(rand, start, 5, 2, 4, (i) => ({ radius: 9, needVehicle: true, label: `Checkpoint ${i + 1}/5` }));
+    return { title: 'Straßenrennen', steps, timeLimit: Math.round(total / 15 + 20), reward: Math.round(300 + total * 0.5) };
   }
-  return { title: 'Straßenrennen', steps, timeLimit: Math.round(total / 15 + 20), reward: Math.round(300 + total * 0.5) };
+  if (roll < 0.7) { // Eilfahrt: kurze Abholung, weite Strecke, knappe Zeit, gute Bezahlung
+    const a = randomJunction(rand, px, pz, 1, 2);
+    const b = randomJunction(rand, a.x, a.z, 6, 9);
+    const total = dist(start, a) + dist(a, b);
+    return {
+      title: 'Eilfahrt',
+      steps: [
+        { ...a, radius: 5, needVehicle: false, label: 'Eilpaket abholen' },
+        { ...b, radius: 7, needVehicle: true, label: 'Eilpaket schnell ausliefern' },
+      ],
+      timeLimit: Math.round(total / 12 + 25),
+      reward: Math.round(250 + total * 0.85),
+    };
+  }
+  if (roll < 0.85) { // Botengang: drei Stationen zu Fuß, kein Auto nötig
+    const { steps, total } = chain(rand, start, 3, 1, 2, (i) => ({ radius: 6, needVehicle: false, label: `Botengang ${i + 1}/3` }));
+    return { title: 'Botengang zu Fuß', steps, timeLimit: Math.round(total / 5 + 40), reward: Math.round(120 + total * 0.8) };
+  }
+  const { steps, total } = chain(rand, start, 3, 2, 4, (i) => ({ radius: 7, needVehicle: true, label: `Lieferung ${i + 1}/3` })); // Mehrfachlieferung
+  return { title: 'Mehrfachlieferung', steps, timeLimit: Math.round(total / 9 + 40), reward: Math.round(200 + total * 0.7) };
 }
 
 export class MissionManager {
@@ -63,10 +93,16 @@ export class MissionManager {
     this.def = null;
   }
 
+  /** Auftrag erzwingen (SMS): Startmarker nahe dem Spieler, auch während der Pause nach einem Fehlschlag. */
+  forceOffer(px: number, pz: number) { this.pending = false; this.offerNear(px, pz); }
+
   get target(): Step | { x: number; z: number; radius: number; needVehicle: boolean; label: string } | null {
     if (this.phase === 'offer') return this.pending ? null : { ...this.offer, radius: 4, needVehicle: false, label: 'Mission starten' };
     return this.def ? this.def.steps[this.step] : null;
   }
+
+  /** Noch ausstehende Checkpoints der laufenden Mission (erster = aktuelles Ziel), sonst leer. */
+  get remaining(): Step[] { return this.phase === 'active' && this.def ? this.def.steps.slice(this.step) : []; }
 
   fail(): MissionEvent | null {
     if (this.phase !== 'active') return null;

@@ -1,0 +1,402 @@
+import type { ChunkData } from './city';
+import { OP, OP_REACH, profileAt } from './overpass';
+
+/** Gehwegniveau (gleicher Wert wie SIDEWALK_H in city.ts, hier dupliziert wegen Importzyklus). */
+const H = 0.25;
+
+type Ctx = { data: ChunkData; rnd: () => number };
+const P = (c: Ctx, x: number, y: number, z: number, w: number, h: number, d: number, color: number) => c.data.props.push({ x, y, z, w, h, d, color });
+const T = (c: Ctx, x: number, y: number, z: number, w: number, h: number, d: number, color: number) => c.data.trims.push({ x, z, w, d, y, h, color });
+const label = (c: Ctx, x: number, y: number, z: number, ry: number, w: number, text: string) => c.data.labels.push({ x, y, z, ry, w, h: w / Math.max(5, text.length * 0.62), text, style: 'poster' });
+export type StationKind = 'police' | 'hospital' | 'prison' | 'school' | 'military' | 'airport' | 'fire' | 'ems';
+const mark = (c: Ctx, x: number, z: number, big: boolean, kind: StationKind) => {
+  c.data.stations = c.data.stations ?? [];
+  c.data.stations.push({ x, z, big, kind });
+};
+
+/** Niedriger Zaun (Pfosten + zwei Latten) um ein Rechteck, an einer Seite offen (Tor). gate: 0 = +x, 1 = -x, 2 = +z, 3 = -z. */
+function fenceRect(c: Ctx, cx: number, cz: number, w: number, d: number, gate: number, color = 0xd8d2c4, hgt = 1.1) {
+  const gap = 3.2;
+  const run = (x0: number, z0: number, len: number, alongX: boolean, side: number) => {
+    const seg = (s: number, l: number) => { // Latten für das Teilstück [s, s+l]
+      if (l <= 0.1) return;
+      const n0 = c.data.props.length, posts: { x: number; z: number }[] = [];
+      const mx = alongX ? x0 + s + l / 2 : x0, mz = alongX ? z0 : z0 + s + l / 2;
+      P(c, mx, H + hgt * 0.35, mz, alongX ? l : 0.06, 0.07, alongX ? 0.06 : l, color);
+      P(c, mx, H + hgt * 0.8, mz, alongX ? l : 0.06, 0.07, alongX ? 0.06 : l, color);
+      const n = Math.max(1, Math.round(l / 2.2));
+      for (let k = 0; k <= n; k++) {
+        const t = s + (l * k) / n;
+        P(c, alongX ? x0 + t : x0, H, alongX ? z0 : z0 + t, 0.1, hgt, 0.1, color);
+        posts.push({ x: alongX ? x0 + t : x0, z: alongX ? z0 : z0 + t });
+      }
+      for (const p of posts) c.data.colliders.push({ x: p.x, z: p.z, r: 0.3, h: hgt, br: [n0, c.data.props.length] }); // Zaunfeld: zerbricht als Ganzes
+    };
+    if (side === gate) { const a = (len - gap) / 2; seg(0, a); seg(len - a, a); } else seg(0, len);
+  };
+  run(cx - w / 2, cz - d / 2, w, true, 3);
+  run(cx - w / 2, cz + d / 2, w, true, 2);
+  run(cx - w / 2, cz - d / 2, d, false, 1);
+  run(cx + w / 2, cz - d / 2, d, false, 0);
+}
+
+const tree = (c: Ctx, x: number, z: number, s = 0.9) => c.data.trees.push({ x, z, s, kind: c.rnd() < 0.5 ? 1 : 0 });
+
+/** Schrottplatz: hoher Zaun mit Tor zur Straße (lz = 1: Tor nach +z, sonst -z), Autopressen-Stapel, Kran, Bürocontainer und Schild. */
+export function addScrapyard(data: ChunkData, cx: number, cz: number, size: number, rnd: () => number, lz: number) {
+  const c: Ctx = { data, rnd };
+  const out = lz === 1 ? 1 : -1; // Richtung zur Straße
+  fenceRect(c, cx, cz, size - 1, size - 1, lz === 1 ? 2 : 3, 0x6a6e74, 2.2);
+  P(c, cx, H, cz, size - 2, 0.04, size - 2, 0x4a4743); // Schotterboden
+  const rust = [0x8a4a32, 0x6a6e74, 0x3a5a7a, 0x7a6a3a, 0x5a3a3a, 0x4a4f55];
+  // Stapel zerquetschter Autos (Quader), je mit Hindernis
+  for (const [dx, dz] of [[-6, -out * 3], [-1, -out * 6], [5, -out * 3]] as const) {
+    const n = 2 + Math.floor(rnd() * 3);
+    for (let k = 0; k < n; k++) P(c, cx + dx + (rnd() - 0.5) * 0.4, H + k * 0.7, cz + dz + (rnd() - 0.5) * 0.4, 3.8, 0.65, 1.8, rust[Math.floor(rnd() * rust.length)]);
+    data.colliders.push({ x: cx + dx, z: cz + dz, r: 2.0, h: 0.7 * n });
+  }
+  // Kran: Mast, Ausleger, Seil und Magnet
+  P(c, cx + 8, H, cz - out * 8, 0.6, 9, 0.6, 0xe8b300); P(c, cx + 4, H + 9, cz - out * 8, 9, 0.4, 0.5, 0xe8b300); P(c, cx + 1, H + 5, cz - out * 8, 0.06, 4, 0.06, 0x333333); P(c, cx + 1, H + 4.6, cz - out * 8, 1.2, 0.4, 1.2, 0x555a60);
+  data.colliders.push({ x: cx + 8, z: cz - out * 8, r: 0.6, h: 9 });
+  // Bürocontainer am Tor
+  data.buildings.push({ x: cx - 7, z: cz + out * (size / 2 - 3), w: 5.6, d: 5.2, h: 2.6, color: 0x3a6a9a });
+  data.labels.push({ x: cx, y: H + 3.1, z: cz + out * (size / 2 + 0.1), ry: out > 0 ? 0 : Math.PI, w: 7, h: 1.1, text: 'SCHROTTPLATZ', style: 'poster' });
+  data.glows.push({ x: cx + 4, y: H + 9.4, z: cz - out * 8, w: 0.4, h: 0.4, d: 0.4, color: 0xff6a1a });
+}
+
+/** Wohnhaus mit Garten und Zaun auf einem Grundstück. */
+export function addGardenHouse(data: ChunkData, cx: number, cz: number, size: number, rnd: () => number) {
+  const c: Ctx = { data, rnd };
+  const wall = [0xe6d9c0, 0xd9b99a, 0xc9d4c0, 0xe9e2d6][Math.floor(rnd() * 4)], roof = [0x9a4a3a, 0x5a5f66, 0x7a5a44][Math.floor(rnd() * 3)];
+  const hw = 9 + rnd() * 2, hd = 7 + rnd() * 2, back = cz - size / 2 + hd / 2 + 2.5;
+  data.buildings.push({ x: cx, z: back, w: hw, d: hd, h: 4.2, color: wall });
+  data.gables.push({ x: cx, z: back, w: hw + 0.6, d: hd + 0.6, y: H + 4.2, h: 2.2, rot: 0, color: roof });
+  fenceRect(c, cx, cz, size - 1, size - 1, 2);
+  { const fz = back + hd / 2; T(c, cx, H, fz + 0.06, 1.3, 2.4, 0.16, 0x5a3a22); data.shops.push({ x: cx, z: fz + 0.9, nx: 0, nz: 1, kind: 'house' }); } // Haustür
+  P(c, cx, H, cz + 1.5, size - 3, 0.04, size - hd - 6, 0x5f9a4a); // Rasen
+  P(c, cx, H, cz + size / 2 - 3.5, 1.6, 0.03, 7, 0xb9ad98); // Gartenweg zum Tor
+  for (let k = 0; k < 6; k++) P(c, cx - size / 2 + 3 + k * 2.2, H, back + hd / 2 + 1.4, 0.9, 0.35, 0.9, [0xe0507a, 0xf2c200, 0xffffff, 0xb455e0][k % 4]); // Blumenbeet
+  tree(c, cx - size / 2 + 3.2, cz + 2 + rnd() * 3);
+  if (rnd() < 0.6) tree(c, cx + size / 2 - 3.2, cz + rnd() * 5);
+  if (rnd() < 0.5) { P(c, cx + size / 2 - 3, H, back + 1, 2.2, 2, 2, 0x8a6a48); P(c, cx + size / 2 - 3, H + 2, back + 1, 2.6, 0.2, 2.6, 0x4a4f55); } // Geräteschuppen
+}
+
+/** Schule: Backsteinbau mit Schulhof, Zaun, Fahnenmast. */
+export function addSchool(data: ChunkData, cx: number, cz: number, size: number, rnd: () => number) {
+  const c: Ctx = { data, rnd };
+  const bz = cz - size / 2 + 5.5;
+  data.buildings.push({ x: cx, z: bz, w: size - 5, d: 9, h: 9, color: 0xb5523a });
+  T(c, cx, H + 4.2, bz, size - 4.6, 0.5, 9.4, 0xe8dcc8); T(c, cx, H + 9 - 0.4, bz, size - 4.4, 0.4, 9.4, 0xe8dcc8);
+  T(c, cx, H, bz, size - 4.6, 0.8, 9.4, 0x6a3a2a);
+  data.roofs.push({ x: cx, z: bz, w: 3, d: 3, h: 3.5, y: H + 9 }); // Uhrenturm
+  label(c, cx, H + 6.2, bz + 4.56, 0, 7, 'SCHULE'); label(c, cx + (size - 5) / 2 + 0.06, H + 6.2, bz, Math.PI / 2, 5, 'SCHULE');
+  fenceRect(c, cx, cz, size - 1, size - 1, 2, 0x4a5a6a, 1.6);
+  P(c, cx, H, cz + 5, size - 4, 0.04, size - 15, 0xb8b2a6); // Hof
+  P(c, cx, H + 0.04, cz + 5, 0.08, 0.01, size - 15, 0xffffff); P(c, cx, H + 0.04, cz + 5, size - 4, 0.01, 0.08, 0xffffff);
+  P(c, cx - size / 2 + 3, H, cz + size / 2 - 3, 0.15, 7, 0.15, 0xcfd2d6); P(c, cx - size / 2 + 3.5, H + 6.2, cz + size / 2 - 3, 1, 0.7, 0.04, 0xc9302c); // Fahne
+  P(c, cx + size / 2 - 4, H, cz + 3, 0.1, 3, 0.1, 0x888888); P(c, cx + size / 2 - 4, H + 2.9, cz + 3, 0.9, 0.08, 0.9, 0xf2c200); // Korb
+  tree(c, cx - size / 2 + 3, cz + 2); tree(c, cx + size / 2 - 3, cz - 1);
+  T(c, cx + 3, H, bz + 4.56, 2.2, 3.0, 0.16, 0x3a4a56); data.shops.push({ x: cx + 3, z: bz + 5.4, nx: 0, nz: 1, kind: 'school' }); // Haupteingang
+  mark(c, cx, cz, false, 'school');
+}
+
+/** Kindergarten: kleiner bunter Bau mit Spielplatz. */
+export function addKindergarten(data: ChunkData, cx: number, cz: number, size: number, rnd: () => number) {
+  const c: Ctx = { data, rnd };
+  const bz = cz - size / 2 + 4.5, col = [0xf2c14e, 0x7fc8a9, 0xf08a9c, 0x8ab6f0][Math.floor(rnd() * 4)];
+  data.buildings.push({ x: cx, z: bz, w: 13, d: 7, h: 4, color: col });
+  data.gables.push({ x: cx, z: bz, w: 13.6, d: 7.6, y: H + 4, h: 1.8, rot: 0, color: 0xc9473a });
+  T(c, cx, H, bz, 13.3, 0.6, 7.3, 0x6a6f76);
+  label(c, cx, H + 3, bz + 3.56, 0, 6, 'KINDERGARTEN');
+  T(c, cx + 4, H, bz + 3.56, 1.6, 2.4, 0.16, 0x7a4a2a); data.shops.push({ x: cx + 4, z: bz + 4.4, nx: 0, nz: 1, kind: 'kinder' }); // Eingang
+  fenceRect(c, cx, cz, size - 1, size - 1, 2, 0xf2c200, 1.0);
+  P(c, cx, H, cz + 4, size - 4, 0.04, size - 11, 0xd9c28c); // Sandboden
+  P(c, cx - 3, H, cz + 3, 3, 0.3, 3, 0x7a5a2a); // Sandkasten
+  P(c, cx + 3, H + 1.2, cz + 3, 0.2, 1.2, 2.6, 0xc9302c); P(c, cx + 3, H, cz + 4.2, 2, 0.15, 0.8, 0x2f80c8); // Rutsche
+  P(c, cx + 5.5, H, cz + 6, 0.1, 2.2, 0.1, 0x888888); P(c, cx + 7, H, cz + 6, 0.1, 2.2, 0.1, 0x888888); P(c, cx + 6.25, H + 2.1, cz + 6, 1.7, 0.1, 0.1, 0x888888); // Schaukel
+  tree(c, cx - size / 2 + 2.6, cz + 5); tree(c, cx + size / 2 - 2.6, cz - 2);
+}
+
+/** Büropark: zwei verbundene Glastürme. */
+export function addOfficePark(data: ChunkData, cx: number, cz: number, size: number, rnd: () => number) {
+  const c: Ctx = { data, rnd };
+  const h1 = 30 + rnd() * 18, h2 = 18 + rnd() * 8;
+  data.buildings.push({ x: cx - 4, z: cz, w: 11, d: size - 8, h: h1, color: 0x6f8fb0 });
+  data.buildings.push({ x: cx + 5, z: cz, w: 9, d: size - 8, h: h2, color: 0x89a4bf });
+  T(c, cx - 4, H, cz, 11.4, 1.2, size - 7.6, 0x2a3440); T(c, cx + 5, H, cz, 9.4, 1.2, size - 7.6, 0x2a3440);
+  T(c, cx - 4, H + h1 - 0.5, cz, 11.4, 0.6, size - 7.6, 0x2a3440);
+  data.antennas.push({ x: cx - 4, z: cz, y: H + h1, h: 8 });
+  label(c, cx + 9.56, H + 5.5, cz, Math.PI / 2, 7, 'BÜROPARK');
+  T(c, cx + 9.56, H, cz + 4, 0.16, 3.0, 2.6, 0x2a3440); data.shops.push({ x: cx + 10.4, z: cz + 4, nx: 1, nz: 0, kind: 'office' }); // Haupteingang
+  P(c, cx, H, cz + size / 2 - 1.8, size - 2, 0.05, 2.4, 0x6a6e74); // Zufahrt
+  tree(c, cx - size / 2 + 2, cz - size / 2 + 2); tree(c, cx + size / 2 - 2, cz - size / 2 + 2);
+}
+
+/** Immobilienmakler: kleines Büro mit gelbem Schild und Schaufenster; side = Seite (-1/+1 in x), an der die Straße liegt. */
+export function addRealtor(data: ChunkData, cx: number, cz: number, size: number, rnd: () => number, side: number) {
+  const c: Ctx = { data, rnd };
+  const bw = 9, bd = 13, h = 7;
+  const bx = cx + side * (size / 2 - 6.5 - 0.5);
+  data.buildings.push({ x: bx, z: cz, w: bw, d: bd, h, color: 0xe9e2d0 });
+  T(c, bx, H, cz, bw + 0.3, 1.1, bd + 0.3, 0x8a7a4a); T(c, bx, H + h - 0.5, cz, bw + 0.4, 0.6, bd + 0.4, 0xc9a227);
+  const fx = bx + side * (bw / 2); // Fassade zur Straße
+  T(c, fx + side * 0.1, H + 1.1, cz + 3.4, 0.2, 2.4, 4.2, 0x9fd0e8); // Schaufenster
+  T(c, fx + side * 0.1, H, cz - 2.6, 0.3, 3.2, 3.0, 0x3a4a56); // Tür
+  T(c, fx + side * 0.2, H + 3.3, cz - 2.6, 0.6, 0.35, 4.4, 0xe8c64a);
+  data.labels.push({ x: fx + side * 0.07, y: H + 5.2, z: cz, ry: side > 0 ? Math.PI / 2 : -Math.PI / 2, w: 8, h: 1.2, text: 'IMMOBILIEN', style: 'poster' });
+  data.glows.push({ x: fx + side * 0.4, y: H + h + 2.2, z: cz, w: 0.5, h: 0.5, d: 0.5, color: 0xffd23a });
+  T(c, bx, H + h, cz, 0.3, 2.2, 0.3, 0xe8c64a); // Mast mit Leuchte
+  P(c, cx - side * (size / 2 - 3), H, cz, 2.4, 0.05, size - 4, 0x6a6e74); // Hof
+  tree(c, cx - side * 3, cz - size / 2 + 2);
+  data.shops.push({ x: fx + side * 1.2, z: cz - 2.6, nx: side, nz: 0, kind: 'realtor' });
+}
+
+/** Bank: Steinbau mit Säulen und Schild, zwei Geldautomaten an der Fassade. */
+export function addBank(data: ChunkData, cx: number, cz: number, size: number, rnd: () => number, side: number) {
+  const c: Ctx = { data, rnd };
+  const bw = 10, bd = 15, h = 9;
+  const bx = cx + side * (size / 2 - 7 - 0.5);
+  data.buildings.push({ x: bx, z: cz, w: bw, d: bd, h, color: 0xd6dbd4 });
+  T(c, bx, H, cz, bw + 0.3, 1.1, bd + 0.3, 0x5d6a60); T(c, bx, H + h - 0.6, cz, bw + 0.5, 0.7, bd + 0.5, 0x2e9e5b);
+  const fx = bx + side * (bw / 2);
+  for (const dz of [-5.4, -2.6, 2.6, 5.4]) T(c, fx + side * 0.3, H, cz + dz, 0.6, h - 0.8, 0.6, 0xe9ece6); // Säulen
+  T(c, fx + side * 0.1, H, cz, 0.3, 3.2, 3.0, 0x3a4a56); // Tür
+  T(c, fx + side * 0.25, H + 3.3, cz, 0.7, 0.4, 5.2, 0x2e9e5b);
+  data.labels.push({ x: fx + side * 0.07, y: H + 6.0, z: cz, ry: side > 0 ? Math.PI / 2 : -Math.PI / 2, w: 6, h: 1.2, text: 'BANK', style: 'poster' });
+  data.glows.push({ x: fx + side * 0.5, y: H + h + 1.6, z: cz, w: 0.5, h: 0.5, d: 0.5, color: 0x58f08a });
+  P(c, cx - side * (size / 2 - 3), H, cz, 2.4, 0.05, size - 4, 0x6a6e74);
+  data.shops.push({ x: fx + side * 1.4, z: cz, nx: side, nz: 0, kind: 'bank' });
+  // Geldautomaten links und rechts der Tür
+  data.atms = data.atms ?? [];
+  for (const dz of [-8.2, 8.2]) {
+    const ax = fx + side * 0.5;
+    P(c, ax, H, cz + dz, 0.5, 1.9, 1.0, 0x2a2f36);
+    data.glows.push({ x: ax + side * 0.28, y: H + 1.3, z: cz + dz, w: 0.05, h: 0.45, d: 0.7, color: 0x40d070 });
+    data.colliders.push({ x: ax, z: cz + dz, r: 0.6, h: 1.9 });
+    data.atms.push({ x: ax + side * 1.1, z: cz + dz, nx: side, nz: 0 });
+  }
+}
+
+/** Hotel: hohes Haus mit Säulen, Schild und Rezeption (Tür an der Straßenseite). */
+export function addHotel(data: ChunkData, cx: number, cz: number, size: number, rnd: () => number, side: number) {
+  const c: Ctx = { data, rnd };
+  const bw = 12, bd = 18, h = 24;
+  const bx = cx + side * (size / 2 - 8 - 0.5);
+  data.buildings.push({ x: bx, z: cz, w: bw, d: bd, h, color: 0xe6d8bf });
+  T(c, bx, H, cz, bw + 0.3, 1.4, bd + 0.3, 0x6a4a8a); T(c, bx, H + h - 0.8, cz, bw + 0.6, 0.9, bd + 0.6, 0xb57edc);
+  T(c, bx, H + 8, cz, bw + 0.3, 0.5, bd + 0.3, 0x6a4a8a);
+  const fx = bx + side * (bw / 2);
+  T(c, fx + side * 0.1, H, cz, 0.3, 3.4, 3.2, 0x3a4a56); // Tür
+  T(c, fx + side * 1.2, H + 3.5, cz, 2.4, 0.3, 6.0, 0xb57edc); // Vordach
+  for (const dz of [-3, 3]) T(c, fx + side * 2.2, H, cz + dz, 0.4, 3.5, 0.4, 0xe9e2f0); // Pfosten
+  data.labels.push({ x: fx + side * 0.07, y: H + h - 4, z: cz, ry: side > 0 ? Math.PI / 2 : -Math.PI / 2, w: 8, h: 1.6, text: 'HOTEL', style: 'poster' });
+  data.glows.push({ x: fx + side * 0.5, y: H + h + 1.6, z: cz, w: 0.6, h: 0.6, d: 0.6, color: 0xd9a8ff });
+  P(c, cx - side * (size / 2 - 3), H, cz, 2.4, 0.05, size - 4, 0x6a6e74);
+  data.shops.push({ x: fx + side * 1.4, z: cz, nx: side, nz: 0, kind: 'hotel' });
+}
+
+/** Juwelier: schmaler Laden mit Goldschild, Schaufenster und Sicherheitsgitter. */
+export function addJewelry(data: ChunkData, cx: number, cz: number, size: number, rnd: () => number, side: number) {
+  const c: Ctx = { data, rnd };
+  const bw = 8, bd = 12, h = 6;
+  const bx = cx + side * (size / 2 - 5.5 - 0.5);
+  data.buildings.push({ x: bx, z: cz, w: bw, d: bd, h, color: 0xe8e4dc });
+  T(c, bx, H, cz, bw + 0.3, 1.0, bd + 0.3, 0x3a3a42); T(c, bx, H + h - 0.5, cz, bw + 0.4, 0.6, bd + 0.4, 0xc9a227);
+  const fx = bx + side * (bw / 2);
+  T(c, fx + side * 0.1, H + 1.0, cz + 3.0, 0.2, 2.2, 4.4, 0x9fd0e8); // Schaufenster
+  T(c, fx + side * 0.25, H + 1.0, cz + 3.0, 0.1, 2.2, 0.15, 0xc9a227); T(c, fx + side * 0.25, H + 2.1, cz + 3.0, 0.1, 0.12, 4.4, 0xc9a227); // Gitter
+  T(c, fx + side * 0.1, H, cz - 3.0, 0.3, 3.0, 2.6, 0x2a2a32); // Tür
+  T(c, fx + side * 0.2, H + 3.1, cz, 0.6, 0.4, 7.0, 0xc9a227);
+  data.labels.push({ x: fx + side * 0.07, y: H + 4.6, z: cz, ry: side > 0 ? Math.PI / 2 : -Math.PI / 2, w: 7, h: 1.2, text: 'JUWELIER', style: 'poster' });
+  data.glows.push({ x: fx + side * 0.4, y: H + h + 1.2, z: cz, w: 0.5, h: 0.5, d: 0.5, color: 0xffe27a });
+  P(c, cx - side * (size / 2 - 3), H, cz, 2.4, 0.05, size - 4, 0x6a6e74);
+  data.shops.push({ x: fx + side * 1.3, z: cz - 3.0, nx: side, nz: 0, kind: 'jewelry' });
+}
+
+/** Feuerwache oder Rettungswache: Hallenhaus mit drei Rolltoren, Schild und Vorplatz. */
+export function addEmergencyStation(data: ChunkData, cx: number, cz: number, size: number, rnd: () => number, side: number, kind: 'fire' | 'ems') {
+  const c: Ctx = { data, rnd };
+  const bw = 12, bd = 22, h = 7;
+  const fire = kind === 'fire';
+  const main = fire ? 0x7a1a16 : 0xdfe4e8, accent = fire ? 0xf2f2f2 : 0xe8453c;
+  const bx = cx + side * (size / 2 - 7 - 0.5);
+  data.buildings.push({ x: bx, z: cz, w: bw, d: bd, h, color: fire ? 0xe2594a : 0xfafcfd });
+  T(c, bx, H, cz, bw + 0.3, 1.0, bd + 0.3, main); T(c, bx, H + h - 0.7, cz, bw + 0.5, 0.8, bd + 0.5, main);
+  T(c, bx, H + h * 0.55, cz, bw + 0.4, 0.8, bd + 0.4, accent); // Farbband rund um das Haus (Rettung rot, Feuerwehr weiß)
+  const fx = bx + side * (bw / 2);
+  for (const dz of [-6.5, 0, 6.5]) { // Rolltore
+    T(c, fx + side * 0.1, H, cz + dz, 0.3, 3.6, 5.0, 0x7a7e84);
+    T(c, fx + side * 0.2, H + 3.6, cz + dz, 0.2, 0.3, 5.3, accent);
+  }
+  data.labels.push({ x: fx + side * 0.07, y: H + h - 1.7, z: cz, ry: side > 0 ? Math.PI / 2 : -Math.PI / 2, w: fire ? 8.5 : 9.5, h: 1.2, text: fire ? 'FEUERWEHR' : 'RETTUNGSWACHE', style: 'poster' });
+  data.glows.push({ x: bx, y: H + h + 0.4, z: cz, w: 0.6, h: 0.6, d: 0.6, color: fire ? 0xff3a2a : 0x5aa8ff });
+  const apronX = cx - side * (size / 2 - 3.5);
+  P(c, apronX, H, cz, 9, 0.05, size - 4, 0x55585d); // Vorplatz
+  for (const dz of [-7, 7]) data.parking.push({ x: apronX, z: cz + dz, heading: 0, id: `emg${Math.round(cx)},${Math.round(cz)},${dz}`, seed: 0, model: fire ? 'firetruck' : 'ambulance' }); // Bereitschaftswagen
+  mark(c, bx, cz, false, kind);
+}
+
+/** Tankstelle: Kiosk mit Tür, Dach über vier Zapfsäulen, Preisschild. */
+export function addFuelStation(data: ChunkData, cx: number, cz: number, size: number, rnd: () => number, side: number) {
+  const c: Ctx = { data, rnd };
+  P(c, cx, H, cz, size - 1, 0.04, size - 1, 0x4a4c50); // Asphalt
+  const kw = 8, kd = 6, kx = cx - side * (size / 2 - 5), kzz = cz - size / 2 + 5;
+  data.buildings.push({ x: kx, z: kzz, w: kw, d: kd, h: 4, color: 0xf0e6d0 });
+  T(c, kx, H + 3.4, kzz, kw + 0.6, 0.6, kd + 0.6, 0xe07b1a);
+  T(c, kx, H, kzz, kw + 0.3, 0.9, kd + 0.3, 0x8a5a2a);
+  data.labels.push({ x: kx, y: H + 3.7, z: kzz + kd / 2 + 0.34, ry: 0, w: 6.5, h: 0.9, text: 'TANKSTELLE', style: 'poster' });
+  data.shops.push({ x: kx, z: kzz + kd / 2 + 1.2, nx: 0, nz: 1, kind: 'kiosk' });
+  // Dach über den Zapfsäulen
+  const roofY = H + 4.6, pz = cz + 3.5;
+  for (const sx of [-1, 1]) for (const sz of [-1, 1]) { P(c, cx + sx * 6, H, pz + sz * 3.4, 0.5, 4.6, 0.5, 0xd8d8d8); data.colliders.push({ x: cx + sx * 6, z: pz + sz * 3.4, r: 0.4, h: 4.6 }); }
+  P(c, cx, roofY, pz, 14, 0.5, 9.5, 0xe07b1a);
+  T(c, cx, roofY - 0.2, pz, 14.2, 0.3, 9.7, 0xf2f2f2);
+  data.pumps = data.pumps ?? [];
+  for (const px of [-3, 3]) for (const sz of [-1, 1]) {
+    const zz = pz + sz * 1.7;
+    P(c, cx + px, H, zz, 0.7, 1.5, 1.4, 0xc8161d);
+    P(c, cx + px, H + 1.5, zz, 0.7, 0.35, 1.2, 0x2a2f36);
+    data.colliders.push({ x: cx + px, z: zz, r: 0.6, h: 1.5 });
+    data.pumps.push({ x: cx + px, z: zz + sz * 2.4 });
+  }
+  data.glows.push({ x: cx, y: roofY + 0.9, z: pz + 4.8, w: 6, h: 0.5, d: 0.1, color: 0xffd23a });
+  // Standplätze am Zapfhahn: weiße Markierung auf dem Asphalt
+  for (const p of data.pumps ?? []) {
+    if (Math.abs(p.x - cx) > 3.5 || Math.abs(p.z - pz) > 5) continue; // nur die dieser Tankstelle
+    for (const dz of [-1.1, 1.1]) P(c, p.x, H + 0.04, p.z + dz, 4.4, 0.01, 0.1, 0xe8e8e0);
+    for (const dx of [-2.2, 2.2]) P(c, p.x + dx, H + 0.04, p.z, 0.1, 0.01, 2.3, 0xe8e8e0);
+  }
+  // Preismast an der Einfahrt: Schild mit Preis, Leuchte
+  P(c, cx + side * (size / 2 - 1.2), H, cz + size / 2 - 1.2, 0.3, 6.5, 0.3, 0x6a7077);
+  P(c, cx + side * (size / 2 - 1.2), H + 5.2, cz + size / 2 - 1.2, 0.5, 2.6, 2.4, 0x2a2f36);
+  data.labels.push({ x: cx + side * (size / 2 - 1.2), y: H + 6.1, z: cz + size / 2 - 0.05, ry: 0, w: 2.2, h: 0.9, text: 'SUPER 1,79', style: 'poster' });
+  data.labels.push({ x: cx + side * (size / 2 - 1.2), y: H + 5.4, z: cz + size / 2 - 0.05, ry: 0, w: 2.2, h: 0.9, text: 'DIESEL 1,69', style: 'poster' });
+  data.glows.push({ x: cx + side * (size / 2 - 1.2), y: H + 7.1, z: cz + size / 2 - 1.2, w: 0.6, h: 0.3, d: 0.6, color: 0xffd23a });
+  tree(c, cx - side * (size / 2 - 2), cz + size / 2 - 3);
+}
+
+/** Markt: Stände mit Markisen und Kisten, Schild. */
+export function addMarket(data: ChunkData, cx: number, cz: number, size: number, rnd: () => number) {
+  const c: Ctx = { data, rnd };
+  P(c, cx, H, cz, size - 1, 0.04, size - 1, 0xb3aa98); // Pflaster
+  const cols = [0xc9302c, 0x2f80c8, 0xf2c200, 0x3fa34d, 0xe07a1f];
+  for (let r = 0; r < 2; r++) for (let k = 0; k < 3; k++) {
+    const x = cx - 6.5 + k * 6.5, z = cz - 4.5 + r * 8;
+    P(c, x, H, z, 3.6, 0.9, 1.6, 0x8a6a48); // Tresen
+    for (const [dx, dz] of [[-1.7, -0.7], [1.7, -0.7], [-1.7, 0.7], [1.7, 0.7]]) P(c, x + dx, H, z + dz, 0.08, 2.4, 0.08, 0x666666);
+    data.awnings.push({ x, z, w: 3.9, d: 2.2, y: H + 2.4, color: cols[(k + r * 2 + Math.floor(rnd() * 5)) % cols.length] });
+    for (let q = 0; q < 4; q++) P(c, x - 1.4 + q * 0.9, H + 0.9, z, 0.6, 0.3 + rnd() * 0.15, 0.6, [0xd9402c, 0xf2a21f, 0x6ab04c, 0xb455e0][q]); // Ware
+    for (const dx of [-1.2, 0, 1.2]) data.colliders.push({ x: x + dx, z, r: 0.9, h: 2.4 });
+    (data.stalls ??= []).push({ x, z });
+  }
+  P(c, cx + size / 2 - 2, H, cz + size / 2 - 2, 0.12, 3.2, 0.12, 0x666666);
+  label(c, cx, H + 3.8, cz + size / 2 - 0.2, 0, 7, 'MARKT');
+  for (let k = 0; k < 4; k++) P(c, cx - 8 + k * 5, H, cz + size / 2 - 2, 0.8, 0.6, 0.8, 0x9a7a52); // Kisten
+}
+
+/** Krankenhaus: weißer Block mit rotem Kreuz, Landeplatz. Belegt einen ganzen Block. */
+export function addHospital(data: ChunkData, cx: number, cz: number, rnd: () => number) {
+  const c: Ctx = { data, rnd };
+  data.buildings.push({ x: cx, z: cz + 3, w: 38, d: 22, h: 22, color: 0xeaeff2 });
+  data.buildings.push({ x: cx - 12, z: cz - 12, w: 14, d: 8, h: 10, color: 0xdde4e8 });
+  T(c, cx, H, cz + 3, 38.4, 1.2, 22.4, 0x7a8a96); T(c, cx, H + 22 - 0.5, cz + 3, 38.4, 0.6, 22.4, 0xc0262c);
+  T(c, cx, H + 11, cz + 3, 38.4, 0.7, 22.4, 0xc0262c);
+  T(c, cx + 10, H + 22, cz + 3, 12, 0.25, 12, 0x555a60); // Landeplatz
+  label(c, cx + 10, H + 22.3, cz + 3, 0, 5, 'H');
+  T(c, cx, H + 13.5, cz + 14.2, 1.6, 6, 0.35, 0xd0202a); T(c, cx, H + 15.7, cz + 14.2, 6, 1.6, 0.35, 0xd0202a); // rotes Kreuz an der Südfront
+  label(c, cx, H + 8, cz + 14.18, 0, 12, 'KRANKENHAUS');
+  label(c, cx + 19.06, H + 8, cz + 3, Math.PI / 2, 10, 'KRANKENHAUS');
+  T(c, cx, H + 22.25, cz - 8, 0.7, 10, 0.7, 0xd0202a);
+  data.glows.push({ x: cx, y: H + 33, z: cz - 8, w: 1.6, h: 0.6, d: 1.6, color: 0xff3b3b });
+  P(c, cx, H, cz + 18, 20, 0.04, 6, 0xc9ccd0); // Zufahrt
+  T(c, cx + 8, H, cz + 14.25, 3.2, 3.4, 0.3, 0x3a4a56); T(c, cx + 8, H + 3.4, cz + 14.25, 4.4, 0.35, 0.5, 0xd0202a); // Eingang
+  data.shops.push({ x: cx + 8, z: cz + 15.2, nx: 0, nz: 1, kind: 'hospital' });
+  mark(c, cx, cz, true, 'hospital');
+}
+
+/** Gefängnis: Mauerring mit Wachtürmen und Zellenblock. Belegt einen ganzen Block (Tor im Süden). */
+export function addPrison(data: ChunkData, cx: number, cz: number, block: number, rnd: () => number) {
+  const c: Ctx = { data, rnd };
+  const half = block / 2 - 3, wall = 0x8b8f94, t = 1, gap = 5;
+  data.buildings.push({ x: cx, z: cz - half, w: half * 2, d: t, h: 4, color: wall }); // Nord
+  data.buildings.push({ x: cx - half, z: cz, w: t, d: half * 2, h: 4, color: wall }); // West
+  data.buildings.push({ x: cx + half, z: cz, w: t, d: half * 2, h: 4, color: wall }); // Ost
+  const sw = (half * 2 - gap) / 2;
+  data.buildings.push({ x: cx - gap / 2 - sw / 2, z: cz + half, w: sw, d: t, h: 4, color: wall }); // Süd mit Tor
+  data.buildings.push({ x: cx + gap / 2 + sw / 2, z: cz + half, w: sw, d: t, h: 4, color: wall });
+  // Die Mauer ist als Gebäude nur Kollision; sichtbar wird eine glatte, minimal größere Hülle (der Fassadenshader würde sonst Schaufenster aufmalen)
+  for (const w of data.buildings.slice(-5)) P(c, w.x, H, w.z, w.w + 0.12, w.h + 0.05, w.d + 0.12, wall);
+  for (const [sx, sz] of [[-1, -1], [1, -1], [-1, 1], [1, 1]]) {
+    data.buildings.push({ x: cx + sx * half, z: cz + sz * half, w: 3.4, d: 3.4, h: 11, color: 0x6e7378 });
+    T(c, cx + sx * half, H + 11, cz + sz * half, 4.4, 0.8, 4.4, 0x3a3e44);
+    data.glows.push({ x: cx + sx * half, y: H + 11.4, z: cz + sz * half, w: 1.2, h: 0.5, d: 1.2, color: 0xfff2a0 });
+  }
+  data.buildings.push({ x: cx, z: cz - 3, w: 24, d: 14, h: 12, color: 0x9a9da2 });
+  T(c, cx, H + 12, cz - 3, 24.4, 0.6, 14.4, 0x44484e);
+  P(c, cx, H, cz + 9, 24, 0.04, 8, 0x77797c); // Hof
+  for (let k = 0; k < 5; k++) P(c, cx - 8 + k * 4, H, cz + 9, 0.05, 2.5, 5, 0x333333); // Gitter
+  label(c, cx, H + 5.2, cz + half + 0.56, 0, 9, 'GEFÄNGNIS');
+  label(c, cx, H + 5.2, cz + half - 0.56, Math.PI, 9, 'GEFÄNGNIS');
+  T(c, cx, H, cz + 4.15, 3, 3.2, 0.3, 0x2a2c30); T(c, cx, H + 3.2, cz + 4.15, 4.2, 0.35, 0.5, 0xe0a21f); // Eingang zum Zellenblock
+  data.shops.push({ x: cx, z: cz + 5.2, nx: 0, nz: 1, kind: 'prison' });
+  mark(c, cx, cz, true, 'prison');
+}
+
+/** Mini-Kreisverkehr: überfahrbare Mittelinsel mit Ring und Bepflanzung (ohne Kollision, damit der Verkehr nicht hängt). */
+export function addRoundabout(data: ChunkData, x: number, z: number, rnd: () => number) {
+  const c: Ctx = { data, rnd };
+  const ring = (r: number, h: number, y: number, color: number) => { // Achteck aus zwei Kästen angenähert
+    P(c, x, y, z, r * 2, h, r * 0.83 * 2, color); P(c, x, y, z, r * 0.83 * 2, h, r * 2, color);
+  };
+  ring(4.2, 0.03, 0.02, 0xe8e8e0);
+  ring(3.6, 0.05, 0.02, 0x6a6e74);
+  ring(2.6, 0.1, 0.02, 0xa9a49a);
+  ring(2.2, 0.14, 0.02, 0x5f9a4a);
+  data.trees.push({ x, z, s: 0.9, kind: 1 });
+  for (let k = 0; k < 4; k++) P(c, x + Math.cos(k * 1.571) * 1.4, 0.1, z + Math.sin(k * 1.571) * 1.4, 0.5, 0.35, 0.5, [0xe0507a, 0xf2c200, 0xffffff, 0xb455e0][k]);
+}
+
+/**
+ * Überführung: Die Hauptstraße (Achse 'z' = Nord-Süd, 'x' = Ost-West) steigt auf massiven Rampen an und läuft auf einer Brücke
+ * über die Querstraße. Fahrbahn mit Mittellinie, Gehwege an beiden Seiten, Brüstungen (mit Kollision auf Brückenhöhe) und vier Pfeiler.
+ * Die begehbare Höhe liefert overpassHeight() in groundHeight().
+ */
+export function addOverpass(data: ChunkData, cx: number, cz: number, axis: 'z' | 'x', bounds: { x0: number; z0: number; size: number }) {
+  const inside = (x: number, z: number) => x >= bounds.x0 && x < bounds.x0 + bounds.size && z >= bounds.z0 && z < bounds.z0 + bounds.size;
+  const c: Ctx = { data, rnd: () => 0.5 };
+  const reach = OP_REACH, step = 2;
+  const place = (s: number, lat: number, y: number, along: number, w: number, h: number, color: number) => { // along = Länge längs der Achse, w = Breite quer
+    const px = axis === 'z' ? cx + lat : cx + s, pz = axis === 'z' ? cz + s : cz + lat;
+    if (!inside(px, pz)) return;
+    if (axis === 'z') P(c, px, y, pz, w, h, along, color); else P(c, px, y, pz, along, h, w, color);
+  };
+  // Abschnitte: Rampen in feinen Stufen (glatterer Anstieg), flaches Mittelstück in 2-m-Stücken
+  const segs: { s0: number; len: number }[] = [];
+  const cut = (a: number, b: number, n: number) => { for (let k = 0; k < n; k++) segs.push({ s0: a + ((b - a) * k) / n, len: (b - a) / n }); };
+  cut(-reach, -OP.flat, Math.ceil((reach - OP.flat) / 0.7)); cut(-OP.flat, OP.flat, Math.round((OP.flat * 2) / step)); cut(OP.flat, reach, Math.ceil((reach - OP.flat) / 0.7));
+  let sinceMark = 0, sinceCol = 0;
+  for (const sg of segs) {
+    const s = sg.s0 + sg.len / 2, h = profileAt(s), L = sg.len + 0.02;
+    if (h < 0) continue;
+    const flat = Math.abs(s) <= OP.flat;
+    if (flat) place(s, 0, h - 0.8, L, OP.half * 2, 0.8, 0x8d8c86); // Brückenplatte
+    else place(s, 0, 0, L, OP.half * 2, Math.max(0.05, h), 0x8d8c86); // massive Rampe
+    place(s, 0, h, L, 11.2, 0.05, 0x3a3c41); // Fahrbahn
+    place(s, -OP.half + 1.65, h, L, 2.2, 0.1, 0xb9b6ac); place(s, OP.half - 1.65, h, L, 2.2, 0.1, 0xb9b6ac); // Gehwege
+    place(s, -OP.half + 0.15, h, L, 0.3, 0.9, 0x9c9a94); place(s, OP.half - 0.15, h, L, 0.3, 0.9, 0x9c9a94); // Brüstung
+    sinceMark += sg.len; sinceCol += sg.len;
+    if (sinceMark >= 6) { sinceMark = 0; place(s, 0, h + 0.05, 1.4, 0.18, 0.02, 0xf2f2ee); } // Mittellinie
+    if (sinceCol >= 2) {
+      sinceCol = 0;
+      for (const sd of [-1, 1]) { // Kollision der Brüstung
+        const o = axis === 'z' ? { x: cx + sd * (OP.half - 0.15), z: cz + s } : { x: cx + s, z: cz + sd * (OP.half - 0.15) };
+        if (inside(o.x, o.z)) data.colliders.push({ x: o.x, z: o.z, r: 0.9, h: 1.0, y: h });
+      }
+    }
+  }
+  for (const s of [-8.2, 8.2]) for (const sd of [-1, 1]) { // Pfeiler an den Ecken der Kreuzung
+    place(s, sd * (OP.half - 0.5), 0, 1.0, 1.0, OP.h - 0.8, 0x8d8c86);
+    const o = axis === 'z' ? { x: cx + sd * (OP.half - 0.5), z: cz + s } : { x: cx + s, z: cz + sd * (OP.half - 0.5) };
+    if (inside(o.x, o.z)) data.colliders.push({ x: o.x, z: o.z, r: 0.7, h: OP.h, y: 0 });
+  }
+}

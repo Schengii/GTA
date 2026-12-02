@@ -9,3 +9,6 @@ Thumbs.db
 coverage
 .env.*
 .vite
+
+test-results/
+playwright-report/

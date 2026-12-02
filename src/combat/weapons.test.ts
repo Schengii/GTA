@@ -1,0 +1,135 @@
+import { describe, expect, it } from 'vitest';
+import { AMMO_PACK, Loadout, MeleeCombo, WEAPONS } from './weapons';
+
+describe('Loadout', () => {
+  it('startet mit Pistole (voll geladen) und sonst nichts', () => {
+    const l = new Loadout();
+    expect([...l.owned]).toEqual(['pistol']);
+    expect(l.ammo.pistol).toEqual({ mag: 12, reserve: 36 });
+    expect(l.select('rifle')).toBe(false);
+  });
+
+  it('Schüsse verbrauchen Magazin, Abklingzeit sperrt den nächsten Schuss', () => {
+    const l = new Loadout();
+    const s1 = l.trigger();
+    expect(s1 && 'id' in s1 && s1.id).toBe('pistol');
+    expect(l.ammo.pistol.mag).toBe(11);
+    expect(l.trigger()).toBeNull(); // Abklingzeit
+    l.update(0.4);
+    expect(l.trigger()).not.toBeNull();
+    expect(l.ammo.pistol.mag).toBe(10);
+  });
+
+  it('Schnellfeuer-Umbau verkürzt nur die Pistolen-Abklingzeit', () => {
+    const l = new Loadout();
+    l.trigger(true);
+    l.update(0.2);
+    expect(l.trigger(true)).not.toBeNull();
+  });
+
+  it('leeres Magazin lädt automatisch nach und füllt aus der Reserve', () => {
+    const l = new Loadout();
+    l.ammo.pistol = { mag: 1, reserve: 20 };
+    l.trigger();
+    expect(l.reloading).toBe(true);
+    expect(l.trigger()).toBeNull();
+    l.update(WEAPONS.pistol.reload + 0.01);
+    expect(l.reloading).toBe(false);
+    expect(l.ammo.pistol).toEqual({ mag: 12, reserve: 8 });
+  });
+
+  it('ohne Munition: "empty" statt Schuss', () => {
+    const l = new Loadout();
+    l.ammo.pistol = { mag: 0, reserve: 0 };
+    expect(l.trigger()).toEqual({ empty: true });
+  });
+
+  it('manuelles Nachladen nur, wenn es etwas bringt', () => {
+    const l = new Loadout();
+    expect(l.reload()).toBe(false); // Magazin voll
+    l.ammo.pistol.mag = 3;
+    expect(l.reload()).toBe(true);
+    expect(l.reload()).toBe(false); // lädt schon
+  });
+
+  it('Kauf: Waffe mit Starterpaket, Munition begrenzt, Mausrad wechselt nur zwischen besessenen', () => {
+    const l = new Loadout();
+    l.give('shotgun');
+    expect(l.ammo.shotgun).toEqual({ mag: 6, reserve: AMMO_PACK.shotgun });
+    l.give('rifle');
+    l.cycle(1);
+    expect(l.current).toBe('shotgun');
+    l.cycle(1);
+    expect(l.current).toBe('rifle');
+    l.cycle(1);
+    expect(l.current).toBe('pistol');
+    l.cycle(-1);
+    expect(l.current).toBe('rifle');
+    l.ammo.rifle = { mag: 30, reserve: WEAPONS.rifle.maxTotal - 30 };
+    expect(l.addAmmo('rifle', 10)).toBe(false);
+    expect(l.addAmmo('smg', 10)).toBe(false); // nicht im Besitz
+  });
+
+  it('Granaten: Stückzahl, Obergrenze, Wurf verbraucht eine und wechselt bei leer zurück', () => {
+    const l = new Loadout();
+    l.give('smg');
+    l.give('grenade', 5);
+    l.give('grenade', 50);
+    expect(l.ammo.grenade.reserve).toBe(WEAPONS.grenade.maxTotal);
+    l.ammo.grenade.reserve = 1;
+    l.select('grenade');
+    l.update(0.3); // Wechselpause
+    expect(l.trigger()).toMatchObject({ id: 'grenade' });
+    expect(l.ammo.grenade.reserve).toBe(0);
+    expect(l.current).toBe('pistol'); // beste vorhandene Schusswaffe (zuerst Pistole)
+  });
+
+  it('Speichern: Rundreise, ungültige Daten werden entschärft, Pistole bleibt', () => {
+    const l = new Loadout();
+    l.give('smg'); l.give('grenade', 3); l.bat = true;
+    l.ammo.smg.mag = 7;
+    const r = Loadout.fromJSON(JSON.parse(JSON.stringify(l.toJSON())));
+    expect(r.owned).toEqual(l.owned);
+    expect(r.ammo.smg.mag).toBe(7);
+    expect(r.ammo.grenade.reserve).toBe(3);
+    expect(r.bat).toBe(true);
+    const bad = Loadout.fromJSON({ owned: ['rakete', 'rifle'], ammo: { rifle: [999, -5] }, bat: 'ja' });
+    expect(bad.owned.has('pistol')).toBe(true);
+    expect(bad.owned.has('rifle')).toBe(true);
+    expect(bad.ammo.rifle).toEqual({ mag: WEAPONS.rifle.mag, reserve: 0 });
+    expect(bad.bat).toBe(false);
+    expect(Loadout.fromJSON(null).total('pistol')).toBe(48);
+  });
+});
+
+describe('Waffenwerte', () => {
+  it('sind in sich stimmig', () => {
+    expect(WEAPONS.smg.cooldown).toBeLessThan(WEAPONS.pistol.cooldown);
+    expect(WEAPONS.shotgun.pellets).toBeGreaterThan(1);
+    expect(WEAPONS.rifle.damage).toBeGreaterThan(WEAPONS.pistol.damage);
+    expect(WEAPONS.shotgun.life * WEAPONS.shotgun.speed).toBeLessThan(WEAPONS.pistol.life * WEAPONS.pistol.speed); // kürzere Reichweite
+  });
+});
+
+describe('MeleeCombo', () => {
+  it('Gerade, Gerade, Tritt, dann wieder von vorn', () => {
+    const c = new MeleeCombo();
+    expect(c.next(0).variant).toBe(0);
+    expect(c.next(0.4).variant).toBe(1);
+    const kick = c.next(0.8);
+    expect(kick.variant).toBe(2);
+    expect(kick.stun).toBeGreaterThan(0);
+    expect(kick.damage).toBeGreaterThan(c.next(1.2).damage);
+  });
+  it('Serie reißt bei zu langer Pause ab', () => {
+    const c = new MeleeCombo();
+    c.next(0); c.next(0.4);
+    expect(c.next(5).variant).toBe(0);
+  });
+  it('Baseballschläger: immer derselbe harte Schlag', () => {
+    const c = new MeleeCombo();
+    const a = c.next(0, true), b = c.next(0.7, true);
+    expect(a).toEqual(b);
+    expect(a.damage).toBeGreaterThan(c.next(10).damage * 2);
+  });
+});

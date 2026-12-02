@@ -1,19 +1,29 @@
 {
   "name": "gta-eigenes-spiel",
   "private": true,
-  "version": "0.1.0",
+  "version": "0.2.0",
   "type": "module",
+  "engines": {
+    "node": ">=22.12"
+  },
   "scripts": {
     "dev": "vite",
     "build": "tsc --noEmit && vite build",
     "preview": "vite preview",
-    "test": "vitest run"
+    "typecheck": "tsc --noEmit && tsc -p e2e/tsconfig.json --noEmit",
+    "docs:keys": "node scripts/sync-keys.mjs",
+    "test": "vitest run",
+    "test:cov": "vitest run --coverage --coverage.reporter=text-summary --coverage.reporter=text --coverage.include=src/**/*.ts --coverage.exclude=**/*.test.ts",
+    "e2e": "playwright test",
+    "check": "npm run typecheck && npm test && npm run build"
   },
   "dependencies": {
     "three": "^0.187.0"
   },
   "devDependencies": {
+    "@playwright/test": "^1.65.1",
     "@types/three": "^0.187.0",
+    "@vitest/coverage-v8": "^5.1.2",
     "typescript": "^7.0.2",
     "vite": "^8.4.0",
     "vitest": "^5.1.2"

@@ -1,7 +1,9 @@
+import { railStopDistance } from '../world/rail';
 import { BLOCK, CELL, ROAD } from '../world/city';
 import type { ChunkManager } from '../world/chunkManager';
 import type { Vehicle } from '../vehicles/vehicle';
 import { signalState } from './signals';
+import { canEnter, exitsFor, segmentFrom, nodeKind, yieldsTo } from '../world/network';
 
 export interface Pt { x: number; z: number }
 export interface Dir { dx: number; dz: number }
@@ -35,7 +37,63 @@ export function chooseTurn(d: Dir, r = Math.random()): Dir {
   return r < 0.8 ? left(d) : right(d);
 }
 
+/** Kreuzungsindex der Kreuzungsmitte c. */
+export const cellIndex = (c: Pt): [number, number] => [Math.round((c.x - ROAD_CENTER) / CELL), Math.round((c.z - ROAD_CENTER) / CELL)];
+
+/** Abbiegeentscheidung mit Straßennetz: nur erlaubte Ausfahrten (Einbahn, Sackgasse, gesperrt), geradeaus bevorzugt. */
+export function chooseTurnNet(i: number, j: number, d: Dir, r = Math.random()): Dir {
+  let exits = exitsFor(i, j, d.dx, d.dz).map(([dx, dz]) => ({ dx, dz }));
+  // In Sackgassen fährt der Verkehr nicht hinein (am Ende steht eine Absperrung)
+  const open = exits.filter((e) => segmentFrom(i, j, e.dx, e.dz).type !== 'deadend');
+  if (open.length) exits = open;
+  const straight = exits.find((e) => e.dx === d.dx && e.dz === d.dz);
+  const others = exits.filter((e) => e !== straight);
+  if (straight && (others.length === 0 || r < 0.6)) return straight;
+  const pool = others.length ? others : exits;
+  const k = straight ? (r - 0.6) / 0.4 : r;
+  return pool[Math.min(pool.length - 1, Math.floor(k * pool.length))];
+}
+
+/** Darf ein Fahrzeug an der Kreuzung c in Richtung d anfahren (Abschnitt davor ist befahrbar)? */
+export const canApproach = (c: Pt, d: Dir) => { const [i, j] = cellIndex(c); return canEnter(i, j, d.dx, d.dz); };
+
 const angleDelta = (from: number, to: number) => Math.atan2(Math.sin(to - from), Math.cos(to - from));
+/** Buslinie: Rundkurs im Uhrzeigersinn über ein Quadrat aus n x n Straßenabschnitten (Kreuzungsindex der Ecke links oben + Kantenlänge). */
+export interface BusLoop { i0: number; j0: number; n: number }
+
+/** Sollrichtung auf dem Rundkurs an der Kreuzung (i, j), oder null, wenn sie nicht auf dem Kurs liegt. */
+export function busLoopDir(i: number, j: number, L: BusLoop): Dir | null {
+  const i1 = L.i0 + L.n, j1 = L.j0 + L.n;
+  if (i < L.i0 || i > i1 || j < L.j0 || j > j1) return null;
+  if (j === L.j0 && i < i1) return { dx: 1, dz: 0 };
+  if (i === i1 && j < j1) return { dx: 0, dz: 1 };
+  if (j === j1 && i > L.i0) return { dx: -1, dz: 0 };
+  if (i === L.i0 && j > L.j0) return { dx: 0, dz: -1 };
+  return null;
+}
+
+/** Abstand (in Kreuzungen) zum Rundkurs; innerhalb des Quadrats bis zum nächsten Rand. */
+export function busLoopDistance(i: number, j: number, L: BusLoop): number {
+  const i1 = L.i0 + L.n, j1 = L.j0 + L.n;
+  const dx = Math.max(L.i0 - i, 0, i - i1), dz = Math.max(L.j0 - j, 0, j - j1);
+  if (dx + dz > 0) return dx + dz;
+  return Math.min(i - L.i0, i1 - i, j - L.j0, j1 - j);
+}
+
+/** Abbiegen für Linienbusse: auf dem Kurs der Linie folgen, sonst zum Kurs hin fahren (keine Sackgassen). */
+export function chooseBusTurn(i: number, j: number, d: Dir, L: BusLoop, r = Math.random()): Dir {
+  const exits = exitsFor(i, j, d.dx, d.dz).map(([dx, dz]) => ({ dx, dz }));
+  const open = exits.filter((e) => segmentFrom(i, j, e.dx, e.dz).type !== 'deadend');
+  const pool = open.length ? open : exits;
+  const want = busLoopDir(i, j, L);
+  const hit = want && pool.find((e) => e.dx === want.dx && e.dz === want.dz);
+  if (hit) return hit;
+  const dist = pool.map((e) => busLoopDistance(i + e.dx, j + e.dz, L));
+  const best = Math.min(...dist);
+  const bestExits = pool.filter((_, k) => dist[k] === best);
+  return bestExits[Math.min(bestExits.length - 1, Math.floor(r * bestExits.length))];
+}
+
 const clamp = (v: number, a: number, b: number) => Math.max(a, Math.min(b, v));
 
 export class TrafficAI {
@@ -48,8 +106,16 @@ export class TrafficAI {
   readonly cruise: number;
   /** Zu lange festgesteckt: Manager darf das Auto entfernen. */
   stuck = false;
+  /** Bus: Abstand zur nächsten Haltestelle voraus (vom Manager gesetzt), sonst null. */
+  stopAhead: number | null = null;
+  /** Verbleibende Haltezeit an einer Haltestelle in Sekunden. */
+  dwell = 0;
+  /** Einsatzfahrzeug mit Blaulicht in der Nähe: Auto hält an und lässt es vorbei (Sekunden). */
+  yieldT = 0;
+  /** Die aktuelle Haltestelle wurde bereits bedient (kein zweiter Halt). */
+  served = false;
 
-  constructor(readonly vehicle: Vehicle, nextIntersection: Pt, d: Dir, cruise = 11 + Math.random() * 4) {
+  constructor(readonly vehicle: Vehicle, nextIntersection: Pt, d: Dir, cruise = 11 + Math.random() * 4, readonly loop?: BusLoop) {
     this.nextC = nextIntersection;
     this.d = d;
     this.cruise = cruise;
@@ -57,8 +123,12 @@ export class TrafficAI {
     this.plan();
   }
 
+  /** Aktuelle Fahrtrichtung. */
+  get dir(): Dir { return this.d; }
+
   private plan() {
-    this.d2 = chooseTurn(this.d);
+    const [ci, cj] = cellIndex(this.nextC);
+    this.d2 = this.loop ? chooseBusTurn(ci, cj, this.d, this.loop) : chooseTurnNet(ci, cj, this.d);
     this.queue = planWaypoints(this.nextC, this.d, this.d2);
   }
 
@@ -88,11 +158,21 @@ export class TrafficAI {
 
     // Wunschtempo: Reiseflug, langsamer vor Abbiegungen
     let desired = this.cruise;
+    let hold = false; // Anhalten mit gutem Grund (Ampel, Bahnübergang, Einsatzfahrzeug, Haltestelle): zählt nicht als Festgefahren
     const turning = this.d2.dx !== this.d.dx || this.d2.dz !== this.d.dz;
     if (turning && Math.hypot(this.nextC.x - v.x, this.nextC.z - v.z) < 32) desired = Math.min(desired, 6.5);
 
+    // Vorfahrt achten: an Einmündungen ohne Ampel vor der Kreuzung langsam werden
+    if (!this.committed) {
+      const [ci, cj] = cellIndex(this.nextC);
+      if (yieldsTo(ci, cj, this.d.dx, this.d.dz)) {
+        const dC = (this.nextC.x - v.x) * this.d.dx + (this.nextC.z - v.z) * this.d.dz;
+        if (dC < 24 && dC > 8) desired = Math.min(desired, 5);
+      }
+    }
+
     // Ampel: vor der Haltelinie anhalten, wenn rot/gelb und Anhalten noch möglich ist
-    if (time !== undefined && !this.committed) {
+    if (time !== undefined && !this.committed && nodeKind(...cellIndex(this.nextC)) === 'signal') {
       const dC = (this.nextC.x - v.x) * this.d.dx + (this.nextC.z - v.z) * this.d.dz;
       if (dC < 8) {
         this.committed = true; // schon in der Kreuzung
@@ -102,10 +182,27 @@ export class TrafficAI {
           const stopDist = dC - STOP_AT;
           // Sanftes Bremsprofil (7 m/s²) beim Heranfahren; durchfahren nur, wenn selbst Notbremsen (10 m/s²) nicht mehr reicht
           const canStop = Math.abs(fs) < 1.5 || stopDist > (Math.max(0, fs) ** 2) / (2 * 10) - 0.5;
-          if (canStop) desired = Math.min(desired, Math.sqrt(Math.max(0, 14 * stopDist)));
+          if (canStop) { desired = Math.min(desired, Math.sqrt(Math.max(0, 14 * stopDist))); hold = true; }
           else this.committed = true;
         }
       }
+    }
+
+    // Geschlossener Bahnübergang voraus: vor der Haltelinie anhalten
+    {
+      const rs = railStopDistance(v.x, v.z, this.d.dx, this.d.dz);
+      if (rs !== null) { desired = Math.min(desired, Math.sqrt(Math.max(0, 8 * (rs - 0.5)))); hold = true; }
+    }
+
+    if (this.yieldT > 0) { this.yieldT -= dt; desired = 0; hold = true; } // Vorfahrt für Einsatzfahrzeuge
+
+    // Haltestelle (nur Busse): sanft vor dem Haltepunkt bremsen und kurz warten
+    if (this.dwell > 0) {
+      desired = 0; hold = true;
+      if (Math.abs(fs) < 0.4) this.dwell -= dt;
+    } else if (this.stopAhead !== null) {
+      desired = Math.min(desired, Math.sqrt(Math.max(0, 8 * (this.stopAhead - 0.3))));
+      if (this.stopAhead < 1.2 && Math.abs(fs) < 1) { this.dwell = 6; this.served = true; }
     }
 
     // Hindernisse voraus (Fahrzeuge, Fußgänger)
@@ -132,7 +229,7 @@ export class TrafficAI {
     }
 
     // Festgefahren? Nach kurzer Zeit Hindernisse ignorieren, nach langer Zeit aufgeben.
-    if (Math.abs(fs) < 0.3 && desired < 0.1) this.stuckT += dt; else this.stuckT = 0;
+    if (Math.abs(fs) < 0.3 && desired < 0.1 && this.dwell <= 0 && !hold) this.stuckT += dt; else this.stuckT = 0;
     if (this.stuckT > 5 && this.ignoreT <= 0) { this.ignoreT = 2.5; this.stuckT = 0; this.stuckCount++; }
     if (this.stuckCount >= 4) this.stuck = true;
 

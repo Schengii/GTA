@@ -1,0 +1,62 @@
+import { describe, it, expect } from 'vitest';
+import * as THREE from 'three';
+import { createHuman } from './human';
+
+const meshes = (h: ReturnType<typeof createHuman>) => { const l: THREE.Mesh[] = []; h.group.traverse((o) => { if ((o as THREE.Mesh).isMesh) l.push(o as THREE.Mesh); }); return l; };
+
+describe('Figur: ferne Darstellung', () => {
+  it('zeigt fern genau ein Mesh und nah wieder sechs', () => {
+    const h = createHuman({ shirt: 0xff0000, pants: 0x0000ff, skin: 0xf0c8a0 });
+    expect(meshes(h).filter((m) => m.visible).length).toBe(6);
+    h.setFar(true);
+    expect(meshes(h).filter((m) => m.visible).length).toBe(1);
+    h.setFar(false);
+    expect(meshes(h).filter((m) => m.visible).length).toBe(6);
+  });
+  it('gehaltener Gegenstand bleibt in der Ferne sichtbar', () => {
+    const h = createHuman({ shirt: 1, pants: 2, skin: 3 });
+    const gun = new THREE.Mesh(new THREE.BoxGeometry(1, 1, 1));
+    h.hold(gun); h.setFar(true);
+    expect(gun.visible).toBe(true);
+  });
+});
+
+describe('Figur: Hände hoch und Winken', () => {
+  const mk = () => createHuman({ shirt: 0xff0000, pants: 0x0000ff, skin: 0xf0c8a0 });
+  const arms = (h: ReturnType<typeof createHuman>) => { const inner = h.group.children[0]; const piv = inner.children.filter((c) => c.type === 'Group' && c.position.y > 1); return piv; };
+  it('handsUp hebt beide Arme über den Kopf und setzt sie wieder ab', () => {
+    const h = mk();
+    h.handsUp(1); h.animate(0, 0.016);
+    const [l, r] = arms(h);
+    expect(l.rotation.x).toBeLessThan(-2.4); expect(r.rotation.x).toBeLessThan(-2.4);
+    h.handsUp(0); h.animate(0, 0.016);
+    expect(Math.abs(l.rotation.x)).toBeLessThan(0.01); expect(l.rotation.z).toBe(0);
+  });
+  it('wave hebt den rechten Arm und schwenkt ihn', () => {
+    const h = mk();
+    h.wave(true);
+    const zs = new Set<number>();
+    for (let i = 0; i < 20; i++) { h.animate(0, 0.05); zs.add(Math.round(arms(h)[1].rotation.z * 100)); }
+    expect(arms(h)[1].rotation.x).toBeCloseTo(-2.5, 1);
+    expect(zs.size).toBeGreaterThan(3); // schwenkt
+    h.wave(false); h.animate(0, 0.05);
+    expect(arms(h)[1].rotation.z).toBe(0);
+  });
+});
+
+describe('Figur: Nachladen', () => {
+  it('Arme gehen zur Brust und kippen die Waffe in der Mitte des Nachladens, danach zurück', () => {
+    const h = createHuman({ shirt: 0xff0000, pants: 0x0000ff, skin: 0xf0c8a0 });
+    const inner = h.group.children[0];
+    const piv = inner.children.filter((c) => c.type === 'Group' && c.position.y > 1);
+    const armR = piv[1];
+    h.setAim(true);
+    h.animate(0, 0.016);
+    expect(armR.rotation.x).toBeCloseTo(-1.45, 2); // zielt
+    h.reload(0.5); h.animate(0, 0.016);
+    expect(armR.rotation.x).toBeGreaterThan(-1.3); // Waffe unten vor der Brust, nicht mehr im Anschlag
+    expect(piv[0].rotation.x).toBeLessThan(-1); // linke Hand greift zur Waffe
+    h.reload(0); h.animate(0, 0.016);
+    expect(armR.rotation.x).toBeCloseTo(-1.45, 2); // wieder angelegt
+  });
+});

@@ -1,0 +1,91 @@
+/**
+ * Trefferkörper und Strahltests (rein, ohne Three.js).
+ * Strahl: Ursprung (ox,oy,oz) und normierte Richtung (dx,dy,dz); Ergebnis ist der Abstand t entlang des Strahls oder null.
+ */
+export interface Ray { ox: number; oy: number; oz: number; dx: number; dy: number; dz: number }
+
+/** Menschlicher Trefferkörper: aufrechter Zylinder, oberes Fünftel ist der Kopf. */
+export const HUMAN = { radius: 0.34, height: 1.8, headY: 1.4 } as const;
+export type Zone = 'head' | 'body';
+
+/** Trefferzone für eine Höhe über den Füßen. */
+export const humanZone = (yAboveFeet: number): Zone => (yAboveFeet >= HUMAN.headY ? 'head' : 'body');
+
+/** Strahl gegen achsenparallelen Quader (Slab-Verfahren). */
+export function rayAabb(r: Ray, minX: number, minY: number, minZ: number, maxX: number, maxY: number, maxZ: number, maxT: number): number | null {
+  let t0 = 0, t1 = maxT;
+  const axes: [number, number, number, number][] = [
+    [r.ox, r.dx, minX, maxX], [r.oy, r.dy, minY, maxY], [r.oz, r.dz, minZ, maxZ],
+  ];
+  for (const [o, d, lo, hi] of axes) {
+    if (Math.abs(d) < 1e-9) {
+      if (o < lo || o > hi) return null;
+      continue;
+    }
+    let a = (lo - o) / d, b = (hi - o) / d;
+    if (a > b) { const s = a; a = b; b = s; }
+    t0 = Math.max(t0, a);
+    t1 = Math.min(t1, b);
+    if (t0 > t1) return null;
+  }
+  return t0;
+}
+
+/**
+ * Strahl gegen einen gedrehten Quader (Fahrzeug): Mitte (cx,cz), Blickrichtung `heading` (Vorwärts = (sin, cos)),
+ * halbe Breite hw (quer), halbe Länge hl (vorwärts), Höhenbereich y0..y1.
+ */
+export function rayObb(r: Ray, cx: number, cz: number, heading: number, hw: number, hl: number, y0: number, y1: number, maxT: number): number | null {
+  const s = Math.sin(heading), c = Math.cos(heading);
+  // Weltvektor (x,z) -> lokal: lx = x*c - z*s (quer), lz = x*s + z*c (vorwärts), wie in der Fahrzeugphysik
+  const ox = r.ox - cx, oz = r.oz - cz;
+  const local: Ray = {
+    ox: ox * c - oz * s, oy: r.oy, oz: ox * s + oz * c,
+    dx: r.dx * c - r.dz * s, dy: r.dy, dz: r.dx * s + r.dz * c,
+  };
+  return rayAabb(local, -hw, y0, -hl, hw, y1, hl, maxT);
+}
+
+/** Strahl gegen einen senkrechten Zylinder (Mensch, Mast, Baumstamm), inkl. Deckel. */
+export function rayCylinder(r: Ray, cx: number, cz: number, rad: number, y0: number, y1: number, maxT: number): number | null {
+  let best: number | null = null;
+  const consider = (t: number) => { if (t >= 0 && t <= maxT && (best === null || t < best)) best = t; };
+  const fx = r.ox - cx, fz = r.oz - cz;
+  const a = r.dx * r.dx + r.dz * r.dz;
+  const c = fx * fx + fz * fz - rad * rad;
+  if (a > 1e-9) {
+    const b = 2 * (fx * r.dx + fz * r.dz);
+    const disc = b * b - 4 * a * c;
+    if (disc >= 0) {
+      const sq = Math.sqrt(disc);
+      for (const t of [(-b - sq) / (2 * a), (-b + sq) / (2 * a)]) {
+        const y = r.oy + r.dy * t;
+        if (t >= 0 && y >= y0 && y <= y1) consider(t);
+      }
+    }
+  }
+  if (Math.abs(r.dy) > 1e-9) { // Deckel und Boden
+    for (const plane of [y0, y1]) {
+      const t = (plane - r.oy) / r.dy;
+      const x = fx + r.dx * t, z = fz + r.dz * t;
+      if (x * x + z * z <= rad * rad) consider(t);
+    }
+  }
+  if (best === null && c <= 0 && r.oy >= y0 && r.oy <= y1) return 0; // Ursprung liegt im Körper
+  return best;
+}
+
+/** Höhe des Trefferkörpers eines Fahrzeugs (Oberkante über dem Boden). */
+export function vehicleTop(spec: { bodyH: number; cabinH: number; kind?: string; style?: string }): number {
+  if (spec.style === 'garbage') return 0.35 + spec.bodyH + 1.65; // Müllaufbau
+  if (spec.kind === 'bike') return 1.95; // inkl. Fahrer
+  if (spec.kind === 'bus') return 0.45 + spec.bodyH + 0.2;
+  return 0.35 + spec.bodyH + spec.cabinH + 0.1;
+}
+
+/** Normierte Richtung von a nach b mit Länge; null bei Nullabstand. */
+export function aimAt(ax: number, ay: number, az: number, bx: number, by: number, bz: number) {
+  const dx = bx - ax, dy = by - ay, dz = bz - az;
+  const len = Math.hypot(dx, dy, dz);
+  return len < 1e-6 ? null : { dx: dx / len, dy: dy / len, dz: dz / len, len };
+}

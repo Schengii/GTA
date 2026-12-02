@@ -1,25 +1,29 @@
-# Handoff – Eigenes GTA (Three.js + TypeScript, Vite)
+# HANDOFF
 
 ## Ziel
-Eigenes GTA-inspiriertes Open-World-Spiel im Browser, Low-Poly, Einzelspieler, eigene Assets. Repo: https://github.com/Schengii/GTA.git (main). Start `npm run dev`, Tests `npm test` (70 grün), Build `npm run build`.
+Mein GTA: Three.js/TypeScript/Vite-Browserspiel (`npm run dev`, Port 5173). Stand 2026-12-02: 572 Einheitstests (`npm test`), 29 Browser-Szenarien (`npm run e2e`), Typcheck sauber. Wunschliste `docs/GTA Spielverbesserungen.txt` (Punkte 1 bis 33) ist umgesetzt.
 
 ## Erledigt
-- Alle Roadmap-Phasen 1–8 (`docs/ROADMAP.md`), alles committet und gepusht, letzter Stand `8f863d7`.
-- Stadt (Seed, Streaming, L-Gebäude, Ampeln), Fußgänger, KI-Verkehr, Fahrzeuge mit Schäden, Wetter-Grip.
-- Wanted, Polizeiwagen und Polizisten zu Fuß, Pistole, Gesundheit, Panzerung, Geld.
-- Tag/Nacht, Regen, Radio, Sound, Partikel, Speichern, F3-Leistungsanzeige (ca. 60 FPS).
-- Läden mit Innenräumen, Zufallsmissionen, Story (7 Kapitel), 6 wiederholbare Nebenaufträge.
+- Überfälle als Abläufe (`gameplay/holdup.ts`): Laden (Hände hoch, Kasse leeren, stiller Alarm), Marktstand, Geld-/Schmucktransporter (Besatzung steigt aus, Heck aufbrechen, 7 Beutesäcke, Wachmann schießt sichtbar).
+- Polizeiwache begehbar (`kind: 'police'`): Menü Verwarngeld, Sich stellen, Weste; ab 4 Sternen gesperrt; Waffe ziehen löst Alarm aus, Beamter schießt (`gameplay/lockups.ts`).
+- Marktstände mit Händlern und Kunden; Garage und eigenes Zuhause als Versteck bis 4 Sterne (`canHideIn` in `main.ts`).
+- Bautrupp (`traffic/repairCrew.ts`) richtet umgefahrene Laternen/Ampeln auf; gelbe Warnleuchten am Abschleppwagen (`addAmber`).
+- Festnahme am Steuer zieht den Fahrer heraus; Streifenwagen je Stern gesenkt (`COPS_BY_STARS` in `npc/police.ts`).
+- Einsatzfahrten (`traffic/autodrive.ts`, `rescue.ts`): Wagen drehen beim Start, fahren Zwischenpunkte durch, festgefahrene werden versetzt; Feuerwehr 13 bis 55 s statt 30 bis 97 s.
+- Neue Browsertests `e2e/ueberfaelle.e2e.ts`; Ton für Abschleppen und Löschstrahl (`audio/sfx.ts`); Scheinwerferkegel nachts am Spielerauto.
 
 ## Entscheidungen
-- Eigene Arcade-Physik statt Rapier; Stadt deterministisch per Seed.
-- Story-Engine rein und datengetrieben (`CHAPTERS`, `SIDE_CHAPTERS`), Ausführung über `Cmd` in `runStory()`.
-- Innenräume liegen 300 m unter dem Eingang (gleiche x/z), kein Streaming-Wechsel nötig.
-- Hauptstory und Nebenauftrag laufen nie gleichzeitig. Polizisten zu Fuß folgen dem Gehwegraster.
-- Test über `window.__game` (nur DEV). Audio braucht echten Tastendruck. Nach Browser-Tests Umschalt+N, da `beforeunload` speichert.
+- Beute Transporter: 40 % sofort, 60 % in den Säcken; Überfall bricht über 70 m Abstand ab.
+- Wachmann im Geldtransporter schießt (55 % Treffer, 12 Schaden), Schmucktransporter ohne Wachmann.
+- Polizeiwache bei 1 bis 3 Sternen offen (zum Stellen), bei 4 und mehr gesperrt.
+- `dynamic import` einer Spezifikation im Browsertest liefert eine andere Modulinstanz: Specs über `__game` (`BANKVAN_SPEC`, `JEWELVAN_SPEC`) nutzen.
+- Änderungen per Node-Skript in der Scratchpad-Datei, nicht per Shell-Heredoc mit Backticks.
 
 ## Offene Punkte
-- Keine offenen Roadmap-Punkte. Schwierigkeit, Zeitlimits und Preise nur per Skript getestet, nicht von Hand gespielt.
-- Ideen: Minimap, Motorrad und Bus, Taxi-Missionen, Kleidung und Autohaus, Rapier-Physik.
+- Ton nur von Hand prüfbar (Sirenen, Türen, Winde, Löschstrahl, Hammerschläge).
+- Leistung auf schwacher Hardware ungetestet (Stand 2026-12-02: Zentrum 238k, Stadtrand 325k, Wüste 86k Dreiecke).
+- Feuerwehr: Median 16 bis 17 s, höchstens 42 s, aber in 8 % der Läufe Sprung (Ziel 3 % nicht erreicht, Versuche in `PLAN.md`, „N5 Nacharbeit“).
+- Zeugen und Beamte reagieren auf Transporter- und Stand-Überfälle (Stand 2026-12-02), beim Laden-Überfall im Innenraum nur der stille Alarm; Tür der Polizeiwache nur flüchtig von außen gesehen.
 
 ## Nächster Schritt
-Von Hand durchspielen und Balancing anpassen: Zeitlimits und Belohnungen in `src/gameplay/story.ts`, Preise in `src/gameplay/shops.ts`, Schadenswerte in `src/vehicles/vehicle.ts` und `src/main.ts`. Danach eine Minimap oder neue Fahrzeugtypen (`src/vehicles/vehicle.ts`).
+Stand vom 2026-12-02 ist über PR #3 in `main`; neue Arbeit auf einem eigenen Branch. Spieltest durch dich (Zeugenanruf, 2 Sterne beim Transporter, Aufploppen beim schnellen Drehen, Ton), danach Kandidaten: Gamepad, Tastenbelegung in Hilfe und Startmenü, Folgen draußen nach dem Ladenüberfall.

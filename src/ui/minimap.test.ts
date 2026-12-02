@@ -1,0 +1,76 @@
+import { describe, expect, it } from 'vitest';
+import { roadLines } from './minimap';
+import { CELL } from '../world/city';
+import { ROAD_CENTER } from '../traffic/trafficAI';
+
+describe('Minikarte', () => {
+  it('roadLines liefert Straßenmitten im Rastermaß, auch bei negativen Koordinaten', () => {
+    const l = roadLines(-200, 200);
+    expect(l.length).toBeGreaterThan(4);
+    for (const x of l) {
+      expect(x).toBeGreaterThanOrEqual(-200);
+      expect(x).toBeLessThanOrEqual(200);
+      expect((x - ROAD_CENTER) % CELL).toBeCloseTo(0, 6);
+    }
+    expect(l[1] - l[0]).toBe(CELL);
+    expect(roadLines(ROAD_CENTER, ROAD_CENTER)).toEqual([ROAD_CENTER]);
+  });
+});
+
+import { BIGMAP_RANGE, toMap, zoomRange } from './minimap';
+describe('Große Karte', () => {
+  it('Zoom bleibt im erlaubten Bereich und ist umkehrbar nahe der Mitte', () => {
+    let r = BIGMAP_RANGE.start;
+    for (let i = 0; i < 20; i++) r = zoomRange(r, 1);
+    expect(r).toBe(BIGMAP_RANGE.max);
+    for (let i = 0; i < 20; i++) r = zoomRange(r, -1);
+    expect(r).toBe(BIGMAP_RANGE.min);
+    expect(zoomRange(700, 1)).toBeGreaterThan(700);
+    expect(zoomRange(700, -1)).toBeLessThan(700);
+  });
+  it('toMap: Spieler liegt in der Mitte, Norden (kleineres z) liegt oben, Osten rechts', () => {
+    const m = toMap(100, 200, 100, 200, 600, 500);
+    expect(m).toEqual({ x: 300, y: 300 });
+    const north = toMap(100, 100, 100, 200, 600, 500);
+    expect(north.y).toBeLessThan(300);
+    const east = toMap(200, 200, 100, 200, 600, 500);
+    expect(east.x).toBeGreaterThan(300);
+    expect(toMap(100, 200 - 500, 100, 200, 600, 500).y).toBeCloseTo(0);
+  });
+});
+
+import { roadSegments } from './minimap';
+describe('roadSegments', () => {
+  it('liefert pro Kreuzung zwei Abschnitte mit gültigem Typ, Hauptstraßen an jeder dritten Linie', () => {
+    const segs = roadSegments(-300, 300, -300, 300);
+    expect(segs.length).toBeGreaterThan(50);
+    expect(segs.some((s) => s.type === 'main')).toBe(true);
+    expect(segs.some((s) => s.type === 'oneway' || s.type === 'deadend' || s.type === 'closed')).toBe(true);
+    for (const s of segs) expect(Math.hypot(s.x2 - s.x1, s.z2 - s.z1)).toBeCloseTo(62);
+  });
+});
+
+import { fromMap } from './minimap';
+describe('Markierung auf der Karte', () => {
+  it('fromMap kehrt toMap um', () => {
+    for (const [x, z] of [[120, -80], [-300, 410], [100, 200]]) {
+      const m = toMap(x, z, 100, 200, 600, 500);
+      const w = fromMap(m.x, m.y, 100, 200, 600, 500);
+      expect(w.x).toBeCloseTo(x, 6);
+      expect(w.z).toBeCloseTo(z, 6);
+    }
+  });
+});
+
+import { thinGlyphs } from './minimap';
+describe('Kartencluster', () => {
+  it('gleiche Symbole dicht beieinander werden zu einem, größere gewinnen, andere Symbole bleiben', () => {
+    const keep = thinGlyphs([
+      { x: 100, y: 100, glyph: 'H', size: 4 },
+      { x: 105, y: 102, glyph: 'H', size: 5 }, // größer, gewinnt
+      { x: 103, y: 101, glyph: 'P', size: 4 }, // anderes Symbol, bleibt
+      { x: 300, y: 300, glyph: 'H', size: 4 }, // weit weg, bleibt
+    ], 16);
+    expect([...keep].sort()).toEqual([1, 2, 3]);
+  });
+});

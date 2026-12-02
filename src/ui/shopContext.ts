@@ -1,0 +1,118 @@
+import type { ShopCtx, BuyResult, DealerVehicle } from '../gameplay/shops';
+import type { PlayerStats } from '../gameplay/health';
+import type { Loadout } from '../combat/weapons';
+import type { Wanted } from '../gameplay/wanted';
+import { STAR_THRESHOLDS } from '../gameplay/wanted';
+import { FLEET, type FleetKind } from '../gameplay/fleet';
+import { XP, fleetCapFor, levelOf, ownedCapFor, priceFactor } from '../gameplay/level';
+import { TUNES, TUNE_MAX, tuneCost } from '../gameplay/tuning';
+import { buyProperty } from '../gameplay/home';
+import { freeParkingSpot } from '../world/parking';
+import { PIER_X, PIER_Z, TUNNEL_X, TUNNEL_Z } from '../world/terrain';
+import type { Vehicle } from '../vehicles/vehicle';
+import type { Aircraft } from '../vehicles/aircraft';
+import type { PoliceManager } from '../npc/police';
+import type { Weather } from '../render/weather';
+
+/** Was Kauf und Dienstleistungen im Laden vom Spiel brauchen; main.ts reicht seinen Zustand über Funktionen durch. */
+export interface ShopEnv {
+  stats: PlayerStats;
+  loadout: Loadout;
+  wanted: Wanted;
+  police: PoliceManager;
+  weather: Weather;
+  home: Parameters<typeof buyProperty>[0];
+  vehicles: Vehicle[];
+  aircraft: Aircraft[];
+  fleet: { kind: FleetKind; plane?: Aircraft; boat?: Vehicle }[];
+  owned: { key: DealerVehicle; v: Vehicle }[];
+  xp: () => number;
+  lastDriven: () => Vehicle | null;
+  flying: () => Aircraft | null;
+  interior: () => { cx: number; cz: number } | null;
+  bankAction: (index: number) => BuyResult;
+  payFuelDebt: () => BuyResult;
+  setTimeOfDay: (t: number) => void;
+  save: () => void;
+  /** Kanister in die Tasche (false, wenn voll). */
+  addCanister: () => boolean;
+  addOwned: (key: DealerVehicle, x: number, z: number, heading: number) => unknown;
+  addFleet: (kind: FleetKind) => void;
+  gainXp: (n: number) => void;
+  /** Spieler an einen Ort setzen (verlässt vorher den Laden). */
+  teleport: (x: number, z: number) => void;
+}
+
+/** Baut den Kaufkontext (siehe `buy` in gameplay/shops.ts) aus dem Spielzustand. */
+export function createShopCtx(env: ShopEnv): ShopCtx {
+  const level = () => levelOf(env.xp());
+  return {
+    stats: env.stats,
+    priceFactor: priceFactor(level()),
+    ownedCap: ownedCapFor(level()),
+    repair: () => { const v = env.lastDriven(); return !v ? 'none' : v.wrecked ? 'wrecked' : v.hp >= 100 ? 'full' : (v.repair(), 'ok'); },
+    loadout: env.loadout,
+    bank: env.bankAction,
+    payFuel: env.payFuelDebt,
+    hotelSleep: (suite) => {
+      env.stats.health = env.stats.maxHealth;
+      if (suite) env.stats.addArmor(50);
+      env.setTimeOfDay(0.3); env.save();
+      return suite ? 'Suite bezogen: ausgeschlafen, Weste angelegt. Spielstand gespeichert.' : 'Gut geschlafen. Spielstand gespeichert.';
+    },
+    addCanister: env.addCanister,
+    deliver: (key) => {
+      const it = env.interior();
+      if (!it) return false;
+      const spot = freeParkingSpot(it.cx, it.cz, (x, z) => !env.vehicles.some((o) => Math.hypot(o.x - x, o.z - z) < 5.5));
+      return !!spot && !!env.addOwned(key, spot.x, spot.z, spot.heading);
+    },
+    lowerWanted: (n) => {
+      if (env.wanted.stars <= 0) return false;
+      const left = n === 'all' ? 0 : Math.max(0, env.wanted.stars - n);
+      env.wanted.heat = left > 0 ? STAR_THRESHOLDS[left - 1] : 0;
+      if (left === 0) env.police.clear();
+      return true;
+    },
+    clearSky: () => { if (env.weather.target === 0 && env.weather.rain < 0.05) return false; env.weather.target = 0; return true; },
+    setDayTime: (t) => env.setTimeOfDay(t),
+    resetAircraft: () => {
+      let n = 0;
+      const flying = env.flying();
+      for (const a of env.aircraft) if (a !== flying && (a.crashed || (!env.fleet.some((f) => f.plane === a) && (Math.hypot(a.x - a.home.x, a.z - a.home.z) > 3 || a.y > a.home.y + 1)))) { a.reset(); n++; }
+      return n;
+    },
+    buyFleet: (fk) => {
+      const def = FLEET[fk];
+      const cap = fleetCapFor(level()), price = Math.round(def.price * priceFactor(level()));
+      if (env.fleet.length >= cap) return { ok: false, msg: `Dein Fuhrpark ist voll (höchstens ${cap} Fahrzeuge, mehr ab Level 15 und 25).` };
+      if (env.stats.money < price) return { ok: false, msg: `Zu teuer: $${price} nötig.` };
+      env.stats.money -= price;
+      env.addFleet(fk);
+      env.gainXp(XP.fleet);
+      env.save();
+      return { ok: true, msg: fk === 'boat' ? 'Motorboot gekauft: liegt am Pier (Südstrand).' : `${def.name} gekauft: steht auf dem Rollfeld nördlich vom Vorfeld.` };
+    },
+    buyEstate: (id) => { const r = buyProperty(env.home, env.stats, id); if (r.ok) { env.gainXp(XP.property); env.save(); } return r; },
+    travel: (dest) => {
+      const spots = { city: { x: 12, z: 62 }, beach: { x: PIER_X - 30, z: PIER_Z - 30 }, north: { x: TUNNEL_X + 8, z: TUNNEL_Z + 150 } } as const;
+      const d = spots[dest];
+      env.teleport(d.x, d.z);
+    },
+    tune: (tk) => {
+      const lastDriven = env.lastDriven();
+      const o = lastDriven ? env.owned.find((e) => e.v === lastDriven) : undefined;
+      if (!o) return { ok: false, msg: 'Getunt werden nur eigene Fahrzeuge (zuletzt gefahren).' };
+      if (o.v.wrecked) return { ok: false, msg: 'Totalschaden. Da hilft kein Tuning.' };
+      const lv = o.v.tune[tk];
+      if (lv >= TUNE_MAX) return { ok: false, msg: `${TUNES[tk].name} ist schon voll ausgebaut.` };
+      const cost = Math.round(tuneCost(tk, lv) * priceFactor(level()));
+      if (env.stats.money < cost) return { ok: false, msg: `Zu teuer: $${cost} nötig.` };
+      env.stats.money -= cost;
+      o.v.setTune({ ...o.v.tune, [tk]: lv + 1 });
+      env.gainXp(XP.tune);
+      return { ok: true, msg: `${TUNES[tk].name} Stufe ${lv + 1} eingebaut (${TUNES[tk].desc}).` };
+    },
+    recolor: () => { const v = env.lastDriven(); if (!v) return false; v.recolor([0xc9302c, 0x2f6fb5, 0x2f8f4f, 0xe0b020, 0x6a3fa0, 0x202020, 0xe8e8e8][Math.floor(Math.random() * 7)]); return true; },
+  };
+}

@@ -1,0 +1,48 @@
+import type { ShopKind } from '../gameplay/shops';
+
+/** Kartensymbol: Buchstabe(n) im farbigen Kreis. */
+export interface Sym { glyph: string; color: string }
+
+/** Läden mit eigenem Symbol (andere bleiben Punkte). */
+export const SHOP_SYMBOLS: Partial<Record<ShopKind, Sym>> = {
+  food: { glyph: 'E', color: '#ff9d2e' },
+  gun: { glyph: 'W', color: '#ff5a4a' },
+  garage: { glyph: 'K', color: '#3fd0ff' },
+  dealer: { glyph: 'A', color: '#ff6bd5' },
+  realtor: { glyph: 'I', color: '#e8c64a' },
+  bank: { glyph: '$', color: '#2e9e5b' },
+  kiosk: { glyph: 'T', color: '#e07b1a' },
+  hotel: { glyph: 'H', color: '#b57edc' },
+  jewelry: { glyph: 'J', color: '#e8c64a' },
+};
+
+/** Öffentliche Einrichtungen (Wachen, Krankenhaus usw.). */
+export const STATION_SYMBOLS: Record<'police' | 'hospital' | 'prison' | 'school' | 'military' | 'airport' | 'fire' | 'ems', Sym> = {
+  police: { glyph: 'P', color: '#2a6bff' },
+  hospital: { glyph: '✚', color: '#e03030' },
+  prison: { glyph: 'G', color: '#7d848a' },
+  school: { glyph: 'S', color: '#d9ad00' },
+  military: { glyph: 'M', color: '#6b8e3a' },
+  airport: { glyph: '✈', color: '#3a9fd8' },
+  fire: { glyph: 'F', color: '#ff6a1a' },
+  ems: { glyph: 'R', color: '#e8453c' },
+};
+
+export const PARKHAUS_SYMBOL: Sym = { glyph: 'PH', color: '#3a7bd5' };
+/** Schrottplatz: hierher bringt der Abschleppdienst Wracks. */
+export const SCRAP_SYMBOL: Sym = { glyph: 'S', color: '#b0763a' };
+export const RAIL_SYMBOL: Sym = { glyph: 'B', color: '#5a63c8' };
+export const BANK_SYMBOL: Sym = { glyph: '$', color: '#2e9e5b' };
+export const FUEL_SYMBOL: Sym = { glyph: 'T', color: '#e07b1a' };
+export const ATM_SYMBOL: Sym = { glyph: '€', color: '#2e9e5b' };
+
+/** Zeichnet ein Symbol-Abzeichen (Bildschirmraum) mit Mittelpunkt (x, y) und Radius R. */
+export function drawGlyph(ctx: CanvasRenderingContext2D, x: number, y: number, R: number, glyph: string, color: string, ring?: string) {
+  ctx.save();
+  ctx.fillStyle = color; ctx.strokeStyle = ring ?? '#ffffff'; ctx.lineWidth = Math.max(1.2, R * 0.16);
+  ctx.beginPath(); ctx.arc(x, y, R, 0, Math.PI * 2); ctx.fill(); ctx.stroke();
+  ctx.fillStyle = '#ffffff'; ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+  ctx.font = `700 ${Math.round(R * (glyph.length > 1 ? 1.0 : 1.3))}px sans-serif`;
+  ctx.fillText(glyph, x, y + R * 0.06);
+  ctx.restore();
+}
