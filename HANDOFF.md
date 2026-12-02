@@ -1,30 +1,28 @@
 # HANDOFF
 
 ## Ziel
-Mein GTA: Three.js/TypeScript/Vite-Browserspiel (`npm run dev`, Port 5173). Stand 2026-12-02: 587 Einheitstests, 30 Browser-Szenarien, Build grün. Aktuell: echtere Grafik (PR #5, Branch `feat/grafik`).
+Mein GTA: Three.js/TypeScript/Vite-Browserspiel (`npm run dev`, Port 5173). Stand 2026-12-02: 600 Einheitstests, 31 Browser-Szenarien, CI grün. PR #1 bis #12 in `main`, PR #13 (Grafikstufe, Branch `feat/grafikstufe`) offen.
 
 ## Erledigt
-- Autos mit Seitenlinie, Felgen, Glanzlack (`src/vehicles/carBody.ts`, `buildProfiledCar` in `vehicle.ts`).
-- Figuren als SkinnedMesh mit Skelett, Gesicht, Frisuren, Knie/Ellbogen (`src/npc/humanBody.ts`, `human.ts`); Skelett-Freigabe in `render/autoDispose.ts`.
-- Straßenmöbel-Formen, Laternen, Ampeln, Bäume (`src/world/propShapes.ts`, `Prop.shape`, `userData.slots` in `chunkManager.ts`).
-- Fassadenstil je Gebäude aus der Instanzmatrix (`patchBuildingMaterial`, `vBC`/`vBS` in `render/materials.ts`).
-- Straßencharakter: Mittelstreifen, Busspur, Pflaster, Spielstraßen, Parkbuchten (`characterStreets` in `world/city.ts`, `ChunkData.pavings`, `patchPavingMaterial`).
-- Wettlauf in `e2e/durchlauf.e2e.ts` behoben (Commit `99eae8b`). PR #1 bis #4 sind in `main`.
+- Grafik: Pkw-Seitenlinie, Nutzfahrzeuge (`buildCabOver`, `buildVan`, `buildBus`), Figuren mit Skelett, Kleidungsmustern und Fingern (`npc/humanBody.ts`), Baum-Fernstufe (`chunkManager.ts`).
+- Sterbe- und Festnahme-Szene (`fall`, `kneel` in `npc/human.ts`); Laden-Überfall mit Folgen draußen (`gameplay/robberyAftermath.ts`).
+- Feuerwehr startet nie in Sackgassen (`approachOpen` in `world/network.ts`): Sprünge 7,7 % → 2,8 %.
+- Grafikstufe niedrig/mittel/hoch (`QUALITY` in `ui/settings.ts`, `applySettings` in `main.ts`).
 
 ## Entscheidungen
-- Straßenraster bleibt (Verkehr, Fußgänger, Routen, Tests hängen daran); echte Kurven verworfen.
-- Leistungsbudget `e2e/perf.e2e.ts` auf 510k/550k Dreiecke angehoben; Stadt zuletzt 472k (knapp).
-- Pkw-Karosserien über `profiledCar`, Nutzfahrzeuge über `buildCabOver`/`buildVan`/`buildBus`. Limousine höchstens 14 Meshes.
-- Neue Optik nur mit eigenem Zufallsstrom; Sonderbauten (Brücken, Bahn, Fluss) aussparen.
-- Änderungen per Node-Skript im Scratchpad; selbst gestartete Dev-Server wieder beenden.
+- Straßenraster bleibt; neue Optik nur mit eigenem Zufallsstrom.
+- Leistungsbudget 510k/550k Dreiecke (`e2e/perf.e2e.ts`); Stadt 404k, Stadtrand 439k.
+- Grafikstufe spart vor allem Pixel, kaum Dreiecke (Last liegt in der Nähe).
+- PRs öffnet Claude, gemergt wird nur nach Freigabe; Änderungen per Node-Skript im Scratchpad; eigene Dev-Server beenden.
 
 ## Offene Punkte
-- PR #5: CI-Ergebnis abwarten, Merge durch den Nutzer.
-- Nicht von Hand geprüft: schwache Hardware, echter Controller, Ton. Sterbe-/Festnahme-Szenen per Bildfolge geprüft und korrigiert.
-- Figuren mit Fingern, Kleidungsmustern; Nutzfahrzeuge im neuen Stil.
-- Feuerwehr: 2,8 % Läufe mit Sprung (640 Anfahrten, Ziel 3 % erreicht, `PLAN.md` N8); die übrigen Sprünge sind Wagen, die nach 36 s noch unterwegs sind. Laden-Überfall hat Folgen draußen (Farbbeutel, Absperrung, Radiomeldung).
+- PR #13 wartet auf Merge.
+- Nicht von Hand geprüft: echtes schwaches Gerät, echter Controller, Ton.
+- Feuerwehr: Rest-Sprünge sind Wagen, die bei 36 s umgesetzt werden und bei 38 s nochmals springen.
+- `playerHuman` fehlt in `__game` (erhobene Hände im Browsertest nicht setzbar).
+- Fremder Vite-Server auf Port 5173 läuft (nicht von Claude gestartet).
 
 ## Nächster Schritt
-1. CI von PR #5 prüfen (`gh pr checks 5`), Fehler auf `feat/grafik` beheben.
-2. Dreiecke entlasten, bevor neue Details kommen: Bäume in der Ferne vereinfachen (`src/world/chunkManager.ts`, `src/world/propShapes.ts`).
-3. Nutzfahrzeuge erledigt. Danach: Kleidungsdetails (`src/npc/humanBody.ts`).
+1. Feuerwehr: kein Umsetzen kurz vor `FINAL_LIMIT` (`src/traffic/dispatch.ts`).
+2. Spielstand mit Version und Migration (`src/gameplay/save.ts`, `src/gameplay/saveState.ts`).
+3. `src/world/wildlife.test.ts` mit `seedRandom` absichern (`src/testUtil.ts`).
