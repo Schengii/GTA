@@ -84,7 +84,7 @@ export class RepairCrew {
         a.phase = 'setup'; a.t = 0;
         const c = Math.cos(v.heading), s = Math.sin(v.heading);
         for (let k = 0; k < 2; k++) {
-          const h = createHuman({ ...randomLook(), shirt: 0xff7a00, pants: 0x2a3a55 });
+          const h = createHuman({ ...randomLook(), shirt: 0xff7a00, pants: 0x2a3a55, top: 6, accent: 0xd8e2e2, legs: 1, shortSleeves: false });
           const side = k ? -1 : 1;
           h.group.position.set(v.x + c * side * (v.spec.width / 2 + 0.8), groundHeight(v.x, v.z), v.z - s * side * (v.spec.width / 2 + 0.8));
           this.scene.add(h.group); a.workers.push(h);

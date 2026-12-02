@@ -439,7 +439,7 @@ export class PoliceManager {
   spawnOfficerAt(x: number, z: number, post: boolean, army = false): Officer {
     const [ni, nj] = post ? [0, 0] as [number, number] : nearestNode(x, z); // Streife startet auf dem Gehweg, Posten genau am Platz
     const sx = post ? x : nodeCoord(ni), sz = post ? z : nodeCoord(nj);
-    const human = createHuman(army ? { shirt: 0x4a5a3a, pants: 0x3a4630, skin: 0xe8be96, scale: 1.1, hair: 0x2a2218, hairStyle: 3 } : { shirt: 0x1b2a4a, pants: 0x14192b, skin: 0xe8be96, scale: 1.1, hair: 0x1b2a4a, hairStyle: 3 });
+    const human = createHuman(army ? { shirt: 0x4a5a3a, pants: 0x3a4630, skin: 0xe8be96, scale: 1.1, hair: 0x2a2218, hairStyle: 3, top: 2, accent: 0x3a4630 } : { shirt: 0x1b2a4a, pants: 0x14192b, skin: 0xe8be96, scale: 1.1, hair: 0x1b2a4a, hairStyle: 3, top: 2, accent: 0xc8ccd4 });
     human.group.position.set(sx, groundHeight(sx, sz), sz);
     this.scene.add(human.group);
     const o: Officer = { human, hp: OFFICER_HP, x: sx, z: sz, state: 'run', downT: 0, shootCd: 1 + Math.random(), side: 0, node: post ? nearestNode(sx, sz) : [ni, nj], post, army: army || undefined };

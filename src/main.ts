@@ -810,7 +810,7 @@ function updateCine(dt: number) {
       c.veh?.setDoor(ss(0.2, 0.55, k));
     } else if (c.kind === 'bust') { // Festnahme: Hände hoch (Waffenarm), in die Knie, Beamte stehen rundum
       playerHuman.handsUp(ss(0, 0.25, k)); // Hände hoch, dann auf die Knie
-      playerHuman.crouch(ss(0.35, 0.8, k) * 0.85);
+      playerHuman.kneel(ss(0.35, 0.8, k));
       bustBlinkEl.style.opacity = String(0.25 + 0.25 * Math.sin(c.t * 14));
     } else if (c.kind === 'fall') { // Tod: bricht zusammen, bleibt liegen
       playerHuman.fall(ss(0, 0.8, k));
@@ -828,7 +828,7 @@ function updateCine(dt: number) {
   if (c.t >= c.dur) {
     cine = null;
     animDoor.visible = false;
-    if (c.kind === 'bust') { bustBlinkEl.style.opacity = '0'; playerHuman.handsUp(0); }
+    if (c.kind === 'bust') { bustBlinkEl.style.opacity = '0'; playerHuman.handsUp(0); playerHuman.kneel(0); }
     if (c.kind === 'wake') { playerHuman.fall(0); fadeEl.style.opacity = '0'; }
     c.done();
     if (c.veh) { if (c.kind === 'car') closingDoors.push({ v: c.veh, k: 1 }); else c.veh.setDoor(0); }
@@ -840,7 +840,7 @@ function updateCine(dt: number) {
 /** Zwischenanimation abbrechen (Teleport, Tod, Menüwechsel): Überblendung und Türen zurücksetzen. */
 function cancelCine() {
   animDoor.visible = false;
-  bustBlinkEl.style.opacity = '0'; playerHuman.handsUp(0);
+  bustBlinkEl.style.opacity = '0'; playerHuman.handsUp(0); playerHuman.kneel(0);
   if (cine?.kind === 'wake') playerHuman.fall(0);
   if (cine?.veh) cine.veh.setDoor(0);
   cine = null;

@@ -1,6 +1,6 @@
 import { describe, it, expect } from 'vitest';
 import * as THREE from 'three';
-import { createHuman } from './human';
+import { createHuman, randomLook } from './human';
 
 const meshes = (h: ReturnType<typeof createHuman>) => { const l: THREE.Mesh[] = []; h.group.traverse((o) => { if ((o as THREE.Mesh).isMesh) l.push(o as THREE.Mesh); }); return l; };
 
@@ -75,5 +75,39 @@ describe('Figur: Nachladen', () => {
     expect(piv[0].rotation.x).toBeLessThan(-1); // linke Hand greift zur Waffe
     h.reload(0); h.animate(0, 0.016);
     expect(armR.rotation.x).toBeCloseTo(-1.45, 2); // wieder angelegt
+  });
+  it('Zusammenbruch: nach fall(1) liegen alle Gelenke flach am Boden, kein Bein ragt hoch; fall(0) steht wieder', () => {
+    const h = createHuman({ shirt: 0x2f6fb5, pants: 0x223355, skin: 0xf0c8a0 });
+    const bones = () => { h.group.updateMatrixWorld(true); return (meshes(h)[0] as THREE.SkinnedMesh).skeleton.bones.map((b) => b.getWorldPosition(new THREE.Vector3())); };
+    h.fall(1); h.animate(0, 0.016);
+    for (const p of bones()) expect(p.y).toBeLessThan(0.45);
+    h.fall(0.3); h.animate(0, 0.016);
+    const mid = bones(); expect(mid[1].y).toBeLessThan(1.45); // Kopf sinkt schon, weil die Knie nachgeben
+    h.fall(0); h.animate(0, 0.016);
+    expect(bones()[1].y).toBeGreaterThan(1.4);
+  });
+  it('Knien: Knie am Boden, Kopf um etwa eine Schienbeinlänge tiefer, kneel(0) steht wieder', () => {
+    const h = createHuman({ shirt: 0x2f6fb5, pants: 0x223355, skin: 0xf0c8a0 });
+    const bones = () => { h.group.updateMatrixWorld(true); return (meshes(h)[0] as THREE.SkinnedMesh).skeleton.bones.map((b) => b.getWorldPosition(new THREE.Vector3())); };
+    h.animate(0, 0.016); const head0 = bones()[1].y;
+    h.kneel(1); h.handsUp(1); h.animate(0, 0.016);
+    const b = bones();
+    expect(b[3].y).toBeLessThan(0.12); expect(b[5].y).toBeLessThan(0.12); // Knie links/rechts
+    expect(head0 - b[1].y).toBeGreaterThan(0.3);
+    h.kneel(0); h.handsUp(0); h.animate(0, 0.016);
+    expect(Math.abs(bones()[1].y - head0)).toBeLessThan(0.05);
+  });
+  it('Kleidungsmuster: Oberteil nur auf Rumpf und Ärmeln, Haut und Schuhe ohne Muster, gleiche Dreiecke wie ohne', () => {
+    const plain = createHuman({ shirt: 0x2f6fb5, pants: 0x223355, skin: 0xf0c8a0, shortSleeves: true });
+    const shirt = createHuman({ shirt: 0x2f6fb5, pants: 0x223355, skin: 0xf0c8a0, shortSleeves: true, top: 2, accent: 0xffffff, legs: 0 });
+    const g = (h: ReturnType<typeof createHuman>) => meshes(h)[0].geometry;
+    expect(g(shirt).attributes.position.count).toBe(g(plain).attributes.position.count);
+    const cl = g(shirt).getAttribute('aCloth'), pos = g(shirt).attributes.position;
+    const codes = new Set<number>();
+    let headCode = -1;
+    for (let i = 0; i < cl.count; i++) { codes.add(Math.round(cl.getX(i))); if (pos.getY(i) > 1.5) headCode = Math.max(headCode, Math.round(cl.getX(i))); }
+    expect([...codes].sort((a, b) => a - b)).toEqual([0, 2, 12, 20, 30]); // Haut/Schuhe, Hemd, Ärmel, Jeansbeine, Jeansbecken
+    expect(headCode).toBe(0);
+    for (let k = 0; k < 20; k++) { const l = randomLook(); expect(l.top).toBeGreaterThanOrEqual(0); expect(l.top).toBeLessThanOrEqual(5); }
   });
 });

@@ -295,7 +295,7 @@ export class RescueService {
           inc.ambState = 'treat'; inc.ambT = 0;
           const sn = Math.sin(amb.v.heading), cs = Math.cos(amb.v.heading);
           inc.medics = [-0.8, 0.8].map((k) => {
-            const h = createHuman({ shirt: 0xe0401c, pants: 0x222833, skin: 0xe0b48c, scale: 1.1 });
+            const h = createHuman({ shirt: 0xe0401c, pants: 0x222833, skin: 0xe0b48c, scale: 1.1, top: 6, accent: 0xd8e2e2 });
             const x = amb.v.x - sn * (amb.v.spec.length / 2 + 0.8) + cs * k, z = amb.v.z - cs * (amb.v.spec.length / 2 + 0.8) - sn * k;
             h.group.position.set(x, groundHeight(x, z), z);
             this.scene.add(h.group);
@@ -336,7 +336,7 @@ export class RescueService {
         v.burn = BURN_UNTIL_EXTINGUISHED;
         const inc: Incident = { wreck: v, phase: 'burn', t: 0, age: 0, fire: null, tow: null, cop: null, amb: null, copState: 'drive', ambState: 'drive', ambT: 0 };
         // Verletzter liegt neben dem Wrack
-        const h = createHuman({ shirt: 0x6a7a9a, pants: 0x3a3a44, skin: 0xe0b48c, scale: 1.1 });
+        const h = createHuman({ shirt: 0x6a7a9a, pants: 0x3a3a44, skin: 0xe0b48c, scale: 1.1, top: 2, accent: 0xe8e8e8 });
         const ix = v.x + Math.cos(v.heading) * (v.spec.width / 2 + 2.2), iz = v.z - Math.sin(v.heading) * (v.spec.width / 2 + 2.2);
         h.group.position.set(ix, groundHeight(ix, iz), iz); h.group.rotation.y = v.heading + 1.2; h.fall(1);
         this.scene.add(h.group);
