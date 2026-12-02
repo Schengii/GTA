@@ -62,6 +62,15 @@ export function canEnter(i: number, j: number, dx: number, dz: number): boolean 
   return canLeave(i - dx, j - dz, dx, dz) && segmentFrom(i - dx, j - dz, dx, dz).type !== 'deadend';
 }
 
+/**
+ * Kann ein Einsatzwagen auf dem Abschnitt vor Kreuzung (i, j) in Richtung (dx, dz) bis zur Kreuzung durchfahren? Einbahnstraßen gelten für
+ * Einsatzwagen in beide Richtungen; gesperrte Abschnitte und Sackgassen nicht (Absperrschranke quer über die Fahrbahn, `decorateRoads`).
+ */
+export function approachOpen(i: number, j: number, dx: number, dz: number): boolean {
+  const t = segmentFrom(i - dx, j - dz, dx, dz).type;
+  return t !== 'closed' && t !== 'deadend';
+}
+
 /** Ampelkreuzung nur dort, wo sich zwei Hauptstraßen kreuzen. */
 export type NodeKind = 'signal' | 'priority';
 export const nodeKind = (i: number, j: number): NodeKind => (isMainLine(i) && isMainLine(j) ? 'signal' : 'priority');

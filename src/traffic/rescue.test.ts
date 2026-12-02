@@ -1,7 +1,10 @@
 import { describe, it, expect, afterEach } from 'vitest';
 import { seedRandom } from '../testUtil';
 import * as THREE from 'three';
-import { RescueService } from './rescue';
+import { RescueService, spawnOnRoad } from './rescue';
+import { ROAD_CENTER } from './trafficAI';
+import { CELL } from '../world/city';
+import { segmentFrom } from '../world/network';
 import { Vehicle, VEHICLE_SPECS } from '../vehicles/vehicle';
 
 describe('Feuerwehr und Abschleppdienst', () => {
@@ -93,5 +96,27 @@ describe('Einsatzreihenfolge bei einem Wrack', () => {
     expect(rescue.active).toBe(0);
     expect(vehicles.length).toBe(0);
     expect(scene.children.length).toBe(0);
+  });
+});
+
+describe('Startpunkt der Einsatzwagen (spawnOnRoad)', () => {
+  it('nie in einer Sackgasse oder auf einem gesperrten Abschnitt: der Wagen stünde vor der Absperrschranke', () => {
+    const restore = seedRandom(4711);
+    try {
+      let n = 0;
+      for (let k = 0; k < 200; k++) {
+        const ax = (k % 20) * 37 - 300, az = Math.floor(k / 20) * 53 - 250;
+        const r = spawnOnRoad(new THREE.Scene(), [], VEHICLE_SPECS.firetruck, ax, az, ax, az);
+        if (!r) continue;
+        n++;
+        // Fahrtrichtung und Zielkreuzung (40 m voraus) zurückrechnen
+        const dx = Math.round(Math.sin(r.v.heading)), dz = Math.round(Math.cos(r.v.heading));
+        const ci = Math.round((r.v.x + dx * 40 - ROAD_CENTER) / CELL), cj = Math.round((r.v.z + dz * 40 - ROAD_CENTER) / CELL);
+        const t = segmentFrom(ci - dx, cj - dz, dx, dz).type;
+        expect(t, `Start ${r.v.x.toFixed(0)},${r.v.z.toFixed(0)}`).not.toBe('deadend');
+        expect(t).not.toBe('closed');
+      }
+      expect(n).toBeGreaterThan(150);
+    } finally { restore(); }
   });
 });

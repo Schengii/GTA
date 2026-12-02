@@ -6,6 +6,7 @@ import { CHUNK_SIZE } from '../world/dims';
 import { isCityChunk } from '../world/terrain';
 import { DIRS, ROAD_CENTER, intersectionCenter, laneOffset } from '../traffic/trafficAI';
 import { driveRoute as driveTo, type RouteState as DriveState } from '../traffic/autodrive';
+import { approachOpen } from '../world/network';
 import type { Cop, Officer, PoliceManager } from './police';
 
 /** Sekunden, die die Beamten am Tatort ermitteln. */
@@ -80,8 +81,9 @@ export class Investigations {
       for (let tries = 0; tries < 12 && !cop; tries++) { // keine Wache in der Nähe: Wagen taucht auf einer Straße in 130 m Abstand auf
         const ang = Math.random() * Math.PI * 2, gx = x + Math.cos(ang) * 130, gz = z + Math.sin(ang) * 130;
         if (!isCityChunk(Math.floor(gx / CHUNK_SIZE), Math.floor(gz / CHUNK_SIZE))) continue;
-        const c = intersectionCenter(Math.round((gx - ROAD_CENTER) / CELL), Math.round((gz - ROAD_CENTER) / CELL));
+        const ci = Math.round((gx - ROAD_CENTER) / CELL), cj = Math.round((gz - ROAD_CENTER) / CELL), c = intersectionCenter(ci, cj);
         const d = DIRS[Math.floor(Math.random() * 4)], o = laneOffset(d);
+        if (!approachOpen(ci, cj, d.dx, d.dz)) continue; // nicht in einer Sackgasse vor der Schranke starten
         const sx = c.x - d.dx * 40 + o.x, sz = c.z - d.dz * 40 + o.z;
         if (this.vehicles.some((w) => Math.hypot(w.x - sx, w.z - sz) < 12)) continue;
         cop = this.police.makeCopCar(sx, sz, Math.atan2(d.dx, d.dz));
