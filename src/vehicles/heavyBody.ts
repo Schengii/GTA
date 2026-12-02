@@ -80,11 +80,11 @@ export function truckDeflector(zFront: number, zRear: number, y: number, h: numb
 /** Dieseltank (liegender Zylinder entlang z, Ursprung in der Mitte). */
 export const tankGeo = new THREE.CylinderGeometry(0.28, 0.28, 1.1, 10).rotateX(Math.PI / 2);
 
-/** Fahrerhaus des Frontlenkers: Quader mit gerundeten Kanten (Ursprung in der Mitte). */
-const cabCache = new Map<string, THREE.BufferGeometry>();
-export function truckCabGeo(w: number, h: number, d: number) {
-  const key = `${w}|${h}|${d}`;
-  let g = cabCache.get(key);
-  if (!g) { g = new RoundedBoxGeometry(w, h, d, 2, 0.16); cabCache.set(key, g); }
+/** Quader mit gerundeten Kanten (Fahrerhaus, Pressaufbau), Ursprung in der Mitte. */
+const roundCache = new Map<string, THREE.BufferGeometry>();
+export function roundedBoxGeo(w: number, h: number, d: number, r = 0.16) {
+  const key = `${w}|${h}|${d}|${r}`;
+  let g = roundCache.get(key);
+  if (!g) { g = new RoundedBoxGeometry(w, h, d, 2, r); roundCache.set(key, g); }
   return g;
 }
