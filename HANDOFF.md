@@ -1,31 +1,28 @@
 # HANDOFF
 
 ## Ziel
-Mein GTA: Three.js/TypeScript/Vite-Browserspiel (`npm run dev`, Port 5173). Stand 2026-12-02: 600 Einheitstests, 31 Browser-Szenarien, Build grün. PR #1 bis #12 sind in `main`.
+Mein GTA: Three.js/TypeScript/Vite-Browserspiel (`npm run dev`, Port 5173). Stand 2026-12-02: 600 Einheitstests, 31 Browser-Szenarien, CI grün. PR #1 bis #12 in `main`, PR #13 (Grafikstufe, Branch `feat/grafikstufe`) offen.
 
 ## Erledigt
-- Autos mit Seitenlinie, Felgen, Glanzlack (`src/vehicles/carBody.ts`, `buildProfiledCar` in `vehicle.ts`).
-- Figuren als SkinnedMesh mit Skelett, Gesicht, Frisuren, Knie/Ellbogen (`src/npc/humanBody.ts`, `human.ts`); Skelett-Freigabe in `render/autoDispose.ts`.
-- Straßenmöbel-Formen, Laternen, Ampeln, Bäume (`src/world/propShapes.ts`, `Prop.shape`, `userData.slots` in `chunkManager.ts`).
-- Fassadenstil je Gebäude aus der Instanzmatrix (`patchBuildingMaterial`, `vBC`/`vBS` in `render/materials.ts`).
-- Straßencharakter: Mittelstreifen, Busspur, Pflaster, Spielstraßen, Parkbuchten (`characterStreets` in `world/city.ts`, `ChunkData.pavings`, `patchPavingMaterial`).
-- Baum-Fernstufe, Nutzfahrzeuge im neuen Stil, Kleidungsmuster, Finger, Sterbe-/Festnahme-Szene, Laden-Überfall mit Folgen draußen, Feuerwehr-Start nie in Sackgassen (PR #6 bis #12).
-- Grafikstufe niedrig/mittel/hoch (Branch `feat/grafikstufe`).
+- Grafik: Pkw-Seitenlinie, Nutzfahrzeuge (`buildCabOver`, `buildVan`, `buildBus`), Figuren mit Skelett, Kleidungsmustern und Fingern (`npc/humanBody.ts`), Baum-Fernstufe (`chunkManager.ts`).
+- Sterbe- und Festnahme-Szene (`fall`, `kneel` in `npc/human.ts`); Laden-Überfall mit Folgen draußen (`gameplay/robberyAftermath.ts`).
+- Feuerwehr startet nie in Sackgassen (`approachOpen` in `world/network.ts`): Sprünge 7,7 % → 2,8 %.
+- Grafikstufe niedrig/mittel/hoch (`QUALITY` in `ui/settings.ts`, `applySettings` in `main.ts`).
 
 ## Entscheidungen
-- Straßenraster bleibt (Verkehr, Fußgänger, Routen, Tests hängen daran); echte Kurven verworfen.
-- Leistungsbudget `e2e/perf.e2e.ts` auf 510k/550k Dreiecke angehoben; Stadt zuletzt 472k (knapp).
-- Pkw-Karosserien über `profiledCar`, Nutzfahrzeuge über `buildCabOver`/`buildVan`/`buildBus`. Limousine höchstens 14 Meshes.
-- Neue Optik nur mit eigenem Zufallsstrom; Sonderbauten (Brücken, Bahn, Fluss) aussparen.
-- Änderungen per Node-Skript im Scratchpad; selbst gestartete Dev-Server wieder beenden.
+- Straßenraster bleibt; neue Optik nur mit eigenem Zufallsstrom.
+- Leistungsbudget 510k/550k Dreiecke (`e2e/perf.e2e.ts`); Stadt 404k, Stadtrand 439k.
+- Grafikstufe spart vor allem Pixel, kaum Dreiecke (Last liegt in der Nähe).
+- PRs öffnet Claude, gemergt wird nur nach Freigabe; Änderungen per Node-Skript im Scratchpad; eigene Dev-Server beenden.
 
 ## Offene Punkte
-- Nicht von Hand geprüft: schwache Hardware (die Grafikstufe ist da, aber nicht auf einem echten schwachen Gerät gemessen), echter Controller, Ton.
-- Feuerwehr: 2,8 % Läufe mit Sprung (PLAN.md N8); Rest sind Wagen, die nach 36 s noch unterwegs sind und dann zweimal springen (umsetzen bei 36 s, harter Sprung bei 38 s).
-- Erhobene Hände der Spielfigur lassen sich im Browsertest nicht direkt setzen (`playerHuman` fehlt in `__game`).
-- Dreiecke: Stadt 404k, Stadtrand 439k (Budget 510k/550k); größte Posten Quader-Instanzen und Autos/Figuren in der Nähe, Schattendurchgang 50 bis 65k.
+- PR #13 wartet auf Merge.
+- Nicht von Hand geprüft: echtes schwaches Gerät, echter Controller, Ton.
+- Feuerwehr: Rest-Sprünge sind Wagen, die bei 36 s umgesetzt werden und bei 38 s nochmals springen.
+- `playerHuman` fehlt in `__game` (erhobene Hände im Browsertest nicht setzbar).
+- Fremder Vite-Server auf Port 5173 läuft (nicht von Claude gestartet).
 
 ## Nächster Schritt
-1. Feuerwehr: doppelten Sprung vermeiden (kein Umsetzen kurz vor `FINAL_LIMIT`, `traffic/dispatch.ts`).
-2. Versionierter Spielstand mit Migration (`gameplay/save.ts` kennt nur `v: 1`).
-3. Flaky-Verdacht `src/world/wildlife.test.ts` mit `seedRandom` absichern (PLAN.md Optional).
+1. Feuerwehr: kein Umsetzen kurz vor `FINAL_LIMIT` (`src/traffic/dispatch.ts`).
+2. Spielstand mit Version und Migration (`src/gameplay/save.ts`, `src/gameplay/saveState.ts`).
+3. `src/world/wildlife.test.ts` mit `seedRandom` absichern (`src/testUtil.ts`).
