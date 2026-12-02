@@ -402,7 +402,7 @@ export function addOverpass(data: ChunkData, cx: number, cz: number, axis: 'z' |
     }
     sinceMark += sg.len; sinceCol += sg.len; sinceJoint += sg.len; sinceLamp += sg.len;
     if (sinceMark >= 6) { sinceMark = 0; place(s, 0, h + 0.05, 1.4, 0.18, 0.02, 0xf2f2ee); } // Mittellinie
-    if (sinceJoint >= 4 && !flat && h > 0.6) { sinceJoint = 0; for (const sd of [-1, 1]) place(s, sd * OP.half, 0.5, 0.08, 0.04, h - 0.75, 0x7d7b75); } // Fugen der Stützwand
+    if (sinceJoint >= 4 && !flat && h > 1) { sinceJoint = 0; for (const sd of [-1, 1]) place(s, sd * OP.half, 0.5, 0.08, 0.04, h - 0.75, 0x7d7b75); } // Fugen der Stützwand
     if (sinceCol >= 2) {
       sinceCol = 0;
       for (const sd of [-1, 1]) { // Geländerpfosten und Kollision der Brüstung
