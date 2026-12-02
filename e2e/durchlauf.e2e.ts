@@ -177,8 +177,8 @@ test('Durchlauf aller neuen Funktionen', async ({ page }) => {
   });
   // Defekten Stand setzen und laden in einem Aufruf, damit der 10-s-Autosave ihn nicht dazwischen überschreibt (in der CI sehr langsam)
   const reloaded = await page.evaluate(async () => {
+    const p = '/src/gameplay/save.ts'; const m: any = await import(p); // zuerst laden: nach dem Schreiben darf nichts mehr warten
     localStorage.setItem('gta-save-v1', '{"v":1,"money":-5}');
-    const p = '/src/gameplay/save.ts'; const m: any = await import(p);
     const r = m.loadSave();
     return { r, backup: localStorage.getItem(m.BACKUP_KEY) };
   });

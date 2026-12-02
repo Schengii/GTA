@@ -1,29 +1,29 @@
 # HANDOFF
 
 ## Ziel
-Mein GTA: Three.js/TypeScript/Vite-Browserspiel (`npm run dev`, Port 5173). Stand 2026-12-02: 584 Einheitstests (`npm test`), 30 Browser-Szenarien (`npm run e2e`), Typcheck sauber. Wunschliste `docs/GTA Spielverbesserungen.txt` (Punkte 1 bis 33) ist umgesetzt.
+Mein GTA: Three.js/TypeScript/Vite-Browserspiel (`npm run dev`, Port 5173). Stand 2026-12-02: 584 Einheitstests (`npm test`), 30 Browser-Szenarien (`npm run e2e`), Build grün.
 
 ## Erledigt
-- Überfälle als Abläufe (`gameplay/holdup.ts`): Laden (Hände hoch, Kasse leeren, stiller Alarm), Marktstand, Geld-/Schmucktransporter (Besatzung steigt aus, Heck aufbrechen, 7 Beutesäcke, Wachmann schießt sichtbar).
-- Polizeiwache begehbar (`kind: 'police'`): Menü Verwarngeld, Sich stellen, Weste; ab 4 Sternen gesperrt; Waffe ziehen löst Alarm aus, Beamter schießt (`gameplay/lockups.ts`).
-- Marktstände mit Händlern und Kunden; Garage und eigenes Zuhause als Versteck bis 4 Sterne (`canHideIn` in `main.ts`).
-- Bautrupp (`traffic/repairCrew.ts`) richtet umgefahrene Laternen/Ampeln auf; gelbe Warnleuchten am Abschleppwagen (`addAmber`).
-- Festnahme am Steuer zieht den Fahrer heraus; Streifenwagen je Stern gesenkt (`COPS_BY_STARS` in `npc/police.ts`).
-- Einsatzfahrten (`traffic/autodrive.ts`, `rescue.ts`): Wagen drehen beim Start, fahren Zwischenpunkte durch, festgefahrene werden versetzt; Feuerwehr 13 bis 55 s statt 30 bis 97 s.
-- Neue Browsertests `e2e/ueberfaelle.e2e.ts`; Ton für Abschleppen und Löschstrahl (`audio/sfx.ts`); Scheinwerferkegel nachts am Spielerauto.
+- Wunschliste `docs/GTA Spielverbesserungen.txt` (1 bis 33) und `PLAN.md` umgesetzt.
+- Leistung: Schattendurchgang und Blickfeld begrenzt (`ChunkManager.cull`, `world/chunkManager.ts`); Zentrum 238k, Stadtrand 325k, Wüste 86k Dreiecke.
+- Zeugen bei Transporter- und Stand-Überfällen (`npc/pedestrians.ts` `witnessHoldup`, `police.spots`).
+- Controller-Steuerung (`ui/gamepad.ts`, `ui/gamepadDom.ts`, `e2e/gamepad.e2e.ts`), CI auf `checkout@v7`/`setup-node@v7`.
+- PR #1 bis #4 sind in `main` (Merge `84d3a68`).
 
 ## Entscheidungen
-- Beute Transporter: 40 % sofort, 60 % in den Säcken; Überfall bricht über 70 m Abstand ab.
-- Wachmann im Geldtransporter schießt (55 % Treffer, 12 Schaden), Schmucktransporter ohne Wachmann.
-- Polizeiwache bei 1 bis 3 Sternen offen (zum Stellen), bei 4 und mehr gesperrt.
-- `dynamic import` einer Spezifikation im Browsertest liefert eine andere Modulinstanz: Specs über `__game` (`BANKVAN_SPEC`, `JEWELVAN_SPEC`) nutzen.
-- Änderungen per Node-Skript in der Scratchpad-Datei, nicht per Shell-Heredoc mit Backticks.
+- Anderer Routenstart für Einsatzwagen verworfen (kein klarer Gewinn); Vergleiche brauchen mindestens fünf Startwerte.
+- Controller löst dieselben logischen Tasten aus wie die Tastatur; neue Tasten in `PAD_MAP` und `PAD_LEGEND` eintragen.
+- Spezifikationen im Browsertest über `__game` holen (`dynamic import` liefert eine andere Modulinstanz).
+- Änderungen per Node-Skript im Scratchpad, nicht per Shell-Heredoc.
+- Selbst gestartete Dev-Server wieder beenden (ein verwaister Server auf 5173 zeigte nur Schwarz).
 
 ## Offene Punkte
-- Ton nur von Hand prüfbar (Sirenen, Türen, Winde, Löschstrahl, Hammerschläge).
-- Leistung auf schwacher Hardware ungetestet (Stand 2026-12-02: Zentrum 238k, Stadtrand 325k, Wüste 86k Dreiecke).
-- Feuerwehr: Median 16 bis 17 s, höchstens 42 s, aber in 8 % der Läufe Sprung (Ziel 3 % nicht erreicht, Versuche in `PLAN.md`, „N5 Nacharbeit“).
-- Zeugen und Beamte reagieren auf Transporter- und Stand-Überfälle (Stand 2026-12-02), beim Laden-Überfall im Innenraum nur der stille Alarm; Tür der Polizeiwache nur flüchtig von außen gesehen.
+- Nur von Hand prüfbar: echter Controller, Ton, Fairness von Zeugenanruf (6 s) und 2 Sternen beim Transporter, Aufploppen beim schnellen Drehen, schwache Hardware.
+- Flugzeug und Hubschrauber mit Controller nicht im Browser getestet.
+- Feuerwehr: Median 16 bis 17 s, aber 8 % Läufe mit Sprung (Ziel 3 %, Versuche in `PLAN.md`).
+- Laden-Überfall im Innenraum: keine Reaktion draußen, nur stiller Alarm.
 
 ## Nächster Schritt
-Stand vom 2026-12-02 ist über PR #3 in `main` (dazu die Update-PRs #1 und #2). Controller-Steuerung ist ebenfalls in `main`, aber mit keinem echten Controller geprüft; neue Arbeit auf einem eigenen Branch. Spieltest durch dich (Zeugenanruf, 2 Sterne beim Transporter, Aufploppen beim schnellen Drehen, Ton), danach Kandidaten: Tastenbelegung in Hilfe und Startmenü, Folgen draußen nach dem Ladenüberfall.
+1. Uncommittet auf `main`: `HANDOFF.md` und die Behebung eines Wettlaufs in `e2e/durchlauf.e2e.ts` (CI auf `b548a02` deshalb rot); auf eigenem Branch committen, CI auf `main` prüfen (`gh run list --branch main`).
+2. Spieltest; Controller-Belegung und Empfindlichkeit in `src/ui/gamepad.ts` anpassen.
+3. Danach auf eigenem Branch: Tastenbelegung in Hilfe und Startmenü (`src/ui/keyHelp.ts`, `src/ui/menus.ts`, `src/ui/keymap.ts`) oder Folgen draußen nach dem Ladenüberfall (`src/main.ts` `shopHoldup`, `src/npc/pedestrians.ts`).
