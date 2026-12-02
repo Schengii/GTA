@@ -106,7 +106,7 @@ describe('Transporter-Überfall (Verdrahtung)', () => {
   it('Beutesäcke landen nie in einer Wand, auch wenn sie dorthin fliegen', () => {
     // Wand ab x = 1,5: wer weiter rechts liegt, wird zurückgeschoben
     const wall = (x: number, _z: number, r: number) => (x + r > 1.5 ? { x: 1.5 - (x + r), z: 0 } : null);
-    const t = vanEnv({ pushOut: wall, rnd: () => 0.25 }); // Flugrichtung +x, direkt in die Wand
+    const t = vanEnv({ pushOut: wall, rnd: () => 0.05 }); // Flugrichtung schräg nach hinten +x, direkt in die Wand
     const van = new Vehicle(JEWELVAN_SPEC, 0, 0, 0); t.vehicles.push(van);
     t.runner.start(van);
     standAtRear(t, van, VAN_SURRENDER_TIME + VAN_BREACH_TIME + 0.3);
@@ -117,13 +117,28 @@ describe('Transporter-Überfall (Verdrahtung)', () => {
   });
 
   it('ohne Wand fliegen die Säcke in die Flugrichtung (Gegenprobe)', () => {
-    const t = vanEnv({ rnd: () => 0.25 });
+    const t = vanEnv({ rnd: () => 0.05 });
     const van = new Vehicle(JEWELVAN_SPEC, 0, 0, 0); t.vehicles.push(van);
     t.runner.start(van);
     standAtRear(t, van, VAN_SURRENDER_TIME + VAN_BREACH_TIME + 0.3);
     for (let s = 0; s < 1; s += 0.1) t.runner.update(0.1, 40, 40);
     const bags = t.scene.children.filter((c) => c instanceof THREE.Mesh);
     expect(Math.max(...bags.map((b) => b.position.x)) + 0.4).toBeGreaterThan(1.5); // ohne Wand läge mindestens ein Sack hinter der Wandlinie
+  });
+
+  it('kein Beutesack landet unter dem Wagen, egal wohin er fliegt', () => {
+    for (const roll of [0, 0.25, 0.5, 0.75, 0.999]) {
+      const t = vanEnv({ rnd: () => roll });
+      const van = new Vehicle(JEWELVAN_SPEC, 0, 0, 0); t.vehicles.push(van); // Wurf 0 zeigt genau nach vorn
+      t.runner.start(van);
+      standAtRear(t, van, VAN_SURRENDER_TIME + VAN_BREACH_TIME + 0.3);
+      for (let s = 0; s < 1; s += 0.1) t.runner.update(0.1, 40, 40);
+      for (const b of t.scene.children.filter((c) => c instanceof THREE.Mesh)) {
+        const dx = b.position.x - van.x, dz = b.position.z - van.z;
+        const along = dx * Math.sin(van.heading) + dz * Math.cos(van.heading), side = dx * Math.cos(van.heading) - dz * Math.sin(van.heading);
+        expect(along < -van.spec.length / 2 || Math.abs(side) > van.spec.width / 2, `Wurf ${roll}: Sack bei ${along.toFixed(2)}/${side.toFixed(2)}`).toBe(true);
+      }
+    }
   });
 
   it('Zielen aus der Nähe lässt einen Transporter anhalten, ohne Zielen nicht', () => {

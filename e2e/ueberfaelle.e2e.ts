@@ -203,3 +203,44 @@ test('Marktstand-Überfall: ein Zeuge ruft die Polizei, ein Beamter in Sichtweit
   expect(r.reports).toBe(1);
   expect(errors).toEqual([]);
 });
+
+test('Laden-Überfall: Folgen draußen (Absperrung, Farbbeutel, Rauchspur, Radiomeldung)', async ({ page }) => {
+  const errors: string[] = [];
+  page.on('pageerror', (e) => errors.push(e.message));
+  await start(page);
+  const r = await page.evaluate(() => {
+    const g = (window as any).__game, kd = (c: string, d: boolean) => window.dispatchEvent(new KeyboardEvent(d ? 'keydown' : 'keyup', { code: c }));
+    const step = (n: number) => { for (let i = 0; i < n; i++) g.step(0.05); };
+    const banners: string[] = [];
+    const seen = new MutationObserver(() => {}); // Änderungen sammeln und am Ende auslesen (die Schleife läuft synchron)
+    seen.observe(document.getElementById('banner')!, { childList: true, subtree: true });
+    const collect = () => { for (const rec of seen.takeRecords()) rec.addedNodes.forEach((n) => banners.push(n.textContent ?? '')); };
+    const sh = g.city.shopsNear(0, 0, 900).find((s: any) => s.kind === 'kiosk');
+    g.tp(sh.x + sh.nx * 3, sh.z + sh.nz * 3, 0); step(5);
+    g.shop.enter('kiosk', sh.x, sh.z); g.step(0.05);
+    const rnd = Math.random; Math.random = () => 0.01; // Farbbeutel sicher (das Modul liest Math.random erst beim Aufruf)
+    kd('KeyG', true); for (let i = 0; i < 50; i++) { kd('KeyW', true); g.step(0.05); } kd('KeyW', false);
+    kd('KeyH', true); g.step(0.05); kd('KeyH', false); step(90);
+    kd('KeyG', false);
+    const pendingInside = g.aftermath.pending, m0 = g.stats.money;
+    g.shop.leave(); g.step(0.05);
+    Math.random = rnd;
+    collect();
+    const out = { pendingInside, pendingAfter: g.aftermath.pending, lost: m0 - g.stats.money, marked: g.aftermath.marked, stars: 0, cordon: false, radio: '', dye: banners.some((b) => b.startsWith('FARBBEUTEL')) };
+    step(160); // 8 s: Radiomeldung, Streife unterwegs
+    out.stars = g.wanted.stars;
+    out.cordon = g.police.investigations.list.some((n: any) => n.accident && Math.hypot(n.x - sh.x, n.z - sh.z) < 10);
+    collect();
+    out.radio = banners.find((b) => b.startsWith('RADIO')) ?? '';
+    return out;
+  });
+  expect(r.pendingInside).toBe(true);
+  expect(r.pendingAfter).toBe(false);
+  expect(r.dye).toBe(true);
+  expect(r.lost).toBeGreaterThan(0);
+  expect(r.marked).toBeGreaterThan(50);
+  expect(r.stars).toBeGreaterThanOrEqual(1);
+  expect(r.cordon).toBe(true);
+  expect(r.radio).toContain('Kiosk');
+  expect(errors).toEqual([]);
+});

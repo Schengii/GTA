@@ -65,6 +65,7 @@ import { BOAT_SLOTS, FLEET, FLEET_PADS, type FleetKind, type FleetSave } from '.
 import { HOME_TITLES, homeItems, type HomeCtx, type HomePage } from './ui/homeMenu';
 import { XP, addXp, levelInfo, levelOf, levelReward, maxHealthFor, ownedCapFor, perkText, priceFactor, xpForReward } from './gameplay/level';
 import { TUNES, TUNE_KEYS, TUNE_MAX, decodeVehicle, encodeVehicle, isTuned, tuneCost } from './gameplay/tuning';
+import { createRobberyAftermath } from './gameplay/robberyAftermath';
 import { PRIVATE_KINDS, SERVICE_KINDS, SHOPS, buy, type DealerVehicle, type ShopKind, carSellValue, robberyLoot, muggingLoot } from './gameplay/shops';
 import { freeParkingSpot } from './world/parking';
 import { homeDecor } from './world/interior';
@@ -1191,6 +1192,7 @@ function leaveShop() {
   shopEl.style.display = 'none';
   player.position.set(cx, groundHeight(cx, cz), cz);
   vy = 0;
+  aftermath.exited(cx, cz);
 }
 
 /** Das Zuhause-Menü (ui/homeMenu.ts) bekommt Zugriff auf den Spielzustand über diesen Kontext. */
@@ -1396,6 +1398,18 @@ const lockupEnv: LockupEnv = {
   hurtPlayer: (d) => { stats.damage(d, 0.2); hurtEl.style.opacity = '1'; hurtT = 0.5; },
 };
 const bankAlarm = createBankAlarm(lockupEnv);
+/** Folgen des Laden-Überfalls draußen (Passanten, Zeuge, Absperrung, Farbbeutel, Radiomeldung): gameplay/robberyAftermath.ts. */
+const aftermath = createRobberyAftermath({
+  rnd: () => Math.random(),
+  banner,
+  alarm: (x, z, r, n) => pedestrians.alarm(x, z, r, n),
+  witness: (x, z) => witnessHoldup(x, z, 8),
+  cordon: (x, z) => { police.report(x, z, true); },
+  spend: (n) => stats.earn(-Math.min(n, stats.money)),
+  holdHeat: (h) => wanted.atLeast(h),
+  smoke: (x, z, y, c) => particles.smoke(x, z, groundHeight(x, z) + y, c),
+  placeName: (x, z) => streetAt(x, z),
+});
 /** Laden-Überfall als Ablauf: Hände hoch, Kasse leeren (Fortschritt), stiller Alarm, Auszahlung. */
 let holdupShop: { key: string; kind: ShopKind } | null = null;
 const shopHoldup = createShopHoldup({
@@ -1407,7 +1421,7 @@ const shopHoldup = createShopHoldup({
     if (!interior) return;
     wanted.crime(bank ? 5 : 4.5);
     if (bank) { wanted.atLeast(15); bankAlarm.start(); banner('ALARM · TÜREN ZU · WACHMANN SCHIESST'); }
-    police.report(interior.cx, interior.cz); // Streifenwagen rückt zum Laden aus
+    police.report(interior.cx, interior.cz, true); // Streifenwagen rückt zum Laden aus und sperrt den Tatort mit Leitkegeln ab
   },
   pay: () => {
     const h = holdupShop; holdupShop = null;
@@ -1415,6 +1429,7 @@ const shopHoldup = createShopHoldup({
     const loot = robberyLoot(h.kind, Math.random());
     stats.earn(loot); progress.holdups++; gainXp(XP.holdup);
     robbedShops.set(h.key, progress.playSeconds);
+    if (interior) aftermath.robbed({ x: interior.cx, z: interior.cz, label: SHOPS[h.kind]?.name ?? 'Laden', loot, bank: h.kind === 'bank', alarmed: shopHoldup.alarmed });
     return loot;
   },
 });
@@ -1633,6 +1648,7 @@ const PENALTY_KEEP = 150;
 
 function respawnPlayer(text: string, penalty: number) {
   cancelCine();
+  aftermath.reset();
   leaveShop();
   const starsBefore = wanted.stars;
   const loss = stats.penalty(penalty, PENALTY_CAP, PENALTY_KEEP);
@@ -2473,6 +2489,7 @@ function update(dt: number) {
   repairCrew.update(dt, player.position.x, player.position.z, city);
   stalls.updateHoldup(dt, player.position.x, player.position.z, !interior && !driving);
   shopHoldup.update(dt, !!interior && player.position.z - interior.cz < CLERK_Z + 4.2);
+  aftermath.update(dt, player.position.x, player.position.z, !interior);
   if (state === 'playing' && pressed.has('KeyK') && !cine) refuelHelp();
   for (let i = shells.length - 1; i >= 0; i--) { const s = shells[i]; s.t -= dt; if (s.t <= 0) { explodeGrenade(s.x, 0.4, s.z); shells.splice(i, 1); } }
   // Zug: fährt nach Fahrplan, Schranken, Kollision mit Fahrzeugen und der Spielfigur zu Fuß
@@ -2609,7 +2626,7 @@ const menus = new Menus({
     const price = bailOffer; deathInfo = null; bailOffer = null;
     setState('respawn');
     stats.earn(-price);
-    wanted.clear(); police.clear();
+    wanted.clear(); police.clear(); aftermath.reset();
     banner(`KAUTION BEZAHLT  -$${price}`);
   },
   onRespawn: () => {
@@ -2785,6 +2802,7 @@ if (import.meta.env.DEV) installDebugApi({
   BANKVAN_SPEC,
   JEWELVAN_SPEC,
   repairCrew,
+  aftermath,
 });
 
 // Leistungsanzeige (F3): FPS, Drawcalls, Dreiecke

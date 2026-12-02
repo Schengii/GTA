@@ -111,7 +111,8 @@ export function createVanHeistRunner(env: VanHeistEnv) {
         const r = rear(v, 0.9);
         for (let i = 0; i < BAGS; i++) {
           const m = new THREE.Mesh(bagGeo, bagMats[jewel ? 1 : i % 2 === 0 ? 0 : 1]);
-          const a = env.rnd() * 6.28, sp = 5 + env.rnd() * 4;
+          // nur nach hinten und zur Seite: nach vorn geworfene Säcke landen unter dem Wagen und sind nicht erreichbar
+          const a = v.heading + Math.PI + (env.rnd() - 0.5) * 2.6, sp = 5 + env.rnd() * 4;
           m.position.set(r.x, 1.1, r.z); m.rotation.y = env.rnd() * 6.28;
           env.scene.add(m);
           bags.push({ m, t: 0, vx: Math.sin(a) * sp - Math.sin(v.heading) * 1.4, vz: Math.cos(a) * sp - Math.cos(v.heading) * 1.4, y: groundHeight(r.x, r.z, v.group.position.y + 0.5), val: bagVal });
