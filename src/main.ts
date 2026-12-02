@@ -2746,11 +2746,11 @@ function update(dt: number) {
   water.position.set(Math.round(player.position.x / 62) * 62, SEA_LEVEL, Math.round(player.position.z / 62) * 62);
   waterTime.value += dt;
   weather.update(dt);
-  if (pressed.has('KeyR')) weather.toggle();
+  if (import.meta.env.DEV && pressed.has('KeyR')) weather.toggle(); // Entwicklertaste
   rain.update(dt, weather.rain, camera.position.x, camera.position.y, camera.position.z);
   if (interior) rain.lines.visible = false;
   timeOfDay = (timeOfDay + dt / DAY_SECONDS) % 1;
-  if (pressed.has('KeyT')) timeOfDay = (timeOfDay + 1 / 24) % 1;
+  if (import.meta.env.DEV && pressed.has('KeyT')) timeOfDay = (timeOfDay + 1 / 24) % 1; // Entwicklertaste
   applyAtmosphere();
   const sd = sunDirection(timeOfDay).multiplyScalar(70);
   sun.position.set(player.position.x + sd.x, sd.y, player.position.z + sd.z);
@@ -3065,7 +3065,7 @@ if (import.meta.env.DEV) installDebugApi({
 const perfEl = document.getElementById('perf')!;
 let perfOn = false, frames = 0, perfT = 0;
 input.onKeyDown((e) => {
-  if (e.code === 'F4') { e.preventDefault(); hitDebug.visible = !hitDebug.visible; banner(hitDebug.visible ? 'TREFFERKÖRPER AN' : 'TREFFERKÖRPER AUS'); }
+  if (import.meta.env.DEV && e.code === 'F4') { e.preventDefault(); hitDebug.visible = !hitDebug.visible; banner(hitDebug.visible ? 'TREFFERKÖRPER AN' : 'TREFFERKÖRPER AUS'); }
   if (e.code === 'F3') { e.preventDefault(); perfOn = !perfOn; perfEl.style.display = perfOn ? 'block' : 'none'; }
 });
 

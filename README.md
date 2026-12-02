@@ -38,11 +38,11 @@ npm run dev
 | M | Karte | Sonst |
 | Esc | Pause | Sonst |
 | H | Hilfe schließen | Sonst |
-| T | Zeit vorspulen | Entwicklung |
-| R | Regen | Entwicklung |
+| T | Zeit vorspulen (nur Dev-Modus) | Entwicklung |
+| R | Regen (nur Dev-Modus) | Entwicklung |
 | F3 | Leistung anzeigen | Entwicklung |
-| F4 | Trefferkörper anzeigen | Entwicklung |
-| Umschalt+N | neues Spiel | Entwicklung |
+| F4 | Trefferkörper anzeigen (nur Dev-Modus) | Entwicklung |
+| Umschalt+N | Spielstand sofort löschen (nur Dev-Modus) | Entwicklung |
 <!-- KEYS:END -->
 
 ### Controller

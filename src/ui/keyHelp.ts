@@ -44,11 +44,11 @@ export const KEY_HELP: readonly KeyHelp[] = [
   { keys: 'M', action: 'Karte', group: 'Sonst', inGameHelp: true },
   { keys: 'Esc', action: 'Pause', group: 'Sonst', inGameHelp: true },
   { keys: 'H', action: 'Hilfe schließen', group: 'Sonst', inGameHelp: true },
-  { keys: 'T', action: 'Zeit vorspulen', group: 'Entwicklung', inGameHelp: false },
-  { keys: 'R', action: 'Regen', group: 'Entwicklung', inGameHelp: false },
+  { keys: 'T', action: 'Zeit vorspulen (nur Dev-Modus)', group: 'Entwicklung', inGameHelp: false },
+  { keys: 'R', action: 'Regen (nur Dev-Modus)', group: 'Entwicklung', inGameHelp: false },
   { keys: 'F3', action: 'Leistung anzeigen', group: 'Entwicklung', inGameHelp: false },
-  { keys: 'F4', action: 'Trefferkörper anzeigen', group: 'Entwicklung', inGameHelp: false },
-  { keys: 'Umschalt+N', action: 'neues Spiel', group: 'Entwicklung', inGameHelp: false },
+  { keys: 'F4', action: 'Trefferkörper anzeigen (nur Dev-Modus)', group: 'Entwicklung', inGameHelp: false },
+  { keys: 'Umschalt+N', action: 'Spielstand sofort löschen (nur Dev-Modus)', group: 'Entwicklung', inGameHelp: false },
 ];
 
 const GROUPS: readonly KeyGroup[] = ['Gehen', 'Auto', 'Bus', 'Kampf', 'Sonst', 'Entwicklung'];
