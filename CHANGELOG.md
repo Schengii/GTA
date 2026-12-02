@@ -13,6 +13,11 @@ Format nach [Keep a Changelog](https://keepachangelog.com/de/1.1.0/). Versionen 
 - Straßenbahn auf Mini- und großer Karte: gelber Ring, Haltestellen und die fahrenden Bahnen; Legendeneintrag „Straßenbahn“ zum Ein- und Ausblenden.
 - Einsatzfahrten im Dienstwagen (`gameplay/duty.ts`, rein, getestet): Im Rettungswagen, Löschfahrzeug oder Streifenwagen startet J eine Schicht. Rettungsdienst: Verletzten abholen (anhalten, 3 s Einsteigen), ins Krankenhaus; Feuerwehr: neben dem brennenden Wrack halten, bis gelöscht; Streife: Fluchtwagen rammen oder neben dem stehenden Wagen festnehmen. Jeder Erfolg hebt die Stufe (+20 % Lohn bis Stufe 10), Fehlschlag oder Zeitablauf setzt sie zurück. Statistik „Einsätze im Dienstwagen“, Browsertest `e2e/einsatzdienst.e2e.ts`.
 
+- Straßenbahn: neues Wagenmodell (abgerundetes Dach, schwarzes Fensterband, schräge Front, Einholm-Stromabnehmer, Faltenbälge), Gleis mit Schienenprofil, Oberleitung mit runden Masten, Rohrausleger und Kettenwerk, Wartehäuschen. Der Spieler zu Fuß wird aus den Wagen geschoben, die fahrende Front erfasst ihn.
+- Zug: neues Wagenmodell mit Kopfform, Doppeltüren, Drehgestellen und Scherenstromabnehmer; je Wagen drei Meshes statt rund 70. Gleisbett mit Betonschwellen, Doppel-T-Masten, Tragseil mit Hängern; der Zug steht auf den Schienenköpfen.
+- Brücken: Überführungen mit Randbalken, Längsträgern, Stahlgeländer, Laternen und runden Pfeilern; Fußgängerbrücken als überdachte Stahlstege mit Glasbrüstung; Flussbrücken im Umland als rote Stahl-Bogenbrücken (`world/bridgeArch.ts`); Straßenbrücken über den Stadtfluss mit steinerner Balustrade und Kandelabern.
+- Baukasten `render/vcGeo.ts` für zusammengefasste Modelle mit Vertexfarben.
+
 ### Geändert
 - Einsatzfahrten planen die Route neu, wenn der Wagen eine Abbiegung verpasst und sich vom Wegpunkt entfernt (`MISS_REPLAN` in `traffic/autodrive.ts`): Feuerwehr-Anfahrten mit Sprung 3,6 % → 2,1 %, Maximum 42 → 38 s (192 Messläufe).
 - Browsertest Zeugen-Anruf hält den Verkehr am Stand an (ein vorbeifahrendes Auto brach den Anruf ab).
