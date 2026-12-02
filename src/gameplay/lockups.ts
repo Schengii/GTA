@@ -23,14 +23,18 @@ function jailGuardsFire(env: LockupEnv) {
 
 export interface JailState { t: number; fcd: number }
 
+/** Haftdauer in Sekunden nach der Zahl der Sterne bei der Festnahme. */
+export const jailTime = (stars: number) => 25 + 12 * Math.max(1, stars);
+
 /** Gefängnisaufenthalt: Wartezeit nach Schwere der Tat; F versucht den Ausbruch (30 %, bei Fehlschlag 10 s länger). */
 export function createJail(env: LockupEnv, enter: () => void) {
   let jail: JailState | null = null;
   return {
     get state() { return jail; },
-    start(stars: number) {
+    /** Haft beginnen; `t` setzt die Restzeit (geladener Spielstand), sonst gilt `jailTime(stars)`. */
+    start(stars: number, t?: number) {
       enter();
-      jail = { t: 25 + 12 * Math.max(1, stars), fcd: 0 };
+      jail = { t: t ?? jailTime(stars), fcd: 0 };
       env.banner(`GEFÄNGNIS · ${Math.ceil(jail.t)} S`);
     },
     update(dt: number) {

@@ -1,4 +1,5 @@
 import { esc } from './html';
+import { penaltyLoss } from '../gameplay/health';
 /** Spielzustand, Menüs (Start, Pause, Tod) und die Einweisung beim ersten Start. */
 
 export type GameState = 'menu' | 'playing' | 'paused' | 'dead' | 'map';
@@ -22,7 +23,8 @@ export function nextState(s: GameState, e: GameEvent): GameState {
 export const isFrozen = (s: GameState) => s !== 'playing';
 
 /** Verlust, der auf dem Todesbildschirm angezeigt wird (gleiche Rechnung wie PlayerStats.penalty). */
-export const penaltyPreview = (money: number, fraction: number, cap: number, keep = 0) => Math.min(cap, Math.floor(Math.max(0, money - keep) * fraction));
+/** Vorschau des Geldverlusts im Tod- und Festnahme-Menü (gleiche Rechnung wie `PlayerStats.penalty`). */
+export const penaltyPreview = (money: number, fraction: number, cap: number, keep = 0) => penaltyLoss(money, fraction, cap, keep);
 
 export const TUTORIAL_KEY = 'gta-tutorial-v1';
 export interface KV { getItem(k: string): string | null; setItem(k: string, v: string): void }

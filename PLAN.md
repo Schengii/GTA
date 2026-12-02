@@ -16,8 +16,8 @@ Format: Nr | Fund | Priorität | Aufwand (S ≤ 2 h, M ≤ 1 Tag, L mehr) | Fert
 - [ ] V2 | HANDOFF und CLAUDE.md nachziehen (gemergter PR als offen genannt, Bundle- und Coverage-Werte) | P3 | S | keine erledigten Schritte als offen, Werte gemessen
 
 ### Phase 1 – Spielstand und Regeln absichern
-- [ ] A1 | Tod per Neuladen umgehbar: Im Todesbildschirm speichert `beforeunload`, Leben wird auf 1 geklemmt (`saveState.ts:21`), Geld bleibt (gemessen $2000 → $2000) | P1 | M | E2E: sterben, neu laden → Geldverlust und volle Gesundheit
-- [ ] A2 | Fahndung und Haft fehlen im Spielstand: 4 Sterne → Neuladen → 0; Haft endet beim Neuladen | P1 | M | E2E: Sterne und Restzeit der Haft bleiben nach dem Neuladen
+- [x] A1 | Tod per Neuladen umgehbar: Im Todesbildschirm speichert `beforeunload`, Leben wird auf 1 geklemmt (`saveState.ts:21`), Geld bleibt (gemessen $2000 → $2000) | P1 | M | E2E: sterben, neu laden → Geldverlust und volle Gesundheit
+- [x] A2 | Fahndung und Haft fehlen im Spielstand: 4 Sterne → Neuladen → 0; Haft endet beim Neuladen | P1 | M | E2E: Sterne und Restzeit der Haft bleiben nach dem Neuladen
 - [ ] A3 | Umschalt+N (`main.ts:2951`) und „Neues Spiel“ (`menus.ts:164/182`) löschen den einzigen Spielstand ohne Rückfrage, auch im Build; Umschalt ist die Renntaste | P1 | S | Umschalt+N nur im Dev-Modus, Rückfrage im Menü, Kopie vor dem Löschen
 - [ ] A4 | Entwicklertasten T (Zeit), R (Regen), F4 (Trefferkörper) im Build aktiv (`update()` ohne Dev-Prüfung) | P2 | S | im Build wirkungslos, Hilfe und README aus `keyHelp.ts` neu erzeugt
 - [ ] A5 | Tastennamen auf QWERTZ vertauscht: Hilfe nennt „Z links schießen“, „Y Zeitraffer“, gemeint sind physische Codes (`keymap.ts:29`) | P2 | S | Anzeige über `navigator.keyboard.getLayoutMap()`, sonst deutsche Belegung; Einheitentest
@@ -62,3 +62,4 @@ Format: Nr | Fund | Priorität | Aufwand (S ≤ 2 h, M ≤ 1 Tag, L mehr) | Fert
 - Abweichungen vom Kriterium unter „Neu gefunden“ notieren.
 
 ## Neu gefunden (während der Umsetzung)
+- A1/A2: Fahndung (`heat`, `lethal`) und Haft (`jail`, Restsekunden) sind optionale Felder im Spielstand wie `bank`; alte Stände bleiben lesbar, daher kein `SAVE_VERSION`-Sprung. Ein offener Tod oder eine offene Festnahme (Todesbildschirm, Sturz- oder Festnahme-Animation) wird beim Speichern abgerechnet (`settlePendingDeath` in `gameplay/saveState.ts`): Geldverlust, volle Gesundheit, Aufwachpunkt bzw. Gefängnis mit Haftzeit. Ein Beleg dafür ist `e2e/spielstand.e2e.ts`. Die Kaution bietet ein neu geladener Stand nicht mehr an (es gilt der Weg ins Gefängnis).

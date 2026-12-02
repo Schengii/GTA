@@ -12,7 +12,7 @@ import { AMMO_PACK, Loadout, WEAPONS, MeleeCombo, type WeaponId, type WeaponSpec
 import { installAutoDispose } from './render/autoDispose';
 import { EjectedDrivers } from './gameplay/ejected';
 import { DebrisField } from './gameplay/debris';
-import { createBankAlarm, createJail, type LockupEnv } from './gameplay/lockups';
+import { createBankAlarm, createJail, jailTime, type LockupEnv } from './gameplay/lockups';
 import { createShopHoldup } from './gameplay/holdup';
 import { createStallRunner, createVanHeistRunner } from './gameplay/holdupWiring';
 import { RepairCrew } from './traffic/repairCrew';
@@ -56,7 +56,7 @@ import { homeMenuHtml, interiorHint, shopMenuHtml } from './ui/shopMenu';
 import { pullCameraOut, type ClipBox } from './render/cameraClip';
 import { KEYMAP_KEY, REBINDABLE, bindingRows, keyLabel, localizeKeys, parseBindings, rebind, translate, type KeyBindings } from './ui/keymap';
 import { prefersReducedMotion, shakeFactor } from './ui/motion';
-import { saveToState, snapshotToSave } from './gameplay/saveState';
+import { saveToState, settlePendingDeath, snapshotToSave, type GameSnapshot, type PendingDeath } from './gameplay/saveState';
 import { OUTFITS, PROPERTIES, accrueRent, buyProperty, syncVisuals, upgradeLevel, emptyHome, propertyPos } from './gameplay/home';
 import { Pickups, emptyProgress, rollDrop, type Drop } from './gameplay/progress';
 import { Sfx, sirenPan, type SirenEmitter, type SirenKind } from './audio/sfx';
@@ -1548,8 +1548,10 @@ const shopHoldup = createShopHoldup({
     return loot;
   },
 });
+/** Tür des Gefängnisses (feste Lage). */
+const PRISON_DOOR = { x: PRISON_BLOCK.i * CELL + BLOCK / 2, z: PRISON_BLOCK.j * CELL + BLOCK / 2 + 5.2 };
 const jailer = createJail(lockupEnv, () => {
-  const pr = { x: PRISON_BLOCK.i * CELL + BLOCK / 2, z: PRISON_BLOCK.j * CELL + BLOCK / 2 + 5.2 }; // feste Lage des Gefängnisses
+  const pr = PRISON_DOOR;
   enterShop('prison', pr.x, pr.z);
   player.position.set(pr.x - 5.6, INTERIOR_Y, pr.z + 1.2);
   player.rotation.y = Math.PI / 2; yaw = -Math.PI / 2;
@@ -1758,6 +1760,14 @@ input.onKeyDown((e) => {
 const PENALTY_CAP = 300;
 /** Die ersten Dollar sind beim Tod geschützt (Anfang nicht zu hart). */
 const PENALTY_KEEP = 150;
+/** Anteil des Bargelds (über PENALTY_KEEP), den Tod bzw. Festnahme kosten. */
+const DEATH_PENALTY = 0.05, BUST_PENALTY = 0.1;
+
+/** Aufwachpunkt nach dem Tod: vor der Tür der Immobilie, die als Respawn-Punkt gewählt ist. */
+function wakeSpot() {
+  const d = propertyPos(home.respawn in PROPERTIES ? home.respawn : 'home').door;
+  return { x: d.x + 1.8, z: d.z };
+}
 
 function respawnPlayer(text: string, penalty: number) {
   cancelCine();
@@ -1776,8 +1786,8 @@ function respawnPlayer(text: string, penalty: number) {
   riding = null;
   player.visible = true;
   { // Aufwachen vor der Tür der Immobilie, die als Respawn-Punkt gewählt ist
-    const d = propertyPos(home.respawn in PROPERTIES ? home.respawn : 'home').door;
-    player.position.set(d.x + 1.8, groundHeight(d.x + 1.8, d.z), d.z);
+    const w = wakeSpot();
+    player.position.set(w.x, groundHeight(w.x, w.z), w.z);
     player.rotation.y = -Math.PI / 2; yaw = Math.PI / 2; // zur Tür gedreht, Kamera auf der Straßenseite
   }
   vy = 0;
@@ -2116,8 +2126,8 @@ function policeBustedOnFoot() {
     for (const o of police.officers) { const d = Math.hypot(o.x - player.position.x, o.z - player.position.z); if (d < bd) { bd = d; face = Math.atan2(o.x - player.position.x, o.z - player.position.z); } }
     for (const c of police.cops) { const d = Math.hypot(c.vehicle.x - player.position.x, c.vehicle.z - player.position.z); if (d < bd) { bd = d; face = Math.atan2(c.vehicle.x - player.position.x, c.vehicle.z - player.position.z); } }
     banner('FESTNAHME!'); sfx.unlock();
-    startCine({ kind: 'bust', face, done: () => triggerDeath('FESTGENOMMEN', 0.1) });
-  } else triggerDeath('FESTGENOMMEN', 0.1);
+    startCine({ kind: 'bust', face, done: () => triggerDeath('FESTGENOMMEN', BUST_PENALTY) });
+  } else triggerDeath('FESTGENOMMEN', BUST_PENALTY);
 }
 
 function showDialogue() {
@@ -2534,7 +2544,7 @@ function updatePolice(dt: number, px: number, pz: number) {
   // Fahndung: gesehen wird man nur mit freier Sichtlinie (Häuser verdecken), der Hubschrauber sieht von oben
   wanted.update(dt, police.sees(px, pz, 70, police.copLos!) || (police.heliLit && police.heliDistance(px, pz) < 150), police.nearest(px, pz) > 120 && police.heliDistance(px, pz) > 160, police.playerHidden);
   updateVehicleDamage(dt);
-  if (stats.dead) triggerDeath('GESTORBEN', 0.05);
+  if (stats.dead) triggerDeath('GESTORBEN', DEATH_PENALTY);
 }
 
 /** Anzeige: Sterne, Minikarte, Geld, Leben, Level. */
@@ -2755,14 +2765,24 @@ function update(dt: number) {
 // Spielstand: beim Start laden, alle 10 s und beim Schließen speichern (Taste N: neues Spiel)
 function saveGame() {
   if (!saveEnabled) return; // im Startmenü darf der Spielstand nicht überschrieben werden
-  writeSave(snapshotToSave({
+  const snap: GameSnapshot = {
     money: stats.money, bank: stats.bank, health: stats.health, timeOfDay,
     missionsCompleted: missions.completed, x: interior ? interior.cx : player.position.x, z: interior ? interior.cz : player.position.z, story: story.index, side: side.progress,
     armor: stats.armor, rapid: stats.rapid,
     owned: owned.filter((o) => !o.v.wrecked).map((o) => encodeVehicle(o.key, o.v.tune)),
     weapons: loadout.toJSON(),
     progress, earned: stats.earned, home, fleet: fleetSave(), canisters,
-  }));
+    heat: wanted.heat, lethal: wanted.lethal, jail: jailer.state?.t ?? 0,
+  };
+  const pending = pendingDeath();
+  writeSave(snapshotToSave(pending ? settlePendingDeath(snap, pending) : snap));
+}
+/** Tod oder Festnahme, deren Folgen noch ausstehen (Todesbildschirm, Sturz, Festnahme-Animation): Neuladen darf sie nicht umgehen. */
+function pendingDeath(): PendingDeath | null {
+  const d = deathInfo ?? (cine?.kind === 'bust' ? { text: 'FESTGENOMMEN', penalty: BUST_PENALTY } : stats.dead ? { text: 'GESTORBEN', penalty: DEATH_PENALTY } : null);
+  if (!d) return null;
+  const busted = d.text === 'FESTGENOMMEN';
+  return { busted, penalty: d.penalty, cap: PENALTY_CAP, keep: PENALTY_KEEP, spot: busted ? PRISON_DOOR : wakeSpot(), maxHealth: stats.maxHealth, jail: jailTime(wanted.stars) };
 }
 const loaded = loadSave();
 if (loaded) {
@@ -2782,11 +2802,13 @@ if (loaded) {
   stats.rapid = saved.rapid;
   timeOfDay = saved.timeOfDay;
   missions.completed = saved.missionsCompleted;
+  wanted.heat = saved.heat; if (saved.lethal) wanted.markLethal();
   player.position.set(saved.x, groundHeight(saved.x, saved.z), saved.z);
   city.update(saved.x, saved.z, 9);
   // Gekaufte Fahrzeuge parken in einer Reihe am Bordstein neben dem Startpunkt
   saved.owned.forEach((key, i) => addOwned(key, START_X + 18 + i * 9, START_Z - 5.5, -Math.PI / 2));
   missions.offerNear(saved.x, saved.z);
+  if (saved.jail > 0) jailer.start(1, saved.jail); // Haft läuft nach dem Neuladen weiter
   banner('SPIEL GELADEN');
 }
 setInterval(() => { if (!document.hidden && state === 'playing') saveGame(); }, 10000);

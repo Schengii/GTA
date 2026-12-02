@@ -1,4 +1,7 @@
 /** Spielerzustand: Gesundheit, Geld, Tod. */
+/** Geldverlust bei Tod oder Festnahme: Anteil `fraction` des Bargelds über `keep`, höchstens `cap`. */
+export const penaltyLoss = (money: number, fraction: number, cap = Infinity, keep = 0) => Math.min(cap, Math.floor(Math.max(0, money - keep) * fraction));
+
 export class PlayerStats {
   /** Höchstleben: 200, steigt mit dem Spieler-Level (siehe level.ts, main.ts setzt es). */
   maxHealth = 200;
@@ -50,7 +53,7 @@ export class PlayerStats {
 
   /** Verliert einen Anteil des Geldes, höchstens `cap` (Tod, Festnahme); die ersten `keep` Dollar sind geschützt. Gibt den Verlust zurück. */
   penalty(fraction: number, cap = Infinity, keep = 0) {
-    const loss = Math.min(cap, Math.floor(Math.max(0, this.money - keep) * fraction));
+    const loss = penaltyLoss(this.money, fraction, cap, keep);
     this.money -= loss;
     return loss;
   }
