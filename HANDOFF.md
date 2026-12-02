@@ -21,7 +21,7 @@ Mein GTA: Three.js/TypeScript/Vite-Browserspiel (`npm run dev`, Port 5173). Stan
 ## Offene Punkte
 - PR #5: CI-Ergebnis abwarten, Merge durch den Nutzer.
 - Nicht von Hand geprüft: schwache Hardware, echter Controller, Ton. Sterbe-/Festnahme-Szenen per Bildfolge geprüft und korrigiert.
-- Figuren ohne Finger. Kleidungsmuster und Nutzfahrzeuge neu.
+- Figuren mit Fingern, Kleidungsmustern; Nutzfahrzeuge im neuen Stil.
 - Feuerwehr: 2,8 % Läufe mit Sprung (640 Anfahrten, Ziel 3 % erreicht, `PLAN.md` N8); die übrigen Sprünge sind Wagen, die nach 36 s noch unterwegs sind. Laden-Überfall hat Folgen draußen (Farbbeutel, Absperrung, Radiomeldung).
 
 ## Nächster Schritt

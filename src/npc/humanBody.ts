@@ -82,6 +82,9 @@ const fixed = (b: number): Skin => () => [b, b, 0];
 /** Glied mit Gelenk: oberhalb von j0 ganz Knochen a, unterhalb j1 ganz b, dazwischen weich. */
 const joint = (a: number, b: number, j0: number, j1: number): Skin => (v) => [a, b, THREE.MathUtils.clamp((j0 - v.y) / (j0 - j1), 0, 1)];
 
+/** Finger je Hand: Versatz zur Handmitte nach innen (Zeigefinger zuerst) und Länge (m). */
+const FINGERS: [number, number][] = [[0.018, 0.042], [0.006, 0.047], [-0.006, 0.045], [-0.018, 0.036]];
+
 export function buildBodyGeometry(l: BodyLook): THREE.BufferGeometry {
   const B = BODY, parts: THREE.BufferGeometry[] = [];
   const dark = (c: number, f: number) => col.setHex(c).multiplyScalar(f).getHex();
@@ -132,9 +135,14 @@ export function buildBodyGeometry(l: BodyLook): THREE.BufferGeometry {
     arm.translate(x, 0, 0);
     const sleeveEnd = l.shortSleeves ? el + 0.12 : wr + 0.015;
     parts.push(finish(arm, (v) => (v.y > sleeveEnd ? l.shirt : v.y > sleeveEnd - 0.012 && !l.shortSleeves ? dark(l.shirt, 0.75) : l.skin), joint(a, e, el + 0.03, el - 0.04), false, (v) => (l.top && v.y > sleeveEnd ? CLOTH_SLEEVE + l.top : 0), l.accent));
-    const hand = new THREE.BoxGeometry(0.05, 0.095, 0.03).translate(x + sx * 0.004, wr - 0.05, 0.004);
-    parts.push(finish(hand, l.skin, fixed(e)));
-    parts.push(finish(new THREE.BoxGeometry(0.02, 0.045, 0.02).rotateX(-0.4).translate(x - sx * 0.022, wr - 0.03, 0.02), l.skin, fixed(e)));
+    // Hand: Handfläche, vier Finger (Zeigefinger innen, kleiner Finger außen, leicht zur Handfläche gekrümmt), Daumen nach vorn innen
+    const hx = x + sx * 0.004;
+    parts.push(finish(new THREE.BoxGeometry(0.05, 0.052, 0.028).translate(hx, wr - 0.028, 0.004), l.skin, fixed(e)));
+    FINGERS.forEach(([off, len], k) => {
+      const fg = new THREE.BoxGeometry(0.0105, len, 0.014).translate(0, -len / 2, 0).rotateX(0.28 + k * 0.05).translate(hx - sx * off, wr - 0.052, 0.003);
+      parts.push(finish(fg, l.skin, fixed(e)));
+    });
+    parts.push(finish(new THREE.BoxGeometry(0.014, 0.042, 0.015).translate(0, -0.021, 0).rotateZ(sx * 0.2).rotateX(-0.4).translate(x - sx * 0.02, wr - 0.018, 0.016), l.skin, fixed(e)));
   }
 
   // Beine: Oberschenkel, Knie, Wade, Knöchel; Schuh mit Sohle und Kappe
