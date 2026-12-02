@@ -555,7 +555,7 @@ describe('Militär-Balance (5 Sterne)', () => {
   });
 });
 
-import { loadSave, BACKUP_KEY } from './save';
+import { loadSave, clearSave, BACKUP_KEY, DELETED_KEY } from './save';
 describe('Spielstand-Sicherung', () => {
   it('unlesbarer Stand wird nicht verworfen, sondern kopiert', () => {
     const store = new Map<string, string>();
@@ -573,6 +573,17 @@ describe('Spielstand-Sicherung', () => {
     expect(loadSave()).toBeNull();
     expect(store.get(BACKUP_KEY)).toBe(future);
     expect(store.has(PRE_MIGRATION_KEY)).toBe(false);
+    delete (globalThis as any).localStorage;
+  });
+  it('Neues Spiel löscht den Stand, hebt aber eine Kopie auf', () => {
+    const store = new Map<string, string>();
+    (globalThis as any).localStorage = { getItem: (k: string) => store.get(k) ?? null, setItem: (k: string, v: string) => void store.set(k, v), removeItem: (k: string) => void store.delete(k) };
+    store.set('gta-save-v1', '{"v":1,"money":77}');
+    clearSave();
+    expect(store.has('gta-save-v1')).toBe(false);
+    expect(store.get(DELETED_KEY)).toBe('{"v":1,"money":77}');
+    clearSave(); // ohne Stand: die Kopie bleibt
+    expect(store.get(DELETED_KEY)).toBe('{"v":1,"money":77}');
     delete (globalThis as any).localStorage;
   });
 });

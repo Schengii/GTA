@@ -41,3 +41,22 @@ test('Neuladen umgeht weder Tod noch Fahndung noch Haft', async ({ page }) => {
   expect(jail.t!).toBeGreaterThan(t0 - 3);
   expect(jail.t!).toBeLessThanOrEqual(t0);
 });
+
+test('Neues Spiel fragt nach und hebt eine Kopie des alten Stands auf', async ({ page }) => {
+  await page.goto('/?seed=1&manual&norender');
+  await page.waitForFunction(() => !!(window as any).__game);
+  await g(page, '(q) => { q.ui.start(); q.step(0.05); q.stats.money = 4321; q.saveGame(); }');
+  await page.keyboard.press('Escape');
+  await page.click('#menus button[data-act="newask"]');
+  await expect(page.locator('#menus')).toContainText('Neues Spiel?');
+  await expect(page.locator('#menus button.primary')).toHaveText('Abbrechen'); // Vorauswahl ist das Ungefährliche
+  await page.click('#menus button[data-act="newcancel"]');
+  await expect(page.locator('#menus button[data-act="resume"]')).toBeVisible(); // zurück im Pausenmenü
+  expect(await page.evaluate(() => JSON.parse(localStorage.getItem('gta-save-v1')!).money)).toBe(4321);
+  await page.click('#menus button[data-act="newask"]');
+  await page.click('#menus button[data-act="new"]');
+  await page.waitForFunction(() => !!(window as any).__game);
+  const after = await page.evaluate(() => ({ save: localStorage.getItem('gta-save-v1'), copy: localStorage.getItem('gta-save-v1-geloescht') }));
+  expect(after.copy && JSON.parse(after.copy).money).toBe(4321);
+  expect(after.save === null || JSON.parse(after.save).money !== 4321).toBe(true);
+});

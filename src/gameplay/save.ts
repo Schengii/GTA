@@ -48,6 +48,8 @@ const KEY = 'gta-save-v1';
 export const BACKUP_KEY = 'gta-save-v1-defekt';
 /** Kopie des Rohstands vor einer Migration auf eine neuere Version (Rückweg, falls die Migration fehlerhaft ist). */
 export const PRE_MIGRATION_KEY = 'gta-save-v1-vor-migration';
+/** Kopie des zuletzt gelöschten Spielstands (Neues Spiel), zur manuellen Rettung. */
+export const DELETED_KEY = 'gta-save-v1-geloescht';
 
 /** Ein Migrationsschritt hebt rohe Spielstanddaten von Version n auf n + 1 (das Feld `v` setzt `migrate`). */
 export type Migration = (o: Record<string, unknown>) => Record<string, unknown>;
@@ -123,6 +125,11 @@ export function writeSave(d: Omit<SaveData, 'v'>) {
   try { localStorage.setItem(KEY, serializeSave(d)); } catch { /* Speicher voll oder gesperrt */ }
 }
 
+/** Spielstand löschen („Neues Spiel“); der letzte Stand bleibt als Kopie in `DELETED_KEY`, falls das Löschen ein Versehen war. */
 export function clearSave() {
-  try { localStorage.removeItem(KEY); } catch { /* ignorieren */ }
+  try {
+    const raw = localStorage.getItem(KEY);
+    if (raw) localStorage.setItem(DELETED_KEY, raw);
+    localStorage.removeItem(KEY);
+  } catch { /* ignorieren */ }
 }
