@@ -2,6 +2,7 @@ import { formatDistance, formatDuration, type ProgressData } from '../gameplay/p
 import { levelInfo } from '../gameplay/level';
 import { stuntCount } from '../gameplay/stunts';
 import { ramps } from '../world/ramps';
+import { COLLECTIBLE_COUNT, foundCount } from '../world/collectibles';
 
 /** Zeilen der Statistikseite im Menü (Beschriftung, Wert). */
 export function statRows(progress: ProgressData, money: number, earned: number, jobsDone: number): [string, string][] {
@@ -22,5 +23,6 @@ export function statRows(progress: ProgressData, money: number, earned: number, 
     ['Beute eingesammelt', String(progress.pickups)],
     ['Stunt-Sprünge', `${stuntCount(progress.stuntMask)} / ${ramps().length}`],
     ['Weitester Sprung', `${progress.bestJump} m`],
+    ['Päckchen gefunden', `${foundCount(progress.pkgA, progress.pkgB)} / ${COLLECTIBLE_COUNT}`],
   ];
 }

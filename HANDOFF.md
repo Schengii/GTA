@@ -1,12 +1,12 @@
 # HANDOFF
 
 ## Ziel
-Mein GTA: Three.js/TypeScript/Vite-Browserspiel (`npm run dev`, Port 5173). Stand 2026-12-02, Version 0.3.0 in `main` (PR #1 bis #14); Branch `feat/naechste-runde` mit Stunt-Sprüngen und Tests: 686 Einheitstests, 33 Browser-Szenarien, Coverage 70,4 % Zeilen.
+Mein GTA: Three.js/TypeScript/Vite-Browserspiel (`npm run dev`, Port 5173). Stand 2026-12-02, Version 0.3.0 in `main` (PR #1 bis #14); Branch `feat/naechste-runde` mit Stunt-Sprüngen und Tests: 691 Einheitstests, 34 Browser-Szenarien, Coverage 70,4 % Zeilen.
 
 ## Erledigt
 - Grafik: Pkw-Seitenlinie, Nutzfahrzeuge, Figuren mit Skelett, Kleidung und Fingern (`npc/humanBody.ts`), Baum-Fernstufe, Grafikstufe.
 - `PLAN.md` umgesetzt (PR #14): Spielstand-Migration, Notruf ohne Doppelsprung (`RELOCATE_CUTOFF`), `ui/shopMenu.ts`, CSP im Build, Favicon. CI auf `main` danach grün.
-- `feat/naechste-runde`: Stunt-Sprünge (20 Rampen im Umland, Flugphase in `Vehicle.sync`, Wertung `gameplay/stunts.ts`), Rampen auf der Minikarte, Neuplanung bei verpasster Abbiegung, Handtest-Checkliste (`docs/SPIELTEST.md`), Escaping-Wächter (`ui/escaping.test.ts`), Innenraum-Test für alle Ladenarten, Coverage-Schwelle 69 %.
+- `feat/naechste-runde`: Stunt-Sprünge (20 Rampen im Umland, Flugphase in `Vehicle.sync`, Wertung `gameplay/stunts.ts`), Rampen auf der Minikarte, Neuplanung bei verpasster Abbiegung, 50 Päckchen als Sammelobjekte, Handtest-Checkliste (`docs/SPIELTEST.md`), Escaping-Wächter (`ui/escaping.test.ts`), Innenraum-Test für alle Ladenarten, Coverage-Schwelle 69 %.
 
 ## Entscheidungen
 - Straßenraster bleibt; neue Optik nur mit eigenem Zufallsstrom. Rampen nur im Umland, abseits der Straßen (kein KI-Verkehr hinein).
@@ -21,4 +21,4 @@ Mein GTA: Three.js/TypeScript/Vite-Browserspiel (`npm run dev`, Port 5173). Stan
 ## Nächster Schritt
 1. PR für `feat/naechste-runde` prüfen und freigeben.
 2. Handtest nach `docs/SPIELTEST.md`, Ergebnis dort eintragen.
-3. Notruf weiter nur mit `npm run measure:dispatch` (Vergleich `e2e/messung-feuerwehr.e2e.ts`); Rest-Sprünge erst mit einer Spur je Fahrt untersuchen (Diagnose wie im Messlauf, Ausgabe je Sekunde).
+3. Notruf weiter nur mit `npm run measure:dispatch` (Vergleich `e2e/messung-feuerwehr.e2e.ts`); Rest-Sprünge liegen verstreut (Rauschgrenze); untersucht: Feuerwehr bleibt nach weiter Kurve zwischen Pollern und Hauswand hängen (Nord, x≈25, z≈438). Langsamere Kurven für lange Wagen verschlechterten auf 2,6 % und wurden verworfen.

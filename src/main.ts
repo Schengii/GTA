@@ -20,6 +20,8 @@ import { createShopCtx } from './ui/shopContext';
 import { statRows } from './ui/statRows';
 import { ramps } from './world/ramps';
 import { buildRampMesh } from './world/rampMesh';
+import { COLLECTIBLE_COUNT, collectibleAt, collectibles, foundCount, markFound, pickupReward } from './world/collectibles';
+import { buildPackageMesh, updatePackageMesh } from './world/collectibleMesh';
 import { StuntTracker, STUNT_XP, hasStunt, stuntCount, stuntMessage } from './gameplay/stunts';
 import { DispatchService, DISPATCH_INFO, dispatchableAt, type DispatchKind } from './traffic/dispatch';
 import { PhoneMenu, taxiFare, FETCH_FEE, createJobBoard, type JobContact, type PhoneEnv, type NavTarget } from './gameplay/phone';
@@ -553,6 +555,23 @@ function updateStunts(dt: number) {
   stats.earn(r.reward);
   banner(stuntMessage(r, stuntCount(progress.stuntMask), ramps().length));
   if (r.first) gainXp(STUNT_XP);
+}
+// Versteckte Päckchen: aufheben zu Fuß oder im Fahrzeug, Geld je Fund, Bonus je Zehnerstufe
+const pkgMesh = buildPackageMesh(collectibles());
+scene.add(pkgMesh);
+let pkgT = 0;
+function updateCollectibles(dt: number, px: number, pz: number) {
+  pkgT += dt;
+  const v = driving, cx = v ? v.x : px, cz = v ? v.z : pz, cy = v ? v.group.position.y : player.position.y;
+  const c = collectibleAt(cx, cy, cz, progress.pkgA, progress.pkgB);
+  if (c) {
+    [progress.pkgA, progress.pkgB] = markFound(progress.pkgA, progress.pkgB, c.id);
+    const n = foundCount(progress.pkgA, progress.pkgB), r = pickupReward(n);
+    stats.earn(r.money);
+    banner(`PÄCKCHEN ${n}/${COLLECTIBLE_COUNT}  +${r.money}${r.stage ? '  ·  STUFENBONUS' : ''}`);
+    gainXp(r.xp);
+  }
+  updatePackageMesh(pkgMesh, collectibles(), progress.pkgA, progress.pkgB, pkgT);
 }
 const mapTargets: MapDot[] = [];
 /** Eigene Markierung auf der großen Karte (Klick); erscheint auch auf der Minikarte. */
@@ -2427,6 +2446,7 @@ function updateGameplay(dt: number) {
   updateWorldState(dt, px, pz);
   updateCollisionDamage(dt, px, pz);
   updateStunts(dt);
+  updateCollectibles(dt, px, pz);
   updateCombat(dt);
   updateVehicleEffects(dt, px, pz);
   updatePolice(dt, px, pz);
@@ -2785,6 +2805,7 @@ if (import.meta.env.DEV) installDebugApi({
   progress,
   ramps,
   stunts,
+  collectibles,
   pickups,
   onKill,
   ui: { start: () => { saveEnabled = true; markTutorialSeen(localStorage); setState('start'); }, state: () => state, setState, setTestMode: (v: boolean) => { testMode = v; }, menus, bigMap },

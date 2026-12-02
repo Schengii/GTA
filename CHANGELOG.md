@@ -8,6 +8,7 @@ Format nach [Keep a Changelog](https://keepachangelog.com/de/1.1.0/). Versionen 
 - Stunt-Sprünge: 20 Rampen im Umland (`world/ramps.ts`, Darstellung `world/rampMesh.ts` als ein InstancedMesh). Fahrzeuge fliegen nach dem Absprung ballistisch (`Vehicle.airborne`, `vy`, `AIR_GRAVITY`), harte Landungen zählen als Aufprall. Wertung `gameplay/stunts.ts`: Geld nach Weite und Flugzeit, erster Sprung über 24 m je Rampe +$250 und XP; Statistik „Stunt-Sprünge x/20“ und „Weitester Sprung“, Rampen auf der großen Karte (grau = geschafft). Anlauf und Landezone sind frei von Bäumen und Felsen.
 - Handtest-Checkliste in `docs/SPIELTEST.md`.
 - Offene Stunt-Rampen auch auf der Minikarte.
+- Sammelobjekte: 50 versteckte Päckchen (`world/collectibles.ts`, 32 am Gehwegrand der Stadt, 18 im Umland, darunter Steg-Ende und Tunnel). Fund zu Fuß oder im Fahrzeug: $100 und XP, jede Zehnerstufe Bonus ($1000 × Stufe). Statistik „Päckchen gefunden x/50“, Browsertest `e2e/sammeln.e2e.ts`.
 
 ### Geändert
 - Einsatzfahrten planen die Route neu, wenn der Wagen eine Abbiegung verpasst und sich vom Wegpunkt entfernt (`MISS_REPLAN` in `traffic/autodrive.ts`): Feuerwehr-Anfahrten mit Sprung 3,6 % → 2,1 %, Maximum 42 → 38 s (192 Messläufe).
