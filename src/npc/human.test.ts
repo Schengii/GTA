@@ -76,4 +76,25 @@ describe('Figur: Nachladen', () => {
     h.reload(0); h.animate(0, 0.016);
     expect(armR.rotation.x).toBeCloseTo(-1.45, 2); // wieder angelegt
   });
+  it('Zusammenbruch: nach fall(1) liegen alle Gelenke flach am Boden, kein Bein ragt hoch; fall(0) steht wieder', () => {
+    const h = createHuman({ shirt: 0x2f6fb5, pants: 0x223355, skin: 0xf0c8a0 });
+    const bones = () => { h.group.updateMatrixWorld(true); return (meshes(h)[0] as THREE.SkinnedMesh).skeleton.bones.map((b) => b.getWorldPosition(new THREE.Vector3())); };
+    h.fall(1); h.animate(0, 0.016);
+    for (const p of bones()) expect(p.y).toBeLessThan(0.45);
+    h.fall(0.3); h.animate(0, 0.016);
+    const mid = bones(); expect(mid[1].y).toBeLessThan(1.45); // Kopf sinkt schon, weil die Knie nachgeben
+    h.fall(0); h.animate(0, 0.016);
+    expect(bones()[1].y).toBeGreaterThan(1.4);
+  });
+  it('Knien: Knie am Boden, Kopf um etwa eine Schienbeinlänge tiefer, kneel(0) steht wieder', () => {
+    const h = createHuman({ shirt: 0x2f6fb5, pants: 0x223355, skin: 0xf0c8a0 });
+    const bones = () => { h.group.updateMatrixWorld(true); return (meshes(h)[0] as THREE.SkinnedMesh).skeleton.bones.map((b) => b.getWorldPosition(new THREE.Vector3())); };
+    h.animate(0, 0.016); const head0 = bones()[1].y;
+    h.kneel(1); h.handsUp(1); h.animate(0, 0.016);
+    const b = bones();
+    expect(b[3].y).toBeLessThan(0.12); expect(b[5].y).toBeLessThan(0.12); // Knie links/rechts
+    expect(head0 - b[1].y).toBeGreaterThan(0.3);
+    h.kneel(0); h.handsUp(0); h.animate(0, 0.016);
+    expect(Math.abs(bones()[1].y - head0)).toBeLessThan(0.05);
+  });
 });
