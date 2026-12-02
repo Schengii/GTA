@@ -90,3 +90,11 @@ export const trunkGeo = mergeGeometries([
   lathe([[0.28, 0], [0.18, 0.3], [0.13, 2.7]], 5),
   flat(new THREE.CylinderGeometry(0.04, 0.08, 1.2, 4, 1, true).translate(0, 0.6, 0).rotateZ(0.7).translate(0.05, 2.0, 0)),
 ])!;
+
+/**
+ * Fernstufe der Bäume (Chunks weiter als `TREE_LOD_REACH`): gleiche Umrisse mit einem Bruchteil der Dreiecke
+ * (Laubkrone 20 statt 80, Nadelkrone 12 statt 70, Stamm 8 statt 28).
+ */
+export const leafCrownFarGeo = lumpy(1.95, 0.05, 3.8, 0, 1);
+export const pineCrownFarGeo = flat(new THREE.ConeGeometry(1.75, 5.0, 6, 1, true).translate(0, 3.5, 0));
+export const trunkFarGeo = flat(new THREE.CylinderGeometry(0.13, 0.22, 2.7, 4, 1, true).translate(0, 1.35, 0));

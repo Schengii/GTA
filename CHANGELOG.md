@@ -12,6 +12,7 @@ Format nach [Keep a Changelog](https://keepachangelog.com/de/1.1.0/). Versionen 
 - Kamera wird aus Fahrzeugen gezogen (`render/cameraClip.ts`).
 
 ### Geändert
+- Bäume weiter als 75 m vom Spieler zeichnen eine einfache Fernstufe (Auswahl je Baum, `TREE_LOD_REACH`): Stadt 472k → 405k, Stadtrand 485k → 425k Dreiecke.
 - Grafik: Pkw mit echter Seitenlinie (Motorhaube, schräge Scheiben, Dach mit Säulen, Radkästen), Felgen mit Speichen, glänzender Lack (`vehicles/carBody.ts`).
 - Grafik: Straßenmöbel mit eigenen Formen (Zylinder, Hydrant, Leitkegel, Glas, abgerundete Kästen, `world/propShapes.ts`): Wartehäuschen mit Glas und Werbevitrine, Lattenbänke, Abfallbehälter am Pfosten, Briefkästen; Laternen mit Ausleger, Ampelmasten mit Sockel, natürlichere Bäume.
 - Grafik: Figuren als ein verformbares Mesh mit Skelett (`npc/humanBody.ts`): Rumpf mit Schultern und Taille, Hals, Kopf mit Gesicht, Nase und Ohren, Frisuren, Hände, Schuhe, Gürtel; Knie und Ellbogen beugen sich beim Gehen und Laufen, leichtes Auf und Ab, Atmen im Stand. Ein Zeichenaufruf je Figur statt sechs; Skelett wird beim Entfernen freigegeben.

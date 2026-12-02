@@ -26,5 +26,5 @@ Mein GTA: Three.js/TypeScript/Vite-Browserspiel (`npm run dev`, Port 5173). Stan
 
 ## Nächster Schritt
 1. CI von PR #5 prüfen (`gh pr checks 5`), Fehler auf `feat/grafik` beheben.
-2. Dreiecke entlasten, bevor neue Details kommen: Bäume in der Ferne vereinfachen (`src/world/chunkManager.ts`, `src/world/propShapes.ts`).
+2. Erledigt: Baum-Fernstufe (Branch `feat/baum-lod`), Stadt jetzt 405k Dreiecke. Größte Posten danach: Quader-Instanzen (116k) und Einzelmeshes von Autos/Figuren (86k).
 3. Danach: Busse/LKW (`src/vehicles/vehicle.ts` `buildBus`, `buildExtras`) oder Kleidungsdetails (`src/npc/humanBody.ts`).
