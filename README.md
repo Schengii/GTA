@@ -67,6 +67,7 @@ npm test           # Vitest (Einheitentests)
 npm run test:cov   # Vitest mit Coverage-Bericht, bricht unter 67 % Zeilen ab (läuft auch in der CI)
 npm run e2e        # Playwright (Browser-Szenarien, braucht Chrome; startet einen eigenen Dev-Server,
                    # einen laufenden nur mit E2E_REUSE=1 wiederverwenden)
+npm run measure:dispatch  # Messlauf Feuerwehr-Anfahrt (192 Läufe, Ankunftszeiten und Sprünge)
 npm run build      # Typprüfung und Produktions-Build
 npm run docs:keys  # Tastenliste aus src/ui/keyHelp.ts in README und Hilfe schreiben
 ```
