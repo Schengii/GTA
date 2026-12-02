@@ -12,7 +12,7 @@ export const wetUniform = { value: 0 };
 function patch(mat: THREE.MeshLambertMaterial, key: string, fragmentSnippet: string) {
   mat.onBeforeCompile = (shader) => {
     shader.vertexShader = shader.vertexShader
-      .replace('#include <common>', '#include <common>\nvarying vec3 vWPos;\nvarying vec3 vWN;')
+      .replace('#include <common>', '#include <common>\nvarying vec3 vWPos;\nvarying vec3 vWN;\nvarying vec3 vBC;\nvarying vec3 vBS;')
       .replace(
         '#include <project_vertex>',
         `#include <project_vertex>
@@ -24,6 +24,12 @@ function patch(mat: THREE.MeshLambertMaterial, key: string, fragmentSnippet: str
         #endif
         wp4 = modelMatrix * wp4;
         vWPos = wp4.xyz;
+        #ifdef USE_INSTANCING
+          vBC = instanceMatrix[3].xyz; // Mitte unten des Quaders (Einheitsquader 0..1 in y)
+          vBS = vec3(length(instanceMatrix[0].xyz), length(instanceMatrix[1].xyz), length(instanceMatrix[2].xyz));
+        #else
+          vBC = vec3(0.0); vBS = vec3(1.0);
+        #endif
         vWN = normalize(mat3(modelMatrix) * wn3);`,
       );
     shader.fragmentShader = shader.fragmentShader
@@ -32,6 +38,8 @@ function patch(mat: THREE.MeshLambertMaterial, key: string, fragmentSnippet: str
         `#include <common>
         varying vec3 vWPos;
         varying vec3 vWN;
+        varying vec3 vBC;
+        varying vec3 vBS;
         uniform float uNight;
         uniform float uWet;
         uniform float uTime;
@@ -59,47 +67,104 @@ function patch(mat: THREE.MeshLambertMaterial, key: string, fragmentSnippet: str
   return mat;
 }
 
-/** Fassaden mit Fensterraster, Erdgeschoss mit Schaufenstern, dunkleres Dach. */
+/**
+ * Fassaden je Gebäude (Mitte und Maße aus der Instanzmatrix): Fenster sind an den Gebäudekanten ausgerichtet (Eckpfeiler,
+ * gleich breite Achsen), der Stil hängt von Höhe und einem Zufallswert je Gebäude ab:
+ * 0 Glasfassade (Bürohochhaus), 1 Wohnhaus mit Balkonen, 2 Altbau mit Gesimsen und hohen Fenstern, 3 Backstein mit Sprossenfenstern.
+ * Erdgeschoss mit Schaufenstern, Attika am Dach, Schmutzverlauf unten. Nachts leuchten einzelne Fenster.
+ */
 export function patchBuildingMaterial(mat: THREE.MeshLambertMaterial) {
-  return patch(mat, 'gta-building', /* glsl */ `
+  return patch(mat, 'gta-building-2', /* glsl */ `
     {
       vec3 n = normalize(vWN);
+      float top = vBC.y + vBS.y;
       if (abs(n.y) > 0.5) {
-        diffuseColor.rgb *= 0.55;
+        // Dach: Kies mit Fugen der Dachbahnen, Rand (Attika) heller
+        float g = hash21(floor(vWPos.xz * 1.7));
+        vec2 e = min(abs(vWPos.xz - (vBC.xz - vBS.xz * 0.5)), abs(vWPos.xz - (vBC.xz + vBS.xz * 0.5)));
+        float rim = 1.0 - step(0.35, min(e.x, e.y));
+        diffuseColor.rgb = mix(diffuseColor.rgb * (0.5 + g * 0.08), diffuseColor.rgb * 0.8, rim);
       } else {
-        float along = abs(n.x) > 0.5 ? vWPos.z : vWPos.x;
+        bool xf = abs(n.x) > 0.5;
+        float fw = xf ? vBS.z : vBS.x;
+        float fc = xf ? vBC.z : vBC.x;
+        float along = (xf ? vWPos.z : vWPos.x) - (fc - fw * 0.5);
         float y = vWPos.y - 0.25;
-        bool shop = y < 4.0;
-        float row = shop ? 0.0 : 1.0 + floor((y - 4.0) / 3.4);
-        float fy = shop ? y / 4.0 : fract((y - 4.0) / 3.4);
-        float cw = shop ? 4.5 : 3.0;
-        float fx = fract(along / cw);
-        vec2 id = vec2(floor(along / cw), row) + vec2(floor(vWPos.x * 0.37), floor(vWPos.z * 0.41));
-        float win = shop
-          ? step(0.08, fx) * step(fx, 0.92) * step(0.12, fy) * step(fy, 0.72)
-          : step(0.2, fx) * step(fx, 0.8) * step(0.22, fy) * step(fy, 0.8);
-        float h = hash21(id);
-        vec3 glass = mix(vec3(0.14, 0.2, 0.28), vec3(0.5, 0.64, 0.76), fy);
-        if (h > 0.85) glass = vec3(0.95, 0.84, 0.55) * 0.8;
-        if (shop && h > 0.4) glass = vec3(0.95, 0.88, 0.65) * 0.75;
+        float seed = hash21(floor(vBC.xz * 0.5) + 0.37);
+        int style = top > 38.0 ? (seed < 0.55 ? 0 : seed < 0.8 ? 1 : 3) : top < 14.0 ? (seed < 0.45 ? 1 : seed < 0.85 ? 2 : 3) : (seed < 0.15 ? 0 : seed < 0.45 ? 1 : seed < 0.75 ? 2 : 3);
+        float bay = style == 0 ? 1.6 : style == 1 ? 3.1 : style == 2 ? 2.7 : 3.8;
+        float flH = style == 0 ? 3.6 : style == 1 ? 3.0 : style == 2 ? 3.7 : 4.0;
+        float ground = style == 1 ? 3.3 : 4.2;
+        float ww = style == 0 ? 0.94 : style == 1 ? 0.48 : style == 2 ? 0.42 : 0.62;
+        float wh = style == 0 ? 0.7 : style == 1 ? 0.5 : style == 2 ? 0.6 : 0.52;
+        float margin = style == 0 ? 0.3 : 0.7;
+        float span = max(fw - 2.0 * margin, 0.5);
+        float nb = max(1.0, floor(span / bay));
+        float bw = span / nb, loc = along - margin;
+        float fx = fract(loc / bw), bayId = floor(loc / bw);
+        bool corner = loc < 0.0 || loc > span;
+        bool shop = y < ground;
+        float row = shop ? 0.0 : 1.0 + floor((y - ground) / flH);
+        float fy = shop ? y / ground : fract((y - ground) / flH);
+        bool attic = y > top - 0.25 - (style == 0 ? 0.6 : 0.9);
         float d = length(cameraPosition - vWPos);
-        float fade = smoothstep(100.0, 240.0, d);
-        float inner = step(0.27, fx) * step(fx, 0.73) * step(0.29, fy) * step(fy, 0.76);
-        float winUse = shop ? win : inner;
-        float cover = mix(winUse, 0.3, fade);
-        // Verlauf: unten dunkler (Schmutz, Verschattung zwischen Häusern), oben heller
-        vec3 wall = diffuseColor.rgb * (shop ? 0.82 : 1.0) * mix(0.78, 1.0, smoothstep(0.0, 16.0, y));
-        if (!shop) { // Fensterrahmen, Fensterbank und Geschossband (nur in der Nähe)
-          float kn = 1.0 - fade;
-          wall = mix(wall, wall * 0.5, (win - inner) * kn);
-          float sill = step(0.15, fy) * step(fy, 0.21) * step(0.17, fx) * step(fx, 0.83);
-          wall = mix(wall, min(wall * 1.25 + 0.04, vec3(1.0)), sill * kn);
-          wall = mix(wall, wall * 0.86, step(fy, 0.045) * kn);
+        float fade = smoothstep(110.0, 260.0, d), kn = 1.0 - fade;
+        vec2 id = vec2(bayId + floor(fc * 3.1), row + floor(top));
+        float hw = hash21(id + floor(vBC.xz));
+
+        vec3 base = diffuseColor.rgb;
+        if (style == 3) base = mix(base, vec3(0.55, 0.28, 0.2), 0.75);
+        vec3 wall = base * mix(0.84, 1.0, smoothstep(0.0, 3.0, y));
+        // Wandstruktur: Backsteinfugen, Altbau-Putzquader im Erdgeschoss, Plattenfugen beim Wohnhaus
+        if (style == 3) {
+          float br = step(0.88, fract(y / 0.09)) + step(0.94, fract((along + step(0.5, fract(y / 0.18)) * 0.12) / 0.24));
+          wall *= 1.0 - min(br, 1.0) * 0.18 * kn;
+          wall *= 0.92 + 0.16 * hash21(floor(vec2(along / 0.24, y / 0.09))) * kn;
+        } else if (style == 2 && shop) {
+          wall *= 1.0 - step(0.9, fract(y / 0.5)) * 0.25 * kn;
+        } else if (style == 1) {
+          wall *= 1.0 - (step(0.985, fract(y / flH)) + step(0.99, fract(along / (bw * 2.0)))) * 0.15 * kn;
         }
-        diffuseColor.rgb = mix(wall, mix(glass, vec3(0.45, 0.52, 0.6), fade), cover * 0.92);
+        float win = 0.0, inner = 0.0, frame = 0.0;
+        if (!corner && !attic) {
+          if (shop) {
+            float sw = style == 0 ? 0.47 : 0.42;
+            win = step(abs(fx - 0.5), sw) * step(0.1, fy) * step(fy, 0.76);
+            inner = step(abs(fx - 0.5), sw - 0.03) * step(0.13, fy) * step(fy, 0.73);
+          } else {
+            float y0 = 0.5 - wh * 0.5 + 0.06, y1 = 0.5 + wh * 0.5 + 0.06;
+            win = step(abs(fx - 0.5), ww * 0.5 + 0.03) * step(y0 - 0.03, fy) * step(fy, y1 + 0.03);
+            inner = step(abs(fx - 0.5), ww * 0.5) * step(y0, fy) * step(fy, y1);
+            if (style == 3) inner *= 1.0 - max(step(abs(fract((fx - 0.5) / (ww / 3.0) + 0.5) - 0.5), 0.04), step(abs(fract((fy - y0) / (wh / 2.0)) - 0.5), 0.47) - step(abs(fract((fy - y0) / (wh / 2.0)) - 0.5), 0.45)) * kn; // Sprossen
+            if (style == 2) { // Altbau: Gesims je Geschoss, Fensterverdachung
+              wall = mix(wall, min(wall * 1.18 + 0.03, vec3(1.0)), step(fy, 0.07) * kn);
+              wall = mix(wall, min(wall * 1.25, vec3(1.0)), step(abs(fx - 0.5), ww * 0.5 + 0.08) * step(y1 + 0.04, fy) * step(fy, y1 + 0.09) * kn);
+            }
+            if (style == 1 && hash21(vec2(bayId, floor(fc))) < 0.35 && row > 0.0) { // Balkon: Platte und Brüstung
+              float bal = step(abs(fx - 0.5), 0.46) * step(fy, 0.36);
+              wall = mix(wall, wall * 0.62, bal * kn);
+              wall = mix(wall, min(wall * 1.4, vec3(1.0)), bal * step(fy, 0.05) * kn);
+            }
+            if (style == 0) { // Glasfassade: Brüstungsband dunkel, Pfosten
+              wall = mix(base * 0.55, base * 0.4, step(fy, 0.12));
+            }
+          }
+          frame = win - inner;
+        }
+        if (attic) wall = mix(wall, min(base * 1.12, vec3(1.0)), step(top - 0.25 - y, 0.18)); // Abdeckblech oben
+        // Glas: Himmel spiegelt oben, unten dunkler; einzelne Fenster mit Vorhang oder Jalousie
+        vec3 sky = style == 0 ? vec3(0.42, 0.58, 0.68) : vec3(0.5, 0.62, 0.72);
+        vec3 glass = mix(vec3(0.1, 0.15, 0.21), sky, fy * 0.8 + 0.1);
+        if (style == 0) glass = mix(glass, seed < 0.2 ? vec3(0.25, 0.42, 0.45) : seed < 0.4 ? vec3(0.42, 0.34, 0.24) : vec3(0.2, 0.3, 0.45), 0.4); // Tönung je Hochhaus: grün, bronze, blau
+        if (!shop && hw > 0.72 && style != 0) glass = mix(glass, vec3(0.85, 0.8, 0.68), 0.55 * step(0.45, fy)); // Vorhang oben
+        if (!shop && hw < 0.12 && style != 0) glass *= 1.0 - step(0.5, fract(fy * 18.0)) * 0.35; // Jalousie
+        if (shop) glass = mix(vec3(0.12, 0.14, 0.16), vec3(0.95, 0.88, 0.7), step(0.35, hw) * 0.6);
+        bool lit = (hw > 0.86) || (shop && hw > 0.35) || (!shop && hw > 0.55 && hw < 0.68);
+        wall = mix(wall, wall * 0.55, frame * kn);
+        float cover = mix(inner + frame * fade, style == 0 ? 0.75 : 0.32, fade);
+        diffuseColor.rgb = mix(wall, mix(glass, vec3(0.45, 0.52, 0.6), fade), clamp(cover, 0.0, 1.0) * 0.94);
         diffuseColor.rgb *= mix(1.0, 0.86, uWet);
-        bool lit = (h > 0.85) || (shop && h > 0.4) || (!shop && h > 0.55 && h < 0.7);
-        if (lit) gGlow = vec3(1.0, 0.82, 0.5) * winUse * (1.0 - fade) * 0.55;
+        if (lit) gGlow = vec3(1.0, 0.82, 0.5) * inner * kn * 0.6;
       }
     }
   `);

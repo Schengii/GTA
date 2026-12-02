@@ -1,30 +1,14 @@
 import * as THREE from 'three';
-import { BLOCK, CHUNK_SIZE, SIDEWALK_H, generateChunk, type Box, type ChunkData, type Collider } from './city';
+import { BLOCK, CELL, CHUNK_SIZE, SIDEWALK_H, generateChunk, type Box, type ChunkData, type Collider, type PropShape } from './city';
+import { PROP_SHAPES, propGlassMat, lampPostGeo, lampGlowGeo, signalMastGeo, leafCrownGeo, pineCrownGeo, trunkGeo } from './propShapes';
 import type { StationKind } from './civic';
 import { rayAabb, rayCylinder, type Ray } from '../combat/hitbox';
 import { patchAsphaltMaterial, patchBuildingMaterial, patchGrassMaterial, patchSidewalkMaterial, patchTerrainMaterial } from '../render/materials';
 import { BRIDGE_HALF, TUNNEL_HALF, TUNNEL_X, TUNNEL_Z, bridgeNear, isCityChunk, terrainColor, terrainHeightExact, TERRAIN_N } from './terrain';
 import type { Axis, Light } from '../traffic/signals';
 import { buildLabelMeshes } from '../render/labels';
-import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 
 const unitBox = new THREE.BoxGeometry(1, 1, 1).translate(0, 0.5, 0);
-// Masten und Stämme ohne Deckel: unten stehen sie auf dem Boden, oben sitzt Lampe, Ampelgehäuse oder Krone davor (halbiert die Dreiecke)
-const pole = new THREE.CylinderGeometry(0.08, 0.1, 6, 6, 1, true).translate(0, 3, 0);
-const trunk = new THREE.CylinderGeometry(0.2, 0.25, 2, 6, 1, true).translate(0, 1, 0);
-// Nadelbaum: drei gestapelte Kegel; Laubbaum: ein großer und drei kleinere Klumpen
-const crown = mergeGeometries([
-  new THREE.ConeGeometry(1.6, 2.6, 7).translate(0, 2.8, 0).toNonIndexed(),
-  new THREE.ConeGeometry(1.25, 2.4, 7).translate(0, 4.1, 0).toNonIndexed(),
-  new THREE.ConeGeometry(0.8, 2.0, 7).translate(0, 5.3, 0).toNonIndexed(),
-])!;
-const roundCrown = mergeGeometries([
-  new THREE.IcosahedronGeometry(1.7, 0).translate(0, 3.4, 0),
-  new THREE.IcosahedronGeometry(1.1, 0).translate(1.0, 3.0, 0.4),
-  new THREE.IcosahedronGeometry(1.0, 0).translate(-0.9, 3.8, -0.5),
-  new THREE.IcosahedronGeometry(0.9, 0).translate(0.2, 4.5, 0.2),
-])!;
-const mast = new THREE.CylinderGeometry(0.07, 0.09, 4.6, 6, 1, true).translate(0, 2.3, 0);
 const antennaGeo = new THREE.CylinderGeometry(0.06, 0.1, 1, 5).translate(0, 0.5, 0);
 // Dreiecksprisma für Satteldächer: Breite 1 (x), Höhe 1 (y), Länge 1 (z)
 const gableGeo = (() => {
@@ -259,7 +243,7 @@ function buildChunk(data: ChunkData): LoadedChunk {
   addDetail(am);
 
   // Ampeln: Mast, Gehäuse, farbige Linse (Farbe wird je Phase gesetzt)
-  const sp = instanced(mast, poleMat, data.signals.length, true);
+  const sp = instanced(signalMastGeo, poleMat, data.signals.length, true);
   const sh = instanced(unitBox, housingMat, data.signals.length, true);
   const lens = instanced(unitBox, lensMat, data.signals.length * 3); // drei Linsen je Ampel
   sp.userData.pole = 'signal'; sh.userData.pole = 'signal'; lens.userData.pole = 'signal'; lens.userData.stride = 3;
@@ -319,12 +303,15 @@ function buildChunk(data: ChunkData): LoadedChunk {
   addDetail(dm);
 
   // Laternen
-  const pl = instanced(pole, poleMat, data.lamps.length, true);
-  const lh = instanced(unitBox, lampMat, data.lamps.length);
+  const pl = instanced(lampPostGeo, poleMat, data.lamps.length, true);
+  const lh = instanced(lampGlowGeo, lampMat, data.lamps.length);
+  const one = new THREE.Vector3(1, 1, 1), ql = new THREE.Quaternion(), up = new THREE.Vector3(0, 1, 0);
   data.lamps.forEach((l, i) => {
-    mtx.compose(new THREE.Vector3(l.x, SIDEWALK_H, l.z), q, new THREE.Vector3(1, 1, 1));
+    // Ausleger zeigt zur nächsten Fahrbahn (Stadt: Blockkante in x), in der Wildnis entlang +x
+    const lx = ((l.x % CELL) + CELL) % CELL;
+    ql.setFromAxisAngle(up, data.kind === 'city' && lx < BLOCK / 2 ? Math.PI : 0);
+    mtx.compose(new THREE.Vector3(l.x, SIDEWALK_H, l.z), ql, one);
     pl.setMatrixAt(i, mtx);
-    mtx.compose(new THREE.Vector3(l.x, SIDEWALK_H + 6, l.z), q, new THREE.Vector3(0.5, 0.2, 0.5));
     lh.setMatrixAt(i, mtx);
   });
   pl.userData.pole = 'lamp'; lh.userData.pole = 'lamp';
@@ -334,9 +321,9 @@ function buildChunk(data: ChunkData): LoadedChunk {
   if (data.trees.length) {
     const pines = data.trees.filter((t) => t.kind === 0);
     const rounds = data.trees.filter((t) => t.kind === 1);
-    const tt = instanced(trunk, trunkMat, data.trees.length, true);
-    const tc = instanced(crown, crownMat, Math.max(1, pines.length), true);
-    const tr = instanced(roundCrown, roundCrownMat, Math.max(1, rounds.length), true);
+    const tt = instanced(trunkGeo, trunkMat, data.trees.length, true);
+    const tc = instanced(pineCrownGeo, crownMat, Math.max(1, pines.length), true);
+    const tr = instanced(leafCrownGeo, roundCrownMat, Math.max(1, rounds.length), true);
     tc.count = pines.length; tr.count = rounds.length;
     data.trees.forEach((t, i) => {
       mtx.compose(new THREE.Vector3(t.x, t.y ?? SIDEWALK_H, t.z), q, new THREE.Vector3(t.s, t.s, t.s));
@@ -358,14 +345,25 @@ function buildChunk(data: ChunkData): LoadedChunk {
   }
 
   // Straßenmöbel: ein einziger Draw-Call für alle Quader
-  const pm2 = instanced(unitBox, propMat, data.props.length);
-  data.props.forEach((p, i) => {
-    mtx.compose(new THREE.Vector3(p.x, p.y, p.z), q, new THREE.Vector3(p.w, p.h, p.d));
-    pm2.setMatrixAt(i, mtx);
-    pm2.setColorAt(i, col.setHex(p.color).multiplyScalar(PROP_BOOST));
-  });
+  // Straßenmöbel: je Form ein Mesh (Quader, Zylinder, Hydrant, Kegel, Glas); slots ordnet jedem Prop-Index Mesh und Instanz zu (smashProps)
+  const byShape = new Map<PropShape | 'box', number[]>();
+  data.props.forEach((p, i) => { const k = p.shape ?? 'box'; const l = byShape.get(k); if (l) l.push(i); else byShape.set(k, [i]); });
+  const slots: [THREE.InstancedMesh, number][] = new Array(data.props.length);
+  const pm2 = instanced(unitBox, propMat, Math.max(1, byShape.get('box')?.length ?? 0));
+  pm2.count = byShape.get('box')?.length ?? 0;
   pm2.userData.props = true;
-  addDetail(pm2);
+  pm2.userData.slots = slots;
+  for (const [shape, idx] of byShape) {
+    const m = shape === 'box' ? pm2 : instanced(PROP_SHAPES[shape], shape === 'glass' ? propGlassMat : propMat, idx.length, false);
+    idx.forEach((pi, k) => {
+      const p = data.props[pi];
+      mtx.compose(new THREE.Vector3(p.x, p.y, p.z), q, new THREE.Vector3(p.w, p.h, p.d));
+      m.setMatrixAt(k, mtx);
+      m.setColorAt(k, col.setHex(p.color).multiplyScalar(shape === 'glass' ? 1 : PROP_BOOST));
+      slots[pi] = [m, k];
+    });
+    addDetail(m);
+  }
 
   if (data.glows.length) {
     const gm2 = instanced(unitBox, glowMat, data.glows.length);
@@ -728,11 +726,16 @@ export class ChunkManager {
         if (!o.br || o.r < 0 || Math.hypot(o.x - x, o.z - z) > reach + o.r) continue;
         pm ??= c.meshes.find((m) => m.userData.props);
         if (!pm) continue;
+        const slots = pm.userData.slots as [THREE.InstancedMesh, number][];
         const mtx = new THREE.Matrix4(), p = new THREE.Vector3(), zero = new THREE.Matrix4().makeScale(0, 0, 0);
         let color = 0xcccccc;
         const col = new THREE.Color();
-        for (let i = o.br[0]; i < o.br[1]; i++) { if (i === o.br[0] && pm.instanceColor) { pm.getColorAt(i, col); color = col.getHex(); } pm.getMatrixAt(i, mtx); p.setFromMatrixPosition(mtx); pm.setMatrixAt(i, zero.clone().setPosition(p)); }
-        pm.instanceMatrix.needsUpdate = true;
+        for (let i = o.br[0]; i < o.br[1]; i++) {
+          const [sm, k] = slots[i];
+          if (i === o.br[0] && sm.instanceColor) { sm.getColorAt(k, col); color = col.getHex(); }
+          sm.getMatrixAt(k, mtx); p.setFromMatrixPosition(mtx); sm.setMatrixAt(k, zero.clone().setPosition(p));
+          sm.instanceMatrix.needsUpdate = true;
+        }
         out.push({ x: o.x, z: o.z, h: o.h, color });
         const [b0, b1] = o.br;
         for (const q of c.colliders) if (q.br && q.br[0] === b0 && q.br[1] === b1) q.r = -1e3; // erloschen (der Kollisionsraster überspringt negative Radien); alle Pfosten des Zaunfelds

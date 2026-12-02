@@ -4,14 +4,31 @@ import { createHuman } from './human';
 
 const meshes = (h: ReturnType<typeof createHuman>) => { const l: THREE.Mesh[] = []; h.group.traverse((o) => { if ((o as THREE.Mesh).isMesh) l.push(o as THREE.Mesh); }); return l; };
 
-describe('Figur: ferne Darstellung', () => {
-  it('zeigt fern genau ein Mesh und nah wieder sechs', () => {
+describe('Figur: ein verformbares Mesh', () => {
+  it('besteht nah und fern aus genau einem Mesh mit Skelett (ein Zeichenaufruf)', () => {
     const h = createHuman({ shirt: 0xff0000, pants: 0x0000ff, skin: 0xf0c8a0 });
-    expect(meshes(h).filter((m) => m.visible).length).toBe(6);
+    expect(meshes(h).filter((m) => m.visible).length).toBe(1);
+    expect((meshes(h)[0] as THREE.SkinnedMesh).isSkinnedMesh).toBe(true);
     h.setFar(true);
     expect(meshes(h).filter((m) => m.visible).length).toBe(1);
-    h.setFar(false);
-    expect(meshes(h).filter((m) => m.visible).length).toBe(6);
+  });
+  it('Knie beugen sich beim Gehen, im Stand bleiben die Beine fast gestreckt', () => {
+    const h = createHuman({ shirt: 1, pants: 2, skin: 3 });
+    const inner = h.group.children[0];
+    const legs = inner.children.filter((c) => c.type === 'Group' && c.position.y < 1);
+    let maxKnee = 0;
+    for (let i = 0; i < 40; i++) { h.animate(1.5, 0.05); maxKnee = Math.max(maxKnee, legs[0].children.find((c) => c.type === 'Group')!.rotation.x); }
+    expect(maxKnee).toBeGreaterThan(0.2);
+    h.animate(0, 0.05);
+    expect(legs[0].children.find((c) => c.type === 'Group')!.rotation.x).toBeLessThan(0.1);
+  });
+  it('Frisuren und Ärmel ändern die Geometrie, Gesicht liegt am Kopf', () => {
+    const a = createHuman({ shirt: 1, pants: 2, skin: 3, hairStyle: 0 }), b = createHuman({ shirt: 1, pants: 2, skin: 3, hairStyle: 2 });
+    const n = (h: ReturnType<typeof createHuman>) => meshes(h)[0].geometry.attributes.position.count;
+    expect(n(b)).toBeGreaterThan(n(a));
+    const head = meshes(a)[0].geometry.attributes.aHead;
+    let k = 0; for (let i = 0; i < head.count; i++) if (head.getW(i) > 0.5) k++;
+    expect(k).toBeGreaterThan(50);
   });
   it('gehaltener Gegenstand bleibt in der Ferne sichtbar', () => {
     const h = createHuman({ shirt: 1, pants: 2, skin: 3 });

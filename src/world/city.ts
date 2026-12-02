@@ -73,7 +73,21 @@ export interface ChunkData {
 /** y = Unterkante (fehlt in der Stadt: Gehwegniveau). */
 export interface Collider { x: number; z: number; r: number; h: number; y?: number; /** Zerbrechliches Straßenmöbel: Bereich [von, bis) in den Props des Chunks, den ein Aufprall wegschleudert */ br?: [number, number]; /** Mast: Laterne oder Ampel (Index in lamps bzw. signals des Chunks), kippt bei hartem Aufprall um */ pole?: { kind: 'lamp' | 'signal'; i: number } }
 
-export interface Prop { x: number; y: number; z: number; w: number; h: number; d: number; color: number }
+/** Form eines Straßenmöbels (Standard Quader): cyl = Zylinder, round = Quader mit runden Kanten, hydrant, cone = Leitkegel, glass = Glasscheibe (durchscheinend). */
+export type PropShape = 'cyl' | 'round' | 'hydrant' | 'cone' | 'glass';
+export interface Prop { x: number; y: number; z: number; w: number; h: number; d: number; color: number; shape?: PropShape }
+
+/**
+ * Parkbank: zwei gusseiserne Seitenteile, drei Sitzlatten und zwei Lehnenlatten. Mitte (x, z), Länge entlang der Achse ax,
+ * back = Richtung (±1) quer zur Achse, in der die Lehne liegt.
+ */
+export function benchProps(out: Prop[], x: number, z: number, ax: 'x' | 'z', back: number, y = SIDEWALK_H) {
+  const put = (along: number, across: number, py: number, la: number, lc: number, h: number, color: number) =>
+    out.push(ax === 'x' ? { x: x + along, y: py, z: z + across * back, w: la, h, d: lc, color } : { x: x + across * back, y: py, z: z + along, w: lc, h, d: la, color });
+  for (const a of [-0.75, 0.75]) put(a, 0.02, y, 0.06, 0.5, 0.42, 0x24272b);
+  put(0, 0, y + 0.42, 1.8, 0.44, 0.04, 0x7a5a3a);
+  put(0, 0.24, y + 0.55, 1.8, 0.04, 0.32, 0x6a4c30);
+}
 
 const darken = (c: number, f: number) => (Math.round(((c >> 16) & 255) * f) << 16) | (Math.round(((c >> 8) & 255) * f) << 8) | Math.round((c & 255) * f);
 const GABLE_COLORS = [0x9b4a34, 0x7a3b2b, 0x4f5660, 0x6b5a4a, 0x8a5a3c];
@@ -733,9 +747,15 @@ function decorate(data: ChunkData, cx: number, cz: number) {
         const t0 = sd.alongX ? bx : bz;
         const edge = (sd.alongX ? bz : bx) + sd.edgeAt;
         /** Quader in Kantenkoordinaten: t = Position entlang, inset = Abstand ins Blockinnere (negativ = Fahrbahn). */
-        const put = (t: number, inset: number, y: number, along: number, across: number, h: number, color: number) => {
+        const put = (t: number, inset: number, y: number, along: number, across: number, h: number, color: number, shape?: PropShape) => {
           const u = t0 + t, v = edge + sd.inward * inset;
-          data.props.push(sd.alongX ? { x: u, y, z: v, w: along, h, d: across, color } : { x: v, y, z: u, w: across, h, d: along, color });
+          const p: Prop = sd.alongX ? { x: u, y, z: v, w: along, h, d: across, color } : { x: v, y, z: u, w: across, h, d: along, color };
+          if (shape) p.shape = shape;
+          data.props.push(p);
+        };
+        const glow = (t: number, inset: number, y: number, along: number, across: number, h: number, color: number) => {
+          const u = t0 + t, v = edge + sd.inward * inset;
+          data.glows.push(sd.alongX ? { x: u, y, z: v, w: along, h, d: across, color } : { x: v, y, z: u, w: across, h, d: along, color });
         };
         const pt = (t: number, inset: number) => (sd.alongX ? { x: t0 + t, z: edge + sd.inward * inset } : { x: edge + sd.inward * inset, z: t0 + t });
 
@@ -745,14 +765,22 @@ function decorate(data: ChunkData, cx: number, cz: number) {
         const stop = pr() < 0.12;
         if (stop) {
           const T = BLOCK / 2;
-          put(T, 0.8, H + 2.45, 3.2, 1.35, 0.12, 0x3b4a5a); // Dach
-          put(T - 1.45, 0.3, H, 0.1, 0.1, 2.45, 0x2d3238); put(T + 1.45, 0.3, H, 0.1, 0.1, 2.45, 0x2d3238); // Pfosten
-          put(T, 1.32, H + 0.4, 2.9, 0.05, 1.95, 0x6f93ad); // Rückwand aus Glas
-          put(T, 1.0, H + 0.42, 1.7, 0.4, 0.08, 0x7a5a3a); // Bank
-          put(T + 2.4, 0.3, H, 0.08, 0.08, 2.6, 0x8c9299); // Schildmast
-          put(T + 2.4, 0.3, H + 2.2, 0.55, 0.06, 0.55, 0x1f5fbf); // Haltestellenschild
-          put(T + 2.4, 0.3, H + 2.4, 0.3, 0.075, 0.1, 0xffffff);
-          col(T - 1.45, 0.3, 0.1, 2.45); col(T + 1.45, 0.3, 0.1, 2.45); col(T + 2.4, 0.3, 0.07, 2.6);
+          // Wartehäuschen: Stahlpfosten, Glasrückwand und Seitenscheibe, leicht überstehendes Dach mit Blende, beleuchtete Werbevitrine
+          for (const dt of [-1.7, 1.7]) for (const ins of [0.35, 1.5]) put(T + dt, ins, H, 0.09, 0.09, 2.5, 0x3a4048, 'cyl');
+          put(T, 0.92, H + 2.5, 3.8, 1.75, 0.08, 0x2a2e33, 'round'); // Dach
+          put(T, 0.06, H + 2.38, 3.8, 0.06, 0.2, 0x1f5fbf); // Dachblende mit Haltestellenfarbe
+          put(T, 1.5, H + 0.12, 3.3, 0.03, 2.2, 0xbfd6e4, 'glass'); // Rückwand
+          put(T, 1.5, H + 2.3, 3.4, 0.05, 0.08, 0x3a4048); put(T, 1.5, H + 0.08, 3.4, 0.05, 0.06, 0x3a4048); // Rahmen oben/unten
+          put(T - 1.7, 0.95, H + 0.12, 0.03, 1.05, 2.2, 0xbfd6e4, 'glass'); // Seitenscheibe
+          put(T + 1.7, 0.95, H + 0.15, 0.14, 1.12, 1.95, 0x23282e); // Vitrine
+          glow(T + 1.7, 0.95, H + 0.3, 0.16, 0.9, 1.6, 0xd8e4f0);
+          { const p = pt(T, 1.15); benchProps(data.props, p.x, p.z, sd.alongX ? 'x' : 'z', sd.inward); }
+          put(T + 2.6, 0.3, H, 0.08, 0.08, 2.7, 0x8c9299, 'cyl'); // Schildmast
+          put(T + 2.6, 0.3, H + 2.15, 0.5, 0.05, 0.5, 0xf2c200); // Haltestellenschild (gelb, grünes H)
+          put(T + 2.6, 0.3, H + 2.24, 0.3, 0.07, 0.32, 0x1f7a3a);
+          put(T + 2.6, 0.3, H + 1.6, 0.4, 0.04, 0.45, 0xe9ecef); // Fahrplan
+          put(T, -0.25, 0.005, 12, 0.14, 0.02, 0xd8b21c); // gelbe Haltestellenmarkierung am Bordstein
+          col(T - 1.7, 0.35, 0.1, 2.5); col(T + 1.7, 0.35, 0.1, 2.5); col(T - 1.7, 1.5, 0.1, 2.5); col(T + 1.7, 1.5, 0.1, 2.5); col(T + 2.6, 0.3, 0.07, 2.7);
           const lane = -3.5; // Spur liegt 3,5 m vor der Kante (auf der Fahrbahn)
           const stopT = T - 3 * (sd.alongX ? sd.dx : sd.dz); // Tür des Busses (3 m vor der Mitte) auf Höhe der Bank
           const p = pt(stopT, lane);
@@ -767,21 +795,26 @@ function decorate(data: ChunkData, cx: number, cz: number) {
         }
         if (pr() < 0.3) { // Hydrant
           const t = 6 + pr() * 36, n0 = data.props.length;
-          put(t, 0.35, H, 0.28, 0.28, 0.6, 0xc22a1f); put(t, 0.35, H + 0.6, 0.38, 0.38, 0.12, 0xa51f16);
+          put(t, 0.35, H, 0.42, 0.42, 0.75, 0xc22a1f, 'hydrant');
           col(t, 0.35, 0.22, 0.72, [n0, data.props.length]);
         }
         if (pr() < 0.3) { // Mülleimer
           const t = 6 + pr() * 36, n0 = data.props.length;
-          put(t, 0.4, H, 0.5, 0.5, 0.85, 0x2f4a3a); put(t, 0.4, H + 0.85, 0.58, 0.58, 0.08, 0x202428);
+          // Abfallbehälter am Pfosten: Rohr, Behälter mit Einwurfring und Regenhaube
+          put(t, 0.4, H, 0.09, 0.09, 1.0, 0x5a6066, 'cyl');
+          put(t, 0.4, H + 0.3, 0.5, 0.5, 0.62, 0xd9661e, 'cyl'); put(t, 0.4, H + 0.9, 0.56, 0.56, 0.05, 0x2a2d31, 'cyl'); put(t, 0.4, H + 0.95, 0.4, 0.4, 0.06, 0xd9661e, 'cyl');
           col(t, 0.4, 0.3, 0.93, [n0, data.props.length]);
         }
         if (!stop && pr() < 0.15) { // Parkbank mit Lehne
           const t = 8 + pr() * 32;
-          put(t, 0.95, H + 0.42, 1.7, 0.45, 0.08, 0x7a5a3a); put(t, 1.2, H + 0.5, 1.7, 0.06, 0.4, 0x6a4c30);
+          const p = pt(t, 1.05); benchProps(data.props, p.x, p.z, sd.alongX ? 'x' : 'z', sd.inward);
         }
         if (pr() < 0.07) { // Briefkasten
           const t = 8 + pr() * 32, n0 = data.props.length;
-          put(t, 0.4, H, 0.5, 0.36, 1.0, 0xf2c200);
+          // Briefkasten: Ständer, gerundeter Kasten, Einwurfschlitz und Schild
+          put(t, 0.4, H, 0.1, 0.1, 0.55, 0x4a4f55, 'cyl');
+          put(t, 0.4, H + 0.5, 0.56, 0.42, 0.68, 0xf2c200, 'round');
+          put(t, 0.18, H + 0.98, 0.3, 0.03, 0.04, 0x1a1a1a); put(t, 0.18, H + 0.72, 0.18, 0.03, 0.14, 0x1a1a1a);
           col(t, 0.4, 0.28, 1.0, [n0, data.props.length]);
         }
       }
@@ -805,8 +838,8 @@ function varyStreets(data: ChunkData, cx: number, cz: number) {
         const seg = axis === 'x' ? segment('x', j, i - 1) : segment('z', i, j - 1);
         if (seg.type === 'closed') continue;
         const t0 = axis === 'x' ? bx : bz, c = (axis === 'x' ? bz : bx) + BLOCK + ROAD / 2;
-        const put = (t: number, off: number, along: number, across: number, y: number, h: number, color: number) =>
-          data.props.push(axis === 'x' ? { x: t0 + t, y, z: c + off, w: along, h, d: across, color } : { x: c + off, y, z: t0 + t, w: across, h, d: along, color });
+        const put = (t: number, off: number, along: number, across: number, y: number, h: number, color: number, shape?: PropShape) =>
+          data.props.push(axis === 'x' ? { x: t0 + t, y, z: c + off, w: along, h, d: across, color, ...(shape && { shape }) } : { x: c + off, y, z: t0 + t, w: across, h, d: along, color, ...(shape && { shape }) });
         const at = (t: number, off: number) => (axis === 'x' ? { x: t0 + t, z: c + off } : { x: c + off, z: t0 + t });
         // Flickstellen (dunkler Ausbesserungsbelag oder hellerer Altbelag), Risse und Kanaldeckel
         for (let k = Math.floor(vr() * 4); k > 0; k--) {
@@ -830,7 +863,7 @@ function varyStreets(data: ChunkData, cx: number, cz: number) {
           put(24, sgn * 3.6, 10, 2.6, 0.01, 0.03, 0x24262a);
           for (let t = 12; t <= 36; t += 4) {
             const off = sgn * (ROAD / 2 - 0.9);
-            put(t, off, 0.34, 0.34, 0, 0.7, 0xe5671c); put(t, off, 0.4, 0.4, 0.38, 0.08, 0xf4f0e4);
+            put(t, off, 0.42, 0.42, 0, 0.75, 0xe5671c, 'cone'); put(t, off, 0.29, 0.29, 0.36, 0.1, 0xf4f0e4, 'cyl');
             const p = at(t, off); data.colliders.push({ x: p.x, z: p.z, r: 0.22, h: 0.75 });
           }
         }
@@ -842,10 +875,7 @@ function varyStreets(data: ChunkData, cx: number, cz: number) {
     if (!bl.park) continue;
     const x = bl.x, z = bl.z, v = Math.floor(vr() * 5), y = H + 0.01;
     const clear = (hw: number, hd: number) => { data.trees = data.trees.filter((t) => Math.abs(t.x - x) > hw || Math.abs(t.z - z) > hd); };
-    const bench = (px: number, pz: number, ry: boolean) => {
-      data.props.push({ x: px, y: H + 0.42, z: pz, w: ry ? 0.45 : 1.7, h: 0.08, d: ry ? 1.7 : 0.45, color: 0x7a5a3a });
-      data.props.push({ x: px + (ry ? -0.25 : 0), y: H + 0.5, z: pz + (ry ? 0 : -0.25), w: ry ? 0.06 : 1.7, h: 0.4, d: ry ? 1.7 : 0.06, color: 0x6a4c30 });
-    };
+    const bench = (px: number, pz: number, ry: boolean) => benchProps(data.props, px, pz, ry ? 'z' : 'x', -1);
     if (v === 0) { // Teich
       clear(8, 6);
       data.props.push({ x, y, z, w: 15, h: 0.02, d: 11, color: 0x3a3a34 }, { x, y: y + 0.01, z, w: 14, h: 0.03, d: 10, color: 0x1e3d57 });

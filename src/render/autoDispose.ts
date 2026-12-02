@@ -6,11 +6,14 @@ export function ownGeometry<T extends THREE.Mesh>(mesh: T): T {
   return mesh;
 }
 
-/** `scene.remove` gibt die eigenen Geometrien (siehe `ownGeometry`) der entfernten Objekte frei. Geteilte Geometrien bleiben unangetastet. */
+/** `scene.remove` gibt die eigenen Geometrien (bei Figuren auch das Skelett) (siehe `ownGeometry`) der entfernten Objekte frei. Geteilte Geometrien bleiben unangetastet. */
 export function installAutoDispose(scene: THREE.Scene) {
   const orig = scene.remove.bind(scene) as (...o: THREE.Object3D[]) => THREE.Scene;
   scene.remove = (...objs: THREE.Object3D[]) => {
-    for (const o of objs) o.traverse((m) => { if (m.userData.ownGeo && (m as THREE.Mesh).geometry) (m as THREE.Mesh).geometry.dispose(); });
+    for (const o of objs) o.traverse((m) => {
+      if (m.userData.ownGeo && (m as THREE.Mesh).geometry) (m as THREE.Mesh).geometry.dispose();
+      if (m.userData.ownGeo && (m as THREE.SkinnedMesh).isSkinnedMesh) (m as THREE.SkinnedMesh).skeleton.dispose(); // Knochentextur der Figur
+    });
     return orig(...objs);
   };
 }

@@ -12,6 +12,10 @@ Format nach [Keep a Changelog](https://keepachangelog.com/de/1.1.0/). Versionen 
 - Kamera wird aus Fahrzeugen gezogen (`render/cameraClip.ts`).
 
 ### Geändert
+- Grafik: Pkw mit echter Seitenlinie (Motorhaube, schräge Scheiben, Dach mit Säulen, Radkästen), Felgen mit Speichen, glänzender Lack (`vehicles/carBody.ts`).
+- Grafik: Straßenmöbel mit eigenen Formen (Zylinder, Hydrant, Leitkegel, Glas, abgerundete Kästen, `world/propShapes.ts`): Wartehäuschen mit Glas und Werbevitrine, Lattenbänke, Abfallbehälter am Pfosten, Briefkästen; Laternen mit Ausleger, Ampelmasten mit Sockel, natürlichere Bäume.
+- Grafik: Figuren als ein verformbares Mesh mit Skelett (`npc/humanBody.ts`): Rumpf mit Schultern und Taille, Hals, Kopf mit Gesicht, Nase und Ohren, Frisuren, Hände, Schuhe, Gürtel; Knie und Ellbogen beugen sich beim Gehen und Laufen, leichtes Auf und Ab, Atmen im Stand. Ein Zeichenaufruf je Figur statt sechs; Skelett wird beim Entfernen freigegeben.
+- Grafik: Fassaden je Gebäude (Glas, Wohnhaus mit Balkonen, Altbau, Backstein), Fenster an den Gebäudekanten ausgerichtet; Leistungsbudget im Browsertest auf den neuen Stand angehoben.
 - Bricht ein Alarm eine Hilfsaktion ab, bleibt der Passant nicht mehr geduckt.
 - Beutesäcke werden aus Gebäuden, Masten und Bäumen geschoben und sind immer erreichbar.
 - Einsatzwagen planen ihre Route über das Straßennetz (`traffic/netRoute.ts`): gesperrte Abschnitte und Sackgassen werden umfahren, Start an der Kreuzung voraus, Startrichtung zum Einsatzort, Ankunft auch bei kreisendem Wagen in der Nähe; Feuerwehr-Anfahrt im Median 16 statt 36 s, höchstens 44 s, Sprünge in 7 statt 59 % der Läufe (192 Messläufe).
