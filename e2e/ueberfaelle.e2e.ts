@@ -2,7 +2,7 @@ import { test, expect, type Page } from '@playwright/test';
 
 /** Überfälle, Polizeiwache, Marktstand, Bautrupp: Szenarien für die Funktionen vom 01.12.26. */
 async function start(page: Page) {
-  await page.goto('/');
+  await page.goto('/?seed=1&norender&manual');
   await page.waitForFunction(() => !!(window as any).__game);
   await page.evaluate(() => { const g = (window as any).__game; g.ui.start(); g.ui.setTestMode(true); g.setTime(0.4); g.step(0.05); });
 }

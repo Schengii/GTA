@@ -13,7 +13,7 @@ test('Handy: Situationen beobachten', async ({ page }) => {
   page.on('pageerror', (e) => errors.push('PAGEERROR ' + e.message));
   page.on('response', (r) => { if (r.status() === 404) errors.push('404 ' + r.url()); });
   page.on('console', (m) => { if (m.type() === 'error' && !/404/.test(m.text())) errors.push('CONSOLE ' + m.text()); });
-  await page.goto('/');
+  await page.goto('/?seed=1&norender&manual');
   await page.waitForFunction(() => !!(window as any).__game);
   await ev(page, '(g) => { g.ui.start(); g.step(0.05); g.tp(55, 55); for (let i = 0; i < 30; i++) g.step(0.05); }');
 

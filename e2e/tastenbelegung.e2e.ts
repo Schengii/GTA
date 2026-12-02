@@ -1,7 +1,7 @@
 import { test, expect, type Page } from '@playwright/test';
 
 async function start(page: Page) {
-  await page.goto('/');
+  await page.goto('/?seed=1');
   await page.waitForFunction(() => !!(window as any).__game);
   await page.evaluate(() => { const g = (window as any).__game; g.ui.start(); g.step(0.05); });
 }
@@ -70,7 +70,7 @@ test('B3: Standard wiederherstellen stellt P als Handy-Taste zurück', async ({ 
 });
 
 test('N3: Hinweise im Spiel nennen die belegte Taste statt der Standardtaste', async ({ page }) => {
-  await page.goto('/');
+  await page.goto('/?seed=1');
   await page.waitForFunction(() => !!(window as any).__game);
   await page.evaluate(() => { localStorage.setItem('gta-keys-v1', '{"KeyE":"KeyU"}'); });
   await page.reload();

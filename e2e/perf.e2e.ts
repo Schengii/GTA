@@ -8,7 +8,7 @@ const BUDGET: Record<string, { calls: number; tris: number }> = {
 };
 
 test('Messung: update-Zeit und Renderlast', async ({ page }) => {
-  await page.goto('/');
+  await page.goto('/?seed=1');
   await page.waitForFunction(() => !!(window as any).__game);
   await page.evaluate(() => { const g = (window as any).__game; g.ui.start(); g.step(0.05); });
   const res: any = {};
