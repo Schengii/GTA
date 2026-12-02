@@ -46,29 +46,28 @@ describe('Tatortarbeit', () => {
   });
 });
 
-describe('Unfallstelle', () => {
-  it('Beamte stellen Leitkegel auf und räumen sie nach dem Einsatz wieder weg', () => {
+describe('Absperrung am Tatort', () => {
+  for (const accident of [true, false]) it(`${accident ? 'Unfallstelle' : 'Tatort'}: Beamte bauen Kegel, Baken und Band auf, bücken sich dabei und räumen nach dem Einsatz ab`, () => {
     const scene = new THREE.Scene();
     const vehicles: Vehicle[] = [];
     const police = new PoliceManager(scene, vehicles);
-    expect(police.report(30, 40, true)).toBe(true);
-    let coneGroup: THREE.Object3D | undefined, coneSeen = false;
-    for (let t = 0; t < 200; t += 0.1) {
+    expect(police.report(30, 40, accident)).toBe(true);
+    let group: THREE.Object3D | undefined, maxPlaced = 0, full = false, crouched = false;
+    for (let t = 0; t < 260; t += 0.1) {
       police.update(0.1, 0, 0, 0, 0, null);
-      coneGroup = coneGroup ?? police.investigations.list.find((n) => n.cones)?.cones;
-      if (coneGroup && !coneSeen) expect(coneGroup.parent).toBe(scene);
-      coneSeen = coneSeen || police.investigations.list.some((n) => !!n.cones);
+      const n = police.investigations.list[0];
+      if (n?.cordon) {
+        group = group ?? n.cordon.group;
+        expect(group.parent).toBe(scene);
+        maxPlaced = Math.max(maxPlaced, n.cordon.placedCount);
+        if (n.cordon.done && maxPlaced === n.cordon.slots.length) full = true;
+        if (!n.cordon.done && n.cops.some((o) => o.human.group.children[0].position.y < -0.05)) crouched = true;
+      }
       if (police.investigations.list.length === 0) break;
     }
-    expect(coneSeen).toBe(true);
+    expect(full).toBe(true); // vollständig aufgestellt (nicht nur auf einmal eingeblendet)
+    expect(crouched).toBe(true); // Beamte bücken sich beim Abstellen
     expect(police.investigations.active).toBe(0);
-    expect(coneGroup!.children.length).toBe(24); // 8 Kegel mit je 3 Teilen
-    expect(coneGroup!.parent).toBeNull(); // nach dem Einsatz weggeräumt
-  });
-  it('Einsatz bei einem Verbrechen stellt keine Kegel auf', () => {
-    const police = new PoliceManager(new THREE.Scene(), []);
-    police.report(30, 40);
-    for (let t = 0; t < 60; t += 0.1) police.update(0.1, 0, 0, 0, 0, null);
-    expect(police.investigations.list.every((n) => !n.cones)).toBe(true);
+    expect(group!.parent).toBeNull(); // nach dem Einsatz weggeräumt
   });
 });

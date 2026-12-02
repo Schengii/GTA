@@ -226,9 +226,13 @@ export class Minimap {
     ctx.restore();
     ctx.save();
     ctx.fillStyle = '#fff'; ctx.font = '700 11px sans-serif'; ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
-    // Norden (Weltrichtung -z) durch dieselbe Rotation in den Bildschirmraum
-    const nxs = c + sin * (c - 8), nys = c - cos * (c - 8);
-    ctx.fillText('N', nxs, nys);
+    // Himmelsrichtungen (Norden = Weltrichtung -z) durch dieselbe Rotation in den Bildschirmraum; N hervorgehoben
+    for (const [label, a] of COMPASS) {
+      const sa = Math.sin(a), ca = Math.cos(a), dx = sin * ca + cos * sa, dy = -(cos * ca - sin * sa);
+      ctx.fillStyle = label === 'N' ? '#ff6b5a' : '#fff';
+      ctx.font = label === 'N' ? '700 12px sans-serif' : '700 10px sans-serif';
+      ctx.fillText(label, c + dx * (c - 8), c + dy * (c - 8));
+    }
     ctx.restore();
   }
 }
@@ -256,6 +260,9 @@ export const BIGMAP_RANGE = { min: 250, max: 5200, start: 700 };
 export function zoomRange(range: number, dir: 1 | -1): number {
   return Math.max(BIGMAP_RANGE.min, Math.min(BIGMAP_RANGE.max, Math.round(range * (dir > 0 ? 1.25 : 0.8))));
 }
+
+/** Himmelsrichtungen mit Winkel im Uhrzeigersinn ab Norden (Osten = +x). */
+const COMPASS: readonly (readonly [string, number])[] = [['N', 0], ['O', Math.PI / 2], ['S', Math.PI], ['W', -Math.PI / 2]];
 
 /** Weltposition -> Kartenpixel (Norden oben, Spieler in der Mitte). */
 /**
@@ -411,8 +418,13 @@ export class BigMap {
     ctx.beginPath(); ctx.moveTo(0, -11); ctx.lineTo(8, 9); ctx.lineTo(0, 5); ctx.lineTo(-8, 9); ctx.closePath(); ctx.fill(); ctx.stroke();
     ctx.restore();
     // Norden und Maßstab
-    ctx.fillStyle = '#fff'; ctx.font = '700 14px sans-serif'; ctx.textAlign = 'center';
-    ctx.fillText('N', c, 14);
+    ctx.font = '700 14px sans-serif'; ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+    ctx.strokeStyle = 'rgba(0,0,0,0.7)'; ctx.lineWidth = 3;
+    for (const [label, x, y] of [['N', c, 14], ['O', size - 14, c], ['S', c, size - 12], ['W', 14, c]] as const) {
+      ctx.fillStyle = label === 'N' ? '#ff6b5a' : '#fff';
+      ctx.strokeText(label, x, y); ctx.fillText(label, x, y);
+    }
+    ctx.textBaseline = 'alphabetic'; ctx.fillStyle = '#fff';
     const meters = [100, 200, 500, 1000, 2000].find((m) => m * k >= 50) ?? 2000, bar = meters * k; // Maßstab: runde Länge, mindestens 50 px
     ctx.textAlign = 'left';
     ctx.fillStyle = '#fff'; ctx.fillRect(12, size - 16, bar, 3);

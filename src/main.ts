@@ -61,6 +61,7 @@ import { Pickups, emptyProgress, rollDrop, type Drop } from './gameplay/progress
 import { Sfx, sirenPan, type SirenEmitter, type SirenKind } from './audio/sfx';
 const camDir = new THREE.Vector3();
 import { TrainSystem, type TrainCar } from './trains/train';
+import { TramSystem } from './trains/tram';
 import { TrainPassengers } from './trains/passengers';
 import { RAIL_H, RAIL_Z, STATIONS, stationX } from './world/rail';
 import { Particles } from './render/particles';
@@ -211,6 +212,9 @@ const isTrainCar = (r: Rideable): r is TrainCar => 'index' in r;
 const traffic = new TrafficManager(scene, vehicles, 14);
 traffic.hotspots = () => [...city.shopsNear(player.position.x, player.position.z, 500).filter((s) => s.kind === 'bank').map((s) => ({ x: s.x, z: s.z, bank: true })), ...city.shopsNear(player.position.x, player.position.z, 500).filter((s) => s.kind === 'jewelry').map((s) => ({ x: s.x, z: s.z, jewel: true })), ...city.stationsNear(player.position.x, player.position.z, 500).filter((s) => !s.kind || s.kind === 'police')];
 const trains = new TrainSystem(scene);
+/** Straßenbahn auf dem Ring (trains/tram.ts); Mitfahren fehlt noch. */
+const trams = new TramSystem(scene);
+trams.onHorn = (x, z) => { if (Math.hypot(x - player.position.x, z - player.position.z) < 80) sfx.horn(); };
 const trainPassengers = new TrainPassengers(scene);
 trains.onHorn = () => sfx.horn();
 trains.onAnnounce = (t) => { if (riding && isTrainCar(riding)) banner(t); };
@@ -2576,6 +2580,7 @@ function applyAtmosphere() {
   sun.intensity = a.sunIntensity * (1 - 0.65 * r);
   hemi.intensity = a.hemiIntensity * (1 - 0.2 * r) + tunnelLight;
   nightUniform.value = a.night;
+  traffic.night = a.night;
   if (driving && !driving.wrecked && !interior && a.night > 0.15) {
     const hs = Math.sin(driving.heading), hc = Math.cos(driving.heading), hy = driving.group.position.y;
     headlight.position.set(driving.x + hs * 1.8, hy + 0.9, driving.z + hc * 1.8);
@@ -2611,6 +2616,10 @@ function update(dt: number) {
   }
   // KI-Autos bremsen für Fußgänger und für den Spieler zu Fuß
   const obstacles = pedestrians.positions();
+  const tramBlockers = [...vehicles.map((v) => ({ x: v.x, z: v.z })), ...obstacles, ...(driving ? [] : [{ x: player.position.x, z: player.position.z }])];
+  trams.update(dt, { time: traffic.time, blockers: tramBlockers, night: nightUniform.value });
+  trams.collide(vehicles, null, () => {});
+  obstacles.push(...trams.obstaclePoints());
   if (!driving && !flying && !interior) obstacles.push({ x: player.position.x, z: player.position.z });
   for (const v of vehicles) if (isCashVan(v.spec) && v.aiControlled && !v.wrecked && (v.hp < 60 || vans.aimedAt(v))) { traffic.release(v); banner('DER FAHRER HÄLT AN'); } // Fahrer gibt auf
   for (const v of vehicles) if (v.wrecked && v.burn > 0 && Math.hypot(v.x - player.position.x, v.z - player.position.z) < 150) obstacles.push({ x: v.x, z: v.z }); // Fahrer umfahren Brandherde
@@ -2955,6 +2964,7 @@ if (import.meta.env.DEV) installDebugApi({
   get player() { return player; },
   /** Figur des Spielers (Posen wie handsUp); Getter, weil setOutfit sie ersetzt. */
   get playerHuman() { return playerHuman; },
+  trams,
   vehicles,
   traffic,
   wildlife,

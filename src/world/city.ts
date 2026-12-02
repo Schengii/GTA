@@ -4,6 +4,7 @@ import { RAIL_J } from './rail';
 import { addFootbridges, footbridgeHeight } from './footbridge';
 import { hashCoords, makeRng } from './rng';
 import { nodeKind, segment, ROAD_WIDTH } from './network';
+import { inTramCorridor, tramDistance } from './tramRoute';
 import { districtAt, streetName, type District } from './names';
 import type { Label } from '../render/labels';
 import { isCityChunk, terrainSurface } from './terrain';
@@ -726,6 +727,7 @@ export function generateChunk(cx: number, cz: number): ChunkData {
   carveRail(data, cx, cz);
   carveRiver(data, cx, cz);
   addFootbridges(data, cx, cz);
+  carveTram(data);
   // Bäume nicht vor Ladentüren (Zugang und Sicht frei halten)
   if (data.shops.length) data.trees = data.trees.filter((t) => !data.shops.some((sh) => Math.hypot(t.x - sh.x, t.z - sh.z) < 2.6));
   // Hindernisse aus bestehenden Listen ableiten
@@ -961,6 +963,18 @@ function decorateRoads(data: ChunkData, cx: number, cz: number) {
  * Nebenstraßen je Bezirk mit Kopfsteinpflaster (Altstadt), Spielstraße oder Bremsschwellen (Wohnviertel), Betonplatten
  * (Industrie), sonst Parkbuchten auf den Randstreifen. Ausgespart: Überführungen, Fußgängerbrücken, Fluss, Bahn.
  */
+/**
+ * Gleiskörper der Straßenbahn freiräumen (nach allen Straßendetails, kein Zufall): Mittelstreifen, Verkehrsinseln,
+ * Schilder und Bäume in der Straßenmitte der Strecke weg; den Gleiskörper selbst zeichnet `trains/tram.ts`.
+ */
+function carveTram(data: ChunkData) {
+  const x0 = data.cx * CHUNK_SIZE, z0 = data.cz * CHUNK_SIZE;
+  if (tramDistance(x0 + CHUNK_SIZE / 2, z0 + CHUNK_SIZE / 2) > CHUNK_SIZE) return; // Chunk liegt weit weg
+  data.props = data.props.filter((p) => !inTramCorridor(p.x, p.z, Math.min(2.4, Math.min(p.w, p.d) / 2 + 0.2)));
+  data.colliders = data.colliders.filter((c) => c.r <= 0 || !inTramCorridor(c.x, c.z, c.r + 0.2));
+  data.trees = data.trees.filter((t) => !inTramCorridor(t.x, t.z, 0.8));
+}
+
 function characterStreets(data: ChunkData, cx: number, cz: number) {
   const cr = makeRng(hashCoords(cx + 7717, cz - 3313));
   const H = SIDEWALK_H;

@@ -62,6 +62,22 @@ export interface Ped {
   bridgePlan?: BridgePlan | null;
   /** Läuft gerade auf einer Überführung: s = Abstand zur Brückenmitte. */
   bridge?: { plan: BridgePlan; s: number };
+  /** Seitlicher Versatz auf dem Gehweg (rechts halten, je Person verschieden) und geglätteter Versatz (ox, oz). */
+  lane: number; ox: number; oz: number;
+  /** Kurzes Stehenbleiben: Restzeit, Tätigkeit; Zeit bis zum nächsten Halt. */
+  pause?: number; activity?: 'phone' | 'look'; nextPause: number;
+  /** Telefoniert im Gehen. */
+  walkPhone?: boolean;
+}
+
+/** Drehrate beim Abbiegen (rad/s): Passanten drehen sich in einem Bogen statt auf der Stelle. */
+const TURN_RATE = 7;
+/** Blickrichtung weich zum Ziel drehen (kürzester Weg). */
+function turnTo(g: THREE.Object3D, target: number, dt: number) {
+  let d = target - g.rotation.y;
+  d = Math.atan2(Math.sin(d), Math.cos(d));
+  const step = TURN_RATE * dt;
+  g.rotation.y += Math.abs(d) <= step ? d : Math.sign(d) * step;
 }
 
 const rand = (a: number, b: number) => a + Math.random() * (b - a);
@@ -84,6 +100,17 @@ export class PedestrianManager {
   onReport: Array<(x: number, z: number) => void> = [];
 
   /** Hilfe oder Anruf abbrechen und die Haltung dazu (Hocke, Telefon) zurücknehmen. */
+  /** Stehenbleiben beenden (Handy weg), nächster Halt in 25 bis 80 s. */
+  private endPause(p: Ped) {
+    if (p.activity === 'phone' && !p.walkPhone) { p.human.phone(false); p.human.hold(null); }
+    p.pause = undefined; p.activity = undefined; p.nextPause = rand(25, 80);
+  }
+  /** Gefahr: Telefonat im Gehen und Halt enden sofort. */
+  private alertPed(p: Ped) {
+    if (p.pause !== undefined) this.endPause(p);
+    if (p.walkPhone) { p.walkPhone = false; if (!p.help) { p.human.phone(false); p.human.hold(null); } }
+  }
+
   private dropHelp(p: Ped) {
     if (!p.help) return;
     if (p.help.mode === 'report') { p.human.phone(false); p.human.hold(null); }
@@ -242,8 +269,10 @@ export class PedestrianManager {
       const human = createHuman(randomLook());
       const p: Ped = {
         human, hp: 35, stun: 0, angry: false, atkCd: 0.5, punchT: 0, punchVar: 0, ni: ni - di, nj: nj - dj, ti: ni, tj: nj, pi: ni - di, pj: nj - dj,
-        t: 0, len: 1, speed: rand(1.2, 1.8), panic: 0, state: 'walk', downT: 0, x, z, vx: 0, vz: 0,
+        t: 0, len: 1, speed: rand(1.15, 1.75), panic: 0, state: 'walk', downT: 0, x, z, vx: 0, vz: 0,
+        lane: rand(0.2, 0.75), ox: 0, oz: 0, nextPause: rand(8, 50),
       };
+      if (Math.random() < 0.1) { p.walkPhone = true; human.phone(true); human.hold(new THREE.Mesh(phoneGeo, phoneMat)); }
       this.pickNext(p); // setzt ni,nj = Spawnknoten und wählt das Ziel
       p.bridgePlan = null; // Aufsteigen nur nach regulärem Kantenstart (sonst Sprung)
       // Auf Überwegen immer am Rand starten, damit die Ampelregel greift
@@ -261,7 +290,17 @@ export class PedestrianManager {
     const x0 = nodeCoord(p.ni), z0 = nodeCoord(p.nj), x1 = nodeCoord(p.ti), z1 = nodeCoord(p.tj);
     p.x = x0 + (x1 - x0) * p.t;
     p.z = z0 + (z1 - z0) * p.t;
-    p.human.group.position.set(p.x, p.state === 'walk' ? groundHeight(p.x, p.z, p.human.group.position.y + 0.5) : p.human.group.position.y, p.z);
+    const x = p.x + p.ox, z = p.z + p.oz;
+    p.human.group.position.set(x, p.state === 'walk' ? groundHeight(x, z, p.human.group.position.y + 0.5) : p.human.group.position.y, z);
+  }
+
+  /** Auf der Kante: rechts halten (Versatz weich nachgeführt, rundet Ecken ab), Blick weich in Gehrichtung. */
+  private steer(p: Ped, dt: number) {
+    const dx = nodeCoord(p.ti) - nodeCoord(p.ni), dz = nodeCoord(p.tj) - nodeCoord(p.nj), l = Math.hypot(dx, dz) || 1;
+    const k = 1 - Math.exp(-dt * 2.5);
+    p.ox += ((-dz / l) * p.lane - p.ox) * k; p.oz += ((dx / l) * p.lane - p.oz) * k;
+    this.place(p);
+    turnTo(p.human.group, Math.atan2(dx, dz), dt);
   }
 
   /** Passanten aus dem Spiel nehmen (Rettungsdienst lädt ihn ein). */
@@ -281,6 +320,7 @@ export class PedestrianManager {
       p.human.setFar(pd > FAR_DIST);
       if (pd > 160 || !isCityChunk(Math.floor(p.x / CHUNK_SIZE), Math.floor(p.z / CHUNK_SIZE))) { this.remove(i); continue; }
 
+      if ((p.pause !== undefined || p.walkPhone) && (p.state === 'down' || p.panic > 0 || p.help || p.angry || p.freezeT !== undefined || p.flee)) this.alertPed(p);
       if (p.state === 'down') {
         p.downT += dt;
         p.x += p.vx * dt; p.z += p.vz * dt;
@@ -419,6 +459,20 @@ export class PedestrianManager {
         }
       }
       if (p.panic <= 0 && railState.cars.length > 0 && pedMustWaitForTrain(p.x, p.z, Math.sign(nodeCoord(p.tj) - nodeCoord(p.nj)))) { p.human.animate(0, dt); continue; } // Zug steht oder naht: vor dem Gleis warten
+      // Gelegentlich stehen bleiben: telefonieren oder sich umsehen (nur ruhig, mitten auf dem Gehweg, nicht auf Überwegen)
+      if (p.pause === undefined && p.panic <= 0 && !p.bridgePlan && (p.nextPause -= dt) <= 0) {
+        const di = p.ti - p.ni, dj = p.tj - p.nj;
+        const crossing = di !== 0 ? isCrossing(p.ni, di as 1 | -1) : isCrossing(p.nj, dj as 1 | -1);
+        if (!crossing && p.t > 0.15 && p.t < 0.85) {
+          p.pause = rand(2.5, 7);
+          p.activity = Math.random() < 0.45 && !p.walkPhone ? 'phone' : 'look';
+          if (p.activity === 'phone') { p.human.phone(true); p.human.hold(new THREE.Mesh(phoneGeo, phoneMat)); }
+        } else p.nextPause = 2;
+      }
+      if (p.pause !== undefined) {
+        if ((p.pause -= dt) <= 0) this.endPause(p);
+        else { this.steer(p, dt); p.human.animate(0, dt); continue; }
+      }
       p.t += (spd * dt) / p.len;
       if (p.bridgePlan && p.t >= p.bridgePlan.boardT && p.t < p.bridgePlan.boardT + 0.2) { // Rampe erreicht: auf die Brücke steigen
         p.bridge = { plan: p.bridgePlan, s: boardS(p.bridgePlan) };
@@ -429,9 +483,7 @@ export class PedestrianManager {
         this.pickNext(p);
         p.t = Math.max(0, p.t - 1);
       }
-      this.place(p);
-      const dx = nodeCoord(p.ti) - nodeCoord(p.ni), dz = nodeCoord(p.tj) - nodeCoord(p.nj);
-      p.human.group.rotation.y = Math.atan2(dx, dz);
+      this.steer(p, dt);
       p.human.animate(spd, dt);
     }
 

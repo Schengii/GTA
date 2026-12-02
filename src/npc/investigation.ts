@@ -8,6 +8,7 @@ import { DIRS, ROAD_CENTER, intersectionCenter, laneOffset } from '../traffic/tr
 import { driveRoute as driveTo, type RouteState as DriveState } from '../traffic/autodrive';
 import { approachOpen } from '../world/network';
 import type { Cop, Officer, PoliceManager } from './police';
+import { CordonBuild, type WalkFn } from '../traffic/cordon';
 
 /** Sekunden, die die Beamten am Tatort ermitteln. */
 export const INVESTIGATE_TIME = 25;
@@ -25,28 +26,18 @@ interface Investigation {
   cops: Officer[];
   /** Position der Beamten am Tatort (je Beamter) */
   spots: { x: number; z: number }[];
-  /** Unfallstelle: Beamte sichern sie mit Leitkegeln (Gruppe in der Szene, solange der Einsatz läuft) */
+  /** Unfallstelle (sonst Tatort eines Überfalls oder Mordes). */
   accident?: boolean;
-  cones?: THREE.Group;
-}
-
-/** Leitkegel im Ring um die Unfallstelle (kleine rot-weiße Kegel aus Quadern). */
-export function buildCones(x: number, z: number, radius = 5, n = 8): THREE.Group {
-  const g = new THREE.Group();
-  const orange = new THREE.MeshLambertMaterial({ color: 0xff6a1a }), white = new THREE.MeshLambertMaterial({ color: 0xffffff });
-  for (let k = 0; k < n; k++) {
-    const a = (k / n) * Math.PI * 2, cx = x + Math.cos(a) * radius, cz = z + Math.sin(a) * radius;
-    const base = new THREE.Mesh(new THREE.BoxGeometry(0.45, 0.06, 0.45), orange), body = new THREE.Mesh(new THREE.BoxGeometry(0.3, 0.55, 0.3), orange), band = new THREE.Mesh(new THREE.BoxGeometry(0.32, 0.12, 0.32), white);
-    const y = groundHeight(cx, cz);
-    base.position.set(cx, y + 0.03, cz); body.position.set(cx, y + 0.34, cz); band.position.set(cx, y + 0.42, cz);
-    g.add(base, body, band);
-  }
-  return g;
+  /** Absperrung, die die Beamten aufbauen (Kegel, Baken, Band). */
+  cordon?: CordonBuild;
+  /** Sekunden seit die Absperrung steht. */
+  secured?: number;
 }
 
 /**
  * Tatortarbeit: Nach einem Überfall oder Mord fährt ein Streifenwagen mit Blaulicht zum Tatort, zwei Beamte steigen aus,
- * untersuchen den Ort (einer kniet) und fahren dann zurück zur Wache. Die Beamten sind normale Polizisten (verwundbar).
+ * sperren den Ort mit Kegeln, Baken und Flatterband ab (`traffic/cordon.ts`), einer untersucht ihn kniend, der andere
+ * steht Wache; dann fahren sie zurück zur Wache. Die Beamten sind normale Polizisten (verwundbar).
  */
 export class Investigations {
   readonly list: Investigation[] = [];
@@ -96,10 +87,8 @@ export class Investigations {
   }
 
   private dropCones(n: Investigation) {
-    if (!n.cones) return;
-    n.cones.traverse((o) => { const m = o as THREE.Mesh; if (m.geometry) m.geometry.dispose(); });
-    this.scene.remove(n.cones);
-    n.cones = undefined;
+    n.cordon?.dispose();
+    n.cordon = undefined;
   }
 
   private dismiss(n: Investigation) {
@@ -151,24 +140,35 @@ export class Investigations {
             n.cops.push(o);
           }
           n.spots = [{ x: n.x + 0.9, z: n.z + 0.4 }, { x: n.x - 1.4, z: n.z - 0.8 }];
-          if (n.accident) { n.cones = buildCones(n.x, n.z); this.scene.add(n.cones); }
+          n.cordon = new CordonBuild(n.x, n.z, groundHeight(n.x, n.z), 5, 5, 0, { x: v.x, z: v.z });
+          this.scene.add(n.cordon.group);
         }
       } else if (n.phase === 'work') {
         v.update(dt, { throttle: 0, steer: 0, handbrake: true }, world);
         this.police.setBeaconPhase(n.cop, lamp);
         let alive = 0;
+        const c = n.cordon;
+        const walk: WalkFn = (w, tx, tz, wdt) => this.walk(w as Officer, tx, tz, wdt, world);
         n.cops.forEach((o, k) => {
           if (!this.police.officers.includes(o)) return;
           alive++;
           if (o.state !== 'run') return;
-          const here = this.walk(o, n.spots[k].x, n.spots[k].z, dt, world);
-          if (here) {
-            const fx = n.x - o.x, fz = n.z - o.z;
-            if (Math.hypot(fx, fz) > 0.2) o.human.group.rotation.y = Math.atan2(fx, fz);
-            o.human.crouch(k === 0 ? 0.85 : 0); // einer kniet am Tatort, der andere macht Notizen
-          }
+          if (c && !c.done && k < 2) { c.drive(k as 0 | 1, o, dt, walk); return; } // erst absperren
+          if (k === 0) { // untersucht den Tatort kniend
+            const here = this.walk(o, n.spots[0].x, n.spots[0].z, dt, world);
+            if (here) {
+              const fx = n.x - o.x, fz = n.z - o.z;
+              if (Math.hypot(fx, fz) > 0.2) o.human.group.rotation.y = Math.atan2(fx, fz);
+              o.human.crouch(0.85);
+            }
+          } else if (c) c.drive(1, o, dt, walk); // steht an der Absperrung Wache
         });
-        if (n.t > INVESTIGATE_TIME || alive === 0) { n.phase = 'back'; n.t = 0; for (const o of n.cops) o.human.crouch(0); }
+        if (c) {
+          if (!c.done && (alive < 2 || n.t > 45)) c.placeAll(); // Beamter ausgefallen oder aufgehalten: Rest steht sofort
+          c.update(dt);
+          if (c.done) n.secured = (n.secured ?? 0) + dt;
+        }
+        if ((n.secured ?? 0) > INVESTIGATE_TIME * 0.6 || n.t > 90 || alive === 0) { n.phase = 'back'; n.t = 0; for (const o of n.cops) o.human.crouch(0); }
       } else if (n.phase === 'back') {
         v.update(dt, { throttle: 0, steer: 0, handbrake: true }, world);
         this.police.setBeaconPhase(n.cop, lamp);
@@ -177,7 +177,8 @@ export class Investigations {
           if (!this.police.officers.includes(o) || o.state !== 'run') continue;
           if (this.walk(o, v.x, v.z, dt, world) || Math.hypot(o.x - v.x, o.z - v.z) < 2.2) { this.removeCop(o); } else waiting++;
         }
-        if (n.cones && (waiting === 0 || n.t > 20)) this.dropCones(n);
+        n.cordon?.update(dt);
+        if (n.cordon && (waiting === 0 || n.t > 20)) this.dropCones(n);
         if (waiting === 0 || n.t > 20) { for (const o of n.cops) if (this.police.officers.includes(o)) this.removeCop(o); n.phase = 'leave'; n.t = 0; }
       } else {
         // Abfahrt: ab jetzt wie ein Streifenwagen ohne Fahndung (fährt zur Wache und parkt dort)

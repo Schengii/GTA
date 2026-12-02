@@ -23,6 +23,8 @@ export interface Human {
   wave(on: boolean): void;
   /** Rechte Hand ans Ohr (telefonieren). Wirkt bei animate(). */
   phone(on: boolean): void;
+  /** Beide Hände vorn an Griffen in Hüfthöhe (Trage schieben, tragen): 0 = aus, 1 = fest im Griff. Wirkt bei animate(). */
+  grip(k: number): void;
   /** Waffenarm waagerecht nach vorn halten (Zielen). */
   setAim(on: boolean): void;
   /** Gegenstand in die rechte Hand nehmen (lange Achse entlang -y, Spitze zeigt beim Zielen nach vorn); null = leer. */
@@ -89,12 +91,15 @@ export function createHuman(opts: HumanOpts): Human {
   const joint = (parent: THREE.Object3D, x: number, y: number) => { const g = new THREE.Group(); g.position.set(x, y, 0); parent.add(g); return g; };
   bone(inner); // Rumpf
   const legL = joint(inner, -B.hipX, B.hipY), legR = joint(inner, B.hipX, B.hipY);
-  const armL = joint(inner, -B.shoulderX, B.shoulderY), armR = joint(inner, B.shoulderX, B.shoulderY);
-  const headJ = joint(inner, 0, B.neckY);
+  // Wirbelsäule: Oberkörper dreht und neigt sich gegen das Becken (Arme und Kopf hängen daran)
+  const spine = joint(inner, 0, B.spineY);
+  const armL = joint(spine, -B.shoulderX, B.shoulderY - B.spineY), armR = joint(spine, B.shoulderX, B.shoulderY - B.spineY);
+  const headJ = joint(spine, 0, B.neckY - B.spineY);
   const kneeL = joint(legL, 0, -B.thigh), kneeR = joint(legR, 0, -B.thigh);
   const elbowL = joint(armL, 0, -B.upperArm), elbowR = joint(armR, 0, -B.upperArm);
-  // Reihenfolge wie BONE: root, head, legL, kneeL, legR, kneeR, armL, elbowL, armR, elbowR
-  bone(headJ); bone(legL); bone(kneeL); bone(legR); bone(kneeR); bone(armL); bone(elbowL); bone(armR); bone(elbowR);
+  for (const [g, n] of [[legL, 'legL'], [legR, 'legR'], [kneeL, 'kneeL'], [kneeR, 'kneeR'], [armL, 'armL'], [armR, 'armR'], [elbowL, 'elbowL'], [elbowR, 'elbowR'], [headJ, 'head'], [spine, 'spine']] as const) g.name = n;
+  // Reihenfolge wie BONE: root, head, legL, kneeL, legR, kneeR, armL, elbowL, armR, elbowR, spine
+  bone(headJ); bone(legL); bone(kneeL); bone(legR); bone(kneeR); bone(armL); bone(elbowL); bone(armR); bone(elbowR); bone(spine);
 
   const look: BodyLook = {
     shirt: opts.shirt, pants: opts.pants, skin: opts.skin, hair: opts.hair ?? 0x2a1c12, hairStyle: opts.hairStyle ?? 1,
@@ -119,34 +124,96 @@ export function createHuman(opts: HumanOpts): Human {
     inner.rotation.x = -tip * (Math.PI / 2);
     inner.position.y = (-0.28 * buckle + 0.13 * tip) * s; // Hüfte sinkt, liegend Rücken auf dem Boden
   };
+  let gripK = 0;
   let aim = false, crouchK = 0, wasCrouched = false, handsK = 0, waving = false, wavePhase = 0, reloadK = 0, calling = false;
   let phase = Math.random() * Math.PI * 2, idle = Math.random() * 10;
   const legLen = B.thigh + B.shin;
+  // Eigenart je Figur: Haltung, Armschwung, Federung, Schrittweite, Abstand der Arme; so gehen nicht alle im Gleichschritt
+  const r = () => Math.random();
+  const gait = { posture: (r() - 0.4) * 0.09, arm: 0.75 + r() * 0.5, bounce: 0.7 + r() * 0.6, stride: 0.9 + r() * 0.2, armOut: 0.06 + r() * 0.05, sway: 0.6 + r() * 0.8 };
+  /** Geglättetes Tempo: Beine laufen weich an und kommen weich zum Stehen. */
+  let cur = 0;
+  // Ruhehaltung im Stand: wechselt alle paar Sekunden (Gewicht verlagern, Arme verschränken, Uhr, Hände hinterm Rücken, Hände an der Hüfte)
+  type Pose = [number, number, number, number, number, number, number, number, number, number];
+  // armLx, armLz, elbowL, armRx, armRz, elbowR, Neigung (Gewicht), KnieL, KnieR, Kopf nicken
+  const POSES: Pose[] = [
+    [0, 0, -0.2, 0, 0, -0.2, 0, 0.04, 0.04, 0],
+    [0, 0, -0.18, 0, 0, -0.22, 0.045, 0.02, 0.24, 0], // Gewicht links, rechtes Knie locker
+    [0, 0, -0.22, 0, 0, -0.18, -0.045, 0.24, 0.02, 0],
+    [-0.55, 0.62, -1.95, -0.6, -0.58, -1.85, 0, 0.05, 0.05, 0.05], // Arme verschränkt
+    [0.32, 0.2, -0.75, 0.32, -0.2, -0.75, 0.02, 0.05, 0.12, 0], // Hände hinterm Rücken
+    [0.05, -0.55, -1.5, 0.05, 0.55, -1.5, -0.03, 0.12, 0.03, 0], // Hände an der Hüfte
+    [-0.95, 0.35, -1.75, 0, 0, -0.25, 0, 0.05, 0.05, 0.38], // Blick auf die Uhr
+  ];
+  const pose: Pose = [...POSES[0]];
+  let poseIdx = 0, poseT = 2 + r() * 6, lookT = 1 + r() * 3, lookYaw = 0, lookCur = 0;
   return {
     group,
     animate(speed: number, dt: number) {
-      const amp = Math.min(1, speed / 3), run = THREE.MathUtils.clamp((speed - 3) / 3, 0, 1);
-      phase += speed * dt * 2.4;
+      const k = 1 - Math.exp(-dt * 7);
+      cur += (speed - cur) * k;
+      if (Math.abs(cur - speed) < 0.02) cur = speed;
+      const v = cur, amp = Math.min(1, v / 1.4), run = THREE.MathUtils.clamp((v - 3) / 2.5, 0, 1);
+      // Schrittlänge wächst mit dem Tempo; die Schrittfrequenz folgt daraus, damit die Füße nicht über den Boden rutschen
+      const legAmp = Math.min(0.78, 0.22 + 0.17 * v) * gait.stride;
+      const stepLen = 2 * legLen * s * Math.sin(legAmp) * (1 + 0.65 * run);
+      phase += v > 0.01 ? (Math.PI * v / Math.max(0.25, stepLen)) * dt : 0;
       idle += dt;
-      const sw = Math.sin(phase) * (0.65 + 0.2 * run) * amp;
+      const sn = Math.sin(phase), cs = Math.cos(phase);
+      const sw = sn * legAmp * amp;
       legL.rotation.x = sw; legR.rotation.x = -sw;
-      // Knie beugen sich, wenn das Bein nach hinten schwingt und beim Vorziehen; Laufen stärker
-      const kb = (0.35 + 0.7 * run) * amp;
-      kneeL.rotation.x = kb * Math.max(0, Math.sin(phase + 1.2)) + 0.05;
-      kneeR.rotation.x = kb * Math.max(0, Math.sin(phase + 1.2 + Math.PI)) + 0.05;
-      // Arme schwingen gegengleich, Ellbogen leicht angewinkelt (beim Laufen stärker), im Stand leichtes Atmen
-      const breath = Math.sin(idle * 1.7) * 0.03 * (1 - amp);
-      armL.rotation.x = -sw * 0.75; armR.rotation.x = sw * 0.75;
-      elbowL.rotation.x = -0.18 + breath - 0.9 * run * amp - Math.max(0, -sw) * 0.3;
-      elbowR.rotation.x = -0.18 + breath - 0.9 * run * amp - Math.max(0, sw) * 0.3;
-      headJ.rotation.x = 0.04 * amp; headJ.rotation.y = Math.sin(idle * 0.4) * 0.12 * (1 - amp);
-      if (crouchK <= 0 && inner.rotation.x === 0) inner.position.y = Math.abs(Math.cos(phase)) * 0.025 * amp * s; // Auf und Ab beim Gehen (nicht beim Fallen)
+      // Knie: stark gebeugt in der Schwungphase (Bein zieht nach vorn), kurz nachgebend beim Aufsetzen, sonst fast gestreckt
+      const swingK = (0.72 + 0.65 * run) * amp, load = 0.13 * amp * (1 - run);
+      const knee = (ph: number) => 0.05 + swingK * Math.pow(Math.max(0, -Math.cos(ph - 0.3)), 1.3) + load * Math.pow(Math.max(0, -Math.sin(ph - 0.5)), 2);
+      kneeL.rotation.x = knee(phase); kneeR.rotation.x = knee(phase + Math.PI);
+      // Becken dreht mit dem vorderen Bein, Schultern dagegen; Seitneigung über dem Standbein; leichte Vorlage, beim Laufen mehr
+      const twist = sn * amp;
+      inner.rotation.y = -0.09 * twist;
+      inner.rotation.z = 0.03 * gait.sway * cs * amp;
+      const breath = Math.sin(idle * 1.6) * 0.012 * (1 - amp);
+      spine.rotation.y = 0.2 * twist;
+      spine.rotation.z = -0.045 * gait.sway * cs * amp;
+      spine.rotation.x = gait.posture + 0.04 * amp + 0.2 * run + breath;
+      // Arme schwingen gegengleich zum Bein, nach vorn weiter als nach hinten, leicht vom Körper weg; Ellbogen beugen sich beim Vorschwingen
+      const armSw = -sn * (0.42 + 0.35 * run) * gait.arm * amp;
+      const fwd = (a: number) => (a < 0 ? a * 1.2 : a * 0.75);
+      armL.rotation.x = fwd(armSw); armR.rotation.x = fwd(-armSw);
+      armL.rotation.z = -gait.armOut - 0.06 * run; armR.rotation.z = gait.armOut + 0.06 * run;
+      elbowL.rotation.x = -0.2 - 0.45 * Math.max(0, -armL.rotation.x) - 1.15 * run * amp;
+      elbowR.rotation.x = -0.2 - 0.45 * Math.max(0, -armR.rotation.x) - 1.15 * run * amp;
+      // Kopf hält den Blick ruhig: gleicht Drehung und Vorlage des Oberkörpers aus, schaut sich im Stand um
+      if ((lookT -= dt) <= 0) { lookT = 1.5 + r() * 4; lookYaw = r() < 0.45 ? 0 : (r() - 0.5) * 1.3; }
+      lookCur += (lookYaw * (1 - amp) - lookCur) * (1 - Math.exp(-dt * 3));
+      headJ.rotation.y = -0.11 * twist + lookCur;
+      headJ.rotation.x = -(spine.rotation.x - gait.posture) * 0.6 + 0.03 * amp + gait.posture * 0.3;
+      headJ.rotation.z = 0;
+      // Auf und Ab: am höchsten über dem Standbein (zweimal je Doppelschritt), beim Laufen mit Flugphase stärker
+      if (crouchK <= 0 && inner.rotation.x === 0) inner.position.y = Math.abs(cs) * (0.028 + 0.04 * run) * gait.bounce * amp * s;
+      // Ruhehaltung: nur im Stand und ohne andere Haltung; Wechsel weich überblendet
+      const free = !aim && gripK <= 0 && handsK <= 0 && !waving && !calling && reloadK <= 0 && crouchK <= 0 && kneelK <= 0 && fallK <= 0;
+      if (free && v < 0.05) {
+        if ((poseT -= dt) <= 0) { poseT = 4 + r() * 8; poseIdx = r() < 0.4 ? 0 : 1 + Math.floor(r() * (POSES.length - 1)); }
+      } else { poseIdx = 0; }
+      const pk = 1 - Math.exp(-dt * 3.5), tgt = POSES[poseIdx];
+      for (let i = 0; i < pose.length; i++) pose[i] += (tgt[i] - pose[i]) * pk;
+      const still = free ? (1 - amp) : 0;
+      if (still > 0) {
+        const mix = (a: number, b: number) => a * (1 - still) + b * still;
+        armL.rotation.x = mix(armL.rotation.x, pose[0]); armL.rotation.z = mix(armL.rotation.z, pose[1] - gait.armOut); elbowL.rotation.x = mix(elbowL.rotation.x, pose[2]);
+        armR.rotation.x = mix(armR.rotation.x, pose[3]); armR.rotation.z = mix(armR.rotation.z, pose[4] + gait.armOut); elbowR.rotation.x = mix(elbowR.rotation.x, pose[5]);
+        inner.rotation.z = mix(inner.rotation.z, pose[6]); spine.rotation.z = mix(spine.rotation.z, -pose[6] * 1.4);
+        kneeL.rotation.x = mix(kneeL.rotation.x, pose[7]); kneeR.rotation.x = mix(kneeR.rotation.x, pose[8]);
+        legL.rotation.x = mix(legL.rotation.x, -pose[7] * 0.45); legR.rotation.x = mix(legR.rotation.x, -pose[8] * 0.45);
+        headJ.rotation.x += pose[9] * still; headJ.rotation.y += (pose[9] > 0 ? 0.3 * pose[9] : 0) * still;
+      }
       if (crouchK > 0) { // Hocke: Oberschenkel nach vorn, Knie doppelt zurück (Schienbein senkrecht), Hüfte sinkt
         const th = 1.05 * crouchK;
         legL.rotation.x = legL.rotation.x * (1 - crouchK) - th; legR.rotation.x = legR.rotation.x * (1 - crouchK) - th * 0.92;
         kneeL.rotation.x = kneeL.rotation.x * (1 - crouchK) + 2 * th; kneeR.rotation.x = kneeR.rotation.x * (1 - crouchK) + 2 * th * 0.92;
         armL.rotation.x = armL.rotation.x * (1 - crouchK) - 0.5 * crouchK; elbowL.rotation.x -= 0.6 * crouchK;
         if (!aim) { armR.rotation.x = armR.rotation.x * (1 - crouchK) - 0.5 * crouchK; elbowR.rotation.x -= 0.6 * crouchK; }
+        spine.rotation.x += 0.25 * crouchK; // Oberkörper beugt sich mit vor
+        inner.rotation.y *= 1 - crouchK; inner.rotation.z *= 1 - crouchK;
         inner.position.y = -legLen * s * (1 - Math.cos(th));
         wasCrouched = true;
       } else if (wasCrouched) { inner.position.y = 0; wasCrouched = false; }
@@ -154,17 +221,24 @@ export function createHuman(opts: HumanOpts): Human {
         const a = 1.62 * kneelK;
         legL.rotation.x = legL.rotation.x * (1 - kneelK) + 0.08 * kneelK; legR.rotation.x = legR.rotation.x * (1 - kneelK) + 0.08 * kneelK;
         kneeL.rotation.x = kneeL.rotation.x * (1 - kneelK) + a; kneeR.rotation.x = kneeR.rotation.x * (1 - kneelK) + a;
+        inner.rotation.y *= 1 - kneelK; inner.rotation.z *= 1 - kneelK;
         inner.position.y = -B.shin * s * (1 - Math.cos(Math.min(a, Math.PI / 2)));
         wasCrouched = true;
       }
-      armL.rotation.z = 0; armR.rotation.z = 0;
       if (handsK > 0) { // Hände hoch: Arme über den Kopf, leicht nach außen, Ellbogen etwas gebeugt
-        armL.rotation.x = armL.rotation.x * (1 - handsK) - 2.7 * handsK; armL.rotation.z = 0.28 * handsK;
-        armR.rotation.x = armR.rotation.x * (1 - handsK) - 2.7 * handsK; armR.rotation.z = -0.28 * handsK;
-        elbowL.rotation.x = -0.35 * handsK; elbowR.rotation.x = -0.35 * handsK;
+        armL.rotation.x = armL.rotation.x * (1 - handsK) - 2.7 * handsK; armL.rotation.z = armL.rotation.z * (1 - handsK) + 0.28 * handsK;
+        armR.rotation.x = armR.rotation.x * (1 - handsK) - 2.7 * handsK; armR.rotation.z = armR.rotation.z * (1 - handsK) - 0.28 * handsK;
+        elbowL.rotation.x = elbowL.rotation.x * (1 - handsK) - 0.35 * handsK; elbowR.rotation.x = elbowR.rotation.x * (1 - handsK) - 0.35 * handsK;
+      }
+      if (gripK > 0) { // Hände an den Griffen: Oberarme leicht vor, Unterarme fast waagerecht nach vorn
+        const g = gripK, mix = (a: number, b: number) => a * (1 - g) + b * g;
+        armL.rotation.x = mix(armL.rotation.x, -0.42); armR.rotation.x = mix(armR.rotation.x, -0.42);
+        armL.rotation.z = mix(armL.rotation.z, 0.1); armR.rotation.z = mix(armR.rotation.z, -0.1);
+        elbowL.rotation.x = mix(elbowL.rotation.x, -0.95); elbowR.rotation.x = mix(elbowR.rotation.x, -0.95);
+        spine.rotation.y *= 1 - g; spine.rotation.x += 0.08 * g;
       }
       if (waving) { wavePhase += dt * 9; armR.rotation.x = -2.5; armR.rotation.z = -0.3 + Math.sin(wavePhase) * 0.4; elbowR.rotation.x = -0.4; }
-      if (calling && handsK <= 0) { armR.rotation.x = -0.55; armR.rotation.z = -0.35; elbowR.rotation.x = -2.35; } // Hand ans Ohr
+      if (calling && handsK <= 0) { armR.rotation.x = -0.55; armR.rotation.z = -0.35; elbowR.rotation.x = -2.35; headJ.rotation.z = 0.12; } // Hand ans Ohr, Kopf leicht geneigt
       hand.rotation.x = 0;
       if (reloadK > 0) { // Waffe zur Brust, kippen, mit der linken Hand das Magazin wechseln, wieder anlegen
         const e = Math.sin(Math.min(1, reloadK) * Math.PI);
@@ -172,7 +246,7 @@ export function createHuman(opts: HumanOpts): Human {
         elbowR.rotation.x = -0.5 * e; elbowL.rotation.x = -0.9 * e;
         hand.rotation.x = -0.9 * e;
       }
-      if (aim && handsK < 0.5 && !waving && reloadK <= 0) { armR.rotation.x = -1.45; elbowR.rotation.x = 0; }
+      if (aim && handsK < 0.5 && !waving && reloadK <= 0) { armR.rotation.x = -1.45; armR.rotation.z = 0; elbowR.rotation.x = 0; spine.rotation.y = 0; }
       if (fallK > 0) { // Zusammenbruch: Knie geben nach, dann flach liegen mit ausgestreckten Armen und leicht gespreizten Beinen
         const { buckle, tip } = fallPhases();
         legL.rotation.x = -0.6 * buckle + 0.06 * tip; legR.rotation.x = -0.5 * buckle + 0.02 * tip;
@@ -182,12 +256,14 @@ export function createHuman(opts: HumanOpts): Human {
         armL.rotation.z = 0.25 * buckle + 0.95 * tip; armR.rotation.z = -0.25 * buckle - 0.75 * tip;
         elbowL.rotation.x = -0.5 * buckle - 0.25 * tip; elbowR.rotation.x = -0.4 * buckle - 0.45 * tip;
         headJ.rotation.x = 0.2 * buckle - 0.15 * tip; headJ.rotation.y = 0.45 * tip;
+        spine.rotation.set(0.15 * buckle, 0, 0); inner.rotation.y = 0; inner.rotation.z = 0;
         applyFallBody();
       } else { legL.rotation.z = 0; legR.rotation.z = 0; }
     },
     handsUp(k: number) { handsK = Math.max(0, Math.min(1, k)); },
     wave(on: boolean) { waving = on; },
     phone(on: boolean) { calling = on; },
+    grip(k: number) { gripK = Math.max(0, Math.min(1, k)); },
     reload(progress: number) { reloadK = Math.max(0, Math.min(1, progress)); },
     crouch(k: number) { crouchK = Math.max(0, Math.min(1, k)); },
     kneel(k: number) { kneelK = Math.max(0, Math.min(1, k)); },
