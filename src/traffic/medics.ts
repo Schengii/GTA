@@ -59,7 +59,7 @@ export class MedicService {
   }
 
   private medic(x: number, z: number): Human {
-    const h = createHuman({ shirt: 0xf0f0f0, pants: 0xc0282c, skin: 0xe0b48c, scale: 1.05, hair: 0x222222, hairStyle: 1, shoes: 0x222222 });
+    const h = createHuman({ shirt: 0xf0f0f0, pants: 0xc0282c, skin: 0xe0b48c, scale: 1.05, hair: 0x222222, hairStyle: 1, shoes: 0x222222, top: 6, accent: 0xd8e2e2 });
     h.group.position.set(x, groundHeight(x, z), z);
     this.scene.add(h.group);
     return h;

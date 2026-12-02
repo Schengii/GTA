@@ -12,6 +12,7 @@ Format nach [Keep a Changelog](https://keepachangelog.com/de/1.1.0/). Versionen 
 - Kamera wird aus Fahrzeugen gezogen (`render/cameraClip.ts`).
 
 ### Geändert
+- Kleidung: Passanten tragen schlichte, gestreifte oder karierte Oberteile, Hemden mit Knopfleiste und Brusttasche, offene Jacken mit Shirt darunter oder Kapuzenpullis; Jeans mit Nähten und Taschen oder Stoffhosen mit Bügelfalte. Polizei und Verkäufer im Hemd, Rettungskräfte und Arbeiter mit Reflexstreifen. Alles im Shader, ohne zusätzliche Dreiecke.
 - Linienbus neu: gerundete Karosserie, Fensterband mit Holmen, verglaste Doppeltüren rechts, Zielanzeige, Rammhörner, Klimaanlage, Bremslichter. LKW als Frontlenker mit Windleitblech, Kühlergrill, Kofferaufbau mit Rippen und Hecktüren, Tank, Seiten- und Unterfahrschutz. Feuerwehr und Müllwagen auf demselben Fahrerhaus (Mannschaftskabine, Rolltore, Drehleiter bzw. gerundeter Pressaufbau mit Schüttung und Trittbrettern), Wohnmobil mit Alkoven, Tür und Heckleiter. Lieferwagen (auch Geld-/Schmucktransporter, Baustellenwagen) als Kastenwagen mit Seitenlinie, Schiebetür und Hecktüren; Rettungswagen darauf mit Blaulicht, Warnmuster und Kreuz.
 - Bäume weiter als 75 m vom Spieler zeichnen eine einfache Fernstufe (Auswahl je Baum, `TREE_LOD_REACH`): Stadt 472k → 405k, Stadtrand 485k → 425k Dreiecke.
 - Grafik: Pkw mit echter Seitenlinie (Motorhaube, schräge Scheiben, Dach mit Säulen, Radkästen), Felgen mit Speichen, glänzender Lack (`vehicles/carBody.ts`).
