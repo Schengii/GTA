@@ -9,8 +9,9 @@ import { buildLabelMeshes } from '../render/labels';
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 
 const unitBox = new THREE.BoxGeometry(1, 1, 1).translate(0, 0.5, 0);
-const pole = new THREE.CylinderGeometry(0.08, 0.1, 6, 6).translate(0, 3, 0);
-const trunk = new THREE.CylinderGeometry(0.2, 0.25, 2, 6).translate(0, 1, 0);
+// Masten und Stämme ohne Deckel: unten stehen sie auf dem Boden, oben sitzt Lampe, Ampelgehäuse oder Krone davor (halbiert die Dreiecke)
+const pole = new THREE.CylinderGeometry(0.08, 0.1, 6, 6, 1, true).translate(0, 3, 0);
+const trunk = new THREE.CylinderGeometry(0.2, 0.25, 2, 6, 1, true).translate(0, 1, 0);
 // Nadelbaum: drei gestapelte Kegel; Laubbaum: ein großer und drei kleinere Klumpen
 const crown = mergeGeometries([
   new THREE.ConeGeometry(1.6, 2.6, 7).translate(0, 2.8, 0).toNonIndexed(),
@@ -23,7 +24,7 @@ const roundCrown = mergeGeometries([
   new THREE.IcosahedronGeometry(1.0, 0).translate(-0.9, 3.8, -0.5),
   new THREE.IcosahedronGeometry(0.9, 0).translate(0.2, 4.5, 0.2),
 ])!;
-const mast = new THREE.CylinderGeometry(0.07, 0.09, 4.6, 6).translate(0, 2.3, 0);
+const mast = new THREE.CylinderGeometry(0.07, 0.09, 4.6, 6, 1, true).translate(0, 2.3, 0);
 const antennaGeo = new THREE.CylinderGeometry(0.06, 0.1, 1, 5).translate(0, 0.5, 0);
 // Dreiecksprisma für Satteldächer: Breite 1 (x), Höhe 1 (y), Länge 1 (z)
 const gableGeo = (() => {
@@ -91,6 +92,8 @@ interface LoadedChunk {
   ox: number; oz: number;
   /** Wildnis-Chunk (Nebel reicht dort weiter, wird immer gezeichnet). */
   wild: boolean;
+  /** Hülle aller schattenwerfenden Instanzen: nur wenn sie den Schattenbereich schneidet, geht der Chunk in den Schattendurchgang. */
+  casterBox: THREE.Box3;
 }
 
 function instanced(geo: THREE.BufferGeometry, mat: THREE.Material, count: number, shadow = false) {
@@ -99,6 +102,13 @@ function instanced(geo: THREE.BufferGeometry, mat: THREE.Material, count: number
   m.userData.casts = shadow;
   m.receiveShadow = true;
   return m;
+}
+
+/** Im Schattendurchgang nur die ersten `userData.shadowCount` Instanzen zeichnen (Three.js liest `count` erst nach `onBeforeShadow`). */
+function limitShadowInstances(m: THREE.InstancedMesh) {
+  let total = 0;
+  m.onBeforeShadow = () => { total = m.count; m.count = m.userData.shadowCount as number; };
+  m.onAfterShadow = () => { m.count = total; };
 }
 
 /** Stadt-Chunks, deren nächste Kante weiter als das vom Spieler entfernt ist, liegen im Nebel (Sichtweite ca. 340 m) und werden nicht gezeichnet. */
@@ -361,7 +371,10 @@ function buildChunk(data: ChunkData): LoadedChunk {
   // Straßenschilder, Hausnummern, Plakate
   if (data.labels.length) for (const m of buildLabelMeshes(data.labels)) addDetail(m);
 
-  return { group, boxes: data.buildings, meshes, extras, lens, lensAxes, shops: data.shops, stations: data.stations ?? [], atms: data.atms ?? [], pumps: data.pumps ?? [], stalls: data.stalls ?? [], parking: data.parking, busStops: data.busStops, towers: data.towers, colliders: data.colliders, ox: 0, oz: 0, wild: data.kind === 'wild' };
+  const casterBox = new THREE.Box3();
+  for (const m of meshes) { if (!m.userData.casts || m.count === 0) continue; m.computeBoundingBox(); casterBox.union(m.boundingBox!); }
+
+  return { casterBox, group, boxes: data.buildings, meshes, extras, lens, lensAxes, shops: data.shops, stations: data.stations ?? [], atms: data.atms ?? [], pumps: data.pumps ?? [], stalls: data.stalls ?? [], parking: data.parking, busStops: data.busStops, towers: data.towers, colliders: data.colliders, ox: 0, oz: 0, wild: data.kind === 'wild' };
 }
 
 const GRID_CELL = 16;
@@ -531,17 +544,29 @@ export class ChunkManager {
   private mergedDirty = false;
   /** Chunks, die näher als die Nebelgrenze am Spieler liegen (nur diese gehen in die verschmolzenen Meshes). */
   private visibleKeys = new Map<string, boolean>(); // Chunk -> mit Kleinteilen?
+  /** Chunks, deren Schattenwerfer den Schattenbereich der Sonne erreichen. */
+  private shadowKeys = new Set<string>();
+  /** Schattenwerfendes Licht (Sonne). Ohne Angabe zeichnet der Schattendurchgang alle sichtbaren Chunks. */
+  shadowLight: THREE.DirectionalLight | null = null;
+  private shadowArea(): THREE.Frustum | null {
+    const l = this.shadowLight;
+    if (!l) return null;
+    l.updateMatrixWorld(); l.target.updateMatrixWorld(); l.shadow.updateMatrices(l);
+    return l.shadow.getFrustum();
+  }
   private visibleSig = '';
   private updateVisible(px: number, pz: number) {
     const keys: string[] = [];
-    const next = new Map<string, boolean>();
+    const next = new Map<string, boolean>(), shadows = new Set<string>(), area = this.shadowArea();
     for (const [ck, c] of this.chunks) {
       const dx = Math.max(c.ox - px, 0, px - (c.ox + CHUNK_SIZE)), dz = Math.max(c.oz - pz, 0, pz - (c.oz + CHUNK_SIZE));
       const d = Math.hypot(dx, dz);
       if (!c.wild && d >= VISIBLE_REACH) continue;
       const full = c.wild || d < DETAIL_REACH;
       next.set(ck, full);
-      keys.push(ck + (full ? '+' : '-'));
+      const shadow = !area || area.intersectsBox(c.casterBox);
+      if (shadow) shadows.add(ck);
+      keys.push(ck + (full ? '+' : '-') + (shadow ? 's' : ''));
       c.lens.visible = full; // Ampellinsen gehören zu den Kleinteilen
     }
     keys.sort();
@@ -549,12 +574,15 @@ export class ChunkManager {
     if (sig === this.visibleSig) return;
     this.visibleSig = sig;
     this.visibleKeys = next;
+    this.shadowKeys = shadows;
     this.mergedDirty = true;
   }
   private rebuildMerged() {
     this.mergedDirty = false;
-    const groups = new Map<string, THREE.InstancedMesh[]>();
-    for (const [ck, c] of this.chunks) {
+    const groups = new Map<string, THREE.InstancedMesh[]>(), shadowCounts = new Map<string, number>();
+    // Chunks im Schattenbereich zuerst: ihre Instanzen bilden den Anfang jedes Puffers, nur den zeichnet der Schattendurchgang
+    const ordered = [...this.chunks].sort((a, b) => Number(this.shadowKeys.has(b[0])) - Number(this.shadowKeys.has(a[0])));
+    for (const [ck, c] of ordered) {
       const full = this.visibleKeys.get(ck);
       if (full === undefined) continue; // jenseits der Nebelgrenze: nicht zeichnen
       for (const m of c.meshes) {
@@ -562,6 +590,7 @@ export class ChunkManager {
         const key = (m.geometry.getAttribute('aRect') ? 'label' : m.geometry.uuid) + '|' + (m.material as THREE.Material).uuid + '|' + (m.userData.casts ? 1 : 0);
         const l = groups.get(key);
         if (l) l.push(m); else groups.set(key, [m]);
+        if (this.shadowKeys.has(ck)) shadowCounts.set(key, (shadowCounts.get(key) ?? 0) + m.count);
       }
     }
     for (const [key, mesh] of this.merged) {
@@ -588,11 +617,13 @@ export class ChunkManager {
         mesh.castShadow = !!list[0].userData.casts;
         mesh.receiveShadow = true;
         mesh.userData.cap = cap; mesh.userData.ownGeo = label;
+        if (mesh.castShadow) limitShadowInstances(mesh);
         mesh.frustumCulled = false; // Mittelpunkt/Radius über alle Chunks ändern sich laufend; die Chunks selbst liegen ohnehin im Sichtbereich
         this.scene.add(mesh);
         this.merged.set(key, mesh);
       }
       mesh.count = total;
+      mesh.userData.shadowCount = shadowCounts.get(key) ?? 0;
       const mat = mesh.instanceMatrix.array as Float32Array;
       const colArr = colored ? (mesh.instanceColor ?? (mesh.instanceColor = new THREE.InstancedBufferAttribute(new Float32Array(mesh.userData.cap * 3).fill(1), 3))).array as Float32Array : null;
       const rect = label ? (mesh.geometry.getAttribute('aRect') as THREE.InstancedBufferAttribute) : null;

@@ -1,9 +1,9 @@
 import { test, expect } from '@playwright/test';
 
-/** Messung mit Budget: Drawcalls und Dreiecke je Ort nach echten Frames. Die Budgets liegen rund 25 % über dem Stand vom 2026-12-01 (Stadt 409 / 343k, Stadtrand 245 / 511k, Wüste 74 / 125k). Headless nutzt Software-GL, die FPS werden nur ausgegeben, nicht geprüft. */
+/** Messung mit Budget: Drawcalls und Dreiecke je Ort nach echten Frames. Die Budgets liegen rund 25 % über dem Stand vom 2026-12-02 (Stadt 440 / 289k, Stadtrand 256 / 412k, Wüste 68 / 124k). Headless nutzt Software-GL, die FPS werden nur ausgegeben, nicht geprüft. */
 const BUDGET: Record<string, { calls: number; tris: number }> = {
-  stadt: { calls: 520, tris: 430_000 },
-  'stadt-rand': { calls: 320, tris: 640_000 },
+  stadt: { calls: 520, tris: 360_000 },
+  'stadt-rand': { calls: 320, tris: 520_000 },
   wueste: { calls: 100, tris: 160_000 },
 };
 
