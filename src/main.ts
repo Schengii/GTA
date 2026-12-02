@@ -20,6 +20,7 @@ import { createShopCtx } from './ui/shopContext';
 import { statRows } from './ui/statRows';
 import { ramps } from './world/ramps';
 import { buildRampMesh } from './world/rampMesh';
+import { BridgeArches } from './world/bridgeArch';
 import { COLLECTIBLE_COUNT, collectibleAt, collectibles, foundCount, markFound, pickupReward } from './world/collectibles';
 import { buildPackageMesh, updatePackageMesh } from './world/collectibleMesh';
 import { StuntTracker, STUNT_XP, hasStunt, stuntCount, stuntMessage } from './gameplay/stunts';
@@ -551,6 +552,8 @@ let padLookT = 0;
 const minimap = new Minimap();
 // Stunt-Rampen im Umland (ein InstancedMesh) und Wertung der Sprünge im eigenen Fahrzeug
 scene.add(buildRampMesh(ramps()));
+/** Stahlbögen der Flussbrücken im Norden (nur in Spielernähe). */
+const bridgeArches = new BridgeArches(scene);
 const stunts = new StuntTracker(0, (id) => ramps()[id]?.goal ?? 24);
 function updateStunts(dt: number) {
   const v = driving;
@@ -2728,6 +2731,7 @@ function update(dt: number) {
   radioEl.style.opacity = driving ? '1' : '0';
   speedEl.textContent = driving ? `${Math.round(Math.abs(driving.forwardSpeed) * 3.6)} km/h · Tank ${Math.round(driving.fuel)} %` : '';
   city.update(player.position.x, player.position.z);
+  bridgeArches.update(player.position.x, player.position.z);
   ground.position.set(player.position.x, -14.5, player.position.z);
   water.position.set(Math.round(player.position.x / 62) * 62, SEA_LEVEL, Math.round(player.position.z / 62) * 62);
   waterTime.value += dt;
