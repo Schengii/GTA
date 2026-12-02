@@ -1,8 +1,20 @@
-/** Einstellungen aus dem Pausenmenü (Lautstärke, Schatten). Rein, speichert in einem eigenen Schlüssel. */
-export interface Settings { radio: number; sfx: number; /** Motor, Sirenen und Umgebung (Schüsse, Aufprall, Zughorn) einzeln, 0..1 */ motor: number; sirens: number; ambient: number; shadows: boolean }
+/** Einstellungen aus dem Pausenmenü (Lautstärke, Schatten, Grafikstufe). Rein, speichert in einem eigenen Schlüssel. */
+export interface Settings { radio: number; sfx: number; /** Motor, Sirenen und Umgebung (Schüsse, Aufprall, Zughorn) einzeln, 0..1 */ motor: number; sirens: number; ambient: number; shadows: boolean; /** Grafikstufe: 0 niedrig, 1 mittel, 2 hoch */ quality: Quality }
+
+export type Quality = 0 | 1 | 2;
+export const QUALITY_NAMES = ['niedrig', 'mittel', 'hoch'] as const;
+/** Was eine Grafikstufe einstellt: Obergrenze der Pixeldichte, Auflösungsfaktor (unter 1 wird hochskaliert), Schattenkarte und Sichtweite (Faktor auf Nebel, Kamera-Fernebene und Himmelskuppel; ferne Chunks fallen dadurch aus dem Sichttest). */
+export interface QualityProfile { pixelRatioCap: number; renderScale: number; shadowMap: number; view: number; /** Bäume näher als diese Entfernung (m) mit voller Form, weiter weg Fernstufe */ treeReach: number }
+export const QUALITY: Record<Quality, QualityProfile> = {
+  0: { pixelRatioCap: 1, renderScale: 0.75, shadowMap: 1024, view: 0.7, treeReach: 35 },
+  1: { pixelRatioCap: 1.25, renderScale: 1, shadowMap: 1536, view: 0.85, treeReach: 55 },
+  2: { pixelRatioCap: 2, renderScale: 1, shadowMap: 2048, view: 1, treeReach: 75 },
+};
+/** Pixeldichte für den Renderer bei gegebener Gerätedichte. */
+export const pixelRatioFor = (q: Quality, devicePixelRatio: number) => Math.min(devicePixelRatio, QUALITY[q].pixelRatioCap) * QUALITY[q].renderScale;
 
 export const SETTINGS_KEY = 'gta-settings-v1';
-export const DEFAULT_SETTINGS: Settings = { radio: 1, sfx: 1, motor: 1, sirens: 1, ambient: 1, shadows: true };
+export const DEFAULT_SETTINGS: Settings = { radio: 1, sfx: 1, motor: 1, sirens: 1, ambient: 1, shadows: true, quality: 2 };
 export const VOLUME_STEP = 0.1;
 
 const clamp01 = (v: unknown, d: number) => (typeof v === 'number' && Number.isFinite(v) ? Math.min(1, Math.max(0, Math.round(v * 10) / 10)) : d);
@@ -10,13 +22,14 @@ const clamp01 = (v: unknown, d: number) => (typeof v === 'number' && Number.isFi
 export function parseSettings(raw: string | null): Settings {
   try {
     const o = raw ? JSON.parse(raw) as Partial<Settings> : {};
-    return { radio: clamp01(o.radio, DEFAULT_SETTINGS.radio), sfx: clamp01(o.sfx, DEFAULT_SETTINGS.sfx), motor: clamp01(o.motor, DEFAULT_SETTINGS.motor), sirens: clamp01(o.sirens, DEFAULT_SETTINGS.sirens), ambient: clamp01(o.ambient, DEFAULT_SETTINGS.ambient), shadows: typeof o.shadows === 'boolean' ? o.shadows : DEFAULT_SETTINGS.shadows };
+    return { radio: clamp01(o.radio, DEFAULT_SETTINGS.radio), sfx: clamp01(o.sfx, DEFAULT_SETTINGS.sfx), motor: clamp01(o.motor, DEFAULT_SETTINGS.motor), sirens: clamp01(o.sirens, DEFAULT_SETTINGS.sirens), ambient: clamp01(o.ambient, DEFAULT_SETTINGS.ambient), shadows: typeof o.shadows === 'boolean' ? o.shadows : DEFAULT_SETTINGS.shadows, quality: o.quality === 0 || o.quality === 1 || o.quality === 2 ? o.quality : DEFAULT_SETTINGS.quality };
   } catch { return { ...DEFAULT_SETTINGS }; }
 }
 
-/** Eine Einstellung ändern: dir = -1 / +1 (Lautstärke in 10-%-Schritten, Schatten schalten um). */
+/** Eine Einstellung ändern: dir = -1 / +1 (Lautstärke in 10-%-Schritten, Schatten schalten um, Grafikstufe eine Stufe auf oder ab). */
 export function changeSetting(s: Settings, key: keyof Settings, dir: number): Settings {
   if (key === 'shadows') return { ...s, shadows: !s.shadows };
+  if (key === 'quality') return { ...s, quality: Math.min(2, Math.max(0, s.quality + Math.sign(dir))) as Quality };
   return { ...s, [key]: clamp01(s[key] + dir * VOLUME_STEP, s[key]) };
 }
 
@@ -27,4 +40,5 @@ export const settingRows = (s: Settings): { key: keyof Settings; label: string; 
   { key: 'sirens', label: 'Sirenen und Hubschrauber', value: `${Math.round(s.sirens * 100)} %` },
   { key: 'ambient', label: 'Umgebung (Schüsse, Aufprall, Zughorn)', value: `${Math.round(s.ambient * 100)} %` },
   { key: 'shadows', label: 'Schatten', value: s.shadows ? 'an' : 'aus' },
+  { key: 'quality', label: 'Grafik (Auflösung, Sichtweite)', value: QUALITY_NAMES[s.quality] },
 ];

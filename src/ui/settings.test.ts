@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { DEFAULT_SETTINGS, changeSetting, parseSettings, settingRows } from './settings';
+import { DEFAULT_SETTINGS, changeSetting, parseSettings, settingRows, QUALITY, pixelRatioFor } from './settings';
 
 describe('Einstellungen', () => {
   it('liest Standardwerte bei leerem oder kaputtem Speicher', () => {
@@ -16,10 +16,10 @@ describe('Einstellungen', () => {
   it('schaltet Schatten um und beschriftet Zeilen', () => {
     const s = changeSetting(DEFAULT_SETTINGS, 'shadows', 1);
     expect(s.shadows).toBe(false);
-    expect(settingRows(s).map((r) => r.value)).toEqual(['100 %', '100 %', '100 %', '100 %', '100 %', 'aus']);
+    expect(settingRows(s).map((r) => r.value)).toEqual(['100 %', '100 %', '100 %', '100 %', '100 %', 'aus', 'hoch']);
   });
   it('Motor, Sirenen und Umgebung sind einzeln einstellbar und alte Spielstände ohne diese Werte laden mit 100 %', () => {
-    expect(parseSettings('{"radio":0.5,"sfx":0.7,"shadows":false}')).toEqual({ radio: 0.5, sfx: 0.7, motor: 1, sirens: 1, ambient: 1, shadows: false });
+    expect(parseSettings('{"radio":0.5,"sfx":0.7,"shadows":false}')).toEqual({ radio: 0.5, sfx: 0.7, motor: 1, sirens: 1, ambient: 1, shadows: false, quality: 2 });
     let s = { ...DEFAULT_SETTINGS };
     s = changeSetting(s, 'motor', -1); s = changeSetting(s, 'motor', -1);
     s = changeSetting(s, 'sirens', -1);
@@ -27,5 +27,26 @@ describe('Einstellungen', () => {
     expect(changeSetting({ ...s, ambient: 0 }, 'ambient', -1).ambient).toBe(0);
     expect(parseSettings(JSON.stringify(s))).toEqual(s);
     expect(settingRows(s).map((r) => r.label)).toEqual(expect.arrayContaining(['Motor', 'Sirenen und Hubschrauber']));
+  });
+  it('Grafikstufe: Standard hoch, schaltet stufenweise und bleibt in 0..2, alte Stände ohne Wert laden hoch', () => {
+    expect(parseSettings(null).quality).toBe(2);
+    expect(parseSettings(JSON.stringify({ radio: 0.5 })).quality).toBe(2);
+    expect(parseSettings(JSON.stringify({ quality: 7 })).quality).toBe(2);
+    let s = parseSettings(JSON.stringify({ quality: 0 }));
+    expect(s.quality).toBe(0);
+    s = changeSetting(s, 'quality', -1); expect(s.quality).toBe(0);
+    s = changeSetting(s, 'quality', 1); expect(s.quality).toBe(1);
+    s = changeSetting(changeSetting(s, 'quality', 1), 'quality', 1); expect(s.quality).toBe(2);
+    expect(settingRows(s).find((r) => r.key === 'quality')!.value).toBe('hoch');
+  });
+  it('Grafikstufe: niedrigere Stufe kostet nie mehr (Pixel, Schattenkarte, Sichtweite)', () => {
+    for (const dpr of [1, 1.5, 2, 3]) {
+      expect(pixelRatioFor(0, dpr)).toBeLessThan(pixelRatioFor(1, dpr) + 1e-9);
+      expect(pixelRatioFor(1, dpr)).toBeLessThanOrEqual(pixelRatioFor(2, dpr));
+      expect(pixelRatioFor(2, dpr)).toBeLessThanOrEqual(2);
+    }
+    expect(pixelRatioFor(0, 1)).toBe(0.75);
+    expect(QUALITY[0].shadowMap).toBeLessThan(QUALITY[1].shadowMap);
+    expect(QUALITY[1].view).toBeLessThan(QUALITY[2].view);
   });
 });

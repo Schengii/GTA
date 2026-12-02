@@ -2,7 +2,7 @@ import { manualTime, noRender } from './devFlags';
 import * as THREE from 'three';
 import { ChunkManager } from './world/chunkManager';
 import { BLOCK, ROAD, PRISON_BLOCK, groundHeight, decksIn, deckNear, CHUNK_SIZE, SCRAP_LOTS, lotCenter } from './world/city';
-import { DEFAULT_SETTINGS, SETTINGS_KEY, changeSetting, parseSettings, settingRows, type Settings } from './ui/settings';
+import { DEFAULT_SETTINGS, QUALITY, SETTINGS_KEY, changeSetting, parseSettings, pixelRatioFor, settingRows, type Settings } from './ui/settings';
 import { Vehicle, VEHICLE_SPECS, type VehicleSpec, collideVehicles, impactDamage, roadConditions } from './vehicles/vehicle';
 import { createHuman, randomLook } from './npc/human';
 import { TaxiJob } from './gameplay/taxi';
@@ -473,11 +473,21 @@ let crashCd = 0;
 let airHitCd = 0;
 const radio = new Radio();
 const sfx = new Sfx();
-/** Einstellungen aus dem Pausenmenü (Lautstärke, Schatten). */
+/** Sichtweite der Grafikstufe (Faktor auf Nebel, Fernebene, Himmelskuppel) und Reichweite der vollen Baumform. */
+let viewScale = 1;
+/** Einstellungen aus dem Pausenmenü (Lautstärke, Schatten, Grafikstufe). */
 let settings: Settings = (() => { try { return parseSettings(localStorage.getItem(SETTINGS_KEY)); } catch { return { ...DEFAULT_SETTINGS }; } })();
 function applySettings() {
   radio.setVolume(settings.radio); sfx.setVolume(settings.sfx); sfx.setBusVolumes({ motor: settings.motor, siren: settings.sirens, env: settings.ambient });
   sun.castShadow = settings.shadows;
+  // Grafikstufe: Pixeldichte, Schattenkarte, Sichtweite (Nebel wird pro Bild in updateSky mit viewScale gesetzt)
+  const qp = QUALITY[settings.quality];
+  renderer.setPixelRatio(pixelRatioFor(settings.quality, devicePixelRatio));
+  if (sun.shadow.mapSize.x !== qp.shadowMap) { sun.shadow.mapSize.set(qp.shadowMap, qp.shadowMap); sun.shadow.map?.dispose(); sun.shadow.map = null; }
+  viewScale = qp.view;
+  camera.far = 450 * viewScale; camera.updateProjectionMatrix();
+  sky.scale.setScalar(viewScale);
+  city.treeReach = qp.treeReach;
   try { localStorage.setItem(SETTINGS_KEY, JSON.stringify(settings)); } catch { /* Speicher gesperrt */ }
 }
 applySettings();
@@ -2406,8 +2416,8 @@ function applyAtmosphere() {
   (scene.background as THREE.Color).copy(skyUniforms.horizon.value);
   fog.color.copy(skyUniforms.horizon.value);
   roadConditions.grip = 1 - 0.38 * r; // Regen: rutschige Straße
-  fog.near = 130 - 90 * r + biomeNow.near * (1 - r);
-  fog.far = 340 - 170 * r + biomeNow.far * (1 - r);
+  fog.near = (130 - 90 * r + biomeNow.near * (1 - r)) * viewScale;
+  fog.far = (340 - 170 * r + biomeNow.far * (1 - r)) * viewScale;
   sun.color.copy(a.sun);
   sun.intensity = a.sunIntensity * (1 - 0.65 * r);
   hemi.intensity = a.hemiIntensity * (1 - 0.2 * r) + tunnelLight;

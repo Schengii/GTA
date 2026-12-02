@@ -594,6 +594,10 @@ export class ChunkManager {
     this.updateVisible(this.lastX, this.lastZ);
     if (this.mergedDirty) this.rebuildMerged();
   }
+  /** Bis zu dieser Entfernung zeichnen Bäume die volle Form (Grafikstufe, Standard `TREE_LOD_REACH`). Ändern setzt `mergedDirty`. */
+  get treeReach() { return this.treeReachM; }
+  set treeReach(m: number) { if (m !== this.treeReachM) { this.treeReachM = m; this.mergedDirty = true; } }
+  private treeReachM = TREE_LOD_REACH;
   /** Schattenwerfendes Licht (Sonne). Ohne Angabe zeichnet der Schattendurchgang alle sichtbaren Chunks. */
   shadowLight: THREE.DirectionalLight | null = null;
   private shadowArea(): THREE.Frustum | null {
@@ -642,7 +646,7 @@ export class ChunkManager {
         if (m === c.lens || m.count === 0 || (!full && m.userData.detail)) continue;
         let n = m.count;
         if (m.userData.lod !== undefined) { // Baum-Detailstufe je Instanz nach Abstand zum Spieler
-          const a = m.instanceMatrix.array as Float32Array, want = m.userData.lod === 0, r2 = TREE_LOD_REACH * TREE_LOD_REACH, idx: number[] = [];
+          const a = m.instanceMatrix.array as Float32Array, want = m.userData.lod === 0, r2 = this.treeReach * this.treeReach, idx: number[] = [];
           for (let i = 0; i < m.count; i++) if (((a[i * 16 + 12] - this.lastX) ** 2 + (a[i * 16 + 14] - this.lastZ) ** 2 < r2) === want) idx.push(i);
           if (!idx.length) continue;
           picks.set(m, idx); n = idx.length;

@@ -1,7 +1,7 @@
 # HANDOFF
 
 ## Ziel
-Mein GTA: Three.js/TypeScript/Vite-Browserspiel (`npm run dev`, Port 5173). Stand 2026-12-02: 587 Einheitstests, 30 Browser-Szenarien, Build grün. Aktuell: echtere Grafik (PR #5, Branch `feat/grafik`).
+Mein GTA: Three.js/TypeScript/Vite-Browserspiel (`npm run dev`, Port 5173). Stand 2026-12-02: 600 Einheitstests, 31 Browser-Szenarien, Build grün. PR #1 bis #12 sind in `main`.
 
 ## Erledigt
 - Autos mit Seitenlinie, Felgen, Glanzlack (`src/vehicles/carBody.ts`, `buildProfiledCar` in `vehicle.ts`).
@@ -9,7 +9,8 @@ Mein GTA: Three.js/TypeScript/Vite-Browserspiel (`npm run dev`, Port 5173). Stan
 - Straßenmöbel-Formen, Laternen, Ampeln, Bäume (`src/world/propShapes.ts`, `Prop.shape`, `userData.slots` in `chunkManager.ts`).
 - Fassadenstil je Gebäude aus der Instanzmatrix (`patchBuildingMaterial`, `vBC`/`vBS` in `render/materials.ts`).
 - Straßencharakter: Mittelstreifen, Busspur, Pflaster, Spielstraßen, Parkbuchten (`characterStreets` in `world/city.ts`, `ChunkData.pavings`, `patchPavingMaterial`).
-- Wettlauf in `e2e/durchlauf.e2e.ts` behoben (Commit `99eae8b`). PR #1 bis #4 sind in `main`.
+- Baum-Fernstufe, Nutzfahrzeuge im neuen Stil, Kleidungsmuster, Finger, Sterbe-/Festnahme-Szene, Laden-Überfall mit Folgen draußen, Feuerwehr-Start nie in Sackgassen (PR #6 bis #12).
+- Grafikstufe niedrig/mittel/hoch (Branch `feat/grafikstufe`).
 
 ## Entscheidungen
 - Straßenraster bleibt (Verkehr, Fußgänger, Routen, Tests hängen daran); echte Kurven verworfen.
@@ -19,12 +20,12 @@ Mein GTA: Three.js/TypeScript/Vite-Browserspiel (`npm run dev`, Port 5173). Stan
 - Änderungen per Node-Skript im Scratchpad; selbst gestartete Dev-Server wieder beenden.
 
 ## Offene Punkte
-- PR #5: CI-Ergebnis abwarten, Merge durch den Nutzer.
-- Nicht von Hand geprüft: schwache Hardware, echter Controller, Ton. Sterbe-/Festnahme-Szenen per Bildfolge geprüft und korrigiert.
-- Figuren mit Fingern, Kleidungsmustern; Nutzfahrzeuge im neuen Stil.
-- Feuerwehr: 2,8 % Läufe mit Sprung (640 Anfahrten, Ziel 3 % erreicht, `PLAN.md` N8); die übrigen Sprünge sind Wagen, die nach 36 s noch unterwegs sind. Laden-Überfall hat Folgen draußen (Farbbeutel, Absperrung, Radiomeldung).
+- Nicht von Hand geprüft: schwache Hardware (die Grafikstufe ist da, aber nicht auf einem echten schwachen Gerät gemessen), echter Controller, Ton.
+- Feuerwehr: 2,8 % Läufe mit Sprung (PLAN.md N8); Rest sind Wagen, die nach 36 s noch unterwegs sind und dann zweimal springen (umsetzen bei 36 s, harter Sprung bei 38 s).
+- Erhobene Hände der Spielfigur lassen sich im Browsertest nicht direkt setzen (`playerHuman` fehlt in `__game`).
+- Dreiecke: Stadt 404k, Stadtrand 439k (Budget 510k/550k); größte Posten Quader-Instanzen und Autos/Figuren in der Nähe, Schattendurchgang 50 bis 65k.
 
 ## Nächster Schritt
-1. CI von PR #5 prüfen (`gh pr checks 5`), Fehler auf `feat/grafik` beheben.
-2. Dreiecke entlasten, bevor neue Details kommen: Bäume in der Ferne vereinfachen (`src/world/chunkManager.ts`, `src/world/propShapes.ts`).
-3. Nutzfahrzeuge erledigt. Danach: Kleidungsdetails (`src/npc/humanBody.ts`).
+1. Feuerwehr: doppelten Sprung vermeiden (kein Umsetzen kurz vor `FINAL_LIMIT`, `traffic/dispatch.ts`).
+2. Versionierter Spielstand mit Migration (`gameplay/save.ts` kennt nur `v: 1`).
+3. Flaky-Verdacht `src/world/wildlife.test.ts` mit `seedRandom` absichern (PLAN.md Optional).
