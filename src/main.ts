@@ -43,6 +43,8 @@ import { PlayerStats } from './gameplay/health';
 import { Wanted } from './gameplay/wanted';
 import { clearSave, loadSave, writeSave } from './gameplay/save';
 import { Input, type InputTarget } from './ui/input';
+import { createGamepad } from './ui/gamepadDom';
+import { padLocalize } from './ui/gamepad';
 import { installDebugApi } from './debugApi';
 import { pullCameraOut, type ClipBox } from './render/cameraClip';
 import { esc } from './ui/html';
@@ -495,6 +497,8 @@ pedestrians.onAttack.push((dmg) => { if (!driving && !interior) { stats.damage(d
 const speedEl = document.getElementById('speed')!;
 const hintEl = document.getElementById('hint')!;
 
+/** Controller; wird nach den Menüs angelegt. */
+let gamepad: ReturnType<typeof createGamepad> | undefined;
 // Eingabe
 const input = new Input(window as unknown as InputTarget);
 const { keys, pressed } = input;
@@ -508,7 +512,7 @@ applyBindings();
 // Hinweistexte („E: Läden“) zeigen die belegte Taste: jede Zuweisung an #hint läuft durch localizeKeys
 {
   const proto = Object.getOwnPropertyDescriptor(Node.prototype, 'textContent')!;
-  Object.defineProperty(hintEl, 'textContent', { configurable: true, get() { return proto.get!.call(this); }, set(v: string) { proto.set!.call(this, localizeKeys(String(v), bindings)); } });
+  Object.defineProperty(hintEl, 'textContent', { configurable: true, get() { return proto.get!.call(this); }, set(v: string) { proto.set!.call(this, gamepad?.active ? padLocalize(String(v), gamepad.context) : localizeKeys(String(v), bindings)); } });
 }
 input.onKeyDown((e) => {
   if (e.code === 'Space') e.preventDefault();
@@ -517,6 +521,8 @@ input.onKeyDown((e) => {
 // Radio direkt im Tastendruck schalten (Browser erlauben Audio nur nach einer Nutzeraktion)
 input.onKeyDown((e) => { if (e.code === 'KeyQ' && !e.repeat && driving && state === 'playing') { radio.next(); radioEl.textContent = radio.stationName; } });
 let yaw = 0, pitch = 0.35, dragging = false;
+/** Sekunden, in denen die Kamera nach einer Bewegung mit dem rechten Stick nicht von selbst nachdreht. */
+let padLookT = 0;
 const minimap = new Minimap();
 const mapTargets: MapDot[] = [];
 /** Eigene Markierung auf der großen Karte (Klick); erscheint auch auf der Minikarte. */
@@ -857,9 +863,11 @@ function updateOnFoot(dt: number) {
   if (keys.has('KeyS')) dir.z += 1;
   if (keys.has('KeyA')) dir.x -= 1;
   if (keys.has('KeyD')) dir.x += 1;
+  const stickMove = gamepad?.analog, tilt = stickMove ? Math.hypot(stickMove.moveX, stickMove.moveY) : 0;
+  if (tilt > 0) dir.set(stickMove!.moveX, 0, stickMove!.moveY); // Stick: Richtung und Tempo stufenlos
   if (dir.lengthSq() > 0) {
     dir.normalize().applyAxisAngle(up, yaw);
-    const speed = (keys.has('ShiftLeft') && !aiming() && !isCrouched() ? 9 : 4.5) * (swimming ? 0.45 : 1) * (1 - 0.55 * crouchK);
+    const speed = (keys.has('ShiftLeft') && !aiming() && !isCrouched() ? 9 : 4.5) * (swimming ? 0.45 : 1) * (1 - 0.55 * crouchK) * (tilt > 0 ? Math.max(0.35, tilt) : 1);
     player.position.addScaledVector(dir, speed * dt);
     const target = Math.atan2(dir.x, dir.z);
     if (!aiming()) player.rotation.y += angleDelta(player.rotation.y, target) * Math.min(1, dt * 12);
@@ -1015,14 +1023,14 @@ function boardVehicle(near: Vehicle) {
 }
 
 function updateDriving(dt: number, v: Vehicle) {
-  let throttle = (keys.has('KeyW') ? 1 : 0) - (keys.has('KeyS') ? 1 : 0);
+  let throttle = gamepad?.analog.throttle || (keys.has('KeyW') ? 1 : 0) - (keys.has('KeyS') ? 1 : 0);
   { // Spritverbrauch: Tankinhalt sinkt mit Tempo, bei 0 geht der Motor aus
     v.fuel = Math.max(0, v.fuel - (0.006 + Math.abs(v.speed) * 0.0022 * (0.6 + 0.4 * Math.abs(throttle))) * dt);
     if (v.fuel <= 0) { throttle = 0; if (fuelWarn !== 'empty') { fuelWarn = 'empty'; banner('TANK LEER'); } }
     else if (v.fuel < 15 && fuelWarn === null) { fuelWarn = 'low'; banner('TANK FAST LEER · TANKSTELLE ODER K'); }
     else if (v.fuel >= 15) fuelWarn = null;
   }
-  const steer = (keys.has('KeyA') ? 1 : 0) - (keys.has('KeyD') ? 1 : 0);
+  const steer = gamepad?.analog.moveX ? -gamepad.analog.moveX : (keys.has('KeyA') ? 1 : 0) - (keys.has('KeyD') ? 1 : 0);
   v.update(dt, { throttle, steer, handbrake: keys.has('Space') }, city);
   player.position.set(v.x, v.group.position.y, v.z);
 
@@ -1078,13 +1086,13 @@ function updateCameraBase(dt: number) {
   const cam = driving ?? riding;
   if (flying) {
     const a = flying;
-    if (!dragging) { yaw += angleDelta(yaw, a.heading + Math.PI) * Math.min(1, dt * 2.5); pitch += (0.2 - pitch) * Math.min(1, dt * 2); }
+    if (!(dragging || padLookT > 0)) { yaw += angleDelta(yaw, a.heading + Math.PI) * Math.min(1, dt * 2.5); pitch += (0.2 - pitch) * Math.min(1, dt * 2); }
     const dist = a.kind === 'plane' ? 18 : 15;
     camera.position.set(a.x + Math.sin(yaw) * Math.cos(pitch) * dist, a.y + 3.5 + Math.sin(pitch) * dist, a.z + Math.cos(yaw) * Math.cos(pitch) * dist);
     camera.position.y = Math.max(camera.position.y, groundHeight(camera.position.x, camera.position.z, a.y) + 1);
     camera.lookAt(a.x, a.y + 1.5, a.z);
   } else if (cam) {
-    if (!dragging) {
+    if (!(dragging || padLookT > 0)) {
       // Kamera schwenkt hinter das Fahrzeug
       yaw += angleDelta(yaw, cam.heading + Math.PI) * Math.min(1, dt * 3);
       pitch += (0.22 - pitch) * Math.min(1, dt * 3);
@@ -1100,7 +1108,7 @@ function updateCameraBase(dt: number) {
     camera.lookAt(cam.x, ty, cam.z);
   } else {
     const aim = aiming();
-    if (aim && !dragging) pitch += (0.1 - pitch) * Math.min(1, dt * 6); // beim Zielen waagerecht blicken
+    if (aim && !(dragging || padLookT > 0)) pitch += (0.1 - pitch) * Math.min(1, dt * 6); // beim Zielen waagerecht blicken
     const dist = interior ? 6.4 : aim ? 4.6 : 7;
     // Zielen: Kamera über der rechten Schulter, damit das Fadenkreuz in der Bildmitte die Schussrichtung zeigt
     const sx = aim ? Math.cos(yaw) * 0.9 : 0, sz = aim ? -Math.sin(yaw) * 0.9 : 0;
@@ -1470,6 +1478,12 @@ input.onKeyDown((e) => {
 });
 
 // Waffenmenü (Tab), Tasten 1 bis 5 und Mausrad: siehe ui/weaponMenu.ts
+gamepad = createGamepad({
+  context: () => (menus.visible ? 'menu' : state === 'map' ? 'map' : state !== 'playing' ? 'menu' : dialogue ? 'dialogue' : shopMenu ? 'shop' : phone.open ? 'phone' : flying ? 'air' : driving ? 'car' : 'foot'),
+  menuRoot: () => menus.el,
+  paused: () => state === 'paused',
+  onConnect: () => banner('CONTROLLER ERKANNT · MENÜ-TASTE ZEIGT DIE BELEGUNG'),
+});
 createWeaponMenu(loadout, document.getElementById('wmenu')!, () => state === 'playing' && !shopMenu && !dialogue && !interior && !phone.open, () => state === 'playing');
 
 /** Kaufkontext für Läden (ui/shopContext.ts): frisch pro Kauf, damit Level und Preisfaktor aktuell sind. */
@@ -2788,6 +2802,12 @@ else { document.body.classList.add('in-menu'); minimap.visible = false; menus.sh
 
 renderer.setAnimationLoop(() => {
   const nowMs = performance.now(); const dt = (nowMs - lastFrameMs) / 1000; lastFrameMs = nowMs;
+  gamepad?.poll();
+  const look = gamepad?.analog;
+  padLookT = Math.max(0, padLookT - dt);
+  if (look && state === 'playing' && (look.lookX || look.lookY)) { // rechter Stick dreht die Kamera
+    yaw -= look.lookX * 2.8 * Math.min(dt, 0.05); pitch = THREE.MathUtils.clamp(pitch + look.lookY * 1.8 * Math.min(dt, 0.05), -0.2, 1.3); padLookT = 1.2;
+  }
   if (state === 'playing') { const fast = riding && keys.has('KeyY') && (isTrainCar(riding) ? !trains.manual && (trains.nextStop.dist > 150 || trains.atStation !== null) : !((nextBusStop(riding)?.d ?? 999) < 45)) ? FAST_RIDE : 1; // Zeitraffer endet vor der Haltestelle
        if (!manualTime) for (let k = 0; k < fast; k++) update(Math.min(dt, 0.05)); } else frozenFrame(dt); // Y im Bus: Zeitraffer
   if (!noRender) { city.cull(camera); renderer.render(scene, camera); }

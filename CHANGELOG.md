@@ -5,6 +5,7 @@ Format nach [Keep a Changelog](https://keepachangelog.com/de/1.1.0/). Versionen 
 ## [Unreleased]
 
 ### Hinzugefügt
+- Controller-Steuerung (Standard-Layout): Laufen, Lenken, Gas, Bremse und Kamera stufenlos, alle Aktionen auf Knöpfen, Menüs, Läden und Handy bedienbar; Hinweise im Spiel nennen die Knöpfe.
 - Zeugen bei Überfällen auf Transporter und Marktstände: Nahe Passanten heben die Hände, ein entfernter ruft sichtbar mit dem Handy die Polizei (6 s, verhinderbar); Beamte mit Sichtlinie lösen sofort die Fahndung aus.
 - Hinweise im Spiel („E: Läden“) zeigen die belegte Taste (`localizeKeys`); die Hilfe verweist auf die Tastenbelegung.
 - Dev-Schalter `?seed`, `?norender`, `?manual` für reproduzierbare und schnellere Browsertests (`src/devFlags.ts`).
