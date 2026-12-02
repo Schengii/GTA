@@ -12,7 +12,7 @@ Format nach [Keep a Changelog](https://keepachangelog.com/de/1.1.0/). Versionen 
 ### Geändert
 - Beutesäcke werden aus Gebäuden, Masten und Bäumen geschoben und sind immer erreichbar.
 - Einsatzwagen: Routenstart an der Kreuzung vor dem Wagen, Startrichtung zum Einsatzort, mehr Spawn-Versuche; Feuerwehr-Anfahrt im Median 23 statt 36 s, Sprünge in 25 statt 59 % der Läufe.
-- `wildlife.test.ts` mit festem Zufallsstrom; E2E-Szenarien reproduzierbar, CI-E2E 8:14 statt 9 bis 14 Minuten.
+- `wildlife.test.ts` mit festem Zufallsstrom; E2E-Szenarien reproduzierbar, CI-E2E 4:57 statt 9 bis 14 Minuten.
 
 ## [0.2.0] - 2026-12-01
 
