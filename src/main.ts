@@ -2791,6 +2791,8 @@ if (import.meta.env.DEV) installDebugApi({
   rescue,
   medics,
   get player() { return player; },
+  /** Figur des Spielers (Posen wie handsUp); Getter, weil setOutfit sie ersetzt. */
+  get playerHuman() { return playerHuman; },
   vehicles,
   traffic,
   wildlife,
