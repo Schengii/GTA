@@ -20,7 +20,7 @@ Mein GTA: Three.js/TypeScript/Vite-Browserspiel (`npm run dev`, Port 5173). Stan
 
 ## Offene Punkte
 - PR #5: CI-Ergebnis abwarten, Merge durch den Nutzer.
-- Nicht von Hand geprüft: Sterbe-/Festnahme-Cines mit neuen Figuren, schwache Hardware, echter Controller, Ton.
+- Nicht von Hand geprüft: schwache Hardware, echter Controller, Ton. Sterbe-/Festnahme-Szenen per Bildfolge geprüft und korrigiert (Branch `fix/cines`).
 - Figuren ohne Finger. Kleidungsmuster und Nutzfahrzeuge neu.
 - Feuerwehr: 8 % Läufe mit Sprung (Ziel 3 %, `PLAN.md`); Laden-Überfall ohne Folgen draußen.
 

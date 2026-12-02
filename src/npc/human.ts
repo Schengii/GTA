@@ -13,6 +13,8 @@ export interface Human {
   punch(t: number, variant?: 0 | 1 | 2): void;
   /** Hocke: 0 = aufrecht, 1 = tief geduckt (Hüfte runter, Beine angewinkelt, Arme vor dem Körper). */
   crouch(k: number): void;
+  /** Auf beide Knie gehen (0..1): Oberschenkel senkrecht, Schienbeine nach hinten am Boden (Festnahme). */
+  kneel(k: number): void;
   /** Beide Arme nach oben (Hände hoch): 0 = unten, 1 = ganz oben. Wirkt bei animate(). */
   handsUp(k: number): void;
   /** Nachladen: Fortschritt 0..1 (0 = aus). Waffe wird vor die Brust genommen, gekippt, Magazin gewechselt. Wirkt bei animate(). */
@@ -108,6 +110,15 @@ export function createHuman(opts: HumanOpts): Human {
   const hand = new THREE.Group();
   hand.position.set(0, -B.foreArm - 0.04, 0.02);
   elbowR.add(hand);
+  let fallK = 0, kneelK = 0;
+  const smooth = (x: number) => { const t = Math.max(0, Math.min(1, x)); return t * t * (3 - 2 * t); };
+  /** Zusammenbruch: erst knicken die Knie ein (buckle), dann kippt der Körper nach hinten (tip) und liegt flach. */
+  const fallPhases = () => ({ buckle: smooth(fallK / 0.35) * (1 - smooth((fallK - 0.3) / 0.6)), tip: smooth((fallK - 0.25) / 0.75) });
+  const applyFallBody = () => {
+    const { buckle, tip } = fallPhases();
+    inner.rotation.x = -tip * (Math.PI / 2);
+    inner.position.y = (-0.28 * buckle + 0.13 * tip) * s; // Hüfte sinkt, liegend Rücken auf dem Boden
+  };
   let aim = false, crouchK = 0, wasCrouched = false, handsK = 0, waving = false, wavePhase = 0, reloadK = 0, calling = false;
   let phase = Math.random() * Math.PI * 2, idle = Math.random() * 10;
   const legLen = B.thigh + B.shin;
@@ -139,6 +150,13 @@ export function createHuman(opts: HumanOpts): Human {
         inner.position.y = -legLen * s * (1 - Math.cos(th));
         wasCrouched = true;
       } else if (wasCrouched) { inner.position.y = 0; wasCrouched = false; }
+      if (kneelK > 0) { // Knien: Schienbein klappt nach hinten, Hüfte sinkt um die Höhe, die der Fuß sonst gewinnt
+        const a = 1.62 * kneelK;
+        legL.rotation.x = legL.rotation.x * (1 - kneelK) + 0.08 * kneelK; legR.rotation.x = legR.rotation.x * (1 - kneelK) + 0.08 * kneelK;
+        kneeL.rotation.x = kneeL.rotation.x * (1 - kneelK) + a; kneeR.rotation.x = kneeR.rotation.x * (1 - kneelK) + a;
+        inner.position.y = -B.shin * s * (1 - Math.cos(Math.min(a, Math.PI / 2)));
+        wasCrouched = true;
+      }
       armL.rotation.z = 0; armR.rotation.z = 0;
       if (handsK > 0) { // Hände hoch: Arme über den Kopf, leicht nach außen, Ellbogen etwas gebeugt
         armL.rotation.x = armL.rotation.x * (1 - handsK) - 2.7 * handsK; armL.rotation.z = 0.28 * handsK;
@@ -155,12 +173,24 @@ export function createHuman(opts: HumanOpts): Human {
         hand.rotation.x = -0.9 * e;
       }
       if (aim && handsK < 0.5 && !waving && reloadK <= 0) { armR.rotation.x = -1.45; elbowR.rotation.x = 0; }
+      if (fallK > 0) { // Zusammenbruch: Knie geben nach, dann flach liegen mit ausgestreckten Armen und leicht gespreizten Beinen
+        const { buckle, tip } = fallPhases();
+        legL.rotation.x = -0.6 * buckle + 0.06 * tip; legR.rotation.x = -0.5 * buckle + 0.02 * tip;
+        kneeL.rotation.x = 1.2 * buckle + 0.08 * tip; kneeR.rotation.x = 1.0 * buckle + 0.12 * tip;
+        legL.rotation.z = -0.14 * tip; legR.rotation.z = 0.1 * tip;
+        armL.rotation.x = -0.4 * buckle - 0.35 * tip; armR.rotation.x = -0.4 * buckle - 0.15 * tip;
+        armL.rotation.z = 0.25 * buckle + 0.95 * tip; armR.rotation.z = -0.25 * buckle - 0.75 * tip;
+        elbowL.rotation.x = -0.5 * buckle - 0.25 * tip; elbowR.rotation.x = -0.4 * buckle - 0.45 * tip;
+        headJ.rotation.x = 0.2 * buckle - 0.15 * tip; headJ.rotation.y = 0.45 * tip;
+        applyFallBody();
+      } else { legL.rotation.z = 0; legR.rotation.z = 0; }
     },
     handsUp(k: number) { handsK = Math.max(0, Math.min(1, k)); },
     wave(on: boolean) { waving = on; },
     phone(on: boolean) { calling = on; },
     reload(progress: number) { reloadK = Math.max(0, Math.min(1, progress)); },
     crouch(k: number) { crouchK = Math.max(0, Math.min(1, k)); },
+    kneel(k: number) { kneelK = Math.max(0, Math.min(1, k)); },
     setAim(on: boolean) { aim = on; },
     setFar() { return; }, // ein einziges verformbares Mesh: auch in der Nähe nur ein Zeichenaufruf
     hold(obj: THREE.Object3D | null) {
@@ -175,8 +205,9 @@ export function createHuman(opts: HumanOpts): Human {
       else { legR.rotation.x = -k * 1.35; kneeR.rotation.x = (1 - k) * 1.2; }
     },
     fall(t: number) {
-      inner.rotation.x = -t * (Math.PI / 2);
-      inner.position.y = t * 0.2;
+      fallK = Math.max(0, Math.min(1, t));
+      applyFallBody(); // Körper sofort; die Gliederhaltung setzt animate()
+      if (fallK === 0) { inner.rotation.x = 0; inner.position.y = 0; }
     },
   };
 }
