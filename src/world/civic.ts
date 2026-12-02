@@ -377,28 +377,41 @@ export function addOverpass(data: ChunkData, cx: number, cz: number, axis: 'z' |
   const CORE = 0x8d8c86, EDGE = 0xb3afa6, PLINTH = 0x6f6d68, RAIL = 0x5d6b78;
   const at = (s: number, lat: number) => (axis === 'z' ? { x: cx + lat, z: cz + s } : { x: cx + s, z: cz + lat });
   let sinceMark = 0, sinceCol = 0, sinceJoint = 0, sinceLamp = 6, lampSide = 1;
+  // Teile, die der Steigung folgen (Abdeckung, Bordstein, Geländer), auf den Rampen zu Stücken von 1,4 m gebündelt (weniger Dreiecke)
+  const slopeParts = (s: number, h: number, L: number, ramp: boolean) => {
+    for (const sd of [-1, 1]) {
+      if (ramp && h > 0.3) place(s, sd * (OP.half - 0.1), h - 0.25, L, 0.24, 0.25, EDGE); // Abdeckung der Stützwand
+      place(s, sd * (OP.half - 2.65), h, L, 0.14, 0.15, 0xd0ccc2); // Bordstein
+      place(s, sd * (OP.half - 0.15), h + 1.02, L, 0.07, 0.06, RAIL); // Handlauf
+      place(s, sd * (OP.half - 0.15), h + 0.76, L, 0.04, 0.04, RAIL); // Knieleiste
+    }
+  };
+  let acc0 = 0, accLen = 0;
+  const flush = () => { if (accLen > 0) { const m = acc0 + accLen / 2; slopeParts(m, profileAt(m), accLen + 0.02, true); accLen = 0; } };
+  for (const side of [-1, 1]) { // Sockel der Stützwände: ein Stück je Rampenseite (Boden ist eben)
+    const a = side * OP.flat, b = side * (OP_REACH - 6), m = (a + b) / 2;
+    for (const sd of [-1, 1]) place(m, sd * (OP.half - 0.05), 0, Math.abs(b - a), 0.12, 0.5, PLINTH);
+  }
   for (const sg of segs) {
     const s = sg.s0 + sg.len / 2, h = profileAt(s), L = sg.len + 0.02;
     if (h < 0) continue;
     const flat = Math.abs(s) <= OP.flat;
     if (flat) {
+      flush();
       place(s, 0, h - 0.8, L, OP.half * 2 - 0.4, 0.8, CORE); // Brückenplatte
       for (const lat of [-4, 0, 4]) place(s, lat, h - 1.35, L, 0.8, 0.56, 0x85847e); // Längsträger
       for (const sd of [-1, 1]) place(s, sd * (OP.half - 0.2), h - 1.05, L, 0.4, 1.1, EDGE); // Randbalken
+      slopeParts(s, h, L, false);
     } else {
       place(s, 0, 0, L, OP.half * 2 - 0.2, Math.max(0.05, h), CORE); // massive Rampe
-      for (const sd of [-1, 1]) {
-        place(s, sd * (OP.half - 0.05), 0, L, 0.12, Math.min(0.5, Math.max(0.05, h)), PLINTH); // Sockel
-        if (h > 0.3) place(s, sd * (OP.half - 0.1), h - 0.25, L, 0.24, 0.25, EDGE); // Abdeckung
-      }
+      if (accLen === 0) acc0 = sg.s0;
+      accLen += sg.len;
+      if (accLen >= 1.4) flush();
     }
     place(s, 0, h, L, 8.6, 0.05, 0x3a3c41); // Fahrbahn
     for (const sd of [-1, 1]) {
       place(s, sd * (OP.half - 1.55), h, L, 2.1, 0.12, 0xb9b6ac); // Gehweg
-      place(s, sd * (OP.half - 2.65), h, L, 0.14, 0.15, 0xd0ccc2); // Bordstein
       place(s, sd * (OP.half - 0.15), h, L, 0.3, 0.5, 0x9c9a94); // Betonbrüstung
-      place(s, sd * (OP.half - 0.15), h + 1.02, L, 0.07, 0.06, RAIL); // Handlauf
-      place(s, sd * (OP.half - 0.15), h + 0.76, L, 0.04, 0.04, RAIL); // Knieleiste
     }
     sinceMark += sg.len; sinceCol += sg.len; sinceJoint += sg.len; sinceLamp += sg.len;
     if (sinceMark >= 6) { sinceMark = 0; place(s, 0, h + 0.05, 1.4, 0.18, 0.02, 0xf2f2ee); } // Mittellinie
@@ -421,6 +434,7 @@ export function addOverpass(data: ChunkData, cx: number, cz: number, axis: 'z' |
       }
     }
   }
+  flush();
   for (const s of [-8.2, 8.2]) { // Pfeiler: Querträger unter der Platte auf zwei runden Stützen mit Kopf
     place(s, 0, OP.h - 1.75, 1.4, OP.half * 2 - 0.6, 0.45, EDGE);
     for (const sd of [-1, 1]) {

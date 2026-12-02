@@ -36,10 +36,10 @@ export function vcyl(rt: number, rb: number, h: number, x: number, y: number, z:
 }
 
 const UP = new THREE.Vector3(0, 1, 0);
-/** Runder Stab von a nach b (Rohr, Ausleger, Strebe, Drahtstück). */
+/** Runder Stab von a nach b (Rohr, Ausleger, Strebe, Drahtstück). Dünne Stäbe (bis 4 Seiten) ohne Deckel: spart Dreiecke. */
 export function rod(ax: number, ay: number, az: number, bx: number, by: number, bz: number, r: number, color: number, seg = 6): Geo {
   const d = new THREE.Vector3(bx - ax, by - ay, bz - az), len = d.length();
-  const g = new THREE.CylinderGeometry(r, r, Math.max(len, 1e-3), seg, 1);
+  const g = new THREE.CylinderGeometry(r, r, Math.max(len, 1e-3), seg, 1, seg <= 4);
   if (len > 1e-6) g.applyQuaternion(new THREE.Quaternion().setFromUnitVectors(UP, d.normalize()));
   g.translate((ax + bx) / 2, (ay + by) / 2, (az + bz) / 2);
   return paint(g, color);

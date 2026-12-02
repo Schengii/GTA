@@ -102,7 +102,7 @@ export function carveRail(data: ChunkData, cx: number, cz: number) {
       P(bx + BLOCK / 2, H, zc, BLOCK - 2, 0.12, 5.6, 0x55504a);
       P(bx + BLOCK / 2, H + 0.12, zc, BLOCK - 2, 0.08, 3.7, 0x6a655d);
       for (const s of [-1, 1]) P(bx + BLOCK / 2, H + 0.12, zc + s * 2.3, BLOCK - 2, 0.03, 0.9, 0x5f5a53);
-      for (let t = bx + 1.0; t < bx + BLOCK - 0.6; t += 0.9) P(t, H + 0.17, zc, 0.26, 0.1, 2.6, 0x8e8b85);
+      for (let t = bx + 1.0; t < bx + BLOCK - 0.6; t += 1.2) P(t, H + 0.17, zc, 0.28, 0.1, 2.6, 0x8e8b85);
       for (const s of [-0.72, 0.72]) {
         P(bx + BLOCK / 2, H + 0.27, zc + s, BLOCK - 1, 0.02, 0.15, 0x55595e);
         P(bx + BLOCK / 2, H + 0.29, zc + s, BLOCK - 1, 0.04, 0.05, 0x6e7378);

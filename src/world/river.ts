@@ -94,10 +94,10 @@ export function carveRiver(data: ChunkData, cx: number, cz: number) {
         if (rail && ((sz === z1 + 0.35 && z1 < RAIL_Z) || (sz === z0 - 0.35 && z0 > RAIL_Z))) { // Dammseite: nur niedrige Mauer
           P(wm, H, sz, ws + 1.4, 0.6, 0.7, 0x77746e);
         } else {
-          // Steinerne Balustrade: Sockel, runde Docken, Abdeckung; Pfeilervorlagen an den Enden und in der Mitte
+          // Steinerne Balustrade: Sockel, Docken, Abdeckung; Pfeilervorlagen an den Enden und in der Mitte
           const half = (ws + 1.4) / 2;
           P(wm, H, sz, ws + 1.4, 0.3, 0.7, 0x8c8a84);
-          for (let x = wm - half + 0.6; x <= wm + half - 0.6; x += 0.5) if (Math.abs(x - wm) > 0.6 && half - Math.abs(x - wm) > 0.7) data.props.push({ x, y: H + 0.3, z: sz, w: 0.2, h: 0.58, d: 0.2, color: 0xa9a69e, shape: 'cyl' } as Prop);
+          for (let x = wm - half + 0.6; x <= wm + half - 0.6; x += 0.7) if (Math.abs(x - wm) > 0.6 && half - Math.abs(x - wm) > 0.7) P(x, H + 0.3, sz, 0.18, 0.58, 0.18, 0xa9a69e); // Docken (Kästen: wenige Dreiecke)
           P(wm, H + 0.88, sz, ws + 1.6, 0.16, 0.85, 0xb7b3aa);
           for (const px of [wm - half + 0.3, wm, wm + half - 0.3]) { P(px, H, sz, 0.9, 1.2, 1.0, 0x9a978f); P(px, H + 1.2, sz, 1.05, 0.12, 1.15, 0xb7b3aa); }
           for (const px of [wm - half + 0.3, wm + half - 0.3]) { // Kandelaber an den Brückenenden

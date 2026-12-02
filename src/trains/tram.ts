@@ -224,7 +224,6 @@ export function buildTrack(): THREE.Mesh {
   }
   const mesh = new THREE.Mesh(mergeGeometries(parts), new THREE.MeshLambertMaterial({ vertexColors: true }));
   mesh.receiveShadow = true; mesh.name = 'tram-track';
-  mesh.frustumCulled = false;
   return mesh;
 }
 
@@ -265,14 +264,14 @@ export function buildCatenary(): THREE.Mesh {
       if (local < 12 || local > 50) continue; // nicht in der Kreuzung
       mast(g.s0 + t); ts.push(t);
     }
-    // Tragseil zwischen benachbarten Masten: durchhängend, mit Hängern alle 4 m
+    // Tragseil zwischen benachbarten Masten: durchhängend, mit Hängern alle 6 m
     for (let k = 0; k + 1 < ts.length; k++) {
       const a = ts[k], b = ts[k + 1];
       if (b - a > 90) continue;
       const sag = (t: number) => top - 0.55 * (1 - Math.pow((2 * (t - a)) / (b - a) - 1, 2));
       let prev = P(g.s0 + a), py = top;
       for (let q = 1; q <= 6; q++) { const t = a + ((b - a) * q) / 6, p = P(g.s0 + t), y = sag(t); parts.push(rod(prev.x, py, prev.z, p.x, y, p.z, 0.015, WIRE, 3)); prev = p; py = y; }
-      for (let t = a + 4; t < b - 2; t += 4) { const p = P(g.s0 + t); parts.push(rod(p.x, sag(t), p.z, p.x, WIRE_Y + 0.07, p.z, 0.008, WIRE, 3)); }
+      for (let t = a + 6; t < b - 3; t += 6) { const p = P(g.s0 + t); parts.push(rod(p.x, sag(t), p.z, p.x, WIRE_Y + 0.07, p.z, 0.008, WIRE, 3)); }
     }
   }
   for (const g of TRAM_SEGS) { // Bögen: Eckmast an der Außenecke der Kreuzung, Querspanndrähte zum Fahrdraht
@@ -299,7 +298,7 @@ export function buildCatenary(): THREE.Mesh {
     lbox(0.9, 0.3, 0.08, -2.6 + 1.0, 0.85, H + 2.15, 0x101418); lbox(0.75, 0.1, 0.09, -2.6 + 1.0, 0.85, H + 2.17, 0xffa21a); // Fahrgastanzeige
   }
   const mesh = new THREE.Mesh(mergeGeometries(parts), new THREE.MeshLambertMaterial({ vertexColors: true }));
-  mesh.name = 'tram-catenary'; mesh.castShadow = true; mesh.frustumCulled = false;
+  mesh.name = 'tram-catenary'; mesh.castShadow = true;
   return mesh;
 }
 
