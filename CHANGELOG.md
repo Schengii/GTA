@@ -10,6 +10,7 @@ Format nach [Keep a Changelog](https://keepachangelog.com/de/1.1.0/). Versionen 
 - Offene Stunt-Rampen auch auf der Minikarte.
 - Sammelobjekte: 50 versteckte Päckchen (`world/collectibles.ts`, 32 am Gehwegrand der Stadt, 18 im Umland, darunter Steg-Ende und Tunnel). Fund zu Fuß oder im Fahrzeug: $100 und XP, jede Zehnerstufe Bonus ($1000 × Stufe). Statistik „Päckchen gefunden x/50“, Browsertest `e2e/sammeln.e2e.ts`.
 - Straßenbahn mitfahren: B an einer Haltestelle (bis 7 m vom Schild) oder direkt am Wagen, solange die Bahn hält ($2). Anzeige der nächsten Haltestelle mit Straßenname, Ansage am Halt, Aussteigen mit B auf den Gehweg an der Türseite, Y für Zeitraffer bis 60 m vor dem Halt; Kamera hinter dem letzten Wagenteil.
+- Straßenbahn auf Mini- und großer Karte: gelber Ring, Haltestellen und die fahrenden Bahnen; Legendeneintrag „Straßenbahn“ zum Ein- und Ausblenden.
 - Einsatzfahrten im Dienstwagen (`gameplay/duty.ts`, rein, getestet): Im Rettungswagen, Löschfahrzeug oder Streifenwagen startet J eine Schicht. Rettungsdienst: Verletzten abholen (anhalten, 3 s Einsteigen), ins Krankenhaus; Feuerwehr: neben dem brennenden Wrack halten, bis gelöscht; Streife: Fluchtwagen rammen oder neben dem stehenden Wagen festnehmen. Jeder Erfolg hebt die Stufe (+20 % Lohn bis Stufe 10), Fehlschlag oder Zeitablauf setzt sie zurück. Statistik „Einsätze im Dienstwagen“, Browsertest `e2e/einsatzdienst.e2e.ts`.
 
 ### Geändert

@@ -17,6 +17,11 @@ export const TRAM_TOTAL = SECTIONS.reduce((a, b) => a + b, 0) + JOINT * (SECTION
 const WIRE_Y = 5.6;
 /** Abstand des Haltestellenschilds von der Gleismitte (rechter Gehweg, Türseite). */
 export const TRAM_STOP_SIDE = 7.6;
+/** Lage der Haltestellenschilder (Index wie `TRAM_STOPS`), Blickrichtung der Fahrtrichtung. */
+export const TRAM_STOP_SPOTS: readonly { x: number; z: number; heading: number }[] = TRAM_STOPS.map((st) => {
+  const p = tramPoint(st.s);
+  return { x: p.x - Math.cos(p.heading) * TRAM_STOP_SIDE, z: p.z + Math.sin(p.heading) * TRAM_STOP_SIDE, heading: p.heading };
+});
 
 export interface TramCar {
   x: number; z: number; heading: number; speed: number; wrecked: false;
@@ -316,10 +321,7 @@ export class TramSystem {
     return null;
   }
   /** Haltestelle (Schild am rechten Gehweg, 7,6 m neben dem Gleis) der gerade haltenden Bahn. */
-  stopSpot(t: Tram) {
-    const p = tramPoint(TRAM_STOPS[t.nextStop].s);
-    return { x: p.x - Math.cos(p.heading) * TRAM_STOP_SIDE, z: p.z + Math.sin(p.heading) * TRAM_STOP_SIDE, heading: p.heading };
-  }
+  stopSpot(t: Tram) { return TRAM_STOP_SPOTS[t.nextStop]; }
   /** Einsteigen: haltende Bahn, Spieler an deren Haltestelle (bis 7 m vom Schild) oder direkt an einem Wagenteil. */
   boardable(x: number, z: number): TramCar | null {
     for (const t of this.trams) {

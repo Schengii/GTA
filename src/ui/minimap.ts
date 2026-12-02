@@ -8,6 +8,24 @@ import { streetName } from '../world/names';
 import { HW_Z, ROAD_OFFSET, SEA_LEVEL, WILD_ROAD_SPACING, highwayDist, isCityChunk, mapColorAt, roadDistance, terrainHeight } from '../world/terrain';
 import { CHUNK_SIZE } from '../world/dims';
 import { segment, ROAD_WIDTH, type SegType } from '../world/network';
+import { TRAM_LENGTH, tramPoint } from '../world/tramRoute';
+
+/** Farbe der Straßenbahn (Linie, Haltestellen, Bahnen) auf beiden Karten. */
+export const TRAM_COLOR = '#f2c200';
+/** Streckenpunkte der Straßenbahn alle 6 m (einmal berechnet). */
+let tramPath: { x: number; z: number }[] | null = null;
+/** Straßenbahn-Ring als gelbe Linie mit dunklem Rand (in die schon transformierte Zeichenfläche). */
+function drawTram(ctx: CanvasRenderingContext2D, k: number, px = 2) {
+  if (!tramPath) { tramPath = []; for (let s = 0; s < TRAM_LENGTH; s += 6) tramPath.push(tramPoint(s)); }
+  ctx.save();
+  ctx.lineJoin = 'round';
+  for (const [w, col] of [[px + 2, '#15171a'], [px, TRAM_COLOR]] as const) {
+    ctx.strokeStyle = col; ctx.lineWidth = w / k; ctx.beginPath();
+    tramPath.forEach((p, i) => (i ? ctx.lineTo(p.x, p.z) : ctx.moveTo(p.x, p.z)));
+    ctx.closePath(); ctx.stroke();
+  }
+  ctx.restore();
+}
 
 /** Stadtfluss als blaue Flächen (in die schon transformierte Zeichenfläche). */
 function drawRiver(ctx: CanvasRenderingContext2D) {
@@ -175,6 +193,7 @@ export class Minimap {
     drawRoads(ctx, roadSegments(f.px - ext, f.px + ext, f.pz - ext, f.pz + ext), 0, true);
     drawRiver(ctx);
     drawRail(ctx, k, 2.5);
+    drawTram(ctx, k, 1.8);
 
     if (f.zone) { // Suchzone: blinkender Kreis um die letzte bekannte Position
       const pulse = 0.5 + 0.5 * Math.sin(performance.now() / 260);
@@ -351,6 +370,7 @@ export class BigMap {
     drawRoads(ctx, roadSegments(f.px - range - ROAD, f.px + range + ROAD, f.pz - range - ROAD, f.pz + range + ROAD), 2.5 / k, ROAD * k > 6);
     drawRiver(ctx);
     if (!this.hidden.has('rail')) drawRail(ctx, k, 4);
+    if (!this.hidden.has('tram')) drawTram(ctx, k, 3);
     ctx.restore();
     // Straßennamen entlang der Straßen (Hauptstraßen immer, Nebenstraßen ab näherem Zoom), mit Abstand wiederholt
     if (ROAD * k > 5) {
