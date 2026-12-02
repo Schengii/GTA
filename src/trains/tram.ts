@@ -15,6 +15,8 @@ export const TRAM_VMAX = 12, TRAM_VCURVE = 4.5, TRAM_ACCEL = 1.2, TRAM_BRAKE = 1
 const SECTIONS = [9.5, 6.5, 9.5], JOINT = 0.7, W = TRAM_HALF_W * 2;
 export const TRAM_TOTAL = SECTIONS.reduce((a, b) => a + b, 0) + JOINT * (SECTIONS.length - 1);
 const WIRE_Y = 5.6;
+/** Abstand des Haltestellenschilds von der Gleismitte (rechter Gehweg, Türseite). */
+export const TRAM_STOP_SIDE = 7.6;
 
 export interface TramCar {
   x: number; z: number; heading: number; speed: number; wrecked: false;
@@ -179,7 +181,7 @@ export function buildCatenary(): THREE.Mesh {
   }
   for (const st of TRAM_STOPS) { // Haltestelle: Mast mit grün-gelbem H-Schild am rechten Gehweg
     const p = tramPoint(st.s), side = -1, ox = Math.cos(p.heading) * side, oz = -Math.sin(p.heading) * side;
-    const x = p.x + ox * 7.6, z = p.z + oz * 7.6;
+    const x = p.x + ox * TRAM_STOP_SIDE, z = p.z + oz * TRAM_STOP_SIDE;
     parts.push(colorBox(0.08, 2.6, 0.08, x, 1.3, z, 0x6a6f75));
     const sign = colorBox(0.5, 0.5, 0.04, 0, 0, 0, 0xf2c200); sign.rotateY(p.heading); sign.translate(x, 2.55, z); parts.push(sign);
     const h = colorBox(0.3, 0.32, 0.05, 0, 0, 0, 0x1f7a3a); h.rotateY(p.heading); h.translate(x, 2.55, z); parts.push(h);
@@ -311,6 +313,21 @@ export class TramSystem {
   /** Wagenteil einer haltenden Bahn in Reichweite (zum Einsteigen). */
   carNear(x: number, z: number, r: number): TramCar | null {
     for (const c of this.cars) if (c.tram.dwell > 1 && Math.hypot(c.x - x, c.z - z) < c.spec.length / 2 + r) return c;
+    return null;
+  }
+  /** Haltestelle (Schild am rechten Gehweg, 7,6 m neben dem Gleis) der gerade haltenden Bahn. */
+  stopSpot(t: Tram) {
+    const p = tramPoint(TRAM_STOPS[t.nextStop].s);
+    return { x: p.x - Math.cos(p.heading) * TRAM_STOP_SIDE, z: p.z + Math.sin(p.heading) * TRAM_STOP_SIDE, heading: p.heading };
+  }
+  /** Einsteigen: haltende Bahn, Spieler an deren Haltestelle (bis 7 m vom Schild) oder direkt an einem Wagenteil. */
+  boardable(x: number, z: number): TramCar | null {
+    for (const t of this.trams) {
+      if (t.dwell <= 1) continue;
+      const sp = this.stopSpot(t);
+      if (Math.hypot(sp.x - x, sp.z - z) < 7) return t.cars[1] ?? t.cars[0];
+      for (const c of t.cars) if (Math.hypot(c.x - x, c.z - z) < c.spec.length / 2 + 2.5) return c;
+    }
     return null;
   }
   /** Punkte entlang der Wagen (für die KI-Autos: davor bremsen). */
