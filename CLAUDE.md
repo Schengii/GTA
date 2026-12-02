@@ -51,6 +51,7 @@ Alles läuft in `src/main.ts`: Es baut Renderer, Szene und Eingabe auf, hält de
 - Synthetische Tastenevents (`KeyboardEvent`) steuern das Spiel, schalten aber kein Audio frei. Dafür ist ein echter Tastendruck nötig.
 - Der Spielstand liegt in localStorage (`gta-save-v1`) und wird per `beforeunload` überschrieben. Zum Zurücksetzen in Tests Umschalt+N (synthetisches Event mit `shiftKey: true`) statt `localStorage.clear()`.
 - F3 blendet FPS, Drawcalls und Dreiecke ein.
+- Bildschirmfotos: mit `?manual` setzt `__game.look(cx, cy, cz, tx, ty, tz)` die Kamera frei (nach dem letzten `step` aufrufen, `step` setzt sie zurück), `setTime(0.5)` = Mittag.
 
 ## Stand
 Umsetzungsplan und Prüfergebnisse: `PLAN.md` (abgehakt, mit „Neu gefunden“), Spieltest: `docs/SPIELTEST.md`, Änderungen: `CHANGELOG.md`.

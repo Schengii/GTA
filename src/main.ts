@@ -2999,6 +2999,8 @@ if (import.meta.env.DEV) installDebugApi({
   trains,
   trainPassengers,
   tp: (x: number, z: number, heading = 0, y?: number, pit?: number) => { cancelCine(); if (pit !== undefined) pitch = pit; if (interior) leaveShop(); driving = null; riding = null; player.visible = true; player.rotation.y = heading; yaw = heading + Math.PI; player.position.set(x, y ?? groundHeight(x, z) + 0.1, z); vy = 0; city.update(x, z, 20); },
+  /** Bildschirmfotos mit `?manual`: Spieler beiseite, Kamera frei setzen (die Spielschleife bewegt sie dann nicht), Stadt um den Blickpunkt laden. */
+  look: (cx: number, cy: number, cz: number, tx: number, ty: number, tz: number) => { player.position.set(cx + 40, groundHeight(cx + 40, cz + 40) + 0.1, cz + 40); player.visible = false; city.update(tx, tz, 20); camera.position.set(cx, cy, cz); camera.lookAt(tx, ty, tz); camera.updateMatrixWorld(); bannerEl.style.display = 'none'; },
   stats,
   wanted,
   police,

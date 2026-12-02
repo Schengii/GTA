@@ -38,7 +38,9 @@ const WHITE = 0xe6e8ec, BLUE = 0x2a5fa8, RED = 0xc1272d, ROOF = 0x9aa0a6, UNDER 
 /** Höhenbänder des Wagenkastens (Unterkante, Oberkante, halbe Breite). */
 const BAND = { under: [0.5, 0.95, 1.38], low: [0.95, 1.3, 1.5], stripe: [1.3, 1.62, 1.505], mid: [1.62, 2.0, 1.5], glass: [2.0, 2.95, 1.48], up: [2.95, 3.35, 1.46], roof: [3.35, 3.78, 1.46] } as const;
 /** Länge der Kopfform am Führerstand (in der Wagenlänge enthalten); Lage der Doppeltüren; Fahrdrahthöhe über dem Wagenboden. */
-const NOSE = 2.4, DOOR_Z = 3.9, WIRE_LOCAL = 5.5;
+/** Schienenoberkante über dem Gleisbett (siehe carveRail): der Zug steht darauf. */
+const RAIL_TOP = 0.36;
+const NOSE = 2.4, DOOR_Z = 3.9, WIRE_LOCAL = 5.5 - RAIL_TOP;
 const rect = (hw: number, y0: number, y1: number): [number, number][] => [[-hw, y0], [hw, y0], [hw, y1], [-hw, y1]];
 
 /** Kopf für die Spitze in +z ab z = 0 (danach gedreht und an das Wagenende geschoben): rote Front, schräge Scheibe. */
@@ -199,7 +201,7 @@ export class TrainSystem {
     this.x = stationX(STATIONS[1]);
     LENGTHS.forEach((len, index) => {
       const g = buildCar(len, index === 0 ? -1 : index === LENGTHS.length - 1 ? 1 : 0);
-      g.position.y = RAIL_H;
+      g.position.y = RAIL_H + RAIL_TOP; // Räder auf den Schienenköpfen
       g.rotation.y = Math.PI / 2;
       this.group.add(g);
       this.cars.push({ x: 0, z: RAIL_Z, heading: Math.PI / 2, speed: 0, wrecked: false, group: g, spec: { name: 'Zug', length: len, width: WIDTH, kind: 'train' }, index, pax: g.userData.pax as THREE.Object3D[] });
