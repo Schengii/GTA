@@ -3,7 +3,7 @@ import { BLOCK, CELL, CHUNK_SIZE, SIDEWALK_H, generateChunk, type Box, type Chun
 import { PROP_SHAPES, propGlassMat, lampPostGeo, lampGlowGeo, signalMastGeo, leafCrownGeo, pineCrownGeo, trunkGeo } from './propShapes';
 import type { StationKind } from './civic';
 import { rayAabb, rayCylinder, type Ray } from '../combat/hitbox';
-import { patchAsphaltMaterial, patchBuildingMaterial, patchGrassMaterial, patchSidewalkMaterial, patchTerrainMaterial } from '../render/materials';
+import { patchAsphaltMaterial, patchPavingMaterial, patchBuildingMaterial, patchGrassMaterial, patchSidewalkMaterial, patchTerrainMaterial } from '../render/materials';
 import { BRIDGE_HALF, TUNNEL_HALF, TUNNEL_X, TUNNEL_Z, bridgeNear, isCityChunk, terrainColor, terrainHeightExact, TERRAIN_N } from './terrain';
 import type { Axis, Light } from '../traffic/signals';
 import { buildLabelMeshes } from '../render/labels';
@@ -23,6 +23,11 @@ const buildingMat = patchBuildingMaterial(new THREE.MeshLambertMaterial());
 const sidewalkMat = patchSidewalkMaterial(new THREE.MeshLambertMaterial({ color: 0xa4a49f }));
 const asphaltMat = patchAsphaltMaterial(new THREE.MeshLambertMaterial({ color: 0x3a3d42 }));
 const terrainMat = patchTerrainMaterial(new THREE.MeshLambertMaterial({ vertexColors: true }));
+const pavingMats = [
+  patchPavingMaterial(new THREE.MeshLambertMaterial({ color: 0x77736c }), 0),
+  patchPavingMaterial(new THREE.MeshLambertMaterial({ color: 0x80473b }), 1),
+  patchPavingMaterial(new THREE.MeshLambertMaterial({ color: 0x9a9890 }), 2),
+];
 const parkMat = patchGrassMaterial(new THREE.MeshLambertMaterial({ color: 0x5b8f4e }));
 const roofMat = new THREE.MeshLambertMaterial({ color: 0x6f747a });
 const dashMat = new THREE.MeshBasicMaterial({ color: 0xe8e2b0 });
@@ -293,6 +298,15 @@ function buildChunk(data: ChunkData): LoadedChunk {
   }
   sm.count = si; pm.count = pi;
   add(sm); add(pm);
+
+  // Straßenbeläge (Kopfsteinpflaster, Klinker, Beton) je Art ein Mesh
+  for (const kind of [0, 1, 2] as const) {
+    const list = (data.pavings ?? []).filter((p) => p.kind === kind);
+    if (!list.length) continue;
+    const pv = instanced(unitBox, pavingMats[kind], list.length);
+    list.forEach((p, i) => { mtx.compose(new THREE.Vector3(p.x, 0.002, p.z), q, new THREE.Vector3(p.w, 0.012, p.d)); pv.setMatrixAt(i, mtx); });
+    add(pv);
+  }
 
   // Mittellinien
   const dm = instanced(unitBox, dashMat, data.dashes.length);

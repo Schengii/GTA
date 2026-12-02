@@ -170,6 +170,40 @@ export function patchBuildingMaterial(mat: THREE.MeshLambertMaterial) {
   `);
 }
 
+/**
+ * Straßenbeläge (nur Oberseite gemustert): 0 Kopfsteinpflaster (versetzte Steine, Fugen, Steine einzeln getönt),
+ * 1 rote Klinker im Läuferverband, 2 Betonplatten mit Fugen und Flecken. Nachts Laternenlicht, bei Regen nass.
+ */
+export function patchPavingMaterial(mat: THREE.MeshLambertMaterial, kind: 0 | 1 | 2) {
+  const size = kind === 0 ? 'vec2(0.24, 0.19)' : kind === 1 ? 'vec2(0.24, 0.115)' : 'vec2(3.0, 3.0)';
+  const gap = kind === 0 ? '0.13' : kind === 1 ? '0.08' : '0.012';
+  const tone = kind === 0 ? '0.32' : kind === 1 ? '0.22' : '0.1';
+  return patch(mat, 'gta-paving-' + kind, /* glsl */ `
+    {
+      if (vWN.y > 0.5) {
+        vec2 sz = ${size};
+        vec2 p = vWPos.xz;
+        // Verlegerichtung quer zur Fahrbahn: lange Seite entlang der kürzeren Ausdehnung des Belags
+        if (vBS.x > vBS.z) p = p.yx;
+        vec2 g = p / sz;
+        g.x += step(1.0, mod(floor(g.y), 2.0)) * 0.5; // versetzte Reihen
+        vec2 f = fract(g), id = floor(g);
+        float d = length(cameraPosition.xz - vWPos.xz), k = 1.0 - smoothstep(25.0, 80.0, d);
+        float edge = min(min(f.x, 1.0 - f.x) * sz.x, min(f.y, 1.0 - f.y) * sz.y) / max(sz.x, sz.y);
+        float joint = 1.0 - smoothstep(0.0, ${gap} * 0.5, edge);
+        float h = hash21(id);
+        diffuseColor.rgb *= 1.0 + (h - 0.5) * ${tone} * (0.4 + 0.6 * k);
+        ${kind === 0 ? 'diffuseColor.rgb *= 1.0 - 0.12 * smoothstep(0.2, 0.0, edge) * k; // gewölbte Steine' : ''}
+        ${kind === 2 ? 'diffuseColor.rgb *= 1.0 - 0.12 * smoothstep(0.55, 0.75, hash21(floor(vWPos.xz * 0.7))); // Flecken' : ''}
+        diffuseColor.rgb = mix(diffuseColor.rgb, diffuseColor.rgb * 0.45, joint * (0.35 + 0.65 * k));
+        diffuseColor.rgb *= mix(1.0, 0.7, uWet);
+        float pool = lampPool(vWPos.xz);
+        gGlow += vec3(1.0, 0.78, 0.45) * pool * (0.35 + uWet * 0.5);
+      }
+    }
+  `);
+}
+
 /** Asphalt mit feiner Körnung und großflächigen Flecken. */
 export function patchAsphaltMaterial(mat: THREE.MeshLambertMaterial) {
   return patch(mat, 'gta-asphalt', /* glsl */ `
