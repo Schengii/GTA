@@ -1,4 +1,4 @@
-- [x] D2 |- [x] D1 |- [x] R1 |# PLAN.md – Umsetzungsplan GTA (Three.js/TypeScript/Vite)
+- [x] F1 |- [x] D2 |- [x] D1 |- [x] R1 |# PLAN.md – Umsetzungsplan GTA (Three.js/TypeScript/Vite)
 
 Erstellt am 2026-12-02 aus einer reinen Analyse (keine Code-Änderung). **PLAN.md ist ab jetzt die einzige Arbeitsgrundlage für Umsetzung und Tests.** Der vorige Plan (24 Maßnahmen, alle erledigt) liegt in der Git-Historie (`git show abd768d:PLAN.md`).
 
@@ -67,3 +67,4 @@ Erstellt am 2026-12-02 aus einer reinen Analyse (keine Code-Änderung). **PLAN.m
 ## Neu gefunden (während der Umsetzung)
 
 - R1: Ursache: q0.png ist 1000×560 Pixel groß (Playwright nutzt 800×450), stammt also aus einem Hilfsskript beim Prüfen der Grafikstufe, nicht aus `e2e/`. Kein Erzeuger im Projekt; `undefined/` steht jetzt in `.gitignore`.
+- F1: `SAVE_VERSION` bleibt 1 (es gibt noch keine Formatänderung); die Tests prüfen die Migration mit einer übergebenen Schritttabelle und Zielversion 2 bzw. 3. Zusätzlich sichert `loadSave` vor einer Migration den Rohstand in `gta-save-v1-vor-migration` (`PRE_MIGRATION_KEY`).
