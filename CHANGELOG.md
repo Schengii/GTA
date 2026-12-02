@@ -5,6 +5,7 @@ Format nach [Keep a Changelog](https://keepachangelog.com/de/1.1.0/). Versionen 
 ## [Unreleased]
 
 ### Hinzugefügt
+- Behoben: Beutesäcke des Transporters fliegen nur noch nach hinten und zur Seite; nach vorn geworfene Säcke lagen unter dem neuen Kastenwagen und waren nicht erreichbar.
 - Laden-Überfall mit Folgen draußen (`gameplay/robberyAftermath.ts`): Beim Verlassen fliehen Passanten, ein Zeuge ruft die Polizei, die Streife sperrt den Tatort mit Leitkegeln ab, kurz danach meldet das Radio den Überfall. Ein Farbbeutel (Laden 20 %, Bank 50 %) kann platzen: rote Wolke, 40 % der Beute unbrauchbar, 60 s rote Rauchspur, in der die Fahndung nicht unter 1 Stern fällt.
 - Controller-Steuerung (Standard-Layout): Laufen, Lenken, Gas, Bremse und Kamera stufenlos, alle Aktionen auf Knöpfen, Menüs, Läden und Handy bedienbar; Hinweise im Spiel nennen die Knöpfe.
 - Zeugen bei Überfällen auf Transporter und Marktstände: Nahe Passanten heben die Hände, ein entfernter ruft sichtbar mit dem Handy die Polizei (6 s, verhinderbar); Beamte mit Sichtlinie lösen sofort die Fahndung aus.
