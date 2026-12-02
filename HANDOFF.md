@@ -26,4 +26,4 @@ Mein GTA: Three.js/TypeScript/Vite-Browserspiel (`npm run dev`, Port 5173). Stan
 - Zeugen und Beamte reagieren auf Transporter- und Stand-Überfälle (Stand 2026-12-02), beim Laden-Überfall im Innenraum nur der stille Alarm; Tür der Polizeiwache nur flüchtig von außen gesehen.
 
 ## Nächster Schritt
-Spieltest durch dich (Überfälle, Bautrupp, Festnahme am Steuer, Polizeiwache) und Reaktionen von Passanten und Beamten auf Überfälle.
+Stand vom 2026-12-02 ist über PR #3 in `main`; neue Arbeit auf einem eigenen Branch. Spieltest durch dich (Zeugenanruf, 2 Sterne beim Transporter, Aufploppen beim schnellen Drehen, Ton), danach Kandidaten: Gamepad, Tastenbelegung in Hilfe und Startmenü, Folgen draußen nach dem Ladenüberfall.
