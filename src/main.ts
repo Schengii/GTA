@@ -18,6 +18,9 @@ import { createStallRunner, createVanHeistRunner } from './gameplay/holdupWiring
 import { RepairCrew } from './traffic/repairCrew';
 import { createShopCtx } from './ui/shopContext';
 import { statRows } from './ui/statRows';
+import { ramps } from './world/ramps';
+import { buildRampMesh } from './world/rampMesh';
+import { StuntTracker, STUNT_XP, hasStunt, stuntCount, stuntMessage } from './gameplay/stunts';
 import { DispatchService, DISPATCH_INFO, dispatchableAt, type DispatchKind } from './traffic/dispatch';
 import { PhoneMenu, taxiFare, FETCH_FEE, createJobBoard, type JobContact, type PhoneEnv, type NavTarget } from './gameplay/phone';
 import { createPhoneView } from './ui/phone';
@@ -535,6 +538,22 @@ let yaw = 0, pitch = 0.35, dragging = false;
 /** Sekunden, in denen die Kamera nach einer Bewegung mit dem rechten Stick nicht von selbst nachdreht. */
 let padLookT = 0;
 const minimap = new Minimap();
+// Stunt-Rampen im Umland (ein InstancedMesh) und Wertung der Sprünge im eigenen Fahrzeug
+scene.add(buildRampMesh(ramps()));
+const stunts = new StuntTracker(0, (id) => ramps()[id]?.goal ?? 24);
+function updateStunts(dt: number) {
+  const v = driving;
+  if (!v) { stunts.reset(); return; }
+  stunts.mask = progress.stuntMask;
+  const r = stunts.update({ airborne: v.airborne, x: v.x, z: v.z, y: v.group.position.y, rampId: v.launchRamp }, dt);
+  if (!r) return;
+  progress.stuntMask = stunts.mask;
+  if (r.dist > progress.bestJump) progress.bestJump = Math.floor(r.dist);
+  if (r.reward <= 0) return;
+  stats.earn(r.reward);
+  banner(stuntMessage(r, stuntCount(progress.stuntMask), ramps().length));
+  if (r.first) gainXp(STUNT_XP);
+}
 const mapTargets: MapDot[] = [];
 /** Eigene Markierung auf der großen Karte (Klick); erscheint auch auf der Minikarte. */
 let waypoint: { x: number; z: number } | null = null;
@@ -1108,7 +1127,7 @@ function updateDriving(dt: number, v: Vehicle) {
       return;
     }
   }
-  if (pressed.has('KeyF') && v.speed < 6) {
+  if (pressed.has('KeyF') && v.speed < 6 && !v.airborne) {
     const s = Math.sin(v.heading), c = Math.cos(v.heading), hw = v.spec.width / 2;
     // Austritt links neben der Tür; steht dort ein Hindernis, ein Stück vor oder zurück versetzen
     let off = 0;
@@ -2406,6 +2425,7 @@ function updateGameplay(dt: number) {
   const px = player.position.x, pz = player.position.z;
   updateWorldState(dt, px, pz);
   updateCollisionDamage(dt, px, pz);
+  updateStunts(dt);
   updateCombat(dt);
   updateVehicleEffects(dt, px, pz);
   updatePolice(dt, px, pz);
@@ -2607,7 +2627,7 @@ const SKIP_MENU_KEY = 'gta-skipmenu';
 const bigMap = new BigMap([
   { color: '#ff9d2e', label: 'Burger-Bude', glyph: 'E', key: 'food' }, { color: '#ff5a4a', label: 'Waffen & Schutz', glyph: 'W', key: 'gun' }, { color: '#3fd0ff', label: 'Werkstatt', glyph: 'K', key: 'garage' }, { color: '#ffffff', label: 'Autoankauf (Ring)' }, { color: '#6fa8ff', label: 'Parkplatz / Parkhaus (PH)', glyph: 'PH', key: 'parking' }, { color: '#b0763a', label: 'Schrottplatz (S)', glyph: 'S', key: 'scrap' }, { color: '#ff6bd5', label: 'Autohaus', glyph: 'A', key: 'dealer' },
   { color: '#3ddc84', label: 'Immobilien', key: 'home' }, { color: '#e8c64a', label: 'Immobilienmakler', glyph: 'I', key: 'realtor' }, { color: '#e8c64a', label: 'Juwelier', glyph: 'J', key: 'jewelry' }, { color: '#2e9e5b', label: 'Bank $ / Geldautomat €', glyph: '$', key: 'bank' }, { color: '#e07b1a', label: 'Tankstelle', glyph: 'T', key: 'kiosk' }, { color: '#b57edc', label: 'Hotel', glyph: 'H', key: 'hotel' }, { color: BUS_COLOR, label: 'Bushaltestelle', key: 'bus' }, { color: '#5a63c8', label: 'Bahnhof / Zug', glyph: 'B', key: 'rail' }, { color: '#2a6bff', label: 'Polizeiwache', glyph: 'P', key: 'police' }, { color: '#ff3b3b', label: 'Krankenhaus ✚ / Gefängnis G / Schule S / Militär M / Flughafen ✈ / Feuerwehr F / Rettung R', key: 'civic' },
-  { color: '#b06bff', label: 'Auftrag' }, { color: '#ffd21f', label: 'Mission' }, { color: '#ff9f1a', label: 'Taxi' }, { color: '#4cff8a', label: 'Deine Fahrzeuge', key: 'owned' }, { color: '#ffffff', label: 'Markierung' },
+  { color: '#ffb21f', label: 'Stunt-Rampe (grau: geschafft)', glyph: 'S', key: 'stunt' }, { color: '#b06bff', label: 'Auftrag' }, { color: '#ffd21f', label: 'Mission' }, { color: '#ff9f1a', label: 'Taxi' }, { color: '#4cff8a', label: 'Deine Fahrzeuge', key: 'owned' }, { color: '#ffffff', label: 'Markierung' },
 ]);
 bigMap.onPick = (x, z) => { waypoint = waypoint && Math.hypot(waypoint.x - x, waypoint.z - z) < bigMap.range * 0.05 ? null : { x, z }; };
 
@@ -2739,6 +2759,7 @@ function frozenFrame(dt: number) {
     for (const p of city.stationsNear(px, pz, bigMap.range * 1.3)) dots.push({ x: p.x, z: p.z, color: STATION_COLORS[p.kind ?? 'police'], r: p.big ? 8 : 5, ring: '#ffffff', kind: p.kind === 'police' || !p.kind ? 'police' : 'civic', glyph: STATION_SYMBOLS[p.kind ?? 'police'].glyph });
     for (const s of STATIONS) dots.push({ x: stationX(s), z: RAIL_Z, color: RAIL_SYMBOL.color, r: 5, kind: 'rail', glyph: RAIL_SYMBOL.glyph });
     dots.push({ x: trains.x, z: RAIL_Z, color: '#ffffff', r: 3.5, kind: 'rail' });
+    if (!onMissionMap) for (const r of ramps()) dots.push({ x: r.x, z: r.z, color: hasStunt(progress.stuntMask, r.id) ? '#8a8f96' : '#ffb21f', r: 5, kind: 'stunt', glyph: 'S' });
     if (!onMissionMap) {
       for (const d of dots) { const sh = city.shopsNear(d.x, d.z, 1).find((q) => q.buys); if (sh) d.ring = '#ffffff'; } // Werkstatt mit Autoankauf
       const lots = new Set<string>();
@@ -2761,6 +2782,8 @@ input.onKeyDown((e) => {
 
 if (import.meta.env.DEV) installDebugApi({
   progress,
+  ramps,
+  stunts,
   pickups,
   onKill,
   ui: { start: () => { saveEnabled = true; markTutorialSeen(localStorage); setState('start'); }, state: () => state, setState, setTestMode: (v: boolean) => { testMode = v; }, menus, bigMap },

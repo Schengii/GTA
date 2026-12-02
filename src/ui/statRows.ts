@@ -1,5 +1,7 @@
 import { formatDistance, formatDuration, type ProgressData } from '../gameplay/progress';
 import { levelInfo } from '../gameplay/level';
+import { stuntCount } from '../gameplay/stunts';
+import { ramps } from '../world/ramps';
 
 /** Zeilen der Statistikseite im Menü (Beschriftung, Wert). */
 export function statRows(progress: ProgressData, money: number, earned: number, jobsDone: number): [string, string][] {
@@ -18,5 +20,7 @@ export function statRows(progress: ProgressData, money: number, earned: number, 
     ['Strecke', formatDistance(progress.distance)],
     ['Aufträge erledigt', String(jobsDone)],
     ['Beute eingesammelt', String(progress.pickups)],
+    ['Stunt-Sprünge', `${stuntCount(progress.stuntMask)} / ${ramps().length}`],
+    ['Weitester Sprung', `${progress.bestJump} m`],
   ];
 }

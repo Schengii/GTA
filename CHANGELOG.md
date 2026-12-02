@@ -4,6 +4,11 @@ Format nach [Keep a Changelog](https://keepachangelog.com/de/1.1.0/). Versionen 
 
 ## [Unreleased]
 
+### Hinzugefügt
+- Stunt-Sprünge: 20 Rampen im Umland (`world/ramps.ts`, Darstellung `world/rampMesh.ts` als ein InstancedMesh). Fahrzeuge fliegen nach dem Absprung ballistisch (`Vehicle.airborne`, `vy`, `AIR_GRAVITY`), harte Landungen zählen als Aufprall. Wertung `gameplay/stunts.ts`: Geld nach Weite und Flugzeit, erster Sprung über 24 m je Rampe +$250 und XP; Statistik „Stunt-Sprünge x/20“ und „Weitester Sprung“, Rampen auf der großen Karte (grau = geschafft). Anlauf und Landezone sind frei von Bäumen und Felsen.
+- Handtest-Checkliste in `docs/SPIELTEST.md`.
+- Tests: Innenraum für alle 25 Ladenarten (keine Einrichtung ragt durch die Wände), Wächter gegen nicht escapte HTML-Einsetzungen (`ui/escaping.test.ts`), Browsertest `e2e/stunts.e2e.ts`. Coverage 70,4 %, Mindestwert 69 %.
+
 ## [0.3.0] - 2026-12-02
 
 ### Hinzugefügt

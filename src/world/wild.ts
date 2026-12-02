@@ -7,6 +7,7 @@ import { addAirport } from './airport';
 /** Abstand zur nächsten Straße, die Autobahn zählt mit (ihr Rand liegt 11 m von der Mitte, daher −6 als Puffer). */
 const roadDistance = (x: number, z: number) => Math.min(rawRoadDistance(x, z), highwayDist(x, z) - 6, baseDist(x, z) - 8, airportDist(x, z) - 8);
 import type { ChunkData } from './city';
+import { inRampZone, ramps } from './ramps';
 
 /**
  * Inhalte der Wildnis-Chunks: Bäume, Felsen, Kakteen, Strandzubehör, Gehöfte, Tankstellen, Strommasten.
@@ -332,7 +333,17 @@ export function fillWild(data: ChunkData, cx: number, cz: number) {
       for (const sd of [-1, 1]) P(X + sd * (TUNNEL_INNER + 1.7), fl - 0.4, ze, 1.6, HI, 1.4, 0xb4b4ae);
     }
   }
+  clearRampZones(data, x0, z0);
   addHighway(data, cx, cz);
   addMilitaryBase(data, cx, cz);
   addAirport(data, cx, cz);
+}
+
+/** Anlauf, Rampe und Landezone der Stunt-Rampen frei räumen (Bäume, Felsen, Kleinkram); nur Chunks in der Nähe einer Rampe. */
+function clearRampZones(data: ChunkData, x0: number, z0: number) {
+  const mx = x0 + CHUNK_SIZE / 2, mz = z0 + CHUNK_SIZE / 2;
+  if (!ramps().some((r) => Math.hypot(r.x - mx, r.z - mz) < CHUNK_SIZE + 130)) return;
+  data.trees = data.trees.filter((t) => !inRampZone(t.x, t.z));
+  data.colliders = data.colliders.filter((c) => !inRampZone(c.x, c.z));
+  data.props = data.props.filter((p) => !inRampZone(p.x, p.z));
 }

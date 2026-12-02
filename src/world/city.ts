@@ -7,6 +7,7 @@ import { nodeKind, segment, ROAD_WIDTH } from './network';
 import { districtAt, streetName, type District } from './names';
 import type { Label } from '../render/labels';
 import { isCityChunk, terrainSurface } from './terrain';
+import { RAMP_H, rampAt } from './ramps';
 import { fillWild } from './wild';
 import { overpassAxis, overpassHeight, overpassCenter } from './overpass';
 import type { StationKind } from './civic';
@@ -155,7 +156,11 @@ export function deckNear(x: number, z: number): boolean {
 export function groundHeight(x: number, z: number, y = Infinity): number {
   const ob = Math.max(overpassHeight(x, z), footbridgeHeight(x, z));
   const kx = Math.floor(x / CHUNK_SIZE), kz = Math.floor(z / CHUNK_SIZE);
-  if (!isCityChunk(kx, kz)) return terrainSurface(x, z, y);
+  if (!isCityChunk(kx, kz)) {
+    const t = terrainSurface(x, z, y), r = rampAt(x, z); // Stunt-Rampen liegen nur im Umland
+    if (r) { const top = r.ramp.base + r.t * RAMP_H; if (top > t && top <= y + 1.5) return top; }
+    return t;
+  }
   const base = isOnBlock(x, z) ? SIDEWALK_H : 0;
   const l = decks.size ? decks.get(`${kx},${kz}`) : undefined;
   let best = base;
