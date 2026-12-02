@@ -1,6 +1,6 @@
 import * as THREE from 'three';
 import { BLOCK, CELL, CHUNK_SIZE, SIDEWALK_H, generateChunk, type Box, type ChunkData, type Collider, type PropShape } from './city';
-import { PROP_SHAPES, propGlassMat, lampPostGeo, lampGlowGeo, signalMastGeo, leafCrownGeo, pineCrownGeo, trunkGeo } from './propShapes';
+import { PROP_SHAPES, propGlassMat, lampPostGeo, lampGlowGeo, signalMastGeo, leafCrownGeo, pineCrownGeo, trunkGeo, leafCrownFarGeo, pineCrownFarGeo, trunkFarGeo } from './propShapes';
 import type { StationKind } from './civic';
 import { rayAabb, rayCylinder, type Ray } from '../combat/hitbox';
 import { patchAsphaltMaterial, patchPavingMaterial, patchBuildingMaterial, patchGrassMaterial, patchSidewalkMaterial, patchTerrainMaterial } from '../render/materials';
@@ -109,6 +109,10 @@ function limitShadowInstances(m: THREE.InstancedMesh) {
 const VISIBLE_REACH = 380;
 /** Kleinteile (Laternen, Schilder, Bäume, Möbel, Markierungen) nur in Chunks, deren nächste Kante näher als das liegt. */
 const DETAIL_REACH = 230;
+/** Bäume weiter als das vom Spieler zeichnen die vereinfachte Fernstufe (`userData.lod` 1 statt 0); Auswahl je Baum in `rebuildMerged`. */
+export const TREE_LOD_REACH = 75;
+/** Rasterweite (m), in der die Spielerposition die Baumauswahl neu anstößt. */
+const TREE_LOD_STEP = 25;
 
 /** Geländenetz eines Wildnis-Chunks: Höhen und Normalen aus der Höhenfunktion (nahtlos zu Nachbarn), Vertexfarben nach Gebiet. */
 function buildTerrainMesh(cx: number, cz: number): THREE.Mesh {
@@ -356,6 +360,16 @@ function buildChunk(data: ChunkData): LoadedChunk {
       tr.setColorAt(i, col.setRGB(0.82 + 0.4 * h, 0.9 + 0.2 * h, 0.75 + 0.2 * (1 - h)));
     });
     addDetail(tt); addDetail(tc); addDetail(tr);
+    // Fernstufe: dieselben Instanzen mit einfacheren Formen
+    const far = (near: THREE.InstancedMesh, geo: THREE.BufferGeometry) => {
+      const m = instanced(geo, near.material as THREE.Material, near.instanceMatrix.count, true);
+      m.count = near.count;
+      m.instanceMatrix.array.set(near.instanceMatrix.array);
+      if (near.instanceColor) m.instanceColor = new THREE.InstancedBufferAttribute((near.instanceColor.array as Float32Array).slice(), 3);
+      near.userData.lod = 0; m.userData.lod = 1;
+      addDetail(m);
+    };
+    far(tt, trunkFarGeo); far(tc, pineCrownFarGeo); far(tr, leafCrownFarGeo);
   }
 
   // Straßenmöbel: ein einziger Draw-Call für alle Quader
@@ -605,6 +619,7 @@ export class ChunkManager {
       c.lens.visible = full; // Ampellinsen gehören zu den Kleinteilen
     }
     keys.sort();
+    keys.push(Math.round(px / TREE_LOD_STEP) + ',' + Math.round(pz / TREE_LOD_STEP)); // Baum-Detailstufe folgt dem Spieler
     const sig = keys.join(';');
     if (sig === this.visibleSig) return;
     this.visibleSig = sig;
@@ -614,6 +629,7 @@ export class ChunkManager {
   }
   private rebuildMerged() {
     this.mergedDirty = false;
+    const picks = new Map<THREE.InstancedMesh, number[]>(); // Teilauswahl der Instanzen (Baum-Detailstufen)
     const groups = new Map<string, THREE.InstancedMesh[]>(), shadowCounts = new Map<string, number>(), drawCounts = new Map<string, number>();
     // Chunks im Schattenbereich zuerst, dann die im Blick, dann der Rest: der Schattendurchgang zeichnet den ersten Teil,
     // der Hauptdurchgang die ersten beiden (beides ist ein Anfangsstück desselben Puffers, also kein zusätzlicher Zeichenaufruf)
@@ -624,11 +640,18 @@ export class ChunkManager {
       if (full === undefined) continue; // jenseits der Nebelgrenze: nicht zeichnen
       for (const m of c.meshes) {
         if (m === c.lens || m.count === 0 || (!full && m.userData.detail)) continue;
+        let n = m.count;
+        if (m.userData.lod !== undefined) { // Baum-Detailstufe je Instanz nach Abstand zum Spieler
+          const a = m.instanceMatrix.array as Float32Array, want = m.userData.lod === 0, r2 = TREE_LOD_REACH * TREE_LOD_REACH, idx: number[] = [];
+          for (let i = 0; i < m.count; i++) if (((a[i * 16 + 12] - this.lastX) ** 2 + (a[i * 16 + 14] - this.lastZ) ** 2 < r2) === want) idx.push(i);
+          if (!idx.length) continue;
+          picks.set(m, idx); n = idx.length;
+        }
         const key = (m.geometry.getAttribute('aRect') ? 'label' : m.geometry.uuid) + '|' + (m.material as THREE.Material).uuid + '|' + (m.userData.casts ? 1 : 0);
         const l = groups.get(key);
         if (l) l.push(m); else groups.set(key, [m]);
-        if (rank(ck) === 0) shadowCounts.set(key, (shadowCounts.get(key) ?? 0) + m.count);
-        if (rank(ck) < 2) drawCounts.set(key, (drawCounts.get(key) ?? 0) + m.count);
+        if (rank(ck) === 0) shadowCounts.set(key, (shadowCounts.get(key) ?? 0) + n);
+        if (rank(ck) < 2) drawCounts.set(key, (drawCounts.get(key) ?? 0) + n);
       }
     }
     for (const [key, mesh] of this.merged) {
@@ -640,7 +663,7 @@ export class ChunkManager {
     }
     for (const [key, list] of groups) {
       let total = 0, colored = false;
-      for (const m of list) { total += m.count; if (m.instanceColor) colored = true; }
+      for (const m of list) { total += picks.get(m)?.length ?? m.count; if (m.instanceColor) colored = true; }
       const label = !!list[0].geometry.getAttribute('aRect');
       let mesh = this.merged.get(key);
       if (!mesh || mesh.userData.cap < total || (colored && !mesh.instanceColor)) {
@@ -667,6 +690,16 @@ export class ChunkManager {
       const rect = label ? (mesh.geometry.getAttribute('aRect') as THREE.InstancedBufferAttribute) : null;
       let o = 0;
       for (const m of list) {
+        const idx = picks.get(m);
+        if (idx) {
+          const src = m.instanceMatrix.array as Float32Array, sc = m.instanceColor?.array as Float32Array | undefined;
+          for (const i of idx) {
+            mat.set(src.subarray(i * 16, i * 16 + 16), o * 16);
+            if (colArr) { if (sc) colArr.set(sc.subarray(i * 3, i * 3 + 3), o * 3); else colArr.fill(1, o * 3, o * 3 + 3); }
+            o++;
+          }
+          continue;
+        }
         mat.set((m.instanceMatrix.array as Float32Array).subarray(0, m.count * 16), o * 16);
         if (colArr) {
           if (m.instanceColor) colArr.set((m.instanceColor.array as Float32Array).subarray(0, m.count * 3), o * 3);
