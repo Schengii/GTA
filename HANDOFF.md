@@ -18,7 +18,6 @@ Mein GTA: Three.js/TypeScript/Vite-Browserspiel (`npm run dev`, Port 5173). Stan
 - Bundle-Budget 650 kB (Spielcode 542 kB); Analyse je Modul in `PLAN.md` unter „Neu gefunden“ (P1).
 - PLAN M1 blockiert: Handtest auf schwachem Gerät, mit Controller und Ton.
 - Notruf: Rest-Sprünge in 3,6 % der Läufe, alle einzeln bei `FINAL_LIMIT`.
-- Kein Favicon (`/favicon.ico` 404 in der Konsole).
 
 ## Nächster Schritt
 1. PR von `feat/plan-umsetzung` prüfen und mergen.
