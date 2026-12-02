@@ -1,7 +1,7 @@
 # HANDOFF
 
 ## Ziel
-Mein GTA: Three.js/TypeScript/Vite-Browserspiel (`npm run dev`, Port 5173). Stand 2026-12-02, Version 0.3.0: 645 Einheitstests, 32 Browser-Szenarien, Coverage 68,1 % Zeilen. PR #1 bis #13 in `main`; `PLAN.md` umgesetzt auf Branch `feat/plan-umsetzung` (PR #14).
+Mein GTA: Three.js/TypeScript/Vite-Browserspiel (`npm run dev`, Port 5173). Stand 2026-12-02, Version 0.3.0: 645 Einheitstests, 32 Browser-Szenarien, Coverage 68,2 % Zeilen. PR #1 bis #14 in `main` (PR #14: `PLAN.md` umgesetzt, gemergt ohne CI wegen GitHub-Actions-Ausfall, lokal alles grün).
 
 ## Erledigt
 - Grafik: Pkw-Seitenlinie, Nutzfahrzeuge (`buildCabOver`, `buildVan`, `buildBus`), Figuren mit Skelett, Kleidungsmustern und Fingern (`npc/humanBody.ts`), Baum-Fernstufe (`chunkManager.ts`), Grafikstufe niedrig/mittel/hoch.
