@@ -4,7 +4,14 @@ Format nach [Keep a Changelog](https://keepachangelog.com/de/1.1.0/). Versionen 
 
 ## [Unreleased]
 
+## [0.3.0] - 2026-12-02
+
 ### Hinzugefügt
+- Spielstand mit Versionsmigration (`migrate`, `MIGRATIONS`, `SAVE_VERSION` in `gameplay/save.ts`): ältere Stände werden schrittweise angehoben statt verworfen, der Rohstand bleibt vor einer Migration in `gta-save-v1-vor-migration` erhalten; neuere, unbekannte Versionen landen weiter in der Sicherung.
+- Content-Security-Policy im Produktions-Build (`vite.config.ts`, nur `vite build`).
+- CI: Coverage-Mindestwert (Zeilen 67 %, `npm run test:cov`) und Meldung wackeliger E2E-Szenarien in der Job-Zusammenfassung.
+- Einheitentests für Laden-Kontext, Zuhause-Menü, Schnellreise, Bahnsteig-Fahrgäste, Ortsanzeige und Laden-Menü (Coverage Zeilen 66,5 → 68 %).
+- Test-Schnittstelle: `__game.playerHuman` (Posen der Spielerfigur im Browsertest).
 - Einstellung „Grafik“ (niedrig, mittel, hoch) für schwache Geräte (`QUALITY` in `ui/settings.ts`): Auflösung (niedrig rendert mit 75 % und höchstens einfacher Pixeldichte, mittel höchstens 1,25-fach), Schattenkarte 1024/1536/2048, Sichtweite 70/85/100 % (Nebel, Fernebene, Himmelskuppel) und Reichweite der vollen Baumform 35/55/75 m. Gespeichert mit den übrigen Einstellungen, Standard hoch.
 - Figuren mit Fingern: Handfläche, vier gestaffelte, leicht gekrümmte Finger und Daumen (`FINGERS` in `npc/humanBody.ts`), etwa 100 Dreiecke mehr je Figur; Stadt 404k, Stadtrand 439k Dreiecke.
 - Behoben: Beutesäcke des Transporters fliegen nur noch nach hinten und zur Seite; nach vorn geworfene Säcke lagen unter dem neuen Kastenwagen und waren nicht erreichbar.
@@ -16,6 +23,10 @@ Format nach [Keep a Changelog](https://keepachangelog.com/de/1.1.0/). Versionen 
 - Kamera wird aus Fahrzeugen gezogen (`render/cameraClip.ts`).
 
 ### Geändert
+- Notruf: kein Umsetzen mehr kurz vor der harten Obergrenze (`RELOCATE_CUTOFF` in `traffic/dispatch.ts`); ein Einsatzwagen springt höchstens einmal.
+- `updateOnFoot` in `main.ts` in benannte Teilschritte zerlegt; Laden-Menü-HTML und Innenraum-Hinweis in `ui/shopMenu.ts` ausgelagert.
+- `npm run e2e` startet immer einen eigenen Dev-Server; einen laufenden nur mit `E2E_REUSE=1` wiederverwenden.
+- Versehentlich eingecheckter Ordner `undefined/` entfernt (steht jetzt in `.gitignore`).
 - Einsatzwagen und Streifen starten nie mehr in einer Sackgasse oder auf einem gesperrten Abschnitt (`approachOpen` in `world/network.ts`): Sie standen dort vor der Absperrschranke und mussten umgesetzt werden. Feuerwehr-Anfahrten mit Sprung 7,7 % → 2,8 % (640 Messläufe), Median 17 → 16 s.
 - Sterbe- und Festnahme-Szene mit den neuen Figuren überarbeitet: Beim Tod geben erst die Knie nach, dann liegt die Figur flach mit ausgestreckten Armen (vorher kippte sie steif um die Füße); bei der Festnahme kniet sie mit erhobenen Händen (vorher leichte Hocke).
 - Kleidung: Passanten tragen schlichte, gestreifte oder karierte Oberteile, Hemden mit Knopfleiste und Brusttasche, offene Jacken mit Shirt darunter oder Kapuzenpullis; Jeans mit Nähten und Taschen oder Stoffhosen mit Bügelfalte. Polizei und Verkäufer im Hemd, Rettungskräfte und Arbeiter mit Reflexstreifen. Alles im Shader, ohne zusätzliche Dreiecke.

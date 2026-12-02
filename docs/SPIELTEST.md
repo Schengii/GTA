@@ -20,8 +20,22 @@ Stand: 2026-12-01, Branch `feat/plan-umsetzung`. Geprüft per Browser-Automatisi
 - Marktstand-Überfall: Meldung „KASSE WIRD GELEERT …“ und Fortschritt in Prozent sichtbar, Händler hinter dem Tresen.
 - Polizeiwache innen: Schalter mit Beamtem, vier Fahndungsplakate, Zellengitter, Wachbeamter im Raum.
 
+## Simuliertes schwaches Gerät (2026-12-02, PLAN M1, automatisiert)
+Produktions-Build (`vite preview`) in Chrome headless, 1280×720, CPU-Drosselung über die DevTools (`Emulation.setCPUThrottlingRate`), Figur läuft 5 s durch die Stadtmitte. Mittel aus zwei Durchgängen, Bilder pro Sekunde:
+
+| CPU | niedrig | mittel | hoch |
+| --- | --- | --- | --- |
+| normal | 60 | 60 | 60 |
+| 4-fach gedrosselt | 51 | 56 | 51 |
+| 6-fach gedrosselt | 48 | 37 | 48 |
+
+- Keine Fehler auf der Seite, Spiel bleibt auch bei 6-facher Drosselung spielbar (über 35 Bilder/s).
+- Die Grafikstufe macht bei gedrosselter CPU keinen erkennbaren Unterschied (Streuung zwischen den Durchgängen bis 8 Bilder/s): Die Last liegt dann in der Spiellogik und den Zeichenaufrufen, nicht in der Pixelzahl. Die Stufe hilft nur bei schwacher Grafik (Pixel), passend zu HANDOFF „spart vor allem Pixel“.
+- Grenze der Simulation: Die Grafik lief auf der Entwickler-GPU, nicht auf einem schwachen Grafikchip; ein echter Test auf schwacher Hardware steht aus.
+
 ## Von Hand zu prüfen (vom Entwickler)
 - Ton: Sirenen, Türen, Winde, Löschstrahl, Hammerschläge, Schüsse des Wachmanns.
 - Spielgefühl: Dauer des Aufbrechens, Schwierigkeit des Wachmanns, Sichtbarkeit des Umsetzens der Feuerwehr (Wagen taucht nach spätestens 38 s neben der Straße auf).
-- Leistung auf schwacher Hardware (Software-Rendering in der CI ist rund zehnmal langsamer als lokal, das ist kein Maß dafür).
+- Leistung auf echter schwacher Hardware, vor allem schwacher Grafikchip (CPU-Drosselung simuliert, siehe oben).
+- Controller (echtes Gerät, Standard-Layout).
 - Screenreader (NVDA, VoiceOver) mit Menüs und Meldungen.

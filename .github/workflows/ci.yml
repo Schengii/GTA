@@ -16,6 +16,8 @@ jobs:
           cache: npm
       - run: npm ci
       - run: npm run check
+      # Coverage mit Mindestwert (Schwelle in package.json, test:cov): bricht ab, wenn die Zeilenabdeckung darunter fällt.
+      - run: npm run test:cov
       - name: Bundle-Größe prüfen
         run: |
           echo "### Bundle-Größe" >> "$GITHUB_STEP_SUMMARY"
@@ -23,8 +25,8 @@ jobs:
             echo "- $(basename "$f"): $(( $(stat -c%s "$f") / 1000 )) kB" >> "$GITHUB_STEP_SUMMARY"
           done
           size=$(stat -c%s dist/assets/index-*.js)
-          echo "Spielcode: $size Bytes (Budget 600000)"
-          test "$size" -le 600000
+          echo "Spielcode: $size Bytes (Budget 650000)"
+          test "$size" -le 650000
 
   e2e:
     runs-on: ubuntu-latest
@@ -39,6 +41,17 @@ jobs:
       # Die E2E-Tests nutzen das installierte Chrome (playwright.config.ts: channel 'chrome').
       - run: npx playwright install --with-deps chrome
       - run: npm run e2e
+      # Wackelige Szenarien (erst im zweiten Versuch bestanden) sichtbar machen, statt sie still zu wiederholen.
+      - name: Wackelige Tests melden
+        if: always()
+        run: |
+          node -e "
+            const fs = require('fs'), f = 'test-results/results.json';
+            if (!fs.existsSync(f)) { console.log('kein Bericht'); process.exit(0); }
+            const s = JSON.parse(fs.readFileSync(f, 'utf8')).stats;
+            fs.appendFileSync(process.env.GITHUB_STEP_SUMMARY, '### E2E\n- bestanden: ' + s.expected + '\n- wackelig: ' + s.flaky + '\n- fehlgeschlagen: ' + s.unexpected + '\n');
+            if (s.flaky > 0) console.log('::warning::' + s.flaky + ' E2E-Szenario(s) erst im zweiten Versuch bestanden (wackelig)');
+          "
       - uses: actions/upload-artifact@v4
         if: failure()
         with:

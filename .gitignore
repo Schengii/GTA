@@ -12,3 +12,6 @@ coverage
 
 test-results/
 playwright-report/
+
+# Bildschirmfotos aus Hilfsskripten mit fehlendem Zielpfad
+undefined/

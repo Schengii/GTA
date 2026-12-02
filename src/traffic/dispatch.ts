@@ -52,6 +52,8 @@ export const STUCK_LIMIT = 10, DRIVE_LIMIT = 36, RELOCATE_DIST = 38, MAX_RELOCAT
 export const DRIVE_LIMIT_RETRY = 12;
 /** Harte Obergrenze: Ist der Wagen nach so vielen Sekunden noch nicht da (Umwege, Gleise, Sackgassen), springt er einmal auf die nächste Straße neben den Spieler. */
 export const FINAL_LIMIT = 38;
+/** Ab dieser Fahrzeit wird nicht mehr umgesetzt: Ein frischer Wagen hätte bis FINAL_LIMIT keine Chance mehr (sonst zwei Sprünge kurz hintereinander). */
+export const RELOCATE_CUTOFF = FINAL_LIMIT - DRIVE_LIMIT_RETRY;
 /** Nach dem Umsetzen gilt der Wagen spätestens nach so vielen Sekunden als angekommen (er kreist sonst manchmal um den Spieler). */
 export const FINAL_GRACE = 8;
 /** Steht der Wagen so dicht und kommt nicht näher (Spieler abseits der Straße), gilt er nach NEAR_STOP_TIME Sekunden als angekommen. */
@@ -181,7 +183,7 @@ export class DispatchService {
         c.sinceMove += dt;
         const d = driveRoute(v, c.r, px, pz, 8, dt, world);
         if (d < c.bestD - 8) { c.bestD = d; c.noGain = 0; } else c.noGain += dt;
-        if (c.relocations < MAX_RELOCATIONS && d > RELOCATE_DIST && (c.stuck > STUCK_LIMIT || c.sinceMove > (c.relocations === 0 ? DRIVE_LIMIT : DRIVE_LIMIT_RETRY) || c.noGain > NO_GAIN_LIMIT)) this.relocate(c, px, pz);
+        if (c.relocations < MAX_RELOCATIONS && c.t <= RELOCATE_CUTOFF && d > RELOCATE_DIST && (c.stuck > STUCK_LIMIT || c.sinceMove > (c.relocations === 0 ? DRIVE_LIMIT : DRIVE_LIMIT_RETRY) || c.noGain > NO_GAIN_LIMIT)) this.relocate(c, px, pz);
         if (!c.final && c.t > FINAL_LIMIT) { if (d > 30) this.hardMove(c, px, pz); else c.final = true; } // nahe, aber kreisend: nach FINAL_GRACE gilt er als angekommen
         c.nearStop = d < NEAR_STOP_DIST && v.speed < 0.6 ? c.nearStop + dt : 0;
         if ((d < 11 && v.speed < 1.5) || c.nearStop >= NEAR_STOP_TIME || (d < NEAR_STOP_DIST && c.stuck > 4) || (d < NEAR_STOP_DIST && c.noGain > NEAR_NOGAIN) || (c.final && c.t > FINAL_LIMIT + FINAL_GRACE) || c.t > ARRIVE_TIMEOUT) { c.phase = 'serve'; c.t = 0; this.hooks.arrived(c.kind); this.spawnCrew(c); }

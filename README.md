@@ -64,12 +64,14 @@ Buchstabentasten lassen sich im Pausenmenü unter Einstellungen > Tastenbelegung
 ```
 npm run check      # alles: Typen (src und e2e), Tests, Produktions-Build (das läuft auch in der CI)
 npm test           # Vitest (Einheitentests)
-npm run test:cov   # Vitest mit Coverage-Bericht
-npm run e2e        # Playwright (Browser-Szenarien, braucht Chrome)
+npm run test:cov   # Vitest mit Coverage-Bericht, bricht unter 67 % Zeilen ab (läuft auch in der CI)
+npm run e2e        # Playwright (Browser-Szenarien, braucht Chrome; startet einen eigenen Dev-Server,
+                   # einen laufenden nur mit E2E_REUSE=1 wiederverwenden)
+npm run measure:dispatch  # Messlauf Feuerwehr-Anfahrt (192 Läufe, Ankunftszeiten und Sprünge)
 npm run build      # Typprüfung und Produktions-Build
 npm run docs:keys  # Tastenliste aus src/ui/keyHelp.ts in README und Hilfe schreiben
 ```
-Node 22.12 oder neuer (siehe `.nvmrc`).
+Node 22.12 oder neuer (siehe `.nvmrc`). Der Produktions-Build setzt eine Content-Security-Policy (`vite.config.ts`).
 Beim ersten Start erscheint eine kurze Einweisung, Esc öffnet das Pausenmenü, M die große Karte, P das Handy (Notruf, Taxi, Bank, Navi, Aufträge per SMS).
 
 ## Was es gibt

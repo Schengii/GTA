@@ -565,6 +565,54 @@ describe('Spielstand-Sicherung', () => {
     expect(store.get(BACKUP_KEY)).toBe('{"v":1,"money":-5}');
     delete (globalThis as any).localStorage;
   });
+  it('Stand mit neuerer, unbekannter Version landet in der Sicherung', () => {
+    const store = new Map<string, string>();
+    (globalThis as any).localStorage = { getItem: (k: string) => store.get(k) ?? null, setItem: (k: string, v: string) => void store.set(k, v), removeItem: (k: string) => void store.delete(k) };
+    const future = JSON.stringify({ v: SAVE_VERSION + 1, money: 5, health: 100, timeOfDay: 0.5, missionsCompleted: 0, x: 0, z: 0 });
+    store.set('gta-save-v1', future);
+    expect(loadSave()).toBeNull();
+    expect(store.get(BACKUP_KEY)).toBe(future);
+    expect(store.has(PRE_MIGRATION_KEY)).toBe(false);
+    delete (globalThis as any).localStorage;
+  });
+});
+
+import { migrate, SAVE_VERSION, PRE_MIGRATION_KEY, type Migration } from './save';
+describe('Spielstand-Migration', () => {
+  const v1 = { money: 1234, health: 80, timeOfDay: 0.3, missionsCompleted: 2, x: 55, z: -20, story: 2, armor: 30, rapid: true, side: 3, owned: ['taxi', 'sport'] };
+  it('v1-Stand lädt unter einer Version 2 mit gleichen Werten', () => {
+    const raw = JSON.stringify({ v: 1, ...v1 });
+    const same: Record<number, Migration> = { 1: (o) => o };
+    const now = parseSave(raw)!, later = parseSave(raw, same, 2)!;
+    expect(later.v).toBe(2);
+    expect({ ...later, v: now.v }).toEqual(now);
+  });
+  it('führt die Schritte der Reihe nach aus', () => {
+    const steps: Record<number, Migration> = { 1: (o) => ({ ...o, cash: o.money }), 2: ({ cash, ...o }) => ({ ...o, money: (cash as number) * 2 }) };
+    expect(migrate({ v: 1, money: 5 }, steps, 3)).toEqual({ v: 3, money: 10 });
+    expect(parseSave(JSON.stringify({ v: 1, ...v1 }), steps, 3)?.money).toBe(2468);
+  });
+  it('verwirft fehlende Schritte, ungültige und neuere Versionen', () => {
+    expect(migrate({ v: 1 }, {}, 2)).toBeNull();
+    expect(migrate({ v: 3 }, {}, 2)).toBeNull();
+    expect(migrate({ v: 0 })).toBeNull();
+    expect(migrate({ v: '1' })).toBeNull();
+    expect(migrate({})).toBeNull();
+    expect(parseSave('null')).toBeNull();
+    expect(parseSave('5')).toBeNull();
+  });
+  it('heute gibt es nur Version 1, der Speicherschlüssel bleibt', () => {
+    expect(SAVE_VERSION).toBe(1);
+    expect(JSON.parse(serializeSave(v1)).v).toBe(SAVE_VERSION);
+  });
+  it('vor einer Migration bleibt der Rohstand erhalten', () => {
+    const store = new Map<string, string>();
+    (globalThis as any).localStorage = { getItem: (k: string) => store.get(k) ?? null, setItem: (k: string, v: string) => void store.set(k, v), removeItem: (k: string) => void store.delete(k) };
+    store.set('gta-save-v1', JSON.stringify({ v: SAVE_VERSION, ...v1 }));
+    expect(loadSave()).not.toBeNull();
+    expect(store.has(PRE_MIGRATION_KEY)).toBe(false); // aktuelle Version: nichts zu sichern
+    delete (globalThis as any).localStorage;
+  });
 });
 
 describe('Missionsvielfalt', () => {

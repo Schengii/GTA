@@ -46,8 +46,8 @@ import { Input, type InputTarget } from './ui/input';
 import { createGamepad } from './ui/gamepadDom';
 import { padLocalize } from './ui/gamepad';
 import { installDebugApi } from './debugApi';
+import { homeMenuHtml, interiorHint, shopMenuHtml } from './ui/shopMenu';
 import { pullCameraOut, type ClipBox } from './render/cameraClip';
-import { esc } from './ui/html';
 import { KEYMAP_KEY, REBINDABLE, bindingRows, keyLabel, localizeKeys, parseBindings, rebind, translate, type KeyBindings } from './ui/keymap';
 import { prefersReducedMotion, shakeFactor } from './ui/motion';
 import { saveToState, snapshotToSave } from './gameplay/saveState';
@@ -64,7 +64,7 @@ import { Rain, Weather, overcast } from './render/weather';
 import { BOAT_SLOTS, FLEET, FLEET_PADS, type FleetKind, type FleetSave } from './gameplay/fleet';
 import { HOME_TITLES, homeItems, type HomeCtx, type HomePage } from './ui/homeMenu';
 import { XP, addXp, levelInfo, levelOf, levelReward, maxHealthFor, ownedCapFor, perkText, priceFactor, xpForReward } from './gameplay/level';
-import { TUNES, TUNE_KEYS, TUNE_MAX, decodeVehicle, encodeVehicle, isTuned, tuneCost } from './gameplay/tuning';
+import { decodeVehicle, encodeVehicle, isTuned } from './gameplay/tuning';
 import { createRobberyAftermath } from './gameplay/robberyAftermath';
 import { PRIVATE_KINDS, SERVICE_KINDS, SHOPS, buy, type DealerVehicle, type ShopKind, carSellValue, robberyLoot, muggingLoot } from './gameplay/shops';
 import { freeParkingSpot } from './world/parking';
@@ -868,6 +868,18 @@ function updateDoors(dt: number) {
 }
 
 function updateOnFoot(dt: number) {
+  footMove(dt);
+  if (interior) { footInterior(); return; }
+  footWorld(dt);
+  const at = footTargets();
+  footStreetActions(at.door);
+  footDoorAndCuff(at.door, at.forSale);
+  footMugging(at.door);
+  footBoard(at);
+}
+
+/** Zu Fuß: Laufen (Tasten oder Stick), Drehen, Zielen, Schwerkraft. */
+function footMove(dt: number) {
   updateCrouch(dt);
   dir.set(0, 0, 0);
   if (keys.has('KeyW')) dir.z -= 1;
@@ -889,7 +901,12 @@ function updateOnFoot(dt: number) {
   if (aiming()) player.rotation.y = Math.atan2(-Math.sin(yaw), -Math.cos(yaw)); // Zielen: Blick in Kamerarichtung
   vy -= 25 * dt;
   player.position.y += vy * dt;
-  if (interior) {
+}
+
+/** Im Innenraum: Wände, Möbel und Tresen sind solide, Boden auf Innenraumhöhe. */
+function footInterior() {
+  if (!interior) return;
+  {
     const c = clampToRoom(player.position.x, player.position.z, interior.cx, interior.cz);
     // Tresen ist solide: nicht hinter den Tresen laufen
     const p = pushOutOfBoxes(c.x, c.z, interior.cx, interior.cz, interior.kind); // Möbel sind solide
@@ -897,8 +914,11 @@ function updateOnFoot(dt: number) {
     player.position.z = Math.max(p.z, interior.cz + CLERK_Z + 2.4);
     if (player.position.y <= INTERIOR_Y) { player.position.y = INTERIOR_Y; vy = 0; }
     interiorHints();
-    return;
   }
+}
+
+/** Draußen: Gebäude, Straßenmöbel und Fahrzeuge schieben den Spieler heraus; Boden, Springen, Schwimmen (nach 30 s ans Ufer gespült). */
+function footWorld(dt: number) {
   city.resolveCollisions(player.position, 0.45);
   for (const v of vehicles) { // Fahrzeuge sind solide
     const dx = player.position.x - v.x, dz = player.position.z - v.z;
@@ -921,14 +941,23 @@ function updateOnFoot(dt: number) {
   if (player.position.y <= floor) { player.position.y = floor; vy = 0; if (keys.has('Space') && !swimming && !isCrouched()) vy = 8; }
   swimT = swimming ? swimT + dt : 0;
   if (swimT > 30) { swimT = 0; rescueFromWater(); banner('AN LAND GESPÜLT'); }
+}
 
+/** Was in Reichweite ist (Fahrzeug, Flugzeug, Bus, Zug, Tür) und der passende Hinweis. */
+function footTargets() {
   const near = nearestVehicle();
   const plane = !near ? nearestAircraft() : null;
   const bus = nearestBus();
   const trainCar = !bus && trains.atStation ? trains.carNear(player.position.x, player.position.z, 5) : null;
   const door = city.shopNear(player.position.x, player.position.z, 1.6);
   const forSale = door && door.kind === 'home' && door.prop && !home.properties.includes(door.prop) ? PROPERTIES[door.prop] : null;
-  hintEl.textContent = door ? (forSale ? `E: ${forSale.name} kaufen ($${forSale.price})` : door.kind === 'home' ? `E: ${PROPERTIES[door.prop ?? 'home']?.name ?? 'Zuhause'} betreten` : `E: ${SHOPS[door.kind].name} betreten`) : near ? `F: ${near.spec.name} einsteigen${bus === near ? ` · B: mitfahren ($${BUS_FARE})` : ''}` : bus ? `B: im Bus mitfahren ($${BUS_FARE})` : trainCar ? `B: mit dem Zug fahren ($${TRAIN_FARE}) · ${trains.atStation!.name}` : '';
+  hintEl.textContent = door ? (forSale ? `E: ${forSale.name} kaufen ($${forSale.price})` : door.kind === 'home' ? `E: ${PROPERTIES[door.prop ?? 'home']?.name ?? 'Zuhause'} betreten` : `E: ${SHOPS[door.kind].name} betreten`) : near ? `F: ${near.spec.name} einsteigen${bus === near ? ` · B: mitfahren ($${BUS_FARE})` : ''}` : bus ? `B: im Bus mitfahren ($${BUS_FARE})` : trainCar ? `B: mit dem Zug fahren (${TRAIN_FARE}) · ${trains.atStation!.name}` : '';
+  return { near, plane, bus, trainCar, door, forSale };
+}
+type FootTargets = ReturnType<typeof footTargets>;
+
+/** Geldautomat, Marktstand (kaufen, ausrauben) und Geld-/Schmucktransporter. */
+function footStreetActions(door: FootTargets['door']) {
   { // Geldautomat und Geldtransporter
     const px0 = player.position.x, pz0 = player.position.z;
     if (shopMenu === 'bank' && !interior && !city.atmNear(px0, pz0, 3.5)) { shopMenu = null; renderShopMenu(); }
@@ -957,6 +986,10 @@ function updateOnFoot(dt: number) {
       if (pressed.has('KeyE')) { vans.start(van); sfx.unlock(); }
     }
   }
+}
+
+/** Tür (betreten, Haus kaufen) und niedergeschlagene Beamte fesseln. */
+function footDoorAndCuff(door: FootTargets['door'], forSale: FootTargets['forSale']) {
   if (door && pressed.has('KeyE')) {
     if (forSale) { const r = buyProperty(home, stats, door.prop!); banner(r.msg.toUpperCase()); saveGame(); }
     else if ((wanted.stars > 0 && !canHideIn(door.kind, door.prop) && door.kind !== 'police') || (door.kind === 'police' && wanted.stars >= 4)) enterShop(door.kind, door.x, door.z, door.prop); // verschlossen: nur Hinweis
@@ -969,7 +1002,10 @@ function updateOnFoot(dt: number) {
       if (pressed.has('KeyE')) { const loot = police.cuff(cop); if (loot > 0) { stats.earn(loot); wanted.atLeast(8); banner(`FESTGENOMMEN & AUSGENOMMEN  +$${loot}`); sfx.unlock(); } }
     }
   }
-  // Überfall auf Passanten: Schusswaffe gezückt und gezielt (G), Passant in Reichweite und im Blickfeld
+}
+
+/** Überfall auf Passanten: Schusswaffe gezückt und gezielt (G), Passant in Reichweite und im Blickfeld. */
+function footMugging(door: FootTargets['door']) {
   if (aiming() && !door && loadout.current === 'grenade' && pedestrians.peds.some((p) => p.state === 'walk' && !p.robbed && Math.hypot(p.x - player.position.x, p.z - player.position.z) < 6)) hintEl.textContent = 'Für einen Überfall eine Schusswaffe wählen (1-4)';
   if (aiming() && loadout.current !== 'grenade' && !door) {
     const fx = Math.sin(player.rotation.y), fz = Math.cos(player.rotation.y);
@@ -992,6 +1028,10 @@ function updateOnFoot(dt: number) {
       }
     }
   }
+}
+
+/** Einsteigen: Bus, Zug, Flugzeug, Fahrzeug. */
+function footBoard({ near, plane, bus, trainCar, door }: FootTargets) {
   if (bus && pressed.has('KeyB')) {
     if (stats.money < BUS_FARE) banner('FAHRSCHEIN $' + BUS_FARE + ' – ZU WENIG GELD');
     else { stats.earn(-BUS_FARE); banner('FAHRSCHEIN -$' + BUS_FARE); riding = bus; player.visible = false; dragging = false; return; }
@@ -1363,39 +1403,20 @@ function updatePatient() {
 function renderShopMenu(msg = '') {
   if (!shopMenu) { shopEl.style.display = 'none'; return; }
   if (shopMenu === 'home') {
-    const items = homeItemsNow();
-    shopEl.innerHTML = `<div class="sh-title">${esc(HOME_TITLES[homePage] + (interior?.prop ? ' · ' + PROPERTIES[interior.prop].name : ''))}</div>` +
-      items.map((it, i) => `<div class="sh-item"><b>${i + 1}</b> ${esc(it.label)}</div>`).join('') +
-      `<div class="sh-msg">${esc(msg || homeMsg || `Du hast $${stats.money}`)}</div><div class="sh-hint">Zifferntaste: wählen · E/Esc: ${homePage === 'main' ? 'schließen' : 'zurück'}</div>`;
-    shopEl.style.display = 'block';
-    return;
+    const title = HOME_TITLES[homePage] + (interior?.prop ? ' · ' + PROPERTIES[interior.prop].name : '');
+    shopEl.innerHTML = homeMenuHtml(title, homeItemsNow().map((it) => it.label), msg || homeMsg || `Du hast $${stats.money}`, homePage === 'main');
+  } else {
+    const cur = shopMenu === 'garage' ? owned.find((e) => e.v === lastDriven) : undefined; // Tuning-Stufen des letzten eigenen Wagens
+    const patient = shopMenu === 'hospital' && interior && medics.patientsAt(interior.cx, interior.cz).length ? { bribe: BRIBE, ammo: BRIBE_AMMO } : undefined; // nur gegen Bestechung herauszuholen
+    const info = shopMenu === 'bank' ? `Bargeld $${stats.money} · Konto $${stats.bank}` : `Du hast $${stats.money}`;
+    shopEl.innerHTML = shopMenuHtml({ kind: shopMenu, priceFactor: priceFactor(levelOf(progress.xp)), tune: cur?.v.tune, fuelDebt, patient, msg: msg || info });
   }
-  const def = SHOPS[shopMenu];
-  const pf = priceFactor(levelOf(progress.xp));
-  const cur = shopMenu === 'garage' ? owned.find((e) => e.v === lastDriven) : undefined; // Tuning-Stufen des letzten eigenen Wagens
-  const lines = def.items.map((it, i) => {
-    if (shopMenu === 'kiosk' && i === 0) return `<div class="sh-item"><b>1</b> Tankrechnung bezahlen <span>${fuelDebt > 0 ? '$' + Math.ceil(fuelDebt) : 'keine offen'}</span></div>`;
-    if (shopMenu === 'bank') return `<div class="sh-item"><b>${i + 1}</b> ${esc(it.label)}</div>`;
-    if (shopMenu !== 'garage' || i < 2) return `<div class="sh-item"><b>${i + 1}</b> ${esc(it.label)} <span>$${Math.round(it.price * pf)}</span></div>`;
-    const tk = TUNE_KEYS[i - 2], lv = cur ? cur.v.tune[tk] : 0;
-    return `<div class="sh-item"><b>${i + 1}</b> ${esc(TUNES[tk].name)} ${lv >= TUNE_MAX ? `Stufe ${lv}/${TUNE_MAX} (voll)` : `Stufe ${lv + 1}/${TUNE_MAX} · ${esc(TUNES[tk].desc)}`} <span>${lv >= TUNE_MAX ? '' : '$' + Math.round(tuneCost(tk, lv) * pf)}</span></div>`;
-  });
-  let extra = '', maxKey = def.items.length;
-  if (shopMenu === 'hospital' && interior && medics.patientsAt(interior.cx, interior.cz).length) { // Patient wartet: nur gegen Bestechung herauszuholen
-    extra = `<div class="sh-item"><b>4</b> Patient mitnehmen: Pfleger bestechen <span>$${BRIBE}</span></div><div class="sh-item"><b>5</b> Patient mitnehmen: Gegenleistung (${BRIBE_AMMO} Schuss Pistolenmunition)</div>`;
-    maxKey = 5;
-  }
-  shopEl.innerHTML = `<div class="sh-title">${esc(def.name + ' · ' + def.clerk)}</div>` +
-    lines.join('') + extra +
-    `<div class="sh-msg">${esc(msg || (shopMenu === 'bank' ? `Bargeld $${stats.money} · Konto $${stats.bank}` : `Du hast $${stats.money}`))}</div><div class="sh-hint">Taste 1-${maxKey}: wählen · E/Esc: schließen</div>`;
   shopEl.style.display = 'block';
 }
 
 /** Waffe in der Polizeiwache gezogen: der Wachtmeister hat schon Alarm gegeben (pro Besuch einmal). */
 let policeAlarmed = false;
 const ROBBERY_COOLDOWN = 480;
-
-const CLERK_HINT: Partial<Record<ShopKind, string>> = { bank: 'E: Schalter (Konto, Einzahlen, Abheben)', hospital: 'E: Ärztin (Behandlung, Patienten)', kiosk: 'E: Kasse (Tankrechnung, Snacks)', police: 'E: Wachtmeister (Verwarngeld, Sich stellen, Weste)', prison: 'E: Wärter (Anwalt, Kaution)', hotel: 'E: Rezeption (Zimmer, Suite)', realtor: 'E: Makler (Immobilien)' };
 
 /** Gefängnis und Bankalarm (gameplay/lockups.ts) */
 const lockupEnv: LockupEnv = {
@@ -1468,9 +1489,7 @@ function interiorHints() {
   }
   const armedAim = keys.has('KeyG') && interior.kind !== 'home' && (!SERVICE_KINDS.includes(interior.kind) || interior.kind === 'bank');
 
-  hintEl.textContent = nearClerk
-    ? (armedAim ? (emptyTill ? 'Die Kasse ist leer' : 'H: Kasse ausrauben') : emptyTill ? 'Der Verkäufer bedient dich nicht mehr' : interior.kind === 'home' ? 'E: Lager, Garage, Kleiderschrank, Bett' : (CLERK_HINT[interior.kind] ?? 'E: Mit Verkäufer sprechen'))
-    : nearDoor ? 'E: Laden verlassen' : '';
+  hintEl.textContent = interiorHint({ kind: interior.kind, nearClerk, nearDoor, armedAim, emptyTill });
   if (shopHoldup.active) { // Überfall läuft: Fortschritt anzeigen, Menü gesperrt
     hintEl.textContent = shopHoldup.phase === 'threat' ? 'Verkäufer: Hände hoch …' : `Kasse wird geleert … ${Math.round(shopHoldup.progress * 100)} %  (nicht wegbewegen)`;
     return;
@@ -2791,6 +2810,8 @@ if (import.meta.env.DEV) installDebugApi({
   rescue,
   medics,
   get player() { return player; },
+  /** Figur des Spielers (Posen wie handsUp); Getter, weil setOutfit sie ersetzt. */
+  get playerHuman() { return playerHuman; },
   vehicles,
   traffic,
   wildlife,

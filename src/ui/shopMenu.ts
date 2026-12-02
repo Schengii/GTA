@@ -1,0 +1,58 @@
+import { esc } from './html';
+import { SHOPS, type ShopKind } from '../gameplay/shops';
+import { TUNES, TUNE_KEYS, TUNE_MAX, tuneCost, type Tune } from '../gameplay/tuning';
+
+/** Was das Laden-Menü anzeigen muss; main.ts liefert den Zustand, hier entsteht nur das HTML (ohne DOM, testbar). */
+export interface ShopMenuView {
+  kind: ShopKind;
+  /** Level-Rabatt auf die Preise. */
+  priceFactor: number;
+  /** Tuning-Stufen des zuletzt gefahrenen eigenen Wagens (nur Werkstatt). */
+  tune?: Tune;
+  /** Offene Tankrechnung (nur Kiosk). */
+  fuelDebt: number;
+  /** Im Krankenhaus wartet ein Patient: zwei Einträge zum Herausholen (Bestechung, Gegenleistung). */
+  patient?: { bribe: number; ammo: number };
+  /** Meldung unten im Menü (letzter Kauf oder Kontostand). */
+  msg: string;
+}
+
+const item = (n: number, label: string, right?: string) => `<div class="sh-item"><b>${n}</b> ${label}${right === undefined ? '' : ` <span>${right}</span>`}</div>`;
+
+/** HTML des Laden-Menüs (Titel, Angebote mit Preisen, Meldung, Tastenhinweis). */
+export function shopMenuHtml(v: ShopMenuView): string {
+  const def = SHOPS[v.kind];
+  const lines = def.items.map((it, i) => {
+    if (v.kind === 'kiosk' && i === 0) return item(1, 'Tankrechnung bezahlen', v.fuelDebt > 0 ? '$' + Math.ceil(v.fuelDebt) : 'keine offen');
+    if (v.kind === 'bank') return item(i + 1, esc(it.label));
+    if (v.kind !== 'garage' || i < 2) return item(i + 1, esc(it.label), '$' + Math.round(it.price * v.priceFactor));
+    const tk = TUNE_KEYS[i - 2], lv = v.tune ? v.tune[tk] : 0;
+    return item(i + 1, `${esc(TUNES[tk].name)} ${lv >= TUNE_MAX ? `Stufe ${lv}/${TUNE_MAX} (voll)` : `Stufe ${lv + 1}/${TUNE_MAX} · ${esc(TUNES[tk].desc)}`}`, lv >= TUNE_MAX ? '' : '$' + Math.round(tuneCost(tk, lv) * v.priceFactor));
+  });
+  let maxKey = def.items.length;
+  if (v.patient) {
+    lines.push(item(4, 'Patient mitnehmen: Pfleger bestechen', `$${v.patient.bribe}`), item(5, `Patient mitnehmen: Gegenleistung (${v.patient.ammo} Schuss Pistolenmunition)`));
+    maxKey = 5;
+  }
+  return `<div class="sh-title">${esc(def.name + ' · ' + def.clerk)}</div>` + lines.join('') +
+    `<div class="sh-msg">${esc(v.msg)}</div><div class="sh-hint">Taste 1-${maxKey}: wählen · E/Esc: schließen</div>`;
+}
+
+/** HTML des Zuhause-Menüs (Einträge aus ui/homeMenu.ts). */
+export function homeMenuHtml(title: string, labels: readonly string[], msg: string, mainPage: boolean): string {
+  return `<div class="sh-title">${esc(title)}</div>` +
+    labels.map((l, i) => item(i + 1, esc(l))).join('') +
+    `<div class="sh-msg">${esc(msg)}</div><div class="sh-hint">Zifferntaste: wählen · E/Esc: ${mainPage ? 'schließen' : 'zurück'}</div>`;
+}
+
+const CLERK_HINT: Partial<Record<ShopKind, string>> = { bank: 'E: Schalter (Konto, Einzahlen, Abheben)', hospital: 'E: Ärztin (Behandlung, Patienten)', kiosk: 'E: Kasse (Tankrechnung, Snacks)', police: 'E: Wachtmeister (Verwarngeld, Sich stellen, Weste)', prison: 'E: Wärter (Anwalt, Kaution)', hotel: 'E: Rezeption (Zimmer, Suite)', realtor: 'E: Makler (Immobilien)' };
+
+/** Hinweis im Innenraum: am Tresen (bedienen, ausrauben, Kasse leer), an der Tür (verlassen), sonst nichts. */
+export function interiorHint(o: { kind: ShopKind; nearClerk: boolean; nearDoor: boolean; armedAim: boolean; emptyTill: boolean }): string {
+  if (o.nearClerk) {
+    if (o.armedAim) return o.emptyTill ? 'Die Kasse ist leer' : 'H: Kasse ausrauben';
+    if (o.emptyTill) return 'Der Verkäufer bedient dich nicht mehr';
+    return o.kind === 'home' ? 'E: Lager, Garage, Kleiderschrank, Bett' : (CLERK_HINT[o.kind] ?? 'E: Mit Verkäufer sprechen');
+  }
+  return o.nearDoor ? 'E: Laden verlassen' : '';
+}

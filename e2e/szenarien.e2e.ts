@@ -290,3 +290,16 @@ test('Wrack-Einsatz: Polizei, Rettung, Feuerwehr, dann Abschleppwagen, Wrack ver
   expect(r.phases).toContain('haul');
   expect(errors).toEqual([]);
 });
+
+test('Test-Schnittstelle: Spielerfigur hebt die Hände (__game.playerHuman)', async ({ page }) => {
+  await start(page);
+  const armsUp = () => page.evaluate(() => {
+    const g = (window as any).__game; g.step(0.05);
+    let up = 0; g.playerHuman.group.traverse((o: any) => { if (o.rotation.x < -2) up++; }); // Arme über dem Kopf: Drehung um etwa −2,7
+    return up;
+  });
+  expect(await armsUp()).toBe(0);
+  await page.evaluate(() => (window as any).__game.playerHuman.handsUp(1));
+  expect(await armsUp()).toBeGreaterThanOrEqual(2);
+  expect(await page.evaluate(() => { const g = (window as any).__game; return g.playerHuman.group === g.player; })).toBe(true);
+});
