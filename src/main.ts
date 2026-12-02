@@ -220,6 +220,8 @@ const trainPassengers = new TrainPassengers(scene);
 trains.onHorn = () => sfx.horn();
 trains.onAnnounce = (t) => { if (riding && isTrainCar(riding)) banner(t); };
 let trainHitCd = 0;
+/** Schaden, wenn die fahrende Straßenbahn den Spieler zu Fuß erfasst. */
+const TRAM_HIT_DAMAGE = 80;
 const countryTraffic = new CountryTraffic(scene, vehicles, 9);
 const wildlife = new Wildlife(scene, 14);
 const parkedCars = new ParkedCars(scene, vehicles, 22);
@@ -2652,7 +2654,13 @@ function update(dt: number) {
   const obstacles = pedestrians.positions();
   const tramBlockers = [...vehicles.map((v) => ({ x: v.x, z: v.z })), ...obstacles, ...(driving || riding ? [] : [{ x: player.position.x, z: player.position.z }])];
   trams.update(dt, { time: traffic.time, blockers: tramBlockers, night: nightUniform.value });
-  trams.collide(vehicles, null, () => {});
+  { // Spieler zu Fuß aus den Wagenkästen schieben; erfasst die fahrende Bahn ihn, gibt es Schaden (sie bremst sonst vor ihm)
+    const foot = !driving && !riding && !flying && !interior && state === 'playing' ? { x: player.position.x, z: player.position.z } : null;
+    trams.collide(vehicles, foot, (hit) => {
+      if (hit && trainHitCd <= 0) { trainHitCd = 1.5; stats.damage(TRAM_HIT_DAMAGE, 0.6); hurtEl.style.opacity = '1'; hurtT = 0.3; sfx.crash(10); banner('VON DER STRASSENBAHN ERFASST'); }
+    });
+    if (foot) { player.position.x = foot.x; player.position.z = foot.z; }
+  }
   obstacles.push(...trams.obstaclePoints());
   if (!driving && !flying && !interior) obstacles.push({ x: player.position.x, z: player.position.z });
   for (const v of vehicles) if (isCashVan(v.spec) && v.aiControlled && !v.wrecked && (v.hp < 60 || vans.aimedAt(v))) { traffic.release(v); banner('DER FAHRER HÄLT AN'); } // Fahrer gibt auf
