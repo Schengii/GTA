@@ -449,7 +449,7 @@ export function buildInterior(kind: ShopKind): Interior {
   group.add(exit);
 
   // Verkäufer
-  const clerk = createHuman({ shirt: t.accent, pants: 0x222833, skin: 0xe0b48c, scale: 1.1 });
+  const clerk = createHuman({ shirt: t.accent, pants: 0x222833, skin: 0xe0b48c, scale: 1.1, top: 2, accent: 0xf2f2f2 });
   clerk.group.position.set(0, 0.1, CLERK_Z + 0.4);
   clerk.group.rotation.y = 0; // blickt zur Tür (+z)
   clerk.group.visible = kind !== 'home' && kind !== 'house' && kind !== 'office' && kind !== 'school' && kind !== 'kinder';
@@ -463,7 +463,7 @@ export function buildInterior(kind: ShopKind): Interior {
   group.add(l1, l2);
   let guard: Human | undefined;
   if (kind === 'bank' || kind === 'police') {
-    guard = createHuman({ shirt: 0x1b2a44, pants: 0x1b2a44, skin: 0xe0b48c, scale: 1.12 });
+    guard = createHuman({ shirt: 0x1b2a44, pants: 0x1b2a44, skin: 0xe0b48c, scale: 1.12, top: 3, accent: 0xf2f2f2 });
     guard.group.position.set(kind === 'police' ? 1.2 : -3.2, 0.1, kind === 'police' ? 2.4 : 1.2); // in der Wache neben dem Tresen, nicht in der Zelle
     guard.group.rotation.y = 0; // blickt zur Tür
     group.add(guard.group);

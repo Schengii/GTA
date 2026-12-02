@@ -1,6 +1,6 @@
 import * as THREE from 'three';
 import { ownGeometry } from '../render/autoDispose';
-import { BODY, bodyMat, buildBodyGeometry, type BodyLook } from './humanBody';
+import { BODY, bodyMat, buildBodyGeometry, type BodyLook, type LegStyle, type TopStyle } from './humanBody';
 
 export interface Human {
   /** Äußere Gruppe: Position und Blickrichtung (rotation.y). */
@@ -45,6 +45,10 @@ export interface HumanOpts {
   shortSleeves?: boolean;
   /** Kurze Hose (Unterschenkel zeigen Haut). */
   shorts?: boolean;
+  /** Oberteil (Standard schlicht) und Zweitfarbe, Hose (Standard Stoffhose); siehe `TopStyle`, `LegStyle`. */
+  top?: TopStyle;
+  accent?: number;
+  legs?: LegStyle;
 }
 
 const SHIRTS = [0xd9531e, 0x2f6fb5, 0x3c8d4f, 0xe2b93b, 0x8a4fb0, 0xcfcfcf, 0x222222, 0xc9302c, 0x1f9aa8, 0xe58aa8];
@@ -60,7 +64,15 @@ export function randomLook(): HumanOpts {
     shirt: pick(SHIRTS), pants: pick(PANTS), skin: pick(SKINS), scale: 0.95 + Math.random() * 0.15,
     hair: hairStyle === 3 ? pick(SHIRTS) : pick(HAIRS), hairStyle, shoes: pick(SHOES),
     shortSleeves: Math.random() < 0.45, shorts: Math.random() < 0.15,
+    ...randomClothes(),
   };
+}
+
+/** Zufälliges Oberteil mit passender Zweitfarbe und Hosenart für Passanten. */
+export function randomClothes(): Pick<HumanOpts, 'top' | 'accent' | 'legs'> {
+  const top = pick<TopStyle>([0, 0, 0, 1, 1, 2, 2, 3, 3, 4, 4, 5]);
+  const accent = top === 3 ? pick(SHIRTS) : top === 5 ? pick([0x1a1a1a, 0xf2f2f2, 0x7a1a1a, 0x1a2a5a]) : pick([0xf2f2f2, 0xe8e2d0, 0x1a1a1a]);
+  return { top, accent, legs: Math.random() < 0.6 ? 0 : 1 };
 }
 
 export function createHuman(opts: HumanOpts): Human {
@@ -87,6 +99,7 @@ export function createHuman(opts: HumanOpts): Human {
   const look: BodyLook = {
     shirt: opts.shirt, pants: opts.pants, skin: opts.skin, hair: opts.hair ?? 0x2a1c12, hairStyle: opts.hairStyle ?? 1,
     shoes: opts.shoes ?? 0x1a1a1a, shortSleeves: !!opts.shortSleeves, shorts: !!opts.shorts,
+    top: opts.shortSleeves && opts.top === 3 ? 0 : opts.top ?? 0, accent: opts.accent ?? 0xf2f2f2, legs: opts.legs ?? 1,
   };
   const body = ownGeometry(new THREE.SkinnedMesh(buildBodyGeometry(look), bodyMat));
   body.castShadow = true;
