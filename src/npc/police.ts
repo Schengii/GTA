@@ -532,6 +532,7 @@ export class PoliceManager {
   }
 
   /** Tat melden (Mord, Überfall): ein Streifenwagen fährt mit Blaulicht zum Tatort und ermittelt. */
+  /** Streife zum Ort schicken; `accident`: Tatort mit Leitkegeln absperren (Unfall, Laden-Überfall). */
   report(x: number, z: number, accident = false) { return this.investigations.report(x, z, accident); }
 
   /** Blaulicht eines Wagens (0 aus, 1 rot, 2 blau). */
