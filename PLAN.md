@@ -18,9 +18,9 @@ Format: Nr | Fund | Priorität | Aufwand (S ≤ 2 h, M ≤ 1 Tag, L mehr) | Fert
 ### Phase 1 – Spielstand und Regeln absichern
 - [x] A1 | Tod per Neuladen umgehbar: Im Todesbildschirm speichert `beforeunload`, Leben wird auf 1 geklemmt (`saveState.ts:21`), Geld bleibt (gemessen $2000 → $2000) | P1 | M | E2E: sterben, neu laden → Geldverlust und volle Gesundheit
 - [x] A2 | Fahndung und Haft fehlen im Spielstand: 4 Sterne → Neuladen → 0; Haft endet beim Neuladen | P1 | M | E2E: Sterne und Restzeit der Haft bleiben nach dem Neuladen
-- [ ] A3 | Umschalt+N (`main.ts:2951`) und „Neues Spiel“ (`menus.ts:164/182`) löschen den einzigen Spielstand ohne Rückfrage, auch im Build; Umschalt ist die Renntaste | P1 | S | Umschalt+N nur im Dev-Modus, Rückfrage im Menü, Kopie vor dem Löschen
-- [ ] A4 | Entwicklertasten T (Zeit), R (Regen), F4 (Trefferkörper) im Build aktiv (`update()` ohne Dev-Prüfung) | P2 | S | im Build wirkungslos, Hilfe und README aus `keyHelp.ts` neu erzeugt
-- [ ] A5 | Tastennamen auf QWERTZ vertauscht: Hilfe nennt „Z links schießen“, „Y Zeitraffer“, gemeint sind physische Codes (`keymap.ts:29`) | P2 | S | Anzeige über `navigator.keyboard.getLayoutMap()`, sonst deutsche Belegung; Einheitentest
+- [x] A3 | Umschalt+N (`main.ts:2951`) und „Neues Spiel“ (`menus.ts:164/182`) löschen den einzigen Spielstand ohne Rückfrage, auch im Build; Umschalt ist die Renntaste | P1 | S | Umschalt+N nur im Dev-Modus, Rückfrage im Menü, Kopie vor dem Löschen
+- [x] A4 | Entwicklertasten T (Zeit), R (Regen), F4 (Trefferkörper) im Build aktiv (`update()` ohne Dev-Prüfung) | P2 | S | im Build wirkungslos, Hilfe und README aus `keyHelp.ts` neu erzeugt
+- [x] A5 | Tastennamen auf QWERTZ vertauscht: Hilfe nennt „Z links schießen“, „Y Zeitraffer“, gemeint sind physische Codes (`keymap.ts:29`) | P2 | S | Anzeige über `navigator.keyboard.getLayoutMap()`, sonst deutsche Belegung; Einheitentest
 
 ### Phase 2 – Steuerung und Kamera
 - [ ] B1 | Keine Zeigersperre: Kamera nur bei gedrückter Maustaste, Schießen mit G | P1 | L | Maus dreht frei, Linksklick schießt, Rechtsklick zielt, G bleibt; Einstellungen Empfindlichkeit und Y-Umkehr
@@ -63,3 +63,7 @@ Format: Nr | Fund | Priorität | Aufwand (S ≤ 2 h, M ≤ 1 Tag, L mehr) | Fert
 
 ## Neu gefunden (während der Umsetzung)
 - A1/A2: Fahndung (`heat`, `lethal`) und Haft (`jail`, Restsekunden) sind optionale Felder im Spielstand wie `bank`; alte Stände bleiben lesbar, daher kein `SAVE_VERSION`-Sprung. Ein offener Tod oder eine offene Festnahme (Todesbildschirm, Sturz- oder Festnahme-Animation) wird beim Speichern abgerechnet (`settlePendingDeath` in `gameplay/saveState.ts`): Geldverlust, volle Gesundheit, Aufwachpunkt bzw. Gefängnis mit Haftzeit. Ein Beleg dafür ist `e2e/spielstand.e2e.ts`. Die Kaution bietet ein neu geladener Stand nicht mehr an (es gilt der Weg ins Gefängnis).
+- A3: Rückfrage als eigener Menübildschirm (Abbrechen vorausgewählt), Kopie in `gta-save-v1-geloescht` (`DELETED_KEY`). Umschalt+N bleibt im Dev-Modus für die Browsertests.
+- A4: Im Build gegengeprüft: `KeyN`, `KeyT`, `KeyR` und `TREFFERKÖRPER` kommen im Bundle nicht mehr vor.
+- A5: Ohne `getLayoutMap` (Firefox, Safari) gilt die deutsche Belegung; wer dort eine US-Tastatur nutzt, sieht Y und Z vertauscht. Hinweis „Y halten: Zeitraffer“ heißt jetzt „Y: Zeitraffer (halten)“, damit `localizeKeys` ihn erfasst.
+- Phase 1 abgeschlossen (2026-12-03): `npm run check` 723/723, `npm run e2e` 38/38, Bundle 604,9 kB (+4,2 kB).
