@@ -41,7 +41,7 @@ export function carShape(spec: VehicleSpec): CarShape {
 }
 
 /** Extrudiert eine Seitenlinie (x = Länge, y = Höhe) über die Breite w und richtet sie am Fahrzeug aus (Linie → z, Breite → x). */
-function extrudeSide(s: THREE.Shape, w: number, bevel = BEVEL, segs = 2) {
+export function extrudeSide(s: THREE.Shape, w: number, bevel = BEVEL, segs = 2) {
   const g = new THREE.ExtrudeGeometry(s, { depth: Math.max(0.05, w - 2 * bevel), bevelEnabled: bevel > 0, bevelSize: bevel, bevelThickness: bevel, bevelSegments: segs, curveSegments: 4 });
   g.translate(0, 0, -(w - 2 * bevel) / 2);
   g.rotateY(-Math.PI / 2); // Linie x → Fahrzeug z, Extrusion z → Fahrzeug x

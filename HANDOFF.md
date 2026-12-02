@@ -21,10 +21,10 @@ Mein GTA: Three.js/TypeScript/Vite-Browserspiel (`npm run dev`, Port 5173). Stan
 ## Offene Punkte
 - PR #5: CI-Ergebnis abwarten, Merge durch den Nutzer.
 - Nicht von Hand geprüft: Sterbe-/Festnahme-Cines mit neuen Figuren, schwache Hardware, echter Controller, Ton.
-- Figuren ohne Finger, einfarbige Kleidung; Busse/LKW im alten Stil.
+- Figuren ohne Finger, einfarbige Kleidung. Bus und LKW neu (Branch `feat/nutzfahrzeuge`); Feuerwehr, Müllwagen und Wohnmobil noch kastig.
 - Feuerwehr: 8 % Läufe mit Sprung (Ziel 3 %, `PLAN.md`); Laden-Überfall ohne Folgen draußen.
 
 ## Nächster Schritt
 1. CI von PR #5 prüfen (`gh pr checks 5`), Fehler auf `feat/grafik` beheben.
 2. Dreiecke entlasten, bevor neue Details kommen: Bäume in der Ferne vereinfachen (`src/world/chunkManager.ts`, `src/world/propShapes.ts`).
-3. Danach: Busse/LKW (`src/vehicles/vehicle.ts` `buildBus`, `buildExtras`) oder Kleidungsdetails (`src/npc/humanBody.ts`).
+3. Bus und LKW erledigt. Danach: Feuerwehr/Müllwagen mit dem LKW-Fahrerhaus (`buildTruck`, `vehicles/heavyBody.ts`) oder Kleidungsdetails (`src/npc/humanBody.ts`).

@@ -179,6 +179,16 @@ describe('Fahrzeugmeshes: wenige Draw-Calls', () => {
     let wheels = 0; v.group.traverse((o) => { const m = o as THREE.Mesh; if (m.isMesh && (m.material as THREE.MeshLambertMaterial).vertexColors) wheels++; });
     expect(wheels).toBe(4);
   });
+  it('Bus und LKW: Bremslichter, zusammengefasste Teile, LKW mit Fahrertür und drei Achsen', () => {
+    const bus = new Vehicle(VEHICLE_SPECS.bus, 0, 0, 0), truck = new Vehicle(VEHICLE_SPECS.truck, 0, 0, 0);
+    expect(bus.brakeLights.length).toBe(1);
+    expect(truck.brakeLights.length).toBe(1);
+    expect(meshes(bus)).toBeLessThanOrEqual(18);
+    expect(meshes(truck)).toBeLessThanOrEqual(22); // 6 Räder, Tür (2), Bremslicht, je Material ein Mesh
+    expect(truck.hasDoor).toBe(true);
+    let wheels = 0; truck.group.traverse((o) => { const m = o as THREE.Mesh; if (m.isMesh && (m.material as THREE.MeshLambertMaterial).vertexColors) wheels++; });
+    expect(wheels).toBe(6);
+  });
   it('zwei Fahrzeuge gleicher Art teilen die zusammengefasste Geometrie (kein Speicherleck), Lackfarben bleiben getrennt', () => {
     const a = new Vehicle(VEHICLE_SPECS.sedan, 0, 0, 0), b = new Vehicle({ ...VEHICLE_SPECS.sedan, color: 0x112233 }, 0, 0, 0);
     const geos = (v: Vehicle) => { const s = new Set<THREE.BufferGeometry>(); v.group.traverse((o) => { const m = o as THREE.Mesh; if (m.isMesh) s.add(m.geometry); }); return s; };
