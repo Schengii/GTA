@@ -1,3 +1,4 @@
+import { esc } from './html';
 /** Spielzustand, Menüs (Start, Pause, Tod) und die Einweisung beim ersten Start. */
 
 export type GameState = 'menu' | 'playing' | 'paused' | 'dead' | 'map';
@@ -81,9 +82,13 @@ export interface MenuHandlers {
   onTravelTo(i: number): void;
   onSettings(): void;
   onSetting(key: string, dir: number): void;
+  /** Seite „Tastenbelegung“ (neu) aufbauen. */
+  onKeys?(): void;
+  /** Echte Taste für eine Aktion setzen; liefert die Meldung für die Seite (Erfolg oder Ablehnung). */
+  onKeyBind?(logical: string, physical: string): string;
+  onKeysReset?(): void;
 }
 
-const esc = (s: string) => s.replace(/[&<>]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;' }[c] as string));
 
 /** DOM-Overlays: ein einziges Element, dessen Inhalt je Menü ausgetauscht wird. */
 export class Menus {
@@ -92,15 +97,20 @@ export class Menus {
   private tutorialDone: (() => void) | null = null;
   private statsBack: (() => void) | null = null;
   private keyHandler: ((e: KeyboardEvent) => void) | null = null;
+  /** Aktion (logische Taste), die gerade auf eine neue Taste wartet. */
+  private rebinding: string | null = null;
+  private keysMsg = '';
 
   constructor(private h: MenuHandlers) {
     this.el.id = 'menus';
+    this.el.setAttribute('role', 'dialog'); this.el.setAttribute('aria-modal', 'true'); this.el.setAttribute('aria-label', 'Menü');
     this.el.style.display = 'none';
     document.body.appendChild(this.el);
     this.el.addEventListener('click', (e) => {
       const b = (e.target as HTMLElement).closest('button[data-act]') as HTMLElement | null;
       if (b && b.dataset.act === 'travelto') { this.h.onTravelTo(Number(b.dataset.i)); return; }
       if (b && b.dataset.act === 'set') { this.h.onSetting(b.dataset.key!, Number(b.dataset.dir)); return; }
+      if (b && b.dataset.act === 'rebind') { this.rebinding = b.dataset.code!; this.keysMsg = ''; this.h.onKeys?.(); return; }
       if (b) this.act(b.dataset.act!);
     });
   }
@@ -121,6 +131,8 @@ export class Menus {
       case 'stats': this.h.onStats(); break;
       case 'travel': this.h.onTravel(); break;
       case 'settings': this.h.onSettings(); break;
+      case 'keys': this.rebinding = null; this.keysMsg = ''; this.h.onKeys?.(); break;
+      case 'keysreset': this.rebinding = null; this.keysMsg = 'Standardbelegung wiederhergestellt'; this.h.onKeysReset?.(); break;
       case 'statsback': { const b = this.statsBack; this.statsBack = null; b?.(); break; }
       case 'tnext': this.nextTutorialPage(); break;
       case 'tskip': this.finishTutorial(); break;
@@ -177,8 +189,31 @@ export class Menus {
     this.render('m-pause', `
       <div class="m-title small">Einstellungen</div>
       ${rows.map((r) => `<div class="m-row"><span>${esc(r.label)}</span><button data-act="set" data-key="${r.key}" data-dir="-1">−</button><b>${esc(r.value)}</b><button data-act="set" data-key="${r.key}" data-dir="1">+</button></div>`).join('')}
+      <button data-act="keys">Tastenbelegung</button>
       <button class="primary" data-act="statsback">Zurück</button>
       <div class="m-hint">Wird automatisch gespeichert</div>`);
+  }
+
+  /** Tastenbelegung: Knopf je Aktion; Klick, dann die neue Taste drücken (Esc bricht ab). `back` führt zu den Einstellungen. */
+  showKeys(rows: { code: string; label: string; key: string; changed: boolean }[], back: () => void) {
+    this.statsBack = back;
+    const waiting = this.rebinding;
+    const msg = waiting ? `Neue Taste für „${esc(rows.find((r) => r.code === waiting)?.label ?? '')}“ drücken (Esc: abbrechen)` : esc(this.keysMsg);
+    this.render('m-pause', `
+      <div class="m-title small">Tastenbelegung</div>
+      <div class="m-msg" role="status" aria-live="polite" style="min-height:22px;color:#ffd27a">${msg}</div>
+      <div style="max-height:52vh;overflow:auto">${rows.map((r) => `<div class="m-row"><span>${esc(r.label)}</span><button data-act="rebind" data-code="${r.code}" aria-label="${esc(r.label)}: Taste ${esc(r.key)}" style="width:64px">${esc(r.key)}${r.changed ? ' *' : ''}</button></div>`).join('')}</div>
+      <button data-act="keysreset">Standard wiederherstellen</button>
+      <button class="primary" data-act="statsback">Zurück</button>
+      <div class="m-hint">Nur Buchstabentasten · * = geändert · Hinweise im Spiel nennen die Standardtasten</div>`);
+    if (waiting) {
+      this.setKeys((e) => {
+        e.preventDefault(); e.stopPropagation(); e.stopImmediatePropagation();
+        this.rebinding = null;
+        this.keysMsg = e.code === 'Escape' ? '' : this.h.onKeyBind?.(waiting, e.code) ?? '';
+        this.h.onKeys?.();
+      });
+    } else this.setKeys(null);
   }
 
   /** Statistik-Übersicht; `back` führt ins vorherige Menü zurück. */

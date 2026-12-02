@@ -2,7 +2,7 @@ import { test, expect } from '@playwright/test';
 
 /** Chunk-Streaming: Beim langen Durchqueren der Welt darf der GPU-Speicher (Geometrien) nicht dauernd wachsen. */
 test('Speicher: Geometrien wachsen beim Durchqueren der Welt nicht', async ({ page }) => {
-  await page.goto('/');
+  await page.goto('/?seed=1');
   await page.waitForFunction(() => !!(window as any).__game);
   const rows = await page.evaluate(async () => {
     const g = (window as any).__game; g.ui.start(); g.step(0.05);

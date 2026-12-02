@@ -49,7 +49,7 @@ export function pedMustWaitForTrain(x: number, z: number, dzToward: number, cars
 }
 
 /** Abstand (m) bis zur Haltelinie vor einem geschlossenen Bahnübergang in Fahrtrichtung (dx, dz), sonst null. */
-export function railStopDistance(x: number, z: number, dx: number, dz: number): number | null {
+export function railStopDistance(x: number, z: number, _dx: number, dz: number): number | null {
   if (dz === 0 || railState.closed.size === 0) return null;
   const k = Math.round((x - gapX(0)) / CELL);
   if (Math.abs(x - gapX(k)) > ROAD / 2 + 1 || !railState.closed.has(k)) return null;

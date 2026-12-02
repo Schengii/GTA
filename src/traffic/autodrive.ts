@@ -45,11 +45,14 @@ export function driveTo(v: Vehicle, st: DriveState, tx: number, tz: number, stop
 
 import { CELL } from '../world/city';
 import { ROAD_CENTER, intersectionCenter } from './trafficAI';
+import { dirIndexOfHeading, netRoute } from './netRoute';
 
 /** Zustand der Routenfahrt: Wegpunkte über Kreuzungen und das Ziel, für das sie berechnet wurden. */
 export interface RouteState extends DriveState { /** Schon beim Losfahren in Richtung des ersten Wegpunkts gedreht? */ aligned?: boolean; route?: { x: number; z: number }[]; routeTo?: { x: number; z: number }; /** Sekunden, die das Fahrzeug schon dicht (unter ORBIT_DIST) am nächsten Wegpunkt kreist */ nearT?: number }
 /** Kreist ein Fahrzeug (enger Wendekreis) so lange um den Wegpunkt, wird er übersprungen. */
 export const ORBIT_DIST = 30, ORBIT_TIME = 5;
+/** Wie weit voraus der Wagen die Startkreuzung seiner Route sucht (m). */
+export const ROUTE_LOOKAHEAD = 20;
 
 /** Kreuzungsweg (erst in x-, dann in z-Richtung) von der Kreuzung nahe (ax, az) zu der nahe (bx, bz). */
 export function gridRoute(ax: number, az: number, bx: number, bz: number): { x: number; z: number }[] {
@@ -66,6 +69,23 @@ export function gridRoute(ax: number, az: number, bx: number, bz: number): { x: 
 }
 
 /**
+ * Route über das Straßennetz (gesperrte Abschnitte und Sackgassen werden umfahren, `netRoute`). Der Start liegt an der Kreuzung 20 m voraus.
+ * Steht der Wagen (`free`), wird er beim Losfahren ohnehin in Routenrichtung gedreht: dann zählt auch der Start 20 m hinter ihm,
+ * es gewinnt der kürzere Gesamtweg. Ohne Ergebnis (nie im zusammenhängenden Netz) gilt das einfache Raster.
+ */
+export function planRoute(v: { x: number; z: number; heading: number }, tx: number, tz: number, free: boolean): { x: number; z: number }[] {
+  const len = (r: { x: number; z: number }[], x0: number, z0: number) => { let s = r.length ? Math.hypot(r[0].x - x0, r[0].z - z0) : Infinity; for (let i = 1; i < r.length; i++) s += Math.hypot(r[i].x - r[i - 1].x, r[i].z - r[i - 1].z); return s; };
+  const sn = Math.sin(v.heading), cs = Math.cos(v.heading), di = dirIndexOfHeading(v.heading);
+  const ahead = netRoute(v.x + sn * ROUTE_LOOKAHEAD, v.z + cs * ROUTE_LOOKAHEAD, tx, tz, di);
+  let best = ahead;
+  if (free) {
+    const behind = netRoute(v.x - sn * ROUTE_LOOKAHEAD, v.z - cs * ROUTE_LOOKAHEAD, tx, tz, di ^ 1);
+    if (!ahead.length || (behind.length && len(behind, v.x, v.z) < len(ahead, v.x, v.z))) best = behind;
+  }
+  return best.length ? best : gridRoute(v.x + sn * ROUTE_LOOKAHEAD, v.z + cs * ROUTE_LOOKAHEAD, tx, tz);
+}
+
+/**
  * Fährt wie driveTo, aber über das Straßenraster: bei größerer Entfernung über Kreuzungen (statt Luftlinie durch Häuser),
  * auf den letzten 30 m direkt zum Ziel.
  */
@@ -73,7 +93,9 @@ export function driveRoute(v: Vehicle, st: RouteState, tx: number, tz: number, s
   const dist = Math.hypot(tx - v.x, tz - v.z);
   if (dist < 30) { st.route = undefined; return driveTo(v, st, tx, tz, stop, dt, world); }
   if (!st.route || !st.routeTo || Math.hypot(st.routeTo.x - tx, st.routeTo.z - tz) > 25) {
-    st.route = gridRoute(v.x, v.z, tx, tz);
+    // Start an der Kreuzung VOR dem Wagen (20 m in Fahrtrichtung), nicht an der nächsten: ein Wagen kurz hinter einer Kreuzung
+    // würde sonst zuerst dorthin zurückfahren (Wenden, Umweg von 30 bis 60 m)
+    st.route = planRoute(v, tx, tz, !st.aligned && v.speed < 2);
     st.routeTo = { x: tx, z: tz };
   }
   while (st.route.length > 0 && Math.hypot(st.route[0].x - v.x, st.route[0].z - v.z) < 12) st.route.shift();

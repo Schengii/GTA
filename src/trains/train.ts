@@ -1,6 +1,6 @@
 import * as THREE from 'three';
 import { ownGeometry } from '../render/autoDispose';
-import { BLOCK, CELL, ROAD } from '../world/dims';
+import { CELL, ROAD } from '../world/dims';
 import { RAIL_H, RAIL_I0, RAIL_I1, RAIL_Z, STATIONS, STOP_LINE, gapX, railState, stationX } from '../world/rail';
 import type { Vehicle } from '../vehicles/vehicle';
 

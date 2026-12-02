@@ -163,3 +163,83 @@ describe('Besatzung beim Wagenklau', () => {
     expect(scene.children.length).toBe(before - 2);
   });
 });
+
+import { FINAL_GRACE, FINAL_LIMIT, roadSpotNear } from './dispatch';
+import { CELL } from '../world/city';
+import { ROAD_CENTER } from './trafficAI';
+
+describe('Notruf: harte Obergrenze der Anfahrt', () => {
+  it('roadSpotNear liegt auf einer Straße, nah am Spieler und nicht mitten in der Kreuzung', () => {
+    for (const [x, z] of [[55, 55], [-300, -250], [450, -120], [ROAD_CENTER + 3, ROAD_CENTER + 30], [ROAD_CENTER + 30, ROAD_CENTER + 3]] as [number, number][]) {
+      const s = roadSpotNear(x, z);
+      expect(Math.hypot(s.x - x, s.z - z)).toBeLessThan(45);
+      const offX = Math.abs((s.x - ROAD_CENTER) % CELL), offZ = Math.abs((s.z - ROAD_CENTER) % CELL);
+      const nearRoadX = Math.min(offX, CELL - offX) < 4.5, nearRoadZ = Math.min(offZ, CELL - offZ) < 4.5; // Spurmitte liegt knapp neben der Straßenmitte
+      expect(nearRoadX || nearRoadZ).toBe(true);
+      expect(nearRoadX && nearRoadZ).toBe(false); // nicht in der Kreuzung
+    }
+  });
+
+  it('nach FINAL_LIMIT Sekunden springt der Wagen einmal neben den Spieler', () => {
+    const { svc, vehicles } = setup();
+    svc.call('fire', PX, PZ);
+    const c = svc.calls[0], v = vehicles[0];
+    v.x = PX + 400; v.z = PZ + 300; c.t = FINAL_LIMIT + 1;
+    svc.update(0.05, PX, PZ, null);
+    expect(c.final).toBe(true);
+    expect(vehicles[0]).toBe(v); // derselbe Wagen, kein neuer
+    expect(Math.hypot(v.x - PX, v.z - PZ)).toBeLessThan(45);
+    // kein zweiter Sprung
+    v.x = PX + 400; svc.update(0.05, PX, PZ, null);
+    expect(Math.hypot(v.x - PX, v.z - PZ)).toBeGreaterThan(300);
+  });
+
+  it('vor FINAL_LIMIT passiert nichts, nahe am Spieler wird nicht versetzt', () => {
+    const { svc, vehicles } = setup();
+    svc.call('fire', PX, PZ);
+    const c = svc.calls[0], v = vehicles[0];
+    v.x = PX + 400; c.t = FINAL_LIMIT - 5;
+    svc.update(0.05, PX, PZ, null);
+    expect(c.final).toBe(false);
+    v.x = PX + 20; v.z = PZ; c.t = FINAL_LIMIT + 1;
+    svc.update(0.05, PX, PZ, null);
+    expect(c.final).toBe(true);                          // gilt nach FINAL_GRACE als angekommen ...
+    expect(Math.hypot(v.x - PX, v.z - PZ)).toBeLessThan(30); // ... wird aber nicht versetzt
+  });
+
+  it('nach dem Sprung gilt der Wagen spätestens nach FINAL_GRACE Sekunden als angekommen', () => {
+    const { svc, vehicles } = setup();
+    svc.call('fire', PX, PZ);
+    const c = svc.calls[0];
+    vehicles[0].x = PX + 400; c.t = FINAL_LIMIT + 1;
+    svc.update(0.05, PX, PZ, null);
+    expect(c.phase).toBe('drive');
+    c.t = FINAL_LIMIT + FINAL_GRACE + 0.5;
+    svc.update(0.05, PX, PZ, null);
+    expect(c.phase).toBe('serve');
+  });
+});
+
+import { NEAR_NOGAIN, NEAR_STOP_DIST } from './dispatch';
+describe('Notruf: Ankunft in der Nähe', () => {
+  it('ein Wagen nahe am Spieler, der sich nicht mehr annähert (kreist), gilt nach NEAR_NOGAIN Sekunden als angekommen', () => {
+    const { svc, vehicles } = setup();
+    svc.call('fire', PX, PZ);
+    const c = svc.calls[0], v = vehicles[0];
+    v.x = PX + NEAR_STOP_DIST - 10; v.z = PZ; v.speed; // 25 m entfernt, aber nicht auf Ankunftsabstand (11 m)
+    c.noGain = NEAR_NOGAIN - 0.5; c.bestD = 0; // es gab schon einen besseren Abstand: keine neue Annäherung
+    svc.update(0.05, PX, PZ, null);
+    expect(c.phase).toBe('drive');
+    c.noGain = NEAR_NOGAIN + 1; c.bestD = 0;
+    svc.update(0.05, PX, PZ, null);
+    expect(c.phase).toBe('serve');
+  });
+  it('weit weg zählt das nicht: kein Ankommen allein wegen fehlender Annäherung', () => {
+    const { svc, vehicles } = setup();
+    svc.call('fire', PX, PZ);
+    const c = svc.calls[0];
+    vehicles[0].x = PX + 90; vehicles[0].z = PZ; c.noGain = NEAR_NOGAIN + 3; c.bestD = 0;
+    svc.update(0.05, PX, PZ, null);
+    expect(c.phase).toBe('drive');
+  });
+});

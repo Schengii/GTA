@@ -17,7 +17,7 @@ test('Durchlauf aller neuen Funktionen', async ({ page }) => {
   const log: string[] = [];
   const ok = (name: string, cond: boolean, info = '') => { log.push(`${cond ? 'OK  ' : 'FAIL'} ${name}${info ? ' · ' + info : ''}`); expect.soft(cond, name + ' ' + info).toBe(true); };
 
-  await page.goto('/');
+  await page.goto('/?seed=1');
   await page.waitForFunction(() => !!(window as any).__game);
   await g(page, '(q) => { q.ui.start(); q.step(0.05); }');
   await steps(page, 20);
@@ -173,11 +173,16 @@ test('Durchlauf aller neuen Funktionen', async ({ page }) => {
   const save = await page.evaluate(() => {
     const q = (window as any).__game; q.saveGame();
     const good = localStorage.getItem('gta-save-v1');
-    localStorage.setItem('gta-save-v1', '{"v":1,"money":-5}');
     return { good: !!good };
   });
-  await page.evaluate(() => { /* defekten Stand beim Laden prüfen */ });
-  const reloaded = await page.evaluate(async () => { const m = await import('/src/gameplay/save.ts'); const r = m.loadSave(); return { r, backup: localStorage.getItem(m.BACKUP_KEY) }; });
+  // Defekten Stand setzen und laden in einem Aufruf, damit der 10-s-Autosave ihn nicht dazwischen überschreibt (in der CI sehr langsam)
+  const reloaded = await page.evaluate(async () => {
+    localStorage.setItem('gta-save-v1', '{"v":1,"money":-5}');
+    const p = '/src/gameplay/save.ts'; const m: any = await import(p);
+    const r = m.loadSave();
+    return { r, backup: localStorage.getItem(m.BACKUP_KEY) };
+  });
+
   ok('Defekter Spielstand wird gesichert', save.good && reloaded.r === null && reloaded.backup === '{"v":1,"money":-5}');
 
   // 10. Speicherleck: Weltdurchquerung

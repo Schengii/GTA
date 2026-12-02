@@ -1,6 +1,6 @@
 import { BLOCK, ROAD } from '../world/dims';
 import { OP, OP_REACH, overpassAxis, overpassCenter, profileAt } from '../world/overpass';
-import { FB, FB_REACH, fbProfile, footbridgeAt, gapZ, stegX } from '../world/footbridge';
+import { FB, FB_REACH, fbProfile, footbridgeAt, gapZ } from '../world/footbridge';
 import { CELL } from '../world/dims';
 
 /**

@@ -26,7 +26,7 @@ describe('Stadtfluss', () => {
   it('Flussblöcke haben Wasser, Kaimauern mit Hindernissen und keine Gebäude oder Läden', () => {
     for (let j = RIVER_J0; j <= RIVER_J1; j++) {
       const d = chunkOf(RIVER_I, j);
-      const w = riverBlockWater(j), mx = (w.x0 + w.x1) / 2, mz = j * CELL + BLOCK / 2;
+      const w = riverBlockWater(j), mx = (w.x0 + w.x1) / 2;
       const inBlock = (o: { x: number; z: number }) => o.x > RIVER_I * CELL + 1.2 && o.x < RIVER_I * CELL + BLOCK - 1.2 && o.z > j * CELL + 1.2 && o.z < j * CELL + BLOCK - 1.2;
       expect(d.props.some((p) => p.color === 0x2c6a8c && Math.abs(p.x - mx) < 0.01), `Wasser j=${j}`).toBe(true);
       expect(d.colliders.some((c) => Math.abs(c.x - (w.x0 - 0.35)) < 0.01 && c.z > j * CELL && c.z < j * CELL + BLOCK), `Mauer j=${j}`).toBe(true);

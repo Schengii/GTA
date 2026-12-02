@@ -2,7 +2,7 @@ import { test, expect, type Page } from '@playwright/test';
 
 /** Überfälle, Polizeiwache, Marktstand, Bautrupp: Szenarien für die Funktionen vom 01.12.26. */
 async function start(page: Page) {
-  await page.goto('/');
+  await page.goto('/?seed=1&norender&manual');
   await page.waitForFunction(() => !!(window as any).__game);
   await page.evaluate(() => { const g = (window as any).__game; g.ui.start(); g.ui.setTestMode(true); g.setTime(0.4); g.step(0.05); });
 }
@@ -23,16 +23,20 @@ test('Transporter-Überfall: Besatzung, Heck aufbrechen, Beute, Säcke', async (
     const start = g.heist().van;
     const rear = { x: van.x - Math.sin(van.heading) * 3.8, z: van.z - Math.cos(van.heading) * 3.8 };
     step(110, () => { g.player.position.x = rear.x; g.player.position.z = rear.z; });
+    // Kamera darf nicht in der Karosserie liegen (Figur steht am Heck)
+    const cp = g.camera.position, ddx = cp.x - van.x, ddz = cp.z - van.z, sn = Math.sin(van.heading), cs = Math.cos(van.heading);
+    const camInside = Math.abs(ddx * cs - ddz * sn) < van.spec.width / 2 && Math.abs(ddx * sn + ddz * cs) < van.spec.length / 2 && cp.y < 3;
     const paid = g.stats.money - m0, bags = g.heist().bags;
     step(30); // Säcke müssen erst liegen (Aufheben ab 1,2 s)
     const bagObjs = g.scene.children.filter((c: any) => c.isMesh && c.geometry.parameters?.width === 0.5);
-    for (const b of bagObjs) { g.player.position.set(b.position.x, b.position.y, b.position.z); step(2); }
-    return { start, paid, bags, total: g.stats.money - m0, left: g.heist().bags, after: g.heist().van };
+    for (let pass = 0; pass < 1; pass++) for (const b of bagObjs) { if (!b.parent) continue; g.player.position.set(b.position.x, b.position.y, b.position.z); step(2); }
+    return { camInside, start, paid, bags, total: g.stats.money - m0, left: g.heist().bags, after: g.heist().van };
   });
+  expect(r.camInside).toBe(false);
   expect(r.start).toBe('surrender');
   expect(r.bags).toBe(7);
   expect(r.paid).toBeGreaterThan(500);
-  expect(r.total).toBeGreaterThanOrEqual(1500);
+  expect(r.total).toBeGreaterThanOrEqual(1500); // sofortige Beute plus alle sieben Säcke
   expect(r.left).toBe(0);
   expect(r.after).toBeNull();
   expect(errors).toEqual([]);
@@ -137,5 +141,65 @@ test('Bautrupp richtet umgefahrene Laternen wieder auf', async ({ page }) => {
   expect(r.doneAt).toBeGreaterThan(0);
   expect(r.again).toBeGreaterThanOrEqual(r.n); // wieder aufgestellt (umknickbar)
   expect(r.trucks).toBe(0);
+  expect(errors).toEqual([]);
+});
+
+test('Festnahme am Steuer: Fahrer wird aus dem Wagen gezogen, danach Festnahme-Menü', async ({ page }) => {
+  const errors: string[] = [];
+  page.on('pageerror', (e) => errors.push(e.message));
+  await start(page);
+  const r = await page.evaluate(() => {
+    const g = (window as any).__game, kd = (c: string, d: boolean) => window.dispatchEvent(new KeyboardEvent(d ? 'keydown' : 'keyup', { code: c }));
+    const step = (n: number) => { for (let i = 0; i < n; i++) g.step(0.05); };
+    g.ui.setTestMode(false); // echte Szenen (Ausziehen, Festnahme) statt sofortigem Respawn
+    g.tp(55, 55, 0); step(10);
+    const car = new g.VehicleCls(g.SPECS.sedan, 57.5, 55, 0); g.scene.add(car.group); g.vehicles.push(car);
+    step(2); kd('KeyF', true); g.step(0.05); kd('KeyF', false); step(30);
+    const out: any = { driving: g.getDriving() === car };
+    g.wanted.atLeast(8);
+    g.police.onBusted.forEach((f: () => void) => f());
+    out.stateDuringExit = g.ui.state();
+    step(5); out.drivingAfterStart = g.getDriving() !== null;
+    step(200);
+    out.drivingAfter = g.getDriving() !== null;
+    return out;
+  });
+  await page.waitForFunction(() => (window as any).__game.ui.state() === 'dead', undefined, { timeout: 10_000 });
+  r.state = await page.evaluate(() => (window as any).__game.ui.state());
+  r.menu = await page.evaluate(() => document.querySelector('#menus')?.textContent ?? '');
+  expect(r.driving).toBe(true);
+  expect(r.stateDuringExit).toBe('playing'); // Szene läuft noch, erst danach das Menü
+  expect(r.drivingAfterStart).toBe(false);   // Fahrer wurde sofort aus dem Wagen genommen
+  expect(r.drivingAfter).toBe(false);
+  expect(r.state).toBe('dead');
+  expect(r.menu).toContain('FESTGENOMMEN');
+  expect(errors).toEqual([]);
+});
+
+test('Marktstand-Überfall: ein Zeuge ruft die Polizei, ein Beamter in Sichtweite löst sofort Fahndung aus', async ({ page }) => {
+  const errors: string[] = [];
+  page.on('pageerror', (e) => errors.push(e.message));
+  await start(page);
+  const r = await page.evaluate(() => {
+    const g = (window as any).__game, kd = (c: string, d: boolean) => window.dispatchEvent(new KeyboardEvent(d ? 'keydown' : 'keyup', { code: c }));
+    const step = (n: number) => { for (let i = 0; i < n; i++) g.step(0.05); };
+    let st: any = null;
+    for (let x = -700; x <= 700 && !st; x += 140) for (let z = -700; z <= 700 && !st; z += 140) { g.tp(x, z, 0); step(2); const a = g.city.stallsNear(x, z, 160); if (a.length) st = a[0]; }
+    if (!st) return { found: false };
+    g.tp(st.x, st.z - 2.0, 0); step(120); // Passanten nachrücken lassen
+    g.police.clear(); g.wanted.clear();
+    const ped = g.pedestrians.peds.find((p: any) => p.state === 'walk' && !p.bridge);
+    ped.x = st.x + 17; ped.z = st.z - 2;
+    kd('KeyG', true); step(3);
+    kd('KeyE', true); g.step(0.05); kd('KeyE', false);
+    const callers = g.pedestrians.peds.filter((p: any) => p.help?.mode === 'report').length;
+    const reports: number[] = [];
+    g.pedestrians.onReport.push(() => reports.push(g.wanted.heat));
+    for (let i = 0; i < 140; i++) { g.player.position.set(st.x, g.player.position.y, st.z - 2.0); g.step(0.05); }
+    return { found: true, callers, reports: reports.length };
+  });
+  expect(r.found).toBe(true);
+  expect(r.callers).toBe(1);
+  expect(r.reports).toBe(1);
   expect(errors).toEqual([]);
 });

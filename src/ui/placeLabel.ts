@@ -1,3 +1,4 @@
+import { esc } from './html';
 import { biomeAt, highwayDist, roadDistance } from '../world/terrain';
 import { CITY_NAME, districtAt, streetAt } from '../world/names';
 
@@ -14,7 +15,7 @@ export function createPlaceLabel(el: HTMLElement) {
     if (inInterior) { el.style.opacity = '0'; key = ''; hideAt = 0; }
     else if (k !== key) {
       key = k;
-      el.innerHTML = wild ? `${street}<small>${district}</small>` : `${street}<small>${district} · ${CITY_NAME}</small>`;
+      el.innerHTML = wild ? `${esc(street)}<small>${esc(district)}</small>` : `${esc(street)}<small>${esc(district + ' · ' + CITY_NAME)}</small>`;
       el.style.opacity = '1';
       hideAt = performance.now() + 4000;
     } else if (hideAt > 0 && performance.now() > hideAt) { hideAt = 0; el.style.opacity = '0'; }

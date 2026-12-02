@@ -75,7 +75,6 @@ export interface Collider { x: number; z: number; r: number; h: number; y?: numb
 
 export interface Prop { x: number; y: number; z: number; w: number; h: number; d: number; color: number }
 
-const PALETTE = [0xc9c3b8, 0xa9b4c2, 0xb8a99a, 0x9fa8a0, 0xd2c6a5, 0x8e99a8, 0xbfa5a0, 0xe0dcd2];
 const darken = (c: number, f: number) => (Math.round(((c >> 16) & 255) * f) << 16) | (Math.round(((c >> 8) & 255) * f) << 8) | Math.round((c & 255) * f);
 const GABLE_COLORS = [0x9b4a34, 0x7a3b2b, 0x4f5660, 0x6b5a4a, 0x8a5a3c];
 const AWNING_COLORS = [0xc03a2b, 0x2b6cb0, 0x2f855a, 0xd69e2e, 0x6b46c1, 0xdd6b20];

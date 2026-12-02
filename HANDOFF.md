@@ -1,7 +1,7 @@
 # HANDOFF
 
 ## Ziel
-Mein GTA: Three.js/TypeScript/Vite-Browserspiel (`npm run dev`, Port 5173). Stand: 465 Einheitstests (`npm test`), 21 Browser-Szenarien (`npm run e2e`), Typcheck sauber. Wunschliste `GTA Spielverbesserungen.txt` (Punkte 1 bis 33) ist umgesetzt.
+Mein GTA: Three.js/TypeScript/Vite-Browserspiel (`npm run dev`, Port 5173). Stand 2026-12-02: 572 Einheitstests (`npm test`), 29 Browser-Szenarien (`npm run e2e`), Typcheck sauber. Wunschliste `docs/GTA Spielverbesserungen.txt` (Punkte 1 bis 33) ist umgesetzt.
 
 ## Erledigt
 - Überfälle als Abläufe (`gameplay/holdup.ts`): Laden (Hände hoch, Kasse leeren, stiller Alarm), Marktstand, Geld-/Schmucktransporter (Besatzung steigt aus, Heck aufbrechen, 7 Beutesäcke, Wachmann schießt sichtbar).
@@ -21,9 +21,9 @@ Mein GTA: Three.js/TypeScript/Vite-Browserspiel (`npm run dev`, Port 5173). Stan
 
 ## Offene Punkte
 - Ton nur von Hand prüfbar (Sirenen, Türen, Winde, Löschstrahl, Hammerschläge).
-- Leistung auf schwacher Hardware ungetestet (Zentrum: 514 Draw-Calls, 259k Dreiecke, Update unter 1 ms).
-- Feuerwehr-Anfahrt noch 13 bis 55 s (Losfahren aus der Wache, Ecken).
-- Passanten und Beamte reagieren nur grob auf Überfälle; Tür der Polizeiwache nur flüchtig von außen gesehen.
+- Leistung auf schwacher Hardware ungetestet (Stand 2026-12-02: Zentrum 238k, Stadtrand 325k, Wüste 86k Dreiecke).
+- Feuerwehr: Median 16 bis 17 s, höchstens 42 s, aber in 8 % der Läufe Sprung (Ziel 3 % nicht erreicht, Versuche in `PLAN.md`, „N5 Nacharbeit“).
+- Zeugen und Beamte reagieren auf Transporter- und Stand-Überfälle (Stand 2026-12-02), beim Laden-Überfall im Innenraum nur der stille Alarm; Tür der Polizeiwache nur flüchtig von außen gesehen.
 
 ## Nächster Schritt
-Spieltest durch dich (Überfälle, Bautrupp, Festnahme am Steuer, Polizeiwache), danach Feinschliff in `main.ts`, `gameplay/holdup.ts`, `traffic/rescue.ts`, `traffic/autodrive.ts`.
+Stand vom 2026-12-02 ist über PR #3 in `main`; neue Arbeit auf einem eigenen Branch. Spieltest durch dich (Zeugenanruf, 2 Sterne beim Transporter, Aufploppen beim schnellen Drehen, Ton), danach Kandidaten: Gamepad, Tastenbelegung in Hilfe und Startmenü, Folgen draußen nach dem Ladenüberfall.

@@ -125,14 +125,22 @@ function spawnAtStation(scene: THREE.Scene, vehicles: Vehicle[], spec: VehicleSp
 export function spawnOnRoad(scene: THREE.Scene, vehicles: Vehicle[], spec: VehicleSpec, ax: number, az: number, px: number, pz: number, stations?: StationLot[], range: [number, number] = [70, 100]): Responder | null {
   const st = nearestStation(stations, ax, az, 170); // weiter entfernte Wachen brauchen länger als ein Start 70 bis 100 m vom Einsatzort
   if (st) { const r = spawnAtStation(scene, vehicles, spec, st, px, pz); if (r) return r; }
-  for (let tries = 0; tries < 12; tries++) {
+  for (let tries = 0; tries < 30; tries++) {
     const ang = Math.random() * Math.PI * 2, dist = range[0] + Math.random() * (range[1] - range[0]);
     const gx = ax + Math.cos(ang) * dist, gz = az + Math.sin(ang) * dist;
     if (!isCityChunk(Math.floor(gx / CHUNK_SIZE), Math.floor(gz / CHUNK_SIZE))) continue;
     const c = intersectionCenter(Math.round((gx - ROAD_CENTER) / CELL), Math.round((gz - ROAD_CENTER) / CELL));
-    const d = DIRS[Math.floor(Math.random() * 4)], o = laneOffset(d);
-    const x = c.x - d.dx * 40 + o.x, z = c.z - d.dz * 40 + o.z;
-    if (Math.hypot(x - ax, z - az) > range[1] + 25 || Math.hypot(x - px, z - pz) < Math.min(60, range[0] - 10) || vehicles.some((w) => Math.hypot(w.x - x, w.z - z) < 12)) continue;
+    // Je Fahrtrichtung liegt der Startpunkt 40 m vor der Kreuzung. Gültige Punkte (Abstand, frei) sammeln und den nehmen, bei dem der
+    // Einsatzort voraus liegt: sonst fährt ein Wagen oft erst von der Stelle weg (Wenden, 20 bis 40 m Umweg).
+    let best: { x: number; z: number; d: (typeof DIRS)[number]; score: number } | null = null;
+    for (const d of DIRS) {
+      const o = laneOffset(d), x = c.x - d.dx * 40 + o.x, z = c.z - d.dz * 40 + o.z;
+      if (Math.hypot(x - ax, z - az) > range[1] + 25 || Math.hypot(x - px, z - pz) < Math.min(60, range[0] - 10) || vehicles.some((w) => Math.hypot(w.x - x, w.z - z) < 12)) continue;
+      const score = (ax - x) * d.dx + (az - z) * d.dz + Math.random() * 0.01; // Zufall nur zum Auflösen von Gleichständen
+      if (!best || score > best.score) best = { x, z, d, score };
+    }
+    if (!best) continue;
+    const { x, z, d } = best;
     const v = new Vehicle(spec, x, z, Math.atan2(d.dx, d.dz));
     v.aiControlled = true;
     v.disposable = false;

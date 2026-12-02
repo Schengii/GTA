@@ -14,6 +14,16 @@ type State = 'walk' | 'down';
 
 /** So lange stehen Überfallene mit erhobenen Händen da. */
 export const ROB_FREEZE = 1.4;
+/** Überfall: Passanten bis zu diesem Abstand (m) heben die Hände, bevor sie fliehen. */
+export const HANDS_RANGE = 9;
+/** Überfall: der Zeuge, der die Polizei ruft, steht in diesem Abstand (m). Außerhalb der Fluchtwege-Schüsse, noch als Figur sichtbar. */
+export const CALLER_RANGE: readonly [number, number] = [16, 40];
+/** So lange dauert der Anruf (s): Zeit, den Zeugen zu verscheuchen. */
+export const CALL_TIME = 6;
+/** Eine Gefahr näher als so (m) bricht den Anruf ab. */
+export const CALL_SCARE = 14;
+
+const phoneGeo = new THREE.BoxGeometry(0.07, 0.16, 0.04), phoneMat = new THREE.MeshBasicMaterial({ color: 0x9fd8ff });
 export interface Ped {
   human: Human;
   /** Lebenspunkte (Pistole 25, Kopftreffer tötet sofort, Faust 12 bis 24). */
@@ -36,8 +46,8 @@ export interface Ped {
   panic: number;
   /** Flieht vor einer Gefahr (Feuer, Schüsse, Explosion): läuft vom Punkt weg. */
   flee?: { x: number; z: number };
-  /** Hilft einem Verletzten ('aid') oder ruft die Polizei ('call'): geht zum Opfer und bleibt t Sekunden. */
-  help?: { x: number; z: number; mode: 'aid' | 'call'; t: number; done?: boolean };
+  /** Hilft einem Verletzten ('aid') oder ruft die Polizei ('call'): geht zum Opfer und bleibt t Sekunden. 'report': bleibt stehen und meldet einen Überfall bei (x, z). */
+  help?: { x: number; z: number; mode: 'aid' | 'call' | 'report'; t: number; done?: boolean };
   /** Opfer: wurde von jemandem bemerkt (Hilfe, Anruf). */
   aided?: boolean; called?: boolean;
   /** Schwer verletzt: bleibt liegen, bis der Rettungswagen kommt. */
@@ -70,14 +80,45 @@ export class PedestrianManager {
   /** Ein Passant hat ein Opfer bemerkt und ruft die Polizei (x, z des Opfers). */
   onWitness: Array<(x: number, z: number) => void> = [];
   private witnessT = 0;
+  /** Ein Zeuge hat seinen Anruf beendet: Überfall bei (x, z) gemeldet. */
+  onReport: Array<(x: number, z: number) => void> = [];
+
+  /** Hilfe oder Anruf abbrechen und die Haltung dazu (Hocke, Telefon) zurücknehmen. */
+  private dropHelp(p: Ped) {
+    if (!p.help) return;
+    if (p.help.mode === 'report') { p.human.phone(false); p.human.hold(null); }
+    p.human.crouch(0);
+    p.help = undefined;
+  }
+
+  /**
+   * Zeugen eines Überfalls bei (x, z): wer dicht dran ist, hebt kurz die Hände und flieht dann; ein Passant in sicherer
+   * Entfernung bleibt stehen und ruft die Polizei (`onReport` nach CALL_TIME). Gibt den Anrufer zurück.
+   */
+  witnessHoldup(x: number, z: number): Ped | null {
+    let caller: Ped | null = null, best = Infinity;
+    for (const p of this.peds) {
+      if (p.state !== 'walk' || p.angry) continue;
+      const d = Math.hypot(p.x - x, p.z - z);
+      if (d <= HANDS_RANGE && p.freezeT === undefined) { this.alarm(p.x, p.z, 0.1, 7); p.flee = { x, z }; p.freezeT = ROB_FREEZE; }
+      else if (d >= CALLER_RANGE[0] && d <= CALLER_RANGE[1] && !p.bridge && !p.injured && d < best) { caller = p; best = d; }
+    }
+    if (!caller) return null;
+    this.dropHelp(caller);
+    caller.panic = 0; caller.flee = undefined; caller.freezeT = undefined;
+    caller.help = { x, z, mode: 'report', t: CALL_TIME };
+    caller.human.handsUp(0); caller.human.phone(true); caller.human.hold(new THREE.Mesh(phoneGeo, phoneMat));
+    return caller;
+  }
 
   /** Gefahr (Feuer, Schüsse, Explosion): Passanten im Radius geraten in Panik und laufen vom Punkt weg. */
   alarm(x: number, z: number, r: number, secs: number) {
     for (const p of this.peds) {
       if (p.state !== 'walk' || p.angry || Math.hypot(p.x - x, p.z - z) > r) continue;
+      if (p.help?.mode === 'report' && Math.hypot(p.x - x, p.z - z) > CALL_SCARE) continue; // der Zeuge telefoniert aus der Distanz weiter
       p.panic = Math.max(p.panic, secs);
       p.flee = { x, z };
-      p.help = undefined;
+      this.dropHelp(p);
       if (!p.bridge && Math.hypot(nodeCoord(p.ti) - x, nodeCoord(p.tj) - z) < Math.hypot(nodeCoord(p.ni) - x, nodeCoord(p.nj) - z)) { // läuft auf die Gefahr zu: sofort kehrtmachen
         [p.ni, p.ti] = [p.ti, p.ni]; [p.nj, p.tj] = [p.tj, p.nj]; p.t = 1 - p.t; p.bridgePlan = null;
       }
@@ -115,6 +156,7 @@ export class PedestrianManager {
   damage(p: Ped, amount: number, dx: number, dz: number, opts: { stun?: number; knock?: number; anger?: number } = {}): 'hit' | 'killed' {
     if (p.state !== 'walk') return 'hit';
     p.hp -= amount;
+    this.dropHelp(p);
     if (p.hp <= 0) {
       p.state = 'down';
       p.downT = 0;
@@ -143,6 +185,7 @@ export class PedestrianManager {
   /** Überfall: der Passant gibt sein Geld ab und flieht. false, wenn er schon beraubt wurde oder nicht läuft. */
   rob(p: Ped): boolean {
     if (p.state !== 'walk' || p.robbed || p.angry) return false;
+    this.dropHelp(p);
     p.robbed = true; p.panic = 10; p.speed = Math.max(p.speed, 1.8); p.freezeT = ROB_FREEZE;
     return true;
   }
@@ -154,6 +197,7 @@ export class PedestrianManager {
       if (p.state !== 'walk') continue;
       const dx = p.x - x, dz = p.z - z, d = Math.hypot(dx, dz);
       if (d > r) continue;
+      this.dropHelp(p);
       p.state = 'down';
       p.downT = 0;
       p.vx = (dx / (d || 1)) * 6; p.vz = (dz / (d || 1)) * 6;
@@ -261,6 +305,7 @@ export class PedestrianManager {
         const s = Math.sin(v.heading), c = Math.cos(v.heading);
         const lx = dx * -c + dz * s, lz = dx * s + dz * c;
         if (Math.abs(lx) < v.spec.width / 2 + 0.3 && Math.abs(lz) < v.spec.length / 2 + 0.3) {
+          this.dropHelp(p);
           p.state = 'down';
           p.downT = 0;
           p.vx = v.vx * 0.8; p.vz = v.vz * 0.8;
@@ -276,8 +321,14 @@ export class PedestrianManager {
 
       if (p.help) { // geht zum Opfer, kniet dort (Hilfe) oder telefoniert (Anruf)
         const h = p.help, dx = h.x - p.x, dz = h.z - p.z, d = Math.hypot(dx, dz);
-        if (p.panic > 0) p.help = undefined;
-        else if (d > 1.7) {
+        if (p.panic > 0) this.dropHelp(p);
+        else if (h.mode === 'report') { // steht, schaut zum Überfall und telefoniert
+          p.human.group.rotation.y = Math.atan2(dx, dz);
+          p.human.animate(0, dt);
+          h.t -= dt;
+          if (h.t <= 0) { this.dropHelp(p); p.panic = 5; p.flee = { x: h.x, z: h.z }; this.reanchor(p); this.onReport.forEach((f) => f(h.x, h.z)); }
+          continue;
+        } else if (d > 1.7) {
           p.x += (dx / d) * 2.4 * dt; p.z += (dz / d) * 2.4 * dt;
           p.human.group.rotation.y = Math.atan2(dx, dz);
           p.human.group.position.set(p.x, groundHeight(p.x, p.z, p.human.group.position.y + 0.5), p.z);
