@@ -178,3 +178,20 @@ describe('driveRoute: Startkreuzung liegt vor dem Wagen', () => {
     expect(st.route![0]).toEqual(a);
   });
 });
+
+import { planRoute } from './autodrive';
+describe('planRoute', () => {
+  const a = intersectionCenter(0, 0);
+  it('steht der Wagen mit dem Heck zum Ziel (frei), gewinnt der kürzere Start: der hinter ihm', () => {
+    // 22 m hinter der Kreuzung bei a mit Blick nach -x, Ziel weit in +x: zurück über a ist kürzer als voraus und wenden
+    const r = planRoute({ x: a.x + 22, z: a.z, heading: -Math.PI / 2 }, a.x + 5 * CELL, a.z, true);
+    expect(r.length).toBeGreaterThan(0);
+    expect(r[r.length - 1]).toEqual(intersectionCenter(5, 0));
+    expect(r[0].x).toBeGreaterThan(a.x); // beginnt bei der Kreuzung hinter dem Wagen (22 m in +x ... a.x + CELL), nicht bei a
+  });
+  it('fährt der Wagen (nicht frei), startet die Route an der Kreuzung voraus und wendet nie sofort', () => {
+    const r = planRoute({ x: a.x + 22, z: a.z, heading: -Math.PI / 2 }, a.x + 5 * CELL, a.z, false);
+    expect(r[0].x).toBeLessThanOrEqual(a.x + 1); // Kreuzung voraus (in -x)
+    expect(r[r.length - 1]).toEqual(intersectionCenter(5, 0));
+  });
+});

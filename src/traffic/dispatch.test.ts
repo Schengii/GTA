@@ -219,3 +219,27 @@ describe('Notruf: harte Obergrenze der Anfahrt', () => {
     expect(c.phase).toBe('serve');
   });
 });
+
+import { NEAR_NOGAIN, NEAR_STOP_DIST } from './dispatch';
+describe('Notruf: Ankunft in der Nähe', () => {
+  it('ein Wagen nahe am Spieler, der sich nicht mehr annähert (kreist), gilt nach NEAR_NOGAIN Sekunden als angekommen', () => {
+    const { svc, vehicles } = setup();
+    svc.call('fire', PX, PZ);
+    const c = svc.calls[0], v = vehicles[0];
+    v.x = PX + NEAR_STOP_DIST - 10; v.z = PZ; v.speed; // 25 m entfernt, aber nicht auf Ankunftsabstand (11 m)
+    c.noGain = NEAR_NOGAIN - 0.5; c.bestD = 0; // es gab schon einen besseren Abstand: keine neue Annäherung
+    svc.update(0.05, PX, PZ, null);
+    expect(c.phase).toBe('drive');
+    c.noGain = NEAR_NOGAIN + 1; c.bestD = 0;
+    svc.update(0.05, PX, PZ, null);
+    expect(c.phase).toBe('serve');
+  });
+  it('weit weg zählt das nicht: kein Ankommen allein wegen fehlender Annäherung', () => {
+    const { svc, vehicles } = setup();
+    svc.call('fire', PX, PZ);
+    const c = svc.calls[0];
+    vehicles[0].x = PX + 90; vehicles[0].z = PZ; c.noGain = NEAR_NOGAIN + 3; c.bestD = 0;
+    svc.update(0.05, PX, PZ, null);
+    expect(c.phase).toBe('drive');
+  });
+});

@@ -58,6 +58,8 @@ export const FINAL_GRACE = 8;
 /** Kommt der Wagen so lange nicht näher (Umweg im Kreis), wird er ebenfalls näher gesetzt. */
 export const NO_GAIN_LIMIT = 20;
 export const NEAR_STOP_DIST = 35, NEAR_STOP_TIME = 3;
+/** Wagen näher als NEAR_STOP_DIST, der sich so lange nicht mehr annähert (Spieler abseits der Straße, Wagen kreist), gilt als angekommen. */
+export const NEAR_NOGAIN = 4;
 /** Längste Anfahrt in Sekunden, danach gilt der Wagen als angekommen. */
 export const ARRIVE_TIMEOUT = 120;
 
@@ -182,7 +184,7 @@ export class DispatchService {
         if (c.relocations < MAX_RELOCATIONS && d > RELOCATE_DIST && (c.stuck > STUCK_LIMIT || c.sinceMove > (c.relocations === 0 ? DRIVE_LIMIT : DRIVE_LIMIT_RETRY) || c.noGain > NO_GAIN_LIMIT)) this.relocate(c, px, pz);
         if (!c.final && c.t > FINAL_LIMIT) { if (d > 30) this.hardMove(c, px, pz); else c.final = true; } // nahe, aber kreisend: nach FINAL_GRACE gilt er als angekommen
         c.nearStop = d < NEAR_STOP_DIST && v.speed < 0.6 ? c.nearStop + dt : 0;
-        if ((d < 11 && v.speed < 1.5) || c.nearStop >= NEAR_STOP_TIME || (d < NEAR_STOP_DIST && c.stuck > 4) || (c.final && c.t > FINAL_LIMIT + FINAL_GRACE) || c.t > ARRIVE_TIMEOUT) { c.phase = 'serve'; c.t = 0; this.hooks.arrived(c.kind); this.spawnCrew(c); }
+        if ((d < 11 && v.speed < 1.5) || c.nearStop >= NEAR_STOP_TIME || (d < NEAR_STOP_DIST && c.stuck > 4) || (d < NEAR_STOP_DIST && c.noGain > NEAR_NOGAIN) || (c.final && c.t > FINAL_LIMIT + FINAL_GRACE) || c.t > ARRIVE_TIMEOUT) { c.phase = 'serve'; c.t = 0; this.hooks.arrived(c.kind); this.spawnCrew(c); }
       } else if (c.phase === 'serve') {
         v.update(dt, { throttle: 0, steer: 0, handbrake: true }, world);
         this.updateCrew(c, px, pz, dt);

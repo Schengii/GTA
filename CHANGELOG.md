@@ -11,7 +11,7 @@ Format nach [Keep a Changelog](https://keepachangelog.com/de/1.1.0/). Versionen 
 
 ### Geändert
 - Beutesäcke werden aus Gebäuden, Masten und Bäumen geschoben und sind immer erreichbar.
-- Einsatzwagen: Routenstart an der Kreuzung vor dem Wagen, Startrichtung zum Einsatzort, mehr Spawn-Versuche; Feuerwehr-Anfahrt im Median 23 statt 36 s, Sprünge in 25 statt 59 % der Läufe.
+- Einsatzwagen planen ihre Route über das Straßennetz (`traffic/netRoute.ts`): gesperrte Abschnitte und Sackgassen werden umfahren, Start an der Kreuzung voraus, Startrichtung zum Einsatzort, Ankunft auch bei kreisendem Wagen in der Nähe; Feuerwehr-Anfahrt im Median 16 statt 36 s, höchstens 44 s, Sprünge in 7 statt 59 % der Läufe (192 Messläufe).
 - `wildlife.test.ts` mit festem Zufallsstrom; E2E-Szenarien reproduzierbar, CI-E2E 5 bis 8 statt 9 bis 14 Minuten.
 
 ## [0.2.0] - 2026-12-01
@@ -38,5 +38,5 @@ Umsetzung von `PLAN.md` (Analyse und Maßnahmenplan vom selben Tag). Alle 24 Ma�
 - Alte Pläne als Archiv markiert, Wunschliste nach `docs/` verschoben.
 
 ### Bekannt
-- Einsatzwagen umfahren keine gesperrten Straßenabschnitte (Baustellenzäune); dann greifen die Notbremsen (Umsetzen, Sprung nach 38 s).
+- Einsatzwagen bleiben in rund 5 % der Läufe an einer Kreuzungsecke hängen; dann greift der Sprung nach 38 s.
 - Die Hilfe (`H`) und das Startmenü nennen weiter die Standardtasten; Hinweise im Spiel (`E: …`) folgen der Belegung.
