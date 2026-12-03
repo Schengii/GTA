@@ -63,6 +63,8 @@ import { padLocalize } from './ui/gamepad';
 import { installDebugApi } from './debugApi';
 import { homeMenuHtml, interiorHint, shopMenuHtml } from './ui/shopMenu';
 import { MOUSE_LOOK_HOLD, createCameraRig } from './render/cameraRig';
+import { camsNear, cameraSeeing, type SecCam } from './world/cameras';
+import { buildCameraMeshes, updateCameraMeshes } from './world/cameraMesh';
 import { KEYMAP_KEY, REBINDABLE, bindingRows, keyLabel, localizeKeys, parseBindings, rebind, setKeyLayout, translate, type KeyBindings } from './ui/keymap';
 import { KEY_HELP, helpHtml } from './ui/keyHelp';
 import { prefersReducedMotion, shakeFactor } from './ui/motion';
@@ -241,7 +243,7 @@ function gainXp(n: number) {
   banner(`LEVEL ${lv}!  +$${reward}${ups.map(perkText).join('')}`);
 }
 function onKill(kind: 'ped' | 'cop', x: number, z: number) {
-  if (kind === 'ped') { progress.kills++; if (police.witness(x, z)) { wanted.atLeast(8); wanted.markLethal(); } police.report(x, z); } else { progress.copKills++; wanted.atLeast(15); wanted.markLethal(); }
+  if (kind === 'ped') { progress.kills++; wanted.offense(0, { x, z, r: 45, min: 8, lethal: true }); } else { progress.copKills++; wanted.atLeast(15); wanted.markLethal(); }
   gainXp(kind === 'ped' ? XP.kill : XP.copKill);
   dropAt(x, z);
 }
@@ -312,6 +314,27 @@ police.copLos = (ax, az, bx, bz) => {
 };
 police.onStrip.push((v) => { if (v === driving) banner('NAGELBAND – REIFEN PLATT'); sfx.crash(6); });
 police.bystanders = () => pedestrians.peds; // Streifen bremsen und weichen Passanten aus
+/**
+ * Fahndung nur mit Zeugen: eine Straftat zählt, wenn ein Beamter sie sieht (sofort), eine Überwachungskamera sie aufnimmt
+ * (nach der Auswertung) oder ein Passant sie bemerkt und anruft. Im Gebäude zeichnen die Kameras des Ladens auf.
+ */
+const camMeshes = buildCameraMeshes();
+scene.add(camMeshes.poles, camMeshes.walls);
+let camList: SecCam[] = [], camT = 0, camBannerT = 0;
+const camsAt = (x: number, z: number, r: number) => camsNear(x, z, r, city.shopsNear(x, z, r + 30));
+wanted.where = () => (driving ? { x: driving.x, z: driving.z } : { x: player.position.x, z: player.position.z });
+wanted.gate = (x, z, r, heard) => {
+  if (interior) return 'camera';
+  if (police.spots(x, z, 50)) return 'police';
+  if (cameraSeeing(camsAt(x, z, 45), x, z, police.copLos!)) return 'camera';
+  if (pedestrians.witnessCrime(x, z, r, heard, police.copLos!)) return 'witness';
+  return null;
+};
+wanted.onReported.push((x, z, by) => {
+  if (by === 'police') return; // Beamter vor Ort: die Verfolgung beginnt sofort
+  police.tip(x, z); police.report(x, z);
+  banner(by === 'camera' ? 'ÜBERWACHUNGSKAMERA: POLIZEI ALARMIERT' : 'EIN ZEUGE HAT DIE POLIZEI GERUFEN');
+});
 police.heliSight = (ax, ay, az, bx, by, bz) => {
   const dx = bx - ax, dy = by - ay, dz = bz - az, d = Math.hypot(dx, dy, dz) || 1;
   return !city.rayHit({ ox: ax, oy: ay, oz: az, dx: dx / d, dy: dy / d, dz: dz / d }, d - 2, 'building');
@@ -437,8 +460,11 @@ function banner(text: string) { bannerEl.textContent = text; bannerEl.style.opac
 
 // Verbrechen: Fußgänger überfahren
 pedestrians.onWitness.push((x, z) => { police.report(x, z); });
-pedestrians.onReport.push((x, z) => { wanted.crime(1.5); police.report(x, z); banner('EIN ZEUGE HAT DIE POLIZEI GERUFEN'); });
-pedestrians.onHit.push((v) => { if (v === driving) { wanted.crime(1.5); if (police.witness(v.x, v.z)) { wanted.atLeast(8); wanted.markLethal(); } } });
+pedestrians.onReport.push((x, z) => { // Anruf eines Zeugen: offene Taten dort werden gemeldet; sonst (Überfall-Zeuge) wie bisher
+  if (wanted.witnessCall(x, z)) return;
+  wanted.crime(1.5); police.tip(x, z); police.report(x, z); banner('EIN ZEUGE HAT DIE POLIZEI GERUFEN');
+});
+pedestrians.onHit.push((v) => { if (v === driving && wanted.offense(1.5, { x: v.x, z: v.z, r: 40 }) === 'police') { wanted.atLeast(8); wanted.markLethal(); } });
 pedestrians.onAttack.push((dmg) => { if (!driving && !interior) { stats.damage(dmg, 0.3); hurtEl.style.opacity = '1'; hurtT = 0.3; sfx.crash(4); } });
 const speedEl = document.getElementById('speed')!;
 const hintEl = document.getElementById('hint')!;
@@ -551,7 +577,7 @@ const mapSource = (period: number): MapSource => ({
   city, police, vehicles, owned, driving, trainX: trains.x, stuntMask: progress.stuntMask, wantedStars: wanted.stars,
   fleet: fleet.map((f) => f.plane ?? f.boat!), trams: trams.cars.map((c) => ({ x: c.x, z: c.z, mid: c === c.tram.cars[1] })),
   onMission: questBusy || missions.phase === 'active' || taxiJob.phase === 'pickup' || taxiJob.phase === 'ride',
-  flash: Math.floor(performance.now() / period) % 2 === 0,
+  flash: Math.floor(performance.now() / period) % 2 === 0, cams: camList,
 });
 // Maus: Ein Klick ins Spiel fängt den Zeiger (Zeigersperre), danach dreht jede Bewegung die Kamera;
 // Linksklick schießt (wie G), Rechtsklick zielt. Ohne Sperre (abgelehnt oder Esc) dreht Ziehen die Kamera.
@@ -971,9 +997,7 @@ function footMugging(door: FootTargets['door']) {
       if (pressed.has('KeyE') && pedestrians.rob(target)) {
         const loot = muggingLoot(Math.random());
         stats.earn(loot); progress.muggings++; gainXp(XP.mugging);
-        wanted.crime(1.3);
-        police.report(target.x, target.z);
-        if (police.witness(target.x, target.z)) wanted.atLeast(3);
+        if (wanted.offense(1.3, { x: target.x, z: target.z, r: 30 }) === 'police') wanted.atLeast(3);
         banner(`ÜBERFALL  +$${loot}`);
         sfx.unlock();
       }
@@ -1017,7 +1041,7 @@ function boardVehicle(near: Vehicle) {
     const ownTank = near.spec.kind === 'tank' && owned.some((o) => o.v === near);
     if (!ownTank && near.spec.kind === 'tank' && police.release(near)) { wanted.crime(6); wanted.atLeast(STAR_THRESHOLDS[3]); banner('PANZER GEKLAUT – DAS MILITÄR RÜCKT AN!'); } // Panzer aus der Basis
     else if (!ownTank && (police.release(near) || (wasDispatch && near.spec.style === 'police'))) { wanted.crime(2.5); wanted.atLeast(8); banner('STREIFENWAGEN GEKLAUT – VERFOLGUNG!'); } // Polizeiauto-Klau
-    else if (near.aiControlled) { wanted.crime(0.8); if (police.witness(near.x, near.z)) wanted.atLeast(3); } // Auto-Klau: bei Zeugen Verhaftung
+    else if (near.aiControlled && wanted.offense(0.8, { x: near.x, z: near.z, r: 25 }) === 'police') wanted.atLeast(3); // Auto-Klau: sieht ein Beamter zu, Verhaftung
     rescue.release(near);
     medics.release(near);
     traffic.release(near); // übernommenes KI-Auto
@@ -1197,7 +1221,7 @@ const fuel = createFuel({
   money: () => stats.money, pay: (n) => stats.earn(-n), stars: () => wanted.stars, banner,
   hint: (t) => { hintEl.textContent = t; },
   pumpNear: (x, z, r) => city.pumpNear(x, z, r),
-  fraud: (x, z) => { police.report(x, z); wanted.crime(1.2); wanted.atLeast(3); },
+  fraud: (x, z) => { wanted.offense(1.2, { x, z, r: 30, min: 3 }); }, // Tankstellen haben Kameras
   pumpSound: () => sfx.pump(),
 });
 function refuelHelp() {
@@ -1571,9 +1595,9 @@ const playerFire = createPlayerFire({
   camera, scene, bullets, grenades, particles, sfx, pedestrians, loadout, city, vehicles,
   player: () => player, driving: () => driving, indoors: () => !!interior, gunDown, triggerDown, carAim: carAiming, yaw: () => yaw,
   aimAssist, crosshairAssist, crosshairPoint, shotHeard,
-  onShot: (crime) => { progress.shots++; if (crime > 0) wanted.crime(crime); },
+  onShot: (crime) => { progress.shots++; if (crime > 0) wanted.offense(crime, { r: 70, heard: true }); },
   noteShot: (x, z) => stalls.noteShot(x, z),
-  crime: (n) => wanted.crime(n),
+  crime: (n) => { wanted.offense(n, { r: 40 }); },
   recoil: (t) => { recoilT = t; },
   shake: (t) => { shakeT = Math.max(shakeT, t); },
   shell: (sh) => shells.push(sh),
@@ -1600,7 +1624,7 @@ function melee() {
   if (t.kind === 'ped') {
     const res = pedestrians.damage(t.p, strike.damage, fx, fz, { stun: strike.stun, knock: strike.knock, anger: 0.4 });
     blood(t.p.x, 1.3, t.p.z); hitMarker(res === 'killed' || strike.stun > 0);
-    wanted.crime(res === 'killed' ? 1.5 : 0.8);
+    wanted.offense(res === 'killed' ? 1.5 : 0.8, { x: t.p.x, z: t.p.z, r: 30 });
     if (res === 'killed') { stats.earn(10); onKill('ped', t.p.x, t.p.z); }
   } else {
     const res = police.damageOfficer(t.o, strike.damage, { stun: strike.stun });
@@ -1813,7 +1837,7 @@ const dutyRun = createDutyRunner({
 /** Fahrzeugschäden aus Aufprällen, Rauch, Feuer und Explosionen (vehicles/damageWiring.ts). */
 const vehicleDamage = createVehicleDamage({
   vehicles, city, particles, sfx, debris, repairCrew, police, pedestrians,
-  driving: () => driving, player: () => player.position, hurt: (n, k) => stats.damage(n, k), crime: (n) => wanted.crime(n),
+  driving: () => driving, player: () => player.position, hurt: (n, k) => stats.damage(n, k), crime: (n) => { wanted.offense(n, { r: 90, heard: true }); },
   eject: (x, z) => { player.position.set(x, 0, z); player.visible = true; driving = null; },
   shake: (n) => { shakeT = Math.max(shakeT, n); },
 });
@@ -1947,7 +1971,16 @@ function updatePolice(dt: number, px: number, pz: number) {
   }
   police.update(dt, wanted.stars, driving ? driving.x : px, driving ? driving.z : pz, driving ? driving.speed : 0, city, driving && driving.speed > 6 ? { x: driving.vx, z: driving.vz } : undefined);
   // Fahndung: gesehen wird man nur mit freier Sichtlinie (Häuser verdecken), der Hubschrauber sieht von oben
-  wanted.update(dt, police.sees(px, pz, 70, police.copLos!) || (police.heliLit && police.heliDistance(px, pz) < 150), police.nearest(px, pz) > 120 && police.heliDistance(px, pz) > 160, police.playerHidden);
+  { // Kameras um den Spieler: zeichnen, und bei Fahndung melden sie seine Position (die Polizei sucht dann dort)
+    camT -= dt; camBannerT -= dt;
+    if (camT <= 0) { camT = 0.5; camList = interior ? [] : camsAt(px, pz, 130); updateCameraMeshes(camMeshes, camList, (x, z) => groundHeight(x, z)); }
+    if (wanted.stars > 0 && !interior && !police.playerHidden && !police.seesPlayer(px, pz) && cameraSeeing(camList, px, pz, police.copLos!)) {
+      police.tip(px, pz);
+      wanted.unseen = Math.min(wanted.unseen, 2);
+      if (camBannerT <= 0) { camBannerT = 8; banner('KAMERA HAT DICH ERFASST'); }
+    }
+  }
+  wanted.update(dt, police.seesPlayer(px, pz), police.nearest(px, pz) > 120 && police.heliDistance(px, pz) > 160, police.playerHidden);
   vehicleDamage.update(dt);
   if (stats.dead) triggerDeath('GESTORBEN', DEATH_PENALTY);
 }
@@ -2407,6 +2440,7 @@ if (import.meta.env.DEV) void loadInterior().finally(() => installDebugApi({
   countryTraffic,
   parkedCars,
   pedestrians,
+  camsAt, secCams: () => camList,
   city,
   scene,
   renderer,

@@ -20,6 +20,8 @@ export const HANDS_RANGE = 9;
 export const CALLER_RANGE: readonly [number, number] = [16, 40];
 /** So lange dauert der Anruf (s): Zeit, den Zeugen zu verscheuchen. */
 export const CALL_TIME = 6;
+/** Näher als dieser Abstand (m) ruft niemand an: wer so dicht dran ist, flieht. */
+export const WITNESS_MIN = 4;
 /** Eine Gefahr näher als so (m) bricht den Anruf ab. */
 export const CALL_SCARE = 14;
 
@@ -136,6 +138,30 @@ export class PedestrianManager {
     caller.help = { x, z, mode: 'report', t: CALL_TIME };
     caller.human.handsUp(0); caller.human.phone(true); caller.human.hold(new THREE.Mesh(phoneGeo, phoneMat));
     return caller;
+  }
+
+  /**
+   * Hat ein Passant die Tat bei (x, z) mitbekommen? Telefoniert dort schon ein Zeuge, zählt die Tat mit. Sonst wird ein Passant
+   * in `WITNESS_MIN` bis `r` m Abstand mit freier Sicht (`los`; bei `heard` reicht Hören) zum Anrufer (`onReport` nach CALL_TIME).
+   * Opfer und Verletzte rufen nicht an. Liefert, ob ein Zeuge anruft.
+   */
+  witnessCrime(x: number, z: number, r: number, heard: boolean, los?: (ax: number, az: number, bx: number, bz: number) => boolean): boolean {
+    if (this.peds.some((p) => p.help?.mode === 'report' && Math.hypot(p.help.x - x, p.help.z - z) < 40)) return true;
+    let caller: Ped | null = null, best = Infinity;
+    for (const p of this.peds) {
+      if (p.state !== 'walk' || p.angry || p.injured || p.bridge || p.hp <= 0) continue;
+      const d = Math.hypot(p.x - x, p.z - z);
+      if (d < WITNESS_MIN || d > r) continue;
+      if (!heard && los && !los(p.x, p.z, x, z)) continue;
+      const score = Math.abs(d - 18); // am liebsten aus sicherer Entfernung
+      if (score < best) { best = score; caller = p; }
+    }
+    if (!caller) return false;
+    this.dropHelp(caller);
+    caller.panic = 0; caller.flee = undefined; caller.freezeT = undefined;
+    caller.help = { x, z, mode: 'report', t: CALL_TIME };
+    caller.human.handsUp(0); caller.human.phone(true); caller.human.hold(new THREE.Mesh(phoneGeo, phoneMat));
+    return true;
   }
 
   /** Gefahr (Feuer, Schüsse, Explosion): Passanten im Radius geraten in Panik und laufen vom Punkt weg. */

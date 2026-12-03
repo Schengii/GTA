@@ -5,7 +5,7 @@ import { CELL, groundHeight } from '../world/city';
 import { createHuman, type Human } from './human';
 import { nearestNode, nodeCoord, stepToward } from './pedGraph';
 import { BLOCK, CHUNK_SIZE } from '../world/dims';
-import { PoliceHeli, heliForStars, heliSpeedFor, HELI_FIRE_RANGE } from './helicopter';
+import { PoliceHeli, heliForStars, heliSpeedFor, HELI_FIRE_RANGE, HELI_HOLD, HELI_SIGHT } from './helicopter';
 import { BASE, SEA_LEVEL, WILD_ROAD_SPACING, ROAD_OFFSET, isCityChunk, terrainHeight } from '../world/terrain';
 import { buildRoadblockDecor } from './roadblockDecor';
 import { freeParkingSpot } from '../world/parking';
@@ -205,9 +205,13 @@ export function copHeading(x: number, z: number, tx: number, tz: number): number
  * die Straßen (keine Abkürzung über Gehwege und Plätze). Höchsttempo in der Stadt `CHASE_CITY` × Höchstgeschwindigkeit, in
  * Kurven `CHASE_TURN` m/s. Vor Fußgängern und Zivilautos im Fahrweg wird gebremst und ausgewichen.
  */
+/** Polizisten zu Fuß und Straßensperren sehen den Gesuchten nur aus der Nähe (m). */
+export const OFFICER_SIGHT = 35, BLOCK_SIGHT = 45;
 export const CHASE_DIRECT = 45, CHASE_CITY = 0.85, CHASE_TURN = 10;
 /** Fußgänger: Abstand (m), ab dem eine Streife vor ihnen anhält; Zivilautos: Sicherheitsabstand. */
 export const PED_STOP = 3.5, CAR_GAP = 2.5;
+/** Rangieren (unter `CREEP_BELOW` m/s) mit Passanten im Umkreis von `CREEP_NEAR` m: Schritttempo `CREEP` (unter der Unfallschwelle von 3 m/s). */
+export const CREEP_BELOW = 6, CREEP_NEAR = 4.5, CREEP = 2.4;
 
 /** Abstand zum nächsten Punkt im Fahrweg (Korridor der Länge `len` und halben Breite `hw` vor dem Wagen), sonst Infinity. */
 export function clearAhead(x: number, z: number, heading: number, len: number, hw: number, pts: Iterable<{ x: number; z: number }>): number {
@@ -225,8 +229,9 @@ export function clearAhead(x: number, z: number, heading: number, len: number, h
  * Wunschtempo einer Streife in der Stadt (m/s): Grenze für die Stadt, langsamer beim Einlenken und vor Kurven auf dem Weg,
  * Halt vor Fußgängern, Abstand zu Autos davor.
  */
-export function chaseSpeedCap(maxSpeed: number, steerDelta: number, turnAhead: number, distToTurn: number, speed: number, pedDist: number, carDist: number, carLen: number): number {
+export function chaseSpeedCap(maxSpeed: number, steerDelta: number, turnAhead: number, distToTurn: number, speed: number, pedDist: number, carDist: number, carLen: number, pedAround = Infinity): number {
   let cap = maxSpeed * CHASE_CITY;
+  if (speed < CREEP_BELOW && pedAround < CREEP_NEAR) cap = Math.min(cap, CREEP);
   if (Math.abs(steerDelta) > 0.4) cap = Math.min(cap, CHASE_TURN);
   if (turnAhead > 0.6 && distToTurn < Math.max(14, speed * 1.6)) cap = Math.min(cap, CHASE_TURN);
   if (pedDist < Infinity) cap = Math.min(cap, Math.max(0, (pedDist - PED_STOP) * 1.3));
@@ -509,7 +514,7 @@ export class PoliceManager {
     const want = officersForStars(stars);
     const mode = officerMode(stars, this.lethal);
     let arresting = false;
-    if (this.officerCount < want && Math.random() < dt * 0.8 && (!this.engaged || this.lostT < 6)) this.spawnOfficer(tx, tz); // nach dem Abhängen kommen keine frischen Polizisten
+    if (this.officerCount < want && Math.random() < dt * 0.8 && (!this.engaged || this.lostT < 6)) this.spawnOfficer(this.searching && this.lastSeen ? this.lastSeen.x : tx, this.searching && this.lastSeen ? this.lastSeen.z : tz); // nach dem Abhängen keine frischen Polizisten; ohne Sicht nur am letzten bekannten Ort
     for (let i = this.officers.length - 1; i >= 0; i--) {
       const o = this.officers[i], g = o.human.group;
       const dx = tx - o.x, dz = tz - o.z, dist = Math.hypot(dx, dz);
@@ -593,6 +598,8 @@ export class PoliceManager {
   /** Tat melden (Mord, Überfall): ein Streifenwagen fährt mit Blaulicht zum Tatort und ermittelt. */
   /** Streife zum Ort schicken; `accident`: Tatort mit Leitkegeln absperren (Unfall, Laden-Überfall). */
   report(x: number, z: number, accident = false) { return this.investigations.report(x, z, accident); }
+  /** Hinweis (Zeuge, Kamera): die Polizei sucht ab jetzt um diesen Ort, solange sie den Spieler nicht selbst sieht. */
+  tip(x: number, z: number) { this.lastSeen = { x, z }; }
 
   /** Blaulicht eines Wagens (0 aus, 1 rot, 2 blau). */
   setBeaconPhase(c: Cop, phase: 0 | 1 | 2) { setBeacon(c, phase); }
@@ -621,6 +628,19 @@ export class PoliceManager {
     if (includeBlocks) for (const b of this.blocks) for (const c of b.cars) if (ok(c.vehicle.x, c.vehicle.z)) return true;
     if (includeOfficers) for (const o of this.officers) if (ok(o.x, o.z)) return true;
     return false;
+  }
+
+  /**
+   * Sieht die Polizei den gesuchten Spieler gerade (hält die Fahndung am Laufen)? Streifenwagen bis 70 m, Polizisten zu Fuß und
+   * Sperren nur aus der Nähe (sie erscheinen laufend um den Spieler und würden sonst jedes Abkühlen verhindern), Hubschrauber mit
+   * Scheinwerfer bis `HELI_HOLD`.
+   */
+  seesPlayer(x: number, z: number) {
+    const los = this.copLos ?? (() => true);
+    if (this.sees(x, z, 70, los, false, false)) return true;
+    if (this.officers.some((o) => o.state === 'run' && !o.soldier && Math.hypot(o.x - x, o.z - z) < OFFICER_SIGHT && los(o.x, o.z, x, z))) return true;
+    if (this.blocks.some((b) => b.cars.some((c) => Math.hypot(c.vehicle.x - x, c.vehicle.z - z) < BLOCK_SIGHT && los(c.vehicle.x, c.vehicle.z, x, z)))) return true;
+    return this.heliLit && this.heliDistance(x, z) < HELI_HOLD;
   }
 
   /** Hat ein Polizist (zu Fuß, im Wagen oder an einer Wache geparkt) das Verbrechen an diesem Punkt mitbekommen? */
@@ -829,7 +849,7 @@ export class PoliceManager {
       if (dBase < 4000 && this.milT > delay && this.milSpawnT <= 0 && mil < (stars >= 5 ? 3 : 2) && (!this.engaged || this.lostT < 6)) {
         const before = this.cops.length;
         this.forceKind = milKind;
-        this.spawn(tx, tz);
+        this.spawn(ax, az); // ohne Sicht: Verstärkung um den letzten bekannten Ort, nicht um den Spieler
         this.forceKind = null;
         if (this.cops.length > before) {
           this.milSpawnT = 18;
@@ -841,7 +861,7 @@ export class PoliceManager {
     } else this.milT = 0;
     this.spawnTimer -= dt;
     if (this.cops.length < want && this.spawnTimer <= 0 && (!this.engaged || this.lostT < 6)) {
-      this.spawn(tx, tz);
+      this.spawn(ax, az);
       this.spawnTimer = 1.2;
     }
 
@@ -921,9 +941,10 @@ export class PoliceManager {
           steer = THREE.MathUtils.clamp(delta * 2.2, -1, 1);
           throttle = Math.abs(delta) > 1.9 ? 0.4 : dist < 20 && targetSpeed < 3.5 ? 0 : !seen && Math.hypot(ax - v.x, az - v.z) < 22 ? 0.3 : 1;
           if (!wild) { // Stadt: Tempo nach Lage (Kurven, Fußgänger, Autos davor)
-            const len = 6 + v.speed * 1.4, hw = v.spec.width / 2 + 0.8;
+            const len = 8 + v.speed * 1.6, hw = v.spec.width / 2 + 1.6; // breit genug für Passanten, die vom Bordstein auf die Fahrbahn treten
             const pd = clearAhead(v.x, v.z, v.heading, len, hw, peds), cd = clearAhead(v.x, v.z, v.heading, 5 + v.speed, v.spec.width / 2 + 0.6, civ);
-            const cap = chaseSpeedCap(v.spec.maxSpeed, delta, turnAhead, distToTurn, v.speed, pd, cd, v.spec.length);
+            const around = peds.reduce((m, p) => Math.min(m, Math.hypot(p.x - v.x, p.z - v.z) - v.spec.length / 2), Infinity);
+            const cap = chaseSpeedCap(v.spec.maxSpeed, delta, turnAhead, distToTurn, v.speed, pd, cd, v.spec.length, around);
             if (v.speed > cap + 1) throttle = -1; else if (v.speed > cap) throttle = Math.min(throttle, 0);
           }
           if (v.speed < 1 && dist > 20) {
@@ -984,7 +1005,7 @@ export class PoliceManager {
     const phase = Math.sin(this.flash * 14) > 0;
     // Straßensperren: neue vor dem fahrenden Spieler, alte abbauen, wenn weit weg oder die Fahndung nachlässt
     this.blockTimer -= dt;
-    if (this.blocks.length < roadblocksForStars(stars) && this.blockTimer <= 0 && dir && (!this.engaged || this.lostT < 6)) {
+    if (this.blocks.length < roadblocksForStars(stars) && this.blockTimer <= 0 && dir && this.engaged && this.lostT < 3) { // Sperren nur, solange ein Verfolger oder der Hubschrauber den Spieler sieht (Sperren selbst zählen nicht, sonst entsteht eine endlose Kette)
       this.blockTimer = 1.5;
       for (const ahead of [170, 190, 150, 210]) { // freie Stelle suchen (nicht auf Verkehr)
         const s = roadblockSpot(tx, tz, dir.x, dir.z, ahead);
@@ -1040,7 +1061,7 @@ export class PoliceManager {
     if (h) {
       if (!want) h.leaving = true;
       const gy = groundHeight(tx, tz);
-      this.heliLit = !this.playerHidden && stars >= 4 && !h.leaving && h.distTo(tx, tz) < 260 && (this.heliSight ? this.heliSight(h.x, h.y - 1.4, h.z, tx, gy + 1.5, tz) : true);
+      this.heliLit = !this.playerHidden && stars >= 4 && !h.leaving && h.distTo(tx, tz) < HELI_SIGHT && (this.heliSight ? this.heliSight(h.x, h.y - 1.4, h.z, tx, gy + 1.5, tz) : true);
       h.update(dt, ax, az, groundHeight(ax, az), phase, this.heliLit, heliSpeedFor(stars)); // ohne Sicht kreist er über dem letzten bekannten Ort
       if (stars >= 5 && !h.leaving && this.heliLit && h.distTo(tx, tz) < HELI_FIRE_RANGE) {
         h.fireCd -= dt;

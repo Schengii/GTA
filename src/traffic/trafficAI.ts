@@ -3,12 +3,15 @@ import { BLOCK, CELL, ROAD } from '../world/city';
 import type { ChunkManager } from '../world/chunkManager';
 import type { Vehicle } from '../vehicles/vehicle';
 import { signalState } from './signals';
+import { passOffset, passTarget, passedPoint, scanAhead } from './obstacleAvoid';
 import { canEnter, exitsFor, segmentFrom, nodeKind, yieldsTo } from '../world/network';
 
 export interface Pt { x: number; z: number }
 export interface Dir { dx: number; dz: number }
 
 export const LANE = 3.5;
+/** Feste Hindernisse: Suchtakt (s) und Tempo beim Vorbeifahren (m/s). */
+const SCAN_EVERY = 0.25, PASS_SPEED = 6;
 const STOP_AT = 11; // Abstand der Fahrzeugmitte zur Kreuzungsmitte an der Haltelinie
 const APPROACH = 8; // Abstand der Wegpunkte zur Kreuzungsmitte (Straße ist 14 breit)
 export const ROAD_CENTER = BLOCK + ROAD / 2;
@@ -103,9 +106,19 @@ export class TrafficAI {
   private d2: Dir = { dx: 0, dz: 0 };
   private stuckT = 0;
   private ignoreT = 0;
+  /** Festes Hindernis voraus (alle `SCAN_EVERY` s neu gesucht) und laufendes Vorbeifahren daran. */
+  private obst: Pt | null = null;
+  private scanT = Math.random() * 0.25;
+  private pass: { ox: number; oz: number; off: number; h: number } | null = null;
+  /** Zurücksetzen nach Festfahren an einem festen Hindernis (Sekunden). */
+  private backT = 0;
+  /** Sekunden ohne Probleme in Fahrt: setzt den Festfahr-Zähler zurück. */
+  private okT = 0;
   readonly cruise: number;
   /** Zu lange festgesteckt: Manager darf das Auto entfernen. */
   stuck = false;
+  /** Letztes Wunschtempo und ob mit gutem Grund gehalten wird (für Tests und Festfahr-Erkennung). */
+  desiredNow = 0; holdNow = false; why = '';
   /** Bus: Abstand zur nächsten Haltestelle voraus (vom Manager gesetzt), sonst null. */
   stopAhead: number | null = null;
   /** Verbleibende Haltezeit an einer Haltestelle in Sekunden. */
@@ -154,11 +167,46 @@ export class TrafficAI {
     }
     const target = this.queue[0];
     const desiredHeading = Math.atan2(target.x - v.x, target.z - v.z);
-    const steer = clamp(angleDelta(v.heading, desiredHeading) * 2.2, -1, 1);
+    if (this.backT > 0) { // nach Festfahren: kurz zurücksetzen, dabei zur Spur drehen
+      this.backT -= dt;
+      v.update(dt, { throttle: -0.7, steer: -clamp(angleDelta(v.heading, desiredHeading) * 2, -1, 1), handbrake: false }, world);
+      return;
+    }
+    let aim = desiredHeading;
 
     // Wunschtempo: Reiseflug, langsamer vor Abbiegungen
     let desired = this.cruise;
-    let hold = false; // Anhalten mit gutem Grund (Ampel, Bahnübergang, Einsatzfahrzeug, Haltestelle): zählt nicht als Festgefahren
+    // Feste Hindernisse (Masten, Poller, Straßenmöbel auf der Fahrbahn): vorbeifahren oder davor anhalten
+    let staticGap = Infinity;
+    if (world) {
+      const front = v.spec.length / 2 + 0.3;
+      const blocked = (x: number, z: number) => !!world.pushOutCircle(x, z, v.spec.width / 2 + 0.15);
+      if (this.pass && passedPoint(v.x, v.z, v.heading, this.pass.ox, this.pass.oz, v.spec.length / 2 + 1.5)) this.pass = null;
+      if (this.obst && passedPoint(v.x, v.z, v.heading, this.obst.x, this.obst.z, 0)) this.obst = null;
+      this.scanT -= dt;
+      if (!this.pass && this.scanT <= 0) {
+        this.scanT = SCAN_EVERY;
+        const look = Math.min(front + 4 + Math.max(0, fs) * 1.1, Math.hypot(target.x - v.x, target.z - v.z) + 3);
+        const od = scanAhead(blocked, v.x, v.z, desiredHeading, front, look);
+        this.obst = null;
+        if (od < Infinity) {
+          const ox = v.x + Math.sin(desiredHeading) * od, oz = v.z + Math.cos(desiredHeading) * od;
+          const off = passOffset(blocked, v.x, v.z, desiredHeading, front, od);
+          if (off !== null) this.pass = { ox, oz, off, h: desiredHeading };
+          else this.obst = { x: ox, z: oz };
+        }
+      }
+      if (this.pass) {
+        const t = passTarget(this.pass.ox, this.pass.oz, this.pass.h, this.pass.off);
+        aim = Math.atan2(t.x - v.x, t.z - v.z);
+        desired = Math.min(desired, PASS_SPEED);
+      } else if (this.obst) {
+        staticGap = (this.obst.x - v.x) * Math.sin(v.heading) + (this.obst.z - v.z) * Math.cos(v.heading) - front;
+        desired = Math.min(desired, Math.max(0, (staticGap - 0.6) * 1.1));
+      }
+    }
+    const steer = clamp(angleDelta(v.heading, aim) * 2.2, -1, 1);
+    let hold = false; this.why = ""; // Anhalten mit gutem Grund (Ampel, Bahnübergang, Einsatzfahrzeug, Haltestelle): zählt nicht als Festgefahren
     const turning = this.d2.dx !== this.d.dx || this.d2.dz !== this.d.dz;
     if (turning && Math.hypot(this.nextC.x - v.x, this.nextC.z - v.z) < 32) desired = Math.min(desired, 6.5);
 
@@ -182,7 +230,7 @@ export class TrafficAI {
           const stopDist = dC - STOP_AT;
           // Sanftes Bremsprofil (7 m/s²) beim Heranfahren; durchfahren nur, wenn selbst Notbremsen (10 m/s²) nicht mehr reicht
           const canStop = Math.abs(fs) < 1.5 || stopDist > (Math.max(0, fs) ** 2) / (2 * 10) - 0.5;
-          if (canStop) { desired = Math.min(desired, Math.sqrt(Math.max(0, 14 * stopDist))); hold = true; }
+          if (canStop) { desired = Math.min(desired, Math.sqrt(Math.max(0, 14 * stopDist))); hold = true; this.why = 'signal'; }
           else this.committed = true;
         }
       }
@@ -191,14 +239,14 @@ export class TrafficAI {
     // Geschlossener Bahnübergang voraus: vor der Haltelinie anhalten
     {
       const rs = railStopDistance(v.x, v.z, this.d.dx, this.d.dz);
-      if (rs !== null) { desired = Math.min(desired, Math.sqrt(Math.max(0, 8 * (rs - 0.5)))); hold = true; }
+      if (rs !== null) { desired = Math.min(desired, Math.sqrt(Math.max(0, 8 * (rs - 0.5)))); hold = true; this.why = 'rail'; }
     }
 
-    if (this.yieldT > 0) { this.yieldT -= dt; desired = 0; hold = true; } // Vorfahrt für Einsatzfahrzeuge
+    if (this.yieldT > 0) { this.yieldT -= dt; desired = 0; hold = true; this.why = 'yield'; } // Vorfahrt für Einsatzfahrzeuge
 
     // Haltestelle (nur Busse): sanft vor dem Haltepunkt bremsen und kurz warten
     if (this.dwell > 0) {
-      desired = 0; hold = true;
+      desired = 0; hold = true; this.why = 'dwell';
       if (Math.abs(fs) < 0.4) this.dwell -= dt;
     } else if (this.stopAhead !== null) {
       desired = Math.min(desired, Math.sqrt(Math.max(0, 8 * (this.stopAhead - 0.3))));
@@ -229,10 +277,17 @@ export class TrafficAI {
     }
 
     // Festgefahren? Nach kurzer Zeit Hindernisse ignorieren, nach langer Zeit aufgeben.
-    if (Math.abs(fs) < 0.3 && desired < 0.1 && this.dwell <= 0 && !hold) this.stuckT += dt; else this.stuckT = 0;
-    if (this.stuckT > 5 && this.ignoreT <= 0) { this.ignoreT = 2.5; this.stuckT = 0; this.stuckCount++; }
-    if (this.stuckCount >= 4) this.stuck = true;
+    // Steht ohne Grund: vor einem Auto nach 5 s kurz drängeln; drückt gegen etwas Festes oder steht vor einem Hindernis ohne Ausweg: nach 2,5 s zurücksetzen
+    if (Math.abs(fs) < 0.3 && this.dwell <= 0 && !hold) this.stuckT += dt; else this.stuckT = 0;
+    const wall = desired > 1 || staticGap < 2;
+    if (this.stuckT > (wall ? 2.5 : 5) && this.ignoreT <= 0) {
+      this.stuckT = 0; this.stuckCount++;
+      if (wall) { this.backT = 1.4; this.pass = null; this.obst = null; this.scanT = 1.6; } else this.ignoreT = 2.5;
+    }
+    if (fs > 3) { this.okT += dt; if (this.okT > 20) { this.stuckCount = 0; this.okT = 0; } } else this.okT = 0;
+    if (this.stuckCount >= 5) this.stuck = true;
 
+    this.desiredNow = desired; this.holdNow = hold;
     let throttle = clamp((desired - fs) * 0.5, -1, 1);
     if (throttle < 0 && fs < 0.5) throttle = 0;
     v.update(dt, { throttle, steer, handbrake: desired < 0.1 && fs < 1 }, world);

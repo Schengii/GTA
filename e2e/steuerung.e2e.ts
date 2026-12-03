@@ -92,7 +92,7 @@ test('Aussteigen bei Tempo: F bremst ab und steigt dann aus, erneut F fährt wei
   expect(r.steps).toBeLessThan(80); // höchstens 4 s bremsen
 });
 
-test('Schüsse: in der Wüste ohne Zeugen keine Fahndung, in der Stadt schon', async ({ page }) => {
+test('Schüsse: in der Wüste ohne Zeugen keine Fahndung, in der Stadt nach dem Anruf eines Zeugen', async ({ page }) => {
   await page.goto('/?seed=1&manual&norender');
   await page.waitForFunction(() => !!(window as any).__game);
   const r = await g<{ desert: number; shotsDesert: number; city: number; who: unknown }>(page, `(q) => {
@@ -108,6 +108,7 @@ test('Schüsse: in der Wüste ohne Zeugen keine Fahndung, in der Stadt schon', a
       offs: q.police.officers.filter((o) => o.state === 'run' && d(o.x, o.z) < 90).length, cars: q.vehicles.filter((v) => v.aiControlled && !v.wrecked && d(v.x, v.z) < 50).map((v) => v.spec.name) };
     q.loadout.addAmmoAll(); q.tp(55, 25, 0); for (let i = 0; i < 20; i++) q.step(0.05); q.police.clear(); q.wanted.clear();
     shoot();
+    for (let i = 0; i < 200; i++) q.step(0.05); // Fahndung nur mit Zeugen: ein Passant ruft an (oder eine Kamera meldet)
     return { desert, shotsDesert, city: q.wanted.heat, who };
   }`);
   expect(r.shotsDesert).toBeGreaterThan(0);

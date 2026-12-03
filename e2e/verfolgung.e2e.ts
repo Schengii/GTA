@@ -9,26 +9,27 @@ test.describe('Polizei und Militär', () => {
     const res = await page.evaluate(() => {
       const g = (window as any).__game;
       g.ui.start(); g.step(0.05);
-      const out: { reach: number; downs: number }[] = [];
+      const out: { reach: number; copHits: number; hits: string[] }[] = [];
+      let copHits = 0; const hits: string[] = [];
+      // nur Treffer durch Polizeiwagen zählen (Unfälle des übrigen Verkehrs sind nicht Gegenstand dieses Tests)
+      g.pedestrians.onHit.push((v: any) => { const cop = g.police.cops.some((c: any) => c.vehicle === v); if (cop) copHits++; hits.push(`${v.spec.name}${cop ? '(Verfolger)' : ''} v=${v.speed.toFixed(1)} dP=${Math.hypot(v.x - g.player.position.x, v.z - g.player.position.z).toFixed(0)} @${v.x.toFixed(0)},${v.z.toFixed(0)} h=${v.heading.toFixed(2)}`); });
       for (const [px, pz] of [[30, 62], [-90, 30], [120, -60]]) {
         g.tp(px, pz, 0); for (let i = 0; i < 20; i++) g.step(0.05);
         g.police.clear(); g.wanted.clear(); g.wanted.atLeast(16);
-        const seen = new Set(g.pedestrians.peds.filter((p: any) => p.hp <= 0 || p.state === 'down'));
-        let downs = 0, reach = -1, minD = 1e9;
+        copHits = 0; let reach = -1, minD = 1e9;
         for (let i = 0; i < 1200; i++) {
           g.stats.hp = 200; g.wanted.atLeast(16);
           g.step(0.05);
-          for (const p of g.pedestrians.peds) if ((p.hp <= 0 || p.state === 'down') && !seen.has(p)) { seen.add(p); downs++; }
           for (const c of g.police.cops) minD = Math.min(minD, Math.hypot(c.vehicle.x - px, c.vehicle.z - pz));
           if (reach < 0 && minD < 25) reach = i * 0.05;
         }
-        out.push({ reach, downs });
+        out.push({ reach, copHits, hits: hits.splice(0) });
       }
       return out;
     });
     console.log('Verfolgung', JSON.stringify(res));
     for (const r of res) expect(r.reach).toBeGreaterThanOrEqual(0); // jede Streife kommt an
-    expect(res.reduce((a, r) => a + r.downs, 0)).toBeLessThanOrEqual(1); // vorher 9 umgefahrene Passanten
+    expect(res.reduce((a, r) => a + r.copHits, 0)).toBeLessThanOrEqual(1); // vorher 9 umgefahrene Passanten
   });
 
   test('Soldat in der Basis wird angefahren', async ({ page }) => {
@@ -63,5 +64,57 @@ test.describe('Polizei und Militär', () => {
       return { soldier: true, inCar: true, state: o.state };
     });
     expect(r).toEqual({ soldier: true, inCar: true, state: 'down' });
+  });
+
+  test('Flucht vor 5 Sternen: schnelle gerade Fahrt hängt Hubschrauber und Streifen ab', async ({ page }) => {
+    test.setTimeout(240_000);
+    await page.goto('/?seed=2&manual&norender');
+    await page.waitForFunction(() => !!(window as any).__game);
+    const r = await page.evaluate(() => {
+      const g = (window as any).__game;
+      const kd = (c: string, d: boolean) => window.dispatchEvent(new KeyboardEvent(d ? 'keydown' : 'keyup', { code: c }));
+      g.ui.start(); g.step(0.05); g.setTestMode?.(true);
+      const car = new g.VehicleCls(g.SPECS.sport, 55, 65, 0); g.scene.add(car.group); g.vehicles.push(car); car.sync();
+      g.tp(57.5, 65, 0); g.step(0.05); kd('KeyF', true); g.step(0.05); kd('KeyF', false);
+      for (let i = 0; i < 60 && g.getDriving() !== car; i++) g.step(0.05);
+      g.wanted.atLeast(45);
+      // Wagen fährt mit 40 m/s die Straße z = 55 nach Westen (fest geführt: misst Sicht und Abkühlen, nicht das Ausweichen)
+      let gx = car.x, gz = 55;
+      for (let i = 0; i < 2400; i++) {
+        g.stats.hp = 200; car.hp = 100;
+        gx -= 40 * 0.05; car.x = gx; car.z = gz; car.heading = -Math.PI / 2; car.vx = -40; car.vz = 0; car.sync();
+        const h0 = g.wanted.heat; g.step(0.05); if (g.wanted.heat > h0) g.wanted.heat = h0; // Streifen-Rammen durch die feste Führung nicht werten
+        car.x = gx; car.z = gz; car.sync();
+        if (g.wanted.stars === 0) return { free: i * 0.05 };
+      }
+      return { free: -1 };
+    });
+    expect(r.free).toBeGreaterThan(0); // vorher unmöglich
+    expect(r.free).toBeLessThan(90);
+  });
+
+  test('Verkehr bleibt nicht an Hindernissen hängen', async ({ page }) => {
+    test.setTimeout(240_000);
+    await page.goto('/?seed=4&manual&norender');
+    await page.waitForFunction(() => !!(window as any).__game);
+    const r = await page.evaluate(() => {
+      const g = (window as any).__game;
+      g.ui.start(); g.step(0.05);
+      const still = new Map<any, number>(); const bad: string[] = [];
+      for (const [px, pz] of [[250, -180], [400, 300]]) {
+        g.tp(px, pz, 0);
+        for (let i = 0; i < 1800; i++) {
+          g.step(0.05);
+          if (i % 20) continue;
+          for (const a of g.traffic.ais) {
+            const v = a.vehicle;
+            still.set(v, Math.abs(v.speed) < 0.3 && !a.holdNow ? (still.get(v) ?? 0) + 1 : 0);
+            if (still.get(v) === 30) bad.push(`${v.spec.name}@${Math.round(v.x)},${Math.round(v.z)}`);
+          }
+        }
+      }
+      return bad;
+    });
+    expect(r).toEqual([]); // vorher standen Wagen bis über 2 Minuten an Masten und Straßenmöbeln
   });
 });
