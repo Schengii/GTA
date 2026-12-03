@@ -4,6 +4,11 @@ Format nach [Keep a Changelog](https://keepachangelog.com/de/1.1.0/). Versionen 
 
 ## [Unreleased]
 
+### Behoben
+- Wrack-Einsatz: Der Rettungswagen kommt 10 s nach Polizei und Feuerwehr und wartet mit Blaulicht, bis das Flatterband gespannt ist (höchstens 45 s); vorher konnte der Verletzte weg sein, bevor abgesperrt war.
+- Trage: Sanitäter laufen an die Griffe und drehen sich weich, statt an die Griffe zu springen; der Rettungswagen wird während der Behandlung nicht mehr von anderen Wagen weggeschoben (`Vehicle.anchored`, auch Streife an der Absperrung und Abschleppwagen beim Einhängen).
+- Abschleppen: Der Abschleppwagen rangiert an dem Wrack vorbei und setzt rückwärts davor (in engen Straßen wendet er langsam), statt dass das Wrack einmal durch den Wagen rutscht und sich bis zu 180° dreht. Bei der Fahrt läuft das Wrack wie ein Anhänger um die Achse am Boden nach (Knickwinkel begrenzt), Wagen und Wrack schieben sich nicht mehr gegenseitig weg (`Vehicle.towedBy`). Neuer Browsertest `e2e/rettung.e2e.ts` misst Sprünge je Schritt.
+
 ### Hinzugefügt
 - Neue Waffen: Revolver (6 Schuss, 62 Schaden, geht aus dem Autofenster; Waffenladen $700) und Scharfschützengewehr (130 Schaden, rund 370 m Reichweite, Zielfernrohr mit Blick aus den Augen und Rahmen; Waffenladen $4000, Kommando $3200). Waffentasten jetzt 1 bis 7, im Laden wählt Taste 0 den zehnten Artikel.
 - Zielen aus dem Auto: Schulterkamera über dem Fahrersitz (Fadenkreuz über dem Dach statt auf dem eigenen Wagen), Waffenanzeige beim Zielen. Mit Langwaffe in der Hand wechselt Rechtsklick/Schuss im Auto automatisch auf MP, Revolver oder Pistole; zu Fuß kommt die alte Waffe zurück (`carWeaponSwap` in `combat/weapons.ts`).
