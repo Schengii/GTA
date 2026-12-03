@@ -265,6 +265,8 @@ export class PedestrianManager {
       const x = nodeCoord(ni), z = nodeCoord(nj);
       const d = Math.hypot(x - px, z - pz);
       if (d < 25 || d > 120) continue;
+      // Passanten nur in Stadt-Chunks (sonst entstünde im Umland jedes Bild eine Figur, die update gleich wieder entfernt)
+      if (!isCityChunk(Math.floor(x / CHUNK_SIZE), Math.floor(z / CHUNK_SIZE))) continue;
       const [di, dj] = NEIGHBORS[Math.floor(Math.random() * 4)];
       const human = createHuman(randomLook());
       const p: Ped = {

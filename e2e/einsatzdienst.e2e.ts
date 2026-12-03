@@ -53,7 +53,8 @@ test('Einsatzdienst: Rettungswagen, Feuerwehr und Streife bringen Geld und zähl
     // Streife: Fluchtwagen rammen (nur ohne Fahndung; je nach Zufallsstrom kann die Feuerwehrfahrt Sterne gebracht haben)
     g.police.clear(); g.wanted.clear();
     car = board(g, g.POLICE_SPEC);
-    for (let i = 0; i < 40; i++) g.step(0.05);
+    // 2 s mit Fluchtwagen abwarten; scheitert ein Einsatz (je nach Zufallsstrom), kommt nach DUTY_WAIT der nächste
+    for (let i = 0, n = 0; i < 800 && n < 40; i++) { g.step(0.05); n = g.getDutySuspect() && g.duty.phase === 'goto' ? n + 1 : 0; }
     const sus = g.getDutySuspect();
     out.police = { offered: g.duty.phase, suspect: !!sus, fled: sus ? Math.round(sus.speed) : -1,
       diag: { kind: g.duty.kind, drive: g.getDriving()?.spec?.name ?? null, stars: g.wanted.stars, mission: g.missions.phase, money: money() } };

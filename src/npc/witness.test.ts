@@ -76,3 +76,14 @@ describe('Beamte sehen den Überfall', () => {
     expect(police.spots(0, 0)).toBe(false);
   });
 });
+
+describe('Passanten im Umland', () => {
+  it('entstehen nicht in der Wüste (auch nicht für ein Bild)', () => {
+    const restore = seedRandom(3);
+    const peds = new PedestrianManager(new THREE.Scene(), 8);
+    let most = 0;
+    for (let t = 0; t < 3; t += 0.05) { peds.update(0.05, 2845, 613, []); most = Math.max(most, peds.peds.length); }
+    restore();
+    expect(most).toBe(0);
+  });
+});
