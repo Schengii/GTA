@@ -1,49 +1,85 @@
 import { describe, it, expect } from 'vitest';
 import * as THREE from 'three';
-import { TowRig, hitchPose, HOOK_TIME, DROP_TIME, TOW_TILT, TOW_HITCH, T_BACK } from './towAnim';
+import { TowRig, hitchPose, DROP_TIME, TOW_TILT, TOW_HITCH, planTow, legPose } from './towAnim';
 import { Vehicle, VEHICLE_SPECS } from '../vehicles/vehicle';
 
-function setup() {
+/** Wrack bei (3, −7) mit Richtung 1,2; der Abschleppwagen kommt wie im Spiel darauf zugefahren (Standard: von schräg hinten). */
+function setup(tx = 0, tz = 0) {
   const scene = new THREE.Scene();
-  const truck = new Vehicle(VEHICLE_SPECS.pickup, 0, 0, 0);
+  const truck = new Vehicle(VEHICLE_SPECS.pickup, tx, tz, Math.atan2(3 - tx, -7 - tz));
   const wreck = new Vehicle(VEHICLE_SPECS.sedan, 3, -7, 1.2);
   wreck.damage(1000);
   const rig = new TowRig(scene, truck, wreck);
   return { scene, truck, wreck, rig };
 }
+const angle = (a: number, b: number) => Math.abs(Math.atan2(Math.sin(a - b), Math.cos(a - b)));
+/** Bis zum Ende der Anhänge-Szene laufen lassen; zählt Sprünge des Abschleppwagens. */
+function runHook(rig: TowRig, truck: Vehicle, onStep?: () => void) {
+  let px = truck.x, pz = truck.z, ph = truck.heading, maxStep = 0, maxTurn = 0;
+  for (let i = 0; i < 2000; i++) {
+    const done = rig.hookUpdate(0.05);
+    maxStep = Math.max(maxStep, Math.hypot(truck.x - px, truck.z - pz)); maxTurn = Math.max(maxTurn, angle(truck.heading, ph));
+    px = truck.x; pz = truck.z; ph = truck.heading;
+    onStep?.();
+    if (done) break;
+  }
+  return { maxStep, maxTurn };
+}
 
 describe('Abschleppen: Animation', () => {
-  it('Fahrer läuft zum Wrack, kniet, kehrt zurück; danach zieht die Winde das Wrack heran und hebt die Front', () => {
+  it('rangiert ohne Sprünge rückwärts vor das Wrack; das Wrack dreht sich nie, die Winde hebt die eingehängte Seite', () => {
     const { rig, truck, wreck, scene } = setup();
     expect(scene.children.length).toBe(3); // Fahrer, Seil, Haken
-    let sawCrouchTime = 0, sawDriver = false;
-    for (let t = 0; t < HOOK_TIME + 0.2; t += 0.05) {
-      const done = rig.hookUpdate(0.05);
+    const h0 = wreck.heading;
+    let sawCrouch = false, sawDriver = false;
+    const r = runHook(rig, truck, () => {
       if (rig.driverVisible) sawDriver = true;
-      if (rig.t > 1.5 && rig.t < 2.5) sawCrouchTime += 0.05;
-      if (done) break;
-    }
+      if (!rig.maneuvering && rig.t > rig.tWalk + 0.2 && rig.t < rig.tAttach - 0.2) sawCrouch = true;
+    });
+    expect(r.maxStep).toBeLessThan(0.3); // höchstens 6 m/s, keine Teleports
+    expect(r.maxTurn).toBeLessThan(0.15);
     expect(sawDriver).toBe(true);
-    expect(sawCrouchTime).toBeGreaterThan(0.8);
-    const h = hitchPose(truck);
-    expect(wreck.x).toBeCloseTo(h.x, 1);
-    expect(wreck.z).toBeCloseTo(h.z, 1);
-    expect(wreck.heading).toBeCloseTo(h.h, 1);
+    expect(sawCrouch).toBe(true);
+    expect(angle(wreck.heading, h0)).toBeLessThan(0.01); // Wrack nicht gedreht
+    const h = hitchPose(truck, rig.flipped);
+    expect(Math.hypot(wreck.x - h.x, wreck.z - h.z)).toBeLessThan(0.05);
     expect(rig.tiltNow).toBeCloseTo(TOW_TILT, 2);
-    expect(wreck.group.rotation.x).toBeCloseTo(-TOW_TILT, 2);
+    expect(Math.abs(wreck.group.rotation.x)).toBeCloseTo(TOW_TILT, 2);
     expect(rig.driverVisible).toBe(false); // sitzt wieder im Wagen
   });
-  it('Wrack bleibt bis zum Winden an seinem Platz', () => {
-    const { rig, wreck } = setup();
-    for (let t = 0; t < T_BACK - 0.2; t += 0.05) rig.hookUpdate(0.05);
-    expect(wreck.x).toBeCloseTo(3, 3);
-    expect(wreck.z).toBeCloseTo(-7, 3);
+  it('Wrack bleibt bis zum Winden an seinem Platz (Winde zieht es höchstens einen guten Meter heran)', () => {
+    const { rig, wreck, truck } = setup();
+    let maxPull = 0;
+    runHook(rig, truck, () => { maxPull = Math.max(maxPull, Math.hypot(wreck.x - 3, wreck.z + 7)); if (rig.t < rig.tBack) expect(Math.hypot(wreck.x - 3, wreck.z + 7)).toBeLessThan(1e-6); });
+    expect(maxPull).toBeLessThan(1.3);
   });
-  it('Fahrt: Wrack hängt im festen Abstand hinter dem Wagen; Absetzen senkt die Front, Aufräumen entfernt alles', () => {
+  it('kommt der Wagen von vorn, hängt er am Heck des Wracks ein (kein Wenden des Wracks)', () => {
+    const { rig, truck, wreck } = setup(3 + Math.sin(1.2) * 7, -7 + Math.cos(1.2) * 7); // vor der Front des Wracks
+    runHook(rig, truck);
+    expect(rig.flipped).toBeCloseTo(Math.PI, 5);
+    expect(angle(wreck.heading, 1.2)).toBeLessThan(0.01);
+  });
+  it('Rangierweg meidet Hindernisse: blockierte Seite wird umfahren, ganz blockiert hängt er ein, wo er steht', () => {
+    const truck = new Vehicle(VEHICLE_SPECS.pickup, 0, 12, Math.PI), wreck = { x: 0, z: 0, heading: Math.PI };
+    const left = planTow(truck, wreck, (x) => x < 1.2); // rechts von x=1,2 steht eine Wand
+    expect(left.legs.length).toBeGreaterThan(0);
+    for (const l of left.legs) for (let u = 0; u <= 1; u += 0.05) expect(legPose(l, u).x).toBeLessThan(1.2);
+    expect(planTow(truck, wreck, () => false).legs).toEqual([]);
+  });
+  it('Fahrt: Wrack läuft wie ein Anhänger nach (fester Hakenabstand); Absetzen senkt es, Aufräumen entfernt alles', () => {
     const { rig, truck, wreck, scene } = setup();
-    for (let t = 0; t < HOOK_TIME + 0.1; t += 0.05) rig.hookUpdate(0.05);
+    runHook(rig, truck);
     rig.haulUpdate();
-    expect(Math.hypot(wreck.x - truck.x, wreck.z - truck.z)).toBeCloseTo(TOW_HITCH, 2);
+    expect(Math.hypot(wreck.x - truck.x, wreck.z - truck.z)).toBeCloseTo(TOW_HITCH, 1);
+    // Kurve fahren: Wrack schwenkt nach, Mittenabstand bleibt beinahe gleich, keine Drehsprünge
+    let ph = wreck.heading;
+    for (let i = 0; i < 60; i++) {
+      truck.heading += 0.03; truck.x += Math.sin(truck.heading) * 0.5; truck.z += Math.cos(truck.heading) * 0.5;
+      rig.haulUpdate();
+      expect(angle(wreck.heading, ph)).toBeLessThan(0.1); ph = wreck.heading;
+      expect(Math.hypot(wreck.x - truck.x, wreck.z - truck.z)).toBeGreaterThan(TOW_HITCH - 0.6);
+    }
+    expect(wreck.towedBy).toBe(truck);
     let done = false;
     for (let t = 0; t < DROP_TIME + 0.2 && !done; t += 0.05) done = rig.dropUpdate(0.05);
     expect(done).toBe(true);
@@ -51,5 +87,6 @@ describe('Abschleppen: Animation', () => {
     rig.dispose();
     expect(scene.children.length).toBe(0);
     expect(wreck.group.rotation.x).toBe(0);
+    expect(wreck.towedBy).toBeNull();
   });
 });

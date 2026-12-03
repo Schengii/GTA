@@ -179,6 +179,10 @@ export class Vehicle {
   aiControlled = false;
   /** Darf entfernt werden, wenn weit weg und ohne Fahrer. */
   disposable = false;
+  /** Hängt am Abschleppwagen: wird von dessen Animation geführt, Zusammenstöße schieben nur die anderen (und nie den Abschleppwagen). */
+  towedBy: Vehicle | null = null;
+  /** Steht im Einsatz fest (Rettungswagen bei der Behandlung, Streife an der Absperrung, Abschleppwagen beim Einhängen): Zusammenstöße schieben nur die anderen. */
+  anchored = false;
   private frontPivots: THREE.Group[] = [];
   /** Fahrertür (nur Pkw-Karosserien): Gelenk an der vorderen Kante, sonst null. */
   private doorPivot: THREE.Group | null = null;
@@ -1154,6 +1158,7 @@ export class Vehicle {
 export function collideVehicles(a: Vehicle, b: Vehicle) {
   if (Math.hypot(a.x - b.x, a.z - b.z) > (a.spec.length + b.spec.length) / 2 + 1) return;
   if (Math.abs(a.group.position.y - b.group.position.y) > 2.5) return; // andere Ebene (Parkdeck)
+  if (a.towedBy === b || b.towedBy === a || ((a.towedBy || a.anchored) && (b.towedBy || b.anchored))) return; // Wrack am Haken und sein Abschleppwagen
   const pts = (v: Vehicle) => {
     const s = Math.sin(v.heading), c = Math.cos(v.heading), o = v.spec.length * 0.25;
     const p = [[v.x + s * o, v.z + c * o], [v.x - s * o, v.z - c * o]];
@@ -1169,7 +1174,8 @@ export function collideVehicles(a: Vehicle, b: Vehicle) {
       if (dist >= min || dist === 0) continue;
       const nx = dx / dist, nz = dz / dist;
       // Panzer sind schwer: sie schieben Autos weg und werden selbst kaum gebremst (Anteile nach Masse)
-      const ma = a.spec.kind === 'tank' ? 8 : 1, mb = b.spec.kind === 'tank' ? 8 : 1, ka = 2 * mb / (ma + mb), kb = 2 * ma / (ma + mb);
+      // Wrack am Haken: wird von der Abschlepp-Animation geführt und gilt hier als unverrückbar
+      const ma = a.towedBy || a.anchored ? 1e6 : a.spec.kind === 'tank' ? 8 : 1, mb = b.towedBy || b.anchored ? 1e6 : b.spec.kind === 'tank' ? 8 : 1, ka = 2 * mb / (ma + mb), kb = 2 * ma / (ma + mb);
       const push = (min - dist) / 2;
       a.x -= nx * push * ka; a.z -= nz * push * ka;
       b.x += nx * push * kb; b.z += nz * push * kb;

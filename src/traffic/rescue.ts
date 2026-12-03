@@ -7,7 +7,7 @@ import { DIRS, ROAD_CENTER, intersectionCenter, laneOffset } from './trafficAI';
 import { approachOpen } from '../world/network';
 import { CELL, BLOCK, FIRE_LOTS, EMS_LOTS, groundHeight, scrapGateNear } from '../world/city';
 import { createHuman, type Human } from '../npc/human';
-import { TowRig, T_ATTACH, T_BACK } from './towAnim';
+import { TowRig } from './towAnim';
 import { driveRoute as driveTo } from './autodrive';
 import { CordonBuild, type CordonWalker, type WalkFn } from './cordon';
 import { StretcherCrew } from './stretcher';
@@ -38,7 +38,7 @@ type Phase = 'burn' | 'fireArrive' | 'spray' | 'towWait' | 'towArrive' | 'hook' 
 interface Incident {
   cordon?: { build: CordonBuild; officers: CordonWalker[] }; wreck: Vehicle; phase: Phase; t: number; age: number;
   fire: Responder | null; tow: Responder | null; cop: Responder | null; amb: Responder | null;
-  copState: 'drive' | 'scene'; ambState: 'drive' | 'treat' | 'done'; ambT: number; copMoved?: boolean; ambMoved?: boolean; fireMoved?: boolean; /** Wie oft ein festgefahrener Einsatzwagen schon versetzt wurde. */ jamMoves?: number;
+  copState: 'drive' | 'scene'; ambState: 'pending' | 'drive' | 'wait' | 'treat' | 'done'; ambT: number; copMoved?: boolean; ambMoved?: boolean; fireMoved?: boolean; /** Wie oft ein festgefahrener Einsatzwagen schon versetzt wurde. */ jamMoves?: number;
   injured?: { h: Human; x: number; z: number }; /** Sanitäter mit Trage (siehe stretcher.ts). */ crew?: StretcherCrew;
   rig?: TowRig; dest?: { x: number; z: number } | null;
 }
@@ -49,6 +49,11 @@ export const RELOCATE_AFTER = 45, TOW_WAIT_MAX = 150;
 export const FIRE_RELOCATE_AFTER = 30;
 /** Längste Zeit für Trage und Einladen (danach fährt der Rettungswagen trotzdem), längste Fahrt zum Schrottplatz. */
 export const CREW_TIMEOUT = 110, HAUL_TIMEOUT = 240;
+/**
+ * Rettungswagen: wird erst `AMB_DELAY` s nach Polizei und Feuerwehr alarmiert und wartet am Unfallort mit Blaulicht, bis die
+ * Absperrung steht (höchstens `AMB_WAIT_MAX` s); erst dann steigen die Sanitäter aus.
+ */
+export const AMB_DELAY = 10, AMB_WAIT_MAX = 45;
 
 export interface RescueHooks {
   /** Ziel für den Abschleppwagen (Tor des Schrottplatzes) oder null; ohne Angabe der nächste Schrottplatz der Stadt. */
@@ -221,7 +226,7 @@ export class RescueService {
     b.blue.color.setHex(on ? 0x000a40 : 0x3a6bff);
   }
 
-  private dropRig(inc: Incident) { inc.rig?.dispose(); inc.rig = undefined; }
+  private dropRig(inc: Incident) { inc.rig?.dispose(); inc.rig = undefined; if (inc.tow) inc.tow.v.anchored = false; }
   private dropMedics(inc: Incident) {
     inc.crew?.dispose();
     inc.crew = undefined;
@@ -242,10 +247,24 @@ export class RescueService {
 
   /** Normales Ende: Polizei und Abschleppwagen fahren zurück zur Wache und verschwinden dort. */
   private wrapUp(inc: Incident) {
-    for (const k of ['cop', 'amb', 'tow'] as const) { const r = inc[k]; if (r) { r.leaving = true; r.age = 0; this.leavers.push(r); inc[k] = null; } }
+    for (const k of ['cop', 'amb', 'tow'] as const) { const r = inc[k]; if (r) { r.v.anchored = false; r.leaving = true; r.age = 0; this.leavers.push(r); inc[k] = null; } }
   }
 
   private leavers: Responder[] = [];
+
+  /** Unfallort gesichert: keine Streife unterwegs, oder sie steht da und das Flatterband ist gespannt. */
+  private cordonReady(inc: Incident) { return !inc.cop || (inc.copState === 'scene' && (inc.cordon?.build.done ?? true)); }
+
+  /** Einsatzwagen steht fest am Unfallort (vorbeifahrende oder abfahrende Wagen schieben ihn nicht weg). */
+  private anchor(r: Responder | null, on: boolean) { if (!r) return; r.v.anchored = on; if (on) { r.v.vx = 0; r.v.vz = 0; } }
+
+  private startTreatment(inc: Incident, amb: Responder) {
+    this.anchor(amb, true);
+    inc.ambState = 'treat'; inc.ambT = 0;
+    const wk = inc.wreck;
+    inc.crew = new StretcherCrew(this.scene, amb.v, inc.injured ?? null, (x, z) => groundHeight(x, z),
+      () => [{ x: wk.x, z: wk.z, heading: wk.heading, hl: wk.spec.length / 2, hw: wk.spec.width / 2 }], { x: wk.x, z: wk.z });
+  }
 
   /** Bereit für den Abschleppwagen: Polizei steht an der Stelle und der Verletzte ist versorgt. */
   private sceneReady(inc: Incident) { return (!inc.cop || inc.copState !== 'drive') && inc.ambState === 'done'; }
@@ -282,7 +301,7 @@ export class RescueService {
       this.flashLights(r);
       if (inc.copState === 'drive') {
         const d = driveTo(r.v, r, w.x, w.z, 13, dt, world);
-        if ((d < 17 && r.v.speed < 2) || inc.age > 90) { inc.copState = 'scene'; this.setupCordon(inc); }
+        if ((d < 17 && r.v.speed < 2) || inc.age > 90) { inc.copState = 'scene'; this.anchor(r, true); this.setupCordon(inc); }
       } else r.v.update(dt, { throttle: 0, steer: 0, handbrake: true }, world);
     }
     if (inc.cordon) {
@@ -290,17 +309,22 @@ export class RescueService {
       c.officers.forEach((o, k) => c.build.drive(k as 0 | 1, o, dt, this.cordonWalk));
       c.build.update(dt);
     }
+    if (inc.ambState === 'pending' && inc.age > DISPATCH_DELAY + AMB_DELAY) {
+      inc.amb = this.spawnResponder(VEHICLE_SPECS.ambulance, w, px, pz);
+      if (inc.amb) inc.ambState = 'drive'; else { inc.ambState = 'done'; this.dropMedics(inc); }
+    }
     const amb = inc.amb;
     if (amb) {
       this.flashLights(amb);
       if (inc.ambState === 'drive') {
         const d = driveTo(amb.v, amb, w.x, w.z, 10, dt, world);
         if ((d < 14 && amb.v.speed < 2) || inc.age > 120) {
-          inc.ambState = 'treat'; inc.ambT = 0;
-          const wk = inc.wreck;
-          inc.crew = new StretcherCrew(this.scene, amb.v, inc.injured ?? null, (x, z) => groundHeight(x, z),
-            () => [{ x: wk.x, z: wk.z, heading: wk.heading, hl: wk.spec.length / 2, hw: wk.spec.width / 2 }], { x: wk.x, z: wk.z });
+          if (this.cordonReady(inc)) this.startTreatment(inc, amb); else { inc.ambState = 'wait'; inc.ambT = 0; this.anchor(amb, true); }
         }
+      } else if (inc.ambState === 'wait') { // steht mit Blaulicht und wartet, bis die Polizei abgesperrt hat
+        amb.v.update(dt, { throttle: 0, steer: 0, handbrake: true }, world);
+        inc.ambT += dt;
+        if (this.cordonReady(inc) || inc.ambT > AMB_WAIT_MAX) this.startTreatment(inc, amb);
       } else if (inc.ambState === 'treat') {
         amb.v.update(dt, { throttle: 0, steer: 0, handbrake: true }, world);
         inc.ambT += dt;
@@ -309,6 +333,7 @@ export class RescueService {
         if (loaded || inc.ambT > CREW_TIMEOUT) {
           this.dropMedics(inc);
           inc.ambState = 'done';
+          this.anchor(amb, false);
           amb.leaving = true; amb.age = 0; this.leavers.push(amb); inc.amb = null;
         }
       }
@@ -325,7 +350,7 @@ export class RescueService {
         if (v.spec.kind === 'boat' || v.spec.kind === 'tank') continue;
         if (Math.hypot(v.x - px, v.z - pz) > 250 || !isCityChunk(Math.floor(v.x / CHUNK_SIZE), Math.floor(v.z / CHUNK_SIZE))) continue;
         v.burn = BURN_UNTIL_EXTINGUISHED;
-        const inc: Incident = { wreck: v, phase: 'burn', t: 0, age: 0, fire: null, tow: null, cop: null, amb: null, copState: 'drive', ambState: 'drive', ambT: 0 };
+        const inc: Incident = { wreck: v, phase: 'burn', t: 0, age: 0, fire: null, tow: null, cop: null, amb: null, copState: 'drive', ambState: 'pending', ambT: 0 };
         // Verletzter liegt neben dem Wrack
         const h = createHuman({ shirt: 0x6a7a9a, pants: 0x3a3a44, skin: 0xe0b48c, scale: 1.1, top: 2, accent: 0xe8e8e8 });
         // liegt parallel neben dem Wagen (Füße zum Heck), damit die Sanitäter rundherum Platz haben
@@ -349,9 +374,7 @@ export class RescueService {
         if (inc.t > DISPATCH_DELAY) {
           inc.fire = this.spawnResponder(VEHICLE_SPECS.firetruck, w, px, pz);
           inc.cop = this.spawnResponder(SCENE_CAR, w, px, pz);
-          inc.amb = this.spawnResponder(VEHICLE_SPECS.ambulance, w, px, pz);
           if (inc.cop) inc.cop.v.disposable = false; else inc.copState = 'scene';
-          if (!inc.amb) { inc.ambState = 'done'; this.dropMedics(inc); }
           if (inc.fire) { inc.phase = 'fireArrive'; inc.t = 0; }
         }
       } else if (inc.phase === 'fireArrive') {
@@ -391,16 +414,18 @@ export class RescueService {
         if ((r.jams ?? 0) >= 3 && (inc.jamMoves ?? 0) < 3) { inc.jamMoves = (inc.jamMoves ?? 0) + 1; inc.tow = this.relocate(r, r.v.spec, w, px, pz, true); continue; } // festgefahren: versetzen
         this.flashLights(r);
         const d = driveTo(r.v, r, w.x, w.z, 6.6, dt, world);
-        if ((d < 8.5 && r.v.speed < 1.5) || inc.t > 100) { inc.phase = 'hook'; inc.t = 0; inc.rig = new TowRig(this.scene, r.v, w); }
+        if ((d < 8.5 && r.v.speed < 1.5) || inc.t > 100) { inc.phase = 'hook'; inc.t = 0; this.anchor(r, true); inc.rig = new TowRig(this.scene, r.v, w, (x, z, rad) => !world?.pushOutCircle(x, z, rad)); }
       } else if (inc.phase === 'hook') {
         const r = inc.tow;
         if (!r || !inc.rig) { this.dropRig(inc); inc.phase = 'towWait'; inc.t = 0; continue; }
-        r.v.update(dt, { throttle: 0, steer: 0, handbrake: true }, world);
+        // Abschleppwagen steht fest (beim Rangieren führt ihn die Animation, danach bleibt er genau dort stehen)
         this.flashLights(r);
         const t0 = inc.rig.t, done = inc.rig.hookUpdate(dt), t1 = inc.rig.t;
-        if (t0 < T_ATTACH && t1 >= T_ATTACH) this.hooks.sound?.('hook', w.x, w.z);
-        if (t0 < T_BACK && t1 >= T_BACK) this.hooks.sound?.('winch', w.x, w.z);
+        const rg = inc.rig;
+        if (t0 < rg.tAttach && t1 >= rg.tAttach) this.hooks.sound?.('hook', w.x, w.z);
+        if (t0 < rg.tBack && t1 >= rg.tBack) this.hooks.sound?.('winch', w.x, w.z);
         if (done) {
+          this.anchor(r, false);
           inc.phase = 'haul'; inc.t = 0;
           inc.dest = this.hooks.scrapyard ? this.hooks.scrapyard(w.x, w.z) : scrapGateNear(w.x, w.z);
           if (!inc.dest) inc.dest = { x: r.origin.x, z: r.origin.z };

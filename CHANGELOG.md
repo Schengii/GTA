@@ -4,6 +4,11 @@ Format nach [Keep a Changelog](https://keepachangelog.com/de/1.1.0/). Versionen 
 
 ## [Unreleased]
 
+### Behoben
+- Wrack-Einsatz: Der Rettungswagen kommt 10 s nach Polizei und Feuerwehr und wartet mit Blaulicht, bis das Flatterband gespannt ist (höchstens 45 s); vorher konnte der Verletzte weg sein, bevor abgesperrt war.
+- Trage: Sanitäter laufen an die Griffe und drehen sich weich, statt an die Griffe zu springen; der Rettungswagen wird während der Behandlung nicht mehr von anderen Wagen weggeschoben (`Vehicle.anchored`, auch Streife an der Absperrung und Abschleppwagen beim Einhängen).
+- Abschleppen: Der Abschleppwagen rangiert an dem Wrack vorbei und setzt rückwärts davor (in engen Straßen wendet er langsam), statt dass das Wrack einmal durch den Wagen rutscht und sich bis zu 180° dreht. Bei der Fahrt läuft das Wrack wie ein Anhänger um die Achse am Boden nach (Knickwinkel begrenzt), Wagen und Wrack schieben sich nicht mehr gegenseitig weg (`Vehicle.towedBy`). Neuer Browsertest `e2e/rettung.e2e.ts` misst Sprünge je Schritt.
+
 ### Hinzugefügt
 - Tankstellen detaillierter (`addFuelStation` in `world/civic.ts`, ohne Zufallsstrom): Zapfinseln mit Bordstein und Rammschutz-Pollern, Säulen mit Displays, Zapfpistolen und Schlauch, Leuchtfelder unter dem Dach, Kiosk mit Schaufenstern, Glastür und „24 H“, Kühltruhe, Gasflaschen-Käfig, Luftsäule, Mülleimer; Preistafel neu (stand vorher im eigenen Kasten). Stadt +6k Dreiecke, keine zusätzlichen Draw-Calls.
 - Freies Zielen aus dem Auto: Rechtsklick halten (Controller: rechter Stick) zeigt das Fadenkreuz, Pistole/MP schießen in Blickrichtung aus dem passenden Fenster (vorn, links, rechts; nach hinten bis etwa 145°, darüber blasses Fadenkreuz). Arm folgt dem Blick, Kamera rückt etwas heran, Zielhilfe am Fadenkreuz. Eigene Karosserie wird nie getroffen. Rein: `combat/driveBy.ts`.
