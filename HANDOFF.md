@@ -21,6 +21,7 @@ Mein GTA: Three.js/TypeScript/Vite-Browserspiel (`npm run dev`, Port 5173). Stan
 - Notruf: 2,1 % der Anfahrten mit Einzelsprung bei `FINAL_LIMIT` (vorher 3,6 %). Behoben war die Hauptursache: verpasste Abbiegung ohne Neuplanung (`MISS_REPLAN` in `traffic/autodrive.ts`). Verworfen: Ziel `roadSpotNear` statt Spieler (5,2 %).
 
 ## Nächster Schritt
-1. PR für `feat/naechste-runde` prüfen und freigeben.
-2. Handtest nach `docs/SPIELTEST.md`, Ergebnis dort eintragen.
-3. Notruf weiter nur mit `npm run measure:dispatch` (Vergleich `e2e/messung-feuerwehr.e2e.ts`); Rest-Sprünge liegen verstreut (Rauschgrenze); untersucht: Feuerwehr bleibt nach weiter Kurve zwischen Pollern und Hauswand hängen (Nord, x≈25, z≈438). Langsamere Kurven für lange Wagen verschlechterten auf 2,6 % und wurden verworfen.
+1. PR #16 (Bahn/Brücken) und danach PR #17 (`feat/phase1-spielstand`, Phase 1 aus `PLAN.md`: Neuladen umgeht weder Tod noch Fahndung noch Haft, Rückfrage bei „Neues Spiel“, Entwicklertasten nur im Dev-Modus, Tastennamen Y/Z) prüfen und freigeben.
+2. Weiter mit `PLAN.md` Phase 2 (Zeigersperre/Maussteuerung, Kamera-Kollision mit Gebäuden, Zielhilfe, Zeitlupe bei wenig FPS).
+3. Handtest nach `docs/SPIELTEST.md`, Ergebnis dort eintragen.
+4. Notruf weiter nur mit `npm run measure:dispatch` (Vergleich `e2e/messung-feuerwehr.e2e.ts`); Rest-Sprünge liegen verstreut (Rauschgrenze); untersucht: Feuerwehr bleibt nach weiter Kurve zwischen Pollern und Hauswand hängen (Nord, x≈25, z≈438). Langsamere Kurven für lange Wagen verschlechterten auf 2,6 % und wurden verworfen.

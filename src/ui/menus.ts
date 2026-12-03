@@ -1,4 +1,5 @@
 import { esc } from './html';
+import { penaltyLoss } from '../gameplay/health';
 /** Spielzustand, Menüs (Start, Pause, Tod) und die Einweisung beim ersten Start. */
 
 export type GameState = 'menu' | 'playing' | 'paused' | 'dead' | 'map';
@@ -22,7 +23,8 @@ export function nextState(s: GameState, e: GameEvent): GameState {
 export const isFrozen = (s: GameState) => s !== 'playing';
 
 /** Verlust, der auf dem Todesbildschirm angezeigt wird (gleiche Rechnung wie PlayerStats.penalty). */
-export const penaltyPreview = (money: number, fraction: number, cap: number, keep = 0) => Math.min(cap, Math.floor(Math.max(0, money - keep) * fraction));
+/** Vorschau des Geldverlusts im Tod- und Festnahme-Menü (gleiche Rechnung wie `PlayerStats.penalty`). */
+export const penaltyPreview = (money: number, fraction: number, cap: number, keep = 0) => penaltyLoss(money, fraction, cap, keep);
 
 export const TUTORIAL_KEY = 'gta-tutorial-v1';
 export interface KV { getItem(k: string): string | null; setItem(k: string, v: string): void }
@@ -96,6 +98,7 @@ export class Menus {
   private tutorialPage = 0;
   private tutorialDone: (() => void) | null = null;
   private statsBack: (() => void) | null = null;
+  private confirmBack: (() => void) | null = null;
   private keyHandler: ((e: KeyboardEvent) => void) | null = null;
   /** Aktion (logische Taste), die gerade auf eine neue Taste wartet. */
   private rebinding: string | null = null;
@@ -111,6 +114,7 @@ export class Menus {
       if (b && b.dataset.act === 'travelto') { this.h.onTravelTo(Number(b.dataset.i)); return; }
       if (b && b.dataset.act === 'set') { this.h.onSetting(b.dataset.key!, Number(b.dataset.dir)); return; }
       if (b && b.dataset.act === 'rebind') { this.rebinding = b.dataset.code!; this.keysMsg = ''; this.h.onKeys?.(); return; }
+      if (b && b.dataset.act === 'newask') { this.confirmNewGame(b.dataset.from === 'pause' ? () => this.showPause() : () => this.showStart(true)); return; }
       if (b) this.act(b.dataset.act!);
     });
   }
@@ -134,6 +138,7 @@ export class Menus {
       case 'keys': this.rebinding = null; this.keysMsg = ''; this.h.onKeys?.(); break;
       case 'keysreset': this.rebinding = null; this.keysMsg = 'Standardbelegung wiederhergestellt'; this.h.onKeysReset?.(); break;
       case 'statsback': { const b = this.statsBack; this.statsBack = null; b?.(); break; }
+      case 'newcancel': { const b = this.confirmBack; this.confirmBack = null; b?.(); break; }
       case 'tnext': this.nextTutorialPage(); break;
       case 'tskip': this.finishTutorial(); break;
     }
@@ -161,7 +166,7 @@ export class Menus {
       <div class="m-title">MEIN GTA</div>
       <div class="m-sub">Eine Stadt, ein Neuanfang</div>
       ${hasSave ? '<button class="primary" data-act="continue">Weiter</button>' : ''}
-      <button class="${hasSave ? '' : 'primary'}" data-act="new">${hasSave ? 'Neues Spiel' : 'Spiel starten'}</button>
+      ${hasSave ? '<button data-act="newask" data-from="start">Neues Spiel</button>' : '<button class="primary" data-act="new">Spiel starten</button>'}
       <button data-act="stats">Statistik</button>
       <button data-act="tutorial">Anleitung</button>
       <div class="m-hint">WASD laufen · F Auto · B Bus · G zielen · V Nahkampf · M Karte · Esc Pause</div>`);
@@ -179,8 +184,18 @@ export class Menus {
       <button data-act="settings">Einstellungen</button>
       <button data-act="save">Speichern</button>
       <button data-act="main">Hauptmenü</button>
-      <button data-act="new">Neues Spiel</button>
+      <button data-act="newask" data-from="pause">Neues Spiel</button>
       <div class="m-hint">Esc: weiter</div>`);
+  }
+
+  /** Rückfrage vor dem Löschen des Spielstands; Abbrechen (vorausgewählt) führt mit `back` zurück. */
+  confirmNewGame(back: () => void) {
+    this.confirmBack = back;
+    this.render('m-pause m-confirm', `
+      <div class="m-title small">Neues Spiel?</div>
+      <div class="m-sub">Der bisherige Spielstand wird gelöscht.</div>
+      <button class="primary" data-act="newcancel">Abbrechen</button>
+      <button data-act="new">Ja, neu beginnen</button>`);
   }
 
   /** Einstellungen (Lautstärke, Schatten); `back` führt ins Pausenmenü zurück. */

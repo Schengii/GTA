@@ -3,6 +3,7 @@ import { parseFleet, type FleetSave } from './fleet';
 import { parseHome, type HomeState } from './home';
 import { parseProgress, type ProgressData } from './progress';
 import { levelOf, maxHealthFor } from './level';
+import { penaltyLoss } from './health';
 
 /** Alles, was ein Spielstand festhält, als einfache Werte (kein DOM, keine Szene). `main.ts` füllt es beim Speichern und liest es beim Laden. */
 export interface GameSnapshot {
@@ -13,6 +14,8 @@ export interface GameSnapshot {
   /** Ergebnis von `Loadout.toJSON()`. */
   weapons: unknown;
   progress: ProgressData; home: HomeState; fleet: FleetSave[]; canisters: number;
+  /** Fahndung (`Wanted.heat`, `Wanted.lethal`) und restliche Haft in Sekunden (0 = frei). */
+  heat: number; lethal: boolean; jail: number;
 }
 
 /** Zustand → Speicherformat (`writeSave`). Die Gesundheit wird auf mindestens 1 gesetzt, damit ein Stand nie tot geladen wird. */
@@ -22,6 +25,29 @@ export function snapshotToSave(s: GameSnapshot): Omit<SaveData, 'v'> {
     missionsCompleted: s.missionsCompleted, x: s.x, z: s.z, story: s.story, side: s.side,
     armor: s.armor, rapid: s.rapid, owned: s.owned, weapons: s.weapons,
     progress: s.progress, earned: s.earned, home: s.home, fleet: s.fleet, canisters: s.canisters,
+    ...(s.heat > 0 ? { heat: s.heat, ...(s.lethal ? { lethal: true } : {}) } : {}), ...(s.jail > 0 ? { jail: s.jail } : {}),
+  };
+}
+
+/** Tod oder Festnahme, deren Folgen beim Speichern noch nicht angewendet sind (Todesbildschirm, Sturz- oder Festnahme-Animation). */
+export interface PendingDeath {
+  busted: boolean;
+  /** Anteil, Obergrenze und Freibetrag des Geldverlusts (wie `PlayerStats.penalty`). */
+  penalty: number; cap: number; keep: number;
+  /** Aufwachpunkt nach dem Tod bzw. Tür des Gefängnisses nach der Festnahme. */
+  spot: { x: number; z: number };
+  maxHealth: number;
+  /** Haftdauer in Sekunden (nur bei Festnahme). */
+  jail: number;
+}
+
+/** Stand so, als wäre der Respawn schon geschehen: Neuladen im Todesbildschirm umgeht damit weder Geldverlust noch Haft. */
+export function settlePendingDeath(s: GameSnapshot, p: PendingDeath): GameSnapshot {
+  return {
+    ...s,
+    money: s.money - penaltyLoss(s.money, p.penalty, p.cap, p.keep),
+    health: p.maxHealth, armor: 0, x: p.spot.x, z: p.spot.z,
+    heat: 0, lethal: false, jail: p.busted ? p.jail : 0,
   };
 }
 
@@ -35,6 +61,7 @@ export function saveToState(d: SaveData): RestoredState {
     money: d.money, bank: d.bank ?? 0, health: d.health, earned: d.earned ?? 0, armor: d.armor, rapid: d.rapid,
     timeOfDay: d.timeOfDay, missionsCompleted: d.missionsCompleted, x: d.x, z: d.z, story: d.story, side: d.side,
     owned: d.owned, weapons: d.weapons, progress, home: parseHome(d.home), fleet: parseFleet(d.fleet), canisters: d.canisters ?? 0,
+    heat: d.heat ?? 0, lethal: d.lethal === true, jail: d.jail ?? 0,
     maxHealth: maxHealthFor(levelOf(progress.xp)),
   };
 }

@@ -35,6 +35,12 @@ export interface SaveData {
   fleet?: unknown;
   /** Benzinkanister in der Tasche (0 bis 3). */
   canisters?: number;
+  /** Fahndungshitze (siehe wanted.ts); fehlt, wenn nicht gesucht. */
+  heat?: number;
+  /** Die Fahndung gilt einer schweren Tat (Polizei schießt statt festzunehmen). */
+  lethal?: boolean;
+  /** Restliche Haft in Sekunden; fehlt, wenn nicht im Gefängnis. */
+  jail?: number;
 }
 
 const KEY = 'gta-save-v1';
@@ -42,6 +48,8 @@ const KEY = 'gta-save-v1';
 export const BACKUP_KEY = 'gta-save-v1-defekt';
 /** Kopie des Rohstands vor einer Migration auf eine neuere Version (Rückweg, falls die Migration fehlerhaft ist). */
 export const PRE_MIGRATION_KEY = 'gta-save-v1-vor-migration';
+/** Kopie des zuletzt gelöschten Spielstands (Neues Spiel), zur manuellen Rettung. */
+export const DELETED_KEY = 'gta-save-v1-geloescht';
 
 /** Ein Migrationsschritt hebt rohe Spielstanddaten von Version n auf n + 1 (das Feld `v` setzt `migrate`). */
 export type Migration = (o: Record<string, unknown>) => Record<string, unknown>;
@@ -72,6 +80,12 @@ const MAX_OWNED = 7; // Obergrenze; erlaubt sind je nach Level 5 bis 7 (level.ts
 const num = (x: unknown, lo: number, hi: number): number | null =>
   typeof x === 'number' && Number.isFinite(x) && x >= lo && x <= hi ? x : null;
 
+/** Fahndung und Haft: nur gültige, positive Werte; `lethal` nur zusammen mit einer Fahndung. */
+function optionalCrime(o: Record<string, unknown>): Pick<SaveData, 'heat' | 'lethal' | 'jail'> {
+  const heat = num(o.heat, 0, 1000) ?? 0, jail = num(o.jail, 0, 3600) ?? 0;
+  return { ...(heat > 0 ? { heat } : {}), ...(heat > 0 && o.lethal === true ? { lethal: true } : {}), ...(jail > 0 ? { jail } : {}) };
+}
+
 /** Prüft rohe Daten streng, ältere Versionen werden vorher migriert; ungültige oder manipulierte Spielstände werden verworfen. */
 export function parseSave(raw: string | null, migrations: Readonly<Record<number, Migration>> = MIGRATIONS, target = SAVE_VERSION): SaveData | null {
   if (!raw) return null;
@@ -87,7 +101,8 @@ export function parseSave(raw: string | null, migrations: Readonly<Record<number
     const owned = Array.isArray(o.owned) ? o.owned.filter((k): k is string => typeof k === 'string' && OWNABLE.includes(baseKey(k)) && /^[a-z]+(:\d){0,3}$/.test(k)).slice(0, MAX_OWNED) : [];
     const mc = num(o.missionsCompleted, 0, 1e6), x = num(o.x, -1e6, 1e6), z = num(o.z, -1e6, 1e6);
     if (money === null || health === null || t === null || mc === null || x === null || z === null || story === null || armor === null || side === null) return null;
-    return { v: target, money: Math.floor(money), ...((num(o.bank, 0, 1e9) ?? 0) > 0 ? { bank: Math.floor(num(o.bank, 0, 1e9)!) } : {}), health, timeOfDay: t, missionsCompleted: Math.floor(mc), x, z, story: Math.floor(story), armor, rapid: o.rapid === true, side: Math.floor(side), owned, weapons: o.weapons, progress: o.progress, home: o.home, earned: num(o.earned, 0, 1e12) ?? 0, fleet: parseFleet(o.fleet), ...((num(o.canisters, 0, 3) ?? 0) > 0 ? { canisters: Math.floor(num(o.canisters, 0, 3)!) } : {}) };
+    return { v: target, money: Math.floor(money), ...((num(o.bank, 0, 1e9) ?? 0) > 0 ? { bank: Math.floor(num(o.bank, 0, 1e9)!) } : {}), health, timeOfDay: t, missionsCompleted: Math.floor(mc), x, z, story: Math.floor(story), armor, rapid: o.rapid === true, side: Math.floor(side), owned, weapons: o.weapons, progress: o.progress, home: o.home, earned: num(o.earned, 0, 1e12) ?? 0, fleet: parseFleet(o.fleet), ...((num(o.canisters, 0, 3) ?? 0) > 0 ? { canisters: Math.floor(num(o.canisters, 0, 3)!) } : {}),
+      ...optionalCrime(o) };
   } catch {
     return null;
   }
@@ -110,6 +125,11 @@ export function writeSave(d: Omit<SaveData, 'v'>) {
   try { localStorage.setItem(KEY, serializeSave(d)); } catch { /* Speicher voll oder gesperrt */ }
 }
 
+/** Spielstand löschen („Neues Spiel“); der letzte Stand bleibt als Kopie in `DELETED_KEY`, falls das Löschen ein Versehen war. */
 export function clearSave() {
-  try { localStorage.removeItem(KEY); } catch { /* ignorieren */ }
+  try {
+    const raw = localStorage.getItem(KEY);
+    if (raw) localStorage.setItem(DELETED_KEY, raw);
+    localStorage.removeItem(KEY);
+  } catch { /* ignorieren */ }
 }

@@ -24,8 +24,8 @@ npm run dev
 | Q | Radio | Auto |
 | J | Taxi- oder Einsatzdienst | Auto |
 | B | mitfahren/aussteigen | Bus |
-| Y | gedrückt: Zeitraffer | Bus |
-| G | zielen/schießen (im Auto: G vorn, Z links, C rechts) | Kampf |
+| Z | gedrückt: Zeitraffer | Bus |
+| G | zielen/schießen (im Auto: G vorn, Y links, C rechts) | Kampf |
 | 1-5 | Waffe | Kampf |
 | Mausrad | Waffe wählen | Kampf |
 | X | laden | Kampf |
@@ -38,11 +38,11 @@ npm run dev
 | M | Karte | Sonst |
 | Esc | Pause | Sonst |
 | H | Hilfe schließen | Sonst |
-| T | Zeit vorspulen | Entwicklung |
-| R | Regen | Entwicklung |
+| T | Zeit vorspulen (nur Dev-Modus) | Entwicklung |
+| R | Regen (nur Dev-Modus) | Entwicklung |
 | F3 | Leistung anzeigen | Entwicklung |
-| F4 | Trefferkörper anzeigen | Entwicklung |
-| Umschalt+N | neues Spiel | Entwicklung |
+| F4 | Trefferkörper anzeigen (nur Dev-Modus) | Entwicklung |
+| Umschalt+N | Spielstand sofort löschen (nur Dev-Modus) | Entwicklung |
 <!-- KEYS:END -->
 
 ### Controller

@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { parseSave, serializeSave } from './save';
-import { saveToState, snapshotToSave, type GameSnapshot } from './saveState';
+import { saveToState, settlePendingDeath, snapshotToSave, type GameSnapshot, type PendingDeath } from './saveState';
 import { emptyHome } from './home';
 import { emptyProgress } from './progress';
 
@@ -8,6 +8,7 @@ const base = (): GameSnapshot => ({
   money: 1234, bank: 500, health: 150, earned: 9000, armor: 40, rapid: true, timeOfDay: 0.42, missionsCompleted: 7,
   x: -120.5, z: 88.25, story: 3, side: 12, owned: ['sedan', 'bike'], weapons: { owned: ['pistol'], ammo: { pistol: [12, 60] } },
   progress: { ...emptyProgress(), kills: 5, xp: 400 }, home: emptyHome(), fleet: [{ kind: 'boat', x: 10, z: 20, heading: 1.5 }], canisters: 2,
+  heat: 0, lethal: false, jail: 0,
 });
 
 describe('Spielstand-Zustand', () => {
@@ -38,5 +39,43 @@ describe('Spielstand-Zustand', () => {
     const low = saveToState(parseSave(serializeSave(snapshotToSave({ ...base(), progress: { ...emptyProgress(), xp: 0 } })))!);
     const high = saveToState(parseSave(serializeSave(snapshotToSave({ ...base(), progress: { ...emptyProgress(), xp: 100000 } })))!);
     expect(high.maxHealth).toBeGreaterThan(low.maxHealth);
+  });
+
+  it('Fahndung und Haft überstehen den Rundlauf', () => {
+    const s = { ...base(), heat: 27.5, lethal: true, jail: 41 };
+    const { maxHealth: _m, ...back } = saveToState(parseSave(serializeSave(snapshotToSave(s)))!);
+    expect(back).toEqual(s);
+  });
+
+  it('ohne Fahndung wird lethal nicht gespeichert, unsinnige Werte werden verworfen', () => {
+    const d = snapshotToSave({ ...base(), heat: 0, lethal: true });
+    expect('heat' in d || 'lethal' in d || 'jail' in d).toBe(false);
+    const raw = JSON.parse(serializeSave(snapshotToSave(base())));
+    const r = saveToState(parseSave(JSON.stringify({ ...raw, heat: -5, lethal: true, jail: 'x' }))!);
+    expect([r.heat, r.lethal, r.jail]).toEqual([0, false, 0]);
+  });
+
+  describe('offener Tod beim Speichern', () => {
+    const pending = (busted: boolean): PendingDeath => ({ busted, penalty: busted ? 0.1 : 0.05, cap: 300, keep: 150, spot: { x: 5, z: -7 }, maxHealth: 220, jail: 61 });
+    const dying = (): GameSnapshot => ({ ...base(), money: 2150, health: 0, armor: 30, heat: 40, lethal: true });
+
+    it('Tod: Geldverlust, volle Gesundheit am Aufwachpunkt, keine Fahndung', () => {
+      const r = settlePendingDeath(dying(), pending(false));
+      expect(r.money).toBe(2150 - 100); // 5 % von 2000
+      expect([r.health, r.armor, r.x, r.z, r.heat, r.lethal, r.jail]).toEqual([220, 0, 5, -7, 0, false, 0]);
+    });
+
+    it('Festnahme: Verlust mit Obergrenze und Haftzeit', () => {
+      const r = settlePendingDeath(dying(), pending(true));
+      expect(r.money).toBe(2150 - 200); // 10 % von 2000
+      expect(r.jail).toBe(61);
+      expect(settlePendingDeath({ ...dying(), money: 90000 }, pending(true)).money).toBe(90000 - 300);
+    });
+
+    it('Neuladen nach dem Abrechnen ergibt denselben Stand', () => {
+      const r = settlePendingDeath(dying(), pending(true));
+      const { maxHealth: _m, ...back } = saveToState(parseSave(serializeSave(snapshotToSave(r)))!);
+      expect(back).toEqual(r);
+    });
   });
 });
