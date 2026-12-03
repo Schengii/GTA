@@ -62,7 +62,7 @@ import { createGamepad } from './ui/gamepadDom';
 import { padLocalize } from './ui/gamepad';
 import { installDebugApi } from './debugApi';
 import { homeMenuHtml, interiorHint, shopMenuHtml } from './ui/shopMenu';
-import { createCameraRig } from './render/cameraRig';
+import { MOUSE_LOOK_HOLD, createCameraRig } from './render/cameraRig';
 import { KEYMAP_KEY, REBINDABLE, bindingRows, keyLabel, localizeKeys, parseBindings, rebind, setKeyLayout, translate, type KeyBindings } from './ui/keymap';
 import { KEY_HELP, helpHtml } from './ui/keyHelp';
 import { prefersReducedMotion, shakeFactor } from './ui/motion';
@@ -523,6 +523,11 @@ input.onKeyDown((e) => { if (e.code === 'KeyQ' && !e.repeat && driving && state 
 let yaw = 0, pitch = 0.35, dragging = false;
 /** Sekunden, in denen die Kamera nach einer Bewegung mit dem rechten Stick nicht von selbst nachdreht. */
 let padLookT = 0;
+/** Sekunden seit der letzten Mausbewegung mit gefangenem Zeiger, rückwärts gezählt: solange > 0 schwenkt die Kamera nicht von selbst zurück. */
+let mouseLookT = 0;
+/** Kamera-Neigung: beim Zielen darf man weiter nach oben blicken (Hubschrauber, Dächer). */
+const PITCH_MIN = -0.2, PITCH_MIN_AIM = -0.45, PITCH_MAX = 1.3;
+const pitchMin = () => (aiming() || carAiming() ? PITCH_MIN_AIM : PITCH_MIN);
 const minimap = new Minimap();
 // Stunt-Rampen im Umland (ein InstancedMesh) und Wertung der Sprünge im eigenen Fahrzeug
 scene.add(buildRampMesh(ramps()));
@@ -627,7 +632,8 @@ addEventListener('mousemove', (e) => {
   if (state !== 'playing' || (!dragging && !pointerLocked())) return;
   const k = 0.005 * settings.mouse;
   yaw -= e.movementX * k;
-  pitch = THREE.MathUtils.clamp(pitch + e.movementY * k * (settings.invertY ? -1 : 1), -0.2, 1.3);
+  pitch = THREE.MathUtils.clamp(pitch + e.movementY * k * (settings.invertY ? -1 : 1), pitchMin(), PITCH_MAX);
+  if (e.movementX || e.movementY) mouseLookT = MOUSE_LOOK_HOLD;
 });
 addEventListener('resize', () => {
   camera.aspect = innerWidth / innerHeight;
@@ -1139,9 +1145,11 @@ function updateCamera(dt: number) {
 /** Verfolgerkamera (render/cameraRig.ts); bei Festnahme, Tod und Aufwachen zoomt sie sanft heran bzw. wieder heraus. */
 const cameraRig = createCameraRig(camera, city, vehicles);
 function updateCameraBase(dt: number) {
+  mouseLookT = Math.max(0, mouseLookT - dt);
+  if (pitch < pitchMin()) pitch += (pitchMin() - pitch) * Math.min(1, dt * 6); // nach dem Zielen sanft in den normalen Bereich
   const dramatic = cine && (cine.kind === 'bust' || cine.kind === 'fall' || cine.kind === 'wake') ? Math.min(1, cine.t / cine.dur) : 0;
   const r = cameraRig.update(dt, {
-    yaw, pitch, free: dragging || padLookT > 0 || carAiming(), zoom: cine?.kind === 'wake' ? 1 - dramatic : dramatic, interior, flying,
+    yaw, pitch, free: dragging || padLookT > 0 || mouseLookT > 0 || carAiming(), zoom: cine?.kind === 'wake' ? 1 - dramatic : dramatic, interior, flying,
     follow: driving ?? riding, driving, player, aim: aiming() || carAiming(), crouchK,
   });
   yaw = r.yaw; pitch = r.pitch;
@@ -2484,7 +2492,7 @@ renderer.setAnimationLoop(() => {
   const look = gamepad?.analog;
   padLookT = Math.max(0, padLookT - dt);
   if (look && state === 'playing' && (look.lookX || look.lookY)) { // rechter Stick dreht die Kamera
-    yaw -= look.lookX * 2.8 * Math.min(dt, 0.05); pitch = THREE.MathUtils.clamp(pitch + look.lookY * 1.8 * Math.min(dt, 0.05), -0.2, 1.3); padLookT = 1.2;
+    yaw -= look.lookX * 2.8 * Math.min(dt, 0.05); pitch = THREE.MathUtils.clamp(pitch + look.lookY * 1.8 * Math.min(dt, 0.05), pitchMin(), PITCH_MAX); padLookT = 1.2;
   }
   if (state === 'playing') { const fast = riding && keys.has('KeyY') && (isTrainCar(riding) ? !trains.manual && (trains.nextStop.dist > 150 || trains.atStation !== null) : isTramCar(riding) ? trams.nextStop(riding).dist > 60 || trams.atStop(riding) : !((ride.nextBusStop(riding)?.d ?? 999) < 45)) ? FAST_RIDE : 1; // Zeitraffer endet vor der Haltestelle
        if (!manualTime) { const st = frameSteps(dt); for (let k = 0; k < fast; k++) for (let j = 0; j < st.n; j++) update(st.h); } } else frozenFrame(dt); // Y im Bus: Zeitraffer

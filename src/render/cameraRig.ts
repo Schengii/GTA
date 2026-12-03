@@ -13,6 +13,8 @@ import type { Vehicle } from '../vehicles/vehicle';
 export const CAM_WALL_GAP = 0.35, CAM_MIN_REACH = 0.6, CAM_EASE_OUT = 8;
 /** Zu Fuß dicht an der Wand: unter diesem waagerechten Abstand zur Figur hebt sich die Kamera (m je m), damit sie über den Kopf blickt statt nur den Rücken zu zeigen. */
 export const CAM_LIFT_FROM = 2.6, CAM_LIFT = 0.5;
+/** So lange (s) nach der letzten Mausbewegung schwenkt die Kamera nicht von selbst hinter Fahrzeug oder Fluggerät zurück. */
+export const MOUSE_LOOK_HOLD = 1.5;
 
 /** Was die Kamera verfolgt, wenn der Spieler fährt oder mitfährt (Fahrzeug, Zug- oder Straßenbahnwagen). */
 export interface CamFollow { x: number; z: number; heading: number; speed: number; spec: { kind?: string; length: number }; group: { position: { y: number } } }
@@ -76,7 +78,6 @@ export function createCameraRig(camera: THREE.PerspectiveCamera, city: ChunkMana
       camera.lookAt(cam.x, ty, cam.z);
     } else {
       const aim = c.aim, p = player.position;
-      if (aim && !c.free) pitch += (0.1 - pitch) * Math.min(1, dt * 6); // beim Zielen waagerecht blicken
       const dist = interior ? 6.4 : 7 - 3.2 * aimK;
       // Zielen: Kamera über der rechten Schulter, damit das Fadenkreuz in der Bildmitte die Schussrichtung zeigt
       const sh = 0.8 * aimK, sx = Math.cos(yaw) * sh, sz = -Math.sin(yaw) * sh;

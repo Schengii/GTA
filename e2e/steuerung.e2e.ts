@@ -161,3 +161,48 @@ test('Freies Zielen aus dem Auto: Rechtsklick, Kugel fliegt in Blickrichtung aus
   const off = await g<boolean>(page, '(q) => { q.step(0.05); return q.carAiming(); }');
   expect(off).toBe(false);
 });
+
+test('Kamera bleibt beim Zielen dort, wohin die Maus sie gedreht hat (zu Fuß und im Auto)', async ({ page }) => {
+  await page.goto('/?seed=1&manual&norender');
+  await page.waitForFunction(() => !!(window as any).__game);
+  await page.evaluate(() => {
+    const canvas = document.querySelector('canvas')!;
+    Object.defineProperty(document, 'pointerLockElement', { configurable: true, get: () => canvas });
+  });
+  const r = await g<{ upAfterMove: number; upLater: number; carYaw0: number; carYawMoved: number; carYawLater: number; carYawBack: number }>(page, `(q) => {
+    const c = document.querySelector('canvas');
+    const mouse = (type, init) => c.dispatchEvent(new MouseEvent(type, { bubbles: true, ...init }));
+    const dirY = () => { const v = new q.camera.position.constructor(); q.camera.getWorldDirection(v); return v.y; };
+    const steps = (n) => { for (let i = 0; i < n; i++) q.step(0.05); };
+    q.ui.start(); q.step(0.05); q.police.clear(); q.wanted.clear();
+    q.loadout.give('pistol', 60); q.loadout.select('pistol');
+    q.tp(55, 40, 0); steps(4);
+    mouse('mousedown', { button: 2 }); steps(6);
+    mouse('mousemove', { movementY: -80 }); steps(2); // nach oben blicken
+    const upAfterMove = dirY();
+    steps(40); // 2 s ruhig halten: darf nicht zurückziehen
+    const upLater = dirY();
+    mouse('mouseup', { button: 2 }); steps(4);
+    // Auto: Maus dreht die Kamera zur Seite, sie bleibt kurz dort und schwenkt erst danach zurück
+    const car = new q.VehicleCls(q.SPECS.sedan, 120.5, 30, 0); q.scene.add(car.group); q.vehicles.push(car); car.sync();
+    q.tp(123, 30, 0); steps(4);
+    window.dispatchEvent(new KeyboardEvent('keydown', { code: 'KeyF' })); q.step(0.05); window.dispatchEvent(new KeyboardEvent('keyup', { code: 'KeyF' }));
+    for (let i = 0; i < 80 && q.getDriving() !== car; i++) q.step(0.05);
+    steps(20);
+    const yawOf = () => { const v = new q.camera.position.constructor(); q.camera.getWorldDirection(v); return Math.atan2(v.x, v.z); };
+    const carYaw0 = yawOf();
+    mouse('mousemove', { movementX: -300 }); steps(2);
+    const carYawMoved = yawOf();
+    steps(16); // 0,8 s: noch innerhalb der Haltezeit
+    const carYawLater = yawOf();
+    steps(80); // danach schwenkt sie hinter den Wagen
+    return { upAfterMove, upLater, carYaw0, carYawMoved, carYawLater, carYawBack: yawOf() };
+  }`);
+  await page.evaluate(() => document.querySelector('canvas')!.dispatchEvent(new MouseEvent('mouseup', { button: 2, bubbles: true })));
+  expect(r.upAfterMove).toBeGreaterThan(-0.05); // blickt nicht mehr nach unten
+  expect(Math.abs(r.upLater - r.upAfterMove)).toBeLessThan(0.03);
+  const d = (a: number, b: number) => Math.abs(Math.atan2(Math.sin(a - b), Math.cos(a - b)));
+  expect(d(r.carYawMoved, r.carYaw0)).toBeGreaterThan(0.6);
+  expect(d(r.carYawLater, r.carYawMoved)).toBeLessThan(0.1);
+  expect(d(r.carYawBack, r.carYaw0)).toBeLessThan(0.3);
+});
