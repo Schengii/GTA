@@ -45,7 +45,7 @@ import { TrafficManager } from './traffic/trafficManager';
 import { CountryTraffic } from './traffic/countryTraffic';
 import { Wildlife } from './world/wildlife';
 import { ParkedCars } from './vehicles/parkedCars';
-import { RescueService } from './traffic/rescue';
+import type { RescueHooks, RescueService } from './traffic/rescue';
 import { MedicService, BRIBE, BRIBE_AMMO } from './traffic/medics';
 import { BusPassengers } from './traffic/busPassengers';
 import { waterTime, wetUniform } from './render/materials';
@@ -275,12 +275,28 @@ const dispatch: DispatchService = new DispatchService(scene, vehicles, {
     } else if (done) banner('STREIFE: ANZEIGE AUFGENOMMEN');
   },
 });
-const rescue = new RescueService(scene, vehicles, {
+/**
+ * Wrack-Einsatz (Polizei sperrt ab, Rettung/Leichenwagen, Feuerwehr, Abschleppwagen): eigener Teil des Bundles, wird nach dem
+ * Start im Hintergrund geladen. Bis dahin warten Wracks einfach (`rescue` ist eine Hülle mit leeren Werten).
+ */
+const rescueHooks: RescueHooks = {
   skip: (v) => v === driving || v === riding || dutyRun.owns(v) || owned.some((o) => o.v === v) || [...storyVehicles.values()].includes(v),
   spray: (x, y, z, tx, ty, tz) => particles.emit(x, y, z, (tx - x) / 0.55, (ty - y) / 0.55 + 2.2, (tz - z) / 0.55, 0xbfe6ff, 0.28, 0.55, 0.6, 0.75),
   smoke: (x, z) => particles.steam(x, 0.9, z),
   sound: (kind, x, z) => { const g = 1 - Math.hypot(x - (driving ? driving.x : player.position.x), z - (driving ? driving.z : player.position.z)) / 90; if (g > 0.05) sfx.tow(kind, g); },
-});
+};
+let rescueSvc: RescueService | null = null, rescueLoad: Promise<void> | null = null;
+function loadRescue() {
+  return rescueLoad ??= import('./traffic/rescue').then((m) => { rescueSvc = new m.RescueService(scene, vehicles, rescueHooks); }).catch((e: unknown) => { rescueLoad = null; throw e; });
+}
+void loadRescue().catch(() => {});
+const rescue = {
+  release: (v: Vehicle) => rescueSvc?.release(v) ?? false,
+  get fireActive(): Vehicle[] { return rescueSvc?.fireActive ?? []; },
+  get activeVehicles(): Vehicle[] { return rescueSvc?.activeVehicles ?? []; },
+  get incidents(): RescueService['incidents'] { return rescueSvc?.incidents ?? []; },
+  update: (dt: number, px: number, pz: number, world: ChunkManager | null) => { if (rescueSvc) rescueSvc.update(dt, px, pz, world); else void loadRescue().catch(() => {}); },
+};
 const airTraffic = new AirTraffic(scene);
 const bridgeWalkers = new BridgeWalkers(scene);
 /** Flugfähige Maschinen am Flughafen (Einsteigen mit F in der Nähe). */

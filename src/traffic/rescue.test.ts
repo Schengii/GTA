@@ -1,7 +1,8 @@
 import { describe, it, expect, afterEach } from 'vitest';
 import { seedRandom } from '../testUtil';
 import * as THREE from 'three';
-import { RescueService, spawnOnRoad } from './rescue';
+import { RescueService } from './rescue';
+import { spawnOnRoad } from './responder';
 import { ROAD_CENTER } from './trafficAI';
 import { CELL } from '../world/city';
 import { segmentFrom } from '../world/network';

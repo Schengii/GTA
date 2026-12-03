@@ -4,7 +4,7 @@ import { Vehicle, VEHICLE_SPECS, type VehicleSpec } from '../vehicles/vehicle';
 import { groundHeight } from '../world/city';
 import type { ChunkManager } from '../world/chunkManager';
 import { driveRoute } from './autodrive';
-import { addAmber, spawnOnRoad, type Responder } from './rescue';
+import { addAmber, spawnOnRoad, type Responder } from './responder';
 
 /** Orangefarbener Baustellenwagen des Bautrupps. */
 export const WORK_SPEC: VehicleSpec = { ...VEHICLE_SPECS.van, name: 'Baustellenwagen', color: 0xff7a00, fixedColor: true };

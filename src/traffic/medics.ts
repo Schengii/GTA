@@ -5,7 +5,7 @@ import { groundHeight, EMS_LOTS } from '../world/city';
 import { createHuman, type Human } from '../npc/human';
 import type { Ped, PedestrianManager } from '../npc/pedestrians';
 import { driveRoute as driveTo } from './autodrive';
-import { spawnOnRoad, type Responder } from './rescue';
+import { spawnOnRoad, type Responder } from './responder';
 
 /** Sekunden zwischen Notruf und Abfahrt des Rettungswagens, Behandlungsdauer am Verletzten. */
 export const DISPATCH_DELAY = 4, TREAT_TIME = 3.5;
