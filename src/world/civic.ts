@@ -236,7 +236,11 @@ export function addEmergencyStation(data: ChunkData, cx: number, cz: number, siz
   mark(c, bx, cz, false, kind);
 }
 
-/** Tankstelle: Kiosk mit Tür, Dach über vier Zapfsäulen, Preisschild. */
+/**
+ * Tankstelle: Kiosk mit Schaufenster und Tür, Dach mit Leuchtfeldern über zwei Zapfinseln (je zwei Säulen mit Display,
+ * Zapfpistolen und Schlauch, Anfahrschutz), Preismast, Luftsäule, Kühltruhe, Gasflaschen-Käfig, Mülleimer.
+ * Ohne Aufrufe von `rnd`: die Details dürfen die übrige Stadt nicht verschieben.
+ */
 export function addFuelStation(data: ChunkData, cx: number, cz: number, size: number, rnd: () => number, side: number) {
   const c: Ctx = { data, rnd };
   P(c, cx, H, cz, size - 1, 0.04, size - 1, 0x4a4c50); // Asphalt
@@ -246,18 +250,23 @@ export function addFuelStation(data: ChunkData, cx: number, cz: number, size: nu
   T(c, kx, H, kzz, kw + 0.3, 0.9, kd + 0.3, 0x8a5a2a);
   data.labels.push({ x: kx, y: H + 3.7, z: kzz + kd / 2 + 0.34, ry: 0, w: 6.5, h: 0.9, text: 'TANKSTELLE', style: 'poster' });
   data.shops.push({ x: kx, z: kzz + kd / 2 + 1.2, nx: 0, nz: 1, kind: 'kiosk' });
+  kioskFront(c, kx, kzz + kd / 2, kw, side);
   // Dach über den Zapfsäulen
   const roofY = H + 4.6, pz = cz + 3.5;
   for (const sx of [-1, 1]) for (const sz of [-1, 1]) { P(c, cx + sx * 6, H, pz + sz * 3.4, 0.5, 4.6, 0.5, 0xd8d8d8); data.colliders.push({ x: cx + sx * 6, z: pz + sz * 3.4, r: 0.4, h: 4.6 }); }
   P(c, cx, roofY, pz, 14, 0.5, 9.5, 0xe07b1a);
   T(c, cx, roofY - 0.2, pz, 14.2, 0.3, 9.7, 0xf2f2f2);
+  T(c, cx, roofY + 0.18, pz, 14.25, 0.12, 9.75, 0xc8161d); // roter Zierstreifen an der Dachblende
+  for (const lx of [-4.5, 0, 4.5]) for (const lz of [-2.6, 2.6]) data.glows.push({ x: cx + lx, y: roofY - 0.08, z: pz + lz, w: 2.2, h: 0.06, d: 0.9, color: 0xfff1d6 }); // Leuchtfelder unter dem Dach
   data.pumps = data.pumps ?? [];
-  for (const px of [-3, 3]) for (const sz of [-1, 1]) {
-    const zz = pz + sz * 1.7;
-    P(c, cx + px, H, zz, 0.7, 1.5, 1.4, 0xc8161d);
-    P(c, cx + px, H + 1.5, zz, 0.7, 0.35, 1.2, 0x2a2f36);
-    data.colliders.push({ x: cx + px, z: zz, r: 0.6, h: 1.5 });
-    data.pumps.push({ x: cx + px, z: zz + sz * 2.4 });
+  for (const px of [-3, 3]) {
+    pumpIsland(c, cx + px, pz);
+    for (const sz of [-1, 1]) {
+      const zz = pz + sz * 1.7;
+      pumpColumn(c, cx + px, zz);
+      data.colliders.push({ x: cx + px, z: zz, r: 0.6, h: 1.5 });
+      data.pumps.push({ x: cx + px, z: zz + sz * 2.4 });
+    }
   }
   data.glows.push({ x: cx, y: roofY + 0.9, z: pz + 4.8, w: 6, h: 0.5, d: 0.1, color: 0xffd23a });
   // Standplätze am Zapfhahn: weiße Markierung auf dem Asphalt
@@ -267,12 +276,75 @@ export function addFuelStation(data: ChunkData, cx: number, cz: number, size: nu
     for (const dx of [-2.2, 2.2]) P(c, p.x + dx, H + 0.04, p.z, 0.1, 0.01, 2.3, 0xe8e8e0);
   }
   // Preismast an der Einfahrt: Schild mit Preis, Leuchte
-  P(c, cx + side * (size / 2 - 1.2), H, cz + size / 2 - 1.2, 0.3, 6.5, 0.3, 0x6a7077);
-  P(c, cx + side * (size / 2 - 1.2), H + 5.2, cz + size / 2 - 1.2, 0.5, 2.6, 2.4, 0x2a2f36);
-  data.labels.push({ x: cx + side * (size / 2 - 1.2), y: H + 6.1, z: cz + size / 2 - 0.05, ry: 0, w: 2.2, h: 0.9, text: 'SUPER 1,79', style: 'poster' });
-  data.labels.push({ x: cx + side * (size / 2 - 1.2), y: H + 5.4, z: cz + size / 2 - 0.05, ry: 0, w: 2.2, h: 0.9, text: 'DIESEL 1,69', style: 'poster' });
-  data.glows.push({ x: cx + side * (size / 2 - 1.2), y: H + 7.1, z: cz + size / 2 - 1.2, w: 0.6, h: 0.3, d: 0.6, color: 0xffd23a });
+  // Preismast an der Einfahrt: Tafel zur Straße hin, zwei Preiszeilen, Leuchtkopf
+  const mx = cx + side * (size / 2 - 1.6), mz = cz + size / 2 - 1.2;
+  P(c, mx, H, mz, 0.3, 5.2, 0.3, 0x6a7077);
+  P(c, mx, H + 4.6, mz, 2.6, 2.4, 0.3, 0x2a2f36);
+  T(c, mx, H + 6.95, mz, 2.7, 0.35, 0.36, 0xe07b1a);
+  data.labels.push({ x: mx, y: H + 6.2, z: mz + 0.17, ry: 0, w: 2.3, h: 0.8, text: 'SUPER 1,79', style: 'poster' });
+  data.labels.push({ x: mx, y: H + 5.25, z: mz + 0.17, ry: 0, w: 2.3, h: 0.8, text: 'DIESEL 1,69', style: 'poster' });
+  data.glows.push({ x: mx, y: H + 7.12, z: mz, w: 2.4, h: 0.12, d: 0.3, color: 0xffd23a });
+  // Luftsäule und Wasser am Rand, Mülleimer an den Inseln
+  const ax = cx + side * (size / 2 - 2.2), az = cz - 1;
+  P(c, ax, H, az, 0.5, 1.3, 0.4, 0x2f6fd0);
+  P(c, ax, H + 1.3, az, 0.6, 0.35, 0.5, 0xf2f2f2);
+  P(c, ax + side * 0.32, H + 0.7, az, 0.08, 0.5, 0.08, 0x1a1a1a); // Schlauch
+  data.colliders.push({ x: ax, z: az, r: 0.4, h: 1.6 });
+  for (const px of [-3, 3]) {
+    data.props.push({ x: cx + px + 0.95, y: H + 0.15, z: pz, w: 0.45, h: 0.8, d: 0.45, color: 0x2e5a3a, shape: 'cyl' });
+    data.props.push({ x: cx + px + 0.95, y: H + 0.95, z: pz, w: 0.5, h: 0.06, d: 0.5, color: 0x1e2226, shape: 'cyl' });
+  }
   tree(c, cx - side * (size / 2 - 2), cz + size / 2 - 3);
+}
+
+/** Zapfinsel: Betonsockel mit gelben Rammschutz-Pollern an beiden Enden. */
+function pumpIsland(c: Ctx, x: number, z: number) {
+  P(c, x, H, z, 1.5, 0.15, 6.4, 0xbdb8ae);
+  T(c, x, H, z, 1.62, 0.16, 6.52, 0x8c8a84); // Bordkante
+  for (const sz of [-1, 1]) {
+    c.data.props.push({ x, y: H + 0.15, z: z + sz * 3.0, w: 0.22, h: 0.95, d: 0.22, color: 0xf2c200, shape: 'cyl' });
+    c.data.props.push({ x, y: H + 0.85, z: z + sz * 3.0, w: 0.24, h: 0.12, d: 0.24, color: 0x1e2226, shape: 'cyl' });
+    c.data.colliders.push({ x, z: z + sz * 3.0, r: 0.2, h: 1.1 });
+  }
+}
+
+/** Zapfsäule auf der Insel: Sockel, roter Korpus, Displays nach beiden Seiten, Zapfpistolen in Halterungen, Schlauch, Leuchtkopf. */
+function pumpColumn(c: Ctx, x: number, z: number) {
+  const y = H + 0.15;
+  P(c, x, y, z, 0.8, 0.2, 1.4, 0x2a2f36); // Sockel
+  P(c, x, y + 0.2, z, 0.7, 1.25, 1.3, 0xc8161d); // Korpus
+  for (const sx of [-1, 1]) {
+    P(c, x + sx * 0.36, y + 0.95, z, 0.03, 0.32, 0.8, 0x13202c); // Display
+    P(c, x + sx * 0.365, y + 1.05, z - 0.18, 0.02, 0.1, 0.34, 0x5fe08a); // Ziffern
+    P(c, x + sx * 0.37, y + 0.62, z + 0.38, 0.06, 0.16, 0.2, 0x1a1a1a); // Halterung
+    P(c, x + sx * 0.41, y + 0.48, z + 0.38, 0.06, 0.24, 0.07, 0x2a2a2a); // Zapfpistole
+    P(c, x + sx * 0.39, y + 0.1, z + 0.48, 0.05, 0.55, 0.05, 0x111111); // Schlauch
+  }
+  P(c, x, y + 1.45, z, 0.72, 0.32, 1.32, 0x2a2f36); // Kopf
+  c.data.glows.push({ x, y: y + 1.55, z, w: 0.74, h: 0.14, d: 1.0, color: 0xffd23a });
+}
+
+/** Kiosk-Front: Schaufenster links und rechts der Tür, Türrahmen, Öffnungszeiten, Kühltruhe und Gasflaschen-Käfig davor. */
+function kioskFront(c: Ctx, x: number, fz: number, w: number, side: number) {
+  const z = fz + 0.2; // vor dem Sockel (ragt 0,15 m vor die Fassade)
+  for (const sx of [-1, 1]) {
+    P(c, x + sx * (w / 4 + 0.35), H + 0.75, z, w / 2 - 1.6, 1.7, 0.08, 0x30485c); // Scheibe
+    T(c, x + sx * (w / 4 + 0.35), H + 0.7, z, w / 2 - 1.45, 0.1, 0.12, 0xd8d8d8); // Fensterbank
+    T(c, x + sx * (w / 4 + 0.35), H + 2.45, z, w / 2 - 1.45, 0.1, 0.12, 0xd8d8d8); // Sturz
+  }
+  P(c, x, H, z + 0.05, 1.3, 2.3, 0.06, 0x40566a); // Glastür (vor dem Rahmen)
+  T(c, x, H, z - 0.02, 1.5, 2.45, 0.1, 0x9aa0a6); // Türrahmen
+  c.data.labels.push({ x: x + w / 4 + 0.35, y: H + 2.2, z: z + 0.07, ry: 0, w: 1.4, h: 0.35, text: '24 H', style: 'poster' });
+  const ex = x - side * (w / 2 - 1.0), ez = fz + 0.7;
+  P(c, ex, H, ez, 1.4, 0.85, 0.7, 0xf2f2f2); // Kühltruhe
+  P(c, ex, H + 0.4, ez + 0.36, 1.2, 0.3, 0.02, 0x2f80e0); // Aufschrift „EIS“
+  c.data.colliders.push({ x: ex, z: ez, r: 0.7, h: 0.9 });
+  const gx = x + side * (w / 2 - 0.9);
+  for (const [dx, dz] of [[-0.48, -0.33], [0.48, -0.33], [-0.48, 0.33], [0.48, 0.33]]) P(c, gx + dx, H, ez + dz, 0.05, 1.4, 0.05, 0x8a9096); // Gasflaschen-Käfig: Pfosten
+  P(c, gx, H + 1.4, ez, 1.02, 0.05, 0.72, 0x8a9096); // Deckel
+  P(c, gx, H, ez, 1.0, 0.05, 0.7, 0x8a9096); // Boden
+  for (const dx of [-0.25, 0.25]) c.data.props.push({ x: gx + dx, y: H + 0.05, z: ez, w: 0.32, h: 1.05, d: 0.32, color: 0x2f80e0, shape: 'cyl' });
+  c.data.colliders.push({ x: gx, z: ez, r: 0.6, h: 1.4 });
 }
 
 /** Markt: Stände mit Markisen und Kisten, Schild. */
