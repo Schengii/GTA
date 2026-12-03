@@ -25,8 +25,8 @@ jobs:
             echo "- $(basename "$f"): $(( $(stat -c%s "$f") / 1000 )) kB" >> "$GITHUB_STEP_SUMMARY"
           done
           size=$(stat -c%s dist/assets/index-*.js)
-          echo "Spielcode: $size Bytes (Budget 650000)"
-          test "$size" -le 650000
+          echo "Spielcode: $size Bytes (Budget 630000)"
+          test "$size" -le 630000
 
   e2e:
     runs-on: ubuntu-latest

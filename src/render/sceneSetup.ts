@@ -44,5 +44,17 @@ export function createSceneBasics(scene: THREE.Scene) {
   water.position.y = SEA_LEVEL;
   water.renderOrder = 2;
   scene.add(water);
-  return { hemi, headlight, beamCone, sun, ground, water };
+  /** Scheinwerfer und Lichtkegel nachts an das gefahrene Auto setzen (`car` null: aus). */
+  function aimHeadlight(car: { x: number; z: number; heading: number; group: { position: { y: number } } } | null, night: number, rain: number) {
+    if (!car || night <= 0.15) { headlight.intensity = 0; beamCone.visible = false; return; }
+    const hs = Math.sin(car.heading), hc = Math.cos(car.heading), hy = car.group.position.y;
+    headlight.position.set(car.x + hs * 1.8, hy + 0.9, car.z + hc * 1.8);
+    headlight.target.position.set(car.x + hs * 24, hy - 0.2, car.z + hc * 24);
+    headlight.intensity = 90 * night;
+    beamCone.visible = true;
+    beamCone.position.set(car.x + hs * 2.2, hy + 0.75, car.z + hc * 2.2);
+    beamCone.rotation.set(0.04, car.heading, 0, 'YXZ');
+    (beamCone.material as THREE.MeshBasicMaterial).opacity = 0.22 * night * (1 + rain);
+  }
+  return { hemi, headlight, beamCone, sun, ground, water, aimHeadlight };
 }

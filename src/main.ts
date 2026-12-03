@@ -7,8 +7,8 @@ import { DEFAULT_SETTINGS, QUALITY, SETTINGS_KEY, changeSetting, parseSettings, 
 import { Vehicle, VEHICLE_SPECS, type VehicleSpec, collideVehicles, roadConditions } from './vehicles/vehicle';
 import { createHuman, randomLook } from './npc/human';
 import { TaxiJob } from './gameplay/taxi';
-import { Bullets, type Bullet } from './combat/bullets';
-import { Grenades, blastDamage } from './combat/grenades';
+import { Bullets } from './combat/bullets';
+import { Grenades } from './combat/grenades';
 import { AMMO_PACK, Loadout, WEAPONS, MeleeCombo, type WeaponId, type WeaponSpec } from './combat/weapons';
 import { installAutoDispose } from './render/autoDispose';
 import { EjectedDrivers } from './gameplay/ejected';
@@ -34,7 +34,8 @@ import { createPlaceLabel } from './ui/placeLabel';
 import { createWeaponMenu } from './ui/weaponMenu';
 import { heldModel, type HeldId } from './combat/models';
 import { HitboxDebug } from './combat/debug';
-import { HUMAN, aimAt, humanZone, pickAimTarget, rayCylinder, rayObb, vehicleTop, type AimCandidate, type Ray, type Zone } from './combat/hitbox';
+import { HUMAN } from './combat/hitbox';
+import { createBulletHits } from './combat/bulletWiring';
 import { PedestrianManager, type Ped } from './npc/pedestrians';
 import { TrafficManager } from './traffic/trafficManager';
 import { CountryTraffic } from './traffic/countryTraffic';
@@ -57,7 +58,7 @@ import { createGamepad } from './ui/gamepadDom';
 import { padLocalize } from './ui/gamepad';
 import { installDebugApi } from './debugApi';
 import { homeMenuHtml, interiorHint, shopMenuHtml } from './ui/shopMenu';
-import { pullCameraOut, type ClipBox } from './render/cameraClip';
+import { createCameraRig } from './render/cameraRig';
 import { KEYMAP_KEY, REBINDABLE, bindingRows, keyLabel, localizeKeys, parseBindings, rebind, setKeyLayout, translate, type KeyBindings } from './ui/keymap';
 import { KEY_HELP, helpHtml } from './ui/keyHelp';
 import { prefersReducedMotion, shakeFactor } from './ui/motion';
@@ -67,9 +68,8 @@ import { Pickups, emptyProgress, rollDrop, type Drop } from './gameplay/progress
 import { Sfx, sirenPan, type SirenEmitter, type SirenKind } from './audio/sfx';
 const camDir = new THREE.Vector3();
 import { TrainSystem, type TrainCar } from './trains/train';
-import { TramSystem, TRAM_TOTAL, type TramCar } from './trains/tram';
+import { TramSystem, type TramCar } from './trains/tram';
 import { TrainPassengers } from './trains/passengers';
-import { RAIL_H, RAIL_Z, STATIONS, stationX } from './world/rail';
 import { Particles } from './render/particles';
 import { Radio } from './audio/radio';
 import { Rain, Weather, overcast } from './render/weather';
@@ -88,21 +88,21 @@ import { TaxiPassenger } from './gameplay/taxiPassenger';
 import { runStoryCommands, type StoryExecEnv } from './gameplay/storyExec';
 import { SIDE_CHAPTERS, StoryRunner, cellPos, type Cmd, type Line } from './gameplay/story';
 import { streetAt } from './world/names';
+import { createRiding } from './gameplay/ridingWiring';
 import { BigMap, Minimap, TRAM_COLOR, type MapDot } from './ui/minimap';
 import { minimapDots, bigMapDots, BUS_COLOR, type MapSource } from './ui/mapDots';
 import { STATION_SYMBOLS, SCRAP_SYMBOL, STUNT_SYMBOL } from './ui/mapSymbols';
 import { BANKVAN_SPEC, JEWELVAN_SPEC, isCashVan } from './traffic/trafficManager';
 import { Menus, markTutorialSeen, nextState, penaltyPreview, tutorialSeen, type GameEvent, type GameState } from './ui/menus';
 import { MissionManager } from './gameplay/missions';
-import { PoliceManager, OFFICER_DAMAGE, ARMY_HELI_DAMAGE, POLICE_SPEC, type Officer } from './npc/police';
+import { PoliceManager, POLICE_SPEC, type Officer } from './npc/police';
 import { DUTY_NAMES, DUTY_XP } from './gameplay/duty';
 import { createDutyRunner, dutyKindOf } from './gameplay/dutyWiring';
 import { AirTraffic } from './traffic/airTraffic';
 import { BridgeWalkers } from './npc/bridgeWalkers';
 import { Aircraft, type FlightInput } from './vehicles/aircraft';
 import { FLYABLES } from './world/airport';
-import { airportY, biomeAt } from './world/terrain';
-import { HELI_DAMAGE } from './npc/helicopter';
+import { airportY } from './world/terrain';
 import { Clouds, HORIZON_COLOR, createSky, createStars } from './render/sky';
 import { angleDelta } from './util/angle';
 import { drawHitboxes } from './combat/hitboxView';
@@ -142,7 +142,7 @@ scene.add(rain.lines);
 let timeOfDay = 0.4; // Vormittag; ein Tag dauert 10 Minuten
 const DAY_SECONDS = 600;
 
-const { hemi, headlight, beamCone, sun, ground, water } = createSceneBasics(scene);
+const { hemi, sun, ground, water, aimHeadlight } = createSceneBasics(scene);
 
 // Stadt (Chunk-Streaming)
 const city = new ChunkManager(scene, 1);
@@ -667,91 +667,12 @@ function nearestBus(): Vehicle | null {
   return null;
 }
 
-/** Nächste Haltestelle vor dem Bus (oder die, an der er gerade hält) mit Entfernung. */
-function nextBusStop(bus: Vehicle) {
-  const s = Math.sin(bus.heading), c = Math.cos(bus.heading);
-  let best: { x: number; z: number; d: number } | null = null;
-  for (const b of city.busStopsNear(bus.x, bus.z, 500)) {
-    const dx = b.x - bus.x, dz = b.z - bus.z, ahead = dx * s + dz * c;
-    if (ahead < -6) continue;
-    const d = Math.hypot(dx, dz);
-    if (!best || d < best.d) best = { x: b.x, z: b.z, d };
-  }
-  return best;
-}
-let lastStopAnnounced = '';
-/** Mitfahrt im Zug: Anzeige des nächsten Halts, Aussteigen nur am Bahnsteig. */
-function updateRidingTrain(_dt: number, car: TrainCar) {
-  player.position.set(car.x, RAIL_H, car.z);
-  const at = trains.atStation, nx = trains.nextStop;
-  // Schnellreise (1-3): sofort zum Bahnsteig eines Bahnhofs
-  for (let n = 0; n < STATIONS.length; n++) {
-    if (!pressed.has(`Digit${n + 1}`)) continue;
-    if (stats.money < 10) { banner('SCHNELLREISE $10 – ZU WENIG GELD'); break; }
-    stats.earn(-10);
-    trains.manual = false;
-    const ex = stationX(STATIONS[n]) + 6, ez = RAIL_Z + 4.2;
-    player.position.set(ex, groundHeight(ex, ez), ez);
-    player.rotation.y = Math.PI; player.visible = true; riding = null;
-    banner(`SCHNELLREISE: ${STATIONS[n].name.toUpperCase()}  -$10`);
-    return;
-  }
-  if (pressed.has('KeyF')) { // Zugführer-Modus: nur am Bahnsteig übernehmen, nur im Stand abgeben
-    if (!trains.manual && at) { trains.manual = true; trains.dwell = 0; banner('ZUGFÜHRER: W Gas · S Bremse · E Richtung'); }
-    else if (trains.manual && trains.speed < 0.5) { trains.releaseManual(); banner('FAHRPLAN WIEDER AUTOMATISCH'); }
-  }
-  if (trains.manual) {
-    trains.input = (keys.has('KeyW') ? 1 : 0) - (keys.has('KeyS') ? 1 : 0);
-    if (pressed.has('KeyE')) trains.reverse();
-  }
-  hintEl.textContent = (trains.manual ? `Zugführer · ${Math.round(trains.speed * 3.6)} km/h · nächster Halt ${nx.name} in ${Math.round(nx.dist)} m · W Gas · S Bremse · E Richtung · F abgeben` : (at ? `B: aussteigen (${at.name}) · F: Zugführer` : `Im Zug – nächster Halt ${nx.name} in ${Math.round(nx.dist)} m`) + ' · Y: Zeitraffer · 1-3: Schnellreise ($10)');
-  if (pressed.has('KeyB') && at && !trains.manual) {
-    const ex = car.x, ez = RAIL_Z + 4.2;
-    player.position.set(ex, groundHeight(ex, ez), ez);
-    player.rotation.y = Math.PI;
-    player.visible = true;
-    riding = null;
-  }
-}
-
-/** Mitfahrt in der Straßenbahn: Anzeige der nächsten Haltestelle, Aussteigen am Halt auf den Gehweg (Türseite). */
-function updateRidingTram(car: TramCar) {
-  player.position.set(car.x, 0.3, car.z);
-  const at = trams.atStop(car), nx = trams.nextStop(car), name = streetAt(nx.x, nx.z);
-  if (at) {
-    const key = `tram ${Math.round(nx.x)},${Math.round(nx.z)}`;
-    if (key !== lastStopAnnounced) { lastStopAnnounced = key; banner('HALTESTELLE ' + name.toUpperCase()); }
-  }
-  hintEl.textContent = (at ? `B: aussteigen (${name})` : `In der Straßenbahn – nächster Halt ${name} in ${Math.round(nx.dist)} m`) + ' · Y: Zeitraffer (halten)';
-  if (pressed.has('KeyB') && at) {
-    const sp = trams.stopSpot(car.tram), along = 1.2;
-    const ex = sp.x + Math.sin(sp.heading) * along, ez = sp.z + Math.cos(sp.heading) * along;
-    player.position.set(ex, groundHeight(ex, ez), ez);
-    player.rotation.y = sp.heading;
-    player.visible = true;
-    riding = null;
-  }
-}
-
-function updateRiding(_dt: number, bus: Vehicle) {
-  player.position.set(bus.x, bus.group.position.y, bus.z);
-  const stop = nextBusStop(bus);
-  const stopTxt = stop ? ` · Haltestelle ${streetAt(stop.x, stop.z)} in ${Math.round(stop.d)} m` : '';
-  if (stop && stop.d < 9 && bus.speed < 1.5) {
-    const key = `${Math.round(stop.x)},${Math.round(stop.z)}`;
-    if (key !== lastStopAnnounced) { lastStopAnnounced = key; banner('HALTESTELLE ' + streetAt(stop.x, stop.z).toUpperCase()); }
-  }
-  hintEl.textContent = (bus.speed < 3 ? 'B: aussteigen' : 'Im Bus – aussteigen, sobald er hält') + ' · Y: Zeitraffer (halten)' + stopTxt;
-  if (pressed.has('KeyB') && bus.speed < 3) {
-    const s = Math.sin(bus.heading), c = Math.cos(bus.heading);
-    const ex = bus.x + c * (bus.spec.width / 2 + 1.5), ez = bus.z - s * (bus.spec.width / 2 + 1.5);
-    player.position.set(ex, groundHeight(ex, ez), ez);
-    player.rotation.y = bus.heading;
-    player.visible = true;
-    riding = null;
-  }
-}
-
+/** Mitfahrt in Zug, Straßenbahn und Bus (gameplay/ridingWiring.ts). */
+const ride = createRiding({
+  trains, trams, city, stats, player: () => player, keys, pressed, banner,
+  hint: (t) => { hintEl.textContent = t; },
+  stop: () => { player.visible = true; riding = null; },
+});
 
 /** Zielen: G halten (nur zu Fuß, nicht im Laden). */
 const aiming = () => !driving && !flying && !interior && gunDown();
@@ -1202,84 +1123,15 @@ function updateCamera(dt: number) {
   }
 }
 
+/** Verfolgerkamera (render/cameraRig.ts); bei Festnahme, Tod und Aufwachen zoomt sie sanft heran bzw. wieder heraus. */
+const cameraRig = createCameraRig(camera, city, vehicles);
 function updateCameraBase(dt: number) {
-  // Im kleinen Raum weiterer Blickwinkel; bei Festnahme, Tod und Aufwachen zoomt die Kamera sanft heran bzw. wieder heraus
   const dramatic = cine && (cine.kind === 'bust' || cine.kind === 'fall' || cine.kind === 'wake') ? Math.min(1, cine.t / cine.dur) : 0;
-  const zoom = cine?.kind === 'wake' ? 1 - dramatic : dramatic;
-  const fov = (interior ? 80 : 65) - 11 * zoom;
-  if (Math.abs(camera.fov - fov) > 0.01) { camera.fov = fov; camera.updateProjectionMatrix(); }
-  const cam = driving ?? riding;
-  if (flying) {
-    const a = flying;
-    if (!(dragging || padLookT > 0)) { yaw += angleDelta(yaw, a.heading + Math.PI) * Math.min(1, dt * 2.5); pitch += (0.2 - pitch) * Math.min(1, dt * 2); }
-    const dist = a.kind === 'plane' ? 18 : 15;
-    camera.position.set(a.x + Math.sin(yaw) * Math.cos(pitch) * dist, a.y + 3.5 + Math.sin(pitch) * dist, a.z + Math.cos(yaw) * Math.cos(pitch) * dist);
-    camera.position.y = Math.max(camera.position.y, groundHeight(camera.position.x, camera.position.z, a.y) + 1);
-    camera.lookAt(a.x, a.y + 1.5, a.z);
-  } else if (cam) {
-    if (!(dragging || padLookT > 0)) {
-      // Kamera schwenkt hinter das Fahrzeug
-      yaw += angleDelta(yaw, cam.heading + Math.PI) * Math.min(1, dt * 3);
-      pitch += (0.22 - pitch) * Math.min(1, dt * 3);
-    }
-    const dist = (cam.spec.kind === 'tram' ? 4 + TRAM_TOTAL * 0.75 : 5 + cam.spec.length) + cam.speed * 0.08; // Straßenbahn: hinter dem letzten Wagenteil
-    const ty = (cam.spec.kind === 'train' ? 3.2 : cam.spec.kind === 'tram' ? 3.6 : cam.spec.kind === 'bus' ? 2.4 : 1.4) + cam.group.position.y;
-    camera.position.set(
-      cam.x + Math.sin(yaw) * Math.cos(pitch) * dist,
-      ty + Math.sin(pitch) * dist,
-      cam.z + Math.cos(yaw) * Math.cos(pitch) * dist,
-    );
-    camera.position.y = Math.max(camera.position.y, groundHeight(camera.position.x, camera.position.z, cam.group.position.y) + 0.7); // nicht in Hängen versinken
-    keepCameraOutOfWalls(cam.x, ty, cam.z, dt);
-    camera.lookAt(cam.x, ty, cam.z);
-  } else {
-    const aim = aiming();
-    if (aim && !(dragging || padLookT > 0)) pitch += (0.1 - pitch) * Math.min(1, dt * 6); // beim Zielen waagerecht blicken
-    const dist = interior ? 6.4 : aim ? 4.6 : 7;
-    // Zielen: Kamera über der rechten Schulter, damit das Fadenkreuz in der Bildmitte die Schussrichtung zeigt
-    const sx = aim ? Math.cos(yaw) * 0.9 : 0, sz = aim ? -Math.sin(yaw) * 0.9 : 0;
-    camera.position.set(
-      player.position.x + sx + Math.sin(yaw) * Math.cos(pitch) * dist,
-      player.position.y + 1.5 + Math.sin(pitch) * dist,
-      player.position.z + sz + Math.cos(yaw) * Math.cos(pitch) * dist,
-    );
-    if (interior) { // Kamera bleibt im Raum
-      const c = clampToRoom(camera.position.x, camera.position.z, interior.cx, interior.cz, 0.35);
-      camera.position.x = c.x;
-      camera.position.z = c.z;
-      camera.position.y = Math.min(camera.position.y, INTERIOR_Y + ROOM.h - 0.3);
-      camera.position.y = Math.max(camera.position.y, INTERIOR_Y + 0.4);
-    }
-    if (!interior) camera.position.y = Math.max(camera.position.y, groundHeight(camera.position.x, camera.position.z, player.position.y) + 0.7);
-    if (!interior) keepCameraOutOfWalls(player.position.x, player.position.y + 1.5, player.position.z, dt);
-    if (!interior) { // Kamera nicht in der Karosserie (z. B. am Heck eines Transporters)
-      const boxes: ClipBox[] = [];
-      for (const v of vehicles) {
-        if (v === driving || Math.hypot(v.x - camera.position.x, v.z - camera.position.z) > 14) continue;
-        boxes.push({ x: v.x, z: v.z, heading: v.heading, halfW: v.spec.width / 2, halfL: v.spec.length / 2, top: v.spec.bodyH + v.spec.cabinH + 0.3, y: v.group.position.y });
-      }
-      if (boxes.length) { const p = pullCameraOut(camera.position, { x: player.position.x, y: player.position.y + 1.5, z: player.position.z }, boxes); camera.position.set(p.x, p.y, p.z); }
-    }
-    let ax = 0, az = 0;
-    if (interior) { // im Raum etwas vor die Figur schauen, damit Tresen und Einrichtung im Bild liegen
-      const fx = player.position.x - camera.position.x, fz = player.position.z - camera.position.z, fl = Math.hypot(fx, fz) || 1;
-      ax = (fx / fl) * 2.4; az = (fz / fl) * 2.4;
-    }
-    camera.lookAt(player.position.x + ax + (aiming() ? Math.cos(yaw) * 0.9 : 0), player.position.y + (interior ? 1.1 : 1.5) - 0.45 * crouchK, player.position.z + az + (aiming() ? -Math.sin(yaw) * 0.9 : 0));
-  }
-}
-
-/** Erlaubter Abstand der Kamera vom Drehpunkt (zieht vor Hauswänden sofort heran, gibt danach weich nach). */
-let camReach = Infinity;
-const CAM_WALL_GAP = 0.35, CAM_MIN_REACH = 0.6, CAM_EASE_OUT = 8;
-/** Kamera nicht hinter Hauswänden: Strahl vom Drehpunkt (Kopf bzw. Fahrzeug) zur Kamera; bei Treffer vor die Wand ziehen. */
-function keepCameraOutOfWalls(px: number, py: number, pz: number, dt: number) {
-  const dx = camera.position.x - px, dy = camera.position.y - py, dz = camera.position.z - pz, d = Math.hypot(dx, dy, dz);
-  if (d < 0.5) return;
-  const hit = city.rayHit({ ox: px, oy: py, oz: pz, dx: dx / d, dy: dy / d, dz: dz / d }, d + CAM_WALL_GAP, 'building');
-  const want = hit ? Math.max(CAM_MIN_REACH, hit.t - CAM_WALL_GAP) : d;
-  camReach = Math.min(want, d, camReach + dt * CAM_EASE_OUT);
-  if (camReach < d) { const k = camReach / d; camera.position.set(px + dx * k, py + dy * k, pz + dz * k); }
+  const r = cameraRig.update(dt, {
+    yaw, pitch, free: dragging || padLookT > 0, zoom: cine?.kind === 'wake' ? 1 - dramatic : dramatic, interior, flying,
+    follow: driving ?? riding, driving, player, aim: aiming(), crouchK,
+  });
+  yaw = r.yaw; pitch = r.pitch;
 }
 
 /** Kleidung wechseln: neue Figur mit denselben Maßen an derselben Stelle. */
@@ -1734,55 +1586,7 @@ function respawnPlayer(text: string, penalty: number) {
 
 // ---------------------------------------------------------------- Kampf und Trefferkörper
 
-type Hit = { t: number } & (
-  | { kind: 'world' | 'ground' }
-  | { kind: 'vehicle'; v: Vehicle }
-  | { kind: 'ped'; p: Ped; zone: Zone }
-  | { kind: 'officer'; o: Officer; zone: Zone }
-  | { kind: 'player'; zone: Zone }
-);
-
 const isStoryVehicle = (v: Vehicle) => [...storyVehicles.values()].includes(v);
-
-/** Strahltest eines Geschosses gegen Welt, Fahrzeuge, Passanten, Polizisten und (bei Feindfeuer) den Spieler. */
-function traceBullet(b: Bullet, ox: number, oy: number, oz: number, dx: number, dy: number, dz: number, len: number): Hit | null {
-  const r: Ray = { ox, oy, oz, dx, dy, dz };
-  let best: Hit | null = null;
-  const take = (h: Hit) => { if (!best || h.t < best.t) best = h; };
-  const w = city.rayHit(r, len);
-  if (w) take({ t: w.t, kind: 'world' });
-  if (dy < 0) { const t = (0.1 - oy) / dy; if (t >= 0 && t <= len) take({ t, kind: 'ground' }); }
-  const limit = () => (best ? (best as Hit).t : len);
-  for (const v of vehicles) {
-    if (Math.hypot(v.x - ox, v.z - oz) > len + v.spec.length) continue;
-    const t = rayObb(r, v.x, v.z, v.heading, v.spec.width / 2, v.spec.length / 2, 0.25, vehicleTop(v.spec), limit());
-    if (t !== null) take({ t, kind: 'vehicle', v });
-  }
-  const human = (x: number, z: number, feetY: number, height: number = HUMAN.height) => {
-    const t = rayCylinder(r, x, z, HUMAN.radius, feetY, feetY + height, limit());
-    return t === null ? null : { t, zone: humanZone(oy + dy * t - feetY) };
-  };
-  for (const p of pedestrians.peds) {
-    if (p.state !== 'walk' || Math.hypot(p.x - ox, p.z - oz) > len + 1) continue;
-    const h = human(p.x, p.z, groundHeight(p.x, p.z));
-    if (h) take({ ...h, kind: 'ped', p });
-  }
-  if (b.owner === 'player') {
-    for (const o of police.officers) {
-      if (o.state !== 'run' || Math.hypot(o.x - ox, o.z - oz) > len + 1) continue;
-      const h = human(o.x, o.z, groundHeight(o.x, o.z));
-      if (h) take({ ...h, kind: 'officer', o });
-    }
-  } else if (!driving && !interior) {
-    const h = human(player.position.x, player.position.z, player.position.y, isCrouched() ? CROUCH_HEIGHT : HUMAN.height);
-    if (h) take({ ...h, kind: 'player' });
-  }
-  return best;
-}
-
-function blood(x: number, y: number, z: number) {
-  for (let i = 0; i < 4; i++) particles.emit(x, y, z, (Math.random() - 0.5) * 3, 1 + Math.random() * 2, (Math.random() - 0.5) * 3, 0xb01818, 0.12, 0.5, 0, 0.9);
-}
 
 /** Trefferanzeige in der Bildmitte; bei einem Abschuss länger. */
 function hitMarker(kill: boolean) {
@@ -1794,52 +1598,15 @@ function damageVehicle(v: Vehicle, amount: number) {
   if (v.damage(amount)) explode(v);
 }
 
-const HEAD_MULT = 3;
-function onBulletHit(b: Bullet, h: Hit, px: number, py: number, pz: number) {
-  const sp = Math.hypot(b.vx, b.vz) || 1;
-  const dx = b.vx / sp, dz = b.vz / sp;
-  const mine = b.owner === 'player';
-  switch (h.kind) {
-    case 'ground': case 'world':
-      particles.sparks(px, py, pz, 4);
-      break;
-    case 'vehicle':
-      particles.sparks(px, py, pz, 5);
-      sfx.crash(5);
-      // Story-Fahrzeuge zählen Schüsse nicht (siehe Auftragstext)
-      if (!(mine && isStoryVehicle(h.v))) damageVehicle(h.v, mine ? 9 : 5);
-      if (mine && police.isCop(h.v)) wanted.crime(0.4);
-      if (!mine && h.v === driving) stats.damage(1.5, 0.15); // Splitter
-      break;
-    case 'ped': {
-      blood(px, py, pz);
-      const res = pedestrians.damage(h.p, h.zone === 'head' ? b.damage * HEAD_MULT : b.damage, dx, dz, { anger: mine ? 0.15 : 0.05 });
-      if (mine) { hitMarker(res === 'killed'); wanted.crime(res === 'killed' ? 2 : 0.8); if (police.witness(h.p.x, h.p.z)) { wanted.atLeast(8); wanted.markLethal(); } if (res === 'killed') { stats.earn(h.zone === 'head' ? 25 : 15); onKill('ped', h.p.x, h.p.z); } }
-      break;
-    }
-    case 'officer': {
-      blood(px, py, pz);
-      const res = police.damageOfficer(h.o, h.zone === 'head' ? b.damage * HEAD_MULT : b.damage);
-      hitMarker(res === 'killed');
-      wanted.crime(res === 'killed' ? 3 : 1);
-      if (res === 'killed') { stats.earn(h.zone === 'head' ? 75 : 50); onKill('cop', h.o.x, h.o.z); }
-      break;
-    }
-    case 'player':
-      blood(px, py, pz);
-      stats.damage(h.zone === 'head' ? b.damage * 2.2 : b.damage, 0.08);
-      hurtEl.style.opacity = '1'; hurtT = 0.4;
-      break;
-  }
-}
-
-/** Zielhilfe: Mensch nahe der Zielrichtung (±9°) im Umkreis von 40 m, Ziel ist die Brust. */
-function aimAssist(fx: number, fz: number, ox: number, oy: number, oz: number, cone = 0.16) {
-  const cands: AimCandidate[] = [];
-  for (const p of pedestrians.peds) if (p.state === 'walk') cands.push({ x: p.x, z: p.z, feetY: groundHeight(p.x, p.z) });
-  for (const o of police.officers) if (o.state === 'run') cands.push({ x: o.x, z: o.z, feetY: groundHeight(o.x, o.z), threat: wanted.stars > 0 || !!o.soldier || !!o.army || !!o.guard });
-  return pickAimTarget(cands, fx, fz, ox, oy, oz, cone, (x, y, z, dx, dy, dz, len) => !!city.rayHit({ ox: x, oy: y, oz: z, dx, dy, dz }, len - 0.5, 'building'));
-}
+/** Geschosse, Treffer, Zielhilfe, Hörweite (combat/bulletWiring.ts). */
+const shots = createBulletHits({
+  bullets, city, vehicles, pedestrians, police, particles, sfx, wanted, stats,
+  player: () => player, driving: () => driving, indoors: () => !!interior, playerHeight: () => (isCrouched() ? CROUCH_HEIGHT : HUMAN.height),
+  isStoryVehicle, damageVehicle, hitMarker, hurtFlash: (t) => { hurtEl.style.opacity = '1'; hurtT = t; }, onKill,
+  shake: (n) => { shakeT = n; },
+});
+const { blood, aimAssist, shotHeard } = shots;
+const explodeGrenade = shots.explosion;
 
 /** Schuss mit der gewählten Waffe: bei Schrot mehrere Kugeln, jede mit eigener Streuung (Kegel). */
 /** Schussrichtung aus dem Auto relativ zur Fahrtrichtung: 0 = vorn, -1 = links (Z), 1 = rechts (C). */
@@ -1863,13 +1630,6 @@ function showCarArm() {
   if (carFireSide === 0) { carArm.position.set(0.35, 1.05, sp.length / 2 - 0.9); carArm.rotation.y = 0; }
   else { carArm.position.set(-carFireSide * (sp.width / 2 - 0.1), 1.0, 0.3); carArm.rotation.y = -carFireSide * Math.PI / 2; }
   carArm.visible = true; carArmT = 0.22;
-}
-/** Hört jemand den Schuss? In der Stadt immer; im Umland nur Passanten (60 m), Beamte (90 m) oder Autofahrer (50 m) in der Nähe. */
-function shotHeard(x: number, z: number) {
-  if (biomeAt(x, z) === 'city') return true;
-  const near = (px: number, pz: number, r: number) => (px - x) ** 2 + (pz - z) ** 2 < r * r;
-  return pedestrians.peds.some((p) => p.state === 'walk' && near(p.x, p.z, 60)) || police.officers.some((o) => o.state === 'run' && near(o.x, o.z, 90))
-    || vehicles.some((v) => v !== driving && v.aiControlled && !v.wrecked && near(v.x, v.z, 50));
 }
 function fireWeapon(id: WeaponId, spec: WeaponSpec) {
   pedestrians.alarm(player.position.x, player.position.z, 40, 5); // Schüsse: Passanten fliehen
@@ -1911,45 +1671,6 @@ function throwGrenade() {
 }
 
 /** Explosion einer Granate: Schaden fällt mit dem Abstand; trifft Passanten, Polizisten, Fahrzeuge und den Spieler. */
-function explodeGrenade(x: number, y: number, z: number) {
-  pedestrians.alarm(x, z, 70, 8);
-  sfx.shot('boom');
-  particles.sparks(x, y + 0.3, z, 20);
-  for (let i = 0; i < 10; i++) particles.emit(x, y + 0.4, z, (Math.random() - 0.5) * 7, 2 + Math.random() * 4, (Math.random() - 0.5) * 7, 0xff8a1a, 0.9, 0.6, 1.8, 0.9);
-  for (let i = 0; i < 6; i++) particles.smoke(x + (Math.random() - 0.5) * 2, z + (Math.random() - 0.5) * 2, y + 0.6, 0x2a2a2a);
-  shakeT = 0.45 * Math.max(0, 1 - Math.hypot(player.position.x - x, player.position.z - z) / 40);
-  let kills = 0;
-  for (const p of pedestrians.peds) {
-    if (p.state !== 'walk') continue;
-    const dx = p.x - x, dz = p.z - z, d = Math.hypot(dx, dz);
-    const dmg = blastDamage(120, d);
-    if (dmg <= 0) continue;
-    const res = pedestrians.damage(p, dmg, dx / (d || 1), dz / (d || 1), { stun: 1.8, knock: 5, anger: 0.1 });
-    if (res === 'killed') { kills++; stats.earn(15); onKill('ped', p.x, p.z); }
-  }
-  for (const o of police.officers) {
-    if (o.state !== 'run') continue;
-    const dx = o.x - x, dz = o.z - z, d = Math.hypot(dx, dz);
-    const dmg = blastDamage(120, d);
-    if (dmg <= 0) continue;
-    if (police.damageOfficer(o, dmg, { stun: 2 }) === 'killed') { kills++; stats.earn(50); onKill('cop', o.x, o.z); }
-  }
-  for (const v of vehicles) {
-    const dx = v.x - x, dz = v.z - z, d = Math.hypot(dx, dz);
-    const dmg = blastDamage(80, d, 6, 2);
-    if (dmg <= 0) continue;
-    v.vx += (dx / (d || 1)) * (dmg / 12); v.vz += (dz / (d || 1)) * (dmg / 12);
-    if (!isStoryVehicle(v)) damageVehicle(v, dmg);
-    if (police.isCop(v)) wanted.crime(0.5);
-  }
-  if (!interior) {
-    const dx = player.position.x - x, dz = player.position.z - z, d = Math.hypot(dx, dz);
-    const dmg = blastDamage(70, d);
-    if (dmg > 0) { stats.damage(dmg); hurtEl.style.opacity = '1'; hurtT = 0.6; if (!driving) { player.position.x += (dx / (d || 1)) * 1.2; player.position.z += (dz / (d || 1)) * 1.2; } }
-  }
-  wanted.crime(2 + kills * 1.2);
-}
-
 /**
  * Nahkampf (V): Fausthieb-Kombination (Gerade, Gerade, Tritt mit Niederschlag) oder Schläger.
  * Trifft den nächsten Menschen im Halbkreis (±60°) in Reichweite; der Spieler setzt dabei leicht nach.
@@ -2005,22 +1726,8 @@ function updateHeld() {
 
 /** Trefferkörper sichtbar machen (F4): Fahrzeug-Quader, Zylinder für Figuren und Hindernisse, Gebäudekästen. */
 // Polizisten schießen echte Geschosse: Streuung wächst mit der Entfernung, wer in Bewegung ist, wird seltener getroffen
-police.onOfficerFire.push((x, z, tx, tz, army) => {
-  pedestrians.alarm(x, z, 35, 5);
-  sfx.shot();
-  particles.flash(x, 1.4, z);
-  const ty = driving ? 0.9 : player.position.y + (isCrouched() ? 0.8 : 1.15);
-  const dist = Math.hypot(tx - x, tz - z);
-  const spread = 0.02 + dist * 0.0013, rnd = () => (Math.random() - 0.5) * 2 * spread * dist;
-  const a = aimAt(x, 1.35, z, tx + rnd(), ty + rnd() * 0.6, tz + rnd());
-  if (a) bullets.fire(x, 1.35, z, a.dx, a.dy, a.dz, army ? 90 : 70, OFFICER_DAMAGE * (army ? 2 : 1), 'enemy'); // Soldaten: Sturmgewehr, schneller und härter
-});
-police.onHeliFire.push((x, y, z, tx, tz, army) => {
-  sfx.shot();
-  const ty = driving ? 0.9 + driving.group.position.y : player.position.y + 1.15;
-  const dist = Math.hypot(tx - x, tz - z, y - ty), spread = 0.05, rnd = () => (Math.random() - 0.5) * 2 * spread * dist;
-  bullets.fire(x, y, z, tx + rnd() - x, ty + rnd() - y, tz + rnd() - z, 80, HELI_DAMAGE * (army ? ARMY_HELI_DAMAGE : 1), 'enemy', 1.6);
-});
+police.onOfficerFire.push(shots.officerFire);
+police.onHeliFire.push(shots.heliFire);
 /** Panzergranaten im Flug: schlagen nach der Flugzeit am Zielpunkt ein (Ausweichen möglich). */
 const shells: { t: number; x: number; z: number }[] = [];
 police.onTankFire.push((x, y, z, tx, tz) => {
@@ -2284,7 +1991,7 @@ function updateCombat(dt: number) {
   recoilT = Math.max(0, recoilT - dt); shakeT = Math.max(0, shakeT - dt);
   weaponEl.textContent = driving || flying || interior ? '' : loadout.hud();
   weaponEl.classList.toggle('empty', !driving && loadout.total() === 0);
-  bullets.update(dt, traceBullet, onBulletHit);
+  bullets.update(dt, shots.trace, shots.onHit);
   hitmarkT = Math.max(0, hitmarkT - dt); if (hitmarkT <= 0) hitmarkEl.style.opacity = '0';
   hurtT = Math.max(0, hurtT - dt); if (hurtT <= 0) hurtEl.style.opacity = '0';
   mouseFirePressed = false;
@@ -2408,16 +2115,7 @@ function applyAtmosphere() {
   hemi.intensity = a.hemiIntensity * (1 - 0.2 * r) + tunnelLight;
   nightUniform.value = a.night;
   traffic.night = a.night;
-  if (driving && !driving.wrecked && !interior && a.night > 0.15) {
-    const hs = Math.sin(driving.heading), hc = Math.cos(driving.heading), hy = driving.group.position.y;
-    headlight.position.set(driving.x + hs * 1.8, hy + 0.9, driving.z + hc * 1.8);
-    headlight.target.position.set(driving.x + hs * 24, hy - 0.2, driving.z + hc * 24);
-    headlight.intensity = 90 * a.night;
-    beamCone.visible = true;
-    beamCone.position.set(driving.x + hs * 2.2, hy + 0.75, driving.z + hc * 2.2);
-    beamCone.rotation.set(0.04, driving.heading, 0, 'YXZ');
-    (beamCone.material as THREE.MeshBasicMaterial).opacity = 0.22 * a.night * (1 + r);
-  } else { headlight.intensity = 0; beamCone.visible = false; }
+  aimHeadlight(driving && !driving.wrecked && !interior ? driving : null, a.night, r);
   wetUniform.value += (r - wetUniform.value) * 0.004; // Nässe folgt dem Regen langsam (Boden trocknet später)
   (stars.material as THREE.PointsMaterial).opacity = Math.max(0, a.night * 1.2 - 0.2);
   clouds.mat.color.copy(a.horizon).lerp(new THREE.Color(0xffffff), 1 - a.night * 0.85);
@@ -2485,7 +2183,7 @@ function update(dt: number) {
   soldCars.update(dt, city, player.position.x, player.position.z);
   debris.update(dt);
   ejectedDrivers.update(dt, (x, z, y) => groundHeight(x, z, y));
-  if (cine) updateCine(dt); else if (flying) updateFlying(dt, flying); else if (driving) updateDriving(dt, driving); else if (riding) { if (isTrainCar(riding)) updateRidingTrain(dt, riding); else if (isTramCar(riding)) updateRidingTram(riding); else updateRiding(dt, riding); } else updateOnFoot(dt);
+  if (cine) updateCine(dt); else if (flying) updateFlying(dt, flying); else if (driving) updateDriving(dt, driving); else if (riding) { if (isTrainCar(riding)) ride.train(riding); else if (isTramCar(riding)) ride.tram(riding); else ride.bus(riding); } else updateOnFoot(dt);
   updateFuelStation();
   updateContacts(dt);
   jailer.update(dt);
@@ -2760,7 +2458,7 @@ if (import.meta.env.DEV) installDebugApi({
   melee,
   fireWeapon,
   throwGrenade,
-  traceBullet,
+  traceBullet: shots.trace,
   owned,
   taxiJob,
   side,
@@ -2842,7 +2540,7 @@ renderer.setAnimationLoop(() => {
   if (look && state === 'playing' && (look.lookX || look.lookY)) { // rechter Stick dreht die Kamera
     yaw -= look.lookX * 2.8 * Math.min(dt, 0.05); pitch = THREE.MathUtils.clamp(pitch + look.lookY * 1.8 * Math.min(dt, 0.05), -0.2, 1.3); padLookT = 1.2;
   }
-  if (state === 'playing') { const fast = riding && keys.has('KeyY') && (isTrainCar(riding) ? !trains.manual && (trains.nextStop.dist > 150 || trains.atStation !== null) : isTramCar(riding) ? trams.nextStop(riding).dist > 60 || trams.atStop(riding) : !((nextBusStop(riding)?.d ?? 999) < 45)) ? FAST_RIDE : 1; // Zeitraffer endet vor der Haltestelle
+  if (state === 'playing') { const fast = riding && keys.has('KeyY') && (isTrainCar(riding) ? !trains.manual && (trains.nextStop.dist > 150 || trains.atStation !== null) : isTramCar(riding) ? trams.nextStop(riding).dist > 60 || trams.atStop(riding) : !((ride.nextBusStop(riding)?.d ?? 999) < 45)) ? FAST_RIDE : 1; // Zeitraffer endet vor der Haltestelle
        if (!manualTime) { const st = frameSteps(dt); for (let k = 0; k < fast; k++) for (let j = 0; j < st.n; j++) update(st.h); } } else frozenFrame(dt); // Y im Bus: Zeitraffer
   if (!noRender) { city.cull(camera); renderer.render(scene, camera); }
   frames++;
