@@ -50,10 +50,13 @@ Format: Nr | Fund | Priorität | Aufwand (S ≤ 2 h, M ≤ 1 Tag, L mehr) | Fert
   - D2 gemessen (Fahrt auf gerader Landstraße): Hubschrauber mit 30 m/s holte bei 4 Sternen jedes Auto unter ~110 km/h ein. Jetzt bei 4 Sternen 24 m/s (`heliSpeedFor`): Entkommen mit 108 km/h nach 68 s, 5 Sterne unverändert (ab ~125 km/h oder Versteck). Spielgefühl im Handtest prüfen.
 
 ### Phase 6 – Technik
-- [ ] T3 | Coverage zählt ungeladene Dateien nicht (main.ts fehlt), Schwelle 69 % greift nicht | P2 | S | Bericht enthält main.ts, Schwelle neu gesetzt
+- [x] T3 | Coverage zählt ungeladene Dateien nicht (main.ts fehlt), Schwelle 69 % greift nicht | P2 | S | Bericht enthält main.ts, Schwelle neu gesetzt
+  - Ursache war nicht Vitest, sondern `ui/escaping.test.ts`: `import.meta.glob('?raw')` lud alle Quellen als Modul, damit galten sie als getestet und zählten mit 0 Zeilen (lokal und in der CI). Jetzt über `node:fs`; ehrlicher Wert 71,8 % (vorher scheinbar 87,5 %), Schwelle 70 %.
 - [ ] T1 | Bundle +54 kB auf dem Branch | P3 | M | Innenräume/Story nachladen, unter 560 kB
+  - Abgeschätzt (esbuild, minifiziert): `interior.ts` 22 kB, `story.ts` 20 kB, zusammen ca. 569 kB statt 611 kB, also über dem Ziel. Ladenbetreten würde asynchron (viele E2E-Szenarien betroffen). Zurückgestellt bis zur Entscheidung.
 - [ ] T4 | `main.ts` wächst (2851 → 3074 Zeilen) | P3 | L | Tod/Respawn, Fahren, Karte ausgelagert, unter 2600 Zeilen
-- [ ] T5 | Vitest-Isolation kostet ca. 8,6 s | P3 | S | `isolate: false` stabil oder verworfen
+- [x] T5 | Vitest-Isolation kostet ca. 8,6 s | P3 | S | `isolate: false` stabil oder verworfen
+  - Verworfen: ohne Isolation 6,7 s statt 12,7 s, aber in gemischter Dateireihenfolge schlug `vehicle.test.ts` („lenkt nach links“) einmal fehl, ein anderer Test hinterlässt globalen Zustand. Ursache nicht gesucht.
 
 ### Phase 7 – Handtest (braucht einen Menschen)
 - [ ] M1 | Ton, Controller, schwacher Grafikchip, Spielgefühl nach `docs/SPIELTEST.md` | P2 | S | Protokoll eingetragen
