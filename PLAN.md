@@ -40,8 +40,8 @@ Format: Nr | Fund | Priorität | Aufwand (S ≤ 2 h, M ≤ 1 Tag, L mehr) | Fert
 - [x] B5 | Jeder Schuss gibt Fahndung, auch ohne Zeugen in der Wüste | P3 | S | nur mit Zeugen oder in der Stadt
 
 ### Phase 4 – Grafik
-- [ ] C1 | Nachts flächig beige ausgeleuchteter Asphalt | P2 | M | Laternenkegel, Budgets in `e2e/perf.e2e.ts` eingehalten
-- [ ] C2 | Innenräume: Deckenlicht überstrahlt, Bank leer, Schild verdeckt | P3 | M | Vorher/nachher-Bilder
+- [x] C1 | Nachts flächig beige ausgeleuchteter Asphalt | P2 | M | Laternenkegel, Budgets in `e2e/perf.e2e.ts` eingehalten
+- [x] C2 | Innenräume: Deckenlicht überstrahlt, Bank leer, Schild verdeckt | P3 | M | Vorher/nachher-Bilder
 
 ### Phase 5 – Balance (braucht Handtest)
 - [ ] D1 | Tod kostet höchstens $300, Waffen bleiben | P2 | M | Wirtschaftstabelle, neue Staffel, Waffen bei Festnahme einziehen
@@ -78,3 +78,6 @@ Format: Nr | Fund | Priorität | Aufwand (S ≤ 2 h, M ≤ 1 Tag, L mehr) | Fert
 - A13: Kein Fehler: Wachmann am Bildrand, Verzerrung durch die Weitwinkelkamera im Innenraum (80°, nach unten geneigt); der Geldautomat daneben kippt genauso.
 - C3: Legende im Querformat ab 1000 px zweispaltig neben der Karte; Schrottplatz X, Stunt-Rampe ↗ (`STUNT_SYMBOL`), Straßenbahn türkis.
 - B5: `shotHeard` in `main.ts`: Stadt immer, im Umland nur mit Zeugen (Passanten 60 m, Beamte 90 m, KI-Fahrer 50 m).
+- C1: Ursache war die Form der Lichtpfütze (`lampPool` in `render/materials.ts`, Radius etwa 5 m): Die vier Ecken einer Kreuzung überlappten zu einer beigen Fläche. Jetzt heller Kern `exp(-r²/14)` plus schwacher Saum, Farbe etwas weißer. Nur Shader, keine Dreiecke.
+- C2: Bank mit niedrigerem Tresor (Schild frei), Beratungstisch, Absperrpfosten, Pflanzen und Bildern (Kollision in `interiorBoxes`). Raumlichter 32/25 statt 45/35 und 1,1 m unter der Decke statt 0,5 m.
+- Nebenbei: `human.test.ts` „bleibt im Stand nicht starr“ war wackelig (zufällige Ruhepose fehlte in rund 3 % der Läufe), jetzt 200 s Spielzeit.
