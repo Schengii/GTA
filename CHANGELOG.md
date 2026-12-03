@@ -5,6 +5,7 @@ Format nach [Keep a Changelog](https://keepachangelog.com/de/1.1.0/). Versionen 
 ## [Unreleased]
 
 ### Hinzugefügt
+- Fahrgefühl: Spielerfahrzeuge haben ein Automatikgetriebe mit Schaltpause und eine Drehmomentkurve je Motorart (`vehicles/drivetrain.ts`: Benziner, Sportmotor, Diesel, Motorrad, stufenlos). Motorton folgt der Drehzahl (fällt beim Hochschalten), Tacho zeigt den Gang. KI-Verkehr fährt unverändert mit der alten Kurve.
 - Kampfpanzer für den Spieler: kaufen im Kommando der Militärbasis ($75.000, Stellplatz `BASE_TANK_SPOT`), Basispanzer klauen (4 Sterne). Turm folgt der Kamera (`combat/tankGun.ts`), G/Linksklick feuert die Kanone (Nachladen 2,4 s, Einschlag an Wand, Fahrzeug oder Gelände, Explosion), im Panzer nur 15 % Explosionsschaden, Panzer schieben Autos weg (Masse in `collideVehicles`).
 - Neues Panzermodell (`vehicles/tankModel.ts`): Laufwerk, Schürzen, Keilturm, Rohr mit Rauchabsauger, Kuppel, Nebelwerfer, Tarnflecken; Blaulicht nur bei Armee/Polizei (`spec.beacon`).
 - Neue Flugzeug- und Hubschraubermodelle (`vehicles/aircraftModels.ts`): Lathe-Rumpf, gepfeilte Flügel mit Winglets, Triebwerke, Fenster, Fahrwerk, drehender Propeller; Hubschrauber mit Glaskanzel, vier Blättern, Kufen. Gilt für flugfähige Maschinen, Flugverkehr und Polizei-/Armeehubschrauber.

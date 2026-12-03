@@ -1076,13 +1076,20 @@ function boardVehicle(near: Vehicle) {
 let exitPending: Vehicle | null = null;
 /** Bis zu diesem Tempo (m/s, etwa 22 km/h) steigt man sofort aus. */
 const EXIT_SPEED = 6;
+/** Ganganzeige für den Tacho: „R“ beim Rückwärtsfahren, sonst der Gang (nur bei Schaltgetrieben). */
+function gearLabel(v: Vehicle) {
+  const gb = v.gearbox;
+  if (!gb || gb.profile.gears <= 1) return '';
+  return v.forwardSpeed < -0.5 ? ' · R' : ` · ${gb.gear}. Gang`;
+}
+
 function updateDriving(dt: number, v: Vehicle) {
   let throttle = gamepad?.analog.throttle || (keys.has('KeyW') ? 1 : 0) - (keys.has('KeyS') ? 1 : 0);
   if (pressed.has('KeyF') && (v.speed >= EXIT_SPEED || v.airborne)) exitPending = exitPending === v ? null : v;
   if (exitPending === v) throttle = v.speed > 0.3 ? -1 : 0; // zum Aussteigen bremsen
   throttle = fuel.consume(dt, v, throttle); // Spritverbrauch: bei leerem Tank geht der Motor aus
   const steer = gamepad?.analog.moveX ? -gamepad.analog.moveX : (keys.has('KeyA') ? 1 : 0) - (keys.has('KeyD') ? 1 : 0);
-  v.update(dt, { throttle, steer, handbrake: keys.has('Space') }, city);
+  v.update(dt, { throttle, steer, handbrake: keys.has('Space'), gears: true }, city);
   player.position.set(v.x, v.group.position.y, v.z);
 
   // Ankauf: an Werkstätten mit Autoankauf lassen sich fremde Autos verkaufen (nicht eigene, keine Story-Wagen, nicht bei Fahndung)
@@ -1955,7 +1962,7 @@ function updateVehicleEffects(dt: number, px: number, pz: number) {
     }
   }
   const throttle = driving ? (keys.has('KeyW') ? 1 : 0) - (keys.has('KeyS') ? 1 : 0) : 0;
-  sfx.update(!!driving, driving ? Math.abs(driving.forwardSpeed) / driving.spec.maxSpeed : 0, throttle, Infinity, 0, police.heli ? police.heli.distTo(px, pz) : Infinity);
+  sfx.update(!!driving, driving ? driving.gearbox?.rpm ?? Math.abs(driving.forwardSpeed) / driving.spec.maxSpeed : 0, throttle, Infinity, 0, police.heli ? police.heli.distTo(px, pz) : Infinity);
   {
     const em: SirenEmitter[] = [], yawC = Math.atan2(camera.getWorldDirection(camDir).x, camDir.z);
     const add = (v: Vehicle, kind: SirenKind) => { const dx = v.x - px, dz = v.z - pz; em.push({ kind, dist: Math.hypot(dx, dz), pan: sirenPan(dx, dz, yawC) }); };
@@ -2155,7 +2162,7 @@ function update(dt: number) {
   updateGameplay(dt);
   radio.setActive(!!driving);
   radioEl.style.opacity = driving ? '1' : '0';
-  speedEl.textContent = driving ? `${Math.round(Math.abs(driving.forwardSpeed) * 3.6)} km/h · Tank ${Math.round(driving.fuel)} %` : '';
+  speedEl.textContent = driving ? `${Math.round(Math.abs(driving.forwardSpeed) * 3.6)} km/h${gearLabel(driving)} · Tank ${Math.round(driving.fuel)} %` : '';
   city.update(player.position.x, player.position.z);
   bridgeArches.update(player.position.x, player.position.z);
   updateSiteDecor(player.position.x, player.position.z, dt);
