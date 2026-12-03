@@ -5,6 +5,7 @@ Format nach [Keep a Changelog](https://keepachangelog.com/de/1.1.0/). Versionen 
 ## [Unreleased]
 
 ### Hinzugefügt
+- Überwachungskameras lassen sich zerschießen: Gehäuse klappt herunter, die Kamera meldet nichts mehr und ist auf der Minikarte grau, nach 3 Minuten wird sie ersetzt (`camHead`, `CAM_REPAIR` in `world/cameras.ts`, Treffer `kind: 'camera'` in `combat/bulletWiring.ts`).
 - Fahndung nur mit Zeugen: Straftaten auf der Straße zählen nur, wenn ein Beamter zusieht (sofort), eine Überwachungskamera sie aufnimmt (nach 3 s Auswertung) oder ein Passant sie bemerkt und anruft (6 s, abbrechbar). Die Polizei sucht dann am Tatort, nicht beim Spieler. Ohne Zeugen keine Sterne (`Wanted.offense`, `PedestrianManager.witnessCrime`).
 - Überwachungskameras an rund einem Drittel der Kreuzungen (Mast am Bordstein) und über Ladentüren (Bank, Juwelier, Waffenladen, Kiosk, Wache immer, sonst jeder zweite Laden), sichtbar auf der Minikarte. Bei Fahndung melden sie die Position des Spielers (`world/cameras.ts`, `world/cameraMesh.ts`).
 - Mehr Streifenwagen im Verkehr (tags 3, nachts 5, an Banken und Wachen mehr).
@@ -46,6 +47,7 @@ Format nach [Keep a Changelog](https://keepachangelog.com/de/1.1.0/). Versionen 
 - Tests: Innenraum für alle 25 Ladenarten (keine Einrichtung ragt durch die Wände), Wächter gegen nicht escapte HTML-Einsetzungen (`ui/escaping.test.ts`), Browsertest `e2e/stunts.e2e.ts`. Coverage 70,4 %, Mindestwert 69 %.
 
 ### Behoben
+- Nach dem Tod kamen Sterne zurück: Ein Zeuge, der gerade telefonierte, meldete nach dem Aufwachen noch eine Tat. Beim Respawn werden jetzt Anrufe (`cancelReports`), offene Meldungen, Granaten und Kugeln abgebrochen.
 - 5 Sterne waren unentrinnbar: Hubschrauber flog 30 m/s (jetzt 18/21 m/s), Polizisten zu Fuß und Straßensperren hielten die Fahndung aus jeder Entfernung am Laufen (jetzt 35/45 m), Sperren entstanden in endloser Kette vor dem Spieler, Verstärkung erschien beim Spieler statt am letzten bekannten Ort. Gemessen: gerade Flucht mit 40 m/s frei nach 39 s, Zickzack durch die Stadt mit 32 m/s nach 82 s, mit 4 Sternen und 25 m/s nach 148 s.
 - KI-Verkehr blieb an festen Hindernissen (Masten, Straßenmöbel) hängen: Er sah nur Autos und Fußgänger, und ein Wagen, der gegen etwas drückte, galt nie als festgefahren. Jetzt vorausschauen, links vorbeifahren oder anhalten, sonst zurücksetzen (`traffic/obstacleAvoid.ts`). Gemessen: vorher standen Wagen bis 137 s, jetzt keiner länger als 30 s ohne Grund.
 - Streifen rangieren neben Passanten nur noch im Schritttempo.

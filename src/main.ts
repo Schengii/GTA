@@ -63,7 +63,7 @@ import { padLocalize } from './ui/gamepad';
 import { installDebugApi } from './debugApi';
 import { homeMenuHtml, interiorHint, shopMenuHtml } from './ui/shopMenu';
 import { MOUSE_LOOK_HOLD, createCameraRig } from './render/cameraRig';
-import { camsNear, cameraSeeing, type SecCam } from './world/cameras';
+import { CAM_REPAIR, camHead, camsNear, cameraSeeing, type SecCam } from './world/cameras';
 import { buildCameraMeshes, updateCameraMeshes } from './world/cameraMesh';
 import { KEYMAP_KEY, REBINDABLE, bindingRows, keyLabel, localizeKeys, parseBindings, rebind, setKeyLayout, translate, type KeyBindings } from './ui/keymap';
 import { KEY_HELP, helpHtml } from './ui/keyHelp';
@@ -319,14 +319,23 @@ police.bystanders = () => pedestrians.peds; // Streifen bremsen und weichen Pass
  * (nach der Auswertung) oder ein Passant sie bemerkt und anruft. Im Gebäude zeichnen die Kameras des Ladens auf.
  */
 const camMeshes = buildCameraMeshes();
-scene.add(camMeshes.poles, camMeshes.walls);
+scene.add(camMeshes.poles, camMeshes.walls, camMeshes.heads);
 let camList: SecCam[] = [], camT = 0, camBannerT = 0;
+/** Zerschossene Kameras: Sekunden bis zum Ersatz. Gehäuse der intakten Kameras (für Treffer) werden mit der Liste neu bestimmt. */
+const camOff = new Map<string, number>();
+let camHeads: { id: string; x: number; y: number; z: number }[] = [];
+const camBroken = { has: (id: string) => camOff.has(id) };
+function refreshCams(px: number, pz: number) {
+  camList = interior ? [] : camsAt(px, pz, 130);
+  updateCameraMeshes(camMeshes, camList, (x, z) => groundHeight(x, z), camBroken);
+  camHeads = camList.filter((c) => !camOff.has(c.id)).map((c) => ({ id: c.id, ...camHead(c, groundHeight(c.x, c.z)) }));
+}
 const camsAt = (x: number, z: number, r: number) => camsNear(x, z, r, city.shopsNear(x, z, r + 30));
 wanted.where = () => (driving ? { x: driving.x, z: driving.z } : { x: player.position.x, z: player.position.z });
 wanted.gate = (x, z, r, heard) => {
   if (interior) return 'camera';
   if (police.spots(x, z, 50)) return 'police';
-  if (cameraSeeing(camsAt(x, z, 45), x, z, police.copLos!)) return 'camera';
+  if (cameraSeeing(camsAt(x, z, 45), x, z, police.copLos!, camBroken)) return 'camera';
   if (pedestrians.witnessCrime(x, z, r, heard, police.copLos!)) return 'witness';
   return null;
 };
@@ -577,7 +586,7 @@ const mapSource = (period: number): MapSource => ({
   city, police, vehicles, owned, driving, trainX: trains.x, stuntMask: progress.stuntMask, wantedStars: wanted.stars,
   fleet: fleet.map((f) => f.plane ?? f.boat!), trams: trams.cars.map((c) => ({ x: c.x, z: c.z, mid: c === c.tram.cars[1] })),
   onMission: questBusy || missions.phase === 'active' || taxiJob.phase === 'pickup' || taxiJob.phase === 'ride',
-  flash: Math.floor(performance.now() / period) % 2 === 0, cams: camList,
+  flash: Math.floor(performance.now() / period) % 2 === 0, cams: camList.map((c) => ({ x: c.x, z: c.z, off: camOff.has(c.id) })),
 });
 // Maus: Ein Klick ins Spiel fängt den Zeiger (Zeigersperre), danach dreht jede Bewegung die Kamera;
 // Linksklick schießt (wie G), Rechtsklick zielt. Ohne Sperre (abgelehnt oder Esc) dreht Ziehen die Kamera.
@@ -1551,8 +1560,10 @@ function respawnPlayer(text: string, penalty: number) {
   const loss = stats.penalty(penalty, capFor(busted), PENALTY_KEEP);
   const taken = busted ? loadout.confiscate() : 0; // Festnahme: Waffen eingezogen (Lager zu Hause bleibt)
   stats.respawn();
-  wanted.clear();
+  wanted.clear(); // samt offener Meldungen (Kamera-Auswertung, Zeugen)
   police.clear();
+  pedestrians.cancelReports(); // telefonierende Zeugen melden nach dem Tod nichts mehr
+  grenades.clear(); bullets.clear(); // nichts, was noch fliegt, zählt als neue Tat
   if (missions.fail()) { banner('MISSION GESCHEITERT'); smsJob = null; }
   runStory(story.fail());
   runStory(side.fail());
@@ -1591,6 +1602,12 @@ const shots = createBulletHits({
   player: () => player, driving: () => driving, indoors: () => !!interior, playerHeight: () => (isCrouched() ? CROUCH_HEIGHT : HUMAN.height),
   isStoryVehicle, damageVehicle, hitMarker, hurtFlash: (t) => { hurtEl.style.opacity = '1'; hurtT = t; }, onKill,
   shake: (n) => { shakeT = n; },
+  cameraHeads: () => camHeads,
+  onCameraHit: (id) => { // Kamera zerschossen: fällt bis zum Ersatz aus, Gehäuse klappt herunter
+    camOff.set(id, CAM_REPAIR);
+    refreshCams(player.position.x, player.position.z);
+    if (camBannerT <= 0) { camBannerT = 4; banner('KAMERA AUSGESCHALTET'); }
+  },
 });
 const { blood, aimAssist, crosshairAssist, crosshairPoint, shotHeard } = shots;
 const explodeGrenade = shots.explosion;
@@ -1982,8 +1999,9 @@ function updatePolice(dt: number, px: number, pz: number) {
   // Fahndung: gesehen wird man nur mit freier Sichtlinie (Häuser verdecken), der Hubschrauber sieht von oben
   { // Kameras um den Spieler: zeichnen, und bei Fahndung melden sie seine Position (die Polizei sucht dann dort)
     camT -= dt; camBannerT -= dt;
-    if (camT <= 0) { camT = 0.5; camList = interior ? [] : camsAt(px, pz, 130); updateCameraMeshes(camMeshes, camList, (x, z) => groundHeight(x, z)); }
-    if (wanted.stars > 0 && !interior && !police.playerHidden && !police.seesPlayer(px, pz) && cameraSeeing(camList, px, pz, police.copLos!)) {
+    for (const [id, t] of camOff) { if (t - dt <= 0) { camOff.delete(id); camT = 0; } else camOff.set(id, t - dt); } // Ersatz montiert
+    if (camT <= 0) { camT = 0.5; refreshCams(px, pz); }
+    if (wanted.stars > 0 && !interior && !police.playerHidden && !police.seesPlayer(px, pz) && cameraSeeing(camList, px, pz, police.copLos!, camBroken)) {
       police.tip(px, pz);
       wanted.unseen = Math.min(wanted.unseen, 2);
       if (camBannerT <= 0) { camBannerT = 8; banner('KAMERA HAT DICH ERFASST'); }
@@ -2449,7 +2467,7 @@ if (import.meta.env.DEV) void loadInterior().finally(() => installDebugApi({
   countryTraffic,
   parkedCars,
   pedestrians,
-  camsAt, secCams: () => camList,
+  camsAt, secCams: () => camList, camOff, camHeads: () => camHeads,
   city,
   scene,
   renderer,

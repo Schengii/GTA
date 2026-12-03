@@ -164,6 +164,9 @@ export class PedestrianManager {
     return true;
   }
 
+  /** Laufende Anrufe bei der Polizei abbrechen (Tod, Festnahme: die Fahndung ist erledigt, kein Zeuge meldet danach noch etwas). */
+  cancelReports() { for (const p of this.peds) if (p.help?.mode === 'report') this.dropHelp(p); }
+
   /** Gefahr (Feuer, Schüsse, Explosion): Passanten im Radius geraten in Panik und laufen vom Punkt weg. */
   alarm(x: number, z: number, r: number, secs: number) {
     for (const p of this.peds) {

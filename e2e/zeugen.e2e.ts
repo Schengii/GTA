@@ -11,9 +11,9 @@ test.describe('Zeugen und Überwachungskameras', () => {
   test('ohne Zeugen keine Fahndung', async ({ page }) => {
     const r = await page.evaluate(() => {
       const g = (window as any).__game;
-      g.tp(-900, 55, 0); for (let i = 0; i < 20; i++) g.step(0.05); // Umland: keine Passanten, keine Kameras
+      g.tp(2845, 613, 0); for (let i = 0; i < 20; i++) g.step(0.05); // Wüste abseits der Landstraßen: keine Passanten, keine Kameras
       g.police.clear(); g.wanted.clear();
-      const who = g.wanted.offense(6, { x: -900, z: 55, min: 15 });
+      const who = g.wanted.offense(6, { x: 2845, z: 613, min: 15 });
       for (let i = 0; i < 200; i++) g.step(0.05);
       return { who, stars: g.wanted.stars };
     });
@@ -73,5 +73,56 @@ test.describe('Zeugen und Überwachungskameras', () => {
       return { spot: true, who, caller, during, stars: g.wanted.stars };
     });
     expect(r).toEqual({ spot: true, who: 'witness', caller: true, during: 0, stars: 2 });
+  });
+
+  test('Kamera zerschießen: fällt aus, meldet nichts mehr, wird nach 3 Minuten ersetzt', async ({ page }) => {
+    test.setTimeout(180_000);
+    const r = await page.evaluate(() => {
+      const g = (window as any).__game;
+      let cam: any = null;
+      for (const [x, z] of [[300, 300], [-300, 200], [200, -300]]) {
+        g.tp(x, z, 0); for (let i = 0; i < 12; i++) g.step(0.05);
+        cam = g.camsAt(x, z, 200).find((c: any) => c.pole);
+        if (cam) break;
+      }
+      if (!cam) return { cam: false };
+      const tx = cam.x + Math.sin(cam.yaw) * 12, tz = cam.z + Math.cos(cam.yaw) * 12;
+      g.tp(tx, tz, 0); for (let i = 0; i < 12; i++) g.step(0.05);
+      g.police.clear(); g.wanted.clear();
+      const head = g.camHeads().find((h: any) => h.id === cam.id);
+      if (!head) return { cam: true, head: false };
+      const ox = tx, oy = g.player.position.y + 1.5, oz = tz, d = Math.hypot(head.x - ox, head.y - oy, head.z - oz);
+      g.bullets.fire(ox, oy, oz, (head.x - ox) / d, (head.y - oy) / d, (head.z - oz) / d, 200, 20, 'player');
+      for (let i = 0; i < 6; i++) g.step(0.05);
+      const broken = g.camOff.has(cam.id);
+      const gone = !g.camHeads().some((h: any) => h.id === cam.id);
+      g.wanted.clear(); g.wanted.pending.length = 0;
+      const who = g.wanted.offense(1, { x: tx, z: tz, min: 8 });
+      g.wanted.clear(); g.wanted.pending.length = 0;
+      for (let i = 0; i < 3700; i++) g.step(0.05); // Ersatz nach 180 s
+      return { cam: true, head: true, broken, gone, notCamera: who !== 'camera', repaired: !g.camOff.has(cam.id) };
+    });
+    expect(r).toEqual({ cam: true, head: true, broken: true, gone: true, notCamera: true, repaired: true });
+  });
+
+  test('nach dem Tod keine Sterne, auch kein verspäteter Zeugenanruf', async ({ page }) => {
+    const r = await page.evaluate(() => {
+      const g = (window as any).__game;
+      g.ui.setTestMode(false);
+      g.tp(30, 62, 0); for (let i = 0; i < 60; i++) g.step(0.05);
+      g.wanted.atLeast(45);
+      const p = g.player.position;
+      const caller = g.pedestrians.witnessCrime(p.x, p.z, 40, true); // ein Zeuge telefoniert gerade
+      g.wanted.offense(2, { x: p.x + 5, z: p.z });
+      for (let i = 0; i < 20; i++) g.step(0.05);
+      g.stats.damage(5000);
+      for (let i = 0; i < 200 && g.ui.state() !== 'dead'; i++) g.step(0.05);
+      const dead = g.ui.state();
+      window.dispatchEvent(new KeyboardEvent('keydown', { code: 'Enter', bubbles: true }));
+      let maxHeat = 0;
+      for (let i = 0; i < 400; i++) { g.step(0.05); maxHeat = Math.max(maxHeat, g.wanted.heat); }
+      return { caller, dead, state: g.ui.state(), maxHeat, stars: g.wanted.stars };
+    });
+    expect(r).toEqual({ caller: true, dead: 'dead', state: 'playing', maxHeat: 0, stars: 0 });
   });
 });
