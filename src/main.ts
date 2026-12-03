@@ -1267,6 +1267,7 @@ function updateCameraBase(dt: number) {
       cam.z + Math.cos(yaw) * Math.cos(pitch) * dist,
     );
     camera.position.y = Math.max(camera.position.y, groundHeight(camera.position.x, camera.position.z, cam.group.position.y) + 0.7); // nicht in Hängen versinken
+    keepCameraOutOfWalls(cam.x, ty, cam.z, dt);
     camera.lookAt(cam.x, ty, cam.z);
   } else {
     const aim = aiming();
@@ -1287,6 +1288,7 @@ function updateCameraBase(dt: number) {
       camera.position.y = Math.max(camera.position.y, INTERIOR_Y + 0.4);
     }
     if (!interior) camera.position.y = Math.max(camera.position.y, groundHeight(camera.position.x, camera.position.z, player.position.y) + 0.7);
+    if (!interior) keepCameraOutOfWalls(player.position.x, player.position.y + 1.5, player.position.z, dt);
     if (!interior) { // Kamera nicht in der Karosserie (z. B. am Heck eines Transporters)
       const boxes: ClipBox[] = [];
       for (const v of vehicles) {
@@ -1302,6 +1304,19 @@ function updateCameraBase(dt: number) {
     }
     camera.lookAt(player.position.x + ax + (aiming() ? Math.cos(yaw) * 0.9 : 0), player.position.y + (interior ? 1.1 : 1.5) - 0.45 * crouchK, player.position.z + az + (aiming() ? -Math.sin(yaw) * 0.9 : 0));
   }
+}
+
+/** Erlaubter Abstand der Kamera vom Drehpunkt (zieht vor Hauswänden sofort heran, gibt danach weich nach). */
+let camReach = Infinity;
+const CAM_WALL_GAP = 0.35, CAM_MIN_REACH = 0.6, CAM_EASE_OUT = 8;
+/** Kamera nicht hinter Hauswänden: Strahl vom Drehpunkt (Kopf bzw. Fahrzeug) zur Kamera; bei Treffer vor die Wand ziehen. */
+function keepCameraOutOfWalls(px: number, py: number, pz: number, dt: number) {
+  const dx = camera.position.x - px, dy = camera.position.y - py, dz = camera.position.z - pz, d = Math.hypot(dx, dy, dz);
+  if (d < 0.5) return;
+  const hit = city.rayHit({ ox: px, oy: py, oz: pz, dx: dx / d, dy: dy / d, dz: dz / d }, d + CAM_WALL_GAP, 'building');
+  const want = hit ? Math.max(CAM_MIN_REACH, hit.t - CAM_WALL_GAP) : d;
+  camReach = Math.min(want, d, camReach + dt * CAM_EASE_OUT);
+  if (camReach < d) { const k = camReach / d; camera.position.set(px + dx * k, py + dy * k, pz + dz * k); }
 }
 
 /** Kleidung wechseln: neue Figur mit denselben Maßen an derselben Stelle. */
@@ -3015,6 +3030,7 @@ if (import.meta.env.DEV) installDebugApi({
   onKill,
   ui: { start: () => { saveEnabled = true; markTutorialSeen(localStorage); setState('start'); }, state: () => state, setState, setTestMode: (v: boolean) => { testMode = v; }, menus, bigMap },
   loadout,
+  aiming,
   grenades,
   combo,
   explodeGrenade,
