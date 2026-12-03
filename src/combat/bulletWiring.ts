@@ -12,7 +12,7 @@ import { OFFICER_DAMAGE, ARMY_HELI_DAMAGE, type PoliceManager, type Officer } fr
 import { HELI_DAMAGE } from '../npc/helicopter';
 import type { Particles } from '../render/particles';
 import type { Sfx } from '../audio/sfx';
-import type { Wanted } from '../gameplay/wanted';
+import { STAR_THRESHOLDS, type Wanted } from '../gameplay/wanted';
 import type { PlayerStats } from '../gameplay/health';
 
 export type Hit = { t: number } & (
@@ -151,8 +151,8 @@ export function createBulletHits(env: BulletEnv) {
       || vehicles.some((v) => v !== driving && v.aiControlled && !v.wrecked && near(v.x, v.z, 50));
   }
 
-  /** Explosion (Granate, Absturz, Panzergranate): Druckwelle gegen Menschen, Fahrzeuge und den Spieler. */
-  function explosion(x: number, y: number, z: number) {
+  /** Explosion (Granate, Absturz, Panzergranate): Druckwelle gegen Menschen, Fahrzeuge und den Spieler; `byPlayer` false bei Feindfeuer. */
+  function explosion(x: number, y: number, z: number, byPlayer = true) {
     pedestrians.alarm(x, z, 70, 8);
     env.sfx.shot('boom');
     particles.sparks(x, y + 0.3, z, 20);
@@ -167,14 +167,14 @@ export function createBulletHits(env: BulletEnv) {
       const dmg = blastDamage(120, d);
       if (dmg <= 0) continue;
       const res = pedestrians.damage(p, dmg, dx / (d || 1), dz / (d || 1), { stun: 1.8, knock: 5, anger: 0.1 });
-      if (res === 'killed') { kills++; stats.earn(15); env.onKill('ped', p.x, p.z); }
+      if (res === 'killed') { kills++; if (byPlayer) { stats.earn(15); env.onKill('ped', p.x, p.z); } }
     }
     for (const o of police.officers) {
       if (o.state !== 'run') continue;
       const dx = o.x - x, dz = o.z - z, d = Math.hypot(dx, dz);
       const dmg = blastDamage(120, d);
       if (dmg <= 0) continue;
-      if (police.damageOfficer(o, dmg, { stun: 2 }) === 'killed') { kills++; stats.earn(50); env.onKill('cop', o.x, o.z); }
+      if (police.damageOfficer(o, dmg, { stun: 2 }) === 'killed') { kills++; if (byPlayer) { stats.earn(50); env.onKill('cop', o.x, o.z); } }
     }
     for (const v of vehicles) {
       const dx = v.x - x, dz = v.z - z, d = Math.hypot(dx, dz);
@@ -182,14 +182,16 @@ export function createBulletHits(env: BulletEnv) {
       if (dmg <= 0) continue;
       v.vx += (dx / (d || 1)) * (dmg / 12); v.vz += (dz / (d || 1)) * (dmg / 12);
       if (!env.isStoryVehicle(v)) env.damageVehicle(v, dmg);
-      if (police.isCop(v)) wanted.crime(0.5);
+      if (byPlayer && police.isCop(v)) wanted.crime(0.5);
     }
     if (!env.indoors()) {
       const dx = pp.x - x, dz = pp.z - z, d = Math.hypot(dx, dz);
       const dmg = blastDamage(70, d);
       if (dmg > 0) { stats.damage(dmg); env.hurtFlash(0.6); if (!env.driving()) { pp.x += (dx / (d || 1)) * 1.2; pp.z += (dz / (d || 1)) * 1.2; } }
     }
+    if (!byPlayer) return; // Panzergranate der Armee: keine Fahndung, keine Belohnung
     wanted.crime(2 + kills * 1.2);
+    if (shotHeard(x, z)) wanted.atLeast(STAR_THRESHOLDS[0]); // Explosion in der Stadt oder vor Zeugen: mindestens ein Stern
   }
 
   /** Polizisten schießen echte Geschosse: Streuung wächst mit der Entfernung (Soldaten: Sturmgewehr, schneller und härter). */

@@ -2205,7 +2205,7 @@ function update(dt: number) {
   shopHoldup.update(dt, !!interior && player.position.z - interior.cz < CLERK_Z + 4.2);
   aftermath.update(dt, player.position.x, player.position.z, !interior);
   if (state === 'playing' && pressed.has('KeyK') && !cine) refuelHelp();
-  for (let i = shells.length - 1; i >= 0; i--) { const s = shells[i]; s.t -= dt; if (s.t <= 0) { explodeGrenade(s.x, 0.4, s.z); shells.splice(i, 1); } }
+  for (let i = shells.length - 1; i >= 0; i--) { const s = shells[i]; s.t -= dt; if (s.t <= 0) { explodeGrenade(s.x, 0.4, s.z, false); shells.splice(i, 1); } }
   // Zug: fährt nach Fahrplan, Schranken, Kollision mit Fahrzeugen und der Spielfigur zu Fuß
   if (trains.manual && !(riding && isTrainCar(riding))) trains.releaseManual();
   trains.update(dt, player.position.x, player.position.z, nightUniform.value);

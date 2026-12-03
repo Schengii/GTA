@@ -49,6 +49,13 @@ function houseIcon(ctx: CanvasRenderingContext2D, x: number, y: number, r: numbe
   ctx.fillStyle = fill; ctx.strokeStyle = edge; ctx.lineWidth = lw; ctx.fill(); ctx.stroke();
 }
 
+/** Beschriftung (Mitte x/y, Breite w, Höhe h) überlappt keine schon gesetzte? Dann wird sie eingetragen. */
+export function placeLabel(placed: { x: number; y: number; w: number; h: number }[], x: number, y: number, w: number, h: number): boolean {
+  if (placed.some((r) => Math.abs(r.x - x) < (r.w + w) / 2 && Math.abs(r.y - y) < (r.h + h) / 2)) return false;
+  placed.push({ x, y, w, h });
+  return true;
+}
+
 export interface MapDot { x: number; z: number; color: string; r?: number; label?: string; /** Art (Filter der großen Karte) */ kind?: string; /** Ring um den Punkt (Polizei) */ ring?: string; /** Symbol statt Punkt */ icon?: 'home'; /** Buchstabe(n) im Kreis statt Punkt (Polizei, Krankenhaus, Parkhaus ...) */ glyph?: string }
 export interface MapFrame {
   px: number; pz: number;
@@ -214,11 +221,12 @@ export class Minimap {
       ctx.save();
       ctx.font = '600 9px sans-serif'; ctx.textAlign = 'center'; ctx.textBaseline = 'middle'; ctx.lineWidth = 2.5; ctx.strokeStyle = 'rgba(0,0,0,0.85)'; ctx.fillStyle = '#d6dde4';
       const co = Math.cos(f.yaw), si = Math.sin(f.yaw);
+      const placed: { x: number; y: number; w: number; h: number }[] = []; // an Kreuzungen nicht übereinander schreiben
       const put = (nm: string, wx: number, wz: number) => {
         if (!isCityChunk(Math.floor(wx / CHUNK_SIZE), Math.floor(wz / CHUNK_SIZE))) return; // Stadtnamen nur in der Stadt (Umland: Landstraßen ohne Namen)
         const dx = wx - f.px, dz = wz - f.pz;
         const sx = c + k * (dx * co - dz * si), sy = c + k * (dx * si + dz * co);
-        if (Math.hypot(sx - c, sy - c) < c * 0.78) { ctx.strokeText(nm, sx, sy - 8); ctx.fillText(nm, sx, sy - 8); }
+        if (Math.hypot(sx - c, sy - c) < c * 0.78 && placeLabel(placed, sx, sy - 8, ctx.measureText(nm).width + 6, 12)) { ctx.strokeText(nm, sx, sy - 8); ctx.fillText(nm, sx, sy - 8); }
       };
       for (const x of roadLines(f.px - range, f.px + range)) { const i = Math.round((x - ROAD_CENTER) / CELL); if (i % 3 === 0) put(streetName('z', i), x, f.pz + range * 0.35); }
       for (const z of roadLines(f.pz - range, f.pz + range)) { const j = Math.round((z - ROAD_CENTER) / CELL); if (j % 3 === 0) put(streetName('x', j), f.px - range * 0.3, z); }

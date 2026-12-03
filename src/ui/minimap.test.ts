@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { roadLines } from './minimap';
+import { placeLabel, roadLines } from './minimap';
 import { CELL } from '../world/city';
 import { ROAD_CENTER } from '../traffic/trafficAI';
 
@@ -72,5 +72,16 @@ describe('Kartencluster', () => {
       { x: 300, y: 300, glyph: 'H', size: 4 }, // weit weg, bleibt
     ], 16);
     expect([...keep].sort()).toEqual([1, 2, 3]);
+  });
+});
+
+describe('Straßennamen der Minikarte', () => {
+  it('überlappende Beschriftungen werden ausgelassen, nebeneinander passende gesetzt', () => {
+    const placed: { x: number; y: number; w: number; h: number }[] = [];
+    expect(placeLabel(placed, 100, 50, 70, 12)).toBe(true);
+    expect(placeLabel(placed, 130, 54, 60, 12)).toBe(false); // Kreuzung: zweiter Name läge darüber
+    expect(placeLabel(placed, 100, 70, 70, 12)).toBe(true); // darunter frei
+    expect(placeLabel(placed, 190, 50, 60, 12)).toBe(true); // daneben frei
+    expect(placed).toHaveLength(3);
   });
 });

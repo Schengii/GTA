@@ -11,6 +11,8 @@ import type { Vehicle } from '../vehicles/vehicle';
 
 /** Abstand zur Hauswand, kürzester Abstand zum Drehpunkt, Tempo beim Zurückgleiten (m/s). */
 export const CAM_WALL_GAP = 0.35, CAM_MIN_REACH = 0.6, CAM_EASE_OUT = 8;
+/** Zu Fuß dicht an der Wand: unter diesem waagerechten Abstand zur Figur hebt sich die Kamera (m je m), damit sie über den Kopf blickt statt nur den Rücken zu zeigen. */
+export const CAM_LIFT_FROM = 2.6, CAM_LIFT = 0.5;
 
 /** Was die Kamera verfolgt, wenn der Spieler fährt oder mitfährt (Fahrzeug, Zug- oder Straßenbahnwagen). */
 export interface CamFollow { x: number; z: number; heading: number; speed: number; spec: { kind?: string; length: number }; group: { position: { y: number } } }
@@ -84,6 +86,7 @@ export function createCameraRig(camera: THREE.PerspectiveCamera, city: ChunkMana
       } else {
         camera.position.y = Math.max(camera.position.y, groundHeight(camera.position.x, camera.position.z, p.y) + 0.7);
         keepOutOfWalls(p.x, p.y + 1.5, p.z, dt);
+        if (!aim) camera.position.y += Math.max(0, CAM_LIFT_FROM - Math.hypot(camera.position.x - p.x, camera.position.z - p.z)) * CAM_LIFT;
         // Kamera nicht in der Karosserie (z. B. am Heck eines Transporters)
         const boxes: ClipBox[] = [];
         for (const v of vehicles) {
