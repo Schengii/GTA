@@ -640,3 +640,22 @@ describe('Missionsvielfalt', () => {
     expect([...titles].sort()).toEqual(['Botengang zu Fuß', 'Eilfahrt', 'Kurierfahrt', 'Mehrfachlieferung', 'Straßenrennen']);
   });
 });
+
+import { TANK_PRICE } from './shops';
+describe('Kampfpanzer kaufen', () => {
+  const ctx = (over: Partial<ShopCtx> = {}, stats = new PlayerStats()): ShopCtx => ({ stats, repair: () => 'ok', recolor: () => true, ...over });
+  const idx = SHOPS.military.items.findIndex((i) => i.price === TANK_PRICE);
+  it('steht im Kommando der Basis und kostet nur bei erfolgreicher Lieferung', () => {
+    expect(idx).toBe(4);
+    const s = new PlayerStats(); s.money = TANK_PRICE + 10;
+    expect(buy('military', idx, ctx({ deliverTank: () => false }, s)).ok).toBe(false);
+    expect(s.money).toBe(TANK_PRICE + 10);
+    expect(buy('military', idx, ctx({ deliverTank: () => true }, s)).ok).toBe(true);
+    expect(s.money).toBe(10);
+  });
+  it('ohne genug Geld gibt es keinen Panzer', () => {
+    let called = false;
+    expect(buy('military', idx, ctx({ deliverTank: () => (called = true) })).ok).toBe(false);
+    expect(called).toBe(false);
+  });
+});

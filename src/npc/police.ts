@@ -23,7 +23,7 @@ export function copKindFor(stars: number, armored: number, tanks: number): 'car'
 /** Militärfahrzeug an Sperren: olivgrün statt schwarz. */
 const MIL_SPEC_COLOR = 0x56653d;
 const ARMORED_SPEC: VehicleSpec = { ...VEHICLE_SPECS.suv, name: 'Gepanzerter SUV', style: 'armored', color: 0x16191d, fixedColor: true, maxSpeed: 27, accel: 8, length: 5.0, width: 2.1, bodyH: 0.85, tough: 0.3, fragile: 0.4 };
-const TANK_SPEC: VehicleSpec = { ...VEHICLE_SPECS.suv, name: 'Panzer', kind: 'tank', color: 0x4a5a3a, fixedColor: true, maxSpeed: 16, accel: 6, brake: 14, steerMax: 0.5, grip: 5, length: 6.2, width: 3.0, bodyH: 1.1, tough: 0.1, fragile: 0.1, glass: false };
+const TANK_SPEC: VehicleSpec = { ...VEHICLE_SPECS.tank, name: 'Panzer', maxSpeed: 16, accel: 6, beacon: true };
 export const POLICE_SPEC: VehicleSpec = { ...VEHICLE_SPECS.sedan, name: 'Streifenwagen', style: 'police', color: 0x1b2a4a, fixedColor: true, maxSpeed: 24, accel: 7 };
 
 let glowTex: THREE.CanvasTexture | null = null;
@@ -199,8 +199,16 @@ export function copHeading(x: number, z: number, tx: number, tz: number): number
 
 /** Wagen im Gelände, der sich nicht mehr nähert: nach `LOST_AFTER` Sekunden ohne 15 m Fortschritt gilt er als hängengeblieben. */
 export const LOST_AFTER = 8;
-export function trackProgress(c: { bestDist: number; lostT: number }, dist: number, dt: number): boolean {
-  if (dist < c.bestDist - 15) { c.bestDist = dist; c.lostT = 0; } else c.lostT += dt;
+/** Ab diesem Eigentempo (m/s) gilt ein Wagen ohne Annäherung als abgehängt, nicht als festgefahren. */
+export const OUTRUN_SPEED = 6;
+/** Pause (s), bevor ein abgehängter Streifenwagen ersetzt wird: sonst holt die Polizei durch Neuerzeugen auf (Gummiband). */
+export const OUTRUN_RESPAWN = 12;
+/** Ab diesem Tempo des Spielers kommt Verstärkung nicht mehr von vorn. */
+export const AHEAD_SPAWN_MAX_SPEED = 14;
+export function trackProgress(c: { bestDist: number; lostT: number }, dist: number, dt: number, speed = 0): boolean {
+  if (dist < c.bestDist - 15) { c.bestDist = dist; c.lostT = 0; }
+  else if (speed > OUTRUN_SPEED) { c.lostT = Math.max(0, c.lostT - dt); c.bestDist = Math.min(c.bestDist + dt * 20, dist); } // fährt flott, wird nur abgehängt: nicht festgefahren (sonst käme ein Ersatz näher am Spieler)
+  else c.lostT += dt;
   return c.lostT > LOST_AFTER && dist > 60;
 }
 
@@ -217,6 +225,8 @@ export class PoliceManager {
   /** Schuss eines Polizisten: Mündungsposition und Zielpunkt (der Spieler); das Geschoss erzeugt main.ts. */
   onOfficerFire: Array<(x: number, z: number, tx: number, tz: number, army?: boolean) => void> = [];
   private spawnTimer = 0;
+  /** Tempo des Ziels im letzten Update (für die Spawnrichtung). */
+  private targetSpeed = 0;
   private flash = 0;
   private stars = 0;
   /** Der Suchscheinwerfer leuchtet gerade (4-5 Sterne, Hubschrauber nah und mit freier Sicht auf den Spieler). */
@@ -598,7 +608,7 @@ export class PoliceManager {
   private spawn(px: number, pz: number) {
     for (let tries = 0; tries < 10; tries++) {
       let ang = Math.random() * Math.PI * 2;
-      if (this.heading && this.stars >= 3 && Math.random() < 0.3) ang = Math.atan2(this.heading.z, this.heading.x) + (Math.random() - 0.5) * 2.0; // Verstärkung von vorn und der Seite
+      if (this.heading && this.stars >= 3 && this.targetSpeed < AHEAD_SPAWN_MAX_SPEED && Math.random() < 0.3) ang = Math.atan2(this.heading.z, this.heading.x) + (Math.random() - 0.5) * 2.0; // Verstärkung von vorn und der Seite
       const dist = 90 + Math.random() * 40;
       const gx = px + Math.cos(ang) * dist, gz = pz + Math.sin(ang) * dist;
       if (!isCityChunk(Math.floor(px / CHUNK_SIZE), Math.floor(pz / CHUNK_SIZE))) {
@@ -753,7 +763,7 @@ export class PoliceManager {
   update(dt: number, stars: number, tx: number, tz: number, targetSpeed: number, world: ChunkManager | null, dir?: { x: number; z: number }) {
     this.flash += dt;
     this.stars = stars;
-    this.px = tx; this.pz = tz;
+    this.px = tx; this.pz = tz; this.targetSpeed = targetSpeed;
     this.updateIdle(dt, tx, tz);
     this.heading = dir ? { x: dir.x / (Math.hypot(dir.x, dir.z) || 1), z: dir.z / (Math.hypot(dir.x, dir.z) || 1) } : null;
     const los = this.copLos ?? (() => true);
@@ -804,7 +814,10 @@ export class PoliceManager {
       const dist = Math.hypot(dx, dz);
       // Überzählige oder weit entfernte Wagen abziehen
       // Militär kommt von der Basis (bis 700 m entfernt) und zählt nicht zur Streifenzahl: sonst würde es sofort wieder abgezogen
-      if ((stars === 0 && dist > 120 && c.home === null) || dist > (c.military ? 900 : 320) || (stars > 0 && !c.military && this.cops.length > want && dist > 160)) { this.remove(i); continue; }
+      if ((stars === 0 && dist > 120 && c.home === null) || dist > (c.military ? 900 : 320) || (stars > 0 && !c.military && this.cops.length > want && dist > 160)) {
+        if (stars > 0 && dist > 300) this.spawnTimer = Math.max(this.spawnTimer, OUTRUN_RESPAWN); // abgehängt: Ersatz erst nach einer Pause
+        this.remove(i); continue;
+      }
 
       const red = Math.sin(this.flash * 14 + i) > 0;
       setBeacon(c, stars > 0 ? (red ? 1 : 2) : 0);
@@ -823,7 +836,7 @@ export class PoliceManager {
           if (p && p.length > 1) { c.path = p; c.pathAge = 0; }
         }
       }
-      if (wild && !c.path && trackProgress(c, dist, dt)) { this.remove(i); continue; } // hängt fest: Ersatz fährt von einer Landstraße los
+      if (wild && !c.path && trackProgress(c, dist, dt, v.speed)) { this.spawnTimer = Math.max(this.spawnTimer, 4); this.remove(i); continue; } // hängt fest: Ersatz fährt von einer Landstraße los
       if (stars > 0) {
         let want = wild && c.path ? Math.atan2(c.path[0].x - v.x, c.path[0].z - v.z) : copHeading(v.x, v.z, ax, az);
         if (v.x > BASE.x0 && v.x < BASE.x1 && v.z > BASE.z0 && v.z < BASE.z1) { // in der Basis: erst durch das nächstgelegene Tor
@@ -883,7 +896,7 @@ export class PoliceManager {
         if (stars >= 5 && c.fireCd <= 0 && dist > 14 && dist < 120 && Math.abs(aim) < 0.2 && (!this.heliSight || this.heliSight(v.x, 2.2, v.z, tx, 1.2, tz))) {
           c.fireCd = TANK_CD[0] + Math.random() * TANK_CD[1];
           const a = v.heading + v.turret.rotation.y;
-          this.onTankFire.forEach((f) => f(v.x + Math.sin(a) * 5, 2.2, v.z + Math.cos(a) * 5, tx, tz));
+          this.onTankFire.forEach((f) => f(v.x + Math.sin(a) * 6, 2.2, v.z + Math.cos(a) * 6, tx, tz));
         }
       }
       v.update(dt, { throttle, steer, handbrake: stars > 0 && dist < 20 && targetSpeed < 3.5 }, world);

@@ -2,7 +2,7 @@
 import type * as THREE from 'three';
 import type { Bullet, Bullets } from './bullets';
 import { blastDamage } from './grenades';
-import { HUMAN, aimAt, humanZone, pickAimTarget, rayCylinder, rayObb, vehicleTop, type AimCandidate, type Ray, type Zone } from './hitbox';
+import { HUMAN, aimAt, humanZone, pickAimTarget, pickCrosshairTarget, CROSSHAIR_CONE, rayCylinder, rayObb, vehicleTop, type AimCandidate, type Ray, type Zone } from './hitbox';
 import type { Vehicle } from '../vehicles/vehicle';
 import type { ChunkManager } from '../world/chunkManager';
 import { groundHeight } from '../world/city';
@@ -135,11 +135,25 @@ export function createBulletHits(env: BulletEnv) {
   }
 
   /** Zielhilfe: Mensch nahe der Zielrichtung im Umkreis von 40 m, Ziel ist die Brust. */
-  function aimAssist(fx: number, fz: number, ox: number, oy: number, oz: number, cone = 0.16) {
+  function aimCands(): AimCandidate[] {
     const cands: AimCandidate[] = [];
     for (const p of pedestrians.peds) if (p.state === 'walk') cands.push({ x: p.x, z: p.z, feetY: groundHeight(p.x, p.z) });
     for (const o of police.officers) if (o.state === 'run') cands.push({ x: o.x, z: o.z, feetY: groundHeight(o.x, o.z), threat: wanted.stars > 0 || !!o.soldier || !!o.army || !!o.guard });
-    return pickAimTarget(cands, fx, fz, ox, oy, oz, cone, (x, y, z, dx, dy, dz, len) => !!city.rayHit({ ox: x, oy: y, oz: z, dx, dy, dz }, len - 0.5, 'building'));
+    return cands;
+  }
+  const wallBlocked = (x: number, y: number, z: number, dx: number, dy: number, dz: number, len: number) => !!city.rayHit({ ox: x, oy: y, oz: z, dx, dy, dz }, len - 0.5, 'building');
+  function aimAssist(fx: number, fz: number, ox: number, oy: number, oz: number, cone = 0.16) {
+    return pickAimTarget(aimCands(), fx, fz, ox, oy, oz, cone, wallBlocked);
+  }
+  /** Zielhilfe am Fadenkreuz (Kamerastrahl), siehe pickCrosshairTarget. */
+  function crosshairAssist(cam: { x: number; y: number; z: number }, dir: { x: number; y: number; z: number }, muzzle: { x: number; y: number; z: number }, cone = CROSSHAIR_CONE) {
+    return pickCrosshairTarget(aimCands(), cam, dir, muzzle, cone, wallBlocked);
+  }
+  /** Punkt unter dem Fadenkreuz: erste Hauswand auf dem Kamerastrahl, sonst `far` Meter weit. */
+  function crosshairPoint(cam: { x: number; y: number; z: number }, dir: { x: number; y: number; z: number }, far = 90) {
+    const h = city.rayHit({ ox: cam.x, oy: cam.y, oz: cam.z, dx: dir.x, dy: dir.y, dz: dir.z }, far);
+    const t = h ? h.t : far;
+    return { x: cam.x + dir.x * t, y: cam.y + dir.y * t, z: cam.z + dir.z * t };
   }
 
   /** Hört jemand den Schuss? In der Stadt immer; im Umland nur Passanten (60 m), Beamte (90 m) oder Autofahrer (50 m) in der Nähe. */
@@ -186,7 +200,7 @@ export function createBulletHits(env: BulletEnv) {
     }
     if (!env.indoors()) {
       const dx = pp.x - x, dz = pp.z - z, d = Math.hypot(dx, dz);
-      const dmg = blastDamage(70, d);
+      const dmg = blastDamage(70, d) * (env.driving()?.spec.kind === 'tank' ? 0.15 : 1); // im Panzer geschützt
       if (dmg > 0) { stats.damage(dmg); env.hurtFlash(0.6); if (!env.driving()) { pp.x += (dx / (d || 1)) * 1.2; pp.z += (dz / (d || 1)) * 1.2; } }
     }
     if (!byPlayer) return; // Panzergranate der Armee: keine Fahndung, keine Belohnung
@@ -215,5 +229,5 @@ export function createBulletHits(env: BulletEnv) {
     env.bullets.fire(x, y, z, tx + rnd() - x, ty + rnd() - y, tz + rnd() - z, 80, HELI_DAMAGE * (army ? ARMY_HELI_DAMAGE : 1), 'enemy', 1.6);
   }
 
-  return { trace, onHit, blood, aimAssist, shotHeard, explosion, officerFire, heliFire };
+  return { trace, onHit, blood, aimAssist, crosshairAssist, crosshairPoint, shotHeard, explosion, officerFire, heliFire };
 }

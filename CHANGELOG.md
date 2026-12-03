@@ -5,6 +5,14 @@ Format nach [Keep a Changelog](https://keepachangelog.com/de/1.1.0/). Versionen 
 ## [Unreleased]
 
 ### Hinzugefügt
+- Kampfpanzer für den Spieler: kaufen im Kommando der Militärbasis ($75.000, Stellplatz `BASE_TANK_SPOT`), Basispanzer klauen (4 Sterne). Turm folgt der Kamera (`combat/tankGun.ts`), G/Linksklick feuert die Kanone (Nachladen 2,4 s, Einschlag an Wand, Fahrzeug oder Gelände, Explosion), im Panzer nur 15 % Explosionsschaden, Panzer schieben Autos weg (Masse in `collideVehicles`).
+- Neues Panzermodell (`vehicles/tankModel.ts`): Laufwerk, Schürzen, Keilturm, Rohr mit Rauchabsauger, Kuppel, Nebelwerfer, Tarnflecken; Blaulicht nur bei Armee/Polizei (`spec.beacon`).
+- Neue Flugzeug- und Hubschraubermodelle (`vehicles/aircraftModels.ts`): Lathe-Rumpf, gepfeilte Flügel mit Winglets, Triebwerke, Fenster, Fahrwerk, drehender Propeller; Hubschrauber mit Glaskanzel, vier Blättern, Kufen. Gilt für flugfähige Maschinen, Flugverkehr und Polizei-/Armeehubschrauber.
+- Ausstattung von Flughafen und Basis (`world/siteDecor.ts`): geparkte Flugzeuge als echte Modelle, Tankwagen, Gepäckzug, Treppen, Schlepper, Leitkegel, PAPI, Windsack, drehendes Radar, Flaggen; in der Basis Sandsackstellungen, Tarnnetz, Feldzelte, Fässer, Satellitenschüssel, drehendes Radar.
+
+### Geändert
+- Zielen zu Fuß: Zielhilfe misst am Fadenkreuz (Kamerastrahl, `pickCrosshairTarget`, Kegel 0,075 rad), Kugeln fliegen von der Mündung auf den Punkt unter dem Fadenkreuz (keine Parallaxe), rotes Fadenkreuz bei erfasstem Ziel, weicher Kameraübergang mit leichtem Zoom.
+- Verfolgungen: Polizei holt nicht mehr durch Neuerzeugen auf. Abgehängte Wagen gelten nicht als festgefahren (`OUTRUN_SPEED`), Ersatz erst nach `OUTRUN_RESPAWN` (12 s), keine Verstärkung von vorn bei schneller Flucht (`AHEAD_SPAWN_MAX_SPEED`).
 - Stunt-Sprünge: 20 Rampen im Umland (`world/ramps.ts`, Darstellung `world/rampMesh.ts` als ein InstancedMesh). Fahrzeuge fliegen nach dem Absprung ballistisch (`Vehicle.airborne`, `vy`, `AIR_GRAVITY`), harte Landungen zählen als Aufprall. Wertung `gameplay/stunts.ts`: Geld nach Weite und Flugzeit, erster Sprung über 24 m je Rampe +$250 und XP; Statistik „Stunt-Sprünge x/20“ und „Weitester Sprung“, Rampen auf der großen Karte (grau = geschafft). Anlauf und Landezone sind frei von Bäumen und Felsen.
 - Handtest-Checkliste in `docs/SPIELTEST.md`.
 - Offene Stunt-Rampen auch auf der Minikarte.

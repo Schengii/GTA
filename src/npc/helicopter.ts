@@ -1,6 +1,7 @@
 import * as THREE from 'three';
 import { ownGeometry } from '../render/autoDispose';
 import { terrainHeight } from '../world/terrain';
+import { heliModel } from '../vehicles/aircraftModels';
 
 /** Hubschrauber ab 4 Sternen, Beschuss bei 5. */
 export const heliForStars = (stars: number) => stars >= 4;
@@ -9,11 +10,8 @@ export const HELI_FIRE_RANGE = 70;
 export const heliSpeedFor = (stars: number) => (stars >= 5 ? 30 : 24);
 export const HELI_DAMAGE = 2.5;
 
-const policeBody = new THREE.MeshLambertMaterial({ color: 0x1b2a4a });
-const armyMat = new THREE.MeshLambertMaterial({ color: 0x4a5a3a });
 const whiteMat = new THREE.MeshLambertMaterial({ color: 0xe8ecf2 });
 const darkMat = new THREE.MeshLambertMaterial({ color: 0x15171a });
-const glassMat = new THREE.MeshLambertMaterial({ color: 0x6fa8c8 });
 
 const box = (w: number, h: number, d: number, m: THREE.Material, x = 0, y = 0, z = 0) => {
   const mesh = ownGeometry(new THREE.Mesh(new THREE.BoxGeometry(w, h, d), m));
@@ -29,8 +27,8 @@ export class PoliceHeli {
   readonly group = new THREE.Group();
   x: number; y: number; z: number;
   heading = 0;
-  private rotor: THREE.Group;
-  private tailRotor: THREE.Mesh;
+  private rotor: THREE.Object3D;
+  private tailRotor: THREE.Object3D;
   private cone: THREE.Mesh;
   private spot: THREE.Mesh;
   private angle = Math.random() * Math.PI * 2;
@@ -46,25 +44,17 @@ export class PoliceHeli {
     this.army = army;
     this.x = x; this.z = z; this.y = startY ?? terrainHeight(x, z) + 40;
     const g = this.group;
-    const bodyMat = bodyColor !== undefined ? new THREE.MeshLambertMaterial({ color: bodyColor }) : army ? armyMat : policeBody;
-    g.add(box(2.2, 1.8, 4.6, bodyMat, 0, 0, 0)); // Rumpf
-    g.add(box(2.0, 0.7, 3.0, whiteMat, 0, -0.7, 0.2)); // Unterseite
-    g.add(box(1.8, 0.9, 1.5, glassMat, 0, 0.35, 1.9)); // Kanzel
-    g.add(box(0.5, 0.6, 5.2, bodyMat, 0, 0.5, -4.4)); // Heckausleger
-    g.add(box(0.2, 1.4, 0.8, bodyMat, 0, 1.0, -6.7)); // Leitwerk
-    g.add(box(0.3, 0.3, 2.4, darkMat, 0.9, -1.4, 0.4)); g.add(box(0.3, 0.3, 2.4, darkMat, -0.9, -1.4, 0.4)); // Kufen
-    g.add(box(0.14, 0.9, 0.14, darkMat, 0.9, -1.0, 0.4)); g.add(box(0.14, 0.9, 0.14, darkMat, -0.9, -1.0, 0.4));
-    g.add(box(0.5, 0.5, 0.5, darkMat, 0, 1.15, 0)); // Rotormast
-    // Hauptrotor (drehend)
-    this.rotor = new THREE.Group();
-    this.rotor.position.y = 1.5;
-    this.rotor.add(box(11, 0.06, 0.35, darkMat), box(0.35, 0.06, 11, darkMat));
-    g.add(this.rotor);
-    this.tailRotor = box(0.06, 2.2, 0.25, darkMat, 0.3, 1.0, -6.8);
-    g.add(this.tailRotor);
+    const model = heliModel(bodyColor ?? (army ? 0x4a5a3a : 0x1b2a4a), army ? 0x2e3a24 : 0xe8ecf2, army ? 0x3e4a30 : 0xe8ecf2);
+    model.group.position.y = -1.45; // Modell steht auf den Kufen, der Hubschrauber rechnet von der Rumpfmitte
+    g.add(model.group);
+    this.rotor = model.rotor;
+    this.tailRotor = model.tail;
+    if (!army) { // Suchscheinwerfer unter dem Bug und Kamerakugel
+      g.add(box(0.35, 0.3, 0.35, darkMat, 0.55, -0.85, 1.4), box(0.3, 0.3, 0.3, whiteMat, -0.55, -0.85, 1.6));
+    }
     // Blaulicht
-    const red = box(0.4, 0.2, 0.4, new THREE.MeshBasicMaterial({ color: 0xff3020 }), 0.7, 1.05, 0.2);
-    const blue = box(0.4, 0.2, 0.4, new THREE.MeshBasicMaterial({ color: 0x3a6bff }), -0.7, 1.05, 0.2);
+    const red = box(0.3, 0.14, 0.3, new THREE.MeshBasicMaterial({ color: 0xff3020 }), 0.45, 1.45, -1.2);
+    const blue = box(0.3, 0.14, 0.3, new THREE.MeshBasicMaterial({ color: 0x3a6bff }), -0.45, 1.45, -1.2);
     g.add(red, blue);
     // Suchscheinwerfer: Lichtkegel nach unten (additiv) und Lichtfleck am Boden
     const coneMat = new THREE.MeshBasicMaterial({ color: 0xfff3c0, transparent: true, opacity: 0.09, blending: THREE.AdditiveBlending, depthWrite: false, side: THREE.DoubleSide, fog: false });

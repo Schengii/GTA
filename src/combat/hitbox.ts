@@ -118,3 +118,35 @@ export function pickAimTarget(cands: Iterable<AimCandidate>, fx: number, fz: num
   }
   return best;
 }
+
+/** Kegel der Fadenkreuz-Zielhilfe (Bogenmaß): klein, damit das Ziel unter dem Fadenkreuz liegt, nicht irgendwo vor der Figur. */
+export const CROSSHAIR_CONE = 0.075;
+/** Reichweite der Fadenkreuz-Zielhilfe (m). */
+export const CROSSHAIR_RANGE = 60;
+
+/**
+ * Zielhilfe am Fadenkreuz: Winkel wird vom Kamerastrahl (`cam` + `dir`, normiert) gemessen, nicht von der Blickrichtung der
+ * Figur. Liefert den Zielpunkt (Oberkörper) und die Richtung von der Mündung dorthin, damit die Kugel trotz seitlich
+ * versetzter Kamera genau dort ankommt, wo das Fadenkreuz liegt. Ziele hinter Wänden (von der Mündung aus) zählen nicht.
+ */
+export function pickCrosshairTarget(cands: Iterable<AimCandidate>, cam: { x: number; y: number; z: number }, dir: { x: number; y: number; z: number },
+  muzzle: { x: number; y: number; z: number }, cone: number,
+  blocked: (ox: number, oy: number, oz: number, dx: number, dy: number, dz: number, len: number) => boolean) {
+  let best: { dx: number; dy: number; dz: number; x: number; y: number; z: number } | null = null, bestScore = Infinity;
+  for (const c of cands) {
+    const ty = c.feetY + 1.25;
+    const v = aimAt(cam.x, cam.y, cam.z, c.x, ty, c.z);
+    if (!v) continue;
+    if ((v.dx * dir.x + v.dy * dir.y + v.dz * dir.z) <= 0) continue; // hinter der Kamera
+    const m = aimAt(muzzle.x, muzzle.y, muzzle.z, c.x, ty, c.z);
+    if (!m || m.len > CROSSHAIR_RANGE || m.len < 0.8) continue;
+    const ang = Math.acos(Math.max(-1, Math.min(1, v.dx * dir.x + v.dy * dir.y + v.dz * dir.z)));
+    // Nahe Ziele sind breiter: der Kegel wächst mit der Körperbreite im Bild (etwa 0,35 m Radius)
+    const lim = (c.threat ? cone * AIM_THREAT_CONE : cone) + Math.atan(0.35 / Math.max(1, v.len));
+    if (ang >= lim) continue;
+    const score = ang / lim;
+    if (score >= bestScore || blocked(muzzle.x, muzzle.y, muzzle.z, m.dx, m.dy, m.dz, m.len)) continue;
+    bestScore = score; best = { dx: m.dx, dy: m.dy, dz: m.dz, x: c.x, y: ty, z: c.z };
+  }
+  return best;
+}

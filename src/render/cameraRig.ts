@@ -35,6 +35,8 @@ export interface CameraCtx {
 export function createCameraRig(camera: THREE.PerspectiveCamera, city: ChunkManager, vehicles: Vehicle[]) {
   /** Erlaubter Abstand der Kamera vom Drehpunkt (zieht vor Hauswänden sofort heran, gibt danach weich nach). */
   let reach = Infinity;
+  /** Weicher Übergang ins Zielen (0 = normal, 1 = über der Schulter), statt eines harten Sprungs. */
+  let aimK = 0;
   /** Kamera nicht hinter Hauswänden: Strahl vom Drehpunkt (Kopf bzw. Fahrzeug) zur Kamera; bei Treffer vor die Wand ziehen. */
   function keepOutOfWalls(px: number, py: number, pz: number, dt: number) {
     const dx = camera.position.x - px, dy = camera.position.y - py, dz = camera.position.z - pz, d = Math.hypot(dx, dy, dz);
@@ -49,7 +51,8 @@ export function createCameraRig(camera: THREE.PerspectiveCamera, city: ChunkMana
   function update(dt: number, c: CameraCtx): { yaw: number; pitch: number } {
     let { yaw, pitch } = c;
     const { interior, player } = c;
-    const fov = (interior ? 80 : 65) - 11 * c.zoom; // im kleinen Raum weiterer Blickwinkel
+    aimK += ((c.aim && !c.flying && !c.follow ? 1 : 0) - aimK) * Math.min(1, dt * 12);
+    const fov = (interior ? 80 : 65) - 11 * c.zoom - (interior ? 0 : 9 * aimK); // im kleinen Raum weiterer Blickwinkel; beim Zielen leicht herangezoomt
     if (Math.abs(camera.fov - fov) > 0.01) { camera.fov = fov; camera.updateProjectionMatrix(); }
     const cam = c.follow;
     if (c.flying) {
@@ -74,9 +77,9 @@ export function createCameraRig(camera: THREE.PerspectiveCamera, city: ChunkMana
     } else {
       const aim = c.aim, p = player.position;
       if (aim && !c.free) pitch += (0.1 - pitch) * Math.min(1, dt * 6); // beim Zielen waagerecht blicken
-      const dist = interior ? 6.4 : aim ? 4.6 : 7;
+      const dist = interior ? 6.4 : 7 - 3.2 * aimK;
       // Zielen: Kamera über der rechten Schulter, damit das Fadenkreuz in der Bildmitte die Schussrichtung zeigt
-      const sx = aim ? Math.cos(yaw) * 0.9 : 0, sz = aim ? -Math.sin(yaw) * 0.9 : 0;
+      const sh = 0.8 * aimK, sx = Math.cos(yaw) * sh, sz = -Math.sin(yaw) * sh;
       camera.position.set(p.x + sx + Math.sin(yaw) * Math.cos(pitch) * dist, p.y + 1.5 + Math.sin(pitch) * dist, p.z + sz + Math.cos(yaw) * Math.cos(pitch) * dist);
       if (interior) { // Kamera bleibt im Raum
         const r = clampToRoom(camera.position.x, camera.position.z, interior.cx, interior.cz, 0.35);
@@ -100,7 +103,7 @@ export function createCameraRig(camera: THREE.PerspectiveCamera, city: ChunkMana
         const fx = p.x - camera.position.x, fz = p.z - camera.position.z, fl = Math.hypot(fx, fz) || 1;
         ax = (fx / fl) * 2.4; az = (fz / fl) * 2.4;
       }
-      camera.lookAt(p.x + ax + (aim ? Math.cos(yaw) * 0.9 : 0), p.y + (interior ? 1.1 : 1.5) - 0.45 * c.crouchK, p.z + az + (aim ? -Math.sin(yaw) * 0.9 : 0));
+      camera.lookAt(p.x + ax + sx, p.y + (interior ? 1.1 : 1.5) - 0.45 * c.crouchK, p.z + az + sz);
     }
     return { yaw, pitch };
   }

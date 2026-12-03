@@ -1,6 +1,7 @@
 import { CHUNK_SIZE } from './dims';
 import { AIRPORT, airportY } from './terrain';
 import type { ChunkData } from './city';
+import { AIRPORT_RADAR, APRON_VEHICLES, PARKED_PLANES } from './siteDecor';
 
 /** Landebahn (Ost-West): Mittellinie z, Anfang (Schwelle West) und Ende (Ost), Breite. */
 export const RUNWAY = { z: -400, x0: 1935, x1: 2600, w: 26 };
@@ -18,31 +19,6 @@ export const FLYABLES: { kind: 'plane' | 'heli'; name: string; x: number; z: num
 ];
 
 type P = (x: number, y: number, z: number, w: number, h: number, d: number, color: number) => void;
-
-/** Flugzeug aus Kästen, Rumpf entlang x (Nase nach -x), parkend. s = Maßstab. */
-function parkedPlane(P: P, x: number, y: number, z: number, s: number, color: number, jet: boolean) {
-  P(x, y + 0.7 * s, z, 14 * s, 1.7 * s, 1.7 * s, 0xf2f3f5); // Rumpf
-  P(x - 7.5 * s, y + 0.8 * s, z, 1.8 * s, 1.3 * s, 1.3 * s, 0xf2f3f5); // Nase
-  P(x - 4.5 * s, y + 1.35 * s, z, 3 * s, 0.55 * s, 1.75 * s, 0x22303c); // Cockpitfenster
-  P(x, y + 1.15 * s, z, 8 * s, 0.22 * s, 1.75 * s, color); // Zierstreifen
-  P(x + 0.6 * s, y + 0.6 * s, z, 3.2 * s, 0.25 * s, 17 * s, 0xdadde2); // Tragflächen
-  P(x + 6.6 * s, y + 2.0 * s, z, 2.2 * s, 2.6 * s, 0.25 * s, color); // Seitenleitwerk
-  P(x + 6.8 * s, y + 1.4 * s, z, 1.8 * s, 0.2 * s, 5.5 * s, 0xdadde2); // Höhenleitwerk
-  if (jet) for (const sd of [-1, 1]) P(x - 0.2 * s, y + 0.1 * s, z + sd * 4.2 * s, 3.4 * s, 1.0 * s, 1.0 * s, 0x8b9096); // Triebwerke
-  else P(x - 8.4 * s, y + 0.8 * s, z, 0.25 * s, 0.25 * s, 3.2 * s, 0x2a2c30); // Propeller (stehend)
-  for (const [wx, wz] of [[-4, 0], [1.5, -1.2], [1.5, 1.2]]) P(x + wx * s, y, z + wz * s, 0.6 * s, 0.7 * s, 0.35 * s, 0x1a1b1d); // Fahrwerk
-}
-
-/** Hubschrauber am Boden (Rumpf entlang x). */
-function parkedHeli(P: P, x: number, y: number, z: number, color: number) {
-  P(x, y + 0.9, z, 4.4, 1.7, 1.9, color);
-  P(x - 1.7, y + 1.3, z, 1.4, 0.9, 1.7, 0x5f90ad); // Kanzel
-  P(x + 4.2, y + 1.3, z, 4.2, 0.35, 0.35, color); // Heckausleger
-  P(x + 6.2, y + 1.9, z, 0.2, 1.4, 0.6, color);
-  P(x, y + 2.0, z, 0.35, 0.5, 0.35, 0x222222);
-  P(x, y + 2.3, z, 9.5, 0.05, 0.35, 0x222222); P(x, y + 2.3, z, 0.35, 0.05, 9.5, 0x222222); // Rotor (stehend)
-  for (const sd of [-1, 1]) P(x, y + 0.05, z + sd * 0.9, 3.4, 0.12, 0.12, 0x222222); // Kufen
-}
 
 /**
  * Landebahn (665 m, reicht östlich über die Landstraße x = 2287 hinaus, die dort unterbrochen ist). Jedes Teilstück gehört dem Chunk,
@@ -127,22 +103,20 @@ export function addAirport(data: ChunkData, cx: number, cz: number) {
     }
   }
 
-  // Flugzeuge am Vorfeld und vor den Hallen
-  parkedPlane(P, 2070, y, -515, 1.5, 0x1f5fbf, true);
-  parkedPlane(P, 2130, y, -500, 1.5, 0xc9302c, true);
-  parkedPlane(P, 2195, y, -520, 1.3, 0x2f9e5a, true);
-  parkedPlane(P, 1992, y, -565, 0.75, 0xe0a21f, false);
-  parkedPlane(P, 2040, y, -560, 0.75, 0x1f5fbf, false);
-  for (const sp of [{ x: 2070, z: -515 }, { x: 2130, z: -500 }, { x: 2195, z: -520 }, { x: 1992, z: -565 }, { x: 2040, z: -560 }]) data.colliders.push({ x: sp.x, z: sp.z, r: 2.2, h: 2.5, y });
+  // Flugzeuge am Vorfeld und vor den Hallen (Modelle in siteDecor.ts): Rumpf entlang x, Kollision längs des Rumpfs und an den Triebwerken
+  for (const pl of PARKED_PLANES) {
+    for (const k of [-5, -2.5, 0, 2.5, 5]) data.colliders.push({ x: pl.x + k * pl.s, z: pl.z, r: 1.0 * pl.s + 0.4, h: 2.5 * pl.s, y });
+    if (pl.jet) for (const sd of [-1, 1]) data.colliders.push({ x: pl.x - 0.5 * pl.s, z: pl.z + sd * 3.3 * pl.s, r: 0.7 * pl.s, h: 1.2 * pl.s, y });
+  }
+  for (const av of APRON_VEHICLES) data.colliders.push({ x: av.x, z: av.z, r: 1.4, h: 2.6, y }, { x: av.x + av.r * 0.6, z: av.z, r: 1.3, h: 2.4, y }, { x: av.x - av.r * 0.6, z: av.z, r: 1.3, h: 2.4, y });
+  data.colliders.push({ x: AIRPORT_RADAR.x, z: AIRPORT_RADAR.z, r: 2.6, h: 8, y });
   // Hubschrauberplätze
   for (const [i, hp] of HELIPADS.entries()) {
     P(hp.x, y + 0.05, hp.z, 16, 0.07, 16, 0x5c5f64); P(hp.x, y + 0.12, hp.z, 11, 0.02, 11, 0xe6e0c8);
     data.labels.push({ x: hp.x, y: y + 0.2, z: hp.z, ry: 0, w: 4.5, h: 4.5, text: 'H', style: 'parking' });
-    if (i === 0) { parkedHeli(P, hp.x, y + 0.1, hp.z, 0xc9302c); data.colliders.push({ x: hp.x, z: hp.z, r: 2.4, h: 2.4, y }); }
+    if (i === 0) data.colliders.push({ x: hp.x, z: hp.z, r: 2.4, h: 2.4, y }); // geparkter Hubschrauber (siteDecor.ts)
   }
-  // Tankwagen und Gepäckwagen auf dem Vorfeld
-  P(2100, y, -545, 6, 2.2, 2.4, 0xd9d9d4); P(2100, y + 2.2, -545, 6, 0.2, 2.6, 0xc9302c);
-  for (let k = 0; k < 3; k++) P(2160 + k * 3.5, y, -540, 3, 1.1, 1.6, 0x3a6a9a);
+  // Tankwagen, Gepäckzug, Treppen, PAPI, Radar und Windsack: siteDecor.ts
   // Zaun um das ganze Gelände (mit Kollision), Tore zu den Landstraßen: Westen z = -480, Osten z = -560, Norden x = 2130
   const gates = (side: 'w' | 'e' | 'n' | 's', t: number) => (side === 'w' && Math.abs(t + 480) < 9) || (side === 'e' && (Math.abs(t + 560) < 9 || Math.abs(t - RUNWAY.z) < 20)) || (side === 'n' && Math.abs(t - 2130) < 9) || (side === 's' && Math.abs(t - 2130) < 9);
   const post = (px: number, pz: number, along: 'x' | 'z') => {
@@ -159,6 +133,4 @@ export function addAirport(data: ChunkData, cx: number, cz: number) {
     if (!gates('e', z)) post(AIRPORT.x1, z, 'z');
   }
   data.labels.push({ x: AIRPORT.x0 - 0.2, y: y + 3.6, z: -480, ry: -Math.PI / 2, w: 7, h: 1, text: 'FLUGHAFEN · EINFAHRT', style: 'poster' });
-  // Windsack
-  P(2270, y, -430, 0.15, 6, 0.15, 0xcfd2d6); P(2271.4, y + 5.6, -430, 2.8, 0.7, 0.7, 0xe07a1f);
 }

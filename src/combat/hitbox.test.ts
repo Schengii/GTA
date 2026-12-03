@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { HUMAN, aimAt, humanZone, pickAimTarget, rayAabb, rayCylinder, rayObb, vehicleTop, type Ray } from './hitbox';
+import { CROSSHAIR_CONE, HUMAN, aimAt, humanZone, pickAimTarget, pickCrosshairTarget, rayAabb, rayCylinder, rayObb, vehicleTop, type Ray } from './hitbox';
 
 const ray = (ox: number, oy: number, oz: number, dx: number, dy: number, dz: number): Ray => {
   const l = Math.hypot(dx, dy, dz);
@@ -88,5 +88,24 @@ describe('Zielhilfe (pickAimTarget)', () => {
     expect(pickAimTarget([{ x: 3.6, z: 10, feetY: 0, threat: true }], 0, 1, 0, 1.2, 0, 0.3, free)).not.toBeNull(); // ~0,35 rad
     const a = pickAimTarget([{ x: -1, z: 10, feetY: 0 }, { x: 1.2, z: 10, feetY: 0, threat: true }], 0, 1, 0, 1.2, 0, 0.3, free)!;
     expect(a.dx).toBeGreaterThan(0);
+  });
+});
+
+describe('Zielhilfe am Fadenkreuz (pickCrosshairTarget)', () => {
+  const free = () => false;
+  const cam = { x: 0.8, y: 2.2, z: -4 }, muzzle = { x: 0, y: 1.35, z: 0.7 };
+  const dir = (tx: number, ty: number, tz: number) => { const l = Math.hypot(tx - cam.x, ty - cam.y, tz - cam.z); return { x: (tx - cam.x) / l, y: (ty - cam.y) / l, z: (tz - cam.z) / l }; };
+  it('wählt das Ziel unter dem Fadenkreuz, nicht das vor der Figur', () => {
+    const d = dir(6, 1.25, 20);
+    const a = pickCrosshairTarget([{ x: 0, z: 20, feetY: 0 }, { x: 6, z: 20, feetY: 0 }], cam, d, muzzle, CROSSHAIR_CONE, free)!;
+    expect(a.x).toBe(6);
+    // Richtung von der Mündung trifft den Zielpunkt (keine Parallaxe)
+    const t = (a.z - muzzle.z) / a.dz;
+    expect(muzzle.x + a.dx * t).toBeCloseTo(6, 3);
+  });
+  it('ignoriert Ziele weit neben dem Fadenkreuz und hinter Wänden', () => {
+    const d = dir(0, 1.25, 30);
+    expect(pickCrosshairTarget([{ x: 12, z: 30, feetY: 0 }], cam, d, muzzle, CROSSHAIR_CONE, free)).toBeNull();
+    expect(pickCrosshairTarget([{ x: 0, z: 30, feetY: 0 }], cam, d, muzzle, CROSSHAIR_CONE, () => true)).toBeNull();
   });
 });

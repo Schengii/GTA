@@ -13,6 +13,7 @@ export const AIR_GRAVITY = 14;
 export const HARD_LANDING = 9;
 import type { ChunkManager } from '../world/chunkManager';
 import { carGeometries, carShape, profiledCar, wheelGeometry } from './carBody';
+import { tankGeometries, useVertexPaint } from './tankModel';
 import { busGeometries, busShape, roundedBoxGeo, tankGeo, truckDeflector, vanGeometries, vanShape } from './heavyBody';
 
 export interface VehicleSpec {
@@ -32,6 +33,8 @@ export interface VehicleSpec {
   glass: boolean;
   /** Sonderkarosserie: Motorrad mit Fahrer oder Linienbus. */
   kind?: 'bike' | 'bus' | 'tank' | 'boat';
+  /** Panzer mit Blaulicht (Polizei und Armee). */
+  beacon?: boolean;
   /** Faktor auf jeden Schaden (Panzerung): kleiner = widerstandsfähiger. */
   tough?: number;
   /** Dachschild (Taxi). */
@@ -64,6 +67,7 @@ export const VEHICLE_SPECS = {
   firetruck: { name: 'Feuerwehr', maxSpeed: 30, accel: 7, brake: 18, steerMax: 0.42, grip: 5, length: 8.2, width: 2.4, color: 0xc8161d, bodyH: 1.0, cabinLen: 0.28, cabinH: 0.85, cabinZ: 0.36, glass: true, style: 'fire', fixedColor: true, fragile: 0.6 },
   camper: { name: 'Wohnmobil', maxSpeed: 30, accel: 7, brake: 19, steerMax: 0.45, grip: 5, length: 6.6, width: 2.3, color: 0xf0efe8, bodyH: 0.8, cabinLen: 0.3, cabinH: 0.8, cabinZ: 0.35, glass: true, style: 'camper', fixedColor: true, fragile: 0.7 },
   boat: { name: 'Motorboot', maxSpeed: 26, accel: 7, brake: 9, steerMax: 0.6, grip: 1.4, length: 5.8, width: 2.2, color: 0xf2f2f2, bodyH: 0.6, cabinLen: 0, cabinH: 0, cabinZ: 0, glass: false, kind: 'boat', fragile: 1, fixedColor: true },
+  tank: { name: 'Kampfpanzer', maxSpeed: 17, accel: 6.5, brake: 14, steerMax: 0.5, grip: 5, length: 6.6, width: 3.2, color: 0x4a5a3a, bodyH: 1.1, cabinLen: 0, cabinH: 0, cabinZ: 0, glass: false, kind: 'tank', tough: 0.1, fragile: 0.1, fixedColor: true },
   bus: { name: 'Linienbus', maxSpeed: 22, accel: 5, brake: 16, steerMax: 0.4, grip: 4.5, length: 10, width: 2.6, color: 0xc8312b, bodyH: 1.9, cabinLen: 0, cabinH: 0, cabinZ: 0, glass: false, kind: 'bus', fragile: 0.55, fixedColor: true },
 } satisfies Record<string, VehicleSpec>;
 
@@ -180,6 +184,8 @@ export class Vehicle {
   private spinners: THREE.Mesh[] = [];
   /** Panzer: drehbarer Turm mit Rohr (zeigt zum Ziel), sonst null. */
   turret: THREE.Group | null = null;
+  /** Panzer: Bezugspunkt an der Rohrmündung (im Turm), sonst null. */
+  muzzle: THREE.Object3D | null = null;
   /** Motorrad: Gruppe, die sich in Kurven in die Schräglage legt. */
   private lean: THREE.Group | null = null;
 
@@ -778,26 +784,30 @@ export class Vehicle {
     this.group.add(box(0.2, 0.1, 0.05, tailMat, W * 0.35, 0.6, -L * 0.5, false));
   }
 
-  /** Panzer: Ketten, Wanne, Turm mit Rohr und Blaulicht. */
+  /** Panzer: detailliertes Modell aus tankModel.ts (Wanne und Turm je ein Mesh mit Lack-Faktoren), Mündung als Bezugspunkt, Blaulicht nur bei `spec.beacon`. */
   private buildTank(spec: VehicleSpec, bodyMat: THREE.MeshPhongMaterial) {
     const { length: L, width: W } = spec;
-    for (const sx of [-1, 1]) {
-      this.group.add(box(W * 0.26, 0.85, L, armorMat, sx * (W / 2 - W * 0.13), 0.6, 0));
-      for (let k = -3; k <= 3; k++) this.addWheel(this.group, sx * (W / 2 + 0.02), 0.5, k * (L * 0.15), 1.25, false, 0.6);
-    }
-    this.group.add(box(W * 0.72, 0.8, L * 0.92, bodyMat, 0, 1.15, 0));
-    this.group.add(box(W * 0.6, 0.35, 1.4, bodyMat, 0, 0.95, L * 0.5 - 0.1)); // Bugplatte
+    const g = tankGeometries(L, W);
+    useVertexPaint(bodyMat);
+    bodyMat.shininess = 12; bodyMat.specular.setHex(0x202020); // matter Tarnlack
+    const hull = new THREE.Mesh(g.hull, bodyMat);
+    hull.castShadow = true; hull.receiveShadow = true;
+    this.group.add(hull);
     const turret = this.turret = new THREE.Group();
-    turret.position.set(0, 1.85, -0.3);
-    turret.add(box(W * 0.5, 0.6, L * 0.4, bodyMat, 0, 0, 0)); // Turm
-    turret.add(box(0.24, 0.24, L * 0.55, armorMat, 0, 0.05, L * 0.38 + 0.3)); // Rohr
-    turret.add(box(0.34, 0.34, 0.3, armorMat, 0, 0.05, L * 0.66 + 0.3)); // Mündungsbremse
-    turret.add(box(0.5, 0.2, 0.5, armorMat, 0.5, 0.4, -0.2)); // Luke
+    turret.position.set(0, g.turretY, g.turretZ);
+    const tm = new THREE.Mesh(g.turret, bodyMat);
+    tm.castShadow = true;
+    turret.add(tm);
+    const muzzle = this.muzzle = new THREE.Object3D();
+    muzzle.position.set(0, g.barrelY, g.barrelEnd);
+    turret.add(muzzle);
     this.group.add(turret);
-    for (const sx of [-1, 1]) this.group.add(box(0.3, 0.16, 0.06, headMat, sx * W * 0.28, 1.2, L * 0.46 + 0.03, false));
-    const red = new THREE.MeshBasicMaterial({ color: 0x400000 }), blue = new THREE.MeshBasicMaterial({ color: 0x000a40 });
-    this.group.add(box(0.4, 0.2, 0.3, red, -0.35, 2.25, 0.3, false), box(0.4, 0.2, 0.3, blue, 0.35, 2.25, 0.3, false));
-    this.beacon = { red, blue, x: 0, y: 2.4, z: 0.3 };
+    for (const sx of [-1, 1]) { const h = box(0.24, 0.14, 0.05, headMat, sx * W * 0.28, 0.98, L * 0.42 + 0.04, false); h.userData.merge = true; this.group.add(h); }
+    if (spec.beacon) {
+      const red = new THREE.MeshBasicMaterial({ color: 0x400000 }), blue = new THREE.MeshBasicMaterial({ color: 0x000a40 });
+      turret.add(box(0.36, 0.18, 0.28, red, -0.4, 0.95, -1.2, false), box(0.36, 0.18, 0.28, blue, 0.4, 0.95, -1.2, false));
+      this.beacon = { red, blue, x: 0, y: g.turretY + 1.1, z: g.turretZ - 1.2 };
+    }
   }
 
   /** Aufbauten je Stil (Pritsche, Müllaufbau, Blaulicht, Streifen). */
@@ -1147,14 +1157,16 @@ export function collideVehicles(a: Vehicle, b: Vehicle) {
       const min = ra + rb;
       if (dist >= min || dist === 0) continue;
       const nx = dx / dist, nz = dz / dist;
+      // Panzer sind schwer: sie schieben Autos weg und werden selbst kaum gebremst (Anteile nach Masse)
+      const ma = a.spec.kind === 'tank' ? 8 : 1, mb = b.spec.kind === 'tank' ? 8 : 1, ka = 2 * mb / (ma + mb), kb = 2 * ma / (ma + mb);
       const push = (min - dist) / 2;
-      a.x -= nx * push; a.z -= nz * push;
-      b.x += nx * push; b.z += nz * push;
+      a.x -= nx * push * ka; a.z -= nz * push * ka;
+      b.x += nx * push * kb; b.z += nz * push * kb;
       const rel = (b.vx - a.vx) * nx + (b.vz - a.vz) * nz;
       if (rel < 0) {
         const j = -rel * 0.9;
-        a.vx -= j * nx; a.vz -= j * nz;
-        b.vx += j * nx; b.vz += j * nz;
+        a.vx -= j * nx * ka; a.vz -= j * nz * ka;
+        b.vx += j * nx * kb; b.vz += j * nz * kb;
         a.lastImpact = Math.max(a.lastImpact, -rel);
         b.lastImpact = Math.max(b.lastImpact, -rel);
       }

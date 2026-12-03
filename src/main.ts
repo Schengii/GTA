@@ -1,5 +1,6 @@
 import { manualTime, noRender } from './devFlags';
 import { frameSteps } from './timestep';
+import { TANK_RANGE, TANK_RELOAD, TANK_SHELL_SPEED, shellImpact, turnTurret } from './combat/tankGun';
 import * as THREE from 'three';
 import { ChunkManager } from './world/chunkManager';
 import { BLOCK, ROAD, PRISON_BLOCK, groundHeight, deckNear } from './world/city';
@@ -23,6 +24,7 @@ import { statRows } from './ui/statRows';
 import { ramps } from './world/ramps';
 import { buildRampMesh } from './world/rampMesh';
 import { BridgeArches } from './world/bridgeArch';
+import { SiteDecor } from './world/siteDecor';
 import { COLLECTIBLE_COUNT, collectibleAt, collectibles, foundCount, markFound, pickupReward } from './world/collectibles';
 import { buildPackageMesh, updatePackageMesh } from './world/collectibleMesh';
 import { StuntTracker, STUNT_XP, stuntCount, stuntMessage } from './gameplay/stunts';
@@ -52,7 +54,7 @@ import { CELL } from './world/dims';
 import { biomeSky, SEA_LEVEL, PIER_X, PIER_Z, PIER_LEN, tunnelFloorAt } from './world/terrain';
 import { signalState } from './traffic/signals';
 import { BUST_PENALTY, DEATH_PENALTY, PENALTY_KEEP, PlayerStats, penaltyCap } from './gameplay/health';
-import { Wanted } from './gameplay/wanted';
+import { STAR_THRESHOLDS, Wanted } from './gameplay/wanted';
 import { clearSave, loadSave, writeSave } from './gameplay/save';
 import { Input, type InputTarget } from './ui/input';
 import { createGamepad } from './ui/gamepadDom';
@@ -79,7 +81,7 @@ import { HOME_TITLES, homeItems, type HomeCtx, type HomePage } from './ui/homeMe
 import { XP, addXp, levelInfo, levelOf, levelReward, maxHealthFor, ownedCapFor, perkText, priceFactor, xpForReward } from './gameplay/level';
 import { decodeVehicle, encodeVehicle, isTuned } from './gameplay/tuning';
 import { createRobberyAftermath } from './gameplay/robberyAftermath';
-import { PRIVATE_KINDS, SERVICE_KINDS, SHOPS, buy, type DealerVehicle, type ShopKind, carSellValue, robberyLoot, muggingLoot } from './gameplay/shops';
+import { PRIVATE_KINDS, SERVICE_KINDS, SHOPS, buy, type OwnedVehicle, type ShopKind, carSellValue, robberyLoot, muggingLoot } from './gameplay/shops';
 import { homeDecor } from './world/interior';
 import { INTERIOR_Y, ROOM, CLERK_Z, DOOR_Z, buildInterior, clampToRoom, pushOutOfBoxes, type Interior } from './world/interior';
 import { hideSpot, type HideSpot } from './gameplay/hiding';
@@ -404,12 +406,12 @@ let homeMsg = '';
 let shopMenu: ShopKind | null = null;
 let lastDriven: Vehicle | null = null;
 /** Gekaufte Fahrzeuge (bleiben bestehen und werden gespeichert). */
-const owned: { key: DealerVehicle; v: Vehicle }[] = [];
+const owned: { key: OwnedVehicle; v: Vehicle }[] = [];
 const OWNED_COLORS = [0xc9302c, 0x2f6fb5, 0x2f8f4f, 0x202020, 0xe8e8e8, 0x6a3fa0];
 
 /** Stellt ein gekauftes Fahrzeug an einen Platz. Wracks und Entfernte fallen aus der Liste. */
 function addOwned(keyRaw: string, x: number, z: number, heading: number) {
-  const { key: k0, tune } = decodeVehicle(keyRaw), key = k0 as DealerVehicle;
+  const { key: k0, tune } = decodeVehicle(keyRaw), key = k0 as OwnedVehicle;
   for (let i = owned.length - 1; i >= 0; i--) if (owned[i].v.wrecked || !vehicles.includes(owned[i].v)) owned.splice(i, 1);
   if (owned.length >= ownedCapFor(levelOf(progress.xp))) return null;
   const base: VehicleSpec = VEHICLE_SPECS[key];
@@ -525,6 +527,7 @@ const minimap = new Minimap();
 scene.add(buildRampMesh(ramps()));
 /** Stahlbögen der Flussbrücken im Norden (nur in Spielernähe). */
 const bridgeArches = new BridgeArches(scene);
+const siteDecor = new SiteDecor(scene);
 const stunts = new StuntTracker(0, (id) => ramps()[id]?.goal ?? 24);
 function updateStunts(dt: number) {
   const v = driving;
@@ -647,7 +650,7 @@ function nearestVehicle(): Vehicle | null {
   let bestD = ENTER_RANGE;
   for (const v of vehicles) {
     if (v.speed > 8 || v.wrecked || soldCars.has(v)) continue; // verkaufte Wagen gehören dem Käufer; fahrende Autos lassen sich nicht entern (Streifenwagen schon, wenn sie stehen)
-    const d = Math.hypot(v.x - player.position.x, v.z - player.position.z);
+    const d = Math.hypot(v.x - player.position.x, v.z - player.position.z) - (v.spec.kind === 'tank' ? v.spec.width / 2 - 0.9 : 0); // Panzer: ab der Kette gemessen
     if (d < bestD) { best = v; bestD = d; }
   }
   return best;
@@ -1045,7 +1048,9 @@ function boardVehicle(near: Vehicle) {
     lastDriven = near;
     const wasDispatch = dispatch.release(near);
     if (wasAi && near.spec.kind !== 'bus') ejectedDrivers.spawn(near.x + Math.cos(near.heading) * 0.8, near.z - Math.sin(near.heading) * 0.8, near.group.position.y, near.heading); // Fahrer fliegt raus
-    if (police.release(near) || (wasDispatch && near.spec.style === 'police')) { wanted.crime(2.5); wanted.atLeast(8); banner('STREIFENWAGEN GEKLAUT – VERFOLGUNG!'); } // Polizeiauto-Klau
+    const ownTank = near.spec.kind === 'tank' && owned.some((o) => o.v === near);
+    if (!ownTank && near.spec.kind === 'tank' && police.release(near)) { wanted.crime(6); wanted.atLeast(STAR_THRESHOLDS[3]); banner('PANZER GEKLAUT – DAS MILITÄR RÜCKT AN!'); } // Panzer aus der Basis
+    else if (!ownTank && (police.release(near) || (wasDispatch && near.spec.style === 'police'))) { wanted.crime(2.5); wanted.atLeast(8); banner('STREIFENWAGEN GEKLAUT – VERFOLGUNG!'); } // Polizeiauto-Klau
     else if (near.aiControlled) { wanted.crime(0.8); if (police.witness(near.x, near.z)) wanted.atLeast(3); } // Auto-Klau: bei Zeugen Verhaftung
     rescue.release(near);
     medics.release(near);
@@ -1086,6 +1091,7 @@ function updateDriving(dt: number, v: Vehicle) {
   if (dk && pressed.has('KeyJ')) { dutyRun.on = !dutyRun.on; banner(dutyRun.on ? `${DUTY_NAMES[dk].toUpperCase()}: DIENST AN` : 'DIENST BEENDET'); }
   const taxiHint = v.spec.name === 'Taxi' ? (taxiDuty ? ' · J: Dienst beenden' : ' · J: Taxi-Dienst starten') : dk ? (dutyRun.on ? ' · J: Dienst beenden' : ' · J: Einsatzdienst starten') : '';
   hintEl.textContent = exitPending === v ? 'Bremst zum Aussteigen … (F: weiterfahren)' : v.speed < EXIT_SPEED ? (canSell ? `E: Auto verkaufen (+$${carSellValue(v.spec, v.hp)}) · F: aussteigen` : 'F: aussteigen') + taxiHint : '';
+  if (v.spec.kind === 'tank' && exitPending !== v) hintEl.textContent = (hintEl.textContent ? hintEl.textContent + ' · ' : '') + (tankCd > 0 ? `Kanone lädt … ${tankCd.toFixed(1)} s` : 'G/Linksklick: Kanone · Maus: Turm');
   if (canSell && pressed.has('KeyE')) {
     if (wanted.stars > 0) banner('KEIN ANKAUF BEI FAHNDUNG');
     else {
@@ -1607,7 +1613,7 @@ const shots = createBulletHits({
   isStoryVehicle, damageVehicle, hitMarker, hurtFlash: (t) => { hurtEl.style.opacity = '1'; hurtT = t; }, onKill,
   shake: (n) => { shakeT = n; },
 });
-const { blood, aimAssist, shotHeard } = shots;
+const { blood, aimAssist, crosshairAssist, crosshairPoint, shotHeard } = shots;
 const explodeGrenade = shots.explosion;
 
 /** Schuss mit der gewählten Waffe: bei Schrot mehrere Kugeln, jede mit eigener Streuung (Kegel). */
@@ -1649,14 +1655,21 @@ function fireWeapon(id: WeaponId, spec: WeaponSpec) {
   const off = driving ? (carFireSide === 0 ? driving.spec.length / 2 : driving.spec.width / 2) + 0.5 : 0.7;
   const bx0 = driving ? driving.x : player.position.x, bz0 = driving ? driving.z : player.position.z;
   const mx = bx0 + fx * off, my = (driving ? driving.group.position.y + 1.2 : player.position.y + 1.35), mz = bz0 + fz * off;
-  const assist = aimAssist(fx, fz, mx, my, mz, driving ? 0.35 : 0.3);
-  let bx = assist ? assist.dx : fx, bz = assist ? assist.dz : fz, by = assist ? assist.dy : 0;
-  if (!assist && !driving && !interior) { // Zu Fuß: auf den Punkt in der Bildmitte zielen (Kamerastrahl), auch nach oben und unten
+  let bx = fx, bz = fz, by = 0;
+  if (!driving && !interior) { // Zu Fuß: Ziel unter dem Fadenkreuz (Kamerastrahl), Zielhilfe nur in einem engen Kegel darum
     camera.getWorldDirection(aimDir);
-    const tx = camera.position.x + aimDir.x * 60, ty = camera.position.y + aimDir.y * 60, tz = camera.position.z + aimDir.z * 60;
-    const l = Math.hypot(tx - mx, ty - my, tz - mz) || 1;
-    bx = (tx - mx) / l; by = (ty - my) / l; bz = (tz - mz) / l;
-    const h = Math.hypot(bx, bz) || 1; bx /= h; bz /= h; by /= h; // waagerechten Anteil auf Länge 1, Neigung relativ dazu
+    const muzzle = { x: mx, y: my, z: mz };
+    const lock = crosshairAssist(camera.position, aimDir, muzzle);
+    if (lock) { bx = lock.dx; by = lock.dy; bz = lock.dz; }
+    else {
+      const t = crosshairPoint(camera.position, aimDir);
+      const l = Math.hypot(t.x - mx, t.y - my, t.z - mz) || 1;
+      bx = (t.x - mx) / l; by = (t.y - my) / l; bz = (t.z - mz) / l;
+      if (bx * fx + bz * fz < 0.2) { bx = fx; bz = fz; by = 0; } // Punkt hinter der Figur (Wand direkt neben der Kamera): geradeaus
+    }
+  } else {
+    const assist = aimAssist(fx, fz, mx, my, mz, driving ? 0.35 : 0.3);
+    if (assist) { bx = assist.dx; bz = assist.dz; by = assist.dy; }
   }
   const aimK = !driving && gunDown() ? 0.45 : 1; // Zielen: deutlich weniger Streuung
   for (let i = 0; i < spec.pellets; i++) {
@@ -1738,7 +1751,7 @@ function updateHeld() {
 police.onOfficerFire.push(shots.officerFire);
 police.onHeliFire.push(shots.heliFire);
 /** Panzergranaten im Flug: schlagen nach der Flugzeit am Zielpunkt ein (Ausweichen möglich). */
-const shells: { t: number; x: number; z: number }[] = [];
+const shells: { t: number; x: number; z: number; y?: number; byPlayer?: boolean }[] = [];
 police.onTankFire.push((x, y, z, tx, tz) => {
   const lx = tx + (driving ? driving.vx * 0.6 : 0), lz = tz + (driving ? driving.vz * 0.6 : 0);
   const d3 = Math.hypot(lx - x, 0.4 - y, lz - z), t = d3 / 48;
@@ -1975,15 +1988,49 @@ function updateCollisionDamage(dt: number, px: number, pz: number) {
   }
 }
 
+/** Kampfpanzer des Spielers: Nachladezeit der Kanone. */
+let tankCd = 0;
+const tankMuzzle = new THREE.Vector3();
+/** Panzer: Turm folgt der Kamera (Maus), G oder Linksklick feuert die Kanone (Einschlag an Wand, Fahrzeug oder Gelände). */
+function updateTankGun(dt: number, v: Vehicle) {
+  const tur = v.turret!;
+  tankCd = Math.max(0, tankCd - dt);
+  tur.rotation.y = turnTurret(tur.rotation.y, v.heading, yaw + Math.PI, dt).yaw; // Kamera sitzt bei yaw, blickt also nach yaw + π
+  if (!triggerDown() || tankCd > 0 || v.wrecked) return;
+  tankCd = TANK_RELOAD;
+  const a = v.heading + tur.rotation.y, dx = Math.sin(a), dz = Math.cos(a);
+  v.muzzle!.getWorldPosition(tankMuzzle);
+  const { x: mx, y: my, z: mz } = tankMuzzle;
+  const targets = vehicles.filter((o) => o !== v && !o.wrecked && Math.hypot(o.x - mx, o.z - mz) < TANK_RANGE + 6).map((o) => ({ x: o.x, z: o.z, r: o.spec.width * 0.6 }));
+  const t = shellImpact(mx, my, mz, dx, dz, TANK_RANGE, (len) => city.rayHit({ ox: mx, oy: my, oz: mz, dx, dy: 0, dz }, len)?.t ?? null, targets, (x, z) => groundHeight(x, z, my));
+  const ix = mx + dx * t, iz = mz + dz * t, iy = Math.max(groundHeight(ix, iz, my) + 0.4, my - 0.6);
+  bullets.fire(mx, my, mz, dx, (iy - my) / Math.max(1, t), dz, TANK_SHELL_SPEED, 0, 'player', t / TANK_SHELL_SPEED);
+  shells.push({ t: t / TANK_SHELL_SPEED, x: ix, y: iy, z: iz, byPlayer: true });
+  sfx.shot('boom'); particles.flash(mx, my, mz); particles.sparks(mx, my, mz, 10);
+  for (let k = 0; k < 5; k++) particles.smoke(mx + dx * k * 0.5, mz + dz * k * 0.5, my, 0x9a9a92);
+  v.vx -= dx * 1.2; v.vz -= dz * 1.2; // Rückstoß
+  shakeT = Math.max(shakeT, 0.25); recoilT = 0.15;
+  pedestrians.alarm(mx, mz, 80, 8);
+  progress.shots++;
+  if (shotHeard(mx, mz)) wanted.crime(0.6);
+}
+
 /** Kampf: Zielen, Schießen, Nachladen, Granaten, Nahkampf, Projektile. */
 function updateCombat(dt: number) {
   // Kampf: Zielen mit G (Fadenkreuz, Kamera über der Schulter), Nahkampf mit V
   reticleEl.style.display = aiming() ? 'block' : 'none';
+  if (aiming() && loadout.current !== 'grenade') { // Fadenkreuz rot, wenn die Zielhilfe ein Ziel erfasst
+    camera.getWorldDirection(aimDir);
+    const p = player.position, f = player.rotation.y;
+    reticleEl.classList.toggle('lock', !!crosshairAssist(camera.position, aimDir, { x: p.x + Math.sin(f) * 0.7, y: p.y + 1.35, z: p.z + Math.cos(f) * 0.7 }));
+  } else reticleEl.classList.remove('lock');
   combatTime += dt;
   loadout.update(dt);
   if (carArmT > 0 && (carArmT -= dt) <= 0 || !driving) carArm.visible = false;
   carFireSide = keys.has('KeyZ') ? -1 : keys.has('KeyC') ? 1 : 0;
-  const carGun = !!driving && !interior && (triggerDown() || carFireSide !== 0) && (loadout.current === 'pistol' || loadout.current === 'smg');
+  const inTank = !!driving && driving.spec.kind === 'tank' && !!driving.turret;
+  if (inTank) updateTankGun(dt, driving!);
+  const carGun = !inTank && !!driving && !interior && (triggerDown() || carFireSide !== 0) && (loadout.current === 'pistol' || loadout.current === 'smg');
   if (carGun || (!driving && !flying && !interior && triggerDown())) {
     const shot = loadout.trigger(stats.rapid);
     if (shot && 'empty' in shot) { if (pressed.has('KeyG') || mouseFirePressed) sfx.click(); }
@@ -2205,7 +2252,7 @@ function update(dt: number) {
   shopHoldup.update(dt, !!interior && player.position.z - interior.cz < CLERK_Z + 4.2);
   aftermath.update(dt, player.position.x, player.position.z, !interior);
   if (state === 'playing' && pressed.has('KeyK') && !cine) refuelHelp();
-  for (let i = shells.length - 1; i >= 0; i--) { const s = shells[i]; s.t -= dt; if (s.t <= 0) { explodeGrenade(s.x, 0.4, s.z, false); shells.splice(i, 1); } }
+  for (let i = shells.length - 1; i >= 0; i--) { const s = shells[i]; s.t -= dt; if (s.t <= 0) { explodeGrenade(s.x, s.y ?? 0.4, s.z, !!s.byPlayer); shells.splice(i, 1); } }
   // Zug: fährt nach Fahrplan, Schranken, Kollision mit Fahrzeugen und der Spielfigur zu Fuß
   if (trains.manual && !(riding && isTrainCar(riding))) trains.releaseManual();
   trains.update(dt, player.position.x, player.position.z, nightUniform.value);
@@ -2228,6 +2275,7 @@ function update(dt: number) {
   speedEl.textContent = driving ? `${Math.round(Math.abs(driving.forwardSpeed) * 3.6)} km/h · Tank ${Math.round(driving.fuel)} %` : '';
   city.update(player.position.x, player.position.z);
   bridgeArches.update(player.position.x, player.position.z);
+  siteDecor.update(player.position.x, player.position.z, dt);
   ground.position.set(player.position.x, -14.5, player.position.z);
   water.position.set(Math.round(player.position.x / 62) * 62, SEA_LEVEL, Math.round(player.position.z / 62) * 62);
   waterTime.value += dt;

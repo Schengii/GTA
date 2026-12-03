@@ -49,3 +49,12 @@ describe('trackProgress', () => {
     expect(c.lostT).toBe(0);
   });
 });
+
+describe('trackProgress: abgehängt ist nicht festgefahren', () => {
+  it('ein flott fahrender Wagen ohne Annäherung wird nicht als festgefahren ersetzt', () => {
+    const c = { bestDist: 200, lostT: 0 };
+    let lost = false;
+    for (let t = 0; t < 30; t++) lost = trackProgress(c, 200 + t * 5, 1, 15) || lost;
+    expect(lost).toBe(false);
+  });
+});
