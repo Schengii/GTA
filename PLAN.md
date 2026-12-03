@@ -88,3 +88,12 @@ Format: Nr | Fund | Priorität | Aufwand (S ≤ 2 h, M ≤ 1 Tag, L mehr) | Fert
 - C2: Bank mit niedrigerem Tresor (Schild frei), Beratungstisch, Absperrpfosten, Pflanzen und Bildern (Kollision in `interiorBoxes`). Raumlichter 32/25 statt 45/35 und 1,1 m unter der Decke statt 0,5 m.
 - Nebenbei: `human.test.ts` „bleibt im Stand nicht starr“ war wackelig (zufällige Ruhepose fehlte in rund 3 % der Läufe), jetzt 200 s Spielzeit.
 - Neu (offen): Auf Straßen mit Straßenbahn reicht die Bahn (Gleismitte ± 2,6 m) bis auf 5 cm an einen Pkw auf der Fahrspur (3,5 m neben der Mitte). Der Einsatzdienst-Test scheiterte deshalb in der CI je nach Fahrplan. Prüfen, ob Verkehr und Spielerwagen dort von der Bahn geschoben werden.
+
+## Eigener Spieltest nach Phase 6 (2026-12-03)
+Geprüft mit Skript und Bildern (Seed 11, `?manual`): Start auf dem Gehweg, Kamera an der Hauswand, Treffer, Granate, Polizeifeuer, Tod (Verlust $185 von $2000) und Festnahme (Verlust $427, Waffen eingezogen, Haft läuft), Straßenbahn, Zug (Zugführer, Schnellreise), Bus (Haltestellenansage, Aussteigen), Scheinwerfer nachts, Aussteigen bei 119 km/h (Bremsen, nach 0,85 s draußen), Einsatzdienst Rettungswagen, große Karte, Handy, Schuss in der Wüste ohne Zeugen (keine Fahndung), Bank bei Nacht. Keine Skript- oder Konsolenfehler.
+- [x] Ruhepose „Arme verschränkt“ hob beide Hände vors Gesicht (wirkte wie „Hände hoch“, auch bei allen Passanten). Jetzt mit Drehung um die Oberarmachse wie die Hüft-Pose; Test in `human.test.ts` prüft, dass keine Ruhepose die Hände über die Brust hebt.
+- [x] Schnellreise im Zug zum Bahnhof, an dem der Zug gerade steht, kostete $10 ohne Wirkung. Jetzt Hinweis statt Abbuchung (`ridingWiring.test.ts`).
+- [ ] Granate in der Stadt ohne Opfer gibt 2 Hitze, also noch keinen Stern (Schwelle 3), obwohl ein Auto dabei auf 20 % Zustand fällt. Vorschlag: Explosion in der Stadt mindestens 1 Stern.
+- [ ] Minikarte: an Kreuzungen überlappen Straßennamen („WilhelmGartenstraße“).
+- [ ] Kamera dicht an der Hauswand (Abstand 0,9 m): die Figur füllt das halbe Bild. Vorschlag: Kamera dort etwas anheben oder Figur halb durchsichtig.
+- Bremsen zum Aussteigen wirkt mit bis zu 30 m/s² (Sportwagen) sehr abrupt, ist aber die normale Bremskraft der Arcade-Physik.

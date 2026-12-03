@@ -141,7 +141,7 @@ export function createHuman(opts: HumanOpts): Human {
     [0, 0, -0.2, 0, 0, -0.2, 0, 0.04, 0.04, 0, 0],
     [0, 0, -0.18, 0, 0, -0.22, 0.045, 0.02, 0.24, 0, 0], // Gewicht links, rechtes Knie locker
     [0, 0, -0.22, 0, 0, -0.18, -0.045, 0.24, 0.02, 0, 0],
-    [-0.55, 0.62, -1.95, -0.6, -0.58, -1.85, 0, 0.05, 0.05, 0.05, 0], // Arme verschränkt
+    [-0.4, -0.28, -2.05, -0.4, 0.28, -2.05, 0, 0.05, 0.05, 0.05, 1.0], // Arme verschränkt (Oberarm gedreht, Unterarme quer vor der Brust)
     [0.32, 0.2, -0.75, 0.32, -0.2, -0.75, 0.02, 0.05, 0.12, 0, 0], // Hände hinterm Rücken
     [0.2, -0.6, -1.6, 0.2, 0.6, -1.6, -0.03, 0.12, 0.03, 0, 1.4], // Hände an der Hüfte (Oberarm gedreht, damit der Unterarm nach innen knickt)
     [-0.35, 0.36, -1.25, 0, 0, -0.25, 0, 0.05, 0.05, 0.38, 0.5], // Blick auf die Uhr (Hand vor der Brust)

@@ -54,6 +54,7 @@ export function createRiding(env: RidingEnv) {
     // Schnellreise (1-3): sofort zum Bahnsteig eines Bahnhofs
     for (let n = 0; n < STATIONS.length; n++) {
       if (!pressed.has(`Digit${n + 1}`)) continue;
+      if (at === STATIONS[n]) { env.banner(`DU BIST SCHON AM ${STATIONS[n].name.toUpperCase()} – B: AUSSTEIGEN`); break; }
       if (env.stats.money < 10) { env.banner('SCHNELLREISE $10 – ZU WENIG GELD'); break; }
       env.stats.earn(-10);
       trains.manual = false;
