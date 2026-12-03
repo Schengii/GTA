@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { CHASE_CITY, CHASE_TURN, PED_STOP, chaseSpeedCap, clearAhead } from './police';
+import { CHASE_CITY, CHASE_TURN, CREEP, PED_STOP, chaseSpeedCap, clearAhead } from './police';
 
 describe('Verfolgung mit Rücksicht', () => {
   it('clearAhead: nur Punkte im Korridor vor dem Wagen zählen', () => {
@@ -23,6 +23,11 @@ describe('Verfolgung mit Rücksicht', () => {
     const mid = chaseSpeedCap(24, 0, 0, Infinity, 20, PED_STOP + 4, Infinity, 4.6);
     expect(mid).toBeGreaterThan(0);
     expect(mid).toBeLessThan(8);
+  });
+  it('Rangieren neben Passanten: Schritttempo unter der Unfallschwelle', () => {
+    expect(chaseSpeedCap(24, 0, 0, Infinity, 4, Infinity, Infinity, 4.6, 2)).toBe(CREEP);
+    expect(CREEP).toBeLessThan(3);
+    expect(chaseSpeedCap(24, 0, 0, Infinity, 15, Infinity, Infinity, 4.6, 2)).toBeGreaterThan(10); // in Fahrt: der Korridor regelt
   });
   it('Auto davor: Abstand halten statt auffahren', () => {
     expect(chaseSpeedCap(24, 0, 0, Infinity, 20, Infinity, 4, 4.6)).toBe(0);

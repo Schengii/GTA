@@ -116,7 +116,7 @@ export function createBulletHits(env: BulletEnv) {
       case 'ped': {
         blood(px, py, pz);
         const res = pedestrians.damage(h.p, h.zone === 'head' ? b.damage * HEAD_MULT : b.damage, dx, dz, { anger: mine ? 0.15 : 0.05 });
-        if (mine) { env.hitMarker(res === 'killed'); wanted.crime(res === 'killed' ? 2 : 0.8); if (police.witness(h.p.x, h.p.z)) { wanted.atLeast(8); wanted.markLethal(); } if (res === 'killed') { stats.earn(h.zone === 'head' ? 25 : 15); env.onKill('ped', h.p.x, h.p.z); } }
+        if (mine) { env.hitMarker(res === 'killed'); if (wanted.offense(res === 'killed' ? 2 : 0.8, { x: h.p.x, z: h.p.z, r: 60, heard: true }) === 'police') { wanted.atLeast(8); wanted.markLethal(); } if (res === 'killed') { stats.earn(h.zone === 'head' ? 25 : 15); env.onKill('ped', h.p.x, h.p.z); } }
         break;
       }
       case 'officer': {
@@ -205,8 +205,7 @@ export function createBulletHits(env: BulletEnv) {
       if (dmg > 0) { stats.damage(dmg); env.hurtFlash(0.6); if (!env.driving()) { pp.x += (dx / (d || 1)) * 1.2; pp.z += (dz / (d || 1)) * 1.2; } }
     }
     if (!byPlayer) return; // Panzergranate der Armee: keine Fahndung, keine Belohnung
-    wanted.crime(2 + kills * 1.2);
-    if (shotHeard(x, z)) wanted.atLeast(STAR_THRESHOLDS[0]); // Explosion in der Stadt oder vor Zeugen: mindestens ein Stern
+    wanted.offense(2 + kills * 1.2, { x, z, r: 90, heard: true, min: STAR_THRESHOLDS[0] }); // Explosion: wer sie hört oder sieht, meldet sie (mindestens ein Stern)
   }
 
   /** Polizisten schießen echte Geschosse: Streuung wächst mit der Entfernung (Soldaten: Sturmgewehr, schneller und härter). */

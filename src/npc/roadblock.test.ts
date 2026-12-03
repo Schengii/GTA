@@ -39,7 +39,8 @@ describe('Straßensperren', () => {
     const vehicles: Vehicle[] = [];
     const pm = new PoliceManager(new THREE.Scene(), vehicles);
     const x = ROAD_CENTER + 1, z = 30;
-    for (let i = 0; i < 40; i++) pm.update(0.25, 3, x, z, 20, null, { x: 0, z: 20 });
+    // Sperren entstehen nur, solange ein Verfolger den Spieler sieht: erst bis die Streife heran ist, dann bis zur Sperre
+    for (let i = 0; i < 160 && pm.blocks.length === 0; i++) pm.update(0.25, 3, x, z, 20, null, { x: 0, z: 20 });
     expect(pm.blocks.length).toBe(1);
     expect(pm.blocks[0].cars).toHaveLength(2);
     expect(pm.blocks[0].officers).toHaveLength(2);

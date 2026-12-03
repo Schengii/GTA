@@ -5,6 +5,9 @@ Format nach [Keep a Changelog](https://keepachangelog.com/de/1.1.0/). Versionen 
 ## [Unreleased]
 
 ### Hinzugefügt
+- Fahndung nur mit Zeugen: Straftaten auf der Straße zählen nur, wenn ein Beamter zusieht (sofort), eine Überwachungskamera sie aufnimmt (nach 3 s Auswertung) oder ein Passant sie bemerkt und anruft (6 s, abbrechbar). Die Polizei sucht dann am Tatort, nicht beim Spieler. Ohne Zeugen keine Sterne (`Wanted.offense`, `PedestrianManager.witnessCrime`).
+- Überwachungskameras an rund einem Drittel der Kreuzungen (Mast am Bordstein) und über Ladentüren (Bank, Juwelier, Waffenladen, Kiosk, Wache immer, sonst jeder zweite Laden), sichtbar auf der Minikarte. Bei Fahndung melden sie die Position des Spielers (`world/cameras.ts`, `world/cameraMesh.ts`).
+- Mehr Streifenwagen im Verkehr (tags 3, nachts 5, an Banken und Wachen mehr).
 - Neue Waffen: Revolver (6 Schuss, 62 Schaden, geht aus dem Autofenster; Waffenladen $700) und Scharfschützengewehr (130 Schaden, rund 370 m Reichweite, Zielfernrohr mit Blick aus den Augen und Rahmen; Waffenladen $4000, Kommando $3200). Waffentasten jetzt 1 bis 7, im Laden wählt Taste 0 den zehnten Artikel.
 - Zielen aus dem Auto: Schulterkamera über dem Fahrersitz (Fadenkreuz über dem Dach statt auf dem eigenen Wagen), Waffenanzeige beim Zielen. Mit Langwaffe in der Hand wechselt Rechtsklick/Schuss im Auto automatisch auf MP, Revolver oder Pistole; zu Fuß kommt die alte Waffe zurück (`carWeaponSwap` in `combat/weapons.ts`).
 - Weitere Straßenmöbel (`world/streetFurniture.ts`, eigener Zufallsstrom): Litfaßsäulen, Verteilerkästen, Parkscheinautomaten (zerbrechlich), Fahrradbügel, Blumenkübel; Stellen gegen Gebäude, Ladentüren, Stellplätze, Bäume, Masten und Brücken geprüft. Stadt +8k Dreiecke.
@@ -43,6 +46,9 @@ Format nach [Keep a Changelog](https://keepachangelog.com/de/1.1.0/). Versionen 
 - Tests: Innenraum für alle 25 Ladenarten (keine Einrichtung ragt durch die Wände), Wächter gegen nicht escapte HTML-Einsetzungen (`ui/escaping.test.ts`), Browsertest `e2e/stunts.e2e.ts`. Coverage 70,4 %, Mindestwert 69 %.
 
 ### Behoben
+- 5 Sterne waren unentrinnbar: Hubschrauber flog 30 m/s (jetzt 18/21 m/s), Polizisten zu Fuß und Straßensperren hielten die Fahndung aus jeder Entfernung am Laufen (jetzt 35/45 m), Sperren entstanden in endloser Kette vor dem Spieler, Verstärkung erschien beim Spieler statt am letzten bekannten Ort. Gemessen: gerade Flucht mit 40 m/s frei nach 39 s, Zickzack durch die Stadt mit 32 m/s nach 82 s, mit 4 Sternen und 25 m/s nach 148 s.
+- KI-Verkehr blieb an festen Hindernissen (Masten, Straßenmöbel) hängen: Er sah nur Autos und Fußgänger, und ein Wagen, der gegen etwas drückte, galt nie als festgefahren. Jetzt vorausschauen, links vorbeifahren oder anhalten, sonst zurücksetzen (`traffic/obstacleAvoid.ts`). Gemessen: vorher standen Wagen bis 137 s, jetzt keiner länger als 30 s ohne Grund.
+- Streifen rangieren neben Passanten nur noch im Schritttempo.
 - Wrack-Einsatz: Der Rettungswagen kommt 10 s nach Polizei und Feuerwehr und wartet mit Blaulicht, bis das Flatterband gespannt ist (höchstens 45 s); vorher konnte der Verletzte weg sein, bevor abgesperrt war.
 - Trage: Sanitäter laufen an die Griffe und drehen sich weich, statt an die Griffe zu springen; der Rettungswagen wird während der Behandlung nicht mehr von anderen Wagen weggeschoben (`Vehicle.anchored`, auch Streife an der Absperrung und Abschleppwagen beim Einhängen).
 - Abschleppen: Der Abschleppwagen rangiert an dem Wrack vorbei und setzt rückwärts davor (in engen Straßen wendet er langsam), statt dass das Wrack einmal durch den Wagen rutscht und sich bis zu 180° dreht. Bei der Fahrt läuft das Wrack wie ein Anhänger um die Achse am Boden nach (Knickwinkel begrenzt), Wagen und Wrack schieben sich nicht mehr gegenseitig weg (`Vehicle.towedBy`). Neuer Browsertest `e2e/rettung.e2e.ts` misst Sprünge je Schritt.

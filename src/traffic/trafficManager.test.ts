@@ -162,12 +162,12 @@ describe('TrafficManager: Busse halten an Haltestellen', () => {
 });
 
 describe('Streifen bei Nacht', () => {
-  it('nachts doppelt so viele Streifenwagen, an Banken und Wachen mehr', () => {
-    expect(patrolPlan(0, false)).toEqual({ chance: 0.07, max: 2 });
-    expect(patrolPlan(1, false).max).toBe(4);
-    expect(patrolPlan(1, false).chance).toBeGreaterThan(patrolPlan(0, false).chance * 2);
-    expect(patrolPlan(0, true).max).toBe(4);
-    expect(patrolPlan(1, true).max).toBe(6);
+  it('nachts mehr Streifenwagen, an Banken und Wachen mehr', () => {
+    expect(patrolPlan(0, false)).toEqual({ chance: 0.12, max: 3 });
+    expect(patrolPlan(1, false).max).toBe(5);
+    expect(patrolPlan(1, false).chance).toBeGreaterThan(patrolPlan(0, false).chance * 1.5);
+    expect(patrolPlan(0, true).max).toBe(5);
+    expect(patrolPlan(1, true).max).toBe(7);
     expect(patrolPlan(5, false)).toEqual(patrolPlan(1, false));
   });
 });

@@ -26,7 +26,7 @@ const rand = (a: number, b: number) => a + Math.random() * (b - a);
  */
 export function patrolPlan(night: number, hot: boolean): { chance: number; max: number } {
   const n = Math.min(1, Math.max(0, night));
-  return hot ? { chance: 0.3 + 0.15 * n, max: 4 + Math.round(2 * n) } : { chance: 0.07 + 0.11 * n, max: 2 + Math.round(2 * n) };
+  return hot ? { chance: 0.3 + 0.15 * n, max: 5 + Math.round(2 * n) } : { chance: 0.12 + 0.1 * n, max: 3 + Math.round(2 * n) }; // mehr Streifen: sie sind (mit den Kameras) die Augen der Polizei
 }
 
 export class TrafficManager {
