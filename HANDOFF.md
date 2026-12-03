@@ -19,7 +19,7 @@ Mein GTA: Three.js/TypeScript/Vite-Browserspiel (`npm run dev`, Port 5173). Stan
 ## Offene Punkte
 - Handtest fehlt (M1): Controller, Ton, schwacher Grafikchip, Spielgefühl von Sprüngen, Einsatzfahrten, Zielen, Fluchten und Panzer (Checkliste `docs/SPIELTEST.md`).
 - Notruf: 2,1 % der Anfahrten mit Einzelsprung bei `FINAL_LIMIT` (Rauschgrenze). Verworfen: Ziel `roadSpotNear` statt Spieler (5,2 %), langsamere Kurven für lange Wagen (2,6 %).
-- Ideen: detailliertere Straßenmöbel und Tankstellen, weitere selten genutzte Teile nachladen (Kandidat: Wrack-Einsatz `traffic/rescue.ts`, `stretcher.ts`, `cordon.ts`).
+- Ideen: detailliertere Straßenmöbel, weitere selten genutzte Teile nachladen (Kandidat: Wrack-Einsatz `traffic/rescue.ts`, `stretcher.ts`, `cordon.ts`).
 
 ## Nächster Schritt
 1. Handtest nach `docs/SPIELTEST.md`, Ergebnis dort eintragen; daraus Balance-Punkte ableiten.

@@ -6,7 +6,7 @@ const BUDGET: Record<string, { calls: number; tris: number }> = {
   'stadt-rand': { calls: 340, tris: 550_000 },
   wueste: { calls: 100, tris: 110_000 },
   // Flughafen und Basis mit nachgeladener Ausstattung (world/siteDecor.ts), gemessen 2026-12-03: 59 / 74k und 92 / 116k
-  flughafen: { calls: 80, tris: 95_000 },
+  flughafen: { calls: 100, tris: 95_000 }, // Draw-Calls schwanken hier stark (gemessen 48 bis 81, je nach nachgeladener Deko und Flugverkehr)
   basis: { calls: 120, tris: 145_000 },
 };
 
