@@ -76,6 +76,6 @@ test('Einsatzdienst: Rettungswagen, Feuerwehr und Streife bringen Geld und zähl
   expect(r.police.suspect, JSON.stringify(r.police)).toBe(true);
   expect(r.police.fled).toBeGreaterThan(2); // flieht
   expect(r.police.gain).toBeGreaterThanOrEqual(350);
-  expect(r.jobs).toBe(3);
+  expect(r.jobs).toBeGreaterThanOrEqual(3); // ein Fluchtwagen kann vorher verunglücken, dann zählt ein weiterer Streifeneinsatz
   expect(errors).toEqual([]);
 });
