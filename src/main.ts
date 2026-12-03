@@ -2,7 +2,7 @@ import { manualTime, noRender } from './devFlags';
 import { frameSteps } from './timestep';
 import * as THREE from 'three';
 import { ChunkManager } from './world/chunkManager';
-import { BLOCK, ROAD, PRISON_BLOCK, groundHeight, decksIn, deckNear, CHUNK_SIZE, SCRAP_LOTS, lotCenter } from './world/city';
+import { BLOCK, ROAD, PRISON_BLOCK, groundHeight, deckNear } from './world/city';
 import { DEFAULT_SETTINGS, QUALITY, SETTINGS_KEY, changeSetting, parseSettings, pixelRatioFor, settingRows, type Settings } from './ui/settings';
 import { Vehicle, VEHICLE_SPECS, type VehicleSpec, collideVehicles, roadConditions } from './vehicles/vehicle';
 import { createHuman, randomLook } from './npc/human';
@@ -25,9 +25,10 @@ import { buildRampMesh } from './world/rampMesh';
 import { BridgeArches } from './world/bridgeArch';
 import { COLLECTIBLE_COUNT, collectibleAt, collectibles, foundCount, markFound, pickupReward } from './world/collectibles';
 import { buildPackageMesh, updatePackageMesh } from './world/collectibleMesh';
-import { StuntTracker, STUNT_XP, hasStunt, stuntCount, stuntMessage } from './gameplay/stunts';
-import { DispatchService, DISPATCH_INFO, dispatchableAt, type DispatchKind } from './traffic/dispatch';
-import { PhoneMenu, taxiFare, FETCH_FEE, createJobBoard, type JobContact, type PhoneEnv, type NavTarget } from './gameplay/phone';
+import { StuntTracker, STUNT_XP, stuntCount, stuntMessage } from './gameplay/stunts';
+import { DispatchService, DISPATCH_INFO } from './traffic/dispatch';
+import { PhoneMenu, createJobBoard, type JobContact } from './gameplay/phone';
+import { createPhoneEnv } from './gameplay/phoneWiring';
 import { createPhoneView } from './ui/phone';
 import { createPlaceLabel } from './ui/placeLabel';
 import { createWeaponMenu } from './ui/weaponMenu';
@@ -66,7 +67,7 @@ import { Pickups, emptyProgress, rollDrop, type Drop } from './gameplay/progress
 import { Sfx, sirenPan, type SirenEmitter, type SirenKind } from './audio/sfx';
 const camDir = new THREE.Vector3();
 import { TrainSystem, type TrainCar } from './trains/train';
-import { TramSystem, TRAM_TOTAL, TRAM_STOP_SPOTS, type TramCar } from './trains/tram';
+import { TramSystem, TRAM_TOTAL, type TramCar } from './trains/tram';
 import { TrainPassengers } from './trains/passengers';
 import { RAIL_H, RAIL_Z, STATIONS, stationX } from './world/rail';
 import { Particles } from './render/particles';
@@ -78,7 +79,6 @@ import { XP, addXp, levelInfo, levelOf, levelReward, maxHealthFor, ownedCapFor, 
 import { decodeVehicle, encodeVehicle, isTuned } from './gameplay/tuning';
 import { createRobberyAftermath } from './gameplay/robberyAftermath';
 import { PRIVATE_KINDS, SERVICE_KINDS, SHOPS, buy, type DealerVehicle, type ShopKind, carSellValue, robberyLoot, muggingLoot } from './gameplay/shops';
-import { freeParkingSpot } from './world/parking';
 import { homeDecor } from './world/interior';
 import { INTERIOR_Y, ROOM, CLERK_Z, DOOR_Z, buildInterior, clampToRoom, pushOutOfBoxes, type Interior } from './world/interior';
 import { hideSpot, type HideSpot } from './gameplay/hiding';
@@ -89,7 +89,8 @@ import { runStoryCommands, type StoryExecEnv } from './gameplay/storyExec';
 import { SIDE_CHAPTERS, StoryRunner, cellPos, type Cmd, type Line } from './gameplay/story';
 import { streetAt } from './world/names';
 import { BigMap, Minimap, TRAM_COLOR, type MapDot } from './ui/minimap';
-import { SHOP_SYMBOLS, STATION_SYMBOLS, PARKHAUS_SYMBOL, SCRAP_SYMBOL, RAIL_SYMBOL, ATM_SYMBOL, STUNT_SYMBOL } from './ui/mapSymbols';
+import { minimapDots, bigMapDots, BUS_COLOR, type MapSource } from './ui/mapDots';
+import { STATION_SYMBOLS, SCRAP_SYMBOL, STUNT_SYMBOL } from './ui/mapSymbols';
 import { BANKVAN_SPEC, JEWELVAN_SPEC, isCashVan } from './traffic/trafficManager';
 import { Menus, markTutorialSeen, nextState, penaltyPreview, tutorialSeen, type GameEvent, type GameState } from './ui/menus';
 import { MissionManager } from './gameplay/missions';
@@ -575,25 +576,15 @@ let saveEnabled = false;
 let testMode = false; // Tests: Tod respawnt sofort ohne Todesbildschirm
 let mapReturn: GameState = 'playing';
 let deathInfo: { text: string; penalty: number } | null = null;
-const BUS_COLOR = '#7fd0ff';
-/** Straßenbahn auf den Karten: Haltestellen (gelb, weißer Rand) und die Bahnen selbst (weiß, Mittelteil). */
-function tramDots(px: number, pz: number, range: number): MapDot[] {
-  const out: MapDot[] = [];
-  for (const st of TRAM_STOP_SPOTS) if (Math.abs(st.x - px) < range && Math.abs(st.z - pz) < range) out.push({ x: st.x, z: st.z, color: TRAM_COLOR, r: 3, ring: '#ffffff', kind: 'tram' });
-  for (const c of trams.cars) if (c === c.tram.cars[1] && Math.abs(c.x - px) < range && Math.abs(c.z - pz) < range) out.push({ x: c.x, z: c.z, color: '#ffffff', r: 3.5, ring: TRAM_COLOR, kind: 'tram' });
-  return out;
-}
-/** Parkhäuser um den Spieler (Chunk-Daten). */
 /** Wo der Spieler gerade verborgen ist (für die Meldung beim Betreten eines Verstecks). */
 let hideSpotNow: HideSpot | null = null;
-function decksNearPlayer(px: number, pz: number, r: number) {
-  const out: { cx: number; cz: number }[] = [];
-  const kx0 = Math.floor((px - r) / CHUNK_SIZE), kx1 = Math.floor((px + r) / CHUNK_SIZE), kz0 = Math.floor((pz - r) / CHUNK_SIZE), kz1 = Math.floor((pz + r) / CHUNK_SIZE);
-  for (let kx = kx0; kx <= kx1; kx++) for (let kz = kz0; kz <= kz1; kz++) for (const d of decksIn(kx, kz)) if (Math.hypot(d.cx - px, d.cz - pz) < r) out.push(d);
-  return out;
-}
-const STATION_COLORS = { police: '#2a6bff', hospital: '#ff3b3b', prison: '#9aa0a6', school: '#f2c200', military: '#6b8e3a', airport: '#7fd0ff', fire: '#ff6a1a', ems: '#e8453c' };
-const SHOP_COLORS: Record<ShopKind, string> = { hotel: '#b57edc', jewelry: '#e8c64a', house: '#d9b99a', office: '#6f8fb0', school: '#b5523a', kinder: '#f2c14e', kiosk: '#e07b1a', bank: '#2e9e5b', food: '#ff9d2e', gun: '#ff5a4a', garage: '#3fd0ff', dealer: '#ff6bd5', home: '#3ddc84', hospital: '#ff3b3b', market: '#3fa34d', police: '#2a6bff', prison: '#9aa0a6', military: '#6b8e3a', airport: '#7fd0ff', realtor: '#e8c64a', tower: '#7fd0ff', hangar: '#7fd0ff', barracks: '#6b8e3a', armory: '#6b8e3a', infirmary: '#6b8e3a' };
+/** Quellen der Kartenpunkte (ui/mapDots.ts). */
+const mapSource = (period: number): MapSource => ({
+  city, police, vehicles, owned, driving, trainX: trains.x, stuntMask: progress.stuntMask, wantedStars: wanted.stars,
+  fleet: fleet.map((f) => f.plane ?? f.boat!), trams: trams.cars.map((c) => ({ x: c.x, z: c.z, mid: c === c.tram.cars[1] })),
+  onMission: questBusy || missions.phase === 'active' || taxiJob.phase === 'pickup' || taxiJob.phase === 'ride',
+  flash: Math.floor(performance.now() / period) % 2 === 0,
+});
 // Maus: Ein Klick ins Spiel fängt den Zeiger (Zeigersperre), danach dreht jede Bewegung die Kamera;
 // Linksklick schießt (wie G), Rechtsklick zielt. Ohne Sperre (abgelehnt oder Esc) dreht Ziehen die Kamera.
 let mouseFire = false, mouseAim = false, mouseFirePressed = false, lockLostAt = -1e9;
@@ -1644,91 +1635,24 @@ const shopCtx = () => createShopCtx({
 /** Handy (Taste P): Notruf, Taxi, Wagen holen, Bank, Navi (gameplay/phone.ts, ui/phone.ts). */
 const phonePos = () => ({ x: driving ? driving.x : player.position.x, z: driving ? driving.z : player.position.z });
 const phoneBlock = (): string | null => jailer.state ? 'Dein Handy wurde einkassiert.' : cine ? 'Gerade nicht möglich.' : null;
-const nearest = (list: { x: number; z: number }[]) => { const p = phonePos(); return list.slice().sort((a, b) => Math.hypot(a.x - p.x, a.z - p.z) - Math.hypot(b.x - p.x, b.z - p.z))[0]; };
 const jobBoard = createJobBoard();
 /** Auftrag, den ein Kontakt per SMS vergeben hat (Bonus, Hitze bei heißer Ware). */
 let smsJob: JobContact | null = null;
-const phoneEnv: PhoneEnv = {
-  money: () => stats.money, bank: () => stats.bank, stars: () => wanted.stars,
-  emergency: (kind: DispatchKind) => {
-    const bl = phoneBlock(); if (bl) return bl;
-    const p = phonePos(), info = DISPATCH_INFO[kind];
-    if (interior) return 'Drinnen kommt kein Einsatzwagen. Geh nach draußen.';
-    if (!dispatchableAt(p.x, p.z)) return 'Hier draußen findet dich kein Einsatzwagen. Geh in die Stadt.';
-    if (kind === 'police' && wanted.stars > 0) { wanted.crime(2); wanted.atLeast(8); return 'Das war keine gute Idee: Der Anruf wurde zurückverfolgt!'; }
-    if (dispatch.busy(kind)) return `${info.name} ist schon unterwegs.`;
-    if (kind === 'ambulance' && stats.health >= stats.maxHealth) return 'Dir fehlt nichts.';
-    if (kind === 'ambulance' && stats.money < info.fee) return `Zu teuer: $${info.fee} nötig.`;
-    if (kind === 'fire' && !vehicles.some((v) => v.wrecked && v.burn > 0 && Math.hypot(v.x - p.x, v.z - p.z) < 90)) return 'Hier brennt nichts.';
-    if (!dispatch.call(kind, p.x, p.z)) return 'Kein Fahrzeug verfügbar. Versuch es auf einer Straße in der Stadt.';
-    return kind === 'ambulance' ? `Rettungswagen unterwegs. Bleib auf der Straße (${'$'}${info.fee} bei Behandlung).` : `${info.name} ist unterwegs.`;
-  },
-  taxiToWaypoint: () => {
-    const bl = phoneBlock(); if (bl) return bl;
-    if (interior) return 'Geh erst nach draußen.';
-    if (driving || riding) return 'Steig erst aus.';
-    if (wanted.stars > 0) return 'Der Fahrer nimmt dich nicht mit: Du wirst gesucht.';
-    if (!waypoint) return 'Setze erst eine Markierung (Karte M oder Navi).';
-    const p = phonePos(), dist = Math.hypot(waypoint.x - p.x, waypoint.z - p.z), fare = taxiFare(dist);
-    if (dist < 80) return 'Das Ziel ist zu nah, geh zu Fuß.';
-    if (stats.money < fare) return `Zu teuer: $${fare} nötig.`;
-    const w = waypoint;
+const phoneEnv = createPhoneEnv({
+  stats, wanted, dispatch, vehicles, owned, city, missions, progress, jobBoard, playerStart: PLAYER_START,
+  home: () => home, pos: phonePos, blocked: phoneBlock, indoors: () => !!interior, driving: () => driving, riding: () => !!riding,
+  lastDriven: () => lastDriven, questBusy: () => questBusy, waypoint: () => waypoint, setWaypoint: (w) => { waypoint = w; },
+  setSmsJob: (c) => { smsJob = c; },
+  taxiRide: (x, z, fare) => {
     phone.hide(); phoneView.render();
     startCine({ kind: 'fade', done: () => {
       stats.earn(-fare);
-      player.position.set(w.x, groundHeight(w.x, w.z) + 0.1, w.z); city.update(w.x, w.z, 20); vy = 0;
+      player.position.set(x, groundHeight(x, z) + 0.1, z); city.update(x, z, 20); vy = 0;
       waypoint = null;
       banner(`TAXI ANGEKOMMEN  -$${fare}`);
     } });
-    return `Taxi unterwegs: $${fare}`;
   },
-  fetchCar: () => {
-    const bl = phoneBlock(); if (bl) return bl;
-    const o = lastDriven ? owned.find((e) => e.v === lastDriven) : undefined;
-    if (!o) return 'Du brauchst einen eigenen Wagen (zuletzt gefahren).';
-    if (driving) return 'Du sitzt schon im Auto.';
-    if (o.v.wrecked) return 'Totalschaden. Der Wagen kommt nicht mehr.';
-    if (!vehicles.includes(o.v)) return 'Der Wagen steht in der Garage.';
-    if (stats.money < FETCH_FEE) return `Zu teuer: $${FETCH_FEE} nötig.`;
-    const p = phonePos();
-    const spot = freeParkingSpot(p.x, p.z, (x, z) => !vehicles.some((w) => w !== o.v && Math.hypot(w.x - x, w.z - z) < 5.5));
-    if (!spot) return 'Kein Parkplatz in der Nähe.';
-    stats.earn(-FETCH_FEE);
-    o.v.x = spot.x; o.v.z = spot.z; o.v.heading = spot.heading; o.v.vx = 0; o.v.vz = 0;
-    o.v.group.position.y = groundHeight(spot.x, spot.z); o.v.sync();
-    return `Dein ${o.v.spec.name} steht am Bordstein. -$${FETCH_FEE}`;
-  },
-  deposit: (amount) => {
-    const n = amount === 'all' ? Math.floor(stats.money) : amount;
-    if (n <= 0 || stats.money < n) return 'Nicht genug Bargeld.';
-    stats.money -= n; stats.bank += n; return `$${n} eingezahlt. Konto: $${stats.bank}`;
-  },
-  withdraw: (amount) => {
-    const n = amount === 'all' ? Math.floor(stats.bank) : amount;
-    if (n <= 0 || stats.bank < n) return 'Nicht genug auf dem Konto.';
-    stats.bank -= n; stats.money += n; return `$${n} abgehoben. Bargeld: $${Math.floor(stats.money)}`;
-  },
-  navTargets: () => {
-    const p = phonePos(), out: NavTarget[] = [];
-    const add = (label: string, t: { x: number; z: number } | undefined | null) => { if (t) out.push({ label, x: t.x, z: t.z, dist: Math.hypot(t.x - p.x, t.z - p.z) }); };
-    for (const t of travelSpots(home.properties, PLAYER_START.x, PLAYER_START.z)) if (home.properties.some((id) => PROPERTIES[id].name === t.name)) add(t.name, t);
-    add('Tankstelle', city.pumpNear(p.x, p.z, 1500));
-    for (const [kind, label] of [['hospital', 'Krankenhaus'], ['police', 'Polizeiwache'], ['fire', 'Feuerwache']] as const) add(label, nearest(city.stationsNear(p.x, p.z, 1500).filter((st) => (st.kind ?? 'police') === kind)));
-    return out.sort((a, b) => a.dist - b.dist);
-  },
-  setWaypoint: (x, z, label) => { waypoint = { x, z }; return `Navi: ${label}. Markierung gesetzt.`; },
-  clearWaypoint: () => { waypoint = null; return 'Markierung gelöscht.'; },
-  requestJob: (name) => {
-    const bl = phoneBlock(); if (bl) return bl;
-    const r = jobBoard.request(name, progress.playSeconds, questBusy || missions.phase === 'active');
-    if (!r.ok || !r.contact) return r.msg;
-    const p = phonePos();
-    missions.forceOffer(p.x, p.z);
-    smsJob = r.contact;
-    waypoint = { x: missions.offer.x, z: missions.offer.z };
-    return r.msg;
-  },
-};
+});
 const phone = new PhoneMenu(phoneEnv);
 const phoneView = createPhoneView(phone, () => formatClock(timeOfDay), () => {});
 const closePhone = () => { phone.hide(); phoneView.render(); };
@@ -2428,29 +2352,8 @@ function updateHud(dt: number, px: number, pz: number) {
   storyEl.style.display = missionEl.style.display = interior ? 'none' : '';
   minimap.visible = !interior;
   if (!interior) {
-    const onMission = questBusy || missions.phase === 'active' || taxiJob.phase === 'pickup' || taxiJob.phase === 'ride';
-    const dots: MapDot[] = onMission ? [] : city.shopsNear(px, pz, 200).map((sh) => ({ x: sh.x, z: sh.z, color: SHOP_COLORS[sh.kind], r: sh.kind === 'home' ? 7 : 4, icon: sh.kind === 'home' ? 'home' as const : undefined, glyph: SHOP_SYMBOLS[sh.kind]?.glyph }));
-    if (!onMission) for (const l of SCRAP_LOTS) { const c = lotCenter(l); if (Math.hypot(c.x - px, c.z - pz) < 260) dots.push({ x: c.x, z: c.z, color: SCRAP_SYMBOL.color, glyph: SCRAP_SYMBOL.glyph }); }
-    if (!onMission) for (const d of decksNearPlayer(px, pz, 220)) dots.push({ x: d.cx, z: d.cz, color: PARKHAUS_SYMBOL.color, glyph: PARKHAUS_SYMBOL.glyph });
-    if (!onMission) for (const a of city.atmsNear(px, pz, 120)) dots.push({ x: a.x, z: a.z, color: ATM_SYMBOL.color, glyph: ATM_SYMBOL.glyph });
-    if (!onMission) for (const r of ramps()) if (!hasStunt(progress.stuntMask, r.id) && Math.hypot(r.x - px, r.z - pz) < 260) dots.push({ x: r.x, z: r.z, color: STUNT_SYMBOL.color, glyph: STUNT_SYMBOL.glyph }); // offene Stunt-Rampen
-    for (const b of city.busStopsNear(px, pz, 200)) dots.push({ x: b.x, z: b.z, color: BUS_COLOR, r: 2.6 });
-    for (const d of tramDots(px, pz, 220)) dots.push(d);
-    for (const p of city.stationsNear(px, pz, 200)) dots.push({ x: p.x, z: p.z, color: STATION_COLORS[p.kind ?? 'police'], r: p.big ? 7 : 5, ring: '#ffffff', glyph: STATION_SYMBOLS[p.kind ?? 'police'].glyph });
-    for (const s of STATIONS) dots.push({ x: stationX(s), z: RAIL_Z, color: RAIL_SYMBOL.color, r: 5, glyph: RAIL_SYMBOL.glyph });
-    dots.push({ x: trains.x, z: RAIL_Z, color: '#ffffff', r: 3.2 });
+    const dots = minimapDots(mapSource(250), px, pz);
     if (waypoint && Math.hypot(waypoint.x - px, waypoint.z - pz) < 18) { waypoint = null; banner('ZIEL ERREICHT'); }
-    const flash = Math.floor(performance.now() / 250) % 2 === 0;
-    for (const v of vehicles) {
-      if (v === driving) continue;
-      const cop = police.isCop(v);
-      const mine = owned.some((o) => o.v === v);
-      dots.push({ x: v.x, z: v.z, color: mine ? '#4cff8a' : cop ? (flash ? '#ff3030' : '#3a7bff') : '#c9c9c9', r: mine ? 4 : cop ? 5.2 : 2.4, ring: cop ? (wanted.stars > 0 ? (flash ? '#ffffff' : '#ffd24a') : '#7fa8ff') : undefined });
-    }
-    for (const o of police.officers) if (o.state === 'run') dots.push({ x: o.x, z: o.z, color: flash ? '#ff3030' : '#3a7bff', r: 3.6, ring: '#ffffff' });
-    for (const b of police.blocks) for (const c of b.cars) dots.push({ x: c.vehicle.x, z: c.vehicle.z, color: flash ? '#3a7bff' : '#ff3030', r: 4.4, ring: '#ffd24a' });
-    if (police.heli) dots.push({ x: police.heli.x, z: police.heli.z, color: '#ffffff', r: 5.5, ring: flash ? '#ff3030' : '#3a7bff' });
-    if (police.armyHeli) dots.push({ x: police.armyHeli.x, z: police.armyHeli.z, color: '#6b8e3a', r: 5.5, ring: '#ffffff' });
     minimap.draw({ px, pz, yaw, dots, targets: withWaypoint(), zone: police.searching && police.lastSeen ? { x: police.lastSeen.x, z: police.lastSeen.z, r: 90 } : null });
   }
   moneyEl.textContent = `$${stats.money}`;
@@ -2820,30 +2723,7 @@ function frozenFrame(dt: number) {
     sky.position.copy(camera.position);
   } else if (state === 'map') {
     const px = player.position.x, pz = player.position.z;
-    const onMissionMap = questBusy || missions.phase === 'active' || taxiJob.phase === 'pickup' || taxiJob.phase === 'ride';
-    const dots: MapDot[] = (onMissionMap ? [] : city.shopsNear(px, pz, bigMap.range * 1.3)).map((sh) => ({ x: sh.x, z: sh.z, color: SHOP_COLORS[sh.kind], r: 4, kind: sh.kind, icon: sh.kind === 'home' ? 'home' as const : undefined, glyph: SHOP_SYMBOLS[sh.kind]?.glyph }));
-    if (!onMissionMap) for (const a of city.atmsNear(px, pz, bigMap.range * 1.3)) dots.push({ x: a.x, z: a.z, color: ATM_SYMBOL.color, r: 4, kind: 'bank', glyph: ATM_SYMBOL.glyph });
-    if (!onMissionMap) for (const l of SCRAP_LOTS) { const c = lotCenter(l); dots.push({ x: c.x, z: c.z, color: SCRAP_SYMBOL.color, r: 5, kind: 'scrap', glyph: SCRAP_SYMBOL.glyph }); }
-    if (!onMissionMap) for (const d of decksNearPlayer(px, pz, bigMap.range * 1.3)) dots.push({ x: d.cx, z: d.cz, color: PARKHAUS_SYMBOL.color, r: 5, kind: 'parking', glyph: PARKHAUS_SYMBOL.glyph });
-    for (const b of city.busStopsNear(px, pz, bigMap.range * 1.3)) dots.push({ x: b.x, z: b.z, color: BUS_COLOR, r: 2.6, kind: 'bus' });
-    for (const d of tramDots(px, pz, bigMap.range * 1.3)) dots.push(d);
-    for (const p of city.stationsNear(px, pz, bigMap.range * 1.3)) dots.push({ x: p.x, z: p.z, color: STATION_COLORS[p.kind ?? 'police'], r: p.big ? 8 : 5, ring: '#ffffff', kind: p.kind === 'police' || !p.kind ? 'police' : 'civic', glyph: STATION_SYMBOLS[p.kind ?? 'police'].glyph });
-    for (const s of STATIONS) dots.push({ x: stationX(s), z: RAIL_Z, color: RAIL_SYMBOL.color, r: 5, kind: 'rail', glyph: RAIL_SYMBOL.glyph });
-    dots.push({ x: trains.x, z: RAIL_Z, color: '#ffffff', r: 3.5, kind: 'rail' });
-    if (!onMissionMap) for (const r of ramps()) dots.push({ x: r.x, z: r.z, color: hasStunt(progress.stuntMask, r.id) ? '#8a8f96' : STUNT_SYMBOL.color, r: 5, kind: 'stunt', glyph: STUNT_SYMBOL.glyph });
-    if (!onMissionMap) {
-      for (const d of dots) { const sh = city.shopsNear(d.x, d.z, 1).find((q) => q.buys); if (sh) d.ring = '#ffffff'; } // Werkstatt mit Autoankauf
-      const lots = new Set<string>();
-      for (const k of city.parkingNear(px, pz, bigMap.range * 1.3)) { const lot = k.id.split(',').slice(0, 4).join(','); if (lots.has(lot)) continue; lots.add(lot); dots.push({ x: k.x, z: k.z, color: '#6fa8ff', r: 3, kind: 'parking' }); }
-    }
-    for (const o of owned) if (!o.v.wrecked) dots.push({ x: o.v.x, z: o.v.z, color: '#4cff8a', r: 4, kind: 'owned' });
-    for (const f of fleet) { const p = f.plane ?? f.boat!; dots.push({ x: p.x, z: p.z, color: '#4cff8a', r: 4, kind: 'owned' }); }
-    const bflash = Math.floor(performance.now() / 300) % 2 === 0;
-    for (const c of police.cops) dots.push({ x: c.vehicle.x, z: c.vehicle.z, color: bflash ? '#ff3030' : '#3a7bff', r: 6, ring: '#ffffff' });
-    for (const b of police.blocks) for (const c of b.cars) dots.push({ x: c.vehicle.x, z: c.vehicle.z, color: bflash ? '#3a7bff' : '#ff3030', r: 5, ring: '#ffd24a' });
-    if (police.heli) dots.push({ x: police.heli.x, z: police.heli.z, color: '#ffffff', r: 7, ring: bflash ? '#ff3030' : '#3a7bff' });
-    if (police.armyHeli) dots.push({ x: police.armyHeli.x, z: police.armyHeli.z, color: '#6b8e3a', r: 7, ring: '#ffffff' });
-    for (const o of police.officers) if (o.state === 'run') dots.push({ x: o.x, z: o.z, color: '#3a7bff', r: 4, ring: '#ffffff' });
+    const dots = bigMapDots(mapSource(300), px, pz, bigMap.range);
     bigMap.draw({ px, pz, heading: driving ? driving.heading : player.rotation.y, dots, targets: withWaypoint(), route: waypoint });
   }
 }
