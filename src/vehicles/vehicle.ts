@@ -1,6 +1,7 @@
 import * as THREE from 'three';
 import { ownGeometry } from '../render/autoDispose';
 import { type Tune, emptyTune, tunedStats } from '../gameplay/tuning';
+import { Drivetrain, type EngineKind, driveProfile } from './drivetrain';
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 import { CHUNK_SIZE, deckNear, groundHeight } from '../world/city';
 import { overpassHeight } from '../world/overpass';
@@ -31,6 +32,8 @@ export interface VehicleSpec {
   cabinH: number;
   cabinZ: number;
   glass: boolean;
+  /** Motorart für Getriebe und Drehmomentkurve; ohne Angabe aus Bauart und Tempo abgeleitet (`engineOf`). */
+  engine?: EngineKind;
   /** Sonderkarosserie: Motorrad mit Fahrer oder Linienbus. */
   kind?: 'bike' | 'bus' | 'tank' | 'boat';
   /** Panzer mit Blaulicht (Polizei und Armee). */
@@ -50,7 +53,7 @@ export interface VehicleSpec {
 export const VEHICLE_SPECS = {
   sedan: { name: 'Limousine', maxSpeed: 38, accel: 12, brake: 24, steerMax: 0.55, grip: 6, length: 4.4, width: 1.85, color: 0x2f6fb5, bodyH: 0.55, cabinLen: 0.5, cabinH: 0.5, cabinZ: -0.05, glass: true },
   sport: { name: 'Sportwagen', maxSpeed: 55, accel: 20, brake: 30, steerMax: 0.5, grip: 7.5, length: 4.2, width: 1.9, color: 0xc9302c, bodyH: 0.45, cabinLen: 0.38, cabinH: 0.4, cabinZ: -0.08, glass: true },
-  van: { name: 'Lieferwagen', maxSpeed: 28, accel: 7, brake: 18, steerMax: 0.5, grip: 5, length: 5.2, width: 2.1, color: 0xe3d9b8, bodyH: 0.6, cabinLen: 0.72, cabinH: 1.0, cabinZ: -0.12, glass: false },
+  van: { name: 'Lieferwagen', engine: 'diesel', maxSpeed: 28, accel: 7, brake: 18, steerMax: 0.5, grip: 5, length: 5.2, width: 2.1, color: 0xe3d9b8, bodyH: 0.6, cabinLen: 0.72, cabinH: 1.0, cabinZ: -0.12, glass: false },
   taxi: { name: 'Taxi', maxSpeed: 40, accel: 13, brake: 24, steerMax: 0.55, grip: 6, length: 4.4, width: 1.85, color: 0xf2c200, bodyH: 0.55, cabinLen: 0.5, cabinH: 0.5, cabinZ: -0.05, glass: true, roofSign: true, fixedColor: true },
   hatch: { name: 'Kleinwagen', maxSpeed: 33, accel: 10, brake: 22, steerMax: 0.6, grip: 6, length: 3.6, width: 1.7, color: 0x3c8d4f, bodyH: 0.55, cabinLen: 0.62, cabinH: 0.52, cabinZ: -0.1, glass: true },
   wagon: { name: 'Kombi', maxSpeed: 36, accel: 11, brake: 23, steerMax: 0.55, grip: 6, length: 4.8, width: 1.85, color: 0x8a6a3c, bodyH: 0.55, cabinLen: 0.72, cabinH: 0.5, cabinZ: -0.12, glass: true, style: 'wagon' },
@@ -74,7 +77,8 @@ export const VEHICLE_SPECS = {
 /** Fahrbahnzustand: grip 1 = trocken, kleiner = nass (Regen). Wird von main.ts gesetzt. */
 export const roadConditions = { grip: 1 };
 
-export interface DriveInput { throttle: number; steer: number; handbrake: boolean }
+/** `gears`: Spielersteuerung mit Getriebe und Drehmomentkurve (`drivetrain.ts`); der KI-Verkehr fährt ohne. */
+export interface DriveInput { throttle: number; steer: number; handbrake: boolean; gears?: boolean }
 
 const WHEEL_R = 0.35;
 const bodyGeo = new THREE.BoxGeometry(1, 1, 1);
@@ -154,6 +158,8 @@ export class Vehicle {
   private bodyMat: THREE.MeshPhongMaterial;
   /** Tuning (nur für eigene Fahrzeuge mit eigener Spezifikation, siehe setTune). */
   tune: Tune = emptyTune();
+  /** Getriebe, sobald der Spieler fährt (`DriveInput.gears`). */
+  gearbox: Drivetrain | null = null;
   private baseStats: { maxSpeed: number; accel: number; grip: number; brake: number; tough: number };
   /** Polizei-Lichtbalken: Materialien des roten und blauen Lichts (zum Blinken), sonst null. */
   beacon: { red: THREE.MeshBasicMaterial; blue: THREE.MeshBasicMaterial; x: number; y: number; z: number } | null = null;
@@ -972,9 +978,14 @@ export class Vehicle {
       const on = (t < -0.05 && fs > 0.3) || (t > 0.05 && fs < -0.3) || input.handbrake; // auch im Stand mit Handbremse (Ampel)
       if (this.brakeLights[0].visible !== on) for (const b of this.brakeLights) b.visible = on;
     }
+    let pull = 1 - Math.max(0, fs) / spec.maxSpeed;
+    if (input.gears) { // Getriebe läuft immer mit (Drehzahl für den Motorton), zieht aber nur bei Gas vorwärts
+      this.gearbox ??= new Drivetrain(driveProfile(spec));
+      pull = this.gearbox.step(dt, fs / spec.maxSpeed, t > 0 && fs >= -0.5 ? t : 0);
+    }
     if (t > 0) {
       if (fs < -0.5) fs += brakePower * dt;
-      else fs += spec.accel * t * dt * (1 - Math.max(0, fs) / spec.maxSpeed);
+      else fs += spec.accel * t * dt * pull;
     } else if (t < 0) {
       if (fs > 0.5) fs -= brakePower * dt;
       else fs += spec.accel * t * dt * (1 - Math.max(0, -fs) / (spec.maxSpeed * 0.35));

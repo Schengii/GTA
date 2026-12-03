@@ -6,6 +6,9 @@ Format nach [Keep a Changelog](https://keepachangelog.com/de/1.1.0/). Versionen 
 
 ### Hinzugefügt
 - Freies Zielen aus dem Auto: Rechtsklick halten (Controller: rechter Stick) zeigt das Fadenkreuz, Pistole/MP schießen in Blickrichtung aus dem passenden Fenster (vorn, links, rechts; nach hinten bis etwa 145°, darüber blasses Fadenkreuz). Arm folgt dem Blick, Kamera rückt etwas heran, Zielhilfe am Fadenkreuz. Eigene Karosserie wird nie getroffen. Rein: `combat/driveBy.ts`.
+- Fahrgefühl: Spielerfahrzeuge haben ein Automatikgetriebe mit Schaltpause und eine Drehmomentkurve je Motorart (`vehicles/drivetrain.ts`: Benziner, Sportmotor, Diesel, Motorrad, stufenlos). Motorton folgt der Drehzahl (fällt beim Hochschalten), Tacho zeigt den Gang. KI-Verkehr fährt unverändert mit der alten Kurve.
+- Einschlagmarkierung der Panzerkanone: Ring am Boden vor Wand oder Ziel (rot = bereit, grau = lädt nach).
+- Browsertest `e2e/panzer.e2e.ts` (Panzer kaufen, einsteigen, Auto zerstören); Leistungsbudgets für Flughafen (80 / 95k) und Basis (120 / 145k) in `e2e/perf.e2e.ts`.
 - Kampfpanzer für den Spieler: kaufen im Kommando der Militärbasis ($75.000, Stellplatz `BASE_TANK_SPOT`), Basispanzer klauen (4 Sterne). Turm folgt der Kamera (`combat/tankGun.ts`), G/Linksklick feuert die Kanone (Nachladen 2,4 s, Einschlag an Wand, Fahrzeug oder Gelände, Explosion), im Panzer nur 15 % Explosionsschaden, Panzer schieben Autos weg (Masse in `collideVehicles`).
 - Neues Panzermodell (`vehicles/tankModel.ts`): Laufwerk, Schürzen, Keilturm, Rohr mit Rauchabsauger, Kuppel, Nebelwerfer, Tarnflecken; Blaulicht nur bei Armee/Polizei (`spec.beacon`).
 - Neue Flugzeug- und Hubschraubermodelle (`vehicles/aircraftModels.ts`): Lathe-Rumpf, gepfeilte Flügel mit Winglets, Triebwerke, Fenster, Fahrwerk, drehender Propeller; Hubschrauber mit Glaskanzel, vier Blättern, Kufen. Gilt für flugfähige Maschinen, Flugverkehr und Polizei-/Armeehubschrauber.
