@@ -25,7 +25,10 @@ test('Transporter-Überfall: Besatzung, Heck aufbrechen, Beute, Säcke', async (
     step(110, () => { g.player.position.x = rear.x; g.player.position.z = rear.z; });
     // Kamera darf nicht in der Karosserie liegen (Figur steht am Heck)
     const cp = g.camera.position, ddx = cp.x - van.x, ddz = cp.z - van.z, sn = Math.sin(van.heading), cs = Math.cos(van.heading);
-    const camInside = Math.abs(ddx * cs - ddz * sn) < van.spec.width / 2 && Math.abs(ddx * sn + ddz * cs) < van.spec.length / 2 && cp.y < 3;
+    // Dachhöhe aus den Meshes (Kamera über dem Dach liegt nicht in der Karosserie)
+    van.group.updateMatrixWorld(true);
+    let roof = -1e9; van.group.traverse((o: any) => { if (o.isMesh) { o.geometry.computeBoundingBox(); roof = Math.max(roof, o.geometry.boundingBox.clone().applyMatrix4(o.matrixWorld).max.y); } });
+    const camInside = Math.abs(ddx * cs - ddz * sn) < van.spec.width / 2 && Math.abs(ddx * sn + ddz * cs) < van.spec.length / 2 && cp.y < roof + 0.2;
     const paid = g.stats.money - m0, bags = g.heist().bags;
     step(30); // Säcke müssen erst liegen (Aufheben ab 1,2 s)
     const bagObjs = g.scene.children.filter((c: any) => c.isMesh && c.geometry.parameters?.width === 0.5);
