@@ -607,6 +607,8 @@ const lockPointer = () => { try { void Promise.resolve(renderer.domElement.reque
 const gunDown = () => keys.has('KeyG') || mouseFire || mouseAim;
 /** Abzug: G oder Linksklick gehalten. */
 const triggerDown = () => keys.has('KeyG') || mouseFire;
+/** Freies Zielen aus dem Auto (Pistole/MP, kein Panzer): rechte Maustaste halten oder Kamera mit dem rechten Stick drehen. */
+const carAiming = () => !!driving && driving.spec.kind !== 'tank' && !interior && (loadout.current === 'pistol' || loadout.current === 'smg') && (mouseAim || padLookT > 0);
 const releaseMouse = () => { dragging = false; mouseFire = false; mouseAim = false; mouseFirePressed = false; };
 addEventListener('mousedown', (e) => {
   if (state !== 'playing' || (e.target as Element | null)?.closest?.('button, input, select, a, [data-act], #phone')) return;
@@ -1139,8 +1141,8 @@ const cameraRig = createCameraRig(camera, city, vehicles);
 function updateCameraBase(dt: number) {
   const dramatic = cine && (cine.kind === 'bust' || cine.kind === 'fall' || cine.kind === 'wake') ? Math.min(1, cine.t / cine.dur) : 0;
   const r = cameraRig.update(dt, {
-    yaw, pitch, free: dragging || padLookT > 0, zoom: cine?.kind === 'wake' ? 1 - dramatic : dramatic, interior, flying,
-    follow: driving ?? riding, driving, player, aim: aiming(), crouchK,
+    yaw, pitch, free: dragging || padLookT > 0 || carAiming(), zoom: cine?.kind === 'wake' ? 1 - dramatic : dramatic, interior, flying,
+    follow: driving ?? riding, driving, player, aim: aiming() || carAiming(), crouchK,
   });
   yaw = r.yaw; pitch = r.pitch;
 }
@@ -1596,7 +1598,7 @@ const explodeGrenade = shots.explosion;
 /** Schießen des Spielers: Waffe, Arm im Auto, Granate, Panzerkanone, Fadenkreuz (combat/playerFire.ts). */
 const playerFire = createPlayerFire({
   camera, bullets, grenades, particles, sfx, pedestrians, loadout, city, vehicles,
-  player: () => player, driving: () => driving, indoors: () => !!interior, gunDown, triggerDown, yaw: () => yaw,
+  player: () => player, driving: () => driving, indoors: () => !!interior, gunDown, triggerDown, carAim: carAiming, yaw: () => yaw,
   aimAssist, crosshairAssist, crosshairPoint, shotHeard,
   onShot: (crime) => { progress.shots++; if (crime > 0) wanted.crime(crime); },
   noteShot: (x, z) => stalls.noteShot(x, z),
@@ -1906,7 +1908,7 @@ function updateCollisionDamage(dt: number, px: number, pz: number) {
 /** Kampf: Zielen, Schießen, Nachladen, Granaten, Nahkampf, Projektile. */
 function updateCombat(dt: number) {
   // Kampf: Zielen mit G (Fadenkreuz, Kamera über der Schulter), Nahkampf mit V
-  reticleEl.style.display = aiming() ? 'block' : 'none';
+  reticleEl.style.display = aiming() || carAiming() ? 'block' : 'none';
   combatTime += dt;
   loadout.update(dt);
   const carFireSide = keys.has('KeyZ') ? -1 : keys.has('KeyC') ? 1 : 0;
@@ -2425,6 +2427,9 @@ if (import.meta.env.DEV) installDebugApi({
   trains,
   trainPassengers,
   tp: (x: number, z: number, heading = 0, y?: number, pit?: number) => { cancelCine(); if (pit !== undefined) pitch = pit; if (interior) leaveShop(); driving = null; riding = null; player.visible = true; player.rotation.y = heading; yaw = heading + Math.PI; player.position.set(x, y ?? groundHeight(x, z) + 0.1, z); vy = 0; city.update(x, z, 20); },
+  /** Kamerawinkel setzen (Kamera sitzt bei yaw, blickt nach yaw + π), z. B. für freies Zielen aus dem Auto. */
+  setYaw: (y: number) => { yaw = y; },
+  carAiming,
   /** Bildschirmfotos mit `?manual`: Spieler beiseite, Kamera frei setzen (die Spielschleife bewegt sie dann nicht), Stadt um den Blickpunkt laden. */
   look: (cx: number, cy: number, cz: number, tx: number, ty: number, tz: number) => { player.position.set(cx + 40, groundHeight(cx + 40, cz + 40) + 0.1, cz + 40); player.visible = false; city.update(tx, tz, 20); camera.position.set(cx, cy, cz); camera.lookAt(tx, ty, tz); camera.updateMatrixWorld(); bannerEl.style.display = 'none'; },
   stats,

@@ -51,7 +51,7 @@ export function createCameraRig(camera: THREE.PerspectiveCamera, city: ChunkMana
   function update(dt: number, c: CameraCtx): { yaw: number; pitch: number } {
     let { yaw, pitch } = c;
     const { interior, player } = c;
-    aimK += ((c.aim && !c.flying && !c.follow ? 1 : 0) - aimK) * Math.min(1, dt * 12);
+    aimK += ((c.aim && !c.flying && (!c.follow || c.follow === c.driving) ? 1 : 0) - aimK) * Math.min(1, dt * 12);
     const fov = (interior ? 80 : 65) - 11 * c.zoom - (interior ? 0 : 9 * aimK); // im kleinen Raum weiterer Blickwinkel; beim Zielen leicht herangezoomt
     if (Math.abs(camera.fov - fov) > 0.01) { camera.fov = fov; camera.updateProjectionMatrix(); }
     const cam = c.follow;
@@ -68,7 +68,7 @@ export function createCameraRig(camera: THREE.PerspectiveCamera, city: ChunkMana
         yaw += angleDelta(yaw, cam.heading + Math.PI) * Math.min(1, dt * 3);
         pitch += (0.22 - pitch) * Math.min(1, dt * 3);
       }
-      const dist = (cam.spec.kind === 'tram' ? 4 + TRAM_TOTAL * 0.75 : 5 + cam.spec.length) + cam.speed * 0.08; // Straßenbahn: hinter dem letzten Wagenteil
+      const dist = (cam.spec.kind === 'tram' ? 4 + TRAM_TOTAL * 0.75 : 5 + cam.spec.length) - 1.5 * aimK + cam.speed * 0.08; // beim Zielen aus dem Auto etwas näher; Straßenbahn: hinter dem letzten Wagenteil
       const ty = (cam.spec.kind === 'train' ? 3.2 : cam.spec.kind === 'tram' ? 3.6 : cam.spec.kind === 'bus' ? 2.4 : 1.4) + cam.group.position.y;
       camera.position.set(cam.x + Math.sin(yaw) * Math.cos(pitch) * dist, ty + Math.sin(pitch) * dist, cam.z + Math.cos(yaw) * Math.cos(pitch) * dist);
       camera.position.y = Math.max(camera.position.y, groundHeight(camera.position.x, camera.position.z, cam.group.position.y) + 0.7); // nicht in Hängen versinken

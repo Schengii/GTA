@@ -10,6 +10,7 @@ import type { Loadout, WeaponId, WeaponSpec } from './weapons';
 import { weaponMesh } from './models';
 import { TANK_RANGE, TANK_RELOAD, TANK_SHELL_SPEED, shellImpact, turnTurret } from './tankGun';
 import type { Vehicle } from '../vehicles/vehicle';
+import { type DriveByAim, driveByAim, driveByMuzzle } from './driveBy';
 import type { ChunkManager } from '../world/chunkManager';
 import { groundHeight } from '../world/city';
 import type { Particles } from '../render/particles';
@@ -36,6 +37,8 @@ export interface PlayerFireEnv {
   gunDown: () => boolean;
   /** Abzug (G oder linke Maustaste) gehalten? */
   triggerDown: () => boolean;
+  /** Freies Zielen aus dem Auto (rechte Maustaste oder rechter Stick): Schuss in Blickrichtung aus dem passenden Fenster. */
+  carAim: () => boolean;
   /** Kamerawinkel (Kamera sitzt bei yaw, blickt nach yaw + π). */
   yaw: () => number;
   aimAssist: (fx: number, fz: number, ox: number, oy: number, oz: number, cone?: number) => Dir | null;
@@ -70,6 +73,8 @@ export function createPlayerFire(env: PlayerFireEnv) {
   /** Waffe in der Hand des Arms (dasselbe Modell wie zu Fuß, Lauf entlang +z). */
   let carGun: { id: WeaponId; mesh: THREE.Mesh } | null = null;
   let carArmT = 0;
+  /** Freies Zielen im Auto: Fenster und Armwinkel aus der Blickrichtung (null = feste Seite über Z/C). */
+  let freeAim: DriveByAim | null = null;
   /** Kampfpanzer: Nachladezeit der Kanone. */
   let tankCd = 0;
   const tankMuzzle = new THREE.Vector3();
@@ -86,9 +91,10 @@ export function createPlayerFire(env: PlayerFireEnv) {
       carArm.add(carGun.mesh);
     }
     // Fahrzeug-lokal: +z vorn, -x rechts
-    if (carFireSide === 0) { carArm.position.set(0.35, 1.05, sp.length / 2 - 0.9); carArm.rotation.y = 0; }
-    else { carArm.position.set(-carFireSide * (sp.width / 2 - 0.1), 1.0, 0.3); carArm.rotation.y = -carFireSide * Math.PI / 2; }
-    carArm.visible = true; carArmT = 0.22;
+    const side = freeAim ? freeAim.side : carFireSide;
+    if (side === 0) { carArm.position.set(0.35, 1.05, sp.length / 2 - 0.9); carArm.rotation.y = freeAim ? freeAim.rel : 0; }
+    else { carArm.position.set(-side * (sp.width / 2 - 0.1), 1.0, 0.3); carArm.rotation.y = freeAim ? freeAim.rel : -side * Math.PI / 2; }
+    carArm.visible = true; carArmT = Math.max(carArmT, 0.22);
   }
 
   /** Schuss mit der gewählten Waffe: bei Schrot mehrere Kugeln, jede mit eigener Streuung (Kegel). */
@@ -103,6 +109,11 @@ export function createPlayerFire(env: PlayerFireEnv) {
     const bx0 = driving ? driving.x : player.position.x, bz0 = driving ? driving.z : player.position.z;
     const mx = bx0 + fx * off, my = (driving ? driving.group.position.y + 1.2 : player.position.y + 1.35), mz = bz0 + fz * off;
     let bx = fx, bz = fz, by = 0;
+    if (driving && freeAim) { // freies Zielen: Mündung am gewählten Fenster, Ziel unter dem Fadenkreuz (nach hinten begrenzt)
+      const d = freeAimShot(driving, freeAim);
+      fireFrom(id, spec, d.mx, d.my, d.mz, d.bx, d.by, d.bz, d.bx, d.bz, 0.8);
+      return;
+    }
     if (!driving && !indoors) { // Zu Fuß: Ziel unter dem Fadenkreuz (Kamerastrahl), Zielhilfe nur in einem engen Kegel darum
       camera.getWorldDirection(aimDir);
       const muzzle = { x: mx, y: my, z: mz };
@@ -118,7 +129,33 @@ export function createPlayerFire(env: PlayerFireEnv) {
       const assist = env.aimAssist(fx, fz, mx, my, mz, driving ? 0.35 : 0.3);
       if (assist) { bx = assist.dx; bz = assist.dz; by = assist.dy; }
     }
-    const aimK = !driving && env.gunDown() ? 0.45 : 1; // Zielen: deutlich weniger Streuung
+    fireFrom(id, spec, mx, my, mz, bx, by, bz, fx, fz, !driving && env.gunDown() ? 0.45 : 1); // Zielen: deutlich weniger Streuung
+  }
+
+  /** Mündung und Richtung beim freien Zielen aus dem Auto. */
+  function freeAimShot(v: Vehicle, aim: DriveByAim) {
+    const m = driveByMuzzle(aim.side, aim.rel, v.spec.width, v.spec.length);
+    const s = Math.sin(v.heading), c = Math.cos(v.heading);
+    const mx = v.x + c * m.x + s * m.z, mz = v.z - s * m.x + c * m.z, my = v.group.position.y + 1.15;
+    camera.getWorldDirection(aimDir);
+    const muzzle = { x: mx, y: my, z: mz };
+    const lock = env.crosshairAssist(camera.position, aimDir, muzzle);
+    let bx: number, by: number, bz: number;
+    if (lock) { bx = lock.dx; by = lock.dy; bz = lock.dz; }
+    else {
+      const t = env.crosshairPoint(camera.position, aimDir);
+      const l = Math.hypot(t.x - mx, t.y - my, t.z - mz) || 1;
+      bx = (t.x - mx) / l; by = (t.y - my) / l; bz = (t.z - mz) / l;
+    }
+    // Waagerecht nie weiter nach hinten als erlaubt und nicht quer durch den Wagen (Versatz zwischen Kamera und Fenster): dann Blickrichtung
+    const h = Math.hypot(bx, bz) || 1, lim = driveByAim(v.heading, bx / h, bz / h);
+    if (lim.clamped || lim.side !== aim.side) { bx = aim.dx * h; bz = aim.dz * h; }
+    return { mx, my, mz, bx, by: Math.max(-0.6, Math.min(0.6, by)), bz };
+  }
+
+  /** Feuert alle Kugeln eines Schusses mit Streuung (k: Faktor auf die Streuung) und zeigt Mündungsfeuer, Rückstoß, Fahndung. */
+  function fireFrom(id: WeaponId, spec: WeaponSpec, mx: number, my: number, mz: number, bx: number, by: number, bz: number, fx: number, fz: number, aimK: number) {
+    const player = env.player(), driving = env.driving();
     for (let i = 0; i < spec.pellets; i++) {
       const a = (Math.random() - 0.5) * 2 * spec.spread * aimK, e = (Math.random() - 0.5) * 2 * spec.spread * 0.6 * aimK;
       const c = Math.cos(a), s = Math.sin(a);
@@ -165,14 +202,27 @@ export function createPlayerFire(env: PlayerFireEnv) {
   /** Je Bild: Arm im Auto ausblenden, Seite aus Z/C, rotes Fadenkreuz, wenn die Zielhilfe ein Ziel erfasst. */
   function update(dt: number, side: number, reticle: HTMLElement | null, aiming: boolean) {
     const driving = env.driving();
-    if ((carArmT > 0 && (carArmT -= dt) <= 0) || !driving) carArm.visible = false;
     carFireSide = side;
+    freeAim = null;
+    if (driving && env.carAim()) { // freies Zielen: Arm hält die Waffe aus dem Fenster in Blickrichtung
+      camera.getWorldDirection(aimDir);
+      const h = Math.hypot(aimDir.x, aimDir.z) || 1;
+      freeAim = driveByAim(driving.heading, aimDir.x / h, aimDir.z / h);
+      carArmT = Math.max(carArmT, 0.15);
+      showCarArm();
+    }
+    if ((carArmT > 0 && (carArmT -= dt) <= 0) || !driving) carArm.visible = false;
     if (!reticle) return;
-    if (aiming && loadout.current !== 'grenade') {
+    if (driving && freeAim) {
+      const d = freeAimShot(driving, freeAim);
+      reticle.classList.toggle('lock', !!env.crosshairAssist(camera.position, aimDir, { x: d.mx, y: d.my, z: d.mz }));
+      reticle.classList.toggle('blocked', freeAim.clamped);
+    } else if (aiming && loadout.current !== 'grenade') {
       camera.getWorldDirection(aimDir);
       const p = env.player().position, f = env.player().rotation.y;
       reticle.classList.toggle('lock', !!env.crosshairAssist(camera.position, aimDir, { x: p.x + Math.sin(f) * 0.7, y: p.y + 1.35, z: p.z + Math.cos(f) * 0.7 }));
     } else reticle.classList.remove('lock');
+    if (!freeAim) reticle.classList.remove('blocked');
   }
 
   return { fireWeapon, throwGrenade, updateTankGun, update, get carFireSide() { return carFireSide; }, get tankCd() { return tankCd; } };

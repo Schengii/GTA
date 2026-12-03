@@ -64,8 +64,9 @@ export function createBulletHits(env: BulletEnv) {
     if (w) take({ t: w.t, kind: 'world' });
     if (dy < 0) { const t = (0.1 - oy) / dy; if (t >= 0 && t <= len) take({ t, kind: 'ground' }); }
     const limit = () => (best ? (best as Hit).t : len);
+    const own = b.owner === 'player' ? env.driving() : null; // aus dem Auto: die eigene Karosserie nie treffen
     for (const v of vehicles) {
-      if (Math.hypot(v.x - ox, v.z - oz) > len + v.spec.length) continue;
+      if (v === own || Math.hypot(v.x - ox, v.z - oz) > len + v.spec.length) continue;
       const t = rayObb(r, v.x, v.z, v.heading, v.spec.width / 2, v.spec.length / 2, 0.25, vehicleTop(v.spec), limit());
       if (t !== null) take({ t, kind: 'vehicle', v });
     }
