@@ -12,11 +12,11 @@ export function createPlaceLabel(el: HTMLElement) {
     const onRoad = biome !== 'sea'; // im Meer gibt es keine Straße
     const street = wild ? (onRoad && highwayDist(x, z) < 12 ? 'Autobahn A1' : onRoad && roadDistance(x, z) < 8 ? 'Landstraße' : WILD_NAME[biome]) : streetAt(x, z);
     const district = wild ? (street === WILD_NAME[biome] ? 'Umland' : WILD_NAME[biome]) : districtAt(x, z), k = `${street}|${district}`;
-    if (inInterior) { el.style.opacity = '0'; key = ''; hideAt = 0; }
+    if (inInterior) { if (key) { el.style.transition = 'none'; el.style.opacity = '0'; } key = ''; hideAt = 0; } // sofort weg, nicht langsam ausblenden
     else if (k !== key) {
       key = k;
       el.innerHTML = wild ? `${esc(street)}<small>${esc(district)}</small>` : `${esc(street)}<small>${esc(district + ' · ' + CITY_NAME)}</small>`;
-      el.style.opacity = '1';
+      el.style.transition = ''; el.style.opacity = '1';
       hideAt = performance.now() + 4000;
     } else if (hideAt > 0 && performance.now() > hideAt) { hideAt = 0; el.style.opacity = '0'; }
   };

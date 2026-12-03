@@ -30,14 +30,14 @@ Format: Nr | Fund | Priorität | Aufwand (S ≤ 2 h, M ≤ 1 Tag, L mehr) | Fert
 - [x] B4 | Unter 20 FPS Zeitlupe (ein `update` je Bild, höchstens 0,05 s) | P2 | M | feste Teilschritte; gleiche Spielzeit bei 15 FPS
 
 ### Phase 3 – Kleine Fehler und Oberfläche
-- [ ] A6 | Schwimmhaltung bleibt im Laden/nach Teleport (`swimming` nur in `footWorld`, `main.ts:1015`) | P2 | S | Zurücksetzen in `enterShop`, `tp`, Respawn, Reise
-- [ ] A8 | Doppelte Straßennamen (Bismarckstraße, Sonnenallee, Stadionallee je waagerecht und senkrecht; `names.ts:32`) | P2 | S | Test: kein Name in beiden Achsen
-- [ ] A10 | Startpunkt (55, 55) auf den Straßenbahngleisen | P3 | S | Start auf dem Gehweg
-- [ ] A11 | Ortsanzeige im Laden, Einsteige-Hinweis im Todesbildschirm | P3 | S | ausgeblendet
-- [ ] A12 | „E: Laden verlassen“ auch in Bank, Krankenhaus, Wache | P3 | S | Text je Art
-- [ ] A13 | Kunde in der Bank steht schräg | P3 | S | Ursache geklärt
-- [ ] C3 | Karte: Legende läuft bei 720p aus dem Bild, „S“ dreifach, Straßenbahn und Mission gleich gelb | P2 | M | Legende passt, Symbole eindeutig
-- [ ] B5 | Jeder Schuss gibt Fahndung, auch ohne Zeugen in der Wüste | P3 | S | nur mit Zeugen oder in der Stadt
+- [x] A6 | Schwimmhaltung bleibt im Laden/nach Teleport (`swimming` nur in `footWorld`, `main.ts:1015`) | P2 | S | Zurücksetzen in `enterShop`, `tp`, Respawn, Reise
+- [x] A8 | Doppelte Straßennamen (Bismarckstraße, Sonnenallee, Stadionallee je waagerecht und senkrecht; `names.ts:32`) | P2 | S | Test: kein Name in beiden Achsen
+- [x] A10 | Startpunkt (55, 55) auf den Straßenbahngleisen | P3 | S | Start auf dem Gehweg
+- [x] A11 | Ortsanzeige im Laden, Einsteige-Hinweis im Todesbildschirm | P3 | S | ausgeblendet
+- [x] A12 | „E: Laden verlassen“ auch in Bank, Krankenhaus, Wache | P3 | S | Text je Art
+- [x] A13 | Kunde in der Bank steht schräg | P3 | S | Ursache geklärt
+- [x] C3 | Karte: Legende läuft bei 720p aus dem Bild, „S“ dreifach, Straßenbahn und Mission gleich gelb | P2 | M | Legende passt, Symbole eindeutig
+- [x] B5 | Jeder Schuss gibt Fahndung, auch ohne Zeugen in der Wüste | P3 | S | nur mit Zeugen oder in der Stadt
 
 ### Phase 4 – Grafik
 - [ ] C1 | Nachts flächig beige ausgeleuchteter Asphalt | P2 | M | Laternenkegel, Budgets in `e2e/perf.e2e.ts` eingehalten
@@ -72,3 +72,9 @@ Format: Nr | Fund | Priorität | Aufwand (S ≤ 2 h, M ≤ 1 Tag, L mehr) | Fert
 - B2: Der Befund stimmte nicht: Beamte, Wachen und Soldaten kennen nur `run`/`down`, Passanten `walk`/`down`; erfasst waren also alle lebenden Ziele. Echter Fehler: Zielhilfe rastete auf Ziele hinter Wänden ein. Neu `pickAimTarget` (`combat/hitbox.ts`): Sichtlinie, Bedrohungen (Fahndung, Soldat, Wache) mit 1,5-fachem Kegel und Vorrang.
 - A9: Über `EXIT_SPEED` (6 m/s) bremst F den Wagen ab und steigt dann aus (erneut F fährt weiter); links blockiert → rechts aussteigen.
 - B4: `frameSteps` (`src/timestep.ts`): Teilschritte bis 0,05 s, höchstens 4 je Bild (unter 5 FPS weiter Zeitlupe, gewollt gegen Aufschaukeln). `pressed` wird am Ende jedes `update` geleert, ein Tastendruck zählt also nur im ersten Teilschritt.
+- A6: Keine hängende Schwimmhaltung: Das Bild zeigte die Ruhepose „Hände an der Hüfte“, deren Ellbogen nach vorn statt nach innen knickte. Oberarme haben jetzt die Euler-Reihenfolge XZY und eine Drehung um die eigene Achse (Pose-Wert 11). Ebenso korrigiert: „Blick auf die Uhr“ (Hand war über dem Kopf). `swimming` wird weiter nur zu Fuß gesetzt, das ist harmlos.
+- A8: Eigene Namenslisten je Achse (23 Haupt-, 41 Nebenstraßen); Nebenstraßen fortlaufend gezählt. Ortsnamen im Spiel ändern sich dadurch.
+- A10: `PLAYER_START` (Gehweg östlich der Startkreuzung) für Start und Schnellreise „Stadtmitte“; Fahrzeuge und Missionsangebot bleiben an `START_X/Z`.
+- A13: Kein Fehler: Wachmann am Bildrand, Verzerrung durch die Weitwinkelkamera im Innenraum (80°, nach unten geneigt); der Geldautomat daneben kippt genauso.
+- C3: Legende im Querformat ab 1000 px zweispaltig neben der Karte; Schrottplatz X, Stunt-Rampe ↗ (`STUNT_SYMBOL`), Straßenbahn türkis.
+- B5: `shotHeard` in `main.ts`: Stadt immer, im Umland nur mit Zeugen (Passanten 60 m, Beamte 90 m, KI-Fahrer 50 m).

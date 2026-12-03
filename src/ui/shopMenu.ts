@@ -47,6 +47,15 @@ export function homeMenuHtml(title: string, labels: readonly string[], msg: stri
 
 const CLERK_HINT: Partial<Record<ShopKind, string>> = { bank: 'E: Schalter (Konto, Einzahlen, Abheben)', hospital: 'E: Ärztin (Behandlung, Patienten)', kiosk: 'E: Kasse (Tankrechnung, Snacks)', police: 'E: Wachtmeister (Verwarngeld, Sich stellen, Weste)', prison: 'E: Wärter (Anwalt, Kaution)', hotel: 'E: Rezeption (Zimmer, Suite)', realtor: 'E: Makler (Immobilien)' };
 
+/** Was man an der Tür verlässt, je Gebäudeart (sonst „Gebäude“). */
+const EXIT_NAME: Partial<Record<ShopKind, string>> = {
+  kiosk: 'Laden', food: 'Laden', gun: 'Laden', jewelry: 'Laden', market: 'Laden', realtor: 'Büro', dealer: 'Autohaus', garage: 'Werkstatt',
+  bank: 'Bank', hospital: 'Krankenhaus', infirmary: 'Sanitätsstation', police: 'Wache', prison: 'Gefängnis', home: 'Wohnung', house: 'Wohnung',
+  office: 'Büro', school: 'Schule', kinder: 'Kindergarten', hotel: 'Hotel', airport: 'Terminal',
+};
+/** Türhinweis im Innenraum, z. B. „E: Bank verlassen“. */
+export const exitHint = (kind: ShopKind) => `E: ${EXIT_NAME[kind] ?? 'Gebäude'} verlassen`;
+
 /** Hinweis im Innenraum: am Tresen (bedienen, ausrauben, Kasse leer), an der Tür (verlassen), sonst nichts. */
 export function interiorHint(o: { kind: ShopKind; nearClerk: boolean; nearDoor: boolean; armedAim: boolean; emptyTill: boolean }): string {
   if (o.nearClerk) {
@@ -54,5 +63,5 @@ export function interiorHint(o: { kind: ShopKind; nearClerk: boolean; nearDoor: 
     if (o.emptyTill) return 'Der Verkäufer bedient dich nicht mehr';
     return o.kind === 'home' ? 'E: Lager, Garage, Kleiderschrank, Bett' : (CLERK_HINT[o.kind] ?? 'E: Mit Verkäufer sprechen');
   }
-  return o.nearDoor ? 'E: Laden verlassen' : '';
+  return o.nearDoor ? exitHint(o.kind) : '';
 }

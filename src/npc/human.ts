@@ -97,6 +97,7 @@ export function createHuman(opts: HumanOpts): Human {
   const headJ = joint(spine, 0, B.neckY - B.spineY);
   const kneeL = joint(legL, 0, -B.thigh), kneeR = joint(legR, 0, -B.thigh);
   const elbowL = joint(armL, 0, -B.upperArm), elbowR = joint(armR, 0, -B.upperArm);
+  armL.rotation.order = 'XZY'; armR.rotation.order = 'XZY'; // Drehung um die eigene Oberarmachse zuletzt (ohne y wie XYZ)
   for (const [g, n] of [[legL, 'legL'], [legR, 'legR'], [kneeL, 'kneeL'], [kneeR, 'kneeR'], [armL, 'armL'], [armR, 'armR'], [elbowL, 'elbowL'], [elbowR, 'elbowR'], [headJ, 'head'], [spine, 'spine']] as const) g.name = n;
   // Reihenfolge wie BONE: root, head, legL, kneeL, legR, kneeR, armL, elbowL, armR, elbowR, spine
   bone(headJ); bone(legL); bone(kneeL); bone(legR); bone(kneeR); bone(armL); bone(elbowL); bone(armR); bone(elbowR); bone(spine);
@@ -134,16 +135,16 @@ export function createHuman(opts: HumanOpts): Human {
   /** Geglättetes Tempo: Beine laufen weich an und kommen weich zum Stehen. */
   let cur = 0;
   // Ruhehaltung im Stand: wechselt alle paar Sekunden (Gewicht verlagern, Arme verschränken, Uhr, Hände hinterm Rücken, Hände an der Hüfte)
-  type Pose = [number, number, number, number, number, number, number, number, number, number];
+  type Pose = [number, number, number, number, number, number, number, number, number, number, number];
   // armLx, armLz, elbowL, armRx, armRz, elbowR, Neigung (Gewicht), KnieL, KnieR, Kopf nicken
   const POSES: Pose[] = [
-    [0, 0, -0.2, 0, 0, -0.2, 0, 0.04, 0.04, 0],
-    [0, 0, -0.18, 0, 0, -0.22, 0.045, 0.02, 0.24, 0], // Gewicht links, rechtes Knie locker
-    [0, 0, -0.22, 0, 0, -0.18, -0.045, 0.24, 0.02, 0],
-    [-0.55, 0.62, -1.95, -0.6, -0.58, -1.85, 0, 0.05, 0.05, 0.05], // Arme verschränkt
-    [0.32, 0.2, -0.75, 0.32, -0.2, -0.75, 0.02, 0.05, 0.12, 0], // Hände hinterm Rücken
-    [0.05, -0.55, -1.5, 0.05, 0.55, -1.5, -0.03, 0.12, 0.03, 0], // Hände an der Hüfte
-    [-0.95, 0.35, -1.75, 0, 0, -0.25, 0, 0.05, 0.05, 0.38], // Blick auf die Uhr
+    [0, 0, -0.2, 0, 0, -0.2, 0, 0.04, 0.04, 0, 0],
+    [0, 0, -0.18, 0, 0, -0.22, 0.045, 0.02, 0.24, 0, 0], // Gewicht links, rechtes Knie locker
+    [0, 0, -0.22, 0, 0, -0.18, -0.045, 0.24, 0.02, 0, 0],
+    [-0.55, 0.62, -1.95, -0.6, -0.58, -1.85, 0, 0.05, 0.05, 0.05, 0], // Arme verschränkt
+    [0.32, 0.2, -0.75, 0.32, -0.2, -0.75, 0.02, 0.05, 0.12, 0, 0], // Hände hinterm Rücken
+    [0.2, -0.6, -1.6, 0.2, 0.6, -1.6, -0.03, 0.12, 0.03, 0, 1.4], // Hände an der Hüfte (Oberarm gedreht, damit der Unterarm nach innen knickt)
+    [-0.35, 0.36, -1.25, 0, 0, -0.25, 0, 0.05, 0.05, 0.38, 0.5], // Blick auf die Uhr (Hand vor der Brust)
   ];
   const pose: Pose = [...POSES[0]];
   let poseIdx = 0, poseT = 2 + r() * 6, lookT = 1 + r() * 3, lookYaw = 0, lookCur = 0;
@@ -179,6 +180,7 @@ export function createHuman(opts: HumanOpts): Human {
       const fwd = (a: number) => (a < 0 ? a * 1.2 : a * 0.75);
       armL.rotation.x = fwd(armSw); armR.rotation.x = fwd(-armSw);
       armL.rotation.z = -gait.armOut - 0.06 * run; armR.rotation.z = gait.armOut + 0.06 * run;
+      armL.rotation.y = 0; armR.rotation.y = 0;
       elbowL.rotation.x = -0.2 - 0.45 * Math.max(0, -armL.rotation.x) - 1.15 * run * amp;
       elbowR.rotation.x = -0.2 - 0.45 * Math.max(0, -armR.rotation.x) - 1.15 * run * amp;
       // Kopf hält den Blick ruhig: gleicht Drehung und Vorlage des Oberkörpers aus, schaut sich im Stand um
@@ -204,6 +206,7 @@ export function createHuman(opts: HumanOpts): Human {
         inner.rotation.z = mix(inner.rotation.z, pose[6]); spine.rotation.z = mix(spine.rotation.z, -pose[6] * 1.4);
         kneeL.rotation.x = mix(kneeL.rotation.x, pose[7]); kneeR.rotation.x = mix(kneeR.rotation.x, pose[8]);
         legL.rotation.x = mix(legL.rotation.x, -pose[7] * 0.45); legR.rotation.x = mix(legR.rotation.x, -pose[8] * 0.45);
+        armL.rotation.y = pose[10] * still; armR.rotation.y = -pose[10] * still; // Drehung um die Oberarmachse (Reihenfolge XZY)
         headJ.rotation.x += pose[9] * still; headJ.rotation.y += (pose[9] > 0 ? 0.3 * pose[9] : 0) * still;
       }
       if (crouchK > 0) { // Hocke: Oberschenkel nach vorn, Knie doppelt zurück (Schienbein senkrecht), Hüfte sinkt

@@ -39,7 +39,7 @@
 #bigmap{position:fixed;inset:0;z-index:40;background:#000c;flex-direction:column;align-items:center;justify-content:center;color:#fff;font-family:sans-serif}
 #bigmap canvas{border:2px solid #fffa;border-radius:10px;box-shadow:0 6px 30px #000}
 #bigmap .bm-title{font:800 26px sans-serif;margin-bottom:8px;letter-spacing:2px}
-#bigmap .bm-legend{display:flex;flex-wrap:wrap;gap:6px 16px;justify-content:center;margin-top:10px;font:600 13px sans-serif;max-width:92vw}
+#bigmap .bm-main{display:flex;flex-direction:column;align-items:center}#bigmap .bm-legend{display:flex;flex-wrap:wrap;gap:6px 16px;justify-content:center;margin-top:10px;font:600 13px sans-serif;max-width:92vw;overflow-y:auto}#bigmap.bm-side{flex-direction:row;gap:28px}#bigmap.bm-side .bm-legend{display:grid;grid-template-columns:auto auto;gap:6px 18px;align-content:start;margin-top:0;max-width:560px;font-size:12.5px}#bigmap.bm-side .bm-keys{grid-column:1/-1;margin-top:6px}
 #bigmap .bm-legend i{display:inline-block;min-width:16px;height:16px;padding:0 2px;box-sizing:border-box;border-radius:9px;margin-right:5px;border:1px solid #fff;vertical-align:-3px;font:700 10px/14px sans-serif;text-align:center;color:#fff;font-style:normal}
 #bigmap .bm-keys{color:#aab;font-weight:400}#bigmap .bm-f{cursor:pointer;user-select:none}#bigmap .bm-f.off{opacity:.35;text-decoration:line-through}#bigmap canvas{cursor:crosshair}
 #weapon{margin-top:8px;font:700 15px sans-serif;color:#fff;text-shadow:0 2px 4px #000;min-height:18px}#weapon.empty{color:#ff7a7a}

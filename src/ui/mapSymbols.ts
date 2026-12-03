@@ -30,7 +30,9 @@ export const STATION_SYMBOLS: Record<'police' | 'hospital' | 'prison' | 'school'
 
 export const PARKHAUS_SYMBOL: Sym = { glyph: 'PH', color: '#3a7bd5' };
 /** Schrottplatz: hierher bringt der Abschleppdienst Wracks. */
-export const SCRAP_SYMBOL: Sym = { glyph: 'S', color: '#b0763a' };
+export const SCRAP_SYMBOL: Sym = { glyph: 'X', color: '#b0763a' };
+/** Stunt-Rampe (geschafft: grau). */
+export const STUNT_SYMBOL: Sym = { glyph: '↗', color: '#ffb21f' };
 export const RAIL_SYMBOL: Sym = { glyph: 'B', color: '#5a63c8' };
 export const BANK_SYMBOL: Sym = { glyph: '$', color: '#2e9e5b' };
 export const FUEL_SYMBOL: Sym = { glyph: 'T', color: '#e07b1a' };

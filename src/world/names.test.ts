@@ -13,6 +13,11 @@ describe('Namen', () => {
       expect(side.size).toBe(40);
     }
   });
+  it('kein Straßenname kommt waagerecht und senkrecht vor', () => {
+    const xs = new Set<string>(), zs = new Set<string>();
+    for (let l = -200; l < 200; l++) { xs.add(streetName('x', l)); zs.add(streetName('z', l)); }
+    expect([...xs].filter((n) => zs.has(n))).toEqual([]);
+  });
   it('streetAt liefert den Namen der Straße, auf der man steht', () => {
     expect(streetAt(ROAD_CENTER + 2 * CELL, 5 * CELL + 10)).toBe(streetName('z', 2));
     expect(streetAt(3 * CELL + 10, ROAD_CENTER - CELL)).toBe(streetName('x', -1));
