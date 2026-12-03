@@ -293,6 +293,7 @@ export class PoliceManager {
   /** Sekunden ohne Sicht auf den Spieler; nach 6 s schickt die Polizei keine frischen Wagen mehr. */
   private lostT = 0;
   private engaged = false;
+  private sawAny = false;
   private prevStars = 0;
   /** Sichtlinie am Boden (A nach B), setzt main.ts; ohne Funktion gilt freie Sicht. */
   copLos: ((ax: number, az: number, bx: number, bz: number) => boolean) | null = null;
@@ -518,7 +519,7 @@ export class PoliceManager {
     const want = officersForStars(stars);
     const mode = officerMode(stars, this.lethal);
     let arresting = false;
-    if (this.officerCount < want && Math.random() < dt * 0.8 && (!this.engaged || this.lostT < 6)) this.spawnOfficer(this.searching && this.lastSeen ? this.lastSeen.x : tx, this.searching && this.lastSeen ? this.lastSeen.z : tz); // nach dem Abhängen keine frischen Polizisten; ohne Sicht nur am letzten bekannten Ort
+    if (this.officerCount < want && Math.random() < dt * 0.8 && (!this.engaged || this.lostT < 6 || this.sawAny)) this.spawnOfficer(this.searching && this.lastSeen ? this.lastSeen.x : tx, this.searching && this.lastSeen ? this.lastSeen.z : tz); // nach dem Abhängen keine frischen Polizisten; ohne Sicht nur am letzten bekannten Ort
     for (let i = this.officers.length - 1; i >= 0; i--) {
       const o = this.officers[i], g = o.human.group;
       const dx = tx - o.x, dz = tz - o.z, dist = Math.hypot(dx, dz);
@@ -850,6 +851,7 @@ export class PoliceManager {
     const los = this.copLos ?? (() => true);
     const sawNow = this.sees(tx, tz, 70, los, false, false) || this.heliLit; // nur Streifenwagen und Hubschrauber halten die Verfolgung am Laufen (nicht Sperren, nicht neu erscheinende Polizisten zu Fuß)
     const sawAny = sawNow || this.sees(tx, tz, 70, los, false, true);
+    this.sawAny = sawAny; // sieht irgendein Beamter hin, darf Verstärkung kommen (sonst nur kurz nach dem Verlieren)
     if (stars === 0) { this.engaged = false; this.lostT = 0; }
     if (sawNow) this.engaged = true;
     this.lostT = sawNow || stars > this.prevStars ? 0 : this.lostT + dt;
@@ -868,7 +870,7 @@ export class PoliceManager {
       const near = this.idle.some((e) => e.kind === milKind && Math.hypot(e.v.x - tx, e.v.z - tz) < 700);
       const delay = near ? 3 : Math.min(120, Math.max(10, dBase / 22));
       const mil = this.cops.filter((c) => c.military && !c.vehicle.wrecked).length;
-      if (dBase < 4000 && this.milT > delay && this.milSpawnT <= 0 && mil < (stars >= 5 ? 3 : 2) && (!this.engaged || this.lostT < 6)) {
+      if (dBase < 4000 && this.milT > delay && this.milSpawnT <= 0 && mil < (stars >= 5 ? 3 : 2) && (!this.engaged || this.lostT < 6 || this.sawAny)) {
         const before = this.cops.length;
         this.forceKind = milKind;
         this.spawn(ax, az); // ohne Sicht: Verstärkung um den letzten bekannten Ort, nicht um den Spieler
@@ -882,7 +884,7 @@ export class PoliceManager {
       }
     } else this.milT = 0;
     this.spawnTimer -= dt;
-    if (this.cops.length < want && this.spawnTimer <= 0 && (!this.engaged || this.lostT < 6)) {
+    if (this.cops.length < want && this.spawnTimer <= 0 && (!this.engaged || this.lostT < 6 || this.sawAny)) {
       this.spawn(ax, az);
       this.spawnTimer = 1.2;
     }
@@ -1096,6 +1098,7 @@ export class PoliceManager {
   }
 
   clear() {
+    this.engaged = false; this.lostT = 0; this.sawAny = false;
     this.investigations.clear();
     for (let i = this.blocks.length - 1; i >= 0; i--) this.removeBlock(i);
     this.removeHeli();

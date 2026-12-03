@@ -69,6 +69,54 @@ function pistol(): Geo {
   return toHand(p, 0.05);
 }
 
+function revolver(): Geo {
+  const p: Geo[] = [
+    tube(0.036, 0.055, 0.215, 0.0115, 0.0115, C.steel, 10), // Lauf
+    tube(0.036, 0.215, 0.219, 0.0125, 0.0125, C.muzzle, 10),
+    vbox(0.014, 0.01, 0.16, 0, 0.051, 0.135, C.steel), // Laufschiene
+    vbox(0.017, 0.016, 0.15, 0, 0.019, 0.138, C.dark), // Ausstoßerstange unter dem Lauf
+    tube(0.03, -0.004, 0.056, 0.022, 0.022, C.steel, 12), // Trommel
+    vbox(0.046, 0.004, 0.05, 0, 0.03, 0.026, C.dark), // Trommelrillen (Andeutung)
+    vbox(0.026, 0.054, 0.05, 0, 0.026, -0.024, C.dark), // Rahmen
+    vbox(0.01, 0.022, 0.016, 0, 0.058, -0.05, C.dark, -0.4), // Hahn
+    vbox(0.004, 0.011, 0.012, 0, 0.061, 0.206, C.muzzle), // Korn
+    vbox(0.033, 0.07, 0.034, 0, -0.06, -0.04, C.wood, -0.25), // Griffschalen aus Holz
+    ...pistolGrip(-0.03, 0, 0.1, 0.03),
+    ...trigger(0.004),
+  ];
+  return toHand(p, 0.04);
+}
+
+function sniper(): Geo {
+  // Lochschaft mit Daumenloch und Backe, langer Lauf, großes Zielfernrohr, eingeklapptes Zweibein
+  const stock: [number, number][] = [[-0.06, 0.058], [-0.06, 0.0], [-0.1, -0.015], [-0.14, -0.06], [-0.37, -0.07], [-0.37, 0.07], [-0.24, 0.085], [-0.16, 0.06], [-0.1, 0.064]];
+  const p: Geo[] = [
+    vbox(0.042, 0.054, 0.26, 0, 0.03, 0.06, C.dark), // Verschluss
+    vbox(0.05, 0.048, 0.36, 0, 0.026, 0.37, C.oliveDark), // Vorderschaft
+    tube(0.032, 0.19, 0.93, 0.011, 0.0095, C.dark, 8), // Lauf
+    tube(0.032, 0.93, 0.985, 0.016, 0.016, C.steel, 8), // Mündungsbremse
+    vbox(0.034, 0.006, 0.008, 0, 0.032, 0.95, C.muzzle), vbox(0.034, 0.006, 0.008, 0, 0.032, 0.967, C.muzzle),
+    // Zielfernrohr mit Montage
+    vbox(0.014, 0.03, 0.016, 0, 0.07, 0.0, C.poly), vbox(0.014, 0.03, 0.016, 0, 0.07, 0.15, C.poly),
+    tube(0.104, -0.04, 0.2, 0.019, 0.019, C.poly, 12),
+    tube(0.104, 0.2, 0.27, 0.019, 0.028, C.poly, 12), // Objektiv
+    tube(0.104, -0.1, -0.04, 0.025, 0.019, C.poly, 12), // Okular
+    vbox(0.04, 0.04, 0.002, 0, 0.104, 0.271, C.lens),
+    vcyl(0.008, 0.008, 0.02, 0, 0.13, 0.07, C.dark, 8), // Verstellturm
+    rod(0.021, 0.044, -0.02, 0.058, 0.03, -0.04, 0.005, C.light, 6), // Kammerstängel
+    vcyl(0.009, 0.009, 0.014, 0.058, 0.03, -0.04, C.light, 8),
+    vbox(0.028, 0.06, 0.07, 0, -0.03, 0.09, C.dark), // Magazin
+    side(stock, 0.042, C.olive),
+    side([[-0.37, -0.07], [-0.37, 0.07], [-0.39, 0.07], [-0.39, -0.072]], 0.045, C.rubber), // Schaftkappe
+    vbox(0.044, 0.014, 0.12, 0, 0.09, -0.22, C.oliveDark), // Backe
+    rod(0.014, 0.0, 0.56, 0.014, -0.004, 0.8, 0.0045, C.poly, 6), // Zweibein eingeklappt
+    rod(-0.014, 0.0, 0.56, -0.014, -0.004, 0.8, 0.0045, C.poly, 6),
+    ...pistolGrip(0.0, 0.0, 0.1, 0.034),
+    ...trigger(0.01, 0),
+  ];
+  return toHand(p, 0.02);
+}
+
 function smg(): Geo {
   const p: Geo[] = [
     vbox(0.042, 0.054, 0.26, 0, 0.03, 0.05, C.dark), // Gehäuse
@@ -167,7 +215,7 @@ function bat(): Geo {
   return g;
 }
 
-const BUILD: Record<HeldId, () => Geo> = { pistol, smg, shotgun, rifle, grenade, bat };
+const BUILD: Record<HeldId, () => Geo> = { pistol, revolver, smg, shotgun, rifle, sniper, grenade, bat };
 const geos = new Map<HeldId, Geo>();
 const material = new THREE.MeshLambertMaterial({ vertexColors: true });
 
@@ -202,4 +250,6 @@ export const AIM_POSES: Partial<Record<HeldId, AimPose>> = {
   smg: { armR: [-0.865, 0.248, -1.219], elbowR: -1.868, wrist: [0.475, 0.878, 0.47], armL: [-0.492, 0.4, 0.182], elbowL: -1.318, spine: 0.55 },
   shotgun: { armR: [-0.871, -0.028, -0.978], elbowR: -1.511, wrist: [0.542, 0.674, 0.224], armL: [-1.443, 0.369, -1.569], elbowL: -0.495, spine: 0.55 },
   rifle: { armR: [-0.745, -0.052, -0.892], elbowR: -1.615, wrist: [0.599, 0.528, 0.208], armL: [-1.024, 0.4, -0.435], elbowL: -0.762, spine: 0.55 },
+  // gleicher Griff wie das Sturmgewehr (Pistolengriff an gleicher Stelle, Vorderschaft ähnlich weit vorn)
+  sniper: { armR: [-0.745, -0.052, -0.892], elbowR: -1.615, wrist: [0.599, 0.528, 0.208], armL: [-1.024, 0.4, -0.435], elbowL: -0.762, spine: 0.55 },
 };

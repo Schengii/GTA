@@ -57,6 +57,8 @@ export const STRETCHER_LEN = 2.0, STRETCHER_W = 0.62;
 /** Höhe der Liegefläche abgesenkt bzw. hochgefahren. */
 export const LOW_Y = 0.36, HIGH_Y = 0.86;
 export const PUSH_SPEED = 1.5, TREAT_TIME = 6;
+/** Höchste Drehgeschwindigkeit der Sanitäter (rad/s), damit sie sich nicht ruckartig umdrehen. */
+export const CREW_TURN = 5;
 const BODY_LEN = 1.85;
 
 const mats = {
@@ -138,6 +140,8 @@ export class StretcherCrew {
   /** Zwischenpunkte des aktuellen Wegs (um Wrack und Wagen herum). */
   private route: { x: number; z: number }[] = [];
   private routeFor = '';
+  /** Lage des Verletzten, einmal festgehalten (beim Hinüberheben dreht sich die Figur, die Kniepunkte sollen dabei stehen bleiben). */
+  private axis: ReturnType<StretcherCrew['computeAxis']> | null = null;
 
   constructor(private scene: THREE.Scene, private v: CrewVehicle, private patient: CrewPatient | null, private ground: (x: number, z: number) => number, private obstacles: () => readonly CrewBox[] = () => [], private away?: { x: number; z: number }, private opts: CrewOpts = {}) {
     const look = opts.hearse ? UNDERTAKER : { shirt: 0xe0401c, pants: 0x222833, skin: 0xe0b48c, scale: 1.08, top: 6 as const, accent: 0xd8e2e2 };
@@ -179,7 +183,7 @@ export class StretcherCrew {
   private setDoors(k: number) { for (const d of this.doors) d.rotation.y = d.userData.side * ease(k) * 1.85; }
 
   /** Trage, Liegenden und (wenn `push`) die Sanitäter an den Griffen ausrichten. */
-  private place(push = false, speed = 0, dt = 0) {
+  private place(push = false, speed = 0, dt = 0, only = -1) {
     const y = this.ground(this.sx, this.sz);
     this.stretcher.position.set(this.sx, y, this.sz);
     this.stretcher.rotation.y = this.sh;
@@ -195,6 +199,7 @@ export class StretcherCrew {
     if (!push) return;
     const hx = Math.sin(this.sh), hz = Math.cos(this.sh);
     this.medics.forEach((m, k) => { // vorn zieht einer (schaut in Fahrtrichtung), hinten schiebt einer
+      if (only >= 0 && k !== only) return;
       const d = (STRETCHER_LEN / 2 + 0.45) * (k === 0 ? 1 : -1);
       const x = this.sx + hx * d, z = this.sz + hz * d;
       m.group.position.set(x, this.ground(x, z), z);
@@ -204,14 +209,36 @@ export class StretcherCrew {
     });
   }
 
-  /** Tuch über dem Liegenden (folgt der Figur: am Boden, beim Umheben, auf der Trage). */
-  private placeSheet() {
-    const s = this.sheet, p = this.patient;
-    if (!s || !p || !s.visible) return;
-    const g = p.h.group, r = g.rotation.y;
-    s.position.set(g.position.x - Math.sin(r) * (BODY_LEN / 2), g.position.y + 0.2, g.position.z - Math.cos(r) * (BODY_LEN / 2));
-    s.rotation.y = r;
-    s.visible = g.visible;
+  /** Griffpunkt eines Sanitäters an der Trage (0 vorn am Kopfende, 1 hinten). */
+  private gripPoint(k: number) {
+    const hx = Math.sin(this.sh), hz = Math.cos(this.sh), d = (STRETCHER_LEN / 2 + 0.45) * (k === 0 ? 1 : -1);
+    return { x: this.sx + hx * d, z: this.sz + hz * d };
+  }
+
+  /**
+   * Sanitäter weich zu einem Punkt gehen lassen und am Ende in Richtung `face` drehen (höchstens `CREW_TURN` rad/s, keine
+   * Sprünge). true, wenn er dort steht und ausgerichtet ist.
+   */
+  private walkMedic(k: number, x: number, z: number, face: number, dt: number, speed = 1.8): boolean {
+    const m = this.medics[k], g = m.group, dx = x - g.position.x, dz = z - g.position.z, d = Math.hypot(dx, dz);
+    const turn = (h: number) => { const diff = angDiff(h, g.rotation.y); g.rotation.y += Math.sign(diff) * Math.min(Math.abs(diff), CREW_TURN * dt); return Math.abs(diff) < 0.05; };
+    if (d > 0.06) {
+      const st = Math.min(d, speed * dt);
+      g.position.set(g.position.x + (dx / d) * st, this.ground(x, z), g.position.z + (dz / d) * st);
+      turn(d > 0.4 ? Math.atan2(dx, dz) : face);
+      m.crouch(0); m.animate(speed, dt);
+      return false;
+    }
+    g.position.set(x, this.ground(x, z), z);
+    const ok = turn(face);
+    m.animate(ok ? 0 : 0.6, dt);
+    return ok;
+  }
+  /** Beide an die Griffe gehen lassen; true, wenn beide dort stehen. */
+  private walkToGrips(dt: number) {
+    let ok = true;
+    for (const k of [0, 1]) { const p = this.gripPoint(k); this.medics[k].grip(0); if (!this.walkMedic(k, p.x, p.z, this.sh, dt)) ok = false; }
+    return ok;
   }
 
   /** Trage auf freiem Weg zum Ziel schieben (Umweg um Hindernisse wird beim ersten Aufruf je Ziel geplant). */
@@ -247,7 +274,8 @@ export class StretcherCrew {
   }
 
   /** Lage des Verletzten: Mitte, Ausrichtung (Kopfrichtung) und Seite, auf der die Trage steht. */
-  private patientAxis() {
+  private patientAxis() { return (this.axis ??= this.computeAxis()); }
+  private computeAxis() {
     const p = this.patient!, r = p.h.group.rotation.y;
     const hx = -Math.sin(r), hz = -Math.cos(r); // Kopfrichtung
     const cx = p.x + hx * (BODY_LEN / 2), cz = p.z + hz * (BODY_LEN / 2);
@@ -263,15 +291,14 @@ export class StretcherCrew {
     const along = k === 0 ? 0.55 : -0.35, x = a.cx + a.hx * along - a.lx * 0.7, z = a.cz + a.hz * along - a.lz * 0.7;
     const m = this.medics[k], g = m.group, dx = x - g.position.x, dz = z - g.position.z, d = Math.hypot(dx, dz);
     if (d > 0.1) { // hingehen
-      const s = Math.min(d, 1.8 * dt);
-      g.position.set(g.position.x + (dx / d) * s, this.ground(x, z), g.position.z + (dz / d) * s);
-      g.rotation.y = Math.atan2(dx, dz);
-      m.crouch(0); m.grip(0); m.animate(1.8, dt);
+      m.grip(0);
+      this.walkMedic(k, x, z, Math.atan2(a.lx, a.lz), dt);
       return false;
     }
-    g.rotation.y = Math.atan2(a.lx, a.lz); // Blick zum Liegenden und zur Trage
-    m.crouch(crouch); m.grip(gripK); m.animate(0, dt);
-    return true;
+    const want = Math.atan2(a.lx, a.lz), diff = angDiff(want, g.rotation.y); // Blick zum Liegenden und zur Trage, weich eindrehen
+    g.rotation.y += Math.sign(diff) * Math.min(Math.abs(diff), CREW_TURN * dt);
+    m.crouch(Math.abs(diff) < 0.3 ? crouch : 0); m.grip(gripK); m.animate(0, dt);
+    return Math.abs(diff) < 0.3;
   }
 
   /** Ein Schritt; true, sobald alles eingeladen ist und die Türen zu sind. */
@@ -292,8 +319,9 @@ export class StretcherCrew {
         const f = this.fwd(), from = this.v.spec.length / 2 - 1.3, to = this.v.spec.length / 2 + 1.6, s = from + (to - from) * ease(this.t / 1.6);
         this.sx = this.v.x - f.x * s; this.sz = this.v.z - f.z * s; this.sh = this.v.heading;
         this.stretcher.visible = s > this.v.spec.length / 2 - 0.6;
-        this.place(this.t > 1.0, 0.8, dt);
-        if (this.t > 1.7) next(this.patient ? 'approach' : 'board');
+        this.place();
+        const atGrips = this.t > 0.8 ? this.walkToGrips(dt) : (this.medics.forEach((m) => m.animate(0, dt)), false);
+        if ((this.t > 1.7 && atGrips) || this.t > 5) { this.place(true, 0, dt); next(this.patient ? 'approach' : 'board'); }
         break;
       }
       case 'approach': { // gemeinsam zum Verletzten schieben, neben ihm abstellen
@@ -332,8 +360,9 @@ export class StretcherCrew {
       }
       case 'raise': { // Trage hochfahren, Sanitäter an die Griffe
         this.lift = ease(this.t / 1.0);
-        this.place(true, 0, dt);
-        if (this.t > 1.1) next('back');
+        this.place();
+        const ok = this.walkToGrips(dt);
+        if ((this.t > 1.1 && ok) || this.t > 6) { this.place(true, 0, dt); next('back'); }
         break;
       }
       case 'back': { // zurück zum Heck
@@ -345,10 +374,10 @@ export class StretcherCrew {
       case 'load': { // Kopfende voran hinein, vorderer Sanitäter tritt zur Seite, hinterer schiebt nach
         const f = this.fwd(), from = this.v.spec.length / 2 + 2.3, to = this.v.spec.length / 2 - 1.3, s = from + (to - from) * ease(this.t / 1.8);
         this.sx = this.v.x - f.x * s; this.sz = this.v.z - f.z * s;
-        this.place(true, 0.7, dt);
-        const p = this.rear(0.6), side = this.medics[0];
-        side.group.position.set(p.x + f.z * 1.1, this.ground(p.x, p.z), p.z - f.x * 1.1);
-        side.grip(0); side.animate(0, dt);
+        this.place(true, 0.7, dt, 1); // nur der hintere schiebt
+        const p = this.rear(0.6);
+        this.medics[0].grip(0);
+        this.walkMedic(0, p.x + f.z * 1.1, p.z - f.x * 1.1, this.v.heading + Math.PI, dt);
         if (this.t > 1.9) { this.stretcher.visible = false; if (this.patient) this.patient.h.group.visible = false; if (this.sheet) this.sheet.visible = false; next('board'); }
         break;
       }
@@ -364,12 +393,22 @@ export class StretcherCrew {
     return false;
   }
 
-  /** Alles aus der Szene nehmen (Türen vom Wagen, Trage, Sanitäter; der Verletzte gehört dem Aufrufer). */
+  /** Tuch über dem Liegenden (folgt der Figur: am Boden, beim Umheben, auf der Trage). */
+  private placeSheet() {
+    const s = this.sheet, p = this.patient;
+    if (!s || !p || !s.visible) return;
+    const g = p.h.group, r = g.rotation.y;
+    s.position.set(g.position.x - Math.sin(r) * (BODY_LEN / 2), g.position.y + 0.2, g.position.z - Math.cos(r) * (BODY_LEN / 2));
+    s.rotation.y = r;
+    s.visible = g.visible;
+  }
+
+  /** Alles aus der Szene nehmen (Türen vom Wagen, Trage, Sanitäter, Tuch; der Verletzte gehört dem Aufrufer). */
   dispose() {
+    if (this.sheet) this.scene.remove(this.sheet);
     for (const d of this.doors) d.removeFromParent();
     this.doors = [];
     this.scene.remove(this.stretcher);
     for (const m of this.medics) this.scene.remove(m.group);
-    if (this.sheet) this.scene.remove(this.sheet);
   }
 }

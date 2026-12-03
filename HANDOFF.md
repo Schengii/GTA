@@ -11,7 +11,7 @@ Mein GTA: Three.js/TypeScript/Vite-Browserspiel (`npm run dev`, Port 5173). Stan
 
 ## Entscheidungen
 - Straßenraster bleibt; neue Optik nur mit eigenem Zufallsstrom. Rampen nur im Umland, abseits der Straßen (kein KI-Verkehr hinein).
-- Leistungsbudget 510k/550k/110k Dreiecke (`e2e/perf.e2e.ts`); zuletzt (2026-12-03) Stadt 469k, Stadtrand 512k, Wüste 94k. Flughafen und Basis werden dort nicht gemessen.
+- Leistungsbudget 510k/550k/110k Dreiecke (`e2e/perf.e2e.ts`); zuletzt (2026-12-03) Stadt ~500k, Stadtrand ~521k, Wüste 90k; Stadt hat kaum noch Luft (neue Details dort nur mit Ausgleich). Flughafen und Basis werden dort nicht gemessen.
 - Grafikstufe spart Pixel, nicht CPU. Bundle-Budget 650 kB (2026-12-03 von 630 kB angehoben; zuletzt 621,1 kB, Three.js eigener Chunk; nachgeladen werden Flughafen-/Basis-Deko `world/siteDecor.ts` und die Innenräume `world/interior.ts`).
 - PRs öffnet Claude, gemergt wird nur nach Freigabe; eigene Dev-Server beenden.
 - Browsertests mit `?seed` hängen vom Zufallsstrom ab: eine Änderung an der Zahl der `Math.random`-Aufrufe kann Szenarien verschieben. Prüfungen daher über Zeitfenster (Höchstwerte), nicht über Einzelwerte.
@@ -19,7 +19,7 @@ Mein GTA: Three.js/TypeScript/Vite-Browserspiel (`npm run dev`, Port 5173). Stan
 ## Offene Punkte
 - Handtest fehlt (M1): Controller, Ton, schwacher Grafikchip, Spielgefühl von Sprüngen, Einsatzfahrten, Zielen, Fluchten und Panzer (Checkliste `docs/SPIELTEST.md`).
 - Notruf: 2,1 % der Anfahrten mit Einzelsprung bei `FINAL_LIMIT` (Rauschgrenze). Verworfen: Ziel `roadSpotNear` statt Spieler (5,2 %), langsamere Kurven für lange Wagen (2,6 %).
-- Ideen: detailliertere Straßenmöbel, weitere selten genutzte Teile nachladen (Kandidat: Wrack-Einsatz `traffic/rescue.ts`, `stretcher.ts`, `cordon.ts`).
+- Ideen: weitere selten genutzte Teile nachladen (Wrack-Einsatz seit 2026-12-03 nachgeladen; `cordon.ts` bleibt wegen der Unfallermittlung im Hauptbundle).
 
 ## Nächster Schritt
 1. Handtest nach `docs/SPIELTEST.md`, Ergebnis dort eintragen; daraus Balance-Punkte ableiten.

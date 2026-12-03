@@ -4,7 +4,7 @@ import type { ChunkManager } from '../world/chunkManager';
 import { groundHeight } from '../world/city';
 import type { Ped, PedestrianManager } from '../npc/pedestrians';
 import { driveRoute as driveTo } from './autodrive';
-import { spawnOnRoad, type Responder } from './rescue';
+import { spawnOnRoad, type Responder } from './responder';
 import { StretcherCrew, type CrewBox } from './stretcher';
 
 /** Sekunden zwischen dem Fund (Zeuge ruft an) und der Abfahrt des Leichenwagens: Die Polizei ist zuerst am Ort. */

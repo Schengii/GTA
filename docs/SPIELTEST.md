@@ -40,6 +40,8 @@ Checkliste zum Abhaken. Vorher einmal eine echte Taste drücken (schaltet den To
 - [ ] Radio: im Auto Q (Controller B) schaltet den Sender, Wechsel hörbar, kein Knacken
 - [ ] Getriebe: Motorton steigt im Gang und fällt beim Hochschalten hörbar ab; Sportwagen dreht hoch, LKW/Bus schalten träge; Tacho zeigt den Gang
 - [ ] Freies Zielen aus dem Auto: Rechtsklick im Fahren, Arm und Kugeln folgen dem Blick links/rechts/vorn, nach hinten begrenzt; mit Controller über den rechten Stick
+- [ ] Schulterkamera beim Zielen im Auto: Fadenkreuz frei über dem Dach; mit Gewehr in der Hand wechselt Rechtsklick auf MP/Revolver/Pistole, zu Fuß kommt das Gewehr zurück
+- [ ] Scharfschützengewehr: Zielfernrohr (Rechtsklick) fühlt sich mit Maus gut an, Treffer auf große Entfernung; Revolver kräftig
 - [ ] Motor: Drehzahl steigt mit Gas, Leerlauf beim Stehen
 - [ ] Sirene: Streifenwagen bei 1 Stern und Feuerwehr per Handy (P, Notruf) hörbar, wird mit Abstand leiser
 - [ ] Schüsse: eigene Waffe, Wachmann am Geldtransporter
@@ -64,6 +66,7 @@ Checkliste zum Abhaken. Vorher einmal eine echte Taste drücken (schaltet den To
 - [ ] Fahndung mit Zeugen: Auto klauen ohne Zuschauer (keine Sterne), vor einer Kamera (Meldung nach 3 s), neben Passanten (Anruf); 5 Sternen mit schnellem Wagen oder durch Tunnel/Brücke entkommen; Verkehr bleibt nicht hängen
 - [ ] Kamera zerschießen (Gehäuse klappt herunter, Minikarte grau), danach vor ihr ein Auto klauen: keine Meldung; nach dem Tod sind die Sterne weg
 - [ ] Passanten umfahren: Leiche bleibt liegen, Zeuge ruft an, Polizei kommt, dann Leichenwagen mit Trage und Tuch; bei Fahndung versteckt bleiben: Streifen suchen um den Tatort, Passanten melden dich
+- [ ] Wrack-Einsatz ansehen: Rettungswagen wartet, bis abgesperrt ist; Trage ohne Ruckeln; Abschleppwagen setzt rückwärts an, Wrack schwenkt bei der Fahrt nach
 
 | Datum | Gerät / Controller | Grafikstufe: FPS | Ergebnis |
 | --- | --- | --- | --- |
