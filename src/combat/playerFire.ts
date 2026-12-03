@@ -21,6 +21,7 @@ type Dir = { dx: number; dy: number; dz: number };
 
 export interface PlayerFireEnv {
   camera: THREE.Camera;
+  scene: THREE.Scene;
   bullets: Bullets;
   grenades: Grenades;
   particles: Particles;
@@ -73,6 +74,22 @@ export function createPlayerFire(env: PlayerFireEnv) {
   /** Kampfpanzer: Nachladezeit der Kanone. */
   let tankCd = 0;
   const tankMuzzle = new THREE.Vector3();
+  /** Einschlagmarkierung der Kanone: Ring am Boden (rot = bereit, grau = lädt nach), nur im Panzer sichtbar. */
+  const markMat = new THREE.MeshBasicMaterial({ color: 0xff3b30, transparent: true, opacity: 0.75, depthWrite: false, side: THREE.DoubleSide });
+  const mark = new THREE.Mesh(new THREE.RingGeometry(0.75, 1, 28).rotateX(-Math.PI / 2), markMat);
+  mark.add(new THREE.Mesh(new THREE.CircleGeometry(0.16, 12).rotateX(-Math.PI / 2), markMat));
+  mark.visible = false; mark.renderOrder = 5;
+  env.scene.add(mark);
+
+  /** Einschlag entlang des Rohrs: Abstand und Punkt (Mündung bei tankMuzzle). */
+  function aimPoint(v: Vehicle, dx: number, dz: number) {
+    v.muzzle!.getWorldPosition(tankMuzzle);
+    const { x: mx, y: my, z: mz } = tankMuzzle;
+    const targets = vehicles.filter((o) => o !== v && !o.wrecked && Math.hypot(o.x - mx, o.z - mz) < TANK_RANGE + 6).map((o) => ({ x: o.x, z: o.z, r: o.spec.width * 0.6 }));
+    const t = shellImpact(mx, my, mz, dx, dz, TANK_RANGE, (len) => city.rayHit({ ox: mx, oy: my, oz: mz, dx, dy: 0, dz }, len)?.t ?? null, targets, (x, z) => groundHeight(x, z, my));
+    const ix = mx + dx * t, iz = mz + dz * t, gy = groundHeight(ix, iz, my);
+    return { t, mx, my, mz, ix, iz, gy, iy: Math.max(gy + 0.4, my - 0.6) };
+  }
 
   function showCarArm() {
     const driving = env.driving();
@@ -144,14 +161,17 @@ export function createPlayerFire(env: PlayerFireEnv) {
     const tur = v.turret!;
     tankCd = Math.max(0, tankCd - dt);
     tur.rotation.y = turnTurret(tur.rotation.y, v.heading, env.yaw() + Math.PI, dt).yaw;
+    const a = v.heading + tur.rotation.y, dx = Math.sin(a), dz = Math.cos(a);
+    const p = aimPoint(v, dx, dz);
+    mark.visible = !v.wrecked;
+    const back = Math.max(0, p.t - 1.2); // vor die Wand bzw. das Ziel, nicht in den Mauerfuß
+    const bx = p.mx + dx * back, bz = p.mz + dz * back;
+    mark.position.set(bx, groundHeight(bx, bz, p.my) + 0.08, bz);
+    mark.scale.setScalar(1 + p.t / 60);
+    markMat.color.setHex(tankCd > 0 ? 0x9a9a9a : 0xff3b30);
     if (!env.triggerDown() || tankCd > 0 || v.wrecked) return;
     tankCd = TANK_RELOAD;
-    const a = v.heading + tur.rotation.y, dx = Math.sin(a), dz = Math.cos(a);
-    v.muzzle!.getWorldPosition(tankMuzzle);
-    const { x: mx, y: my, z: mz } = tankMuzzle;
-    const targets = vehicles.filter((o) => o !== v && !o.wrecked && Math.hypot(o.x - mx, o.z - mz) < TANK_RANGE + 6).map((o) => ({ x: o.x, z: o.z, r: o.spec.width * 0.6 }));
-    const t = shellImpact(mx, my, mz, dx, dz, TANK_RANGE, (len) => city.rayHit({ ox: mx, oy: my, oz: mz, dx, dy: 0, dz }, len)?.t ?? null, targets, (x, z) => groundHeight(x, z, my));
-    const ix = mx + dx * t, iz = mz + dz * t, iy = Math.max(groundHeight(ix, iz, my) + 0.4, my - 0.6);
+    const { t, mx, my, mz, ix, iz, iy } = p;
     bullets.fire(mx, my, mz, dx, (iy - my) / Math.max(1, t), dz, TANK_SHELL_SPEED, 0, 'player', t / TANK_SHELL_SPEED);
     env.shell({ t: t / TANK_SHELL_SPEED, x: ix, y: iy, z: iz, byPlayer: true });
     sfx.shot('boom'); particles.flash(mx, my, mz); particles.sparks(mx, my, mz, 10);
@@ -166,6 +186,7 @@ export function createPlayerFire(env: PlayerFireEnv) {
   function update(dt: number, side: number, reticle: HTMLElement | null, aiming: boolean) {
     const driving = env.driving();
     if ((carArmT > 0 && (carArmT -= dt) <= 0) || !driving) carArm.visible = false;
+    if (!driving || driving.spec.kind !== 'tank') mark.visible = false;
     carFireSide = side;
     if (!reticle) return;
     if (aiming && loadout.current !== 'grenade') {

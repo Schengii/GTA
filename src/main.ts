@@ -1602,7 +1602,7 @@ const explodeGrenade = shots.explosion;
 
 /** Schießen des Spielers: Waffe, Arm im Auto, Granate, Panzerkanone, Fadenkreuz (combat/playerFire.ts). */
 const playerFire = createPlayerFire({
-  camera, bullets, grenades, particles, sfx, pedestrians, loadout, city, vehicles,
+  camera, scene, bullets, grenades, particles, sfx, pedestrians, loadout, city, vehicles,
   player: () => player, driving: () => driving, indoors: () => !!interior, gunDown, triggerDown, yaw: () => yaw,
   aimAssist, crosshairAssist, crosshairPoint, shotHeard,
   onShot: (crime) => { progress.shots++; if (crime > 0) wanted.crime(crime); },
