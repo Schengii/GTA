@@ -1,7 +1,7 @@
 import { CHUNK_SIZE } from './dims';
 import { BASE, baseY } from './terrain';
 import type { ChunkData } from './city';
-import { BASE_BARRELS, BASE_SANDBAGS, BASE_TENTS } from './siteDecor';
+import { BASE_BARRELS, BASE_SANDBAGS, BASE_TENTS } from './siteLayout';
 
 /** Parkplätze der Fahrzeuge in der Basis (Heading nach Osten, Nase zur Halle): Panzer vorn, gepanzerte SUVs dahinter. */
 export const BASE_SPOTS: { x: number; z: number; heading: number; kind: 'tank' | 'armored' }[] = [

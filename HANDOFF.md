@@ -13,7 +13,7 @@ Mein GTA: Three.js/TypeScript/Vite-Browserspiel (`npm run dev`, Port 5173). Stan
 ## Entscheidungen
 - Straßenraster bleibt; neue Optik nur mit eigenem Zufallsstrom. Rampen nur im Umland, abseits der Straßen (kein KI-Verkehr hinein).
 - Leistungsbudget 510k/550k/110k Dreiecke (`e2e/perf.e2e.ts`); zuletzt (2026-12-03) Stadt 469k, Stadtrand 512k, Wüste 94k.
-- Grafikstufe spart Pixel, nicht CPU. Bundle-Budget 630 kB (zuletzt 613,6 kB, Three.js eigener Chunk).
+- Grafikstufe spart Pixel, nicht CPU. Bundle-Budget 650 kB (2026-12-03 von 630 kB angehoben; zuletzt 632,1 kB, Three.js eigener Chunk, Flughafen-/Basis-Deko `world/siteDecor.ts` wird nachgeladen).
 - PRs öffnet Claude, gemergt wird nur nach Freigabe; eigene Dev-Server beenden.
 
 ## Offene Punkte

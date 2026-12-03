@@ -54,9 +54,18 @@ test('Einsatzdienst: Rettungswagen, Feuerwehr und Streife bringen Geld und zähl
     g.police.clear(); g.wanted.clear();
     car = board(g, g.POLICE_SPEC);
     // 2 s mit Fluchtwagen abwarten; scheitert ein Einsatz (je nach Zufallsstrom), kommt nach DUTY_WAIT der nächste
-    for (let i = 0, n = 0; i < 800 && n < 40; i++) { g.step(0.05); n = g.getDutySuspect() && g.duty.phase === 'goto' ? n + 1 : 0; }
+    // Fluchttempo: höchstes Tempo in den ersten 5 s (ein Einzelwert nach 2 s hängt vom Verkehr an der Startstelle ab)
+    let top = 0, last: any = null;
+    for (let i = 0, n = 0; i < 800 && n < 100; i++) {
+      g.step(0.05);
+      const s = g.getDutySuspect();
+      if (s !== last) { last = s; top = 0; }
+      n = s && g.duty.phase === 'goto' ? n + 1 : 0;
+      if (s && n > 0) top = Math.max(top, s.speed);
+      if (n >= 40 && top > 4) break;
+    }
     const sus = g.getDutySuspect();
-    out.police = { offered: g.duty.phase, suspect: !!sus, fled: sus ? Math.round(sus.speed) : -1,
+    out.police = { offered: g.duty.phase, suspect: !!sus, fled: sus ? Math.round(top) : -1,
       diag: { kind: g.duty.kind, drive: g.getDriving()?.spec?.name ?? null, stars: g.wanted.stars, mission: g.missions.phase, money: money() } };
     if (!sus) return out;
     m0 = money();

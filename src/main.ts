@@ -24,7 +24,7 @@ import { statRows } from './ui/statRows';
 import { ramps } from './world/ramps';
 import { buildRampMesh } from './world/rampMesh';
 import { BridgeArches } from './world/bridgeArch';
-import { SiteDecor } from './world/siteDecor';
+import { SITE_REACH, SITE_CENTERS } from './world/siteLayout';
 import { COLLECTIBLE_COUNT, collectibleAt, collectibles, foundCount, markFound, pickupReward } from './world/collectibles';
 import { buildPackageMesh, updatePackageMesh } from './world/collectibleMesh';
 import { StuntTracker, STUNT_XP, stuntCount, stuntMessage } from './gameplay/stunts';
@@ -527,7 +527,14 @@ const minimap = new Minimap();
 scene.add(buildRampMesh(ramps()));
 /** Stahlbögen der Flussbrücken im Norden (nur in Spielernähe). */
 const bridgeArches = new BridgeArches(scene);
-const siteDecor = new SiteDecor(scene);
+/** Ausstattung von Flughafen und Basis: Modul erst in der Nähe nachladen (spart Startgröße). */
+let siteDecor: { update(px: number, pz: number, dt: number): void } | null = null, siteDecorLoading = false;
+function updateSiteDecor(px: number, pz: number, dt: number) {
+  if (siteDecor) { siteDecor.update(px, pz, dt); return; }
+  if (siteDecorLoading || !SITE_CENTERS.some((c) => Math.hypot(px - c.x, pz - c.z) < SITE_REACH + 150)) return;
+  siteDecorLoading = true;
+  void import('./world/siteDecor').then((m) => { siteDecor = new m.SiteDecor(scene); }).catch(() => { siteDecorLoading = false; });
+}
 const stunts = new StuntTracker(0, (id) => ramps()[id]?.goal ?? 24);
 function updateStunts(dt: number) {
   const v = driving;
@@ -2275,7 +2282,7 @@ function update(dt: number) {
   speedEl.textContent = driving ? `${Math.round(Math.abs(driving.forwardSpeed) * 3.6)} km/h · Tank ${Math.round(driving.fuel)} %` : '';
   city.update(player.position.x, player.position.z);
   bridgeArches.update(player.position.x, player.position.z);
-  siteDecor.update(player.position.x, player.position.z, dt);
+  updateSiteDecor(player.position.x, player.position.z, dt);
   ground.position.set(player.position.x, -14.5, player.position.z);
   water.position.set(Math.round(player.position.x / 62) * 62, SEA_LEVEL, Math.round(player.position.z / 62) * 62);
   waterTime.value += dt;

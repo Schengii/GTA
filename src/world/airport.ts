@@ -1,7 +1,7 @@
 import { CHUNK_SIZE } from './dims';
 import { AIRPORT, airportY } from './terrain';
 import type { ChunkData } from './city';
-import { AIRPORT_RADAR, APRON_VEHICLES, PARKED_PLANES } from './siteDecor';
+import { AIRPORT_RADAR, APRON_VEHICLES, PARKED_PLANES } from './siteLayout';
 
 /** Landebahn (Ost-West): Mittellinie z, Anfang (Schwelle West) und Ende (Ost), Breite. */
 export const RUNWAY = { z: -400, x0: 1935, x1: 2600, w: 26 };
