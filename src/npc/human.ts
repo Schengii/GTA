@@ -144,7 +144,7 @@ export function createHuman(opts: HumanOpts): Human {
     [-0.55, 0.62, -1.95, -0.6, -0.58, -1.85, 0, 0.05, 0.05, 0.05, 0], // Arme verschränkt
     [0.32, 0.2, -0.75, 0.32, -0.2, -0.75, 0.02, 0.05, 0.12, 0, 0], // Hände hinterm Rücken
     [0.2, -0.6, -1.6, 0.2, 0.6, -1.6, -0.03, 0.12, 0.03, 0, 1.4], // Hände an der Hüfte (Oberarm gedreht, damit der Unterarm nach innen knickt)
-    [-0.95, 0.35, -1.75, 0, 0, -0.25, 0, 0.05, 0.05, 0.38, 0], // Blick auf die Uhr
+    [-0.35, 0.36, -1.25, 0, 0, -0.25, 0, 0.05, 0.05, 0.38, 0.5], // Blick auf die Uhr (Hand vor der Brust)
   ];
   const pose: Pose = [...POSES[0]];
   let poseIdx = 0, poseT = 2 + r() * 6, lookT = 1 + r() * 3, lookYaw = 0, lookCur = 0;
