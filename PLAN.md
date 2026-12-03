@@ -44,8 +44,10 @@ Format: Nr | Fund | Priorität | Aufwand (S ≤ 2 h, M ≤ 1 Tag, L mehr) | Fert
 - [x] C2 | Innenräume: Deckenlicht überstrahlt, Bank leer, Schild verdeckt | P3 | M | Vorher/nachher-Bilder
 
 ### Phase 5 – Balance (braucht Handtest)
-- [ ] D1 | Tod kostet höchstens $300, Waffen bleiben | P2 | M | Wirtschaftstabelle, neue Staffel, Waffen bei Festnahme einziehen
-- [ ] D2 | Fahndung 4–5 Sterne: Entkommen möglich? | P2 | S | Handtest dokumentiert, Werte angepasst
+- [x] D1 | Tod kostet höchstens $300, Waffen bleiben | P2 | M | Wirtschaftstabelle, neue Staffel, Waffen bei Festnahme einziehen
+- [x] D2 | Fahndung 4–5 Sterne: Entkommen möglich? | P2 | S | Handtest dokumentiert, Werte angepasst
+  - D1 umgesetzt: Tod 10 %, Festnahme 15 % über $150, Obergrenze `penaltyCap(level)` ($300 auf Stufe 1, +$150 je Stufe, höchstens $2000, Festnahme ×1,5); Festnahme zieht Waffen ein (`Loadout.confiscate`, auch beim Neuladen). Wirtschaftstabelle im Vault.
+  - D2 gemessen (Fahrt auf gerader Landstraße): Hubschrauber mit 30 m/s holte bei 4 Sternen jedes Auto unter ~110 km/h ein. Jetzt bei 4 Sternen 24 m/s (`heliSpeedFor`): Entkommen mit 108 km/h nach 68 s, 5 Sterne unverändert (ab ~125 km/h oder Versteck). Spielgefühl im Handtest prüfen.
 
 ### Phase 6 – Technik
 - [ ] T3 | Coverage zählt ungeladene Dateien nicht (main.ts fehlt), Schwelle 69 % greift nicht | P2 | S | Bericht enthält main.ts, Schwelle neu gesetzt
