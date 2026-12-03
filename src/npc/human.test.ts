@@ -1,6 +1,7 @@
 import { describe, it, expect } from 'vitest';
 import * as THREE from 'three';
 import { createHuman, randomLook } from './human';
+import { BODY, BONE } from './humanBody';
 
 const meshes = (h: ReturnType<typeof createHuman>) => { const l: THREE.Mesh[] = []; h.group.traverse((o) => { if ((o as THREE.Mesh).isMesh) l.push(o as THREE.Mesh); }); return l; };
 
@@ -135,6 +136,24 @@ describe('Figur: natürlicher Gang', () => {
     for (let i = 0; i < 4000; i++) { h.animate(0, 0.05); // 200 s: Ruhehaltung ist zufällig, bei 60 s fehlte sie in rund 3 % der Läufe
       seen.add(Math.round(h.group.getObjectByName('elbowL')!.rotation.x * 10)); }
     expect(seen.size).toBeGreaterThan(3); // Ruhehaltung wechselt (Arme verschränkt, Uhr, Hüfte …)
+  });
+  it('keine Ruhehaltung hebt die Hände über die Brust (sähe aus wie „Hände hoch“)', () => {
+    const real = Math.random;
+    try {
+      // Zufall fest: r ≥ 0,4 wählt Haltung 1 + floor(r · 6), also 3 verschränkt, 4 Rücken, 5 Hüfte, 6 Uhr
+      for (const r of [0.45, 0.55, 0.75, 0.9]) {
+        Math.random = () => r;
+        const h = createHuman({ shirt: 0x2f6fb5, pants: 0x223355, skin: 0xf0c8a0 });
+        for (let i = 0; i < 400; i++) h.animate(0, 0.05);
+        h.group.updateMatrixWorld(true);
+        const bones = (meshes(h)[0] as THREE.SkinnedMesh).skeleton.bones;
+        for (const [arm, elbow] of [[BONE.armL, BONE.elbowL], [BONE.armR, BONE.elbowR]]) {
+          const shoulder = bones[arm].getWorldPosition(new THREE.Vector3()).y;
+          const hand = new THREE.Vector3(0, -BODY.foreArm, 0).applyMatrix4(bones[elbow].matrixWorld).y;
+          expect(hand, `Haltung bei r=${r}`).toBeLessThan(shoulder - 0.15);
+        }
+      }
+    } finally { Math.random = real; }
   });
   it('zwei Figuren gehen nicht im Gleichschritt', () => {
     const a = mk(), b = mk();
