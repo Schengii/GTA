@@ -98,7 +98,7 @@ import { AirTraffic } from './traffic/airTraffic';
 import { BridgeWalkers } from './npc/bridgeWalkers';
 import { Aircraft, type FlightInput } from './vehicles/aircraft';
 import { FLYABLES } from './world/airport';
-import { airportY } from './world/terrain';
+import { airportY, biomeAt } from './world/terrain';
 import { HELI_DAMAGE } from './npc/helicopter';
 import { Clouds, HORIZON_COLOR, createSky, createStars } from './render/sky';
 import { angleDelta } from './util/angle';
@@ -1982,6 +1982,13 @@ function showCarArm() {
   else { carArm.position.set(-carFireSide * (sp.width / 2 - 0.1), 1.0, 0.3); carArm.rotation.y = -carFireSide * Math.PI / 2; }
   carArm.visible = true; carArmT = 0.22;
 }
+/** Hört jemand den Schuss? In der Stadt immer; im Umland nur Passanten (60 m), Beamte (90 m) oder Autofahrer (50 m) in der Nähe. */
+function shotHeard(x: number, z: number) {
+  if (biomeAt(x, z) === 'city') return true;
+  const near = (px: number, pz: number, r: number) => (px - x) ** 2 + (pz - z) ** 2 < r * r;
+  return pedestrians.peds.some((p) => p.state === 'walk' && near(p.x, p.z, 60)) || police.officers.some((o) => o.state === 'run' && near(o.x, o.z, 90))
+    || vehicles.some((v) => v !== driving && v.aiControlled && !v.wrecked && near(v.x, v.z, 50));
+}
 function fireWeapon(id: WeaponId, spec: WeaponSpec) {
   pedestrians.alarm(player.position.x, player.position.z, 40, 5); // Schüsse: Passanten fliehen
   // Aus dem Auto: Schuss in Fahrtrichtung oder seitlich aus dem Fenster, größerer Zielassistent
@@ -2012,7 +2019,7 @@ function fireWeapon(id: WeaponId, spec: WeaponSpec) {
   particles.flash(mx, my, mz);
   if (id === 'shotgun') particles.flash(mx + fx * 0.3, my, mz + fz * 0.3);
   recoilT = id === 'shotgun' ? 0.12 : 0.05;
-  wanted.crime(id === 'shotgun' ? 0.4 : 0.15); // Schüsse in der Stadt fallen auf
+  if (shotHeard(player.position.x, player.position.z)) wanted.crime(id === 'shotgun' ? 0.4 : 0.15); // Schüsse fallen in der Stadt oder vor Zeugen auf
 }
 
 function throwGrenade() {

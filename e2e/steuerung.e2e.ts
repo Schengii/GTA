@@ -91,3 +91,22 @@ test('Aussteigen bei Tempo: F bremst ab und steigt dann aus, erneut F fährt wei
   expect(r.exited).toBe(true);
   expect(r.steps).toBeLessThan(80); // höchstens 4 s bremsen
 });
+
+test('Schüsse: in der Wüste ohne Zeugen keine Fahndung, in der Stadt schon', async ({ page }) => {
+  await page.goto('/?seed=1&manual&norender');
+  await page.waitForFunction(() => !!(window as any).__game);
+  const r = await g<{ desert: number; shotsDesert: number; city: number }>(page, `(q) => {
+    const kd = (c, d) => window.dispatchEvent(new KeyboardEvent(d ? 'keydown' : 'keyup', { code: c }));
+    q.ui.start(); q.step(0.05); q.police.clear(); q.wanted.clear();
+    const shoot = () => { kd('KeyG', true); for (let i = 0; i < 30; i++) q.step(0.05); kd('KeyG', false); q.step(0.05); };
+    q.tp(2700, 600, 0); for (let i = 0; i < 20; i++) q.step(0.05);
+    const s0 = q.progress.shots; shoot();
+    const desert = q.wanted.heat, shotsDesert = q.progress.shots - s0;
+    q.loadout.addAmmoAll(); q.tp(55, 25, 0); for (let i = 0; i < 20; i++) q.step(0.05); q.police.clear(); q.wanted.clear();
+    shoot();
+    return { desert, shotsDesert, city: q.wanted.heat };
+  }`);
+  expect(r.shotsDesert).toBeGreaterThan(0);
+  expect(r.desert).toBe(0);
+  expect(r.city).toBeGreaterThan(0);
+});
