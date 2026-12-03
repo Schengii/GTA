@@ -1,5 +1,6 @@
 import { esc } from './html';
 import { Loadout, WEAPONS, WEAPON_IDS, type WeaponId } from '../combat/weapons';
+import { weaponIcon } from './weaponIcons';
 
 /**
  * Waffenmenü (Tab): alle Waffen mit Munition, Auswahl per Klick oder Ziffer; Tasten 1 bis 5 und Mausrad wechseln die Waffe.
@@ -11,7 +12,7 @@ export function createWeaponMenu(loadout: Loadout, el: HTMLElement, canUse: () =
     el.innerHTML = '<div class="sh-title">Waffen</div>' + WEAPON_IDS.map((id, i) => {
       const has = loadout.owned.has(id), sp = WEAPONS[id], cur = loadout.current === id;
       const ammo = id === 'grenade' ? `x${loadout.ammo.grenade.reserve}` : `${loadout.ammo[id].mag} / ${loadout.ammo[id].reserve}`;
-      return `<div class="wm-row${cur ? ' cur' : ''}${has ? '' : ' off'}" data-w="${id}"><b>${i + 1}</b> ${esc(sp.name)}<span>${has ? ammo : 'nicht im Besitz'}</span></div>`;
+      return `<div class="wm-row${cur ? ' cur' : ''}${has ? '' : ' off'}" data-w="${id}"><i class="wm-name"><b>${i + 1}</b> ${weaponIcon(id)} ${esc(sp.name)}</i><span>${has ? ammo : 'nicht im Besitz'}</span></div>`;
     }).join('') + '<div class="wm-hint">Tab: schließen</div>';
   }
   function set(on: boolean) { open = on; el.style.display = on ? 'block' : 'none'; if (on) render(); }

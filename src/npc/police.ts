@@ -12,6 +12,7 @@ import { freeParkingSpot } from '../world/parking';
 import { BASE_CENTER, BASE_GATES, BASE_PAD, BASE_PATROL, BASE_SPOTS } from '../world/military';
 import { DIRS, ROAD_CENTER, intersectionCenter, laneOffset } from '../traffic/trafficAI';
 import { Investigations } from './investigation';
+import { AIM_POSES, weaponMesh } from '../combat/models';
 
 /** Welche Art Wagen als Nächstes kommt: 4 Sterne zwei gepanzerte SUVs, 5 Sterne drei SUVs und ein Panzer, sonst Streifenwagen. */
 export function copKindFor(stars: number, armored: number, tanks: number): 'car' | 'armored' | 'tank' {
@@ -80,7 +81,7 @@ export interface Cop {
   home?: { x: number; z: number; heading: number; key: string } | null;
 }
 
-export interface Officer { /** Ermittler am Tatort: wird von Investigations gesteuert, bleibt auch ohne Fahndung */ invest?: boolean; /** Wachsoldat der Basis (patrouilliert, greift Eindringlinge an) */ soldier?: boolean; /** Soldat der Verstärkung bei 5 Sternen */ army?: boolean; wp?: number; human: Human; hp: number; stun?: number; meleeCd?: number; punchT?: number; x: number; z: number; state: 'run' | 'down'; downT: number; shootCd: number; side: number; node: [number, number]; /** Posten an einer Straßensperre: bleibt stehen, bis der Spieler nah kommt */ post?: boolean; /** Vom Spieler gefesselt (blieb niedergeschlagen liegen, Beute genommen) */ cuffed?: boolean; /** Wache vor einer Polizeistation: Standort (schießt auf Gesuchte in Reichweite) */ guard?: { x: number; z: number; key: string } }
+export interface Officer { /** Waffe in der Hand (Pistole, bei Soldaten Sturmgewehr) */ armed?: boolean; /** Ermittler am Tatort: wird von Investigations gesteuert, bleibt auch ohne Fahndung */ invest?: boolean; /** Wachsoldat der Basis (patrouilliert, greift Eindringlinge an) */ soldier?: boolean; /** Soldat der Verstärkung bei 5 Sternen */ army?: boolean; wp?: number; human: Human; hp: number; stun?: number; meleeCd?: number; punchT?: number; x: number; z: number; state: 'run' | 'down'; downT: number; shootCd: number; side: number; node: [number, number]; /** Posten an einer Straßensperre: bleibt stehen, bis der Spieler nah kommt */ post?: boolean; /** Vom Spieler gefesselt (blieb niedergeschlagen liegen, Beute genommen) */ cuffed?: boolean; /** Wache vor einer Polizeistation: Standort (schießt auf Gesuchte in Reichweite) */ guard?: { x: number; z: number; key: string } }
 
 /** Feuerpausen (Sekunden: Mindestwert, Zufallsanteil) und Schadensfaktor der Armee bei 5 Sternen. */
 export const ARMY_HELI_CD: readonly [number, number] = [1.0, 0.9];
@@ -321,6 +322,13 @@ export class PoliceManager {
     }
   }
 
+  /** Waffe ziehen oder wegstecken (Soldaten: Sturmgewehr, sonst Pistole); `aim`: im Anschlag. Vor `animate` aufrufen. */
+  private arm(o: Officer, armed: boolean, aim: boolean) {
+    const long = !!(o.army || o.soldier);
+    if (!!o.armed !== armed) { o.armed = armed; o.human.hold(armed ? weaponMesh(long ? 'rifle' : 'pistol') : null); }
+    o.human.setAim(armed && aim, long ? AIM_POSES.rifle : null);
+  }
+
   /** Wache: steht am Posten, bei Fahndung und Reichweite zielt und schießt sie, sonst bleibt sie stehen. */
   private updateGuard(o: Officer, dt: number, stars: number, tx: number, tz: number, world: ChunkManager | null) {
     const g = o.human.group, dx = tx - o.x, dz = tz - o.z, dist = Math.hypot(dx, dz);
@@ -330,8 +338,8 @@ export class PoliceManager {
       g.rotation.y = Math.atan2(dx, dz);
       o.shootCd -= dt;
       if (o.shootCd <= 0 && dist < OFFICER_RANGE + 8) { o.shootCd = GUARD_CD[0] + Math.random() * GUARD_CD[1]; this.onOfficerFire.forEach((f) => f(o.x, o.z, tx, tz)); }
-      o.human.setAim(true);
-    } else o.human.setAim(false);
+      this.arm(o, true, true);
+    } else this.arm(o, false, false);
     o.human.animate(0, dt);
     g.position.set(o.x, groundHeight(o.x, o.z), o.z);
     void world;
@@ -347,6 +355,7 @@ export class PoliceManager {
     const g = o.human.group, dx = tx - o.x, dz = tz - o.z, dist = Math.hypot(dx, dz);
     const trespass = tx > BASE.x0 - 4 && tx < BASE.x1 + 4 && tz > BASE.z0 - 4 && tz < BASE.z1 + 4;
     let speed = 0, ang = g.rotation.y;
+    this.arm(o, true, trespass && dist < OFFICER_RANGE + 12);
     if (trespass && dist < 160) {
       ang = Math.atan2(dx, dz);
       speed = dist > 12 ? 5 : 0;
@@ -512,6 +521,7 @@ export class PoliceManager {
       g.position.set(o.x, groundHeight(o.x, o.z), o.z);
       if (world) { world.resolveCollisions(g.position, 0.45); o.x = g.position.x; o.z = g.position.z; }
       o.human.setFar(dist > 40);
+      this.arm(o, mode === 'armed', speed === 0 && dist < OFFICER_RANGE && dist >= OFFICER_PUNCH_RANGE);
       o.human.animate(speed, dt);
       o.shootCd -= dt;
       // Nahkampf: Schlag mit der Faust, wenn der Spieler in Reichweite ist (auch bewaffnete Polizisten schlagen aus der Nähe)

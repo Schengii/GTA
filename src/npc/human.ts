@@ -25,13 +25,19 @@ export interface Human {
   phone(on: boolean): void;
   /** Beide Hände vorn an Griffen in Hüfthöhe (Trage schieben, tragen): 0 = aus, 1 = fest im Griff. Wirkt bei animate(). */
   grip(k: number): void;
-  /** Waffenarm waagerecht nach vorn halten (Zielen). */
-  setAim(on: boolean): void;
+  /** Waffenarm waagerecht nach vorn halten (Zielen); mit `pose` beidhändiger Anschlag einer Langwaffe (Schaft an der Schulter). */
+  setAim(on: boolean, pose?: AimPose | null): void;
   /** Gegenstand in die rechte Hand nehmen (lange Achse entlang -y, Spitze zeigt beim Zielen nach vorn); null = leer. */
   hold(obj: THREE.Object3D | null): void;
   /** Ferne Darstellung: ein verschmolzenes Mesh statt sechs Körperteile (ein Zeichenaufruf). Animation läuft unsichtbar weiter, gehaltene Gegenstände bleiben sichtbar. */
   setFar(far: boolean): void;
 }
+
+/**
+ * Beidhändiger Anschlag (Langwaffen): Oberarme [x, z, y] (Reihenfolge XZY), Ellbogen, Handgelenk [x, y, z] und Eindrehen des
+ * Oberkörpers (linke Schulter vor). Werte aus einem Löser, siehe `AIM_POSES` in combat/models.ts.
+ */
+export interface AimPose { armR: readonly [number, number, number]; elbowR: number; wrist: readonly [number, number, number]; armL: readonly [number, number, number]; elbowL: number; spine: number }
 
 /** Frisur: 0 kahl, 1 kurz, 2 lang, 3 Mütze. */
 export type HairStyle = 0 | 1 | 2 | 3;
@@ -126,6 +132,7 @@ export function createHuman(opts: HumanOpts): Human {
     inner.position.y = (-0.28 * buckle + 0.13 * tip) * s; // Hüfte sinkt, liegend Rücken auf dem Boden
   };
   let gripK = 0;
+  let aimPose: AimPose | null = null;
   let aim = false, crouchK = 0, wasCrouched = false, handsK = 0, waving = false, wavePhase = 0, reloadK = 0, calling = false;
   let phase = Math.random() * Math.PI * 2, idle = Math.random() * 10;
   const legLen = B.thigh + B.shin;
@@ -192,6 +199,7 @@ export function createHuman(opts: HumanOpts): Human {
       // Auf und Ab: am höchsten über dem Standbein (zweimal je Doppelschritt), beim Laufen mit Flugphase stärker
       if (crouchK <= 0 && inner.rotation.x === 0) inner.position.y = Math.abs(cs) * (0.028 + 0.04 * run) * gait.bounce * amp * s;
       // Ruhehaltung: nur im Stand und ohne andere Haltung; Wechsel weich überblendet
+      armL.rotation.y = 0; armR.rotation.y = 0; // Drehung um die Oberarmachse nur aus Ruhehaltung oder Anschlag
       const free = !aim && gripK <= 0 && handsK <= 0 && !waving && !calling && reloadK <= 0 && crouchK <= 0 && kneelK <= 0 && fallK <= 0;
       if (free && v < 0.05) {
         if ((poseT -= dt) <= 0) { poseT = 4 + r() * 8; poseIdx = r() < 0.4 ? 0 : 1 + Math.floor(r() * (POSES.length - 1)); }
@@ -242,14 +250,21 @@ export function createHuman(opts: HumanOpts): Human {
       }
       if (waving) { wavePhase += dt * 9; armR.rotation.x = -2.5; armR.rotation.z = -0.3 + Math.sin(wavePhase) * 0.4; elbowR.rotation.x = -0.4; }
       if (calling && handsK <= 0) { armR.rotation.x = -0.55; armR.rotation.z = -0.35; elbowR.rotation.x = -2.35; headJ.rotation.z = 0.12; } // Hand ans Ohr, Kopf leicht geneigt
-      hand.rotation.x = 0;
+      hand.rotation.set(0, 0, 0);
       if (reloadK > 0) { // Waffe zur Brust, kippen, mit der linken Hand das Magazin wechseln, wieder anlegen
         const e = Math.sin(Math.min(1, reloadK) * Math.PI);
         armR.rotation.x = -0.75 - 0.35 * e; armL.rotation.x = -0.35 - 1.0 * e; armL.rotation.z = -0.25 * e;
         elbowR.rotation.x = -0.5 * e; elbowL.rotation.x = -0.9 * e;
         hand.rotation.x = -0.9 * e;
       }
-      if (aim && handsK < 0.5 && !waving && reloadK <= 0) { armR.rotation.x = -1.45; armR.rotation.z = 0; elbowR.rotation.x = 0; spine.rotation.y = 0; }
+      if (aim && handsK < 0.5 && !waving && reloadK <= 0) {
+        if (aimPose) { // Langwaffe: Schaft an der rechten Schulter, linke Hand am Vorderschaft, Kopf bleibt nach vorn gerichtet
+          const a = aimPose;
+          armR.rotation.set(a.armR[0], a.armR[2], a.armR[1]); elbowR.rotation.x = a.elbowR; hand.rotation.set(a.wrist[0], a.wrist[1], a.wrist[2]);
+          armL.rotation.set(a.armL[0], a.armL[2], a.armL[1]); elbowL.rotation.x = a.elbowL;
+          spine.rotation.y = a.spine; headJ.rotation.y = -a.spine;
+        } else { armR.rotation.x = -1.45; armR.rotation.z = 0; armR.rotation.y = 0; elbowR.rotation.x = 0; spine.rotation.y = 0; }
+      }
       if (fallK > 0) { // Zusammenbruch: Knie geben nach, dann flach liegen mit ausgestreckten Armen und leicht gespreizten Beinen
         const { buckle, tip } = fallPhases();
         legL.rotation.x = -0.6 * buckle + 0.06 * tip; legR.rotation.x = -0.5 * buckle + 0.02 * tip;
@@ -270,7 +285,7 @@ export function createHuman(opts: HumanOpts): Human {
     reload(progress: number) { reloadK = Math.max(0, Math.min(1, progress)); },
     crouch(k: number) { crouchK = Math.max(0, Math.min(1, k)); },
     kneel(k: number) { kneelK = Math.max(0, Math.min(1, k)); },
-    setAim(on: boolean) { aim = on; },
+    setAim(on: boolean, pose?: AimPose | null) { aim = on; aimPose = pose ?? null; },
     setFar() { return; }, // ein einziges verformbares Mesh: auch in der Nähe nur ein Zeichenaufruf
     hold(obj: THREE.Object3D | null) {
       hand.clear();

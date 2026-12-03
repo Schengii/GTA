@@ -32,7 +32,8 @@ import { createPhoneEnv } from './gameplay/phoneWiring';
 import { createPhoneView } from './ui/phone';
 import { createPlaceLabel } from './ui/placeLabel';
 import { createWeaponMenu } from './ui/weaponMenu';
-import { heldModel, type HeldId } from './combat/models';
+import { AIM_POSES, heldModel, weaponMesh, type HeldId } from './combat/models';
+import { weaponIcon } from './ui/weaponIcons';
 import { HitboxDebug } from './combat/debug';
 import { HUMAN } from './combat/hitbox';
 import { createBulletHits } from './combat/bulletWiring';
@@ -431,6 +432,7 @@ const loadout = Loadout.fromJSON(loadSave()?.weapons);
 const grenades = new Grenades(scene);
 const combo = new MeleeCombo();
 const weaponEl = document.getElementById('weapon')!;
+let weaponTxt = '';
 let wasReloading = false;
 let bannerT = 0;
 
@@ -1618,14 +1620,21 @@ const carArm = new THREE.Group();
   const bx = (w: number, h: number, d: number, c: number, x: number, y: number, z: number) => { const m = new THREE.Mesh(new THREE.BoxGeometry(w, h, d), new THREE.MeshLambertMaterial({ color: c })); m.position.set(x, y, z); carArm.add(m); };
   bx(0.2, 0.2, 0.4, 0xd9531e, 0, 0, 0.1); // Ärmel
   bx(0.13, 0.13, 0.4, 0xf0c8a0, 0, 0, 0.45); // Unterarm und Hand
-  bx(0.09, 0.15, 0.32, 0x1a1a1c, 0, 0.1, 0.78); // Waffe
   carArm.visible = false;
 }
+/** Waffe in der Hand des Arms (dasselbe Modell wie zu Fuß, Lauf entlang +z). */
+let carGun: { id: WeaponId; mesh: THREE.Mesh } | null = null;
 let carArmT = 0;
 function showCarArm() {
   if (!driving) return;
   const sp = driving.spec;
   if (carArm.parent !== driving.group) driving.group.add(carArm);
+  if (carGun?.id !== loadout.current) {
+    if (carGun) carArm.remove(carGun.mesh);
+    carGun = { id: loadout.current, mesh: weaponMesh(loadout.current) };
+    carGun.mesh.rotation.x = -Math.PI / 2; carGun.mesh.position.set(0, 0.02, 0.64);
+    carArm.add(carGun.mesh);
+  }
   // Fahrzeug-lokal: +z vorn, -x rechts
   if (carFireSide === 0) { carArm.position.set(0.35, 1.05, sp.length / 2 - 0.9); carArm.rotation.y = 0; }
   else { carArm.position.set(-carFireSide * (sp.width / 2 - 0.1), 1.0, 0.3); carArm.rotation.y = -carFireSide * Math.PI / 2; }
@@ -1721,7 +1730,7 @@ function updateHeld() {
   if (!driving && !interior) want = meleeT > 0 && loadout.bat ? 'bat' : loadout.current;
   if (want !== heldKey) { heldKey = want; playerHuman.hold(want ? heldModel(want) : null); }
   playerHuman.reload(!driving && !interior && loadout.reloading ? 1 - loadout.reloadT / WEAPONS[loadout.current].reload : 0);
-  playerHuman.setAim(!driving && !interior && gunDown() && loadout.current !== 'grenade');
+  playerHuman.setAim(!driving && !interior && gunDown() && loadout.current !== 'grenade', AIM_POSES[loadout.current]);
 }
 
 /** Trefferkörper sichtbar machen (F4): Fahrzeug-Quader, Zylinder für Figuren und Hindernisse, Gebäudekästen. */
@@ -1989,7 +1998,8 @@ function updateCombat(dt: number) {
   if (!driving && !interior && pressed.has('KeyV') && meleeCd <= 0) { meleeT = 1; melee(); }
   updateHeld();
   recoilT = Math.max(0, recoilT - dt); shakeT = Math.max(0, shakeT - dt);
-  weaponEl.textContent = driving || flying || interior ? '' : loadout.hud();
+  const wtxt = driving || flying || interior ? '' : loadout.hud();
+  if (wtxt !== weaponTxt) { weaponTxt = wtxt; weaponEl.replaceChildren(); if (wtxt) { weaponEl.insertAdjacentHTML('afterbegin', weaponIcon(loadout.current)); weaponEl.append(wtxt); } } // nur bei Änderung neu aufbauen
   weaponEl.classList.toggle('empty', !driving && loadout.total() === 0);
   bullets.update(dt, shots.trace, shots.onHit);
   hitmarkT = Math.max(0, hitmarkT - dt); if (hitmarkT <= 0) hitmarkEl.style.opacity = '0';

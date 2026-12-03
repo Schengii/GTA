@@ -2,6 +2,7 @@ import { describe, it, expect } from 'vitest';
 import * as THREE from 'three';
 import { createHuman, randomLook } from './human';
 import { BODY, BONE } from './humanBody';
+import { AIM_POSES, weaponMesh } from '../combat/models';
 
 const meshes = (h: ReturnType<typeof createHuman>) => { const l: THREE.Mesh[] = []; h.group.traverse((o) => { if ((o as THREE.Mesh).isMesh) l.push(o as THREE.Mesh); }); return l; };
 
@@ -154,6 +155,17 @@ describe('Figur: natürlicher Gang', () => {
         }
       }
     } finally { Math.random = real; }
+  });
+  it('Anschlag: Pistole einhändig, Langwaffen beidhändig, der Lauf zeigt jeweils waagerecht nach vorn', () => {
+    for (const id of ['pistol', 'smg', 'shotgun', 'rifle'] as const) {
+      const h = createHuman({ shirt: 0x2f6fb5, pants: 0x223355, skin: 0xf0c8a0 }), gun = weaponMesh(id);
+      h.hold(gun); h.setAim(true, AIM_POSES[id]); h.animate(0, 0.016);
+      h.group.updateMatrixWorld(true);
+      const dir = new THREE.Vector3(0, -1, 0).transformDirection(gun.matrixWorld);
+      expect(dir.z, id).toBeGreaterThan(id === 'pistol' ? 0.98 : 0.995);
+      const spine = h.group.getObjectByName('spine')!;
+      expect(Math.abs(spine.rotation.y) > 0.3, `${id}: Oberkörper eingedreht`).toBe(id !== 'pistol');
+    }
   });
   it('zwei Figuren gehen nicht im Gleichschritt', () => {
     const a = mk(), b = mk();
