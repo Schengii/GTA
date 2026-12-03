@@ -1,4 +1,5 @@
 import { hashCoords, makeRng } from './rng';
+import { filterProps } from './propFilter';
 import { CHUNK_SIZE } from './dims';
 import { BRIDGE_DECK, BRIDGE_HALF, BRIDGE_WIDTH, SEA_LEVEL, TUNNEL_HALF, TUNNEL_HEIGHT, TUNNEL_INNER, TUNNEL_X, TUNNEL_Z, PIER_DECK, PIER_HALF, PIER_LAND, PIER_LEN, PIER_X, PIER_Z, WILD_ROAD_SPACING, ROAD_OFFSET, biomeWeights, bridgeNear, fbm, roadDistance as rawRoadDistance, highwayDist, baseDist, airportDist, terrainHeight, tunnelFloorAt } from './terrain';
 import { addHighway } from './highway';
@@ -345,5 +346,5 @@ function clearRampZones(data: ChunkData, x0: number, z0: number) {
   if (!ramps().some((r) => Math.hypot(r.x - mx, r.z - mz) < CHUNK_SIZE + 130)) return;
   data.trees = data.trees.filter((t) => !inRampZone(t.x, t.z));
   data.colliders = data.colliders.filter((c) => !inRampZone(c.x, c.z));
-  data.props = data.props.filter((p) => !inRampZone(p.x, p.z));
+  filterProps(data, (p) => !inRampZone(p.x, p.z));
 }
