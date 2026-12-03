@@ -5,6 +5,9 @@ const BUDGET: Record<string, { calls: number; tris: number }> = {
   stadt: { calls: 520, tris: 510_000 },
   'stadt-rand': { calls: 340, tris: 550_000 },
   wueste: { calls: 100, tris: 110_000 },
+  // Flughafen und Basis mit nachgeladener Ausstattung (world/siteDecor.ts), gemessen 2026-12-03: 59 / 74k und 92 / 116k
+  flughafen: { calls: 80, tris: 95_000 },
+  basis: { calls: 120, tris: 145_000 },
 };
 
 test('Messung: update-Zeit und Renderlast', async ({ page }) => {
@@ -12,7 +15,7 @@ test('Messung: update-Zeit und Renderlast', async ({ page }) => {
   await page.waitForFunction(() => !!(window as any).__game);
   await page.evaluate(() => { const g = (window as any).__game; g.ui.start(); g.step(0.05); });
   const res: any = {};
-  for (const [name, x, z] of [['stadt', 12, 62], ['stadt-rand', 700, 300], ['wueste', 2500, 0]] as const) {
+  for (const [name, x, z] of [['stadt', 12, 62], ['stadt-rand', 700, 300], ['wueste', 2500, 0], ['flughafen', 2110, -540], ['basis', 3100, 120]] as const) {
     await page.evaluate(([x, z]) => { (window as any).__game.tp(x, z); }, [x, z]);
     await page.waitForTimeout(1500);
     res[name] = await page.evaluate(async () => {
