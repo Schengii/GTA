@@ -3045,6 +3045,7 @@ if (import.meta.env.DEV) installDebugApi({
   ui: { start: () => { saveEnabled = true; markTutorialSeen(localStorage); setState('start'); }, state: () => state, setState, setTestMode: (v: boolean) => { testMode = v; }, menus, bigMap },
   loadout,
   aiming,
+  shotHeard,
   grenades,
   combo,
   explodeGrenade,
