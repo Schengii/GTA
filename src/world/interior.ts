@@ -194,13 +194,20 @@ function addServiceRoom(group: THREE.Group, kind: 'bank' | 'hospital' | 'prison'
     group.add(box(1.4, 0.35, 3.6, 0xe9e9ee, 5.0, 0.45, 2.4), box(0.2, 0.9, 3.2, 0x7a2fbf, 5.4, 0.9, 2.4)); // Tragfläche auf dem Bock
   } else if (kind === 'bank') {
     // Tresortür an der Rückwand, Panzerglas über dem Tresen, Geldautomat und Wartebänke
-    group.add(box(3.2, 3.0, 0.5, 0x8a9096, 0, 1.6, -hz + 0.4), box(2.0, 2.0, 0.2, 0x5d646b, 0, 1.6, -hz + 0.72), box(0.9, 0.9, 0.12, 0xc8a02a, 0, 1.6, -hz + 0.86));
+    // Tresor niedriger als bisher, damit das Schild „Bank“ darüber frei bleibt
+    group.add(box(3.2, 2.3, 0.5, 0x8a9096, 0, 1.2, -hz + 0.4), box(2.0, 1.6, 0.2, 0x5d646b, 0, 1.2, -hz + 0.72), box(0.8, 0.8, 0.12, 0xc8a02a, 0, 1.2, -hz + 0.86));
     group.add(box(5.6, 0.9, 0.06, 0xbfe4f0, 0, 1.7, CLERK_Z + 1.9));
     group.add(box(1.0, 1.9, 0.8, 0x2a2f36, -6.4, 1.0, -hz + 1.2), glowBox(0.7, 0.5, 0.05, 0x40d070, -6.4, 1.5, -hz + 1.62));
     for (const sx of [-1, 1]) group.add(box(1.2, 0.5, 0.6, 0x3a4a5a, sx * 5.8, 0.3, 3.8));
     group.add(box(2.6, 0.04, 1.6, 0x2e9e5b, 4.8, 0.02, 0.6)); // Teppich im Wartebereich
     for (const z of [-0.2, 1.4]) group.add(box(1.4, 0.45, 0.5, 0x3a4a5a, 4.8, 0.28, z)); // Wartebänke
-    group.add(glowBox(2.2, 0.45, 0.05, 0x40d070, 0, 3.4, -hz + 0.28)); // Leuchtschild über dem Tresor
+    // Beratungstisch mit Stuhl und Bildschirm, Absperrpfosten vor dem Schalter, Pflanzen und Bilder
+    group.add(box(1.8, 0.08, 0.9, 0x6a4a2e, -5.0, 0.78, 1.0), box(1.7, 0.72, 0.08, 0x5a3e26, -5.0, 0.4, 1.4), box(0.6, 0.4, 0.05, 0x1a1c20, -5.0, 1.05, 0.75), glowBox(0.52, 0.32, 0.02, 0x3a7bd5, -5.0, 1.05, 0.78));
+    group.add(box(0.55, 0.08, 0.55, 0x2a2f36, -5.0, 0.48, 0.1), box(0.55, 0.6, 0.08, 0x2a2f36, -5.0, 0.8, -0.16));
+    for (const x of [-2.4, -0.8, 0.8, 2.4]) group.add(box(0.08, 0.95, 0.08, 0xc8a02a, x, 0.5, -0.4), box(0.3, 0.05, 0.3, 0x8a7020, x, 0.04, -0.4));
+    for (const x of [-1.6, 0, 1.6]) group.add(box(1.5, 0.06, 0.06, 0x8a1a2a, x, 0.85, -0.4));
+    for (const sx of [-1, 1]) group.add(box(0.6, 0.6, 0.6, 0x6a4a3a, sx * 7.2, 0.3, 4.8), box(0.75, 0.9, 0.75, 0x2f7a3a, sx * 7.2, 1.05, 4.8));
+    for (const sx of [-1, 1]) group.add(box(0.05, 1.1, 1.6, 0xf2efe6, sx * (hx - 0.04), 2.2, -1.2), box(0.06, 0.9, 1.4, sx < 0 ? 0x3a7a9a : 0x9a6a3a, sx * (hx - 0.07), 2.2, -1.2));
     for (const k of [-2, 0, 2]) group.add(box(0.9, 0.1, 0.6, 0x1a1c20, k * 1.3, 1.18, CLERK_Z + 1.5)); // Kassenterminals
   } else if (kind === 'realtor') {
     // Modelltisch mit drei Häusern (Loft, Penthouse, Villa) und Aushänge an der Rückwand
@@ -456,10 +463,11 @@ export function buildInterior(kind: ShopKind): Interior {
   group.add(clerk.group);
 
   // Licht nur mit begrenzter Reichweite, damit die Stadt darüber nicht beeinflusst wird
-  const l1 = new THREE.PointLight(0xfff0d8, 45, 16, 1.2);
-  l1.position.set(0, h - 0.5, -1.5);
-  const l2 = new THREE.PointLight(0xfff0d8, 35, 16, 1.2);
-  l2.position.set(0, h - 0.5, 2.5);
+  // tiefer und schwächer als zuvor: die Decke überstrahlte direkt über den Lampen
+  const l1 = new THREE.PointLight(0xfff0d8, 32, 16, 1.2);
+  l1.position.set(0, h - 1.1, -1.5);
+  const l2 = new THREE.PointLight(0xfff0d8, 25, 16, 1.2);
+  l2.position.set(0, h - 1.1, 2.5);
   group.add(l1, l2);
   let guard: Human | undefined;
   if (kind === 'bank' || kind === 'police') {
@@ -526,7 +534,8 @@ export function interiorBoxes(kind: ShopKind): InteriorBox[] {
   } else if (kind === 'hangar') {
     out.push(b(-5.2, -5.5, 1.9, 0.6), b(5.8, -5.5, 0.4, 0.4), b(-5.2, 3.9, 1.5, 0.3), b(5.0, 2.4, 0.9, 1.9));
   } else if (kind === 'bank') {
-    out.push(b(-6.4, -5.2, 0.7, 0.6));
+    out.push(b(-6.4, -5.2, 0.7, 0.6), b(-5.0, 0.8, 1.0, 0.75)); // Automat, Beratungstisch samt Stuhl
+    for (const sx of [-1, 1]) out.push(b(sx * 7.2, 4.8, 0.45, 0.45)); // Pflanzen
   } else if (kind === 'realtor') {
     out.push(b(-5.2, 0.4, 1.9, 0.9), b(-5.8, 3.8, 0.6, 0.3), b(5.8, 3.8, 0.6, 0.3));
   }
