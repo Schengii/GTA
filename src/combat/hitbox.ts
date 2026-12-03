@@ -92,3 +92,29 @@ export function aimAt(ax: number, ay: number, az: number, bx: number, by: number
   const len = Math.hypot(dx, dy, dz);
   return len < 1e-6 ? null : { dx: dx / len, dy: dy / len, dz: dz / len, len };
 }
+
+/** Ziel für die Zielhilfe: Fußpunkt und ob es eine Bedrohung ist (Beamte bei Fahndung, Soldaten, Wachen). */
+export interface AimCandidate { x: number; z: number; feetY: number; threat?: boolean }
+/** Höchstabstand der Zielhilfe (m) und Bonus für Bedrohungen (Faktor auf den Kegel). */
+export const AIM_RANGE = 40, AIM_THREAT_CONE = 1.5;
+
+/**
+ * Zielhilfe: wählt das Ziel mit dem kleinsten Winkel zur Blickrichtung (fx, fz) innerhalb des Kegels `cone` (Bogenmaß).
+ * Bedrohungen erhalten einen weiteren Kegel und gehen bei gleichem Winkel vor; Ziele hinter Wänden (`blocked`) zählen nicht.
+ */
+export function pickAimTarget(cands: Iterable<AimCandidate>, fx: number, fz: number, ox: number, oy: number, oz: number, cone: number,
+  blocked: (ox: number, oy: number, oz: number, dx: number, dy: number, dz: number, len: number) => boolean) {
+  let best: { dx: number; dy: number; dz: number } | null = null, bestScore = Infinity;
+  const fl = Math.hypot(fx, fz) || 1;
+  for (const c of cands) {
+    const a = aimAt(ox, oy, oz, c.x, c.feetY + 1.2, c.z);
+    if (!a || a.len > AIM_RANGE) continue;
+    const ang = Math.acos(Math.max(-1, Math.min(1, (a.dx * fx + a.dz * fz) / (fl * (Math.hypot(a.dx, a.dz) || 1)))));
+    const lim = c.threat ? cone * AIM_THREAT_CONE : cone;
+    if (ang >= lim) continue;
+    const score = ang / lim; // Bedrohung: gleicher Winkel zählt weniger
+    if (score >= bestScore || blocked(ox, oy, oz, a.dx, a.dy, a.dz, a.len)) continue;
+    bestScore = score; best = { dx: a.dx, dy: a.dy, dz: a.dz };
+  }
+  return best;
+}

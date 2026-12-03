@@ -1,4 +1,5 @@
 import { manualTime, noRender } from './devFlags';
+import { frameSteps } from './timestep';
 import * as THREE from 'three';
 import { ChunkManager } from './world/chunkManager';
 import { BLOCK, ROAD, PRISON_BLOCK, HOSPITAL_BLOCK, groundHeight, decksIn, deckNear, CHUNK_SIZE, SCRAP_LOTS, lotCenter } from './world/city';
@@ -31,7 +32,7 @@ import { createPlaceLabel } from './ui/placeLabel';
 import { createWeaponMenu } from './ui/weaponMenu';
 import { heldModel, type HeldId } from './combat/models';
 import { HitboxDebug } from './combat/debug';
-import { HUMAN, aimAt, humanZone, rayCylinder, rayObb, vehicleTop, type Ray, type Zone } from './combat/hitbox';
+import { HUMAN, aimAt, humanZone, pickAimTarget, rayCylinder, rayObb, vehicleTop, type AimCandidate, type Ray, type Zone } from './combat/hitbox';
 import { PedestrianManager, type Ped } from './npc/pedestrians';
 import { TrafficManager } from './traffic/trafficManager';
 import { CountryTraffic } from './traffic/countryTraffic';
@@ -631,12 +632,34 @@ function decksNearPlayer(px: number, pz: number, r: number) {
 }
 const STATION_COLORS = { police: '#2a6bff', hospital: '#ff3b3b', prison: '#9aa0a6', school: '#f2c200', military: '#6b8e3a', airport: '#7fd0ff', fire: '#ff6a1a', ems: '#e8453c' };
 const SHOP_COLORS: Record<ShopKind, string> = { hotel: '#b57edc', jewelry: '#e8c64a', house: '#d9b99a', office: '#6f8fb0', school: '#b5523a', kinder: '#f2c14e', kiosk: '#e07b1a', bank: '#2e9e5b', food: '#ff9d2e', gun: '#ff5a4a', garage: '#3fd0ff', dealer: '#ff6bd5', home: '#3ddc84', hospital: '#ff3b3b', market: '#3fa34d', police: '#2a6bff', prison: '#9aa0a6', military: '#6b8e3a', airport: '#7fd0ff', realtor: '#e8c64a', tower: '#7fd0ff', hangar: '#7fd0ff', barracks: '#6b8e3a', armory: '#6b8e3a', infirmary: '#6b8e3a' };
-addEventListener('mousedown', () => (dragging = true));
-addEventListener('mouseup', () => (dragging = false));
+// Maus: Ein Klick ins Spiel fängt den Zeiger (Zeigersperre), danach dreht jede Bewegung die Kamera;
+// Linksklick schießt (wie G), Rechtsklick zielt. Ohne Sperre (abgelehnt oder Esc) dreht Ziehen die Kamera.
+let mouseFire = false, mouseAim = false, mouseFirePressed = false, lockLostAt = -1e9;
+const pointerLocked = () => document.pointerLockElement === renderer.domElement;
+const lockPointer = () => { try { void Promise.resolve(renderer.domElement.requestPointerLock?.()).catch(() => {}); } catch { /* nicht erlaubt */ } };
+/** Waffe gezogen: G, Linksklick oder Rechtsklick gehalten. */
+const gunDown = () => keys.has('KeyG') || mouseFire || mouseAim;
+/** Abzug: G oder Linksklick gehalten. */
+const triggerDown = () => keys.has('KeyG') || mouseFire;
+const releaseMouse = () => { dragging = false; mouseFire = false; mouseAim = false; mouseFirePressed = false; };
+addEventListener('mousedown', (e) => {
+  if (state !== 'playing' || (e.target as Element | null)?.closest?.('button, input, select, a, [data-act], #phone')) return;
+  if (!pointerLocked()) { dragging = true; if (e.button === 0) lockPointer(); return; } // erster Klick fängt nur den Zeiger
+  if (e.button === 0) { mouseFire = true; mouseFirePressed = true; } else if (e.button === 2) mouseAim = true;
+});
+addEventListener('mouseup', (e) => { dragging = false; if (e.button === 0) mouseFire = false; else if (e.button === 2) mouseAim = false; });
+addEventListener('contextmenu', (e) => { if (state === 'playing') e.preventDefault(); });
+addEventListener('blur', releaseMouse);
+document.addEventListener('pointerlockchange', () => {
+  if (pointerLocked()) return;
+  releaseMouse();
+  if (state === 'playing' && !shopMenu && !dialogue) { lockLostAt = performance.now(); setState('pause'); } // Esc gibt den Zeiger frei: Pause wie bei Esc
+});
 addEventListener('mousemove', (e) => {
-  if (!dragging || state !== 'playing') return;
-  yaw -= e.movementX * 0.005;
-  pitch = THREE.MathUtils.clamp(pitch + e.movementY * 0.005, -0.2, 1.3);
+  if (state !== 'playing' || (!dragging && !pointerLocked())) return;
+  const k = 0.005 * settings.mouse;
+  yaw -= e.movementX * k;
+  pitch = THREE.MathUtils.clamp(pitch + e.movementY * k * (settings.invertY ? -1 : 1), -0.2, 1.3);
 });
 addEventListener('resize', () => {
   camera.aspect = innerWidth / innerHeight;
@@ -778,7 +801,7 @@ function updateRiding(_dt: number, bus: Vehicle) {
 
 
 /** Zielen: G halten (nur zu Fuß, nicht im Laden). */
-const aiming = () => !driving && !flying && !interior && keys.has('KeyG');
+const aiming = () => !driving && !flying && !interior && gunDown();
 
 /** Ducken (C halten, zu Fuß): 0 = aufrecht, 1 = geduckt. Senkt Figur und Trefferhöhe, damit niedrige Deckung (Autos, Mauern) Schüsse abfängt. */
 let crouchK = 0;
@@ -1053,7 +1076,7 @@ function footStreetActions(door: FootTargets['door']) {
     if (shopMenu === 'market' && (interior || !city.stallNear(px0, pz0, 4.2))) { shopMenu = null; renderShopMenu(); } // vom Stand weggegangen
     if (stalls.holdup.active) {
       hintEl.textContent = stalls.holdup.phase === 'threat' ? 'Händler: Hände hoch …' : `Kasse wird geleert … ${Math.round(stalls.holdup.progress * 100)} %  (nicht wegbewegen)`;
-    } else if (stall && keys.has('KeyG') && stalls.holdup.phase === 'idle') {
+    } else if (stall && gunDown() && stalls.holdup.phase === 'idle') {
       const k = `stall ${Math.round(stall.x)},${Math.round(stall.z)}`, lr = robbedShops.get(k), empty = lr !== undefined && progress.playSeconds - lr < ROBBERY_COOLDOWN;
       hintEl.textContent = empty ? 'Die Kasse ist leer' : 'E: Stand ausrauben';
       if (!empty && pressed.has('KeyE')) { if (stalls.startRob(stall)) sfx.unlock(); }
@@ -1061,7 +1084,7 @@ function footStreetActions(door: FootTargets['door']) {
       hintEl.textContent = 'E: Marktstand (Obst und Gemüse)';
       if (pressed.has('KeyE')) { shopMenu = 'market'; homePage = 'main'; homeMsg = ''; keys.clear(); renderShopMenu(); }
     }
-    const van = !door && !atm && !interior ? vehicles.find((v) => isCashVan(v.spec) && !v.wrecked && v.speed < 1.5 && !vans.robbed.has(v) && !vans.heist && Math.hypot(v.x - px0, v.z - pz0) < 4.5 && (v.hp < 60 || keys.has('KeyG'))) : undefined;
+    const van = !door && !atm && !interior ? vehicles.find((v) => isCashVan(v.spec) && !v.wrecked && v.speed < 1.5 && !vans.robbed.has(v) && !vans.heist && Math.hypot(v.x - px0, v.z - pz0) < 4.5 && (v.hp < 60 || gunDown())) : undefined;
     if (vans.heist?.active && vans.van) {
       hintEl.textContent = vans.heist.phase === 'surrender' ? 'Besatzung steigt aus …' : vans.nearRear(vans.van, px0, pz0) ? `Heck wird aufgebrochen … ${Math.round(vans.heist.progress * 100)} %` : 'Zum Heck des Transporters gehen';
     } else if (van) {
@@ -1160,8 +1183,14 @@ function boardVehicle(near: Vehicle) {
   }
 }
 
+/** Fahrzeug, das nach F zum Aussteigen abbremst (über EXIT_SPEED); erneut F bricht ab. */
+let exitPending: Vehicle | null = null;
+/** Bis zu diesem Tempo (m/s, etwa 22 km/h) steigt man sofort aus. */
+const EXIT_SPEED = 6;
 function updateDriving(dt: number, v: Vehicle) {
   let throttle = gamepad?.analog.throttle || (keys.has('KeyW') ? 1 : 0) - (keys.has('KeyS') ? 1 : 0);
+  if (pressed.has('KeyF') && (v.speed >= EXIT_SPEED || v.airborne)) exitPending = exitPending === v ? null : v;
+  if (exitPending === v) throttle = v.speed > 0.3 ? -1 : 0; // zum Aussteigen bremsen
   { // Spritverbrauch: Tankinhalt sinkt mit Tempo, bei 0 geht der Motor aus
     v.fuel = Math.max(0, v.fuel - (0.006 + Math.abs(v.speed) * 0.0022 * (0.6 + 0.4 * Math.abs(throttle))) * dt);
     if (v.fuel <= 0) { throttle = 0; if (fuelWarn !== 'empty') { fuelWarn = 'empty'; banner('TANK LEER'); } }
@@ -1175,12 +1204,12 @@ function updateDriving(dt: number, v: Vehicle) {
   // Ankauf: an Werkstätten mit Autoankauf lassen sich fremde Autos verkaufen (nicht eigene, keine Story-Wagen, nicht bei Fahndung)
   const buyer = city.shopNear(v.x, v.z, 10);
   const foreign = !owned.some((o) => o.v === v) && ![...storyVehicles.values()].includes(v) && !v.wrecked;
-  const canSell = !!buyer && buyer.kind === 'garage' && !!buyer.buys && foreign && v.speed < 6;
+  const canSell = !!buyer && buyer.kind === 'garage' && !!buyer.buys && foreign && v.speed < EXIT_SPEED;
   if (v.spec.name === 'Taxi' && pressed.has('KeyJ')) { taxiDuty = !taxiDuty; banner(taxiDuty ? 'TAXI-DIENST AN' : 'TAXI-DIENST AUS'); }
   const dk = DUTY_VEHICLE[v.spec.name];
   if (dk && pressed.has('KeyJ')) { dutyOn = !dutyOn; banner(dutyOn ? `${DUTY_NAMES[dk].toUpperCase()}: DIENST AN` : 'DIENST BEENDET'); }
   const taxiHint = v.spec.name === 'Taxi' ? (taxiDuty ? ' · J: Dienst beenden' : ' · J: Taxi-Dienst starten') : dk ? (dutyOn ? ' · J: Dienst beenden' : ' · J: Einsatzdienst starten') : '';
-  hintEl.textContent = v.speed < 6 ? (canSell ? `E: Auto verkaufen (+$${carSellValue(v.spec, v.hp)}) · F: aussteigen` : 'F: aussteigen') + taxiHint : '';
+  hintEl.textContent = exitPending === v ? 'Bremst zum Aussteigen … (F: weiterfahren)' : v.speed < EXIT_SPEED ? (canSell ? `E: Auto verkaufen (+$${carSellValue(v.spec, v.hp)}) · F: aussteigen` : 'F: aussteigen') + taxiHint : '';
   if (canSell && pressed.has('KeyE')) {
     if (wanted.stars > 0) banner('KEIN ANKAUF BEI FAHNDUNG');
     else {
@@ -1197,13 +1226,16 @@ function updateDriving(dt: number, v: Vehicle) {
       return;
     }
   }
-  if (pressed.has('KeyF') && v.speed < 6 && !v.airborne) {
+  if ((pressed.has('KeyF') || exitPending === v) && v.speed < EXIT_SPEED && !v.airborne) {
+    exitPending = null;
     const s = Math.sin(v.heading), c = Math.cos(v.heading), hw = v.spec.width / 2;
-    // Austritt links neben der Tür; steht dort ein Hindernis, ein Stück vor oder zurück versetzen
-    let off = 0;
-    for (const o of [0, 1.6, -1.6, 3.2, -3.2]) { if (!city.pushOutCircle(v.x + c * (hw + 1) + s * o, v.z - s * (hw + 1) + c * o, 0.6)) { off = o; break; } }
-    const sx = v.x + c * 0.3, sz = v.z - s * 0.3, ex = v.x + c * (hw + 1) + s * off, ez = v.z - s * (hw + 1) + c * off;
-    player.rotation.y = v.heading + Math.PI / 2;
+    // Austritt links neben der Tür; steht dort ein Hindernis, ein Stück vor oder zurück versetzen, sonst rechts
+    let off = 0, side = 1;
+    search: for (const sd of [1, -1]) for (const o of [0, 1.6, -1.6, 3.2, -3.2]) {
+      if (!city.pushOutCircle(v.x + sd * c * (hw + 1) + s * o, v.z - sd * s * (hw + 1) + c * o, 0.6)) { off = o; side = sd; break search; }
+    }
+    const sx = v.x + side * c * 0.3, sz = v.z - side * s * 0.3, ex = v.x + side * c * (hw + 1) + s * off, ez = v.z - side * s * (hw + 1) + c * off;
+    player.rotation.y = v.heading + side * Math.PI / 2;
     driving = null;
     startCine({ kind: 'exit', veh: v, from: { x: sx, z: sz }, tx: ex, tz: ez, face: v.heading, done: () => { player.rotation.y = v.heading; } });
   }
@@ -1245,6 +1277,7 @@ function updateCameraBase(dt: number) {
       cam.z + Math.cos(yaw) * Math.cos(pitch) * dist,
     );
     camera.position.y = Math.max(camera.position.y, groundHeight(camera.position.x, camera.position.z, cam.group.position.y) + 0.7); // nicht in Hängen versinken
+    keepCameraOutOfWalls(cam.x, ty, cam.z, dt);
     camera.lookAt(cam.x, ty, cam.z);
   } else {
     const aim = aiming();
@@ -1265,6 +1298,7 @@ function updateCameraBase(dt: number) {
       camera.position.y = Math.max(camera.position.y, INTERIOR_Y + 0.4);
     }
     if (!interior) camera.position.y = Math.max(camera.position.y, groundHeight(camera.position.x, camera.position.z, player.position.y) + 0.7);
+    if (!interior) keepCameraOutOfWalls(player.position.x, player.position.y + 1.5, player.position.z, dt);
     if (!interior) { // Kamera nicht in der Karosserie (z. B. am Heck eines Transporters)
       const boxes: ClipBox[] = [];
       for (const v of vehicles) {
@@ -1280,6 +1314,19 @@ function updateCameraBase(dt: number) {
     }
     camera.lookAt(player.position.x + ax + (aiming() ? Math.cos(yaw) * 0.9 : 0), player.position.y + (interior ? 1.1 : 1.5) - 0.45 * crouchK, player.position.z + az + (aiming() ? -Math.sin(yaw) * 0.9 : 0));
   }
+}
+
+/** Erlaubter Abstand der Kamera vom Drehpunkt (zieht vor Hauswänden sofort heran, gibt danach weich nach). */
+let camReach = Infinity;
+const CAM_WALL_GAP = 0.35, CAM_MIN_REACH = 0.6, CAM_EASE_OUT = 8;
+/** Kamera nicht hinter Hauswänden: Strahl vom Drehpunkt (Kopf bzw. Fahrzeug) zur Kamera; bei Treffer vor die Wand ziehen. */
+function keepCameraOutOfWalls(px: number, py: number, pz: number, dt: number) {
+  const dx = camera.position.x - px, dy = camera.position.y - py, dz = camera.position.z - pz, d = Math.hypot(dx, dy, dz);
+  if (d < 0.5) return;
+  const hit = city.rayHit({ ox: px, oy: py, oz: pz, dx: dx / d, dy: dy / d, dz: dz / d }, d + CAM_WALL_GAP, 'building');
+  const want = hit ? Math.max(CAM_MIN_REACH, hit.t - CAM_WALL_GAP) : d;
+  camReach = Math.min(want, d, camReach + dt * CAM_EASE_OUT);
+  if (camReach < d) { const k = camReach / d; camera.position.set(px + dx * k, py + dy * k, pz + dz * k); }
 }
 
 /** Kleidung wechseln: neue Figur mit denselben Maßen an derselben Stelle. */
@@ -1418,7 +1465,7 @@ const vans = createVanHeistRunner({
   onFoot: () => !driving && !flying && !interior,
   outsideVehicle: () => !driving && !interior,
   canBeShot: () => !driving && !interior && state === 'playing',
-  aimKeyDown: () => keys.has('KeyG'),
+  aimKeyDown: gunDown,
   releaseTraffic: (v) => traffic.release(v),
   spawnEjected: (x, z, y, h) => ejectedDrivers.spawn(x, z, y, h),
   alarm: (x, z, r, n) => pedestrians.alarm(x, z, r, n),
@@ -1572,13 +1619,13 @@ function interiorHints() {
   const nearDoor = lz > DOOR_Z - 1.4;
   const key = `${Math.round(interior.cx)},${Math.round(interior.cz)}`;
   const lastRob = robbedShops.get(key), emptyTill = lastRob !== undefined && progress.playSeconds - lastRob < ROBBERY_COOLDOWN;
-  if (interior.kind === 'police' && keys.has('KeyG') && !policeAlarmed) { // Waffe in der Wache: sofortiger Alarm
+  if (interior.kind === 'police' && gunDown() && !policeAlarmed) { // Waffe in der Wache: sofortiger Alarm
     policeAlarmed = true; wanted.crime(10); wanted.atLeast(15); police.report(interior.cx, interior.cz);
     interior.data.clerk?.handsUp(1); interior.data.clerk?.animate(0, 0);
     bankAlarm.start(); // Türen verriegelt, der Beamte im Raum schießt (V schlägt ihn nieder)
     banner('WAFFE GEZOGEN! TÜREN ZU · BEAMTER SCHIESST');
   }
-  const armedAim = keys.has('KeyG') && interior.kind !== 'home' && (!SERVICE_KINDS.includes(interior.kind) || interior.kind === 'bank');
+  const armedAim = gunDown() && interior.kind !== 'home' && (!SERVICE_KINDS.includes(interior.kind) || interior.kind === 'bank');
 
   hintEl.textContent = interiorHint({ kind: interior.kind, nearClerk, nearDoor, armedAim, emptyTill });
   if (shopHoldup.active) { // Überfall läuft: Fortschritt anzeigen, Menü gesperrt
@@ -1604,7 +1651,7 @@ input.onKeyDown((e) => {
   if (e.repeat) return;
   if (e.code === 'Escape') {
     if (state === 'playing') { if (!shopMenu && !dialogue) setState('pause'); }
-    else if (state === 'paused') setState('resume');
+    else if (state === 'paused' && performance.now() - lockLostAt > 300) setState('resume'); // nicht dasselbe Esc, das eben den Zeiger freigab
     else if (state === 'map') closeMap();
   } else if (e.code === 'KeyM') {
     if (state === 'playing' && !interior && !shopMenu && !dialogue) openMap('playing');
@@ -1904,17 +1951,10 @@ function onBulletHit(b: Bullet, h: Hit, px: number, py: number, pz: number) {
 
 /** Zielhilfe: Mensch nahe der Zielrichtung (±9°) im Umkreis von 40 m, Ziel ist die Brust. */
 function aimAssist(fx: number, fz: number, ox: number, oy: number, oz: number, cone = 0.16) {
-  let best: { dx: number; dy: number; dz: number } | null = null, bestAng = cone;
-  const consider = (x: number, z: number, feetY: number) => {
-    const a = aimAt(ox, oy, oz, x, feetY + 1.2, z);
-    if (!a || a.len > 40) return;
-    const dot = (a.dx * fx + a.dz * fz) / (Math.hypot(a.dx, a.dz) || 1);
-    const ang = Math.acos(Math.max(-1, Math.min(1, dot)));
-    if (ang < bestAng) { bestAng = ang; best = { dx: a.dx, dy: a.dy, dz: a.dz }; }
-  };
-  for (const p of pedestrians.peds) if (p.state === 'walk') consider(p.x, p.z, groundHeight(p.x, p.z));
-  for (const o of police.officers) if (o.state === 'run') consider(o.x, o.z, groundHeight(o.x, o.z));
-  return best as { dx: number; dy: number; dz: number } | null;
+  const cands: AimCandidate[] = [];
+  for (const p of pedestrians.peds) if (p.state === 'walk') cands.push({ x: p.x, z: p.z, feetY: groundHeight(p.x, p.z) });
+  for (const o of police.officers) if (o.state === 'run') cands.push({ x: o.x, z: o.z, feetY: groundHeight(o.x, o.z), threat: wanted.stars > 0 || !!o.soldier || !!o.army || !!o.guard });
+  return pickAimTarget(cands, fx, fz, ox, oy, oz, cone, (x, y, z, dx, dy, dz, len) => !!city.rayHit({ ox: x, oy: y, oz: z, dx, dy, dz }, len - 0.5, 'building'));
 }
 
 /** Schuss mit der gewählten Waffe: bei Schrot mehrere Kugeln, jede mit eigener Streuung (Kegel). */
@@ -1958,7 +1998,7 @@ function fireWeapon(id: WeaponId, spec: WeaponSpec) {
     bx = (tx - mx) / l; by = (ty - my) / l; bz = (tz - mz) / l;
     const h = Math.hypot(bx, bz) || 1; bx /= h; bz /= h; by /= h; // waagerechten Anteil auf Länge 1, Neigung relativ dazu
   }
-  const aimK = !driving && keys.has('KeyG') ? 0.45 : 1; // Zielen: deutlich weniger Streuung
+  const aimK = !driving && gunDown() ? 0.45 : 1; // Zielen: deutlich weniger Streuung
   for (let i = 0; i < spec.pellets; i++) {
     const a = (Math.random() - 0.5) * 2 * spec.spread * aimK, e = (Math.random() - 0.5) * 2 * spec.spread * 0.6 * aimK;
     const c = Math.cos(a), s = Math.sin(a);
@@ -2069,7 +2109,7 @@ function updateHeld() {
   if (!driving && !interior) want = meleeT > 0 && loadout.bat ? 'bat' : loadout.current;
   if (want !== heldKey) { heldKey = want; playerHuman.hold(want ? heldModel(want) : null); }
   playerHuman.reload(!driving && !interior && loadout.reloading ? 1 - loadout.reloadT / WEAPONS[loadout.current].reload : 0);
-  playerHuman.setAim(!driving && !interior && keys.has('KeyG') && loadout.current !== 'grenade');
+  playerHuman.setAim(!driving && !interior && gunDown() && loadout.current !== 'grenade');
 }
 
 /** Trefferkörper sichtbar machen (F4): Fahrzeug-Quader, Zylinder für Figuren und Hindernisse, Gebäudekästen. */
@@ -2474,10 +2514,10 @@ function updateCombat(dt: number) {
   loadout.update(dt);
   if (carArmT > 0 && (carArmT -= dt) <= 0 || !driving) carArm.visible = false;
   carFireSide = keys.has('KeyZ') ? -1 : keys.has('KeyC') ? 1 : 0;
-  const carGun = !!driving && !interior && (keys.has('KeyG') || carFireSide !== 0) && (loadout.current === 'pistol' || loadout.current === 'smg');
-  if (carGun || (!driving && !flying && !interior && keys.has('KeyG'))) {
+  const carGun = !!driving && !interior && (triggerDown() || carFireSide !== 0) && (loadout.current === 'pistol' || loadout.current === 'smg');
+  if (carGun || (!driving && !flying && !interior && triggerDown())) {
     const shot = loadout.trigger(stats.rapid);
-    if (shot && 'empty' in shot) { if (pressed.has('KeyG')) sfx.click(); }
+    if (shot && 'empty' in shot) { if (pressed.has('KeyG') || mouseFirePressed) sfx.click(); }
     else if (shot) { if (shot.id === 'grenade') throwGrenade(); else fireWeapon(shot.id, shot.spec); }
   }
   if (!interior && pressed.has('KeyX') && (!driving || loadout.current === 'pistol' || loadout.current === 'smg')) loadout.reload();
@@ -2494,6 +2534,7 @@ function updateCombat(dt: number) {
   bullets.update(dt, traceBullet, onBulletHit);
   hitmarkT = Math.max(0, hitmarkT - dt); if (hitmarkT <= 0) hitmarkEl.style.opacity = '0';
   hurtT = Math.max(0, hurtT - dt); if (hurtT <= 0) hurtEl.style.opacity = '0';
+  mouseFirePressed = false;
   if (hitDebug.visible) drawHitboxes(hitDebug, { vehicles, peds: pedestrians.peds, police, owned, city, player, driving, interior: !!interior });
 }
 
@@ -2889,7 +2930,8 @@ function setState(ev: GameEvent): boolean {
   if (s === state) return false;
   state = s;
   if (state !== 'playing') cancelCine();
-  keys.clear(); pressed.clear(); dragging = false;
+  keys.clear(); pressed.clear(); releaseMouse();
+  if (state !== 'playing' && pointerLocked()) document.exitPointerLock();
   document.body.classList.toggle('in-menu', state === 'menu');
   document.body.classList.toggle('frozen', state !== 'playing');
   if (state === 'playing') { menus.hide(); bigMap.close(); sfx.resume(); }
@@ -2991,6 +3033,7 @@ if (import.meta.env.DEV) installDebugApi({
   onKill,
   ui: { start: () => { saveEnabled = true; markTutorialSeen(localStorage); setState('start'); }, state: () => state, setState, setTestMode: (v: boolean) => { testMode = v; }, menus, bigMap },
   loadout,
+  aiming,
   grenades,
   combo,
   explodeGrenade,
@@ -3088,7 +3131,7 @@ renderer.setAnimationLoop(() => {
     yaw -= look.lookX * 2.8 * Math.min(dt, 0.05); pitch = THREE.MathUtils.clamp(pitch + look.lookY * 1.8 * Math.min(dt, 0.05), -0.2, 1.3); padLookT = 1.2;
   }
   if (state === 'playing') { const fast = riding && keys.has('KeyY') && (isTrainCar(riding) ? !trains.manual && (trains.nextStop.dist > 150 || trains.atStation !== null) : isTramCar(riding) ? trams.nextStop(riding).dist > 60 || trams.atStop(riding) : !((nextBusStop(riding)?.d ?? 999) < 45)) ? FAST_RIDE : 1; // Zeitraffer endet vor der Haltestelle
-       if (!manualTime) for (let k = 0; k < fast; k++) update(Math.min(dt, 0.05)); } else frozenFrame(dt); // Y im Bus: Zeitraffer
+       if (!manualTime) { const st = frameSteps(dt); for (let k = 0; k < fast; k++) for (let j = 0; j < st.n; j++) update(st.h); } } else frozenFrame(dt); // Y im Bus: Zeitraffer
   if (!noRender) { city.cull(camera); renderer.render(scene, camera); }
   frames++;
   perfT += dt;

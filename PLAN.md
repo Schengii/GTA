@@ -23,11 +23,11 @@ Format: Nr | Fund | Priorität | Aufwand (S ≤ 2 h, M ≤ 1 Tag, L mehr) | Fert
 - [x] A5 | Tastennamen auf QWERTZ vertauscht: Hilfe nennt „Z links schießen“, „Y Zeitraffer“, gemeint sind physische Codes (`keymap.ts:29`) | P2 | S | Anzeige über `navigator.keyboard.getLayoutMap()`, sonst deutsche Belegung; Einheitentest
 
 ### Phase 2 – Steuerung und Kamera
-- [ ] B1 | Keine Zeigersperre: Kamera nur bei gedrückter Maustaste, Schießen mit G | P1 | L | Maus dreht frei, Linksklick schießt, Rechtsklick zielt, G bleibt; Einstellungen Empfindlichkeit und Y-Umkehr
-- [ ] A7 | Kamera blickt durch Hauswände (Kollision nur gegen Fahrzeuge, `main.ts:1263`) | P1 | M | E2E an einer Hauswand: Kamera bleibt vor der Wand
-- [ ] B2 | Zielhilfe erfasst nur gehende Passanten und rennende Polizisten (`main.ts:1900`) | P2 | S | auch stehende/schießende Beamte, Wachen, Militär; Test
-- [ ] A9 | Aussteigen über ca. 22 km/h tut nichts, ohne Hinweis; immer links (`main.ts:1194`) | P3 | S | Hinweis oder Abspringen; freie Seite
-- [ ] B4 | Unter 20 FPS Zeitlupe (ein `update` je Bild, höchstens 0,05 s) | P2 | M | feste Teilschritte; gleiche Spielzeit bei 15 FPS
+- [x] B1 | Keine Zeigersperre: Kamera nur bei gedrückter Maustaste, Schießen mit G | P1 | L | Maus dreht frei, Linksklick schießt, Rechtsklick zielt, G bleibt; Einstellungen Empfindlichkeit und Y-Umkehr
+- [x] A7 | Kamera blickt durch Hauswände (Kollision nur gegen Fahrzeuge, `main.ts:1263`) | P1 | M | E2E an einer Hauswand: Kamera bleibt vor der Wand
+- [x] B2 | Zielhilfe erfasst nur gehende Passanten und rennende Polizisten (`main.ts:1900`) | P2 | S | auch stehende/schießende Beamte, Wachen, Militär; Test
+- [x] A9 | Aussteigen über ca. 22 km/h tut nichts, ohne Hinweis; immer links (`main.ts:1194`) | P3 | S | Hinweis oder Abspringen; freie Seite
+- [x] B4 | Unter 20 FPS Zeitlupe (ein `update` je Bild, höchstens 0,05 s) | P2 | M | feste Teilschritte; gleiche Spielzeit bei 15 FPS
 
 ### Phase 3 – Kleine Fehler und Oberfläche
 - [ ] A6 | Schwimmhaltung bleibt im Laden/nach Teleport (`swimming` nur in `footWorld`, `main.ts:1015`) | P2 | S | Zurücksetzen in `enterShop`, `tp`, Respawn, Reise
@@ -67,3 +67,8 @@ Format: Nr | Fund | Priorität | Aufwand (S ≤ 2 h, M ≤ 1 Tag, L mehr) | Fert
 - A4: Im Build gegengeprüft: `KeyN`, `KeyT`, `KeyR` und `TREFFERKÖRPER` kommen im Bundle nicht mehr vor.
 - A5: Ohne `getLayoutMap` (Firefox, Safari) gilt die deutsche Belegung; wer dort eine US-Tastatur nutzt, sieht Y und Z vertauscht. Hinweis „Y halten: Zeitraffer“ heißt jetzt „Y: Zeitraffer (halten)“, damit `localizeKeys` ihn erfasst.
 - Phase 1 abgeschlossen (2026-12-03): `npm run check` 723/723, `npm run e2e` 38/38, Bundle 604,9 kB (+4,2 kB).
+- B1: Zeigersperre nur per Klick auf die Spielfläche (nicht über Menüknöpfe), Esc gibt den Zeiger frei und pausiert; dasselbe Esc setzt das Spiel nicht gleich fort (`lockLostAt`). Ohne Sperre dreht Ziehen wie bisher. Linksklick = G (zielen und schießen), Rechtsklick nur zielen (`gunDown`/`triggerDown` in `main.ts`). Einstellungen `mouse` (25 bis 300 %) und `invertY`.
+- A7: `keepCameraOutOfWalls` (Strahl Kopf bzw. Fahrzeug → Kamera gegen Gebäude, sofort heran, weich zurück mit 8 m/s). Prüfung in `e2e/steuerung.e2e.ts`.
+- B2: Der Befund stimmte nicht: Beamte, Wachen und Soldaten kennen nur `run`/`down`, Passanten `walk`/`down`; erfasst waren also alle lebenden Ziele. Echter Fehler: Zielhilfe rastete auf Ziele hinter Wänden ein. Neu `pickAimTarget` (`combat/hitbox.ts`): Sichtlinie, Bedrohungen (Fahndung, Soldat, Wache) mit 1,5-fachem Kegel und Vorrang.
+- A9: Über `EXIT_SPEED` (6 m/s) bremst F den Wagen ab und steigt dann aus (erneut F fährt weiter); links blockiert → rechts aussteigen.
+- B4: `frameSteps` (`src/timestep.ts`): Teilschritte bis 0,05 s, höchstens 4 je Bild (unter 5 FPS weiter Zeitlupe, gewollt gegen Aufschaukeln). `pressed` wird am Ende jedes `update` geleert, ein Tastendruck zählt also nur im ersten Teilschritt.

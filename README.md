@@ -16,7 +16,7 @@ npm run dev
 | Shift | rennen | Gehen |
 | Leertaste | springen | Gehen |
 | C | ducken | Gehen |
-| Maus ziehen | Kamera drehen | Gehen |
+| Maus | Kamera drehen (Klick ins Spiel fängt den Zeiger, Esc gibt ihn frei; sonst ziehen) | Gehen |
 | F | ein/aus | Auto |
 | W/S | Gas/Bremse | Auto |
 | A/D | lenken | Auto |
@@ -26,6 +26,8 @@ npm run dev
 | B | mitfahren/aussteigen | Bus |
 | Z | gedrückt: Zeitraffer | Bus |
 | G | zielen/schießen (im Auto: G vorn, Y links, C rechts) | Kampf |
+| Linksklick | schießen | Kampf |
+| Rechtsklick | zielen | Kampf |
 | 1-5 | Waffe | Kampf |
 | Mausrad | Waffe wählen | Kampf |
 | X | laden | Kampf |

@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { HUMAN, aimAt, humanZone, rayAabb, rayCylinder, rayObb, vehicleTop, type Ray } from './hitbox';
+import { HUMAN, aimAt, humanZone, pickAimTarget, rayAabb, rayCylinder, rayObb, vehicleTop, type Ray } from './hitbox';
 
 const ray = (ox: number, oy: number, oz: number, dx: number, dy: number, dz: number): Ray => {
   const l = Math.hypot(dx, dy, dz);
@@ -67,5 +67,26 @@ describe('Zonen und Hilfen', () => {
     expect(a.len).toBeCloseTo(5);
     expect(Math.hypot(a.dx, a.dy, a.dz)).toBeCloseTo(1);
     expect(aimAt(1, 1, 1, 1, 1, 1)).toBeNull();
+  });
+});
+
+describe('Zielhilfe (pickAimTarget)', () => {
+  const free = () => false;
+  it('nimmt das Ziel mit dem kleinsten Winkel im Kegel, nichts außerhalb oder zu weit weg', () => {
+    const a = pickAimTarget([{ x: 2, z: 10, feetY: 0 }, { x: 0.5, z: 10, feetY: 0 }], 0, 1, 0, 1.2, 0, 0.3, free)!;
+    expect(a.dx).toBeCloseTo(0.5 / Math.hypot(0.5, 10), 3);
+    expect(pickAimTarget([{ x: 10, z: 10, feetY: 0 }], 0, 1, 0, 1.2, 0, 0.3, free)).toBeNull();
+    expect(pickAimTarget([{ x: 0, z: 50, feetY: 0 }], 0, 1, 0, 1.2, 0, 0.3, free)).toBeNull();
+  });
+  it('überspringt Ziele hinter Wänden und nimmt dann das nächstbeste', () => {
+    const wall = (_ox: number, _oy: number, _oz: number, dx: number) => Math.abs(dx) < 0.03; // genau geradeaus verdeckt
+    const a = pickAimTarget([{ x: 0, z: 10, feetY: 0 }, { x: 1.5, z: 10, feetY: 0 }], 0, 1, 0, 1.2, 0, 0.3, wall)!;
+    expect(a.dx).toBeGreaterThan(0.1);
+    expect(pickAimTarget([{ x: 0, z: 10, feetY: 0 }], 0, 1, 0, 1.2, 0, 0.3, wall)).toBeNull();
+  });
+  it('Bedrohungen: weiterer Kegel und Vorrang vor Passanten bei ähnlichem Winkel', () => {
+    expect(pickAimTarget([{ x: 3.6, z: 10, feetY: 0, threat: true }], 0, 1, 0, 1.2, 0, 0.3, free)).not.toBeNull(); // ~0,35 rad
+    const a = pickAimTarget([{ x: -1, z: 10, feetY: 0 }, { x: 1.2, z: 10, feetY: 0, threat: true }], 0, 1, 0, 1.2, 0, 0.3, free)!;
+    expect(a.dx).toBeGreaterThan(0);
   });
 });
