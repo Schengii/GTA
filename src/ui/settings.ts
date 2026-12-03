@@ -1,5 +1,5 @@
 /** Einstellungen aus dem Pausenmenü (Lautstärke, Schatten, Grafikstufe). Rein, speichert in einem eigenen Schlüssel. */
-export interface Settings { radio: number; sfx: number; /** Motor, Sirenen und Umgebung (Schüsse, Aufprall, Zughorn) einzeln, 0..1 */ motor: number; sirens: number; ambient: number; shadows: boolean; /** Grafikstufe: 0 niedrig, 1 mittel, 2 hoch */ quality: Quality }
+export interface Settings { radio: number; sfx: number; /** Motor, Sirenen und Umgebung (Schüsse, Aufprall, Zughorn) einzeln, 0..1 */ motor: number; sirens: number; ambient: number; shadows: boolean; /** Grafikstufe: 0 niedrig, 1 mittel, 2 hoch */ quality: Quality; /** Mausempfindlichkeit (Faktor 0,25 bis 3) */ mouse: number; /** Maus hoch = Kamera hoch (umgekehrte Y-Achse) */ invertY: boolean }
 
 export type Quality = 0 | 1 | 2;
 export const QUALITY_NAMES = ['niedrig', 'mittel', 'hoch'] as const;
@@ -14,7 +14,9 @@ export const QUALITY: Record<Quality, QualityProfile> = {
 export const pixelRatioFor = (q: Quality, devicePixelRatio: number) => Math.min(devicePixelRatio, QUALITY[q].pixelRatioCap) * QUALITY[q].renderScale;
 
 export const SETTINGS_KEY = 'gta-settings-v1';
-export const DEFAULT_SETTINGS: Settings = { radio: 1, sfx: 1, motor: 1, sirens: 1, ambient: 1, shadows: true, quality: 2 };
+export const DEFAULT_SETTINGS: Settings = { radio: 1, sfx: 1, motor: 1, sirens: 1, ambient: 1, shadows: true, quality: 2, mouse: 1, invertY: false };
+export const MOUSE_STEP = 0.25;
+const clampMouse = (v: unknown, d: number) => (typeof v === 'number' && Number.isFinite(v) ? Math.min(3, Math.max(0.25, Math.round(v * 4) / 4)) : d);
 export const VOLUME_STEP = 0.1;
 
 const clamp01 = (v: unknown, d: number) => (typeof v === 'number' && Number.isFinite(v) ? Math.min(1, Math.max(0, Math.round(v * 10) / 10)) : d);
@@ -22,15 +24,18 @@ const clamp01 = (v: unknown, d: number) => (typeof v === 'number' && Number.isFi
 export function parseSettings(raw: string | null): Settings {
   try {
     const o = raw ? JSON.parse(raw) as Partial<Settings> : {};
-    return { radio: clamp01(o.radio, DEFAULT_SETTINGS.radio), sfx: clamp01(o.sfx, DEFAULT_SETTINGS.sfx), motor: clamp01(o.motor, DEFAULT_SETTINGS.motor), sirens: clamp01(o.sirens, DEFAULT_SETTINGS.sirens), ambient: clamp01(o.ambient, DEFAULT_SETTINGS.ambient), shadows: typeof o.shadows === 'boolean' ? o.shadows : DEFAULT_SETTINGS.shadows, quality: o.quality === 0 || o.quality === 1 || o.quality === 2 ? o.quality : DEFAULT_SETTINGS.quality };
+    return { radio: clamp01(o.radio, DEFAULT_SETTINGS.radio), sfx: clamp01(o.sfx, DEFAULT_SETTINGS.sfx), motor: clamp01(o.motor, DEFAULT_SETTINGS.motor), sirens: clamp01(o.sirens, DEFAULT_SETTINGS.sirens), ambient: clamp01(o.ambient, DEFAULT_SETTINGS.ambient), shadows: typeof o.shadows === 'boolean' ? o.shadows : DEFAULT_SETTINGS.shadows, quality: o.quality === 0 || o.quality === 1 || o.quality === 2 ? o.quality : DEFAULT_SETTINGS.quality, mouse: clampMouse(o.mouse, DEFAULT_SETTINGS.mouse), invertY: o.invertY === true };
   } catch { return { ...DEFAULT_SETTINGS }; }
 }
 
 /** Eine Einstellung ändern: dir = -1 / +1 (Lautstärke in 10-%-Schritten, Schatten schalten um, Grafikstufe eine Stufe auf oder ab). */
 export function changeSetting(s: Settings, key: keyof Settings, dir: number): Settings {
   if (key === 'shadows') return { ...s, shadows: !s.shadows };
+  if (key === 'invertY') return { ...s, invertY: !s.invertY };
+  if (key === 'mouse') return { ...s, mouse: clampMouse(s.mouse + Math.sign(dir) * MOUSE_STEP, s.mouse) };
   if (key === 'quality') return { ...s, quality: Math.min(2, Math.max(0, s.quality + Math.sign(dir))) as Quality };
-  return { ...s, [key]: clamp01(s[key] + dir * VOLUME_STEP, s[key]) };
+  const k = key as 'radio' | 'sfx' | 'motor' | 'sirens' | 'ambient';
+  return { ...s, [k]: clamp01(s[k] + dir * VOLUME_STEP, s[k]) };
 }
 
 export const settingRows = (s: Settings): { key: keyof Settings; label: string; value: string }[] => [
@@ -41,4 +46,6 @@ export const settingRows = (s: Settings): { key: keyof Settings; label: string; 
   { key: 'ambient', label: 'Umgebung (Schüsse, Aufprall, Zughorn)', value: `${Math.round(s.ambient * 100)} %` },
   { key: 'shadows', label: 'Schatten', value: s.shadows ? 'an' : 'aus' },
   { key: 'quality', label: 'Grafik (Auflösung, Sichtweite)', value: QUALITY_NAMES[s.quality] },
+  { key: 'mouse', label: 'Mausempfindlichkeit', value: `${Math.round(s.mouse * 100)} %` },
+  { key: 'invertY', label: 'Maus: Y-Achse umkehren', value: s.invertY ? 'an' : 'aus' },
 ];

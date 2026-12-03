@@ -16,10 +16,10 @@ describe('Einstellungen', () => {
   it('schaltet Schatten um und beschriftet Zeilen', () => {
     const s = changeSetting(DEFAULT_SETTINGS, 'shadows', 1);
     expect(s.shadows).toBe(false);
-    expect(settingRows(s).map((r) => r.value)).toEqual(['100 %', '100 %', '100 %', '100 %', '100 %', 'aus', 'hoch']);
+    expect(settingRows(s).map((r) => r.value)).toEqual(['100 %', '100 %', '100 %', '100 %', '100 %', 'aus', 'hoch', '100 %', 'aus']);
   });
   it('Motor, Sirenen und Umgebung sind einzeln einstellbar und alte Spielstände ohne diese Werte laden mit 100 %', () => {
-    expect(parseSettings('{"radio":0.5,"sfx":0.7,"shadows":false}')).toEqual({ radio: 0.5, sfx: 0.7, motor: 1, sirens: 1, ambient: 1, shadows: false, quality: 2 });
+    expect(parseSettings('{"radio":0.5,"sfx":0.7,"shadows":false}')).toEqual({ radio: 0.5, sfx: 0.7, motor: 1, sirens: 1, ambient: 1, shadows: false, quality: 2, mouse: 1, invertY: false });
     let s = { ...DEFAULT_SETTINGS };
     s = changeSetting(s, 'motor', -1); s = changeSetting(s, 'motor', -1);
     s = changeSetting(s, 'sirens', -1);
@@ -38,6 +38,15 @@ describe('Einstellungen', () => {
     s = changeSetting(s, 'quality', 1); expect(s.quality).toBe(1);
     s = changeSetting(changeSetting(s, 'quality', 1), 'quality', 1); expect(s.quality).toBe(2);
     expect(settingRows(s).find((r) => r.key === 'quality')!.value).toBe('hoch');
+  });
+  it('Maus: Empfindlichkeit in 25-%-Schritten von 25 bis 300 %, Y-Umkehr schaltet um, alte Stände laden 100 % und aus', () => {
+    expect(parseSettings('{}')).toMatchObject({ mouse: 1, invertY: false });
+    expect(parseSettings('{"mouse":9,"invertY":true}')).toMatchObject({ mouse: 3, invertY: true });
+    let s = changeSetting(DEFAULT_SETTINGS, 'mouse', 1); expect(s.mouse).toBe(1.25);
+    for (let i = 0; i < 10; i++) s = changeSetting(s, 'mouse', -1);
+    expect(s.mouse).toBe(0.25);
+    expect(changeSetting(s, 'invertY', 1).invertY).toBe(true);
+    expect(parseSettings(JSON.stringify(s))).toEqual(s);
   });
   it('Grafikstufe: niedrigere Stufe kostet nie mehr (Pixel, Schattenkarte, Sichtweite)', () => {
     for (const dpr of [1, 1.5, 2, 3]) {

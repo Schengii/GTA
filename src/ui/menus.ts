@@ -44,11 +44,11 @@ export const TUTORIAL_PAGES: TutorialPage[] = [
     'Lila Marker starten die Hauptstory und Nebenaufträge, gelbe Marker Zufallsmissionen.',
     'Dein Spiel wird automatisch gespeichert.' ] },
   { title: 'Bewegen und Fahren', lines: [
-    'WASD laufen, Shift rennen, Leertaste springen. Maus gedrückt halten und ziehen dreht die Kamera.',
+    'WASD laufen, Shift rennen, Leertaste springen. Ein Klick ins Spiel fängt die Maus, dann dreht sie die Kamera (Esc gibt sie frei).',
     'F steigt in ein Auto in der Nähe ein oder wieder aus. Beim Fahren: W Gas, S Bremse und Rückwärts, A/D lenken, Leertaste Handbremse.',
     'Q schaltet im Auto das Radio um. Taxis bringen Fahrgäste zum Ziel und zahlen dafür.' ] },
   { title: 'Kämpfen', lines: [
-    'G halten zielt (Fadenkreuz in der Mitte) und schießt. Tasten 1 bis 5 oder das Mausrad wechseln die Waffe, X lädt nach.',
+    'Rechtsklick zielt (Fadenkreuz in der Mitte), Linksklick schießt; G halten macht beides. Tasten 1 bis 5 oder das Mausrad wechseln die Waffe, X lädt nach.',
     'V schlägt zu: Gerade, Gerade, Tritt. Mit dem Baseballschläger schlägt V härter.',
     'Ein Kopftreffer zählt dreifach. Passanten können zurückschlagen.' ] },
   { title: 'Geld, Läden, Polizei', lines: [
