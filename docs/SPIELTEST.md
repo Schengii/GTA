@@ -40,6 +40,8 @@ Checkliste zum Abhaken. Vorher einmal eine echte Taste drücken (schaltet den To
 - [ ] Radio: im Auto Q (Controller B) schaltet den Sender, Wechsel hörbar, kein Knacken
 - [ ] Getriebe: Motorton steigt im Gang und fällt beim Hochschalten hörbar ab; Sportwagen dreht hoch, LKW/Bus schalten träge; Tacho zeigt den Gang
 - [ ] Freies Zielen aus dem Auto: Rechtsklick im Fahren, Arm und Kugeln folgen dem Blick links/rechts/vorn, nach hinten begrenzt; mit Controller über den rechten Stick
+- [ ] Schulterkamera beim Zielen im Auto: Fadenkreuz frei über dem Dach; mit Gewehr in der Hand wechselt Rechtsklick auf MP/Revolver/Pistole, zu Fuß kommt das Gewehr zurück
+- [ ] Scharfschützengewehr: Zielfernrohr (Rechtsklick) fühlt sich mit Maus gut an, Treffer auf große Entfernung; Revolver kräftig
 - [ ] Motor: Drehzahl steigt mit Gas, Leerlauf beim Stehen
 - [ ] Sirene: Streifenwagen bei 1 Stern und Feuerwehr per Handy (P, Notruf) hörbar, wird mit Abstand leiser
 - [ ] Schüsse: eigene Waffe, Wachmann am Geldtransporter
@@ -61,6 +63,7 @@ Checkliste zum Abhaken. Vorher einmal eine echte Taste drücken (schaltet den To
 - [ ] Umsetzen der Feuerwehr (Wagen taucht nach spätestens 38 s auf) stört nicht
 - [ ] Screenreader (NVDA): Menüs und Meldungen werden vorgelesen
 - [ ] Verfolgung in der Stadt (3 Sterne): Streifen fahren über die Straßen, umfahren keine Passanten, bleiben trotzdem dran; Soldaten in der Basis anfahren
+- [ ] Wrack-Einsatz ansehen: Rettungswagen wartet, bis abgesperrt ist; Trage ohne Ruckeln; Abschleppwagen setzt rückwärts an, Wrack schwenkt bei der Fahrt nach
 
 | Datum | Gerät / Controller | Grafikstufe: FPS | Ergebnis |
 | --- | --- | --- | --- |

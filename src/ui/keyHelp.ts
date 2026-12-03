@@ -43,7 +43,7 @@ export const KEY_HELP: readonly KeyHelp[] = [
   { keys: 'G', action: 'zielen/schießen (im Auto: G vorn, {KeyZ} links, C rechts)', group: 'Kampf', inGameHelp: true },
   { keys: 'Linksklick', action: 'schießen', group: 'Kampf', inGameHelp: true },
   { keys: 'Rechtsklick', action: 'zielen (im Auto: frei aus dem Fenster in Blickrichtung)', group: 'Kampf', inGameHelp: true },
-  { keys: '1-5', action: 'Waffe', group: 'Kampf', inGameHelp: true },
+  { keys: '1-7', action: 'Waffe', group: 'Kampf', inGameHelp: true },
   { keys: 'Mausrad', action: 'Waffe wählen', group: 'Kampf', inGameHelp: false },
   { keys: 'X', action: 'laden', group: 'Kampf', inGameHelp: true },
   { keys: 'V', action: 'Nahkampf (Fäuste: Gerade, Gerade, Tritt)', group: 'Kampf', inGameHelp: true, text: 'V Nahkampf' },

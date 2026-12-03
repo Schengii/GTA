@@ -1,4 +1,5 @@
 import { CELL, BLOCK, ROAD, CHUNK_CELLS, CHUNK_SIZE } from './dims';
+import { filterProps } from './propFilter';
 import { hashCoords } from './rng';
 import { overpassAxis } from './overpass';
 import { isCityChunk } from './terrain';
@@ -95,7 +96,7 @@ export function addFootbridges(data: ChunkData, cx: number, cz: number) {
     data.shops = data.shops.filter((o) => !inRect(o.x, o.z));
     data.parking = data.parking.filter((o) => !inRect(o.x, o.z));
     data.trees = data.trees.filter((o) => !inRect(o.x, o.z));
-    data.props = data.props.filter((o) => !inRect(o.x, o.z));
+    filterProps(data, (o) => !inRect(o.x, o.z));
     data.glows = data.glows.filter((o) => !inRect(o.x, o.z));
     data.lamps = data.lamps.filter((o) => !inRect(o.x, o.z));
     data.colliders = data.colliders.filter((o) => !inRect(o.x, o.z));

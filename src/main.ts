@@ -11,7 +11,7 @@ import { createHuman, randomLook } from './npc/human';
 import { TaxiJob } from './gameplay/taxi';
 import { Bullets } from './combat/bullets';
 import { Grenades } from './combat/grenades';
-import { AMMO_PACK, Loadout, WEAPONS, MeleeCombo, pickMeleeTarget } from './combat/weapons';
+import { AMMO_PACK, Loadout, WEAPONS, MeleeCombo, pickMeleeTarget, canDriveBy, carWeaponSwap, restoreCarSwap, type WeaponId } from './combat/weapons';
 import { installAutoDispose } from './render/autoDispose';
 import { EjectedDrivers } from './gameplay/ejected';
 import { DebrisField } from './gameplay/debris';
@@ -563,7 +563,12 @@ const gunDown = () => keys.has('KeyG') || mouseFire || mouseAim;
 /** Abzug: G oder Linksklick gehalten. */
 const triggerDown = () => keys.has('KeyG') || mouseFire;
 /** Freies Zielen aus dem Auto (Pistole/MP, kein Panzer): rechte Maustaste halten oder Kamera mit dem rechten Stick drehen. */
-const carAiming = () => !!driving && driving.spec.kind !== 'tank' && !interior && (loadout.current === 'pistol' || loadout.current === 'smg') && (mouseAim || padLookT > 0);
+/** Waffe, die vor dem automatischen Wechsel im Auto gewählt war (zu Fuß wieder aktiv). */
+let carSwapBack: WeaponId | null = null;
+/** Zielfernrohr der aktuellen Waffe beim Zielen zu Fuß (Grad Zoom, 0 = keins). */
+const scopeDeg = () => (aiming() && !driving && !flying && !interior ? WEAPONS[loadout.current].scope ?? 0 : 0);
+const scopeEl = document.getElementById('scope') as HTMLElement;
+const carAiming = () => !!driving && driving.spec.kind !== 'tank' && !interior && canDriveBy(loadout.current) && (mouseAim || padLookT > 0);
 const releaseMouse = () => { dragging = false; mouseFire = false; mouseAim = false; mouseFirePressed = false; };
 addEventListener('mousedown', (e) => {
   if (state !== 'playing' || (e.target as Element | null)?.closest?.('button, input, select, a, [data-act], #phone')) return;
@@ -1107,7 +1112,7 @@ function updateCameraBase(dt: number) {
   const dramatic = cine && (cine.kind === 'bust' || cine.kind === 'fall' || cine.kind === 'wake') ? Math.min(1, cine.t / cine.dur) : 0;
   const r = cameraRig.update(dt, {
     yaw, pitch, free: dragging || padLookT > 0 || mouseLookT > 0 || carAiming(), zoom: cine?.kind === 'wake' ? 1 - dramatic : dramatic, interior, flying,
-    follow: driving ?? riding, driving, player, aim: aiming() || carAiming(), crouchK,
+    follow: driving ?? riding, driving, player, aim: aiming() || carAiming(), carAim: carAiming(), scope: scopeDeg(), crouchK,
   });
   yaw = r.yaw; pitch = r.pitch;
 }
@@ -1422,7 +1427,7 @@ input.onKeyDown((e) => {
   }
 });
 
-// Waffenmenü (Tab), Tasten 1 bis 5 und Mausrad: siehe ui/weaponMenu.ts
+// Waffenmenü (Tab), Tasten 1 bis 7 und Mausrad: siehe ui/weaponMenu.ts
 gamepad = createGamepad({
   context: () => (menus.visible ? 'menu' : state === 'map' ? 'map' : state !== 'playing' ? 'menu' : dialogue ? 'dialogue' : shopMenu ? 'shop' : phone.open ? 'phone' : flying ? 'air' : driving ? 'car' : 'foot'),
   menuRoot: () => menus.el,
@@ -1497,8 +1502,8 @@ input.onKeyDown((e) => {
   else if (shopMenu === 'hospital' && interior && (e.code === 'Digit4' || e.code === 'Digit5') && medics.patientsAt(interior.cx, interior.cz).length) {
     renderShopMenu(takePatient(e.code === 'Digit5'));
   }
-  else if (/^Digit[1-9]$/.test(e.code) && Number(e.code.slice(5)) <= SHOPS[shopMenu].items.length) {
-    const r = buy(shopMenu, Number(e.code.slice(5)) - 1, shopCtx());
+  else if (/^Digit[0-9]$/.test(e.code) && (Number(e.code.slice(5)) || 10) <= SHOPS[shopMenu].items.length) { // Taste 0 = zehnter Artikel
+    const r = buy(shopMenu, (Number(e.code.slice(5)) || 10) - 1, shopCtx());
     renderShopMenu(r.msg);
   }
   input.consume(e.code);
@@ -1869,16 +1874,20 @@ function updateCombat(dt: number) {
   combatTime += dt;
   loadout.update(dt);
   const carFireSide = keys.has('KeyZ') ? -1 : keys.has('KeyC') ? 1 : 0;
+  // Im Auto mit Langwaffe zielen oder schießen: automatisch auf die beste einhändige Waffe; zu Fuß zurück zur vorigen
+  const swap = carWeaponSwap(loadout, !!driving && driving.spec.kind !== 'tank' && !interior && (mouseAim || triggerDown() || carFireSide !== 0), carSwapBack);
+  carSwapBack = driving ? swap : swap ? restoreCarSwap(loadout, swap) : null;
   playerFire.update(dt, carFireSide, reticleEl, aiming());
+  { const want = cameraRig.scoped ? 'block' : 'none'; if (scopeEl.style.display !== want) scopeEl.style.display = want; } // Fernrohr-Rahmen
   const inTank = !!driving && driving.spec.kind === 'tank' && !!driving.turret;
   if (inTank) playerFire.updateTankGun(dt, driving!);
-  const carGun = !inTank && !!driving && !interior && (triggerDown() || carFireSide !== 0) && (loadout.current === 'pistol' || loadout.current === 'smg');
+  const carGun = !inTank && !!driving && !interior && (triggerDown() || carFireSide !== 0) && canDriveBy(loadout.current);
   if (carGun || (!driving && !flying && !interior && triggerDown())) {
     const shot = loadout.trigger(stats.rapid);
     if (shot && 'empty' in shot) { if (pressed.has('KeyG') || mouseFirePressed) sfx.click(); }
     else if (shot) { if (shot.id === 'grenade') throwGrenade(); else fireWeapon(shot.id, shot.spec); }
   }
-  if (!interior && pressed.has('KeyX') && (!driving || loadout.current === 'pistol' || loadout.current === 'smg')) loadout.reload();
+  if (!interior && pressed.has('KeyX') && (!driving || canDriveBy(loadout.current))) loadout.reload();
   if (loadout.reloading && !wasReloading) sfx.click();
   wasReloading = loadout.reloading;
   grenades.update(dt, groundHeight, (ox, oy, oz, dx, dy, dz, len) => city.rayHit({ ox, oy, oz, dx, dy, dz }, len)?.t ?? null, explodeGrenade);
@@ -1887,7 +1896,7 @@ function updateCombat(dt: number) {
   if (!driving && !interior && pressed.has('KeyV') && meleeCd <= 0) { meleeT = 1; melee(); }
   updateHeld();
   recoilT = Math.max(0, recoilT - dt); shakeT = Math.max(0, shakeT - dt);
-  const wtxt = driving || flying || interior ? '' : loadout.hud();
+  const wtxt = (driving && !carAiming()) || flying || interior ? '' : loadout.hud(); // im Auto nur beim Zielen
   if (wtxt !== weaponTxt) { weaponTxt = wtxt; weaponEl.replaceChildren(); if (wtxt) { weaponEl.insertAdjacentHTML('afterbegin', weaponIcon(loadout.current)); weaponEl.append(wtxt); } } // nur bei Änderung neu aufbauen
   weaponEl.classList.toggle('empty', !driving && loadout.total() === 0);
   bullets.update(dt, shots.trace, shots.onHit);

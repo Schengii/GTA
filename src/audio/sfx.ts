@@ -1,3 +1,4 @@
+import type { ShotSound } from '../combat/weapons';
 /** Prozedurale Soundeffekte: Motor, Polizeisirene, Schuss, Aufprall. */
 
 /** Motorfrequenz in Hz aus Tempoanteil 0..1. */
@@ -170,8 +171,10 @@ export class Sfx {
   }
 
   /** Schussgeräusch je Waffe; 'boom' = Explosion. */
-  shot(kind: 'pistol' | 'smg' | 'shotgun' | 'rifle' | 'boom' = 'pistol') {
+  shot(kind: ShotSound = 'pistol') {
     switch (kind) {
+      case 'magnum': this.noise(0.22, 0.95, 1300, 'lowpass'); break;
+      case 'sniper': this.noise(0.42, 1, 1500, 'lowpass'); break;
       case 'smg': this.noise(0.08, 0.5, 2200, 'lowpass'); break;
       case 'shotgun': this.noise(0.28, 0.95, 900, 'lowpass'); break;
       case 'rifle': this.noise(0.18, 0.8, 2600, 'lowpass'); break;
