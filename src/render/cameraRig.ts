@@ -15,6 +15,10 @@ export const CAM_WALL_GAP = 0.35, CAM_MIN_REACH = 0.6, CAM_EASE_OUT = 8;
 export const CAM_LIFT_FROM = 2.6, CAM_LIFT = 0.5;
 /** So lange (s) nach der letzten Mausbewegung schwenkt die Kamera nicht von selbst hinter Fahrzeug oder Fluggerät zurück. */
 export const MOUSE_LOOK_HOLD = 1.5;
+/** Zielen aus dem Auto: Drehpunkt so weit über dem Dach (m) und Grundabstand der Kamera (m, plus halbe Fahrzeuglänge). */
+/** Zielfernrohr: so viel Neigung (rad) weniger als die Schulterkamera, damit die übliche Neigung waagerecht durchs Fernrohr blickt. */
+export const SCOPE_PITCH = 0.3;
+export const CAR_AIM_ABOVE = 0.55, CAR_AIM_DIST = 2.2;
 
 /** Was die Kamera verfolgt, wenn der Spieler fährt oder mitfährt (Fahrzeug, Zug- oder Straßenbahnwagen). */
 export interface CamFollow { x: number; z: number; heading: number; speed: number; spec: { kind?: string; length: number }; group: { position: { y: number } } }
@@ -31,6 +35,10 @@ export interface CameraCtx {
   driving: Vehicle | null;
   player: THREE.Object3D;
   aim: boolean;
+  /** Freies Zielen aus dem Auto: Schulteransicht über dem Fahrersitz statt Verfolgerkamera (Fadenkreuz über dem Dach). */
+  carAim?: boolean;
+  /** Zielfernrohr: zusätzlicher Zoom beim Zielen in Grad Blickwinkel (0 = keins). */
+  scope?: number;
   crouchK: number;
 }
 
@@ -39,6 +47,10 @@ export function createCameraRig(camera: THREE.PerspectiveCamera, city: ChunkMana
   let reach = Infinity;
   /** Weicher Übergang ins Zielen (0 = normal, 1 = über der Schulter), statt eines harten Sprungs. */
   let aimK = 0;
+  /** Weicher Übergang ins Zielfernrohr (Grad Blickwinkel). */
+  let scopeK = 0;
+  /** Figur fürs Zielfernrohr ausgeblendet (nur dann wieder einblenden). */
+  let scopeHid = false;
   /** Kamera nicht hinter Hauswänden: Strahl vom Drehpunkt (Kopf bzw. Fahrzeug) zur Kamera; bei Treffer vor die Wand ziehen. */
   function keepOutOfWalls(px: number, py: number, pz: number, dt: number) {
     const dx = camera.position.x - px, dy = camera.position.y - py, dz = camera.position.z - pz, d = Math.hypot(dx, dy, dz);
@@ -54,7 +66,8 @@ export function createCameraRig(camera: THREE.PerspectiveCamera, city: ChunkMana
     let { yaw, pitch } = c;
     const { interior, player } = c;
     aimK += ((c.aim && !c.flying && (!c.follow || c.follow === c.driving) ? 1 : 0) - aimK) * Math.min(1, dt * 12);
-    const fov = (interior ? 80 : 65) - 11 * c.zoom - (interior ? 0 : 9 * aimK); // im kleinen Raum weiterer Blickwinkel; beim Zielen leicht herangezoomt
+    scopeK += ((c.aim && !interior ? c.scope ?? 0 : 0) - scopeK) * Math.min(1, dt * 10);
+    const fov = (interior ? 80 : 65) - 11 * c.zoom - (interior ? 0 : 9 * aimK) - scopeK; // im kleinen Raum weiterer Blickwinkel; beim Zielen leicht herangezoomt
     if (Math.abs(camera.fov - fov) > 0.01) { camera.fov = fov; camera.updateProjectionMatrix(); }
     const cam = c.follow;
     if (c.flying) {
@@ -64,6 +77,18 @@ export function createCameraRig(camera: THREE.PerspectiveCamera, city: ChunkMana
       camera.position.set(a.x + Math.sin(yaw) * Math.cos(pitch) * dist, a.y + 3.5 + Math.sin(pitch) * dist, a.z + Math.cos(yaw) * Math.cos(pitch) * dist);
       camera.position.y = Math.max(camera.position.y, groundHeight(camera.position.x, camera.position.z, a.y) + 1);
       camera.lookAt(a.x, a.y + 1.5, a.z);
+    } else if (cam && c.carAim && c.driving) {
+      // Zielen aus dem Auto: Drehpunkt über dem Dach am Fahrerplatz, Kamera hinter dem Drehpunkt in Blickrichtung, leicht zur Schulter versetzt
+      const v = c.driving, sp = v.spec;
+      const top = v.group.position.y + sp.bodyH + Math.max(sp.cabinH, 0.3) + CAR_AIM_ABOVE;
+      const s = Math.sin(v.heading), co = Math.cos(v.heading);
+      const px = v.x + s * sp.length * 0.08 + co * 0.35, pz = v.z + co * sp.length * 0.08 - s * 0.35; // Fahrerplatz (links vorn)
+      const dist = CAR_AIM_DIST + Math.max(sp.length, sp.width) * 0.5;
+      const sh = 0.7, sx = Math.cos(yaw) * sh, sz = -Math.sin(yaw) * sh;
+      camera.position.set(px + sx + Math.sin(yaw) * Math.cos(pitch) * dist, top + Math.sin(pitch) * dist, pz + sz + Math.cos(yaw) * Math.cos(pitch) * dist);
+      camera.position.y = Math.max(camera.position.y, groundHeight(camera.position.x, camera.position.z, v.group.position.y) + 0.7);
+      keepOutOfWalls(px, top, pz, dt);
+      camera.lookAt(px + sx, top, pz + sz);
     } else if (cam) {
       if (!c.free) {
         // Kamera schwenkt hinter das Fahrzeug
@@ -78,6 +103,16 @@ export function createCameraRig(camera: THREE.PerspectiveCamera, city: ChunkMana
       camera.lookAt(cam.x, ty, cam.z);
     } else {
       const aim = c.aim, p = player.position;
+      // Zielfernrohr: ab halbem Zoom Blick aus den Augen der Figur, die dafür ausgeblendet wird
+      const scoped = !interior && (c.scope ?? 0) > 0 && scopeK > (c.scope ?? 0) * 0.5;
+      if (scoped !== scopeHid) { if (scoped) { if (player.visible) { player.visible = false; scopeHid = true; } } else { player.visible = true; scopeHid = false; } }
+      if (scoped) {
+        const ex = p.x + Math.cos(yaw) * 0.25, ey = p.y + 1.62 - 0.45 * c.crouchK, ez = p.z - Math.sin(yaw) * 0.25;
+        camera.position.set(ex, ey, ez);
+        const fp = pitch - SCOPE_PITCH; // Schulterkamera blickt von oben, die Augen waagerecht
+        camera.lookAt(ex - Math.sin(yaw) * Math.cos(fp), ey - Math.sin(fp), ez - Math.cos(yaw) * Math.cos(fp));
+        return { yaw, pitch };
+      }
       const dist = interior ? 6.4 : 7 - 3.2 * aimK;
       // Zielen: Kamera über der rechten Schulter, damit das Fadenkreuz in der Bildmitte die Schussrichtung zeigt
       const sh = 0.8 * aimK, sx = Math.cos(yaw) * sh, sz = -Math.sin(yaw) * sh;
@@ -113,5 +148,5 @@ export function createCameraRig(camera: THREE.PerspectiveCamera, city: ChunkMana
     return { yaw, pitch };
   }
 
-  return { update, get reach() { return reach; } };
+  return { update, get reach() { return reach; }, /** Blick gerade durchs Zielfernrohr. */ get scoped() { return scopeHid; } };
 }

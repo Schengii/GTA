@@ -158,3 +158,29 @@ describe('Nahkampf-Ziel', () => {
     expect(pickMeleeTarget(0, 0, Math.PI / 2, 2, [c(1, 0.5, 'jetzt vorn')])?.id).toBe('jetzt vorn');
   });
 });
+
+import { CAR_WEAPONS, canDriveBy, carWeaponSwap, restoreCarSwap, WEAPONS as W, Loadout as L } from './weapons';
+describe('Waffenwechsel im Auto', () => {
+  it('nur einhändige Waffen gehen aus dem Fenster', () => {
+    expect(CAR_WEAPONS.every(canDriveBy)).toBe(true);
+    expect(canDriveBy('rifle') || canDriveBy('sniper') || canDriveBy('shotgun') || canDriveBy('grenade')).toBe(false);
+  });
+  it('Langwaffe im Auto: beste einhändige mit Munition, zu Fuß zurück zur alten', () => {
+    const lo = new L();
+    lo.give('rifle'); lo.give('revolver'); lo.give('smg'); lo.ammo.smg = { mag: 0, reserve: 0 }; lo.select('rifle');
+    let back = carWeaponSwap(lo, true, null);
+    expect(lo.current).toBe('revolver'); // MP leer
+    expect(back).toBe('rifle');
+    back = carWeaponSwap(lo, true, back); // bleibt
+    expect(lo.current).toBe('revolver');
+    expect(restoreCarSwap(lo, back)).toBeNull();
+    expect(lo.current).toBe('rifle');
+  });
+  it('ohne Zielwunsch kein Wechsel; Scharfschützengewehr zoomt', () => {
+    const lo = new L(); lo.give('sniper'); lo.select('sniper');
+    expect(carWeaponSwap(lo, false, null)).toBeNull();
+    expect(lo.current).toBe('sniper');
+    expect(W.sniper.scope).toBeGreaterThan(0);
+    expect(W.revolver.damage).toBeGreaterThan(W.pistol.damage * 2);
+  });
+});

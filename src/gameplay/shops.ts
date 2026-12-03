@@ -40,6 +40,8 @@ export const SHOPS: Record<ShopKind, ShopDef> = {
       { label: '5 Granaten', price: 250 },
       { label: 'Munition für alle Waffen', price: 120 },
       { label: 'Baseballschläger (Nahkampf, V)', price: 150 },
+      { label: 'Revolver (6 Schuss, sehr stark, geht aus dem Autofenster)', price: 700 },
+      { label: 'Scharfschützengewehr (Zielfernrohr, große Reichweite)', price: 4000 },
     ],
   },
   garage: {
@@ -108,6 +110,7 @@ export const SHOPS: Record<ShopKind, ShopDef> = {
       { label: '5 Granaten', price: 220 },
       { label: 'Munition für alle Waffen', price: 100 },
       { label: 'Kampfpanzer (steht danach auf dem Stellplatz vor dem Kommando)', price: TANK_PRICE },
+      { label: 'Scharfschützengewehr (Armeebestand)', price: 3200 },
     ],
   },
   airport: {
@@ -318,6 +321,11 @@ export function buy(kind: ShopKind, index: number, ctx: ShopCtx): BuyResult {
       return { ok: true, msg: 'Kampfweste angelegt.' };
     }
     if (!lo) return { ok: false, msg: 'Das Waffenlager ist zu.' };
+    if (index === 5) {
+      if (lo.owned.has('sniper')) return { ok: false, msg: 'Das Scharfschützengewehr hast du schon.' };
+      pay(); lo.give('sniper'); lo.select('sniper');
+      return { ok: true, msg: 'Scharfschützengewehr ausgegeben. Rechtsklick: Zielfernrohr.' };
+    }
     if (index === 1) {
       if (lo.owned.has('rifle')) return { ok: false, msg: 'Das Sturmgewehr hast du schon.' };
       pay(); lo.give('rifle'); lo.select('rifle');
@@ -433,18 +441,24 @@ export function buy(kind: ShopKind, index: number, ctx: ShopCtx): BuyResult {
       pay();
       lo.give(id);
       lo.select(id);
-      return { ok: true, msg: 'Gekauft und einsatzbereit (Tasten 1 bis 5 wechseln die Waffe).' };
+      return { ok: true, msg: 'Gekauft und einsatzbereit (Tasten 1 bis 7 wechseln die Waffe).' };
     }
     if (index === 5) {
       if (lo.total('grenade') >= 15) return { ok: false, msg: 'Mehr Granaten kannst du nicht tragen.' };
       pay();
       lo.give('grenade', 5);
-      return { ok: true, msg: 'Granaten gekauft (Taste 5 wählt sie, G wirft).' };
+      return { ok: true, msg: 'Granaten gekauft (Taste 7 wählt sie, G wirft).' };
     }
     if (index === 6) {
       if (!lo.addAmmoAll()) return { ok: false, msg: 'Deine Taschen sind voll.' };
       pay();
       return { ok: true, msg: 'Munition aufgefüllt.' };
+    }
+    if (index === 8 || index === 9) {
+      const id = index === 8 ? 'revolver' : 'sniper';
+      if (lo.owned.has(id)) return { ok: false, msg: 'Die hast du schon. Kauf Munition.' };
+      pay(); lo.give(id); lo.select(id);
+      return { ok: true, msg: id === 'sniper' ? 'Scharfschützengewehr gekauft. Rechtsklick blickt durchs Zielfernrohr.' : 'Revolver gekauft. Er geht auch aus dem Autofenster.' };
     }
     if (lo.bat) return { ok: false, msg: 'Den Schläger hast du schon.' };
     pay();

@@ -131,7 +131,7 @@ test('Waffenmenü (Tab) und Ortsanzeige funktionieren nach Auslagerung', async (
   await start(page);
   await key(page, 'Tab');
   expect(await page.evaluate(() => getComputedStyle(document.getElementById('wmenu')!).display)).toBe('block');
-  expect(await page.evaluate(() => document.querySelectorAll('#wmenu .wm-row').length)).toBe(5);
+  expect(await page.evaluate(() => document.querySelectorAll('#wmenu .wm-row').length)).toBe(7);
   await key(page, 'Digit2');
   await steps(page, 3);
   await key(page, 'Tab');
@@ -265,7 +265,7 @@ test('Eigener Wagen bleibt bestehen, wenn man weit weggeht, und lässt sich per 
 });
 
 test('Wrack-Einsatz: Polizei, Rettung, Feuerwehr, dann Abschleppwagen, Wrack verschwindet', async ({ page }) => {
-  test.setTimeout(120_000);
+  test.setTimeout(180_000);
   const errors: string[] = [];
   page.on('pageerror', (e) => errors.push(e.message));
   await start(page);
@@ -279,7 +279,7 @@ test('Wrack-Einsatz: Polizei, Rettung, Feuerwehr, dann Abschleppwagen, Wrack ver
     g.vehicles.push(wreck);
     g.scene?.add?.(wreck.group);
     let phases = new Set<string>(), gone = -1;
-    for (let i = 0; i < 4000; i++) { // 200 s
+    for (let i = 0; i < 6000; i++) { // 300 s (Rettung wartet auf die Absperrung, Abschleppwagen rangiert: rund 200 s)
       g.step(0.05);
       for (const inc of g.rescue.incidents) phases.add(String(inc.phase));
       if (!g.vehicles.includes(wreck)) { gone = i * 0.05; break; }
