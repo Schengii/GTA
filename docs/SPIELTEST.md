@@ -39,6 +39,7 @@ Checkliste zum Abhaken. Vorher einmal eine echte Taste drücken (schaltet den To
 **Ton** (Kopfhörer, Lautstärke im Menü Einstellungen)
 - [ ] Radio: im Auto Q (Controller B) schaltet den Sender, Wechsel hörbar, kein Knacken
 - [ ] Getriebe: Motorton steigt im Gang und fällt beim Hochschalten hörbar ab; Sportwagen dreht hoch, LKW/Bus schalten träge; Tacho zeigt den Gang
+- [ ] Freies Zielen aus dem Auto: Rechtsklick im Fahren, Arm und Kugeln folgen dem Blick links/rechts/vorn, nach hinten begrenzt; mit Controller über den rechten Stick
 - [ ] Motor: Drehzahl steigt mit Gas, Leerlauf beim Stehen
 - [ ] Sirene: Streifenwagen bei 1 Stern und Feuerwehr per Handy (P, Notruf) hörbar, wird mit Abstand leiser
 - [ ] Schüsse: eigene Waffe, Wachmann am Geldtransporter

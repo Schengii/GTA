@@ -42,7 +42,7 @@ export const KEY_HELP: readonly KeyHelp[] = [
   { keys: '{KeyY}', action: 'gedrückt: Zeitraffer', group: 'Bus', inGameHelp: true },
   { keys: 'G', action: 'zielen/schießen (im Auto: G vorn, {KeyZ} links, C rechts)', group: 'Kampf', inGameHelp: true },
   { keys: 'Linksklick', action: 'schießen', group: 'Kampf', inGameHelp: true },
-  { keys: 'Rechtsklick', action: 'zielen', group: 'Kampf', inGameHelp: true },
+  { keys: 'Rechtsklick', action: 'zielen (im Auto: frei aus dem Fenster in Blickrichtung)', group: 'Kampf', inGameHelp: true },
   { keys: '1-5', action: 'Waffe', group: 'Kampf', inGameHelp: true },
   { keys: 'Mausrad', action: 'Waffe wählen', group: 'Kampf', inGameHelp: false },
   { keys: 'X', action: 'laden', group: 'Kampf', inGameHelp: true },

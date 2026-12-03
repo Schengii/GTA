@@ -5,6 +5,7 @@ Format nach [Keep a Changelog](https://keepachangelog.com/de/1.1.0/). Versionen 
 ## [Unreleased]
 
 ### Hinzugefügt
+- Freies Zielen aus dem Auto: Rechtsklick halten (Controller: rechter Stick) zeigt das Fadenkreuz, Pistole/MP schießen in Blickrichtung aus dem passenden Fenster (vorn, links, rechts; nach hinten bis etwa 145°, darüber blasses Fadenkreuz). Arm folgt dem Blick, Kamera rückt etwas heran, Zielhilfe am Fadenkreuz. Eigene Karosserie wird nie getroffen. Rein: `combat/driveBy.ts`.
 - Fahrgefühl: Spielerfahrzeuge haben ein Automatikgetriebe mit Schaltpause und eine Drehmomentkurve je Motorart (`vehicles/drivetrain.ts`: Benziner, Sportmotor, Diesel, Motorrad, stufenlos). Motorton folgt der Drehzahl (fällt beim Hochschalten), Tacho zeigt den Gang. KI-Verkehr fährt unverändert mit der alten Kurve.
 - Einschlagmarkierung der Panzerkanone: Ring am Boden vor Wand oder Ziel (rot = bereit, grau = lädt nach).
 - Browsertest `e2e/panzer.e2e.ts` (Panzer kaufen, einsteigen, Auto zerstören); Leistungsbudgets für Flughafen (80 / 95k) und Basis (120 / 145k) in `e2e/perf.e2e.ts`.
@@ -14,6 +15,7 @@ Format nach [Keep a Changelog](https://keepachangelog.com/de/1.1.0/). Versionen 
 - Ausstattung von Flughafen und Basis (`world/siteDecor.ts`): geparkte Flugzeuge als echte Modelle, Tankwagen, Gepäckzug, Treppen, Schlepper, Leitkegel, PAPI, Windsack, drehendes Radar, Flaggen; in der Basis Sandsackstellungen, Tarnnetz, Feldzelte, Fässer, Satellitenschüssel, drehendes Radar.
 
 ### Geändert
+- Kamera beim Zielen: mit gefangenem Mauszeiger zog die Kamera beim Zielen die Neigung ständig auf waagerecht zurück und schwenkte im Auto sofort hinter den Wagen. Jetzt bleibt sie, wohin die Maus sie dreht (im Fahrzeug 1,5 s Haltezeit, `MOUSE_LOOK_HOLD`); beim Zielen darf man weiter nach oben blicken (`PITCH_MIN_AIM`).
 - Zielen zu Fuß: Zielhilfe misst am Fadenkreuz (Kamerastrahl, `pickCrosshairTarget`, Kegel 0,075 rad), Kugeln fliegen von der Mündung auf den Punkt unter dem Fadenkreuz (keine Parallaxe), rotes Fadenkreuz bei erfasstem Ziel, weicher Kameraübergang mit leichtem Zoom.
 - Verfolgungen: Polizei holt nicht mehr durch Neuerzeugen auf. Abgehängte Wagen gelten nicht als festgefahren (`OUTRUN_SPEED`), Ersatz erst nach `OUTRUN_RESPAWN` (12 s), keine Verstärkung von vorn bei schneller Flucht (`AHEAD_SPAWN_MAX_SPEED`).
 - Stunt-Sprünge: 20 Rampen im Umland (`world/ramps.ts`, Darstellung `world/rampMesh.ts` als ein InstancedMesh). Fahrzeuge fliegen nach dem Absprung ballistisch (`Vehicle.airborne`, `vy`, `AIR_GRAVITY`), harte Landungen zählen als Aufprall. Wertung `gameplay/stunts.ts`: Geld nach Weite und Flugzeit, erster Sprung über 24 m je Rampe +$250 und XP; Statistik „Stunt-Sprünge x/20“ und „Weitester Sprung“, Rampen auf der großen Karte (grau = geschafft). Anlauf und Landezone sind frei von Bäumen und Felsen.
