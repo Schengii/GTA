@@ -1,0 +1,106 @@
+/** Verfolgerkamera: zu Fuß, im Fahrzeug, in Bahn und Flugzeug, im Innenraum; hält Abstand zu Hauswänden und Karosserien (aus main.ts ausgelagert). */
+import type * as THREE from 'three';
+import { groundHeight } from '../world/city';
+import type { ChunkManager } from '../world/chunkManager';
+import { INTERIOR_Y, ROOM, clampToRoom } from '../world/interior';
+import { TRAM_TOTAL } from '../trains/tram';
+import { pullCameraOut, type ClipBox } from './cameraClip';
+import { angleDelta } from '../util/angle';
+import type { Aircraft } from '../vehicles/aircraft';
+import type { Vehicle } from '../vehicles/vehicle';
+
+/** Abstand zur Hauswand, kürzester Abstand zum Drehpunkt, Tempo beim Zurückgleiten (m/s). */
+export const CAM_WALL_GAP = 0.35, CAM_MIN_REACH = 0.6, CAM_EASE_OUT = 8;
+
+/** Was die Kamera verfolgt, wenn der Spieler fährt oder mitfährt (Fahrzeug, Zug- oder Straßenbahnwagen). */
+export interface CamFollow { x: number; z: number; heading: number; speed: number; spec: { kind?: string; length: number }; group: { position: { y: number } } }
+
+export interface CameraCtx {
+  yaw: number; pitch: number;
+  /** Spieler dreht selbst (Maus ziehen, rechter Stick): kein automatisches Nachschwenken. */
+  free: boolean;
+  /** 0..1: Heranzoomen bei Festnahme, Sturz, Aufwachen. */
+  zoom: number;
+  interior: { cx: number; cz: number } | null;
+  flying: Aircraft | null;
+  follow: CamFollow | null;
+  driving: Vehicle | null;
+  player: THREE.Object3D;
+  aim: boolean;
+  crouchK: number;
+}
+
+export function createCameraRig(camera: THREE.PerspectiveCamera, city: ChunkManager, vehicles: Vehicle[]) {
+  /** Erlaubter Abstand der Kamera vom Drehpunkt (zieht vor Hauswänden sofort heran, gibt danach weich nach). */
+  let reach = Infinity;
+  /** Kamera nicht hinter Hauswänden: Strahl vom Drehpunkt (Kopf bzw. Fahrzeug) zur Kamera; bei Treffer vor die Wand ziehen. */
+  function keepOutOfWalls(px: number, py: number, pz: number, dt: number) {
+    const dx = camera.position.x - px, dy = camera.position.y - py, dz = camera.position.z - pz, d = Math.hypot(dx, dy, dz);
+    if (d < 0.5) return;
+    const hit = city.rayHit({ ox: px, oy: py, oz: pz, dx: dx / d, dy: dy / d, dz: dz / d }, d + CAM_WALL_GAP, 'building');
+    const want = hit ? Math.max(CAM_MIN_REACH, hit.t - CAM_WALL_GAP) : d;
+    reach = Math.min(want, d, reach + dt * CAM_EASE_OUT);
+    if (reach < d) { const k = reach / d; camera.position.set(px + dx * k, py + dy * k, pz + dz * k); }
+  }
+
+  /** Setzt die Kamera für dieses Bild; gibt den (nachgeschwenkten) Blickwinkel zurück. */
+  function update(dt: number, c: CameraCtx): { yaw: number; pitch: number } {
+    let { yaw, pitch } = c;
+    const { interior, player } = c;
+    const fov = (interior ? 80 : 65) - 11 * c.zoom; // im kleinen Raum weiterer Blickwinkel
+    if (Math.abs(camera.fov - fov) > 0.01) { camera.fov = fov; camera.updateProjectionMatrix(); }
+    const cam = c.follow;
+    if (c.flying) {
+      const a = c.flying;
+      if (!c.free) { yaw += angleDelta(yaw, a.heading + Math.PI) * Math.min(1, dt * 2.5); pitch += (0.2 - pitch) * Math.min(1, dt * 2); }
+      const dist = a.kind === 'plane' ? 18 : 15;
+      camera.position.set(a.x + Math.sin(yaw) * Math.cos(pitch) * dist, a.y + 3.5 + Math.sin(pitch) * dist, a.z + Math.cos(yaw) * Math.cos(pitch) * dist);
+      camera.position.y = Math.max(camera.position.y, groundHeight(camera.position.x, camera.position.z, a.y) + 1);
+      camera.lookAt(a.x, a.y + 1.5, a.z);
+    } else if (cam) {
+      if (!c.free) {
+        // Kamera schwenkt hinter das Fahrzeug
+        yaw += angleDelta(yaw, cam.heading + Math.PI) * Math.min(1, dt * 3);
+        pitch += (0.22 - pitch) * Math.min(1, dt * 3);
+      }
+      const dist = (cam.spec.kind === 'tram' ? 4 + TRAM_TOTAL * 0.75 : 5 + cam.spec.length) + cam.speed * 0.08; // Straßenbahn: hinter dem letzten Wagenteil
+      const ty = (cam.spec.kind === 'train' ? 3.2 : cam.spec.kind === 'tram' ? 3.6 : cam.spec.kind === 'bus' ? 2.4 : 1.4) + cam.group.position.y;
+      camera.position.set(cam.x + Math.sin(yaw) * Math.cos(pitch) * dist, ty + Math.sin(pitch) * dist, cam.z + Math.cos(yaw) * Math.cos(pitch) * dist);
+      camera.position.y = Math.max(camera.position.y, groundHeight(camera.position.x, camera.position.z, cam.group.position.y) + 0.7); // nicht in Hängen versinken
+      keepOutOfWalls(cam.x, ty, cam.z, dt);
+      camera.lookAt(cam.x, ty, cam.z);
+    } else {
+      const aim = c.aim, p = player.position;
+      if (aim && !c.free) pitch += (0.1 - pitch) * Math.min(1, dt * 6); // beim Zielen waagerecht blicken
+      const dist = interior ? 6.4 : aim ? 4.6 : 7;
+      // Zielen: Kamera über der rechten Schulter, damit das Fadenkreuz in der Bildmitte die Schussrichtung zeigt
+      const sx = aim ? Math.cos(yaw) * 0.9 : 0, sz = aim ? -Math.sin(yaw) * 0.9 : 0;
+      camera.position.set(p.x + sx + Math.sin(yaw) * Math.cos(pitch) * dist, p.y + 1.5 + Math.sin(pitch) * dist, p.z + sz + Math.cos(yaw) * Math.cos(pitch) * dist);
+      if (interior) { // Kamera bleibt im Raum
+        const r = clampToRoom(camera.position.x, camera.position.z, interior.cx, interior.cz, 0.35);
+        camera.position.x = r.x;
+        camera.position.z = r.z;
+        camera.position.y = Math.max(INTERIOR_Y + 0.4, Math.min(camera.position.y, INTERIOR_Y + ROOM.h - 0.3));
+      } else {
+        camera.position.y = Math.max(camera.position.y, groundHeight(camera.position.x, camera.position.z, p.y) + 0.7);
+        keepOutOfWalls(p.x, p.y + 1.5, p.z, dt);
+        // Kamera nicht in der Karosserie (z. B. am Heck eines Transporters)
+        const boxes: ClipBox[] = [];
+        for (const v of vehicles) {
+          if (v === c.driving || Math.hypot(v.x - camera.position.x, v.z - camera.position.z) > 14) continue;
+          boxes.push({ x: v.x, z: v.z, heading: v.heading, halfW: v.spec.width / 2, halfL: v.spec.length / 2, top: v.spec.bodyH + v.spec.cabinH + 0.3, y: v.group.position.y });
+        }
+        if (boxes.length) { const q = pullCameraOut(camera.position, { x: p.x, y: p.y + 1.5, z: p.z }, boxes); camera.position.set(q.x, q.y, q.z); }
+      }
+      let ax = 0, az = 0;
+      if (interior) { // im Raum etwas vor die Figur schauen, damit Tresen und Einrichtung im Bild liegen
+        const fx = p.x - camera.position.x, fz = p.z - camera.position.z, fl = Math.hypot(fx, fz) || 1;
+        ax = (fx / fl) * 2.4; az = (fz / fl) * 2.4;
+      }
+      camera.lookAt(p.x + ax + (aim ? Math.cos(yaw) * 0.9 : 0), p.y + (interior ? 1.1 : 1.5) - 0.45 * c.crouchK, p.z + az + (aim ? -Math.sin(yaw) * 0.9 : 0));
+    }
+    return { yaw, pitch };
+  }
+
+  return { update, get reach() { return reach; } };
+}

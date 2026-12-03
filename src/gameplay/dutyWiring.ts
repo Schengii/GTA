@@ -1,0 +1,132 @@
+/** Einsatzfahrten im Dienstwagen (Taste J): Einsatzorte einrichten, Ereignisse verdrahten, Fluchtwagen steuern (aus main.ts ausgelagert). */
+import type * as THREE from 'three';
+import { Vehicle, VEHICLE_SPECS } from '../vehicles/vehicle';
+import { createHuman, randomLook } from '../npc/human';
+import { POLICE_SPEC } from '../npc/police';
+import { BLOCK, ROAD, HOSPITAL_BLOCK, groundHeight } from '../world/city';
+import { CELL } from '../world/dims';
+import type { ChunkManager } from '../world/chunkManager';
+import { dispatchableAt } from '../traffic/dispatch';
+import { driveRoute, type RouteState } from '../traffic/autodrive';
+import { DutyJob, DUTY_NAMES, type DutyKind } from './duty';
+import type { MapDot } from '../ui/minimap';
+
+/** Dienstwagen nach Fahrzeugname. */
+const DUTY_VEHICLE: Record<string, DutyKind> = { [VEHICLE_SPECS.ambulance.name]: 'ambulance', [VEHICLE_SPECS.firetruck.name]: 'fire', [POLICE_SPEC.name]: 'police' };
+/** Einsatzart des Wagens oder undefined, wenn er kein Dienstwagen ist. */
+export const dutyKindOf = (v: Vehicle): DutyKind | undefined => DUTY_VEHICLE[v.spec.name];
+/** Ziel des Rettungswagens: Straße an der Südseite des Krankenhauses. */
+const HOSPITAL_DROP = { x: HOSPITAL_BLOCK.i * CELL + BLOCK / 2, z: HOSPITAL_BLOCK.j * CELL + BLOCK + ROAD / 2 };
+
+export interface DutyEnv {
+  scene: THREE.Scene;
+  vehicles: Vehicle[];
+  city: ChunkManager;
+  /** Markierung des Einsatzorts (Kopie des Taxi-Markers, Kind 1 dreht sich). */
+  marker: THREE.Object3D;
+  mapTargets: MapDot[];
+  missionEl: HTMLElement;
+  driving: () => Vehicle | null;
+  /** Ob gerade nichts anderes läuft (Innenraum, Story, Mission). */
+  blocked: () => boolean;
+  stars: () => number;
+  banner: (text: string) => void;
+  pay: (amount: number) => void;
+}
+
+export function createDutyRunner(env: DutyEnv) {
+  const duty = new DutyJob(HOSPITAL_DROP, dispatchableAt);
+  let on = false;
+  let patient: ReturnType<typeof createHuman> | null = null;
+  let wreck: Vehicle | null = null;
+  /** Vom Spieler gelöschte Wracks: der Rettungsdienst würde sie sonst neu entzünden; sie verschwinden aus der Ferne. */
+  const doneWrecks = new WeakSet<Vehicle>();
+  let suspect: { v: Vehicle; st: RouteState; aimT: number; tx: number; tz: number } | null = null;
+  const { scene, vehicles, marker } = env;
+  marker.visible = false;
+  scene.add(marker);
+
+  /** Einsatzort aufräumen; der Brand bleibt nach Fehlschlag stehen und geht an den Rettungsdienst. */
+  function cleanup() {
+    if (patient) { scene.remove(patient.group); patient = null; }
+    wreck = null;
+    if (suspect) { suspect.v.aiControlled = false; suspect.v.disposable = true; suspect = null; }
+  }
+
+  /** Einsatzort einrichten: Verletzter am Gehweg, brennendes Wrack am Straßenrand oder Fluchtwagen. */
+  function spawn(kind: DutyKind) {
+    const t = duty.target, side = ROAD / 2 + 2;
+    if (kind === 'ambulance') {
+      const h = createHuman({ ...randomLook(), scale: 1.1 });
+      const x = t.x + side, z = t.z + side;
+      h.group.position.set(x, groundHeight(x, z), z); h.group.rotation.y = 0.8; h.fall(1);
+      scene.add(h.group);
+      patient = h;
+    } else if (kind === 'fire') {
+      const car = new Vehicle(VEHICLE_SPECS.sedan, t.x + 18, t.z + 3.5, Math.PI / 2);
+      scene.add(car.group); vehicles.push(car);
+      car.damage(9999); car.burn = 900; car.sync();
+      wreck = car;
+      duty.target = { x: car.x, z: car.z };
+    } else {
+      const specs = [VEHICLE_SPECS.sedan, VEHICLE_SPECS.sport, VEHICLE_SPECS.muscle];
+      const v = new Vehicle(specs[Math.floor(Math.random() * specs.length)], t.x + 3.5, t.z + 20, 0);
+      v.aiControlled = true; v.disposable = false;
+      scene.add(v.group); vehicles.push(v); v.sync();
+      suspect = { v, st: { side: 0, stuckT: 0, reverseT: 0 }, aimT: 0, tx: v.x, tz: v.z + 100 };
+    }
+  }
+
+  function update(dt: number, px: number, pz: number) {
+    const v = env.driving(), kind = v && !v.wrecked ? dutyKindOf(v) ?? null : null;
+    if (!kind) on = false;
+    const free = kind && on && !env.blocked() && !(kind === 'police' && env.stars() > 0);
+    const s = suspect;
+    const ev = duty.update(dt, { kind: free ? kind : null, x: px, z: pz, speed: v?.speed ?? 0, suspect: s ? { x: s.v.x, z: s.v.z, hp: s.v.wrecked ? 0 : s.v.hp, speed: s.v.speed } : null });
+    if (ev?.type === 'offer') {
+      spawn(ev.kind);
+      env.banner(ev.kind === 'ambulance' ? 'EINSATZ: VERLETZTE PERSON' : ev.kind === 'fire' ? 'EINSATZ: FAHRZEUGBRAND' : 'EINSATZ: FLUCHTWAGEN STELLEN');
+    } else if (ev?.type === 'arrived') env.banner(duty.kind === 'fire' ? 'LÖSCHEN – STEHEN BLEIBEN' : 'VERLETZTER STEIGT EIN – STEHEN BLEIBEN');
+    else if (ev?.type === 'loaded') { if (patient) { scene.remove(patient.group); patient = null; } env.banner('INS KRANKENHAUS'); }
+    else if (ev?.type === 'done') {
+      if (wreck) { wreck.burn = Math.min(wreck.burn, 6); doneWrecks.add(wreck); wreck.disposable = true; }
+      cleanup();
+      env.pay(ev.pay);
+      env.banner(`EINSATZ ERLEDIGT · STUFE ${ev.level}  +${ev.pay}`);
+    } else if (ev?.type === 'fail') { cleanup(); env.banner(`EINSATZ GESCHEITERT: ${ev.reason}`); }
+    else if (ev?.type === 'cancel') { cleanup(); env.banner('EINSATZ ABGEBROCHEN'); }
+
+    // Fluchtwagen fährt vom Spieler weg (Ziel alle 3 s neu, 200 m voraus in Fluchtrichtung)
+    if (suspect && duty.busy && !suspect.v.wrecked && suspect.v.hp > 45) {
+      const d = suspect;
+      if ((d.aimT -= dt) <= 0) {
+        d.aimT = 3;
+        const ax = d.v.x - px, az = d.v.z - pz, l = Math.hypot(ax, az) || 1;
+        d.tx = d.v.x + (ax / l) * 200; d.tz = d.v.z + (az / l) * 200;
+      }
+      driveRoute(d.v, d.st, d.tx, d.tz, 8, dt, env.city);
+    }
+    // Löschen: Flammen werden mit dem Fortschritt kleiner
+    if (wreck && duty.phase === 'work') wreck.burn = Math.max(0.5, 10 * (1 - duty.progress));
+
+    const busy = duty.busy;
+    marker.visible = busy && duty.kind !== 'police';
+    if (!busy) return;
+    const t = duty.target;
+    marker.position.set(t.x, 0.2, t.z);
+    marker.children[1].rotation.y += dt * 1.4;
+    env.mapTargets.push({ x: t.x, z: t.z, color: '#ff4040', label: duty.label });
+    const dist = Math.round(Math.hypot(t.x - px, t.z - pz));
+    env.missionEl.textContent = `${DUTY_NAMES[duty.kind!]} · Stufe ${duty.level}: ${duty.label} · ${dist} m · ${Math.ceil(duty.timeLeft)} s${duty.phase === 'work' ? ` · ${Math.round(duty.progress * 100)} %` : ''}`;
+  }
+
+  return {
+    duty, update,
+    get on() { return on; }, set on(b: boolean) { on = b; },
+    /** Fahrzeuge des Einsatzes, die der Rettungsdienst nicht anfassen darf. */
+    owns: (v: Vehicle) => v === wreck || doneWrecks.has(v) || v === suspect?.v,
+    suspect: () => suspect?.v ?? null,
+    wreck: () => wreck,
+  };
+}
+

@@ -52,9 +52,10 @@ Format: Nr | Fund | Priorität | Aufwand (S ≤ 2 h, M ≤ 1 Tag, L mehr) | Fert
 ### Phase 6 – Technik
 - [x] T3 | Coverage zählt ungeladene Dateien nicht (main.ts fehlt), Schwelle 69 % greift nicht | P2 | S | Bericht enthält main.ts, Schwelle neu gesetzt
   - Ursache war nicht Vitest, sondern `ui/escaping.test.ts`: `import.meta.glob('?raw')` lud alle Quellen als Modul, damit galten sie als getestet und zählten mit 0 Zeilen (lokal und in der CI). Jetzt über `node:fs`; ehrlicher Wert 71,8 % (vorher scheinbar 87,5 %), Schwelle 70 %.
-- [ ] T1 | Bundle +54 kB auf dem Branch | P3 | M | Innenräume/Story nachladen, unter 560 kB
-  - Abgeschätzt (esbuild, minifiziert): `interior.ts` 22 kB, `story.ts` 20 kB, zusammen ca. 569 kB statt 611 kB, also über dem Ziel. Ladenbetreten würde asynchron (viele E2E-Szenarien betroffen). Zurückgestellt bis zur Entscheidung.
-- [ ] T4 | `main.ts` wächst (2851 → 3074 Zeilen) | P3 | L | Tod/Respawn, Fahren, Karte ausgelagert, unter 2600 Zeilen
+- [x] T1 | Bundle +54 kB auf dem Branch | P3 | M | Innenräume/Story nachladen, unter 560 kB
+  - Verworfen (2026-12-03): Three.js liegt schon in einem eigenen Chunk, die 613,6 kB sind reiner Spielcode. Größte Module (esbuild): `main.ts` 69 kB, `vehicle.ts` 36, `city.ts` 31, `police.ts` 23, `chunkManager.ts` 22, `interior.ts` 22, `story.ts` 19. Nachladen von Innenraum und Story spart ca. 41 kB, Ziel 560 kB bleibt verfehlt; Ladenbetreten würde asynchron (viele E2E-Szenarien betroffen), beim Spielstart lädt der Rest ohnehin sofort. Stattdessen CI-Budget von 650 auf 630 kB gesenkt, damit weiteres Wachstum auffällt.
+- [x] T4 | `main.ts` wächst (2851 → 3074 Zeilen) | P3 | L | Tod/Respawn, Fahren, Karte ausgelagert, unter 2600 Zeilen
+  - 3074 → 2555 Zeilen. Ausgelagert: Einsatzfahrten (`gameplay/dutyWiring.ts`), Szenenaufbau und Scheinwerfer (`render/sceneSetup.ts`), Fahrzeugschaden (`vehicles/damageWiring.ts`), Handy-Aktionen (`gameplay/phoneWiring.ts`), Kartenpunkte (`ui/mapDots.ts`), Kamera (`render/cameraRig.ts`), Geschosse/Treffer/Explosion/Feindfeuer (`combat/bulletWiring.ts`), Mitfahrt (`gameplay/ridingWiring.ts`). Abweichung: Tod/Respawn und Fahren bleiben in `main.ts`, beide greifen auf sehr viel Spielzustand zu (Cines, Fahndung, Spielstand); die Karte ist ausgelagert.
 - [x] T5 | Vitest-Isolation kostet ca. 8,6 s | P3 | S | `isolate: false` stabil oder verworfen
   - Verworfen: ohne Isolation 6,7 s statt 12,7 s, aber in gemischter Dateireihenfolge schlug `vehicle.test.ts` („lenkt nach links“) einmal fehl, ein anderer Test hinterlässt globalen Zustand. Ursache nicht gesucht.
 

@@ -1,0 +1,108 @@
+/** Mitfahrt in Zug, Straßenbahn und Linienbus: Anzeige des nächsten Halts, Schnellreise, Zugführer, Aussteigen (aus main.ts ausgelagert). */
+import type * as THREE from 'three';
+import type { Vehicle } from '../vehicles/vehicle';
+import type { ChunkManager } from '../world/chunkManager';
+import { groundHeight } from '../world/city';
+import { RAIL_H, RAIL_Z, STATIONS, stationX } from '../world/rail';
+import { streetAt } from '../world/names';
+import type { TrainCar, TrainSystem } from '../trains/train';
+import type { TramCar, TramSystem } from '../trains/tram';
+import type { PlayerStats } from './health';
+
+export interface RidingEnv {
+  trains: TrainSystem;
+  trams: TramSystem;
+  city: ChunkManager;
+  stats: PlayerStats;
+  player: () => THREE.Object3D;
+  keys: Set<string>;
+  pressed: Set<string>;
+  banner: (text: string) => void;
+  hint: (text: string) => void;
+  /** Mitfahrt beenden (Spieler sichtbar, `riding` leer). */
+  stop: () => void;
+}
+
+export function createRiding(env: RidingEnv) {
+  const { trains, trams, pressed } = env;
+  let lastStopAnnounced = '';
+  /** Aussteigen an (x, z) mit Blickrichtung. */
+  const getOut = (x: number, z: number, heading: number) => {
+    const p = env.player();
+    p.position.set(x, groundHeight(x, z), z);
+    p.rotation.y = heading;
+    env.stop();
+  };
+
+  /** Nächste Haltestelle vor dem Bus (oder die, an der er gerade hält) mit Entfernung. */
+  function nextBusStop(bus: Vehicle) {
+    const s = Math.sin(bus.heading), c = Math.cos(bus.heading);
+    let best: { x: number; z: number; d: number } | null = null;
+    for (const b of env.city.busStopsNear(bus.x, bus.z, 500)) {
+      const dx = b.x - bus.x, dz = b.z - bus.z, ahead = dx * s + dz * c;
+      if (ahead < -6) continue;
+      const d = Math.hypot(dx, dz);
+      if (!best || d < best.d) best = { x: b.x, z: b.z, d };
+    }
+    return best;
+  }
+
+  /** Mitfahrt im Zug: Anzeige des nächsten Halts, Aussteigen nur am Bahnsteig. */
+  function train(car: TrainCar) {
+    env.player().position.set(car.x, RAIL_H, car.z);
+    const at = trains.atStation, nx = trains.nextStop;
+    // Schnellreise (1-3): sofort zum Bahnsteig eines Bahnhofs
+    for (let n = 0; n < STATIONS.length; n++) {
+      if (!pressed.has(`Digit${n + 1}`)) continue;
+      if (env.stats.money < 10) { env.banner('SCHNELLREISE $10 – ZU WENIG GELD'); break; }
+      env.stats.earn(-10);
+      trains.manual = false;
+      getOut(stationX(STATIONS[n]) + 6, RAIL_Z + 4.2, Math.PI);
+      env.banner(`SCHNELLREISE: ${STATIONS[n].name.toUpperCase()}  -$10`);
+      return;
+    }
+    if (pressed.has('KeyF')) { // Zugführer-Modus: nur am Bahnsteig übernehmen, nur im Stand abgeben
+      if (!trains.manual && at) { trains.manual = true; trains.dwell = 0; env.banner('ZUGFÜHRER: W Gas · S Bremse · E Richtung'); }
+      else if (trains.manual && trains.speed < 0.5) { trains.releaseManual(); env.banner('FAHRPLAN WIEDER AUTOMATISCH'); }
+    }
+    if (trains.manual) {
+      trains.input = (env.keys.has('KeyW') ? 1 : 0) - (env.keys.has('KeyS') ? 1 : 0);
+      if (pressed.has('KeyE')) trains.reverse();
+    }
+    env.hint((trains.manual ? `Zugführer · ${Math.round(trains.speed * 3.6)} km/h · nächster Halt ${nx.name} in ${Math.round(nx.dist)} m · W Gas · S Bremse · E Richtung · F abgeben` : (at ? `B: aussteigen (${at.name}) · F: Zugführer` : `Im Zug – nächster Halt ${nx.name} in ${Math.round(nx.dist)} m`) + ' · Y: Zeitraffer · 1-3: Schnellreise ($10)'));
+    if (pressed.has('KeyB') && at && !trains.manual) getOut(car.x, RAIL_Z + 4.2, Math.PI);
+  }
+
+  /** Mitfahrt in der Straßenbahn: Anzeige der nächsten Haltestelle, Aussteigen am Halt auf den Gehweg (Türseite). */
+  function tram(car: TramCar) {
+    env.player().position.set(car.x, 0.3, car.z);
+    const at = trams.atStop(car), nx = trams.nextStop(car), name = streetAt(nx.x, nx.z);
+    if (at) {
+      const key = `tram ${Math.round(nx.x)},${Math.round(nx.z)}`;
+      if (key !== lastStopAnnounced) { lastStopAnnounced = key; env.banner('HALTESTELLE ' + name.toUpperCase()); }
+    }
+    env.hint((at ? `B: aussteigen (${name})` : `In der Straßenbahn – nächster Halt ${name} in ${Math.round(nx.dist)} m`) + ' · Y: Zeitraffer (halten)');
+    if (pressed.has('KeyB') && at) {
+      const sp = trams.stopSpot(car.tram), along = 1.2;
+      getOut(sp.x + Math.sin(sp.heading) * along, sp.z + Math.cos(sp.heading) * along, sp.heading);
+    }
+  }
+
+  /** Mitfahrt im Linienbus: Aussteigen, sobald er hält. */
+  function bus(b: Vehicle) {
+    env.player().position.set(b.x, b.group.position.y, b.z);
+    const stop = nextBusStop(b);
+    const stopTxt = stop ? ` · Haltestelle ${streetAt(stop.x, stop.z)} in ${Math.round(stop.d)} m` : '';
+    if (stop && stop.d < 9 && b.speed < 1.5) {
+      const key = `${Math.round(stop.x)},${Math.round(stop.z)}`;
+      if (key !== lastStopAnnounced) { lastStopAnnounced = key; env.banner('HALTESTELLE ' + streetAt(stop.x, stop.z).toUpperCase()); }
+    }
+    env.hint((b.speed < 3 ? 'B: aussteigen' : 'Im Bus – aussteigen, sobald er hält') + ' · Y: Zeitraffer (halten)' + stopTxt);
+    if (pressed.has('KeyB') && b.speed < 3) {
+      const s = Math.sin(b.heading), c = Math.cos(b.heading);
+      getOut(b.x + c * (b.spec.width / 2 + 1.5), b.z - s * (b.spec.width / 2 + 1.5), b.heading);
+    }
+  }
+
+  return { train, tram, bus, nextBusStop };
+}

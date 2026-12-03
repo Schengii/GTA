@@ -1,0 +1,217 @@
+/** Geschosse gegen Welt, Fahrzeuge und Menschen: Strahltest, Trefferwirkung, Zielhilfe, Hörweite von Schüssen (aus main.ts ausgelagert). */
+import type * as THREE from 'three';
+import type { Bullet, Bullets } from './bullets';
+import { blastDamage } from './grenades';
+import { HUMAN, aimAt, humanZone, pickAimTarget, rayCylinder, rayObb, vehicleTop, type AimCandidate, type Ray, type Zone } from './hitbox';
+import type { Vehicle } from '../vehicles/vehicle';
+import type { ChunkManager } from '../world/chunkManager';
+import { groundHeight } from '../world/city';
+import { biomeAt } from '../world/terrain';
+import type { PedestrianManager, Ped } from '../npc/pedestrians';
+import { OFFICER_DAMAGE, ARMY_HELI_DAMAGE, type PoliceManager, type Officer } from '../npc/police';
+import { HELI_DAMAGE } from '../npc/helicopter';
+import type { Particles } from '../render/particles';
+import type { Sfx } from '../audio/sfx';
+import type { Wanted } from '../gameplay/wanted';
+import type { PlayerStats } from '../gameplay/health';
+
+export type Hit = { t: number } & (
+  | { kind: 'world' | 'ground' }
+  | { kind: 'vehicle'; v: Vehicle }
+  | { kind: 'ped'; p: Ped; zone: Zone }
+  | { kind: 'officer'; o: Officer; zone: Zone }
+  | { kind: 'player'; zone: Zone }
+);
+
+/** Kopftreffer zählen dreifach. */
+export const HEAD_MULT = 3;
+
+export interface BulletEnv {
+  bullets: Bullets;
+  city: ChunkManager;
+  vehicles: Vehicle[];
+  pedestrians: PedestrianManager;
+  police: PoliceManager;
+  particles: Particles;
+  sfx: Sfx;
+  wanted: Wanted;
+  stats: PlayerStats;
+  player: () => THREE.Object3D;
+  driving: () => Vehicle | null;
+  indoors: () => boolean;
+  /** Trefferhöhe des Spielers (geduckt kleiner). */
+  playerHeight: () => number;
+  /** Story-Fahrzeuge nehmen keinen Schaden durch Schüsse des Spielers. */
+  isStoryVehicle: (v: Vehicle) => boolean;
+  damageVehicle: (v: Vehicle, amount: number) => void;
+  hitMarker: (kill: boolean) => void;
+  /** Spieler getroffen: roter Rand für `t` Sekunden. */
+  hurtFlash: (t: number) => void;
+  /** Kamerabeben (Stärke). */
+  shake: (amount: number) => void;
+  onKill: (kind: 'ped' | 'cop', x: number, z: number) => void;
+}
+
+export function createBulletHits(env: BulletEnv) {
+  const { city, vehicles, pedestrians, police, particles, wanted, stats } = env;
+
+  /** Strahltest eines Geschosses gegen Welt, Fahrzeuge, Passanten, Polizisten und (bei Feindfeuer) den Spieler. */
+  function trace(b: Bullet, ox: number, oy: number, oz: number, dx: number, dy: number, dz: number, len: number): Hit | null {
+    const r: Ray = { ox, oy, oz, dx, dy, dz };
+    let best: Hit | null = null;
+    const take = (h: Hit) => { if (!best || h.t < best.t) best = h; };
+    const w = city.rayHit(r, len);
+    if (w) take({ t: w.t, kind: 'world' });
+    if (dy < 0) { const t = (0.1 - oy) / dy; if (t >= 0 && t <= len) take({ t, kind: 'ground' }); }
+    const limit = () => (best ? (best as Hit).t : len);
+    for (const v of vehicles) {
+      if (Math.hypot(v.x - ox, v.z - oz) > len + v.spec.length) continue;
+      const t = rayObb(r, v.x, v.z, v.heading, v.spec.width / 2, v.spec.length / 2, 0.25, vehicleTop(v.spec), limit());
+      if (t !== null) take({ t, kind: 'vehicle', v });
+    }
+    const human = (x: number, z: number, feetY: number, height: number = HUMAN.height) => {
+      const t = rayCylinder(r, x, z, HUMAN.radius, feetY, feetY + height, limit());
+      return t === null ? null : { t, zone: humanZone(oy + dy * t - feetY) };
+    };
+    for (const p of pedestrians.peds) {
+      if (p.state !== 'walk' || Math.hypot(p.x - ox, p.z - oz) > len + 1) continue;
+      const h = human(p.x, p.z, groundHeight(p.x, p.z));
+      if (h) take({ ...h, kind: 'ped', p });
+    }
+    if (b.owner === 'player') {
+      for (const o of police.officers) {
+        if (o.state !== 'run' || Math.hypot(o.x - ox, o.z - oz) > len + 1) continue;
+        const h = human(o.x, o.z, groundHeight(o.x, o.z));
+        if (h) take({ ...h, kind: 'officer', o });
+      }
+    } else if (!env.driving() && !env.indoors()) {
+      const pp = env.player().position;
+      const h = human(pp.x, pp.z, pp.y, env.playerHeight());
+      if (h) take({ ...h, kind: 'player' });
+    }
+    return best;
+  }
+
+  function blood(x: number, y: number, z: number) {
+    for (let i = 0; i < 4; i++) particles.emit(x, y, z, (Math.random() - 0.5) * 3, 1 + Math.random() * 2, (Math.random() - 0.5) * 3, 0xb01818, 0.12, 0.5, 0, 0.9);
+  }
+
+  function onHit(b: Bullet, h: Hit, px: number, py: number, pz: number) {
+    const sp = Math.hypot(b.vx, b.vz) || 1;
+    const dx = b.vx / sp, dz = b.vz / sp;
+    const mine = b.owner === 'player';
+    switch (h.kind) {
+      case 'ground': case 'world':
+        particles.sparks(px, py, pz, 4);
+        break;
+      case 'vehicle':
+        particles.sparks(px, py, pz, 5);
+        env.sfx.crash(5);
+        // Story-Fahrzeuge zählen Schüsse nicht (siehe Auftragstext)
+        if (!(mine && env.isStoryVehicle(h.v))) env.damageVehicle(h.v, mine ? 9 : 5);
+        if (mine && police.isCop(h.v)) wanted.crime(0.4);
+        if (!mine && h.v === env.driving()) stats.damage(1.5, 0.15); // Splitter
+        break;
+      case 'ped': {
+        blood(px, py, pz);
+        const res = pedestrians.damage(h.p, h.zone === 'head' ? b.damage * HEAD_MULT : b.damage, dx, dz, { anger: mine ? 0.15 : 0.05 });
+        if (mine) { env.hitMarker(res === 'killed'); wanted.crime(res === 'killed' ? 2 : 0.8); if (police.witness(h.p.x, h.p.z)) { wanted.atLeast(8); wanted.markLethal(); } if (res === 'killed') { stats.earn(h.zone === 'head' ? 25 : 15); env.onKill('ped', h.p.x, h.p.z); } }
+        break;
+      }
+      case 'officer': {
+        blood(px, py, pz);
+        const res = police.damageOfficer(h.o, h.zone === 'head' ? b.damage * HEAD_MULT : b.damage);
+        env.hitMarker(res === 'killed');
+        wanted.crime(res === 'killed' ? 3 : 1);
+        if (res === 'killed') { stats.earn(h.zone === 'head' ? 75 : 50); env.onKill('cop', h.o.x, h.o.z); }
+        break;
+      }
+      case 'player':
+        blood(px, py, pz);
+        stats.damage(h.zone === 'head' ? b.damage * 2.2 : b.damage, 0.08);
+        env.hurtFlash(0.4);
+        break;
+    }
+  }
+
+  /** Zielhilfe: Mensch nahe der Zielrichtung im Umkreis von 40 m, Ziel ist die Brust. */
+  function aimAssist(fx: number, fz: number, ox: number, oy: number, oz: number, cone = 0.16) {
+    const cands: AimCandidate[] = [];
+    for (const p of pedestrians.peds) if (p.state === 'walk') cands.push({ x: p.x, z: p.z, feetY: groundHeight(p.x, p.z) });
+    for (const o of police.officers) if (o.state === 'run') cands.push({ x: o.x, z: o.z, feetY: groundHeight(o.x, o.z), threat: wanted.stars > 0 || !!o.soldier || !!o.army || !!o.guard });
+    return pickAimTarget(cands, fx, fz, ox, oy, oz, cone, (x, y, z, dx, dy, dz, len) => !!city.rayHit({ ox: x, oy: y, oz: z, dx, dy, dz }, len - 0.5, 'building'));
+  }
+
+  /** Hört jemand den Schuss? In der Stadt immer; im Umland nur Passanten (60 m), Beamte (90 m) oder Autofahrer (50 m) in der Nähe. */
+  function shotHeard(x: number, z: number) {
+    if (biomeAt(x, z) === 'city') return true;
+    const near = (px: number, pz: number, r: number) => (px - x) ** 2 + (pz - z) ** 2 < r * r;
+    const driving = env.driving();
+    return pedestrians.peds.some((p) => p.state === 'walk' && near(p.x, p.z, 60)) || police.officers.some((o) => o.state === 'run' && near(o.x, o.z, 90))
+      || vehicles.some((v) => v !== driving && v.aiControlled && !v.wrecked && near(v.x, v.z, 50));
+  }
+
+  /** Explosion (Granate, Absturz, Panzergranate): Druckwelle gegen Menschen, Fahrzeuge und den Spieler. */
+  function explosion(x: number, y: number, z: number) {
+    pedestrians.alarm(x, z, 70, 8);
+    env.sfx.shot('boom');
+    particles.sparks(x, y + 0.3, z, 20);
+    for (let i = 0; i < 10; i++) particles.emit(x, y + 0.4, z, (Math.random() - 0.5) * 7, 2 + Math.random() * 4, (Math.random() - 0.5) * 7, 0xff8a1a, 0.9, 0.6, 1.8, 0.9);
+    for (let i = 0; i < 6; i++) particles.smoke(x + (Math.random() - 0.5) * 2, z + (Math.random() - 0.5) * 2, y + 0.6, 0x2a2a2a);
+    const pp = env.player().position;
+    env.shake(0.45 * Math.max(0, 1 - Math.hypot(pp.x - x, pp.z - z) / 40));
+    let kills = 0;
+    for (const p of pedestrians.peds) {
+      if (p.state !== 'walk') continue;
+      const dx = p.x - x, dz = p.z - z, d = Math.hypot(dx, dz);
+      const dmg = blastDamage(120, d);
+      if (dmg <= 0) continue;
+      const res = pedestrians.damage(p, dmg, dx / (d || 1), dz / (d || 1), { stun: 1.8, knock: 5, anger: 0.1 });
+      if (res === 'killed') { kills++; stats.earn(15); env.onKill('ped', p.x, p.z); }
+    }
+    for (const o of police.officers) {
+      if (o.state !== 'run') continue;
+      const dx = o.x - x, dz = o.z - z, d = Math.hypot(dx, dz);
+      const dmg = blastDamage(120, d);
+      if (dmg <= 0) continue;
+      if (police.damageOfficer(o, dmg, { stun: 2 }) === 'killed') { kills++; stats.earn(50); env.onKill('cop', o.x, o.z); }
+    }
+    for (const v of vehicles) {
+      const dx = v.x - x, dz = v.z - z, d = Math.hypot(dx, dz);
+      const dmg = blastDamage(80, d, 6, 2);
+      if (dmg <= 0) continue;
+      v.vx += (dx / (d || 1)) * (dmg / 12); v.vz += (dz / (d || 1)) * (dmg / 12);
+      if (!env.isStoryVehicle(v)) env.damageVehicle(v, dmg);
+      if (police.isCop(v)) wanted.crime(0.5);
+    }
+    if (!env.indoors()) {
+      const dx = pp.x - x, dz = pp.z - z, d = Math.hypot(dx, dz);
+      const dmg = blastDamage(70, d);
+      if (dmg > 0) { stats.damage(dmg); env.hurtFlash(0.6); if (!env.driving()) { pp.x += (dx / (d || 1)) * 1.2; pp.z += (dz / (d || 1)) * 1.2; } }
+    }
+    wanted.crime(2 + kills * 1.2);
+  }
+
+  /** Polizisten schießen echte Geschosse: Streuung wächst mit der Entfernung (Soldaten: Sturmgewehr, schneller und härter). */
+  function officerFire(x: number, z: number, tx: number, tz: number, army = false) {
+    pedestrians.alarm(x, z, 35, 5);
+    env.sfx.shot();
+    particles.flash(x, 1.4, z);
+    const crouched = env.playerHeight() < HUMAN.height;
+    const ty = env.driving() ? 0.9 : env.player().position.y + (crouched ? 0.8 : 1.15);
+    const dist = Math.hypot(tx - x, tz - z);
+    const spread = 0.02 + dist * 0.0013, rnd = () => (Math.random() - 0.5) * 2 * spread * dist;
+    const a = aimAt(x, 1.35, z, tx + rnd(), ty + rnd() * 0.6, tz + rnd());
+    if (a) env.bullets.fire(x, 1.35, z, a.dx, a.dy, a.dz, army ? 90 : 70, OFFICER_DAMAGE * (army ? 2 : 1), 'enemy');
+  }
+
+  /** Hubschrauber feuert von oben (Armee: stärker). */
+  function heliFire(x: number, y: number, z: number, tx: number, tz: number, army = false) {
+    env.sfx.shot();
+    const d = env.driving(), ty = d ? 0.9 + d.group.position.y : env.player().position.y + 1.15;
+    const dist = Math.hypot(tx - x, tz - z, y - ty), spread = 0.05, rnd = () => (Math.random() - 0.5) * 2 * spread * dist;
+    env.bullets.fire(x, y, z, tx + rnd() - x, ty + rnd() - y, tz + rnd() - z, 80, HELI_DAMAGE * (army ? ARMY_HELI_DAMAGE : 1), 'enemy', 1.6);
+  }
+
+  return { trace, onHit, blood, aimAssist, shotHeard, explosion, officerFire, heliFire };
+}

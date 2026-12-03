@@ -2,17 +2,18 @@ import { manualTime, noRender } from './devFlags';
 import { frameSteps } from './timestep';
 import * as THREE from 'three';
 import { ChunkManager } from './world/chunkManager';
-import { BLOCK, ROAD, PRISON_BLOCK, HOSPITAL_BLOCK, groundHeight, decksIn, deckNear, CHUNK_SIZE, SCRAP_LOTS, lotCenter } from './world/city';
+import { BLOCK, ROAD, PRISON_BLOCK, groundHeight, deckNear } from './world/city';
 import { DEFAULT_SETTINGS, QUALITY, SETTINGS_KEY, changeSetting, parseSettings, pixelRatioFor, settingRows, type Settings } from './ui/settings';
-import { Vehicle, VEHICLE_SPECS, type VehicleSpec, collideVehicles, impactDamage, roadConditions } from './vehicles/vehicle';
+import { Vehicle, VEHICLE_SPECS, type VehicleSpec, collideVehicles, roadConditions } from './vehicles/vehicle';
 import { createHuman, randomLook } from './npc/human';
 import { TaxiJob } from './gameplay/taxi';
-import { Bullets, type Bullet } from './combat/bullets';
-import { Grenades, blastDamage } from './combat/grenades';
+import { Bullets } from './combat/bullets';
+import { Grenades } from './combat/grenades';
 import { AMMO_PACK, Loadout, WEAPONS, MeleeCombo, type WeaponId, type WeaponSpec } from './combat/weapons';
 import { installAutoDispose } from './render/autoDispose';
 import { EjectedDrivers } from './gameplay/ejected';
 import { DebrisField } from './gameplay/debris';
+import { createVehicleDamage } from './vehicles/damageWiring';
 import { createBankAlarm, createJail, jailTime, type LockupEnv } from './gameplay/lockups';
 import { createShopHoldup } from './gameplay/holdup';
 import { createStallRunner, createVanHeistRunner } from './gameplay/holdupWiring';
@@ -24,15 +25,17 @@ import { buildRampMesh } from './world/rampMesh';
 import { BridgeArches } from './world/bridgeArch';
 import { COLLECTIBLE_COUNT, collectibleAt, collectibles, foundCount, markFound, pickupReward } from './world/collectibles';
 import { buildPackageMesh, updatePackageMesh } from './world/collectibleMesh';
-import { StuntTracker, STUNT_XP, hasStunt, stuntCount, stuntMessage } from './gameplay/stunts';
-import { DispatchService, DISPATCH_INFO, dispatchableAt, type DispatchKind } from './traffic/dispatch';
-import { PhoneMenu, taxiFare, FETCH_FEE, createJobBoard, type JobContact, type PhoneEnv, type NavTarget } from './gameplay/phone';
+import { StuntTracker, STUNT_XP, stuntCount, stuntMessage } from './gameplay/stunts';
+import { DispatchService, DISPATCH_INFO } from './traffic/dispatch';
+import { PhoneMenu, createJobBoard, type JobContact } from './gameplay/phone';
+import { createPhoneEnv } from './gameplay/phoneWiring';
 import { createPhoneView } from './ui/phone';
 import { createPlaceLabel } from './ui/placeLabel';
 import { createWeaponMenu } from './ui/weaponMenu';
 import { heldModel, type HeldId } from './combat/models';
 import { HitboxDebug } from './combat/debug';
-import { HUMAN, aimAt, humanZone, pickAimTarget, rayCylinder, rayObb, vehicleTop, type AimCandidate, type Ray, type Zone } from './combat/hitbox';
+import { HUMAN } from './combat/hitbox';
+import { createBulletHits } from './combat/bulletWiring';
 import { PedestrianManager, type Ped } from './npc/pedestrians';
 import { TrafficManager } from './traffic/trafficManager';
 import { CountryTraffic } from './traffic/countryTraffic';
@@ -41,7 +44,8 @@ import { ParkedCars } from './vehicles/parkedCars';
 import { RescueService } from './traffic/rescue';
 import { MedicService, BRIBE, BRIBE_AMMO } from './traffic/medics';
 import { BusPassengers } from './traffic/busPassengers';
-import { makeWaterMaterial, waterTime, wetUniform } from './render/materials';
+import { waterTime, wetUniform } from './render/materials';
+import { createSceneBasics } from './render/sceneSetup';
 import { inCityRiver, riverBlockWater, RIVER_SWIM_Y } from './world/river';
 import { CELL } from './world/dims';
 import { biomeSky, SEA_LEVEL, PIER_X, PIER_Z, PIER_LEN, tunnelFloorAt } from './world/terrain';
@@ -54,7 +58,7 @@ import { createGamepad } from './ui/gamepadDom';
 import { padLocalize } from './ui/gamepad';
 import { installDebugApi } from './debugApi';
 import { homeMenuHtml, interiorHint, shopMenuHtml } from './ui/shopMenu';
-import { pullCameraOut, type ClipBox } from './render/cameraClip';
+import { createCameraRig } from './render/cameraRig';
 import { KEYMAP_KEY, REBINDABLE, bindingRows, keyLabel, localizeKeys, parseBindings, rebind, setKeyLayout, translate, type KeyBindings } from './ui/keymap';
 import { KEY_HELP, helpHtml } from './ui/keyHelp';
 import { prefersReducedMotion, shakeFactor } from './ui/motion';
@@ -64,9 +68,8 @@ import { Pickups, emptyProgress, rollDrop, type Drop } from './gameplay/progress
 import { Sfx, sirenPan, type SirenEmitter, type SirenKind } from './audio/sfx';
 const camDir = new THREE.Vector3();
 import { TrainSystem, type TrainCar } from './trains/train';
-import { TramSystem, TRAM_TOTAL, TRAM_STOP_SPOTS, type TramCar } from './trains/tram';
+import { TramSystem, type TramCar } from './trains/tram';
 import { TrainPassengers } from './trains/passengers';
-import { RAIL_H, RAIL_Z, STATIONS, stationX } from './world/rail';
 import { Particles } from './render/particles';
 import { Radio } from './audio/radio';
 import { Rain, Weather, overcast } from './render/weather';
@@ -76,7 +79,6 @@ import { XP, addXp, levelInfo, levelOf, levelReward, maxHealthFor, ownedCapFor, 
 import { decodeVehicle, encodeVehicle, isTuned } from './gameplay/tuning';
 import { createRobberyAftermath } from './gameplay/robberyAftermath';
 import { PRIVATE_KINDS, SERVICE_KINDS, SHOPS, buy, type DealerVehicle, type ShopKind, carSellValue, robberyLoot, muggingLoot } from './gameplay/shops';
-import { freeParkingSpot } from './world/parking';
 import { homeDecor } from './world/interior';
 import { INTERIOR_Y, ROOM, CLERK_Z, DOOR_Z, buildInterior, clampToRoom, pushOutOfBoxes, type Interior } from './world/interior';
 import { hideSpot, type HideSpot } from './gameplay/hiding';
@@ -86,20 +88,21 @@ import { TaxiPassenger } from './gameplay/taxiPassenger';
 import { runStoryCommands, type StoryExecEnv } from './gameplay/storyExec';
 import { SIDE_CHAPTERS, StoryRunner, cellPos, type Cmd, type Line } from './gameplay/story';
 import { streetAt } from './world/names';
+import { createRiding } from './gameplay/ridingWiring';
 import { BigMap, Minimap, TRAM_COLOR, type MapDot } from './ui/minimap';
-import { SHOP_SYMBOLS, STATION_SYMBOLS, PARKHAUS_SYMBOL, SCRAP_SYMBOL, RAIL_SYMBOL, ATM_SYMBOL, STUNT_SYMBOL } from './ui/mapSymbols';
+import { minimapDots, bigMapDots, BUS_COLOR, type MapSource } from './ui/mapDots';
+import { STATION_SYMBOLS, SCRAP_SYMBOL, STUNT_SYMBOL } from './ui/mapSymbols';
 import { BANKVAN_SPEC, JEWELVAN_SPEC, isCashVan } from './traffic/trafficManager';
 import { Menus, markTutorialSeen, nextState, penaltyPreview, tutorialSeen, type GameEvent, type GameState } from './ui/menus';
 import { MissionManager } from './gameplay/missions';
-import { PoliceManager, OFFICER_DAMAGE, ARMY_HELI_DAMAGE, POLICE_SPEC, type Officer } from './npc/police';
-import { DutyJob, DUTY_NAMES, DUTY_XP, type DutyKind } from './gameplay/duty';
-import { driveRoute, type RouteState } from './traffic/autodrive';
+import { PoliceManager, POLICE_SPEC, type Officer } from './npc/police';
+import { DUTY_NAMES, DUTY_XP } from './gameplay/duty';
+import { createDutyRunner, dutyKindOf } from './gameplay/dutyWiring';
 import { AirTraffic } from './traffic/airTraffic';
 import { BridgeWalkers } from './npc/bridgeWalkers';
 import { Aircraft, type FlightInput } from './vehicles/aircraft';
 import { FLYABLES } from './world/airport';
-import { airportY, biomeAt } from './world/terrain';
-import { HELI_DAMAGE } from './npc/helicopter';
+import { airportY } from './world/terrain';
 import { Clouds, HORIZON_COLOR, createSky, createStars } from './render/sky';
 import { angleDelta } from './util/angle';
 import { drawHitboxes } from './combat/hitboxView';
@@ -139,49 +142,7 @@ scene.add(rain.lines);
 let timeOfDay = 0.4; // Vormittag; ein Tag dauert 10 Minuten
 const DAY_SECONDS = 600;
 
-const hemi = new THREE.HemisphereLight(0xdcecff, 0x7d7a6c, 0.9);
-/** Scheinwerfer des gefahrenen Autos (immer in der Szene, nachts hell, damit sich die Lichtanzahl der Shader nie ändert). */
-const headlight = new THREE.SpotLight(0xfff0d0, 0, 70, 0.55, 0.65, 1.2);
-scene.add(headlight, headlight.target);
-/** Sichtbarer Lichtkegel (additiv, zum Ende hin ausgeblendet), nur nachts am gefahrenen Auto. */
-const beamCone = (() => {
-  const len = 26, g = new THREE.ConeGeometry(5.5, len, 18, 1, true);
-  g.translate(0, -len / 2, 0); g.rotateX(-Math.PI / 2); // Spitze im Ursprung, Öffnung nach +z
-  const pos = g.attributes.position, col = new Float32Array(pos.count * 3);
-  for (let i = 0; i < pos.count; i++) { const k = 0.55 * (1 - pos.getZ(i) / len); col[i * 3] = col[i * 3 + 1] = col[i * 3 + 2] = k; }
-  g.setAttribute('color', new THREE.BufferAttribute(col, 3));
-  const m = new THREE.Mesh(g, new THREE.MeshBasicMaterial({ color: 0xfff0d0, vertexColors: true, transparent: true, opacity: 0, blending: THREE.AdditiveBlending, depthWrite: false, side: THREE.DoubleSide, fog: false }));
-  m.visible = false; m.frustumCulled = false;
-  return m;
-})();
-scene.add(beamCone);
-scene.add(hemi);
-const sun = new THREE.DirectionalLight(0xfff1dc, 1.6);
-sun.position.set(40, 60, 20);
-sun.castShadow = true;
-sun.shadow.camera.left = sun.shadow.camera.bottom = -55;
-sun.shadow.camera.right = sun.shadow.camera.top = 55;
-sun.shadow.camera.far = 220;
-sun.shadow.camera.updateProjectionMatrix();
-sun.shadow.mapSize.set(2048, 2048);
-sun.shadow.bias = -0.0004;
-sun.shadow.normalBias = 0.04;
-scene.add(sun, sun.target);
-
-// Ferner Boden unter allem (nur in nicht geladenen Bereichen sichtbar), folgt dem Spieler. Stadt: Asphalt je Chunk, Wildnis: Geländenetze.
-const ground = new THREE.Mesh(
-  new THREE.PlaneGeometry(4000, 4000),
-  new THREE.MeshLambertMaterial({ color: 0x3a3d42 }),
-);
-ground.rotation.x = -Math.PI / 2;
-scene.add(ground);
-
-// Meer und Flüsse: eine Wasserfläche auf Meereshöhe, folgt dem Spieler
-const water = new THREE.Mesh(new THREE.PlaneGeometry(3000, 3000), makeWaterMaterial());
-water.rotation.x = -Math.PI / 2;
-water.position.y = SEA_LEVEL;
-water.renderOrder = 2;
-scene.add(water);
+const { hemi, sun, ground, water, aimHeadlight } = createSceneBasics(scene);
 
 // Stadt (Chunk-Streaming)
 const city = new ChunkManager(scene, 1);
@@ -310,7 +271,7 @@ const dispatch: DispatchService = new DispatchService(scene, vehicles, {
   },
 });
 const rescue = new RescueService(scene, vehicles, {
-  skip: (v) => v === driving || v === riding || v === dutyWreck || dutyDoneWrecks.has(v) || v === dutySuspect?.v || owned.some((o) => o.v === v) || [...storyVehicles.values()].includes(v),
+  skip: (v) => v === driving || v === riding || dutyRun.owns(v) || owned.some((o) => o.v === v) || [...storyVehicles.values()].includes(v),
   spray: (x, y, z, tx, ty, tz) => particles.emit(x, y, z, (tx - x) / 0.55, (ty - y) / 0.55 + 2.2, (tz - z) / 0.55, 0xbfe6ff, 0.28, 0.55, 0.6, 0.75),
   smoke: (x, z) => particles.steam(x, 0.9, z),
   sound: (kind, x, z) => { const g = 1 - Math.hypot(x - (driving ? driving.x : player.position.x), z - (driving ? driving.z : player.position.z)) / 90; if (g > 0.05) sfx.tow(kind, g); },
@@ -615,25 +576,15 @@ let saveEnabled = false;
 let testMode = false; // Tests: Tod respawnt sofort ohne Todesbildschirm
 let mapReturn: GameState = 'playing';
 let deathInfo: { text: string; penalty: number } | null = null;
-const BUS_COLOR = '#7fd0ff';
-/** Straßenbahn auf den Karten: Haltestellen (gelb, weißer Rand) und die Bahnen selbst (weiß, Mittelteil). */
-function tramDots(px: number, pz: number, range: number): MapDot[] {
-  const out: MapDot[] = [];
-  for (const st of TRAM_STOP_SPOTS) if (Math.abs(st.x - px) < range && Math.abs(st.z - pz) < range) out.push({ x: st.x, z: st.z, color: TRAM_COLOR, r: 3, ring: '#ffffff', kind: 'tram' });
-  for (const c of trams.cars) if (c === c.tram.cars[1] && Math.abs(c.x - px) < range && Math.abs(c.z - pz) < range) out.push({ x: c.x, z: c.z, color: '#ffffff', r: 3.5, ring: TRAM_COLOR, kind: 'tram' });
-  return out;
-}
-/** Parkhäuser um den Spieler (Chunk-Daten). */
 /** Wo der Spieler gerade verborgen ist (für die Meldung beim Betreten eines Verstecks). */
 let hideSpotNow: HideSpot | null = null;
-function decksNearPlayer(px: number, pz: number, r: number) {
-  const out: { cx: number; cz: number }[] = [];
-  const kx0 = Math.floor((px - r) / CHUNK_SIZE), kx1 = Math.floor((px + r) / CHUNK_SIZE), kz0 = Math.floor((pz - r) / CHUNK_SIZE), kz1 = Math.floor((pz + r) / CHUNK_SIZE);
-  for (let kx = kx0; kx <= kx1; kx++) for (let kz = kz0; kz <= kz1; kz++) for (const d of decksIn(kx, kz)) if (Math.hypot(d.cx - px, d.cz - pz) < r) out.push(d);
-  return out;
-}
-const STATION_COLORS = { police: '#2a6bff', hospital: '#ff3b3b', prison: '#9aa0a6', school: '#f2c200', military: '#6b8e3a', airport: '#7fd0ff', fire: '#ff6a1a', ems: '#e8453c' };
-const SHOP_COLORS: Record<ShopKind, string> = { hotel: '#b57edc', jewelry: '#e8c64a', house: '#d9b99a', office: '#6f8fb0', school: '#b5523a', kinder: '#f2c14e', kiosk: '#e07b1a', bank: '#2e9e5b', food: '#ff9d2e', gun: '#ff5a4a', garage: '#3fd0ff', dealer: '#ff6bd5', home: '#3ddc84', hospital: '#ff3b3b', market: '#3fa34d', police: '#2a6bff', prison: '#9aa0a6', military: '#6b8e3a', airport: '#7fd0ff', realtor: '#e8c64a', tower: '#7fd0ff', hangar: '#7fd0ff', barracks: '#6b8e3a', armory: '#6b8e3a', infirmary: '#6b8e3a' };
+/** Quellen der Kartenpunkte (ui/mapDots.ts). */
+const mapSource = (period: number): MapSource => ({
+  city, police, vehicles, owned, driving, trainX: trains.x, stuntMask: progress.stuntMask, wantedStars: wanted.stars,
+  fleet: fleet.map((f) => f.plane ?? f.boat!), trams: trams.cars.map((c) => ({ x: c.x, z: c.z, mid: c === c.tram.cars[1] })),
+  onMission: questBusy || missions.phase === 'active' || taxiJob.phase === 'pickup' || taxiJob.phase === 'ride',
+  flash: Math.floor(performance.now() / period) % 2 === 0,
+});
 // Maus: Ein Klick ins Spiel fängt den Zeiger (Zeigersperre), danach dreht jede Bewegung die Kamera;
 // Linksklick schießt (wie G), Rechtsklick zielt. Ohne Sperre (abgelehnt oder Esc) dreht Ziehen die Kamera.
 let mouseFire = false, mouseAim = false, mouseFirePressed = false, lockLostAt = -1e9;
@@ -716,91 +667,12 @@ function nearestBus(): Vehicle | null {
   return null;
 }
 
-/** Nächste Haltestelle vor dem Bus (oder die, an der er gerade hält) mit Entfernung. */
-function nextBusStop(bus: Vehicle) {
-  const s = Math.sin(bus.heading), c = Math.cos(bus.heading);
-  let best: { x: number; z: number; d: number } | null = null;
-  for (const b of city.busStopsNear(bus.x, bus.z, 500)) {
-    const dx = b.x - bus.x, dz = b.z - bus.z, ahead = dx * s + dz * c;
-    if (ahead < -6) continue;
-    const d = Math.hypot(dx, dz);
-    if (!best || d < best.d) best = { x: b.x, z: b.z, d };
-  }
-  return best;
-}
-let lastStopAnnounced = '';
-/** Mitfahrt im Zug: Anzeige des nächsten Halts, Aussteigen nur am Bahnsteig. */
-function updateRidingTrain(_dt: number, car: TrainCar) {
-  player.position.set(car.x, RAIL_H, car.z);
-  const at = trains.atStation, nx = trains.nextStop;
-  // Schnellreise (1-3): sofort zum Bahnsteig eines Bahnhofs
-  for (let n = 0; n < STATIONS.length; n++) {
-    if (!pressed.has(`Digit${n + 1}`)) continue;
-    if (stats.money < 10) { banner('SCHNELLREISE $10 – ZU WENIG GELD'); break; }
-    stats.earn(-10);
-    trains.manual = false;
-    const ex = stationX(STATIONS[n]) + 6, ez = RAIL_Z + 4.2;
-    player.position.set(ex, groundHeight(ex, ez), ez);
-    player.rotation.y = Math.PI; player.visible = true; riding = null;
-    banner(`SCHNELLREISE: ${STATIONS[n].name.toUpperCase()}  -$10`);
-    return;
-  }
-  if (pressed.has('KeyF')) { // Zugführer-Modus: nur am Bahnsteig übernehmen, nur im Stand abgeben
-    if (!trains.manual && at) { trains.manual = true; trains.dwell = 0; banner('ZUGFÜHRER: W Gas · S Bremse · E Richtung'); }
-    else if (trains.manual && trains.speed < 0.5) { trains.releaseManual(); banner('FAHRPLAN WIEDER AUTOMATISCH'); }
-  }
-  if (trains.manual) {
-    trains.input = (keys.has('KeyW') ? 1 : 0) - (keys.has('KeyS') ? 1 : 0);
-    if (pressed.has('KeyE')) trains.reverse();
-  }
-  hintEl.textContent = (trains.manual ? `Zugführer · ${Math.round(trains.speed * 3.6)} km/h · nächster Halt ${nx.name} in ${Math.round(nx.dist)} m · W Gas · S Bremse · E Richtung · F abgeben` : (at ? `B: aussteigen (${at.name}) · F: Zugführer` : `Im Zug – nächster Halt ${nx.name} in ${Math.round(nx.dist)} m`) + ' · Y: Zeitraffer · 1-3: Schnellreise ($10)');
-  if (pressed.has('KeyB') && at && !trains.manual) {
-    const ex = car.x, ez = RAIL_Z + 4.2;
-    player.position.set(ex, groundHeight(ex, ez), ez);
-    player.rotation.y = Math.PI;
-    player.visible = true;
-    riding = null;
-  }
-}
-
-/** Mitfahrt in der Straßenbahn: Anzeige der nächsten Haltestelle, Aussteigen am Halt auf den Gehweg (Türseite). */
-function updateRidingTram(car: TramCar) {
-  player.position.set(car.x, 0.3, car.z);
-  const at = trams.atStop(car), nx = trams.nextStop(car), name = streetAt(nx.x, nx.z);
-  if (at) {
-    const key = `tram ${Math.round(nx.x)},${Math.round(nx.z)}`;
-    if (key !== lastStopAnnounced) { lastStopAnnounced = key; banner('HALTESTELLE ' + name.toUpperCase()); }
-  }
-  hintEl.textContent = (at ? `B: aussteigen (${name})` : `In der Straßenbahn – nächster Halt ${name} in ${Math.round(nx.dist)} m`) + ' · Y: Zeitraffer (halten)';
-  if (pressed.has('KeyB') && at) {
-    const sp = trams.stopSpot(car.tram), along = 1.2;
-    const ex = sp.x + Math.sin(sp.heading) * along, ez = sp.z + Math.cos(sp.heading) * along;
-    player.position.set(ex, groundHeight(ex, ez), ez);
-    player.rotation.y = sp.heading;
-    player.visible = true;
-    riding = null;
-  }
-}
-
-function updateRiding(_dt: number, bus: Vehicle) {
-  player.position.set(bus.x, bus.group.position.y, bus.z);
-  const stop = nextBusStop(bus);
-  const stopTxt = stop ? ` · Haltestelle ${streetAt(stop.x, stop.z)} in ${Math.round(stop.d)} m` : '';
-  if (stop && stop.d < 9 && bus.speed < 1.5) {
-    const key = `${Math.round(stop.x)},${Math.round(stop.z)}`;
-    if (key !== lastStopAnnounced) { lastStopAnnounced = key; banner('HALTESTELLE ' + streetAt(stop.x, stop.z).toUpperCase()); }
-  }
-  hintEl.textContent = (bus.speed < 3 ? 'B: aussteigen' : 'Im Bus – aussteigen, sobald er hält') + ' · Y: Zeitraffer (halten)' + stopTxt;
-  if (pressed.has('KeyB') && bus.speed < 3) {
-    const s = Math.sin(bus.heading), c = Math.cos(bus.heading);
-    const ex = bus.x + c * (bus.spec.width / 2 + 1.5), ez = bus.z - s * (bus.spec.width / 2 + 1.5);
-    player.position.set(ex, groundHeight(ex, ez), ez);
-    player.rotation.y = bus.heading;
-    player.visible = true;
-    riding = null;
-  }
-}
-
+/** Mitfahrt in Zug, Straßenbahn und Bus (gameplay/ridingWiring.ts). */
+const ride = createRiding({
+  trains, trams, city, stats, player: () => player, keys, pressed, banner,
+  hint: (t) => { hintEl.textContent = t; },
+  stop: () => { player.visible = true; riding = null; },
+});
 
 /** Zielen: G halten (nur zu Fuß, nicht im Laden). */
 const aiming = () => !driving && !flying && !interior && gunDown();
@@ -1208,9 +1080,9 @@ function updateDriving(dt: number, v: Vehicle) {
   const foreign = !owned.some((o) => o.v === v) && ![...storyVehicles.values()].includes(v) && !v.wrecked;
   const canSell = !!buyer && buyer.kind === 'garage' && !!buyer.buys && foreign && v.speed < EXIT_SPEED;
   if (v.spec.name === 'Taxi' && pressed.has('KeyJ')) { taxiDuty = !taxiDuty; banner(taxiDuty ? 'TAXI-DIENST AN' : 'TAXI-DIENST AUS'); }
-  const dk = DUTY_VEHICLE[v.spec.name];
-  if (dk && pressed.has('KeyJ')) { dutyOn = !dutyOn; banner(dutyOn ? `${DUTY_NAMES[dk].toUpperCase()}: DIENST AN` : 'DIENST BEENDET'); }
-  const taxiHint = v.spec.name === 'Taxi' ? (taxiDuty ? ' · J: Dienst beenden' : ' · J: Taxi-Dienst starten') : dk ? (dutyOn ? ' · J: Dienst beenden' : ' · J: Einsatzdienst starten') : '';
+  const dk = dutyKindOf(v);
+  if (dk && pressed.has('KeyJ')) { dutyRun.on = !dutyRun.on; banner(dutyRun.on ? `${DUTY_NAMES[dk].toUpperCase()}: DIENST AN` : 'DIENST BEENDET'); }
+  const taxiHint = v.spec.name === 'Taxi' ? (taxiDuty ? ' · J: Dienst beenden' : ' · J: Taxi-Dienst starten') : dk ? (dutyRun.on ? ' · J: Dienst beenden' : ' · J: Einsatzdienst starten') : '';
   hintEl.textContent = exitPending === v ? 'Bremst zum Aussteigen … (F: weiterfahren)' : v.speed < EXIT_SPEED ? (canSell ? `E: Auto verkaufen (+$${carSellValue(v.spec, v.hp)}) · F: aussteigen` : 'F: aussteigen') + taxiHint : '';
   if (canSell && pressed.has('KeyE')) {
     if (wanted.stars > 0) banner('KEIN ANKAUF BEI FAHNDUNG');
@@ -1251,84 +1123,15 @@ function updateCamera(dt: number) {
   }
 }
 
+/** Verfolgerkamera (render/cameraRig.ts); bei Festnahme, Tod und Aufwachen zoomt sie sanft heran bzw. wieder heraus. */
+const cameraRig = createCameraRig(camera, city, vehicles);
 function updateCameraBase(dt: number) {
-  // Im kleinen Raum weiterer Blickwinkel; bei Festnahme, Tod und Aufwachen zoomt die Kamera sanft heran bzw. wieder heraus
   const dramatic = cine && (cine.kind === 'bust' || cine.kind === 'fall' || cine.kind === 'wake') ? Math.min(1, cine.t / cine.dur) : 0;
-  const zoom = cine?.kind === 'wake' ? 1 - dramatic : dramatic;
-  const fov = (interior ? 80 : 65) - 11 * zoom;
-  if (Math.abs(camera.fov - fov) > 0.01) { camera.fov = fov; camera.updateProjectionMatrix(); }
-  const cam = driving ?? riding;
-  if (flying) {
-    const a = flying;
-    if (!(dragging || padLookT > 0)) { yaw += angleDelta(yaw, a.heading + Math.PI) * Math.min(1, dt * 2.5); pitch += (0.2 - pitch) * Math.min(1, dt * 2); }
-    const dist = a.kind === 'plane' ? 18 : 15;
-    camera.position.set(a.x + Math.sin(yaw) * Math.cos(pitch) * dist, a.y + 3.5 + Math.sin(pitch) * dist, a.z + Math.cos(yaw) * Math.cos(pitch) * dist);
-    camera.position.y = Math.max(camera.position.y, groundHeight(camera.position.x, camera.position.z, a.y) + 1);
-    camera.lookAt(a.x, a.y + 1.5, a.z);
-  } else if (cam) {
-    if (!(dragging || padLookT > 0)) {
-      // Kamera schwenkt hinter das Fahrzeug
-      yaw += angleDelta(yaw, cam.heading + Math.PI) * Math.min(1, dt * 3);
-      pitch += (0.22 - pitch) * Math.min(1, dt * 3);
-    }
-    const dist = (cam.spec.kind === 'tram' ? 4 + TRAM_TOTAL * 0.75 : 5 + cam.spec.length) + cam.speed * 0.08; // Straßenbahn: hinter dem letzten Wagenteil
-    const ty = (cam.spec.kind === 'train' ? 3.2 : cam.spec.kind === 'tram' ? 3.6 : cam.spec.kind === 'bus' ? 2.4 : 1.4) + cam.group.position.y;
-    camera.position.set(
-      cam.x + Math.sin(yaw) * Math.cos(pitch) * dist,
-      ty + Math.sin(pitch) * dist,
-      cam.z + Math.cos(yaw) * Math.cos(pitch) * dist,
-    );
-    camera.position.y = Math.max(camera.position.y, groundHeight(camera.position.x, camera.position.z, cam.group.position.y) + 0.7); // nicht in Hängen versinken
-    keepCameraOutOfWalls(cam.x, ty, cam.z, dt);
-    camera.lookAt(cam.x, ty, cam.z);
-  } else {
-    const aim = aiming();
-    if (aim && !(dragging || padLookT > 0)) pitch += (0.1 - pitch) * Math.min(1, dt * 6); // beim Zielen waagerecht blicken
-    const dist = interior ? 6.4 : aim ? 4.6 : 7;
-    // Zielen: Kamera über der rechten Schulter, damit das Fadenkreuz in der Bildmitte die Schussrichtung zeigt
-    const sx = aim ? Math.cos(yaw) * 0.9 : 0, sz = aim ? -Math.sin(yaw) * 0.9 : 0;
-    camera.position.set(
-      player.position.x + sx + Math.sin(yaw) * Math.cos(pitch) * dist,
-      player.position.y + 1.5 + Math.sin(pitch) * dist,
-      player.position.z + sz + Math.cos(yaw) * Math.cos(pitch) * dist,
-    );
-    if (interior) { // Kamera bleibt im Raum
-      const c = clampToRoom(camera.position.x, camera.position.z, interior.cx, interior.cz, 0.35);
-      camera.position.x = c.x;
-      camera.position.z = c.z;
-      camera.position.y = Math.min(camera.position.y, INTERIOR_Y + ROOM.h - 0.3);
-      camera.position.y = Math.max(camera.position.y, INTERIOR_Y + 0.4);
-    }
-    if (!interior) camera.position.y = Math.max(camera.position.y, groundHeight(camera.position.x, camera.position.z, player.position.y) + 0.7);
-    if (!interior) keepCameraOutOfWalls(player.position.x, player.position.y + 1.5, player.position.z, dt);
-    if (!interior) { // Kamera nicht in der Karosserie (z. B. am Heck eines Transporters)
-      const boxes: ClipBox[] = [];
-      for (const v of vehicles) {
-        if (v === driving || Math.hypot(v.x - camera.position.x, v.z - camera.position.z) > 14) continue;
-        boxes.push({ x: v.x, z: v.z, heading: v.heading, halfW: v.spec.width / 2, halfL: v.spec.length / 2, top: v.spec.bodyH + v.spec.cabinH + 0.3, y: v.group.position.y });
-      }
-      if (boxes.length) { const p = pullCameraOut(camera.position, { x: player.position.x, y: player.position.y + 1.5, z: player.position.z }, boxes); camera.position.set(p.x, p.y, p.z); }
-    }
-    let ax = 0, az = 0;
-    if (interior) { // im Raum etwas vor die Figur schauen, damit Tresen und Einrichtung im Bild liegen
-      const fx = player.position.x - camera.position.x, fz = player.position.z - camera.position.z, fl = Math.hypot(fx, fz) || 1;
-      ax = (fx / fl) * 2.4; az = (fz / fl) * 2.4;
-    }
-    camera.lookAt(player.position.x + ax + (aiming() ? Math.cos(yaw) * 0.9 : 0), player.position.y + (interior ? 1.1 : 1.5) - 0.45 * crouchK, player.position.z + az + (aiming() ? -Math.sin(yaw) * 0.9 : 0));
-  }
-}
-
-/** Erlaubter Abstand der Kamera vom Drehpunkt (zieht vor Hauswänden sofort heran, gibt danach weich nach). */
-let camReach = Infinity;
-const CAM_WALL_GAP = 0.35, CAM_MIN_REACH = 0.6, CAM_EASE_OUT = 8;
-/** Kamera nicht hinter Hauswänden: Strahl vom Drehpunkt (Kopf bzw. Fahrzeug) zur Kamera; bei Treffer vor die Wand ziehen. */
-function keepCameraOutOfWalls(px: number, py: number, pz: number, dt: number) {
-  const dx = camera.position.x - px, dy = camera.position.y - py, dz = camera.position.z - pz, d = Math.hypot(dx, dy, dz);
-  if (d < 0.5) return;
-  const hit = city.rayHit({ ox: px, oy: py, oz: pz, dx: dx / d, dy: dy / d, dz: dz / d }, d + CAM_WALL_GAP, 'building');
-  const want = hit ? Math.max(CAM_MIN_REACH, hit.t - CAM_WALL_GAP) : d;
-  camReach = Math.min(want, d, camReach + dt * CAM_EASE_OUT);
-  if (camReach < d) { const k = camReach / d; camera.position.set(px + dx * k, py + dy * k, pz + dz * k); }
+  const r = cameraRig.update(dt, {
+    yaw, pitch, free: dragging || padLookT > 0, zoom: cine?.kind === 'wake' ? 1 - dramatic : dramatic, interior, flying,
+    follow: driving ?? riding, driving, player, aim: aiming(), crouchK,
+  });
+  yaw = r.yaw; pitch = r.pitch;
 }
 
 /** Kleidung wechseln: neue Figur mit denselben Maßen an derselben Stelle. */
@@ -1684,91 +1487,24 @@ const shopCtx = () => createShopCtx({
 /** Handy (Taste P): Notruf, Taxi, Wagen holen, Bank, Navi (gameplay/phone.ts, ui/phone.ts). */
 const phonePos = () => ({ x: driving ? driving.x : player.position.x, z: driving ? driving.z : player.position.z });
 const phoneBlock = (): string | null => jailer.state ? 'Dein Handy wurde einkassiert.' : cine ? 'Gerade nicht möglich.' : null;
-const nearest = (list: { x: number; z: number }[]) => { const p = phonePos(); return list.slice().sort((a, b) => Math.hypot(a.x - p.x, a.z - p.z) - Math.hypot(b.x - p.x, b.z - p.z))[0]; };
 const jobBoard = createJobBoard();
 /** Auftrag, den ein Kontakt per SMS vergeben hat (Bonus, Hitze bei heißer Ware). */
 let smsJob: JobContact | null = null;
-const phoneEnv: PhoneEnv = {
-  money: () => stats.money, bank: () => stats.bank, stars: () => wanted.stars,
-  emergency: (kind: DispatchKind) => {
-    const bl = phoneBlock(); if (bl) return bl;
-    const p = phonePos(), info = DISPATCH_INFO[kind];
-    if (interior) return 'Drinnen kommt kein Einsatzwagen. Geh nach draußen.';
-    if (!dispatchableAt(p.x, p.z)) return 'Hier draußen findet dich kein Einsatzwagen. Geh in die Stadt.';
-    if (kind === 'police' && wanted.stars > 0) { wanted.crime(2); wanted.atLeast(8); return 'Das war keine gute Idee: Der Anruf wurde zurückverfolgt!'; }
-    if (dispatch.busy(kind)) return `${info.name} ist schon unterwegs.`;
-    if (kind === 'ambulance' && stats.health >= stats.maxHealth) return 'Dir fehlt nichts.';
-    if (kind === 'ambulance' && stats.money < info.fee) return `Zu teuer: $${info.fee} nötig.`;
-    if (kind === 'fire' && !vehicles.some((v) => v.wrecked && v.burn > 0 && Math.hypot(v.x - p.x, v.z - p.z) < 90)) return 'Hier brennt nichts.';
-    if (!dispatch.call(kind, p.x, p.z)) return 'Kein Fahrzeug verfügbar. Versuch es auf einer Straße in der Stadt.';
-    return kind === 'ambulance' ? `Rettungswagen unterwegs. Bleib auf der Straße (${'$'}${info.fee} bei Behandlung).` : `${info.name} ist unterwegs.`;
-  },
-  taxiToWaypoint: () => {
-    const bl = phoneBlock(); if (bl) return bl;
-    if (interior) return 'Geh erst nach draußen.';
-    if (driving || riding) return 'Steig erst aus.';
-    if (wanted.stars > 0) return 'Der Fahrer nimmt dich nicht mit: Du wirst gesucht.';
-    if (!waypoint) return 'Setze erst eine Markierung (Karte M oder Navi).';
-    const p = phonePos(), dist = Math.hypot(waypoint.x - p.x, waypoint.z - p.z), fare = taxiFare(dist);
-    if (dist < 80) return 'Das Ziel ist zu nah, geh zu Fuß.';
-    if (stats.money < fare) return `Zu teuer: $${fare} nötig.`;
-    const w = waypoint;
+const phoneEnv = createPhoneEnv({
+  stats, wanted, dispatch, vehicles, owned, city, missions, progress, jobBoard, playerStart: PLAYER_START,
+  home: () => home, pos: phonePos, blocked: phoneBlock, indoors: () => !!interior, driving: () => driving, riding: () => !!riding,
+  lastDriven: () => lastDriven, questBusy: () => questBusy, waypoint: () => waypoint, setWaypoint: (w) => { waypoint = w; },
+  setSmsJob: (c) => { smsJob = c; },
+  taxiRide: (x, z, fare) => {
     phone.hide(); phoneView.render();
     startCine({ kind: 'fade', done: () => {
       stats.earn(-fare);
-      player.position.set(w.x, groundHeight(w.x, w.z) + 0.1, w.z); city.update(w.x, w.z, 20); vy = 0;
+      player.position.set(x, groundHeight(x, z) + 0.1, z); city.update(x, z, 20); vy = 0;
       waypoint = null;
       banner(`TAXI ANGEKOMMEN  -$${fare}`);
     } });
-    return `Taxi unterwegs: $${fare}`;
   },
-  fetchCar: () => {
-    const bl = phoneBlock(); if (bl) return bl;
-    const o = lastDriven ? owned.find((e) => e.v === lastDriven) : undefined;
-    if (!o) return 'Du brauchst einen eigenen Wagen (zuletzt gefahren).';
-    if (driving) return 'Du sitzt schon im Auto.';
-    if (o.v.wrecked) return 'Totalschaden. Der Wagen kommt nicht mehr.';
-    if (!vehicles.includes(o.v)) return 'Der Wagen steht in der Garage.';
-    if (stats.money < FETCH_FEE) return `Zu teuer: $${FETCH_FEE} nötig.`;
-    const p = phonePos();
-    const spot = freeParkingSpot(p.x, p.z, (x, z) => !vehicles.some((w) => w !== o.v && Math.hypot(w.x - x, w.z - z) < 5.5));
-    if (!spot) return 'Kein Parkplatz in der Nähe.';
-    stats.earn(-FETCH_FEE);
-    o.v.x = spot.x; o.v.z = spot.z; o.v.heading = spot.heading; o.v.vx = 0; o.v.vz = 0;
-    o.v.group.position.y = groundHeight(spot.x, spot.z); o.v.sync();
-    return `Dein ${o.v.spec.name} steht am Bordstein. -$${FETCH_FEE}`;
-  },
-  deposit: (amount) => {
-    const n = amount === 'all' ? Math.floor(stats.money) : amount;
-    if (n <= 0 || stats.money < n) return 'Nicht genug Bargeld.';
-    stats.money -= n; stats.bank += n; return `$${n} eingezahlt. Konto: $${stats.bank}`;
-  },
-  withdraw: (amount) => {
-    const n = amount === 'all' ? Math.floor(stats.bank) : amount;
-    if (n <= 0 || stats.bank < n) return 'Nicht genug auf dem Konto.';
-    stats.bank -= n; stats.money += n; return `$${n} abgehoben. Bargeld: $${Math.floor(stats.money)}`;
-  },
-  navTargets: () => {
-    const p = phonePos(), out: NavTarget[] = [];
-    const add = (label: string, t: { x: number; z: number } | undefined | null) => { if (t) out.push({ label, x: t.x, z: t.z, dist: Math.hypot(t.x - p.x, t.z - p.z) }); };
-    for (const t of travelSpots(home.properties, PLAYER_START.x, PLAYER_START.z)) if (home.properties.some((id) => PROPERTIES[id].name === t.name)) add(t.name, t);
-    add('Tankstelle', city.pumpNear(p.x, p.z, 1500));
-    for (const [kind, label] of [['hospital', 'Krankenhaus'], ['police', 'Polizeiwache'], ['fire', 'Feuerwache']] as const) add(label, nearest(city.stationsNear(p.x, p.z, 1500).filter((st) => (st.kind ?? 'police') === kind)));
-    return out.sort((a, b) => a.dist - b.dist);
-  },
-  setWaypoint: (x, z, label) => { waypoint = { x, z }; return `Navi: ${label}. Markierung gesetzt.`; },
-  clearWaypoint: () => { waypoint = null; return 'Markierung gelöscht.'; },
-  requestJob: (name) => {
-    const bl = phoneBlock(); if (bl) return bl;
-    const r = jobBoard.request(name, progress.playSeconds, questBusy || missions.phase === 'active');
-    if (!r.ok || !r.contact) return r.msg;
-    const p = phonePos();
-    missions.forceOffer(p.x, p.z);
-    smsJob = r.contact;
-    waypoint = { x: missions.offer.x, z: missions.offer.z };
-    return r.msg;
-  },
-};
+});
 const phone = new PhoneMenu(phoneEnv);
 const phoneView = createPhoneView(phone, () => formatClock(timeOfDay), () => {});
 const closePhone = () => { phone.hide(); phoneView.render(); };
@@ -1850,55 +1586,7 @@ function respawnPlayer(text: string, penalty: number) {
 
 // ---------------------------------------------------------------- Kampf und Trefferkörper
 
-type Hit = { t: number } & (
-  | { kind: 'world' | 'ground' }
-  | { kind: 'vehicle'; v: Vehicle }
-  | { kind: 'ped'; p: Ped; zone: Zone }
-  | { kind: 'officer'; o: Officer; zone: Zone }
-  | { kind: 'player'; zone: Zone }
-);
-
 const isStoryVehicle = (v: Vehicle) => [...storyVehicles.values()].includes(v);
-
-/** Strahltest eines Geschosses gegen Welt, Fahrzeuge, Passanten, Polizisten und (bei Feindfeuer) den Spieler. */
-function traceBullet(b: Bullet, ox: number, oy: number, oz: number, dx: number, dy: number, dz: number, len: number): Hit | null {
-  const r: Ray = { ox, oy, oz, dx, dy, dz };
-  let best: Hit | null = null;
-  const take = (h: Hit) => { if (!best || h.t < best.t) best = h; };
-  const w = city.rayHit(r, len);
-  if (w) take({ t: w.t, kind: 'world' });
-  if (dy < 0) { const t = (0.1 - oy) / dy; if (t >= 0 && t <= len) take({ t, kind: 'ground' }); }
-  const limit = () => (best ? (best as Hit).t : len);
-  for (const v of vehicles) {
-    if (Math.hypot(v.x - ox, v.z - oz) > len + v.spec.length) continue;
-    const t = rayObb(r, v.x, v.z, v.heading, v.spec.width / 2, v.spec.length / 2, 0.25, vehicleTop(v.spec), limit());
-    if (t !== null) take({ t, kind: 'vehicle', v });
-  }
-  const human = (x: number, z: number, feetY: number, height: number = HUMAN.height) => {
-    const t = rayCylinder(r, x, z, HUMAN.radius, feetY, feetY + height, limit());
-    return t === null ? null : { t, zone: humanZone(oy + dy * t - feetY) };
-  };
-  for (const p of pedestrians.peds) {
-    if (p.state !== 'walk' || Math.hypot(p.x - ox, p.z - oz) > len + 1) continue;
-    const h = human(p.x, p.z, groundHeight(p.x, p.z));
-    if (h) take({ ...h, kind: 'ped', p });
-  }
-  if (b.owner === 'player') {
-    for (const o of police.officers) {
-      if (o.state !== 'run' || Math.hypot(o.x - ox, o.z - oz) > len + 1) continue;
-      const h = human(o.x, o.z, groundHeight(o.x, o.z));
-      if (h) take({ ...h, kind: 'officer', o });
-    }
-  } else if (!driving && !interior) {
-    const h = human(player.position.x, player.position.z, player.position.y, isCrouched() ? CROUCH_HEIGHT : HUMAN.height);
-    if (h) take({ ...h, kind: 'player' });
-  }
-  return best;
-}
-
-function blood(x: number, y: number, z: number) {
-  for (let i = 0; i < 4; i++) particles.emit(x, y, z, (Math.random() - 0.5) * 3, 1 + Math.random() * 2, (Math.random() - 0.5) * 3, 0xb01818, 0.12, 0.5, 0, 0.9);
-}
 
 /** Trefferanzeige in der Bildmitte; bei einem Abschuss länger. */
 function hitMarker(kill: boolean) {
@@ -1910,52 +1598,15 @@ function damageVehicle(v: Vehicle, amount: number) {
   if (v.damage(amount)) explode(v);
 }
 
-const HEAD_MULT = 3;
-function onBulletHit(b: Bullet, h: Hit, px: number, py: number, pz: number) {
-  const sp = Math.hypot(b.vx, b.vz) || 1;
-  const dx = b.vx / sp, dz = b.vz / sp;
-  const mine = b.owner === 'player';
-  switch (h.kind) {
-    case 'ground': case 'world':
-      particles.sparks(px, py, pz, 4);
-      break;
-    case 'vehicle':
-      particles.sparks(px, py, pz, 5);
-      sfx.crash(5);
-      // Story-Fahrzeuge zählen Schüsse nicht (siehe Auftragstext)
-      if (!(mine && isStoryVehicle(h.v))) damageVehicle(h.v, mine ? 9 : 5);
-      if (mine && police.isCop(h.v)) wanted.crime(0.4);
-      if (!mine && h.v === driving) stats.damage(1.5, 0.15); // Splitter
-      break;
-    case 'ped': {
-      blood(px, py, pz);
-      const res = pedestrians.damage(h.p, h.zone === 'head' ? b.damage * HEAD_MULT : b.damage, dx, dz, { anger: mine ? 0.15 : 0.05 });
-      if (mine) { hitMarker(res === 'killed'); wanted.crime(res === 'killed' ? 2 : 0.8); if (police.witness(h.p.x, h.p.z)) { wanted.atLeast(8); wanted.markLethal(); } if (res === 'killed') { stats.earn(h.zone === 'head' ? 25 : 15); onKill('ped', h.p.x, h.p.z); } }
-      break;
-    }
-    case 'officer': {
-      blood(px, py, pz);
-      const res = police.damageOfficer(h.o, h.zone === 'head' ? b.damage * HEAD_MULT : b.damage);
-      hitMarker(res === 'killed');
-      wanted.crime(res === 'killed' ? 3 : 1);
-      if (res === 'killed') { stats.earn(h.zone === 'head' ? 75 : 50); onKill('cop', h.o.x, h.o.z); }
-      break;
-    }
-    case 'player':
-      blood(px, py, pz);
-      stats.damage(h.zone === 'head' ? b.damage * 2.2 : b.damage, 0.08);
-      hurtEl.style.opacity = '1'; hurtT = 0.4;
-      break;
-  }
-}
-
-/** Zielhilfe: Mensch nahe der Zielrichtung (±9°) im Umkreis von 40 m, Ziel ist die Brust. */
-function aimAssist(fx: number, fz: number, ox: number, oy: number, oz: number, cone = 0.16) {
-  const cands: AimCandidate[] = [];
-  for (const p of pedestrians.peds) if (p.state === 'walk') cands.push({ x: p.x, z: p.z, feetY: groundHeight(p.x, p.z) });
-  for (const o of police.officers) if (o.state === 'run') cands.push({ x: o.x, z: o.z, feetY: groundHeight(o.x, o.z), threat: wanted.stars > 0 || !!o.soldier || !!o.army || !!o.guard });
-  return pickAimTarget(cands, fx, fz, ox, oy, oz, cone, (x, y, z, dx, dy, dz, len) => !!city.rayHit({ ox: x, oy: y, oz: z, dx, dy, dz }, len - 0.5, 'building'));
-}
+/** Geschosse, Treffer, Zielhilfe, Hörweite (combat/bulletWiring.ts). */
+const shots = createBulletHits({
+  bullets, city, vehicles, pedestrians, police, particles, sfx, wanted, stats,
+  player: () => player, driving: () => driving, indoors: () => !!interior, playerHeight: () => (isCrouched() ? CROUCH_HEIGHT : HUMAN.height),
+  isStoryVehicle, damageVehicle, hitMarker, hurtFlash: (t) => { hurtEl.style.opacity = '1'; hurtT = t; }, onKill,
+  shake: (n) => { shakeT = n; },
+});
+const { blood, aimAssist, shotHeard } = shots;
+const explodeGrenade = shots.explosion;
 
 /** Schuss mit der gewählten Waffe: bei Schrot mehrere Kugeln, jede mit eigener Streuung (Kegel). */
 /** Schussrichtung aus dem Auto relativ zur Fahrtrichtung: 0 = vorn, -1 = links (Z), 1 = rechts (C). */
@@ -1979,13 +1630,6 @@ function showCarArm() {
   if (carFireSide === 0) { carArm.position.set(0.35, 1.05, sp.length / 2 - 0.9); carArm.rotation.y = 0; }
   else { carArm.position.set(-carFireSide * (sp.width / 2 - 0.1), 1.0, 0.3); carArm.rotation.y = -carFireSide * Math.PI / 2; }
   carArm.visible = true; carArmT = 0.22;
-}
-/** Hört jemand den Schuss? In der Stadt immer; im Umland nur Passanten (60 m), Beamte (90 m) oder Autofahrer (50 m) in der Nähe. */
-function shotHeard(x: number, z: number) {
-  if (biomeAt(x, z) === 'city') return true;
-  const near = (px: number, pz: number, r: number) => (px - x) ** 2 + (pz - z) ** 2 < r * r;
-  return pedestrians.peds.some((p) => p.state === 'walk' && near(p.x, p.z, 60)) || police.officers.some((o) => o.state === 'run' && near(o.x, o.z, 90))
-    || vehicles.some((v) => v !== driving && v.aiControlled && !v.wrecked && near(v.x, v.z, 50));
 }
 function fireWeapon(id: WeaponId, spec: WeaponSpec) {
   pedestrians.alarm(player.position.x, player.position.z, 40, 5); // Schüsse: Passanten fliehen
@@ -2027,45 +1671,6 @@ function throwGrenade() {
 }
 
 /** Explosion einer Granate: Schaden fällt mit dem Abstand; trifft Passanten, Polizisten, Fahrzeuge und den Spieler. */
-function explodeGrenade(x: number, y: number, z: number) {
-  pedestrians.alarm(x, z, 70, 8);
-  sfx.shot('boom');
-  particles.sparks(x, y + 0.3, z, 20);
-  for (let i = 0; i < 10; i++) particles.emit(x, y + 0.4, z, (Math.random() - 0.5) * 7, 2 + Math.random() * 4, (Math.random() - 0.5) * 7, 0xff8a1a, 0.9, 0.6, 1.8, 0.9);
-  for (let i = 0; i < 6; i++) particles.smoke(x + (Math.random() - 0.5) * 2, z + (Math.random() - 0.5) * 2, y + 0.6, 0x2a2a2a);
-  shakeT = 0.45 * Math.max(0, 1 - Math.hypot(player.position.x - x, player.position.z - z) / 40);
-  let kills = 0;
-  for (const p of pedestrians.peds) {
-    if (p.state !== 'walk') continue;
-    const dx = p.x - x, dz = p.z - z, d = Math.hypot(dx, dz);
-    const dmg = blastDamage(120, d);
-    if (dmg <= 0) continue;
-    const res = pedestrians.damage(p, dmg, dx / (d || 1), dz / (d || 1), { stun: 1.8, knock: 5, anger: 0.1 });
-    if (res === 'killed') { kills++; stats.earn(15); onKill('ped', p.x, p.z); }
-  }
-  for (const o of police.officers) {
-    if (o.state !== 'run') continue;
-    const dx = o.x - x, dz = o.z - z, d = Math.hypot(dx, dz);
-    const dmg = blastDamage(120, d);
-    if (dmg <= 0) continue;
-    if (police.damageOfficer(o, dmg, { stun: 2 }) === 'killed') { kills++; stats.earn(50); onKill('cop', o.x, o.z); }
-  }
-  for (const v of vehicles) {
-    const dx = v.x - x, dz = v.z - z, d = Math.hypot(dx, dz);
-    const dmg = blastDamage(80, d, 6, 2);
-    if (dmg <= 0) continue;
-    v.vx += (dx / (d || 1)) * (dmg / 12); v.vz += (dz / (d || 1)) * (dmg / 12);
-    if (!isStoryVehicle(v)) damageVehicle(v, dmg);
-    if (police.isCop(v)) wanted.crime(0.5);
-  }
-  if (!interior) {
-    const dx = player.position.x - x, dz = player.position.z - z, d = Math.hypot(dx, dz);
-    const dmg = blastDamage(70, d);
-    if (dmg > 0) { stats.damage(dmg); hurtEl.style.opacity = '1'; hurtT = 0.6; if (!driving) { player.position.x += (dx / (d || 1)) * 1.2; player.position.z += (dz / (d || 1)) * 1.2; } }
-  }
-  wanted.crime(2 + kills * 1.2);
-}
-
 /**
  * Nahkampf (V): Fausthieb-Kombination (Gerade, Gerade, Tritt mit Niederschlag) oder Schläger.
  * Trifft den nächsten Menschen im Halbkreis (±60°) in Reichweite; der Spieler setzt dabei leicht nach.
@@ -2121,22 +1726,8 @@ function updateHeld() {
 
 /** Trefferkörper sichtbar machen (F4): Fahrzeug-Quader, Zylinder für Figuren und Hindernisse, Gebäudekästen. */
 // Polizisten schießen echte Geschosse: Streuung wächst mit der Entfernung, wer in Bewegung ist, wird seltener getroffen
-police.onOfficerFire.push((x, z, tx, tz, army) => {
-  pedestrians.alarm(x, z, 35, 5);
-  sfx.shot();
-  particles.flash(x, 1.4, z);
-  const ty = driving ? 0.9 : player.position.y + (isCrouched() ? 0.8 : 1.15);
-  const dist = Math.hypot(tx - x, tz - z);
-  const spread = 0.02 + dist * 0.0013, rnd = () => (Math.random() - 0.5) * 2 * spread * dist;
-  const a = aimAt(x, 1.35, z, tx + rnd(), ty + rnd() * 0.6, tz + rnd());
-  if (a) bullets.fire(x, 1.35, z, a.dx, a.dy, a.dz, army ? 90 : 70, OFFICER_DAMAGE * (army ? 2 : 1), 'enemy'); // Soldaten: Sturmgewehr, schneller und härter
-});
-police.onHeliFire.push((x, y, z, tx, tz, army) => {
-  sfx.shot();
-  const ty = driving ? 0.9 + driving.group.position.y : player.position.y + 1.15;
-  const dist = Math.hypot(tx - x, tz - z, y - ty), spread = 0.05, rnd = () => (Math.random() - 0.5) * 2 * spread * dist;
-  bullets.fire(x, y, z, tx + rnd() - x, ty + rnd() - y, tz + rnd() - z, 80, HELI_DAMAGE * (army ? ARMY_HELI_DAMAGE : 1), 'enemy', 1.6);
-});
+police.onOfficerFire.push(shots.officerFire);
+police.onHeliFire.push(shots.heliFire);
 /** Panzergranaten im Flug: schlagen nach der Flugzeit am Zielpunkt ein (Ausweichen möglich). */
 const shells: { t: number; x: number; z: number }[] = [];
 police.onTankFire.push((x, y, z, tx, tz) => {
@@ -2285,8 +1876,6 @@ function updateMissions(dt: number, px: number, pz: number) {
   } else missionEl.textContent = '';
 }
 
-const fireTick = new WeakMap<Vehicle, number>();
-
 /** Animation des Fahrgasts (Einsteigen, Mitfahren, Aussteigen). */
 const taxiPassenger = new TaxiPassenger(passenger, (x, z) => groundHeight(x, z));
 /** Taxi-Fahrten: laufen nur im Taxi, solange keine Story-, Neben- oder Zufallsmission aktiv ist. */
@@ -2319,156 +1908,20 @@ function updateTaxi(dt: number, px: number, pz: number) {
 }
 
 // ---------------------------------------------------------------- Einsatzfahrten im Dienstwagen (J)
-const DUTY_VEHICLE: Record<string, DutyKind> = { [VEHICLE_SPECS.ambulance.name]: 'ambulance', [VEHICLE_SPECS.firetruck.name]: 'fire', [POLICE_SPEC.name]: 'police' };
-/** Ziel des Rettungswagens: Straße an der Südseite des Krankenhauses. */
-const HOSPITAL_DROP = { x: HOSPITAL_BLOCK.i * CELL + BLOCK / 2, z: HOSPITAL_BLOCK.j * CELL + BLOCK + ROAD / 2 };
-const duty = new DutyJob(HOSPITAL_DROP, dispatchableAt);
-let dutyOn = false;
-let dutyPatient: ReturnType<typeof createHuman> | null = null;
-let dutyWreck: Vehicle | null = null;
-/** Vom Spieler gelöschte Wracks: der Rettungsdienst würde sie sonst neu entzünden; sie verschwinden aus der Ferne. */
-const dutyDoneWrecks = new WeakSet<Vehicle>();
-let dutySuspect: { v: Vehicle; st: RouteState; aimT: number; tx: number; tz: number } | null = null;
-const dutyMarker = taxiMarker.clone();
-dutyMarker.visible = false;
-scene.add(dutyMarker);
+const dutyRun = createDutyRunner({
+  scene, vehicles, city, marker: taxiMarker.clone(), mapTargets, missionEl,
+  driving: () => driving, blocked: () => !!interior || questBusy || missions.phase === 'active', stars: () => wanted.stars, banner,
+  pay: (n) => { stats.earn(n); progress.dutyJobs++; gainXp(DUTY_XP); },
+});
 
-/** Einsatzort aufräumen; der Brand bleibt nach Fehlschlag stehen und geht an den Rettungsdienst. */
-function dutyCleanup() {
-  if (dutyPatient) { scene.remove(dutyPatient.group); dutyPatient = null; }
-  dutyWreck = null;
-  if (dutySuspect) { dutySuspect.v.aiControlled = false; dutySuspect.v.disposable = true; dutySuspect = null; }
-}
-
-/** Einsatzort einrichten: Verletzter am Gehweg, brennendes Wrack am Straßenrand oder Fluchtwagen. */
-function dutySpawn(kind: DutyKind) {
-  const t = duty.target, side = ROAD / 2 + 2;
-  if (kind === 'ambulance') {
-    const h = createHuman({ ...randomLook(), scale: 1.1 });
-    const x = t.x + side, z = t.z + side;
-    h.group.position.set(x, groundHeight(x, z), z); h.group.rotation.y = 0.8; h.fall(1);
-    scene.add(h.group);
-    dutyPatient = h;
-  } else if (kind === 'fire') {
-    const car = new Vehicle(VEHICLE_SPECS.sedan, t.x + 18, t.z + 3.5, Math.PI / 2);
-    scene.add(car.group); vehicles.push(car);
-    car.damage(9999); car.burn = 900; car.sync();
-    dutyWreck = car;
-    duty.target = { x: car.x, z: car.z };
-  } else {
-    const specs = [VEHICLE_SPECS.sedan, VEHICLE_SPECS.sport, VEHICLE_SPECS.muscle];
-    const v = new Vehicle(specs[Math.floor(Math.random() * specs.length)], t.x + 3.5, t.z + 20, 0);
-    v.aiControlled = true; v.disposable = false;
-    scene.add(v.group); vehicles.push(v); v.sync();
-    dutySuspect = { v, st: { side: 0, stuckT: 0, reverseT: 0 }, aimT: 0, tx: v.x, tz: v.z + 100 };
-  }
-}
-
-function updateDuty(dt: number, px: number, pz: number) {
-  const v = driving, kind = v && !v.wrecked ? DUTY_VEHICLE[v.spec.name] ?? null : null;
-  if (!kind) dutyOn = false;
-  const free = kind && dutyOn && !interior && !questBusy && missions.phase !== 'active' && !(kind === 'police' && wanted.stars > 0);
-  const s = dutySuspect;
-  const ev = duty.update(dt, { kind: free ? kind : null, x: px, z: pz, speed: v?.speed ?? 0, suspect: s ? { x: s.v.x, z: s.v.z, hp: s.v.wrecked ? 0 : s.v.hp, speed: s.v.speed } : null });
-  if (ev?.type === 'offer') {
-    dutySpawn(ev.kind);
-    banner(ev.kind === 'ambulance' ? 'EINSATZ: VERLETZTE PERSON' : ev.kind === 'fire' ? 'EINSATZ: FAHRZEUGBRAND' : 'EINSATZ: FLUCHTWAGEN STELLEN');
-  } else if (ev?.type === 'arrived') banner(duty.kind === 'fire' ? 'LÖSCHEN – STEHEN BLEIBEN' : 'VERLETZTER STEIGT EIN – STEHEN BLEIBEN');
-  else if (ev?.type === 'loaded') { if (dutyPatient) { scene.remove(dutyPatient.group); dutyPatient = null; } banner('INS KRANKENHAUS'); }
-  else if (ev?.type === 'done') {
-    if (dutyWreck) { dutyWreck.burn = Math.min(dutyWreck.burn, 6); dutyDoneWrecks.add(dutyWreck); dutyWreck.disposable = true; }
-    dutyCleanup();
-    stats.earn(ev.pay); progress.dutyJobs++; gainXp(DUTY_XP);
-    banner(`EINSATZ ERLEDIGT · STUFE ${ev.level}  +${ev.pay}`);
-  } else if (ev?.type === 'fail') { dutyCleanup(); banner(`EINSATZ GESCHEITERT: ${ev.reason}`); }
-  else if (ev?.type === 'cancel') { dutyCleanup(); banner('EINSATZ ABGEBROCHEN'); }
-
-  // Fluchtwagen fährt vom Spieler weg (Ziel alle 3 s neu, 200 m voraus in Fluchtrichtung)
-  if (dutySuspect && duty.busy && !dutySuspect.v.wrecked && dutySuspect.v.hp > 45) {
-    const d = dutySuspect;
-    if ((d.aimT -= dt) <= 0) {
-      d.aimT = 3;
-      const ax = d.v.x - px, az = d.v.z - pz, l = Math.hypot(ax, az) || 1;
-      d.tx = d.v.x + (ax / l) * 200; d.tz = d.v.z + (az / l) * 200;
-    }
-    driveRoute(d.v, d.st, d.tx, d.tz, 8, dt, city);
-  }
-  // Löschen: Flammen werden mit dem Fortschritt kleiner
-  if (dutyWreck && duty.phase === 'work') dutyWreck.burn = Math.max(0.5, 10 * (1 - duty.progress));
-
-  const busy = duty.busy;
-  dutyMarker.visible = busy && duty.kind !== 'police';
-  if (!busy) return;
-  const t = duty.target;
-  dutyMarker.position.set(t.x, 0.2, t.z);
-  dutyMarker.children[1].rotation.y += dt * 1.4;
-  mapTargets.push({ x: t.x, z: t.z, color: '#ff4040', label: duty.label });
-  const dist = Math.round(Math.hypot(t.x - px, t.z - pz));
-  missionEl.textContent = `${DUTY_NAMES[duty.kind!]} · Stufe ${duty.level}: ${duty.label} · ${dist} m · ${Math.ceil(duty.timeLeft)} s${duty.phase === 'work' ? ` · ${Math.round(duty.progress * 100)} %` : ''}`;
-}
-
-let dmgClock = 0;
-const lastHitAt = new WeakMap<Vehicle, number>();
-/** Fahrzeugschäden aus Aufprällen, Rauch, Feuer und Explosionen. */
-function updateVehicleDamage(dt: number) {
-  dmgClock += dt;
-  for (const v of vehicles) {
-    if (v.lastImpact > 0) {
-      const cool = dmgClock - (lastHitAt.get(v) ?? -9) < 0.5; // Schleifen an der Wand zählt nicht Bild für Bild
-      const dmg = cool ? 0 : impactDamage(v.lastImpact) * (v.spec.fragile ?? 1);
-      if (dmg > 0) lastHitAt.set(v, dmgClock);
-      // Motorradfahrer spüren harte Stürze am eigenen Körper
-      if (v === driving && v.spec.kind === 'bike' && v.lastImpact > 10) stats.damage(Math.min(30, (v.lastImpact - 10) * 1.2), 1.0);
-      if (v.lastImpact > 2.5 && Math.hypot(v.x - player.position.x, v.z - player.position.z) < 90) { // Straßenmöbel zerschlagen
-        const fx = v.x + Math.sin(v.heading) * v.spec.length * 0.5 * Math.sign(v.speed || 1), fz = v.z + Math.cos(v.heading) * v.spec.length * 0.5 * Math.sign(v.speed || 1);
-        const smashed = city.smashProps(fx, fz, 1.6, v.lastImpact);
-        for (const s of smashed) { if (s.pole) { if (s.restore) repairCrew.report(s.x, s.z, s.restore); debris.topple(s.x, s.z, s.h, s.color, v.x, v.z, groundHeight(s.x, s.z), s.pole === 'lamp'); particles.sparks(s.x, 1.2, s.z); sfx.crash(Math.min(6, v.lastImpact)); continue; } debris.burst(s.x, s.z, s.h, s.color, v.x, v.z, Math.abs(v.lastImpact) + 4, groundHeight(s.x, s.z)); particles.sparks(s.x, 0.5, s.z); sfx.crash(Math.min(6, v.lastImpact)); }
-      }
-      v.lastImpact = 0; // verbraucht, sonst würden stehende Wracks jedes Bild erneut Schaden nehmen
-      const wrecked = v.damage(dmg);
-      if (wrecked) explode(v);
-      if (!wrecked && dmg >= 20 && v.spec.style !== 'police' && Math.hypot(v.x - player.position.x, v.z - player.position.z) < 160) police.report(v.x, v.z, true); // Unfall: Streife sichert die Stelle ab
-    }
-    const burning = v.wrecked ? v.burn > 0 : v.hp < 40;
-    if (v.wrecked && v.burn > 0) v.burn -= dt;
-    if (v.wrecked && v.burn > 0 && Math.hypot(v.x - player.position.x, v.z - player.position.z) < 120 && (dmgClock % 1.5) < dt) pedestrians.alarm(v.x, v.z, 26, 3.5); // Feuer: Abstand halten
-    if (burning && Math.hypot(v.x - player.position.x, v.z - player.position.z) < 120) {
-      const t = (fireTick.get(v) ?? 0) - dt;
-      if (t <= 0) {
-        const dark = v.wrecked || v.hp < 20;
-        if (v.wrecked) particles.flames(v.x, 0.9, v.z, v.burn > 10 ? Math.min(1, v.burn / 600) : v.burn / 10); // Flammen schwinden beim Löschen
-        else particles.smoke(v.x + Math.sin(v.heading) * 1.4, v.z + Math.cos(v.heading) * 1.4, 1.0, dark ? 0x222222 : 0xbbbbbb);
-        fireTick.set(v, 0.08);
-      } else fireTick.set(v, t);
-    }
-  }
-}
-
-function explode(v: Vehicle) {
-  pedestrians.alarm(v.x, v.z, 70, 8);
-  sfx.crash(30);
-  sfx.shot('boom');
-  particles.sparks(v.x, 1, v.z, 24);
-  particles.fireball(v.x, 0.4, v.z, v.spec.length > 6 ? 1.6 : 1);
-  particles.debris(v.x, 0.4, v.z, v.paint, 10);
-  shakeT = Math.max(shakeT, 0.5 * Math.max(0, 1 - Math.hypot(player.position.x - v.x, player.position.z - v.z) / 45));
-  const killed = pedestrians.blast(v.x, v.z, 7);
-  const px = player.position.x, pz = player.position.z;
-  if (v === driving) {
-    // Explosion im eigenen Wagen: Spieler wird herausgeschleudert
-    const s = Math.sin(v.heading), c = Math.cos(v.heading);
-    player.position.set(v.x + c * 3, 0, v.z - s * 3);
-    player.visible = true;
-    driving = null;
-    stats.damage(35);
-  } else if (Math.hypot(v.x - px, v.z - pz) < 6) stats.damage(45);
-  if (killed > 0) wanted.crime(killed * 1.5);
-  for (const o of vehicles) { // Druckwelle schiebt Nachbarn und beschädigt sie
-    if (o === v) continue;
-    const d = Math.hypot(o.x - v.x, o.z - v.z);
-    if (d < 7) { o.vx += ((o.x - v.x) / (d || 1)) * 6; o.vz += ((o.z - v.z) / (d || 1)) * 6; o.damage(25); }
-  }
-}
+/** Fahrzeugschäden aus Aufprällen, Rauch, Feuer und Explosionen (vehicles/damageWiring.ts). */
+const vehicleDamage = createVehicleDamage({
+  vehicles, city, particles, sfx, debris, repairCrew, police, pedestrians,
+  driving: () => driving, player: () => player.position, hurt: (n, k) => stats.damage(n, k), crime: (n) => wanted.crime(n),
+  eject: (x, z) => { player.position.set(x, 0, z); player.visible = true; driving = null; },
+  shake: (n) => { shakeT = Math.max(shakeT, n); },
+});
+const explode = vehicleDamage.explode;
 
 const lootEl = document.getElementById('loot')!;
 let tunnelLight = 0;
@@ -2538,7 +1991,7 @@ function updateCombat(dt: number) {
   recoilT = Math.max(0, recoilT - dt); shakeT = Math.max(0, shakeT - dt);
   weaponEl.textContent = driving || flying || interior ? '' : loadout.hud();
   weaponEl.classList.toggle('empty', !driving && loadout.total() === 0);
-  bullets.update(dt, traceBullet, onBulletHit);
+  bullets.update(dt, shots.trace, shots.onHit);
   hitmarkT = Math.max(0, hitmarkT - dt); if (hitmarkT <= 0) hitmarkEl.style.opacity = '0';
   hurtT = Math.max(0, hurtT - dt); if (hurtT <= 0) hurtEl.style.opacity = '0';
   mouseFirePressed = false;
@@ -2596,7 +2049,7 @@ function updatePolice(dt: number, px: number, pz: number) {
   police.update(dt, wanted.stars, driving ? driving.x : px, driving ? driving.z : pz, driving ? driving.speed : 0, city, driving && driving.speed > 6 ? { x: driving.vx, z: driving.vz } : undefined);
   // Fahndung: gesehen wird man nur mit freier Sichtlinie (Häuser verdecken), der Hubschrauber sieht von oben
   wanted.update(dt, police.sees(px, pz, 70, police.copLos!) || (police.heliLit && police.heliDistance(px, pz) < 150), police.nearest(px, pz) > 120 && police.heliDistance(px, pz) > 160, police.playerHidden);
-  updateVehicleDamage(dt);
+  vehicleDamage.update(dt);
   if (stats.dead) triggerDeath('GESTORBEN', DEATH_PENALTY);
 }
 
@@ -2606,29 +2059,8 @@ function updateHud(dt: number, px: number, pz: number) {
   storyEl.style.display = missionEl.style.display = interior ? 'none' : '';
   minimap.visible = !interior;
   if (!interior) {
-    const onMission = questBusy || missions.phase === 'active' || taxiJob.phase === 'pickup' || taxiJob.phase === 'ride';
-    const dots: MapDot[] = onMission ? [] : city.shopsNear(px, pz, 200).map((sh) => ({ x: sh.x, z: sh.z, color: SHOP_COLORS[sh.kind], r: sh.kind === 'home' ? 7 : 4, icon: sh.kind === 'home' ? 'home' as const : undefined, glyph: SHOP_SYMBOLS[sh.kind]?.glyph }));
-    if (!onMission) for (const l of SCRAP_LOTS) { const c = lotCenter(l); if (Math.hypot(c.x - px, c.z - pz) < 260) dots.push({ x: c.x, z: c.z, color: SCRAP_SYMBOL.color, glyph: SCRAP_SYMBOL.glyph }); }
-    if (!onMission) for (const d of decksNearPlayer(px, pz, 220)) dots.push({ x: d.cx, z: d.cz, color: PARKHAUS_SYMBOL.color, glyph: PARKHAUS_SYMBOL.glyph });
-    if (!onMission) for (const a of city.atmsNear(px, pz, 120)) dots.push({ x: a.x, z: a.z, color: ATM_SYMBOL.color, glyph: ATM_SYMBOL.glyph });
-    if (!onMission) for (const r of ramps()) if (!hasStunt(progress.stuntMask, r.id) && Math.hypot(r.x - px, r.z - pz) < 260) dots.push({ x: r.x, z: r.z, color: STUNT_SYMBOL.color, glyph: STUNT_SYMBOL.glyph }); // offene Stunt-Rampen
-    for (const b of city.busStopsNear(px, pz, 200)) dots.push({ x: b.x, z: b.z, color: BUS_COLOR, r: 2.6 });
-    for (const d of tramDots(px, pz, 220)) dots.push(d);
-    for (const p of city.stationsNear(px, pz, 200)) dots.push({ x: p.x, z: p.z, color: STATION_COLORS[p.kind ?? 'police'], r: p.big ? 7 : 5, ring: '#ffffff', glyph: STATION_SYMBOLS[p.kind ?? 'police'].glyph });
-    for (const s of STATIONS) dots.push({ x: stationX(s), z: RAIL_Z, color: RAIL_SYMBOL.color, r: 5, glyph: RAIL_SYMBOL.glyph });
-    dots.push({ x: trains.x, z: RAIL_Z, color: '#ffffff', r: 3.2 });
+    const dots = minimapDots(mapSource(250), px, pz);
     if (waypoint && Math.hypot(waypoint.x - px, waypoint.z - pz) < 18) { waypoint = null; banner('ZIEL ERREICHT'); }
-    const flash = Math.floor(performance.now() / 250) % 2 === 0;
-    for (const v of vehicles) {
-      if (v === driving) continue;
-      const cop = police.isCop(v);
-      const mine = owned.some((o) => o.v === v);
-      dots.push({ x: v.x, z: v.z, color: mine ? '#4cff8a' : cop ? (flash ? '#ff3030' : '#3a7bff') : '#c9c9c9', r: mine ? 4 : cop ? 5.2 : 2.4, ring: cop ? (wanted.stars > 0 ? (flash ? '#ffffff' : '#ffd24a') : '#7fa8ff') : undefined });
-    }
-    for (const o of police.officers) if (o.state === 'run') dots.push({ x: o.x, z: o.z, color: flash ? '#ff3030' : '#3a7bff', r: 3.6, ring: '#ffffff' });
-    for (const b of police.blocks) for (const c of b.cars) dots.push({ x: c.vehicle.x, z: c.vehicle.z, color: flash ? '#3a7bff' : '#ff3030', r: 4.4, ring: '#ffd24a' });
-    if (police.heli) dots.push({ x: police.heli.x, z: police.heli.z, color: '#ffffff', r: 5.5, ring: flash ? '#ff3030' : '#3a7bff' });
-    if (police.armyHeli) dots.push({ x: police.armyHeli.x, z: police.armyHeli.z, color: '#6b8e3a', r: 5.5, ring: '#ffffff' });
     minimap.draw({ px, pz, yaw, dots, targets: withWaypoint(), zone: police.searching && police.lastSeen ? { x: police.lastSeen.x, z: police.lastSeen.z, r: 90 } : null });
   }
   moneyEl.textContent = `$${stats.money}`;
@@ -2652,7 +2084,7 @@ function updateGameplay(dt: number) {
   updateStory(dt, px, pz);
   updateMissions(dt, px, pz);
   updateTaxi(dt, px, pz);
-  updateDuty(dt, px, pz);
+  dutyRun.update(dt, px, pz);
   updateHud(dt, px, pz);
 }
 
@@ -2683,16 +2115,7 @@ function applyAtmosphere() {
   hemi.intensity = a.hemiIntensity * (1 - 0.2 * r) + tunnelLight;
   nightUniform.value = a.night;
   traffic.night = a.night;
-  if (driving && !driving.wrecked && !interior && a.night > 0.15) {
-    const hs = Math.sin(driving.heading), hc = Math.cos(driving.heading), hy = driving.group.position.y;
-    headlight.position.set(driving.x + hs * 1.8, hy + 0.9, driving.z + hc * 1.8);
-    headlight.target.position.set(driving.x + hs * 24, hy - 0.2, driving.z + hc * 24);
-    headlight.intensity = 90 * a.night;
-    beamCone.visible = true;
-    beamCone.position.set(driving.x + hs * 2.2, hy + 0.75, driving.z + hc * 2.2);
-    beamCone.rotation.set(0.04, driving.heading, 0, 'YXZ');
-    (beamCone.material as THREE.MeshBasicMaterial).opacity = 0.22 * a.night * (1 + r);
-  } else { headlight.intensity = 0; beamCone.visible = false; }
+  aimHeadlight(driving && !driving.wrecked && !interior ? driving : null, a.night, r);
   wetUniform.value += (r - wetUniform.value) * 0.004; // Nässe folgt dem Regen langsam (Boden trocknet später)
   (stars.material as THREE.PointsMaterial).opacity = Math.max(0, a.night * 1.2 - 0.2);
   clouds.mat.color.copy(a.horizon).lerp(new THREE.Color(0xffffff), 1 - a.night * 0.85);
@@ -2760,7 +2183,7 @@ function update(dt: number) {
   soldCars.update(dt, city, player.position.x, player.position.z);
   debris.update(dt);
   ejectedDrivers.update(dt, (x, z, y) => groundHeight(x, z, y));
-  if (cine) updateCine(dt); else if (flying) updateFlying(dt, flying); else if (driving) updateDriving(dt, driving); else if (riding) { if (isTrainCar(riding)) updateRidingTrain(dt, riding); else if (isTramCar(riding)) updateRidingTram(riding); else updateRiding(dt, riding); } else updateOnFoot(dt);
+  if (cine) updateCine(dt); else if (flying) updateFlying(dt, flying); else if (driving) updateDriving(dt, driving); else if (riding) { if (isTrainCar(riding)) ride.train(riding); else if (isTramCar(riding)) ride.tram(riding); else ride.bus(riding); } else updateOnFoot(dt);
   updateFuelStation();
   updateContacts(dt);
   jailer.update(dt);
@@ -2998,30 +2421,7 @@ function frozenFrame(dt: number) {
     sky.position.copy(camera.position);
   } else if (state === 'map') {
     const px = player.position.x, pz = player.position.z;
-    const onMissionMap = questBusy || missions.phase === 'active' || taxiJob.phase === 'pickup' || taxiJob.phase === 'ride';
-    const dots: MapDot[] = (onMissionMap ? [] : city.shopsNear(px, pz, bigMap.range * 1.3)).map((sh) => ({ x: sh.x, z: sh.z, color: SHOP_COLORS[sh.kind], r: 4, kind: sh.kind, icon: sh.kind === 'home' ? 'home' as const : undefined, glyph: SHOP_SYMBOLS[sh.kind]?.glyph }));
-    if (!onMissionMap) for (const a of city.atmsNear(px, pz, bigMap.range * 1.3)) dots.push({ x: a.x, z: a.z, color: ATM_SYMBOL.color, r: 4, kind: 'bank', glyph: ATM_SYMBOL.glyph });
-    if (!onMissionMap) for (const l of SCRAP_LOTS) { const c = lotCenter(l); dots.push({ x: c.x, z: c.z, color: SCRAP_SYMBOL.color, r: 5, kind: 'scrap', glyph: SCRAP_SYMBOL.glyph }); }
-    if (!onMissionMap) for (const d of decksNearPlayer(px, pz, bigMap.range * 1.3)) dots.push({ x: d.cx, z: d.cz, color: PARKHAUS_SYMBOL.color, r: 5, kind: 'parking', glyph: PARKHAUS_SYMBOL.glyph });
-    for (const b of city.busStopsNear(px, pz, bigMap.range * 1.3)) dots.push({ x: b.x, z: b.z, color: BUS_COLOR, r: 2.6, kind: 'bus' });
-    for (const d of tramDots(px, pz, bigMap.range * 1.3)) dots.push(d);
-    for (const p of city.stationsNear(px, pz, bigMap.range * 1.3)) dots.push({ x: p.x, z: p.z, color: STATION_COLORS[p.kind ?? 'police'], r: p.big ? 8 : 5, ring: '#ffffff', kind: p.kind === 'police' || !p.kind ? 'police' : 'civic', glyph: STATION_SYMBOLS[p.kind ?? 'police'].glyph });
-    for (const s of STATIONS) dots.push({ x: stationX(s), z: RAIL_Z, color: RAIL_SYMBOL.color, r: 5, kind: 'rail', glyph: RAIL_SYMBOL.glyph });
-    dots.push({ x: trains.x, z: RAIL_Z, color: '#ffffff', r: 3.5, kind: 'rail' });
-    if (!onMissionMap) for (const r of ramps()) dots.push({ x: r.x, z: r.z, color: hasStunt(progress.stuntMask, r.id) ? '#8a8f96' : STUNT_SYMBOL.color, r: 5, kind: 'stunt', glyph: STUNT_SYMBOL.glyph });
-    if (!onMissionMap) {
-      for (const d of dots) { const sh = city.shopsNear(d.x, d.z, 1).find((q) => q.buys); if (sh) d.ring = '#ffffff'; } // Werkstatt mit Autoankauf
-      const lots = new Set<string>();
-      for (const k of city.parkingNear(px, pz, bigMap.range * 1.3)) { const lot = k.id.split(',').slice(0, 4).join(','); if (lots.has(lot)) continue; lots.add(lot); dots.push({ x: k.x, z: k.z, color: '#6fa8ff', r: 3, kind: 'parking' }); }
-    }
-    for (const o of owned) if (!o.v.wrecked) dots.push({ x: o.v.x, z: o.v.z, color: '#4cff8a', r: 4, kind: 'owned' });
-    for (const f of fleet) { const p = f.plane ?? f.boat!; dots.push({ x: p.x, z: p.z, color: '#4cff8a', r: 4, kind: 'owned' }); }
-    const bflash = Math.floor(performance.now() / 300) % 2 === 0;
-    for (const c of police.cops) dots.push({ x: c.vehicle.x, z: c.vehicle.z, color: bflash ? '#ff3030' : '#3a7bff', r: 6, ring: '#ffffff' });
-    for (const b of police.blocks) for (const c of b.cars) dots.push({ x: c.vehicle.x, z: c.vehicle.z, color: bflash ? '#3a7bff' : '#ff3030', r: 5, ring: '#ffd24a' });
-    if (police.heli) dots.push({ x: police.heli.x, z: police.heli.z, color: '#ffffff', r: 7, ring: bflash ? '#ff3030' : '#3a7bff' });
-    if (police.armyHeli) dots.push({ x: police.armyHeli.x, z: police.armyHeli.z, color: '#6b8e3a', r: 7, ring: '#ffffff' });
-    for (const o of police.officers) if (o.state === 'run') dots.push({ x: o.x, z: o.z, color: '#3a7bff', r: 4, ring: '#ffffff' });
+    const dots = bigMapDots(mapSource(300), px, pz, bigMap.range);
     bigMap.draw({ px, pz, heading: driving ? driving.heading : player.rotation.y, dots, targets: withWaypoint(), route: waypoint });
   }
 }
@@ -3035,9 +2435,9 @@ if (import.meta.env.DEV) installDebugApi({
   ramps,
   stunts,
   collectibles,
-  duty,
-  getDutySuspect: () => dutySuspect?.v ?? null,
-  getDutyWreck: () => dutyWreck,
+  duty: dutyRun.duty,
+  getDutySuspect: dutyRun.suspect,
+  getDutyWreck: dutyRun.wreck,
   pickups,
   onKill,
   ui: { start: () => { saveEnabled = true; markTutorialSeen(localStorage); setState('start'); }, state: () => state, setState, setTestMode: (v: boolean) => { testMode = v; }, menus, bigMap },
@@ -3058,7 +2458,7 @@ if (import.meta.env.DEV) installDebugApi({
   melee,
   fireWeapon,
   throwGrenade,
-  traceBullet,
+  traceBullet: shots.trace,
   owned,
   taxiJob,
   side,
@@ -3140,7 +2540,7 @@ renderer.setAnimationLoop(() => {
   if (look && state === 'playing' && (look.lookX || look.lookY)) { // rechter Stick dreht die Kamera
     yaw -= look.lookX * 2.8 * Math.min(dt, 0.05); pitch = THREE.MathUtils.clamp(pitch + look.lookY * 1.8 * Math.min(dt, 0.05), -0.2, 1.3); padLookT = 1.2;
   }
-  if (state === 'playing') { const fast = riding && keys.has('KeyY') && (isTrainCar(riding) ? !trains.manual && (trains.nextStop.dist > 150 || trains.atStation !== null) : isTramCar(riding) ? trams.nextStop(riding).dist > 60 || trams.atStop(riding) : !((nextBusStop(riding)?.d ?? 999) < 45)) ? FAST_RIDE : 1; // Zeitraffer endet vor der Haltestelle
+  if (state === 'playing') { const fast = riding && keys.has('KeyY') && (isTrainCar(riding) ? !trains.manual && (trains.nextStop.dist > 150 || trains.atStation !== null) : isTramCar(riding) ? trams.nextStop(riding).dist > 60 || trams.atStop(riding) : !((ride.nextBusStop(riding)?.d ?? 999) < 45)) ? FAST_RIDE : 1; // Zeitraffer endet vor der Haltestelle
        if (!manualTime) { const st = frameSteps(dt); for (let k = 0; k < fast; k++) for (let j = 0; j < st.n; j++) update(st.h); } } else frozenFrame(dt); // Y im Bus: Zeitraffer
   if (!noRender) { city.cull(camera); renderer.render(scene, camera); }
   frames++;
