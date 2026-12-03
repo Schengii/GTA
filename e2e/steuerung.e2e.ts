@@ -114,3 +114,95 @@ test('Schüsse: in der Wüste ohne Zeugen keine Fahndung, in der Stadt schon', a
   expect(r.desert, JSON.stringify(r.who)).toBe(0);
   expect(r.city).toBeGreaterThan(0);
 });
+
+test('Freies Zielen aus dem Auto: Rechtsklick, Kugel fliegt in Blickrichtung aus dem Seitenfenster', async ({ page }) => {
+  await page.goto('/?seed=1&manual&norender');
+  await page.waitForFunction(() => !!(window as any).__game);
+  await g(page, `(q) => {
+    const kd = (c, d) => window.dispatchEvent(new KeyboardEvent(d ? 'keydown' : 'keyup', { code: c }));
+    q.ui.start(); q.step(0.05); q.police.clear(); q.wanted.clear();
+    q.tp(117, 25, 0); for (let i = 0; i < 20; i++) q.step(0.05);
+    const car = new q.VehicleCls(q.SPECS.sedan, 120.5, 30, 0); q.scene.add(car.group); q.vehicles.push(car); car.sync();
+    q.tp(123, 30, 0); for (let i = 0; i < 4; i++) q.step(0.05);
+    kd('KeyF', true); q.step(0.05); kd('KeyF', false);
+    for (let i = 0; i < 80 && q.getDriving() !== car; i++) q.step(0.05);
+    q.loadout.give('pistol', 60); q.loadout.select('pistol');
+    window.__car = car;
+  }`);
+  await page.evaluate(() => {
+    const canvas = document.querySelector('canvas')!;
+    Object.defineProperty(document, 'pointerLockElement', { configurable: true, get: () => canvas });
+  });
+  const mouse = async (button: number, down: boolean) => page.evaluate(([b, d]) => {
+    document.querySelector('canvas')!.dispatchEvent(new MouseEvent(d ? 'mousedown' : 'mouseup', { button: b as number, bubbles: true }));
+  }, [button, down] as const);
+  await mouse(2, true);
+  const r = await g<{ inCar: boolean; aim: boolean; shot: boolean; bx: number; shots: number; reticle: string }>(page, `(q) => {
+    const car = window.__car;
+    const h = car.heading;
+    q.setYaw(h - Math.PI / 2); // Kamera rechts vom Wagen, Blick nach links (+x bei Fahrtrichtung +z)
+    for (let i = 0; i < 6; i++) { q.setYaw(car.heading - Math.PI / 2); q.step(0.05); }
+    const aim = q.carAiming(), shots0 = q.progress.shots, n0 = q.bullets.active.length;
+    document.querySelector('canvas').dispatchEvent(new MouseEvent('mousedown', { button: 0, bubbles: true }));
+    q.setYaw(car.heading - Math.PI / 2); q.step(0.02);
+    document.querySelector('canvas').dispatchEvent(new MouseEvent('mouseup', { button: 0, bubbles: true }));
+    const b = q.bullets.active[q.bullets.active.length - 1];
+    const s = Math.sin(car.heading), c = Math.cos(car.heading);
+    const sp = b ? Math.hypot(b.vx, b.vz) : 1;
+    // Anteil der Kugelrichtung zur linken Wagenseite (lokal +x = (cos h, -sin h))
+    return { inCar: q.getDriving() === car, aim, shot: q.bullets.active.length > n0 || q.progress.shots > shots0, bx: b ? (b.vx * c - b.vz * s) / sp : 0, shots: q.progress.shots - shots0, reticle: document.getElementById('reticle').style.display };
+  }`);
+  await mouse(2, false);
+  expect(r.inCar).toBe(true);
+  expect(r.aim).toBe(true);
+  expect(r.reticle).toBe('block');
+  expect(r.shot).toBe(true);
+  expect(r.bx).toBeGreaterThan(0.8); // fliegt nach links aus dem Fenster, nicht nach vorn
+  const off = await g<boolean>(page, '(q) => { q.step(0.05); return q.carAiming(); }');
+  expect(off).toBe(false);
+});
+
+test('Kamera bleibt beim Zielen dort, wohin die Maus sie gedreht hat (zu Fuß und im Auto)', async ({ page }) => {
+  await page.goto('/?seed=1&manual&norender');
+  await page.waitForFunction(() => !!(window as any).__game);
+  await page.evaluate(() => {
+    const canvas = document.querySelector('canvas')!;
+    Object.defineProperty(document, 'pointerLockElement', { configurable: true, get: () => canvas });
+  });
+  const r = await g<{ upAfterMove: number; upLater: number; carYaw0: number; carYawMoved: number; carYawLater: number; carYawBack: number }>(page, `(q) => {
+    const c = document.querySelector('canvas');
+    const mouse = (type, init) => c.dispatchEvent(new MouseEvent(type, { bubbles: true, ...init }));
+    const dirY = () => { const v = new q.camera.position.constructor(); q.camera.getWorldDirection(v); return v.y; };
+    const steps = (n) => { for (let i = 0; i < n; i++) q.step(0.05); };
+    q.ui.start(); q.step(0.05); q.police.clear(); q.wanted.clear();
+    q.loadout.give('pistol', 60); q.loadout.select('pistol');
+    q.tp(55, 40, 0); steps(4);
+    mouse('mousedown', { button: 2 }); steps(6);
+    mouse('mousemove', { movementY: -80 }); steps(2); // nach oben blicken
+    const upAfterMove = dirY();
+    steps(40); // 2 s ruhig halten: darf nicht zurückziehen
+    const upLater = dirY();
+    mouse('mouseup', { button: 2 }); steps(4);
+    // Auto: Maus dreht die Kamera zur Seite, sie bleibt kurz dort und schwenkt erst danach zurück
+    const car = new q.VehicleCls(q.SPECS.sedan, 120.5, 30, 0); q.scene.add(car.group); q.vehicles.push(car); car.sync();
+    q.tp(123, 30, 0); steps(4);
+    window.dispatchEvent(new KeyboardEvent('keydown', { code: 'KeyF' })); q.step(0.05); window.dispatchEvent(new KeyboardEvent('keyup', { code: 'KeyF' }));
+    for (let i = 0; i < 80 && q.getDriving() !== car; i++) q.step(0.05);
+    steps(20);
+    const yawOf = () => { const v = new q.camera.position.constructor(); q.camera.getWorldDirection(v); return Math.atan2(v.x, v.z); };
+    const carYaw0 = yawOf();
+    mouse('mousemove', { movementX: -300 }); steps(2);
+    const carYawMoved = yawOf();
+    steps(16); // 0,8 s: noch innerhalb der Haltezeit
+    const carYawLater = yawOf();
+    steps(80); // danach schwenkt sie hinter den Wagen
+    return { upAfterMove, upLater, carYaw0, carYawMoved, carYawLater, carYawBack: yawOf() };
+  }`);
+  await page.evaluate(() => document.querySelector('canvas')!.dispatchEvent(new MouseEvent('mouseup', { button: 2, bubbles: true })));
+  expect(r.upAfterMove).toBeGreaterThan(-0.05); // blickt nicht mehr nach unten
+  expect(Math.abs(r.upLater - r.upAfterMove)).toBeLessThan(0.03);
+  const d = (a: number, b: number) => Math.abs(Math.atan2(Math.sin(a - b), Math.cos(a - b)));
+  expect(d(r.carYawMoved, r.carYaw0)).toBeGreaterThan(0.6);
+  expect(d(r.carYawLater, r.carYawMoved)).toBeLessThan(0.1);
+  expect(d(r.carYawBack, r.carYaw0)).toBeLessThan(0.3);
+});

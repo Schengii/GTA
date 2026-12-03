@@ -27,7 +27,7 @@ npm run dev
 | Z | gedrückt: Zeitraffer | Bus |
 | G | zielen/schießen (im Auto: G vorn, Y links, C rechts) | Kampf |
 | Linksklick | schießen | Kampf |
-| Rechtsklick | zielen | Kampf |
+| Rechtsklick | zielen (im Auto: frei aus dem Fenster in Blickrichtung) | Kampf |
 | 1-5 | Waffe | Kampf |
 | Mausrad | Waffe wählen | Kampf |
 | X | laden | Kampf |

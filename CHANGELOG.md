@@ -5,12 +5,17 @@ Format nach [Keep a Changelog](https://keepachangelog.com/de/1.1.0/). Versionen 
 ## [Unreleased]
 
 ### Hinzugefügt
+- Freies Zielen aus dem Auto: Rechtsklick halten (Controller: rechter Stick) zeigt das Fadenkreuz, Pistole/MP schießen in Blickrichtung aus dem passenden Fenster (vorn, links, rechts; nach hinten bis etwa 145°, darüber blasses Fadenkreuz). Arm folgt dem Blick, Kamera rückt etwas heran, Zielhilfe am Fadenkreuz. Eigene Karosserie wird nie getroffen. Rein: `combat/driveBy.ts`.
+- Fahrgefühl: Spielerfahrzeuge haben ein Automatikgetriebe mit Schaltpause und eine Drehmomentkurve je Motorart (`vehicles/drivetrain.ts`: Benziner, Sportmotor, Diesel, Motorrad, stufenlos). Motorton folgt der Drehzahl (fällt beim Hochschalten), Tacho zeigt den Gang. KI-Verkehr fährt unverändert mit der alten Kurve.
+- Einschlagmarkierung der Panzerkanone: Ring am Boden vor Wand oder Ziel (rot = bereit, grau = lädt nach).
+- Browsertest `e2e/panzer.e2e.ts` (Panzer kaufen, einsteigen, Auto zerstören); Leistungsbudgets für Flughafen (80 / 95k) und Basis (120 / 145k) in `e2e/perf.e2e.ts`.
 - Kampfpanzer für den Spieler: kaufen im Kommando der Militärbasis ($75.000, Stellplatz `BASE_TANK_SPOT`), Basispanzer klauen (4 Sterne). Turm folgt der Kamera (`combat/tankGun.ts`), G/Linksklick feuert die Kanone (Nachladen 2,4 s, Einschlag an Wand, Fahrzeug oder Gelände, Explosion), im Panzer nur 15 % Explosionsschaden, Panzer schieben Autos weg (Masse in `collideVehicles`).
 - Neues Panzermodell (`vehicles/tankModel.ts`): Laufwerk, Schürzen, Keilturm, Rohr mit Rauchabsauger, Kuppel, Nebelwerfer, Tarnflecken; Blaulicht nur bei Armee/Polizei (`spec.beacon`).
 - Neue Flugzeug- und Hubschraubermodelle (`vehicles/aircraftModels.ts`): Lathe-Rumpf, gepfeilte Flügel mit Winglets, Triebwerke, Fenster, Fahrwerk, drehender Propeller; Hubschrauber mit Glaskanzel, vier Blättern, Kufen. Gilt für flugfähige Maschinen, Flugverkehr und Polizei-/Armeehubschrauber.
 - Ausstattung von Flughafen und Basis (`world/siteDecor.ts`): geparkte Flugzeuge als echte Modelle, Tankwagen, Gepäckzug, Treppen, Schlepper, Leitkegel, PAPI, Windsack, drehendes Radar, Flaggen; in der Basis Sandsackstellungen, Tarnnetz, Feldzelte, Fässer, Satellitenschüssel, drehendes Radar.
 
 ### Geändert
+- Kamera beim Zielen: mit gefangenem Mauszeiger zog die Kamera beim Zielen die Neigung ständig auf waagerecht zurück und schwenkte im Auto sofort hinter den Wagen. Jetzt bleibt sie, wohin die Maus sie dreht (im Fahrzeug 1,5 s Haltezeit, `MOUSE_LOOK_HOLD`); beim Zielen darf man weiter nach oben blicken (`PITCH_MIN_AIM`).
 - Technik: Fliegen und eigene Flotte aus `main.ts` nach `gameplay/flightWiring.ts` ausgelagert (mit Einheitstests und Browsertest `fliegen`), Nahkampf-Zielwahl als reine Funktion `pickMeleeTarget` in `combat/weapons.ts`.
 - Zielen zu Fuß: Zielhilfe misst am Fadenkreuz (Kamerastrahl, `pickCrosshairTarget`, Kegel 0,075 rad), Kugeln fliegen von der Mündung auf den Punkt unter dem Fadenkreuz (keine Parallaxe), rotes Fadenkreuz bei erfasstem Ziel, weicher Kameraübergang mit leichtem Zoom.
 - Verfolgungen: Polizei holt nicht mehr durch Neuerzeugen auf. Abgehängte Wagen gelten nicht als festgefahren (`OUTRUN_SPEED`), Ersatz erst nach `OUTRUN_RESPAWN` (12 s), keine Verstärkung von vorn bei schneller Flucht (`AHEAD_SPAWN_MAX_SPEED`).
