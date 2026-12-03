@@ -9,9 +9,10 @@ async function start(page: Page) {
 /** Dienstwagen holen, einsteigen, J drücken und auf das erste Einsatzangebot warten. */
 const BOARD = `(g, spec) => {
   const kd = (c, d) => window.dispatchEvent(new KeyboardEvent(d ? 'keydown' : 'keyup', { code: c }));
-  g.tp(55, 70, 0); for (let i = 0; i < 20; i++) g.step(0.05);
-  const car = new g.VehicleCls(spec, 55 + 3.5, 80, 0); g.scene.add(car.group); g.vehicles.push(car); car.sync();
-  g.tp(55 + 6, 80, 0); for (let i = 0; i < 4; i++) g.step(0.05);
+  // Straße x = 117 hat keine Straßenbahn (auf x = 55 streifte der Wagen je nach Fahrplan die Bahn)
+  g.tp(117, 70, 0); for (let i = 0; i < 20; i++) g.step(0.05);
+  const car = new g.VehicleCls(spec, 117 + 3.5, 80, 0); g.scene.add(car.group); g.vehicles.push(car); car.sync();
+  g.tp(117 + 6, 80, 0); for (let i = 0; i < 4; i++) g.step(0.05);
   kd('KeyF', true); g.step(0.05); kd('KeyF', false);
   for (let i = 0; i < 80 && g.getDriving() !== car; i++) g.step(0.05);
   kd('KeyJ', true); g.step(0.05); kd('KeyJ', false);
