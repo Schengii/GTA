@@ -207,3 +207,45 @@ test('Kamera bleibt beim Zielen dort, wohin die Maus sie gedreht hat (zu Fuß un
   expect(d(r.carYawLater, r.carYawMoved)).toBeLessThan(0.1);
   expect(d(r.carYawBack, r.carYaw0)).toBeLessThan(0.3);
 });
+
+test('Im Auto mit Langwaffe zielen: Wechsel auf eine Fensterwaffe, zu Fuß zurück; Zielfernrohr blickt aus den Augen', async ({ page }) => {
+  await page.goto('/?seed=1&manual&norender');
+  await page.waitForFunction(() => !!(window as any).__game);
+  await page.evaluate(() => { const c = document.querySelector('canvas')!; Object.defineProperty(document, 'pointerLockElement', { configurable: true, get: () => c }); });
+  const md = (down: boolean) => page.evaluate((down) => document.querySelector('canvas')!.dispatchEvent(new MouseEvent(down ? 'mousedown' : 'mouseup', { button: 2, bubbles: true })), down);
+  const r0 = await g<{ inCar: boolean }>(page, `(q) => {
+    const kd = (c, d) => window.dispatchEvent(new KeyboardEvent(d ? 'keydown' : 'keyup', { code: c }));
+    q.ui.start(); q.step(0.05); q.police.clear(); q.wanted.clear();
+    q.loadout.give('revolver'); q.loadout.give('sniper'); q.loadout.select('sniper');
+    q.tp(117, 25, 0); for (let i = 0; i < 10; i++) q.step(0.05);
+    const car = new q.VehicleCls(q.SPECS.sedan, 120.5, 30, 0); q.scene.add(car.group); q.vehicles.push(car); car.sync();
+    q.tp(123, 30, 0); for (let i = 0; i < 4; i++) q.step(0.05);
+    kd('KeyF', true); q.step(0.05); kd('KeyF', false);
+    for (let i = 0; i < 80 && q.getDriving() !== car; i++) q.step(0.05);
+    return { inCar: q.getDriving() === car };
+  }`);
+  expect(r0.inCar).toBe(true);
+  await md(true);
+  expect(await g<string>(page, `(q) => { for (let i = 0; i < 6; i++) q.step(0.05); return q.loadout.current; }`)).toBe('revolver');
+  await md(false);
+  const r1 = await g<{ weapon: string }>(page, `(q) => {
+    const kd = (c, d) => window.dispatchEvent(new KeyboardEvent(d ? 'keydown' : 'keyup', { code: c }));
+    kd('KeyF', true); q.step(0.05); kd('KeyF', false);
+    for (let i = 0; i < 80 && q.getDriving(); i++) q.step(0.05);
+    for (let i = 0; i < 4; i++) q.step(0.05);
+    return { weapon: q.loadout.current };
+  }`);
+  expect(r1.weapon).toBe('sniper');
+  await md(true);
+  const r2 = await g<{ eye: number; visible: boolean; scope: string }>(page, `(q) => {
+    for (let i = 0; i < 12; i++) q.step(0.05);
+    const p = q.player.position, c = q.camera.position;
+    return { eye: Math.hypot(c.x - p.x, c.z - p.z), visible: q.player.visible, scope: document.getElementById('scope').style.display };
+  }`);
+  await md(false);
+  expect(r2.eye).toBeLessThan(0.5); // Kamera an den Augen
+  expect(r2.visible).toBe(false);
+  expect(r2.scope).toBe('block');
+  const vis = await g<boolean>(page, `(q) => { for (let i = 0; i < 12; i++) q.step(0.05); return q.player.visible; }`);
+  expect(vis).toBe(true); // nach dem Loslassen wieder sichtbar
+});

@@ -1,4 +1,5 @@
 import { CELL, BLOCK, ROAD, CHUNK_CELLS } from './dims';
+import { filterProps } from './propFilter';
 import type { ChunkData, Prop } from './city';
 
 /**
@@ -92,7 +93,7 @@ export function carveRail(data: ChunkData, cx: number, cz: number) {
       data.shops = data.shops.filter((o) => !inside(o.x, o.z) && !(o.x > bx && o.x < bx + BLOCK && o.z > bz - 1 && o.z < bz + BLOCK + 1));
       data.parking = data.parking.filter((o) => !inside(o.x, o.z));
       data.trees = data.trees.filter((o) => !inside(o.x, o.z));
-      data.props = data.props.filter((o) => !inside(o.x, o.z));
+      filterProps(data, (o) => !inside(o.x, o.z));
       data.glows = data.glows.filter((o) => !inside(o.x, o.z));
       data.colliders = data.colliders.filter((o) => !inside(o.x, o.z));
       data.labels = data.labels.filter((o) => !inside(o.x, o.z));

@@ -1,7 +1,9 @@
 import { carveRail } from './rail';
+import { filterProps } from './propFilter';
 import { carveRiver, inCityRiver, RIVER_I, RIVER_J0, RIVER_J1 } from './river';
 import { RAIL_J } from './rail';
 import { addFootbridges, footbridgeHeight } from './footbridge';
+import { furnishStreets } from './streetFurniture';
 import { hashCoords, makeRng } from './rng';
 import { nodeKind, segment, ROAD_WIDTH } from './network';
 import { inTramCorridor, tramDistance } from './tramRoute';
@@ -724,6 +726,7 @@ export function generateChunk(cx: number, cz: number): ChunkData {
   decorateRoads(data, cx, cz);
   varyStreets(data, cx, cz);
   characterStreets(data, cx, cz);
+  furnishStreets(data, cx, cz); // weitere Straßenmöbel (eigener Zufallsstrom)
   carveRail(data, cx, cz);
   carveRiver(data, cx, cz);
   addFootbridges(data, cx, cz);
@@ -970,7 +973,7 @@ function decorateRoads(data: ChunkData, cx: number, cz: number) {
 function carveTram(data: ChunkData) {
   const x0 = data.cx * CHUNK_SIZE, z0 = data.cz * CHUNK_SIZE;
   if (tramDistance(x0 + CHUNK_SIZE / 2, z0 + CHUNK_SIZE / 2) > CHUNK_SIZE) return; // Chunk liegt weit weg
-  data.props = data.props.filter((p) => !inTramCorridor(p.x, p.z, Math.min(2.4, Math.min(p.w, p.d) / 2 + 0.2)));
+  filterProps(data, (p) => !inTramCorridor(p.x, p.z, Math.min(2.4, Math.min(p.w, p.d) / 2 + 0.2)));
   data.colliders = data.colliders.filter((c) => c.r <= 0 || !inTramCorridor(c.x, c.z, c.r + 0.2));
   data.trees = data.trees.filter((t) => !inTramCorridor(t.x, t.z, 0.8));
 }
