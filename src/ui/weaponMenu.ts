@@ -3,7 +3,7 @@ import { Loadout, WEAPONS, WEAPON_IDS, type WeaponId } from '../combat/weapons';
 import { weaponIcon } from './weaponIcons';
 
 /**
- * Waffenmenü (Tab): alle Waffen mit Munition, Auswahl per Klick oder Ziffer; Tasten 1 bis 5 und Mausrad wechseln die Waffe.
+ * Waffenmenü (Tab): alle Waffen mit Munition, Auswahl per Klick oder Ziffer; Tasten 1 bis 7 und Mausrad wechseln die Waffe.
  * `canUse` sagt, ob gerade gespielt wird (nicht im Menü, Laden, Dialog oder Innenraum).
  */
 export function createWeaponMenu(loadout: Loadout, el: HTMLElement, canUse: () => boolean, isPlaying: () => boolean) {
@@ -17,7 +17,7 @@ export function createWeaponMenu(loadout: Loadout, el: HTMLElement, canUse: () =
   }
   function set(on: boolean) { open = on; el.style.display = on ? 'block' : 'none'; if (on) render(); }
   addEventListener('keydown', (e) => {
-    if (canUse()) { const m = /^Digit([1-5])$/.exec(e.code); if (m) loadout.select(WEAPON_IDS[Number(m[1]) - 1]); }
+    if (canUse()) { const m = /^Digit([1-7])$/.exec(e.code); if (m) loadout.select(WEAPON_IDS[Number(m[1]) - 1]); }
   });
   el.addEventListener('mousedown', (e) => {
     e.stopPropagation();
@@ -26,7 +26,7 @@ export function createWeaponMenu(loadout: Loadout, el: HTMLElement, canUse: () =
   });
   addEventListener('keydown', (e) => {
     if (e.code === 'Tab') { e.preventDefault(); if (e.repeat) return; set(!open && canUse()); return; }
-    if (open && /^Digit[1-5]$/.test(e.code)) setTimeout(render, 0);
+    if (open && /^Digit[1-7]$/.test(e.code)) setTimeout(render, 0);
     if (open && (!isPlaying() || e.code === 'Escape')) set(false);
   });
   addEventListener('wheel', (e) => { if (canUse() && e.deltaY !== 0) loadout.cycle(e.deltaY > 0 ? 1 : -1); });

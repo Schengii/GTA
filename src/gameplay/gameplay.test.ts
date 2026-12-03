@@ -518,6 +518,20 @@ describe('Waffenladen: Waffen und Munition', () => {
     expect(buyItem('gun', 0, ctx).ok).toBe(true);
     expect(buyItem('gun', 1, ctx).ok).toBe(true);
   });
+  it('Revolver und Scharfschützengewehr im Waffenladen, Scharfschützengewehr auch beim Kommando', () => {
+    const { s, lo, ctx } = mk(20000);
+    expect(buyItem('gun', 8, ctx).ok).toBe(true);
+    expect(lo.current).toBe('revolver');
+    expect(lo.ammo.revolver.mag).toBe(6);
+    expect(buyItem('gun', 8, ctx).ok).toBe(false);
+    expect(buyItem('gun', 9, ctx).ok).toBe(true);
+    expect(lo.current).toBe('sniper');
+    expect(s.money).toBe(20000 - 700 - 4000);
+    const m = mk(20000);
+    expect(buyItem('military', 5, m.ctx).ok).toBe(true);
+    expect(m.lo.owned.has('sniper')).toBe(true);
+    expect(buyItem('military', 5, m.ctx).ok).toBe(false);
+  });
 });
 
 describe('Hubschrauber-Ton', () => {

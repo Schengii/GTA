@@ -44,7 +44,7 @@ export interface PlayerFireEnv {
   yaw: () => number;
   aimAssist: (fx: number, fz: number, ox: number, oy: number, oz: number, cone?: number) => Dir | null;
   crosshairAssist: (cam: V3, dir: V3, muzzle: V3) => (Dir & V3) | null;
-  crosshairPoint: (cam: V3, dir: V3) => V3;
+  crosshairPoint: (cam: V3, dir: V3, far?: number) => V3;
   shotHeard: (x: number, z: number) => boolean;
   /** Schuss gezählt und Fahndung je nach Lautstärke. */
   onShot: (crime: number) => void;
@@ -137,7 +137,7 @@ export function createPlayerFire(env: PlayerFireEnv) {
       const lock = env.crosshairAssist(camera.position, aimDir, muzzle);
       if (lock) { bx = lock.dx; by = lock.dy; bz = lock.dz; }
       else {
-        const t = env.crosshairPoint(camera.position, aimDir);
+        const t = env.crosshairPoint(camera.position, aimDir, Math.max(90, spec.speed * spec.life)); // Scharfschützengewehr: ganze Reichweite
         const l = Math.hypot(t.x - mx, t.y - my, t.z - mz) || 1;
         bx = (t.x - mx) / l; by = (t.y - my) / l; bz = (t.z - mz) / l;
         if (bx * fx + bz * fz < 0.2) { bx = fx; bz = fz; by = 0; } // Punkt hinter der Figur (Wand direkt neben der Kamera): geradeaus
@@ -181,9 +181,10 @@ export function createPlayerFire(env: PlayerFireEnv) {
     if (driving) showCarArm();
     sfx.shot(spec.sound); env.noteShot(player.position.x, player.position.z);
     particles.flash(mx, my, mz);
-    if (id === 'shotgun') particles.flash(mx + fx * 0.3, my, mz + fz * 0.3);
-    env.recoil(id === 'shotgun' ? 0.12 : 0.05);
-    env.onShot(env.shotHeard(player.position.x, player.position.z) ? (id === 'shotgun' ? 0.4 : 0.15) : 0); // Schüsse fallen in der Stadt oder vor Zeugen auf
+    const heavy = id === 'shotgun' || id === 'sniper' || id === 'revolver';
+    if (heavy) particles.flash(mx + fx * 0.3, my, mz + fz * 0.3);
+    env.recoil(id === 'sniper' ? 0.18 : heavy ? 0.12 : 0.05);
+    env.onShot(env.shotHeard(player.position.x, player.position.z) ? (heavy ? 0.4 : 0.15) : 0); // Schüsse fallen in der Stadt oder vor Zeugen auf
   }
 
   function throwGrenade() {
