@@ -1,0 +1,124 @@
+/**
+ * Fliegen und eigene Flotte (aus main.ts ausgelagert): Steuerung von Flugzeug und Hubschrauber, Zusammenstöße mit Gebäuden
+ * und Flugverkehr, Anzeige, Aussteigen nach der Landung; Kauf und Spielstand der eigenen Flugzeuge und Boote.
+ * Zustand über ein Env-Objekt, ohne DOM testbar.
+ */
+import type * as THREE from 'three';
+import { Aircraft, type FlightInput } from '../vehicles/aircraft';
+import { VEHICLE_SPECS, Vehicle } from '../vehicles/vehicle';
+import { BOAT_SLOTS, FLEET, FLEET_PADS, type FleetKind, type FleetSave } from './fleet';
+import { PIER_LEN, PIER_X, PIER_Z, airportY } from '../world/terrain';
+
+/** Eingabe aus gedrückten Tasten: Flugzeug mit Gas auf W/S, Hubschrauber steigt mit Leertaste. */
+export function flightInput(kind: Aircraft['kind'], down: (code: string) => boolean): FlightInput {
+  const k = (c: string) => (down(c) ? 1 : 0);
+  const turn = k('KeyD') + k('ArrowRight') - k('KeyA') - k('ArrowLeft');
+  return kind === 'plane'
+    ? { throttle: k('KeyW') - k('KeyS'), pitch: k('ArrowDown') + k('Space') - k('ArrowUp') - k('ShiftLeft'), turn }
+    : { throttle: k('Space') - k('KeyC') - k('ShiftLeft'), pitch: k('KeyW') + k('ArrowUp') - k('KeyS') - k('ArrowDown'), turn };
+}
+
+/** Anzeige unten: Name, Tempo, Höhe, beim Flugzeug Gas; gelandet der Hinweis zum Aussteigen, sonst die Steuerung. */
+export function flightHint(a: Pick<Aircraft, 'name' | 'kind' | 'speed' | 'throttle' | 'y'>, ground: number, landed: boolean) {
+  const alt = Math.round(a.y - ground), kmh = Math.round(Math.abs(a.speed) * 3.6);
+  return `${a.name} · ${kmh} km/h · Höhe ${alt} m${a.kind === 'plane' ? ` · Gas ${Math.round(a.throttle * 100)} %` : ''}`
+    + (landed ? ' · F: aussteigen' : a.kind === 'plane' ? ' · W/S Gas, A/D Kurve, Leertaste/Pfeil ↓ Nase hoch' : ' · Leertaste steigen, C sinken, W/S vor/zurück');
+}
+
+/** Prüfpunkte für Zusammenstöße (vorwärts, seitlich): Rumpfmitte, Bug, Heck, beim Flugzeug die Flügelspitzen. */
+export function hullPoints(kind: Aircraft['kind']): [number, number][] {
+  const len = kind === 'plane' ? 7 : 4;
+  const pts: [number, number][] = [[0, 0], [len, 0], [-len, 0]];
+  if (kind === 'plane') pts.push([0, 6], [0, -6]);
+  return pts;
+}
+
+export interface FlightEnv {
+  down: (code: string) => boolean;
+  pressed: (code: string) => boolean;
+  groundHeight: (x: number, z: number, y: number) => number;
+  solidAt: (x: number, y: number, z: number, r: number) => boolean;
+  /** Verkehrsmaschine in der Nähe getroffen? Liefert deren Lage (sie verunglückt mit). */
+  airHit: (x: number, y: number, z: number, r: number) => { x: number; y: number; z: number } | null;
+  player: () => THREE.Object3D;
+  explode: (x: number, y: number, z: number) => void;
+  damage: (n: number) => void;
+  banner: (s: string) => void;
+  hint: (s: string) => void;
+  /** Spieler verlässt das Fluggerät (Absturz oder Aussteigen): `flying` zurücksetzen, Figur zeigen. */
+  leave: () => void;
+}
+
+export function createFlight(env: FlightEnv) {
+  /** Ein Schritt am Steuer; gibt zurück, ob der Spieler abgestürzt oder ausgestiegen ist. */
+  function update(dt: number, a: Aircraft): 'crash' | 'exit' | null {
+    const ground = env.groundHeight(a.x, a.z, a.y);
+    let crashed = a.update(dt, flightInput(a.kind, env.down), ground, true);
+    if (!crashed && a.y < ground + 150 && (Math.abs(a.speed) > 8 || a.y > ground + 1)) { // Gebäude, Masten, Bäume, Zäune
+      const s = Math.sin(a.heading), c = Math.cos(a.heading), r = a.kind === 'plane' ? 1.1 : 2.2;
+      crashed = hullPoints(a.kind).some(([f, sd]) => env.solidAt(a.x + s * f + c * sd, a.y + 1.2, a.z + c * f - s * sd, r));
+      if (crashed) a.crashed = true;
+    }
+    if (!crashed) { // Zusammenstoß mit Verkehrsmaschine oder Hubschrauber: beide verunglücken
+      const at = env.airHit(a.x, a.y + 1, a.z, a.kind === 'plane' ? 5 : 3);
+      if (at) { env.explode(at.x, at.y, at.z); a.crashed = true; crashed = true; }
+    }
+    const player = env.player();
+    player.position.set(a.x, a.y, a.z);
+    player.rotation.y = a.heading;
+    if (crashed) {
+      env.explode(a.x, a.y + 1, a.z);
+      env.damage(999);
+      a.reset();
+      env.leave();
+      player.position.set(a.x + 4, env.groundHeight(a.x + 4, a.z, a.y), a.z);
+      env.banner('ABGESTÜRZT');
+      return 'crash';
+    }
+    const landed = a.onGround(ground) && Math.abs(a.speed) < 4;
+    env.hint(flightHint(a, ground, landed));
+    if (landed && env.pressed('KeyF')) {
+      env.leave();
+      const off = a.kind === 'plane' ? 6 : 4;
+      const ox = a.x + Math.cos(a.heading) * off, oz = a.z - Math.sin(a.heading) * off;
+      player.position.set(ox, env.groundHeight(ox, oz, a.y), oz);
+      return 'exit';
+    }
+    return null;
+  }
+
+  return { update };
+}
+
+/** Eigene Flugzeuge und Boote (Hangar-Service, siehe fleet.ts). */
+export interface FleetEntry { kind: FleetKind; plane?: Aircraft; boat?: Vehicle }
+
+export function createFleet(scene: THREE.Object3D, vehicles: Vehicle[], aircraft: Aircraft[], groundHeight: (x: number, z: number, y: number) => number) {
+  const list: FleetEntry[] = [];
+  function add(kind: FleetKind, at?: { x: number; z: number; heading: number }) {
+    const def = FLEET[kind];
+    if (kind === 'boat') {
+      const n = list.filter((f) => f.boat).length, s = BOAT_SLOTS[n % BOAT_SLOTS.length];
+      const p = at ?? { x: PIER_X + s.dx, z: PIER_Z + PIER_LEN + s.dz, heading: 0.4 };
+      const v = new Vehicle({ ...VEHICLE_SPECS.boat, color: def.color }, p.x, p.z, p.heading);
+      scene.add(v.group); vehicles.push(v);
+      list.push({ kind, boat: v });
+      return;
+    }
+    const n = list.filter((f) => f.plane).length, pad = FLEET_PADS[n % FLEET_PADS.length];
+    const p = at ?? { x: pad.x, z: pad.z, heading: Math.PI / 2 };
+    const a = new Aircraft(kind === 'heli' ? 'heli' : 'plane', 'Eigene ' + def.name, { x: p.x, z: p.z, y: airportY() + 0.1, heading: p.heading }, def.color, kind === 'jet' ? { jet: true, scale: 1 } : kind === 'plane' ? { scale: 0.75 } : {});
+    scene.add(a.group); aircraft.push(a);
+    list.push({ kind, plane: a });
+  }
+  /** Abstellposition für den Spielstand (Flugzeuge in der Luft kehren zum Platz zurück, Wracks entfallen). */
+  function save(): FleetSave[] {
+    return list.flatMap((f): FleetSave[] => {
+      if (f.boat) return f.boat.wrecked ? [] : [{ kind: f.kind, x: f.boat.x, z: f.boat.z, heading: f.boat.heading }];
+      const a = f.plane!;
+      const parked = !a.crashed && a.y <= groundHeight(a.x, a.z, a.y) + 1.5;
+      return [{ kind: f.kind, x: parked ? a.x : a.home.x, z: parked ? a.z : a.home.z, heading: parked ? a.heading : a.home.heading }];
+    });
+  }
+  return { list, add, save };
+}

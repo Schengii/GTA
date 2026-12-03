@@ -229,3 +229,21 @@ export class MeleeCombo {
 
   get step() { return this.idx; }
 }
+
+/** Halber Trefferwinkel im Nahkampf als Kosinus: 0,5 = ±60° vor der Figur. */
+export const MELEE_ARC = 0.5;
+
+/**
+ * Nahkampf-Ziel: der nächste Kandidat in Reichweite und im Halbkreis vor der Figur (Blickrichtung `heading`).
+ * Rein und generisch, damit Passanten und Polizisten in einer Liste geprüft werden.
+ */
+export function pickMeleeTarget<T extends { x: number; z: number }>(px: number, pz: number, heading: number, reach: number, cands: Iterable<T>): T | null {
+  const fx = Math.sin(heading), fz = Math.cos(heading);
+  let best: T | null = null, bestD = Infinity;
+  for (const c of cands) {
+    const dx = c.x - px, dz = c.z - pz, d = Math.hypot(dx, dz);
+    if (d > reach || d < 1e-3 || d >= bestD || (dx * fx + dz * fz) / d <= MELEE_ARC) continue;
+    best = c; bestD = d;
+  }
+  return best;
+}
