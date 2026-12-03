@@ -4,6 +4,10 @@ Format nach [Keep a Changelog](https://keepachangelog.com/de/1.1.0/). Versionen 
 
 ## [Unreleased]
 
+### Geändert
+- Polizei verfolgt in der Stadt mit Rücksicht: über die Straßen statt quer über Gehwege (direkt erst unter 45 m), Stadttempo 85 %, langsamer in Kurven, hält vor Passanten im Fahrweg, hält Abstand zu Zivilautos und weicht beiden aus (`clearAhead`, `chaseSpeedCap` in `npc/police.ts`). Gemessen in drei Verfolgungen: vorher 9 umgefahrene Passanten, jetzt keiner, Ankunft beim Spieler gleich schnell.
+- Navi im Handy: Militärbasis (Westtor) und Flughafen (Terminal) als feste Ziele.
+
 ### Hinzugefügt
 - Tankstellen detaillierter (`addFuelStation` in `world/civic.ts`, ohne Zufallsstrom): Zapfinseln mit Bordstein und Rammschutz-Pollern, Säulen mit Displays, Zapfpistolen und Schlauch, Leuchtfelder unter dem Dach, Kiosk mit Schaufenstern, Glastür und „24 H“, Kühltruhe, Gasflaschen-Käfig, Luftsäule, Mülleimer; Preistafel neu (stand vorher im eigenen Kasten). Stadt +6k Dreiecke, keine zusätzlichen Draw-Calls.
 - Freies Zielen aus dem Auto: Rechtsklick halten (Controller: rechter Stick) zeigt das Fadenkreuz, Pistole/MP schießen in Blickrichtung aus dem passenden Fenster (vorn, links, rechts; nach hinten bis etwa 145°, darüber blasses Fadenkreuz). Arm folgt dem Blick, Kamera rückt etwas heran, Zielhilfe am Fadenkreuz. Eigene Karosserie wird nie getroffen. Rein: `combat/driveBy.ts`.

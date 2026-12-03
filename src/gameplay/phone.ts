@@ -19,7 +19,7 @@ export interface PhoneEnv {
   fetchCar: () => string;
   deposit: (amount: number | 'all') => string;
   withdraw: (amount: number | 'all') => string;
-  /** Ziele für das Navi (Zuhause, Tankstelle, Krankenhaus, Wache), nächste zuerst. */
+  /** Ziele für das Navi (Zuhause, Tankstelle, Krankenhaus, Wache nach Entfernung, danach Militärbasis und Flughafen). */
   navTargets: () => NavTarget[];
   setWaypoint: (x: number, z: number, label: string) => string;
   clearWaypoint: () => string;
@@ -70,7 +70,7 @@ export function phoneHome(env: PhoneEnv): PhonePage {
       { label: 'Wagen holen', hint: `$${FETCH_FEE}`, run: () => env.fetchCar() },
       { label: 'Bank', hint: `Konto $${env.bank()}`, run: () => bankPage(env) },
       { label: 'Aufträge', hint: 'Tony · Lena · Vince per SMS', run: () => jobsPage(env) },
-      { label: 'Navi', hint: 'Zuhause, Tankstelle, Krankenhaus, Wache', run: () => navPage(env) },
+      { label: 'Navi', hint: 'Zuhause, Tankstelle, Wache, Basis, Flughafen', run: () => navPage(env) },
     ],
   };
 }
@@ -109,7 +109,8 @@ function jobsPage(env: PhoneEnv): PhonePage {
 }
 
 function navPage(env: PhoneEnv): PhonePage {
-  const items: PhoneItem[] = env.navTargets().slice(0, 7).map((t) => ({ label: t.label, hint: fmt(t.dist), run: () => env.setWaypoint(t.x, t.z, t.label) }));
+  const all = env.navTargets(), fixed = all.filter((t) => /Militärbasis|Flughafen/.test(t.label)), near = all.filter((t) => !fixed.includes(t)).slice(0, 7 - fixed.length);
+  const items: PhoneItem[] = [...near, ...fixed].map((t) => ({ label: t.label, hint: fmt(t.dist), run: () => env.setWaypoint(t.x, t.z, t.label) }));
   items.push({ label: 'Markierung löschen', run: () => env.clearWaypoint() });
   return { title: 'Navi', items, rebuild: () => navPage(env) };
 }

@@ -4,6 +4,8 @@ import type { ChunkManager } from '../world/chunkManager';
 import { groundHeight } from '../world/city';
 import { freeParkingSpot } from '../world/parking';
 import { travelSpots } from '../world/travelSpots';
+import { BASE_GATES } from '../world/military';
+import { AIRPORT_DOOR } from '../world/airport';
 import { DISPATCH_INFO, dispatchableAt, type DispatchKind, type DispatchService } from '../traffic/dispatch';
 import type { PlayerStats } from './health';
 import type { Wanted } from './wanted';
@@ -105,7 +107,11 @@ export function createPhoneEnv(d: PhoneDeps): PhoneEnv {
       for (const t of travelSpots(home.properties, d.playerStart.x, d.playerStart.z)) if (home.properties.some((id) => PROPERTIES[id].name === t.name)) add(t.name, t);
       add('Tankstelle', city.pumpNear(p.x, p.z, 1500));
       for (const [kind, label] of [['hospital', 'Krankenhaus'], ['police', 'Polizeiwache'], ['fire', 'Feuerwache']] as const) add(label, near(city.stationsNear(p.x, p.z, 1500).filter((st) => (st.kind ?? 'police') === kind)));
-      return out.sort((a, b) => a.dist - b.dist);
+      out.sort((a, b) => a.dist - b.dist);
+      // feste Ziele außerhalb der Stadt immer am Ende: Militärbasis (vor dem Westtor) und Flughafen (vor dem Terminal)
+      add('Militärbasis (Tor)', BASE_GATES[0]);
+      add('Flughafen (Terminal)', AIRPORT_DOOR);
+      return out;
     },
     setWaypoint: (x, z, label) => { d.setWaypoint({ x, z }); return `Navi: ${label}. Markierung gesetzt.`; },
     clearWaypoint: () => { d.setWaypoint(null); return 'Markierung gelöscht.'; },

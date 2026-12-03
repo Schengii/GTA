@@ -60,6 +60,7 @@ Checkliste zum Abhaken. Vorher einmal eine echte Taste drücken (schaltet den To
 - [ ] Dauer des Aufbrechens am Transporter, Schwierigkeit des Wachmanns
 - [ ] Umsetzen der Feuerwehr (Wagen taucht nach spätestens 38 s auf) stört nicht
 - [ ] Screenreader (NVDA): Menüs und Meldungen werden vorgelesen
+- [ ] Verfolgung in der Stadt (3 Sterne): Streifen fahren über die Straßen, umfahren keine Passanten, bleiben trotzdem dran; Soldaten in der Basis anfahren
 
 | Datum | Gerät / Controller | Grafikstufe: FPS | Ergebnis |
 | --- | --- | --- | --- |

@@ -6,6 +6,8 @@ import { AIRPORT_RADAR, APRON_VEHICLES, PARKED_PLANES } from './siteLayout';
 /** Landebahn (Ost-West): Mittellinie z, Anfang (Schwelle West) und Ende (Ost), Breite. */
 export const RUNWAY = { z: -400, x0: 1935, x1: 2600, w: 26 };
 export const TAXI_Z = -440;
+/** Vor dem Terminal-Eingang (Ziel für Navi und Taxi). */
+export const AIRPORT_DOOR = { x: 2155, z: -566 };
 export const AIRPORT_CENTER = { x: (AIRPORT.x0 + AIRPORT.x1) / 2, z: (AIRPORT.z0 + AIRPORT.z1) / 2 };
 /** Hubschrauberlandeplätze. */
 export const HELIPADS = [{ x: 2252, z: -495 }, { x: 2252, z: -525 }];
