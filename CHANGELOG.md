@@ -16,6 +16,7 @@ Format nach [Keep a Changelog](https://keepachangelog.com/de/1.1.0/). Versionen 
 - Ausstattung von Flughafen und Basis (`world/siteDecor.ts`): geparkte Flugzeuge als echte Modelle, Tankwagen, Gepäckzug, Treppen, Schlepper, Leitkegel, PAPI, Windsack, drehendes Radar, Flaggen; in der Basis Sandsackstellungen, Tarnnetz, Feldzelte, Fässer, Satellitenschüssel, drehendes Radar.
 
 ### Geändert
+- Bundle: Innenräume (`world/interior.ts`) werden nachgeladen (eigener Teil, 19 kB), Hauptbundle 639 → 621 kB. Maße und Kollision in `world/interiorLayout.ts`; eine geladene Haft wartet auf das Modul.
 - Kamera beim Zielen: mit gefangenem Mauszeiger zog die Kamera beim Zielen die Neigung ständig auf waagerecht zurück und schwenkte im Auto sofort hinter den Wagen. Jetzt bleibt sie, wohin die Maus sie dreht (im Fahrzeug 1,5 s Haltezeit, `MOUSE_LOOK_HOLD`); beim Zielen darf man weiter nach oben blicken (`PITCH_MIN_AIM`).
 - Technik: Fliegen und eigene Flotte aus `main.ts` nach `gameplay/flightWiring.ts` ausgelagert (mit Einheitstests und Browsertest `fliegen`), Nahkampf-Zielwahl als reine Funktion `pickMeleeTarget` in `combat/weapons.ts`.
 - Zielen zu Fuß: Zielhilfe misst am Fadenkreuz (Kamerastrahl, `pickCrosshairTarget`, Kegel 0,075 rad), Kugeln fliegen von der Mündung auf den Punkt unter dem Fadenkreuz (keine Parallaxe), rotes Fadenkreuz bei erfasstem Ziel, weicher Kameraübergang mit leichtem Zoom.
