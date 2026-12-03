@@ -62,7 +62,11 @@ describe('Hinweis im Innenraum', () => {
     expect(interiorHint({ ...base, emptyTill: true })).toBe('Der Verkäufer bedient dich nicht mehr');
   });
   it('an der Tür und mitten im Raum', () => {
-    expect(interiorHint({ ...base, nearClerk: false, nearDoor: true })).toBe('E: Laden verlassen');
+    expect(interiorHint({ ...base, kind: 'food', nearClerk: false, nearDoor: true })).toBe('E: Laden verlassen');
+    expect(interiorHint({ ...base, kind: 'bank', nearClerk: false, nearDoor: true })).toBe('E: Bank verlassen');
+    expect(interiorHint({ ...base, kind: 'hospital', nearClerk: false, nearDoor: true })).toBe('E: Krankenhaus verlassen');
+    expect(interiorHint({ ...base, kind: 'police', nearClerk: false, nearDoor: true })).toBe('E: Wache verlassen');
+    expect(interiorHint({ ...base, kind: 'tower', nearClerk: false, nearDoor: true })).toBe('E: Gebäude verlassen');
     expect(interiorHint({ ...base, nearClerk: false })).toBe('');
   });
 });

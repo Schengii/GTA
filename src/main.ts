@@ -2934,6 +2934,7 @@ function setState(ev: GameEvent): boolean {
   if (state !== 'playing') cancelCine();
   keys.clear(); pressed.clear(); releaseMouse();
   if (state !== 'playing' && pointerLocked()) document.exitPointerLock();
+  if (state !== 'playing') hintEl.textContent = ''; // keine Hinweise wie „F: einsteigen“ über Tod, Pause oder Karte
   document.body.classList.toggle('in-menu', state === 'menu');
   document.body.classList.toggle('frozen', state !== 'playing');
   if (state === 'playing') { menus.hide(); bigMap.close(); sfx.resume(); }
