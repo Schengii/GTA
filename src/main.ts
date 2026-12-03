@@ -31,7 +31,7 @@ import { createPlaceLabel } from './ui/placeLabel';
 import { createWeaponMenu } from './ui/weaponMenu';
 import { heldModel, type HeldId } from './combat/models';
 import { HitboxDebug } from './combat/debug';
-import { HUMAN, aimAt, humanZone, rayCylinder, rayObb, vehicleTop, type Ray, type Zone } from './combat/hitbox';
+import { HUMAN, aimAt, humanZone, pickAimTarget, rayCylinder, rayObb, vehicleTop, type AimCandidate, type Ray, type Zone } from './combat/hitbox';
 import { PedestrianManager, type Ped } from './npc/pedestrians';
 import { TrafficManager } from './traffic/trafficManager';
 import { CountryTraffic } from './traffic/countryTraffic';
@@ -1941,17 +1941,10 @@ function onBulletHit(b: Bullet, h: Hit, px: number, py: number, pz: number) {
 
 /** Zielhilfe: Mensch nahe der Zielrichtung (±9°) im Umkreis von 40 m, Ziel ist die Brust. */
 function aimAssist(fx: number, fz: number, ox: number, oy: number, oz: number, cone = 0.16) {
-  let best: { dx: number; dy: number; dz: number } | null = null, bestAng = cone;
-  const consider = (x: number, z: number, feetY: number) => {
-    const a = aimAt(ox, oy, oz, x, feetY + 1.2, z);
-    if (!a || a.len > 40) return;
-    const dot = (a.dx * fx + a.dz * fz) / (Math.hypot(a.dx, a.dz) || 1);
-    const ang = Math.acos(Math.max(-1, Math.min(1, dot)));
-    if (ang < bestAng) { bestAng = ang; best = { dx: a.dx, dy: a.dy, dz: a.dz }; }
-  };
-  for (const p of pedestrians.peds) if (p.state === 'walk') consider(p.x, p.z, groundHeight(p.x, p.z));
-  for (const o of police.officers) if (o.state === 'run') consider(o.x, o.z, groundHeight(o.x, o.z));
-  return best as { dx: number; dy: number; dz: number } | null;
+  const cands: AimCandidate[] = [];
+  for (const p of pedestrians.peds) if (p.state === 'walk') cands.push({ x: p.x, z: p.z, feetY: groundHeight(p.x, p.z) });
+  for (const o of police.officers) if (o.state === 'run') cands.push({ x: o.x, z: o.z, feetY: groundHeight(o.x, o.z), threat: wanted.stars > 0 || !!o.soldier || !!o.army || !!o.guard });
+  return pickAimTarget(cands, fx, fz, ox, oy, oz, cone, (x, y, z, dx, dy, dz, len) => !!city.rayHit({ ox: x, oy: y, oz: z, dx, dy, dz }, len - 0.5, 'building'));
 }
 
 /** Schuss mit der gewählten Waffe: bei Schrot mehrere Kugeln, jede mit eigener Streuung (Kegel). */
