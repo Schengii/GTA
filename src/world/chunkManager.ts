@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import { type Crown, crownOf } from '../render/cameraClip';
 import { BLOCK, CELL, CHUNK_SIZE, SIDEWALK_H, generateChunk, type Box, type ChunkData, type Collider, type PropShape } from './city';
 import { PROP_SHAPES, propGlassMat, lampPostGeo, lampGlowGeo, signalMastGeo, leafCrownGeo, pineCrownGeo, trunkGeo, leafCrownFarGeo, pineCrownFarGeo, trunkFarGeo } from './propShapes';
 import type { StationKind } from './civic';
@@ -61,6 +62,8 @@ const LIGHT_DARK: Record<Light, number> = { red: 0x3a1410, yellow: 0x3a3010, gre
 const LENS_ORDER: Light[] = ['red', 'yellow', 'green'];
 
 interface LoadedChunk {
+  /** Bäume des Chunks (Kamera: nicht in Kronen stehen). */
+  trees: ChunkData['trees'];
   group: THREE.Group;
   boxes: Box[];
   meshes: THREE.InstancedMesh[];
@@ -410,7 +413,7 @@ function buildChunk(data: ChunkData): LoadedChunk {
   }
   viewBox.expandByScalar(VIEW_PAD);
 
-  return { casterBox, viewBox, group, boxes: data.buildings, meshes, extras, lens, lensAxes, shops: data.shops, stations: data.stations ?? [], atms: data.atms ?? [], pumps: data.pumps ?? [], stalls: data.stalls ?? [], parking: data.parking, busStops: data.busStops, towers: data.towers, colliders: data.colliders, ox: 0, oz: 0, wild: data.kind === 'wild' };
+  return { trees: data.trees, casterBox, viewBox, group, boxes: data.buildings, meshes, extras, lens, lensAxes, shops: data.shops, stations: data.stations ?? [], atms: data.atms ?? [], pumps: data.pumps ?? [], stalls: data.stalls ?? [], parking: data.parking, busStops: data.busStops, towers: data.towers, colliders: data.colliders, ox: 0, oz: 0, wild: data.kind === 'wild' };
 }
 
 const GRID_CELL = 16;
@@ -506,6 +509,16 @@ export class ChunkManager {
   }
 
   /** Nächster Ladeneingang im Umkreis r (Weltkoordinaten), oder null. */
+  /** Baumkronen als Kugeln (Mitte, Radius) im Umkreis m um (x, z), für die Kamera (siehe render/cameraClip.ts `pullOutOfCrowns`). */
+  crownsNear(x: number, z: number, m: number): Crown[] {
+    const out: Crown[] = [];
+    for (const c of this.chunksNear(x, z, m)) for (const t of c.trees) {
+      if (Math.abs(t.x - x) > m || Math.abs(t.z - z) > m) continue;
+      out.push(crownOf(t.x, t.y ?? SIDEWALK_H, t.z, t.s, t.kind));
+    }
+    return out;
+  }
+
   shopNear(x: number, z: number, r: number) {
     let best: ChunkData['shops'][number] | null = null, bd = r;
     for (const c of this.chunks.values()) {

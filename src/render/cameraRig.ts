@@ -4,7 +4,7 @@ import { groundHeight } from '../world/city';
 import type { ChunkManager } from '../world/chunkManager';
 import { INTERIOR_Y, ROOM, clampToRoom } from '../world/interior';
 import { TRAM_TOTAL } from '../trains/tram';
-import { pullCameraOut, type ClipBox } from './cameraClip';
+import { pullCameraOut, pullOutOfCrowns, type ClipBox } from './cameraClip';
 import { angleDelta } from '../util/angle';
 import type { Aircraft } from '../vehicles/aircraft';
 import type { Vehicle } from '../vehicles/vehicle';
@@ -97,6 +97,10 @@ export function createCameraRig(camera: THREE.PerspectiveCamera, city: ChunkMana
           boxes.push({ x: v.x, z: v.z, heading: v.heading, halfW: v.spec.width / 2, halfL: v.spec.length / 2, top: v.spec.bodyH + v.spec.cabinH + 0.3, y: v.group.position.y });
         }
         if (boxes.length) { const q = pullCameraOut(camera.position, { x: p.x, y: p.y + 1.5, z: p.z }, boxes); camera.position.set(q.x, q.y, q.z); }
+        { // nicht in Baumkronen (die Kollision kennt nur Stämme)
+          const q = pullOutOfCrowns(camera.position, { x: p.x, y: p.y + 1.5, z: p.z }, city.crownsNear(camera.position.x, camera.position.z, 4));
+          camera.position.set(q.x, q.y, q.z);
+        }
       }
       let ax = 0, az = 0;
       if (interior) { // im Raum etwas vor die Figur schauen, damit Tresen und Einrichtung im Bild liegen
