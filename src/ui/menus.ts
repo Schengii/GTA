@@ -48,7 +48,7 @@ export const TUTORIAL_PAGES: TutorialPage[] = [
     'F steigt in ein Auto in der Nähe ein oder wieder aus. Beim Fahren: W Gas, S Bremse und Rückwärts, A/D lenken, Leertaste Handbremse.',
     'Q schaltet im Auto das Radio um. Taxis bringen Fahrgäste zum Ziel und zahlen dafür.' ] },
   { title: 'Kämpfen', lines: [
-    'Rechtsklick zielt (Fadenkreuz in der Mitte), Linksklick schießt; G halten macht beides. Tasten 1 bis 5 oder das Mausrad wechseln die Waffe, X lädt nach.',
+    'Rechtsklick zielt (Fadenkreuz in der Mitte), Linksklick schießt; G halten macht beides. Tasten 1 bis 7 oder das Mausrad wechseln die Waffe, X lädt nach.',
     'V schlägt zu: Gerade, Gerade, Tritt. Mit dem Baseballschläger schlägt V härter.',
     'Ein Kopftreffer zählt dreifach. Passanten können zurückschlagen.' ] },
   { title: 'Geld, Läden, Polizei', lines: [

@@ -131,7 +131,7 @@ test('Waffenmenü (Tab) und Ortsanzeige funktionieren nach Auslagerung', async (
   await start(page);
   await key(page, 'Tab');
   expect(await page.evaluate(() => getComputedStyle(document.getElementById('wmenu')!).display)).toBe('block');
-  expect(await page.evaluate(() => document.querySelectorAll('#wmenu .wm-row').length)).toBe(5);
+  expect(await page.evaluate(() => document.querySelectorAll('#wmenu .wm-row').length)).toBe(7);
   await key(page, 'Digit2');
   await steps(page, 3);
   await key(page, 'Tab');
