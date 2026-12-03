@@ -11,7 +11,7 @@ import { createHuman, randomLook } from './npc/human';
 import { TaxiJob } from './gameplay/taxi';
 import { Bullets } from './combat/bullets';
 import { Grenades } from './combat/grenades';
-import { AMMO_PACK, Loadout, WEAPONS, MeleeCombo } from './combat/weapons';
+import { AMMO_PACK, Loadout, WEAPONS, MeleeCombo, pickMeleeTarget } from './combat/weapons';
 import { installAutoDispose } from './render/autoDispose';
 import { EjectedDrivers } from './gameplay/ejected';
 import { DebrisField } from './gameplay/debris';
@@ -77,7 +77,7 @@ import { TrainPassengers } from './trains/passengers';
 import { Particles } from './render/particles';
 import { Radio } from './audio/radio';
 import { Rain, Weather, overcast } from './render/weather';
-import { BOAT_SLOTS, FLEET, FLEET_PADS, type FleetKind, type FleetSave } from './gameplay/fleet';
+import { createFleet, createFlight } from './gameplay/flightWiring';
 import { HOME_TITLES, homeItems, type HomeCtx, type HomePage } from './ui/homeMenu';
 import { XP, addXp, levelInfo, levelOf, levelReward, maxHealthFor, ownedCapFor, perkText, priceFactor, xpForReward } from './gameplay/level';
 import { decodeVehicle, encodeVehicle, isTuned } from './gameplay/tuning';
@@ -285,80 +285,23 @@ const bridgeWalkers = new BridgeWalkers(scene);
 /** Flugfähige Maschinen am Flughafen (Einsteigen mit F in der Nähe). */
 const aircraft: Aircraft[] = FLYABLES.map((f) => new Aircraft(f.kind, f.name, { x: f.x, z: f.z, y: airportY() + 0.1, heading: f.heading }, f.color, { jet: f.jet, scale: f.scale }));
 for (const a of aircraft) scene.add(a.group);
-/** Eigene Flugzeuge und Boote (Hangar-Service, siehe fleet.ts). */
-const fleet: { kind: FleetKind; plane?: Aircraft; boat?: Vehicle }[] = [];
-function addFleet(kind: FleetKind, at?: { x: number; z: number; heading: number }) {
-  const def = FLEET[kind];
-  if (kind === 'boat') {
-    const n = fleet.filter((f) => f.boat).length, s = BOAT_SLOTS[n % BOAT_SLOTS.length];
-    const p = at ?? { x: PIER_X + s.dx, z: PIER_Z + PIER_LEN + s.dz, heading: 0.4 };
-    const v = new Vehicle({ ...VEHICLE_SPECS.boat, color: def.color }, p.x, p.z, p.heading);
-    scene.add(v.group); vehicles.push(v);
-    fleet.push({ kind, boat: v });
-    return;
-  }
-  const n = fleet.filter((f) => f.plane).length, pad = FLEET_PADS[n % FLEET_PADS.length];
-  const p = at ?? { x: pad.x, z: pad.z, heading: Math.PI / 2 };
-  const a = new Aircraft(kind === 'heli' ? 'heli' : 'plane', 'Eigene ' + def.name, { x: p.x, z: p.z, y: airportY() + 0.1, heading: p.heading }, def.color, kind === 'jet' ? { jet: true, scale: 1 } : kind === 'plane' ? { scale: 0.75 } : {});
-  scene.add(a.group); aircraft.push(a);
-  fleet.push({ kind, plane: a });
-}
-/** Abstellposition für den Spielstand (Flugzeuge in der Luft kehren zum Platz zurück). */
-function fleetSave(): FleetSave[] {
-  return fleet.flatMap((f): FleetSave[] => {
-    if (f.boat) return f.boat.wrecked ? [] : [{ kind: f.kind, x: f.boat.x, z: f.boat.z, heading: f.boat.heading }];
-    const a = f.plane!;
-    const parked = !a.crashed && a.y <= groundHeight(a.x, a.z, a.y) + 1.5;
-    return [{ kind: f.kind, x: parked ? a.x : a.home.x, z: parked ? a.z : a.home.z, heading: parked ? a.heading : a.home.heading }];
-  });
-}
+/** Eigene Flugzeuge und Boote (gameplay/flightWiring.ts, Hangar-Service siehe fleet.ts). */
+const fleetMgr = createFleet(scene, vehicles, aircraft, groundHeight);
+const fleet = fleetMgr.list;
 let flying: Aircraft | null = null;
 const NO_INPUT: FlightInput = { throttle: 0, pitch: 0, turn: 0 };
 const nearestAircraft = () => aircraft.find((a) => a !== flying && Math.hypot(a.x - player.position.x, a.z - player.position.z) < (a.kind === 'plane' ? 9 : 6) && Math.abs(a.y - player.position.y) < 4) ?? null;
-
+const flight = createFlight({
+  down: (c) => keys.has(c), pressed: (c) => pressed.has(c), groundHeight,
+  solidAt: (x, y, z, r) => city.solidAt(x, y, z, r),
+  airHit: (x, y, z, r) => airTraffic.hit(x, y, z, r, true),
+  player: () => player, explode: (x, y, z) => explodeGrenade(x, y, z), damage: (n) => stats.damage(n), banner,
+  hint: (s) => { hintEl.textContent = s; },
+  leave: () => { flying = null; player.visible = true; dragging = false; },
+});
 function updateFlying(dt: number, a: Aircraft) {
-  const k = (c: string) => (keys.has(c) ? 1 : 0);
-  const input: FlightInput = a.kind === 'plane'
-    ? { throttle: k('KeyW') - k('KeyS'), pitch: k('ArrowDown') + k('Space') - k('ArrowUp') - k('ShiftLeft'), turn: k('KeyD') + k('ArrowRight') - k('KeyA') - k('ArrowLeft') }
-    : { throttle: k('Space') - k('KeyC') - k('ShiftLeft'), pitch: k('KeyW') + k('ArrowUp') - k('KeyS') - k('ArrowDown'), turn: k('KeyD') + k('ArrowRight') - k('KeyA') - k('ArrowLeft') };
-  const ground = groundHeight(a.x, a.z, a.y);
-  let crashed = a.update(dt, input, ground, true);
-  if (!crashed && (a.y < ground + 150) && (Math.abs(a.speed) > 8 || a.y > ground + 1)) { // Zusammenstoß mit Gebäuden, Masten, Bäumen oder Zäunen
-    const s = Math.sin(a.heading), c = Math.cos(a.heading), len = a.kind === 'plane' ? 7 : 4, wing = a.kind === 'plane' ? 6 : 0;
-    const pts: [number, number][] = [[0, 0], [len, 0], [-len, 0]];
-    if (wing) pts.push([0, wing], [0, -wing]);
-    for (const [f, sd] of pts) {
-      if (city.solidAt(a.x + s * f + c * sd, a.y + 1.2, a.z + c * f - s * sd, a.kind === 'plane' ? 1.1 : 2.2)) { crashed = true; break; }
-    }
-    if (crashed) a.crashed = true;
-  }
-  if (!crashed) { // Zusammenstoß mit Verkehrsmaschine oder Hubschrauber: beide verunglücken
-    const at = airTraffic.hit(a.x, a.y + 1, a.z, a.kind === 'plane' ? 5 : 3, true);
-    if (at) { explodeGrenade(at.x, at.y, at.z); a.crashed = true; crashed = true; }
-  }
-  player.position.set(a.x, a.y, a.z);
-  player.rotation.y = a.heading;
   vy = 0;
-  if (crashed) {
-    explodeGrenade(a.x, a.y + 1, a.z);
-    stats.damage(999);
-    a.reset();
-    flying = null;
-    player.visible = true;
-    player.position.set(a.x + 4, groundHeight(a.x + 4, a.z), a.z);
-    banner('ABGESTÜRZT');
-    return;
-  }
-  const alt = Math.round(a.y - ground), kmh = Math.round(Math.abs(a.speed) * 3.6);
-  const landed = a.onGround(ground) && Math.abs(a.speed) < 4;
-  hintEl.textContent = `${a.name} · ${kmh} km/h · Höhe ${alt} m${a.kind === 'plane' ? ` · Gas ${Math.round(a.throttle * 100)} %` : ''}` + (landed ? ' · F: aussteigen' : a.kind === 'plane' ? ' · W/S Gas, A/D Kurve, Leertaste/Pfeil ↓ Nase hoch' : ' · Leertaste steigen, C sinken, W/S vor/zurück');
-  if (landed && pressed.has('KeyF')) {
-    flying = null;
-    player.visible = true;
-    const ox = a.x + Math.cos(a.heading) * (a.kind === 'plane' ? 6 : 4), oz = a.z - Math.sin(a.heading) * (a.kind === 'plane' ? 6 : 4);
-    player.position.set(ox, groundHeight(ox, oz), oz);
-    dragging = false;
-  }
+  flight.update(dt, a);
 }
 police.onMilitary.push(() => banner('DAS MILITÄR RÜCKT AN'));
 police.onTrespass.push(() => { wanted.crime(3); banner('SPERRGEBIET! WACHEN SCHIESSEN'); });
@@ -1482,7 +1425,7 @@ const shopCtx = () => createShopCtx({
   bankAction: (i) => bankAction(i), payFuelDebt: () => fuel.payDebt(),
   setTimeOfDay: (t) => { timeOfDay = t; }, save: () => saveGame(),
   addCanister: () => fuel.addCanister(),
-  addOwned: (key, x, z, h) => addOwned(key, x, z, h), addFleet: (k) => addFleet(k), gainXp: (n) => gainXp(n),
+  addOwned: (key, x, z, h) => addOwned(key, x, z, h), addFleet: (k) => fleetMgr.add(k), gainXp: (n) => gainXp(n),
   teleport: (x, z) => { leaveShop(); player.position.set(x, groundHeight(x, z) + 0.1, z); city.update(x, z, 20); vy = 0; },
 });
 
@@ -1624,7 +1567,6 @@ const playerFire = createPlayerFire({
 });
 const { fireWeapon, throwGrenade } = playerFire;
 
-/** Explosion einer Granate: Schaden fällt mit dem Abstand; trifft Passanten, Polizisten, Fahrzeuge und den Spieler. */
 /**
  * Nahkampf (V): Fausthieb-Kombination (Gerade, Gerade, Tritt mit Niederschlag) oder Schläger.
  * Trifft den nächsten Menschen im Halbkreis (±60°) in Reichweite; der Spieler setzt dabei leicht nach.
@@ -1634,24 +1576,11 @@ function melee() {
   meleeVar = strike.variant;
   meleeCd = strike.cooldown;
   const fx = Math.sin(player.rotation.y), fz = Math.cos(player.rotation.y);
-  type Target = { kind: 'ped'; p: Ped; d: number } | { kind: 'officer'; o: Officer; d: number };
-  let best: Target | null = null;
-  const test = (x: number, z: number) => {
-    const dx = x - player.position.x, dz = z - player.position.z, d = Math.hypot(dx, dz);
-    if (d > strike.reach || d < 1e-3) return null;
-    return (dx * fx + dz * fz) / d > 0.5 ? d : null; // innerhalb von ±60°
-  };
-  for (const p of pedestrians.peds) {
-    if (p.state !== 'walk') continue;
-    const d = test(p.x, p.z);
-    if (d !== null && (!best || d < (best as Target).d)) best = { kind: 'ped', p, d };
-  }
-  for (const o of police.officers) {
-    if (o.state !== 'run') continue;
-    const d = test(o.x, o.z);
-    if (d !== null && (!best || d < (best as Target).d)) best = { kind: 'officer', o, d };
-  }
-  const t = best as Target | null;
+  type Target = { kind: 'ped'; p: Ped; x: number; z: number } | { kind: 'officer'; o: Officer; x: number; z: number };
+  const cands: Target[] = [];
+  for (const p of pedestrians.peds) if (p.state === 'walk') cands.push({ kind: 'ped', p, x: p.x, z: p.z });
+  for (const o of police.officers) if (o.state === 'run') cands.push({ kind: 'officer', o, x: o.x, z: o.z });
+  const t = pickMeleeTarget(player.position.x, player.position.z, player.rotation.y, strike.reach, cands);
   sfx.crash(t ? (strike.variant === 2 || loadout.bat ? 9 : 5) : 2);
   if (!t) return;
   player.position.x += fx * 0.3; player.position.z += fz * 0.3; // Ausfallschritt
@@ -2205,7 +2134,7 @@ function saveGame() {
     armor: stats.armor, rapid: stats.rapid,
     owned: owned.filter((o) => !o.v.wrecked).map((o) => encodeVehicle(o.key, o.v.tune)),
     weapons: loadout.toJSON(),
-    progress, earned: stats.earned, home, fleet: fleetSave(), canisters: fuel.canisters,
+    progress, earned: stats.earned, home, fleet: fleetMgr.save(), canisters: fuel.canisters,
     heat: wanted.heat, lethal: wanted.lethal, jail: jailer.state?.t ?? 0,
   };
   const pending = pendingDeath();
@@ -2229,7 +2158,7 @@ if (loaded) {
   stats.maxHealth = saved.maxHealth;
   home = saved.home;
   syncVisuals(home);
-  for (const f of saved.fleet) addFleet(f.kind, f);
+  for (const f of saved.fleet) fleetMgr.add(f.kind, f);
   fuel.canisters = saved.canisters;
   if (home.outfit > 0) setOutfit(home.outfit);
   stats.armor = saved.armor;

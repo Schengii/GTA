@@ -145,3 +145,16 @@ describe('MeleeCombo', () => {
     expect(a.damage).toBeGreaterThan(c.next(10).damage * 2);
   });
 });
+
+import { pickMeleeTarget } from './weapons';
+describe('Nahkampf-Ziel', () => {
+  const c = (x: number, z: number, id: string) => ({ x, z, id });
+  it('nimmt den nächsten im Halbkreis vor der Figur', () => {
+    const t = pickMeleeTarget(0, 0, 0, 2, [c(0, 1.8, 'weit'), c(0.2, 1, 'nah'), c(0, -0.5, 'hinten')]);
+    expect(t?.id).toBe('nah');
+  });
+  it('außerhalb von ±60° oder der Reichweite: kein Ziel', () => {
+    expect(pickMeleeTarget(0, 0, 0, 2, [c(1, 0.5, 'seitlich'), c(0, 2.5, 'zu weit')])).toBeNull();
+    expect(pickMeleeTarget(0, 0, Math.PI / 2, 2, [c(1, 0.5, 'jetzt vorn')])?.id).toBe('jetzt vorn');
+  });
+});
