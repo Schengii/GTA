@@ -5,6 +5,7 @@ Format nach [Keep a Changelog](https://keepachangelog.com/de/1.1.0/). Versionen 
 ## [Unreleased]
 
 ### Hinzugefügt
+- Weitere Straßenmöbel (`world/streetFurniture.ts`, eigener Zufallsstrom): Litfaßsäulen, Verteilerkästen, Parkscheinautomaten (zerbrechlich), Fahrradbügel, Blumenkübel; Stellen gegen Gebäude, Ladentüren, Stellplätze, Bäume, Masten und Brücken geprüft. Stadt +8k Dreiecke.
 - Tankstellen detaillierter (`addFuelStation` in `world/civic.ts`, ohne Zufallsstrom): Zapfinseln mit Bordstein und Rammschutz-Pollern, Säulen mit Displays, Zapfpistolen und Schlauch, Leuchtfelder unter dem Dach, Kiosk mit Schaufenstern, Glastür und „24 H“, Kühltruhe, Gasflaschen-Käfig, Luftsäule, Mülleimer; Preistafel neu (stand vorher im eigenen Kasten). Stadt +6k Dreiecke, keine zusätzlichen Draw-Calls.
 - Freies Zielen aus dem Auto: Rechtsklick halten (Controller: rechter Stick) zeigt das Fadenkreuz, Pistole/MP schießen in Blickrichtung aus dem passenden Fenster (vorn, links, rechts; nach hinten bis etwa 145°, darüber blasses Fadenkreuz). Arm folgt dem Blick, Kamera rückt etwas heran, Zielhilfe am Fadenkreuz. Eigene Karosserie wird nie getroffen. Rein: `combat/driveBy.ts`.
 - Fahrgefühl: Spielerfahrzeuge haben ein Automatikgetriebe mit Schaltpause und eine Drehmomentkurve je Motorart (`vehicles/drivetrain.ts`: Benziner, Sportmotor, Diesel, Motorrad, stufenlos). Motorton folgt der Drehzahl (fällt beim Hochschalten), Tacho zeigt den Gang. KI-Verkehr fährt unverändert mit der alten Kurve.
@@ -16,6 +17,7 @@ Format nach [Keep a Changelog](https://keepachangelog.com/de/1.1.0/). Versionen 
 - Ausstattung von Flughafen und Basis (`world/siteDecor.ts`): geparkte Flugzeuge als echte Modelle, Tankwagen, Gepäckzug, Treppen, Schlepper, Leitkegel, PAPI, Windsack, drehendes Radar, Flaggen; in der Basis Sandsackstellungen, Tarnnetz, Feldzelte, Fässer, Satellitenschüssel, drehendes Radar.
 
 ### Geändert
+- Behoben: Bahn, Fluss, Fußgängerbrücken, Straßenbahn und Rampen entfernten Props, ohne die Verweise zerbrechlicher Möbel (`Collider.br`) anzupassen; ein Aufprall konnte dann fremde Props wegschleudern. Neu `filterProps` (`world/propFilter.ts`) rechnet die Bereiche um (Test prüft jeden Verweis am Ort).
 - Bundle: Innenräume (`world/interior.ts`) werden nachgeladen (eigener Teil, 19 kB), Hauptbundle 639 → 621 kB. Maße und Kollision in `world/interiorLayout.ts`; eine geladene Haft wartet auf das Modul.
 - Kamera beim Zielen: mit gefangenem Mauszeiger zog die Kamera beim Zielen die Neigung ständig auf waagerecht zurück und schwenkte im Auto sofort hinter den Wagen. Jetzt bleibt sie, wohin die Maus sie dreht (im Fahrzeug 1,5 s Haltezeit, `MOUSE_LOOK_HOLD`); beim Zielen darf man weiter nach oben blicken (`PITCH_MIN_AIM`).
 - Technik: Fliegen und eigene Flotte aus `main.ts` nach `gameplay/flightWiring.ts` ausgelagert (mit Einheitstests und Browsertest `fliegen`), Nahkampf-Zielwahl als reine Funktion `pickMeleeTarget` in `combat/weapons.ts`.
