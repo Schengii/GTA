@@ -9,9 +9,10 @@ async function start(page: Page) {
 /** Dienstwagen holen, einsteigen, J drücken und auf das erste Einsatzangebot warten. */
 const BOARD = `(g, spec) => {
   const kd = (c, d) => window.dispatchEvent(new KeyboardEvent(d ? 'keydown' : 'keyup', { code: c }));
-  g.tp(55, 70, 0); for (let i = 0; i < 20; i++) g.step(0.05);
-  const car = new g.VehicleCls(spec, 55 + 3.5, 80, 0); g.scene.add(car.group); g.vehicles.push(car); car.sync();
-  g.tp(55 + 6, 80, 0); for (let i = 0; i < 4; i++) g.step(0.05);
+  // Straße x = 117 hat keine Straßenbahn (auf x = 55 streifte der Wagen je nach Fahrplan die Bahn)
+  g.tp(117, 70, 0); for (let i = 0; i < 20; i++) g.step(0.05);
+  const car = new g.VehicleCls(spec, 117 + 3.5, 80, 0); g.scene.add(car.group); g.vehicles.push(car); car.sync();
+  g.tp(117 + 6, 80, 0); for (let i = 0; i < 4; i++) g.step(0.05);
   kd('KeyF', true); g.step(0.05); kd('KeyF', false);
   for (let i = 0; i < 80 && g.getDriving() !== car; i++) g.step(0.05);
   kd('KeyJ', true); g.step(0.05); kd('KeyJ', false);
@@ -49,11 +50,15 @@ test('Einsatzdienst: Rettungswagen, Feuerwehr und Streife bringen Geld und zähl
     out.fire.gain = money() - m0; out.fire.burnAfter = wreck.burn;
     window.dispatchEvent(new KeyboardEvent('keydown', { code: 'KeyF' })); g.step(0.05); window.dispatchEvent(new KeyboardEvent('keyup', { code: 'KeyF' }));
     for (let i = 0; i < 60; i++) g.step(0.05);
-    // Streife: Fluchtwagen rammen
+    // Streife: Fluchtwagen rammen (nur ohne Fahndung; je nach Zufallsstrom kann die Feuerwehrfahrt Sterne gebracht haben)
+    g.police.clear(); g.wanted.clear();
     car = board(g, g.POLICE_SPEC);
-    for (let i = 0; i < 40; i++) g.step(0.05);
+    // 2 s mit Fluchtwagen abwarten; scheitert ein Einsatz (je nach Zufallsstrom), kommt nach DUTY_WAIT der nächste
+    for (let i = 0, n = 0; i < 800 && n < 40; i++) { g.step(0.05); n = g.getDutySuspect() && g.duty.phase === 'goto' ? n + 1 : 0; }
     const sus = g.getDutySuspect();
-    out.police = { offered: g.duty.phase, suspect: !!sus, fled: sus ? Math.round(sus.speed) : -1 };
+    out.police = { offered: g.duty.phase, suspect: !!sus, fled: sus ? Math.round(sus.speed) : -1,
+      diag: { kind: g.duty.kind, drive: g.getDriving()?.spec?.name ?? null, stars: g.wanted.stars, mission: g.missions.phase, money: money() } };
+    if (!sus) return out;
     m0 = money();
     sus.damage(60); for (let i = 0; i < 4; i++) g.step(0.05);
     out.police.gain = money() - m0;
@@ -68,9 +73,9 @@ test('Einsatzdienst: Rettungswagen, Feuerwehr und Streife bringen Geld und zähl
   expect(r.fire.burning).toBe(true);
   expect(r.fire.gain).toBeGreaterThanOrEqual(250);
   expect(r.fire.burnAfter).toBeLessThanOrEqual(6);
-  expect(r.police.suspect).toBe(true);
+  expect(r.police.suspect, JSON.stringify(r.police)).toBe(true);
   expect(r.police.fled).toBeGreaterThan(2); // flieht
   expect(r.police.gain).toBeGreaterThanOrEqual(350);
-  expect(r.jobs).toBe(3);
+  expect(r.jobs).toBeGreaterThanOrEqual(3); // ein Fluchtwagen kann vorher verunglücken, dann zählt ein weiterer Streifeneinsatz
   expect(errors).toEqual([]);
 });

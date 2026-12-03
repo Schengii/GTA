@@ -22,6 +22,6 @@ Mein GTA: Three.js/TypeScript/Vite-Browserspiel (`npm run dev`, Port 5173). Stan
 
 ## Nächster Schritt
 1. PR #16 (Bahn/Brücken), dann PR #17 (`feat/phase1-spielstand`, Phase 1), dann PR #18 (`feat/phase2-steuerung`, Phase 2: Zeigersperre und Maus, Kamera vor Hauswänden, Zielhilfe mit Sichtlinie, Aussteigen bei Tempo, feste Teilschritte) prüfen und freigeben. Phase 2 braucht einen Handtest für das Mausgefühl (Empfindlichkeit, Esc-Pause). Danach PR #19 (`feat/phase3-oberflaeche`, Phase 3: Ruheposen, Straßennamen je Achse, Startpunkt Gehweg, Hinweise, Kartenlegende, Schüsse ohne Zeugen).
-2. Weiter mit `PLAN.md` Phase 4 (Grafik: Nachtbeleuchtung des Asphalts, Innenräume).
+2. Phase 4 (Grafik: enge Laternenkegel, Bank eingerichtet, weicheres Raumlicht) in PR #20. Weiter mit `PLAN.md` Phase 5 (Balance, braucht Handtest) oder Phase 6 (Technik: Coverage zählt main.ts nicht, Bundle, main.ts verkleinern).
 3. Handtest nach `docs/SPIELTEST.md`, Ergebnis dort eintragen.
 4. Notruf weiter nur mit `npm run measure:dispatch` (Vergleich `e2e/messung-feuerwehr.e2e.ts`); Rest-Sprünge liegen verstreut (Rauschgrenze); untersucht: Feuerwehr bleibt nach weiter Kurve zwischen Pollern und Hauswand hängen (Nord, x≈25, z≈438). Langsamere Kurven für lange Wagen verschlechterten auf 2,6 % und wurden verworfen.

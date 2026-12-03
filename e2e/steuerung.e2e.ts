@@ -65,9 +65,9 @@ test('Aussteigen bei Tempo: F bremst ab und steigt dann aus, erneut F fährt wei
     const kd = (c, d) => window.dispatchEvent(new KeyboardEvent(d ? 'keydown' : 'keyup', { code: c }));
     const tap = (c) => { kd(c, true); q.step(0.05); kd(c, false); };
     q.ui.start(); q.step(0.05); q.police.clear(); q.wanted.clear();
-    q.tp(55, 25, 0); for (let i = 0; i < 20; i++) q.step(0.05); // freie Strecke nach Norden
-    const car = new q.VehicleCls(q.SPECS.sedan, 58.5, 30, 0); q.scene.add(car.group); q.vehicles.push(car); car.sync();
-    q.tp(61, 30, 0); for (let i = 0; i < 4; i++) q.step(0.05);
+    q.tp(117, 25, 0); for (let i = 0; i < 20; i++) q.step(0.05); // freie Strecke nach Norden, ohne Straßenbahn
+    const car = new q.VehicleCls(q.SPECS.sedan, 120.5, 30, 0); q.scene.add(car.group); q.vehicles.push(car); car.sync();
+    q.tp(123, 30, 0); for (let i = 0; i < 4; i++) q.step(0.05);
     tap('KeyF');
     for (let i = 0; i < 80 && q.getDriving() !== car; i++) q.step(0.05);
     const boarded = q.getDriving() === car;
@@ -95,18 +95,22 @@ test('Aussteigen bei Tempo: F bremst ab und steigt dann aus, erneut F fährt wei
 test('Schüsse: in der Wüste ohne Zeugen keine Fahndung, in der Stadt schon', async ({ page }) => {
   await page.goto('/?seed=1&manual&norender');
   await page.waitForFunction(() => !!(window as any).__game);
-  const r = await g<{ desert: number; shotsDesert: number; city: number }>(page, `(q) => {
+  const r = await g<{ desert: number; shotsDesert: number; city: number; who: unknown }>(page, `(q) => {
     const kd = (c, d) => window.dispatchEvent(new KeyboardEvent(d ? 'keydown' : 'keyup', { code: c }));
     q.ui.start(); q.step(0.05); q.police.clear(); q.wanted.clear();
     const shoot = () => { kd('KeyG', true); for (let i = 0; i < 30; i++) q.step(0.05); kd('KeyG', false); q.step(0.05); };
-    q.tp(2700, 600, 0); for (let i = 0; i < 20; i++) q.step(0.05);
-    const s0 = q.progress.shots; shoot();
+    q.tp(2845, 613, 0); for (let i = 0; i < 20; i++) q.step(0.05); // Wüste, 186 m von jeder Landstraße (dort fahren Autos, deren Fahrer zählen als Zeugen)
+    q.police.clear(); q.wanted.clear(); // Fahndung aus der Zeit davor zählt nicht
+    const heat0 = q.wanted.heat, s0 = q.progress.shots; shoot();
     const desert = q.wanted.heat, shotsDesert = q.progress.shots - s0;
+    const p = q.player.position, d = (x, z) => Math.hypot(x - p.x, z - p.z);
+    const who = { heat0, at: [Math.round(p.x), Math.round(p.z)], heard: q.shotHeard(p.x, p.z), peds: q.pedestrians.peds.filter((x) => x.state === 'walk' && d(x.x, x.z) < 60).map((x) => [Math.round(x.x), Math.round(x.z)]),
+      offs: q.police.officers.filter((o) => o.state === 'run' && d(o.x, o.z) < 90).length, cars: q.vehicles.filter((v) => v.aiControlled && !v.wrecked && d(v.x, v.z) < 50).map((v) => v.spec.name) };
     q.loadout.addAmmoAll(); q.tp(55, 25, 0); for (let i = 0; i < 20; i++) q.step(0.05); q.police.clear(); q.wanted.clear();
     shoot();
-    return { desert, shotsDesert, city: q.wanted.heat };
+    return { desert, shotsDesert, city: q.wanted.heat, who };
   }`);
   expect(r.shotsDesert).toBeGreaterThan(0);
-  expect(r.desert).toBe(0);
+  expect(r.desert, JSON.stringify(r.who)).toBe(0);
   expect(r.city).toBeGreaterThan(0);
 });
