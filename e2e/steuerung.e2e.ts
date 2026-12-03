@@ -100,10 +100,11 @@ test('Schüsse: in der Wüste ohne Zeugen keine Fahndung, in der Stadt schon', a
     q.ui.start(); q.step(0.05); q.police.clear(); q.wanted.clear();
     const shoot = () => { kd('KeyG', true); for (let i = 0; i < 30; i++) q.step(0.05); kd('KeyG', false); q.step(0.05); };
     q.tp(2700, 600, 0); for (let i = 0; i < 20; i++) q.step(0.05);
-    const s0 = q.progress.shots; shoot();
+    q.police.clear(); q.wanted.clear(); // Fahndung aus der Zeit davor zählt nicht
+    const heat0 = q.wanted.heat, s0 = q.progress.shots; shoot();
     const desert = q.wanted.heat, shotsDesert = q.progress.shots - s0;
     const p = q.player.position, d = (x, z) => Math.hypot(x - p.x, z - p.z);
-    const who = { at: [Math.round(p.x), Math.round(p.z)], heard: q.shotHeard(p.x, p.z), peds: q.pedestrians.peds.filter((x) => x.state === 'walk' && d(x.x, x.z) < 60).map((x) => [Math.round(x.x), Math.round(x.z)]),
+    const who = { heat0, at: [Math.round(p.x), Math.round(p.z)], heard: q.shotHeard(p.x, p.z), peds: q.pedestrians.peds.filter((x) => x.state === 'walk' && d(x.x, x.z) < 60).map((x) => [Math.round(x.x), Math.round(x.z)]),
       offs: q.police.officers.filter((o) => o.state === 'run' && d(o.x, o.z) < 90).length, cars: q.vehicles.filter((v) => v.aiControlled && !v.wrecked && d(v.x, v.z) < 50).map((v) => v.spec.name) };
     q.loadout.addAmmoAll(); q.tp(55, 25, 0); for (let i = 0; i < 20; i++) q.step(0.05); q.police.clear(); q.wanted.clear();
     shoot();

@@ -50,7 +50,8 @@ test('Einsatzdienst: Rettungswagen, Feuerwehr und Streife bringen Geld und zähl
     out.fire.gain = money() - m0; out.fire.burnAfter = wreck.burn;
     window.dispatchEvent(new KeyboardEvent('keydown', { code: 'KeyF' })); g.step(0.05); window.dispatchEvent(new KeyboardEvent('keyup', { code: 'KeyF' }));
     for (let i = 0; i < 60; i++) g.step(0.05);
-    // Streife: Fluchtwagen rammen
+    // Streife: Fluchtwagen rammen (nur ohne Fahndung; je nach Zufallsstrom kann die Feuerwehrfahrt Sterne gebracht haben)
+    g.police.clear(); g.wanted.clear();
     car = board(g, g.POLICE_SPEC);
     for (let i = 0; i < 40; i++) g.step(0.05);
     const sus = g.getDutySuspect();
