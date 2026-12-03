@@ -12,8 +12,8 @@ Erstellt am 2026-12-03 aus Spieltest und Code-Durchsicht. **PLAN.md ist die Arbe
 Format: Nr | Fund | Priorität | Aufwand (S ≤ 2 h, M ≤ 1 Tag, L mehr) | Fertig wenn
 
 ### Phase 0 – Vorarbeit
-- [ ] V1 | PR #16 (Bahn- und Brückendesign) prüfen und mergen; dieser Branch baut darauf auf | P1 | S | `main` enthält PR #16, Folge-PRs zielen auf `main`
-- [ ] V2 | HANDOFF und CLAUDE.md nachziehen (gemergter PR als offen genannt, Bundle- und Coverage-Werte) | P3 | S | keine erledigten Schritte als offen, Werte gemessen
+- [x] V1 | PR #16 (Bahn- und Brückendesign) prüfen und mergen; dieser Branch baut darauf auf | P1 | S | `main` enthält PR #16, Folge-PRs zielen auf `main`
+- [x] V2 | HANDOFF und CLAUDE.md nachziehen (gemergter PR als offen genannt, Bundle- und Coverage-Werte) | P3 | S | keine erledigten Schritte als offen, Werte gemessen
 
 ### Phase 1 – Spielstand und Regeln absichern
 - [x] A1 | Tod per Neuladen umgehbar: Im Todesbildschirm speichert `beforeunload`, Leben wird auf 1 geklemmt (`saveState.ts:21`), Geld bleibt (gemessen $2000 → $2000) | P1 | M | E2E: sterben, neu laden → Geldverlust und volle Gesundheit
@@ -97,7 +97,7 @@ Geprüft mit Skript und Bildern (Seed 11, `?manual`): Start auf dem Gehweg, Kame
 - [x] Minikarte: an Kreuzungen überlappen Straßennamen („WilhelmGartenstraße“).
 - [x] Kamera dicht an der Hauswand (Abstand 0,9 m): die Figur füllt das halbe Bild. Vorschlag: Kamera dort etwas anheben oder Figur halb durchsichtig.
   - Umgesetzt: Explosion in der Stadt oder vor Zeugen mindestens 1 Stern (`STAR_THRESHOLDS[0]`); Panzergranaten der Armee (`byPlayer` false) geben weder Fahndung noch Belohnung. Minikarte: `placeLabel` lässt überlappende Namen aus. Kamera: unter 2,6 m waagerechtem Abstand hebt sie sich um 0,5 m je m (`CAM_LIFT`), an der Wand also rund 0,9 m höher und blickt über den Kopf.
-- [ ] Neu: Die Kamera zu Fuß kann in einer Baumkrone stehen (Kollision nur mit Gebäuden), dann ist das Bild grün verdeckt. Vorschlag: Kronen im Kamerastrahl berücksichtigen oder durchsichtig machen.
+- [x] Neu: Die Kamera zu Fuß kann in einer Baumkrone stehen (Kollision nur mit Gebäuden), dann ist das Bild grün verdeckt. Erledigt 2026-12-03: `pullOutOfCrowns` in `render/cameraClip.ts` rückt die Kamera vor die Krone (`ChunkManager.crownsNear`).
 - Bremsen zum Aussteigen wirkt mit bis zu 30 m/s² (Sportwagen) sehr abrupt, ist aber die normale Bremskraft der Arcade-Physik.
 
 ## Waffendesign (2026-12-03)

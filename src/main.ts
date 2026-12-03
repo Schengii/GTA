@@ -1,6 +1,7 @@
 import { manualTime, noRender } from './devFlags';
 import { frameSteps } from './timestep';
-import { TANK_RANGE, TANK_RELOAD, TANK_SHELL_SPEED, shellImpact, turnTurret } from './combat/tankGun';
+import { createPlayerFire } from './combat/playerFire';
+import { createFuel } from './gameplay/fuel';
 import * as THREE from 'three';
 import { ChunkManager } from './world/chunkManager';
 import { BLOCK, ROAD, PRISON_BLOCK, groundHeight, deckNear } from './world/city';
@@ -10,7 +11,7 @@ import { createHuman, randomLook } from './npc/human';
 import { TaxiJob } from './gameplay/taxi';
 import { Bullets } from './combat/bullets';
 import { Grenades } from './combat/grenades';
-import { AMMO_PACK, Loadout, WEAPONS, MeleeCombo, type WeaponId, type WeaponSpec } from './combat/weapons';
+import { AMMO_PACK, Loadout, WEAPONS, MeleeCombo } from './combat/weapons';
 import { installAutoDispose } from './render/autoDispose';
 import { EjectedDrivers } from './gameplay/ejected';
 import { DebrisField } from './gameplay/debris';
@@ -34,7 +35,7 @@ import { createPhoneEnv } from './gameplay/phoneWiring';
 import { createPhoneView } from './ui/phone';
 import { createPlaceLabel } from './ui/placeLabel';
 import { createWeaponMenu } from './ui/weaponMenu';
-import { AIM_POSES, heldModel, weaponMesh, type HeldId } from './combat/models';
+import { AIM_POSES, heldModel, type HeldId } from './combat/models';
 import { weaponIcon } from './ui/weaponIcons';
 import { HitboxDebug } from './combat/debug';
 import { HUMAN } from './combat/hitbox';
@@ -1049,7 +1050,7 @@ function footBoard({ near, plane, bus, trainCar, tramCar, door }: FootTargets) {
 function boardVehicle(near: Vehicle) {
   const wasAi = near.aiControlled;
   if (near.aiControlled) near.fuel = 25 + Math.random() * 75; // fremdes Auto: Tankinhalt zufällig
-  fuelWarn = null;
+  fuel.resetWarn();
   {
     driving = near;
     lastDriven = near;
@@ -1079,12 +1080,7 @@ function updateDriving(dt: number, v: Vehicle) {
   let throttle = gamepad?.analog.throttle || (keys.has('KeyW') ? 1 : 0) - (keys.has('KeyS') ? 1 : 0);
   if (pressed.has('KeyF') && (v.speed >= EXIT_SPEED || v.airborne)) exitPending = exitPending === v ? null : v;
   if (exitPending === v) throttle = v.speed > 0.3 ? -1 : 0; // zum Aussteigen bremsen
-  { // Spritverbrauch: Tankinhalt sinkt mit Tempo, bei 0 geht der Motor aus
-    v.fuel = Math.max(0, v.fuel - (0.006 + Math.abs(v.speed) * 0.0022 * (0.6 + 0.4 * Math.abs(throttle))) * dt);
-    if (v.fuel <= 0) { throttle = 0; if (fuelWarn !== 'empty') { fuelWarn = 'empty'; banner('TANK LEER'); } }
-    else if (v.fuel < 15 && fuelWarn === null) { fuelWarn = 'low'; banner('TANK FAST LEER · TANKSTELLE ODER K'); }
-    else if (v.fuel >= 15) fuelWarn = null;
-  }
+  throttle = fuel.consume(dt, v, throttle); // Spritverbrauch: bei leerem Tank geht der Motor aus
   const steer = gamepad?.analog.moveX ? -gamepad.analog.moveX : (keys.has('KeyA') ? 1 : 0) - (keys.has('KeyD') ? 1 : 0);
   v.update(dt, { throttle, steer, handbrake: keys.has('Space') }, city);
   player.position.set(v.x, v.group.position.y, v.z);
@@ -1098,7 +1094,7 @@ function updateDriving(dt: number, v: Vehicle) {
   if (dk && pressed.has('KeyJ')) { dutyRun.on = !dutyRun.on; banner(dutyRun.on ? `${DUTY_NAMES[dk].toUpperCase()}: DIENST AN` : 'DIENST BEENDET'); }
   const taxiHint = v.spec.name === 'Taxi' ? (taxiDuty ? ' · J: Dienst beenden' : ' · J: Taxi-Dienst starten') : dk ? (dutyRun.on ? ' · J: Dienst beenden' : ' · J: Einsatzdienst starten') : '';
   hintEl.textContent = exitPending === v ? 'Bremst zum Aussteigen … (F: weiterfahren)' : v.speed < EXIT_SPEED ? (canSell ? `E: Auto verkaufen (+$${carSellValue(v.spec, v.hp)}) · F: aussteigen` : 'F: aussteigen') + taxiHint : '';
-  if (v.spec.kind === 'tank' && exitPending !== v) hintEl.textContent = (hintEl.textContent ? hintEl.textContent + ' · ' : '') + (tankCd > 0 ? `Kanone lädt … ${tankCd.toFixed(1)} s` : 'G/Linksklick: Kanone · Maus: Turm');
+  if (v.spec.kind === 'tank' && exitPending !== v) hintEl.textContent = (hintEl.textContent ? hintEl.textContent + ' · ' : '') + (playerFire.tankCd > 0 ? `Kanone lädt … ${playerFire.tankCd.toFixed(1)} s` : 'G/Linksklick: Kanone · Maus: Turm');
   if (canSell && pressed.has('KeyE')) {
     if (wanted.stars > 0) banner('KEIN ANKAUF BEI FAHNDUNG');
     else {
@@ -1225,48 +1221,22 @@ const homeCtx: HomeCtx = {
 };
 const homeItemsNow = () => homeItems(homePage, homeCtx);
 
-/** Spritverbrauch: Warnstufe (damit der Hinweis nur einmal kommt). */
-let fuelWarn: 'low' | 'empty' | null = null;
-/** Offene Tankrechnung (im Kiosk bezahlen) und Ort der Tankstelle; wer wegfährt, begeht Tankbetrug. */
-let fuelDebt = 0, fuelAt: { x: number; z: number } | null = null;
-function payFuelDebt(): { ok: boolean; msg: string } {
-  if (fuelDebt <= 0) return { ok: false, msg: 'Es ist keine Rechnung offen.' };
-  const price = Math.ceil(fuelDebt);
-  if (stats.money < price) return { ok: false, msg: `Du brauchst $${price}.` };
-  stats.earn(-price); fuelDebt = 0; fuelAt = null;
-  return { ok: true, msg: `Rechnung bezahlt: $${price}.` };
-}
-/** Benzinkanister in der Tasche; Pannenhilfe (Taste K) kostet mehr als ein Kanister. */
-let canisters = 0;
-const BREAKDOWN_FEE = 80;
+/** Sprit, Tankstelle, Kanister und Pannenhilfe (gameplay/fuel.ts). */
+const fuel = createFuel({
+  money: () => stats.money, pay: (n) => stats.earn(-n), stars: () => wanted.stars, banner,
+  hint: (t) => { hintEl.textContent = t; },
+  pumpNear: (x, z, r) => city.pumpNear(x, z, r),
+  fraud: (x, z) => { police.report(x, z); wanted.crime(1.2); wanted.atLeast(3); },
+  pumpSound: () => sfx.pump(),
+});
 function refuelHelp() {
+  if (interior || flying) return;
   const v = driving ?? nearestVehicle();
-  if (!v || interior || flying) return;
-  if (v.fuel > 85) { banner('TANK NOCH VOLL GENUG'); return; }
-  if (canisters > 0) { canisters--; v.fuel = Math.min(100, v.fuel + 30); fuelWarn = null; banner(`KANISTER LEER GEKIPPT (NOCH ${canisters})`); return; }
-  if (!driving || v.fuel > 0) { banner('KEIN KANISTER (KIOSK, 25 $)'); return; }
-  if (wanted.stars > 0) { banner('PANNENHILFE KOMMT NICHT BEI FAHNDUNG'); return; }
-  if (stats.money < BREAKDOWN_FEE) { banner(`PANNENHILFE: ${BREAKDOWN_FEE} $ NÖTIG`); return; }
-  stats.earn(-BREAKDOWN_FEE); v.fuel = 20; fuelWarn = null; banner(`PANNENHILFE: 20 % SPRIT, ${BREAKDOWN_FEE} $`);
+  fuel.help(v, !!driving && v === driving);
 }
-/** Tankstelle: am Zapfsäulenplatz tanken, Tankbetrug beim Wegfahren ohne Zahlung. */
 function updateFuelStation() {
   const pos = driving ? { x: driving.x, z: driving.z } : { x: player.position.x, z: player.position.z };
-  if (fuelDebt > 0 && fuelAt && !interior && Math.hypot(pos.x - fuelAt.x, pos.z - fuelAt.z) > 45) {
-    police.report(fuelAt.x, fuelAt.z); wanted.crime(1.2); wanted.atLeast(3);
-    banner('TANKBETRUG! DIE POLIZEI WURDE GERUFEN');
-    fuelDebt = 0; fuelAt = null;
-  }
-  if (!driving || interior) return;
-  const pump = city.pumpNear(driving.x, driving.z, 4.5);
-  if (!pump || driving.speed > 2.5 || driving.fuel > 97) return;
-  const cost = Math.round((100 - driving.fuel) * 0.6);
-  hintEl.textContent = `E: tanken (${Math.round(100 - driving.fuel)} % = $${cost}, bezahlen im Kiosk)`;
-  if (pressed.has('KeyE')) {
-    fuelDebt += (100 - driving.fuel) * 0.6; fuelAt = { x: pump.x, z: pump.z };
-    driving.fuel = 100; fuelWarn = null; sfx.pump();
-    banner(`GETANKT – RECHNUNG $${Math.ceil(fuelDebt)}, BITTE IM KIOSK BEZAHLEN`);
-  }
+  fuel.update(pos, driving, !!interior, pressed.has('KeyE'));
 }
 
 /** Überfallene Läden (Schlüssel = Tür) mit Spielzeit des Überfalls; 8 Minuten Sperre, danach füllt sich die Kasse wieder. */
@@ -1365,7 +1335,7 @@ function renderShopMenu(msg = '') {
     const cur = shopMenu === 'garage' ? owned.find((e) => e.v === lastDriven) : undefined; // Tuning-Stufen des letzten eigenen Wagens
     const patient = shopMenu === 'hospital' && interior && medics.patientsAt(interior.cx, interior.cz).length ? { bribe: BRIBE, ammo: BRIBE_AMMO } : undefined; // nur gegen Bestechung herauszuholen
     const info = shopMenu === 'bank' ? `Bargeld $${stats.money} · Konto $${stats.bank}` : `Du hast $${stats.money}`;
-    shopEl.innerHTML = shopMenuHtml({ kind: shopMenu, priceFactor: priceFactor(levelOf(progress.xp)), tune: cur?.v.tune, fuelDebt, patient, msg: msg || info });
+    shopEl.innerHTML = shopMenuHtml({ kind: shopMenu, priceFactor: priceFactor(levelOf(progress.xp)), tune: cur?.v.tune, fuelDebt: fuel.debt, patient, msg: msg || info });
   }
   shopEl.style.display = 'block';
 }
@@ -1492,9 +1462,9 @@ createWeaponMenu(loadout, document.getElementById('wmenu')!, () => state === 'pl
 const shopCtx = () => createShopCtx({
   stats, loadout, wanted, police, weather, home, vehicles, aircraft, fleet, owned,
   xp: () => progress.xp, lastDriven: () => lastDriven, flying: () => flying, interior: () => interior,
-  bankAction: (i) => bankAction(i), payFuelDebt: () => payFuelDebt(),
+  bankAction: (i) => bankAction(i), payFuelDebt: () => fuel.payDebt(),
   setTimeOfDay: (t) => { timeOfDay = t; }, save: () => saveGame(),
-  addCanister: () => { if (canisters >= 3) return false; canisters++; return true; },
+  addCanister: () => fuel.addCanister(),
   addOwned: (key, x, z, h) => addOwned(key, x, z, h), addFleet: (k) => addFleet(k), gainXp: (n) => gainXp(n),
   teleport: (x, z) => { leaveShop(); player.position.set(x, groundHeight(x, z) + 0.1, z); city.update(x, z, 20); vy = 0; },
 });
@@ -1623,81 +1593,19 @@ const shots = createBulletHits({
 const { blood, aimAssist, crosshairAssist, crosshairPoint, shotHeard } = shots;
 const explodeGrenade = shots.explosion;
 
-/** Schuss mit der gewählten Waffe: bei Schrot mehrere Kugeln, jede mit eigener Streuung (Kegel). */
-/** Schussrichtung aus dem Auto relativ zur Fahrtrichtung: 0 = vorn, -1 = links (Z), 1 = rechts (C). */
-const aimDir = new THREE.Vector3();
-let carFireSide = 0;
-/** Schießender Arm samt Waffe, der beim Schuss aus dem Autofenster ragt. */
-const carArm = new THREE.Group();
-{
-  const bx = (w: number, h: number, d: number, c: number, x: number, y: number, z: number) => { const m = new THREE.Mesh(new THREE.BoxGeometry(w, h, d), new THREE.MeshLambertMaterial({ color: c })); m.position.set(x, y, z); carArm.add(m); };
-  bx(0.2, 0.2, 0.4, 0xd9531e, 0, 0, 0.1); // Ärmel
-  bx(0.13, 0.13, 0.4, 0xf0c8a0, 0, 0, 0.45); // Unterarm und Hand
-  carArm.visible = false;
-}
-/** Waffe in der Hand des Arms (dasselbe Modell wie zu Fuß, Lauf entlang +z). */
-let carGun: { id: WeaponId; mesh: THREE.Mesh } | null = null;
-let carArmT = 0;
-function showCarArm() {
-  if (!driving) return;
-  const sp = driving.spec;
-  if (carArm.parent !== driving.group) driving.group.add(carArm);
-  if (carGun?.id !== loadout.current) {
-    if (carGun) carArm.remove(carGun.mesh);
-    carGun = { id: loadout.current, mesh: weaponMesh(loadout.current) };
-    carGun.mesh.rotation.x = -Math.PI / 2; carGun.mesh.position.set(0, 0.02, 0.64);
-    carArm.add(carGun.mesh);
-  }
-  // Fahrzeug-lokal: +z vorn, -x rechts
-  if (carFireSide === 0) { carArm.position.set(0.35, 1.05, sp.length / 2 - 0.9); carArm.rotation.y = 0; }
-  else { carArm.position.set(-carFireSide * (sp.width / 2 - 0.1), 1.0, 0.3); carArm.rotation.y = -carFireSide * Math.PI / 2; }
-  carArm.visible = true; carArmT = 0.22;
-}
-function fireWeapon(id: WeaponId, spec: WeaponSpec) {
-  pedestrians.alarm(player.position.x, player.position.z, 40, 5); // Schüsse: Passanten fliehen
-  // Aus dem Auto: Schuss in Fahrtrichtung oder seitlich aus dem Fenster, größerer Zielassistent
-  const hs = driving ? Math.sin(driving.heading) : 0, hc = driving ? Math.cos(driving.heading) : 0;
-  const fx = driving ? (carFireSide === 0 ? hs : -carFireSide * hc) : Math.sin(player.rotation.y);
-  const fz = driving ? (carFireSide === 0 ? hc : carFireSide * hs) : Math.cos(player.rotation.y);
-  const off = driving ? (carFireSide === 0 ? driving.spec.length / 2 : driving.spec.width / 2) + 0.5 : 0.7;
-  const bx0 = driving ? driving.x : player.position.x, bz0 = driving ? driving.z : player.position.z;
-  const mx = bx0 + fx * off, my = (driving ? driving.group.position.y + 1.2 : player.position.y + 1.35), mz = bz0 + fz * off;
-  let bx = fx, bz = fz, by = 0;
-  if (!driving && !interior) { // Zu Fuß: Ziel unter dem Fadenkreuz (Kamerastrahl), Zielhilfe nur in einem engen Kegel darum
-    camera.getWorldDirection(aimDir);
-    const muzzle = { x: mx, y: my, z: mz };
-    const lock = crosshairAssist(camera.position, aimDir, muzzle);
-    if (lock) { bx = lock.dx; by = lock.dy; bz = lock.dz; }
-    else {
-      const t = crosshairPoint(camera.position, aimDir);
-      const l = Math.hypot(t.x - mx, t.y - my, t.z - mz) || 1;
-      bx = (t.x - mx) / l; by = (t.y - my) / l; bz = (t.z - mz) / l;
-      if (bx * fx + bz * fz < 0.2) { bx = fx; bz = fz; by = 0; } // Punkt hinter der Figur (Wand direkt neben der Kamera): geradeaus
-    }
-  } else {
-    const assist = aimAssist(fx, fz, mx, my, mz, driving ? 0.35 : 0.3);
-    if (assist) { bx = assist.dx; bz = assist.dz; by = assist.dy; }
-  }
-  const aimK = !driving && gunDown() ? 0.45 : 1; // Zielen: deutlich weniger Streuung
-  for (let i = 0; i < spec.pellets; i++) {
-    const a = (Math.random() - 0.5) * 2 * spec.spread * aimK, e = (Math.random() - 0.5) * 2 * spec.spread * 0.6 * aimK;
-    const c = Math.cos(a), s = Math.sin(a);
-    bullets.fire(mx, my, mz, bx * c - bz * s, by + e, bx * s + bz * c, spec.speed, spec.damage, 'player', spec.life);
-  }
-  progress.shots++;
-  if (driving) showCarArm();
-  sfx.shot(spec.sound); stalls.noteShot(player.position.x, player.position.z);
-  particles.flash(mx, my, mz);
-  if (id === 'shotgun') particles.flash(mx + fx * 0.3, my, mz + fz * 0.3);
-  recoilT = id === 'shotgun' ? 0.12 : 0.05;
-  if (shotHeard(player.position.x, player.position.z)) wanted.crime(id === 'shotgun' ? 0.4 : 0.15); // Schüsse fallen in der Stadt oder vor Zeugen auf
-}
-
-function throwGrenade() {
-  const fx = Math.sin(player.rotation.y), fz = Math.cos(player.rotation.y);
-  grenades.throw(player.position.x + fx * 0.6, player.position.y + 1.6, player.position.z + fz * 0.6, fx, fz, 15);
-  wanted.crime(0.5);
-}
+/** Schießen des Spielers: Waffe, Arm im Auto, Granate, Panzerkanone, Fadenkreuz (combat/playerFire.ts). */
+const playerFire = createPlayerFire({
+  camera, bullets, grenades, particles, sfx, pedestrians, loadout, city, vehicles,
+  player: () => player, driving: () => driving, indoors: () => !!interior, gunDown, triggerDown, yaw: () => yaw,
+  aimAssist, crosshairAssist, crosshairPoint, shotHeard,
+  onShot: (crime) => { progress.shots++; if (crime > 0) wanted.crime(crime); },
+  noteShot: (x, z) => stalls.noteShot(x, z),
+  crime: (n) => wanted.crime(n),
+  recoil: (t) => { recoilT = t; },
+  shake: (t) => { shakeT = Math.max(shakeT, t); },
+  shell: (sh) => shells.push(sh),
+});
+const { fireWeapon, throwGrenade } = playerFire;
 
 /** Explosion einer Granate: Schaden fällt mit dem Abstand; trifft Passanten, Polizisten, Fahrzeuge und den Spieler. */
 /**
@@ -1995,48 +1903,16 @@ function updateCollisionDamage(dt: number, px: number, pz: number) {
   }
 }
 
-/** Kampfpanzer des Spielers: Nachladezeit der Kanone. */
-let tankCd = 0;
-const tankMuzzle = new THREE.Vector3();
-/** Panzer: Turm folgt der Kamera (Maus), G oder Linksklick feuert die Kanone (Einschlag an Wand, Fahrzeug oder Gelände). */
-function updateTankGun(dt: number, v: Vehicle) {
-  const tur = v.turret!;
-  tankCd = Math.max(0, tankCd - dt);
-  tur.rotation.y = turnTurret(tur.rotation.y, v.heading, yaw + Math.PI, dt).yaw; // Kamera sitzt bei yaw, blickt also nach yaw + π
-  if (!triggerDown() || tankCd > 0 || v.wrecked) return;
-  tankCd = TANK_RELOAD;
-  const a = v.heading + tur.rotation.y, dx = Math.sin(a), dz = Math.cos(a);
-  v.muzzle!.getWorldPosition(tankMuzzle);
-  const { x: mx, y: my, z: mz } = tankMuzzle;
-  const targets = vehicles.filter((o) => o !== v && !o.wrecked && Math.hypot(o.x - mx, o.z - mz) < TANK_RANGE + 6).map((o) => ({ x: o.x, z: o.z, r: o.spec.width * 0.6 }));
-  const t = shellImpact(mx, my, mz, dx, dz, TANK_RANGE, (len) => city.rayHit({ ox: mx, oy: my, oz: mz, dx, dy: 0, dz }, len)?.t ?? null, targets, (x, z) => groundHeight(x, z, my));
-  const ix = mx + dx * t, iz = mz + dz * t, iy = Math.max(groundHeight(ix, iz, my) + 0.4, my - 0.6);
-  bullets.fire(mx, my, mz, dx, (iy - my) / Math.max(1, t), dz, TANK_SHELL_SPEED, 0, 'player', t / TANK_SHELL_SPEED);
-  shells.push({ t: t / TANK_SHELL_SPEED, x: ix, y: iy, z: iz, byPlayer: true });
-  sfx.shot('boom'); particles.flash(mx, my, mz); particles.sparks(mx, my, mz, 10);
-  for (let k = 0; k < 5; k++) particles.smoke(mx + dx * k * 0.5, mz + dz * k * 0.5, my, 0x9a9a92);
-  v.vx -= dx * 1.2; v.vz -= dz * 1.2; // Rückstoß
-  shakeT = Math.max(shakeT, 0.25); recoilT = 0.15;
-  pedestrians.alarm(mx, mz, 80, 8);
-  progress.shots++;
-  if (shotHeard(mx, mz)) wanted.crime(0.6);
-}
-
 /** Kampf: Zielen, Schießen, Nachladen, Granaten, Nahkampf, Projektile. */
 function updateCombat(dt: number) {
   // Kampf: Zielen mit G (Fadenkreuz, Kamera über der Schulter), Nahkampf mit V
   reticleEl.style.display = aiming() ? 'block' : 'none';
-  if (aiming() && loadout.current !== 'grenade') { // Fadenkreuz rot, wenn die Zielhilfe ein Ziel erfasst
-    camera.getWorldDirection(aimDir);
-    const p = player.position, f = player.rotation.y;
-    reticleEl.classList.toggle('lock', !!crosshairAssist(camera.position, aimDir, { x: p.x + Math.sin(f) * 0.7, y: p.y + 1.35, z: p.z + Math.cos(f) * 0.7 }));
-  } else reticleEl.classList.remove('lock');
   combatTime += dt;
   loadout.update(dt);
-  if (carArmT > 0 && (carArmT -= dt) <= 0 || !driving) carArm.visible = false;
-  carFireSide = keys.has('KeyZ') ? -1 : keys.has('KeyC') ? 1 : 0;
+  const carFireSide = keys.has('KeyZ') ? -1 : keys.has('KeyC') ? 1 : 0;
+  playerFire.update(dt, carFireSide, reticleEl, aiming());
   const inTank = !!driving && driving.spec.kind === 'tank' && !!driving.turret;
-  if (inTank) updateTankGun(dt, driving!);
+  if (inTank) playerFire.updateTankGun(dt, driving!);
   const carGun = !inTank && !!driving && !interior && (triggerDown() || carFireSide !== 0) && (loadout.current === 'pistol' || loadout.current === 'smg');
   if (carGun || (!driving && !flying && !interior && triggerDown())) {
     const shot = loadout.trigger(stats.rapid);
@@ -2312,7 +2188,7 @@ function saveGame() {
     armor: stats.armor, rapid: stats.rapid,
     owned: owned.filter((o) => !o.v.wrecked).map((o) => encodeVehicle(o.key, o.v.tune)),
     weapons: loadout.toJSON(),
-    progress, earned: stats.earned, home, fleet: fleetSave(), canisters,
+    progress, earned: stats.earned, home, fleet: fleetSave(), canisters: fuel.canisters,
     heat: wanted.heat, lethal: wanted.lethal, jail: jailer.state?.t ?? 0,
   };
   const pending = pendingDeath();
@@ -2337,7 +2213,7 @@ if (loaded) {
   home = saved.home;
   syncVisuals(home);
   for (const f of saved.fleet) addFleet(f.kind, f);
-  canisters = saved.canisters;
+  fuel.canisters = saved.canisters;
   if (home.outfit > 0) setOutfit(home.outfit);
   stats.armor = saved.armor;
   stats.rapid = saved.rapid;
