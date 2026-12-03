@@ -55,7 +55,9 @@ test('Einsatzdienst: Rettungswagen, Feuerwehr und Streife bringen Geld und zähl
     car = board(g, g.POLICE_SPEC);
     for (let i = 0; i < 40; i++) g.step(0.05);
     const sus = g.getDutySuspect();
-    out.police = { offered: g.duty.phase, suspect: !!sus, fled: sus ? Math.round(sus.speed) : -1 };
+    out.police = { offered: g.duty.phase, suspect: !!sus, fled: sus ? Math.round(sus.speed) : -1,
+      diag: { kind: g.duty.kind, drive: g.getDriving()?.spec?.name ?? null, stars: g.wanted.stars, mission: g.missions.phase, money: money() } };
+    if (!sus) return out;
     m0 = money();
     sus.damage(60); for (let i = 0; i < 4; i++) g.step(0.05);
     out.police.gain = money() - m0;
@@ -70,7 +72,7 @@ test('Einsatzdienst: Rettungswagen, Feuerwehr und Streife bringen Geld und zähl
   expect(r.fire.burning).toBe(true);
   expect(r.fire.gain).toBeGreaterThanOrEqual(250);
   expect(r.fire.burnAfter).toBeLessThanOrEqual(6);
-  expect(r.police.suspect).toBe(true);
+  expect(r.police.suspect, JSON.stringify(r.police)).toBe(true);
   expect(r.police.fled).toBeGreaterThan(2); // flieht
   expect(r.police.gain).toBeGreaterThanOrEqual(350);
   expect(r.jobs).toBe(3);
