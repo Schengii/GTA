@@ -1182,8 +1182,14 @@ function boardVehicle(near: Vehicle) {
   }
 }
 
+/** Fahrzeug, das nach F zum Aussteigen abbremst (über EXIT_SPEED); erneut F bricht ab. */
+let exitPending: Vehicle | null = null;
+/** Bis zu diesem Tempo (m/s, etwa 22 km/h) steigt man sofort aus. */
+const EXIT_SPEED = 6;
 function updateDriving(dt: number, v: Vehicle) {
   let throttle = gamepad?.analog.throttle || (keys.has('KeyW') ? 1 : 0) - (keys.has('KeyS') ? 1 : 0);
+  if (pressed.has('KeyF') && (v.speed >= EXIT_SPEED || v.airborne)) exitPending = exitPending === v ? null : v;
+  if (exitPending === v) throttle = v.speed > 0.3 ? -1 : 0; // zum Aussteigen bremsen
   { // Spritverbrauch: Tankinhalt sinkt mit Tempo, bei 0 geht der Motor aus
     v.fuel = Math.max(0, v.fuel - (0.006 + Math.abs(v.speed) * 0.0022 * (0.6 + 0.4 * Math.abs(throttle))) * dt);
     if (v.fuel <= 0) { throttle = 0; if (fuelWarn !== 'empty') { fuelWarn = 'empty'; banner('TANK LEER'); } }
@@ -1197,12 +1203,12 @@ function updateDriving(dt: number, v: Vehicle) {
   // Ankauf: an Werkstätten mit Autoankauf lassen sich fremde Autos verkaufen (nicht eigene, keine Story-Wagen, nicht bei Fahndung)
   const buyer = city.shopNear(v.x, v.z, 10);
   const foreign = !owned.some((o) => o.v === v) && ![...storyVehicles.values()].includes(v) && !v.wrecked;
-  const canSell = !!buyer && buyer.kind === 'garage' && !!buyer.buys && foreign && v.speed < 6;
+  const canSell = !!buyer && buyer.kind === 'garage' && !!buyer.buys && foreign && v.speed < EXIT_SPEED;
   if (v.spec.name === 'Taxi' && pressed.has('KeyJ')) { taxiDuty = !taxiDuty; banner(taxiDuty ? 'TAXI-DIENST AN' : 'TAXI-DIENST AUS'); }
   const dk = DUTY_VEHICLE[v.spec.name];
   if (dk && pressed.has('KeyJ')) { dutyOn = !dutyOn; banner(dutyOn ? `${DUTY_NAMES[dk].toUpperCase()}: DIENST AN` : 'DIENST BEENDET'); }
   const taxiHint = v.spec.name === 'Taxi' ? (taxiDuty ? ' · J: Dienst beenden' : ' · J: Taxi-Dienst starten') : dk ? (dutyOn ? ' · J: Dienst beenden' : ' · J: Einsatzdienst starten') : '';
-  hintEl.textContent = v.speed < 6 ? (canSell ? `E: Auto verkaufen (+$${carSellValue(v.spec, v.hp)}) · F: aussteigen` : 'F: aussteigen') + taxiHint : '';
+  hintEl.textContent = exitPending === v ? 'Bremst zum Aussteigen … (F: weiterfahren)' : v.speed < EXIT_SPEED ? (canSell ? `E: Auto verkaufen (+$${carSellValue(v.spec, v.hp)}) · F: aussteigen` : 'F: aussteigen') + taxiHint : '';
   if (canSell && pressed.has('KeyE')) {
     if (wanted.stars > 0) banner('KEIN ANKAUF BEI FAHNDUNG');
     else {
@@ -1219,13 +1225,16 @@ function updateDriving(dt: number, v: Vehicle) {
       return;
     }
   }
-  if (pressed.has('KeyF') && v.speed < 6 && !v.airborne) {
+  if ((pressed.has('KeyF') || exitPending === v) && v.speed < EXIT_SPEED && !v.airborne) {
+    exitPending = null;
     const s = Math.sin(v.heading), c = Math.cos(v.heading), hw = v.spec.width / 2;
-    // Austritt links neben der Tür; steht dort ein Hindernis, ein Stück vor oder zurück versetzen
-    let off = 0;
-    for (const o of [0, 1.6, -1.6, 3.2, -3.2]) { if (!city.pushOutCircle(v.x + c * (hw + 1) + s * o, v.z - s * (hw + 1) + c * o, 0.6)) { off = o; break; } }
-    const sx = v.x + c * 0.3, sz = v.z - s * 0.3, ex = v.x + c * (hw + 1) + s * off, ez = v.z - s * (hw + 1) + c * off;
-    player.rotation.y = v.heading + Math.PI / 2;
+    // Austritt links neben der Tür; steht dort ein Hindernis, ein Stück vor oder zurück versetzen, sonst rechts
+    let off = 0, side = 1;
+    search: for (const sd of [1, -1]) for (const o of [0, 1.6, -1.6, 3.2, -3.2]) {
+      if (!city.pushOutCircle(v.x + sd * c * (hw + 1) + s * o, v.z - sd * s * (hw + 1) + c * o, 0.6)) { off = o; side = sd; break search; }
+    }
+    const sx = v.x + side * c * 0.3, sz = v.z - side * s * 0.3, ex = v.x + side * c * (hw + 1) + s * off, ez = v.z - side * s * (hw + 1) + c * off;
+    player.rotation.y = v.heading + side * Math.PI / 2;
     driving = null;
     startCine({ kind: 'exit', veh: v, from: { x: sx, z: sz }, tx: ex, tz: ez, face: v.heading, done: () => { player.rotation.y = v.heading; } });
   }

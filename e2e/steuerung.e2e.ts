@@ -57,3 +57,37 @@ test('Linksklick schießt, Rechtsklick zielt (mit Zeigersperre)', async ({ page 
   const after = await g<{ aim: boolean }>(page, '(q) => { for (let i = 0; i < 4; i++) q.step(0.05); return { aim: q.aiming() }; }');
   expect(after.aim).toBe(false);
 });
+
+test('Aussteigen bei Tempo: F bremst ab und steigt dann aus, erneut F fährt weiter', async ({ page }) => {
+  await page.goto('/?seed=1&manual&norender');
+  await page.waitForFunction(() => !!(window as any).__game);
+  const r = await g<{ boarded: boolean; fast: number; afterF: boolean; cancelled: boolean; exited: boolean; steps: number }>(page, `(q) => {
+    const kd = (c, d) => window.dispatchEvent(new KeyboardEvent(d ? 'keydown' : 'keyup', { code: c }));
+    const tap = (c) => { kd(c, true); q.step(0.05); kd(c, false); };
+    q.ui.start(); q.step(0.05); q.police.clear(); q.wanted.clear();
+    q.tp(55, 25, 0); for (let i = 0; i < 20; i++) q.step(0.05); // freie Strecke nach Norden
+    const car = new q.VehicleCls(q.SPECS.sedan, 58.5, 30, 0); q.scene.add(car.group); q.vehicles.push(car); car.sync();
+    q.tp(61, 30, 0); for (let i = 0; i < 4; i++) q.step(0.05);
+    tap('KeyF');
+    for (let i = 0; i < 80 && q.getDriving() !== car; i++) q.step(0.05);
+    const boarded = q.getDriving() === car;
+    kd('KeyW', true); for (let i = 0; i < 60 && car.speed < 10; i++) q.step(0.05); kd('KeyW', false);
+    const fast = car.speed;
+    tap('KeyF');
+    const afterF = q.getDriving() === car; // noch drin, bremst
+    tap('KeyF'); // abbrechen
+    for (let i = 0; i < 4; i++) q.step(0.05);
+    const cancelled = q.getDriving() === car && car.speed > 6;
+    tap('KeyF');
+    let steps = 0;
+    for (; steps < 120 && q.getDriving() === car; steps++) q.step(0.05);
+    for (let i = 0; i < 40; i++) q.step(0.05);
+    return { boarded, fast, afterF, cancelled, exited: q.getDriving() === null, steps };
+  }`);
+  expect(r.boarded).toBe(true);
+  expect(r.fast).toBeGreaterThan(6);
+  expect(r.afterF).toBe(true);
+  expect(r.cancelled).toBe(true);
+  expect(r.exited).toBe(true);
+  expect(r.steps).toBeLessThan(80); // höchstens 4 s bremsen
+});
