@@ -109,6 +109,8 @@ import { atmosphereAt, formatClock, nightUniform, sunDirection } from './render/
 // Start mitten auf einer Kreuzung
 const START_X = BLOCK + ROAD / 2;
 const START_Z = BLOCK + ROAD / 2;
+/** Startpunkt des Spielers: Gehweg östlich der Startkreuzung (die Kreuzungsmitte liegt auf den Straßenbahngleisen). */
+const PLAYER_START = { x: START_X + ROAD / 2 + 1.6, z: START_Z + 17 };
 
 const renderer = new THREE.WebGLRenderer({ antialias: true });
 renderer.setPixelRatio(Math.min(devicePixelRatio, 2));
@@ -189,7 +191,7 @@ city.update(START_X, START_Z, 9);
 // Spielfigur (Low-Poly)
 let playerHuman = createHuman({ shirt: 0xd9531e, pants: 0x223355, skin: 0xf0c8a0, scale: 1.1 });
 let player = playerHuman.group;
-player.position.set(START_X, 0, START_Z);
+player.position.set(PLAYER_START.x, 0, PLAYER_START.z);
 scene.add(player);
 
 // Fahrzeuge: drei Parkplätze an der Straße vor dem Start
@@ -1749,7 +1751,7 @@ const phoneEnv: PhoneEnv = {
   navTargets: () => {
     const p = phonePos(), out: NavTarget[] = [];
     const add = (label: string, t: { x: number; z: number } | undefined | null) => { if (t) out.push({ label, x: t.x, z: t.z, dist: Math.hypot(t.x - p.x, t.z - p.z) }); };
-    for (const t of travelSpots(home.properties, START_X, START_Z)) if (home.properties.some((id) => PROPERTIES[id].name === t.name)) add(t.name, t);
+    for (const t of travelSpots(home.properties, PLAYER_START.x, PLAYER_START.z)) if (home.properties.some((id) => PROPERTIES[id].name === t.name)) add(t.name, t);
     add('Tankstelle', city.pumpNear(p.x, p.z, 1500));
     for (const [kind, label] of [['hospital', 'Krankenhaus'], ['police', 'Polizeiwache'], ['fire', 'Feuerwache']] as const) add(label, nearest(city.stationsNear(p.x, p.z, 1500).filter((st) => (st.kind ?? 'police') === kind)));
     return out.sort((a, b) => a.dist - b.dist);
@@ -2890,9 +2892,9 @@ const menus = new Menus({
     return `Gespeichert: ${REBINDABLE.find((x) => x.code === logical)?.label} = ${keyLabel(physical)}`;
   },
   onKeysReset: () => { bindings = {}; applyBindings(); showKeysMenu(); },
-  onTravel: () => menus.showTravel(travelSpots(home.properties, START_X, START_Z).map((t) => t.name), () => menus.showPause()),
+  onTravel: () => menus.showTravel(travelSpots(home.properties, PLAYER_START.x, PLAYER_START.z).map((t) => t.name), () => menus.showPause()),
   onTravelTo: (i) => {
-    const t = travelSpots(home.properties, START_X, START_Z)[i];
+    const t = travelSpots(home.properties, PLAYER_START.x, PLAYER_START.z)[i];
     if (!t || state !== 'paused') return;
     if (interior) leaveShop();
     driving = null; riding = null;
