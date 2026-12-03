@@ -49,7 +49,9 @@ function patch(mat: THREE.MeshLambertMaterial, key: string, fragmentSnippet: str
           vec2 q = mod(p, 62.0);
           float ax = min(min(abs(q.x - 1.0), abs(q.x - 47.0)), min(abs(q.x - 63.0), abs(q.x + 15.0)));
           float az = min(min(abs(q.y - 1.0), abs(q.y - 47.0)), min(abs(q.y - 63.0), abs(q.y + 15.0)));
-          return exp(-(ax * ax + az * az) / 48.0);
+          // enger Kegel mit hellem Kern statt einer breiten Fläche (vier Ecken einer Kreuzung überlappten sich zu Beige)
+          float r2 = ax * ax + az * az;
+          return exp(-r2 / 14.0) + 0.25 * exp(-r2 / 40.0);
         }
         float hash21(vec2 p) {
           p = fract(p * vec2(123.34, 456.21));
@@ -198,7 +200,7 @@ export function patchPavingMaterial(mat: THREE.MeshLambertMaterial, kind: 0 | 1 
         diffuseColor.rgb = mix(diffuseColor.rgb, diffuseColor.rgb * 0.45, joint * (0.35 + 0.65 * k));
         diffuseColor.rgb *= mix(1.0, 0.7, uWet);
         float pool = lampPool(vWPos.xz);
-        gGlow += vec3(1.0, 0.78, 0.45) * pool * (0.35 + uWet * 0.5);
+        gGlow += vec3(1.0, 0.82, 0.58) * pool * (0.42 + uWet * 0.5);
       }
     }
   `);
@@ -223,7 +225,7 @@ export function patchAsphaltMaterial(mat: THREE.MeshLambertMaterial) {
       // Laternenlicht auf der Fahrbahn: nass deutlich heller, Pfützen spiegeln die Lampen als Glanzflecken
       float pool = lampPool(vWPos.xz);
       float spark = 0.6 + 0.4 * hash21(floor(vWPos.xz * 3.0));
-      gGlow += vec3(1.0, 0.78, 0.45) * pool * (0.4 + uWet * (0.35 + puddle * 1.1 * spark));
+      gGlow += vec3(1.0, 0.82, 0.58) * pool * (0.45 + uWet * (0.35 + puddle * 1.1 * spark));
       gGlow += vec3(0.5, 0.6, 0.8) * uWet * puddle * 0.05; // matter Himmelsschimmer in Pfützen
     }
   `);
@@ -242,7 +244,7 @@ export function patchSidewalkMaterial(mat: THREE.MeshLambertMaterial) {
         diffuseColor.rgb *= 1.0 - 0.14 * line * k;
         diffuseColor.rgb *= 1.0 + (tile - 0.5) * 0.1 * k;
         diffuseColor.rgb *= mix(1.0, 0.76, uWet);
-        gGlow += vec3(1.0, 0.78, 0.45) * lampPool(vWPos.xz) * 0.28; // Laternenlicht auf dem Gehweg
+        gGlow += vec3(1.0, 0.82, 0.58) * lampPool(vWPos.xz) * 0.34; // Laternenlicht auf dem Gehweg
       } else {
         diffuseColor.rgb *= 0.8; // Bordstein-Seite dunkler
       }
