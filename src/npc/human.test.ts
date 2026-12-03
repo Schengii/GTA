@@ -132,7 +132,8 @@ describe('Figur: natürlicher Gang', () => {
     for (let i = 0; i < 80; i++) { h.animate(1.5, 0.03); maxTwist = Math.max(maxTwist, Math.abs(spine.rotation.y)); if (spine.rotation.y !== 0) expect(Math.sign(inner.rotation.y)).toBe(-Math.sign(spine.rotation.y)); }
     expect(maxTwist).toBeGreaterThan(0.1);
     const seen = new Set<number>();
-    for (let i = 0; i < 1200; i++) { h.animate(0, 0.05); seen.add(Math.round(h.group.getObjectByName('elbowL')!.rotation.x * 10)); }
+    for (let i = 0; i < 4000; i++) { h.animate(0, 0.05); // 200 s: Ruhehaltung ist zufällig, bei 60 s fehlte sie in rund 3 % der Läufe
+      seen.add(Math.round(h.group.getObjectByName('elbowL')!.rotation.x * 10)); }
     expect(seen.size).toBeGreaterThan(3); // Ruhehaltung wechselt (Arme verschränkt, Uhr, Hüfte …)
   });
   it('zwei Figuren gehen nicht im Gleichschritt', () => {
