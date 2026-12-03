@@ -1,4 +1,5 @@
 import { CELL, BLOCK, CHUNK_CELLS } from './dims';
+import { filterProps } from './propFilter';
 import { RAIL_J, RAIL_Z } from './rail';
 import type { ChunkData, Prop } from './city';
 
@@ -68,7 +69,7 @@ export function carveRiver(data: ChunkData, cx: number, cz: number) {
       data.shops = data.shops.filter((o) => !inside(o.x, o.z));
       data.parking = data.parking.filter((o) => !inside(o.x, o.z));
       data.trees = data.trees.filter((o) => !inside(o.x, o.z));
-      data.props = data.props.filter((o) => !inside(o.x, o.z));
+      filterProps(data, (o) => !inside(o.x, o.z));
       data.glows = data.glows.filter((o) => !inside(o.x, o.z));
       data.colliders = data.colliders.filter((o) => !inside(o.x, o.z));
       data.labels = data.labels.filter((o) => !inside(o.x, o.z));
