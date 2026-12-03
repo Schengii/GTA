@@ -5,6 +5,8 @@ Format nach [Keep a Changelog](https://keepachangelog.com/de/1.1.0/). Versionen 
 ## [Unreleased]
 
 ### Hinzugefügt
+- Einschlagmarkierung der Panzerkanone: Ring am Boden vor Wand oder Ziel (rot = bereit, grau = lädt nach).
+- Browsertest `e2e/panzer.e2e.ts` (Panzer kaufen, einsteigen, Auto zerstören); Leistungsbudgets für Flughafen (80 / 95k) und Basis (120 / 145k) in `e2e/perf.e2e.ts`.
 - Kampfpanzer für den Spieler: kaufen im Kommando der Militärbasis ($75.000, Stellplatz `BASE_TANK_SPOT`), Basispanzer klauen (4 Sterne). Turm folgt der Kamera (`combat/tankGun.ts`), G/Linksklick feuert die Kanone (Nachladen 2,4 s, Einschlag an Wand, Fahrzeug oder Gelände, Explosion), im Panzer nur 15 % Explosionsschaden, Panzer schieben Autos weg (Masse in `collideVehicles`).
 - Neues Panzermodell (`vehicles/tankModel.ts`): Laufwerk, Schürzen, Keilturm, Rohr mit Rauchabsauger, Kuppel, Nebelwerfer, Tarnflecken; Blaulicht nur bei Armee/Polizei (`spec.beacon`).
 - Neue Flugzeug- und Hubschraubermodelle (`vehicles/aircraftModels.ts`): Lathe-Rumpf, gepfeilte Flügel mit Winglets, Triebwerke, Fenster, Fahrwerk, drehender Propeller; Hubschrauber mit Glaskanzel, vier Blättern, Kufen. Gilt für flugfähige Maschinen, Flugverkehr und Polizei-/Armeehubschrauber.
