@@ -1,65 +1,205 @@
 import * as THREE from 'three';
 import type { WeaponId } from './weapons';
+import { extrudeZ, merge, paint, rod, vbox, vcyl, type Geo } from '../render/vcGeo';
+import type { AimPose } from '../npc/human';
 
 export type HeldId = WeaponId | 'bat';
 
-const box = new THREE.BoxGeometry(1, 1, 1);
-const ball = new THREE.SphereGeometry(1, 8, 6);
-const metal = new THREE.MeshLambertMaterial({ color: 0x23262b });
-const steel = new THREE.MeshLambertMaterial({ color: 0x5c626b });
-const wood = new THREE.MeshLambertMaterial({ color: 0x8a5a33 });
-const olive = new THREE.MeshLambertMaterial({ color: 0x35452f });
-const lens = new THREE.MeshLambertMaterial({ color: 0x0e2a4a });
+/** Farben: Kunststoff, Stahl (dunkel, mittel, hell), Mündung, Holz, Oliv, Gummi, Messing, Glas. */
+const C = {
+  poly: 0x26292d, grip: 0x34353a, dark: 0x3a3f46, steel: 0x5b616a, light: 0x8a919b, muzzle: 0x0b0b0c,
+  wood: 0x7b4a28, woodDark: 0x58331a, olive: 0x4b5838, oliveDark: 0x343e27, rubber: 0x151515, brass: 0xb08d3a, lens: 0x3f86c9, red: 0xc0392b,
+  bat: 0xc4955c, tape: 0x1a1a1a,
+} as const;
+
+/** Seitenprofil (Punkte [vorn, oben]) über die Breite w extrudiert, mittig zur Laufachse. */
+function side(pts: readonly [number, number][], w: number, color: number): Geo {
+  return extrudeZ(pts, -w / 2, w / 2, color).rotateY(-Math.PI / 2);
+}
+/** Zylinder entlang der Laufachse (z) von z0 nach z1, Radius hinten r0 und vorn r1. */
+function tube(y: number, z0: number, z1: number, r0: number, r1: number, color: number, seg = 10): Geo {
+  const g = new THREE.CylinderGeometry(r1, r0, z1 - z0, seg, 1);
+  g.rotateX(Math.PI / 2); g.translate(0, y, (z0 + z1) / 2);
+  return paint(g, color);
+}
+/** Abzugsbügel und Abzug, vorn bei z. */
+function trigger(z: number, y = 0): Geo[] {
+  const w = 0.005;
+  return [
+    rod(0, y - 0.006, z, 0, y - 0.03, z + 0.006, w, C.poly, 4),
+    rod(0, y - 0.03, z + 0.006, 0, y - 0.03, z + 0.048, w, C.poly, 4),
+    rod(0, y - 0.03, z + 0.048, 0, y - 0.004, z + 0.056, w, C.poly, 4),
+    vbox(0.006, 0.018, 0.006, 0, y - 0.014, z + 0.024, C.muzzle),
+  ];
+}
+/** Pistolengriff, schräg nach hinten unten, Oberkante bei y. */
+function pistolGrip(z: number, y: number, len = 0.105, w = 0.032): Geo[] {
+  return [
+    side([[z - 0.04, y], [z + 0.008, y], [z - 0.012, y - len], [z - 0.058, y - len + 0.005]], w, C.poly),
+    side([[z - 0.034, y - 0.014], [z - 0.002, y - 0.014], [z - 0.016, y - len + 0.012], [z - 0.05, y - len + 0.015]], w + 0.003, C.grip), // geriffelte Griffschalen
+  ];
+}
 
 /**
- * Einfache Waffenmodelle für die rechte Hand. Ursprung = Hand, die lange Achse läuft entlang -y:
- * Der Arm zeigt beim Zielen nach vorn, dann zeigt -y nach vorn, +z nach oben.
+ * Bauraum: x quer, y oben, z vorn (Mündung). `toHand` dreht in die Hand-Lage: Ursprung = Hand,
+ * die lange Achse läuft entlang -y (beim Zielen nach vorn), +z zeigt nach oben.
  */
-function build(id: HeldId): THREE.Group {
-  const g = new THREE.Group();
-  const part = (geo: THREE.BufferGeometry, mat: THREE.Material, w: number, h: number, d: number, x: number, y: number, z: number) => {
-    const m = new THREE.Mesh(geo, mat);
-    m.scale.set(w, h, d);
-    m.position.set(x, y, z);
-    m.castShadow = true;
-    g.add(m);
-  };
-  switch (id) {
-    case 'pistol':
-      part(box, metal, 0.06, 0.24, 0.07, 0, -0.1, 0.01);
-      part(box, steel, 0.05, 0.1, 0.1, 0, -0.02, -0.06); // Griff
-      break;
-    case 'smg':
-      part(box, metal, 0.08, 0.36, 0.1, 0, -0.15, 0.01);
-      part(box, steel, 0.05, 0.05, 0.2, 0, -0.1, -0.12); // Magazin
-      part(box, metal, 0.04, 0.12, 0.04, 0, -0.38, 0.02);
-      break;
-    case 'shotgun':
-      part(box, steel, 0.05, 0.74, 0.05, 0, -0.32, 0.01);
-      part(box, wood, 0.07, 0.16, 0.08, 0, -0.3, -0.03); // Vorderschaft
-      part(box, wood, 0.07, 0.28, 0.09, 0, 0.14, -0.01); // Kolben
-      break;
-    case 'rifle':
-      part(box, metal, 0.06, 0.66, 0.08, 0, -0.24, 0.01);
-      part(box, lens, 0.045, 0.14, 0.05, 0, -0.18, 0.08); // Zielfernrohr
-      part(box, steel, 0.05, 0.05, 0.16, 0, -0.2, -0.1); // Magazin
-      part(box, metal, 0.06, 0.26, 0.08, 0, 0.16, -0.01); // Kolben
-      break;
-    case 'grenade':
-      part(ball, olive, 0.09, 0.09, 0.09, 0, -0.05, 0);
-      part(box, steel, 0.03, 0.04, 0.03, 0, 0.04, 0);
-      break;
-    case 'bat':
-      part(box, wood, 0.07, 0.95, 0.07, 0, -0.4, 0);
-      part(box, wood, 0.1, 0.3, 0.1, 0, -0.78, 0);
-      break;
-  }
+function toHand(parts: Geo[], forward = 0): Geo {
+  const g = merge(parts);
+  g.translate(0, 0, forward);
+  g.rotateX(Math.PI / 2);
   return g;
 }
 
-const cache = new Map<HeldId, THREE.Group>();
-export function heldModel(id: HeldId): THREE.Group {
-  let m = cache.get(id);
-  if (!m) { m = build(id); cache.set(id, m); }
+function pistol(): Geo {
+  const p: Geo[] = [
+    vbox(0.03, 0.032, 0.19, 0, 0.026, 0.055, C.dark), // Schlitten
+    vbox(0.02, 0.004, 0.17, 0, 0.044, 0.06, C.steel), // Schlittenkante oben
+    vbox(0.007, 0.013, 0.036, 0.013, 0.033, 0.07, C.light), // Auswurffenster
+    vbox(0.028, 0.02, 0.15, 0, 0, 0.045, C.poly), // Griffstück
+    tube(0.026, 0.15, 0.153, 0.008, 0.008, C.muzzle, 8),
+    vbox(0.004, 0.007, 0.007, 0, 0.045, 0.142, C.muzzle), // Korn
+    vbox(0.02, 0.007, 0.007, 0, 0.045, -0.032, C.muzzle), // Kimme
+    vbox(0.012, 0.012, 0.012, 0, 0.034, -0.046, C.dark), // Hahn
+    vbox(0.031, 0.008, 0.045, 0, -0.112, -0.03, C.steel), // Magazinboden
+    ...pistolGrip(0, 0),
+    ...trigger(0.012),
+  ];
+  for (let k = 0; k < 4; k++) p.push(vbox(0.032, 0.024, 0.003, 0, 0.026, -0.034 + k * 0.008, C.muzzle)); // Griffrillen am Schlitten
+  return toHand(p, 0.05);
+}
+
+function smg(): Geo {
+  const p: Geo[] = [
+    vbox(0.042, 0.054, 0.26, 0, 0.03, 0.05, C.dark), // Gehäuse
+    vbox(0.02, 0.008, 0.21, 0, 0.061, 0.04, C.poly), // Schiene
+    vbox(0.024, 0.018, 0.012, 0, 0.072, -0.06, C.poly), // Kimme
+    vbox(0.006, 0.022, 0.006, 0, 0.068, 0.168, C.poly), // Korn
+    tube(0.032, 0.18, 0.27, 0.018, 0.018, C.steel, 12), // Laufmantel
+    tube(0.032, 0.27, 0.3, 0.008, 0.008, C.muzzle, 8),
+    vbox(0.03, 0.028, 0.07, 0, 0.002, 0.145, C.poly), // Handschutz
+    rod(0.021, 0.046, 0.12, 0.04, 0.046, 0.12, 0.005, C.light, 6), // Spannhebel
+    vbox(0.026, 0.12, 0.034, 0, -0.058, 0.098, C.dark, 0, -0.12), // Magazin
+    vbox(0.03, 0.01, 0.04, 0, -0.118, 0.106, C.poly),
+    // Klappschaft aus Draht mit Schulterstütze
+    rod(0.014, 0.05, -0.08, 0.014, 0.05, -0.27, 0.005, C.poly, 6),
+    rod(-0.014, 0.05, -0.08, -0.014, 0.05, -0.27, 0.005, C.poly, 6),
+    rod(0, 0.005, -0.08, 0, 0.02, -0.27, 0.005, C.poly, 6),
+    vbox(0.04, 0.085, 0.012, 0, 0.03, -0.276, C.poly),
+    ...pistolGrip(0, 0.004, 0.1, 0.034),
+    ...trigger(0.012, 0.004),
+  ];
+  for (let k = 0; k < 3; k++) p.push(vbox(0.038, 0.007, 0.012, 0, 0.032, 0.2 + k * 0.024, C.muzzle)); // Kühlschlitze
+  return toHand(p, 0.02);
+}
+
+function shotgun(): Geo {
+  const stock: [number, number][] = [[-0.025, 0.058], [-0.025, 0], [-0.07, -0.035], [-0.13, -0.05], [-0.36, -0.075], [-0.36, 0.05], [-0.12, 0.05], [-0.06, 0.058]];
+  const p: Geo[] = [
+    vbox(0.044, 0.06, 0.17, 0, 0.03, 0.06, C.dark), // Verschluss
+    vbox(0.046, 0.016, 0.07, 0, 0.032, 0.07, C.steel), // Auswurf
+    tube(0.047, 0.145, 0.66, 0.011, 0.011, C.steel, 10), // Lauf
+    tube(0.047, 0.66, 0.664, 0.0125, 0.0125, C.muzzle, 10),
+    tube(0.018, 0.145, 0.6, 0.012, 0.012, C.dark, 10), // Röhrenmagazin
+    tube(0.018, 0.6, 0.614, 0.014, 0.014, C.light, 10),
+    vbox(0.05, 0.046, 0.17, 0, 0.022, 0.37, C.wood), // Pumpe
+    vbox(0.006, 0.006, 0.006, 0, 0.061, 0.65, C.brass), // Perlkorn
+    side(stock, 0.042, C.wood),
+    side([[-0.36, -0.075], [-0.36, 0.05], [-0.382, 0.05], [-0.382, -0.078]], 0.045, C.rubber), // Schaftkappe
+    ...trigger(0.004, 0),
+  ];
+  for (let k = 0; k < 5; k++) p.push(vbox(0.052, 0.048, 0.007, 0, 0.022, 0.3 + k * 0.034, C.woodDark)); // Rillen der Pumpe
+  return toHand(p, 0.04);
+}
+
+function rifle(): Geo {
+  const stock: [number, number][] = [[-0.065, 0.058], [-0.065, 0], [-0.12, -0.02], [-0.32, -0.048], [-0.32, 0.062], [-0.2, 0.066], [-0.12, 0.07]];
+  const p: Geo[] = [
+    vbox(0.044, 0.058, 0.27, 0, 0.03, 0.07, C.dark), // Gehäuse
+    vbox(0.05, 0.05, 0.28, 0, 0.032, 0.345, C.olive), // Handschutz
+    vbox(0.022, 0.008, 0.52, 0, 0.063, 0.2, C.poly), // Schiene
+    tube(0.034, 0.485, 0.7, 0.009, 0.009, C.dark, 8), // Lauf
+    tube(0.034, 0.7, 0.75, 0.015, 0.015, C.steel, 8), // Mündungsbremse
+    vbox(0.032, 0.006, 0.006, 0, 0.034, 0.715, C.muzzle), vbox(0.032, 0.006, 0.006, 0, 0.034, 0.732, C.muzzle),
+    vbox(0.008, 0.04, 0.01, 0, 0.083, 0.46, C.poly), // Klappkorn
+    // Rotpunktvisier mit Glas
+    vbox(0.028, 0.012, 0.06, 0, 0.073, 0.06, C.poly),
+    tube(0.1, 0.035, 0.09, 0.019, 0.019, C.poly, 10),
+    vbox(0.026, 0.026, 0.002, 0, 0.1, 0.092, C.lens),
+    vbox(0.004, 0.004, 0.002, 0, 0.1, 0.0335, C.red),
+    vbox(0.028, 0.115, 0.055, 0, -0.045, 0.125, C.dark, 0, -0.22), // gebogenes Magazin
+    vbox(0.03, 0.06, 0.05, 0, -0.112, 0.152, C.dark, 0, -0.45),
+    rod(0.023, 0.044, 0.15, 0.04, 0.044, 0.15, 0.005, C.light, 6), // Spannhebel
+    side(stock, 0.04, C.olive),
+    vbox(0.042, 0.012, 0.11, 0, 0.074, -0.2, C.oliveDark), // Wangenauflage
+    side([[-0.32, -0.048], [-0.32, 0.062], [-0.34, 0.062], [-0.34, -0.05]], 0.043, C.rubber),
+    ...pistolGrip(0.0, 0.0, 0.1, 0.034),
+    ...trigger(0.01, 0),
+  ];
+  for (let k = 0; k < 4; k++) p.push(vbox(0.052, 0.012, 0.03, 0, 0.03, 0.245 + k * 0.06, C.oliveDark)); // Lüftungsschlitze im Handschutz
+  return toHand(p, 0.02);
+}
+
+function grenade(): Geo {
+  const body = new THREE.SphereGeometry(0.034, 12, 9);
+  body.scale(1, 1.18, 1);
+  const pin = new THREE.TorusGeometry(0.011, 0.0025, 4, 12);
+  pin.rotateY(Math.PI / 2); pin.translate(-0.026, 0.046, 0);
+  const p: Geo[] = [paint(body, C.olive)];
+  for (const y of [-0.022, -0.007, 0.008, 0.023]) p.push(vcyl(0.035 * Math.sqrt(1 - (y / 0.04) ** 2) + 0.0012, 0.035 * Math.sqrt(1 - (y / 0.04) ** 2) + 0.0012, 0.003, 0, y, 0, C.oliveDark, 12)); // Rillen
+  p.push(
+    vcyl(0.012, 0.014, 0.02, 0, 0.036, 0, C.steel, 8), // Zünder
+    vcyl(0.008, 0.009, 0.008, 0, 0.056, 0, C.dark, 8),
+    rod(0.012, 0.054, 0, 0.032, 0.035, 0, 0.004, C.light, 4), // Bügel
+    rod(0.032, 0.035, 0, 0.037, -0.02, 0, 0.004, C.light, 4),
+    paint(pin, C.brass), // Sicherungsring
+  );
+  return toHand(p, 0.05);
+}
+
+function bat(): Geo {
+  // Drehkörper entlang -y (Hand-Lage direkt): Knauf am Griff, nach vorn dicker
+  const prof = (pts: [number, number][], color: number) => paint(new THREE.LatheGeometry(pts.map(([r, y]) => new THREE.Vector2(r, y)), 12), color);
+  const g = merge([
+    prof([[0, -0.865], [0.028, -0.862], [0.033, -0.84], [0.032, -0.72], [0.026, -0.55], [0.016, -0.35], [0.013, -0.2], [0.013, 0.05], [0.024, 0.06], [0.022, 0.072], [0, 0.075]], C.bat),
+    prof([[0.0145, -0.13], [0.0145, 0.048]], C.tape), // Griffband
+  ]);
+  return g;
+}
+
+const BUILD: Record<HeldId, () => Geo> = { pistol, smg, shotgun, rifle, grenade, bat };
+const geos = new Map<HeldId, Geo>();
+const material = new THREE.MeshLambertMaterial({ vertexColors: true });
+
+/** Gemeinsame Geometrie je Waffe (ein Zeichenaufruf, Vertexfarben); nie freigeben, sie wird geteilt. */
+export function weaponGeometry(id: HeldId): Geo {
+  let g = geos.get(id);
+  if (!g) { g = BUILD[id](); geos.set(id, g); }
+  return g;
+}
+
+/** Neues Mesh mit geteilter Geometrie, z. B. für Polizisten oder den Arm aus dem Autofenster. */
+export function weaponMesh(id: HeldId): THREE.Mesh {
+  const m = new THREE.Mesh(weaponGeometry(id), material);
+  m.castShadow = true;
   return m;
 }
+
+const cache = new Map<HeldId, THREE.Group>();
+/** Waffe für die rechte Hand der Spielfigur (je Waffe ein gecachtes Objekt). */
+export function heldModel(id: HeldId): THREE.Group {
+  let m = cache.get(id);
+  if (!m) { m = new THREE.Group(); m.add(weaponMesh(id)); cache.set(id, m); }
+  return m;
+}
+
+/**
+ * Beidhändiger Anschlag je Langwaffe (Schaft in der rechten Schultertasche, Lauf waagerecht nach vorn, linke Hand am
+ * Vorderschaft). Berechnet mit einem Löser auf den Maßen aus `humanBody.ts` (Oberkörper 0,55 eingedreht); Pistole und
+ * Granate bleiben einhändig.
+ */
+export const AIM_POSES: Partial<Record<HeldId, AimPose>> = {
+  smg: { armR: [-0.865, 0.248, -1.219], elbowR: -1.868, wrist: [0.475, 0.878, 0.47], armL: [-0.492, 0.4, 0.182], elbowL: -1.318, spine: 0.55 },
+  shotgun: { armR: [-0.871, -0.028, -0.978], elbowR: -1.511, wrist: [0.542, 0.674, 0.224], armL: [-1.443, 0.369, -1.569], elbowL: -0.495, spine: 0.55 },
+  rifle: { armR: [-0.745, -0.052, -0.892], elbowR: -1.615, wrist: [0.599, 0.528, 0.208], armL: [-1.024, 0.4, -0.435], elbowL: -0.762, spine: 0.55 },
+};

@@ -1,7 +1,7 @@
 import type * as THREE from 'three';
 import { WEAPONS, type Loadout, type WeaponId } from '../combat/weapons';
 import { OUTFITS, PROPERTIES, RENT_MAX_DAYS, UPGRADES, UPGRADE_KEYS, buyUpgrade, collectRent, deposit, garageCapacity, parkVehicle, rentPerDay, stashOf, storeWeapon, takeVehicle, takeWeapon, upgradeCost, upgradeLevel, weaponCapacity, withdraw, type HomeState } from '../gameplay/home';
-import { type DealerVehicle } from '../gameplay/shops';
+import { type OwnedVehicle } from '../gameplay/shops';
 import { XP } from '../gameplay/level';
 import { baseKey, decodeVehicle, encodeVehicle, isTuned } from '../gameplay/tuning';
 import { VEHICLE_SPECS, type Vehicle } from '../vehicles/vehicle';
@@ -24,7 +24,7 @@ export interface HomeCtx {
   /** Preisfaktor (Level-Rabatt) und erlaubte Zahl eigener Autos. */
   readonly priceFactor: number;
   readonly ownedCap: number;
-  readonly owned: { key: DealerVehicle; v: Vehicle }[];
+  readonly owned: { key: OwnedVehicle; v: Vehicle }[];
   readonly vehicles: Vehicle[];
   readonly scene: THREE.Scene;
   setPage(p: HomePage): void;
@@ -64,7 +64,7 @@ export function homeItems(page: HomePage, c: HomeCtx): HomeItem[] {
       if (r.ok) { c.scene.remove(o.v.group); const k = vehicles.indexOf(o.v); if (k >= 0) vehicles.splice(k, 1); owned.splice(owned.indexOf(o), 1); c.forgetVehicle(o.v); }
       return r.msg;
     } });
-    st.garage.forEach((key, i) => items.push({ label: `Ausparken: ${VEHICLE_SPECS[baseKey(key) as DealerVehicle].name}${isTuned(decodeVehicle(key).tune) ? ' (getunt)' : ''}`, run: () => {
+    st.garage.forEach((key, i) => items.push({ label: `Ausparken: ${VEHICLE_SPECS[baseKey(key) as OwnedVehicle].name}${isTuned(decodeVehicle(key).tune) ? ' (getunt)' : ''}`, run: () => {
       if (!c.spot) return;
       const spot = freeParkingSpot(c.spot.cx, c.spot.cz, (x, z) => !vehicles.some((o) => Math.hypot(o.x - x, o.z - z) < 5.5));
       if (!spot || owned.filter((o) => !o.v.wrecked).length >= c.ownedCap) return `Kein Platz draußen (höchstens ${c.ownedCap} Fahrzeuge).`;

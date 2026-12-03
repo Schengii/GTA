@@ -1,6 +1,7 @@
 import { CHUNK_SIZE } from './dims';
 import { BASE, baseY } from './terrain';
 import type { ChunkData } from './city';
+import { BASE_BARRELS, BASE_SANDBAGS, BASE_TENTS } from './siteLayout';
 
 /** Parkplätze der Fahrzeuge in der Basis (Heading nach Osten, Nase zur Halle): Panzer vorn, gepanzerte SUVs dahinter. */
 export const BASE_SPOTS: { x: number; z: number; heading: number; kind: 'tank' | 'armored' }[] = [
@@ -9,6 +10,8 @@ export const BASE_SPOTS: { x: number; z: number; heading: number; kind: 'tank' |
   { x: BASE.x0 + 22, z: 107, heading: Math.PI / 2, kind: 'armored' },
   { x: BASE.x0 + 40, z: 107, heading: Math.PI / 2, kind: 'armored' },
 ];
+/** Stellplatz für den gekauften Kampfpanzer (vor dem Kommando, Nase nach Westen zum Tor). */
+export const BASE_TANK_SPOT = { x: BASE.x0 + 78, z: 104, heading: -Math.PI / 2 };
 /** Ausfahrtspunkte vor den beiden Toren (Westtor zur Landstraße, Südtor Richtung Autobahn). */
 export const BASE_GATES = [{ x: BASE.x0 - 14, z: 115 }, { x: BASE.x0 + 33, z: BASE.z1 + 14 }];
 /** Streifenwege der Wachsoldaten (offene Flächen zwischen den Gebäuden). */
@@ -95,8 +98,11 @@ export function addMilitaryBase(data: ChunkData, cx: number, cz: number) {
   data.labels.push({ x: BASE.x1 - 22, y: y + 0.2, z: BASE.z0 + 24, ry: 0, w: 5, h: 5, text: 'H', style: 'parking' });
   // Tanklager und Radar
   for (let k = 0; k < 3; k++) { P(BASE.x1 - 12 + (k % 2) * 0, y, BASE.z1 - 14 - k * 4.4, 4, 3, 4, 0xb9b6a2); data.colliders.push({ x: BASE.x1 - 12, z: BASE.z1 - 14 - k * 4.4, r: 2.2, h: 3, y }); }
-  T(BASE.x1 - 40, y, BASE.z1 - 48, 0.8, 12, 0.8, 0x55584f); T(BASE.x1 - 40, y + 12, BASE.z1 - 48, 6, 0.4, 1, 0x3a3d36); T(BASE.x1 - 40, y + 12.4, BASE.z1 - 48, 1, 2.6, 5, 0x3a3d36);
-  data.glows.push({ x: BASE.x1 - 40, y: y + 12.6, z: BASE.z1 - 48, w: 0.6, h: 0.4, d: 0.6, color: 0xff3b2a });
+  data.colliders.push({ x: BASE.x1 - 40, z: BASE.z1 - 48, r: 0.6, h: 12, y }); // Radarmast (Modell mit drehender Antenne in siteDecor.ts)
+  data.glows.push({ x: BASE.x1 - 40, y: y + 14.4, z: BASE.z1 - 48, w: 0.4, h: 0.3, d: 0.4, color: 0xff3b2a });
+  for (const t of BASE_TENTS) data.colliders.push({ x: t.x, z: t.z - 1.8, r: 2.4, h: 3, y }, { x: t.x, z: t.z + 1.8, r: 2.4, h: 3, y });
+  for (const s of BASE_SANDBAGS) data.colliders.push({ x: s.x, z: s.z, r: 2.6, h: 1, y });
+  data.colliders.push({ x: BASE_BARRELS.x + 0.7, z: BASE_BARRELS.z + 0.7, r: 1.4, h: 1, y });
   // Wachtürme an den Ecken
   for (const [tx, tz] of [[BASE.x0, BASE.z0], [BASE.x1, BASE.z0], [BASE.x0, BASE.z1], [BASE.x1, BASE.z1]]) {
     B(tx, tz, 3.2, 3.2, 9, grey);
@@ -105,5 +111,7 @@ export function addMilitaryBase(data: ChunkData, cx: number, cz: number) {
   }
   // Fahrzeug-Stellflächen markieren und Nachschub-Kisten
   for (const s of BASE_SPOTS) P(s.x, y + 0.08, s.z, 7.5, 0.02, 4.2, 0x6a6d63);
+  P(BASE_TANK_SPOT.x, y + 0.08, BASE_TANK_SPOT.z, 9, 0.02, 5, 0xc9a227); P(BASE_TANK_SPOT.x, y + 0.09, BASE_TANK_SPOT.z, 8.4, 0.02, 4.4, 0x6a6d63); // gelb umrandeter Stellplatz
+  data.labels.push({ x: BASE_TANK_SPOT.x, y: y + 0.15, z: BASE_TANK_SPOT.z, ry: Math.PI / 2, w: 3.2, h: 1.6, text: 'PRIVAT', style: 'parking' });
   for (let k = 0; k < 8; k++) P(BASE.x0 + 14 + k * 2.2, y, BASE.z0 + 40, 1.8, 1.2, 1.2, k % 2 ? 0x4a5238 : 0x5a6444);
 }

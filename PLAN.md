@@ -93,7 +93,16 @@ Format: Nr | Fund | Priorität | Aufwand (S ≤ 2 h, M ≤ 1 Tag, L mehr) | Fert
 Geprüft mit Skript und Bildern (Seed 11, `?manual`): Start auf dem Gehweg, Kamera an der Hauswand, Treffer, Granate, Polizeifeuer, Tod (Verlust $185 von $2000) und Festnahme (Verlust $427, Waffen eingezogen, Haft läuft), Straßenbahn, Zug (Zugführer, Schnellreise), Bus (Haltestellenansage, Aussteigen), Scheinwerfer nachts, Aussteigen bei 119 km/h (Bremsen, nach 0,85 s draußen), Einsatzdienst Rettungswagen, große Karte, Handy, Schuss in der Wüste ohne Zeugen (keine Fahndung), Bank bei Nacht. Keine Skript- oder Konsolenfehler.
 - [x] Ruhepose „Arme verschränkt“ hob beide Hände vors Gesicht (wirkte wie „Hände hoch“, auch bei allen Passanten). Jetzt mit Drehung um die Oberarmachse wie die Hüft-Pose; Test in `human.test.ts` prüft, dass keine Ruhepose die Hände über die Brust hebt.
 - [x] Schnellreise im Zug zum Bahnhof, an dem der Zug gerade steht, kostete $10 ohne Wirkung. Jetzt Hinweis statt Abbuchung (`ridingWiring.test.ts`).
-- [ ] Granate in der Stadt ohne Opfer gibt 2 Hitze, also noch keinen Stern (Schwelle 3), obwohl ein Auto dabei auf 20 % Zustand fällt. Vorschlag: Explosion in der Stadt mindestens 1 Stern.
-- [ ] Minikarte: an Kreuzungen überlappen Straßennamen („WilhelmGartenstraße“).
-- [ ] Kamera dicht an der Hauswand (Abstand 0,9 m): die Figur füllt das halbe Bild. Vorschlag: Kamera dort etwas anheben oder Figur halb durchsichtig.
+- [x] Granate in der Stadt ohne Opfer gibt 2 Hitze, also noch keinen Stern (Schwelle 3), obwohl ein Auto dabei auf 20 % Zustand fällt. Vorschlag: Explosion in der Stadt mindestens 1 Stern.
+- [x] Minikarte: an Kreuzungen überlappen Straßennamen („WilhelmGartenstraße“).
+- [x] Kamera dicht an der Hauswand (Abstand 0,9 m): die Figur füllt das halbe Bild. Vorschlag: Kamera dort etwas anheben oder Figur halb durchsichtig.
+  - Umgesetzt: Explosion in der Stadt oder vor Zeugen mindestens 1 Stern (`STAR_THRESHOLDS[0]`); Panzergranaten der Armee (`byPlayer` false) geben weder Fahndung noch Belohnung. Minikarte: `placeLabel` lässt überlappende Namen aus. Kamera: unter 2,6 m waagerechtem Abstand hebt sie sich um 0,5 m je m (`CAM_LIFT`), an der Wand also rund 0,9 m höher und blickt über den Kopf.
+- [ ] Neu: Die Kamera zu Fuß kann in einer Baumkrone stehen (Kollision nur mit Gebäuden), dann ist das Bild grün verdeckt. Vorschlag: Kronen im Kamerastrahl berücksichtigen oder durchsichtig machen.
 - Bremsen zum Aussteigen wirkt mit bis zu 30 m/s² (Sportwagen) sehr abrupt, ist aber die normale Bremskraft der Arcade-Physik.
+
+## Waffendesign (2026-12-03)
+- [x] Neue Waffenmodelle (Pistole mit Schlitten, Kimme/Korn und Griffschalen; Maschinenpistole mit Klappschaft; Pumpgun mit Holzschaft und Rillen; Sturmgewehr mit Rotpunktvisier, gebogenem Magazin, Mündungsbremse; Granate mit Rillen, Bügel und Ring; Baseballschläger als Drehkörper mit Griffband). Je Waffe ein Mesh mit Vertexfarben statt zwei bis vier grauer Kästen.
+- [x] Beidhändiger Anschlag für Maschinenpistole, Pumpgun und Sturmgewehr: Schaft an der rechten Schulter, Lauf waagerecht, linke Hand am Vorderschaft, Oberkörper eingedreht (`AIM_POSES`, Löser auf den Maßen aus `humanBody.ts`). Test: Lauf zeigt waagerecht nach vorn.
+- [x] Polizisten tragen ab `officerMode` „armed“ eine Pistole und zielen im Stand, Wachen beim Schießen; Soldaten tragen immer ein Sturmgewehr und zielen beidhändig (vorher zielten alle mit leerer Hand).
+- [x] Der Arm aus dem Autofenster hält das echte Waffenmodell; Waffenmenü (Tab) und Anzeige oben rechts zeigen ein Waffensymbol (SVG).
+- Bundle 619,6 kB (+6 kB, Budget 630 kB).

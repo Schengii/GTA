@@ -1,44 +1,14 @@
 import * as THREE from 'three';
-import { ownGeometry } from '../render/autoDispose';
+import { heliModel, planeModel } from './aircraftModels';
 
-const box = (w: number, h: number, d: number, color: number, x = 0, y = 0, z = 0) => {
-  const m = ownGeometry(new THREE.Mesh(new THREE.BoxGeometry(w, h, d), new THREE.MeshLambertMaterial({ color })));
-  m.position.set(x, y, z);
-  return m;
-};
-
-/** Flugzeug aus Kästen, Nase nach +z, Ursprung am Boden unter dem Rumpf. s = Maßstab. */
+/** Flugzeug (detailliertes Modell, siehe aircraftModels.ts), Nase nach +z, Ursprung am Boden unter dem Rumpf. s = Maßstab. */
 export function buildPlane(color: number, jet: boolean, s: number) {
-  const g = new THREE.Group();
-  g.add(box(1.7 * s, 1.7 * s, 14 * s, 0xf2f3f5, 0, 1.2 * s, 0));
-  g.add(box(1.3 * s, 1.3 * s, 1.8 * s, 0xf2f3f5, 0, 1.2 * s, 7.4 * s));
-  g.add(box(1.75 * s, 0.55 * s, 3 * s, 0x22303c, 0, 1.7 * s, 4.5 * s));
-  g.add(box(1.75 * s, 0.22 * s, 8 * s, color, 0, 1.6 * s, 0));
-  g.add(box(17 * s, 0.25 * s, 3.2 * s, 0xdadde2, 0, 1.0 * s, -0.4 * s));
-  g.add(box(0.25 * s, 2.6 * s, 2.2 * s, color, 0, 2.5 * s, -6.6 * s));
-  g.add(box(5.5 * s, 0.2 * s, 1.8 * s, 0xdadde2, 0, 1.9 * s, -6.8 * s));
-  if (jet) for (const sd of [-1, 1]) g.add(box(1.0 * s, 1.0 * s, 3.4 * s, 0x8b9096, sd * 4.2 * s, 0.5 * s, 0.4 * s));
-  else g.add(box(3.2 * s, 0.25 * s, 0.25 * s, 0x2a2c30, 0, 1.2 * s, 8.4 * s));
-  for (const [wx, wz] of [[0, 4], [-1.2, -1.5], [1.2, -1.5]]) g.add(box(0.35 * s, 0.7 * s, 0.6 * s, 0x1a1b1d, wx * s, 0.35 * s, wz * s));
-  return g;
+  return planeModel(color, jet, s);
 }
 
-/** Hubschrauber aus Kästen, Nase nach +z; liefert Gruppe und Hauptrotor. */
+/** Hubschrauber (detailliertes Modell), Nase nach +z; liefert Gruppe, Hauptrotor und Heckrotor. */
 export function buildHeli(color: number) {
-  const g = new THREE.Group();
-  g.add(box(2.1, 1.8, 4.4, color, 0, 1.4, 0));
-  g.add(box(1.8, 0.9, 1.5, 0x5f90ad, 0, 1.75, 1.9));
-  g.add(box(0.5, 0.5, 5.2, color, 0, 1.8, -4.2));
-  g.add(box(0.2, 1.4, 0.8, color, 0, 2.4, -6.6));
-  for (const sd of [-1, 1]) { g.add(box(0.3, 0.3, 2.8, 0x222222, sd * 0.95, 0.35, 0.3)); g.add(box(0.14, 0.9, 0.14, 0x222222, sd * 0.95, 0.8, 0.3)); }
-  g.add(box(0.4, 0.5, 0.4, 0x222222, 0, 2.5, 0));
-  const rotor = new THREE.Group();
-  rotor.position.y = 2.8;
-  rotor.add(box(11, 0.06, 0.35, 0x222222), box(0.35, 0.06, 11, 0x222222));
-  g.add(rotor);
-  const tail = box(0.06, 2.0, 0.25, 0x222222, 0.3, 2.4, -6.7);
-  g.add(tail);
-  return { group: g, rotor, tail };
+  return heliModel(color, 0x2a3a5a);
 }
 
 /** Steuereingaben: alle Achsen von -1 bis 1. */
@@ -70,12 +40,13 @@ export class Aircraft {
   /** Gashebel 0..1 (Flugzeug). */
   throttle = 0;
   crashed = false;
-  private rotor?: THREE.Group;
+  private rotor?: THREE.Object3D;
   private tail?: THREE.Mesh;
+  private prop?: THREE.Object3D;
   private rotorSpin = 0;
 
   constructor(readonly kind: AircraftKind, readonly name: string, readonly home: { x: number; z: number; y: number; heading: number }, color: number, opts: { jet?: boolean; scale?: number } = {}) {
-    if (kind === 'plane') this.group = buildPlane(color, opts.jet ?? false, opts.scale ?? 1);
+    if (kind === 'plane') { this.group = buildPlane(color, opts.jet ?? false, opts.scale ?? 1); this.prop = this.group.userData.prop; }
     else { const h = buildHeli(color); this.group = h.group; this.rotor = h.rotor; this.tail = h.tail; }
     this.x = home.x; this.y = home.y; this.z = home.z; this.heading = home.heading;
     this.sync();
@@ -100,6 +71,7 @@ export class Aircraft {
     const grounded = this.onGround(ground);
     if (this.kind === 'plane') this.updatePlane(dt, inp, ground, grounded, piloted);
     else this.updateHeli(dt, inp, ground, grounded, piloted);
+    if (this.prop) this.prop.rotation.z += dt * this.throttle * 60;
     if (this.rotor) { this.rotorSpin += dt * (piloted || this.y > ground + 0.3 ? 40 : 0); this.rotor.rotation.y = this.rotorSpin; if (this.tail) this.tail.rotation.x = this.rotorSpin * 1.2; }
     // Boden
     if (this.y <= ground) {

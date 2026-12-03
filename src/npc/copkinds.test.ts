@@ -36,10 +36,16 @@ describe('Neue Fahrzeuge', () => {
     a.damage(50); b.damage(50);
     expect(a.hp).toBeGreaterThan(b.hp);
   });
-  it('Panzer-Karosserie hat Ketten, Turm und Blaulicht', () => {
-    const t = new Vehicle({ ...VEHICLE_SPECS.suv, kind: 'tank', length: 7, width: 3.4, bodyH: 1.1, glass: false }, 0, 0, 0);
+  it('Panzer-Karosserie hat Wanne, Turm mit Mündung und Blaulicht nur bei der Armee', () => {
+    const t = new Vehicle({ ...VEHICLE_SPECS.tank, beacon: true }, 0, 0, 0);
     expect(t.beacon).not.toBeNull();
-    expect(t.group.children.length).toBeGreaterThan(8);
+    expect(t.turret).not.toBeNull();
+    expect(t.muzzle).not.toBeNull();
+    let meshes = 0;
+    t.group.traverse((o) => { if ((o as { isMesh?: boolean }).isMesh) meshes++; });
+    expect(meshes).toBeLessThanOrEqual(8); // detailliert, aber wenige Zeichenaufrufe
+    const own = new Vehicle(VEHICLE_SPECS.tank, 0, 0, 0);
+    expect(own.beacon).toBeNull();
   });
 });
 

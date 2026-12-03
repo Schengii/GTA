@@ -1,0 +1,195 @@
+import * as THREE from 'three';
+import { type Geo, extrudeY, extrudeZ, merge, paint, rod, vbox } from '../render/vcGeo';
+
+/**
+ * Detaillierte Modelle für Flugzeuge und Hubschrauber aus dem Baukasten (vcGeo): gedrehter Rumpf (Lathe), gepfeilte
+ * Tragflächen mit Winglets, Triebwerksgondeln mit Pylonen, Fensterreihe, Cockpitscheiben, Fahrwerk, Positionslichter;
+ * Hubschrauber mit Glaskanzel, verjüngtem Heckausleger, Triebwerksverkleidung, Kufen und vier Rotorblättern.
+ * Alles Vertexfarben, je Modell ein Mesh (plus drehende Teile). Nase nach +z, Ursprung am Boden, Maßstab über die Gruppe.
+ * Die Geometrien sind je Farbe zwischengespeichert und geteilt: nie mit `ownGeometry` markieren.
+ */
+export const aircraftMat = new THREE.MeshPhongMaterial({ vertexColors: true, shininess: 60, specular: 0x444444 });
+
+const WHITE = 0xf2f3f5, BELLY = 0xc9ccd2, METAL = 0x9aa0a8, DARK = 0x23262b, GLASS = 0x1c2a38, TIRE = 0x161616, RED = 0xd0201a, GREEN = 0x18b04a;
+
+/** Drehkörper entlang z aus (Radius, z)-Punkten, Mitte auf Höhe y. */
+function latheZ(prof: readonly [number, number][], y: number, color: number, seg = 16, sy = 1): Geo {
+  const g = new THREE.LatheGeometry(prof.map(([r, z]) => new THREE.Vector2(Math.max(r, 0.001), z)), seg);
+  g.rotateX(Math.PI / 2); // Drehachse y wird zu z (y-Werte des Profils zeigen danach nach +z)
+  if (sy !== 1) g.scale(1, sy, 1);
+  g.translate(0, y, 0);
+  return paint(g, color);
+}
+
+/** Stab von a nach b mit Radius r0 am Anfang und r1 am Ende. */
+function cone(ax: number, ay: number, az: number, bx: number, by: number, bz: number, r0: number, r1: number, color: number, seg = 10): Geo {
+  const d = new THREE.Vector3(bx - ax, by - ay, bz - az), len = d.length();
+  const g = new THREE.CylinderGeometry(r1, r0, len, seg, 1);
+  g.applyQuaternion(new THREE.Quaternion().setFromUnitVectors(new THREE.Vector3(0, 1, 0), d.normalize()));
+  g.translate((ax + bx) / 2, (ay + by) / 2, (az + bz) / 2);
+  return paint(g, color);
+}
+
+/** Seitenprofil (z/y) quer von x0 bis x1 (Seitenleitwerk). */
+function extrudeX(pts: readonly [number, number][], x0: number, x1: number, color: number): Geo {
+  const g = extrudeZ(pts, -x1, -x0, color);
+  g.rotateY(-Math.PI / 2);
+  return g;
+}
+
+function wheel(x: number, y: number, z: number, r: number, w: number): Geo[] {
+  return [rod(x - w / 2, y, z, x + w / 2, y, z, r, TIRE, 10), rod(x - w / 2 - 0.01, y, z, x + w / 2 + 0.01, y, z, r * 0.45, METAL, 8)];
+}
+
+export interface PlaneGeo { body: Geo; prop: Geo | null; propZ: number; propY: number }
+const planeCache = new Map<string, PlaneGeo>();
+
+/** Flugzeug (Maßstab 1: Rumpf 15 m): Kleinjet/Verkehrsflugzeug (`jet`) oder Propellermaschine mit Schulterdecker-Flügel. */
+export function planeGeometry(color: number, jet: boolean): PlaneGeo {
+  const key = `${color}|${jet}`;
+  const hit = planeCache.get(key);
+  if (hit) return hit;
+  const p: Geo[] = [];
+  const cy = 1.2, R = 0.85;
+  // Rumpf: Heck läuft schlank und leicht nach oben aus, Nase rund
+  p.push(latheZ([[0.05, -7.5], [0.3, -7.0], [0.55, -6.0], [0.78, -4.5], [R, -3.0], [R, 4.2], [0.8, 5.4], [0.65, 6.4], [0.42, 7.1], [0.15, 7.5], [0.02, 7.6]], cy, WHITE, 18));
+  p.push(latheZ([[0.5, -3.0], [R + 0.004, -2.9], [R + 0.004, 4.0], [0.5, 4.1]], cy - 0.12, BELLY, 18, 0.9)); // dunklere Bauchseite (leicht abgesetzt)
+  // Zierlinie und Leitwerk in Lackfarbe
+  for (const sx of [-1, 1]) {
+    p.push(vbox(0.03, 0.16, 10.6, sx * (R + 0.005), cy + 0.08, 0.6, color));
+    p.push(vbox(0.03, 0.05, 10.6, sx * (R + 0.006), cy - 0.08, 0.6, color));
+    // Fensterreihe (Kabine), Tür
+    for (let k = 0; k < (jet ? 14 : 6); k++) p.push(vbox(0.03, 0.2, 0.18, sx * (R + 0.008), cy + 0.36, -2.6 + k * (jet ? 0.5 : 0.7), GLASS));
+    p.push(vbox(0.03, 1.0, 0.55, sx * (R + 0.007), cy + 0.05, 4.4, BELLY));
+    // Cockpitscheiben
+    p.push(vbox(0.4, 0.22, 0.5, sx * 0.42, cy + 0.42, 6.3, GLASS, sx * 0.55, -0.35));
+  }
+  p.push(vbox(0.5, 0.2, 0.3, 0, cy + 0.5, 6.55, GLASS, 0, -0.6));
+  // Tragflächen: gepfeilt (Jet) bzw. gerade, hoch angesetzt (Propeller)
+  const wy = jet ? cy - 0.45 : cy + 0.72, span = jet ? 8.6 : 8.0;
+  for (const sx of [-1, 1]) {
+    const root = jet ? [[0.6, 1.6], [0.6, -1.6]] : [[0.4, 0.9], [0.4, -0.7]];
+    const tip = jet ? [[span, -2.5], [span, -3.4]] : [[span, 0.5], [span, -0.4]];
+    const pts: [number, number][] = [[sx * root[0][0], root[0][1]], [sx * tip[0][0], tip[0][1]], [sx * tip[1][0], tip[1][1]], [sx * root[1][0], root[1][1]]];
+    if (sx < 0) pts.reverse();
+    p.push(extrudeY(pts, wy, wy + 0.18, jet ? 0xdadde2 : WHITE));
+    p.push(vbox(0.12, 0.05, 0.4, sx * (span + 0.05), wy + 0.09, jet ? -2.8 : 0.1, sx > 0 ? GREEN : RED)); // Positionslicht
+    if (jet) {
+      p.push(extrudeX([[-2.5, wy + 0.1], [-3.4, wy + 0.1], [-3.8, wy + 1.0], [-3.4, wy + 1.0]], sx * span - 0.06, sx * span + 0.06, color)); // Winglet
+      // Triebwerk mit Pylon, Einlauf und Schubdüse
+      const ex = sx * 3.3, ey = wy - 0.55;
+      p.push(cone(ex, ey, -0.6, ex, ey, 2.0, 0.42, 0.55, METAL, 14));
+      p.push(rod(ex, ey, 2.0, ex, ey, 2.06, 0.5, DARK, 14));
+      p.push(cone(ex, ey, -1.2, ex, ey, -0.6, 0.25, 0.42, DARK, 12));
+      p.push(vbox(0.16, 0.5, 1.8, ex, ey + 0.45, 0.2, 0xdadde2));
+      p.push(vbox(0.02, 0.3, 1.2, ex + sx * 0.5, ey, 0.6, color)); // Zierstreifen an der Gondel
+    } else {
+      p.push(rod(sx * 0.82, cy - 0.3, 0.2, sx * 3.2, wy, 0.2, 0.06, METAL, 6)); // Flügelstrebe
+    }
+  }
+  // Höhenleitwerk und Seitenleitwerk
+  for (const sx of [-1, 1]) {
+    const pts: [number, number][] = [[sx * 0.2, -5.6], [sx * 3.0, -7.0], [sx * 3.0, -7.6], [sx * 0.2, -7.2]];
+    if (sx < 0) pts.reverse();
+    p.push(extrudeY(pts, cy + 0.15, cy + 0.27, 0xdadde2));
+  }
+  p.push(extrudeX([[-4.6, cy + 0.5], [-7.0, cy + 0.5], [-7.7, cy + 3.4], [-6.6, cy + 3.4]], -0.1, 0.1, color));
+  p.push(vbox(0.06, 0.12, 0.3, 0, cy + 3.45, -7.1, RED)); // Leuchtfeuer oben
+  // Fahrwerk: Bugrad und zwei Hauptfahrwerke
+  p.push(rod(0, 0.35, 5.0, 0, cy - 0.6, 5.0, 0.06, METAL, 6), ...wheel(0, 0.3, 5.0, 0.3, 0.22));
+  for (const sx of [-1, 1]) {
+    const gx = sx * (jet ? 1.5 : 1.3), gz = jet ? -0.9 : -0.2;
+    p.push(rod(gx, 0.38, gz, sx * 0.7, cy - 0.5, gz, 0.08, METAL, 6), ...wheel(gx, 0.35, gz, 0.35, 0.3));
+    if (jet) p.push(...wheel(gx, 0.35, gz - 0.8, 0.35, 0.3), rod(gx, 0.36, gz, gx, 0.36, gz - 0.8, 0.06, METAL, 4));
+  }
+  // Propeller: Nabenhaube am Rumpf, Blätter als eigenes Teil (dreht sich)
+  let prop: Geo | null = null;
+  if (!jet) {
+    p.push(cone(0, cy, 7.4, 0, cy, 8.1, 0.32, 0.04, color, 12));
+    const blades: Geo[] = [];
+    for (let k = 0; k < 3; k++) {
+      const a = (k / 3) * Math.PI * 2, b = vbox(0.18, 1.45, 0.05, 0, 0.78, 0, DARK);
+      b.rotateZ(a); blades.push(b);
+    }
+    prop = merge(blades);
+  }
+  const res: PlaneGeo = { body: merge(p), prop, propZ: 7.65, propY: cy };
+  planeCache.set(key, res);
+  return res;
+}
+
+export interface HeliGeo { body: Geo; rotor: Geo; tail: Geo; rotorY: number; tailPos: [number, number, number] }
+const heliCache = new Map<string, HeliGeo>();
+
+/** Hubschrauber: Rumpf in `color`, Zierstreifen in `accent`, Unterseite `belly`. */
+export function heliGeometry(color: number, accent = 0xffffff, belly = 0xe8ecf2): HeliGeo {
+  const key = `${color}|${accent}|${belly}`;
+  const hit = heliCache.get(key);
+  if (hit) return hit;
+  const p: Geo[] = [];
+  // Rumpf: abgerundete Kabine, dahinter Triebwerksverkleidung
+  const cab = new THREE.SphereGeometry(1, 18, 12); cab.scale(1.12, 0.95, 2.35); cab.translate(0, 1.5, 0.1);
+  p.push(paint(cab, color));
+  const low = new THREE.SphereGeometry(1, 18, 8, 0, Math.PI * 2, Math.PI * 0.55, Math.PI * 0.45); low.scale(1.13, 0.96, 2.36); low.translate(0, 1.5, 0.1);
+  p.push(paint(low, belly));
+  const glass = new THREE.SphereGeometry(1, 16, 10, 0, Math.PI, 0.25, Math.PI * 0.42); glass.scale(1.0, 0.88, 1.35); // vordere Hälfte (z > 0) glass.translate(0, 1.55, 1.15);
+  p.push(paint(glass, GLASS));
+  for (const sx of [-1, 1]) {
+    p.push(vbox(0.03, 0.12, 2.6, sx * 1.11, 1.45, -0.1, accent)); // Zierstreifen
+    p.push(vbox(0.03, 0.75, 0.9, sx * 1.09, 1.5, -0.5, GLASS)); // Seitenfenster
+    p.push(vbox(0.03, 0.9, 0.05, sx * 1.1, 1.5, 0.15, DARK)); // Türfuge
+  }
+  p.push(vbox(1.1, 0.55, 2.2, 0, 2.45, -0.6, color), vbox(0.9, 0.12, 1.6, 0, 2.75, -0.5, METAL)); // Triebwerk
+  for (const sx of [-1, 1]) p.push(rod(sx * 0.35, 2.45, -1.7, sx * 0.45, 2.55, -2.1, 0.13, DARK, 8)); // Abgasrohre
+  // Heckausleger, Leitwerk, Endrohr
+  p.push(cone(0, 1.85, -1.8, 0, 2.15, -6.8, 0.42, 0.16, color, 12));
+  p.push(extrudeX([[-6.3, 2.1], [-7.2, 2.1], [-7.5, 3.4], [-7.0, 3.4]], -0.06, 0.06, color));
+  p.push(vbox(1.8, 0.07, 0.5, 0, 2.15, -6.0, color));
+  p.push(vbox(0.06, 0.12, 0.3, 0, 3.45, -7.3, RED));
+  // Kufen mit Streben
+  for (const sx of [-1, 1]) {
+    p.push(rod(sx * 1.0, 0.08, -1.3, sx * 1.0, 0.08, 1.4, 0.06, DARK, 6), rod(sx * 1.0, 0.08, 1.4, sx * 1.0, 0.3, 1.8, 0.06, DARK, 6));
+    for (const z of [-0.8, 0.9]) p.push(rod(sx * 1.0, 0.08, z, sx * 0.55, 0.75, z, 0.05, DARK, 6));
+    p.push(vbox(0.06, 0.06, 0.2, sx * 1.15, 1.3, 1.6, sx > 0 ? GREEN : RED));
+  }
+  p.push(rod(0, 2.8, -0.2, 0, 3.05, -0.2, 0.14, DARK, 10)); // Rotormast
+  // Hauptrotor (Ursprung am Mast): vier Blätter, Nabe
+  const r: Geo[] = [rod(0, -0.05, 0, 0, 0.1, 0, 0.26, METAL, 10)];
+  for (let k = 0; k < 4; k++) { const b = vbox(0.3, 0.05, 5.4, 0, 0.02, 2.8, DARK); b.rotateY((k / 4) * Math.PI * 2); r.push(b); }
+  for (let k = 0; k < 4; k++) { const t = vbox(0.31, 0.055, 0.35, 0, 0.02, 5.35, 0xe0b400); t.rotateY((k / 4) * Math.PI * 2); r.push(t); } // gelbe Blattspitzen
+  // Heckrotor (Ursprung an der Nabe, dreht um x)
+  const t: Geo[] = [rod(-0.12, 0, 0, 0.12, 0, 0, 0.08, METAL, 8)];
+  for (let k = 0; k < 2; k++) { const b = vbox(0.04, 1.3, 0.16, 0.1, 0, 0, DARK); b.rotateX((k / 2) * Math.PI + 0.3); t.push(b); }
+  const res: HeliGeo = { body: merge(p), rotor: merge(r), tail: merge(t), rotorY: 3.05, tailPos: [0.18, 2.9, -7.25] };
+  heliCache.set(key, res);
+  return res;
+}
+
+/** Flugzeug als Gruppe (Maßstab s); `userData.prop` ist der drehbare Propeller (falls vorhanden). */
+export function planeModel(color: number, jet: boolean, s: number): THREE.Group {
+  const geo = planeGeometry(color, jet), g = new THREE.Group();
+  const body = new THREE.Mesh(geo.body, aircraftMat);
+  body.castShadow = true;
+  g.add(body);
+  if (geo.prop) {
+    const prop = new THREE.Mesh(geo.prop, aircraftMat);
+    prop.position.set(0, geo.propY, geo.propZ);
+    g.add(prop);
+    g.userData.prop = prop;
+  }
+  g.scale.setScalar(s);
+  return g;
+}
+
+/** Hubschrauber als Gruppe mit drehbarem Haupt- und Heckrotor. */
+export function heliModel(color: number, accent?: number, belly?: number): { group: THREE.Group; rotor: THREE.Mesh; tail: THREE.Mesh } {
+  const geo = heliGeometry(color, accent, belly), g = new THREE.Group();
+  const body = new THREE.Mesh(geo.body, aircraftMat);
+  body.castShadow = true;
+  const rotor = new THREE.Mesh(geo.rotor, aircraftMat);
+  rotor.position.y = geo.rotorY;
+  const tail = new THREE.Mesh(geo.tail, aircraftMat);
+  tail.position.set(...geo.tailPos);
+  g.add(body, rotor, tail);
+  return { group: g, rotor, tail };
+}

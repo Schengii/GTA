@@ -18,7 +18,7 @@ const REVIEWED: Record<string, string[]> = {
   ],
   'ui/phone.ts': ['clock()'], // Uhrzeit hh:mm
   'ui/shopMenu.ts': ['label', 'right', 'maxKey'], // item(): Aufrufer escapen Bezeichnungen, Preise sind Zahlen
-  'ui/weaponMenu.ts': ['id', 'has ? ammo : \'nicht im Besitz\''], // WeaponId und Munitionszahlen
+  'ui/weaponMenu.ts': ['id', 'has ? ammo : \'nicht im Besitz\'', 'weaponIcon(id)'], // WeaponId, Munitionszahlen, festes SVG aus ui/weaponIcons.ts
 };
 
 /**

@@ -14,6 +14,10 @@ export const REALTOR_STOCK = ['studio', 'loft', 'apartment', 'penthouse', 'villa
 /** Fahrzeuge im Autohaus, gleiche Reihenfolge wie die Artikel (Schlüssel in VEHICLE_SPECS). */
 export const DEALER_STOCK = ['bike', 'taxi', 'sedan', 'sport', 'scooter', 'hatch', 'suv', 'pickup', 'muscle'] as const;
 export type DealerVehicle = typeof DEALER_STOCK[number];
+/** Eigene Fahrzeuge: Autohaus-Ware und der Kampfpanzer aus der Militärbasis. */
+export type OwnedVehicle = DealerVehicle | 'tank';
+/** Preis des Kampfpanzers im Kommando der Militärbasis. */
+export const TANK_PRICE = 75000;
 /** Höchstzahl gleichzeitig besessener Fahrzeuge. */
 export const MAX_OWNED = 5;
 
@@ -103,6 +107,7 @@ export const SHOPS: Record<ShopKind, ShopDef> = {
       { label: 'Sturmgewehr (Armeebestand)', price: 2000 },
       { label: '5 Granaten', price: 220 },
       { label: 'Munition für alle Waffen', price: 100 },
+      { label: 'Kampfpanzer (steht danach auf dem Stellplatz vor dem Kommando)', price: TANK_PRICE },
     ],
   },
   airport: {
@@ -208,6 +213,8 @@ export interface ShopCtx {
   buyFleet?(kind: FleetKind): BuyResult;
   /** Liefert ein Fahrzeug vor die Ladentür; false, wenn kein Platz mehr ist. */
   deliver?(vehicle: DealerVehicle): boolean;
+  /** Militärbasis: Kampfpanzer auf den Stellplatz vor dem Kommando stellen; false, wenn kein Platz ist. */
+  deliverTank?(): boolean;
   /** Waffen und Munition des Spielers. */
   loadout?: Loadout;
   /** Fahndung um n Sterne senken ('all' = beenden); false, wenn keine Fahndung läuft. */
@@ -299,6 +306,12 @@ export function buy(kind: ShopKind, index: number, ctx: ShopCtx): BuyResult {
   }
   if (kind === 'military') {
     const lo = ctx.loadout;
+    if (index === 4) {
+      if (!ctx.deliverTank) return { ok: false, msg: 'Der Fuhrpark ist geschlossen.' };
+      if (!ctx.deliverTank()) return { ok: false, msg: `Kein Platz: Stellplatz belegt oder schon ${ctx.ownedCap ?? MAX_OWNED} eigene Fahrzeuge.` };
+      pay();
+      return { ok: true, msg: 'Der Kampfpanzer steht vor dem Kommando. G oder Linksklick: Kanone, Maus: Turm.' };
+    }
     if (index === 0) {
       if (stats.armor >= 100) return { ok: false, msg: 'Deine Weste ist noch intakt.' };
       pay(); stats.addArmor(100);
