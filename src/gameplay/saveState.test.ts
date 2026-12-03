@@ -72,6 +72,12 @@ describe('Spielstand-Zustand', () => {
       expect(settlePendingDeath({ ...dying(), money: 90000 }, pending(true)).money).toBe(90000 - 300);
     });
 
+    it('Festnahme zieht die Waffen ein (Pistole mit einem Magazin bleibt), Tod nicht', () => {
+      const armed = { ...dying(), weapons: { owned: ['pistol', 'smg', 'grenade'], ammo: { pistol: [5, 60], smg: [30, 90], grenade: [0, 4] }, bat: true } };
+      expect(settlePendingDeath(armed, pending(true)).weapons).toEqual({ owned: ['pistol'], ammo: { pistol: [12, 0] }, bat: true });
+      expect(settlePendingDeath(armed, pending(false)).weapons).toEqual(armed.weapons);
+    });
+
     it('Neuladen nach dem Abrechnen ergibt denselben Stand', () => {
       const r = settlePendingDeath(dying(), pending(true));
       const { maxHealth: _m, ...back } = saveToState(parseSave(serializeSave(snapshotToSave(r)))!);

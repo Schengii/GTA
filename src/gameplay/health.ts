@@ -2,6 +2,16 @@
 /** Geldverlust bei Tod oder Festnahme: Anteil `fraction` des Bargelds über `keep`, höchstens `cap`. */
 export const penaltyLoss = (money: number, fraction: number, cap = Infinity, keep = 0) => Math.min(cap, Math.floor(Math.max(0, money - keep) * fraction));
 
+/** Anteil des Bargelds (über PENALTY_KEEP), den Tod (Krankenhausrechnung) bzw. Festnahme kosten. */
+export const DEATH_PENALTY = 0.1, BUST_PENALTY = 0.15;
+/** Die ersten Dollar sind geschützt (Anfang nicht zu hart). */
+export const PENALTY_KEEP = 150;
+/** Höchstverlust nach Level: Stufe 1 wie bisher $300, je Stufe +$150, Festnahme das 1,5-Fache (Tod höchstens $2000, Festnahme $3000). */
+export function penaltyCap(level: number, busted: boolean): number {
+  const base = Math.min(2000, 300 + 150 * Math.max(0, Math.floor(level) - 1));
+  return busted ? Math.round(base * 1.5) : base;
+}
+
 export class PlayerStats {
   /** Höchstleben: 200, steigt mit dem Spieler-Level (siehe level.ts, main.ts setzt es). */
   maxHealth = 200;

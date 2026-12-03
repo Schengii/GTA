@@ -4,6 +4,7 @@ import { parseHome, type HomeState } from './home';
 import { parseProgress, type ProgressData } from './progress';
 import { levelOf, maxHealthFor } from './level';
 import { penaltyLoss } from './health';
+import { Loadout } from '../combat/weapons';
 
 /** Alles, was ein Spielstand festhält, als einfache Werte (kein DOM, keine Szene). `main.ts` füllt es beim Speichern und liest es beim Laden. */
 export interface GameSnapshot {
@@ -41,6 +42,9 @@ export interface PendingDeath {
   jail: number;
 }
 
+/** Gespeicherte Waffen nach dem Einziehen bei der Festnahme (wie `Loadout.confiscate`). */
+const confiscatedSave = (w: unknown) => { const l = Loadout.fromJSON(w); l.confiscate(); return l.toJSON(); };
+
 /** Stand so, als wäre der Respawn schon geschehen: Neuladen im Todesbildschirm umgeht damit weder Geldverlust noch Haft. */
 export function settlePendingDeath(s: GameSnapshot, p: PendingDeath): GameSnapshot {
   return {
@@ -48,6 +52,7 @@ export function settlePendingDeath(s: GameSnapshot, p: PendingDeath): GameSnapsh
     money: s.money - penaltyLoss(s.money, p.penalty, p.cap, p.keep),
     health: p.maxHealth, armor: 0, x: p.spot.x, z: p.spot.z,
     heat: 0, lethal: false, jail: p.busted ? p.jail : 0,
+    weapons: p.busted ? confiscatedSave(s.weapons) : s.weapons,
   };
 }
 
