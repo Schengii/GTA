@@ -5,6 +5,8 @@ import { terrainHeight } from '../world/terrain';
 /** Hubschrauber ab 4 Sternen, Beschuss bei 5. */
 export const heliForStars = (stars: number) => stars >= 4;
 export const HELI_FIRE_RANGE = 70;
+/** Höchsttempo bei der Verfolgung (m/s): bei 4 Sternen 86 km/h, damit schnelle Flucht im Auto gelingt; bei 5 Sternen 108 km/h. */
+export const heliSpeedFor = (stars: number) => (stars >= 5 ? 30 : 24);
 export const HELI_DAMAGE = 2.5;
 
 const policeBody = new THREE.MeshLambertMaterial({ color: 0x1b2a4a });
@@ -78,12 +80,12 @@ export class PoliceHeli {
   distTo(x: number, z: number) { return Math.hypot(this.x - x, this.z - z); }
 
   /** Fliegt Kreise um das Ziel (tx, tz); ty = Bodenhöhe dort. `flash` lässt das Blaulicht wechseln. */
-  update(dt: number, tx: number, tz: number, ty: number, flash: boolean, lit = true) {
+  update(dt: number, tx: number, tz: number, ty: number, flash: boolean, lit = true, maxSpeed = 30) {
     if (!this.leaving) this.angle += dt * 0.5; // beim Abziehen in feste Richtung davonfliegen
     const R = this.leaving ? 400 : 22;
     const gx = tx + Math.cos(this.angle) * R, gz = tz + Math.sin(this.angle) * R;
     const d = Math.hypot(gx - this.x, gz - this.z);
-    const sp = Math.min(d * 1.2, this.leaving ? 38 : 30);
+    const sp = Math.min(d * 1.2, this.leaving ? 38 : maxSpeed);
     if (d > 0.5) { this.x += ((gx - this.x) / d) * sp * dt; this.z += ((gz - this.z) / d) * sp * dt; }
     const wantY = Math.max(terrainHeight(this.x, this.z), ty) + (this.leaving ? 120 : 30);
     this.y += (wantY - this.y) * Math.min(1, dt * 0.8);
