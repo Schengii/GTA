@@ -9,20 +9,24 @@ test.describe('Polizei und Militär', () => {
     const res = await page.evaluate(() => {
       const g = (window as any).__game;
       g.ui.start(); g.step(0.05);
-      const out: { reach: number; downs: number }[] = [];
+      const out: { reach: number; downs: number; all: number }[] = [];
       for (const [px, pz] of [[30, 62], [-90, 30], [120, -60]]) {
         g.tp(px, pz, 0); for (let i = 0; i < 20; i++) g.step(0.05);
         g.police.clear(); g.wanted.clear(); g.wanted.atLeast(16);
         const seen = new Set(g.pedestrians.peds.filter((p: any) => p.hp <= 0 || p.state === 'down'));
-        let downs = 0, reach = -1, minD = 1e9;
+        let downs = 0, all = 0, reach = -1, minD = 1e9;
         for (let i = 0; i < 1200; i++) {
           g.stats.hp = 200; g.wanted.atLeast(16);
           g.step(0.05);
-          for (const p of g.pedestrians.peds) if ((p.hp <= 0 || p.state === 'down') && !seen.has(p)) { seen.add(p); downs++; }
+          for (const p of g.pedestrians.peds) if ((p.hp <= 0 || p.state === 'down') && !seen.has(p)) {
+            seen.add(p); all++;
+            // nur Passanten zählen, die eine Streife umgefahren hat (der übrige Zufallsverkehr weicht zwischen Rechnern ab)
+            if (g.police.cops.some((c: any) => Math.hypot(c.vehicle.x - p.x, c.vehicle.z - p.z) < 6)) downs++;
+          }
           for (const c of g.police.cops) minD = Math.min(minD, Math.hypot(c.vehicle.x - px, c.vehicle.z - pz));
           if (reach < 0 && minD < 25) reach = i * 0.05;
         }
-        out.push({ reach, downs });
+        out.push({ reach, downs, all });
       }
       return out;
     });
