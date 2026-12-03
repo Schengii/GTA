@@ -83,8 +83,7 @@ import { XP, addXp, levelInfo, levelOf, levelReward, maxHealthFor, ownedCapFor, 
 import { decodeVehicle, encodeVehicle, isTuned } from './gameplay/tuning';
 import { createRobberyAftermath } from './gameplay/robberyAftermath';
 import { PRIVATE_KINDS, SERVICE_KINDS, SHOPS, buy, type OwnedVehicle, type ShopKind, carSellValue, robberyLoot, muggingLoot } from './gameplay/shops';
-import { homeDecor } from './world/interior';
-import { INTERIOR_Y, ROOM, CLERK_Z, DOOR_Z, buildInterior, clampToRoom, pushOutOfBoxes, type Interior } from './world/interior';
+import { INTERIOR_Y, ROOM, CLERK_Z, DOOR_Z, clampToRoom, pushOutOfBoxes, type Interior } from './world/interiorLayout';
 import { hideSpot, type HideSpot } from './gameplay/hiding';
 import { overpassHeight } from './world/overpass';
 import { SoldCars } from './gameplay/carSale';
@@ -342,6 +341,13 @@ sideMarker.add(new THREE.Mesh(new THREE.TorusGeometry(4, 0.25, 8, 28).rotateX(Ma
 scene.add(sideMarker);
 // Läden: Innenräume liegen unter der Stadt (siehe world/interior.ts)
 const interiors = new Map<ShopKind, Interior>();
+/** Innenräume bauen (world/interior.ts) wird nachgeladen: beim Start im Hintergrund, spätestens beim ersten Betreten. */
+type InteriorModule = typeof import('./world/interior');
+let interiorMod: InteriorModule | null = null, interiorLoad: Promise<InteriorModule> | null = null;
+function loadInterior() {
+  return interiorLoad ??= import('./world/interior').then((m) => (interiorMod = m)).catch((e: unknown) => { interiorLoad = null; throw e; });
+}
+void loadInterior().catch(() => {});
 let interior: { kind: ShopKind; data: Interior; cx: number; cz: number; prop?: string } | null = null;
 /** Immobilien, Lager und Garage des Spielers (siehe gameplay/home.ts). */
 let home = emptyHome();
@@ -1123,11 +1129,15 @@ const canHideIn = (kind: ShopKind, prop?: string) => wanted.stars < 5 && (kind =
 function enterShop(kind: ShopKind, dx: number, dz: number, prop?: string) {
   if (kind === 'police' && wanted.stars >= 4) { banner('DIE WACHEN SPERREN DIE TÜR'); return; }
   if (wanted.stars > 0 && !canHideIn(kind, prop) && kind !== 'prison' && (kind !== 'police' || wanted.stars >= 4) && kind !== 'military' && kind !== 'barracks' && kind !== 'armory' && kind !== 'infirmary') { banner('TÜR VERSCHLOSSEN'); return; } // Gefängnis (Kaution), Kommando und Kaserne (Sperrgebiet, Wachen) bleiben bei Fahndung offen
+  if (!interiorMod) { // noch nicht geladen (sehr früh nach dem Start): betreten, sobald das Modul da ist
+    loadInterior().then(() => enterShop(kind, dx, dz, prop), () => banner('TÜR KLEMMT – SPÄTER NOCH EINMAL'));
+    return;
+  }
   let data = interiors.get(kind);
-  if (!data) { data = buildInterior(kind); interiors.set(kind, data); }
+  if (!data) { data = interiorMod.buildInterior(kind); interiors.set(kind, data); }
   if (kind === 'home') { // Einrichtungsstufe der Immobilie als Schmuck im Wohnraum
     const lv = upgradeLevel(home, prop ?? 'home', 'comfort');
-    if (decorLevel !== lv || !decor) { if (decor) data.group.remove(decor); decor = homeDecor(lv); decorLevel = lv; }
+    if (decorLevel !== lv || !decor) { if (decor) data.group.remove(decor); decor = interiorMod.homeDecor(lv); decorLevel = lv; }
     data.group.add(decor);
   }
   data.group.position.set(dx, INTERIOR_Y, dz);
@@ -1359,6 +1369,8 @@ const jailer = createJail(lockupEnv, () => {
   player.rotation.y = Math.PI / 2; yaw = -Math.PI / 2;
 });
 const startJail = (stars: number) => jailer.start(stars);
+/** Restzeit einer geladenen Haft, solange das Innenraum-Modul noch lädt (siehe loadInterior). */
+let pendingJail = 0;
 
 function interiorHints() {
   if (!interior) return;
@@ -2135,7 +2147,7 @@ function saveGame() {
     owned: owned.filter((o) => !o.v.wrecked).map((o) => encodeVehicle(o.key, o.v.tune)),
     weapons: loadout.toJSON(),
     progress, earned: stats.earned, home, fleet: fleetMgr.save(), canisters: fuel.canisters,
-    heat: wanted.heat, lethal: wanted.lethal, jail: jailer.state?.t ?? 0,
+    heat: wanted.heat, lethal: wanted.lethal, jail: jailer.state?.t ?? pendingJail,
   };
   const pending = pendingDeath();
   writeSave(snapshotToSave(pending ? settlePendingDeath(snap, pending) : snap));
@@ -2171,7 +2183,10 @@ if (loaded) {
   // Gekaufte Fahrzeuge parken in einer Reihe am Bordstein neben dem Startpunkt
   saved.owned.forEach((key, i) => addOwned(key, START_X + 18 + i * 9, START_Z - 5.5, -Math.PI / 2));
   missions.offerNear(saved.x, saved.z);
-  if (saved.jail > 0) jailer.start(1, saved.jail); // Haft läuft nach dem Neuladen weiter
+  if (saved.jail > 0) { // Haft läuft nach dem Neuladen weiter, sobald der Innenraum geladen ist (bis dahin im Spielstand gemerkt)
+    pendingJail = saved.jail;
+    loadInterior().then(() => { if (pendingJail > 0) jailer.start(1, pendingJail); pendingJail = 0; }, () => {});
+  }
   banner('SPIEL GELADEN');
 }
 setInterval(() => { if (!document.hidden && state === 'playing') saveGame(); }, 10000);
@@ -2317,7 +2332,7 @@ if (import.meta.env.DEV) input.onKeyDown((e) => {
   if (e.code === 'KeyN' && e.shiftKey) { clearSave(); removeEventListener('beforeunload', saveGame); location.reload(); }
 });
 
-if (import.meta.env.DEV) installDebugApi({
+if (import.meta.env.DEV) void loadInterior().finally(() => installDebugApi({
   progress,
   ramps,
   stunts,
@@ -2407,7 +2422,7 @@ if (import.meta.env.DEV) installDebugApi({
   JEWELVAN_SPEC,
   repairCrew,
   aftermath,
-});
+})).catch(() => {});
 
 // Leistungsanzeige (F3): FPS, Drawcalls, Dreiecke
 const perfEl = document.getElementById('perf')!;
