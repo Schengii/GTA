@@ -47,6 +47,7 @@ import { Wildlife } from './world/wildlife';
 import { ParkedCars } from './vehicles/parkedCars';
 import { RescueService } from './traffic/rescue';
 import { MedicService, BRIBE, BRIBE_AMMO } from './traffic/medics';
+import { HearseService } from './traffic/hearse';
 import { BusPassengers } from './traffic/busPassengers';
 import { waterTime, wetUniform } from './render/materials';
 import { createSceneBasics } from './render/sceneSetup';
@@ -253,6 +254,8 @@ const police = new PoliceManager(scene, vehicles);
 let medics!: MedicService;
 police.releasePatrol = (v) => { traffic.release(v); v.disposable = true; };
 medics = new MedicService(scene, vehicles, pedestrians, { hospitals: (x, z, r) => city.stationsNear(x, z, r).filter((s) => s.kind === 'hospital') });
+/** Leichenwagen: holt gefundene Tote ab (Verletzte nimmt der Rettungswagen mit). */
+const hearses = new HearseService(scene, vehicles, pedestrians);
 /** Notruf vom Handy: Streife, Rettungswagen und Feuerwehr fahren zum Spieler (traffic/dispatch.ts). */
 const ejectedDrivers = new EjectedDrivers(scene);
 const debris = new DebrisField(scene);
@@ -320,7 +323,7 @@ police.bystanders = () => pedestrians.peds; // Streifen bremsen und weichen Pass
  */
 const camMeshes = buildCameraMeshes();
 scene.add(camMeshes.poles, camMeshes.walls, camMeshes.heads);
-let camList: SecCam[] = [], camT = 0, camBannerT = 0;
+let camList: SecCam[] = [], camT = 0, camBannerT = 0, spotT = 0, spotBannerT = 0;
 /** Zerschossene Kameras: Sekunden bis zum Ersatz. Gehäuse der intakten Kameras (für Treffer) werden mit der Liste neu bestimmt. */
 const camOff = new Map<string, number>();
 let camHeads: { id: string; x: number; y: number; z: number }[] = [];
@@ -472,6 +475,12 @@ pedestrians.onWitness.push((x, z) => { police.report(x, z); });
 pedestrians.onReport.push((x, z) => { // Anruf eines Zeugen: offene Taten dort werden gemeldet; sonst (Überfall-Zeuge) wie bisher
   if (wanted.witnessCall(x, z)) return;
   wanted.crime(1.5); police.tip(x, z); police.report(x, z); banner('EIN ZEUGE HAT DIE POLIZEI GERUFEN');
+});
+pedestrians.onSighting.push((x, z) => { // Passant hat den Gesuchten gesehen: Polizei sucht dort weiter
+  if (wanted.stars === 0) return;
+  police.tip(x, z); wanted.unseen = Math.min(wanted.unseen, 2);
+  spotT = 12; // nach einer Meldung eine Weile keine weitere
+  if (spotBannerT <= 0) { spotBannerT = 10; banner('EIN PASSANT HAT DICH GEMELDET'); }
 });
 pedestrians.onHit.push((v) => { if (v === driving && wanted.offense(1.5, { x: v.x, z: v.z, r: 40 }) === 'police') { wanted.atLeast(8); wanted.markLethal(); } });
 pedestrians.onAttack.push((dmg) => { if (!driving && !interior) { stats.damage(dmg, 0.3); hurtEl.style.opacity = '1'; hurtT = 0.3; sfx.crash(4); } });
@@ -1053,6 +1062,7 @@ function boardVehicle(near: Vehicle) {
     else if (near.aiControlled && wanted.offense(0.8, { x: near.x, z: near.z, r: 25 }) === 'police') wanted.atLeast(3); // Auto-Klau: sieht ein Beamter zu, Verhaftung
     rescue.release(near);
     medics.release(near);
+    hearses.release(near);
     traffic.release(near); // übernommenes KI-Auto
     countryTraffic.release(near);
     if (owned.some((o) => o.v === near)) near.disposable = false; // eigener Wagen bleibt bestehen, auch weit weg (traffic.release markiert sonst jedes Auto als wegräumbar)
@@ -1997,6 +2007,9 @@ function updatePolice(dt: number, px: number, pz: number) {
       wanted.unseen = Math.min(wanted.unseen, 2);
       if (camBannerT <= 0) { camBannerT = 8; banner('KAMERA HAT DICH ERFASST'); }
     }
+    // Passanten erkennen den Gesuchten und rufen an (gemeldet wird der Ort, an dem sie ihn gesehen haben)
+    spotT -= dt; spotBannerT -= dt;
+    if (spotT <= 0) { spotT = 2; if (wanted.stars > 0 && police.searching && !interior && !police.playerHidden && (!driving || driving.speed < 12) && Math.random() < 0.3) pedestrians.spotWanted(px, pz, police.copLos!); } // aus einem schnellen Auto erkennt dich keiner
   }
   wanted.update(dt, police.seesPlayer(px, pz), police.nearest(px, pz) > 120 && police.heliDistance(px, pz) > 160, police.playerHidden);
   vehicleDamage.update(dt);
@@ -2116,6 +2129,7 @@ function update(dt: number) {
   pedestrians.update(dt, player.position.x, player.position.z, vehicles, traffic.time, city);
   rescue.update(dt, player.position.x, player.position.z, city);
   medics.update(dt, player.position.x, player.position.z, city);
+  hearses.update(dt, player.position.x, player.position.z, city);
   dispatch.update(dt, player.position.x, player.position.z, city);
   if (phone.open) { if (state !== 'playing' || phoneBlock() || interior) closePhone(); else { phoneT -= dt; if (phoneT <= 0) { phoneT = 0.5; phoneView.render(); } } }
   updatePatient();
@@ -2448,6 +2462,7 @@ if (import.meta.env.DEV) void loadInterior().finally(() => installDebugApi({
   police,
   rescue,
   medics,
+  hearses,
   get player() { return player; },
   /** Figur des Spielers (Posen wie handsUp); Getter, weil setOutfit sie ersetzt. */
   get playerHuman() { return playerHuman; },

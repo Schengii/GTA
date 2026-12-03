@@ -47,7 +47,7 @@ export interface VehicleSpec {
   /** Lackfarbe darf der Verkehr nicht zufällig überschreiben (Taxi, Bus). */
   fixedColor?: boolean;
   /** Zusatzausstattung der Karosserie: Pritsche, Müllaufbau, Blaulicht usw. */
-  style?: 'pickup' | 'ambulance' | 'police' | 'garbage' | 'wagon' | 'muscle' | 'cabrio' | 'limo' | 'truck' | 'fire' | 'camper' | 'armored';
+  style?: 'pickup' | 'ambulance' | 'police' | 'garbage' | 'wagon' | 'muscle' | 'cabrio' | 'limo' | 'truck' | 'fire' | 'camper' | 'armored' | 'hearse';
 }
 
 export const VEHICLE_SPECS = {
@@ -60,6 +60,7 @@ export const VEHICLE_SPECS = {
   suv: { name: 'Geländewagen', maxSpeed: 35, accel: 11, brake: 22, steerMax: 0.5, grip: 5.5, length: 4.6, width: 2.0, color: 0x39424a, bodyH: 0.75, cabinLen: 0.62, cabinH: 0.55, cabinZ: -0.12, glass: true, fragile: 0.85 },
   pickup: { name: 'Pickup', maxSpeed: 34, accel: 11, brake: 21, steerMax: 0.5, grip: 5.5, length: 5.2, width: 2.0, color: 0xb5651d, bodyH: 0.7, cabinLen: 0.34, cabinH: 0.5, cabinZ: 0.14, glass: true, style: 'pickup', fragile: 0.9 },
   ambulance: { name: 'Krankenwagen', maxSpeed: 36, accel: 11, brake: 22, steerMax: 0.5, grip: 5, length: 5.4, width: 2.1, color: 0xf2f2f2, bodyH: 0.7, cabinLen: 0.7, cabinH: 0.95, cabinZ: -0.1, glass: false, style: 'ambulance', fixedColor: true, fragile: 0.8 },
+  hearse: { name: 'Leichenwagen', maxSpeed: 32, accel: 9, brake: 22, steerMax: 0.5, grip: 5.5, length: 5.7, width: 1.95, color: 0x101114, bodyH: 0.58, cabinLen: 0.76, cabinH: 0.62, cabinZ: -0.1, glass: true, style: 'hearse', fixedColor: true },
   garbage: { name: 'Müllwagen', maxSpeed: 22, accel: 5.5, brake: 17, steerMax: 0.45, grip: 4.8, length: 7.2, width: 2.4, color: 0x3c8d4f, bodyH: 1.3, cabinLen: 0.28, cabinH: 0.7, cabinZ: 0.36, glass: true, style: 'garbage', fixedColor: true, fragile: 0.6 },
   scooter: { name: 'Roller', maxSpeed: 27, accel: 12, brake: 18, steerMax: 0.75, grip: 8, length: 1.8, width: 0.7, color: 0xe58aa8, bodyH: 0.35, cabinLen: 0, cabinH: 0, cabinZ: 0, glass: false, kind: 'bike', fragile: 1.8 },
   bike: { name: 'Motorrad', maxSpeed: 50, accel: 24, brake: 26, steerMax: 0.7, grip: 9, length: 2.2, width: 0.8, color: 0x1f6fd0, bodyH: 0.4, cabinLen: 0, cabinH: 0, cabinZ: 0, glass: false, kind: 'bike', fragile: 1.7 },
@@ -832,6 +833,25 @@ export class Vehicle {
       case 'wagon': // Dachreling
         for (const sx of [-1, 1]) this.group.add(box(0.05, 0.06, L * 0.6, trimMat, sx * W * 0.4, cabY + spec.cabinH / 2 + 0.09, -L * 0.1, false));
         break;
+      case 'hearse': { // vorn helle Gardinen, hinten geschlossene Seitenwand mit Chrom-Zierbügel (Landau), Chromleiste am Dach
+        const curtain = new THREE.MeshLambertMaterial({ color: 0xd8d2c4 }), chrome = new THREE.MeshPhongMaterial({ color: 0xd8dde2, shininess: 90 });
+        const zf = L * spec.cabinZ + L * spec.cabinLen * 0.08, zm = zf - L * spec.cabinLen * 0.22, zr = zf - L * spec.cabinLen * 0.5;
+        const gy = cabY + 0.02, gh = spec.cabinH * 0.6;
+        for (const sx of [-1, 1]) {
+          const x = sx * (W * 0.43 + 0.05); // knapp außen auf der Seitenscheibe
+          this.group.add(box(0.03, gh, zf - zm, curtain, x, gy, (zf + zm) / 2));
+          for (let k = 1; k < 4; k++) this.group.add(box(0.04, gh, 0.025, trimMat, x + sx * 0.006, gy, zf - (zf - zm) * k / 4)); // Falten
+          this.group.add(box(0.04, gh + 0.06, zm - zr, bodyMat, x + sx * 0.004, gy, (zm + zr) / 2)); // geschlossene Seitenwand
+          const lx = x + sx * 0.03, lc = (zm + zr) / 2; // Landau-Bügel: zwei Bögen und Mittelstück
+          this.group.add(box(0.03, 0.05, (zm - zr) * 0.55, chrome, lx, gy + 0.02, lc));
+          this.group.add(box(0.03, 0.2, 0.05, chrome, lx, gy + 0.1, lc + (zm - zr) * 0.27));
+          this.group.add(box(0.03, 0.2, 0.05, chrome, lx, gy - 0.06, lc - (zm - zr) * 0.27));
+          this.group.add(box(0.03, 0.05, 0.2, chrome, lx, gy + 0.19, lc + (zm - zr) * 0.27 + 0.08));
+          this.group.add(box(0.03, 0.05, 0.2, chrome, lx, gy - 0.15, lc - (zm - zr) * 0.27 - 0.08));
+        }
+        this.group.add(box(W * 0.8, 0.03, L * spec.cabinLen * 0.7, chrome, 0, cabY + spec.cabinH / 2 + 0.03, L * spec.cabinZ - 0.2, false));
+        break;
+      }
       case 'police': {
         const by = cabY + spec.cabinH / 2 + 0.12, bz = L * spec.cabinZ;
         const red = new THREE.MeshBasicMaterial({ color: 0x400000 }), blue = new THREE.MeshBasicMaterial({ color: 0x000a40 });

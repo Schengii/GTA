@@ -5,12 +5,15 @@ Format nach [Keep a Changelog](https://keepachangelog.com/de/1.1.0/). Versionen 
 ## [Unreleased]
 
 ### Hinzugefügt
+- Leichenwagen (`traffic/hearse.ts`, Spec `hearse` mit Gardinen und Landau-Bügel): Tote Passanten bleiben liegen (`CORPSE_STAY` 300 s, höchstens 10), bis ein Zeuge sie findet; nach dem Anruf kommt erst die Polizei, nach `HEARSE_DELAY` der Leichenwagen. Zwei Bestatter decken den Toten mit einem Tuch zu, heben ihn auf die Trage und laden ihn ein (`StretcherCrew` mit `{ hearse: true }`). Verletzte holt weiter der Rettungswagen. Am Wrack ist der Fahrer in 30 % der Fälle tot (`WRECK_DEAD_CHANCE`): dann Leichenwagen ohne Blaulicht statt Rettungswagen.
+- Polizeisuche: Passanten erkennen den Gesuchten während der Fahndung (bis 20 m, freie Sicht, nicht aus schnellem Auto) und melden den Ort (`spotWanted`, `onSighting`); Streifen ohne Sicht suchen die Straßen um den letzten bekannten Ort ab (`searchPoint`, `SEARCH_R` 70 m) statt dort stehen zu bleiben.
 - Überwachungskameras lassen sich zerschießen: Gehäuse klappt herunter, die Kamera meldet nichts mehr und ist auf der Minikarte grau, nach 3 Minuten wird sie ersetzt (`camHead`, `CAM_REPAIR` in `world/cameras.ts`, Treffer `kind: 'camera'` in `combat/bulletWiring.ts`).
 - Fahndung nur mit Zeugen: Straftaten auf der Straße zählen nur, wenn ein Beamter zusieht (sofort), eine Überwachungskamera sie aufnimmt (nach 3 s Auswertung) oder ein Passant sie bemerkt und anruft (6 s, abbrechbar). Die Polizei sucht dann am Tatort, nicht beim Spieler. Ohne Zeugen keine Sterne (`Wanted.offense`, `PedestrianManager.witnessCrime`).
 - Überwachungskameras an rund einem Drittel der Kreuzungen (Mast am Bordstein) und über Ladentüren (Bank, Juwelier, Waffenladen, Kiosk, Wache immer, sonst jeder zweite Laden), sichtbar auf der Minikarte. Bei Fahndung melden sie die Position des Spielers (`world/cameras.ts`, `world/cameraMesh.ts`).
 - Mehr Streifenwagen im Verkehr (tags 3, nachts 5, an Banken und Wachen mehr).
 
 ### Behoben
+- Stand-Überfall rief zwei Zeugen gleichzeitig ans Telefon (Tat und Überfall getrennt gemeldet); `witnessHoldup` übernimmt einen Anrufer in der Nähe.
 - Nach dem Tod kamen Sterne zurück: Ein Zeuge, der gerade telefonierte, meldete nach dem Aufwachen noch eine Tat. Beim Respawn werden jetzt Anrufe (`cancelReports`), offene Meldungen, Granaten und Kugeln abgebrochen.
 - 5 Sterne waren unentrinnbar: Hubschrauber flog 30 m/s (jetzt 18/21 m/s), Polizisten zu Fuß und Straßensperren hielten die Fahndung aus jeder Entfernung am Laufen (jetzt 35/45 m), Sperren entstanden in endloser Kette vor dem Spieler, Verstärkung erschien beim Spieler statt am letzten bekannten Ort. Gemessen: gerade Flucht mit 40 m/s frei nach 39 s, Zickzack durch die Stadt mit 32 m/s nach 82 s, mit 4 Sternen und 25 m/s nach 148 s.
 - KI-Verkehr blieb an festen Hindernissen (Masten, Straßenmöbel) hängen: Er sah nur Autos und Fußgänger, und ein Wagen, der gegen etwas drückte, galt nie als festgefahren. Jetzt vorausschauen, links vorbeifahren oder anhalten, sonst zurücksetzen (`traffic/obstacleAvoid.ts`). Gemessen: vorher standen Wagen bis 137 s, jetzt keiner länger als 30 s ohne Grund.

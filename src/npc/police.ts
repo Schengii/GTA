@@ -55,6 +55,8 @@ import { findPath, type Pt } from './pathfind';
 import { planRoute } from '../traffic/autodrive';
 
 export interface Cop {
+  /** Suchpunkt auf einer Straße um den letzten bekannten Ort (nur ohne Sicht). */
+  search?: { x: number; z: number; cx: number; cz: number; t: number };
   vehicle: Vehicle;
   /** Vom Militär entsandt (Panzer aus der Basis, ab 5 Sternen). */
   military?: boolean;
@@ -207,6 +209,8 @@ export function copHeading(x: number, z: number, tx: number, tz: number): number
  */
 /** Polizisten zu Fuß und Straßensperren sehen den Gesuchten nur aus der Nähe (m). */
 export const OFFICER_SIGHT = 35, BLOCK_SIGHT = 45;
+/** Absuchen ohne Sicht: Umkreis um den letzten bekannten Ort (m), längste Zeit je Suchpunkt (s). */
+export const SEARCH_R = 70, SEARCH_HOLD = 20;
 export const CHASE_DIRECT = 45, CHASE_CITY = 0.85, CHASE_TURN = 10;
 /** Fußgänger: Abstand (m), ab dem eine Streife vor ihnen anhält; Zivilautos: Sicherheitsabstand. */
 export const PED_STOP = 3.5, CAR_GAP = 2.5;
@@ -601,6 +605,24 @@ export class PoliceManager {
   /** Hinweis (Zeuge, Kamera): die Polizei sucht ab jetzt um diesen Ort, solange sie den Spieler nicht selbst sieht. */
   tip(x: number, z: number) { this.lastSeen = { x, z }; }
 
+  /**
+   * Suchpunkt einer Streife: zuerst der gemeldete Ort selbst, danach zufällige Punkte auf Straßen im Umkreis von `SEARCH_R`
+   * (Straßenmitten liegen bei i·62+55). Neuer Punkt, wenn erreicht, nach `SEARCH_HOLD` s oder wenn sich der Ort verschiebt.
+   */
+  private searchPoint(c: Cop, cx: number, cz: number, dt: number) {
+    const v = c.vehicle, s = c.search;
+    const moved = !s || Math.hypot(s.cx - cx, s.cz - cz) > 30;
+    if (moved) { c.search = { x: cx, z: cz, cx, cz, t: 0 }; return c.search; }
+    s.t += dt;
+    if (Math.hypot(s.x - v.x, s.z - v.z) < 16 || s.t > SEARCH_HOLD) {
+      const line = ROAD_SNAP;
+      const rx = cx + (Math.random() * 2 - 1) * SEARCH_R, rz = cz + (Math.random() * 2 - 1) * SEARCH_R;
+      if (Math.random() < 0.5) { s.x = line(rx); s.z = rz; } else { s.x = rx; s.z = line(rz); }
+      s.t = 0;
+    }
+    return s;
+  }
+
   /** Blaulicht eines Wagens (0 aus, 1 rot, 2 blau). */
   setBeaconPhase(c: Cop, phase: 0 | 1 | 2) { setBeacon(c, phase); }
 
@@ -869,6 +891,8 @@ export class PoliceManager {
     const livePeds = stars > 0 ? this.bystanders().filter((p) => p.hp > 0).map((p) => p.human.group.position) : [];
     for (let i = this.cops.length - 1; i >= 0; i--) {
       const c = this.cops[i], v = c.vehicle;
+      const goal = !seen && this.lastSeen && !c.military ? this.searchPoint(c, ax, az, dt) : null; // ohne Sicht: Straßen um den gemeldeten Ort absuchen
+      const gx = goal ? goal.x : ax, gz = goal ? goal.z : az;
       if (v.wrecked) { v.aiControlled = false; this.cops.splice(i, 1); continue; } // Wrack bleibt liegen
       const dx = tx - v.x, dz = tz - v.z;
       const dist = Math.hypot(dx, dz);
@@ -894,23 +918,23 @@ export class PoliceManager {
         c.pathT -= dt;
         if (c.lostT > 2 && c.pathT <= 0 && dist > 60) { // hängt fest: Weg um das Hindernis suchen
           c.pathT = 3;
-          const p = findPath(v.x, v.z, ax, az, terrainBlocked);
+          const p = findPath(v.x, v.z, gx, gz, terrainBlocked);
           if (p && p.length > 1) { c.path = p; c.pathAge = 0; }
         }
       }
       if (wild && !c.path && trackProgress(c, dist, dt, v.speed)) { this.spawnTimer = Math.max(this.spawnTimer, 4); this.remove(i); continue; } // hängt fest: Ersatz fährt von einer Landstraße los
       if (stars > 0) {
-        let want = wild && c.path ? Math.atan2(c.path[0].x - v.x, c.path[0].z - v.z) : copHeading(v.x, v.z, ax, az);
+        let want = wild && c.path ? Math.atan2(c.path[0].x - v.x, c.path[0].z - v.z) : copHeading(v.x, v.z, gx, gz);
         if (v.x > BASE.x0 && v.x < BASE.x1 && v.z > BASE.z0 && v.z < BASE.z1) { // in der Basis: erst durch das nächstgelegene Tor
-          const g = BASE_GATES.map((q) => ({ q, d: Math.hypot(q.x - v.x, q.z - v.z) + Math.hypot(q.x - ax, q.z - az) })).sort((m, n) => m.d - n.d)[0].q;
+          const g = BASE_GATES.map((q) => ({ q, d: Math.hypot(q.x - v.x, q.z - v.z) + Math.hypot(q.x - gx, q.z - gz) })).sort((m, n) => m.d - n.d)[0].q;
           want = Math.atan2(g.x - v.x, g.z - v.z);
         }
-        const adist = Math.hypot(ax - v.x, az - v.z);
+        const adist = Math.hypot(gx - v.x, gz - v.z);
         const city = inCityAt(v.x, v.z), inBase = v.x > BASE.x0 && v.x < BASE.x1 && v.z > BASE.z0 && v.z < BASE.z1;
         let turnAhead = 0, distToTurn = Infinity;
         if (city && !inBase && adist > CHASE_DIRECT) { // weit weg: über die Straßen statt quer über Gehwege und Plätze
           c.routeT = (c.routeT ?? 0) - dt;
-          if (!c.route || !c.routeTo || c.routeT <= 0 || Math.hypot(c.routeTo.x - ax, c.routeTo.z - az) > 25) { c.route = planRoute(v, ax, az, false); c.routeTo = { x: ax, z: az }; c.routeT = 2.5; }
+          if (!c.route || !c.routeTo || c.routeT <= 0 || Math.hypot(c.routeTo.x - gx, c.routeTo.z - gz) > 25) { c.route = planRoute(v, gx, gz, false); c.routeTo = { x: gx, z: gz }; c.routeT = 2.5; }
           while (c.route.length && Math.hypot(c.route[0].x - v.x, c.route[0].z - v.z) < 10) c.route.shift();
           const r0 = c.route[0];
           if (r0) {
@@ -939,7 +963,7 @@ export class PoliceManager {
           steer = -Math.sign(delta) * 0.8;
         } else {
           steer = THREE.MathUtils.clamp(delta * 2.2, -1, 1);
-          throttle = Math.abs(delta) > 1.9 ? 0.4 : dist < 20 && targetSpeed < 3.5 ? 0 : !seen && Math.hypot(ax - v.x, az - v.z) < 22 ? 0.3 : 1;
+          throttle = Math.abs(delta) > 1.9 ? 0.4 : dist < 20 && targetSpeed < 3.5 ? 0 : !seen && Math.hypot(gx - v.x, gz - v.z) < 22 ? 0.3 : 1;
           if (!wild) { // Stadt: Tempo nach Lage (Kurven, Fußgänger, Autos davor)
             const len = 8 + v.speed * 1.6, hw = v.spec.width / 2 + 1.6; // breit genug für Passanten, die vom Bordstein auf die Fahrbahn treten
             const pd = clearAhead(v.x, v.z, v.heading, len, hw, peds), cd = clearAhead(v.x, v.z, v.heading, 5 + v.speed, v.spec.width / 2 + 0.6, civ);
