@@ -11,7 +11,7 @@ import { segment, ROAD_WIDTH, type SegType } from '../world/network';
 import { TRAM_LENGTH, tramPoint } from '../world/tramRoute';
 
 /** Farbe der Straßenbahn (Linie, Haltestellen, Bahnen) auf beiden Karten. */
-export const TRAM_COLOR = '#f2c200';
+export const TRAM_COLOR = '#2ec4b6'; // türkis: nicht mit Missionen (gelb) und Schulen verwechseln
 /** Streckenpunkte der Straßenbahn alle 6 m (einmal berechnet). */
 let tramPath: { x: number; z: number }[] | null = null;
 /** Straßenbahn-Ring als gelbe Linie mit dunklem Rand (in die schon transformierte Zeichenfläche). */
@@ -315,6 +315,7 @@ export class BigMap {
   /** Klick auf die Karte: Weltposition (für die Markierung). */
   onPick: ((x: number, z: number) => void) | null = null;
   private last = { px: 0, pz: 0 };
+  private leg!: HTMLElement;
 
   constructor(legend: { color: string; label: string; key?: string; glyph?: string }[]) {
     this.root.id = 'bigmap';
@@ -326,9 +327,13 @@ export class BigMap {
     const leg = document.createElement('div');
     leg.className = 'bm-legend';
     leg.innerHTML = legend.map((l) => `<span${l.key ? ` data-key="${esc(l.key)}" class="bm-f"` : ''}><i style="background:${esc(l.color)}">${esc(l.glyph ?? '')}</i>${esc(l.label)}</span>`).join('') + '<span class="bm-keys">Mausrad: Zoom · Klick: Markierung setzen oder entfernen · Legende anklicken: ein- und ausblenden · M oder Esc: schließen</span>';
-    leg.addEventListener('click', (e) => { const el = (e.target as HTMLElement).closest<HTMLElement>('[data-key]'); if (!el) return; const k = el.dataset.key!; if (this.hidden.has(k)) this.hidden.delete(k); else this.hidden.add(k); el.classList.toggle('off', this.hidden.has(k)); });
+    leg.addEventListener('click', (e) => { const el = (e.target as HTMLElement).closest<HTMLElement>('[data-key]'); if (!el) return; const k = el.dataset.key!; if (this.hidden.has(k)) this.hidden.delete(k); else this.hidden.add(k); for (const s of leg.querySelectorAll<HTMLElement>(`[data-key="${k}"]`)) s.classList.toggle('off', this.hidden.has(k)); });
     this.canvas.addEventListener('click', (e) => { const r = this.canvas.getBoundingClientRect(); const w = fromMap((e.clientX - r.left) * (this.size / r.width), (e.clientY - r.top) * (this.size / r.height), this.last.px, this.last.pz, this.size, this.range); this.onPick?.(w.x, w.z); });
-    this.root.append(title, this.canvas, leg);
+    const main = document.createElement('div');
+    main.className = 'bm-main';
+    main.append(title, this.canvas);
+    this.root.append(main, leg);
+    this.leg = leg;
     document.body.appendChild(this.root);
     this.ctx = this.canvas.getContext('2d')!;
     this.root.addEventListener('wheel', (e) => { e.preventDefault(); this.range = zoomRange(this.range, e.deltaY < 0 ? -1 : 1); });
@@ -342,7 +347,11 @@ export class BigMap {
 
   private resize() {
     const dpr = Math.min(2, window.devicePixelRatio || 1);
-    this.size = Math.max(320, Math.floor(Math.min(innerWidth * 0.92, innerHeight * 0.8)));
+    // Querformat: Legende als Spalte neben der Karte (passt auch bei 1280×720), sonst darunter mit eigener Bildlaufleiste
+    const side = innerWidth / innerHeight >= 1.45 && innerWidth >= 1000;
+    this.root.classList.toggle('bm-side', side);
+    this.size = Math.max(320, Math.floor(side ? Math.min(innerWidth - 560, innerHeight * 0.86) : Math.min(innerWidth * 0.92, innerHeight * 0.68)));
+    if (this.leg) this.leg.style.maxHeight = side ? `${Math.floor(innerHeight * 0.9)}px` : `${Math.max(80, innerHeight - this.size - 70)}px`;
     this.canvas.width = this.canvas.height = Math.round(this.size * dpr);
     this.canvas.style.width = this.canvas.style.height = `${this.size}px`;
     this.ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
