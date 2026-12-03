@@ -21,10 +21,17 @@ const REVIEWED: Record<string, string[]> = {
   'ui/weaponMenu.ts': ['id', 'has ? ammo : \'nicht im Besitz\''], // WeaponId und Munitionszahlen
 };
 
-/** Quelltext aller Module unter src (ohne Tests), Schlüssel relativ zu src. */
+/**
+ * Quelltext aller Module unter src (ohne Tests), Schlüssel relativ zu src.
+ * Bewusst über fs statt `import.meta.glob('?raw')`: als Modul geladen gälten alle Dateien für die
+ * Coverage als getestet und zählten mit 0 Zeilen (main.ts fehlte so im Bericht, die Schwelle griff nicht).
+ */
+type Fs = { readFileSync(p: string, enc: 'utf8'): string; readdirSync(p: string, o: { recursive: true }): string[] };
+const fs = (globalThis as unknown as { process: { getBuiltinModule(id: string): unknown } }).process.getBuiltinModule('node:fs') as Fs;
 const SOURCES: Record<string, string> = Object.fromEntries(
-  Object.entries(import.meta.glob<string>(['../**/*.ts', '!../**/*.test.ts'], { query: '?raw', import: 'default', eager: true }))
-    .map(([k, v]) => [k.replace(/^\.\//, 'ui/').replace(/^\.\.\//, ''), v]));
+  fs.readdirSync('src', { recursive: true }).map((p) => p.replace(/\\/g, '/'))
+    .filter((p) => p.endsWith('.ts') && !p.endsWith('.test.ts'))
+    .map((p) => [p, fs.readFileSync(`src/${p}`, 'utf8')]));
 
 /** Inhalte aller `${…}` einer Zeile (verschachtelte Klammern berücksichtigt). */
 function interpolations(line: string): string[] {
