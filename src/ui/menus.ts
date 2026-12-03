@@ -263,12 +263,12 @@ export class Menus {
   }
 
   /** Festnahme: Kaution zahlen und frei sein oder ins Gefängnis (bail = null: keine Kaution möglich, z. B. bei Mord). */
-  showBusted(bail: number | null, canPay: boolean, loss: number) {
+  showBusted(bail: number | null, canPay: boolean, loss: number, weapons = false) {
     this.render('m-dead', `
       <div class="m-title dead">FESTGENOMMEN</div>
       <div class="m-sub">${bail === null ? 'Wegen einer schweren Tat gibt es keine Kaution.' : `Kaution: $${bail}${canPay ? '' : ' – du hast nicht genug Geld'}`}</div>
       ${bail !== null && canPay ? `<button class="primary" data-act="bail">Kaution zahlen ($${bail})</button>` : ''}
-      <button ${bail !== null && canPay ? '' : 'class="primary" '}data-act="respawn">Gefängnis (Verlust: $${loss})</button>`);
+      <button ${bail !== null && canPay ? '' : 'class="primary" '}data-act="respawn">Gefängnis (Verlust: $${loss}${weapons ? ', Waffen eingezogen' : ''})</button>`);
     this.setKeys((e) => { if (e.code === 'Enter' || e.code === 'Space') { e.preventDefault(); e.stopPropagation(); if (bail !== null && canPay) this.h.onBail?.(); else this.h.onRespawn(); } });
   }
 

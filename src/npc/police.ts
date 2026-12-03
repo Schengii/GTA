@@ -5,7 +5,7 @@ import { CELL, groundHeight } from '../world/city';
 import { createHuman, type Human } from './human';
 import { nearestNode, nodeCoord, stepToward } from './pedGraph';
 import { BLOCK, CHUNK_SIZE } from '../world/dims';
-import { PoliceHeli, heliForStars, HELI_FIRE_RANGE } from './helicopter';
+import { PoliceHeli, heliForStars, heliSpeedFor, HELI_FIRE_RANGE } from './helicopter';
 import { BASE, SEA_LEVEL, WILD_ROAD_SPACING, ROAD_OFFSET, isCityChunk, terrainHeight } from '../world/terrain';
 import { buildRoadblockDecor } from './roadblockDecor';
 import { freeParkingSpot } from '../world/parking';
@@ -956,7 +956,7 @@ export class PoliceManager {
       if (!want) h.leaving = true;
       const gy = groundHeight(tx, tz);
       this.heliLit = !this.playerHidden && stars >= 4 && !h.leaving && h.distTo(tx, tz) < 260 && (this.heliSight ? this.heliSight(h.x, h.y - 1.4, h.z, tx, gy + 1.5, tz) : true);
-      h.update(dt, ax, az, groundHeight(ax, az), phase, this.heliLit); // ohne Sicht kreist er über dem letzten bekannten Ort
+      h.update(dt, ax, az, groundHeight(ax, az), phase, this.heliLit, heliSpeedFor(stars)); // ohne Sicht kreist er über dem letzten bekannten Ort
       if (stars >= 5 && !h.leaving && this.heliLit && h.distTo(tx, tz) < HELI_FIRE_RANGE) {
         h.fireCd -= dt;
         if (h.fireCd <= 0) { h.fireCd = 1.8 + Math.random() * 1.4; this.onHeliFire.forEach((f) => f(h.x, h.y - 1, h.z, tx, tz)); }

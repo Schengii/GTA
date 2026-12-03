@@ -46,7 +46,7 @@ import { inCityRiver, riverBlockWater, RIVER_SWIM_Y } from './world/river';
 import { CELL } from './world/dims';
 import { biomeSky, SEA_LEVEL, PIER_X, PIER_Z, PIER_LEN, tunnelFloorAt } from './world/terrain';
 import { signalState } from './traffic/signals';
-import { PlayerStats } from './gameplay/health';
+import { BUST_PENALTY, DEATH_PENALTY, PENALTY_KEEP, PlayerStats, penaltyCap } from './gameplay/health';
 import { Wanted } from './gameplay/wanted';
 import { clearSave, loadSave, writeSave } from './gameplay/save';
 import { Input, type InputTarget } from './ui/input';
@@ -1810,12 +1810,8 @@ input.onKeyDown((e) => {
   input.consume(e.code);
 });
 
-/** Höchstverlust bei Tod oder Festnahme in Dollar. */
-const PENALTY_CAP = 300;
-/** Die ersten Dollar sind beim Tod geschützt (Anfang nicht zu hart). */
-const PENALTY_KEEP = 150;
-/** Anteil des Bargelds (über PENALTY_KEEP), den Tod bzw. Festnahme kosten. */
-const DEATH_PENALTY = 0.05, BUST_PENALTY = 0.1;
+/** Höchstverlust bei Tod oder Festnahme, gestaffelt nach Level (siehe `penaltyCap`). */
+const capFor = (busted: boolean) => penaltyCap(levelOf(progress.xp), busted);
 
 /** Aufwachpunkt nach dem Tod: vor der Tür der Immobilie, die als Respawn-Punkt gewählt ist. */
 function wakeSpot() {
@@ -1828,7 +1824,9 @@ function respawnPlayer(text: string, penalty: number) {
   aftermath.reset();
   leaveShop();
   const starsBefore = wanted.stars;
-  const loss = stats.penalty(penalty, PENALTY_CAP, PENALTY_KEEP);
+  const busted = text === 'FESTGENOMMEN';
+  const loss = stats.penalty(penalty, capFor(busted), PENALTY_KEEP);
+  const taken = busted ? loadout.confiscate() : 0; // Festnahme: Waffen eingezogen (Lager zu Hause bleibt)
   stats.respawn();
   wanted.clear();
   police.clear();
@@ -1845,8 +1843,8 @@ function respawnPlayer(text: string, penalty: number) {
     player.rotation.y = -Math.PI / 2; yaw = Math.PI / 2; // zur Tür gedreht, Kamera auf der Straßenseite
   }
   vy = 0;
-  banner(`${text}  -$${loss}`);
-  if (text === 'FESTGENOMMEN' && !testMode) startJail(starsBefore);
+  banner(`${text}  -$${loss}${taken > 0 ? ' · WAFFEN EINGEZOGEN' : ''}`);
+  if (busted && !testMode) startJail(starsBefore);
   else if (!testMode) { playerHuman.fall(1); startCine({ kind: 'wake', done: () => {} }); } // wacht vor der Tür auf
 }
 
@@ -2837,7 +2835,7 @@ function pendingDeath(): PendingDeath | null {
   const d = deathInfo ?? (cine?.kind === 'bust' ? { text: 'FESTGENOMMEN', penalty: BUST_PENALTY } : stats.dead ? { text: 'GESTORBEN', penalty: DEATH_PENALTY } : null);
   if (!d) return null;
   const busted = d.text === 'FESTGENOMMEN';
-  return { busted, penalty: d.penalty, cap: PENALTY_CAP, keep: PENALTY_KEEP, spot: busted ? PRISON_DOOR : wakeSpot(), maxHealth: stats.maxHealth, jail: jailTime(wanted.stars) };
+  return { busted, penalty: d.penalty, cap: capFor(busted), keep: PENALTY_KEEP, spot: busted ? PRISON_DOOR : wakeSpot(), maxHealth: stats.maxHealth, jail: jailTime(wanted.stars) };
 }
 const loaded = loadSave();
 if (loaded) {
@@ -2984,8 +2982,8 @@ function triggerDeath(text: string, penalty: number) {
   if (text === 'FESTGENOMMEN') { // Wer nur gestohlen hat, kann sich freikaufen; bei schweren Taten gibt es keine Kaution
     const bail = wanted.lethal || wanted.stars >= 4 ? null : 250 + 250 * wanted.stars;
     bailOffer = bail;
-    menus.showBusted(bail, bail !== null && stats.money >= bail, penaltyPreview(stats.money, penalty, PENALTY_CAP, PENALTY_KEEP));
-  } else menus.showDeath(text, penaltyPreview(stats.money, penalty, PENALTY_CAP, PENALTY_KEEP));
+    menus.showBusted(bail, bail !== null && stats.money >= bail, penaltyPreview(stats.money, penalty, capFor(true), PENALTY_KEEP), loadout.owned.size > 1);
+  } else menus.showDeath(text, penaltyPreview(stats.money, penalty, capFor(false), PENALTY_KEEP));
 }
 
 /** Eingefrorenes Bild (Menü, Pause, Karte, Tod): nur Hintergrund und Karte zeichnen. */

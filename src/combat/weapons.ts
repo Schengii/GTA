@@ -158,6 +158,16 @@ export class Loadout {
     return `${s.name} ${this.reloading ? 'lädt …' : `${a.mag} / ${a.reserve}`}`;
   }
 
+  /** Festnahme: Die Polizei zieht alle Waffen ein, es bleibt die Pistole mit einem Magazin (Schläger bleibt). Gibt die Zahl der eingezogenen Waffen zurück. */
+  confiscate(): number {
+    let n = 0;
+    for (const id of WEAPON_IDS) if (id !== 'pistol' && this.owned.has(id)) { this.owned.delete(id); this.ammo[id] = { mag: 0, reserve: 0 }; n++; }
+    this.owned.add('pistol');
+    this.ammo.pistol = { mag: WEAPONS.pistol.mag, reserve: 0 };
+    this.current = 'pistol'; this.reloadT = 0;
+    return n;
+  }
+
   toJSON(): WeaponSave {
     const ammo: WeaponSave['ammo'] = {};
     for (const id of WEAPON_IDS) if (this.owned.has(id)) ammo[id] = [this.ammo[id].mag, this.ammo[id].reserve];

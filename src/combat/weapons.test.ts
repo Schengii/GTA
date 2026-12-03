@@ -2,6 +2,18 @@ import { describe, expect, it } from 'vitest';
 import { AMMO_PACK, Loadout, MeleeCombo, WEAPONS } from './weapons';
 
 describe('Loadout', () => {
+  it('Festnahme: confiscate nimmt alle Waffen außer der Pistole (ein Magazin), Schläger bleibt', () => {
+    const l = new Loadout();
+    l.give('smg'); l.give('rifle'); l.give('grenade', 3); l.bat = true; l.select('rifle');
+    expect(l.confiscate()).toBe(3);
+    expect([...l.owned]).toEqual(['pistol']);
+    expect(l.current).toBe('pistol');
+    expect(l.ammo.pistol).toEqual({ mag: WEAPONS.pistol.mag, reserve: 0 });
+    expect(l.total('smg') + l.total('rifle') + l.total('grenade')).toBe(0);
+    expect(l.bat).toBe(true);
+    expect(new Loadout().confiscate()).toBe(0);
+  });
+
   it('startet mit Pistole (voll geladen) und sonst nichts', () => {
     const l = new Loadout();
     expect([...l.owned]).toEqual(['pistol']);
