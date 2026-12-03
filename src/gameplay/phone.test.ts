@@ -71,6 +71,15 @@ describe('Handy', () => {
     m.choose(3);
     expect(log).toContain('clear');
   });
+  it('Navi: Militärbasis und Flughafen bleiben auch bei vielen nahen Zielen in der Liste', () => {
+    const near = Array.from({ length: 9 }, (_, i) => ({ label: 'Tankstelle ' + i, x: i, z: 0, dist: 100 + i }));
+    const { e } = env({ navTargets: () => [...near, { label: 'Militärbasis (Tor)', x: 3038, z: 115, dist: 3000 }, { label: 'Flughafen (Terminal)', x: 2155, z: -566, dist: 2200 }] });
+    const m = new PhoneMenu(e); m.show(); m.choose(6);
+    const labels = m.view()!.items.map((i) => i.label);
+    expect(labels.length).toBe(8); // 7 Ziele + Markierung löschen
+    expect(labels).toContain('Militärbasis (Tor)');
+    expect(labels).toContain('Flughafen (Terminal)');
+  });
   it('falsche Auswahl und geschlossenes Handy tun nichts', () => {
     const { e, log } = env();
     const m = new PhoneMenu(e);

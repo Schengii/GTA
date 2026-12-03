@@ -52,6 +52,7 @@ function setBeacon(c: Cop, phase: 0 | 1 | 2) {
 }
 
 import { findPath, type Pt } from './pathfind';
+import { planRoute } from '../traffic/autodrive';
 
 export interface Cop {
   vehicle: Vehicle;
@@ -71,6 +72,8 @@ export interface Cop {
   path: Pt[] | null;
   pathAge: number;
   pathT: number;
+  /** Stadt: Weg über das Straßennetz zum Spieler (Kreuzungen), Ziel der Planung und Sekunden bis zur nächsten. */
+  route?: { x: number; z: number }[]; routeTo?: { x: number; z: number }; routeT?: number;
   glowR: THREE.Sprite | null;
   glowB: THREE.Sprite | null;
   busted: number;
@@ -195,6 +198,40 @@ export function copHeading(x: number, z: number, tx: number, tz: number): number
   const sgn = Math.sign(ahead);
   const side = Math.max(-1, Math.min(1, -off * 0.15)); // sanft zur Straßenmitte
   return alongZ ? Math.atan2(side, sgn) : Math.atan2(sgn, side);
+}
+
+/**
+ * Verfolgung in der Stadt mit Rücksicht: Unter `CHASE_DIRECT` Metern fährt die Streife direkt auf den Spieler zu, sonst über
+ * die Straßen (keine Abkürzung über Gehwege und Plätze). Höchsttempo in der Stadt `CHASE_CITY` × Höchstgeschwindigkeit, in
+ * Kurven `CHASE_TURN` m/s. Vor Fußgängern und Zivilautos im Fahrweg wird gebremst und ausgewichen.
+ */
+export const CHASE_DIRECT = 45, CHASE_CITY = 0.85, CHASE_TURN = 10;
+/** Fußgänger: Abstand (m), ab dem eine Streife vor ihnen anhält; Zivilautos: Sicherheitsabstand. */
+export const PED_STOP = 3.5, CAR_GAP = 2.5;
+
+/** Abstand zum nächsten Punkt im Fahrweg (Korridor der Länge `len` und halben Breite `hw` vor dem Wagen), sonst Infinity. */
+export function clearAhead(x: number, z: number, heading: number, len: number, hw: number, pts: Iterable<{ x: number; z: number }>): number {
+  const s = Math.sin(heading), c = Math.cos(heading);
+  let best = Infinity;
+  for (const p of pts) {
+    const dx = p.x - x, dz = p.z - z, f = dx * s + dz * c;
+    if (f <= 0 || f > len) continue;
+    if (Math.abs(dx * c - dz * s) < hw && f < best) best = f;
+  }
+  return best;
+}
+
+/**
+ * Wunschtempo einer Streife in der Stadt (m/s): Grenze für die Stadt, langsamer beim Einlenken und vor Kurven auf dem Weg,
+ * Halt vor Fußgängern, Abstand zu Autos davor.
+ */
+export function chaseSpeedCap(maxSpeed: number, steerDelta: number, turnAhead: number, distToTurn: number, speed: number, pedDist: number, carDist: number, carLen: number): number {
+  let cap = maxSpeed * CHASE_CITY;
+  if (Math.abs(steerDelta) > 0.4) cap = Math.min(cap, CHASE_TURN);
+  if (turnAhead > 0.6 && distToTurn < Math.max(14, speed * 1.6)) cap = Math.min(cap, CHASE_TURN);
+  if (pedDist < Infinity) cap = Math.min(cap, Math.max(0, (pedDist - PED_STOP) * 1.3));
+  if (carDist < Infinity) cap = Math.min(cap, Math.max(0, (carDist - carLen / 2 - CAR_GAP) * 1.4));
+  return cap;
 }
 
 /** Wagen im Gelände, der sich nicht mehr nähert: nach `LOST_AFTER` Sekunden ohne 15 m Fortschritt gilt er als hängengeblieben. */
@@ -358,6 +395,8 @@ export class PoliceManager {
   /** Eindringling in der Basis: main.ts erhöht die Fahndung. */
   onTrespass: Array<() => void> = [];
   private soldierCool = 0;
+  /** Passanten (vom Spiel gesetzt): Streifen bremsen und weichen ihnen aus. */
+  bystanders: () => readonly { hp: number; human: { group: { position: { x: number; z: number } } } }[] = () => [];
   private trespassT = 0;
 
   /** Wachsoldat der Basis: patrouilliert zwischen Wegpunkten; wer die Basis betritt, wird beschossen. Gibt zurück, ob er gerade einen Eindringling bekämpft. */
@@ -807,6 +846,7 @@ export class PoliceManager {
     }
 
     let arresting = false;
+    const livePeds = stars > 0 ? this.bystanders().filter((p) => p.hp > 0).map((p) => p.human.group.position) : [];
     for (let i = this.cops.length - 1; i >= 0; i--) {
       const c = this.cops[i], v = c.vehicle;
       if (v.wrecked) { v.aiControlled = false; this.cops.splice(i, 1); continue; } // Wrack bleibt liegen
@@ -824,6 +864,8 @@ export class PoliceManager {
 
       let throttle = 0, steer = 0;
       const wild = stars > 0 && !inCityAt(v.x, v.z);
+      const peds = stars > 0 && !wild ? livePeds.filter((p) => Math.abs(p.x - v.x) < 40 && Math.abs(p.z - v.z) < 40) : [];
+      const civ = stars > 0 && !wild ? this.vehicles.filter((o) => o !== v && !o.wrecked && Math.abs(o.x - v.x) < 40 && Math.abs(o.z - v.z) < 40 && Math.hypot(o.x - tx, o.z - tz) > 6 && !this.isCop(o)) : [];
       if (wild && c.path) { // Umweg läuft: Wegpunkte abfahren, nach 25 s oder in Spielernähe wieder direkt fahren
         c.pathAge += dt;
         while (c.path.length > 1 && Math.hypot(c.path[0].x - v.x, c.path[0].z - v.z) < 16) c.path.shift();
@@ -844,6 +886,20 @@ export class PoliceManager {
           want = Math.atan2(g.x - v.x, g.z - v.z);
         }
         const adist = Math.hypot(ax - v.x, az - v.z);
+        const city = inCityAt(v.x, v.z), inBase = v.x > BASE.x0 && v.x < BASE.x1 && v.z > BASE.z0 && v.z < BASE.z1;
+        let turnAhead = 0, distToTurn = Infinity;
+        if (city && !inBase && adist > CHASE_DIRECT) { // weit weg: über die Straßen statt quer über Gehwege und Plätze
+          c.routeT = (c.routeT ?? 0) - dt;
+          if (!c.route || !c.routeTo || c.routeT <= 0 || Math.hypot(c.routeTo.x - ax, c.routeTo.z - az) > 25) { c.route = planRoute(v, ax, az, false); c.routeTo = { x: ax, z: az }; c.routeT = 2.5; }
+          while (c.route.length && Math.hypot(c.route[0].x - v.x, c.route[0].z - v.z) < 10) c.route.shift();
+          const r0 = c.route[0];
+          if (r0) {
+            want = Math.atan2(r0.x - v.x, r0.z - v.z);
+            distToTurn = Math.hypot(r0.x - v.x, r0.z - v.z);
+            const r1 = c.route[1];
+            if (r1) turnAhead = Math.abs(angleDelta(want, Math.atan2(r1.x - r0.x, r1.z - r0.z)));
+          }
+        } else c.route = undefined;
         if (!seen && adist < 22) { // am letzten bekannten Ort: langsam umherstreifen und suchen
           c.searchT = (c.searchT ?? 0) - dt;
           if (c.searchT <= 0) { c.searchT = 3 + Math.random() * 3; c.searchA = Math.random() * Math.PI * 2; }
@@ -853,7 +909,7 @@ export class PoliceManager {
         else if (world && v.speed > 2.5 && dist > 12) { // Stadt: Häusern, Masten und Sperrwagen vorausschauend ausweichen (Strecke wächst mit dem Tempo)
           const look = Math.max(6, Math.min(26, v.speed * 0.9));
           const blockCars = this.blocks.flatMap((b) => b.cars.map((q) => q.vehicle));
-          const r = pickHeading((bx, bz) => !!world.pushOutCircle(bx, bz, 1.5) || nearCars(bx, bz, blockCars, 2.9, v), v.x, v.z, want, c.side, [look * 0.3, look * 0.6, look]);
+          const r = pickHeading((bx, bz) => !!world.pushOutCircle(bx, bz, 1.5) || nearCars(bx, bz, blockCars, 2.9, v) || nearCars(bx, bz, civ, 2.6, v) || nearCars(bx, bz, peds, 1.6), v.x, v.z, want, c.side, [look * 0.3, look * 0.6, look]);
           c.side = r.angle === want ? 0 : r.side; want = r.angle;
         }
         const delta = angleDelta(v.heading, want);
@@ -864,6 +920,12 @@ export class PoliceManager {
         } else {
           steer = THREE.MathUtils.clamp(delta * 2.2, -1, 1);
           throttle = Math.abs(delta) > 1.9 ? 0.4 : dist < 20 && targetSpeed < 3.5 ? 0 : !seen && Math.hypot(ax - v.x, az - v.z) < 22 ? 0.3 : 1;
+          if (!wild) { // Stadt: Tempo nach Lage (Kurven, Fußgänger, Autos davor)
+            const len = 6 + v.speed * 1.4, hw = v.spec.width / 2 + 0.8;
+            const pd = clearAhead(v.x, v.z, v.heading, len, hw, peds), cd = clearAhead(v.x, v.z, v.heading, 5 + v.speed, v.spec.width / 2 + 0.6, civ);
+            const cap = chaseSpeedCap(v.spec.maxSpeed, delta, turnAhead, distToTurn, v.speed, pd, cd, v.spec.length);
+            if (v.speed > cap + 1) throttle = -1; else if (v.speed > cap) throttle = Math.min(throttle, 0);
+          }
           if (v.speed < 1 && dist > 20) {
             c.stuckT += dt;
             if (c.stuckT > 1.5) { c.reverseT = 1.4; c.stuckT = 0; }

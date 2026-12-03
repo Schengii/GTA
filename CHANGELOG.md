@@ -4,11 +4,6 @@ Format nach [Keep a Changelog](https://keepachangelog.com/de/1.1.0/). Versionen 
 
 ## [Unreleased]
 
-### Behoben
-- Wrack-Einsatz: Der Rettungswagen kommt 10 s nach Polizei und Feuerwehr und wartet mit Blaulicht, bis das Flatterband gespannt ist (höchstens 45 s); vorher konnte der Verletzte weg sein, bevor abgesperrt war.
-- Trage: Sanitäter laufen an die Griffe und drehen sich weich, statt an die Griffe zu springen; der Rettungswagen wird während der Behandlung nicht mehr von anderen Wagen weggeschoben (`Vehicle.anchored`, auch Streife an der Absperrung und Abschleppwagen beim Einhängen).
-- Abschleppen: Der Abschleppwagen rangiert an dem Wrack vorbei und setzt rückwärts davor (in engen Straßen wendet er langsam), statt dass das Wrack einmal durch den Wagen rutscht und sich bis zu 180° dreht. Bei der Fahrt läuft das Wrack wie ein Anhänger um die Achse am Boden nach (Knickwinkel begrenzt), Wagen und Wrack schieben sich nicht mehr gegenseitig weg (`Vehicle.towedBy`). Neuer Browsertest `e2e/rettung.e2e.ts` misst Sprünge je Schritt.
-
 ### Hinzugefügt
 - Neue Waffen: Revolver (6 Schuss, 62 Schaden, geht aus dem Autofenster; Waffenladen $700) und Scharfschützengewehr (130 Schaden, rund 370 m Reichweite, Zielfernrohr mit Blick aus den Augen und Rahmen; Waffenladen $4000, Kommando $3200). Waffentasten jetzt 1 bis 7, im Laden wählt Taste 0 den zehnten Artikel.
 - Zielen aus dem Auto: Schulterkamera über dem Fahrersitz (Fadenkreuz über dem Dach statt auf dem eigenen Wagen), Waffenanzeige beim Zielen. Mit Langwaffe in der Hand wechselt Rechtsklick/Schuss im Auto automatisch auf MP, Revolver oder Pistole; zu Fuß kommt die alte Waffe zurück (`carWeaponSwap` in `combat/weapons.ts`).
@@ -24,6 +19,8 @@ Format nach [Keep a Changelog](https://keepachangelog.com/de/1.1.0/). Versionen 
 - Ausstattung von Flughafen und Basis (`world/siteDecor.ts`): geparkte Flugzeuge als echte Modelle, Tankwagen, Gepäckzug, Treppen, Schlepper, Leitkegel, PAPI, Windsack, drehendes Radar, Flaggen; in der Basis Sandsackstellungen, Tarnnetz, Feldzelte, Fässer, Satellitenschüssel, drehendes Radar.
 
 ### Geändert
+- Polizei verfolgt in der Stadt mit Rücksicht: über die Straßen statt quer über Gehwege (direkt erst unter 45 m), Stadttempo 85 %, langsamer in Kurven, hält vor Passanten im Fahrweg, hält Abstand zu Zivilautos und weicht beiden aus (`clearAhead`, `chaseSpeedCap` in `npc/police.ts`). Gemessen in drei Verfolgungen: vorher 9 umgefahrene Passanten, jetzt keiner, Ankunft beim Spieler gleich schnell.
+- Navi im Handy: Militärbasis (Westtor) und Flughafen (Terminal) als feste Ziele.
 - Behoben: Bahn, Fluss, Fußgängerbrücken, Straßenbahn und Rampen entfernten Props, ohne die Verweise zerbrechlicher Möbel (`Collider.br`) anzupassen; ein Aufprall konnte dann fremde Props wegschleudern. Neu `filterProps` (`world/propFilter.ts`) rechnet die Bereiche um (Test prüft jeden Verweis am Ort).
 - Bundle: Innenräume (`world/interior.ts`) werden nachgeladen (eigener Teil, 19 kB), Hauptbundle 639 → 621 kB. Maße und Kollision in `world/interiorLayout.ts`; eine geladene Haft wartet auf das Modul.
 - Kamera beim Zielen: mit gefangenem Mauszeiger zog die Kamera beim Zielen die Neigung ständig auf waagerecht zurück und schwenkte im Auto sofort hinter den Wagen. Jetzt bleibt sie, wohin die Maus sie dreht (im Fahrzeug 1,5 s Haltezeit, `MOUSE_LOOK_HOLD`); beim Zielen darf man weiter nach oben blicken (`PITCH_MIN_AIM`).
@@ -37,16 +34,18 @@ Format nach [Keep a Changelog](https://keepachangelog.com/de/1.1.0/). Versionen 
 - Straßenbahn mitfahren: B an einer Haltestelle (bis 7 m vom Schild) oder direkt am Wagen, solange die Bahn hält ($2). Anzeige der nächsten Haltestelle mit Straßenname, Ansage am Halt, Aussteigen mit B auf den Gehweg an der Türseite, Y für Zeitraffer bis 60 m vor dem Halt; Kamera hinter dem letzten Wagenteil.
 - Straßenbahn auf Mini- und großer Karte: gelber Ring, Haltestellen und die fahrenden Bahnen; Legendeneintrag „Straßenbahn“ zum Ein- und Ausblenden.
 - Einsatzfahrten im Dienstwagen (`gameplay/duty.ts`, rein, getestet): Im Rettungswagen, Löschfahrzeug oder Streifenwagen startet J eine Schicht. Rettungsdienst: Verletzten abholen (anhalten, 3 s Einsteigen), ins Krankenhaus; Feuerwehr: neben dem brennenden Wrack halten, bis gelöscht; Streife: Fluchtwagen rammen oder neben dem stehenden Wagen festnehmen. Jeder Erfolg hebt die Stufe (+20 % Lohn bis Stufe 10), Fehlschlag oder Zeitablauf setzt sie zurück. Statistik „Einsätze im Dienstwagen“, Browsertest `e2e/einsatzdienst.e2e.ts`.
-
 - Straßenbahn: neues Wagenmodell (abgerundetes Dach, schwarzes Fensterband, schräge Front, Einholm-Stromabnehmer, Faltenbälge), Gleis mit Schienenprofil, Oberleitung mit runden Masten, Rohrausleger und Kettenwerk, Wartehäuschen. Der Spieler zu Fuß wird aus den Wagen geschoben, die fahrende Front erfasst ihn.
 - Zug: neues Wagenmodell mit Kopfform, Doppeltüren, Drehgestellen und Scherenstromabnehmer; je Wagen drei Meshes statt rund 70. Gleisbett mit Betonschwellen, Doppel-T-Masten, Tragseil mit Hängern; der Zug steht auf den Schienenköpfen.
 - Brücken: Überführungen mit Randbalken, Längsträgern, Stahlgeländer, Laternen und runden Pfeilern; Fußgängerbrücken als überdachte Stahlstege mit Glasbrüstung; Flussbrücken im Umland als rote Stahl-Bogenbrücken (`world/bridgeArch.ts`); Straßenbrücken über den Stadtfluss mit steinerner Balustrade und Kandelabern.
 - Baukasten `render/vcGeo.ts` für zusammengefasste Modelle mit Vertexfarben.
-
-### Geändert
 - Einsatzfahrten planen die Route neu, wenn der Wagen eine Abbiegung verpasst und sich vom Wegpunkt entfernt (`MISS_REPLAN` in `traffic/autodrive.ts`): Feuerwehr-Anfahrten mit Sprung 3,6 % → 2,1 %, Maximum 42 → 38 s (192 Messläufe).
 - Browsertest Zeugen-Anruf hält den Verkehr am Stand an (ein vorbeifahrendes Auto brach den Anruf ab).
 - Tests: Innenraum für alle 25 Ladenarten (keine Einrichtung ragt durch die Wände), Wächter gegen nicht escapte HTML-Einsetzungen (`ui/escaping.test.ts`), Browsertest `e2e/stunts.e2e.ts`. Coverage 70,4 %, Mindestwert 69 %.
+
+### Behoben
+- Wrack-Einsatz: Der Rettungswagen kommt 10 s nach Polizei und Feuerwehr und wartet mit Blaulicht, bis das Flatterband gespannt ist (höchstens 45 s); vorher konnte der Verletzte weg sein, bevor abgesperrt war.
+- Trage: Sanitäter laufen an die Griffe und drehen sich weich, statt an die Griffe zu springen; der Rettungswagen wird während der Behandlung nicht mehr von anderen Wagen weggeschoben (`Vehicle.anchored`, auch Streife an der Absperrung und Abschleppwagen beim Einhängen).
+- Abschleppen: Der Abschleppwagen rangiert an dem Wrack vorbei und setzt rückwärts davor (in engen Straßen wendet er langsam), statt dass das Wrack einmal durch den Wagen rutscht und sich bis zu 180° dreht. Bei der Fahrt läuft das Wrack wie ein Anhänger um die Achse am Boden nach (Knickwinkel begrenzt), Wagen und Wrack schieben sich nicht mehr gegenseitig weg (`Vehicle.towedBy`). Neuer Browsertest `e2e/rettung.e2e.ts` misst Sprünge je Schritt.
 
 ## [0.3.0] - 2026-12-02
 
