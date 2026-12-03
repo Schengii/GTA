@@ -98,24 +98,54 @@ export function carveRail(data: ChunkData, cx: number, cz: number) {
       data.labels = data.labels.filter((o) => !inside(o.x, o.z));
       for (const bl of data.blocks) if (Math.abs(bl.x - (bx + BLOCK / 2)) < 1 && Math.abs(bl.z - zc) < 1) bl.park = false;
 
-      // Gleisbett: Schotter, Schwellen, Schienen
-      P(bx + BLOCK / 2, H, zc, BLOCK - 2, 0.1, 5.6, 0x5a554e);
-      for (let t = bx + 1.2; t < bx + BLOCK - 0.5; t += 1.4) P(t, H + 0.1, zc, 0.34, 0.07, 3.0, 0x3a2c20);
-      for (const s of [-0.72, 0.72]) P(bx + BLOCK / 2, H + 0.17, zc + s, BLOCK - 1, 0.1, 0.12, 0x8c9096);
-      // Oberleitung: Masten wechselseitig alle 24 m, Fahrdraht
+      // Gleisbett: Schotter in zwei Lagen (Bettung, Krone), Betonschwellen, Schienen aus Fuß, Steg und blankem Kopf
+      P(bx + BLOCK / 2, H, zc, BLOCK - 2, 0.12, 5.6, 0x55504a);
+      P(bx + BLOCK / 2, H + 0.12, zc, BLOCK - 2, 0.08, 3.7, 0x6a655d);
+      for (const s of [-1, 1]) P(bx + BLOCK / 2, H + 0.12, zc + s * 2.3, BLOCK - 2, 0.03, 0.9, 0x5f5a53);
+      for (let t = bx + 1.0; t < bx + BLOCK - 0.6; t += 1.2) P(t, H + 0.17, zc, 0.28, 0.1, 2.6, 0x8e8b85);
+      for (const s of [-0.72, 0.72]) {
+        P(bx + BLOCK / 2, H + 0.27, zc + s, BLOCK - 1, 0.02, 0.15, 0x55595e);
+        P(bx + BLOCK / 2, H + 0.29, zc + s, BLOCK - 1, 0.04, 0.05, 0x6e7378);
+        P(bx + BLOCK / 2, H + 0.33, zc + s, BLOCK - 1, 0.03, 0.08, 0xc3c7cc);
+      }
+      // Oberleitung: Doppel-T-Masten wechselseitig alle 24 m auf Betonfundament, Ausleger aus zwei Rohren mit Isolator,
+      // Tragseil mit Durchhang (in Stufen) und Hängern, Fahrdraht
       for (const [k, t] of [[0, 8], [1, 32]] as const) {
-        const side = k === 0 ? -1 : 1;
-        P(bx + t, H, zc + side * 3.6, 0.26, 6.4, 0.26, 0x5e646b);
-        P(bx + t, H + 5.9, zc + side * 1.8, 0.16, 0.16, 3.7, 0x5e646b);
-        data.colliders.push({ x: bx + t, z: zc + side * 3.6, r: 0.25, h: 6.4 });
+        const side = k === 0 ? -1 : 1, mz = zc + side * 3.6, mx = bx + t;
+        P(mx, H, mz, 0.7, 0.35, 0.7, 0x9a978f);
+        for (const f of [-0.11, 0.11]) P(mx + f, H + 0.35, mz, 0.04, 6.7, 0.26, 0x5e646b);
+        P(mx, H + 0.35, mz, 0.2, 6.7, 0.04, 0x5e646b);
+        P(mx, H + 6.25, mz - side * 1.9, 0.09, 0.09, 3.8, 0x6a7077); // oberes Rohr (Tragseil)
+        P(mx, H + 5.62, mz - side * 1.9, 0.07, 0.07, 3.8, 0x6a7077); // unteres Rohr (Fahrdraht)
+        P(mx, H + 5.62, zc, 0.06, 0.7, 0.06, 0x6a7077); // Stütze am Rohrende
+        P(mx, H + 6.1, mz - side * 0.45, 0.16, 0.3, 0.16, 0x7b3e2a); // Isolator
+        P(mx, H + 5.5, mz - side * 0.45, 0.14, 0.26, 0.14, 0x7b3e2a);
+        data.colliders.push({ x: mx, z: mz, r: 0.35, h: 7 });
       }
       P(bx + BLOCK / 2, H + 5.5, zc, BLOCK - 1, 0.05, 0.05, 0x22262a);
+      { // Tragseil zwischen den Masten (t = 8 → 32 → 8 im Nachbarblock), Durchhang 0,5 m
+        const spans: [number, number][] = [[bx + 8, bx + 32]];
+        if (i < RAIL_I1) spans.push([bx + 32, bx + CELL + 8]);
+        if (i > RAIL_I0) spans.push([bx - CELL + 32, bx + 8]);
+        for (const [a, b] of spans) {
+          const n = 12;
+          for (let q = 0; q < n; q++) {
+            const x0 = a + ((b - a) * q) / n, x1 = a + ((b - a) * (q + 1)) / n, xm = (x0 + x1) / 2;
+            if (xm < bx || xm >= bx + CELL) continue; // jeder Block zeichnet nur seinen Teil (inkl. Bahnübergang rechts)
+            const u = (xm - a) / (b - a), y = H + 6.25 - 0.5 * (1 - (2 * u - 1) ** 2);
+            P(xm, y, zc, x1 - x0 + 0.02, 0.04, 0.04, 0x22262a);
+            if (q > 0) P(x0, H + 5.55, zc, 0.02, y - H - 5.55, 0.02, 0x22262a); // Hänger
+          }
+        }
+      }
 
       // Bahnübergang über die Straße rechts des Blocks: Decke, Schienen, Warnkreuze an den Gehwegkanten
       if (i < RAIL_I1) {
         const gx = bx + BLOCK + ROAD / 2;
         P(gx, 0, zc, ROAD, H + 0.08, 5.8, 0x2a2c2f);
-        for (const s of [-0.72, 0.72]) P(gx, H + 0.17, zc + s, ROAD, 0.1, 0.12, 0x8c9096);
+        for (const s of [-1.6, 1.6]) P(gx, H + 0.08, zc + s, ROAD, 0.02, 0.5, 0x45484c); // Gummiplatten am Rand
+        for (const s of [-0.72, 0.72]) { P(gx, H + 0.08, zc + s, ROAD, 0.25, 0.1, 0x6e7378); P(gx, H + 0.33, zc + s, ROAD, 0.03, 0.08, 0xc3c7cc); }
+        P(gx, H + 5.5, zc, ROAD + 0.2, 0.05, 0.05, 0x22262a); // Fahrdraht über den Übergang
         for (const [px, pz] of [[bx + BLOCK - 0.6, zc - STOP_LINE + 1.8], [bx + BLOCK + ROAD + 0.6, zc + STOP_LINE - 1.8]] as const) {
           P(px, H, pz, 0.12, 3.0, 0.12, 0xdddddd);
           data.colliders.push({ x: px, z: pz, r: 0.14, h: 3.0 });

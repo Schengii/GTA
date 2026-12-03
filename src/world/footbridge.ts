@@ -101,25 +101,46 @@ export function addFootbridges(data: ChunkData, cx: number, cz: number) {
     data.colliders = data.colliders.filter((o) => !inRect(o.x, o.z));
     data.labels = data.labels.filter((o) => !inRect(o.x, o.z));
 
-    const concrete = 0x9c9a94, rail = 0x6f737a, tread = 0xb9b6ac;
-    // Stufen (massive Blöcke) auf beiden Seiten
+    const concrete = 0x9c9a94, steel = 0x2f5d8a, rail = 0x6f737a, tread = 0xc4c1b7, glass = 0xa9cfe0;
+    const C = (x: number, y: number, z: number, w: number, h: number, d: number, color: number) => { if (inChunk(x, z)) data.props.push({ x, y, z, w, h, d, color, shape: 'cyl' } as Prop); };
+    const glow = (x: number, y: number, z: number, w: number, h: number, d: number) => { if (inChunk(x, z)) data.glows.push({ x, y, z, w, h, d, color: 0xeef3f6 }); };
+    // Treppen (massive Blöcke, helle Trittstufen mit gelber Kante) auf beiden Seiten, Handlauf auf Pfosten
     for (const sd of [-1, 1]) for (let n = 0; n < FB.steps; n++) {
       const s = sd * (FB_REACH - FB.run * (n + 0.5)), h = SIDEWALK_H + (n + 1) * FB.rise;
       P(sx, 0, zc + s, FB.width, h, FB.run + 0.02, concrete);
       P(sx, h, zc + s, FB.width - 0.2, 0.04, FB.run - 0.08, tread);
-      for (const sl of [-1, 1]) P(sx + sl * (hw - 0.06), h, zc + s, 0.1, 1.0, FB.run + 0.02, rail); // Geländer
+      P(sx, h + 0.01, zc + s - sd * (FB.run / 2 - 0.08), FB.width - 0.3, 0.04, 0.08, 0xe0b62a); // Stufenkante
+      for (const sl of [-1, 1]) {
+        P(sx + sl * (hw - 0.06), h, zc + s, 0.12, 0.25, FB.run + 0.02, concrete); // Wange
+        P(sx + sl * (hw - 0.06), h + 0.95, zc + s, 0.06, 0.06, FB.run + 0.03, rail); // Handlauf
+        if (n % 2 === 0) P(sx + sl * (hw - 0.06), h + 0.25, zc + s, 0.05, 0.72, 0.05, rail);
+      }
       if (n % 2 === 0) for (const sl of [-1, 1]) col(sx + sl * (hw + 0.25), zc + s, 0.5, 1.0, h);
     }
-    // Steg über der Straße
-    P(sx, FB_DECK - 0.5, zc, FB.width, 0.5, FB.flat * 2, 0x8d8c86);
+    // Steg über der Straße: Platte mit blauem Stahlrand, Glasbrüstung mit Pfosten und Handlauf, Dach auf Stützen mit Lichtband
+    P(sx, FB_DECK - 0.5, zc, FB.width - 0.2, 0.5, FB.flat * 2, 0x8d8c86);
+    for (const sl of [-1, 1]) P(sx + sl * (hw - 0.05), FB_DECK - 0.62, zc, 0.12, 0.66, FB.flat * 2, steel);
     P(sx, FB_DECK, zc, FB.width - 0.2, 0.04, FB.flat * 2, tread);
     for (const sl of [-1, 1]) {
-      P(sx + sl * (hw - 0.06), FB_DECK, zc, 0.1, 1.1, FB.flat * 2, rail);
-      for (let s = -FB.flat; s <= FB.flat; s += 2) col(sx + sl * (hw + 0.25), zc + s, 0.5, 1.1, FB_DECK);
+      const ex = sx + sl * (hw - 0.06);
+      P(ex, FB_DECK, zc, 0.03, 1.0, FB.flat * 2, glass);
+      P(ex, FB_DECK + 1.0, zc, 0.08, 0.06, FB.flat * 2, rail);
+      for (let s = -FB.flat; s <= FB.flat + 0.01; s += 2) {
+        P(ex, FB_DECK, zc + s, 0.07, 1.0, 0.07, steel);
+        col(sx + sl * (hw + 0.25), zc + s, 0.5, 1.1, FB_DECK);
+      }
+      for (let s = -FB.flat + 0.3; s <= FB.flat; s += 3.4) P(ex, FB_DECK + 1.0, zc + s, 0.08, 1.75, 0.08, steel); // Dachstützen
     }
-    for (const sd of [-1, 1]) { // Pfeiler an den Straßenrändern
+    P(sx, FB_DECK + 2.75, zc, FB.width + 0.5, 0.1, FB.flat * 2 + 0.6, steel); // Dach
+    P(sx, FB_DECK + 2.85, zc, FB.width + 0.3, 0.05, FB.flat * 2 + 0.4, 0xd9dcdf);
+    glow(sx, FB_DECK + 2.68, zc, 0.25, 0.06, FB.flat * 2 - 1);
+    for (const sd of [-1, 1]) { // Pfeiler an den Straßenrändern: runde Stahlstützen auf Fußplatten
       const pz = zc + sd * (ROAD / 2 + 0.35);
-      P(sx, 0, pz, 0.8, FB_DECK - 0.5, 0.7, concrete);
+      for (const sl of [-0.55, 0.55]) {
+        C(sx + sl, 0, pz, 0.36, FB_DECK - 0.62, 0.36, steel);
+        P(sx + sl, 0, pz, 0.6, 0.08, 0.6, 0x7d7b75);
+      }
+      P(sx, FB_DECK - 0.95, pz, FB.width, 0.33, 0.4, steel); // Querriegel
       col(sx, pz, 0.55, FB_DECK - 0.5, 0);
     }
     // Schild am Aufgang

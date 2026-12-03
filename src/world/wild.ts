@@ -251,7 +251,7 @@ export function fillWild(data: ChunkData, cx: number, cz: number) {
       data.labels.push({ x: sx + ex * 0.08, y: D + 1.4, z: sz, ry: ex * Math.PI / 2, w: 0.85, h: 0.85, text: 'Brücke', style: 'warn' });
     }
     for (const sgn of [-1, 1]) data.labels.push({ x: xc, y: D - 0.33, z: zr + sgn * (BRIDGE_WIDTH / 2 + 0.07), ry: sgn > 0 ? 0 : Math.PI, w: 9, h: 0.42, text: 'FLUSSBRÜCKE', style: 'poster' });
-    for (const t of [-32, -16, 0, 16, 32]) {
+    for (const t of [-36, 36]) { // nur an den Ufern: das Deck hängt an den Stahlbögen (world/bridgeArch.ts)
       const bed = terrainHeight(xc + t, zr);
       if (bed > D - 1) continue;
       P(xc + t, bed - 0.6, zr, 1.8, D - bed, 7, 0x8c8f93);

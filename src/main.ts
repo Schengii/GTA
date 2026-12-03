@@ -20,6 +20,7 @@ import { createShopCtx } from './ui/shopContext';
 import { statRows } from './ui/statRows';
 import { ramps } from './world/ramps';
 import { buildRampMesh } from './world/rampMesh';
+import { BridgeArches } from './world/bridgeArch';
 import { COLLECTIBLE_COUNT, collectibleAt, collectibles, foundCount, markFound, pickupReward } from './world/collectibles';
 import { buildPackageMesh, updatePackageMesh } from './world/collectibleMesh';
 import { StuntTracker, STUNT_XP, hasStunt, stuntCount, stuntMessage } from './gameplay/stunts';
@@ -220,6 +221,8 @@ const trainPassengers = new TrainPassengers(scene);
 trains.onHorn = () => sfx.horn();
 trains.onAnnounce = (t) => { if (riding && isTrainCar(riding)) banner(t); };
 let trainHitCd = 0;
+/** Schaden, wenn die fahrende Straßenbahn den Spieler zu Fuß erfasst. */
+const TRAM_HIT_DAMAGE = 80;
 const countryTraffic = new CountryTraffic(scene, vehicles, 9);
 const wildlife = new Wildlife(scene, 14);
 const parkedCars = new ParkedCars(scene, vehicles, 22);
@@ -549,6 +552,8 @@ let padLookT = 0;
 const minimap = new Minimap();
 // Stunt-Rampen im Umland (ein InstancedMesh) und Wertung der Sprünge im eigenen Fahrzeug
 scene.add(buildRampMesh(ramps()));
+/** Stahlbögen der Flussbrücken im Norden (nur in Spielernähe). */
+const bridgeArches = new BridgeArches(scene);
 const stunts = new StuntTracker(0, (id) => ramps()[id]?.goal ?? 24);
 function updateStunts(dt: number) {
   const v = driving;
@@ -2652,7 +2657,13 @@ function update(dt: number) {
   const obstacles = pedestrians.positions();
   const tramBlockers = [...vehicles.map((v) => ({ x: v.x, z: v.z })), ...obstacles, ...(driving || riding ? [] : [{ x: player.position.x, z: player.position.z }])];
   trams.update(dt, { time: traffic.time, blockers: tramBlockers, night: nightUniform.value });
-  trams.collide(vehicles, null, () => {});
+  { // Spieler zu Fuß aus den Wagenkästen schieben; erfasst die fahrende Bahn ihn, gibt es Schaden (sie bremst sonst vor ihm)
+    const foot = !driving && !riding && !flying && !interior && state === 'playing' ? { x: player.position.x, z: player.position.z } : null;
+    trams.collide(vehicles, foot, (hit) => {
+      if (hit && trainHitCd <= 0) { trainHitCd = 1.5; stats.damage(TRAM_HIT_DAMAGE, 0.6); hurtEl.style.opacity = '1'; hurtT = 0.3; sfx.crash(10); banner('VON DER STRASSENBAHN ERFASST'); }
+    });
+    if (foot) { player.position.x = foot.x; player.position.z = foot.z; }
+  }
   obstacles.push(...trams.obstaclePoints());
   if (!driving && !flying && !interior) obstacles.push({ x: player.position.x, z: player.position.z });
   for (const v of vehicles) if (isCashVan(v.spec) && v.aiControlled && !v.wrecked && (v.hp < 60 || vans.aimedAt(v))) { traffic.release(v); banner('DER FAHRER HÄLT AN'); } // Fahrer gibt auf
@@ -2720,6 +2731,7 @@ function update(dt: number) {
   radioEl.style.opacity = driving ? '1' : '0';
   speedEl.textContent = driving ? `${Math.round(Math.abs(driving.forwardSpeed) * 3.6)} km/h · Tank ${Math.round(driving.fuel)} %` : '';
   city.update(player.position.x, player.position.z);
+  bridgeArches.update(player.position.x, player.position.z);
   ground.position.set(player.position.x, -14.5, player.position.z);
   water.position.set(Math.round(player.position.x / 62) * 62, SEA_LEVEL, Math.round(player.position.z / 62) * 62);
   waterTime.value += dt;
@@ -2991,6 +3003,8 @@ if (import.meta.env.DEV) installDebugApi({
   trains,
   trainPassengers,
   tp: (x: number, z: number, heading = 0, y?: number, pit?: number) => { cancelCine(); if (pit !== undefined) pitch = pit; if (interior) leaveShop(); driving = null; riding = null; player.visible = true; player.rotation.y = heading; yaw = heading + Math.PI; player.position.set(x, y ?? groundHeight(x, z) + 0.1, z); vy = 0; city.update(x, z, 20); },
+  /** Bildschirmfotos mit `?manual`: Spieler beiseite, Kamera frei setzen (die Spielschleife bewegt sie dann nicht), Stadt um den Blickpunkt laden. */
+  look: (cx: number, cy: number, cz: number, tx: number, ty: number, tz: number) => { player.position.set(cx + 40, groundHeight(cx + 40, cz + 40) + 0.1, cz + 40); player.visible = false; city.update(tx, tz, 20); camera.position.set(cx, cy, cz); camera.lookAt(tx, ty, tz); camera.updateMatrixWorld(); bannerEl.style.display = 'none'; },
   stats,
   wanted,
   police,

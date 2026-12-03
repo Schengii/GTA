@@ -1,16 +1,18 @@
 # HANDOFF
 
 ## Ziel
-Mein GTA: Three.js/TypeScript/Vite-Browserspiel (`npm run dev`, Port 5173). Stand 2026-12-02, Version 0.3.0 in `main` (PR #1 bis #14); Branch `feat/naechste-runde` mit Stunt-Sprüngen und Tests: 36 Browser-Szenarien (709 Einheitstests), Coverage 70,4 % Zeilen.
+Mein GTA: Three.js/TypeScript/Vite-Browserspiel (`npm run dev`, Port 5173). Stand 2026-12-03, `main` mit PR #1 bis #15; Branch `feat/design-bahn-bruecken` mit neuem Design für Straßenbahn, Zug, Gleise, Oberleitungen und Brücken. 36 Browser-Szenarien, 714 Einheitstests.
 
 ## Erledigt
 - Grafik: Pkw-Seitenlinie, Nutzfahrzeuge, Figuren mit Skelett, Kleidung und Fingern (`npc/humanBody.ts`), Baum-Fernstufe, Grafikstufe.
 - `PLAN.md` umgesetzt (PR #14): Spielstand-Migration, Notruf ohne Doppelsprung (`RELOCATE_CUTOFF`), `ui/shopMenu.ts`, CSP im Build, Favicon. CI auf `main` danach grün.
-- `feat/naechste-runde`: Stunt-Sprünge (20 Rampen im Umland, Flugphase in `Vehicle.sync`, Wertung `gameplay/stunts.ts`), Rampen auf der Minikarte, Neuplanung bei verpasster Abbiegung, 50 Päckchen als Sammelobjekte, Einsatzfahrten im Dienstwagen (`gameplay/duty.ts`, Taste J), Handtest-Checkliste (`docs/SPIELTEST.md`), Escaping-Wächter (`ui/escaping.test.ts`), Innenraum-Test für alle Ladenarten, Coverage-Schwelle 69 %. Danach: natürlicherer Gang, Absperrung mit Aufbau (`traffic/cordon.ts`), Sanitäter mit Trage (`traffic/stretcher.ts`), Straßenbahn-Ring (`trains/tram.ts`) mit Mitfahren (B an der Haltestelle, $2) und Anzeige auf beiden Karten, nachts mehr Streife.
+- PR #15 (`feat/naechste-runde`, gemergt 2026-12-02): Stunt-Sprünge (20 Rampen im Umland, Flugphase in `Vehicle.sync`, Wertung `gameplay/stunts.ts`), Rampen auf der Minikarte, Neuplanung bei verpasster Abbiegung, 50 Päckchen als Sammelobjekte, Einsatzfahrten im Dienstwagen (`gameplay/duty.ts`, Taste J), Handtest-Checkliste (`docs/SPIELTEST.md`), Escaping-Wächter (`ui/escaping.test.ts`), Innenraum-Test für alle Ladenarten, Coverage-Schwelle 69 %. Danach: natürlicherer Gang, Absperrung mit Aufbau (`traffic/cordon.ts`), Sanitäter mit Trage (`traffic/stretcher.ts`), Straßenbahn-Ring (`trains/tram.ts`) mit Mitfahren (B an der Haltestelle, $2) und Anzeige auf beiden Karten, nachts mehr Streife.
+
+- `feat/design-bahn-bruecken`: Baukasten `render/vcGeo.ts`; Straßenbahn- und Zugmodell neu, Gleise und Oberleitungen (Kettenwerk), Überführungen, Fußgängerbrücken (überdacht), Stahl-Bogenbrücken im Umland (`world/bridgeArch.ts`), Balustraden am Stadtfluss; Spieler kollidiert mit der Straßenbahn; `__game.look()` für Bildschirmfotos.
 
 ## Entscheidungen
 - Straßenraster bleibt; neue Optik nur mit eigenem Zufallsstrom. Rampen nur im Umland, abseits der Straßen (kein KI-Verkehr hinein).
-- Leistungsbudget 510k/550k Dreiecke (`e2e/perf.e2e.ts`); zuletzt Stadt 410k, Stadtrand 449k.
+- Leistungsbudget 510k/550k/110k Dreiecke (`e2e/perf.e2e.ts`); zuletzt (2026-12-03) Stadt 469k, Stadtrand 512k, Wüste 94k.
 - Grafikstufe spart Pixel, nicht CPU. Bundle-Budget 650 kB (zuletzt 547 kB).
 - PRs öffnet Claude, gemergt wird nur nach Freigabe; eigene Dev-Server beenden.
 
