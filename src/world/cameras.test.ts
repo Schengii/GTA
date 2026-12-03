@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { CAM_CHANCE, camSees, camsNear, cameraSeeing, shopCam, streetCam } from './cameras';
+import { BROKEN_TILT, CAM_CHANCE, camHead, camPivot, camSees, camsNear, cameraSeeing, shopCam, streetCam } from './cameras';
 import { CELL } from './dims';
 import { RAIL_J } from './rail';
 
@@ -48,5 +48,16 @@ describe('Überwachungskameras', () => {
     const list = camsNear(300, 300, 150);
     expect(list.length).toBeGreaterThan(0);
     for (const c of list) expect(Math.hypot(c.x - 300, c.z - 300)).toBeLessThan(150);
+  });
+  it('Gehäuse: oben am Ausleger, zerschossen nach unten geklappt', () => {
+    const c = { id: 't', x: 0, y: 5, z: 0, yaw: 0, range: 30, fov: 2, pole: true };
+    const p = camPivot(c, 1), h = camHead(c, 1), b = camHead(c, 1, true);
+    expect(p.y).toBeCloseTo(5.9);
+    expect(h.z).toBeGreaterThan(p.z);
+    expect(h.y).toBeCloseTo(p.y);
+    expect(b.y).toBeLessThan(h.y - 0.15);
+    expect(BROKEN_TILT).toBeGreaterThan(0.5);
+    const w = { ...c, pole: false, y: 2.7 };
+    expect(camHead(w, 0).y).toBeCloseTo(2.7);
   });
 });

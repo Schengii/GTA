@@ -2,7 +2,7 @@
 import type * as THREE from 'three';
 import type { Bullet, Bullets } from './bullets';
 import { blastDamage } from './grenades';
-import { HUMAN, aimAt, humanZone, pickAimTarget, pickCrosshairTarget, CROSSHAIR_CONE, rayCylinder, rayObb, vehicleTop, type AimCandidate, type Ray, type Zone } from './hitbox';
+import { HUMAN, aimAt, humanZone, pickAimTarget, pickCrosshairTarget, CROSSHAIR_CONE, rayAabb, rayCylinder, rayObb, vehicleTop, type AimCandidate, type Ray, type Zone } from './hitbox';
 import type { Vehicle } from '../vehicles/vehicle';
 import type { ChunkManager } from '../world/chunkManager';
 import { groundHeight } from '../world/city';
@@ -21,10 +21,13 @@ export type Hit = { t: number } & (
   | { kind: 'ped'; p: Ped; zone: Zone }
   | { kind: 'officer'; o: Officer; zone: Zone }
   | { kind: 'player'; zone: Zone }
+  | { kind: 'camera'; id: string }
 );
 
 /** Kopftreffer zählen dreifach. */
 export const HEAD_MULT = 3;
+/** Halbe Kantenlänge des Treffer-Würfels um ein Kameragehäuse (m). */
+export const CAM_HIT = 0.3;
 
 export interface BulletEnv {
   bullets: Bullets;
@@ -50,6 +53,10 @@ export interface BulletEnv {
   /** Kamerabeben (Stärke). */
   shake: (amount: number) => void;
   onKill: (kind: 'ped' | 'cop', x: number, z: number) => void;
+  /** Gehäuse der intakten Überwachungskameras in der Nähe (Mitte in Weltkoordinaten); fehlt: keine. */
+  cameraHeads?: () => readonly { id: string; x: number; y: number; z: number }[];
+  /** Kamera zerschossen. */
+  onCameraHit?: (id: string, x: number, y: number, z: number) => void;
 }
 
 export function createBulletHits(env: BulletEnv) {
@@ -79,6 +86,11 @@ export function createBulletHits(env: BulletEnv) {
       const h = human(p.x, p.z, groundHeight(p.x, p.z));
       if (h) take({ ...h, kind: 'ped', p });
     }
+    if (b.owner === 'player' && env.cameraHeads) for (const c of env.cameraHeads()) { // Kameragehäuse (Würfel um die Mitte)
+      if (Math.hypot(c.x - ox, c.z - oz) > len + 1) continue;
+      const t = rayAabb(r, c.x - CAM_HIT, c.y - CAM_HIT, c.z - CAM_HIT, c.x + CAM_HIT, c.y + CAM_HIT, c.z + CAM_HIT, limit());
+      if (t !== null) take({ t, kind: 'camera', id: c.id });
+    }
     if (b.owner === 'player') {
       for (const o of police.officers) {
         if (o.state !== 'run' || Math.hypot(o.x - ox, o.z - oz) > len + 1) continue;
@@ -104,6 +116,11 @@ export function createBulletHits(env: BulletEnv) {
     switch (h.kind) {
       case 'ground': case 'world':
         particles.sparks(px, py, pz, 4);
+        break;
+      case 'camera':
+        particles.sparks(px, py, pz, 10);
+        env.sfx.crash(3);
+        env.onCameraHit?.(h.id, px, py, pz);
         break;
       case 'vehicle':
         particles.sparks(px, py, pz, 5);

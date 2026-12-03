@@ -96,7 +96,29 @@ export function camSees(c: SecCam, x: number, z: number, los: (ax: number, az: n
 }
 
 /** Erste Kamera, die den Punkt sieht, oder null. `off`: ausgeschaltete (zerschossene) Kameras. */
-export function cameraSeeing(cams: readonly SecCam[], x: number, z: number, los: (ax: number, az: number, bx: number, bz: number) => boolean, off?: ReadonlySet<string>): SecCam | null {
+export function cameraSeeing(cams: readonly SecCam[], x: number, z: number, los: (ax: number, az: number, bx: number, bz: number) => boolean, off?: { has(id: string): boolean }): SecCam | null {
   for (const c of cams) if (!off?.has(c.id) && camSees(c, x, z, los)) return c;
   return null;
+}
+
+/** Drehpunkt des Gehäuses (Ende des Auslegers bzw. Wandhalters) über Grund, im Bauraum der Kamera (z = Blickrichtung). */
+export const PIVOT_POLE = { y: 4.9, z: 0.55 }, PIVOT_WALL = { y: 0, z: -0.12 };
+/** Mitte des Gehäuses vor dem Drehpunkt (m). */
+export const HEAD_OFFSET = 0.25;
+/** Zerschossene Kamera hängt um diesen Winkel nach unten (rad). */
+export const BROKEN_TILT = 1.0;
+/** Sekunden, bis eine zerschossene Kamera ersetzt ist. */
+export const CAM_REPAIR = 180;
+
+/** Drehpunkt des Gehäuses in Weltkoordinaten (`ground`: Bodenhöhe am Fuß). */
+export function camPivot(c: SecCam, ground: number) {
+  const pv = c.pole ? PIVOT_POLE : PIVOT_WALL, s = Math.sin(c.yaw), co = Math.cos(c.yaw);
+  return { x: c.x + s * pv.z, y: ground + (c.pole ? 0 : c.y) + pv.y, z: c.z + co * pv.z };
+}
+
+/** Mitte des Gehäuses in Weltkoordinaten (für Treffer), bei zerschossener Kamera nach unten geklappt. */
+export function camHead(c: SecCam, ground: number, broken = false) {
+  const p = camPivot(c, ground), tilt = broken ? BROKEN_TILT : 0;
+  const fwd = Math.cos(tilt) * HEAD_OFFSET, down = Math.sin(tilt) * HEAD_OFFSET;
+  return { x: p.x + Math.sin(c.yaw) * fwd, y: p.y - down, z: p.z + Math.cos(c.yaw) * fwd };
 }
