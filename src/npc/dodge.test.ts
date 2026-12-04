@@ -75,5 +75,33 @@ describe('Passanten springen vor Autos zur Seite', () => {
       expect(p.hp).toBeGreaterThan(0);
       expect(passGap).toBeGreaterThan(VEHICLE_SPECS.sedan.width / 2); // beim Vorbeifahren neben dem Wagen
     });
+    it('nachgeführtes Auto: weitere Sprünge zur selben Seite, kein Erstarren, kein Umdrehen', () => {
+      expect(dodgeFor(spot(false), 10, 0, 0, 0, 20, 1.9, 4.6, -1)?.vx).toBeGreaterThan(0); // gemerkte Seite statt Erstarren
+      for (const [seed, sp0] of [[4, 14], [9, 14], [17, 18]]) {
+        restore(); restore = seedRandom(seed);
+        const peds = new PedestrianManager(new THREE.Scene(), 24);
+        for (let t = 0; t < 5; t += 0.05) peds.update(0.05, 55, 55, []);
+        const p = peds.peds.find((q) => q.state === 'walk' && !q.bridge)!, g = p.human.group;
+        const car = { speed: sp0, heading: 0, x: g.position.x - 30, z: g.position.z - 10, vx: 0, vz: 0, spec: { width: 1.9, length: 4.4 }, group: { position: new THREE.Vector3() } };
+        let rot = g.rotation.y, flips = 0, jumps = 0, was = false;
+        const sides = new Set<number>();
+        for (let t = 0; t < 4 && p.state === 'walk'; t += 0.05) {
+          const dx = g.position.x - car.x, dz = g.position.z - car.z;
+          car.heading = Math.atan2(dx, dz); // hält immer auf ihn zu
+          if (Math.hypot(dx, dz) < 9) car.speed = Math.max(0, car.speed - 0.6);
+          car.vx = Math.sin(car.heading) * car.speed; car.vz = Math.cos(car.heading) * car.speed;
+          car.x += car.vx * 0.05; car.z += car.vz * 0.05; car.group.position.set(car.x, 0, car.z);
+          peds.update(0.05, 55, 55, [car as unknown as Vehicle]);
+          const d = Math.abs(Math.atan2(Math.sin(g.rotation.y - rot), Math.cos(g.rotation.y - rot)));
+          if (d > 1.5) flips++;
+          rot = g.rotation.y;
+          if (p.dodge && !was) { jumps++; if (p.dodgeMem) sides.add(p.dodgeMem.side); }
+          was = !!p.dodge;
+        }
+        expect(jumps).toBeGreaterThanOrEqual(2);
+        expect(flips).toBe(0); // keine schlagartige Kehrtwende
+        expect(sides.size).toBe(1); // immer zur selben Seite
+      }
+    });
   });
 });

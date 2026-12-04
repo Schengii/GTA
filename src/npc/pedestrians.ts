@@ -84,6 +84,8 @@ export interface Ped {
   walkPhone?: boolean;
   /** Sprung zur Seite vor einem heranrasenden Auto (vx = vz = 0: vor Schreck erstarrt); fx/fz: Lage des Autos. */
   dodge?: { vx: number; vz: number; t: number; fx: number; fz: number; keep?: Ped['help'] };
+  /** Zuletzt gewählte Sprungseite und Restzeit (s): ein weiterer Sprung kurz danach geht in dieselbe Richtung. */
+  dodgeMem?: { side: number; t: number };
 }
 
 /** Drehrate beim Abbiegen (rad/s): Passanten drehen sich in einem Bogen statt auf der Stelle. */
@@ -126,20 +128,23 @@ const LATERAL_SPEED = 1.6;
 export const DODGE_SPEED = 6.5, DODGE_TIME = 0.42, DODGE_CHANCE = 0.75, FREEZE_TIME = 0.6;
 /** Ab diesem Tempo (m/s) und bis zu so vielen Sekunden vor dem Aufprall reagieren Passanten. */
 const DODGE_MIN_SPEED = 6, DODGE_WARN = 0.7;
+/** So lange (s) nach einem Sprung bleibt die Seite gemerkt (sonst springt er bei einem nachgeführten Auto hin und her). */
+export const DODGE_MEMORY = 2.5;
 
 /**
  * Fährt ein Auto direkt auf den Passanten zu (rein): Sprung weg von der Fahrlinie oder Erstarren (vx = vz = 0), sonst null.
  * Ob jemand rechtzeitig reagiert, entscheidet ein Hash der Lage (kein Math.random: Browsertests mit festem Zufallsstrom).
+ * `prefer`: Seite des letzten Sprungs (+1 rechts, -1 links der Fahrlinie); wer schon reagiert hat, erstarrt nicht und springt weiter dorthin.
  */
-export function dodgeFor(px: number, pz: number, vx: number, vz: number, heading: number, speed: number, width: number, length: number): { vx: number; vz: number; t: number } | null {
+export function dodgeFor(px: number, pz: number, vx: number, vz: number, heading: number, speed: number, width: number, length: number, prefer?: number): { vx: number; vz: number; t: number; side: number } | null {
   if (speed < DODGE_MIN_SPEED) return null;
   const s = Math.sin(heading), c = Math.cos(heading), dx = px - vx, dz = pz - vz;
   const ahead = dx * s + dz * c - length / 2, lat = dx * -c + dz * s; // lat > 0: rechts der Fahrlinie (Achse (-c, s))
   if (ahead <= 0.3 || ahead > speed * DODGE_WARN || Math.abs(lat) > width / 2 + 0.9) return null;
   const h = Math.sin(px * 12.9898 + pz * 78.233) * 43758.5453, luck = h - Math.floor(h);
-  if (luck >= DODGE_CHANCE) return { vx: 0, vz: 0, t: FREEZE_TIME };
-  const side = lat >= 0 ? 1 : -1;
-  return { vx: -c * side * DODGE_SPEED, vz: s * side * DODGE_SPEED, t: DODGE_TIME };
+  const side = prefer ?? (lat >= 0 ? 1 : -1);
+  if (prefer === undefined && luck >= DODGE_CHANCE) return { vx: 0, vz: 0, t: FREEZE_TIME, side };
+  return { vx: -c * side * DODGE_SPEED, vz: s * side * DODGE_SPEED, t: DODGE_TIME, side };
 }
 
 export class PedestrianManager {
@@ -527,6 +532,7 @@ export class PedestrianManager {
         continue;
       }
 
+      if (p.dodgeMem && !p.dodge && (p.dodgeMem.t -= dt) <= 0) p.dodgeMem = undefined;
       // Panik bei schnellen Fahrzeugen in der Nähe, Treffer bei Kontakt
       for (const v of vehicles) {
         const sp = v.speed;
@@ -548,11 +554,12 @@ export class PedestrianManager {
           break;
         }
         if (sp > 8 && d < 8 && !p.help && !p.dodge?.keep) p.panic = 3; // Helfer, Anrufer und Zeugen halten vorbeifahrenden Verkehr aus (Sprung zur Seite bleibt)
-        const dodge = !p.dodge && !p.bridge && !p.angry && !p.injured && p.freezeT === undefined ? dodgeFor(p.x, p.z, v.x, v.z, v.heading, sp, v.spec.width, v.spec.length) : null;
+        const dodge = !p.dodge && !p.bridge && !p.angry && !p.injured && p.freezeT === undefined ? dodgeFor(p.x, p.z, v.x, v.z, v.heading, sp, v.spec.width, v.spec.length, p.dodgeMem?.side) : null;
         if (dodge) { // ein wartender Zeuge springt nur zur Seite und nimmt danach seinen Platz wieder ein
           const keep = p.help?.mode === 'witness' ? { ...p.help, asker: undefined } : undefined;
           if (keep) { p.human.wave(false); p.help = undefined; } else this.dropHelp(p);
-          p.pause = undefined; p.dodge = { ...dodge, fx: v.x, fz: v.z, keep };
+          p.pause = undefined; p.dodge = { vx: dodge.vx, vz: dodge.vz, t: dodge.t, fx: v.x, fz: v.z, keep };
+          p.dodgeMem = { side: p.dodgeMem?.side ?? dodge.side, t: DODGE_MEMORY }; // nächste Reaktion: Sprung zur selben Seite
         }
       }
       if (p.state === 'down') { if (p.dodge) { p.dodge = undefined; p.human.crouch(0); } continue; }
@@ -561,7 +568,7 @@ export class PedestrianManager {
         const dg = p.dodge, g = p.human.group;
         dg.t -= dt;
         const moving = dg.vx !== 0 || dg.vz !== 0;
-        if (moving) { p.x += dg.vx * dt; p.z += dg.vz * dt; g.rotation.y = Math.atan2(dg.vx, dg.vz); }
+        if (moving) { p.x += dg.vx * dt; p.z += dg.vz * dt; turnTo(g, Math.atan2(dg.vx, dg.vz), dt * 2); } // weich, nicht schlagartig
         g.position.set(p.x, groundHeight(p.x, p.z, g.position.y + 0.5), p.z);
         if (world) { world.resolveCollisions(g.position, 0.35); p.x = g.position.x; p.z = g.position.z; }
         p.human.crouch(moving ? 0.85 : 0.4);
