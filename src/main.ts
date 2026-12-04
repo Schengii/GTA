@@ -30,6 +30,7 @@ import { COLLECTIBLE_COUNT, collectibleAt, collectibles, foundCount, markFound, 
 import { buildPackageMesh, updatePackageMesh } from './world/collectibleMesh';
 import { StuntTracker, STUNT_XP, stuntCount, stuntMessage } from './gameplay/stunts';
 import { doorAccess } from './gameplay/doorAccess';
+import { interiorStep } from './gameplay/interiorActions';
 import { DriveSkill, comboLabel, laneStateAt, payoutMessage, type SkillEvent } from './gameplay/driveSkill';
 import { DispatchService, DISPATCH_INFO } from './traffic/dispatch';
 import { PhoneMenu, createJobBoard, type JobContact } from './gameplay/phone';
@@ -65,7 +66,7 @@ import { Input, type InputTarget } from './ui/input';
 import { createGamepad } from './ui/gamepadDom';
 import { padLocalize } from './ui/gamepad';
 import { installDebugApi } from './debugApi';
-import { homeMenuHtml, interiorHint, shopMenuHtml } from './ui/shopMenu';
+import { homeMenuHtml, shopMenuHtml } from './ui/shopMenu';
 import { MOUSE_LOOK_HOLD, createCameraRig } from './render/cameraRig';
 import { CAM_REPAIR, camHead, camsNear, cameraSeeing, type SecCam } from './world/cameras';
 import { buildCameraMeshes, updateCameraMeshes } from './world/cameraMesh';
@@ -88,8 +89,8 @@ import { HOME_TITLES, homeItems, type HomeCtx, type HomePage } from './ui/homeMe
 import { XP, addXp, levelInfo, levelOf, levelReward, maxHealthFor, ownedCapFor, perkText, priceFactor, xpForReward } from './gameplay/level';
 import { decodeVehicle, encodeVehicle, isTuned } from './gameplay/tuning';
 import { createRobberyAftermath } from './gameplay/robberyAftermath';
-import { PRIVATE_KINDS, SERVICE_KINDS, SHOPS, buy, type OwnedVehicle, type ShopKind, carSellValue, robberyLoot, muggingLoot } from './gameplay/shops';
-import { INTERIOR_Y, ROOM, CLERK_Z, DOOR_Z, clampToRoom, pushOutOfBoxes, type Interior } from './world/interiorLayout';
+import { SHOPS, buy, type OwnedVehicle, type ShopKind, carSellValue, robberyLoot, muggingLoot } from './gameplay/shops';
+import { INTERIOR_Y, ROOM, CLERK_Z, clampToRoom, pushOutOfBoxes, type Interior } from './world/interiorLayout';
 import { hideSpot, type HideSpot } from './gameplay/hiding';
 import { overpassHeight } from './world/overpass';
 import { SoldCars } from './gameplay/carSale';
@@ -104,6 +105,7 @@ import { STATION_SYMBOLS, SCRAP_SYMBOL, STUNT_SYMBOL } from './ui/mapSymbols';
 import { BANKVAN_SPEC, JEWELVAN_SPEC, isCashVan } from './traffic/trafficManager';
 import { Menus, markTutorialSeen, nextState, penaltyPreview, tutorialSeen, type GameEvent, type GameState } from './ui/menus';
 import { MissionManager } from './gameplay/missions';
+import { StreetRace, placeReward } from './gameplay/race';
 import { PoliceManager, POLICE_SPEC, type Officer } from './npc/police';
 import { DUTY_NAMES, DUTY_XP } from './gameplay/duty';
 import { createDutyRunner, dutyKindOf } from './gameplay/dutyWiring';
@@ -386,6 +388,8 @@ police.heliSight = (ax, ay, az, bx, by, bz) => {
   return !city.rayHit({ ox: ax, oy: ay, oz: az, dx: dx / d, dy: dy / d, dz: dz / d }, d - 2, 'building');
 };
 const missions = new MissionManager();
+/** Gegner im Straßenrennen (gameplay/race.ts). */
+const race = new StreetRace(scene, vehicles);
 missions.offerNear(START_X, START_Z);
 const marker = new THREE.Group();
 const beamMat = new THREE.MeshBasicMaterial({ color: 0xffd21f, transparent: true, opacity: 0.35, depthWrite: false, fog: false });
@@ -1119,6 +1123,7 @@ function boardVehicle(near: Vehicle) {
     rescue.release(near);
     medics.release(near);
     hearses.release(near);
+    race.release(near); // Gegnerwagen im Rennen: scheidet aus
     traffic.release(near); // übernommenes KI-Auto
     countryTraffic.release(near);
     if (owned.some((o) => o.v === near)) near.disposable = false; // eigener Wagen bleibt bestehen, auch weit weg (traffic.release markiert sonst jedes Auto als wegräumbar)
@@ -1145,8 +1150,10 @@ function updateDriving(dt: number, v: Vehicle) {
   if (pressed.has('KeyF') && (v.speed >= EXIT_SPEED || v.airborne)) exitPending = exitPending === v ? null : v;
   if (exitPending === v) throttle = v.speed > 0.3 ? -1 : 0; // zum Aussteigen bremsen
   throttle = fuel.consume(dt, v, throttle); // Spritverbrauch: bei leerem Tank geht der Motor aus
+  const raceHold = race.countdown > 0; // Startaufstellung: alle warten auf das Los
+  if (raceHold) throttle = 0;
   const steer = gamepad?.analog.moveX ? -gamepad.analog.moveX : (keys.has('KeyA') ? 1 : 0) - (keys.has('KeyD') ? 1 : 0);
-  v.update(dt, { throttle, steer, handbrake: keys.has('Space'), gears: true }, city);
+  v.update(dt, { throttle, steer, handbrake: raceHold || keys.has('Space'), gears: true }, city);
   player.position.set(v.x, v.group.position.y, v.z);
 
   // Ankauf: an Werkstätten mit Autoankauf lassen sich fremde Autos verkaufen (nicht eigene, keine Story-Wagen, nicht bei Fahndung)
@@ -1478,35 +1485,25 @@ function interiorHints() {
   if (!interior) return;
   if (jailer.state) return;
   if (shopMenu) { hintEl.textContent = ''; return; }
-  const lz = player.position.z - interior.cz;
-  const nearClerk = lz < CLERK_Z + 3.2 && !PRIVATE_KINDS.includes(interior.kind);
-  const nearDoor = lz > DOOR_Z - 1.4;
   const key = `${Math.round(interior.cx)},${Math.round(interior.cz)}`;
   const lastRob = robbedShops.get(key), emptyTill = lastRob !== undefined && progress.playSeconds - lastRob < ROBBERY_COOLDOWN;
-  if (interior.kind === 'police' && gunDown() && !policeAlarmed) { // Waffe in der Wache: sofortiger Alarm
-    policeAlarmed = true; wanted.crime(10); wanted.atLeast(15); police.report(interior.cx, interior.cz);
-    interior.data.clerk?.handsUp(1); interior.data.clerk?.animate(0, 0);
-    bankAlarm.start(); // Türen verriegelt, der Beamte im Raum schießt (V schlägt ihn nieder)
-    banner('WAFFE GEZOGEN! TÜREN ZU · BEAMTER SCHIESST');
-  }
-  const armedAim = gunDown() && interior.kind !== 'home' && (!SERVICE_KINDS.includes(interior.kind) || interior.kind === 'bank');
-
-  hintEl.textContent = interiorHint({ kind: interior.kind, nearClerk, nearDoor, armedAim, emptyTill });
-  if (shopHoldup.active) { // Überfall läuft: Fortschritt anzeigen, Menü gesperrt
-    hintEl.textContent = shopHoldup.phase === 'threat' ? 'Verkäufer: Hände hoch …' : `Kasse wird geleert … ${Math.round(shopHoldup.progress * 100)} %  (nicht wegbewegen)`;
-    return;
-  }
-  if (nearClerk && armedAim && !emptyTill && pressed.has('KeyH') && shopHoldup.phase === 'idle') {
-    holdupShop = { key, kind: interior.kind };
-    shopHoldup.start(interior.kind === 'bank');
-    sfx.unlock();
-    return;
-  }
-  if (pressed.has('KeyE')) {
-    if (nearClerk) {
-      if (emptyTill && interior.kind !== 'home') banner('DER VERKÄUFER WEIGERT SICH');
-      else { shopMenu = interior.kind; homePage = 'main'; homeMsg = ''; keys.clear(); renderShopMenu(); }
-    } else if (nearDoor) { if (bankAlarm.state) banner('TÜR VERRIEGELT'); else startCine({ kind: 'fade', done: () => leaveShop() }); }
+  const { hint, action } = interiorStep({
+    kind: interior.kind, lz: player.position.z - interior.cz, gunDown: gunDown(), policeAlarmed, emptyTill,
+    holdup: shopHoldup, locked: !!bankAlarm.state, pressedH: pressed.has('KeyH'), pressedE: pressed.has('KeyE'),
+  });
+  hintEl.textContent = hint;
+  switch (action?.type) {
+    case 'policeAlarm': // Waffe in der Wache: sofortiger Alarm, Türen verriegelt, der Beamte im Raum schießt (V schlägt ihn nieder)
+      policeAlarmed = true; wanted.crime(10); wanted.atLeast(15); police.report(interior.cx, interior.cz);
+      interior.data.clerk?.handsUp(1); interior.data.clerk?.animate(0, 0);
+      bankAlarm.start();
+      banner('WAFFE GEZOGEN! TÜREN ZU · BEAMTER SCHIESST');
+      break;
+    case 'holdup': holdupShop = { key, kind: interior.kind }; shopHoldup.start(action.bank); sfx.unlock(); break;
+    case 'refuse': banner('DER VERKÄUFER WEIGERT SICH'); break;
+    case 'menu': shopMenu = interior.kind; homePage = 'main'; homeMsg = ''; keys.clear(); renderShopMenu(); break;
+    case 'doorLocked': banner('TÜR VERRIEGELT'); break;
+    case 'leave': startCine({ kind: 'fade', done: () => leaveShop() }); break;
   }
 }
 
@@ -1853,19 +1850,28 @@ function updateStory(dt: number, px: number, pz: number) {
 
 function updateMissions(dt: number, px: number, pz: number) {
   const ev = missions.update(dt, px, pz, !!driving);
+  if (ev === 'start' && missions.def?.race) race.start(missions.offer, missions.def.steps, city);
   if (ev === 'start') { banner(missions.def!.title.toUpperCase()); if (smsJob?.heat) { wanted.atLeast(smsJob.heat); police.report(px, pz); } }
   else if (ev === 'step') banner('WEITER!');
   else if (ev === 'fail') { banner('ZEIT ABGELAUFEN'); smsJob = null; }
   else if (ev === 'complete') {
-    const r = Math.round(missions.def!.reward * (smsJob?.bonus ?? 1));
+    let r = Math.round(missions.def!.reward * (smsJob?.bonus ?? 1));
+    const place = race.active ? race.finish() : 0;
+    if (place) r = placeReward(r, place);
     smsJob = null;
     stats.earn(r);
     gainXp(xpForReward(r));
-    banner(`MISSION ERFOLGREICH  +$${r}`);
+    banner(place ? `${place}. PLATZ  +$${r}` : `MISSION ERFOLGREICH  +$${r}`);
+    if (place) progress.racesWon += place === 1 ? 1 : 0;
+  }
+  if (race.active) {
+    if (missions.phase !== 'active') race.end();
+    else for (const r of race.update(dt, city, { x: px, z: pz })) if (r.place === 1) banner('EIN GEGNER IST IM ZIEL');
   }
   const t = questBusy && missions.phase === 'offer' ? null : missions.target; // während Story/Nebenauftrag kein Angebotsmarker
   marker.visible = !!t;
   if (t && missions.phase === 'active') for (const r of missions.remaining.slice(1)) mapTargets.push({ x: r.x, z: r.z, color: '#7fdcff', label: r.label, r: 3.4 });
+  for (const rv of race.rivals) if (!rv.out && rv.place === null) mapTargets.push({ x: rv.v.x, z: rv.v.z, color: rv.v.paint === 0xe0261b ? '#ff4a3a' : '#4a7dff', label: 'Gegner', r: 3 });
   if (t) {
     marker.position.set(t.x, 0.2, t.z);
     marker.scale.set(t.radius / 4, 1, t.radius / 4);
@@ -1876,6 +1882,7 @@ function updateMissions(dt: number, px: number, pz: number) {
     const d = Math.round(Math.hypot(t.x - px, t.z - pz));
     if (active && missions.def) {
       missionEl.textContent = `${missions.def.title}: ${t.label} · ${d} m · ${Math.ceil(missions.timeLeft)} s`;
+      if (race.active) missionEl.textContent = race.countdown > 0 ? `${missions.def.title}: START IN ${Math.ceil(race.countdown)} …` : missionEl.textContent + ` · Platz ${race.place(missions.step, d)}/${race.rivals.length + 1}`;
       if (t.needVehicle && !driving) missionEl.textContent += ' · Du musst im Auto sitzen!';
     } else missionEl.textContent = `Gelber Marker: ${t.label} · ${d} m`;
   } else missionEl.textContent = '';
@@ -2466,6 +2473,7 @@ if (import.meta.env.DEV) void loadInterior().finally(() => installDebugApi({
   ramps,
   stunts,
   driveSkill,
+  race,
   collectibles,
   duty: dutyRun.duty,
   getDutySuspect: dutyRun.suspect,

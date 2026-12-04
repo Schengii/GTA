@@ -10,6 +10,7 @@ Mein GTA: Three.js/TypeScript/Vite-Browserspiel (`npm run dev`, Port 5173). Stan
 - `feat/technik-aufraeumen`: Kamera nicht mehr in Baumkronen, Schießen (`combat/playerFire.ts`) und Sprit/Tankstelle (`gameplay/fuel.ts`) aus `main.ts` ausgelagert, Doku nachgezogen.
 
 - `feat/naechste-verbesserungen` (auf #41): Fahrkunst-Bonus (`gameplay/driveSkill.ts`, Beinahe-Unfälle und Gegenspur, `e2e/fahrkunst.e2e.ts`), Türregel `gameplay/doorAccess.ts`, Straßenbahn-Abstand zur Fahrspur geprüft (kein Fehler).
+- `feat/innenraum-ablauf` (auf #42): Straßenrennen mit zwei Gegnern und Prämie nach Platz (`gameplay/race.ts`, `e2e/rennen.e2e.ts`, 11 Seeds geprüft: erster Gegner nach 46 bis 84 s im Ziel, immer vor dem Zeitlimit), Innenraum-Ablauf `interiorStep`.
 
 ## Entscheidungen
 - Straßenraster bleibt; neue Optik nur mit eigenem Zufallsstrom. Rampen nur im Umland, abseits der Straßen (kein KI-Verkehr hinein).

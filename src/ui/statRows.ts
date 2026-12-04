@@ -24,6 +24,7 @@ export function statRows(progress: ProgressData, money: number, earned: number, 
     ['Stunt-Sprünge', `${stuntCount(progress.stuntMask)} / ${ramps().length}`],
     ['Weitester Sprung', `${progress.bestJump} m`],
     ['Beste Fahrkunst-Kombo', `$${progress.bestSkill}`],
+    ['Straßenrennen gewonnen', String(progress.racesWon)],
     ['Einsätze im Dienstwagen', String(progress.dutyJobs)],
     ['Päckchen gefunden', `${foundCount(progress.pkgA, progress.pkgB)} / ${COLLECTIBLE_COUNT}`],
   ];
