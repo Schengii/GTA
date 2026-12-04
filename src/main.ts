@@ -30,6 +30,7 @@ import { COLLECTIBLE_COUNT, collectibleAt, collectibles, foundCount, markFound, 
 import { buildPackageMesh, updatePackageMesh } from './world/collectibleMesh';
 import { StuntTracker, STUNT_XP, stuntCount, stuntMessage } from './gameplay/stunts';
 import { doorAccess } from './gameplay/doorAccess';
+import { exitSpot } from './vehicles/exitSpot';
 import { interiorStep } from './gameplay/interiorActions';
 import { DriveSkill, comboLabel, laneStateAt, payoutMessage, type SkillEvent } from './gameplay/driveSkill';
 import { DispatchService, DISPATCH_INFO } from './traffic/dispatch';
@@ -1185,16 +1186,10 @@ function updateDriving(dt: number, v: Vehicle) {
   }
   if ((pressed.has('KeyF') || exitPending === v) && v.speed < EXIT_SPEED && !v.airborne) {
     exitPending = null;
-    const s = Math.sin(v.heading), c = Math.cos(v.heading), hw = v.spec.width / 2;
-    // Austritt links neben der Tür; steht dort ein Hindernis, ein Stück vor oder zurück versetzen, sonst rechts
-    let off = 0, side = 1;
-    search: for (const sd of [1, -1]) for (const o of [0, 1.6, -1.6, 3.2, -3.2]) {
-      if (!city.pushOutCircle(v.x + sd * c * (hw + 1) + s * o, v.z - sd * s * (hw + 1) + c * o, 0.6)) { off = o; side = sd; break search; }
-    }
-    const sx = v.x + side * c * 0.3, sz = v.z - side * s * 0.3, ex = v.x + side * c * (hw + 1) + s * off, ez = v.z - side * s * (hw + 1) + c * off;
-    player.rotation.y = v.heading + side * Math.PI / 2;
+    const ex = exitSpot({ x: v.x, z: v.z, heading: v.heading, width: v.spec.width }, (x, z) => !!city.pushOutCircle(x, z, 0.6)); // links, sonst versetzt oder rechts
+    player.rotation.y = v.heading + ex.side * Math.PI / 2;
     driving = null;
-    startCine({ kind: 'exit', veh: v, from: { x: sx, z: sz }, tx: ex, tz: ez, face: v.heading, done: () => { player.rotation.y = v.heading; } });
+    startCine({ kind: 'exit', veh: v, from: ex.from, tx: ex.x, tz: ex.z, face: v.heading, done: () => { player.rotation.y = v.heading; } });
   }
 }
 
