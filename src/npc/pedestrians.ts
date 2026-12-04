@@ -542,6 +542,18 @@ export class PedestrianManager {
         if (d > 12 || Math.abs(v.group.position.y - p.human.group.position.y) > 2.2) continue; // anderes Stockwerk (Brücke/Straße darunter)
         const s = Math.sin(v.heading), c = Math.cos(v.heading);
         const lx = dx * -c + dz * s, lz = dx * s + dz * c;
+        if (Math.abs(lx) < v.spec.width / 2 + 0.3 && Math.abs(lz) < v.spec.length / 2 + 0.3 && v.careful && v.aiControlled && !p.injured) {
+          // Einsatzfahrer bremst: der Passant wird seitlich aus dem Weg gedrängt und stolpert, statt angefahren zu werden
+          const side = lx >= 0 ? 1 : -1, push = v.spec.width / 2 + 0.35 - Math.abs(lx);
+          this.offGraph(p);
+          p.x += -c * side * push; p.z += s * side * push;
+          if (!p.dodge) {
+            const keep = p.help?.mode === 'witness' ? { ...p.help, asker: undefined } : undefined;
+            if (keep) { p.human.wave(false); p.help = undefined; } else this.dropHelp(p);
+            p.pause = undefined; p.dodge = { vx: -c * side * 3, vz: s * side * 3, t: 0.35, fx: v.x, fz: v.z, keep };
+          }
+          continue;
+        }
         if (Math.abs(lx) < v.spec.width / 2 + 0.3 && Math.abs(lz) < v.spec.length / 2 + 0.3) {
           this.dropHelp(p);
           p.state = 'down';

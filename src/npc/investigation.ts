@@ -55,6 +55,8 @@ export class Investigations {
   private flash = 0;
   /** Zeugen am Ort (von `main.ts` gesetzt: die Passanten). */
   witnesses: WitnessDesk<any> | null = null;
+  /** Ist dort schon ein anderer Einsatz mit Polizei (Wrack-Einsatz)? Dann schickt `report` keine zweite Streife. */
+  covered: ((x: number, z: number) => boolean) | null = null;
   constructor(private police: PoliceManager, private scene: THREE.Scene, private vehicles: Vehicle[]) {}
 
   get active() { return this.list.length; }
@@ -76,7 +78,7 @@ export class Investigations {
 
   /** Tat melden: schickt (wenn nötig) einen Streifenwagen zum Tatort. */
   report(x: number, z: number, accident = false): boolean {
-    if (this.list.length >= MAX_INVESTIGATIONS || this.list.some((n) => Math.hypot(n.x - x, n.z - z) < 40)) return false;
+    if (this.list.length >= MAX_INVESTIGATIONS || this.list.some((n) => Math.hypot(n.x - x, n.z - z) < 40) || this.covered?.(x, z)) return false;
     if (!isCityChunk(Math.floor(x / CHUNK_SIZE), Math.floor(z / CHUNK_SIZE))) return false;
     let cop: Cop | null = null;
     const idle = this.police.dispatchIdle(x, z);
@@ -94,7 +96,7 @@ export class Investigations {
       }
     }
     if (!cop) return false;
-    cop.vehicle.aiControlled = true;
+    cop.vehicle.aiControlled = true; cop.vehicle.careful = true;
     this.list.push({ x, z, cop, phase: 'drive', t: 0, drive: { side: 0, stuckT: 0, reverseT: 0 }, cops: [], spots: [], accident });
     return true;
   }
@@ -175,9 +177,9 @@ export class Investigations {
       const lamp = Math.sin(this.flash * 12) > 0 ? 1 : 2;
       if (n.phase === 'drive') {
         this.police.setBeaconPhase(n.cop, lamp);
-        const d = driveTo(v, n.drive, n.x, n.z, 9, dt, world);
+        const d = driveTo(v, n.drive, n.x, n.z, 9, dt, world, this.vehicles);
         if ((d < 11 && v.speed < 1.5) || n.t > 120) {
-          n.phase = 'work'; n.t = 0;
+          n.phase = 'work'; n.t = 0; v.anchored = true; v.vx = 0; v.vz = 0; // steht fest am Tatort
           const s = Math.sin(v.heading), c = Math.cos(v.heading);
           for (const k of [0, 1]) { // Beamte steigen auf der Beifahrerseite aus und gehen zum Tatort
             const o = this.police.spawnOfficerAt(v.x - c * 1.6 + s * (k * 1.2 - 0.6), v.z + s * 1.6 + c * (k * 1.2 - 0.6), true);
@@ -229,7 +231,7 @@ export class Investigations {
         if (waiting === 0 || n.t > 20) { for (const o of n.cops) if (this.police.officers.includes(o)) this.removeCop(o); n.phase = 'leave'; n.t = 0; }
       } else {
         // Abfahrt: ab jetzt wie ein Streifenwagen ohne Fahndung (fährt zur Wache und parkt dort)
-        this.police.setBeaconPhase(n.cop, 0);
+        this.police.setBeaconPhase(n.cop, 0); v.anchored = false; v.careful = false;
         this.police.cops.push(n.cop);
         this.list.splice(i, 1);
       }

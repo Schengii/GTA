@@ -286,6 +286,7 @@ const rescueHooks: RescueHooks = {
   skip: (v) => v === driving || v === riding || dutyRun.owns(v) || owned.some((o) => o.v === v) || [...storyVehicles.values()].includes(v),
   spray: (x, y, z, tx, ty, tz) => particles.emit(x, y, z, (tx - x) / 0.55, (ty - y) / 0.55 + 2.2, (tz - z) / 0.55, 0xbfe6ff, 0.28, 0.55, 0.6, 0.75),
   smoke: (x, z) => particles.steam(x, 0.9, z),
+  policeAt: (x, z) => police.investigations.list.some((n) => Math.hypot(n.x - x, n.z - z) < 40),
   sound: (kind, x, z) => { const g = 1 - Math.hypot(x - (driving ? driving.x : player.position.x), z - (driving ? driving.z : player.position.z)) / 90; if (g > 0.05) sfx.tow(kind, g); },
 };
 let rescueSvc: RescueService | null = null, medicSvc: MedicService | null = null, rescueLoad: Promise<void> | null = null;
@@ -505,6 +506,7 @@ function banner(text: string) { bannerEl.textContent = text; bannerEl.style.opac
 // Verbrechen: Fußgänger überfahren
 pedestrians.onWitness.push((x, z) => { police.report(x, z); });
 police.investigations.witnesses = pedestrians; // Streife befragt die Zeugen am Ort
+police.investigations.covered = (x, z) => rescue.incidents.some((n) => Math.hypot(n.wreck.x - x, n.wreck.z - z) < 40); // Wrack-Einsatz bringt eigene Streife mit
 pedestrians.onTestimony.push((x, z, culprit) => { // Täterbeschreibung: die Fahndung flammt wieder auf
   if (!culprit || jailer.state) return;
   if (wanted.stars === 0) banner('EIN ZEUGE HAT DICH BESCHRIEBEN');
@@ -1111,6 +1113,7 @@ function boardVehicle(near: Vehicle) {
   const wasAi = near.aiControlled;
   if (near.aiControlled) near.fuel = 25 + Math.random() * 75; // fremdes Auto: Tankinhalt zufällig
   fuel.resetWarn();
+  near.anchored = false; near.careful = false; // Einsatzwagen am Unfallort: der Spieler fährt ihn ganz normal
   {
     driving = near;
     lastDriven = near;

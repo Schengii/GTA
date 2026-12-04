@@ -3,7 +3,7 @@ import { VEHICLE_SPECS, Vehicle } from '../vehicles/vehicle';
 import type { ChunkManager } from '../world/chunkManager';
 import { groundHeight, EMS_LOTS } from '../world/city';
 import type { Ped, PedestrianManager } from '../npc/pedestrians';
-import { driveRoute as driveTo } from './autodrive';
+import { driveRoute as driveTo, leaveSlow } from './autodrive';
 import { spawnOnRoad, type Responder } from './responder';
 import { StretcherCrew, type CrewBox } from './stretcher';
 export { BRIBE, BRIBE_AMMO } from './hospitalTerms';
@@ -16,6 +16,8 @@ export const DEAD_DELAY = 20;
 export const MAX_INCIDENTS = 3;
 /** Längste Zeit für die Sanitäter am Verletzten (s), danach wird abgebrochen und eingeladen. */
 export const CREW_LIMIT = 110;
+/** Opfer näher als so (m) beieinander: der nächste Rettungswagen fährt erst los, wenn der vorige dort steht. */
+export const STAGGER_R = 30;
 
 /** Höchstzahl wartender Patienten je Krankenhaus und Sekunden, nach denen ein Patient entlassen wird. */
 export const MAX_PATIENTS = 3, PATIENT_STAY = 300;
@@ -85,7 +87,7 @@ export class MedicService {
     const i = this.incidents.findIndex((n) => n.amb?.v === v);
     if (i < 0) return false;
     const inc = this.incidents[i];
-    v.aiControlled = false; v.disposable = false;
+    v.aiControlled = false; v.disposable = false; v.anchored = false;
     inc.crew?.dispose();
     if (!inc.hadPatient) inc.ped.taken = false;
     this.incidents.splice(i, 1);
@@ -105,8 +107,9 @@ export class MedicService {
     this.scanT -= dt;
     if (this.scanT <= 0) {
       this.scanT = 1;
-      for (const p of this.peds.peds) {
-        if (p.state !== 'down' || p.taken || this.incidents.length >= MAX_INCIDENTS || this.incidents.some((n) => n.ped === p)) continue;
+      const byDist = this.peds.peds.filter((p) => p.state === 'down').sort((a, b) => Math.hypot(a.x - px, a.z - pz) - Math.hypot(b.x - px, b.z - pz)); // nahe Opfer zuerst
+      for (const p of byDist) {
+        if (p.taken || this.incidents.length >= MAX_INCIDENTS || this.incidents.some((n) => n.ped === p)) continue;
         const dead = p.hp <= 0;
         if (dead ? !p.called : !p.injured) continue; // Tote erst, wenn ein Zeuge sie gefunden hat
         if (Math.hypot(p.x - px, p.z - pz) > 220) continue;
@@ -120,19 +123,21 @@ export class MedicService {
       if (inc.amb && Math.hypot(inc.amb.v.x - px, inc.amb.v.z - pz) > 420) { this.finish(i); continue; }
       if (inc.phase === 'wait') {
         if (gone) { this.incidents.splice(i, 1); continue; }
-        if (inc.t > (inc.dead ? DEAD_DELAY : DISPATCH_DELAY)) {
+        const busy = this.incidents.some((n) => n !== inc && n.phase === 'drive' && Math.hypot(n.ped.x - p.x, n.ped.z - p.z) < STAGGER_R); // nicht zwei Wagen gleichzeitig zur selben Stelle
+        if (inc.t > (inc.dead ? DEAD_DELAY : DISPATCH_DELAY) && !busy) {
           inc.amb = spawnOnRoad(this.scene, this.vehicles, VEHICLE_SPECS.ambulance, p.x, p.z, px, pz, EMS_LOTS);
           if (inc.amb) { inc.phase = 'drive'; inc.t = 0; }
         }
       } else if (inc.phase === 'drive' && inc.amb) {
         const r = inc.amb, v = r.v;
         this.flashLights(v, inc.dead);
-        const d = driveTo(v, r, p.x, p.z, 7, dt, world);
+        const d = driveTo(v, r, p.x, p.z, 7, dt, world, this.vehicles);
         if (gone) { inc.phase = 'leave'; inc.t = 0; continue; }
         if (p.hp <= 0) inc.dead = true; // inzwischen gestorben: der Wagen holt ihn trotzdem
         if ((d < 10 && v.speed < 1.5) || inc.t > 100) {
           inc.phase = 'crew'; inc.t = 0;
           p.taken = true; // Passanten-Logik lässt ihn jetzt in Ruhe, die Sanitäter bewegen ihn
+          v.anchored = true; v.vx = 0; v.vz = 0; // steht fest, andere Einsatzwagen schieben ihn nicht weg
           inc.crew = new StretcherCrew(this.scene, v, { h: p.human, x: p.x, z: p.z }, (x, z) => groundHeight(x, z), () => this.boxesNear(p.x, p.z, v), undefined, { hearse: inc.dead }); // Tote: zudecken statt versorgen
         }
       } else if (inc.phase === 'crew' && inc.amb && inc.crew) {
@@ -141,7 +146,7 @@ export class MedicService {
         this.flashLights(v, inc.dead);
         if (inc.crew.update(dt) || inc.t > CREW_LIMIT) {
           if (this.peds.peds.includes(p)) this.peds.removePed(p); // eingeladen (Türen und Besatzung bleiben am Wagen)
-          inc.hadPatient = true;
+          inc.hadPatient = true; v.anchored = false;
           inc.phase = inc.dead ? 'leave' : 'transport'; inc.t = 0; // Tote kommen nicht ins Krankenhaus
         }
       } else if (inc.phase === 'transport' && inc.amb) {
@@ -149,12 +154,14 @@ export class MedicService {
         this.flashLights(v);
         const h = this.hooks.hospitals(v.x, v.z, 900).sort((a, b) => Math.hypot(a.x - v.x, a.z - v.z) - Math.hypot(b.x - v.x, b.z - v.z))[0];
         if (!h) { inc.phase = 'leave'; inc.t = 0; continue; }
-        const d = driveTo(v, r, h.x, h.z, 32, dt, world);
+        const d = driveTo(v, r, h.x, h.z, 32, dt, world, this.vehicles);
+        leaveSlow(v, p.x, p.z); // langsam vom Unfallort weg
         if ((d < 34 && v.speed < 2) || inc.t > 150) { if (this.patientsAt(h.x, h.z).length < MAX_PATIENTS) this.patients.push({ hx: h.x, hz: h.z, age: 0 }); inc.phase = 'leave'; inc.t = 0; }
       } else if (inc.phase === 'leave' && inc.amb) {
         const r = inc.amb, v = r.v;
         this.flashLights(v, inc.dead);
-        const d = driveTo(v, r, r.origin.x, r.origin.z, 4, dt, world);
+        const d = driveTo(v, r, r.origin.x, r.origin.z, 4, dt, world, this.vehicles);
+        leaveSlow(v, p.x, p.z);
         if (d < 30 || inc.t > 30 || Math.hypot(v.x - px, v.z - pz) > 220) this.finish(i);
       } else if (!inc.amb) this.incidents.splice(i, 1);
     }
