@@ -5,6 +5,8 @@ Format nach [Keep a Changelog](https://keepachangelog.com/de/1.1.0/). Versionen 
 ## [Unreleased]
 
 ### Behoben
+- Abschleppwagen fuhren mit Wrack am Haken bis 105 km/h durch die Stadt; ein Aufprall riss dann am Seil (Browsertest `rettung` schlug je nach Verkehr fehl). Jetzt Begrenzer `HAUL_SPEED` (14 m/s, rund 50 km/h).
+- Aussteige-Platzsuche als reine Funktion `exitSpot` (`vehicles/exitSpot.ts`, getestet).
 - Innenraum-Ablauf (Verkäufer, Tür, Überfall, Waffe in der Wache) als reine Funktion `interiorStep` (`gameplay/interiorActions.ts`, getestet); `main.ts` führt nur noch die Aktion aus.
 - Bei Fahndung öffneten Gefängnis, Kaserne, Kommando, Waffenkammer und Sanitätsstation ohne Tür-Animation, weil zwei Prüfungen voneinander abwichen. Eine Türregel `doorAccess` (`gameplay/doorAccess.ts`, getestet) gilt jetzt für Hinweis und Betreten.
 
