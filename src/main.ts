@@ -504,6 +504,7 @@ function banner(text: string) { bannerEl.textContent = text; bannerEl.style.opac
 
 // Verbrechen: Fußgänger überfahren
 pedestrians.onWitness.push((x, z) => { police.report(x, z); });
+police.investigations.witnesses = pedestrians; // Streife befragt die Zeugen am Ort
 pedestrians.onReport.push((x, z) => { // Anruf eines Zeugen: offene Taten dort werden gemeldet; sonst (Überfall-Zeuge) wie bisher
   if (wanted.witnessCall(x, z)) return;
   wanted.crime(1.5); police.tip(x, z); police.report(x, z); banner('EIN ZEUGE HAT DIE POLIZEI GERUFEN');

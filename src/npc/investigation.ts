@@ -14,6 +14,14 @@ import { CordonBuild, type WalkFn } from '../traffic/cordon';
 export const INVESTIGATE_TIME = 25;
 /** Gleichzeitige Einsätze. */
 export const MAX_INVESTIGATIONS = 2;
+/** Dauer einer Zeugenbefragung (s), Abstand des Beamten zum Zeugen (m), Umkreis, in dem Zeugen zum Einsatz gehören (m). */
+export const QUESTION_TIME = 7, QUESTION_GAP = 1.3, WITNESS_REACH = 45;
+
+/** Zeugen am Ort (umgesetzt von `PedestrianManager`): finden, befragen (je Bild), Befragung beenden (`null`). */
+export interface WitnessDesk<W extends { x: number; z: number } = { x: number; z: number }> {
+  witnessesAt(x: number, z: number, r?: number): W[];
+  question(w: W, at: { x: number; z: number } | null): void;
+}
 const WALK = 1.9;
 
 type Phase = 'drive' | 'work' | 'back' | 'leave';
@@ -32,17 +40,21 @@ interface Investigation {
   cordon?: CordonBuild;
   /** Sekunden seit die Absperrung steht. */
   secured?: number;
+  /** Zeuge, den der zweite Beamte gerade befragt, und Gesprächsdauer; Zahl der befragten Zeugen. */
+  witness?: { x: number; z: number }; askT?: number; asked?: number;
 }
 
 /**
  * Tatortarbeit: Nach einem Überfall oder Mord fährt ein Streifenwagen mit Blaulicht zum Tatort, zwei Beamte steigen aus,
  * sperren den Ort mit Kegeln, Baken und Flatterband ab (`traffic/cordon.ts`), einer untersucht ihn kniend, der andere
- * steht Wache; dann fahren sie zurück zur Wache. Die Beamten sind normale Polizisten (verwundbar).
+ * steht Wache und befragt die Zeugen, die am Ort gewartet haben (`WitnessDesk`); erst danach fahren sie zurück zur Wache.
+ * Die Beamten sind normale Polizisten (verwundbar).
  */
 export class Investigations {
   readonly list: Investigation[] = [];
   private flash = 0;
-
+  /** Zeugen am Ort (von `main.ts` gesetzt: die Passanten). */
+  witnesses: WitnessDesk<any> | null = null;
   constructor(private police: PoliceManager, private scene: THREE.Scene, private vehicles: Vehicle[]) {}
 
   get active() { return this.list.length; }
@@ -55,6 +67,7 @@ export class Investigations {
     const n = this.list[i];
     this.police.setBeaconPhase(n.cop, 0);
     v.aiControlled = false; v.disposable = false;
+    this.endQuestion(n);
     this.dismiss(n);
     this.dropCones(n);
     this.list.splice(i, 1);
@@ -91,6 +104,37 @@ export class Investigations {
     n.cordon = undefined;
   }
 
+  /** Laufende Befragung beenden (der Zeuge geht weiter). */
+  private endQuestion(n: Investigation) {
+    if (n.witness) this.witnesses?.question(n.witness, null);
+    n.witness = undefined; n.askT = 0;
+  }
+
+  /**
+   * Zweiter Beamter: geht zum nächsten wartenden Zeugen, stellt sich vor ihn und befragt ihn `QUESTION_TIME` s.
+   * Liefert true, solange er damit beschäftigt ist (sonst steht er an der Absperrung Wache).
+   */
+  private questionWitness(n: Investigation, o: Officer, dt: number, world: ChunkManager | null): boolean {
+    if (!this.witnesses) return false;
+    if (n.witness && !this.witnesses.witnessesAt(n.x, n.z, WITNESS_REACH).includes(n.witness)) { n.witness = undefined; n.askT = 0; } // weggelaufen
+    if (!n.witness) {
+      const list = this.witnesses.witnessesAt(n.x, n.z, WITNESS_REACH).sort((a, b) => Math.hypot(a.x - o.x, a.z - o.z) - Math.hypot(b.x - o.x, b.z - o.z));
+      if (!list.length) return false;
+      n.witness = list[0]; n.askT = 0;
+    }
+    const w = n.witness;
+    if (!w) return false;
+    const dx = o.x - w.x, dz = o.z - w.z, d = Math.hypot(dx, dz) || 1;
+    const tx = w.x + (dx / d) * QUESTION_GAP, tz = w.z + (dz / d) * QUESTION_GAP;
+    if (d > QUESTION_GAP + 0.4 && !this.walk(o, tx, tz, dt, world)) return true;
+    o.human.group.rotation.y = Math.atan2(w.x - o.x, w.z - o.z);
+    o.human.animate(0, dt);
+    this.witnesses.question(w, { x: o.x, z: o.z });
+    n.askT = (n.askT ?? 0) + dt;
+    if (n.askT >= QUESTION_TIME) { this.endQuestion(n); n.asked = (n.asked ?? 0) + 1; }
+    return true;
+  }
+
   private dismiss(n: Investigation) {
     for (const o of n.cops) o.invest = false; // übrige Beamte verhalten sich wieder wie normale Polizisten (verschwinden ohne Fahndung)
   }
@@ -119,6 +163,7 @@ export class Investigations {
       const n = this.list[i], v = n.cop.vehicle;
       n.t += dt;
       if (!this.vehicles.includes(v) || v.wrecked || Math.hypot(v.x - px, v.z - pz) > 420) { // Wagen weg, zerstört oder weit entfernt
+        this.endQuestion(n);
         for (const o of n.cops) this.removeCop(o);
         this.dropCones(n);
         this.police.setBeaconPhase(n.cop, 0);
@@ -161,14 +206,16 @@ export class Investigations {
               if (Math.hypot(fx, fz) > 0.2) o.human.group.rotation.y = Math.atan2(fx, fz);
               o.human.crouch(0.85);
             }
-          } else if (c) c.drive(1, o, dt, walk); // steht an der Absperrung Wache
+          } else if (k === 1 && c?.done && this.questionWitness(n, o, dt, world)) { /* befragt einen Zeugen */ }
+          else if (c) c.drive(1, o, dt, walk); // steht an der Absperrung Wache
         });
         if (c) {
           if (!c.done && (alive < 2 || n.t > 45)) c.placeAll(); // Beamter ausgefallen oder aufgehalten: Rest steht sofort
           c.update(dt);
           if (c.done) n.secured = (n.secured ?? 0) + dt;
         }
-        if ((n.secured ?? 0) > INVESTIGATE_TIME * 0.6 || n.t > 90 || alive === 0) { n.phase = 'back'; n.t = 0; for (const o of n.cops) o.human.crouch(0); }
+        const busy = !!n.witness || (!!this.witnesses && this.witnesses.witnessesAt(n.x, n.z, WITNESS_REACH).length > 0); // erst alle Zeugen befragen
+        if (((n.secured ?? 0) > INVESTIGATE_TIME * 0.6 && !busy) || n.t > 120 || alive === 0) { this.endQuestion(n); n.phase = 'back'; n.t = 0; for (const o of n.cops) o.human.crouch(0); }
       } else if (n.phase === 'back') {
         v.update(dt, { throttle: 0, steer: 0, handbrake: true }, world);
         this.police.setBeaconPhase(n.cop, lamp);
@@ -190,7 +237,7 @@ export class Investigations {
   }
 
   clear() {
-    for (const n of this.list) { for (const o of n.cops) this.removeCop(o); this.dropCones(n); }
+    for (const n of this.list) { this.endQuestion(n); for (const o of n.cops) this.removeCop(o); this.dropCones(n); }
     this.list.length = 0;
   }
 }

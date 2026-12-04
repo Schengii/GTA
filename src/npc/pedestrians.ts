@@ -20,6 +20,10 @@ export const HANDS_RANGE = 9;
 export const CALLER_RANGE: readonly [number, number] = [16, 40];
 /** So lange dauert der Anruf (s): Zeit, den Zeugen zu verscheuchen. */
 export const CALL_TIME = 6;
+/** Zeuge nach dem Anruf: wartet so lange am Ort auf die Polizei (s) und steht so weit vom Geschehen weg (m). */
+export const WITNESS_WAIT = 150, WITNESS_STAND = 4;
+/** Beim Überfall bleibt der Zeuge auf Abstand, kommt aber bis hierher näher (m). */
+export const WITNESS_STAND_FAR = 9;
 /** Näher als dieser Abstand (m) ruft niemand an: wer so dicht dran ist, flieht. */
 export const WITNESS_MIN = 4;
 /** Eine Gefahr näher als so (m) bricht den Anruf ab. */
@@ -49,7 +53,9 @@ export interface Ped {
   /** Flieht vor einer Gefahr (Feuer, Schüsse, Explosion): läuft vom Punkt weg. */
   flee?: { x: number; z: number };
   /** Hilft einem Verletzten ('aid') oder ruft die Polizei ('call'): geht zum Opfer und bleibt t Sekunden. 'report': bleibt stehen und meldet einen Überfall bei (x, z). */
-  help?: { x: number; z: number; mode: 'aid' | 'call' | 'report' | 'spot'; t: number; done?: boolean };
+  help?: { x: number; z: number; mode: 'aid' | 'call' | 'report' | 'spot' | 'witness'; t: number; done?: boolean;
+    /** Zeuge: Standplatz, Beamter, der ihn gerade befragt (Blickrichtung), Befragung beendet. */
+    stand?: { x: number; z: number }; asker?: { x: number; z: number }; asked?: boolean };
   /** Opfer: wurde von jemandem bemerkt (Hilfe, Anruf). */
   aided?: boolean; called?: boolean;
   /** Tot und von den Bestattern übernommen (`traffic/hearse.ts`): Passanten-Logik bewegt und entfernt ihn nicht mehr. */
@@ -147,6 +153,7 @@ export class PedestrianManager {
   private dropHelp(p: Ped) {
     if (!p.help) return;
     if (p.help.mode === 'report') { p.human.phone(false); p.human.hold(null); }
+    if (p.help.mode === 'witness') p.human.wave(false);
     p.human.crouch(0);
     p.help = undefined;
   }
@@ -195,6 +202,29 @@ export class PedestrianManager {
     caller.help = { x, z, mode: 'report', t: CALL_TIME };
     caller.human.handsUp(0); caller.human.phone(true); caller.human.hold(new THREE.Mesh(phoneGeo, phoneMat));
     return true;
+  }
+
+  /**
+   * Nach dem Anruf bleibt der Passant als Zeuge am Ort (`mode: 'witness'`): stellt sich `dist` m vom Geschehen bei (x, z) auf
+   * (von seiner Seite aus), schaut hin und wartet bis `WITNESS_WAIT` s auf die Polizei.
+   */
+  private becomeWitness(p: Ped, x: number, z: number, dist: number) {
+    const dx = p.x - x, dz = p.z - z, d = Math.hypot(dx, dz);
+    const k = d > 0.3 ? dist / d : 0;
+    const stand = d > 0.3 ? { x: x + dx * k, z: z + dz * k } : { x: x + dist, z };
+    p.help = { x, z, mode: 'witness', t: WITNESS_WAIT, stand };
+  }
+
+  /** Zeugen, die am Geschehen bei (x, z) auf die Polizei warten und noch nicht befragt wurden. */
+  witnessesAt(x: number, z: number, r = 45): Ped[] {
+    return this.peds.filter((p) => p.help?.mode === 'witness' && !p.help.asked && p.state === 'walk' && Math.hypot(p.help.x - x, p.help.z - z) < r);
+  }
+  /** Ein Beamter bei (ox, oz) befragt den Zeugen (je Bild aufrufen); `null` beendet die Befragung, danach geht der Zeuge weiter. */
+  question(p: Ped, at: { x: number; z: number } | null) {
+    const h = p.help;
+    if (h?.mode !== 'witness') return;
+    if (at) { h.asker = at; return; }
+    h.asker = undefined; h.asked = true; h.t = 0;
   }
 
   /** Laufende Anrufe bei der Polizei abbrechen (Tod, Festnahme: die Fahndung ist erledigt, kein Zeuge meldet danach noch etwas). */
@@ -441,7 +471,7 @@ export class PedestrianManager {
           this.onHit.forEach((f) => f(v));
           break;
         }
-        if (sp > 8 && d < 8) p.panic = 3;
+        if (sp > 8 && d < 8 && p.help?.mode !== 'witness') p.panic = 3; // wartende Zeugen halten vorbeifahrenden Verkehr aus (Sprung zur Seite bleibt)
         const dodge = !p.dodge && !p.bridge && !p.angry && !p.injured && p.freezeT === undefined ? dodgeFor(p.x, p.z, v.x, v.z, v.heading, sp, v.spec.width, v.spec.length) : null;
         if (dodge) { this.dropHelp(p); p.pause = undefined; p.dodge = { ...dodge, fx: v.x, fz: v.z }; }
       }
@@ -472,7 +502,25 @@ export class PedestrianManager {
           p.human.group.rotation.y = Math.atan2(dx, dz);
           p.human.animate(0, dt);
           h.t -= dt;
-          if (h.t <= 0) { this.dropHelp(p); p.panic = 5; p.flee = { x: h.x, z: h.z }; this.reanchor(p); this.onReport.forEach((f) => f(h.x, h.z)); }
+          if (h.t <= 0) { this.dropHelp(p); this.becomeWitness(p, h.x, h.z, Math.max(WITNESS_STAND_FAR, Math.min(Math.hypot(p.x - h.x, p.z - h.z), 14))); this.onReport.forEach((f) => f(h.x, h.z)); } // bleibt als Zeuge
+          continue;
+        } else if (h.mode === 'witness') { // wartet am Ort auf die Polizei, beim Gespräch zum Beamten gedreht und gestikulierend
+          const st = h.stand ?? { x: p.x, z: p.z }, sx = st.x - p.x, sz = st.z - p.z, sd = Math.hypot(sx, sz);
+          const g = p.human.group;
+          if (sd > 0.4 && !h.asker) {
+            p.x += (sx / sd) * 1.4 * dt; p.z += (sz / sd) * 1.4 * dt;
+            g.rotation.y = Math.atan2(sx, sz);
+            g.position.set(p.x, groundHeight(p.x, p.z, g.position.y + 0.5), p.z);
+            if (world) { world.resolveCollisions(g.position, 0.35); p.x = g.position.x; p.z = g.position.z; }
+            p.human.animate(1.4, dt);
+          } else {
+            const look = h.asker ?? { x: h.x, z: h.z };
+            g.rotation.y = Math.atan2(look.x - p.x, look.z - p.z);
+            p.human.wave(!!h.asker && Math.sin(h.t * 2.3 + p.speed * 9) > 0.2); // erzählt mit den Händen
+            p.human.animate(0, dt);
+          }
+          if (!h.asker) h.t -= dt;
+          if (h.t <= 0) { this.dropHelp(p); this.reanchor(p); }
           continue;
         } else if (d > 1.7) {
           p.x += (dx / d) * 2.4 * dt; p.z += (dz / d) * 2.4 * dt;
@@ -486,7 +534,7 @@ export class PedestrianManager {
           p.human.animate(0, dt);
           if (h.mode === 'call' && !h.done) { h.done = true; this.onWitness.forEach((f) => f(h.x, h.z)); }
           h.t -= dt;
-          if (h.t <= 0) { p.human.crouch(0); p.help = undefined; this.reanchor(p); }
+          if (h.t <= 0) { p.human.crouch(0); if (h.mode === 'call') this.becomeWitness(p, h.x, h.z, WITNESS_STAND); else { p.help = undefined; this.reanchor(p); } } // Anrufer bleibt als Zeuge
           continue;
         }
       }
