@@ -46,7 +46,8 @@ import { CountryTraffic } from './traffic/countryTraffic';
 import { Wildlife } from './world/wildlife';
 import { ParkedCars } from './vehicles/parkedCars';
 import type { RescueHooks, RescueService } from './traffic/rescue';
-import { MedicService, BRIBE, BRIBE_AMMO } from './traffic/medics';
+import type { MedicService } from './traffic/medics';
+import { BRIBE, BRIBE_AMMO } from './traffic/hospitalTerms';
 import type { HearseService } from './traffic/hearse';
 import { BusPassengers } from './traffic/busPassengers';
 import { waterTime, wetUniform } from './render/materials';
@@ -250,10 +251,7 @@ function onKill(kind: 'ped' | 'cop', x: number, z: number) {
 }
 const wanted = new Wanted();
 const police = new PoliceManager(scene, vehicles);
-/** Rettungsdienst (Verletzte ins Krankenhaus), Patienten wartet im Krankenhaus. */
-let medics!: MedicService;
 police.releasePatrol = (v) => { traffic.release(v); v.disposable = true; };
-medics = new MedicService(scene, vehicles, pedestrians, { hospitals: (x, z, r) => city.stationsNear(x, z, r).filter((s) => s.kind === 'hospital') });
 /** Notruf vom Handy: Streife, Rettungswagen und Feuerwehr fahren zum Spieler (traffic/dispatch.ts). */
 const ejectedDrivers = new EjectedDrivers(scene);
 const debris = new DebrisField(scene);
@@ -286,12 +284,13 @@ const rescueHooks: RescueHooks = {
   smoke: (x, z) => particles.steam(x, 0.9, z),
   sound: (kind, x, z) => { const g = 1 - Math.hypot(x - (driving ? driving.x : player.position.x), z - (driving ? driving.z : player.position.z)) / 90; if (g > 0.05) sfx.tow(kind, g); },
 };
-let rescueSvc: RescueService | null = null, hearseSvc: HearseService | null = null, rescueLoad: Promise<void> | null = null;
-/** Wrack-Einsatz und Leichenwagen (teilen sich die Trage-Animation) in einem nachgeladenen Teil. */
+let rescueSvc: RescueService | null = null, hearseSvc: HearseService | null = null, medicSvc: MedicService | null = null, rescueLoad: Promise<void> | null = null;
+/** Wrack-Einsatz, Rettungsdienst und Leichenwagen (teilen sich die Trage-Animation) in einem nachgeladenen Teil. */
 function loadRescue() {
-  return rescueLoad ??= Promise.all([import('./traffic/rescue'), import('./traffic/hearse')]).then(([m, h]) => {
+  return rescueLoad ??= Promise.all([import('./traffic/rescue'), import('./traffic/hearse'), import('./traffic/medics')]).then(([m, h, md]) => {
     rescueSvc = new m.RescueService(scene, vehicles, rescueHooks);
     hearseSvc = new h.HearseService(scene, vehicles, pedestrians);
+    medicSvc = new md.MedicService(scene, vehicles, pedestrians, { hospitals: (x, z, r) => city.stationsNear(x, z, r).filter((s) => s.kind === 'hospital') });
   }).catch((e: unknown) => { rescueLoad = null; throw e; });
 }
 void loadRescue().catch(() => {});
@@ -301,6 +300,15 @@ const rescue = {
   get activeVehicles(): Vehicle[] { return rescueSvc?.activeVehicles ?? []; },
   get incidents(): RescueService['incidents'] { return rescueSvc?.incidents ?? []; },
   update: (dt: number, px: number, pz: number, world: ChunkManager | null) => { if (rescueSvc) rescueSvc.update(dt, px, pz, world); else void loadRescue().catch(() => {}); },
+};
+/** Rettungsdienst: Verletzte mit der Trage ins Krankenhaus, dort warten sie als Patienten; Hülle bis zum Nachladen. */
+const medics = {
+  release: (v: Vehicle) => medicSvc?.release(v) ?? false,
+  takePatient: (x: number, z: number) => medicSvc?.takePatient(x, z) ?? false,
+  patientsAt: (x: number, z: number) => medicSvc?.patientsAt(x, z) ?? [],
+  get vehiclesActive(): Vehicle[] { return medicSvc?.vehiclesActive ?? []; },
+  get incidents(): MedicService['incidents'] { return medicSvc?.incidents ?? []; },
+  update: (dt: number, px: number, pz: number, world: ChunkManager | null) => { medicSvc?.update(dt, px, pz, world); },
 };
 /** Leichenwagen: holt gefundene Tote ab (Verletzte nimmt der Rettungswagen mit); Hülle bis zum Nachladen. */
 const hearses = {

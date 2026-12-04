@@ -67,6 +67,7 @@ Checkliste zum Abhaken. Vorher einmal eine echte Taste drücken (schaltet den To
 - [ ] Kamera zerschießen (Gehäuse klappt herunter, Minikarte grau), danach vor ihr ein Auto klauen: keine Meldung; nach dem Tod sind die Sterne weg
 - [ ] Passanten umfahren: Leiche bleibt liegen, Zeuge ruft an, Polizei kommt, dann Leichenwagen mit Trage und Tuch; bei Fahndung versteckt bleiben: Streifen suchen um den Tatort, Passanten melden dich
 - [ ] Wrack-Einsatz ansehen: Rettungswagen wartet, bis abgesperrt ist; Trage ohne Ruckeln; Abschleppwagen setzt rückwärts an, Wrack schwenkt bei der Fahrt nach
+- [ ] Passanten schwer verletzen (nicht töten): Rettungswagen kommt, Sanitäter holen ihn mit der Trage
 
 | Datum | Gerät / Controller | Grafikstufe: FPS | Ergebnis |
 | --- | --- | --- | --- |

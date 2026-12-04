@@ -37,3 +37,27 @@ test('Leichenwagen holt einen gefundenen Toten ab, Rettungswagen nicht', async (
   expect(r.ambulance).toBe(false); // Tote holt nicht der Rettungswagen
   expect(r.gone).toBeGreaterThan(0);
 });
+
+test('Rettungswagen holt einen Verletzten mit der Trage und fährt ins Krankenhaus', async ({ page }) => {
+  test.setTimeout(240_000);
+  await page.goto('/?seed=5&manual&norender');
+  await page.waitForFunction(() => !!(window as any).__game);
+  const r = await page.evaluate(() => {
+    const g = (window as any).__game;
+    g.ui.start(); g.step(0.05);
+    g.tp(30, 62, 0); for (let i = 0; i < 100; i++) g.step(0.05);
+    const pp = g.player.position;
+    const ped = g.pedestrians.peds.filter((p: any) => p.state === 'walk').sort((a: any, b: any) => Math.hypot(a.x - pp.x, a.z - pp.z) - Math.hypot(b.x - pp.x, b.z - pp.z))[0];
+    g.pedestrians.damage(ped, ped.hp - 3, 1, 0);
+    const phases = new Set<string>(); let transport = false, hearse = false;
+    for (let i = 0; i < 3000; i++) {
+      g.step(0.05);
+      const inc = g.medics.incidents.find((n: any) => n.ped === ped);
+      if (inc?.crew) phases.add(inc.crew.phase);
+      if (inc?.phase === 'transport') { transport = true; break; }
+      if (g.hearses.jobs.some((j: any) => j.ped === ped)) hearse = true;
+    }
+    return { injured: !!ped.injured, transport, hearse, stretcher: phases.has('treat') && phases.has('raise') && phases.has('load') };
+  });
+  expect(r).toEqual({ injured: true, transport: true, hearse: false, stretcher: true });
+});

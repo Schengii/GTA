@@ -5,6 +5,7 @@ Format nach [Keep a Changelog](https://keepachangelog.com/de/1.1.0/). Versionen 
 ## [Unreleased]
 
 ### Hinzugefügt
+- Rettungsdienst für verletzte Passanten mit Trage (`traffic/medics.ts` nutzt `StretcherCrew` wie am Wrack: Trage holen, kniend versorgen, umheben, einladen, ins Krankenhaus). Der Dienst wird mit Wrack-Einsatz und Leichenwagen nachgeladen (Bundle 612 kB); `BRIBE`/`BRIBE_AMMO` liegen in `traffic/hospitalTerms.ts`.
 - Leichenwagen (`traffic/hearse.ts`, Spec `hearse` mit Gardinen und Landau-Bügel): Tote Passanten bleiben liegen (`CORPSE_STAY` 300 s, höchstens 10), bis ein Zeuge sie findet; nach dem Anruf kommt erst die Polizei, nach `HEARSE_DELAY` der Leichenwagen. Zwei Bestatter decken den Toten mit einem Tuch zu, heben ihn auf die Trage und laden ihn ein (`StretcherCrew` mit `{ hearse: true }`). Verletzte holt weiter der Rettungswagen. Am Wrack ist der Fahrer in 30 % der Fälle tot (`WRECK_DEAD_CHANCE`): dann Leichenwagen ohne Blaulicht statt Rettungswagen.
 - Polizeisuche: Passanten erkennen den Gesuchten während der Fahndung (bis 20 m, freie Sicht, nicht aus schnellem Auto) und melden den Ort (`spotWanted`, `onSighting`); Streifen ohne Sicht suchen die Straßen um den letzten bekannten Ort ab (`searchPoint`, `SEARCH_R` 70 m) statt dort stehen zu bleiben.
 - Überwachungskameras lassen sich zerschießen: Gehäuse klappt herunter, die Kamera meldet nichts mehr und ist auf der Minikarte grau, nach 3 Minuten wird sie ersetzt (`camHead`, `CAM_REPAIR` in `world/cameras.ts`, Treffer `kind: 'camera'` in `combat/bulletWiring.ts`).
