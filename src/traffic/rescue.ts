@@ -3,11 +3,10 @@ import { VEHICLE_SPECS, Vehicle, type VehicleSpec } from '../vehicles/vehicle';
 import type { ChunkManager } from '../world/chunkManager';
 import { CHUNK_SIZE } from '../world/dims';
 import { isCityChunk } from '../world/terrain';
-import { DIRS, ROAD_CENTER, intersectionCenter, laneOffset } from './trafficAI';
-import { approachOpen } from '../world/network';
-import { CELL, BLOCK, FIRE_LOTS, EMS_LOTS, groundHeight, scrapGateNear } from '../world/city';
+import { FIRE_LOTS, EMS_LOTS, groundHeight, scrapGateNear } from '../world/city';
 import { createHuman, type Human } from '../npc/human';
 import { TowRig } from './towAnim';
+import { addAmber, spawnOnRoad, type Responder } from './responder';
 import { driveRoute as driveTo } from './autodrive';
 import { CordonBuild, type CordonWalker, type WalkFn } from './cordon';
 import { StretcherCrew } from './stretcher';
@@ -15,14 +14,6 @@ import { StretcherCrew } from './stretcher';
 /** Streifenwagen an der Absperrung (steht still, Blaulicht). */
 const SCENE_CAR: VehicleSpec = { ...VEHICLE_SPECS.sedan, name: 'Streifenwagen', style: 'police', color: 0x1b2a4a, fixedColor: true };
 /** Abschleppwagen: gelber Pickup. */
-const amberGeo = new THREE.BoxGeometry(0.34, 0.15, 0.26);
-/** Gelbes Rundumlicht auf dem Dach des Abschleppwagens (blinkt abwechselnd, im Dunkeln gut sichtbar). */
-export function addAmber(v: Vehicle) {
-  const a = new THREE.MeshBasicMaterial({ color: 0x4a3000 }), b = new THREE.MeshBasicMaterial({ color: 0x4a3000 });
-  const y = 0.35 + v.spec.bodyH + v.spec.cabinH + 0.1, z = v.spec.length * v.spec.cabinZ;
-  for (const [m, x] of [[a, -0.38], [b, 0.38]] as const) { const mesh = new THREE.Mesh(amberGeo, m); mesh.position.set(x, y, z); v.group.add(mesh); }
-  return { a, b };
-}
 export const TOW_SPEC: VehicleSpec = { ...VEHICLE_SPECS.pickup, name: 'Abschleppwagen', color: 0xf2c200, fixedColor: true };
 
 /** Wie lange ein Wrack ohne Feuerwehr brennt, bevor die Feuerwehr eintrifft (wird beim Löschen auf 0 gesetzt). */
@@ -32,7 +23,7 @@ export const DISPATCH_DELAY = 3, SPRAY_TIME = 6, TOW_DELAY = 2.5;
 /** Abstand des Wracks hinter dem Abschleppwagen: siehe towAnim.ts. */
 export { TOW_HITCH } from './towAnim';
 
-export interface Responder { v: Vehicle; origin: { x: number; z: number }; side: number; stuckT: number; reverseT: number; leaving: boolean; age: number; /** Erfolglose Rückwärtsgänge in Folge (von driveTo gezählt). */ jams?: number; /** Gelbe Warnleuchten (nur Abschleppwagen). */ amber?: { a: THREE.MeshBasicMaterial; b: THREE.MeshBasicMaterial } }
+
 
 type Phase = 'burn' | 'fireArrive' | 'spray' | 'towWait' | 'towArrive' | 'hook' | 'haul' | 'drop';
 interface Incident {
@@ -66,64 +57,6 @@ export interface RescueHooks {
   smoke: (x: number, z: number) => void;
   /** Geräusch beim Abschleppen: Haken einhängen, Winde zieht an, Wrack aufgesetzt. */
   sound?: (kind: 'hook' | 'winch' | 'drop' | 'spray', x: number, z: number) => void;
-}
-
-/** Einsatzfahrzeug auf einer Straße in 70 bis 100 m Abstand zum Ziel (ax, az) absetzen (nur Stadt, nicht in Spielernähe). */
-export type StationLot = { i: number; j: number };
-/** Nächste Wache im Umkreis (Mitte des Grundstücks) oder null. */
-export function nearestStation(stations: StationLot[] | undefined, ax: number, az: number, reach = 500): StationLot | null {
-  let best: StationLot | null = null, bd = reach;
-  for (const s of stations ?? []) {
-    const d = Math.hypot(s.i * CELL + BLOCK / 2 - ax, s.j * CELL + BLOCK / 2 - az);
-    if (d < bd) { best = s; bd = d; }
-  }
-  return best;
-}
-/** Einsatzfahrzeug fährt an der Kreuzung neben der Wache los (20 m vor der Kreuzung, in Fahrtrichtung der Spur). */
-function spawnAtStation(scene: THREE.Scene, vehicles: Vehicle[], spec: VehicleSpec, st: StationLot, px: number, pz: number): Responder | null {
-  const c = intersectionCenter(st.i, st.j);
-  for (let k = 0; k < 4; k++) {
-    const d = DIRS[(Math.floor(Math.random() * 4) + k) % 4], o = laneOffset(d);
-    const x = c.x - d.dx * 20 + o.x, z = c.z - d.dz * 20 + o.z;
-    if (Math.hypot(x - px, z - pz) < 40 || vehicles.some((w) => Math.hypot(w.x - x, w.z - z) < 12)) continue;
-    const v = new Vehicle(spec, x, z, Math.atan2(d.dx, d.dz));
-    v.aiControlled = true;
-    v.disposable = false;
-    scene.add(v.group);
-    vehicles.push(v);
-    return { v, origin: { x, z }, side: 0, stuckT: 0, reverseT: 0, leaving: false, age: 0 };
-  }
-  return null;
-}
-
-export function spawnOnRoad(scene: THREE.Scene, vehicles: Vehicle[], spec: VehicleSpec, ax: number, az: number, px: number, pz: number, stations?: StationLot[], range: [number, number] = [70, 100]): Responder | null {
-  const st = nearestStation(stations, ax, az, 170); // weiter entfernte Wachen brauchen länger als ein Start 70 bis 100 m vom Einsatzort
-  if (st) { const r = spawnAtStation(scene, vehicles, spec, st, px, pz); if (r) return r; }
-  for (let tries = 0; tries < 30; tries++) {
-    const ang = Math.random() * Math.PI * 2, dist = range[0] + Math.random() * (range[1] - range[0]);
-    const gx = ax + Math.cos(ang) * dist, gz = az + Math.sin(ang) * dist;
-    if (!isCityChunk(Math.floor(gx / CHUNK_SIZE), Math.floor(gz / CHUNK_SIZE))) continue;
-    const ci = Math.round((gx - ROAD_CENTER) / CELL), cj = Math.round((gz - ROAD_CENTER) / CELL), c = intersectionCenter(ci, cj);
-    // Je Fahrtrichtung liegt der Startpunkt 40 m vor der Kreuzung. Gültige Punkte (Abstand, frei) sammeln und den nehmen, bei dem der
-    // Einsatzort voraus liegt: sonst fährt ein Wagen oft erst von der Stelle weg (Wenden, 20 bis 40 m Umweg).
-    let best: { x: number; z: number; d: (typeof DIRS)[number]; score: number } | null = null;
-    for (const d of DIRS) {
-      if (!approachOpen(ci, cj, d.dx, d.dz)) continue; // nie in einer Sackgasse oder hinter einer Sperre starten: der Wagen stünde vor der Schranke
-      const o = laneOffset(d), x = c.x - d.dx * 40 + o.x, z = c.z - d.dz * 40 + o.z;
-      if (Math.hypot(x - ax, z - az) > range[1] + 25 || Math.hypot(x - px, z - pz) < Math.min(60, range[0] - 10) || vehicles.some((w) => Math.hypot(w.x - x, w.z - z) < 12)) continue;
-      const score = (ax - x) * d.dx + (az - z) * d.dz + Math.random() * 0.01; // Zufall nur zum Auflösen von Gleichständen
-      if (!best || score > best.score) best = { x, z, d, score };
-    }
-    if (!best) continue;
-    const { x, z, d } = best;
-    const v = new Vehicle(spec, x, z, Math.atan2(d.dx, d.dz));
-    v.aiControlled = true;
-    v.disposable = false;
-    scene.add(v.group);
-    vehicles.push(v);
-    return { v, origin: { x, z }, side: 0, stuckT: 0, reverseT: 0, leaving: false, age: 0 };
-  }
-  return null;
 }
 
 /**

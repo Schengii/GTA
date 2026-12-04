@@ -23,6 +23,7 @@ Format nach [Keep a Changelog](https://keepachangelog.com/de/1.1.0/). Versionen 
 - Ausstattung von Flughafen und Basis (`world/siteDecor.ts`): geparkte Flugzeuge als echte Modelle, Tankwagen, Gepäckzug, Treppen, Schlepper, Leitkegel, PAPI, Windsack, drehendes Radar, Flaggen; in der Basis Sandsackstellungen, Tarnnetz, Feldzelte, Fässer, Satellitenschüssel, drehendes Radar.
 
 ### Geändert
+- Wrack-Einsatz (`traffic/rescue.ts` mit Abschlepp- und Trage-Animation) wird nachgeladen: Hauptbundle 647,3 → 612,9 kB. Gemeinsame Teile der Einsatzdienste (`spawnOnRoad`, `Responder`, `addAmber`) liegen jetzt in `traffic/responder.ts`.
 - Polizei verfolgt in der Stadt mit Rücksicht: über die Straßen statt quer über Gehwege (direkt erst unter 45 m), Stadttempo 85 %, langsamer in Kurven, hält vor Passanten im Fahrweg, hält Abstand zu Zivilautos und weicht beiden aus (`clearAhead`, `chaseSpeedCap` in `npc/police.ts`). Gemessen in drei Verfolgungen: vorher 9 umgefahrene Passanten, jetzt keiner, Ankunft beim Spieler gleich schnell.
 - Navi im Handy: Militärbasis (Westtor) und Flughafen (Terminal) als feste Ziele.
 - Behoben: Bahn, Fluss, Fußgängerbrücken, Straßenbahn und Rampen entfernten Props, ohne die Verweise zerbrechlicher Möbel (`Collider.br`) anzupassen; ein Aufprall konnte dann fremde Props wegschleudern. Neu `filterProps` (`world/propFilter.ts`) rechnet die Bereiche um (Test prüft jeden Verweis am Ort).

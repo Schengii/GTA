@@ -5,7 +5,7 @@ import { EMS_LOTS, FIRE_LOTS } from '../world/city';
 import { driveRoute, type RouteState } from './autodrive';
 import { DIRS, ROAD_CENTER, laneOffset } from './trafficAI';
 import { CELL } from '../world/city';
-import { spawnOnRoad, type Responder } from './rescue';
+import { spawnOnRoad, type Responder } from './responder';
 import { POLICE_SPEC } from '../npc/police';
 import { CHUNK_SIZE } from '../world/dims';
 import { isCityChunk } from '../world/terrain';
