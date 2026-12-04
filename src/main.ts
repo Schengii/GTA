@@ -30,6 +30,7 @@ import { COLLECTIBLE_COUNT, collectibleAt, collectibles, foundCount, markFound, 
 import { buildPackageMesh, updatePackageMesh } from './world/collectibleMesh';
 import { StuntTracker, STUNT_XP, stuntCount, stuntMessage } from './gameplay/stunts';
 import { doorAccess } from './gameplay/doorAccess';
+import { interiorStep } from './gameplay/interiorActions';
 import { DriveSkill, comboLabel, laneStateAt, payoutMessage, type SkillEvent } from './gameplay/driveSkill';
 import { DispatchService, DISPATCH_INFO } from './traffic/dispatch';
 import { PhoneMenu, createJobBoard, type JobContact } from './gameplay/phone';
@@ -65,7 +66,7 @@ import { Input, type InputTarget } from './ui/input';
 import { createGamepad } from './ui/gamepadDom';
 import { padLocalize } from './ui/gamepad';
 import { installDebugApi } from './debugApi';
-import { homeMenuHtml, interiorHint, shopMenuHtml } from './ui/shopMenu';
+import { homeMenuHtml, shopMenuHtml } from './ui/shopMenu';
 import { MOUSE_LOOK_HOLD, createCameraRig } from './render/cameraRig';
 import { CAM_REPAIR, camHead, camsNear, cameraSeeing, type SecCam } from './world/cameras';
 import { buildCameraMeshes, updateCameraMeshes } from './world/cameraMesh';
@@ -88,8 +89,8 @@ import { HOME_TITLES, homeItems, type HomeCtx, type HomePage } from './ui/homeMe
 import { XP, addXp, levelInfo, levelOf, levelReward, maxHealthFor, ownedCapFor, perkText, priceFactor, xpForReward } from './gameplay/level';
 import { decodeVehicle, encodeVehicle, isTuned } from './gameplay/tuning';
 import { createRobberyAftermath } from './gameplay/robberyAftermath';
-import { PRIVATE_KINDS, SERVICE_KINDS, SHOPS, buy, type OwnedVehicle, type ShopKind, carSellValue, robberyLoot, muggingLoot } from './gameplay/shops';
-import { INTERIOR_Y, ROOM, CLERK_Z, DOOR_Z, clampToRoom, pushOutOfBoxes, type Interior } from './world/interiorLayout';
+import { SHOPS, buy, type OwnedVehicle, type ShopKind, carSellValue, robberyLoot, muggingLoot } from './gameplay/shops';
+import { INTERIOR_Y, ROOM, CLERK_Z, clampToRoom, pushOutOfBoxes, type Interior } from './world/interiorLayout';
 import { hideSpot, type HideSpot } from './gameplay/hiding';
 import { overpassHeight } from './world/overpass';
 import { SoldCars } from './gameplay/carSale';
@@ -1478,35 +1479,25 @@ function interiorHints() {
   if (!interior) return;
   if (jailer.state) return;
   if (shopMenu) { hintEl.textContent = ''; return; }
-  const lz = player.position.z - interior.cz;
-  const nearClerk = lz < CLERK_Z + 3.2 && !PRIVATE_KINDS.includes(interior.kind);
-  const nearDoor = lz > DOOR_Z - 1.4;
   const key = `${Math.round(interior.cx)},${Math.round(interior.cz)}`;
   const lastRob = robbedShops.get(key), emptyTill = lastRob !== undefined && progress.playSeconds - lastRob < ROBBERY_COOLDOWN;
-  if (interior.kind === 'police' && gunDown() && !policeAlarmed) { // Waffe in der Wache: sofortiger Alarm
-    policeAlarmed = true; wanted.crime(10); wanted.atLeast(15); police.report(interior.cx, interior.cz);
-    interior.data.clerk?.handsUp(1); interior.data.clerk?.animate(0, 0);
-    bankAlarm.start(); // Türen verriegelt, der Beamte im Raum schießt (V schlägt ihn nieder)
-    banner('WAFFE GEZOGEN! TÜREN ZU · BEAMTER SCHIESST');
-  }
-  const armedAim = gunDown() && interior.kind !== 'home' && (!SERVICE_KINDS.includes(interior.kind) || interior.kind === 'bank');
-
-  hintEl.textContent = interiorHint({ kind: interior.kind, nearClerk, nearDoor, armedAim, emptyTill });
-  if (shopHoldup.active) { // Überfall läuft: Fortschritt anzeigen, Menü gesperrt
-    hintEl.textContent = shopHoldup.phase === 'threat' ? 'Verkäufer: Hände hoch …' : `Kasse wird geleert … ${Math.round(shopHoldup.progress * 100)} %  (nicht wegbewegen)`;
-    return;
-  }
-  if (nearClerk && armedAim && !emptyTill && pressed.has('KeyH') && shopHoldup.phase === 'idle') {
-    holdupShop = { key, kind: interior.kind };
-    shopHoldup.start(interior.kind === 'bank');
-    sfx.unlock();
-    return;
-  }
-  if (pressed.has('KeyE')) {
-    if (nearClerk) {
-      if (emptyTill && interior.kind !== 'home') banner('DER VERKÄUFER WEIGERT SICH');
-      else { shopMenu = interior.kind; homePage = 'main'; homeMsg = ''; keys.clear(); renderShopMenu(); }
-    } else if (nearDoor) { if (bankAlarm.state) banner('TÜR VERRIEGELT'); else startCine({ kind: 'fade', done: () => leaveShop() }); }
+  const { hint, action } = interiorStep({
+    kind: interior.kind, lz: player.position.z - interior.cz, gunDown: gunDown(), policeAlarmed, emptyTill,
+    holdup: shopHoldup, locked: !!bankAlarm.state, pressedH: pressed.has('KeyH'), pressedE: pressed.has('KeyE'),
+  });
+  hintEl.textContent = hint;
+  switch (action?.type) {
+    case 'policeAlarm': // Waffe in der Wache: sofortiger Alarm, Türen verriegelt, der Beamte im Raum schießt (V schlägt ihn nieder)
+      policeAlarmed = true; wanted.crime(10); wanted.atLeast(15); police.report(interior.cx, interior.cz);
+      interior.data.clerk?.handsUp(1); interior.data.clerk?.animate(0, 0);
+      bankAlarm.start();
+      banner('WAFFE GEZOGEN! TÜREN ZU · BEAMTER SCHIESST');
+      break;
+    case 'holdup': holdupShop = { key, kind: interior.kind }; shopHoldup.start(action.bank); sfx.unlock(); break;
+    case 'refuse': banner('DER VERKÄUFER WEIGERT SICH'); break;
+    case 'menu': shopMenu = interior.kind; homePage = 'main'; homeMsg = ''; keys.clear(); renderShopMenu(); break;
+    case 'doorLocked': banner('TÜR VERRIEGELT'); break;
+    case 'leave': startCine({ kind: 'fade', done: () => leaveShop() }); break;
   }
 }
 
