@@ -1871,6 +1871,7 @@ function updateMissions(dt: number, px: number, pz: number) {
   const t = questBusy && missions.phase === 'offer' ? null : missions.target; // während Story/Nebenauftrag kein Angebotsmarker
   marker.visible = !!t;
   if (t && missions.phase === 'active') for (const r of missions.remaining.slice(1)) mapTargets.push({ x: r.x, z: r.z, color: '#7fdcff', label: r.label, r: 3.4 });
+  for (const rv of race.rivals) if (!rv.out && rv.place === null) mapTargets.push({ x: rv.v.x, z: rv.v.z, color: rv.v.paint === 0xe0261b ? '#ff4a3a' : '#4a7dff', label: 'Gegner', r: 3 });
   if (t) {
     marker.position.set(t.x, 0.2, t.z);
     marker.scale.set(t.radius / 4, 1, t.radius / 4);
