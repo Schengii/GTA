@@ -29,6 +29,7 @@ import { SITE_REACH, SITE_CENTERS } from './world/siteLayout';
 import { COLLECTIBLE_COUNT, collectibleAt, collectibles, foundCount, markFound, pickupReward } from './world/collectibles';
 import { buildPackageMesh, updatePackageMesh } from './world/collectibleMesh';
 import { StuntTracker, STUNT_XP, stuntCount, stuntMessage } from './gameplay/stunts';
+import { doorAccess } from './gameplay/doorAccess';
 import { DriveSkill, comboLabel, laneStateAt, payoutMessage, type SkillEvent } from './gameplay/driveSkill';
 import { DispatchService, DISPATCH_INFO } from './traffic/dispatch';
 import { PhoneMenu, createJobBoard, type JobContact } from './gameplay/phone';
@@ -1042,7 +1043,7 @@ function footStreetActions(door: FootTargets['door']) {
 function footDoorAndCuff(door: FootTargets['door'], forSale: FootTargets['forSale']) {
   if (door && pressed.has('KeyE')) {
     if (forSale) { const r = buyProperty(home, stats, door.prop!); banner(r.msg.toUpperCase()); saveGame(); }
-    else if ((wanted.stars > 0 && !canHideIn(door.kind, door.prop) && door.kind !== 'police') || (door.kind === 'police' && wanted.stars >= 4)) enterShop(door.kind, door.x, door.z, door.prop); // verschlossen: nur Hinweis
+    else if (doorFor(door.kind, door.prop) === 'locked' || doorFor(door.kind, door.prop) === 'guarded') enterShop(door.kind, door.x, door.z, door.prop); // verschlossen: nur Hinweis
     else startCine({ kind: 'door', tx: door.x, tz: door.z, face: Math.atan2(door.x - player.position.x, door.z - player.position.z), done: () => enterShop(door.kind, door.x, door.z, door.prop) });
   }
   { // Niedergeschlagenen Polizisten oder Soldaten fesseln und ausnehmen
@@ -1224,11 +1225,12 @@ function setOutfit(i: number) {
 }
 
 let decor: THREE.Group | null = null, decorLevel = -1;
-/** Garagen und das eigene Zuhause nehmen Flüchtige bis vier Sterne auf (Versteck: die Fahndung klingt dort ab). */
-const canHideIn = (kind: ShopKind, prop?: string) => wanted.stars < 5 && (kind === 'garage' || (kind === 'home' && !!prop && home.properties.includes(prop)));
+/** Türregel bei Fahndung (gameplay/doorAccess.ts); Versteck: Garage und eigene Immobilie bis vier Sterne. */
+const doorFor = (kind: ShopKind, prop?: string) => doorAccess(kind, wanted.stars, !!prop && home.properties.includes(prop));
 function enterShop(kind: ShopKind, dx: number, dz: number, prop?: string) {
-  if (kind === 'police' && wanted.stars >= 4) { banner('DIE WACHEN SPERREN DIE TÜR'); return; }
-  if (wanted.stars > 0 && !canHideIn(kind, prop) && kind !== 'prison' && (kind !== 'police' || wanted.stars >= 4) && kind !== 'military' && kind !== 'barracks' && kind !== 'armory' && kind !== 'infirmary') { banner('TÜR VERSCHLOSSEN'); return; } // Gefängnis (Kaution), Kommando und Kaserne (Sperrgebiet, Wachen) bleiben bei Fahndung offen
+  const access = doorFor(kind, prop);
+  if (access === 'guarded') { banner('DIE WACHEN SPERREN DIE TÜR'); return; }
+  if (access === 'locked') { banner('TÜR VERSCHLOSSEN'); return; }
   if (!interiorMod) { // noch nicht geladen (sehr früh nach dem Start): betreten, sobald das Modul da ist
     loadInterior().then(() => enterShop(kind, dx, dz, prop), () => banner('TÜR KLEMMT – SPÄTER NOCH EINMAL'));
     return;
@@ -1246,7 +1248,7 @@ function enterShop(kind: ShopKind, dx: number, dz: number, prop?: string) {
   interior = { kind, data, cx: dx, cz: dz, prop };
   policeAlarmed = false;
   if (kind === 'police' && wanted.stars > 0) banner('DER WACHTMEISTER MUSTERT DICH · E: ZUM STELLEN');
-  else if (wanted.stars > 0 && canHideIn(kind, prop)) banner('VERSTECKT · DIE FAHNDUNG KLINGT AB');
+  else if (access === 'hide') banner('VERSTECKT · DIE FAHNDUNG KLINGT AB');
   if (prop && (home.rent[prop] ?? 0) >= 1) banner(`MIETE WARTET: $${Math.floor(home.rent[prop])}`);
   player.position.set(dx, INTERIOR_Y, dz + ROOM.hz - 1.8);
   player.rotation.y = Math.PI;
