@@ -40,6 +40,8 @@ export const RELOCATE_AFTER = 45, TOW_WAIT_MAX = 150;
 export const FIRE_RELOCATE_AFTER = 30;
 /** Längste Zeit für Trage und Einladen (danach fährt der Rettungswagen trotzdem), längste Fahrt zum Schrottplatz. */
 export const CREW_TIMEOUT = 110, HAUL_TIMEOUT = 240;
+/** Höchsttempo mit Wrack am Haken (m/s, rund 50 km/h): schneller schaukelt der Anhänger auf, und ein Aufprall reißt am Seil. */
+export const HAUL_SPEED = 14;
 /**
  * Rettungswagen: wird erst `AMB_DELAY` s nach Polizei und Feuerwehr alarmiert und wartet am Unfallort mit Blaulicht, bis die
  * Absperrung steht (höchstens `AMB_WAIT_MAX` s); erst dann steigen die Sanitäter aus.
@@ -372,6 +374,8 @@ export class RescueService {
         if (!r || !inc.rig) { this.dropRig(inc); this.finish(i, true); continue; }
         const dest = inc.dest ?? r.origin;
         const d = driveTo(r.v, r, dest.x, dest.z, 4, dt, world);
+        const sp = r.v.speed;
+        if (sp > HAUL_SPEED) { r.v.vx *= HAUL_SPEED / sp; r.v.vz *= HAUL_SPEED / sp; } // Begrenzer: mit Last nicht schneller
         this.flashLights(r);
         inc.rig.haulUpdate();
         if ((d < 12 && r.v.speed < 4) || inc.t > HAUL_TIMEOUT) { inc.phase = 'drop'; inc.t = 0; }
