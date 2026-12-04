@@ -9,6 +9,8 @@ Mein GTA: Three.js/TypeScript/Vite-Browserspiel (`npm run dev`, Port 5173). Stan
 - PR #25: Waffendesign, bewaffnete Polizei, Kampfpanzer für den Spieler (kaufen in der Basis $75.000, klauen, Kanone), neue Flugzeug-, Hubschrauber- und Panzermodelle, Ausstattung von Flughafen und Basis (`world/siteDecor.ts`, nachgeladen), Zielen am Fadenkreuz, Polizei ohne Gummiband-Effekt.
 - `feat/technik-aufraeumen`: Kamera nicht mehr in Baumkronen, Schießen (`combat/playerFire.ts`) und Sprit/Tankstelle (`gameplay/fuel.ts`) aus `main.ts` ausgelagert, Doku nachgezogen.
 
+- `feat/naechste-verbesserungen` (auf #41): Fahrkunst-Bonus (`gameplay/driveSkill.ts`, Beinahe-Unfälle und Gegenspur, `e2e/fahrkunst.e2e.ts`), Türregel `gameplay/doorAccess.ts`, Straßenbahn-Abstand zur Fahrspur geprüft (kein Fehler).
+
 ## Entscheidungen
 - Straßenraster bleibt; neue Optik nur mit eigenem Zufallsstrom. Rampen nur im Umland, abseits der Straßen (kein KI-Verkehr hinein).
 - Leistungsbudget 510k/550k/110k Dreiecke (`e2e/perf.e2e.ts`); zuletzt (2026-12-03) Stadt ~500k, Stadtrand ~521k, Wüste 90k; Stadt hat kaum noch Luft (neue Details dort nur mit Ausgleich). Flughafen und Basis werden dort nicht gemessen.

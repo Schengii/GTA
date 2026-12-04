@@ -4,7 +4,11 @@ Format nach [Keep a Changelog](https://keepachangelog.com/de/1.1.0/). Versionen 
 
 ## [Unreleased]
 
+### Behoben
+- Bei Fahndung öffneten Gefängnis, Kaserne, Kommando, Waffenkammer und Sanitätsstation ohne Tür-Animation, weil zwei Prüfungen voneinander abwichen. Eine Türregel `doorAccess` (`gameplay/doorAccess.ts`, getestet) gilt jetzt für Hinweis und Betreten.
+
 ### Hinzugefügt
+- Fahrkunst-Bonus (`gameplay/driveSkill.ts`, rein): Ab rund 45 km/h zählen knappe Vorbeifahrten an fahrenden Autos (unter 1,1 m Luft, 25 Punkte, Faktor steigt je Beinahe-Unfall bis ×5) und Fahrten auf der Gegenspur (Hauptstraßen, Einbahnstraßen gegen die Richtung; 8 Punkte je Sekunde). Die Kombo steht in der Hinweiszeile, nach 3 s ohne Kunststück oder beim Aussteigen wird sie ausgezahlt ($1 je Punkt, ab 20), ein Aufprall vernichtet sie. Bestwert in der Statistik (`ProgressData.bestSkill`). Browsertest `e2e/fahrkunst.e2e.ts`.
 - Rettungsdienst für verletzte Passanten mit Trage (`traffic/medics.ts` nutzt `StretcherCrew` wie am Wrack: Trage holen, kniend versorgen, umheben, einladen, ins Krankenhaus). Der Dienst wird mit Wrack-Einsatz und Leichenwagen nachgeladen (Bundle 612 kB); `BRIBE`/`BRIBE_AMMO` liegen in `traffic/hospitalTerms.ts`.
 - Leichenwagen (`traffic/hearse.ts`, Spec `hearse` mit Gardinen und Landau-Bügel): Tote Passanten bleiben liegen (`CORPSE_STAY` 300 s, höchstens 10), bis ein Zeuge sie findet; nach dem Anruf kommt erst die Polizei, nach `HEARSE_DELAY` der Leichenwagen. Zwei Bestatter decken den Toten mit einem Tuch zu, heben ihn auf die Trage und laden ihn ein (`StretcherCrew` mit `{ hearse: true }`). Verletzte holt weiter der Rettungswagen. Am Wrack ist der Fahrer in 30 % der Fälle tot (`WRECK_DEAD_CHANCE`): dann Leichenwagen ohne Blaulicht statt Rettungswagen.
 - Polizeisuche: Passanten erkennen den Gesuchten während der Fahndung (bis 20 m, freie Sicht, nicht aus schnellem Auto) und melden den Ort (`spotWanted`, `onSighting`); Streifen ohne Sicht suchen die Straßen um den letzten bekannten Ort ab (`searchPoint`, `SEARCH_R` 70 m) statt dort stehen zu bleiben.

@@ -26,9 +26,11 @@ export interface ProgressData {
   pkgB: number;
   /** Erledigte Einsätze im Dienstwagen (gameplay/duty.ts). */
   dutyJobs: number;
+  /** Höchste ausgezahlte Fahrkunst-Kombo (gameplay/driveSkill.ts). */
+  bestSkill: number;
 }
 
-export const emptyProgress = (): ProgressData => ({ kills: 0, copKills: 0, muggings: 0, holdups: 0, carsSold: 0, deaths: 0, busted: 0, shots: 0, distance: 0, playSeconds: 0, pickups: 0, xp: 0, stuntMask: 0, bestJump: 0, pkgA: 0, pkgB: 0, dutyJobs: 0 });
+export const emptyProgress = (): ProgressData => ({ kills: 0, copKills: 0, muggings: 0, holdups: 0, carsSold: 0, deaths: 0, busted: 0, shots: 0, distance: 0, playSeconds: 0, pickups: 0, xp: 0, stuntMask: 0, bestJump: 0, pkgA: 0, pkgB: 0, dutyJobs: 0, bestSkill: 0 });
 
 /** Liest gespeicherte Statistik streng; fehlende oder ungültige Felder werden 0. */
 export function parseProgress(raw: unknown): ProgressData {

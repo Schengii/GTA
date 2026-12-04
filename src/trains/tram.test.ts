@@ -2,6 +2,8 @@ import { describe, expect, it } from 'vitest';
 import * as THREE from 'three';
 import { TramSystem, TRAM_STOP_SIDE } from './tram';
 import { tramPoint, TRAM_STOPS } from '../world/tramRoute';
+import { Vehicle, VEHICLE_SPECS } from '../vehicles/vehicle';
+import { LANE } from '../traffic/trafficAI';
 
 /** Bis eine Bahn am Halt steht (Türen offen) simulieren. */
 function untilStop(sys: TramSystem) {
@@ -57,5 +59,19 @@ describe('Straßenbahn: Mitfahren', () => {
     for (let i = 0; i < 100; i++) { time += 0.05; sys.update(0.05, { time, blockers: [], night: 0 }); }
     const c = t.cars[1];
     if (t.dwell <= 1) expect(sys.boardable(c.x, c.z)?.tram).not.toBe(t);
+  });
+
+  it('Pkw und Bus auf den Fahrspuren neben dem Gleis bleiben unberührt und halten die Bahn nicht auf', () => {
+    const sys = new TramSystem(new THREE.Scene());
+    const t = sys.trams[0], mid = t.cars[1];
+    for (const c of t.cars) c.speed = 8;
+    const s = Math.sin(mid.heading), c = Math.cos(mid.heading);
+    const cars = [VEHICLE_SPECS.sedan, VEHICLE_SPECS.bus, VEHICLE_SPECS.van].flatMap((spec) =>
+      [-1, 1].map((side) => new Vehicle(spec, mid.x + c * LANE * side, mid.z - s * LANE * side, mid.heading)));
+    const before = cars.map((v) => [v.x, v.z]);
+    sys.collide(cars, null, () => {});
+    cars.forEach((v, k) => { expect(v.x).toBe(before[k][0]); expect(v.z).toBe(before[k][1]); expect(v.lastImpact).toBe(0); });
+    sys.update(0.05, { time: 0, blockers: cars.map((v) => ({ x: v.x, z: v.z })), night: 0 });
+    expect(t.blocked).toBe(false);
   });
 });

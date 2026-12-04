@@ -29,6 +29,8 @@ import { SITE_REACH, SITE_CENTERS } from './world/siteLayout';
 import { COLLECTIBLE_COUNT, collectibleAt, collectibles, foundCount, markFound, pickupReward } from './world/collectibles';
 import { buildPackageMesh, updatePackageMesh } from './world/collectibleMesh';
 import { StuntTracker, STUNT_XP, stuntCount, stuntMessage } from './gameplay/stunts';
+import { doorAccess } from './gameplay/doorAccess';
+import { DriveSkill, comboLabel, laneStateAt, payoutMessage, type SkillEvent } from './gameplay/driveSkill';
 import { DispatchService, DISPATCH_INFO } from './traffic/dispatch';
 import { PhoneMenu, createJobBoard, type JobContact } from './gameplay/phone';
 import { createPhoneEnv } from './gameplay/phoneWiring';
@@ -581,6 +583,23 @@ function updateStunts(dt: number) {
   banner(stuntMessage(r, stuntCount(progress.stuntMask), ramps().length));
   if (r.first) gainXp(STUNT_XP);
 }
+// Fahrkunst: Beinahe-Unfälle und Gegenspur bei Tempo, ausgezahlt nach einer Pause oder beim Aussteigen
+const driveSkill = new DriveSkill();
+function skillEvents(events: SkillEvent[]) {
+  for (const e of events) {
+    if (e.type === 'payout') {
+      stats.earn(e.money);
+      if (e.money > progress.bestSkill) progress.bestSkill = e.money;
+      banner(payoutMessage(e));
+    } else if (e.type === 'lost' && e.points >= 50) banner(`FAHRKUNST VERLOREN (${e.points})`);
+  }
+}
+function updateDriveSkill(dt: number) {
+  const v = driving;
+  if (!v || v.spec.kind === 'tank' || v.wrecked) { if (driveSkill.active) skillEvents(driveSkill.cashOut()); return; }
+  const others = vehicles.filter((o) => o !== v && !o.wrecked && !o.towedBy);
+  skillEvents(driveSkill.update(dt, { x: v.x, z: v.z, heading: v.heading, speed: v.speed, width: v.spec.width }, others, v.airborne ? 'none' : laneStateAt(v.x, v.z, v.heading), v.lastImpact));
+}
 // Versteckte Päckchen: aufheben zu Fuß oder im Fahrzeug, Geld je Fund, Bonus je Zehnerstufe
 const pkgMesh = buildPackageMesh(collectibles());
 scene.add(pkgMesh);
@@ -1024,7 +1043,7 @@ function footStreetActions(door: FootTargets['door']) {
 function footDoorAndCuff(door: FootTargets['door'], forSale: FootTargets['forSale']) {
   if (door && pressed.has('KeyE')) {
     if (forSale) { const r = buyProperty(home, stats, door.prop!); banner(r.msg.toUpperCase()); saveGame(); }
-    else if ((wanted.stars > 0 && !canHideIn(door.kind, door.prop) && door.kind !== 'police') || (door.kind === 'police' && wanted.stars >= 4)) enterShop(door.kind, door.x, door.z, door.prop); // verschlossen: nur Hinweis
+    else if (doorFor(door.kind, door.prop) === 'locked' || doorFor(door.kind, door.prop) === 'guarded') enterShop(door.kind, door.x, door.z, door.prop); // verschlossen: nur Hinweis
     else startCine({ kind: 'door', tx: door.x, tz: door.z, face: Math.atan2(door.x - player.position.x, door.z - player.position.z), done: () => enterShop(door.kind, door.x, door.z, door.prop) });
   }
   { // Niedergeschlagenen Polizisten oder Soldaten fesseln und ausnehmen
@@ -1139,6 +1158,7 @@ function updateDriving(dt: number, v: Vehicle) {
   if (dk && pressed.has('KeyJ')) { dutyRun.on = !dutyRun.on; banner(dutyRun.on ? `${DUTY_NAMES[dk].toUpperCase()}: DIENST AN` : 'DIENST BEENDET'); }
   const taxiHint = v.spec.name === 'Taxi' ? (taxiDuty ? ' · J: Dienst beenden' : ' · J: Taxi-Dienst starten') : dk ? (dutyRun.on ? ' · J: Dienst beenden' : ' · J: Einsatzdienst starten') : '';
   hintEl.textContent = exitPending === v ? 'Bremst zum Aussteigen … (F: weiterfahren)' : v.speed < EXIT_SPEED ? (canSell ? `E: Auto verkaufen (+$${carSellValue(v.spec, v.hp)}) · F: aussteigen` : 'F: aussteigen') + taxiHint : '';
+  if (driveSkill.active && !hintEl.textContent) hintEl.textContent = comboLabel(driveSkill);
   if (v.spec.kind === 'tank' && exitPending !== v) hintEl.textContent = (hintEl.textContent ? hintEl.textContent + ' · ' : '') + (playerFire.tankCd > 0 ? `Kanone lädt … ${playerFire.tankCd.toFixed(1)} s` : 'G/Linksklick: Kanone · Maus: Turm');
   if (canSell && pressed.has('KeyE')) {
     if (wanted.stars > 0) banner('KEIN ANKAUF BEI FAHNDUNG');
@@ -1205,11 +1225,12 @@ function setOutfit(i: number) {
 }
 
 let decor: THREE.Group | null = null, decorLevel = -1;
-/** Garagen und das eigene Zuhause nehmen Flüchtige bis vier Sterne auf (Versteck: die Fahndung klingt dort ab). */
-const canHideIn = (kind: ShopKind, prop?: string) => wanted.stars < 5 && (kind === 'garage' || (kind === 'home' && !!prop && home.properties.includes(prop)));
+/** Türregel bei Fahndung (gameplay/doorAccess.ts); Versteck: Garage und eigene Immobilie bis vier Sterne. */
+const doorFor = (kind: ShopKind, prop?: string) => doorAccess(kind, wanted.stars, !!prop && home.properties.includes(prop));
 function enterShop(kind: ShopKind, dx: number, dz: number, prop?: string) {
-  if (kind === 'police' && wanted.stars >= 4) { banner('DIE WACHEN SPERREN DIE TÜR'); return; }
-  if (wanted.stars > 0 && !canHideIn(kind, prop) && kind !== 'prison' && (kind !== 'police' || wanted.stars >= 4) && kind !== 'military' && kind !== 'barracks' && kind !== 'armory' && kind !== 'infirmary') { banner('TÜR VERSCHLOSSEN'); return; } // Gefängnis (Kaution), Kommando und Kaserne (Sperrgebiet, Wachen) bleiben bei Fahndung offen
+  const access = doorFor(kind, prop);
+  if (access === 'guarded') { banner('DIE WACHEN SPERREN DIE TÜR'); return; }
+  if (access === 'locked') { banner('TÜR VERSCHLOSSEN'); return; }
   if (!interiorMod) { // noch nicht geladen (sehr früh nach dem Start): betreten, sobald das Modul da ist
     loadInterior().then(() => enterShop(kind, dx, dz, prop), () => banner('TÜR KLEMMT – SPÄTER NOCH EINMAL'));
     return;
@@ -1227,7 +1248,7 @@ function enterShop(kind: ShopKind, dx: number, dz: number, prop?: string) {
   interior = { kind, data, cx: dx, cz: dz, prop };
   policeAlarmed = false;
   if (kind === 'police' && wanted.stars > 0) banner('DER WACHTMEISTER MUSTERT DICH · E: ZUM STELLEN');
-  else if (wanted.stars > 0 && canHideIn(kind, prop)) banner('VERSTECKT · DIE FAHNDUNG KLINGT AB');
+  else if (access === 'hide') banner('VERSTECKT · DIE FAHNDUNG KLINGT AB');
   if (prop && (home.rent[prop] ?? 0) >= 1) banner(`MIETE WARTET: $${Math.floor(home.rent[prop])}`);
   player.position.set(dx, INTERIOR_Y, dz + ROOM.hz - 1.8);
   player.rotation.y = Math.PI;
@@ -2081,6 +2102,7 @@ function updateGameplay(dt: number) {
   updateWorldState(dt, px, pz);
   updateCollisionDamage(dt, px, pz);
   updateStunts(dt);
+  updateDriveSkill(dt);
   updateCollectibles(dt, px, pz);
   updateCombat(dt);
   updateVehicleEffects(dt, px, pz);
@@ -2443,6 +2465,7 @@ if (import.meta.env.DEV) void loadInterior().finally(() => installDebugApi({
   progress,
   ramps,
   stunts,
+  driveSkill,
   collectibles,
   duty: dutyRun.duty,
   getDutySuspect: dutyRun.suspect,
