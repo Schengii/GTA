@@ -20,7 +20,7 @@ export const QUESTION_TIME = 7, QUESTION_GAP = 1.3, WITNESS_REACH = 45;
 /** Zeugen am Ort (umgesetzt von `PedestrianManager`): finden, befragen (je Bild), Befragung beenden (`null`). */
 export interface WitnessDesk<W extends { x: number; z: number } = { x: number; z: number }> {
   witnessesAt(x: number, z: number, r?: number): W[];
-  question(w: W, at: { x: number; z: number } | null): void;
+  question(w: W, at: { x: number; z: number } | null, done?: boolean): void;
 }
 const WALK = 1.9;
 
@@ -131,7 +131,7 @@ export class Investigations {
     o.human.animate(0, dt);
     this.witnesses.question(w, { x: o.x, z: o.z });
     n.askT = (n.askT ?? 0) + dt;
-    if (n.askT >= QUESTION_TIME) { this.endQuestion(n); n.asked = (n.asked ?? 0) + 1; }
+    if (n.askT >= QUESTION_TIME) { this.witnesses.question(w, null, true); n.witness = undefined; n.askT = 0; n.asked = (n.asked ?? 0) + 1; } // Aussage vollständig
     return true;
   }
 

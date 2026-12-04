@@ -6,6 +6,7 @@ Format nach [Keep a Changelog](https://keepachangelog.com/de/1.1.0/). Versionen 
 
 ### Geändert
 - Zeugen bleiben am Ort: Wer einen Verletzten oder Toten findet und anruft oder einen Überfall bzw. eine Tat meldet, stellt sich danach in einigen Metern Abstand auf und wartet bis zu 150 s auf die Polizei (`help.mode = 'witness'`, vorbeifahrender Verkehr schreckt ihn nicht). Sobald die Absperrung steht, geht der zweite Beamte zu jedem Zeugen und befragt ihn rund 7 s (Zeuge gestikuliert, `QUESTION_TIME` in `npc/investigation.ts`); die Streife fährt erst danach. Browsertest `e2e/befragung.e2e.ts`.
+- Zeugenaussage: Wer eine Tat des Spielers gemeldet hat (`help.culprit`), liefert nach vollständiger Befragung eine Täterbeschreibung (`onTestimony`); eine abgekühlte Fahndung flammt dann mit einem Stern wieder auf („EIN ZEUGE HAT DICH BESCHRIEBEN“). Zielt der Spieler aus bis 14 m auf einen wartenden Zeugen, hebt dieser die Hände und flieht ohne Aussage (`pedestrians.intimidate`). Wird der Einsatz vorher abgebrochen, gibt es keine Aussage.
 - Leichenwagen abgeschaltet: Gefundene Tote und Wracks mit totem Fahrer holt wieder der Rettungswagen (ohne Blaulicht, nach der Polizei, Sanitäter decken den Toten zu, kein Krankenhaus). `traffic/hearse.ts` bleibt im Code, wird aber nicht geladen. Browsertest jetzt `e2e/rettungsdienst.e2e.ts`.
 
 ### Behoben

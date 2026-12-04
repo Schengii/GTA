@@ -44,3 +44,45 @@ test('Zeuge wartet am Ort und wird von der Polizei befragt', async ({ page }) =>
   expect(r.releasedAt).toBeGreaterThan(r.questionedAt); // danach geht der Zeuge weiter
   expect(r.policeGone).toBeGreaterThan(r.releasedAt); // die Streife fährt erst nach der Befragung
 });
+
+/** Zeuge einer Tat des Spielers: nach der Befragung flammt die abgekühlte Fahndung wieder auf; eingeschüchtert sagt er nichts. */
+for (const scare of [false, true]) test(scare ? 'eingeschüchterter Zeuge sagt nicht aus' : 'Aussage liefert Täterbeschreibung', async ({ page }) => {
+  test.setTimeout(240_000);
+  await page.goto('/?seed=9&manual&norender');
+  await page.waitForFunction(() => !!(window as any).__game);
+  const r = await page.evaluate((scare) => {
+    const g = (window as any).__game;
+    g.ui.start(); g.step(0.05);
+    g.tp(30, 62, 0); for (let i = 0; i < 100; i++) g.step(0.05);
+    const pp = g.player.position;
+    const near = g.pedestrians.peds.filter((p: any) => p.state === 'walk' && !p.help && !p.bridge).sort((a: any, b: any) => Math.hypot(a.x - pp.x, a.z - pp.z) - Math.hypot(b.x - pp.x, b.z - pp.z))[0];
+    const cx = near.x + 15, cz = near.z; // Tatort 15 m neben einem Passanten (sonst hängt der Test vom Zufallsverkehr ab)
+    const ok = g.pedestrians.witnessCrime(cx, cz, 40, true); // Passant sieht eine Tat des Spielers und ruft an
+    g.tp(cx + 60, cz, 0); // Spieler entfernt sich
+    let witness: any = null, scared = 0, starsAfter = -1, told = false, cooled = false;
+    g.pedestrians.onTestimony.push((_x: number, _z: number, culprit: boolean) => { if (culprit) told = true; });
+    for (let i = 0; i < 4000; i++) {
+      g.step(0.05);
+      if (!witness) witness = g.pedestrians.peds.find((p: any) => p.help?.mode === 'witness' && p.help.culprit);
+      if (witness && !cooled) { g.wanted.clear(); cooled = true; } // Fahndung abgekühlt, Polizei ermittelt trotzdem
+      if (witness && scare && !scared && witness.help?.mode === 'witness') { // hinlaufen und zielen
+        const w = witness.human.group.position;
+        g.tp(w.x - 6, w.z, 0); g.player.rotation.y = Math.PI / 2;
+        g.loadout.cooldown = 99; // nur zielen, nicht schießen (wie rechte Maustaste; ein Schuss würde neue Zeugen rufen)
+        window.dispatchEvent(new KeyboardEvent('keydown', { code: 'KeyG' })); // Waffe ziehen und zielen
+        g.player.rotation.y = Math.PI / 2; g.step(0.05);
+        window.dispatchEvent(new KeyboardEvent('keyup', { code: 'KeyG' }));
+        scared = witness.help?.mode === 'witness' ? 0 : 1;
+        g.tp(cx + 60, cz, 0);
+      }
+      if (told) { starsAfter = g.wanted.stars; break; }
+      if (cooled && !g.police.investigations.list.length && i > 600) break;
+    }
+    return { ok, witness: !!witness, scared, told, starsAfter };
+  }, scare);
+  console.log('Taeter', scare, JSON.stringify(r));
+  expect(r.ok).toBe(true);
+  expect(r.witness).toBe(true);
+  if (scare) { expect(r.scared).toBe(1); expect(r.told).toBe(false); }
+  else { expect(r.told).toBe(true); expect(r.starsAfter).toBeGreaterThanOrEqual(1); }
+});

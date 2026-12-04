@@ -24,6 +24,8 @@ export const CALL_TIME = 6;
 export const WITNESS_WAIT = 150, WITNESS_STAND = 4;
 /** Beim Überfall bleibt der Zeuge auf Abstand, kommt aber bis hierher näher (m). */
 export const WITNESS_STAND_FAR = 9;
+/** Einschüchtern: Reichweite (m) und Zielkegel (Kosinus) beim Zielen auf einen wartenden Zeugen. */
+export const INTIMIDATE_RANGE = 14, INTIMIDATE_COS = 0.85;
 /** Näher als dieser Abstand (m) ruft niemand an: wer so dicht dran ist, flieht. */
 export const WITNESS_MIN = 4;
 /** Eine Gefahr näher als so (m) bricht den Anruf ab. */
@@ -55,7 +57,9 @@ export interface Ped {
   /** Hilft einem Verletzten ('aid') oder ruft die Polizei ('call'): geht zum Opfer und bleibt t Sekunden. 'report': bleibt stehen und meldet einen Überfall bei (x, z). */
   help?: { x: number; z: number; mode: 'aid' | 'call' | 'report' | 'spot' | 'witness'; t: number; done?: boolean;
     /** Zeuge: Standplatz, Beamter, der ihn gerade befragt (Blickrichtung), Befragung beendet. */
-    stand?: { x: number; z: number }; asker?: { x: number; z: number }; asked?: boolean };
+    stand?: { x: number; z: number }; asker?: { x: number; z: number }; asked?: boolean;
+    /** Hat eine Tat des Spielers gesehen (Überfall, Straftat): seine Aussage liefert der Polizei eine Täterbeschreibung. */
+    culprit?: boolean };
   /** Opfer: wurde von jemandem bemerkt (Hilfe, Anruf). */
   aided?: boolean; called?: boolean;
   /** Tot und von den Bestattern übernommen (`traffic/hearse.ts`): Passanten-Logik bewegt und entfernt ihn nicht mehr. */
@@ -151,6 +155,8 @@ export class PedestrianManager {
   private witnessT = 0;
   /** Ein Zeuge hat seinen Anruf beendet: Überfall bei (x, z) gemeldet. */
   onReport: Array<(x: number, z: number) => void> = [];
+  /** Aussage eines Zeugen nach der Befragung; `culprit`: er beschreibt den Spieler als Täter. */
+  readonly onTestimony: ((x: number, z: number, culprit: boolean) => void)[] = [];
   /** Ein Passant hat den gesuchten Spieler bei (x, z) gesehen und der Polizei gemeldet (`spotWanted`). */
   onSighting: Array<(x: number, z: number) => void> = [];
 
@@ -227,23 +233,45 @@ export class PedestrianManager {
    * Nach dem Anruf bleibt der Passant als Zeuge am Ort (`mode: 'witness'`): stellt sich `dist` m vom Geschehen bei (x, z) auf
    * (von seiner Seite aus), schaut hin und wartet bis `WITNESS_WAIT` s auf die Polizei.
    */
-  private becomeWitness(p: Ped, x: number, z: number, dist: number) {
+  private becomeWitness(p: Ped, x: number, z: number, dist: number, culprit = false) {
     const dx = p.x - x, dz = p.z - z, d = Math.hypot(dx, dz);
     const k = d > 0.3 ? dist / d : 0;
     const stand = sidewalkPoint(d > 0.3 ? x + dx * k : x + dist, d > 0.3 ? z + dz * k : z); // auf dem Gehweg, nicht auf der Fahrbahn
-    p.help = { x, z, mode: 'witness', t: WITNESS_WAIT, stand };
+    p.help = { x, z, mode: 'witness', t: WITNESS_WAIT, stand, culprit };
   }
 
   /** Zeugen, die am Geschehen bei (x, z) auf die Polizei warten und noch nicht befragt wurden. */
   witnessesAt(x: number, z: number, r = 45): Ped[] {
     return this.peds.filter((p) => p.help?.mode === 'witness' && !p.help.asked && p.state === 'walk' && Math.hypot(p.help.x - x, p.help.z - z) < r);
   }
-  /** Ein Beamter bei (ox, oz) befragt den Zeugen (je Bild aufrufen); `null` beendet die Befragung, danach geht der Zeuge weiter. */
-  question(p: Ped, at: { x: number; z: number } | null) {
+  /**
+   * Ein Beamter bei (ox, oz) befragt den Zeugen (je Bild aufrufen); `null` beendet die Befragung, danach geht der Zeuge weiter.
+   * `done`: die Befragung ist vollständig, die Aussage geht an `onTestimony` (mit Täterbeschreibung, wenn er eine Tat des Spielers sah).
+   */
+  question(p: Ped, at: { x: number; z: number } | null, done = false) {
     const h = p.help;
     if (h?.mode !== 'witness') return;
     if (at) { h.asker = at; return; }
     h.asker = undefined; h.asked = true; h.t = 0;
+    if (done) this.onTestimony.forEach((f) => f(h.x, h.z, !!h.culprit));
+  }
+
+  /**
+   * Der Spieler zielt bei (px, pz) mit Blickrichtung `heading` auf wartende Zeugen: wer im Kegel steht, hebt die Hände
+   * und flieht danach, ohne auszusagen. Liefert die Zahl der eingeschüchterten Zeugen.
+   */
+  intimidate(px: number, pz: number, heading: number): number {
+    let n = 0;
+    const fx = Math.sin(heading), fz = Math.cos(heading);
+    for (const p of this.peds) {
+      if (p.help?.mode !== 'witness' || p.state !== 'walk') continue;
+      const dx = p.x - px, dz = p.z - pz, d = Math.hypot(dx, dz);
+      if (d > INTIMIDATE_RANGE || d < 0.3 || (dx * fx + dz * fz) / d < INTIMIDATE_COS) continue;
+      this.dropHelp(p);
+      p.freezeT = ROB_FREEZE; p.panic = 6; p.flee = { x: px, z: pz }; // Hände hoch, dann weg
+      n++;
+    }
+    return n;
   }
 
   /** Laufende Anrufe bei der Polizei abbrechen (Tod, Festnahme: die Fahndung ist erledigt, kein Zeuge meldet danach noch etwas). */
@@ -556,7 +584,7 @@ export class PedestrianManager {
           p.human.group.rotation.y = Math.atan2(dx, dz);
           p.human.animate(0, dt);
           h.t -= dt;
-          if (h.t <= 0) { this.dropHelp(p); this.becomeWitness(p, h.x, h.z, Math.max(WITNESS_STAND_FAR, Math.min(Math.hypot(p.x - h.x, p.z - h.z), 14))); this.onReport.forEach((f) => f(h.x, h.z)); } // bleibt als Zeuge
+          if (h.t <= 0) { this.dropHelp(p); this.becomeWitness(p, h.x, h.z, Math.max(WITNESS_STAND_FAR, Math.min(Math.hypot(p.x - h.x, p.z - h.z), 14)), true); this.onReport.forEach((f) => f(h.x, h.z)); } // bleibt als Zeuge
           continue;
         } else if (h.mode === 'witness') { // wartet am Ort auf die Polizei, beim Gespräch zum Beamten gedreht und gestikulierend
           const st = h.stand ?? { x: p.x, z: p.z }, sx = st.x - p.x, sz = st.z - p.z, sd = Math.hypot(sx, sz);

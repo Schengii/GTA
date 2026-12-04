@@ -3,7 +3,7 @@ import * as THREE from 'three';
 import { seedRandom } from '../testUtil';
 import { PoliceManager } from './police';
 import { QUESTION_GAP, QUESTION_TIME, type WitnessDesk } from './investigation';
-import { PedestrianManager, WITNESS_STAND, WITNESS_WAIT, sidewalkPoint, type Ped } from './pedestrians';
+import { CALL_TIME, PedestrianManager, WITNESS_STAND, WITNESS_WAIT, sidewalkPoint, type Ped } from './pedestrians';
 import type { Vehicle } from '../vehicles/vehicle';
 
 describe('Zeuge bleibt am Ort', () => {
@@ -67,22 +67,67 @@ describe('Zeuge bleibt am Ort', () => {
   });
 });
 
+describe('Zeuge einer Tat des Spielers', () => {
+  let restore = () => {};
+  beforeEach(() => { restore = seedRandom(5); });
+  afterEach(() => restore());
+
+  /** Ein Passant meldet eine Tat bei (60, 60) und wartet danach als Zeuge mit Täterbeschreibung. */
+  function crimeWitness() {
+    const peds = new PedestrianManager(new THREE.Scene(), 8);
+    for (let t = 0; t < 2; t += 0.1) peds.update(0.1, 60, 60, []);
+    const w = peds.peds[0];
+    for (const q of peds.peds.slice(1)) { q.x = 900; q.z = 900; }
+    w.x = 78; w.z = 60; w.bridge = undefined; w.pause = undefined;
+    expect(peds.witnessCrime(60, 60, 40, true)).toBe(true);
+    for (let t = 0; t < CALL_TIME + 6; t += 0.1) peds.update(0.1, 60, 60, []);
+    expect(w.help?.mode).toBe('witness');
+    expect(w.help?.culprit).toBe(true);
+    return { peds, w };
+  }
+
+  it('vollständige Befragung liefert die Täterbeschreibung, abgebrochene nicht', () => {
+    const a = crimeWitness(), said: boolean[] = [];
+    a.peds.onTestimony.push((_x, _z, culprit) => said.push(culprit));
+    a.peds.question(a.w, null, true);
+    expect(said).toEqual([true]);
+    const b = crimeWitness(), said2: boolean[] = [];
+    b.peds.onTestimony.push((_x, _z, culprit) => said2.push(culprit));
+    b.peds.question(b.w, null); // Einsatz endet vorher
+    expect(said2).toEqual([]);
+  });
+
+  it('Zielen auf den Zeugen: Hände hoch, dann Flucht ohne Aussage; daneben zielen wirkt nicht', () => {
+    const { peds, w } = crimeWitness();
+    const g = w.human.group.position, px = g.x - 8, pz = g.z;
+    expect(peds.intimidate(px, pz, -Math.PI / 2)).toBe(0); // zielt in die andere Richtung
+    expect(peds.intimidate(px - 20, pz, Math.PI / 2)).toBe(0); // zu weit weg
+    expect(peds.intimidate(px, pz, Math.PI / 2)).toBe(1);
+    expect(w.help).toBeUndefined();
+    expect(w.freezeT).toBeGreaterThan(0);
+    expect(peds.witnessesAt(60, 60)).toEqual([]);
+    const d0 = Math.hypot(g.x - px, g.z - pz);
+    for (let t = 0; t < 6; t += 0.1) peds.update(0.1, 60, 60, []);
+    expect(Math.hypot(w.human.group.position.x - px, w.human.group.position.z - pz)).toBeGreaterThan(d0 + 4); // ist geflohen
+  });
+});
+
 describe('Streife befragt Zeugen', () => {
   /** Zeugen-Attrappe: zwei Zeugen am Tatort, protokolliert Befragungen. */
   function desk() {
     const ws: (({ x: number; z: number; asked?: boolean }))[] = [{ x: 36, z: 40 }, { x: 30, z: 47 }];
-    const talk = new Map<object, number>(), ended: object[] = [];
+    const talk = new Map<object, number>(), ended: object[] = [], told: object[] = [];
     const d: WitnessDesk<(typeof ws)[number]> = {
       witnessesAt: () => ws.filter((w) => !w.asked),
-      question: (w, at) => { if (at) talk.set(w, (talk.get(w) ?? 0) + 1); else { w.asked = true; ended.push(w); } },
+      question: (w, at, done) => { if (at) talk.set(w, (talk.get(w) ?? 0) + 1); else { w.asked = true; ended.push(w); if (done) told.push(w); } },
     };
-    return { ws, talk, ended, d };
+    return { ws, talk, ended, told, d };
   }
 
   it('nach der Absperrung geht ein Beamter zu jedem Zeugen, befragt ihn und fährt erst danach weg', () => {
     const vehicles: Vehicle[] = [];
     const police = new PoliceManager(new THREE.Scene(), vehicles);
-    const { ws, talk, ended, d } = desk();
+    const { ws, talk, ended, told, d } = desk();
     police.investigations.witnesses = d;
     expect(police.report(30, 40, true)).toBe(true);
     let minGap = Infinity, leftEarly = false;
@@ -94,6 +139,7 @@ describe('Streife befragt Zeugen', () => {
       if (n.phase === 'back' && ended.length < ws.length) leftEarly = true;
     }
     expect(ended).toEqual(expect.arrayContaining(ws));
+    expect(told).toEqual(expect.arrayContaining(ws)); // beide Aussagen vollständig
     for (const w of ws) expect(talk.get(w)! * 0.1).toBeGreaterThanOrEqual(QUESTION_TIME - 0.15);
     expect(minGap).toBeLessThan(QUESTION_GAP + 0.5);
     expect(leftEarly).toBe(false);
