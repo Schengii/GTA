@@ -2,7 +2,7 @@ import { CELL } from '../world/city';
 import { ROAD_CENTER, intersectionCenter } from '../traffic/trafficAI';
 
 export interface Step { x: number; z: number; radius: number; needVehicle: boolean; label: string }
-export interface MissionDef { title: string; steps: Step[]; timeLimit: number; reward: number }
+export interface MissionDef { title: string; steps: Step[]; timeLimit: number; reward: number; /** Straßenrennen mit Gegnern (gameplay/race.ts). */ race?: boolean }
 export type MissionEvent = 'start' | 'step' | 'complete' | 'fail' | 'offer';
 
 const cellOf = (v: number) => Math.round((v - ROAD_CENTER) / CELL);
@@ -47,7 +47,7 @@ export function generateMission(rand: () => number, px: number, pz: number): Mis
   }
   if (roll < 0.55) {
     const { steps, total } = chain(rand, start, 5, 2, 4, (i) => ({ radius: 9, needVehicle: true, label: `Checkpoint ${i + 1}/5` }));
-    return { title: 'Straßenrennen', steps, timeLimit: Math.round(total / 15 + 20), reward: Math.round(300 + total * 0.5) };
+    return { title: 'Straßenrennen', steps, timeLimit: Math.round(total / 12 + 25), reward: Math.round(300 + total * 0.5), race: true }; // mit Gegnern zählt der Platz, die Uhr nur als Obergrenze
   }
   if (roll < 0.7) { // Eilfahrt: kurze Abholung, weite Strecke, knappe Zeit, gute Bezahlung
     const a = randomJunction(rand, px, pz, 1, 2);

@@ -105,6 +105,7 @@ import { STATION_SYMBOLS, SCRAP_SYMBOL, STUNT_SYMBOL } from './ui/mapSymbols';
 import { BANKVAN_SPEC, JEWELVAN_SPEC, isCashVan } from './traffic/trafficManager';
 import { Menus, markTutorialSeen, nextState, penaltyPreview, tutorialSeen, type GameEvent, type GameState } from './ui/menus';
 import { MissionManager } from './gameplay/missions';
+import { StreetRace, placeReward } from './gameplay/race';
 import { PoliceManager, POLICE_SPEC, type Officer } from './npc/police';
 import { DUTY_NAMES, DUTY_XP } from './gameplay/duty';
 import { createDutyRunner, dutyKindOf } from './gameplay/dutyWiring';
@@ -387,6 +388,8 @@ police.heliSight = (ax, ay, az, bx, by, bz) => {
   return !city.rayHit({ ox: ax, oy: ay, oz: az, dx: dx / d, dy: dy / d, dz: dz / d }, d - 2, 'building');
 };
 const missions = new MissionManager();
+/** Gegner im Straßenrennen (gameplay/race.ts). */
+const race = new StreetRace(scene, vehicles);
 missions.offerNear(START_X, START_Z);
 const marker = new THREE.Group();
 const beamMat = new THREE.MeshBasicMaterial({ color: 0xffd21f, transparent: true, opacity: 0.35, depthWrite: false, fog: false });
@@ -1120,6 +1123,7 @@ function boardVehicle(near: Vehicle) {
     rescue.release(near);
     medics.release(near);
     hearses.release(near);
+    race.release(near); // Gegnerwagen im Rennen: scheidet aus
     traffic.release(near); // übernommenes KI-Auto
     countryTraffic.release(near);
     if (owned.some((o) => o.v === near)) near.disposable = false; // eigener Wagen bleibt bestehen, auch weit weg (traffic.release markiert sonst jedes Auto als wegräumbar)
@@ -1146,8 +1150,10 @@ function updateDriving(dt: number, v: Vehicle) {
   if (pressed.has('KeyF') && (v.speed >= EXIT_SPEED || v.airborne)) exitPending = exitPending === v ? null : v;
   if (exitPending === v) throttle = v.speed > 0.3 ? -1 : 0; // zum Aussteigen bremsen
   throttle = fuel.consume(dt, v, throttle); // Spritverbrauch: bei leerem Tank geht der Motor aus
+  const raceHold = race.countdown > 0; // Startaufstellung: alle warten auf das Los
+  if (raceHold) throttle = 0;
   const steer = gamepad?.analog.moveX ? -gamepad.analog.moveX : (keys.has('KeyA') ? 1 : 0) - (keys.has('KeyD') ? 1 : 0);
-  v.update(dt, { throttle, steer, handbrake: keys.has('Space'), gears: true }, city);
+  v.update(dt, { throttle, steer, handbrake: raceHold || keys.has('Space'), gears: true }, city);
   player.position.set(v.x, v.group.position.y, v.z);
 
   // Ankauf: an Werkstätten mit Autoankauf lassen sich fremde Autos verkaufen (nicht eigene, keine Story-Wagen, nicht bei Fahndung)
@@ -1844,15 +1850,23 @@ function updateStory(dt: number, px: number, pz: number) {
 
 function updateMissions(dt: number, px: number, pz: number) {
   const ev = missions.update(dt, px, pz, !!driving);
+  if (ev === 'start' && missions.def?.race) race.start(missions.offer, missions.def.steps, city);
   if (ev === 'start') { banner(missions.def!.title.toUpperCase()); if (smsJob?.heat) { wanted.atLeast(smsJob.heat); police.report(px, pz); } }
   else if (ev === 'step') banner('WEITER!');
   else if (ev === 'fail') { banner('ZEIT ABGELAUFEN'); smsJob = null; }
   else if (ev === 'complete') {
-    const r = Math.round(missions.def!.reward * (smsJob?.bonus ?? 1));
+    let r = Math.round(missions.def!.reward * (smsJob?.bonus ?? 1));
+    const place = race.active ? race.finish() : 0;
+    if (place) r = placeReward(r, place);
     smsJob = null;
     stats.earn(r);
     gainXp(xpForReward(r));
-    banner(`MISSION ERFOLGREICH  +$${r}`);
+    banner(place ? `${place}. PLATZ  +$${r}` : `MISSION ERFOLGREICH  +$${r}`);
+    if (place) progress.racesWon += place === 1 ? 1 : 0;
+  }
+  if (race.active) {
+    if (missions.phase !== 'active') race.end();
+    else for (const r of race.update(dt, city, { x: px, z: pz })) if (r.place === 1) banner('EIN GEGNER IST IM ZIEL');
   }
   const t = questBusy && missions.phase === 'offer' ? null : missions.target; // während Story/Nebenauftrag kein Angebotsmarker
   marker.visible = !!t;
@@ -1867,6 +1881,7 @@ function updateMissions(dt: number, px: number, pz: number) {
     const d = Math.round(Math.hypot(t.x - px, t.z - pz));
     if (active && missions.def) {
       missionEl.textContent = `${missions.def.title}: ${t.label} · ${d} m · ${Math.ceil(missions.timeLeft)} s`;
+      if (race.active) missionEl.textContent = race.countdown > 0 ? `${missions.def.title}: START IN ${Math.ceil(race.countdown)} …` : missionEl.textContent + ` · Platz ${race.place(missions.step, d)}/${race.rivals.length + 1}`;
       if (t.needVehicle && !driving) missionEl.textContent += ' · Du musst im Auto sitzen!';
     } else missionEl.textContent = `Gelber Marker: ${t.label} · ${d} m`;
   } else missionEl.textContent = '';
@@ -2457,6 +2472,7 @@ if (import.meta.env.DEV) void loadInterior().finally(() => installDebugApi({
   ramps,
   stunts,
   driveSkill,
+  race,
   collectibles,
   duty: dutyRun.duty,
   getDutySuspect: dutyRun.suspect,
