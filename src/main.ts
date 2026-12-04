@@ -29,6 +29,7 @@ import { SITE_REACH, SITE_CENTERS } from './world/siteLayout';
 import { COLLECTIBLE_COUNT, collectibleAt, collectibles, foundCount, markFound, pickupReward } from './world/collectibles';
 import { buildPackageMesh, updatePackageMesh } from './world/collectibleMesh';
 import { StuntTracker, STUNT_XP, stuntCount, stuntMessage } from './gameplay/stunts';
+import { DriveSkill, comboLabel, laneStateAt, payoutMessage, type SkillEvent } from './gameplay/driveSkill';
 import { DispatchService, DISPATCH_INFO } from './traffic/dispatch';
 import { PhoneMenu, createJobBoard, type JobContact } from './gameplay/phone';
 import { createPhoneEnv } from './gameplay/phoneWiring';
@@ -580,6 +581,23 @@ function updateStunts(dt: number) {
   stats.earn(r.reward);
   banner(stuntMessage(r, stuntCount(progress.stuntMask), ramps().length));
   if (r.first) gainXp(STUNT_XP);
+}
+// Fahrkunst: Beinahe-Unfälle und Gegenspur bei Tempo, ausgezahlt nach einer Pause oder beim Aussteigen
+const driveSkill = new DriveSkill();
+function skillEvents(events: SkillEvent[]) {
+  for (const e of events) {
+    if (e.type === 'payout') {
+      stats.earn(e.money);
+      if (e.money > progress.bestSkill) progress.bestSkill = e.money;
+      banner(payoutMessage(e));
+    } else if (e.type === 'lost' && e.points >= 50) banner(`FAHRKUNST VERLOREN (${e.points})`);
+  }
+}
+function updateDriveSkill(dt: number) {
+  const v = driving;
+  if (!v || v.spec.kind === 'tank' || v.wrecked) { if (driveSkill.active) skillEvents(driveSkill.cashOut()); return; }
+  const others = vehicles.filter((o) => o !== v && !o.wrecked && !o.towedBy);
+  skillEvents(driveSkill.update(dt, { x: v.x, z: v.z, heading: v.heading, speed: v.speed, width: v.spec.width }, others, v.airborne ? 'none' : laneStateAt(v.x, v.z, v.heading), v.lastImpact));
 }
 // Versteckte Päckchen: aufheben zu Fuß oder im Fahrzeug, Geld je Fund, Bonus je Zehnerstufe
 const pkgMesh = buildPackageMesh(collectibles());
@@ -1139,6 +1157,7 @@ function updateDriving(dt: number, v: Vehicle) {
   if (dk && pressed.has('KeyJ')) { dutyRun.on = !dutyRun.on; banner(dutyRun.on ? `${DUTY_NAMES[dk].toUpperCase()}: DIENST AN` : 'DIENST BEENDET'); }
   const taxiHint = v.spec.name === 'Taxi' ? (taxiDuty ? ' · J: Dienst beenden' : ' · J: Taxi-Dienst starten') : dk ? (dutyRun.on ? ' · J: Dienst beenden' : ' · J: Einsatzdienst starten') : '';
   hintEl.textContent = exitPending === v ? 'Bremst zum Aussteigen … (F: weiterfahren)' : v.speed < EXIT_SPEED ? (canSell ? `E: Auto verkaufen (+$${carSellValue(v.spec, v.hp)}) · F: aussteigen` : 'F: aussteigen') + taxiHint : '';
+  if (driveSkill.active && !hintEl.textContent) hintEl.textContent = comboLabel(driveSkill);
   if (v.spec.kind === 'tank' && exitPending !== v) hintEl.textContent = (hintEl.textContent ? hintEl.textContent + ' · ' : '') + (playerFire.tankCd > 0 ? `Kanone lädt … ${playerFire.tankCd.toFixed(1)} s` : 'G/Linksklick: Kanone · Maus: Turm');
   if (canSell && pressed.has('KeyE')) {
     if (wanted.stars > 0) banner('KEIN ANKAUF BEI FAHNDUNG');
@@ -2081,6 +2100,7 @@ function updateGameplay(dt: number) {
   updateWorldState(dt, px, pz);
   updateCollisionDamage(dt, px, pz);
   updateStunts(dt);
+  updateDriveSkill(dt);
   updateCollectibles(dt, px, pz);
   updateCombat(dt);
   updateVehicleEffects(dt, px, pz);
@@ -2443,6 +2463,7 @@ if (import.meta.env.DEV) void loadInterior().finally(() => installDebugApi({
   progress,
   ramps,
   stunts,
+  driveSkill,
   collectibles,
   duty: dutyRun.duty,
   getDutySuspect: dutyRun.suspect,
