@@ -62,16 +62,18 @@ describe('Passanten springen vor Autos zur Seite', () => {
       expect(p).toBeDefined();
       const x0 = p.x, z0 = p.z;
       const car = new Vehicle(VEHICLE_SPECS.sedan, x0 + 0.6, z0 - 16, 0);
-      let dodged = false;
+      let dodged = false, passGap = Infinity;
       for (let t = 0; t < 1.6; t += 0.05) {
         car.z += 18 * 0.05; car.vx = 0; car.vz = 18; car.sync();
         peds.update(0.05, x0, z0, [car]);
         if (p.dodge) dodged = true;
+        const g = p.human.group.position;
+        if (Math.abs(car.z - g.z) < VEHICLE_SPECS.sedan.length / 2) passGap = Math.min(passGap, Math.abs(g.x - car.x)); // Wagen auf gleicher Höhe
       }
       expect(dodged).toBe(true);
       expect(p.state).not.toBe('down');
       expect(p.hp).toBeGreaterThan(0);
-      expect(Math.abs(p.x - (x0 + 0.6))).toBeGreaterThan(VEHICLE_SPECS.sedan.width / 2); // aus der Fahrlinie heraus
+      expect(passGap).toBeGreaterThan(VEHICLE_SPECS.sedan.width / 2); // beim Vorbeifahren neben dem Wagen
     });
   });
 });

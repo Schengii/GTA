@@ -71,3 +71,25 @@ describe('Absperrung am Tatort', () => {
     expect(group!.parent).toBeNull(); // nach dem Einsatz weggeräumt
   });
 });
+
+describe('Beamter von einem KI-Wagen angefahren', () => {
+  it('meldet keinen Angriff (keine Sterne für den Spieler), nur das Überfahren selbst', async () => {
+    const { Vehicle, VEHICLE_SPECS } = await import('../vehicles/vehicle');
+    const vehicles: Vehicle[] = [];
+    const police = new PoliceManager(new THREE.Scene(), vehicles);
+    let hurt = 0, runOver = 0;
+    police.onOfficerHurt.push(() => hurt++);
+    police.onRunOver.push(() => runOver++);
+    police.report(30, 40);
+    for (let t = 0; t < 60 && !police.officers.some((o) => o.invest); t += 0.1) police.update(0.1, 0, 0, 0, 0, null);
+    const o = police.officers.find((q) => q.invest)!;
+    expect(o).toBeDefined();
+    const car = new Vehicle(VEHICLE_SPECS.sedan, o.x, o.z, 0);
+    car.aiControlled = true; car.vz = 10; car.sync(); car.group.position.y = o.human.group.position.y;
+    vehicles.push(car);
+    police.update(0.05, 0, 0, 0, 0, null);
+    expect(runOver).toBeGreaterThanOrEqual(1); // beide Beamte stehen dicht beieinander
+    expect(hurt).toBe(0);
+    expect(o.state).toBe('down');
+  });
+});

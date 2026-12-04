@@ -3,7 +3,7 @@ import * as THREE from 'three';
 import { seedRandom } from '../testUtil';
 import { PoliceManager } from './police';
 import { QUESTION_GAP, QUESTION_TIME, type WitnessDesk } from './investigation';
-import { PedestrianManager, WITNESS_STAND, WITNESS_WAIT, type Ped } from './pedestrians';
+import { PedestrianManager, WITNESS_STAND, WITNESS_WAIT, sidewalkPoint, type Ped } from './pedestrians';
 import type { Vehicle } from '../vehicles/vehicle';
 
 describe('Zeuge bleibt am Ort', () => {
@@ -33,7 +33,9 @@ describe('Zeuge bleibt am Ort', () => {
     expect(calls).toHaveLength(1);
     expect(caller.help?.mode).toBe('witness');
     const h = caller.help!;
-    expect(Math.hypot(caller.x - h.x, caller.z - h.z)).toBeCloseTo(WITNESS_STAND, 0); // vom gemeldeten Ort (das Opfer rutscht nach dem Aufprall noch)
+    expect(h.stand).toEqual(sidewalkPoint(h.stand!.x, h.stand!.z)); // Standplatz liegt auf dem Gehweg
+    expect(Math.hypot(caller.human.group.position.x - h.stand!.x, caller.human.group.position.z - h.stand!.z)).toBeLessThan(0.5);
+    expect(Math.hypot(h.stand!.x - h.x, h.stand!.z - h.z)).toBeLessThan(WITNESS_STAND + 9); // in der Nähe des Geschehens
     expect(Math.hypot(h.x - victim.x, h.z - victim.z)).toBeLessThan(3);
     expect(peds.witnessesAt(55, 55)).toEqual([caller]);
     run(60);

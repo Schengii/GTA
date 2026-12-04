@@ -79,7 +79,7 @@ export interface Ped {
   /** Telefoniert im Gehen. */
   walkPhone?: boolean;
   /** Sprung zur Seite vor einem heranrasenden Auto (vx = vz = 0: vor Schreck erstarrt); fx/fz: Lage des Autos. */
-  dodge?: { vx: number; vz: number; t: number; fx: number; fz: number };
+  dodge?: { vx: number; vz: number; t: number; fx: number; fz: number; keep?: Ped['help'] };
 }
 
 /** Drehrate beim Abbiegen (rad/s): Passanten drehen sich in einem Bogen statt auf der Stelle. */
@@ -103,6 +103,22 @@ export const CORPSE_STAY = 300, CORPSE_REACH = 260, CORPSE_MAX = 10;
 export const SPOT_RANGE = 20, SPOT_TIME = 4;
 
 /** Sprung zur Seite: Tempo (m/s), Dauer (s), Anteil der Passanten, die rechtzeitig reagieren (der Rest erstarrt). */
+/** Nächster Punkt auf einem Gehweg des Fußgängergraphen (ohne Überwege) zu (x, z). */
+export function sidewalkPoint(x: number, z: number): { x: number; z: number } {
+  const [ni, nj] = nearestNode(x, z);
+  let best = { x: nodeCoord(ni), z: nodeCoord(nj) }, bd = Math.hypot(best.x - x, best.z - z);
+  for (const [di, dj] of NEIGHBORS) {
+    if (di !== 0 ? isCrossing(ni, di as 1 | -1) : isCrossing(nj, dj as 1 | -1)) continue;
+    const x0 = nodeCoord(ni), z0 = nodeCoord(nj), x1 = nodeCoord(ni + di), z1 = nodeCoord(nj + dj), l2 = (x1 - x0) ** 2 + (z1 - z0) ** 2;
+    const t = Math.max(0, Math.min(1, ((x - x0) * (x1 - x0) + (z - z0) * (z1 - z0)) / l2));
+    const q = { x: x0 + (x1 - x0) * t, z: z0 + (z1 - z0) * t }, qd = Math.hypot(q.x - x, q.z - z);
+    if (qd < bd) { best = q; bd = qd; }
+  }
+  return best;
+}
+
+/** Höchsttempo (m/s), mit dem ein Passant seitlich auf seine Gehweglinie zurückfindet. */
+const LATERAL_SPEED = 1.6;
 export const DODGE_SPEED = 6.5, DODGE_TIME = 0.42, DODGE_CHANCE = 0.75, FREEZE_TIME = 0.6;
 /** Ab diesem Tempo (m/s) und bis zu so vielen Sekunden vor dem Aufprall reagieren Passanten. */
 const DODGE_MIN_SPEED = 6, DODGE_WARN = 0.7;
@@ -151,11 +167,14 @@ export class PedestrianManager {
   }
 
   private dropHelp(p: Ped) {
+    if (p.dodge?.keep) { p.dodge.keep = undefined; this.reanchor(p); } // Zeuge mitten im Sprung: Rolle verfällt
     if (!p.help) return;
     if (p.help.mode === 'report') { p.human.phone(false); p.human.hold(null); }
     if (p.help.mode === 'witness') p.human.wave(false);
+    const moved = p.help.mode === 'aid' || p.help.mode === 'call' || p.help.mode === 'witness';
     p.human.crouch(0);
     p.help = undefined;
+    if (moved) this.reanchor(p); // war unterwegs zum Opfer oder zum Standplatz: ohne Sprung zurück aufs Raster
   }
 
   /**
@@ -168,7 +187,7 @@ export class PedestrianManager {
       if (p.state !== 'walk' || p.angry) continue;
       const d = Math.hypot(p.x - x, p.z - z);
       if (d <= HANDS_RANGE && p.freezeT === undefined) { this.alarm(p.x, p.z, 0.1, 7); p.flee = { x, z }; p.freezeT = ROB_FREEZE; }
-      else if (d >= CALLER_RANGE[0] && d <= CALLER_RANGE[1] && !p.bridge && !p.injured && d < best) { caller = p; best = d; }
+      else if (d >= CALLER_RANGE[0] && d <= CALLER_RANGE[1] && !p.bridge && !p.injured && !p.help && !p.dodge && d < best) { caller = p; best = d; } // nicht schon Helfer oder Zeuge
     }
     const already = this.peds.find((p) => p.help?.mode === 'report' && Math.hypot(p.help.x - x, p.help.z - z) < 40);
     if (already) return already; // dieselbe Tat ist schon gemeldet (z. B. über `witnessCrime`): kein zweiter Anrufer
@@ -189,7 +208,7 @@ export class PedestrianManager {
     if (this.peds.some((p) => p.help?.mode === 'report' && Math.hypot(p.help.x - x, p.help.z - z) < 40)) return true;
     let caller: Ped | null = null, best = Infinity;
     for (const p of this.peds) {
-      if (p.state !== 'walk' || p.angry || p.injured || p.bridge || p.hp <= 0) continue;
+      if (p.state !== 'walk' || p.angry || p.injured || p.bridge || p.hp <= 0 || p.help || p.dodge) continue; // Helfer und wartende Zeugen behalten ihre Rolle
       const d = Math.hypot(p.x - x, p.z - z);
       if (d < WITNESS_MIN || d > r) continue;
       if (!heard && los && !los(p.x, p.z, x, z)) continue;
@@ -211,7 +230,7 @@ export class PedestrianManager {
   private becomeWitness(p: Ped, x: number, z: number, dist: number) {
     const dx = p.x - x, dz = p.z - z, d = Math.hypot(dx, dz);
     const k = d > 0.3 ? dist / d : 0;
-    const stand = d > 0.3 ? { x: x + dx * k, z: z + dz * k } : { x: x + dist, z };
+    const stand = sidewalkPoint(d > 0.3 ? x + dx * k : x + dist, d > 0.3 ? z + dz * k : z); // auf dem Gehweg, nicht auf der Fahrbahn
     p.help = { x, z, mode: 'witness', t: WITNESS_WAIT, stand };
   }
 
@@ -265,13 +284,38 @@ export class PedestrianManager {
     }
   }
 
-  /** Ein Passant steht nach einer Hilfsaktion oder einem Sprung wieder auf dem Gehwegraster. */
+  /**
+   * Ein Passant kehrt nach einer Hilfsaktion, einem Sprung oder dem Aufstehen aufs Gehwegraster zurück, ohne zu springen:
+   * Fortschritt auf der nächstgelegenen Kante (Projektion), die Abweichung bleibt als Seitenversatz (ox, oz) und wird beim
+   * Gehen weich abgebaut. Bei Panik läuft er auf der Kante vom Gefahrenpunkt weg.
+   */
   private reanchor(p: Ped) {
-    const [ti, tj] = nearestNode(p.x, p.z), [di, dj] = NEIGHBORS[0];
-    p.ti = ti; p.tj = tj; p.ni = p.pi = ti - di; p.nj = p.pj = tj - dj;
-    this.pickNext(p);
-    p.t = 0;
-    this.place(p);
+    const px = p.x + p.ox, pz = p.z + p.oz; // sichtbare Lage
+    const [ni, nj] = nearestNode(px, pz);
+    let best: { ti: number; tj: number; t: number; d: number; len: number } | null = null;
+    for (const [di, dj] of NEIGHBORS) {
+      const ti = ni + di, tj = nj + dj;
+      const x0 = nodeCoord(ni), z0 = nodeCoord(nj), x1 = nodeCoord(ti), z1 = nodeCoord(tj), len = Math.hypot(x1 - x0, z1 - z0);
+      const t = Math.max(0, Math.min(1, ((px - x0) * (x1 - x0) + (pz - z0) * (z1 - z0)) / (len * len)));
+      const d = Math.hypot(px - (x0 + (x1 - x0) * t), pz - (z0 + (z1 - z0) * t));
+      if (!best || d < best.d - 1e-6) best = { ti, tj, t, d, len };
+    }
+    const b = best!;
+    p.ni = ni; p.nj = nj; p.ti = b.ti; p.tj = b.tj; p.t = b.t; p.len = b.len;
+    if (p.flee && p.panic > 0 && Math.hypot(nodeCoord(p.ti) - p.flee.x, nodeCoord(p.tj) - p.flee.z) < Math.hypot(nodeCoord(p.ni) - p.flee.x, nodeCoord(p.nj) - p.flee.z)) {
+      [p.ni, p.ti] = [p.ti, p.ni]; [p.nj, p.tj] = [p.tj, p.nj]; p.t = 1 - p.t; // Kante in Fluchtrichtung
+    }
+    p.pi = p.ni; p.pj = p.nj;
+    p.bridge = undefined; p.bridgePlan = null;
+    p.x = nodeCoord(p.ni) + (nodeCoord(p.ti) - nodeCoord(p.ni)) * p.t;
+    p.z = nodeCoord(p.nj) + (nodeCoord(p.tj) - nodeCoord(p.nj)) * p.t;
+    p.ox = px - p.x; p.oz = pz - p.z;
+  }
+
+  /** Verlässt das Raster (Hilfe, Sprung, Sturz): Seitenversatz in die Lage übernehmen, damit nichts springt. */
+  private offGraph(p: Ped) {
+    if (p.ox === 0 && p.oz === 0) return;
+    p.x += p.ox; p.z += p.oz; p.ox = 0; p.oz = 0;
   }
 
   /** Opfer am Boden werden bemerkt: einer ruft die Polizei, einer hilft. */
@@ -413,7 +457,10 @@ export class PedestrianManager {
   private steer(p: Ped, dt: number) {
     const dx = nodeCoord(p.ti) - nodeCoord(p.ni), dz = nodeCoord(p.tj) - nodeCoord(p.nj), l = Math.hypot(dx, dz) || 1;
     const k = 1 - Math.exp(-dt * 2.5);
-    p.ox += ((-dz / l) * p.lane - p.ox) * k; p.oz += ((dx / l) * p.lane - p.oz) * k;
+    let mx = ((-dz / l) * p.lane - p.ox) * k, mz = ((dx / l) * p.lane - p.oz) * k;
+    const m = Math.hypot(mx, mz), cap = LATERAL_SPEED * dt; // große Abweichung (nach Hilfe, Sprung, Sturz) in Schritttempo abbauen
+    if (m > cap) { mx *= cap / m; mz *= cap / m; }
+    p.ox += mx; p.oz += mz;
     this.place(p);
     turnTo(p.human.group, Math.atan2(dx, dz), dt);
   }
@@ -438,6 +485,7 @@ export class PedestrianManager {
 
       if ((p.pause !== undefined || p.walkPhone) && (p.state === 'down' || p.panic > 0 || p.help || p.angry || p.freezeT !== undefined || p.flee)) this.alertPed(p);
       if (p.state === 'down') {
+        this.offGraph(p);
         p.downT += dt;
         p.x += p.vx * dt; p.z += p.vz * dt;
         p.vx *= Math.exp(-3 * dt); p.vz *= Math.exp(-3 * dt);
@@ -446,7 +494,7 @@ export class PedestrianManager {
         p.human.animate(0, dt);
         if (p.hp > 0) { // niedergeschlagen: steht nach der Betäubung wieder auf
           if (p.injured) { if (p.downT > 150) this.remove(i); } // liegt, bis der Rettungswagen kommt
-          else if (p.downT > Math.max(0.5, p.stun)) { p.state = 'walk'; p.stun = 0; p.human.fall(0); }
+          else if (p.downT > Math.max(0.5, p.stun)) { p.state = 'walk'; p.stun = 0; p.human.fall(0); this.reanchor(p); } // steht dort auf, wo er liegt
         } else if (p.downT > CORPSE_STAY) this.remove(i); // Tote bleiben liegen, bis ein Zeuge sie findet und der Leichenwagen kommt
         continue;
       }
@@ -471,12 +519,17 @@ export class PedestrianManager {
           this.onHit.forEach((f) => f(v));
           break;
         }
-        if (sp > 8 && d < 8 && p.help?.mode !== 'witness') p.panic = 3; // wartende Zeugen halten vorbeifahrenden Verkehr aus (Sprung zur Seite bleibt)
+        if (sp > 8 && d < 8 && !p.help && !p.dodge?.keep) p.panic = 3; // Helfer, Anrufer und Zeugen halten vorbeifahrenden Verkehr aus (Sprung zur Seite bleibt)
         const dodge = !p.dodge && !p.bridge && !p.angry && !p.injured && p.freezeT === undefined ? dodgeFor(p.x, p.z, v.x, v.z, v.heading, sp, v.spec.width, v.spec.length) : null;
-        if (dodge) { this.dropHelp(p); p.pause = undefined; p.dodge = { ...dodge, fx: v.x, fz: v.z }; }
+        if (dodge) { // ein wartender Zeuge springt nur zur Seite und nimmt danach seinen Platz wieder ein
+          const keep = p.help?.mode === 'witness' ? { ...p.help, asker: undefined } : undefined;
+          if (keep) { p.human.wave(false); p.help = undefined; } else this.dropHelp(p);
+          p.pause = undefined; p.dodge = { ...dodge, fx: v.x, fz: v.z, keep };
+        }
       }
       if (p.state === 'down') { if (p.dodge) { p.dodge = undefined; p.human.crouch(0); } continue; }
       if (p.dodge) { // Hechtsprung zur Seite (oder erstarrt), danach Panik und zurück aufs Gehwegraster
+        this.offGraph(p);
         const dg = p.dodge, g = p.human.group;
         dg.t -= dt;
         const moving = dg.vx !== 0 || dg.vz !== 0;
@@ -485,11 +538,12 @@ export class PedestrianManager {
         if (world) { world.resolveCollisions(g.position, 0.35); p.x = g.position.x; p.z = g.position.z; }
         p.human.crouch(moving ? 0.85 : 0.4);
         p.human.animate(moving ? 5 : 0, dt);
-        if (dg.t <= 0) { p.human.crouch(0); p.dodge = undefined; p.panic = 4; p.flee = { x: dg.fx, z: dg.fz }; this.reanchor(p); }
+        if (dg.t <= 0) { p.human.crouch(0); p.dodge = undefined; if (dg.keep) p.help = dg.keep; else { p.panic = 4; p.flee = { x: dg.fx, z: dg.fz }; this.reanchor(p); } }
         continue;
       }
 
       if (p.help) { // geht zum Opfer, kniet dort (Hilfe) oder telefoniert (Anruf)
+        if (p.help.mode === 'aid' || p.help.mode === 'call' || p.help.mode === 'witness') this.offGraph(p);
         const h = p.help, dx = h.x - p.x, dz = h.z - p.z, d = Math.hypot(dx, dz);
         if (p.panic > 0) this.dropHelp(p);
         else if (h.mode === 'spot') { // hat den Gesuchten erkannt, schaut hin und telefoniert
@@ -520,7 +574,7 @@ export class PedestrianManager {
             p.human.animate(0, dt);
           }
           if (!h.asker) h.t -= dt;
-          if (h.t <= 0) { this.dropHelp(p); this.reanchor(p); }
+          if (h.t <= 0) this.dropHelp(p); // kehrt ohne Sprung aufs Raster zurück
           continue;
         } else if (d > 1.7) {
           p.x += (dx / d) * 2.4 * dt; p.z += (dz / d) * 2.4 * dt;
@@ -534,7 +588,7 @@ export class PedestrianManager {
           p.human.animate(0, dt);
           if (h.mode === 'call' && !h.done) { h.done = true; this.onWitness.forEach((f) => f(h.x, h.z)); }
           h.t -= dt;
-          if (h.t <= 0) { p.human.crouch(0); if (h.mode === 'call') this.becomeWitness(p, h.x, h.z, WITNESS_STAND); else { p.help = undefined; this.reanchor(p); } } // Anrufer bleibt als Zeuge
+          if (h.t <= 0) { p.human.crouch(0); if (h.mode === 'call') this.becomeWitness(p, h.x, h.z, WITNESS_STAND); else this.dropHelp(p); } // Anrufer bleibt als Zeuge, Helfer geht weiter
           continue;
         }
       }

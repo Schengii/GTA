@@ -470,9 +470,9 @@ export class PoliceManager {
   get officerCount() { return this.officers.filter((o) => o.state === 'run' && !o.post && !o.soldier && !o.army && !o.invest && !o.guard).length; }
 
   /** Schaden an einem Polizisten. 'killed', wenn er dadurch zu Boden geht. */
-  damageOfficer(o: Officer, amount: number, opts: { stun?: number } = {}): 'hit' | 'killed' {
+  damageOfficer(o: Officer, amount: number, opts: { stun?: number; npc?: boolean } = {}): 'hit' | 'killed' {
     if (o.state !== 'run') return 'hit';
-    this.onOfficerHurt.forEach((fn) => fn());
+    if (!opts.npc) this.onOfficerHurt.forEach((fn) => fn()); // npc: Unfall, Strafe regelt onRunOver (nur Spielerwagen)
     o.hp -= amount;
     if (o.hp > 0 && !opts.stun) return 'hit';
     o.state = 'down';
@@ -540,7 +540,7 @@ export class PoliceManager {
           const sn = Math.sin(v.heading), cs = Math.cos(v.heading);
           const lx = vx * -cs + vz * sn, lz = vx * sn + vz * cs;
           if (Math.abs(lx) < v.spec.width / 2 + 0.3 && Math.abs(lz) < v.spec.length / 2 + 0.3) {
-            const res = this.damageOfficer(o, Math.abs(v.speed) * 5, { stun: 2.5 });
+            const res = this.damageOfficer(o, Math.abs(v.speed) * 5, { stun: 2.5, npc: true }); // Strafe nur für den Spielerwagen, über onRunOver
             this.onRunOver.forEach((f) => f(o, v, res === 'killed'));
             break;
           }

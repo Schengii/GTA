@@ -215,7 +215,7 @@ export class Investigations {
           if (c.done) n.secured = (n.secured ?? 0) + dt;
         }
         const busy = !!n.witness || (!!this.witnesses && this.witnesses.witnessesAt(n.x, n.z, WITNESS_REACH).length > 0); // erst alle Zeugen befragen
-        if (((n.secured ?? 0) > INVESTIGATE_TIME * 0.6 && !busy) || n.t > 120 || alive === 0) { this.endQuestion(n); n.phase = 'back'; n.t = 0; for (const o of n.cops) o.human.crouch(0); }
+        if (((n.secured ?? 0) > INVESTIGATE_TIME * 0.6 && !busy) || (n.t > 120 && !n.witness) || n.t > 180 || alive === 0) { this.endQuestion(n); n.phase = 'back'; n.t = 0; for (const o of n.cops) o.human.crouch(0); }
       } else if (n.phase === 'back') {
         v.update(dt, { throttle: 0, steer: 0, handbrake: true }, world);
         this.police.setBeaconPhase(n.cop, lamp);

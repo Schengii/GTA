@@ -9,6 +9,9 @@ Format nach [Keep a Changelog](https://keepachangelog.com/de/1.1.0/). Versionen 
 - Leichenwagen abgeschaltet: Gefundene Tote und Wracks mit totem Fahrer holt wieder der Rettungswagen (ohne Blaulicht, nach der Polizei, Sanitäter decken den Toten zu, kein Krankenhaus). `traffic/hearse.ts` bleibt im Code, wird aber nicht geladen. Browsertest jetzt `e2e/rettungsdienst.e2e.ts`.
 
 ### Behoben
+- Passanten teleportieren sich nicht mehr beim Weglaufen: Nach Hilfe, Anruf, Sprung zur Seite oder Aufstehen kehren sie über die nächstgelegene Gehwegkante zurück (`reanchor` projiziert statt auf den Knoten zu springen), die Abweichung baut sich mit höchstens 1,6 m/s ab. Test `npc/pedTeleport.test.ts`.
+- Fährt ein KI-Wagen einen Polizisten an, bekommt der Spieler keine Fahndungssterne mehr (bisher schossen die Beamten danach auf ihn). Strafen fürs Überfahren gibt es nur noch für den Spielerwagen über `onRunOver`.
+- Zeugen: bleiben beim Sprung vor einem Auto Zeuge, werden nicht als neuer Anrufer verbraucht und stehen auf dem Gehweg statt auf der Fahrbahn (`sidewalkPoint`); Helfer und Anrufer geraten durch vorbeifahrenden Verkehr nicht mehr in Panik.
 - Abschleppwagen fuhren mit Wrack am Haken bis 105 km/h durch die Stadt; ein Aufprall riss dann am Seil (Browsertest `rettung` schlug je nach Verkehr fehl). Jetzt Begrenzer `HAUL_SPEED` (14 m/s, rund 50 km/h).
 - Aussteige-Platzsuche als reine Funktion `exitSpot` (`vehicles/exitSpot.ts`, getestet).
 - Innenraum-Ablauf (Verkäufer, Tür, Überfall, Waffe in der Wache) als reine Funktion `interiorStep` (`gameplay/interiorActions.ts`, getestet); `main.ts` führt nur noch die Aktion aus.
