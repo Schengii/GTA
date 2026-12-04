@@ -49,9 +49,11 @@ export interface Ped {
   /** Flieht vor einer Gefahr (Feuer, Schüsse, Explosion): läuft vom Punkt weg. */
   flee?: { x: number; z: number };
   /** Hilft einem Verletzten ('aid') oder ruft die Polizei ('call'): geht zum Opfer und bleibt t Sekunden. 'report': bleibt stehen und meldet einen Überfall bei (x, z). */
-  help?: { x: number; z: number; mode: 'aid' | 'call' | 'report'; t: number; done?: boolean };
+  help?: { x: number; z: number; mode: 'aid' | 'call' | 'report' | 'spot'; t: number; done?: boolean };
   /** Opfer: wurde von jemandem bemerkt (Hilfe, Anruf). */
   aided?: boolean; called?: boolean;
+  /** Tot und von den Bestattern übernommen (`traffic/hearse.ts`): Passanten-Logik bewegt und entfernt ihn nicht mehr. */
+  taken?: boolean;
   /** Schwer verletzt: bleibt liegen, bis der Rettungswagen kommt. */
   injured?: boolean;
   /** Wurde schon überfallen (nur einmal beraubbar). */
@@ -87,6 +89,11 @@ const rand = (a: number, b: number) => a + Math.random() * (b - a);
 /** Ab diesem Abstand zeichnet ein Fußgänger nur ein verschmolzenes Mesh. */
 const FAR_DIST = 40;
 
+/** Tote: höchstens so lange liegen (s), bis zu diesem Abstand zum Spieler (m), höchstens so viele gleichzeitig. */
+export const CORPSE_STAY = 300, CORPSE_REACH = 260, CORPSE_MAX = 10;
+/** Gesuchten erkennen: Reichweite (m) und Dauer des Anrufs (s). */
+export const SPOT_RANGE = 20, SPOT_TIME = 4;
+
 export class PedestrianManager {
   readonly peds: Ped[] = [];
   /** Wird aufgerufen, wenn ein Fahrzeug einen Fußgänger erfasst (Hook für Wanted-System). */
@@ -100,6 +107,8 @@ export class PedestrianManager {
   private witnessT = 0;
   /** Ein Zeuge hat seinen Anruf beendet: Überfall bei (x, z) gemeldet. */
   onReport: Array<(x: number, z: number) => void> = [];
+  /** Ein Passant hat den gesuchten Spieler bei (x, z) gesehen und der Polizei gemeldet (`spotWanted`). */
+  onSighting: Array<(x: number, z: number) => void> = [];
 
   /** Hilfe oder Anruf abbrechen und die Haltung dazu (Hocke, Telefon) zurücknehmen. */
   /** Stehenbleiben beenden (Handy weg), nächster Halt in 25 bis 80 s. */
@@ -132,6 +141,8 @@ export class PedestrianManager {
       if (d <= HANDS_RANGE && p.freezeT === undefined) { this.alarm(p.x, p.z, 0.1, 7); p.flee = { x, z }; p.freezeT = ROB_FREEZE; }
       else if (d >= CALLER_RANGE[0] && d <= CALLER_RANGE[1] && !p.bridge && !p.injured && d < best) { caller = p; best = d; }
     }
+    const already = this.peds.find((p) => p.help?.mode === 'report' && Math.hypot(p.help.x - x, p.help.z - z) < 40);
+    if (already) return already; // dieselbe Tat ist schon gemeldet (z. B. über `witnessCrime`): kein zweiter Anrufer
     if (!caller) return null;
     this.dropHelp(caller);
     caller.panic = 0; caller.flee = undefined; caller.freezeT = undefined;
@@ -165,7 +176,28 @@ export class PedestrianManager {
   }
 
   /** Laufende Anrufe bei der Polizei abbrechen (Tod, Festnahme: die Fahndung ist erledigt, kein Zeuge meldet danach noch etwas). */
-  cancelReports() { for (const p of this.peds) if (p.help?.mode === 'report') this.dropHelp(p); }
+  cancelReports() { for (const p of this.peds) if (p.help?.mode === 'report' || p.help?.mode === 'spot') this.dropHelp(p); }
+
+  /**
+   * Fahndung ohne Sicht der Polizei: Ein Passant in `SPOT_RANGE` m mit freier Sicht erkennt den Gesuchten und ruft an
+   * (`SPOT_TIME` s, schaut dabei hin). Gemeldet wird der Ort, an dem er ihn gesehen hat (`onSighting`), nicht der spätere.
+   * Höchstens ein solcher Anruf gleichzeitig. Liefert, ob einer anruft.
+   */
+  spotWanted(px: number, pz: number, los?: (ax: number, az: number, bx: number, bz: number) => boolean): boolean {
+    if (this.peds.some((p) => p.help?.mode === 'spot')) return true;
+    let caller: Ped | null = null, best = Infinity;
+    for (const p of this.peds) {
+      if (p.state !== 'walk' || p.angry || p.injured || p.bridge || p.help || p.panic > 0 || p.freezeT !== undefined) continue;
+      const d = Math.hypot(p.x - px, p.z - pz);
+      if (d < WITNESS_MIN || d > SPOT_RANGE || d >= best) continue;
+      if (los && !los(p.x, p.z, px, pz)) continue;
+      caller = p; best = d;
+    }
+    if (!caller) return false;
+    caller.help = { x: px, z: pz, mode: 'spot', t: SPOT_TIME };
+    caller.human.phone(true); caller.human.hold(new THREE.Mesh(phoneGeo, phoneMat));
+    return true;
+  }
 
   /** Gefahr (Feuer, Schüsse, Explosion): Passanten im Radius geraten in Panik und laufen vom Punkt weg. */
   alarm(x: number, z: number, r: number, secs: number) {
@@ -349,7 +381,8 @@ export class PedestrianManager {
       const p = this.peds[i];
       const pd = Math.hypot(p.x - px, p.z - pz);
       p.human.setFar(pd > FAR_DIST);
-      if (pd > 160 || !isCityChunk(Math.floor(p.x / CHUNK_SIZE), Math.floor(p.z / CHUNK_SIZE))) { this.remove(i); continue; }
+      if (p.taken) continue; // Bestatter tragen ihn gerade
+      if (pd > (p.hp <= 0 ? CORPSE_REACH : 160) || !isCityChunk(Math.floor(p.x / CHUNK_SIZE), Math.floor(p.z / CHUNK_SIZE))) { this.remove(i); continue; }
 
       if ((p.pause !== undefined || p.walkPhone) && (p.state === 'down' || p.panic > 0 || p.help || p.angry || p.freezeT !== undefined || p.flee)) this.alertPed(p);
       if (p.state === 'down') {
@@ -362,7 +395,7 @@ export class PedestrianManager {
         if (p.hp > 0) { // niedergeschlagen: steht nach der Betäubung wieder auf
           if (p.injured) { if (p.downT > 150) this.remove(i); } // liegt, bis der Rettungswagen kommt
           else if (p.downT > Math.max(0.5, p.stun)) { p.state = 'walk'; p.stun = 0; p.human.fall(0); }
-        } else if (p.downT > 6) this.remove(i);
+        } else if (p.downT > CORPSE_STAY) this.remove(i); // Tote bleiben liegen, bis ein Zeuge sie findet und der Leichenwagen kommt
         continue;
       }
 
@@ -393,7 +426,13 @@ export class PedestrianManager {
       if (p.help) { // geht zum Opfer, kniet dort (Hilfe) oder telefoniert (Anruf)
         const h = p.help, dx = h.x - p.x, dz = h.z - p.z, d = Math.hypot(dx, dz);
         if (p.panic > 0) this.dropHelp(p);
-        else if (h.mode === 'report') { // steht, schaut zum Überfall und telefoniert
+        else if (h.mode === 'spot') { // hat den Gesuchten erkannt, schaut hin und telefoniert
+          p.human.group.rotation.y = Math.atan2(dx, dz);
+          p.human.animate(0, dt);
+          h.t -= dt;
+          if (h.t <= 0) { this.dropHelp(p); this.reanchor(p); this.onSighting.forEach((f) => f(h.x, h.z)); }
+          continue;
+        } else if (h.mode === 'report') { // steht, schaut zum Überfall und telefoniert
           p.human.group.rotation.y = Math.atan2(dx, dz);
           p.human.animate(0, dt);
           h.t -= dt;
@@ -518,6 +557,13 @@ export class PedestrianManager {
       p.human.animate(spd, dt);
     }
 
-    if (this.peds.length < this.target) this.spawn(px, pz);
+    let living = 0, dead = 0;
+    for (const p of this.peds) if (p.hp > 0) living++; else dead++;
+    if (dead > CORPSE_MAX) { // zu viele Tote: der älteste unbeobachtete verschwindet
+      let k = -1;
+      this.peds.forEach((p, i) => { if (p.hp <= 0 && !p.taken && (k < 0 || p.downT > this.peds[k].downT)) k = i; });
+      if (k >= 0) this.remove(k);
+    }
+    if (living < this.target) this.spawn(px, pz);
   }
 }

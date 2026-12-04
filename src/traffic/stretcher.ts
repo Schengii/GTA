@@ -69,6 +69,10 @@ const mats = {
   door: new THREE.MeshLambertMaterial({ color: 0xf0f0ee }),
   glass: new THREE.MeshLambertMaterial({ color: 0x223040 }),
   stripe: new THREE.MeshLambertMaterial({ color: 0xd8261c }),
+  hearseDoor: new THREE.MeshLambertMaterial({ color: 0x141518 }),
+  hearseGlass: new THREE.MeshLambertMaterial({ color: 0x3a3f46 }),
+  sheet: new THREE.MeshLambertMaterial({ color: 0xd6d4cc }),
+  pall: new THREE.MeshLambertMaterial({ color: 0x2a2c33 }),
 };
 const geo = {
   pad: new THREE.BoxGeometry(STRETCHER_W - 0.04, 0.1, STRETCHER_LEN - 0.1),
@@ -78,14 +82,24 @@ const geo = {
   leg: new THREE.BoxGeometry(0.035, 1, 0.035),
   wheel: new THREE.CylinderGeometry(0.06, 0.06, 0.04, 10).rotateZ(Math.PI / 2),
   door: new THREE.BoxGeometry(1, 1, 1),
+  sheet: new THREE.BoxGeometry(0.82, 0.34, BODY_LEN + 0.16),
 };
 
+/**
+ * Besatzung: Sanitäter (Standard) oder Bestatter (`hearse`: dunkle Anzüge, schwarze Hecktüren ohne Streifen,
+ * Matratze dunkel, keine Behandlung; der Tote wird vor dem Umheben mit einem Tuch bedeckt).
+ */
+export interface CrewOpts { hearse?: boolean }
+const UNDERTAKER = { shirt: 0x22242a, pants: 0x1c1d22, skin: 0xe0b48c, scale: 1.04, top: 3 as const, accent: 0xe8e8e8, hair: 0x3a3a3a, hairStyle: 1 as const, shoes: 0x111111 };
+/** Sekunden, in denen die Bestatter den Toten zudecken (statt `TREAT_TIME`). */
+export const COVER_TIME = 2.5;
+
 /** Trage: Liegefläche (`top`) mit Matratze, Kopfkissen am Kopfende (+z), Griffstangen an beiden Enden; Beine mit Rollen. */
-export function buildStretcher(): THREE.Group & { userData: { setLift(k: number): void; top: THREE.Group } } {
+export function buildStretcher(dark = false): THREE.Group & { userData: { setLift(k: number): void; top: THREE.Group } } {
   const g = new THREE.Group() as THREE.Group & { userData: { setLift(k: number): void; top: THREE.Group } };
   g.name = 'stretcher';
   const top = new THREE.Group();
-  const pad = new THREE.Mesh(geo.pad, mats.pad); pad.position.y = 0.05;
+  const pad = new THREE.Mesh(geo.pad, dark ? mats.pall : mats.pad); pad.position.y = 0.05;
   const pillow = new THREE.Mesh(geo.pillow, mats.pillow); pillow.position.set(0, 0.13, STRETCHER_LEN / 2 - 0.28);
   top.add(pad, pillow);
   for (const sx of [-1, 1]) { const r = new THREE.Mesh(geo.rail, mats.frame); r.position.set(sx * (STRETCHER_W / 2), 0.02, 0); top.add(r); }
@@ -120,6 +134,7 @@ export class StretcherCrew {
   /** Mitte und Richtung (Kopfende) der Trage. */
   private sx: number; private sz: number; private sh: number;
   private doors: THREE.Group[] = [];
+  private sheet: THREE.Mesh | null = null;
   private carried = false;
   private wob = 0;
   /** Zwischenpunkte des aktuellen Wegs (um Wrack und Wagen herum). */
@@ -128,10 +143,13 @@ export class StretcherCrew {
   /** Lage des Verletzten, einmal festgehalten (beim Hinüberheben dreht sich die Figur, die Kniepunkte sollen dabei stehen bleiben). */
   private axis: ReturnType<StretcherCrew['computeAxis']> | null = null;
 
-  constructor(private scene: THREE.Scene, private v: CrewVehicle, private patient: CrewPatient | null, private ground: (x: number, z: number) => number, private obstacles: () => readonly CrewBox[] = () => [], private away?: { x: number; z: number }) {
-    const look = { shirt: 0xe0401c, pants: 0x222833, skin: 0xe0b48c, scale: 1.08, top: 6 as const, accent: 0xd8e2e2 };
+  constructor(private scene: THREE.Scene, private v: CrewVehicle, private patient: CrewPatient | null, private ground: (x: number, z: number) => number, private obstacles: () => readonly CrewBox[] = () => [], private away?: { x: number; z: number }, private opts: CrewOpts = {}) {
+    const look = opts.hearse ? UNDERTAKER : { shirt: 0xe0401c, pants: 0x222833, skin: 0xe0b48c, scale: 1.08, top: 6 as const, accent: 0xd8e2e2 };
     this.medics = [createHuman(look), createHuman({ ...look, skin: 0xc49068, hairStyle: 2, hair: 0x2a1c12 })];
-    this.stretcher = buildStretcher();
+    this.stretcher = buildStretcher(opts.hearse);
+    if (opts.hearse && patient) { // Tuch über dem Toten, erscheint beim Zudecken
+      this.sheet = new THREE.Mesh(geo.sheet, mats.sheet); this.sheet.visible = false; scene.add(this.sheet);
+    }
     // Trage steht anfangs im Wagen (unsichtbar), Kopfende zur Fahrerkabine
     const f = this.fwd();
     this.sx = v.x - f.x * (v.spec.length / 2 - 1.3); this.sz = v.z - f.z * (v.spec.length / 2 - 1.3); this.sh = v.heading;
@@ -151,11 +169,12 @@ export class StretcherCrew {
     const w = this.v.spec.width;
     for (const side of [-1, 1]) {
       const pivot = new THREE.Group();
-      const leaf = new THREE.Mesh(geo.door, mats.door); leaf.scale.set(w * 0.47, 1.75, 0.05); leaf.position.x = -side * w * 0.235;
-      const win = new THREE.Mesh(geo.door, mats.glass); win.scale.set(w * 0.3, 0.45, 0.06); win.position.set(-side * w * 0.235, 0.45, 0);
-      const st = new THREE.Mesh(geo.door, mats.stripe); st.scale.set(w * 0.47, 0.12, 0.06); st.position.set(-side * w * 0.235, -0.25, 0);
-      pivot.add(leaf, win, st);
-      pivot.position.set(side * w * 0.47, 1.3, -this.v.spec.length / 2 - 0.035);
+      const dark = !!this.opts.hearse, hgt = dark ? 1.0 : 1.75; // Leichenwagen: niedrige Heckflügel unter der Fensterlinie
+      const leaf = new THREE.Mesh(geo.door, dark ? mats.hearseDoor : mats.door); leaf.scale.set(w * 0.47, hgt, 0.05); leaf.position.x = -side * w * 0.235;
+      const win = new THREE.Mesh(geo.door, dark ? mats.hearseGlass : mats.glass); win.scale.set(w * 0.3, dark ? 0.3 : 0.45, 0.06); win.position.set(-side * w * 0.235, dark ? 0.25 : 0.45, 0);
+      pivot.add(leaf, win);
+      if (!dark) { const st = new THREE.Mesh(geo.door, mats.stripe); st.scale.set(w * 0.47, 0.12, 0.06); st.position.set(-side * w * 0.235, -0.25, 0); pivot.add(st); }
+      pivot.position.set(side * w * 0.47, dark ? 0.95 : 1.3, -this.v.spec.length / 2 - 0.035);
       pivot.userData.side = side;
       this.v.group.add(pivot);
       this.doors.push(pivot);
@@ -176,6 +195,7 @@ export class StretcherCrew {
       this.patient.h.group.position.set(fx, top, fz);
       this.patient.h.group.rotation.y = this.sh + Math.PI;
     }
+    this.placeSheet();
     if (!push) return;
     const hx = Math.sin(this.sh), hz = Math.cos(this.sh);
     this.medics.forEach((m, k) => { // vorn zieht einer (schaut in Fahrtrichtung), hinten schiebt einer
@@ -312,9 +332,11 @@ export class StretcherCrew {
       case 'turn': if (this.turnTo(this.patientAxis().head, dt) || this.t > 4) next('treat'); break;
       case 'treat': { // kniend versorgen, einer drückt im Takt
         this.wob += dt;
-        const here = [0, 1].map((k) => this.kneelBeside(k, k === 0 ? 0.8 + 0.07 * Math.sin(this.wob * 10) : 0.85, dt));
+        const dead = !!this.opts.hearse, time = dead ? COVER_TIME : TREAT_TIME;
+        const here = [0, 1].map((k) => this.kneelBeside(k, dead ? 0.7 : k === 0 ? 0.8 + 0.07 * Math.sin(this.wob * 10) : 0.85, dt, dead ? 1 : 0));
+        if (dead && this.sheet && here[0] && here[1] && this.t > COVER_TIME * 0.4) this.sheet.visible = true; // Tuch drüber
         this.place();
-        if ((here[0] && here[1] && this.t > TREAT_TIME) || this.t > TREAT_TIME + 8) next('lower');
+        if ((here[0] && here[1] && this.t > time) || this.t > time + 8) next('lower');
         break;
       }
       case 'lower': { // Trage absenken
@@ -356,7 +378,7 @@ export class StretcherCrew {
         const p = this.rear(0.6);
         this.medics[0].grip(0);
         this.walkMedic(0, p.x + f.z * 1.1, p.z - f.x * 1.1, this.v.heading + Math.PI, dt);
-        if (this.t > 1.9) { this.stretcher.visible = false; if (this.patient) this.patient.h.group.visible = false; next('board'); }
+        if (this.t > 1.9) { this.stretcher.visible = false; if (this.patient) this.patient.h.group.visible = false; if (this.sheet) this.sheet.visible = false; next('board'); }
         break;
       }
       case 'board': { // Sanitäter steigen hinten ein, Türen schließen
@@ -371,8 +393,19 @@ export class StretcherCrew {
     return false;
   }
 
-  /** Alles aus der Szene nehmen (Türen vom Wagen, Trage, Sanitäter; der Verletzte gehört dem Aufrufer). */
+  /** Tuch über dem Liegenden (folgt der Figur: am Boden, beim Umheben, auf der Trage). */
+  private placeSheet() {
+    const s = this.sheet, p = this.patient;
+    if (!s || !p || !s.visible) return;
+    const g = p.h.group, r = g.rotation.y;
+    s.position.set(g.position.x - Math.sin(r) * (BODY_LEN / 2), g.position.y + 0.2, g.position.z - Math.cos(r) * (BODY_LEN / 2));
+    s.rotation.y = r;
+    s.visible = g.visible;
+  }
+
+  /** Alles aus der Szene nehmen (Türen vom Wagen, Trage, Sanitäter, Tuch; der Verletzte gehört dem Aufrufer). */
   dispose() {
+    if (this.sheet) this.scene.remove(this.sheet);
     for (const d of this.doors) d.removeFromParent();
     this.doors = [];
     this.scene.remove(this.stretcher);

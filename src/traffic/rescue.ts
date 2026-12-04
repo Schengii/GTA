@@ -30,7 +30,7 @@ interface Incident {
   cordon?: { build: CordonBuild; officers: CordonWalker[] }; wreck: Vehicle; phase: Phase; t: number; age: number;
   fire: Responder | null; tow: Responder | null; cop: Responder | null; amb: Responder | null;
   copState: 'drive' | 'scene'; ambState: 'pending' | 'drive' | 'wait' | 'treat' | 'done'; ambT: number; copMoved?: boolean; ambMoved?: boolean; fireMoved?: boolean; /** Wie oft ein festgefahrener Einsatzwagen schon versetzt wurde. */ jamMoves?: number;
-  injured?: { h: Human; x: number; z: number }; /** Sanitäter mit Trage (siehe stretcher.ts). */ crew?: StretcherCrew;
+  injured?: { h: Human; x: number; z: number }; /** Fahrer tot: statt des Rettungswagens kommt der Leichenwagen (ohne Blaulicht, Bestatter mit Tuch). */ dead?: boolean; /** Sanitäter mit Trage (siehe stretcher.ts). */ crew?: StretcherCrew;
   rig?: TowRig; dest?: { x: number; z: number } | null;
 }
 /** Sanitäter: Gehzeit zum Verletzten, Behandlung, Rückweg (Sekunden); längste Fahrt des Abschleppwagens zum Schrottplatz. */
@@ -45,6 +45,9 @@ export const CREW_TIMEOUT = 110, HAUL_TIMEOUT = 240;
  * Absperrung steht (höchstens `AMB_WAIT_MAX` s); erst dann steigen die Sanitäter aus.
  */
 export const AMB_DELAY = 10, AMB_WAIT_MAX = 45;
+
+/** Anteil der Wracks, deren Fahrer tot ist (dann Leichenwagen statt Rettungswagen). */
+export const WRECK_DEAD_CHANCE = 0.3;
 
 export interface RescueHooks {
   /** Ziel für den Abschleppwagen (Tor des Schrottplatzes) oder null; ohne Angabe der nächste Schrottplatz der Stadt. */
@@ -80,7 +83,7 @@ export class RescueService {
     for (const i of this.incidents) {
       if (i.fire && i.phase === 'fireArrive') out.push(i.fire.v);
       if (i.cop && i.copState === 'drive') out.push(i.cop.v);
-      if (i.amb && i.ambState === 'drive') out.push(i.amb.v);
+      if (i.amb && i.ambState === 'drive' && !i.dead) out.push(i.amb.v); // Leichenwagen fährt ohne Sonderrechte
     }
     return out;
   }
@@ -196,7 +199,7 @@ export class RescueService {
     inc.ambState = 'treat'; inc.ambT = 0;
     const wk = inc.wreck;
     inc.crew = new StretcherCrew(this.scene, amb.v, inc.injured ?? null, (x, z) => groundHeight(x, z),
-      () => [{ x: wk.x, z: wk.z, heading: wk.heading, hl: wk.spec.length / 2, hw: wk.spec.width / 2 }], { x: wk.x, z: wk.z });
+      () => [{ x: wk.x, z: wk.z, heading: wk.heading, hl: wk.spec.length / 2, hw: wk.spec.width / 2 }], { x: wk.x, z: wk.z }, { hearse: inc.dead });
   }
 
   /** Bereit für den Abschleppwagen: Polizei steht an der Stelle und der Verletzte ist versorgt. */
@@ -228,7 +231,7 @@ export class RescueService {
   private tickScene(inc: Incident, dt: number, px: number, pz: number, world: ChunkManager | null) {
     const w = inc.wreck;
     if (inc.cop && inc.copState === 'drive' && inc.age > RELOCATE_AFTER && !inc.copMoved) { inc.copMoved = true; inc.cop = this.relocate(inc.cop, SCENE_CAR, w, px, pz); }
-    if (inc.amb && inc.ambState === 'drive' && inc.age > RELOCATE_AFTER && !inc.ambMoved) { inc.ambMoved = true; inc.amb = this.relocate(inc.amb, VEHICLE_SPECS.ambulance, w, px, pz); }
+    if (inc.amb && inc.ambState === 'drive' && inc.age > RELOCATE_AFTER && !inc.ambMoved) { inc.ambMoved = true; inc.amb = this.relocate(inc.amb, inc.dead ? VEHICLE_SPECS.hearse : VEHICLE_SPECS.ambulance, w, px, pz); }
     if (inc.cop) {
       const r = inc.cop;
       this.flashLights(r);
@@ -243,12 +246,12 @@ export class RescueService {
       c.build.update(dt);
     }
     if (inc.ambState === 'pending' && inc.age > DISPATCH_DELAY + AMB_DELAY) {
-      inc.amb = this.spawnResponder(VEHICLE_SPECS.ambulance, w, px, pz);
+      inc.amb = this.spawnResponder(inc.dead ? VEHICLE_SPECS.hearse : VEHICLE_SPECS.ambulance, w, px, pz);
       if (inc.amb) inc.ambState = 'drive'; else { inc.ambState = 'done'; this.dropMedics(inc); }
     }
     const amb = inc.amb;
     if (amb) {
-      this.flashLights(amb);
+      if (!inc.dead) this.flashLights(amb);
       if (inc.ambState === 'drive') {
         const d = driveTo(amb.v, amb, w.x, w.z, 10, dt, world);
         if ((d < 14 && amb.v.speed < 2) || inc.age > 120) {
@@ -291,6 +294,7 @@ export class RescueService {
         h.group.position.set(ix, groundHeight(ix, iz), iz); h.group.rotation.y = v.heading + Math.PI + (Math.random() - 0.5) * 0.3; h.fall(1);
         this.scene.add(h.group);
         inc.injured = { h, x: ix, z: iz };
+        inc.dead = Math.random() < WRECK_DEAD_CHANCE;
         this.incidents.push(inc);
       }
     }

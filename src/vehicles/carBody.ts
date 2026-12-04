@@ -29,7 +29,7 @@ export function carShape(spec: VehicleSpec): CarShape {
   const cz = L * spec.cabinZ, half = (L * spec.cabinLen) / 2;
   // Neigung der Scheiben je Bauart: Sportwagen flach, Kombi/Kleinwagen/Geländewagen mit steilem Heck
   const style = spec.style ?? '';
-  const steepRear = style === 'wagon' || spec.name === 'Kleinwagen' || spec.name === 'Geländewagen' || style === 'armored' || spec.name.includes('SUV');
+  const steepRear = style === 'wagon' || style === 'hearse' || spec.name === 'Kleinwagen' || spec.name === 'Geländewagen' || style === 'armored' || spec.name.includes('SUV');
   const sporty = style === 'muscle' || spec.name === 'Sportwagen';
   const frontRake = spec.cabinH * (sporty ? 1.9 : 1.35), rearRake = spec.cabinH * (steepRear ? 0.25 : sporty ? 1.5 : 1.0);
   let zWinFoot = cz + half + frontRake * 0.45, zRoofFront = cz + half - frontRake * 0.55;
