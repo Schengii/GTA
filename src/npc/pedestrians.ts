@@ -72,6 +72,8 @@ export interface Ped {
   pause?: number; activity?: 'phone' | 'look'; nextPause: number;
   /** Telefoniert im Gehen. */
   walkPhone?: boolean;
+  /** Sprung zur Seite vor einem heranrasenden Auto (vx = vz = 0: vor Schreck erstarrt); fx/fz: Lage des Autos. */
+  dodge?: { vx: number; vz: number; t: number; fx: number; fz: number };
 }
 
 /** Drehrate beim Abbiegen (rad/s): Passanten drehen sich in einem Bogen statt auf der Stelle. */
@@ -93,6 +95,26 @@ const FAR_DIST = 40;
 export const CORPSE_STAY = 300, CORPSE_REACH = 260, CORPSE_MAX = 10;
 /** Gesuchten erkennen: Reichweite (m) und Dauer des Anrufs (s). */
 export const SPOT_RANGE = 20, SPOT_TIME = 4;
+
+/** Sprung zur Seite: Tempo (m/s), Dauer (s), Anteil der Passanten, die rechtzeitig reagieren (der Rest erstarrt). */
+export const DODGE_SPEED = 6.5, DODGE_TIME = 0.42, DODGE_CHANCE = 0.75, FREEZE_TIME = 0.6;
+/** Ab diesem Tempo (m/s) und bis zu so vielen Sekunden vor dem Aufprall reagieren Passanten. */
+const DODGE_MIN_SPEED = 6, DODGE_WARN = 0.7;
+
+/**
+ * Fährt ein Auto direkt auf den Passanten zu (rein): Sprung weg von der Fahrlinie oder Erstarren (vx = vz = 0), sonst null.
+ * Ob jemand rechtzeitig reagiert, entscheidet ein Hash der Lage (kein Math.random: Browsertests mit festem Zufallsstrom).
+ */
+export function dodgeFor(px: number, pz: number, vx: number, vz: number, heading: number, speed: number, width: number, length: number): { vx: number; vz: number; t: number } | null {
+  if (speed < DODGE_MIN_SPEED) return null;
+  const s = Math.sin(heading), c = Math.cos(heading), dx = px - vx, dz = pz - vz;
+  const ahead = dx * s + dz * c - length / 2, lat = dx * -c + dz * s; // lat > 0: rechts der Fahrlinie (Achse (-c, s))
+  if (ahead <= 0.3 || ahead > speed * DODGE_WARN || Math.abs(lat) > width / 2 + 0.9) return null;
+  const h = Math.sin(px * 12.9898 + pz * 78.233) * 43758.5453, luck = h - Math.floor(h);
+  if (luck >= DODGE_CHANCE) return { vx: 0, vz: 0, t: FREEZE_TIME };
+  const side = lat >= 0 ? 1 : -1;
+  return { vx: -c * side * DODGE_SPEED, vz: s * side * DODGE_SPEED, t: DODGE_TIME };
+}
 
 export class PedestrianManager {
   readonly peds: Ped[] = [];
@@ -213,7 +235,7 @@ export class PedestrianManager {
     }
   }
 
-  /** Ein Passant steht nach einer Hilfsaktion wieder auf dem Gehwegraster. */
+  /** Ein Passant steht nach einer Hilfsaktion oder einem Sprung wieder auf dem Gehwegraster. */
   private reanchor(p: Ped) {
     const [ti, tj] = nearestNode(p.x, p.z), [di, dj] = NEIGHBORS[0];
     p.ti = ti; p.tj = tj; p.ni = p.pi = ti - di; p.nj = p.pj = tj - dj;
@@ -420,8 +442,22 @@ export class PedestrianManager {
           break;
         }
         if (sp > 8 && d < 8) p.panic = 3;
+        const dodge = !p.dodge && !p.bridge && !p.angry && !p.injured && p.freezeT === undefined ? dodgeFor(p.x, p.z, v.x, v.z, v.heading, sp, v.spec.width, v.spec.length) : null;
+        if (dodge) { this.dropHelp(p); p.pause = undefined; p.dodge = { ...dodge, fx: v.x, fz: v.z }; }
       }
-      if (p.state === 'down') continue;
+      if (p.state === 'down') { if (p.dodge) { p.dodge = undefined; p.human.crouch(0); } continue; }
+      if (p.dodge) { // Hechtsprung zur Seite (oder erstarrt), danach Panik und zurück aufs Gehwegraster
+        const dg = p.dodge, g = p.human.group;
+        dg.t -= dt;
+        const moving = dg.vx !== 0 || dg.vz !== 0;
+        if (moving) { p.x += dg.vx * dt; p.z += dg.vz * dt; g.rotation.y = Math.atan2(dg.vx, dg.vz); }
+        g.position.set(p.x, groundHeight(p.x, p.z, g.position.y + 0.5), p.z);
+        if (world) { world.resolveCollisions(g.position, 0.35); p.x = g.position.x; p.z = g.position.z; }
+        p.human.crouch(moving ? 0.85 : 0.4);
+        p.human.animate(moving ? 5 : 0, dt);
+        if (dg.t <= 0) { p.human.crouch(0); p.dodge = undefined; p.panic = 4; p.flee = { x: dg.fx, z: dg.fz }; this.reanchor(p); }
+        continue;
+      }
 
       if (p.help) { // geht zum Opfer, kniet dort (Hilfe) oder telefoniert (Anruf)
         const h = p.help, dx = h.x - p.x, dz = h.z - p.z, d = Math.hypot(dx, dz);

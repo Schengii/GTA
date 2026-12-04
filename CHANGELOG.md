@@ -5,10 +5,13 @@ Format nach [Keep a Changelog](https://keepachangelog.com/de/1.1.0/). Versionen 
 ## [Unreleased]
 
 ### Behoben
+- Abschleppwagen fuhren mit Wrack am Haken bis 105 km/h durch die Stadt; ein Aufprall riss dann am Seil (Browsertest `rettung` schlug je nach Verkehr fehl). Jetzt Begrenzer `HAUL_SPEED` (14 m/s, rund 50 km/h).
+- Aussteige-Platzsuche als reine Funktion `exitSpot` (`vehicles/exitSpot.ts`, getestet).
 - Innenraum-Ablauf (Verkäufer, Tür, Überfall, Waffe in der Wache) als reine Funktion `interiorStep` (`gameplay/interiorActions.ts`, getestet); `main.ts` führt nur noch die Aktion aus.
 - Bei Fahndung öffneten Gefängnis, Kaserne, Kommando, Waffenkammer und Sanitätsstation ohne Tür-Animation, weil zwei Prüfungen voneinander abwichen. Eine Türregel `doorAccess` (`gameplay/doorAccess.ts`, getestet) gilt jetzt für Hinweis und Betreten.
 
 ### Hinzugefügt
+- Passanten springen vor heranrasenden Autos zur Seite (`dodgeFor` in `npc/pedestrians.ts`): ab 6 m/s, bis 0,7 s vor dem Aufprall, weg von der Fahrlinie; ein Viertel erstarrt vor Schreck. Danach Panik und Flucht vom Wagen weg. Entschieden über einen Hash der Lage, damit Browsertests mit festem Zufallsstrom gleich bleiben.
 - Straßenrennen mit Gegnern (`gameplay/race.ts`): Zwei KI-Wagen (rot, blau) stehen hinter dem Start, nach einem Countdown von 3 s (auch der Spielerwagen wartet) fahren sie die Checkpoints über das Straßennetz ab. Die Missionszeile zeigt den Platz, die Prämie hängt daran (1. 100 %, 2. 55 %, 3. 30 %). Gegner sind robust gegen Rempler (`RIVAL_MIN_HP`), planen festgefahren neu und holen außer Sicht zum Checkpoint auf; nach dem Ziel räumen sie die Kreuzung. Gegner erscheinen als rote und blaue Punkte auf der Karte. Ein geklauter oder zerstörter Gegner scheidet aus. Zeitlimit großzügiger (Strecke/12 + 25 s). Statistik „Straßenrennen gewonnen“. Browsertest `e2e/rennen.e2e.ts`.
 - Fahrkunst-Bonus (`gameplay/driveSkill.ts`, rein): Ab rund 45 km/h zählen knappe Vorbeifahrten an fahrenden Autos (unter 1,1 m Luft, 25 Punkte, Faktor steigt je Beinahe-Unfall bis ×5) und Fahrten auf der Gegenspur (Hauptstraßen, Einbahnstraßen gegen die Richtung; 8 Punkte je Sekunde). Die Kombo steht in der Hinweiszeile, nach 3 s ohne Kunststück oder beim Aussteigen wird sie ausgezahlt ($1 je Punkt, ab 20), ein Aufprall vernichtet sie. Bestwert in der Statistik (`ProgressData.bestSkill`). Browsertest `e2e/fahrkunst.e2e.ts`.
 - Rettungsdienst für verletzte Passanten mit Trage (`traffic/medics.ts` nutzt `StretcherCrew` wie am Wrack: Trage holen, kniend versorgen, umheben, einladen, ins Krankenhaus). Der Dienst wird mit Wrack-Einsatz und Leichenwagen nachgeladen (Bundle 612 kB); `BRIBE`/`BRIBE_AMMO` liegen in `traffic/hospitalTerms.ts`.
