@@ -4,6 +4,9 @@ Format nach [Keep a Changelog](https://keepachangelog.com/de/1.1.0/). Versionen 
 
 ## [Unreleased]
 
+### Geändert
+- Leichenwagen abgeschaltet: Gefundene Tote und Wracks mit totem Fahrer holt wieder der Rettungswagen (ohne Blaulicht, nach der Polizei, Sanitäter decken den Toten zu, kein Krankenhaus). `traffic/hearse.ts` bleibt im Code, wird aber nicht geladen. Browsertest jetzt `e2e/rettungsdienst.e2e.ts`.
+
 ### Behoben
 - Abschleppwagen fuhren mit Wrack am Haken bis 105 km/h durch die Stadt; ein Aufprall riss dann am Seil (Browsertest `rettung` schlug je nach Verkehr fehl). Jetzt Begrenzer `HAUL_SPEED` (14 m/s, rund 50 km/h).
 - Aussteige-Platzsuche als reine Funktion `exitSpot` (`vehicles/exitSpot.ts`, getestet).

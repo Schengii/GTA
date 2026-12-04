@@ -52,7 +52,6 @@ import { ParkedCars } from './vehicles/parkedCars';
 import type { RescueHooks, RescueService } from './traffic/rescue';
 import type { MedicService } from './traffic/medics';
 import { BRIBE, BRIBE_AMMO } from './traffic/hospitalTerms';
-import type { HearseService } from './traffic/hearse';
 import { BusPassengers } from './traffic/busPassengers';
 import { waterTime, wetUniform } from './render/materials';
 import { createSceneBasics } from './render/sceneSetup';
@@ -289,12 +288,11 @@ const rescueHooks: RescueHooks = {
   smoke: (x, z) => particles.steam(x, 0.9, z),
   sound: (kind, x, z) => { const g = 1 - Math.hypot(x - (driving ? driving.x : player.position.x), z - (driving ? driving.z : player.position.z)) / 90; if (g > 0.05) sfx.tow(kind, g); },
 };
-let rescueSvc: RescueService | null = null, hearseSvc: HearseService | null = null, medicSvc: MedicService | null = null, rescueLoad: Promise<void> | null = null;
-/** Wrack-Einsatz, Rettungsdienst und Leichenwagen (teilen sich die Trage-Animation) in einem nachgeladenen Teil. */
+let rescueSvc: RescueService | null = null, medicSvc: MedicService | null = null, rescueLoad: Promise<void> | null = null;
+/** Wrack-Einsatz und Rettungsdienst (teilen sich die Trage-Animation) in einem nachgeladenen Teil. Der Leichenwagen (traffic/hearse.ts) ist abgeschaltet: Tote holt der Rettungswagen. */
 function loadRescue() {
-  return rescueLoad ??= Promise.all([import('./traffic/rescue'), import('./traffic/hearse'), import('./traffic/medics')]).then(([m, h, md]) => {
+  return rescueLoad ??= Promise.all([import('./traffic/rescue'), import('./traffic/medics')]).then(([m, md]) => {
     rescueSvc = new m.RescueService(scene, vehicles, rescueHooks);
-    hearseSvc = new h.HearseService(scene, vehicles, pedestrians);
     medicSvc = new md.MedicService(scene, vehicles, pedestrians, { hospitals: (x, z, r) => city.stationsNear(x, z, r).filter((s) => s.kind === 'hospital') });
   }).catch((e: unknown) => { rescueLoad = null; throw e; });
 }
@@ -306,20 +304,15 @@ const rescue = {
   get incidents(): RescueService['incidents'] { return rescueSvc?.incidents ?? []; },
   update: (dt: number, px: number, pz: number, world: ChunkManager | null) => { if (rescueSvc) rescueSvc.update(dt, px, pz, world); else void loadRescue().catch(() => {}); },
 };
-/** Rettungsdienst: Verletzte mit der Trage ins Krankenhaus, dort warten sie als Patienten; Hülle bis zum Nachladen. */
+/** Rettungsdienst: Verletzte mit der Trage ins Krankenhaus (dort warten sie als Patienten), gefundene Tote zugedeckt weg; Hülle bis zum Nachladen. */
 const medics = {
   release: (v: Vehicle) => medicSvc?.release(v) ?? false,
   takePatient: (x: number, z: number) => medicSvc?.takePatient(x, z) ?? false,
   patientsAt: (x: number, z: number) => medicSvc?.patientsAt(x, z) ?? [],
   get vehiclesActive(): Vehicle[] { return medicSvc?.vehiclesActive ?? []; },
+  get vehiclesAll(): Vehicle[] { return medicSvc?.vehiclesAll ?? []; },
   get incidents(): MedicService['incidents'] { return medicSvc?.incidents ?? []; },
   update: (dt: number, px: number, pz: number, world: ChunkManager | null) => { medicSvc?.update(dt, px, pz, world); },
-};
-/** Leichenwagen: holt gefundene Tote ab (Verletzte nimmt der Rettungswagen mit); Hülle bis zum Nachladen. */
-const hearses = {
-  release: (v: Vehicle) => hearseSvc?.release(v) ?? false,
-  get jobs(): HearseService['jobs'] { return hearseSvc?.jobs ?? []; },
-  update: (dt: number, px: number, pz: number, world: ChunkManager | null) => { hearseSvc?.update(dt, px, pz, world); },
 };
 const airTraffic = new AirTraffic(scene);
 const bridgeWalkers = new BridgeWalkers(scene);
@@ -1123,7 +1116,6 @@ function boardVehicle(near: Vehicle) {
     else if (near.aiControlled && wanted.offense(0.8, { x: near.x, z: near.z, r: 25 }) === 'police') wanted.atLeast(3); // Auto-Klau: sieht ein Beamter zu, Verhaftung
     rescue.release(near);
     medics.release(near);
-    hearses.release(near);
     race.release(near); // Gegnerwagen im Rennen: scheidet aus
     traffic.release(near); // übernommenes KI-Auto
     countryTraffic.release(near);
@@ -2034,7 +2026,7 @@ function updateVehicleEffects(dt: number, px: number, pz: number) {
     const em: SirenEmitter[] = [], yawC = Math.atan2(camera.getWorldDirection(camDir).x, camDir.z);
     const add = (v: Vehicle, kind: SirenKind) => { const dx = v.x - px, dz = v.z - pz; em.push({ kind, dist: Math.hypot(dx, dz), pan: sirenPan(dx, dz, yawC) }); };
     if (wanted.stars > 0) for (const c of police.cops) add(c.vehicle, 'police');
-    for (const v of medics.vehiclesActive) add(v, 'ambulance');
+    for (const v of medics.vehiclesAll) add(v, 'ambulance');
     for (const v of rescue.fireActive) add(v, 'fire');
     for (const c of dispatch.calls) add(c.r.v, c.kind);
     em.sort((a, b) => a.dist - b.dist);
@@ -2194,7 +2186,6 @@ function update(dt: number) {
   pedestrians.update(dt, player.position.x, player.position.z, vehicles, traffic.time, city);
   rescue.update(dt, player.position.x, player.position.z, city);
   medics.update(dt, player.position.x, player.position.z, city);
-  hearses.update(dt, player.position.x, player.position.z, city);
   dispatch.update(dt, player.position.x, player.position.z, city);
   if (phone.open) { if (state !== 'playing' || phoneBlock() || interior) closePhone(); else { phoneT -= dt; if (phoneT <= 0) { phoneT = 0.5; phoneView.render(); } } }
   updatePatient();
@@ -2529,7 +2520,6 @@ if (import.meta.env.DEV) void loadInterior().finally(() => installDebugApi({
   police,
   rescue,
   medics,
-  hearses,
   get player() { return player; },
   /** Figur des Spielers (Posen wie handsUp); Getter, weil setOutfit sie ersetzt. */
   get playerHuman() { return playerHuman; },

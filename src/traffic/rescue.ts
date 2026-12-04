@@ -30,7 +30,7 @@ interface Incident {
   cordon?: { build: CordonBuild; officers: CordonWalker[] }; wreck: Vehicle; phase: Phase; t: number; age: number;
   fire: Responder | null; tow: Responder | null; cop: Responder | null; amb: Responder | null;
   copState: 'drive' | 'scene'; ambState: 'pending' | 'drive' | 'wait' | 'treat' | 'done'; ambT: number; copMoved?: boolean; ambMoved?: boolean; fireMoved?: boolean; /** Wie oft ein festgefahrener Einsatzwagen schon versetzt wurde. */ jamMoves?: number;
-  injured?: { h: Human; x: number; z: number }; /** Fahrer tot: statt des Rettungswagens kommt der Leichenwagen (ohne Blaulicht, Bestatter mit Tuch). */ dead?: boolean; /** Sanitäter mit Trage (siehe stretcher.ts). */ crew?: StretcherCrew;
+  injured?: { h: Human; x: number; z: number }; /** Fahrer tot: der Rettungswagen kommt ohne Blaulicht, die Sanitäter decken ihn mit einem Tuch zu. */ dead?: boolean; /** Sanitäter mit Trage (siehe stretcher.ts). */ crew?: StretcherCrew;
   rig?: TowRig; dest?: { x: number; z: number } | null;
 }
 /** Sanitäter: Gehzeit zum Verletzten, Behandlung, Rückweg (Sekunden); längste Fahrt des Abschleppwagens zum Schrottplatz. */
@@ -48,7 +48,7 @@ export const HAUL_SPEED = 14;
  */
 export const AMB_DELAY = 10, AMB_WAIT_MAX = 45;
 
-/** Anteil der Wracks, deren Fahrer tot ist (dann Leichenwagen statt Rettungswagen). */
+/** Anteil der Wracks, deren Fahrer tot ist (Rettungswagen ohne Blaulicht, Tuch statt Versorgung). */
 export const WRECK_DEAD_CHANCE = 0.3;
 
 export interface RescueHooks {
@@ -85,7 +85,7 @@ export class RescueService {
     for (const i of this.incidents) {
       if (i.fire && i.phase === 'fireArrive') out.push(i.fire.v);
       if (i.cop && i.copState === 'drive') out.push(i.cop.v);
-      if (i.amb && i.ambState === 'drive' && !i.dead) out.push(i.amb.v); // Leichenwagen fährt ohne Sonderrechte
+      if (i.amb && i.ambState === 'drive' && !i.dead) out.push(i.amb.v); // bei totem Fahrer ohne Sonderrechte
     }
     return out;
   }
@@ -233,7 +233,7 @@ export class RescueService {
   private tickScene(inc: Incident, dt: number, px: number, pz: number, world: ChunkManager | null) {
     const w = inc.wreck;
     if (inc.cop && inc.copState === 'drive' && inc.age > RELOCATE_AFTER && !inc.copMoved) { inc.copMoved = true; inc.cop = this.relocate(inc.cop, SCENE_CAR, w, px, pz); }
-    if (inc.amb && inc.ambState === 'drive' && inc.age > RELOCATE_AFTER && !inc.ambMoved) { inc.ambMoved = true; inc.amb = this.relocate(inc.amb, inc.dead ? VEHICLE_SPECS.hearse : VEHICLE_SPECS.ambulance, w, px, pz); }
+    if (inc.amb && inc.ambState === 'drive' && inc.age > RELOCATE_AFTER && !inc.ambMoved) { inc.ambMoved = true; inc.amb = this.relocate(inc.amb, VEHICLE_SPECS.ambulance, w, px, pz); }
     if (inc.cop) {
       const r = inc.cop;
       this.flashLights(r);
@@ -248,7 +248,7 @@ export class RescueService {
       c.build.update(dt);
     }
     if (inc.ambState === 'pending' && inc.age > DISPATCH_DELAY + AMB_DELAY) {
-      inc.amb = this.spawnResponder(inc.dead ? VEHICLE_SPECS.hearse : VEHICLE_SPECS.ambulance, w, px, pz);
+      inc.amb = this.spawnResponder(VEHICLE_SPECS.ambulance, w, px, pz);
       if (inc.amb) inc.ambState = 'drive'; else { inc.ambState = 'done'; this.dropMedics(inc); }
     }
     const amb = inc.amb;
