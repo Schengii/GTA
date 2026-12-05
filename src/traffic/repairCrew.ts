@@ -78,7 +78,7 @@ export class RepairCrew {
     const jx = a.job.x, jz = a.job.z;
 
     if (a.phase === 'drive') {
-      const d = driveRoute(v, r, jx, jz, 9, dt, world);
+      const d = driveRoute(v, r, jx, jz, 9, dt, world, this.vehicles);
       if ((d < 16 && v.speed < 1.5) || a.t > DRIVE_TIMEOUT) {
         v.update(dt, { throttle: 0, steer: 0, handbrake: true }, world);
         a.phase = 'setup'; a.t = 0;

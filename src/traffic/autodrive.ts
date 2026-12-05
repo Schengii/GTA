@@ -8,15 +8,57 @@ export interface DriveState { side: number; stuckT: number; reverseT: number; /*
 
 /** Verzögerung (m/s²), mit der ein Wagen vor dem Ziel einplant. */
 export const APPROACH_DECEL = 7;
+/** Am Einsatzort (letzte `SCENE_R` m vor dem Ziel) fährt ein Wagen höchstens `SCENE_SPEED` m/s (rund 36 km/h). */
+export const SCENE_R = 40, SCENE_SPEED = 10;
+/** Einreihen: Abstand (m) zwischen zwei hintereinander haltenden Wagen zusätzlich zu den halben Längen. */
+export const QUEUE_GAP = 1.8;
+
+/** Fahrzeug mit Lage, Maßen und Tempo (für das Einreihen hinter haltenden Wagen). */
+type Other = { x: number; z: number; heading: number; speed: number; wrecked?: boolean; spec: { length: number; width: number } };
+
+/** Liegt der Punkt (x, z) mit Abstand `pad` in der Grundfläche eines der Fahrzeuge (außer `skip`)? */
+export function hitsVehicle(x: number, z: number, pad: number, others: readonly Other[], ...skip: readonly unknown[]): boolean {
+  for (const o of others) {
+    if (skip.includes(o)) continue;
+    const dx = x - o.x, dz = z - o.z, s = Math.sin(o.heading), c = Math.cos(o.heading);
+    if (Math.abs(dx * c - dz * s) < o.spec.width / 2 + pad && Math.abs(dx * s + dz * c) < o.spec.length / 2 + pad) return true;
+  }
+  return false;
+}
+
+/**
+ * Steht ein anderer Wagen (fast still) auf der Linie zwischen `v` und dem Ziel, hält `v` dahinter statt hineinzufahren:
+ * liefert den nötigen Halteabstand zum Ziel (mindestens `stop`).
+ */
+export function queueStop(v: Other, tx: number, tz: number, stop: number, others: readonly Other[]): number {
+  const dx = tx - v.x, dz = tz - v.z, d = Math.hypot(dx, dz);
+  if (d < 0.5) return stop;
+  const ux = dx / d, uz = dz / d;
+  let eff = stop;
+  for (const o of others) {
+    if (o === v || o.speed > 1.5) continue;
+    const ox = o.x - v.x, oz = o.z - v.z, along = ox * ux + oz * uz, lat = Math.abs(ox * -uz + oz * ux);
+    if (along <= 0 || along > d + 2 || lat > (v.spec.width + o.spec.width) / 2 + 0.9) continue;
+    eff = Math.max(eff, d - along + (v.spec.length + o.spec.length) / 2 + QUEUE_GAP);
+  }
+  return eff;
+}
 const angleDelta = (a: number, b: number) => Math.atan2(Math.sin(b - a), Math.cos(b - a));
 
-/** Fährt ein Fahrzeug einen Schritt zum Ziel, weicht Hindernissen aus und hält `stop` Meter davor. Gibt die Entfernung zurück. */
-export function driveTo(v: Vehicle, st: DriveState, tx: number, tz: number, stop: number, dt: number, world: ChunkManager | null, passSpeed?: number): number {
+/**
+ * Fährt ein Fahrzeug einen Schritt zum Ziel, weicht Hindernissen aus und hält `stop` Meter davor. Gibt die Entfernung zurück.
+ * Mit `others` (Einsatzfahrt zu einem Unfallort) reiht sich der Wagen hinter haltenden Fahrzeugen auf seiner Linie ein und fährt
+ * die letzten `SCENE_R` m höchstens `SCENE_SPEED`; die gelieferte Entfernung zählt dann bis zu seinem Halteplatz (plus `stop`),
+ * damit die Ankunftsprüfungen der Aufrufer unverändert gelten.
+ */
+export function driveTo(v: Vehicle, st: DriveState, tx: number, tz: number, stop0: number, dt: number, world: ChunkManager | null, passSpeed?: number, others?: readonly Other[]): number {
   const dx = tx - v.x, dz = tz - v.z, d = Math.hypot(dx, dz);
+  const stop = others && passSpeed === undefined && d < SCENE_R ? queueStop(v, tx, tz, stop0, others) : stop0;
   let want = Math.atan2(dx, dz);
-  if (world && v.speed > 2.5 && d > 12) {
+  if (world && (v.speed > 2.5 || (others && st.reverseT <= 0)) && d > 12) { // Einsatzfahrt: auch beim Anfahren um stehende Wagen herum
     const look = Math.max(6, Math.min(24, v.speed * 0.9));
-    const res = pickHeading((bx, bz) => !!world.pushOutCircle(bx, bz, 1.8), v.x, v.z, want, st.side, [look * 0.3, look * 0.6, look]);
+    const blocked = others ? (bx: number, bz: number) => !!world.pushOutCircle(bx, bz, 1.8) || hitsVehicle(bx, bz, 1.1, others, v) : (bx: number, bz: number) => !!world.pushOutCircle(bx, bz, 1.8);
+    const res = pickHeading(blocked, v.x, v.z, want, st.side, [look * 0.3, look * 0.6, look]);
     st.side = res.angle === want ? 0 : res.side; want = res.angle;
   }
   const delta = angleDelta(v.heading, want);
@@ -27,20 +69,41 @@ export function driveTo(v: Vehicle, st: DriveState, tx: number, tz: number, stop
     throttle = d <= stop ? 0 : Math.abs(delta) > 1.9 ? 0.4 : d > 45 ? 0.9 : d > stop + 10 ? 0.5 : 0.25;
     // Vor dem Ziel rechtzeitig bremsen (sonst kreist ein Wagen mit Höchsttempo um den Haltepunkt): erlaubtes Tempo fällt mit der Reststrecke
     if (passSpeed !== undefined) { if (d < 30 && v.speed > passSpeed) throttle = -1; } // Zwischenpunkt: nur vor Kurven bremsen, nicht anhalten
-    else if (d < 70 && d > stop && v.speed > Math.max(4, Math.sqrt(2 * APPROACH_DECEL * (d - stop)))) throttle = -1;
-    if (v.speed < 1 && d > stop + 2) { st.stuckT += dt; if (st.stuckT > 1.5) {
+    else if (d < (others ? 90 : 70) && d > stop) {
+      const scene = !others ? Infinity : d < SCENE_R ? SCENE_SPEED : Math.sqrt(SCENE_SPEED * SCENE_SPEED + 2 * APPROACH_DECEL * (d - SCENE_R)); // Einsatzfahrt: am Ort langsam
+      if (v.speed > Math.max(4, Math.min(scene, Math.sqrt(2 * APPROACH_DECEL * (d - stop))))) throttle = -1;
+    }
+    if (v.speed < 1 && d > stop + 2) { st.stuckT += dt;
+      // Einsatzfahrt: kurz vor dem Ziel an einem stehenden Wagen fest -> gilt als angekommen (nicht rangieren und schieben)
+      if (others && st.stuckT > 1 && d < SCENE_R && hitsVehicle(v.x + Math.sin(v.heading) * (v.spec.length / 2 + 1.2), v.z + Math.cos(v.heading) * (v.spec.length / 2 + 1.2), 0.4, others, v)) {
+        st.stuckT = 0; v.update(dt, { throttle: 0, steer: 0, handbrake: true }, world);
+        return stop0;
+      }
+      if (st.stuckT > 1.5) {
         st.jams = (st.jams ?? 0) + 1;
         // Zweiter erfolgloser Rückwärtsgang: ein Stück frei in Zielrichtung versetzen (enge Kurve, Baumstamm, Mast am Rand)
         if (st.jams >= 2 && world) {
           const sx = Math.sin(want) * 2.5, sz = Math.cos(want) * 2.5;
-          if (!world.pushOutCircle(v.x + sx, v.z + sz, v.spec.width * 0.5 + 0.1)) { v.x += sx; v.z += sz; v.heading = want; v.sync(); st.jams = 0; st.stuckT = 0; }
+          if (!world.pushOutCircle(v.x + sx, v.z + sz, v.spec.width * 0.5 + 0.1) && !(others && hitsVehicle(v.x + sx, v.z + sz, v.spec.length / 2, others, v))) { v.x += sx; v.z += sz; v.heading = want; v.sync(); st.jams = 0; st.stuckT = 0; }
           else { st.reverseT = 1.4; st.stuckT = 0; }
         } else { st.reverseT = 1.4; st.stuckT = 0; }
       }
     } else { st.stuckT = 0; if (v.speed > 4) st.jams = 0; }
   }
   v.update(dt, { throttle, steer, handbrake: d <= stop }, world);
-  return d;
+  return d - (stop - stop0);
+}
+
+/** Abfahrt vom Einsatzort bei (x, z): bis `SCENE_R` m Abstand höchstens `SCENE_SPEED`, danach zügig frei. */
+export function leaveSlow(v: { x: number; z: number; vx: number; vz: number; speed: number }, x: number, z: number) {
+  const d = Math.hypot(v.x - x, v.z - z);
+  if (d < SCENE_R + 30) capSpeed(v, SCENE_SPEED + Math.max(0, d - SCENE_R) * 0.6);
+}
+
+/** Tempo auf `max` m/s begrenzen (Abfahrt vom Einsatzort, Wrack am Haken). */
+export function capSpeed(v: { vx: number; vz: number; speed: number }, max: number) {
+  const sp = v.speed;
+  if (sp > max) { v.vx *= max / sp; v.vz *= max / sp; }
 }
 
 import { CELL } from '../world/city';
@@ -91,9 +154,9 @@ export function planRoute(v: { x: number; z: number; heading: number }, tx: numb
  * Fährt wie driveTo, aber über das Straßenraster: bei größerer Entfernung über Kreuzungen (statt Luftlinie durch Häuser),
  * auf den letzten 30 m direkt zum Ziel.
  */
-export function driveRoute(v: Vehicle, st: RouteState, tx: number, tz: number, stop: number, dt: number, world: ChunkManager | null): number {
+export function driveRoute(v: Vehicle, st: RouteState, tx: number, tz: number, stop: number, dt: number, world: ChunkManager | null, others?: readonly Other[]): number {
   const dist = Math.hypot(tx - v.x, tz - v.z);
-  if (dist < 30) { st.route = undefined; return driveTo(v, st, tx, tz, stop, dt, world); }
+  if (dist < 30) { st.route = undefined; return driveTo(v, st, tx, tz, stop, dt, world, undefined, others); }
   if (!st.route || !st.routeTo || Math.hypot(st.routeTo.x - tx, st.routeTo.z - tz) > 25) {
     // Start an der Kreuzung VOR dem Wagen (20 m in Fahrtrichtung), nicht an der nächsten: ein Wagen kurz hinter einer Kreuzung
     // würde sonst zuerst dorthin zurückfahren (Wenden, Umweg von 30 bis 60 m)
@@ -103,14 +166,14 @@ export function driveRoute(v: Vehicle, st: RouteState, tx: number, tz: number, s
   while (st.route.length > 0 && Math.hypot(st.route[0].x - v.x, st.route[0].z - v.z) < 12) st.route.shift();
   let aim = st.route[0];
   if (aim && Math.hypot(aim.x - v.x, aim.z - v.z) < ORBIT_DIST) { st.nearT = (st.nearT ?? 0) + dt; if (st.nearT > ORBIT_TIME && st.route.length > 1) { st.route.shift(); st.nearT = 0; aim = st.route[0]; } } else st.nearT = 0;
-  if (!aim) return driveTo(v, st, tx, tz, stop, dt, world);
+  if (!aim) return driveTo(v, st, tx, tz, stop, dt, world, undefined, others);
   st.replanCd = Math.max(0, (st.replanCd ?? 0) - dt);
   const da = Math.hypot(aim.x - v.x, aim.z - v.z);
   if (st.aimRef !== aim) { st.aimRef = aim; st.aimBest = da; }
   else if (da < st.aimBest!) st.aimBest = da;
   else if (da > st.aimBest! + MISS_REPLAN && st.replanCd === 0) { // Abbiegung verpasst: sonst steuert der Wagen quer durch Blöcke auf den Wegpunkt zu
     st.route = undefined; st.aimRef = undefined; st.replanCd = MISS_COOLDOWN;
-    return driveRoute(v, st, tx, tz, stop, dt, world);
+    return driveRoute(v, st, tx, tz, stop, dt, world, others);
   }
   if (!st.aligned && v.speed < 2) { // Start mit dem Heck zum Ziel: einmal in Fahrtrichtung drehen, statt im großen Kreis zu kreisen
     st.aligned = true;
@@ -124,5 +187,6 @@ export function driveRoute(v: Vehicle, st: RouteState, tx: number, tz: number, s
     pass = turn > 0.6 ? 9 : 40;
   }
   driveTo(v, st, aim.x, aim.z, 0.5, dt, world, pass);
+  if (others && dist < 90) capSpeed(v, Math.sqrt(SCENE_SPEED * SCENE_SPEED + 2 * APPROACH_DECEL * Math.max(0, dist - SCENE_R))); // Einsatzfahrt: vor dem Ort auch auf dem Weg über Kreuzungen langsam
   return dist;
 }

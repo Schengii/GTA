@@ -11,7 +11,7 @@ import { CELL, BLOCK } from '../world/city';
  * Straße setzen und gelbe Warnleuchten. Eigene Datei, damit der Wrack-Einsatz (`rescue.ts`) nachgeladen werden kann.
  */
 
-export interface Responder { v: Vehicle; origin: { x: number; z: number }; side: number; stuckT: number; reverseT: number; leaving: boolean; age: number; /** Erfolglose Rückwärtsgänge in Folge (von driveTo gezählt). */ jams?: number; /** Gelbe Warnleuchten (nur Abschleppwagen). */ amber?: { a: THREE.MeshBasicMaterial; b: THREE.MeshBasicMaterial } }
+export interface Responder { v: Vehicle; origin: { x: number; z: number }; side: number; stuckT: number; reverseT: number; leaving: boolean; age: number; /** Erfolglose Rückwärtsgänge in Folge (von driveTo gezählt). */ jams?: number; /** Einsatzort beim Abrücken (langsam davon weg). */ from?: { x: number; z: number }; /** Gelbe Warnleuchten (nur Abschleppwagen). */ amber?: { a: THREE.MeshBasicMaterial; b: THREE.MeshBasicMaterial } }
 
 const amberGeo = new THREE.BoxGeometry(0.34, 0.15, 0.26);
 /** Gelbes Rundumlicht auf dem Dach des Abschleppwagens (blinkt abwechselnd, im Dunkeln gut sichtbar). */
@@ -42,6 +42,7 @@ function spawnAtStation(scene: THREE.Scene, vehicles: Vehicle[], spec: VehicleSp
     const v = new Vehicle(spec, x, z, Math.atan2(d.dx, d.dz));
     v.aiControlled = true;
     v.disposable = false;
+    v.careful = true;
     scene.add(v.group);
     vehicles.push(v);
     return { v, origin: { x, z }, side: 0, stuckT: 0, reverseT: 0, leaving: false, age: 0 };
@@ -72,6 +73,7 @@ export function spawnOnRoad(scene: THREE.Scene, vehicles: Vehicle[], spec: Vehic
     const v = new Vehicle(spec, x, z, Math.atan2(d.dx, d.dz));
     v.aiControlled = true;
     v.disposable = false;
+    v.careful = true;
     scene.add(v.group);
     vehicles.push(v);
     return { v, origin: { x, z }, side: 0, stuckT: 0, reverseT: 0, leaving: false, age: 0 };

@@ -35,8 +35,8 @@ describe('Zeugen eines Überfalls', () => {
     expect(reports).toHaveLength(0);
     run(peds, 1.5);
     expect(reports).toEqual([[PX, PZ]]);
-    expect(far.help).toBeUndefined();
-    expect(far.panic).toBeGreaterThan(0);
+    expect(far.help?.mode).toBe('witness'); // bleibt als Zeuge am Ort und wartet auf die Polizei
+    expect(peds.witnessesAt(PX, PZ)).toContain(far);
   });
 
   it('Alarm am Tatort stört den Anruf nicht, eine Gefahr beim Zeugen bricht ihn ab', () => {

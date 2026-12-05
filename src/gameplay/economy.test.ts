@@ -22,7 +22,7 @@ describe('Autoankauf und Überfälle', () => {
 });
 
 describe('Parkplätze', () => {
-  it('es gibt Stellplätze mit eindeutiger Kennung, und das Modell eines Platzes ist stabil', () => {
+  it('es gibt Stellplätze mit eindeutiger Kennung, und das Modell eines Platzes ist stabil', { timeout: 15_000 }, () => { // erzeugt viele Chunks (allein rund 2 s, unter Last mehr)
     const ids = new Set<string>(); let total = 0;
     for (let cx = -5; cx <= 5; cx++) for (let cz = -5; cz <= 5; cz++) for (const k of generateChunk(cx, cz).parking) { expect(ids.has(k.id)).toBe(false); ids.add(k.id); total++; expect(parkedLook(k.seed)).toEqual(parkedLook(k.seed)); }
     expect(total).toBeGreaterThan(10);

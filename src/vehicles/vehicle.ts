@@ -184,6 +184,8 @@ export class Vehicle {
   towedBy: Vehicle | null = null;
   /** Steht im Einsatz fest (Rettungswagen bei der Behandlung, Streife an der Absperrung, Abschleppwagen beim Einhängen): Zusammenstöße schieben nur die anderen. */
   anchored = false;
+  /** Einsatzfahrer (Rettung, Feuerwehr, Abschleppdienst, Streife am Unfallort): fährt vorsichtig, drängt Passanten nur zur Seite statt sie anzufahren. */
+  careful = false;
   private frontPivots: THREE.Group[] = [];
   /** Fahrertür (nur Pkw-Karosserien): Gelenk an der vorderen Kante, sonst null. */
   private doorPivot: THREE.Group | null = null;
