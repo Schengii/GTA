@@ -8,6 +8,7 @@ Format nach [Keep a Changelog](https://keepachangelog.com/de/1.1.0/). Versionen 
 - Licht der KI-Fahrzeuge bei Nacht: warmer Scheinwerferschein vor und roter Schein hinter jedem fahrenden KI-Wagen (beim Bremsen heller, bei Regen stärker), als additive Flecken auf der Fahrbahn in einem InstancedMesh (ein Zeichenaufruf, höchstens 48 Wagen im Umkreis von 170 m). Geparkte Autos und Wracks bleiben dunkel. `render/carLights.ts` mit Test.
 
 ### Geändert
+- Regen sichtbar: nasser Asphalt glänzt im flachen Blick (Horizontfarbe, entsättigt), Pfützen spiegeln stärker, in der Nähe Tropfenringe; nasse Gehwegplatten glänzen leicht, Laternenlicht auf nassem Gehweg heller. Auch am Tag (`gWet` in `render/materials.ts`, nicht mit der Nacht gewichtet). Dev: `__game.wet` setzt die Nässe direkt.
 - Einsteigen: Reichweite gemessen vom Fahrzeugrand statt von der Mitte (`gameplay/boarding.ts`, `ENTER_REACH` 2,2 m), damit Bus und Panzer auch an Bug und Heck erreichbar sind. F ohne erreichbaren Wagen zeigt „Zu weit weg zum Einsteigen (Taxi): noch 5 m näher“.
 - Nachts leuchten Fenster unterschiedlich: warmes Glühlicht, kaltweiße LED, bläulicher Fernseher, Helligkeit je Fenster gestreut (Shader `patchBuildingMaterial`); Schaufenster bleiben einheitlich.
 - Große Karte: Straßennamen höchstens alle 330 Pixel und je Straße versetzt statt über jedem Block (fest je Block, springen nicht beim Verschieben).

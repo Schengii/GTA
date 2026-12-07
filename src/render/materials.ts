@@ -44,6 +44,15 @@ function patch(mat: THREE.MeshLambertMaterial, key: string, fragmentSnippet: str
         uniform float uWet;
         uniform float uTime;
         vec3 gGlow = vec3(0.0);
+        vec3 gWet = vec3(0.0); // Glanz nasser Flächen (auch am Tag, nicht mit uNight gewichtet)
+        // Himmelsspiegelung nasser Böden: flacher Blick spiegelt mehr (Fresnel), Farbe vom Horizont (Nebelfarbe)
+        // skyC = Horizontfarbe, im Hauptteil aus fogColor (hier oben ist fogColor noch nicht deklariert)
+        vec3 wetSheen(vec3 p, float amount, vec3 skyC) {
+          vec3 V = normalize(cameraPosition - p);
+          float fres = pow(1.0 - clamp(V.y, 0.0, 1.0), 5.0);
+          skyC = mix(skyC, vec3(dot(skyC, vec3(0.333))), 0.55); // entsättigt, sonst wirkt die Straße wie Wasser
+          return skyC * fres * amount;
+        }
         // Lichtpfütze der Straßenlaternen (Blockecken bei 1 und 47 m, Raster 62 m), nur nachts sichtbar
         float lampPool(vec2 p) {
           vec2 q = mod(p, 62.0);
@@ -59,8 +68,8 @@ function patch(mat: THREE.MeshLambertMaterial, key: string, fragmentSnippet: str
           return fract(p.x * p.y);
         }`,
       )
-      .replace('#include <color_fragment>', `#include <color_fragment>\n${fragmentSnippet}`)
-      .replace('#include <emissivemap_fragment>', '#include <emissivemap_fragment>\ntotalEmissiveRadiance += gGlow * uNight;');
+      .replace('#include <color_fragment>', `#include <color_fragment>\n#ifdef USE_FOG\n#define HORIZON_C fogColor\n#else\n#define HORIZON_C vec3(0.55, 0.6, 0.66)\n#endif\n${fragmentSnippet}`)
+      .replace('#include <emissivemap_fragment>', '#include <emissivemap_fragment>\ntotalEmissiveRadiance += gGlow * uNight + gWet;');
     shader.uniforms.uNight = nightUniform;
     shader.uniforms.uWet = wetUniform;
     shader.uniforms.uTime = waterTime;
@@ -232,6 +241,15 @@ export function patchAsphaltMaterial(mat: THREE.MeshLambertMaterial) {
       float spark = 0.6 + 0.4 * hash21(floor(vWPos.xz * 3.0));
       gGlow += vec3(1.0, 0.82, 0.58) * pool * (0.45 + uWet * (0.35 + puddle * 1.1 * spark));
       gGlow += vec3(0.5, 0.6, 0.8) * uWet * puddle * 0.05; // matter Himmelsschimmer in Pfützen
+      // Tag und Nacht: nasser Asphalt glänzt im flachen Blick, Pfützen spiegeln deutlich
+      gWet += wetSheen(vWPos, uWet * (0.06 + puddle * 0.22) * (1.0 - 0.6 * uNight), HORIZON_C);
+      // Regentropfen in Pfützen: kleine Ringe, die sich ausbreiten (nur in der Nähe)
+      if (uWet > 0.3 && puddle > 0.1 && d < 45.0) {
+        vec2 rc = vWPos.xz * 2.6, ri = floor(rc), rf = fract(rc) - 0.5;
+        float ph = hash21(ri + 7.0), t = fract(uTime * 0.9 + ph);
+        float ring = 1.0 - smoothstep(0.0, 0.035, abs(length(rf) - t * 0.42));
+        gWet += vec3(0.75, 0.8, 0.88) * ring * (1.0 - t) * puddle * (uWet - 0.3) * 0.16 * (1.0 - smoothstep(20.0, 40.0, d));
+      }
     }
   `);
 }
@@ -249,7 +267,8 @@ export function patchSidewalkMaterial(mat: THREE.MeshLambertMaterial) {
         diffuseColor.rgb *= 1.0 - 0.14 * line * k;
         diffuseColor.rgb *= 1.0 + (tile - 0.5) * 0.1 * k;
         diffuseColor.rgb *= mix(1.0, 0.76, uWet);
-        gGlow += vec3(1.0, 0.82, 0.58) * lampPool(vWPos.xz) * 0.34; // Laternenlicht auf dem Gehweg
+        gGlow += vec3(1.0, 0.82, 0.58) * lampPool(vWPos.xz) * (0.34 + uWet * 0.2); // Laternenlicht auf dem Gehweg, nass heller
+        gWet += wetSheen(vWPos, uWet * 0.035 * (1.0 - line * 0.6) * (1.0 - 0.6 * uNight), HORIZON_C); // nasse Platten glänzen, Fugen kaum
       } else {
         diffuseColor.rgb *= 0.8; // Bordstein-Seite dunkler
       }

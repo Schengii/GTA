@@ -2532,6 +2532,8 @@ if (import.meta.env.DEV) void loadInterior().finally(() => installDebugApi({
   weather,
   missions,
   setTime: (t: number) => { timeOfDay = t; },
+  /** Nässe der Böden (0 trocken … 1 nass), folgt sonst langsam dem Regen. */
+  wet: wetUniform,
   busPassengers,
   trains,
   trainPassengers,
