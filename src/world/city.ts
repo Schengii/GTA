@@ -486,6 +486,9 @@ function addParkingLot(data: ChunkData, cx: number, cz: number, size: number, i:
   P(cx + half - 0.6, H, cz + half + 0.3, 0.1, 2.0, 0.1, 0x6a7077);
 }
 
+/** Freiraum ohne Bäume um Ladentüren (m); 2,6 m ließ Kronen direkt vor dem Zuhause stehen. */
+const DOOR_TREE_CLEAR = 4.5;
+
 export function generateChunk(cx: number, cz: number): ChunkData {
   const data: ChunkData = {
     cx, cz, kind: 'city', buildings: [], towers: [], blocks: [], lamps: [], trees: [], dashes: [], roofs: [],
@@ -731,8 +734,8 @@ export function generateChunk(cx: number, cz: number): ChunkData {
   carveRiver(data, cx, cz);
   addFootbridges(data, cx, cz);
   carveTram(data);
-  // Bäume nicht vor Ladentüren (Zugang und Sicht frei halten)
-  if (data.shops.length) data.trees = data.trees.filter((t) => !data.shops.some((sh) => Math.hypot(t.x - sh.x, t.z - sh.z) < 2.6));
+  // Bäume nicht vor Ladentüren (Zugang, Aufwachpunkt und Kamerablick frei halten)
+  if (data.shops.length) data.trees = data.trees.filter((t) => !data.shops.some((sh) => Math.hypot(t.x - sh.x, t.z - sh.z) < DOOR_TREE_CLEAR));
   // Hindernisse aus bestehenden Listen ableiten
   data.lamps.forEach((l, i) => data.colliders.push({ x: l.x, z: l.z, r: 0.2, h: 6.2, pole: { kind: 'lamp', i } }));
   data.signals.forEach((s, i) => data.colliders.push({ x: s.x, z: s.z, r: 0.18, h: 4.6, pole: { kind: 'signal', i } }));

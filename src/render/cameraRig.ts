@@ -117,10 +117,15 @@ export function createCameraRig(camera: THREE.PerspectiveCamera, city: ChunkMana
       // Zielen: Kamera über der rechten Schulter, damit das Fadenkreuz in der Bildmitte die Schussrichtung zeigt
       const sh = 0.8 * aimK, sx = Math.cos(yaw) * sh, sz = -Math.sin(yaw) * sh;
       camera.position.set(p.x + sx + Math.sin(yaw) * Math.cos(pitch) * dist, p.y + 1.5 + Math.sin(pitch) * dist, p.z + sz + Math.cos(yaw) * Math.cos(pitch) * dist);
-      if (interior) { // Kamera bleibt im Raum
-        const r = clampToRoom(camera.position.x, camera.position.z, interior.cx, interior.cz, 0.35);
-        camera.position.x = r.x;
-        camera.position.z = r.z;
+      if (interior) { // Kamera bleibt im Raum: auf der Linie zur Figur heranrücken statt an der Wand entlangzurutschen
+        const t = roomRayLimit(p.x, p.z, camera.position.x, camera.position.z, interior.cx, interior.cz, 0.5);
+        camera.position.x = p.x + (camera.position.x - p.x) * t;
+        camera.position.z = p.z + (camera.position.z - p.z) * t;
+        const off = wallSideOffset(p.x - interior.cx, p.z - interior.cz, camera.position.x - interior.cx, camera.position.z - interior.cz);
+        camera.position.x = interior.cx + off.x; camera.position.z = interior.cz + off.z;
+        // seitlich mit größerem Abstand (Wand nicht formatfüllend), an Tür- und Tresenwand knapp wie bisher
+        camera.position.x = clampToRoom(camera.position.x, 0, interior.cx, interior.cz, ROOM_CAM_GAP).x;
+        camera.position.z = clampToRoom(0, camera.position.z, interior.cx, interior.cz, 0.35).z;
         camera.position.y = Math.max(INTERIOR_Y + 0.4, Math.min(camera.position.y, INTERIOR_Y + ROOM.h - 0.3));
       } else {
         camera.position.y = Math.max(camera.position.y, groundHeight(camera.position.x, camera.position.z, p.y) + 0.7);
@@ -149,4 +154,39 @@ export function createCameraRig(camera: THREE.PerspectiveCamera, city: ChunkMana
   }
 
   return { update, get reach() { return reach; }, /** Blick gerade durchs Zielfernrohr. */ get scoped() { return scopeHid; } };
+}
+
+/** Mindestabstand der Kamera zu den Innenwänden (m). */
+const ROOM_CAM_GAP = 1.6;
+/** Ab diesem Abstand zur Wand (m) gilt die Figur als „an der Wand“; so weit rückt die Kamera dann zur Mitte. */
+const ROOM_NEAR_WALL = 2.5, ROOM_SIDE_STEP = 2.8;
+
+/**
+ * Anteil (0..1) der Strecke Figur → Kamera, der noch im Raum (mit Rand `margin`) liegt.
+ * Rein, damit es ohne Renderer testbar ist.
+ */
+export function roomRayLimit(px: number, pz: number, cx: number, cz: number, rx: number, rz: number, margin: number): number {
+  let t = 1;
+  const lim = (from: number, to: number, lo: number, hi: number) => {
+    const d = to - from;
+    if (to > hi && d > 0) t = Math.min(t, Math.max(0, (hi - from) / d));
+    if (to < lo && d < 0) t = Math.min(t, Math.max(0, (lo - from) / d));
+  };
+  lim(px, cx, rx - ROOM.hx + margin, rx + ROOM.hx - margin);
+  lim(pz, cz, rz - ROOM.hz + margin, rz + ROOM.hz - margin);
+  return t;
+}
+
+/**
+ * Figur dicht an einer Seitenwand (lokal zur Raummitte): Die Kamera rückt auf der x-Achse mindestens
+ * `ROOM_SIDE_STEP` zur Raummitte hin, damit sie schräg auf die Wand blickt statt an ihr entlang. Rein.
+ */
+export function wallSideOffset(px: number, pz: number, cx: number, cz: number): { x: number; z: number } {
+  const side = (pp: number, cc: number, half: number) => {
+    if (Math.abs(pp) < half - ROOM_NEAR_WALL) return cc;
+    const s = Math.sign(pp);
+    return s > 0 ? Math.min(cc, pp - ROOM_SIDE_STEP) : Math.max(cc, pp + ROOM_SIDE_STEP);
+  };
+  void pz; // nur Seitenwände: an der Tür- und Tresenwand bliebe die Kamera sonst nicht hinter der Figur
+  return { x: side(px, cx, ROOM.hx), z: cz };
 }

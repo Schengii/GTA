@@ -175,7 +175,8 @@ function materialFor(an: AtlasName, glow: boolean) {
   m.onBeforeCompile = (shader) => {
     shader.vertexShader = shader.vertexShader
       .replace('#include <common>', '#include <common>\nattribute vec4 aRect;')
-      .replace('#include <uv_vertex>', '#include <uv_vertex>\nvMapUv = uv * aRect.zw + aRect.xy;');
+      // Leuchtbild mit denselben Atlas-Koordinaten, sonst leuchtet nachts der ganze Atlas gestaucht auf dem Schild
+      .replace('#include <uv_vertex>', '#include <uv_vertex>\nvMapUv = uv * aRect.zw + aRect.xy;\n#ifdef USE_EMISSIVEMAP\nvEmissiveMapUv = vMapUv;\n#endif');
     if (glow) {
       shader.uniforms.uNight = nightUniform;
       shader.fragmentShader = shader.fragmentShader

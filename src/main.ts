@@ -705,6 +705,7 @@ addEventListener('blur', releaseMouse);
 document.addEventListener('pointerlockchange', () => {
   if (pointerLocked()) return;
   releaseMouse();
+  if (state === 'playing' && phone.open) { lockLostAt = performance.now(); closePhone(); return; } // Esc bei offenem Handy: nur Handy zu
   if (state === 'playing' && !shopMenu && !dialogue) { lockLostAt = performance.now(); setState('pause'); } // Esc gibt den Zeiger frei: Pause wie bei Esc
 });
 addEventListener('mousemove', (e) => {
@@ -1032,9 +1033,20 @@ function updateRange(dt: number) {
   }
 }
 
+/** Tempo (m/s), mit dem eine fertige Absperrung den Spieler hinausschiebt. */
+const CORDON_PUSH = 2.5;
+
 /** Draußen: Gebäude, Straßenmöbel und Fahrzeuge schieben den Spieler heraus; Boden, Springen, Schwimmen (nach 30 s ans Ufer gespült). */
 function footWorld(dt: number) {
   city.resolveCollisions(player.position, 0.45);
+  { // aufgebaute Absperrungen: Beamte schieben Schaulustige (auch den Spieler) sanft hinaus
+    const builds = [...rescue.incidents.map((n) => n.cordon?.build), ...police.investigations.list.map((n) => n.cordon)];
+    for (const b of builds) {
+      if (!b?.done) continue;
+      const q = b.pushOut(player.position.x, player.position.z, CORDON_PUSH * dt);
+      if (q) { player.position.x = q.x; player.position.z = q.z; }
+    }
+  }
   for (const v of vehicles) { // Fahrzeuge sind solide
     const dx = player.position.x - v.x, dz = player.position.z - v.z;
     const s = Math.sin(v.heading), c = Math.cos(v.heading);
@@ -1586,7 +1598,7 @@ function interiorHints() {
 input.onKeyDown((e) => {
   if (e.repeat) return;
   if (e.code === 'Escape') {
-    if (state === 'playing') { if (!shopMenu && !dialogue) setState('pause'); }
+    if (state === 'playing') { if (phone.open) closePhone(); else if (!shopMenu && !dialogue) setState('pause'); } // Esc schließt zuerst das Handy
     else if (state === 'paused' && performance.now() - lockLostAt > 300) setState('resume'); // nicht dasselbe Esc, das eben den Zeiger freigab
     else if (state === 'map') closeMap();
   } else if (e.code === 'KeyM') {
@@ -1602,7 +1614,7 @@ gamepad = createGamepad({
   paused: () => state === 'paused',
   onConnect: () => banner('CONTROLLER ERKANNT · MENÜ-TASTE ZEIGT DIE BELEGUNG'),
 });
-createWeaponMenu(loadout, document.getElementById('wmenu')!, () => state === 'playing' && !shopMenu && !dialogue && !interior && !phone.open, () => state === 'playing');
+const weaponMenu = createWeaponMenu(loadout, document.getElementById('wmenu')!, () => state === 'playing' && !shopMenu && !dialogue && !interior && !phone.open, () => state === 'playing');
 
 /** Kaufkontext für Läden (ui/shopContext.ts): frisch pro Kauf, damit Level und Preisfaktor aktuell sind. */
 const shopCtx = () => createShopCtx({
@@ -1694,6 +1706,9 @@ input.onKeyDown((e) => {
 /** Höchstverlust bei Tod oder Festnahme, gestaffelt nach Level (siehe `penaltyCap`). */
 const capFor = (busted: boolean) => penaltyCap(levelOf(progress.xp), busted);
 
+/** Mindestreserve der Pistole nach dem Aufwachen (zwei Magazine). */
+const RESPAWN_PISTOL_RESERVE = 24;
+
 /** Aufwachpunkt nach dem Tod: vor der Tür der Immobilie, die als Respawn-Punkt gewählt ist. */
 function wakeSpot() {
   const d = propertyPos(home.respawn in PROPERTIES ? home.respawn : 'home').door;
@@ -1709,6 +1724,7 @@ function respawnPlayer(text: string, penalty: number) {
   const loss = stats.penalty(penalty, capFor(busted), PENALTY_KEEP);
   const taken = busted ? loadout.confiscate() : 0; // Festnahme: Waffen eingezogen (Lager zu Hause bleibt)
   stats.respawn();
+  if (!busted && loadout.owned.has('pistol')) { const a = loadout.ammo.pistol; a.reserve = Math.max(a.reserve, RESPAWN_PISTOL_RESERVE); } // nach dem Tod nicht waffenlos
   wanted.clear(); // samt offener Meldungen (Kamera-Auswertung, Zeugen)
   police.clear();
   pedestrians.cancelReports(); // telefonierende Zeugen melden nach dem Tod nichts mehr
@@ -2176,6 +2192,7 @@ function updatePolice(dt: number, px: number, pz: number) {
 
 /** Anzeige: Sterne, Minikarte, Geld, Leben, Level. */
 function updateHud(dt: number, px: number, pz: number) {
+  weaponMenu.update();
   starsEl.innerHTML = '★'.repeat(wanted.stars) + `<span class="off">${'★'.repeat(5 - wanted.stars)}</span>` + (police.searching ? ' <span class="srch">POLIZEI SUCHT</span>' : '');
   storyEl.style.display = missionEl.style.display = interior ? 'none' : '';
   minimap.visible = !interior;
