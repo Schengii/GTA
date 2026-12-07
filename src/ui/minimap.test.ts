@@ -1,5 +1,8 @@
 import { describe, expect, it } from 'vitest';
-import { districtLabels, placeLabel, roadLines } from './minimap';
+import { WILD_LABELS, districtLabels, placeLabel, roadLines } from './minimap';
+import { bigMapDots, landmarkDots, type MapSource } from './mapDots';
+import { AIRPORT, BASE, SEA_LEVEL, biomeWeights, isCityChunk, terrainHeight } from '../world/terrain';
+import { CHUNK_SIZE } from '../world/dims';
 import { CELL } from '../world/city';
 import { ROAD_CENTER } from '../traffic/trafficAI';
 
@@ -91,5 +94,35 @@ describe('Bezirksnamen der großen Karte', () => {
     const near = districtLabels(-400, 400, -400, 400);
     expect(near.filter((d) => d.name === 'Zentrum')).toEqual([{ name: 'Zentrum', x: 0, z: 0 }]);
     expect(districtLabels(20000, 20600, 20000, 20600)).toHaveLength(0); // weit draußen im Umland
+  });
+});
+
+describe('Große Karte: Umland', () => {
+  it('Gebietsnamen liegen im passenden Gelände, außerhalb der Stadt', () => {
+    for (const l of WILD_LABELS) {
+      expect(isCityChunk(Math.floor(l.x / CHUNK_SIZE), Math.floor(l.z / CHUNK_SIZE)), l.name).toBe(false);
+      const w = biomeWeights(l.x, l.z), h = terrainHeight(l.x, l.z);
+      if (l.kind === 'sea') expect(h, l.name).toBeLessThan(SEA_LEVEL);
+      if (l.kind === 'desert') expect(w.desert, l.name).toBeGreaterThan(0.5);
+      if (l.kind === 'hills') expect(w.hills, l.name).toBeGreaterThan(0.5);
+      if (l.kind === 'beach') expect(h, l.name).toBeGreaterThan(SEA_LEVEL);
+    }
+  });
+
+  it('Flughafen und Basis als feste Symbole, auch ohne geladene Chunks; geladene Wachen werden nicht doppelt gezeigt', () => {
+    const marks = landmarkDots();
+    expect(marks.map((d) => d.glyph)).toEqual(['✈', 'M']);
+    const near = (d: { x: number; z: number }) => Math.abs(d.x - (AIRPORT.x0 + AIRPORT.x1) / 2) < 400 && Math.abs(d.z - (AIRPORT.z0 + AIRPORT.z1) / 2) < 400;
+    expect(near(marks[0])).toBe(true);
+    expect(marks[1].x).toBeGreaterThan(BASE.x0); expect(marks[1].x).toBeLessThan(BASE.x1);
+    const src = {
+      city: { shopsNear: () => [], atmsNear: () => [], busStopsNear: () => [], parkingNear: () => [], stationsNear: (x: number) => (x > 1500 ? [{ x: marks[0].x + 20, z: marks[0].z, kind: 'airport', big: true }] : []) },
+      police: { cops: [], blocks: [], officers: [], heli: null, armyHeli: null },
+      onMission: false, flash: false, owned: [], fleet: [], trams: [], trainX: 0, stuntMask: 0,
+    } as unknown as MapSource;
+    const far = bigMapDots(src, 0, 0, 3500).filter((d) => d.glyph === '✈');
+    expect(far).toHaveLength(1);
+    const at = bigMapDots(src, 2100, -500, 700).filter((d) => d.glyph === '✈');
+    expect(at).toHaveLength(1);
   });
 });

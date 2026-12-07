@@ -10,6 +10,8 @@ import { CHUNK_SIZE, SCRAP_LOTS, decksIn, lotCenter } from '../world/city';
 import { RAIL_Z, STATIONS, stationX } from '../world/rail';
 import { TRAM_STOP_SPOTS } from '../trains/tram';
 import { ramps } from '../world/ramps';
+import { AIRPORT_DOOR } from '../world/airport';
+import { BASE_CENTER } from '../world/military';
 import { hasStunt } from '../gameplay/stunts';
 
 export const BUS_COLOR = '#7fd0ff';
@@ -84,6 +86,15 @@ export function minimapDots(src: MapSource, px: number, pz: number): MapDot[] {
   return dots;
 }
 
+/** Ladeunabhängige Orte fürs Umland: ein Symbol je Ort, auch wenn seine Chunks nicht geladen sind. */
+export const LANDMARK_MERGE = 400;
+export function landmarkDots(): MapDot[] {
+  return [
+    { x: AIRPORT_DOOR.x, z: AIRPORT_DOOR.z, color: STATION_SYMBOLS.airport.color, r: 8, ring: '#ffffff', kind: 'civic', glyph: STATION_SYMBOLS.airport.glyph },
+    { x: BASE_CENTER.x, z: BASE_CENTER.z, color: STATION_SYMBOLS.military.color, r: 8, ring: '#ffffff', kind: 'civic', glyph: STATION_SYMBOLS.military.glyph },
+  ];
+}
+
 /** Punkte der großen Karte (M) im Umkreis `range` (mit Filterart `kind`). */
 export function bigMapDots(src: MapSource, px: number, pz: number, range: number): MapDot[] {
   const { city, police, onMission, flash } = src, R = range * 1.3;
@@ -97,6 +108,7 @@ export function bigMapDots(src: MapSource, px: number, pz: number, range: number
   for (const s of STATIONS) dots.push({ x: stationX(s), z: RAIL_Z, color: RAIL_SYMBOL.color, r: 5, kind: 'rail', glyph: RAIL_SYMBOL.glyph });
   dots.push({ x: src.trainX, z: RAIL_Z, color: '#ffffff', r: 3.5, kind: 'rail' });
   if (!onMission) for (const r of ramps()) dots.push({ x: r.x, z: r.z, color: hasStunt(src.stuntMask, r.id) ? '#8a8f96' : STUNT_SYMBOL.color, r: 5, kind: 'stunt', glyph: STUNT_SYMBOL.glyph });
+  for (const l of landmarkDots()) if (!dots.some((d) => d.glyph === l.glyph && Math.hypot(d.x - l.x, d.z - l.z) < LANDMARK_MERGE)) dots.push(l);
   if (!onMission) {
     for (const d of dots) { const sh = city.shopsNear(d.x, d.z, 1).find((q) => q.buys); if (sh) d.ring = '#ffffff'; } // Werkstatt mit Autoankauf
     const lots = new Set<string>();
