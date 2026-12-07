@@ -3,8 +3,12 @@ import { BLOCK, CELL, mod } from './city';
 /** Parkplatz am Bordstein: Weltposition der Fahrzeugmitte und Fahrtrichtung (Heading) der Spur. */
 export interface ParkingSpot { x: number; z: number; heading: number }
 
-/** Abstand der geparkten Fahrzeugmitte von der Blockkante (zwischen Fahrspur und Bordstein). */
-export const CURB_OFFSET = 5.5;
+/**
+ * Abstand der geparkten Fahrzeugmitte von der Blockkante (zwischen Bordstein und Fahrspur, die Spurmitte liegt
+ * 3,5 m vom Bordstein). Früher 5,5 m: Das war der Abstand zur Straßenmitte, Autos standen damit 1,5 m neben der
+ * Mittellinie und auf dem Straßenbahngleis.
+ */
+export const CURB_OFFSET = 1.4;
 
 /**
  * Nächster Bordsteinparkplatz zu einem Punkt auf einem Block (z. B. Ladentür):

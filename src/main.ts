@@ -55,8 +55,10 @@ import { BRIBE, BRIBE_AMMO } from './traffic/hospitalTerms';
 import { BusPassengers } from './traffic/busPassengers';
 import { waterTime, wetUniform } from './render/materials';
 import { createSceneBasics } from './render/sceneSetup';
+import { createCarLights } from './render/carLights';
 import { inCityRiver, riverBlockWater, RIVER_SWIM_Y } from './world/river';
 import { CELL } from './world/dims';
+import { CURB_OFFSET } from './world/parking';
 import { biomeSky, SEA_LEVEL, PIER_X, PIER_Z, PIER_LEN, tunnelFloorAt } from './world/terrain';
 import { signalState } from './traffic/signals';
 import { BUST_PENALTY, DEATH_PENALTY, PENALTY_KEEP, PlayerStats, penaltyCap } from './gameplay/health';
@@ -154,6 +156,8 @@ let timeOfDay = 0.4; // Vormittag; ein Tag dauert 10 Minuten
 const DAY_SECONDS = 600;
 
 const { hemi, sun, ground, water, aimHeadlight } = createSceneBasics(scene);
+/** Lichtflecken der KI-Fahrzeuge bei Nacht (ein InstancedMesh). */
+const carLights = createCarLights(scene);
 
 // Stadt (Chunk-Streaming)
 const city = new ChunkManager(scene, 1);
@@ -166,14 +170,16 @@ let player = playerHuman.group;
 player.position.set(PLAYER_START.x, 0, PLAYER_START.z);
 scene.add(player);
 
-// Fahrzeuge: drei Parkplätze an der Straße vor dem Start
+// Fahrzeuge: am Bordstein der Straße vor dem Start (nicht in der Fahrspur, auf der Straße fährt die Straßenbahn),
+// in Fahrtrichtung der jeweils rechten Spur: West-Bordstein Richtung +z, Ost-Bordstein Richtung -z
+const CURB_W = START_X - ROAD / 2 + CURB_OFFSET, CURB_E = START_X + ROAD / 2 - CURB_OFFSET;
 const vehicles: Vehicle[] = [
-  new Vehicle(VEHICLE_SPECS.sport, START_X - 3.5, START_Z + 16, 0),
-  new Vehicle(VEHICLE_SPECS.sedan, START_X + 3.5, START_Z + 30, Math.PI),
-  new Vehicle(VEHICLE_SPECS.van, START_X - 3.5, START_Z + 44, 0),
-  new Vehicle(VEHICLE_SPECS.taxi, START_X - 3.5, START_Z - 16, 0),
-  new Vehicle(VEHICLE_SPECS.bus, START_X + 3.5, START_Z - 34, 0),
-  new Vehicle(VEHICLE_SPECS.bike, START_X + 3.5, START_Z + 105, 0),
+  new Vehicle(VEHICLE_SPECS.sport, CURB_W, START_Z + 16, 0),
+  new Vehicle(VEHICLE_SPECS.sedan, CURB_E, START_Z + 30, Math.PI),
+  new Vehicle(VEHICLE_SPECS.van, CURB_W, START_Z + 44, 0),
+  new Vehicle(VEHICLE_SPECS.taxi, CURB_W, START_Z - 16, 0),
+  new Vehicle(VEHICLE_SPECS.bus, CURB_E, START_Z - 34, Math.PI),
+  new Vehicle(VEHICLE_SPECS.bike, CURB_E, START_Z + 105, Math.PI),
 ];
 // Zwei Motorboote am Pier (Südstrand), im offenen Wasser neben dem Steg
 for (const [dx, dz, h] of [[8, PIER_LEN - 4, 0.3], [-9, PIER_LEN + 8, -0.2]] as const) vehicles.push(new Vehicle(VEHICLE_SPECS.boat, PIER_X + dx, PIER_Z + dz, h));
@@ -2145,6 +2151,7 @@ function applyAtmosphere() {
   nightUniform.value = a.night;
   traffic.night = a.night;
   aimHeadlight(driving && !driving.wrecked && !interior ? driving : null, a.night, r);
+  carLights.update(vehicles, driving, interior ? 0 : a.night, r, camera.position.x, camera.position.z);
   wetUniform.value += (r - wetUniform.value) * 0.004; // Nässe folgt dem Regen langsam (Boden trocknet später)
   (stars.material as THREE.PointsMaterial).opacity = Math.max(0, a.night * 1.2 - 0.2);
   clouds.mat.color.copy(a.horizon).lerp(new THREE.Color(0xffffff), 1 - a.night * 0.85);

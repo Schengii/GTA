@@ -1,5 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { BLOCK, CELL, isOnBlock } from './city';
+import { ROAD } from './dims';
+import { TRACK_HALF } from './tramRoute';
 import { CURB_OFFSET, freeParkingSpot, parkingSpot } from './parking';
 
 describe('Bordsteinparkplatz', () => {
@@ -22,6 +24,20 @@ describe('Bordsteinparkplatz', () => {
     const south = parkingSpot(b + 20, b + 46);
     expect(south.heading).toBeCloseTo(-Math.PI / 2);
     expect(south.z).toBeCloseTo(b + BLOCK + CURB_OFFSET);
+  });
+  it('steht am Bordstein rechts neben der Fahrspur, fern von Mittellinie und Straßenbahngleis', () => {
+    for (const [x, z] of [[10, 24], [38, 24], [24, 8], [24, 40], [-100.3, 77], [200, -150.5]]) {
+      const s = parkingSpot(x, z);
+      const along = Math.abs(Math.sin(s.heading)) > 0.5; // Straße in x-Richtung
+      const across = along ? s.z : s.x;
+      const center = Math.floor(across / CELL) * CELL + BLOCK + ROAD / 2; // Mitte der Straße, auf der das Auto steht
+      const d = Math.abs(across - center);
+      expect(d).toBeGreaterThan(ROAD / 2 - 2); // höchstens 2 m vom Bordstein
+      expect(d - 1.1).toBeGreaterThan(TRACK_HALF + 2); // Lieferwagen (2,1 m breit) weit weg vom Gleis
+      // Rechtsverkehr: die rechte Spur der Fahrtrichtung liegt auf derselben Seite wie der Parkplatz
+      const lane = { x: -Math.cos(s.heading) * 3.5, z: Math.sin(s.heading) * 3.5 };
+      expect(Math.sign(along ? lane.z : lane.x)).toBe(Math.sign(across - center));
+    }
   });
   it('funktioniert auch bei negativen Koordinaten', () => {
     const s = parkingSpot(-CELL + 45, -CELL + 10);
