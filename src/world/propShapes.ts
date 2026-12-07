@@ -25,12 +25,30 @@ function cone() {
   return mergeGeometries([base, c])!;
 }
 
+/** Fels: Ikosaeder mit fest verschobenen Ecken (gleiche Ecke, gleiche Verschiebung), unten abgeflacht; 20 Dreiecke. */
+function rock() {
+  const g = new THREE.IcosahedronGeometry(0.5, 0);
+  const p = g.attributes.position;
+  const h = (x: number, y: number, z: number, k: number) => { const s = Math.sin(x * 127.1 + y * 311.7 + z * 74.7 + k * 19.3) * 43758.5453; return s - Math.floor(s); };
+  for (let i = 0; i < p.count; i++) {
+    const x = p.getX(i), y = p.getY(i), z = p.getZ(i), f = 0.72 + 0.5 * h(x, y, z, 1);
+    p.setXYZ(i, x * f * (0.9 + 0.25 * h(x, y, z, 2)), Math.max(-0.32, y * f * 0.85), z * f);
+  }
+  g.computeBoundingBox();
+  const b = g.boundingBox!, sx = 1 / (b.max.x - b.min.x), sy = 1 / (b.max.y - b.min.y), sz = 1 / (b.max.z - b.min.z);
+  g.translate(-(b.min.x + b.max.x) / 2, -b.min.y, -(b.min.z + b.max.z) / 2).scale(sx, sy, sz); // Einheitsmaß wie die anderen Formen
+  const n = flat(g);
+  n.computeVertexNormals();
+  return n;
+}
+
 export const PROP_SHAPES: Record<PropShape, THREE.BufferGeometry> = {
   cyl: flat(new THREE.CylinderGeometry(0.5, 0.5, 1, 8).translate(0, 0.5, 0)),
   round: flat(new RoundedBoxGeometry(1, 1, 1, 1, 0.12).translate(0, 0.5, 0)),
   hydrant: hydrant(),
   cone: cone(),
   glass: flat(new THREE.BoxGeometry(1, 1, 1).translate(0, 0.5, 0)),
+  rock: rock(),
 };
 
 /** Glasscheiben (Wartehäuschen): leicht getönt, durchscheinend, glänzend. */

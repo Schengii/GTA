@@ -8,6 +8,7 @@ Format nach [Keep a Changelog](https://keepachangelog.com/de/1.1.0/). Versionen 
 - Licht der KI-Fahrzeuge bei Nacht: warmer Scheinwerferschein vor und roter Schein hinter jedem fahrenden KI-Wagen (beim Bremsen heller, bei Regen stärker), als additive Flecken auf der Fahrbahn in einem InstancedMesh (ein Zeichenaufruf, höchstens 48 Wagen im Umkreis von 170 m). Geparkte Autos und Wracks bleiben dunkel. `render/carLights.ts` mit Test.
 
 ### Geändert
+- Umland: Felsen in Hügelland und Wüste sind unregelmäßige Brocken statt Quader (Form `rock` in `world/propShapes.ts`, 20 Dreiecke, Lage und Zufallsstrom unverändert).
 - Gefängnis-Ausbruch als Aufgabe statt Würfelwurf: F halten sägt am Gitter (7 s). Der Wärter macht seine Runde, kündigt sich mit Schritten an und schaut dann am Gitter in die Zelle. Wer dabei sägt, wird erwischt (+10 s, Fortschritt schrumpft, Wachen schießen). Unbemerkt durch: draußen, gesucht (`createJail` in `gameplay/lockups.ts`, `jailGuardWalk` in `main.ts`).
 - Schießstand im Waffenladen: E vor den Zielscheiben an der linken Wand ($50) startet eine 30-s-Runde; je eine Scheibe leuchtet, Treffer bringen $12, ein neuer Rekord das Doppelte und XP. Strahltest in Raumkoordinaten (`gameplay/shootingRange.ts`), keine echten Kugeln, also keine Fahndung. Rekord in der Statistik (`ProgressData.rangeBest`).
 - Gischt: Auf nasser Straße werfen die Hinterräder fahrender Autos ab 6 m/s feinen Sprühnebel, stärker mit Tempo (`render/spray.ts`, ein InstancedMesh, nur im Umkreis von 70 m).
