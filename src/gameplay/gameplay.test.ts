@@ -743,3 +743,12 @@ describe('Wüstenrennen', () => {
     for (const c of cps) { const d = Math.hypot(c.x - p.x, c.z - p.z); expect(d).toBeGreaterThan(219); expect(d).toBeLessThan(381); p = c; }
   });
 });
+
+describe('Geld bleibt gültig', () => {
+  it('ignoriert NaN und Unendlich bei earn (sonst wäre der Spielstand unlesbar)', () => {
+    const s = new PlayerStats(); const m = s.money, e = s.earned;
+    s.earn(NaN); s.earn(-NaN); s.earn(Infinity); s.earn(-Infinity);
+    expect(s.money).toBe(m); expect(s.earned).toBe(e);
+    s.earn(25); expect(s.money).toBe(m + 25);
+  });
+});

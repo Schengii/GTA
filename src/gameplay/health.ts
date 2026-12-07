@@ -59,7 +59,8 @@ export class PlayerStats {
 
   heal(amount: number) { this.health = Math.min(this.maxHealth, this.health + amount); }
 
-  earn(n: number) { this.money += n; if (n > 0) this.earned += n; }
+  /** Ungültige Beträge (NaN, Unendlich) werden ignoriert: ein NaN im Geld würde den Spielstand unlesbar machen. */
+  earn(n: number) { if (!Number.isFinite(n)) return; this.money += n; if (n > 0) this.earned += n; }
 
   /** Verliert einen Anteil des Geldes, höchstens `cap` (Tod, Festnahme); die ersten `keep` Dollar sind geschützt. Gibt den Verlust zurück. */
   penalty(fraction: number, cap = Infinity, keep = 0) {

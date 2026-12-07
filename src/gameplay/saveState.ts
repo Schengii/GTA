@@ -19,10 +19,13 @@ export interface GameSnapshot {
   heat: number; lethal: boolean; jail: number;
 }
 
+/** Endliche Zahl oder Ersatzwert: ein NaN würde als null gespeichert und `parseSave` verwürfe den ganzen Stand. */
+const fin = (n: number, fallback: number) => (Number.isFinite(n) ? n : fallback);
+
 /** Zustand → Speicherformat (`writeSave`). Die Gesundheit wird auf mindestens 1 gesetzt, damit ein Stand nie tot geladen wird. */
 export function snapshotToSave(s: GameSnapshot): Omit<SaveData, 'v'> {
   return {
-    money: s.money, bank: s.bank, health: Math.max(1, s.health), timeOfDay: s.timeOfDay,
+    money: fin(s.money, 0), bank: fin(s.bank, 0), health: Math.max(1, fin(s.health, 1)), timeOfDay: fin(s.timeOfDay, 0.5),
     missionsCompleted: s.missionsCompleted, x: s.x, z: s.z, story: s.story, side: s.side,
     armor: s.armor, rapid: s.rapid, owned: s.owned, weapons: s.weapons,
     progress: s.progress, earned: s.earned, home: s.home, fleet: s.fleet, canisters: s.canisters,
