@@ -49,6 +49,13 @@ export function interiorBoxes(kind: ShopKind): InteriorBox[] {
   } else if (kind === 'garage') {
     out.push(b(4.3, 1.4, 1.6, 1.6)); // Hebebühne mit Wagen
     out.push(b(-ROOM.hx + 0.4, 0.3, 0.3, 2.6)); // Reifenregal
+  } else if (kind === 'kiosk') {
+    for (const sx of [-1, 1]) out.push(b(sx * 4.2, 2.0, 0.5, 1.65)); // Regalgondeln
+    out.push(b(-ROOM.hx + 0.45, 1.75, 0.45, 2.95)); // Kühlschränke
+    out.push(b(ROOM.hx - 0.5, 2.25, 0.5, 2.55)); // Kaffeeautomat, Zeitungsständer
+  } else if (kind === 'jewelry') {
+    for (const sx of [-1, 1]) for (const z of [-0.4, 1.7, 3.8]) out.push(b(sx * 5.2, z, 0.75, 0.5)); // Vitrinen
+    for (const sx of [-1, 1]) out.push(b(sx * (ROOM.hx - 0.9), ROOM.hz - 1.0, 0.35, 0.35)); // Pflanzen
   } else if (kind === 'dealer') {
     const show: [keyof typeof VEHICLE_SPECS, number, number][] = [
       ['sport', -4.6, -3.9], ['taxi', -4.6, -1.3], ['suv', -4.6, 1.3], ['hatch', -4.6, 3.9],
@@ -58,6 +65,8 @@ export function interiorBoxes(kind: ShopKind): InteriorBox[] {
     for (const [x, z] of [[-ROOM.hx + 0.9, ROOM.hz - 1.2], [ROOM.hx - 0.9, ROOM.hz - 1.2]]) out.push(b(x, z, 0.4, 0.4)); // Pflanzen
   } else if (kind === 'hotel') {
     out.push(b(-5.5, 3.1, 1.3, 0.55), b(-5.5, 1.7, 0.45, 0.45));
+    for (const sx of [-1, 1]) out.push(b(sx * 2.8, 0.4, 0.3, 0.3)); // Säulen
+    out.push(b(5.65, 2.6, 0.6, 1.4), b(-3.9, -0.6, 0.6, 0.35)); // Sitzgruppe, Gepäckwagen
   } else if (kind === 'home') {
     out.push(b(-1.5, 2.75, 1.3, 0.6), b(-1.5, 1.4, 0.6, 0.35)); // Sofa, Couchtisch
   } else if (kind === 'hospital') {
