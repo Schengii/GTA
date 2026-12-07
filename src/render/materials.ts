@@ -294,6 +294,21 @@ export function patchGrassMaterial(mat: THREE.MeshLambertMaterial) {
 export function patchTerrainMaterial(mat: THREE.MeshLambertMaterial) {
   const base = patch(mat, 'gta-terrain', /* glsl */ `
     {
+      // Bodenvariation ohne Dreiecke: große hellere/dunklere Flecken, trockene Stellen im Gras, nahe der Kamera Rippel im Sand
+      vec2 p = vWPos.xz;
+      float n1 = sin(p.x * 0.031 + sin(p.y * 0.017) * 2.0) * sin(p.y * 0.037 + sin(p.x * 0.021) * 1.7);
+      float n2 = sin(p.x * 0.11 + p.y * 0.07) * sin(p.y * 0.13 - p.x * 0.05);
+      float n = n1 * 0.65 + n2 * 0.35;
+      vec3 c = diffuseColor.rgb;
+      float sandy = clamp((c.r - c.b) * 3.0 - 0.6, 0.0, 1.0) * step(c.g, c.r);
+      float grass = clamp((c.g - c.r) * 6.0, 0.0, 1.0);
+      c *= 1.0 + n * 0.14;
+      c = mix(c, c * vec3(1.08, 1.0, 0.8), grass * max(0.0, n1) * 0.9);
+      float rip = sin(dot(p, vec2(0.62, 0.34)) + sin(p.x * 0.05 + p.y * 0.02) * 3.0);
+      c *= 1.0 + sandy * rip * 0.04 * (1.0 - smoothstep(50.0, 130.0, distance(p, cameraPosition.xz)));
+      diffuseColor.rgb = c;
+    }
+    {
       float rx = abs(mod(vWPos.x - 55.0 + 186.0, 372.0) - 186.0);
       float rz = abs(mod(vWPos.z - 55.0 + 186.0, 372.0) - 186.0);
       float d = min(rx, rz);
