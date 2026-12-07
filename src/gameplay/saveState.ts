@@ -5,6 +5,7 @@ import { parseProgress, type ProgressData } from './progress';
 import { levelOf, maxHealthFor } from './level';
 import { penaltyLoss } from './health';
 import { Loadout } from '../combat/weapons';
+import { Business, type BusinessSave } from './business';
 
 /** Alles, was ein Spielstand festhält, als einfache Werte (kein DOM, keine Szene). `main.ts` füllt es beim Speichern und liest es beim Laden. */
 export interface GameSnapshot {
@@ -17,6 +18,8 @@ export interface GameSnapshot {
   progress: ProgressData; home: HomeState; fleet: FleetSave[]; canisters: number;
   /** Fahndung (`Wanted.heat`, `Wanted.lethal`) und restliche Haft in Sekunden (0 = frei). */
   heat: number; lethal: boolean; jail: number;
+  /** Unternehmen (`Business.toJSON()`). */
+  business: BusinessSave;
 }
 
 /** Endliche Zahl oder Ersatzwert: ein NaN würde als null gespeichert und `parseSave` verwürfe den ganzen Stand. */
@@ -30,6 +33,7 @@ export function snapshotToSave(s: GameSnapshot): Omit<SaveData, 'v'> {
     armor: s.armor, rapid: s.rapid, owned: s.owned, weapons: s.weapons,
     progress: s.progress, earned: s.earned, home: s.home, fleet: s.fleet, canisters: s.canisters,
     ...(s.heat > 0 ? { heat: s.heat, ...(s.lethal ? { lethal: true } : {}) } : {}), ...(s.jail > 0 ? { jail: s.jail } : {}),
+    ...(s.business.owned.length || s.business.earned || s.business.defended ? { business: s.business } : {}),
   };
 }
 
@@ -70,6 +74,7 @@ export function saveToState(d: SaveData): RestoredState {
     timeOfDay: d.timeOfDay, missionsCompleted: d.missionsCompleted, x: d.x, z: d.z, story: d.story, side: d.side,
     owned: d.owned, weapons: d.weapons, progress, home: parseHome(d.home), fleet: parseFleet(d.fleet), canisters: d.canisters ?? 0,
     heat: d.heat ?? 0, lethal: d.lethal === true, jail: d.jail ?? 0,
+    business: Business.parse(d.business).toJSON(),
     maxHealth: maxHealthFor(levelOf(progress.xp)),
   };
 }

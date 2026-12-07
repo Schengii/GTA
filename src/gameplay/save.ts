@@ -29,6 +29,8 @@ export interface SaveData {
   progress?: unknown;
   /** Immobilien, Lager, Garage, Kleidung (siehe home.ts). */
   home?: unknown;
+  /** Unternehmen (siehe business.ts), fehlt ohne Unternehmen und in alten Spielständen. */
+  business?: unknown;
   /** Insgesamt eingenommenes Geld. */
   earned?: number;
   /** Eigene Flugzeuge und Boote mit Abstellposition (siehe fleet.ts). */
@@ -102,7 +104,7 @@ export function parseSave(raw: string | null, migrations: Readonly<Record<number
     const mc = num(o.missionsCompleted, 0, 1e6), x = num(o.x, -1e6, 1e6), z = num(o.z, -1e6, 1e6);
     if (money === null || health === null || t === null || mc === null || x === null || z === null || story === null || armor === null || side === null) return null;
     return { v: target, money: Math.floor(money), ...((num(o.bank, 0, 1e9) ?? 0) > 0 ? { bank: Math.floor(num(o.bank, 0, 1e9)!) } : {}), health, timeOfDay: t, missionsCompleted: Math.floor(mc), x, z, story: Math.floor(story), armor, rapid: o.rapid === true, side: Math.floor(side), owned, weapons: o.weapons, progress: o.progress, home: o.home, earned: num(o.earned, 0, 1e12) ?? 0, fleet: parseFleet(o.fleet), ...((num(o.canisters, 0, 3) ?? 0) > 0 ? { canisters: Math.floor(num(o.canisters, 0, 3)!) } : {}),
-      ...optionalCrime(o) };
+      ...optionalCrime(o), ...(o.business !== undefined ? { business: o.business } : {}) };
   } catch {
     return null;
   }

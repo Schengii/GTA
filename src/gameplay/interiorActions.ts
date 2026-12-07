@@ -33,8 +33,8 @@ export type InteriorAction =
 
 export interface InteriorStep { hint: string; action: InteriorAction | null }
 
-/** Tresen-Nähe: nur in Räumen mit Verkäufer. */
-export const nearClerkAt = (kind: ShopKind, lz: number) => lz < CLERK_Z + 3.2 && !PRIVATE_KINDS.includes(kind);
+/** Tresen-Nähe: nur in Räumen mit Verkäufer; im Büro der Schreibtisch hinten (Taxi-Zentrale, gameplay/business.ts). */
+export const nearClerkAt = (kind: ShopKind, lz: number) => lz < CLERK_Z + 3.2 && (kind === 'office' || !PRIVATE_KINDS.includes(kind));
 export const nearDoorAt = (lz: number) => lz > DOOR_Z - 1.4;
 
 export function interiorStep(v: InteriorView): InteriorStep {

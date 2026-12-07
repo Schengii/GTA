@@ -1,4 +1,4 @@
-import type { ShopCtx, BuyResult, OwnedVehicle } from '../gameplay/shops';
+import type { ShopCtx, BuyResult, OwnedVehicle, ShopKind } from '../gameplay/shops';
 import { BASE_TANK_SPOT } from '../world/military';
 import type { PlayerStats } from '../gameplay/health';
 import type { Loadout } from '../combat/weapons';
@@ -35,6 +35,9 @@ export interface ShopEnv {
   interior: () => { cx: number; cz: number } | null;
   bankAction: (index: number) => BuyResult;
   payFuelDebt: () => BuyResult;
+  /** Inhaber-Vorteile: gratis Artikel, Faktor auf Tuning-Preise. */
+  free?: (kind: ShopKind, index: number) => boolean;
+  tuneFactor?: () => number;
   setTimeOfDay: (t: number) => void;
   save: () => void;
   /** Kanister in die Tasche (false, wenn voll). */
@@ -52,6 +55,7 @@ export function createShopCtx(env: ShopEnv): ShopCtx {
   return {
     stats: env.stats,
     priceFactor: priceFactor(level()),
+    free: env.free,
     ownedCap: ownedCapFor(level()),
     repair: () => { const v = env.lastDriven(); return !v ? 'none' : v.wrecked ? 'wrecked' : v.hp >= 100 ? 'full' : (v.repair(), 'ok'); },
     loadout: env.loadout,
@@ -114,7 +118,7 @@ export function createShopCtx(env: ShopEnv): ShopCtx {
       if (o.v.wrecked) return { ok: false, msg: 'Totalschaden. Da hilft kein Tuning.' };
       const lv = o.v.tune[tk];
       if (lv >= TUNE_MAX) return { ok: false, msg: `${TUNES[tk].name} ist schon voll ausgebaut.` };
-      const cost = Math.round(tuneCost(tk, lv) * priceFactor(level()));
+      const cost = Math.round(tuneCost(tk, lv) * priceFactor(level()) * (env.tuneFactor?.() ?? 1));
       if (env.stats.money < cost) return { ok: false, msg: `Zu teuer: $${cost} nötig.` };
       env.stats.money -= cost;
       o.v.setTune({ ...o.v.tune, [tk]: lv + 1 });

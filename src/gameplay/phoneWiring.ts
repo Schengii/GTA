@@ -41,6 +41,8 @@ export interface PhoneDeps {
   setWaypoint: (w: Spot | null) => void;
   /** Taxi: Handy schließen, abblenden, bezahlen und ans Ziel setzen. */
   taxiRide: (x: number, z: number, fare: number) => void;
+  /** Taxi-Zentrale gehört dem Spieler: Schnellreise gratis (gameplay/business.ts). */
+  freeTaxi?: () => boolean;
   setSmsJob: (c: JobContact) => void;
   photo: () => string;
   photoHint: () => string;
@@ -71,7 +73,7 @@ export function createPhoneEnv(d: PhoneDeps): PhoneEnv {
       if (wanted.stars > 0) return 'Der Fahrer nimmt dich nicht mit: Du wirst gesucht.';
       const w = d.waypoint();
       if (!w) return 'Setze erst eine Markierung (Karte M oder Navi).';
-      const p = d.pos(), dist = Math.hypot(w.x - p.x, w.z - p.z), fare = taxiFare(dist);
+      const p = d.pos(), dist = Math.hypot(w.x - p.x, w.z - p.z), fare = d.freeTaxi?.() ? 0 : taxiFare(dist);
       if (dist < 80) return 'Das Ziel ist zu nah, geh zu Fuß.';
       if (stats.money < fare) return `Zu teuer: $${fare} nötig.`;
       d.taxiRide(w.x, w.z, fare);

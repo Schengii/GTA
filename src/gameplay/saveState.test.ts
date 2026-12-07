@@ -9,6 +9,7 @@ const base = (): GameSnapshot => ({
   x: -120.5, z: 88.25, story: 3, side: 12, owned: ['sedan', 'bike'], weapons: { owned: ['pistol'], ammo: { pistol: [12, 60] } },
   progress: { ...emptyProgress(), kills: 5, xp: 400 }, home: emptyHome(), fleet: [{ kind: 'boat', x: 10, z: 20, heading: 1.5 }], canisters: 2,
   heat: 0, lethal: false, jail: 0,
+  business: { owned: [{ kind: 'food', x: 10.5, z: -3, till: 250, staff: 1, security: 0, ads: 0 }], earned: 900, defended: 1 },
 });
 
 describe('Spielstand-Zustand', () => {

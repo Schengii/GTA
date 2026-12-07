@@ -32,6 +32,8 @@ export function patrolPlan(night: number, hot: boolean): { chance: number; max: 
 export class TrafficManager {
   /** Dunkelheit 0..1 aus dem Tag-Nacht-Wechsel (main.ts), für die Zahl der Streifen. */
   night = 0;
+  /** Chance auf einen Schmucktransporter je Einsatz nahe Juwelieren (Inhaber: seltener, gameplay/business.ts). */
+  jewelChance = 0.12;
   private ais: TrafficAI[] = [];
   private spawnTimer = 0;
   /** Spielzeit in Sekunden, treibt die Ampelphasen. */
@@ -105,7 +107,7 @@ export class TrafficManager {
       const patrols = this.ais.filter((a) => a.vehicle.spec === POLICE_SPEC).length;
       if (esc) base = POLICE_SPEC; // Streife folgt dem Geldtransporter
       else if (hot.some((h) => h.bank) && Math.random() < 0.12 && this.vans.length < 1) base = BANKVAN_SPEC;
-      else if (hot.some((h) => h.jewel) && Math.random() < 0.12 && this.vans.length < 1) base = JEWELVAN_SPEC;
+      else if (hot.some((h) => h.jewel) && Math.random() < this.jewelChance && this.vans.length < 1) base = JEWELVAN_SPEC;
       else { const pl = patrolPlan(this.night, hot.length > 0); if (Math.random() < pl.chance && patrols < pl.max) base = POLICE_SPEC; } // Streifen: an Banken und Wachen und nachts mehr
       const spec: VehicleSpec = base.fixedColor ? base : { ...base, color: COLORS[Math.floor(Math.random() * COLORS.length)] };
       // Der Bus ist lang: mehr Platz beim Spawnen, gemächlicheres Tempo

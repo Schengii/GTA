@@ -15,6 +15,11 @@ export interface ShopMenuView {
   patient?: { bribe: number; ammo: number };
   /** Meldung unten im Menü (letzter Kauf oder Kontostand). */
   msg: string;
+  /** Inhaber-Vorteil: Artikel gratis; Faktor auf Tuning-Preise. */
+  free?: (index: number) => boolean;
+  tuneFactor?: number;
+  /** Zusätzliche Posten unten (Unternehmen), fortlaufend nummeriert. */
+  extra?: readonly string[];
 }
 
 const item = (n: number, label: string, right?: string) => `<div class="sh-item"><b>${n}</b> ${label}${right === undefined ? '' : ` <span>${right}</span>`}</div>`;
@@ -25,11 +30,13 @@ export function shopMenuHtml(v: ShopMenuView): string {
   const lines = def.items.map((it, i) => {
     if (v.kind === 'kiosk' && i === 0) return item(1, 'Tankrechnung bezahlen', v.fuelDebt > 0 ? '$' + Math.ceil(v.fuelDebt) : 'keine offen');
     if (v.kind === 'bank') return item(i + 1, esc(it.label));
+    if (v.free?.(i)) return item(i + 1, esc(it.label), 'gratis');
     if (v.kind !== 'garage' || i < 2) return item(i + 1, esc(it.label), '$' + Math.round(it.price * v.priceFactor));
     const tk = TUNE_KEYS[i - 2], lv = v.tune ? v.tune[tk] : 0;
-    return item(i + 1, `${esc(TUNES[tk].name)} ${lv >= TUNE_MAX ? `Stufe ${lv}/${TUNE_MAX} (voll)` : `Stufe ${lv + 1}/${TUNE_MAX} · ${esc(TUNES[tk].desc)}`}`, lv >= TUNE_MAX ? '' : '$' + Math.round(tuneCost(tk, lv) * v.priceFactor));
+    return item(i + 1, `${esc(TUNES[tk].name)} ${lv >= TUNE_MAX ? `Stufe ${lv}/${TUNE_MAX} (voll)` : `Stufe ${lv + 1}/${TUNE_MAX} · ${esc(TUNES[tk].desc)}`}`, lv >= TUNE_MAX ? '' : '$' + Math.round(tuneCost(tk, lv) * v.priceFactor * (v.tuneFactor ?? 1)));
   });
   let maxKey = def.items.length;
+  for (const l of v.extra ?? []) lines.push(item(++maxKey, esc(l)));
   if (v.patient) {
     lines.push(item(4, 'Patient mitnehmen: Pfleger bestechen', `$${v.patient.bribe}`), item(5, `Patient mitnehmen: Gegenleistung (${v.patient.ammo} Schuss Pistolenmunition)`));
     maxKey = 5;
@@ -45,7 +52,7 @@ export function homeMenuHtml(title: string, labels: readonly string[], msg: stri
     `<div class="sh-msg">${esc(msg)}</div><div class="sh-hint">Zifferntaste: wählen · E/Esc: ${mainPage ? 'schließen' : 'zurück'}</div>`;
 }
 
-const CLERK_HINT: Partial<Record<ShopKind, string>> = { bank: 'E: Schalter (Konto, Einzahlen, Abheben)', hospital: 'E: Ärztin (Behandlung, Patienten)', kiosk: 'E: Kasse (Tankrechnung, Snacks)', police: 'E: Wachtmeister (Verwarngeld, Sich stellen, Weste)', prison: 'E: Wärter (Anwalt, Kaution)', hotel: 'E: Rezeption (Zimmer, Suite)', realtor: 'E: Makler (Immobilien)' };
+const CLERK_HINT: Partial<Record<ShopKind, string>> = { bank: 'E: Schalter (Konto, Einzahlen, Abheben)', hospital: 'E: Ärztin (Behandlung, Patienten)', kiosk: 'E: Kasse (Tankrechnung, Snacks)', police: 'E: Wachtmeister (Verwarngeld, Sich stellen, Weste)', prison: 'E: Wärter (Anwalt, Kaution)', hotel: 'E: Rezeption (Zimmer, Suite)', realtor: 'E: Makler (Immobilien, Unternehmen)', office: 'E: Schreibtisch (Taxi-Zentrale)' };
 
 /** Was man an der Tür verlässt, je Gebäudeart (sonst „Gebäude“). */
 const EXIT_NAME: Partial<Record<ShopKind, string>> = {

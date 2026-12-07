@@ -118,6 +118,8 @@ import { StreetRace, placeReward } from './gameplay/race';
 import { PoliceManager, POLICE_SPEC, type Officer } from './npc/police';
 import { DUTY_NAMES, DUTY_XP } from './gameplay/duty';
 import { createDutyRunner, dutyKindOf } from './gameplay/dutyWiring';
+import { createBusiness } from './gameplay/businessWiring';
+import { Business, TAXI_BONUS, TUNE_DISCOUNT, perkFree } from './gameplay/business';
 import { AirTraffic } from './traffic/airTraffic';
 import { BridgeWalkers } from './npc/bridgeWalkers';
 import { Aircraft, type FlightInput } from './vehicles/aircraft';
@@ -1488,7 +1490,11 @@ function renderShopMenu(msg = '') {
     const cur = shopMenu === 'garage' ? owned.find((e) => e.v === lastDriven) : undefined; // Tuning-Stufen des letzten eigenen Wagens
     const patient = shopMenu === 'hospital' && interior && medics.patientsAt(interior.cx, interior.cz).length ? { bribe: BRIBE, ammo: BRIBE_AMMO } : undefined; // nur gegen Bestechung herauszuholen
     const info = shopMenu === 'bank' ? `Bargeld $${stats.money} · Konto $${stats.bank}` : `Du hast $${stats.money}`;
-    shopEl.innerHTML = shopMenuHtml({ kind: shopMenu, priceFactor: priceFactor(levelOf(progress.xp)), tune: cur?.v.tune, fuelDebt: fuel.debt, patient, msg: msg || info });
+    const sm = shopMenu;
+    shopEl.innerHTML = shopMenuHtml({
+      kind: sm, priceFactor: priceFactor(levelOf(progress.xp)), tune: cur?.v.tune, fuelDebt: fuel.debt, patient, msg: msg || info,
+      free: (i) => perkFree(bizRun.owns, sm, i), tuneFactor: bizRun.owns('garage') ? TUNE_DISCOUNT : 1, extra: bizItemsNow().map((it) => it.label),
+    });
   }
   shopEl.style.display = 'block';
 }
@@ -1621,7 +1627,8 @@ const weaponMenu = createWeaponMenu(loadout, document.getElementById('wmenu')!, 
 const shopCtx = () => createShopCtx({
   stats, loadout, wanted, police, weather, home, vehicles, aircraft, fleet, owned, blocked: curbBlocked,
   xp: () => progress.xp, lastDriven: () => lastDriven, flying: () => flying, interior: () => interior,
-  bankAction: (i) => bankAction(i), payFuelDebt: () => fuel.payDebt(),
+  bankAction: (i) => bankAction(i), payFuelDebt: () => (bizRun.owns('kiosk') ? fuel.forgive() : fuel.payDebt()),
+  free: (k, i) => perkFree(bizRun.owns, k, i), tuneFactor: () => (bizRun.owns('garage') ? TUNE_DISCOUNT : 1),
   setTimeOfDay: (t) => { timeOfDay = t; }, save: () => saveGame(),
   addCanister: () => fuel.addCanister(),
   addOwned: (key, x, z, h) => addOwned(key, x, z, h), addFleet: (k) => fleetMgr.add(k), gainXp: (n) => gainXp(n),
@@ -1639,6 +1646,7 @@ const phoneEnv = createPhoneEnv({
   home: () => home, pos: phonePos, blocked: phoneBlock, indoors: () => !!interior, driving: () => driving, riding: () => !!riding,
   lastDriven: () => lastDriven, questBusy: () => questBusy, waypoint: () => waypoint, setWaypoint: (w) => { waypoint = w; },
   setSmsJob: (c) => { smsJob = c; },
+  freeTaxi: () => bizRun.owns('office'),
   photo: () => {
     camera.getWorldDirection(camDir);
     const me = driving ? { x: driving.x, z: driving.z } : player.position;
@@ -1702,6 +1710,9 @@ input.onKeyDown((e) => {
   else if (/^Digit[0-9]$/.test(e.code) && (Number(e.code.slice(5)) || 10) <= SHOPS[shopMenu].items.length) { // Taste 0 = zehnter Artikel
     const r = buy(shopMenu, (Number(e.code.slice(5)) || 10) - 1, shopCtx());
     renderShopMenu(r.msg);
+  } else if (/^Digit[0-9]$/.test(e.code)) { // Unternehmen: Posten nach den Artikeln
+    const it = bizItemsNow()[(Number(e.code.slice(5)) || 10) - 1 - SHOPS[shopMenu].items.length];
+    if (it) { renderShopMenu(it.run()); saveGame(); }
   }
   input.consume(e.code);
 });
@@ -1771,6 +1782,7 @@ const shots = createBulletHits({
   isStoryVehicle, damageVehicle, hitMarker, hurtFlash: (t) => { hurtEl.style.opacity = '1'; hurtT = t; }, onKill,
   shake: (n) => { shakeT = n; },
   cameraHeads: () => camHeads,
+  foes: () => bizRun.foes(),
   onCameraHit: (id) => { // Kamera zerschossen: fällt bis zum Ersatz aus, Gehäuse klappt herunter
     camOff.set(id, CAM_REPAIR);
     refreshCams(player.position.x, player.position.z);
@@ -1785,7 +1797,7 @@ const playerFire = createPlayerFire({
   camera, scene, bullets, grenades, particles, sfx, pedestrians, loadout, city, vehicles,
   player: () => player, driving: () => driving, indoors: () => !!interior, gunDown, triggerDown, carAim: carAiming, yaw: () => yaw,
   aimAssist, crosshairAssist, crosshairPoint, shotHeard,
-  onShot: (crime) => { progress.shots++; if (crime > 0) wanted.offense(crime, { r: 70, heard: true }); },
+  onShot: (crime) => { progress.shots++; if (crime > 0 && !bizRun.selfDefense(player.position.x, player.position.z)) wanted.offense(crime, { r: 70, heard: true }); }, // Notwehr am eigenen Laden
   noteShot: (x, z) => stalls.noteShot(x, z),
   crime: (n) => { wanted.offense(n, { r: 40 }); },
   recoil: (t) => { recoilT = t; },
@@ -2008,8 +2020,9 @@ function updateTaxi(dt: number, px: number, pz: number) {
   else if (ev?.type === 'pickup') banner('FAHRGAST EINGESTIEGEN');
   else if (ev?.type === 'fail') banner('FAHRGAST VERLOREN');
   else if (ev?.type === 'done') {
-    stats.earn(ev.pay + ev.tip);
-    banner(`FAHRT  +$${ev.pay}${ev.tip ? `  +$${ev.tip} TIPP` : ''}`);
+    const pay = Math.round(ev.pay * (bizRun.owns('office') ? TAXI_BONUS : 1)); // Inhaber der Taxi-Zentrale
+    stats.earn(pay + ev.tip);
+    banner(`FAHRT  +$${pay}${ev.tip ? `  +$${ev.tip} TIPP` : ''}`);
   }
   const t = taxiJob.target;
   taxiMarker.visible = !!t;
@@ -2028,6 +2041,31 @@ function updateTaxi(dt: number, px: number, pz: number) {
 }
 
 // ---------------------------------------------------------------- Einsatzfahrten im Dienstwagen (J)
+/** Unternehmen (gameplay/business.ts, businessWiring.ts): Kasse, Lieferengpass, Überfall auf den eigenen Laden. */
+const bizRun = createBusiness({
+  scene, groundHeight: (x, z) => groundHeight(x, z, 0),
+  player: () => (driving ? { x: driving.x, z: driving.z } : player.position),
+  stars: () => wanted.stars, dead: () => stats.dead, canBeShot: () => !interior && !jailer.state,
+  hurt: (dmg) => { stats.damage(dmg, 0.3); hurtEl.style.opacity = '1'; hurtT = 0.3; },
+  sparks: (x, y, z, n) => particles.sparks(x, y, z, n), sfxShot: () => sfx.shot('pistol'),
+  alarm: (x, z) => pedestrians.alarm(x, z, 40, 8), banner,
+  earn: (n) => stats.earn(n), xp: (n) => gainXp(n), rnd: () => Math.random(),
+  targets: mapTargets,
+  goalLine: (t) => { if (missions.phase !== 'active' && !taxiJob.target) missionEl.textContent = t; },
+});
+function updateBusiness(dt: number) {
+  traffic.jewelChance = bizRun.owns('jewelry') ? 0.04 : 0.12;
+  if (bizRun.owns('kiosk') && fuel.debt > 0) fuel.forgive(); // Inhaber tankt gratis
+  bizRun.update(dt);
+}
+/** Unternehmensposten im offenen Menü: am eigenen bzw. käuflichen Laden, beim Makler die Übersicht. */
+function bizItemsNow(kind: ShopKind | null = shopMenu) {
+  if (!kind || !interior) return [];
+  if (kind === 'realtor') return bizRun.overviewItems((x, z) => { waypoint = { x, z }; });
+  return bizRun.shopItems(kind, interior.cx, interior.cz, () => stats.money, (n) => { stats.money -= n; });
+}
+const bizFlash = () => Math.floor(performance.now() / 450) % 2 === 0;
+
 const dutyRun = createDutyRunner({
   scene, vehicles, city, marker: taxiMarker.clone(), mapTargets, missionEl,
   driving: () => driving, blocked: () => !!interior || questBusy || missions.phase === 'active', stars: () => wanted.stars, banner,
@@ -2200,7 +2238,7 @@ function updateHud(dt: number, px: number, pz: number) {
   storyEl.style.display = missionEl.style.display = interior ? 'none' : '';
   minimap.visible = !interior;
   if (!interior) {
-    const dots = minimapDots(mapSource(250), px, pz);
+    const dots = [...minimapDots(mapSource(250), px, pz), ...bizRun.mapDots(bizFlash())];
     if (waypoint && Math.hypot(waypoint.x - px, waypoint.z - pz) < 18) { waypoint = null; banner('ZIEL ERREICHT'); }
     minimap.draw({ px, pz, yaw, dots, targets: withWaypoint(), zone: police.searching && police.lastSeen ? { x: police.lastSeen.x, z: police.lastSeen.z, r: 90 } : null });
   }
@@ -2227,6 +2265,7 @@ function updateGameplay(dt: number) {
   updateMissions(dt, px, pz);
   updateTaxi(dt, px, pz);
   dutyRun.update(dt, px, pz);
+  updateBusiness(dt);
   updateHud(dt, px, pz);
 }
 
@@ -2399,6 +2438,7 @@ function saveGame() {
     weapons: loadout.toJSON(),
     progress, earned: stats.earned, home, fleet: fleetMgr.save(), canisters: fuel.canisters,
     heat: wanted.heat, lethal: wanted.lethal, jail: jailer.state?.t ?? pendingJail,
+    business: bizRun.biz.toJSON(),
   };
   const pending = pendingDeath();
   writeSave(snapshotToSave(pending ? settlePendingDeath(snap, pending) : snap));
@@ -2423,6 +2463,7 @@ if (loaded) {
   syncVisuals(home);
   for (const f of saved.fleet) fleetMgr.add(f.kind, f);
   fuel.canisters = saved.canisters;
+  Object.assign(bizRun.biz, Business.parse(saved.business));
   if (home.outfit > 0) setOutfit(home.outfit);
   stats.armor = saved.armor;
   stats.rapid = saved.rapid;
@@ -2490,7 +2531,7 @@ const menus = new Menus({
   },
   onStats: () => {
     const back = state === 'paused' ? () => menus.showPause() : () => menus.showStart(!!loadSave());
-    menus.showStats(statRows(progress, stats.money, stats.earned, missions.completed + story.index + side.progress), back);
+    menus.showStats(statRows(progress, stats.money, stats.earned, missions.completed + story.index + side.progress, { earned: bizRun.biz.earned, defended: bizRun.biz.defended, owned: bizRun.biz.owned.length }), back);
   },
   onBail: () => {
     if (state !== 'dead' || !deathInfo || bailOffer === null || stats.money < bailOffer) return;
@@ -2574,7 +2615,7 @@ function frozenFrame(dt: number) {
     sky.position.copy(camera.position);
   } else if (state === 'map') {
     const px = player.position.x, pz = player.position.z;
-    const dots = bigMapDots(mapSource(300), px, pz, bigMap.range);
+    const dots = [...bigMapDots(mapSource(300), px, pz, bigMap.range), ...bizRun.mapDots(bizFlash())];
     bigMap.draw({ px, pz, heading: driving ? driving.heading : player.rotation.y, dots, targets: withWaypoint(), route: waypoint });
   }
 }
@@ -2584,6 +2625,7 @@ if (import.meta.env.DEV) input.onKeyDown((e) => {
 });
 
 if (import.meta.env.DEV) void loadInterior().finally(() => installDebugApi({
+  biz: bizRun, bizItems: () => bizItemsNow(interior?.kind ?? null).map((it) => it.label), runBizItem: (i: number) => bizItemsNow(interior?.kind ?? null)[i]?.run(),
   progress,
   ramps,
   stunts,
