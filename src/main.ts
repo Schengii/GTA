@@ -56,6 +56,7 @@ import { BusPassengers } from './traffic/busPassengers';
 import { waterTime, wetUniform } from './render/materials';
 import { showOfferLine } from './ui/hudGoals';
 import { createSpray } from './render/spray';
+import { RANGE_PRICE, RANGE_TIME, ShootingRange } from './gameplay/shootingRange';
 import { createSceneBasics } from './render/sceneSetup';
 import { createCarLights } from './render/carLights';
 import { inCityRiver, riverBlockWater, RIVER_SWIM_Y } from './world/river';
@@ -763,7 +764,7 @@ const ride = createRiding({
 });
 
 /** Zielen: G halten (nur zu Fuß, nicht im Laden). */
-const aiming = () => !driving && !flying && !interior && gunDown();
+const aiming = () => !driving && !flying && (!interior || range.active) && gunDown();
 
 /** Ducken (C halten, zu Fuß): 0 = aufrecht, 1 = geduckt. Senkt Figur und Trefferhöhe, damit niedrige Deckung (Autos, Mauern) Schüsse abfängt. */
 let crouchK = 0;
@@ -937,7 +938,7 @@ function updateDoors(dt: number) {
 function updateOnFoot(dt: number) {
   farHint.t = Math.max(0, farHint.t - dt);
   footMove(dt);
-  if (interior) { footInterior(); return; }
+  if (interior) { footInterior(dt); return; }
   footWorld(dt);
   const at = footTargets();
   footStreetActions(at.door);
@@ -973,7 +974,7 @@ function footMove(dt: number) {
 }
 
 /** Im Innenraum: Wände, Möbel und Tresen sind solide, Boden auf Innenraumhöhe. */
-function footInterior() {
+function footInterior(dt: number) {
   if (!interior) return;
   {
     const c = clampToRoom(player.position.x, player.position.z, interior.cx, interior.cz);
@@ -983,6 +984,46 @@ function footInterior() {
     player.position.z = Math.max(p.z, interior.cz + CLERK_Z + 2.4);
     if (player.position.y <= INTERIOR_Y) { player.position.y = INTERIOR_Y; vy = 0; }
     interiorHints();
+    updateRange(dt);
+  }
+}
+
+/** Schießstand im Waffenladen (gameplay/shootingRange.ts): E vor der Scheibenwand startet, jeder Abzug prüft einen Strahl in Blickrichtung. */
+const range = new ShootingRange();
+let rangeTrig = false;
+function updateRange(dt: number) {
+  if (!interior || interior.kind !== 'gun') { range.stop(); return; }
+  const lx = player.position.x - interior.cx, lz = player.position.z - interior.cz;
+  if (!range.active) {
+    if (shopMenu || shopHoldup.active || lx > -3.5 || lz < -0.1 || lz > 3.7) return; // zwischen Tresen- und Türbereich an der linken Wand
+    hintEl.textContent = `E: Schießstand ($${RANGE_PRICE}, ${RANGE_TIME} s) · Rekord ${progress.rangeBest} Treffer`;
+    if (pressed.has('KeyE')) {
+      if (stats.money < RANGE_PRICE) banner('ZU WENIG GELD');
+      else if (loadout.current === 'grenade') banner('NIMM EINE SCHUSSWAFFE (1 BIS 6)');
+      else { stats.earn(-RANGE_PRICE); range.start(); rangeTrig = true; sfx.unlock(); banner('LEUCHTENDE SCHEIBE TREFFEN!'); }
+    }
+    return;
+  }
+  hintEl.textContent = `Schießstand · ${Math.ceil(range.time)} s · ${range.hits} Treffer · rechte Maustaste/G zielt, Klick/G schießt`;
+  const trig = triggerDown();
+  if (trig && !rangeTrig) { // Strahl aus Brusthöhe in Blickrichtung der Figur (wie zu Fuß), in Raumkoordinaten
+    const o = interior.data.group.position, ry = player.rotation.y;
+    const hit = range.shoot(player.position.x - o.x, player.position.y - o.y + 1.5, player.position.z - o.z, Math.sin(ry), 0, Math.cos(ry));
+    sfx.shot(WEAPONS[loadout.current].sound);
+    particles.flash(player.position.x + Math.sin(player.rotation.y) * 0.6, player.position.y + 1.4, player.position.z + Math.cos(player.rotation.y) * 0.6);
+    if (hit === 'hit') sfx.click();
+  }
+  rangeTrig = trig;
+  for (let i = 0; i < 3; i++) { // die leuchtende Scheibe hell, die anderen abgedunkelt
+    const t = interior.data.group.getObjectByName(`rangeTarget${i}`) as THREE.Mesh<THREE.BufferGeometry, THREE.MeshBasicMaterial> | undefined;
+    t?.material.color.setHex(i === range.lit ? 0xffffff : 0x3a3a3a);
+  }
+  if (range.update(dt)) {
+    for (let i = 0; i < 3; i++) (interior.data.group.getObjectByName(`rangeTarget${i}`) as THREE.Mesh<THREE.BufferGeometry, THREE.MeshBasicMaterial> | undefined)?.material.color.setHex(0xffffff);
+    const r = range.result(progress.rangeBest);
+    if (r.record) progress.rangeBest = r.hits;
+    stats.earn(r.pay); gainXp(r.hits * 3);
+    banner(`${r.hits} TREFFER (${r.shots} SCHÜSSE)  +$${r.pay}${r.record ? '  NEUER REKORD!' : ''}`);
   }
 }
 
@@ -1735,10 +1776,10 @@ function melee() {
 let heldKey: HeldId | null | undefined;
 function updateHeld() {
   let want: HeldId | null = null;
-  if (!driving && !interior && !swimming) want = meleeT > 0 && loadout.bat ? 'bat' : loadout.current;
+  if (!driving && (!interior || range.active) && !swimming) want = meleeT > 0 && loadout.bat ? 'bat' : loadout.current;
   if (want !== heldKey) { heldKey = want; playerHuman.hold(want ? heldModel(want) : null); }
   playerHuman.reload(!driving && !interior && loadout.reloading ? 1 - loadout.reloadT / WEAPONS[loadout.current].reload : 0);
-  playerHuman.setAim(!driving && !interior && gunDown() && loadout.current !== 'grenade', AIM_POSES[loadout.current]);
+  playerHuman.setAim(!driving && (!interior || range.active) && gunDown() && loadout.current !== 'grenade', AIM_POSES[loadout.current]);
 }
 
 /** Trefferkörper sichtbar machen (F4): Fahrzeug-Quader, Zylinder für Figuren und Hindernisse, Gebäudekästen. */
@@ -2540,6 +2581,8 @@ if (import.meta.env.DEV) void loadInterior().finally(() => installDebugApi({
   setTime: (t: number) => { timeOfDay = t; },
   /** Nässe der Böden (0 trocken … 1 nass), folgt sonst langsam dem Regen. */
   wet: wetUniform,
+  /** Schießstand im Waffenladen. */
+  range,
   busPassengers,
   trains,
   trainPassengers,
