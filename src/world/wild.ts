@@ -7,7 +7,7 @@ import { addMilitaryBase } from './military';
 import { addAirport } from './airport';
 /** Abstand zur nächsten Straße, die Autobahn zählt mit (ihr Rand liegt 11 m von der Mitte, daher −6 als Puffer). */
 const roadDistance = (x: number, z: number) => Math.min(rawRoadDistance(x, z), highwayDist(x, z) - 6, baseDist(x, z) - 8, airportDist(x, z) - 8);
-import type { ChunkData } from './city';
+import type { ChunkData, PropShape } from './city';
 import { inRampZone, ramps } from './ramps';
 
 /**
@@ -17,7 +17,7 @@ import { inRampZone, ramps } from './ramps';
 export function fillWild(data: ChunkData, cx: number, cz: number) {
   const rng = makeRng(hashCoords(cx, cz, 999));
   const x0 = cx * CHUNK_SIZE, z0 = cz * CHUNK_SIZE;
-  const P = (x: number, y: number, z: number, w: number, h: number, d: number, color: number) => data.props.push({ x, y, z, w, h, d, color });
+  const P = (x: number, y: number, z: number, w: number, h: number, d: number, color: number, shape?: PropShape) => data.props.push({ x, y, z, w, h, d, color, shape });
   const tree = (x: number, y: number, z: number, s: number, kind: 0 | 1) => {
     data.trees.push({ x, z, s, kind, y });
     data.colliders.push({ x, z, r: 0.3 * s, h: 2.2 * s, y });
@@ -41,7 +41,7 @@ export function fillWild(data: ChunkData, cx: number, cz: number) {
     if (w.hills > 0.5) {
       const forest = fbm(x * 0.004, z * 0.004, 61, 2);
       if (forest > 0.48 && r1 < 0.85) tree(x, h, z, 1.3 + r2 * 1.0, r3 < 0.55 ? 0 : 1);
-      else if (r1 < 0.93) { const s = 0.8 + r2 * 2.2; P(x, h - 0.3, z, s * 1.4, s, s * 1.1, r3 < 0.5 ? 0xd2ccbe : 0xc0baab); data.colliders.push({ x, z, r: s * 0.6, h: s * 0.7, y: h }); }
+      else if (r1 < 0.93) { const s = 0.8 + r2 * 2.2; P(x, h - 0.3, z, s * 1.4, s, s * 1.1, r3 < 0.5 ? 0xd2ccbe : 0xc0baab, 'rock'); data.colliders.push({ x, z, r: s * 0.6, h: s * 0.7, y: h }); }
     } else if (w.desert > 0.5) {
       if (r1 < 0.35) { // Kaktus: Stamm und Arme
         const s = 0.9 + r2 * 0.9;
@@ -49,7 +49,7 @@ export function fillWild(data: ChunkData, cx: number, cz: number) {
         P(x + 0.35 * s, h + 1.1 * s, z, 0.5 * s, 0.25 * s, 0.25 * s, 0x3f7d3a); P(x + 0.6 * s, h + 1.1 * s, z, 0.25 * s, 1.0 * s, 0.25 * s, 0x3f7d3a);
         if (r3 < 0.6) { P(x - 0.3 * s, h + 1.6 * s, z, 0.45 * s, 0.22 * s, 0.22 * s, 0x3f7d3a); P(x - 0.52 * s, h + 1.6 * s, z, 0.22 * s, 0.8 * s, 0.22 * s, 0x3f7d3a); }
         data.colliders.push({ x, z, r: 0.35 * s, h: 2.6 * s, y: h });
-      } else if (r1 < 0.5) { const s = 0.7 + r2 * 2.0; P(x, h - 0.2, z, s * 1.5, s, s * 1.2, r3 < 0.5 ? 0xb89a6a : 0xa98757); data.colliders.push({ x, z, r: s * 0.65, h: s * 0.8, y: h }); }
+      } else if (r1 < 0.5) { const s = 0.7 + r2 * 2.0; P(x, h - 0.2, z, s * 1.5, s, s * 1.2, r3 < 0.5 ? 0xb89a6a : 0xa98757, 'rock'); data.colliders.push({ x, z, r: s * 0.65, h: s * 0.8, y: h }); }
       else if (r1 < 0.62) P(x, h, z, 0.9, 0.35, 0.9, 0x8a7a4a); // Trockenbusch
     } else if (w.sea > 0.5 && h < 3.2) {
       if (r1 < 0.12) { // Palme

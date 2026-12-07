@@ -27,6 +27,8 @@ export interface Human {
   grip(k: number): void;
   /** Waffenarm waagerecht nach vorn halten (Zielen); mit `pose` beidhändiger Anschlag einer Langwaffe (Schaft an der Schulter). */
   setAim(on: boolean, pose?: AimPose | null): void;
+  /** Schwimmen: liegt beim Vorankommen waagerecht im Kraulzug, wassertretend im Stand aufrecht. Wird weich überblendet, wirkt bei animate(). */
+  swim(on: boolean, instant?: boolean): void;
   /** Gegenstand in die rechte Hand nehmen (lange Achse entlang -y, Spitze zeigt beim Zielen nach vorn); null = leer. */
   hold(obj: THREE.Object3D | null): void;
   /** Ferne Darstellung: ein verschmolzenes Mesh statt sechs Körperteile (ein Zeichenaufruf). Animation läuft unsichtbar weiter, gehaltene Gegenstände bleiben sichtbar. */
@@ -123,6 +125,7 @@ export function createHuman(opts: HumanOpts): Human {
   hand.position.set(0, -B.foreArm - 0.04, 0.02);
   elbowR.add(hand);
   let fallK = 0, kneelK = 0;
+  let swimOn = false, swimK = 0, swimLay = 0, swimPh = 0, wasSwim = false;
   const smooth = (x: number) => { const t = Math.max(0, Math.min(1, x)); return t * t * (3 - 2 * t); };
   /** Zusammenbruch: erst knicken die Knie ein (buckle), dann kippt der Körper nach hinten (tip) und liegt flach. */
   const fallPhases = () => ({ buckle: smooth(fallK / 0.35) * (1 - smooth((fallK - 0.3) / 0.6)), tip: smooth((fallK - 0.25) / 0.75) });
@@ -265,6 +268,43 @@ export function createHuman(opts: HumanOpts): Human {
           spine.rotation.y = a.spine; headJ.rotation.y = -a.spine;
         } else { armR.rotation.x = -1.45; armR.rotation.z = 0; armR.rotation.y = 0; elbowR.rotation.x = 0; spine.rotation.y = 0; }
       }
+      swimK += ((swimOn ? 1 : 0) - swimK) * (1 - Math.exp(-dt * 4));
+      if (swimK < 0.01 && !swimOn) swimK = 0;
+      if (swimK > 0 && fallK <= 0) {
+        // Schwimmen: in Fahrt Kraulen (Körper waagerecht, Arme kreisen gegengleich, Beine schlagen), im Stand Wassertreten
+        const moving = THREE.MathUtils.clamp(v / 1.2, 0, 1);
+        swimLay += (moving - swimLay) * (1 - Math.exp(-dt * 3));
+        swimPh += dt * (2.0 + 1.6 * moving);
+        const lay = swimLay * swimK, up = swimK * (1 - swimLay), sk = swimK;
+        const mix = (a: number, b: number, t: number) => a * (1 - t) + b * t;
+        const TAU = Math.PI * 2;
+        // Kraularm im Körperrahmen: Zug unter dem Körper von über dem Kopf (-π) zur Hüfte (0), Rückholung über den Rücken (0..π)
+        const crawl = (ph: number) => (((ph % TAU) + TAU) % TAU) - Math.PI;
+        const aL = crawl(swimPh), aR = crawl(swimPh + Math.PI);
+        const tread = Math.sin(swimPh * 1.3);
+        armL.rotation.x = mix(mix(armL.rotation.x, -0.55, sk), aL, swimLay);
+        armR.rotation.x = mix(mix(armR.rotation.x, -0.55, sk), aR, swimLay);
+        armL.rotation.z = mix(mix(armL.rotation.z, -0.75 - 0.3 * tread, sk), -0.12, swimLay);
+        armR.rotation.z = mix(mix(armR.rotation.z, 0.75 + 0.3 * tread, sk), 0.12, swimLay);
+        armL.rotation.y = 0; armR.rotation.y = 0;
+        elbowL.rotation.x = mix(mix(elbowL.rotation.x, -0.9, sk), -0.15 - 1.1 * Math.max(0, Math.sin(aL)), swimLay);
+        elbowR.rotation.x = mix(mix(elbowR.rotation.x, -0.9, sk), -0.15 - 1.1 * Math.max(0, Math.sin(aR)), swimLay);
+        // Beine: im Stand langsames Treten, beim Kraulen schneller Wechselschlag mit fast gestreckten Knien
+        const kick = Math.sin(swimPh * 3);
+        legL.rotation.x = mix(mix(legL.rotation.x, -0.35 * Math.max(0, tread), sk), 0.22 * kick, swimLay);
+        legR.rotation.x = mix(mix(legR.rotation.x, -0.35 * Math.max(0, -tread), sk), -0.22 * kick, swimLay);
+        kneeL.rotation.x = mix(mix(kneeL.rotation.x, 0.25 + 0.5 * Math.max(0, tread), sk), 0.12 + 0.1 * Math.max(0, kick), swimLay);
+        kneeR.rotation.x = mix(mix(kneeR.rotation.x, 0.25 + 0.5 * Math.max(0, -tread), sk), 0.12 + 0.1 * Math.max(0, -kick), swimLay);
+        // Rumpf: rollt beim Kraulen um die Längsachse mit, Kopf nach vorn gehoben, Atemzug zur Seite
+        spine.rotation.set(mix(spine.rotation.x, 0, sk), 0.28 * Math.sin(swimPh) * lay, 0);
+        headJ.rotation.x = mix(headJ.rotation.x, -0.95, lay);
+        headJ.rotation.y = mix(headJ.rotation.y, 0.55 * Math.max(0, Math.sin(swimPh)), lay);
+        inner.rotation.set(1.42 * lay, 0, 0);
+        // Höhe: Wasser steht 0,7 m über den Füßen; stehend bis zur Brust einsinken, liegend Rücken an der Oberfläche
+        inner.position.y = (-0.5 * up + 0.66 * lay) * s;
+        inner.position.z = -0.8 * lay * s; // liegender Körper mittig über dem Standpunkt
+        wasSwim = true;
+      } else if (wasSwim) { inner.rotation.x = 0; inner.position.y = 0; inner.position.z = 0; swimLay = 0; wasSwim = false; }
       if (fallK > 0) { // Zusammenbruch: Knie geben nach, dann flach liegen mit ausgestreckten Armen und leicht gespreizten Beinen
         const { buckle, tip } = fallPhases();
         legL.rotation.x = -0.6 * buckle + 0.06 * tip; legR.rotation.x = -0.5 * buckle + 0.02 * tip;
@@ -280,6 +320,10 @@ export function createHuman(opts: HumanOpts): Human {
     },
     handsUp(k: number) { handsK = Math.max(0, Math.min(1, k)); },
     wave(on: boolean) { waving = on; },
+    swim(on: boolean, instant = false) {
+      swimOn = on;
+      if (instant && !on && wasSwim) { swimK = 0; swimLay = 0; wasSwim = false; inner.rotation.x = 0; inner.position.set(0, 0, 0); }
+    },
     phone(on: boolean) { calling = on; },
     grip(k: number) { gripK = Math.max(0, Math.min(1, k)); },
     reload(progress: number) { reloadK = Math.max(0, Math.min(1, progress)); },

@@ -6,6 +6,8 @@ export interface LockupEnv {
   interior: () => { kind: string; cx: number; cz: number; data: { guard?: Human } } | null;
   playerPos: () => { x: number; z: number };
   pressed: (code: string) => boolean;
+  /** Taste gerade gehalten (Gitter sägen). */
+  held: (code: string) => boolean;
   banner: (text: string) => void;
   hint: (text: string) => void;
   leaveShop: () => void;
@@ -21,34 +23,61 @@ function jailGuardsFire(env: LockupEnv) {
   for (let i = 0; i < JAIL_SHOTS; i++) { env.sfx.shot(); if (Math.random() < JAIL_HIT) env.hurtPlayer(JAIL_DAMAGE); }
 }
 
-export interface JailState { t: number; fcd: number }
+/** Rundgang der Wache: weg, im Anmarsch (Schritte, Zeit zum Loslassen), schaut in die Zelle. */
+export type GuardPhase = 'away' | 'coming' | 'watch';
+export interface JailState { t: number; /** Fortschritt am Gitter 0..1 */ saw: number; guard: { phase: GuardPhase; t: number } }
+
+/** So lange (s) muss man ungestört sägen; Wache weg (zufällig dazwischen), im Anmarsch und am Gitter. */
+export const SAW_TIME = 7;
+export const GUARD_AWAY: readonly [number, number] = [4, 8];
+export const GUARD_COMING = 1.4, GUARD_WATCH = 2.6;
+/** Erwischt: Strafzeit (s) und Anteil des Sägefortschritts, der bleibt. */
+export const CAUGHT_TIME = 10, CAUGHT_KEEP = 0.4;
 
 /** Haftdauer in Sekunden nach der Zahl der Sterne bei der Festnahme. */
 export const jailTime = (stars: number) => 25 + 12 * Math.max(1, stars);
 
-/** Gefängnisaufenthalt: Wartezeit nach Schwere der Tat; F versucht den Ausbruch (30 %, bei Fehlschlag 10 s länger). */
+/**
+ * Gefängnisaufenthalt: Wartezeit nach Schwere der Tat. Ausbruch: F halten sägt am Gitter; die Wache macht ihre Runde und
+ * kündigt sich mit Schritten an. Wer sägt, während sie in die Zelle schaut, wird erwischt (10 s länger, Fortschritt
+ * schrumpft, Wachen schießen). Ist das Gitter durch, ist man draußen und wird gesucht.
+ */
 export function createJail(env: LockupEnv, enter: () => void) {
   let jail: JailState | null = null;
+  const awayTime = () => GUARD_AWAY[0] + Math.random() * (GUARD_AWAY[1] - GUARD_AWAY[0]);
   return {
     get state() { return jail; },
     /** Haft beginnen; `t` setzt die Restzeit (geladener Spielstand), sonst gilt `jailTime(stars)`. */
     start(stars: number, t?: number) {
       enter();
-      jail = { t: t ?? jailTime(stars), fcd: 0 };
+      jail = { t: t ?? jailTime(stars), saw: 0, guard: { phase: 'away', t: awayTime() } };
       env.banner(`GEFÄNGNIS · ${Math.ceil(jail.t)} S`);
     },
     update(dt: number) {
       if (!jail) return;
       const it = env.interior();
       if (!it || it.kind !== 'prison') { jail = null; return; }
-      jail.t -= dt; jail.fcd -= dt;
-      env.hint(`Zelle: noch ${Math.ceil(jail.t)} s · F: Ausbruch versuchen`);
-      if (env.pressed('KeyF') && jail.fcd <= 0) {
-        jail.fcd = 4;
-        if (Math.random() < 0.3) {
-          jail = null; env.wantedAtLeast(8); env.leaveShop(); env.banner('AUSBRUCH GEGLÜCKT · WACHEN SCHIESSEN'); env.sfx.unlock(); jailGuardsFire(env);
-        } else { jail.t += 10; env.banner('AUSBRUCH GESCHEITERT: +10 S · WACHEN SCHIESSEN'); env.sfx.crash(0.5); jailGuardsFire(env); }
-      } else if (jail.t <= 0) {
+      jail.t -= dt;
+      const g = jail.guard;
+      if ((g.t -= dt) <= 0) {
+        if (g.phase === 'away') { g.phase = 'coming'; g.t = GUARD_COMING; env.sfx.crash(0.15); }
+        else if (g.phase === 'coming') { g.phase = 'watch'; g.t = GUARD_WATCH; }
+        else { g.phase = 'away'; g.t = awayTime(); }
+      }
+      const sawing = env.held('KeyF');
+      if (sawing && g.phase === 'watch') { // erwischt
+        jail.t += CAUGHT_TIME; jail.saw *= CAUGHT_KEEP; g.phase = 'away'; g.t = awayTime();
+        env.banner(`ERWISCHT: +${CAUGHT_TIME} S · WACHEN SCHIESSEN`); env.sfx.crash(0.5); jailGuardsFire(env);
+        return;
+      }
+      if (sawing) jail.saw = Math.min(1, jail.saw + dt / SAW_TIME);
+      if (jail.saw >= 1) {
+        jail = null; env.wantedAtLeast(8); env.leaveShop(); env.banner('AUSBRUCH GEGLÜCKT · DU WIRST GESUCHT'); env.sfx.unlock();
+        return;
+      }
+      const watch = g.phase === 'watch' ? 'WACHE SCHAUT · F loslassen!' : g.phase === 'coming' ? 'Schritte auf dem Gang …' : 'F halten: Gitter durchsägen';
+      env.hint(`Zelle: noch ${Math.ceil(jail.t)} s · Gitter ${Math.round(jail.saw * 100)} % · ${watch}`);
+      if (jail.t <= 0) {
         jail = null; env.leaveShop(); env.banner('ENTLASSEN');
       }
     },

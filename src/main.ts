@@ -54,6 +54,9 @@ import type { MedicService } from './traffic/medics';
 import { BRIBE, BRIBE_AMMO } from './traffic/hospitalTerms';
 import { BusPassengers } from './traffic/busPassengers';
 import { waterTime, wetUniform } from './render/materials';
+import { showOfferLine } from './ui/hudGoals';
+import { createSpray } from './render/spray';
+import { RANGE_PRICE, RANGE_TIME, ShootingRange } from './gameplay/shootingRange';
 import { createSceneBasics } from './render/sceneSetup';
 import { createCarLights } from './render/carLights';
 import { inCityRiver, riverBlockWater, RIVER_SWIM_Y } from './world/river';
@@ -103,7 +106,7 @@ import { SIDE_CHAPTERS, StoryRunner, cellPos, type Cmd, type Line } from './game
 import { streetAt } from './world/names';
 import { createRiding } from './gameplay/ridingWiring';
 import { BigMap, Minimap, TRAM_COLOR, type MapDot } from './ui/minimap';
-import { minimapDots, bigMapDots, BUS_COLOR, type MapSource } from './ui/mapDots';
+import { minimapDots, bigMapDots, BUS_COLOR, SHOP_COLORS, type MapSource } from './ui/mapDots';
 import { STATION_SYMBOLS, SCRAP_SYMBOL, STUNT_SYMBOL } from './ui/mapSymbols';
 import { BANKVAN_SPEC, JEWELVAN_SPEC, isCashVan } from './traffic/trafficManager';
 import { Menus, markTutorialSeen, nextState, penaltyPreview, tutorialSeen, type GameEvent, type GameState } from './ui/menus';
@@ -159,6 +162,7 @@ const DAY_SECONDS = 600;
 const { hemi, sun, ground, water, aimHeadlight } = createSceneBasics(scene);
 /** Lichtflecken der KI-Fahrzeuge bei Nacht (ein InstancedMesh). */
 const carLights = createCarLights(scene);
+const spray = createSpray(scene);
 
 // Stadt (Chunk-Streaming)
 const city = new ChunkManager(scene, 1);
@@ -674,9 +678,9 @@ let mouseFire = false, mouseAim = false, mouseFirePressed = false, lockLostAt = 
 const pointerLocked = () => document.pointerLockElement === renderer.domElement;
 const lockPointer = () => { try { void Promise.resolve(renderer.domElement.requestPointerLock?.()).catch(() => {}); } catch { /* nicht erlaubt */ } };
 /** Waffe gezogen: G, Linksklick oder Rechtsklick gehalten. */
-const gunDown = () => keys.has('KeyG') || mouseFire || mouseAim;
+const gunDown = () => !swimming && (keys.has('KeyG') || mouseFire || mouseAim); // im Wasser keine Waffe
 /** Abzug: G oder Linksklick gehalten. */
-const triggerDown = () => keys.has('KeyG') || mouseFire;
+const triggerDown = () => !swimming && (keys.has('KeyG') || mouseFire);
 /** Freies Zielen aus dem Auto (Pistole/MP, kein Panzer): rechte Maustaste halten oder Kamera mit dem rechten Stick drehen. */
 /** Waffe, die vor dem automatischen Wechsel im Auto gewählt war (zu Fuß wieder aktiv). */
 let carSwapBack: WeaponId | null = null;
@@ -760,7 +764,7 @@ const ride = createRiding({
 });
 
 /** Zielen: G halten (nur zu Fuß, nicht im Laden). */
-const aiming = () => !driving && !flying && !interior && gunDown();
+const aiming = () => !driving && !flying && (!interior || range.active) && gunDown();
 
 /** Ducken (C halten, zu Fuß): 0 = aufrecht, 1 = geduckt. Senkt Figur und Trefferhöhe, damit niedrige Deckung (Autos, Mauern) Schüsse abfängt. */
 let crouchK = 0;
@@ -934,7 +938,7 @@ function updateDoors(dt: number) {
 function updateOnFoot(dt: number) {
   farHint.t = Math.max(0, farHint.t - dt);
   footMove(dt);
-  if (interior) { footInterior(); return; }
+  if (interior) { footInterior(dt); return; }
   footWorld(dt);
   const at = footTargets();
   footStreetActions(at.door);
@@ -953,6 +957,7 @@ function footMove(dt: number) {
   if (keys.has('KeyD')) dir.x += 1;
   const stickMove = gamepad?.analog, tilt = stickMove ? Math.hypot(stickMove.moveX, stickMove.moveY) : 0;
   if (tilt > 0) dir.set(stickMove!.moveX, 0, stickMove!.moveY); // Stick: Richtung und Tempo stufenlos
+  playerHuman.swim(swimming); // Haltung vom letzten Bild (Wasserprüfung folgt unten)
   if (dir.lengthSq() > 0) {
     dir.normalize().applyAxisAngle(up, yaw);
     const speed = (keys.has('ShiftLeft') && !aiming() && !isCrouched() ? 9 : 4.5) * (swimming ? 0.45 : 1) * (1 - 0.55 * crouchK) * (tilt > 0 ? Math.max(0.35, tilt) : 1);
@@ -969,7 +974,7 @@ function footMove(dt: number) {
 }
 
 /** Im Innenraum: Wände, Möbel und Tresen sind solide, Boden auf Innenraumhöhe. */
-function footInterior() {
+function footInterior(dt: number) {
   if (!interior) return;
   {
     const c = clampToRoom(player.position.x, player.position.z, interior.cx, interior.cz);
@@ -979,6 +984,46 @@ function footInterior() {
     player.position.z = Math.max(p.z, interior.cz + CLERK_Z + 2.4);
     if (player.position.y <= INTERIOR_Y) { player.position.y = INTERIOR_Y; vy = 0; }
     interiorHints();
+    updateRange(dt);
+  }
+}
+
+/** Schießstand im Waffenladen (gameplay/shootingRange.ts): E vor der Scheibenwand startet, jeder Abzug prüft einen Strahl in Blickrichtung. */
+const range = new ShootingRange();
+let rangeTrig = false;
+function updateRange(dt: number) {
+  if (!interior || interior.kind !== 'gun') { range.stop(); return; }
+  const lx = player.position.x - interior.cx, lz = player.position.z - interior.cz;
+  if (!range.active) {
+    if (shopMenu || shopHoldup.active || lx > -3.5 || lz < -0.1 || lz > 3.7) return; // zwischen Tresen- und Türbereich an der linken Wand
+    hintEl.textContent = `E: Schießstand ($${RANGE_PRICE}, ${RANGE_TIME} s) · Rekord ${progress.rangeBest} Treffer`;
+    if (pressed.has('KeyE')) {
+      if (stats.money < RANGE_PRICE) banner('ZU WENIG GELD');
+      else if (loadout.current === 'grenade') banner('NIMM EINE SCHUSSWAFFE (1 BIS 6)');
+      else { stats.earn(-RANGE_PRICE); range.start(); rangeTrig = true; sfx.unlock(); banner('LEUCHTENDE SCHEIBE TREFFEN!'); }
+    }
+    return;
+  }
+  hintEl.textContent = `Schießstand · ${Math.ceil(range.time)} s · ${range.hits} Treffer · rechte Maustaste/G zielt, Klick/G schießt`;
+  const trig = triggerDown();
+  if (trig && !rangeTrig) { // Strahl aus Brusthöhe in Blickrichtung der Figur (wie zu Fuß), in Raumkoordinaten
+    const o = interior.data.group.position, ry = player.rotation.y;
+    const hit = range.shoot(player.position.x - o.x, player.position.y - o.y + 1.5, player.position.z - o.z, Math.sin(ry), 0, Math.cos(ry));
+    sfx.shot(WEAPONS[loadout.current].sound);
+    particles.flash(player.position.x + Math.sin(player.rotation.y) * 0.6, player.position.y + 1.4, player.position.z + Math.cos(player.rotation.y) * 0.6);
+    if (hit === 'hit') sfx.click();
+  }
+  rangeTrig = trig;
+  for (let i = 0; i < 3; i++) { // die leuchtende Scheibe hell, die anderen abgedunkelt
+    const t = interior.data.group.getObjectByName(`rangeTarget${i}`) as THREE.Mesh<THREE.BufferGeometry, THREE.MeshBasicMaterial> | undefined;
+    t?.material.color.setHex(i === range.lit ? 0xffffff : 0x3a3a3a);
+  }
+  if (range.update(dt)) {
+    for (let i = 0; i < 3; i++) (interior.data.group.getObjectByName(`rangeTarget${i}`) as THREE.Mesh<THREE.BufferGeometry, THREE.MeshBasicMaterial> | undefined)?.material.color.setHex(0xffffff);
+    const r = range.result(progress.rangeBest);
+    if (r.record) progress.rangeBest = r.hits;
+    stats.earn(r.pay); gainXp(r.hits * 3);
+    banner(`${r.hits} TREFFER (${r.shots} SCHÜSSE)  +$${r.pay}${r.record ? '  NEUER REKORD!' : ''}`);
   }
 }
 
@@ -1125,6 +1170,7 @@ function footBoard({ near, plane, bus, trainCar, tramCar, door }: FootTargets) {
 /** Einsteigen: Fahrzeug übernehmen (nach der Einstiegsanimation). */
 function boardVehicle(near: Vehicle) {
   const wasAi = near.aiControlled;
+  swimming = false; playerHuman.swim(false, true); // aus dem Wasser in ein Boot: sofort aufrecht sitzen
   if (near.aiControlled) near.fuel = 25 + Math.random() * 75; // fremdes Auto: Tankinhalt zufällig
   fuel.resetWarn();
   near.anchored = false; near.careful = false; // Einsatzwagen am Unfallort: der Spieler fährt ihn ganz normal
@@ -1438,6 +1484,7 @@ const lockupEnv: LockupEnv = {
   interior: () => interior,
   playerPos: () => ({ x: player.position.x, z: player.position.z }),
   pressed: (c) => pressed.has(c),
+  held: (c) => keys.has(c),
   banner, hint: (t) => { hintEl.textContent = t; }, leaveShop: () => leaveShop(),
   wantedAtLeast: (h) => wanted.atLeast(h),
   sfx: { unlock: () => sfx.unlock(), crash: (n) => sfx.crash(n), shot: () => sfx.shot() },
@@ -1488,6 +1535,19 @@ const jailer = createJail(lockupEnv, () => {
   player.rotation.y = Math.PI / 2; yaw = -Math.PI / 2;
 });
 const startJail = (stars: number) => jailer.start(stars);
+/** Der Wärter (Figur hinter dem Tresen) macht seinen Rundgang sichtbar: im Anmarsch läuft er zum Zellengitter, schaut hinein, geht zurück. */
+function jailGuardWalk(dt: number) {
+  const j = jailer.state, it = interior;
+  if (!j || !it || it.kind !== 'prison') return;
+  const g = it.data.clerk, home = { x: 0, z: CLERK_Z + 0.4 }, cell = { x: -3.3, z: player.position.z - it.cz };
+  const p0 = g.group.position, corner = { x: -3.3, z: home.z }; // links am Tresen vorbei, nie hindurch
+  const target = j.guard.phase === 'away' ? (p0.z > home.z + 0.1 && p0.x < -3.2 ? corner : home) : (p0.x > -3.25 ? corner : cell);
+  const p = g.group.position, dx = target.x - p.x, dz = target.z - p.z, d = Math.hypot(dx, dz);
+  const step = Math.min(d, 3.2 * dt);
+  if (d > 0.05) { p.x += (dx / d) * step; p.z += (dz / d) * step; g.group.rotation.y = Math.atan2(dx, dz); }
+  else g.group.rotation.y = j.guard.phase === 'away' ? 0 : -Math.PI / 2; // am Gitter: blickt in die Zelle
+  g.animate(d > 0.05 ? 3.2 : 0, dt);
+}
 /** Restzeit einer geladenen Haft, solange das Innenraum-Modul noch lädt (siehe loadInterior). */
 let pendingJail = 0;
 
@@ -1730,10 +1790,10 @@ function melee() {
 let heldKey: HeldId | null | undefined;
 function updateHeld() {
   let want: HeldId | null = null;
-  if (!driving && !interior) want = meleeT > 0 && loadout.bat ? 'bat' : loadout.current;
+  if (!driving && (!interior || range.active) && !swimming) want = meleeT > 0 && loadout.bat ? 'bat' : loadout.current;
   if (want !== heldKey) { heldKey = want; playerHuman.hold(want ? heldModel(want) : null); }
   playerHuman.reload(!driving && !interior && loadout.reloading ? 1 - loadout.reloadT / WEAPONS[loadout.current].reload : 0);
-  playerHuman.setAim(!driving && !interior && gunDown() && loadout.current !== 'grenade', AIM_POSES[loadout.current]);
+  playerHuman.setAim(!driving && (!interior || range.active) && gunDown() && loadout.current !== 'grenade', AIM_POSES[loadout.current]);
 }
 
 /** Trefferkörper sichtbar machen (F4): Fahrzeug-Quader, Zylinder für Figuren und Hindernisse, Gebäudekästen. */
@@ -1883,7 +1943,7 @@ function updateMissions(dt: number, px: number, pz: number) {
   if (t && missions.phase === 'active') for (const r of missions.remaining.slice(1)) mapTargets.push({ x: r.x, z: r.z, color: '#7fdcff', label: r.label, r: 3.4 });
   for (const rv of race.rivals) if (!rv.out && rv.place === null) mapTargets.push({ x: rv.v.x, z: rv.v.z, color: rv.v.paint === 0xe0261b ? '#ff4a3a' : '#4a7dff', label: 'Gegner', r: 3 });
   if (t) {
-    marker.position.set(t.x, 0.2, t.z);
+    marker.position.set(t.x, groundHeight(t.x, t.z, 50) + 0.2, t.z); // im Umland auf dem Gelände
     marker.scale.set(t.radius / 4, 1, t.radius / 4);
     const active = missions.phase === 'active';
     mapTargets.push({ x: t.x, z: t.z, color: active ? '#3fd0ff' : '#ffd21f', label: t.label });
@@ -1894,7 +1954,7 @@ function updateMissions(dt: number, px: number, pz: number) {
       missionEl.textContent = `${missions.def.title}: ${t.label} · ${d} m · ${Math.ceil(missions.timeLeft)} s`;
       if (race.active) missionEl.textContent = race.countdown > 0 ? `${missions.def.title}: START IN ${Math.ceil(race.countdown)} …` : missionEl.textContent + ` · Platz ${race.place(missions.step, d)}/${race.rivals.length + 1}`;
       if (t.needVehicle && !driving) missionEl.textContent += ' · Du musst im Auto sitzen!';
-    } else missionEl.textContent = `Gelber Marker: ${t.label} · ${d} m`;
+    } else missionEl.textContent = showOfferLine(!!storyEl.textContent, d) ? `Gelber Marker: ${t.label} · ${d} m` : '';
   } else missionEl.textContent = '';
 }
 
@@ -2233,6 +2293,7 @@ function update(dt: number) {
   updateFuelStation();
   updateContacts(dt);
   jailer.update(dt);
+  jailGuardWalk(dt);
   bankAlarm.update(dt);
   vans.update(dt, player.position.x, player.position.z);
   stalls.updateVendors(dt, player.position.x, player.position.z);
@@ -2272,6 +2333,7 @@ function update(dt: number) {
   if (import.meta.env.DEV && pressed.has('KeyR')) weather.toggle(); // Entwicklertaste
   rain.update(dt, weather.rain, camera.position.x, camera.position.y, camera.position.z);
   if (interior) rain.lines.visible = false;
+  spray.update(dt, interior ? [] : vehicles, wetUniform.value, (x, z) => groundHeight(x, z), camera.position.x, camera.position.z); // Gischt hinter Autos auf nasser Straße
   timeOfDay = (timeOfDay + dt / DAY_SECONDS) % 1;
   if (import.meta.env.DEV && pressed.has('KeyT')) timeOfDay = (timeOfDay + 1 / 24) % 1; // Entwicklertaste
   applyAtmosphere();
@@ -2346,7 +2408,7 @@ const CIVIC_NAMES = { hospital: 'Krankenhaus', prison: 'Gefängnis', school: 'Sc
 const bigMap = new BigMap([
   { color: '#ff9d2e', label: 'Burger-Bude', glyph: 'E', key: 'food' }, { color: '#ff5a4a', label: 'Waffen & Schutz', glyph: 'W', key: 'gun' }, { color: '#3fd0ff', label: 'Werkstatt', glyph: 'K', key: 'garage' }, { color: '#ffffff', label: 'Autoankauf (Ring)' }, { color: '#6fa8ff', label: 'Parkplatz / Parkhaus (PH)', glyph: 'PH', key: 'parking' }, { color: SCRAP_SYMBOL.color, label: 'Schrottplatz', glyph: SCRAP_SYMBOL.glyph, key: 'scrap' }, { color: '#ff6bd5', label: 'Autohaus', glyph: 'A', key: 'dealer' },
   { color: '#3ddc84', label: 'Immobilien', key: 'home' }, { color: '#e8c64a', label: 'Immobilienmakler', glyph: 'I', key: 'realtor' }, { color: '#e8c64a', label: 'Juwelier', glyph: 'J', key: 'jewelry' }, { color: '#2e9e5b', label: 'Bank $ / Geldautomat €', glyph: '$', key: 'bank' }, { color: '#e07b1a', label: 'Tankstelle', glyph: 'T', key: 'kiosk' }, { color: '#b57edc', label: 'Hotel', glyph: 'H', key: 'hotel' }, { color: BUS_COLOR, label: 'Bushaltestelle', key: 'bus' }, { color: TRAM_COLOR, label: 'Straßenbahn', key: 'tram' }, { color: '#5a63c8', label: 'Bahnhof / Zug', glyph: 'B', key: 'rail' }, { color: '#2a6bff', label: 'Polizeiwache', glyph: 'P', key: 'police' }, ...(['hospital', 'prison', 'school', 'military', 'airport', 'fire', 'ems'] as const).map((k) => ({ color: STATION_SYMBOLS[k].color, label: CIVIC_NAMES[k], glyph: STATION_SYMBOLS[k].glyph, key: 'civic' })),
-  { color: STUNT_SYMBOL.color, label: 'Stunt-Rampe (grau: geschafft)', glyph: STUNT_SYMBOL.glyph, key: 'stunt' }, { color: '#b06bff', label: 'Auftrag' }, { color: '#ffd21f', label: 'Mission' }, { color: '#ff9f1a', label: 'Taxi' }, { color: '#4cff8a', label: 'Deine Fahrzeuge', key: 'owned' }, { color: '#ffffff', label: 'Markierung' },
+  { color: STUNT_SYMBOL.color, label: 'Stunt-Rampe (grau: geschafft)', glyph: STUNT_SYMBOL.glyph, key: 'stunt' }, { color: '#b06bff', label: 'Auftrag' }, { color: '#ffd21f', label: 'Mission' }, { color: '#ff9f1a', label: 'Taxi' }, { color: '#3fa34d', label: 'Markt', key: 'market' }, { color: SHOP_COLORS.house, label: 'Wohnhaus (begehbar)', key: 'house' }, { color: SHOP_COLORS.office, label: 'Büro (begehbar)', key: 'office' }, { color: SHOP_COLORS.kinder, label: 'Kindergarten', key: 'kinder' }, { color: '#3a7bff', label: 'Polizei im Einsatz (blinkt bei Fahndung)' }, { color: '#4cff8a', label: 'Deine Fahrzeuge', key: 'owned' }, { color: '#ffffff', label: 'Markierung' },
 ]);
 bigMap.onPick = (x, z) => { waypoint = waypoint && Math.hypot(waypoint.x - x, waypoint.z - z) < bigMap.range * 0.05 ? null : { x, z }; };
 
@@ -2534,6 +2596,8 @@ if (import.meta.env.DEV) void loadInterior().finally(() => installDebugApi({
   setTime: (t: number) => { timeOfDay = t; },
   /** Nässe der Böden (0 trocken … 1 nass), folgt sonst langsam dem Regen. */
   wet: wetUniform,
+  /** Schießstand im Waffenladen. */
+  range,
   busPassengers,
   trains,
   trainPassengers,

@@ -99,21 +99,24 @@ test('Durchlauf aller neuen Funktionen', async ({ page }) => {
   ok('Werkstatt: Reparatur-Menü', !garage.missing && garage.menu === 'garage', JSON.stringify(garage));
   await snap(page, '03-nach-laeden');
 
-  // 5. Gefängnis (lockups): Zelle, Hinweis, Ausbruch scheitert/gelingt, Entlassung
+  // 5. Gefängnis (lockups): Zelle, Hinweis, beim Sägen erwischt, Ausbruch gelingt
   const jail = await page.evaluate(() => {
     const q = (window as any).__game, r: any = {};
     q.jailTest.start(2); q.step(0.05); q.step(0.05);
     r.inCell = q.shop.state().interior; r.t0 = q.jailTest.state()?.t; r.hint = document.getElementById('hint')?.textContent;
-    const orig = Math.random; Math.random = () => 0.99;
+    // Sägen, während die Wache schaut: erwischt (+10 s); danach ungestört durchsägen (F gehalten, Wache weg)
+    q.jailTest.state().guard = { phase: 'watch', t: 2 };
     window.dispatchEvent(new KeyboardEvent('keydown', { code: 'KeyF' })); q.step(0.05); window.dispatchEvent(new KeyboardEvent('keyup', { code: 'KeyF' }));
-    r.t1 = q.jailTest.state()?.t; Math.random = () => 0.01;
-    for (let i = 0; i < 100; i++) q.step(0.05);
-    window.dispatchEvent(new KeyboardEvent('keydown', { code: 'KeyF' })); q.step(0.05); window.dispatchEvent(new KeyboardEvent('keyup', { code: 'KeyF' }));
-    Math.random = orig; q.step(0.05);
+    r.t1 = q.jailTest.state()?.t;
+    q.jailTest.state().guard = { phase: 'away', t: 99 };
+    window.dispatchEvent(new KeyboardEvent('keydown', { code: 'KeyF' }));
+    for (let i = 0; i < 180 && q.jailTest.state(); i++) q.step(0.05);
+    window.dispatchEvent(new KeyboardEvent('keyup', { code: 'KeyF' }));
+    q.step(0.05);
     r.freed = q.jailTest.state() === null && !q.shop.state().interior; r.stars = q.wanted.stars;
     return r;
   });
-  ok('Gefängnis: Zelle, Hinweis, Fehlschlag +10 s, Ausbruch, Fahndung', jail.inCell && /Zelle/.test(jail.hint ?? '') && jail.t1 > jail.t0 && jail.freed && jail.stars >= 1, JSON.stringify(jail));
+  ok('Gefängnis: Zelle, Hinweis, erwischt +10 s, Gitter durchgesägt, Fahndung', jail.inCell && /Zelle/.test(jail.hint ?? '') && jail.t1 > jail.t0 && jail.freed && jail.stars >= 1, JSON.stringify(jail));
   await g(page, '(q) => { q.wanted.clear(); q.police.clear(); }'); await steps(page, 20);
 
   // 6. Bankraub mit Alarm, Wachmann niederschlagen

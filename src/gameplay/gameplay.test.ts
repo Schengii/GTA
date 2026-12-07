@@ -92,7 +92,9 @@ describe('Tag und Nacht', () => {
   });
 });
 
-import { MissionManager, generateMission } from './missions';
+import { MissionManager, generateMission, wildDropoff } from './missions';
+import { SEA_LEVEL, isCityChunk, terrainHeight } from '../world/terrain';
+import { CHUNK_SIZE } from '../world/dims';
 describe('Missionen', () => {
   const seeded = () => { let s = 7; return () => ((s = (s * 16807) % 2147483647) / 2147483647); };
   it('generierte Missionen sind gültig', () => {
@@ -641,7 +643,7 @@ describe('Spielstand-Migration', () => {
 });
 
 describe('Missionsvielfalt', () => {
-  it('erzeugt alle fünf Arten, jede gültig', () => {
+  it('erzeugt alle sechs Arten, jede gültig', () => {
     let s = 11; const r = () => ((s = (s * 16807) % 2147483647) / 2147483647);
     const titles = new Set<string>();
     for (let i = 0; i < 200; i++) {
@@ -651,7 +653,16 @@ describe('Missionsvielfalt', () => {
       expect(m.reward).toBeGreaterThan(100);
       expect(m.timeLimit).toBeGreaterThan(20);
     }
-    expect([...titles].sort()).toEqual(['Botengang zu Fuß', 'Eilfahrt', 'Kurierfahrt', 'Mehrfachlieferung', 'Straßenrennen']);
+    expect([...titles].sort()).toEqual(['Botengang zu Fuß', 'Eilfahrt', 'Kurierfahrt', 'Landlieferung', 'Mehrfachlieferung', 'Straßenrennen']);
+  });
+  it('Landlieferung endet draußen im Umland auf festem Boden', () => {
+    let s = 5; const r = () => ((s = (s * 16807) % 2147483647) / 2147483647);
+    for (let i = 0; i < 20; i++) {
+      const p = wildDropoff(r, 55, 55)!;
+      expect(p).not.toBeNull();
+      expect(isCityChunk(Math.floor(p.x / CHUNK_SIZE), Math.floor(p.z / CHUNK_SIZE))).toBe(false);
+      expect(terrainHeight(p.x, p.z)).toBeGreaterThan(SEA_LEVEL);
+    }
   });
 });
 

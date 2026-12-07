@@ -4,13 +4,30 @@ import { drawGlyph } from './mapSymbols';
 import { riverBlocks } from '../world/river';
 import { CELL, ROAD } from '../world/city';
 import { ROAD_CENTER } from '../traffic/trafficAI';
-import { streetName } from '../world/names';
+import { REGION, districtAt, streetName } from '../world/names';
 import { HW_Z, ROAD_OFFSET, SEA_LEVEL, WILD_ROAD_SPACING, highwayDist, isCityChunk, mapColorAt, roadDistance, terrainHeight } from '../world/terrain';
 import { CHUNK_SIZE } from '../world/dims';
 import { segment, ROAD_WIDTH, type SegType } from '../world/network';
 
 /** Mindestabstand (Pixel) zwischen zwei Beschriftungen derselben Straße auf der großen Karte. */
 const LABEL_GAP = 330;
+
+/** Bezirksnamen der großen Karte: Mitten der Bezirksfelder (nur Stadt) im Ausschnitt, Felder gleichen Namens nebeneinander nur einmal. */
+export function districtLabels(x0: number, x1: number, z0: number, z1: number) {
+  const F = REGION * CELL, out: { name: string; x: number; z: number }[] = [];
+  for (let ri = Math.floor(x0 / F); ri * F <= x1; ri++) {
+    for (let rj = Math.floor(z0 / F); rj * F <= z1; rj++) {
+      const x = (ri + 0.5) * F, z = (rj + 0.5) * F;
+      if (!isCityChunk(Math.floor(x / CHUNK_SIZE), Math.floor(z / CHUNK_SIZE))) continue;
+      const name = districtAt(x, z);
+      if (name === 'Zentrum') { if (ri === 0 && rj === 0) out.push({ name, x: 0, z: 0 }); continue; } // vier Felder um den Ursprung: ein Name in der Mitte
+      if (districtAt(x - F, z) === name && isCityChunk(Math.floor((x - F) / CHUNK_SIZE), Math.floor(z / CHUNK_SIZE)) && ri % 2 !== 0) continue; // Nachbar links gleich: nur jedes zweite Feld
+      if (districtAt(x, z - F) === name && isCityChunk(Math.floor(x / CHUNK_SIZE), Math.floor((z - F) / CHUNK_SIZE)) && rj % 2 !== 0) continue;
+      out.push({ name, x, z });
+    }
+  }
+  return out;
+}
 import { TRAM_LENGTH, tramPoint } from '../world/tramRoute';
 
 /** Farbe der Straßenbahn (Linie, Haltestellen, Bahnen) auf beiden Karten. */
@@ -392,6 +409,21 @@ export class BigMap {
     if (!this.hidden.has('rail')) drawRail(ctx, k, 4);
     if (!this.hidden.has('tram')) drawTram(ctx, k, 3);
     ctx.restore();
+    // Bezirksnamen groß und halbdurchsichtig in der Mitte der Bezirksfelder (herausgezoomt, unter den Straßennamen)
+    if (range >= 300 && range <= 2600) {
+      const fs = Math.round(Math.min(30, Math.max(13, REGION * CELL * k * 0.09)));
+      ctx.font = `800 ${fs}px sans-serif`; ctx.textAlign = 'center'; ctx.textBaseline = 'middle'; ctx.lineWidth = 4;
+      ctx.strokeStyle = 'rgba(0,0,0,0.45)'; ctx.fillStyle = 'rgba(255,255,255,0.32)';
+      const placed: { x: number; y: number; w: number; h: number }[] = [];
+      const list = districtLabels(f.px - range, f.px + range, f.pz - range, f.pz + range)
+        .sort((a, b) => (a.name === 'Zentrum' ? -1 : 0) - (b.name === 'Zentrum' ? -1 : 0) || Math.hypot(a.x - f.px, a.z - f.pz) - Math.hypot(b.x - f.px, b.z - f.pz));
+      for (const d of list) { // nahe dem Blickpunkt zuerst; was sich überdecken würde, entfällt
+        const p = toMap(d.x, d.z, f.px, f.pz, size, range), nm = d.name.toUpperCase(), w = ctx.measureText(nm).width + 24;
+        if (!placeLabel(placed, p.x, p.y, w, fs * 2.2)) continue;
+        ctx.strokeText(nm, p.x, p.y); ctx.fillText(nm, p.x, p.y);
+      }
+      ctx.textAlign = 'left';
+    }
     // Straßennamen entlang der Straßen (Hauptstraßen immer, Nebenstraßen ab näherem Zoom), höchstens alle `LABEL_GAP`
     // Pixel wiederholt und je Straße versetzt, damit die Namen nicht in Spalten über jedem Block stehen
     if (ROAD * k > 5) {

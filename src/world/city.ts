@@ -81,7 +81,7 @@ export interface ChunkData {
 export interface Collider { x: number; z: number; r: number; h: number; y?: number; /** Zerbrechliches Straßenmöbel: Bereich [von, bis) in den Props des Chunks, den ein Aufprall wegschleudert */ br?: [number, number]; /** Mast: Laterne oder Ampel (Index in lamps bzw. signals des Chunks), kippt bei hartem Aufprall um */ pole?: { kind: 'lamp' | 'signal'; i: number } }
 
 /** Form eines Straßenmöbels (Standard Quader): cyl = Zylinder, round = Quader mit runden Kanten, hydrant, cone = Leitkegel, glass = Glasscheibe (durchscheinend). */
-export type PropShape = 'cyl' | 'round' | 'hydrant' | 'cone' | 'glass';
+export type PropShape = 'cyl' | 'round' | 'hydrant' | 'cone' | 'glass' | 'rock';
 export interface Prop { x: number; y: number; z: number; w: number; h: number; d: number; color: number; shape?: PropShape }
 
 /**

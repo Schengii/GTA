@@ -364,7 +364,7 @@ function addGunRoom(group: THREE.Group) {
   for (let k = 0; k < 6; k++) { group.add(box(0.08, 1.3, 0.1, 0x2a2a2a, hx - 0.7, 1.35, -2.0 + k * 0.85), box(0.12, 0.4, 0.14, 0x6a4a2a, hx - 0.7, 0.85, -2.0 + k * 0.85)); }
   // Zielscheiben an der linken Wand
   const target = (g: CanvasRenderingContext2D) => { g.fillStyle = '#f4f0e4'; g.fillRect(0, 0, 128, 128); [60, 44, 28, 12].forEach((r, i) => { g.beginPath(); g.arc(64, 64, r, 0, Math.PI * 2); g.fillStyle = i % 2 ? '#f4f0e4' : '#c8483a'; g.fill(); }); g.strokeStyle = '#111'; g.lineWidth = 3; g.strokeRect(2, 2, 124, 124); };
-  for (const z of [-2.4, 0.4, 3.2]) group.add(canvasPlane(1.3, 1.3, 128, 128, target, -hx + 0.07, 2.0, z, { rotY: Math.PI / 2, basic: true }));
+  [-2.4, 0.4, 3.2].forEach((z, i) => { const t = canvasPlane(1.3, 1.3, 128, 128, target, -hx + 0.07, 2.0, z, { rotY: Math.PI / 2, basic: true }); t.name = `rangeTarget${i}`; group.add(t); }); // Schießstand (gameplay/shootingRange.ts)
   // Munitionskisten (zwei unten, eine oben)
   group.add(box(0.8, 0.5, 0.6, 0x4b5d3a, -6.4, 0.35, 4.3), box(0.8, 0.5, 0.6, 0x4b5d3a, -5.5, 0.35, 4.3), box(0.8, 0.5, 0.6, 0x55683f, -5.95, 0.85, 4.3));
   group.add(canvasPlane(2.2, 0.55, 256, 64, (g) => { g.fillStyle = '#000'; g.fillRect(0, 0, 256, 64); g.fillStyle = '#ff3b2b'; g.font = '800 42px sans-serif'; g.textAlign = 'center'; g.textBaseline = 'middle'; g.fillText('WAFFEN', 128, 34); }, -4.8, 2.9, -hz + 0.07, { basic: true })); // Neonschrift
