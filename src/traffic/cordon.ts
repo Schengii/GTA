@@ -80,6 +80,17 @@ const AMBER = new THREE.Color(0xffb020), AMBER_OFF = new THREE.Color(0x3a2400), 
 
 const easeBack = (t: number) => { const c = 1.7; const u = t - 1; return 1 + (c + 1) * u * u * u + c * u * u; };
 
+/** Rein: Schub aus dem gedrehten Rechteck (Mitte cx/cz, halbe Seiten hx/hz, Drehung rot) heraus, siehe `CordonBuild.pushOut`. */
+export function cordonPushOut(cx: number, cz: number, hx: number, hz: number, rot: number, x: number, z: number, step: number, margin: number): { x: number; z: number } | null {
+  const s = Math.sin(rot), c = Math.cos(rot), dx = x - cx, dz = z - cz;
+  const lx = dx * c - dz * s, lz = dx * s + dz * c; // Umkehrung der Eckenformel im Konstruktor
+  const ox = hx + margin - Math.abs(lx), oz = hz + margin - Math.abs(lz);
+  if (ox <= 0 || oz <= 0) return null;
+  let mx = 0, mz = 0;
+  if (ox < oz) mx = Math.sign(lx || 1) * Math.min(step, ox); else mz = Math.sign(lz || 1) * Math.min(step, oz);
+  return { x: x + mx * c + mz * s, z: z - mx * s + mz * c };
+}
+
 export class CordonBuild {
   readonly group = new THREE.Group();
   readonly length: number;
@@ -100,7 +111,7 @@ export class CordonBuild {
   private m = new THREE.Matrix4(); private q = new THREE.Quaternion(); private v = new THREE.Vector3(); private sc = new THREE.Vector3();
 
   /** Rechteck um (x, z) mit halben Seiten hx, hz, gedreht um `rot`; s = 0 liegt an der Ecke nächst `start`. */
-  constructor(private cx: number, private cz: number, private y: number, hx: number, hz: number, rot = 0, start?: { x: number; z: number }) {
+  constructor(private cx: number, private cz: number, private y: number, private hx: number, private hz: number, private rot = 0, start?: { x: number; z: number }) {
     const s = Math.sin(rot), c = Math.cos(rot);
     let cs = [[-hx, -hz], [hx, -hz], [hx, hz], [-hx, hz]].map(([a, b]) => ({ x: cx + a * c + b * s, z: cz - a * s + b * c }));
     if (start) { // an der nächsten Ecke beginnen
@@ -160,6 +171,13 @@ export class CordonBuild {
   }
 
   get done() { return this.slots.every((s) => s.placedAt !== null); }
+  /**
+   * Liegt (x, z) innerhalb der Absperrung, schiebt `step` Meter Richtung nächster Seite hinaus
+   * (bis `margin` außerhalb); sonst null. Für den Spieler zu Fuß, damit das Band nicht durch ihn läuft.
+   */
+  pushOut(x: number, z: number, step: number, margin = 0.6): { x: number; z: number } | null {
+    return cordonPushOut(this.cx, this.cz, this.hx, this.hz, this.rot, x, z, step, margin);
+  }
   get placedCount() { return this.slots.filter((s) => s.placedAt !== null).length; }
 
   /** Punkt auf dem Umfang bei Bogenlänge s. */

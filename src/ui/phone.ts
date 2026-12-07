@@ -2,10 +2,10 @@ import { esc } from './html';
 import type { PhoneMenu } from '../gameplay/phone';
 
 const CSS = `
-#phone{position:fixed;right:28px;bottom:28px;width:250px;background:#0b0e13;border:3px solid #2b3139;border-radius:26px;padding:18px 14px 14px;color:#fff;font:600 14px sans-serif;display:none;box-shadow:0 8px 30px #000a;z-index:20}
+#phone{position:fixed;right:28px;bottom:28px;width:250px;background:#0b0e13;border:3px solid #2b3139;border-radius:26px;padding:18px 14px 14px;color:#fff;font:600 14px sans-serif;display:none;box-shadow:0 8px 30px #000a;z-index:20;max-height:calc(100vh - 250px);overflow-y:auto;box-sizing:border-box} /* Platz für die Anzeige oben rechts lassen */
 #phone .ph-bar{display:flex;justify-content:space-between;font-size:11px;color:#9aa4b0;margin:-6px 4px 8px}
 #phone .ph-title{font-size:15px;margin:0 4px 8px;color:#7fdcff}
-#phone .ph-row{display:flex;flex-direction:column;gap:1px;padding:8px 10px;border-radius:10px;margin-bottom:5px;background:#1a2028;cursor:pointer}
+#phone .ph-row{display:flex;flex-direction:column;gap:1px;padding:6px 10px;border-radius:10px;margin-bottom:4px;background:#1a2028;cursor:pointer}
 #phone .ph-row:hover{background:#26303b}
 #phone .ph-row b{color:#ffd21f;margin-right:6px}
 #phone .ph-row small{color:#8b95a1;font-weight:500;margin-left:20px}

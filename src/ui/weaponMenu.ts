@@ -7,8 +7,10 @@ import { weaponIcon } from './weaponIcons';
  * `canUse` sagt, ob gerade gespielt wird (nicht im Menü, Laden, Dialog oder Innenraum).
  */
 export function createWeaponMenu(loadout: Loadout, el: HTMLElement, canUse: () => boolean, isPlaying: () => boolean) {
-  let open = false;
+  let open = false, shown = '';
+  const signature = () => loadout.current + WEAPON_IDS.map((id) => `${loadout.owned.has(id)}${loadout.ammo[id].mag}/${loadout.ammo[id].reserve}`).join();
   function render() {
+    shown = signature();
     el.innerHTML = '<div class="sh-title">Waffen</div>' + WEAPON_IDS.map((id, i) => {
       const has = loadout.owned.has(id), sp = WEAPONS[id], cur = loadout.current === id;
       const ammo = id === 'grenade' ? `x${loadout.ammo.grenade.reserve}` : `${loadout.ammo[id].mag} / ${loadout.ammo[id].reserve}`;
@@ -27,8 +29,11 @@ export function createWeaponMenu(loadout: Loadout, el: HTMLElement, canUse: () =
   addEventListener('keydown', (e) => {
     if (e.code === 'Tab') { e.preventDefault(); if (e.repeat) return; set(!open && canUse()); return; }
     if (open && /^Digit[1-7]$/.test(e.code)) setTimeout(render, 0);
-    if (open && (!isPlaying() || e.code === 'Escape')) set(false);
+    if (open && (!isPlaying() || e.code === 'Escape' || e.code === 'KeyG')) set(false); // Ziehen/Schießen schließt das Menü
   });
+  addEventListener('mousedown', () => { if (open) set(false); }); // Klick außerhalb (das Menü selbst stoppt sein Ereignis)
   addEventListener('wheel', (e) => { if (canUse() && e.deltaY !== 0) loadout.cycle(e.deltaY > 0 ? 1 : -1); });
-  return { render, set, get open() { return open; } };
+  /** Je Bild: neu zeichnen, wenn sich Munition oder Auswahl geändert haben (Schießen, Nachladen, Aufheben). */
+  function update() { if (open && signature() !== shown) render(); }
+  return { render, set, update, get open() { return open; } };
 }
