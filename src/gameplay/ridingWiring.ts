@@ -4,7 +4,7 @@ import type { Vehicle } from '../vehicles/vehicle';
 import type { ChunkManager } from '../world/chunkManager';
 import { groundHeight } from '../world/city';
 import { RAIL_H, RAIL_Z, STATIONS, stationX } from '../world/rail';
-import { streetAt } from '../world/names';
+import { stopName } from '../world/names';
 import type { TrainCar, TrainSystem } from '../trains/train';
 import type { TramCar, TramSystem } from '../trains/tram';
 import type { PlayerStats } from './health';
@@ -77,7 +77,7 @@ export function createRiding(env: RidingEnv) {
   /** Mitfahrt in der Straßenbahn: Anzeige der nächsten Haltestelle, Aussteigen am Halt auf den Gehweg (Türseite). */
   function tram(car: TramCar) {
     env.player().position.set(car.x, 0.3, car.z);
-    const at = trams.atStop(car), nx = trams.nextStop(car), name = streetAt(nx.x, nx.z);
+    const at = trams.atStop(car), nx = trams.nextStop(car), name = stopName(nx.x, nx.z);
     if (at) {
       const key = `tram ${Math.round(nx.x)},${Math.round(nx.z)}`;
       if (key !== lastStopAnnounced) { lastStopAnnounced = key; env.banner('HALTESTELLE ' + name.toUpperCase()); }
@@ -93,10 +93,10 @@ export function createRiding(env: RidingEnv) {
   function bus(b: Vehicle) {
     env.player().position.set(b.x, b.group.position.y, b.z);
     const stop = nextBusStop(b);
-    const stopTxt = stop ? ` · Haltestelle ${streetAt(stop.x, stop.z)} in ${Math.round(stop.d)} m` : '';
+    const stopTxt = stop ? ` · Haltestelle ${stopName(stop.x, stop.z)} in ${Math.round(stop.d)} m` : '';
     if (stop && stop.d < 9 && b.speed < 1.5) {
       const key = `${Math.round(stop.x)},${Math.round(stop.z)}`;
-      if (key !== lastStopAnnounced) { lastStopAnnounced = key; env.banner('HALTESTELLE ' + streetAt(stop.x, stop.z).toUpperCase()); }
+      if (key !== lastStopAnnounced) { lastStopAnnounced = key; env.banner('HALTESTELLE ' + stopName(stop.x, stop.z).toUpperCase()); }
     }
     env.hint((b.speed < 3 ? 'B: aussteigen' : 'Im Bus – aussteigen, sobald er hält') + ' · Y: Zeitraffer (halten)' + stopTxt);
     if (pressed.has('KeyB') && b.speed < 3) {
