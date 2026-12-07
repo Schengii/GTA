@@ -6,9 +6,29 @@ import { riverBlocks } from '../world/river';
 import { CELL, ROAD } from '../world/city';
 import { ROAD_CENTER } from '../traffic/trafficAI';
 import { REGION, districtAt, streetName } from '../world/names';
-import { HW_Z, ROAD_OFFSET, SEA_LEVEL, WILD_ROAD_SPACING, highwayDist, isCityChunk, mapColorAt, roadDistance, terrainHeight } from '../world/terrain';
+import { AIRPORT, BASE, HW_Z, ROAD_OFFSET, SEA_LEVEL, WILD_ROAD_SPACING, highwayDist, isCityChunk, mapColorAt, roadDistance, terrainHeight } from '../world/terrain';
 import { CHUNK_SIZE } from '../world/dims';
 import { segment, ROAD_WIDTH, type SegType } from '../world/network';
+import { RUNWAY, TAXI_Z } from '../world/airport';
+
+/** Gebietsnamen des Umlands auf der großen Karte (herausgezoomt); die Lage prüft `minimap.test.ts` gegen das Gelände. */
+export const WILD_LABELS: { name: string; x: number; z: number; kind: 'hills' | 'desert' | 'beach' | 'sea' }[] = [
+  { name: 'Hügelland', x: -2000, z: -1500, kind: 'hills' },
+  { name: 'Wüste', x: 2600, z: -1300, kind: 'desert' },
+  { name: 'Strand', x: 700, z: 1250, kind: 'beach' },
+  { name: 'Meer', x: 500, z: 2300, kind: 'sea' },
+];
+
+/** Flughafen (Gelände, Vorfeld, Rollweg, Landebahn) und Militärbasis als Flächen in Weltkoordinaten. */
+export function drawSites(ctx: CanvasRenderingContext2D) {
+  ctx.fillStyle = '#7d7f76'; ctx.fillRect(AIRPORT.x0, AIRPORT.z0, AIRPORT.x1 - AIRPORT.x0, AIRPORT.z1 - AIRPORT.z0);
+  ctx.fillStyle = '#5d6066'; ctx.fillRect(AIRPORT.x0 + 30, TAXI_Z - 140, AIRPORT.x1 - AIRPORT.x0 - 60, 140); // Vorfeld
+  ctx.fillRect(RUNWAY.x0, TAXI_Z - 5, AIRPORT.x1 - RUNWAY.x0 - 10, 10); // Rollweg
+  ctx.fillStyle = '#2b2d31'; ctx.fillRect(RUNWAY.x0, RUNWAY.z - RUNWAY.w / 2, RUNWAY.x1 - RUNWAY.x0, RUNWAY.w); // Landebahn
+  ctx.fillStyle = '#e8e8e8'; ctx.fillRect(RUNWAY.x0 + 20, RUNWAY.z - 1, RUNWAY.x1 - RUNWAY.x0 - 40, 2);
+  ctx.fillStyle = '#56653d'; ctx.fillRect(BASE.x0, BASE.z0, BASE.x1 - BASE.x0, BASE.z1 - BASE.z0);
+  ctx.strokeStyle = '#2f3a22'; ctx.lineWidth = 4; ctx.strokeRect(BASE.x0, BASE.z0, BASE.x1 - BASE.x0, BASE.z1 - BASE.z0);
+}
 
 /** Mindestabstand (Pixel) zwischen zwei Beschriftungen derselben Straße auf der großen Karte. */
 const LABEL_GAP = 330;
@@ -218,6 +238,7 @@ export class Minimap {
     ctx.translate(c, c); ctx.rotate(f.yaw); ctx.scale(k, k); ctx.translate(-f.px, -f.pz);
     const ext = range * 1.5;
     drawTerrainTiles(ctx, f.px - ext, f.px + ext, f.pz - ext, f.pz + ext, 16);
+    if (Math.abs(f.px - (AIRPORT.x0 + BASE.x1) / 2) < 900 + ext && Math.abs(f.pz - (AIRPORT.z0 + BASE.z1) / 2) < 500 + ext) drawSites(ctx);
     drawRoads(ctx, roadSegments(f.px - ext, f.px + ext, f.pz - ext, f.pz + ext), 0, true);
     drawRiver(ctx);
     drawRail(ctx, k, 2.5);
@@ -405,22 +426,34 @@ export class BigMap {
     ctx.save();
     ctx.translate(c, c); ctx.scale(k, k); ctx.translate(-f.px, -f.pz);
     drawTerrainTiles(ctx, f.px - range, f.px + range, f.pz - range, f.pz + range, range > 2400 ? 192 : range > 1100 ? 96 : range > 450 ? 48 : range > 200 ? 24 : 12);
+    drawSites(ctx);
     drawRoads(ctx, roadSegments(f.px - range - ROAD, f.px + range + ROAD, f.pz - range - ROAD, f.pz + range + ROAD), 2.5 / k, ROAD * k > 6);
     drawRiver(ctx);
     if (!this.hidden.has('rail')) drawRail(ctx, k, 4);
     if (!this.hidden.has('tram')) drawTram(ctx, k, 3);
     ctx.restore();
     // Bezirksnamen groß und halbdurchsichtig in der Mitte der Bezirksfelder (herausgezoomt, unter den Straßennamen)
+    const placed: { x: number; y: number; w: number; h: number }[] = []; // Bezirks- und Gebietsnamen teilen sich den Platz
     if (range >= 300 && range <= 2600) {
       const fs = Math.round(Math.min(30, Math.max(13, REGION * CELL * k * 0.09)));
       ctx.font = `800 ${fs}px sans-serif`; ctx.textAlign = 'center'; ctx.textBaseline = 'middle'; ctx.lineWidth = 4;
       ctx.strokeStyle = 'rgba(0,0,0,0.45)'; ctx.fillStyle = 'rgba(255,255,255,0.32)';
-      const placed: { x: number; y: number; w: number; h: number }[] = [];
       const list = districtLabels(f.px - range, f.px + range, f.pz - range, f.pz + range)
         .sort((a, b) => (a.name === 'Zentrum' ? -1 : 0) - (b.name === 'Zentrum' ? -1 : 0) || Math.hypot(a.x - f.px, a.z - f.pz) - Math.hypot(b.x - f.px, b.z - f.pz));
       for (const d of list) { // nahe dem Blickpunkt zuerst; was sich überdecken würde, entfällt
         const p = toMap(d.x, d.z, f.px, f.pz, size, range), nm = d.name.toUpperCase(), w = ctx.measureText(nm).width + 24;
         if (!placeLabel(placed, p.x, p.y, w, fs * 2.2)) continue;
+        ctx.strokeText(nm, p.x, p.y); ctx.fillText(nm, p.x, p.y);
+      }
+      ctx.textAlign = 'left';
+    }
+    if (range >= 900) { // Gebiete des Umlands
+      const fs = Math.round(Math.min(34, Math.max(16, 2600 / range * 9)));
+      ctx.font = `800 ${fs}px sans-serif`; ctx.textAlign = 'center'; ctx.textBaseline = 'middle'; ctx.lineWidth = 4;
+      ctx.strokeStyle = 'rgba(0,0,0,0.4)'; ctx.fillStyle = 'rgba(255,255,255,0.38)';
+      for (const l of WILD_LABELS) {
+        const p = toMap(l.x, l.z, f.px, f.pz, size, range), nm = l.name.toUpperCase();
+        if (p.x < 40 || p.y < 20 || p.x > size - 40 || p.y > size - 20 || !placeLabel(placed, p.x, p.y, ctx.measureText(nm).width + 24, fs * 2.2)) continue;
         ctx.strokeText(nm, p.x, p.y); ctx.fillText(nm, p.x, p.y);
       }
       ctx.textAlign = 'left';
@@ -431,6 +464,7 @@ export class BigMap {
       ctx.font = '600 11px sans-serif'; ctx.textAlign = 'center'; ctx.textBaseline = 'middle'; ctx.lineWidth = 3; ctx.strokeStyle = 'rgba(0,0,0,0.85)'; ctx.fillStyle = '#e4e9ee';
       const showSide = range < 420, every = Math.max(1, Math.round(LABEL_GAP / (CELL * k)));
       const pick = (road: number, cross: number) => (((Math.round((cross - ROAD_CENTER) / CELL) + road * 2) % every) + every) % every === 0; // fest je Block, springt nicht beim Verschieben
+      const city = (wx: number, wz: number) => isCityChunk(Math.floor(wx / CHUNK_SIZE), Math.floor(wz / CHUNK_SIZE)); // Stadtnamen nur in der Stadt, wie auf der Minikarte
       const label = (nm: string, x: number, y: number, rot: number) => { ctx.save(); ctx.translate(x, y); ctx.rotate(rot); ctx.strokeText(nm, 0, 0); ctx.fillText(nm, 0, 0); ctx.restore(); };
       for (const z of zs) {
         const j = Math.round((z - ROAD_CENTER) / CELL), main = j % 3 === 0;
@@ -438,14 +472,20 @@ export class BigMap {
         const y = c + (z - f.pz) * k - Math.max(7, ROAD * k * 0.5 + 6) * (main ? 1 : 0.8) * (main ? 1 : 0);
         const nm = streetName('x', j);
         if (y < 10 || y > size - 10) continue;
-        for (let n = 0; n < xs.length; n++) { if (!pick(j, xs[n])) continue; const x = c + (xs[n] - f.px) * k + CELL * k / 2; if (x > 40 && x < size - 40) label(nm, x, y - (main ? 7 : 5), 0); }
+        for (let n = 0; n < xs.length; n++) { if (!pick(j, xs[n]) || !city(xs[n] + CELL / 2, z)) continue; const x = c + (xs[n] - f.px) * k + CELL * k / 2; if (x > 40 && x < size - 40) label(nm, x, y - (main ? 7 : 5), 0); }
       }
       for (const x of xs) {
         const i = Math.round((x - ROAD_CENTER) / CELL), main = i % 3 === 0;
         if (!main && !showSide) continue;
         const px = c + (x - f.px) * k, nm = streetName('z', i);
         if (px < 10 || px > size - 10) continue;
-        for (let n = 0; n < zs.length; n++) { if (!pick(i + 1, zs[n])) continue; const y = c + (zs[n] - f.pz) * k + CELL * k / 2; if (y > 40 && y < size - 40) label(nm, px - (main ? 7 : 5), y, -Math.PI / 2); }
+        for (let n = 0; n < zs.length; n++) { if (!pick(i + 1, zs[n]) || !city(x, zs[n] + CELL / 2)) continue; const y = c + (zs[n] - f.pz) * k + CELL * k / 2; if (y > 40 && y < size - 40) label(nm, px - (main ? 7 : 5), y, -Math.PI / 2); }
+      }
+      const hy = c + (HW_Z - f.pz) * k; // Autobahn im Umland
+      if (hy > 10 && hy < size - 10) for (const x of xs) {
+        if (!pick(0, x) || city(x + CELL / 2, HW_Z) || terrainHeight(x + CELL / 2, HW_Z) < SEA_LEVEL) continue;
+        const lx = c + (x - f.px) * k + CELL * k / 2;
+        if (lx > 40 && lx < size - 40) label('Autobahn A1', lx, hy - 9, 0);
       }
       ctx.textAlign = 'left';
     }
