@@ -5,11 +5,15 @@ Format nach [Keep a Changelog](https://keepachangelog.com/de/1.1.0/). Versionen 
 ## [Unreleased]
 
 ### Hinzugefügt
+- Flugzeuge rollen mit Hilfe: Abseits der Landebahn höchstens 40 km/h (`TAXI_CAP`), ein Hindernis unter 15 m/s stoppt das Flugzeug, statt es zu zerstören. Am Boden zeigt die Anzeige Richtung und Abstand zur Startbahn (`runwayHint` in `gameplay/flightWiring.ts`). Browsertest in `e2e/fliegen.e2e.ts` (Kleinjet rollt zur Bahn und startet).
 - Tierfotos: Handy > Kamera fotografiert das nächste Tier im Bild (bis 70 m). Neue Art $250 und Eintrag im Album (Statistik), weitere Tiere $30 von der Zeitung.
 - Wüstenrennen: In der Wüste bieten Zufallsmissionen ein Rennen über fünf große Checkpoints quer durchs Gelände an, die Gegner fahren ohne Straßen direkt.
 - Licht der KI-Fahrzeuge bei Nacht: warmer Scheinwerferschein vor und roter Schein hinter jedem fahrenden KI-Wagen (beim Bremsen heller, bei Regen stärker), als additive Flecken auf der Fahrbahn in einem InstancedMesh (ein Zeichenaufruf, höchstens 48 Wagen im Umkreis von 170 m). Geparkte Autos und Wracks bleiben dunkel. `render/carLights.ts` mit Test.
 
 ### Geändert
+- Leistung: Meshes ohne Schattenwurf (Markierungen, Schilder, Kleinteile) zeichnen nur noch Chunks im Kamerablick. Vorher zeichnete der Hauptdurchgang auch alles aus Chunks, die nur im Schattenbereich der Sonne lagen. Bei tiefer Sonne waren das bis zu 100.000 unsichtbare Dreiecke (`castOrder`/`viewOrder` in `world/chunkManager.ts`, Bild unverändert). Gemessen: Stadt 497k auf 379k, Stadtrand 505k auf 441k, Abendsonne 582k auf 393k, Unfallort 476k. `e2e/perf.e2e.ts` misst jetzt auch Abendsonne und Unfallort.
+- 5 Sterne in der Stadt: Der Panzer rückt erst nach 60 s auf 5 Sternen aus (`TANK_CITY_DELAY`), 15 s vorher kommt die Warnung „PANZER IN 15 SEKUNDEN“; bis dahin kommen gepanzerte SUVs. Im Umland kommt er wie bisher sofort.
+- Flugzeugkamera weiter hinten und höher, Blick auf einen Punkt vor dem Bug: Das Leitwerk verdeckt die Sicht nach vorn nicht mehr.
 - Große Karte: Beschriftungen von Zielen (Mission, Kapitel, Auftrag) weichen am Rand und bei Überschneidungen nach links, unten oder oben aus (`ui/labelSpot.ts`); vorher wurden sie rechts abgeschnitten oder lagen übereinander.
 - Tankstelle: Der Hinweis an der Zapfsäule nennt denselben (aufgerundeten) Betrag wie die Rechnung im Kiosk.
 - Werkstatt: „SERVICE“-Schild überdeckt das Ladenschild nicht mehr. Zuhause: Parkett und Fenster schon in der Grundausstattung.
@@ -40,6 +44,7 @@ Format nach [Keep a Changelog](https://keepachangelog.com/de/1.1.0/). Versionen 
 - Leichenwagen abgeschaltet: Gefundene Tote und Wracks mit totem Fahrer holt wieder der Rettungswagen (ohne Blaulicht, nach der Polizei, Sanitäter decken den Toten zu, kein Krankenhaus). `traffic/hearse.ts` bleibt im Code, wird aber nicht geladen. Browsertest jetzt `e2e/rettungsdienst.e2e.ts`.
 
 ### Behoben
+- Jeder Start von der Landebahn endete im Absturz: Ein Strommast der Landstraße stand auf der Landebahn-Verlängerung (x 2295). Strommasten halten jetzt Abstand zum Flughafen.
 - Ladenschilder nachts: Das Leuchtbild nutzte den ganzen Schilder-Atlas statt des eigenen Ausschnitts, über „Zuhause (Garage)“ und anderen Schildern lag ein bunter Streifen (`render/labels.ts`).
 - Waffenmenü (Tab) zeigt den aktuellen Munitionsstand und schließt beim Ziehen (G) oder einem Klick daneben.
 - Esc bei offenem Handy schließt nur das Handy, nicht zusätzlich das Spiel (auch bei gefangenem Mauszeiger). Das Handy bleibt unter der Anzeige oben rechts.

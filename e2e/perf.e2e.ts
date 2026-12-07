@@ -8,6 +8,10 @@ const BUDGET: Record<string, { calls: number; tris: number }> = {
   // Flughafen und Basis mit nachgeladener Ausstattung (world/siteDecor.ts), gemessen 2026-12-03: 59 / 74k und 92 / 116k
   flughafen: { calls: 100, tris: 95_000 }, // Draw-Calls schwanken hier stark (gemessen 48 bis 81, je nach nachgeladener Deko und Flugverkehr)
   basis: { calls: 120, tris: 145_000 },
+  // Tiefe Sonne: der Schattenbereich reicht weiter (2026-12-07: vorher 582k, nach `viewOrder` für Meshes ohne Schatten 477k)
+  'stadt-abend': { calls: 520, tris: 510_000 },
+  // Unfallort mit zwei Wracks nach 60 s (Polizei, Feuerwehr, Rettungswagen, Absperrung), Mittag
+  unfallort: { calls: 560, tris: 530_000 },
 };
 
 test('Messung: update-Zeit und Renderlast', async ({ page }) => {
@@ -15,8 +19,20 @@ test('Messung: update-Zeit und Renderlast', async ({ page }) => {
   await page.waitForFunction(() => !!(window as any).__game);
   await page.evaluate(() => { const g = (window as any).__game; g.ui.start(); g.step(0.05); });
   const res: any = {};
-  for (const [name, x, z] of [['stadt', 12, 62], ['stadt-rand', 700, 300], ['wueste', 2500, 0], ['flughafen', 2110, -540], ['basis', 3100, 120]] as const) {
-    await page.evaluate(([x, z]) => { (window as any).__game.tp(x, z); }, [x, z]);
+  const spots: [string, number, number, number?][] = [['stadt', 12, 62], ['stadt-rand', 700, 300], ['wueste', 2500, 0], ['flughafen', 2110, -540], ['basis', 3100, 120], ['stadt-abend', 12, 62, 0.78], ['unfallort', 30, 62, 0.5]];
+  for (const [name, x, z, time] of spots) {
+    await page.evaluate(([x, z, time, crash]) => {
+      const g = (window as any).__game;
+      if (time !== undefined) g.setTime(time);
+      g.tp(x, z);
+      if (crash) { // zwei Wracks an der Kreuzung, Einsatzkräfte 60 s Spielzeit anfahren lassen
+        const ctor = g.vehicles[0].constructor, spec = g.vehicles[0].spec;
+        for (const [wx, wz, h] of [[25, 36, 0.25], [30, 41, 2.6]]) { const w = new ctor(spec, wx, wz, h); w.damage(1000); g.vehicles.push(w); g.scene.add(w.group); }
+        g.police.report(27, 37, true);
+        for (let i = 0; i < 1200; i++) g.step(0.05);
+        g.setTime(time); g.tp(x, z, 0);
+      }
+    }, [x, z, time, name === 'unfallort'] as const);
     // Warten, bis Chunks und nachgeladene Ausstattung (siteDecor) da sind: Drawcalls drei Messungen in Folge stabil (höchstens 8 s).
     // Vorher maß der Test nach festen 1,5 s ein einzelnes Bild, mal vor, mal nach dem Nachladen (Basis schwankte 96 bis 124).
     await page.evaluate(async () => {
