@@ -17,7 +17,7 @@ Mein GTA: Three.js/TypeScript/Vite-Browserspiel (`npm run dev`, Port 5173). Stan
 - `feat/runde-vier` (PR #53 auf #52): Kiosk und Juwelier mit eigener Einrichtung (zeigten das Autohaus), Privaträume, Makler und Hotel ausgestattet. Achtung: `vcyl` in `render/vcGeo.ts` setzt die Unterkante, `vbox` die Mitte.
 - `feat/runde-fuenf` (auf #53): Haltestellennamen mit Querstraße, Spielstand gegen NaN abgesichert, Spieltest-Punkte FPS je Grafikstufe (Adreno X1-45: überall 60) und Stufenwechsel abgehakt. Gemessen ohne Befund: Verkehr (12 min, 1 Wagen 8 s ohne Grund), Rettung Verletzter (61 s bis Abtransport), Ladentüren.
 - `fix/panzer-jet-unfallort` (2026-12-07): Panzer in der Stadt erst nach 60 s auf 5 Sternen (mit Warnung), Strommast auf der Landebahn entfernt (jeder Start stürzte dort ab), Rollhilfe und Startbahn-Hinweis, Flugzeugkamera. Leistung: Meshes ohne Schatten nur für Chunks im Blick (`viewOrder`), Stadt 497k auf 379k, Abendsonne 582k auf 393k. Ursache der 550k am Unfallort war die tiefe Sonne, nicht die Absperrung.
-- `feat/karte-umland` (auf #56): große Karte mit Flughafen- und Basisfläche, festen Symbolen und Gebietsnamen des Umlands. Bekannt, nicht geändert: Landstraßen tragen auf der Karte Straßennamen aus der Stadt.
+- `feat/karte-umland` (auf #56): große Karte mit Flughafen- und Basisfläche, festen Symbolen und Gebietsnamen des Umlands. Landstraßen ohne Stadtnamen, Autobahn als „A1“ beschriftet.
 
 ## Entscheidungen
 - Straßenraster bleibt; neue Optik nur mit eigenem Zufallsstrom. Rampen nur im Umland, abseits der Straßen (kein KI-Verkehr hinein).
