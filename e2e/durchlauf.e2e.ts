@@ -30,9 +30,13 @@ test('Durchlauf aller neuen Funktionen', async ({ page }) => {
   await snap(page, '02-waffenmenue');
   await press(page, 'Digit2');
   const cur = await page.evaluate(() => document.querySelector('#wmenu .wm-row.cur')?.getAttribute('data-w'));
-  await page.mouse.click(10, 10); // außerhalb
+  const wmDisplay = () => page.evaluate(() => getComputedStyle(document.getElementById('wmenu')!).display);
+  await page.mouse.click(10, 10); // Klick daneben schließt das Menü
+  const afterClick = await wmDisplay();
   await press(page, 'Tab');
-  ok('Waffenmenü öffnet, Ziffer wählt, Tab schließt', open === 'block' && cur !== undefined && (await page.evaluate(() => getComputedStyle(document.getElementById('wmenu')!).display)) === 'none', `Waffe ${cur}`);
+  const reopened = await wmDisplay();
+  await press(page, 'Tab');
+  ok('Waffenmenü öffnet, Ziffer wählt, Klick daneben und Tab schließen', open === 'block' && cur !== undefined && afterClick === 'none' && reopened === 'block' && (await wmDisplay()) === 'none', `Waffe ${cur}, nach Klick ${afterClick}, wieder ${reopened}`);
 
   // 2. Ortsanzeige
   await g(page, '(q) => { q.tp(12, 62); }'); await steps(page, 10);

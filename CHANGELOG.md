@@ -10,6 +10,10 @@ Format nach [Keep a Changelog](https://keepachangelog.com/de/1.1.0/). Versionen 
 - Licht der KI-Fahrzeuge bei Nacht: warmer Scheinwerferschein vor und roter Schein hinter jedem fahrenden KI-Wagen (beim Bremsen heller, bei Regen stärker), als additive Flecken auf der Fahrbahn in einem InstancedMesh (ein Zeichenaufruf, höchstens 48 Wagen im Umkreis von 170 m). Geparkte Autos und Wracks bleiben dunkel. `render/carLights.ts` mit Test.
 
 ### Geändert
+- Aufträge im Umland: Außerhalb der Stadt gibt es nur noch Wüstenrennen (Wüste) und die neue „Stadtlieferung“ (Ware draußen abholen, in die Stadt bringen, `cityDropoff`). Vorher kamen dort auch Straßenrennen, Kurier- und Botenfahrten mit Zielen auf einem gedachten Straßenraster mitten im Gelände. Der Startmarker liegt im Umland auf festem Boden, vom Meer aus (Boot) am nächsten Land Richtung Stadt.
+- Sterne am Nachthimmel verschwinden bei Regen (Wolkendecke) und werden ohne Sichtbarkeit nicht gezeichnet.
+- Tierfotos: Die Reichweite von 70 m gilt ab der Figur, nicht ab der Kamera dahinter.
+- Figuren entstehen aus einer Vorlage je Form (Frisur, Ärmel, Hosenlänge) und werden nur umgefärbt (rund 0,3 statt 6 ms je Figur), mit fester Hüllkugel. Tiere bestehen aus einem Mesh mit Vertexfarben plus Beinen bzw. Flügeln. `e2e/perf.e2e.ts` wartet auf stabile Draw-Calls und nimmt den Median.
 - Hauptbundle 641 → 626 kB: Kapitel und Nebenaufträge liegen in einem nachgeladenen Chunk (`gameplay/chapters.ts`), die Story startet, sobald er da ist.
 - Neue Zufallsmission „Landlieferung“: Ware in der Stadt abholen und 250 bis 600 m hinter dem Stadtrand abliefern (Hof, Wüste, Küste; `wildDropoff` in `gameplay/missions.ts`). Missionsmarker sitzen im Umland jetzt auf dem Gelände statt darunter.
 - Umland: Felsen in Hügelland und Wüste sind unregelmäßige Brocken statt Quader (Form `rock` in `world/propShapes.ts`, 20 Dreiecke, Lage und Zufallsstrom unverändert).
