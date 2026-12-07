@@ -1,6 +1,8 @@
 import { describe, expect, it } from 'vitest';
 import * as THREE from 'three';
 import { VEHICLE_SPECS, Vehicle, collideVehicles } from './vehicle';
+import { CURB_OFFSET } from '../world/parking';
+import { LANE } from '../traffic/trafficAI';
 
 const run = (v: Vehicle, secs: number, input: { throttle: number; steer: number; handbrake: boolean }) => {
   for (let i = 0; i < secs * 60; i++) v.update(1 / 60, input, null);
@@ -291,5 +293,28 @@ describe('Bremslicht', () => {
   });
   it('Motorrad hat kein Bremslicht', () => {
     expect(new Vehicle(VEHICLE_SPECS.bike, 0, 0, 0).brakeLights.length).toBe(0);
+  });
+});
+
+describe('Geparkte Autos am Bordstein', () => {
+  it('rutschen nach einem seitlichen Rempler nicht weit (Handbremse im Stand ohne Drift)', () => {
+    const v = new Vehicle(VEHICLE_SPECS.sedan, 0, 0, 0);
+    v.vx = 2; // seitlicher Stoß, 7 km/h quer
+    for (let i = 0; i < 120; i++) v.update(1 / 60, { throttle: 0, steer: 0, handbrake: true }, null);
+    expect(Math.abs(v.x)).toBeLessThan(0.5);
+    expect(v.speed).toBeLessThan(0.05);
+  });
+  it('Handbremse in Fahrt driftet weiterhin (wenig Seitenhalt)', () => {
+    const drift = new Vehicle(VEHICLE_SPECS.sedan, 0, 0, 0), grip = new Vehicle(VEHICLE_SPECS.sedan, 0, 0, 0);
+    for (const v of [drift, grip]) { v.vz = 20; v.vx = 3; }
+    for (let i = 0; i < 20; i++) { drift.update(1 / 60, { throttle: 0, steer: 0, handbrake: true }, null); grip.update(1 / 60, { throttle: 0, steer: 0, handbrake: false }, null); }
+    expect(Math.abs(drift.vx)).toBeGreaterThan(Math.abs(grip.vx) * 1.5);
+  });
+  it('ein Pkw in der Fahrspur streift den Bordstein-Parker nicht, auch Lieferwagen nicht', () => {
+    for (const parked of [VEHICLE_SPECS.sedan, VEHICLE_SPECS.van, VEHICLE_SPECS.sport]) for (const passing of [VEHICLE_SPECS.sedan, VEHICLE_SPECS.van, VEHICLE_SPECS.taxi]) {
+      const p = new Vehicle(parked, CURB_OFFSET, 0, 0), m = new Vehicle(passing, LANE, -1, 0);
+      collideVehicles(m, p);
+      expect(p.x).toBe(CURB_OFFSET);
+    }
   });
 });

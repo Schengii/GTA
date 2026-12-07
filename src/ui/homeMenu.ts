@@ -5,7 +5,7 @@ import { type OwnedVehicle } from '../gameplay/shops';
 import { XP } from '../gameplay/level';
 import { baseKey, decodeVehicle, encodeVehicle, isTuned } from '../gameplay/tuning';
 import { VEHICLE_SPECS, type Vehicle } from '../vehicles/vehicle';
-import { freeParkingSpot } from '../world/parking';
+import { freeParkingSpot, type Blocked } from '../world/parking';
 import type { PlayerStats } from '../gameplay/health';
 
 export type HomePage = 'main' | 'weapons' | 'garage' | 'wardrobe' | 'vault' | 'estates' | 'upgrades';
@@ -21,6 +21,8 @@ export interface HomeCtx {
   /** Immobilie, in der der Spieler steht, und Mittelpunkt des Innenraums (= Position der Tür draußen). */
   readonly prop: string;
   readonly spot: { cx: number; cz: number } | null;
+  /** Feste Hindernisse am Bordstein (Leitkegel, Poller) für den Ausparkplatz. */
+  readonly blocked?: Blocked;
   /** Preisfaktor (Level-Rabatt) und erlaubte Zahl eigener Autos. */
   readonly priceFactor: number;
   readonly ownedCap: number;
@@ -66,7 +68,7 @@ export function homeItems(page: HomePage, c: HomeCtx): HomeItem[] {
     } });
     st.garage.forEach((key, i) => items.push({ label: `Ausparken: ${VEHICLE_SPECS[baseKey(key) as OwnedVehicle].name}${isTuned(decodeVehicle(key).tune) ? ' (getunt)' : ''}`, run: () => {
       if (!c.spot) return;
-      const spot = freeParkingSpot(c.spot.cx, c.spot.cz, (x, z) => !vehicles.some((o) => Math.hypot(o.x - x, o.z - z) < 5.5));
+      const spot = freeParkingSpot(c.spot.cx, c.spot.cz, (x, z) => !vehicles.some((o) => Math.hypot(o.x - x, o.z - z) < 5.5), c.blocked);
       if (!spot || owned.filter((o) => !o.v.wrecked).length >= c.ownedCap) return `Kein Platz draußen (höchstens ${c.ownedCap} Fahrzeuge).`;
       const k = takeVehicle(home, pid, i);
       if (k) c.addOwned(k, spot.x, spot.z, spot.heading);

@@ -55,8 +55,10 @@ import { BRIBE, BRIBE_AMMO } from './traffic/hospitalTerms';
 import { BusPassengers } from './traffic/busPassengers';
 import { waterTime, wetUniform } from './render/materials';
 import { createSceneBasics } from './render/sceneSetup';
+import { createCarLights } from './render/carLights';
 import { inCityRiver, riverBlockWater, RIVER_SWIM_Y } from './world/river';
 import { CELL } from './world/dims';
+import { CURB_OFFSET, clearCurbSpot } from './world/parking';
 import { biomeSky, SEA_LEVEL, PIER_X, PIER_Z, PIER_LEN, tunnelFloorAt } from './world/terrain';
 import { signalState } from './traffic/signals';
 import { BUST_PENALTY, DEATH_PENALTY, PENALTY_KEEP, PlayerStats, penaltyCap } from './gameplay/health';
@@ -154,6 +156,8 @@ let timeOfDay = 0.4; // Vormittag; ein Tag dauert 10 Minuten
 const DAY_SECONDS = 600;
 
 const { hemi, sun, ground, water, aimHeadlight } = createSceneBasics(scene);
+/** Lichtflecken der KI-Fahrzeuge bei Nacht (ein InstancedMesh). */
+const carLights = createCarLights(scene);
 
 // Stadt (Chunk-Streaming)
 const city = new ChunkManager(scene, 1);
@@ -166,14 +170,23 @@ let player = playerHuman.group;
 player.position.set(PLAYER_START.x, 0, PLAYER_START.z);
 scene.add(player);
 
-// Fahrzeuge: drei Parkplätze an der Straße vor dem Start
+// Fahrzeuge: am Bordstein der Straße vor dem Start (nicht in der Fahrspur, auf der Straße fährt die Straßenbahn),
+// in Fahrtrichtung der jeweils rechten Spur: West-Bordstein Richtung +z, Ost-Bordstein Richtung -z
+// Plätze in Baustellen (Leitkegel am Rand) und an anderen Hindernissen rücken entlang des Bordsteins weiter.
+// Breite Wagen (Bus) stehen mit der Flanke am Bordstein statt mittig auf dem Parkstreifen.
+const curbBlocked = (x: number, z: number, r: number) => city.pushOutCircle(x, z, r) !== null;
+const startCar = (spec: VehicleSpec, east: boolean, z: number) => {
+  const off = Math.max(CURB_OFFSET, spec.width / 2 + 0.12), h = east ? Math.PI : 0;
+  const s = clearCurbSpot(east ? START_X + ROAD / 2 - off : START_X - ROAD / 2 + off, z, h, curbBlocked, spec);
+  return new Vehicle(spec, s.x, s.z, s.heading);
+};
 const vehicles: Vehicle[] = [
-  new Vehicle(VEHICLE_SPECS.sport, START_X - 3.5, START_Z + 16, 0),
-  new Vehicle(VEHICLE_SPECS.sedan, START_X + 3.5, START_Z + 30, Math.PI),
-  new Vehicle(VEHICLE_SPECS.van, START_X - 3.5, START_Z + 44, 0),
-  new Vehicle(VEHICLE_SPECS.taxi, START_X - 3.5, START_Z - 16, 0),
-  new Vehicle(VEHICLE_SPECS.bus, START_X + 3.5, START_Z - 34, 0),
-  new Vehicle(VEHICLE_SPECS.bike, START_X + 3.5, START_Z + 105, 0),
+  startCar(VEHICLE_SPECS.sport, false, START_Z + 16),
+  startCar(VEHICLE_SPECS.sedan, true, START_Z + 30),
+  startCar(VEHICLE_SPECS.van, false, START_Z + 44),
+  startCar(VEHICLE_SPECS.taxi, false, START_Z - 16),
+  startCar(VEHICLE_SPECS.bus, true, START_Z - 34),
+  startCar(VEHICLE_SPECS.bike, true, START_Z + 105),
 ];
 // Zwei Motorboote am Pier (Südstrand), im offenen Wasser neben dem Steg
 for (const [dx, dz, h] of [[8, PIER_LEN - 4, 0.3], [-9, PIER_LEN + 8, -0.2]] as const) vehicles.push(new Vehicle(VEHICLE_SPECS.boat, PIER_X + dx, PIER_Z + dz, h));
@@ -1275,7 +1288,7 @@ function leaveShop() {
 /** Das Zuhause-Menü (ui/homeMenu.ts) bekommt Zugriff auf den Spielzustand über diesen Kontext. */
 const homeCtx: HomeCtx = {
   get home() { return home; },
-  stats, loadout, owned, vehicles, scene,
+  stats, loadout, owned, vehicles, scene, blocked: curbBlocked,
   get priceFactor() { return priceFactor(levelOf(progress.xp)); },
   get ownedCap() { return ownedCapFor(levelOf(progress.xp)); },
   get prop() { return interior?.prop ?? 'home'; },
@@ -1527,7 +1540,7 @@ createWeaponMenu(loadout, document.getElementById('wmenu')!, () => state === 'pl
 
 /** Kaufkontext für Läden (ui/shopContext.ts): frisch pro Kauf, damit Level und Preisfaktor aktuell sind. */
 const shopCtx = () => createShopCtx({
-  stats, loadout, wanted, police, weather, home, vehicles, aircraft, fleet, owned,
+  stats, loadout, wanted, police, weather, home, vehicles, aircraft, fleet, owned, blocked: curbBlocked,
   xp: () => progress.xp, lastDriven: () => lastDriven, flying: () => flying, interior: () => interior,
   bankAction: (i) => bankAction(i), payFuelDebt: () => fuel.payDebt(),
   setTimeOfDay: (t) => { timeOfDay = t; }, save: () => saveGame(),
@@ -2145,6 +2158,7 @@ function applyAtmosphere() {
   nightUniform.value = a.night;
   traffic.night = a.night;
   aimHeadlight(driving && !driving.wrecked && !interior ? driving : null, a.night, r);
+  carLights.update(vehicles, driving, interior ? 0 : a.night, r, camera.position.x, camera.position.z);
   wetUniform.value += (r - wetUniform.value) * 0.004; // Nässe folgt dem Regen langsam (Boden trocknet später)
   (stars.material as THREE.PointsMaterial).opacity = Math.max(0, a.night * 1.2 - 0.2);
   clouds.mat.color.copy(a.horizon).lerp(new THREE.Color(0xffffff), 1 - a.night * 0.85);

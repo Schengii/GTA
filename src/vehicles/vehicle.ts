@@ -82,6 +82,8 @@ export const roadConditions = { grip: 1 };
 export interface DriveInput { throttle: number; steer: number; handbrake: boolean; gears?: boolean }
 
 const WHEEL_R = 0.35;
+/** Unter diesem Tempo (m/s längs) wirkt die Handbremse ohne Drift: volle Seitenhaftung. */
+export const HANDBRAKE_DRIFT_MIN = 3;
 const bodyGeo = new THREE.BoxGeometry(1, 1, 1);
 const wheelMat = new THREE.MeshLambertMaterial({ color: 0x151515 });
 const paxMat = new THREE.MeshLambertMaterial({ vertexColors: true });
@@ -1023,7 +1025,9 @@ export class Vehicle {
     let grip = spec.grip * roadConditions.grip;
     if (input.handbrake) {
       fs -= Math.sign(fs) * Math.min(Math.abs(fs), brakePower * 0.5 * dt);
-      grip *= 0.15;
+      // Driften nur in Fahrt: Ein stehender Wagen mit angezogener Handbremse (geparkt, an der Ampel) rutscht nach
+      // einem Rempler nicht meterweit zur Seite
+      if (Math.abs(fs) > HANDBRAKE_DRIFT_MIN) grip *= 0.15;
     }
     ls *= Math.exp(-grip * dt);
 
