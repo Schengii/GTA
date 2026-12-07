@@ -55,6 +55,7 @@ import { BRIBE, BRIBE_AMMO } from './traffic/hospitalTerms';
 import { BusPassengers } from './traffic/busPassengers';
 import { waterTime, wetUniform } from './render/materials';
 import { showOfferLine } from './ui/hudGoals';
+import { createSpray } from './render/spray';
 import { createSceneBasics } from './render/sceneSetup';
 import { createCarLights } from './render/carLights';
 import { inCityRiver, riverBlockWater, RIVER_SWIM_Y } from './world/river';
@@ -160,6 +161,7 @@ const DAY_SECONDS = 600;
 const { hemi, sun, ground, water, aimHeadlight } = createSceneBasics(scene);
 /** Lichtflecken der KI-Fahrzeuge bei Nacht (ein InstancedMesh). */
 const carLights = createCarLights(scene);
+const spray = createSpray(scene);
 
 // Stadt (Chunk-Streaming)
 const city = new ChunkManager(scene, 1);
@@ -2275,6 +2277,7 @@ function update(dt: number) {
   if (import.meta.env.DEV && pressed.has('KeyR')) weather.toggle(); // Entwicklertaste
   rain.update(dt, weather.rain, camera.position.x, camera.position.y, camera.position.z);
   if (interior) rain.lines.visible = false;
+  spray.update(dt, interior ? [] : vehicles, wetUniform.value, (x, z) => groundHeight(x, z), camera.position.x, camera.position.z); // Gischt hinter Autos auf nasser Straße
   timeOfDay = (timeOfDay + dt / DAY_SECONDS) % 1;
   if (import.meta.env.DEV && pressed.has('KeyT')) timeOfDay = (timeOfDay + 1 / 24) % 1; // Entwicklertaste
   applyAtmosphere();
