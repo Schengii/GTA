@@ -1923,7 +1923,7 @@ function updateStory(dt: number, px: number, pz: number) {
 
 function updateMissions(dt: number, px: number, pz: number) {
   const ev = missions.update(dt, px, pz, !!driving);
-  if (ev === 'start' && missions.def?.race) race.start(missions.offer, missions.def.steps, city);
+  if (ev === 'start' && missions.def?.race) race.start(missions.offer, missions.def.steps, city, missions.def.offroad);
   if (ev === 'start') { banner(missions.def!.title.toUpperCase()); if (smsJob?.heat) { wanted.atLeast(smsJob.heat); police.report(px, pz); } }
   else if (ev === 'step') banner('WEITER!');
   else if (ev === 'fail') { banner('ZEIT ABGELAUFEN'); smsJob = null; }

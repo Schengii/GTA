@@ -1,10 +1,10 @@
 import { CELL } from '../world/city';
 import { ROAD_CENTER, intersectionCenter } from '../traffic/trafficAI';
-import { SEA_LEVEL, isCityChunk, terrainHeight } from '../world/terrain';
+import { SEA_LEVEL, biomeWeights, isCityChunk, terrainHeight } from '../world/terrain';
 import { CHUNK_SIZE } from '../world/dims';
 
 export interface Step { x: number; z: number; radius: number; needVehicle: boolean; label: string }
-export interface MissionDef { title: string; steps: Step[]; timeLimit: number; reward: number; /** Straßenrennen mit Gegnern (gameplay/race.ts). */ race?: boolean }
+export interface MissionDef { title: string; steps: Step[]; timeLimit: number; reward: number; /** Straßenrennen mit Gegnern (gameplay/race.ts). */ race?: boolean; /** Gelände statt Straßennetz: Gegner fahren direkt (Wüstenrennen). */ offroad?: boolean }
 export type MissionEvent = 'start' | 'step' | 'complete' | 'fail' | 'offer';
 
 const cellOf = (v: number) => Math.round((v - ROAD_CENTER) / CELL);
@@ -44,10 +44,44 @@ export function wildDropoff(rand: () => number, x: number, z: number): { x: numb
   return null;
 }
 
+/** In der Wüste (außerhalb der Stadt)? Dort gibt es Wüstenrennen. */
+export const inDesert = (x: number, z: number) => !isCityChunk(Math.floor(x / CHUNK_SIZE), Math.floor(z / CHUNK_SIZE)) && biomeWeights(x, z).desert > 0.5;
+
+/**
+ * Checkpoints eines Wüstenrennens: fünf Punkte quer durchs Gelände, je 220 bis 380 m voneinander, die Richtung schwenkt
+ * höchstens um 70° (keine Haarnadeln), alle auf festem Boden und außerhalb der Stadt; bevorzugt in der Wüste.
+ */
+export function desertCheckpoints(rand: () => number, x: number, z: number, n = 5): { x: number; z: number }[] {
+  const out: { x: number; z: number }[] = [];
+  let cx = x, cz = z, dir = rand() * Math.PI * 2, flips = 0;
+  for (let i = 0; i < n; i++) {
+    let best: { x: number; z: number; a: number } | null = null;
+    for (let k = 0; k < 12 && !best; k++) {
+      const a = dir + (rand() - 0.5) * (Math.PI * 7 / 9), r = 220 + rand() * 160;
+      const px = cx + Math.sin(a) * r, pz = cz + Math.cos(a) * r;
+      if (terrainHeight(px, pz) < SEA_LEVEL + 1.5 || isCityChunk(Math.floor(px / CHUNK_SIZE), Math.floor(pz / CHUNK_SIZE))) continue;
+      if (k < 8 && biomeWeights(px, pz).desert < 0.4) continue; // erst Wüste versuchen, dann jedes Umland
+      best = { x: px, z: pz, a };
+    }
+    if (!best) { if (++flips > 3) break; dir += Math.PI / 2; i--; continue; } // abbiegen (Meer, Stadtrand); nach drei Versuchen aufgeben
+    out.push({ x: best.x, z: best.z }); cx = best.x; cz = best.z; dir = best.a;
+  }
+  return out;
+}
+
 /** Zufallsmission; Abwechslung durch sechs Arten (Kurier, Rennen, Eilfahrt, Botengang zu Fuß, Landlieferung, Mehrfachlieferung). */
 export function generateMission(rand: () => number, px: number, pz: number): MissionDef {
   const start = { x: px, z: pz };
   const roll = rand();
+  if (roll < 0.45 && inDesert(px, pz)) { // Wüstenrennen: Gegner im Gelände, große Checkpoints
+    const cps = desertCheckpoints(rand, px, pz);
+    if (cps.length === 5) {
+      let total = 0, p = start;
+      for (const c of cps) { total += dist(p, c); p = c; }
+      const steps = cps.map((c, i) => ({ ...c, radius: 14, needVehicle: true, label: `Wüsten-Checkpoint ${i + 1}/5` }));
+      return { title: 'Wüstenrennen', steps, timeLimit: Math.round(total / 14 + 30), reward: Math.round(600 + total * 0.6), race: true, offroad: true };
+    }
+  }
   if (roll < 0.3) {
     const a = randomJunction(rand, px, pz, 1, 3);
     const b = randomJunction(rand, a.x, a.z, 3, 6);

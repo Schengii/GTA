@@ -1,7 +1,7 @@
 import type * as THREE from 'three';
 import { Vehicle, VEHICLE_SPECS, type VehicleSpec } from '../vehicles/vehicle';
 import type { ChunkManager } from '../world/chunkManager';
-import { driveRoute, type RouteState } from '../traffic/autodrive';
+import { driveRoute, driveTo, type RouteState } from '../traffic/autodrive';
 import { DIRS, laneOffset } from '../traffic/trafficAI';
 
 /**
@@ -23,6 +23,8 @@ export const RIVAL_MIN_HP = 60;
 /** So weit fahren Gegner nach dem Ziel weiter (m). */
 const EXIT_RUN = 70;
 export const STUCK_MOVE = 5, STUCK_REPLAN = 4, STUCK_JUMP = 10, UNSEEN = 90;
+/** Wüstenrennen: Tempo (m/s), mit dem Gegner durch Zwischen-Checkpoints fahren. */
+export const OFFROAD_PASS = 22;
 
 export interface Checkpoint { x: number; z: number }
 export interface Rival {
@@ -58,6 +60,8 @@ export class StreetRace {
   rivals: Rival[] = [];
   checkpoints: Checkpoint[] = [];
   countdown = 0;
+  /** Wüstenrennen: Gegner fahren direkt durchs Gelände statt über das Straßennetz. */
+  offroad = false;
   /** Nächster freier Zielplatz (Gegner und Spieler zählen in Reihenfolge der Zielankunft). */
   private nextPlace = 1;
 
@@ -65,9 +69,10 @@ export class StreetRace {
 
   get active() { return this.checkpoints.length > 0; }
 
-  start(start: Checkpoint, checkpoints: Checkpoint[], world: ChunkManager | null) {
+  start(start: Checkpoint, checkpoints: Checkpoint[], world: ChunkManager | null, offroad = false) {
     this.end();
     this.checkpoints = checkpoints;
+    this.offroad = offroad;
     this.countdown = RACE_COUNTDOWN;
     this.nextPlace = 1;
     const free = (x: number, z: number) => (!world || !world.pushOutCircle(x, z, 1.4)) && !this.vehicles.some((w) => Math.hypot(w.x - x, w.z - z) < 5);
@@ -90,11 +95,11 @@ export class StreetRace {
       if (r.out || !this.vehicles.includes(r.v) || r.v.wrecked) { r.out = true; continue; }
       if (r.v.hp < RIVAL_MIN_HP) r.v.hp = RIVAL_MIN_HP;
       if (r.place !== null) { // im Ziel: ausrollen und ein Stück weiter abstellen
-        if (r.exit) driveRoute(r.v, r.st, r.exit.x, r.exit.z, 4, dt, world); else r.v.update(dt, { throttle: 0, steer: 0, handbrake: true }, world);
+        if (r.exit) this.drive(r, r.exit.x, r.exit.z, 4, dt, world, false); else r.v.update(dt, { throttle: 0, steer: 0, handbrake: true }, world);
         continue;
       }
       const cp = this.checkpoints[r.cp], last = r.cp === this.checkpoints.length - 1;
-      let d = driveRoute(r.v, r.st, cp.x, cp.z, last ? 3 : 0, dt, world);
+      let d = this.drive(r, cp.x, cp.z, last ? 3 : 0, dt, world, !last);
       if (Math.hypot(r.v.x - r.ref.x, r.v.z - r.ref.z) > STUCK_MOVE) { r.ref = { x: r.v.x, z: r.v.z }; r.still = 0; }
       else {
         const before = r.still;
@@ -119,6 +124,11 @@ export class StreetRace {
     return arrived;
   }
 
+  /** Ein Fahrschritt zum Punkt: im Gelände direkt (Zwischenpunkte ohne Anhalten), sonst über das Straßennetz. */
+  private drive(r: Rival, x: number, z: number, stop: number, dt: number, world: ChunkManager | null, pass: boolean) {
+    return this.offroad ? driveTo(r.v, r.st, x, z, stop, dt, world, pass ? OFFROAD_PASS : undefined) : driveRoute(r.v, r.st, x, z, stop, dt, world);
+  }
+
   /** Platz des Spielers bei `cp` erreichten Checkpoints und `dist` Metern bis zum nächsten. */
   place(cp: number, dist: number) {
     return racePlace({ cp, dist }, this.rivals.map((r) => ({ cp: r.cp, dist: r.cp < this.checkpoints.length ? Math.hypot(this.checkpoints[r.cp].x - r.v.x, this.checkpoints[r.cp].z - r.v.z) : 0, done: r.place !== null, out: r.out })));
@@ -141,5 +151,6 @@ export class StreetRace {
     this.rivals = [];
     this.checkpoints = [];
     this.countdown = 0;
+    this.offroad = false;
   }
 }

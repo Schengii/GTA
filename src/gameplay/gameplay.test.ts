@@ -688,3 +688,34 @@ describe('Kampfpanzer kaufen', () => {
     expect(called).toBe(false);
   });
 });
+
+import { desertCheckpoints, inDesert } from './missions';
+describe('Wüstenrennen', () => {
+  const r = () => { let s = 3; return () => ((s = (s * 16807) % 2147483647) / 2147483647); };
+  // Wüste liegt im Osten: Punkt weit draußen suchen
+  const start = (() => { for (let x = 900; x < 4000; x += 50) if (inDesert(x, 100)) return { x, z: 100 }; return null; })()!;
+  it('gibt es nur in der Wüste, mit fünf Checkpoints auf festem Boden außerhalb der Stadt', () => {
+    expect(start).not.toBeNull();
+    expect(inDesert(55, 55)).toBe(false);
+    const rand = r();
+    let found = 0;
+    for (let i = 0; i < 40 && found < 3; i++) {
+      const m = generateMission(rand, start.x, start.z);
+      if (m.title !== 'Wüstenrennen') continue;
+      found++;
+      expect(m.race && m.offroad).toBe(true);
+      expect(m.steps).toHaveLength(5);
+      for (const s of m.steps) {
+        expect(terrainHeight(s.x, s.z)).toBeGreaterThan(SEA_LEVEL + 1);
+        expect(isCityChunk(Math.floor(s.x / CHUNK_SIZE), Math.floor(s.z / CHUNK_SIZE))).toBe(false);
+      }
+    }
+    expect(found).toBeGreaterThan(0);
+  });
+  it('Checkpoints liegen 220 bis 380 m auseinander', () => {
+    const cps = desertCheckpoints(r(), start.x, start.z);
+    expect(cps).toHaveLength(5);
+    let p = start;
+    for (const c of cps) { const d = Math.hypot(c.x - p.x, c.z - p.z); expect(d).toBeGreaterThan(219); expect(d).toBeLessThan(381); p = c; }
+  });
+});
