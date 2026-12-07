@@ -1484,6 +1484,7 @@ const lockupEnv: LockupEnv = {
   interior: () => interior,
   playerPos: () => ({ x: player.position.x, z: player.position.z }),
   pressed: (c) => pressed.has(c),
+  held: (c) => keys.has(c),
   banner, hint: (t) => { hintEl.textContent = t; }, leaveShop: () => leaveShop(),
   wantedAtLeast: (h) => wanted.atLeast(h),
   sfx: { unlock: () => sfx.unlock(), crash: (n) => sfx.crash(n), shot: () => sfx.shot() },
@@ -1534,6 +1535,19 @@ const jailer = createJail(lockupEnv, () => {
   player.rotation.y = Math.PI / 2; yaw = -Math.PI / 2;
 });
 const startJail = (stars: number) => jailer.start(stars);
+/** Der Wärter (Figur hinter dem Tresen) macht seinen Rundgang sichtbar: im Anmarsch läuft er zum Zellengitter, schaut hinein, geht zurück. */
+function jailGuardWalk(dt: number) {
+  const j = jailer.state, it = interior;
+  if (!j || !it || it.kind !== 'prison') return;
+  const g = it.data.clerk, home = { x: 0, z: CLERK_Z + 0.4 }, cell = { x: -3.3, z: player.position.z - it.cz };
+  const p0 = g.group.position, corner = { x: -3.3, z: home.z }; // links am Tresen vorbei, nie hindurch
+  const target = j.guard.phase === 'away' ? (p0.z > home.z + 0.1 && p0.x < -3.2 ? corner : home) : (p0.x > -3.25 ? corner : cell);
+  const p = g.group.position, dx = target.x - p.x, dz = target.z - p.z, d = Math.hypot(dx, dz);
+  const step = Math.min(d, 3.2 * dt);
+  if (d > 0.05) { p.x += (dx / d) * step; p.z += (dz / d) * step; g.group.rotation.y = Math.atan2(dx, dz); }
+  else g.group.rotation.y = j.guard.phase === 'away' ? 0 : -Math.PI / 2; // am Gitter: blickt in die Zelle
+  g.animate(d > 0.05 ? 3.2 : 0, dt);
+}
 /** Restzeit einer geladenen Haft, solange das Innenraum-Modul noch lädt (siehe loadInterior). */
 let pendingJail = 0;
 
@@ -2279,6 +2293,7 @@ function update(dt: number) {
   updateFuelStation();
   updateContacts(dt);
   jailer.update(dt);
+  jailGuardWalk(dt);
   bankAlarm.update(dt);
   vans.update(dt, player.position.x, player.position.z);
   stalls.updateVendors(dt, player.position.x, player.position.z);

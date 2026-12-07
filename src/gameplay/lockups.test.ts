@@ -1,5 +1,5 @@
 import { describe, it, expect, afterEach } from 'vitest';
-import { createJail, createBankAlarm, type LockupEnv } from './lockups';
+import { CAUGHT_TIME, SAW_TIME, createJail, createBankAlarm, type LockupEnv } from './lockups';
 import { seedRandom } from '../testUtil';
 
 function makeEnv(kind: string, pressed: Set<string>) {
@@ -9,7 +9,7 @@ function makeEnv(kind: string, pressed: Set<string>) {
   const env: LockupEnv = {
     interior: () => (inside ? { kind, cx: 0, cz: 0, data: { guard: guard as never } } : null),
     playerPos: () => ({ x: 1, z: 0 }),
-    pressed: (c) => pressed.has(c),
+    pressed: (c) => pressed.has(c), held: (c) => pressed.has(c),
     banner: (t) => log.push('banner:' + t), hint: () => {}, leaveShop: () => { inside = false; log.push('leave'); },
     wantedAtLeast: (h) => log.push('wanted:' + h),
     sfx: { unlock: () => {}, crash: () => {}, shot: () => log.push('shot') },
@@ -31,29 +31,37 @@ describe('Gefängnis', () => {
     expect(j.state).toBeNull();
     expect(log).toContain('leave');
   });
-  it('Ausbruch: Fehlschlag verlängert, Erfolg gibt Fahndung', () => {
-    const p = new Set(['KeyF']);
+  it('Ausbruch: Sägen, während die Wache schaut, wird erwischt; ungestört durchsägen befreit', () => {
+    const p = new Set<string>();
     const { env, log } = makeEnv('prison', p);
     restore = seedRandom(1);
     const j = createJail(env, () => {});
     j.start(1);
     const t0 = j.state!.t;
-    Math.random = () => 0.9; j.update(0.1);
-    expect(j.state!.t).toBeGreaterThan(t0);
-    Math.random = () => 0.1; j.state!.fcd = 0; j.update(0.1);
+    p.add('KeyF');
+    j.update(1);
+    expect(j.state!.saw).toBeGreaterThan(0);
+    const saw = j.state!.saw;
+    j.state!.guard = { phase: 'watch', t: 2 };
+    j.update(0.1);
+    expect(j.state!.t).toBeGreaterThan(t0 + CAUGHT_TIME - 2);
+    expect(j.state!.saw).toBeLessThan(saw);
+    expect(log.filter((l) => l === 'shot').length).toBe(3); // Wachen schießen beim Erwischen
+    j.state!.guard = { phase: 'away', t: 99 };
+    for (let i = 0; i < Math.ceil(SAW_TIME / 0.5) + 1 && j.state; i++) j.update(0.5);
     expect(j.state).toBeNull();
     expect(log).toContain('wanted:8');
+    expect(log.filter((l) => l === 'shot').length).toBe(3); // unbemerkt raus: keine weiteren Schüsse
   });
-  it('Wachen schießen bei Fluchtversuch (Fehlschlag und Erfolg)', () => {
-    const p = new Set(['KeyF']);
-    const { env, log } = makeEnv('prison', p);
+  it('Wache kündigt sich mit Schritten an, ehe sie schaut', () => {
+    const { env } = makeEnv('prison', new Set());
     const j = createJail(env, () => {});
     j.start(1);
-    Math.random = () => 0.9; j.update(0.1);
-    expect(log.filter((l) => l === 'shot').length).toBe(3);
-    Math.random = () => 0.1; j.state!.fcd = 0; j.update(0.1);
-    expect(log.filter((l) => l === 'shot').length).toBe(6);
-    expect(log.filter((l) => l.startsWith('hurt:')).length).toBe(3); // beim Fehlschlag (0,9) kein Treffer, bei Erfolg (0,1) alle drei
+    j.state!.guard = { phase: 'away', t: 0.05 };
+    j.update(0.1);
+    expect(j.state!.guard.phase).toBe('coming');
+    j.update(2);
+    expect(j.state!.guard.phase).toBe('watch');
   });
 });
 
