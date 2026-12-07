@@ -54,6 +54,7 @@ import type { MedicService } from './traffic/medics';
 import { BRIBE, BRIBE_AMMO } from './traffic/hospitalTerms';
 import { BusPassengers } from './traffic/busPassengers';
 import { waterTime, wetUniform } from './render/materials';
+import { showOfferLine } from './ui/hudGoals';
 import { createSceneBasics } from './render/sceneSetup';
 import { createCarLights } from './render/carLights';
 import { inCityRiver, riverBlockWater, RIVER_SWIM_Y } from './world/river';
@@ -1896,7 +1897,7 @@ function updateMissions(dt: number, px: number, pz: number) {
       missionEl.textContent = `${missions.def.title}: ${t.label} · ${d} m · ${Math.ceil(missions.timeLeft)} s`;
       if (race.active) missionEl.textContent = race.countdown > 0 ? `${missions.def.title}: START IN ${Math.ceil(race.countdown)} …` : missionEl.textContent + ` · Platz ${race.place(missions.step, d)}/${race.rivals.length + 1}`;
       if (t.needVehicle && !driving) missionEl.textContent += ' · Du musst im Auto sitzen!';
-    } else missionEl.textContent = `Gelber Marker: ${t.label} · ${d} m`;
+    } else missionEl.textContent = showOfferLine(!!storyEl.textContent, d) ? `Gelber Marker: ${t.label} · ${d} m` : '';
   } else missionEl.textContent = '';
 }
 
