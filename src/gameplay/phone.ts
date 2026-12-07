@@ -25,6 +25,10 @@ export interface PhoneEnv {
   clearWaypoint: () => string;
   /** Kontakt um einen Auftrag bitten (Markierung wird gesetzt); liefert seine Antwort. */
   requestJob: (contact: string) => string;
+  /** Tierfoto in Blickrichtung (gameplay/photo.ts); liefert die Meldung. */
+  photo: () => string;
+  /** Hinweis zur Kamera (Album-Stand). */
+  photoHint: () => string;
 }
 
 /** Kontakte, die per SMS Aufträge schicken: Bonus auf die Belohnung, Wartezeit bis zum nächsten Auftrag (Spielsekunden), Fahndungshitze bei heißer Ware. */
@@ -71,6 +75,7 @@ export function phoneHome(env: PhoneEnv): PhonePage {
       { label: 'Bank', hint: `Konto $${env.bank()}`, run: () => bankPage(env) },
       { label: 'Aufträge', hint: 'Tony · Lena · Vince per SMS', run: () => jobsPage(env) },
       { label: 'Navi', hint: 'Zuhause, Tankstelle, Wache, Basis, Flughafen', run: () => navPage(env) },
+      { label: 'Kamera', hint: env.photoHint(), run: () => env.photo() },
     ],
   };
 }

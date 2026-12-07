@@ -51,6 +51,23 @@ describe('Straßenrennen', () => {
     expect(race.active).toBe(false);
   });
 
+  it('Wüstenrennen: Gegner fahren direkt durchs Gelände und kommen ins Ziel', () => {
+    const vehicles: Vehicle[] = [];
+    const race = new StreetRace(new THREE.Scene(), vehicles);
+    const s = { x: 2000, z: 100 };
+    const cps = [{ x: 2250, z: 150 }, { x: 2480, z: 320 }, { x: 2700, z: 300 }];
+    race.start(s, cps, null, true);
+    expect(race.offroad).toBe(true);
+    expect(race.rivals).toHaveLength(2);
+    const places: number[] = [];
+    let time = 0;
+    for (; time < 150 && places.length < 2; time += 0.05) for (const r of race.update(0.05, null)) places.push(r.place!);
+    expect(places).toEqual([1, 2]);
+    expect(time).toBeLessThan(90); // rund 750 m ohne Straßen
+    race.end();
+    expect(race.offroad).toBe(false);
+  });
+
   it('übernommener oder zerstörter Gegner scheidet aus', () => {
     const vehicles: Vehicle[] = [];
     const race = new StreetRace(new THREE.Scene(), vehicles);

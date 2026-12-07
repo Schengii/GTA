@@ -15,6 +15,8 @@ function env(over: Partial<PhoneEnv> = {}) {
     setWaypoint: (x, z, l) => { log.push(`wp:${l}:${x},${z}`); return 'Markiert'; },
     clearWaypoint: () => { log.push('clear'); return 'gelöscht'; },
     requestJob: (c) => { log.push('job:' + c); return 'Auftrag'; },
+    photo: () => { log.push('photo'); return 'Foto'; },
+    photoHint: () => 'Tierfotos 0/3',
     ...over,
   };
   return { e, log, state: () => ({ money, bank }) };
@@ -25,12 +27,12 @@ describe('Handy', () => {
     expect(taxiFare(10)).toBe(15);
     expect(taxiFare(1200)).toBe(100);
   });
-  it('öffnen, Startseite hat sechs Einträge, schließen', () => {
+  it('öffnen, Startseite hat sieben Einträge, schließen', () => {
     const { e } = env();
     const m = new PhoneMenu(e);
     expect(m.view()).toBeNull();
     m.show();
-    expect(m.view()!.items.map((i) => i.label)).toEqual(['Notruf', 'Taxi', 'Wagen holen', 'Bank', 'Aufträge', 'Navi']);
+    expect(m.view()!.items.map((i) => i.label)).toEqual(['Notruf', 'Taxi', 'Wagen holen', 'Bank', 'Aufträge', 'Navi', 'Kamera']);
     m.hide();
     expect(m.open).toBe(false);
   });
@@ -123,5 +125,17 @@ describe('Auftragsvergabe per SMS', () => {
     const v = JOB_CONTACTS.find((c) => c.name === 'Vince')!;
     expect(v.heat).toBeGreaterThan(0);
     expect(v.bonus).toBeGreaterThan(JOB_CONTACTS.find((c) => c.name === 'Tony')!.bonus);
+  });
+});
+
+describe('Handy-Kamera', () => {
+  it('steht im Hauptmenü und macht ein Foto', () => {
+    const { e, log } = env();
+    const m = new PhoneMenu(e);
+    m.show();
+    const i = m.view()!.items.findIndex((x) => x.label === 'Kamera');
+    expect(i).toBeGreaterThanOrEqual(0);
+    m.choose(i + 1);
+    expect(log).toContain('photo');
   });
 });

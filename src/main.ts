@@ -48,6 +48,7 @@ import { PedestrianManager, type Ped } from './npc/pedestrians';
 import { TrafficManager } from './traffic/trafficManager';
 import { CountryTraffic } from './traffic/countryTraffic';
 import { Wildlife } from './world/wildlife';
+import { PHOTO_KINDS, PhotoAlbum, photoCount } from './gameplay/photo';
 import { ParkedCars } from './vehicles/parkedCars';
 import type { RescueHooks, RescueService } from './traffic/rescue';
 import type { MedicService } from './traffic/medics';
@@ -102,7 +103,9 @@ import { overpassHeight } from './world/overpass';
 import { SoldCars } from './gameplay/carSale';
 import { TaxiPassenger } from './gameplay/taxiPassenger';
 import { runStoryCommands, type StoryExecEnv } from './gameplay/storyExec';
-import { SIDE_CHAPTERS, StoryRunner, cellPos, type Cmd, type Line } from './gameplay/story';
+import { StoryRunner, cellPos, type Cmd, type Line } from './gameplay/story';
+// Kapiteldaten als eigener Chunk (hält das Hauptbundle klein): ohne await nachgeladen, bis dahin ruht die Story (StoryRunner.ready)
+const chaptersLoad = import('./gameplay/chapters');
 import { streetAt } from './world/names';
 import { createRiding } from './gameplay/ridingWiring';
 import { BigMap, Minimap, TRAM_COLOR, type MapDot } from './ui/minimap';
@@ -219,6 +222,7 @@ let trainHitCd = 0;
 const TRAM_HIT_DAMAGE = 80;
 const countryTraffic = new CountryTraffic(scene, vehicles, 9);
 const wildlife = new Wildlife(scene, 14);
+const album = new PhotoAlbum();
 const parkedCars = new ParkedCars(scene, vehicles, 22);
 const busPassengers = new BusPassengers(scene);
 const pedestrians = new PedestrianManager(scene, 40);
@@ -413,7 +417,8 @@ marker.children[0].position.y = 45;
 scene.add(marker);
 // Story: Dialogfenster, Marker, markierte Fahrzeuge
 const story = new StoryRunner(loadSave()?.story ?? 0);
-const side = new StoryRunner(loadSave()?.side ?? 0, SIDE_CHAPTERS, true);
+const side = new StoryRunner(loadSave()?.side ?? 0, [], true);
+void chaptersLoad.then((m) => { story.setChapters(m.CHAPTERS); side.setChapters(m.sideChapters({ doorOf: (id) => propertyPos(id).door, PIER_X, PIER_Z, PIER_LEN })); });
 const storyVehicles = new Map<string, Vehicle>();
 let dialogue: { lines: Line[]; i: number } | null = null;
 const storyMarker = new THREE.Group();
@@ -1621,6 +1626,15 @@ const phoneEnv = createPhoneEnv({
   home: () => home, pos: phonePos, blocked: phoneBlock, indoors: () => !!interior, driving: () => driving, riding: () => !!riding,
   lastDriven: () => lastDriven, questBusy: () => questBusy, waypoint: () => waypoint, setWaypoint: (w) => { waypoint = w; },
   setSmsJob: (c) => { smsJob = c; },
+  photo: () => {
+    camera.getWorldDirection(camDir);
+    const r = album.shoot({ x: camera.position.x, y: camera.position.y, z: camera.position.z, dx: camDir.x, dy: camDir.y, dz: camDir.z }, wildlife.list, progress.photoMask);
+    progress.photoMask = r.mask;
+    if (r.pay) stats.earn(r.pay);
+    flashPhoto();
+    return r.text;
+  },
+  photoHint: () => `Tierfotos ${photoCount(progress.photoMask)}/${PHOTO_KINDS.length}`,
   taxiRide: (x, z, fare) => {
     phone.hide(); phoneView.render();
     startCine({ kind: 'fade', done: () => {
@@ -1632,6 +1646,11 @@ const phoneEnv = createPhoneEnv({
   },
 });
 const phone = new PhoneMenu(phoneEnv);
+/** Blitz beim Foto: kurzes weißes Aufleuchten über dem Bild. */
+const flashEl = Object.assign(document.createElement('div'), { id: 'photoFlash' });
+flashEl.style.cssText = 'position:fixed;inset:0;background:#fff;opacity:0;pointer-events:none;transition:opacity .35s;z-index:40';
+document.body.append(flashEl);
+function flashPhoto() { flashEl.style.transition = 'none'; flashEl.style.opacity = '0.7'; void flashEl.offsetWidth; flashEl.style.transition = 'opacity .35s'; flashEl.style.opacity = '0'; }
 const phoneView = createPhoneView(phone, () => formatClock(timeOfDay), () => {});
 const closePhone = () => { phone.hide(); phoneView.render(); };
 input.onKeyDown((e) => {
@@ -1920,7 +1939,7 @@ function updateStory(dt: number, px: number, pz: number) {
 
 function updateMissions(dt: number, px: number, pz: number) {
   const ev = missions.update(dt, px, pz, !!driving);
-  if (ev === 'start' && missions.def?.race) race.start(missions.offer, missions.def.steps, city);
+  if (ev === 'start' && missions.def?.race) race.start(missions.offer, missions.def.steps, city, missions.def.offroad);
   if (ev === 'start') { banner(missions.def!.title.toUpperCase()); if (smsJob?.heat) { wanted.atLeast(smsJob.heat); police.report(px, pz); } }
   else if (ev === 'step') banner('WEITER!');
   else if (ev === 'fail') { banner('ZEIT ABGELAUFEN'); smsJob = null; }
@@ -2264,6 +2283,7 @@ function update(dt: number) {
   busPassengers.update(dt, player.position.x, player.position.z, city.busStopsNear(player.position.x, player.position.z, 110), traffic.buses);
   countryTraffic.update(dt, player.position.x, player.position.z, city, obstacles);
   parkedCars.update(dt, player.position.x, player.position.z, city, driving);
+  album.update(dt);
   wildlife.update(dt, player.position.x, player.position.z, [
     ...(driving || interior ? [] : [{ x: player.position.x, z: player.position.z, speed: 1 }]),
     ...vehicles.filter((v) => v.speed > 1 && Math.hypot(v.x - player.position.x, v.z - player.position.z) < 200).map((v) => ({ x: v.x, z: v.z, speed: v.speed })),
