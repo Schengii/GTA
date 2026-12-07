@@ -4,6 +4,7 @@ import { createHuman, type Human } from '../npc/human';
 import { SHOPS, type ShopKind } from '../gameplay/shops';
 import { VEHICLE_SPECS, Vehicle } from '../vehicles/vehicle';
 import { CLERK_Z, ROOM, type Interior } from './interiorLayout';
+import { merge, rod, vbox, vcyl } from '../render/vcGeo';
 export * from './interiorLayout';
 
 const THEME: Record<ShopKind, { wall: number; floor: number; accent: number }> = {
@@ -401,6 +402,95 @@ function addGarageRoom(group: THREE.Group) {
 }
 
 /** Autohaus-Zusätze: Schachbrettboden, Pflanzen, Deckenstrahler über den Fahrzeugen. */
+/** Ein Mesh aus vielen kleinen Quadern mit Vertexfarben (Waren, Schmuck): ein Zeichenaufruf statt Dutzender. */
+const vcMat = new THREE.MeshLambertMaterial({ vertexColors: true });
+const vcMesh = (parts: THREE.BufferGeometry[]) => new THREE.Mesh(merge(parts), vcMat);
+const PRODUCT_COLORS = [0xd8342a, 0x2a6fd8, 0xf2c200, 0x2fa84f, 0xf07a1a, 0x8a3ad0, 0xeeeeee, 0x1a1a1a];
+
+/** Tankstellen-Kiosk: Regale mit Waren, Kühlschränke mit Leuchttüren, Kaffeeautomat, Zeitungsständer, Zigaretten hinter der Kasse. */
+function addKioskRoom(group: THREE.Group) {
+  const { hx, hz } = ROOM;
+  group.add(canvasPlane(hx * 2 - 0.1, hz * 2 - 0.1, 128, 128, checker('#d9dcdf', '#b8bcc0'), 0, 0.115, 0, { rotX: -Math.PI / 2, repeat: [hx * 0.8, hz * 0.8] }));
+  // Theke mit Kasse, Lottoständer
+  group.add(box(5.4, 1.05, 0.9, 0xe07b1a, 0, 0.55, CLERK_Z + 1.5), box(5.6, 0.1, 1.1, 0xeeeeee, 0, 1.1, CLERK_Z + 1.5));
+  group.add(box(0.5, 0.3, 0.4, 0x2a2d31, 1.2, 1.3, CLERK_Z + 1.4), box(0.4, 0.22, 0.04, 0x6ad0ff, 1.2, 1.5, CLERK_Z + 1.2));
+  group.add(box(0.7, 0.5, 0.3, 0xd8342a, -1.6, 1.4, CLERK_Z + 1.6));
+  const goods: THREE.BufferGeometry[] = [];
+  let c = 0;
+  const col = () => PRODUCT_COLORS[((c = (c + 1) | 0) * 5 + (c >> 2)) % PRODUCT_COLORS.length]; // alle Farben, ohne festes Muster
+  // Zigarettenregal hinter dem Verkäufer
+  goods.push(vbox(4.2, 1.2, 0.35, 0, 1.8, -hz + 0.2, 0x5a4632)); // unter dem Schild
+  for (let r = 0; r < 4; r++) for (let k = 0; k < 14; k++) goods.push(vbox(0.22, 0.22, 0.1, -1.95 + k * 0.3, 1.35 + r * 0.3, -hz + 0.42, col()));
+  // Zwei Regalgondeln links und rechts des Gangs zur Theke
+  for (const sx of [-1, 1]) {
+    const gx = sx * 4.2;
+    goods.push(vbox(0.5, 1.5, 3.2, gx, 0.75, 2.0, 0x4a5a6a), vbox(0.92, 0.12, 3.22, gx, 0.08, 2.0, 0x2a3440), vbox(0.94, 0.08, 3.3, gx, 1.54, 2.0, 0xe07b1a));
+    for (let lv = 0; lv < 3; lv++) goods.push(vbox(0.92, 0.04, 3.2, gx, 0.2 + lv * 0.45, 2.0, 0xb8bcc0)); // Fachböden
+    for (const face of [-1, 1]) for (let lv = 0; lv < 3; lv++) for (let k = 0; k < 7; k++) {
+      goods.push(vbox(0.18, 0.28 - (k % 3) * 0.04, 0.36, gx + face * 0.35, 0.36 + lv * 0.45 - (k % 3) * 0.02, 0.65 + k * 0.45, col()));
+    }
+  }
+  // Kühlschränke an der linken Wand: Rahmen, Leuchtfläche, Flaschen
+  goods.push(vbox(0.9, 0.25, 5.8, -hx + 0.45, 0.12, 1.75, 0xdfe3e6), vbox(0.9, 0.2, 5.8, -hx + 0.45, 2.2, 1.75, 0xdfe3e6)); // Sockel, Blende
+  for (const z of [-1.15, 4.65]) goods.push(vbox(0.9, 2.3, 0.1, -hx + 0.45, 1.15, z, 0xdfe3e6)); // Seitenwände
+  for (let lv = 0; lv < 4; lv++) {
+    goods.push(vbox(0.6, 0.03, 5.7, -hx + 0.45, 0.3 + lv * 0.5, 1.75, 0x9aa0a6)); // Fachboden
+    for (let k = 0; k < 15; k++) goods.push(vcylBottle(-hx + 0.5, 0.47 + lv * 0.5, -0.8 + k * 0.38, col()));
+  }
+  // Kaffeeautomat und Zeitungsständer rechts
+  goods.push(vbox(1.0, 1.0, 2.6, hx - 0.5, 0.5, 1.4, 0x8a6a3c), vbox(0.6, 0.9, 0.6, hx - 0.5, 1.45, 0.8, 0x2a2d31), vbox(0.5, 0.5, 0.5, hx - 0.5, 1.25, 2.0, 0x9aa0a6));
+  goods.push(vbox(0.5, 1.2, 1.4, hx - 0.4, 0.6, 4.1, 0x3a3f47));
+  for (let k = 0; k < 4; k++) goods.push(vbox(0.06, 0.4, 0.3, hx - 0.68, 0.5 + k * 0.25, 3.7 + (k % 2) * 0.6, k % 2 ? 0xeeeeee : 0xf2e6c8));
+  group.add(vcMesh(goods));
+  group.add(glowBox(0.04, 1.85, 5.6, 0xd8f4ff, -hx + 0.12, 1.2, 1.75)); // beleuchtete Rückwand
+  group.add(glassBox(0.04, 1.95, 5.7, -hx + 0.88, 1.2, 1.75, 0xcfe8f0, 0.25)); // Glastüren
+  for (let k = 1; k < 4; k++) group.add(box(0.06, 1.95, 0.05, 0xc9ced3, -hx + 0.9, 1.2, -1.1 + k * 1.43));
+  for (const x of [-4.2, 0, 4.2]) group.add(glowBox(2.4, 0.06, 0.5, 0xf4f8ff, x, 3.9, 1.5));
+}
+
+/** Flasche als kleiner Zylinder (Kühlschrank). */
+const vcylBottle = (x: number, y: number, z: number, color: number) => vcyl(0.08, 0.08, 0.32, x, y, z, color, 6);
+
+/** Schaufenster des Juweliers: Sockel, Glashaube und leuchtender Boden; Schmuck kommt in `items`. */
+const VITRINES: [number, number][] = [[-5.2, -0.4], [-5.2, 1.7], [-5.2, 3.8], [5.2, -0.4], [5.2, 1.7], [5.2, 3.8]];
+
+/** Juwelier: Vitrinen mit Ringen, Ketten und Steinen, Glastheke, Tresortür, Spiegel, Teppich und Kronleuchter. */
+function addJewelryRoom(group: THREE.Group) {
+  const { hx, hz } = ROOM;
+  group.add(box(5.0, 0.02, hz * 2 - 2.0, 0x5a1e2a, 0, 0.11, 0.6)); // Läufer zur Theke
+  const solid: THREE.BufferGeometry[] = [], items: THREE.BufferGeometry[] = [];
+  const GOLD = 0xd4af37, SILVER = 0xd8dde2, GEMS = [0xe0204a, 0x2a6fd8, 0x2fc070, 0xf8f8ff];
+  let c = 0;
+  const gem = () => GEMS[(c = (c + 1) % GEMS.length)];
+  /** Schmuckstücke auf einer Fläche (Mitte x/z, Breite w, Tiefe d, Höhe y). */
+  const jewels = (x: number, y: number, z: number, w: number, d: number) => {
+    for (let i = 0; i < 4; i++) for (let j = 0; j < 2; j++) {
+      const px = x - w / 2 + (i + 0.5) * (w / 4), pz = z - d / 2 + (j + 0.5) * (d / 2), kind = (i + j * 3) % 3;
+      if (kind === 0) items.push(vcyl(0.07, 0.07, 0.03, px, y + 0.03, pz, (i + j) % 2 ? GOLD : SILVER, 8), vbox(0.04, 0.04, 0.04, px, y + 0.07, pz, gem())); // Ring mit Stein
+      else if (kind === 1) items.push(vbox(0.06, 0.22, 0.02, px, y + 0.12, pz, 0x2a2a2a), vbox(0.16, 0.03, 0.03, px, y + 0.2, pz, GOLD), vbox(0.05, 0.05, 0.03, px, y + 0.08, pz, gem())); // Kette auf Büste
+      else items.push(vbox(0.1, 0.06, 0.1, px, y + 0.04, pz, gem()));
+    }
+  };
+  // Theke: Holzsockel, Glasaufsatz, Schmuck darin
+  solid.push(vbox(5.4, 0.9, 0.9, 0, 0.45, CLERK_Z + 1.5, 0x3a2418), vbox(5.5, 0.06, 1.0, 0, 0.92, CLERK_Z + 1.5, 0xc9a227));
+  jewels(-1.4, 0.95, CLERK_Z + 1.5, 2.2, 0.7); jewels(1.4, 0.95, CLERK_Z + 1.5, 2.2, 0.7);
+  group.add(glassBox(5.3, 0.4, 0.85, 0, 1.15, CLERK_Z + 1.5, 0xcfe8f0, 0.22));
+  for (const [x, z] of VITRINES) {
+    solid.push(vbox(1.4, 0.9, 0.9, x, 0.45, z, 0x2a1a14), vbox(1.44, 0.05, 0.94, x, 0.92, z, GOLD));
+    jewels(x, 0.95, z, 1.2, 0.7);
+    group.add(glassBox(1.36, 0.45, 0.86, x, 1.18, z, 0xcfe8f0, 0.22));
+  }
+  // Tresortür hinten links, Spiegel an den Seitenwänden
+  solid.push(vbox(1.6, 2.2, 0.12, -5.6, 1.2, -hz + 0.08, 0x7a8088), vcyl(0.35, 0.35, 0.1, -5.6, 1.3, -hz + 0.18, 0x5a6068, 12));
+  for (let k = 0; k < 6; k++) { const a = (k / 6) * Math.PI * 2; solid.push(rod(-5.6, 1.3, -hz + 0.24, -5.6 + Math.cos(a) * 0.45, 1.3 + Math.sin(a) * 0.45, -hz + 0.24, 0.025, 0xc9ced3)); }
+  for (const sx of [-1, 1]) solid.push(vbox(0.04, 1.8, 1.6, sx * (hx - 0.09), 1.8, -1.6, 0xb8d4e0), vbox(0.06, 1.95, 1.75, sx * (hx - 0.04), 1.8, -1.6, GOLD)); // Spiegel vor dem Goldrahmen
+  // Pflanzen an der Tür
+  for (const sx of [-1, 1]) solid.push(vcyl(0.3, 0.25, 0.5, sx * (hx - 0.9), 0.25, hz - 1.0, 0x2a1a14, 10), vbox(0.6, 0.8, 0.6, sx * (hx - 0.9), 0.9, hz - 1.0, 0x2f7a3a));
+  group.add(vcMesh(solid), vcMesh(items));
+  // Kronleuchter
+  for (const x of [-3.5, 3.5]) { group.add(box(0.03, 0.6, 0.03, GOLD, x, 3.7, 1.6)); for (let k = 0; k < 5; k++) { const a = (k / 5) * Math.PI * 2; group.add(glowBox(0.1, 0.16, 0.1, 0xfff0c8, x + Math.cos(a) * 0.4, 3.35, 1.6 + Math.sin(a) * 0.4)); } }
+}
+
 function addDealerExtras(group: THREE.Group) {
   const { hx, hz } = ROOM;
   group.add(canvasPlane(hx * 2 - 0.1, hz * 2 - 0.1, 128, 128, checker('#3a3f47', '#6b727c'), 0, 0.115, 0, { rotX: -Math.PI / 2, repeat: [hx * 0.5, hz * 0.4] }));
@@ -427,7 +517,9 @@ export function buildInterior(kind: ShopKind): Interior {
   else if (kind === 'gun') addGunRoom(group);
   else if (kind === 'garage') addGarageRoom(group);
   else if (kind === 'bank' || kind === 'hospital' || kind === 'prison' || kind === 'police' || kind === 'military' || kind === 'airport' || kind === 'realtor' || kind === 'tower' || kind === 'hangar' || kind === 'barracks' || kind === 'armory' || kind === 'infirmary' || kind === 'hotel') addServiceRoom(group, kind);
-  else {
+  else if (kind === 'kiosk') addKioskRoom(group);
+  else if (kind === 'jewelry') addJewelryRoom(group);
+  else { // Autohaus (und Ersatz für Arten ohne eigene Einrichtung)
     group.add(box(5.4, 1.05, 0.9, t.accent, 0, 0.55, CLERK_Z + 1.5));
     group.add(box(5.6, 0.1, 1.1, 0xdddddd, 0, 1.1, CLERK_Z + 1.5));
     addShowroom(group);
