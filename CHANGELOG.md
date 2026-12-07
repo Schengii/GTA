@@ -12,6 +12,7 @@ Format nach [Keep a Changelog](https://keepachangelog.com/de/1.1.0/). Versionen 
 - Licht der KI-Fahrzeuge bei Nacht: warmer Scheinwerferschein vor und roter Schein hinter jedem fahrenden KI-Wagen (beim Bremsen heller, bei Regen stärker), als additive Flecken auf der Fahrbahn in einem InstancedMesh (ein Zeichenaufruf, höchstens 48 Wagen im Umkreis von 170 m). Geparkte Autos und Wracks bleiben dunkel. `render/carLights.ts` mit Test.
 
 ### Geändert
+- Umland: Der Boden ist nicht mehr einfarbig. Im Gelände-Shader gibt es hellere und dunklere Flecken, trockene gelbliche Stellen im Gras und nahe der Kamera feine Rippel im Sand (`patchTerrainMaterial`, keine zusätzlichen Dreiecke).
 - Leistung: Meshes ohne Schattenwurf (Markierungen, Schilder, Kleinteile) zeichnen nur noch Chunks im Kamerablick. Vorher zeichnete der Hauptdurchgang auch alles aus Chunks, die nur im Schattenbereich der Sonne lagen. Bei tiefer Sonne waren das bis zu 100.000 unsichtbare Dreiecke (`castOrder`/`viewOrder` in `world/chunkManager.ts`, Bild unverändert). Gemessen: Stadt 497k auf 379k, Stadtrand 505k auf 441k, Abendsonne 582k auf 393k, Unfallort 476k. `e2e/perf.e2e.ts` misst jetzt auch Abendsonne und Unfallort.
 - 5 Sterne in der Stadt: Der Panzer rückt erst nach 60 s auf 5 Sternen aus (`TANK_CITY_DELAY`), 15 s vorher kommt die Warnung „PANZER IN 15 SEKUNDEN“; bis dahin kommen gepanzerte SUVs. Im Umland kommt er wie bisher sofort.
 - Flugzeugkamera weiter hinten und höher, Blick auf einen Punkt vor dem Bug: Das Leitwerk verdeckt die Sicht nach vorn nicht mehr.
