@@ -15,7 +15,7 @@ export interface DamageEnv {
   particles: Particles;
   sfx: Sfx;
   debris: DebrisField;
-  repairCrew: RepairCrew;
+  repairCrew: Pick<RepairCrew, 'report'>;
   police: PoliceManager;
   pedestrians: PedestrianManager;
   driving: () => Vehicle | null;

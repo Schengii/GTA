@@ -31,9 +31,12 @@ Mein GTA: Three.js/TypeScript/Vite-Browserspiel (`npm run dev`, Port 5173). Stan
 - Handtest fehlt (M1): Controller, Ton, schwacher Grafikchip, Spielgefühl von Sprüngen, Einsatzfahrten, Zielen, Fluchten und Panzer (Checkliste `docs/SPIELTEST.md`).
 - Notruf: 2,1 % der Anfahrten mit Einzelsprung bei `FINAL_LIMIT` (Rauschgrenze). Verworfen: Ziel `roadSpotNear` statt Spieler (5,2 %), langsamere Kurven für lange Wagen (2,6 %).
 - Wüstenrennen-Balance im Handtest prüfen: Gegner-Sportwagen fährt im Gelände ~147 km/h (erster nach ~40 s bei ~1,4 km), der Spieler im Sportwagen ~190 km/h, im Sedan nur ~137 km/h.
-- Bundle-Budget ausgeschöpft (649,6 von 650 kB): vor der nächsten Funktion Teile nachladen (Kandidaten: Unternehmen mit Räubern, Rennen, Schießstand) oder das Budget bewusst anheben.
+- Bundle 636,8 von 650 kB (2026-12-07, `feat/nachladen`: Rennen, Einsatzdienst, Bautrupp nachgeladen, F4-Debug nur im Dev-Modus). Weitere Kandidaten, gemessen per Sourcemap: Unternehmen (~9 kB, hängt aber an Spielstand und Ladenpreisen), Straßenbahn (`trains/tram.ts` ~12 kB, läuft immer).
 - Unternehmen-Balance im Handtest: Rendite nach 25 bis 30 Spieltagen (4 bis 5 Stunden Spielzeit), Überfallrate (`RAID_EVERY`) und Lieferengpass (`SUPPLY_EVERY`) prüfen.
 - Ideen: weitere selten genutzte Teile nachladen (Wrack-Einsatz seit 2026-12-03 nachgeladen; `cordon.ts` bleibt wegen der Unfallermittlung im Hauptbundle).
+
+- `e2e/unfallort.e2e.ts` rot (seit PR #59, durch den verschobenen Zufallsstrom): `pushes` 20 bei Grenze < 20. Ursache: Die Streife der Unfallermittlung parkt 3,5 m neben dem ersten Wrack, `planTow` findet keinen freien Rangierweg, der Notweg `turnaroundLegs` prüft keine Fahrzeuge, und der verankerte Abschleppwagen schiebt die Streife 5 m weg. Abhilfe: Parkabstand der Ermittlung zum Wrack oder Rangieren anhalten, solange ein Wagen im Weg steht. Vorher (vor `feat/nachladen`) waren es overlap 343 und 4 Sprünge.
+- CI läuft nicht (2026-12-08): GitHub startet keine Jobs, weil eine Zahlung fehlgeschlagen ist oder das Ausgabenlimit erreicht ist (Billing & plans). PR #59 ist deshalb ungeprüft; bis dahin lokal `npm run check` und `npm run e2e`.
 
 ## Nächster Schritt
 1. Handtest nach `docs/SPIELTEST.md`, Ergebnis dort eintragen; daraus Balance-Punkte ableiten.

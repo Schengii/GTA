@@ -26,6 +26,30 @@ export function hitsVehicle(x: number, z: number, pad: number, others: readonly 
   return false;
 }
 
+/** Prüfkreise eines Wagens wie in `collideVehicles` (vehicles/vehicle.ts): Punkte auf der Längsachse, Radius 0,55 × Breite. */
+function bodyPoints(x: number, z: number, heading: number, spec: { width: number; length: number }): [number, number][] {
+  const s = Math.sin(heading), c = Math.cos(heading), o = spec.length * 0.25;
+  const p: [number, number][] = [[x + s * o, z + c * o], [x - s * o, z - c * o]];
+  if (spec.length > 6) p.push([x, z], [x + s * o * 1.8, z + c * o * 1.8], [x - s * o * 1.8, z - c * o * 1.8]);
+  return p;
+}
+/** Sicherheitsabstand über die Berührung der Prüfkreise hinaus (m). */
+const FOOTPRINT_MARGIN = 0.3;
+/**
+ * Läge `v` mit Fahrtrichtung `heading` (wahlweise an der Stelle `x`, `z`) frei von anderen Wagen? Nutzt dieselben Prüfkreise wie
+ * die Fahrzeugkollision: ein langer Wagen, der gedreht oder versetzt wird, darf mit keinem Ende in einem anderen landen, sonst
+ * stößt ihn die Kollision im nächsten Bild meterweit weg.
+ */
+export function footprintFree(v: { x: number; z: number; spec: { width: number; length: number } }, heading: number, others: readonly Other[], x = v.x, z = v.z): boolean {
+  const mine = bodyPoints(x, z, heading, v.spec);
+  for (const o of others) {
+    if (o === v || Math.hypot(o.x - x, o.z - z) > (v.spec.length + o.spec.length) / 2 + 1) continue;
+    const min = 0.55 * (v.spec.width + o.spec.width) + FOOTPRINT_MARGIN;
+    for (const [bx, bz] of bodyPoints(o.x, o.z, o.heading, o.spec)) for (const [ax, az] of mine) if (Math.hypot(ax - bx, az - bz) < min) return false;
+  }
+  return true;
+}
+
 /**
  * Steht ein anderer Wagen (fast still) auf der Linie zwischen `v` und dem Ziel, hält `v` dahinter statt hineinzufahren:
  * liefert den nötigen Halteabstand zum Ziel (mindestens `stop`).
@@ -49,9 +73,10 @@ const angleDelta = (a: number, b: number) => Math.atan2(Math.sin(b - a), Math.co
  * Fährt ein Fahrzeug einen Schritt zum Ziel, weicht Hindernissen aus und hält `stop` Meter davor. Gibt die Entfernung zurück.
  * Mit `others` (Einsatzfahrt zu einem Unfallort) reiht sich der Wagen hinter haltenden Fahrzeugen auf seiner Linie ein und fährt
  * die letzten `SCENE_R` m höchstens `SCENE_SPEED`; die gelieferte Entfernung zählt dann bis zu seinem Halteplatz (plus `stop`),
- * damit die Ankunftsprüfungen der Aufrufer unverändert gelten.
+ * damit die Ankunftsprüfungen der Aufrufer unverändert gelten. `nudgeOthers` (Standard `others`): Wagen, in die das Versetzen eines
+ * festgefahrenen Wagens nie führen darf (`driveRoute` gibt sie an Zwischenpunkten mit, ohne das Einreihen einzuschalten).
  */
-export function driveTo(v: Vehicle, st: DriveState, tx: number, tz: number, stop0: number, dt: number, world: ChunkManager | null, passSpeed?: number, others?: readonly Other[]): number {
+export function driveTo(v: Vehicle, st: DriveState, tx: number, tz: number, stop0: number, dt: number, world: ChunkManager | null, passSpeed?: number, others?: readonly Other[], nudgeOthers: readonly Other[] | undefined = others): number {
   const dx = tx - v.x, dz = tz - v.z, d = Math.hypot(dx, dz);
   const stop = others && passSpeed === undefined && d < SCENE_R ? queueStop(v, tx, tz, stop0, others) : stop0;
   let want = Math.atan2(dx, dz);
@@ -84,7 +109,7 @@ export function driveTo(v: Vehicle, st: DriveState, tx: number, tz: number, stop
         // Zweiter erfolgloser Rückwärtsgang: ein Stück frei in Zielrichtung versetzen (enge Kurve, Baumstamm, Mast am Rand)
         if (st.jams >= 2 && world) {
           const sx = Math.sin(want) * 2.5, sz = Math.cos(want) * 2.5;
-          if (!world.pushOutCircle(v.x + sx, v.z + sz, v.spec.width * 0.5 + 0.1) && !(others && hitsVehicle(v.x + sx, v.z + sz, v.spec.length / 2, others, v))) { v.x += sx; v.z += sz; v.heading = want; v.sync(); st.jams = 0; st.stuckT = 0; }
+          if (!world.pushOutCircle(v.x + sx, v.z + sz, v.spec.width * 0.5 + 0.1) && !(nudgeOthers && !footprintFree(v, want, nudgeOthers, v.x + sx, v.z + sz))) { v.x += sx; v.z += sz; v.heading = want; v.sync(); st.jams = 0; st.stuckT = 0; }
           else { st.reverseT = 1.4; st.stuckT = 0; }
         } else { st.reverseT = 1.4; st.stuckT = 0; }
       }
@@ -178,7 +203,8 @@ export function driveRoute(v: Vehicle, st: RouteState, tx: number, tz: number, s
   if (!st.aligned && v.speed < 2) { // Start mit dem Heck zum Ziel: einmal in Fahrtrichtung drehen, statt im großen Kreis zu kreisen
     st.aligned = true;
     const want = Math.atan2(aim.x - v.x, aim.z - v.z);
-    if (Math.abs(angleDelta(v.heading, want)) > 1.9) { v.heading = want; v.sync(); }
+    // Nur drehen, wenn der gedrehte Umriss frei ist: sonst stößt die Kollision den Wagen (lange Feuerwehr neben dem Rettungswagen) weg
+    if (Math.abs(angleDelta(v.heading, want)) > 1.9 && (!others || footprintFree(v, want, others))) { v.heading = want; v.sync(); }
   }
   let pass: number | undefined;
   if (st.route.length > 1) { // nicht der letzte Wegpunkt: durchfahren, vor einer Kurve auf Kurventempo
@@ -186,7 +212,7 @@ export function driveRoute(v: Vehicle, st: RouteState, tx: number, tz: number, s
     const turn = Math.abs(Math.atan2(Math.sin(a2 - a1), Math.cos(a2 - a1)));
     pass = turn > 0.6 ? 9 : 40;
   }
-  driveTo(v, st, aim.x, aim.z, 0.5, dt, world, pass);
+  driveTo(v, st, aim.x, aim.z, 0.5, dt, world, pass, undefined, others); // Wegpunkte: nicht einreihen, aber nie in einen Wagen versetzen
   if (others && dist < 90) capSpeed(v, Math.sqrt(SCENE_SPEED * SCENE_SPEED + 2 * APPROACH_DECEL * Math.max(0, dist - SCENE_R))); // Einsatzfahrt: vor dem Ort auch auf dem Weg über Kreuzungen langsam
   return dist;
 }
