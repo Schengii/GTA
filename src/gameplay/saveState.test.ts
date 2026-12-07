@@ -23,6 +23,8 @@ describe('Spielstand-Zustand', () => {
 
   it('Gesundheit wird beim Speichern auf mindestens 1 gesetzt', () => {
     expect(snapshotToSave({ ...base(), health: 0 }).health).toBe(1);
+    // NaN im Geld darf den Stand nicht unlesbar machen
+    expect(parseSave(serializeSave(snapshotToSave({ ...base(), money: NaN, bank: NaN })))).not.toBeNull();
   });
 
   it('alte Stände ohne Zusatzfelder bekommen Vorgaben', () => {

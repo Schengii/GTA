@@ -60,6 +60,20 @@ export function districtAt(x: number, z: number): District {
 }
 
 /** Name der nächsten Straße zu einem Weltpunkt (auf der Fahrbahn: diese Straße, auf dem Block: die näheste Randstraße). */
+/**
+ * Name einer Haltestelle: Straße und nächste Querstraße („Wilhelmstraße / Eulenweg“). Auf einer langen Geraden liegen
+ * mehrere Halte an derselben Straße; erst die Querstraße unterscheidet sie.
+ */
+export function stopName(x: number, z: number): string {
+  const half = ROAD / 2;
+  const tx = mod(x, CELL), tz = mod(z, CELL);
+  const distTo = (t: number) => Math.min(Math.abs(t - (BLOCK + half)), Math.abs(t + CELL - (BLOCK + half)));
+  const alongX = distTo(tz) <= distTo(tx); // Straße verläuft in x-Richtung, Querstraßen in z-Richtung
+  const main = streetAt(x, z);
+  const cross = alongX ? streetName('z', Math.round((x - (BLOCK + half)) / CELL)) : streetName('x', Math.round((z - (BLOCK + half)) / CELL));
+  return cross === main ? main : `${main} / ${cross}`;
+}
+
 export function streetAt(x: number, z: number): string {
   const half = ROAD / 2;
   const tx = mod(x, CELL), tz = mod(z, CELL);
