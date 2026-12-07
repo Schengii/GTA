@@ -1,5 +1,7 @@
 import { CELL } from '../world/city';
 import { ROAD_CENTER, intersectionCenter } from '../traffic/trafficAI';
+import { SEA_LEVEL, isCityChunk, terrainHeight } from '../world/terrain';
+import { CHUNK_SIZE } from '../world/dims';
 
 export interface Step { x: number; z: number; radius: number; needVehicle: boolean; label: string }
 export interface MissionDef { title: string; steps: Step[]; timeLimit: number; reward: number; /** Straßenrennen mit Gegnern (gameplay/race.ts). */ race?: boolean }
@@ -27,7 +29,22 @@ function chain(rand: () => number, start: { x: number; z: number }, n: number, m
   return { steps, total };
 }
 
-/** Zufallsmission; Abwechslung durch fünf Arten (Kurier, Rennen, Eilfahrt, Botengang zu Fuß, Mehrfachlieferung). */
+/**
+ * Abgabeort im Umland: vom Punkt aus in einer zufälligen Richtung bis hinter den Stadtrand, dann 250 bis 600 m weiter,
+ * auf festem Boden (nicht im Meer). Höchstens acht Richtungen; findet keine passt, null.
+ */
+export function wildDropoff(rand: () => number, x: number, z: number): { x: number; z: number } | null {
+  for (let tries = 0; tries < 8; tries++) {
+    const a = rand() * Math.PI * 2, dx = Math.cos(a), dz = Math.sin(a), extra = 250 + rand() * 350;
+    let d = 0;
+    while (d < 6000 && isCityChunk(Math.floor((x + dx * d) / CHUNK_SIZE), Math.floor((z + dz * d) / CHUNK_SIZE))) d += 40;
+    const px = x + dx * (d + extra), pz = z + dz * (d + extra);
+    if (terrainHeight(px, pz) > SEA_LEVEL + 1.5) return { x: px, z: pz };
+  }
+  return null;
+}
+
+/** Zufallsmission; Abwechslung durch sechs Arten (Kurier, Rennen, Eilfahrt, Botengang zu Fuß, Landlieferung, Mehrfachlieferung). */
 export function generateMission(rand: () => number, px: number, pz: number): MissionDef {
   const start = { x: px, z: pz };
   const roll = rand();
@@ -66,6 +83,22 @@ export function generateMission(rand: () => number, px: number, pz: number): Mis
   if (roll < 0.85) { // Botengang: drei Stationen zu Fuß, kein Auto nötig
     const { steps, total } = chain(rand, start, 3, 1, 2, (i) => ({ radius: 6, needVehicle: false, label: `Botengang ${i + 1}/3` }));
     return { title: 'Botengang zu Fuß', steps, timeLimit: Math.round(total / 5 + 40), reward: Math.round(120 + total * 0.8) };
+  }
+  if (roll < 0.93) { // Landlieferung: Ware in der Stadt abholen und hinaus ins Umland bringen (Hof, Wüste, Küste)
+    const a = randomJunction(rand, px, pz, 1, 3);
+    const b = wildDropoff(rand, a.x, a.z);
+    if (b) {
+      const total = dist(start, a) + dist(a, b);
+      return {
+        title: 'Landlieferung',
+        steps: [
+          { ...a, radius: 5, needVehicle: false, label: 'Ware abholen' },
+          { ...b, radius: 9, needVehicle: true, label: 'Ware ins Umland bringen' },
+        ],
+        timeLimit: Math.round(total / 13 + 45),
+        reward: Math.round(400 + total * 0.7),
+      };
+    }
   }
   const { steps, total } = chain(rand, start, 3, 2, 4, (i) => ({ radius: 7, needVehicle: true, label: `Lieferung ${i + 1}/3` })); // Mehrfachlieferung
   return { title: 'Mehrfachlieferung', steps, timeLimit: Math.round(total / 9 + 40), reward: Math.round(200 + total * 0.7) };
