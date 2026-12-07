@@ -1,6 +1,6 @@
 import * as THREE from 'three';
 import { ownGeometry } from '../render/autoDispose';
-import { BODY, bodyMat, buildBodyGeometry, type BodyLook, type LegStyle, type TopStyle } from './humanBody';
+import { BODY, bodyMat, bodyGeometryFor, type BodyLook, type LegStyle, type TopStyle } from './humanBody';
 
 export interface Human {
   /** Äußere Gruppe: Position und Blickrichtung (rotation.y). */
@@ -85,6 +85,9 @@ export function randomClothes(): Pick<HumanOpts, 'top' | 'accent' | 'legs'> {
   return { top, accent, legs: Math.random() < 0.6 ? 0 : 1 };
 }
 
+/** Radius der festen Hüllkugel um (0, 0,9, 0): deckt Liegen (Kopf 1,8 m vom Fußpunkt) und erhobene Arme. */
+const BODY_REACH = 2.1;
+
 export function createHuman(opts: HumanOpts): Human {
   const group = new THREE.Group();
   const inner = new THREE.Group();
@@ -115,7 +118,10 @@ export function createHuman(opts: HumanOpts): Human {
     shoes: opts.shoes ?? 0x1a1a1a, shortSleeves: !!opts.shortSleeves, shorts: !!opts.shorts,
     top: opts.shortSleeves && opts.top === 3 ? 0 : opts.top ?? 0, accent: opts.accent ?? 0xf2f2f2, legs: opts.legs ?? 1,
   };
-  const body = ownGeometry(new THREE.SkinnedMesh(buildBodyGeometry(look), bodyMat));
+  const body = ownGeometry(new THREE.SkinnedMesh(bodyGeometryFor(look), bodyMat));
+  // Feste Hüllkugel für alle Posen (auch liegend, Arme hoch): spart die Punkt-für-Punkt-Rechnung beim ersten Zeichnen
+  // (~1,3 ms je Figur) und verhindert, dass eine später gestürzte Figur am Bildrand verschwindet
+  body.boundingSphere = new THREE.Sphere(new THREE.Vector3(0, 0.9, 0), BODY_REACH);
   body.castShadow = true;
   inner.add(body);
   group.updateMatrixWorld(true);
