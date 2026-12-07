@@ -277,6 +277,8 @@ export class PoliceManager {
   private stars = 0;
   /** Der Suchscheinwerfer leuchtet gerade (4-5 Sterne, Hubschrauber nah und mit freier Sicht auf den Spieler). */
   heliLit = false;
+  /** Nachtstärke (0 Tag … 1 Nacht) für den Suchscheinwerfer, setzt `main.ts`. */
+  night = 0;
   /** Der Spieler ist unter Dach versteckt (Tunnel, Parkhaus, Gebäude): der Hubschrauber verliert ihn (setzt main.ts). */
   playerHidden = false;
   /** Sichtlinie (Welt) von A nach B; setzt main.ts. Ohne Funktion gilt freie Sicht. */
@@ -1092,7 +1094,7 @@ export class PoliceManager {
       if (!want) h.leaving = true;
       const gy = groundHeight(tx, tz);
       this.heliLit = !this.playerHidden && stars >= 4 && !h.leaving && h.distTo(tx, tz) < HELI_SIGHT && (this.heliSight ? this.heliSight(h.x, h.y - 1.4, h.z, tx, gy + 1.5, tz) : true);
-      h.update(dt, ax, az, groundHeight(ax, az), phase, this.heliLit, heliSpeedFor(stars)); // ohne Sicht kreist er über dem letzten bekannten Ort
+      h.update(dt, ax, az, groundHeight(ax, az), phase, this.heliLit, heliSpeedFor(stars), this.night); // ohne Sicht kreist er über dem letzten bekannten Ort
       if (stars >= 5 && !h.leaving && this.heliLit && h.distTo(tx, tz) < HELI_FIRE_RANGE) {
         h.fireCd -= dt;
         if (h.fireCd <= 0) { h.fireCd = 1.8 + Math.random() * 1.4; this.onHeliFire.forEach((f) => f(h.x, h.y - 1, h.z, tx, tz)); }

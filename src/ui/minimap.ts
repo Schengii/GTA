@@ -8,6 +8,9 @@ import { streetName } from '../world/names';
 import { HW_Z, ROAD_OFFSET, SEA_LEVEL, WILD_ROAD_SPACING, highwayDist, isCityChunk, mapColorAt, roadDistance, terrainHeight } from '../world/terrain';
 import { CHUNK_SIZE } from '../world/dims';
 import { segment, ROAD_WIDTH, type SegType } from '../world/network';
+
+/** Mindestabstand (Pixel) zwischen zwei Beschriftungen derselben Straße auf der großen Karte. */
+const LABEL_GAP = 330;
 import { TRAM_LENGTH, tramPoint } from '../world/tramRoute';
 
 /** Farbe der Straßenbahn (Linie, Haltestellen, Bahnen) auf beiden Karten. */
@@ -389,10 +392,12 @@ export class BigMap {
     if (!this.hidden.has('rail')) drawRail(ctx, k, 4);
     if (!this.hidden.has('tram')) drawTram(ctx, k, 3);
     ctx.restore();
-    // Straßennamen entlang der Straßen (Hauptstraßen immer, Nebenstraßen ab näherem Zoom), mit Abstand wiederholt
+    // Straßennamen entlang der Straßen (Hauptstraßen immer, Nebenstraßen ab näherem Zoom), höchstens alle `LABEL_GAP`
+    // Pixel wiederholt und je Straße versetzt, damit die Namen nicht in Spalten über jedem Block stehen
     if (ROAD * k > 5) {
       ctx.font = '600 11px sans-serif'; ctx.textAlign = 'center'; ctx.textBaseline = 'middle'; ctx.lineWidth = 3; ctx.strokeStyle = 'rgba(0,0,0,0.85)'; ctx.fillStyle = '#e4e9ee';
-      const showSide = range < 420, every = Math.max(1, Math.round(110 / (CELL * k)));
+      const showSide = range < 420, every = Math.max(1, Math.round(LABEL_GAP / (CELL * k)));
+      const pick = (road: number, cross: number) => (((Math.round((cross - ROAD_CENTER) / CELL) + road * 2) % every) + every) % every === 0; // fest je Block, springt nicht beim Verschieben
       const label = (nm: string, x: number, y: number, rot: number) => { ctx.save(); ctx.translate(x, y); ctx.rotate(rot); ctx.strokeText(nm, 0, 0); ctx.fillText(nm, 0, 0); ctx.restore(); };
       for (const z of zs) {
         const j = Math.round((z - ROAD_CENTER) / CELL), main = j % 3 === 0;
@@ -400,14 +405,14 @@ export class BigMap {
         const y = c + (z - f.pz) * k - Math.max(7, ROAD * k * 0.5 + 6) * (main ? 1 : 0.8) * (main ? 1 : 0);
         const nm = streetName('x', j);
         if (y < 10 || y > size - 10) continue;
-        for (let n = 0; n < xs.length; n += every) { const x = c + (xs[n] - f.px) * k + CELL * k / 2; if (x > 40 && x < size - 40) label(nm, x, y - (main ? 7 : 5), 0); }
+        for (let n = 0; n < xs.length; n++) { if (!pick(j, xs[n])) continue; const x = c + (xs[n] - f.px) * k + CELL * k / 2; if (x > 40 && x < size - 40) label(nm, x, y - (main ? 7 : 5), 0); }
       }
       for (const x of xs) {
         const i = Math.round((x - ROAD_CENTER) / CELL), main = i % 3 === 0;
         if (!main && !showSide) continue;
         const px = c + (x - f.px) * k, nm = streetName('z', i);
         if (px < 10 || px > size - 10) continue;
-        for (let n = 0; n < zs.length; n += every) { const y = c + (zs[n] - f.pz) * k + CELL * k / 2; if (y > 40 && y < size - 40) label(nm, px - (main ? 7 : 5), y, -Math.PI / 2); }
+        for (let n = 0; n < zs.length; n++) { if (!pick(i + 1, zs[n])) continue; const y = c + (zs[n] - f.pz) * k + CELL * k / 2; if (y > 40 && y < size - 40) label(nm, px - (main ? 7 : 5), y, -Math.PI / 2); }
       }
       ctx.textAlign = 'left';
     }

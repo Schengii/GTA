@@ -31,6 +31,11 @@ const box = (w: number, h: number, d: number, m: THREE.Material, x = 0, y = 0, z
  * Polizeihubschrauber: kreist um den Spieler, leuchtet mit einem Suchscheinwerfer (Lichtkegel und heller Fleck am Boden)
  * und beschießt den Spieler ab 5 Sternen. Spawnt außerhalb der Sichtweite und fliegt zum Spieler.
  */
+/** Sichtbarkeit des Suchscheinwerfers je Nachtstärke: am Tag aus (sonst grauer Fleck am Boden), ab Dämmerung voll. */
+export function searchlightGlow(night: number): number {
+  return Math.min(1, Math.max(0, (night - 0.1) / 0.3));
+}
+
 export class PoliceHeli {
   readonly group = new THREE.Group();
   x: number; y: number; z: number;
@@ -78,7 +83,8 @@ export class PoliceHeli {
   distTo(x: number, z: number) { return Math.hypot(this.x - x, this.z - z); }
 
   /** Fliegt Kreise um das Ziel (tx, tz); ty = Bodenhöhe dort. `flash` lässt das Blaulicht wechseln. */
-  update(dt: number, tx: number, tz: number, ty: number, flash: boolean, lit = true, maxSpeed = 30) {
+  /** `night` 0 Tag … 1 Nacht: Der Lichtkegel ist nur in der Dämmerung und nachts zu sehen. */
+  update(dt: number, tx: number, tz: number, ty: number, flash: boolean, lit = true, maxSpeed = 30, night = 1) {
     if (!this.leaving) this.angle += dt * 0.5; // beim Abziehen in feste Richtung davonfliegen
     const R = this.leaving ? 400 : 22;
     const gx = tx + Math.cos(this.angle) * R, gz = tz + Math.sin(this.angle) * R;
@@ -111,7 +117,10 @@ export class PoliceHeli {
     this.cone.quaternion.setFromUnitVectors(new THREE.Vector3(0, -1, 0), dir.normalize()); // Kegelspitze (+y) zeigt zum Hubschrauber, Öffnung zum Ziel
     this.spot.position.set(tx, ty + 0.06, tz);
     this.spot.scale.setScalar(4.2 + len * 0.02);
-    this.cone.visible = this.spot.visible = !this.leaving && lit && !this.army;
+    const glow = searchlightGlow(night);
+    (this.cone.material as THREE.MeshBasicMaterial).opacity = 0.09 * glow;
+    (this.spot.material as THREE.MeshBasicMaterial).opacity = 0.35 * glow;
+    this.cone.visible = this.spot.visible = !this.leaving && lit && !this.army && glow > 0;
     if (this.leaving && this.y > ty + 100 && this.distTo(tx, tz) > 300) this.alive = false;
   }
 }

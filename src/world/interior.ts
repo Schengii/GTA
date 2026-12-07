@@ -59,13 +59,6 @@ function nameplate(text: string, accent: number) {
 
 /** Begehbare Gebäude ohne Verkäufer: Einrichtung je Art (Wohnhaus, Büro mit Schreibtischen, Klassenzimmer, Kindergarten). */
 /** Geparktes Auto als Dekoration im Innenraum (Garage, Tiefgarage). */
-function parkCar(group: THREE.Group, key: keyof typeof VEHICLE_SPECS, x: number, z: number, heading: number) {
-  const v = new Vehicle(VEHICLE_SPECS[key], 0, 0, 0);
-  v.group.position.set(x, 0.12, z);
-  v.group.rotation.y = heading;
-  group.add(v.group);
-}
-
 function addPrivateRoom(group: THREE.Group, kind: 'house' | 'office' | 'school' | 'kinder') {
   const { hx, hz } = ROOM;
   const acc = THEME[kind].accent;
@@ -78,7 +71,11 @@ function addPrivateRoom(group: THREE.Group, kind: 'house' | 'office' | 'school' 
     group.add(box(3.2, 0.95, 0.7, 0xdad6cc, 0.8, 0.5, -hz + 0.5)); // Küchenzeile
     group.add(box(1.8, 0.1, 1.0, 0x7a5a3a, 0.5, 0.78, -0.5)); // Esstisch
     for (const dx of [-0.6, 1.6]) group.add(box(0.45, 0.5, 0.45, 0x5a3a22, dx, 0.3, -0.5));
-    parkCar(group, 'hatch', -5.6, 2.6, 0); // Familienwagen in der Einfahrt
+    group.add(box(3.2, 0.02, 2.2, 0x8a3a34, -4.5, 0.06, -2.6)); // Teppich vor dem Sofa
+    group.add(box(0.9, 0.5, 0.9, 0x5a6a8a, -6.4, 0.3, -1.6), box(0.9, 0.5, 0.2, 0x5a6a8a, -6.4, 0.7, -1.95)); // Sessel
+    group.add(box(0.4, 2.2, 2.6, 0x6a4a2a, -hx + 0.25, 1.15, 1.6)); // Bücherregal
+    for (const [z, c] of [[0.8, 0xb03a2e], [1.3, 0x2e6ab0], [1.9, 0xd8b23a], [2.4, 0x3a8a4a]] as const) group.add(box(0.3, 0.32, 0.4, c, -hx + 0.3, 1.45, z)); // Bücher
+    group.add(box(1.4, 0.9, 0.4, 0x7a5a3a, 4.2, 0.5, 3.6), box(0.08, 1.7, 0.08, 0x2a2a2a, 6.2, 0.9, 4.3)); // Schuhschrank und Garderobe an der Tür
     plant(hx - 0.9, 3.5);
   } else if (kind === 'office') {
     for (const x of [-5, -1.7, 1.7, 5]) for (const z of [-3.2, 0.2]) {
@@ -88,7 +85,10 @@ function addPrivateRoom(group: THREE.Group, kind: 'house' | 'office' | 'school' 
     }
     group.add(box(3.6, 0.9, 0.5, acc, 0, 0.5, -hz + 0.3)); // Aktenregal
     group.add(box(1.2, 1.6, 0.8, 0x9aa0a8, hx - 1.0, 0.9, -hz + 0.6)); // Drucker/Schrank
-    parkCar(group, 'sedan', -5.2, 4.5, Math.PI / 2); parkCar(group, 'sport', 5.2, 4.5, -Math.PI / 2); // Firmenwagen
+    group.add(box(3.0, 0.08, 1.3, 0x5a4a3a, -4.6, 0.8, 3.6)); // Besprechungstisch
+    for (const dx of [-5.6, -3.6]) for (const dz of [2.7, 4.5]) group.add(box(0.5, 0.5, 0.5, 0x2a3440, dx, 0.3, dz));
+    group.add(box(0.4, 1.2, 0.4, 0xe8eef2, 5.6, 0.65, 4.2), box(0.32, 0.4, 0.32, 0x6ab0e0, 5.6, 1.45, 4.2)); // Wasserspender
+    plant(hx - 0.9, 3.0); plant(-hx + 0.9, 0.2);
   } else if (kind === 'school') {
     group.add(box(6, 1.6, 0.1, 0x1f3a2c, 0, 1.9, -hz + 0.1)); // Tafel
     group.add(box(2.0, 0.08, 1.0, 0x6a4a2a, -3.6, 0.8, -3.6)); // Lehrerpult
@@ -97,7 +97,9 @@ function addPrivateRoom(group: THREE.Group, kind: 'house' | 'office' | 'school' 
       group.add(box(0.4, 0.45, 0.4, acc, x, 0.25, z + 0.55)); // Stuhl
     }
     group.add(box(0.3, 0.9, 3.0, 0x7a8088, -hx + 0.3, 0.5, 2.0)); // Garderobe
-    parkCar(group, 'hatch', 5.4, 3.6, -Math.PI / 2); // Wagen der Lehrerin
+    group.add(box(0.4, 1.8, 3.2, 0x6a4a2a, hx - 0.25, 0.95, 3.0)); // Bücherregal
+    for (const [z, c] of [[1.8, 0xb03a2e], [2.5, 0x2e6ab0], [3.3, 0xd8b23a], [4.0, 0x3a8a4a]] as const) group.add(box(0.3, 0.3, 0.5, c, hx - 0.3, 1.2, z));
+    group.add(box(0.36, 0.36, 0.36, 0x3a7ac8, -3.2, 1.05, -3.6)); // Globus auf dem Pult
   } else {
     for (const [x, z, c] of [[-4.6, -3.2, 0xf2c14e], [-1.2, -3.2, 0x7fc8a9], [2.2, -3.2, 0xf08a9c], [5.4, -3.2, 0x8ab6f0]] as const) {
       group.add(box(1.5, 0.08, 1.1, c, x, 0.5, z)); // niedriger Tisch

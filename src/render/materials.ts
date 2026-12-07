@@ -166,7 +166,12 @@ export function patchBuildingMaterial(mat: THREE.MeshLambertMaterial) {
         float cover = mix(inner + frame * fade, style == 0 ? 0.75 : 0.32, fade);
         diffuseColor.rgb = mix(wall, mix(glass, vec3(0.45, 0.52, 0.6), fade), clamp(cover, 0.0, 1.0) * 0.94);
         diffuseColor.rgb *= mix(1.0, 0.86, uWet);
-        if (lit) gGlow = vec3(1.0, 0.82, 0.5) * inner * kn * 0.6;
+        if (lit) { // Licht je Fenster: meist warmes Glühlicht, dazu kaltweiße LED, bläulicher Fernseher; Helligkeit gestreut
+          float h2 = fract(hw * 53.7 + seed * 7.1), h3 = fract(hw * 91.3 + seed * 3.7);
+          vec3 tint = h2 < 0.55 ? vec3(1.0, 0.78, 0.46) : h2 < 0.8 ? vec3(1.0, 0.93, 0.78) : h2 < 0.93 ? vec3(0.78, 0.87, 1.0) : vec3(0.5, 0.62, 1.0);
+          if (shop) tint = vec3(1.0, 0.9, 0.7); // Schaufenster einheitlich hell
+          gGlow = tint * inner * kn * (shop ? 0.6 : 0.36 + 0.34 * h3);
+        }
       }
     }
   `);
