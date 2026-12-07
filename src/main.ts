@@ -104,7 +104,7 @@ import { SIDE_CHAPTERS, StoryRunner, cellPos, type Cmd, type Line } from './game
 import { streetAt } from './world/names';
 import { createRiding } from './gameplay/ridingWiring';
 import { BigMap, Minimap, TRAM_COLOR, type MapDot } from './ui/minimap';
-import { minimapDots, bigMapDots, BUS_COLOR, type MapSource } from './ui/mapDots';
+import { minimapDots, bigMapDots, BUS_COLOR, SHOP_COLORS, type MapSource } from './ui/mapDots';
 import { STATION_SYMBOLS, SCRAP_SYMBOL, STUNT_SYMBOL } from './ui/mapSymbols';
 import { BANKVAN_SPEC, JEWELVAN_SPEC, isCashVan } from './traffic/trafficManager';
 import { Menus, markTutorialSeen, nextState, penaltyPreview, tutorialSeen, type GameEvent, type GameState } from './ui/menus';
@@ -2349,7 +2349,7 @@ const CIVIC_NAMES = { hospital: 'Krankenhaus', prison: 'Gefängnis', school: 'Sc
 const bigMap = new BigMap([
   { color: '#ff9d2e', label: 'Burger-Bude', glyph: 'E', key: 'food' }, { color: '#ff5a4a', label: 'Waffen & Schutz', glyph: 'W', key: 'gun' }, { color: '#3fd0ff', label: 'Werkstatt', glyph: 'K', key: 'garage' }, { color: '#ffffff', label: 'Autoankauf (Ring)' }, { color: '#6fa8ff', label: 'Parkplatz / Parkhaus (PH)', glyph: 'PH', key: 'parking' }, { color: SCRAP_SYMBOL.color, label: 'Schrottplatz', glyph: SCRAP_SYMBOL.glyph, key: 'scrap' }, { color: '#ff6bd5', label: 'Autohaus', glyph: 'A', key: 'dealer' },
   { color: '#3ddc84', label: 'Immobilien', key: 'home' }, { color: '#e8c64a', label: 'Immobilienmakler', glyph: 'I', key: 'realtor' }, { color: '#e8c64a', label: 'Juwelier', glyph: 'J', key: 'jewelry' }, { color: '#2e9e5b', label: 'Bank $ / Geldautomat €', glyph: '$', key: 'bank' }, { color: '#e07b1a', label: 'Tankstelle', glyph: 'T', key: 'kiosk' }, { color: '#b57edc', label: 'Hotel', glyph: 'H', key: 'hotel' }, { color: BUS_COLOR, label: 'Bushaltestelle', key: 'bus' }, { color: TRAM_COLOR, label: 'Straßenbahn', key: 'tram' }, { color: '#5a63c8', label: 'Bahnhof / Zug', glyph: 'B', key: 'rail' }, { color: '#2a6bff', label: 'Polizeiwache', glyph: 'P', key: 'police' }, ...(['hospital', 'prison', 'school', 'military', 'airport', 'fire', 'ems'] as const).map((k) => ({ color: STATION_SYMBOLS[k].color, label: CIVIC_NAMES[k], glyph: STATION_SYMBOLS[k].glyph, key: 'civic' })),
-  { color: STUNT_SYMBOL.color, label: 'Stunt-Rampe (grau: geschafft)', glyph: STUNT_SYMBOL.glyph, key: 'stunt' }, { color: '#b06bff', label: 'Auftrag' }, { color: '#ffd21f', label: 'Mission' }, { color: '#ff9f1a', label: 'Taxi' }, { color: '#4cff8a', label: 'Deine Fahrzeuge', key: 'owned' }, { color: '#ffffff', label: 'Markierung' },
+  { color: STUNT_SYMBOL.color, label: 'Stunt-Rampe (grau: geschafft)', glyph: STUNT_SYMBOL.glyph, key: 'stunt' }, { color: '#b06bff', label: 'Auftrag' }, { color: '#ffd21f', label: 'Mission' }, { color: '#ff9f1a', label: 'Taxi' }, { color: '#3fa34d', label: 'Markt', key: 'market' }, { color: SHOP_COLORS.house, label: 'Wohnhaus (begehbar)', key: 'house' }, { color: SHOP_COLORS.office, label: 'Büro (begehbar)', key: 'office' }, { color: SHOP_COLORS.kinder, label: 'Kindergarten', key: 'kinder' }, { color: '#3a7bff', label: 'Polizei im Einsatz (blinkt bei Fahndung)' }, { color: '#4cff8a', label: 'Deine Fahrzeuge', key: 'owned' }, { color: '#ffffff', label: 'Markierung' },
 ]);
 bigMap.onPick = (x, z) => { waypoint = waypoint && Math.hypot(waypoint.x - x, waypoint.z - z) < bigMap.range * 0.05 ? null : { x, z }; };
 

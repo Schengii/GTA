@@ -50,7 +50,7 @@ export function streetName(axis: 'x' | 'z', line: number): string {
 
 export type District = 'Zentrum' | 'Altstadt' | 'Hafenviertel' | 'Wohnviertel' | 'Industriegebiet' | 'Parkviertel';
 const OUTER: District[] = ['Altstadt', 'Hafenviertel', 'Wohnviertel', 'Wohnviertel', 'Industriegebiet', 'Parkviertel'];
-const REGION = 5; // Zellen pro Bezirksfeld
+export const REGION = 5; // Zellen pro Bezirksfeld
 
 /** Stadtbezirk an einer Weltposition (Felder von 5×5 Zellen; Zentrum um den Ursprung). */
 export function districtAt(x: number, z: number): District {

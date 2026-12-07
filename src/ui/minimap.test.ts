@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { placeLabel, roadLines } from './minimap';
+import { districtLabels, placeLabel, roadLines } from './minimap';
 import { CELL } from '../world/city';
 import { ROAD_CENTER } from '../traffic/trafficAI';
 
@@ -83,5 +83,13 @@ describe('Straßennamen der Minikarte', () => {
     expect(placeLabel(placed, 100, 70, 70, 12)).toBe(true); // darunter frei
     expect(placeLabel(placed, 190, 50, 60, 12)).toBe(true); // daneben frei
     expect(placed).toHaveLength(3);
+  });
+});
+
+describe('Bezirksnamen der großen Karte', () => {
+  it('liefert Bezirke nur in der Stadt, das Zentrum am Ursprung', () => {
+    const near = districtLabels(-400, 400, -400, 400);
+    expect(near.filter((d) => d.name === 'Zentrum')).toEqual([{ name: 'Zentrum', x: 0, z: 0 }]);
+    expect(districtLabels(20000, 20600, 20000, 20600)).toHaveLength(0); // weit draußen im Umland
   });
 });

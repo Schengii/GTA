@@ -8,6 +8,7 @@ Format nach [Keep a Changelog](https://keepachangelog.com/de/1.1.0/). Versionen 
 - Licht der KI-Fahrzeuge bei Nacht: warmer Scheinwerferschein vor und roter Schein hinter jedem fahrenden KI-Wagen (beim Bremsen heller, bei Regen stärker), als additive Flecken auf der Fahrbahn in einem InstancedMesh (ein Zeichenaufruf, höchstens 48 Wagen im Umkreis von 170 m). Geparkte Autos und Wracks bleiben dunkel. `render/carLights.ts` mit Test.
 
 ### Geändert
+- Große Karte: Bezirksnamen (Zentrum, Altstadt, Hafenviertel …) groß und halbdurchsichtig, ohne Überlappung (`districtLabels`); Legende ergänzt um Markt, Wohnhaus, Büro, Kindergarten und Polizei im Einsatz.
 - Zielanzeige: Läuft ein Story- oder Nebenauftrag, erscheint das Angebot einer Zufallsmission („Gelber Marker“) erst ab 250 m Nähe (`ui/hudGoals.ts`); die Minikarte zeigt den Marker weiter.
 - Schwimmen: Die Figur krault beim Vorankommen waagerecht (Arme kreisen gegengleich, Beine schlagen, Kopf dreht zum Atmen) und tritt im Stand aufrecht Wasser, bis zur Brust eingetaucht (`Human.swim`). Im Wasser keine Waffe in der Hand und kein Schießen.
 - Regen sichtbar: nasser Asphalt glänzt im flachen Blick (Horizontfarbe, entsättigt), Pfützen spiegeln stärker, in der Nähe Tropfenringe; nasse Gehwegplatten glänzen leicht, Laternenlicht auf nassem Gehweg heller. Auch am Tag (`gWet` in `render/materials.ts`, nicht mit der Nacht gewichtet). Dev: `__game.wet` setzt die Nässe direkt.
