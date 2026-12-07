@@ -4,7 +4,7 @@ import { createHuman, type Human } from '../npc/human';
 import { SHOPS, type ShopKind } from '../gameplay/shops';
 import { VEHICLE_SPECS, Vehicle } from '../vehicles/vehicle';
 import { CLERK_Z, ROOM, type Interior } from './interiorLayout';
-import { merge, rod, vbox, vcyl } from '../render/vcGeo';
+import { extrudeZ, merge, rod, vbox, vcyl } from '../render/vcGeo';
 export * from './interiorLayout';
 
 const THEME: Record<ShopKind, { wall: number; floor: number; accent: number }> = {
@@ -65,15 +65,15 @@ function addPrivateRoom(group: THREE.Group, kind: 'house' | 'office' | 'school' 
   const acc = THEME[kind].accent;
   const plant = (x: number, z: number) => group.add(box(0.5, 0.9, 0.5, 0x2f6a3a, x, 0.5, z));
   if (kind === 'house') {
-    group.add(box(2.6, 0.5, 1.0, 0x6a7a9a, -4.5, 0.3, -3.6), box(2.6, 0.55, 0.25, 0x6a7a9a, -4.5, 0.75, -4.0)); // Sofa
-    group.add(box(1.2, 0.45, 0.8, 0x6a4a2a, -4.5, 0.25, -2.4)); // Couchtisch
-    group.add(box(1.6, 0.9, 0.5, 0x1d1f24, -4.5, 1.1, -hz + 0.3)); // Fernseher
+    group.add(box(2.6, 0.5, 1.0, 0x6a7a9a, -4.5, 0.3, -2.9), box(2.6, 0.55, 0.25, 0x6a7a9a, -4.5, 0.75, -2.5)); // Sofa, Blick zum Fernseher
+    group.add(box(1.2, 0.4, 0.7, 0x6a4a2a, -4.5, 0.25, -4.0)); // Couchtisch
+    group.add(box(1.6, 0.9, 0.12, 0x1d1f24, -4.5, 1.0, -hz + 0.25), box(1.9, 0.5, 0.45, 0x4a3422, -4.5, 0.3, -hz + 0.3)); // Fernseher auf Lowboard
     group.add(box(2.4, 0.5, 2.0, 0xe6e0f0, 5.2, 0.3, -3.6), box(2.4, 0.6, 0.2, 0x8a5a3a, 5.2, 0.6, -4.7)); // Bett
     group.add(box(3.2, 0.95, 0.7, 0xdad6cc, 0.8, 0.5, -hz + 0.5)); // Küchenzeile
     group.add(box(1.8, 0.1, 1.0, 0x7a5a3a, 0.5, 0.78, -0.5)); // Esstisch
     for (const dx of [-0.6, 1.6]) group.add(box(0.45, 0.5, 0.45, 0x5a3a22, dx, 0.3, -0.5));
-    group.add(box(3.2, 0.02, 2.2, 0x8a3a34, -4.5, 0.06, -2.6)); // Teppich vor dem Sofa
-    group.add(box(0.9, 0.5, 0.9, 0x5a6a8a, -6.4, 0.3, -1.6), box(0.9, 0.5, 0.2, 0x5a6a8a, -6.4, 0.7, -1.95)); // Sessel
+    group.add(box(3.2, 0.02, 2.2, 0x8a3a34, -4.5, 0.12, -3.5)); // Teppich vor dem Sofa (über dem Parkett)
+    group.add(box(0.9, 0.5, 0.9, 0x5a6a8a, -6.4, 0.3, -1.9), box(0.9, 0.5, 0.2, 0x5a6a8a, -6.4, 0.7, -1.55)); // Sessel, ebenfalls zum Fernseher
     group.add(box(0.4, 2.2, 2.6, 0x6a4a2a, -hx + 0.25, 1.15, 1.6)); // Bücherregal
     for (const [z, c] of [[0.8, 0xb03a2e], [1.3, 0x2e6ab0], [1.9, 0xd8b23a], [2.4, 0x3a8a4a]] as const) group.add(box(0.3, 0.32, 0.4, c, -hx + 0.3, 1.45, z)); // Bücher
     group.add(box(1.4, 0.9, 0.4, 0x7a5a3a, 4.2, 0.5, 3.6), box(0.08, 1.7, 0.08, 0x2a2a2a, 6.2, 0.9, 4.3)); // Schuhschrank und Garderobe an der Tür
@@ -109,6 +109,78 @@ function addPrivateRoom(group: THREE.Group, kind: 'house' | 'office' | 'school' 
     group.add(box(3.4, 0.14, 2.8, 0xf08a9c, -3.0, 0.1, 1.2)); // Spielteppich
     for (let k = 0; k < 5; k++) group.add(box(0.4, 0.4, 0.4, [0xc9473a, 0x2f80c8, 0xf2c200, 0x3fa34d, 0xb455e0][k], -4.0 + k * 0.7, 0.34, 1.2 + (k % 2) * 0.6)); // Bauklötze
     group.add(box(0.5, 1.2, 3.2, 0xd9c28c, hx - 0.4, 0.7, 1.5)); // Spielzeugregal
+  }
+  dressPrivateRoom(group, kind);
+}
+
+/** Fenster an beiden Seitenwänden (Tageslicht als Leuchtfläche, Rahmen und Sprossen in einem Mesh). */
+function addSideWindows(group: THREE.Group, zs: readonly number[], frame: number) {
+  const { hx } = ROOM, parts: THREE.BufferGeometry[] = [];
+  for (const sx of [-1, 1]) for (const z of zs) {
+    const x = sx * (hx - 0.03);
+    group.add(glowBox(0.02, 1.3, 1.4, 0xcfe6f5, x, 2.1, z));
+    const fx = sx * (hx - 0.06);
+    parts.push(vbox(0.06, 0.08, 1.56, fx, 2.79, z, frame), vbox(0.06, 0.1, 1.56, fx, 1.41, z, frame), vbox(0.06, 1.44, 0.08, fx, 2.1, z - 0.74, frame), vbox(0.06, 1.44, 0.08, fx, 2.1, z + 0.74, frame));
+    parts.push(vbox(0.05, 1.3, 0.05, fx, 2.1, z, frame), vbox(0.05, 0.05, 1.4, fx, 2.1, z, frame)); // Sprossen
+    parts.push(vbox(0.2, 0.05, 1.6, sx * (hx - 0.12), 1.36, z, 0xeeeeee)); // Fensterbank
+  }
+  group.add(vcMesh(parts));
+}
+
+/** Bodenmuster, Fenster, Lampen und Wandschmuck der begehbaren Privaträume. */
+function dressPrivateRoom(group: THREE.Group, kind: 'house' | 'office' | 'school' | 'kinder') {
+  const { hx, hz } = ROOM;
+  const floor = (draw: (g: CanvasRenderingContext2D) => void, rep: [number, number]) =>
+    group.add(canvasPlane(hx * 2 - 0.1, hz * 2 - 0.1, 128, 128, draw, 0, 0.105, 0, { rotX: -Math.PI / 2, repeat: rep }));
+  const lamps = (color: number, w: number) => { for (const x of [-4, 0, 4]) for (const z of [-2, 2]) group.add(glowBox(w, 0.05, w, color, x, 3.95, z)); };
+  if (kind === 'house') {
+    floor((g) => { for (let i = 0; i < 8; i++) { g.fillStyle = i % 2 ? '#9a7448' : '#a8804f'; g.fillRect(0, i * 16, 128, 16); g.fillStyle = '#7a5a34'; g.fillRect(((i * 37) % 128), i * 16, 2, 16); g.fillRect(0, i * 16, 128, 1); } }, [hx * 0.5, hz * 0.6]);
+    addSideWindows(group, [-1.0, 2.2], 0xf2f2f2);
+    // Bilder über dem Sofa und neben dem Bett, Stehlampe, Pendelleuchte über dem Esstisch
+    const pic = (sky: string, land: string) => (g: CanvasRenderingContext2D) => { g.fillStyle = '#5a3a22'; g.fillRect(0, 0, 64, 48); g.fillStyle = sky; g.fillRect(4, 4, 56, 26); g.fillStyle = land; g.fillRect(4, 30, 56, 14); g.fillStyle = '#f2d060'; g.beginPath(); g.arc(44, 14, 5, 0, 7); g.fill(); };
+    group.add(canvasPlane(1.4, 1.0, 64, 48, pic('#8ec5e8', '#5a9a4a'), -4.5, 2.4, -hz + 0.06), canvasPlane(1.0, 0.75, 64, 48, pic('#f0a060', '#3a6a8a'), 3.2, 2.2, -hz + 0.06));
+    group.add(box(0.05, 1.6, 0.05, 0x2a2a2a, -6.8, 0.85, -3.4), glowBox(0.45, 0.35, 0.45, 0xfff0c8, -6.8, 1.75, -3.4));
+    group.add(box(0.02, 0.9, 0.02, 0x2a2a2a, 0.5, 3.55, -0.5), glowBox(0.6, 0.2, 0.6, 0xffe2a8, 0.5, 3.05, -0.5));
+  } else if (kind === 'office') {
+    floor((g) => { for (let i = 0; i < 4; i++) for (let j = 0; j < 4; j++) { g.fillStyle = (i + j) % 2 ? '#5d6670' : '#66707a'; g.fillRect(i * 32, j * 32, 32, 32); } }, [hx * 0.25, hz * 0.25]);
+    addSideWindows(group, [-2.8, -0.2, 2.4], 0x3a4048);
+    lamps(0xf4f8ff, 1.2);
+    // Whiteboard mit Diagramm, Tastaturen vor den Bildschirmen
+    group.add(canvasPlane(2.4, 1.2, 128, 64, (g) => { g.fillStyle = '#f8f8f8'; g.fillRect(0, 0, 128, 64); g.strokeStyle = '#2a6fd8'; g.lineWidth = 3; g.beginPath(); g.moveTo(10, 52); g.lineTo(40, 36); g.lineTo(70, 42); g.lineTo(115, 12); g.stroke(); g.fillStyle = '#d8342a'; g.font = '700 12px sans-serif'; g.fillText('Q4 +12 %', 12, 16); }, -4.6, 2.2, -hz + 0.06, { basic: true }));
+    const keys: THREE.BufferGeometry[] = [];
+    for (const x of [-5, -1.7, 1.7, 5]) for (const z of [-3.2, 0.2]) keys.push(vbox(0.5, 0.03, 0.16, x, 0.86, z + 0.1, 0x2a2d31), vbox(0.06, 0.75, 0.06, x - 0.9, 0.38, z, 0x5a5e66), vbox(0.06, 0.75, 0.06, x + 0.9, 0.38, z, 0x5a5e66));
+    group.add(vcMesh(keys));
+  } else if (kind === 'school') {
+    floor((g) => { g.fillStyle = '#b07a48'; g.fillRect(0, 0, 128, 128); for (let i = 0; i < 16; i++) { g.fillStyle = i % 2 ? '#a36f40' : '#bb8552'; g.fillRect(0, i * 8, 128, 8); } }, [hx * 0.3, hz * 0.3]);
+    addSideWindows(group, [-2.6, 0, 2.6], 0xf2f2f2);
+    lamps(0xf4f8ff, 1.4);
+    // Kreideschrift auf der Tafel, Weltkarte, Uhr
+    group.add(canvasPlane(5.8, 1.5, 256, 64, (g) => { g.fillStyle = '#1f3a2c'; g.fillRect(0, 0, 256, 64); g.fillStyle = '#eef2e8'; g.font = '700 16px sans-serif'; g.fillText('Mathe: 3 + 4 = 7', 14, 24); g.fillText('12 × 3 = 36', 14, 48); g.fillText('Hausaufgaben:', 134, 24); g.fillText('Seite 42', 134, 48); }, 0, 1.9, -hz + 0.16, { basic: true }));
+    group.add(canvasPlane(2.0, 1.2, 128, 64, (g) => { g.fillStyle = '#7ab8e0'; g.fillRect(0, 0, 128, 64); g.fillStyle = '#6aa85a'; for (const [x, y, w, h] of [[14, 10, 30, 22], [24, 34, 16, 24], [56, 8, 26, 18], [60, 28, 18, 22], [88, 10, 34, 26], [100, 44, 18, 12]]) g.fillRect(x, y, w, h); }, 5.3, 2.0, -hz + 0.06, { basic: true })); // Weltkarte rechts neben der Tafel
+    const clock = cyl(0.3, 0.05, 0xf8f8f8, 4.2, 3.2, -hz + 0.05);
+    clock.rotation.x = Math.PI / 2; // Zifferblatt zur Raummitte
+    group.add(clock, box(0.02, 0.22, 0.02, 0x1a1a1a, 4.2, 3.27, -hz + 0.09), box(0.15, 0.02, 0.02, 0x1a1a1a, 4.26, 3.2, -hz + 0.09));
+    const legs: THREE.BufferGeometry[] = [];
+    for (const x of [-5.2, -2.6, 0, 2.6, 5.2]) for (const z of [-1.2, 1.0]) {
+      for (const [dx, dz] of [[-0.52, -0.28], [0.52, -0.28], [-0.52, 0.28], [0.52, 0.28]]) legs.push(vbox(0.05, 0.7, 0.05, x + dx, 0.36, z + dz, 0x6a7077));
+      legs.push(vbox(0.4, 0.45, 0.05, x, 0.7, z + 0.76, THEME.school.accent)); // Stuhllehne
+    }
+    group.add(vcMesh(legs));
+  } else {
+    floor((g) => { g.fillStyle = '#a8e6c8'; g.fillRect(0, 0, 128, 128); g.fillStyle = '#94dcbb'; for (let i = 0; i < 4; i++) for (let j = 0; j < 4; j++) if ((i + j) % 2) g.fillRect(i * 32, j * 32, 32, 32); }, [hx * 0.25, hz * 0.25]);
+    addSideWindows(group, [-2.4, 1.6], 0xf2c14e);
+    // Bunte Wandbilder (Sonne, Haus, Blumen), Wimpelkette quer durch den Raum
+    group.add(canvasPlane(3.0, 1.2, 128, 52, (g) => {
+      g.fillStyle = '#fff8e8'; g.fillRect(0, 0, 128, 52); g.fillStyle = '#f2c200'; g.beginPath(); g.arc(18, 16, 10, 0, 7); g.fill();
+      g.fillStyle = '#c9473a'; g.fillRect(44, 24, 26, 20); g.beginPath(); g.moveTo(40, 26); g.lineTo(57, 10); g.lineTo(74, 26); g.fill();
+      for (const [x, c] of [[92, '#b455e0'], [106, '#2f80c8'], [120, '#f08a9c']] as const) { g.fillStyle = '#3fa34d'; g.fillRect(x - 1, 30, 2, 16); g.fillStyle = c; g.beginPath(); g.arc(x, 28, 5, 0, 7); g.fill(); }
+    }, 4.4, 2.3, -hz + 0.06, { basic: true }));
+    const flags: THREE.BufferGeometry[] = [], cols = [0xc9473a, 0x2f80c8, 0xf2c200, 0x3fa34d, 0xb455e0];
+    const sag = (x: number) => 3.7 - Math.cos((x / 7.9) * Math.PI / 2) * 0.45; // Schnur von Wand zu Wand, in der Mitte durchhängend
+    for (let x = -7.9; x < 7.9; x += 0.5) flags.push(rod(x, sag(x), 0.5, x + 0.5, sag(x + 0.5), 0.5, 0.012, 0xf2f2f2, 4));
+    for (let k = 0; k < 14; k++) { const x = -6.5 + k * 1.0, y = sag(x) - 0.02; flags.push(extrudeZ([[x - 0.2, y], [x + 0.2, y], [x, y - 0.42]], 0.49, 0.51, cols[k % cols.length])); }
+    group.add(vcMesh(flags));
+    lamps(0xfff6e0, 1.0);
   }
 }
 
@@ -203,7 +275,16 @@ function addServiceRoom(group: THREE.Group, kind: 'bank' | 'hospital' | 'prison'
     group.add(box(3.8, 0.12, 1.8, 0x6a5a3a, -5.2, 0.9, 0.4));
     for (const sx of [-1, 1]) group.add(box(0.15, 0.85, 0.15, 0x333333, -5.2 + sx * 1.7, 0.45, 0.4));
     group.add(box(0.9, 0.45, 0.7, 0xc9a77c, -6.2, 1.2, 0.4), box(0.6, 1.0, 0.6, 0x7d8da3, -5.2, 1.45, 0.4), box(1.0, 0.5, 0.8, 0xe8e0d0, -4.2, 1.2, 0.4));
-    for (let k = 0; k < 3; k++) group.add(glowBox(1.5, 1.0, 0.05, [0xe8c64a, 0xf2f2f2, 0xd8c8a0][k], -3.6 + k * 1.9, 2.4, -hz + 0.25)); // Aushänge
+    // Exposés links und rechts neben dem Schild (Haus, Name, Preis)
+    const expose = (name: string, price: string, roof: string, body: string, tall: boolean) => (g: CanvasRenderingContext2D) => {
+      g.fillStyle = '#f7f3ea'; g.fillRect(0, 0, 128, 96); g.fillStyle = '#e8c64a'; g.fillRect(0, 0, 128, 14);
+      g.fillStyle = '#bfe0f0'; g.fillRect(8, 18, 112, 46); g.fillStyle = '#6fb36a'; g.fillRect(8, 56, 112, 8);
+      g.fillStyle = body; if (tall) g.fillRect(48, 22, 32, 36); else g.fillRect(34, 38, 60, 20);
+      g.fillStyle = roof; g.beginPath(); if (tall) { g.moveTo(44, 24); g.lineTo(64, 16); g.lineTo(84, 24); } else { g.moveTo(28, 40); g.lineTo(64, 24); g.lineTo(100, 40); } g.fill();
+      g.fillStyle = '#23262b'; g.font = '700 13px sans-serif'; g.textAlign = 'center'; g.fillText(name, 64, 78); g.fillStyle = '#b8860b'; g.font = '700 11px sans-serif'; g.fillText(price, 64, 91);
+    };
+    const ads: [string, string, string, string, boolean, number][] = [['Loft', 'auf Anfrage', '#7a4a3a', '#d8c8a0', false, -5.9], ['Penthouse', 'Dachterrasse', '#3a4a5a', '#7d8da3', true, -3.8], ['Villa', 'mit Garten', '#a83a2a', '#f2eadc', false, 3.8], ['Apartment', 'zentral', '#5a5a5a', '#c9a77c', true, 5.9]];
+    for (const [n, p, roof, body, tall, x] of ads) group.add(canvasPlane(1.6, 1.2, 128, 96, expose(n, p, roof, body, tall), x, 2.3, -hz + 0.06, { basic: true }));
     for (const sx of [-1, 1]) group.add(box(1.2, 0.5, 0.6, 0x3a4a5a, sx * 5.8, 0.3, 3.8)); // Besuchersitze
   } else {
     group.add(box(6.2, 0.12, 0.05, 0xf2c200, 0, 0.75, CLERK_Z + 1.97));
