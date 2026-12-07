@@ -203,7 +203,7 @@ export function fillWild(data: ChunkData, cx: number, cz: number) {
     const rx = ROAD_OFFSET + k * WILD_ROAD_SPACING;
     for (let z = z0 + 31; z < z0 + CHUNK_SIZE; z += 62) {
       const px = rx + 8.5, w = biomeWeights(px, z), h = terrainHeight(px, z);
-      if (w.sea > 0.5 || h < SEA_LEVEL + 1) continue;
+      if (w.sea > 0.5 || h < SEA_LEVEL + 1 || airportDist(px, z) < 6) continue; // nicht auf der Landebahn-Verlängerung
       P(px, h, z, 0.28, 9, 0.28, 0x6a4f35); P(px, h + 8.2, z, 2.6, 0.18, 0.18, 0x5a4330);
       data.colliders.push({ x: px, z, r: 0.25, h: 9, y: h });
     }

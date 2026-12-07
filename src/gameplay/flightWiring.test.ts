@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import * as THREE from 'three';
-import { createFleet, createFlight, flightHint, flightInput, hullPoints, type FlightEnv } from './flightWiring';
+import { TAXI_CAP, TAXI_SAFE, createFleet, createFlight, flightHint, flightInput, hullPoints, runwayHint, type FlightEnv } from './flightWiring';
+import { RUNWAY } from '../world/airport';
 import { Aircraft } from '../vehicles/aircraft';
 import type { Vehicle } from '../vehicles/vehicle';
 
@@ -74,5 +75,54 @@ describe('Eigene Flotte', () => {
     expect(fleet.save().find((f) => f.kind === 'heli')).toMatchObject({ x: 5, z: 6, heading: 1 });
     vehicles[0].wrecked = true;
     expect(fleet.save().map((f) => f.kind)).toEqual(['heli']);
+  });
+});
+
+describe('Fliegen: Rollen am Boden', () => {
+  const env = (solid: boolean, log: string[]): FlightEnv => ({
+    down: () => false, pressed: () => false, groundHeight: () => 0, solidAt: () => solid, airHit: () => null,
+    player: () => new THREE.Object3D(), explode: () => log.push('boom'), damage: (n) => log.push('dmg' + n), banner: (s) => log.push(s),
+    hint: (s) => log.push(s), leave: () => log.push('leave'),
+  });
+  const plane = (speed: number) => {
+    const a = new Aircraft('plane', 'P', { x: 0, z: 0, y: 0, heading: 0 }, 0xffffff);
+    a.speed = speed; a.throttle = 1;
+    return a;
+  };
+
+  it('langsam gegen ein Hindernis: anstoßen ohne Absturz, Flugzeug steht', () => {
+    const log: string[] = [];
+    const a = plane(TAXI_SAFE - 3);
+    expect(createFlight(env(true, log)).update(0.05, a)).toBeNull();
+    expect(a.speed).toBe(0);
+    expect(a.throttle).toBe(0);
+    expect(log).not.toContain('boom');
+    expect(log.some((s) => s.startsWith('Hindernis'))).toBe(true);
+  });
+
+  it('schnell gegen ein Hindernis: Absturz', () => {
+    const log: string[] = [];
+    expect(createFlight(env(true, log)).update(0.05, plane(TAXI_SAFE + 10))).toBe('crash');
+    expect(log).toContain('ABGESTÜRZT');
+  });
+
+  it('Startbahn-Hinweis neben der Bahn, nicht auf ihr', () => {
+    expect(runwayHint(2030, -470)).toContain('nach Süden');
+    expect(runwayHint(2100, RUNWAY.z)).toBe('');
+    expect(runwayHint(0, 0)).toBe('');
+  });
+});
+
+describe('Fliegen: Rollhilfe', () => {
+  it('neben der Landebahn rollt das Flugzeug mit Vollgas höchstens TAXI_CAP', () => {
+    const env: FlightEnv = {
+      down: (c) => c === 'KeyW', pressed: () => false, groundHeight: () => 0, solidAt: () => false, airHit: () => null,
+      player: () => new THREE.Object3D(), explode: () => {}, damage: () => {}, banner: () => {}, hint: () => {}, leave: () => {},
+    };
+    const a = new Aircraft('plane', 'P', { x: 2030, z: -470, y: 0, heading: Math.PI / 2 }, 0xffffff);
+    const f = createFlight(env);
+    for (let i = 0; i < 200; i++) f.update(0.05, a);
+    expect(a.speed).toBeLessThanOrEqual(TAXI_CAP + 0.01);
+    expect(a.speed).toBeGreaterThan(TAXI_CAP - 1);
   });
 });

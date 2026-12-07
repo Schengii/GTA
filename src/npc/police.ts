@@ -14,12 +14,16 @@ import { DIRS, ROAD_CENTER, intersectionCenter, laneOffset } from '../traffic/tr
 import { Investigations } from './investigation';
 import { AIM_POSES, weaponMesh } from '../combat/models';
 
-/** Welche Art Wagen als Nächstes kommt: 4 Sterne zwei gepanzerte SUVs, 5 Sterne drei SUVs und ein Panzer, sonst Streifenwagen. */
-export function copKindFor(stars: number, armored: number, tanks: number): 'car' | 'armored' | 'tank' {
-  if (stars >= 5 && tanks < 1) return 'tank';
+/** Welche Art Wagen als Nächstes kommt: 4 Sterne zwei gepanzerte SUVs, 5 Sterne drei SUVs und ein Panzer (nur mit `tankOk`), sonst Streifenwagen. */
+export function copKindFor(stars: number, armored: number, tanks: number, tankOk = true): 'car' | 'armored' | 'tank' {
+  if (stars >= 5 && tanks < 1 && tankOk) return 'tank';
   if (stars >= 4 && armored < stars - 2) return 'armored';
   return 'car';
 }
+/** Sekunden auf 5 Sternen, bevor in der Stadt ein Panzer ausrückt; `TANK_WARN` vorher kommt die Warnung. */
+export const TANK_CITY_DELAY = 60, TANK_WARN = 15;
+/** Darf ein Panzer ausrücken? Im Umland sofort, in der Stadt erst nach `TANK_CITY_DELAY` Sekunden auf 5 Sternen. */
+export const tankAllowed = (inCity: boolean, fiveT: number) => !inCity || fiveT >= TANK_CITY_DELAY;
 /** Militärfahrzeug an Sperren: olivgrün statt schwarz. */
 const MIL_SPEC_COLOR = 0x56653d;
 const ARMORED_SPEC: VehicleSpec = { ...VEHICLE_SPECS.suv, name: 'Gepanzerter SUV', style: 'armored', color: 0x16191d, fixedColor: true, maxSpeed: 27, accel: 8, length: 5.0, width: 2.1, bodyH: 0.85, tough: 0.3, fragile: 0.4 };
@@ -324,7 +328,12 @@ export class PoliceManager {
   readonly idle: { v: Vehicle; key: string; kind: 'car' | 'tank' | 'armored' }[] = [];
   /** Das Militär rückt an (einmal je Fahndung). */
   onMilitary: Array<() => void> = [];
+  /** In der Stadt rückt bald ein Panzer an (einmal je 5-Sterne-Phase, `TANK_WARN` Sekunden vorher). */
+  onTankWarning: Array<() => void> = [];
   private milT = 0;
+  /** Sekunden ununterbrochen auf 5 Sternen. */
+  private fiveT = 0;
+  private tankOk = true;
   private milSpawnT = 0;
   private forceKind: 'tank' | 'armored' | null = null;
   private idleTimer = 0;
@@ -736,7 +745,7 @@ export class PoliceManager {
 
   private spawnCop(x: number, z: number, heading: number) {
     const armored = this.cops.filter((c) => c.vehicle.spec.style === 'armored').length, tanks = this.cops.filter((c) => c.vehicle.spec.kind === 'tank').length;
-    const kind = this.forceKind ?? copKindFor(this.stars, armored, tanks);
+    const kind = this.forceKind ?? copKindFor(this.stars, armored, tanks, this.tankOk);
     const inCity = isCityChunk(Math.floor(this.px / CHUNK_SIZE), Math.floor(this.pz / CHUNK_SIZE));
     const spec = kind === 'tank' ? TANK_SPEC : kind === 'armored' ? (this.forceKind ? { ...ARMORED_SPEC, name: 'Militärfahrzeug', color: MIL_SPEC_COLOR } : ARMORED_SPEC) : POLICE_SPEC;
     const parked = kind === 'car' && !inCity ? null : this.takeIdle(this.px, this.pz, kind);
@@ -852,6 +861,12 @@ export class PoliceManager {
     this.flash += dt;
     this.stars = stars;
     this.px = tx; this.pz = tz; this.targetSpeed = targetSpeed;
+    const prevFive = this.fiveT;
+    this.fiveT = stars >= 5 ? this.fiveT + dt : 0;
+    const cityNow = isCityChunk(Math.floor(tx / CHUNK_SIZE), Math.floor(tz / CHUNK_SIZE));
+    this.tankOk = tankAllowed(cityNow, this.fiveT);
+    const warnAt = TANK_CITY_DELAY - TANK_WARN;
+    if (cityNow && prevFive < warnAt && this.fiveT >= warnAt) for (const f of this.onTankWarning) f();
     this.updateIdle(dt, tx, tz);
     this.heading = dir ? { x: dir.x / (Math.hypot(dir.x, dir.z) || 1), z: dir.z / (Math.hypot(dir.x, dir.z) || 1) } : null;
     const los = this.copLos ?? (() => true);
@@ -870,13 +885,13 @@ export class PoliceManager {
     const officerArrest = this.updateOfficers(dt, stars, tx, tz, targetSpeed, world);
     const want = copsForStars(stars);
     if (stars >= 4) { // Das Militär unterstützt die Polizei: ab 4 Sternen gepanzerte SUVs mit Infanterie, ab 5 Sternen Panzer; nah dran sofort, sonst nach der Anfahrtszeit
-      const milKind: 'tank' | 'armored' = stars >= 5 ? 'tank' : 'armored';
+      const milKind: 'tank' | 'armored' = stars >= 5 && this.tankOk ? 'tank' : 'armored';
       this.milT += dt; this.milSpawnT -= dt;
       const dBase = Math.hypot(tx - BASE_CENTER.x, tz - BASE_CENTER.z);
       const near = this.idle.some((e) => e.kind === milKind && Math.hypot(e.v.x - tx, e.v.z - tz) < 700);
       const delay = near ? 3 : Math.min(120, Math.max(10, dBase / 22));
       const mil = this.cops.filter((c) => c.military && !c.vehicle.wrecked).length;
-      if (dBase < 4000 && this.milT > delay && this.milSpawnT <= 0 && mil < (stars >= 5 ? 3 : 2) && (!this.engaged || this.lostT < 6 || this.sawAny)) {
+      if (dBase < 4000 && this.milT > delay && this.milSpawnT <= 0 && mil < (stars >= 5 && this.tankOk ? 3 : 2) && (!this.engaged || this.lostT < 6 || this.sawAny)) {
         const before = this.cops.length;
         this.forceKind = milKind;
         this.spawn(ax, az); // ohne Sicht: Verstärkung um den letzten bekannten Ort, nicht um den Spieler

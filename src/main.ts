@@ -361,6 +361,7 @@ function updateFlying(dt: number, a: Aircraft) {
   flight.update(dt, a);
 }
 police.onMilitary.push(() => banner('DAS MILITÄR RÜCKT AN'));
+police.onTankWarning.push(() => banner('PANZER IN 15 SEKUNDEN'));
 police.onTrespass.push(() => { wanted.crime(3); banner('SPERRGEBIET! WACHEN SCHIESSEN'); });
 police.stationsNear = (x, z, r) => city.stationsNear(x, z, r).filter((s) => !s.kind || s.kind === 'police');
 /** Sichtlinie des Hubschraubers zum Spieler (Gebäude verdecken). */

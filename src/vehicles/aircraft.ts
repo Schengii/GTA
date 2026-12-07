@@ -57,6 +57,12 @@ export class Aircraft {
   /** Fahrwerk am Boden. */
   onGround(ground: number) { return this.y <= ground + 0.25; }
 
+  /** Am Boden gegen ein Hindernis gerollt: zurück auf (x, z), steht still, Gas weg. */
+  bump(x: number, z: number) {
+    this.x = x; this.z = z; this.speed = 0; this.throttle = 0;
+    this.sync();
+  }
+
   /** Zurück zum Abstellplatz (nach Absturz). */
   reset() {
     this.x = this.home.x; this.y = this.home.y; this.z = this.home.z; this.heading = this.home.heading;
