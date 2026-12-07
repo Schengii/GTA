@@ -5,6 +5,7 @@ Format nach [Keep a Changelog](https://keepachangelog.com/de/1.1.0/). Versionen 
 ## [Unreleased]
 
 ### Hinzugefügt
+- Tierfotos: Handy > Kamera fotografiert das nächste Tier im Bild (bis 70 m). Neue Art $250 und Eintrag im Album (Statistik), weitere Tiere $30 von der Zeitung.
 - Wüstenrennen: In der Wüste bieten Zufallsmissionen ein Rennen über fünf große Checkpoints quer durchs Gelände an, die Gegner fahren ohne Straßen direkt.
 - Licht der KI-Fahrzeuge bei Nacht: warmer Scheinwerferschein vor und roter Schein hinter jedem fahrenden KI-Wagen (beim Bremsen heller, bei Regen stärker), als additive Flecken auf der Fahrbahn in einem InstancedMesh (ein Zeichenaufruf, höchstens 48 Wagen im Umkreis von 170 m). Geparkte Autos und Wracks bleiben dunkel. `render/carLights.ts` mit Test.
 

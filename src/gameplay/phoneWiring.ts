@@ -42,6 +42,8 @@ export interface PhoneDeps {
   /** Taxi: Handy schließen, abblenden, bezahlen und ans Ziel setzen. */
   taxiRide: (x: number, z: number, fare: number) => void;
   setSmsJob: (c: JobContact) => void;
+  photo: () => string;
+  photoHint: () => string;
 }
 
 export function createPhoneEnv(d: PhoneDeps): PhoneEnv {
@@ -125,5 +127,7 @@ export function createPhoneEnv(d: PhoneDeps): PhoneEnv {
       d.setWaypoint({ x: d.missions.offer.x, z: d.missions.offer.z });
       return r.msg;
     },
+    photo: () => d.blocked() ?? (d.indoors() ? 'Drinnen gibt es keine Tiere.' : d.photo()),
+    photoHint: d.photoHint,
   };
 }

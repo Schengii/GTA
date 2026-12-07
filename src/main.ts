@@ -48,6 +48,7 @@ import { PedestrianManager, type Ped } from './npc/pedestrians';
 import { TrafficManager } from './traffic/trafficManager';
 import { CountryTraffic } from './traffic/countryTraffic';
 import { Wildlife } from './world/wildlife';
+import { PHOTO_KINDS, PhotoAlbum, photoCount } from './gameplay/photo';
 import { ParkedCars } from './vehicles/parkedCars';
 import type { RescueHooks, RescueService } from './traffic/rescue';
 import type { MedicService } from './traffic/medics';
@@ -221,6 +222,7 @@ let trainHitCd = 0;
 const TRAM_HIT_DAMAGE = 80;
 const countryTraffic = new CountryTraffic(scene, vehicles, 9);
 const wildlife = new Wildlife(scene, 14);
+const album = new PhotoAlbum();
 const parkedCars = new ParkedCars(scene, vehicles, 22);
 const busPassengers = new BusPassengers(scene);
 const pedestrians = new PedestrianManager(scene, 40);
@@ -1624,6 +1626,15 @@ const phoneEnv = createPhoneEnv({
   home: () => home, pos: phonePos, blocked: phoneBlock, indoors: () => !!interior, driving: () => driving, riding: () => !!riding,
   lastDriven: () => lastDriven, questBusy: () => questBusy, waypoint: () => waypoint, setWaypoint: (w) => { waypoint = w; },
   setSmsJob: (c) => { smsJob = c; },
+  photo: () => {
+    camera.getWorldDirection(camDir);
+    const r = album.shoot({ x: camera.position.x, y: camera.position.y, z: camera.position.z, dx: camDir.x, dy: camDir.y, dz: camDir.z }, wildlife.list, progress.photoMask);
+    progress.photoMask = r.mask;
+    if (r.pay) stats.earn(r.pay);
+    flashPhoto();
+    return r.text;
+  },
+  photoHint: () => `Tierfotos ${photoCount(progress.photoMask)}/${PHOTO_KINDS.length}`,
   taxiRide: (x, z, fare) => {
     phone.hide(); phoneView.render();
     startCine({ kind: 'fade', done: () => {
@@ -1635,6 +1646,11 @@ const phoneEnv = createPhoneEnv({
   },
 });
 const phone = new PhoneMenu(phoneEnv);
+/** Blitz beim Foto: kurzes weißes Aufleuchten über dem Bild. */
+const flashEl = Object.assign(document.createElement('div'), { id: 'photoFlash' });
+flashEl.style.cssText = 'position:fixed;inset:0;background:#fff;opacity:0;pointer-events:none;transition:opacity .35s;z-index:40';
+document.body.append(flashEl);
+function flashPhoto() { flashEl.style.transition = 'none'; flashEl.style.opacity = '0.7'; void flashEl.offsetWidth; flashEl.style.transition = 'opacity .35s'; flashEl.style.opacity = '0'; }
 const phoneView = createPhoneView(phone, () => formatClock(timeOfDay), () => {});
 const closePhone = () => { phone.hide(); phoneView.render(); };
 input.onKeyDown((e) => {
@@ -2267,6 +2283,7 @@ function update(dt: number) {
   busPassengers.update(dt, player.position.x, player.position.z, city.busStopsNear(player.position.x, player.position.z, 110), traffic.buses);
   countryTraffic.update(dt, player.position.x, player.position.z, city, obstacles);
   parkedCars.update(dt, player.position.x, player.position.z, city, driving);
+  album.update(dt);
   wildlife.update(dt, player.position.x, player.position.z, [
     ...(driving || interior ? [] : [{ x: player.position.x, z: player.position.z, speed: 1 }]),
     ...vehicles.filter((v) => v.speed > 1 && Math.hypot(v.x - player.position.x, v.z - player.position.z) < 200).map((v) => ({ x: v.x, z: v.z, speed: v.speed })),
