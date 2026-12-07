@@ -65,6 +65,8 @@ export function interiorBoxes(kind: ShopKind): InteriorBox[] {
     for (const [x, z] of [[-ROOM.hx + 0.9, ROOM.hz - 1.2], [ROOM.hx - 0.9, ROOM.hz - 1.2]]) out.push(b(x, z, 0.4, 0.4)); // Pflanzen
   } else if (kind === 'hotel') {
     out.push(b(-5.5, 3.1, 1.3, 0.55), b(-5.5, 1.7, 0.45, 0.45));
+    for (const sx of [-1, 1]) out.push(b(sx * 2.8, 0.4, 0.3, 0.3)); // Säulen
+    out.push(b(5.65, 2.6, 0.6, 1.4), b(-3.9, -0.6, 0.6, 0.35)); // Sitzgruppe, Gepäckwagen
   } else if (kind === 'home') {
     out.push(b(-1.5, 2.75, 1.3, 0.6), b(-1.5, 1.4, 0.6, 0.35)); // Sofa, Couchtisch
   } else if (kind === 'hospital') {

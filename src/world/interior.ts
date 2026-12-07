@@ -113,6 +113,31 @@ function addPrivateRoom(group: THREE.Group, kind: 'house' | 'office' | 'school' 
   dressPrivateRoom(group, kind);
 }
 
+/** Hotel-Lobby: Läufer, Aufzugtüren rechts hinten, Gepäckwagen, Sitzgruppe rechts, Säulen, Kronleuchter, Bilder. */
+function addHotelLobby(group: THREE.Group) {
+  const { hx, hz } = ROOM, GOLD = 0xc9a227, parts: THREE.BufferGeometry[] = [];
+  group.add(box(3.2, 0.02, hz * 2 - 2.4, 0x6a2a5a, 0, 0.11, 0.8)); // Läufer zur Rezeption
+  // Aufzüge an der rechten Seitenwand: Türen, Rahmen, Leuchtanzeige
+  for (const z of [-3.6, -1.4]) {
+    parts.push(vbox(0.06, 2.5, 1.5, hx - 0.04, 1.25, z, GOLD), vbox(0.05, 2.3, 0.65, hx - 0.08, 1.2, z - 0.34, 0x9aa0a8), vbox(0.05, 2.3, 0.65, hx - 0.08, 1.2, z + 0.34, 0x9aa0a8));
+    group.add(glowBox(0.03, 0.18, 0.5, 0xffb020, hx - 0.08, 2.75, z));
+  }
+  // Säulen beiderseits des Läufers
+  for (const sx of [-1, 1]) for (const z of [0.4]) parts.push(vcyl(0.2, 0.2, 3.9, sx * 2.8, 0, z, 0xf2ead8, 12), vbox(0.55, 0.2, 0.55, sx * 2.8, 0.1, z, GOLD), vbox(0.55, 0.15, 0.55, sx * 2.8, 3.9, z, GOLD));
+  // Sitzgruppe rechts vorne: zwei Sessel, Tisch, Stehlampe
+  for (const dz of [-0.9, 0.9]) parts.push(vbox(0.9, 0.45, 0.9, 5.5, 0.28, 2.6 + dz, 0x8a5a7a), vbox(0.25, 0.55, 0.9, 6.05, 0.72, 2.6 + dz, 0x8a5a7a));
+  parts.push(vcyl(0.4, 0.4, 0.06, 5.0, 0.55, 2.6, 0x5a4a3a, 12), vcyl(0.05, 0.05, 0.45, 5.0, 0.1, 2.6, GOLD, 6));
+  // Gepäckwagen links neben der Rezeption
+  parts.push(vbox(1.1, 0.06, 0.6, -3.9, 0.25, -0.6, GOLD), vbox(0.05, 1.5, 0.05, -4.42, 1.0, -0.6, GOLD), vbox(0.05, 1.5, 0.05, -3.38, 1.0, -0.6, GOLD), vbox(1.1, 0.05, 0.05, -3.9, 1.75, -0.6, GOLD));
+  parts.push(vbox(0.5, 0.65, 0.3, -4.1, 0.6, -0.6, 0x2a4a7a), vbox(0.45, 0.4, 0.3, -3.6, 0.48, -0.6, 0x8a3a2a));
+  group.add(vcMesh(parts));
+  // Kronleuchter und Bilder an der linken Wand
+  for (const z of [3.6]) { group.add(box(0.03, 0.3, 0.03, GOLD, 0, 3.85, z)); for (let k = 0; k < 8; k++) { const a = (k / 8) * Math.PI * 2; group.add(glowBox(0.1, 0.16, 0.1, 0xfff0c8, Math.cos(a) * 0.55, 3.65, z + Math.sin(a) * 0.55)); } } // hoch, verdeckt das Schild nicht
+  const art = (a: string, b: string) => (g: CanvasRenderingContext2D) => { g.fillStyle = GOLD_CSS; g.fillRect(0, 0, 64, 48); g.fillStyle = a; g.fillRect(4, 4, 56, 40); g.fillStyle = b; g.beginPath(); g.arc(32, 30, 12, 0, 7); g.fill(); };
+  group.add(canvasPlane(1.4, 1.0, 64, 48, art('#2a3a5a', '#e8a040'), -hx + 0.06, 2.3, -0.8, { rotY: Math.PI / 2 }), canvasPlane(1.4, 1.0, 64, 48, art('#5a7a4a', '#f2e6c8'), -hx + 0.06, 2.3, 1.6, { rotY: Math.PI / 2 }));
+}
+const GOLD_CSS = '#c9a227';
+
 /** Fenster an beiden Seitenwänden (Tageslicht als Leuchtfläche, Rahmen und Sprossen in einem Mesh). */
 function addSideWindows(group: THREE.Group, zs: readonly number[], frame: number) {
   const { hx } = ROOM, parts: THREE.BufferGeometry[] = [];
@@ -195,6 +220,7 @@ function addServiceRoom(group: THREE.Group, kind: 'bank' | 'hospital' | 'prison'
     group.add(box(0.8, 0.5, 0.8, 0x5a4a3a, -5.5, 0.28, 1.7)); // Couchtisch
     for (let k = 0; k < 6; k++) group.add(box(0.14, 0.2, 0.05, 0xd9a8ff, -1.2 + k * 0.5, 2.2, -hz + 0.2)); // Schlüsselbrett
     group.add(box(0.5, 0.9, 0.5, 0x2f6a3a, hx - 0.9, 0.5, hz - 1.2)); // Pflanze
+    addHotelLobby(group);
   } else if (kind === 'hospital') {
     for (const sx of [-1, 1]) for (const z of [1.0, 3.4]) {
       group.add(box(2.0, 0.5, 0.95, 0xf2f5f7, sx * 5.8, 0.4, z)); // Bett
@@ -516,7 +542,7 @@ function addKioskRoom(group: THREE.Group) {
   for (const z of [-1.15, 4.65]) goods.push(vbox(0.9, 2.3, 0.1, -hx + 0.45, 1.15, z, 0xdfe3e6)); // Seitenwände
   for (let lv = 0; lv < 4; lv++) {
     goods.push(vbox(0.6, 0.03, 5.7, -hx + 0.45, 0.3 + lv * 0.5, 1.75, 0x9aa0a6)); // Fachboden
-    for (let k = 0; k < 15; k++) goods.push(vcylBottle(-hx + 0.5, 0.47 + lv * 0.5, -0.8 + k * 0.38, col()));
+    for (let k = 0; k < 15; k++) goods.push(vcylBottle(-hx + 0.5, 0.315 + lv * 0.5, -0.8 + k * 0.38, col())); // steht auf dem Fachboden
   }
   // Kaffeeautomat und Zeitungsständer rechts
   goods.push(vbox(1.0, 1.0, 2.6, hx - 0.5, 0.5, 1.4, 0x8a6a3c), vbox(0.6, 0.9, 0.6, hx - 0.5, 1.45, 0.8, 0x2a2d31), vbox(0.5, 0.5, 0.5, hx - 0.5, 1.25, 2.0, 0x9aa0a6));
@@ -529,7 +555,7 @@ function addKioskRoom(group: THREE.Group) {
   for (const x of [-4.2, 0, 4.2]) group.add(glowBox(2.4, 0.06, 0.5, 0xf4f8ff, x, 3.9, 1.5));
 }
 
-/** Flasche als kleiner Zylinder (Kühlschrank). */
+/** Flasche als kleiner Zylinder (Kühlschrank), y = Unterkante. */
 const vcylBottle = (x: number, y: number, z: number, color: number) => vcyl(0.08, 0.08, 0.32, x, y, z, color, 6);
 
 /** Schaufenster des Juweliers: Sockel, Glashaube und leuchtender Boden; Schmuck kommt in `items`. */
@@ -562,11 +588,11 @@ function addJewelryRoom(group: THREE.Group) {
     group.add(glassBox(1.36, 0.45, 0.86, x, 1.18, z, 0xcfe8f0, 0.22));
   }
   // Tresortür hinten links, Spiegel an den Seitenwänden
-  solid.push(vbox(1.6, 2.2, 0.12, -5.6, 1.2, -hz + 0.08, 0x7a8088), vcyl(0.35, 0.35, 0.1, -5.6, 1.3, -hz + 0.18, 0x5a6068, 12));
+  solid.push(vbox(1.6, 2.2, 0.12, -5.6, 1.2, -hz + 0.08, 0x7a8088), vbox(0.7, 0.7, 0.08, -5.6, 1.3, -hz + 0.18, 0x5a6068, Math.PI / 4)); // Tür, Drehscheibe
   for (let k = 0; k < 6; k++) { const a = (k / 6) * Math.PI * 2; solid.push(rod(-5.6, 1.3, -hz + 0.24, -5.6 + Math.cos(a) * 0.45, 1.3 + Math.sin(a) * 0.45, -hz + 0.24, 0.025, 0xc9ced3)); }
   for (const sx of [-1, 1]) solid.push(vbox(0.04, 1.8, 1.6, sx * (hx - 0.09), 1.8, -1.6, 0xb8d4e0), vbox(0.06, 1.95, 1.75, sx * (hx - 0.04), 1.8, -1.6, GOLD)); // Spiegel vor dem Goldrahmen
   // Pflanzen an der Tür
-  for (const sx of [-1, 1]) solid.push(vcyl(0.3, 0.25, 0.5, sx * (hx - 0.9), 0.25, hz - 1.0, 0x2a1a14, 10), vbox(0.6, 0.8, 0.6, sx * (hx - 0.9), 0.9, hz - 1.0, 0x2f7a3a));
+  for (const sx of [-1, 1]) solid.push(vcyl(0.3, 0.25, 0.5, sx * (hx - 0.9), 0.1, hz - 1.0, 0x2a1a14, 10), vbox(0.6, 0.8, 0.6, sx * (hx - 0.9), 0.9, hz - 1.0, 0x2f7a3a));
   group.add(vcMesh(solid), vcMesh(items));
   // Kronleuchter
   for (const x of [-3.5, 3.5]) { group.add(box(0.03, 0.6, 0.03, GOLD, x, 3.7, 1.6)); for (let k = 0; k < 5; k++) { const a = (k / 5) * Math.PI * 2; group.add(glowBox(0.1, 0.16, 0.1, 0xfff0c8, x + Math.cos(a) * 0.4, 3.35, 1.6 + Math.sin(a) * 0.4)); } }
