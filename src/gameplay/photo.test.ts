@@ -9,6 +9,8 @@ describe('Tierfotos', () => {
     expect(pickSubject(view, [deer, gull])).toBe(gull);
     expect(pickSubject(view, [{ kind: 'deer', x: 30, y: 1, z: 10 }])).toBeNull(); // seitlich
     expect(pickSubject(view, [{ kind: 'deer', x: 0, y: 1, z: 90 }])).toBeNull(); // zu weit
+    expect(pickSubject(view, [{ kind: 'deer', x: 0, y: 1, z: 74 }])).toBeNull(); // knapp zu weit ab der Kamera
+    expect(pickSubject({ ...view, back: 6 }, [{ kind: 'deer', x: 0, y: 1, z: 74 }])).not.toBeNull(); // Kamera 6 m hinter der Figur
     expect(pickSubject(view, [{ kind: 'deer', x: 0, y: 1, z: -20 }])).toBeNull(); // hinter der Kamera
     expect(pickSubject(view, [{ kind: 'hiker', x: 0, y: 1, z: 10 }])).toBeNull();
   });

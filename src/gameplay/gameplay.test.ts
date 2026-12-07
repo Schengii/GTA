@@ -712,6 +712,30 @@ describe('Wüstenrennen', () => {
     }
     expect(found).toBeGreaterThan(0);
   });
+  it('im Umland nur Wüstenrennen oder Stadtlieferung, nie Stadtmissionen mit Rasterkreuzungen im Gelände', () => {
+    const rand = r();
+    const titles = new Set<string>();
+    for (const [x, z] of [[start.x, start.z], [start.x + 400, start.z - 300], [0, -1600], [-1500, 0]]) {
+      const mm = new MissionManager(rand);
+      for (let i = 0; i < 25; i++) {
+        mm.offerNear(x, z);
+        expect(isCityChunk(Math.floor(mm.offer.x / CHUNK_SIZE), Math.floor(mm.offer.z / CHUNK_SIZE))).toBe(false);
+        expect(terrainHeight(mm.offer.x, mm.offer.z)).toBeGreaterThan(SEA_LEVEL);
+        const m = generateMission(rand, mm.offer.x, mm.offer.z);
+        titles.add(m.title);
+        if (m.title !== 'Stadtlieferung') continue;
+        const [a, b] = m.steps;
+        expect(isCityChunk(Math.floor(a.x / CHUNK_SIZE), Math.floor(a.z / CHUNK_SIZE))).toBe(false);
+        expect(terrainHeight(a.x, a.z)).toBeGreaterThan(SEA_LEVEL);
+        expect(isCityChunk(Math.floor(b.x / CHUNK_SIZE), Math.floor(b.z / CHUNK_SIZE))).toBe(true);
+      }
+    }
+    expect([...titles].sort()).toEqual(['Stadtlieferung', 'Wüstenrennen']);
+  });
+  it('auf dem Meer (Boot) liegt der Startmarker am nächsten Land', () => {
+    const mm = new MissionManager(r());
+    for (let i = 0; i < 10; i++) { mm.offerNear(0, 1600); expect(terrainHeight(mm.offer.x, mm.offer.z)).toBeGreaterThan(SEA_LEVEL); }
+  });
   it('Checkpoints liegen 220 bis 380 m auseinander', () => {
     const cps = desertCheckpoints(r(), start.x, start.z);
     expect(cps).toHaveLength(5);

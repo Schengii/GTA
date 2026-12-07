@@ -14,7 +14,10 @@ export const PHOTO_FIRST = 250, PHOTO_SALE = 30;
 export const PHOTO_COOLDOWN = 2;
 
 export interface Subject { kind: string; x: number; y: number; z: number }
-export interface View { x: number; y: number; z: number; /** Blickrichtung (normiert). */ dx: number; dy: number; dz: number }
+export interface View {
+  x: number; y: number; z: number; /** Blickrichtung (normiert). */ dx: number; dy: number; dz: number;
+  /** Abstand der Kamera hinter der Figur (m): kommt zur Reichweite hinzu, damit „70 m“ ab der Figur gilt. */ back?: number;
+}
 
 /** Nächstes fotografierbares Tier im Bildkegel, sonst null. */
 export function pickSubject<S extends Subject>(view: View, list: readonly S[]): S | null {
@@ -22,7 +25,7 @@ export function pickSubject<S extends Subject>(view: View, list: readonly S[]): 
   for (const s of list) {
     if (!(PHOTO_KINDS as readonly string[]).includes(s.kind)) continue;
     const ox = s.x - view.x, oy = s.y + 0.6 - view.y, oz = s.z - view.z, d = Math.hypot(ox, oy, oz);
-    if (d > PHOTO_RANGE || d < 0.5) continue;
+    if (d > PHOTO_RANGE + (view.back ?? 0) || d < 0.5) continue;
     const cos = (ox * view.dx + oy * view.dy + oz * view.dz) / d;
     if (Math.acos(Math.min(1, cos)) > PHOTO_CONE) continue;
     if (d < bestD) { bestD = d; best = s; }
