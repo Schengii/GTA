@@ -55,7 +55,7 @@ Checkliste zum Abhaken. Vorher einmal eine echte Taste drücken (schaltet den To
 - [ ] Hinweise im Spiel nennen die Knöpfe statt der Tasten
 
 **Schwacher Grafikchip** (z. B. Laptop mit Onboard-Grafik)
-- [ ] FPS je Grafikstufe niedrig/mittel/hoch in der Stadtmitte (F3), Ziel über 30
+- [x] FPS je Grafikstufe niedrig/mittel/hoch in der Stadtmitte (F3), Ziel über 30. Gemessen 2026-12-07 mit Playwright auf dem echten Grafikchip (Adreno X1-45, Snapdragon-Laptop, 1920×1080 bei Skalierung 150 %): niedrig 1440×810, mittel 2400×1350, hoch 2880×1620 Pixel, jeweils 60 FPS (Bildwiederholrate) am Tag und nachts im Regen, 350 bis 400 Draw-Calls.
 - [ ] Wechsel der Grafikstufe im Menü wirkt sofort
 
 **Spielgefühl**
