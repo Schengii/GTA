@@ -84,7 +84,7 @@ export function createPhoneEnv(d: PhoneDeps): PhoneEnv {
       if (!vehicles.includes(o.v)) return 'Der Wagen steht in der Garage.';
       if (stats.money < FETCH_FEE) return `Zu teuer: $${FETCH_FEE} nötig.`;
       const p = d.pos();
-      const spot = freeParkingSpot(p.x, p.z, (x, z) => !vehicles.some((w) => w !== o.v && Math.hypot(w.x - x, w.z - z) < 5.5));
+      const spot = freeParkingSpot(p.x, p.z, (x, z) => !vehicles.some((w) => w !== o.v && Math.hypot(w.x - x, w.z - z) < 5.5), (x, z, r) => city.pushOutCircle(x, z, r) !== null);
       if (!spot) return 'Kein Parkplatz in der Nähe.';
       stats.earn(-FETCH_FEE);
       o.v.x = spot.x; o.v.z = spot.z; o.v.heading = spot.heading; o.v.vx = 0; o.v.vz = 0;

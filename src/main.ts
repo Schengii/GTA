@@ -58,7 +58,7 @@ import { createSceneBasics } from './render/sceneSetup';
 import { createCarLights } from './render/carLights';
 import { inCityRiver, riverBlockWater, RIVER_SWIM_Y } from './world/river';
 import { CELL } from './world/dims';
-import { CURB_OFFSET } from './world/parking';
+import { CURB_OFFSET, clearCurbSpot } from './world/parking';
 import { biomeSky, SEA_LEVEL, PIER_X, PIER_Z, PIER_LEN, tunnelFloorAt } from './world/terrain';
 import { signalState } from './traffic/signals';
 import { BUST_PENALTY, DEATH_PENALTY, PENALTY_KEEP, PlayerStats, penaltyCap } from './gameplay/health';
@@ -172,14 +172,21 @@ scene.add(player);
 
 // Fahrzeuge: am Bordstein der Straße vor dem Start (nicht in der Fahrspur, auf der Straße fährt die Straßenbahn),
 // in Fahrtrichtung der jeweils rechten Spur: West-Bordstein Richtung +z, Ost-Bordstein Richtung -z
-const CURB_W = START_X - ROAD / 2 + CURB_OFFSET, CURB_E = START_X + ROAD / 2 - CURB_OFFSET;
+// Plätze in Baustellen (Leitkegel am Rand) und an anderen Hindernissen rücken entlang des Bordsteins weiter.
+// Breite Wagen (Bus) stehen mit der Flanke am Bordstein statt mittig auf dem Parkstreifen.
+const curbBlocked = (x: number, z: number, r: number) => city.pushOutCircle(x, z, r) !== null;
+const startCar = (spec: VehicleSpec, east: boolean, z: number) => {
+  const off = Math.max(CURB_OFFSET, spec.width / 2 + 0.12), h = east ? Math.PI : 0;
+  const s = clearCurbSpot(east ? START_X + ROAD / 2 - off : START_X - ROAD / 2 + off, z, h, curbBlocked, spec);
+  return new Vehicle(spec, s.x, s.z, s.heading);
+};
 const vehicles: Vehicle[] = [
-  new Vehicle(VEHICLE_SPECS.sport, CURB_W, START_Z + 16, 0),
-  new Vehicle(VEHICLE_SPECS.sedan, CURB_E, START_Z + 30, Math.PI),
-  new Vehicle(VEHICLE_SPECS.van, CURB_W, START_Z + 44, 0),
-  new Vehicle(VEHICLE_SPECS.taxi, CURB_W, START_Z - 16, 0),
-  new Vehicle(VEHICLE_SPECS.bus, CURB_E, START_Z - 34, Math.PI),
-  new Vehicle(VEHICLE_SPECS.bike, CURB_E, START_Z + 105, Math.PI),
+  startCar(VEHICLE_SPECS.sport, false, START_Z + 16),
+  startCar(VEHICLE_SPECS.sedan, true, START_Z + 30),
+  startCar(VEHICLE_SPECS.van, false, START_Z + 44),
+  startCar(VEHICLE_SPECS.taxi, false, START_Z - 16),
+  startCar(VEHICLE_SPECS.bus, true, START_Z - 34),
+  startCar(VEHICLE_SPECS.bike, true, START_Z + 105),
 ];
 // Zwei Motorboote am Pier (Südstrand), im offenen Wasser neben dem Steg
 for (const [dx, dz, h] of [[8, PIER_LEN - 4, 0.3], [-9, PIER_LEN + 8, -0.2]] as const) vehicles.push(new Vehicle(VEHICLE_SPECS.boat, PIER_X + dx, PIER_Z + dz, h));
@@ -1281,7 +1288,7 @@ function leaveShop() {
 /** Das Zuhause-Menü (ui/homeMenu.ts) bekommt Zugriff auf den Spielzustand über diesen Kontext. */
 const homeCtx: HomeCtx = {
   get home() { return home; },
-  stats, loadout, owned, vehicles, scene,
+  stats, loadout, owned, vehicles, scene, blocked: curbBlocked,
   get priceFactor() { return priceFactor(levelOf(progress.xp)); },
   get ownedCap() { return ownedCapFor(levelOf(progress.xp)); },
   get prop() { return interior?.prop ?? 'home'; },
@@ -1533,7 +1540,7 @@ createWeaponMenu(loadout, document.getElementById('wmenu')!, () => state === 'pl
 
 /** Kaufkontext für Läden (ui/shopContext.ts): frisch pro Kauf, damit Level und Preisfaktor aktuell sind. */
 const shopCtx = () => createShopCtx({
-  stats, loadout, wanted, police, weather, home, vehicles, aircraft, fleet, owned,
+  stats, loadout, wanted, police, weather, home, vehicles, aircraft, fleet, owned, blocked: curbBlocked,
   xp: () => progress.xp, lastDriven: () => lastDriven, flying: () => flying, interior: () => interior,
   bankAction: (i) => bankAction(i), payFuelDebt: () => fuel.payDebt(),
   setTimeOfDay: (t) => { timeOfDay = t; }, save: () => saveGame(),

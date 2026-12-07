@@ -353,7 +353,7 @@ export class PoliceManager {
       const key = `${Math.round(st.x)},${Math.round(st.z)}`, have = this.idle.filter((e) => e.key === key).length, want = st.big ? 3 : 1;
       for (let n = have; n < want; n++) {
         const free = (x: number, z: number) => !this.vehicles.some((v) => Math.hypot(v.x - x, v.z - z) < 3.2);
-        const spot = st.bays ? st.bays.find((b) => free(b.x, b.z)) : freeParkingSpot(st.x + n * 6.5, st.z, free);
+        const spot = st.bays ? st.bays.find((b) => free(b.x, b.z)) : freeParkingSpot(st.x + n * 6.5, st.z, free, this.curbBlocked);
         if (!spot) break;
         const v = new Vehicle(POLICE_SPEC, spot.x, spot.z, spot.heading);
         v.disposable = true;
@@ -825,7 +825,7 @@ export class PoliceManager {
       const key = `${Math.round(st.x)},${Math.round(st.z)}`, have = this.idle.filter((e) => e.key === key).length + this.cops.filter((c) => c.home?.key === key).length;
       if (have >= (st.bays ? st.bays.length : st.big ? 4 : 2)) continue;
       const taken = (x: number, z: number) => this.vehicles.some((w) => w !== v && Math.hypot(w.x - x, w.z - z) < 3.2) || this.cops.some((c) => c.home && Math.hypot(c.home.x - x, c.home.z - z) < 1);
-      const spot = st.bays ? st.bays.find((b) => !taken(b.x, b.z)) : freeParkingSpot(st.x + have * 6.5, st.z, (x, z) => !taken(x, z));
+      const spot = st.bays ? st.bays.find((b) => !taken(b.x, b.z)) : freeParkingSpot(st.x + have * 6.5, st.z, (x, z) => !taken(x, z), this.curbBlocked);
       if (spot) return { x: spot.x, z: spot.z, heading: spot.heading, key };
     }
     return null;
@@ -842,7 +842,11 @@ export class PoliceManager {
   }
 
   /** `target`: Position des Spielers, `targetSpeed`: dessen Tempo (Auto oder zu Fuß). */
+  /** Feste Hindernisse am Bordstein für Stellplätze an Wachen ohne Buchten (aus der Welt des letzten `update`). */
+  private curbBlocked?: (x: number, z: number, r: number) => boolean;
+
   update(dt: number, stars: number, tx: number, tz: number, targetSpeed: number, world: ChunkManager | null, dir?: { x: number; z: number }) {
+    this.curbBlocked = world ? (x, z, r) => world.pushOutCircle(x, z, r) !== null : undefined;
     this.flash += dt;
     this.stars = stars;
     this.px = tx; this.pz = tz; this.targetSpeed = targetSpeed;

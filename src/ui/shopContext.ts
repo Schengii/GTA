@@ -8,7 +8,7 @@ import { FLEET, type FleetKind } from '../gameplay/fleet';
 import { XP, fleetCapFor, levelOf, ownedCapFor, priceFactor } from '../gameplay/level';
 import { TUNES, TUNE_MAX, tuneCost } from '../gameplay/tuning';
 import { buyProperty } from '../gameplay/home';
-import { freeParkingSpot } from '../world/parking';
+import { freeParkingSpot, type Blocked } from '../world/parking';
 import { PIER_X, PIER_Z, TUNNEL_X, TUNNEL_Z } from '../world/terrain';
 import type { Vehicle } from '../vehicles/vehicle';
 import type { Aircraft } from '../vehicles/aircraft';
@@ -17,6 +17,8 @@ import type { Weather } from '../render/weather';
 
 /** Was Kauf und Dienstleistungen im Laden vom Spiel brauchen; main.ts reicht seinen Zustand über Funktionen durch. */
 export interface ShopEnv {
+  /** Feste Hindernisse am Bordstein (Leitkegel, Poller) für den Lieferplatz. */
+  blocked?: Blocked;
   stats: PlayerStats;
   loadout: Loadout;
   wanted: Wanted;
@@ -65,7 +67,7 @@ export function createShopCtx(env: ShopEnv): ShopCtx {
     deliver: (key) => {
       const it = env.interior();
       if (!it) return false;
-      const spot = freeParkingSpot(it.cx, it.cz, (x, z) => !env.vehicles.some((o) => Math.hypot(o.x - x, o.z - z) < 5.5));
+      const spot = freeParkingSpot(it.cx, it.cz, (x, z) => !env.vehicles.some((o) => Math.hypot(o.x - x, o.z - z) < 5.5), env.blocked);
       return !!spot && !!env.addOwned(key, spot.x, spot.z, spot.heading);
     },
     deliverTank: () => {

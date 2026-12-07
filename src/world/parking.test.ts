@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { BLOCK, CELL, isOnBlock } from './city';
 import { ROAD } from './dims';
 import { TRACK_HALF } from './tramRoute';
-import { CURB_OFFSET, freeParkingSpot, parkingSpot } from './parking';
+import { CURB_OFFSET, clearCurbSpot, curbClear, freeParkingSpot, parkingSpot } from './parking';
 
 describe('Bordsteinparkplatz', () => {
   it('liegt auf der Fahrbahn, nicht auf dem Block', () => {
@@ -59,5 +59,18 @@ describe('Bordsteinparkplatz', () => {
     const along = ((near.z % CELL) + CELL) % CELL; // Ostkante: Straße verläuft in z-Richtung
     expect(along).toBeGreaterThanOrEqual(3);
     expect(along).toBeLessThanOrEqual(BLOCK - 3);
+  });
+  it('meidet Leitkegel und Poller am Fahrbahnrand (Baustelle)', () => {
+    const b = CELL * 3;
+    const base = parkingSpot(b + 45, b + 24);
+    // Kegelreihe 0,9 m vom Bordstein im Abstand 4 m über die ganze Blocklänge, wie in characterStreets
+    const curbX = b + BLOCK, cones = Array.from({ length: 7 }, (_, k) => ({ x: curbX + 0.9, z: b + 12 + k * 4 }));
+    const blocked = (x: number, z: number, r: number) => cones.some((c) => Math.hypot(c.x - x, c.z - z) < r + 0.22);
+    expect(curbClear(base, blocked)).toBe(false);
+    const s = freeParkingSpot(b + 45, b + 24, () => true, blocked);
+    if (s) expect(curbClear(s, blocked)).toBe(true); // ausgewichen oder kein Platz
+    const fixed = clearCurbSpot(base.x, b + 24, 0, blocked);
+    expect(curbClear(fixed, blocked)).toBe(true);
+    expect(Math.abs(fixed.z - (b + 24))).toBeGreaterThan(5); // aus der Kegelreihe herausgerückt
   });
 });
