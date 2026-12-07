@@ -56,7 +56,7 @@ Checkliste zum Abhaken. Vorher einmal eine echte Taste drücken (schaltet den To
 
 **Schwacher Grafikchip** (z. B. Laptop mit Onboard-Grafik)
 - [x] FPS je Grafikstufe niedrig/mittel/hoch in der Stadtmitte (F3), Ziel über 30. Gemessen 2026-12-07 mit Playwright auf dem echten Grafikchip (Adreno X1-45, Snapdragon-Laptop, 1920×1080 bei Skalierung 150 %): niedrig 1440×810, mittel 2400×1350, hoch 2880×1620 Pixel, jeweils 60 FPS (Bildwiederholrate) am Tag und nachts im Regen, 350 bis 400 Draw-Calls.
-- [ ] Wechsel der Grafikstufe im Menü wirkt sofort
+- [x] Wechsel der Grafikstufe im Menü wirkt sofort (2026-12-07 im Pausenmenü: hoch → mittel ändert sofort 2197×1207 → 1795×986 Pixel und Sichtweite 450 → 383 m)
 
 **Spielgefühl**
 - [ ] Dauer des Aufbrechens am Transporter, Schwierigkeit des Wachmanns
@@ -65,7 +65,7 @@ Checkliste zum Abhaken. Vorher einmal eine echte Taste drücken (schaltet den To
 - [ ] Verfolgung in der Stadt (3 Sterne): Streifen fahren über die Straßen, umfahren keine Passanten, bleiben trotzdem dran; Soldaten in der Basis anfahren
 - [ ] Fahndung mit Zeugen: Auto klauen ohne Zuschauer (keine Sterne), vor einer Kamera (Meldung nach 3 s), neben Passanten (Anruf); 5 Sternen mit schnellem Wagen oder durch Tunnel/Brücke entkommen; Verkehr bleibt nicht hängen
 - [ ] Kamera zerschießen (Gehäuse klappt herunter, Minikarte grau), danach vor ihr ein Auto klauen: keine Meldung; nach dem Tod sind die Sterne weg
-- [ ] Passanten umfahren: Leiche bleibt liegen, Zeuge ruft an, Polizei kommt, dann Leichenwagen mit Trage und Tuch; bei Fahndung versteckt bleiben: Streifen suchen um den Tatort, Passanten melden dich
+- [ ] Passanten umfahren: Leiche bleibt liegen, Zeuge ruft an, Polizei kommt, dann holt der Rettungsdienst ohne Blaulicht den Toten mit Trage und Tuch ab (Leichenwagen ist abgeschaltet); bei Fahndung versteckt bleiben: Streifen suchen um den Tatort, Passanten melden dich
 - [ ] Wrack-Einsatz ansehen: Rettungswagen wartet, bis abgesperrt ist; Trage ohne Ruckeln; Abschleppwagen setzt rückwärts an, Wrack schwenkt bei der Fahrt nach
 - [ ] Passanten schwer verletzen (nicht töten): Rettungswagen kommt, Sanitäter holen ihn mit der Trage
 
