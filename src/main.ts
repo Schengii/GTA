@@ -674,9 +674,9 @@ let mouseFire = false, mouseAim = false, mouseFirePressed = false, lockLostAt = 
 const pointerLocked = () => document.pointerLockElement === renderer.domElement;
 const lockPointer = () => { try { void Promise.resolve(renderer.domElement.requestPointerLock?.()).catch(() => {}); } catch { /* nicht erlaubt */ } };
 /** Waffe gezogen: G, Linksklick oder Rechtsklick gehalten. */
-const gunDown = () => keys.has('KeyG') || mouseFire || mouseAim;
+const gunDown = () => !swimming && (keys.has('KeyG') || mouseFire || mouseAim); // im Wasser keine Waffe
 /** Abzug: G oder Linksklick gehalten. */
-const triggerDown = () => keys.has('KeyG') || mouseFire;
+const triggerDown = () => !swimming && (keys.has('KeyG') || mouseFire);
 /** Freies Zielen aus dem Auto (Pistole/MP, kein Panzer): rechte Maustaste halten oder Kamera mit dem rechten Stick drehen. */
 /** Waffe, die vor dem automatischen Wechsel im Auto gewählt war (zu Fuß wieder aktiv). */
 let carSwapBack: WeaponId | null = null;
@@ -953,6 +953,7 @@ function footMove(dt: number) {
   if (keys.has('KeyD')) dir.x += 1;
   const stickMove = gamepad?.analog, tilt = stickMove ? Math.hypot(stickMove.moveX, stickMove.moveY) : 0;
   if (tilt > 0) dir.set(stickMove!.moveX, 0, stickMove!.moveY); // Stick: Richtung und Tempo stufenlos
+  playerHuman.swim(swimming); // Haltung vom letzten Bild (Wasserprüfung folgt unten)
   if (dir.lengthSq() > 0) {
     dir.normalize().applyAxisAngle(up, yaw);
     const speed = (keys.has('ShiftLeft') && !aiming() && !isCrouched() ? 9 : 4.5) * (swimming ? 0.45 : 1) * (1 - 0.55 * crouchK) * (tilt > 0 ? Math.max(0.35, tilt) : 1);
@@ -1125,6 +1126,7 @@ function footBoard({ near, plane, bus, trainCar, tramCar, door }: FootTargets) {
 /** Einsteigen: Fahrzeug übernehmen (nach der Einstiegsanimation). */
 function boardVehicle(near: Vehicle) {
   const wasAi = near.aiControlled;
+  swimming = false; playerHuman.swim(false, true); // aus dem Wasser in ein Boot: sofort aufrecht sitzen
   if (near.aiControlled) near.fuel = 25 + Math.random() * 75; // fremdes Auto: Tankinhalt zufällig
   fuel.resetWarn();
   near.anchored = false; near.careful = false; // Einsatzwagen am Unfallort: der Spieler fährt ihn ganz normal
@@ -1730,7 +1732,7 @@ function melee() {
 let heldKey: HeldId | null | undefined;
 function updateHeld() {
   let want: HeldId | null = null;
-  if (!driving && !interior) want = meleeT > 0 && loadout.bat ? 'bat' : loadout.current;
+  if (!driving && !interior && !swimming) want = meleeT > 0 && loadout.bat ? 'bat' : loadout.current;
   if (want !== heldKey) { heldKey = want; playerHuman.hold(want ? heldModel(want) : null); }
   playerHuman.reload(!driving && !interior && loadout.reloading ? 1 - loadout.reloadT / WEAPONS[loadout.current].reload : 0);
   playerHuman.setAim(!driving && !interior && gunDown() && loadout.current !== 'grenade', AIM_POSES[loadout.current]);
