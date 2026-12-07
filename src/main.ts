@@ -1640,7 +1640,9 @@ const phoneEnv = createPhoneEnv({
   setSmsJob: (c) => { smsJob = c; },
   photo: () => {
     camera.getWorldDirection(camDir);
-    const r = album.shoot({ x: camera.position.x, y: camera.position.y, z: camera.position.z, dx: camDir.x, dy: camDir.y, dz: camDir.z }, wildlife.list, progress.photoMask);
+    const me = driving ? { x: driving.x, z: driving.z } : player.position;
+    const back = Math.hypot(camera.position.x - me.x, camera.position.z - me.z);
+    const r = album.shoot({ x: camera.position.x, y: camera.position.y, z: camera.position.z, dx: camDir.x, dy: camDir.y, dz: camDir.z, back }, wildlife.list, progress.photoMask);
     progress.photoMask = r.mask;
     if (r.pay) stats.earn(r.pay);
     flashPhoto();
@@ -2258,7 +2260,8 @@ function applyAtmosphere() {
   aimHeadlight(driving && !driving.wrecked && !interior ? driving : null, a.night, r);
   carLights.update(vehicles, driving, interior ? 0 : a.night, r, camera.position.x, camera.position.z);
   wetUniform.value += (r - wetUniform.value) * 0.004; // Nässe folgt dem Regen langsam (Boden trocknet später)
-  (stars.material as THREE.PointsMaterial).opacity = Math.max(0, a.night * 1.2 - 0.2);
+  (stars.material as THREE.PointsMaterial).opacity = Math.max(0, a.night * 1.2 - 0.2) * Math.max(0, 1 - r * 2.5); // bei Regen bedeckt
+  stars.visible = (stars.material as THREE.PointsMaterial).opacity > 0.01; // spart den Zeichenaufruf tagsüber und bei Regen
   clouds.mat.color.copy(a.horizon).lerp(new THREE.Color(0xffffff), 1 - a.night * 0.85);
   overcast(clouds.mat.color, r, bright * 0.9);
   stars.position.copy(camera.position);

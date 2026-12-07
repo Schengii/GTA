@@ -69,11 +69,50 @@ export function desertCheckpoints(rand: () => number, x: number, z: number, n = 
   return out;
 }
 
-/** Zufallsmission; Abwechslung durch sechs Arten (Kurier, Rennen, Eilfahrt, Botengang zu Fuß, Landlieferung, Mehrfachlieferung). */
-export function generateMission(rand: () => number, px: number, pz: number): MissionDef {
+const inCity = (x: number, z: number) => isCityChunk(Math.floor(x / CHUNK_SIZE), Math.floor(z / CHUNK_SIZE));
+
+/**
+ * Abgabeort in der Stadt (für Aufträge, die im Umland beginnen): vom Punkt geradeaus zur Stadtmitte bis hinter den
+ * Stadtrand, dann 150 bis 400 m weiter hinein, dort die nächste Kreuzung. Null, wenn der Weg keine Stadt trifft.
+ */
+export function cityDropoff(rand: () => number, x: number, z: number): { x: number; z: number } | null {
+  const len = Math.hypot(x, z) || 1, dx = -x / len, dz = -z / len;
+  let d = 0;
+  while (d < len && !inCity(x + dx * d, z + dz * d)) d += 40;
+  if (d >= len) return null;
+  const extra = Math.min(150 + rand() * 250, len - d);
+  const p = randomJunction(rand, x + dx * (d + extra), z + dz * (d + extra), 0, 1);
+  return inCity(p.x, p.z) ? p : null;
+}
+
+/** Fester Boden außerhalb der Stadt im Abstand 60 bis 140 m (Abholort im Umland), sonst null. */
+function wildPickup(rand: () => number, x: number, z: number): { x: number; z: number } | null {
+  for (let k = 0; k < 8; k++) {
+    const a = rand() * Math.PI * 2, r = 60 + rand() * 80, px = x + Math.sin(a) * r, pz = z + Math.cos(a) * r;
+    if (!inCity(px, pz) && terrainHeight(px, pz) > SEA_LEVEL + 1.5) return { x: px, z: pz };
+  }
+  return null;
+}
+
+/** Startmarker im Umland: fester Boden nahe dem Spieler; auf dem Meer (Boot) das nächste Land Richtung Stadt. */
+function wildOffer(rand: () => number, x: number, z: number): { x: number; z: number } | null {
+  const len = Math.hypot(x, z) || 1;
+  for (let d = 0; d < len; d += 60) {
+    const cx = x - (x / len) * d, cz = z - (z / len) * d;
+    if (inCity(cx, cz)) { const j = randomJunction(rand, cx, cz, 0, 1); return inCity(j.x, j.z) ? j : null; } // Stadtrand erreicht: dortige Kreuzung
+    const p = wildPickup(rand, cx, cz);
+    if (p) return p;
+  }
+  return null;
+}
+
+/**
+ * Auftrag im Umland: Wüstenrennen (nur in der Wüste) oder Stadtlieferung (Ware draußen abholen, in die Stadt bringen).
+ * Stadtmissionen gibt es hier nicht, weil sie Kreuzungen des Stadtrasters brauchen, die im Gelände nicht existieren.
+ */
+function wildMission(rand: () => number, px: number, pz: number): MissionDef | null {
   const start = { x: px, z: pz };
-  const roll = rand();
-  if (roll < 0.45 && inDesert(px, pz)) { // Wüstenrennen: Gegner im Gelände, große Checkpoints
+  if (inDesert(px, pz) && rand() < 0.6) { // Wüstenrennen: Gegner im Gelände, große Checkpoints
     const cps = desertCheckpoints(rand, px, pz);
     if (cps.length === 5) {
       let total = 0, p = start;
@@ -82,6 +121,28 @@ export function generateMission(rand: () => number, px: number, pz: number): Mis
       return { title: 'Wüstenrennen', steps, timeLimit: Math.round(total / 14 + 30), reward: Math.round(600 + total * 0.6), race: true, offroad: true };
     }
   }
+  const a = wildPickup(rand, px, pz), b = a && cityDropoff(rand, a.x, a.z);
+  if (!a || !b) return null;
+  const total = dist(start, a) + dist(a, b);
+  return {
+    title: 'Stadtlieferung',
+    steps: [
+      { ...a, radius: 9, needVehicle: false, label: 'Ware abholen' },
+      { ...b, radius: 9, needVehicle: true, label: 'Ware in die Stadt bringen' },
+    ],
+    timeLimit: Math.round(total / 13 + 45),
+    reward: Math.round(400 + total * 0.7),
+  };
+}
+
+/**
+ * Zufallsmission; in der Stadt sechs Arten (Kurier, Rennen, Eilfahrt, Botengang zu Fuß, Landlieferung, Mehrfachlieferung),
+ * im Umland `wildMission`.
+ */
+export function generateMission(rand: () => number, px: number, pz: number): MissionDef {
+  const start = { x: px, z: pz };
+  if (!inCity(px, pz)) { const w = wildMission(rand, px, pz); if (w) return w; }
+  const roll = rand();
   if (roll < 0.3) {
     const a = randomJunction(rand, px, pz, 1, 3);
     const b = randomJunction(rand, a.x, a.z, 3, 6);
@@ -154,7 +215,7 @@ export class MissionManager {
 
   /** Neuen Startmarker in der Nähe des Spielers setzen. */
   offerNear(px: number, pz: number) {
-    const p = randomJunction(this.rand, px, pz, 2, 4);
+    const p = (!inCity(px, pz) && wildOffer(this.rand, px, pz)) || randomJunction(this.rand, px, pz, 2, 4); // Umland: fester Boden statt Rasterkreuzung
     this.offer = { x: p.x, z: p.z };
     this.phase = 'offer';
     this.def = null;

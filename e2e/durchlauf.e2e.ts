@@ -30,9 +30,13 @@ test('Durchlauf aller neuen Funktionen', async ({ page }) => {
   await snap(page, '02-waffenmenue');
   await press(page, 'Digit2');
   const cur = await page.evaluate(() => document.querySelector('#wmenu .wm-row.cur')?.getAttribute('data-w'));
-  await page.mouse.click(10, 10); // außerhalb
+  const wmDisplay = () => page.evaluate(() => getComputedStyle(document.getElementById('wmenu')!).display);
+  await page.mouse.click(10, 10); // Klick daneben schließt das Menü
+  const afterClick = await wmDisplay();
   await press(page, 'Tab');
-  ok('Waffenmenü öffnet, Ziffer wählt, Tab schließt', open === 'block' && cur !== undefined && (await page.evaluate(() => getComputedStyle(document.getElementById('wmenu')!).display)) === 'none', `Waffe ${cur}`);
+  const reopened = await wmDisplay();
+  await press(page, 'Tab');
+  ok('Waffenmenü öffnet, Ziffer wählt, Klick daneben und Tab schließen', open === 'block' && cur !== undefined && afterClick === 'none' && reopened === 'block' && (await wmDisplay()) === 'none', `Waffe ${cur}, nach Klick ${afterClick}, wieder ${reopened}`);
 
   // 2. Ortsanzeige
   await g(page, '(q) => { q.tp(12, 62); }'); await steps(page, 10);
@@ -43,6 +47,7 @@ test('Durchlauf aller neuen Funktionen', async ({ page }) => {
   const types = await page.evaluate(() => {
     const q = (window as any).__game; const seen = new Set<string>();
     for (let i = 0; i < 40; i++) {
+      q.tp(12, 62); q.step(0.05); // in der Stadt bleiben: im Umland gibt es nur Wüstenrennen und Stadtlieferung
       q.missions.offerNear(q.player.position.x, q.player.position.z);
       q.tp(q.missions.offer.x, q.missions.offer.z); q.step(0.05); q.step(0.05);
       if (q.missions.def) { seen.add(q.missions.def.title); q.missions.fail(); q.step(7); q.step(0.05); }
@@ -54,6 +59,7 @@ test('Durchlauf aller neuen Funktionen', async ({ page }) => {
     const q = (window as any).__game, m = q.missions;
     for (let i = 0; i < 80; i++) {
       m.fail(); for (let k = 0; k < 140; k++) q.step(0.05); // Wartezeit abwarten, neues Angebot
+      q.tp(12, 62); q.step(0.05);
       m.offerNear(q.player.position.x, q.player.position.z);
       q.tp(m.offer.x, m.offer.z); q.step(0.05); q.step(0.05);
       if (m.def?.title === 'Botengang zu Fuß') {

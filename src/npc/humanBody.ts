@@ -39,6 +39,15 @@ const CLOTH_TORSO = 0, CLOTH_SLEEVE = 10, CLOTH_LEG = 20, CLOTH_PELVIS = 30;
 
 type Skin = (v: THREE.Vector3) => [number, number, number]; // Knochen a, Knochen b, Gewicht von b
 
+/**
+ * Vorlagen-Modus: Farben oberhalb von ROLE_BASE sind keine Farben, sondern Rollen (Hemd, Hose, ...) mal Faktor
+ * (Rest in Tausendsteln, `dark` rechnet ihn mit). `finish` zeichnet sie dann im Attribut aRole auf.
+ */
+const ROLE_BASE = 0x1000000;
+const ROLE = { shirt: 1, pants: 2, skin: 3, hair: 4, shoes: 5, accent: 6 } as const;
+const roleHex = (r: number) => r * ROLE_BASE + 1000;
+let recording = false;
+
 /** Profil um die y-Achse drehen; pts von unten nach oben (r, y). sx/sz verformen den Querschnitt zur Ellipse. */
 function lathe(pts: [number, number][], seg: number, sx = 1, sz = 1) {
   const g = new THREE.LatheGeometry(pts.map(([r, y]) => new THREE.Vector2(r, y)), seg);
@@ -57,9 +66,12 @@ function finish(g: THREE.BufferGeometry, color: number | ((v: THREE.Vector3) => 
   const p = n.attributes.position as THREE.BufferAttribute, c = p.count;
   const colors = new Float32Array(c * 3), si = new Float32Array(c * 4), sw = new Float32Array(c * 4), hd = new Float32Array(c * 4), cl = new Float32Array(c * 4);
   const ac = new THREE.Color(accent);
+  const rec = recording ? new Float32Array(c * 3) : null; // Vorlage: Farbrolle, Helligkeitsfaktor, Zweitfarbe ja/nein
   for (let i = 0; i < c; i++) {
     tmp.fromBufferAttribute(p, i);
-    col.setHex(typeof color === 'number' ? color : color(tmp));
+    const hex = typeof color === 'number' ? color : color(tmp);
+    if (rec) rec.set([hex >= ROLE_BASE ? Math.floor(hex / ROLE_BASE) : 0, hex >= ROLE_BASE ? (hex % ROLE_BASE) / 1000 : 0, accent >= ROLE_BASE ? 1 : 0], i * 3);
+    col.setHex(hex >= ROLE_BASE ? 0 : hex);
     colors.set([col.r, col.g, col.b], i * 3);
     const [a, b, w] = skin(tmp);
     si.set([a, b, 0, 0], i * 4); sw.set([1 - w, w, 0, 0], i * 4);
@@ -71,6 +83,7 @@ function finish(g: THREE.BufferGeometry, color: number | ((v: THREE.Vector3) => 
   n.setAttribute('skinWeight', new THREE.BufferAttribute(sw, 4));
   n.setAttribute('aHead', new THREE.BufferAttribute(hd, 4));
   n.setAttribute('aCloth', new THREE.BufferAttribute(cl, 4));
+  if (rec) n.setAttribute('aRole', new THREE.BufferAttribute(rec, 3));
   return n;
 }
 
@@ -89,7 +102,7 @@ const FINGERS: [number, number][] = [[0.018, 0.042], [0.006, 0.047], [-0.006, 0.
 
 export function buildBodyGeometry(l: BodyLook): THREE.BufferGeometry {
   const B = BODY, parts: THREE.BufferGeometry[] = [];
-  const dark = (c: number, f: number) => col.setHex(c).multiplyScalar(f).getHex();
+  const dark = (c: number, f: number) => (c >= ROLE_BASE ? Math.floor(c / ROLE_BASE) * ROLE_BASE + Math.round((c % ROLE_BASE) * f) : col.setHex(c).multiplyScalar(f).getHex());
 
   // Rumpf: Taille schmal, Brust und Schultern breit, flacher Querschnitt; Kragen etwas dunkler
   const torso = lathe([[0.0, 0.86], [0.135, 0.86], [0.14, 0.95], [0.15, 1.08], [0.165, 1.2], [0.17, 1.28], [0.15, 1.35], [0.1, 1.4], [0.0, 1.42]], 10, 1.22, 0.7);
@@ -166,6 +179,52 @@ export function buildBodyGeometry(l: BodyLook): THREE.BufferGeometry {
   const g = mergeGeometries(parts)!;
   parts.forEach((p) => p.dispose());
   g.computeBoundingSphere();
+  return g;
+}
+
+interface BodyTemplate { geo: THREE.BufferGeometry; role: Float32Array }
+const templates = new Map<string, BodyTemplate>();
+
+/** Form einer Figur hängt nur an Frisur, Ärmel- und Hosenlänge; je Form einmal gebaut, Farben je Rolle aufgezeichnet. */
+function bodyTemplate(l: BodyLook): BodyTemplate {
+  const key = `${l.hairStyle}|${l.shortSleeves ? 1 : 0}|${l.shorts ? 1 : 0}`;
+  let t = templates.get(key);
+  if (t) return t;
+  recording = true;
+  try {
+    // top = 1, legs = 0: Musterwerte 1 (Rumpf), 11 (Ärmel), 20 (Bein), 30 (Becken) lassen sich je Look umrechnen
+    const geo = buildBodyGeometry({
+      shirt: roleHex(ROLE.shirt), pants: roleHex(ROLE.pants), skin: roleHex(ROLE.skin), hair: roleHex(ROLE.hair), shoes: roleHex(ROLE.shoes), accent: roleHex(ROLE.accent),
+      hairStyle: l.hairStyle, shortSleeves: l.shortSleeves, shorts: l.shorts, top: 1, legs: 0,
+    });
+    const role = (geo.getAttribute('aRole') as THREE.BufferAttribute).array as Float32Array;
+    geo.deleteAttribute('aRole');
+    t = { geo, role };
+  } finally { recording = false; }
+  templates.set(key, t);
+  return t;
+}
+
+/**
+ * Wie `buildBodyGeometry`, aber aus der Vorlage der Form kopiert und nur umgefärbt (rund 0,3 statt 6 ms je Figur;
+ * Passanten und Verkehr erzeugen Figuren laufend). Ergebnis gehört dem Aufrufer (eigene Puffer, darf entsorgt werden).
+ */
+export function bodyGeometryFor(l: BodyLook): THREE.BufferGeometry {
+  const t = bodyTemplate(l);
+  const g = t.geo.clone();
+  const colors = (g.getAttribute('color') as THREE.BufferAttribute).array as Float32Array;
+  const cl = (g.getAttribute('aCloth') as THREE.BufferAttribute).array as Float32Array;
+  const pal = [0, l.shirt, l.pants, l.skin, l.hair, l.shoes, l.accent];
+  const ac = new THREE.Color(l.accent);
+  const n = colors.length / 3;
+  for (let i = 0; i < n; i++) {
+    const r = t.role[i * 3], f = t.role[i * 3 + 1];
+    if (r > 0) { col.setHex(pal[r]).multiplyScalar(f); colors[i * 3] = col.r; colors[i * 3 + 1] = col.g; colors[i * 3 + 2] = col.b; }
+    const x = cl[i * 4];
+    cl[i * 4] = x === 1 ? CLOTH_TORSO + l.top : x === 11 ? (l.top ? CLOTH_SLEEVE + l.top : 0) : x === 20 ? CLOTH_LEG + l.legs : x === 30 ? CLOTH_PELVIS + l.legs : x;
+    const useAcc = t.role[i * 3 + 2] > 0;
+    cl[i * 4 + 1] = useAcc ? ac.r : 0; cl[i * 4 + 2] = useAcc ? ac.g : 0; cl[i * 4 + 3] = useAcc ? ac.b : 0;
+  }
   return g;
 }
 

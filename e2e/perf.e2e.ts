@@ -17,11 +17,22 @@ test('Messung: update-Zeit und Renderlast', async ({ page }) => {
   const res: any = {};
   for (const [name, x, z] of [['stadt', 12, 62], ['stadt-rand', 700, 300], ['wueste', 2500, 0], ['flughafen', 2110, -540], ['basis', 3100, 120]] as const) {
     await page.evaluate(([x, z]) => { (window as any).__game.tp(x, z); }, [x, z]);
-    await page.waitForTimeout(1500);
+    // Warten, bis Chunks und nachgeladene Ausstattung (siteDecor) da sind: Drawcalls drei Messungen in Folge stabil (höchstens 8 s).
+    // Vorher maß der Test nach festen 1,5 s ein einzelnes Bild, mal vor, mal nach dem Nachladen (Basis schwankte 96 bis 124).
+    await page.evaluate(async () => {
+      const g = (window as any).__game, seen: number[] = [];
+      for (let t = 0; t < 8000; t += 400) {
+        await new Promise((r) => setTimeout(r, 400));
+        seen.push(g.info().calls);
+        const last = seen.slice(-3);
+        if (last.length === 3 && Math.max(...last) - Math.min(...last) <= 3) return;
+      }
+    });
     res[name] = await page.evaluate(async () => {
-      const g = (window as any).__game;
-      const frames = await new Promise<number>((r) => { let n = 0; const t0 = performance.now(); const f = () => { n++; performance.now() - t0 < 2000 ? requestAnimationFrame(f) : r(n); }; requestAnimationFrame(f); });
-      return { fps: frames / 2, ...g.info() };
+      const g = (window as any).__game, calls: number[] = [], tris: number[] = [];
+      const frames = await new Promise<number>((r) => { let n = 0; const t0 = performance.now(); const f = () => { n++; if (n % 2 === 0 && calls.length < 30) { const i = g.info(); calls.push(i.calls); tris.push(i.tris); } performance.now() - t0 < 2000 ? requestAnimationFrame(f) : r(n); }; requestAnimationFrame(f); });
+      const med = (a: number[]) => a.slice().sort((x, y) => x - y)[a.length >> 1];
+      return { fps: frames / 2, ...g.info(), calls: med(calls), tris: med(tris), callsMax: Math.max(...calls) };
     });
   }
   console.log('PERF', JSON.stringify(res));

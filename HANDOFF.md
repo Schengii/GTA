@@ -13,6 +13,8 @@ Mein GTA: Three.js/TypeScript/Vite-Browserspiel (`npm run dev`, Port 5173). Stan
 - `feat/innenraum-ablauf` (auf #42): Straßenrennen mit zwei Gegnern und Prämie nach Platz (`gameplay/race.ts`, `e2e/rennen.e2e.ts`, 11 Seeds geprüft: erster Gegner nach 46 bis 84 s im Ziel, immer vor dem Zeitlimit), Innenraum-Ablauf `interiorStep`.
 - `feat/runde-drei` (auf #43): Passanten springen vor Autos zur Seite (`dodgeFor`), Abschleppwagen mit Last höchstens 50 km/h (`HAUL_SPEED`, behebt wackeligen `rettung`-Test), `exitSpot`. Volle Browsertest-Suite (60) grün.
 
+- `perf/nacht-regen` (2026-12-07): Figuren-Vorlagen, Tiere als ein Mesh, Umland-Aufträge (Wüstenrennen/Stadtlieferung), Sterne bei Regen aus, Foto-Reichweite ab Figur, `durchlauf`-Test ans Waffenmenü (Klick daneben schließt) angepasst. Perf 2026-12-07: Stadt 497k, Rand 505k, Wüste 95k Dreiecke. Browsertest im Chrome-Fenster des Nutzers: Chrome drosselt dort auf 1,5 FPS (auch leere Seiten), FPS also nur über Playwright messen.
+
 ## Entscheidungen
 - Straßenraster bleibt; neue Optik nur mit eigenem Zufallsstrom. Rampen nur im Umland, abseits der Straßen (kein KI-Verkehr hinein).
 - Leistungsbudget 510k/550k/110k Dreiecke (`e2e/perf.e2e.ts`); zuletzt (2026-12-03) Stadt ~500k, Stadtrand ~521k, Wüste 90k; Stadt hat kaum noch Luft (neue Details dort nur mit Ausgleich). Flughafen und Basis werden dort nicht gemessen.
@@ -23,6 +25,7 @@ Mein GTA: Three.js/TypeScript/Vite-Browserspiel (`npm run dev`, Port 5173). Stan
 ## Offene Punkte
 - Handtest fehlt (M1): Controller, Ton, schwacher Grafikchip, Spielgefühl von Sprüngen, Einsatzfahrten, Zielen, Fluchten und Panzer (Checkliste `docs/SPIELTEST.md`).
 - Notruf: 2,1 % der Anfahrten mit Einzelsprung bei `FINAL_LIMIT` (Rauschgrenze). Verworfen: Ziel `roadSpotNear` statt Spieler (5,2 %), langsamere Kurven für lange Wagen (2,6 %).
+- Wüstenrennen-Balance im Handtest prüfen: Gegner-Sportwagen fährt im Gelände ~147 km/h (erster nach ~40 s bei ~1,4 km), der Spieler im Sportwagen ~190 km/h, im Sedan nur ~137 km/h.
 - Ideen: weitere selten genutzte Teile nachladen (Wrack-Einsatz seit 2026-12-03 nachgeladen; `cordon.ts` bleibt wegen der Unfallermittlung im Hauptbundle).
 
 ## Nächster Schritt
