@@ -47,6 +47,7 @@ test('Durchlauf aller neuen Funktionen', async ({ page }) => {
   const types = await page.evaluate(() => {
     const q = (window as any).__game; const seen = new Set<string>();
     for (let i = 0; i < 40; i++) {
+      q.tp(12, 62); q.step(0.05); // in der Stadt bleiben: im Umland gibt es nur Wüstenrennen und Stadtlieferung
       q.missions.offerNear(q.player.position.x, q.player.position.z);
       q.tp(q.missions.offer.x, q.missions.offer.z); q.step(0.05); q.step(0.05);
       if (q.missions.def) { seen.add(q.missions.def.title); q.missions.fail(); q.step(7); q.step(0.05); }
@@ -58,6 +59,7 @@ test('Durchlauf aller neuen Funktionen', async ({ page }) => {
     const q = (window as any).__game, m = q.missions;
     for (let i = 0; i < 80; i++) {
       m.fail(); for (let k = 0; k < 140; k++) q.step(0.05); // Wartezeit abwarten, neues Angebot
+      q.tp(12, 62); q.step(0.05);
       m.offerNear(q.player.position.x, q.player.position.z);
       q.tp(m.offer.x, m.offer.z); q.step(0.05); q.step(0.05);
       if (m.def?.title === 'Botengang zu Fuß') {
