@@ -152,6 +152,9 @@ function addSideWindows(group: THREE.Group, zs: readonly number[], frame: number
   group.add(vcMesh(parts));
 }
 
+/** Parkett (Dielen mit Fugen), für Wohnhaus und Zuhause. */
+const parquet = (g: CanvasRenderingContext2D) => { for (let i = 0; i < 8; i++) { g.fillStyle = i % 2 ? '#9a7448' : '#a8804f'; g.fillRect(0, i * 16, 128, 16); g.fillStyle = '#7a5a34'; g.fillRect(((i * 37) % 128), i * 16, 2, 16); g.fillRect(0, i * 16, 128, 1); } };
+
 /** Bodenmuster, Fenster, Lampen und Wandschmuck der begehbaren Privaträume. */
 function dressPrivateRoom(group: THREE.Group, kind: 'house' | 'office' | 'school' | 'kinder') {
   const { hx, hz } = ROOM;
@@ -159,7 +162,7 @@ function dressPrivateRoom(group: THREE.Group, kind: 'house' | 'office' | 'school
     group.add(canvasPlane(hx * 2 - 0.1, hz * 2 - 0.1, 128, 128, draw, 0, 0.105, 0, { rotX: -Math.PI / 2, repeat: rep }));
   const lamps = (color: number, w: number) => { for (const x of [-4, 0, 4]) for (const z of [-2, 2]) group.add(glowBox(w, 0.05, w, color, x, 3.95, z)); };
   if (kind === 'house') {
-    floor((g) => { for (let i = 0; i < 8; i++) { g.fillStyle = i % 2 ? '#9a7448' : '#a8804f'; g.fillRect(0, i * 16, 128, 16); g.fillStyle = '#7a5a34'; g.fillRect(((i * 37) % 128), i * 16, 2, 16); g.fillRect(0, i * 16, 128, 1); } }, [hx * 0.5, hz * 0.6]);
+    floor(parquet, [hx * 0.5, hz * 0.6]);
     addSideWindows(group, [-1.0, 2.2], 0xf2f2f2);
     // Bilder über dem Sofa und neben dem Bett, Stehlampe, Pendelleuchte über dem Esstisch
     const pic = (sky: string, land: string) => (g: CanvasRenderingContext2D) => { g.fillStyle = '#5a3a22'; g.fillRect(0, 0, 64, 48); g.fillStyle = sky; g.fillRect(4, 4, 56, 26); g.fillStyle = land; g.fillRect(4, 30, 56, 14); g.fillStyle = '#f2d060'; g.beginPath(); g.arc(44, 14, 5, 0, 7); g.fill(); };
@@ -351,6 +354,9 @@ function addHomeRoom(group: THREE.Group) {
   group.add(box(1.2, 0.35, 0.7, 0x5a4630, -1.5, 0.3, 1.4)); // Couchtisch
   // Garagenplatz: ein Bodenfeld mit Schild an der linken Wand
   group.add(box(2.6, 0.03, 4.6, 0x3a3d42, hx - 2.2, 0.12, 2.6)); group.add(box(0.12, 0.04, 4.4, 0xe0d8a0, hx - 3.4, 0.14, 2.6));
+  // Grundausstattung: Parkett und je ein Fenster an den Seitenwänden (Bilder, Lampen usw. kommen mit den Einrichtungsstufen)
+  group.add(canvasPlane(hx * 2 - 0.1, hz * 2 - 0.1, 128, 128, parquet, 0, 0.105, 0, { rotX: -Math.PI / 2, repeat: [hx * 0.5, hz * 0.6] }));
+  addSideWindows(group, [-1.2], 0xf2f2f2);
 }
 
 
@@ -505,7 +511,7 @@ function addGarageRoom(group: THREE.Group) {
   for (const [x, z] of [[hx - 1.0, -4.6], [hx - 1.0, -3.8], [hx - 1.0, -3.0]]) group.add(cyl(0.32, 0.95, 0x1f5fbf, x, 0.58, z), cyl(0.33, 0.06, 0x14407f, x, 1.08, z));
   group.add(box(0.1, 2.8, 3.6, 0x8d9298, hx - 0.07, 1.5, 3.0));
   for (let y = 0.3; y < 2.8; y += 0.3) group.add(box(0.14, 0.04, 3.6, 0x6a7077, hx - 0.1, 0.2 + y, 3.0));
-  group.add(canvasPlane(2.2, 0.55, 256, 64, (g) => { g.fillStyle = '#1f5fbf'; g.fillRect(0, 0, 256, 64); g.fillStyle = '#f2c200'; g.font = '800 30px sans-serif'; g.textAlign = 'center'; g.textBaseline = 'middle'; g.fillText('SERVICE', 128, 34); }, -2.2, 3.3, -hz + 0.08, { basic: true }));
+  group.add(canvasPlane(2.2, 0.55, 256, 64, (g) => { g.fillStyle = '#1f5fbf'; g.fillRect(0, 0, 256, 64); g.fillStyle = '#f2c200'; g.font = '800 30px sans-serif'; g.textAlign = 'center'; g.textBaseline = 'middle'; g.fillText('SERVICE', 128, 34); }, -5.2, 3.2, -hz + 0.08, { basic: true })); // links neben dem Ladenschild
 }
 
 /** Autohaus-Zusätze: Schachbrettboden, Pflanzen, Deckenstrahler über den Fahrzeugen. */

@@ -1,3 +1,4 @@
+import { labelSpot, type LabelBox } from './labelSpot';
 import { esc } from './html';
 import { RAIL_I0, RAIL_I1, RAIL_Z } from '../world/rail';
 import { drawGlyph } from './mapSymbols';
@@ -477,13 +478,17 @@ export class BigMap {
     }
     // Ziele: am Rand angeklemmt, mit Beschriftung
     ctx.font = '600 12px sans-serif'; ctx.textBaseline = 'middle';
+    const placedLabels: LabelBox[] = [];
     for (const t of f.targets) {
       const p = toMap(t.x, t.z, f.px, f.pz, size, range);
       const edge = p.x < 12 || p.y < 12 || p.x > size - 12 || p.y > size - 12;
       const x = Math.max(12, Math.min(size - 12, p.x)), y = Math.max(12, Math.min(size - 12, p.y));
       ctx.fillStyle = t.color; ctx.strokeStyle = '#000'; ctx.lineWidth = 2.5;
       ctx.beginPath(); ctx.arc(x, y, edge ? 6 : 8, 0, Math.PI * 2); ctx.fill(); ctx.stroke();
-      if (t.label && !edge) { ctx.fillStyle = '#fff'; ctx.strokeStyle = '#000'; ctx.lineWidth = 3; ctx.strokeText(t.label, x + 12, y); ctx.fillText(t.label, x + 12, y); }
+      if (t.label && !edge) { // rechts, links, unter oder über dem Punkt: nicht abgeschnitten, nicht über anderen Beschriftungen
+        const at = labelSpot(x, y, ctx.measureText(t.label).width, size, placedLabels);
+        ctx.textAlign = 'left'; ctx.fillStyle = '#fff'; ctx.strokeStyle = '#000'; ctx.lineWidth = 3; ctx.strokeText(t.label, at.x, at.y); ctx.fillText(t.label, at.x, at.y);
+      }
     }
     // Spieler
     ctx.save();

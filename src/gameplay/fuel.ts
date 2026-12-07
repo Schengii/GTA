@@ -68,7 +68,7 @@ export function createFuel(env: FuelEnv) {
     if (!car || indoors) return;
     const pump = env.pumpNear(car.x, car.z, 4.5);
     if (!pump || car.speed > 2.5 || car.fuel > 97) return;
-    const cost = Math.round((100 - car.fuel) * FUEL_PRICE);
+    const cost = Math.ceil((100 - car.fuel) * FUEL_PRICE); // wie die Rechnung im Kiosk (aufgerundet)
     env.hint(`E: tanken (${Math.round(100 - car.fuel)} % = $${cost}, bezahlen im Kiosk)`);
     if (!tap) return;
     debt += (100 - car.fuel) * FUEL_PRICE; at = { x: pump.x, z: pump.z };
