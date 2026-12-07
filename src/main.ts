@@ -59,6 +59,7 @@ import { createCarLights } from './render/carLights';
 import { inCityRiver, riverBlockWater, RIVER_SWIM_Y } from './world/river';
 import { CELL } from './world/dims';
 import { CURB_OFFSET, clearCurbSpot } from './world/parking';
+import { boardingTargets, tooFarText } from './gameplay/boarding';
 import { biomeSky, SEA_LEVEL, PIER_X, PIER_Z, PIER_LEN, tunnelFloorAt } from './world/terrain';
 import { signalState } from './traffic/signals';
 import { BUST_PENALTY, DEATH_PENALTY, PENALTY_KEEP, PlayerStats, penaltyCap } from './gameplay/health';
@@ -728,18 +729,12 @@ function rescueFromWater() {
 const dir = new THREE.Vector3();
 const up = new THREE.Vector3(0, 1, 0);
 let lastFrameMs = performance.now();
-const ENTER_RANGE = 4;
-
-function nearestVehicle(): Vehicle | null {
-  let best: Vehicle | null = null;
-  let bestD = ENTER_RANGE;
-  for (const v of vehicles) {
-    if (v.speed > 8 || v.wrecked || soldCars.has(v)) continue; // verkaufte Wagen gehören dem Käufer; fahrende Autos lassen sich nicht entern (Streifenwagen schon, wenn sie stehen)
-    const d = Math.hypot(v.x - player.position.x, v.z - player.position.z) - (v.spec.kind === 'tank' ? v.spec.width / 2 - 0.9 : 0); // Panzer: ab der Kette gemessen
-    if (d < bestD) { best = v; bestD = d; }
-  }
-  return best;
-}
+/** Einsteigbarer Wagen (Reichweite ab Fahrzeugrand, `gameplay/boarding.ts`); verkaufte Wagen gehören dem Käufer,
+ * fahrende Autos lassen sich nicht entern (Streifenwagen schon, wenn sie stehen). */
+function boardTargets() { return boardingTargets(vehicles, player.position.x, player.position.z, (v) => soldCars.has(v)); }
+function nearestVehicle(): Vehicle | null { return boardTargets().near; }
+/** Hinweis „zu weit weg“ nach F ohne erreichbaren Wagen (Restzeit in s). */
+let farHint = { text: '', t: 0 };
 
 /** Fahrpreis fürs Mitfahren im Linienbus. */
 const BUS_FARE = 3;
@@ -937,6 +932,7 @@ function updateDoors(dt: number) {
 }
 
 function updateOnFoot(dt: number) {
+  farHint.t = Math.max(0, farHint.t - dt);
   footMove(dt);
   if (interior) { footInterior(); return; }
   footWorld(dt);
@@ -1022,6 +1018,7 @@ function footTargets() {
   const door = city.shopNear(player.position.x, player.position.z, 1.6);
   const forSale = door && door.kind === 'home' && door.prop && !home.properties.includes(door.prop) ? PROPERTIES[door.prop] : null;
   hintEl.textContent = door ? (forSale ? `E: ${forSale.name} kaufen ($${forSale.price})` : door.kind === 'home' ? `E: ${PROPERTIES[door.prop ?? 'home']?.name ?? 'Zuhause'} betreten` : `E: ${SHOPS[door.kind].name} betreten`) : near ? `F: ${near.spec.name} einsteigen${bus === near ? ` · B: mitfahren ($${BUS_FARE})` : ''}` : bus ? `B: im Bus mitfahren ($${BUS_FARE})` : trainCar ? `B: mit dem Zug fahren (${TRAIN_FARE}) · ${trains.atStation!.name}` : tramCar ? `B: mit der Straßenbahn fahren ($${TRAM_FARE})` : '';
+  if (farHint.t > 0 && !near && !door) hintEl.textContent = farHint.text;
   return { near, plane, bus, trainCar, tramCar, door, forSale };
 }
 type FootTargets = ReturnType<typeof footTargets>;
@@ -1114,6 +1111,10 @@ function footBoard({ near, plane, bus, trainCar, tramCar, door }: FootTargets) {
   }
   if (plane && !door) hintEl.textContent = `F: ${plane.name} einsteigen`;
   if (plane && pressed.has('KeyF') && !door) { flying = plane; player.visible = false; dragging = false; banner(plane.name.toUpperCase()); return; }
+  if (!near && !plane && !door && pressed.has('KeyF')) { // F ins Leere: sagen, welcher Wagen gemeint und wie weit er weg ist
+    const t = boardTargets();
+    if (t.close) farHint = { text: tooFarText(t.close, t.closeD), t: 2.5 };
+  }
   if (near && pressed.has('KeyF')) {
     const s = Math.sin(near.heading), c = Math.cos(near.heading);
     const ex = near.x + c * (near.spec.width / 2 + 1), ez = near.z - s * (near.spec.width / 2 + 1); // Fahrertür (Seite, auf der man auch aussteigt)
@@ -2157,6 +2158,7 @@ function applyAtmosphere() {
   hemi.intensity = a.hemiIntensity * (1 - 0.2 * r) + tunnelLight;
   nightUniform.value = a.night;
   traffic.night = a.night;
+  police.night = a.night;
   aimHeadlight(driving && !driving.wrecked && !interior ? driving : null, a.night, r);
   carLights.update(vehicles, driving, interior ? 0 : a.night, r, camera.position.x, camera.position.z);
   wetUniform.value += (r - wetUniform.value) * 0.004; // Nässe folgt dem Regen langsam (Boden trocknet später)
@@ -2530,6 +2532,8 @@ if (import.meta.env.DEV) void loadInterior().finally(() => installDebugApi({
   weather,
   missions,
   setTime: (t: number) => { timeOfDay = t; },
+  /** Nässe der Böden (0 trocken … 1 nass), folgt sonst langsam dem Regen. */
+  wet: wetUniform,
   busPassengers,
   trains,
   trainPassengers,
