@@ -15,6 +15,7 @@ Mein GTA: Three.js/TypeScript/Vite-Browserspiel (`npm run dev`, Port 5173). Stan
 
 - `perf/nacht-regen` (2026-12-07): Figuren-Vorlagen, Tiere als ein Mesh, Umland-Aufträge (Wüstenrennen/Stadtlieferung), Sterne bei Regen aus, Foto-Reichweite ab Figur, `durchlauf`-Test ans Waffenmenü (Klick daneben schließt) angepasst. Perf 2026-12-07: Stadt 497k, Rand 505k, Wüste 95k Dreiecke. Browsertest im Chrome-Fenster des Nutzers: Chrome drosselt dort auf 1,5 FPS (auch leere Seiten), FPS also nur über Playwright messen.
 - `feat/runde-vier` (PR #53 auf #52): Kiosk und Juwelier mit eigener Einrichtung (zeigten das Autohaus), Privaträume, Makler und Hotel ausgestattet. Achtung: `vcyl` in `render/vcGeo.ts` setzt die Unterkante, `vbox` die Mitte.
+- `feat/runde-fuenf` (auf #53): Haltestellennamen mit Querstraße, Spielstand gegen NaN abgesichert, Spieltest-Punkte FPS je Grafikstufe (Adreno X1-45: überall 60) und Stufenwechsel abgehakt. Gemessen ohne Befund: Verkehr (12 min, 1 Wagen 8 s ohne Grund), Rettung Verletzter (61 s bis Abtransport), Ladentüren.
 
 ## Entscheidungen
 - Straßenraster bleibt; neue Optik nur mit eigenem Zufallsstrom. Rampen nur im Umland, abseits der Straßen (kein KI-Verkehr hinein).
