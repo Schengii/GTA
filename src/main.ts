@@ -74,7 +74,8 @@ import { createGamepad } from './ui/gamepadDom';
 import { padLocalize } from './ui/gamepad';
 import { installDebugApi } from './debugApi';
 import { homeMenuHtml, shopMenuHtml } from './ui/shopMenu';
-import { MOUSE_LOOK_HOLD, createCameraRig } from './render/cameraRig';
+import { createCameraRig } from './render/cameraRig';
+import { createMouse } from './ui/mouse';
 import { CAM_REPAIR, camHead, camsNear, cameraSeeing, type SecCam } from './world/cameras';
 import { buildCameraMeshes, updateCameraMeshes } from './world/cameraMesh';
 import { KEYMAP_KEY, REBINDABLE, bindingRows, keyLabel, localizeKeys, parseBindings, rebind, setKeyLayout, translate, type KeyBindings } from './ui/keymap';
@@ -371,7 +372,7 @@ const flight = createFlight({
   airHit: (x, y, z, r) => airTraffic.hit(x, y, z, r, true),
   player: () => player, explode: (x, y, z) => explodeGrenade(x, y, z), damage: (n) => stats.damage(n), banner,
   hint: (s) => { hintEl.textContent = s; },
-  leave: () => { flying = null; player.visible = true; dragging = false; },
+  leave: () => { flying = null; player.visible = true; mouse.dragging = false; },
 });
 function updateFlying(dt: number, a: Aircraft) {
   vy = 0;
@@ -615,11 +616,9 @@ input.onKeyDown((e) => {
 });
 // Radio direkt im Tastendruck schalten (Browser erlauben Audio nur nach einer Nutzeraktion)
 input.onKeyDown((e) => { if (e.code === 'KeyQ' && !e.repeat && driving && state === 'playing') { radio.next(); radioEl.textContent = radio.stationName; } });
-let yaw = 0, pitch = 0.35, dragging = false;
+let yaw = 0, pitch = 0.35;
 /** Sekunden, in denen die Kamera nach einer Bewegung mit dem rechten Stick nicht von selbst nachdreht. */
 let padLookT = 0;
-/** Sekunden seit der letzten Mausbewegung mit gefangenem Zeiger, rückwärts gezählt: solange > 0 schwenkt die Kamera nicht von selbst zurück. */
-let mouseLookT = 0;
 /** Kamera-Neigung: beim Zielen darf man weiter nach oben blicken (Hubschrauber, Dächer). */
 const PITCH_MIN = -0.2, PITCH_MIN_AIM = -0.45, PITCH_MAX = 1.3;
 const pitchMin = () => (aiming() || carAiming() ? PITCH_MIN_AIM : PITCH_MIN);
@@ -715,44 +714,31 @@ const mapSource = (period: number): MapSource => ({
   onMission: questBusy || missions.phase === 'active' || taxiJob.phase === 'pickup' || taxiJob.phase === 'ride',
   flash: Math.floor(performance.now() / period) % 2 === 0, cams: camList.map((c) => ({ x: c.x, z: c.z, off: camOff.has(c.id) })),
 });
-// Maus: Ein Klick ins Spiel fängt den Zeiger (Zeigersperre), danach dreht jede Bewegung die Kamera;
-// Linksklick schießt (wie G), Rechtsklick zielt. Ohne Sperre (abgelehnt oder Esc) dreht Ziehen die Kamera.
-let mouseFire = false, mouseAim = false, mouseFirePressed = false, lockLostAt = -1e9;
+// Maus (ui/mouse.ts): Klick fängt den Zeiger, Bewegung dreht die Kamera, links schießt (wie G), rechts zielt.
 const pointerLocked = () => document.pointerLockElement === renderer.domElement;
-const lockPointer = () => { try { void Promise.resolve(renderer.domElement.requestPointerLock?.()).catch(() => {}); } catch { /* nicht erlaubt */ } };
+const mouse = createMouse({
+  target: window, lockTarget: document, locked: pointerLocked,
+  requestLock: () => { try { void Promise.resolve(renderer.domElement.requestPointerLock?.()).catch(() => {}); } catch { /* nicht erlaubt */ } },
+  playing: () => state === 'playing',
+  isUi: (t) => !!(t as Element | null)?.closest?.('button, input, select, a, [data-act], #phone'),
+  look: (dx, dy) => { yaw += dx; pitch = THREE.MathUtils.clamp(pitch + dy, pitchMin(), PITCH_MAX); },
+  sensitivity: () => settings.mouse, invertY: () => settings.invertY,
+  onLockLost: () => {
+    if (phone.open) closePhone(); // Esc bei offenem Handy: nur Handy zu
+    else if (!shopMenu && !dialogue) setState('pause'); // Esc gibt den Zeiger frei: Pause wie bei Esc
+  },
+});
 /** Waffe gezogen: G, Linksklick oder Rechtsklick gehalten. */
-const gunDown = () => !swimming && (keys.has('KeyG') || mouseFire || mouseAim); // im Wasser keine Waffe
+const gunDown = () => !swimming && (keys.has('KeyG') || mouse.fire || mouse.aim); // im Wasser keine Waffe
 /** Abzug: G oder Linksklick gehalten. */
-const triggerDown = () => !swimming && (keys.has('KeyG') || mouseFire);
+const triggerDown = () => !swimming && (keys.has('KeyG') || mouse.fire);
 /** Freies Zielen aus dem Auto (Pistole/MP, kein Panzer): rechte Maustaste halten oder Kamera mit dem rechten Stick drehen. */
 /** Waffe, die vor dem automatischen Wechsel im Auto gewählt war (zu Fuß wieder aktiv). */
 let carSwapBack: WeaponId | null = null;
 /** Zielfernrohr der aktuellen Waffe beim Zielen zu Fuß (Grad Zoom, 0 = keins). */
 const scopeDeg = () => (aiming() && !driving && !flying && !interior ? WEAPONS[loadout.current].scope ?? 0 : 0);
 const scopeEl = document.getElementById('scope') as HTMLElement;
-const carAiming = () => !!driving && driving.spec.kind !== 'tank' && !interior && canDriveBy(loadout.current) && (mouseAim || padLookT > 0);
-const releaseMouse = () => { dragging = false; mouseFire = false; mouseAim = false; mouseFirePressed = false; };
-addEventListener('mousedown', (e) => {
-  if (state !== 'playing' || (e.target as Element | null)?.closest?.('button, input, select, a, [data-act], #phone')) return;
-  if (!pointerLocked()) { dragging = true; if (e.button === 0) lockPointer(); return; } // erster Klick fängt nur den Zeiger
-  if (e.button === 0) { mouseFire = true; mouseFirePressed = true; } else if (e.button === 2) mouseAim = true;
-});
-addEventListener('mouseup', (e) => { dragging = false; if (e.button === 0) mouseFire = false; else if (e.button === 2) mouseAim = false; });
-addEventListener('contextmenu', (e) => { if (state === 'playing') e.preventDefault(); });
-addEventListener('blur', releaseMouse);
-document.addEventListener('pointerlockchange', () => {
-  if (pointerLocked()) return;
-  releaseMouse();
-  if (state === 'playing' && phone.open) { lockLostAt = performance.now(); closePhone(); return; } // Esc bei offenem Handy: nur Handy zu
-  if (state === 'playing' && !shopMenu && !dialogue) { lockLostAt = performance.now(); setState('pause'); } // Esc gibt den Zeiger frei: Pause wie bei Esc
-});
-addEventListener('mousemove', (e) => {
-  if (state !== 'playing' || (!dragging && !pointerLocked())) return;
-  const k = 0.005 * settings.mouse;
-  yaw -= e.movementX * k;
-  pitch = THREE.MathUtils.clamp(pitch + e.movementY * k * (settings.invertY ? -1 : 1), pitchMin(), PITCH_MAX);
-  if (e.movementX || e.movementY) mouseLookT = MOUSE_LOOK_HOLD;
-});
+const carAiming = () => !!driving && driving.spec.kind !== 'tank' && !interior && canDriveBy(loadout.current) && (mouse.aim || padLookT > 0);
 addEventListener('resize', () => {
   camera.aspect = innerWidth / innerHeight;
   camera.updateProjectionMatrix();
@@ -907,7 +893,7 @@ function startCine(o: { kind: Cine['kind']; tx?: number; tz?: number; face?: num
   const sx = o.from?.x ?? player.position.x, sz = o.from?.z ?? player.position.z, tx = o.tx ?? sx, tz = o.tz ?? sz;
   const dist = Math.hypot(tx - sx, tz - sz);
   cine = { kind: o.kind, t: 0, dur: o.kind === 'fade' ? 0.45 : o.kind === 'bust' ? 1.9 : o.kind === 'fall' ? 1.15 : o.kind === 'wake' ? 1.8 : Math.max(0.35, Math.min(0.8, dist / 4.5 + 0.2)), sx, sz, tx, tz, face: o.face ?? player.rotation.y, done: o.done, faded: false, veh: o.veh };
-  dragging = false;
+  mouse.dragging = false;
   keys.clear();
   if (o.kind === 'door' || o.kind === 'exit') sfx.door(true); else if (o.kind === 'fade') sfx.door(false);
   if (o.kind === 'door') placeAnimDoor(tx, tz); else animDoor.visible = false;
@@ -1199,18 +1185,18 @@ function footMugging(door: FootTargets['door']) {
 function footBoard({ near, plane, bus, trainCar, tramCar, door }: FootTargets) {
   if (bus && pressed.has('KeyB')) {
     if (stats.money < BUS_FARE) banner('FAHRSCHEIN $' + BUS_FARE + ' – ZU WENIG GELD');
-    else { stats.earn(-BUS_FARE); banner('FAHRSCHEIN -$' + BUS_FARE); riding = bus; player.visible = false; dragging = false; return; }
+    else { stats.earn(-BUS_FARE); banner('FAHRSCHEIN -$' + BUS_FARE); riding = bus; player.visible = false; mouse.dragging = false; return; }
   }
   if (trainCar && pressed.has('KeyB')) {
     if (stats.money < TRAIN_FARE) banner('FAHRKARTE $' + TRAIN_FARE + ' – ZU WENIG GELD');
-    else { stats.earn(-TRAIN_FARE); banner('FAHRKARTE -$' + TRAIN_FARE); riding = trainCar; player.visible = false; dragging = false; return; }
+    else { stats.earn(-TRAIN_FARE); banner('FAHRKARTE -$' + TRAIN_FARE); riding = trainCar; player.visible = false; mouse.dragging = false; return; }
   }
   if (tramCar && pressed.has('KeyB')) {
     if (stats.money < TRAM_FARE) banner('FAHRSCHEIN $' + TRAM_FARE + ' – ZU WENIG GELD');
-    else { stats.earn(-TRAM_FARE); banner('STRASSENBAHN -$' + TRAM_FARE); riding = tramCar; player.visible = false; dragging = false; return; }
+    else { stats.earn(-TRAM_FARE); banner('STRASSENBAHN -$' + TRAM_FARE); riding = tramCar; player.visible = false; mouse.dragging = false; return; }
   }
   if (plane && !door) hintEl.textContent = `F: ${plane.name} einsteigen`;
-  if (plane && pressed.has('KeyF') && !door) { flying = plane; player.visible = false; dragging = false; banner(plane.name.toUpperCase()); return; }
+  if (plane && pressed.has('KeyF') && !door) { flying = plane; player.visible = false; mouse.dragging = false; banner(plane.name.toUpperCase()); return; }
   if (!near && !plane && !door && pressed.has('KeyF')) { // F ins Leere: sagen, welcher Wagen gemeint und wie weit er weg ist
     const t = boardTargets();
     if (t.close) farHint = { text: tooFarText(t.close, t.closeD), t: 2.5 };
@@ -1245,7 +1231,7 @@ function boardVehicle(near: Vehicle) {
     countryTraffic.release(near);
     if (owned.some((o) => o.v === near)) near.disposable = false; // eigener Wagen bleibt bestehen, auch weit weg (traffic.release markiert sonst jedes Auto als wegräumbar)
     player.visible = false;
-    dragging = false;
+    mouse.dragging = false;
     playerHuman.crouch(0);
     sfx.door(false);
   }
@@ -1320,11 +1306,11 @@ function updateCamera(dt: number) {
 /** Verfolgerkamera (render/cameraRig.ts); bei Festnahme, Tod und Aufwachen zoomt sie sanft heran bzw. wieder heraus. */
 const cameraRig = createCameraRig(camera, city, vehicles);
 function updateCameraBase(dt: number) {
-  mouseLookT = Math.max(0, mouseLookT - dt);
+  mouse.tick(dt);
   if (pitch < pitchMin()) pitch += (pitchMin() - pitch) * Math.min(1, dt * 6); // nach dem Zielen sanft in den normalen Bereich
   const dramatic = cine && (cine.kind === 'bust' || cine.kind === 'fall' || cine.kind === 'wake') ? Math.min(1, cine.t / cine.dur) : 0;
   const r = cameraRig.update(dt, {
-    yaw, pitch, free: dragging || padLookT > 0 || mouseLookT > 0 || carAiming(), zoom: cine?.kind === 'wake' ? 1 - dramatic : dramatic, interior, flying,
+    yaw, pitch, free: mouse.dragging || padLookT > 0 || mouse.lookT > 0 || carAiming(), zoom: cine?.kind === 'wake' ? 1 - dramatic : dramatic, interior, flying,
     follow: driving ?? riding, driving, player, aim: aiming() || carAiming(), carAim: carAiming(), scope: scopeDeg(), crouchK,
   });
   yaw = r.yaw; pitch = r.pitch;
@@ -1641,7 +1627,7 @@ input.onKeyDown((e) => {
   if (e.repeat) return;
   if (e.code === 'Escape') {
     if (state === 'playing') { if (phone.open) closePhone(); else if (!shopMenu && !dialogue) setState('pause'); } // Esc schließt zuerst das Handy
-    else if (state === 'paused' && performance.now() - lockLostAt > 300) setState('resume'); // nicht dasselbe Esc, das eben den Zeiger freigab
+    else if (state === 'paused' && performance.now() - mouse.lockLostAt > 300) setState('resume'); // nicht dasselbe Esc, das eben den Zeiger freigab
     else if (state === 'map') closeMap();
   } else if (e.code === 'KeyM') {
     if (state === 'playing' && !interior && !shopMenu && !dialogue) openMap('playing');
@@ -2183,7 +2169,7 @@ function updateCombat(dt: number) {
   loadout.update(dt);
   const carFireSide = keys.has('KeyZ') ? -1 : keys.has('KeyC') ? 1 : 0;
   // Im Auto mit Langwaffe zielen oder schießen: automatisch auf die beste einhändige Waffe; zu Fuß zurück zur vorigen
-  const swap = carWeaponSwap(loadout, !!driving && driving.spec.kind !== 'tank' && !interior && (mouseAim || triggerDown() || carFireSide !== 0), carSwapBack);
+  const swap = carWeaponSwap(loadout, !!driving && driving.spec.kind !== 'tank' && !interior && (mouse.aim || triggerDown() || carFireSide !== 0), carSwapBack);
   carSwapBack = driving ? swap : swap ? restoreCarSwap(loadout, swap) : null;
   playerFire.update(dt, carFireSide, reticleEl, aiming());
   { const want = cameraRig.scoped ? 'block' : 'none'; if (scopeEl.style.display !== want) scopeEl.style.display = want; } // Fernrohr-Rahmen
@@ -2192,7 +2178,7 @@ function updateCombat(dt: number) {
   const carGun = !inTank && !!driving && !interior && (triggerDown() || carFireSide !== 0) && canDriveBy(loadout.current);
   if (carGun || (!driving && !flying && !interior && triggerDown())) {
     const shot = loadout.trigger(stats.rapid);
-    if (shot && 'empty' in shot) { if (pressed.has('KeyG') || mouseFirePressed) sfx.click(); }
+    if (shot && 'empty' in shot) { if (pressed.has('KeyG') || mouse.firePressed) sfx.click(); }
     else if (shot) { if (shot.id === 'grenade') throwGrenade(); else fireWeapon(shot.id, shot.spec); }
   }
   if (!interior && pressed.has('KeyX') && (!driving || canDriveBy(loadout.current))) loadout.reload();
@@ -2210,7 +2196,7 @@ function updateCombat(dt: number) {
   bullets.update(dt, shots.trace, shots.onHit);
   hitmarkT = Math.max(0, hitmarkT - dt); if (hitmarkT <= 0) hitmarkEl.style.opacity = '0';
   hurtT = Math.max(0, hurtT - dt); if (hurtT <= 0) hurtEl.style.opacity = '0';
-  mouseFirePressed = false;
+  mouse.firePressed = false;
   if (hitDebug?.visible) drawHitboxes(hitDebug, { vehicles, peds: pedestrians.peds, police, owned, city, player, driving, interior: !!interior });
 }
 
@@ -2606,7 +2592,7 @@ function setState(ev: GameEvent): boolean {
   if (s === state) return false;
   state = s;
   if (state !== 'playing') cancelCine();
-  keys.clear(); pressed.clear(); releaseMouse();
+  keys.clear(); pressed.clear(); mouse.release();
   if (state !== 'playing' && pointerLocked()) document.exitPointerLock();
   if (state !== 'playing') hintEl.textContent = ''; // keine Hinweise wie „F: einsteigen“ über Tod, Pause oder Karte
   document.body.classList.toggle('in-menu', state === 'menu');
