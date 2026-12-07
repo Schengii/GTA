@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
-import { CHAPTERS, cellPos, StoryRunner, type StoryCtx } from './story';
+import { cellPos, StoryRunner, type StoryCtx } from './story';
+import { CHAPTERS } from './chapters';
 import { CHUNK_SIZE, generateChunk } from '../world/city';
 
 const near = (x: number, z: number, kind: string) => {
@@ -23,7 +24,7 @@ describe('Story: neue Orte', () => {
     expect(steal).toContain('sedan3');
   });
   it('Flugziele brauchen ein Flugzeug: ohne fliegen kein Fortschritt', () => {
-    const r = new StoryRunner(9); // Kapitel 10
+    const r = new StoryRunner(9, CHAPTERS); // Kapitel 10
     const s = cellPos(r.chapter!.start);
     const ctx = (over: Partial<StoryCtx>): StoryCtx => ({ px: s.x, pz: s.z, drivingTag: null, stars: 0, wrecked: () => false, tagPos: () => null, dialogueActive: false, ...over });
     r.update(0.1, ctx({})); r.update(0.1, ctx({ dialogueActive: true })); r.update(0.1, ctx({}));
@@ -36,5 +37,19 @@ describe('Story: neue Orte', () => {
     r.update(0.1, ctx({ flying: true, altitude: 80 })); expect(obj()).toBe(4);
     r.update(0.1, ctx({ px: 3112, pz: 115, flying: false })); expect(obj()).toBe(4); // zu Fuß zählt nicht
     r.update(0.1, ctx({ px: 3112, pz: 115, flying: true })); expect(obj()).toBe(5);
+  });
+});
+
+describe('Story vor dem Nachladen der Kapitel', () => {
+  it('ruht, behält den gespeicherten Fortschritt und startet danach an der richtigen Stelle', () => {
+    const r = new StoryRunner(4);
+    expect(r.ready).toBe(false);
+    expect(r.progress).toBe(4); // Autosave überschreibt den Stand nicht mit 0
+    expect(r.update(0.1, {} as StoryCtx)).toEqual([]);
+    expect(r.objectiveText).toBe('');
+    r.setChapters(CHAPTERS);
+    expect(r.ready).toBe(true);
+    expect(r.chapter!.id).toBe(CHAPTERS[4].id);
+    expect(r.phase).toBe('offer');
   });
 });

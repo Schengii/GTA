@@ -102,7 +102,9 @@ import { overpassHeight } from './world/overpass';
 import { SoldCars } from './gameplay/carSale';
 import { TaxiPassenger } from './gameplay/taxiPassenger';
 import { runStoryCommands, type StoryExecEnv } from './gameplay/storyExec';
-import { SIDE_CHAPTERS, StoryRunner, cellPos, type Cmd, type Line } from './gameplay/story';
+import { StoryRunner, cellPos, type Cmd, type Line } from './gameplay/story';
+// Kapiteldaten als eigener Chunk (hält das Hauptbundle klein): ohne await nachgeladen, bis dahin ruht die Story (StoryRunner.ready)
+const chaptersLoad = import('./gameplay/chapters');
 import { streetAt } from './world/names';
 import { createRiding } from './gameplay/ridingWiring';
 import { BigMap, Minimap, TRAM_COLOR, type MapDot } from './ui/minimap';
@@ -413,7 +415,8 @@ marker.children[0].position.y = 45;
 scene.add(marker);
 // Story: Dialogfenster, Marker, markierte Fahrzeuge
 const story = new StoryRunner(loadSave()?.story ?? 0);
-const side = new StoryRunner(loadSave()?.side ?? 0, SIDE_CHAPTERS, true);
+const side = new StoryRunner(loadSave()?.side ?? 0, [], true);
+void chaptersLoad.then((m) => { story.setChapters(m.CHAPTERS); side.setChapters(m.sideChapters({ doorOf: (id) => propertyPos(id).door, PIER_X, PIER_Z, PIER_LEN })); });
 const storyVehicles = new Map<string, Vehicle>();
 let dialogue: { lines: Line[]; i: number } | null = null;
 const storyMarker = new THREE.Group();

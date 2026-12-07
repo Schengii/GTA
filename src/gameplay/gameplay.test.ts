@@ -269,7 +269,8 @@ describe('Gehweg-Routing', () => {
   });
 });
 
-import { CHAPTERS, StoryRunner, cellPos, type Cmd, type StoryCtx } from './story';
+import { StoryRunner, cellPos, type Cmd, type StoryCtx } from './story';
+import { CHAPTERS } from './chapters';
 describe('Story', () => {
   const base = (over: Partial<StoryCtx> = {}): StoryCtx => ({
     px: 1e6, pz: 1e6, drivingTag: null, stars: 0, wrecked: () => false, tagPos: () => null, dialogueActive: false, ...over,
@@ -292,7 +293,7 @@ describe('Story', () => {
   });
 
   it('spielt die gesamte Geschichte durch und zahlt alle Belohnungen', () => {
-    const r = new StoryRunner();
+    const r = new StoryRunner(0, CHAPTERS);
     let money = 0, spawned = new Map<string, { x: number; z: number }>(), stars = 0, wreck = new Set<string>();
     let dialogue = 0, driving: string | null = null, px = 1e6, pz = 1e6;
     const exec = (cmds: Cmd[]) => {
@@ -329,7 +330,7 @@ describe('Story', () => {
   });
 
   it('Fehlschlag: Fahrzeuge entfernt, Kapitel beginnt von vorn', () => {
-    const r = new StoryRunner(1);
+    const r = new StoryRunner(1, CHAPTERS);
     const s = cellPos(r.chapter!.start);
     let cmds = r.update(0.1, base({ px: s.x, pz: s.z }));
     expect(cmds[0].cmd).toBe('say');
@@ -344,7 +345,7 @@ describe('Story', () => {
   });
 
   it('Zeitlimit lässt die Lieferung scheitern', () => {
-    const r = new StoryRunner(1);
+    const r = new StoryRunner(1, CHAPTERS);
     const s = cellPos(r.chapter!.start);
     r.update(0.1, base({ px: s.x, pz: s.z }));
     r.update(0.1, base({ px: s.x, pz: s.z, dialogueActive: true }));
@@ -358,8 +359,8 @@ describe('Story', () => {
   });
 
   it('gespeicherter Fortschritt wird übernommen', () => {
-    expect(new StoryRunner(2).chapter!.id).toBe(CHAPTERS[2].id);
-    expect(new StoryRunner(99).phase).toBe('done');
+    expect(new StoryRunner(2, CHAPTERS).chapter!.id).toBe(CHAPTERS[2].id);
+    expect(new StoryRunner(99, CHAPTERS).phase).toBe('done');
   });
 });
 
@@ -411,7 +412,10 @@ describe('Läden', () => {
   });
 });
 
-import { SIDE_CHAPTERS } from './story';
+import { sideChapters } from './chapters';
+import { propertyPos } from './home';
+import { PIER_LEN, PIER_X, PIER_Z } from '../world/terrain';
+const SIDE_CHAPTERS = sideChapters({ doorOf: (id) => propertyPos(id).door, PIER_X, PIER_Z, PIER_LEN });
 describe('Nebenmissionen und neue Kapitel', () => {
   it('Hauptgeschichte hat zwölf Kapitel und endet mit dem ENDE-Hinweis', () => {
     expect(CHAPTERS.length).toBe(12);

@@ -8,6 +8,7 @@ Format nach [Keep a Changelog](https://keepachangelog.com/de/1.1.0/). Versionen 
 - Licht der KI-Fahrzeuge bei Nacht: warmer Scheinwerferschein vor und roter Schein hinter jedem fahrenden KI-Wagen (beim Bremsen heller, bei Regen stärker), als additive Flecken auf der Fahrbahn in einem InstancedMesh (ein Zeichenaufruf, höchstens 48 Wagen im Umkreis von 170 m). Geparkte Autos und Wracks bleiben dunkel. `render/carLights.ts` mit Test.
 
 ### Geändert
+- Hauptbundle 641 → 626 kB: Kapitel und Nebenaufträge liegen in einem nachgeladenen Chunk (`gameplay/chapters.ts`), die Story startet, sobald er da ist.
 - Neue Zufallsmission „Landlieferung“: Ware in der Stadt abholen und 250 bis 600 m hinter dem Stadtrand abliefern (Hof, Wüste, Küste; `wildDropoff` in `gameplay/missions.ts`). Missionsmarker sitzen im Umland jetzt auf dem Gelände statt darunter.
 - Umland: Felsen in Hügelland und Wüste sind unregelmäßige Brocken statt Quader (Form `rock` in `world/propShapes.ts`, 20 Dreiecke, Lage und Zufallsstrom unverändert).
 - Gefängnis-Ausbruch als Aufgabe statt Würfelwurf: F halten sägt am Gitter (7 s). Der Wärter macht seine Runde, kündigt sich mit Schritten an und schaut dann am Gitter in die Zelle. Wer dabei sägt, wird erwischt (+10 s, Fortschritt schrumpft, Wachen schießen). Unbemerkt durch: draußen, gesucht (`createJail` in `gameplay/lockups.ts`, `jailGuardWalk` in `main.ts`).
