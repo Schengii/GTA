@@ -8,6 +8,22 @@ import { Aircraft, type FlightInput } from '../vehicles/aircraft';
 import { VEHICLE_SPECS, Vehicle } from '../vehicles/vehicle';
 import { BOAT_SLOTS, FLEET, FLEET_PADS, type FleetKind, type FleetSave } from './fleet';
 import { PIER_LEN, PIER_X, PIER_Z, airportY } from '../world/terrain';
+import { RUNWAY } from '../world/airport';
+
+/** Bis zu diesem Tempo (m/s) bremst ein Hindernis das rollende Flugzeug nur ab, statt es zu zerstören. */
+export const TAXI_SAFE = 15;
+/** Rollhilfe: Abseits der Landebahn (am Flughafen) rollt ein Flugzeug höchstens so schnell (m/s, rund 40 km/h). */
+export const TAXI_CAP = 11;
+
+/** Am Boden abseits der Landebahn: Richtung und Abstand zur nächsten Stelle der Bahn, sonst leer. */
+export function runwayHint(x: number, z: number): string {
+  const nx = Math.max(RUNWAY.x0 + 40, Math.min(RUNWAY.x1 - 200, x)), dz = RUNWAY.z - z, dx = nx - x;
+  const d = Math.hypot(dx, dz);
+  if (Math.abs(dz) < RUNWAY.w / 2 + 8 && x > RUNWAY.x0 && x < RUNWAY.x1) return ''; // Bahn samt Randstreifen
+  if (d > 900) return '';
+  const dir = Math.abs(dz) >= Math.abs(dx) ? (dz > 0 ? 'Süden' : 'Norden') : dx > 0 ? 'Osten' : 'Westen';
+  return ` · Startbahn ${Math.round(d)} m nach ${dir}`;
+}
 
 /** Eingabe aus gedrückten Tasten: Flugzeug mit Gas auf W/S, Hubschrauber steigt mit Leertaste. */
 export function flightInput(kind: Aircraft['kind'], down: (code: string) => boolean): FlightInput {
@@ -53,10 +69,20 @@ export function createFlight(env: FlightEnv) {
   /** Ein Schritt am Steuer; gibt zurück, ob der Spieler abgestürzt oder ausgestiegen ist. */
   function update(dt: number, a: Aircraft): 'crash' | 'exit' | null {
     const ground = env.groundHeight(a.x, a.z, a.y);
+    const ox = a.x, oz = a.z;
+    const taxiing = a.kind === 'plane' && a.onGround(ground) && runwayHint(a.x, a.z) !== '';
+    if (taxiing && a.speed > TAXI_CAP) a.speed = Math.max(TAXI_CAP, a.speed - 10 * dt); // weich abbremsen (auch nach einer Landung neben der Bahn)
     let crashed = a.update(dt, flightInput(a.kind, env.down), ground, true);
+    if (taxiing && a.speed > TAXI_CAP && a.onGround(ground)) a.speed = Math.max(TAXI_CAP, a.speed - 10 * dt);
     if (!crashed && a.y < ground + 150 && (Math.abs(a.speed) > 8 || a.y > ground + 1)) { // Gebäude, Masten, Bäume, Zäune
       const s = Math.sin(a.heading), c = Math.cos(a.heading), r = a.kind === 'plane' ? 1.1 : 2.2;
       crashed = hullPoints(a.kind).some(([f, sd]) => env.solidAt(a.x + s * f + c * sd, a.y + 1.2, a.z + c * f - s * sd, r));
+      if (crashed && a.onGround(ground) && Math.abs(a.speed) < TAXI_SAFE) { // langsam gerollt: anstoßen statt Absturz
+        a.bump(ox, oz);
+        crashed = false;
+        env.hint('Hindernis! Mit A/D lenken, S bremst');
+        return null;
+      }
       if (crashed) a.crashed = true;
     }
     if (!crashed) { // Zusammenstoß mit Verkehrsmaschine oder Hubschrauber: beide verunglücken
@@ -76,7 +102,7 @@ export function createFlight(env: FlightEnv) {
       return 'crash';
     }
     const landed = a.onGround(ground) && Math.abs(a.speed) < 4;
-    env.hint(flightHint(a, ground, landed));
+    env.hint(flightHint(a, ground, landed) + (a.kind === 'plane' && a.onGround(ground) ? runwayHint(a.x, a.z) : ''));
     if (landed && env.pressed('KeyF')) {
       env.leave();
       const off = a.kind === 'plane' ? 6 : 4;

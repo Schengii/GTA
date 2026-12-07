@@ -108,6 +108,13 @@ function limitShadowInstances(m: THREE.InstancedMesh) {
   m.onAfterShadow = () => { m.count = total; };
 }
 
+/** Lage eines Chunks zu Schattenbereich und Kamerablick (Bits), daraus die Reihenfolge im zusammengelegten Puffer. */
+export const SHADOW_BIT = 1, VIEW_BIT = 2;
+/** Schattenwerfende Meshes: 0 im Schattenbereich (Schatten- und Hauptdurchgang), 1 nur im Blick (Hauptdurchgang), 2 nicht gezeichnet. */
+export const castOrder = (c: number) => (c & SHADOW_BIT ? 0 : c & VIEW_BIT ? 1 : 2);
+/** Meshes ohne Schatten: nur Chunks im Blick zeichnen. */
+export const viewOrder = (c: number) => (c & VIEW_BIT ? 0 : 2);
+
 /** Stadt-Chunks, deren nächste Kante weiter als das vom Spieler entfernt ist, liegen im Nebel (Sichtweite ca. 340 m) und werden nicht gezeichnet. */
 const VISIBLE_REACH = 380;
 /** Kleinteile (Laternen, Schilder, Bäume, Möbel, Markierungen) nur in Chunks, deren nächste Kante näher als das liegt. */
@@ -630,7 +637,7 @@ export class ChunkManager {
       if (!c.wild && d >= VISIBLE_REACH) continue;
       const full = c.wild || d < DETAIL_REACH;
       next.set(ck, full);
-      const rank = !area || area.intersectsBox(c.casterBox) ? 0 : !this.view || this.view.intersectsBox(c.viewBox) ? 1 : 2;
+      const rank = (!area || area.intersectsBox(c.casterBox) ? SHADOW_BIT : 0) | (!this.view || this.view.intersectsBox(c.viewBox) ? VIEW_BIT : 0);
       ranks.set(ck, rank);
       keys.push(ck + (full ? '+' : '-') + rank);
       c.lens.visible = full; // Ampellinsen gehören zu den Kleinteilen
@@ -648,28 +655,39 @@ export class ChunkManager {
     this.mergedDirty = false;
     const picks = new Map<THREE.InstancedMesh, number[]>(); // Teilauswahl der Instanzen (Baum-Detailstufen)
     const groups = new Map<string, THREE.InstancedMesh[]>(), shadowCounts = new Map<string, number>(), drawCounts = new Map<string, number>();
-    // Chunks im Schattenbereich zuerst, dann die im Blick, dann der Rest: der Schattendurchgang zeichnet den ersten Teil,
-    // der Hauptdurchgang die ersten beiden (beides ist ein Anfangsstück desselben Puffers, also kein zusätzlicher Zeichenaufruf)
-    const rank = (key: string) => this.ranks.get(key) ?? 2;
-    const ordered = [...this.chunks].sort((a, b) => rank(a[0]) - rank(b[0]));
+    // Schattenwerfende Meshes: Chunks im Schattenbereich zuerst, dann die im Blick, dann der Rest. Der Schattendurchgang zeichnet den
+    // ersten Teil, der Hauptdurchgang die ersten beiden (beides ist ein Anfangsstück desselben Puffers, also kein zusätzlicher Zeichenaufruf).
+    // Meshes ohne Schatten zeichnet nur der Hauptdurchgang: dort zuerst die Chunks im Blick, Chunks nur im Schattenbereich fallen weg.
+    const code = (key: string) => this.ranks.get(key) ?? 0;
+    const ordered = [...this.chunks].sort((a, b) => castOrder(code(a[0])) - castOrder(code(b[0])));
+    const chunkOf = new Map<THREE.InstancedMesh, string>();
     for (const [ck, c] of ordered) {
       const full = this.visibleKeys.get(ck);
       if (full === undefined) continue; // jenseits der Nebelgrenze: nicht zeichnen
       for (const m of c.meshes) {
         if (m === c.lens || m.count === 0 || (!full && m.userData.detail)) continue;
-        let n = m.count;
         if (m.userData.lod !== undefined) { // Baum-Detailstufe je Instanz nach Abstand zum Spieler
           const a = m.instanceMatrix.array as Float32Array, want = m.userData.lod === 0, r2 = this.treeReach * this.treeReach, idx: number[] = [];
           for (let i = 0; i < m.count; i++) if (((a[i * 16 + 12] - this.lastX) ** 2 + (a[i * 16 + 14] - this.lastZ) ** 2 < r2) === want) idx.push(i);
           if (!idx.length) continue;
-          picks.set(m, idx); n = idx.length;
+          picks.set(m, idx);
         }
         const key = (m.geometry.getAttribute('aRect') ? 'label' : m.geometry.uuid) + '|' + (m.material as THREE.Material).uuid + '|' + (m.userData.casts ? 1 : 0);
         const l = groups.get(key);
         if (l) l.push(m); else groups.set(key, [m]);
-        if (rank(ck) === 0) shadowCounts.set(key, (shadowCounts.get(key) ?? 0) + n);
-        if (rank(ck) < 2) drawCounts.set(key, (drawCounts.get(key) ?? 0) + n);
+        chunkOf.set(m, ck);
       }
+    }
+    for (const [key, list] of groups) {
+      const casts = !!list[0].userData.casts, order = (m: THREE.InstancedMesh) => (casts ? castOrder : viewOrder)(code(chunkOf.get(m)!));
+      if (!casts) list.sort((a, b) => order(a) - order(b)); // stabil: innerhalb gleicher Stufe bleibt die Reihenfolge
+      let shadowN = 0, drawN = 0;
+      for (const m of list) {
+        const n = picks.get(m)?.length ?? m.count, o = order(m);
+        if (casts && o === 0) shadowN += n;
+        if (o < 2) drawN += n;
+      }
+      shadowCounts.set(key, shadowN); drawCounts.set(key, drawN);
     }
     for (const [key, mesh] of this.merged) {
       if (groups.has(key)) continue;

@@ -19,6 +19,8 @@ export const MOUSE_LOOK_HOLD = 1.5;
 /** Zielfernrohr: so viel Neigung (rad) weniger als die Schulterkamera, damit die übliche Neigung waagerecht durchs Fernrohr blickt. */
 export const SCOPE_PITCH = 0.3;
 export const CAR_AIM_ABOVE = 0.55, CAR_AIM_DIST = 2.2;
+/** Flugzeugkamera: Abstand hinter der Maschine und Blickpunkt vor dem Bug (m). */
+export const PLANE_CAM_DIST = 24, PLANE_CAM_AHEAD = 30;
 
 /** Was die Kamera verfolgt, wenn der Spieler fährt oder mitfährt (Fahrzeug, Zug- oder Straßenbahnwagen). */
 export interface CamFollow { x: number; z: number; heading: number; speed: number; spec: { kind?: string; length: number }; group: { position: { y: number } } }
@@ -73,10 +75,12 @@ export function createCameraRig(camera: THREE.PerspectiveCamera, city: ChunkMana
     if (c.flying) {
       const a = c.flying;
       if (!c.free) { yaw += angleDelta(yaw, a.heading + Math.PI) * Math.min(1, dt * 2.5); pitch += (0.2 - pitch) * Math.min(1, dt * 2); }
-      const dist = a.kind === 'plane' ? 18 : 15;
-      camera.position.set(a.x + Math.sin(yaw) * Math.cos(pitch) * dist, a.y + 3.5 + Math.sin(pitch) * dist, a.z + Math.cos(yaw) * Math.cos(pitch) * dist);
+      // Flugzeug: weiter hinten und höher, Blick auf einen Punkt vor dem Bug, damit das Leitwerk die Sicht nach vorn nicht verdeckt
+      const plane = a.kind === 'plane', dist = plane ? PLANE_CAM_DIST : 15, lift = plane ? 5 : 3.5;
+      camera.position.set(a.x + Math.sin(yaw) * Math.cos(pitch) * dist, a.y + lift + Math.sin(pitch) * dist, a.z + Math.cos(yaw) * Math.cos(pitch) * dist);
       camera.position.y = Math.max(camera.position.y, groundHeight(camera.position.x, camera.position.z, a.y) + 1);
-      camera.lookAt(a.x, a.y + 1.5, a.z);
+      const ahead = plane ? PLANE_CAM_AHEAD : 0;
+      camera.lookAt(a.x - Math.sin(yaw) * ahead, a.y + (plane ? 3 : 1.5), a.z - Math.cos(yaw) * ahead);
     } else if (cam && c.carAim && c.driving) {
       // Zielen aus dem Auto: Drehpunkt über dem Dach am Fahrerplatz, Kamera hinter dem Drehpunkt in Blickrichtung, leicht zur Schulter versetzt
       const v = c.driving, sp = v.spec;

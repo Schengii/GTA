@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import * as THREE from 'three';
-import { copKindFor } from './police';
+import { TANK_CITY_DELAY, copKindFor, tankAllowed } from './police';
 import { VEHICLE_SPECS, Vehicle } from '../vehicles/vehicle';
 
 describe('Polizeifahrzeuge nach Fahndungsstufe', () => {
@@ -55,5 +55,18 @@ describe('Nagelband', () => {
     b.flat = 12;
     for (let i = 0; i < 200; i++) { a.update(0.05, { throttle: 1, steer: 0, handbrake: false }, null); b.update(0.05, { throttle: 1, steer: 0, handbrake: false }, null); }
     expect(b.speed).toBeLessThan(a.speed * 0.7);
+  });
+});
+
+describe('Panzer in der Stadt', () => {
+  it('rückt im Umland sofort aus, in der Stadt erst nach TANK_CITY_DELAY', () => {
+    expect(tankAllowed(false, 0)).toBe(true);
+    expect(tankAllowed(true, 0)).toBe(false);
+    expect(tankAllowed(true, TANK_CITY_DELAY - 1)).toBe(false);
+    expect(tankAllowed(true, TANK_CITY_DELAY)).toBe(true);
+  });
+  it('ohne Freigabe kommen bei 5 Sternen gepanzerte SUVs statt Panzer', () => {
+    expect(copKindFor(5, 0, 0, false)).toBe('armored');
+    expect(copKindFor(5, 3, 0, false)).toBe('car');
   });
 });
