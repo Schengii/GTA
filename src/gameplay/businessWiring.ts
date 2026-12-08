@@ -2,6 +2,7 @@
  * Unternehmen im Spiel (Verdrahtung zu `business.ts`): Räuber am eigenen Laden (treffbar über `foes`, schießen zurück),
  * Markierung für Lieferfahrten, Menüposten im Laden und beim Makler, Punkte auf der Karte. Zustand über ein Env-Objekt.
  */
+import { money } from '../ui/html';
 import * as THREE from 'three';
 import { BIZ_UPGRADES, BIZ_UPGRADE_KEYS, BUSINESSES, Business, RAID_REWARD, SUPPLY_BONUS, bizUpgradeCost, isBizKind, tillCap, type Biz, type BizKind } from './business';
 import { createHuman, randomLook, type Human } from '../npc/human';
@@ -43,7 +44,7 @@ export const SELF_DEFENSE_R = 90;
 
 interface Robber { h: Human; x: number; z: number; hp: number; cd: number; downT: number }
 
-const fmt = (n: number) => '$' + Math.round(n).toLocaleString('de-DE');
+const fmt = money;
 
 export function createBusiness(env: BusinessEnv, biz = new Business()) {
   let robbers: Robber[] = [];

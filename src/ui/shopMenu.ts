@@ -1,4 +1,4 @@
-import { esc } from './html';
+import { esc, money } from './html';
 import { SHOPS, type ShopKind } from '../gameplay/shops';
 import { TUNES, TUNE_KEYS, TUNE_MAX, tuneCost, type Tune } from '../gameplay/tuning';
 
@@ -11,6 +11,8 @@ export interface ShopMenuView {
   tune?: Tune;
   /** Offene Tankrechnung (nur Kiosk). */
   fuelDebt: number;
+  /** Fahndungssterne (Polizeiwache: Verwarngeld und Stellen nur mit Fahndung). */
+  stars?: number;
   /** Im Krankenhaus wartet ein Patient: zwei Einträge zum Herausholen (Bestechung, Gegenleistung). */
   patient?: { bribe: number; ammo: number };
   /** Meldung unten im Menü (letzter Kauf oder Kontostand). */
@@ -22,26 +24,27 @@ export interface ShopMenuView {
   extra?: readonly string[];
 }
 
-const item = (n: number, label: string, right?: string) => `<div class="sh-item"><b>${n}</b> ${label}${right === undefined ? '' : ` <span>${right}</span>`}</div>`;
+const item = (n: number, label: string, right?: string) => `<div class="sh-item"><b>${n}</b><span class="sh-l">${label}</span>${right === undefined ? '' : `<span class="sh-p">${right}</span>`}</div>`;
 
 /** HTML des Laden-Menüs (Titel, Angebote mit Preisen, Meldung, Tastenhinweis). */
 export function shopMenuHtml(v: ShopMenuView): string {
   const def = SHOPS[v.kind];
   const lines = def.items.map((it, i) => {
-    if (v.kind === 'kiosk' && i === 0) return item(1, 'Tankrechnung bezahlen', v.fuelDebt > 0 ? '$' + Math.ceil(v.fuelDebt) : 'keine offen');
+    if (v.kind === 'kiosk' && i === 0) return item(1, 'Tankrechnung bezahlen', v.fuelDebt > 0 ? money(Math.ceil(v.fuelDebt)) : 'keine offen');
     if (v.kind === 'bank') return item(i + 1, esc(it.label));
+    if (v.kind === 'police' && i < 2 && v.stars === 0) return item(i + 1, esc(it.label), 'keine Fahndung');
     if (v.free?.(i)) return item(i + 1, esc(it.label), 'gratis');
-    if (v.kind !== 'garage' || i < 2) return item(i + 1, esc(it.label), '$' + Math.round(it.price * v.priceFactor));
+    if (v.kind !== 'garage' || i < 2) return item(i + 1, esc(it.label), money(it.price * v.priceFactor));
     const tk = TUNE_KEYS[i - 2], lv = v.tune ? v.tune[tk] : 0;
-    return item(i + 1, `${esc(TUNES[tk].name)} ${lv >= TUNE_MAX ? `Stufe ${lv}/${TUNE_MAX} (voll)` : `Stufe ${lv + 1}/${TUNE_MAX} · ${esc(TUNES[tk].desc)}`}`, lv >= TUNE_MAX ? '' : '$' + Math.round(tuneCost(tk, lv) * v.priceFactor * (v.tuneFactor ?? 1)));
+    return item(i + 1, `${esc(TUNES[tk].name)} ${lv >= TUNE_MAX ? `Stufe ${lv}/${TUNE_MAX} (voll)` : `Stufe ${lv + 1}/${TUNE_MAX} · ${esc(TUNES[tk].desc)}`}`, lv >= TUNE_MAX ? '' : money(tuneCost(tk, lv) * v.priceFactor * (v.tuneFactor ?? 1)));
   });
   let maxKey = def.items.length;
   for (const l of v.extra ?? []) lines.push(item(++maxKey, esc(l)));
   if (v.patient) {
-    lines.push(item(4, 'Patient mitnehmen: Pfleger bestechen', `$${v.patient.bribe}`), item(5, `Patient mitnehmen: Gegenleistung (${v.patient.ammo} Schuss Pistolenmunition)`));
+    lines.push(item(4, 'Patient mitnehmen: Pfleger bestechen', money(v.patient.bribe)), item(5, `Patient mitnehmen: Gegenleistung (${v.patient.ammo} Schuss Pistolenmunition)`));
     maxKey = 5;
   }
-  return `<div class="sh-title">${esc(def.name + ' · ' + def.clerk)}</div>` + lines.join('') +
+  return `<div class="sh-title">${esc(def.clerk ? def.name + ' · ' + def.clerk : def.name)}</div>` + lines.join('') +
     `<div class="sh-msg">${esc(v.msg)}</div><div class="sh-hint">Taste 1-${maxKey}: wählen · E/Esc: schließen</div>`;
 }
 
