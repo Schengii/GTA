@@ -25,6 +25,10 @@ test('Messung: update-Zeit und Renderlast', async ({ page }) => {
       const g = (window as any).__game;
       if (time !== undefined) g.setTime(time);
       g.tp(x, z);
+      // Basis: die Wachen schießen auf Eindringlinge, die Fahndung stiege in 12 s auf 5 Sterne und Militär rückte an
+      // (Draw-Calls 45 bis 157 je nach Zeitpunkt). Gemessen wird die Basis selbst, deshalb ruht die Fahndung bis zum Ende der Messung.
+      clearInterval((window as any).__calm);
+      if (x === 3100) (window as any).__calm = setInterval(() => { g.wanted.clear(); g.police.clear(); }, 100);
       if (crash) { // zwei Wracks an der Kreuzung, Einsatzkräfte 60 s Spielzeit anfahren lassen
         const ctor = g.vehicles[0].constructor, spec = g.vehicles[0].spec;
         for (const [wx, wz, h] of [[25, 36, 0.25], [30, 41, 2.6]]) { const w = new ctor(spec, wx, wz, h); w.damage(1000); g.vehicles.push(w); g.scene.add(w.group); }
