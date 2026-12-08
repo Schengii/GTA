@@ -215,7 +215,7 @@ export class Minimap {
     this.canvas.className = 'minimap';
     this.canvas.width = this.canvas.height = Math.round(size * dpr);
     Object.assign(this.canvas.style, {
-      position: 'fixed', left: '14px', bottom: '46px', width: `${size}px`, height: `${size}px`,
+      position: 'fixed', left: '14px', bottom: '46px', width: `min(${size}px, 40vh)`, height: `min(${size}px, 40vh)`, // in niedrigen Fenstern kleiner
       borderRadius: '50%', border: '3px solid #ffffffcc', boxShadow: '0 2px 10px #000a',
       pointerEvents: 'none', background: '#1d261d',
     });
