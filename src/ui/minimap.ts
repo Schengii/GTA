@@ -458,6 +458,13 @@ export class BigMap {
       }
       ctx.textAlign = 'left';
     }
+    // Symbole vorab bestimmen: Straßennamen weichen ihnen aus, statt sie zu überdecken
+    const shown = f.dots.filter((d) => !(d.kind && this.hidden.has(d.kind)) && !(d.glyph && (d.r ?? 5) < 5 && range > 520)); // weit herausgezoomt: nur die großen Symbole (Wachen, Krankenhaus, Parkhaus), Läden erst ab näherem Zoom
+    const gl = shown.map((d) => ({ ...toMap(d.x, d.z, f.px, f.pz, size, range), glyph: d.glyph ?? '', size: d.r ?? 5 }));
+    const keep = thinGlyphs(gl.map((g, i) => (shown[i].glyph ? g : { ...g, x: -1e9 - i, y: -1e9 })), 16); // Cluster: gleiche Symbole dicht beieinander nur einmal
+    const iconBoxes = gl.flatMap((g, i) => ((shown[i].glyph ? keep.has(i) : shown[i].icon === 'home') ? [{ x: g.x, y: g.y, r: 10 }] : []));
+    for (const t of f.targets) { const p = toMap(t.x, t.z, f.px, f.pz, size, range); iconBoxes.push({ x: p.x, y: p.y, r: 10 }); }
+    const freeOfIcons = (x: number, y: number, hw: number, hh: number) => !iconBoxes.some((b) => Math.abs(b.x - x) < hw + b.r && Math.abs(b.y - y) < hh + b.r);
     // Straßennamen entlang der Straßen (Hauptstraßen immer, Nebenstraßen ab näherem Zoom), höchstens alle `LABEL_GAP`
     // Pixel wiederholt und je Straße versetzt, damit die Namen nicht in Spalten über jedem Block stehen
     if (ROAD * k > 5) {
@@ -465,7 +472,7 @@ export class BigMap {
       const showSide = range < 420, every = Math.max(1, Math.round(LABEL_GAP / (CELL * k)));
       const pick = (road: number, cross: number) => (((Math.round((cross - ROAD_CENTER) / CELL) + road * 2) % every) + every) % every === 0; // fest je Block, springt nicht beim Verschieben
       const city = (wx: number, wz: number) => isCityChunk(Math.floor(wx / CHUNK_SIZE), Math.floor(wz / CHUNK_SIZE)); // Stadtnamen nur in der Stadt, wie auf der Minikarte
-      const label = (nm: string, x: number, y: number, rot: number) => { ctx.save(); ctx.translate(x, y); ctx.rotate(rot); ctx.strokeText(nm, 0, 0); ctx.fillText(nm, 0, 0); ctx.restore(); };
+      const label = (nm: string, x: number, y: number, rot: number) => { const w = ctx.measureText(nm).width / 2 + 2; if (!(rot === 0 ? freeOfIcons(x, y, w, 6) : freeOfIcons(x, y, 6, w))) return; ctx.save(); ctx.translate(x, y); ctx.rotate(rot); ctx.strokeText(nm, 0, 0); ctx.fillText(nm, 0, 0); ctx.restore(); };
       for (const z of zs) {
         const j = Math.round((z - ROAD_CENTER) / CELL), main = j % 3 === 0;
         if (!main && !showSide) continue;
@@ -490,9 +497,6 @@ export class BigMap {
       ctx.textAlign = 'left';
     }
     // Läden und Fahrzeuge
-    const shown = f.dots.filter((d) => !(d.kind && this.hidden.has(d.kind)) && !(d.glyph && (d.r ?? 5) < 5 && range > 520)); // weit herausgezoomt: nur die großen Symbole (Wachen, Krankenhaus, Parkhaus), Läden erst ab näherem Zoom
-    const gl = shown.map((d) => ({ ...toMap(d.x, d.z, f.px, f.pz, size, range), glyph: d.glyph ?? '', size: d.r ?? 5 }));
-    const keep = thinGlyphs(gl.map((g, i) => (shown[i].glyph ? g : { ...g, x: -1e9 - i, y: -1e9 })), 16); // Cluster: gleiche Symbole dicht beieinander nur einmal
     for (let di = 0; di < shown.length; di++) {
       const d = shown[di];
       if (d.glyph && !keep.has(di)) continue;
