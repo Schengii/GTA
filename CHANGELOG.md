@@ -53,6 +53,8 @@ Format nach [Keep a Changelog](https://keepachangelog.com/de/1.1.0/). Versionen 
 - Leichenwagen abgeschaltet: Gefundene Tote und Wracks mit totem Fahrer holt wieder der Rettungswagen (ohne Blaulicht, nach der Polizei, Sanitäter decken den Toten zu, kein Krankenhaus). `traffic/hearse.ts` bleibt im Code, wird aber nicht geladen. Browsertest jetzt `e2e/rettungsdienst.e2e.ts`.
 
 ### Behoben
+- Tunnel: Gelände ragte nahe den Portalen in die Röhre und verdeckte Fahrzeuge; jetzt Portalkopf aus Beton.
+- Geldbeträge in Meldungen, Hinweisen und Menüs mit Tausenderpunkt.
 - Zughupe dröhnte überall in der Stadt mit voller Lautstärke, jetzt leiser mit dem Abstand.
 - Imbiss: Hängelampen verdeckten die Menütafeln.
 - Funktionen mit Bildern geprüft (Überfälle, Marktstand, Bautrupp, Rennen, Stunt-Rampe, Hubschrauber und Kleinjet, Panzer, Einsatzdienst, Päckchen): Schilder waren von hinten spiegelverkehrt (Shader spiegelt jetzt zurück), Radiodurchsagen zu groß, Tastenhinweis schien durch Menüs, lange Hinweise liefen in Ortsanzeige und Minikarte.
