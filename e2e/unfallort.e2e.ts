@@ -60,7 +60,7 @@ test('Unfallort mit mehreren Opfern: Einsatzwagen fahren geordnet an', async ({ 
   expect(r.maxDriving).toBeLessThanOrEqual(4); // nicht alle auf einmal (beim Abrücken fahren mehrere langsam los)
   expect(r.maxSpeedNear).toBeLessThan(15); // langsam am Ort (höchstens rund 50 km/h)
   expect(r.jumps).toBeLessThanOrEqual(1);
-  expect(r.pushes).toBeLessThan(20);
+  expect(r.pushes).toBeLessThan(10); // Einsatzwagen bremsen vor stehenden Wagen (noseBlocked), gemessen 0
   expect(r.overlap).toBeLessThan(40); // Mittelpunkte unter 3 m: ineinander oder Seite an Seite gedrückt
   expect(r.respHits).toBe(0); // Einsatzwagen fahren keine Passanten an
 });

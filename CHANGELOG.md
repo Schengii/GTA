@@ -50,6 +50,7 @@ Format nach [Keep a Changelog](https://keepachangelog.com/de/1.1.0/). Versionen 
 - Leichenwagen abgeschaltet: Gefundene Tote und Wracks mit totem Fahrer holt wieder der Rettungswagen (ohne Blaulicht, nach der Polizei, Sanitäter decken den Toten zu, kein Krankenhaus). `traffic/hearse.ts` bleibt im Code, wird aber nicht geladen. Browsertest jetzt `e2e/rettungsdienst.e2e.ts`.
 
 ### Behoben
+- Unfallort: Der Abschleppwagen schob beim Anfahren mit Last einen stehenden Streifenwagen 5 m weit. Einsatzwagen bremsen jetzt vor stehenden Wagen direkt vor der Front (`noseBlocked` in `traffic/autodrive.ts`), der Rückwärtsgang löst den Stau. Rettungswagen und Streife des Wrack-Einsatzes fahren langsam vom Wrack weg (vorher vom eigenen Halteplatz, bis 17 m/s am Ort), und abrückende Wagen warten, solange am Ort schon zwei Wagen rollen (`sceneBusy`, höchstens 15 s). `e2e/unfallort.e2e.ts`: Verschiebungen 20 → 0, Überlappung 23 → 15, Sprünge 1 → 0.
 - Jeder Start von der Landebahn endete im Absturz: Ein Strommast der Landstraße stand auf der Landebahn-Verlängerung (x 2295). Strommasten halten jetzt Abstand zum Flughafen.
 - Ladenschilder nachts: Das Leuchtbild nutzte den ganzen Schilder-Atlas statt des eigenen Ausschnitts, über „Zuhause (Garage)“ und anderen Schildern lag ein bunter Streifen (`render/labels.ts`).
 - Waffenmenü (Tab) zeigt den aktuellen Munitionsstand und schließt beim Ziehen (G) oder einem Klick daneben.

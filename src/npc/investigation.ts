@@ -5,7 +5,7 @@ import { CELL, groundHeight } from '../world/city';
 import { CHUNK_SIZE } from '../world/dims';
 import { isCityChunk } from '../world/terrain';
 import { DIRS, ROAD_CENTER, intersectionCenter, laneOffset } from '../traffic/trafficAI';
-import { driveRoute as driveTo, type RouteState as DriveState } from '../traffic/autodrive';
+import { LEAVE_WAIT, SCENE_R, driveRoute as driveTo, leaveSlow, sceneBusy, type RouteState as DriveState } from '../traffic/autodrive';
 import { approachOpen } from '../world/network';
 import type { Cop, Officer, PoliceManager } from './police';
 import { CordonBuild, type WalkFn } from '../traffic/cordon';
@@ -52,6 +52,8 @@ interface Investigation {
  */
 export class Investigations {
   readonly list: Investigation[] = [];
+  /** Abgerückte Streifen: fahren langsam vom Tatort weg, bis sie `SCENE_R` + 30 m entfernt sind (dann normale Streife). */
+  private leaving: { v: Vehicle; x: number; z: number }[] = [];
   private flash = 0;
   /** Zeugen am Ort (von `main.ts` gesetzt: die Passanten). */
   witnesses: WitnessDesk<any> | null = null;
@@ -161,6 +163,8 @@ export class Investigations {
 
   update(dt: number, px: number, pz: number, world: ChunkManager | null) {
     this.flash += dt;
+    this.leaving = this.leaving.filter((l) => this.vehicles.includes(l.v) && !l.v.wrecked && Math.hypot(l.v.x - l.x, l.v.z - l.z) < SCENE_R + 30);
+    for (const l of this.leaving) leaveSlow(l.v, l.x, l.z);
     for (let i = this.list.length - 1; i >= 0; i--) {
       const n = this.list[i], v = n.cop.vehicle;
       n.t += dt;
@@ -230,9 +234,12 @@ export class Investigations {
         if (n.cordon && (waiting === 0 || n.t > 20)) this.dropCones(n);
         if (waiting === 0 || n.t > 20) { for (const o of n.cops) if (this.police.officers.includes(o)) this.removeCop(o); n.phase = 'leave'; n.t = 0; }
       } else {
+        // Abfahrt gestaffelt: rollen am Ort schon zwei Wagen (andere Einsatzwagen rücken ab oder kommen an), kurz warten
+        if (n.t < LEAVE_WAIT && sceneBusy(v, n.x, n.z, this.vehicles)) { v.update(dt, { throttle: 0, steer: 0, handbrake: true }, world); continue; }
         // Abfahrt: ab jetzt wie ein Streifenwagen ohne Fahndung (fährt zur Wache und parkt dort)
         this.police.setBeaconPhase(n.cop, 0); v.anchored = false; v.careful = false;
         this.police.cops.push(n.cop);
+        this.leaving.push({ v, x: n.x, z: n.z });
         this.list.splice(i, 1);
       }
     }
@@ -241,5 +248,6 @@ export class Investigations {
   clear() {
     for (const n of this.list) { this.endQuestion(n); for (const o of n.cops) this.removeCop(o); this.dropCones(n); }
     this.list.length = 0;
+    this.leaving.length = 0;
   }
 }

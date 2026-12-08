@@ -67,6 +67,17 @@ export function queueStop(v: Other, tx: number, tz: number, stop: number, others
   }
   return eff;
 }
+/** Abstand des Bugfühlers vor der Front (m) und Tempo, unter dem ein Wagen davor als stehend gilt (m/s). */
+export const NOSE_PROBE = 1.4, NOSE_STILL = 1;
+/** Steht ein (fast) stillstehender Wagen unmittelbar vor der Front von `v`? */
+export function noseBlocked(v: Other, others: readonly Other[]): boolean {
+  const s = Math.sin(v.heading), c = Math.cos(v.heading), f = v.spec.length / 2 + NOSE_PROBE * 0.5;
+  const still = others.filter((o) => o !== v && o.speed < NOSE_STILL && !o.wrecked);
+  if (!still.length) return false;
+  const fx = v.x + s * f, fz = v.z + c * f, w = v.spec.width * 0.4;
+  for (const k of [0, -1, 1]) if (hitsVehicle(fx + c * w * k, fz - s * w * k, NOSE_PROBE * 0.5, still)) return true;
+  return false;
+}
 const angleDelta = (a: number, b: number) => Math.atan2(Math.sin(b - a), Math.cos(b - a));
 
 /**
@@ -114,6 +125,8 @@ export function driveTo(v: Vehicle, st: DriveState, tx: number, tz: number, stop
         } else { st.reverseT = 1.4; st.stuckT = 0; }
       }
     } else { st.stuckT = 0; if (v.speed > 4) st.jams = 0; }
+    // Einsatzfahrt: steht ein Wagen direkt vor der Front, bremsen statt schieben (der Rückwärtsgang oben löst den Stau dann auf)
+    if (others && throttle > 0 && noseBlocked(v, others)) { throttle = 0; v.update(dt, { throttle: 0, steer, handbrake: true }, world); return d - (stop - stop0); }
   }
   v.update(dt, { throttle, steer, handbrake: d <= stop }, world);
   return d - (stop - stop0);
@@ -123,6 +136,15 @@ export function driveTo(v: Vehicle, st: DriveState, tx: number, tz: number, stop
 export function leaveSlow(v: { x: number; z: number; vx: number; vz: number; speed: number }, x: number, z: number) {
   const d = Math.hypot(v.x - x, v.z - z);
   if (d < SCENE_R + 30) capSpeed(v, SCENE_SPEED + Math.max(0, d - SCENE_R) * 0.6);
+}
+
+/** Gestaffeltes Abrücken: so viele rollende Wagen im Umkreis `SCENE_R` lassen einen abrückenden Wagen warten, höchstens `LEAVE_WAIT` s. */
+export const LEAVE_ROLLING = 2, LEAVE_WAIT = 15;
+/** Rollen am Einsatzort (x, z) gerade so viele andere Wagen, dass `v` mit dem Abrücken warten soll? */
+export function sceneBusy(v: unknown, x: number, z: number, others: readonly { x: number; z: number; speed: number }[]): boolean {
+  let n = 0;
+  for (const o of others) if (o !== v && o.speed > 1.5 && Math.hypot(o.x - x, o.z - z) < SCENE_R && ++n >= LEAVE_ROLLING) return true;
+  return false;
 }
 
 /** Tempo auf `max` m/s begrenzen (Abfahrt vom Einsatzort, Wrack am Haken). */

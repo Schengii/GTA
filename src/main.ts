@@ -118,6 +118,7 @@ import { MissionManager } from './gameplay/missions';
 import type { Rival, StreetRace } from './gameplay/race';
 import { PoliceManager, POLICE_SPEC, type Officer } from './npc/police';
 import { DUTY_NAMES, DUTY_XP, dutyKindOf } from './gameplay/dutyKinds';
+import { driveHint } from './gameplay/driveHint';
 import type { DutyEnv } from './gameplay/dutyWiring';
 import { createBusiness } from './gameplay/businessWiring';
 import { Business, TAXI_BONUS, TUNE_DISCOUNT, perkFree } from './gameplay/business';
@@ -1266,10 +1267,11 @@ function updateDriving(dt: number, v: Vehicle) {
   if (v.spec.name === 'Taxi' && pressed.has('KeyJ')) { taxiDuty = !taxiDuty; banner(taxiDuty ? 'TAXI-DIENST AN' : 'TAXI-DIENST AUS'); }
   const dk = dutyKindOf(v);
   if (dk && pressed.has('KeyJ')) { dutyRun.on = !dutyRun.on; banner(dutyRun.on ? `${DUTY_NAMES[dk].toUpperCase()}: DIENST AN` : 'DIENST BEENDET'); }
-  const taxiHint = v.spec.name === 'Taxi' ? (taxiDuty ? ' · J: Dienst beenden' : ' · J: Taxi-Dienst starten') : dk ? (dutyRun.on ? ' · J: Dienst beenden' : ' · J: Einsatzdienst starten') : '';
-  hintEl.textContent = exitPending === v ? 'Bremst zum Aussteigen … (F: weiterfahren)' : v.speed < EXIT_SPEED ? (canSell ? `E: Auto verkaufen (+$${carSellValue(v.spec, v.hp)}) · F: aussteigen` : 'F: aussteigen') + taxiHint : '';
-  if (driveSkill.active && !hintEl.textContent) hintEl.textContent = comboLabel(driveSkill);
-  if (v.spec.kind === 'tank' && exitPending !== v) hintEl.textContent = (hintEl.textContent ? hintEl.textContent + ' · ' : '') + (playerFire.tankCd > 0 ? `Kanone lädt … ${playerFire.tankCd.toFixed(1)} s` : 'G/Linksklick: Kanone · Maus: Turm');
+  hintEl.textContent = driveHint({
+    exitPending: exitPending === v, slow: v.speed < EXIT_SPEED, sellPrice: canSell ? carSellValue(v.spec, v.hp) : null,
+    taxiDuty: v.spec.name === 'Taxi' ? taxiDuty : null, dutyOn: dk ? dutyRun.on : null,
+    combo: driveSkill.active ? comboLabel(driveSkill) : null, tankCd: v.spec.kind === 'tank' ? playerFire.tankCd : null,
+  });
   if (canSell && pressed.has('KeyE')) {
     if (wanted.stars > 0) banner('KEIN ANKAUF BEI FAHNDUNG');
     else {

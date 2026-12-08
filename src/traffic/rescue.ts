@@ -7,7 +7,7 @@ import { FIRE_LOTS, EMS_LOTS, groundHeight, scrapGateNear } from '../world/city'
 import { createHuman, type Human } from '../npc/human';
 import { TowRig } from './towAnim';
 import { addAmber, spawnOnRoad, type Responder } from './responder';
-import { capSpeed, driveRoute as driveTo, hitsVehicle, leaveSlow } from './autodrive';
+import { LEAVE_WAIT, capSpeed, driveRoute as driveTo, hitsVehicle, leaveSlow, sceneBusy } from './autodrive';
 import { CordonBuild, type CordonWalker, type WalkFn } from './cordon';
 import { StretcherCrew } from './stretcher';
 
@@ -192,7 +192,7 @@ export class RescueService {
 
   /** Normales Ende: Polizei und Abschleppwagen fahren zurück zur Wache und verschwinden dort. */
   private wrapUp(inc: Incident) {
-    for (const k of ['cop', 'amb', 'tow'] as const) { const r = inc[k]; if (r) { r.v.anchored = false; r.leaving = true; r.age = 0; this.leavers.push(r); inc[k] = null; } }
+    for (const k of ['cop', 'amb', 'tow'] as const) { const r = inc[k]; if (r) { r.v.anchored = false; r.leaving = true; r.age = 0; r.from ??= { x: inc.wreck.x, z: inc.wreck.z }; this.leavers.push(r); inc[k] = null; } } // langsam vom Wrack weg, nicht vom eigenen Halteplatz
   }
 
   private leavers: Responder[] = [];
@@ -287,7 +287,7 @@ export class RescueService {
           this.dropMedics(inc);
           inc.ambState = 'done';
           this.anchor(amb, false);
-          amb.leaving = true; amb.age = 0; this.leavers.push(amb); inc.amb = null;
+          amb.leaving = true; amb.age = 0; amb.from ??= { x: w.x, z: w.z }; this.leavers.push(amb); inc.amb = null;
         }
       }
     }
@@ -423,6 +423,7 @@ export class RescueService {
       const r = this.leavers[i];
       r.age += dt;
       this.flashLights(r);
+      if (r.from && r.age < LEAVE_WAIT && sceneBusy(r.v, r.from.x, r.from.z, this.vehicles)) { r.v.update(dt, { throttle: 0, steer: 0, handbrake: true }, world); continue; } // gestaffelt abrücken
       const d = driveTo(r.v, r, r.origin.x, r.origin.z, 4, dt, world, this.vehicles);
       r.from ??= { x: r.v.x, z: r.v.z };
       leaveSlow(r.v, r.from.x, r.from.z); // langsam vom Unfallort weg
