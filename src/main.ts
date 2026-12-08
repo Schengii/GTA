@@ -70,6 +70,7 @@ import { signalState } from './traffic/signals';
 import { BUST_PENALTY, DEATH_PENALTY, PENALTY_KEEP, PlayerStats, penaltyCap } from './gameplay/health';
 import { STAR_THRESHOLDS, Wanted } from './gameplay/wanted';
 import { clearSave, loadSave, writeSave } from './gameplay/save';
+import { completionNews, completionParts, type CompletionPart } from './gameplay/completion';
 import { Input, type InputTarget } from './ui/input';
 import { createGamepad } from './ui/gamepadDom';
 import { padLocalize } from './ui/gamepad';
@@ -683,6 +684,20 @@ function updateDriveSkill(dt: number) {
 const pkgMesh = buildPackageMesh(collectibles());
 scene.add(pkgMesh);
 let pkgT = 0;
+// Gesamtfortschritt (gameplay/completion.ts): einmal je Sekunde prüfen, fertige Bereiche melden
+function completionNow() {
+  return completionParts({ story: story.index, storyTotal: story.total, progress, businessKinds: new Set(bizRun.biz.owned.map((b) => b.kind)).size, properties: home.properties });
+}
+let completionPrev: CompletionPart[] | null = null, completionT = 0;
+function updateCompletion(dt: number) {
+  if ((completionT -= dt) > 0) return;
+  completionT = 1;
+  const now = completionNow();
+  const news = completionPrev ? completionNews(completionPrev, now) : [];
+  if (news.length) banner(news.join('  ·  ')); // eine Zeile, sonst überschreibt die zweite Meldung die erste
+  completionPrev = now;
+}
+
 function updateCollectibles(dt: number, px: number, pz: number) {
   pkgT += dt;
   const v = driving, cx = v ? v.x : px, cz = v ? v.z : pz, cy = v ? v.group.position.y : player.position.y;
@@ -2269,6 +2284,7 @@ function updateGameplay(dt: number) {
   updateStunts(dt);
   updateDriveSkill(dt);
   updateCollectibles(dt, px, pz);
+  updateCompletion(dt);
   updateCombat(dt);
   updateVehicleEffects(dt, px, pz);
   updatePolice(dt, px, pz);
@@ -2563,7 +2579,7 @@ const menus = new Menus({
   },
   onStats: () => {
     const back = state === 'paused' ? () => menus.showPause() : () => menus.showStart(!!loadSave());
-    menus.showStats(statRows(progress, stats.money, stats.earned, missions.completed + story.index + side.progress, { earned: bizRun.biz.earned, defended: bizRun.biz.defended, owned: bizRun.biz.owned.length }), back);
+    menus.showStats(statRows(progress, stats.money, stats.earned, missions.completed + story.index + side.progress, { earned: bizRun.biz.earned, defended: bizRun.biz.defended, owned: bizRun.biz.owned.length }, completionNow()), back);
   },
   onBail: () => {
     if (state !== 'dead' || !deathInfo || bailOffer === null || stats.money < bailOffer) return;

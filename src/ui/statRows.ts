@@ -5,10 +5,16 @@ import { stuntCount } from '../gameplay/stunts';
 import { ramps } from '../world/ramps';
 import { COLLECTIBLE_COUNT, foundCount } from '../world/collectibles';
 import { money as fmtMoney } from './html';
+import { completionPercent, type CompletionPart } from '../gameplay/completion';
 
 /** Zeilen der Statistikseite im Menü (Beschriftung, Wert). */
-export function statRows(progress: ProgressData, money: number, earned: number, jobsDone: number, biz?: { earned: number; defended: number; owned: number }): [string, string][] {
+export function statRows(progress: ProgressData, money: number, earned: number, jobsDone: number, biz?: { earned: number; defended: number; owned: number }, completion?: readonly CompletionPart[]): [string, string][] {
+  const part = (k: string): [string, string][] => { const p = completion?.find((x) => x.key === k); return p && p.total > 0 ? [[p.label, `${p.done} / ${p.total}`]] : []; };
   return [
+    ...(completion ? [['Fortschritt gesamt', `${completionPercent(completion)} %`] as [string, string]] : []),
+    ...part('story'),
+    ...part('property'),
+    ...part('business'),
     ...(biz && (biz.owned || biz.earned) ? [['Unternehmen (Umsatz / abgewehrte Überfälle)', `${biz.owned} · ${fmtMoney(biz.earned)} / ${biz.defended}`] as [string, string]] : []),
     ['Spielzeit', formatDuration(progress.playSeconds)],
     ['Getötete Passanten', String(progress.kills)],
