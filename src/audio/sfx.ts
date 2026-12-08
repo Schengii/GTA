@@ -10,6 +10,12 @@ export function sirenGain(dist: number, stars: number) {
   return 0.05 * Math.max(0, 1 - dist / 140);
 }
 
+/** Lautstärkefaktor einer Hupe (Zug, Straßenbahn): voll bis 25 m, bei 250 m still. */
+export function hornGain(dist: number) {
+  if (!Number.isFinite(dist)) return 0;
+  return Math.min(1, Math.max(0, (250 - dist) / 225)) ** 1.5;
+}
+
 /** Rotorlautstärke des Polizeihubschraubers aus dem waagerechten Abstand (hörbar bis etwa 280 m). */
 export function heliGain(dist: number) {
   if (!Number.isFinite(dist)) return 0;
@@ -183,11 +189,11 @@ export class Sfx {
     }
   }
   /** Zughorn: zwei tiefe Töne, ca. 1,4 s. */
-  horn() {
-    if (!this.ctx) return;
+  horn(gain = 1) {
+    if (!this.ctx || gain <= 0) return;
     const ctx = this.ctx, t = ctx.currentTime, g = ctx.createGain(), lp = ctx.createBiquadFilter();
     lp.type = 'lowpass'; lp.frequency.value = 900;
-    g.gain.setValueAtTime(0, t); g.gain.linearRampToValueAtTime(0.5, t + 0.08); g.gain.setValueAtTime(0.5, t + 1.1); g.gain.linearRampToValueAtTime(0, t + 1.5);
+    g.gain.setValueAtTime(0, t); g.gain.linearRampToValueAtTime(0.5 * gain, t + 0.08); g.gain.setValueAtTime(0.5 * gain, t + 1.1); g.gain.linearRampToValueAtTime(0, t + 1.5);
     for (const f of [311, 392]) { const o = ctx.createOscillator(); o.type = 'sawtooth'; o.frequency.value = f; o.connect(lp); o.start(t); o.stop(t + 1.55); }
     lp.connect(g).connect(this.buses.env);
   }

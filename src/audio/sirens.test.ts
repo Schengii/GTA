@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest';
-import { emitterGain, sirenPan, SIREN_TONE } from './sfx';
+import { emitterGain, hornGain, sirenPan, SIREN_TONE } from './sfx';
 
 describe('Sirenen je Fahrzeug', () => {
   it('Lautstärke sinkt mit dem Abstand und endet bei 150 m', () => {
@@ -15,5 +15,15 @@ describe('Sirenen je Fahrzeug', () => {
   });
   it('jede Fahrzeugart klingt anders', () => {
     expect(new Set(Object.values(SIREN_TONE).map((t) => t.base)).size).toBe(3);
+  });
+});
+
+describe('Hupe von Zug und Straßenbahn', () => {
+  it('ist nah voll, wird mit dem Abstand leiser und ist ab 250 m still', () => {
+    expect(hornGain(10)).toBe(1);
+    expect(hornGain(100)).toBeLessThan(hornGain(50));
+    expect(hornGain(200)).toBeLessThan(0.15);
+    expect(hornGain(260)).toBe(0);
+    expect(hornGain(Infinity)).toBe(0);
   });
 });
