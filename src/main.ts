@@ -104,7 +104,9 @@ import { overpassHeight } from './world/overpass';
 import { SoldCars } from './gameplay/carSale';
 import { TaxiPassenger } from './gameplay/taxiPassenger';
 import { runStoryCommands, type StoryExecEnv } from './gameplay/storyExec';
-import { StoryRunner, cellPos, type Cmd, type Line } from './gameplay/story';
+import { StoryRunner, type Cmd, type Line } from './gameplay/story';
+import { contactSpots } from './gameplay/contacts';
+import { createPoliceEvents } from './gameplay/policeEvents';
 // Kapiteldaten als eigener Chunk (hält das Hauptbundle klein): ohne await nachgeladen, bis dahin ruht die Story (StoryRunner.ready)
 const chaptersLoad = import('./gameplay/chapters');
 import { streetAt } from './world/names';
@@ -841,20 +843,11 @@ function updateContacts(dt: number) {
   const shown = new Set<string>();
   if (!interior && state === 'playing') {
     const px = driving ? driving.x : player.position.x, pz = driving ? driving.z : player.position.z;
-    for (const runner of [story, side]) {
-      const ch = runner.chapter;
-      if (!ch) continue;
-      const speaker = ch.intro.find((l) => l.who !== 'Kai' && l.who !== 'Erzähler')?.who;
-      if (!speaker || shown.has(speaker)) continue;
-      const atStart = runner.phase === 'offer' || runner.phase === 'intro';
-      if (!atStart && ch.id !== 'ankunft') continue; // nur Voss wartet später an der Bar
-      const goal = cellPos(atStart ? ch.start : ch.objectives[0] as { ci: number; cj: number });
-      const x = goal.x + 3.6, z = goal.z + 3.4;
-      if (Math.hypot(px - x, pz - z) > 160) continue;
-      const h = contactHuman(speaker);
-      h.group.visible = true; shown.add(speaker);
-      h.group.position.set(x, groundHeight(x, z), z);
-      h.group.rotation.y = Math.atan2(px - x, pz - z);
+    for (const c of contactSpots([story, side], px, pz)) {
+      const h = contactHuman(c.who);
+      h.group.visible = true; shown.add(c.who);
+      h.group.position.set(c.x, groundHeight(c.x, c.z), c.z);
+      h.group.rotation.y = Math.atan2(px - c.x, pz - c.z);
       h.animate(0, dt);
     }
   }
@@ -1882,48 +1875,17 @@ police.onOfficerFire.push(shots.officerFire);
 police.onHeliFire.push(shots.heliFire);
 /** Panzergranaten im Flug: schlagen nach der Flugzeit am Zielpunkt ein (Ausweichen möglich). */
 const shells: { t: number; x: number; z: number; y?: number; byPlayer?: boolean }[] = [];
-police.onTankFire.push((x, y, z, tx, tz) => {
-  const lx = tx + (driving ? driving.vx * 0.6 : 0), lz = tz + (driving ? driving.vz * 0.6 : 0);
-  const d3 = Math.hypot(lx - x, 0.4 - y, lz - z), t = d3 / 48;
-  sfx.shot('boom'); particles.sparks(x, y, z, 12); banner('PANZER FEUERT!');
-  bullets.fire(x, y, z, lx - x, 0.4 - y, lz - z, 48, 0, 'enemy', t + 0.05);
-  shells.push({ t, x: lx, z: lz });
+createPoliceEvents(police, {
+  cineActive: () => !!cine, testMode: () => testMode, outdoors: () => !flying && !interior && state === 'playing',
+  driving: () => driving, riding: () => !!riding, inside: () => !!interior, playing: () => state === 'playing',
+  player, stars: () => wanted.stars, leaveVehicle: () => { driving = null; },
+  startCine, busted: () => triggerDeath('FESTGENOMMEN', BUST_PENALTY), banner, sfx,
+  sparks: (x, y, z, n) => particles.sparks(x, y, z, n),
+  fireShell: (x, y, z, dx, dy, dz, speed, life) => bullets.fire(x, y, z, dx, dy, dz, speed, 0, 'enemy', life),
+  shell: (sh) => shells.push(sh),
+  wanted, hurt: (dmg, share, flash) => { stats.damage(dmg, share); hurtEl.style.opacity = '1'; hurtT = flash; },
+  earn: (n) => stats.earn(n), onKill,
 });
-police.onOfficerHurt.push(() => { wanted.crime(1); wanted.atLeast(8); wanted.markLethal(); });
-police.onRunOver.push((o, v, killed) => {
-  if (v !== driving) return;
-  wanted.crime(killed ? 2 : 1);
-  wanted.atLeast(killed ? 15 : 8);
-  wanted.markLethal();
-  sfx.crash(6);
-  if (killed) { stats.earn(50); onKill('cop', o.x, o.z); }
-});
-police.onOfficerMelee.push((dmg) => { if (!driving && !interior) { stats.damage(dmg, 0.3); hurtEl.style.opacity = '1'; hurtT = 0.3; sfx.crash(4); } });
-police.onBusted.push(() => {
-  if (cine) return;
-  // Am Steuer: Polizisten reißen die Tür auf und ziehen den Fahrer heraus (ab 3 Sternen ruppig), dann die Festnahme-Szene
-  if (!testMode && driving && !flying && !interior && state === 'playing') {
-    const v = driving, s = Math.sin(v.heading), c = Math.cos(v.heading), hw = v.spec.width / 2;
-    const sx = v.x + c * 0.3, sz = v.z - s * 0.3, ex = v.x + c * (hw + 1.2), ez = v.z - s * (hw + 1.2);
-    player.rotation.y = v.heading + Math.PI / 2;
-    driving = null;
-    banner(wanted.stars >= 3 ? 'AUS DEM WAGEN! DIE POLIZEI ZIEHT DICH HERAUS' : 'AUSSTEIGEN! FESTNAHME'); sfx.unlock(); sfx.door(true);
-    startCine({ kind: 'exit', veh: v, from: { x: sx, z: sz }, tx: ex, tz: ez, face: v.heading, done: () => { sfx.door(false); if (state === 'playing') policeBustedOnFoot(); } });
-    return;
-  }
-  policeBustedOnFoot();
-});
-function policeBustedOnFoot() {
-  if (cine) return;
-  // Zu Fuß: kurze Festnahme-Szene (Hände hoch, in die Knie, Blaulicht-Blitz), danach die Verhaftungsmeldung
-  if (!testMode && !driving && !riding && !flying && !interior && state === 'playing') {
-    let face = player.rotation.y, bd = 40;
-    for (const o of police.officers) { const d = Math.hypot(o.x - player.position.x, o.z - player.position.z); if (d < bd) { bd = d; face = Math.atan2(o.x - player.position.x, o.z - player.position.z); } }
-    for (const c of police.cops) { const d = Math.hypot(c.vehicle.x - player.position.x, c.vehicle.z - player.position.z); if (d < bd) { bd = d; face = Math.atan2(c.vehicle.x - player.position.x, c.vehicle.z - player.position.z); } }
-    banner('FESTNAHME!'); sfx.unlock();
-    startCine({ kind: 'bust', face, done: () => triggerDeath('FESTGENOMMEN', BUST_PENALTY) });
-  } else triggerDeath('FESTGENOMMEN', BUST_PENALTY);
-}
 
 function showDialogue() {
   if (!dialogue) { dialogEl.style.display = 'none'; return; }
@@ -2672,7 +2634,7 @@ if (import.meta.env.DEV) input.onKeyDown((e) => {
   if (e.code === 'KeyN' && e.shiftKey) { clearSave(); removeEventListener('beforeunload', saveGame); location.reload(); }
 });
 
-if (import.meta.env.DEV) void loadInterior().finally(() => installDebugApi({
+if (import.meta.env.DEV) void Promise.allSettled([loadInterior(), loadTrams()]).finally(() => installDebugApi({ // Tests starten erst, wenn Innenräume und Straßenbahn da sind
   biz: bizRun, bizItems: () => bizItemsNow(interior?.kind ?? null).map((it) => it.label), runBizItem: (i: number) => bizItemsNow(interior?.kind ?? null)[i]?.run(),
   progress,
   ramps,
