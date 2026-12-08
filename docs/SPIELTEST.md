@@ -54,6 +54,19 @@ Playwright schickt echte Tastendrücke, die Web Audio freischalten; ein Analyser
 - In Ordnung: Ton erst nach der ersten Geste, nirgends NaN oder Übersteuerung (Spitze unter 0,6), Schuss deutlich (Spitze 0,27), Motor im Leerlauf rms 0,014, bei Vollgas 0,035, Radio wechselt die Sender (Neon FM, Dusty Beats), Sirenen werden beim Näherkommen lauter, in der Pause alles still.
 - Behoben: Die Zughupe spielte überall in der Stadt mit voller Lautstärke (rms 0,21, achtmal lauter als der Motor), weil nur der Abstand längs der Strecke zählte. Jetzt fällt sie mit dem Abstand zur Zugspitze bis 250 m auf null (0,033 an derselben Stelle).
 
+## Fahrwerte gemessen (2026-12-08)
+Tasten W/S/A über Tastenereignisse, Umland-Ebene, Schritte von 0,05 s.
+
+| Fahrzeug | 0–50 km/h | 0–100 km/h | Spitze | Bremsweg aus 100 | Kreis bei Vollgas, voller Lenkung |
+|---|---|---|---|---|---|
+| Limousine | 1,4 s | 3,6 s | 137 km/h | 15 m | 15,7 m Radius bei 115 km/h |
+| Sportwagen | 0,7 s | 1,8 s | 198 km/h | 16 m | 20 m bei 155 km/h |
+| Lieferwagen | 2,7 s | 13,4 s | 101 km/h | 25 m | 14,8 m bei 74 km/h |
+| Motorrad | 0,7 s | 1,6 s | 180 km/h | 19 m | 8,1 m bei 166 km/h |
+
+- Abstufung zwischen den Fahrzeugen stimmig, keine Ausreißer oder Hänger.
+- Bewusst arcadehaft: Der Wagen folgt in Kurven der Fahrzeugachse ohne Rutschen, der Lenkeinschlag sinkt mit dem Tempo (`steerMax / (1 + v/14)` in `vehicle.ts`). Bei hohem Tempo sind dadurch sehr enge Kreise möglich. Eine Änderung wäre eine Designentscheidung (dieselbe Physik nutzen Verkehrs-KI, Polizei und Rennen) und ist offen in `HANDOFF.md`.
+
 ## Simuliertes schwaches Gerät (2026-12-02, PLAN M1, automatisiert)
 Produktions-Build (`vite preview`) in Chrome headless, 1280×720, CPU-Drosselung über die DevTools (`Emulation.setCPUThrottlingRate`), Figur läuft 5 s durch die Stadtmitte. Mittel aus zwei Durchgängen, Bilder pro Sekunde:
 
