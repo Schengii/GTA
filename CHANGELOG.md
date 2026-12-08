@@ -13,6 +13,7 @@ Format nach [Keep a Changelog](https://keepachangelog.com/de/1.1.0/). Versionen 
 - Licht der KI-Fahrzeuge bei Nacht: warmer Scheinwerferschein vor und roter Schein hinter jedem fahrenden KI-Wagen (beim Bremsen heller, bei Regen stärker), als additive Flecken auf der Fahrbahn in einem InstancedMesh (ein Zeichenaufruf, höchstens 48 Wagen im Umkreis von 170 m). Geparkte Autos und Wracks bleiben dunkel. `render/carLights.ts` mit Test.
 
 ### Geändert
+- Neuer Browsertest `e2e/dauerlauf.e2e.ts`: 30 Spielminuten mit Ortswechseln, Fahndung, Wracks und Verletzten, prüft Seitenfehler, NaN-Lagen und wachsende Objektzahlen. Zusätzlich einmalig geprüft (nicht als Test): Autopilot-Fahrt über 9 Ziele in Stadt und Umland ohne Fehler, Sturz durch den Boden oder Hängenbleiben; Streifen ziehen nach Fahndungsende binnen 60 s ab.
 - `main.ts` weiter zerlegt: Polizei-Ereignisse (Panzerbeschuss, Überfahren, Nahkampf, Festnahme am Steuer und zu Fuß) in `gameplay/policeEvents.ts`, wartende Auftraggeber der Story in `gameplay/contacts.ts`, Fahrhinweis in `gameplay/driveHint.ts`, jeweils mit Test ohne DOM.
 - Die Straßenbahn (`trains/tram.ts`, 11,8 kB) wird nach dem Start nachgeladen. Maße und Haltestellenlage (`TRAM_TOTAL`, `TRAM_STOP_SPOTS`) stehen jetzt in `world/tramRoute.ts`, damit Kamera und Karte die Bahn nicht statisch einbinden. Hauptbundle 638,9 → 634,5 kB, beim Start geladener Code −12 kB.
 - Maussteuerung aus `main.ts` nach `ui/mouse.ts` ausgelagert (Zeigersperre, Schießen/Zielen, Kameradrehung), mit Test ohne DOM. Verhalten unverändert.
