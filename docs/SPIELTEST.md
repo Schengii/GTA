@@ -26,6 +26,11 @@ Stand: 2026-12-01, Branch `feat/plan-umsetzung`. Geprüft per Browser-Automatisi
 - Behoben: Titel „FESTGENOMMEN“ nach rechts verschoben, Ortsanzeige zwischen den Pause-Knöpfen sichtbar, Straßennamen der großen Karte unter Symbolen.
 - Kein Fehler: rosa Streifen am Abend ist Streiflicht der tiefen Sonne durch eine Häuserlücke (Farbe aus dem Übergang Orange → Mondblau); dunkle Fahrbahn im Vordergrund liegt im Gebäudeschatten; Regenkasten und weiße Kuppel in Luftbildern waren Artefakte von `look()` (Regen folgt im Spiel der Kamera, Himmel jetzt auch in `look()`).
 
+## Zweite Tour (2026-12-08): alle Innenräume, Menüseiten, 800×450
+- Behoben: Titel „FESTGENOMMEN“ abgeschnitten (Folge der ersten Runde), Schultafel-Spalten überlappend, Werkstatt-Hebebühne im Wagen und Werkzeugwand vor dem Schild.
+- Kein Fehler: schräg stehende Wachleute in Bank und Wache sind Perspektive am Bildrand.
+- Geprüft ohne Befund: Hauptmenü, Waffenmenü, Handy, Einsteigen, Statistik, Anleitung, Einstellungen (bei 800×450 scrollbar), Schnellreise, alle 15 Innenräume.
+
 ## Simuliertes schwaches Gerät (2026-12-02, PLAN M1, automatisiert)
 Produktions-Build (`vite preview`) in Chrome headless, 1280×720, CPU-Drosselung über die DevTools (`Emulation.setCPUThrottlingRate`), Figur läuft 5 s durch die Stadtmitte. Mittel aus zwei Durchgängen, Bilder pro Sekunde:
 
