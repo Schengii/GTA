@@ -205,6 +205,8 @@ export interface ShopCtx {
   bank?: (index: number) => BuyResult;
   /** Preisfaktor durch das Spieler-Level (1 = voller Preis, siehe level.ts priceFactor). */
   priceFactor?: number;
+  /** Inhaber-Vorteil (gameplay/business.ts): dieser Artikel ist gratis. */
+  free?: (kind: ShopKind, index: number) => boolean;
   /** Erlaubte Zahl eigener Autos (Standard MAX_OWNED, steigt mit dem Level). */
   ownedCap?: number;
   /** Repariert den zuletzt gefahrenen Wagen: 'ok', 'none' (kein Wagen), 'full' (unbeschädigt), 'wrecked'. */
@@ -244,7 +246,7 @@ export function buy(kind: ShopKind, index: number, ctx: ShopCtx): BuyResult {
   if (kind === 'bank') return ctx.bank ? ctx.bank(index) : { ok: false, msg: 'Die Bank ist geschlossen.' };
   if (kind === 'hangar' && index >= 1) return ctx.buyFleet ? ctx.buyFleet(FLEET_KINDS[index - 1]) : { ok: false, msg: 'Der Hangar ist geschlossen.' };
   if (kind === 'garage' && index >= 2) return ctx.tune ? ctx.tune(TUNE_KEYS[index - 2]) : { ok: false, msg: 'Die Werkstatt ist geschlossen.' };
-  const price = Math.round(item.price * (ctx.priceFactor ?? 1));
+  const price = ctx.free?.(kind, index) ? 0 : Math.round(item.price * (ctx.priceFactor ?? 1));
   if (stats.money < price) return { ok: false, msg: 'Nicht genug Geld.' };
   const pay = () => { stats.money -= price; };
 

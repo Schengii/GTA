@@ -14,12 +14,14 @@ import type { Particles } from '../render/particles';
 import type { Sfx } from '../audio/sfx';
 import { STAR_THRESHOLDS, type Wanted } from '../gameplay/wanted';
 import type { PlayerStats } from '../gameplay/health';
+import type { Foe } from '../gameplay/businessWiring';
 
 export type Hit = { t: number } & (
   | { kind: 'world' | 'ground' }
   | { kind: 'vehicle'; v: Vehicle }
   | { kind: 'ped'; p: Ped; zone: Zone }
   | { kind: 'officer'; o: Officer; zone: Zone }
+  | { kind: 'foe'; f: Foe; zone: Zone }
   | { kind: 'player'; zone: Zone }
   | { kind: 'camera'; id: string }
 );
@@ -57,6 +59,8 @@ export interface BulletEnv {
   cameraHeads?: () => readonly { id: string; x: number; y: number; z: number }[];
   /** Kamera zerschossen. */
   onCameraHit?: (id: string, x: number, y: number, z: number) => void;
+  /** Gegner ohne Polizeistatus (Räuber am eigenen Laden): treffbar, Treffer ohne Fahndung. */
+  foes?: () => readonly Foe[];
 }
 
 export function createBulletHits(env: BulletEnv) {
@@ -96,6 +100,11 @@ export function createBulletHits(env: BulletEnv) {
         if (o.state !== 'run' || Math.hypot(o.x - ox, o.z - oz) > len + 1) continue;
         const h = human(o.x, o.z, groundHeight(o.x, o.z));
         if (h) take({ ...h, kind: 'officer', o });
+      }
+      for (const f of env.foes?.() ?? []) {
+        if (Math.hypot(f.x - ox, f.z - oz) > len + 1) continue;
+        const h = human(f.x, f.z, f.feetY);
+        if (h) take({ ...h, kind: 'foe', f });
       }
     } else if (!env.driving() && !env.indoors()) {
       const pp = env.player().position;
@@ -144,6 +153,12 @@ export function createBulletHits(env: BulletEnv) {
         if (res === 'killed') { stats.earn(h.zone === 'head' ? 75 : 50); env.onKill('cop', h.o.x, h.o.z); }
         break;
       }
+      case 'foe': {
+        blood(px, py, pz);
+        const res = h.f.hit(h.zone === 'head' ? b.damage * HEAD_MULT : b.damage);
+        env.hitMarker(res === 'killed');
+        break;
+      }
       case 'player':
         blood(px, py, pz);
         stats.damage(h.zone === 'head' ? b.damage * 2.2 : b.damage, 0.08);
@@ -157,6 +172,7 @@ export function createBulletHits(env: BulletEnv) {
     const cands: AimCandidate[] = [];
     for (const p of pedestrians.peds) if (p.state === 'walk') cands.push({ x: p.x, z: p.z, feetY: groundHeight(p.x, p.z) });
     for (const o of police.officers) if (o.state === 'run') cands.push({ x: o.x, z: o.z, feetY: groundHeight(o.x, o.z), threat: wanted.stars > 0 || !!o.soldier || !!o.army || !!o.guard });
+    for (const f of env.foes?.() ?? []) cands.push({ x: f.x, z: f.z, feetY: f.feetY, threat: true });
     return cands;
   }
   const wallBlocked = (x: number, y: number, z: number, dx: number, dy: number, dz: number, len: number) => !!city.rayHit({ ox: x, oy: y, oz: z, dx, dy, dz }, len - 0.5, 'building');

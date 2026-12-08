@@ -6,8 +6,9 @@ import { ramps } from '../world/ramps';
 import { COLLECTIBLE_COUNT, foundCount } from '../world/collectibles';
 
 /** Zeilen der Statistikseite im Menü (Beschriftung, Wert). */
-export function statRows(progress: ProgressData, money: number, earned: number, jobsDone: number): [string, string][] {
+export function statRows(progress: ProgressData, money: number, earned: number, jobsDone: number, biz?: { earned: number; defended: number; owned: number }): [string, string][] {
   return [
+    ...(biz && (biz.owned || biz.earned) ? [['Unternehmen (Umsatz / abgewehrte Überfälle)', `${biz.owned} · $${biz.earned} / ${biz.defended}`] as [string, string]] : []),
     ['Spielzeit', formatDuration(progress.playSeconds)],
     ['Getötete Passanten', String(progress.kills)],
     ['Besiegte Polizisten', String(progress.copKills)],

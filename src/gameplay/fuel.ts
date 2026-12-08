@@ -39,6 +39,13 @@ export function createFuel(env: FuelEnv) {
     return throttle;
   }
 
+  /** Inhaber der Tankstellen: Rechnung erlassen. */
+  function forgive(): { ok: boolean; msg: string } {
+    if (debt <= 0) return { ok: false, msg: 'Es ist keine Rechnung offen.' };
+    debt = 0; at = null;
+    return { ok: true, msg: 'Als Inhaber tankst du gratis.' };
+  }
+
   function payDebt(): { ok: boolean; msg: string } {
     if (debt <= 0) return { ok: false, msg: 'Es ist keine Rechnung offen.' };
     const price = Math.ceil(debt);
@@ -77,7 +84,7 @@ export function createFuel(env: FuelEnv) {
   }
 
   return {
-    consume, payDebt, help, update,
+    consume, payDebt, forgive, help, update,
     /** Neuer Wagen: Warnung zurücksetzen. */
     resetWarn() { warn = null; },
     addCanister() { if (canisters >= CANISTER_MAX) return false; canisters++; return true; },

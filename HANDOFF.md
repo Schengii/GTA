@@ -17,6 +17,7 @@ Mein GTA: Three.js/TypeScript/Vite-Browserspiel (`npm run dev`, Port 5173). Stan
 - `feat/runde-vier` (PR #53 auf #52): Kiosk und Juwelier mit eigener Einrichtung (zeigten das Autohaus), Privaträume, Makler und Hotel ausgestattet. Achtung: `vcyl` in `render/vcGeo.ts` setzt die Unterkante, `vbox` die Mitte.
 - `feat/runde-fuenf` (auf #53): Haltestellennamen mit Querstraße, Spielstand gegen NaN abgesichert, Spieltest-Punkte FPS je Grafikstufe (Adreno X1-45: überall 60) und Stufenwechsel abgehakt. Gemessen ohne Befund: Verkehr (12 min, 1 Wagen 8 s ohne Grund), Rettung Verletzter (61 s bis Abtransport), Ladentüren.
 - `fix/panzer-jet-unfallort` (2026-12-07): Panzer in der Stadt erst nach 60 s auf 5 Sternen (mit Warnung), Strommast auf der Landebahn entfernt (jeder Start stürzte dort ab), Rollhilfe und Startbahn-Hinweis, Flugzeugkamera. Leistung: Meshes ohne Schatten nur für Chunks im Blick (`viewOrder`), Stadt 497k auf 379k, Abendsonne 582k auf 393k. Ursache der 550k am Unfallort war die tiefe Sonne, nicht die Absperrung.
+- `feat/unternehmen` (2026-12-07): fünf Unternehmen mit Kasse, Vorteilen, Ausbau, Lieferengpass und Überfall (Entwurf im Vault: Entwurf Unternehmen 2026-12-07). Kauf direkt im Laden statt beim Makler (Makler zeigt die Übersicht). Hauptbundle danach 649,6 kB, das Budget von 650 kB ist damit ausgeschöpft.
 - `feat/karte-umland` (auf #56): große Karte mit Flughafen- und Basisfläche, festen Symbolen und Gebietsnamen des Umlands. Landstraßen ohne Stadtnamen, Autobahn als „A1“ beschriftet.
 
 ## Entscheidungen
@@ -30,6 +31,8 @@ Mein GTA: Three.js/TypeScript/Vite-Browserspiel (`npm run dev`, Port 5173). Stan
 - Handtest fehlt (M1): Controller, Ton, schwacher Grafikchip, Spielgefühl von Sprüngen, Einsatzfahrten, Zielen, Fluchten und Panzer (Checkliste `docs/SPIELTEST.md`).
 - Notruf: 2,1 % der Anfahrten mit Einzelsprung bei `FINAL_LIMIT` (Rauschgrenze). Verworfen: Ziel `roadSpotNear` statt Spieler (5,2 %), langsamere Kurven für lange Wagen (2,6 %).
 - Wüstenrennen-Balance im Handtest prüfen: Gegner-Sportwagen fährt im Gelände ~147 km/h (erster nach ~40 s bei ~1,4 km), der Spieler im Sportwagen ~190 km/h, im Sedan nur ~137 km/h.
+- Bundle-Budget ausgeschöpft (649,6 von 650 kB): vor der nächsten Funktion Teile nachladen (Kandidaten: Unternehmen mit Räubern, Rennen, Schießstand) oder das Budget bewusst anheben.
+- Unternehmen-Balance im Handtest: Rendite nach 25 bis 30 Spieltagen (4 bis 5 Stunden Spielzeit), Überfallrate (`RAID_EVERY`) und Lieferengpass (`SUPPLY_EVERY`) prüfen.
 - Ideen: weitere selten genutzte Teile nachladen (Wrack-Einsatz seit 2026-12-03 nachgeladen; `cordon.ts` bleibt wegen der Unfallermittlung im Hauptbundle).
 
 ## Nächster Schritt
