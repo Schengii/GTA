@@ -87,7 +87,7 @@ import { Pickups, emptyProgress, rollDrop, type Drop } from './gameplay/progress
 import { Sfx, sirenPan, type SirenEmitter, type SirenKind } from './audio/sfx';
 const camDir = new THREE.Vector3();
 import { TrainSystem, type TrainCar } from './trains/train';
-import { TramSystem, type TramCar } from './trains/tram';
+import type { TramCar, TramSystem } from './trains/tram';
 import { TrainPassengers } from './trains/passengers';
 import { Particles } from './render/particles';
 import { Radio } from './audio/radio';
@@ -216,8 +216,15 @@ const traffic = new TrafficManager(scene, vehicles, 14);
 traffic.hotspots = () => [...city.shopsNear(player.position.x, player.position.z, 500).filter((s) => s.kind === 'bank').map((s) => ({ x: s.x, z: s.z, bank: true })), ...city.shopsNear(player.position.x, player.position.z, 500).filter((s) => s.kind === 'jewelry').map((s) => ({ x: s.x, z: s.z, jewel: true })), ...city.stationsNear(player.position.x, player.position.z, 500).filter((s) => !s.kind || s.kind === 'police')];
 const trains = new TrainSystem(scene);
 /** Straßenbahn auf dem Ring (trains/tram.ts); Mitfahren mit B an der Haltestelle (TRAM_FARE). */
-const trams = new TramSystem(scene);
-trams.onHorn = (x, z) => { if (Math.hypot(x - player.position.x, z - player.position.z) < 80) sfx.horn(); };
+/** Eigener Teil des Bundles, gleich beim Start nachgeladen; bis dahin fährt keine Bahn. */
+let trams: TramSystem | null = null, tramLoad: Promise<void> | null = null;
+function loadTrams() {
+  return tramLoad ??= import('./trains/tram').then((m) => {
+    trams = new m.TramSystem(scene);
+    trams.onHorn = (x, z) => { if (Math.hypot(x - player.position.x, z - player.position.z) < 80) sfx.horn(); };
+  }).catch((e: unknown) => { tramLoad = null; throw e; });
+}
+void loadTrams().catch(() => {});
 const trainPassengers = new TrainPassengers(scene);
 trains.onHorn = () => sfx.horn();
 trains.onAnnounce = (t) => { if (riding && isTrainCar(riding)) banner(t); };
@@ -711,7 +718,7 @@ let hideSpotNow: HideSpot | null = null;
 /** Quellen der Kartenpunkte (ui/mapDots.ts). */
 const mapSource = (period: number): MapSource => ({
   city, police, vehicles, owned, driving, trainX: trains.x, stuntMask: progress.stuntMask, wantedStars: wanted.stars,
-  fleet: fleet.map((f) => f.plane ?? f.boat!), trams: trams.cars.map((c) => ({ x: c.x, z: c.z, mid: c === c.tram.cars[1] })),
+  fleet: fleet.map((f) => f.plane ?? f.boat!), trams: (trams?.cars ?? []).map((c) => ({ x: c.x, z: c.z, mid: c === c.tram.cars[1] })),
   onMission: questBusy || missions.phase === 'active' || taxiJob.phase === 'pickup' || taxiJob.phase === 'ride',
   flash: Math.floor(performance.now() / period) % 2 === 0, cams: camList.map((c) => ({ x: c.x, z: c.z, off: camOff.has(c.id) })),
 });
@@ -789,7 +796,7 @@ function nearestBus(): Vehicle | null {
 
 /** Mitfahrt in Zug, Straßenbahn und Bus (gameplay/ridingWiring.ts). */
 const ride = createRiding({
-  trains, trams, city, stats, player: () => player, keys, pressed, banner,
+  trains, get trams() { return trams!; }, city, stats, player: () => player, keys, pressed, banner,
   hint: (t) => { hintEl.textContent = t; },
   stop: () => { player.visible = true; riding = null; },
 });
@@ -1101,7 +1108,7 @@ function footTargets() {
   const plane = !near ? nearestAircraft() : null;
   const bus = nearestBus();
   const trainCar = !bus && trains.atStation ? trains.carNear(player.position.x, player.position.z, 5) : null;
-  const tramCar = !bus && !trainCar ? trams.boardable(player.position.x, player.position.z) : null;
+  const tramCar = !bus && !trainCar ? trams?.boardable(player.position.x, player.position.z) ?? null : null;
   const door = city.shopNear(player.position.x, player.position.z, 1.6);
   const forSale = door && door.kind === 'home' && door.prop && !home.properties.includes(door.prop) ? PROPERTIES[door.prop] : null;
   hintEl.textContent = door ? (forSale ? `E: ${forSale.name} kaufen ($${forSale.price})` : door.kind === 'home' ? `E: ${PROPERTIES[door.prop ?? 'home']?.name ?? 'Zuhause'} betreten` : `E: ${SHOPS[door.kind].name} betreten`) : near ? `F: ${near.spec.name} einsteigen${bus === near ? ` · B: mitfahren ($${BUS_FARE})` : ''}` : bus ? `B: im Bus mitfahren ($${BUS_FARE})` : trainCar ? `B: mit dem Zug fahren (${TRAIN_FARE}) · ${trains.atStation!.name}` : tramCar ? `B: mit der Straßenbahn fahren ($${TRAM_FARE})` : '';
@@ -2364,16 +2371,18 @@ function update(dt: number) {
   }
   // KI-Autos bremsen für Fußgänger und für den Spieler zu Fuß
   const obstacles = pedestrians.positions();
-  const tramBlockers = [...vehicles.map((v) => ({ x: v.x, z: v.z })), ...obstacles, ...(driving || riding ? [] : [{ x: player.position.x, z: player.position.z }])];
-  trams.update(dt, { time: traffic.time, blockers: tramBlockers, night: nightUniform.value });
-  { // Spieler zu Fuß aus den Wagenkästen schieben; erfasst die fahrende Bahn ihn, gibt es Schaden (sie bremst sonst vor ihm)
-    const foot = !driving && !riding && !flying && !interior && state === 'playing' ? { x: player.position.x, z: player.position.z } : null;
-    trams.collide(vehicles, foot, (hit) => {
-      if (hit && trainHitCd <= 0) { trainHitCd = 1.5; stats.damage(TRAM_HIT_DAMAGE, 0.6); hurtEl.style.opacity = '1'; hurtT = 0.3; sfx.crash(10); banner('VON DER STRASSENBAHN ERFASST'); }
-    });
-    if (foot) { player.position.x = foot.x; player.position.z = foot.z; }
+  if (trams) {
+    const tramBlockers = [...vehicles.map((v) => ({ x: v.x, z: v.z })), ...obstacles, ...(driving || riding ? [] : [{ x: player.position.x, z: player.position.z }])];
+    trams.update(dt, { time: traffic.time, blockers: tramBlockers, night: nightUniform.value });
+    { // Spieler zu Fuß aus den Wagenkästen schieben; erfasst die fahrende Bahn ihn, gibt es Schaden (sie bremst sonst vor ihm)
+      const foot = !driving && !riding && !flying && !interior && state === 'playing' ? { x: player.position.x, z: player.position.z } : null;
+      trams.collide(vehicles, foot, (hit) => {
+        if (hit && trainHitCd <= 0) { trainHitCd = 1.5; stats.damage(TRAM_HIT_DAMAGE, 0.6); hurtEl.style.opacity = '1'; hurtT = 0.3; sfx.crash(10); banner('VON DER STRASSENBAHN ERFASST'); }
+      });
+      if (foot) { player.position.x = foot.x; player.position.z = foot.z; }
+    }
+    obstacles.push(...trams.obstaclePoints());
   }
-  obstacles.push(...trams.obstaclePoints());
   if (!driving && !flying && !interior) obstacles.push({ x: player.position.x, z: player.position.z });
   for (const v of vehicles) if (isCashVan(v.spec) && v.aiControlled && !v.wrecked && (v.hp < 60 || vans.aimedAt(v))) { traffic.release(v); banner('DER FAHRER HÄLT AN'); } // Fahrer gibt auf
   if (!driving && !flying && !interior && !riding && gunDown() && pedestrians.intimidate(player.position.x, player.position.z, player.rotation.y) > 0) banner('ZEUGE EINGESCHÜCHTERT');
@@ -2737,7 +2746,7 @@ if (import.meta.env.DEV) void loadInterior().finally(() => installDebugApi({
   get player() { return player; },
   /** Figur des Spielers (Posen wie handsUp); Getter, weil setOutfit sie ersetzt. */
   get playerHuman() { return playerHuman; },
-  trams,
+  get trams() { return trams; },
   vehicles,
   traffic,
   wildlife,
@@ -2784,7 +2793,7 @@ renderer.setAnimationLoop(() => {
   if (look && state === 'playing' && (look.lookX || look.lookY)) { // rechter Stick dreht die Kamera
     yaw -= look.lookX * 2.8 * Math.min(dt, 0.05); pitch = THREE.MathUtils.clamp(pitch + look.lookY * 1.8 * Math.min(dt, 0.05), pitchMin(), PITCH_MAX); padLookT = 1.2;
   }
-  if (state === 'playing') { const fast = riding && keys.has('KeyY') && (isTrainCar(riding) ? !trains.manual && (trains.nextStop.dist > 150 || trains.atStation !== null) : isTramCar(riding) ? trams.nextStop(riding).dist > 60 || trams.atStop(riding) : !((ride.nextBusStop(riding)?.d ?? 999) < 45)) ? FAST_RIDE : 1; // Zeitraffer endet vor der Haltestelle
+  if (state === 'playing') { const fast = riding && keys.has('KeyY') && (isTrainCar(riding) ? !trains.manual && (trains.nextStop.dist > 150 || trains.atStation !== null) : isTramCar(riding) ? !!trams && (trams.nextStop(riding).dist > 60 || trams.atStop(riding)) : !((ride.nextBusStop(riding)?.d ?? 999) < 45)) ? FAST_RIDE : 1; // Zeitraffer endet vor der Haltestelle
        if (!manualTime) { const st = frameSteps(dt); for (let k = 0; k < fast; k++) for (let j = 0; j < st.n; j++) update(st.h); } } else frozenFrame(dt); // Y im Bus: Zeitraffer
   if (!noRender) { city.cull(camera); renderer.render(scene, camera); }
   frames++;

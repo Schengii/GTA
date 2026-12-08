@@ -3,7 +3,7 @@ import type * as THREE from 'three';
 import { groundHeight } from '../world/city';
 import type { ChunkManager } from '../world/chunkManager';
 import { INTERIOR_Y, ROOM, clampToRoom } from '../world/interiorLayout';
-import { TRAM_TOTAL } from '../trains/tram';
+import { TRAM_TOTAL } from '../world/tramRoute';
 import { pullCameraOut, pullOutOfCrowns, type ClipBox } from './cameraClip';
 import { angleDelta } from '../util/angle';
 import type { Aircraft } from '../vehicles/aircraft';

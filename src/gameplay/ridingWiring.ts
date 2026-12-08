@@ -11,7 +11,8 @@ import type { PlayerStats } from './health';
 
 export interface RidingEnv {
   trains: TrainSystem;
-  trams: TramSystem;
+  /** Straßenbahn (nachgeladen; `tram()` läuft nur beim Mitfahren, dann ist sie da). */
+  readonly trams: TramSystem;
   city: ChunkManager;
   stats: PlayerStats;
   player: () => THREE.Object3D;
@@ -24,7 +25,7 @@ export interface RidingEnv {
 }
 
 export function createRiding(env: RidingEnv) {
-  const { trains, trams, pressed } = env;
+  const { trains, pressed } = env;
   let lastStopAnnounced = '';
   /** Aussteigen an (x, z) mit Blickrichtung. */
   const getOut = (x: number, z: number, heading: number) => {
@@ -77,7 +78,7 @@ export function createRiding(env: RidingEnv) {
   /** Mitfahrt in der Straßenbahn: Anzeige der nächsten Haltestelle, Aussteigen am Halt auf den Gehweg (Türseite). */
   function tram(car: TramCar) {
     env.player().position.set(car.x, 0.3, car.z);
-    const at = trams.atStop(car), nx = trams.nextStop(car), name = stopName(nx.x, nx.z);
+    const trams = env.trams, at = trams.atStop(car), nx = trams.nextStop(car), name = stopName(nx.x, nx.z);
     if (at) {
       const key = `tram ${Math.round(nx.x)},${Math.round(nx.z)}`;
       if (key !== lastStopAnnounced) { lastStopAnnounced = key; env.banner('HALTESTELLE ' + name.toUpperCase()); }

@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import * as THREE from 'three';
-import { TramSystem, TRAM_STOP_SIDE } from './tram';
+import { TramSystem } from './tram';
+import { TRAM_STOP_SIDE } from '../world/tramRoute';
 import { tramPoint, TRAM_STOPS } from '../world/tramRoute';
 import { Vehicle, VEHICLE_SPECS } from '../vehicles/vehicle';
 import { LANE } from '../traffic/trafficAI';

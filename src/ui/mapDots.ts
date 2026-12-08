@@ -8,7 +8,7 @@ import type { ChunkManager } from '../world/chunkManager';
 import type { PoliceManager } from '../npc/police';
 import { CHUNK_SIZE, SCRAP_LOTS, decksIn, lotCenter } from '../world/city';
 import { RAIL_Z, STATIONS, stationX } from '../world/rail';
-import { TRAM_STOP_SPOTS } from '../trains/tram';
+import { TRAM_STOP_SPOTS } from '../world/tramRoute';
 import { ramps } from '../world/ramps';
 import { AIRPORT_DOOR } from '../world/airport';
 import { BASE_CENTER } from '../world/military';
