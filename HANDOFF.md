@@ -43,4 +43,4 @@ Mein GTA: Three.js/TypeScript/Vite-Browserspiel (`npm run dev`, Port 5173). Stan
 2. Danach eine der Ideen oben; `main.ts` weiter verkleinern (Kandidaten: `updateDriving`, Laden-/Innenraum-Ablauf, `updateOnFoot`).
 3. Notruf weiter nur mit `npm run measure:dispatch` (Vergleich `e2e/messung-feuerwehr.e2e.ts`).
 
-- Fahrgefühl (Entscheidung offen): Bei hohem Tempo lenken Autos ohne Rutschen sehr eng (Sportwagen 20 m Kreis bei 155 km/h, Messwerte in `docs/SPIELTEST.md`). Wer mehr Untersteuern möchte, ändert den Nenner in `steerAngle` (`vehicle.ts`); vorher Rennen, Verfolgung und Einsatzfahrten (`e2e`) prüfen, weil die KI dieselbe Physik nutzt.
+- Fahrgefühl (entschieden 2026-12-08: bleibt so, arcadehaft): Bei hohem Tempo lenken Autos ohne Rutschen sehr eng (Sportwagen 20 m Kreis bei 155 km/h, Messwerte in `docs/SPIELTEST.md`). Wer mehr Untersteuern möchte, ändert den Nenner in `steerAngle` (`vehicle.ts`); vorher Rennen, Verfolgung und Einsatzfahrten (`e2e`) prüfen, weil die KI dieselbe Physik nutzt.
