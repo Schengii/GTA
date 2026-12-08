@@ -123,3 +123,11 @@ Checkliste zum Abhaken. Vorher einmal eine echte Taste drücken (schaltet den To
 | Datum | Gerät / Controller | Grafikstufe: FPS | Ergebnis |
 | --- | --- | --- | --- |
 | | | | |
+
+## Hauptstory ganz gespielt (2026-12-08)
+
+Alle 12 Kapitel nacheinander im Browser (Seed 5, 1280×720): Dialoge mit Enter, Ziele nach Art (Gehen, Betreten, Klauen, Liefern, Abschütteln, Zerstören, Schwimmen, Fliegen bis 60 m, Landen). Jedes Ziel und jedes Kapitelende als Bild geprüft.
+
+- Alle Kapitel abgeschlossen, Prämien richtig (z. B. `+$900`, `+$1.500`, `+$6.000`), keine Seitenfehler, keine Konsolenfehler.
+- Zielanzeige, Minikarte und Banner passen in jedem Bild; Kaserne (Kapitel 11) zeigt 5 Sterne und die Sperrgebiet-Warnung wie vorgesehen.
+- Kein neuer Fund.
