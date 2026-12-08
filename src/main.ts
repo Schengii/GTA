@@ -121,6 +121,7 @@ import type { Rival, StreetRace } from './gameplay/race';
 import { PoliceManager, POLICE_SPEC, type Officer } from './npc/police';
 import { DUTY_NAMES, DUTY_XP, dutyKindOf } from './gameplay/dutyKinds';
 import { driveHint } from './gameplay/driveHint';
+import { money } from './ui/html';
 import type { DutyEnv } from './gameplay/dutyWiring';
 import { createBusiness } from './gameplay/businessWiring';
 import { Business, TAXI_BONUS, TUNE_DISCOUNT, perkFree } from './gameplay/business';
@@ -1508,14 +1509,14 @@ function renderShopMenu(msg = '') {
   if (!shopMenu) { shopEl.style.display = 'none'; return; }
   if (shopMenu === 'home') {
     const title = HOME_TITLES[homePage] + (interior?.prop ? ' · ' + PROPERTIES[interior.prop].name : '');
-    shopEl.innerHTML = homeMenuHtml(title, homeItemsNow().map((it) => it.label), msg || homeMsg || `Du hast $${stats.money}`, homePage === 'main');
+    shopEl.innerHTML = homeMenuHtml(title, homeItemsNow().map((it) => it.label), msg || homeMsg || `Du hast ${money(stats.money)}`, homePage === 'main');
   } else {
     const cur = shopMenu === 'garage' ? owned.find((e) => e.v === lastDriven) : undefined; // Tuning-Stufen des letzten eigenen Wagens
     const patient = shopMenu === 'hospital' && interior && medics.patientsAt(interior.cx, interior.cz).length ? { bribe: BRIBE, ammo: BRIBE_AMMO } : undefined; // nur gegen Bestechung herauszuholen
-    const info = shopMenu === 'bank' ? `Bargeld $${stats.money} · Konto $${stats.bank}` : `Du hast $${stats.money}`;
+    const info = shopMenu === 'bank' ? `Bargeld ${money(stats.money)} · Konto ${money(stats.bank)}` : `Du hast ${money(stats.money)}`;
     const sm = shopMenu;
     shopEl.innerHTML = shopMenuHtml({
-      kind: sm, priceFactor: priceFactor(levelOf(progress.xp)), tune: cur?.v.tune, fuelDebt: fuel.debt, patient, msg: msg || info,
+      kind: sm, priceFactor: priceFactor(levelOf(progress.xp)), tune: cur?.v.tune, fuelDebt: fuel.debt, stars: wanted.stars, patient, msg: msg || info,
       free: (i) => perkFree(bizRun.owns, sm, i), tuneFactor: bizRun.owns('garage') ? TUNE_DISCOUNT : 1, extra: bizItemsNow().map((it) => it.label),
     });
   }
@@ -2250,7 +2251,7 @@ function updateHud(dt: number, px: number, pz: number) {
     if (waypoint && Math.hypot(waypoint.x - px, waypoint.z - pz) < 18) { waypoint = null; banner('ZIEL ERREICHT'); }
     minimap.draw({ px, pz, yaw, dots, targets: withWaypoint(), zone: police.searching && police.lastSeen ? { x: police.lastSeen.x, z: police.lastSeen.z, r: 90 } : null });
   }
-  moneyEl.textContent = `$${stats.money}`;
+  moneyEl.textContent = money(stats.money);
   armorEl.style.width = `${stats.armor}%`;
   hpEl.style.width = `${(stats.health / stats.maxHealth) * 100}%`;
   const li = levelInfo(progress.xp);
