@@ -31,7 +31,7 @@ Mein GTA: Three.js/TypeScript/Vite-Browserspiel (`npm run dev`, Port 5173). Stan
 - Handtest fehlt (M1): Controller, Ton, schwacher Grafikchip, Spielgefühl von Sprüngen, Einsatzfahrten, Zielen, Fluchten und Panzer (Checkliste `docs/SPIELTEST.md`).
 - Notruf: 2,1 % der Anfahrten mit Einzelsprung bei `FINAL_LIMIT` (Rauschgrenze). Verworfen: Ziel `roadSpotNear` statt Spieler (5,2 %), langsamere Kurven für lange Wagen (2,6 %).
 - Wüstenrennen-Balance im Handtest prüfen: Gegner-Sportwagen fährt im Gelände ~147 km/h (erster nach ~40 s bei ~1,4 km), der Spieler im Sportwagen ~190 km/h, im Sedan nur ~137 km/h.
-- Bundle 636,8 von 650 kB (2026-12-07, `feat/nachladen`: Rennen, Einsatzdienst, Bautrupp nachgeladen, F4-Debug nur im Dev-Modus). Weitere Kandidaten, gemessen per Sourcemap: Unternehmen (~9 kB, hängt aber an Spielstand und Ladenpreisen), Straßenbahn (`trains/tram.ts` ~12 kB, läuft immer).
+- Bundle 634,5 von 650 kB (2026-12-08, `perf/tram-nachladen`: Straßenbahn nachgeladen; davor Rennen, Einsatzdienst, Bautrupp). Achtung: Rolldown fasst Chunks je nach Importgraph neu zusammen (`siteLayout` steckt seitdem im Hauptbundle, `vcGeo` ist ein eigener Chunk). Zum Vergleich immer alle Chunks ansehen, die beim Start laden. Weiterer Kandidat: Unternehmen (~9 kB, hängt aber an Spielstand und Ladenpreisen).
 - Unternehmen-Balance im Handtest: Rendite nach 25 bis 30 Spieltagen (4 bis 5 Stunden Spielzeit), Überfallrate (`RAID_EVERY`) und Lieferengpass (`SUPPLY_EVERY`) prüfen.
 - Ideen: weitere selten genutzte Teile nachladen (Wrack-Einsatz seit 2026-12-03 nachgeladen; `cordon.ts` bleibt wegen der Unfallermittlung im Hauptbundle).
 
