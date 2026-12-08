@@ -45,6 +45,10 @@ Die Browsertests `ueberfaelle`, `rennen`, `stunts`, `fliegen`, `panzer`, `einsat
 - Eilfahrt (Kurier) bis zum Ziel: „Mission erfolgreich +$697“. Wüstenrennen (Gelände) über alle 5 Checkpoints: „1. Platz +$1456“. Unternehmen Burger-Bude gekauft ($30.000 abgezogen). Keine Seitenfehler.
 - Behoben: Im Imbiss verdeckten die Hängelampen von der Tür aus die Preise der Menütafeln.
 
+## Marktstand und Bautrupp Schritt für Schritt (2026-12-08)
+- Marktstand: E öffnet das Menü (Äpfel, Gemüsekorb, Saft), Taste 2 kauft den Gemüsekorb ($18, Leben 100 auf 162), E schließt. Bautrupp nach zwei umgefahrenen Laternen: Anfahrt, Aufbau (Leitkegel), Arbeit, Abbau, Abfahrt, danach keine offenen Aufträge. Bild nach jeder Phase, keine Seitenfehler und keine Darstellungsfehler.
+- Kein Fehler: `missions.def` bleibt nach der Prämie gesetzt, weil `main.ts` die Prämie daraus berechnet; ob eine Mission läuft, entscheidet `missions.phase`.
+
 ## Simuliertes schwaches Gerät (2026-12-02, PLAN M1, automatisiert)
 Produktions-Build (`vite preview`) in Chrome headless, 1280×720, CPU-Drosselung über die DevTools (`Emulation.setCPUThrottlingRate`), Figur läuft 5 s durch die Stadtmitte. Mittel aus zwei Durchgängen, Bilder pro Sekunde:
 
