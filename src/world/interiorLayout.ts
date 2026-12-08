@@ -47,7 +47,7 @@ export function interiorBoxes(kind: ShopKind): InteriorBox[] {
     out.push(b(ROOM.hx - 0.4, 0.2, 0.3, 2.8)); // Gewehrständer
     out.push(b(-5.95, 4.3, 0.9, 0.3)); // Munitionskisten
   } else if (kind === 'garage') {
-    out.push(b(4.3, 1.4, 1.6, 1.6)); // Hebebühne mit Wagen
+    out.push(b(4.3, 1.4, 2.3, 1.65)); // Hebebühne: Wagen längs (x), Säulen daneben (z)
     out.push(b(-ROOM.hx + 0.4, 0.3, 0.3, 2.6)); // Reifenregal
   } else if (kind === 'kiosk') {
     for (const sx of [-1, 1]) out.push(b(sx * 4.2, 2.0, 0.5, 1.65)); // Regalgondeln
