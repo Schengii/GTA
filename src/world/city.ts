@@ -201,7 +201,7 @@ function addPropertyBuilding(data: ChunkData, id: string) {
   data.trims.push({ x: cx, z: cz, w: 0.9, d: 0.9, y: SIDEWALK_H + p.h, h: 16, color: 0x3ddc84 });
   data.trims.push({ x: cx, z: cz, w: 3.2, d: 3.2, y: SIDEWALK_H + p.h + 16, h: 1.2, color: 0x3ddc84 });
   data.shops.push({ x: door.x, z: door.z, nx: 1, nz: 0, kind: 'home', prop: id });
-  data.labels.push({ x: cx + w / 2 + 0.06, y: SIDEWALK_H + 4.6, z: cz, ry: Math.PI / 2, w: 5, h: 0.62, text: p.name.toUpperCase().slice(0, 28), style: 'poster' });
+  data.labels.push({ x: cx + w / 2 + 0.06, y: SIDEWALK_H + Math.min(4.6, p.h - 0.95), z: cz, ry: Math.PI / 2, w: 5, h: 0.62, text: p.name.toUpperCase().slice(0, 28), style: 'poster' }); // unter der Dachkante (Kante ragt 0,25 m vor)
 }
 
 /** Hauptwache: ein ganzer Block. Kleine Wachen: ein Grundstück. Blau-weiß, mit Leuchtmast und Schild. */
