@@ -20,6 +20,12 @@ Stand: 2026-12-01, Branch `feat/plan-umsetzung`. Geprüft per Browser-Automatisi
 - Marktstand-Überfall: Meldung „KASSE WIRD GELEERT …“ und Fortschritt in Prozent sichtbar, Händler hinter dem Tresen.
 - Polizeiwache innen: Schalter mit Beamtem, vier Fahndungsplakate, Zellengitter, Wachbeamter im Raum.
 
+## Bildschirmfoto-Tour (2026-12-08, Branch `fix/spieltest-runde`)
+48 Szenen bei 1280×720 (`?seed=2&manual`): Hauptmenü, Mittag, Abend, Nacht, Regen, Waffenmenü, Handy, Karte, Pause, Fahren, Fahndung, alle 15 begehbaren Innenräume mit Menü, Luftbilder von Stadt, Wüste, Strand, Hügeln, Fluss, Tunnel, Flughafen, Nachtstraße. Keine Seitenfehler oder Warnungen.
+- Behoben: Preise im Ladenmenü rutschten bei langen Einträgen weg (Makler), Menü lag unter dem HUD-Kasten, Beträge ohne Tausenderpunkt, Büro-Titel „Büro ·“, Polizeiwache bot Verwarngeld ohne Fahndung mit Preis an.
+- Behoben: Titel „FESTGENOMMEN“ nach rechts verschoben, Ortsanzeige zwischen den Pause-Knöpfen sichtbar, Straßennamen der großen Karte unter Symbolen.
+- Kein Fehler: rosa Streifen am Abend ist Streiflicht der tiefen Sonne durch eine Häuserlücke (Farbe aus dem Übergang Orange → Mondblau); dunkle Fahrbahn im Vordergrund liegt im Gebäudeschatten; Regenkasten und weiße Kuppel in Luftbildern waren Artefakte von `look()` (Regen folgt im Spiel der Kamera, Himmel jetzt auch in `look()`).
+
 ## Simuliertes schwaches Gerät (2026-12-02, PLAN M1, automatisiert)
 Produktions-Build (`vite preview`) in Chrome headless, 1280×720, CPU-Drosselung über die DevTools (`Emulation.setCPUThrottlingRate`), Figur läuft 5 s durch die Stadtmitte. Mittel aus zwei Durchgängen, Bilder pro Sekunde:
 
