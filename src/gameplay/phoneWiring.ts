@@ -13,6 +13,7 @@ import type { MissionManager } from './missions';
 import type { ProgressData } from './progress';
 import { PROPERTIES, type HomeState } from './home';
 import { taxiFare, FETCH_FEE, type createJobBoard, type JobContact, type PhoneEnv, type NavTarget } from './phone';
+import { money } from '../ui/html';
 
 type Spot = { x: number; z: number };
 
@@ -61,7 +62,7 @@ export function createPhoneEnv(d: PhoneDeps): PhoneEnv {
       if (kind === 'police' && wanted.stars > 0) { wanted.crime(2); wanted.atLeast(8); return 'Das war keine gute Idee: Der Anruf wurde zurückverfolgt!'; }
       if (dispatch.busy(kind)) return `${info.name} ist schon unterwegs.`;
       if (kind === 'ambulance' && stats.health >= stats.maxHealth) return 'Dir fehlt nichts.';
-      if (kind === 'ambulance' && stats.money < info.fee) return `Zu teuer: $${info.fee} nötig.`;
+      if (kind === 'ambulance' && stats.money < info.fee) return `Zu teuer: ${money(info.fee)} nötig.`;
       if (kind === 'fire' && !vehicles.some((v) => v.wrecked && v.burn > 0 && Math.hypot(v.x - p.x, v.z - p.z) < 90)) return 'Hier brennt nichts.';
       if (!dispatch.call(kind, p.x, p.z)) return 'Kein Fahrzeug verfügbar. Versuch es auf einer Straße in der Stadt.';
       return kind === 'ambulance' ? `Rettungswagen unterwegs. Bleib auf der Straße (${'$'}${info.fee} bei Behandlung).` : `${info.name} ist unterwegs.`;
@@ -75,9 +76,9 @@ export function createPhoneEnv(d: PhoneDeps): PhoneEnv {
       if (!w) return 'Setze erst eine Markierung (Karte M oder Navi).';
       const p = d.pos(), dist = Math.hypot(w.x - p.x, w.z - p.z), fare = d.freeTaxi?.() ? 0 : taxiFare(dist);
       if (dist < 80) return 'Das Ziel ist zu nah, geh zu Fuß.';
-      if (stats.money < fare) return `Zu teuer: $${fare} nötig.`;
+      if (stats.money < fare) return `Zu teuer: ${money(fare)} nötig.`;
       d.taxiRide(w.x, w.z, fare);
-      return `Taxi unterwegs: $${fare}`;
+      return `Taxi unterwegs: ${money(fare)}`;
     },
     fetchCar: () => {
       const bl = d.blocked(); if (bl) return bl;
@@ -86,24 +87,24 @@ export function createPhoneEnv(d: PhoneDeps): PhoneEnv {
       if (d.driving()) return 'Du sitzt schon im Auto.';
       if (o.v.wrecked) return 'Totalschaden. Der Wagen kommt nicht mehr.';
       if (!vehicles.includes(o.v)) return 'Der Wagen steht in der Garage.';
-      if (stats.money < FETCH_FEE) return `Zu teuer: $${FETCH_FEE} nötig.`;
+      if (stats.money < FETCH_FEE) return `Zu teuer: ${money(FETCH_FEE)} nötig.`;
       const p = d.pos();
       const spot = freeParkingSpot(p.x, p.z, (x, z) => !vehicles.some((w) => w !== o.v && Math.hypot(w.x - x, w.z - z) < 5.5), (x, z, r) => city.pushOutCircle(x, z, r) !== null);
       if (!spot) return 'Kein Parkplatz in der Nähe.';
       stats.earn(-FETCH_FEE);
       o.v.x = spot.x; o.v.z = spot.z; o.v.heading = spot.heading; o.v.vx = 0; o.v.vz = 0;
       o.v.group.position.y = groundHeight(spot.x, spot.z); o.v.sync();
-      return `Dein ${o.v.spec.name} steht am Bordstein. -$${FETCH_FEE}`;
+      return `Dein ${o.v.spec.name} steht am Bordstein. -${money(FETCH_FEE)}`;
     },
     deposit: (amount) => {
       const n = amount === 'all' ? Math.floor(stats.money) : amount;
       if (n <= 0 || stats.money < n) return 'Nicht genug Bargeld.';
-      stats.money -= n; stats.bank += n; return `$${n} eingezahlt. Konto: $${stats.bank}`;
+      stats.money -= n; stats.bank += n; return `${money(n)} eingezahlt. Konto: ${money(stats.bank)}`;
     },
     withdraw: (amount) => {
       const n = amount === 'all' ? Math.floor(stats.bank) : amount;
       if (n <= 0 || stats.bank < n) return 'Nicht genug auf dem Konto.';
-      stats.bank -= n; stats.money += n; return `$${n} abgehoben. Bargeld: $${Math.floor(stats.money)}`;
+      stats.bank -= n; stats.money += n; return `${money(n)} abgehoben. Bargeld: ${money(Math.floor(stats.money))}`;
     },
     navTargets: () => {
       const p = d.pos(), out: NavTarget[] = [], home = d.home();

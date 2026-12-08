@@ -1,3 +1,4 @@
+import { money } from '../ui/html';
 /** Hinweiszeile beim Fahren (rein, ohne DOM): Aussteigen, Ankauf, Taxi- und Einsatzdienst, Fahrkunst-Kombo, Panzerkanone. */
 export interface DriveHintIn {
   /** Der Wagen bremst gerade zum Aussteigen (F bei Tempo). */
@@ -20,7 +21,7 @@ export function driveHint(h: DriveHintIn): string {
   if (h.exitPending) return 'Bremst zum Aussteigen … (F: weiterfahren)';
   const job = h.taxiDuty !== null ? (h.taxiDuty ? ' · J: Dienst beenden' : ' · J: Taxi-Dienst starten')
     : h.dutyOn !== null ? (h.dutyOn ? ' · J: Dienst beenden' : ' · J: Einsatzdienst starten') : '';
-  let text = h.slow ? (h.sellPrice !== null ? `E: Auto verkaufen (+$${h.sellPrice}) · F: aussteigen` : 'F: aussteigen') + job : '';
+  let text = h.slow ? (h.sellPrice !== null ? `E: Auto verkaufen (+${money(h.sellPrice)}) · F: aussteigen` : 'F: aussteigen') + job : '';
   if (!text && h.combo) text = h.combo;
   if (h.tankCd !== null) text = (text ? text + ' · ' : '') + (h.tankCd > 0 ? `Kanone lädt … ${h.tankCd.toFixed(1)} s` : 'G/Linksklick: Kanone · Maus: Turm');
   return text;

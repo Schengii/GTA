@@ -1,4 +1,5 @@
 import type { DispatchKind } from '../traffic/dispatch';
+import { money } from '../ui/html';
 
 /** Handy: Seiten mit Einträgen; ein Eintrag öffnet eine Unterseite oder liefert eine Meldung. */
 export interface PhoneItem { label: string; hint?: string; run: () => string | PhonePage | void }
@@ -71,8 +72,8 @@ export function phoneHome(env: PhoneEnv): PhonePage {
     items: [
       { label: 'Notruf', hint: '110 · 112 · Feuerwehr', run: () => emergencyPage(env) },
       { label: 'Taxi', hint: 'zur Markierung auf der Karte', run: () => env.taxiToWaypoint() },
-      { label: 'Wagen holen', hint: `$${FETCH_FEE}`, run: () => env.fetchCar() },
-      { label: 'Bank', hint: `Konto $${env.bank()}`, run: () => bankPage(env) },
+      { label: 'Wagen holen', hint: `${money(FETCH_FEE)}`, run: () => env.fetchCar() },
+      { label: 'Bank', hint: `Konto ${money(env.bank())}`, run: () => bankPage(env) },
       { label: 'Aufträge', hint: 'Tony · Lena · Vince per SMS', run: () => jobsPage(env) },
       { label: 'Navi', hint: 'Zuhause, Tankstelle, Wache, Basis, Flughafen', run: () => navPage(env) },
       { label: 'Kamera', hint: env.photoHint(), run: () => env.photo() },
@@ -95,7 +96,7 @@ function emergencyPage(env: PhoneEnv): PhonePage {
 function bankPage(env: PhoneEnv): PhonePage {
   return {
     rebuild: () => bankPage(env),
-    title: `Bank · Konto $${env.bank()} · Bar $${env.money()}`,
+    title: `Bank · Konto ${money(env.bank())} · Bar ${money(env.money())}`,
     items: [
       { label: 'Einzahlen $100', run: () => env.deposit(100) },
       { label: 'Alles einzahlen', run: () => env.deposit('all') },

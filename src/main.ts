@@ -261,7 +261,7 @@ function dropAt(x: number, z: number) {
 }
 function collectDrop(d: Drop): string {
   progress.pickups++;
-  if (d.kind === 'money') { stats.earn(d.amount); return `+$${d.amount}`; }
+  if (d.kind === 'money') { stats.earn(d.amount); return `+${money(d.amount)}`; }
   if (d.kind === 'ammo') {
     if (!loadout.owned.has(d.weapon)) { stats.earn(25); return '+$25'; }
     loadout.addAmmo(d.weapon, d.amount);
@@ -282,7 +282,7 @@ function gainXp(n: number) {
   stats.heal(stats.maxHealth * 0.25);
   const reward = ups.reduce((s, l) => s + levelReward(l), 0);
   stats.earn(reward);
-  banner(`LEVEL ${lv}!  +$${reward}${ups.map(perkText).join('')}`);
+  banner(`LEVEL ${lv}!  +${money(reward)}${ups.map(perkText).join('')}`);
 }
 function onKill(kind: 'ped' | 'cop', x: number, z: number) {
   if (kind === 'ped') { progress.kills++; wanted.offense(0, { x, z, r: 45, min: 8, lethal: true }); } else { progress.copKills++; wanted.atLeast(15); wanted.markLethal(); }
@@ -321,7 +321,7 @@ const dispatch: DispatchService = new DispatchService(scene, vehicles, {
     if (!call) return;
     if (kind === 'ambulance') {
       stats.heal(stats.maxHealth / DISPATCH_INFO.ambulance.serveTime * dt);
-      if (done) { stats.heal(stats.maxHealth); const fee = Math.min(DISPATCH_INFO.ambulance.fee, stats.money); stats.earn(-fee); banner(`VERSORGT  -$${fee}`); }
+      if (done) { stats.heal(stats.maxHealth); const fee = Math.min(DISPATCH_INFO.ambulance.fee, stats.money); stats.earn(-fee); banner(`VERSORGT  -${money(fee)}`); }
     } else if (kind === 'fire') {
       const fire = vehicles.find((v) => v.wrecked && v.burn > 0 && Math.hypot(v.x - call.r.v.x, v.z - call.r.v.z) < 90);
       if (fire) particles.emit(call.r.v.x, 2.6, call.r.v.z, (fire.x - call.r.v.x) / 0.55, 2.2, (fire.z - call.r.v.z) / 0.55, 0xbfe6ff, 0.28, 0.55, 0.6, 0.75);
@@ -1028,7 +1028,7 @@ function updateRange(dt: number) {
   const lx = player.position.x - interior.cx, lz = player.position.z - interior.cz;
   if (!range.active) {
     if (shopMenu || shopHoldup.active || lx > -3.5 || lz < -0.1 || lz > 3.7) return; // zwischen Tresen- und Türbereich an der linken Wand
-    hintEl.textContent = `E: Schießstand ($${RANGE_PRICE}, ${RANGE_TIME} s) · Rekord ${progress.rangeBest} Treffer`;
+    hintEl.textContent = `E: Schießstand (${money(RANGE_PRICE)}, ${RANGE_TIME} s) · Rekord ${progress.rangeBest} Treffer`;
     if (pressed.has('KeyE')) {
       if (stats.money < RANGE_PRICE) banner('ZU WENIG GELD');
       else if (loadout.current === 'grenade') banner('NIMM EINE SCHUSSWAFFE (1 BIS 6)');
@@ -1055,7 +1055,7 @@ function updateRange(dt: number) {
     const r = range.result(progress.rangeBest);
     if (r.record) progress.rangeBest = r.hits;
     stats.earn(r.pay); gainXp(r.hits * 3);
-    banner(`${r.hits} TREFFER (${r.shots} SCHÜSSE)  +$${r.pay}${r.record ? '  NEUER REKORD!' : ''}`);
+    banner(`${r.hits} TREFFER (${r.shots} SCHÜSSE)  +${money(r.pay)}${r.record ? '  NEUER REKORD!' : ''}`);
   }
 }
 
@@ -1105,7 +1105,7 @@ function footTargets() {
   const tramCar = !bus && !trainCar ? trams?.boardable(player.position.x, player.position.z) ?? null : null;
   const door = city.shopNear(player.position.x, player.position.z, 1.6);
   const forSale = door && door.kind === 'home' && door.prop && !home.properties.includes(door.prop) ? PROPERTIES[door.prop] : null;
-  hintEl.textContent = door ? (forSale ? `E: ${forSale.name} kaufen ($${forSale.price})` : door.kind === 'home' ? `E: ${PROPERTIES[door.prop ?? 'home']?.name ?? 'Zuhause'} betreten` : `E: ${SHOPS[door.kind].name} betreten`) : near ? `F: ${near.spec.name} einsteigen${bus === near ? ` · B: mitfahren ($${BUS_FARE})` : ''}` : bus ? `B: im Bus mitfahren ($${BUS_FARE})` : trainCar ? `B: mit dem Zug fahren (${TRAIN_FARE}) · ${trains.atStation!.name}` : tramCar ? `B: mit der Straßenbahn fahren ($${TRAM_FARE})` : '';
+  hintEl.textContent = door ? (forSale ? `E: ${forSale.name} kaufen (${money(forSale.price)})` : door.kind === 'home' ? `E: ${PROPERTIES[door.prop ?? 'home']?.name ?? 'Zuhause'} betreten` : `E: ${SHOPS[door.kind].name} betreten`) : near ? `F: ${near.spec.name} einsteigen${bus === near ? ` · B: mitfahren (${money(BUS_FARE)})` : ''}` : bus ? `B: im Bus mitfahren (${money(BUS_FARE)})` : trainCar ? `B: mit dem Zug fahren (${TRAIN_FARE}) · ${trains.atStation!.name}` : tramCar ? `B: mit der Straßenbahn fahren (${money(TRAM_FARE)})` : '';
   if (farHint.t > 0 && !near && !door) hintEl.textContent = farHint.text;
   return { near, plane, bus, trainCar, tramCar, door, forSale };
 }
@@ -1154,7 +1154,7 @@ function footDoorAndCuff(door: FootTargets['door'], forSale: FootTargets['forSal
     const cop = !door && !driving ? police.cuffable(player.position.x, player.position.z) : null;
     if (cop) {
       hintEl.textContent = cop.army || cop.soldier ? 'E: Soldaten fesseln und ausnehmen' : 'E: Polizisten fesseln und ausnehmen';
-      if (pressed.has('KeyE')) { const loot = police.cuff(cop); if (loot > 0) { stats.earn(loot); wanted.atLeast(8); banner(`FESTGENOMMEN & AUSGENOMMEN  +$${loot}`); sfx.unlock(); } }
+      if (pressed.has('KeyE')) { const loot = police.cuff(cop); if (loot > 0) { stats.earn(loot); wanted.atLeast(8); banner(`FESTGENOMMEN & AUSGENOMMEN  +${money(loot)}`); sfx.unlock(); } }
     }
   }
 }
@@ -1176,7 +1176,7 @@ function footMugging(door: FootTargets['door']) {
         const loot = muggingLoot(Math.random());
         stats.earn(loot); progress.muggings++; gainXp(XP.mugging);
         if (wanted.offense(1.3, { x: target.x, z: target.z, r: 30 }) === 'police') wanted.atLeast(3);
-        banner(`ÜBERFALL  +$${loot}`);
+        banner(`ÜBERFALL  +${money(loot)}`);
         sfx.unlock();
       }
     }
@@ -1284,7 +1284,7 @@ function updateDriving(dt: number, v: Vehicle) {
       startCine({ kind: 'exit', veh: v, from: { x: v.x + cs * 0.3, z: v.z - sn * 0.3 }, tx: ex, tz: ez, face: v.heading, done: () => { player.rotation.y = v.heading; } });
       if (lastDriven === v) lastDriven = null;
       stats.earn(price); progress.carsSold++; gainXp(XP.carSold);
-      banner(`AUTO VERKAUFT  +$${price}`);
+      banner(`AUTO VERKAUFT  +${money(price)}`);
       sfx.unlock();
       return;
     }
@@ -1356,7 +1356,7 @@ function enterShop(kind: ShopKind, dx: number, dz: number, prop?: string) {
   policeAlarmed = false;
   if (kind === 'police' && wanted.stars > 0) banner('DER WACHTMEISTER MUSTERT DICH · E: ZUM STELLEN');
   else if (access === 'hide') banner('VERSTECKT · DIE FAHNDUNG KLINGT AB');
-  if (prop && (home.rent[prop] ?? 0) >= 1) banner(`MIETE WARTET: $${Math.floor(home.rent[prop])}`);
+  if (prop && (home.rent[prop] ?? 0) >= 1) banner(`MIETE WARTET: ${money(Math.floor(home.rent[prop]))}`);
   player.position.set(dx, INTERIOR_Y, dz + ROOM.hz - 1.8);
   player.rotation.y = Math.PI;
   vy = 0;
@@ -1461,8 +1461,8 @@ const stalls = createStallRunner({
 
 /** Bankgeschäfte am Schalter und am Geldautomaten. */
 function bankAction(index: number): { ok: boolean; msg: string } {
-  const take = (n: number) => { const x = Math.min(n, stats.bank); if (x <= 0) return { ok: false, msg: 'Auf dem Konto ist nichts.' }; stats.bank -= x; stats.money += x; return { ok: true, msg: `$${x} abgehoben.` }; };
-  const put = (n: number) => { const x = Math.min(n, stats.money); if (x <= 0) return { ok: false, msg: 'Du hast kein Bargeld.' }; stats.money -= x; stats.bank += x; return { ok: true, msg: `$${x} eingezahlt.` }; };
+  const take = (n: number) => { const x = Math.min(n, stats.bank); if (x <= 0) return { ok: false, msg: 'Auf dem Konto ist nichts.' }; stats.bank -= x; stats.money += x; return { ok: true, msg: `${money(x)} abgehoben.` }; };
+  const put = (n: number) => { const x = Math.min(n, stats.money); if (x <= 0) return { ok: false, msg: 'Du hast kein Bargeld.' }; stats.money -= x; stats.bank += x; return { ok: true, msg: `${money(x)} eingezahlt.` }; };
   switch (index) {
     case 0: return take(100);
     case 1: return take(500);
@@ -1501,7 +1501,7 @@ function updatePatient() {
   if (Math.hypot(driving.x - patient.x, driving.z - patient.z) > 300) {
     const tip = 150 + Math.floor(Math.random() * 200);
     stats.earn(tip); gainXp(XP.holdup); patient = null;
-    banner(`PATIENT ABGELIEFERT  +$${tip}`);
+    banner(`PATIENT ABGELIEFERT  +${money(tip)}`);
   }
 }
 
@@ -1688,7 +1688,7 @@ const phoneEnv = createPhoneEnv({
       stats.earn(-fare);
       player.position.set(x, groundHeight(x, z) + 0.1, z); city.update(x, z, 20); vy = 0;
       waypoint = null;
-      banner(`TAXI ANGEKOMMEN  -$${fare}`);
+      banner(`TAXI ANGEKOMMEN  -${money(fare)}`);
     } });
   },
 });
@@ -1780,7 +1780,7 @@ function respawnPlayer(text: string, penalty: number) {
     player.rotation.y = -Math.PI / 2; yaw = Math.PI / 2; // zur Tür gedreht, Kamera auf der Straßenseite
   }
   vy = 0;
-  banner(`${text}  -$${loss}${taken > 0 ? ' · WAFFEN EINGEZOGEN' : ''}`);
+  banner(`${text}  -${money(loss)}${taken > 0 ? ' · WAFFEN EINGEZOGEN' : ''}`);
   if (busted && !testMode) startJail(starsBefore);
   else if (!testMode) { playerHuman.fall(1); startCine({ kind: 'wake', done: () => {} }); } // wacht vor der Tür auf
 }
@@ -1974,7 +1974,7 @@ function updateMissions(dt: number, px: number, pz: number) {
     smsJob = null;
     stats.earn(r);
     gainXp(xpForReward(r));
-    banner(place ? `${place}. PLATZ  +$${r}` : `MISSION ERFOLGREICH  +$${r}`);
+    banner(place ? `${place}. PLATZ  +${money(r)}` : `MISSION ERFOLGREICH  +${money(r)}`);
     if (place) progress.racesWon += place === 1 ? 1 : 0;
   }
   if (race.active) {
@@ -2015,7 +2015,7 @@ function updateTaxi(dt: number, px: number, pz: number) {
   else if (ev?.type === 'done') {
     const pay = Math.round(ev.pay * (bizRun.owns('office') ? TAXI_BONUS : 1)); // Inhaber der Taxi-Zentrale
     stats.earn(pay + ev.tip);
-    banner(`FAHRT  +$${pay}${ev.tip ? `  +$${ev.tip} TIPP` : ''}`);
+    banner(`FAHRT  +${money(pay)}${ev.tip ? `  +${money(ev.tip)} TIPP` : ''}`);
   }
   const t = taxiJob.target;
   taxiMarker.visible = !!t;
@@ -2550,7 +2550,7 @@ const menus = new Menus({
     setState('respawn');
     stats.earn(-price);
     wanted.clear(); police.clear(); aftermath.reset();
-    banner(`KAUTION BEZAHLT  -$${price}`);
+    banner(`KAUTION BEZAHLT  -${money(price)}`);
   },
   onRespawn: () => {
     if (state !== 'dead' || !deathInfo) return;

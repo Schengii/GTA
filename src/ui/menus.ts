@@ -1,4 +1,4 @@
-import { esc } from './html';
+import { esc, money } from './html';
 import { penaltyLoss } from '../gameplay/health';
 /** Spielzustand, Menüs (Start, Pause, Tod) und die Einweisung beim ersten Start. */
 
@@ -256,7 +256,7 @@ export class Menus {
   showDeath(title: string, loss: number) {
     this.render('m-dead', `
       <div class="m-title dead">${esc(title)}</div>
-      <div class="m-sub">Verlust: $${loss}</div>
+      <div class="m-sub">Verlust: ${money(loss)}</div>
       <button class="primary" data-act="respawn">Weiter</button>
       <div class="m-hint">Enter oder Klick</div>`);
     this.setKeys((e) => { if (e.code === 'Enter' || e.code === 'Space') { e.preventDefault(); e.stopPropagation(); this.h.onRespawn(); } });
@@ -266,9 +266,9 @@ export class Menus {
   showBusted(bail: number | null, canPay: boolean, loss: number, weapons = false) {
     this.render('m-dead', `
       <div class="m-title dead">FESTGENOMMEN</div>
-      <div class="m-sub">${bail === null ? 'Wegen einer schweren Tat gibt es keine Kaution.' : `Kaution: $${bail}${canPay ? '' : ' – du hast nicht genug Geld'}`}</div>
-      ${bail !== null && canPay ? `<button class="primary" data-act="bail">Kaution zahlen ($${bail})</button>` : ''}
-      <button ${bail !== null && canPay ? '' : 'class="primary" '}data-act="respawn">Gefängnis (Verlust: $${loss}${weapons ? ', Waffen eingezogen' : ''})</button>`);
+      <div class="m-sub">${bail === null ? 'Wegen einer schweren Tat gibt es keine Kaution.' : `Kaution: ${money(bail)}${canPay ? '' : ' – du hast nicht genug Geld'}`}</div>
+      ${bail !== null && canPay ? `<button class="primary" data-act="bail">Kaution zahlen (${money(bail)})</button>` : ''}
+      <button ${bail !== null && canPay ? '' : 'class="primary" '}data-act="respawn">Gefängnis (Verlust: ${money(loss)}${weapons ? ', Waffen eingezogen' : ''})</button>`);
     this.setKeys((e) => { if (e.code === 'Enter' || e.code === 'Space') { e.preventDefault(); e.stopPropagation(); if (bail !== null && canPay) this.h.onBail?.(); else this.h.onRespawn(); } });
   }
 

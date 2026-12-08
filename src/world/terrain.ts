@@ -171,6 +171,36 @@ export const TUNNEL_HEIGHT = 6.4;
 const ridge = (x: number, z: number) => 55 * Math.exp(-(((z - TUNNEL_Z) / 55) ** 2)) * Math.exp(-(((x - TUNNEL_X) / 180) ** 2));
 
 /** Liegt der Punkt innerhalb der Tunnelröhre (Fahrfläche)? Gibt die Höhe der Fahrbahn zurück. */
+/** Halbe Breite (ab TUNNEL_X), in der das Gelände über der Röhre angehoben wird; reicht über die Wände hinaus. */
+export const TUNNEL_COVER_HALF = TUNNEL_INNER + 5;
+/** Höhe des Geländes über der Tunneldecke. */
+export const TUNNEL_COVER = 1.2;
+/** Liegt der Rasterpunkt über der Röhre (nicht in der letzten Reihe vor dem Portal, die Straßenhöhe hat)? */
+function tunnelCovered(x: number, z: number) {
+  return Math.abs(x - TUNNEL_X) < TUNNEL_COVER_HALF && Math.abs(z - TUNNEL_Z) < TUNNEL_HALF - TERRAIN_STEP;
+}
+/**
+ * Netzzellen am Portal, die zwischen angehobenem Berg und Straßenhöhe liegen: sie spannten eine schräge Fläche quer
+ * durch die Röhre und werden im Netz ausgespart; der Portalkopf (wild.ts) deckt die Lücke ab.
+ * Liefert für eine Zelle (Ecke x, z, Kante TERRAIN_STEP), ob sie ausgespart wird.
+ */
+export function tunnelGapCell(x: number, z: number) {
+  const s = TERRAIN_STEP;
+  return tunnelCovered(x, z) !== tunnelCovered(x, z + s) || tunnelCovered(x + s, z) !== tunnelCovered(x + s, z + s);
+}
+/** z-Bereich der ausgesparten Zellen am Portal auf der Seite sgn (+1 Süden, -1 Norden), für den Portalkopf. */
+export function tunnelGapBand(sgn: number): [number, number] {
+  const s = TERRAIN_STEP, x = Math.floor(TUNNEL_X / s) * s;
+  const j0 = Math.floor((TUNNEL_Z + sgn * (TUNNEL_HALF - 3 * s)) / s);
+  for (let k = 0; k < 6; k++) { const z = (j0 + sgn * k) * s; if (tunnelGapCell(x, z)) return [z, z + s]; }
+  return [TUNNEL_Z + sgn * TUNNEL_HALF, TUNNEL_Z + sgn * TUNNEL_HALF];
+}
+/** x-Bereich der ausgesparten Zellen (Rasterkanten). */
+export function tunnelGapX(): [number, number] {
+  const s = TERRAIN_STEP;
+  return [Math.floor((TUNNEL_X - TUNNEL_COVER_HALF) / s) * s, Math.ceil((TUNNEL_X + TUNNEL_COVER_HALF) / s) * s];
+}
+
 export function tunnelFloorAt(x: number, z: number): number | null {
   if (Math.abs(x - TUNNEL_X) > TUNNEL_INNER || Math.abs(z - TUNNEL_Z) > TUNNEL_HALF) return null;
   const dist = distToCity(TUNNEL_X, z);
@@ -197,9 +227,11 @@ function baseTerrainHeight(x: number, z: number): number {
   // Bergrücken mit Tunnel: über der Straße bleibt der Berg nur im Tunnelbereich erhalten, davor ist er eingeschnitten
   const r = ridge(x, z);
   if (r > 0.01) {
-    const open = smooth(58, 80, Math.abs(z - TUNNEL_Z));
+    // Einschnitt erst ab der letzten Rasterreihe vor dem Portal: davor bleibt der Berg ganz, sonst liegt das Gelände in der Röhre
+    const open = smooth(TUNNEL_HALF - 2 * TERRAIN_STEP, TUNNEL_HALF - TERRAIN_STEP, Math.abs(z - TUNNEL_Z));
     const roadW = 1 - smooth(9, 45, Math.abs(x - TUNNEL_X));
     h += r * (1 - roadW * open);
+    if (tunnelCovered(x, z)) h = Math.max(h, low + TUNNEL_HEIGHT + TUNNEL_COVER); // über der Röhre immer über der Decke
   }
   // Brücke: Auffahrten (Straßenhöhe wächst auf Deckhöhe) neben dem freitragenden Deck
   if (rs > 0.95) {

@@ -1,3 +1,4 @@
+import { money } from '../ui/html';
 /**
  * Tierfotos (rein, ohne DOM): Das Handy macht ein Foto in Blickrichtung der Kamera. Erfasst wird das nächste Tier im
  * Bildkegel und in Reichweite. Die erste Aufnahme einer Art zahlt eine Prämie und zählt im Album (Bitmaske im
@@ -54,10 +55,10 @@ export class PhotoAlbum {
     if (!hasPhoto(mask, kind)) {
       const m = mask | (1 << PHOTO_KINDS.indexOf(kind));
       this.last = s;
-      return { text: `Neues Tierfoto: ${name}! +$${PHOTO_FIRST} (Album ${photoCount(m)}/${PHOTO_KINDS.length})`, pay: PHOTO_FIRST, mask: m };
+      return { text: `Neues Tierfoto: ${name}! +${money(PHOTO_FIRST)} (Album ${photoCount(m)}/${PHOTO_KINDS.length})`, pay: PHOTO_FIRST, mask: m };
     }
     if (this.last === s) return { text: `Noch ein Foto vom selben ${name}. Die Zeitung will ein anderes Tier.`, pay: 0, mask };
     this.last = s;
-    return { text: `Foto: ${name}, an die Zeitung verkauft. +$${PHOTO_SALE}`, pay: PHOTO_SALE, mask };
+    return { text: `Foto: ${name}, an die Zeitung verkauft. +${money(PHOTO_SALE)}`, pay: PHOTO_SALE, mask };
   }
 }

@@ -1,6 +1,7 @@
 import { BLOCK, CELL, CHUNK_SIZE, ROAD } from '../world/dims';
 import { isMainLine, segment } from '../world/network';
 import { isCityChunk } from '../world/terrain';
+import { money } from '../ui/html';
 
 const ROAD_CENTER = BLOCK + ROAD / 2;
 
@@ -136,5 +137,5 @@ export function payoutMessage(e: Extract<SkillEvent, { type: 'payout' }>): strin
   const parts: string[] = [];
   if (e.near) parts.push(`${e.near}× BEINAHE-UNFALL`);
   if (e.oncoming) parts.push(`${e.oncoming} S GEGENSPUR`);
-  return `FAHRKUNST  +$${e.money}${parts.length ? '  ·  ' + parts.join('  ·  ') : ''}`;
+  return `FAHRKUNST  +${money(e.money)}${parts.length ? '  ·  ' + parts.join('  ·  ') : ''}`;
 }

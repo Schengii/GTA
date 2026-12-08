@@ -67,6 +67,10 @@ Tasten W/S/A über Tastenereignisse, Umland-Ebene, Schritte von 0,05 s.
 - Abstufung zwischen den Fahrzeugen stimmig, keine Ausreißer oder Hänger.
 - Bewusst arcadehaft: Der Wagen folgt in Kurven der Fahrzeugachse ohne Rutschen, der Lenkeinschlag sinkt mit dem Tempo (`steerMax / (1 + v/14)` in `vehicle.ts`). Bei hohem Tempo sind dadurch sehr enge Kreise möglich. Entschieden: bleibt so (dieselbe Physik nutzen Verkehrs-KI, Polizei und Rennen).
 
+## Restliche Funktionen gespielt (2026-12-08)
+- Autoverkauf an der Werkstatt (+$810, Käufer holt den Wagen), Versteck im Tunnel bei Fahndung („VERSTECKT: TUNNEL“), Zug (B am Bahnsteig, Zug fährt ab, „nächster Halt Hauptbahnhof“), Schwimmen im Meer, Motorboot (52 km/h), Tierfoto (Reh, +$250). Keine Seitenfehler.
+- Behoben: Im Tunnel lag nahe den Portalen die Geländefläche in der Röhre und verdeckte den Wagen (Berg jetzt über der Decke, Portalkopf aus Beton). Geldbeträge in Meldungen, Hinweisen und Menüs ohne Tausenderpunkt („+$1456“), jetzt überall `money()`.
+
 ## Simuliertes schwaches Gerät (2026-12-02, PLAN M1, automatisiert)
 Produktions-Build (`vite preview`) in Chrome headless, 1280×720, CPU-Drosselung über die DevTools (`Emulation.setCPUThrottlingRate`), Figur läuft 5 s durch die Stadtmitte. Mittel aus zwei Durchgängen, Bilder pro Sekunde:
 

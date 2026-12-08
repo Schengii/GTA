@@ -2,6 +2,7 @@ import { WEAPON_IDS, WEAPONS, type Loadout, type WeaponId } from '../combat/weap
 import { DEALER_STOCK } from './shops';
 import type { PlayerStats } from './health';
 import { baseKey } from './tuning';
+import { money } from '../ui/html';
 
 /**
  * Immobilien des Spielers: „Zuhause“ (Garage) gehört von Anfang an, weitere lassen sich kaufen.
@@ -114,7 +115,7 @@ export function collectRent(h: HomeState, stats: PlayerStats, id: string): Actio
   if (n <= 0) return { ok: false, msg: 'Noch keine Miete angefallen.' };
   h.rent[id] = (h.rent[id] ?? 0) - n;
   stats.earn(n);
-  return { ok: true, msg: `$${n} Miete abgeholt.` };
+  return { ok: true, msg: `${money(n)} Miete abgeholt.` };
 }
 
 const num = (v: unknown, hi: number) => (typeof v === 'number' && Number.isFinite(v) && v >= 0 && v <= hi ? v : 0);
@@ -169,18 +170,18 @@ export function buyProperty(h: HomeState, stats: PlayerStats, id: string): Actio
   const p = PROPERTIES[id];
   if (!p) return { ok: false, msg: 'Diese Immobilie gibt es nicht.' };
   if (h.properties.includes(id)) return { ok: false, msg: 'Gehört dir schon.' };
-  if (stats.money < p.price) return { ok: false, msg: `Zu teuer: $${p.price} nötig.` };
+  if (stats.money < p.price) return { ok: false, msg: `Zu teuer: ${money(p.price)} nötig.` };
   stats.money -= p.price;
   h.properties.push(id);
   stashOf(h, id);
-  return { ok: true, msg: `${p.name} gekauft! Miete $${rentPerDay(id, h)} pro Tag, eigenes Lager mit ${p.slots} Garagenplätzen.` };
+  return { ok: true, msg: `${p.name} gekauft! Miete ${money(rentPerDay(id, h))} pro Tag, eigenes Lager mit ${p.slots} Garagenplätzen.` };
 }
 
 export function deposit(h: HomeState, id: string, stats: PlayerStats, amount: number): ActionResult {
   const n = Math.min(Math.floor(amount), stats.money);
   if (n <= 0) return { ok: false, msg: 'Kein Geld zum Einzahlen.' };
   stats.money -= n; stashOf(h, id).vault += n;
-  return { ok: true, msg: `$${n} eingezahlt.` };
+  return { ok: true, msg: `${money(n)} eingezahlt.` };
 }
 
 export function withdraw(h: HomeState, id: string, stats: PlayerStats, amount: number): ActionResult {
@@ -189,7 +190,7 @@ export function withdraw(h: HomeState, id: string, stats: PlayerStats, amount: n
   if (n <= 0) return { ok: false, msg: 'Der Tresor ist leer.' };
   st.vault -= n; stats.earn(n);
   stats.earned -= n; // eigenes Geld wieder abheben zählt nicht als Einnahme
-  return { ok: true, msg: `$${n} abgehoben.` };
+  return { ok: true, msg: `${money(n)} abgehoben.` };
 }
 
 /** Waffe samt Munition einlagern; mindestens eine Waffe bleibt am Mann. */
@@ -235,7 +236,7 @@ export function buyUpgrade(h: HomeState, stats: PlayerStats, id: string, key: Up
   const def = UPGRADES[key], lv = upgradeLevel(h, id, key);
   if (lv >= def.max) return { ok: false, msg: `${def.name} ist schon voll ausgebaut.` };
   const cost = Math.round(upgradeCost(id, key, lv) * factor);
-  if (stats.money < cost) return { ok: false, msg: `Zu teuer: $${cost} nötig.` };
+  if (stats.money < cost) return { ok: false, msg: `Zu teuer: ${money(cost)} nötig.` };
   stats.money -= cost;
   (h.upgrades[id] ??= {})[key] = lv + 1;
   syncVisuals(h);

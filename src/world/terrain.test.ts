@@ -56,7 +56,7 @@ describe('Gelände', () => {
   });
 });
 
-import { BRIDGE_DECK, BRIDGE_HALF, BRIDGE_RAMP, TUNNEL_HALF, TUNNEL_X, TUNNEL_Z, TUNNEL_HEIGHT, bridgeDeckAt, bridgeNear, riverCenter, terrainSurface, tunnelFloorAt } from './terrain';
+import { BRIDGE_DECK, BRIDGE_HALF, BRIDGE_RAMP, TUNNEL_HALF, TUNNEL_X, TUNNEL_Z, TUNNEL_HEIGHT, TERRAIN_STEP, bridgeDeckAt, bridgeNear, riverCenter, terrainSurface, tunnelFloorAt, tunnelGapBand, tunnelGapCell } from './terrain';
 import { groundHeight } from './city';
 
 describe('Brücke und Tunnel', () => {
@@ -93,6 +93,22 @@ describe('Brücke und Tunnel', () => {
     expect(terrainSurface(TUNNEL_X, TUNNEL_Z, top)).toBeCloseTo(top);
     expect(tunnelFloorAt(TUNNEL_X + 20, TUNNEL_Z)).toBeNull();
     expect(tunnelFloorAt(TUNNEL_X, TUNNEL_Z + TUNNEL_HALF + 5)).toBeNull();
+  });
+  it('Tunnel: kein Gelände in der Röhre, auch nahe den Portalen', () => {
+    // Gezeichnet wird das Raster; jede nicht ausgesparte Netzzelle über der Fahrbahn liegt unter dem Boden oder über der Decke
+    const s = TERRAIN_STEP;
+    for (let z = Math.floor((TUNNEL_Z - TUNNEL_HALF) / s) * s; z < TUNNEL_Z + TUNNEL_HALF; z += s) {
+      const x = Math.floor(TUNNEL_X / s) * s;
+      if (tunnelGapCell(x, z)) continue;
+      const zc = Math.min(Math.max(z + s / 2, TUNNEL_Z - TUNNEL_HALF + 0.1), TUNNEL_Z + TUNNEL_HALF - 0.1);
+      const floor = tunnelFloorAt(TUNNEL_X, zc)!;
+      for (const [dx, dz] of [[0, 0], [s, 0], [0, s], [s, s]]) {
+        const h = terrainHeight(x + dx + 0.001, z + dz + 0.001);
+        expect(h < floor + 0.3 || h > floor + TUNNEL_HEIGHT + 0.9).toBe(true);
+      }
+    }
+    expect(tunnelGapBand(1)[0]).toBeLessThan(TUNNEL_Z + TUNNEL_HALF);
+    expect(tunnelGapBand(-1)[1]).toBeGreaterThan(TUNNEL_Z - TUNNEL_HALF);
   });
   it('Tunnelzufahrt ohne Sprung: Fahrbahnhöhe entlang der Straße ändert sich langsam', () => {
     let prev = terrainSurface(TUNNEL_X, TUNNEL_Z - TUNNEL_HALF - 120, 20);

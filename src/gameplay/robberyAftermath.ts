@@ -1,3 +1,4 @@
+import { money } from '../ui/html';
 /**
  * Folgen eines Laden-Überfalls draußen (rein, ohne DOM): Beim Verlassen des Ladens fliehen Passanten vor der Tür und ein
  * Zeuge ruft die Polizei, ein Farbbeutel in der Beute kann platzen (rote Wolke, Beute teils unbrauchbar, Rauchspur und
@@ -76,7 +77,7 @@ export function createRobberyAftermath(env: AftermathEnv) {
         const lost = Math.round(p.loot * DYE_LOSS);
         env.spend(lost);
         for (let k = 0; k < 6; k++) env.smoke(x + (env.rnd() - 0.5) * 1.6, z + (env.rnd() - 0.5) * 1.6, 0.6 + env.rnd() * 1.2, DYE_COLOR);
-        env.banner(`FARBBEUTEL GEPLATZT!  −$${lost}`);
+        env.banner(`FARBBEUTEL GEPLATZT!  −${money(lost)}`);
         mark = DYE_MARK_TIME; trailT = 0;
         env.holdHeat(DYE_HEAT_FLOOR);
       }

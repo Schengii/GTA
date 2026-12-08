@@ -14,6 +14,7 @@ import type { Vehicle } from '../vehicles/vehicle';
 import type { Aircraft } from '../vehicles/aircraft';
 import type { PoliceManager } from '../npc/police';
 import type { Weather } from '../render/weather';
+import { money } from './html';
 
 /** Was Kauf und Dienstleistungen im Laden vom Spiel brauchen; main.ts reicht seinen Zustand über Funktionen durch. */
 export interface ShopEnv {
@@ -98,7 +99,7 @@ export function createShopCtx(env: ShopEnv): ShopCtx {
       const def = FLEET[fk];
       const cap = fleetCapFor(level()), price = Math.round(def.price * priceFactor(level()));
       if (env.fleet.length >= cap) return { ok: false, msg: `Dein Fuhrpark ist voll (höchstens ${cap} Fahrzeuge, mehr ab Level 15 und 25).` };
-      if (env.stats.money < price) return { ok: false, msg: `Zu teuer: $${price} nötig.` };
+      if (env.stats.money < price) return { ok: false, msg: `Zu teuer: ${money(price)} nötig.` };
       env.stats.money -= price;
       env.addFleet(fk);
       env.gainXp(XP.fleet);
@@ -119,7 +120,7 @@ export function createShopCtx(env: ShopEnv): ShopCtx {
       const lv = o.v.tune[tk];
       if (lv >= TUNE_MAX) return { ok: false, msg: `${TUNES[tk].name} ist schon voll ausgebaut.` };
       const cost = Math.round(tuneCost(tk, lv) * priceFactor(level()) * (env.tuneFactor?.() ?? 1));
-      if (env.stats.money < cost) return { ok: false, msg: `Zu teuer: $${cost} nötig.` };
+      if (env.stats.money < cost) return { ok: false, msg: `Zu teuer: ${money(cost)} nötig.` };
       env.stats.money -= cost;
       o.v.setTune({ ...o.v.tune, [tk]: lv + 1 });
       env.gainXp(XP.tune);

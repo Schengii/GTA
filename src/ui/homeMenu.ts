@@ -7,6 +7,7 @@ import { baseKey, decodeVehicle, encodeVehicle, isTuned } from '../gameplay/tuni
 import { VEHICLE_SPECS, type Vehicle } from '../vehicles/vehicle';
 import { freeParkingSpot, type Blocked } from '../world/parking';
 import type { PlayerStats } from '../gameplay/health';
+import { money } from './html';
 
 export type HomePage = 'main' | 'weapons' | 'garage' | 'wardrobe' | 'vault' | 'estates' | 'upgrades';
 export const HOME_TITLES: Record<HomePage, string> = { main: 'Zuhause', weapons: 'Waffenlager', garage: 'Garage', wardrobe: 'Kleiderschrank', vault: 'Tresor', estates: 'Immobilien', upgrades: 'Ausbau & Aufwertung' };
@@ -50,11 +51,11 @@ export function homeItems(page: HomePage, c: HomeCtx): HomeItem[] {
   if (page === 'main') {
     const rent = Math.floor(home.rent[pid] ?? 0);
     items.push({ label: 'Schlafen (heilen, speichern, bis zum Morgen)', run: () => c.sleep(pid) });
-    if (rentPerDay(pid, home) > 0) items.push({ label: `Miete abholen ($${rent} von höchstens $${rentPerDay(pid, home) * RENT_MAX_DAYS})`, run: () => collectRent(home, stats, pid).msg });
+    if (rentPerDay(pid, home) > 0) items.push({ label: `Miete abholen (${money(rent)} von höchstens ${money(rentPerDay(pid, home) * RENT_MAX_DAYS)})`, run: () => collectRent(home, stats, pid).msg });
     items.push({ label: `Waffenlager (${st.weapons.length}/${weaponCapacity(pid, home)})`, run: () => { c.setPage('weapons'); } });
     items.push({ label: `Garage (${st.garage.length}/${garageCapacity(pid, home)})`, run: () => { c.setPage('garage'); } });
     items.push({ label: 'Kleiderschrank', run: () => { c.setPage('wardrobe'); } });
-    items.push({ label: `Tresor ($${st.vault})`, run: () => { c.setPage('vault'); } });
+    items.push({ label: `Tresor (${money(st.vault)})`, run: () => { c.setPage('vault'); } });
     items.push({ label: 'Ausbau & Aufwertung', run: () => { c.setPage('upgrades'); } });
     items.push({ label: `Immobilien & Respawn (${home.properties.length}/${Object.keys(PROPERTIES).length})`, run: () => { c.setPage('estates'); } });
   } else if (page === 'weapons') {
@@ -77,7 +78,7 @@ export function homeItems(page: HomePage, c: HomeCtx): HomeItem[] {
   } else if (page === 'upgrades') {
     for (const k of UPGRADE_KEYS) {
       const d = UPGRADES[k], lv = upgradeLevel(home, pid, k);
-      items.push({ label: lv >= d.max ? `${d.name}: Stufe ${lv}/${d.max} (voll ausgebaut)` : `${d.name} Stufe ${lv + 1}/${d.max} · ${d.desc} · $${Math.round(upgradeCost(pid, k, lv) * c.priceFactor)}`, run: () => {
+      items.push({ label: lv >= d.max ? `${d.name}: Stufe ${lv}/${d.max} (voll ausgebaut)` : `${d.name} Stufe ${lv + 1}/${d.max} · ${d.desc} · ${money(Math.round(upgradeCost(pid, k, lv) * c.priceFactor))}`, run: () => {
         const r = buyUpgrade(home, stats, pid, k, c.priceFactor);
         if (r.ok) c.gainXp(XP.upgrade * lv + XP.upgrade);
         if (r.ok && k === 'floors') c.rebuildHouse();
@@ -85,7 +86,7 @@ export function homeItems(page: HomePage, c: HomeCtx): HomeItem[] {
       } });
     }
     const todo = UPGRADE_KEYS.filter((k) => upgradeLevel(home, pid, k) < UPGRADES[k].max).sort((a, b) => upgradeCost(pid, a, upgradeLevel(home, pid, a)) - upgradeCost(pid, b, upgradeLevel(home, pid, b)))[0];
-    items.push({ label: todo ? `Tipp: ${UPGRADES[todo].name} ist die günstigste Aufwertung ($${Math.round(upgradeCost(pid, todo, upgradeLevel(home, pid, todo)) * c.priceFactor)})` : 'Alles voll ausgebaut. Mehr geht nicht.', run: () => 'Ausbau und Einrichtung erhöhen Wert, Miete und Lager.' });
+    items.push({ label: todo ? `Tipp: ${UPGRADES[todo].name} ist die günstigste Aufwertung (${money(Math.round(upgradeCost(pid, todo, upgradeLevel(home, pid, todo)) * c.priceFactor))})` : 'Alles voll ausgebaut. Mehr geht nicht.', run: () => 'Ausbau und Einrichtung erhöhen Wert, Miete und Lager.' });
   } else if (page === 'wardrobe') {
     OUTFITS.forEach((o, i) => items.push({ label: `${i === home.outfit ? '✓ ' : ''}${o.name}`, run: () => { c.setOutfit(i); return 'Umgezogen.'; } }));
   } else if (page === 'vault') {
@@ -96,9 +97,9 @@ export function homeItems(page: HomePage, c: HomeCtx): HomeItem[] {
   } else {
     for (const id of home.properties) {
       const r = rentPerDay(id, home), w = Math.floor(home.rent[id] ?? 0);
-      items.push({ label: `${id === home.respawn ? '✓ ' : ''}${PROPERTIES[id].name}${r > 0 ? ` · Miete $${r}/Tag (wartet: $${w})` : ''} – hier aufwachen`, run: () => { home.respawn = id; return `Respawn-Punkt: ${PROPERTIES[id].name}`; } });
+      items.push({ label: `${id === home.respawn ? '✓ ' : ''}${PROPERTIES[id].name}${r > 0 ? ` · Miete ${money(r)}/Tag (wartet: ${money(w)})` : ''} – hier aufwachen`, run: () => { home.respawn = id; return `Respawn-Punkt: ${PROPERTIES[id].name}`; } });
     }
-    for (const id of Object.keys(PROPERTIES)) if (!home.properties.includes(id)) items.push({ label: `Zu kaufen: ${PROPERTIES[id].name} ($${PROPERTIES[id].price}, Miete $${rentPerDay(id)}/Tag)`, run: () => 'Kaufen: beim Immobilienmakler (gelb auf der Karte) oder an der Tür des Hauses.' });
+    for (const id of Object.keys(PROPERTIES)) if (!home.properties.includes(id)) items.push({ label: `Zu kaufen: ${PROPERTIES[id].name} (${money(PROPERTIES[id].price)}, Miete ${money(rentPerDay(id))}/Tag)`, run: () => 'Kaufen: beim Immobilienmakler (gelb auf der Karte) oder an der Tür des Hauses.' });
   }
   return items.slice(0, 9);
 }
