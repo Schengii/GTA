@@ -44,3 +44,4 @@ Mein GTA: Three.js/TypeScript/Vite-Browserspiel (`npm run dev`, Port 5173). Stan
 3. Notruf weiter nur mit `npm run measure:dispatch` (Vergleich `e2e/messung-feuerwehr.e2e.ts`).
 
 - Fahrgefühl (entschieden 2026-12-08: bleibt so, arcadehaft): Bei hohem Tempo lenken Autos ohne Rutschen sehr eng (Sportwagen 20 m Kreis bei 155 km/h, Messwerte in `docs/SPIELTEST.md`). Wer mehr Untersteuern möchte, ändert den Nenner in `steerAngle` (`vehicle.ts`); vorher Rennen, Verfolgung und Einsatzfahrten (`e2e`) prüfen, weil die KI dieselbe Physik nutzt.
+- Bundle-Budget misst seit 2026-12-08 die Start-Chunks (`npm run size`, 639,8 kB von 650 kB). Versuch, die Unternehmen-Verdrahtung nachzuladen: spart nur 0,6 kB, weil Rolldown dafür `human`, `vehicle` und `trafficAI` abspaltet (verworfen). Lohnend wären nur große, abgegrenzte Teile ohne gemeinsame Module mit dem Start.
