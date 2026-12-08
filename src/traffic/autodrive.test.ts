@@ -220,3 +220,19 @@ describe('footprintFree an anderer Stelle (Versetzen)', () => {
     expect(footprintFree(truck, Math.PI / 2, [wreck], 2.5, 0)).toBe(false);
   });
 });
+
+import { noseBlocked } from './autodrive';
+describe('noseBlocked (Einsatzwagen schiebt keine stehenden Wagen)', () => {
+  const car = (x: number, z: number, speed = 0, wrecked = false) => ({ x, z, heading: 0, speed, wrecked, spec: { length: 4.5, width: 1.9 } });
+  const tow = { x: 0, z: 0, heading: 0, speed: 3, spec: { length: 7, width: 2.4 } };
+  it('erkennt einen stehenden Wagen direkt vor der Front, auch seitlich versetzt', () => {
+    expect(noseBlocked(tow, [tow, car(0, 6)])).toBe(true);
+    expect(noseBlocked(tow, [tow, car(1.6, 6)])).toBe(true);
+  });
+  it('ignoriert fahrende Wagen, Wracks und Wagen weiter vorn oder daneben', () => {
+    expect(noseBlocked(tow, [tow, car(0, 6, 5)])).toBe(false);
+    expect(noseBlocked(tow, [tow, car(0, 6, 0, true)])).toBe(false);
+    expect(noseBlocked(tow, [tow, car(0, 12)])).toBe(false);
+    expect(noseBlocked(tow, [tow, car(4, 0)])).toBe(false);
+  });
+});
