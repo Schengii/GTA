@@ -36,6 +36,11 @@ Gespielt per Tastendruck: Laufen, Zielen und Schießen, Nahkampf, Auto klauen un
 - Behoben: Pausemenü bei 800×450 unten abgeschnitten, Handy über der Tempoanzeige, Tempozeile über Hinweisen, Minikarte über halbe Fensterhöhe, Schild „ZUHAUSE (GARAGE)“ halb in der Dachkante, Stadtasphalt fast schwarz.
 - Nicht automatisch prüfbar: Ton und Spielgefühl; dafür bleibt ein Spieltest von Hand.
 
+## Funktionen mit Bildern (2026-12-08)
+Die Browsertests `ueberfaelle`, `rennen`, `stunts`, `fliegen`, `panzer`, `einsatzdienst` und `sammeln` liefen mit Darstellung und einem Bild nach jedem Schritt (14 Szenarien, alle bestanden).
+- Behoben: Schilder von hinten spiegelverkehrt („TKRAM“ am Markt), Radiodurchsage füllte ein Drittel des Bildes, Tastenhinweis durch das Festnahme-Menü sichtbar, Flughilfe bei 800 px dreizeilig über Ortsanzeige und unter der Minikarte.
+- Kein Fehler: Kamera im Gebäude am Rennende (der Test setzt den Wagen sprunghaft auf die Checkpoints).
+
 ## Simuliertes schwaches Gerät (2026-12-02, PLAN M1, automatisiert)
 Produktions-Build (`vite preview`) in Chrome headless, 1280×720, CPU-Drosselung über die DevTools (`Emulation.setCPUThrottlingRate`), Figur läuft 5 s durch die Stadtmitte. Mittel aus zwei Durchgängen, Bilder pro Sekunde:
 

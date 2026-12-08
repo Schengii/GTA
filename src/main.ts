@@ -574,7 +574,7 @@ const particles = new Particles(scene);
 const unlockAudio = () => sfx.unlock();
 addEventListener('keydown', unlockAudio);
 addEventListener('mousedown', unlockAudio);
-function banner(text: string) { bannerEl.textContent = text; bannerEl.style.opacity = '1'; bannerT = 2.5; }
+function banner(text: string) { bannerEl.textContent = text; bannerEl.classList.toggle('long', text.length > 40); bannerEl.style.opacity = '1'; bannerT = 2.5; } // lange Meldungen (Radio) kleiner
 
 // Verbrechen: Fußgänger überfahren
 pedestrians.onWitness.push((x, z) => { police.report(x, z); });
