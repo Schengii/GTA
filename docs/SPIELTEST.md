@@ -41,6 +41,10 @@ Die Browsertests `ueberfaelle`, `rennen`, `stunts`, `fliegen`, `panzer`, `einsat
 - Behoben: Schilder von hinten spiegelverkehrt („TKRAM“ am Markt), Radiodurchsage füllte ein Drittel des Bildes, Tastenhinweis durch das Festnahme-Menü sichtbar, Flughilfe bei 800 px dreizeilig über Ortsanzeige und unter der Minikarte.
 - Kein Fehler: Kamera im Gebäude am Rennende (der Test setzt den Wagen sprunghaft auf die Checkpoints).
 
+## Missionen ganz gespielt (2026-12-08)
+- Eilfahrt (Kurier) bis zum Ziel: „Mission erfolgreich +$697“. Wüstenrennen (Gelände) über alle 5 Checkpoints: „1. Platz +$1456“. Unternehmen Burger-Bude gekauft ($30.000 abgezogen). Keine Seitenfehler.
+- Behoben: Im Imbiss verdeckten die Hängelampen von der Tür aus die Preise der Menütafeln.
+
 ## Simuliertes schwaches Gerät (2026-12-02, PLAN M1, automatisiert)
 Produktions-Build (`vite preview`) in Chrome headless, 1280×720, CPU-Drosselung über die DevTools (`Emulation.setCPUThrottlingRate`), Figur läuft 5 s durch die Stadtmitte. Mittel aus zwei Durchgängen, Bilder pro Sekunde:
 

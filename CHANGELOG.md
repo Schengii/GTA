@@ -53,6 +53,7 @@ Format nach [Keep a Changelog](https://keepachangelog.com/de/1.1.0/). Versionen 
 - Leichenwagen abgeschaltet: Gefundene Tote und Wracks mit totem Fahrer holt wieder der Rettungswagen (ohne Blaulicht, nach der Polizei, Sanitäter decken den Toten zu, kein Krankenhaus). `traffic/hearse.ts` bleibt im Code, wird aber nicht geladen. Browsertest jetzt `e2e/rettungsdienst.e2e.ts`.
 
 ### Behoben
+- Imbiss: Hängelampen verdeckten die Menütafeln.
 - Funktionen mit Bildern geprüft (Überfälle, Marktstand, Bautrupp, Rennen, Stunt-Rampe, Hubschrauber und Kleinjet, Panzer, Einsatzdienst, Päckchen): Schilder waren von hinten spiegelverkehrt (Shader spiegelt jetzt zurück), Radiodurchsagen zu groß, Tastenhinweis schien durch Menüs, lange Hinweise liefen in Ortsanzeige und Minikarte.
 - Spiel-Tour mit echten Abläufen (Laufen, Schießen, Nahkampf, Autoklau, Fahrt, Notruf, Mission, Tod, Neustart, Festnahme, Haft, Entlassung; 1280×720 und 800×450): Pausemenü passte bei 800×450 nicht ins Fenster, Handy verdeckte die Tempoanzeige, Tempo- und Hinweiszeile überlappten, Minikarte zu groß in niedrigen Fenstern, Zuhause-Schild in der Dachkante, Stadtasphalt fast schwarz (jetzt `0x585c63`).
 - Menütitel („FESTGENOMMEN“) wurden seit der letzten Runde abgeschnitten, jetzt kleiner und im breiteren Kasten; Browsertest `e2e/menue-layout.e2e.ts`. Schultafel ohne überlappende Spalten, Werkstatt: Hebebühnensäulen neben statt im Wagen, Werkzeugwand verdeckt das Schild nicht mehr.

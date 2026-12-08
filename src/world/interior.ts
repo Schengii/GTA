@@ -450,7 +450,7 @@ function addFoodRoom(group: THREE.Group) {
   for (const x of [-1.8, -0.6, 0.6, 1.8]) { group.add(cyl(0.2, 0.08, 0xc8321f, x, 0.78, -0.4), cyl(0.04, 0.6, 0x9aa0a6, x, 0.45, -0.4)); } // Hocker an der Theke
   // Neon und Hängelampen
   group.add(glowBox(1.6, 0.28, 0.05, 0xff3b2b, 0, 2.15, hz - 0.12));
-  for (const x of [-4.5, -1.5, 1.5, 4.5]) { group.add(box(0.03, 0.8, 0.03, 0x222222, x, 3.6, 1.0)); group.add(glowBox(0.7, 0.14, 0.7, 0xffe9a8, x, 3.2, 1.0)); }
+  for (const x of [-4.5, -1.5, 1.5, 4.5]) { group.add(box(0.03, 0.8, 0.03, 0x222222, x, 3.6, 3.2)); group.add(glowBox(0.7, 0.14, 0.7, 0xffe9a8, x, 3.2, 3.2)); } // über den Sitzecken, weiter hinten verdecken sie von der Tür aus die Menütafeln
 }
 
 /** Waffenladen: dunkle Täfelung, Waffenwand mit Pistolen und Gewehren, Glastheke, Munitionskisten, Zielscheiben, rotes Neon. */
