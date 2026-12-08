@@ -2,7 +2,6 @@
 import type * as THREE from 'three';
 import { Vehicle, VEHICLE_SPECS } from '../vehicles/vehicle';
 import { createHuman, randomLook } from '../npc/human';
-import { POLICE_SPEC } from '../npc/police';
 import { BLOCK, ROAD, HOSPITAL_BLOCK, groundHeight } from '../world/city';
 import { CELL } from '../world/dims';
 import type { ChunkManager } from '../world/chunkManager';
@@ -11,10 +10,8 @@ import { driveRoute, type RouteState } from '../traffic/autodrive';
 import { DutyJob, DUTY_NAMES, type DutyKind } from './duty';
 import type { MapDot } from '../ui/minimap';
 
-/** Dienstwagen nach Fahrzeugname. */
-const DUTY_VEHICLE: Record<string, DutyKind> = { [VEHICLE_SPECS.ambulance.name]: 'ambulance', [VEHICLE_SPECS.firetruck.name]: 'fire', [POLICE_SPEC.name]: 'police' };
-/** Einsatzart des Wagens oder undefined, wenn er kein Dienstwagen ist. */
-export const dutyKindOf = (v: Vehicle): DutyKind | undefined => DUTY_VEHICLE[v.spec.name];
+import { dutyKindOf } from './dutyKinds';
+export { dutyKindOf };
 /** Ziel des Rettungswagens: Straße an der Südseite des Krankenhauses. */
 const HOSPITAL_DROP = { x: HOSPITAL_BLOCK.i * CELL + BLOCK / 2, z: HOSPITAL_BLOCK.j * CELL + BLOCK + ROAD / 2 };
 

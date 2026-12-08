@@ -6,7 +6,8 @@ import { randomJunction } from './missions';
  * daneben halten, bis gelöscht ist. Polizei: Fluchtwagen stellen (rammen oder zum Stehen bringen). Jeder Erfolg hebt
  * die Stufe der Schicht und damit die Belohnung; ein Fehlschlag setzt die Stufe zurück. Darstellung in `main.ts`.
  */
-export type DutyKind = 'ambulance' | 'fire' | 'police';
+import { DUTY_NAMES, DUTY_XP, type DutyKind } from './dutyKinds';
+export { DUTY_NAMES, DUTY_XP, type DutyKind };
 export type DutyPhase = 'off' | 'wait' | 'goto' | 'work' | 'deliver';
 export type DutyEvent =
   | { type: 'offer'; kind: DutyKind }
@@ -36,7 +37,6 @@ export const LOAD_TIME = 3, EXTINGUISH_TIME = 6, ARREST_TIME = 3;
 export const SUSPECT_BROKEN = 45, ESCAPE_DIST = 300;
 export const BASE_PAY = { ambulance: 200, fire: 250, police: 350 } as const;
 export const MAX_LEVEL = 10;
-export const DUTY_XP = 30;
 
 const dist = (a: { x: number; z: number }, b: { x: number; z: number }) => Math.hypot(a.x - b.x, a.z - b.z);
 
@@ -46,7 +46,6 @@ export function dutyPay(kind: DutyKind, level: number, meters = 0): number {
   return Math.round((BASE_PAY[kind] + (kind === 'ambulance' ? meters * 0.3 : 0)) * (1 + 0.2 * (l - 1)));
 }
 
-export const DUTY_NAMES: Record<DutyKind, string> = { ambulance: 'Rettungsdienst', fire: 'Feuerwehr', police: 'Streife' };
 
 export class DutyJob {
   phase: DutyPhase = 'off';

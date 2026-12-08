@@ -32,6 +32,7 @@ test('Unfallort mit mehreren Opfern: Einsatzwagen fahren geordnet an', async ({ 
       for (const n of g.medics.incidents) if (near.includes(n.ped) && n.amb) mine.add(n.amb.v);
       for (const n of g.police.investigations.list) if (Math.hypot(n.x - sx, n.z - sz) < 40) mine.add(n.cop.vehicle);
       const resp = g.vehicles.filter((v: any) => mine.has(v) && !v.wrecked && Math.hypot(v.x - sx, v.z - sz) < 70);
+      for (const v of last.keys()) if (!resp.includes(v)) last.delete(v); // nur aufeinanderfolgende Bilder vergleichen (Wagen kann den Kreis verlassen und zurückkommen)
       let driving = 0;
       for (const v of resp) {
         const d = Math.hypot(v.x - sx, v.z - sz);

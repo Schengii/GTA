@@ -19,7 +19,7 @@ import { createVehicleDamage } from './vehicles/damageWiring';
 import { createBankAlarm, createJail, jailTime, type LockupEnv } from './gameplay/lockups';
 import { createShopHoldup } from './gameplay/holdup';
 import { createStallRunner, createVanHeistRunner } from './gameplay/holdupWiring';
-import { RepairCrew } from './traffic/repairCrew';
+import type { RepairCrew, RepairJob } from './traffic/repairCrew';
 import { createShopCtx } from './ui/shopContext';
 import { statRows } from './ui/statRows';
 import { ramps } from './world/ramps';
@@ -114,10 +114,10 @@ import { STATION_SYMBOLS, SCRAP_SYMBOL, STUNT_SYMBOL } from './ui/mapSymbols';
 import { BANKVAN_SPEC, JEWELVAN_SPEC, isCashVan } from './traffic/trafficManager';
 import { Menus, markTutorialSeen, nextState, penaltyPreview, tutorialSeen, type GameEvent, type GameState } from './ui/menus';
 import { MissionManager } from './gameplay/missions';
-import { StreetRace, placeReward } from './gameplay/race';
+import type { Rival, StreetRace } from './gameplay/race';
 import { PoliceManager, POLICE_SPEC, type Officer } from './npc/police';
-import { DUTY_NAMES, DUTY_XP } from './gameplay/duty';
-import { createDutyRunner, dutyKindOf } from './gameplay/dutyWiring';
+import { DUTY_NAMES, DUTY_XP, dutyKindOf } from './gameplay/dutyKinds';
+import type { DutyEnv } from './gameplay/dutyWiring';
 import { createBusiness } from './gameplay/businessWiring';
 import { Business, TAXI_BONUS, TUNE_DISCOUNT, perkFree } from './gameplay/business';
 import { AirTraffic } from './traffic/airTraffic';
@@ -284,7 +284,22 @@ police.releasePatrol = (v) => { traffic.release(v); v.disposable = true; };
 const ejectedDrivers = new EjectedDrivers(scene);
 const debris = new DebrisField(scene);
 /** Bautrupp richtet umgefahrene Laternen und Ampeln wieder auf. */
-const repairCrew = new RepairCrew(scene, vehicles, { spark: (x, y, z) => particles.sparks(x, y, z, 5), sound: (_k, x, z) => { const g = 1 - Math.hypot(x - player.position.x, z - player.position.z) / 60; if (g > 0.05) sfx.crash(3 * g); } });
+/** Bautrupp (traffic/repairCrew.ts): eigener Teil des Bundles, nach dem Start nachgeladen; Meldungen davor warten in `crewQueue`. */
+let crewSvc: RepairCrew | null = null, crewLoad: Promise<void> | null = null;
+const crewQueue: RepairJob[] = [];
+function loadCrew() {
+  return crewLoad ??= import('./traffic/repairCrew').then((m) => {
+    crewSvc = new m.RepairCrew(scene, vehicles, { spark: (x, y, z) => particles.sparks(x, y, z, 5), sound: (_k, x, z) => { const g = 1 - Math.hypot(x - player.position.x, z - player.position.z) / 60; if (g > 0.05) sfx.crash(3 * g); } });
+    for (const j of crewQueue.splice(0)) crewSvc.report(j.x, j.z, j.restore);
+  }).catch((e: unknown) => { crewLoad = null; throw e; });
+}
+void loadCrew().catch(() => {});
+const repairCrew = {
+  report: (x: number, z: number, restore: () => void) => { if (crewSvc) crewSvc.report(x, z, restore); else { crewQueue.push({ x, z, restore, age: 0 }); void loadCrew().catch(() => {}); } },
+  get jobs(): readonly RepairJob[] { return crewSvc?.jobs ?? crewQueue; },
+  get active(): RepairCrew['active'] { return crewSvc?.active ?? null; },
+  update: (dt: number, px: number, pz: number, world: ChunkManager | null) => { crewSvc?.update(dt, px, pz, world); },
+};
 const dispatch: DispatchService = new DispatchService(scene, vehicles, {
   arrived: (kind) => banner(`${DISPATCH_INFO[kind].name.toUpperCase()} IST DA`),
   near: (v) => Math.hypot(v.x - (driving ? driving.x : player.position.x), v.z - (driving ? driving.z : player.position.z)) < 35,
@@ -409,7 +424,26 @@ police.heliSight = (ax, ay, az, bx, by, bz) => {
 };
 const missions = new MissionManager();
 /** Gegner im Straßenrennen (gameplay/race.ts). */
-const race = new StreetRace(scene, vehicles);
+let raceSvc: StreetRace | null = null, raceMod: typeof import('./gameplay/race') | null = null, raceLoad: Promise<void> | null = null;
+/** Eigener Teil des Bundles, nach dem Start nachgeladen; bis dahin gibt es kein Rennen (die Hülle meldet „inaktiv“). */
+function loadRace() {
+  return raceLoad ??= import('./gameplay/race').then((m) => { raceMod = m; raceSvc = new m.StreetRace(scene, vehicles); })
+    .catch((e: unknown) => { raceLoad = null; throw e; });
+}
+void loadRace().catch(() => {});
+const race = {
+  get active() { return raceSvc?.active ?? false; },
+  get countdown() { return raceSvc?.countdown ?? 0; },
+  get rivals(): readonly Rival[] { return raceSvc?.rivals ?? []; },
+  start: (...a: Parameters<StreetRace['start']>) => { if (raceSvc) raceSvc.start(...a); else void loadRace().catch(() => {}); },
+  update: (...a: Parameters<StreetRace['update']>): Rival[] => raceSvc?.update(...a) ?? [],
+  finish: () => raceSvc?.finish() ?? 0,
+  end: () => raceSvc?.end(),
+  place: (cp: number, dist: number) => raceSvc?.place(cp, dist) ?? 1,
+  release: (v: Vehicle) => raceSvc?.release(v) ?? false,
+  /** Prämie nach Platz (`placeReward`). */
+  reward: (r: number, place: number) => raceMod ? raceMod.placeReward(r, place) : r,
+};
 missions.offerNear(START_X, START_Z);
 const marker = new THREE.Group();
 const beamMat = new THREE.MeshBasicMaterial({ color: 0xffd21f, transparent: true, opacity: 0.35, depthWrite: false, fog: false });
@@ -470,7 +504,8 @@ function addOwned(keyRaw: string, x: number, z: number, heading: number) {
 }
 // Kampf: Projektile, Nahkampf, Trefferkörper-Anzeige (F4)
 const bullets = new Bullets(scene);
-const hitDebug = new HitboxDebug(scene);
+/** Nur im Dev-Modus (F4); im Produktions-Build fällt die Anzeige samt Modulen weg. */
+const hitDebug = import.meta.env.DEV ? new HitboxDebug(scene) : null;
 const reticleEl = document.getElementById('reticle')!;
 const hitmarkEl = document.getElementById('hitmark')!;
 const hurtEl = document.getElementById('hurt')!;
@@ -1977,7 +2012,7 @@ function updateMissions(dt: number, px: number, pz: number) {
   else if (ev === 'complete') {
     let r = Math.round(missions.def!.reward * (smsJob?.bonus ?? 1));
     const place = race.active ? race.finish() : 0;
-    if (place) r = placeReward(r, place);
+    if (place) r = race.reward(r, place);
     smsJob = null;
     stats.earn(r);
     gainXp(xpForReward(r));
@@ -2066,11 +2101,27 @@ function bizItemsNow(kind: ShopKind | null = shopMenu) {
 }
 const bizFlash = () => Math.floor(performance.now() / 450) % 2 === 0;
 
-const dutyRun = createDutyRunner({
+/** Einsatzfahrten (gameplay/dutyWiring.ts): eigener Teil des Bundles, nach dem Start nachgeladen; bis dahin ist die Hülle leer. */
+const dutyEnv: DutyEnv = {
   scene, vehicles, city, marker: taxiMarker.clone(), mapTargets, missionEl,
   driving: () => driving, blocked: () => !!interior || questBusy || missions.phase === 'active', stars: () => wanted.stars, banner,
   pay: (n) => { stats.earn(n); progress.dutyJobs++; gainXp(DUTY_XP); },
-});
+};
+let dutySvc: ReturnType<typeof import('./gameplay/dutyWiring').createDutyRunner> | null = null, dutyLoad: Promise<void> | null = null;
+function loadDuty() {
+  return dutyLoad ??= import('./gameplay/dutyWiring').then((m) => { dutySvc = m.createDutyRunner(dutyEnv); })
+    .catch((e: unknown) => { dutyLoad = null; throw e; });
+}
+void loadDuty().catch(() => {});
+const dutyRun = {
+  get on() { return dutySvc?.on ?? false; },
+  set on(b: boolean) { if (dutySvc) dutySvc.on = b; else void loadDuty().catch(() => {}); },
+  get duty() { return dutySvc?.duty ?? null; },
+  owns: (v: Vehicle) => dutySvc?.owns(v) ?? false,
+  update: (dt: number, px: number, pz: number) => { dutySvc?.update(dt, px, pz); },
+  suspect: () => dutySvc?.suspect() ?? null,
+  wreck: () => dutySvc?.wreck() ?? null,
+};
 
 /** Fahrzeugschäden aus Aufprällen, Rauch, Feuer und Explosionen (vehicles/damageWiring.ts). */
 const vehicleDamage = createVehicleDamage({
@@ -2160,7 +2211,7 @@ function updateCombat(dt: number) {
   hitmarkT = Math.max(0, hitmarkT - dt); if (hitmarkT <= 0) hitmarkEl.style.opacity = '0';
   hurtT = Math.max(0, hurtT - dt); if (hurtT <= 0) hurtEl.style.opacity = '0';
   mouseFirePressed = false;
-  if (hitDebug.visible) drawHitboxes(hitDebug, { vehicles, peds: pedestrians.peds, police, owned, city, player, driving, interior: !!interior });
+  if (hitDebug?.visible) drawHitboxes(hitDebug, { vehicles, peds: pedestrians.peds, police, owned, city, player, driving, interior: !!interior });
 }
 
 /** Effekte und Ton: Aufprall, Reifenqualm, Motor, Sirenen, Partikel. */
@@ -2632,7 +2683,7 @@ if (import.meta.env.DEV) void loadInterior().finally(() => installDebugApi({
   driveSkill,
   race,
   collectibles,
-  duty: dutyRun.duty,
+  get duty() { return dutyRun.duty; },
   getDutySuspect: dutyRun.suspect,
   getDutyWreck: dutyRun.wreck,
   pickups,
@@ -2728,7 +2779,7 @@ if (import.meta.env.DEV) void loadInterior().finally(() => installDebugApi({
 const perfEl = document.getElementById('perf')!;
 let perfOn = false, frames = 0, perfT = 0;
 input.onKeyDown((e) => {
-  if (import.meta.env.DEV && e.code === 'F4') { e.preventDefault(); hitDebug.visible = !hitDebug.visible; banner(hitDebug.visible ? 'TREFFERKÖRPER AN' : 'TREFFERKÖRPER AUS'); }
+  if (hitDebug && e.code === 'F4') { e.preventDefault(); hitDebug.visible = !hitDebug.visible; banner(hitDebug.visible ? 'TREFFERKÖRPER AN' : 'TREFFERKÖRPER AUS'); }
   if (e.code === 'F3') { e.preventDefault(); perfOn = !perfOn; perfEl.style.display = perfOn ? 'block' : 'none'; }
 });
 

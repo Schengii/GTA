@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { ORBIT_DIST, ORBIT_TIME, driveRoute, driveTo, gridRoute, type DriveState, type RouteState } from './autodrive';
+import { ORBIT_DIST, ORBIT_TIME, driveRoute, footprintFree, driveTo, gridRoute, type DriveState, type RouteState } from './autodrive';
 import { VEHICLE_SPECS, Vehicle } from '../vehicles/vehicle';
 import { CELL } from '../world/city';
 import { ROAD_CENTER, intersectionCenter } from './trafficAI';
@@ -193,5 +193,30 @@ describe('planRoute', () => {
     const r = planRoute({ x: a.x + 22, z: a.z, heading: -Math.PI / 2 }, a.x + 5 * CELL, a.z, false);
     expect(r[0].x).toBeLessThanOrEqual(a.x + 1); // Kreuzung voraus (in -x)
     expect(r[r.length - 1]).toEqual(intersectionCenter(5, 0));
+  });
+});
+
+describe('footprintFree (Drehen beim Losfahren)', () => {
+  const truck = { x: 0, z: 0, spec: { width: 2.5, length: 9 } };
+  const parked = (x: number, z: number) => ({ x, z, heading: 0, speed: 0, spec: { width: 2.2, length: 5.5 } });
+  it('frei ohne Nachbarn und mit Wagen weit daneben', () => {
+    expect(footprintFree(truck, Math.PI, [])).toBe(true);
+    expect(footprintFree(truck, 0, [parked(8, 0)])).toBe(true);
+  });
+  it('belegt, wenn das gedrehte Heck in einem stehenden Wagen läge', () => {
+    // Wagen steht 6 m quer neben der Mitte: längs (heading 0) frei, quer gedreht (π/2) läge das Ende darin
+    expect(footprintFree(truck, 0, [parked(6, 0)])).toBe(true);
+    expect(footprintFree(truck, Math.PI / 2, [parked(6, 0)])).toBe(false);
+  });
+});
+
+describe('footprintFree an anderer Stelle (Versetzen)', () => {
+  it('prüft den Umriss an der neuen Position', () => {
+    const truck = { x: 0, z: 0, spec: { width: 2.5, length: 9 } };
+    const wreck = { x: 6, z: 0, heading: 0, speed: 0, spec: { width: 2, length: 4.6 } };
+    // 2,5 m nach -x versetzt und quer gedreht: das Ende reicht bis x = 2, das Wrack samt Rand beginnt bei x = 3,75 -> frei
+    expect(footprintFree(truck, Math.PI / 2, [wreck], -2.5, 0)).toBe(true);
+    // nach +x versetzt: das Ende läge im Wrack
+    expect(footprintFree(truck, Math.PI / 2, [wreck], 2.5, 0)).toBe(false);
   });
 });
