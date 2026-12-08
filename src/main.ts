@@ -2512,7 +2512,24 @@ bigMap.onPick = (x, z) => { waypoint = waypoint && Math.hypot(waypoint.x - x, wa
 function showSettingsMenu() { menus.showSettings(settingRows(settings), () => menus.showPause()); }
 function showKeysMenu() { menus.showKeys(bindingRows(bindings), () => showSettingsMenu()); }
 
+// Spielstände: Seite nachgeladen (ui/slotsMenu.ts), erst beim ersten Öffnen
+let slotsMenu: import('./ui/slotsMenu').SlotsMenu | null = null;
+function openSlots() {
+  void import('./ui/slotsMenu').then((m) => {
+    slotsMenu ??= m.createSlotsMenu({
+      menus, paused: () => state === 'paused', saveGame, resume: () => setState('resume'), beginPlay,
+      reload: (play) => { if (play) sessionStorage.setItem(SKIP_MENU_KEY, '1'); stopAutosave(); location.reload(); },
+    });
+    slotsMenu.show();
+  }, () => banner('Spielstände nicht geladen: Verbindung prüfen'));
+}
+
 const menus = new Menus({
+  onSlots: openSlots,
+  onSlotLoad: (i) => slotsMenu?.load(i),
+  onSlotSave: (i) => slotsMenu?.saveTo(i),
+  onSlotExport: (i) => slotsMenu?.exportFile(i),
+  onSlotImport: (i) => slotsMenu?.importFile(i),
   onContinue: () => beginPlay(),
   onNewGame: () => { clearSave(); sessionStorage.setItem(SKIP_MENU_KEY, '1'); stopAutosave(); location.reload(); },
   onTutorial: () => { const back = state === 'paused' ? () => menus.showPause() : () => menus.showStart(!!loadSave()); menus.showTutorial(() => { markTutorialSeen(localStorage); back(); }); },

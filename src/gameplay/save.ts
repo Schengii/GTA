@@ -43,9 +43,25 @@ export interface SaveData {
   lethal?: boolean;
   /** Restliche Haft in Sekunden; fehlt, wenn nicht im Gefängnis. */
   jail?: number;
+  /** Zeitpunkt des Speicherns (ms seit 1970), für die Übersicht der Spielstände; fehlt in alten Ständen. */
+  savedAt?: number;
 }
 
 const KEY = 'gta-save-v1';
+/** Anzahl der Speicherplätze; Platz 1 nutzt den alten Schlüssel `gta-save-v1`. */
+export const SLOT_COUNT = 3;
+/** Merkt sich den aktiven Platz (0 bis SLOT_COUNT − 1). */
+export const ACTIVE_SLOT_KEY = 'gta-save-platz';
+export interface SlotStore { getItem(k: string): string | null; setItem(k: string, v: string): void; removeItem(k: string): void }
+export function slotKey(i: number): string { return i === 0 ? KEY : `${KEY}-platz${i + 1}`; }
+export function activeSlot(s: Pick<SlotStore, 'getItem'> = localStorage): number {
+  try { const n = Number(s.getItem(ACTIVE_SLOT_KEY) ?? 0); return Number.isInteger(n) && n >= 0 && n < SLOT_COUNT ? n : 0; } catch { return 0; }
+}
+export function setActiveSlot(i: number, s: Pick<SlotStore, 'setItem'> = localStorage) {
+  try { s.setItem(ACTIVE_SLOT_KEY, String(Math.max(0, Math.min(SLOT_COUNT - 1, Math.floor(i))))); } catch { /* gesperrt */ }
+}
+/** Schlüssel des aktiven Platzes; Kopien (defekt, vor Migration, gelöscht) hängen ihren Zusatz an. */
+const activeKey = () => slotKey(activeSlot());
 /** Kopie des letzten unlesbaren Spielstands (z. B. nach Formatänderung), zur manuellen Rettung. */
 export const BACKUP_KEY = 'gta-save-v1-defekt';
 /** Kopie des Rohstands vor einer Migration auf eine neuere Version (Rückweg, falls die Migration fehlerhaft ist). */
@@ -104,7 +120,7 @@ export function parseSave(raw: string | null, migrations: Readonly<Record<number
     const mc = num(o.missionsCompleted, 0, 1e6), x = num(o.x, -1e6, 1e6), z = num(o.z, -1e6, 1e6);
     if (money === null || health === null || t === null || mc === null || x === null || z === null || story === null || armor === null || side === null) return null;
     return { v: target, money: Math.floor(money), ...((num(o.bank, 0, 1e9) ?? 0) > 0 ? { bank: Math.floor(num(o.bank, 0, 1e9)!) } : {}), health, timeOfDay: t, missionsCompleted: Math.floor(mc), x, z, story: Math.floor(story), armor, rapid: o.rapid === true, side: Math.floor(side), owned, weapons: o.weapons, progress: o.progress, home: o.home, earned: num(o.earned, 0, 1e12) ?? 0, fleet: parseFleet(o.fleet), ...((num(o.canisters, 0, 3) ?? 0) > 0 ? { canisters: Math.floor(num(o.canisters, 0, 3)!) } : {}),
-      ...optionalCrime(o), ...(o.business !== undefined ? { business: o.business } : {}) };
+      ...optionalCrime(o), ...(o.business !== undefined ? { business: o.business } : {}), ...((num(o.savedAt, 0, 1e14) ?? 0) > 0 ? { savedAt: Math.floor(num(o.savedAt, 0, 1e14)!) } : {}) };
   } catch {
     return null;
   }
@@ -116,22 +132,22 @@ export function serializeSave(d: Omit<SaveData, 'v'>): string {
 
 export function loadSave(): SaveData | null {
   try {
-    const raw = localStorage.getItem(KEY), d = parseSave(raw);
-    if (raw && !d) localStorage.setItem(BACKUP_KEY, raw); // unlesbarer Stand: Kopie sichern, bevor Autosave ihn überschreibt
-    else if (raw && d && (rawVersion(raw) ?? SAVE_VERSION) < SAVE_VERSION) localStorage.setItem(PRE_MIGRATION_KEY, raw); // migriert: alten Stand aufheben
+    const k = activeKey(), raw = localStorage.getItem(k), d = parseSave(raw);
+    if (raw && !d) localStorage.setItem(k + BACKUP_KEY.slice(KEY.length), raw); // unlesbarer Stand: Kopie sichern, bevor Autosave ihn überschreibt
+    else if (raw && d && (rawVersion(raw) ?? SAVE_VERSION) < SAVE_VERSION) localStorage.setItem(k + PRE_MIGRATION_KEY.slice(KEY.length), raw); // migriert: alten Stand aufheben
     return d;
   } catch { return null; }
 }
 
 export function writeSave(d: Omit<SaveData, 'v'>) {
-  try { localStorage.setItem(KEY, serializeSave(d)); } catch { /* Speicher voll oder gesperrt */ }
+  try { localStorage.setItem(activeKey(), serializeSave({ ...d, savedAt: Date.now() })); } catch { /* Speicher voll oder gesperrt */ }
 }
 
 /** Spielstand löschen („Neues Spiel“); der letzte Stand bleibt als Kopie in `DELETED_KEY`, falls das Löschen ein Versehen war. */
 export function clearSave() {
   try {
-    const raw = localStorage.getItem(KEY);
-    if (raw) localStorage.setItem(DELETED_KEY, raw);
-    localStorage.removeItem(KEY);
+    const k = activeKey(), raw = localStorage.getItem(k);
+    if (raw) localStorage.setItem(k + DELETED_KEY.slice(KEY.length), raw);
+    localStorage.removeItem(k);
   } catch { /* ignorieren */ }
 }

@@ -89,7 +89,16 @@ export interface MenuHandlers {
   /** Echte Taste für eine Aktion setzen; liefert die Meldung für die Seite (Erfolg oder Ablehnung). */
   onKeyBind?(logical: string, physical: string): string;
   onKeysReset?(): void;
+  /** Seite „Spielstände“ (neu) aufbauen. */
+  onSlots?(): void;
+  onSlotLoad?(i: number): void;
+  onSlotSave?(i: number): void;
+  onSlotExport?(i: number): void;
+  onSlotImport?(i: number): void;
 }
+
+/** Zeile der Spielstand-Seite. */
+export interface SlotRow { label: string; active: boolean; empty: boolean; broken: boolean }
 
 
 /** DOM-Overlays: ein einziges Element, dessen Inhalt je Menü ausgetauscht wird. */
@@ -103,6 +112,8 @@ export class Menus {
   /** Aktion (logische Taste), die gerade auf eine neue Taste wartet. */
   private rebinding: string | null = null;
   private keysMsg = '';
+  /** Bestätigte Aktion der Spielstand-Rückfrage. */
+  private slotYes: (() => void) | null = null;
 
   constructor(private h: MenuHandlers) {
     this.el.id = 'menus';
@@ -114,6 +125,7 @@ export class Menus {
       if (b && b.dataset.act === 'travelto') { this.h.onTravelTo(Number(b.dataset.i)); return; }
       if (b && b.dataset.act === 'set') { this.h.onSetting(b.dataset.key!, Number(b.dataset.dir)); return; }
       if (b && b.dataset.act === 'rebind') { this.rebinding = b.dataset.code!; this.keysMsg = ''; this.h.onKeys?.(); return; }
+      if (b && b.dataset.i !== undefined && b.dataset.act?.startsWith('slot')) { this.slotAct(b.dataset.act, Number(b.dataset.i)); return; }
       if (b && b.dataset.act === 'newask') { this.confirmNewGame(b.dataset.from === 'pause' ? () => this.showPause() : () => this.showStart(true)); return; }
       if (b) this.act(b.dataset.act!);
     });
@@ -138,6 +150,8 @@ export class Menus {
       case 'keys': this.rebinding = null; this.keysMsg = ''; this.h.onKeys?.(); break;
       case 'keysreset': this.rebinding = null; this.keysMsg = 'Standardbelegung wiederhergestellt'; this.h.onKeysReset?.(); break;
       case 'statsback': { const b = this.statsBack; this.statsBack = null; b?.(); break; }
+      case 'slots': this.h.onSlots?.(); break;
+      case 'slotyes': { const y = this.slotYes; this.slotYes = null; y?.(); break; }
       case 'newcancel': { const b = this.confirmBack; this.confirmBack = null; b?.(); break; }
       case 'tnext': this.nextTutorialPage(); break;
       case 'tskip': this.finishTutorial(); break;
@@ -167,6 +181,7 @@ export class Menus {
       <div class="m-sub">Eine Stadt, ein Neuanfang</div>
       ${hasSave ? '<button class="primary" data-act="continue">Weiter</button>' : ''}
       ${hasSave ? '<button data-act="newask" data-from="start">Neues Spiel</button>' : '<button class="primary" data-act="new">Spiel starten</button>'}
+      <button data-act="slots">Spielstände</button>
       <button data-act="stats">Statistik</button>
       <button data-act="tutorial">Anleitung</button>
       <div class="m-hint">WASD laufen · F Auto · B Bus · G zielen · V Nahkampf · M Karte · Esc Pause</div>`);
@@ -183,6 +198,7 @@ export class Menus {
       <button data-act="tutorial">Anleitung</button>
       <button data-act="settings">Einstellungen</button>
       <button data-act="save">Speichern</button>
+      <button data-act="slots">Spielstände</button>
       <button data-act="main">Hauptmenü</button>
       <button data-act="newask" data-from="pause">Neues Spiel</button>
       <div class="m-hint">Esc: weiter</div>`);
@@ -196,6 +212,50 @@ export class Menus {
       <div class="m-sub">Der bisherige Spielstand wird gelöscht.</div>
       <button class="primary" data-act="newcancel">Abbrechen</button>
       <button data-act="new">Ja, neu beginnen</button>`);
+  }
+
+  private slotAct(act: string, i: number) {
+    if (act === 'slotload') this.h.onSlotLoad?.(i);
+    else if (act === 'slotsave') this.h.onSlotSave?.(i);
+    else if (act === 'slotexport') this.h.onSlotExport?.(i);
+    else if (act === 'slotimport') this.h.onSlotImport?.(i);
+  }
+
+  /**
+   * Spielstände: je Platz Kurzbeschreibung und Knöpfe. `canSave` (Pause) bietet „Hierhin speichern“;
+   * Laden eines leeren Platzes beginnt dort ein neues Spiel. `back` führt zurück.
+   */
+  showSlots(rows: SlotRow[], canSave: boolean, msg: string, back: () => void) {
+    this.statsBack = back;
+    this.slotYes = null;
+    this.render('m-pause m-slots', `
+      <div class="m-title small">Spielstände</div>
+      ${rows.map((r, i) => this.slotHtml(r, i, canSave)).join('')}
+      <button class="primary" data-act="statsback">Zurück</button>
+      <div class="m-hint" role="status">${esc(msg || 'Exportierte Dateien sichern den Spielstand außerhalb des Browsers.')}</div>`);
+  }
+
+  private slotHtml(r: SlotRow, i: number, canSave: boolean): string {
+    const verb = r.empty ? 'Neu beginnen' : r.active ? 'Weiter' : 'Laden';
+    const btn = (act: string, text: string) => `<button data-act="${esc(act)}" data-i="${i}">${esc(text)}</button>`;
+    const btns = [
+      (r.active && canSave) || r.broken ? '' : btn('slotload', verb),
+      canSave && !r.active ? btn('slotsave', 'Hierhin speichern') : '',
+      r.empty || r.broken ? '' : btn('slotexport', 'Exportieren'),
+      btn('slotimport', 'Importieren'),
+    ].join('');
+    return `<div class="${esc(r.active ? 'm-slot active' : 'm-slot')}"><div class="m-slot-head"><b>Platz ${i + 1}</b>${r.active ? ' <span class="m-slot-tag">aktiv</span>' : ''}<span class="m-slot-info">${esc(r.label)}</span></div><div class="m-slot-btns">` + btns + '</div></div>'; // btns: nur Knöpfe aus btn() (escapt)
+  }
+
+  /** Rückfrage vor Überschreiben oder Wechsel; Abbrechen (vorausgewählt) führt mit `back` zurück. */
+  confirmSlot(title: string, text: string, yes: string, onYes: () => void, back: () => void) {
+    this.confirmBack = back;
+    this.slotYes = onYes;
+    this.render('m-pause m-confirm', `
+      <div class="m-title small">${esc(title)}</div>
+      <div class="m-sub">${esc(text)}</div>
+      <button class="primary" data-act="newcancel">Abbrechen</button>
+      <button data-act="slotyes">${esc(yes)}</button>`);
   }
 
   /** Einstellungen (Lautstärke, Schatten); `back` führt ins Pausenmenü zurück. */
