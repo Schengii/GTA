@@ -174,14 +174,19 @@ function materialFor(an: AtlasName, glow: boolean) {
   if (glow) { m.emissive = new THREE.Color(0xffffff); m.emissiveMap = a.tex; }
   m.onBeforeCompile = (shader) => {
     shader.vertexShader = shader.vertexShader
-      .replace('#include <common>', '#include <common>\nattribute vec4 aRect;')
+      .replace('#include <common>', '#include <common>\nattribute vec4 aRect;\nvarying vec4 vRect;')
       // Leuchtbild mit denselben Atlas-Koordinaten, sonst leuchtet nachts der ganze Atlas gestaucht auf dem Schild
-      .replace('#include <uv_vertex>', '#include <uv_vertex>\nvMapUv = uv * aRect.zw + aRect.xy;\n#ifdef USE_EMISSIVEMAP\nvEmissiveMapUv = vMapUv;\n#endif');
+      .replace('#include <uv_vertex>', '#include <uv_vertex>\nvRect = aRect;\nvMapUv = uv * aRect.zw + aRect.xy;\n#ifdef USE_EMISSIVEMAP\nvEmissiveMapUv = vMapUv;\n#endif');
+    // Rückseite: Schrift innerhalb des Atlasfelds zurückspiegeln, sonst liest man sie von hinten spiegelverkehrt
+    shader.fragmentShader = shader.fragmentShader
+      .replace('#include <common>', '#include <common>\nvarying vec4 vRect;\nvec2 labelUv(vec2 u) { return gl_FrontFacing ? u : vec2(2.0 * vRect.x + vRect.z - u.x, u.y); }')
+      .replace('#include <map_fragment>', '#ifdef USE_MAP\ndiffuseColor *= texture2D(map, labelUv(vMapUv));\n#endif')
+      .replace('#include <emissivemap_fragment>', '#ifdef USE_EMISSIVEMAP\ntotalEmissiveRadiance *= texture2D(emissiveMap, labelUv(vEmissiveMapUv)).rgb;\n#endif');
     if (glow) {
       shader.uniforms.uNight = nightUniform;
       shader.fragmentShader = shader.fragmentShader
         .replace('#include <common>', '#include <common>\nuniform float uNight;')
-        .replace('#include <emissivemap_fragment>', '#include <emissivemap_fragment>\ntotalEmissiveRadiance *= (0.12 + uNight * 0.85);');
+        .replace('labelUv(vEmissiveMapUv)).rgb;\n#endif', 'labelUv(vEmissiveMapUv)).rgb;\n#endif\ntotalEmissiveRadiance *= (0.12 + uNight * 0.85);');
     }
   };
   m.customProgramCacheKey = () => `gta-label-${key}`;
