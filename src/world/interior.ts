@@ -183,7 +183,7 @@ function dressPrivateRoom(group: THREE.Group, kind: 'house' | 'office' | 'school
     addSideWindows(group, [-2.6, 0, 2.6], 0xf2f2f2);
     lamps(0xf4f8ff, 1.4);
     // Kreideschrift auf der Tafel, Weltkarte, Uhr
-    group.add(canvasPlane(5.8, 1.5, 256, 64, (g) => { g.fillStyle = '#1f3a2c'; g.fillRect(0, 0, 256, 64); g.fillStyle = '#eef2e8'; g.font = '700 16px sans-serif'; g.fillText('Mathe: 3 + 4 = 7', 14, 24); g.fillText('12 × 3 = 36', 14, 48); g.fillText('Hausaufgaben:', 134, 24); g.fillText('Seite 42', 134, 48); }, 0, 1.9, -hz + 0.16, { basic: true }));
+    group.add(canvasPlane(5.8, 1.5, 256, 64, (g) => { g.fillStyle = '#1f3a2c'; g.fillRect(0, 0, 256, 64); g.fillStyle = '#eef2e8'; g.font = '700 14px sans-serif'; g.fillText('Mathe: 3 + 4 = 7', 12, 24); g.fillText('12 × 3 = 36', 12, 48); g.fillText('Hausaufgaben:', 146, 24); g.fillText('Seite 42', 146, 48); }, 0, 1.9, -hz + 0.16, { basic: true }));
     group.add(canvasPlane(2.0, 1.2, 128, 64, (g) => { g.fillStyle = '#7ab8e0'; g.fillRect(0, 0, 128, 64); g.fillStyle = '#6aa85a'; for (const [x, y, w, h] of [[14, 10, 30, 22], [24, 34, 16, 24], [56, 8, 26, 18], [60, 28, 18, 22], [88, 10, 34, 26], [100, 44, 18, 12]]) g.fillRect(x, y, w, h); }, 5.3, 2.0, -hz + 0.06, { basic: true })); // Weltkarte rechts neben der Tafel
     const clock = cyl(0.3, 0.05, 0xf8f8f8, 4.2, 3.2, -hz + 0.05);
     clock.rotation.x = Math.PI / 2; // Zifferblatt zur Raummitte
@@ -493,15 +493,16 @@ function addGarageRoom(group: THREE.Group) {
   }, 0, 0.115, 0, { rotX: -Math.PI / 2, repeat: [1, 1] }));
   group.add(box(5.4, 1.05, 0.9, 0x1f5fbf, 0, 0.55, CLERK_Z + 1.5), box(5.6, 0.1, 1.1, 0xcfd3d8, 0, 1.1, CLERK_Z + 1.5));
   // Hebebühne rechts mit Limousine
-  for (const dx of [-1.3, 1.3]) { group.add(box(0.35, 3.1, 0.35, 0x1f5fbf, 4.3 + dx, 1.6, 1.4), box(0.5, 0.15, 0.5, 0x2a2d31, 4.3 + dx, 0.18, 1.4)); }
-  group.add(box(0.35, 0.2, 3.0, 0x6a7077, 3.0, 1.15, 1.4), box(0.35, 0.2, 3.0, 0x6a7077, 5.6, 1.15, 1.4));
+  // Wagen liegt längs (x), die Säulen stehen daneben (z), die Tragarme darunter
+  for (const dz of [-1.45, 1.45]) { group.add(box(0.35, 3.1, 0.35, 0x1f5fbf, 4.3, 1.6, 1.4 + dz), box(0.5, 0.15, 0.5, 0x2a2d31, 4.3, 0.18, 1.4 + dz)); }
+  group.add(box(3.4, 0.2, 0.3, 0x6a7077, 4.3, 1.15, 0.85), box(3.4, 0.2, 0.3, 0x6a7077, 4.3, 1.15, 1.95));
   const car = new Vehicle({ ...VEHICLE_SPECS.sedan, color: 0xc9302c }, 0, 0, 0);
   car.group.position.set(4.3, 1.3, 1.4); car.group.rotation.y = Math.PI / 2;
   group.add(car.group);
   // Werkzeugwand (Lochwand) und Werkzeugwagen
-  group.add(box(7.0, 1.8, 0.06, 0xb8bcc2, -2.2, 2.0, -hz + 0.07));
+  group.add(box(3.9, 1.8, 0.06, 0xb8bcc2, -3.85, 2.0, -hz + 0.07)); // links neben dem Namensschild
   const tools = [0xc9302c, 0xf2c200, 0x2f80c8, 0x222222, 0xdddddd];
-  for (let k = 0; k < 14; k++) group.add(box(0.1, 0.5 + (k % 3) * 0.12, 0.05, tools[k % tools.length], -5.4 + k * 0.5, 2.0 + (k % 2) * 0.35, -hz + 0.12));
+  for (let k = 0; k < 8; k++) group.add(box(0.1, 0.5 + (k % 3) * 0.12, 0.05, tools[k % tools.length], -5.5 + k * 0.48, 2.0 + (k % 2) * 0.35, -hz + 0.12));
   group.add(box(1.6, 1.2, 0.7, 0xc8321f, -5.4, 0.7, -hz + 0.5));
   for (let k = 0; k < 4; k++) group.add(box(1.5, 0.02, 0.02, 0x2a2d31, -5.4, 0.35 + k * 0.28, -hz + 0.86));
   // Reifenregal links
