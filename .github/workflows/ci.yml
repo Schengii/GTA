@@ -24,9 +24,7 @@ jobs:
           for f in dist/assets/*.js; do
             echo "- $(basename "$f"): $(( $(stat -c%s "$f") / 1000 )) kB" >> "$GITHUB_STEP_SUMMARY"
           done
-          size=$(stat -c%s dist/assets/index-*.js)
-          echo "Spielcode: $size Bytes (Budget 650000)"
-          test "$size" -le 650000
+          npm run size # Start-Chunks ohne Three.js, Budget 650 kB (scripts/bundle-size.mjs)
 
   e2e:
     runs-on: ubuntu-latest
