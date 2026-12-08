@@ -130,6 +130,8 @@ export const DODGE_SPEED = 6.5, DODGE_TIME = 0.42, DODGE_CHANCE = 0.75, FREEZE_T
 const DODGE_MIN_SPEED = 6, DODGE_WARN = 0.7;
 /** So lange (s) nach einem Sprung bleibt die Seite gemerkt (sonst springt er bei einem nachgeführten Auto hin und her). */
 export const DODGE_MEMORY = 2.5;
+/** Unter diesem Tempo (m/s) fährt ein KI-Wagen Passanten nicht an, sondern drängt sie zur Seite (Rangieren, Anfahren an der Kreuzung). */
+export const GENTLE_SPEED = 7;
 
 /**
  * Fährt ein Auto direkt auf den Passanten zu (rein): Sprung weg von der Fahrlinie oder Erstarren (vx = vz = 0), sonst null.
@@ -542,8 +544,8 @@ export class PedestrianManager {
         if (d > 12 || Math.abs(v.group.position.y - p.human.group.position.y) > 2.2) continue; // anderes Stockwerk (Brücke/Straße darunter)
         const s = Math.sin(v.heading), c = Math.cos(v.heading);
         const lx = dx * -c + dz * s, lz = dx * s + dz * c;
-        if (Math.abs(lx) < v.spec.width / 2 + 0.3 && Math.abs(lz) < v.spec.length / 2 + 0.3 && v.careful && v.aiControlled && !p.injured) {
-          // Einsatzfahrer bremst: der Passant wird seitlich aus dem Weg gedrängt und stolpert, statt angefahren zu werden
+        if (Math.abs(lx) < v.spec.width / 2 + 0.3 && Math.abs(lz) < v.spec.length / 2 + 0.3 && (v.careful || sp < GENTLE_SPEED) && v.aiControlled && !p.injured) {
+          // Einsatzfahrer bremst (oder ein KI-Wagen rangiert langsam): der Passant wird seitlich aus dem Weg gedrängt und stolpert, statt angefahren zu werden
           const side = lx >= 0 ? 1 : -1, push = v.spec.width / 2 + 0.35 - Math.abs(lx);
           this.offGraph(p);
           p.x += -c * side * push; p.z += s * side * push;
