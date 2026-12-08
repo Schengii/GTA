@@ -30,7 +30,7 @@ Mein GTA: Three.js/TypeScript/Vite-Browserspiel (`npm run dev`, Port 5173). Stan
 ## Offene Punkte
 - Handtest fehlt (M1): Controller, Ton, schwacher Grafikchip, Spielgefühl von Sprüngen, Einsatzfahrten, Zielen, Fluchten und Panzer (Checkliste `docs/SPIELTEST.md`).
 - Notruf: 2,1 % der Anfahrten mit Einzelsprung bei `FINAL_LIMIT` (Rauschgrenze). Verworfen: Ziel `roadSpotNear` statt Spieler (5,2 %), langsamere Kurven für lange Wagen (2,6 %).
-- Wüstenrennen-Balance im Handtest prüfen: Gegner-Sportwagen fährt im Gelände ~147 km/h (erster nach ~40 s bei ~1,4 km), der Spieler im Sportwagen ~190 km/h, im Sedan nur ~137 km/h.
+- Wüstenrennen-Balance (gemessen 2026-12-08, drei Seeds): schnellster Gegner bis 190 km/h, im Ziel nach 39 bis 56 s (Strecke 1,35 bis 1,5 km); Spieler im Sportwagen ~30 bis 33 s (klarer Sieg), in der Limousine ~41 bis 46 s (knapp). Keine Änderung nötig; der Unterschied nach Fahrzeug ist gewollt.
 - Bundle 634,5 von 650 kB (2026-12-08, `perf/tram-nachladen`: Straßenbahn nachgeladen; davor Rennen, Einsatzdienst, Bautrupp). Achtung: Rolldown fasst Chunks je nach Importgraph neu zusammen (`siteLayout` steckt seitdem im Hauptbundle, `vcGeo` ist ein eigener Chunk). Zum Vergleich immer alle Chunks ansehen, die beim Start laden. Weiterer Kandidat: Unternehmen (~9 kB, hängt aber an Spielstand und Ladenpreisen).
 - Unternehmen-Balance im Handtest: Rendite nach 25 bis 30 Spieltagen (4 bis 5 Stunden Spielzeit), Überfallrate (`RAID_EVERY`) und Lieferengpass (`SUPPLY_EVERY`) prüfen.
 - Ideen: weitere selten genutzte Teile nachladen (Wrack-Einsatz seit 2026-12-03 nachgeladen; `cordon.ts` bleibt wegen der Unfallermittlung im Hauptbundle).
@@ -45,4 +45,4 @@ Mein GTA: Three.js/TypeScript/Vite-Browserspiel (`npm run dev`, Port 5173). Stan
 
 - Fahrgefühl (entschieden 2026-12-08: bleibt so, arcadehaft): Bei hohem Tempo lenken Autos ohne Rutschen sehr eng (Sportwagen 20 m Kreis bei 155 km/h, Messwerte in `docs/SPIELTEST.md`). Wer mehr Untersteuern möchte, ändert den Nenner in `steerAngle` (`vehicle.ts`); vorher Rennen, Verfolgung und Einsatzfahrten (`e2e`) prüfen, weil die KI dieselbe Physik nutzt.
 - Bundle-Budget misst seit 2026-12-08 die Start-Chunks (`npm run size`, 639,8 kB von 650 kB). Versuch, die Unternehmen-Verdrahtung nachzuladen: spart nur 0,6 kB, weil Rolldown dafür `human`, `vehicle` und `trafficAI` abspaltet (verworfen). Lohnend wären nur große, abgegrenzte Teile ohne gemeinsame Module mit dem Start.
-- `perf.e2e.ts` Basis: Draw-Calls schwanken stark (Einzelläufe 61 bis 100, einmal 123 im vollen Lauf unter Last, Budget 120; 2026-12-08). Seltener Ausreißer, kein Code-Bezug; bei Häufung Ursache in der Basis suchen (Militär-Fahrzeuge, Flugzeuge).
+- `perf.e2e.ts` Basis: Die Schwankung (45 bis 157 Draw-Calls) kam von der Fahndung, die nach dem Teleport ins Sperrgebiet in 12 s auf 5 Sterne stieg; der Test lässt sie jetzt ruhen (52 bis 77).
