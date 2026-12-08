@@ -1,3 +1,4 @@
+import { money } from '../ui/html';
 /**
  * Überfälle als Abläufe statt Einzeltastendruck (rein, ohne DOM, per Env verdrahtet):
  *  - Laden: Verkäufer hebt die Hände, öffnet die Kasse (Fortschritt), drückt evtl. den stillen Alarm, duckt sich danach.
@@ -67,7 +68,7 @@ export function createShopHoldup(env: ShopHoldupEnv) {
           if (!alarmed) env.alarm(false); // spätestens beim Verlassen ruft er die Polizei
           alarmed = true;
           const loot = env.pay();
-          env.banner(`ÜBERFALL  +$${loot}`);
+          env.banner(`ÜBERFALL  +${money(loot)}`);
           phase = 'paid'; t = 0;
         }
       } else if (phase === 'paid') {
@@ -129,7 +130,7 @@ export function createVanHeist(env: VanHeistEnv, guard = false) {
           phase = 'done';
           if (guard) env.guardFlee?.();
           env.dropLoot();
-          env.banner(`TRANSPORTER AUSGERAUBT  +$${env.pay()}`);
+          env.banner(`TRANSPORTER AUSGERAUBT  +${money(env.pay())}`);
         }
       }
     },

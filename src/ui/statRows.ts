@@ -4,11 +4,12 @@ import { levelInfo } from '../gameplay/level';
 import { stuntCount } from '../gameplay/stunts';
 import { ramps } from '../world/ramps';
 import { COLLECTIBLE_COUNT, foundCount } from '../world/collectibles';
+import { money as fmtMoney } from './html';
 
 /** Zeilen der Statistikseite im Menü (Beschriftung, Wert). */
 export function statRows(progress: ProgressData, money: number, earned: number, jobsDone: number, biz?: { earned: number; defended: number; owned: number }): [string, string][] {
   return [
-    ...(biz && (biz.owned || biz.earned) ? [['Unternehmen (Umsatz / abgewehrte Überfälle)', `${biz.owned} · $${biz.earned} / ${biz.defended}`] as [string, string]] : []),
+    ...(biz && (biz.owned || biz.earned) ? [['Unternehmen (Umsatz / abgewehrte Überfälle)', `${biz.owned} · ${fmtMoney(biz.earned)} / ${biz.defended}`] as [string, string]] : []),
     ['Spielzeit', formatDuration(progress.playSeconds)],
     ['Getötete Passanten', String(progress.kills)],
     ['Besiegte Polizisten', String(progress.copKills)],
@@ -17,15 +18,15 @@ export function statRows(progress: ProgressData, money: number, earned: number, 
     ['Level', `${levelInfo(progress.xp).level} (${progress.xp} XP)`],
     ['Gestorben', String(progress.deaths)],
     ['Festgenommen', String(progress.busted)],
-    ['Geld eingenommen', `$${earned}`],
-    ['Aktuelles Geld', `$${money}`],
+    ['Geld eingenommen', fmtMoney(earned)],
+    ['Aktuelles Geld', fmtMoney(money)],
     ['Schüsse abgegeben', String(progress.shots)],
     ['Strecke', formatDistance(progress.distance)],
     ['Aufträge erledigt', String(jobsDone)],
     ['Beute eingesammelt', String(progress.pickups)],
     ['Stunt-Sprünge', `${stuntCount(progress.stuntMask)} / ${ramps().length}`],
     ['Weitester Sprung', `${progress.bestJump} m`],
-    ['Beste Fahrkunst-Kombo', `$${progress.bestSkill}`],
+    ['Beste Fahrkunst-Kombo', fmtMoney(progress.bestSkill)],
     ['Straßenrennen gewonnen', String(progress.racesWon)],
     ['Schießstand-Rekord', `${progress.rangeBest} Treffer`],
     ['Tierfotos', `${photoCount(progress.photoMask)} / ${PHOTO_KINDS.length}`],

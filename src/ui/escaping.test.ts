@@ -14,7 +14,6 @@ const REVIEWED: Record<string, string[]> = {
     'html', // render(): Aufrufer liefern fertiges, escaptes HTML
     'msg', // Tastenbelegung: schon mit esc gebaut
     'r.key', 'r.code', // feste Schlüssel der Einstellungen bzw. KeyboardEvent.code-Werte aus der Belegungstabelle
-    'loss', 'bail', // Zahlen
   ],
   'ui/phone.ts': ['clock()'], // Uhrzeit hh:mm
   'ui/shopMenu.ts': ['label', 'right', 'maxKey'], // item(): Aufrufer escapen Bezeichnungen, Preise sind Zahlen
@@ -51,6 +50,7 @@ const SAFE = [
   /esc\(/, // Baustein, der selbst escapt (map über Zeilen)
   new RegExp(String.raw`^[\w.!=&|() ]+ \? ${literal} : ${literal}$`), // Ternär aus Texten
   /^(i|n|[\w.]+ \+ 1|[\w.]+\.length)$/, // Zähler und Längen
+  /^money\([\w.]+\)$/, // Geldbetrag: nur $, Ziffern und Punkte
 ];
 
 function findUnreviewed() {

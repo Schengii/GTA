@@ -1,3 +1,4 @@
+import { money } from '../ui/html';
 /**
  * Wertung von Stunt-Sprüngen (rein, ohne Three.js): misst Flugzeit, Weite und Höhe eines Fahrzeugs zwischen Absprung
  * und Landung. Der erste Sprung über die Zielweite einer Rampe (`world/ramps.ts`) zählt als geschafft (Bit in `mask`,
@@ -78,5 +79,5 @@ export class StuntTracker {
 export function stuntMessage(r: StuntResult, done: number, total: number): string {
   const f = (n: number) => n.toFixed(1).replace('.', ',');
   const head = r.first ? `EINZIGARTIGER SPRUNG ${done}/${total}` : 'STUNT-SPRUNG';
-  return `${head} · ${Math.round(r.dist)} m · ${f(r.air)} s Luft${r.reward > 0 ? ` · +$${r.reward}` : ''}`;
+  return `${head} · ${Math.round(r.dist)} m · ${f(r.air)} s Luft${r.reward > 0 ? ` · +${money(r.reward)}` : ''}`;
 }

@@ -57,9 +57,9 @@ describe('Handy', () => {
   it('Bank: Zahlen aktualisieren sich nach dem Einzahlen', () => {
     const { e } = env();
     const m = new PhoneMenu(e); m.show(); m.choose(4);
-    expect(m.view()!.title).toContain('Konto $1000');
+    expect(m.view()!.title).toContain('Konto $1.000');
     m.choose(1);
-    expect(m.view()!.title).toContain('Konto $1100');
+    expect(m.view()!.title).toContain('Konto $1.100');
     expect(m.view()!.title).toContain('Bar $400');
   });
   it('Navi: Ziele mit Entfernung, Auswahl setzt die Markierung', () => {

@@ -4,6 +4,7 @@ import { createShopHoldup, createVanHeist } from './holdup';
 import { groundHeight } from '../world/city';
 import { BANKVAN_SPEC, JEWELVAN_SPEC } from '../traffic/trafficManager';
 import type { Vehicle } from '../vehicles/vehicle';
+import { money } from '../ui/html';
 
 /**
  * Verdrahtung der Überfälle (Transporter, Marktstand) mit der Spielwelt. Die Abläufe selbst stehen rein in `holdup.ts`;
@@ -147,7 +148,7 @@ export function createVanHeistRunner(env: VanHeistEnv) {
     for (let i = bags.length - 1; i >= 0; i--) {
       const b = bags[i]; b.t += dt;
       if (env.onFoot() && b.t > 1.2 && Math.hypot(b.m.position.x - px, b.m.position.z - pz) < 1.3 && Math.abs(b.m.position.y - env.player().y) < 2.5) {
-        env.earn(b.val); env.sfxClick(); env.banner(`BEUTESACK  +$${b.val}`);
+        env.earn(b.val); env.sfxClick(); env.banner(`BEUTESACK  +${money(b.val)}`);
         env.scene.remove(b.m); bags.splice(i, 1); continue;
       }
       const k = Math.min(b.t, 0.6);

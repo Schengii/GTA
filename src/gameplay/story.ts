@@ -1,5 +1,6 @@
 import { CELL } from '../world/city';
 import { ROAD_CENTER, intersectionCenter } from '../traffic/trafficAI';
+import { money } from '../ui/html';
 
 export interface Line { who: string; text: string }
 
@@ -142,7 +143,7 @@ export class StoryRunner {
         if (this.phase === 'intro') { this.phase = 'play'; this.obj = 0; this.entered = false; }
         else {
           const pay = Math.round(ch.reward * this.mult);
-          out.push({ cmd: 'money', amount: pay }, { cmd: 'banner', text: `${ch.title.split(':')[0].toUpperCase()} ABGESCHLOSSEN  +$${pay}` });
+          out.push({ cmd: 'money', amount: pay }, { cmd: 'banner', text: `${ch.title.split(':')[0].toUpperCase()} ABGESCHLOSSEN  +${money(pay)}` });
           out.push(...this.cleanup(true));
           this.index++;
           if (this.loop && this.index >= this.chapters.length) { this.index = 0; this.rounds++; }

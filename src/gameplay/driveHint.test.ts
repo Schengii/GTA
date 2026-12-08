@@ -9,7 +9,7 @@ describe('driveHint', () => {
     expect(driveHint({ ...base, slow: false })).toBe('');
   });
   it('bietet an der Werkstatt den Verkauf an', () => {
-    expect(driveHint({ ...base, sellPrice: 1200 })).toBe('E: Auto verkaufen (+$1200) · F: aussteigen');
+    expect(driveHint({ ...base, sellPrice: 1200 })).toBe('E: Auto verkaufen (+$1.200) · F: aussteigen');
   });
   it('nennt Taxi- und Einsatzdienst', () => {
     expect(driveHint({ ...base, taxiDuty: false })).toBe('F: aussteigen · J: Taxi-Dienst starten');

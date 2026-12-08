@@ -1,3 +1,4 @@
+import { money } from '../ui/html';
 /**
  * Sprit und Tankstelle (aus main.ts ausgelagert, ohne DOM testbar): Verbrauch mit einmaliger Warnung, Tanken an der Zapfsäule
  * auf Rechnung (im Kiosk bezahlen), Tankbetrug beim Wegfahren, Benzinkanister und Pannenhilfe (Taste K).
@@ -49,9 +50,9 @@ export function createFuel(env: FuelEnv) {
   function payDebt(): { ok: boolean; msg: string } {
     if (debt <= 0) return { ok: false, msg: 'Es ist keine Rechnung offen.' };
     const price = Math.ceil(debt);
-    if (env.money() < price) return { ok: false, msg: `Du brauchst $${price}.` };
+    if (env.money() < price) return { ok: false, msg: `Du brauchst ${money(price)}.` };
     env.pay(price); debt = 0; at = null;
-    return { ok: true, msg: `Rechnung bezahlt: $${price}.` };
+    return { ok: true, msg: `Rechnung bezahlt: ${money(price)}.` };
   }
 
   /** Taste K: Kanister in den Wagen `v` (gefahren oder in der Nähe), sonst Pannenhilfe, wenn der gefahrene Wagen leer ist. */
@@ -76,11 +77,11 @@ export function createFuel(env: FuelEnv) {
     const pump = env.pumpNear(car.x, car.z, 4.5);
     if (!pump || car.speed > 2.5 || car.fuel > 97) return;
     const cost = Math.ceil((100 - car.fuel) * FUEL_PRICE); // wie die Rechnung im Kiosk (aufgerundet)
-    env.hint(`E: tanken (${Math.round(100 - car.fuel)} % = $${cost}, bezahlen im Kiosk)`);
+    env.hint(`E: tanken (${Math.round(100 - car.fuel)} % = ${money(cost)}, bezahlen im Kiosk)`);
     if (!tap) return;
     debt += (100 - car.fuel) * FUEL_PRICE; at = { x: pump.x, z: pump.z };
     car.fuel = 100; warn = null; env.pumpSound();
-    env.banner(`GETANKT – RECHNUNG $${Math.ceil(debt)}, BITTE IM KIOSK BEZAHLEN`);
+    env.banner(`GETANKT – RECHNUNG ${money(Math.ceil(debt))}, BITTE IM KIOSK BEZAHLEN`);
   }
 
   return {
