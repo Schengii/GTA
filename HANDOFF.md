@@ -25,17 +25,17 @@ Mein GTA: Three.js/TypeScript/Vite-Browserspiel (`npm run dev`, Port 5173). Stan
 - Leistungsbudget 510k/550k/110k Dreiecke (`e2e/perf.e2e.ts`, misst auch Flughafen, Basis, Abendsonne und Unfallort); zuletzt (2026-12-07, nach `viewOrder`) Stadt 379k, Stadtrand 441k, Abendsonne 393k, Unfallort 476k, Wüste 92k. In der Stadt ist wieder Luft für Details.
 - Grafikstufe spart Pixel, nicht CPU. Bundle-Budget 650 kB (2026-12-03 von 630 kB angehoben; zuletzt 621,1 kB, Three.js eigener Chunk; nachgeladen werden Flughafen-/Basis-Deko `world/siteDecor.ts` und die Innenräume `world/interior.ts`).
 - PRs öffnet Claude, gemergt wird nur nach Freigabe; eigene Dev-Server beenden.
-- Browsertests mit `?seed` hängen vom Zufallsstrom ab: eine Änderung an der Zahl der `Math.random`-Aufrufe kann Szenarien verschieben. Prüfungen daher über Zeitfenster (Höchstwerte), nicht über Einzelwerte.
+- Browsertests mit `?seed` hängen vom Zufallsstrom ab: eine Änderung an der Zahl der `Math.random`-Aufrufe kann Szenarien verschieben. Prüfungen daher über Zeitfenster (Höchstwerte), nicht über Einzelwerte. Auch Three.js zieht für jedes neue Mesh, Material und jede Geometrie eine UUID aus `Math.random`: Wer Meshes später baut (Nachladen), verschiebt den Strom für alles danach (2026-12-08 beim Nachladen der Straßenbahn: `einsatzdienst` und `unfallort` liefen danach anders ab und deckten zwei echte Fehler auf).
 
 ## Offene Punkte
 - Handtest fehlt (M1): Controller, Ton, schwacher Grafikchip, Spielgefühl von Sprüngen, Einsatzfahrten, Zielen, Fluchten und Panzer (Checkliste `docs/SPIELTEST.md`).
 - Notruf: 2,1 % der Anfahrten mit Einzelsprung bei `FINAL_LIMIT` (Rauschgrenze). Verworfen: Ziel `roadSpotNear` statt Spieler (5,2 %), langsamere Kurven für lange Wagen (2,6 %).
 - Wüstenrennen-Balance im Handtest prüfen: Gegner-Sportwagen fährt im Gelände ~147 km/h (erster nach ~40 s bei ~1,4 km), der Spieler im Sportwagen ~190 km/h, im Sedan nur ~137 km/h.
-- Bundle 636,8 von 650 kB (2026-12-07, `feat/nachladen`: Rennen, Einsatzdienst, Bautrupp nachgeladen, F4-Debug nur im Dev-Modus). Weitere Kandidaten, gemessen per Sourcemap: Unternehmen (~9 kB, hängt aber an Spielstand und Ladenpreisen), Straßenbahn (`trains/tram.ts` ~12 kB, läuft immer).
+- Bundle 634,5 von 650 kB (2026-12-08, `perf/tram-nachladen`: Straßenbahn nachgeladen; davor Rennen, Einsatzdienst, Bautrupp). Achtung: Rolldown fasst Chunks je nach Importgraph neu zusammen (`siteLayout` steckt seitdem im Hauptbundle, `vcGeo` ist ein eigener Chunk). Zum Vergleich immer alle Chunks ansehen, die beim Start laden. Weiterer Kandidat: Unternehmen (~9 kB, hängt aber an Spielstand und Ladenpreisen).
 - Unternehmen-Balance im Handtest: Rendite nach 25 bis 30 Spieltagen (4 bis 5 Stunden Spielzeit), Überfallrate (`RAID_EVERY`) und Lieferengpass (`SUPPLY_EVERY`) prüfen.
 - Ideen: weitere selten genutzte Teile nachladen (Wrack-Einsatz seit 2026-12-03 nachgeladen; `cordon.ts` bleibt wegen der Unfallermittlung im Hauptbundle).
 
-- `e2e/unfallort.e2e.ts` wieder grün (2026-12-08, `fix/unfallort`): Einsatzwagen bremsen vor stehenden Wagen vor der Front (`noseBlocked`), Abrücken gestaffelt (`sceneBusy`) und langsam vom Wrack weg; pushes 20 → 0. Verworfen: Notweg `turnaroundLegs` mit Fahrzeugprüfung (Winde reißt das Wrack im Rettungstest 27-mal herum).
+- `e2e/unfallort.e2e.ts` wieder grün (2026-12-08, `fix/unfallort`): Einsatzwagen bremsen vor stehenden Wagen vor der Front (`noseBlocked`), Abrücken gestaffelt (`sceneBusy`) und langsam vom Wrack weg; pushes 20 → 0. Verworfen: Notweg `turnaroundLegs` mit Fahrzeugprüfung (Winde reißt das Wrack im Rettungstest 27-mal herum). Danach (`perf/tram-nachladen`): Ermittlungsstreife hält bei einem Wrack 16 m vor dem Unfallpunkt (`WRECK_STOP`), damit der Abschleppwagen rangieren kann, und fährt beim Abrücken selbst weg (Überlappung 258 → 15). Der Notweg prüft weiterhin keine Fahrzeuge.
 - CI läuft nicht (2026-12-08): GitHub startet keine Jobs, weil eine Zahlung fehlgeschlagen ist oder das Ausgabenlimit erreicht ist (Billing & plans). PR #59 ist deshalb ungeprüft; bis dahin lokal `npm run check` und `npm run e2e`.
 
 ## Nächster Schritt

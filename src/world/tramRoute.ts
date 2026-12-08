@@ -103,3 +103,14 @@ export const TRAM_STOPS: readonly { s: number }[] = (() => {
   }
   return out;
 })();
+
+/** Längen der drei Wagenteile der Straßenbahn und Abstand im Gelenk (m); Gesamtlänge (hier, damit Kamera und Karte `trains/tram.ts` nicht statisch laden). */
+export const TRAM_SECTIONS: readonly number[] = [9.5, 6.5, 9.5], TRAM_JOINT = 0.7;
+export const TRAM_TOTAL = TRAM_SECTIONS.reduce((a, b) => a + b, 0) + TRAM_JOINT * (TRAM_SECTIONS.length - 1);
+/** Abstand des Haltestellenschilds von der Gleismitte (rechter Gehweg, Türseite). */
+export const TRAM_STOP_SIDE = 7.6;
+/** Lage der Haltestellenschilder (Index wie `TRAM_STOPS`), Blickrichtung der Fahrtrichtung. */
+export const TRAM_STOP_SPOTS: readonly { x: number; z: number; heading: number }[] = TRAM_STOPS.map((st) => {
+  const p = tramPoint(st.s);
+  return { x: p.x - Math.cos(p.heading) * TRAM_STOP_SIDE, z: p.z + Math.sin(p.heading) * TRAM_STOP_SIDE, heading: p.heading };
+});

@@ -16,6 +16,10 @@ export const INVESTIGATE_TIME = 25;
 export const MAX_INVESTIGATIONS = 2;
 /** Dauer einer Zeugenbefragung (s), Abstand des Beamten zum Zeugen (m), Umkreis, in dem Zeugen zum Einsatz gehören (m). */
 export const QUESTION_TIME = 7, QUESTION_GAP = 1.3, WITNESS_REACH = 45;
+/** Abrücken: Ziel so weit voraus (m); spätestens nach AWAY_LIMIT s übernimmt die normale Streifen-KI. */
+export const AWAY_DIST = 120, AWAY_LIMIT = 30;
+/** Haltabstand zum Unfallpunkt (m), wenn dort (im Umkreis WRECK_NEAR) ein Wrack liegt. */
+export const WRECK_STOP = 16, WRECK_NEAR = 10;
 
 /** Zeugen am Ort (umgesetzt von `PedestrianManager`): finden, befragen (je Bild), Befragung beenden (`null`). */
 export interface WitnessDesk<W extends { x: number; z: number } = { x: number; z: number }> {
@@ -27,6 +31,8 @@ const WALK = 1.9;
 type Phase = 'drive' | 'work' | 'back' | 'leave';
 interface Investigation {
   x: number; z: number;
+  /** Ziel beim Wegfahren vom Unfallort (Phase leave). */
+  away?: { x: number; z: number };
   cop: Cop;
   phase: Phase;
   t: number;
@@ -52,8 +58,6 @@ interface Investigation {
  */
 export class Investigations {
   readonly list: Investigation[] = [];
-  /** Abgerückte Streifen: fahren langsam vom Tatort weg, bis sie `SCENE_R` + 30 m entfernt sind (dann normale Streife). */
-  private leaving: { v: Vehicle; x: number; z: number }[] = [];
   private flash = 0;
   /** Zeugen am Ort (von `main.ts` gesetzt: die Passanten). */
   witnesses: WitnessDesk<any> | null = null;
@@ -163,8 +167,6 @@ export class Investigations {
 
   update(dt: number, px: number, pz: number, world: ChunkManager | null) {
     this.flash += dt;
-    this.leaving = this.leaving.filter((l) => this.vehicles.includes(l.v) && !l.v.wrecked && Math.hypot(l.v.x - l.x, l.v.z - l.z) < SCENE_R + 30);
-    for (const l of this.leaving) leaveSlow(l.v, l.x, l.z);
     for (let i = this.list.length - 1; i >= 0; i--) {
       const n = this.list[i], v = n.cop.vehicle;
       n.t += dt;
@@ -181,8 +183,10 @@ export class Investigations {
       const lamp = Math.sin(this.flash * 12) > 0 ? 1 : 2;
       if (n.phase === 'drive') {
         this.police.setBeaconPhase(n.cop, lamp);
-        const d = driveTo(v, n.drive, n.x, n.z, 9, dt, world, this.vehicles);
-        if ((d < 11 && v.speed < 1.5) || n.t > 120) {
+        // Liegt am Unfallort ein Wrack, weiter hinten halten: der Abschleppwagen braucht dort Platz zum Rangieren
+        const stop = this.vehicles.some((o) => o.wrecked && Math.hypot(o.x - n.x, o.z - n.z) < WRECK_NEAR) ? WRECK_STOP : 9;
+        const d = driveTo(v, n.drive, n.x, n.z, stop, dt, world, this.vehicles);
+        if ((d < stop + 2 && v.speed < 1.5) || n.t > 120) {
           n.phase = 'work'; n.t = 0; v.anchored = true; v.vx = 0; v.vz = 0; // steht fest am Tatort
           const s = Math.sin(v.heading), c = Math.cos(v.heading);
           for (const k of [0, 1]) { // Beamte steigen auf der Beifahrerseite aus und gehen zum Tatort
@@ -234,12 +238,22 @@ export class Investigations {
         if (n.cordon && (waiting === 0 || n.t > 20)) this.dropCones(n);
         if (waiting === 0 || n.t > 20) { for (const o of n.cops) if (this.police.officers.includes(o)) this.removeCop(o); n.phase = 'leave'; n.t = 0; }
       } else {
-        // Abfahrt gestaffelt: rollen am Ort schon zwei Wagen (andere Einsatzwagen rücken ab oder kommen an), kurz warten
-        if (n.t < LEAVE_WAIT && sceneBusy(v, n.x, n.z, this.vehicles)) { v.update(dt, { throttle: 0, steer: 0, handbrake: true }, world); continue; }
-        // Abfahrt: ab jetzt wie ein Streifenwagen ohne Fahndung (fährt zur Wache und parkt dort)
-        this.police.setBeaconPhase(n.cop, 0); v.anchored = false; v.careful = false;
+        if (!n.away) {
+          // Abfahrt gestaffelt: rollen am Ort schon zwei Wagen (andere Einsatzwagen rücken ab oder kommen an), kurz warten
+          if (n.t < LEAVE_WAIT && sceneBusy(v, n.x, n.z, this.vehicles)) { v.update(dt, { throttle: 0, steer: 0, handbrake: true }, world); continue; }
+          this.police.setBeaconPhase(n.cop, 0); v.anchored = false;
+          n.away = { x: v.x + Math.sin(v.heading) * AWAY_DIST, z: v.z + Math.cos(v.heading) * AWAY_DIST }; n.t = 0;
+          n.drive = { side: 0, stuckT: 0, reverseT: 0 };
+        }
+        // Erst vom Unfallort wegfahren wie ein Einsatzwagen (um stehende Wagen herum, nie hineinschieben, langsam),
+        // danach wie ein Streifenwagen ohne Fahndung (fährt zur Wache und parkt dort)
+        if (Math.hypot(v.x - n.x, v.z - n.z) < SCENE_R + 30 && n.t < AWAY_LIMIT) {
+          driveTo(v, n.drive, n.away.x, n.away.z, 4, dt, world, this.vehicles);
+          leaveSlow(v, n.x, n.z);
+          continue;
+        }
+        v.careful = false;
         this.police.cops.push(n.cop);
-        this.leaving.push({ v, x: n.x, z: n.z });
         this.list.splice(i, 1);
       }
     }
@@ -248,6 +262,5 @@ export class Investigations {
   clear() {
     for (const n of this.list) { this.endQuestion(n); for (const o of n.cops) this.removeCop(o); this.dropCones(n); }
     this.list.length = 0;
-    this.leaving.length = 0;
   }
 }

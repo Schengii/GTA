@@ -46,7 +46,13 @@ test('Einsatzdienst: Rettungswagen, Feuerwehr und Streife bringen Geld und zähl
     const wreck = g.getDutyWreck();
     out.fire = { offered: g.duty.phase, burning: !!wreck && wreck.burn > 0 };
     m0 = money();
-    park(g, car, wreck.x + 9, wreck.z + 4, 150);
+    // freien Platz 8 bis 12 m neben dem Wrack suchen (in einem Haus oder Wagen schöbe die Kollision die Feuerwehr weit weg)
+    let spot = { x: wreck.x + 9, z: wreck.z + 4 };
+    search: for (const r of [9, 11, 8, 12]) for (let k = 0; k < 16; k++) {
+      const x = wreck.x + Math.cos(k * Math.PI / 8) * r, z = wreck.z + Math.sin(k * Math.PI / 8) * r;
+      if (!g.city.pushOutCircle(x, z, 2.4) && !g.vehicles.some((v: any) => v !== car && Math.hypot(v.x - x, v.z - z) < 6)) { spot = { x, z }; break search; }
+    }
+    park(g, car, spot.x, spot.z, 150);
     out.fire.gain = money() - m0; out.fire.burnAfter = wreck.burn;
     window.dispatchEvent(new KeyboardEvent('keydown', { code: 'KeyF' })); g.step(0.05); window.dispatchEvent(new KeyboardEvent('keyup', { code: 'KeyF' }));
     for (let i = 0; i < 60; i++) g.step(0.05);

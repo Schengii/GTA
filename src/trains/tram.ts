@@ -3,7 +3,7 @@ import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js
 import { extrudeY, extrudeZ, merge, nosePlan, rod, roofProfile, taperZ, vbox, vcyl, type Geo } from '../render/vcGeo';
 import { signalState } from '../traffic/signals';
 import type { Vehicle } from '../vehicles/vehicle';
-import { TRAM_LENGTH, TRAM_SEGS, TRAM_SIGNALS, TRAM_STOPS, TRAM_HALF_W, TRAM_R, TRACK_HALF, tramPoint, type TramSeg } from '../world/tramRoute';
+import { TRAM_JOINT, TRAM_LENGTH, TRAM_SECTIONS, TRAM_SEGS, TRAM_SIGNALS, TRAM_STOPS, TRAM_STOP_SIDE, TRAM_STOP_SPOTS, TRAM_HALF_W, TRAM_R, TRAM_TOTAL, TRACK_HALF, tramPoint, type TramSeg } from '../world/tramRoute';
 
 /**
  * Straßenbahn auf dem Ring (world/tramRoute.ts): dreiteilige Niederflurwagen mit Gelenken, fahren im Kreis, halten an
@@ -12,17 +12,8 @@ import { TRAM_LENGTH, TRAM_SEGS, TRAM_SIGNALS, TRAM_STOPS, TRAM_HALF_W, TRAM_R, 
  * Mitfahren wie im Zug: `TramCar` hat Lage, Richtung, Tempo und Gruppe.
  */
 export const TRAM_VMAX = 12, TRAM_VCURVE = 4.5, TRAM_ACCEL = 1.2, TRAM_BRAKE = 1.6, TRAM_EMERGENCY = 4, TRAM_DWELL = 9;
-/** Längen der drei Wagenteile, Abstand im Gelenk; Breite der Bahn. */
-const SECTIONS = [9.5, 6.5, 9.5], JOINT = 0.7, W = TRAM_HALF_W * 2;
-export const TRAM_TOTAL = SECTIONS.reduce((a, b) => a + b, 0) + JOINT * (SECTIONS.length - 1);
+const SECTIONS = TRAM_SECTIONS, JOINT = TRAM_JOINT, W = TRAM_HALF_W * 2;
 const WIRE_Y = 5.6;
-/** Abstand des Haltestellenschilds von der Gleismitte (rechter Gehweg, Türseite). */
-export const TRAM_STOP_SIDE = 7.6;
-/** Lage der Haltestellenschilder (Index wie `TRAM_STOPS`), Blickrichtung der Fahrtrichtung. */
-export const TRAM_STOP_SPOTS: readonly { x: number; z: number; heading: number }[] = TRAM_STOPS.map((st) => {
-  const p = tramPoint(st.s);
-  return { x: p.x - Math.cos(p.heading) * TRAM_STOP_SIDE, z: p.z + Math.sin(p.heading) * TRAM_STOP_SIDE, heading: p.heading };
-});
 
 export interface TramCar {
   x: number; z: number; heading: number; speed: number; wrecked: false;
