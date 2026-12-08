@@ -21,6 +21,7 @@ Mein GTA: Three.js/TypeScript/Vite-Browserspiel (`npm run dev`, Port 5173). Stan
 - `feat/karte-umland` (auf #56): große Karte mit Flughafen- und Basisfläche, festen Symbolen und Gebietsnamen des Umlands. Landstraßen ohne Stadtnamen, Autobahn als „A1“ beschriftet.
 
 ## Entscheidungen
+- Entschieden 2026-12-08: `main.ts` wird nicht weiter zerlegt (kein Nutzen im Spiel); Notruf-Einzelsprung bei `FINAL_LIMIT` (2,1 %) bleibt; Unternehmen-Rendite (25 bis 30 Spieltage) bleibt.
 - Straßenraster bleibt; neue Optik nur mit eigenem Zufallsstrom. Rampen nur im Umland, abseits der Straßen (kein KI-Verkehr hinein).
 - Leistungsbudget 510k/550k/110k Dreiecke (`e2e/perf.e2e.ts`, misst auch Flughafen, Basis, Abendsonne und Unfallort); zuletzt (2026-12-07, nach `viewOrder`) Stadt 379k, Stadtrand 441k, Abendsonne 393k, Unfallort 476k, Wüste 92k. In der Stadt ist wieder Luft für Details.
 - Grafikstufe spart Pixel, nicht CPU. Bundle-Budget 650 kB (2026-12-03 von 630 kB angehoben; zuletzt 621,1 kB, Three.js eigener Chunk; nachgeladen werden Flughafen-/Basis-Deko `world/siteDecor.ts` und die Innenräume `world/interior.ts`).
