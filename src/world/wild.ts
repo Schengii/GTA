@@ -1,7 +1,7 @@
 import { hashCoords, makeRng } from './rng';
 import { filterProps } from './propFilter';
 import { CHUNK_SIZE } from './dims';
-import { BRIDGE_DECK, BRIDGE_HALF, BRIDGE_WIDTH, SEA_LEVEL, TUNNEL_HALF, TUNNEL_HEIGHT, TUNNEL_INNER, TUNNEL_X, TUNNEL_Z, PIER_DECK, PIER_HALF, PIER_LAND, PIER_LEN, PIER_X, PIER_Z, WILD_ROAD_SPACING, ROAD_OFFSET, biomeWeights, bridgeNear, fbm, roadDistance as rawRoadDistance, highwayDist, baseDist, airportDist, terrainHeight, tunnelFloorAt } from './terrain';
+import { BRIDGE_DECK, BRIDGE_HALF, BRIDGE_WIDTH, SEA_LEVEL, TUNNEL_COVER, TUNNEL_HALF, TUNNEL_HEIGHT, TUNNEL_INNER, TUNNEL_X, TUNNEL_Z, tunnelGapBand, tunnelGapX, PIER_DECK, PIER_HALF, PIER_LAND, PIER_LEN, PIER_X, PIER_Z, WILD_ROAD_SPACING, ROAD_OFFSET, biomeWeights, bridgeNear, fbm, roadDistance as rawRoadDistance, highwayDist, baseDist, airportDist, terrainHeight, tunnelFloorAt } from './terrain';
 import { addHighway } from './highway';
 import { addMilitaryBase } from './military';
 import { addAirport } from './airport';
@@ -321,6 +321,17 @@ export function fillWild(data: ChunkData, cx: number, cz: number) {
       }
       P(X, fl + HI, zs, 2 * TUNNEL_INNER + 3.4, 0.9, seg + 0.3, 0xb4b4ae);
       if (n % 5 === 0) data.glows.push({ x: X, y: fl + HI - 0.12, z: zs, w: 0.9, h: 0.12, d: 2.2, color: 0xfff4c8 }); // Deckenleuchten
+    }
+    const [gx0, gx1] = tunnelGapX();
+    for (const sgn of [-1, 1]) { // Portalkopf: deckt die im Geländenetz ausgesparten Zellen zwischen Berg und Straße ab
+      const [za, zb] = tunnelGapBand(sgn), zc = (za + zb) / 2, d = zb - za + 0.6;
+      const fl = tunnelFloorAt(X, TUNNEL_Z + sgn * (TUNNEL_HALF - 0.5)) ?? 0, top = fl + HI + TUNNEL_COVER + 0.3;
+      P((gx0 + gx1) / 2, fl + HI + 0.9, zc, gx1 - gx0 + 0.6, top - fl - HI - 0.9, d, 0xb4b4ae);
+      for (const side of [-1, 1]) {
+        const xi = X + side * (TUNNEL_INNER + 1.2), xo = side > 0 ? gx1 + 0.3 : gx0 - 0.3;
+        P((xi + xo) / 2, fl - 0.5, zc, Math.abs(xo - xi), HI + 1.4, d, 0xcfcfc8);
+        for (let x = Math.min(xi, xo) + 0.8; x < Math.max(xi, xo); x += 1.6) data.colliders.push({ x, z: zc, r: Math.max(1, d / 2), h: HI + 1.4, y: fl - 0.5 });
+      }
     }
     for (const sgn of [-1, 1]) { // Tempo 60 und Warnschild vor den Portalen
       const zs = TUNNEL_Z + sgn * (TUNNEL_HALF + 38), gh = terrainHeight(X + 7.5, zs);

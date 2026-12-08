@@ -5,7 +5,7 @@ import { PROP_SHAPES, propGlassMat, lampPostGeo, lampGlowGeo, signalMastGeo, lea
 import type { StationKind } from './civic';
 import { rayAabb, rayCylinder, type Ray } from '../combat/hitbox';
 import { patchAsphaltMaterial, patchPavingMaterial, patchBuildingMaterial, patchGrassMaterial, patchSidewalkMaterial, patchTerrainMaterial } from '../render/materials';
-import { BRIDGE_HALF, TUNNEL_HALF, TUNNEL_X, TUNNEL_Z, bridgeNear, isCityChunk, terrainColor, terrainHeightExact, TERRAIN_N } from './terrain';
+import { BRIDGE_HALF, TUNNEL_HALF, TUNNEL_X, TUNNEL_Z, bridgeNear, isCityChunk, terrainColor, terrainHeightExact, TERRAIN_N, tunnelGapCell } from './terrain';
 import type { Axis, Light } from '../traffic/signals';
 import { buildLabelMeshes } from '../render/labels';
 
@@ -146,6 +146,7 @@ function buildTerrainMesh(cx: number, cz: number): THREE.Mesh {
   const idx = new Uint32Array(N * N * 6);
   let t = 0;
   for (let j = 0; j < N; j++) for (let i = 0; i < N; i++) {
+    if (tunnelGapCell(x0 + i * step, z0 + j * step)) continue; // Portal: keine schräge Fläche quer durch die Röhre
     const a = j * (N + 1) + i, b = a + 1, c = a + N + 1, d = c + 1;
     idx.set([a, c, b, b, c, d], t); t += 6;
   }
@@ -154,7 +155,7 @@ function buildTerrainMesh(cx: number, cz: number): THREE.Mesh {
   g.setAttribute('normal', new THREE.BufferAttribute(nor, 3));
   g.setAttribute('color', new THREE.BufferAttribute(colr, 3));
   g.setAttribute('aRoad', new THREE.BufferAttribute(road, 1));
-  g.setIndex(new THREE.BufferAttribute(idx, 1));
+  g.setIndex(new THREE.BufferAttribute(t < idx.length ? idx.slice(0, t) : idx, 1));
   g.computeBoundingSphere(); g.computeBoundingBox();
   const m = new THREE.Mesh(g, terrainMat);
   m.receiveShadow = true;
