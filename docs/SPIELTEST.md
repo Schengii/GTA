@@ -49,6 +49,11 @@ Die Browsertests `ueberfaelle`, `rennen`, `stunts`, `fliegen`, `panzer`, `einsat
 - Marktstand: E öffnet das Menü (Äpfel, Gemüsekorb, Saft), Taste 2 kauft den Gemüsekorb ($18, Leben 100 auf 162), E schließt. Bautrupp nach zwei umgefahrenen Laternen: Anfahrt, Aufbau (Leitkegel), Arbeit, Abbau, Abfahrt, danach keine offenen Aufträge. Bild nach jeder Phase, keine Seitenfehler und keine Darstellungsfehler.
 - Kein Fehler: `missions.def` bleibt nach der Prämie gesetzt, weil `main.ts` die Prämie daraus berechnet; ob eine Mission läuft, entscheidet `missions.phase`.
 
+## Ton gemessen (2026-12-08)
+Playwright schickt echte Tastendrücke, die Web Audio freischalten; ein Analyser an jeder Verbindung zum Ausgang misst den Pegel.
+- In Ordnung: Ton erst nach der ersten Geste, nirgends NaN oder Übersteuerung (Spitze unter 0,6), Schuss deutlich (Spitze 0,27), Motor im Leerlauf rms 0,014, bei Vollgas 0,035, Radio wechselt die Sender (Neon FM, Dusty Beats), Sirenen werden beim Näherkommen lauter, in der Pause alles still.
+- Behoben: Die Zughupe spielte überall in der Stadt mit voller Lautstärke (rms 0,21, achtmal lauter als der Motor), weil nur der Abstand längs der Strecke zählte. Jetzt fällt sie mit dem Abstand zur Zugspitze bis 250 m auf null (0,033 an derselben Stelle).
+
 ## Simuliertes schwaches Gerät (2026-12-02, PLAN M1, automatisiert)
 Produktions-Build (`vite preview`) in Chrome headless, 1280×720, CPU-Drosselung über die DevTools (`Emulation.setCPUThrottlingRate`), Figur läuft 5 s durch die Stadtmitte. Mittel aus zwei Durchgängen, Bilder pro Sekunde:
 
