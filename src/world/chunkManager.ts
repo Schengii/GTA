@@ -22,7 +22,7 @@ const gableGeo = (() => {
 
 const buildingMat = patchBuildingMaterial(new THREE.MeshLambertMaterial());
 const sidewalkMat = patchSidewalkMaterial(new THREE.MeshLambertMaterial({ color: 0xa4a49f }));
-const asphaltMat = patchAsphaltMaterial(new THREE.MeshLambertMaterial({ color: 0x3a3d42 }));
+const asphaltMat = patchAsphaltMaterial(new THREE.MeshLambertMaterial({ color: 0x585c63 })); // vorher 0x3a3d42: fast schwarz, fünfmal dunkler als die Landstraßen
 const terrainMat = patchTerrainMaterial(new THREE.MeshLambertMaterial({ vertexColors: true }));
 const pavingMats = [
   patchPavingMaterial(new THREE.MeshLambertMaterial({ color: 0x77736c }), 0),

@@ -31,6 +31,11 @@ Stand: 2026-12-01, Branch `feat/plan-umsetzung`. Geprüft per Browser-Automatisi
 - Kein Fehler: schräg stehende Wachleute in Bank und Wache sind Perspektive am Bildrand.
 - Geprüft ohne Befund: Hauptmenü, Waffenmenü, Handy, Einsteigen, Statistik, Anleitung, Einstellungen (bei 800×450 scrollbar), Schnellreise, alle 15 Innenräume.
 
+## Spiel-Tour (2026-12-08): Abläufe mit Tasten, 1280×720 und 800×450
+Gespielt per Tastendruck: Laufen, Zielen und Schießen, Nahkampf, Auto klauen und fahren, Handy (Notruf), Kurierfahrt starten, Tod mit Neustart vor der Garage, Festnahme, Gefängnis, Entlassung, Nacht, Regen. Keine Seitenfehler; alle Abläufe kamen am erwarteten Zustand an.
+- Behoben: Pausemenü bei 800×450 unten abgeschnitten, Handy über der Tempoanzeige, Tempozeile über Hinweisen, Minikarte über halbe Fensterhöhe, Schild „ZUHAUSE (GARAGE)“ halb in der Dachkante, Stadtasphalt fast schwarz.
+- Nicht automatisch prüfbar: Ton und Spielgefühl; dafür bleibt ein Spieltest von Hand.
+
 ## Simuliertes schwaches Gerät (2026-12-02, PLAN M1, automatisiert)
 Produktions-Build (`vite preview`) in Chrome headless, 1280×720, CPU-Drosselung über die DevTools (`Emulation.setCPUThrottlingRate`), Figur läuft 5 s durch die Stadtmitte. Mittel aus zwei Durchgängen, Bilder pro Sekunde:
 
