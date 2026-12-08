@@ -65,7 +65,7 @@ Tasten W/S/A über Tastenereignisse, Umland-Ebene, Schritte von 0,05 s.
 | Motorrad | 0,7 s | 1,6 s | 180 km/h | 19 m | 8,1 m bei 166 km/h |
 
 - Abstufung zwischen den Fahrzeugen stimmig, keine Ausreißer oder Hänger.
-- Bewusst arcadehaft: Der Wagen folgt in Kurven der Fahrzeugachse ohne Rutschen, der Lenkeinschlag sinkt mit dem Tempo (`steerMax / (1 + v/14)` in `vehicle.ts`). Bei hohem Tempo sind dadurch sehr enge Kreise möglich. Eine Änderung wäre eine Designentscheidung (dieselbe Physik nutzen Verkehrs-KI, Polizei und Rennen) und ist offen in `HANDOFF.md`.
+- Bewusst arcadehaft: Der Wagen folgt in Kurven der Fahrzeugachse ohne Rutschen, der Lenkeinschlag sinkt mit dem Tempo (`steerMax / (1 + v/14)` in `vehicle.ts`). Bei hohem Tempo sind dadurch sehr enge Kreise möglich. Entschieden: bleibt so (dieselbe Physik nutzen Verkehrs-KI, Polizei und Rennen).
 
 ## Simuliertes schwaches Gerät (2026-12-02, PLAN M1, automatisiert)
 Produktions-Build (`vite preview`) in Chrome headless, 1280×720, CPU-Drosselung über die DevTools (`Emulation.setCPUThrottlingRate`), Figur läuft 5 s durch die Stadtmitte. Mittel aus zwei Durchgängen, Bilder pro Sekunde:
