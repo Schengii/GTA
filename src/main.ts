@@ -84,7 +84,7 @@ import { prefersReducedMotion, shakeFactor } from './ui/motion';
 import { saveToState, settlePendingDeath, snapshotToSave, type GameSnapshot, type PendingDeath } from './gameplay/saveState';
 import { OUTFITS, PROPERTIES, accrueRent, buyProperty, syncVisuals, upgradeLevel, emptyHome, propertyPos } from './gameplay/home';
 import { Pickups, emptyProgress, rollDrop, type Drop } from './gameplay/progress';
-import { Sfx, sirenPan, type SirenEmitter, type SirenKind } from './audio/sfx';
+import { Sfx, hornGain, sirenPan, type SirenEmitter, type SirenKind } from './audio/sfx';
 const camDir = new THREE.Vector3();
 import { TrainSystem, type TrainCar } from './trains/train';
 import type { TramCar, TramSystem } from './trains/tram';
@@ -224,12 +224,12 @@ let trams: TramSystem | null = null, tramLoad: Promise<void> | null = null;
 function loadTrams() {
   return tramLoad ??= import('./trains/tram').then((m) => {
     trams = new m.TramSystem(scene);
-    trams.onHorn = (x, z) => { if (Math.hypot(x - player.position.x, z - player.position.z) < 80) sfx.horn(); };
+    trams.onHorn = (x, z) => { const d = Math.hypot(x - player.position.x, z - player.position.z); if (d < 80) sfx.horn(hornGain(d)); };
   }).catch((e: unknown) => { tramLoad = null; throw e; });
 }
 void loadTrams().catch(() => {});
 const trainPassengers = new TrainPassengers(scene);
-trains.onHorn = () => sfx.horn();
+trains.onHorn = (x, z) => sfx.horn(hornGain(Math.hypot(x - player.position.x, z - player.position.z))); // leiser mit Abstand, sonst dröhnt sie überall gleich laut
 trains.onAnnounce = (t) => { if (riding && isTrainCar(riding)) banner(t); };
 let trainHitCd = 0;
 /** Schaden, wenn die fahrende Straßenbahn den Spieler zu Fuß erfasst. */

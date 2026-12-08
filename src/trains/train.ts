@@ -194,7 +194,8 @@ export class TrainSystem {
   private crossings = new Map<number, Crossing>();
   private blink = 0;
   /** Beim Anfahren eines Bahnübergangs: Hupe (vom Spiel verdrahtet). */
-  onHorn: (() => void) | null = null;
+  /** Hupe vor einem Übergang, mit der Lage der Zugspitze (für die Lautstärke). */
+  onHorn: ((x: number, z: number) => void) | null = null;
   private hornCd = 0;
 
   constructor(private scene: THREE.Scene) {
@@ -340,7 +341,7 @@ export class TrainSystem {
     if (this.speed > 8 && this.hornCd <= 0) {
       for (let k = RAIL_I0; k < RAIL_I1; k++) {
         const d = (gapX(k) - (this.dir > 0 ? this.x + HALF_SPAN : this.x - HALF_SPAN)) * this.dir;
-        if (d > 60 && d < 110 && Math.abs(gapX(k) - px) < 250) { this.onHorn?.(); this.hornCd = 12; break; }
+        if (d > 60 && d < 110 && Math.hypot(gapX(k) - px, RAIL_Z - pz) < 250) { this.onHorn?.(this.x + this.dir * HALF_SPAN, RAIL_Z); this.hornCd = 12; break; }
       }
     }
   }
