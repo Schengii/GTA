@@ -94,3 +94,5 @@ Mein GTA: Three.js/TypeScript/Vite-Browserspiel (`npm run dev`, Port 5173). Stan
 - Stadt ein Drittel kleiner (2026-12-09): terrain.ts CITY_SCALE = 0.7 skaliert cityRadius; Steg (PIER_Z 1070), Strand-Beschriftung und Bahn (RAIL_I0/I1 = -15/15, Bahnhoefe Westend i=-14, Ostbahnhof i=14) wanderten mit. Story liegt in der Wueste und blieb. rettung.e2e wartet jetzt 2 s Spielzeit vorab (Verkehrszufall).
 
 - Stadtflugplatz (2026-12-09): world/airfield.ts, Flaeche FIELD in terrain.ts (West, x -1415..-1080, z -300..40, eingeebnet auf fieldY()), Piste 300 m, Hangar, Mini-Tower, Hubschrauberplatz, Sportflugzeug und Hubschrauber (FIELD_FLYABLES, in main.ts an aircraft angehaengt). Navi/Taxi-Ziel Stadtflugplatz, Kartensymbol, e2e/flugplatz.e2e.ts. Noch nicht von Hand angesehen (Optik).
+
+- Innenstadt abwechslungsreicher (2026-12-09): city.ts Wahrzeichen-Hochhaeuser im Zentrum (14 % der Grundstuecke, 56 bis 120 m, Glasfarben GLASS_COLORS, nur Positions-Hashes 5001/5002/5004, hBase haelt Zufallsstroeme gleich) und Plaetze mit Brunnen und Baenken in 70 % der Parkbloecke (Hash 5003). Perf: Stadt 394k Dreiecke.

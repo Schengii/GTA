@@ -97,6 +97,8 @@ export function benchProps(out: Prop[], x: number, z: number, ax: 'x' | 'z', bac
 }
 
 const darken = (c: number, f: number) => (Math.round(((c >> 16) & 255) * f) << 16) | (Math.round(((c >> 8) & 255) * f) << 8) | Math.round((c & 255) * f);
+/** Glasfassaden der Wahrzeichen-Hochhäuser im Zentrum. */
+const GLASS_COLORS = [0x4f8fb8, 0x3b6f8f, 0x6aa8a4, 0x8a6f58, 0x5a6f96, 0x7f9fb3];
 const GABLE_COLORS = [0x9b4a34, 0x7a3b2b, 0x4f5660, 0x6b5a4a, 0x8a5a3c];
 const AWNING_COLORS = [0xc03a2b, 0x2b6cb0, 0x2f855a, 0xd69e2e, 0x6b46c1, 0xdd6b20];
 /** Bezirksstil: Höhenfaktor, zusätzliche Parkwahrscheinlichkeit, Farbpalette (8 Farben). */
@@ -560,6 +562,16 @@ export function generateChunk(cx: number, cz: number): ChunkData {
             s: 0.8 + rng() * 0.8, kind: rng() < 0.45 ? 1 : 0,
           });
         }
+        // Platz mit Brunnen: Pflasterfläche, Becken mit Fontänensäule, Bänke (nur Hashes, eigene Props)
+        if (hashCoords(i, j, 5003) % 100 < 70) {
+          const mx = bx + BLOCK / 2, mz = bz + BLOCK / 2, y0 = SIDEWALK_H;
+          data.props.push({ x: mx, y: y0, z: mz, w: 22, h: 0.06, d: 22, color: 0xd9d4c6 });
+          data.props.push({ x: mx, y: y0 + 0.06, z: mz, w: 6.4, h: 0.7, d: 6.4, color: 0x9a9fa6 });
+          data.props.push({ x: mx, y: y0 + 0.4, z: mz, w: 5.4, h: 0.45, d: 5.4, color: 0x4a8fc4 });
+          data.props.push({ x: mx, y: y0 + 0.5, z: mz, w: 0.9, h: 2.6, d: 0.9, color: 0xb8bcc2 });
+          for (const gx of [-2.1, 0, 2.1]) for (const gz of [-2.1, 0, 2.1]) data.colliders.push({ x: mx + gx, z: mz + gz, r: 0.95, h: 1 });
+          for (const [bdx, bdz, bw, bd] of [[0, -9, 3, 0.6], [0, 9, 3, 0.6], [-9, 0, 0.6, 3], [9, 0, 0.6, 3]]) data.props.push({ x: mx + bdx, y: y0 + 0.35, z: mz + bdz, w: bw, h: 0.12, d: bd, color: 0x6b4e32 });
+        }
         continue;
       }
 
@@ -577,14 +589,18 @@ export function generateChunk(cx: number, cz: number): ChunkData {
           const inset = 1.5 + rng() * 3;
           const w = lot - inset * 2 - rng() * 3;
           const dFull = lot - inset * 2 - rng() * 3;
-          const h = Math.max(4, (6 + Math.pow(rng(), 1.8) * (14 + dens * 60)) * DS.h);
+          const hBase = Math.max(4, (6 + Math.pow(rng(), 1.8) * (14 + dens * 60)) * DS.h);
+          // Wahrzeichen-Hochhäuser im Zentrum (nur Positions-Hashes, die Stadtanordnung bleibt): sehr hoch, Glasfarben
+          const lmk = district === 'Zentrum' && !propId && !realtorLot && !siteLot && !parkLot && !policeLot && !civic && hashCoords(i * 2 + lx, j * 2 + lz, 5001) % 100 < 14;
+          const h = lmk ? 56 + (hashCoords(i * 2 + lx, j * 2 + lz, 5002) % 64) : hBase;
           const bxc = bx + lx * lot + lot / 2, bzc0 = bz + lz * lot + lot / 2;
           // L-Form: Hauptbau nach hinten verkürzt, Seitenflügel in der freigewordenen Fläche (bleibt im Grundstück)
-          const isL = h < 26 && drng() < 0.35;
+          const isL = hBase < 26 && drng() < 0.35 && !lmk;
           const lsign = drng() < 0.5 ? 1 : -1, wsx = drng() < 0.5 ? 1 : -1;
           const d = isL ? dFull * 0.55 : dFull;
           const bzc = isL ? bzc0 - lsign * dFull * 0.225 : bzc0;
-          const color = DS.palette[Math.floor(rng() * DS.palette.length)];
+          const palColor = DS.palette[Math.floor(rng() * DS.palette.length)];
+          const color = lmk ? GLASS_COLORS[hashCoords(i * 2 + lx, j * 2 + lz, 5004) % GLASS_COLORS.length] : palColor;
           data.buildings.push({ x: bxc, z: bzc, w, d, h, color });
           // Hausnummer (gerade/ungerade Straßenseite) und Werbetafel, nur aus Positions-Hashes (kein Zufallsstrom)
           {
@@ -611,10 +627,14 @@ export function generateChunk(cx: number, cz: number): ChunkData {
 
           // Stufenturm: hohe Gebäude bekommen einen schmaleren Oberbau
           let topY = SIDEWALK_H + h, topW = w, topD = d, topX = bxc, topZ = bzc;
-          if (h > 26 && rng() < 0.7) {
+          if (hBase > 26 && rng() < 0.7) {
             const tw = w * (0.55 + rng() * 0.2), td = d * (0.55 + rng() * 0.2), th = h * (0.2 + rng() * 0.25);
             data.towers.push({ x: bxc, z: bzc, w: tw, d: td, h: th, y: topY, color });
             topY += th; topW = tw; topD = td;
+          } else if (lmk) { // Wahrzeichen ohne Stufe aus dem Zufallsstrom: schmaler Oberbau
+            const th = h * 0.28;
+            data.towers.push({ x: bxc, z: bzc, w: w * 0.62, d: d * 0.62, h: th, y: topY, color });
+            topY += th; topW = w * 0.62; topD = d * 0.62;
           }
 
           const roofsBefore = data.roofs.length;
@@ -629,7 +649,7 @@ export function generateChunk(cx: number, cz: number): ChunkData {
           // Zierrat: Sockel, Gesims bzw. Satteldach, Antenne
           const dark = darken(color, 0.7);
           data.trims.push({ x: bxc, z: bzc, w: w + 0.3, d: d + 0.3, y: SIDEWALK_H, h: 0.7, color: dark });
-          if (h < 16 && topY === SIDEWALK_H + h && data.roofs.length === roofsBefore && drng() < 0.6) {
+          if (hBase < 16 && topY === SIDEWALK_H + h && data.roofs.length === roofsBefore && drng() < 0.6 && !lmk) {
             const rot: 0 | 1 = w >= d ? 0 : 1;
             const ridge = Math.min(w, d) * (0.22 + drng() * 0.12);
             data.gables.push({ x: bxc, z: bzc, w: w + 0.6, d: d + 0.6, y: SIDEWALK_H + h, h: ridge, rot, color: GABLE_COLORS[Math.floor(drng() * GABLE_COLORS.length)] });
