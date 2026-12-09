@@ -117,6 +117,22 @@ export function addKindergarten(data: ChunkData, cx: number, cz: number, size: n
   tree(c, cx - size / 2 + 2.6, cz + 5); tree(c, cx + size / 2 - 2.6, cz - 2);
 }
 
+/** Kirche: Kirchenschiff mit Satteldach, Glockenturm mit Spitze und Kreuz, Vorplatz mit Bäumen; Eingang im Turm (+z). */
+export function addChurch(data: ChunkData, cx: number, cz: number, size: number, rnd: () => number) {
+  const c: Ctx = { data, rnd };
+  const bz = cz - 3, nd = 17, front = bz + nd / 2, tz = front - 1.0, stone = [0xe6dfd0, 0xd8d0be, 0xcfc8b8][Math.floor(rnd() * 3)];
+  data.buildings.push({ x: cx, z: bz, w: 10, d: nd, h: 8, color: stone });
+  data.gables.push({ x: cx, z: bz, w: 10.6, d: nd + 0.6, y: H + 8, h: 3.2, rot: 0, color: 0x7a4a3a });
+  data.buildings.push({ x: cx, z: tz, w: 5.4, d: 5.4, h: 15, color: stone });
+  data.gables.push({ x: cx, z: tz, w: 5.8, d: 5.8, y: H + 15, h: 5.5, rot: 0, color: 0x4a4e58 });
+  P(c, cx, H + 20.5, tz, 0.18, 1.6, 0.18, 0xd8b23a); P(c, cx, H + 21.1, tz, 0.9, 0.18, 0.18, 0xd8b23a); // Kreuz
+  T(c, cx, H, bz, 10.3, 0.5, nd + 0.3, 0x8a8478);
+  label(c, cx, H + 5.2, tz + 2.76, 0, 5, 'KIRCHE');
+  T(c, cx, H, tz + 2.76, 1.9, 2.8, 0.16, 0x5a3a22); data.shops.push({ x: cx, z: tz + 3.6, nx: 0, nz: 1, kind: 'church' }); // Eingang im Turm
+  P(c, cx, H, tz + 4.9, 5, 0.04, 3.4, 0xb8b2a4); // Vorplatz
+  tree(c, cx - size / 2 + 2.6, cz + 7); tree(c, cx + size / 2 - 2.6, cz + 7); tree(c, cx - size / 2 + 2.6, cz - 9); tree(c, cx + size / 2 - 2.6, cz - 9);
+}
+
 /** Büropark: zwei verbundene Glastürme. */
 export function addOfficePark(data: ChunkData, cx: number, cz: number, size: number, rnd: () => number) {
   const c: Ctx = { data, rnd };
