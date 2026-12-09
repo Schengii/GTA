@@ -97,6 +97,7 @@ import { Pickups, emptyProgress, rollDrop, type Drop } from './gameplay/progress
 import { Sfx, hornGain, sirenPan, type SirenEmitter, type SirenKind } from './audio/sfx';
 const camDir = new THREE.Vector3();
 import { TrainSystem, type TrainCar } from './trains/train';
+import { STATIONS } from './world/rail';
 import type { TramCar, TramSystem } from './trains/tram';
 import { TrainPassengers } from './trains/passengers';
 import { Particles } from './render/particles';
@@ -229,6 +230,9 @@ const isTramCar = (r: Rideable): r is TramCar => 'tram' in r;
 const traffic = new TrafficManager(scene, vehicles, 14);
 traffic.hotspots = () => [...city.shopsNear(player.position.x, player.position.z, 500).filter((s) => s.kind === 'bank').map((s) => ({ x: s.x, z: s.z, bank: true })), ...city.shopsNear(player.position.x, player.position.z, 500).filter((s) => s.kind === 'jewelry').map((s) => ({ x: s.x, z: s.z, jewel: true })), ...city.stationsNear(player.position.x, player.position.z, 500).filter((s) => !s.kind || s.kind === 'police')];
 const trains = new TrainSystem(scene);
+/** Zweites Gleis: der Gegenzug startet am anderen Ende der Strecke. */
+const trains2 = new TrainSystem(scene, 1, STATIONS.length - 1);
+const trainList = [trains, trains2] as const;
 /** Straßenbahn auf dem Ring (trains/tram.ts); Mitfahren mit B an der Haltestelle (TRAM_FARE). */
 /** Eigener Teil des Bundles, gleich beim Start nachgeladen; bis dahin fährt keine Bahn. */
 let trams: TramSystem | null = null, tramLoad: Promise<void> | null = null;
@@ -239,9 +243,11 @@ function loadTrams() {
   }).catch((e: unknown) => { tramLoad = null; throw e; });
 }
 void loadTrams().catch(() => {});
-const trainPassengers = new TrainPassengers(scene);
-trains.onHorn = (x, z) => sfx.horn(hornGain(Math.hypot(x - player.position.x, z - player.position.z))); // leiser mit Abstand, sonst dröhnt sie überall gleich laut
-trains.onAnnounce = (t) => { if (riding && isTrainCar(riding)) banner(t); };
+const trainPassengers = new TrainPassengers(scene), trainPassengers2 = new TrainPassengers(scene);
+for (const t of trainList) {
+  t.onHorn = (x, z) => sfx.horn(hornGain(Math.hypot(x - player.position.x, z - player.position.z))); // leiser mit Abstand, sonst dröhnt sie überall gleich laut
+  t.onAnnounce = (text) => { if (riding && isTrainCar(riding) && riding.track === t.track) banner(text); };
+}
 let trainHitCd = 0;
 /** Schaden, wenn die fahrende Straßenbahn den Spieler zu Fuß erfasst. */
 const TRAM_HIT_DAMAGE = 80;
@@ -770,7 +776,7 @@ let deathInfo: { text: string; penalty: number } | null = null;
 let hideSpotNow: HideSpot | null = null;
 /** Quellen der Kartenpunkte (ui/mapDots.ts). */
 const mapSource = (period: number): MapSource => ({
-  city, police, vehicles, owned, driving, trainX: trains.x, stuntMask: progress.stuntMask, wantedStars: wanted.stars,
+  city, police, vehicles, owned, driving, trainX: trains.x, train2X: trains2.x, stuntMask: progress.stuntMask, wantedStars: wanted.stars,
   fleet: fleet.map((f) => f.plane ?? f.boat!), trams: (trams?.cars ?? []).map((c) => ({ x: c.x, z: c.z, mid: c === c.tram.cars[1] })),
   onMission: questBusy || missions.phase === 'active' || taxiJob.phase === 'pickup' || taxiJob.phase === 'ride',
   flash: Math.floor(performance.now() / period) % 2 === 0, cams: camList.map((c) => ({ x: c.x, z: c.z, off: camOff.has(c.id) })),
@@ -849,7 +855,7 @@ function nearestBus(): Vehicle | null {
 
 /** Mitfahrt in Zug, Straßenbahn und Bus (gameplay/ridingWiring.ts). */
 const ride = createRiding({
-  trains, get trams() { return trams!; }, city, stats, player: () => player, keys, pressed, banner,
+  trains: trainList, get trams() { return trams!; }, city, stats, player: () => player, keys, pressed, banner,
   hint: (t) => { hintEl.textContent = t; },
   stop: () => { player.visible = true; riding = null; },
 });
@@ -1152,7 +1158,7 @@ function footTargets() {
   const near = nearestVehicle();
   const plane = !near ? nearestAircraft() : null;
   const bus = nearestBus();
-  const trainCar = !bus && trains.atStation ? trains.carNear(player.position.x, player.position.z, 5) : null;
+  const trainCar = !bus ? trainList.map((t) => (t.atStation ? t.carNear(player.position.x, player.position.z, 5) : null)).find((c) => c) ?? null : null;
   const tramCar = !bus && !trainCar ? trams?.boardable(player.position.x, player.position.z) ?? null : null;
   const door = city.shopNear(player.position.x, player.position.z, 1.6);
   const forSale = door && door.kind === 'home' && door.prop && !home.properties.includes(door.prop) ? PROPERTIES[door.prop] : null;
@@ -2509,13 +2515,16 @@ function update(dt: number) {
   if (state === 'playing' && pressed.has('KeyK') && !cine) refuelHelp();
   for (let i = shells.length - 1; i >= 0; i--) { const s = shells[i]; s.t -= dt; if (s.t <= 0) { explodeGrenade(s.x, s.y ?? 0.4, s.z, !!s.byPlayer); shells.splice(i, 1); } }
   // Zug: fährt nach Fahrplan, Schranken, Kollision mit Fahrzeugen und der Spielfigur zu Fuß
-  if (trains.manual && !(riding && isTrainCar(riding))) trains.releaseManual();
-  trains.update(dt, player.position.x, player.position.z, nightUniform.value);
+  for (const t of trainList) {
+    if (t.manual && !(riding && isTrainCar(riding) && riding.track === t.track)) t.releaseManual();
+    t.update(dt, player.position.x, player.position.z, nightUniform.value);
+  }
   trainPassengers.update(dt, player.position.x, player.position.z, trains);
+  trainPassengers2.update(dt, player.position.x, player.position.z, trains2);
   {
     const foot = !driving && !riding && !interior ? { x: player.position.x, z: player.position.z } : null;
     trainHitCd -= dt;
-    trains.collide(vehicles, foot, (deadly) => {
+    for (const t of trainList) t.collide(vehicles, foot, (deadly) => {
       if (deadly && trainHitCd <= 0) { trainHitCd = 1.5; stats.damage(400, 1.0); hurtEl.style.opacity = '1'; hurtT = 0.3; sfx.crash(20); banner('VOM ZUG ERFASST'); }
     });
     if (foot) player.position.z = foot.z;
@@ -2830,7 +2839,9 @@ if (import.meta.env.DEV) void Promise.allSettled([loadInterior(), loadTrams()]).
   range,
   busPassengers,
   trains,
+  trains2,
   trainPassengers,
+  trainPassengers2,
   tp: (x: number, z: number, heading = 0, y?: number, pit?: number) => { cancelCine(); if (pit !== undefined) pitch = pit; if (interior) leaveShop(); driving = null; riding = null; player.visible = true; player.rotation.y = heading; yaw = heading + Math.PI; player.position.set(x, y ?? groundHeight(x, z) + 0.1, z); vy = 0; city.update(x, z, 20); },
   /** Kamerawinkel setzen (Kamera sitzt bei yaw, blickt nach yaw + π), z. B. für freies Zielen aus dem Auto. */
   setYaw: (y: number) => { yaw = y; },
@@ -2895,7 +2906,7 @@ function frame() {
   if (look && state === 'playing' && (look.lookX || look.lookY)) { // rechter Stick dreht die Kamera
     yaw -= look.lookX * 2.8 * Math.min(dt, 0.05); pitch = THREE.MathUtils.clamp(pitch + look.lookY * 1.8 * Math.min(dt, 0.05), pitchMin(), PITCH_MAX); padLookT = 1.2;
   }
-  if (state === 'playing') { const fast = riding && keys.has('KeyY') && (isTrainCar(riding) ? !trains.manual && (trains.nextStop.dist > 150 || trains.atStation !== null) : isTramCar(riding) ? !!trams && (trams.nextStop(riding).dist > 60 || trams.atStop(riding)) : !((ride.nextBusStop(riding)?.d ?? 999) < 45)) ? FAST_RIDE : 1; // Zeitraffer endet vor der Haltestelle
+  if (state === 'playing') { const fast = riding && keys.has('KeyY') && (isTrainCar(riding) ? !trainList[riding.track].manual && (trainList[riding.track].nextStop.dist > 150 || trainList[riding.track].atStation !== null) : isTramCar(riding) ? !!trams && (trams.nextStop(riding).dist > 60 || trams.atStop(riding)) : !((ride.nextBusStop(riding)?.d ?? 999) < 45)) ? FAST_RIDE : 1; // Zeitraffer endet vor der Haltestelle
        if (!manualTime) { const st = frameSteps(dt); for (let k = 0; k < fast; k++) for (let j = 0; j < st.n; j++) update(st.h); } } else frozenFrame(dt); // Y im Bus: Zeitraffer
   if (!noRender) { city.cull(camera); renderer.render(scene, camera); if (shotPending) saveScreenshot(); }
   frames++;

@@ -89,7 +89,7 @@ describe('Zugführer-Modus', () => {
 
 import { pedMustWaitForTrain, RAIL_Z as RZ } from '../world/rail';
 describe('Fußgänger und Zug', () => {
-  const car = [{ x: 100, hl: 10 }];
+  const car = [{ x: 100, z: RZ, hl: 10 }];
   it('wartet vor einem stehenden Wagen, geht aber nicht davon weg', () => {
     expect(pedMustWaitForTrain(100, RZ - 5, 1, car, 0)).toBe(true); // zum Gleis hin
     expect(pedMustWaitForTrain(100, RZ - 5, -1, car, 0)).toBe(false); // vom Gleis weg
@@ -97,9 +97,9 @@ describe('Fußgänger und Zug', () => {
     expect(pedMustWaitForTrain(100, RZ - 20, 1, car, 0)).toBe(false); // noch weit weg
   });
   it('neben dem Zug darf man queren, vor einem nahenden Zug nicht', () => {
-    expect(pedMustWaitForTrain(130, RZ + 5, -1, car, 0)).toBe(false); // 30 m neben dem Wagen, Zug steht
-    expect(pedMustWaitForTrain(130, RZ + 5, -1, car, 12)).toBe(true); // fährt: in drei Sekunden da
-    expect(pedMustWaitForTrain(200, RZ + 5, -1, car, 12)).toBe(false); // weit genug weg
+    expect(pedMustWaitForTrain(130, RZ + 13, -1, car, 0)).toBe(false); // 30 m neben dem Wagen, Zug steht
+    expect(pedMustWaitForTrain(130, RZ + 13, -1, car, 12)).toBe(true); // fährt: in drei Sekunden da
+    expect(pedMustWaitForTrain(200, RZ + 13, -1, car, 12)).toBe(false); // weit genug weg
   });
   it('ohne Zug nie warten', () => {
     expect(pedMustWaitForTrain(100, RZ - 5, 1, [], 0)).toBe(false);

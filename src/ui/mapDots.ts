@@ -7,7 +7,7 @@ import type { Vehicle } from '../vehicles/vehicle';
 import type { ChunkManager } from '../world/chunkManager';
 import type { PoliceManager } from '../npc/police';
 import { CHUNK_SIZE, SCRAP_LOTS, decksIn, lotCenter } from '../world/city';
-import { RAIL_Z, STATIONS, stationX } from '../world/rail';
+import { RAIL_Z, RAIL2_DZ, STATIONS, stationX } from '../world/rail';
 import { TRAM_STOP_SPOTS } from '../world/tramRoute';
 import { ramps } from '../world/ramps';
 import { AIRPORT_DOOR } from '../world/airport';
@@ -41,6 +41,8 @@ export interface MapSource {
   /** Straßenbahnwagen (nur der mittlere jeder Bahn wird gezeigt). */
   trams: { x: number; z: number; mid: boolean }[];
   trainX: number;
+  /** Gegenzug auf dem zweiten Gleis */
+  train2X?: number;
   stuntMask: number;
   driving: Vehicle | null;
   /** Auftrag läuft: Läden und Orte ausblenden. */
@@ -74,6 +76,7 @@ export function minimapDots(src: MapSource, px: number, pz: number): MapDot[] {
   for (const p of city.stationsNear(px, pz, 200)) dots.push({ x: p.x, z: p.z, color: STATION_COLORS[p.kind ?? 'police'], r: p.big ? 7 : 5, ring: '#ffffff', glyph: STATION_SYMBOLS[p.kind ?? 'police'].glyph });
   for (const s of STATIONS) dots.push({ x: stationX(s), z: RAIL_Z, color: RAIL_SYMBOL.color, r: 5, glyph: RAIL_SYMBOL.glyph });
   dots.push({ x: src.trainX, z: RAIL_Z, color: '#ffffff', r: 3.2 });
+  if (src.train2X !== undefined) dots.push({ x: src.train2X, z: RAIL_Z + RAIL2_DZ, color: '#ffffff', r: 3.2 });
   for (const v of src.vehicles) {
     if (v === src.driving) continue;
     const cop = police.isCop(v);
@@ -109,6 +112,7 @@ export function bigMapDots(src: MapSource, px: number, pz: number, range: number
   for (const p of city.stationsNear(px, pz, R)) dots.push({ x: p.x, z: p.z, color: STATION_COLORS[p.kind ?? 'police'], r: p.big ? 8 : 5, ring: '#ffffff', kind: p.kind === 'police' || !p.kind ? 'police' : 'civic', glyph: STATION_SYMBOLS[p.kind ?? 'police'].glyph });
   for (const s of STATIONS) dots.push({ x: stationX(s), z: RAIL_Z, color: RAIL_SYMBOL.color, r: 5, kind: 'rail', glyph: RAIL_SYMBOL.glyph });
   dots.push({ x: src.trainX, z: RAIL_Z, color: '#ffffff', r: 3.5, kind: 'rail' });
+  if (src.train2X !== undefined) dots.push({ x: src.train2X, z: RAIL_Z + RAIL2_DZ, color: '#ffffff', r: 3.5, kind: 'rail' });
   if (!onMission) for (const r of ramps()) dots.push({ x: r.x, z: r.z, color: hasStunt(src.stuntMask, r.id) ? '#8a8f96' : STUNT_SYMBOL.color, r: 5, kind: 'stunt', glyph: STUNT_SYMBOL.glyph });
   for (const l of landmarkDots()) if (!dots.some((d) => d.glyph === l.glyph && Math.hypot(d.x - l.x, d.z - l.z) < LANDMARK_MERGE)) dots.push(l);
   if (!onMission) {

@@ -1,6 +1,6 @@
 import { labelSpot, type LabelBox } from './labelSpot';
 import { esc } from './html';
-import { RAIL_I0, RAIL_I1, RAIL_Z } from '../world/rail';
+import { RAIL_I0, RAIL_I1, RAIL_Z, RAIL2_DZ } from '../world/rail';
 import { drawGlyph } from './mapSymbols';
 import { riverBlocks } from '../world/river';
 import { CELL, ROAD } from '../world/city';
@@ -82,8 +82,10 @@ function drawRail(ctx: CanvasRenderingContext2D, k: number, px = 3) {
   const x0 = RAIL_I0 * CELL, x1 = (RAIL_I1 + 1) * CELL - ROAD;
   ctx.save();
   ctx.lineCap = 'butt';
-  ctx.strokeStyle = '#15171a'; ctx.lineWidth = (px + 2) / k; ctx.beginPath(); ctx.moveTo(x0, RAIL_Z); ctx.lineTo(x1, RAIL_Z); ctx.stroke();
-  ctx.strokeStyle = '#e8e8f0'; ctx.lineWidth = px / k; ctx.setLineDash([7 / k, 5 / k]); ctx.beginPath(); ctx.moveTo(x0, RAIL_Z); ctx.lineTo(x1, RAIL_Z); ctx.stroke();
+  for (const rz of [RAIL_Z, RAIL_Z + RAIL2_DZ]) {
+    ctx.strokeStyle = '#15171a'; ctx.lineWidth = (px + 2) / k; ctx.beginPath(); ctx.moveTo(x0, rz); ctx.lineTo(x1, rz); ctx.stroke();
+    ctx.strokeStyle = '#e8e8f0'; ctx.lineWidth = px / k; ctx.setLineDash([7 / k, 5 / k]); ctx.beginPath(); ctx.moveTo(x0, rz); ctx.lineTo(x1, rz); ctx.stroke();
+  }
   ctx.restore();
 }
 

@@ -16,7 +16,7 @@ function setup() {
   const banners: string[] = [];
   let stopped = 0;
   const ride = createRiding({
-    trains, trams: {} as TramSystem, city: {} as ChunkManager, stats, player: () => player,
+    trains: [trains], trams: {} as TramSystem, city: {} as ChunkManager, stats, player: () => player,
     keys: new Set(), pressed, banner: (t) => banners.push(t), hint: () => {}, stop: () => { stopped++; },
   });
   // Zugführer hält am Hauptbahnhof

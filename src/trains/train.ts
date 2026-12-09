@@ -2,7 +2,7 @@ import * as THREE from 'three';
 import { ownGeometry } from '../render/autoDispose';
 import { extrudeY, extrudeZ, merge, nosePlan, rod, roofProfile, taperZ, vbox, vcyl, type Geo } from '../render/vcGeo';
 import { CELL, ROAD } from '../world/dims';
-import { RAIL_H, RAIL_I0, RAIL_I1, RAIL_Z, STATIONS, STOP_LINE, gapX, railState, stationX } from '../world/rail';
+import { RAIL_H, RAIL_I0, RAIL_I1, RAIL_Z, RAIL2_DZ, STATIONS, STOP_LINE, gapX, mergeRailState, railState, stationX } from '../world/rail';
 import type { Vehicle } from '../vehicles/vehicle';
 
 /** Wagenlängen: Endwagen mit Führerstand, Mittelwagen. Zusammen 45 m, passt in einen Bahnsteigblock (48 m). */
@@ -16,6 +16,8 @@ const ACCEL = 1.1, BRAKE = 1.3, DWELL = 25;
 /** Alles, was die Kamera und das Mitfahren an einem Fahrzeug brauchen. */
 export interface TrainCar {
   x: number; z: number; heading: number; speed: number; wrecked: false;
+  /** Gleis (0 = erstes, 1 = zweites): zu welchem `TrainSystem` der Wagen gehört */
+  track: number;
   group: THREE.Group;
   spec: { name: string; length: number; width: number; kind: 'train' };
   index: number;
@@ -156,7 +158,7 @@ function buildCrossing(k: number): Crossing {
   const xc = gapX(k), arms: THREE.Group[] = [], lamps: THREE.Mesh[] = [];
   for (const s of [-1, 1]) {
     const pivot = new THREE.Group();
-    pivot.position.set(xc + s * (ROAD / 2 + 0.6), RAIL_H + 1.0, RAIL_Z + s * (STOP_LINE - 1.8));
+    pivot.position.set(xc + s * (ROAD / 2 + 0.6), RAIL_H + 1.0, RAIL_Z + (s > 0 ? RAIL2_DZ : 0) + s * (STOP_LINE - 1.8));
     const len = ROAD - 1.0;
     for (let n = 0; n < 6; n++) {
       const seg = box(len / 6, 0.13, 0.13, n % 2 ? armMat : armRed, -s * (n + 0.5) * (len / 6), 0, 0);
@@ -164,7 +166,7 @@ function buildCrossing(k: number): Crossing {
     }
     arms.push(pivot);
     for (const t of [-0.5, 0.5]) {
-      const lamp = box(0.3, 0.3, 0.3, lampOff, xc + s * (ROAD / 2 + 0.6), RAIL_H + 2.7 + 0, RAIL_Z + s * (STOP_LINE - 1.8) + t * 0.6);
+      const lamp = box(0.3, 0.3, 0.3, lampOff, xc + s * (ROAD / 2 + 0.6), RAIL_H + 2.7 + 0, RAIL_Z + (s > 0 ? RAIL2_DZ : 0) + s * (STOP_LINE - 1.8) + t * 0.6);
       lamps.push(lamp);
     }
   }
@@ -185,6 +187,9 @@ export class TrainSystem {
   /** Index in STATIONS, zu dem der Zug fährt (oder an dem er steht). */
   target = 1;
   dwell = 8;
+  /** z der Gleismitte dieses Zuges und Gleisnummer. */
+  readonly trackZ: number;
+  readonly track: number;
   /** Zugführer-Modus: der Spieler fährt selbst (Gas/Bremse über `input` -1..1). */
   manual = false;
   input = 0;
@@ -198,14 +203,20 @@ export class TrainSystem {
   onHorn: ((x: number, z: number) => void) | null = null;
   private hornCd = 0;
 
-  constructor(private scene: THREE.Scene) {
-    this.x = stationX(STATIONS[1]);
+  /**
+   * @param track 0 = erstes Gleis (RAIL_Z), 1 = zweites Gleis (RAIL_Z + RAIL2_DZ)
+   * @param start Bahnhof, an dem der Zug anfängt (Zug 2 startet am anderen Ende und fährt entgegen)
+   */
+  constructor(private scene: THREE.Scene, track = 0, start = 1) {
+    this.track = track; this.trackZ = RAIL_Z + track * RAIL2_DZ;
+    this.target = start; this.dir = start === STATIONS.length - 1 ? -1 : 1;
+    this.x = stationX(STATIONS[start]);
     LENGTHS.forEach((len, index) => {
       const g = buildCar(len, index === 0 ? -1 : index === LENGTHS.length - 1 ? 1 : 0);
       g.position.y = RAIL_H + RAIL_TOP; // Räder auf den Schienenköpfen
       g.rotation.y = Math.PI / 2;
       this.group.add(g);
-      this.cars.push({ x: 0, z: RAIL_Z, heading: Math.PI / 2, speed: 0, wrecked: false, group: g, spec: { name: 'Zug', length: len, width: WIDTH, kind: 'train' }, index, pax: g.userData.pax as THREE.Object3D[] });
+      this.cars.push({ track: this.track, x: 0, z: this.trackZ, heading: Math.PI / 2, speed: 0, wrecked: false, group: g, spec: { name: 'Zug', length: len, width: WIDTH, kind: 'train' }, index, pax: g.userData.pax as THREE.Object3D[] });
     });
     scene.add(this.group);
     this.placeCars();
@@ -217,11 +228,11 @@ export class TrainSystem {
     for (const car of this.cars) {
       const len = car.spec.length;
       car.x = cursor + len / 2;
-      car.z = RAIL_Z;
+      car.z = this.trackZ;
       car.heading = this.dir > 0 ? Math.PI / 2 : -Math.PI / 2;
       car.speed = this.speed;
       car.group.position.x = car.x;
-      car.group.position.z = RAIL_Z;
+      car.group.position.z = this.trackZ;
       cursor += len + GAP;
     }
   }
@@ -264,7 +275,7 @@ export class TrainSystem {
   carNear(px: number, pz: number, r: number): TrainCar | null {
     let best: TrainCar | null = null, bd = r;
     for (const c of this.cars) {
-      const dx = Math.max(0, Math.abs(px - c.x) - c.spec.length / 2), dz = Math.max(0, Math.abs(pz - RAIL_Z) - WIDTH / 2);
+      const dx = Math.max(0, Math.abs(px - c.x) - c.spec.length / 2), dz = Math.max(0, Math.abs(pz - this.trackZ) - WIDTH / 2);
       const d = Math.hypot(dx, dz);
       if (d < bd) { bd = d; best = c; }
     }
@@ -309,23 +320,21 @@ export class TrainSystem {
       if (remaining < 0.35 && this.speed < 1.2) { this.x = tx; this.speed = 0; this.dwell = DWELL; this.onAnnounce?.(`ANKUNFT ${STATIONS[this.target].name.toUpperCase()}`); }
     }
     this.placeCars();
-    railState.cars = this.cars.map((c) => ({ x: c.x, hl: c.spec.length / 2 }));
-    railState.speed = this.speed;
-    railState.dir = this.dir;
+    railState.parts[this.track] = { cars: this.cars.map((c) => ({ x: c.x, z: c.z, hl: c.spec.length / 2 })), speed: this.speed, dir: this.dir, closed: new Set<number>() };
     windowMat.color.setHex(night > 0.35 ? 0xffe6a0 : 0x1d2733);
     lampEast.color.setHex(this.dir > 0 ? 0xfff6cc : 0xd01818);
     lampWest.color.setHex(this.dir > 0 ? 0xd01818 : 0xfff6cc);
 
     // Bahnübergänge: geschlossen, solange der Zug nah ist; Bauteile nur in der Nähe des Spielers
-    railState.closed.clear();
-    for (let k = RAIL_I0; k < RAIL_I1; k++) if (this.closedFor(k)) railState.closed.add(k);
+    for (let k = RAIL_I0; k < RAIL_I1; k++) if (this.closedFor(k)) railState.parts[this.track].closed.add(k);
+    mergeRailState();
     this.blink += dt;
     for (const [k, c] of this.crossings) {
       if (Math.abs(gapX(k) - px) > 320 || Math.abs(RAIL_Z - pz) > 320) { this.scene.remove(...c.arms, ...c.lamps); this.crossings.delete(k); }
     }
     const k0 = Math.round((px - gapX(0)) / CELL);
     for (let k = k0 - 5; k <= k0 + 5; k++) {
-      if (k < RAIL_I0 || k >= RAIL_I1 || this.crossings.has(k) || Math.abs(RAIL_Z - pz) > 320) continue;
+      if (this.track !== 0 || k < RAIL_I0 || k >= RAIL_I1 || this.crossings.has(k) || Math.abs(RAIL_Z - pz) > 320) continue;
       const c = buildCrossing(k);
       this.scene.add(...c.arms, ...c.lamps);
       this.crossings.set(k, c);
@@ -341,7 +350,7 @@ export class TrainSystem {
     if (this.speed > 8 && this.hornCd <= 0) {
       for (let k = RAIL_I0; k < RAIL_I1; k++) {
         const d = (gapX(k) - (this.dir > 0 ? this.x + HALF_SPAN : this.x - HALF_SPAN)) * this.dir;
-        if (d > 60 && d < 110 && Math.hypot(gapX(k) - px, RAIL_Z - pz) < 250) { this.onHorn?.(this.x + this.dir * HALF_SPAN, RAIL_Z); this.hornCd = 12; break; }
+        if (d > 60 && d < 110 && Math.hypot(gapX(k) - px, RAIL_Z - pz) < 250) { this.onHorn?.(this.x + this.dir * HALF_SPAN, this.trackZ); this.hornCd = 12; break; }
       }
     }
   }
@@ -353,12 +362,12 @@ export class TrainSystem {
   collide(vehicles: Vehicle[], foot: { x: number; z: number } | null, onPlayer: (deadly: boolean) => void) {
     const trainV = this.speed * this.dir;
     for (const v of vehicles) {
-      if (Math.abs(v.z - RAIL_Z) > 8 || Math.abs(v.x - this.x) > HALF_SPAN + 8) continue;
+      if (Math.abs(v.z - this.trackZ) > 8 || Math.abs(v.x - this.x) > HALF_SPAN + 8) continue;
       const hw = WIDTH / 2 + v.spec.width / 2 * 0.9;
       for (const c of this.cars) {
-        if (Math.abs(v.x - c.x) < c.spec.length / 2 + v.spec.length / 2 * 0.5 && Math.abs(v.z - RAIL_Z) < hw) {
-          const side = v.z >= RAIL_Z ? 1 : -1;
-          v.z = RAIL_Z + side * (hw + 0.05);
+        if (Math.abs(v.x - c.x) < c.spec.length / 2 + v.spec.length / 2 * 0.5 && Math.abs(v.z - this.trackZ) < hw) {
+          const side = v.z >= this.trackZ ? 1 : -1;
+          v.z = this.trackZ + side * (hw + 0.05);
           const rel = Math.hypot(v.vx - trainV, v.vz);
           if (rel > 1.5) v.lastImpact = Math.max(v.lastImpact, rel * 1.1 + (this.speed > 2 ? 8 : 0));
           v.vz = side * Math.abs(v.vz) * 0.2;
@@ -369,9 +378,9 @@ export class TrainSystem {
     }
     if (foot) {
       for (const c of this.cars) {
-        if (Math.abs(foot.x - c.x) < c.spec.length / 2 + 0.3 && Math.abs(foot.z - RAIL_Z) < WIDTH / 2 + 0.3) {
-          const side = foot.z >= RAIL_Z ? 1 : -1;
-          foot.z = RAIL_Z + side * (WIDTH / 2 + 0.4);
+        if (Math.abs(foot.x - c.x) < c.spec.length / 2 + 0.3 && Math.abs(foot.z - this.trackZ) < WIDTH / 2 + 0.3) {
+          const side = foot.z >= this.trackZ ? 1 : -1;
+          foot.z = this.trackZ + side * (WIDTH / 2 + 0.4);
           onPlayer(this.speed > 2);
           break;
         }

@@ -5,6 +5,7 @@ Format nach [Keep a Changelog](https://keepachangelog.com/de/1.1.0/). Versionen 
 ## [Unreleased]
 
 ### Hinzugefügt
+- Zweites Gleis und Gegenzug: die Strecke hat jetzt zwei Gleise mit Mittelbahnsteig an den Bahnhöfen; ein zweiter Zug startet am Ostbahnhof und pendelt entgegen. Gleishalle, Bahnübergänge (Schranken, Haltelinien, Fußgänger-Wartezone), Minikarte, Fahrgäste, Mitfahren und Zugführer-Modus gelten für beide Gleise.
 - Hauptbahnhof: großer Bahnhof am Bahnhofsplatz in der Innenstadt (verschoben von Block 0 nach Block -1): Empfangsgebäude mit Uhrenturm und Flügeln, Gleishalle mit Glasdach und Stahlbindern, Gleisschilder, Hotel und Post. Der neue Bahnhofsplatz davor hat Brunnen, vier Wartehallen mit Bushaltestellen (zwei Hauptbahnhof-Buslinien fahren um den Platz, eigene Obergrenze), Taxistand mit drei Taxis, Reisezentrum, Laternen und Bäume; die Straßenbahn hält davor. Browsertest `e2e/hauptbahnhof.e2e.ts`.
 - Ampeln: Gehäuse und Linsen sitzen am Mastkopf; vorher ragte das Gehäuse über den Mast und die grüne Linse hing unten heraus.
 - Türen: Beim Aufschwingen zeigt sich eine dunkle Türöffnung; das feste Türblech der Karosserie steht nicht mehr daneben, die Tür war vorher kurz doppelt zu sehen.

@@ -30,3 +30,31 @@ test('Hauptbahnhof: Taxis, Bahnhofsbusse und Straßenbahn am Bahnhofsplatz', asy
   expect(r.stopped).toBeGreaterThan(0);
   expect(errors).toEqual([]);
 });
+
+test('Zwei Gleise: Gegenzug fährt auf dem zweiten Gleis, beide halten am Hauptbahnhof', async ({ page }) => {
+  test.setTimeout(180_000);
+  const errors: string[] = [];
+  page.on('pageerror', (e) => errors.push(e.message));
+  await page.goto('/?seed=4&manual&norender');
+  await page.waitForFunction(() => !!(window as any).__game);
+  const r = await page.evaluate(() => {
+    const g = (window as any).__game;
+    g.ui.start(); g.ui.setTestMode(true); g.police.clear(); g.wanted.clear();
+    const a = g.trains, b = g.trains2;
+    let minGap = 1e9, stops = [0, 0], moved = [0, 0], last = [a.x, b.x];
+    for (let i = 0; i < 12000; i++) { // 10 Minuten
+      g.step(0.05);
+      for (const [k, t] of [a, b].entries()) { moved[k] += Math.abs(t.x - last[k]); last[k] = t.x; if (t.atStation?.name === 'Hauptbahnhof' && t.speed < 0.3) stops[k]++; }
+      minGap = Math.min(minGap, Math.abs(a.cars[0].z - b.cars[0].z));
+    }
+    return { za: a.trackZ, zb: b.trackZ, minGap, stops, moved: moved.map(Math.round), sameX: Math.abs(a.x - b.x) };
+  });
+  console.log('GLEISE', JSON.stringify(r));
+  expect(r.zb - r.za).toBe(9);
+  expect(r.minGap).toBeGreaterThan(8.9);
+  expect(r.moved[0]).toBeGreaterThan(500);
+  expect(r.moved[1]).toBeGreaterThan(500);
+  expect(r.stops[0]).toBeGreaterThan(0);
+  expect(r.stops[1]).toBeGreaterThan(0);
+  expect(errors).toEqual([]);
+});
