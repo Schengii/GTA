@@ -5,7 +5,7 @@ for (const lethal of [false, true]) test(`Stehender Spieler im Auto wird von aus
   test.setTimeout(120_000);
   const errors: string[] = [];
   page.on('pageerror', (e) => errors.push(e.message));
-  await page.goto('/?seed=1&norender&manual');
+  await page.goto('/?seed=5&norender&manual');
   await page.waitForFunction(() => !!(window as any).__game);
   const r = await page.evaluate((lethalCrime: boolean) => {
     const g = (window as any).__game, kd = (c: string, d: boolean) => window.dispatchEvent(new KeyboardEvent(d ? 'keydown' : 'keyup', { code: c }));
@@ -37,7 +37,7 @@ test('Beamte steigen nach der Fahndung wieder in ihren Streifenwagen', async ({ 
   test.setTimeout(120_000);
   const errors: string[] = [];
   page.on('pageerror', (e) => errors.push(e.message));
-  await page.goto('/?seed=1&norender&manual');
+  await page.goto('/?seed=5&norender&manual');
   await page.waitForFunction(() => !!(window as any).__game);
   const r = await page.evaluate(() => {
     const g = (window as any).__game, kd = (c: string, d: boolean) => window.dispatchEvent(new KeyboardEvent(d ? 'keydown' : 'keyup', { code: c }));
