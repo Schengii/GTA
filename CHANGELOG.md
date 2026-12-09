@@ -5,6 +5,7 @@ Format nach [Keep a Changelog](https://keepachangelog.com/de/1.1.0/). Versionen 
 ## [Unreleased]
 
 ### Hinzugefügt
+- Türen: Beim Aufschwingen zeigt sich eine dunkle Türöffnung; das feste Türblech der Karosserie steht nicht mehr daneben, die Tür war vorher kurz doppelt zu sehen.
 - Polizei: Ausgestiegene Beamte gehen nach Ende der Fahndung zum Streifenwagen zurück und steigen ein; der Wagen wartet bis zu 14 s auf sie.
 - Flughafen ausgebaut: acht flugfähige Maschinen (neu Reiseflugzeug, Business-Jet, Kunstflugmaschine, Rettungs- und Polizeihubschrauber; dritter Landeplatz), Ultraleichtflugzeug am Stadtflugplatz. Neue Ausstattung: Pistennummern 09 und 27 und H auf den Landeplätzen aufgemalt, Glasfassade und Schilder am Terminal, Flughafen-Feuerwache mit zwei Löschfahrzeugen, Parkplatz mit Autos und Laternen samt Zufahrt vom Nordtor, Flutlichtmasten, Kerosintanks, blaue Rollwegbefeuerung, Rollwegschilder, Caterer, Bodenstromgeräte, Gepäckband, ein weiteres geparktes Flugzeug. Browsertest `e2e/flughafen-flotte.e2e.ts`.
 - Türen: Beim Ein- und Aussteigen geht die Figur zur Fahrertür (`Vehicle.doorZ`, `doorPoint`): bei Lieferwagen 1,2 m, beim Lkw 3,7 m vor der Wagenmitte, wo vorher die Wagenmitte galt. Der Fahrer wird an der Tür herausgeworfen (auch im Transporter-Überfall). Steigt man rechts aus, öffnet sich keine Tür links mehr. Taxifahrer mit weißem Hemd und Mütze. Browsertest `e2e/tueren.e2e.ts`.
