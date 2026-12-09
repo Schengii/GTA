@@ -15,7 +15,7 @@ import { RUNWAY, TAXI_Z } from '../world/airport';
 export const WILD_LABELS: { name: string; x: number; z: number; kind: 'hills' | 'desert' | 'beach' | 'sea' }[] = [
   { name: 'Hügelland', x: -2000, z: -1500, kind: 'hills' },
   { name: 'Wüste', x: 2600, z: -1300, kind: 'desert' },
-  { name: 'Strand', x: 700, z: 1250, kind: 'beach' },
+  { name: 'Strand', x: 700, z: 980, kind: 'beach' },
   { name: 'Meer', x: 500, z: 2300, kind: 'sea' },
 ];
 

@@ -8,17 +8,17 @@ import type { ChunkData, Prop } from './city';
  */
 export const RAIL_J = 4;
 /** Erster und letzter Block (Index i) mit Gleisen. */
-export const RAIL_I0 = -19;
-export const RAIL_I1 = 21;
+export const RAIL_I0 = -15;
+export const RAIL_I1 = 15; // die kleinere Stadt (terrain.ts CITY_SCALE) reicht in Gleisrichtung von Block -15 bis 15
 /** Gleismitte (z) und Block-Unterkante der Reihe. */
 export const RAIL_Z = RAIL_J * CELL + BLOCK / 2;
 /** x der Nord-Süd-Straßenmitte rechts vom Block i. */
 export const gapX = (i: number) => i * CELL + BLOCK + ROAD / 2;
 /** Bahnhöfe: Blockindex, Name. */
 export const STATIONS: { i: number; name: string }[] = [
-  { i: -18, name: 'Westend' },
+  { i: -14, name: 'Westend' },
   { i: 0, name: 'Hauptbahnhof' },
-  { i: 21, name: 'Ostbahnhof' },
+  { i: 14, name: 'Ostbahnhof' },
 ];
 /** Mitte des Bahnsteigblocks (x). */
 export const stationX = (s: { i: number }) => s.i * CELL + BLOCK / 2;

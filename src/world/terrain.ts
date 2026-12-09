@@ -36,7 +36,9 @@ export function fbm(x: number, z: number, seed: number, octaves = 3) {
 
 // ---- Stadtrand ----
 /** Stadtradius in Chunks je Richtung (unregelmäßig). */
-const cityRadius = (a: number) => 5.2 + 1.1 * Math.sin(3 * a + 0.7) + 0.7 * Math.sin(5 * a + 2.1);
+/** Verkleinerung der Stadt (2026-12-09, Wunsch: ein Drittel kleiner); der Kern (d < 3,2 Chunks) bleibt in jedem Fall Stadt. */
+export const CITY_SCALE = 0.7;
+const cityRadius = (a: number) => CITY_SCALE * (5.2 + 1.1 * Math.sin(3 * a + 0.7) + 0.7 * Math.sin(5 * a + 2.1));
 
 /** Gehört der Chunk zur Stadt (Raster mit Häusern) statt zur Wildnis? */
 const cityChunkMemo = new Map<number, boolean>();
@@ -150,7 +152,7 @@ export function bridgeDeckAt(x: number, z: number): Bridge | null {
 // ---- Pier ----
 /** Holzsteg am Südstrand: beginnt an Land bei PIER_Z und führt nach Süden (+z) ins Meer hinaus. */
 export const PIER_X = 980;
-export const PIER_Z = 1310;
+export const PIER_Z = 1070; // Küste liegt mit der kleineren Stadt näher (früher 1310)
 export const PIER_LEN = 78;
 export const PIER_LAND = 8; // so weit liegt der Steg an Land
 export const PIER_HALF = 2.4; // halbe Breite

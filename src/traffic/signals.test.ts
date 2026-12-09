@@ -93,7 +93,9 @@ describe('Stadtobjekte', () => {
   });
 
   it('Stufentürme liegen innerhalb des Gebäudegrundrisses', () => {
-    const ch = generateChunk(3, 3);
+    // ein Stadt-Chunk mit Stufentürmen (die Stadt ist kleiner geworden, feste Indizes taugen nicht)
+    let ch = generateChunk(0, 0);
+    for (let cx = -2; cx <= 2 && !ch.towers.length; cx++) for (let cz = -2; cz <= 2 && !ch.towers.length; cz++) ch = generateChunk(cx, cz);
     expect(ch.towers.length).toBeGreaterThan(0);
     for (const t of ch.towers) {
       const b = ch.buildings.find((b) => b.x === t.x && b.z === t.z)!;

@@ -2,6 +2,7 @@ import { STATIONS } from '../world/rail';
 import { describe, expect, it } from 'vitest';
 import { roadblockDecorSpecs } from './roadblockDecor';
 import { generateChunk } from '../world/city';
+import { isCityChunk } from '../world/terrain';
 
 describe('Straßensperre: Aufbau', () => {
   const spot = { x: 100, z: 200, road: 'z' as const, dx: 0, dz: 1 };
@@ -26,6 +27,7 @@ describe('Stadt: Schilder und Geschäfte', () => {
   it('Geschäfte haben ein Symbol-Schild je Art und Dekoration davor', () => {
     let found = 0;
     for (let cx = -3; cx <= 3; cx++) for (let cz = -3; cz <= 3; cz++) {
+      if (!isCityChunk(cx, cz)) continue; // Wildnis-Chunks haben eigene, unbeschilderte Läden (Imbiss)
       const d = generateChunk(cx, cz);
       const shopLabels = d.labels.filter((l) => l.style.startsWith('shop') && l.text !== 'PARKHAUS' && !STATIONS.some((s) => s.name.toUpperCase() === l.text));
       expect(shopLabels.length).toBe(d.shops.filter((s) => !['kiosk', 'hotel', 'jewelry', 'house', 'office', 'school', 'kinder', 'church', 'library', 'cafe', 'gym', 'bank', 'home', 'hospital', 'prison', 'police', 'military', 'airport', 'realtor', 'tower', 'hangar', 'barracks', 'armory', 'infirmary'].includes(s.kind)).length);
