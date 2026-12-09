@@ -44,7 +44,7 @@ describe('Juweliere', () => {
 
 describe('Begehbare Gebäude', () => {
   it('Wohnhäuser, Büros, Schulen und Kindergärten haben eine Tür und stehen nicht im Gebäude', () => {
-    const count: Record<string, number> = { house: 0, office: 0, school: 0, kinder: 0, church: 0 };
+    const count: Record<string, number> = { house: 0, office: 0, school: 0, kinder: 0, church: 0, library: 0 };
     for (let cx = -8; cx <= 8; cx++) for (let cz = -8; cz <= 8; cz++) {
       const d = generateChunk(cx, cz);
       for (const s of d.shops) if (s.kind in count) {

@@ -66,3 +66,5 @@ Mein GTA: Three.js/TypeScript/Vite-Browserspiel (`npm run dev`, Port 5173). Stan
 - KI-Unfaelle (2026-12-09, PR #83): gameplay/ambientCrash.ts, alle 5 bis 10 Minuten verungluckt ein KI-Wagen in 50 bis 180 m Abstand, Nachbar wird mitgerissen; Aufprall ueber lastImpact, Aufruf unmittelbar vor vehicleDamage.update (Vehicle.update setzt lastImpact zurueck). Eigener Zufallsstrom. Handtest: Haeufigkeit und Wirkung auf Verkehr pruefen.
 
 - Kirche (2026-12-09, PR #83): neue begehbare Gebaeudeart church (civicLot v 40 bis 42, vorher leer, daher bleibt die uebrige Stadt gleich), world/civic.ts addChurch, Innenraum mit Baenken und Altar in world/interior.ts. Eingang im Turm. Weitere begehbare Gebaeude gehen nach demselben Muster (siehe CLAUDE.md: Neue Ladenart).
+
+- Bibliothek (2026-12-09, PR #83): zweite neue begehbare Gebaeudeart nach dem Kirchen-Muster (civicLot v 43 bis 45), Innenraum mit Regalen, Lesetischen und Tresen. Optik nicht im Bild geprueft.

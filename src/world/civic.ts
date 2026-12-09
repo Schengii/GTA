@@ -133,6 +133,22 @@ export function addChurch(data: ChunkData, cx: number, cz: number, size: number,
   tree(c, cx - size / 2 + 2.6, cz + 7); tree(c, cx + size / 2 - 2.6, cz + 7); tree(c, cx - size / 2 + 2.6, cz - 9); tree(c, cx + size / 2 - 2.6, cz - 9);
 }
 
+/** Bibliothek: flacher Backsteinbau mit Säulenvorbau und Treppe, Eingang vorn (+z). */
+export function addLibrary(data: ChunkData, cx: number, cz: number, size: number, rnd: () => number) {
+  const c: Ctx = { data, rnd };
+  const bz = cz - 2, d = 12, front = bz + d / 2, brick = [0xa8604a, 0x9a5a48, 0xb06a52][Math.floor(rnd() * 3)];
+  data.buildings.push({ x: cx, z: bz, w: 15, d, h: 7, color: brick });
+  T(c, cx, H + 7, bz, 15.6, 0.5, d + 0.6, 0x6a6a70);
+  T(c, cx, H, bz, 15.3, 0.5, d + 0.3, 0x8a8478);
+  for (const dx of [-3, -1, 1, 3]) T(c, cx + dx, H, front + 1.2, 0.5, 6, 0.5, 0xe6dfd0); // Säulen
+  T(c, cx, H + 6, front + 1.2, 8, 0.7, 2.2, 0xe6dfd0); // Gebälk über dem Eingang
+  label(c, cx, H + 6.4, front + 2.35, 0, 7, 'BIBLIOTHEK');
+  T(c, cx, H, front + 0.1, 1.9, 2.8, 0.16, 0x5a3a22); data.shops.push({ x: cx, z: front + 1.9, nx: 0, nz: 1, kind: 'library' }); // Eingang
+  P(c, cx, H, front + 2.6, 8, 0.12, 1.4, 0xb8b2a4); // Stufen
+  P(c, cx, H, front + 6, size - 6, 0.04, 4, 0xb8b2a4); // Vorplatz
+  tree(c, cx - size / 2 + 2.6, cz + 8); tree(c, cx + size / 2 - 2.6, cz + 8);
+}
+
 /** Büropark: zwei verbundene Glastürme. */
 export function addOfficePark(data: ChunkData, cx: number, cz: number, size: number, rnd: () => number) {
   const c: Ctx = { data, rnd };

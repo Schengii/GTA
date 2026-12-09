@@ -61,7 +61,7 @@ const CLERK_HINT: Partial<Record<ShopKind, string>> = { bank: 'E: Schalter (Kont
 const EXIT_NAME: Partial<Record<ShopKind, string>> = {
   kiosk: 'Laden', food: 'Laden', gun: 'Laden', jewelry: 'Laden', market: 'Laden', realtor: 'Büro', dealer: 'Autohaus', garage: 'Werkstatt',
   bank: 'Bank', hospital: 'Krankenhaus', infirmary: 'Sanitätsstation', police: 'Wache', prison: 'Gefängnis', home: 'Wohnung', house: 'Wohnung',
-  office: 'Büro', school: 'Schule', kinder: 'Kindergarten', church: 'Kirche', hotel: 'Hotel', airport: 'Terminal',
+  office: 'Büro', school: 'Schule', kinder: 'Kindergarten', church: 'Kirche', library: 'Bibliothek', hotel: 'Hotel', airport: 'Terminal',
 };
 /** Türhinweis im Innenraum, z. B. „E: Bank verlassen“. */
 export const exitHint = (kind: ShopKind) => `E: ${EXIT_NAME[kind] ?? 'Gebäude'} verlassen`;

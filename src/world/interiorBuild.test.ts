@@ -10,7 +10,7 @@ function fakeCanvas() {
 }
 
 const KINDS = Object.keys(SHOPS) as ShopKind[];
-const NO_CLERK: ShopKind[] = ['home', 'house', 'office', 'school', 'kinder', 'church'];
+const NO_CLERK: ShopKind[] = ['home', 'house', 'office', 'school', 'kinder', 'church', 'library'];
 
 /** Grenzen der sichtbaren Meshes im Raum (Raumhülle und Lichter ausgenommen). */
 function contentBounds(group: THREE.Group, shell: THREE.Object3D) {
