@@ -265,7 +265,7 @@ function buildChunk(data: ChunkData): LoadedChunk {
   });
   addDetail(am);
 
-  // Ampeln: Mast, Gehäuse, farbige Linse (Farbe wird je Phase gesetzt)
+  // Ampeln: Mast, Gehäuse, farbige Linse (Farbe wird je Phase gesetzt). `unitBox` steht mit der Unterkante auf y; Gehäuse (3,12 bis 4,42) sitzt am Mastkopf (4,6), Linsen liegen darin
   const sp = instanced(signalMastGeo, poleMat, data.signals.length, true);
   const sh = instanced(unitBox, housingMat, data.signals.length, true);
   const lens = instanced(unitBox, lensMat, data.signals.length * 3); // drei Linsen je Ampel
@@ -277,10 +277,10 @@ function buildChunk(data: ChunkData): LoadedChunk {
     q.setFromAxisAngle(yAxis, Math.atan2(-s.dx, -s.dz));
     mtx.compose(new THREE.Vector3(s.x, SIDEWALK_H, s.z), new THREE.Quaternion(), new THREE.Vector3(1, 1, 1));
     sp.setMatrixAt(i, mtx);
-    mtx.compose(new THREE.Vector3(s.x - s.dx * 0.05, SIDEWALK_H + 3.78, s.z - s.dz * 0.05), q, new THREE.Vector3(0.44, 1.3, 0.34));
+    mtx.compose(new THREE.Vector3(s.x - s.dx * 0.05, SIDEWALK_H + 3.12, s.z - s.dz * 0.05), q, new THREE.Vector3(0.44, 1.3, 0.34));
     sh.setMatrixAt(i, mtx);
     for (let k = 0; k < 3; k++) {
-      mtx.compose(new THREE.Vector3(s.x - s.dx * 0.24, SIDEWALK_H + 4.2 - k * 0.4, s.z - s.dz * 0.24), q, new THREE.Vector3(0.27, 0.27, 0.05));
+      mtx.compose(new THREE.Vector3(s.x - s.dx * 0.24, SIDEWALK_H + 3.97 - k * 0.4, s.z - s.dz * 0.24), q, new THREE.Vector3(0.27, 0.27, 0.05));
       lens.setMatrixAt(i * 3 + k, mtx);
       lens.setColorAt(i * 3 + k, col.setHex(k === 0 ? 0xff2a1a : LIGHT_DARK[LENS_ORDER[k]]));
     }
