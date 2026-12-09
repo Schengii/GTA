@@ -1,6 +1,7 @@
 import * as THREE from 'three';
 import { CELL, CHUNK_SIZE } from '../world/city';
 import { isCityChunk } from '../world/terrain';
+import { HUB_CENTER, HUB_LOOPS } from '../world/hub';
 import type { ChunkManager } from '../world/chunkManager';
 import { VEHICLE_SPECS, Vehicle, type VehicleSpec } from '../vehicles/vehicle';
 import { POLICE_SPEC } from '../npc/police';
@@ -11,7 +12,7 @@ export const BANKVAN_SPEC: VehicleSpec = { ...VEHICLE_SPECS.van, name: 'Geldtran
 export const JEWELVAN_SPEC: VehicleSpec = { ...VEHICLE_SPECS.van, name: 'Schmucktransporter', color: 0xe9e4d8, fixedColor: true, tough: 0.5, fragile: 0.5, maxSpeed: 26 };
 /** Geld- und Schmucktransporter lassen sich nach einem Unfall ausrauben. */
 export const isCashVan = (spec: VehicleSpec) => spec === BANKVAN_SPEC || spec === JEWELVAN_SPEC;
-import { DIRS, ROAD_CENTER, TrafficAI, canApproach, intersectionCenter, laneOffset, type Pt } from './trafficAI';
+import { DIRS, ROAD_CENTER, TrafficAI, busLoopDir, canApproach, intersectionCenter, laneOffset, type Pt } from './trafficAI';
 
 const COLORS = [0x2f6fb5, 0x3c8d4f, 0xe2b93b, 0xcfcfcf, 0x222222, 0x8a4fb0, 0xc9302c, 0x6e7a85, 0xe07a2f];
 const S = VEHICLE_SPECS;
@@ -88,7 +89,28 @@ export class TrafficManager {
     this.ais.splice(this.ais.indexOf(ai), 1);
   }
 
+  /** Linienbus des Hauptbahnhofs: startet auf seiner Linie rund um den Bahnhofsplatz, solange der Spieler in der Nähe ist (höchstens zwei). */
+  private spawnHubBus(px: number, pz: number): boolean {
+    if (Math.hypot(px - HUB_CENTER.x, pz - HUB_CENTER.z) > 420) return false;
+    if (this.ais.filter((a) => a.loop?.hub).length >= 2) return false;
+    const L = { ...HUB_LOOPS[Math.floor(Math.random() * HUB_LOOPS.length)], hub: true };
+    const edge: Pt[] = [];
+    for (let i = L.i0; i <= L.i0 + L.n; i++) for (let j = L.j0; j <= L.j0 + L.n; j++) if (busLoopDir(i, j, L)) edge.push({ x: i, z: j });
+    const from = edge[Math.floor(Math.random() * edge.length)], d = busLoopDir(from.x, from.z, L)!;
+    const c = intersectionCenter(from.x + d.dx, from.z + d.dz);
+    if (!canApproach(c, d) || !isCityChunk(Math.floor(c.x / CHUNK_SIZE), Math.floor(c.z / CHUNK_SIZE))) return false;
+    const o = laneOffset(d), back = rand(46, 53);
+    const x = c.x - d.dx * back + o.x, z = c.z - d.dz * back + o.z;
+    if (Math.hypot(x - px, z - pz) < 80 || this.vehicles.some((v) => Math.hypot(v.x - x, v.z - z) < 22)) return false;
+    const v = new Vehicle({ ...VEHICLE_SPECS.bus, color: COLORS[Math.floor(Math.random() * COLORS.length)] }, x, z, Math.atan2(d.dx, d.dz));
+    const ai = new TrafficAI(v, c, d, 9 + Math.random() * 2, L);
+    v.vx = d.dx * ai.cruise * 0.8; v.vz = d.dz * ai.cruise * 0.8;
+    this.scene.add(v.group); this.vehicles.push(v); this.ais.push(ai);
+    return true;
+  }
+
   private spawn(px: number, pz: number) {
+    if (Math.random() < 0.4 && this.spawnHubBus(px, pz)) return;
     for (let tries = 0; tries < 8; tries++) {
       const ang = Math.random() * Math.PI * 2, dist = rand(90, 200);
       const gx = px + Math.cos(ang) * dist, gz = pz + Math.sin(ang) * dist;
@@ -115,7 +137,7 @@ export class TrafficManager {
       const spec: VehicleSpec = base.fixedColor ? base : { ...base, color: COLORS[Math.floor(Math.random() * COLORS.length)] };
       // Der Bus ist lang: mehr Platz beim Spawnen, gemächlicheres Tempo
       if (spec.length > 6 && this.vehicles.some((o) => Math.hypot(o.x - x, o.z - z) < 20)) continue;
-      if (spec.kind === 'bus' && this.ais.filter((a) => a.vehicle.spec.kind === 'bus').length >= 2) continue; // höchstens zwei Busse
+      if (spec.kind === 'bus' && this.ais.filter((a) => a.vehicle.spec.kind === 'bus' && !a.loop?.hub).length >= 2) continue; // höchstens zwei Busse
       const v = new Vehicle(spec, x, z, Math.atan2(d.dx, d.dz));
       // Linienbus: fester Rundkurs über 3x3 Straßenabschnitte um das Stück, in dem er startet
       const ci = Math.round((c.x - ROAD_CENTER) / CELL), cj = Math.round((c.z - ROAD_CENTER) / CELL);

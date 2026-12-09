@@ -17,7 +17,7 @@ export const gapX = (i: number) => i * CELL + BLOCK + ROAD / 2;
 /** Bahnhöfe: Blockindex, Name. */
 export const STATIONS: { i: number; name: string }[] = [
   { i: -14, name: 'Westend' },
-  { i: 0, name: 'Hauptbahnhof' },
+  { i: -1, name: 'Hauptbahnhof' },
   { i: 14, name: 'Ostbahnhof' },
 ];
 /** Mitte des Bahnsteigblocks (x). */
@@ -66,6 +66,65 @@ export function crossingAt(x: number, z: number): number | null {
   return k;
 }
 
+/** Räumt alles ab, was innerhalb von `inside` (Blockinneres) steht: Häuser, Läden, Bäume, Möbel, Hindernisse, Schilder. Auch für den Bahnhofsplatz (hub.ts). */
+export function clearInside(data: ChunkData, inside: (x: number, z: number) => boolean, bx: number, bz: number) {
+  data.buildings = data.buildings.filter((o) => !inside(o.x, o.z));
+  data.towers = data.towers.filter((o) => !inside(o.x, o.z));
+  data.roofs = data.roofs.filter((o) => !inside(o.x, o.z));
+  data.trims = data.trims.filter((o) => !inside(o.x, o.z));
+  data.gables = data.gables.filter((o) => !inside(o.x, o.z));
+  data.antennas = data.antennas.filter((o) => !inside(o.x, o.z));
+  data.awnings = data.awnings.filter((o) => !inside(o.x, o.z));
+  data.shops = data.shops.filter((o) => !inside(o.x, o.z) && !(o.x > bx && o.x < bx + BLOCK && o.z > bz - 1 && o.z < bz + BLOCK + 1));
+  data.parking = data.parking.filter((o) => !inside(o.x, o.z));
+  data.trees = data.trees.filter((o) => !inside(o.x, o.z));
+  filterProps(data, (o) => !inside(o.x, o.z));
+  data.glows = data.glows.filter((o) => !inside(o.x, o.z));
+  data.colliders = data.colliders.filter((o) => !inside(o.x, o.z));
+  data.labels = data.labels.filter((o) => !inside(o.x, o.z));
+}
+
+
+/**
+ * Hauptbahnhof (Block -1 der Bahnreihe, südlich des Bahnhofsplatzes): Empfangsgebäude mit Uhrenturm zum Bahnhofsplatz (Norden), Gleishalle mit Glasdach,
+ * Gleisschilder, Hotel und Postgebäude im Süden. Nur Lage und Maße, kein Zufall.
+ */
+function grandStation(data: ChunkData, bx: number, zc: number, P: (x: number, y: number, z: number, w: number, h: number, d: number, color: number) => void) {
+  const H = RAIL_H, cx = bx + BLOCK / 2;
+  // Empfangsgebäude (Nordseite): langer Riegel, zwei Seitenflügel, Mittelturm mit Uhr
+  data.buildings.push({ x: cx, z: zc - 18, w: 44, d: 10, h: 11, color: 0xc2ad8e });
+  data.buildings.push({ x: bx + 6.5, z: zc - 17, w: 11, d: 12, h: 8.5, color: 0xb59f80 });
+  data.buildings.push({ x: bx + BLOCK - 6.5, z: zc - 17, w: 11, d: 12, h: 8.5, color: 0xb59f80 });
+  data.towers.push({ x: cx, z: zc - 18.5, w: 9, d: 9, h: 9, y: H + 11, color: 0xa8957a });
+  data.trims.push({ x: cx, z: zc - 18, w: 44.6, d: 10.6, y: H, h: 0.8, color: 0x6a5a48 });
+  data.trims.push({ x: cx, z: zc - 18, w: 44.6, d: 10.6, y: H + 10.6, h: 0.5, color: 0x6a5a48 });
+  data.trims.push({ x: cx, z: zc - 18.5, w: 9.6, d: 9.6, y: H + 19.6, h: 0.5, color: 0x6a5a48 });
+  const back = zc - 18 - 5.05; // Nordfront (Platz)
+  data.labels.push({ x: cx, y: H + 14.4, z: back - 0.05, ry: Math.PI, w: 7.4, h: 1.0, text: 'HAUPTBAHNHOF', style: 'shopdealer' });
+  data.labels.push({ x: cx, y: H + 14.4, z: zc - 18.5 + 4.55, ry: 0, w: 7.4, h: 1.0, text: 'HAUPTBAHNHOF', style: 'shopdealer' });
+  for (const dx of [-12, 12]) data.labels.push({ x: cx + dx, y: H + 7.4, z: back, ry: Math.PI, w: 4.4, h: 0.8, text: dx < 0 ? 'REISEZENTRUM' : 'GEPÄCK', style: 'poster' });
+  data.labels.push({ x: bx + 9, y: H + 2.9, z: zc - 6.7, ry: 0, w: 1.0, h: 1.0, text: 'Gleis 1', style: 'parking' });
+  data.labels.push({ x: bx + 39, y: H + 2.9, z: zc + 6.7, ry: Math.PI, w: 1.0, h: 1.0, text: 'Gleis 2', style: 'parking' });
+  // Gleishalle: Stahlstützen und Glasdach über beiden Bahnsteigen, Stahlbinder alle 8 m
+  const hz0 = zc, hw = 20;
+  for (const sz of [-1, 1]) for (let t = 4; t <= 44; t += 8) {
+    P(bx + t, H, zc + sz * 9.4, 0.5, 9.4, 0.5, 0x4a5058);
+    data.colliders.push({ x: bx + t, z: zc + sz * 9.4, r: 0.3, h: 9.4 });
+  }
+  for (let t = 4; t <= 44; t += 8) P(bx + t, H + 9.2, hz0, 0.4, 0.45, hw - 0.4, 0x4a5058);
+  const glass = { x: cx, y: H + 9.65, z: hz0 } as const;
+  data.props.push({ x: glass.x, y: glass.y, z: glass.z, w: 41, h: 0.12, d: hw - 1.2, color: 0xa9c6d6, shape: 'glass' } as Prop);
+  data.props.push({ x: glass.x, y: glass.y + 0.12, z: glass.z, w: 41, h: 0.35, d: 5, color: 0xa9c6d6, shape: 'glass' } as Prop); // Firstaufsatz
+  for (const sz of [-1, 1]) P(cx, H + 9.2, hz0 + sz * 9.7, 41, 0.5, 0.35, 0x4a5058); // Traufen
+  for (let t = 6; t <= 42; t += 12) data.glows.push({ x: bx + t, y: H + 9.1, z: hz0, w: 0.5, h: 0.08, d: 8, color: 0xdfe6ee });
+  // Südseite: Hotel und Postgebäude
+  data.buildings.push({ x: bx + 15, z: zc + 17, w: 24, d: 11, h: 17, color: 0x9fa7b5 });
+  data.buildings.push({ x: bx + 38, z: zc + 17, w: 12, d: 9, h: 6.5, color: 0xd8c6a0 });
+  data.trims.push({ x: bx + 15, z: zc + 17, w: 24.6, d: 11.6, y: H, h: 0.7, color: 0x5d6470 });
+  data.labels.push({ x: bx + 15, y: H + 11, z: zc + 17 - 5.55, ry: 0, w: 5.6, h: 0.9, text: 'HOTEL AM BAHNHOF', style: 'poster' });
+  data.labels.push({ x: bx + 38, y: H + 4.6, z: zc + 17 - 4.55, ry: 0, w: 4.4, h: 0.8, text: 'POST', style: 'poster' });
+}
+
 const onTrack = (i: number, j: number) => j === RAIL_J && i >= RAIL_I0 && i <= RAIL_I1;
 
 /**
@@ -83,20 +142,7 @@ export function carveRail(data: ChunkData, cx: number, cz: number) {
       const bx = i * CELL, bz = j * CELL, zc = bz + BLOCK / 2;
       const m = 1.2;
       const inside = (x: number, z: number) => x > bx + m && x < bx + BLOCK - m && z > bz + m && z < bz + BLOCK - m;
-      data.buildings = data.buildings.filter((o) => !inside(o.x, o.z));
-      data.towers = data.towers.filter((o) => !inside(o.x, o.z));
-      data.roofs = data.roofs.filter((o) => !inside(o.x, o.z));
-      data.trims = data.trims.filter((o) => !inside(o.x, o.z));
-      data.gables = data.gables.filter((o) => !inside(o.x, o.z));
-      data.antennas = data.antennas.filter((o) => !inside(o.x, o.z));
-      data.awnings = data.awnings.filter((o) => !inside(o.x, o.z));
-      data.shops = data.shops.filter((o) => !inside(o.x, o.z) && !(o.x > bx && o.x < bx + BLOCK && o.z > bz - 1 && o.z < bz + BLOCK + 1));
-      data.parking = data.parking.filter((o) => !inside(o.x, o.z));
-      data.trees = data.trees.filter((o) => !inside(o.x, o.z));
-      filterProps(data, (o) => !inside(o.x, o.z));
-      data.glows = data.glows.filter((o) => !inside(o.x, o.z));
-      data.colliders = data.colliders.filter((o) => !inside(o.x, o.z));
-      data.labels = data.labels.filter((o) => !inside(o.x, o.z));
+      clearInside(data, inside, bx, bz);
       for (const bl of data.blocks) if (Math.abs(bl.x - (bx + BLOCK / 2)) < 1 && Math.abs(bl.z - zc) < 1) bl.park = false;
 
       // Gleisbett: Schotter in zwei Lagen (Bettung, Krone), Betonschwellen, Schienen aus Fuß, Steg und blankem Kopf
@@ -172,11 +218,14 @@ export function carveRail(data: ChunkData, cx: number, cz: number) {
           }
           for (const t of [10, 24, 38]) P(bx + t, H + 0.42, zc + s * 5.6, 1.7, 0.08, 0.45, 0x7a5a3a);
         }
-        data.buildings.push({ x: bx + BLOCK / 2, z: zc - 17.5, w: 34, d: 9, h: 7.5, color: 0xb8a58a });
-        data.trims.push({ x: bx + BLOCK / 2, z: zc - 17.5, w: 34.6, d: 9.6, y: H, h: 0.7, color: 0x6a5a48 });
-        data.labels.push({ x: bx + BLOCK / 2, y: H + 5.6, z: zc - 17.5 + 4.7, ry: 0, w: 6.6, h: 0.9, text: st.name.toUpperCase(), style: 'shopdealer' });
-        data.labels.push({ x: bx + BLOCK / 2 + 9, y: H + 2.9, z: zc - 6.7, ry: 0, w: 1.0, h: 1.0, text: 'Gleis 1', style: 'parking' });
-        data.buildings.push({ x: bx + 38, z: zc + 16.5, w: 8, d: 5, h: 3.2, color: 0xd8c6a0 });
+        if (st.name === 'Hauptbahnhof') grandStation(data, bx, zc, P);
+        else {
+          data.buildings.push({ x: bx + BLOCK / 2, z: zc - 17.5, w: 34, d: 9, h: 7.5, color: 0xb8a58a });
+          data.trims.push({ x: bx + BLOCK / 2, z: zc - 17.5, w: 34.6, d: 9.6, y: H, h: 0.7, color: 0x6a5a48 });
+          data.labels.push({ x: bx + BLOCK / 2, y: H + 5.6, z: zc - 17.5 + 4.7, ry: 0, w: 6.6, h: 0.9, text: st.name.toUpperCase(), style: 'shopdealer' });
+          data.labels.push({ x: bx + BLOCK / 2 + 9, y: H + 2.9, z: zc - 6.7, ry: 0, w: 1.0, h: 1.0, text: 'Gleis 1', style: 'parking' });
+          data.buildings.push({ x: bx + 38, z: zc + 16.5, w: 8, d: 5, h: 3.2, color: 0xd8c6a0 });
+        }
       }
     }
   }

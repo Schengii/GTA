@@ -62,7 +62,7 @@ export const canApproach = (c: Pt, d: Dir) => { const [i, j] = cellIndex(c); ret
 
 const angleDelta = (from: number, to: number) => Math.atan2(Math.sin(to - from), Math.cos(to - from));
 /** Buslinie: Rundkurs im Uhrzeigersinn über ein Quadrat aus n x n Straßenabschnitten (Kreuzungsindex der Ecke links oben + Kantenlänge). */
-export interface BusLoop { i0: number; j0: number; n: number }
+export interface BusLoop { i0: number; j0: number; n: number; /** Linie des Hauptbahnhofs (world/hub.ts): eigene Obergrenze, fährt gezielt am Bahnhofsplatz vorbei */ hub?: boolean }
 
 /** Sollrichtung auf dem Rundkurs an der Kreuzung (i, j), oder null, wenn sie nicht auf dem Kurs liegt. */
 export function busLoopDir(i: number, j: number, L: BusLoop): Dir | null {
