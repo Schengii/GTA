@@ -84,3 +84,5 @@ Mein GTA: Three.js/TypeScript/Vite-Browserspiel (`npm run dev`, Port 5173). Stan
 - Cafe ist jetzt ein Laden (2026-12-09, PR #83): Barista hinter dem Tresen, Kaffee +40 fuer 6 Dollar, Kuchen +90 fuer 18 Dollar (heilt, nur wenn verletzt). Nicht ausraubbar (SERVICE_KINDS). Preise im Handtest pruefen.
 
 - Erfolge (2026-12-09, PR #83): gameplay/achievements.ts, 12 Erfolge als Bits in ProgressData.achMask, 250 Dollar je Erfolg, Handy > Erfolge, Meldung beim Freischalten (updateCompletion). Aeltere Staende schalten bereits Erfuellte beim ersten Laden gesammelt frei (und zahlen aus). Hoehe der Praemie im Handtest pruefen.
+
+- Berliner Allee (2026-12-09, PR #83): Ueberfuehrung (i=-2, j=-9) lag auf der Straßenbahnstrecke, Rampen kreuzten das Rasengleis. overpassAxis schliesst jetzt die Strecke aus (onTramRing), Test in overpass.test.ts. Nur per Code und Minikarte geprueft, nicht im Spiel angesehen; im Handtest die Berliner Allee abfahren. Die Stadt veraendert sich dort lokal (dort keine Ueberfuehrung mehr).

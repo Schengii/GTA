@@ -2,6 +2,7 @@ import { hashCoords } from './rng';
 import { isMainLine } from './network';
 import { isCityChunk } from './terrain';
 import { BLOCK, CELL, CHUNK_SIZE, ROAD } from './dims';
+import { TRAM_LINES } from './tramRoute';
 
 /**
  * Überführungen in der Stadt: Eine Hauptstraße steigt auf rund 40 m an, läuft auf einer Brücke über eine Nebenstraße und senkt sich wieder.
@@ -14,9 +15,16 @@ const ROAD0 = BLOCK + ROAD / 2;
 export type OverpassAxis = 'z' | 'x';
 
 /** Hat die Kreuzung (i, j) eine Überführung? 'z' = die Nord-Süd-Hauptstraße steigt über die Querstraße, 'x' = die Ost-West-Hauptstraße. */
+/** Liegt die Kreuzung (i, j) auf der Strecke der Straßenbahn (Ost-West-Zeilen j0/j1 zwischen i0 und i1, Nord-Süd-Spalten i0/i1 zwischen j0 und j1)? */
+export function onTramRing(i: number, j: number): boolean {
+  const { i0, i1, j0, j1 } = TRAM_LINES;
+  return ((j === j0 || j === j1) && i >= i0 && i <= i1) || ((i === i0 || i === i1) && j >= j0 && j <= j1);
+}
+
 export function overpassAxis(i: number, j: number): OverpassAxis | null {
   if (Math.abs(i) < 2 && Math.abs(j) < 2) return null;
   if (j >= 2 && j <= 6) return null; // Bahnstrecke und Autobahn-Anschluss
+  if (onTramRing(i, j)) return null; // die Rampen würden das Rasengleis der Straßenbahn kreuzen (Berliner Allee)
   const cx = ROAD0 + i * CELL, cz = ROAD0 + j * CELL, R = OP_REACH + 8;
   for (const [dx, dz] of [[0, 0], [R, R], [-R, R], [R, -R], [-R, -R]]) if (!isCityChunk(Math.floor((cx + dx) / CHUNK_SIZE), Math.floor((cz + dz) / CHUNK_SIZE))) return null;
   if (isMainLine(i) && !isMainLine(j) && hashCoords(i, j, 1301) % 100 < 13) return 'z';

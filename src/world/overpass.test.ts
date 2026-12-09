@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { OP, OP_REACH, overpassAxis, overpassCenter, overpassHeight, profileAt } from './overpass';
+import { OP, OP_REACH, onTramRing, overpassAxis, overpassCenter, overpassHeight, profileAt } from './overpass';
 
 describe('Überführung', () => {
   const found: { i: number; j: number; axis: 'z' | 'x' }[] = [];
@@ -8,6 +8,12 @@ describe('Überführung', () => {
   it('es gibt Überführungen, nur auf Hauptstraßen und nie in der Mitte oder an der Bahn', () => {
     expect(found.length).toBeGreaterThan(5);
     for (const f of found) { expect(Math.abs(f.i) >= 2 || Math.abs(f.j) >= 2).toBe(true); expect(f.j < 2 || f.j > 6).toBe(true); }
+  });
+
+  it('keine Überführung auf der Straßenbahnstrecke (Berliner Allee, Rasengleis)', () => {
+    for (let i = -30; i <= 30; i++) for (let j = -30; j <= 30; j++) if (onTramRing(i, j)) expect(overpassAxis(i, j)).toBeNull();
+    expect(onTramRing(-2, -9)).toBe(true); // früher: Überführung mit Rampen quer über dem Gleis
+    expect(onTramRing(-2, -8)).toBe(false);
   });
 
   it('Profil steigt stetig auf die Brückenhöhe und endet auf Straßenniveau', () => {
