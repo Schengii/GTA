@@ -380,7 +380,7 @@ const medics = {
 const airTraffic = new AirTraffic(scene);
 const bridgeWalkers = new BridgeWalkers(scene);
 /** Flugfähige Maschinen am Flughafen (Einsteigen mit F in der Nähe). */
-const aircraft: Aircraft[] = FLYABLES.map((f) => new Aircraft(f.kind, f.name, { x: f.x, z: f.z, y: airportY() + 0.1, heading: f.heading }, f.color, { jet: f.jet, scale: f.scale }))
+const aircraft: Aircraft[] = FLYABLES.map((f) => new Aircraft(f.kind, f.name, { x: f.x, z: f.z, y: airportY() + 0.1, heading: f.heading }, f.color, { jet: f.jet, scale: f.scale, speed: f.speed }))
   .concat(FIELD_FLYABLES.map((f) => new Aircraft(f.kind, f.name, { x: f.x, z: f.z, y: fieldY() + 0.1, heading: f.heading }, f.color, { scale: f.scale })));
 for (const a of aircraft) scene.add(a.group);
 /** Eigene Flugzeuge und Boote (gameplay/flightWiring.ts, Hangar-Service siehe fleet.ts). */

@@ -12,7 +12,7 @@ test('Stadtflugplatz: Maschinen stehen auf ebenem Grund und die Piste trägt', a
     return { near: near.map((a: any) => ({ n: a.name, y: +a.y.toFixed(1) })), py: +g.player.position.y.toFixed(1) };
   });
   console.log('FLUGPLATZ', JSON.stringify(out));
-  expect(out.near.length).toBe(2);
+  expect(out.near.length).toBe(3);
   for (const a of out.near) expect(Math.abs(a.y - out.py)).toBeLessThan(4);
 });
 

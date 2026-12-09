@@ -11,6 +11,7 @@ export const FIELD_DOOR = { x: -1150, z: -88 };
 /** Flugfähige Maschinen des Stadtflugplatzes (Höhe `fieldY()`). */
 export const FIELD_FLYABLES: { kind: 'plane' | 'heli'; name: string; x: number; z: number; heading: number; color: number; scale?: number }[] = [
   { kind: 'plane', name: 'Sportflugzeug', x: -1385, z: -127, heading: Math.PI / 2, color: 0x2f8fd0, scale: 0.75 },
+  { kind: 'plane', name: 'Ultraleichtflugzeug', x: -1215, z: -85, heading: Math.PI / 2, color: 0xe8b100, scale: 0.6 },
   { kind: 'heli', name: 'Stadt-Hubschrauber', x: FIELD_HELIPAD.x, z: FIELD_HELIPAD.z, heading: 0, color: 0xd04a2f },
 ];
 
