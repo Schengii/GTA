@@ -1,0 +1,164 @@
+/**
+ * Bankraub mit Crew (Endspiel nach der Hauptstory), nachgeladen.
+ * Ablauf: Kontakt (E: planen) → Crew wählen (Hacker, Fahrer, Schütze; Anteil an der Beute) → erzeugtes Kapitel
+ * auf der Story-Engine: Fluchtwagen holen und bei der Bank abstellen, Bank betreten, Tresor knacken (`hold`),
+ * mit dem Fluchtwagen zum Versteck, Polizei abschütteln. Danach Abklingzeit, jede Runde bringt mehr Beute.
+ * Rein bis auf den Marker (Three.js); `main.ts` liefert alles Weitere über `HeistEnv`.
+ */
+import * as THREE from 'three';
+import type { Chapter, Pt, StoryRunner } from './story';
+
+/**
+ * Funktionen aus dem Hauptbundle, hereingereicht statt importiert: Ein statischer Import von `story.ts` oder `ui/html.ts`
+ * ließ Rolldown gemeinsame Module (Stadt, HTML-Hilfen) in eigene Start-Chunks abspalten, das kostete rund 5 kB beim Start.
+ */
+export interface HeistDeps {
+  cellPos(c: Pt): { x: number; z: number };
+  cellOf(v: number): number;
+  money(n: number): string;
+  runner(ch: Chapter): StoryRunner;
+}
+
+export type CrewRole = 'hacker' | 'driver' | 'gunman';
+export interface CrewOption { name: string; cut: number; desc: string }
+export const CREW_ROLES: readonly CrewRole[] = ['hacker', 'driver', 'gunman'];
+export const CREW_TITLES: Record<CrewRole, string> = { hacker: 'Hacker', driver: 'Fahrer', gunman: 'Schütze' };
+/** Je Rolle Profi (teuer, besser) und Anfänger (billig, schwächer); `cut` ist der Anteil an der Beute. */
+export const CREW: Record<CrewRole, readonly [CrewOption, CrewOption]> = {
+  hacker: [{ name: 'Mira (Profi)', cut: 0.15, desc: 'knackt den Tresor in 25 s' }, { name: 'Jonas (Anfänger)', cut: 0.05, desc: 'braucht 60 s für den Tresor' }],
+  driver: [{ name: 'Rico (Profi)', cut: 0.12, desc: 'besorgt einen Sportwagen' }, { name: 'Lena (Anfängerin)', cut: 0.04, desc: 'besorgt eine Limousine' }],
+  gunman: [{ name: 'Brandt (Profi)', cut: 0.15, desc: 'hält die Polizei klein: 4 Sterne' }, { name: 'Tom (Anfänger)', cut: 0.05, desc: 'die Polizei kommt mit 5 Sternen' }],
+};
+export type CrewPick = Record<CrewRole, 0 | 1>;
+
+export const HEIST_BASE = 40_000;
+/** Jede abgeschlossene Runde erhöht die Beute, höchstens viermal. */
+export const HEIST_STEP = 0.15;
+/** Abklingzeit in Spielsekunden (zwei Spieltage zu 600 s). */
+export const HEIST_COOLDOWN = 1200;
+export const HEIST_CONTACT = { ci: 1, cj: -2 } as const;
+export const HEIST_HIDEOUT = { ci: -3, cj: 3 } as const;
+export const HEIST_TAG = 'heist-car';
+/** Story-Hitze (wird in storyExec mit 3 multipliziert): 9 → 4 Sterne, 13 → 5 Sterne. */
+export const HEIST_HEAT: readonly [number, number] = [9, 13];
+export const VAULT_SECONDS: readonly [number, number] = [25, 60];
+
+export const heistLoot = (done: number) => Math.round(HEIST_BASE * (1 + HEIST_STEP * Math.min(done, 4)));
+export const crewCut = (p: CrewPick) => CREW_ROLES.reduce((a, r) => a + CREW[r][p[r]].cut, 0);
+export const heistPayout = (done: number, p: CrewPick) => Math.round(heistLoot(done) * (1 - crewCut(p)));
+
+/** Fortschrittswerte, die der Raub liest und schreibt (Teil von ProgressData). */
+export interface HeistProgress { heists: number; heistAt: number; playSeconds: number }
+export const heistReady = (storyDone: boolean, p: HeistProgress) => storyDone && p.playSeconds >= p.heistAt;
+
+export function makeHeistChapter(o: { bank: { x: number; z: number }; pick: CrewPick; done: number }, d: Pick<HeistDeps, 'cellOf' | 'money'>): Chapter {
+  const { pick, done } = o, { cellOf, money } = d;
+  const hacker = CREW.hacker[pick.hacker], driver = CREW.driver[pick.driver], gunman = CREW.gunman[pick.gunman];
+  const first = (n: string) => n.split(' ')[0];
+  const drop = { ci: cellOf(o.bank.x), cj: cellOf(o.bank.z) }; // Kreuzung bei der Bank
+  const carCell = { ci: HEIST_CONTACT.ci + 1, cj: HEIST_CONTACT.cj + 1 };
+  const pay = heistPayout(done, pick);
+  return {
+    id: 'bankraub', title: `Großauftrag: Bankraub ${done + 1}`, start: HEIST_CONTACT, reward: pay,
+    intro: [
+      { who: 'Vera', text: `${first(hacker.name)} macht den Tresor, ${first(driver.name)} besorgt den Wagen, ${first(gunman.name)} sichert ab.` },
+      { who: 'Vera', text: `In der Bank liegen etwa ${money(heistLoot(done))}. Nach dem Anteil der Crew bleiben dir ${money(pay)}.` },
+      { who: 'Vera', text: 'Hol den Fluchtwagen, stell ihn an der Bank ab, und dann rein. Bleib drin, bis der Tresor offen ist.' },
+    ],
+    objectives: [
+      { type: 'steal', tag: HEIST_TAG, spec: pick.driver === 0 ? 'sport' : 'sedan', ...carCell, text: `${first(driver.name)}s Fluchtwagen holen` },
+      { type: 'deliver', tag: HEIST_TAG, radius: 10, ...drop, text: 'Den Fluchtwagen an der Bank abstellen' },
+      { type: 'enter', kind: 'bank', x: o.bank.x, z: o.bank.z, text: 'Die Bank betreten' },
+      { type: 'hold', kind: 'bank', x: o.bank.x, z: o.bank.z, seconds: VAULT_SECONDS[pick.hacker], heat: HEIST_HEAT[pick.gunman], text: `${first(hacker.name)} knackt den Tresor – in der Bank bleiben` },
+      { type: 'deliver', tag: HEIST_TAG, radius: 12, ...HEIST_HIDEOUT, text: 'Zurück zum Fluchtwagen und ab zum Versteck' },
+      { type: 'escape', heat: 0, text: 'Die Polizei abschütteln' },
+    ],
+    outro: [{ who: 'Vera', text: `Sauber. Die Crew ist bezahlt, ${money(pay)} gehören dir. Ich melde mich, wenn die Lage ruhig ist.` }],
+  };
+}
+
+export interface HeistEnv extends HeistDeps {
+  scene: THREE.Scene;
+  progress(): HeistProgress;
+  storyDone(): boolean;
+  /** Läuft gerade etwas anderes (Story, Nebenauftrag, Mission)? Dann wird nicht geplant. */
+  busy(): boolean;
+  /** Nächste Bank zum Punkt (Eingang), null wenn keine geladen ist. */
+  findBank(x: number, z: number): { x: number; z: number } | null;
+  /** Auswahl anzeigen; `onPick(i)` oder `onCancel()`. */
+  choose(title: string, sub: string, options: { label: string; desc: string }[], onPick: (i: number) => void, onCancel: () => void): void;
+  /** Auswahl schließen und weiterspielen. */
+  closeChoice(): void;
+  hint(text: string): void;
+  banner(text: string): void;
+}
+
+export const CONTACT_R = 4;
+
+export function createHeistDirector(env: HeistEnv) {
+  let runner: StoryRunner | null = null;
+  let planning = false;
+  const marker = new THREE.Group();
+  marker.add(new THREE.Mesh(new THREE.CylinderGeometry(3, 3, 90, 20, 1, true), new THREE.MeshBasicMaterial({ color: 0xffb020, transparent: true, opacity: 0.38, depthWrite: false, fog: false })));
+  marker.children[0].position.y = 45;
+  marker.add(new THREE.Mesh(new THREE.TorusGeometry(4, 0.25, 8, 28).rotateX(Math.PI / 2), new THREE.MeshBasicMaterial({ color: 0xffe0a0, fog: false })));
+  marker.visible = false;
+  env.scene.add(marker);
+  const contact = env.cellPos(HEIST_CONTACT);
+  /** Vorschau für `contactSpots`: Vera wartet am Planungsmarker. */
+  const preview = { phase: 'offer', chapter: makeHeistChapter({ bank: contact, pick: { hacker: 0, driver: 0, gunman: 0 }, done: 0 }, env) };
+
+  function plan(px: number, pz: number) {
+    const bank = env.findBank(px, pz);
+    if (!bank) { env.banner('KEINE BANK IN DER NÄHE GEFUNDEN'); return; }
+    planning = true;
+    const pick: Partial<CrewPick> = {};
+    const ask = (k: number) => {
+      if (k >= CREW_ROLES.length) {
+        planning = false;
+        env.closeChoice();
+        runner = env.runner(makeHeistChapter({ bank, pick: pick as CrewPick, done: env.progress().heists }, env));
+        return;
+      }
+      const role = CREW_ROLES[k];
+      env.choose(`Bankraub planen: ${CREW_TITLES[role]}`, `Beute etwa ${env.money(heistLoot(env.progress().heists))}, die Crew bekommt ihren Anteil.`,
+        CREW[role].map((c) => ({ label: `${c.name} · ${Math.round(c.cut * 100)} %`, desc: c.desc })),
+        (i) => { pick[role] = i === 0 ? 0 : 1; ask(k + 1); },
+        () => { planning = false; env.closeChoice(); });
+    };
+    ask(0);
+  }
+
+  return {
+    get runner() { return runner; },
+    get planning() { return planning; },
+    /** Marker ist sichtbar (für Minikarte/Karte). */
+    get offer(): { x: number; z: number } | null { return marker.visible ? contact : null; },
+    /** Für `contactSpots`: der laufende Bankraub oder, solange er angeboten wird, die Vorschau. */
+    get contact() { return runner ?? (marker.visible ? preview : null); },
+    /** `pressedE`: Taste E in diesem Bild; `canAct`: zu Fuß, draußen, kein Menü. */
+    update(dt: number, px: number, pz: number, pressedE: boolean, canAct: boolean) {
+      planning = false; // die Auswahl läuft im Pausezustand; läuft das Spiel wieder, ist sie zu (gewählt oder Esc)
+      if (runner?.phase === 'done') {
+        const p = env.progress();
+        p.heists++;
+        p.heistAt = p.playSeconds + HEIST_COOLDOWN;
+        runner = null;
+      }
+      const ready = !runner && heistReady(env.storyDone(), env.progress()) && !env.busy();
+      marker.visible = ready;
+      if (!ready) return;
+      marker.position.set(contact.x, 0.2, contact.z);
+      marker.children[1].rotation.y += dt * 1.2;
+      if (Math.hypot(px - contact.x, pz - contact.z) > CONTACT_R || planning) return;
+      env.hint('E: Bankraub planen');
+      if (pressedE && canAct) plan(px, pz);
+    },
+    /** Tod oder Festnahme: Lauf zurück an den Anfang (Crew bleibt), Fahrzeuge räumt die Story-Engine. */
+    fail() { return runner ? runner.fail() : []; },
+    /** Bankraub abbrechen (z. B. Spielstand-Wechsel); Abklingzeit startet nicht. */
+    reset() { runner = null; planning = false; },
+  };
+}
+
+export type HeistDirector = ReturnType<typeof createHeistDirector>;
