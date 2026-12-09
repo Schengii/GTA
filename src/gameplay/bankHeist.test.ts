@@ -172,3 +172,15 @@ describe('Ziel Juwelier', () => {
     expect(ch.objectives.find((o) => o.type === 'hold')).toMatchObject({ kind: 'bank', seconds: 25 });
   });
 });
+
+describe('Ziel Geldtransporter-Konvoi', () => {
+  const deps = { cellOf: (v: number) => Math.round(v / 100), money: (n: number) => `$${n}` };
+  const pick = { hacker: 0, driver: 0, gunman: 0 } as const;
+  it('hat kein Gebäudeziel: Transporter nehmen, ins Versteck, abschütteln', () => {
+    const ch = makeHeistChapter({ bank: { x: 0, z: 0 }, pick: { ...pick }, done: 0, target: 'convoy' }, deps);
+    expect(ch.objectives.map((o) => o.type)).toEqual(['steal', 'deliver', 'escape']);
+    expect(ch.objectives[0]).toMatchObject({ spec: 'van', heat: HEIST_HEAT[0] });
+    expect(ch.reward).toBe(heistPayout(0, { ...pick }, 'convoy'));
+    expect(ch.reward).toBeGreaterThan(heistPayout(0, { ...pick }, 'jewelry'));
+  });
+});

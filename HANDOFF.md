@@ -50,3 +50,5 @@ Mein GTA: Three.js/TypeScript/Vite-Browserspiel (`npm run dev`, Port 5173). Stan
 - `perf.e2e.ts` Basis: Die Schwankung (45 bis 157 Draw-Calls) kam von der Fahndung, die nach dem Teleport ins Sperrgebiet in 12 s auf 5 Sterne stieg; der Test lässt sie jetzt ruhen (52 bis 77).
 
 - Bundle-Budget auf 700 kB angehoben (2026-12-09, Start-Chunks 649,8 kB): Nachladen spart wenig, weil Rolldown gemeinsame Module abspaltet; Gzip des Starts liegt bei rund 242 kB.
+
+- Raubziel Geldtransporter-Konvoi (2026-12-09, PR #83): kein Gebäude, Transporter (Spec van) nehmen, ins Versteck, abschütteln; Beute 70 %. Noch nicht gemessen: Spielgefühl und Balance im Handtest.
