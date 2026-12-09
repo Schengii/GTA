@@ -50,6 +50,9 @@ export interface PhoneDeps {
   fish?: () => string;
   fishHint?: () => string;
   goals?: () => { label: string; hint: string }[];
+  shot?: () => string;
+  cycleFilter?: () => string;
+  filterName?: () => string;
 }
 
 export function createPhoneEnv(d: PhoneDeps): PhoneEnv {
@@ -138,5 +141,8 @@ export function createPhoneEnv(d: PhoneDeps): PhoneEnv {
     fish: d.fish && (() => d.blocked() ?? (d.driving() ? 'Zum Angeln musst du zu Fuß sein.' : d.indoors() ? 'Drinnen gibt es kein Wasser.' : d.fish!())),
     fishHint: d.fishHint,
     goals: d.goals,
+    shot: d.shot,
+    cycleFilter: d.cycleFilter,
+    filterName: d.filterName,
   };
 }

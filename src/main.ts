@@ -52,6 +52,7 @@ import { Wildlife } from './world/wildlife';
 import { PHOTO_KINDS, PhotoAlbum, photoCount } from './gameplay/photo';
 import { FISH, createFishing, fishCount } from './gameplay/fishing';
 import { claimGoals, goalViews, rollDay } from './gameplay/dailyGoals';
+import { PHOTO_FILTERS, nextFilter, photoFileName } from './ui/photoFilter';
 import { ParkedCars } from './vehicles/parkedCars';
 import type { RescueHooks, RescueService } from './traffic/rescue';
 import type { MedicService } from './traffic/medics';
@@ -1710,6 +1711,25 @@ const jobBoard = createJobBoard();
 /** Auftrag, den ein Kontakt per SMS vergeben hat (Bonus, Hitze bei heißer Ware). */
 let smsJob: JobContact | null = null;
 const fishing = createFishing(() => Math.random());
+// Fotomodus: Bildschirmfoto mit Filter, gespeichert als PNG-Download; aufgenommen unmittelbar nach dem Rendern
+let photoFilter = 0, shotPending = false;
+function saveScreenshot() {
+  shotPending = false;
+  const src = renderer.domElement, cv = document.createElement('canvas');
+  cv.width = src.width; cv.height = src.height;
+  const ctx = cv.getContext('2d');
+  if (!ctx) return;
+  ctx.filter = PHOTO_FILTERS[photoFilter].css;
+  ctx.drawImage(src, 0, 0); // synchron nach `renderer.render`, solange der Puffer gültig ist
+  const name = photoFileName(new Date(), photoFilter);
+  cv.toBlob((blob) => {
+    if (!blob) { banner('FOTO FEHLGESCHLAGEN'); return; }
+    const url = URL.createObjectURL(blob), a = document.createElement('a');
+    a.href = url; a.download = name; document.body.appendChild(a); a.click(); a.remove();
+    setTimeout(() => URL.revokeObjectURL(url), 4000);
+    banner(`FOTO GESPEICHERT: ${name}`);
+  }, 'image/png');
+}
 const ambientCrash = createAmbientCrash(seededRng((Date.now() + 7919) % 2147483647));
 const blackout = createBlackout(seededRng(Date.now() % 2147483647), powerGrid);
 /** Wasser (Meer) höchstens 12 m um den Punkt. */
@@ -1733,6 +1753,9 @@ const phoneEnv = createPhoneEnv({
     flashPhoto();
     return r.text;
   },
+  shot: () => { shotPending = true; flashPhoto(); return 'Foto wird gespeichert (Download).'; },
+  cycleFilter: () => { photoFilter = nextFilter(photoFilter); return `Filter: ${PHOTO_FILTERS[photoFilter].name}`; },
+  filterName: () => PHOTO_FILTERS[photoFilter].name,
   photoHint: () => `Tierfotos ${photoCount(progress.photoMask)}/${PHOTO_KINDS.length}`,
   fish: () => fishing.cast(player.position.x, player.position.z, waterNear(player.position.x, player.position.z)),
   fishHint: () => `Arten ${fishCount(progress.fishMask)}/${FISH.length}`,
@@ -2863,7 +2886,7 @@ function frame() {
   }
   if (state === 'playing') { const fast = riding && keys.has('KeyY') && (isTrainCar(riding) ? !trains.manual && (trains.nextStop.dist > 150 || trains.atStation !== null) : isTramCar(riding) ? !!trams && (trams.nextStop(riding).dist > 60 || trams.atStop(riding)) : !((ride.nextBusStop(riding)?.d ?? 999) < 45)) ? FAST_RIDE : 1; // Zeitraffer endet vor der Haltestelle
        if (!manualTime) { const st = frameSteps(dt); for (let k = 0; k < fast; k++) for (let j = 0; j < st.n; j++) update(st.h); } } else frozenFrame(dt); // Y im Bus: Zeitraffer
-  if (!noRender) { city.cull(camera); renderer.render(scene, camera); }
+  if (!noRender) { city.cull(camera); renderer.render(scene, camera); if (shotPending) saveScreenshot(); }
   frames++;
   perfT += dt;
   if (perfT >= 0.5) {

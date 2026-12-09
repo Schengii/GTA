@@ -35,6 +35,10 @@ export interface PhoneEnv {
   fishHint?: () => string;
   /** Tagesziele (gameplay/dailyGoals.ts): Zeilen mit Text und Stand. */
   goals?: () => { label: string; hint: string }[];
+  /** Fotomodus (ui/photoFilter.ts): Bildschirmfoto mit dem gewählten Filter speichern bzw. Filter wechseln; liefern die Meldung. */
+  shot?: () => string;
+  cycleFilter?: () => string;
+  filterName?: () => string;
 }
 
 /** Kontakte, die per SMS Aufträge schicken: Bonus auf die Belohnung, Wartezeit bis zum nächsten Auftrag (Spielsekunden), Fahndungshitze bei heißer Ware. */
@@ -82,6 +86,7 @@ export function phoneHome(env: PhoneEnv): PhonePage {
       { label: 'Aufträge', hint: 'Tony · Lena · Vince per SMS', run: () => jobsPage(env) },
       { label: 'Navi', hint: 'Zuhause, Tankstelle, Wache, Basis, Flughafen', run: () => navPage(env) },
       { label: 'Kamera', hint: env.photoHint(), run: () => env.photo() },
+      ...(env.shot ? [{ label: 'Foto speichern', hint: `Filter: ${env.filterName?.() ?? 'Normal'}`, run: () => env.shot!() }, { label: 'Fotofilter wechseln', hint: env.filterName?.() ?? 'Normal', run: () => env.cycleFilter?.() ?? '' }] : []),
       ...(env.goals ? [{ label: 'Tagesziele', hint: 'drei Ziele pro Spieltag', run: () => goalsPage(env) }] : []),
       ...(env.fish ? [{ label: 'Angeln', hint: env.fishHint?.() ?? 'am Wasser', run: () => env.fish!() }] : []),
     ],
