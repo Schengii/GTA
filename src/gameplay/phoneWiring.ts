@@ -53,6 +53,7 @@ export interface PhoneDeps {
   shot?: () => string;
   cycleFilter?: () => string;
   filterName?: () => string;
+  achievements?: () => { label: string; hint: string }[];
 }
 
 export function createPhoneEnv(d: PhoneDeps): PhoneEnv {
@@ -144,5 +145,6 @@ export function createPhoneEnv(d: PhoneDeps): PhoneEnv {
     shot: d.shot,
     cycleFilter: d.cycleFilter,
     filterName: d.filterName,
+    achievements: d.achievements,
   };
 }

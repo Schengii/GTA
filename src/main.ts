@@ -53,6 +53,7 @@ import { PHOTO_KINDS, PhotoAlbum, photoCount } from './gameplay/photo';
 import { FISH, createFishing, fishCount } from './gameplay/fishing';
 import { claimGoals, goalViews, rollDay } from './gameplay/dailyGoals';
 import { PHOTO_FILTERS, nextFilter, photoFileName } from './ui/photoFilter';
+import { achRows, unlockAchievements } from './gameplay/achievements';
 import { ParkedCars } from './vehicles/parkedCars';
 import type { RescueHooks, RescueService } from './traffic/rescue';
 import type { MedicService } from './traffic/medics';
@@ -718,6 +719,7 @@ let completionPrev: CompletionPart[] | null = null, completionT = 0;
 function updateCompletion(dt: number) {
   if ((completionT -= dt) > 0) return;
   completionT = 1;
+  if (saveEnabled) { const ar = unlockAchievements(progress); if (ar.reward) { stats.earn(ar.reward); banner(`ERFOLG: ${ar.names.join(', ')}  +${money(ar.reward)}`); } }
   if (saveEnabled) { const gr = claimGoals(progress); if (gr.total) { stats.earn(gr.total); banner(`TAGESZIEL ERFÜLLT  +${money(gr.total)}`); } }
   const now = completionNow();
   const news = completionPrev ? completionNews(completionPrev, now) : [];
@@ -1759,6 +1761,7 @@ const phoneEnv = createPhoneEnv({
   photoHint: () => `Tierfotos ${photoCount(progress.photoMask)}/${PHOTO_KINDS.length}`,
   fish: () => fishing.cast(player.position.x, player.position.z, waterNear(player.position.x, player.position.z)),
   fishHint: () => `Arten ${fishCount(progress.fishMask)}/${FISH.length}`,
+  achievements: () => achRows(progress),
   goals: () => { rollDay(progress); return goalViews(progress).map((v) => ({ label: v.def.text, hint: v.claimed ? `erledigt +${money(v.def.reward)}` : `${Math.min(v.have, v.def.target)} / ${v.def.target} · ${money(v.def.reward)}` })); },
   taxiRide: (x, z, fare) => {
     phone.hide(); phoneView.render();
