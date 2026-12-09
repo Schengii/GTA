@@ -1,12 +1,13 @@
 /**
  * Angeln (rein): Handy → Angeln am Wasser auswerfen, warten, bei „Biss!“ mit E einholen (kurzes Zeitfenster).
  * Acht Arten (je ein Bit in `ProgressData.fishMask`), seltene Arten zahlen mehr. Weggehen bricht ab.
+ * Balance (2026-12-09): Erwartungswert rund 19 $ je Fang, bei rund 10 s je Wurf etwa 6.800 $ pro Stunde, etwa wie die Tagesziele.
  */
 export interface FishKind { name: string; value: number; weight: number }
 export const FISH: readonly FishKind[] = [
-  { name: 'Sardine', value: 8, weight: 30 }, { name: 'Makrele', value: 14, weight: 24 }, { name: 'Dorade', value: 25, weight: 16 },
-  { name: 'Wolfsbarsch', value: 40, weight: 11 }, { name: 'Thunfisch', value: 70, weight: 8 }, { name: 'Zackenbarsch', value: 110, weight: 5 },
-  { name: 'Schwertfisch', value: 180, weight: 3.5 }, { name: 'Goldener Karpfen', value: 400, weight: 1.5 },
+  { name: 'Sardine', value: 4, weight: 30 }, { name: 'Makrele', value: 7, weight: 24 }, { name: 'Dorade', value: 12, weight: 16 },
+  { name: 'Wolfsbarsch', value: 20, weight: 11 }, { name: 'Thunfisch', value: 35, weight: 8 }, { name: 'Zackenbarsch', value: 55, weight: 5 },
+  { name: 'Schwertfisch', value: 90, weight: 3.5 }, { name: 'Goldener Karpfen', value: 200, weight: 1.5 },
 ];
 export const fishCount = (mask: number) => FISH.reduce((n, _f, i) => n + ((mask >> i) & 1), 0);
 
