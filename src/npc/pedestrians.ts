@@ -82,6 +82,8 @@ export interface Ped {
   pause?: number; activity?: 'phone' | 'look' | 'sit'; nextPause: number;
   /** Bankplatz, auf dem der Passant sitzt oder zu dem er geht (`activity === 'sit'`). */
   seat?: Seat; sitK?: number;
+  /** Aufstehen: Rest der Sitzpose (1 → 0), die weich abklingt. */
+  rising?: number;
   /** Telefoniert im Gehen. */
   walkPhone?: boolean;
   /** Sprung zur Seite vor einem heranrasenden Auto (vx = vz = 0: vor Schreck erstarrt); fx/fz: Lage des Autos. */
@@ -177,7 +179,7 @@ export class PedestrianManager {
   private seatsTaken = new Set<Seat>();
   private endPause(p: Ped) {
     if (p.activity === 'phone' && !p.walkPhone) { p.human.phone(false); p.human.hold(null); }
-    if (p.seat) { p.human.sit(0); this.seatsTaken.delete(p.seat); p.seat = undefined; }
+    if (p.seat) { p.rising = p.sitK ?? 1; this.seatsTaken.delete(p.seat); p.seat = undefined; }
     p.pause = undefined; p.activity = undefined; p.nextPause = rand(25, 80);
   }
   /** Gefahr: Telefonat im Gehen und Halt enden sofort. */
@@ -544,6 +546,7 @@ export class PedestrianManager {
       if (p.taken) continue; // Bestatter tragen ihn gerade
       if (pd > (p.hp <= 0 ? CORPSE_REACH : 160) || !isCityChunk(Math.floor(p.x / CHUNK_SIZE), Math.floor(p.z / CHUNK_SIZE))) { this.remove(i); continue; }
 
+      if (p.rising !== undefined) { p.rising -= dt * 2.5; if (p.rising <= 0) { p.rising = undefined; p.human.sit(0); } else p.human.sit(p.rising); }
       if ((p.pause !== undefined || p.walkPhone) && (p.state === 'down' || p.panic > 0 || p.help || p.angry || p.freezeT !== undefined || p.flee)) this.alertPed(p);
       if (p.state === 'down') {
         this.offGraph(p);

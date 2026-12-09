@@ -316,4 +316,26 @@ export const sideChapters = ({ doorOf, PIER_X, PIER_Z, PIER_LEN }: SideDeps): Ch
     ],
     outro: [{ who: 'Vinnie', text: 'Das Paket ist übergeben und du warst pünktlich zurück. Ein Seemann bist du.' }],
   },
+  {
+    id: 'platzrunde', title: 'Auftrag 14: Platzrunde', start: { x: -1150, z: -88 }, reward: 1900,
+    intro: [{ who: 'Vinnie', text: 'Ein Flugschüler braucht seine Platzrunde, und der Fluglehrer ist krank. Nimm das Sportflugzeug, flieg über die Innenstadt und lande wieder am Stadtflugplatz.' }],
+    objectives: [
+      { type: 'fly', text: 'In das Sportflugzeug oder den Hubschrauber am Stadtflugplatz steigen (F)' },
+      { type: 'altitude', min: 40, text: 'Auf 40 m Höhe steigen' },
+      { type: 'goto', x: 0, z: 0, radius: 140, flying: true, text: 'Über die Innenstadt fliegen' },
+      { type: 'goto', x: -1250, z: -130, radius: 110, flying: true, text: 'Zurück zum Stadtflugplatz fliegen' },
+    ],
+    outro: [{ who: 'Vinnie', text: 'Sauber geflogen, sagt der Schüler. Er zahlt für die Stunde.' }],
+  },
+  {
+    id: 'kurierflug', title: 'Auftrag 15: Kurierflug', start: { x: -1335, z: -60 }, reward: 2300,
+    intro: [{ who: 'Vinnie', text: 'Ein Päckchen muss schnell an den Hafen, und der Verkehr ist zu langsam. Steig in den Stadt-Hubschrauber, flieg zum Pier und komm zurück.' }],
+    objectives: [
+      { type: 'fly', text: 'In den Stadt-Hubschrauber oder das Sportflugzeug steigen (F)' },
+      { type: 'altitude', min: 30, text: 'Auf 30 m Höhe steigen' },
+      { type: 'goto', x: PIER_X, z: PIER_Z + 30, radius: 90, flying: true, text: 'Zum Pier im Hafen fliegen' },
+      { type: 'goto', x: -1335, z: -60, radius: 100, flying: true, text: 'Zurück zum Stadtflugplatz fliegen' },
+    ],
+    outro: [{ who: 'Vinnie', text: 'Das Päckchen war schneller da als die Quittung. Ich zahle gern für Tempo.' }],
+  },
 ];
