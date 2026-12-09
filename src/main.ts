@@ -1685,7 +1685,7 @@ input.onKeyDown((e) => {
   }
 });
 
-// Waffenmenü (Tab), Tasten 1 bis 7 und Mausrad: siehe ui/weaponMenu.ts
+// Waffenmenü (Tab), Tasten 1 bis 0 und Mausrad: siehe ui/weaponMenu.ts
 gamepad = createGamepad({
   context: () => (menus.visible ? 'menu' : state === 'map' ? 'map' : state !== 'playing' ? 'menu' : dialogue ? 'dialogue' : shopMenu ? 'shop' : phone.open ? 'phone' : flying ? 'air' : driving ? 'car' : 'foot'),
   menuRoot: () => menus.el,
@@ -1795,6 +1795,8 @@ input.onKeyDown((e) => {
   else if (e.code === 'Backspace') { e.preventDefault(); phone.back(); phoneView.render(); }
 });
 
+/** Nummer des gewählten Postens im Ladenmenü: 1 bis 9, 0 = 10, mit Umschalt +10. */
+const shopKey = (e: { code: string; shiftKey?: boolean }) => (Number(e.code.slice(5)) || 10) + (e.shiftKey ? 10 : 0);
 // Während das Ladenmenü offen ist, stehen Figur und Kamera still; Tasten 1/2 kaufen
 input.onKeyDown((e) => {
   if (!shopMenu) return;
@@ -1812,11 +1814,11 @@ input.onKeyDown((e) => {
   else if (shopMenu === 'hospital' && interior && (e.code === 'Digit4' || e.code === 'Digit5') && medics.patientsAt(interior.cx, interior.cz).length) {
     renderShopMenu(takePatient(e.code === 'Digit5'));
   }
-  else if (/^Digit[0-9]$/.test(e.code) && (Number(e.code.slice(5)) || 10) <= SHOPS[shopMenu].items.length) { // Taste 0 = zehnter Artikel
-    const r = buy(shopMenu, (Number(e.code.slice(5)) || 10) - 1, shopCtx());
+  else if (/^Digit[0-9]$/.test(e.code) && shopKey(e) <= SHOPS[shopMenu].items.length) { // Taste 0 = zehnter Artikel, Umschalt + Ziffer = Artikel 11 bis 20
+    const r = buy(shopMenu, shopKey(e) - 1, shopCtx());
     renderShopMenu(r.msg);
   } else if (/^Digit[0-9]$/.test(e.code)) { // Unternehmen: Posten nach den Artikeln
-    const it = bizItemsNow()[(Number(e.code.slice(5)) || 10) - 1 - SHOPS[shopMenu].items.length];
+    const it = bizItemsNow()[shopKey(e) - 1 - SHOPS[shopMenu].items.length];
     if (it) { renderShopMenu(it.run()); saveGame(); }
   }
   input.consume(e.code);
@@ -2812,6 +2814,8 @@ if (import.meta.env.DEV) void Promise.allSettled([loadInterior(), loadTrams()]).
   particles,
   sfx,
   saveGame,
+  /** Eigene Flugzeuge und Boote (Hangar, Kommando). */
+  fleet,
   radio,
   weather,
   missions,

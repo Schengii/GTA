@@ -73,6 +73,8 @@ export const VEHICLE_SPECS = {
   camper: { name: 'Wohnmobil', maxSpeed: 30, accel: 7, brake: 19, steerMax: 0.45, grip: 5, length: 6.6, width: 2.3, color: 0xf0efe8, bodyH: 0.8, cabinLen: 0.3, cabinH: 0.8, cabinZ: 0.35, glass: true, style: 'camper', fixedColor: true, fragile: 0.7 },
   boat: { name: 'Motorboot', maxSpeed: 26, accel: 7, brake: 9, steerMax: 0.6, grip: 1.4, length: 5.8, width: 2.2, color: 0xf2f2f2, bodyH: 0.6, cabinLen: 0, cabinH: 0, cabinZ: 0, glass: false, kind: 'boat', fragile: 1, fixedColor: true },
   tank: { name: 'Kampfpanzer', maxSpeed: 17, accel: 6.5, brake: 14, steerMax: 0.5, grip: 5, length: 6.6, width: 3.2, color: 0x4a5a3a, bodyH: 1.1, cabinLen: 0, cabinH: 0, cabinZ: 0, glass: false, kind: 'tank', tough: 0.1, fragile: 0.1, fixedColor: true },
+  jeep: { name: 'Militärjeep', maxSpeed: 36, accel: 12, brake: 22, steerMax: 0.5, grip: 5.8, length: 4.5, width: 1.95, color: 0x56653d, bodyH: 0.72, cabinLen: 0.55, cabinH: 0.5, cabinZ: -0.1, glass: true, fixedColor: true, tough: 0.55, fragile: 0.7 },
+  apc: { name: 'Radpanzer', maxSpeed: 24, accel: 7, brake: 18, steerMax: 0.42, grip: 5, length: 6.2, width: 2.6, color: 0x56653d, bodyH: 1.0, cabinLen: 0.5, cabinH: 0.6, cabinZ: 0, glass: true, style: 'armored', fixedColor: true, tough: 0.18, fragile: 0.25 },
   bus: { name: 'Linienbus', maxSpeed: 22, accel: 5, brake: 16, steerMax: 0.4, grip: 4.5, length: 10, width: 2.6, color: 0xc8312b, bodyH: 1.9, cabinLen: 0, cabinH: 0, cabinZ: 0, glass: false, kind: 'bus', fragile: 0.55, fixedColor: true },
 } satisfies Record<string, VehicleSpec>;
 

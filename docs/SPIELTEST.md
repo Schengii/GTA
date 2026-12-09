@@ -149,3 +149,12 @@ Alles unten ist automatisch geprüft (Unit- und Browsertests), aber noch nicht v
 | Datum | Gerät | Punkte geprüft | Auffälligkeiten |
 | --- | --- | --- | --- |
 | | | | |
+
+### Nachtrag Handtest (2026-12-09, zweiter Teil)
+- [ ] Fotomodus: Handy > Foto speichern, Download prüfen; Filter wechseln (Sepia, Schwarzweiß, Retro, Kühl) und Ergebnis ansehen.
+- [ ] Café betreten, am Tresen Kaffee und Kuchen kaufen (heilt nur wenn verletzt); Fitnessstudio und Bibliothek betreten.
+- [ ] Erfolge: Handy > Erfolge, Meldung und 250 $ beim Freischalten (z. B. 1 km fahren).
+- [ ] Stromausfall nachts: Laternen und Fassadenfenster dunkel, Ampeln aus; KI-Unfälle (Alleinunfall, Karambolage).
+- [ ] Neue Waffen: Waffenladen Posten 11 und 12 (Umschalt + 1 und 2), Kommando Leichtes MG; Tasten 8, 9, 0; Zielfernrohr des Selbstladegewehrs.
+- [ ] Militär: Kommando Jeep, Radpanzer, Kampfhubschrauber, Militärjet kaufen; Fahrzeuge vor dem Kommando, Maschinen auf dem Rollfeld; Modelle und Fahrverhalten ansehen.
+- [ ] Berliner Allee: Straßenbahnstrecke abfahren, keine Überführung mehr über dem Gleis.

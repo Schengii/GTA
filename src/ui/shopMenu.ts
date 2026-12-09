@@ -45,7 +45,7 @@ export function shopMenuHtml(v: ShopMenuView): string {
     maxKey = 5;
   }
   return `<div class="sh-title">${esc(def.clerk ? def.name + ' · ' + def.clerk : def.name)}</div>` + lines.join('') +
-    `<div class="sh-msg">${esc(v.msg)}</div><div class="sh-hint">Taste 1-${maxKey}: wählen · E/Esc: schließen</div>`;
+    `<div class="sh-msg">${esc(v.msg)}</div><div class="sh-hint">${esc(maxKey > 10 ? 'Taste 1-0 (ab 11: Umschalt + Ziffer)' : `Taste 1-${maxKey}`)}: wählen · E/Esc: schließen</div>`;
 }
 
 /** HTML des Zuhause-Menüs (Einträge aus ui/homeMenu.ts). */

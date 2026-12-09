@@ -12,6 +12,8 @@ export const BASE_SPOTS: { x: number; z: number; heading: number; kind: 'tank' |
 ];
 /** Stellplatz für den gekauften Kampfpanzer (vor dem Kommando, Nase nach Westen zum Tor). */
 export const BASE_TANK_SPOT = { x: BASE.x0 + 78, z: 104, heading: -Math.PI / 2 };
+/** Alle Käuferstellplätze (Panzer, Jeep, Radpanzer): der erste freie wird genommen. */
+export const BASE_BUY_SPOTS = [BASE_TANK_SPOT, { ...BASE_TANK_SPOT, z: 94.5 }, { ...BASE_TANK_SPOT, z: 113.5 }] as const;
 /** Ausfahrtspunkte vor den beiden Toren (Westtor zur Landstraße, Südtor Richtung Autobahn). */
 export const BASE_GATES = [{ x: BASE.x0 - 14, z: 115 }, { x: BASE.x0 + 33, z: BASE.z1 + 14 }];
 /** Streifenwege der Wachsoldaten (offene Flächen zwischen den Gebäuden). */
@@ -111,7 +113,7 @@ export function addMilitaryBase(data: ChunkData, cx: number, cz: number) {
   }
   // Fahrzeug-Stellflächen markieren und Nachschub-Kisten
   for (const s of BASE_SPOTS) P(s.x, y + 0.08, s.z, 7.5, 0.02, 4.2, 0x6a6d63);
-  P(BASE_TANK_SPOT.x, y + 0.08, BASE_TANK_SPOT.z, 9, 0.02, 5, 0xc9a227); P(BASE_TANK_SPOT.x, y + 0.09, BASE_TANK_SPOT.z, 8.4, 0.02, 4.4, 0x6a6d63); // gelb umrandeter Stellplatz
+  for (const s of BASE_BUY_SPOTS) { P(s.x, y + 0.08, s.z, 9, 0.02, 5, 0xc9a227); P(s.x, y + 0.09, s.z, 8.4, 0.02, 4.4, 0x6a6d63); } // gelb umrandete Stellplätze
   data.labels.push({ x: BASE_TANK_SPOT.x, y: y + 0.15, z: BASE_TANK_SPOT.z, ry: Math.PI / 2, w: 3.2, h: 1.6, text: 'PRIVAT', style: 'parking' });
   for (let k = 0; k < 8; k++) P(BASE.x0 + 14 + k * 2.2, y, BASE.z0 + 40, 1.8, 1.2, 1.2, k % 2 ? 0x4a5238 : 0x5a6444);
 }

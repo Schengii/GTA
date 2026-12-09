@@ -1,10 +1,10 @@
 /** Waffen, Munition und Nahkampf-Kombos (rein, ohne Three.js). */
 
-export type WeaponId = 'pistol' | 'revolver' | 'smg' | 'shotgun' | 'rifle' | 'sniper' | 'grenade';
-/** Reihenfolge = Zifferntasten 1 bis 7 und Mausrad. */
-export const WEAPON_IDS: WeaponId[] = ['pistol', 'revolver', 'smg', 'shotgun', 'rifle', 'sniper', 'grenade'];
+export type WeaponId = 'pistol' | 'revolver' | 'smg' | 'shotgun' | 'rifle' | 'sniper' | 'grenade' | 'autoshot' | 'dmr' | 'lmg';
+/** Reihenfolge = Zifferntasten 1 bis 9 und 0 sowie Mausrad (die neueren Waffen hängen hinten, damit die alten Tasten bleiben). */
+export const WEAPON_IDS: WeaponId[] = ['pistol', 'revolver', 'smg', 'shotgun', 'rifle', 'sniper', 'grenade', 'autoshot', 'dmr', 'lmg'];
 /** Schusswaffen ohne Granate, beste zuerst (für Rückfall nach leeren Granaten oder abgegebener Waffe). */
-const GUN_PREFERENCE: WeaponId[] = ['pistol', 'revolver', 'smg', 'shotgun', 'rifle', 'sniper'];
+const GUN_PREFERENCE: WeaponId[] = ['pistol', 'revolver', 'smg', 'shotgun', 'rifle', 'sniper', 'autoshot', 'dmr', 'lmg'];
 /** Einhändige Waffen, die aus dem Autofenster gehen, in der Reihenfolge, in der sie beim Zielen im Auto gewählt werden. */
 export const CAR_WEAPONS: WeaponId[] = ['smg', 'revolver', 'pistol'];
 export const canDriveBy = (id: WeaponId) => CAR_WEAPONS.includes(id);
@@ -41,10 +41,13 @@ export const WEAPONS: Record<WeaponId, WeaponSpec> = {
   rifle: { name: 'Sturmgewehr', damage: 34, cooldown: 0.12, spread: 0.015, speed: 130, life: 1.6, pellets: 1, mag: 30, reload: 1.8, maxTotal: 180, sound: 'rifle' },
   sniper: { name: 'Scharfschützengewehr', damage: 130, cooldown: 1.3, spread: 0.0015, speed: 230, life: 1.6, pellets: 1, mag: 5, reload: 2.6, maxTotal: 40, sound: 'sniper', scope: 30 },
   grenade: { name: 'Granate', damage: 120, cooldown: 0.9, spread: 0, speed: 0, life: 0, pellets: 1, mag: 1, reload: 0, maxTotal: 15, sound: 'boom' },
+  autoshot: { name: 'Kampfschrotflinte', damage: 11, cooldown: 0.34, spread: 0.085, speed: 85, life: 0.4, pellets: 8, mag: 10, reload: 2.8, maxTotal: 60, sound: 'shotgun' },
+  dmr: { name: 'Selbstladegewehr', damage: 70, cooldown: 0.42, spread: 0.004, speed: 190, life: 1.6, pellets: 1, mag: 10, reload: 2.2, maxTotal: 80, sound: 'rifle', scope: 14 },
+  lmg: { name: 'Leichtes MG', damage: 26, cooldown: 0.08, spread: 0.035, speed: 125, life: 1.5, pellets: 1, mag: 75, reload: 3.6, maxTotal: 375, sound: 'rifle' },
 };
 
 /** Kugeln im Munitionspaket je Waffe (Taste "Munition" im Waffenladen). */
-export const AMMO_PACK: Record<WeaponId, number> = { pistol: 36, revolver: 18, smg: 90, shotgun: 16, rifle: 60, sniper: 10, grenade: 0 };
+export const AMMO_PACK: Record<WeaponId, number> = { pistol: 36, revolver: 18, smg: 90, shotgun: 16, rifle: 60, sniper: 10, grenade: 0, autoshot: 20, dmr: 20, lmg: 150 };
 
 export interface Ammo { mag: number; reserve: number }
 export interface WeaponSave { owned: WeaponId[]; ammo: Partial<Record<WeaponId, [number, number]>>; bat: boolean }
@@ -55,7 +58,7 @@ export type Shot = { id: WeaponId; spec: WeaponSpec } | { empty: true };
 export class Loadout {
   owned = new Set<WeaponId>(['pistol']);
   ammo: Record<WeaponId, Ammo> = {
-    pistol: { mag: 12, reserve: 36 }, revolver: { mag: 0, reserve: 0 }, smg: { mag: 0, reserve: 0 }, shotgun: { mag: 0, reserve: 0 }, rifle: { mag: 0, reserve: 0 }, sniper: { mag: 0, reserve: 0 }, grenade: { mag: 0, reserve: 0 },
+    pistol: { mag: 12, reserve: 36 }, revolver: { mag: 0, reserve: 0 }, smg: { mag: 0, reserve: 0 }, shotgun: { mag: 0, reserve: 0 }, rifle: { mag: 0, reserve: 0 }, sniper: { mag: 0, reserve: 0 }, grenade: { mag: 0, reserve: 0 }, autoshot: { mag: 0, reserve: 0 }, dmr: { mag: 0, reserve: 0 }, lmg: { mag: 0, reserve: 0 },
   };
   current: WeaponId = 'pistol';
   /** Baseballschläger im Besitz: Nahkampf (V) macht damit mehr Schaden. */

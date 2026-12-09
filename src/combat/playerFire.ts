@@ -181,7 +181,7 @@ export function createPlayerFire(env: PlayerFireEnv) {
     if (driving) showCarArm();
     sfx.shot(spec.sound); env.noteShot(player.position.x, player.position.z);
     particles.flash(mx, my, mz);
-    const heavy = id === 'shotgun' || id === 'sniper' || id === 'revolver';
+    const heavy = id === 'shotgun' || id === 'autoshot' || id === 'sniper' || id === 'dmr' || id === 'revolver';
     if (heavy) particles.flash(mx + fx * 0.3, my, mz + fz * 0.3);
     env.recoil(id === 'sniper' ? 0.18 : heavy ? 0.12 : 0.05);
     env.onShot(env.shotHeard(player.position.x, player.position.z) ? (heavy ? 0.4 : 0.15) : 0); // Schüsse fallen in der Stadt oder vor Zeugen auf

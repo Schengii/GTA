@@ -1,7 +1,7 @@
 import type { PlayerStats } from './health';
 import type { Loadout } from '../combat/weapons';
 import { TUNE_KEYS, type TuneKey } from './tuning';
-import { FLEET_KINDS, type FleetKind } from './fleet';
+import { FLEET_KINDS, MIL_FLEET, type FleetKind } from './fleet';
 
 export type ShopKind = 'kiosk' | 'bank' | 'food' | 'gun' | 'garage' | 'dealer' | 'home' | 'hospital' | 'prison' | 'police' | 'market' | 'military' | 'airport' | 'realtor' | 'tower' | 'hangar' | 'barracks' | 'armory' | 'infirmary' | 'hotel' | 'jewelry' | 'house' | 'office' | 'school' | 'kinder' | 'church' | 'library' | 'cafe' | 'gym';
 /** Begehbare Gebäude ohne Verkäufer (Wohnhaus, Büro, Schule, Kindergarten): nur ansehen, kein Laden, nicht ausraubbar. */
@@ -15,7 +15,7 @@ export const REALTOR_STOCK = ['studio', 'loft', 'apartment', 'penthouse', 'villa
 export const DEALER_STOCK = ['bike', 'taxi', 'sedan', 'sport', 'scooter', 'hatch', 'suv', 'pickup', 'muscle'] as const;
 export type DealerVehicle = typeof DEALER_STOCK[number];
 /** Eigene Fahrzeuge: Autohaus-Ware und der Kampfpanzer aus der Militärbasis. */
-export type OwnedVehicle = DealerVehicle | 'tank';
+export type OwnedVehicle = DealerVehicle | 'tank' | 'jeep' | 'apc';
 /** Preis des Kampfpanzers im Kommando der Militärbasis. */
 export const TANK_PRICE = 75000;
 /** Höchstzahl gleichzeitig besessener Fahrzeuge. */
@@ -42,6 +42,8 @@ export const SHOPS: Record<ShopKind, ShopDef> = {
       { label: 'Baseballschläger (Nahkampf, V)', price: 150 },
       { label: 'Revolver (6 Schuss, sehr stark, geht aus dem Autofenster)', price: 700 },
       { label: 'Scharfschützengewehr (Zielfernrohr, große Reichweite)', price: 4000 },
+      { label: 'Kampfschrotflinte (Halbautomatik, 10 Schuss)', price: 2800 },
+      { label: 'Selbstladegewehr (Zielfernrohr, Halbautomatik)', price: 3600 },
     ],
   },
   garage: {
@@ -115,6 +117,11 @@ export const SHOPS: Record<ShopKind, ShopDef> = {
       { label: 'Munition für alle Waffen', price: 100 },
       { label: 'Kampfpanzer (steht danach auf dem Stellplatz vor dem Kommando)', price: TANK_PRICE },
       { label: 'Scharfschützengewehr (Armeebestand)', price: 3200 },
+      { label: 'Leichtes MG (Armeebestand, 75 Schuss, Dauerfeuer)', price: 5200 },
+      { label: 'Militärjeep (steht danach vor dem Kommando)', price: 14000 },
+      { label: 'Radpanzer (gepanzert, steht danach vor dem Kommando)', price: 48000 },
+      { label: 'Kampfhubschrauber (steht danach auf dem Rollfeld des Flughafens)', price: 140000 },
+      { label: 'Militärjet (steht danach auf dem Rollfeld des Flughafens)', price: 230000 },
     ],
   },
   airport: {
@@ -223,7 +230,8 @@ export interface ShopCtx {
   /** Liefert ein Fahrzeug vor die Ladentür; false, wenn kein Platz mehr ist. */
   deliver?(vehicle: DealerVehicle): boolean;
   /** Militärbasis: Kampfpanzer auf den Stellplatz vor dem Kommando stellen; false, wenn kein Platz ist. */
-  deliverTank?(): boolean;
+  /** Militärfahrzeug auf einen freien Stellplatz vor dem Kommando setzen (Standard: Kampfpanzer). */
+  deliverTank?(key?: 'tank' | 'jeep' | 'apc'): boolean;
   /** Waffen und Munition des Spielers. */
   loadout?: Loadout;
   /** Fahndung um n Sterne senken ('all' = beenden); false, wenn keine Fahndung läuft. */
@@ -249,6 +257,7 @@ export function buy(kind: ShopKind, index: number, ctx: ShopCtx): BuyResult {
   if (kind === 'kiosk' && index === 0) return ctx.payFuel ? ctx.payFuel() : { ok: false, msg: 'Keine Rechnung offen.' };
   if (kind === 'bank') return ctx.bank ? ctx.bank(index) : { ok: false, msg: 'Die Bank ist geschlossen.' };
   if (kind === 'hangar' && index >= 1) return ctx.buyFleet ? ctx.buyFleet(FLEET_KINDS[index - 1]) : { ok: false, msg: 'Der Hangar ist geschlossen.' };
+  if (kind === 'military' && index >= 9) return ctx.buyFleet ? ctx.buyFleet(MIL_FLEET[index - 9]) : { ok: false, msg: 'Der Flugdienst ist geschlossen.' };
   if (kind === 'garage' && index >= 2) return ctx.tune ? ctx.tune(TUNE_KEYS[index - 2]) : { ok: false, msg: 'Die Werkstatt ist geschlossen.' };
   const price = ctx.free?.(kind, index) ? 0 : Math.round(item.price * (ctx.priceFactor ?? 1));
   if (stats.money < price) return { ok: false, msg: 'Nicht genug Geld.' };
@@ -315,11 +324,12 @@ export function buy(kind: ShopKind, index: number, ctx: ShopCtx): BuyResult {
   }
   if (kind === 'military') {
     const lo = ctx.loadout;
-    if (index === 4) {
+    if (index === 4 || index === 7 || index === 8) {
+      const key = index === 4 ? 'tank' : index === 7 ? 'jeep' : 'apc';
       if (!ctx.deliverTank) return { ok: false, msg: 'Der Fuhrpark ist geschlossen.' };
-      if (!ctx.deliverTank()) return { ok: false, msg: `Kein Platz: Stellplatz belegt oder schon ${ctx.ownedCap ?? MAX_OWNED} eigene Fahrzeuge.` };
+      if (!ctx.deliverTank(key)) return { ok: false, msg: `Kein Platz: Stellplätze belegt oder schon ${ctx.ownedCap ?? MAX_OWNED} eigene Fahrzeuge.` };
       pay();
-      return { ok: true, msg: 'Der Kampfpanzer steht vor dem Kommando. G oder Linksklick: Kanone, Maus: Turm.' };
+      return { ok: true, msg: key === 'tank' ? 'Der Kampfpanzer steht vor dem Kommando. G oder Linksklick: Kanone, Maus: Turm.' : key === 'jeep' ? 'Der Militärjeep steht vor dem Kommando.' : 'Der Radpanzer steht vor dem Kommando. Fast nichts bringt ihn aus der Ruhe.' };
     }
     if (index === 0) {
       if (stats.armor >= 100) return { ok: false, msg: 'Deine Weste ist noch intakt.' };
@@ -327,6 +337,11 @@ export function buy(kind: ShopKind, index: number, ctx: ShopCtx): BuyResult {
       return { ok: true, msg: 'Kampfweste angelegt.' };
     }
     if (!lo) return { ok: false, msg: 'Das Waffenlager ist zu.' };
+    if (index === 6) {
+      if (lo.owned.has('lmg')) return { ok: false, msg: 'Das Leichte MG hast du schon.' };
+      pay(); lo.give('lmg'); lo.select('lmg');
+      return { ok: true, msg: 'Leichtes MG ausgegeben (Taste 0). 75 Schuss im Kasten, Dauerfeuer.' };
+    }
     if (index === 5) {
       if (lo.owned.has('sniper')) return { ok: false, msg: 'Das Scharfschützengewehr hast du schon.' };
       pay(); lo.give('sniper'); lo.select('sniper');
@@ -453,7 +468,7 @@ export function buy(kind: ShopKind, index: number, ctx: ShopCtx): BuyResult {
       pay();
       lo.give(id);
       lo.select(id);
-      return { ok: true, msg: 'Gekauft und einsatzbereit (Tasten 1 bis 7 wechseln die Waffe).' };
+      return { ok: true, msg: 'Gekauft und einsatzbereit (Tasten 1 bis 0 wechseln die Waffe).' };
     }
     if (index === 5) {
       if (lo.total('grenade') >= 15) return { ok: false, msg: 'Mehr Granaten kannst du nicht tragen.' };
@@ -466,11 +481,12 @@ export function buy(kind: ShopKind, index: number, ctx: ShopCtx): BuyResult {
       pay();
       return { ok: true, msg: 'Munition aufgefüllt.' };
     }
-    if (index === 8 || index === 9) {
-      const id = index === 8 ? 'revolver' : 'sniper';
+    if (index >= 8) {
+      const id = (['revolver', 'sniper', 'autoshot', 'dmr'] as const)[index - 8];
       if (lo.owned.has(id)) return { ok: false, msg: 'Die hast du schon. Kauf Munition.' };
       pay(); lo.give(id); lo.select(id);
-      return { ok: true, msg: id === 'sniper' ? 'Scharfschützengewehr gekauft. Rechtsklick blickt durchs Zielfernrohr.' : 'Revolver gekauft. Er geht auch aus dem Autofenster.' };
+      const msgs = { revolver: 'Revolver gekauft. Er geht auch aus dem Autofenster.', sniper: 'Scharfschützengewehr gekauft. Rechtsklick blickt durchs Zielfernrohr.', autoshot: 'Kampfschrotflinte gekauft (Taste 8). Zehn Schuss, schnell hintereinander.', dmr: 'Selbstladegewehr gekauft (Taste 9). Rechtsklick zoomt.' } as const;
+      return { ok: true, msg: msgs[id] };
     }
     if (lo.bat) return { ok: false, msg: 'Den Schläger hast du schon.' };
     pay();

@@ -2,9 +2,9 @@ import { describe, it, expect } from 'vitest';
 import * as THREE from 'three';
 import { AIM_POSES, heldModel, weaponGeometry, weaponMesh, type HeldId } from './models';
 
-const IDS: HeldId[] = ['pistol', 'revolver', 'smg', 'shotgun', 'rifle', 'sniper', 'grenade', 'bat'];
+const IDS: HeldId[] = ['pistol', 'revolver', 'smg', 'shotgun', 'rifle', 'sniper', 'grenade', 'bat', 'autoshot', 'dmr', 'lmg'];
 /** Länge entlang der Laufachse (-y in Hand-Lage), grob wie die echten Waffen. */
-const LENGTH: Record<HeldId, [number, number]> = { pistol: [0.18, 0.3], revolver: [0.22, 0.36], sniper: [1.15, 1.45], smg: [0.45, 0.7], shotgun: [0.9, 1.15], rifle: [0.95, 1.2], grenade: [0.06, 0.12], bat: [0.85, 1.0] };
+const LENGTH: Record<HeldId, [number, number]> = { pistol: [0.18, 0.3], revolver: [0.22, 0.36], sniper: [1.15, 1.45], smg: [0.45, 0.7], shotgun: [0.9, 1.15], rifle: [0.95, 1.2], grenade: [0.06, 0.12], bat: [0.85, 1.0], autoshot: [0.95, 1.25], dmr: [1.1, 1.45], lmg: [1.1, 1.45] };
 
 describe('Waffenmodelle', () => {
   it('jede Waffe ist ein Mesh mit Vertexfarben, Lauf zeigt nach -y, Länge plausibel', () => {
@@ -26,6 +26,6 @@ describe('Waffenmodelle', () => {
     expect((heldModel('rifle').children[0] as THREE.Mesh).geometry).toBe(weaponGeometry('rifle'));
   });
   it('beidhändiger Anschlag nur für Langwaffen', () => {
-    expect(Object.keys(AIM_POSES).sort()).toEqual(['rifle', 'shotgun', 'smg', 'sniper']);
+    expect(Object.keys(AIM_POSES).sort()).toEqual(['autoshot', 'dmr', 'lmg', 'rifle', 'shotgun', 'smg', 'sniper']);
   });
 });

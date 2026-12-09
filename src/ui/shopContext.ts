@@ -1,5 +1,5 @@
 import type { ShopCtx, BuyResult, OwnedVehicle, ShopKind } from '../gameplay/shops';
-import { BASE_TANK_SPOT } from '../world/military';
+import { BASE_BUY_SPOTS } from '../world/military';
 import type { PlayerStats } from '../gameplay/health';
 import type { Loadout } from '../combat/weapons';
 import type { Wanted } from '../gameplay/wanted';
@@ -75,10 +75,9 @@ export function createShopCtx(env: ShopEnv): ShopCtx {
       const spot = freeParkingSpot(it.cx, it.cz, (x, z) => !env.vehicles.some((o) => Math.hypot(o.x - x, o.z - z) < 5.5), env.blocked);
       return !!spot && !!env.addOwned(key, spot.x, spot.z, spot.heading);
     },
-    deliverTank: () => {
-      const s = BASE_TANK_SPOT;
-      if (env.vehicles.some((o) => Math.hypot(o.x - s.x, o.z - s.z) < 6)) return false;
-      return !!env.addOwned('tank', s.x, s.z, s.heading);
+    deliverTank: (key = 'tank') => {
+      const s = BASE_BUY_SPOTS.find((p) => !env.vehicles.some((o) => Math.hypot(o.x - p.x, o.z - p.z) < 6));
+      return !!s && !!env.addOwned(key, s.x, s.z, s.heading);
     },
     lowerWanted: (n) => {
       if (env.wanted.stars <= 0) return false;
