@@ -26,11 +26,13 @@ test('Bankraub: Angebot nach der Story, Crew wählen, Kapitel beginnt', async ({
   await page.keyboard.press('e');
   await steps(page, 0.05);
   const menu = page.locator('#menus');
-  await expect(menu).toContainText('Bankraub planen: Hacker');
+  await expect(menu).toContainText('Raub planen: Ziel');
   await page.click('#menus button[data-act="choice"][data-i="0"]');
-  await expect(menu).toContainText('Bankraub planen: Fahrer');
+  await expect(menu).toContainText('Raub planen: Hacker');
+  await page.click('#menus button[data-act="choice"][data-i="0"]');
+  await expect(menu).toContainText('Raub planen: Fahrer');
   await page.click('#menus button[data-act="choice"][data-i="1"]');
-  await expect(menu).toContainText('Bankraub planen: Schütze');
+  await expect(menu).toContainText('Raub planen: Schütze');
   await page.click('#menus button[data-act="choice"][data-i="0"]');
   expect(await page.evaluate(() => (window as any).__game.ui.state())).toBe('playing');
 

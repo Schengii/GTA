@@ -478,9 +478,9 @@ function loadHeist() {
       scene, progress: () => progress, storyDone: () => story.phase === 'done',
       cellPos, cellOf, money, runner: (ch) => new StoryRunner(0, [ch]),
       busy: () => questBusy || missions.phase === 'active',
-      findBank: (x, z) => {
+      findBank: (x, z, kind = 'bank') => {
         let best: { x: number; z: number } | null = null, bd = Infinity;
-        for (const sh of city.shopsNear(x, z, 700)) { const d = Math.hypot(sh.x - x, sh.z - z); if (sh.kind === 'bank' && d > 60 && d < bd) { bd = d; best = { x: sh.x, z: sh.z }; } }
+        for (const sh of city.shopsNear(x, z, 700)) { const d = Math.hypot(sh.x - x, sh.z - z); if (sh.kind === kind && d > 60 && d < bd) { bd = d; best = { x: sh.x, z: sh.z }; } }
         return best;
       },
       choose: (title, sub, options, onPick, onCancel) => { if (state === 'playing') setState('pause'); menus.showChoices(title, sub, options, onPick, onCancel); },
