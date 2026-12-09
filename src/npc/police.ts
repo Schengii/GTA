@@ -92,7 +92,7 @@ export interface Cop {
   home?: { x: number; z: number; heading: number; key: string } | null;
 }
 
-export interface Officer { /** Aus einem Streifenwagen gestiegen: läuft direkt zum Spieler (kein Gehwegraster) */ fromCar?: boolean; /** Waffe in der Hand (Pistole, bei Soldaten Sturmgewehr) */ armed?: boolean; /** Ermittler am Tatort: wird von Investigations gesteuert, bleibt auch ohne Fahndung */ invest?: boolean; /** Wachsoldat der Basis (patrouilliert, greift Eindringlinge an) */ soldier?: boolean; /** Soldat der Verstärkung bei 5 Sternen */ army?: boolean; wp?: number; human: Human; hp: number; stun?: number; meleeCd?: number; punchT?: number; x: number; z: number; state: 'run' | 'down'; downT: number; shootCd: number; side: number; node: [number, number]; /** Posten an einer Straßensperre: bleibt stehen, bis der Spieler nah kommt */ post?: boolean; /** Vom Spieler gefesselt (blieb niedergeschlagen liegen, Beute genommen) */ cuffed?: boolean; /** Wache vor einer Polizeistation: Standort (schießt auf Gesuchte in Reichweite) */ guard?: { x: number; z: number; key: string } }
+export interface Officer { /** Aus einem Streifenwagen gestiegen: läuft direkt zum Spieler (kein Gehwegraster); nach der Fahndung geht er zurück zu diesem Wagen (`car`) und steigt ein */ fromCar?: boolean; car?: Vehicle; backT?: number; /** Waffe in der Hand (Pistole, bei Soldaten Sturmgewehr) */ armed?: boolean; /** Ermittler am Tatort: wird von Investigations gesteuert, bleibt auch ohne Fahndung */ invest?: boolean; /** Wachsoldat der Basis (patrouilliert, greift Eindringlinge an) */ soldier?: boolean; /** Soldat der Verstärkung bei 5 Sternen */ army?: boolean; wp?: number; human: Human; hp: number; stun?: number; meleeCd?: number; punchT?: number; x: number; z: number; state: 'run' | 'down'; downT: number; shootCd: number; side: number; node: [number, number]; /** Posten an einer Straßensperre: bleibt stehen, bis der Spieler nah kommt */ post?: boolean; /** Vom Spieler gefesselt (blieb niedergeschlagen liegen, Beute genommen) */ cuffed?: boolean; /** Wache vor einer Polizeistation: Standort (schießt auf Gesuchte in Reichweite) */ guard?: { x: number; z: number; key: string } }
 
 /** Feuerpausen (Sekunden: Mindestwert, Zufallsanteil) und Schadensfaktor der Armee bei 5 Sternen. */
 export const ARMY_HELI_CD: readonly [number, number] = [1.0, 0.9];
@@ -218,6 +218,8 @@ export const OFFICER_SIGHT = 35, BLOCK_SIGHT = 45;
 /** Spieler gilt als stehend (Tempo in m/s): Streifenwagen halten, Besatzung steigt aus und holt ihn heraus. */
 export const STILL_SPEED = 3.5;
 /** Besatzung steigt aus: Abstand zum stehenden Spieler, Wartezeit, Beamte je Wagen und höchstens so viele ausgestiegene gleichzeitig. */
+/** So lange (s) wartet ein Streifenwagen nach der Fahndung auf seine Besatzung. */
+export const BOARD_BACK_MAX = 14;
 export const DISMOUNT_DIST = 28, DISMOUNT_WAIT = 0.8, CREW_PER_CAR = 2, CREW_MAX = 8;
 /** Absuchen ohne Sicht: Umkreis um den letzten bekannten Ort (m), längste Zeit je Suchpunkt (s). */
 export const SEARCH_R = 70, SEARCH_HOLD = 20;
@@ -539,7 +541,7 @@ export class PoliceManager {
     if (this.officers.filter((o) => o.fromCar).length >= CREW_MAX) return;
     const v = c.vehicle, side = (c.crewOut ?? 0) === 0 ? -1 : 1, off = v.spec.width / 2 + 0.7;
     const o = this.spawnOfficerAt(v.x + Math.cos(v.heading) * off * side - Math.sin(v.heading) * 0.4, v.z - Math.sin(v.heading) * off * side - Math.cos(v.heading) * 0.4, true);
-    o.post = false; o.fromCar = true;
+    o.post = false; o.fromCar = true; o.car = v;
     c.crewOut = (c.crewOut ?? 0) + 1;
   }
 
@@ -580,6 +582,15 @@ export class PoliceManager {
       if (o.soldier) {
         if (this.updateSoldier(o, dt, tx, tz, world)) { this.trespassT -= dt; if (this.trespassT <= 0) { this.trespassT = 2; this.onTrespass.forEach((f) => f()); } }
         else if (dist > 400) { this.scene.remove(g); this.officers.splice(i, 1); }
+        continue;
+      }
+      if (stars < 1 && o.fromCar && o.car && !o.car.wrecked && (o.backT = (o.backT ?? 0) + dt) < BOARD_BACK_MAX) { // Fahndung vorbei: zurück zum Streifenwagen und einsteigen
+        const bx = o.car.x - o.x, bz = o.car.z - o.z, bd = Math.hypot(bx, bz);
+        if (bd < 1.8) { this.scene.remove(g); this.officers.splice(i, 1); continue; }
+        o.human.setAim(false); o.human.hold(null);
+        o.x += (bx / bd) * 3.2 * dt; o.z += (bz / bd) * 3.2 * dt;
+        g.rotation.y = Math.atan2(bx, bz); g.position.set(o.x, groundHeight(o.x, o.z), o.z);
+        o.human.animate(3.2, dt);
         continue;
       }
       if (stars < 1 || (dist > 170 && !o.post)) { this.scene.remove(g); this.officers.splice(i, 1); continue; }
@@ -1019,6 +1030,7 @@ export class PoliceManager {
         }
         if (dist < 14 && targetSpeed < 3.5) arresting = true;
       } else {
+        if (this.officers.some((o) => o.car === v && o.fromCar && (o.backT ?? 0) < BOARD_BACK_MAX)) { v.update(dt, { throttle: 0, steer: 0, handbrake: true }, world); continue; } // wartet, bis die Besatzung wieder eingestiegen ist
         if (c.home === undefined) c.home = this.pickHome(v);
         if (c.home) { // zurück zur Wache und dort parken
           const h = c.home, hd = Math.hypot(h.x - v.x, h.z - v.z);

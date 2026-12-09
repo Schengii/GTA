@@ -31,3 +31,37 @@ for (const lethal of [false, true]) test(`Stehender Spieler im Auto wird von aus
   expect(menu).toContain('FESTGENOMMEN');
   expect(errors).toEqual([]);
 });
+
+/** Endet die Fahndung, gehen die ausgestiegenen Beamten zum Streifenwagen zurück, steigen ein, und erst dann fährt der Wagen weg. */
+test('Beamte steigen nach der Fahndung wieder in ihren Streifenwagen', async ({ page }) => {
+  test.setTimeout(120_000);
+  const errors: string[] = [];
+  page.on('pageerror', (e) => errors.push(e.message));
+  await page.goto('/?seed=1&norender&manual');
+  await page.waitForFunction(() => !!(window as any).__game);
+  const r = await page.evaluate(() => {
+    const g = (window as any).__game, kd = (c: string, d: boolean) => window.dispatchEvent(new KeyboardEvent(d ? 'keydown' : 'keyup', { code: c }));
+    const step = (n: number) => { for (let i = 0; i < n; i++) g.step(0.05); };
+    g.ui.start(); g.ui.setTestMode(false); g.setTime(0.4); g.step(0.05);
+    g.tp(55, 55, 0); step(10);
+    const car = new g.VehicleCls(g.SPECS.sedan, 57.5, 55, 0); g.scene.add(car.group); g.vehicles.push(car);
+    step(2); kd('KeyF', true); g.step(0.05); kd('KeyF', false); step(30);
+    let out = 0;
+    for (let i = 0; i < 1500 && out === 0; i++) { g.wanted.atLeast(6); g.step(0.05); out = g.police.officers.filter((o: any) => o.fromCar).length; }
+    const cars = g.police.officers.filter((o: any) => o.fromCar).map((o: any) => o.car);
+    g.wanted.clear(); // Fahndung vorbei
+    let maxCarSpeed = 0, left = -1;
+    for (let i = 0; i < 600; i++) { // 30 s
+      g.step(0.05);
+      const n = g.police.officers.filter((o: any) => o.fromCar).length;
+      if (n > 0) for (const c of cars) maxCarSpeed = Math.max(maxCarSpeed, Math.abs(c.speed)); // solange jemand draußen ist, steht sein Wagen
+      if (n === 0 && left < 0) left = i * 0.05;
+    }
+    return { out, boardedAfter: left, maxCarSpeed };
+  });
+  expect(r.out).toBeGreaterThan(0);
+  expect(r.boardedAfter).toBeGreaterThan(-1); // alle sind wieder eingestiegen
+  expect(r.boardedAfter).toBeLessThan(15);
+  expect(r.maxCarSpeed).toBeLessThan(2);
+  expect(errors).toEqual([]);
+});
