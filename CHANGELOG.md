@@ -5,6 +5,7 @@ Format nach [Keep a Changelog](https://keepachangelog.com/de/1.1.0/). Versionen 
 ## [Unreleased]
 
 ### Hinzugefügt
+- Autoklau: Der herausgezogene Fahrer ist der echte Fahrer des Fahrzeugs (`npc/driverLook.ts`): Beamter im Streifenwagen, Sanitäter im Krankenwagen, Feuerwehrmann, Arbeiter im Baustellen- und Müllwagen, Abschlepper, Wachmann im Geld- und Schmucktransporter, Soldat im Jeep, Radpanzer und Panzer, Motorradfahrer in roter Jacke; alle anderen zufällige Zivilisten. Kleidung wie die ausgestiegene Besatzung, Rettungsjacke der Silhouette angeglichen.
 - Polizei: Bleibt der Spieler stehen, steigen die Beamten aus den Streifenwagen (`dismount`, bis 2 je Wagen, höchstens 8), gehen zum Wagen und holen ihn heraus; auch bei schwerer Tat nimmt ein Beamter am Wagen fest (Streifenwagen aus der Ferne weiterhin nicht). Vorher blieb der Wagen bei 14 bis 20 m stehen und bewaffnete Beamte hielten bei 9 m, sodass nie jemand festnahm. Browsertest `e2e/festnahme-steht.e2e.ts`.
 - Flughinweis zeigt bei laufendem Auftrag Richtung und Entfernung zum Ziel (`goalHint`). Browsertests `e2e/verkehr.e2e.ts` (kein Festfahren, drei Seeds) und `sitzen` mit drei Seeds.
 - Passanten setzen sich beim Halt auf Bänke in Reichweite (`Human.sit`, `ChunkData.seats`, `PedestrianManager.sitDown`, Browsertest `e2e/sitzen.e2e.ts`) und stehen weich wieder auf. Stadtflugplatz mit Windsack, Zapfsäule, Leitkegeln und Werkbank; zwei neue Nebenaufträge dort (Auftrag 14 Platzrunde über die Innenstadt, Auftrag 15 Kurierflug zum Pier).

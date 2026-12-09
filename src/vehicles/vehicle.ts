@@ -637,7 +637,7 @@ export class Vehicle {
         this.group.add(box(0.03, 0.14, 0.5, red, x, R - 0.42, -L * 0.12, false));
       }
       for (let k = 0; k < 6; k++) this.group.add(box(0.3, 0.16, 0.03, k % 2 ? red : yellow, -W * 0.42 + k * W * 0.168, bot + 0.45, rz - 0.02, false)); // Warnmuster am Heck
-      this.addCrew([1], W / 2 + 0.035, t + 0.3, sh.zCab + 0.35, 0xd01818); // Fahrer in roter Rettungsjacke
+      this.addCrew([1], W / 2 + 0.035, t + 0.3, sh.zCab + 0.35, 0xe0401c); // Fahrer in roter Rettungsjacke (wie die ausgestiegene Besatzung)
     }
     for (const az of sh.axles) for (const sx of [-1, 1]) this.addWheel(this.group, sx * (W / 2 - 0.08), WHEEL_R, az, 1, az === sh.axles[0]);
   }

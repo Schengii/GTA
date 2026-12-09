@@ -82,6 +82,7 @@ import { Input, type InputTarget } from './ui/input';
 import { createGamepad } from './ui/gamepadDom';
 import { padLocalize } from './ui/gamepad';
 import { installDebugApi } from './debugApi';
+import { driverLookFor } from './npc/driverLook';
 import { homeMenuHtml, shopMenuHtml } from './ui/shopMenu';
 import { createCameraRig } from './render/cameraRig';
 import { createMouse } from './ui/mouse';
@@ -1271,7 +1272,7 @@ function boardVehicle(near: Vehicle) {
     driving = near;
     lastDriven = near;
     const wasDispatch = dispatch.release(near);
-    if (wasAi && near.spec.kind !== 'bus') ejectedDrivers.spawn(near.x + Math.cos(near.heading) * 0.8, near.z - Math.sin(near.heading) * 0.8, near.group.position.y, near.heading); // Fahrer fliegt raus
+    if (wasAi && near.spec.kind !== 'bus') ejectedDrivers.spawn(near.x + Math.cos(near.heading) * 0.8, near.z - Math.sin(near.heading) * 0.8, near.group.position.y, near.heading, undefined, driverLookFor(near.spec)); // Fahrer fliegt raus: der Mensch, der zum Fahrzeug gehört
     const ownTank = near.spec.kind === 'tank' && owned.some((o) => o.v === near);
     if (!ownTank && near.spec.kind === 'tank' && police.release(near)) { wanted.crime(6); wanted.atLeast(STAR_THRESHOLDS[3]); banner('PANZER GEKLAUT – DAS MILITÄR RÜCKT AN!'); } // Panzer aus der Basis
     else if (!ownTank && (police.release(near) || (wasDispatch && near.spec.style === 'police'))) { wanted.crime(2.5); wanted.atLeast(8); banner('STREIFENWAGEN GEKLAUT – VERFOLGUNG!'); } // Polizeiauto-Klau
@@ -1486,7 +1487,7 @@ const vans = createVanHeistRunner({
   canBeShot: () => !driving && !interior && state === 'playing',
   aimKeyDown: gunDown,
   releaseTraffic: (v) => traffic.release(v),
-  spawnEjected: (x, z, y, h) => ejectedDrivers.spawn(x, z, y, h),
+  spawnEjected: (x, z, y, h, look) => ejectedDrivers.spawn(x, z, y, h, undefined, look),
   alarm: (x, z, r, n) => pedestrians.alarm(x, z, r, n),
   sfxShot: () => sfx.shot('pistol'), sfxCrash: (n) => sfx.crash(n), sfxClick: () => sfx.click(),
   sparks: (x, y, z, n) => particles.sparks(x, y, z, n),

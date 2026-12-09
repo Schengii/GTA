@@ -1,5 +1,5 @@
 import * as THREE from 'three';
-import { createHuman, randomLook, type Human } from '../npc/human';
+import { createHuman, randomLook, type Human, type HumanOpts } from '../npc/human';
 
 /** Ein aus dem Auto geworfener Fahrer: wird zur Seite geschleudert, bleibt kurz liegen, steht auf und rennt weg. */
 export interface Ejected {
@@ -20,9 +20,9 @@ export class EjectedDrivers {
   readonly list: Ejected[] = [];
   constructor(private scene: THREE.Scene) {}
 
-  /** Wirft einen Fahrer aus dem Auto bei (x, z) mit Fahrtrichtung `heading`; die Fahrertür liegt links. */
-  spawn(x: number, z: number, y: number, heading: number, rnd: () => number = Math.random): Ejected {
-    const human = createHuman(randomLook());
+  /** Wirft einen Fahrer aus dem Auto bei (x, z) mit Fahrtrichtung `heading`; die Fahrertür liegt links. `look`: Aussehen des echten Fahrers (Beruf des Fahrzeugs), sonst zufällig. */
+  spawn(x: number, z: number, y: number, heading: number, rnd: () => number = Math.random, look?: HumanOpts): Ejected {
+    const human = createHuman(look ?? randomLook());
     const s = Math.sin(heading), c = Math.cos(heading);
     const e: Ejected = { human, t: 0, x, z, y, dx: c, dz: -s, flee: heading + Math.PI / 2 + (rnd() - 0.5) * 1.2 };
     human.group.position.set(x, y, z);
