@@ -56,3 +56,5 @@ Mein GTA: Three.js/TypeScript/Vite-Browserspiel (`npm run dev`, Port 5173). Stan
 - Angeln (2026-12-09, PR #83): Handy > Angeln am Wasser (gameplay/fishing.ts, rein), E beim Biss (1,2 s), 8 Arten als Bits in ProgressData.fishMask. Fotofilter entfiel: die Kamera zaehlt nur Tierfotos, es gibt kein Bild zu filtern. Balance der Fangwerte nicht im Handtest geprueft.
 
 - Sichtbares Tuning (2026-12-09, PR #83): vehicles/tuneLook.ts haengt je Stufe Teile an (Motor: Auspuff, Lufthutze, Fluegel; Panzerung: Schweller, Rammbuegel; Reifen: Streifen, Unterbodenlicht), ueber Vehicle.setTune. Optik nur per Unit-Test geprueft, nicht im Bild.
+
+- Tagesziele (2026-12-09, PR #83): gameplay/dailyGoals.ts, drei Ziele je Spieltag (600 s), Zuwachs seit Tagesbeginn, automatische Auszahlung (updateCompletion), Handy > Tagesziele. Zustand in ProgressData goalDay/goalClaim/goalBase0..2. Belohnungshoehen nicht im Handtest geprueft.

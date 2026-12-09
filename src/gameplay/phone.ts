@@ -33,6 +33,8 @@ export interface PhoneEnv {
   /** Angeln (gameplay/fishing.ts): Angel auswerfen, liefert die Meldung. */
   fish?: () => string;
   fishHint?: () => string;
+  /** Tagesziele (gameplay/dailyGoals.ts): Zeilen mit Text und Stand. */
+  goals?: () => { label: string; hint: string }[];
 }
 
 /** Kontakte, die per SMS Aufträge schicken: Bonus auf die Belohnung, Wartezeit bis zum nächsten Auftrag (Spielsekunden), Fahndungshitze bei heißer Ware. */
@@ -80,6 +82,7 @@ export function phoneHome(env: PhoneEnv): PhonePage {
       { label: 'Aufträge', hint: 'Tony · Lena · Vince per SMS', run: () => jobsPage(env) },
       { label: 'Navi', hint: 'Zuhause, Tankstelle, Wache, Basis, Flughafen', run: () => navPage(env) },
       { label: 'Kamera', hint: env.photoHint(), run: () => env.photo() },
+      ...(env.goals ? [{ label: 'Tagesziele', hint: 'drei Ziele pro Spieltag', run: () => goalsPage(env) }] : []),
       ...(env.fish ? [{ label: 'Angeln', hint: env.fishHint?.() ?? 'am Wasser', run: () => env.fish!() }] : []),
     ],
   };
@@ -116,6 +119,11 @@ function jobsPage(env: PhoneEnv): PhonePage {
     title: 'Aufträge · Kontakte',
     items: JOB_CONTACTS.map((c) => ({ label: `${c.name} (${c.role})`, hint: `+${Math.round((c.bonus - 1) * 100)} % Belohnung${c.heat ? ' · heiß' : ''}`, run: () => env.requestJob(c.name) })),
   };
+}
+
+function goalsPage(env: PhoneEnv): PhonePage {
+  const items: PhoneItem[] = (env.goals?.() ?? []).map((g) => ({ label: g.label, hint: g.hint, run: () => g.hint }));
+  return { title: 'Tagesziele', items, rebuild: () => goalsPage(env) };
 }
 
 function navPage(env: PhoneEnv): PhonePage {
