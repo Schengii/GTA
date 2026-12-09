@@ -1,6 +1,7 @@
 import * as THREE from 'three';
 import { ownGeometry } from '../render/autoDispose';
 import { type Tune, emptyTune, tunedStats } from '../gameplay/tuning';
+import { applyTuneLook } from './tuneLook';
 import { Drivetrain, type EngineKind, driveProfile } from './drivetrain';
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 import { CHUNK_SIZE, deckNear, groundHeight } from '../world/city';
@@ -241,6 +242,7 @@ export class Vehicle {
   setTune(t: Tune) {
     this.tune = { ...t };
     Object.assign(this.spec, tunedStats(this.baseStats, this.tune));
+    applyTuneLook(this.group, this.spec, this.tune);
   }
 
   /**

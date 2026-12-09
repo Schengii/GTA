@@ -54,3 +54,5 @@ Mein GTA: Three.js/TypeScript/Vite-Browserspiel (`npm run dev`, Port 5173). Stan
 - Raubziel Geldtransporter-Konvoi (2026-12-09, PR #83): kein Gebäude, Transporter (Spec van) nehmen, ins Versteck, abschütteln; Beute 70 %. Noch nicht gemessen: Spielgefühl und Balance im Handtest.
 
 - Angeln (2026-12-09, PR #83): Handy > Angeln am Wasser (gameplay/fishing.ts, rein), E beim Biss (1,2 s), 8 Arten als Bits in ProgressData.fishMask. Fotofilter entfiel: die Kamera zaehlt nur Tierfotos, es gibt kein Bild zu filtern. Balance der Fangwerte nicht im Handtest geprueft.
+
+- Sichtbares Tuning (2026-12-09, PR #83): vehicles/tuneLook.ts haengt je Stufe Teile an (Motor: Auspuff, Lufthutze, Fluegel; Panzerung: Schweller, Rammbuegel; Reifen: Streifen, Unterbodenlicht), ueber Vehicle.setTune. Optik nur per Unit-Test geprueft, nicht im Bild.
