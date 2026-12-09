@@ -2,7 +2,7 @@ import { railStopDistance } from '../world/rail';
 import { BLOCK, CELL, ROAD } from '../world/city';
 import type { ChunkManager } from '../world/chunkManager';
 import type { Vehicle } from '../vehicles/vehicle';
-import { signalState } from './signals';
+import { CAUTION_SPEED, grid, signalState } from './signals';
 import { passOffset, passTarget, passedPoint, scanAhead } from './obstacleAvoid';
 import { canEnter, exitsFor, segmentFrom, nodeKind, yieldsTo } from '../world/network';
 
@@ -224,6 +224,8 @@ export class TrafficAI {
       const dC = (this.nextC.x - v.x) * this.d.dx + (this.nextC.z - v.z) * this.d.dz;
       if (dC < 8) {
         this.committed = true; // schon in der Kreuzung
+      } else if (grid.out) {
+        if (dC < 30) desired = Math.min(desired, CAUTION_SPEED); // Ampel ausgefallen: langsam durchfahren
       } else if (dC < 45) {
         const light = signalState(time, this.d.dz !== 0 ? 'z' : 'x');
         if (light !== 'green') {

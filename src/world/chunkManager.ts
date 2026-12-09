@@ -6,7 +6,7 @@ import type { StationKind } from './civic';
 import { rayAabb, rayCylinder, type Ray } from '../combat/hitbox';
 import { patchAsphaltMaterial, patchPavingMaterial, patchBuildingMaterial, patchGrassMaterial, patchSidewalkMaterial, patchTerrainMaterial } from '../render/materials';
 import { BRIDGE_HALF, TUNNEL_HALF, TUNNEL_X, TUNNEL_Z, bridgeNear, isCityChunk, terrainColor, terrainHeightExact, TERRAIN_N, tunnelGapCell } from './terrain';
-import type { Axis, Light } from '../traffic/signals';
+import type { Axis, Light, LensState } from '../traffic/signals';
 import { buildLabelMeshes } from '../render/labels';
 
 const unitBox = new THREE.BoxGeometry(1, 1, 1).translate(0, 0.5, 0);
@@ -475,8 +475,8 @@ export class ChunkManager {
     }
     return out;
   }
-  private lightX: Light = 'red';
-  private lightZ: Light = 'green';
+  private lightX: LensState = 'red';
+  private lightZ: LensState = 'green';
   constructor(private scene: THREE.Scene, private radius = 1) {}
 
   get loadedCount() { return this.chunks.size; }
@@ -570,13 +570,13 @@ export class ChunkManager {
     const col = new THREE.Color();
     c.lensAxes.forEach((ax, i) => {
       const st = ax === 'x' ? this.lightX : this.lightZ;
-      for (let k = 0; k < 3; k++) c.lens.setColorAt(i * 3 + k, col.setHex(LENS_ORDER[k] === st ? LIGHT_COLORS[st] : LIGHT_DARK[LENS_ORDER[k]]));
+      for (let k = 0; k < 3; k++) c.lens.setColorAt(i * 3 + k, col.setHex(st !== 'off' && LENS_ORDER[k] === st ? LIGHT_COLORS[st] : LIGHT_DARK[LENS_ORDER[k]]));
     });
     if (c.lens.instanceColor) c.lens.instanceColor.needsUpdate = true;
   }
 
   /** Setzt die aktuellen Ampelfarben je Fahrtachse und färbt alle geladenen Signalköpfe um. */
-  setSignalStates(x: Light, z: Light) {
+  setSignalStates(x: LensState, z: LensState) {
     if (x === this.lightX && z === this.lightZ) return;
     this.lightX = x; this.lightZ = z;
     for (const c of this.chunks.values()) this.colorLenses(c);

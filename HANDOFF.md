@@ -60,3 +60,5 @@ Mein GTA: Three.js/TypeScript/Vite-Browserspiel (`npm run dev`, Port 5173). Stan
 - Tagesziele (2026-12-09, PR #83): gameplay/dailyGoals.ts, drei Ziele je Spieltag (600 s), Zuwachs seit Tagesbeginn, automatische Auszahlung (updateCompletion), Handy > Tagesziele. Zustand in ProgressData goalDay/goalClaim/goalBase0..2. Belohnungshoehen nicht im Handtest geprueft.
 
 - Achtung (2026-12-09): Module mit THREE-Materialien auf Modulebene (Import) verschieben den Zufallsstrom (UUIDs) und kippten e2e/unfallort; Materialien lazy anlegen (siehe vehicles/tuneLook.ts).
+
+- Stromausfall (2026-12-09, PR #83): gameplay/blackout.ts + traffic/signals.ts grid.out. Zufaellig ab 7 Minuten Spielzeit, 60 bis 90 s, Ampeln dunkel (Linsenzustand off), KI faehrt mit 5 m/s durch, Strassenbahn haelt nicht. Eigener Zufallsstrom (seededRng, Date.now), kein Math.random. Handtest: Verkehrsfluss und Haeufigkeit pruefen; Strassenlaternen bleiben an.

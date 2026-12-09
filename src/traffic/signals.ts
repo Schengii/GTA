@@ -1,5 +1,11 @@
 export type Light = 'green' | 'yellow' | 'red';
 export type Axis = 'x' | 'z';
+/** Linsenzustand: Ampel aus (Stromausfall) oder eine Farbe. */
+export type LensState = Light | 'off';
+
+/** Stromnetz: bei Ausfall (`out`) sind alle Ampeln dunkel; Verkehr fährt langsam durch (`CAUTION_SPEED`), Straßenbahnen halten nicht. */
+export const grid = { out: false };
+export const CAUTION_SPEED = 5;
 
 /** Ampelphasen (Sekunden): Grün, Gelb, danach 2 s alles Rot, dann die Querrichtung. */
 export const GREEN = 12;

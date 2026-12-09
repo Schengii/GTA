@@ -68,7 +68,8 @@ import { CELL } from './world/dims';
 import { CURB_OFFSET, clearCurbSpot } from './world/parking';
 import { boardingTargets, tooFarText } from './gameplay/boarding';
 import { biomeSky, terrainHeight, SEA_LEVEL, PIER_X, PIER_Z, PIER_LEN, tunnelFloorAt } from './world/terrain';
-import { signalState } from './traffic/signals';
+import { signalState, grid as powerGrid } from './traffic/signals';
+import { createBlackout, seededRng } from './gameplay/blackout';
 import { BUST_PENALTY, DEATH_PENALTY, PENALTY_KEEP, PlayerStats, penaltyCap } from './gameplay/health';
 import { STAR_THRESHOLDS, Wanted } from './gameplay/wanted';
 import { clearSave, loadSave, writeSave } from './gameplay/save';
@@ -1708,6 +1709,7 @@ const jobBoard = createJobBoard();
 /** Auftrag, den ein Kontakt per SMS vergeben hat (Bonus, Hitze bei heißer Ware). */
 let smsJob: JobContact | null = null;
 const fishing = createFishing(() => Math.random());
+const blackout = createBlackout(seededRng(Date.now() % 2147483647), powerGrid);
 /** Wasser (Meer) höchstens 12 m um den Punkt. */
 function waterNear(x: number, z: number) {
   for (let a = 0; a < 16; a++) { const r = a < 8 ? 6 : 12, an = a * Math.PI / 4; if (terrainHeight(x + Math.cos(an) * r, z + Math.sin(an) * r) < SEA_LEVEL - 0.2) return true; }
@@ -2420,7 +2422,8 @@ function update(dt: number) {
     ...(driving || interior ? [] : [{ x: player.position.x, z: player.position.z, speed: 1 }]),
     ...vehicles.filter((v) => v.speed > 1 && Math.hypot(v.x - player.position.x, v.z - player.position.z) < 200).map((v) => ({ x: v.x, z: v.z, speed: v.speed })),
   ]);
-  city.setSignalStates(signalState(traffic.time, 'x'), signalState(traffic.time, 'z'));
+  { const bm = saveEnabled && !interior ? blackout.update(dt) : null; if (bm) banner(bm); }
+  city.setSignalStates(powerGrid.out ? 'off' : signalState(traffic.time, 'x'), powerGrid.out ? 'off' : signalState(traffic.time, 'z'));
   pedestrians.update(dt, player.position.x, player.position.z, vehicles, traffic.time, city);
   rescue.update(dt, player.position.x, player.position.z, city);
   medics.update(dt, player.position.x, player.position.z, city);
@@ -2607,7 +2610,7 @@ const menus = new Menus({
   onResume: () => setState('resume'),
   onMap: () => openMap('paused'),
   onSave: () => { saveGame(); const b = document.querySelector('#menus button[data-act="save"]'); if (b) b.textContent = 'Gespeichert'; },
-  onMainMenu: () => { saveGame(); saveEnabled = false; setState('menu'); },
+  onMainMenu: () => { saveGame(); saveEnabled = false; blackout.reset(); setState('menu'); },
   onSettings: () => showSettingsMenu(),
   onSetting: (key, dir) => { settings = changeSetting(settings, key as keyof Settings, dir); applySettings(); showSettingsMenu(); },
   onKeys: () => showKeysMenu(),
@@ -2762,7 +2765,7 @@ if (import.meta.env.DEV) void Promise.allSettled([loadInterior(), loadTrams()]).
   owned,
   taxiJob,
   side,
-  bankHeist: () => heistDir, loadHeist,
+  bankHeist: () => heistDir, loadHeist, blackout,
   phone,
   phoneEnv,
   dispatch,
