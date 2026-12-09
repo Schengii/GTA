@@ -70,3 +70,5 @@ Mein GTA: Three.js/TypeScript/Vite-Browserspiel (`npm run dev`, Port 5173). Stan
 - Bibliothek (2026-12-09, PR #83): zweite neue begehbare Gebaeudeart nach dem Kirchen-Muster (civicLot v 43 bis 45), Innenraum mit Regalen, Lesetischen und Tresen. Optik nicht im Bild geprueft.
 
 - Angeln-Balance (2026-12-09): Fangwerte halbiert (Erwartungswert 19 statt 38 $ je Fang, etwa 6.800 $/h bei 10 s je Wurf), damit es nicht die fruehe Wirtschaft entwertet. Im Handtest gegenpruefen.
+
+- Ereignis-Schalter (2026-12-09, PR #83): Einstellungen > Zufaellige Unfaelle im Verkehr / Zufaellige Stromausfaelle (Settings.crashes, Settings.blackouts, Standard an). Ausschalten beendet einen laufenden Stromausfall sofort.

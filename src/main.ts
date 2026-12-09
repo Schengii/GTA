@@ -2301,7 +2301,7 @@ function updatePolice(dt: number, px: number, pz: number) {
   }
   wanted.update(dt, police.seesPlayer(px, pz), police.nearest(px, pz) > 120 && police.heliDistance(px, pz) > 160, police.playerHidden);
   // KI-Unfall unmittelbar vor dem Schadenssystem: `Vehicle.update` setzt `lastImpact` zurück, es muss im selben Bild verbraucht werden
-  if (saveEnabled && !interior && !flying) ambientCrash.update(dt, traffic.aiVehicles, player.position.x, player.position.z);
+  if (settings.crashes && saveEnabled && !interior && !flying) ambientCrash.update(dt, traffic.aiVehicles, player.position.x, player.position.z);
   vehicleDamage.update(dt);
   if (stats.dead) triggerDeath('GESTORBEN', DEATH_PENALTY);
 }
@@ -2426,7 +2426,8 @@ function update(dt: number) {
     ...(driving || interior ? [] : [{ x: player.position.x, z: player.position.z, speed: 1 }]),
     ...vehicles.filter((v) => v.speed > 1 && Math.hypot(v.x - player.position.x, v.z - player.position.z) < 200).map((v) => ({ x: v.x, z: v.z, speed: v.speed })),
   ]);
-  { const bm = saveEnabled && !interior ? blackout.update(dt) : null; if (bm) banner(bm); }
+  if (!settings.blackouts && blackout.out) blackout.reset(); // im Menü ausgeschaltet: Strom sofort zurück
+  { const bm = settings.blackouts && saveEnabled && !interior ? blackout.update(dt) : null; if (bm) banner(bm); }
   city.setSignalStates(powerGrid.out ? 'off' : signalState(traffic.time, 'x'), powerGrid.out ? 'off' : signalState(traffic.time, 'z'));
   pedestrians.update(dt, player.position.x, player.position.z, vehicles, traffic.time, city);
   rescue.update(dt, player.position.x, player.position.z, city);

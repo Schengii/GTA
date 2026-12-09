@@ -20,12 +20,12 @@ test('KI-Unfall: Wrack entsteht und löst einen Einsatz aus', async ({ page }) =
   });
   expect(found).toBe(true);
   await steps(page, 0.5);
-  // der Unfall läuft im Spielbild, unmittelbar vor dem Schadenssystem (wie im echten Spiel)
-  await page.evaluate(() => (window as any).__game.ambientCrash.force());
-  await steps(page, 6); // Schadenssystem verbraucht den Aufprall, das Wrack wird vom Rettungsdienst aufgenommen (Scan jede Sekunde)
-  const st = await page.evaluate(() => {
-    const g = (window as any).__game;
-    return { incidents: g.rescue.incidents.length, wrecks: (g.vehicles ?? []).length };
-  });
-  expect(st.incidents).toBeGreaterThan(0);
+  // der Unfall läuft im Spielbild, unmittelbar vor dem Schadenssystem (wie im echten Spiel); liegt gerade kein Wagen im Bereich, neuer Versuch
+  let incidents = 0;
+  for (let attempt = 0; attempt < 5 && incidents === 0; attempt++) {
+    await page.evaluate(() => (window as any).__game.ambientCrash.force());
+    await steps(page, 6); // Schadenssystem verbraucht den Aufprall, das Wrack wird vom Rettungsdienst aufgenommen (Scan jede Sekunde)
+    incidents = await page.evaluate(() => (window as any).__game.rescue.incidents.length as number);
+  }
+  expect(incidents).toBeGreaterThan(0);
 });

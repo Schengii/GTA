@@ -16,10 +16,10 @@ describe('Einstellungen', () => {
   it('schaltet Schatten um und beschriftet Zeilen', () => {
     const s = changeSetting(DEFAULT_SETTINGS, 'shadows', 1);
     expect(s.shadows).toBe(false);
-    expect(settingRows(s).map((r) => r.value)).toEqual(['100 %', '100 %', '100 %', '100 %', '100 %', 'aus', 'hoch', '100 %', 'aus']);
+    expect(settingRows(s).map((r) => r.value)).toEqual(['100 %', '100 %', '100 %', '100 %', '100 %', 'aus', 'hoch', '100 %', 'aus', 'an', 'an']);
   });
   it('Motor, Sirenen und Umgebung sind einzeln einstellbar und alte Spielstände ohne diese Werte laden mit 100 %', () => {
-    expect(parseSettings('{"radio":0.5,"sfx":0.7,"shadows":false}')).toEqual({ radio: 0.5, sfx: 0.7, motor: 1, sirens: 1, ambient: 1, shadows: false, quality: 2, mouse: 1, invertY: false });
+    expect(parseSettings('{"radio":0.5,"sfx":0.7,"shadows":false}')).toEqual({ radio: 0.5, sfx: 0.7, motor: 1, sirens: 1, ambient: 1, shadows: false, quality: 2, mouse: 1, invertY: false, crashes: true, blackouts: true });
     let s = { ...DEFAULT_SETTINGS };
     s = changeSetting(s, 'motor', -1); s = changeSetting(s, 'motor', -1);
     s = changeSetting(s, 'sirens', -1);
@@ -46,6 +46,15 @@ describe('Einstellungen', () => {
     for (let i = 0; i < 10; i++) s = changeSetting(s, 'mouse', -1);
     expect(s.mouse).toBe(0.25);
     expect(changeSetting(s, 'invertY', 1).invertY).toBe(true);
+    expect(parseSettings(JSON.stringify(s))).toEqual(s);
+  });
+  it('Ereignisse: Unfälle und Stromausfälle sind standardmäßig an, schalten um, alte Stände laden an', () => {
+    expect(DEFAULT_SETTINGS).toMatchObject({ crashes: true, blackouts: true });
+    expect(parseSettings('{}')).toMatchObject({ crashes: true, blackouts: true });
+    expect(parseSettings('{"crashes":false,"blackouts":false}')).toMatchObject({ crashes: false, blackouts: false });
+    const s = changeSetting(changeSetting(DEFAULT_SETTINGS, 'crashes', 1), 'blackouts', 1);
+    expect(s).toMatchObject({ crashes: false, blackouts: false });
+    expect(settingRows(s).filter((r) => r.key === 'crashes' || r.key === 'blackouts').map((r) => r.value)).toEqual(['aus', 'aus']);
     expect(parseSettings(JSON.stringify(s))).toEqual(s);
   });
   it('Grafikstufe: niedrigere Stufe kostet nie mehr (Pixel, Schattenkarte, Sichtweite)', () => {
