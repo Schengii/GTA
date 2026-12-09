@@ -106,8 +106,8 @@ function addPrivateRoom(group: THREE.Group, kind: 'house' | 'office' | 'school' 
     for (const [z, c] of [[1.8, 0xb03a2e], [2.5, 0x2e6ab0], [3.3, 0xd8b23a], [4.0, 0x3a8a4a]] as const) group.add(box(0.3, 0.3, 0.5, c, hx - 0.3, 1.2, z));
     group.add(box(0.36, 0.36, 0.36, 0x3a7ac8, -3.2, 1.05, -3.6)); // Globus auf dem Pult
   } else if (kind === 'cafe') {
-    group.add(box(7, 1.0, 0.8, 0x6a4a2a, 0, 0.55, -hz + 0.7), box(7.2, 0.08, 1.0, 0xe6dfd0, 0, 1.08, -hz + 0.7)); // Theke
-    group.add(box(1.0, 0.6, 0.7, 0x2a2d31, -2.2, 1.4, -hz + 0.7), box(0.4, 0.5, 0.4, 0xc0c4c8, 1.4, 1.35, -hz + 0.7)); // Kaffeemaschine, Kuchenglocke
+    group.add(box(7, 1.0, 0.8, 0x6a4a2a, 0, 0.55, -2.2), box(7.2, 0.08, 1.0, 0xe6dfd0, 0, 1.08, -2.2)); // Theke (der Verkäufer steht dahinter)
+    group.add(box(1.0, 0.6, 0.7, 0x2a2d31, -2.2, 1.4, -2.4), box(0.4, 0.5, 0.4, 0xc0c4c8, 1.4, 1.35, -2.2)); // Kaffeemaschine, Kuchenglocke
     for (const x of [-4.5, -1.5, 1.5, 4.5]) for (const z of [0.2, 3.2]) {
       group.add(box(0.9, 0.06, 0.9, 0xe6dfd0, x, 0.8, z), box(0.08, 0.75, 0.08, 0x555555, x, 0.4, z)); // Tisch
       group.add(box(0.4, 0.45, 0.4, 0xc4281c, x - 0.75, 0.25, z), box(0.4, 0.45, 0.4, 0xc4281c, x + 0.75, 0.25, z)); // Stühle
@@ -705,7 +705,7 @@ export function buildInterior(kind: ShopKind): Interior {
   const clerk = createHuman({ shirt: t.accent, pants: 0x222833, skin: 0xe0b48c, scale: 1.1, top: 2, accent: 0xf2f2f2 });
   clerk.group.position.set(0, 0.1, CLERK_Z + 0.4);
   clerk.group.rotation.y = 0; // blickt zur Tür (+z)
-  clerk.group.visible = kind !== 'home' && kind !== 'house' && kind !== 'office' && kind !== 'school' && kind !== 'kinder' && kind !== 'church' && kind !== 'library' && kind !== 'cafe' && kind !== 'gym';
+  clerk.group.visible = kind !== 'home' && kind !== 'house' && kind !== 'office' && kind !== 'school' && kind !== 'kinder' && kind !== 'church' && kind !== 'library' && kind !== 'gym';
   group.add(clerk.group);
 
   // Licht nur mit begrenzter Reichweite, damit die Stadt darüber nicht beeinflusst wird

@@ -80,3 +80,5 @@ Mein GTA: Three.js/TypeScript/Vite-Browserspiel (`npm run dev`, Port 5173). Stan
 - Cafe und Fitnessstudio (2026-12-09, PR #83): weitere begehbare Gebaeude nach dem Kirchen-Muster (civicLot v 46 bis 51). Cafe im Bild geprueft, Fitnessstudio und Bibliothek nur teilweise (Kamerawinkel).
 
 - Fotomodus (2026-12-09, PR #83): Handy > Foto speichern (PNG-Download, Aufnahme unmittelbar nach renderer.render) und Fotofilter wechseln (ui/photoFilter.ts: Normal, Sepia, Schwarzweiss, Retro, Kuehl). Im Browsertest mit Rendering geprueft (e2e/fotomodus.e2e.ts). Optik der Filter nicht von Hand angesehen.
+
+- Cafe ist jetzt ein Laden (2026-12-09, PR #83): Barista hinter dem Tresen, Kaffee +40 fuer 6 Dollar, Kuchen +90 fuer 18 Dollar (heilt, nur wenn verletzt). Nicht ausraubbar (SERVICE_KINDS). Preise im Handtest pruefen.

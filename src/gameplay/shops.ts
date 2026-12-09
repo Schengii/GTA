@@ -5,7 +5,7 @@ import { FLEET_KINDS, type FleetKind } from './fleet';
 
 export type ShopKind = 'kiosk' | 'bank' | 'food' | 'gun' | 'garage' | 'dealer' | 'home' | 'hospital' | 'prison' | 'police' | 'market' | 'military' | 'airport' | 'realtor' | 'tower' | 'hangar' | 'barracks' | 'armory' | 'infirmary' | 'hotel' | 'jewelry' | 'house' | 'office' | 'school' | 'kinder' | 'church' | 'library' | 'cafe' | 'gym';
 /** Begehbare Gebäude ohne Verkäufer (Wohnhaus, Büro, Schule, Kindergarten): nur ansehen, kein Laden, nicht ausraubbar. */
-export const PRIVATE_KINDS: ShopKind[] = ['house', 'office', 'school', 'kinder', 'church', 'library', 'cafe', 'gym'];
+export const PRIVATE_KINDS: ShopKind[] = ['house', 'office', 'school', 'kinder', 'church', 'library', 'gym'];
 /** Einrichtungen (Krankenhaus, Gefängnis, Kommando, Terminal): nicht ausraubbar, Dienstleistungen statt Waren. */
 export const SERVICE_KINDS: ShopKind[] = ['bank', 'hospital', 'prison', 'police', 'military', 'airport', 'realtor', 'tower', 'hangar', 'barracks', 'armory', 'infirmary', 'hotel', 'house', 'office', 'school', 'kinder', 'church', 'library', 'cafe', 'gym'];
 /** Immobilien im Maklerbüro, gleiche Reihenfolge wie die Artikel (Schlüssel in PROPERTIES, Preise stimmen mit home.ts überein). */
@@ -58,7 +58,7 @@ export const SHOPS: Record<ShopKind, ShopDef> = {
   kinder: { name: 'Kindergarten', clerk: '', items: [] },
   church: { name: 'Kirche', clerk: '', items: [] },
   library: { name: 'Bibliothek', clerk: '', items: [] },
-  cafe: { name: 'Café', clerk: '', items: [] },
+  cafe: { name: 'Café', clerk: 'Barista', items: [{ label: 'Kaffee: +40 Gesundheit', price: 6 }, { label: 'Kuchen: +90 Gesundheit', price: 18 }] },
   gym: { name: 'Fitnessstudio', clerk: '', items: [] },
   jewelry: {
     name: 'Juwelier', clerk: 'Juwelier',
@@ -420,6 +420,12 @@ export function buy(kind: ShopKind, index: number, ctx: ShopCtx): BuyResult {
     return { ok: true, msg: 'Guten Flug!' };
   }
 
+  if (kind === 'cafe') {
+    if (stats.health >= stats.maxHealth) return { ok: false, msg: 'Du bist topfit, kein Bedarf.' };
+    pay();
+    stats.heal(index === 0 ? 40 : 90);
+    return { ok: true, msg: index === 0 ? 'Ein starker Kaffee. Weiter geht es.' : 'Ein Stück Kuchen. Das tut gut.' };
+  }
   if (kind === 'food') {
     if (stats.health >= stats.maxHealth) return { ok: false, msg: 'Du bist topfit, kein Hunger.' };
     pay();

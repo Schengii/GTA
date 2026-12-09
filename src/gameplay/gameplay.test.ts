@@ -389,6 +389,21 @@ describe('Läden', () => {
     expect(buy('food', 1, ctx({}, s)).ok).toBe(false);
     expect(s.money).toBe(5);
   });
+  it('Café: Kaffee und Kuchen heilen, nur mit Geld und nur wenn verletzt', () => {
+    const s = new PlayerStats();
+    expect(buy('cafe', 0, ctx({}, s)).ok).toBe(false); // topfit
+    s.health = 30;
+    const m = s.money;
+    expect(buy('cafe', 0, ctx({}, s)).ok).toBe(true);
+    expect(s.health).toBe(70);
+    expect(s.money).toBe(m - SHOPS.cafe.items[0].price);
+    s.health = 10;
+    expect(buy('cafe', 1, ctx({}, s)).ok).toBe(true);
+    expect(s.health).toBe(100);
+    s.health = 10; s.money = 1;
+    expect(buy('cafe', 1, ctx({}, s)).ok).toBe(false); // zu wenig Geld
+    expect(s.health).toBe(10);
+  });
   it('Waffenladen: Weste und einmaliger Umbau', () => {
     const s = new PlayerStats(); s.money = 1000;
     expect(buy('gun', 0, ctx({}, s)).ok).toBe(true);
