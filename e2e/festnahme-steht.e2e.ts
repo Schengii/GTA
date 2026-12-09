@@ -1,0 +1,33 @@
+import { expect, test } from '@playwright/test';
+
+/** Bleibt der Spieler im Auto stehen, steigen die Beamten aus den Streifenwagen, gehen zum Wagen und holen ihn heraus (Festnahme). */
+for (const lethal of [false, true]) test(`Stehender Spieler im Auto wird von ausgestiegenen Beamten festgenommen (schwere Tat: ${lethal})`, async ({ page }) => {
+  test.setTimeout(120_000);
+  const errors: string[] = [];
+  page.on('pageerror', (e) => errors.push(e.message));
+  await page.goto('/?seed=1&norender&manual');
+  await page.waitForFunction(() => !!(window as any).__game);
+  const r = await page.evaluate((lethalCrime: boolean) => {
+    const g = (window as any).__game, kd = (c: string, d: boolean) => window.dispatchEvent(new KeyboardEvent(d ? 'keydown' : 'keyup', { code: c }));
+    const step = (n: number) => { for (let i = 0; i < n; i++) g.step(0.05); };
+    g.ui.start(); g.ui.setTestMode(false); g.setTime(0.4); g.step(0.05);
+    g.tp(55, 55, 0); step(10);
+    const car = new g.VehicleCls(g.SPECS.sedan, 57.5, 55, 0); g.scene.add(car.group); g.vehicles.push(car);
+    step(2); kd('KeyF', true); g.step(0.05); kd('KeyF', false); step(30);
+    const out: any = { driving: g.getDriving() === car, crewMax: 0, state: '' };
+    g.wanted.atLeast(lethalCrime ? 15 : 6); if (lethalCrime) g.wanted.markLethal();
+    for (let i = 0; i < 2400 && g.ui.state() === 'playing'; i++) { // 120 s
+      g.step(0.05);
+      out.crewMax = Math.max(out.crewMax, g.police.officers.filter((o: any) => o.fromCar).length);
+    }
+    out.state = g.ui.state(); out.sec = 0;
+    return out;
+  }, lethal);
+  console.log('FESTNAHME-STEHT', lethal, JSON.stringify(r));
+  expect(r.driving).toBe(true);
+  expect(r.crewMax).toBeGreaterThan(0);
+  expect(r.state).toBe('dead'); // festgenommen (oder bei Schüssen gestorben): das Menü erscheint
+  const menu = await page.evaluate(() => document.querySelector('#menus')?.textContent ?? '');
+  expect(menu).toContain('FESTGENOMMEN');
+  expect(errors).toEqual([]);
+});
