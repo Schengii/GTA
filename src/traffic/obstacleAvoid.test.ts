@@ -26,4 +26,11 @@ describe('Hindernisse im Fahrweg (KI-Verkehr)', () => {
     expect(passedPoint(0, 5, 0, 0, 10, 3)).toBe(false);
     expect(passedPoint(0, 14, 0, 0, 10, 3)).toBe(true);
   });
+
+  it('langer Wagen: Ausweichen nur, wenn die Gasse auch für seine Länge frei ist (Mittelstreifen-Mast hinter dem Hindernis)', () => {
+    // Hindernis in der eigenen Spur bei z = 10, dahinter links (x = +2,9, die Seitenachse ist rechts positiv) ein Mast bei z = 17
+    const blocked = (x: number, z: number) => (Math.abs(x) < 1.5 && Math.abs(z - 10) < 1) || (Math.abs(x - 2.9) < 1.5 && Math.abs(z - 17) < 1);
+    expect(passOffset(blocked, 0, 0, 0, 2, 8)).not.toBeNull(); // Pkw (Standard 5 m): der Mast liegt außerhalb der Prüfstrecke
+    expect(passOffset(blocked, 0, 0, 0, 2, 8, 12)).toBeNull(); // Bus: Prüfstrecke reicht bis hinter den Mast, kein Ausweichen
+  });
 });

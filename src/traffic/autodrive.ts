@@ -93,7 +93,8 @@ export function driveTo(v: Vehicle, st: DriveState, tx: number, tz: number, stop
   let want = Math.atan2(dx, dz);
   if (world && (v.speed > 2.5 || (others && st.reverseT <= 0)) && d > 12) { // Einsatzfahrt: auch beim Anfahren um stehende Wagen herum
     const look = Math.max(6, Math.min(24, v.speed * 0.9));
-    const blocked = others ? (bx: number, bz: number) => !!world.pushOutCircle(bx, bz, 1.8) || hitsVehicle(bx, bz, 1.1, others, v) : (bx: number, bz: number) => !!world.pushOutCircle(bx, bz, 1.8);
+    const vy = v.group.position.y; // eigene Höhe: Brüstungen auf Überführungen gelten nicht für Wagen darunter
+    const blocked = others ? (bx: number, bz: number) => !!world.pushOutCircle(bx, bz, 1.8, vy) || hitsVehicle(bx, bz, 1.1, others, v) : (bx: number, bz: number) => !!world.pushOutCircle(bx, bz, 1.8, vy);
     const res = pickHeading(blocked, v.x, v.z, want, st.side, [look * 0.3, look * 0.6, look]);
     st.side = res.angle === want ? 0 : res.side; want = res.angle;
   }
@@ -120,7 +121,7 @@ export function driveTo(v: Vehicle, st: DriveState, tx: number, tz: number, stop
         // Zweiter erfolgloser Rückwärtsgang: ein Stück frei in Zielrichtung versetzen (enge Kurve, Baumstamm, Mast am Rand)
         if (st.jams >= 2 && world) {
           const sx = Math.sin(want) * 2.5, sz = Math.cos(want) * 2.5;
-          if (!world.pushOutCircle(v.x + sx, v.z + sz, v.spec.width * 0.5 + 0.1) && !(nudgeOthers && !footprintFree(v, want, nudgeOthers, v.x + sx, v.z + sz))) { v.x += sx; v.z += sz; v.heading = want; v.sync(); st.jams = 0; st.stuckT = 0; }
+          if (!world.pushOutCircle(v.x + sx, v.z + sz, v.spec.width * 0.5 + 0.1, v.group.position.y) && !(nudgeOthers && !footprintFree(v, want, nudgeOthers, v.x + sx, v.z + sz))) { v.x += sx; v.z += sz; v.heading = want; v.sync(); st.jams = 0; st.stuckT = 0; }
           else { st.reverseT = 1.4; st.stuckT = 0; }
         } else { st.reverseT = 1.4; st.stuckT = 0; }
       }
