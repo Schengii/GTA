@@ -48,6 +48,9 @@ export const HEIST_HIDEOUT = { ci: -3, cj: 3 } as const;
 export const HEIST_TAG = 'heist-car';
 /** Story-Hitze (wird in storyExec mit 3 multipliziert): 9 → 4 Sterne, 13 → 5 Sterne. */
 export const HEIST_HEAT: readonly [number, number] = [9, 13];
+/** Konvoi: Profi-Hacker stört den Peilsender (weniger Hitze), Anfänger-Fahrer kennt die Route schlecht (Zeitlimit). */
+export const CONVOY_HACK_HEAT_CUT = 3;
+export const CONVOY_ROUTE_LIMIT = 150;
 export const VAULT_SECONDS: readonly [number, number] = [25, 60];
 
 export const heistLoot = (done: number, t: HeistTarget = 'bank') => Math.round(HEIST_BASE * TARGETS[t].loot * (1 + HEIST_STEP * Math.min(done, 4)));
@@ -75,8 +78,8 @@ export function makeHeistChapter(o: { bank: { x: number; z: number }; pick: Crew
         { who: 'Vera', text: 'Schnapp dir den Transporter, bring ihn ins Versteck und schüttle die Polizei ab. Sie sind sofort hinter dir her.' },
       ],
       objectives: [
-        { type: 'steal', tag: HEIST_TAG, spec: 'van', ...van, heat: HEIST_HEAT[pick.gunman], text: 'Den Geldtransporter des Konvois nehmen' },
-        { type: 'deliver', tag: HEIST_TAG, radius: 12, ...HEIST_HIDEOUT, text: 'Den Transporter ins Versteck fahren' },
+        { type: 'steal', tag: HEIST_TAG, spec: 'van', ...van, heat: Math.max(1, HEIST_HEAT[pick.gunman] - (pick.hacker === 0 ? CONVOY_HACK_HEAT_CUT : 0)), text: 'Den Geldtransporter des Konvois nehmen' },
+        { type: 'deliver', tag: HEIST_TAG, radius: 12, ...HEIST_HIDEOUT, ...(pick.driver === 1 ? { timeLimit: CONVOY_ROUTE_LIMIT } : {}), text: `Den Transporter ins Versteck fahren${pick.driver === 1 ? ` (${CONVOY_ROUTE_LIMIT} s)` : ''}` },
         { type: 'escape', heat: 0, text: 'Die Polizei abschütteln' },
       ],
       outro: [{ who: 'Vera', text: `Sauber gelaufen. Die Crew ist bezahlt, ${money(pay)} gehören dir.` }],

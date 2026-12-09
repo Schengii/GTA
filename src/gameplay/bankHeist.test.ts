@@ -179,8 +179,14 @@ describe('Ziel Geldtransporter-Konvoi', () => {
   it('hat kein Gebäudeziel: Transporter nehmen, ins Versteck, abschütteln', () => {
     const ch = makeHeistChapter({ bank: { x: 0, z: 0 }, pick: { ...pick }, done: 0, target: 'convoy' }, deps);
     expect(ch.objectives.map((o) => o.type)).toEqual(['steal', 'deliver', 'escape']);
-    expect(ch.objectives[0]).toMatchObject({ spec: 'van', heat: HEIST_HEAT[0] });
+    expect(ch.objectives[0]).toMatchObject({ spec: 'van', heat: HEIST_HEAT[0] - 3 });
     expect(ch.reward).toBe(heistPayout(0, { ...pick }, 'convoy'));
     expect(ch.reward).toBeGreaterThan(heistPayout(0, { ...pick }, 'jewelry'));
+  });
+  it('Crew wirkt: Anfänger-Hacker mehr Hitze, Anfänger-Fahrer Zeitlimit', () => {
+    const mk = (hacker: 0 | 1, driver: 0 | 1) => makeHeistChapter({ bank: { x: 0, z: 0 }, pick: { hacker, driver, gunman: 0 }, done: 0, target: 'convoy' }, deps).objectives;
+    expect(mk(1, 0)[0]).toMatchObject({ heat: HEIST_HEAT[0] });
+    expect(mk(0, 0)[1]).not.toHaveProperty('timeLimit');
+    expect(mk(0, 1)[1]).toMatchObject({ timeLimit: 150 });
   });
 });
