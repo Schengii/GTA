@@ -48,3 +48,5 @@ Mein GTA: Three.js/TypeScript/Vite-Browserspiel (`npm run dev`, Port 5173). Stan
 - Fahrgefühl (entschieden 2026-12-08: bleibt so, arcadehaft): Bei hohem Tempo lenken Autos ohne Rutschen sehr eng (Sportwagen 20 m Kreis bei 155 km/h, Messwerte in `docs/SPIELTEST.md`). Wer mehr Untersteuern möchte, ändert den Nenner in `steerAngle` (`vehicle.ts`); vorher Rennen, Verfolgung und Einsatzfahrten (`e2e`) prüfen, weil die KI dieselbe Physik nutzt.
 - Bundle-Budget misst seit 2026-12-08 die Start-Chunks (`npm run size`, 639,8 kB von 650 kB). Versuch, die Unternehmen-Verdrahtung nachzuladen: spart nur 0,6 kB, weil Rolldown dafür `human`, `vehicle` und `trafficAI` abspaltet (verworfen). Lohnend wären nur große, abgegrenzte Teile ohne gemeinsame Module mit dem Start.
 - `perf.e2e.ts` Basis: Die Schwankung (45 bis 157 Draw-Calls) kam von der Fahndung, die nach dem Teleport ins Sperrgebiet in 12 s auf 5 Sterne stieg; der Test lässt sie jetzt ruhen (52 bis 77).
+
+- Bundle-Budget auf 700 kB angehoben (2026-12-09, Start-Chunks 649,8 kB): Nachladen spart wenig, weil Rolldown gemeinsame Module abspaltet; Gzip des Starts liegt bei rund 242 kB.
