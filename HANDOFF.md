@@ -74,3 +74,5 @@ Mein GTA: Three.js/TypeScript/Vite-Browserspiel (`npm run dev`, Port 5173). Stan
 - Ereignis-Schalter (2026-12-09, PR #83): Einstellungen > Zufaellige Unfaelle im Verkehr / Zufaellige Stromausfaelle (Settings.crashes, Settings.blackouts, Standard an). Ausschalten beendet einen laufenden Stromausfall sofort.
 
 - Stromausfall dunkelt nachts auch Laternenkoepfe (setStreetPower) und Fassadenfenster (powerUniform) ab; im Bild geprueft (2026-12-09). Die Lichtkegel der Laternen auf der Fahrbahn bleiben.
+
+- KI-Unfaelle in drei Arten (pair, solo, pileup; 25/15/60 Prozent, Karambolage braucht zwei Nachbarn). Schaulustige am Unfallort bisher nicht umgesetzt.

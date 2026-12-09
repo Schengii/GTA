@@ -9,6 +9,9 @@ const car = (x: number, z: number, extra: Partial<CrashCar> = {}): CrashCar => {
   return Object.assign(c, extra);
 };
 
+/** Zufallsfolge: erst die genannten Werte, danach `rest`. */
+const seq = (vals: number[], rest = 0.5) => { let i = 0; return () => (i < vals.length ? vals[i++] : rest); };
+
 describe('KI-Unfälle', () => {
   it('Einsatzwagen, Busse, Zweiräder und Wracks verunglücken nicht', () => {
     expect(crashEligible(car(0, 0))).toBe(true);
@@ -27,7 +30,7 @@ describe('KI-Unfälle', () => {
     expect([a.vx, a.vz, b.vx, b.vz]).toEqual([0, 0, 0, 0]);
   });
   it('nichts vor der Startzeit, danach ein Unfall in Sichtnähe samt Partner', () => {
-    const cr = createAmbientCrash(() => 0);
+    const cr = createAmbientCrash(seq([0])); // Start nach 300 s, danach Zusammenstoß zweier Wagen
     const near = car(100, 0), partner = car(110, 0), far = car(1000, 0), tooClose = car(10, 0);
     const cars = [near, partner, far, tooClose];
     expect(cr.update(FIRST_CRASH - 1, cars, 0, 0)).toBeNull();
@@ -44,5 +47,24 @@ describe('KI-Unfälle', () => {
     const cr = createAmbientCrash(() => 0);
     expect(cr.update(FIRST_CRASH + 1, [car(CRASH_FAR + 50, 0), car(CRASH_NEAR - 10, 0)], 0, 0)).toBeNull();
     expect(cr.left).toBeLessThanOrEqual(20);
+  });
+  it('drei Unfallarten: Alleinunfall ohne Partner, Zusammenstoß mit einem, Karambolage mit bis zu drei', () => {
+    const cluster = () => [car(100, 0), car(104, 0), car(108, 0), car(112, 0), car(116, 0)];
+    // Zufallswerte: Start, Gap, Auswahl des Verursachers, Art
+    const solo = createAmbientCrash(seq([0, 0, 0, 0.1])).update(301, cluster(), 0, 0)!;
+    expect(solo.kind).toBe('solo');
+    expect(solo.others).toHaveLength(0);
+    const pair = createAmbientCrash(seq([0, 0, 0, 0.9])).update(301, cluster(), 0, 0)!;
+    expect(pair.kind).toBe('pair');
+    expect(pair.others).toHaveLength(1);
+    const cars = cluster();
+    const pile = createAmbientCrash(seq([0, 0, 0, 0.3])).update(301, cars, 0, 0)!;
+    expect(pile.kind).toBe('pileup');
+    expect(pile.others).toHaveLength(3);
+    expect(pile.others.map((c) => c.lastImpact)).toEqual([22, 19, 16]); // je weiter hinten, desto weniger
+  });
+  it('Karambolage braucht mindestens zwei Nachbarn, sonst Zusammenstoß', () => {
+    const cars = [car(100, 0), car(105, 0)];
+    expect(createAmbientCrash(seq([0, 0, 0, 0.3])).update(301, cars, 0, 0)!.kind).toBe('pair');
   });
 });
