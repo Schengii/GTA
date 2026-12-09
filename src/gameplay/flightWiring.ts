@@ -41,6 +41,16 @@ export function flightHint(a: Pick<Aircraft, 'name' | 'kind' | 'speed' | 'thrott
     + (landed ? ' · F: aussteigen' : a.kind === 'plane' ? ' · W/S Gas, A/D Kurve, Leertaste/Pfeil ↓ Nase hoch' : ' · Leertaste steigen, C sinken, W/S vor/zurück');
 }
 
+/** Richtung und Entfernung zum Auftragsziel aus dem Cockpit: Pfeil links/geradeaus/rechts/hinten (Heading wächst nach links) und Strecke. */
+export function goalHint(a: { x: number; z: number; heading: number }, goal: { x: number; z: number }) {
+  const dx = goal.x - a.x, dz = goal.z - a.z, d = Math.hypot(dx, dz);
+  let rel = Math.atan2(dx, dz) - a.heading;
+  rel = Math.atan2(Math.sin(rel), Math.cos(rel)); // -π..π, positiv = links
+  const deg = Math.abs(rel) * 180 / Math.PI;
+  const arrow = deg < 15 ? '↑ geradeaus' : deg > 150 ? '↓ hinter dir' : rel > 0 ? (deg < 70 ? '↖ links' : '← links') : (deg < 70 ? '↗ rechts' : '→ rechts');
+  return `Ziel ${d >= 1000 ? (d / 1000).toFixed(1) + ' km' : Math.round(d / 10) * 10 + ' m'} ${arrow}`;
+}
+
 /** Prüfpunkte für Zusammenstöße (vorwärts, seitlich): Rumpfmitte, Bug, Heck, beim Flugzeug die Flügelspitzen. */
 export function hullPoints(kind: Aircraft['kind']): [number, number][] {
   const len = kind === 'plane' ? 7 : 4;
@@ -61,6 +71,8 @@ export interface FlightEnv {
   damage: (n: number) => void;
   banner: (s: string) => void;
   hint: (s: string) => void;
+  /** Aktuelles Auftragsziel (Marker), falls eins läuft: wird in der Flughinweiszeile mit Richtung und Entfernung gezeigt. */
+  goal?: () => { x: number; z: number } | null;
   /** Spieler verlässt das Fluggerät (Absturz oder Aussteigen): `flying` zurücksetzen, Figur zeigen. */
   leave: () => void;
 }
@@ -102,7 +114,8 @@ export function createFlight(env: FlightEnv) {
       return 'crash';
     }
     const landed = a.onGround(ground) && Math.abs(a.speed) < 4;
-    env.hint(flightHint(a, ground, landed) + (a.kind === 'plane' && a.onGround(ground) ? runwayHint(a.x, a.z) : ''));
+    const goal = env.goal?.() ?? null;
+    env.hint((goal && !landed ? goalHint(a, goal) + ' · ' : '') + flightHint(a, ground, landed) + (a.kind === 'plane' && a.onGround(ground) ? runwayHint(a.x, a.z) : ''));
     if (landed && env.pressed('KeyF')) {
       env.leave();
       const off = a.kind === 'plane' ? 6 : 4;

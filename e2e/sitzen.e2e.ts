@@ -1,8 +1,8 @@
 import { expect, test } from '@playwright/test';
 
 /** Passanten setzen sich beim Halt auf eine nahe Bank und stehen später wieder auf. */
-test('Passanten sitzen auf Bänken', async ({ page }) => {
-  await page.goto('/?seed=3&manual&norender');
+for (const seed of [3, 6, 8]) test(`Passanten sitzen auf Bänken (Seed ${seed})`, async ({ page }) => {
+  await page.goto(`/?seed=${seed}&manual&norender`);
   await page.waitForFunction(() => !!(window as any).__game);
   const out = await page.evaluate(() => {
     const g = (window as any).__game;

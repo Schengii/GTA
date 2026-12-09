@@ -394,6 +394,7 @@ const flight = createFlight({
   airHit: (x, y, z, r) => airTraffic.hit(x, y, z, r, true),
   player: () => player, explode: (x, y, z) => explodeGrenade(x, y, z), damage: (n) => stats.damage(n), banner,
   hint: (s) => { hintEl.textContent = s; },
+  goal: () => [story, side, heistDir?.runner].find((r) => r?.phase === 'play' && r.mark)?.mark ?? null,
   leave: () => { flying = null; player.visible = true; mouse.dragging = false; },
 });
 function updateFlying(dt: number, a: Aircraft) {
