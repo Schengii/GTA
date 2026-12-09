@@ -8,12 +8,14 @@ import { TUNE_MAX, type Tune } from '../gameplay/tuning';
  * Reine Geometrie in Fahrzeug-Koordinaten (vorn +z), ohne Zustand; `Vehicle.setTune` hängt die Gruppe an.
  */
 export const TUNE_LOOK_NAME = 'tuneLook';
-const chrome = new THREE.MeshLambertMaterial({ color: 0xc9ced6 });
-const dark = new THREE.MeshLambertMaterial({ color: 0x1b1d22 });
-const red = new THREE.MeshLambertMaterial({ color: 0xc4281c });
-const steel = new THREE.MeshLambertMaterial({ color: 0x55595f });
-const stripe = [new THREE.MeshBasicMaterial({ color: 0xe8e8e0 }), new THREE.MeshBasicMaterial({ color: 0xffd23a }), new THREE.MeshBasicMaterial({ color: 0xe8e8e0 })];
-const glow = new THREE.MeshBasicMaterial({ color: 0x2ee6ff });
+/** Materialien erst beim ersten Gebrauch: Three.js zieht für jedes Material eine UUID aus `Math.random`, beim Import würde das den Zufallsstrom der Testläufe verschieben. */
+let mats: { chrome: THREE.Material; dark: THREE.Material; red: THREE.Material; steel: THREE.Material; stripe: THREE.Material[]; glow: THREE.Material } | null = null;
+const materials = () => mats ??= {
+  chrome: new THREE.MeshLambertMaterial({ color: 0xc9ced6 }), dark: new THREE.MeshLambertMaterial({ color: 0x1b1d22 }),
+  red: new THREE.MeshLambertMaterial({ color: 0xc4281c }), steel: new THREE.MeshLambertMaterial({ color: 0x55595f }),
+  stripe: [new THREE.MeshBasicMaterial({ color: 0xe8e8e0 }), new THREE.MeshBasicMaterial({ color: 0xffd23a }), new THREE.MeshBasicMaterial({ color: 0xe8e8e0 })],
+  glow: new THREE.MeshBasicMaterial({ color: 0x2ee6ff }),
+};
 
 /** Fahrzeugarten, die kein Anbauteil bekommen (andere Bauweise). */
 export const noTuneLook = (kind?: string) => kind === 'bike' || kind === 'bus' || kind === 'tank' || kind === 'boat';
@@ -21,7 +23,8 @@ export const noTuneLook = (kind?: string) => kind === 'bike' || kind === 'bus' |
 export function buildTuneLook(spec: { length: number; width: number; bodyH: number; kind?: string }, t: Tune): THREE.Group {
   const g = new THREE.Group();
   g.name = TUNE_LOOK_NAME;
-  if (noTuneLook(spec.kind)) return g;
+  if (noTuneLook(spec.kind) || t.engine + t.armor + t.tires === 0) return g;
+  const { chrome, dark, red, steel, stripe, glow } = materials();
   const L = spec.length, W = spec.width, top = 0.35 + spec.bodyH;
   const box = (w: number, h: number, d: number, m: THREE.Material, x: number, y: number, z: number) => {
     const mesh = ownGeometry(new THREE.Mesh(new THREE.BoxGeometry(w, h, d), m));

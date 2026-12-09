@@ -58,3 +58,5 @@ Mein GTA: Three.js/TypeScript/Vite-Browserspiel (`npm run dev`, Port 5173). Stan
 - Sichtbares Tuning (2026-12-09, PR #83): vehicles/tuneLook.ts haengt je Stufe Teile an (Motor: Auspuff, Lufthutze, Fluegel; Panzerung: Schweller, Rammbuegel; Reifen: Streifen, Unterbodenlicht), ueber Vehicle.setTune. Optik nur per Unit-Test geprueft, nicht im Bild.
 
 - Tagesziele (2026-12-09, PR #83): gameplay/dailyGoals.ts, drei Ziele je Spieltag (600 s), Zuwachs seit Tagesbeginn, automatische Auszahlung (updateCompletion), Handy > Tagesziele. Zustand in ProgressData goalDay/goalClaim/goalBase0..2. Belohnungshoehen nicht im Handtest geprueft.
+
+- Achtung (2026-12-09): Module mit THREE-Materialien auf Modulebene (Import) verschieben den Zufallsstrom (UUIDs) und kippten e2e/unfallort; Materialien lazy anlegen (siehe vehicles/tuneLook.ts).
