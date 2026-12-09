@@ -70,6 +70,7 @@ import { boardingTargets, tooFarText } from './gameplay/boarding';
 import { biomeSky, terrainHeight, SEA_LEVEL, PIER_X, PIER_Z, PIER_LEN, tunnelFloorAt } from './world/terrain';
 import { signalState, grid as powerGrid } from './traffic/signals';
 import { createBlackout, seededRng } from './gameplay/blackout';
+import { createAmbientCrash } from './gameplay/ambientCrash';
 import { BUST_PENALTY, DEATH_PENALTY, PENALTY_KEEP, PlayerStats, penaltyCap } from './gameplay/health';
 import { STAR_THRESHOLDS, Wanted } from './gameplay/wanted';
 import { clearSave, loadSave, writeSave } from './gameplay/save';
@@ -1709,6 +1710,7 @@ const jobBoard = createJobBoard();
 /** Auftrag, den ein Kontakt per SMS vergeben hat (Bonus, Hitze bei heißer Ware). */
 let smsJob: JobContact | null = null;
 const fishing = createFishing(() => Math.random());
+const ambientCrash = createAmbientCrash(seededRng((Date.now() + 7919) % 2147483647));
 const blackout = createBlackout(seededRng(Date.now() % 2147483647), powerGrid);
 /** Wasser (Meer) höchstens 12 m um den Punkt. */
 function waterNear(x: number, z: number) {
@@ -2298,6 +2300,8 @@ function updatePolice(dt: number, px: number, pz: number) {
     if (spotT <= 0) { spotT = 2; if (wanted.stars > 0 && police.searching && !interior && !police.playerHidden && (!driving || driving.speed < 12) && Math.random() < 0.3) pedestrians.spotWanted(px, pz, police.copLos!); } // aus einem schnellen Auto erkennt dich keiner
   }
   wanted.update(dt, police.seesPlayer(px, pz), police.nearest(px, pz) > 120 && police.heliDistance(px, pz) > 160, police.playerHidden);
+  // KI-Unfall unmittelbar vor dem Schadenssystem: `Vehicle.update` setzt `lastImpact` zurück, es muss im selben Bild verbraucht werden
+  if (saveEnabled && !interior && !flying) ambientCrash.update(dt, traffic.aiVehicles, player.position.x, player.position.z);
   vehicleDamage.update(dt);
   if (stats.dead) triggerDeath('GESTORBEN', DEATH_PENALTY);
 }
@@ -2765,7 +2769,7 @@ if (import.meta.env.DEV) void Promise.allSettled([loadInterior(), loadTrams()]).
   owned,
   taxiJob,
   side,
-  bankHeist: () => heistDir, loadHeist, blackout,
+  bankHeist: () => heistDir, loadHeist, blackout, ambientCrash,
   phone,
   phoneEnv,
   dispatch,

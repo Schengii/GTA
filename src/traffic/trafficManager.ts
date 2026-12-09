@@ -51,6 +51,9 @@ export class TrafficManager {
 
   get count() { return this.ais.length; }
 
+  /** Fahrzeuge der KI-Wagen (für Ereignisse wie Unfälle). */
+  get aiVehicles() { return this.ais.map((a) => a.vehicle); }
+
   /** Linienbusse (für Fahrgäste an den Haltestellen). */
   get buses() { return this.ais.filter((a) => a.vehicle.spec.kind === 'bus'); }
 
