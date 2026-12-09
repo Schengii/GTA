@@ -14,6 +14,8 @@ export const LOOKS = {
   tow: { shirt: 0xe0b400, pants: 0x2a3140, skin: SKIN, scale: 1.1, top: 6, accent: 0xd8e2e2 },
   army: { shirt: 0x4a5a3a, pants: 0x3a4630, skin: 0xe8be96, scale: 1.1, hair: 0x2a2218, hairStyle: 3, top: 2, accent: 0x3a4630 },
   guard: { shirt: 0x1b2a44, pants: 0x1b2a44, skin: SKIN, scale: 1.12, top: 3, accent: 0xf2f2f2 },
+  /** Taxifahrer: weißes Hemd, dunkle Schirmmütze. */
+  taxi: { shirt: 0xf2f2f2, pants: 0x222833, skin: SKIN, scale: 1.05, hair: 0x1a1a1a, hairStyle: 3 },
   rider: { shirt: 0xc23b22, pants: 0x2b3a55, skin: SKIN, scale: 1.0 },
 } satisfies Record<string, HumanOpts>;
 
@@ -27,6 +29,7 @@ export function driverLookFor(spec: DriverSpec): HumanOpts {
   if (n === 'Abschleppwagen') return { ...LOOKS.tow };
   if (n === 'Geldtransporter' || n === 'Schmucktransporter') return { ...LOOKS.guard };
   if (spec.style === 'armored' || spec.kind === 'tank' || n === 'Militärjeep') return { ...LOOKS.army };
+  if (n === 'Taxi') return { ...LOOKS.taxi };
   if (spec.kind === 'bike') return { ...LOOKS.rider };
   return randomLook();
 }

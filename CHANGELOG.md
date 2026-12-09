@@ -5,6 +5,7 @@ Format nach [Keep a Changelog](https://keepachangelog.com/de/1.1.0/). Versionen 
 ## [Unreleased]
 
 ### Hinzugefügt
+- Türen: Beim Ein- und Aussteigen geht die Figur zur Fahrertür (`Vehicle.doorZ`, `doorPoint`): bei Lieferwagen 1,2 m, beim Lkw 3,7 m vor der Wagenmitte, wo vorher die Wagenmitte galt. Der Fahrer wird an der Tür herausgeworfen (auch im Transporter-Überfall). Steigt man rechts aus, öffnet sich keine Tür links mehr. Taxifahrer mit weißem Hemd und Mütze. Browsertest `e2e/tueren.e2e.ts`.
 - Autoklau: Der herausgezogene Fahrer ist der echte Fahrer des Fahrzeugs (`npc/driverLook.ts`): Beamter im Streifenwagen, Sanitäter im Krankenwagen, Feuerwehrmann, Arbeiter im Baustellen- und Müllwagen, Abschlepper, Wachmann im Geld- und Schmucktransporter, Soldat im Jeep, Radpanzer und Panzer, Motorradfahrer in roter Jacke; alle anderen zufällige Zivilisten. Kleidung wie die ausgestiegene Besatzung, Rettungsjacke der Silhouette angeglichen.
 - Polizei: Bleibt der Spieler stehen, steigen die Beamten aus den Streifenwagen (`dismount`, bis 2 je Wagen, höchstens 8), gehen zum Wagen und holen ihn heraus; auch bei schwerer Tat nimmt ein Beamter am Wagen fest (Streifenwagen aus der Ferne weiterhin nicht). Vorher blieb der Wagen bei 14 bis 20 m stehen und bewaffnete Beamte hielten bei 9 m, sodass nie jemand festnahm. Browsertest `e2e/festnahme-steht.e2e.ts`.
 - Flughinweis zeigt bei laufendem Auftrag Richtung und Entfernung zum Ziel (`goalHint`). Browsertests `e2e/verkehr.e2e.ts` (kein Festfahren, drei Seeds) und `sitzen` mit drei Seeds.

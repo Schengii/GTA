@@ -1255,8 +1255,7 @@ function footBoard({ near, plane, bus, trainCar, tramCar, door }: FootTargets) {
     if (t.close) farHint = { text: tooFarText(t.close, t.closeD), t: 2.5 };
   }
   if (near && pressed.has('KeyF')) {
-    const s = Math.sin(near.heading), c = Math.cos(near.heading);
-    const ex = near.x + c * (near.spec.width / 2 + 1), ez = near.z - s * (near.spec.width / 2 + 1); // Fahrertür (Seite, auf der man auch aussteigt)
+    const { x: ex, z: ez } = near.doorPoint(1); // an der Fahrertür (Lieferwagen und Lkw: weit vorn), Seite, auf der man auch aussteigt
     startCine({ kind: 'car', veh: near, tx: ex, tz: ez, face: Math.atan2(near.x - ex, near.z - ez), done: () => boardVehicle(near) });
   }
 }
@@ -1272,7 +1271,7 @@ function boardVehicle(near: Vehicle) {
     driving = near;
     lastDriven = near;
     const wasDispatch = dispatch.release(near);
-    if (wasAi && near.spec.kind !== 'bus') ejectedDrivers.spawn(near.x + Math.cos(near.heading) * 0.8, near.z - Math.sin(near.heading) * 0.8, near.group.position.y, near.heading, undefined, driverLookFor(near.spec)); // Fahrer fliegt raus: der Mensch, der zum Fahrzeug gehört
+    if (wasAi && near.spec.kind !== 'bus') ejectedDrivers.spawn(near.doorPoint(-0.8).x, near.doorPoint(-0.8).z, near.group.position.y, near.heading, undefined, driverLookFor(near.spec)); // Fahrer fliegt raus: der Mensch, der zum Fahrzeug gehört
     const ownTank = near.spec.kind === 'tank' && owned.some((o) => o.v === near);
     if (!ownTank && near.spec.kind === 'tank' && police.release(near)) { wanted.crime(6); wanted.atLeast(STAR_THRESHOLDS[3]); banner('PANZER GEKLAUT – DAS MILITÄR RÜCKT AN!'); } // Panzer aus der Basis
     else if (!ownTank && (police.release(near) || (wasDispatch && near.spec.style === 'police'))) { wanted.crime(2.5); wanted.atLeast(8); banner('STREIFENWAGEN GEKLAUT – VERFOLGUNG!'); } // Polizeiauto-Klau
@@ -1342,10 +1341,11 @@ function updateDriving(dt: number, v: Vehicle) {
   }
   if ((pressed.has('KeyF') || exitPending === v) && v.speed < EXIT_SPEED && !v.airborne) {
     exitPending = null;
-    const ex = exitSpot({ x: v.x, z: v.z, heading: v.heading, width: v.spec.width }, (x, z) => !!city.pushOutCircle(x, z, 0.6)); // links, sonst versetzt oder rechts
+    const dp = v.doorPoint(-v.spec.width / 2); // Fahrzeugmitte auf Höhe der Fahrertür: von dort aus wird gesucht, sonst stiege man in Wagenmitte aus
+    const ex = exitSpot({ x: dp.x, z: dp.z, heading: v.heading, width: v.spec.width }, (x, z) => !!city.pushOutCircle(x, z, 0.6)); // links, sonst versetzt oder rechts
     player.rotation.y = v.heading + ex.side * Math.PI / 2;
     driving = null;
-    startCine({ kind: 'exit', veh: v, from: ex.from, tx: ex.x, tz: ex.z, face: v.heading, done: () => { player.rotation.y = v.heading; } });
+    startCine({ kind: 'exit', veh: ex.side === 1 ? v : undefined, from: ex.from, tx: ex.x, tz: ex.z, face: v.heading, done: () => { player.rotation.y = v.heading; } });
   }
 }
 

@@ -79,12 +79,12 @@ export function createVanHeistRunner(env: VanHeistEnv) {
       evacuate: () => {
         env.releaseTraffic(v); // Wagen steht still
         const y = v.group.position.y, c = Math.cos(v.heading), sn = Math.sin(v.heading);
-        env.spawnEjected(v.x + c * 0.8, v.z - sn * 0.8, y, v.heading, driverLookFor(v.spec)); // Fahrer
+        env.spawnEjected(v.x + c * 0.8 + sn * v.doorZ, v.z - sn * 0.8 + c * v.doorZ, y, v.heading, driverLookFor(v.spec)); // Fahrer
         if (guard) { // Wachmann steigt aus, geht in Deckung hinter die offene Beifahrertür und zielt
           const gh = createHuman({ ...LOOKS.guard, hairStyle: 2, hair: 0x2a1c12 }); // Wachmann in Dienstkleidung
           gh.group.position.set(v.x - c * 1.9 + sn * 1.3, y, v.z + sn * 1.9 + c * 1.3);
           gh.setAim(true); env.scene.add(gh.group); guardHuman = gh;
-        } else env.spawnEjected(v.x - c * 0.8, v.z + sn * 0.8, y, v.heading + Math.PI, driverLookFor(v.spec)); // Beifahrer; der Wachmann im Geldtransporter bleibt drin und schießt
+        } else env.spawnEjected(v.x - c * 0.8 + sn * v.doorZ, v.z + sn * 0.8 + c * v.doorZ, y, v.heading + Math.PI, driverLookFor(v.spec)); // Beifahrer; der Wachmann im Geldtransporter bleibt drin und schießt
       },
       openDoor: (k) => {
         if (!flap) {

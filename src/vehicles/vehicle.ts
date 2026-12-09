@@ -239,6 +239,13 @@ export class Vehicle {
   /** Tür nur beim Öffnen sichtbar (Pkw mit Seitenlinie). */
   private doorHides = false;
   get hasDoor() { return !!this.doorPivot; }
+  /** Längsposition der Fahrertür (Mitte, in Fahrtrichtung vom Fahrzeugmittelpunkt): Lieferwagen und Lkw haben sie weit vorn, Pkw nahe der Mitte. 0 ohne Tür. */
+  get doorZ() { const p = this.doorPivot; return p ? p.position.z + (p.children[0]?.position.z ?? 0) : 0; }
+  /** Weltpunkt neben der Fahrertür (`side` +1 links, −1 rechts) in `out` Metern Abstand von der Seitenwand. */
+  doorPoint(out: number, side = 1) {
+    const s = Math.sin(this.heading), c = Math.cos(this.heading), dz = this.doorZ, d = this.spec.width / 2 + out;
+    return { x: this.x + side * c * d + s * dz, z: this.z - side * s * d + c * dz };
+  }
 
   /** Setzt das Tuning und schreibt die Werte in die Spezifikation. Nur aufrufen, wenn die Spezifikation diesem Fahrzeug allein gehört (Kopie), nie bei geteilten Specs. */
   setTune(t: Tune) {
