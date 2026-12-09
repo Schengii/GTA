@@ -50,6 +50,7 @@ import { TrafficManager } from './traffic/trafficManager';
 import { CountryTraffic } from './traffic/countryTraffic';
 import { Wildlife } from './world/wildlife';
 import { PHOTO_KINDS, PhotoAlbum, photoCount } from './gameplay/photo';
+import { FISH, createFishing, fishCount } from './gameplay/fishing';
 import { ParkedCars } from './vehicles/parkedCars';
 import type { RescueHooks, RescueService } from './traffic/rescue';
 import type { MedicService } from './traffic/medics';
@@ -65,7 +66,7 @@ import { inCityRiver, riverBlockWater, RIVER_SWIM_Y } from './world/river';
 import { CELL } from './world/dims';
 import { CURB_OFFSET, clearCurbSpot } from './world/parking';
 import { boardingTargets, tooFarText } from './gameplay/boarding';
-import { biomeSky, SEA_LEVEL, PIER_X, PIER_Z, PIER_LEN, tunnelFloorAt } from './world/terrain';
+import { biomeSky, terrainHeight, SEA_LEVEL, PIER_X, PIER_Z, PIER_LEN, tunnelFloorAt } from './world/terrain';
 import { signalState } from './traffic/signals';
 import { BUST_PENALTY, DEATH_PENALTY, PENALTY_KEEP, PlayerStats, penaltyCap } from './gameplay/health';
 import { STAR_THRESHOLDS, Wanted } from './gameplay/wanted';
@@ -1704,6 +1705,12 @@ const phoneBlock = (): string | null => jailer.state ? 'Dein Handy wurde einkass
 const jobBoard = createJobBoard();
 /** Auftrag, den ein Kontakt per SMS vergeben hat (Bonus, Hitze bei heißer Ware). */
 let smsJob: JobContact | null = null;
+const fishing = createFishing(() => Math.random());
+/** Wasser (Meer) höchstens 12 m um den Punkt. */
+function waterNear(x: number, z: number) {
+  for (let a = 0; a < 16; a++) { const r = a < 8 ? 6 : 12, an = a * Math.PI / 4; if (terrainHeight(x + Math.cos(an) * r, z + Math.sin(an) * r) < SEA_LEVEL - 0.2) return true; }
+  return false;
+}
 const phoneEnv = createPhoneEnv({
   stats, wanted, dispatch, vehicles, owned, city, missions, progress, jobBoard, playerStart: PLAYER_START,
   home: () => home, pos: phonePos, blocked: phoneBlock, indoors: () => !!interior, driving: () => driving, riding: () => !!riding,
@@ -1721,6 +1728,8 @@ const phoneEnv = createPhoneEnv({
     return r.text;
   },
   photoHint: () => `Tierfotos ${photoCount(progress.photoMask)}/${PHOTO_KINDS.length}`,
+  fish: () => fishing.cast(player.position.x, player.position.z, waterNear(player.position.x, player.position.z)),
+  fishHint: () => `Arten ${fishCount(progress.fishMask)}/${FISH.length}`,
   taxiRide: (x, z, fare) => {
     phone.hide(); phoneView.render();
     startCine({ kind: 'fade', done: () => {
@@ -2433,6 +2442,17 @@ function update(dt: number) {
   updateFuelStation();
   updateContacts(dt);
   heistDir?.update(dt, player.position.x, player.position.z, pressed.has('KeyE'), !driving && !interior && !riding && !flying && !dialogue && !shopMenu);
+  if (fishing.state !== 'idle') {
+    if (driving || interior || riding || flying) fishing.cancel();
+    else {
+      const fr = fishing.update(dt, pressed.has('KeyE'), player.position.x, player.position.z, progress.fishMask);
+      if (fr.msg) banner(fr.msg);
+      if (fr.money) stats.earn(fr.money);
+      if (fr.mask !== undefined) progress.fishMask = fr.mask;
+      const fh = fishing.hint();
+      if (fh) hintEl.textContent = fh;
+    }
+  }
   jailer.update(dt);
   jailGuardWalk(dt);
   bankAlarm.update(dt);

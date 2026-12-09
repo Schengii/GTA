@@ -47,6 +47,8 @@ export interface PhoneDeps {
   setSmsJob: (c: JobContact) => void;
   photo: () => string;
   photoHint: () => string;
+  fish?: () => string;
+  fishHint?: () => string;
 }
 
 export function createPhoneEnv(d: PhoneDeps): PhoneEnv {
@@ -132,5 +134,7 @@ export function createPhoneEnv(d: PhoneDeps): PhoneEnv {
     },
     photo: () => d.blocked() ?? (d.indoors() ? 'Drinnen gibt es keine Tiere.' : d.photo()),
     photoHint: d.photoHint,
+    fish: d.fish && (() => d.blocked() ?? (d.driving() ? 'Zum Angeln musst du zu Fuß sein.' : d.indoors() ? 'Drinnen gibt es kein Wasser.' : d.fish!())),
+    fishHint: d.fishHint,
   };
 }

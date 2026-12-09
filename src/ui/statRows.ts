@@ -1,5 +1,6 @@
 import { formatDistance, formatDuration, type ProgressData } from '../gameplay/progress';
 import { PHOTO_KINDS, photoCount } from '../gameplay/photo';
+import { FISH, fishCount } from '../gameplay/fishing';
 import { levelInfo } from '../gameplay/level';
 import { stuntCount } from '../gameplay/stunts';
 import { ramps } from '../world/ramps';
@@ -36,6 +37,7 @@ export function statRows(progress: ProgressData, money: number, earned: number, 
     ['Straßenrennen gewonnen', String(progress.racesWon)],
     ['Schießstand-Rekord', `${progress.rangeBest} Treffer`],
     ['Tierfotos', `${photoCount(progress.photoMask)} / ${PHOTO_KINDS.length}`],
+    ['Fischarten gefangen', `${fishCount(progress.fishMask)} / ${FISH.length}`],
     ['Einsätze im Dienstwagen', String(progress.dutyJobs)],
     ['Päckchen gefunden', `${foundCount(progress.pkgA, progress.pkgB)} / ${COLLECTIBLE_COUNT}`],
   ];

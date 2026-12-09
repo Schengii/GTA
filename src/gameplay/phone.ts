@@ -30,6 +30,9 @@ export interface PhoneEnv {
   photo: () => string;
   /** Hinweis zur Kamera (Album-Stand). */
   photoHint: () => string;
+  /** Angeln (gameplay/fishing.ts): Angel auswerfen, liefert die Meldung. */
+  fish?: () => string;
+  fishHint?: () => string;
 }
 
 /** Kontakte, die per SMS Aufträge schicken: Bonus auf die Belohnung, Wartezeit bis zum nächsten Auftrag (Spielsekunden), Fahndungshitze bei heißer Ware. */
@@ -77,6 +80,7 @@ export function phoneHome(env: PhoneEnv): PhonePage {
       { label: 'Aufträge', hint: 'Tony · Lena · Vince per SMS', run: () => jobsPage(env) },
       { label: 'Navi', hint: 'Zuhause, Tankstelle, Wache, Basis, Flughafen', run: () => navPage(env) },
       { label: 'Kamera', hint: env.photoHint(), run: () => env.photo() },
+      ...(env.fish ? [{ label: 'Angeln', hint: env.fishHint?.() ?? 'am Wasser', run: () => env.fish!() }] : []),
     ],
   };
 }

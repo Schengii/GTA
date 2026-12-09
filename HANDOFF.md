@@ -52,3 +52,5 @@ Mein GTA: Three.js/TypeScript/Vite-Browserspiel (`npm run dev`, Port 5173). Stan
 - Bundle-Budget auf 700 kB angehoben (2026-12-09, Start-Chunks 649,8 kB): Nachladen spart wenig, weil Rolldown gemeinsame Module abspaltet; Gzip des Starts liegt bei rund 242 kB.
 
 - Raubziel Geldtransporter-Konvoi (2026-12-09, PR #83): kein Gebäude, Transporter (Spec van) nehmen, ins Versteck, abschütteln; Beute 70 %. Noch nicht gemessen: Spielgefühl und Balance im Handtest.
+
+- Angeln (2026-12-09, PR #83): Handy > Angeln am Wasser (gameplay/fishing.ts, rein), E beim Biss (1,2 s), 8 Arten als Bits in ProgressData.fishMask. Fotofilter entfiel: die Kamera zaehlt nur Tierfotos, es gibt kein Bild zu filtern. Balance der Fangwerte nicht im Handtest geprueft.
