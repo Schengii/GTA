@@ -1,6 +1,6 @@
 import { CHUNK_SIZE } from './dims';
 import { FIELD, fieldY } from './terrain';
-import type { ChunkData } from './city';
+import type { ChunkData, PropShape } from './city';
 
 /** Stadtflugplatz im Westen: kurze Graspiste mit Hangar, Mini-Tower und Hubschrauberplatz (Wunsch 2026-12-09). Piste in Ost-West-Richtung. */
 export const FIELD_RUNWAY = { z: -130, x0: -1400, x1: -1100, w: 18 };
@@ -20,7 +20,7 @@ export function addAirfield(data: ChunkData, cx: number, cz: number) {
   if (x0 > FIELD.x1 || x0 + CHUNK_SIZE < FIELD.x0 || z0 > FIELD.z1 || z0 + CHUNK_SIZE < FIELD.z0) return;
   const y = fieldY();
   const mine = (x: number, z: number) => x >= x0 && x < x0 + CHUNK_SIZE && z >= z0 && z < z0 + CHUNK_SIZE;
-  const P = (x: number, yy: number, z: number, w: number, h: number, d: number, color: number) => { if (mine(x, z)) data.props.push({ x, y: yy, z, w, h, d, color }); };
+  const P = (x: number, yy: number, z: number, w: number, h: number, d: number, color: number, shape?: PropShape) => { if (mine(x, z)) data.props.push(shape ? { x, y: yy, z, w, h, d, color, shape } : { x, y: yy, z, w, h, d, color }); };
   const R = FIELD_RUNWAY;
   for (let x = R.x0; x < R.x1; x += 40) { // Pistenbelag in 40-m-Stücken
     const w = Math.min(40, R.x1 - x);
@@ -52,5 +52,14 @@ export function addAirfield(data: ChunkData, cx: number, cz: number) {
   const hp = FIELD_HELIPAD;
   P(hp.x, y + 0.05, hp.z, 16, 0.07, 16, 0x5c5f64); P(hp.x, y + 0.12, hp.z, 11, 0.02, 11, 0xe6e0c8);
   if (mine(hp.x, hp.z)) data.labels.push({ x: hp.x, y: y + 0.2, z: hp.z, ry: 0, w: 4.5, h: 4.5, text: 'H', style: 'parking' });
-  // Collider: Hangar, Tower (Gebäude sind schon Kollision; hier nur Pfosten am Vorfeld)
+  // Leben auf dem Platz: Windsack, Tankstelle für Flugbenzin, Leitkegel am Rollweg, Reifenstapel und Werkbank am Hangar
+  const wx = -1260, wz = -150; // Windsack am Pistenrand, Mast und gestreifter Kegel (Fahne nach Westen)
+  P(wx, y, wz, 0.18, 7, 0.18, 0xd8d8d8, 'cyl');
+  for (let k = 0; k < 4; k++) P(wx - 0.35 - k * 0.6, y + 6.6 - k * 0.07, wz, 0.6, 0.62 - k * 0.1, 0.62 - k * 0.1, k % 2 ? 0xf2f2f2 : 0xe8601c);
+  const fx = -1190, fz = -62; // Flugbenzin-Zapfsäule mit Tank
+  P(fx, y, fz, 1.1, 1.8, 0.7, 0xc0392b); P(fx, y + 1.8, fz, 1.2, 0.12, 0.8, 0x8e2b20); P(fx + 2.4, y, fz, 2.4, 1.5, 1.5, 0xd6d6d6, 'cyl');
+  for (const cz of [-91, -97, -103, -109]) P(-1166.5, y, cz, 0.45, 0.7, 0.45, 0xff6a1a, 'cone'); // Leitkegel am Rollweg
+  for (let k = 0; k < 3; k++) P(-1112, y + k * 0.42, -72, 1.1, 0.4, 1.1, 0x222426, 'cyl'); // Reifenstapel
+  P(-1120, y, -70.5, 2.4, 0.9, 0.8, 0x6a7077); P(-1120, y + 0.9, -70.5, 2.5, 0.06, 0.9, 0x8a6a42); // Werkbank
+  for (const c of [{ x: wx, z: wz, r: 0.3, h: 7 }, { x: fx, z: fz, r: 0.7, h: 1.8 }, { x: fx + 2.4, z: fz, r: 1.1, h: 1.5 }, { x: -1120, z: -70.5, r: 1, h: 0.9 }]) if (mine(c.x, c.z)) data.colliders.push({ ...c, y });
 }

@@ -1,6 +1,6 @@
 import * as THREE from 'three';
 import { type Crown, crownOf } from '../render/cameraClip';
-import { BLOCK, CELL, CHUNK_SIZE, SIDEWALK_H, generateChunk, type Box, type ChunkData, type Collider, type PropShape } from './city';
+import { BLOCK, CELL, CHUNK_SIZE, SIDEWALK_H, generateChunk, type Box, type ChunkData, type Collider, type PropShape, type Seat } from './city';
 import { PROP_SHAPES, propGlassMat, lampPostGeo, lampGlowGeo, signalMastGeo, leafCrownGeo, pineCrownGeo, trunkGeo, leafCrownFarGeo, pineCrownFarGeo, trunkFarGeo } from './propShapes';
 import type { StationKind } from './civic';
 import { rayAabb, rayCylinder, type Ray } from '../combat/hitbox';
@@ -78,6 +78,7 @@ interface LoadedChunk {
   atms: NonNullable<ChunkData['atms']>;
   pumps: NonNullable<ChunkData['pumps']>;
   stalls: NonNullable<ChunkData['stalls']>;
+  seats: NonNullable<ChunkData['seats']>;
   parking: ChunkData['parking'];
   busStops: ChunkData['busStops'];
   towers: ChunkData['towers'];
@@ -423,7 +424,7 @@ function buildChunk(data: ChunkData): LoadedChunk {
   }
   viewBox.expandByScalar(VIEW_PAD);
 
-  return { trees: data.trees, casterBox, viewBox, group, boxes: data.buildings, meshes, extras, lens, lensAxes, shops: data.shops, stations: data.stations ?? [], atms: data.atms ?? [], pumps: data.pumps ?? [], stalls: data.stalls ?? [], parking: data.parking, busStops: data.busStops, towers: data.towers, colliders: data.colliders, ox: 0, oz: 0, wild: data.kind === 'wild' };
+  return { trees: data.trees, casterBox, viewBox, group, boxes: data.buildings, meshes, extras, lens, lensAxes, shops: data.shops, stations: data.stations ?? [], atms: data.atms ?? [], pumps: data.pumps ?? [], stalls: data.stalls ?? [], seats: data.seats ?? [], parking: data.parking, busStops: data.busStops, towers: data.towers, colliders: data.colliders, ox: 0, oz: 0, wild: data.kind === 'wild' };
 }
 
 const GRID_CELL = 16;
@@ -502,6 +503,13 @@ export class ChunkManager {
     const out: { x: number; z: number }[] = [];
     for (const c of this.chunks.values()) for (const a of c.stalls) if (Math.hypot(a.x - x, a.z - z) < r) out.push(a);
     return out;
+  }
+
+  /** Nächster freier Bankplatz im Umkreis r (`taken` nennt belegte), oder null. */
+  seatNear(x: number, z: number, r: number, taken?: ReadonlySet<unknown>) {
+    let best: Seat | null = null, bd = r;
+    for (const c of this.chunks.values()) for (const a of c.seats) { if (taken?.has(a)) continue; const d = Math.hypot(a.x - x, a.z - z); if (d < bd) { bd = d; best = a; } }
+    return best;
   }
 
   /** Nächster Marktstand im Umkreis r, oder null. */

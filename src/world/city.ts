@@ -57,6 +57,8 @@ export interface ChunkData {
   pumps?: { x: number; z: number }[];
   /** Marktstände (Händlerplatz hinter dem Tresen, Blick nach -z). */
   stalls?: { x: number; z: number }[];
+  /** Sitzplätze auf Bänken (Hüftpunkt, Blickrichtung rotation.y); Passanten setzen sich beim Halt hin. */
+  seats?: Seat[];
   stations?: { x: number; z: number; big: boolean; /** Markierte Stellplätze der Wache (Fahrzeugmitte, Fahrtrichtung: Nase zum Gebäude). */ bays?: { x: number; z: number; heading: number }[]; kind?: StationKind }[];
   shops: { x: number; z: number; nx: number; nz: number; kind: 'kiosk' | 'hotel' | 'jewelry' | 'house' | 'office' | 'school' | 'kinder' | 'church' | 'library' | 'cafe' | 'gym' | 'bank' | 'food' | 'gun' | 'garage' | 'dealer' | 'home' | 'hospital' | 'prison' | 'police' | 'military' | 'airport' | 'realtor' | 'tower' | 'hangar' | 'barracks' | 'armory' | 'infirmary'; /** Immobilien-Schlüssel (kind 'home') */ prop?: string; /** Werkstatt mit Autoankauf */ buys?: boolean }[];
   /** Parkplätze für abgestellte, unbenutzte Autos (Kennung, Ausrichtung, Zufallswert für Modell und Farbe). */
@@ -88,7 +90,12 @@ export interface Prop { x: number; y: number; z: number; w: number; h: number; d
  * Parkbank: zwei gusseiserne Seitenteile, drei Sitzlatten und zwei Lehnenlatten. Mitte (x, z), Länge entlang der Achse ax,
  * back = Richtung (±1) quer zur Achse, in der die Lehne liegt.
  */
-export function benchProps(out: Prop[], x: number, z: number, ax: 'x' | 'z', back: number, y = SIDEWALK_H) {
+export interface Seat { x: number; z: number; ry: number }
+export function benchProps(out: Prop[], x: number, z: number, ax: 'x' | 'z', back: number, y = SIDEWALK_H, seats?: Seat[]) {
+  if (seats) { // zwei Sitze je Bank, Blick weg von der Lehne, Hüfte etwas zur Lehne hin
+    const ry = ax === 'x' ? (back < 0 ? 0 : Math.PI) : (back < 0 ? Math.PI / 2 : -Math.PI / 2);
+    for (const a of [-0.45, 0.45]) seats.push(ax === 'x' ? { x: x + a, z: z + 0.1 * back, ry } : { x: x + 0.1 * back, z: z + a, ry });
+  }
   const put = (along: number, across: number, py: number, la: number, lc: number, h: number, color: number) =>
     out.push(ax === 'x' ? { x: x + along, y: py, z: z + across * back, w: la, h, d: lc, color } : { x: x + across * back, y: py, z: z + along, w: lc, h, d: la, color });
   for (const a of [-0.75, 0.75]) put(a, 0.02, y, 0.06, 0.5, 0.42, 0x24272b);
@@ -815,7 +822,7 @@ function decorate(data: ChunkData, cx: number, cz: number) {
           put(T - 1.7, 0.95, H + 0.12, 0.03, 1.05, 2.2, 0xbfd6e4, 'glass'); // Seitenscheibe
           put(T + 1.7, 0.95, H + 0.15, 0.14, 1.12, 1.95, 0x23282e); // Vitrine
           glow(T + 1.7, 0.95, H + 0.3, 0.16, 0.9, 1.6, 0xd8e4f0);
-          { const p = pt(T, 1.15); benchProps(data.props, p.x, p.z, sd.alongX ? 'x' : 'z', sd.inward); }
+          { const p = pt(T, 1.15); benchProps(data.props, p.x, p.z, sd.alongX ? 'x' : 'z', sd.inward, undefined, (data.seats ??= [])); }
           put(T + 2.6, 0.3, H, 0.08, 0.08, 2.7, 0x8c9299, 'cyl'); // Schildmast
           put(T + 2.6, 0.3, H + 2.15, 0.5, 0.05, 0.5, 0xf2c200); // Haltestellenschild (gelb, grünes H)
           put(T + 2.6, 0.3, H + 2.24, 0.3, 0.07, 0.32, 0x1f7a3a);
@@ -848,7 +855,7 @@ function decorate(data: ChunkData, cx: number, cz: number) {
         }
         if (!stop && pr() < 0.15) { // Parkbank mit Lehne
           const t = 8 + pr() * 32;
-          const p = pt(t, 1.05); benchProps(data.props, p.x, p.z, sd.alongX ? 'x' : 'z', sd.inward);
+          const p = pt(t, 1.05); benchProps(data.props, p.x, p.z, sd.alongX ? 'x' : 'z', sd.inward, undefined, (data.seats ??= []));
         }
         if (pr() < 0.07) { // Briefkasten
           const t = 8 + pr() * 32, n0 = data.props.length;
@@ -916,7 +923,7 @@ function varyStreets(data: ChunkData, cx: number, cz: number) {
     if (!bl.park) continue;
     const x = bl.x, z = bl.z, v = Math.floor(vr() * 5), y = H + 0.01;
     const clear = (hw: number, hd: number) => { data.trees = data.trees.filter((t) => Math.abs(t.x - x) > hw || Math.abs(t.z - z) > hd); };
-    const bench = (px: number, pz: number, ry: boolean) => benchProps(data.props, px, pz, ry ? 'z' : 'x', -1);
+    const bench = (px: number, pz: number, ry: boolean) => benchProps(data.props, px, pz, ry ? 'z' : 'x', -1, undefined, (data.seats ??= []));
     if (v === 0) { // Teich
       clear(8, 6);
       data.props.push({ x, y, z, w: 15, h: 0.02, d: 11, color: 0x3a3a34 }, { x, y: y + 0.01, z, w: 14, h: 0.03, d: 10, color: 0x1e3d57 });
