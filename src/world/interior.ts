@@ -15,6 +15,8 @@ const THEME: Record<ShopKind, { wall: number; floor: number; accent: number }> =
   kinder: { wall: 0xfdf1d0, floor: 0x7fc8a9, accent: 0xf08a9c },
   church: { wall: 0xe9e2d2, floor: 0x8a8478, accent: 0xd8b23a },
   library: { wall: 0xe8dcc4, floor: 0x7a5a3a, accent: 0x8a3a34 },
+  cafe: { wall: 0xf2e4c8, floor: 0x8a6a48, accent: 0xc4281c },
+  gym: { wall: 0xdfe4ea, floor: 0x3a4048, accent: 0x2a9ac8 },
   jewelry: { wall: 0xe9e4da, floor: 0x3a3a42, accent: 0xc9a227 },
   food: { wall: 0xf1dcae, floor: 0x8a5a3c, accent: 0xf0a020 },
   gun: { wall: 0x7a808a, floor: 0x5a5e66, accent: 0xc8483a },
@@ -62,7 +64,7 @@ function nameplate(text: string, accent: number) {
 
 /** Begehbare Gebäude ohne Verkäufer: Einrichtung je Art (Wohnhaus, Büro mit Schreibtischen, Klassenzimmer, Kindergarten). */
 /** Geparktes Auto als Dekoration im Innenraum (Garage, Tiefgarage). */
-function addPrivateRoom(group: THREE.Group, kind: 'house' | 'office' | 'school' | 'kinder' | 'church' | 'library') {
+function addPrivateRoom(group: THREE.Group, kind: 'house' | 'office' | 'school' | 'kinder' | 'church' | 'library' | 'cafe' | 'gym') {
   const { hx, hz } = ROOM;
   const acc = THEME[kind].accent;
   const plant = (x: number, z: number) => group.add(box(0.5, 0.9, 0.5, 0x2f6a3a, x, 0.5, z));
@@ -103,6 +105,21 @@ function addPrivateRoom(group: THREE.Group, kind: 'house' | 'office' | 'school' 
     group.add(box(0.4, 1.8, 3.2, 0x6a4a2a, hx - 0.25, 0.95, 3.0)); // Bücherregal
     for (const [z, c] of [[1.8, 0xb03a2e], [2.5, 0x2e6ab0], [3.3, 0xd8b23a], [4.0, 0x3a8a4a]] as const) group.add(box(0.3, 0.3, 0.5, c, hx - 0.3, 1.2, z));
     group.add(box(0.36, 0.36, 0.36, 0x3a7ac8, -3.2, 1.05, -3.6)); // Globus auf dem Pult
+  } else if (kind === 'cafe') {
+    group.add(box(7, 1.0, 0.8, 0x6a4a2a, 0, 0.55, -hz + 0.7), box(7.2, 0.08, 1.0, 0xe6dfd0, 0, 1.08, -hz + 0.7)); // Theke
+    group.add(box(1.0, 0.6, 0.7, 0x2a2d31, -2.2, 1.4, -hz + 0.7), box(0.4, 0.5, 0.4, 0xc0c4c8, 1.4, 1.35, -hz + 0.7)); // Kaffeemaschine, Kuchenglocke
+    for (const x of [-4.5, -1.5, 1.5, 4.5]) for (const z of [0.2, 3.2]) {
+      group.add(box(0.9, 0.06, 0.9, 0xe6dfd0, x, 0.8, z), box(0.08, 0.75, 0.08, 0x555555, x, 0.4, z)); // Tisch
+      group.add(box(0.4, 0.45, 0.4, 0xc4281c, x - 0.75, 0.25, z), box(0.4, 0.45, 0.4, 0xc4281c, x + 0.75, 0.25, z)); // Stühle
+    }
+    for (const x of [-2.5, 0.8, 4.2]) group.add(box(0.3, 0.3, 0.3, 0x2f6a3a, x, 1.3 + 0.0, -hz + 0.35)); // Pflanzen auf dem Regal
+  } else if (kind === 'gym') {
+    for (const x of [-5.4, -3.2, -1.0]) { group.add(box(0.8, 0.15, 1.8, 0x1a1c20, x, 0.2, -3.4), box(0.08, 1.3, 0.08, 0x777777, x - 0.3, 0.85, -4.2), box(0.08, 1.3, 0.08, 0x777777, x + 0.3, 0.85, -4.2), box(0.8, 0.3, 0.2, 0x14171c, x, 1.45, -4.2)); } // Laufbänder
+    group.add(box(3.4, 0.1, 1.4, 0x2a2d31, 3.8, 0.12, -3.2)); // Hantelbank-Matte
+    group.add(box(0.5, 0.7, 2.6, 0x5a5e66, 3.0, 0.45, -3.2), box(1.8, 0.08, 0.08, 0x9aa0a8, 3.8, 1.3, -3.9));
+    for (const [dx, c] of [[-0.8, 0xc4281c], [0, 0x2a9ac8], [0.8, 0x3a8a4a]] as const) group.add(box(0.3, 0.3, 0.3, c, 5.2 + dx * 0.5, 0.25, 0.5 + dx)); // Kurzhanteln
+    group.add(box(6, 0.1, 3, 0x2a9ac8, -3.5, 0.12, 2.8)); // Yogamatten
+    group.add(box(3.4, 1.0, 0.2, 0xaec4d4, 0, 1.5, -hz + 0.15)); // Wandspiegel
   } else if (kind === 'library') {
     for (const x of [-5.4, -2.7, 0, 2.7, 5.4]) {
       group.add(box(0.5, 2.2, 5.2, 0x6a4a2a, x, 1.15, -2.2)); // Regalreihe
@@ -175,7 +192,7 @@ function addSideWindows(group: THREE.Group, zs: readonly number[], frame: number
 const parquet = (g: CanvasRenderingContext2D) => { for (let i = 0; i < 8; i++) { g.fillStyle = i % 2 ? '#9a7448' : '#a8804f'; g.fillRect(0, i * 16, 128, 16); g.fillStyle = '#7a5a34'; g.fillRect(((i * 37) % 128), i * 16, 2, 16); g.fillRect(0, i * 16, 128, 1); } };
 
 /** Bodenmuster, Fenster, Lampen und Wandschmuck der begehbaren Privaträume. */
-function dressPrivateRoom(group: THREE.Group, kind: 'house' | 'office' | 'school' | 'kinder' | 'church' | 'library') {
+function dressPrivateRoom(group: THREE.Group, kind: 'house' | 'office' | 'school' | 'kinder' | 'church' | 'library' | 'cafe' | 'gym') {
   const { hx, hz } = ROOM;
   const floor = (draw: (g: CanvasRenderingContext2D) => void, rep: [number, number]) =>
     group.add(canvasPlane(hx * 2 - 0.1, hz * 2 - 0.1, 128, 128, draw, 0, 0.105, 0, { rotX: -Math.PI / 2, repeat: rep }));
@@ -197,6 +214,14 @@ function dressPrivateRoom(group: THREE.Group, kind: 'house' | 'office' | 'school
     const keys: THREE.BufferGeometry[] = [];
     for (const x of [-5, -1.7, 1.7, 5]) for (const z of [-3.2, 0.2]) keys.push(vbox(0.5, 0.03, 0.16, x, 0.86, z + 0.1, 0x2a2d31), vbox(0.06, 0.75, 0.06, x - 0.9, 0.38, z, 0x5a5e66), vbox(0.06, 0.75, 0.06, x + 0.9, 0.38, z, 0x5a5e66));
     group.add(vcMesh(keys));
+  } else if (kind === 'cafe') {
+    floor((g) => { for (let i = 0; i < 4; i++) for (let j = 0; j < 4; j++) { g.fillStyle = (i + j) % 2 ? '#c9a878' : '#b8935f'; g.fillRect(i * 32, j * 32, 32, 32); } }, [hx * 0.3, hz * 0.3]);
+    addSideWindows(group, [-2.8, 0, 2.8], 0xf2c14e);
+    lamps(0xffe2a8, 0.9);
+  } else if (kind === 'gym') {
+    floor((g) => { g.fillStyle = '#3a4048'; g.fillRect(0, 0, 128, 128); g.fillStyle = '#444b53'; for (let i = 0; i < 4; i++) for (let j = 0; j < 4; j++) if ((i + j) % 2) g.fillRect(i * 32, j * 32, 32, 32); }, [hx * 0.3, hz * 0.3]);
+    addSideWindows(group, [-2.8, 0, 2.8], 0x3a4048);
+    lamps(0xf4f8ff, 1.2);
   } else if (kind === 'library') {
     floor((g) => { g.fillStyle = '#7a5a3a'; g.fillRect(0, 0, 128, 128); for (let i = 0; i < 16; i++) { g.fillStyle = i % 2 ? '#6e5033' : '#85633f'; g.fillRect(0, i * 8, 128, 8); } }, [hx * 0.3, hz * 0.3]);
     addSideWindows(group, [-2.8, 0, 2.8], 0x8a6a48);
@@ -652,7 +677,7 @@ export function buildInterior(kind: ShopKind): Interior {
   group.add(box(hx * 2, 0.35, 0.3, t.accent, 0, 0.9, -hz + 0.2)); // Zierleiste hinten
 
   // Einrichtung je Geschäftsart (Zuhause: Wohnraum mit Bett, Schrank, Tresor und Garagenplatz)
-  if (kind === 'house' || kind === 'office' || kind === 'school' || kind === 'kinder' || kind === 'church' || kind === 'library') addPrivateRoom(group, kind);
+  if (kind === 'house' || kind === 'office' || kind === 'school' || kind === 'kinder' || kind === 'church' || kind === 'library' || kind === 'cafe' || kind === 'gym') addPrivateRoom(group, kind);
   else if (kind === 'home') addHomeRoom(group);
   else if (kind === 'food') addFoodRoom(group);
   else if (kind === 'gun') addGunRoom(group);
@@ -680,7 +705,7 @@ export function buildInterior(kind: ShopKind): Interior {
   const clerk = createHuman({ shirt: t.accent, pants: 0x222833, skin: 0xe0b48c, scale: 1.1, top: 2, accent: 0xf2f2f2 });
   clerk.group.position.set(0, 0.1, CLERK_Z + 0.4);
   clerk.group.rotation.y = 0; // blickt zur Tür (+z)
-  clerk.group.visible = kind !== 'home' && kind !== 'house' && kind !== 'office' && kind !== 'school' && kind !== 'kinder' && kind !== 'church' && kind !== 'library';
+  clerk.group.visible = kind !== 'home' && kind !== 'house' && kind !== 'office' && kind !== 'school' && kind !== 'kinder' && kind !== 'church' && kind !== 'library' && kind !== 'cafe' && kind !== 'gym';
   group.add(clerk.group);
 
   // Licht nur mit begrenzter Reichweite, damit die Stadt darüber nicht beeinflusst wird

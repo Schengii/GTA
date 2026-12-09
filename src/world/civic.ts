@@ -149,6 +149,36 @@ export function addLibrary(data: ChunkData, cx: number, cz: number, size: number
   tree(c, cx - size / 2 + 2.6, cz + 8); tree(c, cx + size / 2 - 2.6, cz + 8);
 }
 
+/** Café: kleines Eckhaus mit Markise, Terrasse mit Tischen und Sonnenschirmen, Eingang vorn (+z). */
+export function addCafe(data: ChunkData, cx: number, cz: number, size: number, rnd: () => number) {
+  const c: Ctx = { data, rnd };
+  const bz = cz - 5, d = 8, front = bz + d / 2, wall = [0xe8d2a8, 0xd9b48a, 0xc9d4b0][Math.floor(rnd() * 3)], awn = [0xc4281c, 0x2f7a4a, 0x2a5aa8][Math.floor(rnd() * 3)];
+  data.buildings.push({ x: cx, z: bz, w: 11, d, h: 4.2, color: wall });
+  T(c, cx, H + 4.2, bz, 11.6, 0.4, d + 0.6, 0x5a4a3a);
+  data.awnings.push({ x: cx, z: front + 0.7, w: 8, d: 1.4, y: H + 3.2, color: awn });
+  label(c, cx, H + 3.7, front + 0.06, 0, 4.5, 'CAFÉ');
+  T(c, cx + 2.5, H, front + 0.1, 1.5, 2.5, 0.16, 0x5a3a22); data.shops.push({ x: cx + 2.5, z: front + 1.9, nx: 0, nz: 1, kind: 'cafe' }); // Eingang
+  for (const dx of [-3.5, -1, 5]) { // Terrasse: Tisch, zwei Stühle, Schirm
+    P(c, cx + dx, H + 0.7, front + 3.2, 0.9, 0.06, 0.9, 0xe6dfd0); P(c, cx + dx, H, front + 3.2, 0.1, 0.7, 0.1, 0x555555);
+    P(c, cx + dx - 0.8, H, front + 3.2, 0.4, 0.45, 0.4, 0x6a4a2a); P(c, cx + dx + 0.8, H, front + 3.2, 0.4, 0.45, 0.4, 0x6a4a2a);
+    P(c, cx + dx, H + 2.2, front + 3.2, 0.06, 1.5, 0.06, 0x555555); P(c, cx + dx, H + 2.95, front + 3.2, 2.0, 0.08, 2.0, awn);
+  }
+  tree(c, cx - size / 2 + 2.6, cz + 8); tree(c, cx + size / 2 - 2.6, cz + 8);
+}
+
+/** Fitnessstudio: flacher Bau mit großer Glasfront und Schild, Eingang vorn (+z). */
+export function addGym(data: ChunkData, cx: number, cz: number, size: number, rnd: () => number) {
+  const c: Ctx = { data, rnd };
+  const bz = cz - 3, d = 11, front = bz + d / 2, wall = [0x6a7480, 0x5a6a78, 0x7a6a6a][Math.floor(rnd() * 3)];
+  data.buildings.push({ x: cx, z: bz, w: 15, d, h: 5.5, color: wall });
+  T(c, cx, H + 5.5, bz, 15.6, 0.4, d + 0.6, 0x2a3038);
+  T(c, cx - 3, H + 0.3, front + 0.06, 8, 3.2, 0.1, 0x6ab0d8); // Glasfront
+  T(c, cx + 4.5, H, front + 0.1, 1.9, 2.6, 0.16, 0x2a3038); data.shops.push({ x: cx + 4.5, z: front + 1.9, nx: 0, nz: 1, kind: 'gym' }); // Eingang
+  label(c, cx, H + 4.7, front + 0.06, 0, 6, 'FITNESS');
+  P(c, cx, H, front + 4.5, size - 6, 0.04, 5, 0x6a6e74); // Parkfläche
+  tree(c, cx - size / 2 + 2.6, cz + 8); tree(c, cx + size / 2 - 2.6, cz + 8);
+}
+
 /** Büropark: zwei verbundene Glastürme. */
 export function addOfficePark(data: ChunkData, cx: number, cz: number, size: number, rnd: () => number) {
   const c: Ctx = { data, rnd };

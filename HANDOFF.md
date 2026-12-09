@@ -76,3 +76,5 @@ Mein GTA: Three.js/TypeScript/Vite-Browserspiel (`npm run dev`, Port 5173). Stan
 - Stromausfall dunkelt nachts auch Laternenkoepfe (setStreetPower) und Fassadenfenster (powerUniform) ab; im Bild geprueft (2026-12-09). Die Lichtkegel der Laternen auf der Fahrbahn bleiben.
 
 - KI-Unfaelle in drei Arten (pair, solo, pileup; 25/15/60 Prozent, Karambolage braucht zwei Nachbarn). Schaulustige am Unfallort bisher nicht umgesetzt.
+
+- Cafe und Fitnessstudio (2026-12-09, PR #83): weitere begehbare Gebaeude nach dem Kirchen-Muster (civicLot v 46 bis 51). Cafe im Bild geprueft, Fitnessstudio und Bibliothek nur teilweise (Kamerawinkel).

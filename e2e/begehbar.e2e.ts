@@ -1,7 +1,7 @@
-// Kirche und Bibliothek: begehbar wie Wohnhaus und Büro (kein Verkäufer), Eingang im Turm, Ausgang führt zurück auf die Straße
+// Kirche, Bibliothek, Café und Fitnessstudio: begehbar wie Wohnhaus und Büro (kein Verkäufer), Eingang im Turm, Ausgang führt zurück auf die Straße
 import { test, expect } from '@playwright/test';
 
-for (const kind of ['church', 'library']) test(`${kind}: E am Eingang führt hinein, E am Ausgang wieder hinaus`, async ({ page }) => {
+for (const kind of ['church', 'library', 'cafe', 'gym']) test(`${kind}: E am Eingang führt hinein, E am Ausgang wieder hinaus`, async ({ page }) => {
   await page.goto('/?seed=1&manual&norender');
   await page.waitForFunction(() => !!(window as any).__game);
   await page.evaluate(() => { const q = (window as any).__game; q.ui.start(); q.step(0.05); });
