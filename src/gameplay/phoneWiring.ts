@@ -6,6 +6,7 @@ import { freeParkingSpot } from '../world/parking';
 import { travelSpots } from '../world/travelSpots';
 import { BASE_GATES } from '../world/military';
 import { AIRPORT_DOOR } from '../world/airport';
+import { FIELD_DOOR } from '../world/airfield';
 import { DISPATCH_INFO, dispatchableAt, type DispatchKind, type DispatchService } from '../traffic/dispatch';
 import type { PlayerStats } from './health';
 import type { Wanted } from './wanted';
@@ -123,6 +124,7 @@ export function createPhoneEnv(d: PhoneDeps): PhoneEnv {
       // feste Ziele außerhalb der Stadt immer am Ende: Militärbasis (vor dem Westtor) und Flughafen (vor dem Terminal)
       add('Militärbasis (Tor)', BASE_GATES[0]);
       add('Flughafen (Terminal)', AIRPORT_DOOR);
+      add('Stadtflugplatz (Hangar)', FIELD_DOOR);
       return out;
     },
     setWaypoint: (x, z, label) => { d.setWaypoint({ x, z }); return `Navi: ${label}. Markierung gesetzt.`; },

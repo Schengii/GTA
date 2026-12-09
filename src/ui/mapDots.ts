@@ -11,6 +11,7 @@ import { RAIL_Z, STATIONS, stationX } from '../world/rail';
 import { TRAM_STOP_SPOTS } from '../world/tramRoute';
 import { ramps } from '../world/ramps';
 import { AIRPORT_DOOR } from '../world/airport';
+import { FIELD_DOOR } from '../world/airfield';
 import { BASE_CENTER } from '../world/military';
 import { hasStunt } from '../gameplay/stunts';
 
@@ -91,6 +92,7 @@ export const LANDMARK_MERGE = 400;
 export function landmarkDots(): MapDot[] {
   return [
     { x: AIRPORT_DOOR.x, z: AIRPORT_DOOR.z, color: STATION_SYMBOLS.airport.color, r: 8, ring: '#ffffff', kind: 'civic', glyph: STATION_SYMBOLS.airport.glyph },
+    { x: FIELD_DOOR.x, z: FIELD_DOOR.z, color: STATION_SYMBOLS.airport.color, r: 8, ring: '#ffffff', kind: 'civic', glyph: STATION_SYMBOLS.airport.glyph },
     { x: BASE_CENTER.x, z: BASE_CENTER.z, color: STATION_SYMBOLS.military.color, r: 8, ring: '#ffffff', kind: 'civic', glyph: STATION_SYMBOLS.military.glyph },
   ];
 }

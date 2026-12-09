@@ -1,6 +1,6 @@
 import { CHUNK_SIZE } from './dims';
 import {
-  airportDist, baseDist, distToCity, highwayDist, isCityChunk, PIER_X, PIER_Z, riverCenter, roadDistance, SEA_LEVEL,
+  airportDist, fieldDist, baseDist, distToCity, highwayDist, isCityChunk, PIER_X, PIER_Z, riverCenter, roadDistance, SEA_LEVEL,
   terrainHeight, TUNNEL_X, TUNNEL_Z,
 } from './terrain';
 
@@ -30,7 +30,7 @@ export const LAND_LEN = 70, LAND_HALF_W = 9;
 export const RUN_LEN = 40;
 
 /** Abstand zu allem, worauf gefahren oder gebaut wird (Landstraßen, Autobahn, Stützpunkt, Flughafen). */
-const clearance = (x: number, z: number) => Math.min(roadDistance(x, z), highwayDist(x, z) - 11, baseDist(x, z), airportDist(x, z));
+const clearance = (x: number, z: number) => Math.min(roadDistance(x, z), highwayDist(x, z) - 11, baseDist(x, z), airportDist(x, z), fieldDist(x, z));
 
 /** Prüft eine mögliche Rampe: ebene Grundfläche, Landezone über dem Meer und frei von Straßen und Bauten. */
 function fits(x: number, z: number, heading: number): number | null {

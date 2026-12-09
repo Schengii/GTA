@@ -111,18 +111,18 @@ describe('Große Karte: Umland', () => {
 
   it('Flughafen und Basis als feste Symbole, auch ohne geladene Chunks; geladene Wachen werden nicht doppelt gezeigt', () => {
     const marks = landmarkDots();
-    expect(marks.map((d) => d.glyph)).toEqual(['✈', 'M']);
+    expect(marks.map((d) => d.glyph)).toEqual(['✈', '✈', 'M']);
     const near = (d: { x: number; z: number }) => Math.abs(d.x - (AIRPORT.x0 + AIRPORT.x1) / 2) < 400 && Math.abs(d.z - (AIRPORT.z0 + AIRPORT.z1) / 2) < 400;
     expect(near(marks[0])).toBe(true);
-    expect(marks[1].x).toBeGreaterThan(BASE.x0); expect(marks[1].x).toBeLessThan(BASE.x1);
+    expect(marks[2].x).toBeGreaterThan(BASE.x0); expect(marks[2].x).toBeLessThan(BASE.x1);
     const src = {
       city: { shopsNear: () => [], atmsNear: () => [], busStopsNear: () => [], parkingNear: () => [], stationsNear: (x: number) => (x > 1500 ? [{ x: marks[0].x + 20, z: marks[0].z, kind: 'airport', big: true }] : []) },
       police: { cops: [], blocks: [], officers: [], heli: null, armyHeli: null },
       onMission: false, flash: false, owned: [], fleet: [], trams: [], trainX: 0, stuntMask: 0,
     } as unknown as MapSource;
     const far = bigMapDots(src, 0, 0, 3500).filter((d) => d.glyph === '✈');
-    expect(far).toHaveLength(1);
+    expect(far).toHaveLength(2);
     const at = bigMapDots(src, 2100, -500, 700).filter((d) => d.glyph === '✈');
-    expect(at).toHaveLength(1);
+    expect(at).toHaveLength(2);
   });
 });

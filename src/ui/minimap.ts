@@ -6,10 +6,11 @@ import { riverBlocks } from '../world/river';
 import { CELL, ROAD } from '../world/city';
 import { ROAD_CENTER } from '../traffic/trafficAI';
 import { REGION, districtAt, streetName } from '../world/names';
-import { AIRPORT, BASE, HW_Z, ROAD_OFFSET, SEA_LEVEL, WILD_ROAD_SPACING, highwayDist, isCityChunk, mapColorAt, roadDistance, terrainHeight } from '../world/terrain';
+import { AIRPORT, BASE, FIELD, HW_Z, ROAD_OFFSET, SEA_LEVEL, WILD_ROAD_SPACING, highwayDist, isCityChunk, mapColorAt, roadDistance, terrainHeight } from '../world/terrain';
 import { CHUNK_SIZE } from '../world/dims';
 import { segment, ROAD_WIDTH, type SegType } from '../world/network';
 import { RUNWAY, TAXI_Z } from '../world/airport';
+import { FIELD_RUNWAY } from '../world/airfield';
 
 /** Gebietsnamen des Umlands auf der großen Karte (herausgezoomt); die Lage prüft `minimap.test.ts` gegen das Gelände. */
 export const WILD_LABELS: { name: string; x: number; z: number; kind: 'hills' | 'desert' | 'beach' | 'sea' }[] = [
@@ -26,6 +27,8 @@ export function drawSites(ctx: CanvasRenderingContext2D) {
   ctx.fillRect(RUNWAY.x0, TAXI_Z - 5, AIRPORT.x1 - RUNWAY.x0 - 10, 10); // Rollweg
   ctx.fillStyle = '#2b2d31'; ctx.fillRect(RUNWAY.x0, RUNWAY.z - RUNWAY.w / 2, RUNWAY.x1 - RUNWAY.x0, RUNWAY.w); // Landebahn
   ctx.fillStyle = '#e8e8e8'; ctx.fillRect(RUNWAY.x0 + 20, RUNWAY.z - 1, RUNWAY.x1 - RUNWAY.x0 - 40, 2);
+  ctx.fillStyle = '#7d7f76'; ctx.fillRect(FIELD.x0, FIELD.z0, FIELD.x1 - FIELD.x0, FIELD.z1 - FIELD.z0);
+  ctx.fillStyle = '#2b2d31'; ctx.fillRect(FIELD_RUNWAY.x0, FIELD_RUNWAY.z - FIELD_RUNWAY.w / 2, FIELD_RUNWAY.x1 - FIELD_RUNWAY.x0, FIELD_RUNWAY.w);
   ctx.fillStyle = '#56653d'; ctx.fillRect(BASE.x0, BASE.z0, BASE.x1 - BASE.x0, BASE.z1 - BASE.z0);
   ctx.strokeStyle = '#2f3a22'; ctx.lineWidth = 4; ctx.strokeRect(BASE.x0, BASE.z0, BASE.x1 - BASE.x0, BASE.z1 - BASE.z0);
 }
@@ -238,7 +241,7 @@ export class Minimap {
     ctx.translate(c, c); ctx.rotate(f.yaw); ctx.scale(k, k); ctx.translate(-f.px, -f.pz);
     const ext = range * 1.5;
     drawTerrainTiles(ctx, f.px - ext, f.px + ext, f.pz - ext, f.pz + ext, 16);
-    if (Math.abs(f.px - (AIRPORT.x0 + BASE.x1) / 2) < 900 + ext && Math.abs(f.pz - (AIRPORT.z0 + BASE.z1) / 2) < 500 + ext) drawSites(ctx);
+    if ((Math.abs(f.px - (AIRPORT.x0 + BASE.x1) / 2) < 900 + ext && Math.abs(f.pz - (AIRPORT.z0 + BASE.z1) / 2) < 500 + ext) || (Math.abs(f.px - (FIELD.x0 + FIELD.x1) / 2) < 200 + ext && Math.abs(f.pz - (FIELD.z0 + FIELD.z1) / 2) < 200 + ext)) drawSites(ctx);
     drawRoads(ctx, roadSegments(f.px - ext, f.px + ext, f.pz - ext, f.pz + ext), 0, true);
     drawRiver(ctx);
     drawRail(ctx, k, 2.5);
