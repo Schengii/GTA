@@ -35,6 +35,8 @@ const dashMat = new THREE.MeshBasicMaterial({ color: 0xe8e2b0 });
 const zebraMat = new THREE.MeshBasicMaterial({ color: 0xe9e9e4 });
 const poleMat = new THREE.MeshLambertMaterial({ color: 0x444a50 });
 const lampMat = new THREE.MeshBasicMaterial({ color: 0xfff1b0 });
+/** Straßenlaternen an oder aus (Stromausfall). */
+export function setStreetPower(on: boolean) { lampMat.color.setHex(on ? 0xfff1b0 : 0x3a3830); }
 const trunkMat = new THREE.MeshLambertMaterial({ color: 0x6b4a2f });
 const crownMat = new THREE.MeshLambertMaterial({ color: 0x2f6b3a });
 const roundCrownMat = new THREE.MeshLambertMaterial({ color: 0x4a8f3c });

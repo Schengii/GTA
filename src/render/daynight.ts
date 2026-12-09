@@ -45,6 +45,8 @@ export function sunDirection(t: number) {
 
 /** Gemeinsamer Uniform für Fensterlicht (0 Tag, 1 Nacht). */
 export const nightUniform = { value: 0 };
+/** Stromversorgung 0..1 (1 = Strom da): dimmt nachts die Fensterlichter der Fassaden bei einem Stromausfall (gameplay/blackout.ts). */
+export const powerUniform = { value: 1 };
 
 export function formatClock(t: number) {
   const m = Math.floor((((t % 1) + 1) % 1) * 1440);
