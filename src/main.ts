@@ -453,7 +453,7 @@ police.bystanders = () => pedestrians.peds; // Streifen bremsen und weichen Pass
  */
 const camMeshes = buildCameraMeshes();
 scene.add(camMeshes.poles, camMeshes.walls, camMeshes.heads);
-let camList: SecCam[] = [], camT = 0, camBannerT = 0, spotT = 0, spotBannerT = 0;
+let camList: SecCam[] = [], camT = 0, camBannerT = 0, spotT = 0, spotBannerT = 0, gawkT = 0;
 /** Zerschossene Kameras: Sekunden bis zum Ersatz. Gehäuse der intakten Kameras (für Treffer) werden mit der Liste neu bestimmt. */
 const camOff = new Map<string, number>();
 let camHeads: { id: string; x: number; y: number; z: number }[] = [];
@@ -2548,6 +2548,7 @@ function update(dt: number) {
   { const bm = settings.blackouts && saveEnabled && !interior ? blackout.update(dt) : null; if (bm) banner(bm); }
   { const pw = powerGrid.out ? 0 : 1; if (powerUniform.value !== pw) { powerUniform.value = pw; setStreetPower(pw === 1); } }
   city.setSignalStates(powerGrid.out ? 'off' : signalState(traffic.time, 'x'), powerGrid.out ? 'off' : signalState(traffic.time, 'z'));
+  if ((gawkT -= dt) <= 0) { gawkT = 3; for (const v of vehicles) if (v.wrecked && v.burn <= 0 && !v.towedBy && Math.hypot(v.x - player.position.x, v.z - player.position.z) < 120) pedestrians.gather(v.x, v.z); } // Schaulustige am Wrack, erst wenn das Feuer aus ist
   pedestrians.update(dt, player.position.x, player.position.z, vehicles, traffic.time, city);
   rescue.update(dt, player.position.x, player.position.z, city);
   medics.update(dt, player.position.x, player.position.z, city);

@@ -31,6 +31,9 @@ export const WITNESS_MIN = 4;
 /** Eine Gefahr näher als so (m) bricht den Anruf ab. */
 export const CALL_SCARE = 14;
 
+/** Schaulustige am Wrack: höchstens so viele je Ort, angeworben aus diesem Umkreis (m), Abstand zum Wrack (m). */
+export const GAWK_MAX = 4, GAWK_RECRUIT = 30, GAWK_STAND = 8;
+
 const phoneGeo = new THREE.BoxGeometry(0.07, 0.16, 0.04), phoneMat = new THREE.MeshBasicMaterial({ color: 0x9fd8ff });
 export interface Ped {
   human: Human;
@@ -55,7 +58,7 @@ export interface Ped {
   /** Flieht vor einer Gefahr (Feuer, Schüsse, Explosion): läuft vom Punkt weg. */
   flee?: { x: number; z: number };
   /** Hilft einem Verletzten ('aid') oder ruft die Polizei ('call'): geht zum Opfer und bleibt t Sekunden. 'report': bleibt stehen und meldet einen Überfall bei (x, z). */
-  help?: { x: number; z: number; mode: 'aid' | 'call' | 'report' | 'spot' | 'witness'; t: number; done?: boolean;
+  help?: { x: number; z: number; mode: 'aid' | 'call' | 'report' | 'spot' | 'witness' | 'gawk'; t: number; done?: boolean;
     /** Zeuge: Standplatz, Beamter, der ihn gerade befragt (Blickrichtung), Befragung beendet. */
     stand?: { x: number; z: number }; asker?: { x: number; z: number }; asked?: boolean;
     /** Hat eine Tat des Spielers gesehen (Überfall, Straftat): seine Aussage liefert der Polizei eine Täterbeschreibung. */
@@ -66,6 +69,8 @@ export interface Ped {
   taken?: boolean;
   /** Schwer verletzt: bleibt liegen, bis der Rettungswagen kommt. */
   injured?: boolean;
+  /** War schon Schaulustiger (nur einmal). */
+  gawked?: boolean;
   /** Wurde schon überfallen (nur einmal beraubbar). */
   robbed?: boolean;
   state: State;
@@ -193,7 +198,8 @@ export class PedestrianManager {
     if (!p.help) return;
     if (p.help.mode === 'report') { p.human.phone(false); p.human.hold(null); }
     if (p.help.mode === 'witness') p.human.wave(false);
-    const moved = p.help.mode === 'aid' || p.help.mode === 'call' || p.help.mode === 'witness';
+    if (p.help.mode === 'gawk' && p.help.done) { p.human.phone(false); p.human.hold(null); }
+    const moved = p.help.mode === 'aid' || p.help.mode === 'call' || p.help.mode === 'witness' || p.help.mode === 'gawk';
     p.human.crouch(0);
     p.help = undefined;
     if (moved) this.reanchor(p); // war unterwegs zum Opfer oder zum Standplatz: ohne Sprung zurück aufs Raster
@@ -209,7 +215,7 @@ export class PedestrianManager {
       if (p.state !== 'walk' || p.angry) continue;
       const d = Math.hypot(p.x - x, p.z - z);
       if (d <= HANDS_RANGE && p.freezeT === undefined) { this.alarm(p.x, p.z, 0.1, 7); p.flee = { x, z }; p.freezeT = ROB_FREEZE; }
-      else if (d >= CALLER_RANGE[0] && d <= CALLER_RANGE[1] && !p.bridge && !p.injured && !p.help && !p.dodge && d < best) { caller = p; best = d; } // nicht schon Helfer oder Zeuge
+      else if (d >= CALLER_RANGE[0] && d <= CALLER_RANGE[1] && !p.bridge && !p.injured && (!p.help || p.help.mode === 'gawk') && !p.dodge && d < best) { caller = p; best = d; } // nicht schon Helfer oder Zeuge
     }
     const already = this.peds.find((p) => p.help?.mode === 'report' && Math.hypot(p.help.x - x, p.help.z - z) < 40);
     if (already) return already; // dieselbe Tat ist schon gemeldet (z. B. über `witnessCrime`): kein zweiter Anrufer
@@ -230,7 +236,7 @@ export class PedestrianManager {
     if (this.peds.some((p) => p.help?.mode === 'report' && Math.hypot(p.help.x - x, p.help.z - z) < 40)) return true;
     let caller: Ped | null = null, best = Infinity;
     for (const p of this.peds) {
-      if (p.state !== 'walk' || p.angry || p.injured || p.bridge || p.hp <= 0 || p.help || p.dodge) continue; // Helfer und wartende Zeugen behalten ihre Rolle
+      if (p.state !== 'walk' || p.angry || p.injured || p.bridge || p.hp <= 0 || (p.help && p.help.mode !== 'gawk') || p.dodge) continue; // Helfer und wartende Zeugen behalten ihre Rolle
       const d = Math.hypot(p.x - x, p.z - z);
       if (d < WITNESS_MIN || d > r) continue;
       if (!heard && los && !los(p.x, p.z, x, z)) continue;
@@ -254,6 +260,28 @@ export class PedestrianManager {
     const k = d > 0.3 ? dist / d : 0;
     const stand = sidewalkPoint(d > 0.3 ? x + dx * k : x + dist, d > 0.3 ? z + dz * k : z); // auf dem Gehweg, nicht auf der Fahrbahn
     p.help = { x, z, mode: 'witness', t: WITNESS_WAIT, stand, culprit };
+  }
+
+  /**
+   * Schaulustige: Passanten in der Nähe eines Wracks bei (x, z) bleiben eine Weile auf dem Gehweg stehen und schauen,
+   * manche filmen mit dem Handy. Gefahr, Schüsse und Treffer vertreiben sie. Ohne `Math.random` (Dauer und Handy aus dem
+   * Tempo der Figur), damit der Zufallsstrom der Tests nicht verrutscht.
+   */
+  gather(x: number, z: number): number {
+    let n = this.peds.filter((p) => p.help?.mode === 'gawk' && Math.hypot(p.help.x - x, p.help.z - z) < 6).length;
+    for (const p of this.peds) {
+      if (n >= GAWK_MAX) break;
+      if (p.gawked || p.state !== 'walk' || p.angry || p.injured || p.bridge || p.hp <= 0 || p.help || p.dodge || p.panic > 0 || p.freezeT !== undefined) continue;
+      const dx = p.x - x, dz = p.z - z, d = Math.hypot(dx, dz);
+      if (d > GAWK_RECRUIT) continue;
+      const a = Math.atan2(dz, dx) + (n - (GAWK_MAX - 1) / 2) * 0.45; // von der eigenen Seite, nebeneinander
+      const k = (p.speed * 7.31) % 1;
+      this.alertPed(p);
+      p.gawked = true;
+      p.help = { x, z, mode: 'gawk', t: 20 + k * 15, stand: sidewalkPoint(x + Math.cos(a) * GAWK_STAND, z + Math.sin(a) * GAWK_STAND) };
+      n++;
+    }
+    return n;
   }
 
   /** Bis zu `n` Passanten in der Nähe haben die Tat des Spielers gesehen und warten als Zeugen (Sonderkommission). */
@@ -309,13 +337,14 @@ export class PedestrianManager {
     if (this.peds.some((p) => p.help?.mode === 'spot')) return true;
     let caller: Ped | null = null, best = Infinity;
     for (const p of this.peds) {
-      if (p.state !== 'walk' || p.angry || p.injured || p.bridge || p.help || p.panic > 0 || p.freezeT !== undefined) continue;
+      if (p.state !== 'walk' || p.angry || p.injured || p.bridge || (p.help && p.help.mode !== 'gawk') || p.panic > 0 || p.freezeT !== undefined) continue;
       const d = Math.hypot(p.x - px, p.z - pz);
       if (d < WITNESS_MIN || d > SPOT_RANGE || d >= best) continue;
       if (los && !los(p.x, p.z, px, pz)) continue;
       caller = p; best = d;
     }
     if (!caller) return false;
+    this.dropHelp(caller);
     caller.help = { x: px, z: pz, mode: 'spot', t: SPOT_TIME };
     caller.human.phone(true); caller.human.hold(new THREE.Mesh(phoneGeo, phoneMat));
     return true;
@@ -374,7 +403,8 @@ export class PedestrianManager {
     for (const v of this.peds) {
       if (v.state !== 'down' || v.downT < 1.2 || (v.hp > 0 && !v.injured)) continue;
       for (const p of this.peds) {
-        if (p === v || p.state !== 'walk' || p.panic > 0 || p.angry || p.help || Math.hypot(p.x - v.x, p.z - v.z) > 24) continue;
+        if (p === v || p.state !== 'walk' || p.panic > 0 || p.angry || (p.help && p.help.mode !== 'gawk') || Math.hypot(p.x - v.x, p.z - v.z) > 24) continue;
+        if (p.help && (!v.called || !v.aided)) this.dropHelp(p); // Schaulustiger wird zum Helfer
         if (!v.called && Math.random() < 0.6) { v.called = true; p.help = { x: v.x, z: v.z, mode: 'call', t: 4 }; }
         else if (!v.aided && v.hp > 0 && Math.random() < 0.6) { v.aided = true; p.help = { x: v.x, z: v.z, mode: 'aid', t: 9 }; }
       }
@@ -628,7 +658,7 @@ export class PedestrianManager {
       }
 
       if (p.help) { // geht zum Opfer, kniet dort (Hilfe) oder telefoniert (Anruf)
-        if (p.help.mode === 'aid' || p.help.mode === 'call' || p.help.mode === 'witness') this.offGraph(p);
+        if (p.help.mode === 'aid' || p.help.mode === 'call' || p.help.mode === 'witness' || p.help.mode === 'gawk') this.offGraph(p);
         const h = p.help, dx = h.x - p.x, dz = h.z - p.z, d = Math.hypot(dx, dz);
         if (p.panic > 0) this.dropHelp(p);
         else if (h.mode === 'spot') { // hat den Gesuchten erkannt, schaut hin und telefoniert
@@ -642,6 +672,22 @@ export class PedestrianManager {
           p.human.animate(0, dt);
           h.t -= dt;
           if (h.t <= 0) { this.dropHelp(p); this.becomeWitness(p, h.x, h.z, Math.max(WITNESS_STAND_FAR, Math.min(Math.hypot(p.x - h.x, p.z - h.z), 14)), true); this.onReport.forEach((f) => f(h.x, h.z)); } // bleibt als Zeuge
+          continue;
+        } else if (h.mode === 'gawk') { // stellt sich an den Gehweg und schaut, manche filmen
+          const st = h.stand!, sx = st.x - p.x, sz = st.z - p.z, sd = Math.hypot(sx, sz), g = p.human.group;
+          if (sd > 0.4) {
+            p.x += (sx / sd) * 1.4 * dt; p.z += (sz / sd) * 1.4 * dt;
+            g.rotation.y = Math.atan2(sx, sz);
+            g.position.set(p.x, groundHeight(p.x, p.z, g.position.y + 0.5), p.z);
+            if (world) { world.resolveCollisions(g.position, 0.35); p.x = g.position.x; p.z = g.position.z; }
+            p.human.animate(1.4, dt);
+          } else {
+            g.rotation.y = Math.atan2(dx, dz);
+            if (!h.done && (p.speed * 13.7) % 1 < 0.5) { h.done = true; p.human.phone(true); p.human.hold(new THREE.Mesh(phoneGeo, phoneMat)); } // filmt
+            p.human.animate(0, dt);
+          }
+          h.t -= dt;
+          if (h.t <= 0) this.dropHelp(p);
           continue;
         } else if (h.mode === 'witness') { // wartet am Ort auf die Polizei, beim Gespräch zum Beamten gedreht und gestikulierend
           const st = h.stand ?? { x: p.x, z: p.z }, sx = st.x - p.x, sz = st.z - p.z, sd = Math.hypot(sx, sz);
