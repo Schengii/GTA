@@ -1,19 +1,45 @@
 import { PROPERTIES, propertyPos } from '../gameplay/home';
 import { PIER_X, PIER_Z, ROAD_OFFSET, TUNNEL_X, TUNNEL_Z, WILD_ROAD_SPACING, bridgeNear, riverCenter, terrainHeight } from './terrain';
+import { generateChunk } from './city';
+import { HUB_X0, HUB_Z0 } from './hub';
+import { AIRPORT_DOOR } from './airport';
+import { FIELD_DOOR } from './airfield';
+import { BASE_GATES } from './military';
 
-/** Schnellreise-Ziele (Pausenmenü): Stadt, eigene Immobilien, Strand, Pier, Wüste, Hügel, Brücke, Tunnel. */
-export function travelSpots(properties: readonly (keyof typeof PROPERTIES)[], startX: number, startZ: number) {
-  let beachZ = 1400;
-  for (let z = 900; z < 3000; z += 8) if (terrainHeight(ROAD_OFFSET, z) < 0.2) { beachZ = z - 40; break; }
+export interface TravelSpot { name: string; group: string; x: number; z: number; heading: number }
+
+/** Läden in der Innenstadt: jeweils der Eingang, der der Stadtmitte am nächsten liegt. */
+const SHOP_SPOTS = [['hospital', 'Krankenhaus'], ['police', 'Polizeiwache'], ['gun', 'Waffenladen'], ['dealer', 'Autohaus'], ['garage', 'Werkstatt'], ['bank', 'Bank']] as const;
+let shopCache: TravelSpot[] | null = null;
+function shopSpots(): TravelSpot[] {
+  if (shopCache) return shopCache;
+  const doors: ReturnType<typeof generateChunk>['shops'] = [];
+  for (let cx = -3; cx <= 3; cx++) for (let cz = -3; cz <= 3; cz++) doors.push(...generateChunk(cx, cz).shops);
+  return (shopCache = SHOP_SPOTS.flatMap(([kind, name]) => {
+    const s = doors.filter((d) => d.kind === kind).sort((a, b) => Math.hypot(a.x, a.z) - Math.hypot(b.x, b.z))[0];
+    return s ? [{ name, group: 'Stadt', x: s.x + s.nx * 1.8, z: s.z + s.nz * 1.8, heading: Math.atan2(-s.nx, -s.nz) }] : [];
+  }));
+}
+
+/** Schnellreise-Ziele (Pausenmenü), nach Gruppen: Stadt, eigene Immobilien, Flug und Militär, Ausflugsziele. */
+export function travelSpots(properties: readonly (keyof typeof PROPERTIES)[], startX: number, startZ: number): TravelSpot[] {
+  let beachZ = 700; // letzter trockener Sand: 24 m vor der Stelle, an der das Gelände unter den Meeresspiegel fällt
+  for (let z = 500; z < 3000; z += 8) if (terrainHeight(ROAD_OFFSET + 12, z) < -0.2) { beachZ = z - 24; break; }
   const zr = ROAD_OFFSET - 8 * WILD_ROAD_SPACING, br = bridgeNear(zr, 0.1);
+  const at = (group: string, name: string, x: number, z: number, heading: number): TravelSpot => ({ name, group, x, z, heading });
   return [
-    { name: 'Stadtmitte', x: startX, z: startZ, heading: 0 },
-    ...properties.map((id) => { const d = propertyPos(id).door; return { name: PROPERTIES[id].name, x: d.x + 1.8, z: d.z, heading: Math.PI / 2 }; }),
-    { name: 'Strand', x: ROAD_OFFSET + 12, z: beachZ, heading: 0 },
-    { name: 'Pier', x: PIER_X, z: PIER_Z - 14, heading: 0 },
-    { name: 'Wüste', x: 2700, z: ROAD_OFFSET + 6, heading: Math.PI / 2 },
-    { name: 'Hügelland', x: -2400, z: ROAD_OFFSET + 6, heading: -Math.PI / 2 },
-    { name: 'Brücke über den Fluss', x: (br ? br.xc : riverCenter(zr)) - 60, z: zr + 3, heading: Math.PI / 2 },
-    { name: 'Tunnel', x: TUNNEL_X + 3, z: TUNNEL_Z + 135, heading: Math.PI },
+    at('Stadt', 'Stadtmitte', startX, startZ, 0),
+    at('Stadt', 'Hauptbahnhof', HUB_X0 + 36, HUB_Z0 + 19, Math.PI), // vor dem Fahrkartenschalter
+    ...shopSpots(),
+    ...properties.map((id) => { const d = propertyPos(id).door; return at('Zuhause', PROPERTIES[id].name, d.x + 1.8, d.z, Math.PI / 2); }),
+    at('Flug und Militär', 'Flughafen', AIRPORT_DOOR.x, AIRPORT_DOOR.z, Math.PI),
+    at('Flug und Militär', 'Stadtflughafen', FIELD_DOOR.x, FIELD_DOOR.z, Math.PI),
+    at('Flug und Militär', 'Militärbasis (Tor)', BASE_GATES[0].x, BASE_GATES[0].z, Math.PI / 2),
+    at('Ausflug', 'Strand', ROAD_OFFSET + 12, beachZ, 0),
+    at('Ausflug', 'Pier', PIER_X, PIER_Z - 14, 0),
+    at('Ausflug', 'Wüste', 2700, ROAD_OFFSET + 6, Math.PI / 2),
+    at('Ausflug', 'Hügelland', -2400, ROAD_OFFSET + 6, -Math.PI / 2),
+    at('Ausflug', 'Brücke über den Fluss', (br ? br.xc : riverCenter(zr)) - 60, zr + 3, Math.PI / 2),
+    at('Ausflug', 'Tunnel', TUNNEL_X + 3, TUNNEL_Z + 135, Math.PI),
   ];
 }

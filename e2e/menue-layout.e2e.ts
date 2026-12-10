@@ -23,6 +23,7 @@ for (const [w, h] of [[1280, 720], [800, 450]] as const) test(`Menütitel passen
     '(m) => m.showBusted(500, true, 120, true)',
     '(m) => m.showDeath("GESTORBEN", 120)',
     '(m) => m.showPause()',
+    '(m) => m.showTravel(["Stadt","Stadt","Stadt","Stadt","Stadt","Stadt","Stadt","Stadt","Zuhause","Zuhause","Zuhause","Zuhause","Zuhause","Flug","Flug","Flug","Ausflug","Ausflug","Ausflug","Ausflug","Ausflug","Brücke über den Fluss"].map((g, i) => ({ name: "Brücke über den Fluss " + i, group: g })), () => {})',
   ]) {
     await page.evaluate(`(${show})(window.__game.ui.menus)`);
     expect(await fits(page), show).toBe('ok');

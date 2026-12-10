@@ -318,11 +318,11 @@ export class Menus {
   }
 
   /** Schnellreise-Auswahl; `back` führt ins Pausenmenü zurück. */
-  showTravel(names: string[], back: () => void) {
+  showTravel(spots: { name: string; group: string }[], back: () => void) {
     this.statsBack = back;
-    this.render('m-pause', `
+    this.render('m-pause m-travel', `
       <div class="m-title small">Schnellreise</div>
-      ${names.map((n, i) => `<button ${i === 0 ? 'class="primary"' : ''} data-act="travelto" data-i="${i}">${esc(n)}</button>`).join('')}
+      ${spots.map((s, i) => `${s.group === spots[i - 1]?.group ? '' : `${i ? '</div>' : ''}<div class="m-group">${esc(s.group)}</div><div class="m-grid">`}<button ${i === 0 ? 'class="primary"' : ''} data-act="travelto" data-i="${i}">${esc(s.name)}</button>`).join('')}</div>
       <button data-act="statsback">Zurück</button>
       <div class="m-hint">Esc: zurück</div>`);
     this.setKeys((e) => { if (e.code === 'Escape') { e.preventDefault(); e.stopPropagation(); this.act('statsback'); } });
