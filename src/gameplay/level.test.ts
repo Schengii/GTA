@@ -46,7 +46,7 @@ describe('Spieler-Level', () => {
 });
 
 import { priceFactor, MAX_LEVEL as ML } from './level';
-import { buy } from './shops';
+import { buy } from './shopBuy';
 import { PlayerStats } from './health';
 describe('Treuerabatt', () => {
   it('Faktor sinkt je Stufe, ist gedeckelt und senkt den Ladenpreis', () => {

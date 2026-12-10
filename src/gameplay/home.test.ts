@@ -3,7 +3,8 @@ import { OUTFITS, PROPERTIES, UPGRADES, buyUpgrade, propertyFloors, syncVisuals,
 import { PlayerStats } from './health';
 import { Loadout } from '../combat/weapons';
 import { generateChunk, CHUNK_CELLS, REALTOR_LOT, civicLot } from '../world/city';
-import { REALTOR_STOCK, SHOPS, buy } from './shops';
+import { REALTOR_STOCK, SHOPS } from './shops';
+import { buy } from './shopBuy';
 import { isCityChunk } from '../world/terrain';
 
 describe('Immobilien', () => {

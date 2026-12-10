@@ -2,7 +2,8 @@ import { describe, expect, it } from 'vitest';
 import { TUNE_MAX, baseKey, decodeVehicle, emptyTune, encodeVehicle, tuneCost, tunedStats } from './tuning';
 import { Vehicle, VEHICLE_SPECS } from '../vehicles/vehicle';
 import { parseSave, serializeSave } from './save';
-import { buy, SHOPS } from './shops';
+import { SHOPS } from './shops';
+import { buy } from './shopBuy';
 import { PlayerStats } from './health';
 import { parkVehicle, emptyHome, parseHome } from './home';
 
