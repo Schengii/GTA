@@ -26,6 +26,8 @@ export const WITNESS_WAIT = 20;
 export const MERGE_DIST = 40;
 /** Nach einer Meldung sucht die Polizei so viel länger, bevor die Fahndung abkühlt (s). */
 export const REPORT_GRACE = 15;
+/** So lange nach Beginn einer Fahndung bleibt der erste Stern mindestens bestehen (s): die Streife soll ankommen können. */
+export const FIRST_STAR_GRACE = 20;
 
 export class Wanted {
   /**
@@ -47,6 +49,8 @@ export class Wanted {
   lethal = false;
   /** Sekunden seit die Polizei den Spieler zuletzt nah gesehen hat. */
   unseen = 0;
+  /** Sekunden seit Beginn der laufenden Fahndung. */
+  private age = 0;
 
   get stars() { return starsForHeat(this.heat); }
 
@@ -61,7 +65,7 @@ export class Wanted {
   /** Schwere Tat begangen (nur sinnvoll, solange gefahndet wird). */
   markLethal() { this.lethal = true; }
 
-  clear() { this.heat = 0; this.unseen = 0; this.lethal = false; this.pending.length = 0; }
+  clear() { this.heat = 0; this.unseen = 0; this.age = 0; this.lethal = false; this.pending.length = 0; }
 
   /**
    * Straftat auf der Straße: zählt nur, wenn sie jemand bemerkt. `pts` Hitze, `min` Mindesthitze (wie `atLeast`), `lethal`
@@ -121,11 +125,15 @@ export class Wanted {
    */
   update(dt: number, copNear: boolean, farAway = false, hidden = false) {
     this.tickPending(dt);
-    if (this.heat <= 0) { this.lethal = false; return; }
+    if (this.heat <= 0) { this.lethal = false; this.age = 0; return; }
+    this.age += dt;
     if (copNear) { this.unseen = 0; return; }
     this.unseen += dt;
     // Nach 8 s ohne Sichtkontakt kühlt die Fahndung ab, nach 4 s wenn die Polizei weit weg ist (doppelt so schnell)
     // Versteckt (Tunnel, Parkhaus, Gebäude) oder weit weg: schneller vergessen
-    if (this.unseen > (farAway || hidden ? 4 : 8)) this.heat = Math.max(0, this.heat - dt * (farAway ? 2 : 1) * (hidden ? 2.5 : 1));
+    if (this.unseen > (farAway || hidden ? 4 : 8)) {
+      const floor = this.age < FIRST_STAR_GRACE ? Math.min(this.heat, STAR_THRESHOLDS[0]) : 0;
+      this.heat = Math.max(floor, this.heat - dt * (farAway ? 2 : 1) * (hidden ? 2.5 : 1));
+    }
   }
 }
