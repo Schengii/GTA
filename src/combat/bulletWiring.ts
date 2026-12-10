@@ -12,7 +12,7 @@ import { OFFICER_DAMAGE, ARMY_HELI_DAMAGE, type PoliceManager, type Officer } fr
 import { HELI_DAMAGE } from '../npc/helicopter';
 import type { Particles } from '../render/particles';
 import type { Sfx } from '../audio/sfx';
-import { STAR_THRESHOLDS, type Wanted } from '../gameplay/wanted';
+import { STAR_THRESHOLDS, type Wanted, COP_KILL_HEAT, SHOT_HEAT_MAX } from '../gameplay/wanted';
 import type { PlayerStats } from '../gameplay/health';
 import type { Foe } from '../gameplay/businessWiring';
 
@@ -139,7 +139,7 @@ export function createBulletHits(env: BulletEnv) {
         env.sfx.crash(5);
         // Story-Fahrzeuge zählen Schüsse nicht (siehe Auftragstext)
         if (!(mine && env.isStoryVehicle(h.v))) env.damageVehicle(h.v, mine ? 9 : 5);
-        if (mine && police.isCop(h.v)) wanted.crime(0.4);
+        if (mine && police.isCop(h.v)) wanted.crime(0.1, SHOT_HEAT_MAX);
         if (!mine && h.v === env.driving()) stats.damage(1.5, 0.15); // Splitter
         break;
       case 'ped': {
@@ -152,7 +152,7 @@ export function createBulletHits(env: BulletEnv) {
         blood(px, py, pz);
         const res = police.damageOfficer(h.o, h.zone === 'head' ? b.damage * HEAD_MULT : b.damage);
         env.hitMarker(res === 'killed');
-        wanted.crime(res === 'killed' ? 3 : 1);
+        if (res === 'killed') wanted.crime(COP_KILL_HEAT); // Treffer zählen schon über onOfficerHurt
         if (res === 'killed') { stats.earn(h.zone === 'head' ? 75 : 50); env.onKill('cop', h.o.x, h.o.z); }
         break;
       }

@@ -1,3 +1,4 @@
+import { COP_HIT_HEAT, COP_KILL_HEAT, COP_MIN_HEAT } from './wanted';
 import type { Vehicle } from '../vehicles/vehicle';
 import type { PoliceManager } from '../npc/police';
 
@@ -58,11 +59,11 @@ export function createPoliceEvents(police: PoliceManager, env: PoliceEventsEnv) 
     env.fireShell(x, y, z, lx - x, 0.4 - y, lz - z, SHELL_SPEED, t + 0.05);
     env.shell({ t, x: lx, z: lz });
   });
-  police.onOfficerHurt.push(() => { env.wanted.crime(1); env.wanted.atLeast(8); env.wanted.markLethal(); });
+  police.onOfficerHurt.push(() => { env.wanted.crime(COP_HIT_HEAT); env.wanted.atLeast(COP_MIN_HEAT); env.wanted.markLethal(); });
   police.onRunOver.push((o, v, killed) => {
     if (v !== env.driving()) return;
-    env.wanted.crime(killed ? 2 : 1);
-    env.wanted.atLeast(killed ? 15 : 8);
+    env.wanted.crime(killed ? COP_KILL_HEAT : COP_HIT_HEAT);
+    env.wanted.atLeast(COP_MIN_HEAT);
     env.wanted.markLethal();
     env.sfx.crash(6);
     if (killed) { env.earn(50); env.onKill('cop', o.x, o.z); }

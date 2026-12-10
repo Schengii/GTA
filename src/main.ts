@@ -74,7 +74,7 @@ import { signalState, grid as powerGrid } from './traffic/signals';
 import { createBlackout, seededRng } from './gameplay/blackout';
 import { createAmbientCrash } from './gameplay/ambientCrash';
 import { BUST_PENALTY, DEATH_PENALTY, PENALTY_KEEP, PlayerStats, penaltyCap } from './gameplay/health';
-import { STAR_THRESHOLDS, Wanted } from './gameplay/wanted';
+import { STAR_THRESHOLDS, Wanted, COP_KILL_HEAT, COP_MIN_HEAT, SHOT_HEAT_MAX } from './gameplay/wanted';
 import { clearSave, loadSave, writeSave } from './gameplay/save';
 import { completionNews, completionParts, type CompletionPart } from './gameplay/completion';
 import type { HeistDirector } from './gameplay/bankHeist';
@@ -307,7 +307,7 @@ function gainXp(n: number) {
   banner(`LEVEL ${lv}!  +${money(reward)}${ups.map(perkText).join('')}`);
 }
 function onKill(kind: 'ped' | 'cop', x: number, z: number) {
-  if (kind === 'ped') { progress.kills++; wanted.offense(0, { x, z, r: 45, min: 8, lethal: true }); } else { progress.copKills++; wanted.atLeast(15); wanted.markLethal(); }
+  if (kind === 'ped') { progress.kills++; wanted.offense(0, { x, z, r: 45, min: 8, lethal: true }); } else { progress.copKills++; wanted.atLeast(COP_MIN_HEAT); wanted.markLethal(); }
   gainXp(kind === 'ped' ? XP.kill : XP.copKill);
   dropAt(x, z);
 }
@@ -1945,7 +1945,7 @@ const playerFire = createPlayerFire({
   camera, scene, bullets, grenades, particles, sfx, pedestrians, loadout, city, vehicles,
   player: () => player, driving: () => driving, indoors: () => !!interior, gunDown, triggerDown, carAim: carAiming, yaw: () => yaw,
   aimAssist, crosshairAssist, crosshairPoint, shotHeard,
-  onShot: (crime) => { progress.shots++; if (crime > 0 && !bizRun.selfDefense(player.position.x, player.position.z)) wanted.offense(crime, { r: 70, heard: true }); }, // Notwehr am eigenen Laden
+  onShot: (crime) => { progress.shots++; if (crime > 0 && !bizRun.selfDefense(player.position.x, player.position.z)) wanted.offense(crime, { r: 70, heard: true, max: SHOT_HEAT_MAX }); }, // Notwehr am eigenen Laden
   noteShot: (x, z) => stalls.noteShot(x, z),
   crime: (n) => { wanted.offense(n, { r: 40 }); },
   recoil: (t) => { recoilT = t; },
@@ -1979,7 +1979,7 @@ function melee() {
   } else {
     const res = police.damageOfficer(t.o, strike.damage, { stun: strike.stun });
     blood(t.o.x, 1.3, t.o.z); hitMarker(res === 'killed' || strike.stun > 0);
-    wanted.crime(res === 'killed' ? 3 : 1);
+    if (res === 'killed') wanted.crime(COP_KILL_HEAT);
     if (res === 'killed') { stats.earn(50); loadout.addAmmo('pistol', 8); onKill('cop', t.o.x, t.o.z); }
   }
 }

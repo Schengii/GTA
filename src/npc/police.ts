@@ -227,6 +227,8 @@ export const STILL_SPEED = 3.5;
 /** Besatzung steigt aus: Abstand zum stehenden Spieler, Wartezeit, Beamte je Wagen und höchstens so viele ausgestiegene gleichzeitig. */
 /** So lange (s) wartet ein Streifenwagen nach der Fahndung auf seine Besatzung. */
 export const BOARD_BACK_MAX = 14;
+/** Ausgestiegene Beamte laufen zum Wagen zurück, wenn der Spieler so weit vom Wagen weg ist (m) oder so schnell flieht (m/s). */
+export const RECALL_DIST = 48, RECALL_SPEED = 9;
 export const DISMOUNT_DIST = 28, DISMOUNT_WAIT = 0.8, CREW_PER_CAR = 2;
 /** Absuchen ohne Sicht: Umkreis um den letzten bekannten Ort (m), längste Zeit je Suchpunkt (s). */
 export const SEARCH_R = 70, SEARCH_HOLD = 20;
@@ -541,6 +543,20 @@ export class PoliceManager {
     return o;
   }
 
+  /** Ein Beamter ist wieder eingestiegen. */
+  private board(c: Cop) {
+    c.crewOut = Math.max(0, (c.crewOut ?? 0) - 1);
+    c.dismountT = 0;
+  }
+
+  /** Beide Beamten sind ausgestiegen und keiner kommt zurück: der Wagen bleibt ohne Fahrer stehen (wegräumbar). */
+  private abandon(i: number, c: Cop) {
+    setBeacon(c, 0);
+    c.glowR?.removeFromParent(); c.glowB?.removeFromParent();
+    c.vehicle.aiControlled = false; c.vehicle.disposable = true;
+    this.cops.splice(i, 1);
+  }
+
   /** Streifenwagen steht beim stehenden Spieler: Beamte steigen links und rechts aus und laufen zu ihm. */
   private dismount(c: Cop, dt: number) {
     c.dismountT = (c.dismountT ?? 0) + dt;
@@ -593,16 +609,20 @@ export class PoliceManager {
         else if (dist > 400) { this.scene.remove(g); this.officers.splice(i, 1); }
         continue;
       }
-      if (stars < 1 && o.fromCar && o.car && !o.car.wrecked && (o.backT = (o.backT ?? 0) + dt) < BOARD_BACK_MAX) { // Fahndung vorbei: zurück zum Streifenwagen und einsteigen
+      const own = o.fromCar && o.car ? this.cops.find((k) => k.vehicle === o.car) : undefined; // gestohlene oder zerstörte Wagen zählen nicht
+      const recall = !!own && !own.vehicle.wrecked && (stars < 1 || targetSpeed > RECALL_SPEED || Math.hypot(own.vehicle.x - tx, own.vehicle.z - tz) > RECALL_DIST);
+      if (!recall) o.backT = 0;
+      if (recall && o.car) { // Fahndung vorbei oder Spieler fort: zurück zum Streifenwagen und einsteigen
+        o.backT = (o.backT ?? 0) + dt;
         const bx = o.car.x - o.x, bz = o.car.z - o.z, bd = Math.hypot(bx, bz);
-        if (bd < 1.8) { this.scene.remove(g); this.officers.splice(i, 1); continue; }
+        if (bd < 1.8 || o.backT >= BOARD_BACK_MAX) { this.board(own!); this.scene.remove(g); this.officers.splice(i, 1); continue; }
         o.human.setAim(false); o.human.hold(null);
         o.x += (bx / bd) * 3.2 * dt; o.z += (bz / bd) * 3.2 * dt;
         g.rotation.y = Math.atan2(bx, bz); g.position.set(o.x, groundHeight(o.x, o.z), o.z);
         o.human.animate(3.2, dt);
         continue;
       }
-      if (stars < 1 || (dist > 170 && !o.post)) { this.scene.remove(g); this.officers.splice(i, 1); continue; }
+      if (stars < 1 || (dist > 170 && !o.post)) { if (own) this.board(own); this.scene.remove(g); this.officers.splice(i, 1); continue; }
       if (o.post && dist < 16) o.post = false; // Spieler kommt nah: Posten greift an
       // Bewaffnet: bis ca. 9 m laufen, stehen bleiben und schießen. Nur Nahkampf (1 Stern): bis auf Schlagweite heran. Bei langsamem Ziel festnehmen
       const stopDist = mode === 'melee' || targetSpeed < STILL_SPEED ? 1.2 : 9; // steht der Spieler still, gehen auch bewaffnete bis an den Wagen, um ihn herauszuziehen
@@ -1068,7 +1088,12 @@ export class PoliceManager {
           this.onTankFire.forEach((f) => f(v.x + Math.sin(a) * 6, 2.2, v.z + Math.cos(a) * 6, tx, tz));
         }
       }
-      v.update(dt, { throttle, steer, handbrake: stars > 0 && dist < 20 && targetSpeed < 3.5 }, world);
+      let empty = false; // ohne Fahrer fährt nichts: solange jemand ausgestiegen ist, steht der Wagen
+      if ((c.crewOut ?? 0) > 0) {
+        empty = this.officers.some((o) => o.car === v && o.fromCar && o.hp > 0);
+        if (!empty && c.crewOut! >= CREW_PER_CAR) { v.update(dt, { throttle: 0, steer: 0, handbrake: true }, world); this.abandon(i, c); continue; }
+      }
+      v.update(dt, { throttle: empty ? 0 : throttle, steer: empty ? 0 : steer, handbrake: empty || (stars > 0 && dist < 20 && targetSpeed < 3.5) }, world);
     }
 
     if (stars > 0) { // Streifenwagen in der Nähe schließen sich der Verfolgung an
