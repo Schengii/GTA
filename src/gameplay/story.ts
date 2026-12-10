@@ -93,6 +93,8 @@ export class StoryRunner {
     this.phase = this.index >= chapters.length ? 'done' : 'offer';
   }
 
+  /** Anzahl der Kapitel (0, solange sie nicht geladen sind). */
+  get total() { return this.chapters.length; }
   /** Kapitel geladen? */
   get ready() { return this.chapters.length > 0; }
 
