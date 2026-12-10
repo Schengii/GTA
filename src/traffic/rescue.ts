@@ -1,8 +1,7 @@
 import * as THREE from 'three';
 import { VEHICLE_SPECS, Vehicle, type VehicleSpec } from '../vehicles/vehicle';
 import type { ChunkManager } from '../world/chunkManager';
-import { CHUNK_SIZE } from '../world/dims';
-import { isCityChunk } from '../world/terrain';
+import { onLand } from './wildAccess';
 import { FIRE_LOTS, EMS_LOTS, groundHeight, scrapGateNear } from '../world/city';
 import { createHuman, type Human } from '../npc/human';
 import { TowRig } from './towAnim';
@@ -301,7 +300,7 @@ export class RescueService {
       for (const v of this.vehicles) {
         if (!v.wrecked || this.incidents.length >= 3 || this.hooks.skip(v) || this.incidents.some((n) => n.wreck === v)) continue;
         if (v.spec.kind === 'boat' || v.spec.kind === 'tank') continue;
-        if (Math.hypot(v.x - px, v.z - pz) > 250 || !isCityChunk(Math.floor(v.x / CHUNK_SIZE), Math.floor(v.z / CHUNK_SIZE))) continue;
+        if (Math.hypot(v.x - px, v.z - pz) > 250 || !onLand(v.x, v.z)) continue;
         v.burn = BURN_UNTIL_EXTINGUISHED;
         const inc: Incident = { wreck: v, phase: 'burn', t: 0, age: 0, fire: null, tow: null, cop: null, amb: null, copState: 'drive', ambState: 'pending', ambT: 0 };
         // Verletzter liegt neben dem Wrack

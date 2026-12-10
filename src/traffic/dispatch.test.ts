@@ -94,12 +94,16 @@ describe('Notruf: Sonderfälle', () => {
     expect(vehicles[0].hp).toBeGreaterThanOrEqual(MIN_HP);
     expect(svc.calls.length).toBe(1);
   });
-  it('außerhalb der Stadt kein Einsatzwagen', () => {
-    const { svc } = setup();
+  it('im Umland kommt der Wagen auch, nur im Meer nicht', () => {
+    const { svc, vehicles } = setup();
     expect(dispatchableAt(PX, PZ)).toBe(true);
-    expect(dispatchableAt(-1200, 100)).toBe(false);
-    expect(svc.call('police', -1200, 100)).toBe(false);
-    expect(svc.calls.length).toBe(0);
+    expect(dispatchableAt(55, 3000)).toBe(false); // offenes Meer
+    expect(svc.call('police', 55, 3000)).toBe(false);
+    expect(svc.call('police', 2700, 61)).toBe(true); // Wüste
+    const car = vehicles[vehicles.length - 1];
+    expect(Math.hypot(car.x - 2700, car.z - 61)).toBeLessThan(110);
+    for (let t = 0; t < 40 && svc.calls[0]?.phase !== 'serve'; t += 0.05) svc.update(0.05, 2700, 61, null);
+    expect(svc.calls[0]?.phase).toBe('serve');
   });
 });
 

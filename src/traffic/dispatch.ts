@@ -7,8 +7,7 @@ import { DIRS, ROAD_CENTER, laneOffset } from './trafficAI';
 import { CELL } from '../world/city';
 import { spawnOnRoad, type Responder } from './responder';
 import { POLICE_SPEC } from '../npc/police';
-import { CHUNK_SIZE } from '../world/dims';
-import { isCityChunk } from '../world/terrain';
+import { isWild, onLand, wildSpawnSpot } from './wildAccess';
 import { createHuman, type Human } from '../npc/human';
 
 /** Notruf vom Handy: Polizei (110), Rettungswagen (112), Feuerwehr. */
@@ -28,6 +27,7 @@ interface Call { /** Harte Obergrenze (FINAL_LIMIT) schon genutzt? */ final: boo
  * mindestens 11 m von der Kreuzungsmitte entfernt. Höchstens etwa 42 m vom Spieler weg.
  */
 export function roadSpotNear(px: number, pz: number): { x: number; z: number; heading: number } {
+  if (isWild(px, pz)) return wildSpawnSpot(px, pz, [14, 18], () => true) ?? { x: px + 14, z: pz, heading: -Math.PI / 2 };
   const rx = ROAD_CENTER + Math.round((px - ROAD_CENTER) / CELL) * CELL, rz = ROAD_CENTER + Math.round((pz - ROAD_CENTER) / CELL) * CELL;
   const awayFrom = (v: number, c: number) => (Math.abs(v - c) < 11 ? c + (v >= c ? 11 : -11) : v);
   if (Math.abs(px - rx) <= Math.abs(pz - rz)) { // Nord-Süd-Straße bei x = rx, Fahrtrichtung +z
@@ -40,8 +40,8 @@ export function roadSpotNear(px: number, pz: number): { x: number; z: number; he
 
 const specOf = (kind: DispatchKind) => kind === 'ambulance' ? VEHICLE_SPECS.ambulance : kind === 'fire' ? VEHICLE_SPECS.firetruck : POLICE_SPEC;
 
-/** Einsatzwagen fahren nur auf Stadtstraßen; im Gelände (Wüste, Hügel, Strand) bleiben sie hängen oder zerschellen. */
-export const dispatchableAt = (x: number, z: number) => isCityChunk(Math.floor(x / CHUNK_SIZE), Math.floor(z / CHUNK_SIZE));
+/** Einsatzwagen kommen überall hin, wo trockener Boden ist (im Umland über die Landstraße, traffic/wildAccess.ts). */
+export const dispatchableAt = (x: number, z: number) => onLand(x, z);
 /** So lange wartet der Einsatzwagen auf den Spieler, bevor er wieder abfährt. */
 export const SERVE_WAIT = 45;
 /** Mindest-Lebenspunkte eines Einsatzwagens im Dienst (von 100). */

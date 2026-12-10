@@ -4,6 +4,7 @@ import type { ChunkManager } from '../world/chunkManager';
 import { CELL, groundHeight } from '../world/city';
 import { CHUNK_SIZE } from '../world/dims';
 import { isCityChunk } from '../world/terrain';
+import { isWild, onLand, wildSpawnSpot } from '../traffic/wildAccess';
 import { DIRS, ROAD_CENTER, intersectionCenter, laneOffset } from '../traffic/trafficAI';
 import { LEAVE_WAIT, SCENE_R, driveRoute as driveTo, leaveSlow, sceneBusy, type RouteState as DriveState } from '../traffic/autodrive';
 import { approachOpen } from '../world/network';
@@ -89,11 +90,16 @@ export class Investigations {
   /** Tat melden: schickt (wenn nötig) einen Streifenwagen zum Tatort. */
   report(x: number, z: number, accident = false): boolean {
     if (this.list.length >= MAX_INVESTIGATIONS || this.list.some((n) => Math.hypot(n.x - x, n.z - z) < 40) || this.covered?.(x, z)) return false;
-    if (!isCityChunk(Math.floor(x / CHUNK_SIZE), Math.floor(z / CHUNK_SIZE))) return false;
+    const wild = isWild(x, z);
+    if (wild && !onLand(x, z)) return false;
     let cop: Cop | null = null;
-    const idle = this.police.dispatchIdle(x, z);
+    if (wild) { // Umland: die Streife kommt über die Landstraße
+      const s = wildSpawnSpot(x, z, [100, 130], (a, b) => !this.vehicles.some((w) => Math.hypot(w.x - a, w.z - b) < 12));
+      if (s) { cop = this.police.makeCopCar(s.x, s.z, s.heading); cop.vehicle.group.position.y = groundHeight(s.x, s.z); cop.vehicle.sync(); }
+    }
+    const idle = wild ? null : this.police.dispatchIdle(x, z);
     if (idle) cop = this.police.makeCopCar(idle.x, idle.z, idle.heading, undefined, idle);
-    else {
+    else if (!wild) {
       for (let tries = 0; tries < 12 && !cop; tries++) { // keine Wache in der Nähe: Wagen taucht auf einer Straße in 130 m Abstand auf
         const ang = Math.random() * Math.PI * 2, gx = x + Math.cos(ang) * 130, gz = z + Math.sin(ang) * 130;
         if (!isCityChunk(Math.floor(gx / CHUNK_SIZE), Math.floor(gz / CHUNK_SIZE))) continue;

@@ -66,7 +66,7 @@ export function createPhoneEnv(d: PhoneDeps): PhoneEnv {
       const bl = d.blocked(); if (bl) return bl;
       const p = d.pos(), info = DISPATCH_INFO[kind];
       if (d.indoors()) return 'Drinnen kommt kein Einsatzwagen. Geh nach draußen.';
-      if (!dispatchableAt(p.x, p.z)) return 'Hier draußen findet dich kein Einsatzwagen. Geh in die Stadt.';
+      if (!dispatchableAt(p.x, p.z)) return 'Mitten im Wasser findet dich kein Einsatzwagen.';
       if (kind === 'police' && wanted.stars > 0) { wanted.crime(2); wanted.atLeast(8); return 'Das war keine gute Idee: Der Anruf wurde zurückverfolgt!'; }
       if (dispatch.busy(kind)) return `${info.name} ist schon unterwegs.`;
       if (kind === 'ambulance' && stats.health >= stats.maxHealth) return 'Dir fehlt nichts.';
