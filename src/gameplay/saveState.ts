@@ -20,6 +20,8 @@ export interface GameSnapshot {
   heat: number; lethal: boolean; jail: number;
   /** Unternehmen (`Business.toJSON()`). */
   business: BusinessSave;
+  /** Kopfgeld (`Bounty.toJSON()`), ungeprüft durchgereicht: das Modul wird nachgeladen. */
+  bounty?: unknown;
 }
 
 /** Endliche Zahl oder Ersatzwert: ein NaN würde als null gespeichert und `parseSave` verwürfe den ganzen Stand. */
@@ -34,6 +36,7 @@ export function snapshotToSave(s: GameSnapshot): Omit<SaveData, 'v'> {
     progress: s.progress, earned: s.earned, home: s.home, fleet: s.fleet, canisters: s.canisters,
     ...(s.heat > 0 ? { heat: s.heat, ...(s.lethal ? { lethal: true } : {}) } : {}), ...(s.jail > 0 ? { jail: s.jail } : {}),
     ...(s.business.owned.length || s.business.earned || s.business.defended ? { business: s.business } : {}),
+    ...(s.bounty ? { bounty: s.bounty } : {}),
   };
 }
 
@@ -58,7 +61,7 @@ export function settlePendingDeath(s: GameSnapshot, p: PendingDeath): GameSnapsh
     ...s,
     money: s.money - penaltyLoss(s.money, p.penalty, p.cap, p.keep),
     health: p.maxHealth, armor: 0, x: p.spot.x, z: p.spot.z,
-    heat: 0, lethal: false, jail: p.busted ? p.jail : 0,
+    heat: 0, lethal: false, jail: p.busted ? p.jail : 0, bounty: undefined, // Tod oder Festnahme beendet das Kopfgeld
     weapons: p.busted ? confiscatedSave(s.weapons) : s.weapons,
   };
 }
@@ -74,7 +77,7 @@ export function saveToState(d: SaveData): RestoredState {
     timeOfDay: d.timeOfDay, missionsCompleted: d.missionsCompleted, x: d.x, z: d.z, story: d.story, side: d.side,
     owned: d.owned, weapons: d.weapons, progress, home: parseHome(d.home), fleet: parseFleet(d.fleet), canisters: d.canisters ?? 0,
     heat: d.heat ?? 0, lethal: d.lethal === true, jail: d.jail ?? 0,
-    business: Business.parse(d.business).toJSON(),
+    business: Business.parse(d.business).toJSON(), bounty: d.bounty,
     maxHealth: maxHealthFor(levelOf(progress.xp)),
   };
 }
