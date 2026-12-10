@@ -1,0 +1,31 @@
+import { expect, test } from '@playwright/test';
+
+/** Jedes Ziel der Schnellreise führt an eine freie Stelle: nicht in Wänden, nicht unter Wasser, bei den Läden direkt am Eingang. */
+test('Schnellreise: alle Ziele sind frei begehbar', async ({ page }) => {
+  await page.goto('/?seed=2&manual&norender');
+  await page.waitForFunction(() => !!(window as any).__game);
+  const r = await page.evaluate(() => {
+    const g = (window as any).__game;
+    g.ui.start(); g.ui.setTestMode(true); g.step(0.05);
+    const key = (code: string) => { window.dispatchEvent(new KeyboardEvent('keydown', { code, bubbles: true })); window.dispatchEvent(new KeyboardEvent('keyup', { code, bubbles: true })); };
+    const click = (sel: string) => (document.querySelector(sel) as HTMLElement).click();
+    const open = () => { key('Escape'); g.step(0.05); click('#menus [data-act="travel"]'); };
+    open();
+    const names = [...document.querySelectorAll('#menus [data-act="travelto"]')].map((b) => b.textContent!);
+    const out: { name: string; push: number; y: number }[] = [];
+    for (let i = 0; i < names.length; i++) {
+      if (i) open();
+      click(`#menus [data-act="travelto"][data-i="${i}"]`);
+      const p = g.player.position, x0 = p.x, z0 = p.z;
+      for (let k = 0; k < 20; k++) { g.step(0.05); g.police.clear(); g.wanted.clear(); g.stats.health = 200; }
+      out.push({ name: names[i], push: +Math.hypot(p.x - x0, p.z - z0).toFixed(1), y: +p.y.toFixed(1) });
+    }
+    return out;
+  });
+  console.log('Schnellreise', JSON.stringify(r));
+  expect(r.length).toBeGreaterThanOrEqual(18);
+  for (const s of r) {
+    expect(s.push, s.name).toBeLessThan(0.8); // nicht aus einem Hindernis herausgeschoben
+    expect(s.y, s.name).toBeGreaterThan(-0.5);
+  }
+});

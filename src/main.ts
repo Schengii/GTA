@@ -2693,7 +2693,7 @@ const menus = new Menus({
     return `Gespeichert: ${REBINDABLE.find((x) => x.code === logical)?.label} = ${keyLabel(physical)}`;
   },
   onKeysReset: () => { bindings = {}; applyBindings(); showKeysMenu(); },
-  onTravel: () => menus.showTravel(travelSpots(home.properties, PLAYER_START.x, PLAYER_START.z).map((t) => t.name), () => menus.showPause()),
+  onTravel: () => menus.showTravel(travelSpots(home.properties, PLAYER_START.x, PLAYER_START.z), () => menus.showPause()),
   onTravelTo: (i) => {
     const t = travelSpots(home.properties, PLAYER_START.x, PLAYER_START.z)[i];
     if (!t || state !== 'paused') return;
