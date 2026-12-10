@@ -1,9 +1,13 @@
 import * as THREE from 'three';
+import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
+import type { ChunkData } from './city';
+import { CHUNK_SIZE } from './dims';
 import { type Geo, extrudeZ, merge, paint, rod, vbox, vcyl } from '../render/vcGeo';
 import { aircraftMat, planeModel } from '../vehicles/aircraftModels';
-import { AIRPORT, BASE, airportY, baseY } from './terrain';
-import { AIRPORT_FIRE, AIRPORT_RADAR, AIRPORT_TANKS, BASE_BARRELS, BASE_SANDBAGS, BASE_TENTS, CAR_PARK, FLOODLIGHTS, PARKED_HEADING, PARKED_PLANES, SITE_REACH } from './siteLayout';
+import { AIRPORT, BASE, FIELD, airportY, baseY, fieldY } from './terrain';
+import { AIRPORT_FIRE, AIRPORT_RADAR, AIRPORT_TANKS, BASE_BARRELS, BASE_SANDBAGS, BASE_TENTS, CAR_PARK, FIELD_CARS, FIELD_FLOODS, FIELD_GATE, FIELD_HELIPADS, FIELD_PARKED, FIELD_RADAR, FIELD_TANKS, FIELD_VEHICLES, FLOODLIGHTS, PARKED_HEADING, PARKED_PLANES, SITE_REACH } from './siteLayout';
 import { HELIPADS, RUNWAY } from './airport';
+import { FIELD_RUNWAY, FIELD_RUNWAY2, addAirfield } from './airfield';
 
 /**
  * Ausstattung von Flughafen und Militärbasis als eigene Meshes (nicht in den Chunk-Props, weil sie detailreicher sind):
@@ -42,40 +46,110 @@ function fireTruck(p: Geo[], x: number, y: number, z: number) {
   for (const sx of [-1, 1]) for (const dz of [-2.4, 2.6]) p.push(rod(x + sx * 1.15, y + 0.5, z + dz, x + sx * 1.4, y + 0.5, z + dz, 0.5, 0x161616, 8));
 }
 
+/** Tankwagen: Fahrerhaus, Tank (Zylinder entlang x), Schläuche, Warnstreifen. */
+function tankTruck(p: Geo[], x: number, y: number, z: number) {
+  p.push(vbox(1.9, 1.7, 2.3, x - 2.4, y + 1.35, z, 0xe8e8e2), vbox(0.05, 0.7, 2.0, x - 3.36, y + 1.7, z, 0x1c2a38));
+  p.push(rod(x - 1.3, y + 1.75, z, x + 3.2, y + 1.75, z, 1.05, 0xdcdcd6, 14), rod(x + 3.2, y + 1.75, z, x + 3.25, y + 1.75, z, 0.9, 0xb0b0aa, 14));
+  p.push(vbox(4.5, 0.18, 2.3, x + 1.0, y + 0.62, z, 0x3a3c40), vbox(4.5, 0.25, 0.04, x + 1.0, y + 1.2, z + 1.07, 0xc9302c), vbox(4.5, 0.25, 0.04, x + 1.0, y + 1.2, z - 1.07, 0xc9302c));
+  p.push(vbox(0.6, 0.5, 0.6, x + 1.0, y + 2.9, z, 0x8a8a84), rod(x + 3.3, y + 1.2, z + 0.6, x + 4.6, y + 0.1, z + 1.5, 0.06, 0x202020, 6));
+  wheels(p, x, y, z, 6.4, 2.1, 0.45);
+}
+
+/** Gepäckschlepper mit drei Wagen und Koffern. */
+function baggageTrain(p: Geo[], x: number, y: number, z: number) {
+  p.push(vbox(2.2, 0.9, 1.5, x, y + 0.75, z, 0xe0b400), vbox(0.8, 0.9, 1.3, x - 0.4, y + 1.6, z, 0x1c2a38), vbox(0.9, 0.06, 1.4, x - 0.4, y + 2.08, z, 0xe0b400));
+  wheels(p, x, y, z, 2.2, 1.3, 0.3);
+  for (let k = 1; k <= 3; k++) {
+    const cx = x + k * 3.2;
+    p.push(vbox(2.6, 0.12, 1.5, cx, y + 0.55, z, 0x3a6a9a), vbox(2.6, 0.06, 0.06, cx, y + 1.4, z + 0.72, 0x3a6a9a), vbox(2.6, 0.06, 0.06, cx, y + 1.4, z - 0.72, 0x3a6a9a));
+    for (const sx of [-1, 1]) for (const sz of [-1, 1]) p.push(rod(cx + sx * 1.25, y + 0.6, z + sz * 0.72, cx + sx * 1.25, y + 1.95, z + sz * 0.72, 0.03, 0x3a3c40, 4));
+    p.push(vbox(2.7, 0.05, 1.6, cx, y + 1.98, z, 0x2d4f73)); // Dach
+    for (let b = 0; b < 4; b++) p.push(vbox(0.5, 0.35 + (b % 2) * 0.12, 0.7, cx - 0.9 + b * 0.6, y + 0.8 + (b % 2) * 0.06, z + (b % 3 - 1) * 0.3, [0x7a2a2a, 0x2a2a2a, 0x2f5f9a, 0x5a5a20][b]));
+    wheels(p, cx, y, z, 2.4, 1.3, 0.22);
+    p.push(rod(cx - 1.6, y + 0.4, z, cx - 1.3, y + 0.5, z, 0.04, 0x202020, 4));
+  }
+}
+
+/** Passagiertreppe an der vorderen Tür eines abgestellten Jets (Treppe steigt zur Maschine an), Leitkegel ringsum. */
+function boardingStairs(p: Geo[], pl: { x: number; z: number; s: number }, y: number) {
+  const dx = pl.x - 4.4 * pl.s, dz = pl.z + 0.95 * pl.s + 3.2, top = y + 1.25 * pl.s + 0.3;
+  p.push(vbox(2.0, 0.6, 4.4, dx, y + 0.65, dz + 0.4, 0xf2f2ee), vbox(1.4, 0.9, 1.6, dx, y + 1.4, dz + 2.0, 0x1c2a38));
+  wheels(p, dx, y, dz + 0.4, 0.1, 2.0, 0.3);
+  const n = 8;
+  for (let k = 0; k < n; k++) p.push(vbox(1.3, 0.08, 0.38, dx, y + 1.0 + (top - y - 1.0) * (k / n), dz + 1.2 - k * 0.38, 0xc0c4ca));
+  for (const sx of [-1, 1]) p.push(rod(dx + sx * 0.68, y + 1.9, dz + 1.3, dx + sx * 0.68, top + 0.9, dz - 1.8, 0.04, 0xe0b400, 4));
+  p.push(vbox(1.4, 0.1, 0.8, dx, top, dz - 1.9, 0xc0c4ca));
+  for (let c = 0; c < 4; c++) { const a = (c / 4) * Math.PI * 2; p.push(vcyl(0.02, 0.18, 0.55, pl.x + Math.cos(a) * 9 * pl.s, y, pl.z + Math.sin(a) * 9 * pl.s, 0xff6a00, 8)); }
+}
+
+/** Flutlichtmast: Mast, Lampenfeld mit sechs Strahlern. */
+function floodMast(p: Geo[], x: number, y: number, z: number) {
+  p.push(rod(x, y, z, x, y + 14, z, 0.22, 0x8a8e94, 8), vbox(3.6, 1.6, 0.3, x, y + 14.4, z, 0x4a4d52));
+  for (let k = 0; k < 6; k++) p.push(vbox(0.9, 0.6, 0.12, x - 1.3 + (k % 3) * 1.3, y + 14.1 + Math.floor(k / 3) * 0.6, z + 0.2, 0xfff2c0));
+}
+
+/** Kerosintank mit Leiter und Warnband. */
+function fuelTank(p: Geo[], t: { x: number; z: number; r: number }, y: number) {
+  p.push(vcyl(t.r, t.r, 5, t.x, y, t.z, 0xe8e8e2, 14), vcyl(t.r + 0.05, t.r + 0.05, 0.5, t.x, y + 2.2, t.z, 0xc9302c, 14), vcyl(t.r * 0.9, t.r * 0.6, 0.5, t.x, y + 5, t.z, 0xcfd2d6, 14));
+  p.push(rod(t.x + t.r * 0.9, y, t.z, t.x + t.r * 0.9, y + 5, t.z, 0.04, 0x3a3c40, 4));
+}
+
+/** Geparktes Auto (Länge entlang z). */
+function parkedCar(p: Geo[], x: number, y: number, z: number, color: number) {
+  p.push(vbox(1.8, 0.6, 4.2, x, y + 0.65, z, color), vbox(1.6, 0.5, 2.2, x, y + 1.2, z - 0.1, 0x1c2a38));
+  for (const sx of [-1, 1]) for (const dz of [-1.35, 1.35]) p.push(rod(x + sx * 0.8, y + 0.32, z + dz, x + sx * 0.95, y + 0.32, z + dz, 0.32, 0x161616, 8));
+}
+
+/** Details des Stadtflughafens: Masten, Tanks, Fahrzeuge, Autos, Bahnnummern, PAPI, Radarsockel, Schranke, Fahnen. */
+function fieldGeometry(): Geo {
+  const y = fieldY(), p: Geo[] = [];
+  for (const f of FIELD_FLOODS) floodMast(p, f.x, y, f.z);
+  for (const t of FIELD_TANKS) fuelTank(p, t, y);
+  p.push(rod(FIELD_TANKS[0].x, y + 0.5, FIELD_TANKS[0].z + 3.6, FIELD_TANKS[2].x, y + 0.5, FIELD_TANKS[2].z + 3.6, 0.12, 0x6a6d70, 6));
+  tankTruck(p, FIELD_VEHICLES[0].x, y, FIELD_VEHICLES[0].z);
+  baggageTrain(p, FIELD_VEHICLES[1].x - 4.8, y, FIELD_VEHICLES[1].z);
+  for (const pl of FIELD_PARKED) if (pl.jet) boardingStairs(p, pl, y);
+  const cols = [0x2f6fb5, 0xc9302c, 0x39424a, 0xe0e0e0, 0x3c8d4f, 0x1a1a1e, 0xe2b93b, 0x8a4fb0];
+  FIELD_CARS.forEach((c, i) => parkedCar(p, c.x, y, c.z, cols[(i * 3) % cols.length]));
+  fireTruck(p, -1112, y, -23); fireTruck(p, -1104, y, -23);
+  for (const R of [FIELD_RUNWAY, FIELD_RUNWAY2]) {
+    paintGlyph(p, '0', R.x0 + 30, R.z - 2.2, y, 6, 'x+'); paintGlyph(p, '9', R.x0 + 30, R.z + 2.2, y, 6, 'x+');
+    paintGlyph(p, '2', R.x1 - 30, R.z + 2.2, y, 6, 'x-'); paintGlyph(p, '7', R.x1 - 30, R.z - 2.2, y, 6, 'x-');
+    for (let k = 0; k < 4; k++) { const z = R.z - R.w / 2 - 3 - k * 2.2; p.push(vbox(0.8, 0.5, 0.9, R.x0 + 40, y + 0.35, z, 0x4a4d52), vbox(0.05, 0.25, 0.6, R.x0 + 39.58, y + 0.45, z, k < 2 ? 0xffffff : 0xff2a1a)); }
+  }
+  for (const hp of FIELD_HELIPADS) paintGlyph(p, 'H', hp.x, hp.z, y, 6, 'z-', 0xe6e0c8);
+  p.push(vbox(4, 3, 4, FIELD_RADAR.x, y + 1.5, FIELD_RADAR.z, 0xc9ccd0), rod(FIELD_RADAR.x, y + 3, FIELD_RADAR.z, FIELD_RADAR.x, y + 7.5, FIELD_RADAR.z, 0.35, 0x8a8e94, 10));
+  for (let k = 0; k < 3; k++) { const fx = -1228 + k * 4; p.push(rod(fx, y, 13.5, fx, y + 8, 13.5, 0.06, 0xd7d9dc, 6), vbox(1.6, 1.0, 0.04, fx + 0.8, y + 7.3, 13.5, [0x2f6fb5, 0xf2c200, 0xc9302c][k])); }
+  // offene Schranke am Tor
+  p.push(vbox(0.4, 1.2, 0.4, -1083, y + 0.6, FIELD_GATE.z + 5.5, 0x5c6066), rod(-1083, y + 1.1, FIELD_GATE.z + 5.5, -1083, y + 6, FIELD_GATE.z + 6.3, 0.07, 0xc9302c, 6));
+  return merge(p);
+}
+
+/** Lichtflecken am Boden (additiv, Mitte hell, Rand schwarz): je Befeuerungspunkt ein kleiner, unter den Flutlichtmasten ein großer. */
+function fieldLightGeometry(): THREE.BufferGeometry {
+  const y = fieldY(), data = { props: [], glows: [] as { x: number; y: number; z: number; color: number }[], colliders: [], buildings: [], trims: [], labels: [], shops: [], gables: [] };
+  for (let cx = Math.floor(FIELD.x0 / CHUNK_SIZE); cx <= Math.floor(FIELD.x1 / CHUNK_SIZE); cx++)
+    for (let cz = Math.floor(FIELD.z0 / CHUNK_SIZE); cz <= Math.floor(FIELD.z1 / CHUNK_SIZE); cz++) addAirfield(data as unknown as ChunkData, cx, cz);
+  const spot = (x: number, z: number, r: number, color: number, k: number, lift: number) => {
+    const g = new THREE.CircleGeometry(r, 10);
+    g.deleteAttribute('uv'); g.deleteAttribute('normal');
+    g.rotateX(-Math.PI / 2); g.translate(x, y + lift, z);
+    const c = new THREE.Color(color).multiplyScalar(k), col = new Float32Array(g.attributes.position.count * 3);
+    col.set([c.r, c.g, c.b]); // nur die Mitte (Punkt 0) leuchtet, der Rand bleibt schwarz
+    g.setAttribute('color', new THREE.BufferAttribute(col, 3));
+    return g;
+  };
+  const spots = data.glows.filter((g) => g.y < y + 1).map((g) => spot(g.x, g.z, 3, g.color, 1, 0.14));
+  for (const f of FIELD_FLOODS) spots.push(spot(f.x, f.z, 24, 0xfff2c0, 0.6, 0.13));
+  return mergeGeometries(spots);
+}
+const fieldLightMat = new THREE.MeshBasicMaterial({ vertexColors: true, transparent: true, blending: THREE.AdditiveBlending, depthWrite: false, fog: false });
+
 function airportGeometry(): Geo {
   const y = airportY(), p: Geo[] = [];
-  // Tankwagen: Fahrerhaus, Tank (Zylinder entlang x), Schläuche, Warnstreifen
-  { const x = 2100, z = -545;
-    p.push(vbox(1.9, 1.7, 2.3, x - 2.4, y + 1.35, z, 0xe8e8e2), vbox(0.05, 0.7, 2.0, x - 3.36, y + 1.7, z, 0x1c2a38));
-    p.push(rod(x - 1.3, y + 1.75, z, x + 3.2, y + 1.75, z, 1.05, 0xdcdcd6, 14), rod(x + 3.2, y + 1.75, z, x + 3.25, y + 1.75, z, 0.9, 0xb0b0aa, 14));
-    p.push(vbox(4.5, 0.18, 2.3, x + 1.0, y + 0.62, z, 0x3a3c40), vbox(4.5, 0.25, 0.04, x + 1.0, y + 1.2, z + 1.07, 0xc9302c), vbox(4.5, 0.25, 0.04, x + 1.0, y + 1.2, z - 1.07, 0xc9302c));
-    p.push(vbox(0.6, 0.5, 0.6, x + 1.0, y + 2.9, z, 0x8a8a84), rod(x + 3.3, y + 1.2, z + 0.6, x + 4.6, y + 0.1, z + 1.5, 0.06, 0x202020, 6));
-    wheels(p, x, y, z, 6.4, 2.1, 0.45); }
-  // Gepäckschlepper mit drei Wagen und Koffern
-  { const x = 2155, z = -540;
-    p.push(vbox(2.2, 0.9, 1.5, x, y + 0.75, z, 0xe0b400), vbox(0.8, 0.9, 1.3, x - 0.4, y + 1.6, z, 0x1c2a38), vbox(0.9, 0.06, 1.4, x - 0.4, y + 2.08, z, 0xe0b400));
-    wheels(p, x, y, z, 2.2, 1.3, 0.3);
-    for (let k = 1; k <= 3; k++) {
-      const cx = x + k * 3.2;
-      p.push(vbox(2.6, 0.12, 1.5, cx, y + 0.55, z, 0x3a6a9a), vbox(2.6, 0.06, 0.06, cx, y + 1.4, z + 0.72, 0x3a6a9a), vbox(2.6, 0.06, 0.06, cx, y + 1.4, z - 0.72, 0x3a6a9a));
-      for (const sx of [-1, 1]) for (const sz of [-1, 1]) p.push(rod(cx + sx * 1.25, y + 0.6, z + sz * 0.72, cx + sx * 1.25, y + 1.95, z + sz * 0.72, 0.03, 0x3a3c40, 4));
-      p.push(vbox(2.7, 0.05, 1.6, cx, y + 1.98, z, 0x2d4f73)); // Dach
-      for (let b = 0; b < 4; b++) p.push(vbox(0.5, 0.35 + (b % 2) * 0.12, 0.7, cx - 0.9 + b * 0.6, y + 0.8 + (b % 2) * 0.06, z + (b % 3 - 1) * 0.3, [0x7a2a2a, 0x2a2a2a, 0x2f5f9a, 0x5a5a20][b]));
-      wheels(p, cx, y, z, 2.4, 1.3, 0.22);
-      p.push(rod(cx - 1.6, y + 0.4, z, cx - 1.3, y + 0.5, z, 0.04, 0x202020, 4));
-    } }
-  // Passagiertreppen an den Jets (an der vorderen Tür, Treppe steigt zur Maschine an)
-  for (const pl of PARKED_PLANES) {
-    if (!pl.jet) continue;
-    const dx = pl.x - 4.4 * pl.s, dz = pl.z + 0.95 * pl.s + 3.2, top = y + 1.25 * pl.s + 0.3;
-    p.push(vbox(2.0, 0.6, 4.4, dx, y + 0.65, dz + 0.4, 0xf2f2ee), vbox(1.4, 0.9, 1.6, dx, y + 1.4, dz + 2.0, 0x1c2a38));
-    wheels(p, dx, y, dz + 0.4, 0.1, 2.0, 0.3);
-    const n = 8;
-    for (let k = 0; k < n; k++) p.push(vbox(1.3, 0.08, 0.38, dx, y + 1.0 + (top - y - 1.0) * (k / n), dz + 1.2 - k * 0.38, 0xc0c4ca));
-    for (const sx of [-1, 1]) p.push(rod(dx + sx * 0.68, y + 1.9, dz + 1.3, dx + sx * 0.68, top + 0.9, dz - 1.8, 0.04, 0xe0b400, 4));
-    p.push(vbox(1.4, 0.1, 0.8, dx, top, dz - 1.9, 0xc0c4ca));
-    for (let c = 0; c < 4; c++) { const a = (c / 4) * Math.PI * 2; p.push(vcyl(0.02, 0.18, 0.55, pl.x + Math.cos(a) * 9 * pl.s, y, pl.z + Math.sin(a) * 9 * pl.s, 0xff6a00, 8)); } // Leitkegel
-  }
+  tankTruck(p, 2100, y, -545);
+  baggageTrain(p, 2155, y, -540);
+  for (const pl of PARKED_PLANES) if (pl.jet) boardingStairs(p, pl, y);
   // Schlepper vor dem roten Jet
   { const x = 2130 - 9.5 * 1.5, z = -500;
     p.push(vbox(3.4, 0.9, 2.2, x, y + 0.7, z, 0xe0b400), vbox(0.9, 0.7, 1.0, x + 0.9, y + 1.5, z, 0x1c2a38), rod(x + 1.7, y + 0.6, z, x + 3.6, y + 0.4, z, 0.07, 0x202020, 6));
@@ -92,7 +166,7 @@ function airportGeometry(): Geo {
   // Radarsockel
   p.push(vbox(4, 3, 4, AIRPORT_RADAR.x, y + 1.5, AIRPORT_RADAR.z, 0xc9ccd0), rod(AIRPORT_RADAR.x, y + 3, AIRPORT_RADAR.z, AIRPORT_RADAR.x, y + 7.5, AIRPORT_RADAR.z, 0.35, 0x8a8e94, 10));
   // Pistennummern (09 im Westen, 27 im Osten, gelesen im Anflug) und H auf den Landeplätzen
-  { const ny = RUNWAY.z; paintGlyph(p, '0', RUNWAY.x0 + 38, ny + 2.2, y, 7, 'x+'); paintGlyph(p, '9', RUNWAY.x0 + 38, ny - 2.2, y, 7, 'x+');
+  { const ny = RUNWAY.z; paintGlyph(p, '0', RUNWAY.x0 + 38, ny - 2.2, y, 7, 'x+'); paintGlyph(p, '9', RUNWAY.x0 + 38, ny + 2.2, y, 7, 'x+');
     paintGlyph(p, '2', RUNWAY.x1 - 38, ny + 2.2, y, 7, 'x-'); paintGlyph(p, '7', RUNWAY.x1 - 38, ny - 2.2, y, 7, 'x-'); }
   for (const hp of HELIPADS) paintGlyph(p, 'H', hp.x, hp.z, y, 6, 'z-', 0xe6e0c8);
   // Flutlichtmasten am Vorfeld: Mast, Lampenfeld mit sechs Strahlern
@@ -183,10 +257,13 @@ interface Site { cx: number; cz: number; build: () => THREE.Group; group: THREE.
 export class SiteDecor {
   private sites: Site[];
   private t = 0;
+  /** Bodenlicht des Stadtflughafens, nur bei Dunkelheit sichtbar. */
+  private lights: THREE.Mesh | null = null;
   constructor(private scene: THREE.Scene) {
     this.sites = [
       { cx: (AIRPORT.x0 + AIRPORT.x1) / 2, cz: (AIRPORT.z0 + AIRPORT.z1) / 2, group: null, spin: [], build: () => this.buildAirport() },
       { cx: (BASE.x0 + BASE.x1) / 2, cz: (BASE.z0 + BASE.z1) / 2, group: null, spin: [], build: () => this.buildBase() },
+      { cx: (FIELD.x0 + FIELD.x1) / 2, cz: (FIELD.z0 + FIELD.z1) / 2, group: null, spin: [], build: () => this.buildField() },
     ];
   }
 
@@ -199,6 +276,16 @@ export class SiteDecor {
     return g;
   }
 
+  private buildField() {
+    const g = new THREE.Group(), y = fieldY(), site = this.sites[2];
+    const m = new THREE.Mesh(fieldGeometry(), decorMat); m.castShadow = true; g.add(m);
+    for (const pl of FIELD_PARKED) { const p = planeModel(pl.color, pl.jet, pl.s); p.position.set(pl.x, y, pl.z); p.rotation.y = PARKED_HEADING; g.add(p); }
+    const radar = new THREE.Mesh(radarGeometry(5, 0xe8eaec), aircraftMat); radar.position.set(FIELD_RADAR.x, y + 7.5, FIELD_RADAR.z); g.add(radar);
+    site.spin.push(radar);
+    this.lights = new THREE.Mesh(fieldLightGeometry(), fieldLightMat); this.lights.renderOrder = 1; g.add(this.lights);
+    return g;
+  }
+
   private buildBase() {
     const g = new THREE.Group(), y = baseY(), site = this.sites[1];
     const m = new THREE.Mesh(baseGeometry(), decorMat); m.castShadow = true; g.add(m);
@@ -208,8 +295,9 @@ export class SiteDecor {
   }
 
   /** Je Bild: in der Nähe bauen und zeigen, Radar drehen. */
-  update(px: number, pz: number, dt: number) {
+  update(px: number, pz: number, dt: number, night = 0) {
     this.t += dt;
+    if (this.lights) { this.lights.visible = night > 0.05; fieldLightMat.opacity = night; }
     for (const s of this.sites) {
       const near = Math.hypot(px - s.cx, pz - s.cz) < SITE_REACH;
       if (near && !s.group) { s.group = s.build(); this.scene.add(s.group); }

@@ -1,4 +1,22 @@
-import { AIRPORT, BASE } from './terrain';
+import { AIRPORT, BASE, FIELD } from './terrain';
+
+/** Stadtflughafen: Tor an der Ostseite, Landeplätze, abgestellte Maschinen, Fahrzeuge, Tanks, Flutlicht, Radar, Autos. */
+export const FIELD_GATE = { z: 20, half: 8 };
+export const FIELD_HELIPADS = [{ x: -1335, z: -60 }, { x: -1335, z: -32 }];
+export const FIELD_PARKED = [
+  { x: -1240, z: -43, s: 1.05, color: 0xc9302c, jet: true },
+  { x: -1196, z: -43, s: 1.05, color: 0x2f9e5a, jet: true },
+  { x: -1283, z: -47, s: 0.7, color: 0xe0a21f, jet: false },
+  { x: -1362, z: -256, s: 0.7, color: 0x1f5fbf, jet: false },
+  { x: -1325, z: -256, s: 0.7, color: 0xc9302c, jet: false },
+] as const;
+/** Tankwagen und Gepäckzug (Mitte, halbe Länge). */
+export const FIELD_VEHICLES = [{ x: -1167, z: -45, r: 3.5 }, { x: -1222, z: -25, r: 6 }];
+export const FIELD_TANKS = [{ x: -1128, z: -278, r: 3.3 }, { x: -1118, z: -278, r: 3.3 }, { x: -1108, z: -278, r: 3.3 }];
+export const FIELD_FLOODS = [{ x: -1308, z: -108 }, { x: -1128, z: -108 }, { x: -1306, z: -24 }, { x: -1172, z: -24 }, { x: -1250, z: -272 }];
+export const FIELD_RADAR = { x: -1190, z: -276 };
+/** Autos auf dem Parkplatz (zwei Reihen, einzelne Lücken). */
+export const FIELD_CARS = [4, 30].flatMap((z, row) => [0, 1, 2, 3, 4, 5, 6, 7, 8].filter((k) => (k + row * 2) % 4 !== 3).map((k) => ({ x: -1340.5 + k * 5, z })));
 
 /**
  * Lage der Ausstattung von Flughafen und Militärbasis (rein, klein): Modelle baut siteDecor.ts (nachgeladen),
@@ -33,4 +51,4 @@ export const FLOODLIGHTS = [{ x: 2035, z: -478 }, { x: 2100, z: -478 }, { x: 216
 export const AIRPORT_RADAR = { x: 2250, z: -640 };
 
 /** Mittelpunkte der beiden Anlagen (zum Nachladen). */
-export const SITE_CENTERS = [{ x: (AIRPORT.x0 + AIRPORT.x1) / 2, z: (AIRPORT.z0 + AIRPORT.z1) / 2 }, { x: (BASE.x0 + BASE.x1) / 2, z: (BASE.z0 + BASE.z1) / 2 }];
+export const SITE_CENTERS = [AIRPORT, BASE, FIELD].map((a) => ({ x: (a.x0 + a.x1) / 2, z: (a.z0 + a.z1) / 2 }));

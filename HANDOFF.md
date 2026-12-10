@@ -100,3 +100,5 @@ Mein GTA: Three.js/TypeScript/Vite-Browserspiel (`npm run dev`, Port 5173). Stan
 - Hauptbahnhof erweitert (2026-12-10, PR #83): drei Gleise mit drei Zügen, Busbahnhof (world/busStation.ts) auf Block (-1, 5), acht Taxis, vier Buslinien. Bundle 692 von 700 kB: Das Budget ist fast voll. Im Handtest prüfen: Bahnübergänge mit drei Gleisen (Haltelinie von Süden liegt direkt an der Kreuzung), Busverkehr um den Bahnhof.
 
 - Offen (2026-12-10): Wer im stehenden Auto auf Beamte wartet, wird in etwa 2 von 10 Startwerten auch nach 120 s nicht festgenommen (auf main vor den Bahnhofsänderungen genauso). Der Leistungstest Stadtrand schwankt je nach Verkehr zwischen 231 und 365 Draw-Calls (Grenze 340).
+
+- Stadtflughafen ausgebaut (2026-12-10, Branch feat/stadtflughafen): world/airfield.ts (Anlage), Lagelisten FIELD_* in world/siteLayout.ts, Detailmodelle und Bodenlicht in world/siteDecor.ts (nachgeladen). Bundle 698 von 700 kB: Vor dem nächsten Ausbau Code nachladen oder das Budget anheben.
