@@ -107,3 +107,6 @@ Mein GTA: Three.js/TypeScript/Vite-Browserspiel (`npm run dev`, Port 5173). Stan
 
 - Militärflugplatz (2026-12-10, Branch fix/umland-funde): BASE ist jetzt x 3052..3292, z 60..190; der alte Kasernenteil hängt an BASE_CORE (siteLayout.ts). Militärmaschinen: BASE_FLYABLES, `Aircraft.armor`. Flugzeugmodelle über vehicles/modelLoader.ts nachgeladen. Offen (Entscheidung des Nutzers): Panzer hält bei 5 Sternen nur rund 25 s; Bahnsteige nachts unbeleuchtet; Bewaffnet seit feat/bordwaffen (combat/airWeapons.ts, nachgeladen).
 - Startbundle (2026-12-10): `traffic/cordon.ts` (über `cordonReady` in npc/investigation.ts), `ui/homeMenu.ts` (mit den Innenräumen geladen), Bordwaffen und Flugzeugmodelle werden nachgeladen; 691 von 700 kB. Nächste Kandidaten: Handy (phone/phoneWiring) und Unternehmen (business).
+
+- Gekaufter Kampfpanzer wird jetzt gespeichert (2026-12-10, Branch fix/festnahme-und-panzer).
+- Geklärt (2026-12-10): "Keine Festnahme im stehenden Auto" ist kein Festnahmefehler. Bei 1 Stern (leichte Tat) und Streife über 120 m verfällt die Fahndung nach rund 5 s, bevor jemand da ist (12 Startwerte: Ausreißer nur bei leichter Tat, immer mit 0 Sternen; schwere Tat 12/12 festgenommen). Offene Entscheidung: Schonfrist, in der der erste Stern erst abkühlt, wenn die Streife Zeit zur Anfahrt hatte.
