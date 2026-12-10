@@ -2,6 +2,7 @@
 import type * as THREE from 'three';
 import type { Bullet, Bullets } from './bullets';
 import { blastDamage } from './grenades';
+import type { Mark } from '../gameplay/airMissionWiring';
 import { HUMAN, aimAt, humanZone, pickAimTarget, pickCrosshairTarget, CROSSHAIR_CONE, rayAabb, rayCylinder, rayObb, vehicleTop, type AimCandidate, type Ray, type Zone } from './hitbox';
 import type { Vehicle } from '../vehicles/vehicle';
 import type { ChunkManager } from '../world/chunkManager';
@@ -22,6 +23,7 @@ export type Hit = { t: number } & (
   | { kind: 'ped'; p: Ped; zone: Zone }
   | { kind: 'officer'; o: Officer; zone: Zone }
   | { kind: 'foe'; f: Foe; zone: Zone }
+  | { kind: 'mark'; m: Mark }
   | { kind: 'player'; zone: Zone }
   | { kind: 'camera'; id: string }
 );
@@ -63,6 +65,10 @@ export interface BulletEnv {
   onCameraHit?: (id: string, x: number, y: number, z: number) => void;
   /** Gegner ohne Polizeistatus (Räuber am eigenen Laden): treffbar, Treffer ohne Fahndung. */
   foes?: () => readonly Foe[];
+  /** Zielscheiben (Flugzeug-Einsätze): nur für Geschosse und Explosionen des Spielers. */
+  marks?: () => readonly Mark[];
+  /** Explosion an einem Einsatzziel des Militärs: keine Fahndung. */
+  sanctioned?: (x: number, z: number) => boolean;
 }
 
 export function createBulletHits(env: BulletEnv) {
@@ -92,6 +98,11 @@ export function createBulletHits(env: BulletEnv) {
       if (p.state !== 'walk' || Math.hypot(p.x - ox, p.z - oz) > len + 1) continue;
       const h = human(p.x, p.z, groundHeight(p.x, p.z));
       if (h) take({ ...h, kind: 'ped', p });
+    }
+    if (b.owner === 'player') for (const m of env.marks?.() ?? []) {
+      if (Math.hypot(m.x - ox, m.z - oz) > len + m.r) continue;
+      const t = rayCylinder(r, m.x, m.z, m.r, m.y0, m.y1, limit());
+      if (t !== null) take({ t, kind: 'mark', m });
     }
     if (b.owner === 'player' && env.cameraHeads) for (const c of env.cameraHeads()) { // Kameragehäuse (Würfel um die Mitte)
       if (Math.hypot(c.x - ox, c.z - oz) > len + 1) continue;
@@ -128,6 +139,11 @@ export function createBulletHits(env: BulletEnv) {
     switch (h.kind) {
       case 'ground': case 'world':
         particles.sparks(px, py, pz, 4);
+        break;
+      case 'mark':
+        particles.sparks(px, py, pz, 8);
+        env.hitMarker(false);
+        h.m.hit();
         break;
       case 'camera':
         particles.sparks(px, py, pz, 10);
@@ -243,6 +259,8 @@ export function createBulletHits(env: BulletEnv) {
       if (dmg > 0) { stats.damage(dmg); env.hurtFlash(0.6); if (!env.driving()) { pp.x += (dx / (d || 1)) * 1.2; pp.z += (dz / (d || 1)) * 1.2; } }
     }
     if (!byPlayer) return; // Panzergranate der Armee: keine Fahndung, keine Belohnung
+    for (const m of env.marks?.() ?? []) if (Math.hypot(m.x - x, m.z - z) < m.r + 6 && y < m.y1 + 4) m.hit();
+    if (env.sanctioned?.(x, z)) return;
     wanted.offense(2 + kills * 1.2, { x, z, r: 90, heard: true, min: STAR_THRESHOLDS[0] }); // Explosion: wer sie hört oder sieht, meldet sie (mindestens ein Stern)
   }
 

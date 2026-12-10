@@ -17,7 +17,7 @@ const LIST: Map_ = { A: '@choose', '↑': '@prev', '←': '@prev', '↓': '@next
 export const PAD_MAP: Record<PadContext, Map_> = {
   foot: { A: 'ShiftLeft', B: 'KeyV', X: 'Space', Y: 'KeyF', LB: 'Tab', RB: 'KeyE', LT: 'KeyX', RT: 'KeyG', Ansicht: 'KeyM', Menü: 'Escape', L3: 'KeyC', R3: 'KeyB', '↑': 'KeyP', '↓': 'KeyK', '←': '@weaponPrev', '→': '@weaponNext' },
   car: { A: 'Space', B: 'KeyQ', X: 'KeyG', Y: 'KeyF', LB: 'KeyZ', RB: 'KeyC', LT: 'KeyS', RT: 'KeyW', Ansicht: 'KeyM', Menü: 'Escape', R3: 'KeyB', '↑': 'KeyP', '↓': 'KeyK', '←': 'KeyJ', '→': 'KeyE' },
-  air: { A: 'Space', RT: 'Space', LT: 'ShiftLeft', B: 'KeyC', Y: 'KeyF', X: 'KeyG', RB: 'KeyB', Ansicht: 'KeyM', Menü: 'Escape' },
+  air: { A: 'Space', RT: 'Space', LT: 'ShiftLeft', B: 'KeyC', Y: 'KeyF', X: 'KeyG', RB: 'KeyB', LB: 'KeyE', Ansicht: 'KeyM', Menü: 'Escape' },
   dialogue: { A: 'Enter', X: 'Enter', Menü: 'Escape' },
   shop: { ...LIST, B: 'KeyE', Menü: 'KeyE' },
   phone: { ...LIST, B: 'Backspace', Y: 'KeyP', Menü: 'KeyP' },
@@ -115,6 +115,6 @@ export function padLocalize(text: string, ctx: PadContext): string {
 export const PAD_LEGEND: readonly string[] = [
   'Zu Fuß: Sticks laufen/Kamera · A rennen · X springen · Y Auto · B Nahkampf · RB benutzen · RT zielen/schießen · LT nachladen',
   'LB Waffenmenü · ←/→ Waffe · ↑ Handy · ↓ Kanister · L3 ducken · R3 Bus · Ansicht Karte',
-  'Auto: RT Gas · LT Bremse · A Handbremse · X/LB/RB schießen · B Radio · ← Taxi/Einsatz · → benutzen',
+  'Auto: RT Gas · LT Bremse · A Handbremse · X/LB/RB schießen · B Radio · ← Taxi/Einsatz · → benutzen · im Militärflugzeug LB Einsätze',
   'Läden und Handy: ↑/↓ Nummer wählen · A bestätigen · B zurück',
 ];

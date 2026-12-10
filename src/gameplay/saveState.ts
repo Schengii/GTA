@@ -22,6 +22,7 @@ export interface GameSnapshot {
   business: BusinessSave;
   /** Kopfgeld (`Bounty.toJSON()`), ungeprüft durchgereicht: das Modul wird nachgeladen. */
   bounty?: unknown;
+  air?: unknown;
 }
 
 /** Endliche Zahl oder Ersatzwert: ein NaN würde als null gespeichert und `parseSave` verwürfe den ganzen Stand. */
@@ -37,6 +38,7 @@ export function snapshotToSave(s: GameSnapshot): Omit<SaveData, 'v'> {
     ...(s.heat > 0 ? { heat: s.heat, ...(s.lethal ? { lethal: true } : {}) } : {}), ...(s.jail > 0 ? { jail: s.jail } : {}),
     ...(s.business.owned.length || s.business.earned || s.business.defended ? { business: s.business } : {}),
     ...(s.bounty ? { bounty: s.bounty } : {}),
+    ...(s.air ? { air: s.air } : {}),
   };
 }
 
@@ -77,7 +79,7 @@ export function saveToState(d: SaveData): RestoredState {
     timeOfDay: d.timeOfDay, missionsCompleted: d.missionsCompleted, x: d.x, z: d.z, story: d.story, side: d.side,
     owned: d.owned, weapons: d.weapons, progress, home: parseHome(d.home), fleet: parseFleet(d.fleet), canisters: d.canisters ?? 0,
     heat: d.heat ?? 0, lethal: d.lethal === true, jail: d.jail ?? 0,
-    business: Business.parse(d.business).toJSON(), bounty: d.bounty,
+    business: Business.parse(d.business).toJSON(), bounty: d.bounty, air: d.air,
     maxHealth: maxHealthFor(levelOf(progress.xp)),
   };
 }
