@@ -7,6 +7,7 @@ import type * as THREE from 'three';
 import { Aircraft, type FlightInput } from '../vehicles/aircraft';
 import { VEHICLE_SPECS, Vehicle } from '../vehicles/vehicle';
 import { BOAT_SLOTS, FLEET, FLEET_PADS, type FleetKind, type FleetSave } from './fleet';
+import { BASE_GATES } from '../world/military';
 import { BASE, PIER_LEN, PIER_X, PIER_Z, airportY } from '../world/terrain';
 import { RUNWAY } from '../world/airport';
 
@@ -164,4 +165,10 @@ export function createFleet(scene: THREE.Object3D, vehicles: Vehicle[], aircraft
     });
   }
   return { list, add, save };
+}
+
+/** Fußposition für den Spielstand, wenn man im Flugzeug sitzt: Über dem Sperrgebiet das Tor, sonst stünde man nach dem Laden unter Beschuss. */
+export function flightSaveSpot(x: number, z: number): { x: number; z: number } {
+  const restricted = x > BASE.x0 - 6 && x < BASE.x1 + 6 && z > BASE.z0 - 6 && z < BASE.z1 + 6;
+  return restricted ? BASE_GATES[0] : { x, z };
 }

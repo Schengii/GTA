@@ -1,7 +1,7 @@
 import { describe, it, expect, beforeEach, afterEach } from 'vitest';
 import * as THREE from 'three';
 import { seedRandom } from '../testUtil';
-import { GAWK_MAX, PedestrianManager } from './pedestrians';
+import { GAWK_MAX, GAWK_STAND, PedestrianManager } from './pedestrians';
 
 const X = 55, Z = 55;
 describe('Schaulustige am Wrack', () => {
@@ -23,6 +23,15 @@ describe('Schaulustige am Wrack', () => {
     expect(peds.gather(X, Z)).toBe(GAWK_MAX);
     peds.gather(X, Z);
     expect(gawking(peds)).toHaveLength(GAWK_MAX);
+  });
+
+  it('stellen sich außerhalb der Absperrung auf, auch wenn das Wrack am Bordstein liegt', () => {
+    for (let dx = -12; dx <= 12; dx += 3) for (let dz = -12; dz <= 12; dz += 3) {
+      const peds = scene(), x = X + dx, z = Z + dz;
+      peds.peds.forEach((p, i) => { p.x = x + 14 + i; p.z = z; });
+      peds.gather(x, z);
+      for (const p of gawking(peds)) expect(Math.hypot(p.help!.stand!.x - x, p.help!.stand!.z - z)).toBeGreaterThanOrEqual(GAWK_STAND);
+    }
   });
 
   it('gehen nach einer Weile weiter und kommen nicht zurück', () => {

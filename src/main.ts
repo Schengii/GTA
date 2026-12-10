@@ -103,7 +103,7 @@ import { TrainPassengers } from './trains/passengers';
 import { Particles } from './render/particles';
 import { Radio } from './audio/radio';
 import { Rain, Weather, overcast } from './render/weather';
-import { createFleet, createFlight } from './gameplay/flightWiring';
+import { createFleet, createFlight, flightSaveSpot } from './gameplay/flightWiring';
 import type { HomeCtx, HomePage } from './ui/homeMenu';
 import { XP, addXp, levelInfo, levelOf, levelReward, maxHealthFor, ownedCapFor, perkText, priceFactor, xpForReward } from './gameplay/level';
 import { decodeVehicle, encodeVehicle, isTuned } from './gameplay/tuning';
@@ -2653,9 +2653,10 @@ function update(dt: number) {
 // Spielstand: beim Start laden, alle 10 s und beim Schließen speichern (Taste N: neues Spiel)
 function saveGame() {
   if (!saveEnabled) return; // im Startmenü darf der Spielstand nicht überschrieben werden
+  const spot = flying ? flightSaveSpot(player.position.x, player.position.z) : player.position;
   const snap: GameSnapshot = {
     money: stats.money, bank: stats.bank, health: stats.health, timeOfDay,
-    missionsCompleted: missions.completed, x: interior ? interior.cx : player.position.x, z: interior ? interior.cz : player.position.z, story: story.index, side: side.progress,
+    missionsCompleted: missions.completed, x: interior ? interior.cx : spot.x, z: interior ? interior.cz : spot.z, story: story.index, side: side.progress,
     armor: stats.armor, rapid: stats.rapid,
     owned: owned.filter((o) => !o.v.wrecked).map((o) => encodeVehicle(o.key, o.v.tune)),
     weapons: loadout.toJSON(),

@@ -275,13 +275,26 @@ export class PedestrianManager {
       const dx = p.x - x, dz = p.z - z, d = Math.hypot(dx, dz);
       if (d > GAWK_RECRUIT) continue;
       const a = Math.atan2(dz, dx) + (n - (GAWK_MAX - 1) / 2) * 0.45; // von der eigenen Seite, nebeneinander
+      const stand = this.gawkSpot(x, z, a);
+      if (!stand) continue;
       const k = (p.speed * 7.31) % 1;
       this.alertPed(p);
       p.gawked = true;
-      p.help = { x, z, mode: 'gawk', t: 20 + k * 15, stand: sidewalkPoint(x + Math.cos(a) * GAWK_STAND, z + Math.sin(a) * GAWK_STAND) };
+      p.help = { x, z, mode: 'gawk', t: 20 + k * 15, stand };
       n++;
     }
     return n;
+  }
+
+  /** Gehwegplatz außerhalb der Absperrung, möglichst auf der Seite `a` und nicht auf einem schon belegten Platz. */
+  private gawkSpot(x: number, z: number, a: number): { x: number; z: number } | null {
+    for (const r of [GAWK_STAND + 1, GAWK_STAND + 4]) for (const off of [0, 0.4, -0.4, 0.8, -0.8, 1.2, -1.2, 1.6, -1.6]) {
+      const q = sidewalkPoint(x + Math.cos(a + off) * r, z + Math.sin(a + off) * r); // rückt oft näher ans Wrack
+      if (Math.hypot(q.x - x, q.z - z) < GAWK_STAND) continue;
+      if (this.peds.some((o) => o.help?.mode === 'gawk' && Math.hypot(o.help.stand!.x - q.x, o.help.stand!.z - q.z) < 0.9)) continue;
+      return q;
+    }
+    return null;
   }
 
   /** Bis zu `n` Passanten in der Nähe haben die Tat des Spielers gesehen und warten als Zeugen (Sonderkommission). */
