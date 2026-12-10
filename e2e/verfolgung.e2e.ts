@@ -9,6 +9,7 @@ test.describe('Polizei und Militär', () => {
     const res = await page.evaluate(() => {
       const g = (window as any).__game;
       g.ui.start(); g.step(0.05);
+      g.police.onBusted.length = 0; // ohne Festnahme: sonst misst der Rest eine Verfolgung nach Spielende
       const out: { reach: number; copHits: number; hits: string[] }[] = [];
       let copHits = 0; const hits: string[] = [];
       // nur Treffer durch Polizeiwagen zählen (Unfälle des übrigen Verkehrs sind nicht Gegenstand dieses Tests)

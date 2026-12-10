@@ -130,6 +130,11 @@ export function nearCars(x: number, z: number, cars: readonly { x: number; z: nu
 /** Zahl der Polizisten zu Fuß: erst ab 2 Sternen, höchstens 4. */
 export const officersForStars = (stars: number) => (stars < 1 ? 0 : Math.min(3, stars));
 
+/** Höchstzahl verfolgender Beamter zu Fuß je Stern, Streifenwagen-Besatzungen eingerechnet (Wachen, Soldaten, Sperrenposten extra). */
+export const pursuersForStars = (stars: number) => [0, 2, 3, 4, 5, 6][Math.max(0, Math.min(5, Math.floor(stars)))];
+/** Wie viele Beamte zu Fuß gleichzeitig schießen: die nächsten; die übrigen zielen nur. */
+export const shootersForStars = (stars: number) => [0, 1, 2, 2, 3, 4][Math.max(0, Math.min(5, Math.floor(stars)))];
+
 /** Verhalten der Polizisten zu Fuß: 1 Stern nur Nahkampf, ab 2 Sternen zusätzlich Schüsse. */
 export type OfficerMode = 'none' | 'melee' | 'armed';
 /** Ohne schwere Tat (nur Diebstahl und Ähnliches) wird bis 2 Sterne nur verhaftet; bei Mord, Schüssen auf Menschen oder ab 3 Sternen wird scharf geschossen. */
@@ -222,7 +227,7 @@ export const STILL_SPEED = 3.5;
 /** Besatzung steigt aus: Abstand zum stehenden Spieler, Wartezeit, Beamte je Wagen und höchstens so viele ausgestiegene gleichzeitig. */
 /** So lange (s) wartet ein Streifenwagen nach der Fahndung auf seine Besatzung. */
 export const BOARD_BACK_MAX = 14;
-export const DISMOUNT_DIST = 28, DISMOUNT_WAIT = 0.8, CREW_PER_CAR = 2, CREW_MAX = 8;
+export const DISMOUNT_DIST = 28, DISMOUNT_WAIT = 0.8, CREW_PER_CAR = 2;
 /** Absuchen ohne Sicht: Umkreis um den letzten bekannten Ort (m), längste Zeit je Suchpunkt (s). */
 export const SEARCH_R = 70, SEARCH_HOLD = 20;
 export const CHASE_DIRECT = 45, CHASE_CITY = 0.85, CHASE_TURN = 10;
@@ -540,7 +545,7 @@ export class PoliceManager {
   private dismount(c: Cop, dt: number) {
     c.dismountT = (c.dismountT ?? 0) + dt;
     if (c.dismountT < DISMOUNT_WAIT * ((c.crewOut ?? 0) + 1)) return;
-    if (this.officers.filter((o) => o.fromCar).length >= CREW_MAX) return;
+    if (this.officerCount >= pursuersForStars(this.stars)) return;
     const v = c.vehicle, side = (c.crewOut ?? 0) === 0 ? -1 : 1, off = v.spec.width / 2 + 0.7;
     const o = this.spawnOfficerAt(v.x + Math.cos(v.heading) * off * side - Math.sin(v.heading) * 0.4, v.z - Math.sin(v.heading) * off * side - Math.cos(v.heading) * 0.4, true);
     o.post = false; o.fromCar = true; o.car = v;
@@ -551,6 +556,8 @@ export class PoliceManager {
     const want = officersForStars(stars);
     const mode = officerMode(stars, this.lethal);
     let arresting = false;
+    const near = (o: Officer) => Math.hypot(tx - o.x, tz - o.z);
+    const shooters = new Set(this.officers.filter((o) => o.state === 'run' && !o.invest && !o.guard && !o.soldier && near(o) < OFFICER_RANGE).sort((a, b) => near(a) - near(b)).slice(0, shootersForStars(stars)));
     if (this.officerCount < want && Math.random() < dt * 0.8 && (!this.engaged || this.lostT < 6 || this.sawAny)) this.spawnOfficer(this.searching && this.lastSeen ? this.lastSeen.x : tx, this.searching && this.lastSeen ? this.lastSeen.z : tz); // nach dem Abhängen keine frischen Polizisten; ohne Sicht nur am letzten bekannten Ort
     for (let i = this.officers.length - 1; i >= 0; i--) {
       const o = this.officers[i], g = o.human.group;
@@ -632,7 +639,7 @@ export class PoliceManager {
         this.onOfficerMelee.forEach((f) => f(OFFICER_PUNCH_DAMAGE));
       }
       if ((o.punchT ?? 0) > 0) { o.punchT = Math.max(0, (o.punchT ?? 0) - dt * 3); o.human.punch(1 - (o.punchT ?? 0), 0); }
-      if (mode === 'armed' && dist < OFFICER_RANGE && dist >= OFFICER_PUNCH_RANGE && o.shootCd <= 0 && (this.lethal || targetSpeed >= STILL_SPEED)) { // bei Verhaftung ohne schwere Tat wird nicht geschossen
+      if (mode === 'armed' && shooters.has(o) && dist < OFFICER_RANGE && dist >= OFFICER_PUNCH_RANGE && o.shootCd <= 0 && (this.lethal || targetSpeed >= STILL_SPEED)) { // bei Verhaftung ohne schwere Tat wird nicht geschossen
         o.shootCd = (o.army ? 1.0 : 2) + Math.random() * (o.army ? 0.7 : 1.2);
         this.onOfficerFire.forEach((f) => f(o.x, o.z, tx, tz, !!o.army));
       }
