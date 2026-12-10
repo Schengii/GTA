@@ -40,6 +40,13 @@ describe('policeEvents', () => {
     s.cines[0].done();
     expect(s.cines[1].kind).toBe('bust');
   });
+  it('aus dem Kampfpanzer holt dich niemand heraus', () => {
+    const s = setup();
+    s.setDriving({ ...car, spec: { width: 3, kind: 'tank' } } as unknown as Vehicle);
+    s.p.onBusted[0]();
+    expect(s.cines).toHaveLength(0);
+    expect(s.log).toHaveLength(0);
+  });
   it('im Testmodus oder während einer Szene ohne Animation', () => {
     const t = setup({ testMode: () => true });
     t.p.onBusted[0]();
