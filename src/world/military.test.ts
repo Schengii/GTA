@@ -1,3 +1,4 @@
+import { runwayHint } from '../gameplay/flightWiring';
 import { describe, expect, it } from 'vitest';
 import * as THREE from 'three';
 import { BASE_FLYABLES, BASE_PATROL, BASE_RUNWAY, BASE_SPOTS } from './military';
@@ -46,4 +47,9 @@ describe('Militärbasis mit Flugplatz', () => {
     expect(a.absorb()).toBe(false);
     expect(a.group).toBeInstanceOf(THREE.Group);
   });
+});
+
+it('auf dem Fliegerhorst bremst die Rollhilfe des anderen Flugplatzes nicht', () => {
+  expect(runwayHint(3072, 181)).toBe('');
+  expect(runwayHint(3234, 108)).toBe('');
 });

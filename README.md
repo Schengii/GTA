@@ -28,6 +28,7 @@ npm run dev
 | G | zielen/schießen (im Auto: G vorn, Y links, C rechts) | Kampf |
 | Linksklick | schießen | Kampf |
 | Rechtsklick | zielen (im Auto: frei aus dem Fenster in Blickrichtung) | Kampf |
+| G / B | Militärflugzeug: Bordkanone / Rakete (auch Links-/Rechtsklick) | Kampf |
 | 1-0 | Waffe | Kampf |
 | Mausrad | Waffe wählen | Kampf |
 | X | laden | Kampf |
@@ -54,7 +55,7 @@ Ein angeschlossener Controller (Standard-Layout, Xbox-Bezeichnungen) wird erkann
 | --- | --- |
 | Zu Fuß | Sticks laufen und Kamera, A rennen, X springen, Y ein-/aussteigen, B Nahkampf, RB benutzen, RT zielen und schießen, LT nachladen, LB Waffenmenü, ←/→ Waffe, ↑ Handy, ↓ Kanister, L3 ducken, R3 Bus, Ansicht Karte, Menü Pause |
 | Auto | linker Stick lenken, RT Gas, LT Bremse, A Handbremse, X/LB/RB schießen (vorn/links/rechts), B Radio, ← Taxi-Dienst, → benutzen |
-| Flugzeug, Hubschrauber | linker Stick wie WASD, rechter Stick Nase, RT/A steigen, LT sinken |
+| Flugzeug, Hubschrauber | linker Stick wie WASD, rechter Stick Nase, RT/A steigen, LT sinken, X Kanone, RB Rakete (Militär) |
 | Läden und Handy | ↑/↓ Nummer wählen, A bestätigen, B zurück |
 | Menüs | ↑/↓ Knopf wählen, A bestätigen, B zurück |
 

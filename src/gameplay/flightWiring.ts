@@ -7,7 +7,7 @@ import type * as THREE from 'three';
 import { Aircraft, type FlightInput } from '../vehicles/aircraft';
 import { VEHICLE_SPECS, Vehicle } from '../vehicles/vehicle';
 import { BOAT_SLOTS, FLEET, FLEET_PADS, type FleetKind, type FleetSave } from './fleet';
-import { PIER_LEN, PIER_X, PIER_Z, airportY } from '../world/terrain';
+import { BASE, PIER_LEN, PIER_X, PIER_Z, airportY } from '../world/terrain';
 import { RUNWAY } from '../world/airport';
 
 /** Bis zu diesem Tempo (m/s) bremst ein Hindernis das rollende Flugzeug nur ab, statt es zu zerstören. */
@@ -20,7 +20,7 @@ export function runwayHint(x: number, z: number): string {
   const nx = Math.max(RUNWAY.x0 + 40, Math.min(RUNWAY.x1 - 200, x)), dz = RUNWAY.z - z, dx = nx - x;
   const d = Math.hypot(dx, dz);
   if (Math.abs(dz) < RUNWAY.w / 2 + 8 && x > RUNWAY.x0 && x < RUNWAY.x1) return ''; // Bahn samt Randstreifen
-  if (d > 900) return '';
+  if (d > 900 || (x > BASE.x0 && x < BASE.x1 && z > BASE.z0 && z < BASE.z1)) return ''; // der Fliegerhorst hat eine eigene Bahn
   const dir = Math.abs(dz) >= Math.abs(dx) ? (dz > 0 ? 'Süden' : 'Norden') : dx > 0 ? 'Osten' : 'Westen';
   return ` · Startbahn ${Math.round(d)} m nach ${dir}`;
 }
@@ -73,6 +73,8 @@ export interface FlightEnv {
   hint: (s: string) => void;
   /** Aktuelles Auftragsziel (Marker), falls eins läuft: wird in der Flughinweiszeile mit Richtung und Entfernung gezeigt. */
   goal?: () => { x: number; z: number } | null;
+  /** Anzeige der Bordwaffen (leer bei zivilen Maschinen). */
+  arms?: (a: Aircraft) => string;
   /** Spieler verlässt das Fluggerät (Absturz oder Aussteigen): `flying` zurücksetzen, Figur zeigen. */
   leave: () => void;
 }
@@ -116,7 +118,7 @@ export function createFlight(env: FlightEnv) {
     }
     const landed = a.onGround(ground) && Math.abs(a.speed) < 4;
     const goal = env.goal?.() ?? null;
-    env.hint((goal && !landed ? goalHint(a, goal) + ' · ' : '') + flightHint(a, ground, landed) + (a.kind === 'plane' && a.onGround(ground) ? runwayHint(a.x, a.z) : ''));
+    env.hint((goal && !landed ? goalHint(a, goal) + ' · ' : '') + flightHint(a, ground, landed) + (env.arms?.(a) ?? '') + (a.kind === 'plane' && a.onGround(ground) ? runwayHint(a.x, a.z) : ''));
     if (landed && env.pressed('KeyF')) {
       env.leave();
       const off = a.kind === 'plane' ? 6 : 4;
@@ -147,7 +149,7 @@ export function createFleet(scene: THREE.Object3D, vehicles: Vehicle[], aircraft
     }
     const n = list.filter((f) => f.plane).length, pad = FLEET_PADS[n % FLEET_PADS.length];
     const p = at ?? { x: pad.x, z: pad.z, heading: Math.PI / 2 };
-    const a = new Aircraft(kind === 'heli' || kind === 'mheli' ? 'heli' : 'plane', 'Eigene ' + def.name, { x: p.x, z: p.z, y: airportY() + 0.1, heading: p.heading }, def.color, kind === 'mjet' ? { jet: true, scale: 1.1, speed: 1.3 } : kind === 'jet' ? { jet: true, scale: 1 } : kind === 'plane' ? { scale: 0.75 } : kind === 'mheli' ? { speed: 1.2 } : {});
+    const a = new Aircraft(kind === 'heli' || kind === 'mheli' ? 'heli' : 'plane', 'Eigene ' + def.name, { x: p.x, z: p.z, y: airportY() + 0.1, heading: p.heading }, def.color, kind === 'mjet' ? { jet: true, scale: 1.1, speed: 1.3, military: true } : kind === 'jet' ? { jet: true, scale: 1 } : kind === 'plane' ? { scale: 0.75 } : kind === 'mheli' ? { speed: 1.2, military: true } : {});
     if (kind === 'mjet' || kind === 'mheli') a.armor = 3;
     scene.add(a.group); aircraft.push(a);
     list.push({ kind, plane: a });

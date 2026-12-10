@@ -143,6 +143,7 @@ import { FLYABLES } from './world/airport';
 import { FIELD_FLYABLES } from './world/airfield';
 import { BASE_FLYABLES } from './world/military';
 import { loadAircraftModels } from './vehicles/modelLoader';
+import type { AirArms } from './combat/airWeapons';
 import { airportY, baseY, fieldY } from './world/terrain';
 import { Clouds, HORIZON_COLOR, createSky, createStars } from './render/sky';
 import { angleDelta } from './util/angle';
@@ -407,7 +408,25 @@ const flight = createFlight({
   hint: (s) => { hintEl.textContent = s; },
   goal: () => [story, side, heistDir?.runner].find((r) => r?.phase === 'play' && r.mark)?.mark ?? null,
   leave: () => { flying = null; player.visible = true; mouse.dragging = false; },
+  arms: (a) => (a.armor && airArms ? ` · G Kanone · B Rakete ${airArms.ammo}/8` : ''),
 });
+/** Bordwaffen der Militärmaschinen (combat/airWeapons.ts), nachgeladen beim ersten Flug damit. */
+let airArms: AirArms | null = null, airArmsLoading: Promise<void> | null = null;
+function loadAirArms() {
+  airArmsLoading ??= import('./combat/airWeapons').then(({ createAirArms }) => {
+    airArms = createAirArms({
+      scene, bullets, particles, groundHeight, trace: shots.trace,
+      targets: () => vehicles.filter((v) => !v.wrecked).map((v) => ({ x: v.x, y: v.group.position.y + 0.8, z: v.z })), airHit: (x, y, z, r) => !!airTraffic.hit(x, y, z, r, true),
+      explode: (x, y, z) => explodeGrenade(x, y, z), sound: (kind) => sfx.shot(kind === 'gun' ? 'smg' : 'boom'),
+      shake: (t) => { shakeT = Math.max(shakeT, t); }, fireHeld: () => triggerDown(), rocketHeld: () => keys.has('KeyB') || mouse.aim,
+    });
+  }, () => { airArmsLoading = null; });
+  return airArmsLoading;
+}
+function updateAirArms(dt: number) {
+  if (flying?.armor && !airArms) void loadAirArms();
+  airArms?.update(dt, flying?.armor ? flying : null);
+}
 function updateFlying(dt: number, a: Aircraft) {
   vy = 0;
   flight.update(dt, a);
@@ -2545,6 +2564,7 @@ function update(dt: number) {
   city.update(player.position.x, player.position.z);
   bridgeArches.update(player.position.x, player.position.z);
   updateSiteDecor(player.position.x, player.position.z, dt);
+  updateAirArms(dt);
   ground.position.set(player.position.x, -14.5, player.position.z);
   water.position.set(Math.round(player.position.x / 62) * 62, SEA_LEVEL, Math.round(player.position.z / 62) * 62);
   waterTime.value += dt;
@@ -2782,7 +2802,7 @@ if (import.meta.env.DEV) input.onKeyDown((e) => {
   if (e.code === 'KeyN' && e.shiftKey) { clearSave(); stopAutosave(); location.reload(); }
 });
 
-if (import.meta.env.DEV) void Promise.allSettled([loadInterior(), loadTrams(), loadAircraftModels()]).finally(() => installDebugApi({ // Tests starten erst, wenn Innenräume und Straßenbahn da sind
+if (import.meta.env.DEV) void Promise.allSettled([loadInterior(), loadTrams(), loadAircraftModels(), loadAirArms()]).finally(() => installDebugApi({ // Tests starten erst, wenn Innenräume und Straßenbahn da sind
   biz: bizRun, bizItems: () => bizItemsNow(interior?.kind ?? null).map((it) => it.label), runBizItem: (i: number) => bizItemsNow(interior?.kind ?? null)[i]?.run(),
   progress,
   ramps,

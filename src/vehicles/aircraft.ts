@@ -6,7 +6,7 @@ export function buildPlane(color: number, jet: boolean, s: number, military = fa
   const g = new THREE.Group();
   g.scale.setScalar(s);
   withAircraftModels((m) => {
-    const model = m.planeModel(color, jet, 1);
+    const model = m.planeModel(color, jet, 1, military);
     g.add(model);
     g.userData.prop = model.userData.prop;
     if (military) g.add(m.militaryStores(jet ? 'jet' : 'prop'));
