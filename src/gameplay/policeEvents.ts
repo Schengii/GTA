@@ -82,7 +82,8 @@ export function createPoliceEvents(police: PoliceManager, env: PoliceEventsEnv) 
     } else env.busted();
   }
   police.onBusted.push(() => {
-    if (env.cineActive()) return;
+    // Im geschlossenen Kampfpanzer kann niemand die Tür aufreißen: keine Festnahme am Steuer (Fäuste treffen Fahrer ohnehin nicht)
+    if (env.cineActive() || env.driving()?.spec.kind === 'tank') return;
     // Am Steuer: Polizisten reißen die Tür auf und ziehen den Fahrer heraus (ab 3 Sternen ruppig), dann die Festnahme-Szene
     const v = env.driving();
     if (!env.testMode() && v && env.outdoors()) {
