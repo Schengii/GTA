@@ -5,6 +5,7 @@ import { SHOPS, type ShopKind } from '../gameplay/shops';
 import { VEHICLE_SPECS, Vehicle } from '../vehicles/vehicle';
 import { CLERK_Z, ROOM, type Interior } from './interiorLayout';
 import { extrudeZ, merge, rod, vbox, vcyl } from '../render/vcGeo';
+import { detailGeometry } from './interiorDetails';
 export * from './interiorLayout';
 
 const THEME: Record<ShopKind, { wall: number; floor: number; accent: number }> = {
@@ -691,6 +692,9 @@ export function buildInterior(kind: ShopKind): Interior {
     addShowroom(group);
     addDealerExtras(group);
   }
+
+  const details = detailGeometry(kind);
+  if (details) group.add(new THREE.Mesh(details, vcMat));
 
   // Schild an der Rückwand und Tür
   const plate = nameplate(SHOPS[kind].name, t.accent);
