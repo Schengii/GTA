@@ -19,6 +19,7 @@ Mein GTA: Three.js/TypeScript/Vite-Browserspiel (`npm run dev`, Port 5173). Stan
 - `fix/panzer-jet-unfallort` (2026-12-07): Panzer in der Stadt erst nach 60 s auf 5 Sternen (mit Warnung), Strommast auf der Landebahn entfernt (jeder Start stürzte dort ab), Rollhilfe und Startbahn-Hinweis, Flugzeugkamera. Leistung: Meshes ohne Schatten nur für Chunks im Blick (`viewOrder`), Stadt 497k auf 379k, Abendsonne 582k auf 393k. Ursache der 550k am Unfallort war die tiefe Sonne, nicht die Absperrung.
 - `feat/unternehmen` (2026-12-07): fünf Unternehmen mit Kasse, Vorteilen, Ausbau, Lieferengpass und Überfall (Entwurf im Vault: Entwurf Unternehmen 2026-12-07). Kauf direkt im Laden statt beim Makler (Makler zeigt die Übersicht). Hauptbundle danach 649,6 kB, das Budget von 650 kB ist damit ausgeschöpft.
 - `feat/karte-umland` (auf #56): große Karte mit Flughafen- und Basisfläche, festen Symbolen und Gebietsnamen des Umlands. Landstraßen ohne Stadtnamen, Autobahn als „A1“ beschriftet.
+- `feat/robustheit` (PR #79, 2026-12-08): Absicherung gegen Absturz, Grafikverlust und Tabwechsel (`src/faultGuard.ts`, `e2e/absicherung.e2e.ts`), Kapitel und Straßenbahn laden bei Netzfehlern neu. Nächste Punkte aus der Analyse im Vault (Verbesserungsanalyse 2026-12-08): mehrere Spielstände mit Export, Fortschritt in %, Endspiel-Aufträge.
 
 ## Entscheidungen
 - Entschieden 2026-12-08: `main.ts` wird nicht weiter zerlegt (kein Nutzen im Spiel); Notruf-Einzelsprung bei `FINAL_LIMIT` (2,1 %) bleibt; Unternehmen-Rendite (25 bis 30 Spieltage) bleibt.

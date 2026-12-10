@@ -1,5 +1,6 @@
 import { manualTime, noRender } from './devFlags';
 import { frameSteps } from './timestep';
+import { createFaultGuard, isOwnError, retryLoad, type FaultView } from './faultGuard';
 import { createPlayerFire } from './combat/playerFire';
 import { createFuel } from './gameplay/fuel';
 import * as THREE from 'three';
@@ -108,7 +109,7 @@ import { StoryRunner, type Cmd, type Line } from './gameplay/story';
 import { contactSpots } from './gameplay/contacts';
 import { createPoliceEvents } from './gameplay/policeEvents';
 // Kapiteldaten als eigener Chunk (hält das Hauptbundle klein): ohne await nachgeladen, bis dahin ruht die Story (StoryRunner.ready)
-const chaptersLoad = import('./gameplay/chapters');
+const chaptersLoad = retryLoad(() => import('./gameplay/chapters')); // bei Netzfehler erneut versuchen, sonst ruht die Story für immer
 import { streetAt } from './world/names';
 import { createRiding } from './gameplay/ridingWiring';
 import { BigMap, Minimap, TRAM_COLOR, type MapDot } from './ui/minimap';
@@ -121,7 +122,7 @@ import type { Rival, StreetRace } from './gameplay/race';
 import { PoliceManager, POLICE_SPEC, type Officer } from './npc/police';
 import { DUTY_NAMES, DUTY_XP, dutyKindOf } from './gameplay/dutyKinds';
 import { driveHint } from './gameplay/driveHint';
-import { money } from './ui/html';
+import { esc, money } from './ui/html';
 import type { DutyEnv } from './gameplay/dutyWiring';
 import { createBusiness } from './gameplay/businessWiring';
 import { Business, TAXI_BONUS, TUNE_DISCOUNT, perkFree } from './gameplay/business';
@@ -222,7 +223,7 @@ const trains = new TrainSystem(scene);
 /** Eigener Teil des Bundles, gleich beim Start nachgeladen; bis dahin fährt keine Bahn. */
 let trams: TramSystem | null = null, tramLoad: Promise<void> | null = null;
 function loadTrams() {
-  return tramLoad ??= import('./trains/tram').then((m) => {
+  return tramLoad ??= retryLoad(() => import('./trains/tram')).then((m) => {
     trams = new m.TramSystem(scene);
     trams.onHorn = (x, z) => { const d = Math.hypot(x - player.position.x, z - player.position.z); if (d < 80) sfx.horn(hornGain(d)); };
   }).catch((e: unknown) => { tramLoad = null; throw e; });
@@ -467,7 +468,8 @@ scene.add(marker);
 // Story: Dialogfenster, Marker, markierte Fahrzeuge
 const story = new StoryRunner(loadSave()?.story ?? 0);
 const side = new StoryRunner(loadSave()?.side ?? 0, [], true);
-void chaptersLoad.then((m) => { story.setChapters(m.CHAPTERS); side.setChapters(m.sideChapters({ doorOf: (id) => propertyPos(id).door, PIER_X, PIER_Z, PIER_LEN })); });
+void chaptersLoad.then((m) => { story.setChapters(m.CHAPTERS); side.setChapters(m.sideChapters({ doorOf: (id) => propertyPos(id).door, PIER_X, PIER_Z, PIER_LEN })); },
+  (e: unknown) => { console.error(e); banner('Story nicht geladen: Seite neu laden'); });
 const storyVehicles = new Map<string, Vehicle>();
 let dialogue: { lines: Line[]; i: number } | null = null;
 const storyMarker = new THREE.Group();
@@ -2494,6 +2496,8 @@ if (loaded) {
 }
 setInterval(() => { if (!document.hidden && state === 'playing') saveGame(); }, 10000);
 addEventListener('beforeunload', saveGame);
+/** Vor dem Neuladen nach „Neues Spiel“: kein Sichern mehr beim Verlassen (auch nicht über `visibilitychange`). */
+function stopAutosave() { removeEventListener('beforeunload', saveGame); document.removeEventListener('visibilitychange', onHidden); }
 
 // ---------------------------------------------------------------- Menüs, Pause, Tod, Karte
 const SKIP_MENU_KEY = 'gta-skipmenu';
@@ -2510,7 +2514,7 @@ function showKeysMenu() { menus.showKeys(bindingRows(bindings), () => showSettin
 
 const menus = new Menus({
   onContinue: () => beginPlay(),
-  onNewGame: () => { clearSave(); sessionStorage.setItem(SKIP_MENU_KEY, '1'); removeEventListener('beforeunload', saveGame); location.reload(); },
+  onNewGame: () => { clearSave(); sessionStorage.setItem(SKIP_MENU_KEY, '1'); stopAutosave(); location.reload(); },
   onTutorial: () => { const back = state === 'paused' ? () => menus.showPause() : () => menus.showStart(!!loadSave()); menus.showTutorial(() => { markTutorialSeen(localStorage); back(); }); },
   onResume: () => setState('resume'),
   onMap: () => openMap('paused'),
@@ -2632,7 +2636,7 @@ function frozenFrame(dt: number) {
 }
 // Umschalt+N: Spielstand sofort zurücksetzen, nur für Tests im Dev-Modus (im Spiel geht das über „Neues Spiel“ mit Rückfrage)
 if (import.meta.env.DEV) input.onKeyDown((e) => {
-  if (e.code === 'KeyN' && e.shiftKey) { clearSave(); removeEventListener('beforeunload', saveGame); location.reload(); }
+  if (e.code === 'KeyN' && e.shiftKey) { clearSave(); stopAutosave(); location.reload(); }
 });
 
 if (import.meta.env.DEV) void Promise.allSettled([loadInterior(), loadTrams()]).finally(() => installDebugApi({ // Tests starten erst, wenn Innenräume und Straßenbahn da sind
@@ -2748,7 +2752,10 @@ for (let i = 0; i < 3; i++) update(0.016);
 if (sessionStorage.getItem(SKIP_MENU_KEY)) { sessionStorage.removeItem(SKIP_MENU_KEY); beginPlay(); }
 else { document.body.classList.add('in-menu'); minimap.visible = false; menus.showStart(!!loadSave()); }
 
-renderer.setAnimationLoop(() => {
+function tick() {
+  try { frame(); } catch (e) { fault.crash(e); }
+}
+function frame() {
   const nowMs = performance.now(); const dt = (nowMs - lastFrameMs) / 1000; lastFrameMs = nowMs;
   gamepad?.poll();
   const look = gamepad?.analog;
@@ -2768,4 +2775,49 @@ renderer.setAnimationLoop(() => {
     }
     frames = 0; perfT = 0;
   }
+}
+
+// Absicherung: Absturz in der Schleife, Grafikkontext verloren, Tab gewechselt (Logik in faultGuard.ts)
+const faultEl = document.createElement('div');
+faultEl.id = 'fault'; faultEl.setAttribute('role', 'alertdialog'); faultEl.setAttribute('aria-live', 'assertive');
+document.body.appendChild(faultEl);
+const FAULT_TEXT: Record<FaultView['kind'], [string, string]> = {
+  crash: ['FEHLER', 'Das Spiel ist auf einen Fehler gestoßen. Der Spielstand wurde gesichert.'],
+  'gpu-lost': ['GRAFIK UNTERBROCHEN', 'Die Grafikkarte wurde zurückgesetzt. Das Spiel wartet auf sie …'],
+  'gpu-stuck': ['GRAFIK UNTERBROCHEN', 'Die Grafik kommt nicht zurück. Der Spielstand ist gesichert, bitte neu laden.'],
+};
+function showFault(v: FaultView | null) {
+  faultEl.style.display = v ? 'flex' : 'none';
+  if (!v) { faultEl.innerHTML = ''; return; }
+  const [title, text] = FAULT_TEXT[v.kind];
+  faultEl.innerHTML = `<div class="m-box"><div class="m-title small">${esc(title)}</div><div class="m-sub">${esc(text)}</div>`
+    + (v.detail ? `<div class="m-hint">${esc(v.detail)}</div>` : '')
+    + (v.canContinue ? '<button data-f="go">Weiterspielen versuchen</button>' : '')
+    + (v.kind !== 'gpu-lost' ? '<button class="primary" data-f="reload">Neu laden</button>' : '') + '</div>';
+  (faultEl.querySelector('button.primary, button') as HTMLButtonElement | null)?.focus();
+}
+faultEl.addEventListener('click', (e) => {
+  const f = (e.target as HTMLElement).closest('button')?.dataset.f;
+  if (f === 'go') fault.resume(); else if (f === 'reload') location.reload();
 });
+const fault = createFaultGuard({
+  save: saveGame,
+  stop: () => renderer.setAnimationLoop(null),
+  start: () => { lastFrameMs = performance.now(); renderer.setAnimationLoop(tick); },
+  pause: () => { if (state === 'playing') setState('pause'); },
+  show: showFault,
+  now: () => performance.now(),
+  later: (ms, fn) => { setTimeout(fn, ms); },
+  log: (e) => console.error(e),
+});
+addEventListener('error', (e) => { if (isOwnError(e.filename, location.origin) && e.error) fault.crash(e.error); });
+addEventListener('unhandledrejection', (e) => console.error('Nicht behandelt:', e.reason)); // nur melden: Nachladen fängt seine Fehler selbst
+renderer.domElement.addEventListener('webglcontextlost', (e) => { e.preventDefault(); fault.contextLost(); }); // preventDefault erlaubt die Wiederherstellung
+renderer.domElement.addEventListener('webglcontextrestored', () => fault.contextRestored());
+function onHidden() {
+  if (!document.hidden) return;
+  saveGame(); // Tab weg oder Mobilgerät schließt die Seite: lieber jetzt sichern
+  if (state === 'playing' && !shopMenu && !dialogue) setState('pause'); // nach der Rückkehr nicht mitten in der Verfolgung weiterlaufen
+}
+document.addEventListener('visibilitychange', onHidden);
+renderer.setAnimationLoop(tick);
