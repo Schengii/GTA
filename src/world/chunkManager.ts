@@ -1,3 +1,4 @@
+import { nightUniform, powerUniform } from '../render/daynight';
 import * as THREE from 'three';
 import { type Crown, crownOf } from '../render/cameraClip';
 import { BLOCK, CELL, CHUNK_SIZE, SIDEWALK_H, generateChunk, type Box, type ChunkData, type Collider, type PropShape, type Seat } from './city';
@@ -44,6 +45,16 @@ const propMat = new THREE.MeshLambertMaterial();
 /** Straßenmöbel und Felsen wirkten bei Tageslicht zu dunkel (Lambert ohne Fassaden-Shader): Instanzfarbe aufhellen. */
 const PROP_BOOST = 1.9;
 const glowMat = new THREE.MeshBasicMaterial();
+/** Weicher Lichtfleck auf dem Boden: additiv, Stärke folgt Nacht und Stromnetz. */
+const litGeo = new THREE.PlaneGeometry(1, 1).rotateX(-Math.PI / 2);
+const litMat = new THREE.MeshBasicMaterial({ color: 0xffe9bd, transparent: true, opacity: 0.34, blending: THREE.AdditiveBlending, depthWrite: false });
+litMat.onBeforeCompile = (shader) => {
+  shader.uniforms.uNight = nightUniform;
+  shader.uniforms.uPower = powerUniform;
+  shader.vertexShader = shader.vertexShader.replace('#include <common>', '#include <common>\nvarying vec2 vLit;').replace('#include <begin_vertex>', '#include <begin_vertex>\nvLit = position.xz * 2.0;');
+  shader.fragmentShader = shader.fragmentShader.replace('#include <common>', '#include <common>\nvarying vec2 vLit;\nuniform float uNight;\nuniform float uPower;')
+    .replace('#include <opaque_fragment>', '#include <opaque_fragment>\ngl_FragColor.a *= uNight * uPower * (1.0 - smoothstep(0.15, 1.0, length(vLit)));');
+};
 /** Pseudozufall 0..1 aus der Position, damit Bäume je Instanz leicht unterschiedlich getönt sind. */
 const hash01 = (x: number, z: number) => { const h = Math.sin(x * 12.9898 + z * 78.233) * 43758.5453; return h - Math.floor(h); };
 const awningMat = new THREE.MeshLambertMaterial();
@@ -411,6 +422,12 @@ function buildChunk(data: ChunkData): LoadedChunk {
     const gm2 = instanced(unitBox, glowMat, data.glows.length);
     data.glows.forEach((p, i) => { mtx.compose(new THREE.Vector3(p.x, p.y, p.z), q, new THREE.Vector3(p.w, p.h, p.d)); gm2.setMatrixAt(i, mtx); gm2.setColorAt(i, col.setHex(p.color)); });
     addDetail(gm2);
+  }
+
+  if (data.lit?.length) {
+    const lm = instanced(litGeo, litMat, data.lit.length);
+    data.lit.forEach((p, i) => { mtx.compose(new THREE.Vector3(p.x, p.y, p.z), q, new THREE.Vector3(p.w, 1, p.d)); lm.setMatrixAt(i, mtx); });
+    addDetail(lm);
   }
 
   // Straßenschilder, Hausnummern, Plakate
