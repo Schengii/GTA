@@ -2,6 +2,10 @@
 export const STAR_THRESHOLDS = [3, 8, 15, 25, 38];
 /** Obergrenze der Hitze (fünf Sterne ab 38). */
 export const MAX_HEAT = 45;
+/** Bloßes Schießen und Kugeln in Streifenwagen treiben die Hitze höchstens bis hier (2 Sterne). */
+export const SHOT_HEAT_MAX = 14;
+/** Angriff auf Beamte: Treffer, Tötung und Mindesthitze danach (2 Sterne). 3 Sterne gibt es erst ab etwa dem dritten Toten. */
+export const COP_HIT_HEAT = 0.3, COP_KILL_HEAT = 2, COP_MIN_HEAT = 8;
 
 export function starsForHeat(heat: number) {
   let s = 0;
@@ -12,8 +16,8 @@ export function starsForHeat(heat: number) {
 /** Wer eine Tat bemerkt hat: ein Beamter (sofort), eine Überwachungskamera (nach Auswertung), ein Passant (nach seinem Anruf). */
 export type Noticed = 'police' | 'camera' | 'witness';
 /** Ort und Hörweite einer Tat; `heard`: auch ohne Sichtlinie bemerkbar (Schüsse, Explosion). */
-export interface OffenseOpts { x?: number; z?: number; r?: number; heard?: boolean; min?: number; lethal?: boolean }
-interface Pending { pts: number; min: number; lethal: boolean; x: number; z: number; t: number; by: 'camera' | 'witness' }
+export interface OffenseOpts { x?: number; z?: number; r?: number; heard?: boolean; min?: number; lethal?: boolean; /** Diese Tat hebt die Hitze höchstens bis hier. */ max?: number }
+interface Pending { max: number; pts: number; min: number; lethal: boolean; x: number; z: number; t: number; by: 'camera' | 'witness' }
 /** Sekunden, bis die Leitstelle eine Kamera-Aufnahme ausgewertet hat. */
 export const CAMERA_DELAY = 3;
 /** So lange wartet eine Tat auf den Anruf eines Zeugen; bricht er ab (Gefahr, Treffer), verfällt sie danach. */
@@ -46,7 +50,10 @@ export class Wanted {
 
   get stars() { return starsForHeat(this.heat); }
 
-  crime(points: number) { this.heat = Math.min(MAX_HEAT, this.heat + points); this.unseen = 0; }
+  crime(points: number, max = MAX_HEAT) {
+    this.heat = Math.max(this.heat, Math.min(MAX_HEAT, max, this.heat + points));
+    this.unseen = 0;
+  }
 
   /** Verbrechen mit sofortiger Verfolgung: Hitze mindestens auf `min` anheben (2 Sterne = 8, 3 Sterne = 15). */
   atLeast(min: number) { this.heat = Math.min(MAX_HEAT, Math.max(this.heat, min)); this.unseen = 0; }
@@ -63,12 +70,12 @@ export class Wanted {
   offense(pts: number, o: OffenseOpts = {}): Noticed | null {
     const p = o.x !== undefined && o.z !== undefined ? { x: o.x, z: o.z } : this.where();
     const who = this.gate ? this.gate(p.x, p.z, o.r ?? 35, !!o.heard) : 'police';
-    const min = o.min ?? 0, lethal = !!o.lethal;
-    if (who === 'police') { this.apply(pts, min, lethal); this.onReported.forEach((f) => f(p.x, p.z, 'police')); return who; }
+    const min = o.min ?? 0, lethal = !!o.lethal, max = o.max ?? MAX_HEAT;
+    if (who === 'police') { this.apply(pts, min, lethal, max); this.onReported.forEach((f) => f(p.x, p.z, 'police')); return who; }
     if (who === null) { this.unnoticed++; return null; }
     const same = this.pending.find((q) => q.by === who && Math.hypot(q.x - p.x, q.z - p.z) < MERGE_DIST);
-    if (same) { same.pts += pts; same.min = Math.max(same.min, min); same.lethal ||= lethal; }
-    else this.pending.push({ pts, min, lethal, x: p.x, z: p.z, t: who === 'camera' ? CAMERA_DELAY : WITNESS_WAIT, by: who });
+    if (same) { same.pts += pts; same.min = Math.max(same.min, min); same.lethal ||= lethal; same.max = Math.max(same.max, max); }
+    else this.pending.push({ pts, min, lethal, max, x: p.x, z: p.z, t: who === 'camera' ? CAMERA_DELAY : WITNESS_WAIT, by: who });
     return who;
   }
 
@@ -86,13 +93,13 @@ export class Wanted {
   }
 
   private report(q: Pending) {
-    this.apply(q.pts, q.min, q.lethal);
+    this.apply(q.pts, q.min, q.lethal, q.max);
     this.unseen = Math.min(this.unseen, -REPORT_GRACE); // die Polizei braucht Zeit bis zum Tatort
     this.onReported.forEach((f) => f(q.x, q.z, q.by));
   }
 
-  private apply(pts: number, min: number, lethal: boolean) {
-    this.crime(pts);
+  private apply(pts: number, min: number, lethal: boolean, max: number) {
+    this.crime(pts, max);
     if (min > 0) this.atLeast(min);
     if (lethal) this.markLethal();
   }

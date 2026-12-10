@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { CAMERA_DELAY, WITNESS_WAIT, Wanted, type Noticed } from './wanted';
+import { CAMERA_DELAY, WITNESS_WAIT, Wanted, type Noticed, COP_HIT_HEAT, COP_KILL_HEAT, COP_MIN_HEAT, SHOT_HEAT_MAX } from './wanted';
 
 function make(who: Noticed | null) {
   const w = new Wanted();
@@ -65,5 +65,28 @@ describe('Fahndung nur mit Zeugen', () => {
     w.update(CAMERA_DELAY + 0.1, false);
     w.update(10, false); // ohne Nachfrist wäre die Hitze jetzt schon gesunken
     expect(w.heat).toBe(8);
+  });
+});
+
+describe('Sterne steigen langsam', () => {
+  it('Schießen allein reicht höchstens für zwei Sterne', () => {
+    const w = new Wanted();
+    for (let i = 0; i < 500; i++) w.offense(0.4, { max: SHOT_HEAT_MAX });
+    expect(w.stars).toBe(2);
+    w.atLeast(30);
+    w.offense(0.4, { max: SHOT_HEAT_MAX });
+    expect(w.heat).toBe(30); // senkt nie
+  });
+
+  it('ein toter Beamter gibt zwei Sterne, fünf erst nach vielen', () => {
+    const w = new Wanted();
+    const kill = () => { w.crime(2 * COP_HIT_HEAT); w.crime(COP_KILL_HEAT); w.atLeast(COP_MIN_HEAT); };
+    kill();
+    expect(w.stars).toBe(2);
+    kill();
+    expect(w.stars).toBe(2);
+    let n = 2;
+    while (w.stars < 5) { kill(); n++; }
+    expect(n).toBeGreaterThanOrEqual(10);
   });
 });
