@@ -10,6 +10,8 @@ export type Pt = Cell | { x: number; z: number };
 export type Objective =
   | ({ type: 'goto'; radius: number; text: string; /** nur gültig, wenn man gerade fliegt */ flying?: boolean; /** nur gültig, wenn man gerade ein Boot fährt */ boat?: boolean } & Pt)
   | ({ type: 'enter'; kind: string; text: string } & Pt)
+  /** So lange im Innenraum `kind` bleiben (draußen ruht die Zeit); danach Fahndung `heat`, falls gesetzt. */
+  | ({ type: 'hold'; kind: string; seconds: number; text: string; heat?: number } & Pt)
   | { type: 'fly'; text: string }
   | { type: 'altitude'; min: number; text: string }
   | ({ type: 'steal'; tag: string; spec: 'sport' | 'sedan' | 'van'; text: string; heat?: number } & Cell)
@@ -68,6 +70,8 @@ export class StoryRunner {
   private entered = false;
   private armed = 0;
   private timeLeft = 0;
+  /** Bisher im Innenraum verbrachte Zeit (Ziel `hold`). */
+  private held = 0;
   private tags = new Set<string>();
   /** Aktuelles Ziel für Marker und HUD. */
   mark: { x: number; z: number; radius: number; text: string } | null = null;
@@ -118,7 +122,7 @@ export class StoryRunner {
   fail(): Cmd[] {
     if (this.phase !== 'play' && this.phase !== 'intro') return [];
     this.phase = 'offer';
-    this.obj = 0; this.entered = false; this.waiting = false; this.timeLeft = 0;
+    this.obj = 0; this.entered = false; this.waiting = false; this.timeLeft = 0; this.held = 0;
     return [...this.cleanup(), { cmd: 'banner', text: 'KAPITEL GESCHEITERT' }];
   }
 
@@ -158,7 +162,7 @@ export class StoryRunner {
 
     if (this.phase !== 'play') return out;
     const o = ch.objectives[this.obj];
-    const next = () => { this.obj++; this.entered = false; this.timeLeft = 0; };
+    const next = () => { this.obj++; this.entered = false; this.timeLeft = 0; this.held = 0; };
 
     if (!this.entered) {
       this.entered = true;
@@ -187,6 +191,11 @@ export class StoryRunner {
       const p = cellPos(o);
       this.mark = { x: p.x, z: p.z, radius: 3, text: o.text };
       if (c.interiorKind === o.kind) next();
+    } else if (o.type === 'hold') {
+      const p = cellPos(o);
+      this.mark = c.interiorKind === o.kind ? null : { x: p.x, z: p.z, radius: 3, text: o.text };
+      if (c.interiorKind === o.kind) this.held += dt;
+      if (this.held >= o.seconds) { if (o.heat) out.push({ cmd: 'heat', amount: o.heat }); next(); }
     } else if (o.type === 'fly') {
       if (c.flying) next();
     } else if (o.type === 'altitude') {
@@ -222,7 +231,11 @@ export class StoryRunner {
     const ch = this.chapter;
     if (!ch) return '';
     if (this.phase === 'offer') return `${ch.title}: zum lila Marker gehen`;
-    if (this.phase === 'play') return ch.objectives[this.obj]?.text ?? '';
+    if (this.phase === 'play') {
+      const o = ch.objectives[this.obj];
+      if (o?.type === 'hold') return `${o.text} · noch ${Math.max(0, Math.ceil(o.seconds - this.held))} s`;
+      return o?.text ?? '';
+    }
     return '';
   }
 }

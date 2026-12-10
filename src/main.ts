@@ -71,6 +71,7 @@ import { BUST_PENALTY, DEATH_PENALTY, PENALTY_KEEP, PlayerStats, penaltyCap } fr
 import { STAR_THRESHOLDS, Wanted } from './gameplay/wanted';
 import { clearSave, loadSave, writeSave } from './gameplay/save';
 import { completionNews, completionParts, type CompletionPart } from './gameplay/completion';
+import type { HeistDirector } from './gameplay/bankHeist';
 import { Input, type InputTarget } from './ui/input';
 import { createGamepad } from './ui/gamepadDom';
 import { padLocalize } from './ui/gamepad';
@@ -106,7 +107,7 @@ import { overpassHeight } from './world/overpass';
 import { SoldCars } from './gameplay/carSale';
 import { TaxiPassenger } from './gameplay/taxiPassenger';
 import { runStoryCommands, type StoryExecEnv } from './gameplay/storyExec';
-import { StoryRunner, type Cmd, type Line } from './gameplay/story';
+import { StoryRunner, cellOf, cellPos, type Cmd, type Line } from './gameplay/story';
 import { contactSpots } from './gameplay/contacts';
 import { createPoliceEvents } from './gameplay/policeEvents';
 // Kapiteldaten als eigener Chunk (hält das Hauptbundle klein): ohne await nachgeladen, bis dahin ruht die Story (StoryRunner.ready)
@@ -469,6 +470,26 @@ scene.add(marker);
 // Story: Dialogfenster, Marker, markierte Fahrzeuge
 const story = new StoryRunner(loadSave()?.story ?? 0);
 const side = new StoryRunner(loadSave()?.side ?? 0, [], true);
+// Bankraub (Endspiel, gameplay/bankHeist.ts): nachgeladen, sobald die Hauptstory fertig ist
+let heistDir: HeistDirector | null = null, heistLoad: Promise<void> | null = null;
+function loadHeist() {
+  return heistLoad ??= retryLoad(() => import('./gameplay/bankHeist')).then((m) => {
+    heistDir = m.createHeistDirector({
+      scene, progress: () => progress, storyDone: () => story.phase === 'done',
+      cellPos, cellOf, money, runner: (ch) => new StoryRunner(0, [ch]),
+      busy: () => questBusy || missions.phase === 'active',
+      findBank: (x, z) => {
+        let best: { x: number; z: number } | null = null, bd = Infinity;
+        for (const sh of city.shopsNear(x, z, 700)) { const d = Math.hypot(sh.x - x, sh.z - z); if (sh.kind === 'bank' && d > 60 && d < bd) { bd = d; best = { x: sh.x, z: sh.z }; } }
+        return best;
+      },
+      choose: (title, sub, options, onPick, onCancel) => { if (state === 'playing') setState('pause'); menus.showChoices(title, sub, options, onPick, onCancel); },
+      closeChoice: () => { if (state === 'paused') setState('resume'); },
+      hint: (t) => { hintEl.textContent = t; },
+      banner,
+    });
+  }).catch((e: unknown) => { heistLoad = null; throw e; });
+}
 void chaptersLoad.then((m) => { story.setChapters(m.CHAPTERS); side.setChapters(m.sideChapters({ doorOf: (id) => propertyPos(id).door, PIER_X, PIER_Z, PIER_LEN })); },
   (e: unknown) => { console.error(e); banner('Story nicht geladen: Seite neu laden'); });
 const storyVehicles = new Map<string, Vehicle>();
@@ -861,7 +882,8 @@ function updateContacts(dt: number) {
   const shown = new Set<string>();
   if (!interior && state === 'playing') {
     const px = driving ? driving.x : player.position.x, pz = driving ? driving.z : player.position.z;
-    for (const c of contactSpots([story, side], px, pz)) {
+    const hc = heistDir?.contact;
+    for (const c of contactSpots(hc ? [story, side, hc] : [story, side], px, pz)) {
       const h = contactHuman(c.who);
       h.group.visible = true; shown.add(c.who);
       h.group.position.set(c.x, groundHeight(c.x, c.z), c.z);
@@ -1787,6 +1809,7 @@ function respawnPlayer(text: string, penalty: number) {
   if (missions.fail()) { banner('MISSION GESCHEITERT'); smsJob = null; }
   runStory(story.fail());
   runStory(side.fail());
+  runStory(heistDir?.fail() ?? []);
   if (driving) { driving = null; }
   if (flying) { flying.reset(); flying = null; }
   riding = null;
@@ -1949,11 +1972,14 @@ function updateStory(dt: number, px: number, pz: number) {
     tagPos: (tag: string) => { const v = storyVehicles.get(tag); return v ? { x: v.x, z: v.z } : null; },
   };
   const busy = (r: StoryRunner) => r.phase === 'intro' || r.phase === 'play' || r.phase === 'outro';
-  const storyBusy = busy(story), sideBusy = busy(side);
-  questBusy = storyBusy || sideBusy;
-  // Hauptgeschichte und Nebenauftrag laufen nie gleichzeitig: ein aktiver Strang sperrt den Start des anderen
-  runStory(story.update(dt, { ...base, dialogueActive: !!dialogue || sideBusy }));
-  runStory(side.update(dt, { ...base, dialogueActive: !!dialogue || storyBusy }));
+  const heist = heistDir?.runner ?? null;
+  const storyBusy = busy(story), sideBusy = busy(side), heistBusy = !!heist && busy(heist);
+  questBusy = storyBusy || sideBusy || heistBusy;
+  // Hauptgeschichte, Nebenauftrag und Bankraub laufen nie gleichzeitig: ein aktiver Strang sperrt den Start der anderen
+  runStory(story.update(dt, { ...base, dialogueActive: !!dialogue || sideBusy || heistBusy }));
+  runStory(side.update(dt, { ...base, dialogueActive: !!dialogue || storyBusy || heistBusy }));
+  if (heist) runStory(heist.update(dt, { ...base, dialogueActive: !!dialogue || storyBusy || sideBusy }));
+  if (story.phase === 'done' && !heistDir) void loadHeist().catch(() => {});
 
   const show = (marker: THREE.Group, r: StoryRunner, visible: boolean) => {
     const m = r.mark;
@@ -1966,12 +1992,17 @@ function updateStory(dt: number, px: number, pz: number) {
   };
   // Der aktive Strang zeigt Ziel und Marker; ohne aktiven Strang erscheinen beide Startmarker
   const missionRunning = missions.phase === 'active';
-  show(storyMarker, story, !sideBusy && !missionRunning);
-  show(sideMarker, side, !storyBusy && !missionRunning);
+  // Nach der Hauptstory zeigt der Story-Marker die Ziele des Bankraubs
+  if (heist && story.phase === 'done') show(storyMarker, heist, !sideBusy && !missionRunning);
+  else show(storyMarker, story, !sideBusy && !heistBusy && !missionRunning);
+  show(sideMarker, side, !storyBusy && !heistBusy && !missionRunning);
   mapTargets.length = 0;
-  if (!sideBusy && !missionRunning && story.mark) mapTargets.push({ x: story.mark.x, z: story.mark.z, color: '#b06bff', label: story.mark.text });
-  if (!storyBusy && !missionRunning && side.mark) mapTargets.push({ x: side.mark.x, z: side.mark.z, color: '#b06bff', label: side.mark.text });
-  const lead = sideBusy ? side : story.phase !== 'done' ? story : side;
+  if (!sideBusy && !heistBusy && !missionRunning && story.mark) mapTargets.push({ x: story.mark.x, z: story.mark.z, color: '#b06bff', label: story.mark.text });
+  if (!storyBusy && !heistBusy && !missionRunning && side.mark) mapTargets.push({ x: side.mark.x, z: side.mark.z, color: '#b06bff', label: side.mark.text });
+  if (heist?.mark && !storyBusy && !sideBusy && !missionRunning) mapTargets.push({ x: heist.mark.x, z: heist.mark.z, color: '#ffb020', label: heist.mark.text });
+  const offer = heistDir?.offer;
+  if (offer && !missionRunning) mapTargets.push({ x: offer.x, z: offer.z, color: '#ffb020', label: 'Bankraub planen' });
+  const lead = heistBusy && heist ? heist : sideBusy ? side : story.phase !== 'done' ? story : side;
   const m = lead.mark;
   const t = lead.hasTimer ? ` · ${Math.ceil(lead.time)} s` : '';
   const d = m ? ` · ${Math.round(Math.hypot(m.x - px, m.z - pz))} m` : '';
@@ -2401,6 +2432,7 @@ function update(dt: number) {
   if (cine) updateCine(dt); else if (flying) updateFlying(dt, flying); else if (driving) updateDriving(dt, driving); else if (riding) { if (isTrainCar(riding)) ride.train(riding); else if (isTramCar(riding)) ride.tram(riding); else ride.bus(riding); } else updateOnFoot(dt);
   updateFuelStation();
   updateContacts(dt);
+  heistDir?.update(dt, player.position.x, player.position.z, pressed.has('KeyE'), !driving && !interior && !riding && !flying && !dialogue && !shopMenu);
   jailer.update(dt);
   jailGuardWalk(dt);
   bankAlarm.update(dt);
@@ -2707,6 +2739,7 @@ if (import.meta.env.DEV) void Promise.allSettled([loadInterior(), loadTrams()]).
   owned,
   taxiJob,
   side,
+  bankHeist: () => heistDir, loadHeist,
   phone,
   phoneEnv,
   dispatch,

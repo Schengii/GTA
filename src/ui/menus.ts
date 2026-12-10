@@ -114,6 +114,9 @@ export class Menus {
   private keysMsg = '';
   /** Bestätigte Aktion der Spielstand-Rückfrage. */
   private slotYes: (() => void) | null = null;
+  /** Rückrufe der Auswahlseite (`showChoices`). */
+  private choicePick: ((i: number) => void) | null = null;
+  private choiceCancel: (() => void) | null = null;
 
   constructor(private h: MenuHandlers) {
     this.el.id = 'menus';
@@ -126,6 +129,8 @@ export class Menus {
       if (b && b.dataset.act === 'set') { this.h.onSetting(b.dataset.key!, Number(b.dataset.dir)); return; }
       if (b && b.dataset.act === 'rebind') { this.rebinding = b.dataset.code!; this.keysMsg = ''; this.h.onKeys?.(); return; }
       if (b && b.dataset.i !== undefined && b.dataset.act?.startsWith('slot')) { this.slotAct(b.dataset.act, Number(b.dataset.i)); return; }
+      if (b && b.dataset.act === 'choice') { const f = this.choicePick; this.choicePick = this.choiceCancel = null; f?.(Number(b.dataset.i)); return; }
+      if (b && b.dataset.act === 'choicecancel') { const f = this.choiceCancel; this.choicePick = this.choiceCancel = null; f?.(); return; }
       if (b && b.dataset.act === 'newask') { this.confirmNewGame(b.dataset.from === 'pause' ? () => this.showPause() : () => this.showStart(true)); return; }
       if (b) this.act(b.dataset.act!);
     });
@@ -245,6 +250,16 @@ export class Menus {
       btn('slotimport', 'Importieren'),
     ].join('');
     return `<div class="${esc(r.active ? 'm-slot active' : 'm-slot')}"><div class="m-slot-head"><b>Platz ${i + 1}</b>${r.active ? ' <span class="m-slot-tag">aktiv</span>' : ''}<span class="m-slot-info">${esc(r.label)}</span></div><div class="m-slot-btns">` + btns + '</div></div>'; // btns: nur Knöpfe aus btn() (escapt)
+  }
+
+  /** Allgemeine Auswahl (z. B. Crew beim Bankraub): ein Knopf je Option, darunter Abbrechen. */
+  showChoices(title: string, sub: string, options: { label: string; desc: string }[], onPick: (i: number) => void, onCancel: () => void) {
+    this.choicePick = onPick; this.choiceCancel = onCancel;
+    this.render('m-pause m-choice', `
+      <div class="m-title small">${esc(title)}</div>
+      <div class="m-sub">${esc(sub)}</div>
+      ${options.map((o, i) => `<button ${i === 0 ? 'class="primary"' : ''} data-act="choice" data-i="${i}">${esc(o.label)}<br><small>${esc(o.desc)}</small></button>`).join('')}
+      <button class="ghost" data-act="choicecancel">Abbrechen</button>`);
   }
 
   /** Rückfrage vor Überschreiben oder Wechsel; Abbrechen (vorausgewählt) führt mit `back` zurück. */
