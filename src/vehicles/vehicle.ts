@@ -517,7 +517,7 @@ export class Vehicle {
       this.part(tankGeo, chromeMat, false).position.set(sx * (W / 2 - 0.3), 0.72, (axles[0] + axles[1]) / 2 + 0.6);
       for (const y of [0.55, 0.85]) this.group.add(box(0.05, 0.08, (axles[0] - axles[1]) * 0.4, trimMat, sx * (W / 2 - 0.04), y, axles[1] + (axles[0] - axles[1]) * 0.32, false));
     }
-    this.group.add(box(W * 0.98, boxT - boxB, boxLen, whiteBoxMat, 0, (boxB + boxT) / 2, boxZ));
+    this.group.add(box(W * 0.98, boxT - boxB, boxLen, this.spec.fixedColor ? bodyMat : whiteBoxMat, 0, (boxB + boxT) / 2, boxZ));
     for (const sx of [-1, 1]) {
       for (let z = boxR + 0.5; z < boxF - 0.3; z += 0.92) this.group.add(box(0.03, boxT - boxB - 0.2, 0.06, chromeMat, sx * (W * 0.49 + 0.015), (boxB + boxT) / 2, z, false));
       this.group.add(box(0.04, 0.55, boxLen * 0.96, bodyMat, sx * (W * 0.49 + 0.02), boxB + 1.35, boxZ, false));

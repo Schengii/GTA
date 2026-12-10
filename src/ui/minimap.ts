@@ -10,6 +10,7 @@ import { AIRPORT, BASE, FIELD, HW_Z, ROAD_OFFSET, SEA_LEVEL, WILD_ROAD_SPACING, 
 import { CHUNK_SIZE } from '../world/dims';
 import { segment, ROAD_WIDTH, type SegType } from '../world/network';
 import { RUNWAY, TAXI_Z } from '../world/airport';
+import { BASE_RUNWAY } from '../world/military';
 import { FIELD_PAVED, FIELD_RUNWAY, FIELD_RUNWAY2 } from '../world/airfield';
 
 /** Gebietsnamen des Umlands auf der großen Karte (herausgezoomt); die Lage prüft `minimap.test.ts` gegen das Gelände. */
@@ -30,7 +31,7 @@ export function drawSites(ctx: CanvasRenderingContext2D) {
   ctx.fillStyle = '#7d7f76'; ctx.fillRect(FIELD.x0, FIELD.z0, FIELD.x1 - FIELD.x0, FIELD.z1 - FIELD.z0);
   ctx.fillStyle = '#44474d'; for (const a of FIELD_PAVED) ctx.fillRect(a.x - a.w / 2, a.z - a.d / 2, a.w, a.d); ctx.fillStyle = '#2b2d31'; for (const r of [FIELD_RUNWAY, FIELD_RUNWAY2]) ctx.fillRect(r.x0, r.z - r.w / 2, r.x1 - r.x0, r.w); ctx.strokeStyle = '#b9b6ae'; ctx.lineWidth = 3; ctx.strokeRect(FIELD.x0, FIELD.z0, FIELD.x1 - FIELD.x0, FIELD.z1 - FIELD.z0);
   ctx.fillStyle = '#56653d'; ctx.fillRect(BASE.x0, BASE.z0, BASE.x1 - BASE.x0, BASE.z1 - BASE.z0);
-  ctx.strokeStyle = '#2f3a22'; ctx.lineWidth = 4; ctx.strokeRect(BASE.x0, BASE.z0, BASE.x1 - BASE.x0, BASE.z1 - BASE.z0);
+  ctx.strokeStyle = '#2f3a22'; ctx.lineWidth = 4; ctx.strokeRect(BASE.x0, BASE.z0, BASE.x1 - BASE.x0, BASE.z1 - BASE.z0); ctx.fillStyle = '#2b2d31'; ctx.fillRect(BASE_RUNWAY.x0, BASE_RUNWAY.z - BASE_RUNWAY.w / 2, BASE_RUNWAY.x1 - BASE_RUNWAY.x0, BASE_RUNWAY.w);
 }
 
 /** Mindestabstand (Pixel) zwischen zwei Beschriftungen derselben Straße auf der großen Karte. */

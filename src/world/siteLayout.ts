@@ -36,10 +36,14 @@ export const PARKED_PLANES = [
 export const PARKED_HEADING = -Math.PI / 2;
 /** Vorfeldfahrzeuge (Mittelpunkt, Ausrichtung entlang x) für Kollision und Modell. */
 export const APRON_VEHICLES = [{ x: 2100, z: -545, r: 3.2 }, { x: 2163, z: -540, r: 5.5 }];
+/** Ost- und Südkante des alten Kasernenteils der Basis; östlich und südlich davon liegt der Flugplatz (military.ts). */
+export const BASE_CORE = { x1: 3172, z1: 170 };
+/** Flutlichtmasten am Militärvorfeld. */
+export const BASE_FLOODS = [{ x: 3180, z: 94 }, { x: 3286, z: 94 }, { x: 3286, z: 150 }, { x: 3180, z: 150 }];
 /** Feldzelte und Sandsackstellungen in der Basis (Kollision). */
 export const BASE_TENTS = [{ x: BASE.x0 + 46, z: 134 }, { x: BASE.x0 + 60, z: 134 }];
-export const BASE_SANDBAGS = [{ x: BASE.x0 + 6, z: 101, open: 1 }, { x: BASE.x0 + 6, z: 129, open: 1 }, { x: BASE.x0 + 20, z: BASE.z1 - 6, open: -1 }, { x: BASE.x0 + 46, z: BASE.z1 - 6, open: -1 }] as const;
-export const BASE_BARRELS = { x: BASE.x1 - 22, z: BASE.z1 - 8 };
+export const BASE_SANDBAGS = [{ x: BASE.x0 + 6, z: 101, open: 1 }, { x: BASE.x0 + 6, z: 129, open: 1 }, { x: BASE.x0 + 20, z: BASE_CORE.z1 - 6, open: -1 }, { x: BASE.x0 + 46, z: BASE_CORE.z1 - 6, open: -1 }] as const;
+export const BASE_BARRELS = { x: BASE_CORE.x1 - 22, z: BASE_CORE.z1 - 8 };
 /** Kerosintanks am Nordwestrand (Kollision; Modell siteDecor.ts). */
 export const AIRPORT_TANKS = [{ x: 1960, z: -655, r: 3.3 }, { x: 1969, z: -655, r: 3.3 }, { x: 1978, z: -655, r: 3.3 }];
 /** Parkplatz nördlich des Terminals (Zufahrt vom Nordtor x = 2130) und Feuerwache des Flughafens (Mitte, Maße). */

@@ -102,3 +102,5 @@ Mein GTA: Three.js/TypeScript/Vite-Browserspiel (`npm run dev`, Port 5173). Stan
 - Offen (2026-12-10): Wer im stehenden Auto auf Beamte wartet, wird in etwa 2 von 10 Startwerten auch nach 120 s nicht festgenommen (auf main vor den Bahnhofsänderungen genauso). Der Leistungstest Stadtrand schwankt je nach Verkehr zwischen 231 und 365 Draw-Calls (Grenze 340).
 
 - Stadtflughafen ausgebaut (2026-12-10, Branch feat/stadtflughafen): world/airfield.ts (Anlage), Lagelisten FIELD_* in world/siteLayout.ts, Detailmodelle und Bodenlicht in world/siteDecor.ts (nachgeladen). Bundle 698 von 700 kB: Vor dem nächsten Ausbau Code nachladen oder das Budget anheben.
+
+- Militärflugplatz (2026-12-10, Branch fix/umland-funde): BASE ist jetzt x 3052..3292, z 60..190; der alte Kasernenteil hängt an BASE_CORE (siteLayout.ts). Militärmaschinen: BASE_FLYABLES, `Aircraft.armor`. Flugzeugmodelle über vehicles/modelLoader.ts nachgeladen. Offen (Entscheidung des Nutzers): Panzer hält bei 5 Sternen nur rund 25 s; Bahnsteige nachts unbeleuchtet; Militärmaschinen haben Raketen nur als Modell, sie schießen nicht.

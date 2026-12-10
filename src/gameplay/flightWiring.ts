@@ -95,6 +95,7 @@ export function createFlight(env: FlightEnv) {
         env.hint('Hindernis! Mit A/D lenken, S bremst');
         return null;
       }
+      if (crashed && a.absorb()) { crashed = false; if (a.hits) env.hint(`Treffer! Panzerung hält noch ${a.armor - a.hits}×`); }
       if (crashed) a.crashed = true;
     }
     if (!crashed) { // Zusammenstoß mit Verkehrsmaschine oder Hubschrauber: beide verunglücken
@@ -147,6 +148,7 @@ export function createFleet(scene: THREE.Object3D, vehicles: Vehicle[], aircraft
     const n = list.filter((f) => f.plane).length, pad = FLEET_PADS[n % FLEET_PADS.length];
     const p = at ?? { x: pad.x, z: pad.z, heading: Math.PI / 2 };
     const a = new Aircraft(kind === 'heli' || kind === 'mheli' ? 'heli' : 'plane', 'Eigene ' + def.name, { x: p.x, z: p.z, y: airportY() + 0.1, heading: p.heading }, def.color, kind === 'mjet' ? { jet: true, scale: 1.1, speed: 1.3 } : kind === 'jet' ? { jet: true, scale: 1 } : kind === 'plane' ? { scale: 0.75 } : kind === 'mheli' ? { speed: 1.2 } : {});
+    if (kind === 'mjet' || kind === 'mheli') a.armor = 3;
     scene.add(a.group); aircraft.push(a);
     list.push({ kind, plane: a });
   }

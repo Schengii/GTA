@@ -280,7 +280,7 @@ export function highwayHeight(x: number): number {
 }
 
 /** Militärbasis (Rechteck in der Wüste östlich der Stadt, nördlich der Autobahn, östlich der Landstraße x = 3031); Fläche eingeebnet. */
-export const BASE = { x0: 3052, x1: 3172, z0: 60, z1: 170 };
+export const BASE = { x0: 3052, x1: 3292, z0: 60, z1: 190 };
 export const baseDist = (x: number, z: number) => Math.hypot(Math.max(BASE.x0 - x, 0, x - BASE.x1), Math.max(BASE.z0 - z, 0, z - BASE.z1));
 let baseYCache: number | null = null;
 /** Höhe der Basisfläche: Fahrbahnhöhe der Autobahn in der Mitte der Basis. */

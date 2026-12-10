@@ -5,7 +5,7 @@ import { CHUNK_SIZE } from './dims';
 import { type Geo, extrudeZ, merge, paint, rod, vbox, vcyl } from '../render/vcGeo';
 import { aircraftMat, planeModel } from '../vehicles/aircraftModels';
 import { AIRPORT, BASE, FIELD, airportY, baseY, fieldY } from './terrain';
-import { AIRPORT_FIRE, AIRPORT_RADAR, AIRPORT_TANKS, BASE_BARRELS, BASE_SANDBAGS, BASE_TENTS, CAR_PARK, FIELD_CARS, FIELD_FLOODS, FIELD_GATE, FIELD_HELIPADS, FIELD_PARKED, FIELD_RADAR, FIELD_TANKS, FIELD_VEHICLES, FLOODLIGHTS, PARKED_HEADING, PARKED_PLANES, SITE_REACH } from './siteLayout';
+import { AIRPORT_FIRE, AIRPORT_RADAR, AIRPORT_TANKS, BASE_BARRELS, BASE_CORE, BASE_FLOODS, BASE_SANDBAGS, BASE_TENTS, CAR_PARK, FIELD_CARS, FIELD_FLOODS, FIELD_GATE, FIELD_HELIPADS, FIELD_PARKED, FIELD_RADAR, FIELD_TANKS, FIELD_VEHICLES, FLOODLIGHTS, PARKED_HEADING, PARKED_PLANES, SITE_REACH } from './siteLayout';
 import { HELIPADS, RUNWAY } from './airport';
 import { FIELD_RUNWAY, FIELD_RUNWAY2, addAirfield } from './airfield';
 
@@ -241,14 +241,15 @@ function baseGeometry(): Geo {
   }
   // Fässer (Gruppe) und Kistenstapel auf Paletten
   for (let k = 0; k < 9; k++) p.push(vcyl(0.3, 0.3, 0.9, BASE_BARRELS.x + (k % 3) * 0.7, y, BASE_BARRELS.z + Math.floor(k / 3) * 0.7, k % 4 === 0 ? 0x2f4f7a : 0x4a5a32, 10));
-  for (let k = 0; k < 3; k++) { const cx = BASE.x1 - 30 + k * 2.4, cz = BASE.z1 - 8; p.push(vbox(2, 0.15, 1.2, cx, y + 0.08, cz, 0x8a6a3c), vbox(1.8, 1.0, 1.1, cx, y + 0.65, cz, 0x5a6444), vbox(1.2, 0.7, 1.0, cx, y + 1.5, cz, 0x4a5238)); }
+  for (let k = 0; k < 3; k++) { const cx = BASE_CORE.x1 - 30 + k * 2.4, cz = BASE_CORE.z1 - 8; p.push(vbox(2, 0.15, 1.2, cx, y + 0.08, cz, 0x8a6a3c), vbox(1.8, 1.0, 1.1, cx, y + 0.65, cz, 0x5a6444), vbox(1.2, 0.7, 1.0, cx, y + 1.5, cz, 0x4a5238)); }
   // Satellitenschüssel und Stromaggregat am Kommando
-  const hx = BASE.x1 - 18, hz = 112;
+  const hx = BASE_CORE.x1 - 18, hz = 112;
   p.push(rod(hx + 3, y + 6.5, hz - 2, hx + 3, y + 7.6, hz - 2, 0.08, 0x8a8e94, 6));
   { const d = new THREE.SphereGeometry(1.1, 14, 6, 0, Math.PI * 2, 0, 0.7); d.rotateX(-Math.PI / 2 - 0.6); d.translate(hx + 3, y + 8.0, hz - 2.4); p.push(paint(d, 0xe0e2e4)); }
   p.push(vbox(2.6, 1.4, 1.3, hx - 3, y + 0.7, hz + 8.5, 0x4a5a32), vbox(0.3, 0.6, 0.3, hx - 2, y + 1.7, hz + 8.5, 0x2a2a2a));
   // Radarmast (Antenne dreht sich separat)
-  p.push(rod(BASE.x1 - 40, y, BASE.z1 - 48, BASE.x1 - 40, y + 12.3, BASE.z1 - 48, 0.3, 0x55584f, 8));
+  p.push(rod(BASE_CORE.x1 - 40, y, BASE_CORE.z1 - 48, BASE_CORE.x1 - 40, y + 12.3, BASE_CORE.z1 - 48, 0.3, 0x55584f, 8));
+  for (const f of BASE_FLOODS) floodMast(p, f.x, y, f.z);
   return merge(p);
 }
 
@@ -289,7 +290,7 @@ export class SiteDecor {
   private buildBase() {
     const g = new THREE.Group(), y = baseY(), site = this.sites[1];
     const m = new THREE.Mesh(baseGeometry(), decorMat); m.castShadow = true; g.add(m);
-    const radar = new THREE.Mesh(radarGeometry(4.5, 0x6b7561), decorMat); radar.position.set(BASE.x1 - 40, y + 12.3, BASE.z1 - 48); g.add(radar);
+    const radar = new THREE.Mesh(radarGeometry(4.5, 0x6b7561), decorMat); radar.position.set(BASE_CORE.x1 - 40, y + 12.3, BASE_CORE.z1 - 48); g.add(radar);
     site.spin.push(radar);
     return g;
   }

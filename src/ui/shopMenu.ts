@@ -55,7 +55,7 @@ export function homeMenuHtml(title: string, labels: readonly string[], msg: stri
     `<div class="sh-msg">${esc(msg)}</div><div class="sh-hint">Zifferntaste: wählen · E/Esc: ${mainPage ? 'schließen' : 'zurück'}</div>`;
 }
 
-const CLERK_HINT: Partial<Record<ShopKind, string>> = { bank: 'E: Schalter (Konto, Einzahlen, Abheben)', hospital: 'E: Ärztin (Behandlung, Patienten)', kiosk: 'E: Kasse (Tankrechnung, Snacks)', police: 'E: Wachtmeister (Verwarngeld, Sich stellen, Weste)', prison: 'E: Wärter (Anwalt, Kaution)', hotel: 'E: Rezeption (Zimmer, Suite)', realtor: 'E: Makler (Immobilien, Unternehmen)', office: 'E: Schreibtisch (Taxi-Zentrale)' };
+const CLERK_HINT: Partial<Record<ShopKind, string>> = { airport: 'E: Schalter (Rundflüge)', tower: 'E: Fluglotse (Wetter, Uhrzeit)', hangar: 'E: Mechaniker (Maschinen, Kauf)', bank: 'E: Schalter (Konto, Einzahlen, Abheben)', hospital: 'E: Ärztin (Behandlung, Patienten)', kiosk: 'E: Kasse (Tankrechnung, Snacks)', police: 'E: Wachtmeister (Verwarngeld, Sich stellen, Weste)', prison: 'E: Wärter (Anwalt, Kaution)', hotel: 'E: Rezeption (Zimmer, Suite)', realtor: 'E: Makler (Immobilien, Unternehmen)', office: 'E: Schreibtisch (Taxi-Zentrale)' };
 
 /** Was man an der Tür verlässt, je Gebäudeart (sonst „Gebäude“). */
 const EXIT_NAME: Partial<Record<ShopKind, string>> = {

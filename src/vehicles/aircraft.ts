@@ -1,14 +1,29 @@
 import * as THREE from 'three';
-import { heliModel, planeModel } from './aircraftModels';
+import { withAircraftModels } from './modelLoader';
 
-/** Flugzeug (detailliertes Modell, siehe aircraftModels.ts), Nase nach +z, Ursprung am Boden unter dem Rumpf. s = Maßstab. */
-export function buildPlane(color: number, jet: boolean, s: number) {
-  return planeModel(color, jet, s);
+/** Flugzeug (Modell wird nachgeladen), Nase nach +z, Ursprung am Boden unter dem Rumpf. s = Maßstab; userData.prop = Propeller. */
+export function buildPlane(color: number, jet: boolean, s: number, military = false) {
+  const g = new THREE.Group();
+  g.scale.setScalar(s);
+  withAircraftModels((m) => {
+    const model = m.planeModel(color, jet, 1);
+    g.add(model);
+    g.userData.prop = model.userData.prop;
+    if (military) g.add(m.militaryStores(jet ? 'jet' : 'prop'));
+  });
+  return g;
 }
 
-/** Hubschrauber (detailliertes Modell), Nase nach +z; liefert Gruppe, Hauptrotor und Heckrotor. */
-export function buildHeli(color: number) {
-  return heliModel(color, 0x2a3a5a);
+/** Hubschrauber (Modell wird nachgeladen), Nase nach +z; userData.rotor und userData.tail sind die Rotoren. */
+export function buildHeli(color: number, military = false) {
+  const g = new THREE.Group();
+  withAircraftModels((m) => {
+    const model = m.heliModel(color, military ? 0x2e3a24 : 0x2a3a5a, military ? 0x3e4a30 : undefined);
+    g.add(model.group);
+    g.userData.rotor = model.rotor; g.userData.tail = model.tail;
+    if (military) g.add(m.militaryStores('heli'));
+  });
+  return g;
 }
 
 /** Steuereingaben: alle Achsen von -1 bis 1. */
@@ -40,15 +55,22 @@ export class Aircraft {
   /** Gashebel 0..1 (Flugzeug). */
   throttle = 0;
   crashed = false;
-  private rotor?: THREE.Object3D;
-  private tail?: THREE.Mesh;
-  private prop?: THREE.Object3D;
+  /** Panzerung: so viele Treffer übersteht die Maschine, bevor sie abstürzt (0 = zivil). */
+  armor = 0;
+  hits = 0;
+  private shield = 0;
+  /** Treffer abfangen: true = die Panzerung hält (danach 2 s Schutz zum Wegsteuern). */
+  absorb(): boolean {
+    if (this.shield > 0) return true;
+    if (this.hits >= this.armor) return false;
+    this.hits++; this.shield = 2; this.vy = Math.max(this.vy, 6);
+    return true;
+  }
   private rotorSpin = 0;
 
-  constructor(readonly kind: AircraftKind, readonly name: string, readonly home: { x: number; z: number; y: number; heading: number }, color: number, opts: { jet?: boolean; scale?: number; speed?: number } = {}) {
+  constructor(readonly kind: AircraftKind, readonly name: string, readonly home: { x: number; z: number; y: number; heading: number }, color: number, opts: { jet?: boolean; scale?: number; speed?: number; military?: boolean } = {}) {
     this.speedMul = opts.speed ?? 1;
-    if (kind === 'plane') { this.group = buildPlane(color, opts.jet ?? false, opts.scale ?? 1); this.prop = this.group.userData.prop; }
-    else { const h = buildHeli(color); this.group = h.group; this.rotor = h.rotor; this.tail = h.tail; }
+    this.group = kind === 'plane' ? buildPlane(color, opts.jet ?? false, opts.scale ?? 1, opts.military) : buildHeli(color, opts.military);
     this.x = home.x; this.y = home.y; this.z = home.z; this.heading = home.heading;
     this.sync();
   }
@@ -71,6 +93,7 @@ export class Aircraft {
     this.x = this.home.x; this.y = this.home.y; this.z = this.home.z; this.heading = this.home.heading;
     this.pitch = this.roll = this.speed = this.vy = this.throttle = 0;
     this.crashed = false;
+    this.hits = this.shield = 0;
     this.sync();
   }
 
@@ -78,13 +101,16 @@ export class Aircraft {
   update(dt: number, input: FlightInput, ground: number, piloted: boolean): boolean {
     const inp = piloted ? input : { throttle: 0, pitch: 0, turn: 0 };
     const grounded = this.onGround(ground);
+    this.shield = Math.max(0, this.shield - dt);
     if (this.kind === 'plane') this.updatePlane(dt, inp, ground, grounded, piloted);
     else this.updateHeli(dt, inp, ground, grounded, piloted);
-    if (this.prop) this.prop.rotation.z += dt * this.throttle * 60;
-    if (this.rotor) { this.rotorSpin += dt * (piloted || this.y > ground + 0.3 ? 40 : 0); this.rotor.rotation.y = this.rotorSpin; if (this.tail) this.tail.rotation.x = this.rotorSpin * 1.2; }
+    const { prop, rotor, tail } = this.group.userData as { prop?: THREE.Object3D; rotor?: THREE.Object3D; tail?: THREE.Object3D };
+    if (prop) prop.rotation.z += dt * this.throttle * 60;
+    if (rotor) { this.rotorSpin += dt * (piloted || this.y > ground + 0.3 ? 40 : 0); rotor.rotation.y = this.rotorSpin; if (tail) tail.rotation.x = this.rotorSpin * 1.2; }
     // Boden
     if (this.y <= ground) {
-      const hard = this.vy < -9 || Math.abs(this.roll) > 0.55 || this.pitch < -0.4;
+      const k = this.armor ? 1.6 : 1; // verstärktes Fahrwerk
+      const hard = this.vy < -9 * k || Math.abs(this.roll) > 0.55 * k || this.pitch < -0.4 * k;
       if (hard && piloted && !this.crashed) { this.crashed = true; return true; }
       this.y = ground; if (this.vy < 0) this.vy = 0;
     }

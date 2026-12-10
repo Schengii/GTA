@@ -26,6 +26,8 @@ export const TANK_CITY_DELAY = 60, TANK_WARN = 15;
 export const tankAllowed = (inCity: boolean, fiveT: number) => !inCity || fiveT >= TANK_CITY_DELAY;
 /** Militärfahrzeug an Sperren: olivgrün statt schwarz. */
 const MIL_SPEC_COLOR = 0x56653d;
+/** Stehender Fuhrpark der Militärbasis. */
+const MIL_PARK = { jeep: VEHICLE_SPECS.jeep, apc: VEHICLE_SPECS.apc, truck: { ...VEHICLE_SPECS.truck, name: 'Militär-LKW', color: MIL_SPEC_COLOR, fixedColor: true, tough: 0.4 } };
 const ARMORED_SPEC: VehicleSpec = { ...VEHICLE_SPECS.suv, name: 'Gepanzerter SUV', style: 'armored', color: 0x16191d, fixedColor: true, maxSpeed: 27, accel: 8, length: 5.0, width: 2.1, bodyH: 0.85, tough: 0.3, fragile: 0.4 };
 const TANK_SPEC: VehicleSpec = { ...VEHICLE_SPECS.tank, name: 'Panzer', maxSpeed: 16, accel: 6, beacon: true };
 export const POLICE_SPEC: VehicleSpec = { ...VEHICLE_SPECS.sedan, name: 'Streifenwagen', style: 'police', color: 0x1b2a4a, fixedColor: true, maxSpeed: 24, accel: 7 };
@@ -333,7 +335,7 @@ export class PoliceManager {
   /** Vom Spieler gefahrenes Fahrzeug (setzt main.ts), damit ein Wachen-Streifenwagen nicht unter ihm ausrückt. */
   playerCar: Vehicle | null = null;
   /** Geparkte Streifenwagen an Wachen. */
-  readonly idle: { v: Vehicle; key: string; kind: 'car' | 'tank' | 'armored' }[] = [];
+  readonly idle: { v: Vehicle; key: string; kind: 'car' | 'tank' | 'armored' | 'parked' }[] = [];
   /** Das Militär rückt an (einmal je Fahndung). */
   onMilitary: Array<() => void> = [];
   /** In der Stadt rückt bald ein Panzer an (einmal je 5-Sterne-Phase, `TANK_WARN` Sekunden vorher). */
@@ -467,11 +469,11 @@ export class PoliceManager {
     BASE_SPOTS.forEach((sp, n) => {
       const key = `base${n}`;
       if (this.idle.some((e) => e.key === key) || this.vehicles.some((v) => Math.hypot(v.x - sp.x, v.z - sp.z) < 4)) return;
-      const v = new Vehicle(sp.kind === 'tank' ? TANK_SPEC : ARMORED_SPEC, sp.x, sp.z, sp.heading);
+      const v = new Vehicle(sp.kind === 'tank' ? TANK_SPEC : sp.kind === 'armored' ? ARMORED_SPEC : MIL_PARK[sp.kind], sp.x, sp.z, sp.heading);
       v.disposable = true;
       this.scene.add(v.group);
       this.vehicles.push(v);
-      this.idle.push({ v, key, kind: sp.kind });
+      this.idle.push({ v, key, kind: sp.kind === 'tank' || sp.kind === 'armored' ? sp.kind : 'parked' }); // der übrige Fuhrpark rückt nicht aus
     });
   }
 
