@@ -56,6 +56,8 @@ export interface BulletEnv {
   shake: (amount: number) => void;
   onKill: (kind: 'ped' | 'cop', x: number, z: number) => void;
   /** Gehäuse der intakten Überwachungskameras in der Nähe (Mitte in Weltkoordinaten); fehlt: keine. */
+  /** Schadensfaktor durch Deckung (gepanzertes Flugzeug), 1 = ungeschützt. */
+  cover?: () => number;
   cameraHeads?: () => readonly { id: string; x: number; y: number; z: number }[];
   /** Kamera zerschossen. */
   onCameraHit?: (id: string, x: number, y: number, z: number) => void;
@@ -162,7 +164,7 @@ export function createBulletHits(env: BulletEnv) {
       }
       case 'player':
         blood(px, py, pz);
-        stats.damage(h.zone === 'head' ? b.damage * 2.2 : b.damage, 0.08);
+        stats.damage((h.zone === 'head' ? b.damage * 2.2 : b.damage) * (env.cover?.() ?? 1), 0.08);
         env.hurtFlash(0.4);
         break;
     }
@@ -210,24 +212,26 @@ export function createBulletHits(env: BulletEnv) {
     const pp = env.player().position;
     env.shake(0.45 * Math.max(0, 1 - Math.hypot(pp.x - x, pp.z - z) / 40));
     let kills = 0;
+    /** Abstand zur Explosion; zündet sie hoch über dem Ziel (Rakete in der Luft, Absturz), zählt die Höhe mit. */
+    const reach = (dx: number, dz: number, ty: number) => Math.hypot(dx, dz, Math.max(0, y - ty - 4));
     for (const p of pedestrians.peds) {
       if (p.state !== 'walk') continue;
       const dx = p.x - x, dz = p.z - z, d = Math.hypot(dx, dz);
-      const dmg = blastDamage(120, d);
+      const dmg = blastDamage(120, reach(dx, dz, groundHeight(p.x, p.z)));
       if (dmg <= 0) continue;
       const res = pedestrians.damage(p, dmg, dx / (d || 1), dz / (d || 1), { stun: 1.8, knock: 5, anger: 0.1 });
       if (res === 'killed') { kills++; if (byPlayer) { stats.earn(15); env.onKill('ped', p.x, p.z); } }
     }
     for (const o of police.officers) {
       if (o.state !== 'run') continue;
-      const dx = o.x - x, dz = o.z - z, d = Math.hypot(dx, dz);
-      const dmg = blastDamage(120, d);
+      const dx = o.x - x, dz = o.z - z;
+      const dmg = blastDamage(120, reach(dx, dz, groundHeight(o.x, o.z)));
       if (dmg <= 0) continue;
       if (police.damageOfficer(o, dmg, { stun: 2 }) === 'killed') { kills++; if (byPlayer) { stats.earn(50); env.onKill('cop', o.x, o.z); } }
     }
     for (const v of vehicles) {
       const dx = v.x - x, dz = v.z - z, d = Math.hypot(dx, dz);
-      const dmg = blastDamage(80, d, 6, 2);
+      const dmg = blastDamage(80, reach(dx, dz, v.group.position.y), 6, 2);
       if (dmg <= 0) continue;
       v.vx += (dx / (d || 1)) * (dmg / 12); v.vz += (dz / (d || 1)) * (dmg / 12);
       if (!env.isStoryVehicle(v)) env.damageVehicle(v, dmg);
@@ -235,7 +239,7 @@ export function createBulletHits(env: BulletEnv) {
     }
     if (!env.indoors()) {
       const dx = pp.x - x, dz = pp.z - z, d = Math.hypot(dx, dz);
-      const dmg = blastDamage(70, d) * (env.driving()?.spec.kind === 'tank' ? 0.15 : 1); // im Panzer geschützt
+      const dmg = blastDamage(70, reach(dx, dz, pp.y)) * (env.driving()?.spec.kind === 'tank' ? 0.15 : 1); // im Panzer geschützt
       if (dmg > 0) { stats.damage(dmg); env.hurtFlash(0.6); if (!env.driving()) { pp.x += (dx / (d || 1)) * 1.2; pp.z += (dz / (d || 1)) * 1.2; } }
     }
     if (!byPlayer) return; // Panzergranate der Armee: keine Fahndung, keine Belohnung

@@ -5,6 +5,7 @@ Format nach [Keep a Changelog](https://keepachangelog.com/de/1.1.0/). Versionen 
 ## [Unreleased]
 
 ### Hinzugefügt
+- Nachtest: keine Festnahme mehr in der Luft, nach der Kaution sitzt man nicht mehr unsichtbar im Flugzeug; Bordwaffen halten bei fahrenden Zielen vor und erfassen nichts hinter Wänden; Panzerung dämpft auch Beschuss; Explosionen hoch in der Luft wirken nicht mehr am Boden; Schnellreise setzt direkt an die Tür.
 - Schnellreise nach Gruppen mit neuen Zielen: Hauptbahnhof, Krankenhaus, Polizeiwache, Waffenladen, Autohaus, Werkstatt, Bank, beide Flughäfen, Militärbasis. Behoben: „Strand“ setzte im Wasser ab.
 - Bordwaffen für die Militärmaschinen: Kanone (G/Linksklick) mit Leuchtspur und 8 Raketen (B/Rechtsklick) mit Rauchfahne und Explosion, Zielerfassung für Fahrzeuge vor der Nase; Controller X/RB. Eigenes Kampfjet-Modell, Tarnanstrich statt Passagierfenster. Behoben: Fahrzeuge im Umland ließen sich nicht treffen; die Rollhilfe bremste auf dem Fliegerhorst.
 - Militärbasis auf 240 × 130 m vergrößert: Startbahn, Vorfeld, zwei Flugzeughallen, Flutlicht; zehn weitere Fahrzeuge (Jeeps, Radpanzer, Militär-LKW, Panzer) und sechs gepanzerte Militärmaschinen zum Selbstfliegen (drei Treffer, härtere Landungen). Flugzeugmodelle werden nachgeladen. Behoben: Schilder auf Querstraßen, „Verkäufer“-Hinweis an Terminal und Tower.

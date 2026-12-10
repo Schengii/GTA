@@ -8,6 +8,9 @@ import { BASE_GATES } from './military';
 
 export interface TravelSpot { name: string; group: string; x: number; z: number; heading: number }
 
+/** Abstand vor der Tür; muss unter der Türreichweite (1,6 m in main.ts) liegen, damit „E: betreten“ sofort erscheint. */
+const DOOR_DIST = 1.2;
+
 /** Läden in der Innenstadt: jeweils der Eingang, der der Stadtmitte am nächsten liegt. */
 const SHOP_SPOTS = [['hospital', 'Krankenhaus'], ['police', 'Polizeiwache'], ['gun', 'Waffenladen'], ['dealer', 'Autohaus'], ['garage', 'Werkstatt'], ['bank', 'Bank']] as const;
 let shopCache: TravelSpot[] | null = null;
@@ -17,7 +20,7 @@ function shopSpots(): TravelSpot[] {
   for (let cx = -3; cx <= 3; cx++) for (let cz = -3; cz <= 3; cz++) doors.push(...generateChunk(cx, cz).shops);
   return (shopCache = SHOP_SPOTS.flatMap(([kind, name]) => {
     const s = doors.filter((d) => d.kind === kind).sort((a, b) => Math.hypot(a.x, a.z) - Math.hypot(b.x, b.z))[0];
-    return s ? [{ name, group: 'Stadt', x: s.x + s.nx * 1.8, z: s.z + s.nz * 1.8, heading: Math.atan2(-s.nx, -s.nz) }] : [];
+    return s ? [{ name, group: 'Stadt', x: s.x + s.nx * DOOR_DIST, z: s.z + s.nz * DOOR_DIST, heading: Math.atan2(-s.nx, -s.nz) }] : [];
   }));
 }
 
@@ -31,7 +34,7 @@ export function travelSpots(properties: readonly (keyof typeof PROPERTIES)[], st
     at('Stadt', 'Stadtmitte', startX, startZ, 0),
     at('Stadt', 'Hauptbahnhof', HUB_X0 + 36, HUB_Z0 + 19, Math.PI), // vor dem Fahrkartenschalter
     ...shopSpots(),
-    ...properties.map((id) => { const d = propertyPos(id).door; return at('Zuhause', PROPERTIES[id].name, d.x + 1.8, d.z, Math.PI / 2); }),
+    ...properties.map((id) => { const d = propertyPos(id).door; return at('Zuhause', PROPERTIES[id].name, d.x + DOOR_DIST, d.z, Math.PI / 2); }),
     at('Flug und Militär', 'Flughafen', AIRPORT_DOOR.x, AIRPORT_DOOR.z, Math.PI),
     at('Flug und Militär', 'Stadtflughafen', FIELD_DOOR.x, FIELD_DOOR.z, Math.PI),
     at('Flug und Militär', 'Militärbasis (Tor)', BASE_GATES[0].x, BASE_GATES[0].z, Math.PI / 2),

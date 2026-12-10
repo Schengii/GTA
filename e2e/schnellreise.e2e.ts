@@ -12,19 +12,21 @@ test('Schnellreise: alle Ziele sind frei begehbar', async ({ page }) => {
     const open = () => { key('Escape'); g.step(0.05); click('#menus [data-act="travel"]'); };
     open();
     const names = [...document.querySelectorAll('#menus [data-act="travelto"]')].map((b) => b.textContent!);
-    const out: { name: string; push: number; y: number }[] = [];
+    const out: { name: string; push: number; y: number; hint: boolean }[] = [];
     for (let i = 0; i < names.length; i++) {
       if (i) open();
       click(`#menus [data-act="travelto"][data-i="${i}"]`);
       const p = g.player.position, x0 = p.x, z0 = p.z;
       for (let k = 0; k < 20; k++) { g.step(0.05); g.police.clear(); g.wanted.clear(); g.stats.health = 200; }
-      out.push({ name: names[i], push: +Math.hypot(p.x - x0, p.z - z0).toFixed(1), y: +p.y.toFixed(1) });
+      out.push({ name: names[i], push: +Math.hypot(p.x - x0, p.z - z0).toFixed(1), y: +p.y.toFixed(1), hint: /E[: ][^\n]*betreten/.test(document.body.innerText) });
     }
     return out;
   });
   console.log('Schnellreise', JSON.stringify(r));
   expect(r.length).toBeGreaterThanOrEqual(18);
+  const doors = ['Krankenhaus', 'Polizeiwache', 'Waffenladen', 'Autohaus', 'Werkstatt', 'Bank', 'Zuhause (Garage)'];
   for (const s of r) {
+    if (doors.includes(s.name)) expect(s.hint, `${s.name}: Hinweis zum Betreten`).toBe(true);
     expect(s.push, s.name).toBeLessThan(0.8); // nicht aus einem Hindernis herausgeschoben
     expect(s.y, s.name).toBeGreaterThan(-0.5);
   }
