@@ -112,7 +112,8 @@ test.describe('Zeugen und Überwachungskameras', () => {
       g.tp(30, 62, 0); for (let i = 0; i < 60; i++) g.step(0.05);
       g.wanted.atLeast(45);
       const p = g.player.position;
-      const caller = g.pedestrians.witnessCrime(p.x, p.z, 40, true); // ein Zeuge telefoniert gerade
+      let caller = false; // ein Zeuge telefoniert gerade (je nach Zufallsstrom kommt erst nach einer Weile einer vorbei)
+      for (let i = 0; i < 40 && !(caller = g.pedestrians.witnessCrime(p.x, p.z, 40, true)); i++) { for (let k = 0; k < 20; k++) g.step(0.05); g.wanted.atLeast(45); }
       g.wanted.offense(2, { x: p.x + 5, z: p.z });
       for (let i = 0; i < 20; i++) g.step(0.05);
       g.stats.damage(5000);
