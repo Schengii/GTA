@@ -6,6 +6,7 @@ Format nach [Keep a Changelog](https://keepachangelog.com/de/1.1.0/). Versionen 
 
 ### Hinzugefügt
 - Behoben: Die Polizei konnte den Spieler aus dem geschlossenen Kampfpanzer heraus festnehmen.
+- Bahnsteige sind nachts beleuchtet (bei Stromausfall dunkel).
 - Kopfgeld: Nach einem getöteten Beamten rückt eine Sonderkommission an (Absperrung, Spurensicherung, Zeugenbefragung) und setzt ein Kopfgeld aus. Kopfgeldjäger greifen an; im neuen Kopfgeldbüro an der Polizeiwache kann man sich freikaufen oder selbst Aufträge annehmen.
 - Sterne steigen langsamer: Ein toter Beamter gibt 2 statt 3 Sterne, 3 gibt es etwa ab dem dritten; bloßes Schießen reicht höchstens für 2.
 - Streifenwagen fahren nicht mehr ohne Fahrer: Sie warten, bis die Beamten wieder eingestiegen sind; sind beide tot, bleibt der Wagen stehen.

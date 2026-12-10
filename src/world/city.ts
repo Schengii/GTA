@@ -73,6 +73,8 @@ export interface ChunkData {
   pavings?: { x: number; z: number; w: number; d: number; kind: 0 | 1 | 2 }[];
   /** Selbstleuchtende Quader (Tunnelbeleuchtung). */
   glows: Prop[];
+  /** Lichtflecken auf dem Boden (Bahnsteige), nur nachts sichtbar: Mitte, Höhe, Breite, Tiefe. */
+  lit?: { x: number; y: number; z: number; w: number; d: number }[];
   /** Bushaltestellen: Haltepunkt der Busmitte auf der rechten Spur und Fahrtrichtung. */
   busStops: { x: number; z: number; dx: number; dz: number }[];
   /** Runde Hindernisse (Laternen, Ampelmasten, Baumstämme, Hydranten, Mülleimer, Haltestellenpfosten): Kreis r, Höhe h über dem Gehweg. */

@@ -35,9 +35,8 @@ import { exitSpot } from './vehicles/exitSpot';
 import { interiorStep } from './gameplay/interiorActions';
 import { DriveSkill, comboLabel, laneStateAt, payoutMessage, type SkillEvent } from './gameplay/driveSkill';
 import { DispatchService, DISPATCH_INFO } from './traffic/dispatch';
-import { PhoneMenu, createJobBoard, type JobContact } from './gameplay/phone';
-import { createPhoneEnv } from './gameplay/phoneWiring';
-import { createPhoneView } from './ui/phone';
+import type { JobContact } from './gameplay/phone';
+import type { PhoneKit } from './ui/phoneKit';
 import { createPlaceLabel } from './ui/placeLabel';
 import { createWeaponMenu } from './ui/weaponMenu';
 import { AIM_POSES, heldModel, type HeldId } from './combat/models';
@@ -821,7 +820,7 @@ const mouse = createMouse({
   look: (dx, dy) => { yaw += dx; pitch = THREE.MathUtils.clamp(pitch + dy, pitchMin(), PITCH_MAX); },
   sensitivity: () => settings.mouse, invertY: () => settings.invertY,
   onLockLost: () => {
-    if (phone.open) closePhone(); // Esc bei offenem Handy: nur Handy zu
+    if (phoneKit?.menu.open) closePhone(); // Esc bei offenem Handy: nur Handy zu
     else if (!shopMenu && !dialogue) setState('pause'); // Esc gibt den Zeiger frei: Pause wie bei Esc
   },
 });
@@ -1720,7 +1719,7 @@ function interiorHints() {
 input.onKeyDown((e) => {
   if (e.repeat) return;
   if (e.code === 'Escape') {
-    if (state === 'playing') { if (phone.open) closePhone(); else if (!shopMenu && !dialogue) setState('pause'); } // Esc schließt zuerst das Handy
+    if (state === 'playing') { if (phoneKit?.menu.open) closePhone(); else if (!shopMenu && !dialogue) setState('pause'); } // Esc schließt zuerst das Handy
     else if (state === 'paused' && performance.now() - mouse.lockLostAt > 300) setState('resume'); // nicht dasselbe Esc, das eben den Zeiger freigab
     else if (state === 'map') closeMap();
   } else if (e.code === 'KeyM') {
@@ -1731,12 +1730,12 @@ input.onKeyDown((e) => {
 
 // Waffenmenü (Tab), Tasten 1 bis 0 und Mausrad: siehe ui/weaponMenu.ts
 gamepad = createGamepad({
-  context: () => (menus.visible ? 'menu' : state === 'map' ? 'map' : state !== 'playing' ? 'menu' : dialogue ? 'dialogue' : shopMenu ? 'shop' : phone.open ? 'phone' : flying ? 'air' : driving ? 'car' : 'foot'),
+  context: () => (menus.visible ? 'menu' : state === 'map' ? 'map' : state !== 'playing' ? 'menu' : dialogue ? 'dialogue' : shopMenu ? 'shop' : phoneKit?.menu.open ? 'phone' : flying ? 'air' : driving ? 'car' : 'foot'),
   menuRoot: () => menus.el,
   paused: () => state === 'paused',
   onConnect: () => banner('CONTROLLER ERKANNT · MENÜ-TASTE ZEIGT DIE BELEGUNG'),
 });
-const weaponMenu = createWeaponMenu(loadout, document.getElementById('wmenu')!, () => state === 'playing' && !shopMenu && !dialogue && !interior && !phone.open, () => state === 'playing');
+const weaponMenu = createWeaponMenu(loadout, document.getElementById('wmenu')!, () => state === 'playing' && !shopMenu && !dialogue && !interior && !phoneKit?.menu.open, () => state === 'playing');
 
 /** Kaufkontext für Läden (ui/shopContext.ts): frisch pro Kauf, damit Level und Preisfaktor aktuell sind. */
 const shopCtx = () => createShopCtx({
@@ -1753,7 +1752,6 @@ const shopCtx = () => createShopCtx({
 /** Handy (Taste P): Notruf, Taxi, Wagen holen, Bank, Navi (gameplay/phone.ts, ui/phone.ts). */
 const phonePos = () => ({ x: driving ? driving.x : player.position.x, z: driving ? driving.z : player.position.z });
 const phoneBlock = (): string | null => jailer.state ? 'Dein Handy wurde einkassiert.' : cine ? 'Gerade nicht möglich.' : null;
-const jobBoard = createJobBoard();
 /** Auftrag, den ein Kontakt per SMS vergeben hat (Bonus, Hitze bei heißer Ware). */
 let smsJob: JobContact | null = null;
 const fishing = createFishing(() => Math.random());
@@ -1783,8 +1781,10 @@ function waterNear(x: number, z: number) {
   for (let a = 0; a < 16; a++) { const r = a < 8 ? 6 : 12, an = a * Math.PI / 4; if (terrainHeight(x + Math.cos(an) * r, z + Math.sin(an) * r) < SEA_LEVEL - 0.2) return true; }
   return false;
 }
-const phoneEnv = createPhoneEnv({
-  stats, wanted, dispatch, vehicles, owned, city, missions, progress, jobBoard, playerStart: PLAYER_START,
+/** Das Handy (ui/phoneKit.ts) wird nach dem Start nachgeladen; bis dahin tut Taste P nichts. */
+let phoneKit = null as PhoneKit | null;
+const phoneReady = retryLoad(() => import('./ui/phoneKit')).then((mod) => { phoneKit = mod.createPhoneKit({
+  stats, wanted, dispatch, vehicles, owned, city, missions, progress, playerStart: PLAYER_START,
   home: () => home, pos: phonePos, blocked: phoneBlock, indoors: () => !!interior, driving: () => driving, riding: () => !!riding,
   lastDriven: () => lastDriven, questBusy: () => questBusy, waypoint: () => waypoint, setWaypoint: (w) => { waypoint = w; },
   setSmsJob: (c) => { smsJob = c; },
@@ -1808,7 +1808,7 @@ const phoneEnv = createPhoneEnv({
   achievements: () => achRows(progress),
   goals: () => { rollDay(progress); return goalViews(progress).map((v) => ({ label: v.def.text, hint: v.claimed ? `erledigt +${money(v.def.reward)}` : `${Math.min(v.have, v.def.target)} / ${v.def.target} · ${money(v.def.reward)}` })); },
   taxiRide: (x, z, fare) => {
-    phone.hide(); phoneView.render();
+    closePhone();
     startCine({ kind: 'fade', done: () => {
       stats.earn(-fare);
       player.position.set(x, groundHeight(x, z) + 0.1, z); city.update(x, z, 20); vy = 0;
@@ -1816,27 +1816,27 @@ const phoneEnv = createPhoneEnv({
       banner(`TAXI ANGEKOMMEN  -${money(fare)}`);
     } });
   },
-});
-const phone = new PhoneMenu(phoneEnv);
+}, () => formatClock(timeOfDay)); }).catch((e: unknown) => console.error(e));
 /** Blitz beim Foto: kurzes weißes Aufleuchten über dem Bild. */
 const flashEl = Object.assign(document.createElement('div'), { id: 'photoFlash' });
 flashEl.style.cssText = 'position:fixed;inset:0;background:#fff;opacity:0;pointer-events:none;transition:opacity .35s;z-index:40';
 document.body.append(flashEl);
 function flashPhoto() { flashEl.style.transition = 'none'; flashEl.style.opacity = '0.7'; void flashEl.offsetWidth; flashEl.style.transition = 'opacity .35s'; flashEl.style.opacity = '0'; }
-const phoneView = createPhoneView(phone, () => formatClock(timeOfDay), () => {});
-const closePhone = () => { phone.hide(); phoneView.render(); };
+const closePhone = () => { phoneKit?.menu.hide(); phoneKit?.view.render(); };
 input.onKeyDown((e) => {
+  if (!phoneKit) return;
+  const { menu, view } = phoneKit;
   if (e.code === 'KeyP' && !e.repeat) {
-    if (phone.open) { closePhone(); return; }
+    if (menu.open) { closePhone(); return; }
     if (state !== 'playing' || shopMenu || dialogue) return;
     const bl = phoneBlock(); if (bl) { banner(bl); return; }
-    phone.show(); phoneView.render();
+    menu.show(); view.render();
     return;
   }
-  if (!phone.open) return;
+  if (!menu.open) return;
   if (state !== 'playing' || shopMenu) { closePhone(); return; }
-  if (/^Digit[1-9]$/.test(e.code)) { phone.choose(Number(e.code.slice(5))); phoneView.render(); }
-  else if (e.code === 'Backspace') { e.preventDefault(); phone.back(); phoneView.render(); }
+  if (/^Digit[1-9]$/.test(e.code)) { menu.choose(Number(e.code.slice(5))); view.render(); }
+  else if (e.code === 'Backspace') { e.preventDefault(); menu.back(); view.render(); }
 });
 
 /** Nummer des gewählten Postens im Ladenmenü: 1 bis 9, 0 = 10, mit Umschalt +10. */
@@ -2534,7 +2534,7 @@ function update(dt: number) {
   rescue.update(dt, player.position.x, player.position.z, city);
   medics.update(dt, player.position.x, player.position.z, city);
   dispatch.update(dt, player.position.x, player.position.z, city);
-  if (phone.open) { if (state !== 'playing' || phoneBlock() || interior) closePhone(); else { phoneT -= dt; if (phoneT <= 0) { phoneT = 0.5; phoneView.render(); } } }
+  if (phoneKit?.menu.open) { if (state !== 'playing' || phoneBlock() || interior) closePhone(); else { phoneT -= dt; if (phoneT <= 0) { phoneT = 0.5; phoneKit.view.render(); } } }
   updatePatient();
   // Verlassene, weit entfernte Fahrzeuge aufräumen
   for (let i = vehicles.length - 1; i >= 0; i--) {
@@ -2843,7 +2843,7 @@ if (import.meta.env.DEV) input.onKeyDown((e) => {
   if (e.code === 'KeyN' && e.shiftKey) { clearSave(); stopAutosave(); location.reload(); }
 });
 
-if (import.meta.env.DEV) void Promise.allSettled([loadInterior(), loadTrams(), loadAircraftModels(), loadAirArms(), cordonReady]).finally(() => installDebugApi({ // Tests starten erst, wenn Innenräume und Straßenbahn da sind
+if (import.meta.env.DEV) void Promise.allSettled([loadInterior(), loadTrams(), loadAircraftModels(), loadAirArms(), cordonReady, phoneReady]).finally(() => installDebugApi({ // Tests starten erst, wenn Innenräume und Straßenbahn da sind
   get bounty() { return bountyRun; },
   biz: bizRun, bizItems: () => bizItemsNow(interior?.kind ?? null).map((it) => it.label), runBizItem: (i: number) => bizItemsNow(interior?.kind ?? null)[i]?.run(),
   progress,
@@ -2880,8 +2880,8 @@ if (import.meta.env.DEV) void Promise.allSettled([loadInterior(), loadTrams(), l
   taxiJob,
   side,
   bankHeist: () => heistDir, loadHeist, blackout, ambientCrash,
-  phone,
-  phoneEnv,
+  get phone() { return phoneKit!.menu; },
+  get phoneEnv() { return phoneKit!.env; },
   dispatch,
   ejectedDrivers,
   debris,
