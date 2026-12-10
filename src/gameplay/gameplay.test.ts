@@ -365,7 +365,8 @@ describe('Story', () => {
   });
 });
 
-import { SHOPS, buy, type ShopCtx } from './shops';
+import { SHOPS, type ShopCtx } from './shops';
+import { buy } from './shopBuy';
 describe('Läden', () => {
   const ctx = (over: Partial<ShopCtx> = {}, stats = new PlayerStats()): ShopCtx => ({ stats, repair: () => 'ok', recolor: () => true, ...over });
   it('Rüstung fängt Schaden ab, danach geht er auf die Gesundheit', () => {
@@ -476,7 +477,8 @@ describe('Nebenmissionen und neue Kapitel', () => {
   });
 });
 
-import { DEALER_STOCK, MAX_OWNED, buy as buyItem } from './shops';
+import { DEALER_STOCK, MAX_OWNED } from './shops';
+import { buy as buyItem } from './shopBuy';
 describe('Autohaus', () => {
   const mk = (money: number, ok = true) => {
     const s = new PlayerStats(); s.money = money;

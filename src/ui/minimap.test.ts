@@ -20,7 +20,7 @@ describe('Minikarte', () => {
   });
 });
 
-import { BIGMAP_RANGE, toMap, zoomRange } from './minimap';
+import { BIGMAP_RANGE, toMap, zoomRange } from './bigMap';
 describe('Große Karte', () => {
   it('Zoom bleibt im erlaubten Bereich und ist umkehrbar nahe der Mitte', () => {
     let r = BIGMAP_RANGE.start;
@@ -53,7 +53,7 @@ describe('roadSegments', () => {
   });
 });
 
-import { fromMap } from './minimap';
+import { fromMap } from './bigMap';
 describe('Markierung auf der Karte', () => {
   it('fromMap kehrt toMap um', () => {
     for (const [x, z] of [[120, -80], [-300, 410], [100, 200]]) {
@@ -65,7 +65,7 @@ describe('Markierung auf der Karte', () => {
   });
 });
 
-import { thinGlyphs } from './minimap';
+import { thinGlyphs } from './bigMap';
 describe('Kartencluster', () => {
   it('gleiche Symbole dicht beieinander werden zu einem, größere gewinnen, andere Symbole bleiben', () => {
     const keep = thinGlyphs([

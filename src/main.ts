@@ -108,7 +108,7 @@ import type { HomeCtx, HomePage } from './ui/homeMenu';
 import { XP, addXp, levelInfo, levelOf, levelReward, maxHealthFor, ownedCapFor, perkText, priceFactor, xpForReward } from './gameplay/level';
 import { decodeVehicle, encodeVehicle, isTuned } from './gameplay/tuning';
 import { createRobberyAftermath } from './gameplay/robberyAftermath';
-import { SHOPS, buy, type OwnedVehicle, type ShopKind, carSellValue, robberyLoot, muggingLoot } from './gameplay/shops';
+import { SHOPS, type OwnedVehicle, type ShopKind, carSellValue, robberyLoot, muggingLoot } from './gameplay/shops';
 import { INTERIOR_Y, ROOM, CLERK_Z, clampToRoom, pushOutOfBoxes, type Interior } from './world/interiorLayout';
 import { hideSpot, type HideSpot } from './gameplay/hiding';
 import { overpassHeight } from './world/overpass';
@@ -119,10 +119,16 @@ import { StoryRunner, cellOf, cellPos, type Cmd, type Line } from './gameplay/st
 import { contactSpots } from './gameplay/contacts';
 import { createPoliceEvents } from './gameplay/policeEvents';
 // Kapiteldaten als eigener Chunk (hält das Hauptbundle klein): ohne await nachgeladen, bis dahin ruht die Story (StoryRunner.ready)
+/** Kauflogik: nur im Laden gebraucht, wird gleich nach dem Start nachgeladen. */
+let buyItem: typeof buy | null = null;
+const buyReady = retryLoad(() => import('./gameplay/shopBuy')).then((m) => { buyItem = m.buy; });
+void buyReady.catch(() => {});
 const chaptersLoad = retryLoad(() => import('./gameplay/chapters')); // bei Netzfehler erneut versuchen, sonst ruht die Story für immer
 import { streetAt } from './world/names';
 import { createRiding } from './gameplay/ridingWiring';
-import { BigMap, Minimap, TRAM_COLOR, type MapDot } from './ui/minimap';
+import { Minimap, TRAM_COLOR, type MapDot } from './ui/minimap';
+import type { BigMap } from './ui/bigMap';
+import type { buy } from './gameplay/shopBuy';
 import { minimapDots, bigMapDots, BUS_COLOR, SHOP_COLORS, type MapSource } from './ui/mapDots';
 import { STATION_SYMBOLS, SCRAP_SYMBOL, STUNT_SYMBOL } from './ui/mapSymbols';
 import { BANKVAN_SPEC, JEWELVAN_SPEC, isCashVan } from './traffic/trafficManager';
@@ -1860,7 +1866,7 @@ input.onKeyDown((e) => {
     renderShopMenu(takePatient(e.code === 'Digit5'));
   }
   else if (/^Digit[0-9]$/.test(e.code) && shopKey(e) <= SHOPS[shopMenu].items.length) { // Taste 0 = zehnter Artikel, Umschalt + Ziffer = Artikel 11 bis 20
-    const r = buy(shopMenu, shopKey(e) - 1, shopCtx());
+    const r = buyItem ? buyItem(shopMenu, shopKey(e) - 1, shopCtx()) : { ok: false, msg: 'Einen Moment, die Kasse startet noch.' };
     renderShopMenu(r.msg);
   } else if (/^Digit[0-9]$/.test(e.code)) { // Unternehmen: Posten nach den Artikeln
     const it = bizItemsNow()[shopKey(e) - 1 - SHOPS[shopMenu].items.length];
@@ -2710,12 +2716,18 @@ function stopAutosave() { removeEventListener('beforeunload', saveGame); documen
 // ---------------------------------------------------------------- Menüs, Pause, Tod, Karte
 const SKIP_MENU_KEY = 'gta-skipmenu';
 const CIVIC_NAMES = { hospital: 'Krankenhaus', prison: 'Gefängnis', school: 'Schule', military: 'Militär', airport: 'Flughafen', fire: 'Feuerwache', ems: 'Rettungswache' };
-const bigMap = new BigMap([
+/** Große Karte (Taste M): nach dem Start nachgeladen. */
+let bigMap: BigMap | null = null;
+const bigMapReady = retryLoad(() => import('./ui/bigMap')).then((m) => {
+  const map = bigMap = new m.BigMap([
   { color: '#ff9d2e', label: 'Burger-Bude', glyph: 'E', key: 'food' }, { color: '#ff5a4a', label: 'Waffen & Schutz', glyph: 'W', key: 'gun' }, { color: '#3fd0ff', label: 'Werkstatt', glyph: 'K', key: 'garage' }, { color: '#ffffff', label: 'Autoankauf (Ring)' }, { color: '#6fa8ff', label: 'Parkplatz / Parkhaus (PH)', glyph: 'PH', key: 'parking' }, { color: SCRAP_SYMBOL.color, label: 'Schrottplatz', glyph: SCRAP_SYMBOL.glyph, key: 'scrap' }, { color: '#ff6bd5', label: 'Autohaus', glyph: 'A', key: 'dealer' },
   { color: '#3ddc84', label: 'Immobilien', key: 'home' }, { color: '#e8c64a', label: 'Immobilienmakler', glyph: 'I', key: 'realtor' }, { color: '#e8c64a', label: 'Juwelier', glyph: 'J', key: 'jewelry' }, { color: '#2e9e5b', label: 'Bank $ / Geldautomat €', glyph: '$', key: 'bank' }, { color: '#e07b1a', label: 'Tankstelle', glyph: 'T', key: 'kiosk' }, { color: '#b57edc', label: 'Hotel', glyph: 'H', key: 'hotel' }, { color: BUS_COLOR, label: 'Bushaltestelle', key: 'bus' }, { color: TRAM_COLOR, label: 'Straßenbahn', key: 'tram' }, { color: '#5a63c8', label: 'Bahnhof / Zug', glyph: 'B', key: 'rail' }, { color: '#2a6bff', label: 'Polizeiwache', glyph: 'P', key: 'police' }, ...(['hospital', 'prison', 'school', 'military', 'airport', 'fire', 'ems'] as const).map((k) => ({ color: STATION_SYMBOLS[k].color, label: CIVIC_NAMES[k], glyph: STATION_SYMBOLS[k].glyph, key: 'civic' })),
   { color: STUNT_SYMBOL.color, label: 'Stunt-Rampe (grau: geschafft)', glyph: STUNT_SYMBOL.glyph, key: 'stunt' }, { color: '#b06bff', label: 'Auftrag' }, { color: '#ffd21f', label: 'Mission' }, { color: '#ff9f1a', label: 'Taxi' }, { color: '#3fa34d', label: 'Markt', key: 'market' }, { color: SHOP_COLORS.house, label: 'Wohnhaus (begehbar)', key: 'house' }, { color: SHOP_COLORS.office, label: 'Büro (begehbar)', key: 'office' }, { color: SHOP_COLORS.kinder, label: 'Kindergarten', key: 'kinder' }, { color: '#3a7bff', label: 'Polizei im Einsatz (blinkt bei Fahndung)' }, { color: '#4cff8a', label: 'Deine Fahrzeuge', key: 'owned' }, { color: '#ffffff', label: 'Markierung' },
 ]);
-bigMap.onPick = (x, z) => { waypoint = waypoint && Math.hypot(waypoint.x - x, waypoint.z - z) < bigMap.range * 0.05 ? null : { x, z }; };
+  map.onPick = (x, z) => { waypoint = waypoint && Math.hypot(waypoint.x - x, waypoint.z - z) < map.range * 0.05 ? null : { x, z }; };
+  if (state === 'map') map.open();
+});
+void bigMapReady.catch(() => {});
 
 function showSettingsMenu() { menus.showSettings(settingRows(settings), () => menus.showPause()); }
 function showKeysMenu() { menus.showKeys(bindingRows(bindings), () => showSettingsMenu()); }
@@ -2800,9 +2812,9 @@ function setState(ev: GameEvent): boolean {
   if (state !== 'playing') hintEl.textContent = ''; // keine Hinweise wie „F: einsteigen“ über Tod, Pause oder Karte
   document.body.classList.toggle('in-menu', state === 'menu');
   document.body.classList.toggle('frozen', state !== 'playing');
-  if (state === 'playing') { menus.hide(); bigMap.close(); sfx.resume(); }
+  if (state === 'playing') { menus.hide(); bigMap?.close(); sfx.resume(); }
   else if (state === 'paused') { sfx.pause(); menus.showPause(); }
-  else if (state === 'map') { menus.hide(); bigMap.open(); }
+  else if (state === 'map') { menus.hide(); bigMap?.open(); }
   else if (state === 'menu') { sfx.pause(); minimap.visible = false; menus.showStart(!!loadSave()); }
   else if (state === 'dead') sfx.pause();
   return true;
@@ -2811,7 +2823,7 @@ function setState(ev: GameEvent): boolean {
 function openMap(from: 'playing' | 'paused') { mapReturn = from === 'paused' ? 'paused' : 'playing'; setState('map'); }
 function closeMap() {
   if (state !== 'map') return;
-  if (mapReturn === 'paused') { state = 'paused'; bigMap.close(); menus.showPause(); keys.clear(); pressed.clear(); } else setState('closeMap');
+  if (mapReturn === 'paused') { state = 'paused'; bigMap?.close(); menus.showPause(); keys.clear(); pressed.clear(); } else setState('closeMap');
 }
 
 /** Spiel beginnen oder fortsetzen; beim allerersten Mal mit Einweisung. */
@@ -2853,7 +2865,7 @@ function frozenFrame(dt: number) {
     applyAtmosphere();
     updateCamera(dt);
     sky.position.copy(camera.position);
-  } else if (state === 'map') {
+  } else if (state === 'map' && bigMap) {
     const px = player.position.x, pz = player.position.z;
     const dots = [...bigMapDots(mapSource(300), px, pz, bigMap.range), ...bizRun.mapDots(bizFlash()), ...(bountyRun?.mapDots() ?? []), ...(airOps?.mapDots() ?? [])];
     bigMap.draw({ px, pz, heading: driving ? driving.heading : player.rotation.y, dots, targets: withWaypoint(), route: waypoint });
@@ -2864,7 +2876,7 @@ if (import.meta.env.DEV) input.onKeyDown((e) => {
   if (e.code === 'KeyN' && e.shiftKey) { clearSave(); stopAutosave(); location.reload(); }
 });
 
-if (import.meta.env.DEV) void Promise.allSettled([loadInterior(), loadTrams(), loadAircraftModels(), loadAirArms(), cordonReady, phoneReady]).finally(() => installDebugApi({ // Tests starten erst, wenn Innenräume und Straßenbahn da sind
+if (import.meta.env.DEV) void Promise.allSettled([loadInterior(), loadTrams(), loadAircraftModels(), loadAirArms(), cordonReady, phoneReady, buyReady, bigMapReady]).finally(() => installDebugApi({ // Tests starten erst, wenn Innenräume und Straßenbahn da sind
   get bounty() { return bountyRun; }, get airOps() { return airOps; },
   biz: bizRun, bizItems: () => bizItemsNow(interior?.kind ?? null).map((it) => it.label), runBizItem: (i: number) => bizItemsNow(interior?.kind ?? null)[i]?.run(),
   progress,
@@ -2878,7 +2890,7 @@ if (import.meta.env.DEV) void Promise.allSettled([loadInterior(), loadTrams(), l
   getDutyWreck: dutyRun.wreck,
   pickups,
   onKill,
-  ui: { start: () => { saveEnabled = true; markTutorialSeen(localStorage); setState('start'); }, state: () => state, setState, setTestMode: (v: boolean) => { testMode = v; }, menus, bigMap },
+  ui: { start: () => { saveEnabled = true; markTutorialSeen(localStorage); setState('start'); }, state: () => state, setState, setTestMode: (v: boolean) => { testMode = v; }, menus, bigMap: bigMap! },
   loadout,
   aiming,
   shotHeard,
