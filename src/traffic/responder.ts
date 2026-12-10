@@ -2,6 +2,8 @@ import * as THREE from 'three';
 import { Vehicle, type VehicleSpec } from '../vehicles/vehicle';
 import { CHUNK_SIZE } from '../world/dims';
 import { isCityChunk } from '../world/terrain';
+import { isWild, wildSpawnSpot } from './wildAccess';
+import { groundHeight } from '../world/city';
 import { DIRS, ROAD_CENTER, intersectionCenter, laneOffset } from './trafficAI';
 import { approachOpen } from '../world/network';
 import { CELL, BLOCK } from '../world/city';
@@ -53,6 +55,15 @@ function spawnAtStation(scene: THREE.Scene, vehicles: Vehicle[], spec: VehicleSp
 export function spawnOnRoad(scene: THREE.Scene, vehicles: Vehicle[], spec: VehicleSpec, ax: number, az: number, px: number, pz: number, stations?: StationLot[], range: [number, number] = [70, 100]): Responder | null {
   const st = nearestStation(stations, ax, az, 170); // weiter entfernte Wachen brauchen länger als ein Start 70 bis 100 m vom Einsatzort
   if (st) { const r = spawnAtStation(scene, vehicles, spec, st, px, pz); if (r) return r; }
+  if (isWild(ax, az)) { // Umland: Anfahrt über die Landstraße
+    const s = wildSpawnSpot(ax, az, range, (x, z) => Math.hypot(x - px, z - pz) >= 25 && !vehicles.some((w) => Math.hypot(w.x - x, w.z - z) < 12));
+    if (!s) return null;
+    const v = new Vehicle(spec, s.x, s.z, s.heading);
+    v.group.position.y = groundHeight(s.x, s.z); v.sync();
+    v.aiControlled = true; v.disposable = false; v.careful = true;
+    scene.add(v.group); vehicles.push(v);
+    return { v, origin: { x: s.x, z: s.z }, side: 0, stuckT: 0, reverseT: 0, leaving: false, age: 0 };
+  }
   for (let tries = 0; tries < 30; tries++) {
     const ang = Math.random() * Math.PI * 2, dist = range[0] + Math.random() * (range[1] - range[0]);
     const gx = ax + Math.cos(ang) * dist, gz = az + Math.sin(ang) * dist;

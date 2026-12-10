@@ -4,6 +4,7 @@
 Mein GTA: Three.js/TypeScript/Vite-Browserspiel (`npm run dev`, Port 5173). Stand 2026-12-03: `main` enthält PR #1 bis #25, alle Phasen aus `PLAN.md` außer dem Handtest (M1). 760 Einheitstests, Browsertests in `e2e/` (CI grün).
 
 ## Erledigt (zuletzt)
+- Einsätze im Umland (`traffic/wildAccess.ts`): Notruf, Unfallermittlung und Wrack-Einsatz auch außerhalb der Stadt, Test `e2e/umland-einsatz.e2e.ts`.
 - PR #16 bis #21: Bahn- und Brückendesign, Spielstand absichern, Maus und Kamera, Oberfläche, Grafik (Laternenkegel, Bank, Raumlicht), Balance.
 - PR #22 bis #24: Coverage ehrlich mit `main.ts`, `main.ts` zerlegt (Wiring-Module), Ruheposen, Zug-Schnellreise.
 - PR #25: Waffendesign, bewaffnete Polizei, Kampfpanzer für den Spieler (kaufen in der Basis $75.000, klauen, Kanone), neue Flugzeug-, Hubschrauber- und Panzermodelle, Ausstattung von Flughafen und Basis (`world/siteDecor.ts`, nachgeladen), Zielen am Fadenkreuz, Polizei ohne Gummiband-Effekt.
