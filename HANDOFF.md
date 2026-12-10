@@ -4,6 +4,7 @@
 Mein GTA: Three.js/TypeScript/Vite-Browserspiel (`npm run dev`, Port 5173). Stand 2026-12-03: `main` enthält PR #1 bis #25, alle Phasen aus `PLAN.md` außer dem Handtest (M1). 760 Einheitstests, Browsertests in `e2e/` (CI grün).
 
 ## Erledigt (zuletzt)
+- Kopfgeld mit Sonderkommission und Kopfgeldbüro (siehe CLAUDE.md). Offen: Das Büro ist ein Außenschalter ohne Innenraum; Startpaket bei 697 von 700 kB, vor der nächsten Funktion Handy oder Unternehmen nachladen.
 - Einsätze im Umland (`traffic/wildAccess.ts`): Notruf, Unfallermittlung und Wrack-Einsatz auch außerhalb der Stadt, Test `e2e/umland-einsatz.e2e.ts`.
 - PR #16 bis #21: Bahn- und Brückendesign, Spielstand absichern, Maus und Kamera, Oberfläche, Grafik (Laternenkegel, Bank, Raumlicht), Balance.
 - PR #22 bis #24: Coverage ehrlich mit `main.ts`, `main.ts` zerlegt (Wiring-Module), Ruheposen, Zug-Schnellreise.

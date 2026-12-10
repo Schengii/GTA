@@ -135,6 +135,7 @@ import { driveHint } from './gameplay/driveHint';
 import { esc, money } from './ui/html';
 import type { DutyEnv } from './gameplay/dutyWiring';
 import { createBusiness } from './gameplay/businessWiring';
+import type { BountyRun } from './gameplay/bountyWiring';
 import { Business, TAXI_BONUS, TUNE_DISCOUNT, perkFree } from './gameplay/business';
 import { AirTraffic } from './traffic/airTraffic';
 import { BridgeWalkers } from './npc/bridgeWalkers';
@@ -307,7 +308,7 @@ function gainXp(n: number) {
   banner(`LEVEL ${lv}!  +${money(reward)}${ups.map(perkText).join('')}`);
 }
 function onKill(kind: 'ped' | 'cop', x: number, z: number) {
-  if (kind === 'ped') { progress.kills++; wanted.offense(0, { x, z, r: 45, min: 8, lethal: true }); } else { progress.copKills++; wanted.atLeast(COP_MIN_HEAT); wanted.markLethal(); }
+  if (kind === 'ped') { progress.kills++; wanted.offense(0, { x, z, r: 45, min: 8, lethal: true }); } else { progress.copKills++; wanted.atLeast(COP_MIN_HEAT); wanted.markLethal(); bountyRun?.officerKilled(x, z); }
   gainXp(kind === 'ped' ? XP.kill : XP.copKill);
   dropAt(x, z);
 }
@@ -1201,6 +1202,10 @@ type FootTargets = ReturnType<typeof footTargets>;
 function footStreetActions(door: FootTargets['door']) {
   { // Geldautomat und Geldtransporter
     const px0 = player.position.x, pz0 = player.position.z;
+    if (!door && !interior && !shopMenu && bountyRun?.near(px0, pz0)) {
+      hintEl.textContent = 'E: Kopfgeldbüro';
+      if (pressed.has('KeyE')) { keys.clear(); bountyRun.openOffice(); }
+    }
     if (shopMenu === 'bank' && !interior && !city.atmNear(px0, pz0, 3.5)) { shopMenu = null; renderShopMenu(); }
     const atm = !door && !interior && !shopMenu ? city.atmNear(px0, pz0, 2.4) : null;
     if (atm) {
@@ -1878,6 +1883,8 @@ function wakeSpot() {
 function respawnPlayer(text: string, penalty: number) {
   cancelCine();
   aftermath.reset();
+  bountyRun?.caught();
+  bountySave = undefined;
   leaveShop();
   const starsBefore = wanted.stars;
   const busted = text === 'FESTGENOMMEN';
@@ -1930,7 +1937,7 @@ const shots = createBulletHits({
   shake: (n) => { shakeT = n; },
   cameraHeads: () => camHeads,
   cover: () => (flying?.armor ? 0.2 : 1),
-  foes: () => bizRun.foes(),
+  foes: () => [...bizRun.foes(), ...(bountyRun?.foes() ?? [])],
   onCameraHit: (id) => { // Kamera zerschossen: fällt bis zum Ersatz aus, Gehäuse klappt herunter
     camOff.set(id, CAM_REPAIR);
     refreshCams(player.position.x, player.position.z);
@@ -1945,7 +1952,7 @@ const playerFire = createPlayerFire({
   camera, scene, bullets, grenades, particles, sfx, pedestrians, loadout, city, vehicles,
   player: () => player, driving: () => driving, indoors: () => !!interior, gunDown, triggerDown, carAim: carAiming, yaw: () => yaw,
   aimAssist, crosshairAssist, crosshairPoint, shotHeard,
-  onShot: (crime) => { progress.shots++; if (crime > 0 && !bizRun.selfDefense(player.position.x, player.position.z)) wanted.offense(crime, { r: 70, heard: true, max: SHOT_HEAT_MAX }); }, // Notwehr am eigenen Laden
+  onShot: (crime) => { progress.shots++; if (crime > 0 && !bizRun.selfDefense(player.position.x, player.position.z) && !bountyRun?.selfDefense(player.position.x, player.position.z)) wanted.offense(crime, { r: 70, heard: true, max: SHOT_HEAT_MAX }); }, // Notwehr am eigenen Laden
   noteShot: (x, z) => stalls.noteShot(x, z),
   crime: (n) => { wanted.offense(n, { r: 40 }); },
   recoil: (t) => { recoilT = t; },
@@ -2188,6 +2195,7 @@ function updateBusiness(dt: number) {
   traffic.jewelChance = bizRun.owns('jewelry') ? 0.04 : 0.12;
   if (bizRun.owns('kiosk') && fuel.debt > 0) fuel.forgive(); // Inhaber tankt gratis
   bizRun.update(dt);
+  bountyRun?.update(dt);
 }
 /** Unternehmensposten im offenen Menü: am eigenen bzw. käuflichen Laden, beim Makler die Übersicht. */
 function bizItemsNow(kind: ShopKind | null = shopMenu) {
@@ -2195,6 +2203,24 @@ function bizItemsNow(kind: ShopKind | null = shopMenu) {
   if (kind === 'realtor') return bizRun.overviewItems((x, z) => { waypoint = { x, z }; });
   return bizRun.shopItems(kind, interior.cx, interior.cz, () => stats.money, (n) => { stats.money -= n; });
 }
+/** Kopfgeld (gameplay/bountyWiring.ts): nachgeladen; ein gespeicherter Stand wartet bis dahin in `bountySave`. */
+let bountyRun = null as BountyRun | null, bountySave: unknown;
+void retryLoad(() => import('./gameplay/bountyWiring')).then((mod) => {
+  bountyRun = mod.createBounty({
+    scene, vehicles, world: city, groundHeight: (x, z, y) => groundHeight(x, z, y ?? 0), witnesses: pedestrians,
+    player: () => (driving ? { x: driving.x, z: driving.z } : player.position), isPlayerCar: (v) => v === driving, banner,
+    stars: () => wanted.stars, canBeShot: () => state === 'playing' && !interior && !jailer.state && !flying && !riding,
+    hurt: (dmg) => { stats.damage(dmg, 0.3); hurtEl.style.opacity = '1'; hurtT = 0.3; },
+    shot: (x, z) => { sfx.shot('pistol'); particles.sparks(x, groundHeight(x, z, 0) + 1.35, z, 3); },
+    blocked: (x, z) => !!city.pushOutCircle(x, z, 0.5),
+    money: () => stats.money, pay: (n) => { stats.money -= n; saveGame(); }, earn: (n) => stats.earn(n), xp: (n) => gainXp(n),
+    copKilled: (x, z) => onKill('cop', x, z),
+    choose: (title, sub, options, onPick, onCancel) => { if (state === 'playing') setState('pause'); menus.showChoices(title, sub, options, onPick, onCancel); },
+    closeChoice: () => { if (state === 'paused') setState('resume'); },
+    targets: mapTargets, goalLine: (t) => { if (missions.phase !== 'active' && !taxiJob.target) missionEl.textContent = t; },
+    rnd: () => Math.random(),
+  }, bountySave);
+}).catch((e: unknown) => console.error(e));
 const bizFlash = () => Math.floor(performance.now() / 450) % 2 === 0;
 
 /** Einsatzfahrten (gameplay/dutyWiring.ts): eigener Teil des Bundles, nach dem Start nachgeladen; bis dahin ist die Hülle leer. */
@@ -2387,7 +2413,7 @@ function updateHud(dt: number, px: number, pz: number) {
   storyEl.style.display = missionEl.style.display = interior ? 'none' : '';
   minimap.visible = !interior;
   if (!interior) {
-    const dots = [...minimapDots(mapSource(250), px, pz), ...bizRun.mapDots(bizFlash())];
+    const dots = [...minimapDots(mapSource(250), px, pz), ...bizRun.mapDots(bizFlash()), ...(bountyRun?.mapDots() ?? [])];
     if (waypoint && Math.hypot(waypoint.x - px, waypoint.z - pz) < 18) { waypoint = null; banner('ZIEL ERREICHT'); }
     minimap.draw({ px, pz, yaw, dots, targets: withWaypoint(), zone: police.searching && police.lastSeen ? { x: police.lastSeen.x, z: police.lastSeen.z, r: 90 } : null });
   }
@@ -2610,7 +2636,7 @@ function saveGame() {
     weapons: loadout.toJSON(),
     progress, earned: stats.earned, home, fleet: fleetMgr.save(), canisters: fuel.canisters,
     heat: wanted.heat, lethal: wanted.lethal, jail: jailer.state?.t ?? pendingJail,
-    business: bizRun.biz.toJSON(),
+    business: bizRun.biz.toJSON(), bounty: bountyRun ? bountyRun.save() : bountySave,
   };
   const pending = pendingDeath();
   writeSave(snapshotToSave(pending ? settlePendingDeath(snap, pending) : snap));
@@ -2636,6 +2662,8 @@ if (loaded) {
   for (const f of saved.fleet) fleetMgr.add(f.kind, f);
   fuel.canisters = saved.canisters;
   Object.assign(bizRun.biz, Business.parse(saved.business));
+  bountySave = saved.bounty;
+  bountyRun?.load(saved.bounty);
   if (home.outfit > 0) setOutfit(home.outfit);
   stats.armor = saved.armor;
   stats.rapid = saved.rapid;
@@ -2729,7 +2757,7 @@ const menus = new Menus({
     const price = bailOffer; deathInfo = null; bailOffer = null;
     setState('respawn');
     stats.earn(-price);
-    wanted.clear(); police.clear(); aftermath.reset();
+    wanted.clear(); police.clear(); aftermath.reset(); bountyRun?.caught(); bountySave = undefined;
     banner(`KAUTION BEZAHLT  -${money(price)}`);
   },
   onRespawn: () => {
@@ -2806,7 +2834,7 @@ function frozenFrame(dt: number) {
     sky.position.copy(camera.position);
   } else if (state === 'map') {
     const px = player.position.x, pz = player.position.z;
-    const dots = [...bigMapDots(mapSource(300), px, pz, bigMap.range), ...bizRun.mapDots(bizFlash())];
+    const dots = [...bigMapDots(mapSource(300), px, pz, bigMap.range), ...bizRun.mapDots(bizFlash()), ...(bountyRun?.mapDots() ?? [])];
     bigMap.draw({ px, pz, heading: driving ? driving.heading : player.rotation.y, dots, targets: withWaypoint(), route: waypoint });
   }
 }
@@ -2816,6 +2844,7 @@ if (import.meta.env.DEV) input.onKeyDown((e) => {
 });
 
 if (import.meta.env.DEV) void Promise.allSettled([loadInterior(), loadTrams(), loadAircraftModels(), loadAirArms(), cordonReady]).finally(() => installDebugApi({ // Tests starten erst, wenn Innenräume und Straßenbahn da sind
+  get bounty() { return bountyRun; },
   biz: bizRun, bizItems: () => bizItemsNow(interior?.kind ?? null).map((it) => it.label), runBizItem: (i: number) => bizItemsNow(interior?.kind ?? null)[i]?.run(),
   progress,
   ramps,

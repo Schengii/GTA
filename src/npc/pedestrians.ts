@@ -256,6 +256,13 @@ export class PedestrianManager {
     p.help = { x, z, mode: 'witness', t: WITNESS_WAIT, stand, culprit };
   }
 
+  /** Bis zu `n` Passanten in der Nähe haben die Tat des Spielers gesehen und warten als Zeugen (Sonderkommission). */
+  makeWitnesses(x: number, z: number, n: number) {
+    const d = (p: Ped) => Math.hypot(p.x - x, p.z - z);
+    this.peds.filter((p) => p.state === 'walk' && !p.angry && !p.injured && !p.bridge && p.hp > 0 && !p.help && !p.dodge && d(p) < 45)
+      .sort((a, b) => d(a) - d(b)).slice(0, n).forEach((p) => this.becomeWitness(p, x, z, WITNESS_STAND, true));
+  }
+
   /** Zeugen, die am Geschehen bei (x, z) auf die Polizei warten und noch nicht befragt wurden. */
   witnessesAt(x: number, z: number, r = 45): Ped[] {
     return this.peds.filter((p) => p.help?.mode === 'witness' && !p.help.asked && p.state === 'walk' && Math.hypot(p.help.x - x, p.help.z - z) < r);

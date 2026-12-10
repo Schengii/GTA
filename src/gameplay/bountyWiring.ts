@@ -1,0 +1,292 @@
+/**
+ * Kopfgeld: Sonderkommission nach getöteten Beamten (npc/taskForce.ts), Kopfgeldjäger, Kopfgeldbüro neben der Polizeiwache
+ * (Freikauf und eigene Kopfgeldaufträge) und die Anzeige. Wird nach dem Start nachgeladen.
+ */
+import * as THREE from 'three';
+import { createHuman, randomLook, type Human } from '../npc/human';
+import { createTaskForce, type TaskForceEnv } from '../npc/taskForce';
+import { weaponMesh } from '../combat/models';
+import { generateChunk } from '../world/city';
+import { money } from '../ui/html';
+import type { MapDot } from '../ui/minimap';
+import { Bounty, BOUNTY_PER_COP, TARGET_NAMES, jobReward } from './bounty';
+
+export const HUNTER_HP = 80, HUNTER_HIT = 0.3, HUNTER_DMG = 8, HUNTER_RANGE = 26;
+const HUNTER_STOP = 11, HUNTER_SPEED = 3.6, HUNTER_LOST = 110;
+/** Abstand zwischen zwei Angriffen in Sekunden (plus Zufall bis zur Hälfte). */
+export const HUNT_GAP = 45;
+const OFFICE_RANGE = 2.4;
+const TARGET_ALERT = 22;
+
+export interface BountyEnv extends Omit<TaskForceEnv, 'announce' | 'killed'> {
+  stars: () => number;
+  /** Draußen und treffbar: nicht im Laden, nicht im Flugzeug, nicht in Haft. */
+  canBeShot: () => boolean;
+  hurt: (dmg: number) => void;
+  shot: (x: number, z: number) => void;
+  blocked: (x: number, z: number) => boolean;
+  money: () => number;
+  pay: (n: number) => void;
+  earn: (n: number) => void;
+  xp: (n: number) => void;
+  /** Ein Agent wurde vom Spieler getötet (zählt wie ein Beamter). */
+  copKilled: (x: number, z: number) => void;
+  choose: (title: string, sub: string, options: { label: string; desc: string }[], onPick: (i: number) => void, onCancel: () => void) => void;
+  closeChoice: () => void;
+  targets: MapDot[];
+  goalLine: (t: string) => void;
+  rnd: () => number;
+}
+
+interface Gunman { h: Human; x: number; z: number; y: number; hp: number; cd: number; downT: number; target?: { name: string; reward: number; alert: boolean } }
+
+/** Tür der Polizeiwache, die dem Stadtkern am nächsten liegt. */
+export function officeDoor(): { x: number; z: number } | null {
+  let best: { x: number; z: number } | null = null, bd = Infinity;
+  for (let cx = -3; cx <= 3; cx++) for (let cz = -3; cz <= 3; cz++) {
+    for (const s of generateChunk(cx, cz).shops) {
+      const d = Math.hypot(s.x, s.z);
+      if (s.kind === 'police' && d < bd) { bd = d; best = { x: s.x, z: s.z }; }
+    }
+  }
+  return best;
+}
+
+function signTexture(lines: string[], w: number, h: number, bg: string, fg: string): THREE.Texture | null {
+  if (typeof document === 'undefined') return null;
+  const c = document.createElement('canvas');
+  c.width = w; c.height = h;
+  const g = c.getContext('2d');
+  if (!g) return null;
+  g.fillStyle = bg; g.fillRect(0, 0, w, h);
+  g.strokeStyle = fg; g.lineWidth = 6; g.strokeRect(6, 6, w - 12, h - 12);
+  g.fillStyle = fg; g.textAlign = 'center'; g.textBaseline = 'middle';
+  lines.forEach((t, i) => {
+    g.font = `bold ${Math.floor(Math.min(h / (lines.length + 0.8), (w * 1.6) / Math.max(6, t.length)))}px system-ui, sans-serif`;
+    g.fillText(t, w / 2, (h * (i + 1)) / (lines.length + 1));
+  });
+  return new THREE.CanvasTexture(c);
+}
+
+export function createBounty(env: BountyEnv, saved?: unknown) {
+  const bounty = Bounty.parse(saved);
+  let gunmen: Gunman[] = [];
+  let huntT = HUNT_GAP * 0.4;
+  let clock = 0;
+
+  const taskForce = createTaskForce({
+    ...env,
+    announce: () => { env.banner(`KOPFGELD AUSGESETZT: ${money(bounty.amount || BOUNTY_PER_COP)}`); drawBoard(); },
+    killed: (x, z) => env.copKilled(x, z),
+  });
+
+  // ---------------------------------------------------------------- Büro
+  const door = officeDoor();
+  const office = door ? { x: door.x + 3.6, z: door.z + 0.4 } : null;
+  const boardMat = new THREE.MeshBasicMaterial({ color: 0xffffff });
+  let clerk: Human | null = null;
+  if (office) {
+    const g = new THREE.Group(), wall = office.z - 1.12, y = env.groundHeight(office.x, office.z);
+    const wood = new THREE.MeshLambertMaterial({ color: 0x5a3d22 });
+    const sign = new THREE.Mesh(new THREE.PlaneGeometry(2.8, 0.55), new THREE.MeshBasicMaterial({ map: signTexture(['KOPFGELDBÜRO'], 512, 100, '#2a1a0c', '#ffcf4a'), color: 0xffffff }));
+    sign.position.set(office.x, y + 2.75, wall);
+    const frame = new THREE.Mesh(new THREE.BoxGeometry(1.5, 1.25, 0.08), wood);
+    frame.position.set(office.x - 0.55, y + 1.55, wall - 0.03);
+    const board = new THREE.Mesh(new THREE.PlaneGeometry(1.3, 1.05), boardMat);
+    board.position.set(office.x - 0.55, y + 1.55, wall + 0.02);
+    const counter = new THREE.Mesh(new THREE.BoxGeometry(1.1, 1.0, 0.45), wood);
+    counter.position.set(office.x + 0.85, y + 0.5, office.z - 0.35);
+    const awning = new THREE.Mesh(new THREE.BoxGeometry(3.0, 0.1, 0.9), new THREE.MeshLambertMaterial({ color: 0x7a1f1a }));
+    awning.position.set(office.x, y + 2.35, wall + 0.35);
+    clerk = createHuman({ shirt: 0x6a4a2a, pants: 0x2c2118, skin: 0xd9a577, hair: 0x6b4423 });
+    clerk.group.position.set(office.x + 0.85, y, office.z - 0.85);
+    g.add(sign, frame, board, counter, awning, clerk.group);
+    env.scene.add(g);
+  }
+  function drawBoard() {
+    const tex = signTexture(bounty.active ? ['GESUCHT', 'DU', money(bounty.amount)] : ['GESUCHT', TARGET_NAMES[0], 'Auftrag am Tresen'], 320, 260, '#d9c38f', '#3a1d0a');
+    boardMat.map?.dispose();
+    boardMat.map = tex;
+    boardMat.needsUpdate = true;
+  }
+  drawBoard();
+
+  // ---------------------------------------------------------------- Anzeige
+  const hud = typeof document === 'undefined' ? null : document.createElement('div');
+  if (hud) {
+    hud.id = 'bounty';
+    hud.style.cssText = 'position:fixed;right:12px;top:210px;padding:5px 10px;border-radius:8px;background:rgba(60,8,8,.82);color:#ffd36b;font:700 14px system-ui,sans-serif;z-index:5;pointer-events:none;display:none';
+    document.body.appendChild(hud);
+  }
+
+  // ---------------------------------------------------------------- Bewaffnete (Jäger und Gesuchte)
+  function freeSpot(x: number, z: number, min: number, max: number): { x: number; z: number } | null {
+    for (let k = 0; k < 20; k++) {
+      const a = env.rnd() * Math.PI * 2, d = min + env.rnd() * (max - min);
+      const px = x + Math.sin(a) * d, pz = z + Math.cos(a) * d;
+      if (!env.blocked(px, pz) && env.groundHeight(px, pz) > -0.5) return { x: px, z: pz };
+    }
+    return null;
+  }
+  function spawnGunman(x: number, z: number, target?: Gunman['target']): Gunman {
+    const h = createHuman(target ? { ...randomLook(), shirt: 0x7a1f1a } : { ...randomLook(), shirt: 0x3a2c1c, pants: 0x23201c, hair: 0x15100c });
+    const y = env.groundHeight(x, z);
+    h.group.position.set(x, y, z);
+    env.scene.add(h.group);
+    const m: Gunman = { h, x, z, y, hp: target ? HUNTER_HP * 1.5 : HUNTER_HP, cd: 1.2 + env.rnd(), downT: 0, target };
+    gunmen.push(m);
+    return m;
+  }
+  const alive = (m: Gunman) => m.hp > 0;
+  const hunters = () => gunmen.filter((m) => !m.target && alive(m));
+  const job = () => gunmen.find((m) => m.target) ?? null;
+  function remove(list: Gunman[]) {
+    for (const m of list) env.scene.remove(m.h.group);
+    gunmen = gunmen.filter((m) => !list.includes(m));
+  }
+
+  function ambush() {
+    const p = env.player();
+    let n = 0;
+    for (let k = 0; k < 2; k++) {
+      const s = freeSpot(p.x, p.z, 28, 45);
+      if (s) { spawnGunman(s.x, s.z); n++; }
+    }
+    if (n) env.banner('KOPFGELDJÄGER!');
+    return n;
+  }
+
+  function updateGunman(m: Gunman, dt: number) {
+    const p = env.player(), dx = p.x - m.x, dz = p.z - m.z, d = Math.hypot(dx, dz) || 1;
+    if (!alive(m)) { m.downT += dt; m.h.fall(Math.min(1, m.downT / 0.35)); m.h.animate(0, dt); return; }
+    if (m.target && !m.target.alert) {
+      if (d < TARGET_ALERT) { m.target.alert = true; env.banner(`${m.target.name} HAT DICH BEMERKT`); }
+      else { m.h.phone(clock % 9 < 5); m.h.animate(0, dt); return; }
+    }
+    m.h.phone(false);
+    let speed = 0;
+    if (d > HUNTER_STOP) {
+      const nx = m.x + (dx / d) * HUNTER_SPEED * dt, nz = m.z + (dz / d) * HUNTER_SPEED * dt;
+      if (!env.blocked(nx, nz)) { m.x = nx; m.z = nz; speed = HUNTER_SPEED; }
+      else { const sx = m.x - (dz / d) * HUNTER_SPEED * dt, sz = m.z + (dx / d) * HUNTER_SPEED * dt; if (!env.blocked(sx, sz)) { m.x = sx; m.z = sz; speed = HUNTER_SPEED; } } // am Hindernis entlang
+      m.y = env.groundHeight(m.x, m.z, m.y);
+    }
+    m.h.group.position.set(m.x, m.y, m.z);
+    m.h.group.rotation.y = Math.atan2(dx, dz);
+    const aiming = d < HUNTER_RANGE;
+    m.h.hold(aiming ? (m.h.group.userData.gun ??= weaponMesh('pistol')) : null);
+    m.h.setAim(aiming);
+    m.h.animate(speed, dt);
+    m.cd -= dt;
+    if (aiming && m.cd <= 0 && env.canBeShot()) {
+      m.cd = 1.3 + env.rnd() * 0.8;
+      env.shot(m.x, m.z);
+      if (env.rnd() < HUNTER_HIT) env.hurt(HUNTER_DMG);
+    }
+  }
+
+  // ---------------------------------------------------------------- Ablauf
+  function update(dt: number) {
+    clock += dt;
+    taskForce.update(dt);
+    if (bounty.update(dt)) { env.banner('DAS KOPFGELD IST VERFALLEN'); remove(hunters()); drawBoard(); }
+    // Jäger kommen nur, solange die Polizei nicht ohnehin hinter dem Spieler her ist
+    if (bounty.active && env.stars() === 0 && env.canBeShot() && !hunters().length) {
+      huntT -= dt;
+      if (huntT <= 0) huntT = ambush() ? HUNT_GAP * (1 + env.rnd() * 0.5) : 5;
+    }
+    const p = env.player();
+    for (const m of gunmen) updateGunman(m, dt);
+    remove(gunmen.filter((m) => (!alive(m) && m.downT > 8) || (!m.target && alive(m) && Math.hypot(m.x - p.x, m.z - p.z) > HUNTER_LOST)));
+    clerk?.animate(0, dt);
+
+    const j = job();
+    if (j?.target && alive(j)) {
+      env.targets.push({ x: j.x, z: j.z, color: '#ffb020', label: 'Kopfgeld' });
+      env.goalLine(`Kopfgeldauftrag: ${j.target.name} stellen · ${Math.round(Math.hypot(j.x - p.x, j.z - p.z))} m · ${money(j.target.reward)}`);
+    }
+    if (hud) {
+      hud.style.display = bounty.active ? 'block' : 'none';
+      if (bounty.active) hud.textContent = `Kopfgeld auf dich: ${money(bounty.amount)} · ${Math.floor(bounty.left / 60)}:${String(Math.floor(bounty.left % 60)).padStart(2, '0')}`;
+    }
+  }
+
+  /** Ein Beamter wurde vom Spieler getötet. */
+  function officerKilled(x: number, z: number) {
+    const first = !bounty.active;
+    bounty.add();
+    if (first) huntT = HUNT_GAP;
+    drawBoard();
+    taskForce.report(x, z, env.groundHeight(x, z));
+  }
+
+  /** Festnahme oder Tod: das Kopfgeld ist kassiert, alle ziehen ab. */
+  function caught() {
+    bounty.clear();
+    remove(gunmen);
+    taskForce.clear();
+    drawBoard();
+    if (hud) hud.style.display = 'none';
+  }
+
+  function foes() {
+    const own = gunmen.filter(alive).map((m) => ({
+      x: m.x, z: m.z, feetY: m.y,
+      hit: (dmg: number): 'hit' | 'killed' => {
+        m.hp -= dmg;
+        if (m.target) m.target.alert = true;
+        if (m.hp > 0) return 'hit';
+        if (m.target) { env.earn(m.target.reward); env.xp(60); env.banner(`${m.target.name} GESTELLT  +${money(m.target.reward)}`); }
+        else { env.earn(250); env.xp(20); }
+        return 'killed';
+      },
+    }));
+    return [...own, ...taskForce.foes()];
+  }
+
+  /** Schüsse auf Jäger und Gesuchte sind keine Straftat. */
+  const selfDefense = (x: number, z: number) => gunmen.some((m) => alive(m) && Math.hypot(m.x - x, m.z - z) < 60);
+
+  const near = (x: number, z: number) => !!office && Math.hypot(office.x + 0.85 - x, office.z - z) < OFFICE_RANGE;
+
+  function startJob(): boolean {
+    const p = env.player(), s = freeSpot(p.x, p.z, 110, 190);
+    if (!s) return false;
+    const name = TARGET_NAMES[Math.floor(env.rnd() * TARGET_NAMES.length)];
+    spawnGunman(s.x, s.z, { name, reward: jobReward(env.rnd), alert: false });
+    env.banner(`AUFTRAG: ${name}`);
+    return true;
+  }
+
+  function openOffice() {
+    const options: { label: string; desc: string; run: () => void }[] = [];
+    if (bounty.active) {
+      const cost = bounty.payoffCost();
+      options.push({
+        label: `Freikaufen für ${money(cost)}`, desc: `Kopfgeld ${money(bounty.amount)} wird gestrichen`,
+        run: () => {
+          if (env.money() < cost) { env.banner('NICHT GENUG GELD'); return; }
+          env.pay(cost); bounty.clear(); remove(hunters()); drawBoard();
+          env.banner('KOPFGELD GESTRICHEN');
+        },
+      });
+    }
+    const j = job();
+    options.push(j && alive(j)
+      ? { label: 'Auftrag abbrechen', desc: `${j.target!.name} läuft dann wieder frei`, run: () => remove([j]) }
+      : { label: 'Kopfgeldauftrag annehmen', desc: 'Gesuchten finden und ausschalten, Prämie $2.000 bis $6.000', run: () => { if (j) remove([j]); if (!startJob()) env.banner('GERADE KEIN AUFTRAG'); } });
+    env.choose('Kopfgeldbüro', bounty.active ? `Auf dich sind ${money(bounty.amount)} ausgesetzt.` : 'Auf dich ist nichts ausgesetzt.', options,
+      (i) => { env.closeChoice(); options[i]?.run(); }, () => env.closeChoice());
+  }
+
+  return {
+    bounty, taskForce, office, update, officerKilled, caught, foes, selfDefense, openOffice, near, ambush,
+    save: () => bounty.toJSON(),
+    /** Büro auf Minikarte und großer Karte. */
+    mapDots: (): MapDot[] => (office ? [{ x: office.x, z: office.z, color: '#ffcf4a', r: 4, ring: '#7a1f1a' }] : []),
+    /** Nach dem Laden eines Spielstands. */
+    load: (data: unknown) => { caught(); Object.assign(bounty, Bounty.parse(data)); drawBoard(); },
+    get gunmen() { return gunmen; },
+  };
+}
+export type BountyRun = ReturnType<typeof createBounty>;
