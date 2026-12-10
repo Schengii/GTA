@@ -96,7 +96,7 @@ export function migrate(o: Record<string, unknown>, migrations: Readonly<Record<
 function rawVersion(raw: string): number | null {
   try { const v = (JSON.parse(raw) as Record<string, unknown>).v; return typeof v === 'number' ? v : null; } catch { return null; }
 }
-const OWNABLE = ['bike', 'taxi', 'sedan', 'sport', 'scooter', 'hatch', 'suv', 'pickup', 'muscle', 'jeep', 'apc'];
+const OWNABLE = ['bike', 'taxi', 'sedan', 'sport', 'scooter', 'hatch', 'suv', 'pickup', 'muscle', 'jeep', 'apc', 'tank'];
 const MAX_OWNED = 7; // Obergrenze; erlaubt sind je nach Level 5 bis 7 (level.ts ownedCapFor)
 
 const num = (x: unknown, lo: number, hi: number): number | null =>

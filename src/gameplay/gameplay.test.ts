@@ -174,6 +174,7 @@ describe('Speichern', () => {
   it('filtert besessene Fahrzeuge: unbekannte raus, höchstens sieben (Level-Obergrenze), fehlend = leer', () => {
     expect(parseSave(serializeSave({ ...ok, owned: ['bike', 'rakete', 'sport'] }))?.owned).toEqual(['bike', 'sport']);
     expect(parseSave(serializeSave({ ...ok, owned: Array(9).fill('taxi') }))?.owned).toHaveLength(7);
+    expect(parseSave(serializeSave({ ...ok, owned: ['tank', 'jeep', 'apc'] }))?.owned).toEqual(['tank', 'jeep', 'apc']); // alles Käufliche bleibt erhalten
     const { owned: _o, ...old } = ok; void _o;
     expect(parseSave(JSON.stringify({ v: 1, ...old }))?.owned).toEqual([]);
   });
