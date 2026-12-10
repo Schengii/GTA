@@ -9,6 +9,8 @@ export interface PoliceCine { kind: 'exit' | 'bust'; veh?: Vehicle; from?: { x: 
 
 /** Alles, was die Polizei-Ereignisse vom Spiel brauchen (Getter und Rückrufe, ohne DOM testbar). */
 export interface PoliceEventsEnv {
+  /** Aus dem Fluggerät holen, bevor festgenommen wird. */
+  alight?: () => void;
   /** Läuft gerade eine Zwischenszene? */
   cineActive(): boolean;
   /** Testmodus: Festnahme ohne Szene. */
@@ -69,6 +71,7 @@ export function createPoliceEvents(police: PoliceManager, env: PoliceEventsEnv) 
 
   function bustedOnFoot() {
     if (env.cineActive()) return;
+    env.alight?.(); // gelandetes Flugzeug: erst aussteigen, sonst säße man nach der Kaution noch unsichtbar darin
     // Zu Fuß: kurze Festnahme-Szene (Hände hoch, in die Knie, Blaulicht-Blitz), danach die Verhaftungsmeldung
     if (!env.testMode() && !env.driving() && !env.riding() && env.outdoors()) {
       const p = env.player.position;

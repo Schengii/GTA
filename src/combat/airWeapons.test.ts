@@ -9,7 +9,7 @@ function setup(hitAt?: number) {
   const scene = new THREE.Scene(), held = { fire: false, rocket: false }, boom: number[][] = [];
   const targets: { x: number; y: number; z: number }[] = [];
   const env: AirArmsEnv = {
-    targets: () => targets,
+    targets: () => targets, sight: () => true,
     scene, bullets: new Bullets(scene), particles: new Particles(scene), groundHeight: () => 0,
     trace: (_b, _x, _y, z, _dx, _dy, _dz, len) => (hitAt !== undefined && z <= hitAt && z + len >= hitAt ? { t: hitAt - z } : null),
     airHit: () => false, explode: (x, y, z) => boom.push([x, y, z]), sound: () => {}, shake: () => {},
@@ -35,6 +35,13 @@ describe('Bordwaffen', () => {
     targets.push({ x: 0, y: 1, z: 60 });
     held.fire = true; arms.update(0.05, plane);
     expect(env.bullets.active[0].vy).toBeLessThan(0);
+  });
+  it('hält bei fahrenden Zielen vor und erfasst nichts hinter Wänden', () => {
+    const { held, plane, arms, targets, env } = setup();
+    targets.push({ x: 0, y: 40, z: 80, vx: 15, vz: 0 } as (typeof targets)[number]);
+    held.fire = true; arms.update(0.05, plane);
+    expect(env.bullets.active[0].vx).toBeGreaterThan(5);
+    expect(lockTarget({ x: 0, y: 20, z: 0 }, 0, [{ x: 0, y: 1, z: 50 }], () => false)).toBeNull();
   });
   it('die Kanone feuert in festem Takt mit Spielergeschossen', () => {
     const { held, plane, arms, env } = setup();

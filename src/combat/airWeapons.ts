@@ -38,21 +38,23 @@ export function muzzle(a: { kind: 'plane' | 'heli'; x: number; y: number; z: num
 const LOCK_CONE = 0.16, LOCK_RANGE = 180;
 
 /** Nächstes Ziel knapp vor der Nase (seitlich innerhalb LOCK_CONE, nicht senkrecht darunter), sonst null. */
-export function lockTarget<T extends { x: number; y: number; z: number }>(from: { x: number; y: number; z: number }, heading: number, targets: Iterable<T>): T | null {
+export function lockTarget<T extends { x: number; y: number; z: number }>(from: { x: number; y: number; z: number }, heading: number, targets: Iterable<T>, visible: (t: T) => boolean = () => true): T | null {
   let best: T | null = null, bd = LOCK_RANGE;
   for (const t of targets) {
     const dx = t.x - from.x, dz = t.z - from.z, d = Math.hypot(dx, dz);
     if (d < 12 || d >= bd) continue;
     const off = Math.atan2(dx, dz) - heading, elev = Math.atan2(t.y - from.y, d);
-    if (Math.abs(Math.atan2(Math.sin(off), Math.cos(off))) > LOCK_CONE || elev < -0.9 || elev > 0.5) continue;
+    if (Math.abs(Math.atan2(Math.sin(off), Math.cos(off))) > LOCK_CONE || elev < -0.9 || elev > 0.5 || !visible(t)) continue;
     best = t; bd = d;
   }
   return best;
 }
 
 export interface AirArmsEnv {
-  /** Erfassbare Ziele (Fahrzeuge), y = Mitte. */
-  targets: () => Iterable<{ x: number; y: number; z: number }>;
+  /** Erfassbare Ziele (Fahrzeuge), y = Mitte, mit Geschwindigkeit für den Vorhalt. */
+  targets: () => Iterable<{ x: number; y: number; z: number; vx?: number; vz?: number }>;
+  /** Freie Sicht (keine Hauswand dazwischen)? */
+  sight: (from: { x: number; y: number; z: number }, to: { x: number; y: number; z: number }) => boolean;
   scene: THREE.Scene;
   bullets: Bullets;
   particles: Particles;
@@ -100,19 +102,21 @@ export function createAirArms(env: AirArmsEnv) {
     return range;
   }
 
-  /** Richtung ab `m`: zum erfassten Ziel, sonst entlang der Nase. */
-  function aimFrom(a: Aircraft, m: { x: number; y: number; z: number }) {
-    const t = lockTarget(m, a.heading, env.targets());
+  const lockFrom = (a: Aircraft, m: { x: number; y: number; z: number }) => lockTarget(m, a.heading, env.targets(), (t) => env.sight(m, t));
+
+  /** Richtung ab `m`: zum erfassten Ziel mit Vorhalt (`flight` = Flugzeit zu einer Entfernung), sonst entlang der Nase. */
+  function aimFrom(a: Aircraft, m: { x: number; y: number; z: number }, flight: (d: number) => number) {
+    const t = lockFrom(a, m);
     if (!t) return aimDir(a);
-    const dx = t.x - m.x, dy = t.y - m.y, dz = t.z - m.z, l = Math.hypot(dx, dy, dz) || 1;
+    const time = flight(Math.hypot(t.x - m.x, t.y - m.y, t.z - m.z));
+    const dx = t.x + (t.vx ?? 0) * time - m.x, dy = t.y - m.y, dz = t.z + (t.vz ?? 0) * time - m.z, l = Math.hypot(dx, dy, dz) || 1;
     return { x: dx / l, y: dy / l, z: dz / l };
   }
 
   function fireGun(a: Aircraft) {
     side = -side;
-    const m = muzzle(a, side), d = aimFrom(a, m);
+    const speed = GUN_SPEED + Math.max(0, a.speed), m = muzzle(a, side), d = aimFrom(a, m, (s) => s / speed);
     const t = groundDist(m.x, m.y, m.z, d, GUN_RANGE);
-    const speed = GUN_SPEED + Math.max(0, a.speed);
     const j = () => (Math.random() - 0.5) * 0.015;
     env.bullets.fire(m.x, m.y, m.z, d.x + j(), d.y + j(), d.z + j(), speed, GUN_DAMAGE, 'player', t / speed);
     if (t < GUN_RANGE) dust.push({ t: t / speed, x: m.x + d.x * t, y: m.y + d.y * t, z: m.z + d.z * t });
@@ -128,13 +132,14 @@ export function createAirArms(env: AirArmsEnv) {
 
   function launch(a: Aircraft) {
     side = -side;
-    const m = muzzle(a, side), d = aimFrom(a, m);
+    const v0 = Math.max(0, a.speed) + 25;
+    const m = muzzle(a, side), d = aimFrom(a, m, (s) => (Math.sqrt(v0 * v0 + 280 * s) - v0) / 140); // Rakete beschleunigt mit 140 m/s²
     const mesh = new THREE.Group();
     mesh.add(new THREE.Mesh(body, rocketMat), new THREE.Mesh(flameGeo, flameMat));
     mesh.position.set(m.x, m.y, m.z);
     mesh.lookAt(m.x + d.x, m.y + d.y, m.z + d.z);
     env.scene.add(mesh);
-    rockets.push({ mesh, x: m.x, y: m.y, z: m.z, dx: d.x, dy: d.y, dz: d.z, v: Math.max(0, a.speed) + 25, life: ROCKET_LIFE, gone: 0 });
+    rockets.push({ mesh, x: m.x, y: m.y, z: m.z, dx: d.x, dy: d.y, dz: d.z, v: v0, life: ROCKET_LIFE, gone: 0 });
     ammo--;
     env.particles.flash(m.x, m.y, m.z); env.particles.sparks(m.x, m.y, m.z, 8);
     env.sound('rocket'); env.shake(0.18);
@@ -183,7 +188,7 @@ export function createAirArms(env: AirArmsEnv) {
     if (!a) return;
     let n = 0;
     a.group.traverse((o) => { if (o.name === 'store') o.visible = n++ < Math.ceil(ammo / 2); }); // Raketen unter den Flügeln
-    const m = muzzle(a, 0), lock = lockTarget(m, a.heading, env.targets()), d = aimDir(a);
+    const m = muzzle(a, 0), lock = lockFrom(a, m), d = aimDir(a);
     const t = lock ? 0 : groundDist(m.x, m.y, m.z, d, GUN_RANGE);
     markMat.color.setHex(lock ? 0xff3b30 : 0xffe08a);
     if (lock) { mark.visible = true; mark.position.set(lock.x, lock.y + 0.4, lock.z); mark.scale.setScalar(1.8); } // erfasst: Ring auf dem Ziel

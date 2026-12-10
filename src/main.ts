@@ -416,7 +416,8 @@ function loadAirArms() {
   airArmsLoading ??= import('./combat/airWeapons').then(({ createAirArms }) => {
     airArms = createAirArms({
       scene, bullets, particles, groundHeight, trace: shots.trace,
-      targets: () => vehicles.filter((v) => !v.wrecked).map((v) => ({ x: v.x, y: v.group.position.y + 0.8, z: v.z })), airHit: (x, y, z, r) => !!airTraffic.hit(x, y, z, r, true),
+      targets: () => vehicles.filter((v) => !v.wrecked).map((v) => ({ x: v.x, y: v.group.position.y + 0.8, z: v.z, vx: v.vx, vz: v.vz })),
+      sight: (a, b) => police.heliSight?.(a.x, a.y, a.z, b.x, b.y, b.z) ?? true, airHit: (x, y, z, r) => !!airTraffic.hit(x, y, z, r, true),
       explode: (x, y, z) => explodeGrenade(x, y, z), sound: (kind) => sfx.shot(kind === 'gun' ? 'smg' : 'boom'),
       shake: (t) => { shakeT = Math.max(shakeT, t); }, fireHeld: () => triggerDown(), rocketHeld: () => keys.has('KeyB') || mouse.aim,
     });
@@ -427,6 +428,8 @@ function updateAirArms(dt: number) {
   if (flying?.armor && !airArms) void loadAirArms();
   airArms?.update(dt, flying?.armor ? flying : null);
 }
+/** Tempo für die Polizei: In der Luft ist niemand festzunehmen, gelandet zählt das Rolltempo. */
+const airSpeed = (a: Aircraft) => (a.y - groundHeight(a.x, a.z, a.y) > 2 ? 99 : Math.abs(a.speed));
 function updateFlying(dt: number, a: Aircraft) {
   vy = 0;
   flight.update(dt, a);
@@ -1923,6 +1926,7 @@ const shots = createBulletHits({
   isStoryVehicle, damageVehicle, hitMarker, hurtFlash: (t) => { hurtEl.style.opacity = '1'; hurtT = t; }, onKill,
   shake: (n) => { shakeT = n; },
   cameraHeads: () => camHeads,
+  cover: () => (flying?.armor ? 0.2 : 1),
   foes: () => bizRun.foes(),
   onCameraHit: (id) => { // Kamera zerschossen: fällt bis zum Ersatz aus, Gehäuse klappt herunter
     camOff.set(id, CAM_REPAIR);
@@ -1997,6 +2001,12 @@ createPoliceEvents(police, {
   cineActive: () => !!cine, testMode: () => testMode, outdoors: () => !flying && !interior && state === 'playing',
   driving: () => driving, riding: () => !!riding, inside: () => !!interior, playing: () => state === 'playing',
   player, stars: () => wanted.stars, leaveVehicle: () => { driving = null; },
+  alight: () => {
+    if (!flying) return;
+    const a = flying, x = a.x + Math.cos(a.heading) * 3.5, z = a.z - Math.sin(a.heading) * 3.5;
+    player.position.set(x, groundHeight(x, z, a.y), z);
+    a.speed = 0; flying = null; player.visible = true; mouse.dragging = false;
+  },
   startCine, busted: () => triggerDeath('FESTGENOMMEN', BUST_PENALTY), banner, sfx,
   sparks: (x, y, z, n) => particles.sparks(x, y, z, n),
   fireShell: (x, y, z, dx, dy, dz, speed, life) => bullets.fire(x, y, z, dx, dy, dz, speed, 0, 'enemy', life),
@@ -2345,7 +2355,7 @@ function updatePolice(dt: number, px: number, pz: number) {
     if (spot !== hideSpotNow && spot && wanted.stars > 0) banner(`VERSTECKT: ${spot.toUpperCase()}`);
     hideSpotNow = spot;
   }
-  police.update(dt, wanted.stars, driving ? driving.x : px, driving ? driving.z : pz, driving ? driving.speed : 0, city, driving && driving.speed > 6 ? { x: driving.vx, z: driving.vz } : undefined);
+  police.update(dt, wanted.stars, driving ? driving.x : px, driving ? driving.z : pz, driving ? driving.speed : flying ? airSpeed(flying) : 0, city, driving && driving.speed > 6 ? { x: driving.vx, z: driving.vz } : undefined);
   // Fahndung: gesehen wird man nur mit freier Sichtlinie (Häuser verdecken), der Hubschrauber sieht von oben
   { // Kameras um den Spieler: zeichnen, und bei Fahndung melden sie seine Position (die Polizei sucht dann dort)
     camT -= dt; camBannerT -= dt;
