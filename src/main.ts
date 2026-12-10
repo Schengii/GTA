@@ -104,7 +104,7 @@ import { Particles } from './render/particles';
 import { Radio } from './audio/radio';
 import { Rain, Weather, overcast } from './render/weather';
 import { createFleet, createFlight } from './gameplay/flightWiring';
-import { HOME_TITLES, homeItems, type HomeCtx, type HomePage } from './ui/homeMenu';
+import type { HomeCtx, HomePage } from './ui/homeMenu';
 import { XP, addXp, levelInfo, levelOf, levelReward, maxHealthFor, ownedCapFor, perkText, priceFactor, xpForReward } from './gameplay/level';
 import { decodeVehicle, encodeVehicle, isTuned } from './gameplay/tuning';
 import { createRobberyAftermath } from './gameplay/robberyAftermath';
@@ -144,6 +144,7 @@ import { FIELD_FLYABLES } from './world/airfield';
 import { BASE_FLYABLES } from './world/military';
 import { loadAircraftModels } from './vehicles/modelLoader';
 import type { AirArms } from './combat/airWeapons';
+import { cordonReady } from './npc/investigation';
 import { airportY, baseY, fieldY } from './world/terrain';
 import { Clouds, HORIZON_COLOR, createSky, createStars } from './render/sky';
 import { angleDelta } from './util/angle';
@@ -551,8 +552,10 @@ const interiors = new Map<ShopKind, Interior>();
 /** Innenräume bauen (world/interior.ts) wird nachgeladen: beim Start im Hintergrund, spätestens beim ersten Betreten. */
 type InteriorModule = typeof import('./world/interior');
 let interiorMod: InteriorModule | null = null, interiorLoad: Promise<InteriorModule> | null = null;
+/** Zuhause-Menü: gibt es nur drinnen, daher zusammen mit den Innenräumen geladen. */
+let homeUi: typeof import('./ui/homeMenu') | null = null;
 function loadInterior() {
-  return interiorLoad ??= import('./world/interior').then((m) => (interiorMod = m)).catch((e: unknown) => { interiorLoad = null; throw e; });
+  return interiorLoad ??= Promise.all([import('./world/interior'), import('./ui/homeMenu')]).then(([m, h]) => { homeUi = h; return (interiorMod = m); }).catch((e: unknown) => { interiorLoad = null; throw e; });
 }
 void loadInterior().catch(() => {});
 let interior: { kind: ShopKind; data: Interior; cx: number; cz: number; prop?: string } | null = null;
@@ -1481,7 +1484,7 @@ const homeCtx: HomeCtx = {
   rebuildHouse: () => { if (interior) city.reloadChunkAt(interior.cx, interior.cz); },
   setOutfit: (i) => setOutfit(i),
 };
-const homeItemsNow = () => homeItems(homePage, homeCtx);
+const homeItemsNow = () => homeUi?.homeItems(homePage, homeCtx) ?? [];
 
 /** Sprit, Tankstelle, Kanister und Pannenhilfe (gameplay/fuel.ts). */
 const fuel = createFuel({
@@ -1591,7 +1594,7 @@ function updatePatient() {
 function renderShopMenu(msg = '') {
   if (!shopMenu) { shopEl.style.display = 'none'; return; }
   if (shopMenu === 'home') {
-    const title = HOME_TITLES[homePage] + (interior?.prop ? ' · ' + PROPERTIES[interior.prop].name : '');
+    const title = (homeUi?.HOME_TITLES[homePage] ?? '') + (interior?.prop ? ' · ' + PROPERTIES[interior.prop].name : '');
     shopEl.innerHTML = homeMenuHtml(title, homeItemsNow().map((it) => it.label), msg || homeMsg || `Du hast ${money(stats.money)}`, homePage === 'main');
   } else {
     const cur = shopMenu === 'garage' ? owned.find((e) => e.v === lastDriven) : undefined; // Tuning-Stufen des letzten eigenen Wagens
@@ -2812,7 +2815,7 @@ if (import.meta.env.DEV) input.onKeyDown((e) => {
   if (e.code === 'KeyN' && e.shiftKey) { clearSave(); stopAutosave(); location.reload(); }
 });
 
-if (import.meta.env.DEV) void Promise.allSettled([loadInterior(), loadTrams(), loadAircraftModels(), loadAirArms()]).finally(() => installDebugApi({ // Tests starten erst, wenn Innenräume und Straßenbahn da sind
+if (import.meta.env.DEV) void Promise.allSettled([loadInterior(), loadTrams(), loadAircraftModels(), loadAirArms(), cordonReady]).finally(() => installDebugApi({ // Tests starten erst, wenn Innenräume und Straßenbahn da sind
   biz: bizRun, bizItems: () => bizItemsNow(interior?.kind ?? null).map((it) => it.label), runBizItem: (i: number) => bizItemsNow(interior?.kind ?? null)[i]?.run(),
   progress,
   ramps,

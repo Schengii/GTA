@@ -8,7 +8,11 @@ import { DIRS, ROAD_CENTER, intersectionCenter, laneOffset } from '../traffic/tr
 import { LEAVE_WAIT, SCENE_R, driveRoute as driveTo, leaveSlow, sceneBusy, type RouteState as DriveState } from '../traffic/autodrive';
 import { approachOpen } from '../world/network';
 import type { Cop, Officer, PoliceManager } from './police';
-import { CordonBuild, type WalkFn } from '../traffic/cordon';
+import type { CordonBuild, WalkFn } from '../traffic/cordon';
+
+/** Die Absperrung (traffic/cordon.ts) wird nachgeladen; der erste Unfall kommt lange nach dem Start. */
+let Cordon: typeof CordonBuild | null = null;
+export const cordonReady = import('../traffic/cordon').then((m) => { Cordon = m.CordonBuild; }, () => {});
 
 /** Sekunden, die die Beamten am Tatort ermitteln. */
 export const INVESTIGATE_TIME = 25;
@@ -195,8 +199,10 @@ export class Investigations {
             n.cops.push(o);
           }
           n.spots = [{ x: n.x + 0.9, z: n.z + 0.4 }, { x: n.x - 1.4, z: n.z - 0.8 }];
-          n.cordon = new CordonBuild(n.x, n.z, groundHeight(n.x, n.z), 5, 5, 0, { x: v.x, z: v.z });
-          this.scene.add(n.cordon.group);
+          if (Cordon) {
+            n.cordon = new Cordon(n.x, n.z, groundHeight(n.x, n.z), 5, 5, 0, { x: v.x, z: v.z });
+            this.scene.add(n.cordon.group);
+          }
         }
       } else if (n.phase === 'work') {
         v.update(dt, { throttle: 0, steer: 0, handbrake: true }, world);
