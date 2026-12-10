@@ -5,6 +5,9 @@ Format nach [Keep a Changelog](https://keepachangelog.com/de/1.1.0/). Versionen 
 ## [Unreleased]
 
 ### Hinzugefügt
+- Fahrer auf Motorrad und Roller sind die normale Figur mit Helm; Militärjeep und Radpanzer haben eigene Modelle (ohne Polizei-Blaulicht); spitzer Bootsbug; Tiefdecker, Doppeldecker und Ultraleichtflugzeug.
+- Kommando, Hangar, Terminal und Krankenhaus sind ausgestattet.
+- Behoben: stehende blaue Schilder an Landeplätzen, Cockpitscheibe des Hubschraubers am Boden, Waffe in der linken Hand, „Sperrgebiet“-Schrift über Innenräumen.
 - Einsätze für die Militärflugzeuge (E im abgestellten Flugzeug auf der Basis): „Konvoi stoppen“ auf der Autobahn ($8.000, mit Abwehrfeuer) und „Zielflug“ auf acht Scheiben mit Bestzeit ($500 bis $2.000).
 - Behoben: Die Polizei konnte den Spieler aus dem geschlossenen Kampfpanzer heraus festnehmen.
 - Bahnsteige sind nachts beleuchtet (bei Stromausfall dunkel).
