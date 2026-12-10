@@ -20,8 +20,8 @@ describe('Stadtfluss', () => {
     expect(inCityRiver((w.x0 + w.x1) / 2, (RIVER_J1 + 1) * CELL + 20)).toBe(false);
     expect(inCityRiver((w.x0 + w.x1) / 2, RIVER_J0 * CELL - 20)).toBe(false);
   });
-  it('Karte: zwei Wasserflächen im Gleisblock, sonst eine je Block', () => {
-    expect(riverBlocks()).toHaveLength(RIVER_J1 - RIVER_J0 + 1 + 1);
+  it('Karte: eine Wasserfläche je Block, im Gleisblock nur nördlich des Damms', () => {
+    expect(riverBlocks()).toHaveLength(RIVER_J1 - RIVER_J0 + 1);
   });
   it('Flussblöcke haben Wasser, Kaimauern mit Hindernissen und keine Gebäude oder Läden', () => {
     for (let j = RIVER_J0; j <= RIVER_J1; j++) {

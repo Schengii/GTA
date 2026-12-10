@@ -1,5 +1,6 @@
 import { carveRail } from './rail';
 import { carveHub } from './hub';
+import { carveBusStation } from './busStation';
 import { filterProps } from './propFilter';
 import { carveRiver, inCityRiver, RIVER_I, RIVER_J0, RIVER_J1 } from './river';
 import { RAIL_J } from './rail';
@@ -63,7 +64,7 @@ export interface ChunkData {
   stations?: { x: number; z: number; big: boolean; /** Markierte Stellplätze der Wache (Fahrzeugmitte, Fahrtrichtung: Nase zum Gebäude). */ bays?: { x: number; z: number; heading: number }[]; kind?: StationKind }[];
   shops: { x: number; z: number; nx: number; nz: number; kind: 'kiosk' | 'hotel' | 'jewelry' | 'house' | 'office' | 'school' | 'kinder' | 'church' | 'library' | 'cafe' | 'gym' | 'bank' | 'food' | 'gun' | 'garage' | 'dealer' | 'home' | 'hospital' | 'prison' | 'police' | 'military' | 'airport' | 'realtor' | 'tower' | 'hangar' | 'barracks' | 'armory' | 'infirmary'; /** Immobilien-Schlüssel (kind 'home') */ prop?: string; /** Werkstatt mit Autoankauf */ buys?: boolean }[];
   /** Parkplätze für abgestellte, unbenutzte Autos (Kennung, Ausrichtung, Zufallswert für Modell und Farbe). */
-  parking: { x: number; z: number; heading: number; id: string; seed: number; y?: number; /** festes Modell (Einsatzfahrzeug an der Wache) statt Alltagsauto */ model?: 'ambulance' | 'firetruck' | 'taxi' }[];
+  parking: { x: number; z: number; heading: number; id: string; seed: number; y?: number; /** festes Modell (Einsatzfahrzeug an der Wache) statt Alltagsauto */ model?: 'ambulance' | 'firetruck' | 'taxi' | 'bus' | 'coach' | 'shuttle' }[];
   /** Ampelmasten: Position und Fahrtrichtung (dx,dz), für die der Mast gilt. */
   signals: { x: number; z: number; dx: number; dz: number }[];
   /** Straßenmöbel als Quader (Fahrbahnrand, Haltestellen, Hydranten, Mülleimer, Bänke); y = Unterkante. */
@@ -764,6 +765,7 @@ export function generateChunk(cx: number, cz: number): ChunkData {
   furnishStreets(data, cx, cz); // weitere Straßenmöbel (eigener Zufallsstrom)
   carveRail(data, cx, cz);
   carveHub(data, cx, cz);
+  carveBusStation(data, cx, cz);
   carveRiver(data, cx, cz);
   addFootbridges(data, cx, cz);
   carveTram(data);

@@ -2,7 +2,7 @@ import * as THREE from 'three';
 import { ownGeometry } from '../render/autoDispose';
 import { extrudeY, extrudeZ, merge, nosePlan, rod, roofProfile, taperZ, vbox, vcyl, type Geo } from '../render/vcGeo';
 import { CELL, ROAD } from '../world/dims';
-import { RAIL_H, RAIL_I0, RAIL_I1, RAIL_Z, RAIL2_DZ, STATIONS, STOP_LINE, gapX, mergeRailState, railState, stationX } from '../world/rail';
+import { RAIL_H, RAIL_I0, RAIL_I1, RAIL_SPAN, RAIL_Z, RAIL2_DZ, STATIONS, STOP_LINE, gapX, mergeRailState, railState, stationX } from '../world/rail';
 import type { Vehicle } from '../vehicles/vehicle';
 
 /** Wagenlängen: Endwagen mit Führerstand, Mittelwagen. Zusammen 45 m, passt in einen Bahnsteigblock (48 m). */
@@ -45,15 +45,19 @@ const RAIL_TOP = 0.36;
 const NOSE = 2.4, DOOR_Z = 3.9, WIRE_LOCAL = 5.5 - RAIL_TOP;
 const rect = (hw: number, y0: number, y1: number): [number, number][] => [[-hw, y0], [hw, y0], [hw, y1], [-hw, y1]];
 
-/** Kopf für die Spitze in +z ab z = 0 (danach gedreht und an das Wagenende geschoben): rote Front, schräge Scheibe. */
-function headParts(cab: 1 | -1, e: number) {
+/** Lackierung je Gleis: Wagenkasten, Streifen, Kopf. Gleis 3 ist die Regionalbahn in Gelb und Grün. */
+interface Livery { body: number; stripe: number; front: number }
+const LIVERIES: Livery[] = [{ body: WHITE, stripe: BLUE, front: RED }, { body: WHITE, stripe: BLUE, front: RED }, { body: 0xf0c330, stripe: 0x1f6b45, front: 0x1f6b45 }];
+
+/** Kopf für die Spitze in +z ab z = 0 (danach gedreht und an das Wagenende geschoben): farbige Front, schräge Scheibe. */
+function headParts(cab: 1 | -1, e: number, L: Livery) {
   const body: Geo[] = [], glass: Geo[] = [], lamp: Geo[] = [];
   const place = (g: Geo) => { if (cab < 0) g.rotateY(Math.PI); g.translate(0, 0, e - cab * NOSE); return g; };
   const band = (b: readonly [number, number, number], depth: number, k1: number, color: number, tip = 0.62) =>
     place(taperZ(extrudeY(nosePlan(b[2], 0, depth, tip, 8), b[0], b[1], color), 0, b[0], b[1], k1));
-  body.push(band(BAND.under, NOSE - 0.25, 1, UNDER), band(BAND.low, NOSE, 0.98, RED), band(BAND.stripe, NOSE * 0.98, 0.99, BLUE), band(BAND.mid, NOSE * 0.97, 0.93, RED));
+  body.push(band(BAND.under, NOSE - 0.25, 1, UNDER), band(BAND.low, NOSE, 0.98, L.front), band(BAND.stripe, NOSE * 0.98, 0.99, L.stripe), band(BAND.mid, NOSE * 0.97, 0.93, L.front));
   glass.push(band(BAND.glass, NOSE * 0.9, 0.45, 0xffffff));
-  body.push(band(BAND.up, NOSE * 0.4, 0.8, WHITE), band([BAND.roof[0], BAND.roof[1] - 0.08, BAND.roof[2]], NOSE * 0.32, 0.35, ROOF));
+  body.push(band(BAND.up, NOSE * 0.4, 0.8, L.body), band([BAND.roof[0], BAND.roof[1] - 0.08, BAND.roof[2]], NOSE * 0.32, 0.35, ROOF));
   body.push(place(vbox(1.8, 0.3, 0.3, 0, 0.75, NOSE - 0.2, BLACK))); // Schienenräumer
   body.push(place(rod(0, 2.02, NOSE * 0.86 + 0.02, 0, 2.93, NOSE * 0.4 + 0.02, 0.03, BLACK, 4))); // Mittelholm
   for (const sx of [-1, 1]) lamp.push(place(vbox(0.42, 0.18, 0.3, sx * 0.95, 1.5, NOSE * 0.74, 0xffffff)));
@@ -77,18 +81,18 @@ function pantograph(zc: number): Geo[] {
 }
 
 /** Ein Wagen mit der Längsachse z; cab: -1 Führerstand am -z-Ende, 1 am +z-Ende, 0 keiner. */
-function buildCar(len: number, cab: -1 | 0 | 1): THREE.Group {
+function buildCar(len: number, cab: -1 | 0 | 1, L: Livery): THREE.Group {
   const g = new THREE.Group();
   const pax: THREE.Object3D[] = [];
   g.userData.pax = pax;
   const body: Geo[] = [], glass: Geo[] = [], lamp: Geo[] = [];
   const hl = len / 2, z0 = cab < 0 ? -hl + NOSE : -hl + 0.15, z1 = cab > 0 ? hl - NOSE : hl - 0.15, B = BAND;
   body.push(extrudeZ(rect(B.under[2], B.under[0], B.under[1]), z0 + 0.3, z1 - 0.3, UNDER));
-  body.push(extrudeZ(rect(B.low[2], B.low[0], B.low[1]), z0, z1, WHITE));
-  body.push(extrudeZ(rect(B.stripe[2], B.stripe[0], B.stripe[1]), z0, z1, BLUE));
-  body.push(extrudeZ(rect(B.mid[2], B.mid[0], B.mid[1]), z0, z1, WHITE));
+  body.push(extrudeZ(rect(B.low[2], B.low[0], B.low[1]), z0, z1, L.body));
+  body.push(extrudeZ(rect(B.stripe[2], B.stripe[0], B.stripe[1]), z0, z1, L.stripe));
+  body.push(extrudeZ(rect(B.mid[2], B.mid[0], B.mid[1]), z0, z1, L.body));
   glass.push(extrudeZ(rect(B.glass[2], B.glass[0], B.glass[1]), z0, z1, 0xffffff));
-  body.push(extrudeZ(rect(B.up[2], B.up[0], B.up[1]), z0, z1, WHITE));
+  body.push(extrudeZ(rect(B.up[2], B.up[0], B.up[1]), z0, z1, L.body));
   body.push(extrudeZ(roofProfile(B.roof[2], B.roof[0], B.roof[1], 0.42, 5), z0, z1, ROOF));
   // Fenster: 1,9 m breit, dazwischen weiße Holme; die Fahrgäste sitzen hinter den mittleren Fenstern
   const n = Math.floor((len - 5) / 2.6), wins: number[] = [];
@@ -100,7 +104,7 @@ function buildCar(len: number, cab: -1 | 0 | 1): THREE.Group {
     const edges = [z0, ...wins.flatMap((w) => [w - 0.95, w + 0.95]).sort((a, b) => a - b), z1];
     for (let k = 0; k + 1 < edges.length; k += 2) {
       const a = edges[k], b = edges[k + 1];
-      if (b - a > 0.05) body.push(vbox(0.02, 0.95, b - a, s * gx, 2.475, (a + b) / 2, WHITE));
+      if (b - a > 0.05) body.push(vbox(0.02, 0.95, b - a, s * gx, 2.475, (a + b) / 2, L.body));
     }
     for (const w of wins) body.push(vbox(0.025, 0.06, 1.9, s * (gx + 0.002), 2.03, w, BLACK), vbox(0.025, 0.06, 1.9, s * (gx + 0.002), 2.92, w, BLACK)); // Fensterrahmen
     for (const t of [-1, 1]) { // Doppeltür mit Scheiben, Trittstufe, grüner Taster
@@ -136,7 +140,7 @@ function buildCar(len: number, cab: -1 | 0 | 1): THREE.Group {
   for (const t of [-1, 1]) if (!(cab && t === cab)) body.push(extrudeZ(roofProfile(0.75, B.roof[1] - 0.05, B.roof[1] + 0.3, 0.14), t * len * 0.2 - 1.0, t * len * 0.2 + 1.0, 0xb4b9be));
   if (cab !== 0) {
     const e = cab * hl;
-    const h = headParts(cab, e); body.push(...h.body); glass.push(...h.glass); lamp.push(...h.lamp);
+    const h = headParts(cab, e, L); body.push(...h.body); glass.push(...h.glass); lamp.push(...h.lamp);
     body.push(...pantograph(e - cab * 4.4));
   }
   for (const s of [-1, 1]) { // Übergang zum Nachbarwagen: Faltenbalg (je Wagen die halbe Lücke), Kupplung
@@ -158,7 +162,7 @@ function buildCrossing(k: number): Crossing {
   const xc = gapX(k), arms: THREE.Group[] = [], lamps: THREE.Mesh[] = [];
   for (const s of [-1, 1]) {
     const pivot = new THREE.Group();
-    pivot.position.set(xc + s * (ROAD / 2 + 0.6), RAIL_H + 1.0, RAIL_Z + (s > 0 ? RAIL2_DZ : 0) + s * (STOP_LINE - 1.8));
+    pivot.position.set(xc + s * (ROAD / 2 + 0.6), RAIL_H + 1.0, RAIL_Z + (s > 0 ? RAIL_SPAN : 0) + s * (STOP_LINE - 1.8));
     const len = ROAD - 1.0;
     for (let n = 0; n < 6; n++) {
       const seg = box(len / 6, 0.13, 0.13, n % 2 ? armMat : armRed, -s * (n + 0.5) * (len / 6), 0, 0);
@@ -166,7 +170,7 @@ function buildCrossing(k: number): Crossing {
     }
     arms.push(pivot);
     for (const t of [-0.5, 0.5]) {
-      const lamp = box(0.3, 0.3, 0.3, lampOff, xc + s * (ROAD / 2 + 0.6), RAIL_H + 2.7 + 0, RAIL_Z + (s > 0 ? RAIL2_DZ : 0) + s * (STOP_LINE - 1.8) + t * 0.6);
+      const lamp = box(0.3, 0.3, 0.3, lampOff, xc + s * (ROAD / 2 + 0.6), RAIL_H + 2.7 + 0, RAIL_Z + (s > 0 ? RAIL_SPAN : 0) + s * (STOP_LINE - 1.8) + t * 0.6);
       lamps.push(lamp);
     }
   }
@@ -204,7 +208,7 @@ export class TrainSystem {
   private hornCd = 0;
 
   /**
-   * @param track 0 = erstes Gleis (RAIL_Z), 1 = zweites Gleis (RAIL_Z + RAIL2_DZ)
+   * @param track 0 = erstes Gleis (RAIL_Z), jedes weitere RAIL2_DZ weiter südlich
    * @param start Bahnhof, an dem der Zug anfängt (Zug 2 startet am anderen Ende und fährt entgegen)
    */
   constructor(private scene: THREE.Scene, track = 0, start = 1) {
@@ -212,7 +216,7 @@ export class TrainSystem {
     this.target = start; this.dir = start === STATIONS.length - 1 ? -1 : 1;
     this.x = stationX(STATIONS[start]);
     LENGTHS.forEach((len, index) => {
-      const g = buildCar(len, index === 0 ? -1 : index === LENGTHS.length - 1 ? 1 : 0);
+      const g = buildCar(len, index === 0 ? -1 : index === LENGTHS.length - 1 ? 1 : 0, LIVERIES[track]);
       g.position.y = RAIL_H + RAIL_TOP; // Räder auf den Schienenköpfen
       g.rotation.y = Math.PI / 2;
       this.group.add(g);
@@ -320,7 +324,7 @@ export class TrainSystem {
       if (remaining < 0.35 && this.speed < 1.2) { this.x = tx; this.speed = 0; this.dwell = DWELL; this.onAnnounce?.(`ANKUNFT ${STATIONS[this.target].name.toUpperCase()}`); }
     }
     this.placeCars();
-    railState.parts[this.track] = { cars: this.cars.map((c) => ({ x: c.x, z: c.z, hl: c.spec.length / 2 })), speed: this.speed, dir: this.dir, closed: new Set<number>() };
+    railState.parts[this.track] = { cars: this.cars.map((c) => ({ x: c.x, z: c.z, hl: c.spec.length / 2, speed: this.speed, dir: this.dir })), speed: this.speed, dir: this.dir, closed: new Set<number>() };
     windowMat.color.setHex(night > 0.35 ? 0xffe6a0 : 0x1d2733);
     lampEast.color.setHex(this.dir > 0 ? 0xfff6cc : 0xd01818);
     lampWest.color.setHex(this.dir > 0 ? 0xd01818 : 0xfff6cc);
@@ -387,4 +391,14 @@ export class TrainSystem {
       }
     }
   }
+}
+
+/** Wagen zum Einsteigen: der nächste in Türreichweite über alle haltenden Züge (am Mittelbahnsteig stehen zwei zur Wahl). */
+export function boardableCar(trains: readonly TrainSystem[], px: number, pz: number): TrainCar | null {
+  let best: TrainCar | null = null;
+  for (const t of trains) {
+    const c = t.atStation ? t.carNear(px, pz, 5) : null;
+    if (c && (!best || Math.abs(pz - c.z) < Math.abs(pz - best.z))) best = c;
+  }
+  return best;
 }

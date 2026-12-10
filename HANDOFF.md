@@ -96,3 +96,7 @@ Mein GTA: Three.js/TypeScript/Vite-Browserspiel (`npm run dev`, Port 5173). Stan
 - Stadtflugplatz (2026-12-09): world/airfield.ts, Flaeche FIELD in terrain.ts (West, x -1415..-1080, z -300..40, eingeebnet auf fieldY()), Piste 300 m, Hangar, Mini-Tower, Hubschrauberplatz, Sportflugzeug und Hubschrauber (FIELD_FLYABLES, in main.ts an aircraft angehaengt). Navi/Taxi-Ziel Stadtflugplatz, Kartensymbol, e2e/flugplatz.e2e.ts. Noch nicht von Hand angesehen (Optik).
 
 - Innenstadt abwechslungsreicher (2026-12-09): city.ts Wahrzeichen-Hochhaeuser im Zentrum (14 % der Grundstuecke, 56 bis 120 m, Glasfarben GLASS_COLORS, nur Positions-Hashes 5001/5002/5004, hBase haelt Zufallsstroeme gleich) und Plaetze mit Brunnen und Baenken in 70 % der Parkbloecke (Hash 5003). Perf: Stadt 394k Dreiecke.
+
+- Hauptbahnhof erweitert (2026-12-10, PR #83): drei Gleise mit drei Zügen, Busbahnhof (world/busStation.ts) auf Block (-1, 5), acht Taxis, vier Buslinien. Bundle 692 von 700 kB: Das Budget ist fast voll. Im Handtest prüfen: Bahnübergänge mit drei Gleisen (Haltelinie von Süden liegt direkt an der Kreuzung), Busverkehr um den Bahnhof.
+
+- Offen (2026-12-10): Wer im stehenden Auto auf Beamte wartet, wird in etwa 2 von 10 Startwerten auch nach 120 s nicht festgenommen (auf main vor den Bahnhofsänderungen genauso). Der Leistungstest Stadtrand schwankt je nach Verkehr zwischen 231 und 365 Draw-Calls (Grenze 340).

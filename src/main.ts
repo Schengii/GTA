@@ -96,7 +96,7 @@ import { OUTFITS, PROPERTIES, accrueRent, buyProperty, syncVisuals, upgradeLevel
 import { Pickups, emptyProgress, rollDrop, type Drop } from './gameplay/progress';
 import { Sfx, hornGain, sirenPan, type SirenEmitter, type SirenKind } from './audio/sfx';
 const camDir = new THREE.Vector3();
-import { TrainSystem, type TrainCar } from './trains/train';
+import { TrainSystem, boardableCar, type TrainCar } from './trains/train';
 import { STATIONS } from './world/rail';
 import type { TramCar, TramSystem } from './trains/tram';
 import { TrainPassengers } from './trains/passengers';
@@ -232,7 +232,8 @@ traffic.hotspots = () => [...city.shopsNear(player.position.x, player.position.z
 const trains = new TrainSystem(scene);
 /** Zweites Gleis: der Gegenzug startet am anderen Ende der Strecke. */
 const trains2 = new TrainSystem(scene, 1, STATIONS.length - 1);
-const trainList = [trains, trains2] as const;
+const trains3 = new TrainSystem(scene, 2, 0); // Regionalbahn auf Gleis 3, startet im Westend
+const trainList = [trains, trains2, trains3] as const;
 /** Straßenbahn auf dem Ring (trains/tram.ts); Mitfahren mit B an der Haltestelle (TRAM_FARE). */
 /** Eigener Teil des Bundles, gleich beim Start nachgeladen; bis dahin fährt keine Bahn. */
 let trams: TramSystem | null = null, tramLoad: Promise<void> | null = null;
@@ -243,7 +244,7 @@ function loadTrams() {
   }).catch((e: unknown) => { tramLoad = null; throw e; });
 }
 void loadTrams().catch(() => {});
-const trainPassengers = new TrainPassengers(scene), trainPassengers2 = new TrainPassengers(scene);
+const trainPassengers = new TrainPassengers(scene), trainPassengers2 = new TrainPassengers(scene), trainPassengers3 = new TrainPassengers(scene);
 for (const t of trainList) {
   t.onHorn = (x, z) => sfx.horn(hornGain(Math.hypot(x - player.position.x, z - player.position.z))); // leiser mit Abstand, sonst dröhnt sie überall gleich laut
   t.onAnnounce = (text) => { if (riding && isTrainCar(riding) && riding.track === t.track) banner(text); };
@@ -776,7 +777,7 @@ let deathInfo: { text: string; penalty: number } | null = null;
 let hideSpotNow: HideSpot | null = null;
 /** Quellen der Kartenpunkte (ui/mapDots.ts). */
 const mapSource = (period: number): MapSource => ({
-  city, police, vehicles, owned, driving, trainX: trains.x, train2X: trains2.x, stuntMask: progress.stuntMask, wantedStars: wanted.stars,
+  city, police, vehicles, owned, driving, trainXs: trainList.map((t) => t.x), stuntMask: progress.stuntMask, wantedStars: wanted.stars,
   fleet: fleet.map((f) => f.plane ?? f.boat!), trams: (trams?.cars ?? []).map((c) => ({ x: c.x, z: c.z, mid: c === c.tram.cars[1] })),
   onMission: questBusy || missions.phase === 'active' || taxiJob.phase === 'pickup' || taxiJob.phase === 'ride',
   flash: Math.floor(performance.now() / period) % 2 === 0, cams: camList.map((c) => ({ x: c.x, z: c.z, off: camOff.has(c.id) })),
@@ -1158,11 +1159,11 @@ function footTargets() {
   const near = nearestVehicle();
   const plane = !near ? nearestAircraft() : null;
   const bus = nearestBus();
-  const trainCar = !bus ? trainList.map((t) => (t.atStation ? t.carNear(player.position.x, player.position.z, 5) : null)).find((c) => c) ?? null : null;
+  const trainCar = !bus ? boardableCar(trainList, player.position.x, player.position.z) : null;
   const tramCar = !bus && !trainCar ? trams?.boardable(player.position.x, player.position.z) ?? null : null;
   const door = city.shopNear(player.position.x, player.position.z, 1.6);
   const forSale = door && door.kind === 'home' && door.prop && !home.properties.includes(door.prop) ? PROPERTIES[door.prop] : null;
-  hintEl.textContent = door ? (forSale ? `E: ${forSale.name} kaufen (${money(forSale.price)})` : door.kind === 'home' ? `E: ${PROPERTIES[door.prop ?? 'home']?.name ?? 'Zuhause'} betreten` : `E: ${SHOPS[door.kind].name} betreten`) : near ? `F: ${near.spec.name} einsteigen${bus === near ? ` · B: mitfahren (${money(BUS_FARE)})` : ''}` : bus ? `B: im Bus mitfahren (${money(BUS_FARE)})` : trainCar ? `B: mit dem Zug fahren (${TRAIN_FARE}) · ${trains.atStation!.name}` : tramCar ? `B: mit der Straßenbahn fahren (${money(TRAM_FARE)})` : '';
+  hintEl.textContent = door ? (forSale ? `E: ${forSale.name} kaufen (${money(forSale.price)})` : door.kind === 'home' ? `E: ${PROPERTIES[door.prop ?? 'home']?.name ?? 'Zuhause'} betreten` : `E: ${SHOPS[door.kind].name} betreten`) : near ? `F: ${near.spec.name} einsteigen${bus === near ? ` · B: mitfahren (${money(BUS_FARE)})` : ''}` : bus ? `B: im Bus mitfahren (${money(BUS_FARE)})` : trainCar ? `B: mit dem Zug fahren (${TRAIN_FARE}) · ${trainList[trainCar.track].atStation!.name}` : tramCar ? `B: mit der Straßenbahn fahren (${money(TRAM_FARE)})` : '';
   if (farHint.t > 0 && !near && !door) hintEl.textContent = farHint.text;
   return { near, plane, bus, trainCar, tramCar, door, forSale };
 }
@@ -2521,6 +2522,7 @@ function update(dt: number) {
   }
   trainPassengers.update(dt, player.position.x, player.position.z, trains);
   trainPassengers2.update(dt, player.position.x, player.position.z, trains2);
+  trainPassengers3.update(dt, player.position.x, player.position.z, trains3);
   {
     const foot = !driving && !riding && !interior ? { x: player.position.x, z: player.position.z } : null;
     trainHitCd -= dt;
@@ -2839,9 +2841,10 @@ if (import.meta.env.DEV) void Promise.allSettled([loadInterior(), loadTrams()]).
   range,
   busPassengers,
   trains,
-  trains2,
+  trains2, trains3,
   trainPassengers,
   trainPassengers2,
+  trainPassengers3,
   tp: (x: number, z: number, heading = 0, y?: number, pit?: number) => { cancelCine(); if (pit !== undefined) pitch = pit; if (interior) leaveShop(); driving = null; riding = null; player.visible = true; player.rotation.y = heading; yaw = heading + Math.PI; player.position.set(x, y ?? groundHeight(x, z) + 0.1, z); vy = 0; city.update(x, z, 20); },
   /** Kamerawinkel setzen (Kamera sitzt bei yaw, blickt nach yaw + π), z. B. für freies Zielen aus dem Auto. */
   setYaw: (y: number) => { yaw = y; },

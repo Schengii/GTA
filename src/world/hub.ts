@@ -28,18 +28,24 @@ export const HUB_BUS_STOPS: { x: number; z: number; dx: number; dz: number }[] =
 ];
 
 /**
- * Buslinien, die den Platz bedienen (Kreuzungsindex der Ecke links oben, Kantenlänge, Uhrzeigersinn):
- * Linie 1 umrundet den Platz, Linie 2 fährt eine größere Runde, die Süd- und Westseite des Platzes einschließt.
+ * Buslinien am Hauptbahnhof (Kreuzungsindex der Ecke links oben, Kantenlänge, Uhrzeigersinn, Busart):
+ * Linie 1 umrundet den Platz, Linie 2 fährt eine größere Runde, Linie 3 (Shuttle) umrundet den Busbahnhof,
+ * Linie 4 (Reisebus) verbindet Platz und Busbahnhof über die Bahnübergänge.
  */
 export const HUB_LOOPS = [
-  { i0: HUB_I - 1, j0: HUB_J - 1, n: 1 },
-  { i0: HUB_I - 1, j0: HUB_J - 2, n: 2 },
+  { i0: HUB_I - 1, j0: HUB_J - 1, n: 1, bus: 'bus', color: 0xc8312b },
+  { i0: HUB_I - 1, j0: HUB_J - 1, n: 2, bus: 'bus', color: 0x2f8a4a },
+  { i0: HUB_I - 1, j0: HUB_J + 1, n: 1, bus: 'shuttle', color: 0xe8e8e4 },
+  { i0: HUB_I - 1, j0: HUB_J - 1, n: 3, bus: 'coach', color: 0x1f4e8c },
 ] as const;
+/** So viele Bahnhofsbusse sind höchstens gleichzeitig unterwegs. */
+export const HUB_BUS_MAX = 4;
 /** Mitte einer Kreuzung (Weltkoordinaten) – der Kreuzungsindex der Linien wie im Verkehr. */
 export const crossingXZ = (i: number, j: number) => ({ x: RC + i * CELL, z: RC + j * CELL });
 
-/** Taxistand: drei Wagen am Südrand des Platzes (Mitte, Ausrichtung nach Westen). */
-export const HUB_TAXIS: { x: number; z: number; heading: number }[] = [5, 10.8, 16.6].map((t) => ({ x: HUB_X0 + t, z: HUB_Z0 + BLOCK - 3.4, heading: -Math.PI / 2 }));
+/** Taxistand im Südwesten des Platzes: drei Reihen mit acht Wagen (Mitte, Ausrichtung nach Westen), vorn am Südrand. */
+export const HUB_TAXIS: { x: number; z: number; heading: number }[] = ([[BLOCK - 3.4, [5, 10.8, 16.6]], [BLOCK - 8.4, [5, 10.8, 16.6]], [BLOCK - 13.2, [8, 14]]] as const)
+  .flatMap(([z, xs]) => xs.map((t) => ({ x: HUB_X0 + t, z: HUB_Z0 + z, heading: -Math.PI / 2 })));
 
 export function carveHub(data: ChunkData, cx: number, cz: number) {
   const a = HUB_I - cx * CHUNK_CELLS, b = HUB_J - cz * CHUNK_CELLS;
@@ -95,7 +101,7 @@ export function carveHub(data: ChunkData, cx: number, cz: number) {
   shelter(HUB_X0 + BLOCK / 2, HUB_Z0 + 2.2, true, -1, 22);   // Nord (`inward` zeigt zur Straße; die Glasrückwand steht auf der Platzseite)
   shelter(HUB_X0 + BLOCK - 2.2, HUB_Z0 + BLOCK / 2, false, 1, 22); // Ost
   shelter(HUB_X0 + BLOCK / 2 + 8, HUB_Z0 + BLOCK - 2.2, true, 1, 20); // Süd (neben der Straßenbahnhaltestelle)
-  shelter(HUB_X0 + 2.2, HUB_Z0 + BLOCK / 2, false, -1, 22);  // West
+  shelter(HUB_X0 + 2.2, HUB_Z0 + BLOCK / 2, false, -1, 18);  // West (kürzer, damit die hintere Taxireihe ausfahren kann)
   // Schilder: Bus an jeder Seite, Taxi am Standplatz
   for (const s of HUB_BUS_STOPS) {
     const sx = s.dz !== 0 ? (s.x > cx0 ? HUB_X0 + BLOCK - 0.6 : HUB_X0 + 0.6) : s.x + 2.2;
@@ -106,15 +112,15 @@ export function carveHub(data: ChunkData, cx: number, cz: number) {
   P(HUB_X0 + 20.5, H, HUB_Z0 + BLOCK - 3.4, 0.08, 2.9, 0.08, 0x8c9299, 'cyl'); col(HUB_X0 + 20.5, HUB_Z0 + BLOCK - 3.4, 0.08, 2.9);
   data.labels.push({ x: HUB_X0 + 20.5, y: H + 2.6, z: HUB_Z0 + BLOCK - 3.4 - 0.1, ry: Math.PI, w: 1.6, h: 0.5, text: 'TAXI', style: 'poster' });
   data.labels.push({ x: HUB_X0 + 20.5, y: H + 2.6, z: HUB_Z0 + BLOCK - 3.4 + 0.1, ry: 0, w: 1.6, h: 0.5, text: 'TAXI', style: 'poster' });
-  P(HUB_X0 + 11, H + 0.04, HUB_Z0 + BLOCK - 1.6, 17, 0.012, 0.18, 0xf2c200); // Standplatzlinie
+  for (const dz of [1.6, 5.9, 10.9]) P(HUB_X0 + 11, H + 0.04, HUB_Z0 + BLOCK - dz, 17, 0.012, 0.18, 0xf2c200); // Standplatzlinien
   HUB_TAXIS.forEach((t, k) => data.parking.push({ x: t.x, z: t.z, heading: t.heading, id: `hub-taxi-${k}`, seed: 9100 + k, model: 'taxi' }));
 
   // Reisezentrum (kleines Gebäude) und Laternen, Bäume, Bänke am Rand der Wege
   data.buildings.push({ x: HUB_X0 + 36, z: HUB_Z0 + 13, w: 11, d: 7, h: 4.4, color: 0xd9d2c3 });
   data.trims.push({ x: HUB_X0 + 36, z: HUB_Z0 + 13, w: 11.6, d: 7.6, y: H + 4.4, h: 0.4, color: 0x4a5058 });
   data.labels.push({ x: HUB_X0 + 36, y: H + 3.1, z: HUB_Z0 + 13 + 3.55, ry: 0, w: 5.2, h: 0.8, text: 'FAHRKARTEN', style: 'poster' });
-  for (const [lx, lz] of [[8, 8], [40, 8], [8, 40], [40, 40]] as const) data.lamps.push({ x: HUB_X0 + lx, z: HUB_Z0 + lz });
-  for (const [tx, tz, k] of [[9, 24, 0], [39, 24, 1], [24, 9, 0], [24, 39, 1]] as const) data.trees.push({ x: HUB_X0 + tx, z: HUB_Z0 + tz, s: 0.7, kind: k });
+  for (const [lx, lz] of [[8, 8], [40, 8], [4, 29], [40, 40]] as const) data.lamps.push({ x: HUB_X0 + lx, z: HUB_Z0 + lz });
+  for (const [tx, tz, k] of [[9, 24, 0], [39, 24, 1], [24, 9, 0], [25, 39, 1]] as const) data.trees.push({ x: HUB_X0 + tx, z: HUB_Z0 + tz, s: 0.7, kind: k });
   for (const [tx, tz] of [[13.5, 21.5], [34.5, 26.5]] as const) {
     P(HUB_X0 + tx, H + 0.45, HUB_Z0 + tz, 2.2, 0.08, 0.5, 0x7a5a3a);
     P(HUB_X0 + tx, H, HUB_Z0 + tz, 2.0, 0.45, 0.4, 0x3a4048);

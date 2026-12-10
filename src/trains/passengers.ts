@@ -28,7 +28,7 @@ export class TrainPassengers {
   private drop(p: Person) { this.scene.remove(p.human.group); }
 
   update(dt: number, px: number, pz: number, train: TrainSystem) {
-    const TZ = train.trackZ, pick = () => (train.track === 1 ? -1 : Math.random() < 0.5 ? -1 : 1); // am zweiten Gleis nur auf der Seite des Mittelbahnsteigs
+    const TZ = train.trackZ, pick = () => (train.track > 0 ? -1 : Math.random() < 0.5 ? -1 : 1); // an den weiteren Gleisen nur auf der Seite des Mittelbahnsteigs
     STATIONS.forEach((station, i) => {
       const s = this.st[i], sx = stationX(station);
       const near = Math.abs(sx - px) < 200 && Math.abs(TZ - pz) < 200;

@@ -1,4 +1,4 @@
-import { RAIL_Z, RAIL2_DZ, gapX, pedMustWaitForTrain, railState } from '../world/rail';
+import { RAIL_Z, RAIL_SPAN, gapX, pedMustWaitForTrain, railState } from '../world/rail';
 import { ROAD } from '../world/dims';
 import * as THREE from 'three';
 import { CELL, CHUNK_SIZE, groundHeight, type Seat } from '../world/city';
@@ -672,7 +672,7 @@ export class PedestrianManager {
       }
 
       // Zug: wer auf dem Gleis vom fahrenden Zug erfasst wird, geht zu Boden und bleibt liegen
-      if (railState.speed > 1.5 && p.z > RAIL_Z - 1.9 && p.z < RAIL_Z + RAIL2_DZ + 1.9) {
+      if (railState.speed > 1.5 && p.z > RAIL_Z - 1.9 && p.z < RAIL_Z + RAIL_SPAN + 1.9) {
         const hit = railState.cars.find((c) => Math.abs(p.z - c.z) < 1.9 && Math.abs(p.x - c.x) < c.hl + 0.3);
         if (hit) {
           p.state = 'down'; p.downT = 0; p.hp = 0;
@@ -737,9 +737,9 @@ export class PedestrianManager {
       }
       // Geschlossener Bahnübergang: vor dem Gleisband warten, wer schon darauf steht, geht weiter
       if (p.panic <= 0 && railState.closed.size > 0) {
-        const mid = RAIL_Z + RAIL2_DZ / 2, off = Math.abs(p.z - mid);
+        const mid = RAIL_Z + RAIL_SPAN / 2, off = Math.abs(p.z - mid);
         const k = Math.round((p.x - gapX(0)) / CELL);
-        if (off > 3.6 + RAIL2_DZ / 2 && off < 10 + RAIL2_DZ / 2 && railState.closed.has(k) && Math.abs(p.x - gapX(k)) < ROAD / 2 + 3) {
+        if (off > 3.6 + RAIL_SPAN / 2 && off < 10 + RAIL_SPAN / 2 && railState.closed.has(k) && Math.abs(p.x - gapX(k)) < ROAD / 2 + 3) {
           const dz = nodeCoord(p.tj) - nodeCoord(p.nj);
           if ((mid - p.z) * dz > 0) { p.human.animate(0, dt); continue; }
         }

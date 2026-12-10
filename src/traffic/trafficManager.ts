@@ -1,7 +1,8 @@
 import * as THREE from 'three';
 import { CELL, CHUNK_SIZE } from '../world/city';
 import { isCityChunk } from '../world/terrain';
-import { HUB_CENTER, HUB_LOOPS } from '../world/hub';
+import { crossingAt } from '../world/rail';
+import { HUB_BUS_MAX, HUB_CENTER, HUB_LOOPS } from '../world/hub';
 import type { ChunkManager } from '../world/chunkManager';
 import { VEHICLE_SPECS, Vehicle, type VehicleSpec } from '../vehicles/vehicle';
 import { POLICE_SPEC } from '../npc/police';
@@ -13,6 +14,9 @@ export const JEWELVAN_SPEC: VehicleSpec = { ...VEHICLE_SPECS.van, name: 'Schmuck
 /** Geld- und Schmucktransporter lassen sich nach einem Unfall ausrauben. */
 export const isCashVan = (spec: VehicleSpec) => spec === BANKVAN_SPEC || spec === JEWELVAN_SPEC;
 import { DIRS, ROAD_CENTER, TrafficAI, busLoopDir, canApproach, intersectionCenter, laneOffset, type Pt } from './trafficAI';
+
+/** Mindestabstand zum Spieler, falls eine Bahnhofslinie keinen Startpunkt ab 80 m hat (m). */
+const HUB_BUS_NEAR = 45;
 
 const COLORS = [0x2f6fb5, 0x3c8d4f, 0xe2b93b, 0xcfcfcf, 0x222222, 0x8a4fb0, 0xc9302c, 0x6e7a85, 0xe07a2f];
 const S = VEHICLE_SPECS;
@@ -89,20 +93,32 @@ export class TrafficManager {
     this.ais.splice(this.ais.indexOf(ai), 1);
   }
 
-  /** Linienbus des Hauptbahnhofs: startet auf seiner Linie rund um den Bahnhofsplatz, solange der Spieler in der Nähe ist (höchstens zwei). */
+  /**
+   * Linienbus des Hauptbahnhofs, solange der Spieler in der Nähe ist (höchstens `HUB_BUS_MAX`, die Linie mit den wenigsten
+   * Bussen zuerst). Startpunkt ist eine Kreuzung der Linie mit Abstand zum Spieler; bei kleinen Runden ganz in seiner Nähe
+   * darf der Bus auch ab `HUB_BUS_NEAR` einfahren, sonst käme diese Linie nie, solange man dort steht.
+   */
   private spawnHubBus(px: number, pz: number): boolean {
     if (Math.hypot(px - HUB_CENTER.x, pz - HUB_CENTER.z) > 420) return false;
-    if (this.ais.filter((a) => a.loop?.hub).length >= 2) return false;
-    const L = { ...HUB_LOOPS[Math.floor(Math.random() * HUB_LOOPS.length)], hub: true };
-    const edge: Pt[] = [];
-    for (let i = L.i0; i <= L.i0 + L.n; i++) for (let j = L.j0; j <= L.j0 + L.n; j++) if (busLoopDir(i, j, L)) edge.push({ x: i, z: j });
-    const from = edge[Math.floor(Math.random() * edge.length)], d = busLoopDir(from.x, from.z, L)!;
-    const c = intersectionCenter(from.x + d.dx, from.z + d.dz);
-    if (!canApproach(c, d) || !isCityChunk(Math.floor(c.x / CHUNK_SIZE), Math.floor(c.z / CHUNK_SIZE))) return false;
-    const o = laneOffset(d), back = rand(46, 53);
-    const x = c.x - d.dx * back + o.x, z = c.z - d.dz * back + o.z;
-    if (Math.hypot(x - px, z - pz) < 80 || this.vehicles.some((v) => Math.hypot(v.x - x, v.z - z) < 22)) return false;
-    const v = new Vehicle({ ...VEHICLE_SPECS.bus, color: COLORS[Math.floor(Math.random() * COLORS.length)] }, x, z, Math.atan2(d.dx, d.dz));
+    const running = this.ais.filter((a) => a.loop?.hub);
+    if (running.length >= HUB_BUS_MAX) return false;
+    const used = HUB_LOOPS.map((l) => running.filter((a) => a.loop!.i0 === l.i0 && a.loop!.j0 === l.j0 && a.loop!.n === l.n).length);
+    const free = HUB_LOOPS.filter((_, k) => used[k] === Math.min(...used));
+    const line = free[Math.floor(Math.random() * free.length)], L = { i0: line.i0, j0: line.j0, n: line.n, hub: true };
+    const starts: { c: Pt; d: { dx: number; dz: number }; x: number; z: number; dist: number }[] = [];
+    const back = rand(46, 53);
+    for (let i = L.i0; i <= L.i0 + L.n; i++) for (let j = L.j0; j <= L.j0 + L.n; j++) {
+      const d = busLoopDir(i, j, L);
+      if (!d) continue;
+      const c = intersectionCenter(i + d.dx, j + d.dz), o = laneOffset(d);
+      const x = c.x - d.dx * back + o.x, z = c.z - d.dz * back + o.z, dist = Math.hypot(x - px, z - pz);
+      if (dist < HUB_BUS_NEAR || !canApproach(c, d) || !isCityChunk(Math.floor(c.x / CHUNK_SIZE), Math.floor(c.z / CHUNK_SIZE))) continue;
+      if (!this.vehicles.some((v) => Math.hypot(v.x - x, v.z - z) < 22)) starts.push({ c, d, x, z, dist });
+    }
+    const far = starts.filter((t) => t.dist >= 80), pool = far.length ? far : starts;
+    if (!pool.length) return false;
+    const { c, d, x, z } = pool[Math.floor(Math.random() * pool.length)];
+    const v = new Vehicle({ ...VEHICLE_SPECS[line.bus], color: line.color }, x, z, Math.atan2(d.dx, d.dz));
     const ai = new TrafficAI(v, c, d, 9 + Math.random() * 2, L);
     v.vx = d.dx * ai.cruise * 0.8; v.vz = d.dz * ai.cruise * 0.8;
     this.scene.add(v.group); this.vehicles.push(v); this.ais.push(ai);
@@ -160,7 +176,7 @@ export class TrafficManager {
       if (v.wrecked) { this.release(v); continue; } // Wracks rollen aus
       this.updateBusStop(ai, world);
       for (const e of emergency) { // Blaulichtfahrt: Autos in 38 m halten an und lassen den Einsatzwagen vorbei
-        if (e !== v && e.speed > 3 && Math.hypot(e.x - v.x, e.z - v.z) < 38) { ai.yieldT = Math.max(ai.yieldT, 1.4); break; }
+        if (e !== v && e.speed > 3 && Math.hypot(e.x - v.x, e.z - v.z) < 38 && crossingAt(v.x, v.z) === null) { ai.yieldT = Math.max(ai.yieldT, 1.4); break; } // nie auf einem Bahnübergang anhalten
       }
       ai.step(dt, world, this.vehicles, peds, this.time);
       if (ai.stuck || Math.hypot(v.x - px, v.z - pz) > 270 || !isCityChunk(Math.floor(v.x / CHUNK_SIZE), Math.floor(v.z / CHUNK_SIZE))) this.remove(ai);

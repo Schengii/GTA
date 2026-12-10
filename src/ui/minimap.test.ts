@@ -118,7 +118,7 @@ describe('Große Karte: Umland', () => {
     const src = {
       city: { shopsNear: () => [], atmsNear: () => [], busStopsNear: () => [], parkingNear: () => [], stationsNear: (x: number) => (x > 1500 ? [{ x: marks[0].x + 20, z: marks[0].z, kind: 'airport', big: true }] : []) },
       police: { cops: [], blocks: [], officers: [], heli: null, armyHeli: null },
-      onMission: false, flash: false, owned: [], fleet: [], trams: [], trainX: 0, stuntMask: 0,
+      onMission: false, flash: false, owned: [], fleet: [], trams: [], trainXs: [0], stuntMask: 0,
     } as unknown as MapSource;
     const far = bigMapDots(src, 0, 0, 3500).filter((d) => d.glyph === '✈');
     expect(far).toHaveLength(2);
