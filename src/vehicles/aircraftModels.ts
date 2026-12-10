@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import type { PlaneVariant } from './aircraft';
 import { type Geo, extrudeY, extrudeZ, merge, paint, rod, vbox } from '../render/vcGeo';
 
 /**
@@ -41,6 +42,7 @@ function wheel(x: number, y: number, z: number, r: number, w: number): Geo[] {
   return [rod(x - w / 2, y, z, x + w / 2, y, z, r, TIRE, 10), rod(x - w / 2 - 0.01, y, z, x + w / 2 + 0.01, y, z, r * 0.45, METAL, 8)];
 }
 
+export type { PlaneVariant };
 export interface PlaneGeo { body: Geo; prop: Geo | null; propZ: number; propY: number }
 const planeCache = new Map<string, PlaneGeo>();
 
@@ -70,8 +72,8 @@ function fighterGeometry(color: number): Geo {
 }
 
 /** Flugzeug (Maßstab 1: Rumpf 15 m): Kleinjet/Verkehrsflugzeug (`jet`) oder Propellermaschine mit Schulterdecker-Flügel. `military`: Tarnlack ohne Kabinenfenster, als Jet der Kampfjet. */
-export function planeGeometry(color: number, jet: boolean, military = false): PlaneGeo {
-  const key = `${color}|${jet}|${military}`;
+export function planeGeometry(color: number, jet: boolean, military = false, variant: PlaneVariant = 'high'): PlaneGeo {
+  const key = `${color}|${jet}|${military}|${variant}`;
   const hit = planeCache.get(key);
   if (hit) return hit;
   if (military && jet) {
@@ -80,24 +82,25 @@ export function planeGeometry(color: number, jet: boolean, military = false): Pl
     return res;
   }
   const p: Geo[] = [];
-  const cy = 1.2, R = 0.85;
+  const cy = 1.2, ultra = variant === 'ultra', R = ultra ? 0.58 : 0.85, slim = R / 0.85;
   const skin = military ? color : WHITE, under = military ? shade(color, 0.72) : BELLY;
   const panel = military ? shade(color, 0.86) : 0xdadde2, trim = military ? shade(color, 0.6) : color;
   // Rumpf: Heck läuft schlank und leicht nach oben aus, Nase rund
-  p.push(latheZ([[0.05, -7.5], [0.3, -7.0], [0.55, -6.0], [0.78, -4.5], [R, -3.0], [R, 4.2], [0.8, 5.4], [0.65, 6.4], [0.42, 7.1], [0.15, 7.5], [0.02, 7.6]], cy, skin, 18));
-  p.push(latheZ([[0.5, -3.0], [R + 0.004, -2.9], [R + 0.004, 4.0], [0.5, 4.1]], cy - 0.12, under, 18, 0.9)); // dunklere Bauchseite (leicht abgesetzt)
+  const hull: [number, number][] = [[0.05, -7.5], [0.3, -7.0], [0.55, -6.0], [0.78, -4.5], [0.85, -3.0], [0.85, 4.2], [0.8, 5.4], [0.65, 6.4], [0.42, 7.1], [0.15, 7.5], [0.02, 7.6]];
+  p.push(latheZ(hull.map(([r, z]): [number, number] => [r * slim, z]), cy, skin, 18));
+  p.push(latheZ([[0.5 * slim, -3.0], [R + 0.004, -2.9], [R + 0.004, 4.0], [0.5 * slim, 4.1]], cy - 0.12 * slim, under, 18, 0.9)); // dunklere Bauchseite (leicht abgesetzt)
   // Zierlinie und Leitwerk in Lackfarbe
   for (const sx of [-1, 1]) {
     if (!military) p.push(vbox(0.03, 0.16, 10.6, sx * (R + 0.005), cy + 0.08, 0.6, color), vbox(0.03, 0.05, 10.6, sx * (R + 0.006), cy - 0.08, 0.6, color));
     // Fensterreihe (Kabine), Tür
-    for (let k = 0; k < (military ? 0 : jet ? 14 : 6); k++) p.push(vbox(0.03, 0.2, 0.18, sx * (R + 0.008), cy + 0.36, -2.6 + k * (jet ? 0.5 : 0.7), GLASS));
-    p.push(vbox(0.03, 1.0, 0.55, sx * (R + 0.007), cy + 0.05, 4.4, under));
+    for (let k = 0; k < (military || ultra ? 0 : jet ? 14 : variant === 'high' ? 6 : 2); k++) p.push(vbox(0.03, 0.2, 0.18, sx * (R + 0.008), cy + 0.36, -2.6 + k * (jet ? 0.5 : 0.7), GLASS));
+    p.push(vbox(0.03, 1.0 * slim, 0.55, sx * (R + 0.007), cy + 0.05, 4.4, under));
     // Cockpitscheiben
-    p.push(vbox(0.4, 0.22, 0.5, sx * 0.42, cy + 0.42, 6.3, GLASS, sx * 0.55, -0.35));
+    p.push(vbox(0.4 * slim, 0.22, 0.5, sx * 0.42 * slim, cy + 0.42 * slim, 6.3, GLASS, sx * 0.55, -0.35));
   }
-  p.push(vbox(0.5, 0.2, 0.3, 0, cy + 0.5, 6.55, GLASS, 0, -0.6));
+  p.push(vbox(0.5 * slim, 0.2, 0.3, 0, cy + 0.5 * slim, 6.55, GLASS, 0, -0.6));
   // Tragflächen: gepfeilt (Jet) bzw. gerade, hoch angesetzt (Propeller)
-  const wy = jet ? cy - 0.45 : cy + 0.72, span = jet ? 8.6 : 8.0;
+  const wy = jet || variant === 'low' || variant === 'biplane' ? cy - 0.45 : ultra ? cy + 1.35 : cy + 0.72, span = jet ? 8.6 : ultra ? 9.4 : variant === 'biplane' ? 6.2 : 8.0;
   for (const sx of [-1, 1]) {
     const root = jet ? [[0.6, 1.6], [0.6, -1.6]] : [[0.4, 0.9], [0.4, -0.7]];
     const tip = jet ? [[span, -2.5], [span, -3.4]] : [[span, 0.5], [span, -0.4]];
@@ -114,8 +117,15 @@ export function planeGeometry(color: number, jet: boolean, military = false): Pl
       p.push(cone(ex, ey, -1.2, ex, ey, -0.6, 0.25, 0.42, DARK, 12));
       p.push(vbox(0.16, 0.5, 1.8, ex, ey + 0.45, 0.2, 0xdadde2));
       p.push(vbox(0.02, 0.3, 1.2, ex + sx * 0.5, ey, 0.6, color)); // Zierstreifen an der Gondel
+    } else if (variant === 'biplane') { // zweiter Flügel oben, Stiele und Baldachin
+      const top = cy + 1.45;
+      p.push(extrudeY(pts, top, top + 0.16, trim));
+      p.push(rod(sx * 4.2, wy, 0.5, sx * 4.2, top, 0.5, 0.06, METAL, 6), rod(sx * 4.2, wy, -0.4, sx * 4.2, top, -0.4, 0.06, METAL, 6), rod(sx * 0.45, cy + 0.7, 0.2, sx * 0.9, top, 0.2, 0.05, METAL, 6));
+    } else if (variant === 'low') {
+      p.push(vbox(0.3, 0.5, 1.2, sx * (span + 0.02), wy + 0.2, 0.05, trim)); // Flügelendtank
     } else {
-      p.push(rod(sx * 0.82, cy - 0.3, 0.2, sx * 3.2, wy, 0.2, 0.06, METAL, 6)); // Flügelstrebe
+      p.push(rod(sx * 0.82 * slim, cy - 0.3 * slim, 0.2, sx * 3.2, wy, 0.2, 0.06, METAL, 6)); // Flügelstrebe
+      if (ultra) p.push(rod(sx * 0.3, cy + 0.4, 0.5, sx * 0.4, wy, 0.5, 0.05, METAL, 6)); // Stiele zum aufgesetzten Flügel
     }
   }
   // Höhenleitwerk und Seitenleitwerk
@@ -198,8 +208,8 @@ export function heliGeometry(color: number, accent = 0xffffff, belly = 0xe8ecf2)
 }
 
 /** Flugzeug als Gruppe (Maßstab s); `userData.prop` ist der drehbare Propeller (falls vorhanden). */
-export function planeModel(color: number, jet: boolean, s: number, military = false): THREE.Group {
-  const geo = planeGeometry(color, jet, military), g = new THREE.Group();
+export function planeModel(color: number, jet: boolean, s: number, military = false, variant: PlaneVariant = 'high'): THREE.Group {
+  const geo = planeGeometry(color, jet, military, variant), g = new THREE.Group();
   const body = new THREE.Mesh(geo.body, aircraftMat);
   body.castShadow = true;
   g.add(body);
