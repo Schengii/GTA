@@ -124,7 +124,7 @@ export function createPhoneEnv(d: PhoneDeps): PhoneEnv {
       // feste Ziele außerhalb der Stadt immer am Ende: Militärbasis (vor dem Westtor) und Flughafen (vor dem Terminal)
       add('Militärbasis (Tor)', BASE_GATES[0]);
       add('Flughafen (Terminal)', AIRPORT_DOOR);
-      add('Stadtflugplatz (Hangar)', FIELD_DOOR);
+      add('Stadtflughafen (Terminal)', FIELD_DOOR);
       return out;
     },
     setWaypoint: (x, z, label) => { d.setWaypoint({ x, z }); return `Navi: ${label}. Markierung gesetzt.`; },

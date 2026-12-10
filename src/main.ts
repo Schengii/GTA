@@ -388,7 +388,7 @@ const airTraffic = new AirTraffic(scene);
 const bridgeWalkers = new BridgeWalkers(scene);
 /** Flugfähige Maschinen am Flughafen (Einsteigen mit F in der Nähe). */
 const aircraft: Aircraft[] = FLYABLES.map((f) => new Aircraft(f.kind, f.name, { x: f.x, z: f.z, y: airportY() + 0.1, heading: f.heading }, f.color, { jet: f.jet, scale: f.scale, speed: f.speed }))
-  .concat(FIELD_FLYABLES.map((f) => new Aircraft(f.kind, f.name, { x: f.x, z: f.z, y: fieldY() + 0.1, heading: f.heading }, f.color, { scale: f.scale })));
+  .concat(FIELD_FLYABLES.map((f) => new Aircraft(f.kind, f.name, { x: f.x, z: f.z, y: fieldY() + 0.1, heading: f.heading }, f.color, { jet: f.jet, scale: f.scale })));
 for (const a of aircraft) scene.add(a.group);
 /** Eigene Flugzeuge und Boote (gameplay/flightWiring.ts, Hangar-Service siehe fleet.ts). */
 const fleetMgr = createFleet(scene, vehicles, aircraft, groundHeight);
@@ -680,9 +680,9 @@ scene.add(buildRampMesh(ramps()));
 /** Stahlbögen der Flussbrücken im Norden (nur in Spielernähe). */
 const bridgeArches = new BridgeArches(scene);
 /** Ausstattung von Flughafen und Basis: Modul erst in der Nähe nachladen (spart Startgröße). */
-let siteDecor: { update(px: number, pz: number, dt: number): void } | null = null, siteDecorLoading = false;
+let siteDecor: { update(px: number, pz: number, dt: number, night?: number): void } | null = null, siteDecorLoading = false;
 function updateSiteDecor(px: number, pz: number, dt: number) {
-  if (siteDecor) { siteDecor.update(px, pz, dt); return; }
+  if (siteDecor) { siteDecor.update(px, pz, dt, traffic.night); return; }
   if (siteDecorLoading || !SITE_CENTERS.some((c) => Math.hypot(px - c.x, pz - c.z) < SITE_REACH + 150)) return;
   siteDecorLoading = true;
   void import('./world/siteDecor').then((m) => { siteDecor = new m.SiteDecor(scene); }).catch(() => { siteDecorLoading = false; });
