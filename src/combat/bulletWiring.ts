@@ -78,7 +78,8 @@ export function createBulletHits(env: BulletEnv) {
     const own = b.owner === 'player' ? env.driving() : null; // aus dem Auto: die eigene Karosserie nie treffen
     for (const v of vehicles) {
       if (v === own || Math.hypot(v.x - ox, v.z - oz) > len + v.spec.length) continue;
-      const t = rayObb(r, v.x, v.z, v.heading, v.spec.width / 2, v.spec.length / 2, 0.25, vehicleTop(v.spec), limit());
+      const base = v.group.position.y; // im Umland liegt das Gelände höher als die Stadt
+      const t = rayObb(r, v.x, v.z, v.heading, v.spec.width / 2, v.spec.length / 2, base + 0.25, base + vehicleTop(v.spec), limit());
       if (t !== null) take({ t, kind: 'vehicle', v });
     }
     const human = (x: number, z: number, feetY: number, height: number = HUMAN.height) => {

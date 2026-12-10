@@ -5,6 +5,7 @@ Format nach [Keep a Changelog](https://keepachangelog.com/de/1.1.0/). Versionen 
 ## [Unreleased]
 
 ### Hinzugefügt
+- Bordwaffen für die Militärmaschinen: Kanone (G/Linksklick) mit Leuchtspur und 8 Raketen (B/Rechtsklick) mit Rauchfahne und Explosion, Zielerfassung für Fahrzeuge vor der Nase; Controller X/RB. Eigenes Kampfjet-Modell, Tarnanstrich statt Passagierfenster. Behoben: Fahrzeuge im Umland ließen sich nicht treffen; die Rollhilfe bremste auf dem Fliegerhorst.
 - Militärbasis auf 240 × 130 m vergrößert: Startbahn, Vorfeld, zwei Flugzeughallen, Flutlicht; zehn weitere Fahrzeuge (Jeeps, Radpanzer, Militär-LKW, Panzer) und sechs gepanzerte Militärmaschinen zum Selbstfliegen (drei Treffer, härtere Landungen). Flugzeugmodelle werden nachgeladen. Behoben: Schilder auf Querstraßen, „Verkäufer“-Hinweis an Terminal und Tower.
 - Stadtflughafen im Westen ausgebaut: Mauer mit Tor und Schranke, Terminal und Tower mit Eingängen, fünf Hallen, Feuerwache, Tanklager, Parkplatz, zweite Startbahn, Rollwege und zwei Vorfelder, Befeuerung mit Bodenlicht bei Nacht, acht flugfähige und fünf abgestellte Maschinen. Bahnnummer 09 war an beiden Flughäfen spiegelverkehrt angeordnet.
 - Hauptbahnhof erweitert: drittes Gleis über die ganze Strecke mit zweitem Mittelbahnsteig und Regionalbahn (gelb-grün, startet im Westend); Busbahnhof südlich des Bahnhofs (vier Bussteige mit Linien-, Reise- und Shuttlebus, drei Haltestellen, Hotel und Post sind dorthin umgezogen); acht statt drei Taxis; vier Bahnhofsbuslinien in drei Busarten (höchstens vier Busse).

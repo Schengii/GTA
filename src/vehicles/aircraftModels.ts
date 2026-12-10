@@ -44,23 +44,54 @@ function wheel(x: number, y: number, z: number, r: number, w: number): Geo[] {
 export interface PlaneGeo { body: Geo; prop: Geo | null; propZ: number; propY: number }
 const planeCache = new Map<string, PlaneGeo>();
 
-/** Flugzeug (Maßstab 1: Rumpf 15 m): Kleinjet/Verkehrsflugzeug (`jet`) oder Propellermaschine mit Schulterdecker-Flügel. */
-export function planeGeometry(color: number, jet: boolean): PlaneGeo {
-  const key = `${color}|${jet}`;
+/** Abdunkeln einer Lackfarbe (Faktor je Kanal). */
+const shade = (c: number, f: number) => (Math.round(((c >> 16) & 255) * f) << 16) | (Math.round(((c >> 8) & 255) * f) << 8) | Math.round((c & 255) * f);
+
+/** Kampfjet: spitze Nase, Kanzel, Deltaflügel, zwei geneigte Seitenleitwerke, zwei Schubdüsen. */
+function fighterGeometry(color: number): Geo {
+  const cy = 1.2, wing = shade(color, 0.86), dark = shade(color, 0.6), p: Geo[] = [];
+  p.push(latheZ([[0.5, -6.4], [0.8, -5.2], [0.9, -2.0], [0.82, 2.0], [0.62, 4.6], [0.34, 6.6], [0.03, 8.4]], cy, color, 16, 0.85));
+  p.push(latheZ([[0.05, 2.2], [0.4, 3.0], [0.44, 4.0], [0.3, 5.0], [0.03, 5.6]], cy + 0.52, GLASS, 12)); // Kanzel
+  for (const sx of [-1, 1]) {
+    const delta: [number, number][] = [[sx * 0.6, 2.6], [sx * 5.0, -3.2], [sx * 5.0, -4.2], [sx * 0.6, -4.6]];
+    const tail: [number, number][] = [[sx * 0.5, -4.8], [sx * 2.9, -6.6], [sx * 2.9, -7.2], [sx * 0.5, -6.4]];
+    if (sx < 0) { delta.reverse(); tail.reverse(); }
+    p.push(extrudeY(delta, cy - 0.16, cy - 0.02, wing), extrudeY(tail, cy - 0.1, cy + 0.02, wing));
+    p.push(vbox(0.12, 0.06, 0.4, sx * 5.04, cy - 0.09, -3.7, sx > 0 ? GREEN : RED));
+    p.push(vbox(0.5, 0.65, 3.2, sx * 0.95, cy - 0.2, 0.4, color), vbox(0.4, 0.5, 0.08, sx * 0.95, cy - 0.2, 2.02, DARK)); // Lufteinlauf
+    const fin = extrudeX([[-3.6, cy + 0.5], [-5.8, cy + 0.5], [-6.7, cy + 2.7], [-5.7, cy + 2.7]], sx * 0.62 - 0.06, sx * 0.62 + 0.06, dark);
+    p.push(fin);
+    p.push(cone(sx * 0.42, cy, -7.1, sx * 0.42, cy, -6.3, 0.3, 0.4, DARK, 12), rod(sx * 0.42, cy, -7.14, sx * 0.42, cy, -7.1, 0.2, 0x1c1c1c, 12));
+    p.push(vbox(0.7, 0.02, 0.7, sx * 2.8, cy - 0.01, -2.6, dark)); // Hoheitszeichen
+  }
+  p.push(rod(0, 0.35, 4.6, 0, cy - 0.55, 4.6, 0.07, METAL, 6), ...wheel(0, 0.3, 4.6, 0.3, 0.22));
+  for (const sx of [-1, 1]) p.push(rod(sx * 1.4, 0.38, -1.8, sx * 0.7, cy - 0.4, -1.8, 0.08, METAL, 6), ...wheel(sx * 1.4, 0.35, -1.8, 0.35, 0.3));
+  return merge(p);
+}
+
+/** Flugzeug (Maßstab 1: Rumpf 15 m): Kleinjet/Verkehrsflugzeug (`jet`) oder Propellermaschine mit Schulterdecker-Flügel. `military`: Tarnlack ohne Kabinenfenster, als Jet der Kampfjet. */
+export function planeGeometry(color: number, jet: boolean, military = false): PlaneGeo {
+  const key = `${color}|${jet}|${military}`;
   const hit = planeCache.get(key);
   if (hit) return hit;
+  if (military && jet) {
+    const res: PlaneGeo = { body: fighterGeometry(color), prop: null, propZ: 0, propY: 1.2 };
+    planeCache.set(key, res);
+    return res;
+  }
   const p: Geo[] = [];
   const cy = 1.2, R = 0.85;
+  const skin = military ? color : WHITE, under = military ? shade(color, 0.72) : BELLY;
+  const panel = military ? shade(color, 0.86) : 0xdadde2, trim = military ? shade(color, 0.6) : color;
   // Rumpf: Heck läuft schlank und leicht nach oben aus, Nase rund
-  p.push(latheZ([[0.05, -7.5], [0.3, -7.0], [0.55, -6.0], [0.78, -4.5], [R, -3.0], [R, 4.2], [0.8, 5.4], [0.65, 6.4], [0.42, 7.1], [0.15, 7.5], [0.02, 7.6]], cy, WHITE, 18));
-  p.push(latheZ([[0.5, -3.0], [R + 0.004, -2.9], [R + 0.004, 4.0], [0.5, 4.1]], cy - 0.12, BELLY, 18, 0.9)); // dunklere Bauchseite (leicht abgesetzt)
+  p.push(latheZ([[0.05, -7.5], [0.3, -7.0], [0.55, -6.0], [0.78, -4.5], [R, -3.0], [R, 4.2], [0.8, 5.4], [0.65, 6.4], [0.42, 7.1], [0.15, 7.5], [0.02, 7.6]], cy, skin, 18));
+  p.push(latheZ([[0.5, -3.0], [R + 0.004, -2.9], [R + 0.004, 4.0], [0.5, 4.1]], cy - 0.12, under, 18, 0.9)); // dunklere Bauchseite (leicht abgesetzt)
   // Zierlinie und Leitwerk in Lackfarbe
   for (const sx of [-1, 1]) {
-    p.push(vbox(0.03, 0.16, 10.6, sx * (R + 0.005), cy + 0.08, 0.6, color));
-    p.push(vbox(0.03, 0.05, 10.6, sx * (R + 0.006), cy - 0.08, 0.6, color));
+    if (!military) p.push(vbox(0.03, 0.16, 10.6, sx * (R + 0.005), cy + 0.08, 0.6, color), vbox(0.03, 0.05, 10.6, sx * (R + 0.006), cy - 0.08, 0.6, color));
     // Fensterreihe (Kabine), Tür
-    for (let k = 0; k < (jet ? 14 : 6); k++) p.push(vbox(0.03, 0.2, 0.18, sx * (R + 0.008), cy + 0.36, -2.6 + k * (jet ? 0.5 : 0.7), GLASS));
-    p.push(vbox(0.03, 1.0, 0.55, sx * (R + 0.007), cy + 0.05, 4.4, BELLY));
+    for (let k = 0; k < (military ? 0 : jet ? 14 : 6); k++) p.push(vbox(0.03, 0.2, 0.18, sx * (R + 0.008), cy + 0.36, -2.6 + k * (jet ? 0.5 : 0.7), GLASS));
+    p.push(vbox(0.03, 1.0, 0.55, sx * (R + 0.007), cy + 0.05, 4.4, under));
     // Cockpitscheiben
     p.push(vbox(0.4, 0.22, 0.5, sx * 0.42, cy + 0.42, 6.3, GLASS, sx * 0.55, -0.35));
   }
@@ -72,10 +103,10 @@ export function planeGeometry(color: number, jet: boolean): PlaneGeo {
     const tip = jet ? [[span, -2.5], [span, -3.4]] : [[span, 0.5], [span, -0.4]];
     const pts: [number, number][] = [[sx * root[0][0], root[0][1]], [sx * tip[0][0], tip[0][1]], [sx * tip[1][0], tip[1][1]], [sx * root[1][0], root[1][1]]];
     if (sx < 0) pts.reverse();
-    p.push(extrudeY(pts, wy, wy + 0.18, jet ? 0xdadde2 : WHITE));
+    p.push(extrudeY(pts, wy, wy + 0.18, jet ? panel : skin));
     p.push(vbox(0.12, 0.05, 0.4, sx * (span + 0.05), wy + 0.09, jet ? -2.8 : 0.1, sx > 0 ? GREEN : RED)); // Positionslicht
     if (jet) {
-      p.push(extrudeX([[-2.5, wy + 0.1], [-3.4, wy + 0.1], [-3.8, wy + 1.0], [-3.4, wy + 1.0]], sx * span - 0.06, sx * span + 0.06, color)); // Winglet
+      p.push(extrudeX([[-2.5, wy + 0.1], [-3.4, wy + 0.1], [-3.8, wy + 1.0], [-3.4, wy + 1.0]], sx * span - 0.06, sx * span + 0.06, trim)); // Winglet
       // Triebwerk mit Pylon, Einlauf und Schubdüse
       const ex = sx * 3.3, ey = wy - 0.55;
       p.push(cone(ex, ey, -0.6, ex, ey, 2.0, 0.42, 0.55, METAL, 14));
@@ -91,9 +122,9 @@ export function planeGeometry(color: number, jet: boolean): PlaneGeo {
   for (const sx of [-1, 1]) {
     const pts: [number, number][] = [[sx * 0.2, -5.6], [sx * 3.0, -7.0], [sx * 3.0, -7.6], [sx * 0.2, -7.2]];
     if (sx < 0) pts.reverse();
-    p.push(extrudeY(pts, cy + 0.15, cy + 0.27, 0xdadde2));
+    p.push(extrudeY(pts, cy + 0.15, cy + 0.27, panel));
   }
-  p.push(extrudeX([[-4.6, cy + 0.5], [-7.0, cy + 0.5], [-7.7, cy + 3.4], [-6.6, cy + 3.4]], -0.1, 0.1, color));
+  p.push(extrudeX([[-4.6, cy + 0.5], [-7.0, cy + 0.5], [-7.7, cy + 3.4], [-6.6, cy + 3.4]], -0.1, 0.1, trim));
   p.push(vbox(0.06, 0.12, 0.3, 0, cy + 3.45, -7.1, RED)); // Leuchtfeuer oben
   // Fahrwerk: Bugrad und zwei Hauptfahrwerke
   p.push(rod(0, 0.35, 5.0, 0, cy - 0.6, 5.0, 0.06, METAL, 6), ...wheel(0, 0.3, 5.0, 0.3, 0.22));
@@ -105,7 +136,7 @@ export function planeGeometry(color: number, jet: boolean): PlaneGeo {
   // Propeller: Nabenhaube am Rumpf, Blätter als eigenes Teil (dreht sich)
   let prop: Geo | null = null;
   if (!jet) {
-    p.push(cone(0, cy, 7.4, 0, cy, 8.1, 0.32, 0.04, color, 12));
+    p.push(cone(0, cy, 7.4, 0, cy, 8.1, 0.32, 0.04, trim, 12));
     const blades: Geo[] = [];
     for (let k = 0; k < 3; k++) {
       const a = (k / 3) * Math.PI * 2, b = vbox(0.18, 1.45, 0.05, 0, 0.78, 0, DARK);
@@ -166,8 +197,8 @@ export function heliGeometry(color: number, accent = 0xffffff, belly = 0xe8ecf2)
 }
 
 /** Flugzeug als Gruppe (Maßstab s); `userData.prop` ist der drehbare Propeller (falls vorhanden). */
-export function planeModel(color: number, jet: boolean, s: number): THREE.Group {
-  const geo = planeGeometry(color, jet), g = new THREE.Group();
+export function planeModel(color: number, jet: boolean, s: number, military = false): THREE.Group {
+  const geo = planeGeometry(color, jet, military), g = new THREE.Group();
   const body = new THREE.Mesh(geo.body, aircraftMat);
   body.castShadow = true;
   g.add(body);
@@ -194,22 +225,19 @@ export function heliModel(color: number, accent?: number, belly?: number): { gro
   return { group: g, rotor, tail };
 }
 
-let storesCache: Record<string, Geo> = {};
-/** Bewaffnung einer Militärmaschine als ein Mesh: Raketen unter den Flügeln bzw. Stummelflügel mit Werferbehältern. */
-export function militaryStores(kind: 'jet' | 'prop' | 'heli'): THREE.Mesh {
-  let geo = storesCache[kind];
-  if (!geo) {
-    const p: Geo[] = [];
-    if (kind === 'heli') for (const sx of [-1, 1]) {
-      p.push(vbox(1.2, 0.12, 0.6, sx * 1.35, 1.35, 0, 0x3a4030), rod(sx * 1.75, 1.05, -0.7, sx * 1.75, 1.05, 0.8, 0.26, 0x2a2f22, 10), rod(sx * 1.75, 1.05, 0.8, sx * 1.75, 1.05, 0.86, 0.2, 0x111111, 10));
-    } else {
-      const y = kind === 'jet' ? 0.5 : 1.65, z = kind === 'jet' ? -1.5 : 0.2;
-      for (const sx of [-1, 1]) for (const x of [4.6, 6.2]) {
-        const zz = kind === 'jet' ? z - (x - 4.6) * 0.45 : z;
-        p.push(vbox(0.1, 0.22, 0.7, sx * x, y + 0.14, zz, 0x55584f), rod(sx * x, y, zz - 1, sx * x, y, zz + 1.1, 0.14, 0xd7d9dc, 8), cone(sx * x, y, zz + 1.1, sx * x, y, zz + 1.5, 0.14, 0.01, 0xc9302c, 8), vbox(0.55, 0.04, 0.3, sx * x, y, zz - 0.85, 0x6a6d70));
-      }
-    }
-    geo = storesCache[kind] = merge(p);
+let podGeo: Geo | null = null, missileGeo: Geo | null = null;
+const pylonCache: Record<string, Geo> = {};
+/** Bewaffnung einer Militärmaschine: Raketen unter den Flügeln (je ein Teil namens `store`, verschwindet beim Abschuss) bzw. Stummelflügel mit Werferbehältern. */
+export function militaryStores(kind: 'jet' | 'prop' | 'heli'): THREE.Object3D {
+  if (kind === 'heli') {
+    podGeo ??= merge([-1, 1].flatMap((sx) => [vbox(1.2, 0.12, 0.6, sx * 1.35, 1.35, 0, 0x3a4030), rod(sx * 1.75, 1.05, -0.7, sx * 1.75, 1.05, 0.8, 0.26, 0x2a2f22, 10), rod(sx * 1.75, 1.05, 0.8, sx * 1.75, 1.05, 0.86, 0.2, 0x111111, 10)]));
+    return new THREE.Mesh(podGeo, aircraftMat);
   }
-  return new THREE.Mesh(geo, aircraftMat);
+  const y = kind === 'jet' ? 0.75 : 1.65, g = new THREE.Group();
+  const spots = (kind === 'jet' ? [2.3, 3.7] : [4.6, 6.2]).flatMap((x) => [-1, 1].map((sx) => ({ x: sx * x, z: kind === 'jet' ? -1.7 - (x - 2.3) * 0.9 : 0.2 })));
+  missileGeo ??= merge([rod(0, 0, -1, 0, 0, 1.1, 0.14, 0xd7d9dc, 8), cone(0, 0, 1.1, 0, 0, 1.5, 0.14, 0.01, 0xc9302c, 8), vbox(0.55, 0.04, 0.3, 0, 0, -0.85, 0x6a6d70)]);
+  pylonCache[kind] ??= merge(spots.map((p) => vbox(0.1, 0.22, 0.7, p.x, y + 0.14, p.z, 0x55584f)));
+  g.add(new THREE.Mesh(pylonCache[kind], aircraftMat));
+  for (const p of spots) { const m = new THREE.Mesh(missileGeo, aircraftMat); m.name = 'store'; m.position.set(p.x, y, p.z); g.add(m); }
+  return g;
 }
