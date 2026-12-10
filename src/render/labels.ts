@@ -7,7 +7,7 @@ import { nightUniform } from './daynight';
  * Jede Zelle wird beim ersten Gebrauch gezeichnet; je Atlas und Leuchtart ein Draw-Call pro Chunk.
  */
 export type ShopStyle = 'shopfood' | 'shopgun' | 'shopgarage' | 'shopdealer';
-export type LabelStyle = 'street' | 'number' | 'poster' | 'speed' | 'work' | 'closed' | 'police' | 'warn' | 'parking' | ShopStyle;
+export type LabelStyle = 'street' | 'number' | 'poster' | 'speed' | 'work' | 'closed' | 'police' | 'warn' | 'parking' | 'ground' | ShopStyle;
 export interface Label { x: number; y: number; z: number; /** Blickrichtung der Vorderseite (Normale = sin, cos) */ ry: number; w: number; h: number; text: string; style: LabelStyle }
 
 type AtlasName = 'wide' | 'sq' | 'shop';
@@ -55,6 +55,9 @@ function drawSquare(c: Ctx, style: LabelStyle, text: string, x: number, y: numbe
     c.beginPath(); c.arc(cx, cy, 60, 0, Math.PI * 2); c.fillStyle = '#c4281c'; c.fill();
     c.beginPath(); c.arc(cx, cy, 44, 0, Math.PI * 2); c.fillStyle = '#fbfbf4'; c.fill();
     c.fillStyle = '#15171a'; c.font = `800 ${text.length > 2 ? 40 : 54}px sans-serif`; c.fillText(text, cx, cy + 3, 76);
+  } else if (style === 'ground') { // flach auf den Boden gemalte Schrift (Landeplatz-H, reservierte Stellfläche)
+    const big = text.length === 1;
+    c.fillStyle = big ? '#2b3a4a' : '#e8c64a'; c.font = `800 ${big ? 112 : 34}px sans-serif`; c.fillText(text, cx, cy + (big ? 7 : 2), 122);
   } else if (style === 'parking') { // blaues Parkplatzschild mit weißem P
     c.fillStyle = '#fbfbf4'; c.fillRect(x + 4, y + 4, 120, 120);
     c.fillStyle = '#1f5fbf'; c.fillRect(x + 10, y + 10, 108, 108);
@@ -195,6 +198,13 @@ function materialFor(an: AtlasName, glow: boolean) {
 }
 
 const plane = new THREE.PlaneGeometry(1, 1);
+const UP = new THREE.Vector3(0, 1, 0), FLAT = new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(1, 0, 0), -Math.PI / 2);
+
+/** Schilder stehen; Bodenschrift (`ground`) liegt flach mit der Oberkante in Blickrichtung `ry + π`. */
+export function labelRotation(l: Pick<Label, 'ry' | 'style'>, q = new THREE.Quaternion()) {
+  q.setFromAxisAngle(UP, l.ry);
+  return l.style === 'ground' ? q.multiply(FLAT) : q;
+}
 
 /** Baut die Schild-Meshes (gruppiert nach Atlas und Leuchtart). Ohne DOM (Tests) leer. */
 export function buildLabelMeshes(labels: Label[]): THREE.InstancedMesh[] {
@@ -207,9 +217,9 @@ export function buildLabelMeshes(labels: Label[]): THREE.InstancedMesh[] {
       const geo = plane.clone();
       const rect = new Float32Array(list.length * 4);
       const mesh = new THREE.InstancedMesh(geo, materialFor(an, glow), list.length);
-      const mtx = new THREE.Matrix4(), q = new THREE.Quaternion(), up = new THREE.Vector3(0, 1, 0);
+      const mtx = new THREE.Matrix4(), q = new THREE.Quaternion();
       list.forEach((l, i) => {
-        q.setFromAxisAngle(up, l.ry);
+        labelRotation(l, q);
         mtx.compose(new THREE.Vector3(l.x, l.y, l.z), q, new THREE.Vector3(l.w, l.h, 1));
         mesh.setMatrixAt(i, mtx);
         rect.set(cellFor(l.style, l.text), i * 4);

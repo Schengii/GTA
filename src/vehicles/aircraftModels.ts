@@ -163,7 +163,8 @@ export function heliGeometry(color: number, accent = 0xffffff, belly = 0xe8ecf2)
   p.push(paint(cab, color));
   const low = new THREE.SphereGeometry(1, 18, 8, 0, Math.PI * 2, Math.PI * 0.55, Math.PI * 0.45); low.scale(1.13, 0.96, 2.36); low.translate(0, 1.5, 0.1);
   p.push(paint(low, belly));
-  const glass = new THREE.SphereGeometry(1, 16, 10, 0, Math.PI, 0.25, Math.PI * 0.42); glass.scale(1.0, 0.88, 1.35); // vordere Hälfte (z > 0) glass.translate(0, 1.55, 1.15);
+  const glass = new THREE.SphereGeometry(1, 16, 10, 0, Math.PI, 0.25, Math.PI * 0.42); glass.scale(1.0, 0.88, 1.35); // vordere Hälfte (z > 0)
+  glass.translate(0, 1.55, 1.15);
   p.push(paint(glass, GLASS));
   for (const sx of [-1, 1]) {
     p.push(vbox(0.03, 0.12, 2.6, sx * 1.11, 1.45, -0.1, accent)); // Zierstreifen

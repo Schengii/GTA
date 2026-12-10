@@ -444,7 +444,7 @@ function updateFlying(dt: number, a: Aircraft) {
 }
 police.onMilitary.push(() => banner('DAS MILITÄR RÜCKT AN'));
 police.onTankWarning.push(() => banner('PANZER IN 15 SEKUNDEN'));
-police.onTrespass.push(() => { wanted.crime(3); banner('SPERRGEBIET! WACHEN SCHIESSEN'); });
+police.onTrespass.push(() => { wanted.crime(3); if (!interior) banner('SPERRGEBIET! WACHEN SCHIESSEN'); }); // im Gebäude liegt die Schrift sonst über dem Kaufmenü
 police.stationsNear = (x, z, r) => city.stationsNear(x, z, r).filter((s) => !s.kind || s.kind === 'police');
 /** Sichtlinie des Hubschraubers zum Spieler (Gebäude verdecken). */
 police.copLos = (ax, az, bx, bz) => {

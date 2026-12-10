@@ -119,7 +119,7 @@ export function addAirport(data: ChunkData, cx: number, cz: number) {
   // Hubschrauberplätze
   for (const hp of HELIPADS) {
     P(hp.x, y + 0.05, hp.z, 16, 0.07, 16, 0x5c5f64); P(hp.x, y + 0.12, hp.z, 11, 0.02, 11, 0xe6e0c8);
-    data.labels.push({ x: hp.x, y: y + 0.2, z: hp.z, ry: 0, w: 4.5, h: 4.5, text: 'H', style: 'parking' });
+    data.labels.push({ x: hp.x, y: y + 0.2, z: hp.z, ry: 0, w: 4.5, h: 4.5, text: 'H', style: 'ground' });
   }
   // Weitere Ausstattung: Terminalfassade, Feuerwache, Parkplatz, Rollwegbefeuerung, Schilder, Tanks, Flutlichtmasten (Modelle: siteDecor.ts)
   for (const sd of [-1, 1]) data.props.push({ x: 2130, y: y + 1.3, z: -585 + sd * 10.25, w: 66, h: 5.6, d: 0.1, color: 0x7ab8d6, shape: 'glass' }); // Glasfassade

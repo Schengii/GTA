@@ -95,7 +95,7 @@ export function createHuman(opts: HumanOpts): Human {
   const inner = new THREE.Group();
   group.add(inner);
   const s = opts.scale ?? 1;
-  inner.scale.setScalar(s);
+  inner.scale.set(-s, s, s); // gespiegelt: die „R“-Gelenke liegen damit auf der rechten Seite der Figur (Blick nach +z, rechts = -x)
   const B = BODY;
 
   // Gerüst: Gelenkgruppen (von animate gedreht), je mit einem Knochen für die Hautverformung
