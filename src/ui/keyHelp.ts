@@ -44,6 +44,7 @@ export const KEY_HELP: readonly KeyHelp[] = [
   { keys: 'Linksklick', action: 'schießen', group: 'Kampf', inGameHelp: true },
   { keys: 'Rechtsklick', action: 'zielen (im Auto: frei aus dem Fenster in Blickrichtung)', group: 'Kampf', inGameHelp: true },
   { keys: 'G / B', action: 'Militärflugzeug: Bordkanone / Rakete (auch Links-/Rechtsklick)', group: 'Kampf', inGameHelp: true },
+  { keys: 'E', action: 'Militärflugzeug auf der Basis abgestellt: Einsätze wählen', group: 'Kampf', inGameHelp: false },
   { keys: '1-0', action: 'Waffe', group: 'Kampf', inGameHelp: true },
   { keys: 'Mausrad', action: 'Waffe wählen', group: 'Kampf', inGameHelp: false },
   { keys: 'X', action: 'laden', group: 'Kampf', inGameHelp: true },

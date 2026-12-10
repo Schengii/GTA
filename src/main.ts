@@ -90,6 +90,7 @@ import { buildCameraMeshes, updateCameraMeshes } from './world/cameraMesh';
 import { KEYMAP_KEY, REBINDABLE, bindingRows, keyLabel, localizeKeys, parseBindings, rebind, setKeyLayout, translate, type KeyBindings } from './ui/keymap';
 import { KEY_HELP, helpHtml } from './ui/keyHelp';
 import { prefersReducedMotion, shakeFactor } from './ui/motion';
+import type { AirOps } from './gameplay/airMissionWiring';
 import { saveToState, settlePendingDeath, snapshotToSave, type GameSnapshot, type PendingDeath } from './gameplay/saveState';
 import { OUTFITS, PROPERTIES, accrueRent, buyProperty, syncVisuals, upgradeLevel, emptyHome, propertyPos } from './gameplay/home';
 import { Pickups, emptyProgress, rollDrop, type Drop } from './gameplay/progress';
@@ -356,7 +357,7 @@ const dispatch: DispatchService = new DispatchService(scene, vehicles, {
  * Start im Hintergrund geladen. Bis dahin warten Wracks einfach (`rescue` ist eine Hülle mit leeren Werten).
  */
 const rescueHooks: RescueHooks = {
-  skip: (v) => v === driving || v === riding || dutyRun.owns(v) || owned.some((o) => o.v === v) || [...storyVehicles.values()].includes(v),
+  skip: (v) => v === driving || v === riding || dutyRun.owns(v) || !!airOps?.owns(v) || owned.some((o) => o.v === v) || [...storyVehicles.values()].includes(v),
   spray: (x, y, z, tx, ty, tz) => particles.emit(x, y, z, (tx - x) / 0.55, (ty - y) / 0.55 + 2.2, (tz - z) / 0.55, 0xbfe6ff, 0.28, 0.55, 0.6, 0.75),
   smoke: (x, z) => particles.steam(x, 0.9, z),
   policeAt: (x, z) => police.investigations.list.some((n) => Math.hypot(n.x - x, n.z - z) < 40),
@@ -417,7 +418,7 @@ function loadAirArms() {
   airArmsLoading ??= import('./combat/airWeapons').then(({ createAirArms }) => {
     airArms = createAirArms({
       scene, bullets, particles, groundHeight, trace: shots.trace,
-      targets: () => vehicles.filter((v) => !v.wrecked).map((v) => ({ x: v.x, y: v.group.position.y + 0.8, z: v.z, vx: v.vx, vz: v.vz })),
+      targets: () => [...vehicles.filter((v) => !v.wrecked).map((v) => ({ x: v.x, y: v.group.position.y + 0.8, z: v.z, vx: v.vx, vz: v.vz })), ...(airOps?.marks().map((m) => ({ x: m.x, y: m.y0 + 8.5, z: m.z })) ?? [])],
       sight: (a, b) => police.heliSight?.(a.x, a.y, a.z, b.x, b.y, b.z) ?? true, airHit: (x, y, z, r) => !!airTraffic.hit(x, y, z, r, true),
       explode: (x, y, z) => explodeGrenade(x, y, z), sound: (kind) => sfx.shot(kind === 'gun' ? 'smg' : 'boom'),
       shake: (t) => { shakeT = Math.max(shakeT, t); }, fireHeld: () => triggerDown(), rocketHeld: () => keys.has('KeyB') || mouse.aim,
@@ -1885,6 +1886,7 @@ function respawnPlayer(text: string, penalty: number) {
   aftermath.reset();
   bountyRun?.caught();
   bountySave = undefined;
+  airOps?.abort();
   leaveShop();
   const starsBefore = wanted.stars;
   const busted = text === 'FESTGENOMMEN';
@@ -1938,6 +1940,7 @@ const shots = createBulletHits({
   cameraHeads: () => camHeads,
   cover: () => (flying?.armor ? 0.2 : 1),
   foes: () => [...bizRun.foes(), ...(bountyRun?.foes() ?? [])],
+  marks: () => airOps?.marks() ?? [], sanctioned: (x, z) => !!airOps?.sanctioned(x, z),
   onCameraHit: (id) => { // Kamera zerschossen: fällt bis zum Ersatz aus, Gehäuse klappt herunter
     camOff.set(id, CAM_REPAIR);
     refreshCams(player.position.x, player.position.z);
@@ -2196,6 +2199,7 @@ function updateBusiness(dt: number) {
   if (bizRun.owns('kiosk') && fuel.debt > 0) fuel.forgive(); // Inhaber tankt gratis
   bizRun.update(dt);
   bountyRun?.update(dt);
+  airOps?.update(dt);
 }
 /** Unternehmensposten im offenen Menü: am eigenen bzw. käuflichen Laden, beim Makler die Übersicht. */
 function bizItemsNow(kind: ShopKind | null = shopMenu) {
@@ -2204,6 +2208,20 @@ function bizItemsNow(kind: ShopKind | null = shopMenu) {
   return bizRun.shopItems(kind, interior.cx, interior.cz, () => stats.money, (n) => { stats.money -= n; });
 }
 /** Kopfgeld (gameplay/bountyWiring.ts): nachgeladen; ein gespeicherter Stand wartet bis dahin in `bountySave`. */
+/** Einsätze der Militärflugzeuge (nachgeladen); bis dahin bleibt der Rekord aus dem Spielstand in `airSave`. */
+let airOps = null as AirOps | null, airSave: unknown;
+void retryLoad(() => import('./gameplay/airMissionWiring')).then((mod) => {
+  airOps = mod.createAirOps({
+    scene, vehicles, bullets, groundHeight: (x, z) => groundHeight(x, z, 0),
+    aircraft: () => (flying?.armor ? flying : null), playing: () => state === 'playing', pressed: (code) => pressed.has(code),
+    choose: (title, sub, options, onPick, onCancel) => { keys.clear(); if (state === 'playing') setState('pause'); menus.showChoices(title, sub, options, onPick, onCancel); },
+    closeChoice: () => { if (state === 'paused') setState('resume'); },
+    banner, earn: (n) => { stats.earn(n); saveGame(); }, sound: () => sfx.shot('smg'),
+    hurt: (n) => { stats.damage(n, 0.5); hurtEl.style.opacity = '1'; hurtT = 0.3; shakeT = Math.max(shakeT, 0.15); },
+    pardon: () => { if (wanted.stars > 2 || wanted.lethal) return false; wanted.clear(); police.clear(); return true; },
+    clearance: (on) => { police.clearance = on; },
+  }, airSave);
+});
 let bountyRun = null as BountyRun | null, bountySave: unknown;
 void retryLoad(() => import('./gameplay/bountyWiring')).then((mod) => {
   bountyRun = mod.createBounty({
@@ -2413,7 +2431,7 @@ function updateHud(dt: number, px: number, pz: number) {
   storyEl.style.display = missionEl.style.display = interior ? 'none' : '';
   minimap.visible = !interior;
   if (!interior) {
-    const dots = [...minimapDots(mapSource(250), px, pz), ...bizRun.mapDots(bizFlash()), ...(bountyRun?.mapDots() ?? [])];
+    const dots = [...minimapDots(mapSource(250), px, pz), ...bizRun.mapDots(bizFlash()), ...(bountyRun?.mapDots() ?? []), ...(airOps?.mapDots() ?? [])];
     if (waypoint && Math.hypot(waypoint.x - px, waypoint.z - pz) < 18) { waypoint = null; banner('ZIEL ERREICHT'); }
     minimap.draw({ px, pz, yaw, dots, targets: withWaypoint(), zone: police.searching && police.lastSeen ? { x: police.lastSeen.x, z: police.lastSeen.z, r: 90 } : null });
   }
@@ -2636,7 +2654,7 @@ function saveGame() {
     weapons: loadout.toJSON(),
     progress, earned: stats.earned, home, fleet: fleetMgr.save(), canisters: fuel.canisters,
     heat: wanted.heat, lethal: wanted.lethal, jail: jailer.state?.t ?? pendingJail,
-    business: bizRun.biz.toJSON(), bounty: bountyRun ? bountyRun.save() : bountySave,
+    business: bizRun.biz.toJSON(), bounty: bountyRun ? bountyRun.save() : bountySave, air: airOps ? airOps.record : airSave,
   };
   const pending = pendingDeath();
   writeSave(snapshotToSave(pending ? settlePendingDeath(snap, pending) : snap));
@@ -2664,6 +2682,8 @@ if (loaded) {
   Object.assign(bizRun.biz, Business.parse(saved.business));
   bountySave = saved.bounty;
   bountyRun?.load(saved.bounty);
+  airSave = saved.air;
+  airOps?.load(saved.air);
   if (home.outfit > 0) setOutfit(home.outfit);
   stats.armor = saved.armor;
   stats.rapid = saved.rapid;
@@ -2757,7 +2777,7 @@ const menus = new Menus({
     const price = bailOffer; deathInfo = null; bailOffer = null;
     setState('respawn');
     stats.earn(-price);
-    wanted.clear(); police.clear(); aftermath.reset(); bountyRun?.caught(); bountySave = undefined;
+    wanted.clear(); police.clear(); aftermath.reset(); bountyRun?.caught(); bountySave = undefined; airOps?.load(undefined); airSave = undefined;
     banner(`KAUTION BEZAHLT  -${money(price)}`);
   },
   onRespawn: () => {
@@ -2834,7 +2854,7 @@ function frozenFrame(dt: number) {
     sky.position.copy(camera.position);
   } else if (state === 'map') {
     const px = player.position.x, pz = player.position.z;
-    const dots = [...bigMapDots(mapSource(300), px, pz, bigMap.range), ...bizRun.mapDots(bizFlash()), ...(bountyRun?.mapDots() ?? [])];
+    const dots = [...bigMapDots(mapSource(300), px, pz, bigMap.range), ...bizRun.mapDots(bizFlash()), ...(bountyRun?.mapDots() ?? []), ...(airOps?.mapDots() ?? [])];
     bigMap.draw({ px, pz, heading: driving ? driving.heading : player.rotation.y, dots, targets: withWaypoint(), route: waypoint });
   }
 }
@@ -2844,7 +2864,7 @@ if (import.meta.env.DEV) input.onKeyDown((e) => {
 });
 
 if (import.meta.env.DEV) void Promise.allSettled([loadInterior(), loadTrams(), loadAircraftModels(), loadAirArms(), cordonReady, phoneReady]).finally(() => installDebugApi({ // Tests starten erst, wenn Innenräume und Straßenbahn da sind
-  get bounty() { return bountyRun; },
+  get bounty() { return bountyRun; }, get airOps() { return airOps; },
   biz: bizRun, bizItems: () => bizItemsNow(interior?.kind ?? null).map((it) => it.label), runBizItem: (i: number) => bizItemsNow(interior?.kind ?? null)[i]?.run(),
   progress,
   ramps,

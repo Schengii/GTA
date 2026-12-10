@@ -29,6 +29,7 @@ npm run dev
 | Linksklick | schießen | Kampf |
 | Rechtsklick | zielen (im Auto: frei aus dem Fenster in Blickrichtung) | Kampf |
 | G / B | Militärflugzeug: Bordkanone / Rakete (auch Links-/Rechtsklick) | Kampf |
+| E | Militärflugzeug auf der Basis abgestellt: Einsätze wählen | Kampf |
 | 1-0 | Waffe | Kampf |
 | Mausrad | Waffe wählen | Kampf |
 | X | laden | Kampf |

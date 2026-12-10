@@ -5,6 +5,7 @@ Format nach [Keep a Changelog](https://keepachangelog.com/de/1.1.0/). Versionen 
 ## [Unreleased]
 
 ### Hinzugefügt
+- Einsätze für die Militärflugzeuge (E im abgestellten Flugzeug auf der Basis): „Konvoi stoppen“ auf der Autobahn ($8.000, mit Abwehrfeuer) und „Zielflug“ auf acht Scheiben mit Bestzeit ($500 bis $2.000).
 - Behoben: Die Polizei konnte den Spieler aus dem geschlossenen Kampfpanzer heraus festnehmen.
 - Bahnsteige sind nachts beleuchtet (bei Stromausfall dunkel).
 - Kopfgeld: Nach einem getöteten Beamten rückt eine Sonderkommission an (Absperrung, Spurensicherung, Zeugenbefragung) und setzt ein Kopfgeld aus. Kopfgeldjäger greifen an; im neuen Kopfgeldbüro an der Polizeiwache kann man sich freikaufen oder selbst Aufträge annehmen.

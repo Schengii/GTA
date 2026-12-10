@@ -432,6 +432,8 @@ export class PoliceManager {
 
   /** Eindringling in der Basis: main.ts erhöht die Fahndung. */
   onTrespass: Array<() => void> = [];
+  /** Einsatzfreigabe des Fliegerhorsts: Wachen behandeln den Spieler nicht als Eindringling. */
+  clearance = false;
   private soldierCool = 0;
   /** Passanten (vom Spiel gesetzt): Streifen bremsen und weichen ihnen aus. */
   bystanders: () => readonly { hp: number; human: { group: { position: { x: number; z: number } } } }[] = () => [];
@@ -440,7 +442,7 @@ export class PoliceManager {
   /** Wachsoldat der Basis: patrouilliert zwischen Wegpunkten; wer die Basis betritt, wird beschossen. Gibt zurück, ob er gerade einen Eindringling bekämpft. */
   private updateSoldier(o: Officer, dt: number, tx: number, tz: number, world: ChunkManager | null): boolean {
     const g = o.human.group, dx = tx - o.x, dz = tz - o.z, dist = Math.hypot(dx, dz);
-    const trespass = tx > BASE.x0 - 4 && tx < BASE.x1 + 4 && tz > BASE.z0 - 4 && tz < BASE.z1 + 4;
+    const trespass = !this.clearance && tx > BASE.x0 - 4 && tx < BASE.x1 + 4 && tz > BASE.z0 - 4 && tz < BASE.z1 + 4;
     let speed = 0, ang = g.rotation.y;
     this.arm(o, true, trespass && dist < OFFICER_RANGE + 12);
     if (trespass && dist < 160) {
