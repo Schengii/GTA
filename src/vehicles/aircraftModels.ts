@@ -193,3 +193,23 @@ export function heliModel(color: number, accent?: number, belly?: number): { gro
   g.add(body, rotor, tail);
   return { group: g, rotor, tail };
 }
+
+let storesCache: Record<string, Geo> = {};
+/** Bewaffnung einer Militärmaschine als ein Mesh: Raketen unter den Flügeln bzw. Stummelflügel mit Werferbehältern. */
+export function militaryStores(kind: 'jet' | 'prop' | 'heli'): THREE.Mesh {
+  let geo = storesCache[kind];
+  if (!geo) {
+    const p: Geo[] = [];
+    if (kind === 'heli') for (const sx of [-1, 1]) {
+      p.push(vbox(1.2, 0.12, 0.6, sx * 1.35, 1.35, 0, 0x3a4030), rod(sx * 1.75, 1.05, -0.7, sx * 1.75, 1.05, 0.8, 0.26, 0x2a2f22, 10), rod(sx * 1.75, 1.05, 0.8, sx * 1.75, 1.05, 0.86, 0.2, 0x111111, 10));
+    } else {
+      const y = kind === 'jet' ? 0.5 : 1.65, z = kind === 'jet' ? -1.5 : 0.2;
+      for (const sx of [-1, 1]) for (const x of [4.6, 6.2]) {
+        const zz = kind === 'jet' ? z - (x - 4.6) * 0.45 : z;
+        p.push(vbox(0.1, 0.22, 0.7, sx * x, y + 0.14, zz, 0x55584f), rod(sx * x, y, zz - 1, sx * x, y, zz + 1.1, 0.14, 0xd7d9dc, 8), cone(sx * x, y, zz + 1.1, sx * x, y, zz + 1.5, 0.14, 0.01, 0xc9302c, 8), vbox(0.55, 0.04, 0.3, sx * x, y, zz - 0.85, 0x6a6d70));
+      }
+    }
+    geo = storesCache[kind] = merge(p);
+  }
+  return new THREE.Mesh(geo, aircraftMat);
+}

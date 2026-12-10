@@ -28,7 +28,7 @@ export function driverLookFor(spec: DriverSpec): HumanOpts {
   if (spec.style === 'garbage' || n === 'Baustellenwagen') return { ...LOOKS.works };
   if (n === 'Abschleppwagen') return { ...LOOKS.tow };
   if (n === 'Geldtransporter' || n === 'Schmucktransporter') return { ...LOOKS.guard };
-  if (spec.style === 'armored' || spec.kind === 'tank' || n === 'Militärjeep') return { ...LOOKS.army };
+  if (spec.style === 'armored' || spec.kind === 'tank' || n === 'Militärjeep' || n === 'Militär-LKW') return { ...LOOKS.army };
   if (n === 'Taxi') return { ...LOOKS.taxi };
   if (spec.kind === 'bike') return { ...LOOKS.rider };
   return randomLook();

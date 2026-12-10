@@ -9,6 +9,8 @@ import { addAirfield } from './airfield';
 /** Abstand zur nächsten Straße, die Autobahn zählt mit (ihr Rand liegt 11 m von der Mitte, daher −6 als Puffer). */
 const roadDistance = (x: number, z: number) => Math.min(rawRoadDistance(x, z), highwayDist(x, z) - 6, baseDist(x, z) - 8, airportDist(x, z) - 8, fieldDist(x, z) - 8);
 import type { ChunkData, PropShape } from './city';
+/** Schilder stehen neben ihrer Straße; dort darf keine Querstraße und nicht die Autobahn verlaufen. */
+const signBlocked = (x: number, z: number) => rawRoadDistance(x, z) < 6 || highwayDist(x, z) < 12;
 import { inRampZone, ramps } from './ramps';
 
 /**
@@ -190,7 +192,7 @@ export function fillWild(data: ChunkData, cx: number, cz: number) {
     if (rk1 >= rk0 && lrng() < 0.5) {
       const rx = ROAD_OFFSET + (rk0 + Math.floor(lrng() * (rk1 - rk0 + 1))) * WILD_ROAD_SPACING, sz2 = z0 + 20 + lrng() * (CHUNK_SIZE - 40), wb2 = biomeWeights(rx + 7.5, sz2);
       const txt = wb2.hills > 0.5 ? 'Wild' : wb2.desert > 0.5 ? 'Hitze' : '';
-      if (txt) {
+      if (txt && !signBlocked(rx + 7.5, sz2)) {
         const sh = terrainHeight(rx + 7.5, sz2);
         P(rx + 7.5, sh, sz2, 0.1, 2.5, 0.1, 0x6a7077); data.colliders.push({ x: rx + 7.5, z: sz2, r: 0.12, h: 2.5, y: sh });
         data.labels.push({ x: rx + 7.5, y: sh + 2.3, z: sz2, ry: 0, w: 0.85, h: 0.85, text: txt, style: 'warn' });
@@ -213,7 +215,7 @@ export function fillWild(data: ChunkData, cx: number, cz: number) {
   // Tempo-100-Schilder an den Landstraßen (je Chunk und Straße eines, an der rechten Seite)
   const roadSign = (px: number, pz: number, ry: number, value: string, style: 'speed' | 'warn' = 'speed') => {
     const w = biomeWeights(px, pz), h = terrainHeight(px, pz);
-    if (w.sea > 0.5 && h < SEA_LEVEL + 1) return;
+    if ((w.sea > 0.5 && h < SEA_LEVEL + 1) || signBlocked(px, pz)) return;
     P(px, h, pz, 0.1, 2.5, 0.1, 0x6a7077); data.colliders.push({ x: px, z: pz, r: 0.12, h: 2.5, y: h });
     data.labels.push({ x: px, y: h + 2.3, z: pz, ry, w: 0.85, h: 0.85, text: value, style });
   };

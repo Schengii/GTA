@@ -141,7 +141,9 @@ import { BridgeWalkers } from './npc/bridgeWalkers';
 import { Aircraft, type FlightInput } from './vehicles/aircraft';
 import { FLYABLES } from './world/airport';
 import { FIELD_FLYABLES } from './world/airfield';
-import { airportY, fieldY } from './world/terrain';
+import { BASE_FLYABLES } from './world/military';
+import { loadAircraftModels } from './vehicles/modelLoader';
+import { airportY, baseY, fieldY } from './world/terrain';
 import { Clouds, HORIZON_COLOR, createSky, createStars } from './render/sky';
 import { angleDelta } from './util/angle';
 import { drawHitboxes } from './combat/hitboxView';
@@ -388,7 +390,8 @@ const airTraffic = new AirTraffic(scene);
 const bridgeWalkers = new BridgeWalkers(scene);
 /** Flugfähige Maschinen am Flughafen (Einsteigen mit F in der Nähe). */
 const aircraft: Aircraft[] = FLYABLES.map((f) => new Aircraft(f.kind, f.name, { x: f.x, z: f.z, y: airportY() + 0.1, heading: f.heading }, f.color, { jet: f.jet, scale: f.scale, speed: f.speed }))
-  .concat(FIELD_FLYABLES.map((f) => new Aircraft(f.kind, f.name, { x: f.x, z: f.z, y: fieldY() + 0.1, heading: f.heading }, f.color, { jet: f.jet, scale: f.scale })));
+  .concat(FIELD_FLYABLES.map((f) => new Aircraft(f.kind, f.name, { x: f.x, z: f.z, y: fieldY() + 0.1, heading: f.heading }, f.color, { jet: f.jet, scale: f.scale })))
+  .concat(BASE_FLYABLES.map((f) => Object.assign(new Aircraft(f.kind, f.name, { x: f.x, z: f.z, y: baseY() + 0.1, heading: f.heading }, f.color, { jet: f.jet, scale: f.scale, speed: f.speed, military: true }), { armor: 3 })));
 for (const a of aircraft) scene.add(a.group);
 /** Eigene Flugzeuge und Boote (gameplay/flightWiring.ts, Hangar-Service siehe fleet.ts). */
 const fleetMgr = createFleet(scene, vehicles, aircraft, groundHeight);
@@ -2779,7 +2782,7 @@ if (import.meta.env.DEV) input.onKeyDown((e) => {
   if (e.code === 'KeyN' && e.shiftKey) { clearSave(); stopAutosave(); location.reload(); }
 });
 
-if (import.meta.env.DEV) void Promise.allSettled([loadInterior(), loadTrams()]).finally(() => installDebugApi({ // Tests starten erst, wenn Innenräume und Straßenbahn da sind
+if (import.meta.env.DEV) void Promise.allSettled([loadInterior(), loadTrams(), loadAircraftModels()]).finally(() => installDebugApi({ // Tests starten erst, wenn Innenräume und Straßenbahn da sind
   biz: bizRun, bizItems: () => bizItemsNow(interior?.kind ?? null).map((it) => it.label), runBizItem: (i: number) => bizItemsNow(interior?.kind ?? null)[i]?.run(),
   progress,
   ramps,

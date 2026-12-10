@@ -1,7 +1,7 @@
 import * as THREE from 'three';
 import { ownGeometry } from '../render/autoDispose';
 import { terrainHeight } from '../world/terrain';
-import { heliModel } from '../vehicles/aircraftModels';
+import { withAircraftModels } from '../vehicles/modelLoader';
 
 /** Hubschrauber ab 4 Sternen, Beschuss bei 5. */
 export const heliForStars = (stars: number) => stars >= 4;
@@ -40,8 +40,8 @@ export class PoliceHeli {
   readonly group = new THREE.Group();
   x: number; y: number; z: number;
   heading = 0;
-  private rotor: THREE.Object3D;
-  private tailRotor: THREE.Object3D;
+  private rotor: THREE.Object3D = new THREE.Object3D();
+  private tailRotor: THREE.Object3D = new THREE.Object3D();
   private cone: THREE.Mesh;
   private spot: THREE.Mesh;
   private angle = Math.random() * Math.PI * 2;
@@ -57,11 +57,13 @@ export class PoliceHeli {
     this.army = army;
     this.x = x; this.z = z; this.y = startY ?? terrainHeight(x, z) + 40;
     const g = this.group;
-    const model = heliModel(bodyColor ?? (army ? 0x4a5a3a : 0x1b2a4a), army ? 0x2e3a24 : 0xe8ecf2, army ? 0x3e4a30 : 0xe8ecf2);
-    model.group.position.y = -1.45; // Modell steht auf den Kufen, der Hubschrauber rechnet von der Rumpfmitte
-    g.add(model.group);
-    this.rotor = model.rotor;
-    this.tailRotor = model.tail;
+    withAircraftModels((m) => {
+      const model = m.heliModel(bodyColor ?? (army ? 0x4a5a3a : 0x1b2a4a), army ? 0x2e3a24 : 0xe8ecf2, army ? 0x3e4a30 : 0xe8ecf2);
+      model.group.position.y = -1.45; // Modell steht auf den Kufen, der Hubschrauber rechnet von der Rumpfmitte
+      g.add(model.group);
+      this.rotor = model.rotor;
+      this.tailRotor = model.tail;
+    });
     if (!army) { // Suchscheinwerfer unter dem Bug und Kamerakugel
       g.add(box(0.35, 0.3, 0.35, darkMat, 0.55, -0.85, 1.4), box(0.3, 0.3, 0.3, whiteMat, -0.55, -0.85, 1.6));
     }

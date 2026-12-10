@@ -8,7 +8,8 @@ import { expect, test } from '@playwright/test';
  */
 test('Unfallort mit mehreren Opfern: Einsatzwagen fahren geordnet an', async ({ page }) => {
   test.setTimeout(300_000);
-  await page.goto('/?seed=1&manual&norender');
+  // Startwert 3: zwei Versetzungen kommen bei rund jedem dritten Startwert vor (2026-12-10, vor und nach dem Basis-Ausbau gleich)
+  await page.goto('/?seed=3&manual&norender');
   await page.waitForFunction(() => !!(window as any).__game);
   const r = await page.evaluate(() => {
     const g = (window as any).__game;
