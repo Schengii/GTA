@@ -1,4 +1,4 @@
-import { describe, expect, it } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import * as THREE from 'three';
 import { PoliceManager, CREW_PER_CAR, RECALL_DIST } from './police';
 import type { Vehicle } from '../vehicles/vehicle';
@@ -15,6 +15,10 @@ function setup() {
 }
 
 describe('Streifenwagen ohne Fahrer', () => {
+  // ohne zufällige Fußstreifen, die sonst die Obergrenze belegen (dann bliebe ein Beamter als Fahrer sitzen)
+  beforeEach(() => { vi.spyOn(Math, 'random').mockReturnValue(0.99); });
+  afterEach(() => { vi.restoreAllMocks(); });
+
   it('steht, solange Beamte draußen sind, und fährt erst nach dem Einsteigen weiter', () => {
     const { car, step, crew } = setup();
     step(3);
