@@ -1,7 +1,7 @@
-import { RAIL_Z, gapX, pedMustWaitForTrain, railState } from '../world/rail';
+import { RAIL_Z, RAIL_SPAN, gapX, pedMustWaitForTrain, railState } from '../world/rail';
 import { ROAD } from '../world/dims';
 import * as THREE from 'three';
-import { CELL, CHUNK_SIZE, groundHeight } from '../world/city';
+import { CELL, CHUNK_SIZE, groundHeight, type Seat } from '../world/city';
 import { isCityChunk } from '../world/terrain';
 import type { Vehicle } from '../vehicles/vehicle';
 import { createHuman, randomLook, type Human } from './human';
@@ -79,7 +79,11 @@ export interface Ped {
   /** Seitlicher Versatz auf dem Gehweg (rechts halten, je Person verschieden) und geglätteter Versatz (ox, oz). */
   lane: number; ox: number; oz: number;
   /** Kurzes Stehenbleiben: Restzeit, Tätigkeit; Zeit bis zum nächsten Halt. */
-  pause?: number; activity?: 'phone' | 'look'; nextPause: number;
+  pause?: number; activity?: 'phone' | 'look' | 'sit'; nextPause: number;
+  /** Bankplatz, auf dem der Passant sitzt oder zu dem er geht (`activity === 'sit'`). */
+  seat?: Seat; sitK?: number;
+  /** Aufstehen: Rest der Sitzpose (1 → 0), die weich abklingt. */
+  rising?: number;
   /** Telefoniert im Gehen. */
   walkPhone?: boolean;
   /** Sprung zur Seite vor einem heranrasenden Auto (vx = vz = 0: vor Schreck erstarrt); fx/fz: Lage des Autos. */
@@ -125,6 +129,8 @@ export function sidewalkPoint(x: number, z: number): { x: number; z: number } {
 
 /** Höchsttempo (m/s), mit dem ein Passant seitlich auf seine Gehweglinie zurückfindet. */
 const LATERAL_SPEED = 1.6;
+/** Sitzen: Anteil der Halte an einer Bank, Suchradius, Gehtempo zur Bank. */
+export const SIT_CHANCE = 0.7, SIT_REACH = 5, SIT_WALK = 1.3;
 export const DODGE_SPEED = 6.5, DODGE_TIME = 0.42, DODGE_CHANCE = 0.75, FREEZE_TIME = 0.6;
 /** Ab diesem Tempo (m/s) und bis zu so vielen Sekunden vor dem Aufprall reagieren Passanten. */
 const DODGE_MIN_SPEED = 6, DODGE_WARN = 0.7;
@@ -169,8 +175,11 @@ export class PedestrianManager {
 
   /** Hilfe oder Anruf abbrechen und die Haltung dazu (Hocke, Telefon) zurücknehmen. */
   /** Stehenbleiben beenden (Handy weg), nächster Halt in 25 bis 80 s. */
+  /** Belegte Bankplätze. */
+  private seatsTaken = new Set<Seat>();
   private endPause(p: Ped) {
     if (p.activity === 'phone' && !p.walkPhone) { p.human.phone(false); p.human.hold(null); }
+    if (p.seat) { p.rising = p.sitK ?? 1; this.seatsTaken.delete(p.seat); p.seat = undefined; }
     p.pause = undefined; p.activity = undefined; p.nextPause = rand(25, 80);
   }
   /** Gefahr: Telefonat im Gehen und Halt enden sofort. */
@@ -488,6 +497,24 @@ export class PedestrianManager {
     p.human.group.position.set(x, p.state === 'walk' ? groundHeight(x, z, p.human.group.position.y + 0.5) : p.human.group.position.y, z);
   }
 
+  /** Zur Bank gehen (Versatz zum Gehwegpunkt abbauen), dort drehen und setzen. */
+  private sitDown(p: Ped, dt: number) {
+    const seat = p.seat!;
+    const tx = seat.x - p.x, tz = seat.z - p.z; // Soll-Versatz
+    const ex = tx - p.ox, ez = tz - p.oz, d = Math.hypot(ex, ez);
+    const sp = SIT_WALK * dt;
+    if (d > 0.05) { const m = Math.min(d, sp) / d; p.ox += ex * m; p.oz += ez * m; }
+    this.place(p);
+    if (d > 0.3) { // unterwegs: Blick in Gehrichtung
+      turnTo(p.human.group, Math.atan2(ex, ez), dt);
+      p.human.animate(SIT_WALK, dt);
+    } else {
+      turnTo(p.human.group, seat.ry, dt * 2);
+      p.sitK = Math.min(1, (p.sitK ?? 0) + dt * 2.5);
+      p.human.sit(p.sitK); p.human.animate(0, dt);
+    }
+  }
+
   /** Auf der Kante: rechts halten (Versatz weich nachgeführt, rundet Ecken ab), Blick weich in Gehrichtung. */
   private steer(p: Ped, dt: number) {
     const dx = nodeCoord(p.ti) - nodeCoord(p.ni), dz = nodeCoord(p.tj) - nodeCoord(p.nj), l = Math.hypot(dx, dz) || 1;
@@ -504,6 +531,7 @@ export class PedestrianManager {
   removePed(p: Ped) { const i = this.peds.indexOf(p); if (i >= 0) this.remove(i); }
 
   private remove(i: number) {
+    if (this.peds[i].seat) this.seatsTaken.delete(this.peds[i].seat!);
     this.scene.remove(this.peds[i].human.group);
     this.peds.splice(i, 1);
   }
@@ -518,6 +546,7 @@ export class PedestrianManager {
       if (p.taken) continue; // Bestatter tragen ihn gerade
       if (pd > (p.hp <= 0 ? CORPSE_REACH : 160) || !isCityChunk(Math.floor(p.x / CHUNK_SIZE), Math.floor(p.z / CHUNK_SIZE))) { this.remove(i); continue; }
 
+      if (p.rising !== undefined) { p.rising -= dt * 2.5; if (p.rising <= 0) { p.rising = undefined; p.human.sit(0); } else p.human.sit(p.rising); }
       if ((p.pause !== undefined || p.walkPhone) && (p.state === 'down' || p.panic > 0 || p.help || p.angry || p.freezeT !== undefined || p.flee)) this.alertPed(p);
       if (p.state === 'down') {
         this.offGraph(p);
@@ -643,8 +672,8 @@ export class PedestrianManager {
       }
 
       // Zug: wer auf dem Gleis vom fahrenden Zug erfasst wird, geht zu Boden und bleibt liegen
-      if (railState.speed > 1.5 && Math.abs(p.z - RAIL_Z) < 1.9) {
-        const hit = railState.cars.find((c) => Math.abs(p.x - c.x) < c.hl + 0.3);
+      if (railState.speed > 1.5 && p.z > RAIL_Z - 1.9 && p.z < RAIL_Z + RAIL_SPAN + 1.9) {
+        const hit = railState.cars.find((c) => Math.abs(p.z - c.z) < 1.9 && Math.abs(p.x - c.x) < c.hl + 0.3);
         if (hit) {
           p.state = 'down'; p.downT = 0; p.hp = 0;
           p.vx = railState.dir * railState.speed * 0.6; p.vz = 0;
@@ -708,11 +737,11 @@ export class PedestrianManager {
       }
       // Geschlossener Bahnübergang: vor dem Gleisband warten, wer schon darauf steht, geht weiter
       if (p.panic <= 0 && railState.closed.size > 0) {
-        const off = Math.abs(p.z - RAIL_Z);
+        const mid = RAIL_Z + RAIL_SPAN / 2, off = Math.abs(p.z - mid);
         const k = Math.round((p.x - gapX(0)) / CELL);
-        if (off > 3.6 && off < 10 && railState.closed.has(k) && Math.abs(p.x - gapX(k)) < ROAD / 2 + 3) {
+        if (off > 3.6 + RAIL_SPAN / 2 && off < 10 + RAIL_SPAN / 2 && railState.closed.has(k) && Math.abs(p.x - gapX(k)) < ROAD / 2 + 3) {
           const dz = nodeCoord(p.tj) - nodeCoord(p.nj);
-          if ((RAIL_Z - p.z) * dz > 0) { p.human.animate(0, dt); continue; }
+          if ((mid - p.z) * dz > 0) { p.human.animate(0, dt); continue; }
         }
       }
       if (p.panic <= 0 && railState.cars.length > 0 && pedMustWaitForTrain(p.x, p.z, Math.sign(nodeCoord(p.tj) - nodeCoord(p.nj)))) { p.human.animate(0, dt); continue; } // Zug steht oder naht: vor dem Gleis warten
@@ -721,13 +750,16 @@ export class PedestrianManager {
         const di = p.ti - p.ni, dj = p.tj - p.nj;
         const crossing = di !== 0 ? isCrossing(p.ni, di as 1 | -1) : isCrossing(p.nj, dj as 1 | -1);
         if (!crossing && p.t > 0.15 && p.t < 0.85) {
-          p.pause = rand(2.5, 7);
-          p.activity = Math.random() < 0.45 && !p.walkPhone ? 'phone' : 'look';
+          const seat = Math.random() < SIT_CHANCE && !p.walkPhone ? world?.seatNear(p.x + p.ox, p.z + p.oz, SIT_REACH, this.seatsTaken) ?? null : null;
+          if (seat) { p.seat = seat; this.seatsTaken.add(seat); p.pause = rand(14, 40); p.activity = 'sit'; p.sitK = 0; }
+          else p.pause = rand(2.5, 7);
+          if (!seat) p.activity = Math.random() < 0.45 && !p.walkPhone ? 'phone' : 'look';
           if (p.activity === 'phone') { p.human.phone(true); p.human.hold(new THREE.Mesh(phoneGeo, phoneMat)); }
         } else p.nextPause = 2;
       }
       if (p.pause !== undefined) {
         if ((p.pause -= dt) <= 0) this.endPause(p);
+        else if (p.seat) { this.sitDown(p, dt); continue; }
         else { this.steer(p, dt); p.human.animate(0, dt); continue; }
       }
       p.t += (spd * dt) / p.len;

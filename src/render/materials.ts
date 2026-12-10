@@ -1,5 +1,5 @@
 import * as THREE from 'three';
-import { nightUniform } from './daynight';
+import { nightUniform, powerUniform } from './daynight';
 
 /** Nässe der Oberflächen 0..1 (von main.ts aus dem Regen gesetzt). */
 export const wetUniform = { value: 0 };
@@ -41,6 +41,7 @@ function patch(mat: THREE.MeshLambertMaterial, key: string, fragmentSnippet: str
         varying vec3 vBC;
         varying vec3 vBS;
         uniform float uNight;
+        uniform float uPower;
         uniform float uWet;
         uniform float uTime;
         vec3 gGlow = vec3(0.0);
@@ -69,8 +70,9 @@ function patch(mat: THREE.MeshLambertMaterial, key: string, fragmentSnippet: str
         }`,
       )
       .replace('#include <color_fragment>', `#include <color_fragment>\n#ifdef USE_FOG\n#define HORIZON_C fogColor\n#else\n#define HORIZON_C vec3(0.55, 0.6, 0.66)\n#endif\n${fragmentSnippet}`)
-      .replace('#include <emissivemap_fragment>', '#include <emissivemap_fragment>\ntotalEmissiveRadiance += gGlow * uNight + gWet;');
+      .replace('#include <emissivemap_fragment>', '#include <emissivemap_fragment>\ntotalEmissiveRadiance += gGlow * uNight * uPower + gWet;');
     shader.uniforms.uNight = nightUniform;
+    shader.uniforms.uPower = powerUniform;
     shader.uniforms.uWet = wetUniform;
     shader.uniforms.uTime = waterTime;
   };

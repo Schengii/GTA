@@ -10,7 +10,7 @@ afterEach(() => restore());
 
 /** Minimaler Zug: steht an einem Bahnhof oder fährt. */
 function fakeTrain(x: number) {
-  const t = { atStation: null as (typeof STATIONS)[number] | null, speed: 0, cars: [{ x, spec: { length: 20 } }, { x: x + 21, spec: { length: 20 } }] };
+  const t = { atStation: null as (typeof STATIONS)[number] | null, speed: 0, track: 0, trackZ: RAIL_Z, cars: [{ x, spec: { length: 20 } }, { x: x + 21, spec: { length: 20 } }] };
   return { t, train: t as unknown as TrainSystem };
 }
 

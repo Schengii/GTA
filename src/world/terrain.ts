@@ -36,7 +36,9 @@ export function fbm(x: number, z: number, seed: number, octaves = 3) {
 
 // ---- Stadtrand ----
 /** Stadtradius in Chunks je Richtung (unregelmäßig). */
-const cityRadius = (a: number) => 5.2 + 1.1 * Math.sin(3 * a + 0.7) + 0.7 * Math.sin(5 * a + 2.1);
+/** Verkleinerung der Stadt (2026-12-09, Wunsch: ein Drittel kleiner); der Kern (d < 3,2 Chunks) bleibt in jedem Fall Stadt. */
+export const CITY_SCALE = 0.7;
+const cityRadius = (a: number) => CITY_SCALE * (5.2 + 1.1 * Math.sin(3 * a + 0.7) + 0.7 * Math.sin(5 * a + 2.1));
 
 /** Gehört der Chunk zur Stadt (Raster mit Häusern) statt zur Wildnis? */
 const cityChunkMemo = new Map<number, boolean>();
@@ -150,7 +152,7 @@ export function bridgeDeckAt(x: number, z: number): Bridge | null {
 // ---- Pier ----
 /** Holzsteg am Südstrand: beginnt an Land bei PIER_Z und führt nach Süden (+z) ins Meer hinaus. */
 export const PIER_X = 980;
-export const PIER_Z = 1310;
+export const PIER_Z = 1070; // Küste liegt mit der kleineren Stadt näher (früher 1310)
 export const PIER_LEN = 78;
 export const PIER_LAND = 8; // so weit liegt der Steg an Land
 export const PIER_HALF = 2.4; // halbe Breite
@@ -290,6 +292,19 @@ export const AIRPORT = { x0: 1925, x1: 2277, z0: -680, z1: -326 };
 export const RUNWAY_EXT = { x0: 2267, x1: 2620, z0: -420, z1: -380 };
 const boxDist = (b: { x0: number; x1: number; z0: number; z1: number }, x: number, z: number) => Math.hypot(Math.max(b.x0 - x, 0, x - b.x1), Math.max(b.z0 - z, 0, z - b.z1));
 export const airportDist = (x: number, z: number) => Math.min(boxDist(AIRPORT, x, z), boxDist(RUNWAY_EXT, x, z));
+/** Stadtflugplatz im Westen (Wunsch 2026-12-09: näher an der Stadt), zwischen den Landstraßen x = -1433/-1061 und z = -317/55; Fläche eingeebnet. */
+export const FIELD = { x0: -1415, x1: -1080, z0: -300, z1: 40 };
+export const fieldDist = (x: number, z: number) => boxDist(FIELD, x, z);
+let fieldYCache: number | null = null;
+/** Höhe des Flugplatzes: mittleres Gelände dort (mindestens 2,5 m). */
+export function fieldY() {
+  if (fieldYCache === null) {
+    let sum = 0;
+    for (const [fx, fz] of [[0.5, 0.5], [0.2, 0.2], [0.8, 0.2], [0.2, 0.8], [0.8, 0.8]]) sum += baseTerrainHeight(FIELD.x0 + fx * (FIELD.x1 - FIELD.x0), FIELD.z0 + fz * (FIELD.z1 - FIELD.z0));
+    fieldYCache = Math.max(2.5, sum / 5);
+  }
+  return fieldYCache;
+}
 let airportYCache: number | null = null;
 /** Höhe der Flughafenfläche: mittleres Wüstengelände dort. */
 export function airportY() {
@@ -308,6 +323,7 @@ export function terrainHeightExact(x: number, z: number): number {
   let h = withHighway(x, z);
   if (x > BASE.x0 - 40 && x < BASE.x1 + 40 && z > BASE.z0 - 40 && z < BASE.z1 + 40) h = lerp(h, baseY(), 1 - smooth(2, 40, baseDist(x, z)));
   if (x > AIRPORT.x0 - 40 && x < RUNWAY_EXT.x1 + 40 && z > AIRPORT.z0 - 40 && z < AIRPORT.z1 + 40) h = lerp(h, airportY(), 1 - smooth(2, 40, airportDist(x, z)));
+  if (x > FIELD.x0 - 40 && x < FIELD.x1 + 40 && z > FIELD.z0 - 40 && z < FIELD.z1 + 40) h = lerp(h, fieldY(), 1 - smooth(2, 40, fieldDist(x, z)));
   return h;
 }
 

@@ -45,7 +45,7 @@ export function shopMenuHtml(v: ShopMenuView): string {
     maxKey = 5;
   }
   return `<div class="sh-title">${esc(def.clerk ? def.name + ' · ' + def.clerk : def.name)}</div>` + lines.join('') +
-    `<div class="sh-msg">${esc(v.msg)}</div><div class="sh-hint">Taste 1-${maxKey}: wählen · E/Esc: schließen</div>`;
+    `<div class="sh-msg">${esc(v.msg)}</div><div class="sh-hint">${esc(maxKey > 10 ? 'Taste 1-0 (ab 11: Umschalt + Ziffer)' : `Taste 1-${maxKey}`)}: wählen · E/Esc: schließen</div>`;
 }
 
 /** HTML des Zuhause-Menüs (Einträge aus ui/homeMenu.ts). */
@@ -61,7 +61,7 @@ const CLERK_HINT: Partial<Record<ShopKind, string>> = { bank: 'E: Schalter (Kont
 const EXIT_NAME: Partial<Record<ShopKind, string>> = {
   kiosk: 'Laden', food: 'Laden', gun: 'Laden', jewelry: 'Laden', market: 'Laden', realtor: 'Büro', dealer: 'Autohaus', garage: 'Werkstatt',
   bank: 'Bank', hospital: 'Krankenhaus', infirmary: 'Sanitätsstation', police: 'Wache', prison: 'Gefängnis', home: 'Wohnung', house: 'Wohnung',
-  office: 'Büro', school: 'Schule', kinder: 'Kindergarten', hotel: 'Hotel', airport: 'Terminal',
+  office: 'Büro', school: 'Schule', kinder: 'Kindergarten', church: 'Kirche', library: 'Bibliothek', cafe: 'Café', gym: 'Fitnessstudio', hotel: 'Hotel', airport: 'Terminal',
 };
 /** Türhinweis im Innenraum, z. B. „E: Bank verlassen“. */
 export const exitHint = (kind: ShopKind) => `E: ${EXIT_NAME[kind] ?? 'Gebäude'} verlassen`;

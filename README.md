@@ -28,7 +28,7 @@ npm run dev
 | G | zielen/schießen (im Auto: G vorn, Y links, C rechts) | Kampf |
 | Linksklick | schießen | Kampf |
 | Rechtsklick | zielen (im Auto: frei aus dem Fenster in Blickrichtung) | Kampf |
-| 1-7 | Waffe | Kampf |
+| 1-0 | Waffe | Kampf |
 | Mausrad | Waffe wählen | Kampf |
 | X | laden | Kampf |
 | V | Nahkampf (Fäuste: Gerade, Gerade, Tritt) | Kampf |

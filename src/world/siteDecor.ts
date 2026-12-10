@@ -1,8 +1,9 @@
 import * as THREE from 'three';
 import { type Geo, extrudeZ, merge, paint, rod, vbox, vcyl } from '../render/vcGeo';
-import { aircraftMat, heliModel, planeModel } from '../vehicles/aircraftModels';
+import { aircraftMat, planeModel } from '../vehicles/aircraftModels';
 import { AIRPORT, BASE, airportY, baseY } from './terrain';
-import { AIRPORT_RADAR, BASE_BARRELS, BASE_SANDBAGS, BASE_TENTS, PARKED_HEADING, PARKED_PLANES, SITE_REACH } from './siteLayout';
+import { AIRPORT_FIRE, AIRPORT_RADAR, AIRPORT_TANKS, BASE_BARRELS, BASE_SANDBAGS, BASE_TENTS, CAR_PARK, FLOODLIGHTS, PARKED_HEADING, PARKED_PLANES, SITE_REACH } from './siteLayout';
+import { HELIPADS, RUNWAY } from './airport';
 
 /**
  * Ausstattung von Flughafen und Militärbasis als eigene Meshes (nicht in den Chunk-Props, weil sie detailreicher sind):
@@ -16,6 +17,29 @@ const decorMat = new THREE.MeshLambertMaterial({ vertexColors: true });
 /** Kleiner Wagen auf vier Rädern, Achse entlang x (Länge l, Breite w), Unterkante y. */
 function wheels(parts: Geo[], x: number, y: number, z: number, l: number, w: number, r = 0.35) {
   for (const sx of [-1, 1]) for (const sz of [-1, 1]) parts.push(rod(x + sx * l * 0.33, y + r, z + sz * (w / 2), x + sx * l * 0.33, y + r, z + sz * (w / 2 + 0.22), r, 0x161616, 8));
+}
+
+/** Siebensegment-Zeichen flach auf den Boden gemalt (Pistennummern, H der Landeplätze). `up`: Leserichtung nach oben (x+, x-, z-). */
+const SEGS: Record<string, string> = { '0': 'abcdef', '2': 'abged', '7': 'abc', '9': 'abcdfg', H: 'bcefg' };
+function paintGlyph(p: Geo[], ch: string, cx: number, cz: number, y: number, size: number, up: 'x+' | 'x-' | 'z-', color = 0xf2f2ee) {
+  const w = size * 0.5, t = size * 0.13, hl = w - t, vl = size / 2 - t;
+  const seg: Record<string, [number, number, number, number]> = { // Mitte (u, v), Länge in u, Länge in v
+    a: [0, size / 2 - t / 2, hl + t, t], d: [0, -size / 2 + t / 2, hl + t, t], g: [0, 0, hl + t, t],
+    b: [w / 2 - t / 2, size / 4, t, vl], c: [w / 2 - t / 2, -size / 4, t, vl], e: [-w / 2 + t / 2, -size / 4, t, vl], f: [-w / 2 + t / 2, size / 4, t, vl],
+  };
+  for (const k of SEGS[ch] ?? '') {
+    const [u, v, lu, lv] = seg[k];
+    const [x, z, sx, sz] = up === 'x+' ? [cx + v, cz + u, lv, lu] : up === 'x-' ? [cx - v, cz - u, lv, lu] : [cx + u, cz - v, lu, lv];
+    p.push(vbox(sx, 0.03, sz, x, y + 0.14, z, color));
+  }
+}
+
+/** Löschfahrzeug (Flughafenfeuerwehr), Länge entlang z. */
+function fireTruck(p: Geo[], x: number, y: number, z: number) {
+  p.push(vbox(2.5, 1.9, 7.2, x, y + 1.3, z, 0xc9302c), vbox(2.4, 1.6, 2.2, x, y + 1.15, z + 3.2, 0xb0261f), vbox(2.3, 0.7, 0.05, x, y + 1.85, z + 4.32, 0x1c2a38));
+  p.push(vbox(2.6, 0.2, 7.2, x, y + 1.0, z, 0xf2f2ee), vbox(0.9, 0.5, 0.5, x, y + 2.5, z + 3.2, 0xff3b2a), vcyl(0.35, 0.35, 1.2, x, y + 2.25, z - 1.2, 0x8a8e94, 8));
+  p.push(rod(x, y + 2.4, z - 2.6, x, y + 3.1, z + 1.8, 0.12, 0xdcdcd6, 6));
+  for (const sx of [-1, 1]) for (const dz of [-2.4, 2.6]) p.push(rod(x + sx * 1.15, y + 0.5, z + dz, x + sx * 1.4, y + 0.5, z + dz, 0.5, 0x161616, 8));
 }
 
 function airportGeometry(): Geo {
@@ -67,6 +91,42 @@ function airportGeometry(): Geo {
   for (let k = 0; k < 4; k++) p.push(vbox(3, 1.2, 2.2, 2105 + k * 17, y + 10.6, -588, 0x9aa0a6), vcyl(0.8, 0.8, 0.12, 2105 + k * 17, y + 11.2, -588, 0x3a3d42, 12));
   // Radarsockel
   p.push(vbox(4, 3, 4, AIRPORT_RADAR.x, y + 1.5, AIRPORT_RADAR.z, 0xc9ccd0), rod(AIRPORT_RADAR.x, y + 3, AIRPORT_RADAR.z, AIRPORT_RADAR.x, y + 7.5, AIRPORT_RADAR.z, 0.35, 0x8a8e94, 10));
+  // Pistennummern (09 im Westen, 27 im Osten, gelesen im Anflug) und H auf den Landeplätzen
+  { const ny = RUNWAY.z; paintGlyph(p, '0', RUNWAY.x0 + 38, ny + 2.2, y, 7, 'x+'); paintGlyph(p, '9', RUNWAY.x0 + 38, ny - 2.2, y, 7, 'x+');
+    paintGlyph(p, '2', RUNWAY.x1 - 38, ny + 2.2, y, 7, 'x-'); paintGlyph(p, '7', RUNWAY.x1 - 38, ny - 2.2, y, 7, 'x-'); }
+  for (const hp of HELIPADS) paintGlyph(p, 'H', hp.x, hp.z, y, 6, 'z-', 0xe6e0c8);
+  // Flutlichtmasten am Vorfeld: Mast, Lampenfeld mit sechs Strahlern
+  for (const f of FLOODLIGHTS) {
+    p.push(rod(f.x, y, f.z, f.x, y + 14, f.z, 0.22, 0x8a8e94, 8), vbox(3.6, 1.6, 0.3, f.x, y + 14.4, f.z, 0x4a4d52));
+    for (let k = 0; k < 6; k++) p.push(vbox(0.9, 0.6, 0.12, f.x - 1.3 + (k % 3) * 1.3, y + 14.1 + Math.floor(k / 3) * 0.6, f.z + 0.2, 0xfff2c0));
+  }
+  // Kerosintanks mit Leiter, Rohrleitung und Warnband
+  for (const t of AIRPORT_TANKS) {
+    p.push(vcyl(t.r, t.r, 5, t.x, y, t.z, 0xe8e8e2, 14), vcyl(t.r + 0.05, t.r + 0.05, 0.5, t.x, y + 2.2, t.z, 0xc9302c, 14), vcyl(t.r * 0.9, t.r * 0.6, 0.5, t.x, y + 5, t.z, 0xcfd2d6, 14));
+    p.push(rod(t.x + t.r * 0.9, y, t.z, t.x + t.r * 0.9, y + 5, t.z, 0.04, 0x3a3c40, 4));
+  }
+  p.push(rod(AIRPORT_TANKS[0].x, y + 0.5, AIRPORT_TANKS[0].z + 3.6, AIRPORT_TANKS[2].x, y + 0.5, AIRPORT_TANKS[2].z + 3.6, 0.12, 0x6a6d70, 6));
+  // Parkplatz: Autos in zwei Reihen, Laternen, Schranke an der Einfahrt
+  { const cols = [0x2f6fb5, 0xc9302c, 0x39424a, 0xe0e0e0, 0x3c8d4f, 0x1a1a1e, 0xe2b93b, 0x8a4fb0];
+    let n = 0;
+    for (const rz of [CAR_PARK.z0 + 10.5, CAR_PARK.z1 - 10.5]) for (let cx = CAR_PARK.x0 + 9; cx < CAR_PARK.x1 - 6; cx += 6) {
+      if ((n * 7 + 3) % 5 === 0) { n++; continue; } // einzelne Plätze bleiben frei
+      const c = cols[(n * 3) % cols.length]; n++;
+      p.push(vbox(1.8, 0.6, 4.2, cx, y + 0.65, rz, c), vbox(1.6, 0.5, 2.2, cx, y + 1.2, rz - 0.1, 0x1c2a38));
+      for (const sx of [-1, 1]) for (const dz of [-1.35, 1.35]) p.push(rod(cx + sx * 0.8, y + 0.32, rz + dz, cx + sx * 0.95, y + 0.32, rz + dz, 0.32, 0x161616, 8));
+    }
+    for (let lx = CAR_PARK.x0 + 12; lx < CAR_PARK.x1; lx += 30) p.push(rod(lx, y, (CAR_PARK.z0 + CAR_PARK.z1) / 2, lx, y + 7, (CAR_PARK.z0 + CAR_PARK.z1) / 2, 0.1, 0x5c6066, 6), vbox(1.2, 0.2, 0.5, lx, y + 7.1, (CAR_PARK.z0 + CAR_PARK.z1) / 2, 0xfff2c0));
+    p.push(vbox(0.4, 1.3, 0.4, 2124, y + 0.65, CAR_PARK.z0 - 2, 0x5c6066), vbox(5.4, 0.12, 0.12, 2126.9, y + 1.1, CAR_PARK.z0 - 2, 0xc9302c), vbox(1.4, 0.7, 0.4, 2136.5, y + 0.4, CAR_PARK.z0 - 2, 0x5c6066)); }
+  // Feuerwache: Einsatzfahrzeuge auf dem Vorplatz
+  fireTruck(p, AIRPORT_FIRE.x - 3.5, y, AIRPORT_FIRE.z + 15);
+  fireTruck(p, AIRPORT_FIRE.x + 3.5, y, AIRPORT_FIRE.z + 15);
+  // Caterer mit Hubkabine, Bodenstromgeräte und Gepäckband am Vorfeld
+  { const x = 2200, z = -552;
+    p.push(vbox(2.2, 1.6, 6, x, y + 1.3, z, 0xf2f2ee), vbox(2.0, 1.4, 1.6, x, y + 1.2, z + 3.6, 0xe0e0e0), vbox(2.2, 0.1, 6, x, y + 0.5, z, 0x3a3c40), vbox(2.2, 1.7, 2.6, x, y + 3.7, z - 1.6, 0xf2f2ee));
+    for (const sx of [-1, 1]) p.push(rod(x + sx * 0.6, y + 2.0, z - 0.5, x + sx * 0.6, y + 2.8, z - 0.5, 0.05, 0x6a6d70, 4), rod(x + sx * 1.15, y + 0.5, z + 2.4, x + sx * 1.4, y + 0.5, z + 2.4, 0.45, 0x161616, 8), rod(x + sx * 1.15, y + 0.5, z - 2, x + sx * 1.4, y + 0.5, z - 2, 0.45, 0x161616, 8)); }
+  for (const [gx, gz] of [[2056, -498], [2112, -486], [2178, -506]]) p.push(vbox(1.2, 0.9, 0.8, gx, y + 0.65, gz, 0xe0b400), vbox(0.4, 0.4, 0.4, gx, y + 1.3, gz, 0x2a2a2a), rod(gx + 0.6, y + 0.7, gz, gx + 2.3, y + 0.1, gz + 0.8, 0.05, 0x202020, 4));
+  { const bx = 2230, bz = -535; p.push(vbox(5, 0.5, 1.0, bx, y + 0.9, bz, 0x2a2e33, 0.3), vbox(5.2, 0.12, 1.2, bx, y + 1.2, bz, 0x3a3d42, 0.3), vbox(0.2, 1.0, 0.2, bx - 2, y + 0.5, bz + 0.3, 0x5c6066), vbox(0.2, 1.0, 0.2, bx + 2, y + 0.5, bz - 0.3, 0x5c6066));
+    for (let k = 0; k < 4; k++) p.push(vbox(0.7, 0.4, 0.5, bx - 1.6 + k * 1.1, y + 1.45, bz + 0.2 - k * 0.1, [0x7a2a2a, 0x2a2a2a, 0x2f5f9a, 0x5a5a20][k], 0.3)); }
   return merge(p);
 }
 
@@ -134,7 +194,6 @@ export class SiteDecor {
     const g = new THREE.Group(), y = airportY(), site = this.sites[0];
     const m = new THREE.Mesh(airportGeometry(), decorMat); m.castShadow = true; g.add(m);
     for (const pl of PARKED_PLANES) { const p = planeModel(pl.color, pl.jet, pl.s); p.position.set(pl.x, y, pl.z); p.rotation.y = PARKED_HEADING; g.add(p); }
-    const h = heliModel(0xc9302c, 0xffffff); h.group.position.set(2252, y + 0.1, -495); h.rotor.rotation.y = 0.4; g.add(h.group);
     const radar = new THREE.Mesh(radarGeometry(6, 0xe8eaec), aircraftMat); radar.position.set(AIRPORT_RADAR.x, y + 7.5, AIRPORT_RADAR.z); g.add(radar);
     site.spin.push(radar);
     return g;

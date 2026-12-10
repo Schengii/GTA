@@ -6,6 +6,7 @@ import { freeParkingSpot } from '../world/parking';
 import { travelSpots } from '../world/travelSpots';
 import { BASE_GATES } from '../world/military';
 import { AIRPORT_DOOR } from '../world/airport';
+import { FIELD_DOOR } from '../world/airfield';
 import { DISPATCH_INFO, dispatchableAt, type DispatchKind, type DispatchService } from '../traffic/dispatch';
 import type { PlayerStats } from './health';
 import type { Wanted } from './wanted';
@@ -47,6 +48,13 @@ export interface PhoneDeps {
   setSmsJob: (c: JobContact) => void;
   photo: () => string;
   photoHint: () => string;
+  fish?: () => string;
+  fishHint?: () => string;
+  goals?: () => { label: string; hint: string }[];
+  shot?: () => string;
+  cycleFilter?: () => string;
+  filterName?: () => string;
+  achievements?: () => { label: string; hint: string }[];
 }
 
 export function createPhoneEnv(d: PhoneDeps): PhoneEnv {
@@ -116,6 +124,7 @@ export function createPhoneEnv(d: PhoneDeps): PhoneEnv {
       // feste Ziele außerhalb der Stadt immer am Ende: Militärbasis (vor dem Westtor) und Flughafen (vor dem Terminal)
       add('Militärbasis (Tor)', BASE_GATES[0]);
       add('Flughafen (Terminal)', AIRPORT_DOOR);
+      add('Stadtflugplatz (Hangar)', FIELD_DOOR);
       return out;
     },
     setWaypoint: (x, z, label) => { d.setWaypoint({ x, z }); return `Navi: ${label}. Markierung gesetzt.`; },
@@ -132,5 +141,12 @@ export function createPhoneEnv(d: PhoneDeps): PhoneEnv {
     },
     photo: () => d.blocked() ?? (d.indoors() ? 'Drinnen gibt es keine Tiere.' : d.photo()),
     photoHint: d.photoHint,
+    fish: d.fish && (() => d.blocked() ?? (d.driving() ? 'Zum Angeln musst du zu Fuß sein.' : d.indoors() ? 'Drinnen gibt es kein Wasser.' : d.fish!())),
+    fishHint: d.fishHint,
+    goals: d.goals,
+    shot: d.shot,
+    cycleFilter: d.cycleFilter,
+    filterName: d.filterName,
+    achievements: d.achievements,
   };
 }

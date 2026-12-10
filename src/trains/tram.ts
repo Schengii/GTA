@@ -1,7 +1,7 @@
 import * as THREE from 'three';
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 import { extrudeY, extrudeZ, merge, nosePlan, rod, roofProfile, taperZ, vbox, vcyl, type Geo } from '../render/vcGeo';
-import { signalState } from '../traffic/signals';
+import { grid, signalState } from '../traffic/signals';
 import type { Vehicle } from '../vehicles/vehicle';
 import { TRAM_JOINT, TRAM_LENGTH, TRAM_SECTIONS, TRAM_SEGS, TRAM_SIGNALS, TRAM_STOPS, TRAM_STOP_SIDE, TRAM_STOP_SPOTS, TRAM_HALF_W, TRAM_R, TRAM_TOTAL, TRACK_HALF, tramPoint, type TramSeg } from '../world/tramRoute';
 
@@ -363,7 +363,7 @@ export class TramSystem {
     for (const sg of TRAM_SIGNALS) {
       const d = ahead(t.s, sg.s);
       if (d > 60 || d < 0.5) continue;
-      if (signalState(ctx.time, sg.axis) === 'green') continue;
+      if (grid.out || signalState(ctx.time, sg.axis) === 'green') continue;
       if (d < (t.speed * t.speed) / (2 * TRAM_EMERGENCY) - 0.5) continue; // zu nah zum Anhalten: durchfahren
       v = Math.min(v, brake(d - 0.5));
     }

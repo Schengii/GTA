@@ -131,3 +131,30 @@ Alle 12 Kapitel nacheinander im Browser (Seed 5, 1280×720): Dialoge mit Enter, 
 - Alle Kapitel abgeschlossen, Prämien richtig (z. B. `+$900`, `+$1.500`, `+$6.000`), keine Seitenfehler, keine Konsolenfehler.
 - Zielanzeige, Minikarte und Banner passen in jedem Bild; Kaserne (Kapitel 11) zeigt 5 Sterne und die Sperrgebiet-Warnung wie vorgesehen.
 - Kein neuer Fund.
+
+## Handtest der Neuerungen vom 2026-12-09 (offen, bitte abhaken)
+
+Alles unten ist automatisch geprüft (Unit- und Browsertests), aber noch nicht von Hand gespielt. Ergebnis je Punkt eintragen.
+
+- [ ] **Bankraub, Ziel Bank:** Hauptstory beenden, am Kontakt E, Ziel und Crew wählen, Raub durchspielen. Tresorzeit (25 s Profi, 60 s Anfänger) und Fahndung (4 oder 5 Sterne) fühlen sich passend an?
+- [ ] **Bankraub, Ziel Juwelier:** Beute etwa 45 %, Tresor etwa 40 % kürzer. Lohnt sich der Unterschied?
+- [ ] **Bankraub, Ziel Konvoi:** Transporter nehmen, ins Versteck, abschütteln. Profi-Hacker mindert die Hitze um 3 Stufen, Anfänger-Fahrer bringt 150 s Zeitlimit. Zu hart oder zu leicht? Hacker und Fahrer bekommen ihren Anteil, haben aber sonst keine Aufgabe.
+- [ ] **Angeln:** Handy > Angeln am Pier oder Strand, Biss abwarten, mit E einholen (Fenster 1,2 s). Fangwerte (Erwartung etwa 19 $ je Fang, 6.800 $/h) zu hoch oder zu niedrig?
+- [ ] **Tagesziele:** Handy > Tagesziele, drei Ziele je Spieltag (600 s), Auszahlung automatisch. Belohnungen und Zielgrößen angemessen?
+- [ ] **Sichtbares Tuning:** In der Werkstatt Motor, Panzerung und Reifen kaufen. Auspuff, Lufthutze, Heckflügel, Schweller, Rammbügel, Streifen und Unterbodenlicht sitzen an der Karosserie, ohne durch sie zu ragen? Bei Limousine, Sportwagen, Lieferwagen prüfen.
+- [ ] **Stromausfall:** Nach etwa 7 Minuten Spielzeit fallen Ampeln aus (60 bis 90 s). Verkehr fährt langsam durch, ohne zu stauen oder zu kollidieren? Häufigkeit (alle 8 bis 15 Minuten) passend?
+- [ ] **KI-Unfälle:** Alle 5 bis 10 Minuten verunglückt in Sichtnähe ein Wagen. Rettungskette läuft, Häufigkeit nicht zu oft?
+- [ ] **Kirche und Bibliothek:** Beide betreten und wieder verlassen. Einrichtung, Licht und Eingang (Kirche im Turm) stimmig? Optik von außen im Bild ansehen.
+
+| Datum | Gerät | Punkte geprüft | Auffälligkeiten |
+| --- | --- | --- | --- |
+| | | | |
+
+### Nachtrag Handtest (2026-12-09, zweiter Teil)
+- [ ] Fotomodus: Handy > Foto speichern, Download prüfen; Filter wechseln (Sepia, Schwarzweiß, Retro, Kühl) und Ergebnis ansehen.
+- [ ] Café betreten, am Tresen Kaffee und Kuchen kaufen (heilt nur wenn verletzt); Fitnessstudio und Bibliothek betreten.
+- [ ] Erfolge: Handy > Erfolge, Meldung und 250 $ beim Freischalten (z. B. 1 km fahren).
+- [ ] Stromausfall nachts: Laternen und Fassadenfenster dunkel, Ampeln aus; KI-Unfälle (Alleinunfall, Karambolage).
+- [ ] Neue Waffen: Waffenladen Posten 11 und 12 (Umschalt + 1 und 2), Kommando Leichtes MG; Tasten 8, 9, 0; Zielfernrohr des Selbstladegewehrs.
+- [ ] Militär: Kommando Jeep, Radpanzer, Kampfhubschrauber, Militärjet kaufen; Fahrzeuge vor dem Kommando, Maschinen auf dem Rollfeld; Modelle und Fahrverhalten ansehen.
+- [ ] Berliner Allee: Straßenbahnstrecke abfahren, keine Überführung mehr über dem Gleis.

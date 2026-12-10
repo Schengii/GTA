@@ -2,7 +2,7 @@ import { railStopDistance } from '../world/rail';
 import { BLOCK, CELL, ROAD } from '../world/city';
 import type { ChunkManager } from '../world/chunkManager';
 import type { Vehicle } from '../vehicles/vehicle';
-import { signalState } from './signals';
+import { CAUTION_SPEED, grid, signalState } from './signals';
 import { passOffset, passTarget, passedPoint, scanAhead } from './obstacleAvoid';
 import { canEnter, exitsFor, segmentFrom, nodeKind, yieldsTo } from '../world/network';
 
@@ -62,7 +62,7 @@ export const canApproach = (c: Pt, d: Dir) => { const [i, j] = cellIndex(c); ret
 
 const angleDelta = (from: number, to: number) => Math.atan2(Math.sin(to - from), Math.cos(to - from));
 /** Buslinie: Rundkurs im Uhrzeigersinn über ein Quadrat aus n x n Straßenabschnitten (Kreuzungsindex der Ecke links oben + Kantenlänge). */
-export interface BusLoop { i0: number; j0: number; n: number }
+export interface BusLoop { i0: number; j0: number; n: number; /** Linie des Hauptbahnhofs (world/hub.ts): eigene Obergrenze, fährt gezielt am Bahnhofsplatz vorbei */ hub?: boolean }
 
 /** Sollrichtung auf dem Rundkurs an der Kreuzung (i, j), oder null, wenn sie nicht auf dem Kurs liegt. */
 export function busLoopDir(i: number, j: number, L: BusLoop): Dir | null {
@@ -180,10 +180,16 @@ export class TrafficAI {
     let staticGap = Infinity;
     if (world) {
       const front = v.spec.length / 2 + 0.3;
-      const blocked = (x: number, z: number) => !!world.pushOutCircle(x, z, v.spec.width / 2 + 0.15);
+      const vy = v.group.position.y; // mit der eigenen Höhe: Brüstungen auf Überführungen sind keine Hindernisse für Wagen darunter
+      const blocked = (x: number, z: number) => !!world.pushOutCircle(x, z, v.spec.width / 2 + 0.15, vy);
       if (this.pass && passedPoint(v.x, v.z, v.heading, this.pass.ox, this.pass.oz, v.spec.length / 2 + 1.5)) this.pass = null;
       if (this.obst && passedPoint(v.x, v.z, v.heading, this.obst.x, this.obst.z, 0)) this.obst = null;
       this.scanT -= dt;
+      if (this.pass && this.scanT <= 0) { // beim Vorbeifahren weiter nach vorn schauen: Mittelstreifen-Masten und Bäume stehen oft hinter dem Hindernis
+        this.scanT = SCAN_EVERY;
+        const od = scanAhead(blocked, v.x, v.z, v.heading, front, front + 3 + Math.max(0, fs) * 0.9);
+        if (od < Infinity) { this.pass = null; this.obst = { x: v.x + Math.sin(v.heading) * od, z: v.z + Math.cos(v.heading) * od }; }
+      }
       if (!this.pass && this.scanT <= 0) {
         this.scanT = SCAN_EVERY;
         const look = Math.min(front + 4 + Math.max(0, fs) * 1.1, Math.hypot(target.x - v.x, target.z - v.z) + 3);
@@ -191,7 +197,7 @@ export class TrafficAI {
         this.obst = null;
         if (od < Infinity) {
           const ox = v.x + Math.sin(desiredHeading) * od, oz = v.z + Math.cos(desiredHeading) * od;
-          const off = passOffset(blocked, v.x, v.z, desiredHeading, front, od);
+          const off = passOffset(blocked, v.x, v.z, desiredHeading, front, od, Math.max(5, v.spec.length + 1.5)); // der ganze Wagen muss vorbei, Busse und Lkw sind lang
           if (off !== null) this.pass = { ox, oz, off, h: desiredHeading };
           else this.obst = { x: ox, z: oz };
         }
@@ -208,7 +214,7 @@ export class TrafficAI {
     const steer = clamp(angleDelta(v.heading, aim) * 2.2, -1, 1);
     let hold = false; this.why = ""; // Anhalten mit gutem Grund (Ampel, Bahnübergang, Einsatzfahrzeug, Haltestelle): zählt nicht als Festgefahren
     const turning = this.d2.dx !== this.d.dx || this.d2.dz !== this.d.dz;
-    if (turning && Math.hypot(this.nextC.x - v.x, this.nextC.z - v.z) < 32) desired = Math.min(desired, 6.5);
+    if (turning && Math.hypot(this.nextC.x - v.x, this.nextC.z - v.z) < 32) desired = Math.min(desired, v.spec.length > 6 ? 4.2 : 6.5); // lange Wagen untersteuern bei Tempo und schneiden sonst die Ecke
 
     // Vorfahrt achten: an Einmündungen ohne Ampel vor der Kreuzung langsam werden
     if (!this.committed) {
@@ -224,6 +230,8 @@ export class TrafficAI {
       const dC = (this.nextC.x - v.x) * this.d.dx + (this.nextC.z - v.z) * this.d.dz;
       if (dC < 8) {
         this.committed = true; // schon in der Kreuzung
+      } else if (grid.out) {
+        if (dC < 30) desired = Math.min(desired, CAUTION_SPEED); // Ampel ausgefallen: langsam durchfahren
       } else if (dC < 45) {
         const light = signalState(time, this.d.dz !== 0 ? 'z' : 'x');
         if (light !== 'green') {

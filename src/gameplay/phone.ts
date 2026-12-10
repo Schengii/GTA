@@ -30,6 +30,17 @@ export interface PhoneEnv {
   photo: () => string;
   /** Hinweis zur Kamera (Album-Stand). */
   photoHint: () => string;
+  /** Angeln (gameplay/fishing.ts): Angel auswerfen, liefert die Meldung. */
+  fish?: () => string;
+  fishHint?: () => string;
+  /** Tagesziele (gameplay/dailyGoals.ts): Zeilen mit Text und Stand. */
+  goals?: () => { label: string; hint: string }[];
+  /** Fotomodus (ui/photoFilter.ts): Bildschirmfoto mit dem gewählten Filter speichern bzw. Filter wechseln; liefern die Meldung. */
+  shot?: () => string;
+  cycleFilter?: () => string;
+  filterName?: () => string;
+  /** Erfolge (gameplay/achievements.ts): Zeilen mit Name und Stand. */
+  achievements?: () => { label: string; hint: string }[];
 }
 
 /** Kontakte, die per SMS Aufträge schicken: Bonus auf die Belohnung, Wartezeit bis zum nächsten Auftrag (Spielsekunden), Fahndungshitze bei heißer Ware. */
@@ -77,6 +88,10 @@ export function phoneHome(env: PhoneEnv): PhonePage {
       { label: 'Aufträge', hint: 'Tony · Lena · Vince per SMS', run: () => jobsPage(env) },
       { label: 'Navi', hint: 'Zuhause, Tankstelle, Wache, Basis, Flughafen', run: () => navPage(env) },
       { label: 'Kamera', hint: env.photoHint(), run: () => env.photo() },
+      ...(env.shot ? [{ label: 'Foto speichern', hint: `Filter: ${env.filterName?.() ?? 'Normal'}`, run: () => env.shot!() }, { label: 'Fotofilter wechseln', hint: env.filterName?.() ?? 'Normal', run: () => env.cycleFilter?.() ?? '' }] : []),
+      ...(env.achievements ? [{ label: 'Erfolge', hint: 'Ziele und Prämien', run: () => achievementsPage(env) }] : []),
+      ...(env.goals ? [{ label: 'Tagesziele', hint: 'drei Ziele pro Spieltag', run: () => goalsPage(env) }] : []),
+      ...(env.fish ? [{ label: 'Angeln', hint: env.fishHint?.() ?? 'am Wasser', run: () => env.fish!() }] : []),
     ],
   };
 }
@@ -112,6 +127,16 @@ function jobsPage(env: PhoneEnv): PhonePage {
     title: 'Aufträge · Kontakte',
     items: JOB_CONTACTS.map((c) => ({ label: `${c.name} (${c.role})`, hint: `+${Math.round((c.bonus - 1) * 100)} % Belohnung${c.heat ? ' · heiß' : ''}`, run: () => env.requestJob(c.name) })),
   };
+}
+
+function achievementsPage(env: PhoneEnv): PhonePage {
+  const items: PhoneItem[] = (env.achievements?.() ?? []).map((a) => ({ label: a.label, hint: a.hint, run: () => a.hint }));
+  return { title: 'Erfolge', items, rebuild: () => achievementsPage(env) };
+}
+
+function goalsPage(env: PhoneEnv): PhonePage {
+  const items: PhoneItem[] = (env.goals?.() ?? []).map((g) => ({ label: g.label, hint: g.hint, run: () => g.hint }));
+  return { title: 'Tagesziele', items, rebuild: () => goalsPage(env) };
 }
 
 function navPage(env: PhoneEnv): PhonePage {

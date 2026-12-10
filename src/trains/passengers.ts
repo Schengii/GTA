@@ -1,6 +1,6 @@
 import * as THREE from 'three';
 import { createHuman, randomLook, type Human } from '../npc/human';
-import { RAIL_H, RAIL_Z, STATIONS, stationX } from '../world/rail';
+import { RAIL_H, STATIONS, stationX } from '../world/rail';
 import type { TrainSystem } from './train';
 
 type State = 'wait' | 'board' | 'leave';
@@ -28,16 +28,17 @@ export class TrainPassengers {
   private drop(p: Person) { this.scene.remove(p.human.group); }
 
   update(dt: number, px: number, pz: number, train: TrainSystem) {
+    const TZ = train.trackZ, pick = () => (train.track > 0 ? -1 : Math.random() < 0.5 ? -1 : 1); // an den weiteren Gleisen nur auf der Seite des Mittelbahnsteigs
     STATIONS.forEach((station, i) => {
       const s = this.st[i], sx = stationX(station);
-      const near = Math.abs(sx - px) < 200 && Math.abs(RAIL_Z - pz) < 200;
+      const near = Math.abs(sx - px) < 200 && Math.abs(TZ - pz) < 200;
       if (!near && Math.abs(sx - px) > 280) { s.people.forEach((p) => this.drop(p)); s.people = []; s.active = false; return; }
       if (!near) return;
       if (!s.active) { // Bahnsteig besetzen
         s.active = true;
         for (let k = 0, n = 2 + Math.floor(Math.random() * 4); k < n; k++) {
-          const x = sx + rnd(-18, 18), z = RAIL_Z + (Math.random() < 0.5 ? -1 : 1) * rnd(3.3, 4.6);
-          s.people.push(this.make(x, z, x, z + (z > RAIL_Z ? -1 : 1), 'wait', 'wait'));
+          const x = sx + rnd(-18, 18), z = TZ + pick() * rnd(3.3, 4.6);
+          s.people.push(this.make(x, z, x, z + (z > TZ ? -1 : 1), 'wait', 'wait'));
         }
       }
       const here = train.atStation === station;
@@ -46,13 +47,13 @@ export class TrainPassengers {
         for (const p of s.people) {
           if (p.state !== 'wait') continue;
           const car = train.cars.reduce((b, c) => (Math.abs(c.x - p.x) < Math.abs(b.x - p.x) ? c : b));
-          const side = p.z > RAIL_Z ? 1 : -1;
-          p.tx = car.x + (Math.random() < 0.5 ? -1 : 1) * (car.spec.length / 2 - 1.9); p.tz = RAIL_Z + side * 1.7; p.state = 'board'; p.t = 0;
+          const side = p.z > TZ ? 1 : -1;
+          p.tx = car.x + (Math.random() < 0.5 ? -1 : 1) * (car.spec.length / 2 - 1.9); p.tz = TZ + side * 1.7; p.state = 'board'; p.t = 0;
         }
         for (let k = 0, n = Math.floor(Math.random() * 4); k < n; k++) {
-          const car = train.cars[Math.floor(Math.random() * train.cars.length)], side = Math.random() < 0.5 ? -1 : 1;
+          const car = train.cars[Math.floor(Math.random() * train.cars.length)], side = pick();
           const dx = car.x + (Math.random() < 0.5 ? -1 : 1) * (car.spec.length / 2 - 1.9);
-          s.people.push(this.make(dx, RAIL_Z + side * 1.7, sx + (Math.random() < 0.5 ? -1 : 1) * 25, RAIL_Z + side * rnd(3.4, 4.4), 'leave', 'drop'));
+          s.people.push(this.make(dx, TZ + side * 1.7, sx + (Math.random() < 0.5 ? -1 : 1) * 25, TZ + side * rnd(3.4, 4.4), 'leave', 'drop'));
         }
       } else if (!here && s.handled && train.speed > 1) {
         s.handled = false;
@@ -60,7 +61,7 @@ export class TrainPassengers {
         s.people = s.people.filter((p) => { if (p.state !== 'board') return true; this.drop(p); return false; }); // Zug fährt ab: wer noch unterwegs war, ist weg
       }
       if (!here && s.refill > 0 && (s.refill -= dt) <= 0 && s.people.filter((p) => p.state === 'wait').length < 5) {
-        const side = Math.random() < 0.5 ? -1 : 1, z = RAIL_Z + side * rnd(3.3, 4.6), x = sx + rnd(-16, 16);
+        const side = pick(), z = TZ + side * rnd(3.3, 4.6), x = sx + rnd(-16, 16);
         s.people.push(this.make(sx + (Math.random() < 0.5 ? -26 : 26), z, x, z, 'leave', 'wait'));
       }
       for (let k = s.people.length - 1; k >= 0; k--) {

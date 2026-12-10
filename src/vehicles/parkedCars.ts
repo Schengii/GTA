@@ -13,7 +13,7 @@ export function parkedLook(seed: number): { spec: VehicleSpec; color: number } {
   return { spec: base, color: base.fixedColor ? base.color : COLORS[Math.floor(seed / 7) % COLORS.length] };
 }
 
-interface Slot { id: string; vehicle: Vehicle; x: number; z: number }
+interface Slot { id: string; vehicle: Vehicle; x: number; z: number; /** fester Stellplatz (Taxistand, Bussteig, Wache): zählt nicht zur Obergrenze */ fixed: boolean }
 
 /**
  * Unbenutzte, abgestellte Autos auf Parkplätzen und in Parkhäusern. Sie entstehen in der Nähe des Spielers,
@@ -39,8 +39,10 @@ export class ParkedCars {
     this.timer -= dt;
     if (this.timer > 0 || !world) return;
     this.timer = 0.5;
+    let everyday = 0;
+    for (const sl of this.slots.values()) if (!sl.fixed) everyday++;
     for (const sp of world.parkingNear(px, pz, 120)) {
-      if (this.slots.size >= this.max) break;
+      if (!sp.model && everyday >= this.max) continue;
       if (this.slots.has(sp.id) || this.taken.has(sp.id)) continue;
       if (Math.hypot(sp.x - px, sp.z - pz) < 12) continue; // nicht direkt vor der Nase einblenden
       const sy = sp.y ?? 0;
@@ -50,7 +52,8 @@ export class ParkedCars {
       if (sy > 0) { v.group.position.y = sy; v.sync(); }
       this.scene.add(v.group);
       this.vehicles.push(v);
-      this.slots.set(sp.id, { id: sp.id, vehicle: v, x: sp.x, z: sp.z });
+      this.slots.set(sp.id, { id: sp.id, vehicle: v, x: sp.x, z: sp.z, fixed: !!sp.model });
+      if (!sp.model) everyday++;
     }
   }
 

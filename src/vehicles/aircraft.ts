@@ -45,7 +45,8 @@ export class Aircraft {
   private prop?: THREE.Object3D;
   private rotorSpin = 0;
 
-  constructor(readonly kind: AircraftKind, readonly name: string, readonly home: { x: number; z: number; y: number; heading: number }, color: number, opts: { jet?: boolean; scale?: number } = {}) {
+  constructor(readonly kind: AircraftKind, readonly name: string, readonly home: { x: number; z: number; y: number; heading: number }, color: number, opts: { jet?: boolean; scale?: number; speed?: number } = {}) {
+    this.speedMul = opts.speed ?? 1;
     if (kind === 'plane') { this.group = buildPlane(color, opts.jet ?? false, opts.scale ?? 1); this.prop = this.group.userData.prop; }
     else { const h = buildHeli(color); this.group = h.group; this.rotor = h.rotor; this.tail = h.tail; }
     this.x = home.x; this.y = home.y; this.z = home.z; this.heading = home.heading;
@@ -53,7 +54,9 @@ export class Aircraft {
   }
 
   get stallSpeed() { return 26; }
-  get maxSpeed() { return this.kind === 'plane' ? 62 : 32; }
+  /** Faktor auf die Höchstgeschwindigkeit (Militärmaschinen sind schneller). */
+  readonly speedMul: number;
+  get maxSpeed() { return (this.kind === 'plane' ? 62 : 32) * this.speedMul; }
   /** Fahrwerk am Boden. */
   onGround(ground: number) { return this.y <= ground + 0.25; }
 

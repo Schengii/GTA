@@ -3,14 +3,15 @@ import type * as THREE from 'three';
 import type { Vehicle } from '../vehicles/vehicle';
 import type { ChunkManager } from '../world/chunkManager';
 import { groundHeight } from '../world/city';
-import { RAIL_H, RAIL_Z, STATIONS, stationX } from '../world/rail';
+import { RAIL_H, STATIONS, platformZ, stationX } from '../world/rail';
 import { stopName } from '../world/names';
 import type { TrainCar, TrainSystem } from '../trains/train';
 import type { TramCar, TramSystem } from '../trains/tram';
 import type { PlayerStats } from './health';
 
 export interface RidingEnv {
-  trains: TrainSystem;
+  /** Züge je Gleis (Index = `TrainCar.track`) */
+  trains: readonly TrainSystem[];
   /** Straßenbahn (nachgeladen; `tram()` läuft nur beim Mitfahren, dann ist sie da). */
   readonly trams: TramSystem;
   city: ChunkManager;
@@ -25,7 +26,7 @@ export interface RidingEnv {
 }
 
 export function createRiding(env: RidingEnv) {
-  const { trains, pressed } = env;
+  const { pressed } = env;
   let lastStopAnnounced = '';
   /** Aussteigen an (x, z) mit Blickrichtung. */
   const getOut = (x: number, z: number, heading: number) => {
@@ -51,6 +52,7 @@ export function createRiding(env: RidingEnv) {
   /** Mitfahrt im Zug: Anzeige des nächsten Halts, Aussteigen nur am Bahnsteig. */
   function train(car: TrainCar) {
     env.player().position.set(car.x, RAIL_H, car.z);
+    const trains = env.trains[car.track];
     const at = trains.atStation, nx = trains.nextStop;
     // Schnellreise (1-3): sofort zum Bahnsteig eines Bahnhofs
     for (let n = 0; n < STATIONS.length; n++) {
@@ -59,7 +61,7 @@ export function createRiding(env: RidingEnv) {
       if (env.stats.money < 10) { env.banner('SCHNELLREISE $10 – ZU WENIG GELD'); break; }
       env.stats.earn(-10);
       trains.manual = false;
-      getOut(stationX(STATIONS[n]) + 6, RAIL_Z + 4.2, Math.PI);
+      getOut(stationX(STATIONS[n]) + 6, platformZ(car.track), Math.PI);
       env.banner(`SCHNELLREISE: ${STATIONS[n].name.toUpperCase()}  -$10`);
       return;
     }
@@ -72,7 +74,7 @@ export function createRiding(env: RidingEnv) {
       if (pressed.has('KeyE')) trains.reverse();
     }
     env.hint((trains.manual ? `Zugführer · ${Math.round(trains.speed * 3.6)} km/h · nächster Halt ${nx.name} in ${Math.round(nx.dist)} m · W Gas · S Bremse · E Richtung · F abgeben` : (at ? `B: aussteigen (${at.name}) · F: Zugführer` : `Im Zug – nächster Halt ${nx.name} in ${Math.round(nx.dist)} m`) + ' · Y: Zeitraffer · 1-3: Schnellreise ($10)'));
-    if (pressed.has('KeyB') && at && !trains.manual) getOut(car.x, RAIL_Z + 4.2, Math.PI);
+    if (pressed.has('KeyB') && at && !trains.manual) getOut(car.x, platformZ(car.track), Math.PI);
   }
 
   /** Mitfahrt in der Straßenbahn: Anzeige der nächsten Haltestelle, Aussteigen am Halt auf den Gehweg (Türseite). */

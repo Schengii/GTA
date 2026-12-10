@@ -2,8 +2,12 @@
  * Eigene Flugzeuge, Hubschrauber und Boote (Hangar-Service). Sie bleiben dort stehen, wo du sie abstellst, und werden mit dem Spielstand
  * gespeichert (Flugzeuge, die in der Luft sind, kehren zum Abstellplatz zurück).
  */
-export type FleetKind = 'plane' | 'jet' | 'heli' | 'boat';
+export type FleetKind = 'plane' | 'jet' | 'heli' | 'boat' | 'mheli' | 'mjet';
+/** Zivile Angebote im Hangar (Reihenfolge = Menüposten). */
 export const FLEET_KINDS: readonly FleetKind[] = ['plane', 'jet', 'heli', 'boat'];
+/** Militärmaschinen (Quartiermeister im Kommando, Menüposten der Reihe nach). */
+export const MIL_FLEET: readonly FleetKind[] = ['mheli', 'mjet'];
+const ALL_FLEET: readonly FleetKind[] = [...FLEET_KINDS, ...MIL_FLEET];
 /** Absolute Obergrenze (je nach Spieler-Level sind weniger erlaubt, siehe level.ts fleetCapFor). */
 export const MAX_FLEET = 6;
 
@@ -12,6 +16,8 @@ export const FLEET: Record<FleetKind, { name: string; price: number; color: numb
   jet: { name: 'Kleinjet', price: 70000, color: 0x1c2a44 },
   heli: { name: 'Hubschrauber', price: 55000, color: 0x2a6bff },
   boat: { name: 'Motorboot', price: 8000, color: 0xe8e8e8 },
+  mheli: { name: 'Kampfhubschrauber', price: 140000, color: 0x3d4a2e },
+  mjet: { name: 'Militärjet', price: 230000, color: 0x4a5260 },
 };
 
 export interface FleetSave { kind: FleetKind; x: number; z: number; heading: number }
@@ -28,7 +34,7 @@ export function parseFleet(raw: unknown): FleetSave[] {
     if (!e || typeof e !== 'object') continue;
     const o = e as Record<string, unknown>;
     const ok = (v: unknown) => typeof v === 'number' && Number.isFinite(v) && Math.abs(v) < 1e6;
-    if (typeof o.kind === 'string' && (FLEET_KINDS as readonly string[]).includes(o.kind) && ok(o.x) && ok(o.z) && ok(o.heading)) {
+    if (typeof o.kind === 'string' && (ALL_FLEET as readonly string[]).includes(o.kind) && ok(o.x) && ok(o.z) && ok(o.heading)) {
       out.push({ kind: o.kind as FleetKind, x: o.x as number, z: o.z as number, heading: o.heading as number });
     }
     if (out.length >= MAX_FLEET) break;

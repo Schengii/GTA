@@ -1,6 +1,7 @@
 import * as THREE from 'three';
 import { ownGeometry } from '../render/autoDispose';
 import { type Tune, emptyTune, tunedStats } from '../gameplay/tuning';
+import { applyTuneLook } from './tuneLook';
 import { Drivetrain, type EngineKind, driveProfile } from './drivetrain';
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 import { CHUNK_SIZE, deckNear, groundHeight } from '../world/city';
@@ -72,7 +73,11 @@ export const VEHICLE_SPECS = {
   camper: { name: 'Wohnmobil', maxSpeed: 30, accel: 7, brake: 19, steerMax: 0.45, grip: 5, length: 6.6, width: 2.3, color: 0xf0efe8, bodyH: 0.8, cabinLen: 0.3, cabinH: 0.8, cabinZ: 0.35, glass: true, style: 'camper', fixedColor: true, fragile: 0.7 },
   boat: { name: 'Motorboot', maxSpeed: 26, accel: 7, brake: 9, steerMax: 0.6, grip: 1.4, length: 5.8, width: 2.2, color: 0xf2f2f2, bodyH: 0.6, cabinLen: 0, cabinH: 0, cabinZ: 0, glass: false, kind: 'boat', fragile: 1, fixedColor: true },
   tank: { name: 'Kampfpanzer', maxSpeed: 17, accel: 6.5, brake: 14, steerMax: 0.5, grip: 5, length: 6.6, width: 3.2, color: 0x4a5a3a, bodyH: 1.1, cabinLen: 0, cabinH: 0, cabinZ: 0, glass: false, kind: 'tank', tough: 0.1, fragile: 0.1, fixedColor: true },
+  jeep: { name: 'Militärjeep', maxSpeed: 36, accel: 12, brake: 22, steerMax: 0.5, grip: 5.8, length: 4.5, width: 1.95, color: 0x56653d, bodyH: 0.72, cabinLen: 0.55, cabinH: 0.5, cabinZ: -0.1, glass: true, fixedColor: true, tough: 0.55, fragile: 0.7 },
+  apc: { name: 'Radpanzer', maxSpeed: 24, accel: 7, brake: 18, steerMax: 0.42, grip: 5, length: 6.2, width: 2.6, color: 0x56653d, bodyH: 1.0, cabinLen: 0.5, cabinH: 0.6, cabinZ: 0, glass: true, style: 'armored', fixedColor: true, tough: 0.18, fragile: 0.25 },
   bus: { name: 'Linienbus', maxSpeed: 22, accel: 5, brake: 16, steerMax: 0.4, grip: 4.5, length: 10, width: 2.6, color: 0xc8312b, bodyH: 1.9, cabinLen: 0, cabinH: 0, cabinZ: 0, glass: false, kind: 'bus', fragile: 0.55, fixedColor: true },
+  coach: { name: 'Reisebus', maxSpeed: 22, accel: 5, brake: 16, steerMax: 0.4, grip: 4.5, length: 11, width: 2.6, color: 0x1f4e8c, bodyH: 2.2, cabinLen: 0, cabinH: 0, cabinZ: 0, glass: false, kind: 'bus', fragile: 0.55, fixedColor: true },
+  shuttle: { name: 'Shuttlebus', maxSpeed: 22, accel: 5, brake: 16, steerMax: 0.4, grip: 4.5, length: 7.5, width: 2.4, color: 0xe8e8e4, bodyH: 1.8, cabinLen: 0, cabinH: 0, cabinZ: 0, glass: false, kind: 'bus', fragile: 0.65, fixedColor: true },
 } satisfies Record<string, VehicleSpec>;
 
 /** Fahrbahnzustand: grip 1 = trocken, kleiner = nass (Regen). Wird von main.ts gesetzt. */
@@ -231,16 +236,34 @@ export class Vehicle {
     const p = this.doorPivot;
     if (!p) return;
     p.rotation.y = -Math.max(0, Math.min(1, k)) * 1.05;
+    if (this.doorHole) this.doorHole.visible = k > 0.02;
     if (this.doorHides) for (const c of p.children) c.visible = k > 0.02; // Seitenlinien-Karosserie: geschlossen liegt die Tür in der Wand
+  }
+  /** Dunkle Türöffnung unter der aufschwingenden Tür: verdeckt das feste Türblech der Karosserie, sonst sähe man die Tür doppelt. Eigene Gruppe, damit `mergeStatic` sie nicht einbackt. */
+  private doorHole: THREE.Group | null = null;
+  private addDoorHole(x: number, y: number, z: number, h: number, dl: number) {
+    const g = new THREE.Group();
+    g.add(box(0.012, h, dl, blackMat, x, y, z, false));
+    g.visible = false;
+    this.group.add(g);
+    this.doorHole = g;
   }
   /** Tür nur beim Öffnen sichtbar (Pkw mit Seitenlinie). */
   private doorHides = false;
   get hasDoor() { return !!this.doorPivot; }
+  /** Längsposition der Fahrertür (Mitte, in Fahrtrichtung vom Fahrzeugmittelpunkt): Lieferwagen und Lkw haben sie weit vorn, Pkw nahe der Mitte. 0 ohne Tür. */
+  get doorZ() { const p = this.doorPivot; return p ? p.position.z + (p.children[0]?.position.z ?? 0) : 0; }
+  /** Weltpunkt neben der Fahrertür (`side` +1 links, −1 rechts) in `out` Metern Abstand von der Seitenwand. */
+  doorPoint(out: number, side = 1) {
+    const s = Math.sin(this.heading), c = Math.cos(this.heading), dz = this.doorZ, d = this.spec.width / 2 + out;
+    return { x: this.x + side * c * d + s * dz, z: this.z - side * s * d + c * dz };
+  }
 
   /** Setzt das Tuning und schreibt die Werte in die Spezifikation. Nur aufrufen, wenn die Spezifikation diesem Fahrzeug allein gehört (Kopie), nie bei geteilten Specs. */
   setTune(t: Tune) {
     this.tune = { ...t };
     Object.assign(this.spec, tunedStats(this.baseStats, this.tune));
+    applyTuneLook(this.group, this.spec, this.tune);
   }
 
   /**
@@ -474,6 +497,7 @@ export class Vehicle {
       pivot.add(box(0.06, 0.72, dl * 0.85, glassMat, 0.005, cabT - 0.7, -dl / 2, false));
       this.group.add(pivot);
       this.doorPivot = pivot;
+      this.addDoorHole(W / 2 + 0.02, cabB + 0.95, cabF - 0.2 - dl / 2, 1.3, dl);
     }
     for (const sx of [-1, 1]) for (const [i, az] of axles.entries()) this.addWheel(this.group, sx * (W / 2 - 0.16), wy, az, 1.3, i === 0);
 
@@ -616,6 +640,7 @@ export class Vehicle {
       this.group.add(pivot);
       this.doorPivot = pivot;
       this.doorHides = true;
+      this.addDoorHole(W / 2 + 0.02, (t + 0.38) / 2, sh.zWin - 0.02 - dl / 2, t - 0.38, dl);
     }
     if (spec.style === 'ambulance') {
       const red = crewMat(0xd01818), yellow = crewMat(0xf2c200);
@@ -633,7 +658,7 @@ export class Vehicle {
         this.group.add(box(0.03, 0.14, 0.5, red, x, R - 0.42, -L * 0.12, false));
       }
       for (let k = 0; k < 6; k++) this.group.add(box(0.3, 0.16, 0.03, k % 2 ? red : yellow, -W * 0.42 + k * W * 0.168, bot + 0.45, rz - 0.02, false)); // Warnmuster am Heck
-      this.addCrew([1], W / 2 + 0.035, t + 0.3, sh.zCab + 0.35, 0xd01818); // Fahrer in roter Rettungsjacke
+      this.addCrew([1], W / 2 + 0.035, t + 0.3, sh.zCab + 0.35, 0xe0401c); // Fahrer in roter Rettungsjacke (wie die ausgestiegene Besatzung)
     }
     for (const az of sh.axles) for (const sx of [-1, 1]) this.addWheel(this.group, sx * (W / 2 - 0.08), WHEEL_R, az, 1, az === sh.axles[0]);
   }
@@ -689,6 +714,7 @@ export class Vehicle {
       pivot.add(box(0.07, spec.cabinH * 0.8, dl * 0.9, cabMatD, -W * 0.04, cabY, -dl * 0.5, false));
       this.group.add(pivot);
       this.doorPivot = pivot;
+      this.addDoorHole(W / 2 + 0.012, bodyY, L * spec.cabinZ + (L * spec.cabinLen) / 2 - 0.08 - dl / 2, spec.bodyH * 0.96, dl);
     }
     if (spec.roofSign) { // Taxi: Dachschild und schwarzer Zierstreifen
       this.group.add(box(0.7, 0.16, 0.3, signMat, 0, cabY + spec.cabinH / 2 + 0.12, L * spec.cabinZ, false));
@@ -769,6 +795,7 @@ export class Vehicle {
       this.group.add(pivot);
       this.doorPivot = pivot;
       this.doorHides = true;
+      this.addDoorHole(W / 2 + 0.02, (t + 0.38) / 2, dz0 - dl / 2, t - 0.38, dl);
     }
     if (spec.roofSign) { // Taxi: Dachschild mit Sockel, Schachbrett-Streifen
       this.group.add(box(0.74, 0.18, 0.32, signMat, 0, sh.roofY + 0.13, (sh.zRoofFront + sh.zRoofRear) / 2, false));

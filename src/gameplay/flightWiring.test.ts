@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import * as THREE from 'three';
-import { TAXI_CAP, TAXI_SAFE, createFleet, createFlight, flightHint, flightInput, hullPoints, runwayHint, type FlightEnv } from './flightWiring';
+import { TAXI_CAP, TAXI_SAFE, createFleet, createFlight, flightHint, flightInput, goalHint, hullPoints, runwayHint, type FlightEnv } from './flightWiring';
 import { RUNWAY } from '../world/airport';
 import { Aircraft } from '../vehicles/aircraft';
 import type { Vehicle } from '../vehicles/vehicle';
@@ -19,6 +19,15 @@ describe('Fliegen: Eingabe und Anzeige', () => {
     expect(flightHint(a, 20, false)).toContain('36 km/h · Höhe 100 m · Gas 50 %');
     expect(flightHint(a, 20, true)).toContain('F: aussteigen');
     expect(flightHint({ ...a, kind: 'heli' }, 20, false)).toContain('Leertaste steigen');
+  });
+
+  it('Zielanzeige: Pfeil nach Blickrichtung und Entfernung', () => {
+    const a = { x: 0, z: 0, heading: 0 }; // Blick nach +z
+    expect(goalHint(a, { x: 0, z: 2500 })).toBe('Ziel 2.5 km ↑ geradeaus');
+    expect(goalHint(a, { x: 300, z: 0 })).toContain('← links'); // +x liegt bei heading 0 links
+    expect(goalHint(a, { x: -300, z: 0 })).toContain('→ rechts');
+    expect(goalHint(a, { x: 0, z: -400 })).toBe('Ziel 400 m ↓ hinter dir');
+    expect(goalHint({ ...a, heading: Math.PI / 2 }, { x: 500, z: 100 })).toContain('↑');
   });
 
   it('Flugzeug hat Flügelspitzen als Prüfpunkte, Hubschrauber nicht', () => {

@@ -1,4 +1,6 @@
 import { carveRail } from './rail';
+import { carveHub } from './hub';
+import { carveBusStation } from './busStation';
 import { filterProps } from './propFilter';
 import { carveRiver, inCityRiver, RIVER_I, RIVER_J0, RIVER_J1 } from './river';
 import { RAIL_J } from './rail';
@@ -14,7 +16,7 @@ import { RAMP_H, rampAt } from './ramps';
 import { fillWild } from './wild';
 import { overpassAxis, overpassHeight, overpassCenter } from './overpass';
 import type { StationKind } from './civic';
-import { addScrapyard, addJewelry, addHotel, addEmergencyStation, addBank, addFuelStation, addGardenHouse, addHospital, addKindergarten, addMarket, addOfficePark, addPrison, addRealtor, addOverpass, addRoundabout, addSchool } from './civic';
+import { addScrapyard, addJewelry, addHotel, addEmergencyStation, addBank, addFuelStation, addGardenHouse, addHospital, addKindergarten, addChurch, addLibrary, addCafe, addGym, addMarket, addOfficePark, addPrison, addRealtor, addOverpass, addRoundabout, addSchool } from './civic';
 import { FLOOR_HEIGHT, PROPERTIES, PROPERTY_IDS, PROPERTY_SIZE, propertyFloors, propertyPos } from '../gameplay/home';
 
 /** Ein Block (bebaubare Fläche) ist BLOCK breit, dazwischen liegt eine Straße der Breite ROAD. */
@@ -57,10 +59,12 @@ export interface ChunkData {
   pumps?: { x: number; z: number }[];
   /** Marktstände (Händlerplatz hinter dem Tresen, Blick nach -z). */
   stalls?: { x: number; z: number }[];
+  /** Sitzplätze auf Bänken (Hüftpunkt, Blickrichtung rotation.y); Passanten setzen sich beim Halt hin. */
+  seats?: Seat[];
   stations?: { x: number; z: number; big: boolean; /** Markierte Stellplätze der Wache (Fahrzeugmitte, Fahrtrichtung: Nase zum Gebäude). */ bays?: { x: number; z: number; heading: number }[]; kind?: StationKind }[];
-  shops: { x: number; z: number; nx: number; nz: number; kind: 'kiosk' | 'hotel' | 'jewelry' | 'house' | 'office' | 'school' | 'kinder' | 'bank' | 'food' | 'gun' | 'garage' | 'dealer' | 'home' | 'hospital' | 'prison' | 'police' | 'military' | 'airport' | 'realtor' | 'tower' | 'hangar' | 'barracks' | 'armory' | 'infirmary'; /** Immobilien-Schlüssel (kind 'home') */ prop?: string; /** Werkstatt mit Autoankauf */ buys?: boolean }[];
+  shops: { x: number; z: number; nx: number; nz: number; kind: 'kiosk' | 'hotel' | 'jewelry' | 'house' | 'office' | 'school' | 'kinder' | 'church' | 'library' | 'cafe' | 'gym' | 'bank' | 'food' | 'gun' | 'garage' | 'dealer' | 'home' | 'hospital' | 'prison' | 'police' | 'military' | 'airport' | 'realtor' | 'tower' | 'hangar' | 'barracks' | 'armory' | 'infirmary'; /** Immobilien-Schlüssel (kind 'home') */ prop?: string; /** Werkstatt mit Autoankauf */ buys?: boolean }[];
   /** Parkplätze für abgestellte, unbenutzte Autos (Kennung, Ausrichtung, Zufallswert für Modell und Farbe). */
-  parking: { x: number; z: number; heading: number; id: string; seed: number; y?: number; /** festes Modell (Einsatzfahrzeug an der Wache) statt Alltagsauto */ model?: 'ambulance' | 'firetruck' }[];
+  parking: { x: number; z: number; heading: number; id: string; seed: number; y?: number; /** festes Modell (Einsatzfahrzeug an der Wache) statt Alltagsauto */ model?: 'ambulance' | 'firetruck' | 'taxi' | 'bus' | 'coach' | 'shuttle' }[];
   /** Ampelmasten: Position und Fahrtrichtung (dx,dz), für die der Mast gilt. */
   signals: { x: number; z: number; dx: number; dz: number }[];
   /** Straßenmöbel als Quader (Fahrbahnrand, Haltestellen, Hydranten, Mülleimer, Bänke); y = Unterkante. */
@@ -88,7 +92,12 @@ export interface Prop { x: number; y: number; z: number; w: number; h: number; d
  * Parkbank: zwei gusseiserne Seitenteile, drei Sitzlatten und zwei Lehnenlatten. Mitte (x, z), Länge entlang der Achse ax,
  * back = Richtung (±1) quer zur Achse, in der die Lehne liegt.
  */
-export function benchProps(out: Prop[], x: number, z: number, ax: 'x' | 'z', back: number, y = SIDEWALK_H) {
+export interface Seat { x: number; z: number; ry: number }
+export function benchProps(out: Prop[], x: number, z: number, ax: 'x' | 'z', back: number, y = SIDEWALK_H, seats?: Seat[]) {
+  if (seats) { // zwei Sitze je Bank, Blick weg von der Lehne, Hüfte etwas zur Lehne hin
+    const ry = ax === 'x' ? (back < 0 ? 0 : Math.PI) : (back < 0 ? Math.PI / 2 : -Math.PI / 2);
+    for (const a of [-0.45, 0.45]) seats.push(ax === 'x' ? { x: x + a, z: z + 0.1 * back, ry } : { x: x + 0.1 * back, z: z + a, ry });
+  }
   const put = (along: number, across: number, py: number, la: number, lc: number, h: number, color: number) =>
     out.push(ax === 'x' ? { x: x + along, y: py, z: z + across * back, w: la, h, d: lc, color } : { x: x + across * back, y: py, z: z + along, w: lc, h, d: la, color });
   for (const a of [-0.75, 0.75]) put(a, 0.02, y, 0.06, 0.5, 0.42, 0x24272b);
@@ -97,6 +106,8 @@ export function benchProps(out: Prop[], x: number, z: number, ax: 'x' | 'z', bac
 }
 
 const darken = (c: number, f: number) => (Math.round(((c >> 16) & 255) * f) << 16) | (Math.round(((c >> 8) & 255) * f) << 8) | Math.round((c & 255) * f);
+/** Glasfassaden der Wahrzeichen-Hochhäuser im Zentrum. */
+const GLASS_COLORS = [0x4f8fb8, 0x3b6f8f, 0x6aa8a4, 0x8a6f58, 0x5a6f96, 0x7f9fb3];
 const GABLE_COLORS = [0x9b4a34, 0x7a3b2b, 0x4f5660, 0x6b5a4a, 0x8a5a3c];
 const AWNING_COLORS = [0xc03a2b, 0x2b6cb0, 0x2f855a, 0xd69e2e, 0x6b46c1, 0xdd6b20];
 /** Bezirksstil: Höhenfaktor, zusätzliche Parkwahrscheinlichkeit, Farbpalette (8 Farben). */
@@ -239,7 +250,7 @@ const sameLot = (l: { i: number; j: number; lx: number; lz: number }, i: number,
 export const isFuelLot = (i: number, j: number, lx: number, lz: number) => FUEL_LOTS.some((b) => b.i === i && b.j === j && b.lx === lx && b.lz === lz);
 export const isBankLot = (i: number, j: number, lx: number, lz: number) => BANK_LOTS.some((b) => b.i === i && b.j === j && b.lx === lx && b.lz === lz);
 /** Besondere Grundstücke (ohne Zufallsstrom: deterministisch aus Koordinaten). */
-export function civicLot(i: number, j: number, lx: number, lz: number): 'fuel' | 'bank' | 'garden' | 'school' | 'kinder' | 'office' | 'market' | 'realtor' | 'hotel' | 'jewelry' | 'scrap' | 'fire' | 'ems' | null {
+export function civicLot(i: number, j: number, lx: number, lz: number): 'fuel' | 'bank' | 'garden' | 'school' | 'kinder' | 'church' | 'library' | 'cafe' | 'gym' | 'office' | 'market' | 'realtor' | 'hotel' | 'jewelry' | 'scrap' | 'fire' | 'ems' | null {
   if (i === REALTOR_LOT.i && j === REALTOR_LOT.j && lx === REALTOR_LOT.lx && lz === REALTOR_LOT.lz) return 'realtor'; // ein Makler nahe der Stadtmitte
   if (isBankLot(i, j, lx, lz)) return 'bank';
   if (isFuelLot(i, j, lx, lz)) return 'fuel';
@@ -251,7 +262,7 @@ export function civicLot(i: number, j: number, lx: number, lz: number): 'fuel' |
   if (Math.abs(i) <= 1 && Math.abs(j) <= 1) return null;
   if (hashCoords(i, j, 1201) % 4 !== lx * 2 + lz) return null;
   const v = hashCoords(i, j, 1202) % 100;
-  return v < 4 ? 'school' : v < 8 ? 'kinder' : v < 13 ? 'office' : v < 18 ? 'market' : v < 36 ? 'garden' : v < 40 ? 'realtor' : null;
+  return v < 4 ? 'school' : v < 8 ? 'kinder' : v < 13 ? 'office' : v < 18 ? 'market' : v < 36 ? 'garden' : v < 40 ? 'realtor' : v < 43 ? 'church' : v < 46 ? 'library' : v < 49 ? 'cafe' : v < 52 ? 'gym' : null;
 }
 function addPoliceStation(data: ChunkData, cx: number, cz: number, big: boolean) {
   const w = big ? 36 : 14, d = big ? 26 : 12, h = big ? 15 : 6, H = SIDEWALK_H;
@@ -360,7 +371,7 @@ const SHOP_LOOK = {
 function decorateShops(data: ChunkData) {
   const H = SIDEWALK_H;
   for (const s of data.shops) {
-    if (s.kind === 'kiosk' || s.kind === 'bank' || s.kind === 'home' || s.kind === 'hospital' || s.kind === 'prison' || s.kind === 'police' || s.kind === 'military' || s.kind === 'airport' || s.kind === 'realtor' || s.kind === 'tower' || s.kind === 'hangar' || s.kind === 'barracks' || s.kind === 'armory' || s.kind === 'infirmary' || s.kind === 'hotel' || s.kind === 'jewelry' || s.kind === 'house' || s.kind === 'office' || s.kind === 'school' || s.kind === 'kinder') continue; // Immobilien und Einrichtungen haben ihr eigenes Aussehen
+    if (s.kind === 'kiosk' || s.kind === 'bank' || s.kind === 'home' || s.kind === 'hospital' || s.kind === 'prison' || s.kind === 'police' || s.kind === 'military' || s.kind === 'airport' || s.kind === 'realtor' || s.kind === 'tower' || s.kind === 'hangar' || s.kind === 'barracks' || s.kind === 'armory' || s.kind === 'infirmary' || s.kind === 'hotel' || s.kind === 'jewelry' || s.kind === 'house' || s.kind === 'office' || s.kind === 'school' || s.kind === 'kinder' || s.kind === 'church' || s.kind === 'library' || s.kind === 'cafe' || s.kind === 'gym') continue; // Immobilien und Einrichtungen haben ihr eigenes Aussehen
     const look = SHOP_LOOK[s.kind];
     const signText = s.buys ? 'Autoankauf' : look.name;
     const tx = -s.nz, tz = s.nx, alongX = s.nx !== 0;
@@ -560,6 +571,16 @@ export function generateChunk(cx: number, cz: number): ChunkData {
             s: 0.8 + rng() * 0.8, kind: rng() < 0.45 ? 1 : 0,
           });
         }
+        // Platz mit Brunnen: Pflasterfläche, Becken mit Fontänensäule, Bänke (nur Hashes, eigene Props)
+        if (hashCoords(i, j, 5003) % 100 < 70) {
+          const mx = bx + BLOCK / 2, mz = bz + BLOCK / 2, y0 = SIDEWALK_H;
+          data.props.push({ x: mx, y: y0, z: mz, w: 22, h: 0.06, d: 22, color: 0xd9d4c6 });
+          data.props.push({ x: mx, y: y0 + 0.06, z: mz, w: 6.4, h: 0.7, d: 6.4, color: 0x9a9fa6 });
+          data.props.push({ x: mx, y: y0 + 0.4, z: mz, w: 5.4, h: 0.45, d: 5.4, color: 0x4a8fc4 });
+          data.props.push({ x: mx, y: y0 + 0.5, z: mz, w: 0.9, h: 2.6, d: 0.9, color: 0xb8bcc2 });
+          for (const gx of [-2.1, 0, 2.1]) for (const gz of [-2.1, 0, 2.1]) data.colliders.push({ x: mx + gx, z: mz + gz, r: 0.95, h: 1 });
+          for (const [bdx, bdz, bw, bd] of [[0, -9, 3, 0.6], [0, 9, 3, 0.6], [-9, 0, 0.6, 3], [9, 0, 0.6, 3]]) data.props.push({ x: mx + bdx, y: y0 + 0.35, z: mz + bdz, w: bw, h: 0.12, d: bd, color: 0x6b4e32 });
+        }
         continue;
       }
 
@@ -577,14 +598,18 @@ export function generateChunk(cx: number, cz: number): ChunkData {
           const inset = 1.5 + rng() * 3;
           const w = lot - inset * 2 - rng() * 3;
           const dFull = lot - inset * 2 - rng() * 3;
-          const h = Math.max(4, (6 + Math.pow(rng(), 1.8) * (14 + dens * 60)) * DS.h);
+          const hBase = Math.max(4, (6 + Math.pow(rng(), 1.8) * (14 + dens * 60)) * DS.h);
+          // Wahrzeichen-Hochhäuser im Zentrum (nur Positions-Hashes, die Stadtanordnung bleibt): sehr hoch, Glasfarben
+          const lmk = district === 'Zentrum' && !propId && !realtorLot && !siteLot && !parkLot && !policeLot && !civic && hashCoords(i * 2 + lx, j * 2 + lz, 5001) % 100 < 14;
+          const h = lmk ? 56 + (hashCoords(i * 2 + lx, j * 2 + lz, 5002) % 64) : hBase;
           const bxc = bx + lx * lot + lot / 2, bzc0 = bz + lz * lot + lot / 2;
           // L-Form: Hauptbau nach hinten verkürzt, Seitenflügel in der freigewordenen Fläche (bleibt im Grundstück)
-          const isL = h < 26 && drng() < 0.35;
+          const isL = hBase < 26 && drng() < 0.35 && !lmk;
           const lsign = drng() < 0.5 ? 1 : -1, wsx = drng() < 0.5 ? 1 : -1;
           const d = isL ? dFull * 0.55 : dFull;
           const bzc = isL ? bzc0 - lsign * dFull * 0.225 : bzc0;
-          const color = DS.palette[Math.floor(rng() * DS.palette.length)];
+          const palColor = DS.palette[Math.floor(rng() * DS.palette.length)];
+          const color = lmk ? GLASS_COLORS[hashCoords(i * 2 + lx, j * 2 + lz, 5004) % GLASS_COLORS.length] : palColor;
           data.buildings.push({ x: bxc, z: bzc, w, d, h, color });
           // Hausnummer (gerade/ungerade Straßenseite) und Werbetafel, nur aus Positions-Hashes (kein Zufallsstrom)
           {
@@ -611,10 +636,14 @@ export function generateChunk(cx: number, cz: number): ChunkData {
 
           // Stufenturm: hohe Gebäude bekommen einen schmaleren Oberbau
           let topY = SIDEWALK_H + h, topW = w, topD = d, topX = bxc, topZ = bzc;
-          if (h > 26 && rng() < 0.7) {
+          if (hBase > 26 && rng() < 0.7) {
             const tw = w * (0.55 + rng() * 0.2), td = d * (0.55 + rng() * 0.2), th = h * (0.2 + rng() * 0.25);
             data.towers.push({ x: bxc, z: bzc, w: tw, d: td, h: th, y: topY, color });
             topY += th; topW = tw; topD = td;
+          } else if (lmk) { // Wahrzeichen ohne Stufe aus dem Zufallsstrom: schmaler Oberbau
+            const th = h * 0.28;
+            data.towers.push({ x: bxc, z: bzc, w: w * 0.62, d: d * 0.62, h: th, y: topY, color });
+            topY += th; topW = w * 0.62; topD = d * 0.62;
           }
 
           const roofsBefore = data.roofs.length;
@@ -629,7 +658,7 @@ export function generateChunk(cx: number, cz: number): ChunkData {
           // Zierrat: Sockel, Gesims bzw. Satteldach, Antenne
           const dark = darken(color, 0.7);
           data.trims.push({ x: bxc, z: bzc, w: w + 0.3, d: d + 0.3, y: SIDEWALK_H, h: 0.7, color: dark });
-          if (h < 16 && topY === SIDEWALK_H + h && data.roofs.length === roofsBefore && drng() < 0.6) {
+          if (hBase < 16 && topY === SIDEWALK_H + h && data.roofs.length === roofsBefore && drng() < 0.6 && !lmk) {
             const rot: 0 | 1 = w >= d ? 0 : 1;
             const ridge = Math.min(w, d) * (0.22 + drng() * 0.12);
             data.gables.push({ x: bxc, z: bzc, w: w + 0.6, d: d + 0.6, y: SIDEWALK_H + h, h: ridge, rot, color: GABLE_COLORS[Math.floor(drng() * GABLE_COLORS.length)] });
@@ -669,6 +698,10 @@ export function generateChunk(cx: number, cz: number): ChunkData {
               if (civic === 'garden') addGardenHouse(data, gx, gz, lot - 2, cr);
               else if (civic === 'school') addSchool(data, gx, gz, lot - 2, cr);
               else if (civic === 'kinder') addKindergarten(data, gx, gz, lot - 2, cr);
+              else if (civic === 'church') addChurch(data, gx, gz, lot - 2, cr);
+              else if (civic === 'library') addLibrary(data, gx, gz, lot - 2, cr);
+              else if (civic === 'cafe') addCafe(data, gx, gz, lot - 2, cr);
+              else if (civic === 'gym') addGym(data, gx, gz, lot - 2, cr);
               else if (civic === 'office') addOfficePark(data, gx, gz, lot - 2, cr);
               else if (civic === 'realtor') addRealtor(data, gx, gz, lot - 2, cr, lx === 0 ? -1 : 1);
               else if (civic === 'bank') addBank(data, gx, gz, lot - 2, cr, lx === 0 ? -1 : 1);
@@ -731,6 +764,8 @@ export function generateChunk(cx: number, cz: number): ChunkData {
   characterStreets(data, cx, cz);
   furnishStreets(data, cx, cz); // weitere Straßenmöbel (eigener Zufallsstrom)
   carveRail(data, cx, cz);
+  carveHub(data, cx, cz);
+  carveBusStation(data, cx, cz);
   carveRiver(data, cx, cz);
   addFootbridges(data, cx, cz);
   carveTram(data);
@@ -791,7 +826,7 @@ function decorate(data: ChunkData, cx: number, cz: number) {
           put(T - 1.7, 0.95, H + 0.12, 0.03, 1.05, 2.2, 0xbfd6e4, 'glass'); // Seitenscheibe
           put(T + 1.7, 0.95, H + 0.15, 0.14, 1.12, 1.95, 0x23282e); // Vitrine
           glow(T + 1.7, 0.95, H + 0.3, 0.16, 0.9, 1.6, 0xd8e4f0);
-          { const p = pt(T, 1.15); benchProps(data.props, p.x, p.z, sd.alongX ? 'x' : 'z', sd.inward); }
+          { const p = pt(T, 1.15); benchProps(data.props, p.x, p.z, sd.alongX ? 'x' : 'z', sd.inward, undefined, (data.seats ??= [])); }
           put(T + 2.6, 0.3, H, 0.08, 0.08, 2.7, 0x8c9299, 'cyl'); // Schildmast
           put(T + 2.6, 0.3, H + 2.15, 0.5, 0.05, 0.5, 0xf2c200); // Haltestellenschild (gelb, grünes H)
           put(T + 2.6, 0.3, H + 2.24, 0.3, 0.07, 0.32, 0x1f7a3a);
@@ -824,7 +859,7 @@ function decorate(data: ChunkData, cx: number, cz: number) {
         }
         if (!stop && pr() < 0.15) { // Parkbank mit Lehne
           const t = 8 + pr() * 32;
-          const p = pt(t, 1.05); benchProps(data.props, p.x, p.z, sd.alongX ? 'x' : 'z', sd.inward);
+          const p = pt(t, 1.05); benchProps(data.props, p.x, p.z, sd.alongX ? 'x' : 'z', sd.inward, undefined, (data.seats ??= []));
         }
         if (pr() < 0.07) { // Briefkasten
           const t = 8 + pr() * 32, n0 = data.props.length;
@@ -892,7 +927,7 @@ function varyStreets(data: ChunkData, cx: number, cz: number) {
     if (!bl.park) continue;
     const x = bl.x, z = bl.z, v = Math.floor(vr() * 5), y = H + 0.01;
     const clear = (hw: number, hd: number) => { data.trees = data.trees.filter((t) => Math.abs(t.x - x) > hw || Math.abs(t.z - z) > hd); };
-    const bench = (px: number, pz: number, ry: boolean) => benchProps(data.props, px, pz, ry ? 'z' : 'x', -1);
+    const bench = (px: number, pz: number, ry: boolean) => benchProps(data.props, px, pz, ry ? 'z' : 'x', -1, undefined, (data.seats ??= []));
     if (v === 0) { // Teich
       clear(8, 6);
       data.props.push({ x, y, z, w: 15, h: 0.02, d: 11, color: 0x3a3a34 }, { x, y: y + 0.01, z, w: 14, h: 0.03, d: 10, color: 0x1e3d57 });

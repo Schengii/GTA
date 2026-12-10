@@ -1,7 +1,7 @@
 import { CHUNK_SIZE } from './dims';
 import { AIRPORT, airportY } from './terrain';
 import type { ChunkData } from './city';
-import { AIRPORT_RADAR, APRON_VEHICLES, PARKED_PLANES } from './siteLayout';
+import { AIRPORT_FIRE, AIRPORT_RADAR, AIRPORT_TANKS, APRON_VEHICLES, CAR_PARK, FLOODLIGHTS, PARKED_PLANES } from './siteLayout';
 
 /** Landebahn (Ost-West): Mittellinie z, Anfang (Schwelle West) und Ende (Ost), Breite. */
 export const RUNWAY = { z: -400, x0: 1935, x1: 2600, w: 26 };
@@ -10,14 +10,18 @@ export const TAXI_Z = -440;
 export const AIRPORT_DOOR = { x: 2155, z: -566 };
 export const AIRPORT_CENTER = { x: (AIRPORT.x0 + AIRPORT.x1) / 2, z: (AIRPORT.z0 + AIRPORT.z1) / 2 };
 /** Hubschrauberlandeplätze. */
-export const HELIPADS = [{ x: 2252, z: -495 }, { x: 2252, z: -525 }];
-const HELIPADS_Z2 = HELIPADS[1];
+export const HELIPADS = [{ x: 2252, z: -495 }, { x: 2252, z: -525 }, { x: 2262, z: -548 }];
 
 /** Flugfähige Maschinen (Abstellplätze, Heading nach Osten = π/2): Propellermaschine am Bahnanfang, Kleinjet am Rollweg, Hubschrauber am zweiten Landeplatz. */
-export const FLYABLES: { kind: 'plane' | 'heli'; name: string; x: number; z: number; heading: number; color: number; jet?: boolean; scale?: number }[] = [
+export const FLYABLES: { kind: 'plane' | 'heli'; name: string; x: number; z: number; heading: number; color: number; jet?: boolean; scale?: number; speed?: number }[] = [
   { kind: 'plane', name: 'Propellermaschine', x: 1975, z: -402, heading: Math.PI / 2, color: 0xe0a21f, scale: 0.75 },
   { kind: 'plane', name: 'Kleinjet', x: 2030, z: -470, heading: Math.PI / 2, color: 0x7a2fbf, jet: true, scale: 1.0 },
-  { kind: 'heli', name: 'Hubschrauber', x: HELIPADS_Z2.x, z: HELIPADS_Z2.z, heading: 0, color: 0xe8e8f0 },
+  { kind: 'heli', name: 'Hubschrauber', x: HELIPADS[1].x, z: HELIPADS[1].z, heading: 0, color: 0xe8e8f0 },
+  { kind: 'plane', name: 'Reiseflugzeug', x: 2010, z: -505, heading: Math.PI / 2, color: 0xf2f2f2, scale: 1.0 },
+  { kind: 'plane', name: 'Business-Jet', x: 2025, z: -535, heading: Math.PI / 2, color: 0xdfe3e8, jet: true, scale: 1.2, speed: 1.15 },
+  { kind: 'plane', name: 'Kunstflugmaschine', x: 1975, z: -427, heading: Math.PI / 2, color: 0xd9261c, scale: 0.7, speed: 1.2 },
+  { kind: 'heli', name: 'Rettungshubschrauber', x: HELIPADS[0].x, z: HELIPADS[0].z, heading: 0, color: 0xe0401c },
+  { kind: 'heli', name: 'Polizeihubschrauber', x: HELIPADS[2].x, z: HELIPADS[2].z, heading: 0, color: 0x1b2a4a },
 ];
 
 type P = (x: number, y: number, z: number, w: number, h: number, d: number, color: number) => void;
@@ -113,11 +117,30 @@ export function addAirport(data: ChunkData, cx: number, cz: number) {
   for (const av of APRON_VEHICLES) data.colliders.push({ x: av.x, z: av.z, r: 1.4, h: 2.6, y }, { x: av.x + av.r * 0.6, z: av.z, r: 1.3, h: 2.4, y }, { x: av.x - av.r * 0.6, z: av.z, r: 1.3, h: 2.4, y });
   data.colliders.push({ x: AIRPORT_RADAR.x, z: AIRPORT_RADAR.z, r: 2.6, h: 8, y });
   // Hubschrauberplätze
-  for (const [i, hp] of HELIPADS.entries()) {
+  for (const hp of HELIPADS) {
     P(hp.x, y + 0.05, hp.z, 16, 0.07, 16, 0x5c5f64); P(hp.x, y + 0.12, hp.z, 11, 0.02, 11, 0xe6e0c8);
     data.labels.push({ x: hp.x, y: y + 0.2, z: hp.z, ry: 0, w: 4.5, h: 4.5, text: 'H', style: 'parking' });
-    if (i === 0) data.colliders.push({ x: hp.x, z: hp.z, r: 2.4, h: 2.4, y }); // geparkter Hubschrauber (siteDecor.ts)
   }
+  // Weitere Ausstattung: Terminalfassade, Feuerwache, Parkplatz, Rollwegbefeuerung, Schilder, Tanks, Flutlichtmasten (Modelle: siteDecor.ts)
+  for (const sd of [-1, 1]) data.props.push({ x: 2130, y: y + 1.3, z: -585 + sd * 10.25, w: 66, h: 5.6, d: 0.1, color: 0x7ab8d6, shape: 'glass' }); // Glasfassade
+  T(2130, y + 9.9, -585, 74.8, 0.3, 20.8, 0x8a929a);
+  data.labels.push({ x: 2155, y: y + 5.4, z: -574.9, ry: 0, w: 5, h: 0.9, text: 'ABFLUG', style: 'poster' });
+  data.labels.push({ x: 2105, y: y + 5.4, z: -574.9, ry: 0, w: 5, h: 0.9, text: 'ANKUNFT', style: 'poster' });
+  data.labels.push({ x: 2040, y: y + 11.2, z: -586.9, ry: 0, w: 6, h: 1, text: 'HALLE 2', style: 'poster' });
+  for (const [k, tx] of [1950, 2238].entries()) data.labels.push({ x: tx + 6.5, y: y + 1.6, z: TAXI_Z + 4.5, ry: 0, w: 2.2, h: 1.0, text: 'A' + (k + 1), style: 'poster' }); // Rollwegschilder
+  for (const tx of [2070, 2130, 2195]) data.labels.push({ x: tx + 8, y: y + 1.6, z: -462, ry: 0, w: 2.2, h: 1.0, text: 'GATE', style: 'poster' });
+  B(AIRPORT_FIRE.x, AIRPORT_FIRE.z, AIRPORT_FIRE.w, AIRPORT_FIRE.d, AIRPORT_FIRE.h, 0xc9302c);
+  T(AIRPORT_FIRE.x, y, AIRPORT_FIRE.z, AIRPORT_FIRE.w + 0.4, 1.2, AIRPORT_FIRE.d + 0.4, 0x8a1f1a); T(AIRPORT_FIRE.x, y + AIRPORT_FIRE.h, AIRPORT_FIRE.z, AIRPORT_FIRE.w + 0.8, 0.5, AIRPORT_FIRE.d + 0.8, 0xe8e8e8);
+  for (const dx of [-7, 0, 7]) P(AIRPORT_FIRE.x + dx, y, AIRPORT_FIRE.z + AIRPORT_FIRE.d / 2 + 0.06, 5, 4.4, 0.12, 0xf2f2ee); // Rolltore
+  data.labels.push({ x: AIRPORT_FIRE.x, y: y + 5.6, z: AIRPORT_FIRE.z + AIRPORT_FIRE.d / 2 + 0.2, ry: 0, w: 12, h: 1.2, text: 'FLUGHAFEN-FEUERWEHR', style: 'poster' });
+  P(AIRPORT_FIRE.x, y + 0.04, AIRPORT_FIRE.z + 15, 28, 0.07, 14, 0x3a3c41); // Vorplatz
+  const cp = CAR_PARK; // Parkplatz mit Zufahrt vom Nordtor
+  P((cp.x0 + cp.x1) / 2, y + 0.04, (cp.z0 + cp.z1) / 2, cp.x1 - cp.x0, 0.07, cp.z1 - cp.z0, 0x34363b); P(2130, y + 0.045, (AIRPORT.z0 + cp.z0) / 2, 12, 0.07, cp.z0 - AIRPORT.z0 + 1, 0x34363b);
+  for (let x = cp.x0 + 6; x <= cp.x1 - 4; x += 6) for (const [z, len] of [[cp.z0 + 6, 9], [cp.z1 - 6, 9]] as const) P(x, y + 0.1, z, 0.14, 0.02, len, 0xf2f2ee);
+  data.labels.push({ x: cp.x1 - 2, y: y + 3.4, z: cp.z0 + 1, ry: 0, w: 3, h: 1.6, text: 'P', style: 'parking' });
+  for (let x = 1950; x < 2238; x += 24) data.glows.push({ x, y: y + 0.15, z: TAXI_Z + 5.4, w: 0.3, h: 0.2, d: 0.3, color: 0x4a8fff }); // blaue Rollwegbefeuerung
+  for (const t of AIRPORT_TANKS) data.colliders.push({ x: t.x, z: t.z, r: t.r, h: 5, y });
+  for (const f of FLOODLIGHTS) data.colliders.push({ x: f.x, z: f.z, r: 0.5, h: 14, y });
   // Tankwagen, Gepäckzug, Treppen, PAPI, Radar und Windsack: siteDecor.ts
   // Zaun um das ganze Gelände (mit Kollision), Tore zu den Landstraßen: Westen z = -480, Osten z = -560, Norden x = 2130
   const gates = (side: 'w' | 'e' | 'n' | 's', t: number) => (side === 'w' && Math.abs(t + 480) < 9) || (side === 'e' && (Math.abs(t + 560) < 9 || Math.abs(t - RUNWAY.z) < 20)) || (side === 'n' && Math.abs(t - 2130) < 9) || (side === 's' && Math.abs(t - 2130) < 9);

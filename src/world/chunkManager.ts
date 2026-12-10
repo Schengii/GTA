@@ -1,12 +1,12 @@
 import * as THREE from 'three';
 import { type Crown, crownOf } from '../render/cameraClip';
-import { BLOCK, CELL, CHUNK_SIZE, SIDEWALK_H, generateChunk, type Box, type ChunkData, type Collider, type PropShape } from './city';
+import { BLOCK, CELL, CHUNK_SIZE, SIDEWALK_H, generateChunk, type Box, type ChunkData, type Collider, type PropShape, type Seat } from './city';
 import { PROP_SHAPES, propGlassMat, lampPostGeo, lampGlowGeo, signalMastGeo, leafCrownGeo, pineCrownGeo, trunkGeo, leafCrownFarGeo, pineCrownFarGeo, trunkFarGeo } from './propShapes';
 import type { StationKind } from './civic';
 import { rayAabb, rayCylinder, type Ray } from '../combat/hitbox';
 import { patchAsphaltMaterial, patchPavingMaterial, patchBuildingMaterial, patchGrassMaterial, patchSidewalkMaterial, patchTerrainMaterial } from '../render/materials';
 import { BRIDGE_HALF, TUNNEL_HALF, TUNNEL_X, TUNNEL_Z, bridgeNear, isCityChunk, terrainColor, terrainHeightExact, TERRAIN_N, tunnelGapCell } from './terrain';
-import type { Axis, Light } from '../traffic/signals';
+import type { Axis, Light, LensState } from '../traffic/signals';
 import { buildLabelMeshes } from '../render/labels';
 
 const unitBox = new THREE.BoxGeometry(1, 1, 1).translate(0, 0.5, 0);
@@ -35,6 +35,8 @@ const dashMat = new THREE.MeshBasicMaterial({ color: 0xe8e2b0 });
 const zebraMat = new THREE.MeshBasicMaterial({ color: 0xe9e9e4 });
 const poleMat = new THREE.MeshLambertMaterial({ color: 0x444a50 });
 const lampMat = new THREE.MeshBasicMaterial({ color: 0xfff1b0 });
+/** Straßenlaternen an oder aus (Stromausfall). */
+export function setStreetPower(on: boolean) { lampMat.color.setHex(on ? 0xfff1b0 : 0x3a3830); }
 const trunkMat = new THREE.MeshLambertMaterial({ color: 0x6b4a2f });
 const crownMat = new THREE.MeshLambertMaterial({ color: 0x2f6b3a });
 const roundCrownMat = new THREE.MeshLambertMaterial({ color: 0x4a8f3c });
@@ -52,7 +54,7 @@ const signMat = new THREE.MeshBasicMaterial();
 const doorMatMat = new THREE.MeshBasicMaterial();
 const doorFrameMat = new THREE.MeshLambertMaterial({ color: 0xc8cdd2 });
 const doorLeafMat = new THREE.MeshLambertMaterial({ color: 0x4f7088 });
-export const SHOP_COLORS = { hotel: 0xb57edc, jewelry: 0xc9a227, house: 0xd9b99a, office: 0x6f8fb0, school: 0xb5523a, kinder: 0xf2c14e, kiosk: 0xe07b1a, bank: 0x2e9e5b, food: 0xf0a020, gun: 0xd03a2a, garage: 0x2f80e0, dealer: 0x20b2aa, home: 0x3ddc84, market: 0x3fa34d, hospital: 0xd0202a, police: 0x2a6bff, prison: 0xe0a21f, military: 0x6b8e3a, airport: 0x2f80e0, realtor: 0xe8c64a, tower: 0x2f80e0, hangar: 0x2f80e0, barracks: 0x6b8e3a, armory: 0x6b8e3a, infirmary: 0x6b8e3a } as const;
+export const SHOP_COLORS = { hotel: 0xb57edc, jewelry: 0xc9a227, house: 0xd9b99a, office: 0x6f8fb0, school: 0xb5523a, kinder: 0xf2c14e, church: 0xc9c3d6, library: 0xa07a52, cafe: 0xc98a5a, gym: 0x4aa0b8, kiosk: 0xe07b1a, bank: 0x2e9e5b, food: 0xf0a020, gun: 0xd03a2a, garage: 0x2f80e0, dealer: 0x20b2aa, home: 0x3ddc84, market: 0x3fa34d, hospital: 0xd0202a, police: 0x2a6bff, prison: 0xe0a21f, military: 0x6b8e3a, airport: 0x2f80e0, realtor: 0xe8c64a, tower: 0x2f80e0, hangar: 0x2f80e0, barracks: 0x6b8e3a, armory: 0x6b8e3a, infirmary: 0x6b8e3a } as const;
 const housingMat = new THREE.MeshLambertMaterial({ color: 0x1c1f23 });
 const lensMat = new THREE.MeshBasicMaterial();
 
@@ -76,6 +78,7 @@ interface LoadedChunk {
   atms: NonNullable<ChunkData['atms']>;
   pumps: NonNullable<ChunkData['pumps']>;
   stalls: NonNullable<ChunkData['stalls']>;
+  seats: NonNullable<ChunkData['seats']>;
   parking: ChunkData['parking'];
   busStops: ChunkData['busStops'];
   towers: ChunkData['towers'];
@@ -262,7 +265,7 @@ function buildChunk(data: ChunkData): LoadedChunk {
   });
   addDetail(am);
 
-  // Ampeln: Mast, Gehäuse, farbige Linse (Farbe wird je Phase gesetzt)
+  // Ampeln: Mast, Gehäuse, farbige Linse (Farbe wird je Phase gesetzt). `unitBox` steht mit der Unterkante auf y; Gehäuse (3,12 bis 4,42) sitzt am Mastkopf (4,6), Linsen liegen darin
   const sp = instanced(signalMastGeo, poleMat, data.signals.length, true);
   const sh = instanced(unitBox, housingMat, data.signals.length, true);
   const lens = instanced(unitBox, lensMat, data.signals.length * 3); // drei Linsen je Ampel
@@ -274,10 +277,10 @@ function buildChunk(data: ChunkData): LoadedChunk {
     q.setFromAxisAngle(yAxis, Math.atan2(-s.dx, -s.dz));
     mtx.compose(new THREE.Vector3(s.x, SIDEWALK_H, s.z), new THREE.Quaternion(), new THREE.Vector3(1, 1, 1));
     sp.setMatrixAt(i, mtx);
-    mtx.compose(new THREE.Vector3(s.x - s.dx * 0.05, SIDEWALK_H + 3.78, s.z - s.dz * 0.05), q, new THREE.Vector3(0.44, 1.3, 0.34));
+    mtx.compose(new THREE.Vector3(s.x - s.dx * 0.05, SIDEWALK_H + 3.12, s.z - s.dz * 0.05), q, new THREE.Vector3(0.44, 1.3, 0.34));
     sh.setMatrixAt(i, mtx);
     for (let k = 0; k < 3; k++) {
-      mtx.compose(new THREE.Vector3(s.x - s.dx * 0.24, SIDEWALK_H + 4.2 - k * 0.4, s.z - s.dz * 0.24), q, new THREE.Vector3(0.27, 0.27, 0.05));
+      mtx.compose(new THREE.Vector3(s.x - s.dx * 0.24, SIDEWALK_H + 3.97 - k * 0.4, s.z - s.dz * 0.24), q, new THREE.Vector3(0.27, 0.27, 0.05));
       lens.setMatrixAt(i * 3 + k, mtx);
       lens.setColorAt(i * 3 + k, col.setHex(k === 0 ? 0xff2a1a : LIGHT_DARK[LENS_ORDER[k]]));
     }
@@ -421,7 +424,7 @@ function buildChunk(data: ChunkData): LoadedChunk {
   }
   viewBox.expandByScalar(VIEW_PAD);
 
-  return { trees: data.trees, casterBox, viewBox, group, boxes: data.buildings, meshes, extras, lens, lensAxes, shops: data.shops, stations: data.stations ?? [], atms: data.atms ?? [], pumps: data.pumps ?? [], stalls: data.stalls ?? [], parking: data.parking, busStops: data.busStops, towers: data.towers, colliders: data.colliders, ox: 0, oz: 0, wild: data.kind === 'wild' };
+  return { trees: data.trees, casterBox, viewBox, group, boxes: data.buildings, meshes, extras, lens, lensAxes, shops: data.shops, stations: data.stations ?? [], atms: data.atms ?? [], pumps: data.pumps ?? [], stalls: data.stalls ?? [], seats: data.seats ?? [], parking: data.parking, busStops: data.busStops, towers: data.towers, colliders: data.colliders, ox: 0, oz: 0, wild: data.kind === 'wild' };
 }
 
 const GRID_CELL = 16;
@@ -475,8 +478,8 @@ export class ChunkManager {
     }
     return out;
   }
-  private lightX: Light = 'red';
-  private lightZ: Light = 'green';
+  private lightX: LensState = 'red';
+  private lightZ: LensState = 'green';
   constructor(private scene: THREE.Scene, private radius = 1) {}
 
   get loadedCount() { return this.chunks.size; }
@@ -500,6 +503,13 @@ export class ChunkManager {
     const out: { x: number; z: number }[] = [];
     for (const c of this.chunks.values()) for (const a of c.stalls) if (Math.hypot(a.x - x, a.z - z) < r) out.push(a);
     return out;
+  }
+
+  /** Nächster freier Bankplatz im Umkreis r (`taken` nennt belegte), oder null. */
+  seatNear(x: number, z: number, r: number, taken?: ReadonlySet<unknown>) {
+    let best: Seat | null = null, bd = r;
+    for (const c of this.chunks.values()) for (const a of c.seats) { if (taken?.has(a)) continue; const d = Math.hypot(a.x - x, a.z - z); if (d < bd) { bd = d; best = a; } }
+    return best;
   }
 
   /** Nächster Marktstand im Umkreis r, oder null. */
@@ -570,13 +580,13 @@ export class ChunkManager {
     const col = new THREE.Color();
     c.lensAxes.forEach((ax, i) => {
       const st = ax === 'x' ? this.lightX : this.lightZ;
-      for (let k = 0; k < 3; k++) c.lens.setColorAt(i * 3 + k, col.setHex(LENS_ORDER[k] === st ? LIGHT_COLORS[st] : LIGHT_DARK[LENS_ORDER[k]]));
+      for (let k = 0; k < 3; k++) c.lens.setColorAt(i * 3 + k, col.setHex(st !== 'off' && LENS_ORDER[k] === st ? LIGHT_COLORS[st] : LIGHT_DARK[LENS_ORDER[k]]));
     });
     if (c.lens.instanceColor) c.lens.instanceColor.needsUpdate = true;
   }
 
   /** Setzt die aktuellen Ampelfarben je Fahrtachse und färbt alle geladenen Signalköpfe um. */
-  setSignalStates(x: Light, z: Light) {
+  setSignalStates(x: LensState, z: LensState) {
     if (x === this.lightX && z === this.lightZ) return;
     this.lightX = x; this.lightZ = z;
     for (const c of this.chunks.values()) this.colorLenses(c);

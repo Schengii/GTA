@@ -160,7 +160,8 @@ function shotgun(): Geo {
   return toHand(p, 0.04);
 }
 
-function rifle(): Geo {
+/** Teile des Sturmgewehrs (vor `toHand`), Grundlage auch für das Selbstladegewehr. */
+function rifleParts(): Geo[] {
   const stock: [number, number][] = [[-0.065, 0.058], [-0.065, 0], [-0.12, -0.02], [-0.32, -0.048], [-0.32, 0.062], [-0.2, 0.066], [-0.12, 0.07]];
   const p: Geo[] = [
     vbox(0.044, 0.058, 0.27, 0, 0.03, 0.07, C.dark), // Gehäuse
@@ -185,7 +186,56 @@ function rifle(): Geo {
     ...trigger(0.01, 0),
   ];
   for (let k = 0; k < 4; k++) p.push(vbox(0.052, 0.012, 0.03, 0, 0.03, 0.245 + k * 0.06, C.oliveDark)); // Lüftungsschlitze im Handschutz
-  return toHand(p, 0.02);
+  return p;
+}
+const rifle = (): Geo => toHand(rifleParts(), 0.02);
+
+/** Selbstladegewehr: Sturmgewehr mit langem Lauf und Zielfernrohr. */
+function dmr(): Geo {
+  return toHand([
+    ...rifleParts(),
+    tube(0.034, 0.75, 0.92, 0.011, 0.011, C.dark, 8), // verlängerter Lauf
+    vbox(0.022, 0.03, 0.02, 0, 0.098, 0.0, C.poly), vbox(0.022, 0.03, 0.02, 0, 0.098, 0.2, C.poly), // Montage
+    tube(0.128, -0.04, 0.3, 0.021, 0.021, C.poly, 10), // Zielfernrohr
+    tube(0.128, 0.3, 0.36, 0.027, 0.027, C.poly, 10), tube(0.128, -0.075, -0.04, 0.026, 0.026, C.poly, 10),
+    vbox(0.03, 0.03, 0.002, 0, 0.128, 0.362, C.lens), vbox(0.03, 0.03, 0.002, 0, 0.128, -0.0755, C.lens),
+  ], 0.02);
+}
+
+/** Leichtes MG: kurzer Kasten, langer Lauf mit Mantel, Kastenmagazin, Zweibein, Tragegriff. */
+function lmg(): Geo {
+  const stock: [number, number][] = [[-0.065, 0.058], [-0.065, 0], [-0.14, -0.02], [-0.34, -0.05], [-0.34, 0.06], [-0.14, 0.07]];
+  return toHand([
+    vbox(0.05, 0.075, 0.34, 0, 0.03, 0.05, C.dark), // Gehäuse
+    vbox(0.04, 0.02, 0.3, 0, 0.082, 0.05, C.steel), // Deckel
+    tube(0.035, 0.22, 0.85, 0.012, 0.012, C.dark, 8), // Lauf
+    tube(0.035, 0.2, 0.55, 0.026, 0.026, C.olive, 8), // Laufmantel
+    tube(0.035, 0.85, 0.92, 0.016, 0.016, C.steel, 8), // Mündungsfeuerdämpfer
+    vbox(0.014, 0.04, 0.014, 0, 0.115, 0.1, C.light), vbox(0.014, 0.04, 0.014, 0, 0.115, 0.3, C.light), vbox(0.012, 0.012, 0.22, 0, 0.138, 0.2, C.light), // Tragegriff
+    vbox(0.06, 0.11, 0.1, 0, -0.08, 0.07, C.oliveDark), vbox(0.062, 0.012, 0.104, 0, -0.14, 0.07, C.steel), // Kastenmagazin
+    rod(0.018, 0.02, 0.5, 0.04, -0.11, 0.6, 0.005, C.light, 4), rod(-0.018, 0.02, 0.5, -0.04, -0.11, 0.6, 0.005, C.light, 4), // Zweibein
+    side(stock, 0.045, C.olive),
+    side([[-0.34, -0.05], [-0.34, 0.06], [-0.36, 0.06], [-0.36, -0.052]], 0.048, C.rubber),
+    ...pistolGrip(0.0, 0.0, 0.1, 0.034),
+    ...trigger(0.01, 0),
+  ], 0.02);
+}
+
+/** Kampfschrotflinte: Halbautomat mit Rohrmagazin unter dem Lauf und Schiene. */
+function autoshot(): Geo {
+  const stock: [number, number][] = [[-0.025, 0.058], [-0.025, 0], [-0.07, -0.035], [-0.13, -0.05], [-0.36, -0.075], [-0.36, 0.05], [-0.12, 0.05], [-0.06, 0.058]];
+  return toHand([
+    vbox(0.046, 0.07, 0.2, 0, 0.03, 0.06, C.dark), // Gehäuse
+    vbox(0.02, 0.01, 0.3, 0, 0.07, 0.1, C.poly), // Schiene
+    tube(0.05, 0.16, 0.72, 0.012, 0.012, C.steel, 10), // Lauf
+    tube(0.05, 0.72, 0.74, 0.0135, 0.0135, C.muzzle, 10),
+    tube(0.015, 0.2, 0.62, 0.013, 0.013, C.dark, 10), // Rohrmagazin
+    tube(0.015, 0.62, 0.64, 0.014, 0.014, C.light, 8),
+    vbox(0.042, 0.05, 0.2, 0, 0.0, 0.42, C.oliveDark), // Vorderschaft
+    side(stock, 0.04, C.poly),
+    ...pistolGrip(0.0, 0.0, 0.1, 0.034),
+    ...trigger(0.02, 0),
+  ], 0.02);
 }
 
 function grenade(): Geo {
@@ -215,7 +265,7 @@ function bat(): Geo {
   return g;
 }
 
-const BUILD: Record<HeldId, () => Geo> = { pistol, revolver, smg, shotgun, rifle, sniper, grenade, bat };
+const BUILD: Record<HeldId, () => Geo> = { pistol, revolver, smg, shotgun, rifle, sniper, grenade, bat, autoshot, dmr, lmg };
 const geos = new Map<HeldId, Geo>();
 const material = new THREE.MeshLambertMaterial({ vertexColors: true });
 
@@ -252,4 +302,8 @@ export const AIM_POSES: Partial<Record<HeldId, AimPose>> = {
   rifle: { armR: [-0.745, -0.052, -0.892], elbowR: -1.615, wrist: [0.599, 0.528, 0.208], armL: [-1.024, 0.4, -0.435], elbowL: -0.762, spine: 0.55 },
   // gleicher Griff wie das Sturmgewehr (Pistolengriff an gleicher Stelle, Vorderschaft ähnlich weit vorn)
   sniper: { armR: [-0.745, -0.052, -0.892], elbowR: -1.615, wrist: [0.599, 0.528, 0.208], armL: [-1.024, 0.4, -0.435], elbowL: -0.762, spine: 0.55 },
+  // Neuere Langwaffen: gleiche Anschläge wie ihre Verwandten (Gewehr bzw. Schrotflinte)
+  dmr: { armR: [-0.745, -0.052, -0.892], elbowR: -1.615, wrist: [0.599, 0.528, 0.208], armL: [-1.024, 0.4, -0.435], elbowL: -0.762, spine: 0.55 },
+  lmg: { armR: [-0.745, -0.052, -0.892], elbowR: -1.615, wrist: [0.599, 0.528, 0.208], armL: [-1.024, 0.4, -0.435], elbowL: -0.762, spine: 0.55 },
+  autoshot: { armR: [-0.871, -0.028, -0.978], elbowR: -1.511, wrist: [0.542, 0.674, 0.224], armL: [-1.443, 0.369, -1.569], elbowL: -0.495, spine: 0.55 },
 };

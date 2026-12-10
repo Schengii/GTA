@@ -389,6 +389,21 @@ describe('Läden', () => {
     expect(buy('food', 1, ctx({}, s)).ok).toBe(false);
     expect(s.money).toBe(5);
   });
+  it('Café: Kaffee und Kuchen heilen, nur mit Geld und nur wenn verletzt', () => {
+    const s = new PlayerStats();
+    expect(buy('cafe', 0, ctx({}, s)).ok).toBe(false); // topfit
+    s.health = 30;
+    const m = s.money;
+    expect(buy('cafe', 0, ctx({}, s)).ok).toBe(true);
+    expect(s.health).toBe(70);
+    expect(s.money).toBe(m - SHOPS.cafe.items[0].price);
+    s.health = 10;
+    expect(buy('cafe', 1, ctx({}, s)).ok).toBe(true);
+    expect(s.health).toBe(100);
+    s.health = 10; s.money = 1;
+    expect(buy('cafe', 1, ctx({}, s)).ok).toBe(false); // zu wenig Geld
+    expect(s.health).toBe(10);
+  });
   it('Waffenladen: Weste und einmaliger Umbau', () => {
     const s = new PlayerStats(); s.money = 1000;
     expect(buy('gun', 0, ctx({}, s)).ok).toBe(true);
@@ -488,7 +503,7 @@ describe('Autohaus', () => {
   });
 });
 
-import { Loadout } from '../combat/weapons';
+import { Loadout, WEAPONS } from '../combat/weapons';
 describe('Waffenladen: Waffen und Munition', () => {
   const mk = (money: number) => { const s = new PlayerStats(); s.money = money; const lo = new Loadout(); return { s, lo, ctx: { stats: s, repair: () => 'none' as const, recolor: () => false, loadout: lo } }; };
   it('neue Waffen kosten, kommen geladen und werden gleich gewählt; doppelt kaufen geht nicht', () => {
@@ -686,6 +701,57 @@ describe('Kampfpanzer kaufen', () => {
     let called = false;
     expect(buy('military', idx, ctx({ deliverTank: () => (called = true) })).ok).toBe(false);
     expect(called).toBe(false);
+  });
+});
+
+describe('Militärausrüstung kaufen', () => {
+  const ctx = (over: Partial<ShopCtx> = {}, stats = new PlayerStats()): ShopCtx => ({ stats, repair: () => 'ok', recolor: () => true, ...over });
+  const rich = () => { const s = new PlayerStats(); s.money = 1e6; return s; };
+  it('Leichtes MG im Kommando: einmal, mit Magazin und Vorrat', () => {
+    const s = rich(), lo = new Loadout();
+    expect(buy('military', 6, ctx({ loadout: lo }, s)).ok).toBe(true);
+    expect(lo.owned.has('lmg')).toBe(true);
+    expect(lo.current).toBe('lmg');
+    expect(lo.ammo.lmg.mag).toBe(75);
+    const m = s.money;
+    expect(buy('military', 6, ctx({ loadout: lo }, s)).ok).toBe(false);
+    expect(s.money).toBe(m);
+  });
+  it('Jeep und Radpanzer: der Typ geht an die Lieferung, gezahlt wird nur bei Erfolg', () => {
+    const got: string[] = [];
+    const s = rich();
+    expect(buy('military', 7, ctx({ deliverTank: (k) => { got.push(k ?? ''); return false; } }, s)).ok).toBe(false);
+    expect(s.money).toBe(1e6);
+    expect(buy('military', 7, ctx({ deliverTank: (k) => { got.push(k ?? ''); return true; } }, s)).ok).toBe(true);
+    expect(buy('military', 8, ctx({ deliverTank: (k) => { got.push(k ?? ''); return true; } }, s)).ok).toBe(true);
+    expect(got).toEqual(['jeep', 'jeep', 'apc']);
+    expect(s.money).toBe(1e6 - SHOPS.military.items[7].price - SHOPS.military.items[8].price);
+  });
+  it('Kampfhubschrauber und Militärjet laufen über die Flotte', () => {
+    const asked: string[] = [];
+    const r = (i: number) => buy('military', i, ctx({ buyFleet: (k) => { asked.push(k); return { ok: true, msg: 'ok' }; } }, rich()));
+    expect(r(9).ok).toBe(true); expect(r(10).ok).toBe(true);
+    expect(asked).toEqual(['mheli', 'mjet']);
+    expect(buy('military', 9, ctx({}, rich())).ok).toBe(false); // ohne Flugdienst
+  });
+  it('Waffenladen: Kampfschrotflinte und Selbstladegewehr, jede nur einmal', () => {
+    const s = rich(), lo = new Loadout();
+    expect(SHOPS.gun.items).toHaveLength(12);
+    expect(buy('gun', 10, ctx({ loadout: lo }, s)).ok).toBe(true);
+    expect(buy('gun', 11, ctx({ loadout: lo }, s)).ok).toBe(true);
+    expect(lo.owned.has('autoshot') && lo.owned.has('dmr')).toBe(true);
+    expect(buy('gun', 10, ctx({ loadout: lo }, s)).ok).toBe(false);
+    expect(buy('gun', 11, ctx({ loadout: lo }, s)).ok).toBe(false);
+  });
+  it('neue Waffen überstehen Speichern und Laden, Schrot trifft mit vielen Kugeln', () => {
+    const lo = new Loadout();
+    for (const id of ['autoshot', 'dmr', 'lmg'] as const) lo.give(id);
+    const back = Loadout.fromJSON(JSON.parse(JSON.stringify(lo.toJSON())));
+    expect([...back.owned].sort()).toEqual([...lo.owned].sort());
+    expect(back.ammo.lmg).toEqual(lo.ammo.lmg);
+    expect(WEAPONS.autoshot.pellets).toBeGreaterThan(1);
+    expect(WEAPONS.dmr.scope).toBeGreaterThan(0);
+    expect(WEAPONS.lmg.cooldown).toBeLessThan(WEAPONS.rifle.cooldown);
   });
 });
 

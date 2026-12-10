@@ -31,6 +31,13 @@ export const CREW: Record<CrewRole, readonly [CrewOption, CrewOption]> = {
 };
 export type CrewPick = Record<CrewRole, 0 | 1>;
 
+export type HeistTarget = 'bank' | 'jewelry' | 'convoy';
+/** Ziele: Bank (große Beute, langer Tresor) oder Juwelier (kleiner, schneller). */
+export const TARGETS: Record<HeistTarget, { name: string; desc: string; loot: number; vault: number; noun: string }> = {
+  bank: { name: 'Bank', desc: 'große Beute, Tresor braucht Zeit', loot: 1, vault: 1, noun: 'Bank' },
+  jewelry: { name: 'Juwelier', desc: 'kleinere Beute, Tresor in kurzer Zeit offen', loot: 0.45, vault: 0.6, noun: 'Juwelier' },
+  convoy: { name: 'Geldtransporter-Konvoi', desc: 'kein Gebäude: Transporter abfangen und ins Versteck fahren, hohe Hitze', loot: 0.7, vault: 0, noun: 'Konvoi' },
+};
 export const HEIST_BASE = 40_000;
 /** Jede abgeschlossene Runde erhöht die Beute, höchstens viermal. */
 export const HEIST_STEP = 0.15;
@@ -41,35 +48,55 @@ export const HEIST_HIDEOUT = { ci: -3, cj: 3 } as const;
 export const HEIST_TAG = 'heist-car';
 /** Story-Hitze (wird in storyExec mit 3 multipliziert): 9 → 4 Sterne, 13 → 5 Sterne. */
 export const HEIST_HEAT: readonly [number, number] = [9, 13];
+/** Konvoi: Profi-Hacker stört den Peilsender (weniger Hitze), Anfänger-Fahrer kennt die Route schlecht (Zeitlimit). */
+export const CONVOY_HACK_HEAT_CUT = 3;
+export const CONVOY_ROUTE_LIMIT = 150;
 export const VAULT_SECONDS: readonly [number, number] = [25, 60];
 
-export const heistLoot = (done: number) => Math.round(HEIST_BASE * (1 + HEIST_STEP * Math.min(done, 4)));
+export const heistLoot = (done: number, t: HeistTarget = 'bank') => Math.round(HEIST_BASE * TARGETS[t].loot * (1 + HEIST_STEP * Math.min(done, 4)));
 export const crewCut = (p: CrewPick) => CREW_ROLES.reduce((a, r) => a + CREW[r][p[r]].cut, 0);
-export const heistPayout = (done: number, p: CrewPick) => Math.round(heistLoot(done) * (1 - crewCut(p)));
+export const heistPayout = (done: number, p: CrewPick, t: HeistTarget = 'bank') => Math.round(heistLoot(done, t) * (1 - crewCut(p)));
 
 /** Fortschrittswerte, die der Raub liest und schreibt (Teil von ProgressData). */
 export interface HeistProgress { heists: number; heistAt: number; playSeconds: number }
 export const heistReady = (storyDone: boolean, p: HeistProgress) => storyDone && p.playSeconds >= p.heistAt;
 
-export function makeHeistChapter(o: { bank: { x: number; z: number }; pick: CrewPick; done: number }, d: Pick<HeistDeps, 'cellOf' | 'money'>): Chapter {
-  const { pick, done } = o, { cellOf, money } = d;
+export function makeHeistChapter(o: { bank: { x: number; z: number }; pick: CrewPick; done: number; target?: HeistTarget }, d: Pick<HeistDeps, 'cellOf' | 'money'>): Chapter {
+  const { pick, done } = o, { cellOf, money } = d, target = o.target ?? 'bank', T = TARGETS[target];
   const hacker = CREW.hacker[pick.hacker], driver = CREW.driver[pick.driver], gunman = CREW.gunman[pick.gunman];
   const first = (n: string) => n.split(' ')[0];
   const drop = { ci: cellOf(o.bank.x), cj: cellOf(o.bank.z) }; // Kreuzung bei der Bank
   const carCell = { ci: HEIST_CONTACT.ci + 1, cj: HEIST_CONTACT.cj + 1 };
-  const pay = heistPayout(done, pick);
+  const pay = heistPayout(done, pick, target);
+  if (target === 'convoy') {
+    const van = { ci: HEIST_CONTACT.ci + 3, cj: HEIST_CONTACT.cj };
+    return {
+      id: 'bankraub', title: `Großauftrag: Konvoi-Überfall ${done + 1}`, start: HEIST_CONTACT, reward: pay,
+      intro: [
+        { who: 'Vera', text: `${first(hacker.name)} stört den Peilsender, ${first(driver.name)} kennt die Route, ${first(gunman.name)} hält den Begleitschutz auf Abstand.` },
+        { who: 'Vera', text: `Der Transporter trägt etwa ${money(heistLoot(done, target))}. Nach dem Anteil der Crew bleiben dir ${money(pay)}.` },
+        { who: 'Vera', text: 'Schnapp dir den Transporter, bring ihn ins Versteck und schüttle die Polizei ab. Sie sind sofort hinter dir her.' },
+      ],
+      objectives: [
+        { type: 'steal', tag: HEIST_TAG, spec: 'van', ...van, heat: Math.max(1, HEIST_HEAT[pick.gunman] - (pick.hacker === 0 ? CONVOY_HACK_HEAT_CUT : 0)), text: 'Den Geldtransporter des Konvois nehmen' },
+        { type: 'deliver', tag: HEIST_TAG, radius: 12, ...HEIST_HIDEOUT, ...(pick.driver === 1 ? { timeLimit: CONVOY_ROUTE_LIMIT } : {}), text: `Den Transporter ins Versteck fahren${pick.driver === 1 ? ` (${CONVOY_ROUTE_LIMIT} s)` : ''}` },
+        { type: 'escape', heat: 0, text: 'Die Polizei abschütteln' },
+      ],
+      outro: [{ who: 'Vera', text: `Sauber gelaufen. Die Crew ist bezahlt, ${money(pay)} gehören dir.` }],
+    };
+  }
   return {
-    id: 'bankraub', title: `Großauftrag: Bankraub ${done + 1}`, start: HEIST_CONTACT, reward: pay,
+    id: 'bankraub', title: `Großauftrag: ${target === 'bank' ? 'Bankraub' : 'Juwelenraub'} ${done + 1}`, start: HEIST_CONTACT, reward: pay,
     intro: [
       { who: 'Vera', text: `${first(hacker.name)} macht den Tresor, ${first(driver.name)} besorgt den Wagen, ${first(gunman.name)} sichert ab.` },
-      { who: 'Vera', text: `In der Bank liegen etwa ${money(heistLoot(done))}. Nach dem Anteil der Crew bleiben dir ${money(pay)}.` },
-      { who: 'Vera', text: 'Hol den Fluchtwagen, stell ihn an der Bank ab, und dann rein. Bleib drin, bis der Tresor offen ist.' },
+      { who: 'Vera', text: `Im Ziel (${T.noun}) liegen etwa ${money(heistLoot(done, target))}. Nach dem Anteil der Crew bleiben dir ${money(pay)}.` },
+      { who: 'Vera', text: 'Hol den Fluchtwagen, stell ihn am Ziel ab, und dann rein. Bleib drin, bis der Tresor offen ist.' },
     ],
     objectives: [
       { type: 'steal', tag: HEIST_TAG, spec: pick.driver === 0 ? 'sport' : 'sedan', ...carCell, text: `${first(driver.name)}s Fluchtwagen holen` },
-      { type: 'deliver', tag: HEIST_TAG, radius: 10, ...drop, text: 'Den Fluchtwagen an der Bank abstellen' },
-      { type: 'enter', kind: 'bank', x: o.bank.x, z: o.bank.z, text: 'Die Bank betreten' },
-      { type: 'hold', kind: 'bank', x: o.bank.x, z: o.bank.z, seconds: VAULT_SECONDS[pick.hacker], heat: HEIST_HEAT[pick.gunman], text: `${first(hacker.name)} knackt den Tresor – in der Bank bleiben` },
+      { type: 'deliver', tag: HEIST_TAG, radius: 10, ...drop, text: `Den Fluchtwagen am Ziel (${T.noun}) abstellen` },
+      { type: 'enter', kind: target as 'bank' | 'jewelry', x: o.bank.x, z: o.bank.z, text: `${T.noun === 'Bank' ? 'Die Bank' : 'Den Juwelier'} betreten` },
+      { type: 'hold', kind: target, x: o.bank.x, z: o.bank.z, seconds: Math.round(VAULT_SECONDS[pick.hacker] * T.vault), heat: HEIST_HEAT[pick.gunman], text: `${first(hacker.name)} knackt den Tresor – in der Bank bleiben` },
       { type: 'deliver', tag: HEIST_TAG, radius: 12, ...HEIST_HIDEOUT, text: 'Zurück zum Fluchtwagen und ab zum Versteck' },
       { type: 'escape', heat: 0, text: 'Die Polizei abschütteln' },
     ],
@@ -83,8 +110,8 @@ export interface HeistEnv extends HeistDeps {
   storyDone(): boolean;
   /** Läuft gerade etwas anderes (Story, Nebenauftrag, Mission)? Dann wird nicht geplant. */
   busy(): boolean;
-  /** Nächste Bank zum Punkt (Eingang), null wenn keine geladen ist. */
-  findBank(x: number, z: number): { x: number; z: number } | null;
+  /** Nächstes Ziel (Bank oder Juwelier) zum Punkt (Eingang), null wenn keine geladen ist. */
+  findBank(x: number, z: number, kind?: HeistTarget): { x: number; z: number } | null;
   /** Auswahl anzeigen; `onPick(i)` oder `onCancel()`. */
   choose(title: string, sub: string, options: { label: string; desc: string }[], onPick: (i: number) => void, onCancel: () => void): void;
   /** Auswahl schließen und weiterspielen. */
@@ -109,19 +136,29 @@ export function createHeistDirector(env: HeistEnv) {
   const preview = { phase: 'offer', chapter: makeHeistChapter({ bank: contact, pick: { hacker: 0, driver: 0, gunman: 0 }, done: 0 }, env) };
 
   function plan(px: number, pz: number) {
-    const bank = env.findBank(px, pz);
-    if (!bank) { env.banner('KEINE BANK IN DER NÄHE GEFUNDEN'); return; }
     planning = true;
+    const targets = Object.keys(TARGETS) as HeistTarget[];
+    env.choose('Raub planen: Ziel', `Beute je nach Ziel, ${env.money(heistLoot(env.progress().heists))} bei der Bank.`,
+      targets.map((t) => ({ label: TARGETS[t].name, desc: TARGETS[t].desc })),
+      (i) => {
+        const target = targets[i], bank = target === 'convoy' ? { x: px, z: pz } : env.findBank(px, pz, target);
+        if (!bank) { planning = false; env.closeChoice(); env.banner(`KEIN ${TARGETS[target].noun.toUpperCase()} IN DER NÄHE GEFUNDEN`); return; }
+        crew(bank, target);
+      },
+      () => { planning = false; env.closeChoice(); });
+  }
+
+  function crew(bank: { x: number; z: number }, target: HeistTarget) {
     const pick: Partial<CrewPick> = {};
     const ask = (k: number) => {
       if (k >= CREW_ROLES.length) {
         planning = false;
         env.closeChoice();
-        runner = env.runner(makeHeistChapter({ bank, pick: pick as CrewPick, done: env.progress().heists }, env));
+        runner = env.runner(makeHeistChapter({ bank, pick: pick as CrewPick, done: env.progress().heists, target }, env));
         return;
       }
       const role = CREW_ROLES[k];
-      env.choose(`Bankraub planen: ${CREW_TITLES[role]}`, `Beute etwa ${env.money(heistLoot(env.progress().heists))}, die Crew bekommt ihren Anteil.`,
+      env.choose(`Raub planen: ${CREW_TITLES[role]}`, `Beute etwa ${env.money(heistLoot(env.progress().heists, target))}, die Crew bekommt ihren Anteil.`,
         CREW[role].map((c) => ({ label: `${c.name} · ${Math.round(c.cut * 100)} %`, desc: c.desc })),
         (i) => { pick[role] = i === 0 ? 0 : 1; ask(k + 1); },
         () => { planning = false; env.closeChoice(); });

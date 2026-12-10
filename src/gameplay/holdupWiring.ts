@@ -1,5 +1,6 @@
 import * as THREE from 'three';
-import { createHuman, randomLook } from '../npc/human';
+import { createHuman, randomLook, type HumanOpts } from '../npc/human';
+import { LOOKS, driverLookFor } from '../npc/driverLook';
 import { createShopHoldup, createVanHeist } from './holdup';
 import { groundHeight } from '../world/city';
 import { BANKVAN_SPEC, JEWELVAN_SPEC } from '../traffic/trafficManager';
@@ -28,7 +29,7 @@ export interface VanHeistEnv {
   canBeShot(): boolean;
   aimKeyDown(): boolean;
   releaseTraffic(v: Vehicle): void;
-  spawnEjected(x: number, z: number, y: number, heading: number): void;
+  spawnEjected(x: number, z: number, y: number, heading: number, look?: HumanOpts): void;
   alarm(x: number, z: number, radius: number, level: number): void;
   /** Der Überfall beginnt bei (x, z): Zeugen und Beamte in der Nähe reagieren (einmal je Überfall). */
   witnessed?(x: number, z: number): void;
@@ -78,12 +79,12 @@ export function createVanHeistRunner(env: VanHeistEnv) {
       evacuate: () => {
         env.releaseTraffic(v); // Wagen steht still
         const y = v.group.position.y, c = Math.cos(v.heading), sn = Math.sin(v.heading);
-        env.spawnEjected(v.x + c * 0.8, v.z - sn * 0.8, y, v.heading); // Fahrer
+        env.spawnEjected(v.x + c * 0.8 + sn * v.doorZ, v.z - sn * 0.8 + c * v.doorZ, y, v.heading, driverLookFor(v.spec)); // Fahrer
         if (guard) { // Wachmann steigt aus, geht in Deckung hinter die offene Beifahrertür und zielt
-          const gh = createHuman(randomLook());
+          const gh = createHuman({ ...LOOKS.guard, hairStyle: 2, hair: 0x2a1c12 }); // Wachmann in Dienstkleidung
           gh.group.position.set(v.x - c * 1.9 + sn * 1.3, y, v.z + sn * 1.9 + c * 1.3);
           gh.setAim(true); env.scene.add(gh.group); guardHuman = gh;
-        } else env.spawnEjected(v.x - c * 0.8, v.z + sn * 0.8, y, v.heading + Math.PI); // Beifahrer; der Wachmann im Geldtransporter bleibt drin und schießt
+        } else env.spawnEjected(v.x - c * 0.8 + sn * v.doorZ, v.z + sn * 0.8 + c * v.doorZ, y, v.heading + Math.PI, driverLookFor(v.spec)); // Beifahrer; der Wachmann im Geldtransporter bleibt drin und schießt
       },
       openDoor: (k) => {
         if (!flap) {
@@ -105,7 +106,7 @@ export function createVanHeistRunner(env: VanHeistEnv) {
       guardFlee: () => {
         const gp = guardHuman?.group.position;
         removeGuard();
-        env.spawnEjected(gp ? gp.x : v.x, gp ? gp.z : v.z, v.group.position.y, v.heading + Math.PI);
+        env.spawnEjected(gp ? gp.x : v.x, gp ? gp.z : v.z, v.group.position.y, v.heading + Math.PI, driverLookFor(v.spec));
         env.banner('DER WACHMANN GIBT AUF');
       },
       dropLoot: () => {

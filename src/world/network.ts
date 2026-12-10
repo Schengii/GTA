@@ -28,6 +28,8 @@ export const isMainLine = (line: number) => mod(line, MAIN_EVERY) === 0;
  */
 export function segment(axis: Axis, line: number, p: number): Segment {
   if (isMainLine(line)) return { type: 'main', dir: 1 };
+  // Hauptbahnhof: Straße nördlich des Bahnhofsplatzes und südlich des Busbahnhofs sind immer in beide Richtungen offen (Buslinien, world/hub.ts)
+  if (axis === 'x' && p === -2 && (line === 2 || line === 5)) return { type: 'side', dir: 1 };
   if (mod(p, MAIN_EVERY) !== 1) return { type: 'side', dir: 1 };
   const h = hashCoords(axis === 'x' ? p : line, axis === 'x' ? line : p, axis === 'x' ? 4242 : 2424);
   const r = (h % 1000) / 1000;

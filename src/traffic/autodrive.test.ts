@@ -10,7 +10,7 @@ const freeWorld = { pushOutCircle: () => null } as unknown as ChunkManager;
 /** Fahrzeug-Attrappe, die sich nie bewegt: für Festfahren, Umsetzen und Wegpunkt-Logik ohne Physik. */
 function stuckCar(x: number, z: number, heading: number) {
   const calls = { sync: 0 };
-  const v = { x, z, speed: 0, heading, spec: { width: 2 }, sync: () => { calls.sync++; }, update: () => {} };
+  const v = { x, z, speed: 0, heading, spec: { width: 2 }, group: { position: { y: 0 } }, sync: () => { calls.sync++; }, update: () => {} };
   return { v: v as unknown as Vehicle, raw: v, calls };
 }
 

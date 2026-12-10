@@ -15,6 +15,8 @@ export interface Human {
   crouch(k: number): void;
   /** Auf beide Knie gehen (0..1): Oberschenkel senkrecht, Schienbeine nach hinten am Boden (Festnahme). */
   kneel(k: number): void;
+  /** Sitzen auf einer Bank (0..1): Oberschenkel waagerecht, Schienbeine senkrecht, Hände im Schoß; Sitzfläche etwa 0,46 m über dem Standpunkt. */
+  sit(k: number): void;
   /** Beide Arme nach oben (Hände hoch): 0 = unten, 1 = ganz oben. Wirkt bei animate(). */
   handsUp(k: number): void;
   /** Nachladen: Fortschritt 0..1 (0 = aus). Waffe wird vor die Brust genommen, gekippt, Magazin gewechselt. Wirkt bei animate(). */
@@ -130,7 +132,7 @@ export function createHuman(opts: HumanOpts): Human {
   const hand = new THREE.Group();
   hand.position.set(0, -B.foreArm - 0.04, 0.02);
   elbowR.add(hand);
-  let fallK = 0, kneelK = 0;
+  let fallK = 0, kneelK = 0, sitK = 0;
   let swimOn = false, swimK = 0, swimLay = 0, swimPh = 0, wasSwim = false;
   const smooth = (x: number) => { const t = Math.max(0, Math.min(1, x)); return t * t * (3 - 2 * t); };
   /** Zusammenbruch: erst knicken die Knie ein (buckle), dann kippt der Körper nach hinten (tip) und liegt flach. */
@@ -206,10 +208,10 @@ export function createHuman(opts: HumanOpts): Human {
       headJ.rotation.x = -(spine.rotation.x - gait.posture) * 0.6 + 0.03 * amp + gait.posture * 0.3;
       headJ.rotation.z = 0;
       // Auf und Ab: am höchsten über dem Standbein (zweimal je Doppelschritt), beim Laufen mit Flugphase stärker
-      if (crouchK <= 0 && inner.rotation.x === 0) inner.position.y = Math.abs(cs) * (0.028 + 0.04 * run) * gait.bounce * amp * s;
+      if (crouchK <= 0 && sitK <= 0 && inner.rotation.x === 0) inner.position.y = Math.abs(cs) * (0.028 + 0.04 * run) * gait.bounce * amp * s;
       // Ruhehaltung: nur im Stand und ohne andere Haltung; Wechsel weich überblendet
       armL.rotation.y = 0; armR.rotation.y = 0; // Drehung um die Oberarmachse nur aus Ruhehaltung oder Anschlag
-      const free = !aim && gripK <= 0 && handsK <= 0 && !waving && !calling && reloadK <= 0 && crouchK <= 0 && kneelK <= 0 && fallK <= 0;
+      const free = !aim && gripK <= 0 && handsK <= 0 && !waving && !calling && reloadK <= 0 && crouchK <= 0 && kneelK <= 0 && sitK <= 0 && fallK <= 0;
       if (free && v < 0.05) {
         if ((poseT -= dt) <= 0) { poseT = 4 + r() * 8; poseIdx = r() < 0.4 ? 0 : 1 + Math.floor(r() * (POSES.length - 1)); }
       } else { poseIdx = 0; }
@@ -243,6 +245,18 @@ export function createHuman(opts: HumanOpts): Human {
         kneeL.rotation.x = kneeL.rotation.x * (1 - kneelK) + a; kneeR.rotation.x = kneeR.rotation.x * (1 - kneelK) + a;
         inner.rotation.y *= 1 - kneelK; inner.rotation.z *= 1 - kneelK;
         inner.position.y = -B.shin * s * (1 - Math.cos(Math.min(a, Math.PI / 2)));
+        wasCrouched = true;
+      }
+      if (sitK > 0) { // Sitzen: Beine im rechten Winkel, Hüfte sinkt auf Bankhöhe, Hände ruhen auf den Oberschenkeln
+        const th = (Math.PI / 2) * sitK;
+        legL.rotation.x = legL.rotation.x * (1 - sitK) - th; legR.rotation.x = legR.rotation.x * (1 - sitK) - th;
+        kneeL.rotation.x = kneeL.rotation.x * (1 - sitK) + th; kneeR.rotation.x = kneeR.rotation.x * (1 - sitK) + th;
+        if (!aim) {
+          armL.rotation.x = armL.rotation.x * (1 - sitK) - 0.6 * sitK; armR.rotation.x = armR.rotation.x * (1 - sitK) - 0.6 * sitK;
+          elbowL.rotation.x = elbowL.rotation.x * (1 - sitK) - 0.9 * sitK; elbowR.rotation.x = elbowR.rotation.x * (1 - sitK) - 0.9 * sitK;
+        }
+        inner.rotation.y *= 1 - sitK; inner.rotation.z *= 1 - sitK;
+        inner.position.y = (-B.thigh * (1 - Math.cos(th)) + 0.08 * sitK) * s;
         wasCrouched = true;
       }
       if (handsK > 0) { // Hände hoch: Arme über den Kopf, leicht nach außen, Ellbogen etwas gebeugt
@@ -334,6 +348,7 @@ export function createHuman(opts: HumanOpts): Human {
     grip(k: number) { gripK = Math.max(0, Math.min(1, k)); },
     reload(progress: number) { reloadK = Math.max(0, Math.min(1, progress)); },
     crouch(k: number) { crouchK = Math.max(0, Math.min(1, k)); },
+    sit(k: number) { sitK = Math.max(0, Math.min(1, k)); },
     kneel(k: number) { kneelK = Math.max(0, Math.min(1, k)); },
     setAim(on: boolean, pose?: AimPose | null) { aim = on; aimPose = pose ?? null; },
     setFar() { return; }, // ein einziges verformbares Mesh: auch in der Nähe nur ein Zeichenaufruf

@@ -88,6 +88,19 @@ describe('Figur: Nachladen', () => {
     h.fall(0); h.animate(0, 0.016);
     expect(bones()[1].y).toBeGreaterThan(1.4);
   });
+  it('Sitzen: Hüfte auf Bankhöhe, Knie waagerecht vor der Hüfte, Füße am Boden, sit(0) steht wieder', () => {
+    const h = createHuman({ shirt: 0x2f6fb5, pants: 0x223355, skin: 0xf0c8a0 });
+    const mesh = meshes(h)[0] as THREE.SkinnedMesh;
+    const bones = () => { h.group.updateMatrixWorld(true); return mesh.skeleton.bones.map((b) => b.getWorldPosition(new THREE.Vector3())); };
+    h.animate(0, 0.016); const head0 = bones()[1].y;
+    h.sit(1); h.animate(0, 0.016);
+    const b = bones();
+    expect(head0 - b[1].y).toBeGreaterThan(0.3); expect(head0 - b[1].y).toBeLessThan(0.5); // Kopf etwa einen Oberschenkel tiefer
+    const box = new THREE.Box3().setFromObject(mesh, true);
+    expect(box.min.y).toBeGreaterThan(-0.12); expect(box.min.y).toBeLessThan(0.12); // Füße am Boden
+    h.sit(0); h.animate(0, 0.016);
+    expect(Math.abs(bones()[1].y - head0)).toBeLessThan(0.05);
+  });
   it('Knien: Knie am Boden, Kopf um etwa eine Schienbeinlänge tiefer, kneel(0) steht wieder', () => {
     const h = createHuman({ shirt: 0x2f6fb5, pants: 0x223355, skin: 0xf0c8a0 });
     const bones = () => { h.group.updateMatrixWorld(true); return (meshes(h)[0] as THREE.SkinnedMesh).skeleton.bones.map((b) => b.getWorldPosition(new THREE.Vector3())); };

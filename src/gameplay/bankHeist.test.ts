@@ -124,14 +124,14 @@ describe('Planung', () => {
     expect(s.d.offer).toBeNull();
     expect(s.asked).toEqual([]);
   });
-  it('E am Kontakt fragt drei Rollen ab und startet den Raub', () => {
+  it('E am Kontakt fragt Ziel und drei Rollen ab und startet den Raub', () => {
     const s = setup();
     s.d.update(0.1, contact.x + 50, contact.z, true, true); // zu weit weg
     expect(s.d.offer).not.toBeNull();
     expect(s.asked).toEqual([]);
-    s.setPicks([0, 1, 1]);
+    s.setPicks([0, 0, 1, 1]);
     s.d.update(0.1, contact.x, contact.z, true, true);
-    expect(s.asked).toEqual(['Bankraub planen: Hacker', 'Bankraub planen: Fahrer', 'Bankraub planen: Schütze']);
+    expect(s.asked).toEqual(['Raub planen: Ziel', 'Raub planen: Hacker', 'Raub planen: Fahrer', 'Raub planen: Schütze']);
     const ch = s.d.runner!.chapter!;
     expect(ch.reward).toBe(heistPayout(0, { hacker: 0, driver: 1, gunman: 1 }));
     s.d.update(0.1, contact.x, contact.z, false, true);
@@ -153,5 +153,40 @@ describe('Planung', () => {
     expect(s.d.runner).toBeNull();
     expect(s.prog).toMatchObject({ heists: 1, heistAt: 100 + HEIST_COOLDOWN });
     expect(s.d.offer).toBeNull();
+  });
+});
+
+describe('Ziel Juwelier', () => {
+  const deps = { cellOf: (v: number) => Math.round(v / 100), money: (n: number) => `$${n}` };
+  const pick = { hacker: 0, driver: 0, gunman: 0 } as const;
+  it('bringt weniger Beute, einen kürzeren Tresor und betritt den Juwelier', () => {
+    const ch = makeHeistChapter({ bank: { x: 10, z: 20 }, pick: { ...pick }, done: 0, target: 'jewelry' }, deps);
+    expect(ch.reward).toBe(heistPayout(0, { ...pick }, 'jewelry'));
+    expect(ch.reward).toBeLessThan(heistPayout(0, { ...pick }));
+    const hold = ch.objectives.find((o) => o.type === 'hold');
+    expect(hold).toMatchObject({ kind: 'jewelry', seconds: 15 });
+    expect(ch.objectives.find((o) => o.type === 'enter')).toMatchObject({ kind: 'jewelry' });
+  });
+  it('Bank bleibt Standard', () => {
+    const ch = makeHeistChapter({ bank: { x: 0, z: 0 }, pick: { ...pick }, done: 0 }, deps);
+    expect(ch.objectives.find((o) => o.type === 'hold')).toMatchObject({ kind: 'bank', seconds: 25 });
+  });
+});
+
+describe('Ziel Geldtransporter-Konvoi', () => {
+  const deps = { cellOf: (v: number) => Math.round(v / 100), money: (n: number) => `$${n}` };
+  const pick = { hacker: 0, driver: 0, gunman: 0 } as const;
+  it('hat kein Gebäudeziel: Transporter nehmen, ins Versteck, abschütteln', () => {
+    const ch = makeHeistChapter({ bank: { x: 0, z: 0 }, pick: { ...pick }, done: 0, target: 'convoy' }, deps);
+    expect(ch.objectives.map((o) => o.type)).toEqual(['steal', 'deliver', 'escape']);
+    expect(ch.objectives[0]).toMatchObject({ spec: 'van', heat: HEIST_HEAT[0] - 3 });
+    expect(ch.reward).toBe(heistPayout(0, { ...pick }, 'convoy'));
+    expect(ch.reward).toBeGreaterThan(heistPayout(0, { ...pick }, 'jewelry'));
+  });
+  it('Crew wirkt: Anfänger-Hacker mehr Hitze, Anfänger-Fahrer Zeitlimit', () => {
+    const mk = (hacker: 0 | 1, driver: 0 | 1) => makeHeistChapter({ bank: { x: 0, z: 0 }, pick: { hacker, driver, gunman: 0 }, done: 0, target: 'convoy' }, deps).objectives;
+    expect(mk(1, 0)[0]).toMatchObject({ heat: HEIST_HEAT[0] });
+    expect(mk(0, 0)[1]).not.toHaveProperty('timeLimit');
+    expect(mk(0, 1)[1]).toMatchObject({ timeLimit: 150 });
   });
 });

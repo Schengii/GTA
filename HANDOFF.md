@@ -48,3 +48,55 @@ Mein GTA: Three.js/TypeScript/Vite-Browserspiel (`npm run dev`, Port 5173). Stan
 - Fahrgefühl (entschieden 2026-12-08: bleibt so, arcadehaft): Bei hohem Tempo lenken Autos ohne Rutschen sehr eng (Sportwagen 20 m Kreis bei 155 km/h, Messwerte in `docs/SPIELTEST.md`). Wer mehr Untersteuern möchte, ändert den Nenner in `steerAngle` (`vehicle.ts`); vorher Rennen, Verfolgung und Einsatzfahrten (`e2e`) prüfen, weil die KI dieselbe Physik nutzt.
 - Bundle-Budget misst seit 2026-12-08 die Start-Chunks (`npm run size`, 639,8 kB von 650 kB). Versuch, die Unternehmen-Verdrahtung nachzuladen: spart nur 0,6 kB, weil Rolldown dafür `human`, `vehicle` und `trafficAI` abspaltet (verworfen). Lohnend wären nur große, abgegrenzte Teile ohne gemeinsame Module mit dem Start.
 - `perf.e2e.ts` Basis: Die Schwankung (45 bis 157 Draw-Calls) kam von der Fahndung, die nach dem Teleport ins Sperrgebiet in 12 s auf 5 Sterne stieg; der Test lässt sie jetzt ruhen (52 bis 77).
+
+- Bundle-Budget auf 700 kB angehoben (2026-12-09, Start-Chunks 649,8 kB): Nachladen spart wenig, weil Rolldown gemeinsame Module abspaltet; Gzip des Starts liegt bei rund 242 kB.
+
+- Raubziel Geldtransporter-Konvoi (2026-12-09, PR #83): kein Gebäude, Transporter (Spec van) nehmen, ins Versteck, abschütteln; Beute 70 %. Noch nicht gemessen: Spielgefühl und Balance im Handtest.
+
+- Angeln (2026-12-09, PR #83): Handy > Angeln am Wasser (gameplay/fishing.ts, rein), E beim Biss (1,2 s), 8 Arten als Bits in ProgressData.fishMask. Fotofilter entfiel: die Kamera zaehlt nur Tierfotos, es gibt kein Bild zu filtern. Balance der Fangwerte nicht im Handtest geprueft.
+
+- Sichtbares Tuning (2026-12-09, PR #83): vehicles/tuneLook.ts haengt je Stufe Teile an (Motor: Auspuff, Lufthutze, Fluegel; Panzerung: Schweller, Rammbuegel; Reifen: Streifen, Unterbodenlicht), ueber Vehicle.setTune. Optik nur per Unit-Test geprueft, nicht im Bild.
+
+- Tagesziele (2026-12-09, PR #83): gameplay/dailyGoals.ts, drei Ziele je Spieltag (600 s), Zuwachs seit Tagesbeginn, automatische Auszahlung (updateCompletion), Handy > Tagesziele. Zustand in ProgressData goalDay/goalClaim/goalBase0..2. Belohnungshoehen nicht im Handtest geprueft.
+
+- Achtung (2026-12-09): Module mit THREE-Materialien auf Modulebene (Import) verschieben den Zufallsstrom (UUIDs) und kippten e2e/unfallort; Materialien lazy anlegen (siehe vehicles/tuneLook.ts).
+
+- Stromausfall (2026-12-09, PR #83): gameplay/blackout.ts + traffic/signals.ts grid.out. Zufaellig ab 7 Minuten Spielzeit, 60 bis 90 s, Ampeln dunkel (Linsenzustand off), KI faehrt mit 5 m/s durch, Strassenbahn haelt nicht. Eigener Zufallsstrom (seededRng, Date.now), kein Math.random. Handtest: Verkehrsfluss und Haeufigkeit pruefen; Strassenlaternen bleiben an.
+
+- KI-Unfaelle (2026-12-09, PR #83): gameplay/ambientCrash.ts, alle 5 bis 10 Minuten verungluckt ein KI-Wagen in 50 bis 180 m Abstand, Nachbar wird mitgerissen; Aufprall ueber lastImpact, Aufruf unmittelbar vor vehicleDamage.update (Vehicle.update setzt lastImpact zurueck). Eigener Zufallsstrom. Handtest: Haeufigkeit und Wirkung auf Verkehr pruefen.
+
+- Kirche (2026-12-09, PR #83): neue begehbare Gebaeudeart church (civicLot v 40 bis 42, vorher leer, daher bleibt die uebrige Stadt gleich), world/civic.ts addChurch, Innenraum mit Baenken und Altar in world/interior.ts. Eingang im Turm. Weitere begehbare Gebaeude gehen nach demselben Muster (siehe CLAUDE.md: Neue Ladenart).
+
+- Bibliothek (2026-12-09, PR #83): zweite neue begehbare Gebaeudeart nach dem Kirchen-Muster (civicLot v 43 bis 45), Innenraum mit Regalen, Lesetischen und Tresen. Optik nicht im Bild geprueft.
+
+- Angeln-Balance (2026-12-09): Fangwerte halbiert (Erwartungswert 19 statt 38 $ je Fang, etwa 6.800 $/h bei 10 s je Wurf), damit es nicht die fruehe Wirtschaft entwertet. Im Handtest gegenpruefen.
+
+- Ereignis-Schalter (2026-12-09, PR #83): Einstellungen > Zufaellige Unfaelle im Verkehr / Zufaellige Stromausfaelle (Settings.crashes, Settings.blackouts, Standard an). Ausschalten beendet einen laufenden Stromausfall sofort.
+
+- Stromausfall dunkelt nachts auch Laternenkoepfe (setStreetPower) und Fassadenfenster (powerUniform) ab; im Bild geprueft (2026-12-09). Die Lichtkegel der Laternen auf der Fahrbahn bleiben.
+
+- KI-Unfaelle in drei Arten (pair, solo, pileup; 25/15/60 Prozent, Karambolage braucht zwei Nachbarn). Schaulustige am Unfallort bisher nicht umgesetzt.
+
+- Cafe und Fitnessstudio (2026-12-09, PR #83): weitere begehbare Gebaeude nach dem Kirchen-Muster (civicLot v 46 bis 51). Cafe im Bild geprueft, Fitnessstudio und Bibliothek nur teilweise (Kamerawinkel).
+
+- Fotomodus (2026-12-09, PR #83): Handy > Foto speichern (PNG-Download, Aufnahme unmittelbar nach renderer.render) und Fotofilter wechseln (ui/photoFilter.ts: Normal, Sepia, Schwarzweiss, Retro, Kuehl). Im Browsertest mit Rendering geprueft (e2e/fotomodus.e2e.ts). Optik der Filter nicht von Hand angesehen.
+
+- Cafe ist jetzt ein Laden (2026-12-09, PR #83): Barista hinter dem Tresen, Kaffee +40 fuer 6 Dollar, Kuchen +90 fuer 18 Dollar (heilt, nur wenn verletzt). Nicht ausraubbar (SERVICE_KINDS). Preise im Handtest pruefen.
+
+- Erfolge (2026-12-09, PR #83): gameplay/achievements.ts, 12 Erfolge als Bits in ProgressData.achMask, 250 Dollar je Erfolg, Handy > Erfolge, Meldung beim Freischalten (updateCompletion). Aeltere Staende schalten bereits Erfuellte beim ersten Laden gesammelt frei (und zahlen aus). Hoehe der Praemie im Handtest pruefen.
+
+- Berliner Allee (2026-12-09, PR #83): Ueberfuehrung (i=-2, j=-9) lag auf der Straßenbahnstrecke, Rampen kreuzten das Rasengleis. overpassAxis schliesst jetzt die Strecke aus (onTramRing), Test in overpass.test.ts. Nur per Code und Minikarte geprueft, nicht im Spiel angesehen; im Handtest die Berliner Allee abfahren. Die Stadt veraendert sich dort lokal (dort keine Ueberfuehrung mehr).
+
+- Neue Waffen und Militaer (2026-12-09, PR #83): Waffen `autoshot` (Kampfschrotflinte), `dmr` (Selbstladegewehr mit Zielfernrohr), `lmg` (Leichtes MG) hinten an `WEAPON_IDS` angehaengt (Tasten 8, 9, 0; alte Tasten bleiben). Waffenladen Artikel 11 und 12, Kommando Artikel 7 bis 11: Leichtes MG, Militaerjeep (`jeep`), Radpanzer (`apc`), Kampfhubschrauber (`mheli`), Militaerjet (`mjet`, Flottenarten in `gameplay/fleet.ts` `MIL_FLEET`, `Aircraft` `speed`-Faktor). Kaeufer-Stellplaetze `BASE_BUY_SPOTS` (drei gelbe Felder). Ladenmenues mit mehr als 10 Posten: Umschalt + Ziffer waehlt Posten 11 bis 20 (`shopKey` in main.ts). Jeep und Radpanzer werden gespeichert (`OWNABLE` in save.ts). **Auffaellig:** der gekaufte Kampfpanzer steht nicht in `OWNABLE`, ist also nach Neuladen weg (bestehendes Verhalten, nicht angefasst). Preise und Werte der neuen Waffen sind geschaetzt, nicht im Spiel abgestimmt; Modelle von Selbstladegewehr, MG, Schrotflinte und die beiden Militaermaschinen nicht im Bild geprueft.
+
+- KI-Verkehr haengt weniger fest (2026-12-09, PR #83): Messlauf (8 Orte, je 240 s) 490 auf rund 230 Festfahr-Ereignisse. Hauptursache: trafficAI/autodrive riefen pushOutCircle ohne Hoehe auf, Bruestungen der Ueberfuehrungen (Collider mit y = Deckhoehe) galten als Hindernis auf der Strasse darunter. Dazu: Ausweich-Korridor waechst mit der Wagenlaenge (Mittelstreifen-Masten hinter dem Hindernis), waehrend des Ausweichens wird weiter nach vorn gescannt, lange Wagen (ueber 6 m) fahren Kurven mit 4,2 statt 6,5 m/s. Uebrig bleiben vor allem Kurven an Kreuzungen (Eckschneiden, Streifenwagen mitten auf der Kreuzung).
+
+- Stadt ein Drittel kleiner (2026-12-09): terrain.ts CITY_SCALE = 0.7 skaliert cityRadius; Steg (PIER_Z 1070), Strand-Beschriftung und Bahn (RAIL_I0/I1 = -15/15, Bahnhoefe Westend i=-14, Ostbahnhof i=14) wanderten mit. Story liegt in der Wueste und blieb. rettung.e2e wartet jetzt 2 s Spielzeit vorab (Verkehrszufall).
+
+- Stadtflugplatz (2026-12-09): world/airfield.ts, Flaeche FIELD in terrain.ts (West, x -1415..-1080, z -300..40, eingeebnet auf fieldY()), Piste 300 m, Hangar, Mini-Tower, Hubschrauberplatz, Sportflugzeug und Hubschrauber (FIELD_FLYABLES, in main.ts an aircraft angehaengt). Navi/Taxi-Ziel Stadtflugplatz, Kartensymbol, e2e/flugplatz.e2e.ts. Noch nicht von Hand angesehen (Optik).
+
+- Innenstadt abwechslungsreicher (2026-12-09): city.ts Wahrzeichen-Hochhaeuser im Zentrum (14 % der Grundstuecke, 56 bis 120 m, Glasfarben GLASS_COLORS, nur Positions-Hashes 5001/5002/5004, hBase haelt Zufallsstroeme gleich) und Plaetze mit Brunnen und Baenken in 70 % der Parkbloecke (Hash 5003). Perf: Stadt 394k Dreiecke.
+
+- Hauptbahnhof erweitert (2026-12-10, PR #83): drei Gleise mit drei Zügen, Busbahnhof (world/busStation.ts) auf Block (-1, 5), acht Taxis, vier Buslinien. Bundle 692 von 700 kB: Das Budget ist fast voll. Im Handtest prüfen: Bahnübergänge mit drei Gleisen (Haltelinie von Süden liegt direkt an der Kreuzung), Busverkehr um den Bahnhof.
+
+- Offen (2026-12-10): Wer im stehenden Auto auf Beamte wartet, wird in etwa 2 von 10 Startwerten auch nach 120 s nicht festgenommen (auf main vor den Bahnhofsänderungen genauso). Der Leistungstest Stadtrand schwankt je nach Verkehr zwischen 231 und 365 Draw-Calls (Grenze 340).

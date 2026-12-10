@@ -1,6 +1,6 @@
 import { CELL, BLOCK, CHUNK_CELLS } from './dims';
 import { filterProps } from './propFilter';
-import { RAIL_J, RAIL_Z } from './rail';
+import { RAIL_J, RAIL_Z, RAIL_Z_LAST } from './rail';
 import type { ChunkData, Prop } from './city';
 
 /**
@@ -34,7 +34,7 @@ export function inCityRiver(x: number, z: number): boolean {
   if (j < RIVER_J0 || j > RIVER_J1) return false;
   const w = riverBlockWater(j);
   if (x < w.x0 || x > w.x1 || z < w.z0 || z > w.z1) return false;
-  return !(j === RAIL_J && Math.abs(z - RAIL_Z) < 3.4);
+  return !(j === RAIL_J && z > RAIL_Z - 3.4 && z < RAIL_Z_LAST + 3.4);
 }
 
 /** Alle Wasserblöcke (für die Karte). */
@@ -42,7 +42,7 @@ export function riverBlocks() {
   const out: { x0: number; x1: number; z0: number; z1: number }[] = [];
   for (let j = RIVER_J0; j <= RIVER_J1; j++) {
     const w = riverBlockWater(j);
-    if (j === RAIL_J) { out.push({ ...w, z1: RAIL_Z - 3.4 }, { ...w, z0: RAIL_Z + 3.4 }); } else out.push(w);
+    if (j === RAIL_J) { out.push({ ...w, z1: RAIL_Z - 3.4 }); if (w.z1 > RAIL_Z_LAST + 4.4) out.push({ ...w, z0: RAIL_Z_LAST + 3.4 }); } else out.push(w);
   }
   return out;
 }
@@ -79,7 +79,12 @@ export function carveRiver(data: ChunkData, cx: number, cz: number) {
     }
     const w = riverBlockWater(j);
     const wm = (w.x0 + w.x1) / 2, ws = RIVER_W;
-    const zs: [number, number][] = rail ? [[w.z0, RAIL_Z - 3.4], [RAIL_Z + 3.4, w.z1]] : [[w.z0, w.z1]];
+    const south = w.z1 > RAIL_Z_LAST + 4.4; // südlich des Damms bleibt bei drei Gleisen kein Wasser, nur die Mauer
+    const zs: [number, number][] = rail ? [[w.z0, RAIL_Z - 3.4], ...(south ? [[RAIL_Z_LAST + 3.4, w.z1] as [number, number]] : [])] : [[w.z0, w.z1]];
+    if (rail && !south) {
+      P(wm, H, w.z1 + 0.35, ws + 1.4, 0.6, 0.7, 0x77746e);
+      for (let x = w.x0 - 0.5; x <= w.x1 + 0.5; x += 1.2) data.colliders.push({ x, z: w.z1 + 0.35, r: 0.6, h: 1.0 });
+    }
     for (const [z0, z1] of zs) {
       const zm = (z0 + z1) / 2, zl = z1 - z0;
       P(wm, H, zm, ws, WATER_TOP - H, zl, 0x2c6a8c); // Wasser
@@ -92,7 +97,7 @@ export function carveRiver(data: ChunkData, cx: number, cz: number) {
         for (let z = z0 + 1; z < z1; z += 1.2) if (Math.abs(z - zm) > STEP_HALF + 0.3) data.colliders.push({ x: sx, z, r: 0.95, h: 0.8 });
       }
       for (const sz of [z0 - 0.35, z1 + 0.35]) { // Stirnseite = Brüstung der Brücke bzw. Gleisdamm
-        if (rail && ((sz === z1 + 0.35 && z1 < RAIL_Z) || (sz === z0 - 0.35 && z0 > RAIL_Z))) { // Dammseite: nur niedrige Mauer
+        if (rail && ((sz === z1 + 0.35 && z1 < RAIL_Z) || (sz === z0 - 0.35 && z0 > RAIL_Z_LAST))) { // Dammseite: nur niedrige Mauer
           P(wm, H, sz, ws + 1.4, 0.6, 0.7, 0x77746e);
         } else {
           // Steinerne Balustrade: Sockel, Docken, Abdeckung; Pfeilervorlagen an den Enden und in der Mitte
@@ -115,18 +120,18 @@ export function carveRiver(data: ChunkData, cx: number, cz: number) {
       const px = side < 0 ? w.x0 - 3.6 : w.x1 + 3.6;
       for (const t of [0.2, 0.5, 0.8]) {
         const z = bz + BLOCK * t;
-        if (rail && Math.abs(z - RAIL_Z) < 6) continue;
+        if (rail && z > RAIL_Z - 6 && z < RAIL_Z_LAST + 6) continue;
         data.lamps.push({ x: px, z });
       }
       for (const t of [0.35, 0.65]) {
         const z = bz + BLOCK * t;
-        if (rail && Math.abs(z - RAIL_Z) < 6) continue;
+        if (rail && z > RAIL_Z - 6 && z < RAIL_Z_LAST + 6) continue;
         P(px + side * 1.2, H, z, 0.6, 0.45, 1.8, 0x7a5a3a);
         P(px + side * 1.5, H + 0.45, z, 0.12, 0.45, 1.8, 0x7a5a3a);
       }
       for (const t of [0.12, 0.38, 0.62, 0.88]) {
         const z = bz + BLOCK * t;
-        if (rail && Math.abs(z - RAIL_Z) < 6) continue;
+        if (rail && z > RAIL_Z - 6 && z < RAIL_Z_LAST + 6) continue;
         data.trees.push({ x: px + side * 3.4, z, s: 0.9 + (t * 7 % 1) * 0.4, kind: 1 });
       }
     }
