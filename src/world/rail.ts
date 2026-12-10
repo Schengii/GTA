@@ -281,6 +281,10 @@ export function carveRail(data: ChunkData, cx: number, cz: number) {
           for (let t = bx + 4; t < bx + BLOCK - 2; t += 9) { P(t, H, pz, 0.22, 3.5, 0.22, 0x4a5058); data.colliders.push({ x: t, z: pz, r: 0.22, h: 3.5 }); }
           for (const t of [10, 24, 38]) P(bx + t + 2, H + 0.42, pz, 1.7, 0.08, 0.45, 0x7a5a3a);
         }
+        // Licht der Dachlampen auf den drei Bahnsteigen (nachts)
+        for (const [z, d] of [[zc - 4.2, 4.4], [zc + RAIL2_DZ / 2, RAIL2_DZ - 4], [platformZ(2) - RAIL_Z + zc, RAIL2_DZ - 4]]) {
+          for (let t = 4; t < BLOCK - 2; t += 9) (data.lit ??= []).push({ x: bx + t + 4, y: H + 0.08, z, w: 11, d: d + 1.5 });
+        }
         if (st.name === 'Hauptbahnhof') grandStation(data, bx, zc, P);
         else {
           data.buildings.push({ x: bx + BLOCK / 2, z: zc - 17.5, w: 34, d: 9, h: 7.5, color: 0xb8a58a });
