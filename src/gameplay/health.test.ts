@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { BUST_PENALTY, DEATH_PENALTY, PENALTY_KEEP, penaltyCap, penaltyLoss } from './health';
+import { BUST_PENALTY, DEATH_PENALTY, PENALTY_KEEP, bailPrice, penaltyCap, penaltyLoss } from './health';
 
 describe('Strafen bei Tod und Festnahme', () => {
   it('Obergrenze steigt mit dem Level, Festnahme kostet das 1,5-Fache', () => {
@@ -16,5 +16,12 @@ describe('Strafen bei Tod und Festnahme', () => {
     expect(penaltyLoss(6000, DEATH_PENALTY, penaltyCap(5, false), PENALTY_KEEP)).toBe(585);
     expect(penaltyLoss(6000, BUST_PENALTY, penaltyCap(5, true), PENALTY_KEEP)).toBe(877);
     expect(penaltyLoss(50000, BUST_PENALTY, penaltyCap(8, true), PENALTY_KEEP)).toBe(2025);
+  });
+});
+
+describe('Kaution', () => {
+  it('steigt mit den Sternen und bleibt im Bereich des Startgelds', () => {
+    expect([1, 2, 3].map(bailPrice)).toEqual([200, 300, 400]);
+    expect(bailPrice(0)).toBe(200);
   });
 });

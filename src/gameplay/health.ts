@@ -2,6 +2,9 @@
 /** Geldverlust bei Tod oder Festnahme: Anteil `fraction` des Bargelds über `keep`, höchstens `cap`. */
 export const penaltyLoss = (money: number, fraction: number, cap = Infinity, keep = 0) => Math.min(cap, Math.floor(Math.max(0, money - keep) * fraction));
 
+/** Kaution nach einer Festnahme je Sterne: erspart Haftzeit und den Verlust der Waffen. */
+export const bailPrice = (stars: number) => 100 + 100 * Math.max(1, stars);
+
 /** Anteil des Bargelds (über PENALTY_KEEP), den Tod (Krankenhausrechnung) bzw. Festnahme kosten. */
 export const DEATH_PENALTY = 0.1, BUST_PENALTY = 0.15;
 /** Die ersten Dollar sind geschützt (Anfang nicht zu hart). */

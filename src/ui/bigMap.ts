@@ -55,6 +55,9 @@ export function toMap(x: number, z: number, px: number, pz: number, size: number
   return { x: size / 2 + (x - px) * k, y: size / 2 + (z - pz) * k };
 }
 
+/** Zeile der Legende: Eintrag (mit `key` anklickbar) oder Überschrift einer Gruppe. */
+export type LegendEntry = { color: string; label: string; key?: string; glyph?: string } | { heading: string };
+
 /** Große Kartenansicht (Taste M): Vollbild-Overlay, Norden oben, zoombar, mit Legende. */
 export class BigMap {
   readonly root = document.createElement('div');
@@ -69,7 +72,7 @@ export class BigMap {
   private last = { px: 0, pz: 0 };
   private leg!: HTMLElement;
 
-  constructor(legend: { color: string; label: string; key?: string; glyph?: string }[]) {
+  constructor(legend: LegendEntry[]) {
     this.root.id = 'bigmap';
     this.root.setAttribute('role', 'dialog'); this.root.setAttribute('aria-modal', 'true'); this.root.setAttribute('aria-label', 'Große Karte');
     this.root.style.display = 'none';
@@ -78,7 +81,7 @@ export class BigMap {
     title.textContent = 'Karte';
     const leg = document.createElement('div');
     leg.className = 'bm-legend';
-    leg.innerHTML = legend.map((l) => `<span${l.key ? ` data-key="${esc(l.key)}" class="bm-f"` : ''}><i style="background:${esc(l.color)}">${esc(l.glyph ?? '')}</i>${esc(l.label)}</span>`).join('') + '<span class="bm-keys">Mausrad: Zoom · Klick: Markierung setzen oder entfernen · Legende anklicken: ein- und ausblenden · M oder Esc: schließen</span>';
+    leg.innerHTML = legend.map((l) => 'heading' in l ? `<span class="bm-head">${esc(l.heading)}</span>` : `<span${l.key ? ` data-key="${esc(l.key)}" class="bm-f"` : ''}><i style="background:${esc(l.color)}">${esc(l.glyph ?? '')}</i>${esc(l.label)}</span>`).join('') + '<span class="bm-keys">Mausrad: Zoom · Klick: Markierung setzen oder entfernen · Legende anklicken: ein- und ausblenden · M oder Esc: schließen</span>';
     leg.addEventListener('click', (e) => { const el = (e.target as HTMLElement).closest<HTMLElement>('[data-key]'); if (!el) return; const k = el.dataset.key!; if (this.hidden.has(k)) this.hidden.delete(k); else this.hidden.add(k); for (const s of leg.querySelectorAll<HTMLElement>(`[data-key="${k}"]`)) s.classList.toggle('off', this.hidden.has(k)); });
     this.canvas.addEventListener('click', (e) => { const r = this.canvas.getBoundingClientRect(); const w = fromMap((e.clientX - r.left) * (this.size / r.width), (e.clientY - r.top) * (this.size / r.height), this.last.px, this.last.pz, this.size, this.range); this.onPick?.(w.x, w.z); });
     const main = document.createElement('div');

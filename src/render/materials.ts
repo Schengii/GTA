@@ -9,6 +9,38 @@ export const wetUniform = { value: 0 };
  * damit prozedurale Muster (Fenster, Pflaster, Asphalt) ohne Texturen und
  * unabhängig von der Instanz-Skalierung gezeichnet werden können.
  */
+/** Blickziel der Kamera (Kopf der Figur bzw. Fahrzeug): Baumkronen dazwischen werden durchsichtig. */
+export const crownFocus = { value: new THREE.Vector3(0, -1e4, 0) };
+
+/** Laub, das zwischen Kamera und `crownFocus` liegt, gerastert ausblenden (Schatten bleiben). */
+export function patchCrownMaterial(mat: THREE.MeshLambertMaterial) {
+  mat.onBeforeCompile = (shader) => {
+    shader.uniforms.uFocus = crownFocus;
+    shader.vertexShader = shader.vertexShader
+      .replace('#include <common>', '#include <common>\nvarying vec3 vLeafPos;')
+      .replace('#include <project_vertex>', `#include <project_vertex>
+        vec4 leaf4 = vec4(transformed, 1.0);
+        #ifdef USE_INSTANCING
+          leaf4 = instanceMatrix * leaf4;
+        #endif
+        vLeafPos = (modelMatrix * leaf4).xyz;`);
+    shader.fragmentShader = shader.fragmentShader
+      .replace('#include <common>', '#include <common>\nvarying vec3 vLeafPos;\nuniform vec3 uFocus;')
+      .replace('#include <clipping_planes_fragment>', `#include <clipping_planes_fragment>
+        {
+          vec3 ray = uFocus - cameraPosition;
+          float t = dot(vLeafPos - cameraPosition, ray) / max(dot(ray, ray), 0.001);
+          if (t > 0.0 && t < 0.93) {
+            float away = length(vLeafPos - cameraPosition - ray * t);
+            float hide = (1.0 - smoothstep(1.3, 2.4, away)) * 0.86;
+            if (hide > fract(52.9829189 * fract(dot(gl_FragCoord.xy, vec2(0.06711056, 0.00583715))))) discard;
+          }
+        }`);
+  };
+  mat.customProgramCacheKey = () => 'gta-crown';
+  return mat;
+}
+
 function patch(mat: THREE.MeshLambertMaterial, key: string, fragmentSnippet: string) {
   mat.onBeforeCompile = (shader) => {
     shader.vertexShader = shader.vertexShader
@@ -182,6 +214,14 @@ export function patchBuildingMaterial(mat: THREE.MeshLambertMaterial) {
           vec3 tint = h2 < 0.55 ? vec3(1.0, 0.78, 0.46) : h2 < 0.8 ? vec3(1.0, 0.93, 0.78) : h2 < 0.93 ? vec3(0.78, 0.87, 1.0) : vec3(0.5, 0.62, 1.0);
           if (shop) tint = vec3(1.0, 0.9, 0.7); // Schaufenster einheitlich hell
           gGlow = tint * inner * kn * (shop ? 0.6 : 0.36 + 0.34 * h3);
+          if (shop) {
+            vec3 front = h2 < 0.5 ? vec3(1.0, 0.82, 0.55) : h2 < 0.75 ? vec3(0.95, 0.95, 0.9) : h2 < 0.9 ? vec3(0.65, 0.85, 1.0) : vec3(1.0, 0.62, 0.55);
+            float cell = hash21(vec2(floor(fx * 7.0), floor(fy * 6.0)) + id);
+            float goods = step(fy, 0.46) * step(0.42, cell) * step(fract(fy * 6.0), 0.78); // Auslage: dunkle Umrisse
+            float mullion = step(abs(fract(fx * 3.0) - 0.5), 0.47);
+            float ceiling = 0.5 + 0.75 * smoothstep(0.25, 0.7, fy);
+            gGlow = front * inner * kn * (0.18 + 0.34 * h3) * ceiling * (1.0 - 0.7 * goods) * (0.35 + 0.65 * mullion);
+          }
         }
       }
     }

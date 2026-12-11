@@ -102,6 +102,26 @@ describe('Handy', () => {
   });
 });
 
+describe('Handy-Startseite', () => {
+  it('bleibt mit allen Funktionen bei neun Einträgen in drei Gruppen, alles per Ziffer erreichbar', () => {
+    const { e, log } = env({ shot: () => 'gespeichert', cycleFilter: () => 'Filter: Sepia', filterName: () => 'Normal', fish: () => 'ausgeworfen', goals: () => [{ label: 'Ziel', hint: '0 / 1' }], achievements: () => [{ label: 'Erfolg', hint: 'offen' }] });
+    const m = new PhoneMenu(e); m.show();
+    const items = m.view()!.items;
+    expect(items.length).toBe(9);
+    expect([...new Set(items.map((i) => i.group))].length).toBe(3);
+    m.choose(7); // Kamera mit Fotomodus: Unterseite
+    expect(m.view()!.items.map((i) => i.label)).toEqual(['Tierfoto', 'Foto speichern', 'Fotofilter wechseln']);
+    m.choose(1);
+    expect(log).toContain('photo');
+    m.back(); m.choose(8); // Ziele
+    expect(m.view()!.items.map((i) => i.label)).toEqual(['Tagesziele', 'Erfolge']);
+    m.choose(2);
+    expect(m.view()!.title).toBe('Erfolge');
+    m.back(); m.back();
+    expect(m.choose(9)).toBe('ausgeworfen');
+  });
+});
+
 describe('Auftragsvergabe per SMS', () => {
   it('Kontakt vergibt einen Auftrag mit Bonus und hat danach Wartezeit', () => {
     const b = createJobBoard();

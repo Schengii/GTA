@@ -58,7 +58,7 @@ import type { RescueHooks, RescueService } from './traffic/rescue';
 import type { MedicService } from './traffic/medics';
 import { BRIBE, BRIBE_AMMO } from './traffic/hospitalTerms';
 import { BusPassengers } from './traffic/busPassengers';
-import { waterTime, wetUniform } from './render/materials';
+import { crownFocus, waterTime, wetUniform } from './render/materials';
 import { showOfferLine } from './ui/hudGoals';
 import { createSpray } from './render/spray';
 import { RANGE_PRICE, RANGE_TIME, ShootingRange } from './gameplay/shootingRange';
@@ -72,7 +72,7 @@ import { biomeSky, terrainHeight, SEA_LEVEL, PIER_X, PIER_Z, PIER_LEN, tunnelFlo
 import { signalState, grid as powerGrid } from './traffic/signals';
 import { createBlackout, seededRng } from './gameplay/blackout';
 import { createAmbientCrash } from './gameplay/ambientCrash';
-import { BUST_PENALTY, DEATH_PENALTY, PENALTY_KEEP, PlayerStats, penaltyCap } from './gameplay/health';
+import { BUST_PENALTY, DEATH_PENALTY, PENALTY_KEEP, PlayerStats, bailPrice, penaltyCap } from './gameplay/health';
 import { STAR_THRESHOLDS, Wanted, COP_KILL_HEAT, COP_MIN_HEAT, SHOT_HEAT_MAX } from './gameplay/wanted';
 import { clearSave, loadSave, writeSave } from './gameplay/save';
 import { completionNews, completionParts, type CompletionPart } from './gameplay/completion';
@@ -828,7 +828,7 @@ const mouse = createMouse({
   sensitivity: () => settings.mouse, invertY: () => settings.invertY,
   onLockLost: () => {
     if (phoneKit?.menu.open) closePhone(); // Esc bei offenem Handy: nur Handy zu
-    else if (!shopMenu && !dialogue) setState('pause'); // Esc gibt den Zeiger frei: Pause wie bei Esc
+    else if (!shopMenu) setState('pause'); // Esc gibt den Zeiger frei: Pause wie bei Esc
   },
 });
 /** Waffe gezogen: G, Linksklick oder Rechtsklick gehalten. */
@@ -1722,22 +1722,22 @@ function interiorHints() {
   }
 }
 
-// Esc: Pause (im Laden und im Dialog schließt Esc zuerst diese); M: große Karte
+// Esc: Pause (im Laden schließt Esc zuerst das Menü); M: große Karte
 input.onKeyDown((e) => {
   if (e.repeat) return;
   if (e.code === 'Escape') {
-    if (state === 'playing') { if (phoneKit?.menu.open) closePhone(); else if (!shopMenu && !dialogue) setState('pause'); } // Esc schließt zuerst das Handy
+    if (state === 'playing') { if (phoneKit?.menu.open) closePhone(); else if (!shopMenu) setState('pause'); } // Esc schließt zuerst das Handy
     else if (state === 'paused' && performance.now() - mouse.lockLostAt > 300) setState('resume'); // nicht dasselbe Esc, das eben den Zeiger freigab
     else if (state === 'map') closeMap();
   } else if (e.code === 'KeyM') {
-    if (state === 'playing' && !interior && !shopMenu && !dialogue) openMap('playing');
+    if (state === 'playing' && !interior && !shopMenu) openMap('playing');
     else if (state === 'map') closeMap();
   }
 });
 
 // Waffenmenü (Tab), Tasten 1 bis 0 und Mausrad: siehe ui/weaponMenu.ts
 gamepad = createGamepad({
-  context: () => (menus.visible ? 'menu' : state === 'map' ? 'map' : state !== 'playing' ? 'menu' : dialogue ? 'dialogue' : shopMenu ? 'shop' : phoneKit?.menu.open ? 'phone' : flying ? 'air' : driving ? 'car' : 'foot'),
+  context: () => (menus.visible ? 'menu' : state === 'map' ? 'map' : state !== 'playing' ? 'menu' : shopMenu ? 'shop' : phoneKit?.menu.open ? 'phone' : dialogue ? 'dialogue' : flying ? 'air' : driving ? 'car' : 'foot'),
   menuRoot: () => menus.el,
   paused: () => state === 'paused',
   onConnect: () => banner('CONTROLLER ERKANNT · MENÜ-TASTE ZEIGT DIE BELEGUNG'),
@@ -1835,7 +1835,7 @@ input.onKeyDown((e) => {
   const { menu, view } = phoneKit;
   if (e.code === 'KeyP' && !e.repeat) {
     if (menu.open) { closePhone(); return; }
-    if (state !== 'playing' || shopMenu || dialogue) return;
+    if (state !== 'playing' || shopMenu) return;
     const bl = phoneBlock(); if (bl) { banner(bl); return; }
     menu.show(); view.render();
     return;
@@ -1905,6 +1905,7 @@ function respawnPlayer(text: string, penalty: number) {
   pedestrians.cancelReports(); // telefonierende Zeugen melden nach dem Tod nichts mehr
   grenades.clear(); bullets.clear(); // nichts, was noch fliegt, zählt als neue Tat
   if (missions.fail()) { banner('MISSION GESCHEITERT'); smsJob = null; }
+  dialogue = null; showDialogue(); // ein offenes Gespräch endet mit Tod oder Haft
   runStory(story.fail());
   runStory(side.fail());
   runStory(heistDir?.fail() ?? []);
@@ -2035,6 +2036,7 @@ createPoliceEvents(police, {
 });
 
 function showDialogue() {
+  document.body.classList.toggle('talking', !!dialogue); // Ortsanzeige und Beute weichen dem Gesprächskasten
   if (!dialogue) { dialogEl.style.display = 'none'; return; }
   const l = dialogue.lines[dialogue.i];
   dialogWho.textContent = l.who;
@@ -2047,10 +2049,10 @@ function advanceDialogue() {
   if (dialogue.i >= dialogue.lines.length) dialogue = null;
   showDialogue();
 }
-// Während eines Dialogs steht die Spielfigur still (Enter/E blättert weiter)
+// Während eines Dialogs steht die Spielfigur still (Enter/E blättert weiter); in Pause, Karte und Handy ruht er
 input.onKeyDown((e) => {
-  if (!dialogue) return;
-  if (e.code === 'Enter' || e.code === 'KeyE') advanceDialogue();
+  if (!dialogue || state !== 'playing') return;
+  if ((e.code === 'Enter' || e.code === 'KeyE') && !phoneKit?.menu.open) advanceDialogue();
   if (e.code !== 'F3') { input.consume(e.code); }
 });
 
@@ -2721,9 +2723,14 @@ const CIVIC_NAMES = { hospital: 'Krankenhaus', prison: 'Gefängnis', school: 'Sc
 let bigMap: BigMap | null = null;
 const bigMapReady = retryLoad(() => import('./ui/bigMap')).then((m) => {
   const map = bigMap = new m.BigMap([
-  { color: '#ff9d2e', label: 'Burger-Bude', glyph: 'E', key: 'food' }, { color: '#ff5a4a', label: 'Waffen & Schutz', glyph: 'W', key: 'gun' }, { color: '#3fd0ff', label: 'Werkstatt', glyph: 'K', key: 'garage' }, { color: '#ffffff', label: 'Autoankauf (Ring)' }, { color: '#6fa8ff', label: 'Parkplatz / Parkhaus (PH)', glyph: 'PH', key: 'parking' }, { color: SCRAP_SYMBOL.color, label: 'Schrottplatz', glyph: SCRAP_SYMBOL.glyph, key: 'scrap' }, { color: '#ff6bd5', label: 'Autohaus', glyph: 'A', key: 'dealer' },
-  { color: '#3ddc84', label: 'Immobilien', key: 'home' }, { color: '#e8c64a', label: 'Immobilienmakler', glyph: 'I', key: 'realtor' }, { color: '#e8c64a', label: 'Juwelier', glyph: 'J', key: 'jewelry' }, { color: '#2e9e5b', label: 'Bank $ / Geldautomat €', glyph: '$', key: 'bank' }, { color: '#e07b1a', label: 'Tankstelle', glyph: 'T', key: 'kiosk' }, { color: '#b57edc', label: 'Hotel', glyph: 'H', key: 'hotel' }, { color: BUS_COLOR, label: 'Bushaltestelle', key: 'bus' }, { color: TRAM_COLOR, label: 'Straßenbahn', key: 'tram' }, { color: '#5a63c8', label: 'Bahnhof / Zug', glyph: 'B', key: 'rail' }, { color: '#2a6bff', label: 'Polizeiwache', glyph: 'P', key: 'police' }, ...(['hospital', 'prison', 'school', 'military', 'airport', 'fire', 'ems'] as const).map((k) => ({ color: STATION_SYMBOLS[k].color, label: CIVIC_NAMES[k], glyph: STATION_SYMBOLS[k].glyph, key: 'civic' })),
-  { color: STUNT_SYMBOL.color, label: 'Stunt-Rampe (grau: geschafft)', glyph: STUNT_SYMBOL.glyph, key: 'stunt' }, { color: '#b06bff', label: 'Auftrag' }, { color: '#ffd21f', label: 'Mission' }, { color: '#ff9f1a', label: 'Taxi' }, { color: '#3fa34d', label: 'Markt', key: 'market' }, { color: SHOP_COLORS.house, label: 'Wohnhaus (begehbar)', key: 'house' }, { color: SHOP_COLORS.office, label: 'Büro (begehbar)', key: 'office' }, { color: SHOP_COLORS.kinder, label: 'Kindergarten', key: 'kinder' }, { color: '#3a7bff', label: 'Polizei im Einsatz (blinkt bei Fahndung)' }, { color: '#4cff8a', label: 'Deine Fahrzeuge', key: 'owned' }, { color: '#ffffff', label: 'Markierung' },
+  { heading: 'Läden' },
+  { color: '#ff9d2e', label: 'Burger-Bude', glyph: 'E', key: 'food' }, { color: '#ff5a4a', label: 'Waffen & Schutz', glyph: 'W', key: 'gun' }, { color: '#3fd0ff', label: 'Werkstatt', glyph: 'K', key: 'garage' }, { color: '#e07b1a', label: 'Tankstelle', glyph: 'T', key: 'kiosk' }, { color: '#ff6bd5', label: 'Autohaus', glyph: 'A', key: 'dealer' }, { color: '#e8c64a', label: 'Juwelier', glyph: 'J', key: 'jewelry' }, { color: '#2e9e5b', label: 'Bank $ / Geldautomat €', glyph: '$', key: 'bank' }, { color: '#3fa34d', label: 'Markt', key: 'market' }, { color: '#b57edc', label: 'Hotel', glyph: 'H', key: 'hotel' }, { color: '#e8c64a', label: 'Immobilienmakler', glyph: 'I', key: 'realtor' },
+  { heading: 'Gebäude' },
+  { color: '#2a6bff', label: 'Polizeiwache', glyph: 'P', key: 'police' }, ...(['hospital', 'prison', 'school', 'military', 'airport', 'fire', 'ems'] as const).map((k) => ({ color: STATION_SYMBOLS[k].color, label: CIVIC_NAMES[k], glyph: STATION_SYMBOLS[k].glyph, key: 'civic' })), { color: '#3ddc84', label: 'Immobilien', key: 'home' }, { color: SHOP_COLORS.house, label: 'Wohnhaus (begehbar)', key: 'house' }, { color: SHOP_COLORS.office, label: 'Büro (begehbar)', key: 'office' }, { color: SHOP_COLORS.kinder, label: 'Kindergarten', key: 'kinder' },
+  { heading: 'Verkehr' },
+  { color: '#6fa8ff', label: 'Parkplatz / Parkhaus (PH)', glyph: 'PH', key: 'parking' }, { color: BUS_COLOR, label: 'Bushaltestelle', key: 'bus' }, { color: TRAM_COLOR, label: 'Straßenbahn', key: 'tram' }, { color: '#5a63c8', label: 'Bahnhof / Zug', glyph: 'B', key: 'rail' }, { color: SCRAP_SYMBOL.color, label: 'Schrottplatz', glyph: SCRAP_SYMBOL.glyph, key: 'scrap' }, { color: '#4cff8a', label: 'Deine Fahrzeuge', key: 'owned' }, { color: '#ffffff', label: 'Autoankauf (Ring)' },
+  { heading: 'Ziele' },
+  { color: '#b06bff', label: 'Auftrag' }, { color: '#ffd21f', label: 'Mission' }, { color: '#ff9f1a', label: 'Taxi' }, { color: STUNT_SYMBOL.color, label: 'Stunt-Rampe (grau: geschafft)', glyph: STUNT_SYMBOL.glyph, key: 'stunt' }, { color: '#3a7bff', label: 'Polizei im Einsatz (blinkt bei Fahndung)' }, { color: '#ffffff', label: 'Markierung' },
 ]);
   map.onPick = (x, z) => { waypoint = waypoint && Math.hypot(waypoint.x - x, waypoint.z - z) < map.range * 0.05 ? null : { x, z }; };
   if (state === 'map') map.open();
@@ -2850,7 +2857,7 @@ function triggerDeath(text: string, penalty: number) {
   if (text === 'FESTGENOMMEN') progress.busted++; else progress.deaths++;
   setState('die');
   if (text === 'FESTGENOMMEN') { // Wer nur gestohlen hat, kann sich freikaufen; bei schweren Taten gibt es keine Kaution
-    const bail = wanted.lethal || wanted.stars >= 4 ? null : 250 + 250 * wanted.stars;
+    const bail = wanted.lethal || wanted.stars >= 4 ? null : bailPrice(wanted.stars);
     bailOffer = bail;
     menus.showBusted(bail, bail !== null && stats.money >= bail, penaltyPreview(stats.money, penalty, capFor(true), PENALTY_KEEP), loadout.owned.size > 1);
   } else menus.showDeath(text, penaltyPreview(stats.money, penalty, capFor(false), PENALTY_KEEP));
@@ -3010,6 +3017,7 @@ function frame() {
   }
   if (state === 'playing') { const fast = riding && keys.has('KeyY') && (isTrainCar(riding) ? !trainList[riding.track].manual && (trainList[riding.track].nextStop.dist > 150 || trainList[riding.track].atStation !== null) : isTramCar(riding) ? !!trams && (trams.nextStop(riding).dist > 60 || trams.atStop(riding)) : !((ride.nextBusStop(riding)?.d ?? 999) < 45)) ? FAST_RIDE : 1; // Zeitraffer endet vor der Haltestelle
        if (!manualTime) { const st = frameSteps(dt); for (let k = 0; k < fast; k++) for (let j = 0; j < st.n; j++) update(st.h); } } else frozenFrame(dt); // Y im Bus: Zeitraffer
+  const seen = driving ?? player.position; crownFocus.value.set(seen.x, (driving ? driving.group.position.y : player.position.y) + 1.5, seen.z);
   if (!noRender) { city.cull(camera); renderer.render(scene, camera); if (shotPending) saveScreenshot(); }
   frames++;
   perfT += dt;
@@ -3062,7 +3070,7 @@ renderer.domElement.addEventListener('webglcontextrestored', () => fault.context
 function onHidden() {
   if (!document.hidden) return;
   saveGame(); // Tab weg oder Mobilgerät schließt die Seite: lieber jetzt sichern
-  if (state === 'playing' && !shopMenu && !dialogue) setState('pause'); // nach der Rückkehr nicht mitten in der Verfolgung weiterlaufen
+  if (state === 'playing' && !shopMenu) setState('pause'); // nach der Rückkehr nicht mitten in der Verfolgung weiterlaufen
 }
 document.addEventListener('visibilitychange', onHidden);
 renderer.setAnimationLoop(tick);
