@@ -65,7 +65,7 @@ const signMat = new THREE.MeshBasicMaterial();
 const doorMatMat = new THREE.MeshBasicMaterial();
 const doorFrameMat = new THREE.MeshLambertMaterial({ color: 0xc8cdd2 });
 const doorLeafMat = new THREE.MeshLambertMaterial({ color: 0x4f7088 });
-export const SHOP_COLORS = { hotel: 0xb57edc, jewelry: 0xc9a227, house: 0xd9b99a, office: 0x6f8fb0, school: 0xb5523a, kinder: 0xf2c14e, church: 0xc9c3d6, library: 0xa07a52, cafe: 0xc98a5a, gym: 0x4aa0b8, kiosk: 0xe07b1a, bank: 0x2e9e5b, food: 0xf0a020, gun: 0xd03a2a, garage: 0x2f80e0, dealer: 0x20b2aa, home: 0x3ddc84, market: 0x3fa34d, hospital: 0xd0202a, police: 0x2a6bff, prison: 0xe0a21f, military: 0x6b8e3a, airport: 0x2f80e0, realtor: 0xe8c64a, tower: 0x2f80e0, hangar: 0x2f80e0, barracks: 0x6b8e3a, armory: 0x6b8e3a, infirmary: 0x6b8e3a } as const;
+export const SHOP_COLORS = { hotel: 0xb57edc, jewelry: 0xc9a227, house: 0xd9b99a, office: 0x6f8fb0, school: 0xb5523a, kinder: 0xf2c14e, church: 0xc9c3d6, library: 0xa07a52, cafe: 0xc98a5a, gym: 0x4aa0b8, kiosk: 0xe07b1a, bank: 0x2e9e5b, food: 0xf0a020, gun: 0xd03a2a, garage: 0x2f80e0, dealer: 0x20b2aa, home: 0x3ddc84, market: 0x3fa34d, hospital: 0xd0202a, police: 0x2a6bff, prison: 0xe0a21f, military: 0x6b8e3a, airport: 0x2f80e0, realtor: 0xe8c64a, tower: 0x2f80e0, hangar: 0x2f80e0, barracks: 0x6b8e3a, armory: 0x6b8e3a, infirmary: 0x6b8e3a, bounty: 0xffcf4a } as const;
 const housingMat = new THREE.MeshLambertMaterial({ color: 0x1c1f23 });
 const lensMat = new THREE.MeshBasicMaterial();
 
@@ -442,6 +442,37 @@ function buildChunk(data: ChunkData): LoadedChunk {
   viewBox.expandByScalar(VIEW_PAD);
 
   return { trees: data.trees, casterBox, viewBox, group, boxes: data.buildings, meshes, extras, lens, lensAxes, shops: data.shops, stations: data.stations ?? [], atms: data.atms ?? [], pumps: data.pumps ?? [], stalls: data.stalls ?? [], seats: data.seats ?? [], parking: data.parking, busStops: data.busStops, towers: data.towers, colliders: data.colliders, ox: 0, oz: 0, wild: data.kind === 'wild' };
+}
+
+/**
+ * Probestücke zum Vorübersetzen der Shader (`renderer.compileAsync`): je ein Chunk mit jedem Straßenbelag und einer aus dem
+ * Umland. Ohne das übersetzt der Browser sie erst, wenn man dort ankommt, und das Bild steht 70 bis 100 ms.
+ * Eigener Zufallsstrom, damit die UUIDs der Probestücke den Strom des Spiels (und der Browsertests) nicht verschieben.
+ */
+export function sampleChunkMeshes(): { group: THREE.Group; dispose: () => void } {
+  const random = Math.random;
+  let seed = 7;
+  Math.random = () => (seed = (Math.imul(seed, 1664525) + 1013904223) >>> 0) / 4294967296;
+  try {
+    const samples: ChunkData[] = [], missing = new Set([0, 1, 2]);
+    for (let r = 0; r <= 8 && missing.size; r++) for (let cx = -r; cx <= r && missing.size; cx++) for (let cz = -r; cz <= r && missing.size; cz++) {
+      if (Math.max(Math.abs(cx), Math.abs(cz)) !== r) continue;
+      const d = generateChunk(cx, cz), found = (d.pavings ?? []).filter((p) => missing.has(p.kind));
+      if (!found.length) continue;
+      for (const p of found) missing.delete(p.kind);
+      samples.push(d);
+    }
+    samples.push(generateChunk(30, 0)); // Umland: Geländenetz und Felsen
+    const built = samples.map(buildChunk), group = new THREE.Group();
+    for (const c of built) { group.add(c.group); for (const m of c.meshes) group.add(m); }
+    const dispose = () => {
+      for (const c of built) {
+        c.extras.forEach((m) => m.geometry.dispose());
+        c.meshes.forEach((m) => { m.dispose(); if (m.geometry.getAttribute('aRect')) m.geometry.dispose(); });
+      }
+    };
+    return { group, dispose };
+  } finally { Math.random = random; }
 }
 
 const GRID_CELL = 16;

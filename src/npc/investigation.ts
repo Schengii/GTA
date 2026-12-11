@@ -216,11 +216,14 @@ export class Investigations {
         let alive = 0;
         const c = n.cordon;
         const walk: WalkFn = (w, tx, tz, wdt) => this.walk(w as Officer, tx, tz, wdt, world);
+        // Befragt wird vom zweiten Beamten; fällt er aus, übernimmt der erste
+        const asker = [n.cops[1], n.cops[0]].find((o) => o && o.state === 'run' && this.police.officers.includes(o));
         n.cops.forEach((o, k) => {
           if (!this.police.officers.includes(o)) return;
           alive++;
           if (o.state !== 'run') return;
           if (c && !c.done && k < 2) { c.drive(k as 0 | 1, o, dt, walk); return; } // erst absperren
+          if (o === asker && c?.done && this.questionWitness(n, o, dt, world)) { o.human.crouch(0); return; } // befragt einen Zeugen
           if (k === 0) { // untersucht den Tatort kniend
             const here = this.walk(o, n.spots[0].x, n.spots[0].z, dt, world);
             if (here) {
@@ -228,8 +231,7 @@ export class Investigations {
               if (Math.hypot(fx, fz) > 0.2) o.human.group.rotation.y = Math.atan2(fx, fz);
               o.human.crouch(0.85);
             }
-          } else if (k === 1 && c?.done && this.questionWitness(n, o, dt, world)) { /* befragt einen Zeugen */ }
-          else if (c) c.drive(1, o, dt, walk); // steht an der Absperrung Wache
+          } else if (c) c.drive(1, o, dt, walk); // steht an der Absperrung Wache
         });
         if (c) {
           if (!c.done && (alive < 2 || n.t > 45)) c.placeAll(); // Beamter ausgefallen oder aufgehalten: Rest steht sofort

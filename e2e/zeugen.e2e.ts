@@ -58,6 +58,7 @@ test.describe('Zeugen und Überwachungskameras', () => {
         for (let a = 0; a < 8 && !spot; a++) {
           const x = p.x + Math.sin(a) * 15, z = p.z + Math.cos(a) * 15;
           if (g.city.pushOutCircle(x, z, 0.5)) continue;
+          if (g.police.spots(x, z, 50)) continue; // sonst meldet die Streife selbst (Prüfer wanted.gate)
           if (g.camsAt(x, z, 45).some((c: any) => Math.hypot(c.x - x, c.z - z) < c.range)) continue;
           spot = { x, z };
         }

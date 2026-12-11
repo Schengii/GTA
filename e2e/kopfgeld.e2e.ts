@@ -32,6 +32,9 @@ test('Kopfgeld vom Schuss bis zum Freikauf', async ({ page }) => {
     Object.assign(out, { phases: [...seen], gone: !g.bounty.taskForce.current, asked, markers, cars });
     const office = g.bounty.office;
     calm(); g.tp(office.x + 0.85, office.z + 1.2, 0); step(4);
+    key('KeyE', true); step(1); key('KeyE', false); step(80); // durch die Tür ins Büro
+    out.inside = g.shop.state().interior;
+    g.player.position.z -= 7; step(4); // an den Tresen
     key('KeyE', true); step(1); key('KeyE', false);
     await new Promise((res) => setTimeout(res, 200));
     out.menu = g.ui.state();
@@ -41,7 +44,7 @@ test('Kopfgeld vom Schuss bis zum Freikauf', async ({ page }) => {
     Object.assign(out, { paid: money - g.stats.money, after: g.bounty.bounty.amount });
     return out;
   });
-  expect(r).toMatchObject({ dead: true, stars: 2, amount: 5000, gone: true, cars: 2, markers: 5, menu: 'paused', paid: 7500, after: 0 });
+  expect(r).toMatchObject({ dead: true, stars: 2, amount: 5000, gone: true, cars: 2, markers: 5, inside: true, menu: 'paused', paid: 7500, after: 0 });
   expect(r.phases).toEqual(['wait', 'drive', 'work', 'return', 'leave']);
   expect(r.asked).toBeGreaterThanOrEqual(1);
   expect(errors).toEqual([]);

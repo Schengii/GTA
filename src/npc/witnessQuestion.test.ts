@@ -146,6 +146,20 @@ describe('Streife befragt Zeugen', () => {
     expect(police.investigations.active).toBe(0);
   });
 
+  it('fällt der zweite Beamte aus, befragt der erste', () => {
+    const police = new PoliceManager(new THREE.Scene(), []);
+    const { ws, told, d } = desk();
+    police.investigations.witnesses = d;
+    police.report(30, 40, true);
+    for (let t = 0; t < 300; t += 0.1) {
+      police.update(0.1, 0, 0, 0, 0, null);
+      const n = police.investigations.list[0];
+      if (!n) break;
+      if (n.cops[1]) n.cops[1].state = 'down';
+    }
+    expect(told).toEqual(expect.arrayContaining(ws));
+  });
+
   it('ohne Zeugen läuft der Einsatz wie bisher', () => {
     const vehicles: Vehicle[] = [];
     const police = new PoliceManager(new THREE.Scene(), vehicles);

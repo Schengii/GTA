@@ -71,6 +71,8 @@ export function interiorBoxes(kind: ShopKind): InteriorBox[] {
     out.push(b(-1.5, 2.75, 1.3, 0.6), b(-1.5, 1.4, 0.6, 0.35)); // Sofa, Couchtisch
   } else if (kind === 'hospital') {
     for (const sx of [-1, 1]) for (const z of [1.0, 3.4]) out.push(b(sx * 5.8, z, 1.1, 0.55)); // Betten
+  } else if (kind === 'bounty') {
+    out.push(b(-5.4, 2.6, 1.3, 0.55), b(5.2, 1.8, 1.0, 0.55), b(ROOM.hx - 0.7, -2.85, 0.4, 1.1)); // Bank, Kartentisch, Schränke
   } else if (kind === 'prison' || kind === 'police') {
     out.push(b(-4.0, 2.3, 0.2, 1.5), b(4.8, 2.0, 0.8, 0.45), b(6.8, 0.2, 0.5, 0.5));
   } else if (kind === 'military') {

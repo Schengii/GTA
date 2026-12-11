@@ -6,11 +6,11 @@ import type { ShopKind } from './shops';
  * - `locked`: Läden und Wohnungen schließen bei Fahndung ab.
  * - `hide`: Garage und eigene Immobilie nehmen Flüchtige bis 4 Sterne auf (die Fahndung klingt dort ab).
  * - `open`: ohne Fahndung überall; bei Fahndung Gefängnis (Kaution), Wache (sich stellen, bis 3 Sterne),
- *   Kommando, Kaserne, Waffenkammer und Sanitätsstation (Sperrgebiet mit Wachen).
+ *   Kommando, Kaserne, Waffenkammer und Sanitätsstation (Sperrgebiet mit Wachen) und Kopfgeldbüro.
  */
 export type DoorAccess = 'open' | 'hide' | 'locked' | 'guarded';
 
-const OPEN_WHEN_WANTED: readonly ShopKind[] = ['prison', 'military', 'barracks', 'armory', 'infirmary'];
+const OPEN_WHEN_WANTED: readonly ShopKind[] = ['prison', 'military', 'barracks', 'armory', 'infirmary', 'bounty']; // im Kopfgeldbüro fragt niemand nach Sternen
 
 /** Garage oder eigene Immobilie: Versteck bis 4 Sterne. */
 export const canHide = (kind: ShopKind, stars: number, ownsProp: boolean) => stars < 5 && (kind === 'garage' || (kind === 'home' && ownsProp));
