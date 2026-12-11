@@ -2,7 +2,7 @@ import type { DispatchKind } from '../traffic/dispatch';
 import { money } from '../ui/html';
 
 /** Handy: Seiten mit Einträgen; ein Eintrag öffnet eine Unterseite oder liefert eine Meldung. */
-export interface PhoneItem { label: string; hint?: string; run: () => string | PhonePage | void }
+export interface PhoneItem { label: string; hint?: string; /** Überschrift, unter der der Eintrag steht */ group?: string; run: () => string | PhonePage | void }
 export interface PhonePage { title: string; items: PhoneItem[]; /** Seite neu aufbauen (aktuelle Zahlen, Ziele), wenn sie wieder angezeigt wird */ rebuild?: () => PhonePage }
 
 export interface NavTarget { label: string; x: number; z: number; dist: number }
@@ -77,21 +77,43 @@ export const FETCH_FEE = 50;
 
 const fmt = (m: number) => m >= 1000 ? `${(m / 1000).toFixed(1)} km` : `${Math.round(m)} m`;
 
+/** Startseite: höchstens neun Einträge, damit jeder über eine Ziffer erreichbar ist. */
 export function phoneHome(env: PhoneEnv): PhonePage {
+  const service = 'Unterwegs', money_ = 'Geld & Jobs', fun = 'Freizeit';
   return {
     title: 'Handy',
     items: [
-      { label: 'Notruf', hint: '110 · 112 · Feuerwehr', run: () => emergencyPage(env) },
-      { label: 'Taxi', hint: 'zur Markierung auf der Karte', run: () => env.taxiToWaypoint() },
-      { label: 'Wagen holen', hint: `${money(FETCH_FEE)}`, run: () => env.fetchCar() },
-      { label: 'Bank', hint: `Konto ${money(env.bank())}`, run: () => bankPage(env) },
-      { label: 'Aufträge', hint: 'Tony · Lena · Vince per SMS', run: () => jobsPage(env) },
-      { label: 'Navi', hint: 'Zuhause, Tankstelle, Wache, Basis, Flughafen', run: () => navPage(env) },
-      { label: 'Kamera', hint: env.photoHint(), run: () => env.photo() },
-      ...(env.shot ? [{ label: 'Foto speichern', hint: `Filter: ${env.filterName?.() ?? 'Normal'}`, run: () => env.shot!() }, { label: 'Fotofilter wechseln', hint: env.filterName?.() ?? 'Normal', run: () => env.cycleFilter?.() ?? '' }] : []),
-      ...(env.achievements ? [{ label: 'Erfolge', hint: 'Ziele und Prämien', run: () => achievementsPage(env) }] : []),
+      { group: service, label: 'Notruf', hint: '110 · 112 · Feuerwehr', run: () => emergencyPage(env) },
+      { group: service, label: 'Taxi', hint: 'zur Markierung auf der Karte', run: () => env.taxiToWaypoint() },
+      { group: service, label: 'Wagen holen', hint: `${money(FETCH_FEE)}`, run: () => env.fetchCar() },
+      { group: money_, label: 'Bank', hint: `Konto ${money(env.bank())}`, run: () => bankPage(env) },
+      { group: money_, label: 'Aufträge', hint: 'Tony · Lena · Vince per SMS', run: () => jobsPage(env) },
+      { group: money_, label: 'Navi', hint: 'Zuhause, Tankstelle, Wache, Basis, Flughafen', run: () => navPage(env) },
+      { group: fun, label: 'Kamera', hint: env.photoHint(), run: () => (env.shot ? cameraPage(env) : env.photo()) },
+      ...(env.achievements || env.goals ? [{ group: fun, label: 'Ziele', hint: 'Tagesziele · Erfolge', run: () => aimsPage(env) }] : []),
+      ...(env.fish ? [{ group: fun, label: 'Angeln', hint: env.fishHint?.() ?? 'am Wasser', run: () => env.fish!() }] : []),
+    ],
+  };
+}
+
+function cameraPage(env: PhoneEnv): PhonePage {
+  return {
+    rebuild: () => cameraPage(env),
+    title: 'Kamera',
+    items: [
+      { label: 'Tierfoto', hint: env.photoHint(), run: () => env.photo() },
+      { label: 'Foto speichern', hint: `Filter: ${env.filterName?.() ?? 'Normal'}`, run: () => env.shot!() },
+      { label: 'Fotofilter wechseln', hint: env.filterName?.() ?? 'Normal', run: () => env.cycleFilter?.() ?? '' },
+    ],
+  };
+}
+
+function aimsPage(env: PhoneEnv): PhonePage {
+  return {
+    title: 'Ziele',
+    items: [
       ...(env.goals ? [{ label: 'Tagesziele', hint: 'drei Ziele pro Spieltag', run: () => goalsPage(env) }] : []),
-      ...(env.fish ? [{ label: 'Angeln', hint: env.fishHint?.() ?? 'am Wasser', run: () => env.fish!() }] : []),
+      ...(env.achievements ? [{ label: 'Erfolge', hint: 'Ziele und Prämien', run: () => achievementsPage(env) }] : []),
     ],
   };
 }
@@ -161,7 +183,7 @@ export class PhoneMenu {
   view() {
     if (!this.open) return null;
     const page = this.stack[this.stack.length - 1]();
-    return { title: page.title, items: page.items.map((i) => ({ label: i.label, hint: i.hint ?? '' })), msg: this.msg, canGoBack: this.stack.length > 1 };
+    return { title: page.title, items: page.items.map((i) => ({ label: i.label, hint: i.hint ?? '', group: i.group })), msg: this.msg, canGoBack: this.stack.length > 1 };
   }
 
   /** Eintrag 1..9 wählen. Liefert die Meldung (oder '' bei Unterseite). */

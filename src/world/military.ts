@@ -120,7 +120,7 @@ function buildBase(data: ChunkData) {
   data.shops.push({ x: hqx - 8.8, z: hqz, nx: -1, nz: 0, kind: 'military' });
   // Landeplatz
   P(BASE_CORE.x1 - 22, y + 0.06, BASE.z0 + 24, 20, 0.08, 20, 0x5c5f58); P(BASE_CORE.x1 - 22, y + 0.14, BASE.z0 + 24, 12, 0.02, 12, 0xe6e0c8);
-  data.labels.push({ x: BASE_CORE.x1 - 22, y: y + 0.2, z: BASE.z0 + 24, ry: 0, w: 5, h: 5, text: 'H', style: 'parking' });
+  data.labels.push({ x: BASE_CORE.x1 - 22, y: y + 0.2, z: BASE.z0 + 24, ry: 0, w: 5, h: 5, text: 'H', style: 'ground' });
   // Tanklager und Radar
   for (let k = 0; k < 3; k++) { P(BASE_CORE.x1 - 12, y, BASE_CORE.z1 - 14 - k * 4.4, 4, 3, 4, 0xb9b6a2); data.colliders.push({ x: BASE_CORE.x1 - 12, z: BASE_CORE.z1 - 14 - k * 4.4, r: 2.2, h: 3, y }); }
   data.colliders.push({ x: BASE_CORE.x1 - 40, z: BASE_CORE.z1 - 48, r: 0.6, h: 12, y }); // Radarmast (Modell mit drehender Antenne in siteDecor.ts)
@@ -137,7 +137,7 @@ function buildBase(data: ChunkData) {
   // Fahrzeug-Stellflächen markieren und Nachschub-Kisten
   for (const s of BASE_SPOTS) P(s.x, y + 0.08, s.z, 7.5, 0.02, 4.2, 0x6a6d63);
   for (const s of BASE_BUY_SPOTS) { P(s.x, y + 0.08, s.z, 9, 0.02, 5, 0xc9a227); P(s.x, y + 0.09, s.z, 8.4, 0.02, 4.4, 0x6a6d63); } // gelb umrandete Stellplätze
-  data.labels.push({ x: BASE_TANK_SPOT.x, y: y + 0.15, z: BASE_TANK_SPOT.z, ry: Math.PI / 2, w: 3.2, h: 1.6, text: 'PRIVAT', style: 'parking' });
+  data.labels.push({ x: BASE_TANK_SPOT.x, y: y + 0.15, z: BASE_TANK_SPOT.z, ry: -Math.PI / 2, w: 3.2, h: 1.6, text: 'PRIVAT', style: 'ground' });
   for (let k = 0; k < 8; k++) P(BASE.x0 + 14 + k * 2.2, y, BASE.z0 + 40, 1.8, 1.2, 1.2, k % 2 ? 0x4a5238 : 0x5a6444);
   // Militärflugplatz: Startbahn, Rollwege, Vorfeld, zwei Flugzeughallen, Hubschrauberplätze, Befeuerung
   const R = BASE_RUNWAY;
@@ -155,7 +155,7 @@ function buildBase(data: ChunkData) {
   data.labels.push({ x: 3233, y: y + 4.6, z: 88.3, ry: 0, w: 7, h: 1, text: 'FLIEGERHORST', style: 'poster' });
   for (const hp of BASE_PADS) {
     P(hp.x, y + 0.08, hp.z, 17, 0.04, 17, 0x5c5f58); P(hp.x, y + 0.12, hp.z, 11, 0.02, 11, 0xe6e0c8);
-    data.labels.push({ x: hp.x, y: y + 0.18, z: hp.z, ry: 0, w: 4.5, h: 4.5, text: 'H', style: 'parking' });
+    data.labels.push({ x: hp.x, y: y + 0.18, z: hp.z, ry: 0, w: 4.5, h: 4.5, text: 'H', style: 'ground' });
   }
   for (const f of BASE_FLOODS) { data.colliders.push({ x: f.x, z: f.z, r: 0.5, h: 14, y }); data.glows.push({ x: f.x, y: y + 14.1, z: f.z + 0.25, w: 2.4, h: 0.5, d: 0.3, color: 0xfff2c0 }); }
   for (const s of BASE_SPOTS.slice(4)) P(s.x, y + 0.08, s.z, 4.6, 0.02, 10, 0x6a6d63);

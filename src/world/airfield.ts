@@ -1,3 +1,4 @@
+import type { PlaneVariant } from '../vehicles/aircraft';
 import { CHUNK_SIZE } from './dims';
 import { FIELD, fieldY, terrainHeight } from './terrain';
 import type { ChunkData, PropShape } from './city';
@@ -23,14 +24,14 @@ export const FIELD_PAVED = [
   { x: -1310, z: -256, w: 160, d: 28 }, // Nordvorfeld
 ];
 /** Flugfähige Maschinen des Stadtflughafens (Höhe `fieldY()`). */
-export const FIELD_FLYABLES: { kind: 'plane' | 'heli'; name: string; x: number; z: number; heading: number; color: number; jet?: boolean; scale?: number }[] = [
-  { kind: 'plane', name: 'Sportflugzeug', x: -1385, z: -127, heading: Math.PI / 2, color: 0x2f8fd0, scale: 0.75 },
-  { kind: 'plane', name: 'Ultraleichtflugzeug', x: -1215, z: -85, heading: Math.PI / 2, color: 0xe8b100, scale: 0.6 },
+export const FIELD_FLYABLES: { kind: 'plane' | 'heli'; name: string; x: number; z: number; heading: number; color: number; jet?: boolean; variant?: PlaneVariant; scale?: number }[] = [
+  { kind: 'plane', name: 'Sportflugzeug', variant: 'low', x: -1385, z: -127, heading: Math.PI / 2, color: 0x2f8fd0, scale: 0.75 },
+  { kind: 'plane', name: 'Ultraleichtflugzeug', variant: 'ultra', x: -1215, z: -85, heading: Math.PI / 2, color: 0xe8b100, scale: 0.6 },
   { kind: 'heli', name: 'Stadt-Hubschrauber', x: FIELD_HELIPAD.x, z: FIELD_HELIPAD.z, heading: 0, color: 0xd04a2f },
   { kind: 'plane', name: 'Stadt-Jet', x: -1385, z: -228, heading: Math.PI / 2, color: 0x1f5fbf, jet: true, scale: 1 },
   { kind: 'plane', name: 'Pendlerflugzeug', x: -1282, z: -85, heading: Math.PI / 2, color: 0xf2f2f2, scale: 0.9 },
-  { kind: 'plane', name: 'Kunstflieger', x: -1248, z: -85, heading: Math.PI / 2, color: 0xd9261c, scale: 0.65 },
-  { kind: 'plane', name: 'Schulflugzeug', x: -1268, z: -256, heading: Math.PI / 2, color: 0x2f9e5a, scale: 0.65 },
+  { kind: 'plane', name: 'Kunstflieger', variant: 'biplane', x: -1248, z: -85, heading: Math.PI / 2, color: 0xd9261c, scale: 0.65 },
+  { kind: 'plane', name: 'Schulflugzeug', variant: 'low', x: -1268, z: -256, heading: Math.PI / 2, color: 0x2f9e5a, scale: 0.65 },
   { kind: 'heli', name: 'Presse-Hubschrauber', x: FIELD_HELIPADS[1].x, z: FIELD_HELIPADS[1].z, heading: 0, color: 0x3a4a9a },
 ];
 
@@ -45,7 +46,7 @@ export function addAirfield(data: ChunkData, cx: number, cz: number) {
   const C = (x: number, z: number, r: number, h: number) => { if (mine(x, z)) data.colliders.push({ x, z, r, h, y }); };
   const B = (x: number, z: number, w: number, d: number, h: number, color: number) => { if (mine(x, z)) data.buildings.push({ x, z, w, d, h, color, y }); };
   const T = (x: number, z: number, yy: number, w: number, h: number, d: number, color: number) => { if (mine(x, z)) data.trims.push({ x, z, w, d, y: yy, h, color }); };
-  const L = (x: number, yy: number, z: number, ry: number, w: number, h: number, text: string, style: 'poster' | 'parking' = 'poster') => { if (mine(x, z)) data.labels.push({ x, y: yy, z, ry, w, h, text, style }); };
+  const L = (x: number, yy: number, z: number, ry: number, w: number, h: number, text: string, style: 'poster' | 'parking' | 'ground' = 'poster') => { if (mine(x, z)) data.labels.push({ x, y: yy, z, ry, w, h, text, style }); };
   /** Belag in Kacheln bis 40 m, damit jedes Stück zu seinem Chunk gehört. */
   const slab = (x: number, z: number, w: number, d: number, top: number, color: number) => {
     const nx = Math.ceil(w / 40), nz = Math.ceil(d / 40);
@@ -101,7 +102,7 @@ export function addAirfield(data: ChunkData, cx: number, cz: number) {
   // Hubschrauberplätze
   for (const hp of FIELD_HELIPADS) {
     P(hp.x, y, hp.z, 16, 0.07, 16, 0x5c5f64); P(hp.x, y + 0.1, hp.z, 11, 0.02, 11, 0xe6e0c8);
-    L(hp.x, y + 0.2, hp.z, 0, 4.5, 4.5, 'H', 'parking');
+    L(hp.x, y + 0.2, hp.z, 0, 4.5, 4.5, 'H', 'ground');
     for (const sx of [-1, 1]) for (const sz of [-1, 1]) G(hp.x + sx * 7.6, y + 0.12, hp.z + sz * 7.6, 0x39e06a);
   }
   // Zufahrt vom Tor zum Terminal, Gehweg, Parkplatz mit Stellflächen

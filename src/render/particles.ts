@@ -2,15 +2,41 @@ import * as THREE from 'three';
 
 interface P { mesh: THREE.Mesh; mat: THREE.MeshBasicMaterial; vx: number; vy: number; vz: number; life: number; max: number; grow: number; size: number }
 
+/**
+ * Partikel als Scheiben, die immer zur Kamera zeigen. `userData.soft` = 1 zeichnet eine runde, am Rand auslaufende Wolke mit
+ * unregelmäßigem Umriss, 0 ein hartes Quadrat. Nur Shader, keine Textur.
+ */
+function billboard(mat: THREE.MeshBasicMaterial) {
+  const soft = { value: 1 };
+  mat.userData.soft = soft;
+  mat.onBeforeCompile = (shader) => {
+    shader.uniforms.uSoft = soft;
+    shader.vertexShader = shader.vertexShader
+      .replace('#include <common>', '#include <common>\nvarying vec2 vPuff;')
+      .replace('#include <project_vertex>', `vPuff = position.xy * 2.0;
+        float puffScale = length(modelMatrix[0].xyz);
+        vec4 mvPosition = viewMatrix * vec4(modelMatrix[3].xyz, 1.0);
+        mvPosition.xy += position.xy * puffScale * 1.35;
+        gl_Position = projectionMatrix * mvPosition;`);
+    shader.fragmentShader = shader.fragmentShader
+      .replace('#include <common>', '#include <common>\nvarying vec2 vPuff;\nuniform float uSoft;')
+      .replace('#include <alphamap_fragment>', `#include <alphamap_fragment>
+        float puffR = length(vPuff) * (1.0 + 0.12 * sin(atan(vPuff.y, vPuff.x) * 5.0) + 0.08 * sin(atan(vPuff.y, vPuff.x) * 3.0 + 1.7));
+        diffuseColor.a *= mix(step(max(abs(vPuff.x), abs(vPuff.y)), 0.75), 1.0 - smoothstep(0.35, 1.0, puffR), uSoft);`);
+  };
+  mat.customProgramCacheKey = () => 'gta-puff';
+}
+
 /** Einfacher Partikelpool: Qualm, Funken, Mündungsfeuer. */
 export class Particles {
   private pool: P[] = [];
   private next = 0;
-  private geo = new THREE.BoxGeometry(1, 1, 1);
+  private geo = new THREE.PlaneGeometry(1, 1);
 
   constructor(scene: THREE.Scene, count = 260) {
     for (let i = 0; i < count; i++) {
       const mat = new THREE.MeshBasicMaterial({ color: 0xffffff, transparent: true, opacity: 0, depthWrite: false });
+      billboard(mat);
       const mesh = new THREE.Mesh(this.geo, mat);
       mesh.visible = false;
       scene.add(mesh);
@@ -28,6 +54,7 @@ export class Particles {
     p.life = life; p.max = life; p.grow = grow; p.size = size;
     p.mat.color.setHex(color);
     p.mat.userData.base = opacity;
+    (p.mat.userData.soft as { value: number }).value = grow !== 0 ? 1 : 0; // wachsende Wolken weich, Funken und Trümmer kantig
     p.mesh.scale.setScalar(size);
     p.mesh.visible = true;
   }
@@ -43,7 +70,7 @@ export class Particles {
   }
 
   flash(x: number, y: number, z: number) {
-    this.emit(x, y, z, 0, 0, 0, 0xfff1a8, 0.35, 0.06, 0, 1);
+    this.emit(x, y, z, 0, 0, 0, 0xfff1a8, 0.45, 0.06, 0.01, 1);
   }
 
   /** Feuerball einer Explosion: heller Kern, orange Hülle, dann aufsteigender dunkler Qualm. */

@@ -1,12 +1,15 @@
 import * as THREE from 'three';
 import { withAircraftModels } from './modelLoader';
 
+/** Bauform der Propellermaschinen: Schulterdecker, Tiefdecker, Doppeldecker, Ultraleicht. */
+export type PlaneVariant = 'high' | 'low' | 'biplane' | 'ultra';
+
 /** Flugzeug (Modell wird nachgeladen), Nase nach +z, Ursprung am Boden unter dem Rumpf. s = Maßstab; userData.prop = Propeller. */
-export function buildPlane(color: number, jet: boolean, s: number, military = false) {
+export function buildPlane(color: number, jet: boolean, s: number, military = false, variant: PlaneVariant = 'high') {
   const g = new THREE.Group();
   g.scale.setScalar(s);
   withAircraftModels((m) => {
-    const model = m.planeModel(color, jet, 1, military);
+    const model = m.planeModel(color, jet, 1, military, variant);
     g.add(model);
     g.userData.prop = model.userData.prop;
     if (military) g.add(m.militaryStores(jet ? 'jet' : 'prop'));
@@ -68,9 +71,9 @@ export class Aircraft {
   }
   private rotorSpin = 0;
 
-  constructor(readonly kind: AircraftKind, readonly name: string, readonly home: { x: number; z: number; y: number; heading: number }, color: number, opts: { jet?: boolean; scale?: number; speed?: number; military?: boolean } = {}) {
+  constructor(readonly kind: AircraftKind, readonly name: string, readonly home: { x: number; z: number; y: number; heading: number }, color: number, opts: { jet?: boolean; scale?: number; speed?: number; military?: boolean; variant?: PlaneVariant } = {}) {
     this.speedMul = opts.speed ?? 1;
-    this.group = kind === 'plane' ? buildPlane(color, opts.jet ?? false, opts.scale ?? 1, opts.military) : buildHeli(color, opts.military);
+    this.group = kind === 'plane' ? buildPlane(color, opts.jet ?? false, opts.scale ?? 1, opts.military, opts.variant) : buildHeli(color, opts.military);
     this.x = home.x; this.y = home.y; this.z = home.z; this.heading = home.heading;
     this.sync();
   }

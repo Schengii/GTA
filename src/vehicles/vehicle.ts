@@ -16,6 +16,8 @@ export const HARD_LANDING = 9;
 import type { ChunkManager } from '../world/chunkManager';
 import { carGeometries, carShape, profiledCar, wheelGeometry } from './carBody';
 import { tankGeometries, useVertexPaint } from './tankModel';
+import { militaryGeometry } from './militaryModel';
+import { riderMeshes } from './riderModel';
 import { busGeometries, busShape, roundedBoxGeo, tankGeo, truckDeflector, vanGeometries, vanShape } from './heavyBody';
 
 export interface VehicleSpec {
@@ -39,6 +41,8 @@ export interface VehicleSpec {
   kind?: 'bike' | 'bus' | 'tank' | 'boat';
   /** Panzer mit Blaulicht (Polizei und Armee). */
   beacon?: boolean;
+  /** Eigenes Modell statt der Pkw-Karosserie (militaryModel.ts). */
+  model?: 'jeep' | 'apc';
   /** Faktor auf jeden Schaden (Panzerung): kleiner = widerstandsfähiger. */
   tough?: number;
   /** Dachschild (Taxi). */
@@ -73,8 +77,8 @@ export const VEHICLE_SPECS = {
   camper: { name: 'Wohnmobil', maxSpeed: 30, accel: 7, brake: 19, steerMax: 0.45, grip: 5, length: 6.6, width: 2.3, color: 0xf0efe8, bodyH: 0.8, cabinLen: 0.3, cabinH: 0.8, cabinZ: 0.35, glass: true, style: 'camper', fixedColor: true, fragile: 0.7 },
   boat: { name: 'Motorboot', maxSpeed: 26, accel: 7, brake: 9, steerMax: 0.6, grip: 1.4, length: 5.8, width: 2.2, color: 0xf2f2f2, bodyH: 0.6, cabinLen: 0, cabinH: 0, cabinZ: 0, glass: false, kind: 'boat', fragile: 1, fixedColor: true },
   tank: { name: 'Kampfpanzer', maxSpeed: 17, accel: 6.5, brake: 14, steerMax: 0.5, grip: 5, length: 6.6, width: 3.2, color: 0x4a5a3a, bodyH: 1.1, cabinLen: 0, cabinH: 0, cabinZ: 0, glass: false, kind: 'tank', tough: 0.1, fragile: 0.1, fixedColor: true },
-  jeep: { name: 'Militärjeep', maxSpeed: 36, accel: 12, brake: 22, steerMax: 0.5, grip: 5.8, length: 4.5, width: 1.95, color: 0x56653d, bodyH: 0.72, cabinLen: 0.55, cabinH: 0.5, cabinZ: -0.1, glass: true, fixedColor: true, tough: 0.55, fragile: 0.7 },
-  apc: { name: 'Radpanzer', maxSpeed: 24, accel: 7, brake: 18, steerMax: 0.42, grip: 5, length: 6.2, width: 2.6, color: 0x56653d, bodyH: 1.0, cabinLen: 0.5, cabinH: 0.6, cabinZ: 0, glass: true, style: 'armored', fixedColor: true, tough: 0.18, fragile: 0.25 },
+  jeep: { name: 'Militärjeep', model: 'jeep', maxSpeed: 36, accel: 12, brake: 22, steerMax: 0.5, grip: 5.8, length: 4.5, width: 1.95, color: 0x56653d, bodyH: 0.72, cabinLen: 0.55, cabinH: 0.5, cabinZ: -0.1, glass: true, fixedColor: true, tough: 0.55, fragile: 0.7 },
+  apc: { name: 'Radpanzer', model: 'apc', maxSpeed: 24, accel: 7, brake: 18, steerMax: 0.42, grip: 5, length: 6.2, width: 2.6, color: 0x56653d, bodyH: 1.0, cabinLen: 0.5, cabinH: 0.6, cabinZ: 0, glass: true, style: 'armored', fixedColor: true, tough: 0.18, fragile: 0.25 },
   bus: { name: 'Linienbus', maxSpeed: 22, accel: 5, brake: 16, steerMax: 0.4, grip: 4.5, length: 10, width: 2.6, color: 0xc8312b, bodyH: 1.9, cabinLen: 0, cabinH: 0, cabinZ: 0, glass: false, kind: 'bus', fragile: 0.55, fixedColor: true },
   coach: { name: 'Reisebus', maxSpeed: 22, accel: 5, brake: 16, steerMax: 0.4, grip: 4.5, length: 11, width: 2.6, color: 0x1f4e8c, bodyH: 2.2, cabinLen: 0, cabinH: 0, cabinZ: 0, glass: false, kind: 'bus', fragile: 0.55, fixedColor: true },
   shuttle: { name: 'Shuttlebus', maxSpeed: 22, accel: 5, brake: 16, steerMax: 0.4, grip: 4.5, length: 7.5, width: 2.4, color: 0xe8e8e4, bodyH: 1.8, cabinLen: 0, cabinH: 0, cabinZ: 0, glass: false, kind: 'bus', fragile: 0.65, fixedColor: true },
@@ -152,6 +156,21 @@ export function impactDamage(impact: number) {
   return impact <= 6 ? 0 : Math.min(45, (impact - 6) * 1.7);
 }
 
+const bows = new Map<string, THREE.BufferGeometry>();
+/** Bootsbug: Grundriss als Spitzbogen, 0,46 m hoch, beginnt bei z = 0 mit Breite W (geteilt, nie freigeben). */
+function bowGeo(W: number, L: number) {
+  const key = `${W}|${L}`;
+  let g = bows.get(key);
+  if (!g) {
+    const w = W / 2, len = L * 0.38;
+    const shape = new THREE.Shape(); // Shape-y zeigt nach der Drehung nach -z
+    shape.moveTo(-w, 0); shape.quadraticCurveTo(-w * 0.9, -len * 0.7, 0, -len); shape.quadraticCurveTo(w * 0.9, -len * 0.7, w, 0); shape.closePath();
+    g = new THREE.ExtrudeGeometry(shape, { depth: 0.46, bevelEnabled: false, curveSegments: 5 }).rotateX(-Math.PI / 2);
+    bows.set(key, g);
+  }
+  return g;
+}
+
 export class Vehicle {
   hp = 100;
   /** Sekunden, die die Reifen noch platt sind (Nagelband): langsamer, zieht zur Seite, weniger Halt. */
@@ -218,6 +237,7 @@ export class Vehicle {
     else if (spec.kind === 'bus') this.buildBus(spec, bodyMat);
     else if (spec.kind === 'tank') this.buildTank(spec, bodyMat);
     else if (spec.kind === 'boat') this.buildBoat(spec, bodyMat);
+    else if (spec.model) this.buildMilitary(spec, bodyMat);
     else this.buildCar(spec, bodyMat);
     if (spec.kind !== 'bike') this.mergeStatic(spec, bodyMat);
     this.sync();
@@ -317,8 +337,6 @@ export class Vehicle {
     const lean = this.lean = new THREE.Group();
     this.group.add(lean);
     const L = spec.length;
-    const skin = new THREE.MeshLambertMaterial({ color: 0xe0b48c });
-    const jacket = new THREE.MeshLambertMaterial({ color: 0xc23b22 });
     const helmet = new THREE.MeshLambertMaterial({ color: 0xe8e8e8 });
     lean.add(box(0.22, 0.28, L * 0.55, trimMat, 0, 0.55, 0));
     lean.add(box(0.34, 0.26, 0.6, bodyMat, 0, 0.82, 0.25)); // Tank
@@ -328,15 +346,7 @@ export class Vehicle {
     lean.add(box(0.7, 0.07, 0.07, trimMat, 0, 1.06, L * 0.3, false)); // Lenker
     lean.add(box(0.2, 0.16, 0.08, headMat, 0, 0.92, L * 0.47, false));
     lean.add(box(0.2, 0.1, 0.05, tailMat, 0, 0.82, -L * 0.5, false));
-    // Fahrer
-    lean.add(box(0.42, 0.62, 0.3, jacket, 0, 1.4, -0.35));
-    lean.add(box(0.28, 0.28, 0.28, helmet, 0, 1.92, -0.28));
-    lean.add(box(0.26, 0.1, 0.02, glassMat, 0, 1.94, -0.13, false));
-    for (const sx of [-1, 1]) {
-      lean.add(box(0.14, 0.5, 0.18, jacket, sx * 0.28, 1.3, -0.1)); // Arme
-      lean.add(box(0.12, 0.12, 0.3, skin, sx * 0.3, 1.1, 0.0, false));
-      lean.add(box(0.17, 0.6, 0.2, new THREE.MeshLambertMaterial({ color: 0x2b3a55 }), sx * 0.19, 0.85, -0.3)); // Beine
-    }
+    for (const m of riderMeshes(helmet, glassMat)) lean.add(m);
     this.addWheel(lean, 0, WHEEL_R, L * 0.38, 1, true, 0.55);
     this.addWheel(lean, 0, WHEEL_R, -L * 0.38, 1, false, 0.7);
   }
@@ -812,9 +822,8 @@ export class Vehicle {
     const hull = new THREE.MeshLambertMaterial({ color: 0x1f4f8a });
     this.group.add(box(W * 0.92, 0.35, L * 0.78, hull, 0, -0.1, -L * 0.05)); // Unterwasserschiff
     this.group.add(box(W, 0.5, L * 0.66, bodyMat, 0, 0.3, -L * 0.12)); // Rumpf
-    this.group.add(box(W * 0.78, 0.46, L * 0.2, bodyMat, 0, 0.3, L * 0.31)); // Bug, gestuft verjüngt
-    this.group.add(box(W * 0.5, 0.4, L * 0.14, bodyMat, 0, 0.3, L * 0.46));
-    this.group.add(box(W * 0.24, 0.34, L * 0.08, bodyMat, 0, 0.3, L * 0.55));
+    this.part(bowGeo(W, L), bodyMat).position.set(0, 0.07, L * 0.21 - 0.01); // spitz zulaufender Bug
+    this.part(bowGeo(W * 0.9, L * 0.9), trimMat).position.set(0, 0.5, L * 0.21 - 0.01); // Vordeck
     this.group.add(box(W * 1.01, 0.1, L * 0.66, hull, 0, 0.5, -L * 0.12, false)); // Zierstreifen
     this.group.add(box(W * 0.9, 0.06, L * 0.72, trimMat, 0, 0.58, -L * 0.1, false)); // Deck
     this.group.add(box(W * 0.84, 0.46, 0.08, glassMat, 0, 0.88, L * 0.08, false)); // Windschutz
@@ -824,6 +833,23 @@ export class Vehicle {
     this.group.add(box(0.12, 0.5, 0.12, armorMat, 0, 0.3, -L * 0.5 - 0.1, false));
     this.group.add(box(0.3, 0.12, 0.05, headMat, 0, 0.55, L * 0.52, false));
     this.group.add(box(0.2, 0.1, 0.05, tailMat, W * 0.35, 0.6, -L * 0.5, false));
+  }
+
+  /** Militärjeep und Radpanzer: ein Mesh mit Lack-Faktoren, dazu Räder, Lichter und Bremslichter. */
+  private buildMilitary(spec: VehicleSpec, bodyMat: THREE.MeshPhongMaterial) {
+    const g = militaryGeometry(spec.model!, spec.length, spec.width);
+    useVertexPaint(bodyMat);
+    bodyMat.shininess = 12; bodyMat.specular.setHex(0x202020); // matter Tarnlack
+    const body = new THREE.Mesh(g.body, bodyMat);
+    body.castShadow = true; body.receiveShadow = true;
+    this.group.add(body);
+    for (const sx of [-1, 1]) {
+      const h = box(0.22, 0.14, 0.05, headMat, sx * g.head.x, g.head.y, g.head.z + 0.02, false), t = box(0.14, 0.12, 0.05, tailMat, sx * g.tail.x, g.tail.y, g.tail.z - 0.07, false);
+      h.userData.merge = t.userData.merge = true;
+      this.group.add(h, t);
+      for (const [i, z] of g.axles.entries()) this.addWheel(this.group, sx * g.track, WHEEL_R * g.wheelScale, z, g.wheelScale, i === 0);
+    }
+    this.addBrakeLights([-1, 1].map((sx) => new THREE.BoxGeometry(0.15, 0.13, 0.05).translate(sx * g.tail.x, g.tail.y, g.tail.z - 0.08)));
   }
 
   /** Panzer: detailliertes Modell aus tankModel.ts (Wanne und Turm je ein Mesh mit Lack-Faktoren), Mündung als Bezugspunkt, Blaulicht nur bei `spec.beacon`. */

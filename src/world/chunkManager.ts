@@ -5,7 +5,7 @@ import { BLOCK, CELL, CHUNK_SIZE, SIDEWALK_H, generateChunk, type Box, type Chun
 import { PROP_SHAPES, propGlassMat, lampPostGeo, lampGlowGeo, signalMastGeo, leafCrownGeo, pineCrownGeo, trunkGeo, leafCrownFarGeo, pineCrownFarGeo, trunkFarGeo } from './propShapes';
 import type { StationKind } from './civic';
 import { rayAabb, rayCylinder, type Ray } from '../combat/hitbox';
-import { patchAsphaltMaterial, patchPavingMaterial, patchBuildingMaterial, patchGrassMaterial, patchSidewalkMaterial, patchTerrainMaterial } from '../render/materials';
+import { patchAsphaltMaterial, patchPavingMaterial, patchBuildingMaterial, patchGrassMaterial, patchSidewalkMaterial, patchTerrainMaterial, patchCrownMaterial } from '../render/materials';
 import { BRIDGE_HALF, TUNNEL_HALF, TUNNEL_X, TUNNEL_Z, bridgeNear, isCityChunk, terrainColor, terrainHeightExact, TERRAIN_N, tunnelGapCell } from './terrain';
 import type { Axis, Light, LensState } from '../traffic/signals';
 import { buildLabelMeshes } from '../render/labels';
@@ -38,9 +38,9 @@ const poleMat = new THREE.MeshLambertMaterial({ color: 0x444a50 });
 const lampMat = new THREE.MeshBasicMaterial({ color: 0xfff1b0 });
 /** Straßenlaternen an oder aus (Stromausfall). */
 export function setStreetPower(on: boolean) { lampMat.color.setHex(on ? 0xfff1b0 : 0x3a3830); }
-const trunkMat = new THREE.MeshLambertMaterial({ color: 0x6b4a2f });
-const crownMat = new THREE.MeshLambertMaterial({ color: 0x2f6b3a });
-const roundCrownMat = new THREE.MeshLambertMaterial({ color: 0x4a8f3c });
+const trunkMat = patchCrownMaterial(new THREE.MeshLambertMaterial({ color: 0x6b4a2f }));
+const crownMat = patchCrownMaterial(new THREE.MeshLambertMaterial({ color: 0x2f6b3a }));
+const roundCrownMat = patchCrownMaterial(new THREE.MeshLambertMaterial({ color: 0x4a8f3c }));
 const propMat = new THREE.MeshLambertMaterial();
 /** Straßenmöbel und Felsen wirkten bei Tageslicht zu dunkel (Lambert ohne Fassaden-Shader): Instanzfarbe aufhellen. */
 const PROP_BOOST = 1.9;
