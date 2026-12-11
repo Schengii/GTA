@@ -84,7 +84,6 @@ export function createBounty(env: BountyEnv, saved?: unknown) {
   const door = officeDoor();
   const office = door ? { x: door.x + 3.6, z: door.z + 0.4 } : null;
   const boardMat = new THREE.MeshBasicMaterial({ color: 0xffffff });
-  let clerk: Human | null = null;
   if (office) {
     const g = new THREE.Group(), wall = office.z - 1.12, y = env.groundHeight(office.x, office.z);
     const wood = new THREE.MeshLambertMaterial({ color: 0x5a3d22 });
@@ -94,13 +93,13 @@ export function createBounty(env: BountyEnv, saved?: unknown) {
     frame.position.set(office.x - 0.55, y + 1.55, wall - 0.03);
     const board = new THREE.Mesh(new THREE.PlaneGeometry(1.3, 1.05), boardMat);
     board.position.set(office.x - 0.55, y + 1.55, wall + 0.02);
-    const counter = new THREE.Mesh(new THREE.BoxGeometry(1.1, 1.0, 0.45), wood);
-    counter.position.set(office.x + 0.85, y + 0.5, office.z - 0.35);
+    const jamb = new THREE.Mesh(new THREE.BoxGeometry(1.25, 2.3, 0.08), wood); // Eingangstür
+    jamb.position.set(office.x + 0.85, y + 1.15, wall - 0.02);
+    const leaf = new THREE.Mesh(new THREE.BoxGeometry(1.0, 2.1, 0.1), new THREE.MeshLambertMaterial({ color: 0x2a1a0c }));
+    leaf.position.set(office.x + 0.85, y + 1.05, wall);
     const awning = new THREE.Mesh(new THREE.BoxGeometry(3.0, 0.1, 0.9), new THREE.MeshLambertMaterial({ color: 0x7a1f1a }));
     awning.position.set(office.x, y + 2.35, wall + 0.35);
-    clerk = createHuman({ shirt: 0x6a4a2a, pants: 0x2c2118, skin: 0xd9a577, hair: 0x6b4423 });
-    clerk.group.position.set(office.x + 0.85, y, office.z - 0.85);
-    g.add(sign, frame, board, counter, awning, clerk.group);
+    g.add(sign, frame, board, jamb, leaf, awning);
     env.scene.add(g);
   }
   function drawBoard() {
@@ -198,7 +197,6 @@ export function createBounty(env: BountyEnv, saved?: unknown) {
     const p = env.player();
     for (const m of gunmen) updateGunman(m, dt);
     remove(gunmen.filter((m) => (!alive(m) && m.downT > 8) || (!m.target && alive(m) && Math.hypot(m.x - p.x, m.z - p.z) > HUNTER_LOST)));
-    clerk?.animate(0, dt);
 
     const j = job();
     if (j?.target && alive(j)) {
@@ -280,7 +278,7 @@ export function createBounty(env: BountyEnv, saved?: unknown) {
   }
 
   return {
-    bounty, taskForce, office, update, officerKilled, caught, foes, selfDefense, openOffice, near, ambush,
+    bounty, taskForce, office, /** Standplatz vor der Tür. */ entrance: office ? { x: office.x + 0.85, z: office.z } : null, update, officerKilled, caught, foes, selfDefense, openOffice, near, ambush,
     save: () => bounty.toJSON(),
     /** Büro auf Minikarte und großer Karte. */
     mapDots: (): MapDot[] => (office ? [{ x: office.x, z: office.z, color: '#ffcf4a', r: 4, ring: '#7a1f1a' }] : []),

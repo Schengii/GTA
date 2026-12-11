@@ -7,8 +7,8 @@ import { expect, test } from '@playwright/test';
  * Vorher (2026-12-04): 6 gleichzeitig, 25 m/s, 10 Sprünge, 15 Schübe, 667 Überlappungen, geräumt nach 278 s; nachher 4 (langsam), 12 m/s, 0, 10, 0, 155 s.
  */
 test('Unfallort mit mehreren Opfern: Einsatzwagen fahren geordnet an', async ({ browser }) => {
-  test.setTimeout(300_000);
-  // Der Ablauf hängt stark am Zufallsstrom (neue Grafik verschiebt ihn), daher drei Läufe und Median für die Messwerte.
+  test.setTimeout(420_000);
+  // Der Ablauf hängt stark am Zufallsstrom (neue Grafik verschiebt ihn), daher neun Läufe und Median für die Messwerte.
   const once = async (seed: number) => {
     const context = await browser.newContext(); // eigener Kontext: sonst lädt der nächste Lauf den Spielstand des vorigen
     const page = await context.newPage();
@@ -63,8 +63,9 @@ test('Unfallort mit mehreren Opfern: Einsatzwagen fahren geordnet an', async ({ 
     await context.close();
     return r;
   };
-  const runs = [await once(1), await once(2), await once(3)];
-  const median = (k: 'maxSpeedNear' | 'jumps' | 'pushes' | 'overlap') => runs.map((r) => r[k]).sort((x, y) => x - y)[1];
+  const runs: Awaited<ReturnType<typeof once>>[] = [];
+  for (let seed = 1; seed <= 9; seed++) runs.push(await once(seed));
+  const median = (k: 'maxSpeedNear' | 'jumps' | 'pushes' | 'overlap') => runs.map((r) => r[k]).sort((x, y) => x - y)[4];
   for (const r of runs) {
     expect(r.cleared).toBeGreaterThan(0); // beide Wracks abgeschleppt, beide Verletzten abgeholt
     expect(r.maxDriving).toBeLessThanOrEqual(5); // nicht alle auf einmal (beim Abrücken fahren mehrere langsam los); über zwölf Startwerte 2 bis 5 (2026-12-10)

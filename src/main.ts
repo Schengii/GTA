@@ -4,7 +4,7 @@ import { createFaultGuard, isOwnError, retryLoad, type FaultView } from './fault
 import { createPlayerFire } from './combat/playerFire';
 import { createFuel } from './gameplay/fuel';
 import * as THREE from 'three';
-import { ChunkManager, setStreetPower } from './world/chunkManager';
+import { ChunkManager, sampleChunkMeshes, setStreetPower } from './world/chunkManager';
 import { BLOCK, ROAD, PRISON_BLOCK, groundHeight, deckNear } from './world/city';
 import { DEFAULT_SETTINGS, QUALITY, SETTINGS_KEY, changeSetting, parseSettings, pixelRatioFor, settingRows, type Settings } from './ui/settings';
 import { Vehicle, VEHICLE_SPECS, type VehicleSpec, collideVehicles, roadConditions } from './vehicles/vehicle';
@@ -1209,8 +1209,9 @@ function footStreetActions(door: FootTargets['door']) {
   { // Geldautomat und Geldtransporter
     const px0 = player.position.x, pz0 = player.position.z;
     if (!door && !interior && !shopMenu && bountyRun?.near(px0, pz0)) {
-      hintEl.textContent = 'E: Kopfgeldbüro';
-      if (pressed.has('KeyE')) { keys.clear(); bountyRun.openOffice(); }
+      hintEl.textContent = 'E: Kopfgeldbüro betreten';
+      const at = bountyRun.entrance;
+      if (at && pressed.has('KeyE')) { keys.clear(); startCine({ kind: 'fade', done: () => enterShop('bounty', at.x, at.z) }); }
     }
     if (shopMenu === 'bank' && !interior && !city.atmNear(px0, pz0, 3.5)) { shopMenu = null; renderShopMenu(); }
     const atm = !door && !interior && !shopMenu ? city.atmNear(px0, pz0, 2.4) : null;
@@ -1716,7 +1717,7 @@ function interiorHints() {
       break;
     case 'holdup': holdupShop = { key, kind: interior.kind }; shopHoldup.start(action.bank); sfx.unlock(); break;
     case 'refuse': banner('DER VERKÄUFER WEIGERT SICH'); break;
-    case 'menu': shopMenu = interior.kind; homePage = 'main'; homeMsg = ''; keys.clear(); renderShopMenu(); break;
+    case 'menu': if (interior.kind === 'bounty') { keys.clear(); bountyRun?.openOffice(); break; } shopMenu = interior.kind; homePage = 'main'; homeMsg = ''; keys.clear(); renderShopMenu(); break;
     case 'doorLocked': banner('TÜR VERRIEGELT'); break;
     case 'leave': startCine({ kind: 'fade', done: () => leaveShop() }); break;
   }
@@ -3073,4 +3074,9 @@ function onHidden() {
   if (state === 'playing' && !shopMenu) setState('pause'); // nach der Rückkehr nicht mitten in der Verfolgung weiterlaufen
 }
 document.addEventListener('visibilitychange', onHidden);
+if (!noRender) { // Shader vorab übersetzen (auch verborgene Effekte und Beläge fern vom Start), sonst ruckelt es beim ersten Anblick
+  const sample = sampleChunkMeshes();
+  void Promise.all([renderer.compileAsync(scene, camera), renderer.compileAsync(sample.group, camera, scene)])
+    .catch((e: unknown) => console.warn('Shader-Vorbereitung:', e)).finally(sample.dispose);
+}
 renderer.setAnimationLoop(tick);

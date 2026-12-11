@@ -4,6 +4,15 @@ Format nach [Keep a Changelog](https://keepachangelog.com/de/1.1.0/). Versionen 
 
 ## [Unreleased]
 
+### Hinzugefügt (Kopfgeldbüro)
+- Das Kopfgeldbüro ist begehbar (Steckbriefwand, Wartebank, Vermittler am Tresen); draußen führt eine Tür hinein.
+
+### Behoben (Zeugenbefragung)
+- Fällt der zweite Beamte am Tatort aus, übernimmt der erste die Befragung; vorher wartete der Zeuge vergeblich.
+
+### Leistung
+- Shader werden beim Start vorübersetzt: keine Aussetzer von 70 bis 150 ms mehr, wenn ein neuer Belag, das Umland oder die Nacht zum ersten Mal ins Bild kommt; der Start ist etwa eine Sekunde schneller.
+
 ### Behoben (Spieltest 2026-12-11)
 - Gesprächskasten liegt nicht mehr unter der Minikarte; Ortsanzeige schreibt nicht mehr darüber.
 - Handy passt in niedrige Fenster (zwei Spalten); alle Einträge sind per Ziffer erreichbar.

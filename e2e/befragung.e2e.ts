@@ -29,7 +29,7 @@ test('Zeuge wartet am Ort und wird von der Polizei befragt', async ({ page }) =>
       if (n?.witness === witness && witness) {
         if (questionedAt < 0) questionedAt = t;
         maxAsk = Math.max(maxAsk, n.askT ?? 0);
-        const o = n.cops[1]; if (o) gap = Math.min(gap, Math.hypot(o.x - witness.x, o.z - witness.z));
+        for (const o of n.cops) if (o.state === 'run') gap = Math.min(gap, Math.hypot(o.x - witness.x, o.z - witness.z)); // fällt ein Beamter aus, befragt der andere
       }
       if (witness && questionedAt >= 0 && releasedAt < 0 && !witness.help && !witness.dodge) releasedAt = t; // Sprung zur Seite zählt nicht
       if (questionedAt >= 0 && policeGone < 0 && mine && !list.includes(mine)) { policeGone = t; break; }
