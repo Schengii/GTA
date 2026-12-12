@@ -107,6 +107,15 @@ const headMat = new THREE.MeshBasicMaterial({ color: 0xfff3c0 });
 const tailMat = new THREE.MeshBasicMaterial({ color: 0xd01818 });
 /** Bremslicht: heller und etwas größer als das Schlusslicht, nur beim Bremsen sichtbar (je Fahrzeug ein Paar Quader). */
 const brakeMat = new THREE.MeshBasicMaterial({ color: 0xff3a2a });
+const LIGHT_BASE = [[headMat, new THREE.Color(0xfff3c0)], [tailMat, new THREE.Color(0xd01818)], [brakeMat, new THREE.Color(0xff3a2a)]] as const;
+/**
+ * Fahrzeuglichter nachts über 1 heben (HDR): mit den Lichteffekten leuchten Scheinwerfer, Schluss- und Bremslichter dann sichtbar.
+ * Tagsüber bleiben die Farben wie gebaut. Einmal je Bild aus main.ts (`applyAtmosphere`).
+ */
+export function vehicleLightGlow(night: number) {
+  const k = [1 + 2.6 * night, 1 + 2.2 * night, 1 + 3 * night];
+  LIGHT_BASE.forEach(([m, c], i) => m.color.copy(c).multiplyScalar(k[i]));
+}
 const trimMat = new THREE.MeshLambertMaterial({ color: 0x23262b });
 const plateMat = new THREE.MeshLambertMaterial({ color: 0xf1f1ea });
 const signMat = new THREE.MeshBasicMaterial({ color: 0xfff2a8 });

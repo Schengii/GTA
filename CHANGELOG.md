@@ -4,6 +4,17 @@ Format nach [Keep a Changelog](https://keepachangelog.com/de/1.1.0/). Versionen 
 
 ## [Unreleased]
 
+### Grafik (Runde 2)
+- Wasser spiegelt Himmel und Sonne über Wellennormalen (Fresnel), im flachen Blick undurchsichtiger.
+- Pfützen spiegeln Himmelsverlauf und Sonne.
+- Scheinwerfer, Schluss- und Bremslichter leuchten nachts (HDR, mit Lichteffekten sichtbarer Schein).
+- Wolken ohne Streifenmuster am Horizont.
+
+### Leistung (Lichteffekte)
+- Umgebungsverdeckung mit 8 statt 12 Stichproben und einem Weichzeichner aus 4 statt 16 Abfragen, Tonwertkurve und Farbkorrektur in einem Durchgang: bei 1280×720 117 → 144 FPS am Tag (ohne Effekte 229).
+- Nachbearbeitung rechnet höchstens mit Pixeldichte 1,5.
+- `scripts/fps-messung.mjs`: Bildrate ohne V-Sync je Ansicht und Grafikmodus.
+
 ### Grafik (Licht und Atmosphäre)
 - Himmel mit Sonnenscheibe, Streulicht (am Abend warm am Horizont), Mond und weichen, ziehenden Wolken aus Rauschen statt Quaderwolken; bei Regen bedeckt.
 - Glasfassaden und Schaufenster spiegeln Himmel, Gegenbebauung und Sonne (im flachen Blick stärker), Scheiben leicht verkippt. Fassaden mit Flecken und Regenschlieren.

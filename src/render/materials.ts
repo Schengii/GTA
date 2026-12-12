@@ -388,6 +388,14 @@ export function patchAsphaltMaterial(mat: THREE.MeshLambertMaterial) {
       gGlow += vec3(0.5, 0.6, 0.8) * uWet * puddle * 0.05; // matter Himmelsschimmer in Pfützen
       // Tag und Nacht: nasser Asphalt glänzt im flachen Blick, Pfützen spiegeln deutlich
       gWet += wetSheen(vWPos, uWet * (0.06 + puddle * 0.22) * (1.0 - 0.6 * uNight), HORIZON_C);
+      // Pfützen als Spiegel: Himmelsverlauf und Sonnenglanz, leicht gewellt
+      if (uWet > 0.05 && puddle > 0.01) {
+        vec3 pV = normalize(cameraPosition - vWPos);
+        vec3 pn = normalize(vec3((hash21(floor(vWPos.xz * 4.0)) - 0.5) * 0.04, 1.0, (hash21(floor(vWPos.xz * 4.0) + 3.0) - 0.5) * 0.04));
+        vec3 pR = reflect(-pV, pn);
+        float pF = 0.03 + 0.97 * pow(1.0 - clamp(pV.y, 0.0, 1.0), 5.0);
+        gRefl += skyReflect(pR) * pF * uWet * puddle * 0.55;
+      }
       // Regentropfen in Pfützen: kleine Ringe, die sich ausbreiten (nur in der Nähe)
       if (uWet > 0.3 && puddle > 0.1 && d < 45.0) {
         vec2 rc = vWPos.xz * 2.6, ri = floor(rc), rf = fract(rc) - 0.5;
@@ -532,7 +540,23 @@ export function makeWaterMaterial() {
         float gl = pow(max(0.0, sin(vWP.x * 1.7 + gph + uTime * 2.1) * sin(vWP.z * 1.9 - gph * 0.8 - uTime * 1.6)), 16.0);
         gl *= smoothstep(0.1, 0.7, 0.5 + 0.5 * sin(vWP.x * 0.13 + vWP.z * 0.11 + uTime * 0.25)); // großflächig mal mehr, mal weniger Glitzern
         float crest = smoothstep(1.2, 1.55, wv + 0.25 * sin(vWP.x * 1.3 + vWP.z * 0.9 + uTime * 2.4));
-        diffuseColor.rgb += vec3(0.9, 0.95, 1.0) * (gl * 0.3 * (1.0 - uNight) + crest * 0.1);`);
+        diffuseColor.rgb += vec3(0.9, 0.95, 1.0) * (gl * 0.15 * (1.0 - uNight) + crest * 0.1);
+        // Spiegelung: Wellennormale aus vier Sinuswellen (Ableitung exakt), Fresnel, Himmel und Sonne aus skyLook
+        vec2 slope = vec2(0.0);
+        ${[[0.8, 0.6, 0.23, 0.9, 0.05], [-0.4, 0.9, 0.41, 1.3, 0.03], [0.95, -0.3, 0.9, 2.1, 0.015], [-0.7, -0.7, 1.7, 2.9, 0.008]]
+          .map(([dx, dz, f, s, a]) => `{ vec2 d = normalize(vec2(${dx.toFixed(2)}, ${dz.toFixed(2)})); slope += d * ${(a * f).toFixed(4)} * cos(dot(d, vWP.xz) * ${f.toFixed(2)} + uTime * ${s.toFixed(2)}); }`).join('\n        ')}
+        float wFar = smoothstep(60.0, 260.0, length(cameraPosition - vWP));
+        vec3 wn = normalize(vec3(-slope.x * (1.0 - wFar * 0.7), 1.0, -slope.y * (1.0 - wFar * 0.7)));
+        vec3 wV = normalize(cameraPosition - vWP);
+        vec3 wR = reflect(-wV, wn);
+        wR.y = abs(wR.y);
+        float wF = 0.02 + 0.98 * pow(1.0 - clamp(dot(wV, wn), 0.0, 1.0), 5.0);
+        gWaterRefl = skyReflect(wR) * wF;
+        diffuseColor.rgb *= 1.0 - wF * 0.8;
+        diffuseColor.a = mix(diffuseColor.a, 1.0, wF);`)
+      .replace('#include <common>', `#include <common>\n${SKY_REFLECT_GLSL}\nvec3 gWaterRefl = vec3(0.0);`)
+      .replace('#include <emissivemap_fragment>', '#include <emissivemap_fragment>\ntotalEmissiveRadiance += gWaterRefl;');
+    bindSky(shader.uniforms);
   };
   m.customProgramCacheKey = () => 'gta-water';
   return m;

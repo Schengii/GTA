@@ -7,7 +7,7 @@ import * as THREE from 'three';
 import { ChunkManager, sampleChunkMeshes, setStreetPower } from './world/chunkManager';
 import { BLOCK, ROAD, PRISON_BLOCK, groundHeight, deckNear } from './world/city';
 import { DEFAULT_SETTINGS, QUALITY, SETTINGS_KEY, changeSetting, parseSettings, pixelRatioFor, settingRows, type Settings } from './ui/settings';
-import { Vehicle, VEHICLE_SPECS, type VehicleSpec, collideVehicles, roadConditions } from './vehicles/vehicle';
+import { Vehicle, VEHICLE_SPECS, type VehicleSpec, collideVehicles, roadConditions, vehicleLightGlow } from './vehicles/vehicle';
 import { createHuman, randomLook } from './npc/human';
 import { TaxiJob } from './gameplay/taxi';
 import { Bullets } from './combat/bullets';
@@ -647,18 +647,20 @@ let viewScale = 1;
 let settings: Settings = (() => { try { return parseSettings(localStorage.getItem(SETTINGS_KEY)); } catch { return { ...DEFAULT_SETTINGS }; } })();
 /** Nachbearbeitung (Leuchten, Farbkorrektur): nachgeladen, solange die Einstellung an ist. */
 let postFx: PostFx | null = null;
+/** Pixeldichte der Nachbearbeitung: höchstens 1,5 (bei 2x-Bildschirmen kosten AO und Leuchten sonst das Vierfache). */
+const postRatio = () => Math.min(renderer.getPixelRatio(), 1.5);
 let postLoad: Promise<typeof import('./render/post')> | null = null;
 function syncPostFx() {
   if (noRender) return;
   if (!settings.effects) { postFx?.dispose(); postFx = null; return; }
   const ao = settings.quality === 2;
   if (postFx && postFx.ao !== ao) { postFx.dispose(); postFx = null; }
-  if (postFx) { postFx.setSize(innerWidth, innerHeight, renderer.getPixelRatio()); return; }
+  if (postFx) { postFx.setSize(innerWidth, innerHeight, postRatio()); return; }
   postLoad ??= retryLoad(() => import('./render/post'));
   postLoad.then((m) => {
     if (!settings.effects || postFx) return;
     postFx = m.createPostFx(renderer, scene, camera, settings.quality === 2);
-    postFx.setSize(innerWidth, innerHeight, renderer.getPixelRatio());
+    postFx.setSize(innerWidth, innerHeight, postRatio());
   }).catch(() => { /* ohne Effekte weiter */ });
 }
 function applySettings() {
@@ -884,7 +886,7 @@ addEventListener('resize', () => {
   camera.aspect = innerWidth / innerHeight;
   camera.updateProjectionMatrix();
   renderer.setSize(innerWidth, innerHeight);
-  postFx?.setSize(innerWidth, innerHeight, renderer.getPixelRatio());
+  postFx?.setSize(innerWidth, innerHeight, postRatio());
 });
 
 let vy = 0;
@@ -2575,6 +2577,7 @@ function applyAtmosphere() {
   hemi.color.setRGB(m.r / mx, m.g / mx, m.b / mx).lerp(WHITE, 0.6);
   hemi.groundColor.copy(HEMI_GROUND).lerp(a.sun, 0.25 * (1 - a.night));
   nightUniform.value = a.night;
+  vehicleLightGlow(interior ? 0 : a.night);
   traffic.night = a.night;
   police.night = a.night;
   aimHeadlight(driving && !driving.wrecked && !interior ? driving : null, a.night, r);

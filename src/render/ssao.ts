@@ -57,7 +57,7 @@ export class SceneAOPass extends Pass {
           vec3 bt = cross(n, tg);
           float occ = 0.0;
           float bias = 0.04 + dist * 0.003; // flache Aufkleber (Markierungen) werfen sonst Säume
-          const int N = 12;
+          const int N = 8;
           for (int i = 0; i < N; i++) {
             float fi = float(i) + ign;
             float a = fi * 2.39996, s = (fi + 0.5) / float(N);
@@ -96,10 +96,11 @@ export class SceneAOPass extends Pass {
           vec4 col = texture2D(tColor, vUv);
           if (uUseAO < 0.5) { gl_FragColor = col; return; }
           float z0 = lin(texture2D(tDepth, vUv).x);
-          // tiefenbewusster 4x4-Weichzeichner: Nachbarn mit anderer Tiefe zählen kaum
+          // tiefenbewusster Weichzeichner: vier bilineare Abfragen der halben Auflösung decken je 2x2 Texel ab (zusammen 4x4),
+          // Nachbarn mit anderer Tiefe zählen kaum
           float sum = 0.0, wsum = 0.0;
-          for (int x = -1; x <= 2; x++) for (int y = -1; y <= 2; y++) {
-            vec2 o = (vec2(float(x), float(y)) - 0.5) * uAoTexel;
+          for (int i = 0; i < 4; i++) {
+            vec2 o = vec2(i == 0 || i == 2 ? -1.0 : 1.0, i < 2 ? -1.0 : 1.0) * uAoTexel;
             float zs = lin(texture2D(tDepth, vUv + o).x);
             float w = 1.0 / (0.02 + abs(zs - z0) / max(z0, 0.1) * 40.0);
             sum += texture2D(tAO, vUv + o).r * w; wsum += w;

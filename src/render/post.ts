@@ -1,14 +1,13 @@
 import * as THREE from 'three';
 import { EffectComposer } from 'three/examples/jsm/postprocessing/EffectComposer.js';
 import { UnrealBloomPass } from 'three/examples/jsm/postprocessing/UnrealBloomPass.js';
-import { OutputPass } from 'three/examples/jsm/postprocessing/OutputPass.js';
 import { ShaderPass } from 'three/examples/jsm/postprocessing/ShaderPass.js';
 import { SceneAOPass } from './ssao';
 
 /**
  * Nachbearbeitung (nachgeladen, nur mit Einstellung „Lichteffekte“): Szene in ein HDR-Ziel mit Kantenglättung,
- * Leuchten heller Lichter (Sonne, Glanzpunkte, nachts Fenster, Laternen, Scheinwerfer), dann Tonwertkurve (OutputPass)
- * und eine Farbkorrektur mit leichter Vignette.
+ * Leuchten heller Lichter (Sonne, Glanzpunkte, nachts Fenster, Laternen, Scheinwerfer), dann Tonwertkurve und Farbkorrektur
+ * mit leichter Vignette in einem Durchgang.
  */
 export interface PostFx {
   render(): void;
@@ -36,6 +35,11 @@ const GradeShader = {
     varying vec2 vUv;
     void main() {
       vec3 c = texture2D(tDiffuse, vUv).rgb;
+      // Tonwertkurve und Ausgabefarbraum des Renderers (ersetzt den OutputPass), danach die Korrektur im Anzeigeraum
+      #ifdef TONE_MAPPING
+        c = toneMapping(c);
+      #endif
+      c = linearToOutputTexel(vec4(c, 1.0)).rgb;
       float l = dot(c, vec3(0.2126, 0.7152, 0.0722));
       c = mix(vec3(l), c, uSat);
       c = (c - 0.5) * uContrast + 0.5;
@@ -56,7 +60,6 @@ export function createPostFx(renderer: THREE.WebGLRenderer, scene: THREE.Scene, 
   composer.addPass(scenePass);
   const bloom = new UnrealBloomPass(new THREE.Vector2(size.x / 2, size.y / 2), 0.3, 0.45, 1.6);
   composer.addPass(bloom);
-  composer.addPass(new OutputPass());
   const grade = new ShaderPass(GradeShader);
   composer.addPass(grade);
   return {

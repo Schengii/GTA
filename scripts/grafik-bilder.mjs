@@ -19,6 +19,8 @@ const VIEWS = [
   { name: '07-gebaeude-nah', t: 0.55, rain: 0, cam: [40, 1.7, 40], at: [70, 8, 56] },
   { name: '09-kreuzung-nacht', t: 0.9, rain: 0, cam: [40, 1.7, 40], at: [70, 8, 56] },
   { name: '10-kreuzung-nacht-regen', t: 0.92, rain: 1, cam: [40, 1.7, 40], at: [70, 4, 56] },
+  { name: '11-meer-abend', t: 0.72, rain: 0, cam: [300, 8, 1500], at: [300, 0, 1800], wild: true },
+  { name: '12-strasse-nass-abend', t: 0.71, rain: 0.6, cam: [40, 1.7, 40], at: [70, 3, 56] },
   { name: '08-wueste', t: 0.45, rain: 0, cam: [2000, 6, 60], at: [2100, 0, 120], wild: true },
 ];
 
