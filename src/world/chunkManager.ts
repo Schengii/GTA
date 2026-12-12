@@ -5,7 +5,7 @@ import { BLOCK, CELL, CHUNK_SIZE, SIDEWALK_H, generateChunk, type Box, type Chun
 import { PROP_SHAPES, propGlassMat, lampPostGeo, lampGlowGeo, signalMastGeo, leafCrownGeo, pineCrownGeo, trunkGeo, leafCrownFarGeo, pineCrownFarGeo, trunkFarGeo } from './propShapes';
 import type { StationKind } from './civic';
 import { rayAabb, rayCylinder, type Ray } from '../combat/hitbox';
-import { patchAsphaltMaterial, patchPavingMaterial, patchBuildingMaterial, patchGrassMaterial, patchSidewalkMaterial, patchTerrainMaterial, patchCrownMaterial } from '../render/materials';
+import { patchAsphaltMaterial, patchMarkingMaterial, patchPavingMaterial, patchBuildingMaterial, patchGrassMaterial, patchSidewalkMaterial, patchTerrainMaterial, patchCrownMaterial } from '../render/materials';
 import { BRIDGE_HALF, TUNNEL_HALF, TUNNEL_X, TUNNEL_Z, bridgeNear, isCityChunk, terrainColor, terrainHeightExact, TERRAIN_N, tunnelGapCell } from './terrain';
 import type { Axis, Light, LensState } from '../traffic/signals';
 import { buildLabelMeshes } from '../render/labels';
@@ -32,8 +32,8 @@ const pavingMats = [
 ];
 const parkMat = patchGrassMaterial(new THREE.MeshLambertMaterial({ color: 0x5b8f4e }));
 const roofMat = new THREE.MeshLambertMaterial({ color: 0x6f747a });
-const dashMat = new THREE.MeshBasicMaterial({ color: 0xe8e2b0 });
-const zebraMat = new THREE.MeshBasicMaterial({ color: 0xe9e9e4 });
+const dashMat = patchMarkingMaterial(new THREE.MeshLambertMaterial({ color: 0xe8e2b0 }));
+const zebraMat = patchMarkingMaterial(new THREE.MeshLambertMaterial({ color: 0xe9e9e4 }));
 const poleMat = new THREE.MeshLambertMaterial({ color: 0x444a50 });
 const lampMat = new THREE.MeshBasicMaterial({ color: 0xfff1b0 });
 /** Straßenlaternen an oder aus (Stromausfall). */

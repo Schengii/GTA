@@ -61,11 +61,10 @@ export function patchCrownMaterial(mat: THREE.MeshLambertMaterial) {
         {
           vec3 ray = uFocus - cameraPosition;
           float t = dot(vLeafPos - cameraPosition, ray) / max(dot(ray, ray), 0.001);
-          if (t > 0.0 && t < 0.93) {
-            float away = length(vLeafPos - cameraPosition - ray * t);
-            float hide = (1.0 - smoothstep(1.3, 2.4, away)) * 0.86;
-            if (hide > fract(52.9829189 * fract(dot(gl_FragCoord.xy, vec2(0.06711056, 0.00583715))))) discard;
-          }
+          // Laub direkt an der Kamera ganz weg: gerastert lag es sonst als Punktgitter über dem halben Bild
+          float hide = 1.0 - smoothstep(2.5, 4.5, length(vLeafPos - cameraPosition));
+          if (t > 0.0 && t < 0.93) hide = max(hide, (1.0 - smoothstep(1.3, 2.4, length(vLeafPos - cameraPosition - ray * t))) * 0.86);
+          if (hide >= 0.999 || hide > fract(52.9829189 * fract(dot(gl_FragCoord.xy, vec2(0.06711056, 0.00583715))))) discard;
         }`);
   };
   mat.customProgramCacheKey = () => 'gta-crown';
@@ -476,6 +475,20 @@ export function patchAsphaltMaterial(mat: THREE.MeshLambertMaterial) {
   `);
 }
 
+/**
+ * Fahrbahnmarkierungen (Zebrastreifen, Mittellinien): beleuchtet wie der Asphalt, damit sie nachts nicht weiß leuchten
+ * (vorher unbeleuchtet), mit Laternenlicht und nass etwas dunkler und glänzend.
+ */
+export function patchMarkingMaterial(mat: THREE.MeshLambertMaterial) {
+  return patch(mat, 'gta-marking', /* glsl */ `
+    {
+      diffuseColor.rgb *= mix(1.0, 0.8, uWet);
+      gGlow += vec3(1.0, 0.82, 0.58) * lampPool(vWPos.xz) * (0.3 + uWet * 0.2) * diffuseColor.rgb;
+      gWet += wetSheen(vWPos, uWet * 0.05 * (1.0 - 0.6 * uNight), HORIZON_C);
+    }
+  `);
+}
+
 /** Gehwegplatten mit Fugen, nur auf der Oberseite. */
 export function patchSidewalkMaterial(mat: THREE.MeshLambertMaterial) {
   return patch(mat, 'gta-sidewalk', /* glsl */ `
@@ -489,7 +502,7 @@ export function patchSidewalkMaterial(mat: THREE.MeshLambertMaterial) {
         diffuseColor.rgb *= 1.0 - 0.14 * line * k;
         diffuseColor.rgb *= 1.0 + (tile - 0.5) * 0.1 * k;
         diffuseColor.rgb *= mix(1.0, 0.76, uWet);
-        gGlow += vec3(1.0, 0.82, 0.58) * lampPool(vWPos.xz) * (0.34 + uWet * 0.2); // Laternenlicht auf dem Gehweg, nass heller
+        gGlow += vec3(1.0, 0.82, 0.58) * lampPool(vWPos.xz) * (0.24 + uWet * 0.2); // Laternenlicht auf dem Gehweg, nass heller (heller Belag: schwächer als auf Asphalt)
         gWet += wetSheen(vWPos, uWet * 0.035 * (1.0 - line * 0.6) * (1.0 - 0.6 * uNight), HORIZON_C); // nasse Platten glänzen, Fugen kaum
       } else {
         diffuseColor.rgb *= 0.8; // Bordstein-Seite dunkler

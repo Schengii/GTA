@@ -4,6 +4,14 @@ Format nach [Keep a Changelog](https://keepachangelog.com/de/1.1.0/). Versionen 
 
 ## [Unreleased]
 
+### Grafikfehler
+- Zielmarker blenden nah an der Kamera aus (vorher lila Vollbild).
+- Umgebungsverdeckung ohne Punktrauschen und mit kleineren Höfen.
+- Laub direkt an der Kamera verschwindet, statt als Punktgitter über dem Bild zu liegen.
+- Dächer und flache Bodenstücke flimmern nicht mehr (deckungsgleiche Flächen getrennt).
+- Fahrbahnmarkierungen sind beleuchtet und leuchten nachts nicht mehr weiß; Gehweg-Lichtflecken etwas schwächer.
+- Am Ost- und Südrand führt kein Zebrastreifen mehr ins Umland, dort liegt ein flacher Randweg.
+
 ### Schilder und Leitkegel umfahren
 - Straßenschilder (Straßennamen, Tempolimit, Parken, Haltestelle, Mittelstreifen, im Umland Tempo 100/60 und Warnschilder an Brücke und Tunnel) kippen beim Anfahren samt Tafel um, die Beschriftung verschwindet mit; Baustellenkegel fliegen weg und bleiben kurz liegen.
 - Der Wagen fährt ab Schritttempo hindurch und verliert je Teil nur rund 6 % Tempo, ohne Schaden (Laternen, Ampeln und Hydranten bleiben feste Hindernisse). Zu Fuß stößt man weiter dagegen.

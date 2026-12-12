@@ -161,6 +161,7 @@ import type { PostFx } from './render/post';
 import { angleDelta } from './util/angle';
 import { drawHitboxes } from './combat/hitboxView';
 import { travelSpots } from './world/travelSpots';
+import { markerBeam } from './render/markerBeam';
 import { atmosphereAt, formatClock, nightUniform, powerUniform, sunDirection } from './render/daynight';
 
 // Start mitten auf einer Kreuzung
@@ -529,8 +530,8 @@ const race = {
 };
 missions.offerNear(START_X, START_Z);
 const marker = new THREE.Group();
-const beamMat = new THREE.MeshBasicMaterial({ color: 0xffd21f, transparent: true, opacity: 0.35, depthWrite: false, fog: false });
-marker.add(new THREE.Mesh(new THREE.CylinderGeometry(3, 3, 90, 20, 1, true), beamMat));
+const missionBeam = markerBeam(0xffd21f, 0.35), beamMat = missionBeam.material as THREE.MeshBasicMaterial;
+marker.add(missionBeam);
 const ringMesh = new THREE.Mesh(new THREE.TorusGeometry(4, 0.25, 8, 28).rotateX(Math.PI / 2), new THREE.MeshBasicMaterial({ color: 0xffffff, fog: false }));
 marker.add(ringMesh);
 marker.children[0].position.y = 45;
@@ -544,7 +545,7 @@ function loadHeist() {
   return heistLoad ??= retryLoad(() => import('./gameplay/bankHeist')).then((m) => {
     heistDir = m.createHeistDirector({
       scene, progress: () => progress, storyDone: () => story.phase === 'done',
-      cellPos, cellOf, money, runner: (ch) => new StoryRunner(0, [ch]),
+      cellPos, cellOf, money, runner: (ch) => new StoryRunner(0, [ch]), beam: markerBeam,
       busy: () => questBusy || missions.phase === 'active',
       findBank: (x, z, kind = 'bank') => {
         let best: { x: number; z: number } | null = null, bd = Infinity;
@@ -563,12 +564,12 @@ void chaptersLoad.then((m) => { story.setChapters(m.CHAPTERS); side.setChapters(
 const storyVehicles = new Map<string, Vehicle>();
 let dialogue: { lines: Line[]; i: number } | null = null;
 const storyMarker = new THREE.Group();
-storyMarker.add(new THREE.Mesh(new THREE.CylinderGeometry(3, 3, 90, 20, 1, true), new THREE.MeshBasicMaterial({ color: 0xb06bff, transparent: true, opacity: 0.38, depthWrite: false, fog: false })));
+storyMarker.add(markerBeam(0xb06bff, 0.38));
 storyMarker.children[0].position.y = 45;
 storyMarker.add(new THREE.Mesh(new THREE.TorusGeometry(4, 0.25, 8, 28).rotateX(Math.PI / 2), new THREE.MeshBasicMaterial({ color: 0xe6d1ff, fog: false })));
 scene.add(storyMarker);
 const sideMarker = new THREE.Group();
-sideMarker.add(new THREE.Mesh(new THREE.CylinderGeometry(3, 3, 90, 20, 1, true), new THREE.MeshBasicMaterial({ color: 0x2fe0c0, transparent: true, opacity: 0.38, depthWrite: false, fog: false })));
+sideMarker.add(markerBeam(0x2fe0c0, 0.38));
 sideMarker.children[0].position.y = 45;
 sideMarker.add(new THREE.Mesh(new THREE.TorusGeometry(4, 0.25, 8, 28).rotateX(Math.PI / 2), new THREE.MeshBasicMaterial({ color: 0xc8fff2, fog: false })));
 scene.add(sideMarker);
@@ -835,7 +836,7 @@ const withWaypoint = (): MapDot[] => (waypoint ? [...mapTargets, { x: waypoint.x
 // Taxi-Fahrten: eigener Marker (orange) und wartender Fahrgast
 const taxiJob = new TaxiJob();
 const taxiMarker = new THREE.Group();
-taxiMarker.add(new THREE.Mesh(new THREE.CylinderGeometry(3, 3, 90, 20, 1, true), new THREE.MeshBasicMaterial({ color: 0xff9f1a, transparent: true, opacity: 0.4, depthWrite: false, fog: false })));
+taxiMarker.add(markerBeam(0xff9f1a, 0.4));
 taxiMarker.children[0].position.y = 45;
 taxiMarker.add(new THREE.Mesh(new THREE.TorusGeometry(4, 0.25, 8, 28).rotateX(Math.PI / 2), new THREE.MeshBasicMaterial({ color: 0xffe0b0, fog: false })));
 taxiMarker.visible = false;

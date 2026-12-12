@@ -11,7 +11,7 @@ import { nodeKind, segment, ROAD_WIDTH } from './network';
 import { inTramCorridor, tramDistance } from './tramRoute';
 import { districtAt, streetName, type District } from './names';
 import type { Label } from '../render/labels';
-import { isCityChunk, terrainSurface } from './terrain';
+import { isCityChunk, roadDistance, terrainSurface } from './terrain';
 import { RAMP_H, rampAt } from './ramps';
 import { fillWild } from './wild';
 import { overpassAxis, overpassHeight, overpassCenter } from './overpass';
@@ -21,6 +21,7 @@ import { FLOOR_HEIGHT, PROPERTIES, PROPERTY_IDS, PROPERTY_SIZE, propertyFloors, 
 
 /** Ein Block (bebaubare Fläche) ist BLOCK breit, dazwischen liegt eine Straße der Breite ROAD. */
 import { BLOCK, ROAD, CELL, CHUNK_CELLS, CHUNK_SIZE } from './dims';
+import { separateTops } from './topSeams';
 export { BLOCK, ROAD, CELL, CHUNK_CELLS, CHUNK_SIZE };
 export const SIDEWALK_H = 0.25;
 
@@ -502,12 +503,21 @@ function addParkingLot(data: ChunkData, cx: number, cz: number, size: number, i:
 /** Freiraum ohne Bäume um Ladentüren (m); 2,6 m ließ Kronen direkt vor dem Zuhause stehen. */
 const DOOR_TREE_CLEAR = 4.5;
 
+/** Flacher Randweg hinter der letzten Stadtstraße (Übergang zum Umland); Landstraßen, die dort abzweigen, bleiben frei. */
+function edgeWalk(data: ChunkData, x0: number, z0: number, alongX: boolean) {
+  for (let t = 0; t < BLOCK; t += 4) {
+    const x = alongX ? x0 + t + 2 : x0 + 1.5, z = alongX ? z0 + 1.5 : z0 + t + 2;
+    if (roadDistance(x, z) < 9) continue;
+    data.props.push({ x, y: 0, z, w: alongX ? 4 : 3, h: 0.06, d: alongX ? 3 : 4, color: 0x9a968c });
+  }
+}
+
 export function generateChunk(cx: number, cz: number): ChunkData {
   const data: ChunkData = {
     cx, cz, kind: 'city', buildings: [], towers: [], blocks: [], lamps: [], trees: [], dashes: [], roofs: [],
     crosswalks: [], awnings: [], signals: [], trims: [], gables: [], antennas: [], shops: [], parking: [], props: [], glows: [], busStops: [], colliders: [], labels: [],
   };
-  if (!isCityChunk(cx, cz)) { data.kind = 'wild'; fillWild(data, cx, cz); return data; }
+  if (!isCityChunk(cx, cz)) { data.kind = 'wild'; fillWild(data, cx, cz); separateTops(data, SIDEWALK_H); return data; }
   const rng = makeRng(hashCoords(cx, cz));
   // Eigener Zufallsstrom für Zierrat: ändert die bestehende Stadtanordnung nicht
   const drng = makeRng(hashCoords(cx + 7919, cz - 104729));
@@ -546,7 +556,11 @@ export function generateChunk(cx: number, cz: number): ChunkData {
 
       // Zebrastreifen an den Fußgängerüberwegen (Linien der Gehweg-Knoten, siehe npc/pedGraph.ts)
       // (nicht über gesperrte Abschnitte)
-      const zebraZ = segment('z', i, j - 1).type !== 'closed', zebraX = segment('x', j, i - 1).type !== 'closed';
+      // Am Ost- und Südrand der Stadt liegt hinter der letzten Straße das Umland: dort kein Überweg, dafür ein Randweg
+      const eastCity = isCityChunk(Math.floor((i + 1) / CHUNK_CELLS), cz), southCity = isCityChunk(cx, Math.floor((j + 1) / CHUNK_CELLS));
+      const zebraZ = eastCity && segment('z', i, j - 1).type !== 'closed', zebraX = southCity && segment('x', j, i - 1).type !== 'closed';
+      if (!eastCity) edgeWalk(data, bx + CELL, bz, false);
+      if (!southCity) edgeWalk(data, bx, bz + CELL, true);
       for (const edge of [0.75, BLOCK - 0.75]) {
         for (let k = 0; k < 8; k++) {
           const off = BLOCK + 0.8 + k * 1.65;
@@ -778,6 +792,7 @@ export function generateChunk(cx: number, cz: number): ChunkData {
   data.lamps.forEach((l, i) => data.colliders.push({ x: l.x, z: l.z, r: 0.2, h: 6.2, pole: { kind: 'lamp', i } }));
   data.signals.forEach((s, i) => data.colliders.push({ x: s.x, z: s.z, r: 0.18, h: 4.6, pole: { kind: 'signal', i } }));
   for (const t of data.trees) data.colliders.push({ x: t.x, z: t.z, r: 0.3 * t.s, h: 2.2 * t.s });
+  separateTops(data, SIDEWALK_H); // Gesimse bündig mit dem Dach flimmerten
   return data;
 }
 

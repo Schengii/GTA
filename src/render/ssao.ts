@@ -32,7 +32,7 @@ export class SceneAOPass extends Pass {
         uInvProj: { value: new THREE.Matrix4() },
         uProj: { value: new THREE.Matrix4() },
         uTexel: { value: new THREE.Vector2() },
-        uRadius: { value: 1.6 },
+        uRadius: { value: 1.1 },
         uSunUv: { value: new THREE.Vector2(0.5, 0.5) },
         uShaftOn: { value: 0 },
         uUseAO: { value: 1 },
@@ -57,8 +57,11 @@ export class SceneAOPass extends Pass {
           vec3 n = normalize(cross(dx, dy));
           float dist = -p.z;
           float rad = uRadius * (1.0 + dist * 0.012); // fern etwas größer, sonst verschwindet sie
-          // Halbkugel-Stichproben auf einer Spirale, je Pixel gedreht (Rauschen verschwindet im Weichzeichner)
-          float ign = fract(52.9829189 * fract(dot(gl_FragCoord.xy, vec2(0.06711056, 0.00583715))));
+          // Halbkugel-Stichproben auf einer Spirale, je Texel gedreht: 4x4-Bayer-Muster, weil der Weichzeichner im Mischdurchgang
+          // genau 4x4 Texel zusammenfasst und so alle 16 Drehungen mittelt (unregelmäßiges Rauschen blieb als Punktraster stehen)
+          vec2 bq = mod(floor(gl_FragCoord.xy), 4.0);
+          float b2 = mod(bq.x, 2.0) * 2.0 + mod(bq.y, 2.0), b4 = floor(bq.x / 2.0) * 2.0 + floor(bq.y / 2.0);
+          float ign = (mod(b2 * 3.0, 4.0) * 4.0 + mod(b4 * 3.0, 4.0) + 0.5) / 16.0;
           vec3 tg = normalize(abs(n.y) < 0.9 ? cross(n, vec3(0.0, 1.0, 0.0)) : cross(n, vec3(1.0, 0.0, 0.0)));
           vec3 bt = cross(n, tg);
           float occ = 0.0;
@@ -122,12 +125,14 @@ export class SceneAOPass extends Pass {
           float z0 = lin(texture2D(tDepth, vUv).x);
           // tiefenbewusster Weichzeichner: vier bilineare Abfragen der halben Auflösung decken je 2x2 Texel ab (zusammen 4x4),
           // Nachbarn mit anderer Tiefe zählen kaum
+          // Abfragen auf Texel-Ecken: jede mittelt 2x2 Texel gleich gewichtet, zusammen genau ein 4x4-Block (eine Periode des Bayer-Musters)
+          vec2 tc = floor(vUv / uAoTexel + 0.5) * uAoTexel;
           float sum = 0.0, wsum = 0.0;
           for (int i = 0; i < 4; i++) {
-            vec2 o = vec2(i == 0 || i == 2 ? -1.0 : 1.0, i < 2 ? -1.0 : 1.0) * uAoTexel;
-            float zs = lin(texture2D(tDepth, vUv + o).x);
+            vec2 o = tc + vec2(i == 0 || i == 2 ? -1.0 : 1.0, i < 2 ? -1.0 : 1.0) * uAoTexel;
+            float zs = lin(texture2D(tDepth, o).x);
             float w = 1.0 / (0.02 + abs(zs - z0) / max(z0, 0.1) * 40.0);
-            sum += texture2D(tAO, vUv + o).r * w; wsum += w;
+            sum += texture2D(tAO, o).r * w; wsum += w;
           }
           float ao = sum / wsum;
           ao = pow(ao, 2.2);
