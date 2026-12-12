@@ -4,6 +4,10 @@ Format nach [Keep a Changelog](https://keepachangelog.com/de/1.1.0/). Versionen 
 
 ## [Unreleased]
 
+### Mehr Zufallsereignisse
+- Überfall auf Passanten: Kommt man näher, flieht der Räuber mit der Beute und lässt sich stellen.
+- Polizeiverfolgung: Wer den Flüchtigen abfängt, bekommt eine Belohnung.
+
 ### Figuren in der Ferne
 - Ab 25 m zeichnen Passanten und Polizisten eine grobe Fassung (weniger als die Hälfte der Dreiecke).
 
