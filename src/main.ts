@@ -22,6 +22,7 @@ import { createShopHoldup } from './gameplay/holdup';
 import { createStallRunner, createVanHeistRunner } from './gameplay/holdupWiring';
 import type { RepairCrew, RepairJob } from './traffic/repairCrew';
 import { createShopCtx } from './ui/shopContext';
+import { blessedTerms, fitnessBonus } from './gameplay/wellness';
 import { statRows } from './ui/statRows';
 import { ramps } from './world/ramps';
 import { buildRampMesh } from './world/rampMesh';
@@ -307,7 +308,7 @@ function gainXp(n: number) {
   const ups = addXp(progress, n);
   if (!ups.length) return;
   const lv = ups[ups.length - 1];
-  stats.maxHealth = maxHealthFor(lv);
+  stats.maxHealth = maxHealthFor(lv) + fitnessBonus(progress);
   stats.heal(stats.maxHealth * 0.25);
   const reward = ups.reduce((s, l) => s + levelReward(l), 0);
   stats.earn(reward);
@@ -1748,7 +1749,7 @@ const weaponMenu = createWeaponMenu(loadout, document.getElementById('wmenu')!, 
 /** Kaufkontext für Läden (ui/shopContext.ts): frisch pro Kauf, damit Level und Preisfaktor aktuell sind. */
 const shopCtx = () => createShopCtx({
   stats, loadout, wanted, police, weather, home, vehicles, aircraft, fleet, owned, blocked: curbBlocked,
-  xp: () => progress.xp, lastDriven: () => lastDriven, flying: () => flying, interior: () => interior,
+  xp: () => progress.xp, progress: () => progress, lastDriven: () => lastDriven, flying: () => flying, interior: () => interior,
   bankAction: (i) => bankAction(i), payFuelDebt: () => (bizRun.owns('kiosk') ? fuel.forgive() : fuel.payDebt()),
   free: (k, i) => perkFree(bizRun.owns, k, i), tuneFactor: () => (bizRun.owns('garage') ? TUNE_DISCOUNT : 1),
   setTimeOfDay: (t) => { timeOfDay = t; }, save: () => saveGame(),
@@ -1879,6 +1880,12 @@ input.onKeyDown((e) => {
 /** Höchstverlust bei Tod oder Festnahme, gestaffelt nach Level (siehe `penaltyCap`). */
 const capFor = (busted: boolean) => penaltyCap(levelOf(progress.xp), busted);
 
+/** Angekündigter Geldverlust auf dem Todes- bzw. Festnahmebildschirm. */
+function previewLoss(busted: boolean, penalty: number) {
+  const t = blessedTerms(progress, penalty, capFor(busted));
+  return penaltyPreview(stats.money, t.penalty, t.cap, PENALTY_KEEP);
+}
+
 /** Mindestreserve der Pistole nach dem Aufwachen (zwei Magazine). */
 const RESPAWN_PISTOL_RESERVE = 24;
 
@@ -1897,7 +1904,9 @@ function respawnPlayer(text: string, penalty: number) {
   leaveShop();
   const starsBefore = wanted.stars;
   const busted = text === 'FESTGENOMMEN';
-  const loss = stats.penalty(penalty, capFor(busted), PENALTY_KEEP);
+  const terms = blessedTerms(progress, penalty, capFor(busted));
+  const loss = stats.penalty(terms.penalty, terms.cap, PENALTY_KEEP);
+  progress.blessed = 0;
   const taken = busted ? loadout.confiscate() : 0; // Festnahme: Waffen eingezogen (Lager zu Hause bleibt)
   stats.respawn();
   if (!busted && loadout.owned.has('pistol')) { const a = loadout.ammo.pistol; a.reserve = Math.max(a.reserve, RESPAWN_PISTOL_RESERVE); } // nach dem Tod nicht waffenlos
@@ -2675,7 +2684,7 @@ function pendingDeath(): PendingDeath | null {
   const d = deathInfo ?? (cine?.kind === 'bust' ? { text: 'FESTGENOMMEN', penalty: BUST_PENALTY } : stats.dead ? { text: 'GESTORBEN', penalty: DEATH_PENALTY } : null);
   if (!d) return null;
   const busted = d.text === 'FESTGENOMMEN';
-  return { busted, penalty: d.penalty, cap: capFor(busted), keep: PENALTY_KEEP, spot: busted ? PRISON_DOOR : wakeSpot(), maxHealth: stats.maxHealth, jail: jailTime(wanted.stars) };
+  return { busted, ...blessedTerms(progress, d.penalty, capFor(busted)), keep: PENALTY_KEEP, spot: busted ? PRISON_DOOR : wakeSpot(), maxHealth: stats.maxHealth, jail: jailTime(wanted.stars) };
 }
 const loaded = loadSave();
 if (loaded) {
@@ -2860,8 +2869,8 @@ function triggerDeath(text: string, penalty: number) {
   if (text === 'FESTGENOMMEN') { // Wer nur gestohlen hat, kann sich freikaufen; bei schweren Taten gibt es keine Kaution
     const bail = wanted.lethal || wanted.stars >= 4 ? null : bailPrice(wanted.stars);
     bailOffer = bail;
-    menus.showBusted(bail, bail !== null && stats.money >= bail, penaltyPreview(stats.money, penalty, capFor(true), PENALTY_KEEP), loadout.owned.size > 1);
-  } else menus.showDeath(text, penaltyPreview(stats.money, penalty, capFor(false), PENALTY_KEEP));
+    menus.showBusted(bail, bail !== null && stats.money >= bail, previewLoss(true, penalty), loadout.owned.size > 1);
+  } else menus.showDeath(text, previewLoss(false, penalty));
 }
 
 /** Eingefrorenes Bild (Menü, Pause, Karte, Tod): nur Hintergrund und Karte zeichnen. */

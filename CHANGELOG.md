@@ -4,6 +4,15 @@ Format nach [Keep a Changelog](https://keepachangelog.com/de/1.1.0/). Versionen 
 
 ## [Unreleased]
 
+### Hinzugefügt (Studio, Bibliothek, Kirche)
+- Fitnessstudio: Krafttraining für $80, +8 Höchstleben, einmal je Spieltag, bis +40.
+- Bibliothek: Lesen gratis, +40 XP, einmal je Spieltag.
+- Kirche: Spende $150, der nächste Tod oder die nächste Festnahme kostet nur die Hälfte.
+
+### Behoben (Sichtprüfung 2026-12-12)
+- Tuning: Heckflügel und Lufthutze sitzen an der echten Karosserieform. Beim Lieferwagen steckten sie unsichtbar im Kasten, bei Kombi, Kleinwagen und Geländewagen klebte der Flügel an der Heckwand (jetzt Dachspoiler).
+- Kirche: Das Altarkreuz verdeckt das Namensschild nicht mehr.
+
 ### Hinzugefügt (Kopfgeldbüro)
 - Das Kopfgeldbüro ist begehbar (Steckbriefwand, Wartebank, Vermittler am Tresen); draußen führt eine Tür hinein.
 

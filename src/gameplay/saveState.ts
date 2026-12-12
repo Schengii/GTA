@@ -3,6 +3,7 @@ import { parseFleet, type FleetSave } from './fleet';
 import { parseHome, type HomeState } from './home';
 import { parseProgress, type ProgressData } from './progress';
 import { levelOf, maxHealthFor } from './level';
+import { fitnessBonus } from './wellness';
 import { penaltyLoss } from './health';
 import { Loadout } from '../combat/weapons';
 import { Business, type BusinessSave } from './business';
@@ -65,6 +66,7 @@ export function settlePendingDeath(s: GameSnapshot, p: PendingDeath): GameSnapsh
     health: p.maxHealth, armor: 0, x: p.spot.x, z: p.spot.z,
     heat: 0, lethal: false, jail: p.busted ? p.jail : 0, bounty: undefined, // Tod oder Festnahme beendet das Kopfgeld
     weapons: p.busted ? confiscatedSave(s.weapons) : s.weapons,
+    progress: { ...s.progress, blessed: 0 }, // der Segen ist mit diesem Verlust verbraucht
   };
 }
 
@@ -80,6 +82,6 @@ export function saveToState(d: SaveData): RestoredState {
     owned: d.owned, weapons: d.weapons, progress, home: parseHome(d.home), fleet: parseFleet(d.fleet), canisters: d.canisters ?? 0,
     heat: d.heat ?? 0, lethal: d.lethal === true, jail: d.jail ?? 0,
     business: Business.parse(d.business).toJSON(), bounty: d.bounty, air: d.air,
-    maxHealth: maxHealthFor(levelOf(progress.xp)),
+    maxHealth: maxHealthFor(levelOf(progress.xp)) + fitnessBonus(progress),
   };
 }

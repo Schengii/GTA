@@ -158,3 +158,4 @@ Alles unten ist automatisch geprüft (Unit- und Browsertests), aber noch nicht v
 - [ ] Neue Waffen: Waffenladen Posten 11 und 12 (Umschalt + 1 und 2), Kommando Leichtes MG; Tasten 8, 9, 0; Zielfernrohr des Selbstladegewehrs.
 - [ ] Militär: Kommando Jeep, Radpanzer, Kampfhubschrauber, Militärjet kaufen; Fahrzeuge vor dem Kommando, Maschinen auf dem Rollfeld; Modelle und Fahrverhalten ansehen.
 - [ ] Berliner Allee: Straßenbahnstrecke abfahren, keine Überführung mehr über dem Gleis.
+- [ ] Fitnessstudio, Bibliothek, Kirche: hinten im Raum E; Preise ($80, gratis, $150) und Wirkung (+8 Leben bis +40, +40 XP, halber Verlust) angemessen?

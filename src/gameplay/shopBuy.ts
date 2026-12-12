@@ -14,6 +14,7 @@ export function buy(kind: ShopKind, index: number, ctx: ShopCtx): BuyResult {
   if (kind === 'military' && index >= 9) return ctx.buyFleet ? ctx.buyFleet(MIL_FLEET[index - 9]) : { ok: false, msg: 'Der Flugdienst ist geschlossen.' };
   if (kind === 'garage' && index >= 2) return ctx.tune ? ctx.tune(TUNE_KEYS[index - 2]) : { ok: false, msg: 'Die Werkstatt ist geschlossen.' };
   const price = ctx.free?.(kind, index) ? 0 : Math.round(item.price * (ctx.priceFactor ?? 1));
+  if (kind === 'gym' || kind === 'library' || kind === 'church') return ctx.visit ? ctx.visit(kind, price) : { ok: false, msg: 'Gerade geschlossen.' };
   if (stats.money < price) return { ok: false, msg: 'Nicht genug Geld.' };
   const pay = () => { stats.money -= price; };
 

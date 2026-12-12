@@ -1,5 +1,5 @@
 import { CLERK_Z, DOOR_Z } from '../world/interiorLayout';
-import { PRIVATE_KINDS, SERVICE_KINDS, type ShopKind } from './shops';
+import { PRIVATE_KINDS, SERVICE_KINDS, SHOPS, type ShopKind } from './shops';
 import { interiorHint } from '../ui/shopMenu';
 
 /**
@@ -33,8 +33,8 @@ export type InteriorAction =
 
 export interface InteriorStep { hint: string; action: InteriorAction | null }
 
-/** Tresen-Nähe: nur in Räumen mit Verkäufer; im Büro der Schreibtisch hinten (Taxi-Zentrale, gameplay/business.ts). */
-export const nearClerkAt = (kind: ShopKind, lz: number) => lz < CLERK_Z + 3.2 && (kind === 'office' || !PRIVATE_KINDS.includes(kind));
+/** Tresen-Nähe: in Räumen mit Verkäufer; ohne Verkäufer hinten im Raum, wenn es dort etwas zu tun gibt (Büro: Taxi-Zentrale; Studio, Bibliothek, Kirche). */
+export const nearClerkAt = (kind: ShopKind, lz: number) => lz < CLERK_Z + 3.2 && (kind === 'office' || !PRIVATE_KINDS.includes(kind) || SHOPS[kind].items.length > 0);
 export const nearDoorAt = (lz: number) => lz > DOOR_Z - 1.4;
 
 export function interiorStep(v: InteriorView): InteriorStep {

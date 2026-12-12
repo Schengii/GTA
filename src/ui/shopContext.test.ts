@@ -3,6 +3,7 @@ import * as THREE from 'three';
 import { createShopCtx, type ShopEnv } from './shopContext';
 import type { ShopCtx } from '../gameplay/shops';
 import { PlayerStats } from '../gameplay/health';
+import { emptyProgress } from '../gameplay/progress';
 import { Loadout } from '../combat/weapons';
 import { Wanted, STAR_THRESHOLDS } from '../gameplay/wanted';
 import { PoliceManager } from '../npc/police';
@@ -22,6 +23,7 @@ function setup(over: Partial<ShopEnv> = {}) {
   let interior: { cx: number; cz: number } | null = null;
   const env: ShopEnv = {
     stats: new PlayerStats(),
+    progress: emptyProgress,
     loadout: new Loadout(),
     wanted: new Wanted(),
     police: new PoliceManager(new THREE.Scene(), []),

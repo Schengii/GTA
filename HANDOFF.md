@@ -3,7 +3,7 @@
 Aktueller Stand, Entscheidungen und offene Punkte. Was wann gebaut wurde, steht in `CHANGELOG.md` und in der Git-Historie, die Architektur in `CLAUDE.md`.
 
 ## Ziel
-Mein GTA: Three.js/TypeScript/Vite-Browserspiel (`npm run dev`, Port 5173). Stand 2026-12-11: `main` bis PR #102, alle Phasen aus `PLAN.md` außer dem Handtest (M1). 1131 Einheitstests, 125 Browsertests in `e2e/`.
+Mein GTA: Three.js/TypeScript/Vite-Browserspiel (`npm run dev`, Port 5173). Stand 2026-12-12: `main` bis PR #103, alle Phasen aus `PLAN.md` außer dem Handtest (M1). 1131 Einheitstests, 125 Browsertests in `e2e/`.
 
 ## Entscheidungen
 - `main.ts` wird nicht weiter zerlegt (kein Nutzen im Spiel, 2026-12-08).
@@ -26,10 +26,10 @@ Mein GTA: Three.js/TypeScript/Vite-Browserspiel (`npm run dev`, Port 5173). Stan
 - **CI läuft nicht** (seit 2026-12-08): GitHub startet keine Jobs (Zahlung fehlgeschlagen oder Ausgabenlimit, unter Billing & plans). Bis dahin lokal `npm run check` und `npm run e2e`.
 - **Handtest M1** nach `docs/SPIELTEST.md`: Ton, Controller, schwacher Grafikchip, Spielgefühl (Sprünge, Einsatzfahrten, Zielen, Fluchten, Panzer, Entkommen bei 1 Stern), Balance (Unternehmen, `RAID_EVERY`, `SUPPLY_EVERY`, Angeln, Café-Preise, Erfolge, Tagesziele, neue Waffen, Konvoi-Beute, Kaution $200 bis $400).
 - **Entscheidung nötig:** Panzer hält bei 5 Sternen nur rund 25 s.
-- Nur per Code geprüft, im Spiel ansehen: Berliner Allee ohne Überführung, Tuning-Teile, Fotofilter, Modelle von Selbstladegewehr, MG und Schrotflinte, Bibliothek und Fitnessstudio, Bahnübergänge mit drei Gleisen.
-- KI-Verkehr hängt noch an Kurven auf Kreuzungen (Eckschneiden, stehende Streifenwagen). Der Notweg `turnaroundLegs` prüft keine Fahrzeuge.
+- Nur per Code geprüft, im Spiel ansehen: Berliner Allee ohne Überführung, Fotofilter. (Tuning, Waffenmodelle, Innenräume und Bahnübergang am 12.12. per Bild geprüft.)
+- KI-Verkehr: am 12.12. kein Hänger gemessen (6 Seeds, je 6 Stadtpunkte, Schwelle 20 s). Der Notweg `turnaroundLegs` prüft keine Fahrzeuge.
 - Leistungstest Stadtrand schwankt mit dem Verkehr zwischen 231 und 365 Draw-Calls (Grenze 340).
-- Beim Fahren bleiben einzelne Bilder von 50 bis 100 ms an Chunk-Grenzen (Chunk-Aufbau rund 13 ms, der Rest nicht geklärt).
+- Ruckler beim Fahren: am 12.12. gemessen (36 m/s, 1500 Bilder, GPU) Median 16,6 ms, 2 über 50 ms; Chunk-Aufbau höchstens 24 ms, also nicht die Ursache der Ausreißer. Kein Umbau.
 
 ## Nächster Schritt
 1. Handtest, Ergebnis in `docs/SPIELTEST.md` eintragen und daraus Balance-Punkte ableiten.

@@ -19,7 +19,7 @@ describe('Sichtbares Tuning', () => {
     expect(count(0, 0, 3)).toBe(count(0, 0, 2) + 1); // Unterbodenlicht
   });
   it('Motorrad, Bus, Panzer und Boot bekommen nichts', () => {
-    for (const kind of ['bike', 'bus', 'tank', 'boat']) expect(buildTuneLook({ ...spec, kind }, { engine: 3, armor: 3, tires: 3 }).children.length).toBe(0);
+    for (const kind of ['bike', 'bus', 'tank', 'boat'] as const) expect(buildTuneLook({ ...spec, kind }, { engine: 3, armor: 3, tires: 3 }).children.length).toBe(0);
   });
   it('Neu anwenden ersetzt die alte Gruppe', () => {
     const car = new THREE.Group();
