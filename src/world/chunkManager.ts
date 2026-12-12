@@ -5,7 +5,7 @@ import { BLOCK, CELL, CHUNK_SIZE, SIDEWALK_H, generateChunk, type Box, type Chun
 import { PROP_SHAPES, propGlassMat, lampPostGeo, lampGlowGeo, signalMastGeo, leafCrownGeo, pineCrownGeo, trunkGeo, leafCrownFarGeo, pineCrownFarGeo, trunkFarGeo } from './propShapes';
 import type { StationKind } from './civic';
 import { rayAabb, rayCylinder, type Ray } from '../combat/hitbox';
-import { patchAsphaltMaterial, patchPavingMaterial, patchBuildingMaterial, patchGrassMaterial, patchSidewalkMaterial, patchTerrainMaterial, patchCrownMaterial } from '../render/materials';
+import { patchAsphaltMaterial, patchMarkingMaterial, patchPavingMaterial, patchBuildingMaterial, patchGrassMaterial, patchSidewalkMaterial, patchTerrainMaterial, patchCrownMaterial } from '../render/materials';
 import { BRIDGE_HALF, TUNNEL_HALF, TUNNEL_X, TUNNEL_Z, bridgeNear, isCityChunk, terrainColor, terrainHeightExact, TERRAIN_N, tunnelGapCell } from './terrain';
 import type { Axis, Light, LensState } from '../traffic/signals';
 import { buildLabelMeshes } from '../render/labels';
@@ -32,12 +32,22 @@ const pavingMats = [
 ];
 const parkMat = patchGrassMaterial(new THREE.MeshLambertMaterial({ color: 0x5b8f4e }));
 const roofMat = new THREE.MeshLambertMaterial({ color: 0x6f747a });
-const dashMat = new THREE.MeshBasicMaterial({ color: 0xe8e2b0 });
-const zebraMat = new THREE.MeshBasicMaterial({ color: 0xe9e9e4 });
+const dashMat = patchMarkingMaterial(new THREE.MeshLambertMaterial({ color: 0xe8e2b0 }));
+const zebraMat = patchMarkingMaterial(new THREE.MeshLambertMaterial({ color: 0xe9e9e4 }));
 const poleMat = new THREE.MeshLambertMaterial({ color: 0x444a50 });
 const lampMat = new THREE.MeshBasicMaterial({ color: 0xfff1b0 });
 /** Straßenlaternen an oder aus (Stromausfall). */
-export function setStreetPower(on: boolean) { lampMat.color.setHex(on ? 0xfff1b0 : 0x3a3830); }
+let streetPower = true, lampNight = 1;
+const LAMP_ON = new THREE.Color(0xfff1b0), LAMP_DAY = new THREE.Color(0xc9c6bd), LAMP_DEAD = new THREE.Color(0x3a3830);
+function paintLamps() {
+  if (!streetPower) { lampMat.color.copy(LAMP_DEAD); return; }
+  // Dämmerungsschalter: tagsüber aus (helles Glas), ab halber Dämmerung an, nachts über 1 (leuchtet mit den Lichteffekten)
+  const on = THREE.MathUtils.smoothstep(lampNight, 0.25, 0.5);
+  lampMat.color.copy(LAMP_DAY).lerp(LAMP_ON, on).multiplyScalar(1 + 1.0 * on * lampNight);
+}
+export function setStreetPower(on: boolean) { streetPower = on; paintLamps(); }
+/** Nachtanteil 0..1 aus der Tageszeit (main.ts `applyAtmosphere`). */
+export function setLampNight(night: number) { if (Math.abs(night - lampNight) > 0.005) { lampNight = night; paintLamps(); } }
 const trunkMat = patchCrownMaterial(new THREE.MeshLambertMaterial({ color: 0x6b4a2f }));
 const crownMat = patchCrownMaterial(new THREE.MeshLambertMaterial({ color: 0x2f6b3a }));
 const roundCrownMat = patchCrownMaterial(new THREE.MeshLambertMaterial({ color: 0x4a8f3c }));
@@ -477,9 +487,21 @@ export function sampleChunkMeshes(): { group: THREE.Group; dispose: () => void }
 
 const GRID_CELL = 16;
 
-/** Lädt Chunks rund um den Spieler und entlädt entfernte. */
 /** Mindest-Aufprall (lastImpact), bei dem Laternen und Ampeln umknicken (Straßenmöbel brechen schon ab 2,5). */
 export const POLE_POWER = 7;
+
+/** Ein zerschlagenes Straßenmöbel (Trümmerdaten für `gameplay/debris.ts`). */
+export interface Smashed {
+  x: number; z: number; h: number; color: number;
+  /** Laterne oder Ampel (kippt um, Bautrupp richtet sie wieder auf). */
+  pole?: 'lamp' | 'signal';
+  /** Stellt den Mast wieder auf (Bautrupp). */
+  restore?: () => void;
+  /** Weiches Hindernis: Leitkegel fliegt weg, Schildermast kippt mit Tafel `plate` um. */
+  soft?: 'cone' | 'sign';
+  plate?: [number, number, number];
+}
+/** Lädt Chunks rund um den Spieler und entlädt entfernte. */
 export class ChunkManager {
   private chunks = new Map<string, LoadedChunk>();
   /** Raster (16 m) über alle geladenen Kreishindernisse: Abfragen prüfen nur Zellen in der Nähe statt tausender Kreise. */
@@ -842,8 +864,8 @@ export class ChunkManager {
    * Zerbrechliches Straßenmöbel (Hydrant, Mülleimer, Briefkasten) im Kreis um (x, z) wird weggeschleudert: Collider erlischt,
    * die Quader verschwinden. Liefert Trümmerdaten (Position, Höhe, Farbe) für die Animation.
    */
-  smashProps(x: number, z: number, reach: number, power = 99): { x: number; z: number; h: number; color: number; pole?: 'lamp' | 'signal'; /** Stellt den Mast wieder auf (Bautrupp). */ restore?: () => void }[] {
-    const out: { x: number; z: number; h: number; color: number; pole?: 'lamp' | 'signal'; restore?: () => void }[] = [];
+  smashProps(x: number, z: number, reach: number, power = 99): Smashed[] {
+    const out: Smashed[] = [];
     for (const c of this.chunksNear(x, z, reach + 4)) {
       if (power >= POLE_POWER) { // Laternen und Ampeln kippen erst bei hartem Aufprall um
         for (const o of c.colliders) {
@@ -877,7 +899,14 @@ export class ChunkManager {
           sm.getMatrixAt(k, mtx); p.setFromMatrixPosition(mtx); sm.setMatrixAt(k, zero.clone().setPosition(p));
           sm.instanceMatrix.needsUpdate = true;
         }
-        out.push({ x: o.x, z: o.z, h: o.h, color });
+        if (o.sign !== undefined) { // Beschriftungen des Schildermasts verschwinden mit
+          for (const m of c.meshes) {
+            const ids = m.userData.signs as number[] | undefined;
+            if (!ids) continue;
+            ids.forEach((id, k) => { if (id === o.sign) { m.getMatrixAt(k, mtx); p.setFromMatrixPosition(mtx); m.setMatrixAt(k, zero.clone().setPosition(p)); m.instanceMatrix.needsUpdate = true; } });
+          }
+        }
+        out.push(o.soft ? { x: o.x, z: o.z, h: o.h, color, soft: o.soft, ...(o.plate && { plate: o.plate }) } : { x: o.x, z: o.z, h: o.h, color });
         const [b0, b1] = o.br;
         for (const q of c.colliders) if (q.br && q.br[0] === b0 && q.br[1] === b1) q.r = -1e3; // erloschen (der Kollisionsraster überspringt negative Radien); alle Pfosten des Zaunfelds
         this.mergedDirty = true;
@@ -887,7 +916,7 @@ export class ChunkManager {
   }
 
   /** Liefert den Verschiebungsvektor, der einen Kreis (Fahrzeug) aus allen Gebäuden schiebt, oder null. */
-  pushOutCircle(x: number, z: number, radius: number, y?: number): { x: number; z: number } | null {
+  pushOutCircle(x: number, z: number, radius: number, y?: number, soft?: Set<Collider>): { x: number; z: number } | null {
     let px = 0, pz = 0, hit = false;
     for (const c of this.chunksNear(x, z, radius + 70)) {
       for (const b of c.boxes) {
@@ -919,6 +948,7 @@ export class ChunkManager {
         if (Math.abs(dx) > min || Math.abs(dz) > min) continue;
         const dist = Math.hypot(dx, dz);
         if (dist >= min) continue;
+        if (soft && o.soft) { soft.add(o); continue; } // Fahrzeug fährt hindurch, das Teil wird umgeworfen (damageWiring)
         hit = true;
         if (dist < 1e-6) { px += min; continue; }
         px += (dx / dist) * (min - dist);

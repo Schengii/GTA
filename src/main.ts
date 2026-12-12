@@ -4,10 +4,10 @@ import { createFaultGuard, isOwnError, retryLoad, type FaultView } from './fault
 import { createPlayerFire } from './combat/playerFire';
 import { createFuel } from './gameplay/fuel';
 import * as THREE from 'three';
-import { ChunkManager, sampleChunkMeshes, setStreetPower } from './world/chunkManager';
+import { ChunkManager, sampleChunkMeshes, setLampNight, setStreetPower } from './world/chunkManager';
 import { BLOCK, ROAD, PRISON_BLOCK, groundHeight, deckNear } from './world/city';
 import { DEFAULT_SETTINGS, QUALITY, SETTINGS_KEY, changeSetting, parseSettings, pixelRatioFor, settingRows, type Settings } from './ui/settings';
-import { Vehicle, VEHICLE_SPECS, type VehicleSpec, collideVehicles, roadConditions } from './vehicles/vehicle';
+import { Vehicle, VEHICLE_SPECS, type VehicleSpec, collideVehicles, roadConditions, vehicleLightGlow } from './vehicles/vehicle';
 import { createHuman, randomLook } from './npc/human';
 import { TaxiJob } from './gameplay/taxi';
 import { Bullets } from './combat/bullets';
@@ -61,7 +61,7 @@ import type { RescueHooks, RescueService } from './traffic/rescue';
 import type { MedicService } from './traffic/medics';
 import { BRIBE, BRIBE_AMMO } from './traffic/hospitalTerms';
 import { BusPassengers } from './traffic/busPassengers';
-import { crownFocus, skyLook, waterTime, wetUniform } from './render/materials';
+import { crownFocus, skyLook, waterTime, wetUniform, windUniform } from './render/materials';
 import { showOfferLine } from './ui/hudGoals';
 import { createSpray } from './render/spray';
 import { RANGE_PRICE, RANGE_TIME, ShootingRange } from './gameplay/shootingRange';
@@ -85,7 +85,7 @@ import type { createGamepad } from './ui/gamepadDom';
 import { installDebugApi } from './debugApi';
 import { driverLookFor } from './npc/driverLook';
 import { homeMenuHtml, shopMenuHtml } from './ui/shopMenu';
-import { createCameraRig } from './render/cameraRig';
+import { createCameraRig, speedFovFor } from './render/cameraRig';
 import { createMouse } from './ui/mouse';
 import { CAM_REPAIR, camHead, camsNear, cameraSeeing, type SecCam } from './world/cameras';
 import { buildCameraMeshes, updateCameraMeshes } from './world/cameraMesh';
@@ -105,6 +105,7 @@ import { TrainPassengers } from './trains/passengers';
 import { Particles } from './render/particles';
 import { Radio } from './audio/radio';
 import { Lightning, Rain, Weather, overcast } from './render/weather';
+import { crowdTargets } from './gameplay/crowd';
 import { createFleet, createFlight, flightSaveSpot } from './gameplay/flightWiring';
 import type { HomeCtx, HomePage } from './ui/homeMenu';
 import { XP, addXp, levelInfo, levelOf, levelReward, maxHealthFor, ownedCapFor, perkText, priceFactor, xpForReward } from './gameplay/level';
@@ -160,6 +161,7 @@ import type { PostFx } from './render/post';
 import { angleDelta } from './util/angle';
 import { drawHitboxes } from './combat/hitboxView';
 import { travelSpots } from './world/travelSpots';
+import { markerBeam } from './render/markerBeam';
 import { atmosphereAt, formatClock, nightUniform, powerUniform, sunDirection } from './render/daynight';
 
 // Start mitten auf einer Kreuzung
@@ -192,6 +194,7 @@ scene.add(sky, stars);
 const weather = new Weather();
 /** Gewitter bei Starkregen: Blitz hellt Himmel und Licht auf, Donner folgt verzögert. */
 const lightning = new Lightning();
+let crowdT = 0;
 const rain = new Rain();
 scene.add(rain.lines);
 let timeOfDay = 0.4; // Vormittag; ein Tag dauert 10 Minuten
@@ -527,8 +530,8 @@ const race = {
 };
 missions.offerNear(START_X, START_Z);
 const marker = new THREE.Group();
-const beamMat = new THREE.MeshBasicMaterial({ color: 0xffd21f, transparent: true, opacity: 0.35, depthWrite: false, fog: false });
-marker.add(new THREE.Mesh(new THREE.CylinderGeometry(3, 3, 90, 20, 1, true), beamMat));
+const missionBeam = markerBeam(0xffd21f, 0.35), beamMat = missionBeam.material as THREE.MeshBasicMaterial;
+marker.add(missionBeam);
 const ringMesh = new THREE.Mesh(new THREE.TorusGeometry(4, 0.25, 8, 28).rotateX(Math.PI / 2), new THREE.MeshBasicMaterial({ color: 0xffffff, fog: false }));
 marker.add(ringMesh);
 marker.children[0].position.y = 45;
@@ -542,7 +545,7 @@ function loadHeist() {
   return heistLoad ??= retryLoad(() => import('./gameplay/bankHeist')).then((m) => {
     heistDir = m.createHeistDirector({
       scene, progress: () => progress, storyDone: () => story.phase === 'done',
-      cellPos, cellOf, money, runner: (ch) => new StoryRunner(0, [ch]),
+      cellPos, cellOf, money, runner: (ch) => new StoryRunner(0, [ch]), beam: markerBeam,
       busy: () => questBusy || missions.phase === 'active',
       findBank: (x, z, kind = 'bank') => {
         let best: { x: number; z: number } | null = null, bd = Infinity;
@@ -561,12 +564,12 @@ void chaptersLoad.then((m) => { story.setChapters(m.CHAPTERS); side.setChapters(
 const storyVehicles = new Map<string, Vehicle>();
 let dialogue: { lines: Line[]; i: number } | null = null;
 const storyMarker = new THREE.Group();
-storyMarker.add(new THREE.Mesh(new THREE.CylinderGeometry(3, 3, 90, 20, 1, true), new THREE.MeshBasicMaterial({ color: 0xb06bff, transparent: true, opacity: 0.38, depthWrite: false, fog: false })));
+storyMarker.add(markerBeam(0xb06bff, 0.38));
 storyMarker.children[0].position.y = 45;
 storyMarker.add(new THREE.Mesh(new THREE.TorusGeometry(4, 0.25, 8, 28).rotateX(Math.PI / 2), new THREE.MeshBasicMaterial({ color: 0xe6d1ff, fog: false })));
 scene.add(storyMarker);
 const sideMarker = new THREE.Group();
-sideMarker.add(new THREE.Mesh(new THREE.CylinderGeometry(3, 3, 90, 20, 1, true), new THREE.MeshBasicMaterial({ color: 0x2fe0c0, transparent: true, opacity: 0.38, depthWrite: false, fog: false })));
+sideMarker.add(markerBeam(0x2fe0c0, 0.38));
 sideMarker.children[0].position.y = 45;
 sideMarker.add(new THREE.Mesh(new THREE.TorusGeometry(4, 0.25, 8, 28).rotateX(Math.PI / 2), new THREE.MeshBasicMaterial({ color: 0xc8fff2, fog: false })));
 scene.add(sideMarker);
@@ -647,18 +650,20 @@ let viewScale = 1;
 let settings: Settings = (() => { try { return parseSettings(localStorage.getItem(SETTINGS_KEY)); } catch { return { ...DEFAULT_SETTINGS }; } })();
 /** Nachbearbeitung (Leuchten, Farbkorrektur): nachgeladen, solange die Einstellung an ist. */
 let postFx: PostFx | null = null;
+/** Pixeldichte der Nachbearbeitung: höchstens 1,5 (bei 2x-Bildschirmen kosten AO und Leuchten sonst das Vierfache). */
+const postRatio = () => Math.min(renderer.getPixelRatio(), 1.5);
 let postLoad: Promise<typeof import('./render/post')> | null = null;
 function syncPostFx() {
   if (noRender) return;
   if (!settings.effects) { postFx?.dispose(); postFx = null; return; }
   const ao = settings.quality === 2;
   if (postFx && postFx.ao !== ao) { postFx.dispose(); postFx = null; }
-  if (postFx) { postFx.setSize(innerWidth, innerHeight, renderer.getPixelRatio()); return; }
+  if (postFx) { postFx.setSize(innerWidth, innerHeight, postRatio()); return; }
   postLoad ??= retryLoad(() => import('./render/post'));
   postLoad.then((m) => {
     if (!settings.effects || postFx) return;
     postFx = m.createPostFx(renderer, scene, camera, settings.quality === 2);
-    postFx.setSize(innerWidth, innerHeight, renderer.getPixelRatio());
+    postFx.setSize(innerWidth, innerHeight, postRatio());
   }).catch(() => { /* ohne Effekte weiter */ });
 }
 function applySettings() {
@@ -831,7 +836,7 @@ const withWaypoint = (): MapDot[] => (waypoint ? [...mapTargets, { x: waypoint.x
 // Taxi-Fahrten: eigener Marker (orange) und wartender Fahrgast
 const taxiJob = new TaxiJob();
 const taxiMarker = new THREE.Group();
-taxiMarker.add(new THREE.Mesh(new THREE.CylinderGeometry(3, 3, 90, 20, 1, true), new THREE.MeshBasicMaterial({ color: 0xff9f1a, transparent: true, opacity: 0.4, depthWrite: false, fog: false })));
+taxiMarker.add(markerBeam(0xff9f1a, 0.4));
 taxiMarker.children[0].position.y = 45;
 taxiMarker.add(new THREE.Mesh(new THREE.TorusGeometry(4, 0.25, 8, 28).rotateX(Math.PI / 2), new THREE.MeshBasicMaterial({ color: 0xffe0b0, fog: false })));
 taxiMarker.visible = false;
@@ -884,7 +889,7 @@ addEventListener('resize', () => {
   camera.aspect = innerWidth / innerHeight;
   camera.updateProjectionMatrix();
   renderer.setSize(innerWidth, innerHeight);
-  postFx?.setSize(innerWidth, innerHeight, renderer.getPixelRatio());
+  postFx?.setSize(innerWidth, innerHeight, postRatio());
 });
 
 let vy = 0;
@@ -1452,6 +1457,7 @@ function updateCameraBase(dt: number) {
   const r = cameraRig.update(dt, {
     yaw, pitch, free: mouse.dragging || padLookT > 0 || mouse.lookT > 0 || carAiming(), zoom: cine?.kind === 'wake' ? 1 - dramatic : dramatic, interior, flying,
     follow: driving ?? riding, driving, player, aim: aiming() || carAiming(), carAim: carAiming(), scope: scopeDeg(), crouchK,
+    speedFov: driving && !carAiming() ? speedFovFor(driving.speed, prefersReducedMotion()) : 0, // Tempogefühl
   });
   yaw = r.yaw; pitch = r.pitch;
 }
@@ -2547,6 +2553,7 @@ const updatePlace = createPlaceLabel(placeEl);
 const biomeNow = { r: 1, g: 1, b: 1, amount: 0, near: 0, far: 0 };
 const tintTmp = new THREE.Color();
 const WHITE = new THREE.Color(0xffffff);
+const BLACK = new THREE.Color(0x000000);
 const HEMI_GROUND = new THREE.Color(0x7d7a6c);
 const FLASH_SKY = new THREE.Color(0xd8dcff);
 function applyAtmosphere() {
@@ -2575,6 +2582,8 @@ function applyAtmosphere() {
   hemi.color.setRGB(m.r / mx, m.g / mx, m.b / mx).lerp(WHITE, 0.6);
   hemi.groundColor.copy(HEMI_GROUND).lerp(a.sun, 0.25 * (1 - a.night));
   nightUniform.value = a.night;
+  vehicleLightGlow(interior ? 0 : a.night);
+  setLampNight(a.night);
   traffic.night = a.night;
   police.night = a.night;
   aimHeadlight(driving && !driving.wrecked && !interior ? driving : null, a.night, r);
@@ -2596,7 +2605,9 @@ function applyAtmosphere() {
   skyLook.horizon.value.copy(skyUniforms.horizon.value);
   if (sd.y > -0.02) skyLook.sunDir.value.copy(sd); else skyLook.sunDir.value.copy(skyUniforms.moonDir.value);
   skyLook.sunGlint.value.copy(a.sun).multiplyScalar(sd.y > -0.02 ? sunUp * (1 - r) : 0.08 * skyUniforms.moon.value);
+  windUniform.value = 0.3 + 0.55 * r + 0.25 * Math.max(0, r - 0.85) / 0.15; // Bäume wiegen sich, im Gewitter am stärksten
   postFx?.mood(interior ? 0.3 : a.night, r);
+  postFx?.sun(sd, interior ? BLACK : skyUniforms.sunColor.value);
   stars.position.copy(camera.position);
   clockEl.textContent = formatClock(timeOfDay);
   updatePlace(driving ? driving.x : player.position.x, driving ? driving.z : player.position.z, !!interior);
@@ -2726,6 +2737,12 @@ function update(dt: number) {
   water.position.set(Math.round(player.position.x / 62) * 62, SEA_LEVEL, Math.round(player.position.z / 62) * 62);
   waterTime.value += dt;
   weather.update(dt);
+  crowdT -= dt;
+  if (crowdT <= 0) { // Stadtleben: Passanten und Verkehr nach Tageszeit, Regen und Stadtteil
+    crowdT = 1;
+    const c = crowdTargets(timeOfDay, weather.rain, Math.hypot(player.position.x, player.position.z));
+    pedestrians.target = c.peds; traffic.target = c.cars;
+  }
   const thunderIn = lightning.update(dt, interior ? 0 : weather.rain);
   if (thunderIn !== null) setTimeout(() => sfx.thunder(thunderIn), thunderIn * 1000);
   if (import.meta.env.DEV && pressed.has('KeyR')) weather.toggle(); // Entwicklertaste

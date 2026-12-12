@@ -1,20 +1,21 @@
 import * as THREE from 'three';
 import { EffectComposer } from 'three/examples/jsm/postprocessing/EffectComposer.js';
 import { UnrealBloomPass } from 'three/examples/jsm/postprocessing/UnrealBloomPass.js';
-import { OutputPass } from 'three/examples/jsm/postprocessing/OutputPass.js';
 import { ShaderPass } from 'three/examples/jsm/postprocessing/ShaderPass.js';
 import { SceneAOPass } from './ssao';
 
 /**
  * Nachbearbeitung (nachgeladen, nur mit Einstellung „Lichteffekte“): Szene in ein HDR-Ziel mit Kantenglättung,
- * Leuchten heller Lichter (Sonne, Glanzpunkte, nachts Fenster, Laternen, Scheinwerfer), dann Tonwertkurve (OutputPass)
- * und eine Farbkorrektur mit leichter Vignette.
+ * Leuchten heller Lichter (Sonne, Glanzpunkte, nachts Fenster, Laternen, Scheinwerfer), dann Tonwertkurve und Farbkorrektur
+ * mit leichter Vignette in einem Durchgang.
  */
 export interface PostFx {
   render(): void;
   setSize(w: number, h: number, pixelRatio: number): void;
   /** Stimmung je Bild: Nacht 0..1, Regen 0..1. */
   mood(night: number, rain: number): void;
+  /** Sonnenstrahlen (nur mit Umgebungsverdeckung): Richtung zur Sonne und ihre Farbe mal Helligkeit (schwarz = aus). */
+  sun(dir: THREE.Vector3, color: THREE.Color): void;
   /** Mit Umgebungsverdeckung erzeugt (Grafikstufe hoch). */
   readonly ao: boolean;
   dispose(): void;
@@ -36,6 +37,11 @@ const GradeShader = {
     varying vec2 vUv;
     void main() {
       vec3 c = texture2D(tDiffuse, vUv).rgb;
+      // Tonwertkurve und Ausgabefarbraum des Renderers (ersetzt den OutputPass), danach die Korrektur im Anzeigeraum
+      #ifdef TONE_MAPPING
+        c = toneMapping(c);
+      #endif
+      c = linearToOutputTexel(vec4(c, 1.0)).rgb;
       float l = dot(c, vec3(0.2126, 0.7152, 0.0722));
       c = mix(vec3(l), c, uSat);
       c = (c - 0.5) * uContrast + 0.5;
@@ -56,18 +62,27 @@ export function createPostFx(renderer: THREE.WebGLRenderer, scene: THREE.Scene, 
   composer.addPass(scenePass);
   const bloom = new UnrealBloomPass(new THREE.Vector2(size.x / 2, size.y / 2), 0.3, 0.45, 1.6);
   composer.addPass(bloom);
-  composer.addPass(new OutputPass());
   const grade = new ShaderPass(GradeShader);
   composer.addPass(grade);
+  const sunPt = new THREE.Vector3(), fwd = new THREE.Vector3(), sunDir = new THREE.Vector3(0, 1, 0), sunCol = new THREE.Color(0, 0, 0);
   return {
     ao,
-    render() { composer.render(); },
+    sun(dir, color) { sunDir.copy(dir); sunCol.copy(color); },
+    render() {
+      // Sonnenstrahlen mit der Kamera dieses Bildes: nur wenn die Sonne vor der Kamera steht; tief stehende Sonne leuchtet stärker hindurch
+      sunPt.copy(camera.position).addScaledVector(sunDir, 1000).project(camera);
+      const facing = THREE.MathUtils.smoothstep(camera.getWorldDirection(fwd).dot(sunDir), 0.15, 0.6);
+      const low = 1 - THREE.MathUtils.smoothstep(sunDir.y, 0.05, 0.6);
+      scenePass.sunUv.set(sunPt.x * 0.5 + 0.5, sunPt.y * 0.5 + 0.5);
+      scenePass.shaftColor.copy(sunCol).multiplyScalar(facing * (1.1 + 1.8 * low));
+      composer.render();
+    },
     setSize(w, h, pixelRatio) { composer.setPixelRatio(pixelRatio); composer.setSize(w, h); },
     mood(night, rain) {
       // tagsüber leuchtet nur sehr Helles (Sonne, Glanz), nachts schon Fenster und Laternen
-      bloom.threshold = 1.6 - 0.8 * night + 0.25 * rain * night; // nasse, helle Markierungen sollen nicht ausbrennen
-      bloom.strength = 0.28 + 0.32 * night;
-      bloom.radius = 0.45 + 0.2 * night;
+      bloom.threshold = 1.6 - 0.4 * night + 0.25 * rain * night; // nasse, helle Markierungen sollen nicht ausbrennen
+      bloom.strength = 0.28 + 0.1 * night;
+      bloom.radius = 0.45 + 0.05 * night;
       const dusk = Math.max(0, 1 - Math.abs(night - 0.5) * 2.5);
       grade.uniforms.uWarm.value = dusk;
       grade.uniforms.uSat.value = 1.1 - 0.12 * rain - 0.05 * night;

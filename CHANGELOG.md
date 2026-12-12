@@ -4,6 +4,51 @@ Format nach [Keep a Changelog](https://keepachangelog.com/de/1.1.0/). Versionen 
 
 ## [Unreleased]
 
+### Nacht weniger überbelichtet
+- Leuchten (Bloom), Fenster, Leuchtreklame, Schilder, Laternen und Fahrzeuglichter nachts gedämpft; dunkle Flächen unverändert.
+
+### Grafikfehler
+- Zielmarker blenden nah an der Kamera aus (vorher lila Vollbild).
+- Umgebungsverdeckung ohne Punktrauschen und mit kleineren Höfen.
+- Laub direkt an der Kamera verschwindet, statt als Punktgitter über dem Bild zu liegen.
+- Dächer und flache Bodenstücke flimmern nicht mehr (deckungsgleiche Flächen getrennt).
+- Fahrbahnmarkierungen sind beleuchtet und leuchten nachts nicht mehr weiß; Gehweg-Lichtflecken etwas schwächer.
+- Am Ost- und Südrand führt kein Zebrastreifen mehr ins Umland, dort liegt ein flacher Randweg.
+
+### Schilder und Leitkegel umfahren
+- Straßenschilder (Straßennamen, Tempolimit, Parken, Haltestelle, Mittelstreifen, im Umland Tempo 100/60 und Warnschilder an Brücke und Tunnel) kippen beim Anfahren samt Tafel um, die Beschriftung verschwindet mit; Baustellenkegel fliegen weg und bleiben kurz liegen.
+- Der Wagen fährt ab Schritttempo hindurch und verliert je Teil nur rund 6 % Tempo, ohne Schaden (Laternen, Ampeln und Hydranten bleiben feste Hindernisse). Zu Fuß stößt man weiter dagegen.
+- Tempo-Schilder: die Tafel hängt vor dem Mast statt mittig darin (der Mast verdeckte die Zahl).
+
+### Straßenlaternen
+- Dämmerungsschalter: tagsüber helles, ausgeschaltetes Glas, ab der Dämmerung an, nachts heller mit Lichtschein.
+- Nasse Fahrbahn spiegelt die Laternen nachts als lange Lichtstreifen zum Betrachter hin (in Pfützen schärfer), ohne neue Geometrie; kostet bei Regen in der Nacht rund 5 % Bildrate.
+
+### Nächtliche Skyline
+- Ferne Hochhäuser leuchten nachts mit gemitteltem Fensterlicht je Geschossgruppe (vorher ab rund 250 m schwarz), ohne Flimmern.
+
+### Wind und Nässe
+- Baumkronen und Stämme wiegen sich im Wind (Phase je Baum), bei Regen und Gewitter stärker.
+- Autolack glänzt bei Nässe stärker und wird oben etwas dunkler.
+
+### Sonnenstrahlen
+- Auf Stufe hoch mit Lichteffekten: Lichtstrahlen und warmer Schein um die Sonne, Gebäude schneiden dunkle Bahnen heraus (aus dem Tiefenpuffer, im AO-Durchgang mitgerechnet, nur wenn die Sonne vor der Kamera steht).
+
+### Stadtleben und Kamera
+- Passanten und Verkehr schwanken nach Tageszeit (Berufsverkehr, nachts leer), Regen (weniger Fußgänger) und Stadtteil (Rand leerer). Obergrenzen bleiben bei 40 Passanten und 14 Autos, weil mehr die Einsatzwagen stört.
+- Blickwinkel weitet sich bei hohem Tempo (bis 9 Grad, mit Bewegung reduzieren ein Drittel).
+
+### Grafik (Runde 2)
+- Wasser spiegelt Himmel und Sonne über Wellennormalen (Fresnel), im flachen Blick undurchsichtiger.
+- Pfützen spiegeln Himmelsverlauf und Sonne.
+- Scheinwerfer, Schluss- und Bremslichter leuchten nachts (HDR, mit Lichteffekten sichtbarer Schein).
+- Wolken ohne Streifenmuster am Horizont.
+
+### Leistung (Lichteffekte)
+- Umgebungsverdeckung mit 8 statt 12 Stichproben und einem Weichzeichner aus 4 statt 16 Abfragen, Tonwertkurve und Farbkorrektur in einem Durchgang: bei 1280×720 117 → 144 FPS am Tag (ohne Effekte 229).
+- Nachbearbeitung rechnet höchstens mit Pixeldichte 1,5.
+- `scripts/fps-messung.mjs`: Bildrate ohne V-Sync je Ansicht und Grafikmodus.
+
 ### Grafik (Licht und Atmosphäre)
 - Himmel mit Sonnenscheibe, Streulicht (am Abend warm am Horizont), Mond und weichen, ziehenden Wolken aus Rauschen statt Quaderwolken; bei Regen bedeckt.
 - Glasfassaden und Schaufenster spiegeln Himmel, Gegenbebauung und Sonne (im flachen Blick stärker), Scheiben leicht verkippt. Fassaden mit Flecken und Regenschlieren.

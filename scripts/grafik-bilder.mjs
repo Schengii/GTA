@@ -19,6 +19,11 @@ const VIEWS = [
   { name: '07-gebaeude-nah', t: 0.55, rain: 0, cam: [40, 1.7, 40], at: [70, 8, 56] },
   { name: '09-kreuzung-nacht', t: 0.9, rain: 0, cam: [40, 1.7, 40], at: [70, 8, 56] },
   { name: '10-kreuzung-nacht-regen', t: 0.92, rain: 1, cam: [40, 1.7, 40], at: [70, 4, 56] },
+  { name: '11-meer-abend', t: 0.72, rain: 0, cam: [300, 8, 1500], at: [300, 0, 1800], wild: true },
+  { name: '12-strasse-nass-abend', t: 0.71, rain: 0.6, cam: [40, 1.7, 40], at: [70, 3, 56] },
+  { name: '13-gegenlicht-abend', t: 0.705, rain: 0, cam: [300, 38, 55], sun: true },
+  { name: '15-fahrbahn-nacht-regen', t: 0.9, rain: 1, cam: [57, 1.6, 22], at: [57, 1.2, 140] },
+  { name: '14-skyline-nacht', t: 0.9, rain: 0, cam: [-60, 90, -60], at: [150, 10, 150] },
   { name: '08-wueste', t: 0.45, rain: 0, cam: [2000, 6, 60], at: [2100, 0, 120], wild: true },
 ];
 
@@ -31,6 +36,10 @@ await page.waitForFunction(() => !!window.__game, null, { timeout: 60_000 });
 await page.evaluate(() => { const q = window.__game; q.ui.start(); q.step(0.05); });
 
 for (const v of VIEWS.filter((x) => !only || x.name.includes(only))) {
+  if (v.sun) { // Blick genau zur Sonne (wie sunSkyDir in render/sky.ts)
+    const a = (v.t - 0.25) * Math.PI * 2, d = [Math.cos(a) * 0.8, Math.sin(a), 0.35], l = Math.hypot(...d);
+    v.at = v.cam.map((c, i) => c + (d[i] / l) * 200);
+  }
   await page.evaluate((v) => {
     const q = window.__game;
     q.tp(v.at[0], v.at[2]);

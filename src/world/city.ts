@@ -11,7 +11,7 @@ import { nodeKind, segment, ROAD_WIDTH } from './network';
 import { inTramCorridor, tramDistance } from './tramRoute';
 import { districtAt, streetName, type District } from './names';
 import type { Label } from '../render/labels';
-import { isCityChunk, terrainSurface } from './terrain';
+import { isCityChunk, roadDistance, terrainSurface } from './terrain';
 import { RAMP_H, rampAt } from './ramps';
 import { fillWild } from './wild';
 import { overpassAxis, overpassHeight, overpassCenter } from './overpass';
@@ -21,6 +21,7 @@ import { FLOOR_HEIGHT, PROPERTIES, PROPERTY_IDS, PROPERTY_SIZE, propertyFloors, 
 
 /** Ein Block (bebaubare Fläche) ist BLOCK breit, dazwischen liegt eine Straße der Breite ROAD. */
 import { BLOCK, ROAD, CELL, CHUNK_CELLS, CHUNK_SIZE } from './dims';
+import { separateTops } from './topSeams';
 export { BLOCK, ROAD, CELL, CHUNK_CELLS, CHUNK_SIZE };
 export const SIDEWALK_H = 0.25;
 
@@ -84,7 +85,7 @@ export interface ChunkData {
 }
 
 /** y = Unterkante (fehlt in der Stadt: Gehwegniveau). */
-export interface Collider { x: number; z: number; r: number; h: number; y?: number; /** Zerbrechliches Straßenmöbel: Bereich [von, bis) in den Props des Chunks, den ein Aufprall wegschleudert */ br?: [number, number]; /** Mast: Laterne oder Ampel (Index in lamps bzw. signals des Chunks), kippt bei hartem Aufprall um */ pole?: { kind: 'lamp' | 'signal'; i: number } }
+export interface Collider { x: number; z: number; r: number; h: number; y?: number; /** Zerbrechliches Straßenmöbel: Bereich [von, bis) in den Props des Chunks, den ein Aufprall wegschleudert */ br?: [number, number]; /** Mast: Laterne oder Ampel (Index in lamps bzw. signals des Chunks), kippt bei hartem Aufprall um */ pole?: { kind: 'lamp' | 'signal'; i: number }; /** Weiches Hindernis: Fahrzeuge fahren hindurch und werfen es um (`cone` fliegt weg, `sign` kippt mit Tafel um); Fußgänger stoßen weiter dagegen */ soft?: 'cone' | 'sign'; /** Schildtafel beim Umkippen: Farbe, Breite, Höhe */ plate?: [number, number, number]; /** Kennung der Beschriftungen (`Label.sign`), die mit dem Mast verschwinden */ sign?: number }
 
 /** Form eines Straßenmöbels (Standard Quader): cyl = Zylinder, round = Quader mit runden Kanten, hydrant, cone = Leitkegel, glass = Glasscheibe (durchscheinend). */
 export type PropShape = 'cyl' | 'round' | 'hydrant' | 'cone' | 'glass' | 'rock';
@@ -502,12 +503,21 @@ function addParkingLot(data: ChunkData, cx: number, cz: number, size: number, i:
 /** Freiraum ohne Bäume um Ladentüren (m); 2,6 m ließ Kronen direkt vor dem Zuhause stehen. */
 const DOOR_TREE_CLEAR = 4.5;
 
+/** Flacher Randweg hinter der letzten Stadtstraße (Übergang zum Umland); Landstraßen, die dort abzweigen, bleiben frei. */
+function edgeWalk(data: ChunkData, x0: number, z0: number, alongX: boolean) {
+  for (let t = 0; t < BLOCK; t += 4) {
+    const x = alongX ? x0 + t + 2 : x0 + 1.5, z = alongX ? z0 + 1.5 : z0 + t + 2;
+    if (roadDistance(x, z) < 9) continue;
+    data.props.push({ x, y: 0, z, w: alongX ? 4 : 3, h: 0.06, d: alongX ? 3 : 4, color: 0x9a968c });
+  }
+}
+
 export function generateChunk(cx: number, cz: number): ChunkData {
   const data: ChunkData = {
     cx, cz, kind: 'city', buildings: [], towers: [], blocks: [], lamps: [], trees: [], dashes: [], roofs: [],
     crosswalks: [], awnings: [], signals: [], trims: [], gables: [], antennas: [], shops: [], parking: [], props: [], glows: [], busStops: [], colliders: [], labels: [],
   };
-  if (!isCityChunk(cx, cz)) { data.kind = 'wild'; fillWild(data, cx, cz); return data; }
+  if (!isCityChunk(cx, cz)) { data.kind = 'wild'; fillWild(data, cx, cz); separateTops(data, SIDEWALK_H); return data; }
   const rng = makeRng(hashCoords(cx, cz));
   // Eigener Zufallsstrom für Zierrat: ändert die bestehende Stadtanordnung nicht
   const drng = makeRng(hashCoords(cx + 7919, cz - 104729));
@@ -525,11 +535,11 @@ export function generateChunk(cx: number, cz: number): ChunkData {
 
       // Straßenschilder: Mast an der Ecke zur Kreuzung (i, j) mit den Namen beider Straßen
       {
-        const sx = bx + BLOCK - 0.7, sz = bz + BLOCK - 0.7;
+        const sx = bx + BLOCK - 0.7, sz = bz + BLOCK - 0.7, n0 = data.props.length, sign = data.colliders.length;
         data.props.push({ x: sx, y: SIDEWALK_H, z: sz, w: 0.1, h: 3.3, d: 0.1, color: 0x6a7077 });
-        data.colliders.push({ x: sx, z: sz, r: 0.12, h: 3.3 });
-        data.labels.push({ x: sx - 0.9, y: SIDEWALK_H + 3.1, z: sz, ry: 0, w: 1.8, h: 0.26, text: streetName('x', j), style: 'street' });
-        data.labels.push({ x: sx, y: SIDEWALK_H + 2.75, z: sz - 0.9, ry: Math.PI / 2, w: 1.8, h: 0.26, text: streetName('z', i), style: 'street' });
+        data.colliders.push({ x: sx, z: sz, r: 0.12, h: 3.3, br: [n0, n0 + 1], soft: 'sign', plate: [0x1f6b3a, 1.8, 0.26], sign });
+        data.labels.push({ x: sx - 0.9, y: SIDEWALK_H + 3.1, z: sz, ry: 0, w: 1.8, h: 0.26, text: streetName('x', j), style: 'street', sign });
+        data.labels.push({ x: sx, y: SIDEWALK_H + 2.75, z: sz - 0.9, ry: Math.PI / 2, w: 1.8, h: 0.26, text: streetName('z', i), style: 'street', sign });
       }
 
       // Tempolimit-Schild an der Straße südlich des Blocks (Hauptstraßen 50, sonst 30), nicht an jedem Block
@@ -537,15 +547,20 @@ export function generateChunk(cx: number, cz: number): ChunkData {
         const hv = hashCoords(i, j, 771) % 5;
         if (hv < 2) {
           const sx = bx + BLOCK / 2 - 8, sz = bz + BLOCK - 0.7, fast = segment('x', j, i - 1).type === 'main';
+          const n0 = data.props.length, sign = data.colliders.length;
           data.props.push({ x: sx, y: SIDEWALK_H, z: sz, w: 0.09, h: 2.7, d: 0.09, color: 0x6a7077 });
-          data.colliders.push({ x: sx, z: sz, r: 0.1, h: 2.7 });
-          data.labels.push({ x: sx, y: SIDEWALK_H + 2.5, z: sz, ry: Math.PI / 2, w: 0.78, h: 0.78, text: fast ? '50' : '30', style: 'speed' });
+          data.colliders.push({ x: sx, z: sz, r: 0.1, h: 2.7, br: [n0, n0 + 1], soft: 'sign', plate: [0xe9ecef, 0.78, 0.78], sign });
+          data.labels.push({ x: sx + 0.07, y: SIDEWALK_H + 2.5, z: sz, ry: Math.PI / 2, w: 0.78, h: 0.78, text: fast ? '50' : '30', style: 'speed', sign }); // Tafel vor dem Mast
         }
       }
 
       // Zebrastreifen an den Fußgängerüberwegen (Linien der Gehweg-Knoten, siehe npc/pedGraph.ts)
       // (nicht über gesperrte Abschnitte)
-      const zebraZ = segment('z', i, j - 1).type !== 'closed', zebraX = segment('x', j, i - 1).type !== 'closed';
+      // Am Ost- und Südrand der Stadt liegt hinter der letzten Straße das Umland: dort kein Überweg, dafür ein Randweg
+      const eastCity = isCityChunk(Math.floor((i + 1) / CHUNK_CELLS), cz), southCity = isCityChunk(cx, Math.floor((j + 1) / CHUNK_CELLS));
+      const zebraZ = eastCity && segment('z', i, j - 1).type !== 'closed', zebraX = southCity && segment('x', j, i - 1).type !== 'closed';
+      if (!eastCity) edgeWalk(data, bx + CELL, bz, false);
+      if (!southCity) edgeWalk(data, bx, bz + CELL, true);
       for (const edge of [0.75, BLOCK - 0.75]) {
         for (let k = 0; k < 8; k++) {
           const off = BLOCK + 0.8 + k * 1.65;
@@ -777,6 +792,7 @@ export function generateChunk(cx: number, cz: number): ChunkData {
   data.lamps.forEach((l, i) => data.colliders.push({ x: l.x, z: l.z, r: 0.2, h: 6.2, pole: { kind: 'lamp', i } }));
   data.signals.forEach((s, i) => data.colliders.push({ x: s.x, z: s.z, r: 0.18, h: 4.6, pole: { kind: 'signal', i } }));
   for (const t of data.trees) data.colliders.push({ x: t.x, z: t.z, r: 0.3 * t.s, h: 2.2 * t.s });
+  separateTops(data, SIDEWALK_H); // Gesimse bündig mit dem Dach flimmerten
   return data;
 }
 
@@ -829,12 +845,14 @@ function decorate(data: ChunkData, cx: number, cz: number) {
           put(T + 1.7, 0.95, H + 0.15, 0.14, 1.12, 1.95, 0x23282e); // Vitrine
           glow(T + 1.7, 0.95, H + 0.3, 0.16, 0.9, 1.6, 0xd8e4f0);
           { const p = pt(T, 1.15); benchProps(data.props, p.x, p.z, sd.alongX ? 'x' : 'z', sd.inward, undefined, (data.seats ??= [])); }
+          const sn0 = data.props.length;
           put(T + 2.6, 0.3, H, 0.08, 0.08, 2.7, 0x8c9299, 'cyl'); // Schildmast
           put(T + 2.6, 0.3, H + 2.15, 0.5, 0.05, 0.5, 0xf2c200); // Haltestellenschild (gelb, grünes H)
           put(T + 2.6, 0.3, H + 2.24, 0.3, 0.07, 0.32, 0x1f7a3a);
           put(T + 2.6, 0.3, H + 1.6, 0.4, 0.04, 0.45, 0xe9ecef); // Fahrplan
           put(T, -0.25, 0.005, 12, 0.14, 0.02, 0xd8b21c); // gelbe Haltestellenmarkierung am Bordstein
-          col(T - 1.7, 0.35, 0.1, 2.5); col(T + 1.7, 0.35, 0.1, 2.5); col(T - 1.7, 1.5, 0.1, 2.5); col(T + 1.7, 1.5, 0.1, 2.5); col(T + 2.6, 0.3, 0.07, 2.7);
+          col(T - 1.7, 0.35, 0.1, 2.5); col(T + 1.7, 0.35, 0.1, 2.5); col(T - 1.7, 1.5, 0.1, 2.5); col(T + 1.7, 1.5, 0.1, 2.5);
+          { const p = pt(T + 2.6, 0.3); data.colliders.push({ x: p.x, z: p.z, r: 0.07, h: 2.7, br: [sn0, sn0 + 4], soft: 'sign', plate: [0xf2c200, 0.5, 0.5] }); } // Haltestellenschild kippt beim Anfahren um
           const lane = -3.5; // Spur liegt 3,5 m vor der Kante (auf der Fahrbahn)
           const stopT = T - 3 * (sd.alongX ? sd.dx : sd.dz); // Tür des Busses (3 m vor der Mitte) auf Höhe der Bank
           const p = pt(stopT, lane);
@@ -917,8 +935,9 @@ function varyStreets(data: ChunkData, cx: number, cz: number) {
           put(24, sgn * 3.6, 10, 2.6, 0.01, 0.03, 0x24262a);
           for (let t = 12; t <= 36; t += 4) {
             const off = sgn * (ROAD / 2 - 0.9);
+            const n0 = data.props.length;
             put(t, off, 0.42, 0.42, 0, 0.75, 0xe5671c, 'cone'); put(t, off, 0.29, 0.29, 0.36, 0.1, 0xf4f0e4, 'cyl');
-            const p = at(t, off); data.colliders.push({ x: p.x, z: p.z, r: 0.22, h: 0.75 });
+            const p = at(t, off); data.colliders.push({ x: p.x, z: p.z, r: 0.22, h: 0.75, br: [n0, data.props.length], soft: 'cone' });
           }
         }
       }
@@ -1071,9 +1090,10 @@ function characterStreets(data: ChunkData, cx: number, cz: number) {
               for (let k = 0; k < 2; k++) data.colliders.push({ ...at(m0 + len * (0.25 + k * 0.5), 0), r: 0.7, h: 0.8 });
             }
             for (const [t, dir] of [[m0 - 0.4, -1], [m1 + 0.4, 1]] as const) {
+              const n0 = data.props.length;
               put(t, 0, 0.08, 0.08, 0, 1.3, 0x8c9299, 'cyl');
               put(t + dir * 0.03, 0, 0.04, 0.5, 1.0, 0.5, 0x1f5fbf, 'round');
-              const p = at(t, 0); data.colliders.push({ x: p.x, z: p.z, r: 0.12, h: 1.3 });
+              const p = at(t, 0); data.colliders.push({ x: p.x, z: p.z, r: 0.12, h: 1.3, br: [n0, data.props.length], soft: 'sign', plate: [0x1f5fbf, 0.5, 0.5] });
             }
           } else if (ls === 2) { // doppelte durchgezogene Mittellinie
             dropDashes(axis, c, t0 - 1, t0 + BLOCK + 1);
@@ -1104,10 +1124,11 @@ function characterStreets(data: ChunkData, cx: number, cz: number) {
           for (let t = 6; t <= BLOCK - 6; t += 5.5) put(t, off, 0.1, strip - 0.2, 0.04, 0.012, 0xd6d6cf);
           put(BLOCK / 2, sgn * (ROAD / 2 - strip + 0.06), BLOCK - 11, 0.1, 0.04, 0.012, 0xd6d6cf);
           const p = at(8, sgn * (ROAD / 2 + 0.3));
+          const n0 = data.props.length;
           put(8, sgn * (ROAD / 2 + 0.3), 0.07, 0.07, H, 2.2, 0x8c9299, 'cyl');
           put(8, sgn * (ROAD / 2 + 0.3), 0.45, 0.04, H + 1.75, 0.45, 0x1f5fbf);
           put(8, sgn * (ROAD / 2 + 0.28), 0.18, 0.05, H + 1.85, 0.25, 0xe9ecef);
-          data.colliders.push({ x: p.x, z: p.z, r: 0.1, h: 2.2 });
+          data.colliders.push({ x: p.x, z: p.z, r: 0.1, h: 2.2, br: [n0, data.props.length], soft: 'sign', plate: [0x1f5fbf, 0.45, 0.45] });
         }
       }
     }

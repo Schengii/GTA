@@ -14,7 +14,10 @@ import { RAMP_H, RAMP_LEN, rampAt } from '../world/ramps';
 export const AIR_GRAVITY = 14;
 /** Ab dieser Sinkgeschwindigkeit (m/s) zählt eine Landung als Aufprall (`lastImpact`). */
 export const HARD_LANDING = 9;
+/** Ab diesem Tempo (m/s) fährt ein Wagen durch Leitkegel und Schildermasten hindurch; jedes umgeworfene Teil kostet `SOFT_DRAG` des Tempos. */
+export const SOFT_MIN_SPEED = 2, SOFT_DRAG = 0.94;
 import type { ChunkManager } from '../world/chunkManager';
+import type { Collider } from '../world/city';
 import { carGeometries, carShape, profiledCar, wheelGeometry } from './carBody';
 import { tankGeometries, useVertexPaint } from './tankModel';
 import { militaryGeometry } from './militaryModel';
@@ -107,6 +110,15 @@ const headMat = new THREE.MeshBasicMaterial({ color: 0xfff3c0 });
 const tailMat = new THREE.MeshBasicMaterial({ color: 0xd01818 });
 /** Bremslicht: heller und etwas größer als das Schlusslicht, nur beim Bremsen sichtbar (je Fahrzeug ein Paar Quader). */
 const brakeMat = new THREE.MeshBasicMaterial({ color: 0xff3a2a });
+const LIGHT_BASE = [[headMat, new THREE.Color(0xfff3c0)], [tailMat, new THREE.Color(0xd01818)], [brakeMat, new THREE.Color(0xff3a2a)]] as const;
+/**
+ * Fahrzeuglichter nachts über 1 heben (HDR): mit den Lichteffekten leuchten Scheinwerfer, Schluss- und Bremslichter dann sichtbar.
+ * Tagsüber bleiben die Farben wie gebaut. Einmal je Bild aus main.ts (`applyAtmosphere`).
+ */
+export function vehicleLightGlow(night: number) {
+  const k = [1 + 1.6 * night, 1 + 1.4 * night, 1 + 2 * night];
+  LIGHT_BASE.forEach(([m, c], i) => m.color.copy(c).multiplyScalar(k[i]));
+}
 const trimMat = new THREE.MeshLambertMaterial({ color: 0x23262b });
 const plateMat = new THREE.MeshLambertMaterial({ color: 0xf1f1ea });
 const signMat = new THREE.MeshBasicMaterial({ color: 0xfff2a8 });
@@ -196,6 +208,8 @@ export class Vehicle {
   vx = 0; vz = 0;
   steer = 0;
   lastImpact = 0;
+  /** Weiche Hindernisse (Leitkegel, Schildermasten), durch die der Wagen gerade fährt; `damageWiring` wirft sie um und leert die Menge. */
+  readonly softHits = new Set<Collider>();
   /** Flugphase nach einer Rampe: senkrechte Geschwindigkeit, in der Luft, Nummer der Absprung-Rampe. */
   vy = 0;
   airborne = false;
@@ -1145,8 +1159,10 @@ export class Vehicle {
   private collideWorld(world: ChunkManager) {
     const s = Math.sin(this.heading), c = Math.cos(this.heading);
     const r = this.spec.width * 0.5;
+    // Ab Schritttempo fährt der Wagen durch Leitkegel und Schildermasten hindurch (sonst schiebt er sich daran entlang)
+    const soft = Math.hypot(this.vx, this.vz) > SOFT_MIN_SPEED ? this.softHits : undefined, had = this.softHits.size;
     for (const off of [this.spec.length * 0.3, 0, -this.spec.length * 0.3]) {
-      const push = world.pushOutCircle(this.x + s * off, this.z + c * off, r, this.group.position.y);
+      const push = world.pushOutCircle(this.x + s * off, this.z + c * off, r, this.group.position.y, soft);
       if (!push) continue;
       this.x += push.x;
       this.z += push.z;
@@ -1170,6 +1186,7 @@ export class Vehicle {
         }
       }
     }
+    for (let n = had; n < this.softHits.size; n++) { this.vx *= SOFT_DRAG; this.vz *= SOFT_DRAG; }
   }
 
   /** Mesh an Zustand anpassen. */

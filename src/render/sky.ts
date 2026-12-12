@@ -36,7 +36,8 @@ export function createSky() {
       uniform vec3 sunDir; uniform vec3 sunColor; uniform vec3 moonDir; uniform float moon;
       uniform vec3 cloudLit; uniform vec3 cloudShade; uniform float cover; uniform float time;
       varying vec3 vDir;
-      float hash(vec2 p) { p = fract(p * vec2(123.34, 456.21)); p += dot(p, p + 45.32); return fract(p.x * p.y); }
+      // Hash ohne sichtbare Gittermuster auch bei großen Koordinaten (Wolken am Horizont)
+      float hash(vec2 p) { vec3 p3 = fract(vec3(p.xyx) * 0.1031); p3 += dot(p3, p3.yzx + 33.33); return fract((p3.x + p3.y) * p3.z); }
       float noise(vec2 p) {
         vec2 i = floor(p), f = fract(p); f = f * f * (3.0 - 2.0 * f);
         return mix(mix(hash(i), hash(i + vec2(1, 0)), f.x), mix(hash(i + vec2(0, 1)), hash(i + vec2(1, 1)), f.x), f.y);
@@ -80,7 +81,7 @@ export function createSky() {
         #include <colorspace_fragment>
       }`,
   });
-  const mesh = new THREE.Mesh(new THREE.SphereGeometry(420, 32, 20), mat);
+  const mesh = new THREE.Mesh(new THREE.SphereGeometry(420, 24, 16), mat);
   mesh.renderOrder = -1;
   mesh.frustumCulled = false;
   return mesh;

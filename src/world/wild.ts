@@ -216,8 +216,10 @@ export function fillWild(data: ChunkData, cx: number, cz: number) {
   const roadSign = (px: number, pz: number, ry: number, value: string, style: 'speed' | 'warn' = 'speed') => {
     const w = biomeWeights(px, pz), h = terrainHeight(px, pz);
     if ((w.sea > 0.5 && h < SEA_LEVEL + 1) || signBlocked(px, pz)) return;
-    P(px, h, pz, 0.1, 2.5, 0.1, 0x6a7077); data.colliders.push({ x: px, z: pz, r: 0.12, h: 2.5, y: h });
-    data.labels.push({ x: px, y: h + 2.3, z: pz, ry, w: 0.85, h: 0.85, text: value, style });
+    const n0 = data.props.length, sign = data.colliders.length;
+    P(px, h, pz, 0.1, 2.5, 0.1, 0x6a7077); data.colliders.push({ x: px, z: pz, r: 0.12, h: 2.5, y: h, br: [n0, n0 + 1], soft: 'sign', plate: [0xe9ecef, 0.85, 0.85], sign });
+    // Tafel vor dem Mast (zur Vorderseite versetzt), sonst steckt der Mast mitten in der Zahl
+    data.labels.push({ x: px + Math.sin(ry) * 0.08, y: h + 2.3, z: pz + Math.cos(ry) * 0.08, ry, w: 0.85, h: 0.85, text: value, style, sign });
   };
   for (let k = firstK; k <= lastK; k++) roadSign(ROAD_OFFSET + k * WILD_ROAD_SPACING + 7.5, z0 + 47, 0, '100');
   for (let m = Math.ceil((z0 - ROAD_OFFSET) / WILD_ROAD_SPACING); m <= Math.floor((z0 + CHUNK_SIZE - 1e-6 - ROAD_OFFSET) / WILD_ROAD_SPACING); m++) {
@@ -250,9 +252,10 @@ export function fillWild(data: ChunkData, cx: number, cz: number) {
     // Schilder an den Deckenden (Tempo 60 und Warnung), zur Anfahrt gerichtet; Namensschild an beiden Seiten des Decks
     for (const ex of [-1, 1]) for (const sgn of [-1, 1]) {
       const sx = xc + ex * (BRIDGE_HALF - 1.5), sz = zr + sgn * 4.9;
-      P(sx, D, sz, 0.1, 2.5, 0.1, 0x6a7077); data.colliders.push({ x: sx, z: sz, r: 0.12, h: 2.5, y: D });
-      data.labels.push({ x: sx + ex * 0.08, y: D + 2.3, z: sz, ry: ex * Math.PI / 2, w: 0.85, h: 0.85, text: '60', style: 'speed' });
-      data.labels.push({ x: sx + ex * 0.08, y: D + 1.4, z: sz, ry: ex * Math.PI / 2, w: 0.85, h: 0.85, text: 'Brücke', style: 'warn' });
+      const n0 = data.props.length, sign = data.colliders.length;
+      P(sx, D, sz, 0.1, 2.5, 0.1, 0x6a7077); data.colliders.push({ x: sx, z: sz, r: 0.12, h: 2.5, y: D, br: [n0, n0 + 1], soft: 'sign', plate: [0xe9ecef, 0.85, 0.85], sign });
+      data.labels.push({ x: sx + ex * 0.08, y: D + 2.3, z: sz, ry: ex * Math.PI / 2, w: 0.85, h: 0.85, text: '60', style: 'speed', sign });
+      data.labels.push({ x: sx + ex * 0.08, y: D + 1.4, z: sz, ry: ex * Math.PI / 2, w: 0.85, h: 0.85, text: 'Brücke', style: 'warn', sign });
     }
     for (const sgn of [-1, 1]) data.labels.push({ x: xc, y: D - 0.33, z: zr + sgn * (BRIDGE_WIDTH / 2 + 0.07), ry: sgn > 0 ? 0 : Math.PI, w: 9, h: 0.42, text: 'FLUSSBRÜCKE', style: 'poster' });
     for (const t of [-36, 36]) { // nur an den Ufern: das Deck hängt an den Stahlbögen (world/bridgeArch.ts)
@@ -338,9 +341,10 @@ export function fillWild(data: ChunkData, cx: number, cz: number) {
     }
     for (const sgn of [-1, 1]) { // Tempo 60 und Warnschild vor den Portalen
       const zs = TUNNEL_Z + sgn * (TUNNEL_HALF + 38), gh = terrainHeight(X + 7.5, zs);
-      P(X + 7.5, gh, zs, 0.1, 2.5, 0.1, 0x6a7077); data.colliders.push({ x: X + 7.5, z: zs, r: 0.12, h: 2.5, y: gh });
-      data.labels.push({ x: X + 7.5, y: gh + 2.3, z: zs, ry: 0, w: 0.85, h: 0.85, text: '60', style: 'speed' });
-      data.labels.push({ x: X + 7.5, y: gh + 1.4, z: zs, ry: 0, w: 0.85, h: 0.85, text: 'Tunnel', style: 'warn' });
+      const n0 = data.props.length, sign = data.colliders.length;
+      P(X + 7.5, gh, zs, 0.1, 2.5, 0.1, 0x6a7077); data.colliders.push({ x: X + 7.5, z: zs, r: 0.12, h: 2.5, y: gh, br: [n0, n0 + 1], soft: 'sign', plate: [0xe9ecef, 0.85, 0.85], sign });
+      data.labels.push({ x: X + 7.5, y: gh + 2.3, z: zs + 0.08, ry: 0, w: 0.85, h: 0.85, text: '60', style: 'speed', sign });
+      data.labels.push({ x: X + 7.5, y: gh + 1.4, z: zs + 0.08, ry: 0, w: 0.85, h: 0.85, text: 'Tunnel', style: 'warn', sign });
     }
     for (const sgn of [-1, 1]) { // Portale an beiden Enden
       const ze = TUNNEL_Z + sgn * TUNNEL_HALF, fl = tunnelFloorAt(X, ze - sgn * 1) ?? 0;

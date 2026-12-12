@@ -21,6 +21,9 @@ export const SCOPE_PITCH = 0.3;
 export const CAR_AIM_ABOVE = 0.55, CAR_AIM_DIST = 2.2;
 /** Flugzeugkamera: Abstand hinter der Maschine und Blickpunkt vor dem Bug (m). */
 export const PLANE_CAM_DIST = 24, PLANE_CAM_AHEAD = 30;
+/** Tempogefühl: bis zu SPEED_FOV Grad weiterer Blickwinkel, voll ab SPEED_FOV_AT m/s; mit „Bewegung reduzieren“ ein Drittel. */
+export const SPEED_FOV = 9, SPEED_FOV_AT = 40;
+export const speedFovFor = (speed: number, reduced: boolean) => Math.min(1, Math.abs(speed) / SPEED_FOV_AT) ** 1.5 * SPEED_FOV * (reduced ? 0.33 : 1);
 
 /** Was die Kamera verfolgt, wenn der Spieler fährt oder mitfährt (Fahrzeug, Zug- oder Straßenbahnwagen). */
 export interface CamFollow { x: number; z: number; heading: number; speed: number; spec: { kind?: string; length: number }; group: { position: { y: number } } }
@@ -42,6 +45,8 @@ export interface CameraCtx {
   /** Zielfernrohr: zusätzlicher Zoom beim Zielen in Grad Blickwinkel (0 = keins). */
   scope?: number;
   crouchK: number;
+  /** Tempogefühl: so viele Grad weiter wird der Blickwinkel bei hohem Tempo (0 = aus), weich nachgeführt. */
+  speedFov?: number;
 }
 
 export function createCameraRig(camera: THREE.PerspectiveCamera, city: ChunkManager, vehicles: Vehicle[]) {
@@ -51,6 +56,8 @@ export function createCameraRig(camera: THREE.PerspectiveCamera, city: ChunkMana
   let aimK = 0;
   /** Weicher Übergang ins Zielfernrohr (Grad Blickwinkel). */
   let scopeK = 0;
+  /** Weich nachgeführte Weitung des Blickwinkels bei Tempo (Grad). */
+  let speedK = 0;
   /** Figur fürs Zielfernrohr ausgeblendet (nur dann wieder einblenden). */
   let scopeHid = false;
   /** Kamera nicht hinter Hauswänden: Strahl vom Drehpunkt (Kopf bzw. Fahrzeug) zur Kamera; bei Treffer vor die Wand ziehen. */
@@ -69,7 +76,8 @@ export function createCameraRig(camera: THREE.PerspectiveCamera, city: ChunkMana
     const { interior, player } = c;
     aimK += ((c.aim && !c.flying && (!c.follow || c.follow === c.driving) ? 1 : 0) - aimK) * Math.min(1, dt * 12);
     scopeK += ((c.aim && !interior ? c.scope ?? 0 : 0) - scopeK) * Math.min(1, dt * 10);
-    const fov = (interior ? 80 : 65) - 11 * c.zoom - (interior ? 0 : 9 * aimK) - scopeK; // im kleinen Raum weiterer Blickwinkel; beim Zielen leicht herangezoomt
+    speedK += ((interior ? 0 : c.speedFov ?? 0) - speedK) * Math.min(1, dt * 2.5);
+    const fov = (interior ? 80 : 65) - 11 * c.zoom - (interior ? 0 : 9 * aimK) - scopeK + speedK; // im kleinen Raum weiterer Blickwinkel; beim Zielen leicht herangezoomt
     if (Math.abs(camera.fov - fov) > 0.01) { camera.fov = fov; camera.updateProjectionMatrix(); }
     const cam = c.follow;
     if (c.flying) {

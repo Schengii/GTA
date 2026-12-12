@@ -1,7 +1,7 @@
 /** Fahrzeugschäden aus Aufprällen, Rauch, Feuer und Explosionen (aus main.ts ausgelagert). */
 import { impactDamage, type Vehicle } from './vehicle';
 import { groundHeight } from '../world/city';
-import type { ChunkManager } from '../world/chunkManager';
+import type { ChunkManager, Smashed } from '../world/chunkManager';
 import type { Particles } from '../render/particles';
 import type { Sfx } from '../audio/sfx';
 import type { DebrisField } from '../gameplay/debris';
@@ -60,10 +60,28 @@ export function createVehicleDamage(env: DamageEnv) {
     }
   }
 
+  /** Trümmer eines zerschlagenen Straßenmöbels: Mast kippt, Leitkegel fliegt, Schild kippt mit Tafel, sonst Stücke. */
+  function scatter(s: Smashed, v: Vehicle, power: number) {
+    const gy = groundHeight(s.x, s.z);
+    if (s.pole) {
+      if (s.restore) env.repairCrew.report(s.x, s.z, s.restore);
+      debris.topple(s.x, s.z, s.h, s.color, v.x, v.z, gy, s.pole === 'lamp');
+      particles.sparks(s.x, 1.2, s.z);
+    } else if (s.soft === 'cone') debris.fling(s.x, s.z, s.h, s.color, v.x, v.z, power, gy);
+    else if (s.soft === 'sign') { debris.topple(s.x, s.z, s.h, s.color, v.x, v.z, gy, s.plate ?? [0xe9ecef, 0.5, 0.5]); particles.sparks(s.x, 0.6, s.z); }
+    else { debris.burst(s.x, s.z, s.h, s.color, v.x, v.z, Math.abs(power) + 4, gy); particles.sparks(s.x, 0.5, s.z); }
+    sfx.crash(s.soft === 'cone' ? 1.5 : Math.min(6, power));
+  }
+
   /** Je Bild: Aufpralle verbrauchen (`lastImpact`), Straßenmöbel zerschlagen, Brand und Rauch. */
   function update(dt: number) {
     clock += dt;
     for (const v of vehicles) {
+      if (v.softHits.size) { // durchfahrene Leitkegel und Schildermasten umwerfen (Fahrzeug bremst kaum, siehe SOFT_DRAG)
+        const speed = Math.hypot(v.vx, v.vz);
+        if (near(v, 90)) for (const o of v.softHits) for (const s of city.smashProps(o.x, o.z, 0.05, 0)) scatter(s, v, speed);
+        v.softHits.clear();
+      }
       if (v.lastImpact > 0) {
         const cool = clock - (lastHitAt.get(v) ?? -9) < 0.5; // Schleifen an der Wand zählt nicht Bild für Bild
         const dmg = cool ? 0 : impactDamage(v.lastImpact) * (v.spec.fragile ?? 1);
@@ -72,8 +90,7 @@ export function createVehicleDamage(env: DamageEnv) {
         if (v === env.driving() && v.spec.kind === 'bike' && v.lastImpact > 10) env.hurt(Math.min(30, (v.lastImpact - 10) * 1.2), 1.0);
         if (v.lastImpact > 2.5 && near(v, 90)) { // Straßenmöbel zerschlagen
           const fx = v.x + Math.sin(v.heading) * v.spec.length * 0.5 * Math.sign(v.speed || 1), fz = v.z + Math.cos(v.heading) * v.spec.length * 0.5 * Math.sign(v.speed || 1);
-          const smashed = city.smashProps(fx, fz, 1.6, v.lastImpact);
-          for (const s of smashed) { if (s.pole) { if (s.restore) env.repairCrew.report(s.x, s.z, s.restore); debris.topple(s.x, s.z, s.h, s.color, v.x, v.z, groundHeight(s.x, s.z), s.pole === 'lamp'); particles.sparks(s.x, 1.2, s.z); sfx.crash(Math.min(6, v.lastImpact)); continue; } debris.burst(s.x, s.z, s.h, s.color, v.x, v.z, Math.abs(v.lastImpact) + 4, groundHeight(s.x, s.z)); particles.sparks(s.x, 0.5, s.z); sfx.crash(Math.min(6, v.lastImpact)); }
+          for (const s of city.smashProps(fx, fz, 1.6, v.lastImpact)) scatter(s, v, v.lastImpact);
         }
         v.lastImpact = 0; // verbraucht, sonst würden stehende Wracks jedes Bild erneut Schaden nehmen
         const wrecked = v.damage(dmg);

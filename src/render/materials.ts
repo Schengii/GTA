@@ -21,6 +21,9 @@ export const skyLook = {
  * damit prozedurale Muster (Fenster, Pflaster, Asphalt) ohne Texturen und
  * unabhängig von der Instanz-Skalierung gezeichnet werden können.
  */
+/** Windstärke für wiegende Baumkronen (0 still … 1 Sturm; main.ts setzt sie aus dem Regen). */
+export const windUniform = { value: 0.35 };
+
 /** Blickziel der Kamera (Kopf der Figur bzw. Fahrzeug): Baumkronen dazwischen werden durchsichtig. */
 export const crownFocus = { value: new THREE.Vector3(0, -1e4, 0) };
 
@@ -28,8 +31,24 @@ export const crownFocus = { value: new THREE.Vector3(0, -1e4, 0) };
 export function patchCrownMaterial(mat: THREE.MeshLambertMaterial) {
   mat.onBeforeCompile = (shader) => {
     shader.uniforms.uFocus = crownFocus;
+    shader.uniforms.uTime = waterTime;
+    shader.uniforms.uWind = windUniform;
     shader.vertexShader = shader.vertexShader
-      .replace('#include <common>', '#include <common>\nvarying vec3 vLeafPos;')
+      .replace('#include <common>', '#include <common>\nvarying vec3 vLeafPos;\nuniform float uTime;\nuniform float uWind;')
+      // Wind: Krone wiegt sich, oben stärker als unten; Phase je Baum aus der Lage, damit nicht alle im Takt schwingen
+      .replace('#include <begin_vertex>', `#include <begin_vertex>
+        {
+          #ifdef USE_INSTANCING
+            vec3 root = instanceMatrix[3].xyz;
+          #else
+            vec3 root = floor((modelMatrix * vec4(position, 1.0)).xyz / 4.0) * 4.0; // zusammengefasste Netze: Phase je 4-m-Feld
+          #endif
+          float ph = dot(root.xz, vec2(0.37, 0.21));
+          float sway = sin(uTime * 1.3 + ph) * 0.6 + sin(uTime * 2.9 + ph * 1.7) * 0.25 + sin(uTime * 6.1 + position.x * 3.0 + ph) * 0.08;
+          float up = clamp(position.y, 0.0, 6.0) * 0.06;
+          transformed.x += sway * up * uWind;
+          transformed.z += sway * up * uWind * 0.6;
+        }`)
       .replace('#include <project_vertex>', `#include <project_vertex>
         vec4 leaf4 = vec4(transformed, 1.0);
         #ifdef USE_INSTANCING
@@ -42,11 +61,10 @@ export function patchCrownMaterial(mat: THREE.MeshLambertMaterial) {
         {
           vec3 ray = uFocus - cameraPosition;
           float t = dot(vLeafPos - cameraPosition, ray) / max(dot(ray, ray), 0.001);
-          if (t > 0.0 && t < 0.93) {
-            float away = length(vLeafPos - cameraPosition - ray * t);
-            float hide = (1.0 - smoothstep(1.3, 2.4, away)) * 0.86;
-            if (hide > fract(52.9829189 * fract(dot(gl_FragCoord.xy, vec2(0.06711056, 0.00583715))))) discard;
-          }
+          // Laub direkt an der Kamera ganz weg: gerastert lag es sonst als Punktgitter über dem halben Bild
+          float hide = 1.0 - smoothstep(2.5, 4.5, length(vLeafPos - cameraPosition));
+          if (t > 0.0 && t < 0.93) hide = max(hide, (1.0 - smoothstep(1.3, 2.4, length(vLeafPos - cameraPosition - ray * t))) * 0.86);
+          if (hide >= 0.999 || hide > fract(52.9829189 * fract(dot(gl_FragCoord.xy, vec2(0.06711056, 0.00583715))))) discard;
         }`);
   };
   mat.customProgramCacheKey = () => 'gta-crown';
@@ -107,6 +125,41 @@ function patch(mat: THREE.MeshLambertMaterial, key: string, fragmentSnippet: str
           float r2 = ax * ax + az * az;
           return exp(-r2 / 14.0) + 0.25 * exp(-r2 / 40.0);
         }
+        // Nächster Leuchtenkopf (xz): Masten an den Blockecken 1/47, Ausleger zur Fahrbahn in x (LAMP_HEAD 1,55 m)
+        vec2 lampHeadNear(vec2 p) {
+          vec2 c = floor(p / 62.0) * 62.0, q = p - c;
+          float hx = q.x < 24.0 ? -0.55 : (q.x < 55.0 ? 48.55 : 61.45);
+          float hz = q.y < 24.0 ? 1.0 : (q.y < 55.0 ? 47.0 : 63.0);
+          return c + vec2(hx, hz);
+        }
+        // Spiegelung der Laternen auf nassem Boden: schmal quer, lang zum Betrachter hin (raue Nässe streut im Höhenwinkel)
+        float lampStreak(vec3 p, float sharp) {
+          vec3 V = normalize(cameraPosition - p);
+          vec3 R = vec3(-V.x, V.y, -V.z);
+          float h = length(R.xz);
+          if (h < 1e-3) return 0.0;
+          vec2 az = R.xz / h;
+          float el0 = atan(R.y, h), best = 0.0;
+          // Abtasten in gleichen Metern entlang des Strahls (Einzugsbereich je Laterne rund 30 m), nicht in Winkeln:
+          // sonst fallen ferne Laternen zwischen zwei Stichproben und die Streifen bekommen harte Kanten
+          float lh = 6.3 - p.y;
+          float h0 = lh / tan(min(el0 + 0.2, 1.4)), h1 = min(lh / tan(max(el0 - 0.5, 0.03)), 120.0);
+          float stp = max((h1 - h0) / 6.0, 4.0);
+          for (int i = 0; i < 7; i++) {
+            float t = h0 + float(i) * stp;
+            if (t > h1) break;
+            vec2 head = lampHeadNear(p.xz + az * t);
+            vec3 D = vec3(head.x, 6.3, head.y) - p;
+            float hd = length(D.xz);
+            if (dot(D.xz, az) <= 0.0) continue;
+            float side = dot(D.xz / hd, vec2(-az.y, az.x));
+            float dEl = atan(D.y, hd) - el0;
+            float bw = dEl < 0.0 ? mix(0.22, 0.07, sharp) : mix(0.08, 0.03, sharp);
+            float aw = mix(0.03, 0.012, sharp);
+            best = max(best, exp(-side * side / (aw * aw) - dEl * dEl / (bw * bw)));
+          }
+          return best;
+        }
         float hash21(vec2 p) {
           p = fract(p * vec2(123.34, 456.21));
           p += dot(p, p + 45.32);
@@ -122,7 +175,7 @@ function patch(mat: THREE.MeshLambertMaterial, key: string, fragmentSnippet: str
         ${SKY_REFLECT_GLSL}`,
       )
       .replace('#include <color_fragment>', `#include <color_fragment>\n#ifdef USE_FOG\n#define HORIZON_C fogColor\n#else\n#define HORIZON_C vec3(0.55, 0.6, 0.66)\n#endif\n${fragmentSnippet}`)
-      .replace('#include <emissivemap_fragment>', '#include <emissivemap_fragment>\ntotalEmissiveRadiance += gGlow * uNight * uPower + gWet + gRefl;');
+      .replace('#include <emissivemap_fragment>', '#include <emissivemap_fragment>\ntotalEmissiveRadiance += gGlow * uNight * uPower * 0.72 + gWet + gRefl;');
     shader.uniforms.uNight = nightUniform;
     shader.uniforms.uPower = powerUniform;
     shader.uniforms.uWet = wetUniform;
@@ -162,17 +215,20 @@ function bindSky(u: Record<string, THREE.IUniform>) {
 export function patchGloss<M extends THREE.MeshPhongMaterial>(mat: M, f0: number, key: string): M {
   mat.onBeforeCompile = (shader) => {
     shader.fragmentShader = shader.fragmentShader
-      .replace('#include <common>', `#include <common>\n${SKY_REFLECT_GLSL}`)
+      .replace('#include <common>', `#include <common>\nuniform float uWet;\n${SKY_REFLECT_GLSL}`)
       .replace('#include <emissivemap_fragment>', `#include <emissivemap_fragment>
         {
           vec3 nW = normalize((vec4(normal, 0.0) * viewMatrix).xyz);
           vec3 vW = normalize((vec4(normalize(vViewPosition), 0.0) * viewMatrix).xyz);
           vec3 R = reflect(-vW, nW);
-          float fres = ${f0.toFixed(3)} + (1.0 - ${f0.toFixed(3)}) * pow(1.0 - clamp(dot(vW, nW), 0.0, 1.0), 5.0);
+          float f0 = ${f0.toFixed(3)} + uWet * 0.05; // nass glänzt der Lack stärker
+          float fres = f0 + (1.0 - f0) * pow(1.0 - clamp(dot(vW, nW), 0.0, 1.0), 5.0);
           totalEmissiveRadiance += skyReflect(R) * fres;
+          diffuseColor.rgb *= 1.0 - uWet * 0.12 * max(nW.y, 0.0); // oben nass etwas dunkler
           diffuseColor.rgb *= 1.0 - fres * 0.5;
         }`);
     bindSky(shader.uniforms);
+    shader.uniforms.uWet = wetUniform;
   };
   mat.customProgramCacheKey = () => 'gta-gloss-' + key;
   return mat;
@@ -305,6 +361,13 @@ export function patchBuildingMaterial(mat: THREE.MeshLambertMaterial) {
           diffuseColor.rgb = mix(vec3(0.08), neon * 0.55, 0.25 + 0.55 * letters);
           gGlow += neon * (0.25 + 2.2 * letters) * kn;
         }
+        // Ferne: einzelne Fenster wären kleiner als ein Pixel (Flimmern), daher gemitteltes Licht je Gebäude und Gruppe von drei Geschossen
+        if (fade > 0.0 && !corner && !attic) {
+          float grp = hash21(vec2(floor(row / 3.0), floor(along / 9.0)) + floor(vBC.xz) * 0.13);
+          float share = (0.25 + 0.6 * grp) * (0.6 + 0.4 * seed);
+          vec3 warm = mix(vec3(1.0, 0.78, 0.5), vec3(0.85, 0.9, 1.0), step(0.7, hash21(vec2(seed, floor(row / 3.0)))));
+          gGlow += warm * share * fade * (shop ? 0.5 : 0.32);
+        }
         if (lit) { // Licht je Fenster: meist warmes Glühlicht, dazu kaltweiße LED, bläulicher Fernseher; Helligkeit gestreut
           float h2 = fract(hw * 53.7 + seed * 7.1), h3 = fract(hw * 91.3 + seed * 3.7);
           vec3 tint = h2 < 0.55 ? vec3(1.0, 0.78, 0.46) : h2 < 0.8 ? vec3(1.0, 0.93, 0.78) : h2 < 0.93 ? vec3(0.78, 0.87, 1.0) : vec3(0.5, 0.62, 1.0);
@@ -386,8 +449,21 @@ export function patchAsphaltMaterial(mat: THREE.MeshLambertMaterial) {
       float spark = 0.6 + 0.4 * hash21(floor(vWPos.xz * 3.0));
       gGlow += vec3(1.0, 0.82, 0.58) * pool * (0.45 + uWet * (0.35 + puddle * 1.1 * spark));
       gGlow += vec3(0.5, 0.6, 0.8) * uWet * puddle * 0.05; // matter Himmelsschimmer in Pfützen
+      // Laternen spiegeln sich als lange Lichtstreifen, in Pfützen schärfer und heller
+      if (uWet > 0.05 && uNight > 0.05 && d < 120.0) {
+        float st = lampStreak(vWPos, puddle) * (0.55 + 0.9 * vnoise(vWPos.xz * vec2(2.2, 1.3))); // Körnung bricht den Streifen
+        gGlow += vec3(1.0, 0.8, 0.55) * st * uWet * (0.35 + 1.0 * puddle) * (1.0 - smoothstep(80.0, 120.0, d));
+      }
       // Tag und Nacht: nasser Asphalt glänzt im flachen Blick, Pfützen spiegeln deutlich
       gWet += wetSheen(vWPos, uWet * (0.06 + puddle * 0.22) * (1.0 - 0.6 * uNight), HORIZON_C);
+      // Pfützen als Spiegel: Himmelsverlauf und Sonnenglanz, leicht gewellt
+      if (uWet > 0.05 && puddle > 0.01) {
+        vec3 pV = normalize(cameraPosition - vWPos);
+        vec3 pn = normalize(vec3((hash21(floor(vWPos.xz * 4.0)) - 0.5) * 0.04, 1.0, (hash21(floor(vWPos.xz * 4.0) + 3.0) - 0.5) * 0.04));
+        vec3 pR = reflect(-pV, pn);
+        float pF = 0.03 + 0.97 * pow(1.0 - clamp(pV.y, 0.0, 1.0), 5.0);
+        gRefl += skyReflect(pR) * pF * uWet * puddle * 0.55;
+      }
       // Regentropfen in Pfützen: kleine Ringe, die sich ausbreiten (nur in der Nähe)
       if (uWet > 0.3 && puddle > 0.1 && d < 45.0) {
         vec2 rc = vWPos.xz * 2.6, ri = floor(rc), rf = fract(rc) - 0.5;
@@ -395,6 +471,20 @@ export function patchAsphaltMaterial(mat: THREE.MeshLambertMaterial) {
         float ring = 1.0 - smoothstep(0.0, 0.035, abs(length(rf) - t * 0.42));
         gWet += vec3(0.75, 0.8, 0.88) * ring * (1.0 - t) * puddle * (uWet - 0.3) * 0.16 * (1.0 - smoothstep(20.0, 40.0, d));
       }
+    }
+  `);
+}
+
+/**
+ * Fahrbahnmarkierungen (Zebrastreifen, Mittellinien): beleuchtet wie der Asphalt, damit sie nachts nicht weiß leuchten
+ * (vorher unbeleuchtet), mit Laternenlicht und nass etwas dunkler und glänzend.
+ */
+export function patchMarkingMaterial(mat: THREE.MeshLambertMaterial) {
+  return patch(mat, 'gta-marking', /* glsl */ `
+    {
+      diffuseColor.rgb *= mix(1.0, 0.8, uWet);
+      gGlow += vec3(1.0, 0.82, 0.58) * lampPool(vWPos.xz) * (0.3 + uWet * 0.2) * diffuseColor.rgb;
+      gWet += wetSheen(vWPos, uWet * 0.05 * (1.0 - 0.6 * uNight), HORIZON_C);
     }
   `);
 }
@@ -412,7 +502,7 @@ export function patchSidewalkMaterial(mat: THREE.MeshLambertMaterial) {
         diffuseColor.rgb *= 1.0 - 0.14 * line * k;
         diffuseColor.rgb *= 1.0 + (tile - 0.5) * 0.1 * k;
         diffuseColor.rgb *= mix(1.0, 0.76, uWet);
-        gGlow += vec3(1.0, 0.82, 0.58) * lampPool(vWPos.xz) * (0.34 + uWet * 0.2); // Laternenlicht auf dem Gehweg, nass heller
+        gGlow += vec3(1.0, 0.82, 0.58) * lampPool(vWPos.xz) * (0.24 + uWet * 0.2); // Laternenlicht auf dem Gehweg, nass heller (heller Belag: schwächer als auf Asphalt)
         gWet += wetSheen(vWPos, uWet * 0.035 * (1.0 - line * 0.6) * (1.0 - 0.6 * uNight), HORIZON_C); // nasse Platten glänzen, Fugen kaum
       } else {
         diffuseColor.rgb *= 0.8; // Bordstein-Seite dunkler
@@ -532,7 +622,23 @@ export function makeWaterMaterial() {
         float gl = pow(max(0.0, sin(vWP.x * 1.7 + gph + uTime * 2.1) * sin(vWP.z * 1.9 - gph * 0.8 - uTime * 1.6)), 16.0);
         gl *= smoothstep(0.1, 0.7, 0.5 + 0.5 * sin(vWP.x * 0.13 + vWP.z * 0.11 + uTime * 0.25)); // großflächig mal mehr, mal weniger Glitzern
         float crest = smoothstep(1.2, 1.55, wv + 0.25 * sin(vWP.x * 1.3 + vWP.z * 0.9 + uTime * 2.4));
-        diffuseColor.rgb += vec3(0.9, 0.95, 1.0) * (gl * 0.3 * (1.0 - uNight) + crest * 0.1);`);
+        diffuseColor.rgb += vec3(0.9, 0.95, 1.0) * (gl * 0.15 * (1.0 - uNight) + crest * 0.1);
+        // Spiegelung: Wellennormale aus vier Sinuswellen (Ableitung exakt), Fresnel, Himmel und Sonne aus skyLook
+        vec2 slope = vec2(0.0);
+        ${[[0.8, 0.6, 0.23, 0.9, 0.05], [-0.4, 0.9, 0.41, 1.3, 0.03], [0.95, -0.3, 0.9, 2.1, 0.015], [-0.7, -0.7, 1.7, 2.9, 0.008]]
+          .map(([dx, dz, f, s, a]) => `{ vec2 d = normalize(vec2(${dx.toFixed(2)}, ${dz.toFixed(2)})); slope += d * ${(a * f).toFixed(4)} * cos(dot(d, vWP.xz) * ${f.toFixed(2)} + uTime * ${s.toFixed(2)}); }`).join('\n        ')}
+        float wFar = smoothstep(60.0, 260.0, length(cameraPosition - vWP));
+        vec3 wn = normalize(vec3(-slope.x * (1.0 - wFar * 0.7), 1.0, -slope.y * (1.0 - wFar * 0.7)));
+        vec3 wV = normalize(cameraPosition - vWP);
+        vec3 wR = reflect(-wV, wn);
+        wR.y = abs(wR.y);
+        float wF = 0.02 + 0.98 * pow(1.0 - clamp(dot(wV, wn), 0.0, 1.0), 5.0);
+        gWaterRefl = skyReflect(wR) * wF;
+        diffuseColor.rgb *= 1.0 - wF * 0.8;
+        diffuseColor.a = mix(diffuseColor.a, 1.0, wF);`)
+      .replace('#include <common>', `#include <common>\n${SKY_REFLECT_GLSL}\nvec3 gWaterRefl = vec3(0.0);`)
+      .replace('#include <emissivemap_fragment>', '#include <emissivemap_fragment>\ntotalEmissiveRadiance += gWaterRefl;');
+    bindSky(shader.uniforms);
   };
   m.customProgramCacheKey = () => 'gta-water';
   return m;

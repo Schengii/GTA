@@ -17,6 +17,8 @@ export interface HeistDeps {
   cellOf(v: number): number;
   money(n: number): string;
   runner(ch: Chapter): StoryRunner;
+  /** Lichtsäule des Markers (render/markerBeam.ts, blendet nahe der Kamera aus); ohne: einfacher Zylinder (Tests). */
+  beam?(color: number, opacity: number): THREE.Mesh;
 }
 
 export type CrewRole = 'hacker' | 'driver' | 'gunman';
@@ -126,7 +128,7 @@ export function createHeistDirector(env: HeistEnv) {
   let runner: StoryRunner | null = null;
   let planning = false;
   const marker = new THREE.Group();
-  marker.add(new THREE.Mesh(new THREE.CylinderGeometry(3, 3, 90, 20, 1, true), new THREE.MeshBasicMaterial({ color: 0xffb020, transparent: true, opacity: 0.38, depthWrite: false, fog: false })));
+  marker.add(env.beam?.(0xffb020, 0.38) ?? new THREE.Mesh(new THREE.CylinderGeometry(3, 3, 90, 20, 1, true), new THREE.MeshBasicMaterial({ color: 0xffb020, transparent: true, opacity: 0.38, depthWrite: false, fog: false })));
   marker.children[0].position.y = 45;
   marker.add(new THREE.Mesh(new THREE.TorusGeometry(4, 0.25, 8, 28).rotateX(Math.PI / 2), new THREE.MeshBasicMaterial({ color: 0xffe0a0, fog: false })));
   marker.visible = false;
