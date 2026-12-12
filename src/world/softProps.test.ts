@@ -31,6 +31,20 @@ describe('Schilder und Leitkegel umfahren', () => {
     for (const l of labels) expect(Math.hypot(l.x - sign.x, l.z - sign.z)).toBeLessThan(1.2);
   });
 
+  it('Landstraßenschilder im Umland sind ebenfalls umfahrbar, die Tafel hängt vor dem Mast', () => {
+    let found = 0;
+    for (let cx = 6; cx <= 14 && found < 3; cx++) for (let cz = -3; cz <= 3; cz++) {
+      const c = generateChunk(cx, cz);
+      if (c.kind !== 'wild') continue;
+      for (const o of c.colliders.filter((q) => q.soft === 'sign')) {
+        found++;
+        expect(c.props[o.br![0]].h).toBeCloseTo(2.5);
+        for (const l of c.labels.filter((q) => q.sign === o.sign)) expect(Math.hypot(l.x - o.x, l.z - o.z)).toBeCloseTo(0.08, 2);
+      }
+    }
+    expect(found).toBeGreaterThan(0);
+  });
+
   it('pushOutCircle meldet weiche Hindernisse nur, wenn danach gefragt wird', () => {
     const world = new ChunkManager(new THREE.Scene(), 1);
     world.update(55, 55, 9);

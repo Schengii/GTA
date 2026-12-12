@@ -5,8 +5,9 @@ Format nach [Keep a Changelog](https://keepachangelog.com/de/1.1.0/). Versionen 
 ## [Unreleased]
 
 ### Schilder und Leitkegel umfahren
-- Straßenschilder (Straßennamen, Tempolimit, Parken, Haltestelle, Mittelstreifen) kippen beim Anfahren samt Tafel um, die Beschriftung verschwindet mit; Baustellenkegel fliegen weg und bleiben kurz liegen.
+- Straßenschilder (Straßennamen, Tempolimit, Parken, Haltestelle, Mittelstreifen, im Umland Tempo 100/60 und Warnschilder an Brücke und Tunnel) kippen beim Anfahren samt Tafel um, die Beschriftung verschwindet mit; Baustellenkegel fliegen weg und bleiben kurz liegen.
 - Der Wagen fährt ab Schritttempo hindurch und verliert je Teil nur rund 6 % Tempo, ohne Schaden (Laternen, Ampeln und Hydranten bleiben feste Hindernisse). Zu Fuß stößt man weiter dagegen.
+- Tempo-Schilder: die Tafel hängt vor dem Mast statt mittig darin (der Mast verdeckte die Zahl).
 
 ### Straßenlaternen
 - Dämmerungsschalter: tagsüber helles, ausgeschaltetes Glas, ab der Dämmerung an, nachts heller mit Lichtschein.

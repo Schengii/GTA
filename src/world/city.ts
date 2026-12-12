@@ -540,7 +540,7 @@ export function generateChunk(cx: number, cz: number): ChunkData {
           const n0 = data.props.length, sign = data.colliders.length;
           data.props.push({ x: sx, y: SIDEWALK_H, z: sz, w: 0.09, h: 2.7, d: 0.09, color: 0x6a7077 });
           data.colliders.push({ x: sx, z: sz, r: 0.1, h: 2.7, br: [n0, n0 + 1], soft: 'sign', plate: [0xe9ecef, 0.78, 0.78], sign });
-          data.labels.push({ x: sx, y: SIDEWALK_H + 2.5, z: sz, ry: Math.PI / 2, w: 0.78, h: 0.78, text: fast ? '50' : '30', style: 'speed', sign });
+          data.labels.push({ x: sx + 0.07, y: SIDEWALK_H + 2.5, z: sz, ry: Math.PI / 2, w: 0.78, h: 0.78, text: fast ? '50' : '30', style: 'speed', sign }); // Tafel vor dem Mast
         }
       }
 
