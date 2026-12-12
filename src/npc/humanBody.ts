@@ -100,42 +100,44 @@ const joint = (a: number, b: number, j0: number, j1: number): Skin => (v) => [a,
 /** Finger je Hand: Versatz zur Handmitte nach innen (Zeigefinger zuerst) und Länge (m). */
 const FINGERS: [number, number][] = [[0.018, 0.042], [0.006, 0.047], [-0.006, 0.045], [-0.018, 0.036]];
 
-export function buildBodyGeometry(l: BodyLook): THREE.BufferGeometry {
+/** `far`: grobe Fassung für die Ferne (gleiches Skelett, weniger Segmente, ohne Finger, Gesichtsteile und Kleinteile). */
+export function buildBodyGeometry(l: BodyLook, far = false): THREE.BufferGeometry {
   const B = BODY, parts: THREE.BufferGeometry[] = [];
+  const round = far ? 6 : 10, limb = far ? 4 : 8;
   const dark = (c: number, f: number) => (c >= ROLE_BASE ? Math.floor(c / ROLE_BASE) * ROLE_BASE + Math.round((c % ROLE_BASE) * f) : col.setHex(c).multiplyScalar(f).getHex());
 
   // Rumpf: Taille schmal, Brust und Schultern breit, flacher Querschnitt; Kragen etwas dunkler
-  const torso = lathe([[0.0, 0.86], [0.135, 0.86], [0.14, 0.95], [0.15, 1.08], [0.165, 1.2], [0.17, 1.28], [0.15, 1.35], [0.1, 1.4], [0.0, 1.42]], 10, 1.22, 0.7);
+  const torso = lathe([[0.0, 0.86], [0.135, 0.86], [0.14, 0.95], [0.15, 1.08], [0.165, 1.2], [0.17, 1.28], [0.15, 1.35], [0.1, 1.4], [0.0, 1.42]], round, 1.22, 0.7);
   const top = l.top ? () => CLOTH_TORSO + l.top : () => 0;
   parts.push(finish(torso, (v) => (v.y > 1.38 ? dark(l.shirt, 0.8) : l.shirt), joint(BONE.root, BONE.spine, 0.95, 1.12), false, top, l.accent));
   // Becken und Gürtel (Hosenfarbe), Gürtelschnalle
-  const pelvis = lathe([[0.0, 0.74], [0.12, 0.74], [0.145, 0.8], [0.145, 0.9], [0.0, 0.905]], 10, 1.12, 0.78);
+  const pelvis = lathe([[0.0, 0.74], [0.12, 0.74], [0.145, 0.8], [0.145, 0.9], [0.0, 0.905]], round, 1.12, 0.78);
   parts.push(finish(pelvis, (v) => (v.y > 0.875 ? 0x1c1a18 : l.pants), (v) => (v.y < 0.8 ? [BONE.root, v.x < 0 ? BONE.legL : BONE.legR, 0.5] : [BONE.root, BONE.root, 0]), false, (v) => (v.y > 0.875 ? 0 : CLOTH_PELVIS + l.legs)));
-  parts.push(finish(new THREE.BoxGeometry(0.05, 0.03, 0.02).translate(0, 0.89, 0.11), 0xb8a46a, fixed(BONE.root)));
+  if (!far) parts.push(finish(new THREE.BoxGeometry(0.05, 0.03, 0.02).translate(0, 0.89, 0.11), 0xb8a46a, fixed(BONE.root)));
   // Hals
-  parts.push(finish(lathe([[0.05, 1.38], [0.048, 1.47], [0.0, 1.48]], 8), l.skin, joint(BONE.spine, BONE.head, 1.43, 1.47)));
+  parts.push(finish(lathe([[0.05, 1.38], [0.048, 1.47], [0.0, 1.48]], far ? 4 : 8), l.skin, joint(BONE.spine, BONE.head, 1.43, 1.47)));
 
   // Kopf: leicht hochoval, Kinn schmaler; Nase, Ohren
-  const head = new THREE.SphereGeometry(B.headR, 12, 9);
+  const head = new THREE.SphereGeometry(B.headR, far ? 7 : 12, far ? 5 : 9);
   { const p = head.attributes.position as THREE.BufferAttribute; for (let i = 0; i < p.count; i++) { let y = p.getY(i); const k = y < 0 ? 1 - 0.18 * (-y / B.headR) : 1; p.setXYZ(i, p.getX(i) * 0.9 * k, y * 1.1, p.getZ(i) * (y < 0 ? 0.95 : 1) * k); } }
   head.computeVertexNormals();
   head.translate(0, B.headY, 0.005);
   parts.push(finish(head, l.skin, fixed(BONE.head), true));
-  parts.push(finish(new THREE.ConeGeometry(0.018, 0.045, 5).rotateX(Math.PI / 2 + 0.35).translate(0, B.headY - 0.012, 0.112), dark(l.skin, 0.95), fixed(BONE.head)));
-  for (const sx of [-1, 1]) parts.push(finish(new THREE.SphereGeometry(0.024, 6, 4).scale(0.45, 1, 0.8).translate(sx * 0.1, B.headY + 0.002, -0.005), dark(l.skin, 0.92), fixed(BONE.head)));
+  if (!far) parts.push(finish(new THREE.ConeGeometry(0.018, 0.045, 5).rotateX(Math.PI / 2 + 0.35).translate(0, B.headY - 0.012, 0.112), dark(l.skin, 0.95), fixed(BONE.head)));
+  if (!far) for (const sx of [-1, 1]) parts.push(finish(new THREE.SphereGeometry(0.024, 6, 4).scale(0.45, 1, 0.8).translate(sx * 0.1, B.headY + 0.002, -0.005), dark(l.skin, 0.92), fixed(BONE.head)));
 
   // Frisur: 1 kurz (Kappe über Oberkopf und Hinterkopf), 2 lang (bis auf die Schultern), 3 Mütze mit Schirm
   if (l.hairStyle > 0) {
-    const hr = B.headR * 1.08;
-    const cap = new THREE.SphereGeometry(hr, 12, 5, 0, Math.PI * 2, 0, l.hairStyle === 3 ? Math.PI * 0.4 : Math.PI * 0.42);
+    const hr = B.headR * (far ? 1.14 : 1.08); // grob: etwas größer, sonst scheint der Kopf durch
+    const cap = new THREE.SphereGeometry(hr, far ? 7 : 12, far ? 3 : 5, 0, Math.PI * 2, 0, l.hairStyle === 3 ? Math.PI * 0.4 : Math.PI * 0.42);
     cap.rotateX(-0.32).scale(0.93, l.hairStyle === 3 ? 0.95 : 1.06, 1.02).translate(0, B.headY + (l.hairStyle === 3 ? 0.02 : 0.006), -0.008); // nach hinten gekippt: Stirn frei, Hinterkopf bedeckt
     parts.push(finish(cap, l.hair, fixed(BONE.head)));
     if (l.hairStyle !== 3) { // Hinterkopf
-      const back = new THREE.SphereGeometry(hr * 0.98, 10, 6, Math.PI * 1.1, Math.PI * 0.8, Math.PI * 0.3, Math.PI * 0.42).scale(0.92, 1.05, 1.0).translate(0, B.headY, -0.01);
+      const back = new THREE.SphereGeometry(hr * 0.98, far ? 5 : 10, far ? 3 : 6, Math.PI * 1.1, Math.PI * 0.8, Math.PI * 0.3, Math.PI * 0.42).scale(0.92, 1.05, 1.0).translate(0, B.headY, -0.01);
       parts.push(finish(back, l.hair, fixed(BONE.head)));
     }
     if (l.hairStyle === 2) {
-      const fall = new THREE.CylinderGeometry(0.1, 0.115, 0.22, 10, 1, true, Math.PI * 0.55, Math.PI * 0.9).scale(1, 1, 0.75).translate(0, B.headY - 0.1, -0.02);
+      const fall = new THREE.CylinderGeometry(0.1, 0.115, 0.22, far ? 5 : 10, 1, true, Math.PI * 0.55, Math.PI * 0.9).scale(1, 1, 0.75).translate(0, B.headY - 0.1, -0.02);
       parts.push(finish(fall, l.hair, joint(BONE.head, BONE.spine, B.headY - 0.04, B.headY - 0.18)));
     }
     if (l.hairStyle === 3) parts.push(finish(new THREE.CylinderGeometry(0.085, 0.09, 0.012, 10, 1, false, -Math.PI / 2, Math.PI).scale(1, 1, 1.1).translate(0, B.headY + 0.045, 0.07), dark(l.hair, 0.8), fixed(BONE.head)));
@@ -146,13 +148,14 @@ export function buildBodyGeometry(l: BodyLook): THREE.BufferGeometry {
     const a = sx < 0 ? BONE.armL : BONE.armR, e = sx < 0 ? BONE.elbowL : BONE.elbowR;
     const sy = B.shoulderY, el = sy - B.upperArm, wr = el - B.foreArm, x = sx * B.shoulderX;
     const se = l.shortSleeves ? el + 0.12 : wr + 0.015;
-    const arm = lathe(([[0.0, wr], [0.03, wr], [0.036, wr + 0.08], [0.04, el - 0.02], [0.042, el + 0.03], [0.05, el + 0.15], [0.056, sy - 0.02], [0.04, sy + 0.04], [0.0, sy + 0.05], [0.0, se - 0.004], [0.0, se + 0.004]] as [number, number][]).map(([r, y]): [number, number] => [r, y]).sort((p, q) => p[1] - q[1]).map(([r, y], i, all) => [r || (i === 0 || i === all.length - 1 ? 0 : radiusAt(all, y)), y]), 8, 1, 1.05);
+    const arm = lathe(([[0.0, wr], [0.03, wr], [0.036, wr + 0.08], [0.04, el - 0.02], [0.042, el + 0.03], [0.05, el + 0.15], [0.056, sy - 0.02], [0.04, sy + 0.04], [0.0, sy + 0.05], [0.0, se - 0.004], [0.0, se + 0.004]] as [number, number][]).map(([r, y]): [number, number] => [r, y]).sort((p, q) => p[1] - q[1]).map(([r, y], i, all) => [r || (i === 0 || i === all.length - 1 ? 0 : radiusAt(all, y)), y]), limb, 1, 1.05);
     arm.translate(x, 0, 0);
     const sleeveEnd = l.shortSleeves ? el + 0.12 : wr + 0.015;
     parts.push(finish(arm, (v) => (v.y > sleeveEnd ? l.shirt : v.y > sleeveEnd - 0.012 && !l.shortSleeves ? dark(l.shirt, 0.75) : l.skin), joint(a, e, el + 0.03, el - 0.04), false, (v) => (l.top && v.y > sleeveEnd ? CLOTH_SLEEVE + l.top : 0), l.accent));
     // Hand: Handfläche, vier Finger (Zeigefinger innen, kleiner Finger außen, leicht zur Handfläche gekrümmt), Daumen nach vorn innen
     const hx = x + sx * 0.004;
     parts.push(finish(new THREE.BoxGeometry(0.05, 0.052, 0.028).translate(hx, wr - 0.028, 0.004), l.skin, fixed(e)));
+    if (far) continue;
     FINGERS.forEach(([off, len], k) => {
       const fg = new THREE.BoxGeometry(0.0105, len, 0.014).translate(0, -len / 2, 0).rotateX(0.28 + k * 0.05).translate(hx - sx * off, wr - 0.052, 0.003);
       parts.push(finish(fg, l.skin, fixed(e)));
@@ -165,7 +168,7 @@ export function buildBodyGeometry(l: BodyLook): THREE.BufferGeometry {
     const a = sx < 0 ? BONE.legL : BONE.legR, k = sx < 0 ? BONE.kneeL : BONE.kneeR;
     const hip = B.hipY, knee = hip - B.thigh, ankle = knee - B.shin + 0.06, x = sx * B.hipX;
     const ce = l.shorts ? knee + 0.06 : ankle + 0.05;
-    const leg = lathe(([[0.0, ankle], [0.04, ankle], [0.045, ankle + 0.1], [0.058, knee - 0.12], [0.052, knee - 0.02], [0.055, knee + 0.04], [0.075, knee + 0.2], [0.085, hip - 0.04], [0.0, hip + 0.02], [0.0, ce - 0.004], [0.0, ce + 0.004]] as [number, number][]).sort((p, q) => p[1] - q[1]).map(([r, y], i, all) => [r || (i === 0 || i === all.length - 1 ? 0 : radiusAt(all, y)), y]), 8, 1, 1.05);
+    const leg = lathe(([[0.0, ankle], [0.04, ankle], [0.045, ankle + 0.1], [0.058, knee - 0.12], [0.052, knee - 0.02], [0.055, knee + 0.04], [0.075, knee + 0.2], [0.085, hip - 0.04], [0.0, hip + 0.02], [0.0, ce - 0.004], [0.0, ce + 0.004]] as [number, number][]).sort((p, q) => p[1] - q[1]).map(([r, y], i, all) => [r || (i === 0 || i === all.length - 1 ? 0 : radiusAt(all, y)), y]), limb, 1, 1.05);
     leg.translate(x, 0, 0);
     const shortEnd = knee + 0.06;
     parts.push(finish(leg, (v) => (l.shorts && v.y < shortEnd ? l.skin : v.y < ankle + 0.05 ? dark(l.pants, 0.85) : l.pants), joint(a, k, knee + 0.04, knee - 0.04), false, (v) => (l.shorts && v.y < shortEnd ? 0 : CLOTH_LEG + l.legs)));
@@ -173,7 +176,7 @@ export function buildBodyGeometry(l: BodyLook): THREE.BufferGeometry {
     { const p = shoe.attributes.position as THREE.BufferAttribute; for (let i = 0; i < p.count; i++) if (p.getZ(i) > 0.1 && p.getY(i) > 0.06) p.setY(i, p.getY(i) - 0.03); } // Kappe flacher
     shoe.computeVertexNormals();
     parts.push(finish(shoe, l.shoes, fixed(k)));
-    parts.push(finish(new THREE.BoxGeometry(0.1, 0.02, 0.25).translate(x, 0.01, 0.04), dark(l.shoes, 0.5), fixed(k))); // Sohle
+    if (!far) parts.push(finish(new THREE.BoxGeometry(0.1, 0.02, 0.25).translate(x, 0.01, 0.04), dark(l.shoes, 0.5), fixed(k))); // Sohle
   }
 
   const g = mergeGeometries(parts)!;
@@ -186,8 +189,8 @@ interface BodyTemplate { geo: THREE.BufferGeometry; role: Float32Array }
 const templates = new Map<string, BodyTemplate>();
 
 /** Form einer Figur hängt nur an Frisur, Ärmel- und Hosenlänge; je Form einmal gebaut, Farben je Rolle aufgezeichnet. */
-function bodyTemplate(l: BodyLook): BodyTemplate {
-  const key = `${l.hairStyle}|${l.shortSleeves ? 1 : 0}|${l.shorts ? 1 : 0}`;
+function bodyTemplate(l: BodyLook, far: boolean): BodyTemplate {
+  const key = `${l.hairStyle}|${l.shortSleeves ? 1 : 0}|${l.shorts ? 1 : 0}|${far ? 1 : 0}`;
   let t = templates.get(key);
   if (t) return t;
   recording = true;
@@ -196,7 +199,7 @@ function bodyTemplate(l: BodyLook): BodyTemplate {
     const geo = buildBodyGeometry({
       shirt: roleHex(ROLE.shirt), pants: roleHex(ROLE.pants), skin: roleHex(ROLE.skin), hair: roleHex(ROLE.hair), shoes: roleHex(ROLE.shoes), accent: roleHex(ROLE.accent),
       hairStyle: l.hairStyle, shortSleeves: l.shortSleeves, shorts: l.shorts, top: 1, legs: 0,
-    });
+    }, far);
     const role = (geo.getAttribute('aRole') as THREE.BufferAttribute).array as Float32Array;
     geo.deleteAttribute('aRole');
     t = { geo, role };
@@ -209,8 +212,8 @@ function bodyTemplate(l: BodyLook): BodyTemplate {
  * Wie `buildBodyGeometry`, aber aus der Vorlage der Form kopiert und nur umgefärbt (rund 0,3 statt 6 ms je Figur;
  * Passanten und Verkehr erzeugen Figuren laufend). Ergebnis gehört dem Aufrufer (eigene Puffer, darf entsorgt werden).
  */
-export function bodyGeometryFor(l: BodyLook): THREE.BufferGeometry {
-  const t = bodyTemplate(l);
+export function bodyGeometryFor(l: BodyLook, far = false): THREE.BufferGeometry {
+  const t = bodyTemplate(l, far);
   const g = t.geo.clone();
   const colors = (g.getAttribute('color') as THREE.BufferAttribute).array as Float32Array;
   const cl = (g.getAttribute('aCloth') as THREE.BufferAttribute).array as Float32Array;

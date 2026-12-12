@@ -45,7 +45,7 @@ export class BridgeWalkers {
         const x = w.axis === 'z' ? w.cx + w.lat : w.cx + w.s, z = w.axis === 'z' ? w.cz + w.s : w.cz + w.lat;
         w.human.group.position.set(x, Math.max(0.25, profileAt(w.s)) + 0.1, z);
         w.human.group.rotation.y = w.axis === 'z' ? (w.dir === 1 ? 0 : Math.PI) : (w.dir === 1 ? Math.PI / 2 : -Math.PI / 2);
-        w.human.setFar(Math.hypot(x - px, z - pz) > 40);
+        w.human.setFar(Math.hypot(x - px, z - pz) > 25);
         w.human.animate(w.speed, dt);
       }
     }

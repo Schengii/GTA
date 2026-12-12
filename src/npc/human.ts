@@ -125,6 +125,7 @@ export function createHuman(opts: HumanOpts): Human {
   // (~1,3 ms je Figur) und verhindert, dass eine später gestürzte Figur am Bildrand verschwindet
   body.boundingSphere = new THREE.Sphere(new THREE.Vector3(0, 0.9, 0), BODY_REACH);
   body.castShadow = true;
+  let isFar = false;
   inner.add(body);
   group.updateMatrixWorld(true);
   body.bind(new THREE.Skeleton(bones));
@@ -351,7 +352,13 @@ export function createHuman(opts: HumanOpts): Human {
     sit(k: number) { sitK = Math.max(0, Math.min(1, k)); },
     kneel(k: number) { kneelK = Math.max(0, Math.min(1, k)); },
     setAim(on: boolean, pose?: AimPose | null) { aim = on; aimPose = pose ?? null; },
-    setFar() { return; }, // ein einziges verformbares Mesh: auch in der Nähe nur ein Zeichenaufruf
+    setFar(far: boolean) { // grobe Fassung in der Ferne; beide gehören der Figur, die unbenutzte wartet in `altGeo`
+      if (far === isFar) return;
+      isFar = far;
+      const next = (body.userData.altGeo as THREE.BufferGeometry | undefined) ?? bodyGeometryFor(look, true);
+      body.userData.altGeo = body.geometry;
+      body.geometry = next;
+    },
     hold(obj: THREE.Object3D | null) {
       hand.clear();
       if (obj) hand.add(obj);
