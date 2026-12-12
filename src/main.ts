@@ -49,8 +49,8 @@ import { HUMAN } from './combat/hitbox';
 import { createBulletHits } from './combat/bulletWiring';
 import { PedestrianManager, sidewalkPoint, type Ped } from './npc/pedestrians';
 import { TrafficManager } from './traffic/trafficManager';
-import { CountryTraffic } from './traffic/countryTraffic';
-import { Wildlife } from './world/wildlife';
+import type { CountryTraffic } from './traffic/countryTraffic';
+import type { Wildlife } from './world/wildlife';
 import { PHOTO_KINDS, PhotoAlbum, photoCount } from './gameplay/photo';
 import { FISH, createFishing, fishCount } from './gameplay/fishing';
 import { claimGoals, goalViews, rollDay } from './gameplay/dailyGoals';
@@ -60,7 +60,7 @@ import { ParkedCars } from './vehicles/parkedCars';
 import type { RescueHooks, RescueService } from './traffic/rescue';
 import type { MedicService } from './traffic/medics';
 import { BRIBE, BRIBE_AMMO } from './traffic/hospitalTerms';
-import { BusPassengers } from './traffic/busPassengers';
+import type { BusPassengers } from './traffic/busPassengers';
 import { crownFocus, skyLook, waterTime, wetUniform, windUniform } from './render/materials';
 import { showOfferLine } from './ui/hudGoals';
 import { createSpray } from './render/spray';
@@ -101,7 +101,7 @@ const camDir = new THREE.Vector3();
 import { TrainSystem, boardableCar, type TrainCar } from './trains/train';
 import { STATIONS } from './world/rail';
 import type { TramCar, TramSystem } from './trains/tram';
-import { TrainPassengers } from './trains/passengers';
+import type { TrainPassengers } from './trains/passengers';
 import { Particles } from './render/particles';
 import { Radio } from './audio/radio';
 import { Lightning, Rain, Weather, overcast } from './render/weather';
@@ -147,8 +147,8 @@ import { createBusiness } from './gameplay/businessWiring';
 import type { BountyRun } from './gameplay/bountyWiring';
 import type { StreetEvents } from './gameplay/streetEvents';
 import { Business, TAXI_BONUS, TUNE_DISCOUNT, perkFree } from './gameplay/business';
-import { AirTraffic } from './traffic/airTraffic';
-import { BridgeWalkers } from './npc/bridgeWalkers';
+import type { AirTraffic } from './traffic/airTraffic';
+import type { BridgeWalkers } from './npc/bridgeWalkers';
 import { Aircraft, type FlightInput } from './vehicles/aircraft';
 import { FLYABLES } from './world/airport';
 import { FIELD_FLYABLES } from './world/airfield';
@@ -264,7 +264,9 @@ function loadTrams() {
   }).catch((e: unknown) => { tramLoad = null; throw e; });
 }
 void loadTrams().catch(() => {});
-const trainPassengers = new TrainPassengers(scene), trainPassengers2 = new TrainPassengers(scene), trainPassengers3 = new TrainPassengers(scene);
+/** Nachgeladene Nebensysteme (Start-Bundle): bis sie da sind, fehlen sie nur im Bild. */
+let trainPassengers = null as TrainPassengers | null, trainPassengers2 = null as TrainPassengers | null, trainPassengers3 = null as TrainPassengers | null;
+const trainPassengersReady = retryLoad(() => import('./trains/passengers')).then((m) => { trainPassengers = new m.TrainPassengers(scene); trainPassengers2 = new m.TrainPassengers(scene); trainPassengers3 = new m.TrainPassengers(scene); });
 for (const t of trainList) {
   t.onHorn = (x, z) => sfx.horn(hornGain(Math.hypot(x - player.position.x, z - player.position.z))); // leiser mit Abstand, sonst dröhnt sie überall gleich laut
   t.onAnnounce = (text) => { if (riding && isTrainCar(riding) && riding.track === t.track) banner(text); };
@@ -272,11 +274,14 @@ for (const t of trainList) {
 let trainHitCd = 0;
 /** Schaden, wenn die fahrende Straßenbahn den Spieler zu Fuß erfasst. */
 const TRAM_HIT_DAMAGE = 80;
-const countryTraffic = new CountryTraffic(scene, vehicles, 9);
-const wildlife = new Wildlife(scene, 14);
+let countryTraffic = null as CountryTraffic | null;
+const countryReady = retryLoad(() => import('./traffic/countryTraffic')).then((m) => { countryTraffic = new m.CountryTraffic(scene, vehicles, 9); });
+let wildlife = null as Wildlife | null;
+const wildlifeReady = retryLoad(() => import('./world/wildlife')).then((m) => { wildlife = new m.Wildlife(scene, 14); });
 const album = new PhotoAlbum();
 const parkedCars = new ParkedCars(scene, vehicles, 22);
-const busPassengers = new BusPassengers(scene);
+let busPassengers = null as BusPassengers | null;
+const busPassengersReady = retryLoad(() => import('./traffic/busPassengers')).then((m) => { busPassengers = new m.BusPassengers(scene); });
 const pedestrians = new PedestrianManager(scene, 40);
 
 const stats = new PlayerStats();
@@ -415,8 +420,10 @@ const medics = {
   get incidents(): MedicService['incidents'] { return medicSvc?.incidents ?? []; },
   update: (dt: number, px: number, pz: number, world: ChunkManager | null) => { medicSvc?.update(dt, px, pz, world); },
 };
-const airTraffic = new AirTraffic(scene);
-const bridgeWalkers = new BridgeWalkers(scene);
+let airTraffic = null as AirTraffic | null;
+const airTrafficReady = retryLoad(() => import('./traffic/airTraffic')).then((m) => { airTraffic = new m.AirTraffic(scene); });
+let bridgeWalkers = null as BridgeWalkers | null;
+const bridgeWalkersReady = retryLoad(() => import('./npc/bridgeWalkers')).then((m) => { bridgeWalkers = new m.BridgeWalkers(scene); });
 /** Flugfähige Maschinen am Flughafen (Einsteigen mit F in der Nähe). */
 const aircraft: Aircraft[] = FLYABLES.map((f) => new Aircraft(f.kind, f.name, { x: f.x, z: f.z, y: airportY() + 0.1, heading: f.heading }, f.color, { jet: f.jet, variant: f.variant, scale: f.scale, speed: f.speed }))
   .concat(FIELD_FLYABLES.map((f) => new Aircraft(f.kind, f.name, { x: f.x, z: f.z, y: fieldY() + 0.1, heading: f.heading }, f.color, { jet: f.jet, variant: f.variant, scale: f.scale })))
@@ -431,7 +438,7 @@ const nearestAircraft = () => aircraft.find((a) => a !== flying && Math.hypot(a.
 const flight = createFlight({
   down: (c) => keys.has(c), pressed: (c) => pressed.has(c), groundHeight,
   solidAt: (x, y, z, r) => city.solidAt(x, y, z, r),
-  airHit: (x, y, z, r) => airTraffic.hit(x, y, z, r, true),
+  airHit: (x, y, z, r) => airTraffic?.hit(x, y, z, r, true) ?? null,
   player: () => player, explode: (x, y, z) => explodeGrenade(x, y, z), damage: (n) => stats.damage(n), banner,
   hint: (s) => { hintEl.textContent = s; },
   goal: () => [story, side, heistDir?.runner].find((r) => r?.phase === 'play' && r.mark)?.mark ?? null,
@@ -445,7 +452,7 @@ function loadAirArms() {
     airArms = createAirArms({
       scene, bullets, particles, groundHeight, trace: shots.trace,
       targets: () => [...vehicles.filter((v) => !v.wrecked).map((v) => ({ x: v.x, y: v.group.position.y + 0.8, z: v.z, vx: v.vx, vz: v.vz })), ...(airOps?.marks().map((m) => ({ x: m.x, y: m.y0 + 8.5, z: m.z })) ?? [])],
-      sight: (a, b) => police.heliSight?.(a.x, a.y, a.z, b.x, b.y, b.z) ?? true, airHit: (x, y, z, r) => !!airTraffic.hit(x, y, z, r, true),
+      sight: (a, b) => police.heliSight?.(a.x, a.y, a.z, b.x, b.y, b.z) ?? true, airHit: (x, y, z, r) => !!airTraffic?.hit(x, y, z, r, true),
       explode: (x, y, z) => explodeGrenade(x, y, z), sound: (kind) => sfx.shot(kind === 'gun' ? 'smg' : 'boom'),
       shake: (t) => { shakeT = Math.max(shakeT, t); }, fireHeld: () => triggerDown(), rocketHeld: () => keys.has('KeyB') || mouse.aim,
     });
@@ -1373,7 +1380,7 @@ function boardVehicle(near: Vehicle) {
     medics.release(near);
     race.release(near); // Gegnerwagen im Rennen: scheidet aus
     traffic.release(near); // übernommenes KI-Auto
-    countryTraffic.release(near);
+    countryTraffic?.release(near);
     if (owned.some((o) => o.v === near)) near.disposable = false; // eigener Wagen bleibt bestehen, auch weit weg (traffic.release markiert sonst jedes Auto als wegräumbar)
     player.visible = false;
     mouse.dragging = false;
@@ -1861,7 +1868,7 @@ const phoneReady = retryLoad(() => import('./ui/phoneKit')).then((mod) => { phon
     camera.getWorldDirection(camDir);
     const me = driving ? { x: driving.x, z: driving.z } : player.position;
     const back = Math.hypot(camera.position.x - me.x, camera.position.z - me.z);
-    const r = album.shoot({ x: camera.position.x, y: camera.position.y, z: camera.position.z, dx: camDir.x, dy: camDir.y, dz: camDir.z, back }, wildlife.list, progress.photoMask);
+    const r = album.shoot({ x: camera.position.x, y: camera.position.y, z: camera.position.z, dx: camDir.x, dy: camDir.y, dz: camDir.z, back }, wildlife?.list ?? [], progress.photoMask);
     progress.photoMask = r.mask;
     if (r.pay) stats.earn(r.pay);
     flashPhoto();
@@ -2490,13 +2497,13 @@ function updateVehicleEffects(dt: number, px: number, pz: number) {
 
 /** Flugverkehr, Brückengänger, Polizei, Fahndung, Fahrzeugschaden, Tod. */
 function updatePolice(dt: number, px: number, pz: number) {
-  airTraffic.update(dt, px, pz);
+  airTraffic?.update(dt, px, pz);
   airHitCd = Math.max(0, airHitCd - dt);
-  if (airHitCd <= 0 && airTraffic.count > 0) { // rollendes Flugzeug erfasst Fußgänger und Fahrzeuge auf der Piste
+  if (airHitCd <= 0 && airTraffic && airTraffic.count > 0) { // rollendes Flugzeug erfasst Fußgänger und Fahrzeuge auf der Piste
     if (!driving && !flying && !interior && !riding && airTraffic.groundHazard(px, pz, 1.2)) { stats.damage(70, 0.3); hurtEl.style.opacity = '1'; hurtT = 0.3; sfx.crash(6); banner('VOM FLUGZEUG ERFASST'); airHitCd = 1.5; }
     for (const v of vehicles) if (!v.wrecked && airTraffic.groundHazard(v.x, v.z, v.spec.length / 2)) { if (v.damage(120)) explode(v); sfx.crash(6); airHitCd = 1.5; }
   }
-  bridgeWalkers.update(dt, px, pz);
+  bridgeWalkers?.update(dt, px, pz);
   police.playerCar = driving;
   police.lethal = wanted.lethal;
   { // Versteckt: im Tunnel, im Parkhaus oder im Gebäude sieht der Hubschrauber den Spieler nicht
@@ -2667,11 +2674,11 @@ function update(dt: number) {
   if (!driving && !flying && !interior && !riding && gunDown() && pedestrians.intimidate(player.position.x, player.position.z, player.rotation.y) > 0) banner('ZEUGE EINGESCHÜCHTERT');
   for (const v of vehicles) if (v.wrecked && v.burn > 0 && Math.hypot(v.x - player.position.x, v.z - player.position.z) < 150) obstacles.push({ x: v.x, z: v.z }); // Fahrer umfahren Brandherde
   traffic.update(dt, player.position.x, player.position.z, city, obstacles, emergencyVehicles());
-  busPassengers.update(dt, player.position.x, player.position.z, city.busStopsNear(player.position.x, player.position.z, 110), traffic.buses);
-  countryTraffic.update(dt, player.position.x, player.position.z, city, obstacles);
+  busPassengers?.update(dt, player.position.x, player.position.z, city.busStopsNear(player.position.x, player.position.z, 110), traffic.buses);
+  countryTraffic?.update(dt, player.position.x, player.position.z, city, obstacles);
   parkedCars.update(dt, player.position.x, player.position.z, city, driving);
   album.update(dt);
-  wildlife.update(dt, player.position.x, player.position.z, [
+  wildlife?.update(dt, player.position.x, player.position.z, [
     ...(driving || interior ? [] : [{ x: player.position.x, z: player.position.z, speed: 1 }]),
     ...vehicles.filter((v) => v.speed > 1 && Math.hypot(v.x - player.position.x, v.z - player.position.z) < 200).map((v) => ({ x: v.x, z: v.z, speed: v.speed })),
   ]);
@@ -2731,9 +2738,9 @@ function update(dt: number) {
     if (t.manual && !(riding && isTrainCar(riding) && riding.track === t.track)) t.releaseManual();
     t.update(dt, player.position.x, player.position.z, nightUniform.value);
   }
-  trainPassengers.update(dt, player.position.x, player.position.z, trains);
-  trainPassengers2.update(dt, player.position.x, player.position.z, trains2);
-  trainPassengers3.update(dt, player.position.x, player.position.z, trains3);
+  trainPassengers?.update(dt, player.position.x, player.position.z, trains);
+  trainPassengers2?.update(dt, player.position.x, player.position.z, trains2);
+  trainPassengers3?.update(dt, player.position.x, player.position.z, trains3);
   {
     const foot = !driving && !riding && !interior ? { x: player.position.x, z: player.position.z } : null;
     trainHitCd -= dt;
@@ -3014,7 +3021,7 @@ if (import.meta.env.DEV) input.onKeyDown((e) => {
   if (e.code === 'KeyN' && e.shiftKey) { clearSave(); stopAutosave(); location.reload(); }
 });
 
-if (import.meta.env.DEV) void Promise.allSettled([loadInterior(), loadTrams(), loadAircraftModels(), loadAirArms(), cordonReady, phoneReady, buyReady, bigMapReady, dispatchReady, holdupReady, padConnected() ? loadPad() : null]).finally(() => installDebugApi({ // Tests starten erst, wenn Innenräume und Straßenbahn da sind
+if (import.meta.env.DEV) void Promise.allSettled([loadInterior(), loadTrams(), loadAircraftModels(), loadAirArms(), cordonReady, phoneReady, buyReady, bigMapReady, wildlifeReady, countryReady, airTrafficReady, bridgeWalkersReady, busPassengersReady, trainPassengersReady, dispatchReady, holdupReady, padConnected() ? loadPad() : null]).finally(() => installDebugApi({ // Tests starten erst, wenn Innenräume und Straßenbahn da sind
   get bounty() { return bountyRun; }, get airOps() { return airOps; }, get streetEvents() { return streetRun; },
   biz: bizRun, bizItems: () => bizItemsNow(interior?.kind ?? null).map((it) => it.label), runBizItem: (i: number) => bizItemsNow(interior?.kind ?? null)[i]?.run(),
   progress,
@@ -3075,12 +3082,12 @@ if (import.meta.env.DEV) void Promise.allSettled([loadInterior(), loadTrams(), l
   wet: wetUniform,
   /** Schießstand im Waffenladen. */
   range,
-  busPassengers,
+  get busPassengers() { return busPassengers!; },
   trains,
   trains2, trains3,
-  trainPassengers,
-  trainPassengers2,
-  trainPassengers3,
+  get trainPassengers() { return trainPassengers!; },
+  get trainPassengers2() { return trainPassengers2!; },
+  get trainPassengers3() { return trainPassengers3!; },
   tp: (x: number, z: number, heading = 0, y?: number, pit?: number) => { cancelCine(); if (pit !== undefined) pitch = pit; if (interior) leaveShop(); driving = null; riding = null; player.visible = true; player.rotation.y = heading; yaw = heading + Math.PI; player.position.set(x, y ?? groundHeight(x, z) + 0.1, z); vy = 0; city.update(x, z, 20); },
   /** Kamerawinkel setzen (Kamera sitzt bei yaw, blickt nach yaw + π), z. B. für freies Zielen aus dem Auto. */
   setYaw: (y: number) => { yaw = y; },
@@ -3098,8 +3105,8 @@ if (import.meta.env.DEV) void Promise.allSettled([loadInterior(), loadTrams(), l
   get trams() { return trams; },
   vehicles,
   traffic,
-  wildlife,
-  countryTraffic,
+  get wildlife() { return wildlife!; },
+  get countryTraffic() { return countryTraffic!; },
   parkedCars,
   pedestrians,
   camsAt, secCams: () => camList, camOff, camHeads: () => camHeads,
@@ -3107,8 +3114,8 @@ if (import.meta.env.DEV) void Promise.allSettled([loadInterior(), loadTrams(), l
   scene,
   renderer,
   camera,
-  airTraffic,
-  bridgeWalkers,
+  get airTraffic() { return airTraffic!; },
+  get bridgeWalkers() { return bridgeWalkers!; },
   aircraft,
   getFlying: () => flying,
   step: update,
