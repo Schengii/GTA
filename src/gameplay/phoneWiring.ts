@@ -21,7 +21,7 @@ type Spot = { x: number; z: number };
 export interface PhoneDeps {
   stats: PlayerStats;
   wanted: Wanted;
-  dispatch: DispatchService;
+  dispatch: Pick<DispatchService, 'calls' | 'active' | 'busy' | 'call' | 'release' | 'update'>;
   vehicles: Vehicle[];
   owned: { v: Vehicle }[];
   city: ChunkManager;

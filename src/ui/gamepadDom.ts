@@ -1,5 +1,5 @@
 /** Anbindung des Controllers an den Browser: abfragen, Tastenereignisse erzeugen, Menüfokus und eine kleine Anzeige. Logik in `gamepad.ts`. */
-import { PAD_LEGEND, createPadDriver, padAnalog, type PadContext, type PadSnapshot, type PadUi } from './gamepad';
+import { PAD_LEGEND, createPadDriver, padAnalog, padLocalize, type PadContext, type PadSnapshot, type PadUi } from './gamepad';
 
 export interface PadDomEnv {
   context(): PadContext;
@@ -60,6 +60,8 @@ export function createGamepad(env: PadDomEnv) {
   return {
     get active() { return active; },
     get context() { return ctx; },
+    /** Tastennamen in Hinweisen durch Knöpfe ersetzen. */
+    localize: (text: string) => padLocalize(text, ctx),
     /** Stufenlose Werte des letzten Abfragens. */
     get analog() { return analog; },
     /** Einmal je Bild vor `update` aufrufen. */
