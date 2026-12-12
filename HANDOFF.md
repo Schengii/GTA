@@ -3,7 +3,7 @@
 Aktueller Stand, Entscheidungen und offene Punkte. Was wann gebaut wurde, steht in `CHANGELOG.md` und in der Git-Historie, die Architektur in `CLAUDE.md`.
 
 ## Ziel
-Mein GTA: Three.js/TypeScript/Vite-Browserspiel (`npm run dev`, Port 5173). Stand 2026-12-12: `main` bis PR #103, alle Phasen aus `PLAN.md` außer dem Handtest (M1). 1131 Einheitstests, 125 Browsertests in `e2e/`.
+Mein GTA: Three.js/TypeScript/Vite-Browserspiel (`npm run dev`, Port 5173). Stand 2026-12-12: `main` bis PR #103, alle Phasen aus `PLAN.md` außer dem Handtest (M1). 1140 Einheitstests, 126 Browsertests in `e2e/`.
 
 ## Entscheidungen
 - `main.ts` wird nicht weiter zerlegt (kein Nutzen im Spiel, 2026-12-08).
