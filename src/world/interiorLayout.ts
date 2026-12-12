@@ -23,7 +23,19 @@ export interface Interior {
   clerk: Human;
   /** Wachmann (nur Bank): schießt bei einem Überfall. */
   guard?: Human;
+  /** Kundschaft (`GUESTS`): hebt bei Überfall und Alarm die Hände. */
+  guests: Human[];
 }
+
+/** Kundin oder Kunde: Platz (lokal), Blickrichtung und bei Sitzenden die Höhe der Sitzfläche. */
+export interface Guest { x: number; z: number; ry: number; seat?: number }
+const R = Math.PI / 2;
+export const GUESTS: Partial<Record<ShopKind, readonly Guest[]>> = {
+  food: [{ x: -6.75, z: 0.4, ry: R, seat: 0.65 }, { x: -4.85, z: 3.0, ry: -R, seat: 0.65 }, { x: 6.75, z: 3.0, ry: -R, seat: 0.65 }, { x: -1.8, z: -0.4, ry: Math.PI, seat: 0.82 }],
+  cafe: [{ x: -5.25, z: 0.2, ry: R, seat: 0.48 }, { x: -3.75, z: 0.2, ry: -R, seat: 0.48 }, { x: 2.25, z: 3.2, ry: -R, seat: 0.48 }, { x: 3.75, z: 0.2, ry: R, seat: 0.48 }],
+  bank: [{ x: 4.4, z: -0.2, ry: Math.PI, seat: 0.5 }, { x: 5.2, z: 1.4, ry: Math.PI, seat: 0.5 }],
+  kiosk: [{ x: -3.3, z: 1.6, ry: -R }],
+};
 
 /** Hält eine Weltposition innerhalb des Raums (Mittelpunkt cx,cz). */
 export function clampToRoom(x: number, z: number, cx: number, cz: number, margin = 0.6) {
@@ -96,6 +108,7 @@ export function interiorBoxes(kind: ShopKind): InteriorBox[] {
   } else if (kind === 'realtor') {
     out.push(b(-5.2, 0.4, 1.9, 0.9), b(-5.8, 3.8, 0.6, 0.3), b(5.8, 3.8, 0.6, 0.3));
   }
+  for (const g of GUESTS[kind] ?? []) out.push(b(g.x, g.z, 0.3, 0.3));
   return out;
 }
 
