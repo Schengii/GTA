@@ -16,10 +16,10 @@ describe('Einstellungen', () => {
   it('schaltet Schatten um und beschriftet Zeilen', () => {
     const s = changeSetting(DEFAULT_SETTINGS, 'shadows', 1);
     expect(s.shadows).toBe(false);
-    expect(settingRows(s).map((r) => r.value)).toEqual(['100 %', '100 %', '100 %', '100 %', '100 %', 'aus', 'hoch', '100 %', 'aus', 'an', 'an']);
+    expect(settingRows(s).map((r) => r.value)).toEqual(['normal', '100 %', '100 %', '100 %', '100 %', '100 %', 'aus', 'hoch', '100 %', 'aus', 'an', 'an']);
   });
   it('Motor, Sirenen und Umgebung sind einzeln einstellbar und alte Spielstände ohne diese Werte laden mit 100 %', () => {
-    expect(parseSettings('{"radio":0.5,"sfx":0.7,"shadows":false}')).toEqual({ radio: 0.5, sfx: 0.7, motor: 1, sirens: 1, ambient: 1, shadows: false, quality: 2, mouse: 1, invertY: false, crashes: true, blackouts: true });
+    expect(parseSettings('{"radio":0.5,"sfx":0.7,"shadows":false}')).toEqual({ difficulty: 1, radio: 0.5, sfx: 0.7, motor: 1, sirens: 1, ambient: 1, shadows: false, quality: 2, mouse: 1, invertY: false, crashes: true, blackouts: true });
     let s = { ...DEFAULT_SETTINGS };
     s = changeSetting(s, 'motor', -1); s = changeSetting(s, 'motor', -1);
     s = changeSetting(s, 'sirens', -1);

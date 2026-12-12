@@ -111,6 +111,8 @@ export interface MapFrame {
   targets: MapDot[];
   /** Suchzone der Polizei (zuletzt gesehene Position, Radius in Metern). */
   zone?: { x: number; z: number; r: number } | null;
+  /** Navi-Weg (Weltkoordinaten, Anfang bei der Figur). */
+  route?: readonly { x: number; z: number }[] | null;
 }
 
 /** Mittellinien der Straßen (Weltkoordinaten) im Intervall [from, to]. */
@@ -209,6 +211,18 @@ export function drawRoads(ctx: CanvasRenderingContext2D, segs: RoadSeg[], minW =
 }
 
 /** Runde Minikarte unten links; zeichnet Straßenraster, Läden, Fahrzeuge, Ziele. */
+/** Navi-Weg als breite Linie mit dunklem Rand (Koordinaten im aktuellen Zeichensystem, `w` = Breite darin). */
+export const NAV_COLOR = '#4aa8ff';
+export function drawNavRoute(ctx: CanvasRenderingContext2D, path: readonly { x: number; z: number }[], w: number) {
+  ctx.save();
+  ctx.lineJoin = 'round'; ctx.lineCap = 'round';
+  ctx.beginPath();
+  path.forEach((p, i) => (i ? ctx.lineTo(p.x, p.z) : ctx.moveTo(p.x, p.z)));
+  ctx.strokeStyle = 'rgba(0,0,0,0.7)'; ctx.lineWidth = w * 1.6; ctx.stroke();
+  ctx.strokeStyle = NAV_COLOR; ctx.lineWidth = w; ctx.stroke();
+  ctx.restore();
+}
+
 export class Minimap {
   readonly canvas = document.createElement('canvas');
   private ctx: CanvasRenderingContext2D;
@@ -247,6 +261,7 @@ export class Minimap {
     drawRiver(ctx);
     drawRail(ctx, k, 2.5);
     drawTram(ctx, k, 1.8);
+    if (f.route) drawNavRoute(ctx, f.route, 3.5 / k);
 
     if (f.zone) { // Suchzone: blinkender Kreis um die letzte bekannte Position
       const pulse = 0.5 + 0.5 * Math.sin(performance.now() / 260);
