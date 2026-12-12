@@ -1761,6 +1761,8 @@ let pendingJail = 0;
 
 const NO_HOLDUP = { active: false, phase: 'idle', progress: 0 };
 function interiorHints() {
+  const scared = (!!shopHoldup && shopHoldup.phase !== 'idle') || !!bankAlarm.state || policeAlarmed;
+  for (const g of interior!.data.guests) { g.handsUp(scared ? 1 : 0); g.animate(0, 0); }
   if (!interior) return;
   if (jailer.state) return;
   if (shopMenu) { hintEl.textContent = ''; return; }
@@ -2384,6 +2386,8 @@ const explode = vehicleDamage.explode;
 
 const lootEl = document.getElementById('loot')!;
 let tunnelLight = 0;
+/** Grundhelligkeit in Innenräumen (dazu zwei Deckenlampen, world/interior.ts). */
+const INDOOR_LIGHT = 1.0;
 let lootT = 0, lastPx = NaN, lastPz = NaN;
 /** Gesundheit, Miete, Tunnellicht, Wasser, Strecke, Beute am Boden. */
 function updateWorldState(dt: number, px: number, pz: number) {
@@ -2393,7 +2397,7 @@ function updateWorldState(dt: number, px: number, pz: number) {
   { // Im Tunnel heller (Raumlicht), sanft ein- und ausblenden
     const ty = driving ? driving.group.position.y : player.position.y;
     const inTunnel = tunnelFloorAt(driving ? driving.x : px, driving ? driving.z : pz) !== null && ty < 40 + 60 && (tunnelFloorAt(driving ? driving.x : px, driving ? driving.z : pz) as number) + 7 > ty;
-    tunnelLight += ((inTunnel ? 0.9 : interior ? 1.1 : 0) - tunnelLight) * Math.min(1, dt * 4); // auch Innenräume bekommen Raumlicht (unabhängig von der Tageszeit)
+    tunnelLight += ((inTunnel ? 0.9 : 0) - tunnelLight) * Math.min(1, dt * 4);
   }
   // Fahrzeuge im Wasser werden gebremst und gehen nach wenigen Sekunden unter (Wrack)
   for (const v of vehicles) {
@@ -2603,12 +2607,13 @@ function applyAtmosphere() {
   const mist = Math.max(0, 1 - Math.abs(timeOfDay - 0.28) / 0.06) * (1 - r); // Morgendunst kurz nach Sonnenaufgang
   fog.near *= 1 - 0.65 * mist; fog.far *= 1 - 0.45 * mist;
   sun.color.copy(a.sun);
-  sun.intensity = a.sunIntensity * (1 - 0.65 * r);
-  hemi.intensity = a.hemiIntensity * (1 - 0.2 * r) + tunnelLight + lightning.flash * 2.2;
+  sun.intensity = interior ? 0 : a.sunIntensity * (1 - 0.65 * r); // Innenräume haben keine Decke als Schattenwerfer: Sonne aus
+  hemi.intensity = interior ? INDOOR_LIGHT : a.hemiIntensity * (1 - 0.2 * r) + tunnelLight + lightning.flash * 2.2;
   // Umgebungslicht in der Farbe des Himmels (nur Farbton, Helligkeit bleibt bei hemiIntensity), Boden nimmt etwas Sonnenfarbe auf
   const m = skyUniforms.mid.value, mx = Math.max(m.r, m.g, m.b, 1e-3);
   hemi.color.setRGB(m.r / mx, m.g / mx, m.b / mx).lerp(WHITE, 0.6);
   hemi.groundColor.copy(HEMI_GROUND).lerp(a.sun, 0.25 * (1 - a.night));
+  if (interior) { hemi.color.setHex(0xfff4e4); hemi.groundColor.setHex(0x6a625a); } // Raumlicht, unabhängig von Tageszeit und Wetter
   nightUniform.value = a.night;
   vehicleLightGlow(interior ? 0 : a.night);
   setLampNight(a.night);

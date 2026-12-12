@@ -1,9 +1,9 @@
 /** Innenräume der Läden und Wohnungen bauen (wird nachgeladen; Maße und Kollision in `interiorLayout.ts`). */
 import * as THREE from 'three';
-import { createHuman, type Human } from '../npc/human';
+import { createHuman, type Human, randomLook } from '../npc/human';
 import { SHOPS, type ShopKind } from '../gameplay/shops';
 import { VEHICLE_SPECS, Vehicle } from '../vehicles/vehicle';
-import { CLERK_Z, ROOM, type Interior } from './interiorLayout';
+import { CLERK_Z, ROOM, type Interior, GUESTS } from './interiorLayout';
 import { extrudeZ, merge, rod, vbox, vcyl } from '../render/vcGeo';
 import { detailGeometry } from './interiorDetails';
 export * from './interiorLayout';
@@ -723,9 +723,9 @@ export function buildInterior(kind: ShopKind): Interior {
 
   // Licht nur mit begrenzter Reichweite, damit die Stadt darüber nicht beeinflusst wird
   // tiefer und schwächer als zuvor: die Decke überstrahlte direkt über den Lampen
-  const l1 = new THREE.PointLight(0xfff0d8, 32, 16, 1.2);
+  const l1 = new THREE.PointLight(0xfff0d8, 14, 16, 1.2);
   l1.position.set(0, h - 1.1, -1.5);
-  const l2 = new THREE.PointLight(0xfff0d8, 25, 16, 1.2);
+  const l2 = new THREE.PointLight(0xfff0d8, 11, 16, 1.2);
   l2.position.set(0, h - 1.1, 2.5);
   group.add(l1, l2);
   let guard: Human | undefined;
@@ -735,5 +735,14 @@ export function buildInterior(kind: ShopKind): Interior {
     guard.group.rotation.y = 0; // blickt zur Tür
     group.add(guard.group);
   }
-  return { kind, group, clerk, guard };
+  const guests = (GUESTS[kind] ?? []).map((p) => {
+    const g = createHuman(randomLook());
+    g.group.position.set(p.x, p.seat === undefined ? 0.1 : p.seat - 0.5, p.z); // Sitzpose senkt die Hüfte auf gut 0,5 m
+    g.group.rotation.y = p.ry;
+    g.sit(p.seat === undefined ? 0 : 1);
+    g.animate(0, 0);
+    group.add(g.group);
+    return g;
+  });
+  return { kind, group, clerk, guard, guests };
 }
