@@ -85,7 +85,7 @@ import type { createGamepad } from './ui/gamepadDom';
 import { installDebugApi } from './debugApi';
 import { driverLookFor } from './npc/driverLook';
 import { homeMenuHtml, shopMenuHtml } from './ui/shopMenu';
-import { createCameraRig } from './render/cameraRig';
+import { createCameraRig, speedFovFor } from './render/cameraRig';
 import { createMouse } from './ui/mouse';
 import { CAM_REPAIR, camHead, camsNear, cameraSeeing, type SecCam } from './world/cameras';
 import { buildCameraMeshes, updateCameraMeshes } from './world/cameraMesh';
@@ -105,6 +105,7 @@ import { TrainPassengers } from './trains/passengers';
 import { Particles } from './render/particles';
 import { Radio } from './audio/radio';
 import { Lightning, Rain, Weather, overcast } from './render/weather';
+import { crowdTargets } from './gameplay/crowd';
 import { createFleet, createFlight, flightSaveSpot } from './gameplay/flightWiring';
 import type { HomeCtx, HomePage } from './ui/homeMenu';
 import { XP, addXp, levelInfo, levelOf, levelReward, maxHealthFor, ownedCapFor, perkText, priceFactor, xpForReward } from './gameplay/level';
@@ -192,6 +193,7 @@ scene.add(sky, stars);
 const weather = new Weather();
 /** Gewitter bei Starkregen: Blitz hellt Himmel und Licht auf, Donner folgt verzögert. */
 const lightning = new Lightning();
+let crowdT = 0;
 const rain = new Rain();
 scene.add(rain.lines);
 let timeOfDay = 0.4; // Vormittag; ein Tag dauert 10 Minuten
@@ -1454,6 +1456,7 @@ function updateCameraBase(dt: number) {
   const r = cameraRig.update(dt, {
     yaw, pitch, free: mouse.dragging || padLookT > 0 || mouse.lookT > 0 || carAiming(), zoom: cine?.kind === 'wake' ? 1 - dramatic : dramatic, interior, flying,
     follow: driving ?? riding, driving, player, aim: aiming() || carAiming(), carAim: carAiming(), scope: scopeDeg(), crouchK,
+    speedFov: driving && !carAiming() ? speedFovFor(driving.speed, prefersReducedMotion()) : 0, // Tempogefühl
   });
   yaw = r.yaw; pitch = r.pitch;
 }
@@ -2729,6 +2732,12 @@ function update(dt: number) {
   water.position.set(Math.round(player.position.x / 62) * 62, SEA_LEVEL, Math.round(player.position.z / 62) * 62);
   waterTime.value += dt;
   weather.update(dt);
+  crowdT -= dt;
+  if (crowdT <= 0) { // Stadtleben: Passanten und Verkehr nach Tageszeit, Regen und Stadtteil
+    crowdT = 1;
+    const c = crowdTargets(timeOfDay, weather.rain, Math.hypot(player.position.x, player.position.z));
+    pedestrians.target = c.peds; traffic.target = c.cars;
+  }
   const thunderIn = lightning.update(dt, interior ? 0 : weather.rain);
   if (thunderIn !== null) setTimeout(() => sfx.thunder(thunderIn), thunderIn * 1000);
   if (import.meta.env.DEV && pressed.has('KeyR')) weather.toggle(); // Entwicklertaste

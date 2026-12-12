@@ -424,7 +424,8 @@ export class PedestrianManager {
     }
   }
 
-  constructor(private scene: THREE.Scene, private target = 40) {}
+  /** @param target Zielzahl lebender Passanten (main.ts passt sie über gameplay/crowd.ts an Tageszeit und Wetter an) */
+  constructor(private scene: THREE.Scene, public target = 40) {}
 
   positions(): { x: number; z: number }[] {
     return this.peds.filter((p) => p.state === 'walk');

@@ -4,6 +4,10 @@ Format nach [Keep a Changelog](https://keepachangelog.com/de/1.1.0/). Versionen 
 
 ## [Unreleased]
 
+### Stadtleben und Kamera
+- Passanten und Verkehr schwanken nach Tageszeit (Berufsverkehr, nachts leer), Regen (weniger Fußgänger) und Stadtteil (Rand leerer). Obergrenzen bleiben bei 40 Passanten und 14 Autos, weil mehr die Einsatzwagen stört.
+- Blickwinkel weitet sich bei hohem Tempo (bis 9 Grad, mit Bewegung reduzieren ein Drittel).
+
 ### Grafik (Runde 2)
 - Wasser spiegelt Himmel und Sonne über Wellennormalen (Fresnel), im flachen Blick undurchsichtiger.
 - Pfützen spiegeln Himmelsverlauf und Sonne.

@@ -49,7 +49,8 @@ export class TrafficManager {
   /** Streife, die dem Geldtransporter folgt: Kreuzung, Richtung und Abstand. */
   private escort: { c: Pt; d: { dx: number; dz: number }; back: number } | null = null;
 
-  constructor(private scene: THREE.Scene, private vehicles: Vehicle[], private target = 14) {}
+  /** @param target Zielzahl der KI-Autos (main.ts passt sie über gameplay/crowd.ts an die Tageszeit an) */
+  constructor(private scene: THREE.Scene, private vehicles: Vehicle[], public target = 14) {}
 
   /** Aktive Geldtransporter. */
   get vans() { return this.ais.filter((a) => isCashVan(a.vehicle.spec)).map((a) => a.vehicle); }

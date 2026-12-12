@@ -1,5 +1,15 @@
 import { describe, expect, it } from 'vitest';
-import { roomRayLimit, wallSideOffset } from './cameraRig';
+import { SPEED_FOV, SPEED_FOV_AT, roomRayLimit, speedFovFor, wallSideOffset } from './cameraRig';
+
+describe('speedFovFor (Tempogefühl)', () => {
+  it('weitet erst bei Tempo, voll ab SPEED_FOV_AT, gedämpft bei Bewegung reduzieren', () => {
+    expect(speedFovFor(0, false)).toBe(0);
+    expect(speedFovFor(10, false)).toBeLessThan(2);
+    expect(speedFovFor(SPEED_FOV_AT * 2, false)).toBe(SPEED_FOV);
+    expect(speedFovFor(-SPEED_FOV_AT, false)).toBe(SPEED_FOV); // rückwärts gleich
+    expect(speedFovFor(SPEED_FOV_AT, true)).toBeCloseTo(SPEED_FOV * 0.33);
+  });
+});
 import { ROOM } from '../world/interiorLayout';
 
 describe('roomRayLimit (Kamera im Innenraum)', () => {

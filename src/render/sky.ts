@@ -81,7 +81,7 @@ export function createSky() {
         #include <colorspace_fragment>
       }`,
   });
-  const mesh = new THREE.Mesh(new THREE.SphereGeometry(420, 32, 20), mat);
+  const mesh = new THREE.Mesh(new THREE.SphereGeometry(420, 24, 16), mat);
   mesh.renderOrder = -1;
   mesh.frustumCulled = false;
   return mesh;
