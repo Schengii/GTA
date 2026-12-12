@@ -14,6 +14,8 @@ export interface PostFx {
   setSize(w: number, h: number, pixelRatio: number): void;
   /** Stimmung je Bild: Nacht 0..1, Regen 0..1. */
   mood(night: number, rain: number): void;
+  /** Sonnenstrahlen (nur mit Umgebungsverdeckung): Richtung zur Sonne und ihre Farbe mal Helligkeit (schwarz = aus). */
+  sun(dir: THREE.Vector3, color: THREE.Color): void;
   /** Mit Umgebungsverdeckung erzeugt (Grafikstufe hoch). */
   readonly ao: boolean;
   dispose(): void;
@@ -62,9 +64,19 @@ export function createPostFx(renderer: THREE.WebGLRenderer, scene: THREE.Scene, 
   composer.addPass(bloom);
   const grade = new ShaderPass(GradeShader);
   composer.addPass(grade);
+  const sunPt = new THREE.Vector3(), fwd = new THREE.Vector3(), sunDir = new THREE.Vector3(0, 1, 0), sunCol = new THREE.Color(0, 0, 0);
   return {
     ao,
-    render() { composer.render(); },
+    sun(dir, color) { sunDir.copy(dir); sunCol.copy(color); },
+    render() {
+      // Sonnenstrahlen mit der Kamera dieses Bildes: nur wenn die Sonne vor der Kamera steht; tief stehende Sonne leuchtet stärker hindurch
+      sunPt.copy(camera.position).addScaledVector(sunDir, 1000).project(camera);
+      const facing = THREE.MathUtils.smoothstep(camera.getWorldDirection(fwd).dot(sunDir), 0.15, 0.6);
+      const low = 1 - THREE.MathUtils.smoothstep(sunDir.y, 0.05, 0.6);
+      scenePass.sunUv.set(sunPt.x * 0.5 + 0.5, sunPt.y * 0.5 + 0.5);
+      scenePass.shaftColor.copy(sunCol).multiplyScalar(facing * (1.1 + 1.8 * low));
+      composer.render();
+    },
     setSize(w, h, pixelRatio) { composer.setPixelRatio(pixelRatio); composer.setSize(w, h); },
     mood(night, rain) {
       // tagsüber leuchtet nur sehr Helles (Sonne, Glanz), nachts schon Fenster und Laternen

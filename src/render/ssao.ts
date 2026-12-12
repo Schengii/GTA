@@ -16,13 +16,16 @@ export class SceneAOPass extends Pass {
   private mixMat: THREE.ShaderMaterial;
   /** Stärke 0..1 (nachts weniger, dort fehlt das Umgebungslicht ohnehin). */
   intensity = 1;
+  /** Sonnenstrahlen: Lage der Sonne im Bild (0..1) und Farbe mal Stärke (schwarz = aus). Nur mit o (Stufe hoch). */
+  readonly sunUv = new THREE.Vector2(0.5, 0.5);
+  readonly shaftColor = new THREE.Color(0, 0, 0);
 
   constructor(private scene: THREE.Scene, private camera: THREE.PerspectiveCamera, public ao: boolean) {
     super();
     this.needsSwap = true;
     this.sceneRT = new THREE.WebGLRenderTarget(1, 1, { type: THREE.HalfFloatType, samples: 4 });
     this.sceneRT.depthTexture = new THREE.DepthTexture(1, 1, THREE.UnsignedIntType);
-    this.aoRT = new THREE.WebGLRenderTarget(1, 1, { type: THREE.UnsignedByteType, format: THREE.RedFormat });
+    this.aoRT = new THREE.WebGLRenderTarget(1, 1, { type: THREE.UnsignedByteType, format: THREE.RGFormat }); // r: Verdeckung, g: Sonnenstrahlen
     this.aoMat = new THREE.ShaderMaterial({
       uniforms: {
         tDepth: { value: this.sceneRT.depthTexture },
@@ -30,19 +33,22 @@ export class SceneAOPass extends Pass {
         uProj: { value: new THREE.Matrix4() },
         uTexel: { value: new THREE.Vector2() },
         uRadius: { value: 1.6 },
+        uSunUv: { value: new THREE.Vector2(0.5, 0.5) },
+        uShaftOn: { value: 0 },
+        uUseAO: { value: 1 },
+        uAspect: { value: 1 },
       },
       vertexShader: VERT,
       fragmentShader: /* glsl */ `
         uniform sampler2D tDepth; uniform mat4 uInvProj; uniform mat4 uProj; uniform vec2 uTexel; uniform float uRadius;
+        uniform vec2 uSunUv; uniform float uShaftOn; uniform float uUseAO; uniform float uAspect;
         varying vec2 vUv;
         vec3 viewPos(vec2 uv) {
           float d = texture2D(tDepth, uv).x;
           vec4 p = uInvProj * vec4(uv * 2.0 - 1.0, d * 2.0 - 1.0, 1.0);
           return p.xyz / p.w;
         }
-        void main() {
-          float d0 = texture2D(tDepth, vUv).x;
-          if (d0 >= 0.99999) { gl_FragColor = vec4(1.0); return; }
+        float occlusion() {
           vec3 p = viewPos(vUv);
           // Normale aus den Nachbarn, je Achse die kleinere Differenz (sonst Ränder an Kanten)
           vec3 l = p - viewPos(vUv - vec2(uTexel.x, 0.0)), r = viewPos(vUv + vec2(uTexel.x, 0.0)) - p;
@@ -72,8 +78,24 @@ export class SceneAOPass extends Pass {
             occ += step(q.z + bias, sz) * range;
           }
           float ao = 1.0 - occ / float(N);
-          ao = mix(ao, 1.0, smoothstep(90.0, 160.0, dist));
-          gl_FragColor = vec4(ao, ao, ao, 1.0);
+          return mix(ao, 1.0, smoothstep(90.0, 160.0, dist));
+        }
+        void main() {
+          float d0 = texture2D(tDepth, vUv).x;
+          float ao = uUseAO > 0.5 && d0 < 0.99999 ? occlusion() : 1.0;
+          // Sonnenstrahlen: Anteil freien Himmels auf dem Weg zur Sonne (Gebäude schneiden dunkle Bahnen heraus)
+          float shaft = 0.0;
+          if (uShaftOn > 0.0) {
+            vec2 dl = uSunUv - vUv;
+            float jit = fract(52.9829189 * fract(dot(gl_FragCoord.xy, vec2(0.06711056, 0.00583715))));
+            for (int i = 0; i < 16; i++) {
+              vec2 uv = vUv + dl * ((float(i) + jit) / 16.0);
+              if (uv.x < 0.0 || uv.y < 0.0 || uv.x > 1.0 || uv.y > 1.0) continue;
+              shaft += step(0.99999, texture2D(tDepth, uv).x);
+            }
+            shaft = shaft / 16.0 * (1.0 - smoothstep(0.0, 0.75, length(dl * vec2(uAspect, 1.0))));
+          }
+          gl_FragColor = vec4(ao, shaft, 0.0, 1.0);
         }`,
     });
     this.mixMat = new THREE.ShaderMaterial({
@@ -85,15 +107,17 @@ export class SceneAOPass extends Pass {
         uNear: { value: 0.1 }, uFar: { value: 450 },
         uStrength: { value: 1 },
         uUseAO: { value: 1 },
+        uShaftColor: { value: new THREE.Color(0, 0, 0) },
       },
       vertexShader: VERT,
       fragmentShader: /* glsl */ `
         uniform sampler2D tColor; uniform sampler2D tAO; uniform sampler2D tDepth;
-        uniform vec2 uAoTexel; uniform float uNear; uniform float uFar; uniform float uStrength; uniform float uUseAO;
+        uniform vec2 uAoTexel; uniform float uNear; uniform float uFar; uniform float uStrength; uniform float uUseAO; uniform vec3 uShaftColor;
         varying vec2 vUv;
         float lin(float d) { float z = d * 2.0 - 1.0; return 2.0 * uNear * uFar / (uFar + uNear - z * (uFar - uNear)); }
         void main() {
           vec4 col = texture2D(tColor, vUv);
+          col.rgb += uShaftColor * texture2D(tAO, vUv).g; // Sonnenstrahlen (weich durch bilineare halbe Auflösung)
           if (uUseAO < 0.5) { gl_FragColor = col; return; }
           float z0 = lin(texture2D(tDepth, vUv).x);
           // tiefenbewusster Weichzeichner: vier bilineare Abfragen der halben Auflösung decken je 2x2 Texel ab (zusammen 4x4),
@@ -127,7 +151,12 @@ export class SceneAOPass extends Pass {
     renderer.clear();
     renderer.render(this.scene, this.camera);
     const useAO = this.ao && this.intensity > 0.01;
-    if (useAO) {
+    const shafts = this.ao && this.shaftColor.r + this.shaftColor.g + this.shaftColor.b > 0.01;
+    const am = this.aoMat.uniforms;
+    am.uUseAO.value = useAO ? 1 : 0; am.uShaftOn.value = shafts ? 1 : 0; am.uSunUv.value.copy(this.sunUv);
+    am.uAspect.value = this.camera.aspect;
+    this.mixMat.uniforms.uShaftColor.value.copy(this.shaftColor).multiplyScalar(shafts ? 1 : 0);
+    if (useAO || shafts) {
       this.aoMat.uniforms.uProj.value.copy(this.camera.projectionMatrix);
       this.aoMat.uniforms.uInvProj.value.copy(this.camera.projectionMatrixInverse);
       renderer.setRenderTarget(this.aoRT);

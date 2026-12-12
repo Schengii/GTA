@@ -2552,6 +2552,7 @@ const updatePlace = createPlaceLabel(placeEl);
 const biomeNow = { r: 1, g: 1, b: 1, amount: 0, near: 0, far: 0 };
 const tintTmp = new THREE.Color();
 const WHITE = new THREE.Color(0xffffff);
+const BLACK = new THREE.Color(0x000000);
 const HEMI_GROUND = new THREE.Color(0x7d7a6c);
 const FLASH_SKY = new THREE.Color(0xd8dcff);
 function applyAtmosphere() {
@@ -2603,6 +2604,7 @@ function applyAtmosphere() {
   if (sd.y > -0.02) skyLook.sunDir.value.copy(sd); else skyLook.sunDir.value.copy(skyUniforms.moonDir.value);
   skyLook.sunGlint.value.copy(a.sun).multiplyScalar(sd.y > -0.02 ? sunUp * (1 - r) : 0.08 * skyUniforms.moon.value);
   postFx?.mood(interior ? 0.3 : a.night, r);
+  postFx?.sun(sd, interior ? BLACK : skyUniforms.sunColor.value);
   stars.position.copy(camera.position);
   clockEl.textContent = formatClock(timeOfDay);
   updatePlace(driving ? driving.x : player.position.x, driving ? driving.z : player.position.z, !!interior);

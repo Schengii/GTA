@@ -4,6 +4,9 @@ Format nach [Keep a Changelog](https://keepachangelog.com/de/1.1.0/). Versionen 
 
 ## [Unreleased]
 
+### Sonnenstrahlen
+- Auf Stufe hoch mit Lichteffekten: Lichtstrahlen und warmer Schein um die Sonne, Gebäude schneiden dunkle Bahnen heraus (aus dem Tiefenpuffer, im AO-Durchgang mitgerechnet, nur wenn die Sonne vor der Kamera steht).
+
 ### Stadtleben und Kamera
 - Passanten und Verkehr schwanken nach Tageszeit (Berufsverkehr, nachts leer), Regen (weniger Fußgänger) und Stadtteil (Rand leerer). Obergrenzen bleiben bei 40 Passanten und 14 Autos, weil mehr die Einsatzwagen stört.
 - Blickwinkel weitet sich bei hohem Tempo (bis 9 Grad, mit Bewegung reduzieren ein Drittel).
