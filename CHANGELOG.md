@@ -4,6 +4,9 @@ Format nach [Keep a Changelog](https://keepachangelog.com/de/1.1.0/). Versionen 
 
 ## [Unreleased]
 
+### Flughafen-Vorfeld
+- Helles Betonvorfeld mit Plattenfugen statt schwarzer Fläche, rote Sicherheitslinien an den Jet-Standplätzen, Einweiser in Warnwesten.
+
 ### Strandleben
 - Küste als Sandstrand: keine Kakteen und Dünen mehr am Wasser, dafür Palmen, Schirme, Badegäste, Volleyballfelder und Schwimmer; die Ortsanzeige nennt ihn „Strand“.
 - Holzpromenade vor dem Pier mit Laternen, Bänken und Palmen.

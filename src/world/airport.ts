@@ -51,6 +51,14 @@ function addRunway(data: ChunkData, cx: number, cz: number) {
     data.glows.push({ x, y: y + 0.15, z: zc + sd * (RUNWAY.w / 2 + 0.8), w: 0.35, h: 0.2, d: 0.35, color: 0xfff2c0 });
 }
 
+/** Bodenpersonal als Blockfigur mit Warnweste und Gehörschutz. */
+function crew(P: P, x: number, y: number, z: number) {
+  for (const s of [-0.13, 0.13]) P(x + s, y, z, 0.18, 0.85, 0.2, 0x2a3040);
+  P(x, y + 0.85, z, 0.5, 0.65, 0.28, 0xff7a1a); P(x, y + 1.05, z, 0.52, 0.1, 0.3, 0xe8e8e0);
+  P(x, y + 1.52, z, 0.3, 0.3, 0.3, 0xe0b48c); P(x, y + 1.8, z, 0.42, 0.1, 0.34, 0xf2c200);
+  for (const s of [-0.36, 0.36]) P(x + s, y + 0.9, z, 0.14, 0.6, 0.14, 0xff7a1a);
+}
+
 /**
  * Regionalflughafen zwischen vier Landstraßen: Landebahn mit Markierungen und Befeuerung, Rollweg, Vorfeld, Terminal, Tower,
  * zwei Hallen, geparkte Flugzeuge und Hubschrauber. Bewegte Flugzeuge kommen aus traffic/airTraffic.ts.
@@ -71,7 +79,18 @@ export function addAirport(data: ChunkData, cx: number, cz: number) {
   P(rcx - 5, y + 0.04, TAXI_Z, 310, 0.07, 10, 0x34363b);
   P(rcx - 5, y + 0.11, TAXI_Z, 310, 0.02, 0.25, 0xe0b400);
   for (const tx of [1950, 2238]) { P(tx, y + 0.045, (RUNWAY.z + TAXI_Z) / 2, 10, 0.07, TAXI_Z - RUNWAY.z - 8, 0x34363b); P(tx, y + 0.11, (RUNWAY.z + TAXI_Z) / 2, 0.25, 0.02, TAXI_Z - RUNWAY.z - 8, 0xe0b400); }
-  P(2130, y + 0.05, -515, 260, 0.07, 90, 0x3a3c41);
+  P(2130, y + 0.05, -515, 260, 0.07, 90, 0x83868a); // Vorfeld aus Beton
+  for (let x = 2015; x <= 2245; x += 23) P(x, y + 0.12, -515, 0.15, 0.006, 90, 0x5e6165); // Plattenfugen
+  for (const z of [-537.5, -492.5]) P(2130, y + 0.12, z, 260, 0.007, 0.15, 0x5e6165);
+  // Standplätze: rote Sicherheitslinie um jeden Jet, Einweiser in Warnweste vor der Nase
+  for (const pl of PARKED_PLANES) {
+    if (!pl.jet) continue;
+    const hx = 9.5 * pl.s, hz = 8 * pl.s;
+    for (const sz of [-1, 1]) P(pl.x, y + 0.12, pl.z + sz * hz, hx * 2, 0.012, 0.22, 0xc0392b);
+    for (const sx of [-1, 1]) P(pl.x + sx * hx, y + 0.12, pl.z, 0.22, 0.013, hz * 2, 0xc0392b);
+    crew(P, pl.x - hx - 1.4, y + 0.12, pl.z - 1.5);
+    crew(P, pl.x + 2, y + 0.12, pl.z + hz + 1.2);
+  }
   for (let x = 2030; x <= 2230; x += 50) P(x, y + 0.12, -515, 0.2, 0.02, 20, 0xe0b400); // Standplatzlinien
   // Vorfeld-Markierungen: Zufahrtslinien vom Rollweg zu den Standplätzen, Standplatznummern, weiße Randlinien, Haltebalken vor der Bahn
   for (const [k, sx] of [2070, 2130, 2195].entries()) {
