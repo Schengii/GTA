@@ -8,7 +8,7 @@ import { nightUniform } from './daynight';
  */
 export type ShopStyle = 'shopfood' | 'shopgun' | 'shopgarage' | 'shopdealer';
 export type LabelStyle = 'street' | 'number' | 'poster' | 'speed' | 'work' | 'closed' | 'police' | 'warn' | 'parking' | 'ground' | ShopStyle;
-export interface Label { x: number; y: number; z: number; /** Blickrichtung der Vorderseite (Normale = sin, cos) */ ry: number; w: number; h: number; text: string; style: LabelStyle }
+export interface Label { x: number; y: number; z: number; /** Blickrichtung der Vorderseite (Normale = sin, cos) */ ry: number; w: number; h: number; text: string; style: LabelStyle; /** Kennung des Schildermasts (`Collider.sign`): verschwindet, wenn er umgefahren wird */ sign?: number }
 
 type AtlasName = 'wide' | 'sq' | 'shop';
 interface Atlas { cw: number; ch: number; cols: number; rows: number; canvas: HTMLCanvasElement | null; ctx: CanvasRenderingContext2D | null; tex: THREE.CanvasTexture | null; cells: Map<string, number> }
@@ -225,6 +225,7 @@ export function buildLabelMeshes(labels: Label[]): THREE.InstancedMesh[] {
         rect.set(cellFor(l.style, l.text), i * 4);
       });
       geo.setAttribute('aRect', new THREE.InstancedBufferAttribute(rect, 4));
+      if (list.some((l) => l.sign !== undefined)) mesh.userData.signs = list.map((l) => l.sign ?? -1); // je Instanz: Schildermast (ChunkManager.smashProps)
       out.push(mesh);
     }
   }

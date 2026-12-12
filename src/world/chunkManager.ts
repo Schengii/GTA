@@ -487,9 +487,21 @@ export function sampleChunkMeshes(): { group: THREE.Group; dispose: () => void }
 
 const GRID_CELL = 16;
 
-/** Lädt Chunks rund um den Spieler und entlädt entfernte. */
 /** Mindest-Aufprall (lastImpact), bei dem Laternen und Ampeln umknicken (Straßenmöbel brechen schon ab 2,5). */
 export const POLE_POWER = 7;
+
+/** Ein zerschlagenes Straßenmöbel (Trümmerdaten für `gameplay/debris.ts`). */
+export interface Smashed {
+  x: number; z: number; h: number; color: number;
+  /** Laterne oder Ampel (kippt um, Bautrupp richtet sie wieder auf). */
+  pole?: 'lamp' | 'signal';
+  /** Stellt den Mast wieder auf (Bautrupp). */
+  restore?: () => void;
+  /** Weiches Hindernis: Leitkegel fliegt weg, Schildermast kippt mit Tafel `plate` um. */
+  soft?: 'cone' | 'sign';
+  plate?: [number, number, number];
+}
+/** Lädt Chunks rund um den Spieler und entlädt entfernte. */
 export class ChunkManager {
   private chunks = new Map<string, LoadedChunk>();
   /** Raster (16 m) über alle geladenen Kreishindernisse: Abfragen prüfen nur Zellen in der Nähe statt tausender Kreise. */
@@ -852,8 +864,8 @@ export class ChunkManager {
    * Zerbrechliches Straßenmöbel (Hydrant, Mülleimer, Briefkasten) im Kreis um (x, z) wird weggeschleudert: Collider erlischt,
    * die Quader verschwinden. Liefert Trümmerdaten (Position, Höhe, Farbe) für die Animation.
    */
-  smashProps(x: number, z: number, reach: number, power = 99): { x: number; z: number; h: number; color: number; pole?: 'lamp' | 'signal'; /** Stellt den Mast wieder auf (Bautrupp). */ restore?: () => void }[] {
-    const out: { x: number; z: number; h: number; color: number; pole?: 'lamp' | 'signal'; restore?: () => void }[] = [];
+  smashProps(x: number, z: number, reach: number, power = 99): Smashed[] {
+    const out: Smashed[] = [];
     for (const c of this.chunksNear(x, z, reach + 4)) {
       if (power >= POLE_POWER) { // Laternen und Ampeln kippen erst bei hartem Aufprall um
         for (const o of c.colliders) {
@@ -887,7 +899,14 @@ export class ChunkManager {
           sm.getMatrixAt(k, mtx); p.setFromMatrixPosition(mtx); sm.setMatrixAt(k, zero.clone().setPosition(p));
           sm.instanceMatrix.needsUpdate = true;
         }
-        out.push({ x: o.x, z: o.z, h: o.h, color });
+        if (o.sign !== undefined) { // Beschriftungen des Schildermasts verschwinden mit
+          for (const m of c.meshes) {
+            const ids = m.userData.signs as number[] | undefined;
+            if (!ids) continue;
+            ids.forEach((id, k) => { if (id === o.sign) { m.getMatrixAt(k, mtx); p.setFromMatrixPosition(mtx); m.setMatrixAt(k, zero.clone().setPosition(p)); m.instanceMatrix.needsUpdate = true; } });
+          }
+        }
+        out.push(o.soft ? { x: o.x, z: o.z, h: o.h, color, soft: o.soft, ...(o.plate && { plate: o.plate }) } : { x: o.x, z: o.z, h: o.h, color });
         const [b0, b1] = o.br;
         for (const q of c.colliders) if (q.br && q.br[0] === b0 && q.br[1] === b1) q.r = -1e3; // erloschen (der Kollisionsraster überspringt negative Radien); alle Pfosten des Zaunfelds
         this.mergedDirty = true;
@@ -897,7 +916,7 @@ export class ChunkManager {
   }
 
   /** Liefert den Verschiebungsvektor, der einen Kreis (Fahrzeug) aus allen Gebäuden schiebt, oder null. */
-  pushOutCircle(x: number, z: number, radius: number, y?: number): { x: number; z: number } | null {
+  pushOutCircle(x: number, z: number, radius: number, y?: number, soft?: Set<Collider>): { x: number; z: number } | null {
     let px = 0, pz = 0, hit = false;
     for (const c of this.chunksNear(x, z, radius + 70)) {
       for (const b of c.boxes) {
@@ -929,6 +948,7 @@ export class ChunkManager {
         if (Math.abs(dx) > min || Math.abs(dz) > min) continue;
         const dist = Math.hypot(dx, dz);
         if (dist >= min) continue;
+        if (soft && o.soft) { soft.add(o); continue; } // Fahrzeug fährt hindurch, das Teil wird umgeworfen (damageWiring)
         hit = true;
         if (dist < 1e-6) { px += min; continue; }
         px += (dx / dist) * (min - dist);

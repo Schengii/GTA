@@ -4,6 +4,10 @@ Format nach [Keep a Changelog](https://keepachangelog.com/de/1.1.0/). Versionen 
 
 ## [Unreleased]
 
+### Schilder und Leitkegel umfahren
+- Straßenschilder (Straßennamen, Tempolimit, Parken, Haltestelle, Mittelstreifen) kippen beim Anfahren samt Tafel um, die Beschriftung verschwindet mit; Baustellenkegel fliegen weg und bleiben kurz liegen.
+- Der Wagen fährt ab Schritttempo hindurch und verliert je Teil nur rund 6 % Tempo, ohne Schaden (Laternen, Ampeln und Hydranten bleiben feste Hindernisse). Zu Fuß stößt man weiter dagegen.
+
 ### Straßenlaternen
 - Dämmerungsschalter: tagsüber helles, ausgeschaltetes Glas, ab der Dämmerung an, nachts heller mit Lichtschein.
 - Nasse Fahrbahn spiegelt die Laternen nachts als lange Lichtstreifen zum Betrachter hin (in Pfützen schärfer), ohne neue Geometrie; kostet bei Regen in der Nacht rund 5 % Bildrate.
