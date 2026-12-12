@@ -4,6 +4,13 @@ Format nach [Keep a Changelog](https://keepachangelog.com/de/1.1.0/). Versionen 
 
 ## [Unreleased]
 
+### Hinzugefügt (Navi und Schwierigkeit)
+- Das Navi zeigt den Weg entlang der Straßen auf Minikarte und großer Karte, mit Länge; vorher gab es nur eine gestrichelte Luftlinie auf der großen Karte. Im Umland bleibt es bei der Luftlinie.
+- Schwierigkeitsgrad in den Einstellungen (leicht, normal, schwer): Schaden, Abkühlen der Fahndung und Geldverlust. „Normal“ entspricht dem bisherigen Spiel.
+
+### Leistung (Start-Bundle)
+- Controller, Notruf und Überfälle werden nachgeladen: 19 kB weniger beim Start.
+
 ### Hinzugefügt (Studio, Bibliothek, Kirche)
 - Fitnessstudio: Krafttraining für $80, +8 Höchstleben, einmal je Spieltag, bis +40.
 - Bibliothek: Lesen gratis, +40 XP, einmal je Spieltag.

@@ -18,6 +18,8 @@ export function penaltyCap(level: number, busted: boolean): number {
 export class PlayerStats {
   /** Höchstleben: 200, steigt mit dem Spieler-Level (siehe level.ts, main.ts setzt es). */
   maxHealth = 200;
+  /** Faktor des Schwierigkeitsgrads auf jeden Schaden. */
+  damageScale = 1;
   /** Anteil des Schadens, der tatsächlich ankommt (nach der Rüstung). */
   static readonly DAMAGE_TAKEN = 0.6;
   /** Sekunden ohne Treffer, bis die Gesundheit langsam nachwächst, und Heilung pro Sekunde. */
@@ -47,6 +49,7 @@ export class PlayerStats {
 
   damage(amount: number, cooldown = 0) {
     if (this.dead || (cooldown > 0 && this.hurtCooldown > 0)) return false;
+    amount *= this.damageScale;
     if (this.armor > 0) {
       const absorbed = Math.min(this.armor, amount * 0.7);
       this.armor -= absorbed;

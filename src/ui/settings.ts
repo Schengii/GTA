@@ -1,5 +1,7 @@
+import { DIFFICULTIES, type Difficulty } from '../gameplay/difficulty';
+
 /** Einstellungen aus dem Pausenmenü (Lautstärke, Schatten, Grafikstufe). Rein, speichert in einem eigenen Schlüssel. */
-export interface Settings { radio: number; sfx: number; /** Motor, Sirenen und Umgebung (Schüsse, Aufprall, Zughorn) einzeln, 0..1 */ motor: number; sirens: number; ambient: number; shadows: boolean; /** Grafikstufe: 0 niedrig, 1 mittel, 2 hoch */ quality: Quality; /** Mausempfindlichkeit (Faktor 0,25 bis 3) */ mouse: number; /** Maus hoch = Kamera hoch (umgekehrte Y-Achse) */ invertY: boolean; /** Zufällige Unfälle zwischen KI-Autos (gameplay/ambientCrash.ts) */ crashes: boolean; /** Zufällige Stromausfälle mit dunklen Ampeln (gameplay/blackout.ts) */ blackouts: boolean }
+export interface Settings { /** Schwierigkeitsgrad (gameplay/difficulty.ts) */ difficulty: Difficulty; radio: number; sfx: number; /** Motor, Sirenen und Umgebung (Schüsse, Aufprall, Zughorn) einzeln, 0..1 */ motor: number; sirens: number; ambient: number; shadows: boolean; /** Grafikstufe: 0 niedrig, 1 mittel, 2 hoch */ quality: Quality; /** Mausempfindlichkeit (Faktor 0,25 bis 3) */ mouse: number; /** Maus hoch = Kamera hoch (umgekehrte Y-Achse) */ invertY: boolean; /** Zufällige Unfälle zwischen KI-Autos (gameplay/ambientCrash.ts) */ crashes: boolean; /** Zufällige Stromausfälle mit dunklen Ampeln (gameplay/blackout.ts) */ blackouts: boolean }
 
 export type Quality = 0 | 1 | 2;
 export const QUALITY_NAMES = ['niedrig', 'mittel', 'hoch'] as const;
@@ -14,7 +16,7 @@ export const QUALITY: Record<Quality, QualityProfile> = {
 export const pixelRatioFor = (q: Quality, devicePixelRatio: number) => Math.min(devicePixelRatio, QUALITY[q].pixelRatioCap) * QUALITY[q].renderScale;
 
 export const SETTINGS_KEY = 'gta-settings-v1';
-export const DEFAULT_SETTINGS: Settings = { radio: 1, sfx: 1, motor: 1, sirens: 1, ambient: 1, shadows: true, quality: 2, mouse: 1, invertY: false, crashes: true, blackouts: true };
+export const DEFAULT_SETTINGS: Settings = { difficulty: 1, radio: 1, sfx: 1, motor: 1, sirens: 1, ambient: 1, shadows: true, quality: 2, mouse: 1, invertY: false, crashes: true, blackouts: true };
 export const MOUSE_STEP = 0.25;
 const clampMouse = (v: unknown, d: number) => (typeof v === 'number' && Number.isFinite(v) ? Math.min(3, Math.max(0.25, Math.round(v * 4) / 4)) : d);
 export const VOLUME_STEP = 0.1;
@@ -24,12 +26,13 @@ const clamp01 = (v: unknown, d: number) => (typeof v === 'number' && Number.isFi
 export function parseSettings(raw: string | null): Settings {
   try {
     const o = raw ? JSON.parse(raw) as Partial<Settings> : {};
-    return { radio: clamp01(o.radio, DEFAULT_SETTINGS.radio), sfx: clamp01(o.sfx, DEFAULT_SETTINGS.sfx), motor: clamp01(o.motor, DEFAULT_SETTINGS.motor), sirens: clamp01(o.sirens, DEFAULT_SETTINGS.sirens), ambient: clamp01(o.ambient, DEFAULT_SETTINGS.ambient), shadows: typeof o.shadows === 'boolean' ? o.shadows : DEFAULT_SETTINGS.shadows, quality: o.quality === 0 || o.quality === 1 || o.quality === 2 ? o.quality : DEFAULT_SETTINGS.quality, mouse: clampMouse(o.mouse, DEFAULT_SETTINGS.mouse), invertY: o.invertY === true, crashes: o.crashes !== false, blackouts: o.blackouts !== false };
+    return { difficulty: o.difficulty === 0 || o.difficulty === 2 ? o.difficulty : 1, radio: clamp01(o.radio, DEFAULT_SETTINGS.radio), sfx: clamp01(o.sfx, DEFAULT_SETTINGS.sfx), motor: clamp01(o.motor, DEFAULT_SETTINGS.motor), sirens: clamp01(o.sirens, DEFAULT_SETTINGS.sirens), ambient: clamp01(o.ambient, DEFAULT_SETTINGS.ambient), shadows: typeof o.shadows === 'boolean' ? o.shadows : DEFAULT_SETTINGS.shadows, quality: o.quality === 0 || o.quality === 1 || o.quality === 2 ? o.quality : DEFAULT_SETTINGS.quality, mouse: clampMouse(o.mouse, DEFAULT_SETTINGS.mouse), invertY: o.invertY === true, crashes: o.crashes !== false, blackouts: o.blackouts !== false };
   } catch { return { ...DEFAULT_SETTINGS }; }
 }
 
 /** Eine Einstellung ändern: dir = -1 / +1 (Lautstärke in 10-%-Schritten, Schatten schalten um, Grafikstufe eine Stufe auf oder ab). */
 export function changeSetting(s: Settings, key: keyof Settings, dir: number): Settings {
+  if (key === 'difficulty') return { ...s, difficulty: Math.min(2, Math.max(0, s.difficulty + Math.sign(dir))) as Difficulty };
   if (key === 'shadows') return { ...s, shadows: !s.shadows };
   if (key === 'invertY') return { ...s, invertY: !s.invertY };
   if (key === 'crashes') return { ...s, crashes: !s.crashes };
@@ -41,6 +44,7 @@ export function changeSetting(s: Settings, key: keyof Settings, dir: number): Se
 }
 
 export const settingRows = (s: Settings): { key: keyof Settings; label: string; value: string }[] => [
+  { key: 'difficulty', label: 'Schwierigkeit (Schaden, Fahndung, Geldverlust)', value: DIFFICULTIES[s.difficulty].name },
   { key: 'radio', label: 'Radio-Lautstärke', value: `${Math.round(s.radio * 100)} %` },
   { key: 'sfx', label: 'Effekte-Lautstärke (gesamt)', value: `${Math.round(s.sfx * 100)} %` },
   { key: 'motor', label: 'Motor', value: `${Math.round(s.motor * 100)} %` },

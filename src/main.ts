@@ -24,6 +24,7 @@ import type { RepairCrew, RepairJob } from './traffic/repairCrew';
 import { createShopCtx } from './ui/shopContext';
 import { blessedTerms, fitnessBonus } from './gameplay/wellness';
 import { createNav } from './ui/navRoute';
+import { DIFFICULTIES } from './gameplay/difficulty';
 import { statRows } from './ui/statRows';
 import { ramps } from './world/ramps';
 import { buildRampMesh } from './world/rampMesh';
@@ -652,6 +653,8 @@ function applySettings() {
   camera.far = 450 * viewScale; camera.updateProjectionMatrix();
   sky.scale.setScalar(viewScale);
   city.treeReach = qp.treeReach;
+  const diff = DIFFICULTIES[settings.difficulty];
+  stats.damageScale = diff.damage; wanted.coolScale = diff.cooling;
   try { localStorage.setItem(SETTINGS_KEY, JSON.stringify(settings)); } catch { /* Speicher gesperrt */ }
 }
 applySettings();
@@ -1907,9 +1910,15 @@ input.onKeyDown((e) => {
 /** Höchstverlust bei Tod oder Festnahme, gestaffelt nach Level (siehe `penaltyCap`). */
 const capFor = (busted: boolean) => penaltyCap(levelOf(progress.xp), busted);
 
+/** Anteil und Obergrenze des Geldverlusts: Schwierigkeitsgrad, dann Segen. */
+function lossTerms(busted: boolean, penalty: number) {
+  const f = DIFFICULTIES[settings.difficulty].loss;
+  return blessedTerms(progress, penalty * f, capFor(busted) * f);
+}
+
 /** Angekündigter Geldverlust auf dem Todes- bzw. Festnahmebildschirm. */
 function previewLoss(busted: boolean, penalty: number) {
-  const t = blessedTerms(progress, penalty, capFor(busted));
+  const t = lossTerms(busted, penalty);
   return penaltyPreview(stats.money, t.penalty, t.cap, PENALTY_KEEP);
 }
 
@@ -1931,7 +1940,7 @@ function respawnPlayer(text: string, penalty: number) {
   leaveShop();
   const starsBefore = wanted.stars;
   const busted = text === 'FESTGENOMMEN';
-  const terms = blessedTerms(progress, penalty, capFor(busted));
+  const terms = lossTerms(busted, penalty);
   const loss = stats.penalty(terms.penalty, terms.cap, PENALTY_KEEP);
   progress.blessed = 0;
   const taken = busted ? loadout.confiscate() : 0; // Festnahme: Waffen eingezogen (Lager zu Hause bleibt)
@@ -1972,6 +1981,7 @@ function hitMarker(kill: boolean) {
 }
 
 function damageVehicle(v: Vehicle, amount: number) {
+  if (v === driving) amount *= DIFFICULTIES[settings.difficulty].damage;
   if (v.damage(amount)) explode(v);
 }
 
@@ -2711,7 +2721,7 @@ function pendingDeath(): PendingDeath | null {
   const d = deathInfo ?? (cine?.kind === 'bust' ? { text: 'FESTGENOMMEN', penalty: BUST_PENALTY } : stats.dead ? { text: 'GESTORBEN', penalty: DEATH_PENALTY } : null);
   if (!d) return null;
   const busted = d.text === 'FESTGENOMMEN';
-  return { busted, ...blessedTerms(progress, d.penalty, capFor(busted)), keep: PENALTY_KEEP, spot: busted ? PRISON_DOOR : wakeSpot(), maxHealth: stats.maxHealth, jail: jailTime(wanted.stars) };
+  return { busted, ...lossTerms(busted, d.penalty), keep: PENALTY_KEEP, spot: busted ? PRISON_DOOR : wakeSpot(), maxHealth: stats.maxHealth, jail: jailTime(wanted.stars) };
 }
 const loaded = loadSave();
 if (loaded) {

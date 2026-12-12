@@ -35,6 +35,8 @@ export class Wanted {
    * altes Verhalten). Ein Passant, der anrufen wird, liefert 'witness'; die Tat zählt erst mit `witnessCall`.
    */
   gate: ((x: number, z: number, r: number, heard: boolean) => Noticed | null) | null = null;
+  /** Faktor des Schwierigkeitsgrads auf das Abkühlen. */
+  coolScale = 1;
   /** Ort der Tat, wenn der Aufrufer keinen nennt (vom Spiel gesetzt: Spielerposition). */
   where: () => { x: number; z: number } = () => ({ x: 0, z: 0 });
   /** Eine Tat wurde der Polizei bekannt (sofort gesehen, Kamera ausgewertet oder Zeuge hat angerufen). */
@@ -133,7 +135,7 @@ export class Wanted {
     // Versteckt (Tunnel, Parkhaus, Gebäude) oder weit weg: schneller vergessen
     if (this.unseen > (farAway || hidden ? 4 : 8)) {
       const floor = this.age < FIRST_STAR_GRACE ? Math.min(this.heat, STAR_THRESHOLDS[0]) : 0;
-      this.heat = Math.max(floor, this.heat - dt * (farAway ? 2 : 1) * (hidden ? 2.5 : 1));
+      this.heat = Math.max(floor, this.heat - dt * this.coolScale * (farAway ? 2 : 1) * (hidden ? 2.5 : 1));
     }
   }
 }
