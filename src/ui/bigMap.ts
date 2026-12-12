@@ -1,3 +1,4 @@
+import { pathLength } from './navRoute';
 /** Große Karte (Taste M), nachgeladen; gemeinsame Zeichenroutinen stehen in `minimap.ts`. */
 import { labelSpot, type LabelBox } from './labelSpot';
 import { esc } from './html';
@@ -7,7 +8,7 @@ import { ROAD_CENTER } from '../traffic/trafficAI';
 import { REGION, streetName } from '../world/names';
 import { HW_Z, SEA_LEVEL, isCityChunk, terrainHeight } from '../world/terrain';
 import { CHUNK_SIZE } from '../world/dims';
-import { WILD_LABELS, districtLabels, drawRail, drawRiver, drawRoads, drawSites, drawTerrainTiles, drawTram, houseIcon, placeLabel, roadLines, roadSegments, type MapDot } from './minimap';
+import { WILD_LABELS, districtLabels, drawRail, drawRiver, drawRoads, drawSites, drawTerrainTiles, drawTram, houseIcon, placeLabel, roadLines, roadSegments, type MapDot, drawNavRoute } from './minimap';
 
 /** Mindestabstand (Pixel) zwischen zwei Beschriftungen derselben Straße auf der großen Karte. */
 const LABEL_GAP = 330;
@@ -18,8 +19,8 @@ export interface BigMapFrame {
   heading: number;
   dots: MapDot[];
   targets: MapDot[];
-  /** Gesetzte Markierung: Luftlinie und Entfernung vom Spieler dorthin. */
-  route?: { x: number; z: number } | null;
+  /** Navi-Weg zur gesetzten Markierung (Weltkoordinaten, Anfang bei der Figur). */
+  route?: readonly { x: number; z: number }[] | null;
 }
 
 /** Kartenpixel -> Weltposition (Umkehrung von toMap). */
@@ -213,16 +214,16 @@ export class BigMap {
       ctx.beginPath(); ctx.arc(p.x, p.y, Math.max(3, (d.r ?? 3) * 1.2), 0, Math.PI * 2); ctx.fill(); ctx.stroke(); }
       if (d.ring && !d.glyph) { ctx.strokeStyle = d.ring; ctx.lineWidth = 2; ctx.beginPath(); ctx.arc(p.x, p.y, Math.max(3, (d.r ?? 3) * 1.2) + 4, 0, Math.PI * 2); ctx.stroke(); }
     }
-    // Route zur Markierung: gestrichelte Luftlinie mit Entfernung
+    // Navi-Weg zur Markierung mit Länge in der Mitte
     if (f.route) {
-      const t = toMap(f.route.x, f.route.z, f.px, f.pz, size, range), dist = Math.hypot(f.route.x - f.px, f.route.z - f.pz);
+      const pts = f.route.map((p) => { const m = toMap(p.x, p.z, f.px, f.pz, size, range); return { x: m.x, z: m.y }; });
+      drawNavRoute(ctx, pts, 4);
+      const d = pathLength(f.route), txt = d >= 1000 ? `${(d / 1000).toFixed(1).replace('.', ',')} km` : `${Math.round(d)} m`;
+      const mid = pts[Math.floor(pts.length / 2)], prev = pts[Math.floor(pts.length / 2) - 1] ?? mid;
+      const mx = (mid.x + prev.x) / 2, my = (mid.z + prev.z) / 2;
       ctx.save();
-      ctx.setLineDash([8, 6]); ctx.strokeStyle = '#ffffffcc'; ctx.lineWidth = 2.5;
-      ctx.beginPath(); ctx.moveTo(c, c); ctx.lineTo(t.x, t.y); ctx.stroke();
-      ctx.setLineDash([]);
-      const mx = (c + t.x) / 2, my = (c + t.y) / 2, txt = dist >= 1000 ? `${(dist / 1000).toFixed(1)} km` : `${Math.round(dist)} m`;
       ctx.font = '700 12px sans-serif'; ctx.textAlign = 'center'; ctx.textBaseline = 'middle'; ctx.lineWidth = 3; ctx.strokeStyle = '#000'; ctx.fillStyle = '#fff';
-      ctx.strokeText(txt, mx, my - 8); ctx.fillText(txt, mx, my - 8);
+      ctx.strokeText(txt, mx, my - 10); ctx.fillText(txt, mx, my - 10);
       ctx.restore();
     }
     // Ziele: am Rand angeklemmt, mit Beschriftung

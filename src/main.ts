@@ -23,6 +23,7 @@ import type { createStallRunner, createVanHeistRunner } from './gameplay/holdupW
 import type { RepairCrew, RepairJob } from './traffic/repairCrew';
 import { createShopCtx } from './ui/shopContext';
 import { blessedTerms, fitnessBonus } from './gameplay/wellness';
+import { createNav } from './ui/navRoute';
 import { statRows } from './ui/statRows';
 import { ramps } from './world/ramps';
 import { buildRampMesh } from './world/rampMesh';
@@ -800,6 +801,9 @@ function updateCollectibles(dt: number, px: number, pz: number) {
 const mapTargets: MapDot[] = [];
 /** Eigene Markierung auf der großen Karte (Klick); erscheint auch auf der Minikarte. */
 let waypoint: { x: number; z: number } | null = null;
+/** Weg entlang der Straßen zur Markierung (ui/navRoute.ts). */
+const nav = createNav();
+const navRoute = (dt: number, px: number, pz: number) => nav(dt, px, pz, waypoint, driving && driving.speed > 3 ? driving.heading : null);
 const withWaypoint = (): MapDot[] => (waypoint ? [...mapTargets, { x: waypoint.x, z: waypoint.z, color: '#ffffff', label: 'Markierung' }] : mapTargets);
 // Taxi-Fahrten: eigener Marker (orange) und wartender Fahrgast
 const taxiJob = new TaxiJob();
@@ -2474,7 +2478,7 @@ function updateHud(dt: number, px: number, pz: number) {
   if (!interior) {
     const dots = [...minimapDots(mapSource(250), px, pz), ...bizRun.mapDots(bizFlash()), ...(bountyRun?.mapDots() ?? []), ...(airOps?.mapDots() ?? [])];
     if (waypoint && Math.hypot(waypoint.x - px, waypoint.z - pz) < 18) { waypoint = null; banner('ZIEL ERREICHT'); }
-    minimap.draw({ px, pz, yaw, dots, targets: withWaypoint(), zone: police.searching && police.lastSeen ? { x: police.lastSeen.x, z: police.lastSeen.z, r: 90 } : null });
+    minimap.draw({ px, pz, yaw, dots, targets: withWaypoint(), route: navRoute(dt, px, pz), zone: police.searching && police.lastSeen ? { x: police.lastSeen.x, z: police.lastSeen.z, r: 90 } : null });
   }
   moneyEl.textContent = money(stats.money);
   armorEl.style.width = `${stats.armor}%`;
@@ -2909,7 +2913,7 @@ function frozenFrame(dt: number) {
   } else if (state === 'map' && bigMap) {
     const px = player.position.x, pz = player.position.z;
     const dots = [...bigMapDots(mapSource(300), px, pz, bigMap.range), ...bizRun.mapDots(bizFlash()), ...(bountyRun?.mapDots() ?? []), ...(airOps?.mapDots() ?? [])];
-    bigMap.draw({ px, pz, heading: driving ? driving.heading : player.rotation.y, dots, targets: withWaypoint(), route: waypoint });
+    bigMap.draw({ px, pz, heading: driving ? driving.heading : player.rotation.y, dots, targets: withWaypoint(), route: navRoute(0, px, pz) });
   }
 }
 // Umschalt+N: Spielstand sofort zurücksetzen, nur für Tests im Dev-Modus (im Spiel geht das über „Neues Spiel“ mit Rückfrage)
