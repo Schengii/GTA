@@ -137,7 +137,7 @@ function addPrivateRoom(group: THREE.Group, kind: 'house' | 'office' | 'school' 
     }
     group.add(box(3.4, 0.25, 1.6, 0xc9c3b6, 0, 0.22, -hz + 1.1)); // Altarstufe
     group.add(box(1.8, 1.0, 0.7, 0xf2eee4, 0, 0.9, -hz + 1.0), box(1.9, 0.08, 0.8, 0xd8b23a, 0, 1.44, -hz + 1.0)); // Altar mit Tuch
-    group.add(box(0.14, 1.8, 0.14, 0xd8b23a, 0, 2.7, -hz + 0.3), box(0.9, 0.14, 0.14, 0xd8b23a, 0, 3.1, -hz + 0.3)); // Kreuz an der Stirnwand
+    group.add(box(0.14, 1.1, 0.14, 0xd8b23a, 0, 2.03, -hz + 0.3), box(0.7, 0.14, 0.14, 0xd8b23a, 0, 2.25, -hz + 0.3)); // Kreuz an der Stirnwand, unter dem Schild
     for (const sx of [-1, 1]) group.add(box(0.3, 1.2, 0.3, 0xe8e0c8, sx * 1.6, 0.8, -hz + 1.0), box(0.1, 0.25, 0.1, 0xf8d878, sx * 1.6, 1.5, -hz + 1.0)); // Kerzenständer
   } else {
     for (const [x, z, c] of [[-4.6, -3.2, 0xf2c14e], [-1.2, -3.2, 0x7fc8a9], [2.2, -3.2, 0xf08a9c], [5.4, -3.2, 0x8ab6f0]] as const) {
