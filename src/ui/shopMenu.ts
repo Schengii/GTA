@@ -34,7 +34,7 @@ export function shopMenuHtml(v: ShopMenuView): string {
     if (v.kind === 'bank') return item(i + 1, esc(it.label));
     if (v.kind === 'police' && i < 2 && v.stars === 0) return item(i + 1, esc(it.label), 'keine Fahndung');
     if (v.free?.(i)) return item(i + 1, esc(it.label), 'gratis');
-    if (v.kind !== 'garage' || i < 2) return item(i + 1, esc(it.label), money(it.price * v.priceFactor));
+    if (v.kind !== 'garage' || i < 2) return item(i + 1, esc(it.label), it.price ? money(it.price * v.priceFactor) : 'gratis');
     const tk = TUNE_KEYS[i - 2], lv = v.tune ? v.tune[tk] : 0;
     return item(i + 1, `${esc(TUNES[tk].name)} ${lv >= TUNE_MAX ? `Stufe ${lv}/${TUNE_MAX} (voll)` : `Stufe ${lv + 1}/${TUNE_MAX} · ${esc(TUNES[tk].desc)}`}`, lv >= TUNE_MAX ? '' : money(tuneCost(tk, lv) * v.priceFactor * (v.tuneFactor ?? 1)));
   });
@@ -55,7 +55,7 @@ export function homeMenuHtml(title: string, labels: readonly string[], msg: stri
     `<div class="sh-msg">${esc(msg)}</div><div class="sh-hint">Zifferntaste: wählen · E/Esc: ${mainPage ? 'schließen' : 'zurück'}</div>`;
 }
 
-const CLERK_HINT: Partial<Record<ShopKind, string>> = { airport: 'E: Schalter (Rundflüge)', tower: 'E: Fluglotse (Wetter, Uhrzeit)', hangar: 'E: Mechaniker (Maschinen, Kauf)', bank: 'E: Schalter (Konto, Einzahlen, Abheben)', hospital: 'E: Ärztin (Behandlung, Patienten)', kiosk: 'E: Kasse (Tankrechnung, Snacks)', police: 'E: Wachtmeister (Verwarngeld, Sich stellen, Weste)', prison: 'E: Wärter (Anwalt, Kaution)', hotel: 'E: Rezeption (Zimmer, Suite)', realtor: 'E: Makler (Immobilien, Unternehmen)', office: 'E: Schreibtisch (Taxi-Zentrale)', bounty: 'E: Vermittler (Aufträge, Freikauf)' };
+const CLERK_HINT: Partial<Record<ShopKind, string>> = { airport: 'E: Schalter (Rundflüge)', tower: 'E: Fluglotse (Wetter, Uhrzeit)', hangar: 'E: Mechaniker (Maschinen, Kauf)', bank: 'E: Schalter (Konto, Einzahlen, Abheben)', hospital: 'E: Ärztin (Behandlung, Patienten)', kiosk: 'E: Kasse (Tankrechnung, Snacks)', police: 'E: Wachtmeister (Verwarngeld, Sich stellen, Weste)', prison: 'E: Wärter (Anwalt, Kaution)', hotel: 'E: Rezeption (Zimmer, Suite)', realtor: 'E: Makler (Immobilien, Unternehmen)', office: 'E: Schreibtisch (Taxi-Zentrale)', gym: 'E: Trainingsplan (Krafttraining)', library: 'E: Lesepult (Lesen)', church: 'E: Opferstock (Spende)', bounty: 'E: Vermittler (Aufträge, Freikauf)' };
 
 /** Was man an der Tür verlässt, je Gebäudeart (sonst „Gebäude“). */
 const EXIT_NAME: Partial<Record<ShopKind, string>> = {

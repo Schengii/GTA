@@ -1,3 +1,5 @@
+import { visit } from '../gameplay/wellness';
+import type { ProgressData } from '../gameplay/progress';
 import type { ShopCtx, BuyResult, OwnedVehicle, ShopKind } from '../gameplay/shops';
 import { BASE_BUY_SPOTS } from '../world/military';
 import type { PlayerStats } from '../gameplay/health';
@@ -46,6 +48,7 @@ export interface ShopEnv {
   addOwned: (key: OwnedVehicle, x: number, z: number, heading: number) => unknown;
   addFleet: (kind: FleetKind) => void;
   gainXp: (n: number) => void;
+  progress: () => ProgressData;
   /** Spieler an einen Ort setzen (verlässt vorher den Laden). */
   teleport: (x: number, z: number) => void;
 }
@@ -105,6 +108,7 @@ export function createShopCtx(env: ShopEnv): ShopCtx {
       env.save();
       return { ok: true, msg: fk === 'boat' ? 'Motorboot gekauft: liegt am Pier (Südstrand).' : `${def.name} gekauft: steht auf dem Rollfeld nördlich vom Vorfeld.` };
     },
+    visit: (kind, price) => visit(kind, price, { progress: env.progress(), stats: env.stats, gainXp: env.gainXp, save: env.save }),
     buyEstate: (id) => { const r = buyProperty(env.home, env.stats, id); if (r.ok) { env.gainXp(XP.property); env.save(); } return r; },
     travel: (dest) => {
       const spots = { city: { x: 12, z: 62 }, beach: { x: PIER_X - 30, z: PIER_Z - 30 }, north: { x: TUNNEL_X + 8, z: TUNNEL_Z + 150 } } as const;

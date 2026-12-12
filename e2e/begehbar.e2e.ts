@@ -55,3 +55,43 @@ test('Café: am Tresen öffnet E das Menü, Kaffee heilt', async ({ page }) => {
   expect(r.inside).toBe(true);
   expect(r.menu).toBe('cafe');
 });
+
+test('Studio, Bibliothek und Kirche: Aktion hinten im Raum, Stand bleibt beim Neuladen', async ({ page }) => {
+  await page.goto('/?seed=1&manual&norender');
+  await page.waitForFunction(() => !!(window as any).__game);
+  await page.evaluate(() => { const q = (window as any).__game; q.ui.start(); q.step(0.05); q.stats.money = 1000; });
+  const act = (kind: string) => page.evaluate(async (kind) => {
+    const g = (window as any).__game;
+    const key = (c: string) => { window.dispatchEvent(new KeyboardEvent('keydown', { code: c })); g.step(0.02); window.dispatchEvent(new KeyboardEvent('keyup', { code: c })); };
+    const path = '/src/world/city.ts';
+    const c = await import(/* @vite-ignore */ path);
+    let door: any = null;
+    for (let cx = -8; cx <= 8 && !door; cx++) for (let cz = -8; cz <= 8 && !door; cz++) door = c.generateChunk(cx, cz).shops.find((s: any) => s.kind === kind) ?? null;
+    g.tp(door.x + door.nx * 1.2, door.z + door.nz * 1.2, Math.atan2(-door.nx, -door.nz));
+    for (let i = 0; i < 60; i++) g.step(0.05);
+    key('KeyE');
+    for (let i = 0; i < 30; i++) g.step(0.05);
+    g.player.position.z -= 6; // nach hinten in den Raum
+    for (let i = 0; i < 5; i++) g.step(0.05);
+    key('KeyE');
+    const menu = g.shop.state().menu;
+    key('Digit1');
+    const msg = document.querySelector('.sh-msg')?.textContent ?? '';
+    key('Escape'); g.shop.leave();
+    for (let i = 0; i < 20; i++) g.step(0.05);
+    return { menu, msg, money: g.stats.money, max: g.stats.maxHealth };
+  }, kind);
+
+  const gym = await act('gym');
+  expect(gym).toMatchObject({ menu: 'gym', money: 920, max: 208 });
+  const lib = await act('library');
+  expect(lib.menu).toBe('library');
+  expect(lib.msg).toContain('+40 XP');
+  const church = await act('church');
+  expect(church).toMatchObject({ menu: 'church', money: 770 });
+
+  await page.reload();
+  await page.waitForFunction(() => !!(window as any).__game);
+  const after = await page.evaluate(() => { const q = (window as any).__game; q.ui.start(); q.step(0.05); return { max: q.stats.maxHealth, money: q.stats.money, blessed: q.progress.blessed, fitness: q.progress.fitness }; });
+  expect(after).toEqual({ max: 208, money: 770, blessed: 1, fitness: 1 });
+});

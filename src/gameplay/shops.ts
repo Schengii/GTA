@@ -58,10 +58,10 @@ export const SHOPS: Record<ShopKind, ShopDef> = {
   office: { name: 'Büro', clerk: '', items: [] },
   school: { name: 'Schule', clerk: '', items: [] },
   kinder: { name: 'Kindergarten', clerk: '', items: [] },
-  church: { name: 'Kirche', clerk: '', items: [] },
-  library: { name: 'Bibliothek', clerk: '', items: [] },
+  church: { name: 'Kirche', clerk: '', items: [{ label: 'Spende: nächster Tod oder Festnahme kostet nur die Hälfte', price: 150 }] },
+  library: { name: 'Bibliothek', clerk: '', items: [{ label: 'Lesen: +40 XP (einmal je Spieltag)', price: 0 }] },
   cafe: { name: 'Café', clerk: 'Barista', items: [{ label: 'Kaffee: +40 Gesundheit', price: 6 }, { label: 'Kuchen: +90 Gesundheit', price: 18 }] },
-  gym: { name: 'Fitnessstudio', clerk: '', items: [] },
+  gym: { name: 'Fitnessstudio', clerk: '', items: [{ label: 'Krafttraining: +8 Höchstleben (bis +40, einmal je Spieltag)', price: 80 }] },
   jewelry: {
     name: 'Juwelier', clerk: 'Juwelier',
     items: [{ label: 'Silberkette (Glücksbringer): +30 Weste', price: 350 }, { label: 'Goldkette (Glücksbringer): +70 Weste', price: 900 }],
@@ -207,6 +207,8 @@ export const SHOPS: Record<ShopKind, ShopDef> = {
 
 export interface ShopCtx {
   stats: PlayerStats;
+  /** Studio, Bibliothek, Kirche (gameplay/wellness.ts): prüft und zahlt selbst. */
+  visit?: (kind: ShopKind, price: number) => BuyResult;
   /** Offene Tankrechnung bezahlen (liefert die Antwort). */
   payFuel?: () => BuyResult;
   /** Hotelzimmer: schlafen (Suite mit Panzerung), liefert die Meldung. */
