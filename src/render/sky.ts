@@ -2,7 +2,11 @@ import * as THREE from 'three';
 
 export const HORIZON_COLOR = 0xcfe3ee;
 
-/** Himmelskuppel mit Farbverlauf, folgt der Kamera. */
+/**
+ * Himmelskuppel, folgt der Kamera: Farbverlauf, Sonnenscheibe mit Streulicht (am Horizont warm), Mond,
+ * dazu eine Wolkendecke aus Rauschen (eine Ebene in der Höhe, zum Horizont hin flach und dunstig), die mit dem Wind zieht.
+ * Uniforms setzt main.ts je Bild (`applyAtmosphere`); `cover` 0.35 heiter … 1 bedeckt.
+ */
 export function createSky() {
   const mat = new THREE.ShaderMaterial({
     side: THREE.BackSide,
@@ -12,6 +16,14 @@ export function createSky() {
       top: { value: new THREE.Color(0x3f82cc) },
       mid: { value: new THREE.Color(0x8fc0e6) },
       horizon: { value: new THREE.Color(HORIZON_COLOR) },
+      sunDir: { value: new THREE.Vector3(0.3, 0.8, 0.35).normalize() },
+      sunColor: { value: new THREE.Color(1, 0.95, 0.85) },
+      moonDir: { value: new THREE.Vector3(-0.3, -0.8, -0.35).normalize() },
+      moon: { value: 0 },
+      cloudLit: { value: new THREE.Color(1, 1, 1) },
+      cloudShade: { value: new THREE.Color(0.62, 0.68, 0.76) },
+      cover: { value: 0.4 },
+      time: { value: 0 },
     },
     vertexShader: /* glsl */ `
       varying vec3 vDir;
@@ -21,56 +33,63 @@ export function createSky() {
       }`,
     fragmentShader: /* glsl */ `
       uniform vec3 top; uniform vec3 mid; uniform vec3 horizon;
+      uniform vec3 sunDir; uniform vec3 sunColor; uniform vec3 moonDir; uniform float moon;
+      uniform vec3 cloudLit; uniform vec3 cloudShade; uniform float cover; uniform float time;
       varying vec3 vDir;
+      float hash(vec2 p) { p = fract(p * vec2(123.34, 456.21)); p += dot(p, p + 45.32); return fract(p.x * p.y); }
+      float noise(vec2 p) {
+        vec2 i = floor(p), f = fract(p); f = f * f * (3.0 - 2.0 * f);
+        return mix(mix(hash(i), hash(i + vec2(1, 0)), f.x), mix(hash(i + vec2(0, 1)), hash(i + vec2(1, 1)), f.x), f.y);
+      }
+      float fbm(vec2 p) {
+        float v = 0.0, a = 0.5;
+        mat2 r = mat2(1.6, 1.2, -1.2, 1.6);
+        for (int i = 0; i < 5; i++) { v += a * noise(p); p = r * p; a *= 0.5; }
+        return v;
+      }
       void main() {
-        float h = clamp(vDir.y, 0.0, 1.0);
+        vec3 d = normalize(vDir);
+        float h = clamp(d.y, 0.0, 1.0);
         vec3 c = mix(horizon, mid, smoothstep(0.0, 0.18, h));
         c = mix(c, top, smoothstep(0.15, 0.75, h));
+        // Streulicht um die Sonne; tief stehende Sonne färbt den Horizont auf ihrer Seite
+        float mu = max(dot(d, sunDir), 0.0);
+        float sunUp = smoothstep(-0.08, 0.05, sunDir.y);
+        float low = 1.0 - smoothstep(0.0, 0.35, sunDir.y);
+        c += sunColor * (pow(mu, 6.0) * (0.12 + 0.35 * low) * (1.0 - h * 0.6) + pow(mu, 80.0) * 0.35) * sunUp * (1.0 - cover * 0.6);
+        // Wolkendecke: Blickstrahl trifft eine Ebene, Koordinaten werden zum Horizont gedehnt
+        float cl = 0.0, shade = 0.0;
+        if (d.y > 0.0) {
+          vec2 uv = d.xz / (d.y + 0.12) * 1.6 + vec2(time * 0.012, time * 0.004);
+          float n = fbm(uv);
+          float th = mix(0.62, 0.3, cover);
+          cl = smoothstep(th, th + 0.22, n) * smoothstep(0.0, 0.14, d.y);
+          // Dichte in Richtung Sonne: der sonnenzugewandte Rand wird hell, die Mitte dunkler
+          float n2 = fbm(uv + sunDir.xz * 0.08);
+          shade = clamp((n2 - n) * 6.0 + 0.5, 0.0, 1.0);
+        }
+        vec3 cc = mix(cloudShade, cloudLit, shade * (1.0 - cover * 0.7));
+        cc += sunColor * pow(mu, 12.0) * 0.6 * sunUp * (1.0 - cl * 0.5); // Silberrand nahe der Sonne
+        // Sonnenscheibe (von Wolken verdeckt), Mond nachts
+        float disc = smoothstep(0.99985, 0.99993, dot(d, sunDir)) * sunUp;
+        c += sunColor * disc * 6.0 * (1.0 - cl);
+        float md = dot(d, moonDir);
+        c += vec3(0.85, 0.9, 1.0) * (smoothstep(0.99975, 0.99985, md) * 1.4 + pow(max(md, 0.0), 200.0) * 0.08) * moon * (1.0 - cl);
+        c = mix(c, cc, cl * 0.95);
         gl_FragColor = vec4(c, 1.0);
         #include <colorspace_fragment>
       }`,
   });
-  const mesh = new THREE.Mesh(new THREE.SphereGeometry(420, 24, 16), mat);
+  const mesh = new THREE.Mesh(new THREE.SphereGeometry(420, 32, 20), mat);
   mesh.renderOrder = -1;
   mesh.frustumCulled = false;
   return mesh;
 }
 
-/** Flache Low-Poly-Wolken, die langsam ziehen und um den Spieler herum wiederholt werden. */
-export class Clouds {
-  readonly group = new THREE.Group();
-  private items: { m: THREE.Group; bx: number; bz: number }[] = [];
-  private t = 0;
-  private static SPAN = 1000;
-  readonly mat: THREE.MeshBasicMaterial;
-
-  constructor(count = 16) {
-    const mat = this.mat = new THREE.MeshBasicMaterial({ color: 0xffffff, fog: false, transparent: true, opacity: 0.92 });
-    const geo = new THREE.BoxGeometry(1, 1, 1);
-    for (let i = 0; i < count; i++) {
-      const c = new THREE.Group();
-      const parts = 3 + Math.floor(Math.random() * 3);
-      for (let p = 0; p < parts; p++) {
-        const b = new THREE.Mesh(geo, mat);
-        b.scale.set(30 + Math.random() * 40, 7 + Math.random() * 6, 20 + Math.random() * 25);
-        b.position.set((p - parts / 2) * 28 + Math.random() * 10, Math.random() * 5, (Math.random() - 0.5) * 18);
-        c.add(b);
-      }
-      c.position.y = 150 + Math.random() * 40;
-      this.group.add(c);
-      this.items.push({ m: c, bx: Math.random() * Clouds.SPAN, bz: Math.random() * Clouds.SPAN });
-    }
-  }
-
-  update(dt: number, px: number, pz: number) {
-    this.t += dt;
-    const S = Clouds.SPAN;
-    for (const it of this.items) {
-      const x = it.bx + this.t * 2.5;
-      it.m.position.x = px + ((((x - px) % S) + S) % S) - S / 2;
-      it.m.position.z = pz + ((((it.bz - pz) % S) + S) % S) - S / 2;
-    }
-  }
+/** Richtung der Sonne am Himmel (geht anders als das Schattenlicht `sunDirection` wirklich unter). */
+export function sunSkyDir(t: number, out = new THREE.Vector3()) {
+  const a = (t - 0.25) * Math.PI * 2;
+  return out.set(Math.cos(a) * 0.8, Math.sin(a), 0.35).normalize();
 }
 
 /** Sterne: Punkte auf der Himmelskuppel, nachts sichtbar. */

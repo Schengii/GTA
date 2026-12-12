@@ -61,7 +61,7 @@ import type { RescueHooks, RescueService } from './traffic/rescue';
 import type { MedicService } from './traffic/medics';
 import { BRIBE, BRIBE_AMMO } from './traffic/hospitalTerms';
 import { BusPassengers } from './traffic/busPassengers';
-import { crownFocus, waterTime, wetUniform } from './render/materials';
+import { crownFocus, skyLook, waterTime, wetUniform } from './render/materials';
 import { showOfferLine } from './ui/hudGoals';
 import { createSpray } from './render/spray';
 import { RANGE_PRICE, RANGE_TIME, ShootingRange } from './gameplay/shootingRange';
@@ -155,7 +155,8 @@ import { loadAircraftModels } from './vehicles/modelLoader';
 import type { AirArms } from './combat/airWeapons';
 import { cordonReady } from './npc/investigation';
 import { airportY, baseY, fieldY } from './world/terrain';
-import { Clouds, HORIZON_COLOR, createSky, createStars } from './render/sky';
+import { HORIZON_COLOR, createSky, createStars, sunSkyDir } from './render/sky';
+import type { PostFx } from './render/post';
 import { angleDelta } from './util/angle';
 import { drawHitboxes } from './combat/hitboxView';
 import { travelSpots } from './world/travelSpots';
@@ -174,6 +175,7 @@ renderer.shadowMap.enabled = true;
 renderer.shadowMap.type = THREE.PCFShadowMap;
 renderer.toneMapping = THREE.NeutralToneMapping;
 renderer.toneMappingExposure = 1.0;
+renderer.info.autoReset = false; // frame() setzt die Zähler einmal je Bild zurück (Nachbearbeitung zeichnet mehrfach)
 document.body.appendChild(renderer.domElement);
 
 const scene = new THREE.Scene();
@@ -185,9 +187,8 @@ scene.fog = fog;
 const camera = new THREE.PerspectiveCamera(65, innerWidth / innerHeight, 0.1, 450);
 
 const sky = createSky();
-const clouds = new Clouds();
 const stars = createStars();
-scene.add(sky, clouds.group, stars);
+scene.add(sky, stars);
 const weather = new Weather();
 const rain = new Rain();
 scene.add(rain.lines);
@@ -642,6 +643,22 @@ const sfx = new Sfx();
 let viewScale = 1;
 /** Einstellungen aus dem Pausenmenü (Lautstärke, Schatten, Grafikstufe). */
 let settings: Settings = (() => { try { return parseSettings(localStorage.getItem(SETTINGS_KEY)); } catch { return { ...DEFAULT_SETTINGS }; } })();
+/** Nachbearbeitung (Leuchten, Farbkorrektur): nachgeladen, solange die Einstellung an ist. */
+let postFx: PostFx | null = null;
+let postLoad: Promise<typeof import('./render/post')> | null = null;
+function syncPostFx() {
+  if (noRender) return;
+  if (!settings.effects) { postFx?.dispose(); postFx = null; return; }
+  const ao = settings.quality === 2;
+  if (postFx && postFx.ao !== ao) { postFx.dispose(); postFx = null; }
+  if (postFx) { postFx.setSize(innerWidth, innerHeight, renderer.getPixelRatio()); return; }
+  postLoad ??= retryLoad(() => import('./render/post'));
+  postLoad.then((m) => {
+    if (!settings.effects || postFx) return;
+    postFx = m.createPostFx(renderer, scene, camera, settings.quality === 2);
+    postFx.setSize(innerWidth, innerHeight, renderer.getPixelRatio());
+  }).catch(() => { /* ohne Effekte weiter */ });
+}
 function applySettings() {
   radio.setVolume(settings.radio); sfx.setVolume(settings.sfx); sfx.setBusVolumes({ motor: settings.motor, siren: settings.sirens, env: settings.ambient });
   sun.castShadow = settings.shadows;
@@ -653,6 +670,7 @@ function applySettings() {
   camera.far = 450 * viewScale; camera.updateProjectionMatrix();
   sky.scale.setScalar(viewScale);
   city.treeReach = qp.treeReach;
+  syncPostFx();
   const diff = DIFFICULTIES[settings.difficulty];
   stats.damageScale = diff.damage; wanted.coolScale = diff.cooling;
   try { localStorage.setItem(SETTINGS_KEY, JSON.stringify(settings)); } catch { /* Speicher gesperrt */ }
@@ -864,6 +882,7 @@ addEventListener('resize', () => {
   camera.aspect = innerWidth / innerHeight;
   camera.updateProjectionMatrix();
   renderer.setSize(innerWidth, innerHeight);
+  postFx?.setSize(innerWidth, innerHeight, renderer.getPixelRatio());
 });
 
 let vy = 0;
@@ -2525,6 +2544,8 @@ const updatePlace = createPlaceLabel(placeEl);
 // Gebiets-Himmel: weich zur Zielstimmung blenden (Tönung, Nebelweite)
 const biomeNow = { r: 1, g: 1, b: 1, amount: 0, near: 0, far: 0 };
 const tintTmp = new THREE.Color();
+const WHITE = new THREE.Color(0xffffff);
+const HEMI_GROUND = new THREE.Color(0x7d7a6c);
 function applyAtmosphere() {
   const a = atmosphereAt(timeOfDay);
   const r = weather.rain, bright = Math.max(0.12, 1 - a.night * 0.88);
@@ -2543,6 +2564,10 @@ function applyAtmosphere() {
   sun.color.copy(a.sun);
   sun.intensity = a.sunIntensity * (1 - 0.65 * r);
   hemi.intensity = a.hemiIntensity * (1 - 0.2 * r) + tunnelLight;
+  // Umgebungslicht in der Farbe des Himmels (nur Farbton, Helligkeit bleibt bei hemiIntensity), Boden nimmt etwas Sonnenfarbe auf
+  const m = skyUniforms.mid.value, mx = Math.max(m.r, m.g, m.b, 1e-3);
+  hemi.color.setRGB(m.r / mx, m.g / mx, m.b / mx).lerp(WHITE, 0.6);
+  hemi.groundColor.copy(HEMI_GROUND).lerp(a.sun, 0.25 * (1 - a.night));
   nightUniform.value = a.night;
   traffic.night = a.night;
   police.night = a.night;
@@ -2551,8 +2576,21 @@ function applyAtmosphere() {
   wetUniform.value += (r - wetUniform.value) * 0.004; // Nässe folgt dem Regen langsam (Boden trocknet später)
   (stars.material as THREE.PointsMaterial).opacity = Math.max(0, a.night * 1.2 - 0.2) * Math.max(0, 1 - r * 2.5); // bei Regen bedeckt
   stars.visible = (stars.material as THREE.PointsMaterial).opacity > 0.01; // spart den Zeichenaufruf tagsüber und bei Regen
-  clouds.mat.color.copy(a.horizon).lerp(new THREE.Color(0xffffff), 1 - a.night * 0.85);
-  overcast(clouds.mat.color, r, bright * 0.9);
+  // Sonne, Mond und Wolken im Himmel; dieselben Werte speisen die Spiegelungen der Glasfassaden
+  const sd = sunSkyDir(timeOfDay, skyUniforms.sunDir.value), sunUp = THREE.MathUtils.smoothstep(sd.y, -0.08, 0.06);
+  skyUniforms.moonDir.value.copy(sd).negate();
+  skyUniforms.moon.value = THREE.MathUtils.smoothstep(-sd.y, 0.0, 0.15) * (1 - r);
+  skyUniforms.sunColor.value.copy(a.sun).multiplyScalar(sunUp * (1 - 0.8 * r));
+  skyUniforms.cover.value = 0.4 + 0.6 * r;
+  skyUniforms.time.value = waterTime.value;
+  skyUniforms.cloudLit.value.copy(a.horizon).lerp(WHITE, 1 - a.night * 0.85).lerp(a.sun, 0.25 * (1 - a.night));
+  overcast(skyUniforms.cloudLit.value, r, bright * 0.9);
+  skyUniforms.cloudShade.value.copy(skyUniforms.cloudLit.value).multiplyScalar(0.62).lerp(skyUniforms.mid.value, 0.25);
+  skyLook.top.value.copy(skyUniforms.top.value);
+  skyLook.horizon.value.copy(skyUniforms.horizon.value);
+  if (sd.y > -0.02) skyLook.sunDir.value.copy(sd); else skyLook.sunDir.value.copy(skyUniforms.moonDir.value);
+  skyLook.sunGlint.value.copy(a.sun).multiplyScalar(sd.y > -0.02 ? sunUp * (1 - r) : 0.08 * skyUniforms.moon.value);
+  postFx?.mood(interior ? 0.3 : a.night, r);
   stars.position.copy(camera.position);
   clockEl.textContent = formatClock(timeOfDay);
   updatePlace(driving ? driving.x : player.position.x, driving ? driving.z : player.position.z, !!interior);
@@ -2695,7 +2733,6 @@ function update(dt: number) {
   sun.target.updateMatrixWorld();
   updateCamera(dt);
   sky.position.copy(camera.position);
-  clouds.update(dt, camera.position.x, camera.position.z);
   pressed.clear();
 }
 
@@ -3065,7 +3102,11 @@ function frame() {
   if (state === 'playing') { const fast = riding && keys.has('KeyY') && (isTrainCar(riding) ? !trainList[riding.track].manual && (trainList[riding.track].nextStop.dist > 150 || trainList[riding.track].atStation !== null) : isTramCar(riding) ? !!trams && (trams.nextStop(riding).dist > 60 || trams.atStop(riding)) : !((ride.nextBusStop(riding)?.d ?? 999) < 45)) ? FAST_RIDE : 1; // Zeitraffer endet vor der Haltestelle
        if (!manualTime) { const st = frameSteps(dt); for (let k = 0; k < fast; k++) for (let j = 0; j < st.n; j++) update(st.h); } } else frozenFrame(dt); // Y im Bus: Zeitraffer
   const seen = driving ?? player.position; crownFocus.value.set(seen.x, (driving ? driving.group.position.y : player.position.y) + 1.5, seen.z);
-  if (!noRender) { city.cull(camera); renderer.render(scene, camera); if (shotPending) saveScreenshot(); }
+  if (!noRender) {
+    city.cull(camera); renderer.info.reset(); // mehrere Durchgänge je Bild (Nachbearbeitung): Zähler selbst zurücksetzen
+    if (postFx) postFx.render(); else renderer.render(scene, camera);
+    if (shotPending) saveScreenshot();
+  }
   frames++;
   perfT += dt;
   if (perfT >= 0.5) {

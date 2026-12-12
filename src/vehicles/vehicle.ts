@@ -1,5 +1,6 @@
 import * as THREE from 'three';
 import { ownGeometry } from '../render/autoDispose';
+import { patchGloss } from '../render/materials';
 import { type Tune, emptyTune, tunedStats } from '../gameplay/tuning';
 import { applyTuneLook } from './tuneLook';
 import { Drivetrain, type EngineKind, driveProfile } from './drivetrain';
@@ -99,7 +100,7 @@ const paxMat = new THREE.MeshLambertMaterial({ vertexColors: true });
 const crewMats = new Map<number, THREE.MeshLambertMaterial>();
 /** Besatzung, Zierstreifen: je Farbe ein geteiltes, nie verändertes Material (wird wie die übrigen geteilten Materialien zusammengefasst). */
 const crewMat = (c: number) => { let m = crewMats.get(c); if (!m) { m = new THREE.MeshLambertMaterial({ color: c }); crewMats.set(c, m); SHARED_MATS.add(m); SHARED_NAMES.set(m, 'crew' + c.toString(16)); } return m; };
-const glassMat = new THREE.MeshPhongMaterial({ color: 0x1a2430, specular: 0x8a9aaa, shininess: 120 });
+const glassMat = patchGloss(new THREE.MeshPhongMaterial({ color: 0x1a2430, specular: 0x8a9aaa, shininess: 120 }), 0.12, 'glass');
 /** Taxi: durchsichtige Scheiben, damit man den Fahrgast auf dem Rücksitz sieht (nicht in SHARED_MATS: wird nicht verschmolzen). */
 const taxiGlassMat = new THREE.MeshLambertMaterial({ color: 0x2a3a4a, transparent: true, opacity: 0.4, depthWrite: false });
 const headMat = new THREE.MeshBasicMaterial({ color: 0xfff3c0 });
@@ -232,7 +233,7 @@ export class Vehicle {
     this.x = x; this.z = z; this.heading = heading;
     this.paint = spec.color;
     this.baseStats = { maxSpeed: spec.maxSpeed, accel: spec.accel, grip: spec.grip, brake: spec.brake, tough: spec.tough ?? 1 };
-    const bodyMat = this.bodyMat = new THREE.MeshPhongMaterial({ color: spec.color, specular: 0x5a5a5a, shininess: 70 });
+    const bodyMat = this.bodyMat = patchGloss(new THREE.MeshPhongMaterial({ color: spec.color, specular: 0x5a5a5a, shininess: 70 }), 0.04, 'paint'); // Klarlack spiegelt Himmel und Sonne
     if (spec.kind === 'bike') this.buildBike(spec, bodyMat);
     else if (spec.kind === 'bus') this.buildBus(spec, bodyMat);
     else if (spec.kind === 'tank') this.buildTank(spec, bodyMat);

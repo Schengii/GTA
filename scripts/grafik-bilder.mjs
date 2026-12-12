@@ -1,0 +1,56 @@
+// Feste Ansichten fotografieren, um Grafikänderungen vorher/nachher zu vergleichen.
+// Aufruf: node scripts/grafik-bilder.mjs <Zielordner> [Port]   (Dev-Server muss auf dem Port laufen, Standard 5199)
+import { chromium } from '@playwright/test';
+import { mkdirSync } from 'node:fs';
+
+const out = process.argv[2] ?? 'test-results/grafik';
+const port = process.argv[3] ?? '5199';
+const only = process.argv[4]; // optional: nur Ansichten, deren Name dies enthält
+mkdirSync(out, { recursive: true });
+
+/** Ansicht: Tageszeit, Regen, Kamera (cx, cy, cz) relativ zum Boden am Blickziel, Blickziel (tx, ty, tz). */
+const VIEWS = [
+  { name: '01-strasse-mittag', t: 0.5, rain: 0, cam: [31, 2.2, 60], at: [31, 1.5, 130] },
+  { name: '02-strasse-abend', t: 0.74, rain: 0, cam: [31, 2.2, 60], at: [31, 1.5, 130] },
+  { name: '03-strasse-nacht', t: 0.9, rain: 0, cam: [31, 2.2, 60], at: [31, 1.5, 130] },
+  { name: '04-strasse-regen', t: 0.45, rain: 1, cam: [31, 2.2, 60], at: [31, 1.5, 130] },
+  { name: '05-kreuzung-oben', t: 0.4, rain: 0, cam: [0, 40, 0], at: [80, 0, 80] },
+  { name: '06-stadt-weit', t: 0.62, rain: 0, cam: [-60, 90, -60], at: [150, 10, 150] },
+  { name: '07-gebaeude-nah', t: 0.55, rain: 0, cam: [40, 1.7, 40], at: [70, 8, 56] },
+  { name: '08-wueste', t: 0.45, rain: 0, cam: [2000, 6, 60], at: [2100, 0, 120], wild: true },
+];
+
+const browser = await chromium.launch({ channel: 'chrome', headless: true, args: ['--use-angle=d3d11', '--enable-gpu', '--ignore-gpu-blocklist'] });
+const page = await browser.newPage({ viewport: { width: 1280, height: 720 } });
+const errors = [];
+page.on('pageerror', (e) => errors.push(e.message));
+await page.goto(`http://localhost:${port}/?seed=1&manual`);
+await page.waitForFunction(() => !!window.__game, null, { timeout: 60_000 });
+await page.evaluate(() => { const q = window.__game; q.ui.start(); q.step(0.05); });
+
+for (const v of VIEWS.filter((x) => !only || x.name.includes(only))) {
+  await page.evaluate((v) => {
+    const q = window.__game;
+    q.tp(v.at[0], v.at[2]);
+    for (let i = 0; i < 6; i++) q.step(0.05);
+    const gy = q.player.position.y - 0.1;
+    window.__gy = v.wild ? gy : 0;
+    q.setTime(v.t);
+    q.weather.rain = v.rain; q.weather.target = v.rain;
+    q.wet.value = v.rain;
+    for (let i = 0; i < 4; i++) q.step(0.05);
+    q.look(v.cam[0], v.cam[1] + (v.wild ? gy : 0), v.cam[2], v.at[0], v.at[1] + (v.wild ? gy : 0), v.at[2]);
+  }, v);
+  await page.waitForTimeout(1500);
+  await page.evaluate((v) => {
+    const q = window.__game;
+    const gy = window.__gy;
+    q.look(v.cam[0], v.cam[1] + gy, v.cam[2], v.at[0], v.at[1] + gy, v.at[2]);
+  }, v);
+  await page.waitForTimeout(600);
+  await page.screenshot({ path: `${out}/${v.name}.png` });
+  const info = await page.evaluate(() => window.__game.info());
+  console.log(v.name, `calls ${info.calls}`, `tris ${Math.round(info.tris / 1000)}k`);
+}
+if (errors.length) console.log('Fehler:', errors.slice(0, 5));
+await browser.close();

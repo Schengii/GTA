@@ -1,0 +1,80 @@
+import * as THREE from 'three';
+import { EffectComposer } from 'three/examples/jsm/postprocessing/EffectComposer.js';
+import { UnrealBloomPass } from 'three/examples/jsm/postprocessing/UnrealBloomPass.js';
+import { OutputPass } from 'three/examples/jsm/postprocessing/OutputPass.js';
+import { ShaderPass } from 'three/examples/jsm/postprocessing/ShaderPass.js';
+import { SceneAOPass } from './ssao';
+
+/**
+ * Nachbearbeitung (nachgeladen, nur mit Einstellung „Lichteffekte“): Szene in ein HDR-Ziel mit Kantenglättung,
+ * Leuchten heller Lichter (Sonne, Glanzpunkte, nachts Fenster, Laternen, Scheinwerfer), dann Tonwertkurve (OutputPass)
+ * und eine Farbkorrektur mit leichter Vignette.
+ */
+export interface PostFx {
+  render(): void;
+  setSize(w: number, h: number, pixelRatio: number): void;
+  /** Stimmung je Bild: Nacht 0..1, Regen 0..1. */
+  mood(night: number, rain: number): void;
+  /** Mit Umgebungsverdeckung erzeugt (Grafikstufe hoch). */
+  readonly ao: boolean;
+  dispose(): void;
+}
+
+const GradeShader = {
+  uniforms: {
+    tDiffuse: { value: null as THREE.Texture | null },
+    uSat: { value: 1.08 },
+    uContrast: { value: 1.06 },
+    uWarm: { value: 0.0 },
+    uVignette: { value: 0.28 },
+  },
+  vertexShader: /* glsl */ `
+    varying vec2 vUv;
+    void main() { vUv = uv; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0); }`,
+  fragmentShader: /* glsl */ `
+    uniform sampler2D tDiffuse; uniform float uSat; uniform float uContrast; uniform float uWarm; uniform float uVignette;
+    varying vec2 vUv;
+    void main() {
+      vec3 c = texture2D(tDiffuse, vUv).rgb;
+      float l = dot(c, vec3(0.2126, 0.7152, 0.0722));
+      c = mix(vec3(l), c, uSat);
+      c = (c - 0.5) * uContrast + 0.5;
+      // Teiltonung: Schatten leicht kühl, Lichter leicht warm (uWarm verstärkt am Abend)
+      vec3 shadowTint = vec3(0.97, 1.0, 1.04), lightTint = vec3(1.03 + uWarm * 0.05, 1.0 + uWarm * 0.01, 0.96 - uWarm * 0.05);
+      c *= mix(shadowTint, lightTint, smoothstep(0.15, 0.85, l));
+      vec2 q = vUv - 0.5;
+      c *= 1.0 - uVignette * smoothstep(0.25, 0.85, dot(q, q) * 2.2);
+      gl_FragColor = vec4(clamp(c, 0.0, 1.0), 1.0);
+    }`,
+};
+
+export function createPostFx(renderer: THREE.WebGLRenderer, scene: THREE.Scene, camera: THREE.PerspectiveCamera, ao: boolean): PostFx {
+  const size = renderer.getDrawingBufferSize(new THREE.Vector2());
+  const target = new THREE.WebGLRenderTarget(size.x, size.y, { type: THREE.HalfFloatType });
+  const composer = new EffectComposer(renderer, target);
+  const scenePass = new SceneAOPass(scene, camera, ao);
+  composer.addPass(scenePass);
+  const bloom = new UnrealBloomPass(new THREE.Vector2(size.x / 2, size.y / 2), 0.3, 0.45, 1.6);
+  composer.addPass(bloom);
+  composer.addPass(new OutputPass());
+  const grade = new ShaderPass(GradeShader);
+  composer.addPass(grade);
+  return {
+    ao,
+    render() { composer.render(); },
+    setSize(w, h, pixelRatio) { composer.setPixelRatio(pixelRatio); composer.setSize(w, h); },
+    mood(night, rain) {
+      // tagsüber leuchtet nur sehr Helles (Sonne, Glanz), nachts schon Fenster und Laternen
+      bloom.threshold = 1.6 - 1.05 * night;
+      bloom.strength = 0.28 + 0.42 * night + 0.15 * rain * night;
+      bloom.radius = 0.45 + 0.2 * night;
+      const dusk = Math.max(0, 1 - Math.abs(night - 0.5) * 2.5);
+      grade.uniforms.uWarm.value = dusk;
+      grade.uniforms.uSat.value = 1.1 - 0.12 * rain - 0.05 * night;
+      grade.uniforms.uContrast.value = 1.06 + 0.03 * night;
+      grade.uniforms.uVignette.value = 0.24 + 0.12 * night;
+      scenePass.intensity = 1 - 0.55 * night - 0.25 * rain;
+    },
+    dispose() { composer.dispose(); scenePass.dispose(); bloom.dispose(); target.dispose(); },
+  };
+}

@@ -5,6 +5,18 @@ import { nightUniform, powerUniform } from './daynight';
 export const wetUniform = { value: 0 };
 
 /**
+ * Himmel für Spiegelungen (Glasfassaden, Lack): Zenit- und Horizontfarbe, Richtung und Farbe der Sonne (nachts Mond).
+ * main.ts setzt die Werte je Bild aus der Tageszeit (`applyAtmosphere`).
+ */
+export const skyLook = {
+  top: { value: new THREE.Color(0x3f82cc) },
+  horizon: { value: new THREE.Color(0xcfe3ee) },
+  sunDir: { value: new THREE.Vector3(0.4, 0.8, 0.35).normalize() },
+  /** Sonnenfarbe mal Helligkeit des Glanzpunkts (0 bei Regen und nachts fast 0). */
+  sunGlint: { value: new THREE.Color(1, 0.95, 0.85) },
+};
+
+/**
  * Erweitert ein MeshLambertMaterial um Weltkoordinaten (vWPos) und Weltnormale (vWN),
  * damit prozedurale Muster (Fenster, Pflaster, Asphalt) ohne Texturen und
  * unabhängig von der Instanz-Skalierung gezeichnet werden können.
@@ -99,16 +111,70 @@ function patch(mat: THREE.MeshLambertMaterial, key: string, fragmentSnippet: str
           p = fract(p * vec2(123.34, 456.21));
           p += dot(p, p + 45.32);
           return fract(p.x * p.y);
-        }`,
+        }
+        // weiches Wertrauschen (Flecken, Verwitterung)
+        float vnoise(vec2 p) {
+          vec2 i = floor(p), f = fract(p);
+          f = f * f * (3.0 - 2.0 * f);
+          return mix(mix(hash21(i), hash21(i + vec2(1.0, 0.0)), f.x), mix(hash21(i + vec2(0.0, 1.0)), hash21(i + vec2(1.0, 1.0)), f.x), f.y);
+        }
+        vec3 gRefl = vec3(0.0); // Spiegelung (Glas): Himmel, Gegenbebauung, Sonnenglanz
+        ${SKY_REFLECT_GLSL}`,
       )
       .replace('#include <color_fragment>', `#include <color_fragment>\n#ifdef USE_FOG\n#define HORIZON_C fogColor\n#else\n#define HORIZON_C vec3(0.55, 0.6, 0.66)\n#endif\n${fragmentSnippet}`)
-      .replace('#include <emissivemap_fragment>', '#include <emissivemap_fragment>\ntotalEmissiveRadiance += gGlow * uNight * uPower + gWet;');
+      .replace('#include <emissivemap_fragment>', '#include <emissivemap_fragment>\ntotalEmissiveRadiance += gGlow * uNight * uPower + gWet + gRefl;');
     shader.uniforms.uNight = nightUniform;
     shader.uniforms.uPower = powerUniform;
     shader.uniforms.uWet = wetUniform;
     shader.uniforms.uTime = waterTime;
+    bindSky(shader.uniforms);
   };
   mat.customProgramCacheKey = () => key;
+  return mat;
+}
+
+/** Was eine glatte Fläche in Richtung R sieht: oben Himmelsverlauf, unten dunkle Stadt, dazu die Sonne als Glanzpunkt. */
+const SKY_REFLECT_GLSL = /* glsl */ `
+  uniform vec3 uSkyTop;
+  uniform vec3 uSkyHor;
+  uniform vec3 uSunDir;
+  uniform vec3 uSunGlint;
+  vec3 skyReflect(vec3 R) {
+    float h = R.y;
+    vec3 up = mix(uSkyHor, uSkyTop, smoothstep(0.0, 0.6, h));
+    vec3 down = mix(uSkyHor * 0.42, vec3(0.08, 0.085, 0.09), smoothstep(0.0, -0.35, h));
+    vec3 c = h > 0.0 ? up : down;
+    float s = max(dot(R, uSunDir), 0.0);
+    return c + uSunGlint * (pow(s, 900.0) * 14.0 + pow(s, 60.0) * 0.35);
+  }`;
+
+function bindSky(u: Record<string, THREE.IUniform>) {
+  u.uSkyTop = skyLook.top;
+  u.uSkyHor = skyLook.horizon;
+  u.uSunDir = skyLook.sunDir;
+  u.uSunGlint = skyLook.sunGlint;
+}
+
+/**
+ * Klarlack bzw. Glas auf Phong-Materialien (Fahrzeuge): Himmel und Sonne spiegeln sich, im flachen Blick stärker (Fresnel).
+ * f0 = Grundspiegelung senkrecht, `key` trennt die Shader-Varianten. Weltnormale kommt aus der View-Matrix, keine Vertexänderung.
+ */
+export function patchGloss<M extends THREE.MeshPhongMaterial>(mat: M, f0: number, key: string): M {
+  mat.onBeforeCompile = (shader) => {
+    shader.fragmentShader = shader.fragmentShader
+      .replace('#include <common>', `#include <common>\n${SKY_REFLECT_GLSL}`)
+      .replace('#include <emissivemap_fragment>', `#include <emissivemap_fragment>
+        {
+          vec3 nW = normalize((vec4(normal, 0.0) * viewMatrix).xyz);
+          vec3 vW = normalize((vec4(normalize(vViewPosition), 0.0) * viewMatrix).xyz);
+          vec3 R = reflect(-vW, nW);
+          float fres = ${f0.toFixed(3)} + (1.0 - ${f0.toFixed(3)}) * pow(1.0 - clamp(dot(vW, nW), 0.0, 1.0), 5.0);
+          totalEmissiveRadiance += skyReflect(R) * fres;
+          diffuseColor.rgb *= 1.0 - fres * 0.5;
+        }`);
+    bindSky(shader.uniforms);
+  };
+  mat.customProgramCacheKey = () => 'gta-gloss-' + key;
   return mat;
 }
 
@@ -170,6 +236,12 @@ export function patchBuildingMaterial(mat: THREE.MeshLambertMaterial) {
         } else if (style == 1) {
           wall *= 1.0 - (step(0.985, fract(y / flH)) + step(0.99, fract(along / (bw * 2.0)))) * 0.15 * kn;
         }
+        // Verwitterung: großflächige Flecken, Regenschlieren unter den Fensterachsen, Dachkante und Sockel dunkler
+        float stain = vnoise(vec2(along * 0.12 + seed * 17.0, y * 0.07));
+        float streakCol = smoothstep(0.55, 0.95, hash21(vec2(floor(along / bw * 2.0), floor(fc) + 3.0)));
+        float streak = streakCol * (0.5 + 0.5 * vnoise(vec2(along * 3.0, y * 0.35))) * (style == 0 ? 0.3 : 1.0);
+        wall *= (0.9 + 0.14 * stain) * (1.0 - 0.1 * streak * kn);
+        wall *= 1.0 - 0.12 * smoothstep(top - 3.0, top, y) * streakCol; // Schmutz läuft von der Attika herab
         float win = 0.0, inner = 0.0, frame = 0.0;
         if (!corner && !attic) {
           if (shop) {
@@ -209,6 +281,22 @@ export function patchBuildingMaterial(mat: THREE.MeshLambertMaterial) {
         float cover = mix(inner + frame * fade, style == 0 ? 0.75 : 0.32, fade);
         diffuseColor.rgb = mix(wall, mix(glass, vec3(0.45, 0.52, 0.6), fade), clamp(cover, 0.0, 1.0) * 0.94);
         diffuseColor.rgb *= mix(1.0, 0.86, uWet);
+        // Glas spiegelt: Fresnel (flacher Blick spiegelt mehr), jede Scheibe minimal verkippt, damit nicht alles ein Spiegel ist
+        {
+          float gm = clamp(cover, 0.0, 1.0) * (lit ? 0.35 : 1.0);
+          vec3 V = normalize(cameraPosition - vWPos);
+          vec3 nn = n;
+          float tilt = (hash21(id + 11.0) - 0.5) * 0.06 * kn;
+          if (xf) nn.z += tilt; else nn.x += tilt;
+          nn.y += (hash21(id + 23.0) - 0.5) * 0.04 * kn;
+          nn = normalize(nn);
+          vec3 R = reflect(-V, nn);
+          float f0 = style == 0 ? 0.16 : shop ? 0.07 : 0.05;
+          float fres = f0 + (1.0 - f0) * pow(1.0 - clamp(dot(V, nn), 0.0, 1.0), 5.0);
+          float amt = gm * fres * (style == 0 ? 1.0 : 0.75);
+          diffuseColor.rgb *= 1.0 - amt * 0.7;
+          gRefl = skyReflect(R) * amt;
+        }
         if (lit) { // Licht je Fenster: meist warmes Glühlicht, dazu kaltweiße LED, bläulicher Fernseher; Helligkeit gestreut
           float h2 = fract(hw * 53.7 + seed * 7.1), h3 = fract(hw * 91.3 + seed * 3.7);
           vec3 tint = h2 < 0.55 ? vec3(1.0, 0.78, 0.46) : h2 < 0.8 ? vec3(1.0, 0.93, 0.78) : h2 < 0.93 ? vec3(0.78, 0.87, 1.0) : vec3(0.5, 0.62, 1.0);
@@ -271,6 +359,13 @@ export function patchAsphaltMaterial(mat: THREE.MeshLambertMaterial) {
       float coarse = hash21(floor(vWPos.xz * 0.15));
       float k = 1.0 - smoothstep(40.0, 110.0, d);
       diffuseColor.rgb *= 1.0 + (fine - 0.5) * 0.14 * k + (coarse - 0.5) * 0.1;
+      // Flickstellen (neuerer, dunklerer Belag), Risse und Ölflecken
+      vec2 pc = floor(vWPos.xz / vec2(3.4, 2.3));
+      float fix = step(0.9, hash21(pc + 5.0));
+      diffuseColor.rgb *= 1.0 - fix * (0.12 + 0.08 * hash21(pc + 9.0));
+      float cr = abs(vnoise(vWPos.xz * 0.45) - 0.5);
+      diffuseColor.rgb *= 1.0 - (1.0 - smoothstep(0.0, 0.018, cr)) * 0.28 * k * step(0.45, vnoise(vWPos.xz * 0.07));
+      diffuseColor.rgb *= 1.0 - smoothstep(0.72, 0.9, vnoise(vWPos.xz * 0.8 + 31.0)) * 0.18 * k;
       // Regen: nasser, dunkler Asphalt mit spiegelnden Pfützen
       vec2 pp = vWPos.xz * 0.2, pi = floor(pp), pf = fract(pp);
       pf = pf * pf * (3.0 - 2.0 * pf);
@@ -327,6 +422,10 @@ export function patchGrassMaterial(mat: THREE.MeshLambertMaterial) {
       float n = hash21(floor(vWPos.xz * 1.5));
       float b = hash21(floor(vWPos.xz * 0.12));
       diffuseColor.rgb *= 1.0 + (n - 0.5) * 0.18 * k + (b - 0.5) * 0.12;
+      // weiche Flecken: sattgrüne und trockene, gelbliche Stellen
+      float dry = vnoise(vWPos.xz * 0.09);
+      diffuseColor.rgb = mix(diffuseColor.rgb, diffuseColor.rgb * vec3(1.18, 1.05, 0.7), smoothstep(0.55, 0.85, dry) * 0.6);
+      diffuseColor.rgb *= 0.92 + 0.16 * vnoise(vWPos.xz * 0.35);
       diffuseColor.rgb *= mix(1.0, 0.85, uWet);
     }
   `);
@@ -347,7 +446,18 @@ export function patchTerrainMaterial(mat: THREE.MeshLambertMaterial) {
       c *= 1.0 + n * 0.14;
       c = mix(c, c * vec3(1.08, 1.0, 0.8), grass * max(0.0, n1) * 0.9);
       float rip = sin(dot(p, vec2(0.62, 0.34)) + sin(p.x * 0.05 + p.y * 0.02) * 3.0);
-      c *= 1.0 + sandy * rip * 0.04 * (1.0 - smoothstep(50.0, 130.0, distance(p, cameraPosition.xz)));
+      float near = 1.0 - smoothstep(50.0, 130.0, distance(p, cameraPosition.xz));
+      c *= 1.0 + sandy * rip * 0.07 * near;
+      // unregelmäßige Flecken in zwei Größen, feine Körnung nah an der Kamera
+      float blot = vnoise(p * 0.045) * 0.6 + vnoise(p * 0.19) * 0.4;
+      c *= 0.9 + 0.2 * blot;
+      c *= 1.0 + (hash21(floor(p * 3.0)) - 0.5) * 0.09 * near;
+      // steile Hänge: Fels statt Gras/Sand, mit Schichtung
+      float slope = 1.0 - clamp(normalize(vWN).y, 0.0, 1.0);
+      float rock = smoothstep(0.22, 0.4, slope + (vnoise(p * 0.08) - 0.5) * 0.16);
+      vec3 rockC = mix(vec3(0.4, 0.37, 0.33), vec3(0.6, 0.48, 0.36), sandy);
+      rockC *= 0.82 + 0.3 * vnoise(vec2(p.x * 0.3 + p.y * 0.3, vWPos.y * 1.6));
+      c = mix(c, rockC, rock * 0.85);
       diffuseColor.rgb = c;
     }
     {

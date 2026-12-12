@@ -1,0 +1,152 @@
+import * as THREE from 'three';
+import { Pass, FullScreenQuad } from 'three/examples/jsm/postprocessing/Pass.js';
+
+/**
+ * Erster Durchgang der Nachbearbeitung: zeichnet die Szene (mit Kantenglättung) in ein eigenes Ziel samt Tiefenpuffer
+ * und dunkelt Ecken und Kontaktzonen ab (Umgebungsverdeckung aus der Tiefe allein: Normale aus den Nachbarpixeln,
+ * kein zweiter Szenendurchgang, daher keine zusätzlichen Draw-Calls). Verdeckung in halber Auflösung, danach
+ * tiefenbewusst weichgezeichnet und mit dem Bild verrechnet. `ao = false`: nur Szene zeichnen.
+ */
+export class SceneAOPass extends Pass {
+  private sceneRT: THREE.WebGLRenderTarget;
+  private aoRT: THREE.WebGLRenderTarget;
+  private aoQuad: FullScreenQuad;
+  private mixQuad: FullScreenQuad;
+  private aoMat: THREE.ShaderMaterial;
+  private mixMat: THREE.ShaderMaterial;
+  /** Stärke 0..1 (nachts weniger, dort fehlt das Umgebungslicht ohnehin). */
+  intensity = 1;
+
+  constructor(private scene: THREE.Scene, private camera: THREE.PerspectiveCamera, public ao: boolean) {
+    super();
+    this.needsSwap = true;
+    this.sceneRT = new THREE.WebGLRenderTarget(1, 1, { type: THREE.HalfFloatType, samples: 4 });
+    this.sceneRT.depthTexture = new THREE.DepthTexture(1, 1, THREE.UnsignedIntType);
+    this.aoRT = new THREE.WebGLRenderTarget(1, 1, { type: THREE.UnsignedByteType, format: THREE.RedFormat });
+    this.aoMat = new THREE.ShaderMaterial({
+      uniforms: {
+        tDepth: { value: this.sceneRT.depthTexture },
+        uInvProj: { value: new THREE.Matrix4() },
+        uProj: { value: new THREE.Matrix4() },
+        uTexel: { value: new THREE.Vector2() },
+        uRadius: { value: 1.6 },
+      },
+      vertexShader: VERT,
+      fragmentShader: /* glsl */ `
+        uniform sampler2D tDepth; uniform mat4 uInvProj; uniform mat4 uProj; uniform vec2 uTexel; uniform float uRadius;
+        varying vec2 vUv;
+        vec3 viewPos(vec2 uv) {
+          float d = texture2D(tDepth, uv).x;
+          vec4 p = uInvProj * vec4(uv * 2.0 - 1.0, d * 2.0 - 1.0, 1.0);
+          return p.xyz / p.w;
+        }
+        void main() {
+          float d0 = texture2D(tDepth, vUv).x;
+          if (d0 >= 0.99999) { gl_FragColor = vec4(1.0); return; }
+          vec3 p = viewPos(vUv);
+          // Normale aus den Nachbarn, je Achse die kleinere Differenz (sonst Ränder an Kanten)
+          vec3 l = p - viewPos(vUv - vec2(uTexel.x, 0.0)), r = viewPos(vUv + vec2(uTexel.x, 0.0)) - p;
+          vec3 b = p - viewPos(vUv - vec2(0.0, uTexel.y)), t = viewPos(vUv + vec2(0.0, uTexel.y)) - p;
+          vec3 dx = abs(l.z) < abs(r.z) ? l : r, dy = abs(b.z) < abs(t.z) ? b : t;
+          vec3 n = normalize(cross(dx, dy));
+          float dist = -p.z;
+          float rad = uRadius * (1.0 + dist * 0.012); // fern etwas größer, sonst verschwindet sie
+          // Halbkugel-Stichproben auf einer Spirale, je Pixel gedreht (Rauschen verschwindet im Weichzeichner)
+          float ign = fract(52.9829189 * fract(dot(gl_FragCoord.xy, vec2(0.06711056, 0.00583715))));
+          vec3 tg = normalize(abs(n.y) < 0.9 ? cross(n, vec3(0.0, 1.0, 0.0)) : cross(n, vec3(1.0, 0.0, 0.0)));
+          vec3 bt = cross(n, tg);
+          float occ = 0.0;
+          float bias = 0.04 + dist * 0.003; // flache Aufkleber (Markierungen) werfen sonst Säume
+          const int N = 12;
+          for (int i = 0; i < N; i++) {
+            float fi = float(i) + ign;
+            float a = fi * 2.39996, s = (fi + 0.5) / float(N);
+            float rr = sqrt(s);
+            vec3 h = vec3(cos(a) * rr, sin(a) * rr, sqrt(max(0.0, 1.0 - s)));
+            vec3 q = p + (tg * h.x + bt * h.y + n * h.z) * rad * mix(0.4, 1.0, s * s);
+            vec4 c = uProj * vec4(q, 1.0);
+            vec2 uv = c.xy / c.w * 0.5 + 0.5;
+            if (uv.x < 0.0 || uv.y < 0.0 || uv.x > 1.0 || uv.y > 1.0) continue;
+            float sz = viewPos(uv).z;
+            float range = smoothstep(0.0, 1.0, rad / abs(p.z - sz));
+            occ += step(q.z + bias, sz) * range;
+          }
+          float ao = 1.0 - occ / float(N);
+          ao = mix(ao, 1.0, smoothstep(90.0, 160.0, dist));
+          gl_FragColor = vec4(ao, ao, ao, 1.0);
+        }`,
+    });
+    this.mixMat = new THREE.ShaderMaterial({
+      uniforms: {
+        tColor: { value: this.sceneRT.texture },
+        tAO: { value: this.aoRT.texture },
+        tDepth: { value: this.sceneRT.depthTexture },
+        uAoTexel: { value: new THREE.Vector2() },
+        uNear: { value: 0.1 }, uFar: { value: 450 },
+        uStrength: { value: 1 },
+        uUseAO: { value: 1 },
+      },
+      vertexShader: VERT,
+      fragmentShader: /* glsl */ `
+        uniform sampler2D tColor; uniform sampler2D tAO; uniform sampler2D tDepth;
+        uniform vec2 uAoTexel; uniform float uNear; uniform float uFar; uniform float uStrength; uniform float uUseAO;
+        varying vec2 vUv;
+        float lin(float d) { float z = d * 2.0 - 1.0; return 2.0 * uNear * uFar / (uFar + uNear - z * (uFar - uNear)); }
+        void main() {
+          vec4 col = texture2D(tColor, vUv);
+          if (uUseAO < 0.5) { gl_FragColor = col; return; }
+          float z0 = lin(texture2D(tDepth, vUv).x);
+          // tiefenbewusster 4x4-Weichzeichner: Nachbarn mit anderer Tiefe zählen kaum
+          float sum = 0.0, wsum = 0.0;
+          for (int x = -1; x <= 2; x++) for (int y = -1; y <= 2; y++) {
+            vec2 o = (vec2(float(x), float(y)) - 0.5) * uAoTexel;
+            float zs = lin(texture2D(tDepth, vUv + o).x);
+            float w = 1.0 / (0.02 + abs(zs - z0) / max(z0, 0.1) * 40.0);
+            sum += texture2D(tAO, vUv + o).r * w; wsum += w;
+          }
+          float ao = sum / wsum;
+          ao = pow(ao, 2.2);
+          gl_FragColor = vec4(col.rgb * mix(1.0, ao, uStrength), col.a);
+        }`,
+    });
+    this.aoQuad = new FullScreenQuad(this.aoMat);
+    this.mixQuad = new FullScreenQuad(this.mixMat);
+  }
+
+  setSize(w: number, h: number) {
+    this.sceneRT.setSize(w, h);
+    const aw = Math.max(1, Math.floor(w / 2)), ah = Math.max(1, Math.floor(h / 2));
+    this.aoRT.setSize(aw, ah);
+    this.aoMat.uniforms.uTexel.value.set(1 / w, 1 / h);
+    this.mixMat.uniforms.uAoTexel.value.set(1 / aw, 1 / ah);
+  }
+
+  render(renderer: THREE.WebGLRenderer, writeBuffer: THREE.WebGLRenderTarget) {
+    renderer.setRenderTarget(this.sceneRT);
+    renderer.clear();
+    renderer.render(this.scene, this.camera);
+    const useAO = this.ao && this.intensity > 0.01;
+    if (useAO) {
+      this.aoMat.uniforms.uProj.value.copy(this.camera.projectionMatrix);
+      this.aoMat.uniforms.uInvProj.value.copy(this.camera.projectionMatrixInverse);
+      renderer.setRenderTarget(this.aoRT);
+      this.aoQuad.render(renderer);
+    }
+    const u = this.mixMat.uniforms;
+    u.uNear.value = this.camera.near; u.uFar.value = this.camera.far;
+    u.uStrength.value = this.intensity; u.uUseAO.value = useAO ? 1 : 0;
+    renderer.setRenderTarget(this.renderToScreen ? null : writeBuffer);
+    this.mixQuad.render(renderer);
+  }
+
+  dispose() {
+    this.sceneRT.depthTexture?.dispose();
+    this.sceneRT.dispose(); this.aoRT.dispose();
+    this.aoMat.dispose(); this.mixMat.dispose();
+    this.aoQuad.dispose(); this.mixQuad.dispose();
+  }
+}
+
+const VERT = /* glsl */ `
+  varying vec2 vUv;
+  void main() { vUv = uv; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0); }`;
