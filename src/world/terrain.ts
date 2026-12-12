@@ -383,12 +383,19 @@ export function terrainSurface(x: number, z: number, y = Infinity): number {
   return best > -Infinity ? best : lowest;
 }
 
+/** Sandstreifen an der Küste (statt Wüste mit Kakteen): niedrig, meernah und mit Wasser höchstens 120 m weiter südlich. */
+export function isShore(x: number, z: number, h = terrainHeight(x, z)) {
+  return h < 1.6 && biomeWeights(x, z).sea > 0.2 && (h < SEA_LEVEL || [30, 60, 90, 120].some((d) => terrainHeight(x, z + d) < SEA_LEVEL));
+}
+
 /** Gebiet an einer Position (für Karte, Atmosphäre, Inhalte). */
 export function biomeAt(x: number, z: number): Biome {
   const dist = distToCity(x, z);
   if (dist === 0) return 'city';
   const w = biomeWeights(x, z);
   const h = terrainHeight(x, z);
+  // Küstenstreifen: auch dort, wo die Wüste rechnerisch knapp überwiegt (siehe world/beach.ts)
+  if (w.sea >= w.hills && isShore(x, z, h)) return h < SEA_LEVEL ? 'sea' : 'beach';
   if (w.sea >= w.hills && w.sea >= w.desert) return h < SEA_LEVEL ? 'sea' : 'beach';
   return w.desert > w.hills ? 'desert' : 'hills';
 }
