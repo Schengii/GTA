@@ -4,6 +4,11 @@ Format nach [Keep a Changelog](https://keepachangelog.com/de/1.1.0/). Versionen 
 
 ## [Unreleased]
 
+### Zufallsereignisse auf der Straße
+- Ab und zu rennt in der Stadt ein Taschendieb davon: einholen, anfahren oder treffen, dann die Tasche zum Opfer zurückbringen (Prämie und XP).
+- Manchmal bleibt ein Wagen mit Panne am Bordstein liegen: daneben E gedrückt halten.
+- Nicht bei Fahndung, Auftrag oder in Innenräumen; beide Ziele sind pink auf der Karte.
+
 ### Nacht weniger überbelichtet
 - Leuchten (Bloom), Fenster, Leuchtreklame, Schilder, Laternen und Fahrzeuglichter nachts gedämpft; dunkle Flächen unverändert.
 

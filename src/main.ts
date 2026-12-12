@@ -5,7 +5,7 @@ import { createPlayerFire } from './combat/playerFire';
 import { createFuel } from './gameplay/fuel';
 import * as THREE from 'three';
 import { ChunkManager, sampleChunkMeshes, setLampNight, setStreetPower } from './world/chunkManager';
-import { BLOCK, ROAD, PRISON_BLOCK, groundHeight, deckNear } from './world/city';
+import { BLOCK, ROAD, PRISON_BLOCK, groundHeight, deckNear, CHUNK_SIZE } from './world/city';
 import { DEFAULT_SETTINGS, QUALITY, SETTINGS_KEY, changeSetting, parseSettings, pixelRatioFor, settingRows, type Settings } from './ui/settings';
 import { Vehicle, VEHICLE_SPECS, type VehicleSpec, collideVehicles, roadConditions, vehicleLightGlow } from './vehicles/vehicle';
 import { createHuman, randomLook } from './npc/human';
@@ -47,7 +47,7 @@ import { weaponIcon } from './ui/weaponIcons';
 import { HitboxDebug } from './combat/debug';
 import { HUMAN } from './combat/hitbox';
 import { createBulletHits } from './combat/bulletWiring';
-import { PedestrianManager, type Ped } from './npc/pedestrians';
+import { PedestrianManager, sidewalkPoint, type Ped } from './npc/pedestrians';
 import { TrafficManager } from './traffic/trafficManager';
 import { CountryTraffic } from './traffic/countryTraffic';
 import { Wildlife } from './world/wildlife';
@@ -69,9 +69,9 @@ import { createSceneBasics } from './render/sceneSetup';
 import { createCarLights } from './render/carLights';
 import { inCityRiver, riverBlockWater, RIVER_SWIM_Y } from './world/river';
 import { CELL } from './world/dims';
-import { CURB_OFFSET, clearCurbSpot } from './world/parking';
+import { CURB_OFFSET, clearCurbSpot, freeParkingSpot } from './world/parking';
 import { boardingTargets, tooFarText } from './gameplay/boarding';
-import { biomeSky, terrainHeight, SEA_LEVEL, PIER_X, PIER_Z, PIER_LEN, tunnelFloorAt } from './world/terrain';
+import { biomeSky, isCityChunk, terrainHeight, SEA_LEVEL, PIER_X, PIER_Z, PIER_LEN, tunnelFloorAt } from './world/terrain';
 import { signalState, grid as powerGrid } from './traffic/signals';
 import { createBlackout, seededRng } from './gameplay/blackout';
 import { createAmbientCrash } from './gameplay/ambientCrash';
@@ -145,6 +145,7 @@ import { esc, money } from './ui/html';
 import type { DutyEnv } from './gameplay/dutyWiring';
 import { createBusiness } from './gameplay/businessWiring';
 import type { BountyRun } from './gameplay/bountyWiring';
+import type { StreetEvents } from './gameplay/streetEvents';
 import { Business, TAXI_BONUS, TUNE_DISCOUNT, perkFree } from './gameplay/business';
 import { AirTraffic } from './traffic/airTraffic';
 import { BridgeWalkers } from './npc/bridgeWalkers';
@@ -1257,6 +1258,7 @@ function footStreetActions(door: FootTargets['door']) {
       const at = bountyRun.entrance;
       if (at && pressed.has('KeyE')) { keys.clear(); startCine({ kind: 'fade', done: () => enterShop('bounty', at.x, at.z) }); }
     }
+    if (!door && !interior && !shopMenu && streetRun?.hint) hintEl.textContent = streetRun.hint;
     if (shopMenu === 'bank' && !interior && !city.atmNear(px0, pz0, 3.5)) { shopMenu = null; renderShopMenu(); }
     const atm = !door && !interior && !shopMenu ? city.atmNear(px0, pz0, 2.4) : null;
     if (atm) {
@@ -2020,7 +2022,7 @@ const shots = createBulletHits({
   shake: (n) => { shakeT = n; },
   cameraHeads: () => camHeads,
   cover: () => (flying?.armor ? 0.2 : 1),
-  foes: () => [...bizRun.foes(), ...(bountyRun?.foes() ?? [])],
+  foes: () => [...bizRun.foes(), ...(bountyRun?.foes() ?? []), ...(streetRun?.foes() ?? [])],
   marks: () => airOps?.marks() ?? [], sanctioned: (x, z) => !!airOps?.sanctioned(x, z),
   onCameraHit: (id) => { // Kamera zerschossen: fällt bis zum Ersatz aus, Gehäuse klappt herunter
     camOff.set(id, CAM_REPAIR);
@@ -2036,7 +2038,7 @@ const playerFire = createPlayerFire({
   camera, scene, bullets, grenades, particles, sfx, pedestrians, loadout, city, vehicles,
   player: () => player, driving: () => driving, indoors: () => !!interior, gunDown, triggerDown, carAim: carAiming, yaw: () => yaw,
   aimAssist, crosshairAssist, crosshairPoint, shotHeard,
-  onShot: (crime) => { progress.shots++; if (crime > 0 && !bizRun.selfDefense(player.position.x, player.position.z) && !bountyRun?.selfDefense(player.position.x, player.position.z)) wanted.offense(crime, { r: 70, heard: true, max: SHOT_HEAT_MAX }); }, // Notwehr am eigenen Laden
+  onShot: (crime) => { progress.shots++; if (crime > 0 && !bizRun.selfDefense(player.position.x, player.position.z) && !bountyRun?.selfDefense(player.position.x, player.position.z) && !streetRun?.selfDefense(player.position.x, player.position.z)) wanted.offense(crime, { r: 70, heard: true, max: SHOT_HEAT_MAX }); }, // Notwehr am eigenen Laden
   noteShot: (x, z) => stalls?.noteShot(x, z),
   crime: (n) => { wanted.offense(n, { r: 40 }); },
   recoil: (t) => { recoilT = t; },
@@ -2282,6 +2284,7 @@ function updateBusiness(dt: number) {
   bizRun.update(dt);
   bountyRun?.update(dt);
   airOps?.update(dt);
+  streetRun?.update(dt);
 }
 /** Unternehmensposten im offenen Menü: am eigenen bzw. käuflichen Laden, beim Makler die Übersicht. */
 function bizItemsNow(kind: ShopKind | null = shopMenu) {
@@ -2304,6 +2307,24 @@ void retryLoad(() => import('./gameplay/airMissionWiring')).then((mod) => {
     clearance: (on) => { police.clearance = on; },
   }, airSave);
 });
+const inCityAt = (x: number, z: number) => isCityChunk(Math.floor(x / CHUNK_SIZE), Math.floor(z / CHUNK_SIZE));
+/** Zufallsereignisse auf der Straße (gameplay/streetEvents.ts): nachgeladen. */
+let streetRun = null as StreetEvents | null;
+void retryLoad(() => import('./gameplay/streetEvents')).then((mod) => {
+  streetRun = mod.createStreetEvents({
+    scene, vehicles, isPlayerCar: (v) => v === driving,
+    player: () => (driving ? { x: driving.x, z: driving.z } : player.position), onFoot: () => !driving && !riding && !flying,
+    // im Testmodus (?manual) nur auf Befehl (`__game.streetEvents.start()`), sonst stören sie die Szenarien
+    allowed: () => !manualTime && state === 'playing' && !interior && !jailer.state && !flying && !riding && !wanted.stars && !stats.dead && !questBusy && missions.phase !== 'active' && !taxiJob.target
+      && inCityAt(driving ? driving.x : player.position.x, driving ? driving.z : player.position.z),
+    inCity: inCityAt, groundHeight: (x, z) => groundHeight(x, z, 0), blocked: (x, z, r) => !!city.pushOutCircle(x, z, r),
+    sidewalk: sidewalkPoint,
+    parking: (x, z) => freeParkingSpot(x, z, (sx, sz) => !vehicles.some((v) => Math.hypot(v.x - sx, v.z - sz) < 7), (bx, bz, r) => !!city.pushOutCircle(bx, bz, r)),
+    holdingUse: () => keys.has('KeyE'), banner, earn: (n) => stats.earn(n), xp: (n) => gainXp(n),
+    alarm: (x, z) => pedestrians.alarm(x, z, 25, 5), rnd: () => Math.random(), targets: mapTargets,
+    goalLine: (t) => { missionEl.textContent = t; },
+  });
+}).catch((e: unknown) => console.error(e));
 let bountyRun = null as BountyRun | null, bountySave: unknown;
 void retryLoad(() => import('./gameplay/bountyWiring')).then((mod) => {
   bountyRun = mod.createBounty({
@@ -2994,7 +3015,7 @@ if (import.meta.env.DEV) input.onKeyDown((e) => {
 });
 
 if (import.meta.env.DEV) void Promise.allSettled([loadInterior(), loadTrams(), loadAircraftModels(), loadAirArms(), cordonReady, phoneReady, buyReady, bigMapReady, dispatchReady, holdupReady, padConnected() ? loadPad() : null]).finally(() => installDebugApi({ // Tests starten erst, wenn Innenräume und Straßenbahn da sind
-  get bounty() { return bountyRun; }, get airOps() { return airOps; },
+  get bounty() { return bountyRun; }, get airOps() { return airOps; }, get streetEvents() { return streetRun; },
   biz: bizRun, bizItems: () => bizItemsNow(interior?.kind ?? null).map((it) => it.label), runBizItem: (i: number) => bizItemsNow(interior?.kind ?? null)[i]?.run(),
   progress,
   ramps,
