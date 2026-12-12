@@ -4,6 +4,9 @@ Format nach [Keep a Changelog](https://keepachangelog.com/de/1.1.0/). Versionen 
 
 ## [Unreleased]
 
+### Nächtliche Skyline
+- Ferne Hochhäuser leuchten nachts mit gemitteltem Fensterlicht je Geschossgruppe (vorher ab rund 250 m schwarz), ohne Flimmern.
+
 ### Wind und Nässe
 - Baumkronen und Stämme wiegen sich im Wind (Phase je Baum), bei Regen und Gewitter stärker.
 - Autolack glänzt bei Nässe stärker und wird oben etwas dunkler.

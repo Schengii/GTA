@@ -22,6 +22,7 @@ const VIEWS = [
   { name: '11-meer-abend', t: 0.72, rain: 0, cam: [300, 8, 1500], at: [300, 0, 1800], wild: true },
   { name: '12-strasse-nass-abend', t: 0.71, rain: 0.6, cam: [40, 1.7, 40], at: [70, 3, 56] },
   { name: '13-gegenlicht-abend', t: 0.705, rain: 0, cam: [300, 38, 55], sun: true },
+  { name: '14-skyline-nacht', t: 0.9, rain: 0, cam: [-60, 90, -60], at: [150, 10, 150] },
   { name: '08-wueste', t: 0.45, rain: 0, cam: [2000, 6, 60], at: [2100, 0, 120], wild: true },
 ];
 

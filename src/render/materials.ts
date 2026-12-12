@@ -327,6 +327,13 @@ export function patchBuildingMaterial(mat: THREE.MeshLambertMaterial) {
           diffuseColor.rgb = mix(vec3(0.08), neon * 0.55, 0.25 + 0.55 * letters);
           gGlow += neon * (0.25 + 2.2 * letters) * kn;
         }
+        // Ferne: einzelne Fenster wären kleiner als ein Pixel (Flimmern), daher gemitteltes Licht je Gebäude und Gruppe von drei Geschossen
+        if (fade > 0.0 && !corner && !attic) {
+          float grp = hash21(vec2(floor(row / 3.0), floor(along / 9.0)) + floor(vBC.xz) * 0.13);
+          float share = (0.25 + 0.6 * grp) * (0.6 + 0.4 * seed);
+          vec3 warm = mix(vec3(1.0, 0.78, 0.5), vec3(0.85, 0.9, 1.0), step(0.7, hash21(vec2(seed, floor(row / 3.0)))));
+          gGlow += warm * share * fade * (shop ? 0.5 : 0.32);
+        }
         if (lit) { // Licht je Fenster: meist warmes Glühlicht, dazu kaltweiße LED, bläulicher Fernseher; Helligkeit gestreut
           float h2 = fract(hw * 53.7 + seed * 7.1), h3 = fract(hw * 91.3 + seed * 3.7);
           vec3 tint = h2 < 0.55 ? vec3(1.0, 0.78, 0.46) : h2 < 0.8 ? vec3(1.0, 0.93, 0.78) : h2 < 0.93 ? vec3(0.78, 0.87, 1.0) : vec3(0.5, 0.62, 1.0);
