@@ -4,6 +4,10 @@ Format nach [Keep a Changelog](https://keepachangelog.com/de/1.1.0/). Versionen 
 
 ## [Unreleased]
 
+### Crew-Funk und Statistik
+- Bankraub: Hacker, Fahrer und Schütze melden sich unterwegs per Funk; der Profi-Fahrer legt den Weg zum Versteck aufs Navi.
+- Statistik zeigt Krafttraining und einen aktiven Segen; neuer Erfolg „Bestform“.
+
 ### Mehr Zufallsereignisse
 - Überfall auf Passanten: Kommt man näher, flieht der Räuber mit der Beute und lässt sich stellen.
 - Polizeiverfolgung: Wer den Flüchtigen abfängt, bekommt eine Belohnung.

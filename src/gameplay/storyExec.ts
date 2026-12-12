@@ -14,6 +14,8 @@ export interface StoryExecEnv {
   /** Fahndungshitze (schon in der aktuellen Skala). */
   crime: (amount: number) => void;
   banner: (text: string) => void;
+  /** Markierung fürs Navi setzen. */
+  route: (x: number, z: number) => void;
   /** Fahrzeug, in dem der Spieler gerade sitzt. */
   driving: () => Vehicle | null;
   /** Spieler steigt aus (Position neben dem Fahrzeug). */
@@ -31,6 +33,7 @@ export function runStoryCommands(cmds: Cmd[], env: StoryExecEnv) {
     else if (c.cmd === 'money') env.reward(c.amount);
     else if (c.cmd === 'heat') env.crime(c.amount * STORY_HEAT_FACTOR);
     else if (c.cmd === 'banner') env.banner(c.text);
+    else if (c.cmd === 'route') env.route(c.x, c.z);
     else if (c.cmd === 'spawn') {
       const v = new Vehicle({ ...VEHICLE_SPECS[c.spec], color: COLORS[c.spec] ?? 0xd9d2b0 }, c.x, c.z, 0);
       env.scene.add(v.group);

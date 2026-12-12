@@ -6,6 +6,7 @@ import { stuntCount } from '../gameplay/stunts';
 import { ramps } from '../world/ramps';
 import { COLLECTIBLE_COUNT, foundCount } from '../world/collectibles';
 import { money as fmtMoney } from './html';
+import { FITNESS_MAX } from '../gameplay/wellness';
 import { completionPercent, type CompletionPart } from '../gameplay/completion';
 
 /** Zeilen der Statistikseite im Menü (Beschriftung, Wert). */
@@ -23,6 +24,8 @@ export function statRows(progress: ProgressData, money: number, earned: number, 
     ['Überfälle (Passanten / Läden)', `${progress.muggings} / ${progress.holdups}`],
     ['Verkaufte Autos', String(progress.carsSold)],
     ['Level', `${levelInfo(progress.xp).level} (${progress.xp} XP)`],
+    ['Krafttraining', `${progress.fitness} / ${FITNESS_MAX}`],
+    ...(progress.blessed ? [['Segen', 'aktiv (nächster Verlust halbiert)'] as [string, string]] : []),
     ['Gestorben', String(progress.deaths)],
     ['Festgenommen', String(progress.busted)],
     ['Geld eingenommen', fmtMoney(earned)],
