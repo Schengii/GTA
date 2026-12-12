@@ -1,9 +1,10 @@
 import { hashCoords, makeRng } from './rng';
 import { filterProps } from './propFilter';
 import { CHUNK_SIZE } from './dims';
-import { BRIDGE_DECK, BRIDGE_HALF, BRIDGE_WIDTH, SEA_LEVEL, TUNNEL_COVER, TUNNEL_HALF, TUNNEL_HEIGHT, TUNNEL_INNER, TUNNEL_X, TUNNEL_Z, tunnelGapBand, tunnelGapX, PIER_DECK, PIER_HALF, PIER_LAND, PIER_LEN, PIER_X, PIER_Z, WILD_ROAD_SPACING, ROAD_OFFSET, biomeWeights, bridgeNear, fbm, roadDistance as rawRoadDistance, highwayDist, baseDist, airportDist, fieldDist, terrainHeight, tunnelFloorAt } from './terrain';
+import { BRIDGE_DECK, BRIDGE_HALF, BRIDGE_WIDTH, SEA_LEVEL, TUNNEL_COVER, TUNNEL_HALF, TUNNEL_HEIGHT, TUNNEL_INNER, TUNNEL_X, TUNNEL_Z, tunnelGapBand, tunnelGapX, PIER_DECK, PIER_HALF, PIER_LAND, PIER_LEN, PIER_X, PIER_Z, WILD_ROAD_SPACING, ROAD_OFFSET, biomeWeights, bridgeNear, fbm, roadDistance as rawRoadDistance, highwayDist, baseDist, airportDist, fieldDist, isShore, terrainHeight, tunnelFloorAt } from './terrain';
 import { addHighway } from './highway';
 import { addMilitaryBase } from './military';
+import { addBeach } from './beach';
 import { addAirport } from './airport';
 import { addAirfield } from './airfield';
 /** Abstand zur nächsten Straße, die Autobahn zählt mit (ihr Rand liegt 11 m von der Mitte, daher −6 als Puffer). */
@@ -45,7 +46,7 @@ export function fillWild(data: ChunkData, cx: number, cz: number) {
       const forest = fbm(x * 0.004, z * 0.004, 61, 2);
       if (forest > 0.48 && r1 < 0.85) tree(x, h, z, 1.3 + r2 * 1.0, r3 < 0.55 ? 0 : 1);
       else if (r1 < 0.93) { const s = 0.8 + r2 * 2.2; P(x, h - 0.3, z, s * 1.4, s, s * 1.1, r3 < 0.5 ? 0xd2ccbe : 0xc0baab, 'rock'); data.colliders.push({ x, z, r: s * 0.6, h: s * 0.7, y: h }); }
-    } else if (w.desert > 0.5) {
+    } else if (w.desert > 0.5 && !isShore(x, z, h)) {
       if (r1 < 0.35) { // Kaktus: Stamm und Arme
         const s = 0.9 + r2 * 0.9;
         P(x, h, z, 0.35 * s, 2.6 * s, 0.35 * s, 0x3f7d3a);
@@ -54,7 +55,7 @@ export function fillWild(data: ChunkData, cx: number, cz: number) {
         data.colliders.push({ x, z, r: 0.35 * s, h: 2.6 * s, y: h });
       } else if (r1 < 0.5) { const s = 0.7 + r2 * 2.0; P(x, h - 0.2, z, s * 1.5, s, s * 1.2, r3 < 0.5 ? 0xb89a6a : 0xa98757, 'rock'); data.colliders.push({ x, z, r: s * 0.65, h: s * 0.8, y: h }); }
       else if (r1 < 0.62) P(x, h, z, 0.9, 0.35, 0.9, 0x8a7a4a); // Trockenbusch
-    } else if (w.sea > 0.5 && h < 3.2) {
+    } else if (isShore(x, z, h) || (w.sea > 0.5 && h < 3.2)) {
       if (r1 < 0.12) { // Palme
         const s = 1 + r2 * 0.5, lean = (r3 - 0.5) * 0.6;
         P(x, h, z, 0.3 * s, 5 * s, 0.3 * s, 0x7a5b3a);
@@ -106,6 +107,8 @@ export function fillWild(data: ChunkData, cx: number, cz: number) {
       data.colliders.push({ x: sx, z: sz, r: 1.8, h: 4.5, y: base });
     }
   }
+
+  addBeach(data, cx, cz, P);
 
   // Strand-Kioske (eigener Zufallsstrom, damit die übrige Wildnis unverändert bleibt)
   const krng = makeRng(hashCoords(cx, cz, 998));
@@ -164,7 +167,7 @@ export function fillWild(data: ChunkData, cx: number, cz: number) {
     if (biomeWeights(x0 + CHUNK_SIZE / 2, z0 + CHUNK_SIZE / 2).desert > 0.5) {
       for (let i = 0; i < 4; i++) {
         const dx = x0 + lrng() * CHUNK_SIZE, dz = z0 + lrng() * CHUNK_SIZE, r1 = lrng();
-        if (roadDistance(dx, dz) < 24 || biomeWeights(dx, dz).desert < 0.7) continue;
+        if (roadDistance(dx, dz) < 24 || biomeWeights(dx, dz).desert < 0.7 || isShore(dx, dz)) continue;
         const dh = terrainHeight(dx, dz), L = 18 + r1 * 16;
         P(dx, dh - 0.1, dz, L, 0.5, L * 0.55, 0xd8bf86); P(dx + 1, dh + 0.3, dz - 1, L * 0.62, 0.45, L * 0.34, 0xe0c88f); P(dx + 2, dh + 0.7, dz - 2, L * 0.3, 0.35, L * 0.16, 0xe6d198);
       }

@@ -4,6 +4,10 @@ Format nach [Keep a Changelog](https://keepachangelog.com/de/1.1.0/). Versionen 
 
 ## [Unreleased]
 
+### Strandleben
+- Küste als Sandstrand: keine Kakteen und Dünen mehr am Wasser, dafür Palmen, Schirme, Badegäste, Volleyballfelder und Schwimmer; die Ortsanzeige nennt ihn „Strand“.
+- Holzpromenade vor dem Pier mit Laternen, Bänken und Palmen.
+
 ### Zufallsereignisse auf der Straße
 - Ab und zu rennt in der Stadt ein Taschendieb davon: einholen, anfahren oder treffen, dann die Tasche zum Opfer zurückbringen (Prämie und XP).
 - Manchmal bleibt ein Wagen mit Panne am Bordstein liegen: daneben E gedrückt halten.
