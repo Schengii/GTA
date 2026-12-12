@@ -1,5 +1,38 @@
 import * as THREE from 'three';
 
+/**
+ * Gewitter bei starkem Regen (über `STORM_RAIN`): in zufälligen Abständen ein Blitz aus zwei bis drei kurzen Zuckungen.
+ * `flash` 0..1 hellt Himmel und Umgebungslicht auf; `thunder` meldet je Blitz einmal die Verzögerung des Donners (s).
+ */
+export const STORM_RAIN = 0.85;
+export class Lightning {
+  flash = 0;
+  private wait = 12;
+  private t = -1;
+  private pulses: number[] = [];
+  constructor(private rand: () => number = Math.random) {}
+  /** Liefert die Donnerverzögerung in Sekunden, wenn gerade ein Blitz beginnt, sonst null. */
+  update(dt: number, rain: number): number | null {
+    let thunder: number | null = null;
+    if (this.t >= 0) {
+      this.t += dt;
+      this.flash = 0;
+      for (const p of this.pulses) { const d = this.t - p; if (d >= 0 && d < 0.12) this.flash = Math.max(this.flash, 1 - d / 0.12); }
+      if (this.t > this.pulses[this.pulses.length - 1] + 0.12) { this.t = -1; this.flash = 0; }
+    } else if (rain > STORM_RAIN) {
+      this.wait -= dt;
+      if (this.wait <= 0) {
+        this.wait = 8 + this.rand() * 22;
+        const n = 2 + Math.floor(this.rand() * 2);
+        this.pulses = Array.from({ length: n }, (_, i) => i * (0.09 + this.rand() * 0.12));
+        this.t = 0;
+        thunder = 0.6 + this.rand() * 3.5;
+      }
+    } else { this.flash = 0; this.wait = Math.max(this.wait, 6); }
+    return thunder;
+  }
+}
+
 /** Wetterzustand: Regenstärke gleitet sanft auf ein zufällig wechselndes Ziel zu. */
 export class Weather {
   /** Aktuelle Regenstärke 0..1. */

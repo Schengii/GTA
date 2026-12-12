@@ -16,10 +16,10 @@ describe('Einstellungen', () => {
   it('schaltet Schatten um und beschriftet Zeilen', () => {
     const s = changeSetting(DEFAULT_SETTINGS, 'shadows', 1);
     expect(s.shadows).toBe(false);
-    expect(settingRows(s).map((r) => r.value)).toEqual(['normal', '100 %', '100 %', '100 %', '100 %', '100 %', 'aus', 'hoch', '100 %', 'aus', 'an', 'an']);
+    expect(settingRows(s).map((r) => r.value)).toEqual(['normal', '100 %', '100 %', '100 %', '100 %', '100 %', 'aus', 'hoch', 'an', '100 %', 'aus', 'an', 'an']);
   });
   it('Motor, Sirenen und Umgebung sind einzeln einstellbar und alte Spielstände ohne diese Werte laden mit 100 %', () => {
-    expect(parseSettings('{"radio":0.5,"sfx":0.7,"shadows":false}')).toEqual({ difficulty: 1, radio: 0.5, sfx: 0.7, motor: 1, sirens: 1, ambient: 1, shadows: false, quality: 2, mouse: 1, invertY: false, crashes: true, blackouts: true });
+    expect(parseSettings('{"radio":0.5,"sfx":0.7,"shadows":false}')).toEqual({ difficulty: 1, radio: 0.5, sfx: 0.7, motor: 1, sirens: 1, ambient: 1, shadows: false, quality: 2, mouse: 1, invertY: false, crashes: true, blackouts: true, effects: true });
     let s = { ...DEFAULT_SETTINGS };
     s = changeSetting(s, 'motor', -1); s = changeSetting(s, 'motor', -1);
     s = changeSetting(s, 'sirens', -1);
@@ -55,6 +55,10 @@ describe('Einstellungen', () => {
     const s = changeSetting(changeSetting(DEFAULT_SETTINGS, 'crashes', 1), 'blackouts', 1);
     expect(s).toMatchObject({ crashes: false, blackouts: false });
     expect(settingRows(s).filter((r) => r.key === 'crashes' || r.key === 'blackouts').map((r) => r.value)).toEqual(['aus', 'aus']);
+    // Lichteffekte: an als Standard, alte Einstellungen ohne Wert laden mit an, umschaltbar
+    expect(parseSettings('{}').effects).toBe(true);
+    expect(parseSettings('{\"effects\":false}').effects).toBe(false);
+    expect(changeSetting(DEFAULT_SETTINGS, 'effects', 1).effects).toBe(false);
     expect(parseSettings(JSON.stringify(s))).toEqual(s);
   });
   it('Grafikstufe: niedrigere Stufe kostet nie mehr (Pixel, Schattenkarte, Sichtweite)', () => {

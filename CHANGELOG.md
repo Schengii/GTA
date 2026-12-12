@@ -4,6 +4,17 @@ Format nach [Keep a Changelog](https://keepachangelog.com/de/1.1.0/). Versionen 
 
 ## [Unreleased]
 
+### Grafik (Licht und Atmosphäre)
+- Himmel mit Sonnenscheibe, Streulicht (am Abend warm am Horizont), Mond und weichen, ziehenden Wolken aus Rauschen statt Quaderwolken; bei Regen bedeckt.
+- Glasfassaden und Schaufenster spiegeln Himmel, Gegenbebauung und Sonne (im flachen Blick stärker), Scheiben leicht verkippt. Fassaden mit Flecken und Regenschlieren.
+- Autolack und Scheiben spiegeln Himmel und Sonne (Klarlack).
+- Asphalt mit Flickstellen, Rissen und Ölflecken; Gelände mit Fels an steilen Hängen, Flecken und Körnung; Rasen mit trockenen Stellen.
+- Umgebungslicht in der Farbe des Himmels (bläuliche Schatten am Tag, violett in der Dämmerung).
+- Neue Einstellung „Lichteffekte und Farbkorrektur“ (Standard an): Leuchten heller Lichter (nachts Fenster, Laternen), Farbkorrektur, Vignette; auf Stufe „hoch“ dazu Umgebungsverdeckung (Kontaktschatten an Kanten, unter Autos, an Bäumen) aus dem Tiefenpuffer, ohne zusätzliche Draw-Calls der Szene. Nachgeladen, zählt nicht zum Start-Bundle.
+- Nachts leuchtende Ladenschilder über den Schaufenstern (farbig, mit Schriftblöcken).
+- Gewitter bei Starkregen: Blitze hellen Himmel und Stadt auf, Donner folgt verzögert. Morgendunst kurz nach Sonnenaufgang.
+- `scripts/grafik-bilder.mjs`: feste Ansichten fotografieren (Vorher-Nachher-Vergleich).
+
 ### Hinzugefügt (Navi und Schwierigkeit)
 - Das Navi zeigt den Weg entlang der Straßen auf Minikarte und großer Karte, mit Länge; vorher gab es nur eine gestrichelte Luftlinie auf der großen Karte. Im Umland bleibt es bei der Luftlinie.
 - Schwierigkeitsgrad in den Einstellungen (leicht, normal, schwer): Schaden, Abkühlen der Fahndung und Geldverlust. „Normal“ entspricht dem bisherigen Spiel.

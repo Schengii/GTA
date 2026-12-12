@@ -207,5 +207,7 @@ export class Sfx {
   /** Nachladen: zwei kurze Klicks. */
   click() { this.noise(0.03, 0.35, 4200, 'highpass'); setTimeout(() => this.noise(0.03, 0.3, 3600, 'highpass'), 90); }
   /** Aufprall, Stärke grob in m/s. */
+  /** Donner: langes, tiefes Grollen (je weiter weg, desto leiser und dumpfer). */
+  thunder(delay: number) { this.noise(2.6, Math.max(0.25, 0.9 - delay * 0.15), 220 - delay * 30, 'lowpass'); }
   crash(strength: number) { this.noise(0.25, Math.min(1, strength / 20), 350, 'lowpass'); }
 }
