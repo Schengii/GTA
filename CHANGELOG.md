@@ -4,12 +4,15 @@ Format nach [Keep a Changelog](https://keepachangelog.com/de/1.1.0/). Versionen 
 
 ## [Unreleased]
 
+### Skyline
+- Hochhäuser enden verschieden: Spitze mit Mast, Kupfer- oder Ziegeldach, schwebendes Dach, Zwillingsaufbau, Wasserturm oder Flachdach.
+
 ### Innenräume
 - Eigenes Raumlicht statt überstrahlter Räume: Sonne aus, gedimmte Lampen, unabhängig von Tageszeit und Wetter.
 - Kundschaft in Imbiss, Café, Bank und Kiosk; bei Überfall und Alarm heben alle die Hände.
 
 ### Flughafen-Vorfeld
-- Helles Betonvorfeld mit Plattenfugen statt schwarzer Fläche, rote Sicherheitslinien an den Jet-Standplätzen, Einweiser in Warnwesten.
+- Helles Betonvorfeld mit Plattenfugen statt schwarzer Fläche, rote Sicherheitslinien an den Jet-Standplätzen.
 
 ### Strandleben
 - Küste als Sandstrand: keine Kakteen und Dünen mehr am Wasser, dafür Palmen, Schirme, Badegäste, Volleyballfelder und Schwimmer; die Ortsanzeige nennt ihn „Strand“.
