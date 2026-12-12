@@ -43,7 +43,7 @@ function paintLamps() {
   if (!streetPower) { lampMat.color.copy(LAMP_DEAD); return; }
   // Dämmerungsschalter: tagsüber aus (helles Glas), ab halber Dämmerung an, nachts über 1 (leuchtet mit den Lichteffekten)
   const on = THREE.MathUtils.smoothstep(lampNight, 0.25, 0.5);
-  lampMat.color.copy(LAMP_DAY).lerp(LAMP_ON, on).multiplyScalar(1 + 1.8 * on * lampNight);
+  lampMat.color.copy(LAMP_DAY).lerp(LAMP_ON, on).multiplyScalar(1 + 1.0 * on * lampNight);
 }
 export function setStreetPower(on: boolean) { streetPower = on; paintLamps(); }
 /** Nachtanteil 0..1 aus der Tageszeit (main.ts `applyAtmosphere`). */

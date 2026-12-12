@@ -50,11 +50,11 @@ export function createSceneBasics(scene: THREE.Scene) {
     const hs = Math.sin(car.heading), hc = Math.cos(car.heading), hy = car.group.position.y;
     headlight.position.set(car.x + hs * 1.8, hy + 0.9, car.z + hc * 1.8);
     headlight.target.position.set(car.x + hs * 24, hy - 0.2, car.z + hc * 24);
-    headlight.intensity = 90 * night;
+    headlight.intensity = 60 * night;
     beamCone.visible = true;
     beamCone.position.set(car.x + hs * 2.2, hy + 0.75, car.z + hc * 2.2);
     beamCone.rotation.set(0.04, car.heading, 0, 'YXZ');
-    (beamCone.material as THREE.MeshBasicMaterial).opacity = 0.22 * night * (1 + rain);
+    (beamCone.material as THREE.MeshBasicMaterial).opacity = 0.13 * night * (1 + rain);
   }
   return { hemi, headlight, beamCone, sun, ground, water, aimHeadlight };
 }

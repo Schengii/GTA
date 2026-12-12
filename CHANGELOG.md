@@ -4,6 +4,9 @@ Format nach [Keep a Changelog](https://keepachangelog.com/de/1.1.0/). Versionen 
 
 ## [Unreleased]
 
+### Nacht weniger überbelichtet
+- Leuchten (Bloom), Fenster, Leuchtreklame, Schilder, Laternen und Fahrzeuglichter nachts gedämpft; dunkle Flächen unverändert.
+
 ### Grafikfehler
 - Zielmarker blenden nah an der Kamera aus (vorher lila Vollbild).
 - Umgebungsverdeckung ohne Punktrauschen und mit kleineren Höfen.

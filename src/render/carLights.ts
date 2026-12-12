@@ -53,7 +53,7 @@ export function placeCarLights(cars: readonly LitCar[], skip: LitCar | null, nig
     const s = Math.sin(c.heading), co = Math.cos(c.heading), half = c.spec.length / 2, y = c.group.position.y + 0.05;
     const fade = k * wet * Math.min(1, (LIGHT_REACH - d) / 30); // am Rand der Reichweite ausblenden statt springen
     const bike = c.spec.kind === 'bike', hw = bike ? 2.2 : Math.max(3.4, c.spec.width * 1.9);
-    out.push({ x: c.x + s * (half - 0.2), y, z: c.z + co * (half - 0.2), heading: c.heading, w: hw, l: HEAD_LEN, r: 0.8 * fade, g: 0.74 * fade, b: 0.56 * fade });
+    out.push({ x: c.x + s * (half - 0.2), y, z: c.z + co * (half - 0.2), heading: c.heading, w: hw, l: HEAD_LEN, r: 0.55 * fade, g: 0.51 * fade, b: 0.39 * fade });
     const tail = (c.braking ? 0.55 : 0.28) * fade;
     out.push({ x: c.x - s * (half - 0.1), y, z: c.z - co * (half - 0.1), heading: c.heading + Math.PI, w: c.spec.width * 1.3, l: TAIL_LEN, r: tail, g: tail * 0.08, b: tail * 0.06 });
   }

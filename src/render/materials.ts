@@ -175,7 +175,7 @@ function patch(mat: THREE.MeshLambertMaterial, key: string, fragmentSnippet: str
         ${SKY_REFLECT_GLSL}`,
       )
       .replace('#include <color_fragment>', `#include <color_fragment>\n#ifdef USE_FOG\n#define HORIZON_C fogColor\n#else\n#define HORIZON_C vec3(0.55, 0.6, 0.66)\n#endif\n${fragmentSnippet}`)
-      .replace('#include <emissivemap_fragment>', '#include <emissivemap_fragment>\ntotalEmissiveRadiance += gGlow * uNight * uPower + gWet + gRefl;');
+      .replace('#include <emissivemap_fragment>', '#include <emissivemap_fragment>\ntotalEmissiveRadiance += gGlow * uNight * uPower * 0.72 + gWet + gRefl;');
     shader.uniforms.uNight = nightUniform;
     shader.uniforms.uPower = powerUniform;
     shader.uniforms.uWet = wetUniform;

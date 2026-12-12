@@ -116,7 +116,7 @@ const LIGHT_BASE = [[headMat, new THREE.Color(0xfff3c0)], [tailMat, new THREE.Co
  * Tagsüber bleiben die Farben wie gebaut. Einmal je Bild aus main.ts (`applyAtmosphere`).
  */
 export function vehicleLightGlow(night: number) {
-  const k = [1 + 2.6 * night, 1 + 2.2 * night, 1 + 3 * night];
+  const k = [1 + 1.6 * night, 1 + 1.4 * night, 1 + 2 * night];
   LIGHT_BASE.forEach(([m, c], i) => m.color.copy(c).multiplyScalar(k[i]));
 }
 const trimMat = new THREE.MeshLambertMaterial({ color: 0x23262b });

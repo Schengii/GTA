@@ -80,9 +80,9 @@ export function createPostFx(renderer: THREE.WebGLRenderer, scene: THREE.Scene, 
     setSize(w, h, pixelRatio) { composer.setPixelRatio(pixelRatio); composer.setSize(w, h); },
     mood(night, rain) {
       // tagsüber leuchtet nur sehr Helles (Sonne, Glanz), nachts schon Fenster und Laternen
-      bloom.threshold = 1.6 - 0.8 * night + 0.25 * rain * night; // nasse, helle Markierungen sollen nicht ausbrennen
-      bloom.strength = 0.28 + 0.32 * night;
-      bloom.radius = 0.45 + 0.2 * night;
+      bloom.threshold = 1.6 - 0.4 * night + 0.25 * rain * night; // nasse, helle Markierungen sollen nicht ausbrennen
+      bloom.strength = 0.28 + 0.1 * night;
+      bloom.radius = 0.45 + 0.05 * night;
       const dusk = Math.max(0, 1 - Math.abs(night - 0.5) * 2.5);
       grade.uniforms.uWarm.value = dusk;
       grade.uniforms.uSat.value = 1.1 - 0.12 * rain - 0.05 * night;

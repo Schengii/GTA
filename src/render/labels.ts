@@ -189,7 +189,7 @@ function materialFor(an: AtlasName, glow: boolean) {
       shader.uniforms.uNight = nightUniform;
       shader.fragmentShader = shader.fragmentShader
         .replace('#include <common>', '#include <common>\nuniform float uNight;')
-        .replace('labelUv(vEmissiveMapUv)).rgb;\n#endif', 'labelUv(vEmissiveMapUv)).rgb;\n#endif\ntotalEmissiveRadiance *= (0.12 + uNight * 0.85);');
+        .replace('labelUv(vEmissiveMapUv)).rgb;\n#endif', 'labelUv(vEmissiveMapUv)).rgb;\n#endif\ntotalEmissiveRadiance *= (0.12 + uNight * 0.5);');
     }
   };
   m.customProgramCacheKey = () => `gta-label-${key}`;
