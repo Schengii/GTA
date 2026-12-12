@@ -4,6 +4,9 @@ Format nach [Keep a Changelog](https://keepachangelog.com/de/1.1.0/). Versionen 
 
 ## [Unreleased]
 
+### Straßenlaternen
+- Dämmerungsschalter: tagsüber helles, ausgeschaltetes Glas, ab der Dämmerung an, nachts heller mit Lichtschein.
+
 ### Nächtliche Skyline
 - Ferne Hochhäuser leuchten nachts mit gemitteltem Fensterlicht je Geschossgruppe (vorher ab rund 250 m schwarz), ohne Flimmern.
 

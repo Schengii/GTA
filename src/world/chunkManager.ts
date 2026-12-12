@@ -37,7 +37,17 @@ const zebraMat = new THREE.MeshBasicMaterial({ color: 0xe9e9e4 });
 const poleMat = new THREE.MeshLambertMaterial({ color: 0x444a50 });
 const lampMat = new THREE.MeshBasicMaterial({ color: 0xfff1b0 });
 /** Straßenlaternen an oder aus (Stromausfall). */
-export function setStreetPower(on: boolean) { lampMat.color.setHex(on ? 0xfff1b0 : 0x3a3830); }
+let streetPower = true, lampNight = 1;
+const LAMP_ON = new THREE.Color(0xfff1b0), LAMP_DAY = new THREE.Color(0xc9c6bd), LAMP_DEAD = new THREE.Color(0x3a3830);
+function paintLamps() {
+  if (!streetPower) { lampMat.color.copy(LAMP_DEAD); return; }
+  // Dämmerungsschalter: tagsüber aus (helles Glas), ab halber Dämmerung an, nachts über 1 (leuchtet mit den Lichteffekten)
+  const on = THREE.MathUtils.smoothstep(lampNight, 0.25, 0.5);
+  lampMat.color.copy(LAMP_DAY).lerp(LAMP_ON, on).multiplyScalar(1 + 1.8 * on * lampNight);
+}
+export function setStreetPower(on: boolean) { streetPower = on; paintLamps(); }
+/** Nachtanteil 0..1 aus der Tageszeit (main.ts `applyAtmosphere`). */
+export function setLampNight(night: number) { if (Math.abs(night - lampNight) > 0.005) { lampNight = night; paintLamps(); } }
 const trunkMat = patchCrownMaterial(new THREE.MeshLambertMaterial({ color: 0x6b4a2f }));
 const crownMat = patchCrownMaterial(new THREE.MeshLambertMaterial({ color: 0x2f6b3a }));
 const roundCrownMat = patchCrownMaterial(new THREE.MeshLambertMaterial({ color: 0x4a8f3c }));

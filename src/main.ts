@@ -4,7 +4,7 @@ import { createFaultGuard, isOwnError, retryLoad, type FaultView } from './fault
 import { createPlayerFire } from './combat/playerFire';
 import { createFuel } from './gameplay/fuel';
 import * as THREE from 'three';
-import { ChunkManager, sampleChunkMeshes, setStreetPower } from './world/chunkManager';
+import { ChunkManager, sampleChunkMeshes, setLampNight, setStreetPower } from './world/chunkManager';
 import { BLOCK, ROAD, PRISON_BLOCK, groundHeight, deckNear } from './world/city';
 import { DEFAULT_SETTINGS, QUALITY, SETTINGS_KEY, changeSetting, parseSettings, pixelRatioFor, settingRows, type Settings } from './ui/settings';
 import { Vehicle, VEHICLE_SPECS, type VehicleSpec, collideVehicles, roadConditions, vehicleLightGlow } from './vehicles/vehicle';
@@ -2582,6 +2582,7 @@ function applyAtmosphere() {
   hemi.groundColor.copy(HEMI_GROUND).lerp(a.sun, 0.25 * (1 - a.night));
   nightUniform.value = a.night;
   vehicleLightGlow(interior ? 0 : a.night);
+  setLampNight(a.night);
   traffic.night = a.night;
   police.night = a.night;
   aimHeadlight(driving && !driving.wrecked && !interior ? driving : null, a.night, r);
