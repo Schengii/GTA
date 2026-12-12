@@ -6,6 +6,7 @@ Format nach [Keep a Changelog](https://keepachangelog.com/de/1.1.0/). Versionen 
 
 ### Straßenlaternen
 - Dämmerungsschalter: tagsüber helles, ausgeschaltetes Glas, ab der Dämmerung an, nachts heller mit Lichtschein.
+- Nasse Fahrbahn spiegelt die Laternen nachts als lange Lichtstreifen zum Betrachter hin (in Pfützen schärfer), ohne neue Geometrie; kostet bei Regen in der Nacht rund 5 % Bildrate.
 
 ### Nächtliche Skyline
 - Ferne Hochhäuser leuchten nachts mit gemitteltem Fensterlicht je Geschossgruppe (vorher ab rund 250 m schwarz), ohne Flimmern.

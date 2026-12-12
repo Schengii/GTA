@@ -126,6 +126,41 @@ function patch(mat: THREE.MeshLambertMaterial, key: string, fragmentSnippet: str
           float r2 = ax * ax + az * az;
           return exp(-r2 / 14.0) + 0.25 * exp(-r2 / 40.0);
         }
+        // Nächster Leuchtenkopf (xz): Masten an den Blockecken 1/47, Ausleger zur Fahrbahn in x (LAMP_HEAD 1,55 m)
+        vec2 lampHeadNear(vec2 p) {
+          vec2 c = floor(p / 62.0) * 62.0, q = p - c;
+          float hx = q.x < 24.0 ? -0.55 : (q.x < 55.0 ? 48.55 : 61.45);
+          float hz = q.y < 24.0 ? 1.0 : (q.y < 55.0 ? 47.0 : 63.0);
+          return c + vec2(hx, hz);
+        }
+        // Spiegelung der Laternen auf nassem Boden: schmal quer, lang zum Betrachter hin (raue Nässe streut im Höhenwinkel)
+        float lampStreak(vec3 p, float sharp) {
+          vec3 V = normalize(cameraPosition - p);
+          vec3 R = vec3(-V.x, V.y, -V.z);
+          float h = length(R.xz);
+          if (h < 1e-3) return 0.0;
+          vec2 az = R.xz / h;
+          float el0 = atan(R.y, h), best = 0.0;
+          // Abtasten in gleichen Metern entlang des Strahls (Einzugsbereich je Laterne rund 30 m), nicht in Winkeln:
+          // sonst fallen ferne Laternen zwischen zwei Stichproben und die Streifen bekommen harte Kanten
+          float lh = 6.3 - p.y;
+          float h0 = lh / tan(min(el0 + 0.2, 1.4)), h1 = min(lh / tan(max(el0 - 0.5, 0.03)), 120.0);
+          float stp = max((h1 - h0) / 6.0, 4.0);
+          for (int i = 0; i < 7; i++) {
+            float t = h0 + float(i) * stp;
+            if (t > h1) break;
+            vec2 head = lampHeadNear(p.xz + az * t);
+            vec3 D = vec3(head.x, 6.3, head.y) - p;
+            float hd = length(D.xz);
+            if (dot(D.xz, az) <= 0.0) continue;
+            float side = dot(D.xz / hd, vec2(-az.y, az.x));
+            float dEl = atan(D.y, hd) - el0;
+            float bw = dEl < 0.0 ? mix(0.22, 0.07, sharp) : mix(0.08, 0.03, sharp);
+            float aw = mix(0.03, 0.012, sharp);
+            best = max(best, exp(-side * side / (aw * aw) - dEl * dEl / (bw * bw)));
+          }
+          return best;
+        }
         float hash21(vec2 p) {
           p = fract(p * vec2(123.34, 456.21));
           p += dot(p, p + 45.32);
@@ -415,6 +450,11 @@ export function patchAsphaltMaterial(mat: THREE.MeshLambertMaterial) {
       float spark = 0.6 + 0.4 * hash21(floor(vWPos.xz * 3.0));
       gGlow += vec3(1.0, 0.82, 0.58) * pool * (0.45 + uWet * (0.35 + puddle * 1.1 * spark));
       gGlow += vec3(0.5, 0.6, 0.8) * uWet * puddle * 0.05; // matter Himmelsschimmer in Pfützen
+      // Laternen spiegeln sich als lange Lichtstreifen, in Pfützen schärfer und heller
+      if (uWet > 0.05 && uNight > 0.05 && d < 120.0) {
+        float st = lampStreak(vWPos, puddle) * (0.55 + 0.9 * vnoise(vWPos.xz * vec2(2.2, 1.3))); // Körnung bricht den Streifen
+        gGlow += vec3(1.0, 0.8, 0.55) * st * uWet * (0.35 + 1.0 * puddle) * (1.0 - smoothstep(80.0, 120.0, d));
+      }
       // Tag und Nacht: nasser Asphalt glänzt im flachen Blick, Pfützen spiegeln deutlich
       gWet += wetSheen(vWPos, uWet * (0.06 + puddle * 0.22) * (1.0 - 0.6 * uNight), HORIZON_C);
       // Pfützen als Spiegel: Himmelsverlauf und Sonnenglanz, leicht gewellt

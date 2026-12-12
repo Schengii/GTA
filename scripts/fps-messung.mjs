@@ -8,6 +8,7 @@ const SPOTS = [
   { name: 'stadt-tag', t: 0.5, cam: [40, 1.7, 40], at: [70, 8, 56] },
   { name: 'stadt-nacht', t: 0.9, cam: [40, 1.7, 40], at: [70, 8, 56] },
   { name: 'stadt-weit', t: 0.6, cam: [-60, 90, -60], at: [150, 10, 150] },
+  { name: 'fahrbahn-regen', t: 0.9, rain: 1, cam: [57, 1.6, 22], at: [57, 1.2, 140] },
 ];
 const MODES = [
   { name: 'hoch+effekte', quality: 2, effects: true },
@@ -24,7 +25,7 @@ for (const mode of MODES) {
   await page.evaluate(() => { const q = window.__game; q.ui.start(); q.step(0.05); });
   const row = [];
   for (const s of SPOTS) {
-    await page.evaluate((s) => { const q = window.__game; q.tp(s.at[0], s.at[2]); for (let i = 0; i < 6; i++) q.step(0.05); q.setTime(s.t); q.step(0.05); q.look(...s.cam, ...s.at); }, s);
+    await page.evaluate((s) => { const q = window.__game; q.tp(s.at[0], s.at[2]); for (let i = 0; i < 6; i++) q.step(0.05); q.setTime(s.t); const r = s.rain ?? 0; q.weather.rain = r; q.weather.target = r; q.wet.value = r; q.step(0.05); q.look(...s.cam, ...s.at); }, s);
     await page.waitForTimeout(1500);
     const fps = await page.evaluate((s) => new Promise((res) => {
       const q = window.__game; let n = 0; const t0 = performance.now();
