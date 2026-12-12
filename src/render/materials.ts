@@ -21,6 +21,9 @@ export const skyLook = {
  * damit prozedurale Muster (Fenster, Pflaster, Asphalt) ohne Texturen und
  * unabhängig von der Instanz-Skalierung gezeichnet werden können.
  */
+/** Windstärke für wiegende Baumkronen (0 still … 1 Sturm; main.ts setzt sie aus dem Regen). */
+export const windUniform = { value: 0.35 };
+
 /** Blickziel der Kamera (Kopf der Figur bzw. Fahrzeug): Baumkronen dazwischen werden durchsichtig. */
 export const crownFocus = { value: new THREE.Vector3(0, -1e4, 0) };
 
@@ -28,8 +31,24 @@ export const crownFocus = { value: new THREE.Vector3(0, -1e4, 0) };
 export function patchCrownMaterial(mat: THREE.MeshLambertMaterial) {
   mat.onBeforeCompile = (shader) => {
     shader.uniforms.uFocus = crownFocus;
+    shader.uniforms.uTime = waterTime;
+    shader.uniforms.uWind = windUniform;
     shader.vertexShader = shader.vertexShader
-      .replace('#include <common>', '#include <common>\nvarying vec3 vLeafPos;')
+      .replace('#include <common>', '#include <common>\nvarying vec3 vLeafPos;\nuniform float uTime;\nuniform float uWind;')
+      // Wind: Krone wiegt sich, oben stärker als unten; Phase je Baum aus der Lage, damit nicht alle im Takt schwingen
+      .replace('#include <begin_vertex>', `#include <begin_vertex>
+        {
+          #ifdef USE_INSTANCING
+            vec3 root = instanceMatrix[3].xyz;
+          #else
+            vec3 root = floor((modelMatrix * vec4(position, 1.0)).xyz / 4.0) * 4.0; // zusammengefasste Netze: Phase je 4-m-Feld
+          #endif
+          float ph = dot(root.xz, vec2(0.37, 0.21));
+          float sway = sin(uTime * 1.3 + ph) * 0.6 + sin(uTime * 2.9 + ph * 1.7) * 0.25 + sin(uTime * 6.1 + position.x * 3.0 + ph) * 0.08;
+          float up = clamp(position.y, 0.0, 6.0) * 0.06;
+          transformed.x += sway * up * uWind;
+          transformed.z += sway * up * uWind * 0.6;
+        }`)
       .replace('#include <project_vertex>', `#include <project_vertex>
         vec4 leaf4 = vec4(transformed, 1.0);
         #ifdef USE_INSTANCING
@@ -162,17 +181,20 @@ function bindSky(u: Record<string, THREE.IUniform>) {
 export function patchGloss<M extends THREE.MeshPhongMaterial>(mat: M, f0: number, key: string): M {
   mat.onBeforeCompile = (shader) => {
     shader.fragmentShader = shader.fragmentShader
-      .replace('#include <common>', `#include <common>\n${SKY_REFLECT_GLSL}`)
+      .replace('#include <common>', `#include <common>\nuniform float uWet;\n${SKY_REFLECT_GLSL}`)
       .replace('#include <emissivemap_fragment>', `#include <emissivemap_fragment>
         {
           vec3 nW = normalize((vec4(normal, 0.0) * viewMatrix).xyz);
           vec3 vW = normalize((vec4(normalize(vViewPosition), 0.0) * viewMatrix).xyz);
           vec3 R = reflect(-vW, nW);
-          float fres = ${f0.toFixed(3)} + (1.0 - ${f0.toFixed(3)}) * pow(1.0 - clamp(dot(vW, nW), 0.0, 1.0), 5.0);
+          float f0 = ${f0.toFixed(3)} + uWet * 0.05; // nass glänzt der Lack stärker
+          float fres = f0 + (1.0 - f0) * pow(1.0 - clamp(dot(vW, nW), 0.0, 1.0), 5.0);
           totalEmissiveRadiance += skyReflect(R) * fres;
+          diffuseColor.rgb *= 1.0 - uWet * 0.12 * max(nW.y, 0.0); // oben nass etwas dunkler
           diffuseColor.rgb *= 1.0 - fres * 0.5;
         }`);
     bindSky(shader.uniforms);
+    shader.uniforms.uWet = wetUniform;
   };
   mat.customProgramCacheKey = () => 'gta-gloss-' + key;
   return mat;

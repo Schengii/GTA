@@ -4,6 +4,10 @@ Format nach [Keep a Changelog](https://keepachangelog.com/de/1.1.0/). Versionen 
 
 ## [Unreleased]
 
+### Wind und Nässe
+- Baumkronen und Stämme wiegen sich im Wind (Phase je Baum), bei Regen und Gewitter stärker.
+- Autolack glänzt bei Nässe stärker und wird oben etwas dunkler.
+
 ### Sonnenstrahlen
 - Auf Stufe hoch mit Lichteffekten: Lichtstrahlen und warmer Schein um die Sonne, Gebäude schneiden dunkle Bahnen heraus (aus dem Tiefenpuffer, im AO-Durchgang mitgerechnet, nur wenn die Sonne vor der Kamera steht).
 
