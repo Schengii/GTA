@@ -4,6 +4,9 @@ Format nach [Keep a Changelog](https://keepachangelog.com/de/1.1.0/). Versionen 
 
 ## [Unreleased]
 
+### Figuren in der Ferne
+- Ab 25 m zeichnen Passanten und Polizisten eine grobe Fassung (weniger als die Hälfte der Dreiecke).
+
 ### Skyline
 - Hochhäuser enden verschieden: Spitze mit Mast, Kupfer- oder Ziegeldach, schwebendes Dach, Zwillingsaufbau, Wasserturm oder Flachdach.
 

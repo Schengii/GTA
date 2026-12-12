@@ -32,6 +32,18 @@ describe('Figur: ein verformbares Mesh', () => {
     let k = 0; for (let i = 0; i < head.count; i++) if (head.getW(i) > 0.5) k++;
     expect(k).toBeGreaterThan(50);
   });
+  it('zeichnet in der Ferne weniger als die Hälfte der Dreiecke mit denselben Attributen', () => {
+    for (const hairStyle of [0, 1, 2, 3] as const) {
+      const h = createHuman({ shirt: 1, pants: 2, skin: 3, hairStyle }), m = meshes(h)[0];
+      const near = m.geometry, count = () => m.geometry.attributes.position.count / 3;
+      const n = count();
+      h.setFar(true);
+      expect(count()).toBeLessThan(n * 0.45);
+      expect(Object.keys(m.geometry.attributes).sort()).toEqual(Object.keys(near.attributes).sort());
+      h.setFar(false);
+      expect(m.geometry).toBe(near);
+    }
+  });
   it('gehaltener Gegenstand bleibt in der Ferne sichtbar', () => {
     const h = createHuman({ shirt: 1, pants: 2, skin: 3 });
     const gun = new THREE.Mesh(new THREE.BoxGeometry(1, 1, 1));

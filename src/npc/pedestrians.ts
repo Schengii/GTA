@@ -110,7 +110,7 @@ function turnTo(g: THREE.Object3D, target: number, dt: number) {
 const rand = (a: number, b: number) => a + Math.random() * (b - a);
 
 /** Ab diesem Abstand zeichnet ein Fußgänger nur ein verschmolzenes Mesh. */
-const FAR_DIST = 40;
+const FAR_DIST = 25;
 
 /** Tote: höchstens so lange liegen (s), bis zu diesem Abstand zum Spieler (m), höchstens so viele gleichzeitig. */
 export const CORPSE_STAY = 300, CORPSE_REACH = 260, CORPSE_MAX = 10;

@@ -12,6 +12,7 @@ export function installAutoDispose(scene: THREE.Scene) {
   scene.remove = (...objs: THREE.Object3D[]) => {
     for (const o of objs) o.traverse((m) => {
       if (m.userData.ownGeo && (m as THREE.Mesh).geometry) (m as THREE.Mesh).geometry.dispose();
+      if (m.userData.altGeo) (m.userData.altGeo as THREE.BufferGeometry).dispose(); // zweite Detailstufe (Figuren)
       if (m.userData.ownGeo && (m as THREE.SkinnedMesh).isSkinnedMesh) (m as THREE.SkinnedMesh).skeleton.dispose(); // Knochentextur der Figur
     });
     return orig(...objs);
