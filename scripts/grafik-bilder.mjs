@@ -17,6 +17,8 @@ const VIEWS = [
   { name: '05-kreuzung-oben', t: 0.4, rain: 0, cam: [0, 40, 0], at: [80, 0, 80] },
   { name: '06-stadt-weit', t: 0.62, rain: 0, cam: [-60, 90, -60], at: [150, 10, 150] },
   { name: '07-gebaeude-nah', t: 0.55, rain: 0, cam: [40, 1.7, 40], at: [70, 8, 56] },
+  { name: '09-kreuzung-nacht', t: 0.9, rain: 0, cam: [40, 1.7, 40], at: [70, 8, 56] },
+  { name: '10-kreuzung-nacht-regen', t: 0.92, rain: 1, cam: [40, 1.7, 40], at: [70, 4, 56] },
   { name: '08-wueste', t: 0.45, rain: 0, cam: [2000, 6, 60], at: [2100, 0, 120], wild: true },
 ];
 

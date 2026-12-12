@@ -104,7 +104,7 @@ import type { TramCar, TramSystem } from './trains/tram';
 import { TrainPassengers } from './trains/passengers';
 import { Particles } from './render/particles';
 import { Radio } from './audio/radio';
-import { Rain, Weather, overcast } from './render/weather';
+import { Lightning, Rain, Weather, overcast } from './render/weather';
 import { createFleet, createFlight, flightSaveSpot } from './gameplay/flightWiring';
 import type { HomeCtx, HomePage } from './ui/homeMenu';
 import { XP, addXp, levelInfo, levelOf, levelReward, maxHealthFor, ownedCapFor, perkText, priceFactor, xpForReward } from './gameplay/level';
@@ -190,6 +190,8 @@ const sky = createSky();
 const stars = createStars();
 scene.add(sky, stars);
 const weather = new Weather();
+/** Gewitter bei Starkregen: Blitz hellt Himmel und Licht auf, Donner folgt verzögert. */
+const lightning = new Lightning();
 const rain = new Rain();
 scene.add(rain.lines);
 let timeOfDay = 0.4; // Vormittag; ein Tag dauert 10 Minuten
@@ -2546,6 +2548,7 @@ const biomeNow = { r: 1, g: 1, b: 1, amount: 0, near: 0, far: 0 };
 const tintTmp = new THREE.Color();
 const WHITE = new THREE.Color(0xffffff);
 const HEMI_GROUND = new THREE.Color(0x7d7a6c);
+const FLASH_SKY = new THREE.Color(0xd8dcff);
 function applyAtmosphere() {
   const a = atmosphereAt(timeOfDay);
   const r = weather.rain, bright = Math.max(0.12, 1 - a.night * 0.88);
@@ -2556,14 +2559,17 @@ function applyAtmosphere() {
   skyUniforms.top.value.copy(overcast(a.top, r, bright * 0.8)).lerp(tintTmp, biomeNow.amount * 0.5);
   skyUniforms.mid.value.copy(overcast(a.mid, r, bright)).lerp(tintTmp, biomeNow.amount * 0.8);
   skyUniforms.horizon.value.copy(overcast(a.horizon, r, bright)).lerp(tintTmp, biomeNow.amount);
+  if (lightning.flash > 0) for (const u of [skyUniforms.top, skyUniforms.mid, skyUniforms.horizon]) u.value.lerp(FLASH_SKY, lightning.flash * 0.75);
   (scene.background as THREE.Color).copy(skyUniforms.horizon.value);
   fog.color.copy(skyUniforms.horizon.value);
   roadConditions.grip = 1 - 0.38 * r; // Regen: rutschige Straße
   fog.near = (130 - 90 * r + biomeNow.near * (1 - r)) * viewScale;
   fog.far = (340 - 170 * r + biomeNow.far * (1 - r)) * viewScale;
+  const mist = Math.max(0, 1 - Math.abs(timeOfDay - 0.28) / 0.06) * (1 - r); // Morgendunst kurz nach Sonnenaufgang
+  fog.near *= 1 - 0.65 * mist; fog.far *= 1 - 0.45 * mist;
   sun.color.copy(a.sun);
   sun.intensity = a.sunIntensity * (1 - 0.65 * r);
-  hemi.intensity = a.hemiIntensity * (1 - 0.2 * r) + tunnelLight;
+  hemi.intensity = a.hemiIntensity * (1 - 0.2 * r) + tunnelLight + lightning.flash * 2.2;
   // Umgebungslicht in der Farbe des Himmels (nur Farbton, Helligkeit bleibt bei hemiIntensity), Boden nimmt etwas Sonnenfarbe auf
   const m = skyUniforms.mid.value, mx = Math.max(m.r, m.g, m.b, 1e-3);
   hemi.color.setRGB(m.r / mx, m.g / mx, m.b / mx).lerp(WHITE, 0.6);
@@ -2720,6 +2726,8 @@ function update(dt: number) {
   water.position.set(Math.round(player.position.x / 62) * 62, SEA_LEVEL, Math.round(player.position.z / 62) * 62);
   waterTime.value += dt;
   weather.update(dt);
+  const thunderIn = lightning.update(dt, interior ? 0 : weather.rain);
+  if (thunderIn !== null) setTimeout(() => sfx.thunder(thunderIn), thunderIn * 1000);
   if (import.meta.env.DEV && pressed.has('KeyR')) weather.toggle(); // Entwicklertaste
   rain.update(dt, weather.rain, camera.position.x, camera.position.y, camera.position.z);
   if (interior) rain.lines.visible = false;

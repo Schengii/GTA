@@ -11,6 +11,8 @@ Format nach [Keep a Changelog](https://keepachangelog.com/de/1.1.0/). Versionen 
 - Asphalt mit Flickstellen, Rissen und Ölflecken; Gelände mit Fels an steilen Hängen, Flecken und Körnung; Rasen mit trockenen Stellen.
 - Umgebungslicht in der Farbe des Himmels (bläuliche Schatten am Tag, violett in der Dämmerung).
 - Neue Einstellung „Lichteffekte und Farbkorrektur“ (Standard an): Leuchten heller Lichter (nachts Fenster, Laternen), Farbkorrektur, Vignette; auf Stufe „hoch“ dazu Umgebungsverdeckung (Kontaktschatten an Kanten, unter Autos, an Bäumen) aus dem Tiefenpuffer, ohne zusätzliche Draw-Calls der Szene. Nachgeladen, zählt nicht zum Start-Bundle.
+- Nachts leuchtende Ladenschilder über den Schaufenstern (farbig, mit Schriftblöcken).
+- Gewitter bei Starkregen: Blitze hellen Himmel und Stadt auf, Donner folgt verzögert. Morgendunst kurz nach Sonnenaufgang.
 - `scripts/grafik-bilder.mjs`: feste Ansichten fotografieren (Vorher-Nachher-Vergleich).
 
 ### Hinzugefügt (Navi und Schwierigkeit)

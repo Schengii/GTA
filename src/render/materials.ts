@@ -297,6 +297,14 @@ export function patchBuildingMaterial(mat: THREE.MeshLambertMaterial) {
           diffuseColor.rgb *= 1.0 - amt * 0.7;
           gRefl = skyReflect(R) * amt;
         }
+        // Ladenschild über dem Schaufenster: farbige Tafel mit Schriftblöcken, nachts leuchtend (jeder zweite Laden)
+        if (shop && !corner && style != 1 && fy > 0.8 && fy < 0.95 && hash21(vec2(bayId, floor(fc)) + 41.0) > 0.45) {
+          float hs = hash21(vec2(bayId, floor(fc)) + 57.0);
+          vec3 neon = hs < 0.25 ? vec3(1.0, 0.25, 0.3) : hs < 0.45 ? vec3(0.25, 0.85, 1.0) : hs < 0.6 ? vec3(1.0, 0.3, 0.9) : hs < 0.75 ? vec3(0.35, 1.0, 0.45) : vec3(1.0, 0.85, 0.55);
+          float letters = step(0.3, hash21(vec2(floor(fx * 14.0), bayId))) * step(abs(fx - 0.5), 0.36) * step(abs(fy - 0.875), 0.045);
+          diffuseColor.rgb = mix(vec3(0.08), neon * 0.55, 0.25 + 0.55 * letters);
+          gGlow += neon * (0.25 + 2.2 * letters) * kn;
+        }
         if (lit) { // Licht je Fenster: meist warmes Glühlicht, dazu kaltweiße LED, bläulicher Fernseher; Helligkeit gestreut
           float h2 = fract(hw * 53.7 + seed * 7.1), h3 = fract(hw * 91.3 + seed * 3.7);
           vec3 tint = h2 < 0.55 ? vec3(1.0, 0.78, 0.46) : h2 < 0.8 ? vec3(1.0, 0.93, 0.78) : h2 < 0.93 ? vec3(0.78, 0.87, 1.0) : vec3(0.5, 0.62, 1.0);
