@@ -1,3 +1,4 @@
+import { addCrown } from './crowns';
 import { carveRail } from './rail';
 import { carveHub } from './hub';
 import { carveBusStation } from './busStation';
@@ -682,7 +683,9 @@ export function generateChunk(cx: number, cz: number): ChunkData {
           } else {
             data.trims.push({ x: topX, z: topZ, w: topW + 0.5, d: topD + 0.5, y: topY - 0.5, h: 0.5, color: dark });
           }
+          const antennasBefore = data.antennas.length;
           if (topY > 34 && drng() < 0.7) data.antennas.push({ x: topX + (drng() - 0.5) * topW * 0.4, z: topZ + (drng() - 0.5) * topD * 0.4, y: topY, h: 4 + drng() * 5 });
+          addCrown(data, { x: topX, z: topZ, w: topW, d: topD, y: topY, color }, hashCoords(i * 2 + lx, j * 2 + lz, 6100), roofsBefore, antennasBefore);
 
           // Laden: Eingang an einer zur Straße gewandten Fassade
           if (!isL && h < 30 && drng() < 0.2) {

@@ -1,3 +1,4 @@
+import { CROWN_MIN_Y } from './crowns';
 import { describe, expect, it } from 'vitest';
 import { BLOCK, CELL, generateChunk, isOnBlock, mod } from './city';
 
@@ -35,12 +36,12 @@ describe('generateChunk', () => {
 });
 
 describe('Gebäudedetails', () => {
-  it('Satteldächer liegen nur auf niedrigen Häusern ohne Dachaufbau und ragen kaum über', () => {
+  it('Satteldächer unterhalb der Hochhausabschlüsse liegen nur auf niedrigen Häusern ohne Dachaufbau und ragen kaum über', () => {
     let gables = 0, antennas = 0, trims = 0;
     for (const [cx, cz] of [[0, 0], [1, 1], [-3, 2], [6, -5]]) {
       const d = generateChunk(cx, cz);
       gables += d.gables.length; antennas += d.antennas.length; trims += d.trims.length;
-      for (const g of d.gables) {
+      for (const g of d.gables.filter((x) => x.y <= CROWN_MIN_Y)) { // Hochhausabschlüsse: crowns.test.ts
         const b = d.buildings.find((x) => Math.abs(x.x - g.x) < 0.01 && Math.abs(x.z - g.z) < 0.01)!;
         expect(b).toBeDefined();
         expect(b.h).toBeLessThan(16);

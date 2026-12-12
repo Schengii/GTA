@@ -98,10 +98,10 @@ describe('Stadtobjekte', () => {
     for (let cx = -2; cx <= 2 && !ch.towers.length; cx++) for (let cz = -2; cz <= 2 && !ch.towers.length; cz++) ch = generateChunk(cx, cz);
     expect(ch.towers.length).toBeGreaterThan(0);
     for (const t of ch.towers) {
-      const b = ch.buildings.find((b) => b.x === t.x && b.z === t.z)!;
-      expect(t.w).toBeLessThan(b.w);
-      expect(t.d).toBeLessThan(b.d);
-      expect(t.y).toBeCloseTo(0.25 + b.h);
+      // Rücksprünge und Dachabschlüsse (world/crowns.ts) sitzen weiter oben und teils außermittig; das schwebende Dach kragt leicht aus
+      const b = ch.buildings.find((b) => Math.abs(b.x - t.x) + t.w / 2 <= b.w / 2 + 0.5 && Math.abs(b.z - t.z) + t.d / 2 <= b.d / 2 + 0.5)!;
+      expect(b).toBeDefined();
+      expect(t.y).toBeGreaterThan(0.25 + b.h - 0.01);
     }
   });
 
