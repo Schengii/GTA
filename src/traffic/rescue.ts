@@ -382,7 +382,7 @@ export class RescueService {
           const plan = planHook(r.v, w, free, clear);
           inc.hookSince ??= inc.t;
           if (!plan && inc.t - inc.hookSince < HOOK_BLOCKED_WAIT) inc.hookRetry = inc.t + 1; // zugestellt: warten, bis Platz ist
-          else { inc.phase = 'hook'; inc.t = 0; inc.hookRetry = inc.hookSince = undefined; this.anchor(r, true); inc.rig = new TowRig(this.scene, r.v, w, free, plan); }
+          else { inc.phase = 'hook'; inc.t = 0; inc.hookRetry = inc.hookSince = undefined; this.anchor(r, true); inc.rig = new TowRig(this.scene, r.v, w, free, plan, clear); }
         }
       } else if (inc.phase === 'hook') {
         const r = inc.tow;

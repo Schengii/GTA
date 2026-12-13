@@ -8,6 +8,7 @@ Format nach [Keep a Changelog](https://keepachangelog.com/de/1.1.0/). Versionen 
 - Fahrzeuge zeichnen ihre einfarbigen Teile als ein Mesh, Fahrgäste im Zug, Schrankenbäume und Tragen ebenso. Unfallort 583 → rund 325 Draw-Calls, Stadtrand rund 250 (vorher bis 365).
 
 ### Behoben
+- Fährt beim Rangieren des Abschleppwagens jemand dazwischen, hält er an, statt hineinzufahren (höchstens 8 s).
 - Der Abschleppwagen fährt beim Wenden nicht mehr durch andere Fahrzeuge; ist alles zugestellt, wartet er bis zu 25 s.
 
 ### Schnellerer Start

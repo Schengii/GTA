@@ -30,6 +30,8 @@ export function hitchPose(truck: { x: number; z: number; heading: number }, flip
 export const TOW_CLEARANCE = [1.25, 0.75] as const;
 export const MANEUVER_SPEED = 3.2, PASS_OFFSET = 3.4, PULL_AHEAD = 6, WINCH_PULL = 1.0;
 
+/** Blick voraus beim Rangieren (s) und längste Wartezeit (s, je Einhängen), wenn dort ein Fahrzeug steht. */
+export const YIELD_AHEAD = 0.6, YIELD_MAX = 8;
 export interface Pose { x: number; z: number; h: number }
 /** Abschnitt des Rangierwegs; `pivot`: Wenden auf engem Raum (Lage und Richtung gleichmäßig überblendet). */
 interface Leg { a: Pose; b: Pose; rev: boolean; len: number; pivot?: boolean }
@@ -188,6 +190,8 @@ export class TowRig {
   private legs: Leg[];
   private leg = 0;
   private legT = 0;
+  /** Beim Rangieren gewartet (s). */
+  private waited = 0;
   /** Zeitpunkte dieser Anhänge-Szene (aus der Weglänge des Fahrers). */
   tWalk = T_WALK; tAttach = T_ATTACH; tBack = T_BACK; hookTime = HOOK_TIME;
   get flipped() { return this.flip; }
@@ -196,7 +200,7 @@ export class TowRig {
    * `free(x, z, r)`: Platz (Radius r) für den Abschleppwagen an dieser Stelle (keine Hauswand, kein Straßenmöbel). Der Rangierweg wird damit
    * geprüft; passt keiner, hängt der Wagen von dort ein, wo er steht.
    */
-  constructor(private scene: THREE.Scene, private truck: Vehicle, private wreck: Vehicle, free: (x: number, z: number, r: number) => boolean = () => true, plan = planHook(truck, wreck, free)) {
+  constructor(private scene: THREE.Scene, private truck: Vehicle, private wreck: Vehicle, free: (x: number, z: number, r: number) => boolean = () => true, plan = planHook(truck, wreck, free), private clear: (x: number, z: number, r: number) => boolean = () => true) {
     const pick = plan ?? turnaroundLegs({ x: truck.x, z: truck.z, h: truck.heading }, wreck); // zu lange zugestellt: trotzdem wenden
     this.flip = pick.flip;
     this.legs = pick.legs;
@@ -253,12 +257,22 @@ export class TowRig {
   private maneuver(dt: number): boolean {
     const l = this.legs[this.leg];
     if (!l) return true;
+    const dur = l.len / MANEUVER_SPEED + 0.6;
+    if (this.waited < YIELD_MAX && this.wouldHit(l, dur)) { this.waited += dt; return false; } // jemand fährt dazwischen: stehen bleiben
     this.legT += dt;
-    const dur = l.len / MANEUVER_SPEED + 0.6, p = legPose(l, smooth(this.legT / dur)), tr = this.truck;
+    const p = legPose(l, smooth(this.legT / dur)), tr = this.truck;
     tr.x = p.x; tr.z = p.z; tr.heading = p.h; tr.vx = 0; tr.vz = 0;
     tr.sync();
     if (this.legT >= dur) { this.leg++; this.legT = 0; }
     return this.leg >= this.legs.length;
+  }
+
+  /** Käme gleich ein Fahrzeug ins Gehege? Punkte, die jetzt schon anliegen, zählen nicht (sonst käme er nie weg). */
+  private wouldHit(l: Leg, dur: number) {
+    const half = this.truck.spec.length * 0.42;
+    const points = (t: number) => { const p = legPose(l, smooth(t / dur)); return [0, half, -half].map((o) => ({ x: p.x + Math.sin(p.h) * o, z: p.z + Math.cos(p.h) * o })); };
+    const now = points(this.legT), next = points(this.legT + YIELD_AHEAD);
+    return next.some((q, i) => !this.clear(q.x, q.z, TOW_CLEARANCE[1]) && this.clear(now[i].x, now[i].z, TOW_CLEARANCE[1]));
   }
 
   /** Anhänge-Szene; liefert true, wenn das Wrack hängt und die Fahrt beginnen kann. */
