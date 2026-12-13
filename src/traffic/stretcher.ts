@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 import { createHuman, type Human } from '../npc/human';
 
 /**
@@ -85,6 +86,18 @@ const geo = {
   sheet: new THREE.BoxGeometry(0.82, 0.34, BODY_LEN + 0.16),
 };
 
+/** Gestell, Beine und Rollen als je ein Mesh (ein Draw-Call statt vier). Die Beine sind um y = 0 gebaut, `scale.y` streckt alle gemeinsam. */
+const at = (g: THREE.BufferGeometry, x: number, y: number, z: number) => g.clone().translate(x, y, z);
+const CORNERS = [[-1, -1], [-1, 1], [1, -1], [1, 1]] as const;
+const merged = {
+  frame: mergeGeometries([
+    ...[-1, 1].map((sx) => at(geo.rail, sx * (STRETCHER_W / 2), 0.02, 0)),
+    ...[-1, 1].map((sz) => at(geo.bar, 0, 0.02, sz * (STRETCHER_LEN / 2 + 0.06))),
+  ]),
+  legs: mergeGeometries(CORNERS.map(([sx, sz]) => at(geo.leg, sx * 0.24, 0, sz * 0.7))),
+  wheels: mergeGeometries(CORNERS.map(([sx, sz]) => at(geo.wheel, sx * 0.24, 0.06, sz * 0.7))),
+};
+
 /**
  * Besatzung: Sanitäter (Standard) oder Bestatter (`hearse`: dunkle Anzüge, schwarze Hecktüren ohne Streifen,
  * Matratze dunkel, keine Behandlung; der Tote wird vor dem Umheben mit einem Tuch bedeckt).
@@ -102,20 +115,15 @@ export function buildStretcher(dark = false): THREE.Group & { userData: { setLif
   const pad = new THREE.Mesh(geo.pad, dark ? mats.pall : mats.pad); pad.position.y = 0.05;
   const pillow = new THREE.Mesh(geo.pillow, mats.pillow); pillow.position.set(0, 0.13, STRETCHER_LEN / 2 - 0.28);
   top.add(pad, pillow);
-  for (const sx of [-1, 1]) { const r = new THREE.Mesh(geo.rail, mats.frame); r.position.set(sx * (STRETCHER_W / 2), 0.02, 0); top.add(r); }
-  for (const sz of [-1, 1]) { const b = new THREE.Mesh(geo.bar, mats.frame); b.position.set(0, 0.02, sz * (STRETCHER_LEN / 2 + 0.06)); top.add(b); }
-  g.add(top);
-  const legs: THREE.Mesh[] = [];
-  for (const sx of [-1, 1]) for (const sz of [-1, 1]) {
-    const l = new THREE.Mesh(geo.leg, mats.frame); l.position.set(sx * 0.24, 0, sz * 0.7); g.add(l); legs.push(l);
-    const w = new THREE.Mesh(geo.wheel, mats.wheel); w.position.set(sx * 0.24, 0.06, sz * 0.7); g.add(w);
-  }
+  top.add(new THREE.Mesh(merged.frame, mats.frame));
+  const legs = new THREE.Mesh(merged.legs, mats.frame);
+  g.add(top, legs, new THREE.Mesh(merged.wheels, mats.wheel));
   g.userData = {
     top,
     setLift(k: number) {
       const y = LOW_Y + (HIGH_Y - LOW_Y) * Math.max(0, Math.min(1, k)) - 0.1;
       top.position.y = y;
-      for (const l of legs) { l.scale.y = y - 0.1; l.position.y = 0.1 + (y - 0.1) / 2; }
+      legs.scale.y = y - 0.1; legs.position.y = 0.1 + (y - 0.1) / 2;
     },
   };
   g.userData.setLift(1);

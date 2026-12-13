@@ -4,6 +4,15 @@ Format nach [Keep a Changelog](https://keepachangelog.com/de/1.1.0/). Versionen 
 
 ## [Unreleased]
 
+### Weniger Draw-Calls
+- Fahrzeuge zeichnen ihre einfarbigen Teile als ein Mesh, Fahrgäste im Zug, Schrankenbäume und Tragen ebenso. Unfallort 583 → rund 325 Draw-Calls, Stadtrand rund 250 (vorher bis 365).
+
+### Behoben
+- Der Abschleppwagen fährt beim Wenden nicht mehr durch andere Fahrzeuge; ist alles zugestellt, wartet er bis zu 25 s.
+
+### Schnellerer Start
+- Die Eisenbahn wird erst nach dem Start nachgeladen (rund 10 kB weniger Start-Bundle).
+
 ### Kopfgeldjäger und Agenten
 - Sie lassen sich jetzt auch überfahren, mit der Faust oder dem Schläger treffen und von Explosionen erfassen. Wer langsam angefahren wird, fällt und steht wieder auf.
 - Ein überfahrener Agent zählt wie ein erschossener (Fahndung, Kopfgeld).

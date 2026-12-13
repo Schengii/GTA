@@ -27,11 +27,11 @@ Mein GTA: Three.js/TypeScript/Vite-Browserspiel (`npm run dev`, Port 5173). Stan
 - **Handtest M1** nach `docs/SPIELTEST.md`: Ton, Controller, schwacher Grafikchip, Spielgefühl (Sprünge, Einsatzfahrten, Zielen, Fluchten, Panzer, Entkommen bei 1 Stern), Balance (Unternehmen, `RAID_EVERY`, `SUPPLY_EVERY`, Angeln, Café-Preise, Erfolge, Tagesziele, neue Waffen, Konvoi-Beute, Kaution $200 bis $400).
 - Panzer hält bei 5 Sternen auf „normal“ nur rund 25 s; auf „leicht“ entsprechend länger (nicht gemessen). Ob normal geändert wird, entscheidet der Handtest.
 - Nur per Code geprüft, im Spiel ansehen: Berliner Allee ohne Überführung, Fotofilter. (Tuning, Waffenmodelle, Innenräume und Bahnübergang am 12.12. per Bild geprüft.)
-- KI-Verkehr: am 12.12. kein Hänger gemessen (6 Seeds, je 6 Stadtpunkte, Schwelle 20 s). Der Notweg `turnaroundLegs` prüft keine Fahrzeuge.
-- Leistungstest Stadtrand schwankt mit dem Verkehr zwischen 231 und 365 Draw-Calls (Grenze 340).
+- KI-Verkehr: am 12.12. kein Hänger gemessen (6 Seeds, je 6 Stadtpunkte, Schwelle 20 s). Der Notweg `turnaroundLegs` meidet seit 13.12. Fahrzeuge (nach 25 s Warten trotzdem). Während des Rangierens wird nicht neu geprüft.
+- Draw-Calls am 13.12. gesenkt: Stadtrand rund 250, Unfallort rund 325. Nächster Hebel wären das Absperrband (je Stück ein Mesh) und eine Fernstufe für Fahrzeuge.
 - Ruckler beim Fahren: am 12.12. gemessen (36 m/s, 1500 Bilder, GPU) Median 16,6 ms, 2 über 50 ms; Chunk-Aufbau höchstens 24 ms, also nicht die Ursache der Ausreißer. Kein Umbau.
 
 ## Nächster Schritt
 1. Handtest nach `docs/SPIELTEST.md`, dabei auch Zweirad-Sturz, Dauer des Stromausfalls und Wartezeit auf die Ringbahn; daraus Balance-Punkte ableiten.
-2. Start-Bundle bei 694,5 von 700 kB: vor der nächsten größeren Funktion etwas ins Nachladen verschieben.
+2. Start-Bundle bei 685,4 von 700 kB (Eisenbahn am 13.12. ins Nachladen verschoben). Nächste Kandidaten: `gameplay/business*.ts` (rund 9 kB), Hilfetext `ui/keyHelp.ts` (3 kB), Hubschrauber (3 kB).
 3. CI reparieren (GitHub-Abrechnung, nur vom Konto-Inhaber).
