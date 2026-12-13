@@ -1160,7 +1160,7 @@ function footInterior(dt: number) {
     player.position.x = p.x;
     player.position.z = Math.max(p.z, interior.cz + CLERK_Z + 2.4);
     if (player.position.y <= INTERIOR_Y) { player.position.y = INTERIOR_Y; vy = 0; }
-    interiorHints();
+    interiorHints(dt);
     updateRange(dt);
   }
 }
@@ -1760,9 +1760,9 @@ function jailGuardWalk(dt: number) {
 let pendingJail = 0;
 
 const NO_HOLDUP = { active: false, phase: 'idle', progress: 0 };
-function interiorHints() {
+function interiorHints(dt: number) {
   const scared = (!!shopHoldup && shopHoldup.phase !== 'idle') || !!bankAlarm.state || policeAlarmed;
-  for (const g of interior!.data.guests) { g.handsUp(scared ? 1 : 0); g.animate(0, 0); }
+  interior!.data.update(dt, scared, (!!shopHoldup && shopHoldup.phase !== 'idle') || !!jailer.state);
   if (!interior) return;
   if (jailer.state) return;
   if (shopMenu) { hintEl.textContent = ''; return; }

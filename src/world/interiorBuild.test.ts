@@ -2,6 +2,7 @@ import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
 import * as THREE from 'three';
 import { SHOPS, type ShopKind } from '../gameplay/shops';
 import { buildInterior, homeDecor, ROOM } from './interior';
+import { guestSip } from './interiorLayout';
 
 /** Canvas-Ersatz für Node: Schilder und Texturen zeichnen ins Leere. */
 function fakeCanvas() {
@@ -61,5 +62,37 @@ describe('Innenraum bauen', () => {
     expect(bb.min.x).toBeGreaterThanOrEqual(-ROOM.hx);
     expect(bb.max.x).toBeLessThanOrEqual(ROOM.hx);
     expect(bb.max.y).toBeLessThanOrEqual(ROOM.h + 0.1); // Kronleuchter-Stange steckt in der Decke
+  });
+});
+
+describe('Leben im Innenraum', () => {
+  beforeAll(() => { vi.stubGlobal('document', { createElement: () => fakeCanvas() }); });
+  afterAll(() => { vi.unstubAllGlobals(); });
+
+  it('Trinken: meist Ruhe, zwischendurch ganz am Mund, je Platz versetzt', () => {
+    const at = (i: number) => Array.from({ length: 300 }, (_, k) => guestSip(i, k * 0.1));
+    for (const i of [0, 1, 2, 3]) { const v = at(i); expect(Math.max(...v)).toBeCloseTo(1); expect(v.filter((x) => x === 0).length).toBeGreaterThan(150); }
+    expect(at(0)).not.toEqual(at(1));
+  });
+
+  it('sitzende Gäste heben den Becher, bei Gefahr gehen die Hände hoch', () => {
+    const it = buildInterior('cafe');
+    const elbow = it.guests[0].group.getObjectByName('elbowR')!;
+    let bent = 0;
+    for (let k = 0; k < 300; k++) { it.update(0.05, false, false); bent = Math.min(bent, elbow.rotation.x); }
+    expect(bent).toBeLessThan(-1.9);
+    it.update(0.05, true, false);
+    expect(it.guests[0].group.getObjectByName('armR')!.rotation.x).toBeLessThan(-2);
+  });
+
+  it('der Verkäufer bewegt sich nur, wenn ihn nichts anderes steuert', () => {
+    const it = buildInterior('kiosk');
+    const head = it.clerk.group.getObjectByName('head')!;
+    const pose = () => { const s = it.clerk.group.getObjectByName('spine')!; return [head.rotation.y, s.rotation.x, s.rotation.z]; };
+    const before = pose();
+    for (let k = 0; k < 40; k++) it.update(0.1, false, true);
+    expect(pose()).toEqual(before);
+    for (let k = 0; k < 200; k++) it.update(0.1, false, false);
+    expect(pose()).not.toEqual(before);
   });
 });
