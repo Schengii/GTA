@@ -190,3 +190,21 @@ describe('Ziel Geldtransporter-Konvoi', () => {
     expect(mk(0, 1)[1]).toMatchObject({ timeLimit: 150 });
   });
 });
+
+describe('Funksprüche der Crew', () => {
+  const deps = { cellOf: (v: number) => Math.round(v / 62), money: (n: number) => `$${n}` };
+  const mk = (i: 0 | 1, target: 'bank' | 'convoy') => makeHeistChapter({ bank: { x: 0, z: 0 }, pick: { hacker: i, driver: i, gunman: i }, done: 0, target }, deps).objectives;
+  it('jede Rolle meldet sich, Profi und Anfänger verschieden', () => {
+    for (const target of ['bank', 'convoy'] as const) {
+      const pro = mk(0, target).flatMap((o) => o.radio ?? []), rookie = mk(1, target).flatMap((o) => o.radio ?? []);
+      expect(pro.map((t) => t.split(':')[0])).toEqual(['Mira', 'Rico', 'Brandt']);
+      expect(rookie.map((t) => t.split(':')[0])).toEqual(['Jonas', 'Lena', 'Tom']);
+    }
+  });
+  it('nur der Profi-Fahrer legt den Weg zum Versteck aufs Navi', () => {
+    for (const target of ['bank', 'convoy'] as const) {
+      expect(mk(0, target).filter((o) => o.nav)).toHaveLength(1);
+      expect(mk(1, target).filter((o) => o.nav)).toHaveLength(0);
+    }
+  });
+});

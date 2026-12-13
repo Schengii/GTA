@@ -2177,6 +2177,7 @@ const storyExecEnv: StoryExecEnv = {
   reward: (amount) => { stats.earn(amount); gainXp(xpForReward(amount)); },
   crime: (amount) => wanted.crime(amount),
   banner: (text) => banner(text),
+  route: (x, z) => { waypoint = { x, z }; },
   driving: () => driving,
   dismount: (x, z) => { player.position.set(x, 0, z); player.visible = true; driving = null; },
 };
