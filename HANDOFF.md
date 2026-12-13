@@ -3,7 +3,7 @@
 Aktueller Stand, Entscheidungen und offene Punkte. Was wann gebaut wurde, steht in `CHANGELOG.md` und in der Git-Historie, die Architektur in `CLAUDE.md`.
 
 ## Ziel
-Mein GTA: Three.js/TypeScript/Vite-Browserspiel (`npm run dev`, Port 5173). Stand 2026-12-12: `main` bis PR #103, alle Phasen aus `PLAN.md` außer dem Handtest (M1). 1140 Einheitstests, 126 Browsertests in `e2e/`.
+Mein GTA: Three.js/TypeScript/Vite-Browserspiel (`npm run dev`, Port 5173). Stand 2026-12-13: offene PRs #116 (Bankraub-Funk) und #117 bis #121 (Strandweg, Kundschaft, Zweirad-Sturz, Ringbahn, E-Werk; #118 bis #121 bauen der Reihe nach auf #117 auf). Gesamtstand: `npm run check` und 129 von 129 Browsertests grün.
 
 ## Entscheidungen
 - `main.ts` wird nicht weiter zerlegt (kein Nutzen im Spiel, 2026-12-08).
@@ -32,5 +32,7 @@ Mein GTA: Three.js/TypeScript/Vite-Browserspiel (`npm run dev`, Port 5173). Stan
 - Ruckler beim Fahren: am 12.12. gemessen (36 m/s, 1500 Bilder, GPU) Median 16,6 ms, 2 über 50 ms; Chunk-Aufbau höchstens 24 ms, also nicht die Ursache der Ausreißer. Kein Umbau.
 
 ## Nächster Schritt
-1. Handtest, Ergebnis in `docs/SPIELTEST.md` eintragen und daraus Balance-Punkte ableiten.
-2. Danach nur bei Bedarf: installierbare Version (PWA) oder Touch-Steuerung.
+0. Freigabe zum Mergen: #116, dann #117 bis #121 in dieser Reihenfolge (Konflikte höchstens in `CHANGELOG.md`, beide Abschnitte behalten).
+1. Start-Bundle bei 694 von 700 kB: vor der nächsten größeren Funktion etwas ins Nachladen verschieben.
+2. Handtest, Ergebnis in `docs/SPIELTEST.md` eintragen und daraus Balance-Punkte ableiten.
+3. Beobachtungen vom 13.12.: Vault `01 Projects/Eigenes GTA/Testlauf 2026-12-13.md`.
