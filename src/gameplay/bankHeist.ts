@@ -28,7 +28,7 @@ export const CREW_TITLES: Record<CrewRole, string> = { hacker: 'Hacker', driver:
 /** Je Rolle Profi (teuer, besser) und Anfänger (billig, schwächer); `cut` ist der Anteil an der Beute. */
 export const CREW: Record<CrewRole, readonly [CrewOption, CrewOption]> = {
   hacker: [{ name: 'Mira (Profi)', cut: 0.15, desc: 'knackt den Tresor in 25 s' }, { name: 'Jonas (Anfänger)', cut: 0.05, desc: 'braucht 60 s für den Tresor' }],
-  driver: [{ name: 'Rico (Profi)', cut: 0.12, desc: 'besorgt einen Sportwagen' }, { name: 'Lena (Anfängerin)', cut: 0.04, desc: 'besorgt eine Limousine' }],
+  driver: [{ name: 'Rico (Profi)', cut: 0.12, desc: 'besorgt einen Sportwagen, legt dir den Weg aufs Navi' }, { name: 'Lena (Anfängerin)', cut: 0.04, desc: 'besorgt eine Limousine' }],
   gunman: [{ name: 'Brandt (Profi)', cut: 0.15, desc: 'hält die Polizei klein: 4 Sterne' }, { name: 'Tom (Anfänger)', cut: 0.05, desc: 'die Polizei kommt mit 5 Sternen' }],
 };
 export type CrewPick = Record<CrewRole, 0 | 1>;
@@ -70,6 +70,10 @@ export function makeHeistChapter(o: { bank: { x: number; z: number }; pick: Crew
   const drop = { ci: cellOf(o.bank.x), cj: cellOf(o.bank.z) }; // Kreuzung bei der Bank
   const carCell = { ci: HEIST_CONTACT.ci + 1, cj: HEIST_CONTACT.cj + 1 };
   const pay = heistPayout(done, pick, target);
+  // Funksprüche der Crew unterwegs; der Profi-Fahrer legt den Weg zum Versteck aufs Navi
+  const say = (c: CrewOption, pro: boolean, a: string, b: string) => `${first(c.name)}: ${pro ? a : b}`;
+  const home = { nav: pick.driver === 0, radio: say(driver, pick.driver === 0, 'Weg zum Versteck liegt auf deinem Navi.', 'Äh … irgendwo Richtung Versteck!') };
+  const flee = { radio: say(gunman, pick.gunman === 0, 'Ich halte sie auf Abstand. Häng sie ab!', 'Das sind viel zu viele!') };
   if (target === 'convoy') {
     const van = { ci: HEIST_CONTACT.ci + 3, cj: HEIST_CONTACT.cj };
     return {
@@ -80,9 +84,9 @@ export function makeHeistChapter(o: { bank: { x: number; z: number }; pick: Crew
         { who: 'Vera', text: 'Schnapp dir den Transporter, bring ihn ins Versteck und schüttle die Polizei ab. Sie sind sofort hinter dir her.' },
       ],
       objectives: [
-        { type: 'steal', tag: HEIST_TAG, spec: 'van', ...van, heat: Math.max(1, HEIST_HEAT[pick.gunman] - (pick.hacker === 0 ? CONVOY_HACK_HEAT_CUT : 0)), text: 'Den Geldtransporter des Konvois nehmen' },
-        { type: 'deliver', tag: HEIST_TAG, radius: 12, ...HEIST_HIDEOUT, ...(pick.driver === 1 ? { timeLimit: CONVOY_ROUTE_LIMIT } : {}), text: `Den Transporter ins Versteck fahren${pick.driver === 1 ? ` (${CONVOY_ROUTE_LIMIT} s)` : ''}` },
-        { type: 'escape', heat: 0, text: 'Die Polizei abschütteln' },
+        { type: 'steal', tag: HEIST_TAG, spec: 'van', ...van, heat: Math.max(1, HEIST_HEAT[pick.gunman] - (pick.hacker === 0 ? CONVOY_HACK_HEAT_CUT : 0)), radio: say(hacker, pick.hacker === 0, 'Peilsender ist tot, die kommen langsamer.', 'Den Peilsender kriege ich nicht aus!'), text: 'Den Geldtransporter des Konvois nehmen' },
+        { type: 'deliver', tag: HEIST_TAG, radius: 12, ...HEIST_HIDEOUT, ...(pick.driver === 1 ? { timeLimit: CONVOY_ROUTE_LIMIT } : {}), ...home, text: `Den Transporter ins Versteck fahren${pick.driver === 1 ? ` (${CONVOY_ROUTE_LIMIT} s)` : ''}` },
+        { type: 'escape', heat: 0, ...flee, text: 'Die Polizei abschütteln' },
       ],
       outro: [{ who: 'Vera', text: `Sauber gelaufen. Die Crew ist bezahlt, ${money(pay)} gehören dir.` }],
     };
@@ -98,9 +102,9 @@ export function makeHeistChapter(o: { bank: { x: number; z: number }; pick: Crew
       { type: 'steal', tag: HEIST_TAG, spec: pick.driver === 0 ? 'sport' : 'sedan', ...carCell, text: `${first(driver.name)}s Fluchtwagen holen` },
       { type: 'deliver', tag: HEIST_TAG, radius: 10, ...drop, text: `Den Fluchtwagen am Ziel (${T.noun}) abstellen` },
       { type: 'enter', kind: target as 'bank' | 'jewelry', x: o.bank.x, z: o.bank.z, text: `${T.noun === 'Bank' ? 'Die Bank' : 'Den Juwelier'} betreten` },
-      { type: 'hold', kind: target, x: o.bank.x, z: o.bank.z, seconds: Math.round(VAULT_SECONDS[pick.hacker] * T.vault), heat: HEIST_HEAT[pick.gunman], text: `${first(hacker.name)} knackt den Tresor – in der Bank bleiben` },
-      { type: 'deliver', tag: HEIST_TAG, radius: 12, ...HEIST_HIDEOUT, text: 'Zurück zum Fluchtwagen und ab zum Versteck' },
-      { type: 'escape', heat: 0, text: 'Die Polizei abschütteln' },
+      { type: 'hold', kind: target, x: o.bank.x, z: o.bank.z, seconds: Math.round(VAULT_SECONDS[pick.hacker] * T.vault), heat: HEIST_HEAT[pick.gunman], radio: say(hacker, pick.hacker === 0, 'Bin dran, gleich offen.', 'Moment … das dauert.'), text: `${first(hacker.name)} knackt den Tresor – in der Bank bleiben` },
+      { type: 'deliver', tag: HEIST_TAG, radius: 12, ...HEIST_HIDEOUT, ...home, text: 'Zurück zum Fluchtwagen und ab zum Versteck' },
+      { type: 'escape', heat: 0, ...flee, text: 'Die Polizei abschütteln' },
     ],
     outro: [{ who: 'Vera', text: `Sauber. Die Crew ist bezahlt, ${money(pay)} gehören dir. Ich melde mich, wenn die Lage ruhig ist.` }],
   };

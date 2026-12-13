@@ -8,6 +8,7 @@ function setup(driving: () => Vehicle | null = () => null) {
   const env: StoryExecEnv = {
     scene: new THREE.Scene(), vehicles: [], storyVehicles: new Map(),
     say: (l) => log.push('say:' + l.length), reward: (a) => log.push('reward:' + a), crime: (a) => log.push('crime:' + a), banner: (t) => log.push('banner:' + t),
+    route: (x, z) => log.push(`route:${x},${z}`),
     driving, dismount: (x, z) => log.push(`dismount:${Math.round(x)},${Math.round(z)}`),
   };
   return { env, log };
