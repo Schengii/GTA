@@ -102,6 +102,7 @@ import { TrainSystem, boardableCar, type TrainCar } from './trains/train';
 import { STATIONS } from './world/rail';
 import type { TramCar, TramSystem } from './trains/tram';
 import type { RingCar, RingTrain } from './trains/ringTrain';
+import type { PowerWorks } from './gameplay/powerWiring';
 import type { TrainPassengers } from './trains/passengers';
 import { Particles } from './render/particles';
 import { Radio } from './audio/radio';
@@ -357,6 +358,18 @@ function loadCrew() {
   }).catch((e: unknown) => { crewLoad = null; throw e; });
 }
 void loadCrew().catch(() => {});
+/** E-Werk östlich der Stadt (gameplay/powerWiring.ts, nachgeladen). */
+let powerWorks = null as PowerWorks | null;
+const powerReady = retryLoad(() => import('./gameplay/powerWiring')).then((m) => {
+  powerWorks = m.createPowerWorks({
+    scene, vehicles, blackout,
+    hooks: { spark: (x, y, z) => particles.sparks(x, y, z, 6), sound: (_k, x, z) => { const g = 1 - Math.hypot(x - player.position.x, z - player.position.z) / 60; if (g > 0.05) sfx.crash(3 * g); } },
+    steam: (x, y, z) => particles.steam(x, y, z),
+    foot: () => (!driving && !riding && !flying && !interior && !cine && state === 'playing' ? player.position : null),
+    player: () => player.position, pressed: () => pressed.has('KeyE'), hint: (t) => { hintEl.textContent = t; }, banner,
+    offense: (x, z) => { wanted.offense(2, { x, z, r: 70, heard: true }); },
+  });
+});
 const repairCrew = {
   report: (x: number, z: number, restore: () => void) => { if (crewSvc) crewSvc.report(x, z, restore); else { crewQueue.push({ x, z, restore, age: 0 }); void loadCrew().catch(() => {}); } },
   get jobs(): readonly RepairJob[] { return crewSvc?.jobs ?? crewQueue; },
@@ -2718,7 +2731,7 @@ function update(dt: number) {
     ...(driving || interior ? [] : [{ x: player.position.x, z: player.position.z, speed: 1 }]),
     ...vehicles.filter((v) => v.speed > 1 && Math.hypot(v.x - player.position.x, v.z - player.position.z) < 200).map((v) => ({ x: v.x, z: v.z, speed: v.speed })),
   ]);
-  if (!settings.blackouts && blackout.out) blackout.reset(); // im Menü ausgeschaltet: Strom sofort zurück
+  if (!settings.blackouts && blackout.out && !blackout.sabotaged) blackout.reset(); // im Menü ausgeschaltet: Strom sofort zurück
   { const bm = settings.blackouts && saveEnabled && !interior ? blackout.update(dt) : null; if (bm) banner(bm); }
   { const pw = powerGrid.out ? 0 : 1; if (powerUniform.value !== pw) { powerUniform.value = pw; setStreetPower(pw === 1); } }
   city.setSignalStates(powerGrid.out ? 'off' : signalState(traffic.time, 'x'), powerGrid.out ? 'off' : signalState(traffic.time, 'z'));
@@ -2764,6 +2777,7 @@ function update(dt: number) {
   vans?.update(dt, player.position.x, player.position.z);
   stalls?.updateVendors(dt, player.position.x, player.position.z);
   repairCrew.update(dt, player.position.x, player.position.z, city);
+  powerWorks?.update(dt, city);
   stalls?.updateHoldup(dt, player.position.x, player.position.z, !interior && !driving);
   shopHoldup?.update(dt, !!interior && player.position.z - interior.cz < CLERK_Z + 4.2);
   aftermath.update(dt, player.position.x, player.position.z, !interior);
@@ -3060,7 +3074,7 @@ if (import.meta.env.DEV) input.onKeyDown((e) => {
   if (e.code === 'KeyN' && e.shiftKey) { clearSave(); stopAutosave(); location.reload(); }
 });
 
-if (import.meta.env.DEV) void Promise.allSettled([loadInterior(), loadTrams(), loadAircraftModels(), loadAirArms(), cordonReady, phoneReady, buyReady, bigMapReady, wildlifeReady, countryReady, airTrafficReady, bridgeWalkersReady, busPassengersReady, trainPassengersReady, ringTrainReady, dispatchReady, holdupReady, padConnected() ? loadPad() : null]).finally(() => installDebugApi({ // Tests starten erst, wenn Innenräume und Straßenbahn da sind
+if (import.meta.env.DEV) void Promise.allSettled([loadInterior(), loadTrams(), loadAircraftModels(), loadAirArms(), cordonReady, phoneReady, buyReady, bigMapReady, wildlifeReady, countryReady, airTrafficReady, bridgeWalkersReady, busPassengersReady, trainPassengersReady, ringTrainReady, powerReady, dispatchReady, holdupReady, padConnected() ? loadPad() : null]).finally(() => installDebugApi({ // Tests starten erst, wenn Innenräume und Straßenbahn da sind
   get bounty() { return bountyRun; }, get airOps() { return airOps; }, get streetEvents() { return streetRun; },
   biz: bizRun, bizItems: () => bizItemsNow(interior?.kind ?? null).map((it) => it.label), runBizItem: (i: number) => bizItemsNow(interior?.kind ?? null)[i]?.run(),
   progress,
@@ -3125,6 +3139,7 @@ if (import.meta.env.DEV) void Promise.allSettled([loadInterior(), loadTrams(), l
   trains,
   trains2, trains3,
   get ringTrain() { return ringTrain!; },
+  get powerWorks() { return powerWorks!; },
   get trainPassengers() { return trainPassengers!; },
   get trainPassengers2() { return trainPassengers2!; },
   get trainPassengers3() { return trainPassengers3!; },

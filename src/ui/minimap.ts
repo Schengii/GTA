@@ -17,6 +17,7 @@ export const WILD_LABELS: { name: string; x: number; z: number; kind: 'hills' | 
   { name: 'Wüste', x: 2600, z: -1300, kind: 'desert' },
   { name: 'Strand', x: 700, z: 980, kind: 'beach' },
   { name: 'Meer', x: 500, z: 2300, kind: 'sea' },
+  { name: 'E-Werk', x: 1482, z: -15, kind: 'desert' },
 ];
 
 /** Flughafen (Gelände, Vorfeld, Rollweg, Landebahn) und Militärbasis als Flächen in Weltkoordinaten. */

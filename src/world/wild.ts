@@ -7,6 +7,7 @@ import { addMilitaryBase } from './military';
 import { addBeach } from './beach';
 import { addBeachPath } from './beachPath';
 import { clearRingLine } from './ringLine';
+import { addPowerPlant } from './powerPlant';
 import { addAirport } from './airport';
 import { addAirfield } from './airfield';
 /** Abstand zur nächsten Straße, die Autobahn zählt mit (ihr Rand liegt 11 m von der Mitte, daher −6 als Puffer). */
@@ -363,6 +364,7 @@ export function fillWild(data: ChunkData, cx: number, cz: number) {
   addAirport(data, cx, cz);
   addAirfield(data, cx, cz);
   addBeachPath(data, cx, cz, P);
+  addPowerPlant(data, cx, cz);
   clearRingLine(data, cx, cz); // zuletzt: unter der Hochbahn bleibt alles frei
 }
 

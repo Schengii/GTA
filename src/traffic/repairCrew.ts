@@ -24,6 +24,8 @@ interface Active {
   amberA?: THREE.MeshBasicMaterial; amberB?: THREE.MeshBasicMaterial;
 }
 
+/** Abweichende Zeiten (Wartezeit, Arbeitszeit, Frist ungeholter Aufträge) und Höhe der Funken über dem Boden. */
+export interface CrewOpts { delay?: number; work?: number; stale?: number; height?: number }
 export interface CrewHooks { spark: (x: number, y: number, z: number) => void; sound?: (kind: 'hammer', x: number, z: number) => void }
 
 /**
@@ -34,8 +36,20 @@ export class RepairCrew {
   readonly jobs: RepairJob[] = [];
   active: Active | null = null;
   private flash = 0;
+  private readonly delay: number;
+  private readonly work: number;
+  private readonly stale: number;
+  private readonly height: number;
 
-  constructor(private scene: THREE.Scene, private vehicles: Vehicle[], private hooks: CrewHooks) {}
+  constructor(private scene: THREE.Scene, private vehicles: Vehicle[], private hooks: CrewHooks, opts: CrewOpts = {}) {
+    this.delay = opts.delay ?? CREW_DELAY; this.work = opts.work ?? WORK_TIME; this.stale = opts.stale ?? STALE_JOB; this.height = opts.height ?? 0;
+  }
+
+  /** Alles verwerfen, ohne etwas wiederherzustellen (Neustart). */
+  clear() {
+    this.jobs.length = 0;
+    if (this.active) { this.active.done = true; this.finish(this.active, false); }
+  }
 
   report(x: number, z: number, restore: () => void) { this.jobs.push({ x, z, restore, age: 0 }); }
 
@@ -57,10 +71,10 @@ export class RepairCrew {
     this.flash += dt;
     for (let i = this.jobs.length - 1; i >= 0; i--) {
       const j = this.jobs[i]; j.age += dt;
-      if (j.age > STALE_JOB && !this.active) { j.restore(); this.jobs.splice(i, 1); } // lange ungeholt (Spieler weit weg): einfach wieder aufgestellt
+      if (j.age > this.stale && !this.active) { j.restore(); this.jobs.splice(i, 1); } // lange ungeholt (Spieler weit weg): einfach wieder aufgestellt
     }
     if (!this.active) {
-      const k = this.jobs.findIndex((j) => j.age > CREW_DELAY && Math.hypot(j.x - px, j.z - pz) < NEAR_PLAYER);
+      const k = this.jobs.findIndex((j) => j.age > this.delay && Math.hypot(j.x - px, j.z - pz) < NEAR_PLAYER);
       if (k < 0) return;
       const job = this.jobs.splice(k, 1)[0];
       const truck = spawnOnRoad(this.scene, this.vehicles, WORK_SPEC, job.x, job.z, px, pz, undefined, [60, 100]);
@@ -116,13 +130,13 @@ export class RepairCrew {
       for (let k = 0; k < a.workers.length; k++) {
         const h = a.workers[k], t = tgt(k);
         h.group.rotation.y = Math.atan2(jx - t.x, jz - t.z); h.crouch(0.85); h.animate(0, dt);
-        if (Math.sin(a.t * 14 + k * 2) > 0.97) { this.hooks.spark(jx, 0.6 + Math.random() * 0.8, jz); this.hooks.sound?.('hammer', jx, jz); }
+        if (Math.sin(a.t * 14 + k * 2) > 0.97) { this.hooks.spark(jx, (this.height ? groundHeight(jx, jz) + this.height : 0.6) + Math.random() * 0.8, jz); this.hooks.sound?.('hammer', jx, jz); }
       }
-      if (!a.done && a.t >= WORK_TIME * 0.6) {
+      if (!a.done && a.t >= this.work * 0.6) {
         a.job.restore(); a.done = true;
         for (let i = this.jobs.length - 1; i >= 0; i--) if (Math.hypot(this.jobs[i].x - jx, this.jobs[i].z - jz) < 20) { this.jobs[i].restore(); this.jobs.splice(i, 1); } // gleiche Stelle: in einem Zug miterledigt
       }
-      if (a.t >= WORK_TIME) { a.phase = 'pack'; a.t = 0; for (const w of a.workers) w.crouch(0); }
+      if (a.t >= this.work) { a.phase = 'pack'; a.t = 0; for (const w of a.workers) w.crouch(0); }
     } else if (a.phase === 'pack') { // Kegel einsammeln, zurück zum Wagen
       const keep = Math.max(0, Math.ceil(CONES * (1 - a.t / PACK_TIME)));
       while (a.cones.length > keep) { const m = a.cones.pop(); if (m) this.scene.remove(m); }
