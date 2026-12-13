@@ -268,6 +268,7 @@ export class TrafficAI {
       const s = Math.sin(v.heading), c = Math.cos(v.heading);
       let nearest = Infinity;
       for (const o of others) {
+        if (o.downed) continue; // liegende Zweiräder überfährt man
         if (o === v) continue;
         const dx = o.x - v.x, dz = o.z - v.z;
         const lz = dx * s + dz * c, lx = dx * -c + dz * s;

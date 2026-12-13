@@ -1360,9 +1360,25 @@ function footBoard({ near, plane, bus, trainCar, tramCar, door }: FootTargets) {
   }
 }
 
+/** Ein Zweirad wurde umgefahren: Fahrer fliegt ab, die KI lässt los, Lärm und Funken; war es der Spieler, kann die Polizei kommen. */
+function bikeKnocked(v: Vehicle) {
+  v.knocked = false;
+  if (v.hasRider) {
+    ejectedDrivers.fling(v.x, v.z, v.group.position.y, v.vx, v.vz, driverLookFor(v.spec));
+    v.dropRider();
+  }
+  race.release(v); traffic.release(v); countryTraffic?.release(v);
+  if (owned.some((o) => o.v === v)) v.disposable = false;
+  particles.sparks(v.x, 0.4, v.z);
+  sfx.crash(Math.min(12, v.speed));
+  pedestrians.alarm(v.x, v.z, 18, 5);
+  if (driving && Math.hypot(driving.x - v.x, driving.z - v.z) < driving.spec.length + 2) wanted.offense(1, { x: v.x, z: v.z, r: 60, heard: true });
+}
+
 /** Einsteigen: Fahrzeug übernehmen (nach der Einstiegsanimation). */
 function boardVehicle(near: Vehicle) {
   const wasAi = near.aiControlled;
+  near.standUp(); // liegendes Zweirad aufheben, Fahrer sitzt wieder drauf
   swimming = false; playerHuman.swim(false, true); // aus dem Wasser in ein Boot: sofort aufrecht sitzen
   if (near.aiControlled) near.fuel = 25 + Math.random() * 75; // fremdes Auto: Tankinhalt zufällig
   fuel.resetWarn();
@@ -2755,8 +2771,10 @@ function update(dt: number) {
     if (foot) player.position.z = foot.z;
   }
   for (let i = 0; i < vehicles.length; i++) {
-    for (let j = i + 1; j < vehicles.length; j++) collideVehicles(vehicles[i], vehicles[j]);
+    for (let j = i + 1; j < vehicles.length; j++) collideVehicles(vehicles[i], vehicles[j], driving);
   }
+  for (const v of vehicles) if (v.knocked) bikeKnocked(v);
+  if (lastDriven && lastDriven !== driving && !lastDriven.aiControlled) lastDriven.dropRider(); // abgestellt: niemand bleibt sitzen
 
   updateGameplay(dt);
   radio.setActive(!!driving);
