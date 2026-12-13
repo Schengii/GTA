@@ -8,7 +8,7 @@ import { ROAD_CENTER } from '../traffic/trafficAI';
 import { REGION, streetName } from '../world/names';
 import { HW_Z, SEA_LEVEL, isCityChunk, terrainHeight } from '../world/terrain';
 import { CHUNK_SIZE } from '../world/dims';
-import { WILD_LABELS, districtLabels, drawRail, drawRiver, drawRoads, drawSites, drawTerrainTiles, drawTram, houseIcon, placeLabel, roadLines, roadSegments, type MapDot, drawNavRoute } from './minimap';
+import { WILD_LABELS, districtLabels, drawRail, drawRiver, drawRing, drawRoads, drawSites, drawTerrainTiles, drawTram, houseIcon, placeLabel, roadLines, roadSegments, type MapDot, drawNavRoute } from './minimap';
 
 /** Mindestabstand (Pixel) zwischen zwei Beschriftungen derselben Straße auf der großen Karte. */
 const LABEL_GAP = 330;
@@ -135,7 +135,7 @@ export class BigMap {
     drawSites(ctx);
     drawRoads(ctx, roadSegments(f.px - range - ROAD, f.px + range + ROAD, f.pz - range - ROAD, f.pz + range + ROAD), 2.5 / k, ROAD * k > 6);
     drawRiver(ctx);
-    if (!this.hidden.has('rail')) drawRail(ctx, k, 4);
+    if (!this.hidden.has('rail')) { drawRail(ctx, k, 4); drawRing(ctx, k, 3); }
     if (!this.hidden.has('tram')) drawTram(ctx, k, 3);
     ctx.restore();
     // Bezirksnamen groß und halbdurchsichtig in der Mitte der Bezirksfelder (herausgezoomt, unter den Straßennamen)

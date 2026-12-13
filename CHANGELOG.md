@@ -4,6 +4,9 @@ Format nach [Keep a Changelog](https://keepachangelog.com/de/1.1.0/). Versionen 
 
 ## [Unreleased]
 
+### Ringbahn
+- Eine Hochbahn führt einmal um die ganze Stadt (rund 7,4 km) mit den Haltestellen Ost, Süd, West und Nord. B am Aufgang steigt ein, sobald der Zug dort steht; Karte und Minikarte zeigen die Strecke.
+
 ### Motorräder und Roller umfahren
 - Wer ein Zweirad mit dem Wagen trifft, wirft es um: Die Maschine hüpft, rutscht und bleibt liegen, der Fahrer fliegt im Bogen ab. Über liegende Zweiräder fährt man hinweg.
 - Auf abgestellten Zweirädern bleibt nach dem Absteigen niemand mehr sitzen.

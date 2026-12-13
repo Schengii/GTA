@@ -101,6 +101,7 @@ const camDir = new THREE.Vector3();
 import { TrainSystem, boardableCar, type TrainCar } from './trains/train';
 import { STATIONS } from './world/rail';
 import type { TramCar, TramSystem } from './trains/tram';
+import type { RingCar, RingTrain } from './trains/ringTrain';
 import type { TrainPassengers } from './trains/passengers';
 import { Particles } from './render/particles';
 import { Radio } from './audio/radio';
@@ -241,10 +242,11 @@ for (const v of vehicles) scene.add(v.group);
 let driving: Vehicle | null = null;
 /** Fahrgast im Linienbus (Spieler unsichtbar, Bus fährt weiter seinen Rundkurs). */
 /** Mitfahrt: Linienbus (Fahrzeug) oder Zug (Wagen). */
-type Rideable = Vehicle | TrainCar | TramCar;
+type Rideable = Vehicle | TrainCar | TramCar | RingCar;
 let riding: Rideable | null = null;
 const isTrainCar = (r: Rideable): r is TrainCar => 'index' in r;
 const isTramCar = (r: Rideable): r is TramCar => 'tram' in r;
+const isRingCar = (r: Rideable): r is RingCar => 'ring' in r;
 
 // Leben in der Stadt: KI-Verkehr und Fußgänger
 const traffic = new TrafficManager(scene, vehicles, 14);
@@ -264,6 +266,12 @@ function loadTrams() {
   }).catch((e: unknown) => { tramLoad = null; throw e; });
 }
 void loadTrams().catch(() => {});
+/** Ringbahn um die Stadt (trains/ringTrain.ts, nachgeladen). */
+let ringTrain = null as RingTrain | null;
+const ringTrainReady = retryLoad(() => import('./trains/ringTrain')).then((m) => {
+  ringTrain = new m.RingTrain(scene);
+  ringTrain.onAnnounce = (text) => { if (riding && isRingCar(riding)) banner(text); };
+});
 /** Nachgeladene Nebensysteme (Start-Bundle): bis sie da sind, fehlen sie nur im Bild. */
 let trainPassengers = null as TrainPassengers | null, trainPassengers2 = null as TrainPassengers | null, trainPassengers3 = null as TrainPassengers | null;
 const trainPassengersReady = retryLoad(() => import('./trains/passengers')).then((m) => { trainPassengers = new m.TrainPassengers(scene); trainPassengers2 = new m.TrainPassengers(scene); trainPassengers3 = new m.TrainPassengers(scene); });
@@ -1251,8 +1259,10 @@ function footTargets() {
   const door = city.shopNear(player.position.x, player.position.z, 1.6);
   const forSale = door && door.kind === 'home' && door.prop && !home.properties.includes(door.prop) ? PROPERTIES[door.prop] : null;
   hintEl.textContent = door ? (forSale ? `E: ${forSale.name} kaufen (${money(forSale.price)})` : door.kind === 'home' ? `E: ${PROPERTIES[door.prop ?? 'home']?.name ?? 'Zuhause'} betreten` : `E: ${SHOPS[door.kind].name} betreten`) : near ? `F: ${near.spec.name} einsteigen${bus === near ? ` · B: mitfahren (${money(BUS_FARE)})` : ''}` : bus ? `B: im Bus mitfahren (${money(BUS_FARE)})` : trainCar ? `B: mit dem Zug fahren (${TRAIN_FARE}) · ${trainList[trainCar.track].atStation!.name}` : tramCar ? `B: mit der Straßenbahn fahren (${money(TRAM_FARE)})` : '';
+  const ringStop = !door && !near && !bus && !trainCar && !tramCar && ringTrain ? ride.ringPrompt(ringTrain, player.position.x, player.position.z) : null;
+  if (ringStop) hintEl.textContent = ringStop.hint;
   if (farHint.t > 0 && !near && !door) hintEl.textContent = farHint.text;
-  return { near, plane, bus, trainCar, tramCar, door, forSale };
+  return { near, plane, bus, trainCar, tramCar, ringCar: ringStop?.car ?? null, door, forSale };
 }
 type FootTargets = ReturnType<typeof footTargets>;
 
@@ -1335,7 +1345,11 @@ function footMugging(door: FootTargets['door']) {
 }
 
 /** Einsteigen: Bus, Zug, Flugzeug, Fahrzeug. */
-function footBoard({ near, plane, bus, trainCar, tramCar, door }: FootTargets) {
+function footBoard({ near, plane, bus, trainCar, tramCar, ringCar, door }: FootTargets) {
+  if (ringCar && pressed.has('KeyB')) {
+    if (stats.money < TRAIN_FARE) banner('FAHRKARTE $' + TRAIN_FARE + ' – ZU WENIG GELD');
+    else { stats.earn(-TRAIN_FARE); banner('FAHRKARTE -$' + TRAIN_FARE); riding = ringCar; player.visible = false; mouse.dragging = false; return; }
+  }
   if (bus && pressed.has('KeyB')) {
     if (stats.money < BUS_FARE) banner('FAHRSCHEIN $' + BUS_FARE + ' – ZU WENIG GELD');
     else { stats.earn(-BUS_FARE); banner('FAHRSCHEIN -$' + BUS_FARE); riding = bus; player.visible = false; mouse.dragging = false; return; }
@@ -2722,13 +2736,13 @@ function update(dt: number) {
       vehicles.splice(i, 1);
     }
   }
-  if (riding && !isTrainCar(riding) && !isTramCar(riding) && !vehicles.includes(riding)) { riding = null; player.visible = true; }
+  if (riding && !isTrainCar(riding) && !isTramCar(riding) && !isRingCar(riding) && !vehicles.includes(riding)) { riding = null; player.visible = true; }
   for (const a of aircraft) if (a !== flying) a.update(dt, NO_INPUT, groundHeight(a.x, a.z, a.y), false);
   updateDoors(dt);
   soldCars.update(dt, city, player.position.x, player.position.z);
   debris.update(dt);
   ejectedDrivers.update(dt, (x, z, y) => groundHeight(x, z, y));
-  if (cine) updateCine(dt); else if (flying) updateFlying(dt, flying); else if (driving) updateDriving(dt, driving); else if (riding) { if (isTrainCar(riding)) ride.train(riding); else if (isTramCar(riding)) ride.tram(riding); else ride.bus(riding); } else updateOnFoot(dt);
+  if (cine) updateCine(dt); else if (flying) updateFlying(dt, flying); else if (driving) updateDriving(dt, driving); else if (riding) { if (isTrainCar(riding)) ride.train(riding); else if (isTramCar(riding)) ride.tram(riding); else if (isRingCar(riding)) ride.ring(ringTrain!, riding); else ride.bus(riding); } else updateOnFoot(dt);
   updateFuelStation();
   updateContacts(dt);
   heistDir?.update(dt, player.position.x, player.position.z, pressed.has('KeyE'), !driving && !interior && !riding && !flying && !dialogue && !shopMenu);
@@ -2759,6 +2773,7 @@ function update(dt: number) {
     if (t.manual && !(riding && isTrainCar(riding) && riding.track === t.track)) t.releaseManual();
     t.update(dt, player.position.x, player.position.z, nightUniform.value);
   }
+  ringTrain?.update(dt, player.position.x, player.position.z);
   trainPassengers?.update(dt, player.position.x, player.position.z, trains);
   trainPassengers2?.update(dt, player.position.x, player.position.z, trains2);
   trainPassengers3?.update(dt, player.position.x, player.position.z, trains3);
@@ -3044,7 +3059,7 @@ if (import.meta.env.DEV) input.onKeyDown((e) => {
   if (e.code === 'KeyN' && e.shiftKey) { clearSave(); stopAutosave(); location.reload(); }
 });
 
-if (import.meta.env.DEV) void Promise.allSettled([loadInterior(), loadTrams(), loadAircraftModels(), loadAirArms(), cordonReady, phoneReady, buyReady, bigMapReady, wildlifeReady, countryReady, airTrafficReady, bridgeWalkersReady, busPassengersReady, trainPassengersReady, dispatchReady, holdupReady, padConnected() ? loadPad() : null]).finally(() => installDebugApi({ // Tests starten erst, wenn Innenräume und Straßenbahn da sind
+if (import.meta.env.DEV) void Promise.allSettled([loadInterior(), loadTrams(), loadAircraftModels(), loadAirArms(), cordonReady, phoneReady, buyReady, bigMapReady, wildlifeReady, countryReady, airTrafficReady, bridgeWalkersReady, busPassengersReady, trainPassengersReady, ringTrainReady, dispatchReady, holdupReady, padConnected() ? loadPad() : null]).finally(() => installDebugApi({ // Tests starten erst, wenn Innenräume und Straßenbahn da sind
   get bounty() { return bountyRun; }, get airOps() { return airOps; }, get streetEvents() { return streetRun; },
   biz: bizRun, bizItems: () => bizItemsNow(interior?.kind ?? null).map((it) => it.label), runBizItem: (i: number) => bizItemsNow(interior?.kind ?? null)[i]?.run(),
   progress,
@@ -3108,6 +3123,7 @@ if (import.meta.env.DEV) void Promise.allSettled([loadInterior(), loadTrams(), l
   get busPassengers() { return busPassengers!; },
   trains,
   trains2, trains3,
+  get ringTrain() { return ringTrain!; },
   get trainPassengers() { return trainPassengers!; },
   get trainPassengers2() { return trainPassengers2!; },
   get trainPassengers3() { return trainPassengers3!; },
@@ -3175,7 +3191,7 @@ function frame() {
   if (look && state === 'playing' && (look.lookX || look.lookY)) { // rechter Stick dreht die Kamera
     yaw -= look.lookX * 2.8 * Math.min(dt, 0.05); pitch = THREE.MathUtils.clamp(pitch + look.lookY * 1.8 * Math.min(dt, 0.05), pitchMin(), PITCH_MAX); padLookT = 1.2;
   }
-  if (state === 'playing') { const fast = riding && keys.has('KeyY') && (isTrainCar(riding) ? !trainList[riding.track].manual && (trainList[riding.track].nextStop.dist > 150 || trainList[riding.track].atStation !== null) : isTramCar(riding) ? !!trams && (trams.nextStop(riding).dist > 60 || trams.atStop(riding)) : !((ride.nextBusStop(riding)?.d ?? 999) < 45)) ? FAST_RIDE : 1; // Zeitraffer endet vor der Haltestelle
+  if (state === 'playing') { const fast = riding && keys.has('KeyY') && (isTrainCar(riding) ? !trainList[riding.track].manual && (trainList[riding.track].nextStop.dist > 150 || trainList[riding.track].atStation !== null) : isTramCar(riding) ? !!trams && (trams.nextStop(riding).dist > 60 || trams.atStop(riding)) : isRingCar(riding) ? !!ringTrain && (ringTrain.nextStop.dist > 200 || ringTrain.atStation !== null) : !((ride.nextBusStop(riding)?.d ?? 999) < 45)) ? FAST_RIDE : 1; // Zeitraffer endet vor der Haltestelle
        if (!manualTime) { const st = frameSteps(dt); for (let k = 0; k < fast; k++) for (let j = 0; j < st.n; j++) update(st.h); } } else frozenFrame(dt); // Y im Bus: Zeitraffer
   const seen = driving ?? player.position; crownFocus.value.set(seen.x, (driving ? driving.group.position.y : player.position.y) + 1.5, seen.z);
   if (!noRender) {
