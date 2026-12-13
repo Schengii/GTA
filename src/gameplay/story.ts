@@ -7,7 +7,9 @@ export interface Line { who: string; text: string }
 type Cell = { ci: number; cj: number };
 /** Kreuzung (Zelle) oder beliebiger Weltpunkt (für Orte außerhalb des Stadtrasters wie Flughafen und Basis). */
 export type Pt = Cell | { x: number; z: number };
-export type Objective =
+/** Zusätze je Ziel: Funkspruch beim Beginn; `nav` legt den Weg zum Zielort aufs Navi. */
+export type Objective = ObjectiveKind & { radio?: string; nav?: boolean };
+type ObjectiveKind =
   | ({ type: 'goto'; radius: number; text: string; /** nur gültig, wenn man gerade fliegt */ flying?: boolean; /** nur gültig, wenn man gerade ein Boot fährt */ boat?: boolean } & Pt)
   | ({ type: 'enter'; kind: string; text: string } & Pt)
   /** So lange im Innenraum `kind` bleiben (draußen ruht die Zeit); danach Fahndung `heat`, falls gesetzt. */
@@ -37,6 +39,7 @@ export type Cmd =
   | { cmd: 'release'; tag: string }
   | { cmd: 'heat'; amount: number }
   | { cmd: 'money'; amount: number }
+  | { cmd: 'route'; x: number; z: number }
   | { cmd: 'banner'; text: string };
 
 export interface StoryCtx {
@@ -167,6 +170,8 @@ export class StoryRunner {
     if (!this.entered) {
       this.entered = true;
       this.armed = 0;
+      if (o.radio) out.push({ cmd: 'banner', text: o.radio });
+      if (o.nav && ('x' in o || 'ci' in o)) out.push({ cmd: 'route', ...cellPos(o as Pt) });
       if (o.type === 'steal' || o.type === 'destroy') {
         const p = cellPos(o);
         this.tags.add(o.tag);
