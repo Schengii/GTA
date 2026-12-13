@@ -4,6 +4,12 @@ Format nach [Keep a Changelog](https://keepachangelog.com/de/1.1.0/). Versionen 
 
 ## [Unreleased]
 
+### Nachbesserungen nach dem Testlauf
+- Ringbahn: zwei Züge einander gegenüber (halbe Wartezeit), beim Mitfahren Blick über das Wagendach.
+- E-Werk: Die Handwerker brauchen länger, der Ausfall ist auch in der Stadt zu erleben.
+- Mitfahren in Zug, Straßenbahn, Bus und Ringbahn zählt nicht mehr zur gefahrenen Strecke (Tagesziele, Erfolge).
+- Ortsanzeige nennt Flughafen, Flugplatz, Militärbasis und E-Werk statt „Wüste“.
+
 ### Elektrizitätswerk
 - Östlich der Stadt steht ein E-Werk mit Kühltürmen, Schornstein, Umspannern und Strommasten (Ringbahn-Haltestelle Ost, dann ein Stück nach Osten).
 - E an der Schaltanlage hinter dem Tor legt den Strom der Stadt lahm (Ampeln, Laternen, Fenster), bis die Handwerker anrücken und den Fehler beheben. Zeugen können das melden.

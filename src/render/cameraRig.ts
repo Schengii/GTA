@@ -109,7 +109,8 @@ export function createCameraRig(camera: THREE.PerspectiveCamera, city: ChunkMana
       }
       const dist = (cam.spec.kind === 'tram' ? 4 + TRAM_TOTAL * 0.75 : 5 + cam.spec.length) - 1.5 * aimK + cam.speed * 0.08; // beim Zielen aus dem Auto etwas näher; Straßenbahn: hinter dem letzten Wagenteil
       const ty = (cam.spec.kind === 'train' ? 3.2 : cam.spec.kind === 'tram' ? 3.6 : cam.spec.kind === 'bus' ? 2.4 : 1.4) + cam.group.position.y;
-      camera.position.set(cam.x + Math.sin(yaw) * Math.cos(pitch) * dist, ty + Math.sin(pitch) * dist, cam.z + Math.cos(yaw) * Math.cos(pitch) * dist);
+      const over = 'ring' in cam ? 4.5 : 0; // Hochbahn: über das Wagendach hinweg auf die Umgebung
+      camera.position.set(cam.x + Math.sin(yaw) * Math.cos(pitch) * dist, ty + over + Math.sin(pitch) * dist, cam.z + Math.cos(yaw) * Math.cos(pitch) * dist);
       camera.position.y = Math.max(camera.position.y, groundHeight(camera.position.x, camera.position.z, cam.group.position.y) + 0.7); // nicht in Hängen versinken
       keepOutOfWalls(cam.x, ty, cam.z, dt);
       camera.lookAt(cam.x, ty, cam.z);
