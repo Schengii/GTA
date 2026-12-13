@@ -5,6 +5,7 @@ import { BRIDGE_DECK, BRIDGE_HALF, BRIDGE_WIDTH, SEA_LEVEL, TUNNEL_COVER, TUNNEL
 import { addHighway } from './highway';
 import { addMilitaryBase } from './military';
 import { addBeach } from './beach';
+import { addBeachPath } from './beachPath';
 import { addAirport } from './airport';
 import { addAirfield } from './airfield';
 /** Abstand zur nächsten Straße, die Autobahn zählt mit (ihr Rand liegt 11 m von der Mitte, daher −6 als Puffer). */
@@ -360,6 +361,7 @@ export function fillWild(data: ChunkData, cx: number, cz: number) {
   addMilitaryBase(data, cx, cz);
   addAirport(data, cx, cz);
   addAirfield(data, cx, cz);
+  addBeachPath(data, cx, cz, P);
 }
 
 /** Anlauf, Rampe und Landezone der Stunt-Rampen frei räumen (Bäume, Felsen, Kleinkram); nur Chunks in der Nähe einer Rampe. */

@@ -4,6 +4,9 @@ Format nach [Keep a Changelog](https://keepachangelog.com/de/1.1.0/). Versionen 
 
 ## [Unreleased]
 
+### Strandweg
+- Gepflasterter Weg mit Laternen, Palmen, Bänken und Wegweisern vom südlichen Stadtrand zur Strandpromenade.
+
 ### Mehr Zufallsereignisse
 - Überfall auf Passanten: Kommt man näher, flieht der Räuber mit der Beute und lässt sich stellen.
 - Polizeiverfolgung: Wer den Flüchtigen abfängt, bekommt eine Belohnung.
