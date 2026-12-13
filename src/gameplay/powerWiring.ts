@@ -3,7 +3,7 @@
  * den Strom wieder einschalten.
  */
 import * as THREE from 'three';
-import { merge } from '../render/vcGeo';
+import { merge, vbox } from '../render/vcGeo';
 import { RepairCrew, type CrewHooks } from '../traffic/repairCrew';
 import type { Vehicle } from '../vehicles/vehicle';
 import type { ChunkManager } from '../world/chunkManager';
@@ -16,7 +16,8 @@ import { createPowerStaff, type StaffEnv } from './powerStaff';
 /** Dauer der Sabotage, Anfahrt der Handwerker (Wartezeit), Arbeitszeit und Notfrist, nach der der Strom sicher wiederkommt. */
 export const SABOTAGE_TIME = 2.5, REPAIR_DELAY = 45, REPAIR_WORK = 30, REPAIR_LIMIT = 180;
 /** Reichweite der Schaltanlage. */
-const REACH = 3, SHOW = 1100;
+/** Reichweite der Schaltanlage; so weit sind die Umrisse bzw. die Einzelheiten zu sehen. */
+const REACH = 3, SHOW = 1100, DETAIL = 350;
 /** So viele Treffer hält ein Trafo aus; Sirene nach der Tat (s); so nah hebt sich die Schranke. */
 export const TRAFO_HITS = 4;
 const SIREN_TIME = 12, GATE_REACH = 11, TRAFO_BLAST = 8;
@@ -44,12 +45,14 @@ export interface PowerEnv extends Partial<Omit<StaffEnv, 'scene' | 'vehicles' | 
 }
 
 export function createPowerWorks(env: PowerEnv) {
-  const mesh = new THREE.Mesh(merge(buildPlant()), new THREE.MeshLambertMaterial({ vertexColors: true }));
+  const geo = buildPlant(), material = new THREE.MeshLambertMaterial({ vertexColors: true });
+  const mesh = new THREE.Mesh(merge(geo.far), material), details = new THREE.Mesh(merge(geo.near), material);
   mesh.name = 'e-werk';
-  mesh.castShadow = true;
+  details.name = 'e-werk-details';
+  mesh.castShadow = details.castShadow = true;
   const lamp = new THREE.Mesh(new THREE.SphereGeometry(0.22, 8, 6), new THREE.MeshBasicMaterial({ color: 0x35d04a }));
   lamp.position.set(CABINET.x, plantY() + 2.35, CABINET.z);
-  env.scene.add(mesh, lamp);
+  env.scene.add(mesh, details, lamp);
   const y0 = plantY();
   const staff = createPowerStaff({ scene: env.scene, vehicles: env.vehicles, player: env.player, isPlayerCar: env.isPlayerCar ?? (() => false), ranOver: env.ranOver ?? (() => {}), killed: env.killed ?? (() => {}) });
   // Fenster und Flutlicht: eigenes Material, das mit Strom nachts leuchtet
@@ -57,20 +60,20 @@ export function createPowerWorks(env: PowerEnv) {
   lights.name = 'e-werk-licht';
   // Warnblinker auf Schornstein und Türmen
   const beaconMat = new THREE.MeshBasicMaterial({ color: 0xff2a1a });
-  const beaconGeo = new THREE.SphereGeometry(0.45, 8, 6);
-  const beacons = [CHIMNEY, ...TOWERS].map((b) => { const m = new THREE.Mesh(beaconGeo, beaconMat); m.position.set(b.x + (b === CHIMNEY ? 0 : b.r * 0.7), y0 + b.h + 0.9, b.z); return m; });
+  const beacons = new THREE.Mesh(merge([CHIMNEY, ...TOWERS].map((b) => new THREE.SphereGeometry(0.45, 8, 6).translate(b.x + (b === CHIMNEY ? 0 : b.r * 0.7), y0 + b.h + 0.9, b.z))), beaconMat);
   // Schranke: Drehpunkt am östlichen Torpfosten
-  const barrier = new THREE.Group();
-  barrier.position.set(GATE.x1 - 0.4, y0 + 1.1, PLANT.z1 - 0.6);
   const armLen = GATE.x1 - GATE.x0 - 0.8;
-  for (let k = 0; k < 8; k++) {
-    const seg = new THREE.Mesh(new THREE.BoxGeometry(armLen / 8, 0.16, 0.12), new THREE.MeshLambertMaterial({ color: k % 2 ? 0xffffff : 0xd0342c }));
-    seg.position.x = -(k + 0.5) * (armLen / 8);
-    barrier.add(seg);
-  }
+  const barrier = new THREE.Mesh(merge(Array.from({ length: 8 }, (_, k) => vbox(armLen / 8, 0.16, 0.12, -(k + 0.5) * (armLen / 8), 0, 0, k % 2 ? 0xffffff : 0xd0342c))), material);
+  barrier.position.set(GATE.x1 - 0.4, y0 + 1.1, PLANT.z1 - 0.6);
   // Kohle auf dem Förderband
-  const lumpGeo = new THREE.DodecahedronGeometry(0.38), lumpMat = new THREE.MeshLambertMaterial({ color: 0x141416 });
-  const lumps = Array.from({ length: 12 }, () => new THREE.Mesh(lumpGeo, lumpMat));
+  const lumps = new THREE.InstancedMesh(new THREE.DodecahedronGeometry(0.38), new THREE.MeshLambertMaterial({ color: 0x141416 }), 12), lump = new THREE.Matrix4();
+  lumps.frustumCulled = false; // nur in der Nähe sichtbar, die Brocken wandern
+  const moveLumps = (shift: number) => {
+    const a = BELT.from, b = BELT.to;
+    for (let k = 0; k < lumps.count; k++) { const f = (k / lumps.count + shift) % 1; lumps.setMatrixAt(k, lump.makeTranslation(a.x + (b.x - a.x) * f, y0 + a.y + (b.y - a.y) * f + 0.35, a.z + (b.z - a.z) * f)); }
+    lumps.instanceMatrix.needsUpdate = true;
+  };
+  moveLumps(0);
   // Statustafel neben dem Tor (ohne DOM nur die Fläche)
   const boardMat = new THREE.MeshBasicMaterial({ color: 0xffffff });
   const board = new THREE.Mesh(new THREE.PlaneGeometry(4, 1.6), boardMat);
@@ -94,8 +97,8 @@ export function createPowerWorks(env: PowerEnv) {
     boardMat.color.setHex(0xffffff);
     boardMat.needsUpdate = true;
   }
-  env.scene.add(lights, ...beacons, barrier, ...lumps, board);
-  const parts = [mesh, lamp, lights, barrier, board, ...beacons, ...lumps];
+  env.scene.add(lights, beacons, barrier, lumps, board);
+  const landmarks = [mesh, lights, beacons], close = [details, lamp, barrier, board, lumps];
   let clock = 0, siren = 0, sirenT = 0, warned = false;
   // Trafos: Treffer zählen, zerstört brennen sie bis zur Reparatur
   const trafoHits = TRANSFORMERS.map(() => 0);
@@ -139,11 +142,12 @@ export function createPowerWorks(env: PowerEnv) {
     blast(x: number, z: number) { TRANSFORMERS.forEach((t, i) => { if (Math.hypot(t.x - x, t.z - z) < TRAFO_BLAST) damageTrafo(i, TRAFO_HITS); }); },
     update(dt: number, world: ChunkManager | null) {
       clock += dt;
-      const p = env.player(), near = Math.hypot(p.x - CABINET.x, p.z - CABINET.z) < SHOW;
-      for (const o of parts) o.visible = near;
+      const p = env.player(), dist = Math.hypot(p.x - CABINET.x, p.z - CABINET.z), near = dist < DETAIL;
+      for (const o of landmarks) o.visible = dist < SHOW;
+      for (const o of close) o.visible = near;
       const out = env.blackout.out;
       staff.update(dt, near, out);
-      if (near) {
+      if (dist < SHOW) { // Fenster, Blinker, Dampf und Brände sieht man von weitem
         drawBoard(out);
         const dark = env.night?.() ?? false;
         (lights.material as THREE.MeshBasicMaterial).color.setHex(out ? (dark ? 0x141a22 : 0x4d6470) : dark ? 0xffe29a : 0x8fc4dc);
@@ -151,10 +155,7 @@ export function createPowerWorks(env: PowerEnv) {
         // Schranke hebt sich für Fahrzeuge und Leute, solange Strom da ist
         const gx = (GATE.x0 + GATE.x1) / 2, atGate = (o: { x: number; z: number }) => Math.hypot(o.x - gx, o.z - PLANT.z1) < GATE_REACH;
         if (!out) barrier.rotation.z += ((atGate(p) || env.vehicles.some(atGate) ? -1.45 : 0) - barrier.rotation.z) * Math.min(1, dt * 2.5);
-        lumps.forEach((m, k) => {
-          const a = BELT.from, b = BELT.to, f = (k / lumps.length + (out ? 0 : clock * 0.06)) % 1;
-          if (!out) m.position.set(a.x + (b.x - a.x) * f, y0 + a.y + (b.y - a.y) * f + 0.35, a.z + (b.z - a.z) * f);
-        });
+        if (near && !out) moveLumps(clock * 0.06);
         TRANSFORMERS.forEach((t, i) => {
           if (!trafoBroken(i)) return;
           if (Math.random() < dt * 6) env.hooks.spark(t.x + (Math.random() - 0.5) * t.w, y0 + 2 + Math.random() * 2, t.z + (Math.random() - 0.5) * t.d);
@@ -165,7 +166,7 @@ export function createPowerWorks(env: PowerEnv) {
       const sabotaged = env.blackout.sabotaged;
       (lamp.material as THREE.MeshBasicMaterial).color.setHex(env.blackout.out ? 0xff2a1a : 0x35d04a);
       // Dampf aus den Kühltürmen und Rauch aus dem Schornstein, solange das Werk läuft
-      if (near && !env.blackout.out && (steamT -= dt) <= 0) {
+      if (dist < SHOW && !env.blackout.out && (steamT -= dt) <= 0) {
         steamT = 0.25;
         for (const t of [...TOWERS, CHIMNEY]) env.steam(t.x + (Math.random() - 0.5) * t.r, plantY() + t.h + 1, t.z + (Math.random() - 0.5) * t.r);
       }

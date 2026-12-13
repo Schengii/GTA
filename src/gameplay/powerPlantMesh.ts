@@ -18,8 +18,10 @@ export const FLOODS = [[30, 100], [62, 100], [30, 62], [62, 62], [95, 100], [95,
 /** Stützen der Flutlichtköpfe. */
 const FLOOD_H = 11;
 
-export function buildPlant(): Geo[] {
-  const y = plantY(), out: Geo[] = [];
+/** `far`: Umrisse, die man von weitem sieht; `near`: alles Kleinteilige, nur in der Nähe gezeichnet. */
+export function buildPlant(): { far: Geo[]; near: Geo[] } {
+  const y = plantY(), far: Geo[] = [], near: Geo[] = [];
+  let out = near;
   const block = (w: number, h: number, d: number, x: number, z: number, color: number, lift = 0) => out.push(vbox(w, h, d, x, y + lift + h / 2, z, color));
   const pipe = (ax: number, ay: number, az: number, bx: number, by: number, bz: number, r: number, color = PIPE) => out.push(rod(ax, y + ay, az, bx, y + by, bz, r, color, 8));
   /** Haus mit Sockel, Dachkante und Aufbauten. */
@@ -29,7 +31,9 @@ export function buildPlant(): Geo[] {
     block(b.w + 0.8, 0.5, b.d + 0.8, b.x, b.z, roof, b.h);
   };
 
+  out = far;
   block(PLANT.x1 - PLANT.x0, 0.15, PLANT.z1 - PLANT.z0, (PLANT.x0 + PLANT.x1) / 2, (PLANT.z0 + PLANT.z1) / 2, 0x8d8f86, -0.1);
+  out = near;
   // Fahrwege: vom Tor nach Norden, Querweg zu Halle und Leitstand, Parkplatz
   const gx = (GATE.x0 + GATE.x1) / 2;
   block(7, 0.08, 52, gx, PLANT.z1 - 26, ASPHALT, 0.02);
@@ -50,14 +54,16 @@ export function buildPlant(): Geo[] {
   for (const x of [GATE.x0, GATE.x1]) block(0.6, 2.8, 0.6, x, PLANT.z1, CONCRETE);
 
   // Turbinenhalle mit Dachlüftern, Toren und Pilastern
+  out = far;
   house(HALL, BRICK);
+  house(BOILER, PANEL);
+  out = near;
   for (let k = -4; k <= 4; k++) block(0.6, HALL.h, 0.4, HALL.x + k * 4.6, HALL.z + HALL.d / 2 + 0.1, 0x7f4735);
   for (let k = -2; k <= 2; k++) { out.push(vcyl(1.1, 1.3, 1.4, HALL.x + k * 7, y + HALL.h + 0.5, HALL.z - 4, STEEL, 10), vcyl(1.5, 1.5, 0.25, HALL.x + k * 7, y + HALL.h + 1.9, HALL.z - 4, DARK, 10)); }
   for (const dx of [-12, 12]) { block(5.5, 5, 0.25, HALL.x + dx, HALL.z + HALL.d / 2 + 0.25, 0x56606a); for (let h = 0.5; h < 5; h += 0.5) block(5.5, 0.06, 0.3, HALL.x + dx, HALL.z + HALL.d / 2 + 0.26, DARK, h); }
   block(1.4, 2.4, 0.25, HALL.x, HALL.z + HALL.d / 2 + 0.25, GREEN); // Personaltür
 
   // Kesselhaus: Stahlfachwerk, Außentreppe, Rauchgasrohr zum Schornstein
-  house(BOILER, PANEL);
   for (let h = 4; h < BOILER.h; h += 4.5) block(BOILER.w + 0.4, 0.2, BOILER.d + 0.4, BOILER.x, BOILER.z, DARK, h);
   for (let i = 0; i < 4; i++) {
     const a = i % 2 ? 1 : -1;
@@ -78,7 +84,9 @@ export function buildPlant(): Geo[] {
   // Kühltürme: auf Stützen, in der Mitte eng, mit Wasserbecken
   for (const t of TOWERS) {
     const waist = y + t.h * 0.7;
-    out.push(vcyl(t.r * 0.58, t.r * 0.97, t.h * 0.7 - 2, t.x, y + 2, t.z, CONCRETE, 24), vcyl(t.r * 0.68, t.r * 0.58, t.h * 0.3, t.x, waist, t.z, CONCRETE, 24));
+    out = far;
+    out.push(vcyl(t.r * 0.58, t.r * 0.97, t.h * 0.7 - 2, t.x, y + 2, t.z, CONCRETE, 18), vcyl(t.r * 0.68, t.r * 0.58, t.h * 0.3, t.x, waist, t.z, CONCRETE, 18));
+    out = near;
     out.push(vcyl(t.r * 0.71, t.r * 0.71, 0.6, t.x, y + t.h, t.z, 0x9a9da2, 24), vcyl(t.r * 0.6, t.r * 0.6, 0.2, t.x, y + t.h + 0.45, t.z, DARK, 24));
     for (let a = 0; a < 16; a++) {
       const w = (a / 16) * Math.PI * 2, w2 = w + 0.25;
@@ -87,7 +95,9 @@ export function buildPlant(): Geo[] {
     out.push(vcyl(t.r + 0.5, t.r + 0.5, 0.5, t.x, y, t.z, 0x5d6b73, 24));
   }
   // Schornstein mit Ringbühnen und Steigleiter
+  out = far;
   for (let k = 0; k < 6; k++) out.push(vcyl(CHIMNEY.r * (1 - (k + 1) * 0.05), CHIMNEY.r * (1 - k * 0.05), CHIMNEY.h / 6, CHIMNEY.x, y + (k * CHIMNEY.h) / 6, CHIMNEY.z, k % 2 ? WHITE : RED, 16));
+  out = near;
   for (const h of [0.5, 0.83, 1]) out.push(vcyl(CHIMNEY.r + 0.35, CHIMNEY.r + 0.35, 0.3, CHIMNEY.x, y + CHIMNEY.h * h - 0.3, CHIMNEY.z, DARK, 16));
   for (const dx of [-0.3, 0.3]) out.push(rod(CHIMNEY.x + dx, y, CHIMNEY.z + CHIMNEY.r + 0.05, CHIMNEY.x + dx, y + CHIMNEY.h, CHIMNEY.z + CHIMNEY.r * 0.72, 0.05, STEEL));
 
@@ -142,6 +152,7 @@ export function buildPlant(): Geo[] {
   block(0.12, 0.3, 0.06, CABINET.x, CABINET.z + 0.45, DARK, 1.22);
   for (let k = -2; k <= 2; k++) block(0.12, 0.12, 0.06, CABINET.x + k * 0.22, CABINET.z + 0.43, k % 2 ? RED : GREEN, 1.85);
   // Strommasten mit Leitungen bis zum Stadtrand
+  out = far;
   const top = y + 22;
   for (const p of PYLONS) {
     for (const [sx, sz] of [[-1, -1], [1, -1], [-1, 1], [1, 1]]) out.push(rod(p.x + sx * 1.6, y - 1, p.z + sz * 1.6, p.x + sx * 0.3, top, p.z + sz * 0.3, 0.14, STEEL));
@@ -153,7 +164,7 @@ export function buildPlant(): Geo[] {
     const p = ends[i], q = ends[i + 1], mx = (p.x + q.x) / 2, my = (p.y + q.y) / 2 - 1.2, mz = (p.z + q.z) / 2 + dz;
     out.push(rod(p.x, p.y, p.z + dz, mx, my, mz, 0.05, DARK, 4), rod(mx, my, mz, q.x, q.y, q.z + dz, 0.05, DARK, 4));
   }
-  return out;
+  return { far, near };
 }
 
 /** Fensterbänder und Lampenköpfe: ein Mesh, das nachts mit Strom leuchtet. */
