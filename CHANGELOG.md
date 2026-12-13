@@ -4,6 +4,10 @@ Format nach [Keep a Changelog](https://keepachangelog.com/de/1.1.0/). Versionen 
 
 ## [Unreleased]
 
+### Motorräder und Roller umfahren
+- Wer ein Zweirad mit dem Wagen trifft, wirft es um: Die Maschine hüpft, rutscht und bleibt liegen, der Fahrer fliegt im Bogen ab. Über liegende Zweiräder fährt man hinweg.
+- Auf abgestellten Zweirädern bleibt nach dem Absteigen niemand mehr sitzen.
+
 ### Bewegte Kundschaft
 - Gäste und Verkäufer stehen nicht mehr starr: Sie atmen, schauen sich um und wechseln die Haltung; in Café und Imbiss wird getrunken.
 

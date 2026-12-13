@@ -22,6 +22,7 @@ import { carGeometries, carShape, profiledCar, wheelGeometry } from './carBody';
 import { tankGeometries, useVertexPaint } from './tankModel';
 import { militaryGeometry } from './militaryModel';
 import { riderMeshes } from './riderModel';
+import { BUMP_HEIGHT, BUMP_TIME, KNOCK_DRAG, KNOCK_SPEED, makeDowned, stepDowned, type Downed } from './bikeFall';
 import { busGeometries, busShape, roundedBoxGeo, tankGeo, truckDeflector, vanGeometries, vanShape } from './heavyBody';
 
 export interface VehicleSpec {
@@ -191,6 +192,14 @@ export class Vehicle {
   /** Aktuelle Lackfarbe (pro Fahrzeug, die Spezifikation bleibt unverändert). */
   paint: number;
   wrecked = false;
+  /** Umgeworfenes Zweirad (siehe bikeFall.ts); `knocked` meldet den Sturz einmal an das Spiel (Fahrer fliegt ab). */
+  downed: Downed | null = null;
+  knocked = false;
+  private rider: THREE.Object3D[] = [];
+  private bumpT = 0;
+  private lifted = 0;
+  private downLean = 0;
+  private downY = 0;
   /** Tankinhalt in Prozent (0 = Motor aus). */
   fuel = 100;
   /** Sekunden, die ein Wrack noch brennt (Rauch). */
@@ -267,6 +276,42 @@ export class Vehicle {
     t.cab.transparent = on; t.cab.opacity = on ? 0.4 : 1; t.cab.depthWrite = !on; t.cab.needsUpdate = true;
     t.roofBody.visible = !on; t.roofGlass.visible = on;
   }
+  get hasRider() { return this.rider.length > 0 && this.rider[0].visible; }
+  private setRider(on: boolean) { for (const m of this.rider) m.visible = on; }
+
+  /** Zweirad umwerfen; (vx, vz) ist die Geschwindigkeit des Stoßes. */
+  knockDown(vx: number, vz: number) {
+    if (this.spec.kind !== 'bike' || this.downed) return;
+    this.downed = makeDowned(this.heading, vx, vz);
+    this.knocked = true;
+    this.vx = vx * 0.75; this.vz = vz * 0.75;
+  }
+
+  /** Aufheben (beim Einsteigen): steht wieder, der Fahrer sitzt drauf. */
+  standUp() {
+    this.setRider(true);
+    if (!this.downed) return;
+    this.downed = null; this.knocked = false; this.downLean = 0; this.downY = 0;
+    this.vx = 0; this.vz = 0;
+    this.sync();
+  }
+
+  /** Die Figur vom Sattel nehmen (sie wird dann als eigene Gestalt abgeworfen). */
+  dropRider() { this.setRider(false); }
+
+  /** Kurzer Hüpfer, wenn ein Wagen über eine liegende Maschine rollt. */
+  bump() { if (this.bumpT <= 0) this.bumpT = BUMP_TIME; }
+
+  private slideDown(dt: number, world: ChunkManager | null) {
+    const step = stepDowned(this.downed!, dt);
+    this.x += step.dx; this.z += step.dz; this.heading += step.turn;
+    if (world) this.collideWorld(world);
+    this.lastImpact = 0;
+    this.downLean = step.lean; this.downY = step.y;
+    this.vx = step.rest ? 0 : this.downed!.vx; this.vz = step.rest ? 0 : this.downed!.vz;
+    this.sync(dt);
+  }
+
   setDoor(k: number) {
     const p = this.doorPivot;
     if (!p) return;
@@ -361,7 +406,7 @@ export class Vehicle {
     lean.add(box(0.7, 0.07, 0.07, trimMat, 0, 1.06, L * 0.3, false)); // Lenker
     lean.add(box(0.2, 0.16, 0.08, headMat, 0, 0.92, L * 0.47, false));
     lean.add(box(0.2, 0.1, 0.05, tailMat, 0, 0.82, -L * 0.5, false));
-    for (const m of riderMeshes(helmet, glassMat)) lean.add(m);
+    for (const m of riderMeshes(helmet, glassMat)) { lean.add(m); this.rider.push(m); }
     this.addWheel(lean, 0, WHEEL_R, L * 0.38, 1, true, 0.55);
     this.addWheel(lean, 0, WHEEL_R, -L * 0.38, 1, false, 0.7);
   }
@@ -1053,6 +1098,7 @@ export class Vehicle {
   }
 
   update(dt: number, input: DriveInput, world: ChunkManager | null) {
+    if (this.downed) { this.slideDown(dt, world); return; }
     if (this.wrecked) input = { throttle: 0, steer: 0, handbrake: true };
     const { spec } = this;
     if (spec.kind === 'boat') { this.updateBoat(dt, input); return; }
@@ -1201,7 +1247,7 @@ export class Vehicle {
       this.group.rotation.z += (-this.steer * r * 0.2 + Math.sin(this.bobT * 1.9) * 0.02 - this.group.rotation.z) * k;
       return;
     }
-    const cy = this.group.position.y;
+    const cy = this.group.position.y - this.lifted;
     let gy = groundHeight(this.x, this.z, cy), pitch = 0, roll = 0;
     if (!isCityChunk(Math.floor(this.x / CHUNK_SIZE), Math.floor(this.z / CHUNK_SIZE)) || deckNear(this.x, this.z) || overpassHeight(this.x, this.z) >= 0) {
       // Gelände: Neigung aus den Höhen unter Front/Heck und beiden Seiten
@@ -1236,13 +1282,17 @@ export class Vehicle {
       this.rampVy = ramp ? this.forwardSpeed * RAMP_H / RAMP_LEN : 0;
     }
     this.group.rotation.order = 'YXZ';
-    this.group.position.set(this.x, y, this.z);
+    if (this.bumpT > 0) this.bumpT -= dt;
+    const lift = this.downY + (this.bumpT > 0 ? Math.sin((this.bumpT / BUMP_TIME) * Math.PI) * BUMP_HEIGHT : 0);
+    this.group.position.set(this.x, y + lift, this.z);
+    this.lifted = lift;
     this.group.rotation.y = this.heading;
     this.group.rotation.x += (pitch - this.group.rotation.x) * k;
     this.group.rotation.z += (roll - this.group.rotation.z) * k;
     const steerVis = this.steer * this.spec.steerMax;
     for (const p of this.frontPivots) p.rotation.y = steerVis;
-    if (this.lean) { // Schräglage in Kurven, nur bei Fahrt
+    if (this.downed) this.lean!.rotation.z = this.downLean;
+    else if (this.lean) { // Schräglage in Kurven, nur bei Fahrt
       const target = -this.steer * Math.min(1, this.speed / 12) * 0.45;
       this.lean.rotation.z += (target - this.lean.rotation.z) * (dt ? Math.min(1, dt * 8) : 1);
     }
@@ -1252,7 +1302,7 @@ export class Vehicle {
 }
 
 /** Zwei Fahrzeuge gegeneinander (je zwei Kreise) auseinanderschieben und Impuls austauschen. */
-export function collideVehicles(a: Vehicle, b: Vehicle) {
+export function collideVehicles(a: Vehicle, b: Vehicle, ridden: Vehicle | null = null) {
   if (Math.hypot(a.x - b.x, a.z - b.z) > (a.spec.length + b.spec.length) / 2 + 1) return;
   if (Math.abs(a.group.position.y - b.group.position.y) > 2.5) return; // andere Ebene (Parkdeck)
   if (a.towedBy === b || b.towedBy === a || ((a.towedBy || a.anchored) && (b.towedBy || b.anchored))) return; // Wrack am Haken und sein Abschleppwagen
@@ -1263,6 +1313,23 @@ export function collideVehicles(a: Vehicle, b: Vehicle) {
     return p;
   };
   const ra = a.spec.width * 0.55, rb = b.spec.width * 0.55;
+  // Zweirad gegen Wagen: liegende hält niemanden auf, ein kräftiger Stoß wirft stehende um (nie die des Spielers)
+  const bike = a.spec.kind === 'bike' && b.spec.kind !== 'bike' ? a : b.spec.kind === 'bike' && a.spec.kind !== 'bike' ? b : null;
+  if (a.downed || b.downed) {
+    const car = a.downed ? b : a, lying = a.downed ? a : b;
+    if (!car.downed && car.speed > 1 && Math.hypot(car.x - lying.x, car.z - lying.z) < car.spec.length / 2) car.bump();
+    return;
+  }
+  if (bike && bike !== ridden && !bike.towedBy && !bike.anchored) {
+    const car = bike === a ? b : a, gap = Math.min(...pts(car).map(([x, z]) => Math.hypot(x - bike.x, z - bike.z)));
+    const d = Math.hypot(bike.x - car.x, bike.z - car.z) || 1;
+    const closing = ((car.vx - bike.vx) * (bike.x - car.x) + (car.vz - bike.vz) * (bike.z - car.z)) / d;
+    if (closing > KNOCK_SPEED && gap < car.spec.width * 0.55 + bike.spec.width * 0.55 + bike.spec.length * 0.25) {
+      bike.knockDown(car.vx, car.vz);
+      car.vx *= 1 - KNOCK_DRAG; car.vz *= 1 - KNOCK_DRAG;
+      return;
+    }
+  }
   for (const [ax, az] of pts(a)) {
     for (const [bx, bz] of pts(b)) {
       const dx = bx - ax, dz = bz - az;
@@ -1272,7 +1339,8 @@ export function collideVehicles(a: Vehicle, b: Vehicle) {
       const nx = dx / dist, nz = dz / dist;
       // Panzer sind schwer: sie schieben Autos weg und werden selbst kaum gebremst (Anteile nach Masse)
       // Wrack am Haken: wird von der Abschlepp-Animation geführt und gilt hier als unverrückbar
-      const ma = a.towedBy || a.anchored ? 1e6 : a.spec.kind === 'tank' ? 8 : 1, mb = b.towedBy || b.anchored ? 1e6 : b.spec.kind === 'tank' ? 8 : 1, ka = 2 * mb / (ma + mb), kb = 2 * ma / (ma + mb);
+      const mass = (v: Vehicle) => v.towedBy || v.anchored ? 1e6 : v.spec.kind === 'tank' ? 8 : v.spec.kind === 'bike' ? 0.35 : 1;
+      const ma = mass(a), mb = mass(b), ka = 2 * mb / (ma + mb), kb = 2 * ma / (ma + mb);
       const push = (min - dist) / 2;
       a.x -= nx * push * ka; a.z -= nz * push * ka;
       b.x += nx * push * kb; b.z += nz * push * kb;
