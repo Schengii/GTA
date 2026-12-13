@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { ACHIEVEMENTS, ACH_REWARD, achCount, achRows, achUnlocked, unlockAchievements, type AchState } from './achievements';
 
-const fresh = (): AchState => ({ distance: 0, kills: 0, racesWon: 0, dutyJobs: 0, pickups: 0, holdups: 0, heists: 0, carsSold: 0, photoMask: 0, stuntMask: 0, fishMask: 0, achMask: 0 });
+const fresh = (): AchState => ({ distance: 0, kills: 0, racesWon: 0, dutyJobs: 0, pickups: 0, holdups: 0, heists: 0, carsSold: 0, photoMask: 0, stuntMask: 0, fishMask: 0, achMask: 0, fitness: 0 });
 
 describe('Erfolge', () => {
   it('höchstens 30 Erfolge (Zahlengrenze der Bitmaske), eindeutige Kennungen', () => {
