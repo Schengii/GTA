@@ -115,12 +115,14 @@ export function createRiding(env: RidingEnv) {
     const i = ringLine().stations.findIndex((s) => Math.hypot(s.ex - px, s.ez - pz) < 5);
     if (i < 0) return null;
     const name = ringLine().stations[i].name;
-    return rt.atStation && rt.target === i ? { hint: `B: mit der Ringbahn fahren · ${name}`, car: rt.cars[1] }
+    const here = rt.waitingAt(i);
+    return here ? { hint: `B: mit der Ringbahn fahren · ${name}`, car: here.cars[1] }
       : { hint: `${name} – der Zug kommt in etwa ${Math.max(5, Math.round(rt.eta(i) / 5) * 5)} s`, car: null };
   }
 
   /** Mitfahrt in der Ringbahn: Aussteigen an jeder Haltestelle, unten am Aufgang. */
-  function ring(rt: RingTrain, car: RingCar) {
+  function ring(car: RingCar) {
+    const rt = car.train;
     env.player().position.set(car.x, car.group.position.y, car.z);
     const at = rt.atStation, nx = rt.nextStop;
     env.hint((at ? `B: aussteigen (${at.name})` : `In der Ringbahn – nächster Halt ${nx.name} in ${Math.round(nx.dist)} m`) + ' · Y: Zeitraffer (halten)');

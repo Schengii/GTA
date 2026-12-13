@@ -11,7 +11,7 @@ describe('Ringbahn-Zug', () => {
 
   it('fährt alle Haltestellen der Reihe nach an und kommt wieder am Anfang an', () => {
     const seen: string[] = [];
-    train.onAnnounce = (t) => { if (t.startsWith('ANKUNFT')) seen.push(t.slice(8)); };
+    train.onAnnounce = (t, from) => { if (from === train && t.startsWith('ANKUNFT')) seen.push(t.slice(8)); };
     run(train, 420);
     const names = ringLine().stations.map((s) => s.name.toUpperCase());
     expect(seen.slice(0, 4)).toEqual([names[1], names[2], names[3], names[0]]);
@@ -29,6 +29,18 @@ describe('Ringbahn-Zug', () => {
     expect(train.eta(next)).toBeGreaterThanOrEqual(0);
     while (!train.atStation) run(train, 0.1);
     expect(train.eta(train.target)).toBe(0);
+  });
+
+  it('der zweite Zug fährt gegenüber und halbiert die Wartezeit', () => {
+    const twin = train.twin!, { length, stations } = ringLine();
+    expect(twin).not.toBeNull();
+    run(train, 100, () => {
+      const gap = (((twin.s - train.s) % length) + length) % length;
+      expect(Math.abs(gap - length / 2)).toBeLessThan(400);
+    });
+    stations.forEach((_, i) => expect(train.eta(i)).toBeLessThan(length / 2 / 30 + 80));
+    for (let k = 0; k < 4000 && !twin.atStation; k++) train.update(0.1, 0, 0);
+    expect(train.waitingAt(twin.target)).toBe(twin);
   });
 
   it('zeichnet ferne Abschnitte nicht', () => {

@@ -12,7 +12,7 @@ import { PLANT, plantY } from '../world/terrain';
 import type { BlackoutState } from './blackout';
 
 /** Dauer der Sabotage, Anfahrt der Handwerker (Wartezeit), Arbeitszeit und Notfrist, nach der der Strom sicher wiederkommt. */
-export const SABOTAGE_TIME = 2.5, REPAIR_DELAY = 12, REPAIR_WORK = 16, REPAIR_LIMIT = 150;
+export const SABOTAGE_TIME = 2.5, REPAIR_DELAY = 45, REPAIR_WORK = 30, REPAIR_LIMIT = 180;
 /** Reichweite der Schaltanlage. */
 const REACH = 3, SHOW = 1100;
 

@@ -1,6 +1,6 @@
 /**
  * Zug und Bauwerk der Ringbahn (nachgeladen): Deck, Schienen, Stützen und vier Bahnsteige in Abschnitten, die nur in der
- * Nähe gezeichnet werden, dazu ein Zug aus drei Wagen, der im Kreis fährt und an jeder Haltestelle hält.
+ * Nähe gezeichnet werden, dazu zwei Züge aus je drei Wagen, die einander gegenüber im Kreis fahren und an jeder Haltestelle halten.
  * Verlauf und Höhen kommen aus `world/ringLine.ts`.
  */
 import * as THREE from 'three';
@@ -20,6 +20,8 @@ const SECTORS = 24, REACH = 800;
 /** Ein Wagen der Ringbahn: genug für Kamera und Mitfahren (wie `TrainCar`). */
 export interface RingCar {
   ring: true;
+  /** Zug, zu dem der Wagen gehört. */
+  train: RingTrain;
   x: number; z: number; heading: number; speed: number; wrecked: false;
   group: THREE.Group;
   spec: { name: string; length: number; width: number; kind: 'train' };
@@ -72,13 +74,32 @@ export class RingTrain {
   speed = 0;
   dwell = DWELL;
   target = 0;
-  onAnnounce: ((text: string) => void) | null = null;
+  onAnnounce: ((text: string, from: RingTrain) => void) | null = null;
+  /** Gegenüber auf dem Ring (zweiter Zug ohne eigenes Bauwerk); der erste Zug bewegt ihn mit. */
+  readonly twin: RingTrain | null = null;
   private sectors: { mesh: THREE.Mesh; x: number; z: number }[] = [];
   private material = new THREE.MeshLambertMaterial({ vertexColors: true });
 
-  constructor(scene: THREE.Scene) {
-    const { length, stations } = ringLine();
-    const pillars = pillarSpots();
+  constructor(scene: THREE.Scene, start = 0) {
+    const { stations } = ringLine();
+    if (!start) this.build(scene);
+    const front = new THREE.MeshBasicMaterial({ color: 0xfff6cc, vertexColors: true }), rear = new THREE.MeshBasicMaterial({ color: 0xd01818, vertexColors: true });
+    LENGTHS.forEach((len, k) => {
+      const cab = k === 0 ? -1 : k === LENGTHS.length - 1 ? 1 : 0;
+      const g = buildCar(len, cab, LIVERY, cab > 0 ? front : rear);
+      g.rotation.order = 'YXZ';
+      scene.add(g);
+      this.cars.push({ ring: true, train: this, x: 0, z: 0, heading: 0, speed: 0, wrecked: false, group: g, spec: { name: 'Ringbahn', length: len, width: WIDTH, kind: 'train' } });
+    });
+    this.target = start;
+    this.s = stations[start].s;
+    this.place();
+    if (!start) this.twin = new RingTrain(scene, stations.length / 2);
+  }
+
+  /** Deck, Stützen und Bahnsteige, abschnittsweise. */
+  private build(scene: THREE.Scene) {
+    const { length, stations } = ringLine(), pillars = pillarSpots();
     const parts: Geo[][] = Array.from({ length: SECTORS }, (_, i) => buildSector((i / SECTORS) * length, ((i + 1) / SECTORS) * length));
     const sectorAt = (s: number) => Math.min(SECTORS - 1, Math.floor((s / length) * SECTORS));
     for (const st of stations) parts[sectorAt(st.s)].push(...buildStation(st.s, st.ex, st.ez));
@@ -94,16 +115,6 @@ export class RingTrain {
       scene.add(mesh);
       this.sectors.push({ mesh, x: c.x, z: c.z });
     });
-    const front = new THREE.MeshBasicMaterial({ color: 0xfff6cc, vertexColors: true }), rear = new THREE.MeshBasicMaterial({ color: 0xd01818, vertexColors: true });
-    LENGTHS.forEach((len, k) => {
-      const cab = k === 0 ? -1 : k === LENGTHS.length - 1 ? 1 : 0;
-      const g = buildCar(len, cab, LIVERY, cab > 0 ? front : rear);
-      g.rotation.order = 'YXZ';
-      scene.add(g);
-      this.cars.push({ ring: true, x: 0, z: 0, heading: 0, speed: 0, wrecked: false, group: g, spec: { name: 'Ringbahn', length: len, width: WIDTH, kind: 'train' } });
-    });
-    this.s = stations[0].s;
-    this.place();
   }
 
   /** Haltestelle, an der der Zug steht (Türen offen), sonst null. */
@@ -115,8 +126,17 @@ export class RingTrain {
     return { name: st.name, dist: this.atStation ? 0 : (((st.s - this.s) % length) + length) % length };
   }
 
-  /** Ungefähre Sekunden, bis der Zug an Haltestelle `i` ankommt (0 = steht dort). */
-  eta(i: number) {
+  /** Der Zug, der gerade an Haltestelle `i` steht, sonst null. */
+  waitingAt(i: number): RingTrain | null {
+    return this.atStation && this.target === i ? this : this.twin?.waitingAt(i) ?? null;
+  }
+
+  /** Ungefähre Sekunden, bis der nächste Zug an Haltestelle `i` ankommt (0 = steht dort). */
+  eta(i: number): number {
+    return Math.min(this.ownEta(i), this.twin ? this.twin.ownEta(i) : Infinity);
+  }
+
+  private ownEta(i: number) {
     const { stations, length } = ringLine();
     if (this.atStation && this.target === i) return 0;
     const dist = (((stations[i].s - this.s) % length) + length) % length;
@@ -143,18 +163,19 @@ export class RingTrain {
       this.dwell -= dt;
       if (this.dwell <= 0) {
         this.target = (this.target + 1) % stations.length;
-        this.onAnnounce?.(`ABFAHRT – NÄCHSTER HALT ${stations[this.target].name.toUpperCase()}`);
+        this.onAnnounce?.(`ABFAHRT – NÄCHSTER HALT ${stations[this.target].name.toUpperCase()}`, this);
       }
     } else {
       const left = this.nextStop.dist;
       this.speed += Math.max(-BRAKE * dt, Math.min(ACCEL * dt, Math.min(RING_SPEED, Math.sqrt(2 * BRAKE * left) + 0.3) - this.speed));
       if (left <= Math.max(0.4, this.speed * dt)) {
         this.s = stations[this.target].s; this.speed = 0; this.dwell = DWELL;
-        this.onAnnounce?.(`ANKUNFT ${stations[this.target].name.toUpperCase()}`);
+        this.onAnnounce?.(`ANKUNFT ${stations[this.target].name.toUpperCase()}`, this);
       } else this.s = (this.s + this.speed * dt) % length;
     }
     this.place();
     for (const sec of this.sectors) sec.mesh.visible = Math.hypot(sec.x - px, sec.z - pz) < REACH;
     for (const car of this.cars) car.group.visible = Math.hypot(car.x - px, car.z - pz) < REACH;
+    if (this.twin) { this.twin.onAnnounce = this.onAnnounce; this.twin.update(dt, px, pz); }
   }
 }
