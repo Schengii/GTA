@@ -22,6 +22,7 @@ test('Straßenrennen: Gegner fahren die Strecke, Prämie nach Platz', async ({ p
     let tries = 0;
     for (; tries < 40 && !g.missions.def?.race; tries++) {
       if (g.missions.def) g.missions.fail();
+      put(px, pz); // sonst wandert der Wagen mit den Angeboten aus der Stadt, wo es kein Straßenrennen gibt
       g.missions.forceOffer(car.x, car.z);
       put(g.missions.offer.x, g.missions.offer.z);
       for (let i = 0; i < 5 && !g.missions.def; i++) g.step(0.05);
