@@ -102,6 +102,7 @@ import { TrainSystem, boardableCar, type TrainCar } from './trains/train';
 import { STATIONS } from './world/rail';
 import type { TramCar, TramSystem } from './trains/tram';
 import type { RingCar, RingTrain } from './trains/ringTrain';
+import type { Foe } from './gameplay/businessWiring';
 import type { PowerWorks } from './gameplay/powerWiring';
 import type { TrainPassengers } from './trains/passengers';
 import { Particles } from './render/particles';
@@ -368,6 +369,8 @@ const powerReady = retryLoad(() => import('./gameplay/powerWiring')).then((m) =>
     foot: () => (!driving && !riding && !flying && !interior && !cine && state === 'playing' ? player.position : null),
     player: () => player.position, pressed: () => pressed.has('KeyE'), hint: (t) => { hintEl.textContent = t; }, banner,
     offense: (x, z) => { wanted.offense(2, { x, z, r: 70, heard: true }); },
+    night: () => nightUniform.value > 0.5, spotted: () => wanted.atLeast(COP_MIN_HEAT), siren: (g) => sfx.horn(g), smoke: (x, y, z) => { particles.smoke(x, z, y, 0x222222); particles.emit(x + (Math.random() - 0.5) * 2, y, z + (Math.random() - 0.5) * 2, 0, 2.5, 0, 0xff8a1a, 0.9, 0.7, 1.2, 0.95); }, // Rauch und Flamme
+    isPlayerCar: (v) => v === driving, ranOver, killed: (x, z) => { wanted.offense(2, { x, z, r: 60 }); onKill('ped', x, z); },
   });
 });
 const repairCrew = {
@@ -2074,8 +2077,8 @@ const shots = createBulletHits({
   shake: (n) => { shakeT = n; },
   cameraHeads: () => camHeads,
   cover: () => (flying?.armor ? 0.2 : 1),
-  foes: () => [...bizRun.foes(), ...(bountyRun?.foes() ?? []), ...(streetRun?.foes() ?? [])],
-  marks: () => airOps?.marks() ?? [], sanctioned: (x, z) => !!airOps?.sanctioned(x, z),
+  foes: () => allFoes(), onBlast: (x, z) => powerWorks?.blast(x, z),
+  marks: () => [...(airOps?.marks() ?? []), ...(powerWorks?.marks() ?? [])], sanctioned: (x, z) => !!airOps?.sanctioned(x, z),
   onCameraHit: (id) => { // Kamera zerschossen: fällt bis zum Ersatz aus, Gehäuse klappt herunter
     camOff.set(id, CAM_REPAIR);
     refreshCams(player.position.x, player.position.z);
@@ -2103,20 +2106,28 @@ const { fireWeapon, throwGrenade } = playerFire;
  * Nahkampf (V): Fausthieb-Kombination (Gerade, Gerade, Tritt mit Niederschlag) oder Schläger.
  * Trifft den nächsten Menschen im Halbkreis (±60°) in Reichweite; der Spieler setzt dabei leicht nach.
  */
+/** Alle Figuren außer Passanten und Polizei, die man treffen kann. */
+function allFoes(): Foe[] { return [...bizRun.foes(), ...(bountyRun?.foes() ?? []), ...(streetRun?.foes() ?? []), ...(powerWorks?.foes() ?? [])]; }
+/** Jemand wurde umgefahren. */
+function ranOver(x: number, y: number, z: number, v: Vehicle) { shots.blood(x, y + 1.1, z); sfx.crash(v === driving ? 6 : 3); if (v === driving) hitMarker(true); }
 function melee() {
   const strike = combo.next(combatTime, loadout.bat);
   meleeVar = strike.variant;
   meleeCd = strike.cooldown;
   const fx = Math.sin(player.rotation.y), fz = Math.cos(player.rotation.y);
-  type Target = { kind: 'ped'; p: Ped; x: number; z: number } | { kind: 'officer'; o: Officer; x: number; z: number };
+  type Target = { kind: 'ped'; p: Ped; x: number; z: number } | { kind: 'officer'; o: Officer; x: number; z: number } | { kind: 'foe'; f: Foe; x: number; z: number };
   const cands: Target[] = [];
   for (const p of pedestrians.peds) if (p.state === 'walk') cands.push({ kind: 'ped', p, x: p.x, z: p.z });
   for (const o of police.officers) if (o.state === 'run') cands.push({ kind: 'officer', o, x: o.x, z: o.z });
+  for (const f of allFoes()) cands.push({ kind: 'foe', f, x: f.x, z: f.z });
   const t = pickMeleeTarget(player.position.x, player.position.z, player.rotation.y, strike.reach, cands);
   sfx.crash(t ? (strike.variant === 2 || loadout.bat ? 9 : 5) : 2);
   if (!t) return;
   player.position.x += fx * 0.3; player.position.z += fz * 0.3; // Ausfallschritt
-  if (t.kind === 'ped') {
+  if (t.kind === 'foe') {
+    const res = t.f.hit(strike.damage);
+    blood(t.f.x, t.f.feetY + 1.3, t.f.z); hitMarker(res === 'killed');
+  } else if (t.kind === 'ped') {
     const res = pedestrians.damage(t.p, strike.damage, fx, fz, { stun: strike.stun, knock: strike.knock, anger: 0.4 });
     blood(t.p.x, 1.3, t.p.z); hitMarker(res === 'killed' || strike.stun > 0);
     wanted.offense(res === 'killed' ? 1.5 : 0.8, { x: t.p.x, z: t.p.z, r: 30 });
@@ -2388,7 +2399,7 @@ void retryLoad(() => import('./gameplay/bountyWiring')).then((mod) => {
     shot: (x, z) => { sfx.shot('pistol'); particles.sparks(x, groundHeight(x, z, 0) + 1.35, z, 3); },
     blocked: (x, z) => !!city.pushOutCircle(x, z, 0.5),
     money: () => stats.money, pay: (n) => { stats.money -= n; saveGame(); }, earn: (n) => stats.earn(n), xp: (n) => gainXp(n),
-    copKilled: (x, z) => onKill('cop', x, z),
+    copKilled: (x, z) => onKill('cop', x, z), ranOver,
     choose: (title, sub, options, onPick, onCancel) => { if (state === 'playing') setState('pause'); menus.showChoices(title, sub, options, onPick, onCancel); },
     closeChoice: () => { if (state === 'paused') setState('resume'); },
     targets: mapTargets, goalLine: (t) => { if (missions.phase !== 'active' && !taxiJob.target) missionEl.textContent = t; },

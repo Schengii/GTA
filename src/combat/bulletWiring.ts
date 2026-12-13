@@ -65,6 +65,8 @@ export interface BulletEnv {
   onCameraHit?: (id: string, x: number, y: number, z: number) => void;
   /** Gegner ohne Polizeistatus (Räuber am eigenen Laden): treffbar, Treffer ohne Fahndung. */
   foes?: () => readonly Foe[];
+  /** Explosion bei (x, z): für Anlagen, die kein Fahrzeug und keine Figur sind. */
+  onBlast?: (x: number, z: number) => void;
   /** Zielscheiben (Flugzeug-Einsätze): nur für Geschosse und Explosionen des Spielers. */
   marks?: () => readonly Mark[];
   /** Explosion an einem Einsatzziel des Militärs: keine Fahndung. */
@@ -191,7 +193,7 @@ export function createBulletHits(env: BulletEnv) {
     const cands: AimCandidate[] = [];
     for (const p of pedestrians.peds) if (p.state === 'walk') cands.push({ x: p.x, z: p.z, feetY: groundHeight(p.x, p.z) });
     for (const o of police.officers) if (o.state === 'run') cands.push({ x: o.x, z: o.z, feetY: groundHeight(o.x, o.z), threat: wanted.stars > 0 || !!o.soldier || !!o.army || !!o.guard });
-    for (const f of env.foes?.() ?? []) cands.push({ x: f.x, z: f.z, feetY: f.feetY, threat: true });
+    for (const f of env.foes?.() ?? []) if (f.threat !== false) cands.push({ x: f.x, z: f.z, feetY: f.feetY, threat: true });
     return cands;
   }
   const wallBlocked = (x: number, y: number, z: number, dx: number, dy: number, dz: number, len: number) => !!city.rayHit({ ox: x, oy: y, oz: z, dx, dy, dz }, len - 0.5, 'building');
@@ -245,6 +247,11 @@ export function createBulletHits(env: BulletEnv) {
       if (dmg <= 0) continue;
       if (police.damageOfficer(o, dmg, { stun: 2 }) === 'killed') { kills++; if (byPlayer) { stats.earn(50); env.onKill('cop', o.x, o.z); } }
     }
+    for (const f of env.foes?.() ?? []) {
+      const dmg = blastDamage(120, reach(f.x - x, f.z - z, f.feetY));
+      if (dmg > 0 && f.hit(dmg) === 'killed') kills++;
+    }
+    env.onBlast?.(x, z);
     for (const v of vehicles) {
       const dx = v.x - x, dz = v.z - z, d = Math.hypot(dx, dz);
       const dmg = blastDamage(80, reach(dx, dz, v.group.position.y), 6, 2);

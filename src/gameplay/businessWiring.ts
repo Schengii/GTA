@@ -10,7 +10,7 @@ import { weaponMesh } from '../combat/models';
 import type { MapDot } from '../ui/minimap';
 
 /** Gegner ohne Polizeistatus (Räuber): Strahltest in `bulletWiring.trace`, Schaden über `hit`. */
-export interface Foe { x: number; z: number; feetY: number; hit(dmg: number): 'hit' | 'killed' }
+export interface Foe { x: number; z: number; feetY: number; hit(dmg: number): 'hit' | 'killed'; /** false: Unbeteiligter, die Zielhilfe sucht ihn nicht. */ threat?: boolean }
 
 export interface BusinessEnv {
   scene: THREE.Scene;

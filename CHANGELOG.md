@@ -4,6 +4,16 @@ Format nach [Keep a Changelog](https://keepachangelog.com/de/1.1.0/). Versionen 
 
 ## [Unreleased]
 
+### Kopfgeldjäger und Agenten
+- Sie lassen sich jetzt auch überfahren, mit der Faust oder dem Schläger treffen und von Explosionen erfassen. Wer langsam angefahren wird, fällt und steht wieder auf.
+- Ein überfahrener Agent zählt wie ein erschossener (Fahndung, Kopfgeld).
+
+### E-Werk ausgebaut
+- Kesselhaus, Kohlehalde mit laufendem Förderband, Leitstand, Pförtnerhaus, Rohrleitungen, Öltanks, Umspannwerk mit Sammelschienen, Fahrwege und Flutlicht; Fenster leuchten nachts, bei Ausfall bleibt alles dunkel.
+- Schranke am Tor, Statustafel, Warnblinker, vier Dienstwagen und drei Arbeiter auf Rundgang (bei Ausfall am Sammelplatz).
+- Ein Wachmann geht am Tor auf und ab. Sieht er dich an der Schaltanlage, gibt es eine Fahndung; dreht er dir den Rücken zu, nicht. Nach der Tat heult die Sirene.
+- Trafos lassen sich zerschießen (vier Treffer) oder sprengen: Sie brennen, bis die Handwerker da waren.
+
 ### Nachbesserungen nach dem Testlauf
 - Ringbahn: zwei Züge einander gegenüber (halbe Wartezeit), beim Mitfahren Blick über das Wagendach.
 - E-Werk: Die Handwerker brauchen länger, der Ausfall ist auch in der Stadt zu erleben.

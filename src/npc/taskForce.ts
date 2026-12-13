@@ -10,6 +10,7 @@ import { roadSpotNear } from '../traffic/dispatch';
 import { CordonBuild } from '../traffic/cordon';
 import type { ChunkManager } from '../world/chunkManager';
 import { createHuman, type Human } from './human';
+import { KNOCK_TIME, RUN_OVER_DAMAGE, thrown, underWheels } from './underWheels';
 
 export const ARRIVE_DELAY = 10;
 export const DRIVE_LIMIT = 45;
@@ -38,10 +39,12 @@ export interface TaskForceEnv {
   announce: () => void;
   /** Der Spieler hat einen Agenten getötet. */
   killed: (x: number, z: number) => void;
+  /** Ein Wagen hat jemanden umgefahren (Blut, Geräusch). */
+  ranOver?: (x: number, y: number, z: number, v: Vehicle) => void;
 }
 
 type Role = 'forensics' | 'photo' | 'questioner' | 'chief';
-interface Member { h: Human; role: Role; hp: number; downT: number; car: number }
+interface Member { h: Human; role: Role; hp: number; downT: number; car: number; stun?: number }
 export type TaskPhase = 'wait' | 'drive' | 'work' | 'return' | 'leave';
 
 export interface TaskCase {
@@ -195,14 +198,30 @@ export function createTaskForce(env: TaskForceEnv) {
     cur = null;
   }
 
+  /** Umgefahren (auch von fremden Wagen, nie von den eigenen). */
+  function runOver(c: TaskCase, m: Member) {
+    const g = m.h.group.position;
+    const v = underWheels(env.vehicles, g.x, g.y, g.z, (o) => c.cars.some((r) => r.v === o));
+    if (!v) return;
+    const push = thrown(v);
+    env.ranOver?.(g.x, g.y, g.z, v);
+    g.x += push.x; g.z += push.z;
+    m.hp -= Math.abs(v.speed) * RUN_OVER_DAMAGE; m.stun = KNOCK_TIME; m.downT = 0;
+    if (m.hp <= 0 && env.isPlayerCar(v)) env.killed(g.x, g.z);
+  }
+
   function update(dt: number) {
     const c = cur;
     if (!c) return;
     c.t += dt;
     c.cordon?.update(dt);
     c.cars = c.cars.filter((r) => !env.isPlayerCar(r.v) && env.vehicles.includes(r.v)); // geklaut oder weggeräumt
-    for (const m of c.crew) if (m.hp <= 0) { m.downT += dt; m.h.fall(Math.min(1, m.downT / 0.4)); m.h.animate(0, dt); }
-    const alive = c.crew.filter((m) => m.hp > 0);
+    for (const m of c.crew) {
+      if (m.hp > 0 && !m.stun && m.h.group.parent) runOver(c, m);
+      if (m.hp <= 0 || m.stun) { m.downT += dt; m.h.fall(Math.min(1, m.downT / 0.4)); m.h.animate(0, dt); }
+      if (m.hp > 0 && m.stun && (m.stun -= dt) <= 0) { m.stun = 0; m.downT = 0; m.h.fall(0); }
+    }
+    const alive = c.crew.filter((m) => m.hp > 0 && !m.stun); // Liegende arbeiten nicht
 
     if (c.phase === 'wait') {
       if (c.t >= ARRIVE_DELAY) { dispatchCars(c); c.phase = 'drive'; c.t = 0; }
