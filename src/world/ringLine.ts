@@ -6,6 +6,7 @@
 import type { ChunkData } from './city';
 import { CHUNK_SIZE } from './dims';
 import { filterProps } from './propFilter';
+import { inRampZone } from './ramps';
 import { HW_Z, isCityChunk, roadDistance, terrainHeight } from './terrain';
 
 /** Abstand zum Stadtrand, lichte Höhe über Grund, größte Steigung und Abstand der Stützpunkte bzw. Stützen. */
@@ -90,9 +91,9 @@ export function ringDistance(x: number, z: number): number {
   return best;
 }
 
-/** Steht hier eine Stütze? Nicht auf Landstraßen und Autobahn, dort trägt die nächste. */
+/** Steht hier eine Stütze? Nicht auf Landstraßen, Autobahn und Rampenbahnen, dort trägt die nächste. */
 export function pillarSpots(): { x: number; z: number; ground: number; top: number }[] {
-  return ringLine().pts.filter((p, k) => k % PILLAR_EVERY === 0 && roadDistance(p.x, p.z) > 8 && Math.abs(p.z - HW_Z) > 14)
+  return ringLine().pts.filter((p, k) => k % PILLAR_EVERY === 0 && roadDistance(p.x, p.z) > 8 && Math.abs(p.z - HW_Z) > 14 && !inRampZone(p.x, p.z))
     .map((p) => ({ x: p.x, z: p.z, ground: terrainHeight(p.x, p.z), top: p.y }));
 }
 

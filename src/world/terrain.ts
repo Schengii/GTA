@@ -316,6 +316,15 @@ export function airportY() {
   return airportYCache;
 }
 
+/** Elektrizitätswerk östlich der Stadt, an der Landstraße z = 55; Fläche eingeebnet. */
+export const PLANT = { x0: 1432, x1: 1532, z0: -70, z1: 40 };
+export const plantDist = (x: number, z: number) => boxDist(PLANT, x, z);
+let plantYCache: number | null = null;
+export function plantY() {
+  if (plantYCache === null) plantYCache = Math.max(0.3, baseTerrainHeight((PLANT.x0 + PLANT.x1) / 2, (PLANT.z0 + PLANT.z1) / 2));
+  return plantYCache;
+}
+
 /** Kantenlänge der Dreiecke des Geländenetzes (32 Zellen je Chunk); Netz und Höhenabfrage müssen übereinstimmen. */
 export const TERRAIN_N = 32;
 export const TERRAIN_STEP = CHUNK_SIZE / TERRAIN_N;
@@ -324,6 +333,7 @@ export function terrainHeightExact(x: number, z: number): number {
   if (x > BASE.x0 - 40 && x < BASE.x1 + 40 && z > BASE.z0 - 40 && z < BASE.z1 + 40) h = lerp(h, baseY(), 1 - smooth(2, 40, baseDist(x, z)));
   if (x > AIRPORT.x0 - 40 && x < RUNWAY_EXT.x1 + 40 && z > AIRPORT.z0 - 40 && z < AIRPORT.z1 + 40) h = lerp(h, airportY(), 1 - smooth(2, 40, airportDist(x, z)));
   if (x > FIELD.x0 - 40 && x < FIELD.x1 + 40 && z > FIELD.z0 - 40 && z < FIELD.z1 + 40) h = lerp(h, fieldY(), 1 - smooth(2, 40, fieldDist(x, z)));
+  if (x > PLANT.x0 - 30 && x < PLANT.x1 + 30 && z > PLANT.z0 - 30 && z < PLANT.z1 + 30) h = lerp(h, plantY(), 1 - smooth(2, 12, plantDist(x, z)));
   return h;
 }
 

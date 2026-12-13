@@ -17,11 +17,17 @@ export function seededRng(seed = 20261209): () => number {
 export function createBlackout(rng: () => number = seededRng(), grid: { out: boolean } = { out: false }) {
   const st: Blackout = { out: false, left: FIRST_MIN + rng() * (GAP_MAX - GAP_MIN) };
   grid.out = false;
+  let sabotaged = false;
   return {
+    get sabotaged() { return sabotaged; },
+    /** Manipulation am E-Werk: Strom weg, bis `repair` ihn wieder einschaltet. */
+    sabotage() { sabotaged = true; st.out = true; grid.out = true; },
+    repair() { if (!sabotaged) return; sabotaged = false; st.out = false; grid.out = false; st.left = GAP_MIN + rng() * (GAP_MAX - GAP_MIN); },
     get out() { return st.out; },
     get left() { return st.left; },
     /** Liefert eine Meldung beim Wechsel. */
     update(dt: number): string | null {
+      if (sabotaged) return null; // bis zur Reparatur
       st.left -= dt;
       if (st.left > 0) return null;
       st.out = !st.out;
@@ -31,9 +37,9 @@ export function createBlackout(rng: () => number = seededRng(), grid: { out: boo
       return 'STROM WIEDER DA';
     },
     /** Sofort beenden (Neustart, Spielstandwechsel). */
-    reset() { st.out = false; grid.out = false; st.left = GAP_MIN + rng() * (GAP_MAX - GAP_MIN); },
+    reset() { sabotaged = false; st.out = false; grid.out = false; st.left = GAP_MIN + rng() * (GAP_MAX - GAP_MIN); },
     /** Für Tests und Debug: Ausfall jetzt auslösen. */
-    force(on: boolean) { st.out = on; grid.out = on; st.left = on ? OUTAGE_MIN : GAP_MIN; },
+    force(on: boolean) { sabotaged = false; st.out = on; grid.out = on; st.left = on ? OUTAGE_MIN : GAP_MIN; },
   };
 }
 export type BlackoutState = ReturnType<typeof createBlackout>;
