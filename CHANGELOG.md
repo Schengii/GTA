@@ -4,6 +4,9 @@ Format nach [Keep a Changelog](https://keepachangelog.com/de/1.1.0/). Versionen 
 
 ## [Unreleased]
 
+### Bewegte Kundschaft
+- Gäste und Verkäufer stehen nicht mehr starr: Sie atmen, schauen sich um und wechseln die Haltung; in Café und Imbiss wird getrunken.
+
 ### Strandweg
 - Gepflasterter Weg mit Laternen, Palmen, Bänken und Wegweisern vom südlichen Stadtrand zur Strandpromenade.
 

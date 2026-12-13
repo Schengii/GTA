@@ -3,7 +3,7 @@ import * as THREE from 'three';
 import { createHuman, type Human, randomLook } from '../npc/human';
 import { SHOPS, type ShopKind } from '../gameplay/shops';
 import { VEHICLE_SPECS, Vehicle } from '../vehicles/vehicle';
-import { CLERK_Z, ROOM, type Interior, GUESTS } from './interiorLayout';
+import { CLERK_Z, ROOM, type Interior, GUESTS, guestSip } from './interiorLayout';
 import { extrudeZ, merge, rod, vbox, vcyl } from '../render/vcGeo';
 import { detailGeometry } from './interiorDetails';
 export * from './interiorLayout';
@@ -674,6 +674,8 @@ function addDealerExtras(group: THREE.Group) {
   for (const z of [-3.9, -1.3, 1.3, 3.9]) for (const x of [-4.6, 4.6]) group.add(glowBox(1.6, 0.06, 0.4, 0xfff4d0, x, 3.85, z));
 }
 
+const cupGeo = new THREE.CylinderGeometry(0.04, 0.032, 0.11, 8), cupMat = new THREE.MeshLambertMaterial({ color: 0xf4f0e6 });
+
 export function buildInterior(kind: ShopKind): Interior {
   const { hx, hz, h } = ROOM;
   const t = THEME[kind];
@@ -735,14 +737,31 @@ export function buildInterior(kind: ShopKind): Interior {
     guard.group.rotation.y = 0; // blickt zur Tür
     group.add(guard.group);
   }
-  const guests = (GUESTS[kind] ?? []).map((p) => {
+  /** Sitzende mit Becher (Imbiss, Café): Gelenke des rechten Arms für die Trinkbewegung. */
+  const drinkers: { i: number; arm: THREE.Object3D; elbow: THREE.Object3D }[] = [];
+  const guests = (GUESTS[kind] ?? []).map((p, i) => {
     const g = createHuman(randomLook());
     g.group.position.set(p.x, p.seat === undefined ? 0.1 : p.seat - 0.5, p.z); // Sitzpose senkt die Hüfte auf gut 0,5 m
     g.group.rotation.y = p.ry;
     g.sit(p.seat === undefined ? 0 : 1);
     g.animate(0, 0);
+    if (p.seat !== undefined && (kind === 'food' || kind === 'cafe')) {
+      g.hold(new THREE.Mesh(cupGeo, cupMat));
+      drinkers.push({ i, arm: g.group.getObjectByName('armR')!, elbow: g.group.getObjectByName('elbowR')! });
+    }
     group.add(g.group);
     return g;
   });
-  return { kind, group, clerk, guard, guests };
+  let time = 0;
+  const update = (dt: number, scared: boolean, clerkBusy: boolean) => {
+    time += dt;
+    for (const g of guests) { g.handsUp(scared ? 1 : 0); g.animate(0, dt); }
+    if (!scared) for (const d of drinkers) { // nach animate: das setzt die Arme jedes Bild neu
+      const k = guestSip(d.i, time);
+      d.arm.rotation.x += (-0.55 - d.arm.rotation.x) * k; d.arm.rotation.z += (-0.35 - d.arm.rotation.z) * k;
+      d.elbow.rotation.x += (-2.3 - d.elbow.rotation.x) * k;
+    }
+    if (!scared && !clerkBusy) clerk.animate(0, dt);
+  };
+  return { kind, group, clerk, guard, guests, update };
 }

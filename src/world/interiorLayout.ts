@@ -25,6 +25,8 @@ export interface Interior {
   guard?: Human;
   /** Kundschaft (`GUESTS`): hebt bei Überfall und Alarm die Hände. */
   guests: Human[];
+  /** Leben im Raum, je Bild: Kundschaft atmet, schaut sich um und trinkt; `scared` = Hände hoch, `clerkBusy` = Verkäufer wird von Überfall oder Haft gesteuert. */
+  update(dt: number, scared: boolean, clerkBusy: boolean): void;
 }
 
 /** Kundin oder Kunde: Platz (lokal), Blickrichtung und bei Sitzenden die Höhe der Sitzfläche. */
@@ -36,6 +38,13 @@ export const GUESTS: Partial<Record<ShopKind, readonly Guest[]>> = {
   bank: [{ x: 4.4, z: -0.2, ry: Math.PI, seat: 0.5 }, { x: 5.2, z: 1.4, ry: Math.PI, seat: 0.5 }],
   kiosk: [{ x: -3.3, z: 1.6, ry: -R }],
 };
+
+/** Trinken der sitzenden Gäste: 0 = Hände im Schoß, 1 = Becher am Mund. Jeder Platz hat seinen eigenen Takt. */
+export function guestSip(i: number, t: number) {
+  const period = 9 + (i % 4) * 2.3, u = (t + i * 3.7) % period;
+  const k = Math.max(0, Math.min(1, u / 0.7, (2.4 - u) / 0.7));
+  return k * k * (3 - 2 * k);
+}
 
 /** Hält eine Weltposition innerhalb des Raums (Mittelpunkt cx,cz). */
 export function clampToRoom(x: number, z: number, cx: number, cz: number, margin = 0.6) {
