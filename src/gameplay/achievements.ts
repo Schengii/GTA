@@ -4,7 +4,7 @@
  */
 export interface AchState {
   distance: number; kills: number; racesWon: number; dutyJobs: number; pickups: number; holdups: number; heists: number;
-  carsSold: number; photoMask: number; stuntMask: number; fishMask: number; achMask: number;
+  carsSold: number; photoMask: number; stuntMask: number; fishMask: number; achMask: number; fitness: number;
 }
 export interface AchDef { id: string; name: string; desc: string; test: (s: AchState) => boolean; /** Fortschritt für die Anzeige: [Stand, Ziel] */ progress: (s: AchState) => [number, number] }
 
@@ -25,6 +25,7 @@ export const ACHIEVEMENTS: readonly AchDef[] = [
   { id: 'einsatz', name: 'Einsatzkraft', desc: '5 Einsätze im Dienstwagen', ...atLeast((s) => s.dutyJobs, 5) },
   { id: 'grossauftrag', name: 'Großauftrag', desc: 'Einen Bankraub abschließen', ...atLeast((s) => s.heists, 1) },
   { id: 'meisterdieb', name: 'Meisterdieb', desc: '5 Bankräube abschließen', ...atLeast((s) => s.heists, 5) },
+  { id: 'bestform', name: 'Bestform', desc: 'Im Fitnessstudio fünfmal trainieren', ...atLeast((s) => s.fitness, 5) },
 ];
 
 export const achCount = (mask: number) => bits(mask);
