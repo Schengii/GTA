@@ -46,7 +46,7 @@ const NOSE = 2.4, DOOR_Z = 3.9, WIRE_LOCAL = 5.5 - RAIL_TOP;
 const rect = (hw: number, y0: number, y1: number): [number, number][] => [[-hw, y0], [hw, y0], [hw, y1], [-hw, y1]];
 
 /** Lackierung je Gleis: Wagenkasten, Streifen, Kopf. Gleis 3 ist die Regionalbahn in Gelb und Grün. */
-interface Livery { body: number; stripe: number; front: number }
+export interface Livery { body: number; stripe: number; front: number }
 const LIVERIES: Livery[] = [{ body: WHITE, stripe: BLUE, front: RED }, { body: WHITE, stripe: BLUE, front: RED }, { body: 0xf0c330, stripe: 0x1f6b45, front: 0x1f6b45 }];
 
 /** Kopf für die Spitze in +z ab z = 0 (danach gedreht und an das Wagenende geschoben): farbige Front, schräge Scheibe. */
@@ -81,7 +81,7 @@ function pantograph(zc: number): Geo[] {
 }
 
 /** Ein Wagen mit der Längsachse z; cab: -1 Führerstand am -z-Ende, 1 am +z-Ende, 0 keiner. */
-function buildCar(len: number, cab: -1 | 0 | 1, L: Livery): THREE.Group {
+export function buildCar(len: number, cab: -1 | 0 | 1, L: Livery, headLamp?: THREE.Material): THREE.Group {
   const g = new THREE.Group();
   const pax: THREE.Object3D[] = [];
   g.userData.pax = pax;
@@ -151,7 +151,7 @@ function buildCar(len: number, cab: -1 | 0 | 1, L: Livery): THREE.Group {
   }
   const bm = new THREE.Mesh(merge(body), bodyMat); bm.castShadow = true;
   g.add(ownGeometry(bm), ownGeometry(new THREE.Mesh(merge(glass), windowMat)));
-  if (lamp.length) g.add(ownGeometry(new THREE.Mesh(merge(lamp), cab > 0 ? lampEast : lampWest)));
+  if (lamp.length) g.add(ownGeometry(new THREE.Mesh(merge(lamp), headLamp ?? (cab > 0 ? lampEast : lampWest))));
   return g;
 }
 

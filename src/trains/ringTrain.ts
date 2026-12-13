@@ -1,0 +1,160 @@
+/**
+ * Zug und Bauwerk der Ringbahn (nachgeladen): Deck, Schienen, Stützen und vier Bahnsteige in Abschnitten, die nur in der
+ * Nähe gezeichnet werden, dazu ein Zug aus drei Wagen, der im Kreis fährt und an jeder Haltestelle hält.
+ * Verlauf und Höhen kommen aus `world/ringLine.ts`.
+ */
+import * as THREE from 'three';
+import { merge, vbox, type Geo } from '../render/vcGeo';
+import { PLATFORM_HALF, RING_HALF, pillarSpots, ringAt, ringLine } from '../world/ringLine';
+import { terrainHeight } from '../world/terrain';
+import { buildCar, type Livery } from './train';
+
+export const RING_SPEED = 30;
+const ACCEL = 1.6, BRAKE = 1.4, DWELL = 18;
+const LENGTHS = [15, 14, 15], GAP = 0.6, WIDTH = 3;
+const LIVERY: Livery = { body: 0xe6e8ec, stripe: 0x1f9e6a, front: 0x1f9e6a };
+const CONCRETE = 0xa8abae, DARK = 0x54585e, STEEL = 0x6a6e74, EDGE = 0xf2c230, ROOF = 0x1f9e6a;
+/** Abschnitte je Ring; einer wird gezeichnet, wenn seine Mitte näher als `REACH` liegt. */
+const SECTORS = 24, REACH = 800;
+
+/** Ein Wagen der Ringbahn: genug für Kamera und Mitfahren (wie `TrainCar`). */
+export interface RingCar {
+  ring: true;
+  x: number; z: number; heading: number; speed: number; wrecked: false;
+  group: THREE.Group;
+  spec: { name: string; length: number; width: number; kind: 'train' };
+}
+
+/** Quader längs der Strecke: Mitte (seitlich `side`, Höhe `up` über dem Deck) beim Streckenmeter s. */
+function along(s: number, len: number, w: number, h: number, side: number, up: number, color: number): Geo {
+  const a = ringAt(s - len / 2), b = ringAt(s + len / 2), p = ringAt(s);
+  const heading = Math.atan2(b.x - a.x, b.z - a.z), flat = Math.hypot(b.x - a.x, b.z - a.z);
+  const g = vbox(w, h, flat + 0.15, 0, 0, 0, color);
+  g.rotateX(-Math.atan2(b.y - a.y, flat));
+  g.rotateY(heading);
+  g.translate(p.x + Math.cos(heading) * side, p.y + up, p.z - Math.sin(heading) * side);
+  return g;
+}
+
+function buildSector(from: number, to: number): Geo[] {
+  const out: Geo[] = [], STEP = 12;
+  for (let s = from; s < to - 0.1; s += STEP) {
+    const len = Math.min(STEP, to - s), mid = s + len / 2;
+    out.push(along(mid, len, RING_HALF * 2, 0.5, 0, -0.55, CONCRETE));
+    for (const side of [-0.75, 0.75]) out.push(along(mid, len, 0.12, 0.18, side, -0.2, STEEL));
+    for (const side of [-RING_HALF, RING_HALF]) out.push(along(mid, len, 0.18, 0.55, side, -0.15, DARK));
+  }
+  return out;
+}
+
+/** Bahnsteig auf der Stadtseite mit Dach, Aufzugturm bis zum Boden. */
+function buildStation(s: number, ex: number, ez: number): Geo[] {
+  const out: Geo[] = [], p = ringAt(s);
+  // Stadtseite: das Vorzeichen, das zum Aufgang zeigt
+  const inner = (ex - p.x) * Math.cos(p.heading) - (ez - p.z) * Math.sin(p.heading) >= 0 ? 1 : -1;
+  for (let k = -PLATFORM_HALF; k < PLATFORM_HALF; k += 8) {
+    out.push(along(s + k + 4, 8, 2.4, 0.3, inner * 3, 0.45, CONCRETE), along(s + k + 4, 8, 0.15, 0.04, inner * 1.9, 0.62, EDGE));
+    out.push(along(s + k + 4, 8, 3, 0.18, inner * 3, 3.7, ROOF));
+  }
+  for (let k = -PLATFORM_HALF + 2; k <= PLATFORM_HALF - 2; k += 11) out.push(along(s + k, 0.2, 0.16, 3.1, inner * 4, 2.1, DARK));
+  const g = terrainHeight(ex, ez), h = p.y + 3.7 - g;
+  out.push(vbox(2.6, h, 2.6, ex, g + h / 2, ez, DARK), vbox(3, 0.25, 3, ex, g + h + 0.1, ez, ROOF));
+  out.push(vbox(2.7, 2.3, 2.7, ex, g + 1.15, ez, 0x9fd0e8), vbox(2.9, 0.3, 2.9, ex, g + 2.5, ez, EDGE)); // Eingang unten
+  const bx = (ex + p.x) / 2, bz = (ez + p.z) / 2, bl = Math.hypot(p.x - ex, p.z - ez) - 2.6; // Steg zum Bahnsteig
+  if (bl > 0.5) { const b = vbox(1.8, 0.25, bl, 0, 0, 0, CONCRETE); b.rotateY(Math.atan2(p.x - ex, p.z - ez)); b.translate(bx, p.y + 0.45, bz); out.push(b); }
+  return out;
+}
+
+export class RingTrain {
+  readonly cars: RingCar[] = [];
+  /** Streckenmeter der Zugmitte, Tempo (m/s), Restzeit am Bahnsteig, Index der angesteuerten Haltestelle. */
+  s: number;
+  speed = 0;
+  dwell = DWELL;
+  target = 0;
+  onAnnounce: ((text: string) => void) | null = null;
+  private sectors: { mesh: THREE.Mesh; x: number; z: number }[] = [];
+  private material = new THREE.MeshLambertMaterial({ vertexColors: true });
+
+  constructor(scene: THREE.Scene) {
+    const { length, stations } = ringLine();
+    const pillars = pillarSpots();
+    const parts: Geo[][] = Array.from({ length: SECTORS }, (_, i) => buildSector((i / SECTORS) * length, ((i + 1) / SECTORS) * length));
+    const sectorAt = (s: number) => Math.min(SECTORS - 1, Math.floor((s / length) * SECTORS));
+    for (const st of stations) parts[sectorAt(st.s)].push(...buildStation(st.s, st.ex, st.ez));
+    for (const p of pillars) {
+      const h = p.top - 0.8 - p.ground, i = ringLine().pts.findIndex((q) => q.x === p.x && q.z === p.z);
+      parts[sectorAt((i / ringLine().pts.length) * length)].push(vbox(1, h, 1, p.x, p.ground + h / 2, p.z, CONCRETE), vbox(2.6, 0.35, 2.6, p.x, p.ground + h - 0.05, p.z, DARK));
+    }
+    parts.forEach((list, i) => {
+      const mesh = new THREE.Mesh(merge(list), this.material);
+      mesh.name = 'ringbahn';
+      mesh.castShadow = true;
+      const c = ringAt(((i + 0.5) / SECTORS) * length);
+      scene.add(mesh);
+      this.sectors.push({ mesh, x: c.x, z: c.z });
+    });
+    const front = new THREE.MeshBasicMaterial({ color: 0xfff6cc, vertexColors: true }), rear = new THREE.MeshBasicMaterial({ color: 0xd01818, vertexColors: true });
+    LENGTHS.forEach((len, k) => {
+      const cab = k === 0 ? -1 : k === LENGTHS.length - 1 ? 1 : 0;
+      const g = buildCar(len, cab, LIVERY, cab > 0 ? front : rear);
+      g.rotation.order = 'YXZ';
+      scene.add(g);
+      this.cars.push({ ring: true, x: 0, z: 0, heading: 0, speed: 0, wrecked: false, group: g, spec: { name: 'Ringbahn', length: len, width: WIDTH, kind: 'train' } });
+    });
+    this.s = stations[0].s;
+    this.place();
+  }
+
+  /** Haltestelle, an der der Zug steht (Türen offen), sonst null. */
+  get atStation() { return this.speed === 0 && this.dwell > 0 ? ringLine().stations[this.target] : null; }
+
+  /** Nächster Halt und Strecke dorthin. */
+  get nextStop() {
+    const { stations, length } = ringLine(), st = stations[this.target];
+    return { name: st.name, dist: this.atStation ? 0 : (((st.s - this.s) % length) + length) % length };
+  }
+
+  /** Ungefähre Sekunden, bis der Zug an Haltestelle `i` ankommt (0 = steht dort). */
+  eta(i: number) {
+    const { stations, length } = ringLine();
+    if (this.atStation && this.target === i) return 0;
+    const dist = (((stations[i].s - this.s) % length) + length) % length;
+    const stops = (i - this.target + stations.length) % stations.length;
+    return dist / RING_SPEED + stops * (DWELL + RING_SPEED / ACCEL) + (this.atStation ? this.dwell : 0);
+  }
+
+  private place() {
+    const total = LENGTHS.reduce((a, b) => a + b, 0) + GAP * (LENGTHS.length - 1);
+    let cursor = this.s - total / 2;
+    this.cars.forEach((car) => {
+      const len = car.spec.length, a = ringAt(cursor + 2), b = ringAt(cursor + len - 2), p = ringAt(cursor + len / 2);
+      car.x = p.x; car.z = p.z; car.speed = this.speed;
+      car.heading = Math.atan2(b.x - a.x, b.z - a.z);
+      car.group.position.set(p.x, p.y, p.z);
+      car.group.rotation.set(-Math.atan2(b.y - a.y, len - 4), car.heading, 0);
+      cursor += len + GAP;
+    });
+  }
+
+  update(dt: number, px: number, pz: number) {
+    const { stations, length } = ringLine();
+    if (this.dwell > 0) {
+      this.dwell -= dt;
+      if (this.dwell <= 0) {
+        this.target = (this.target + 1) % stations.length;
+        this.onAnnounce?.(`ABFAHRT – NÄCHSTER HALT ${stations[this.target].name.toUpperCase()}`);
+      }
+    } else {
+      const left = this.nextStop.dist;
+      this.speed += Math.max(-BRAKE * dt, Math.min(ACCEL * dt, Math.min(RING_SPEED, Math.sqrt(2 * BRAKE * left) + 0.3) - this.speed));
+      if (left <= Math.max(0.4, this.speed * dt)) {
+        this.s = stations[this.target].s; this.speed = 0; this.dwell = DWELL;
+        this.onAnnounce?.(`ANKUNFT ${stations[this.target].name.toUpperCase()}`);
+      } else this.s = (this.s + this.speed * dt) % length;
+    }
+    this.place();
+    for (const sec of this.sectors) sec.mesh.visible = Math.hypot(sec.x - px, sec.z - pz) < REACH;
+    for (const car of this.cars) car.group.visible = Math.hypot(car.x - px, car.z - pz) < REACH;
+  }
+}

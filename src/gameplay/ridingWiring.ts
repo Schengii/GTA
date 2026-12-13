@@ -7,6 +7,8 @@ import { RAIL_H, STATIONS, platformZ, stationX } from '../world/rail';
 import { stopName } from '../world/names';
 import type { TrainCar, TrainSystem } from '../trains/train';
 import type { TramCar, TramSystem } from '../trains/tram';
+import type { RingCar, RingTrain } from '../trains/ringTrain';
+import { ringLine } from '../world/ringLine';
 import type { PlayerStats } from './health';
 
 export interface RidingEnv {
@@ -108,5 +110,25 @@ export function createRiding(env: RidingEnv) {
     }
   }
 
-  return { train, tram, bus, nextBusStop };
+  /** Am Aufgang einer Ringbahn-Haltestelle: Hinweis und, wenn der Zug dort steht, der Wagen zum Einsteigen. */
+  function ringPrompt(rt: RingTrain, px: number, pz: number): { hint: string; car: RingCar | null } | null {
+    const i = ringLine().stations.findIndex((s) => Math.hypot(s.ex - px, s.ez - pz) < 5);
+    if (i < 0) return null;
+    const name = ringLine().stations[i].name;
+    return rt.atStation && rt.target === i ? { hint: `B: mit der Ringbahn fahren · ${name}`, car: rt.cars[1] }
+      : { hint: `${name} – der Zug kommt in etwa ${Math.max(5, Math.round(rt.eta(i) / 5) * 5)} s`, car: null };
+  }
+
+  /** Mitfahrt in der Ringbahn: Aussteigen an jeder Haltestelle, unten am Aufgang. */
+  function ring(rt: RingTrain, car: RingCar) {
+    env.player().position.set(car.x, car.group.position.y, car.z);
+    const at = rt.atStation, nx = rt.nextStop;
+    env.hint((at ? `B: aussteigen (${at.name})` : `In der Ringbahn – nächster Halt ${nx.name} in ${Math.round(nx.dist)} m`) + ' · Y: Zeitraffer (halten)');
+    if (pressed.has('KeyB') && at) {
+      const out = Math.atan2(-at.ex, -at.ez); // Richtung Stadt
+      getOut(at.ex + Math.sin(out) * 3, at.ez + Math.cos(out) * 3, out);
+    }
+  }
+
+  return { train, tram, bus, nextBusStop, ring, ringPrompt };
 }
