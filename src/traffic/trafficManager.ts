@@ -13,7 +13,7 @@ export const BANKVAN_SPEC: VehicleSpec = { ...VEHICLE_SPECS.van, name: 'Geldtran
 export const JEWELVAN_SPEC: VehicleSpec = { ...VEHICLE_SPECS.van, name: 'Schmucktransporter', color: 0xe9e4d8, fixedColor: true, tough: 0.5, fragile: 0.5, maxSpeed: 26 };
 /** Geld- und Schmucktransporter lassen sich nach einem Unfall ausrauben. */
 export const isCashVan = (spec: VehicleSpec) => spec === BANKVAN_SPEC || spec === JEWELVAN_SPEC;
-import { DIRS, ROAD_CENTER, TrafficAI, busLoopDir, canApproach, intersectionCenter, laneOffset, type Pt } from './trafficAI';
+import { DIRS, ROAD_CENTER, TrafficAI, busLoopDir, canApproach, intersectionCenter, laneOffset, roadClosure, type Pt } from './trafficAI';
 
 /** Mindestabstand zum Spieler, falls eine Bahnhofslinie keinen Startpunkt ab 80 m hat (m). */
 const HUB_BUS_NEAR = 45;
@@ -142,6 +142,7 @@ export class TrafficManager {
       const back = esc ? esc.back + 16 : rand(46, 53);
       const x = c.x - d.dx * back + o.x, z = c.z - d.dz * back + o.z;
       if (!esc && Math.hypot(x - px, z - pz) < 80) continue;
+      if (roadClosure.at && (roadClosure.at(x, z) || roadClosure.at(c.x, c.z))) continue; // nicht im gesperrten Bereich einsetzen
       if (this.vehicles.some((v) => Math.hypot(v.x - x, v.z - z) < 12)) continue;
 
       let base = SPECS[Math.floor(Math.random() * SPECS.length)];

@@ -420,6 +420,7 @@ const rescueHooks: RescueHooks = {
   smoke: (x, z) => particles.steam(x, 0.9, z),
   policeAt: (x, z) => police.investigations.list.some((n) => Math.hypot(n.x - x, n.z - z) < 40),
   sound: (kind, x, z) => { const g = 1 - Math.hypot(x - (driving ? driving.x : player.position.x), z - (driving ? driving.z : player.position.z)) / 90; if (g > 0.05) sfx.tow(kind, g); },
+  notice: (text) => banner(text.toUpperCase()),
 };
 let rescueSvc: RescueService | null = null, medicSvc: MedicService | null = null, rescueLoad: Promise<void> | null = null;
 /** Wrack-Einsatz und Rettungsdienst (teilen sich die Trage-Animation) in einem nachgeladenen Teil. Der Leichenwagen (traffic/hearse.ts) ist abgeschaltet: Tote holt der Rettungswagen. */
@@ -435,6 +436,8 @@ const rescue = {
   get fireActive(): Vehicle[] { return rescueSvc?.fireActive ?? []; },
   get activeVehicles(): Vehicle[] { return rescueSvc?.activeVehicles ?? []; },
   get incidents(): RescueService['incidents'] { return rescueSvc?.incidents ?? []; },
+  /** Großschadenslage (Tests: `__game.rescue.service?.major`). */
+  get service(): RescueService | null { return rescueSvc; },
   update: (dt: number, px: number, pz: number, world: ChunkManager | null) => { if (rescueSvc) rescueSvc.update(dt, px, pz, world); else void loadRescue().catch(() => {}); },
 };
 /** Rettungsdienst: Verletzte mit der Trage ins Krankenhaus (dort warten sie als Patienten), gefundene Tote zugedeckt weg; Hülle bis zum Nachladen. */

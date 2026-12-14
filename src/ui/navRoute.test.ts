@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { NAV_REFRESH, createNav, navPath, pathLength } from './navRoute';
 import { CELL } from '../world/city';
-import { ROAD_CENTER, intersectionCenter } from '../traffic/trafficAI';
+import { ROAD_CENTER, intersectionCenter, roadClosure } from '../traffic/trafficAI';
 
 const at = (i: number, j: number) => intersectionCenter(i, j);
 const onStreet = (a: { x: number; z: number }, b: { x: number; z: number }) => Math.abs(a.x - b.x) < 1 || Math.abs(a.z - b.z) < 1;
@@ -18,6 +18,17 @@ describe('Navi-Weg', () => {
     const b = at(3, 0), px = ROAD_CENTER + 0.4 * CELL, path = navPath(px, ROAD_CENTER, b.x, b.z, null);
     for (let i = 1; i < path.length; i++) expect(path[i].x).toBeGreaterThanOrEqual(path[i - 1].x - 0.01);
     expect(pathLength(path)).toBeCloseTo(b.x - px, 0);
+  });
+  it('führt um eine Vollsperrung herum, ohne Umweg ins Leere, wenn das Ziel darin liegt', () => {
+    const a = at(0, 0), b = at(3, 0), inside = (x: number, z: number) => Math.abs(z - ROAD_CENTER) < 7 && x > at(1, 0).x + 7 && x < at(2, 0).x - 7;
+    roadClosure.at = inside;
+    try {
+      const path = navPath(a.x, a.z, b.x, b.z, null);
+      for (let i = 1; i < path.length; i++) for (let t = 0; t <= 1; t += 0.05) expect(inside(path[i - 1].x + (path[i].x - path[i - 1].x) * t, path[i - 1].z + (path[i].z - path[i - 1].z) * t)).toBe(false);
+      expect(pathLength(path)).toBeGreaterThan(3 * CELL + 1);
+      const mid = (at(1, 0).x + at(2, 0).x) / 2;
+      expect(pathLength(navPath(a.x, a.z, mid, a.z, null))).toBeCloseTo(mid - a.x, 0);
+    } finally { roadClosure.at = null; }
   });
   it('im Umland bleibt es bei der Luftlinie', () => {
     expect(navPath(0, 0, 3000, 0, null)).toEqual([{ x: 0, z: 0 }, { x: 3000, z: 0 }]);

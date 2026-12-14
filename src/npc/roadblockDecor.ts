@@ -85,8 +85,12 @@ function material(color: number, glow: boolean) {
 
 /** Baut die Sperren-Dekoration als Gruppe: gleichfarbige Teile als ein InstancedMesh, dazu die Schilder. */
 export function buildRoadblockDecor(s: DecorSpot): THREE.Group {
+  return decorGroup(roadblockDecorSpecs(s, (x, z) => groundHeight(x, z)));
+}
+
+/** Kästen und Schilder als Gruppe (gleichfarbige Kästen als ein InstancedMesh); auch für die Vollsperrung (`traffic/closureDecor.ts`). */
+export function decorGroup({ boxes, labels }: { boxes: DecorBox[]; labels: Label[] }): THREE.Group {
   const g = new THREE.Group();
-  const { boxes, labels } = roadblockDecorSpecs(s, (x, z) => groundHeight(x, z));
   const byColor = new Map<string, DecorBox[]>();
   for (const b of boxes) { const k = `${b.color}|${!!b.glow}`; (byColor.get(k) ?? byColor.set(k, []).get(k)!).push(b); }
   const mtx = new THREE.Matrix4(), q = new THREE.Quaternion();

@@ -4,6 +4,7 @@
  */
 import { netRoute, dirIndexOfHeading } from '../traffic/netRoute';
 import { isWild } from '../traffic/wildAccess';
+import { exitClosed, roadClosure } from '../traffic/trafficAI';
 
 export interface NavPoint { x: number; z: number }
 /** So oft wird der Weg neu berechnet (s). */
@@ -17,7 +18,9 @@ export const pathLength = (path: readonly NavPoint[]) => path.reduce((s, p, i) =
 export function navPath(px: number, pz: number, tx: number, tz: number, heading: number | null): NavPoint[] {
   const from = { x: px, z: pz }, to = { x: tx, z: tz };
   if (isWild(px, pz) || isWild(tx, tz)) return [from, to];
-  const nodes = netRoute(px, pz, tx, tz, heading === null ? -1 : dirIndexOfHeading(heading));
+  const dir = heading === null ? -1 : dirIndexOfHeading(heading), shut = roadClosure.at;
+  let nodes = shut && !shut(tx, tz) ? netRoute(px, pz, tx, tz, dir, (i, j, dx, dz) => exitClosed(i, j, { dx, dz }, shut)) : [];
+  if (!nodes.length) nodes = netRoute(px, pz, tx, tz, dir); // keine Sperre, Ziel darin oder nur durch sie erreichbar
   // Erste und letzte Kreuzung weglassen, wenn Figur bzw. Ziel schon auf dem Abschnitt dahinter liegen (sonst Haken zurück)
   const between = (p: NavPoint, a: NavPoint, b: NavPoint) => dist(p, b) < dist(a, b);
   if (nodes.length > 1 && between(from, nodes[0], nodes[1])) nodes.shift();

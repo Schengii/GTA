@@ -1,9 +1,10 @@
 import { describe, it, expect, afterEach } from 'vitest';
 import { seedRandom } from '../testUtil';
 import * as THREE from 'three';
-import { RescueService } from './rescue';
+import { CLOSURE_BUILT_MAX, REINFORCE_MAX, REINFORCE_RANGE, RescueService } from './rescue';
+import { MAJOR_INCIDENTS } from './majorIncident';
 import { spawnOnRoad } from './responder';
-import { ROAD_CENTER } from './trafficAI';
+import { ROAD_CENTER, intersectionCenter, roadClosure } from './trafficAI';
 import { CELL } from '../world/city';
 import { segmentFrom } from '../world/network';
 import { Vehicle, VEHICLE_SPECS } from '../vehicles/vehicle';
@@ -124,5 +125,120 @@ describe('Startpunkt der Einsatzwagen (spawnOnRoad)', () => {
       }
       expect(n).toBeGreaterThan(150);
     } finally { restore(); }
+  });
+});
+
+describe('Verstärkung und Großschadenslage', () => {
+  afterEach(() => { roadClosure.at = null; });
+  const setup = () => {
+    const scene = new THREE.Scene(), vehicles: Vehicle[] = [], notices: string[] = [];
+    const wreck = new Vehicle(VEHICLE_SPECS.sedan, 20, 30, 0);
+    wreck.damage(1000);
+    vehicles.push(wreck);
+    const rescue = new RescueService(scene, vehicles, { skip: () => false, spray: () => {}, smoke: () => {}, scrapyard: () => ({ x: 60, z: 30 }), notice: (t) => notices.push(t) });
+    const inc = () => rescue.incidents.find((n) => n.wreck === wreck);
+    return { scene, vehicles, notices, wreck, rescue, inc };
+  };
+
+  it('zerstörte Feuerwehr: Ersatz kommt nah heran, der Einsatz läuft zu Ende', () => {
+    restore = seedRandom(5);
+    const { vehicles, notices, wreck, rescue, inc } = setup();
+    let t = 0;
+    for (; t < 60 && !inc()?.fire; t += 0.1) rescue.update(0.1, 0, 0, null);
+    const first = inc()!.fire!.v;
+    first.damage(1000);
+    let replacement: Vehicle | null = null, spawnDist = 0, removed = false;
+    for (; t < 900; t += 0.1) {
+      rescue.update(0.1, 0, 0, null);
+      const f = inc()?.fire?.v;
+      if (!replacement && f && f !== first) { replacement = f; spawnDist = Math.hypot(f.x - wreck.x, f.z - wreck.z); }
+      if (!vehicles.includes(wreck)) { removed = true; break; }
+    }
+    expect(notices.some((n) => n.includes('Ersatz'))).toBe(true);
+    expect(replacement).not.toBeNull();
+    expect(spawnDist).toBeLessThan(REINFORCE_RANGE[1] + 30);
+    expect(removed).toBe(true);
+    expect(first.disposable).toBe(true); // Wrack des Feuerwehrwagens gehört niemandem mehr
+  });
+
+  it('zwei zerstörte Einsatzwagen: Großschadenslage mit mehr Einsätzen, Vollsperrung und Umleitung', () => {
+    restore = seedRandom(7);
+    const { vehicles, notices, wreck, rescue, inc } = setup();
+    let t = 0;
+    for (; t < 60 && !(inc()?.fire && inc()?.cop); t += 0.1) rescue.update(0.1, 0, 0, null);
+    inc()!.fire!.v.damage(1000);
+    inc()!.cop!.v.damage(1000);
+    for (let k = 0; k < 30; k++) rescue.update(0.1, 0, 0, null);
+    expect(rescue.major.active).toBe(true);
+    expect(rescue.major.maxIncidents).toBe(MAJOR_INCIDENTS);
+    expect(notices.some((n) => n.startsWith('Großschadenslage'))).toBe(true);
+    expect(roadClosure.at).not.toBeNull();
+    // gesperrt sind die Straßen, auf denen die Wracks der zerstörten Einsatzwagen liegen, die Gitter stehen dort
+    const lost = vehicles.filter((v) => v.wrecked && v !== wreck);
+    expect(lost.length).toBe(2);
+    for (const v of lost) expect(roadClosure.at!(v.x, v.z)).toBe(true);
+    expect(rescue.closureSpots.length).toBeGreaterThan(0);
+    for (const s of rescue.closureSpots) expect(Math.min(...lost.map((v) => Math.hypot(v.x - s.x, v.z - s.z)))).toBeLessThan(CELL);
+    expect(rescue.closuresBuilt).toBeGreaterThan(0);
+    expect(rescue.closuresBuilt).toBeLessThanOrEqual(CLOSURE_BUILT_MAX);
+    // beide Wracks der Einsatzwagen werden selbst zu Einsätzen
+    expect(rescue.active).toBeGreaterThanOrEqual(3);
+  });
+
+  it('wer immer wieder Einsatzwagen zerstört, bringt die Leitstelle zum Abbruch', () => {
+    restore = seedRandom(9);
+    const { vehicles, notices, wreck, rescue, inc } = setup();
+    let lost = 0;
+    for (let k = 0; k < 15; k++) rescue.update(0.1, 0, 0, null); // Einsatz aufnehmen
+    for (let t = 0; t < 600 && inc(); t += 0.1) {
+      rescue.update(0.1, 0, 0, null);
+      const n = inc();
+      for (const r of [n?.fire, n?.cop, n?.amb, n?.tow]) if (r && !r.leaving && !r.v.wrecked) { r.v.damage(1000); lost++; }
+    }
+    expect(inc()).toBeUndefined();
+    expect(lost).toBe(REINFORCE_MAX + 1);
+    expect(notices.some((n) => n.includes('abgebrochen'))).toBe(true);
+    expect(vehicles.includes(wreck)).toBe(true); // Wrack bleibt liegen
+    for (let t = 0; t < 5; t += 0.1) rescue.update(0.1, 0, 0, null);
+    expect(inc()).toBeUndefined(); // und wird nicht erneut aufgenommen
+  });
+});
+
+describe('Vollsperrung bei Unfällen mit mehreren Fahrzeugen', () => {
+  afterEach(() => { roadClosure.at = null; });
+  it('zwei Wracks auf einer Straße: gesperrt mit Umleitung, bis beide abgeschleppt sind', () => {
+    restore = seedRandom(3);
+    const scene = new THREE.Scene(), vehicles: Vehicle[] = [], notices: string[] = [];
+    const c = intersectionCenter(0, 0);
+    let i = 0;
+    while (segmentFrom(i, 0, 1, 0).type === 'closed') i++; // Straße in x-Richtung
+    const a = new Vehicle(VEHICLE_SPECS.sedan, intersectionCenter(i, 0).x + 28, c.z + 2, Math.PI / 2), b = new Vehicle(VEHICLE_SPECS.van, intersectionCenter(i, 0).x + 36, c.z - 2, -Math.PI / 2);
+    for (const v of [a, b]) { v.damage(1000); vehicles.push(v); }
+    const rescue = new RescueService(scene, vehicles, { skip: () => false, spray: () => {}, smoke: () => {}, scrapyard: () => ({ x: 300, z: 300 }), notice: (t) => notices.push(t) });
+    rescue.update(0.1, a.x, a.z + 30, null);
+    expect(rescue.major.active).toBe(false);
+    expect(roadClosure.at).not.toBeNull();
+    expect(roadClosure.at!(a.x, a.z)).toBe(true);
+    expect(rescue.closuresBuilt).toBeGreaterThan(0);
+    expect(notices.some((n) => n.startsWith('Unfall mit mehreren Fahrzeugen'))).toBe(true);
+    let released = -1;
+    for (let t = 0; t < 1500 && released < 0; t += 0.1) {
+      rescue.update(0.1, a.x, a.z + 30, null);
+      if (!roadClosure.at) released = t;
+      else expect(vehicles.includes(a) || vehicles.includes(b)).toBe(true); // gesperrt nur, solange ein Wrack daliegt
+    }
+    expect(released).toBeGreaterThan(0);
+    expect(notices.some((n) => n.startsWith('Unfallstelle freigegeben'))).toBe(true);
+    expect(rescue.closuresBuilt).toBe(0);
+  });
+
+  it('ein einzelnes Wrack sperrt die Straße nicht', () => {
+    const vehicles: Vehicle[] = [];
+    const w = new Vehicle(VEHICLE_SPECS.sedan, intersectionCenter(0, 0).x + 28, intersectionCenter(0, 0).z, 0);
+    w.damage(1000); vehicles.push(w);
+    const rescue = new RescueService(new THREE.Scene(), vehicles, { skip: () => false, spray: () => {}, smoke: () => {} });
+    rescue.update(0.1, w.x, w.z + 30, null);
+    expect(roadClosure.at).toBeNull();
+    expect(rescue.closuresBuilt).toBe(0);
   });
 });

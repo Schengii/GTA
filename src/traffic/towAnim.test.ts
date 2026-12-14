@@ -1,6 +1,6 @@
 import { describe, it, expect } from 'vitest';
 import * as THREE from 'three';
-import { TowRig, hitchPose, DROP_TIME, TOW_TILT, TOW_HITCH, planTow, planHook, legPose } from './towAnim';
+import { TowRig, hitchPose, DROP_TIME, TOW_TILT, TOW_HITCH, planTow, planHook, legPose, YIELD_MAX } from './towAnim';
 import { Vehicle, VEHICLE_SPECS } from '../vehicles/vehicle';
 
 /** Wrack bei (3, −7) mit Richtung 1,2; der Abschleppwagen kommt wie im Spiel darauf zugefahren (Standard: von schräg hinten). */
@@ -109,5 +109,30 @@ describe('Abschleppen: Notweg (wenden)', () => {
   });
   it('rundum zugestellt: kein Plan', () => {
     expect(planHook(truck, wreck, walled, () => false)).toBeNull();
+  });
+});
+
+describe('Abschleppen: Rangieren wartet auf Fahrzeuge', () => {
+  /** Rig, bei dem sich nach dem Start etwas in den Weg schieben lässt. */
+  function blocked() {
+    const truck = new Vehicle(VEHICLE_SPECS.pickup, 0, 0, Math.atan2(3, -7)), wreck = new Vehicle(VEHICLE_SPECS.sedan, 3, -7, 1.2);
+    const from = { x: truck.x, z: truck.z };
+    const state = { on: false };
+    // zugestellt ist alles außerhalb eines Kreises um den Startplatz, sobald `on`
+    const rig = new TowRig(new THREE.Scene(), truck, wreck, () => true, undefined, (x, z) => !state.on || Math.hypot(x - from.x, z - from.z) < truck.spec.length / 2);
+    return { truck, rig, state, from };
+  }
+  it('hält an, statt hineinzufahren, und fährt nach YIELD_MAX trotzdem weiter', () => {
+    const { truck, rig, state, from } = blocked();
+    state.on = true;
+    for (let t = 0; t < YIELD_MAX - 1; t += 0.05) rig.hookUpdate(0.05);
+    expect(Math.hypot(truck.x - from.x, truck.z - from.z)).toBeLessThan(1);
+    runHook(rig, truck);
+    expect(rig.maneuvering).toBe(false);
+  });
+  it('freie Bahn: er wartet nicht', () => {
+    const { truck, rig, from } = blocked();
+    for (let t = 0; t < 2; t += 0.05) rig.hookUpdate(0.05);
+    expect(Math.hypot(truck.x - from.x, truck.z - from.z)).toBeGreaterThan(1);
   });
 });

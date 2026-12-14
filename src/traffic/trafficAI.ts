@@ -4,7 +4,7 @@ import type { ChunkManager } from '../world/chunkManager';
 import type { Vehicle } from '../vehicles/vehicle';
 import { CAUTION_SPEED, grid, signalState } from './signals';
 import { passOffset, passTarget, passedPoint, scanAhead } from './obstacleAvoid';
-import { canEnter, exitsFor, segmentFrom, nodeKind, yieldsTo } from '../world/network';
+import { canEnter, canLeave, exitsFor, segmentFrom, nodeKind, yieldsTo } from '../world/network';
 
 export interface Pt { x: number; z: number }
 export interface Dir { dx: number; dz: number }
@@ -43,12 +43,64 @@ export function chooseTurn(d: Dir, r = Math.random()): Dir {
 /** Kreuzungsindex der Kreuzungsmitte c. */
 export const cellIndex = (c: Pt): [number, number] => [Math.round((c.x - ROAD_CENTER) / CELL), Math.round((c.z - ROAD_CENTER) / CELL)];
 
+/**
+ * Vollsperrung bei einer Großschadenslage (`traffic/majorIncident.ts`): Der Zivilverkehr biegt nicht in gesperrte Abschnitte ab
+ * und wird dort nicht eingesetzt; Einsatzwagen planen über `netRoute` und fahren durch. main.ts setzt `at`, solange der
+ * nachgeladene Wrack-Einsatz eine Lage meldet.
+ */
+export const roadClosure: { at: ((x: number, z: number) => boolean) | null; /** Gesperrte Strecken für Minikarte und große Karte. */ lines: readonly { x0: number; z0: number; x1: number; z1: number }[] } = { at: null, lines: [] };
+
+/** Führt die Ausfahrt e an der Kreuzung (i, j) in den gesperrten Bereich (Mitte des Abschnitts oder die Kreuzung dahinter)? */
+export function exitClosed(i: number, j: number, e: Dir, at: (x: number, z: number) => boolean): boolean {
+  const c = intersectionCenter(i, j);
+  return at(c.x + e.dx * CELL / 2, c.z + e.dz * CELL / 2) || at(c.x + e.dx * CELL, c.z + e.dz * CELL);
+}
+
+/** Höchstzahl der Kreuzungen auf einer Umleitung. */
+export const DETOUR_MAX = 10;
+
+/**
+ * Umleitung um eine Vollsperrung: Ist an der Kreuzung (i, j) bei Fahrtrichtung d der Weg geradeaus gesperrt, liefert sie die
+ * Richtungen an den folgenden Kreuzungen (erste = hier) bis zur ersten offenen Kreuzung hinter der Sperre und dort wieder d, so
+ * dass der Wagen auf seiner alten Straße weiterfährt. Nur erlaubte Ausfahrten (Einbahn, keine Sackgassen, nicht gesperrt);
+ * null, wenn geradeaus offen ist oder es keinen Weg gibt.
+ */
+export function planDetour(i: number, j: number, d: Dir, at: (x: number, z: number) => boolean): Dir[] | null {
+  if (!exitClosed(i, j, d, at)) return null;
+  const open = (a: number, b: number, e: Dir) => canLeave(a, b, e.dx, e.dz) && segmentFrom(a, b, e.dx, e.dz).type !== 'deadend' && !exitClosed(a, b, e, at);
+  let target: [number, number] | null = null;
+  for (let k = 1; k <= 4 && !target; k++) {
+    const ti = i + d.dx * k, tj = j + d.dz * k, c = intersectionCenter(ti, tj);
+    if (!at(c.x, c.z) && open(ti, tj, d)) target = [ti, tj];
+  }
+  if (!target) return null;
+  // Breitensuche über (Kreuzung, Ankunftsrichtung), ohne Wenden
+  type Node = { i: number; j: number; d: Dir; path: Dir[] };
+  const seen = new Set<string>(), queue: Node[] = [{ i, j, d, path: [] }];
+  while (queue.length) {
+    const n = queue.shift()!;
+    if (n.path.length && n.i === target[0] && n.j === target[1] && !(n.d.dx === -d.dx && n.d.dz === -d.dz)) return [...n.path, d];
+    if (n.path.length >= DETOUR_MAX) continue;
+    for (const [dx, dz] of exitsFor(n.i, n.j, n.d.dx, n.d.dz)) {
+      const e = { dx, dz };
+      if (!open(n.i, n.j, e)) continue;
+      const ni = n.i + dx, nj = n.j + dz, key = `${ni},${nj},${dx},${dz}`;
+      if (seen.has(key)) continue;
+      seen.add(key);
+      queue.push({ i: ni, j: nj, d: e, path: [...n.path, e] });
+    }
+  }
+  return null;
+}
+
 /** Abbiegeentscheidung mit Straßennetz: nur erlaubte Ausfahrten (Einbahn, Sackgasse, gesperrt), geradeaus bevorzugt. */
 export function chooseTurnNet(i: number, j: number, d: Dir, r = Math.random()): Dir {
   let exits = exitsFor(i, j, d.dx, d.dz).map(([dx, dz]) => ({ dx, dz }));
   // In Sackgassen fährt der Verkehr nicht hinein (am Ende steht eine Absperrung)
   const open = exits.filter((e) => segmentFrom(i, j, e.dx, e.dz).type !== 'deadend');
   if (open.length) exits = open;
+  const shut = roadClosure.at; // Vollsperrung: umfahren, solange es einen anderen Weg gibt
+  if (shut) { const free = exits.filter((e) => !exitClosed(i, j, e, shut)); if (free.length) exits = free; }
   const straight = exits.find((e) => e.dx === d.dx && e.dz === d.dz);
   const others = exits.filter((e) => e !== straight);
   if (straight && (others.length === 0 || r < 0.6)) return straight;
@@ -87,7 +139,9 @@ export function busLoopDistance(i: number, j: number, L: BusLoop): number {
 export function chooseBusTurn(i: number, j: number, d: Dir, L: BusLoop, r = Math.random()): Dir {
   const exits = exitsFor(i, j, d.dx, d.dz).map(([dx, dz]) => ({ dx, dz }));
   const open = exits.filter((e) => segmentFrom(i, j, e.dx, e.dz).type !== 'deadend');
-  const pool = open.length ? open : exits;
+  let pool = open.length ? open : exits;
+  const shut = roadClosure.at; // Vollsperrung: auch Linienbusse fahren außen herum
+  if (shut) { const free = pool.filter((e) => !exitClosed(i, j, e, shut)); if (free.length) pool = free; }
   const want = busLoopDir(i, j, L);
   const hit = want && pool.find((e) => e.dx === want.dx && e.dz === want.dz);
   if (hit) return hit;
@@ -127,6 +181,8 @@ export class TrafficAI {
   yieldT = 0;
   /** Die aktuelle Haltestelle wurde bereits bedient (kein zweiter Halt). */
   served = false;
+  /** Laufende Umleitung um eine Vollsperrung: Richtungen an den nächsten Kreuzungen (gilt, bis die Sperre aufgehoben ist). */
+  detour: Dir[] | null = null;
 
   constructor(readonly vehicle: Vehicle, nextIntersection: Pt, d: Dir, cruise = 11 + Math.random() * 4, readonly loop?: BusLoop) {
     this.nextC = nextIntersection;
@@ -141,8 +197,26 @@ export class TrafficAI {
 
   private plan() {
     const [ci, cj] = cellIndex(this.nextC);
-    this.d2 = this.loop ? chooseBusTurn(ci, cj, this.d, this.loop) : chooseTurnNet(ci, cj, this.d);
+    this.d2 = this.detourStep(ci, cj) ?? (this.loop ? chooseBusTurn(ci, cj, this.d, this.loop) : chooseTurnNet(ci, cj, this.d));
     this.queue = planWaypoints(this.nextC, this.d, this.d2);
+  }
+
+  /**
+   * Nächste Richtung der Umleitung an Kreuzung (ci, cj), oder null (keine Sperre, Umleitung zu Ende oder ungültig geworden).
+   * Ist geradeaus gesperrt, wird eine neue Umleitung geplant; ohne Sperre endet sie sofort.
+   */
+  private detourStep(ci: number, cj: number): Dir | null {
+    const shut = roadClosure.at;
+    if (!shut) { this.detour = null; return null; }
+    if (this.detour?.length) {
+      const n = this.detour.shift()!;
+      if (exitsFor(ci, cj, this.d.dx, this.d.dz).some(([dx, dz]) => dx === n.dx && dz === n.dz) && !exitClosed(ci, cj, n, shut)) return n;
+      this.detour = null; // Sperre hat sich geändert: neu entscheiden
+    }
+    const path = planDetour(ci, cj, this.d, shut);
+    if (!path) { this.detour = null; return null; }
+    this.detour = path.slice(1);
+    return path[0];
   }
 
   /**
