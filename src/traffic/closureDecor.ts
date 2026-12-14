@@ -43,6 +43,13 @@ export function inPiece(p: ClosedPiece, x: number, z: number): boolean {
   return along > NODE_HALF && along < CELL - NODE_HALF && Math.abs(across) <= NODE_HALF + 0.5;
 }
 
+/** Strecken eines gesperrten Teils für die Karten: beim Abschnitt längs zwischen den Kreuzungen, bei der Kreuzung ein Kreuz. */
+export function pieceLines(p: ClosedPiece): { x0: number; z0: number; x1: number; z1: number }[] {
+  const c = intersectionCenter(p.i, p.j), h = NODE_HALF;
+  if (p.kind === 'node') return [{ x0: c.x - h, z0: c.z, x1: c.x + h, z1: c.z }, { x0: c.x, z0: c.z - h, x1: c.x, z1: c.z + h }];
+  return [p.ax === 'x' ? { x0: c.x + h, z0: c.z, x1: c.x + CELL - h, z1: c.z } : { x0: c.x, z0: c.z + h, x1: c.x, z1: c.z + CELL - h }];
+}
+
 /** Zufahrt: Gitter quer über die Einfahrtspur bei (x, z), Fahrtrichtung (dx, dz) in den gesperrten Teil, von Kreuzung (i, j) aus. */
 export interface ClosureSpot { x: number; z: number; dx: number; dz: number; /** halbe Fahrbahnbreite */ hw: number; i: number; j: number; /** Platz (m) hinter dem Gitter bis zur nächsten Kreuzung bzw. bis zur gesperrten Kreuzung */ room: number }
 /** Gitter so weit (m) von der Mitte der Kreuzung, hinter der der gesperrte Abschnitt beginnt (gleich hinter dem Fußgängerüberweg). */

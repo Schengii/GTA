@@ -48,7 +48,7 @@ export const cellIndex = (c: Pt): [number, number] => [Math.round((c.x - ROAD_CE
  * und wird dort nicht eingesetzt; Einsatzwagen planen über `netRoute` und fahren durch. main.ts setzt `at`, solange der
  * nachgeladene Wrack-Einsatz eine Lage meldet.
  */
-export const roadClosure: { at: ((x: number, z: number) => boolean) | null } = { at: null };
+export const roadClosure: { at: ((x: number, z: number) => boolean) | null; /** Gesperrte Strecken für Minikarte und große Karte. */ lines: readonly { x0: number; z0: number; x1: number; z1: number }[] } = { at: null, lines: [] };
 
 /** Führt die Ausfahrt e an der Kreuzung (i, j) in den gesperrten Bereich (Mitte des Abschnitts oder die Kreuzung dahinter)? */
 export function exitClosed(i: number, j: number, e: Dir, at: (x: number, z: number) => boolean): boolean {

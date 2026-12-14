@@ -2,7 +2,7 @@ import { RAIL_I0, RAIL_I1, TRACK_ZS } from '../world/rail';
 import { drawGlyph } from './mapSymbols';
 import { riverBlocks } from '../world/river';
 import { CELL, ROAD } from '../world/city';
-import { ROAD_CENTER } from '../traffic/trafficAI';
+import { ROAD_CENTER, roadClosure } from '../traffic/trafficAI';
 import { REGION, districtAt, streetName } from '../world/names';
 import { AIRPORT, BASE, FIELD, HW_Z, ROAD_OFFSET, SEA_LEVEL, WILD_ROAD_SPACING, highwayDist, isCityChunk, mapColorAt, roadDistance, terrainHeight } from '../world/terrain';
 import { CHUNK_SIZE } from '../world/dims';
@@ -227,7 +227,6 @@ export function drawRoads(ctx: CanvasRenderingContext2D, segs: RoadSeg[], minW =
   }
 }
 
-/** Runde Minikarte unten links; zeichnet Straßenraster, Läden, Fahrzeuge, Ziele. */
 /** Navi-Weg als breite Linie mit dunklem Rand (Koordinaten im aktuellen Zeichensystem, `w` = Breite darin). */
 export const NAV_COLOR = '#4aa8ff';
 export function drawNavRoute(ctx: CanvasRenderingContext2D, path: readonly { x: number; z: number }[], w: number) {
@@ -240,6 +239,18 @@ export function drawNavRoute(ctx: CanvasRenderingContext2D, path: readonly { x: 
   ctx.restore();
 }
 
+/** Vollsperrungen als rot-weiß gestrichelte Linie (Weltkoordinaten, `w` = Breite). */
+export function drawClosures(ctx: CanvasRenderingContext2D, w: number) {
+  if (!roadClosure.lines.length) return;
+  ctx.save();
+  ctx.beginPath();
+  for (const l of roadClosure.lines) { ctx.moveTo(l.x0, l.z0); ctx.lineTo(l.x1, l.z1); }
+  ctx.strokeStyle = '#f4f0e4'; ctx.lineWidth = w; ctx.stroke();
+  ctx.strokeStyle = '#e0352b'; ctx.setLineDash([w * 1.4, w * 1.4]); ctx.stroke();
+  ctx.restore();
+}
+
+/** Runde Minikarte unten links; zeichnet Straßenraster, Läden, Fahrzeuge, Ziele. */
 export class Minimap {
   readonly canvas = document.createElement('canvas');
   private ctx: CanvasRenderingContext2D;
@@ -279,6 +290,7 @@ export class Minimap {
     drawRail(ctx, k, 2.5);
     drawTram(ctx, k, 1.8);
     drawRing(ctx, k, 1.8);
+    drawClosures(ctx, 5 / k);
     if (f.route) drawNavRoute(ctx, f.route, 3.5 / k);
 
     if (f.zone) { // Suchzone: blinkender Kreis um die letzte bekannte Position

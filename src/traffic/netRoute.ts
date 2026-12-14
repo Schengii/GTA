@@ -60,9 +60,9 @@ class Heap {
 /**
  * Kürzester Weg von der Kreuzung nahe (ax, az) zur Kreuzung nahe (bx, bz). `startDir` (Richtungsindex) verbietet am Start das sofortige
  * Wenden. Liefert die Kreuzungsmitten einschließlich Start und Ziel; leer, wenn das Ziel nicht erreichbar ist (kommt im
- * zusammenhängenden Netz nicht vor).
+ * zusammenhängenden Netz nicht vor). `avoid` schließt zusätzliche Abschnitte aus (Navi: Vollsperrung; Einsatzwagen fahren durch).
  */
-export function netRoute(ax: number, az: number, bx: number, bz: number, startDir = -1): Pt[] {
+export function netRoute(ax: number, az: number, bx: number, bz: number, startDir = -1, avoid?: (i: number, j: number, dx: number, dz: number) => boolean): Pt[] {
   const [i0, j0] = nodeIndex(ax, az), [i1, j1] = nodeIndex(bx, bz);
   if (i0 === i1 && j0 === j1) return [intersectionCenter(i0, j0)];
   const lo = { i: Math.min(i0, i1) - MARGIN, j: Math.min(j0, j1) - MARGIN };
@@ -73,7 +73,7 @@ export function netRoute(ax: number, az: number, bx: number, bz: number, startDi
   // Start: in jede Richtung losfahren, außer zurück
   const startBlock = startDir >= 0 ? startDir ^ 1 : -1; // DIRS ist paarweise gegenläufig (0/1, 2/3)
   for (let d = 0; d < 4; d++) {
-    if (d === startBlock || !passableForEmergency(i0, j0, DIRS[d][0], DIRS[d][1])) continue;
+    if (d === startBlock || !passableForEmergency(i0, j0, DIRS[d][0], DIRS[d][1]) || avoid?.(i0, j0, DIRS[d][0], DIRS[d][1])) continue;
     const ni = i0 + DIRS[d][0], nj = j0 + DIRS[d][1];
     if (ni < lo.i || ni >= lo.i + W || nj < lo.j || nj >= lo.j + H) continue;
     const c = 1 + (startDir >= 0 && d !== startDir ? TURN_COST : 0);
@@ -87,7 +87,7 @@ export function netRoute(ax: number, az: number, bx: number, bz: number, startDi
     const d = k & 3, cell = k >> 2, i = lo.i + Math.floor(cell / H), j = lo.j + (cell % H);
     if (i === i1 && j === j1) { goal = k; break; }
     for (let e = 0; e < 4; e++) {
-      if (!passableForEmergency(i, j, DIRS[e][0], DIRS[e][1])) continue;
+      if (!passableForEmergency(i, j, DIRS[e][0], DIRS[e][1]) || avoid?.(i, j, DIRS[e][0], DIRS[e][1])) continue;
       const ni = i + DIRS[e][0], nj = j + DIRS[e][1];
       if (ni < lo.i || ni >= lo.i + W || nj < lo.j || nj >= lo.j + H) continue;
       const nc = c + 1 + (e === d ? 0 : e === (d ^ 1) ? UTURN_COST : TURN_COST);

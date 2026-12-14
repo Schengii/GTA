@@ -13,6 +13,7 @@ Format nach [Keep a Changelog](https://keepachangelog.com/de/1.1.0/). Versionen 
 - Auf den Zuläufen stehen Warnschilder „Unfall“ und ein gelbes Umleitungsschild mit dem Pfeil der ersten Abbiegung.
 - KI-Autos und Busse, die geradeaus in die Sperre wollten, fahren eine Umleitung um den Abschnitt herum und auf ihrer Straße dahinter weiter; im gesperrten Abschnitt tauchen keine neuen Autos auf.
 - Die Sperre bleibt, bis das letzte Wrack abgeschleppt ist („Unfallstelle freigegeben“).
+- Minikarte und große Karte zeigen gesperrte Straßen rot-weiß, das Navi führt außen herum.
 
 ### Weniger Draw-Calls
 - Fahrzeuge zeichnen ihre einfarbigen Teile als ein Mesh, Fahrgäste im Zug, Schrankenbäume und Tragen ebenso. Unfallort 583 → rund 325 Draw-Calls, Stadtrand rund 250 (vorher bis 365).

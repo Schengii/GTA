@@ -10,7 +10,7 @@ import { LEAVE_WAIT, capSpeed, driveRoute as driveTo, hitsVehicle, leaveSlow, sc
 import { CordonBuild, type CordonWalker, type WalkFn } from './cordon';
 import { StretcherCrew } from './stretcher';
 import { MajorIncident } from './majorIncident';
-import { buildClosure, closedPieceAt, closureCrew, closureSpots, gateBusy, inPiece, pieceKey, spotKey, turnOf, type ClosedPiece, type ClosureSpot } from './closureDecor';
+import { buildClosure, closedPieceAt, closureCrew, closureSpots, gateBusy, inPiece, pieceKey, pieceLines, spotKey, turnOf, type ClosedPiece, type ClosureSpot } from './closureDecor';
 import { intersectionCenter, planDetour, roadClosure } from './trafficAI';
 
 /** Streifenwagen an der Absperrung (steht still, Blaulicht). */
@@ -622,8 +622,8 @@ export class RescueService {
     if (this.piecesSig && !sig && near) this.hooks.notice?.('Unfallstelle freigegeben, Straße wieder frei');
     this.piecesSig = sig;
     this.pieces = next;
-    if (next.size) roadClosure.at = this.closedAt;
-    else if (roadClosure.at === this.closedAt) roadClosure.at = null;
+    if (next.size) { roadClosure.at = this.closedAt; roadClosure.lines = [...next.values()].flatMap(pieceLines); }
+    else if (roadClosure.at === this.closedAt) { roadClosure.at = null; roadClosure.lines = []; }
     const spots = new Map(closureSpots(next.values()).map((s) => [spotKey(s), s]));
     const keep: Closure[] = [];
     for (const c of this.closures) { if (spots.has(spotKey(c.spot))) { keep.push(c); spots.delete(spotKey(c.spot)); } else this.unbuildClosure(c); }
