@@ -75,7 +75,7 @@ export function cordonPostGeometry() {
   ]);
 }
 const lampGeo = new THREE.CylinderGeometry(0.075, 0.075, 0.1, 10);
-const tapeGeo = new THREE.BoxGeometry(1, 0.11, 0.015).translate(0.5, 0, 0);
+const TAPE_H = 0.11;
 const AMBER = new THREE.Color(0xffb020), AMBER_OFF = new THREE.Color(0x3a2400), BLACK = new THREE.Color(0);
 
 const easeBack = (t: number) => { const c = 1.7; const u = t - 1; return 1 + (c + 1) * u * u * u + c * u * u; };
@@ -105,7 +105,9 @@ export class CordonBuild {
   private lamps: THREE.InstancedMesh;
   private halo: THREE.Points;
   private lampSlots: Slot[] = [];
-  private tapes: { mesh: THREE.Mesh; a: Slot; b: Slot }[] = [];
+  private tapes: { a: Slot; b: Slot }[] = [];
+  /** Alle Bandabschnitte als ein Mesh: je Abschnitt vier Ecken (unten/oben am Anfang, unten/oben am Ende). */
+  private tape: THREE.Mesh;
   private walkers: ({ next: number; t: number; state: 'walk' | 'place' | 'guard' } | null)[] = [null, null];
   private clock = 0;
   private m = new THREE.Matrix4(); private q = new THREE.Quaternion(); private v = new THREE.Vector3(); private sc = new THREE.Vector3();
@@ -151,16 +153,16 @@ export class CordonBuild {
     this.halo.frustumCulled = false;
     // Flatterband zwischen benachbarten Baken
     const posts = this.slots.filter((sl) => sl.post);
-    posts.forEach((a, i) => {
-      const b = posts[(i + 1) % posts.length], len = Math.hypot(b.x - a.x, b.z - a.z);
-      const base = tapeTexture(), t = base ? base.clone() : null;
-      if (t) { t.needsUpdate = true; t.repeat.set(len, 1); }
-      const mesh = new THREE.Mesh(tapeGeo, new THREE.MeshBasicMaterial(t ? { map: t } : { color: 0xd8261c }));
-      mesh.visible = false;
-      this.group.add(mesh);
-      this.tapes.push({ mesh, a, b });
-    });
-    this.group.add(this.cones, this.posts, this.lamps, this.halo);
+    this.tapes = posts.map((a, i) => ({ a, b: posts[(i + 1) % posts.length] }));
+    const tg = new THREE.BufferGeometry();
+    tg.setAttribute('position', new THREE.BufferAttribute(new Float32Array(this.tapes.length * 12), 3));
+    tg.setAttribute('uv', new THREE.BufferAttribute(new Float32Array(this.tapes.length * 8), 2)); // u in Metern: ein Muster je Meter
+    tg.setIndex(this.tapes.flatMap((_t, i) => [0, 2, 1, 1, 2, 3].map((k) => i * 4 + k)));
+    tg.boundingSphere = new THREE.Sphere(new THREE.Vector3(cx, y + TAPE_Y, cz), Math.hypot(hx, hz) + 0.2);
+    const map = tapeTexture(); // geteilt, nie freigeben
+    this.tape = new THREE.Mesh(tg, new THREE.MeshBasicMaterial({ side: THREE.DoubleSide, ...(map ? { map } : { color: 0xd8261c }) }));
+    this.tape.name = 'tape';
+    this.group.add(this.tape, this.cones, this.posts, this.lamps, this.halo);
     this.group.name = 'cordon';
     // Wache: außen an der Start- und der gegenüberliegenden Ecke, Blick nach außen
     this.guardSpots = [cs[0], cs[2]].map((p) => {
@@ -280,19 +282,20 @@ export class CordonBuild {
     if (this.lamps.instanceColor) this.lamps.instanceColor.needsUpdate = true;
     hc.needsUpdate = true;
     // Band: von der Bake bis zur Hand des Beamten, der den Abschnitt abgeht
-    for (const t of this.tapes) {
-      const { a, b } = t;
+    const pos = this.tape.geometry.attributes.position as THREE.BufferAttribute, uv = this.tape.geometry.attributes.uv as THREE.BufferAttribute;
+    this.tapes.forEach(({ a, b }, i) => {
       const sa = a.s, sb = b.s === 0 ? this.length : b.s, len = Math.hypot(b.x - a.x, b.z - a.z);
       const fwd = sb <= this.length / 2 + 1e-6; // Abschnitt in der Hälfte von Beamtem 0
       const reach = fwd ? this.covered[0] - sa : this.covered[1] - (this.length - sb);
       const f = THREE.MathUtils.clamp(reach / (sb - sa), 0, 1);
-      t.mesh.visible = f > 0.01;
-      if (!t.mesh.visible) continue;
-      const [from, to] = fwd ? [a, b] : [b, a];
-      t.mesh.position.set(from.x, y + TAPE_Y, from.z);
-      t.mesh.rotation.y = Math.atan2(to.x - from.x, to.z - from.z) - Math.PI / 2;
-      t.mesh.scale.set(len * f, 1, 1);
-    }
+      const [from, to] = fwd ? [a, b] : [b, a], g = f > 0.01 ? f : 0; // noch nicht abgewickelt: Fläche ohne Länge
+      for (let k = 0; k < 4; k++) {
+        const end = k >> 1, up = k & 1, at = end ? g : 0;
+        pos.setXYZ(i * 4 + k, from.x + (to.x - from.x) * at, y + TAPE_Y + (up - 0.5) * TAPE_H, from.z + (to.z - from.z) * at);
+        uv.setXY(i * 4 + k, len * at, up);
+      }
+    });
+    pos.needsUpdate = uv.needsUpdate = true;
   }
 
   /** Aus der Szene nehmen und eigene Materialien freigeben (Geometrien sind geteilt). */
@@ -300,6 +303,6 @@ export class CordonBuild {
     this.group.removeFromParent();
     for (const o of [this.cones, this.posts, this.lamps]) { (o.material as THREE.Material).dispose(); o.dispose(); }
     this.halo.geometry.dispose(); (this.halo.material as THREE.Material).dispose();
-    for (const t of this.tapes) { const mt = t.mesh.material as THREE.MeshBasicMaterial; mt.map?.dispose(); mt.dispose(); }
+    this.tape.geometry.dispose(); (this.tape.material as THREE.Material).dispose();
   }
 }

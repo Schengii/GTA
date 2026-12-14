@@ -90,7 +90,6 @@ import { createMouse } from './ui/mouse';
 import { CAM_REPAIR, camHead, camsNear, cameraSeeing, type SecCam } from './world/cameras';
 import { buildCameraMeshes, updateCameraMeshes } from './world/cameraMesh';
 import { KEYMAP_KEY, REBINDABLE, bindingRows, keyLabel, localizeKeys, parseBindings, rebind, setKeyLayout, translate, type KeyBindings } from './ui/keymap';
-import { KEY_HELP, helpHtml } from './ui/keyHelp';
 import { prefersReducedMotion, shakeFactor } from './ui/motion';
 import type { AirOps } from './gameplay/airMissionWiring';
 import { saveToState, settlePendingDeath, snapshotToSave, type GameSnapshot, type PendingDeath } from './gameplay/saveState';
@@ -768,7 +767,7 @@ function applyBindings() {
 applyBindings();
 // Tastenbeschriftung der echten Tastatur (Chrome, Edge); ohne sie gilt die deutsche Belegung (Y und Z vertauscht)
 (navigator as Navigator & { keyboard?: { getLayoutMap?: () => Promise<ReadonlyMap<string, string>> } }).keyboard?.getLayoutMap?.()
-  .then((m) => { setKeyLayout(m); helpEl.innerHTML = helpHtml(KEY_HELP, keyLabel); })
+  .then(async (m) => { setKeyLayout(m); const h = await import('./ui/keyHelp'); helpEl.innerHTML = h.helpHtml(h.KEY_HELP, keyLabel); }) // nachgeladen; index.html hat die Hilfe schon
   .catch(() => { /* nicht verfügbar */ });
 // Hinweistexte („E: Läden“) zeigen die belegte Taste: jede Zuweisung an #hint läuft durch localizeKeys
 {
@@ -1892,8 +1891,10 @@ function saveScreenshot() {
   cv.width = src.width; cv.height = src.height;
   const ctx = cv.getContext('2d');
   if (!ctx) return;
-  ctx.filter = PHOTO_FILTERS[photoFilter].css;
+  const { css, tint } = PHOTO_FILTERS[photoFilter];
+  ctx.filter = css;
   ctx.drawImage(src, 0, 0); // synchron nach `renderer.render`, solange der Puffer gültig ist
+  if (tint) { ctx.filter = 'none'; ctx.globalCompositeOperation = 'soft-light'; ctx.fillStyle = tint; ctx.fillRect(0, 0, cv.width, cv.height); }
   const name = photoFileName(new Date(), photoFilter);
   cv.toBlob((blob) => {
     if (!blob) { banner('FOTO FEHLGESCHLAGEN'); return; }

@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest';
 import readme from '../../README.md?raw';
 import indexHtml from '../../index.html?raw';
 import { KEY_HELP, README_KEYS_END, README_KEYS_START, fillKeys, helpHtml, keysMarkdown, qwertzLabel } from './keyHelp';
+import { qwertzLabel as startLabel } from './keymap';
 import { REBINDABLE, keyLabel, localizeKeys, setKeyLayout } from './keymap';
 
 describe('Tastenbeschriftung (physische Codes)', () => {
@@ -59,5 +60,11 @@ describe('Tastenliste (eine Quelle)', () => {
   it('Entwicklungstasten stehen nicht in der Hilfe im Spiel', () => {
     expect(helpHtml()).not.toContain('Entwicklung');
     expect(helpHtml()).not.toContain('F4');
+  });
+});
+
+describe('Tastenbeschriftung beim Start', () => {
+  it('stimmt mit der Hilfe überein', () => {
+    for (const c of 'ABCDEFGHIJKLMNOPQRSTUVWXYZ') expect(startLabel(`Key${c}`)).toBe(qwertzLabel(`Key${c}`));
   });
 });
