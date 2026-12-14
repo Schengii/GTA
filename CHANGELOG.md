@@ -4,6 +4,16 @@ Format nach [Keep a Changelog](https://keepachangelog.com/de/1.1.0/). Versionen 
 
 ## [Unreleased]
 
+### Großschadenslage
+- Zerstörte Einsatzwagen werden ersetzt: Der Ersatz startet nach 6 s nur 45 bis 65 m vom Einsatzort, die Arbeit beginnt dort neu, wo sie abbrach (Feuer flammt wieder auf, der Verletzte liegt wieder am Boden). Nach mehr als vier Verlusten bricht die Leitstelle den Einsatz ab, das Wrack bleibt liegen.
+- Zwei zerstörte Einsatzwagen oder fünf Wracks auf engem Raum lösen eine Großschadenslage aus: bis zu sechs Einsätze gleichzeitig statt drei, alle Einsatzwagen starten nah. Die Lage endet nach zwei ruhigen Minuten oder wenn man sich über 420 m entfernt.
+
+### Vollsperrung und Umleitung bei größeren Unfällen
+- Liegen mehrere Wracks beieinander (oder gehört ein Wrack zu einer Großschadenslage), sperrt die Polizei den Straßenabschnitt bzw. die Kreuzung, auf der es liegt: Gitter gleich hinter den Kreuzungen über der Einfahrtspur (öffnet sich für Einsatzwagen), Leitkegel, Polizist, auf Hauptstraßen ein Streifenwagen.
+- Auf den Zuläufen stehen Warnschilder „Unfall“ und ein gelbes Umleitungsschild mit dem Pfeil der ersten Abbiegung.
+- KI-Autos und Busse, die geradeaus in die Sperre wollten, fahren eine Umleitung um den Abschnitt herum und auf ihrer Straße dahinter weiter; im gesperrten Abschnitt tauchen keine neuen Autos auf.
+- Die Sperre bleibt, bis das letzte Wrack abgeschleppt ist („Unfallstelle freigegeben“).
+
 ### Weniger Draw-Calls
 - Fahrzeuge zeichnen ihre einfarbigen Teile als ein Mesh, Fahrgäste im Zug, Schrankenbäume und Tragen ebenso. Unfallort 583 → rund 325 Draw-Calls, Stadtrand rund 250 (vorher bis 365).
 

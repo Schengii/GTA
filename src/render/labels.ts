@@ -7,7 +7,8 @@ import { nightUniform } from './daynight';
  * Jede Zelle wird beim ersten Gebrauch gezeichnet; je Atlas und Leuchtart ein Draw-Call pro Chunk.
  */
 export type ShopStyle = 'shopfood' | 'shopgun' | 'shopgarage' | 'shopdealer';
-export type LabelStyle = 'street' | 'number' | 'poster' | 'speed' | 'work' | 'closed' | 'police' | 'warn' | 'parking' | 'ground' | ShopStyle;
+/** `detour`: gelbes Umleitungsschild, Text 'l', 'r' oder 's' = Pfeil links, rechts, geradeaus; `accident`: Warndreieck mit Zusatz „Unfall“. */
+export type LabelStyle = 'street' | 'number' | 'poster' | 'speed' | 'work' | 'closed' | 'police' | 'warn' | 'parking' | 'ground' | 'detour' | 'accident' | ShopStyle;
 export interface Label { x: number; y: number; z: number; /** Blickrichtung der Vorderseite (Normale = sin, cos) */ ry: number; w: number; h: number; text: string; style: LabelStyle; /** Kennung des Schildermasts (`Collider.sign`): verschwindet, wenn er umgefahren wird */ sign?: number }
 
 type AtlasName = 'wide' | 'sq' | 'shop';
@@ -72,6 +73,18 @@ function drawSquare(c: Ctx, style: LabelStyle, text: string, x: number, y: numbe
     poly(c, pts2); c.fillStyle = '#b3261e'; c.fill();
     c.fillStyle = '#fbfbf4'; c.font = '800 36px sans-serif'; c.fillText('STOPP', cx, cy - 8, 92);
     c.fillStyle = '#9fc4ff'; c.font = '700 17px sans-serif'; c.fillText('POLIZEI', cx, cy + 24, 86);
+  } else if (style === 'detour') { // Umleitung: gelbe Tafel, schwarzer Rand, Schrift und Pfeil
+    c.fillStyle = '#15171a'; c.fillRect(x + 4, y + 14, 120, 100);
+    c.fillStyle = '#f2c200'; c.fillRect(x + 9, y + 19, 110, 90);
+    c.fillStyle = '#15171a'; c.font = '800 21px sans-serif'; c.fillText('UMLEITUNG', cx, y + 38, 104);
+    c.save(); c.translate(cx, y + 76); c.rotate(text === 'l' ? Math.PI : text === 's' ? -Math.PI / 2 : 0);
+    c.fillRect(-30, -7, 38, 14); poly(c, [[6, -19], [32, 0], [6, 19]]); c.fill(); // Pfeil nach rechts, gedreht
+    c.restore();
+  } else if (style === 'accident') { // Gefahrstelle mit Zusatzschild „Unfall“
+    c.save(); c.translate(x + 18, y); c.scale(0.72, 0.72); triangleSign(c, 0, 0, (k) => { k.fillStyle = '#15171a'; k.fillRect(60, 46, 9, 34); k.beginPath(); k.arc(64.5, 92, 5.5, 0, Math.PI * 2); k.fill(); }); c.restore();
+    c.fillStyle = '#15171a'; c.fillRect(x + 14, y + 88, 100, 36);
+    c.fillStyle = '#fbfbf4'; c.fillRect(x + 17, y + 91, 94, 30);
+    c.fillStyle = '#15171a'; c.font = '800 21px sans-serif'; c.fillText('UNFALL', cx, y + 107, 88);
   } else if (style === 'warn') { // Gefahrstelle: Dreieck mit Ausrufezeichen
     triangleSign(c, x, y, (k) => { k.fillStyle = '#15171a'; k.fillRect(60, 46, 9, 34); k.beginPath(); k.arc(64.5, 92, 5.5, 0, Math.PI * 2); k.fill(); });
   } else { // work: Baustelle, Arbeiter mit Schaufel
