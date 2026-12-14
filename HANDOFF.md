@@ -3,7 +3,7 @@
 Aktueller Stand, Entscheidungen und offene Punkte. Was wann gebaut wurde, steht in `CHANGELOG.md` und in der Git-Historie, die Architektur in `CLAUDE.md`.
 
 ## Ziel
-Mein GTA: Three.js/TypeScript/Vite-Browserspiel (`npm run dev`, Port 5173). Stand 2026-12-13: `main` enthält alles bis einschließlich Ringbahn-Ausbau (PRs #116 bis #122), keine offenen PRs. 1207 Einheitstests, 129 Browsertests grün.
+Mein GTA: Three.js/TypeScript/Vite-Browserspiel (`npm run dev`, Port 5173). Stand 2026-12-14: `main` enthält alles bis einschließlich Großschadenslage mit Vollsperrung (PRs #123 bis #125). 1238 Einheitstests, 130 Browsertests grün (lokal).
 
 ## Entscheidungen
 - `main.ts` wird nicht weiter zerlegt (kein Nutzen im Spiel, 2026-12-08).
@@ -23,6 +23,8 @@ Mein GTA: Three.js/TypeScript/Vite-Browserspiel (`npm run dev`, Port 5173). Stan
 - `vcyl` in `render/vcGeo.ts` setzt die Unterkante, `vbox` die Mitte.
 
 ## Offene Punkte
+- Vollsperrung: Das Gitter hat keine Kollision (es öffnet sich sichtbar für den Spieler, zu Fuß läuft man hindurch). Bewusst so.
+- Unfallort: Die Überlappungs-Messgröße zählt auch nebeneinander stehende Wagen; nur einmal rund 2 s bis 1 m Eindringen (Abschleppwagen/Ermittlungs-Streife). Kein Umbau.
 - **CI läuft nicht** (seit 2026-12-08): GitHub startet keine Jobs (Zahlung fehlgeschlagen oder Ausgabenlimit, unter Billing & plans). Bis dahin lokal `npm run check` und `npm run e2e`.
 - **Handtest M1** nach `docs/SPIELTEST.md`: Ton, Controller, schwacher Grafikchip, Spielgefühl (Sprünge, Einsatzfahrten, Zielen, Fluchten, Panzer, Entkommen bei 1 Stern), Balance (Unternehmen, `RAID_EVERY`, `SUPPLY_EVERY`, Angeln, Café-Preise, Erfolge, Tagesziele, neue Waffen, Konvoi-Beute, Kaution $200 bis $400).
 - Panzer hält bei 5 Sternen auf „normal“ nur rund 25 s; auf „leicht“ entsprechend länger (nicht gemessen). Ob normal geändert wird, entscheidet der Handtest.
