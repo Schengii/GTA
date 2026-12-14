@@ -3,9 +3,11 @@
  * die Belegung übersetzt nur, welche echte Taste welche logische auslöst. So bleibt der Spielcode unverändert.
  * Änderbar sind die Buchstabentasten; Umschalt, Leertaste, Tab, Esc, Enter, Zahlen und F-Tasten bleiben fest.
  */
-import { qwertzLabel } from './keyHelp';
 
 export const KEYMAP_KEY = 'gta-keys-v1';
+
+/** Wie `qwertzLabel` in `keyHelp.ts` (dort nachgeladen, hier beim Start gebraucht); ein Test hält beide gleich. */
+export const qwertzLabel = (code: string) => (code === 'KeyY' ? 'Z' : code === 'KeyZ' ? 'Y' : code.replace(/^Key/, ''));
 
 export interface Rebindable { /** Logische Taste (Standardbelegung), z. B. `KeyP`. */ code: string; /** Wofür sie im Spiel steht. */ label: string }
 

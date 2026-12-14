@@ -2,13 +2,13 @@
  * Fotomodus (rein): Bildfilter für Bildschirmfotos aus dem Handy (Kamera > Foto speichern). Die Filter sind CSS-Filterketten,
  * die beim Kopieren des Spielbilds in eine 2D-Zeichenfläche (`ctx.filter`) angewandt werden; Dateiname aus Zeitstempel und Filter.
  */
-export interface PhotoFilter { id: string; name: string; /** Wert für `CanvasRenderingContext2D.filter` */ css: string }
+export interface PhotoFilter { id: string; name: string; /** Wert für `CanvasRenderingContext2D.filter` */ css: string; /** Farbe, die weich über das Bild gelegt wird (`soft-light`); CSS-Filter allein können nicht einfärben. */ tint?: string }
 export const PHOTO_FILTERS: readonly PhotoFilter[] = [
   { id: 'normal', name: 'Normal', css: 'none' },
   { id: 'sepia', name: 'Sepia', css: 'sepia(0.85) contrast(1.05)' },
   { id: 'mono', name: 'Schwarzweiß', css: 'grayscale(1) contrast(1.15)' },
   { id: 'retro', name: 'Retro', css: 'saturate(1.5) contrast(1.1) hue-rotate(-12deg) brightness(1.05)' },
-  { id: 'kalt', name: 'Kühl', css: 'saturate(0.85) hue-rotate(12deg) brightness(0.98)' },
+  { id: 'kalt', name: 'Kühl', css: 'saturate(0.8) brightness(1.02)', tint: 'rgba(30, 110, 255, 0.3)' },
 ];
 
 /** Nächster Filter im Kreis; ungültige Indizes fangen bei 0 an. */

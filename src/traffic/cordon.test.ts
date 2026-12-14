@@ -45,9 +45,9 @@ describe('Absperrung mit Aufbau', () => {
     expect(c.done).toBe(true);
     expect(t).toBeLessThan(25);
     expect(crouched).toBe(true);
-    const tapes = c.group.children.filter((o) => (o as THREE.Mesh).isMesh && !(o as THREE.InstancedMesh).isInstancedMesh) as THREE.Mesh[];
-    expect(tapes).toHaveLength(8);
-    let sum = 0; for (const tp of tapes) { expect(tp.visible).toBe(true); sum += tp.scale.x; }
+    const tape = c.group.getObjectByName('tape') as THREE.Mesh, p = tape.geometry.attributes.position;
+    expect(p.count).toBe(8 * 4); // acht Abschnitte in einem Mesh
+    let sum = 0; for (let i = 0; i < p.count; i += 4) sum += Math.hypot(p.getX(i + 2) - p.getX(i), p.getZ(i + 2) - p.getZ(i));
     expect(sum).toBeCloseTo(c.length, 1); // lückenlos rundherum
     for (const g of c.guardSpots) expect(Math.hypot(g.x - 10, g.z - 20)).toBeGreaterThan(Math.hypot(6, 4)); // außerhalb
     c.dispose();

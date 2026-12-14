@@ -4,6 +4,11 @@ Format nach [Keep a Changelog](https://keepachangelog.com/de/1.1.0/). Versionen 
 
 ## [Unreleased]
 
+### Optimierungen
+- Absperrband als ein Mesh je Absperrung (vorher acht mit je eigener Texturkopie).
+- Tastenliste der Hilfe wird nachgeladen.
+- Fotofilter „Kühl“ tönt das Bild jetzt sichtbar blau.
+
 ### Großschadenslage
 - Zerstörte Einsatzwagen werden ersetzt: Der Ersatz startet nach 6 s nur 45 bis 65 m vom Einsatzort, die Arbeit beginnt dort neu, wo sie abbrach (Feuer flammt wieder auf, der Verletzte liegt wieder am Boden). Nach mehr als vier Verlusten bricht die Leitstelle den Einsatz ab, das Wrack bleibt liegen.
 - Zwei zerstörte Einsatzwagen oder fünf Wracks auf engem Raum lösen eine Großschadenslage aus: bis zu sechs Einsätze gleichzeitig statt drei, alle Einsatzwagen starten nah. Die Lage endet nach zwei ruhigen Minuten oder wenn man sich über 420 m entfernt.
