@@ -4,6 +4,10 @@ Format nach [Keep a Changelog](https://keepachangelog.com/de/1.1.0/). Versionen 
 
 ## [Unreleased]
 
+### Wachen und Kollegen
+- Einsätze nahe einer Wache starten dort sichtbar, wenn der Spieler in der Nähe ist: Polizisten kommen aus der Tür, steigen am Stellplatz ein und setzen rückwärts aus; Feuerwehr und Rettungswagen rollen aus dem Tor (Rettung auch aus dem Krankenhaus). Nach dem Einsatz fahren sie dorthin zurück, der Streifenwagen parkt wieder und die Besatzung geht hinein.
+- Polizisten können von Streifenwagen der Kollegen überfahren werden (nie vom eigenen Wagen) und von deren Schüssen getroffen werden. Das erhöht die Fahndung nicht, auch Panzergranaten zählen nicht mehr gegen den Spieler.
+
 ### Optimierungen
 - Absperrband als ein Mesh je Absperrung (vorher acht mit je eigener Texturkopie).
 - Tastenliste der Hilfe wird nachgeladen.

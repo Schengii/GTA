@@ -17,6 +17,8 @@ import { STAR_THRESHOLDS, type Wanted, COP_KILL_HEAT, SHOT_HEAT_MAX } from '../g
 import type { PlayerStats } from '../gameplay/health';
 import type { Foe } from '../gameplay/businessWiring';
 
+/** So nah (m) am Schützen trifft sein Geschoss keinen Beamten (er selbst). */
+const SHOOTER_SKIP = 0.8;
 export type Hit = { t: number } & (
   | { kind: 'world' | 'ground' }
   | { kind: 'vehicle'; v: Vehicle }
@@ -122,7 +124,14 @@ export function createBulletHits(env: BulletEnv) {
         const h = human(f.x, f.z, f.feetY);
         if (h) take({ ...h, kind: 'foe', f });
       }
-    } else if (!env.driving() && !env.indoors()) {
+    } else {
+      for (const o of police.officers) { // Querschläger der Kollegen
+        if (o.state !== 'run' || Math.hypot(o.x - ox, o.z - oz) > len + 1 || (b.from && Math.hypot(o.x - b.from.x, o.z - b.from.z) < SHOOTER_SKIP)) continue;
+        const h = human(o.x, o.z, groundHeight(o.x, o.z));
+        if (h) take({ ...h, kind: 'officer', o });
+      }
+    }
+    if (b.owner === 'enemy' && !env.driving() && !env.indoors()) {
       const pp = env.player().position;
       const h = human(pp.x, pp.z, pp.y, env.playerHeight());
       if (h) take({ ...h, kind: 'player' });
@@ -168,7 +177,8 @@ export function createBulletHits(env: BulletEnv) {
       }
       case 'officer': {
         blood(px, py, pz);
-        const res = police.damageOfficer(h.o, h.zone === 'head' ? b.damage * HEAD_MULT : b.damage);
+        const res = police.damageOfficer(h.o, h.zone === 'head' ? b.damage * HEAD_MULT : b.damage, { npc: !mine }); // Kollegenfeuer zählt nicht gegen den Spieler
+        if (!mine) break;
         env.hitMarker(res === 'killed');
         if (res === 'killed') wanted.crime(COP_KILL_HEAT); // Treffer zählen schon über onOfficerHurt
         if (res === 'killed') { stats.earn(h.zone === 'head' ? 75 : 50); env.onKill('cop', h.o.x, h.o.z); }
@@ -245,7 +255,7 @@ export function createBulletHits(env: BulletEnv) {
       const dx = o.x - x, dz = o.z - z;
       const dmg = blastDamage(120, reach(dx, dz, groundHeight(o.x, o.z)));
       if (dmg <= 0) continue;
-      if (police.damageOfficer(o, dmg, { stun: 2 }) === 'killed') { kills++; if (byPlayer) { stats.earn(50); env.onKill('cop', o.x, o.z); } }
+      if (police.damageOfficer(o, dmg, { stun: 2, npc: !byPlayer }) === 'killed' && byPlayer) { kills++; { stats.earn(50); env.onKill('cop', o.x, o.z); } }
     }
     for (const f of env.foes?.() ?? []) {
       const dmg = blastDamage(120, reach(f.x - x, f.z - z, f.feetY));
@@ -281,7 +291,7 @@ export function createBulletHits(env: BulletEnv) {
     const dist = Math.hypot(tx - x, tz - z);
     const spread = 0.02 + dist * 0.0013, rnd = () => (Math.random() - 0.5) * 2 * spread * dist;
     const a = aimAt(x, 1.35, z, tx + rnd(), ty + rnd() * 0.6, tz + rnd());
-    if (a) env.bullets.fire(x, 1.35, z, a.dx, a.dy, a.dz, army ? 90 : 70, OFFICER_DAMAGE * (army ? 2 : 1), 'enemy');
+    if (a) env.bullets.fire(x, 1.35, z, a.dx, a.dy, a.dz, army ? 90 : 70, OFFICER_DAMAGE * (army ? 2 : 1), 'enemy').from = { x, z };
   }
 
   /** Hubschrauber feuert von oben (Armee: stärker). */
