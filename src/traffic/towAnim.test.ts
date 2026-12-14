@@ -1,6 +1,6 @@
 import { describe, it, expect } from 'vitest';
 import * as THREE from 'three';
-import { TowRig, hitchPose, DROP_TIME, TOW_TILT, TOW_HITCH, planTow, legPose } from './towAnim';
+import { TowRig, hitchPose, DROP_TIME, TOW_TILT, TOW_HITCH, planTow, planHook, legPose } from './towAnim';
 import { Vehicle, VEHICLE_SPECS } from '../vehicles/vehicle';
 
 /** Wrack bei (3, −7) mit Richtung 1,2; der Abschleppwagen kommt wie im Spiel darauf zugefahren (Standard: von schräg hinten). */
@@ -88,5 +88,26 @@ describe('Abschleppen: Animation', () => {
     expect(scene.children.length).toBe(0);
     expect(wreck.group.rotation.x).toBe(0);
     expect(wreck.towedBy).toBeNull();
+  });
+});
+
+describe('Abschleppen: Notweg (wenden)', () => {
+  const truck = new Vehicle(VEHICLE_SPECS.pickup, 0, 12, 0), wreck = { x: 0, z: 0, heading: Math.PI };
+  const walled = () => false; // Wände ringsum: kein Rangierweg, nur noch der Notweg
+  const car = (cx: number, cz: number) => (x: number, z: number, r: number) => Math.hypot(x - cx, z - cz) > r + 1;
+
+  it('ohne Fahrzeuge im Weg wird gewendet', () => {
+    expect(planHook(truck, wreck, walled, () => true)!.legs.length).toBe(2);
+  });
+  it('ein Wagen auf der Wendestrecke wird nicht durchfahren: andere Strecke oder warten', () => {
+    const clear = car(0, 14);
+    const pick = planHook(truck, wreck, walled, clear);
+    for (const l of pick?.legs ?? []) for (let u = 0; u <= 1; u += 0.02) {
+      const p = legPose(l, u);
+      if (Math.hypot(p.x - truck.x, p.z - truck.z) >= 1) expect(clear(p.x, p.z, 0.75)).toBe(true);
+    }
+  });
+  it('rundum zugestellt: kein Plan', () => {
+    expect(planHook(truck, wreck, walled, () => false)).toBeNull();
   });
 });

@@ -22,10 +22,35 @@ export interface TrainCar {
   spec: { name: string; length: number; width: number; kind: 'train' };
   index: number;
   /** Fahrgast-Silhouetten an den Fenstern (je Halt zufällig besetzt) */
-  pax: THREE.Object3D[];
+  /** Fahrgäste hinter den Fenstern (nur Wagen aus `buildCar`). */
+  pax?: Seats;
 }
 
-const mat = (c: number) => new THREE.MeshLambertMaterial({ color: c });
+/** Sitzplätze eines Wagens: ein Mesh für alle, `show` fragt je Platz und zeichnet nur die besetzten. */
+export interface Seats { count: number; mesh: THREE.Mesh; show(taken: () => boolean): void }
+
+/** Ecken je Platz (zwei Kästen zu je 36, ohne Index aus `merge`). */
+const SEAT_VERTS = 72;
+function seats(parts: Geo[]): Seats {
+  const count = parts.length / 2, mesh = ownGeometry(new THREE.Mesh(merge(parts), paxMat));
+  const index = new THREE.BufferAttribute(new Uint16Array(count * SEAT_VERTS), 1);
+  mesh.geometry.setIndex(index);
+  mesh.visible = false;
+  return {
+    count, mesh,
+    show(taken) {
+      let n = 0;
+      for (let s = 0; s < count; s++) {
+        if (!taken()) continue;
+        for (let k = 0; k < SEAT_VERTS; k++) index.array[n++] = s * SEAT_VERTS + k;
+      }
+      index.needsUpdate = true;
+      mesh.geometry.setDrawRange(0, n);
+      mesh.visible = n > 0;
+    },
+  };
+}
+
 const windowMat = new THREE.MeshBasicMaterial({ color: 0x1d2733, vertexColors: true });
 const lampEast = new THREE.MeshBasicMaterial({ color: 0xfff6cc, vertexColors: true }), lampWest = new THREE.MeshBasicMaterial({ color: 0xd01818, vertexColors: true });
 const bodyMat = new THREE.MeshLambertMaterial({ vertexColors: true });
@@ -34,7 +59,8 @@ const box = (w: number, h: number, d: number, m: THREE.Material, x: number, y: n
   mesh.position.set(x, y, z);
   return mesh;
 };
-const SKIN = [0xd9a47c, 0xb97a56, 0xf0c8a0, 0x8a5a3a].map((c) => mat(c)), CLOTH = [0x2d3a4a, 0x6a2f2f, 0x3d5a3a, 0x555555, 0xcfa32a, 0x2a5fa8].map((c) => mat(c));
+const paxMat = new THREE.MeshLambertMaterial({ vertexColors: true });
+const SKIN = [0xd9a47c, 0xb97a56, 0xf0c8a0, 0x8a5a3a], CLOTH = [0x2d3a4a, 0x6a2f2f, 0x3d5a3a, 0x555555, 0xcfa32a, 0x2a5fa8];
 
 const WHITE = 0xe6e8ec, BLUE = 0x2a5fa8, RED = 0xc1272d, ROOF = 0x9aa0a6, UNDER = 0x2b2e33, DOOR = 0xc3c9d0, METAL = 0x7c8288, BLACK = 0x15181c;
 /** Höhenbänder des Wagenkastens (Unterkante, Oberkante, halbe Breite). */
@@ -83,8 +109,7 @@ function pantograph(zc: number): Geo[] {
 /** Ein Wagen mit der Längsachse z; cab: -1 Führerstand am -z-Ende, 1 am +z-Ende, 0 keiner. */
 export function buildCar(len: number, cab: -1 | 0 | 1, L: Livery, headLamp?: THREE.Material): THREE.Group {
   const g = new THREE.Group();
-  const pax: THREE.Object3D[] = [];
-  g.userData.pax = pax;
+  const pax: Geo[] = [];
   const body: Geo[] = [], glass: Geo[] = [], lamp: Geo[] = [];
   const hl = len / 2, z0 = cab < 0 ? -hl + NOSE : -hl + 0.15, z1 = cab > 0 ? hl - NOSE : hl - 0.15, B = BAND;
   body.push(extrudeZ(rect(B.under[2], B.under[0], B.under[1]), z0 + 0.3, z1 - 0.3, UNDER));
@@ -115,11 +140,7 @@ export function buildCar(len: number, cab: -1 | 0 | 1, L: Livery, headLamp?: THR
       body.push(vbox(0.25, 0.06, 1.5, s * 1.55, 0.92, dz, METAL));
     }
     for (const wz of wins.slice(0, n)) { // Fahrgäste vor dem Fensterband
-      const grp = new THREE.Group();
-      grp.add(box(0.04, 0.3, 0.32, SKIN[Math.abs(Math.round(wz + len)) % SKIN.length], s * (gx + 0.03), 2.75, wz), box(0.04, 0.42, 0.62, CLOTH[Math.abs(Math.round(wz * 3 + len)) % CLOTH.length], s * (gx + 0.03), 2.3, wz));
-      grp.visible = false;
-      g.add(grp);
-      pax.push(grp);
+      pax.push(vbox(0.04, 0.3, 0.32, s * (gx + 0.03), 2.75, wz, SKIN[Math.abs(Math.round(wz + len)) % SKIN.length]), vbox(0.04, 0.42, 0.62, s * (gx + 0.03), 2.3, wz, CLOTH[Math.abs(Math.round(wz * 3 + len)) % CLOTH.length]));
     }
   }
   // Drehgestelle: Rahmen, Räder, Federn; Unterflurkästen dazwischen
@@ -151,12 +172,14 @@ export function buildCar(len: number, cab: -1 | 0 | 1, L: Livery, headLamp?: THR
   }
   const bm = new THREE.Mesh(merge(body), bodyMat); bm.castShadow = true;
   g.add(ownGeometry(bm), ownGeometry(new THREE.Mesh(merge(glass), windowMat)));
+  if (pax.length) { const p = seats(pax); g.add(p.mesh); g.userData.pax = p; }
   if (lamp.length) g.add(ownGeometry(new THREE.Mesh(merge(lamp), headLamp ?? (cab > 0 ? lampEast : lampWest))));
   return g;
 }
 
 interface Crossing { k: number; arms: THREE.Group[]; lamps: THREE.Mesh[]; angle: number }
-const armMat = mat(0xf4f0e4), armRed = mat(0xc4281c), lampOn = new THREE.MeshBasicMaterial({ color: 0xff2a1a }), lampOff = new THREE.MeshBasicMaterial({ color: 0x401010 });
+const ARM_WHITE = 0xf4f0e4, ARM_RED = 0xc4281c;
+const lampOn = new THREE.MeshBasicMaterial({ color: 0xff2a1a }), lampOff = new THREE.MeshBasicMaterial({ color: 0x401010 });
 
 function buildCrossing(k: number): Crossing {
   const xc = gapX(k), arms: THREE.Group[] = [], lamps: THREE.Mesh[] = [];
@@ -164,10 +187,9 @@ function buildCrossing(k: number): Crossing {
     const pivot = new THREE.Group();
     pivot.position.set(xc + s * (ROAD / 2 + 0.6), RAIL_H + 1.0, RAIL_Z + (s > 0 ? RAIL_SPAN : 0) + s * (STOP_LINE - 1.8));
     const len = ROAD - 1.0;
-    for (let n = 0; n < 6; n++) {
-      const seg = box(len / 6, 0.13, 0.13, n % 2 ? armMat : armRed, -s * (n + 0.5) * (len / 6), 0, 0);
-      pivot.add(seg);
-    }
+    // sechs rot-weiße Felder als ein Mesh (ein Draw-Call je Baum)
+    const fields = Array.from({ length: 6 }, (_, n) => vbox(len / 6, 0.13, 0.13, -s * (n + 0.5) * (len / 6), 0, 0, n % 2 ? ARM_WHITE : ARM_RED));
+    pivot.add(ownGeometry(new THREE.Mesh(merge(fields), bodyMat)));
     arms.push(pivot);
     for (const t of [-0.5, 0.5]) {
       const lamp = box(0.3, 0.3, 0.3, lampOff, xc + s * (ROAD / 2 + 0.6), RAIL_H + 2.7 + 0, RAIL_Z + (s > 0 ? RAIL_SPAN : 0) + s * (STOP_LINE - 1.8) + t * 0.6);
@@ -220,7 +242,7 @@ export class TrainSystem {
       g.position.y = RAIL_H + RAIL_TOP; // Räder auf den Schienenköpfen
       g.rotation.y = Math.PI / 2;
       this.group.add(g);
-      this.cars.push({ track: this.track, x: 0, z: this.trackZ, heading: Math.PI / 2, speed: 0, wrecked: false, group: g, spec: { name: 'Zug', length: len, width: WIDTH, kind: 'train' }, index, pax: g.userData.pax as THREE.Object3D[] });
+      this.cars.push({ track: this.track, x: 0, z: this.trackZ, heading: Math.PI / 2, speed: 0, wrecked: false, group: g, spec: { name: 'Zug', length: len, width: WIDTH, kind: 'train' }, index, pax: g.userData.pax as Seats | undefined });
     });
     scene.add(this.group);
     this.placeCars();
@@ -259,7 +281,7 @@ export class TrainSystem {
 
   /** Besetzung der Fenster neu würfeln (nach jedem Halt). */
   private shuffleOccupants() {
-    for (const c of this.cars) for (const p of c.pax) p.visible = Math.random() < 0.4;
+    for (const c of this.cars) c.pax?.show(() => Math.random() < 0.4);
   }
 
   /** Fahrtrichtung wechseln (nur im Stand, Zugführer-Modus). */

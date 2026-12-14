@@ -90,15 +90,50 @@ export interface WreckBox { x: number; z: number; heading: number; spec: { lengt
  * Enge Straße: langsam wenden, bis das Heck zum Wrack zeigt, dann gerade rückwärts ansetzen. Eingehängt wird an dem Ende des
  * Wracks, das zum Abschleppwagen zeigt.
  */
-export function turnaroundLegs(start: Pose, wreck: { x: number; z: number; heading: number }): { flip: number; legs: Leg[] } {
+export function turnaroundLegs(start: Pose, wreck: { x: number; z: number; heading: number }, extra = 0): { flip: number; legs: Leg[] } {
   const wx = Math.sin(wreck.heading), wz = Math.cos(wreck.heading);
   const flip = (start.x - wreck.x) * wx + (start.z - wreck.z) * wz >= 0 ? 0 : Math.PI;
   const hT = wreck.heading + flip, fx = Math.sin(hT), fz = Math.cos(hT), reach = TOW_HITCH + WINCH_PULL;
-  const along = Math.max(reach + 2.5, (start.x - wreck.x) * fx + (start.z - wreck.z) * fz);
+  const along = Math.max(reach + 2.5, (start.x - wreck.x) * fx + (start.z - wreck.z) * fz) + extra;
   const q: Pose = { x: wreck.x + fx * along, z: wreck.z + fz * along, h: hT };
   const e: Pose = { x: wreck.x + fx * reach, z: wreck.z + fz * reach, h: hT };
   const turn: Leg = { a: start, b: q, rev: false, pivot: true, len: Math.max(2.5, Math.hypot(q.x - start.x, q.z - start.z) + Math.abs(angleDelta(start.h, hT)) * 2.2) };
   return { flip, legs: [turn, { a: q, b: e, rev: true, len: Math.max(0.5, along - reach) }] };
+}
+
+/** Zusätzliche Strecken (m) vor dem Wrack, an denen der Notweg zu wenden versucht. */
+const TURN_EXTRA = [0, 3, 6] as const;
+/** Bis hierher (m ab dem Start) zählen Nachbarn nicht: Wer schon dicht daneben steht, soll das Wegfahren nicht verhindern. */
+const START_SLACK = 1;
+
+/** Führt der Weg an keinem Fahrzeug vorbei hindurch? Mitte und beide Enden des Wagens; Hauswände zählen beim Notweg nicht. */
+function legsClear(legs: Leg[], halfLen: number, clear: (x: number, z: number) => boolean) {
+  const from = legs[0].a;
+  for (const l of legs) {
+    const n = Math.max(8, Math.ceil(l.len / 0.5));
+    for (let i = 0; i <= n; i++) {
+      const p = legPose(l, i / n), s = Math.sin(p.h), c = Math.cos(p.h);
+      if (Math.hypot(p.x - from.x, p.z - from.z) < START_SLACK) continue;
+      for (const o of [0, halfLen, -halfLen]) if (!clear(p.x + s * o, p.z + c * o)) return false;
+    }
+  }
+  return true;
+}
+
+/**
+ * Ganzer Plan fürs Einhängen: Rangierweg mit großzügigem, dann knappem Freiraum, sonst der Notweg (wenden) ohne Fahrzeug im Weg.
+ * `free` meidet Wände, Möbel und Fahrzeuge, `clear` nur Fahrzeuge. null: gerade ist alles zugestellt.
+ */
+export function planHook(truck: Parameters<typeof planTow>[0], wreck: Parameters<typeof planTow>[1], free: (x: number, z: number, r: number) => boolean, clear: (x: number, z: number, r: number) => boolean = free): { flip: number; legs: Leg[] } | null {
+  for (const r of TOW_CLEARANCE) {
+    const pick = planTow(truck, wreck, (x, z) => free(x, z, r));
+    if (pick.legs.length) return pick;
+  }
+  for (const extra of TURN_EXTRA) {
+    const pick = turnaroundLegs({ x: truck.x, z: truck.z, h: truck.heading }, wreck, extra);
+    if (legsClear(pick.legs, truck.spec.length * 0.42, (x, z) => clear(x, z, TOW_CLEARANCE[1]))) return pick;
+  }
+  return null;
 }
 
 /**
@@ -161,10 +196,8 @@ export class TowRig {
    * `free(x, z, r)`: Platz (Radius r) für den Abschleppwagen an dieser Stelle (keine Hauswand, kein Straßenmöbel). Der Rangierweg wird damit
    * geprüft; passt keiner, hängt der Wagen von dort ein, wo er steht.
    */
-  constructor(private scene: THREE.Scene, private truck: Vehicle, private wreck: Vehicle, free: (x: number, z: number, r: number) => boolean = () => true) {
-    let pick = planTow(truck, wreck, (x, z) => free(x, z, TOW_CLEARANCE[0]));
-    if (!pick.legs.length) pick = planTow(truck, wreck, (x, z) => free(x, z, TOW_CLEARANCE[1])); // eng: knapper Freiraum
-    if (!pick.legs.length) pick = turnaroundLegs({ x: truck.x, z: truck.z, h: truck.heading }, wreck); // ganz eng: wenden, rückwärts ansetzen
+  constructor(private scene: THREE.Scene, private truck: Vehicle, private wreck: Vehicle, free: (x: number, z: number, r: number) => boolean = () => true, plan = planHook(truck, wreck, free)) {
+    const pick = plan ?? turnaroundLegs({ x: truck.x, z: truck.z, h: truck.heading }, wreck); // zu lange zugestellt: trotzdem wenden
     this.flip = pick.flip;
     this.legs = pick.legs;
     wreck.towedBy = truck;

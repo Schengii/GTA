@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import * as THREE from 'three';
 import { VEHICLE_SPECS, Vehicle, collideVehicles } from './vehicle';
+import { POLICE_SPEC } from '../npc/police';
 import { CURB_OFFSET } from '../world/parking';
 import { LANE } from '../traffic/trafficAI';
 
@@ -175,11 +176,17 @@ describe('Wandkontakt', () => {
 
 describe('Fahrzeugmeshes: wenige Draw-Calls', () => {
   const meshes = (v: Vehicle) => { let n = 0; v.group.traverse((o) => { if ((o as THREE.Mesh).isMesh) n++; }); return n; };
+  /** Räder hängen an einem eigenen Drehpunkt, zusammengefasste Zierteile direkt an der Gruppe. */
+  const wheels = (v: Vehicle) => { let n = 0; v.group.traverse((o) => { const m = o as THREE.Mesh; if (m.isMesh && m.parent !== v.group && (m.material as THREE.MeshLambertMaterial).vertexColors) n++; }); return n; };
   it('eine Limousine besteht aus höchstens 15 (davon eine verborgene Türöffnung) Meshes (statt über 20), Räder sind ein Mesh je Rad', () => {
     const v = new Vehicle(VEHICLE_SPECS.sedan, 0, 0, 0);
     expect(meshes(v)).toBeLessThanOrEqual(15);
-    let wheels = 0; v.group.traverse((o) => { const m = o as THREE.Mesh; if (m.isMesh && (m.material as THREE.MeshLambertMaterial).vertexColors) wheels++; });
-    expect(wheels).toBe(4);
+    expect(wheels(v)).toBe(4);
+  });
+  it('einfarbige Zierteile teilen sich ein Mesh: auch der Streifenwagen mit Besatzung und Streifen bleibt klein', () => {
+    const v = new Vehicle(POLICE_SPEC, 0, 0, 0);
+    expect(meshes(v)).toBeLessThanOrEqual(15);
+    expect(wheels(v)).toBe(4);
   });
   it('Frontlenker (Feuerwehr, Müllwagen) haben Bremslichter und Fahrertür, die Feuerwehr ihr Blaulicht', () => {
     for (const k of ['firetruck', 'garbage', 'van', 'ambulance'] as const) { const v = new Vehicle(VEHICLE_SPECS[k], 0, 0, 0); expect(v.brakeLights.length, k).toBe(1); expect(v.hasDoor, k).toBe(true); expect(meshes(v), k).toBeLessThanOrEqual(27); }
@@ -192,8 +199,7 @@ describe('Fahrzeugmeshes: wenige Draw-Calls', () => {
     expect(meshes(bus)).toBeLessThanOrEqual(18);
     expect(meshes(truck)).toBeLessThanOrEqual(22); // 6 Räder, Tür (2), Bremslicht, je Material ein Mesh
     expect(truck.hasDoor).toBe(true);
-    let wheels = 0; truck.group.traverse((o) => { const m = o as THREE.Mesh; if (m.isMesh && (m.material as THREE.MeshLambertMaterial).vertexColors) wheels++; });
-    expect(wheels).toBe(6);
+    expect(wheels(truck)).toBe(6);
   });
   it('zwei Fahrzeuge gleicher Art teilen die zusammengefasste Geometrie (kein Speicherleck), Lackfarben bleiben getrennt', () => {
     const a = new Vehicle(VEHICLE_SPECS.sedan, 0, 0, 0), b = new Vehicle({ ...VEHICLE_SPECS.sedan, color: 0x112233 }, 0, 0, 0);

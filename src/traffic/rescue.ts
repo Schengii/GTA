@@ -4,7 +4,7 @@ import type { ChunkManager } from '../world/chunkManager';
 import { onLand } from './wildAccess';
 import { FIRE_LOTS, EMS_LOTS, groundHeight, scrapGateNear } from '../world/city';
 import { createHuman, type Human } from '../npc/human';
-import { TowRig } from './towAnim';
+import { TowRig, planHook } from './towAnim';
 import { addAmber, spawnOnRoad, type Responder } from './responder';
 import { LEAVE_WAIT, capSpeed, driveRoute as driveTo, hitsVehicle, leaveSlow, sceneBusy } from './autodrive';
 import { CordonBuild, type CordonWalker, type WalkFn } from './cordon';
@@ -28,7 +28,7 @@ type Phase = 'burn' | 'fireArrive' | 'spray' | 'towWait' | 'towArrive' | 'hook' 
 interface Incident {
   cordon?: { build: CordonBuild; officers: CordonWalker[] }; wreck: Vehicle; phase: Phase; t: number; age: number;
   fire: Responder | null; tow: Responder | null; cop: Responder | null; amb: Responder | null;
-  copState: 'drive' | 'scene'; ambState: 'pending' | 'drive' | 'wait' | 'treat' | 'done'; ambT: number; copMoved?: boolean; ambMoved?: boolean; fireMoved?: boolean; /** Wie oft ein festgefahrener Einsatzwagen schon versetzt wurde. */ jamMoves?: number;
+  copState: 'drive' | 'scene'; ambState: 'pending' | 'drive' | 'wait' | 'treat' | 'done'; ambT: number; copMoved?: boolean; ambMoved?: boolean; fireMoved?: boolean; /** Wie oft ein festgefahrener Einsatzwagen schon versetzt wurde. */ jamMoves?: number; /** Zugestellter Abschleppwagen: nächster Versuch und Beginn des Wartens (Zeiten in `t`). */ hookRetry?: number; hookSince?: number;
   injured?: { h: Human; x: number; z: number }; /** Fahrer tot: der Rettungswagen kommt ohne Blaulicht, die Sanitäter decken ihn mit einem Tuch zu. */ dead?: boolean; /** Sanitäter mit Trage (siehe stretcher.ts). */ crew?: StretcherCrew;
   rig?: TowRig; dest?: { x: number; z: number } | null;
   /** Wrack am selben Unfallort wie ein früherer Einsatz: dessen Feuerwehr löscht mit, dessen Streife sichert ab; Rettungs- und Abschleppwagen kommen danach. */
@@ -40,6 +40,8 @@ export const CLUSTER_R = 22;
 /** Sanitäter: Gehzeit zum Verletzten, Behandlung, Rückweg (Sekunden); längste Fahrt des Abschleppwagens zum Schrottplatz. */
 /** Nach so vielen Sekunden Anfahrt wird ein Einsatzwagen näher gesetzt; so lange wartet der Abschleppwagen höchstens auf die anderen. */
 export const RELOCATE_AFTER = 45, TOW_WAIT_MAX = 150;
+/** So lange (s) wartet ein zugestellter Abschleppwagen auf Platz, bevor er trotzdem wendet. */
+export const HOOK_BLOCKED_WAIT = 25;
 /** Die Feuerwehr (oft von der fernsten Wache) wird früher näher gesetzt, damit das Feuer nicht ewig brennt. */
 export const FIRE_RELOCATE_AFTER = 30;
 /** Längste Zeit für Trage und Einladen (danach fährt der Rettungswagen trotzdem), längste Fahrt zum Schrottplatz. */
@@ -374,7 +376,14 @@ export class RescueService {
         if ((r.jams ?? 0) >= 3 && (inc.jamMoves ?? 0) < 3) { inc.jamMoves = (inc.jamMoves ?? 0) + 1; inc.tow = this.relocate(r, r.v.spec, w, px, pz, true); continue; } // festgefahren: versetzen
         this.flashLights(r);
         const d = driveTo(r.v, r, w.x, w.z, 6.6, dt, world, this.vehicles);
-        if ((d < 8.5 && r.v.speed < 1.5) || inc.t > 100) { inc.phase = 'hook'; inc.t = 0; this.anchor(r, true); inc.rig = new TowRig(this.scene, r.v, w, (x, z, rad) => !world?.pushOutCircle(x, z, rad) && !hitsVehicle(x, z, rad, this.vehicles, r.v, w)); } // rangiert nicht durch andere Wagen
+        if (((d < 8.5 && r.v.speed < 1.5) || inc.t > 100) && inc.t >= (inc.hookRetry ?? 0)) {
+          const clear = (x: number, z: number, rad: number) => !hitsVehicle(x, z, rad, this.vehicles, r.v, w); // rangiert nicht durch andere Wagen
+          const free = (x: number, z: number, rad: number) => !world?.pushOutCircle(x, z, rad) && clear(x, z, rad);
+          const plan = planHook(r.v, w, free, clear);
+          inc.hookSince ??= inc.t;
+          if (!plan && inc.t - inc.hookSince < HOOK_BLOCKED_WAIT) inc.hookRetry = inc.t + 1; // zugestellt: warten, bis Platz ist
+          else { inc.phase = 'hook'; inc.t = 0; inc.hookRetry = inc.hookSince = undefined; this.anchor(r, true); inc.rig = new TowRig(this.scene, r.v, w, free, plan); }
+        }
       } else if (inc.phase === 'hook') {
         const r = inc.tow;
         if (!r || !inc.rig) { this.dropRig(inc); inc.phase = 'towWait'; inc.t = 0; continue; }

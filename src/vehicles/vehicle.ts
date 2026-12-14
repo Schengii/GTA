@@ -359,7 +359,9 @@ export class Vehicle {
       if (m !== bodyMat && !SHARED_MATS.has(m)) continue;
       let mi = mats.indexOf(m);
       if (mi < 0) { mi = mats.length; mats.push(m); }
-      const key = `${m === bodyMat ? 'body' : mi}|${c.castShadow}`;
+      // Einfarbige, nie veränderte Teile (Zierleisten, Chrom, Kennzeichen, Besatzung) teilen sich ein Mesh: Farbe je Ecke statt je Material
+      const flatColor = m !== bodyMat && m instanceof THREE.MeshLambertMaterial && !m.vertexColors && !m.transparent && !m.map;
+      const key = `${flatColor ? 'flat' : m === bodyMat ? 'body' : mi}|${c.castShadow}`;
       let b = buckets.get(key);
       if (!b) buckets.set(key, b = { mat: m, cast: c.castShadow, meshes: [] });
       b.meshes.push(c);
@@ -367,18 +369,35 @@ export class Vehicle {
     const specKey = JSON.stringify({ ...spec, color: 0 });
     for (const [key, b] of buckets) {
       if (b.meshes.length < 2) continue;
-      const cacheKey = `${specKey}|${key}|${b.mat === bodyMat ? 'body' : SHARED_NAMES.get(b.mat)}`;
+      const flatColor = key.startsWith('flat');
+      const colors = () => b.meshes.map((m) => (m.material as THREE.MeshLambertMaterial).color.getHexString()).join();
+      const cacheKey = `${specKey}|${key}|${flatColor ? colors() : b.mat === bodyMat ? 'body' : SHARED_NAMES.get(b.mat)}`;
       let geo = mergedCache.get(cacheKey);
       if (!geo) {
         const flat = (g: THREE.BufferGeometry) => { const n = g.index ? g.toNonIndexed() : g.clone(); for (const k of Object.keys(n.attributes)) if (k !== 'position' && k !== 'normal' && k !== 'uv') n.deleteAttribute(k); return n; };
-        geo = mergeGeometries(b.meshes.map((m) => { m.updateMatrix(); return flat(m.geometry).applyMatrix4(m.matrix); }))!;
+        geo = mergeGeometries(b.meshes.map((m) => {
+          m.updateMatrix();
+          const g = flat(m.geometry).applyMatrix4(m.matrix);
+          if (!flatColor) return g;
+          g.deleteAttribute('uv'); // ohne Textur; manche Teile haben gar keine, dann ließen sie sich nicht zusammenfassen
+          const { r, g: green, b: blue } = (m.material as THREE.MeshLambertMaterial).color, col = new Float32Array(g.attributes.position.count * 3);
+          for (let i = 0; i < col.length; i += 3) col.set([r, green, blue], i);
+          g.setAttribute('color', new THREE.BufferAttribute(col, 3));
+          return g;
+        }))!;
         mergedCache.set(cacheKey, geo);
       }
       for (const m of b.meshes) this.group.remove(m);
-      const merged = new THREE.Mesh(geo, b.mat);
+      const merged = new THREE.Mesh(geo, flatColor ? wheelHubMat : b.mat);
       merged.castShadow = b.cast;
       this.group.add(merged);
     }
+  }
+
+  /** Festes Zierteil mit geteiltem Material, das `mergeStatic` je Material zu einem Mesh zusammenfasst. */
+  private addTrim(m: THREE.Mesh) {
+    m.userData.merge = true;
+    this.group.add(m);
   }
 
   private addWheel(parent: THREE.Object3D, x: number, y: number, z: number, scale: number, steered: boolean, thin = 1) {
@@ -978,16 +997,15 @@ export class Vehicle {
         const red = new THREE.MeshBasicMaterial({ color: 0x400000 }), blue = new THREE.MeshBasicMaterial({ color: 0x000a40 });
         this.group.add(box(0.7, 0.16, 0.32, red, -0.38, by, bz, false));
         this.group.add(box(0.7, 0.16, 0.32, blue, 0.38, by, bz, false));
-        this.group.add(box(1.6, 0.06, 0.4, new THREE.MeshLambertMaterial({ color: 0x15171a }), 0, by - 0.1, bz, false));
+        this.addTrim(box(1.6, 0.06, 0.4, trimMat, 0, by - 0.1, bz, false));
         this.beacon = { red, blue, x: 0, y: by + 0.1, z: bz };
-        const white = new THREE.MeshLambertMaterial({ color: 0xf0f0f0 });
         this.addCrew([-1, 1], W * 0.46 + 0.03, cabY - 0.02, L * spec.cabinZ + L * spec.cabinLen * 0.12, 0x2a3f6a); // zwei Beamte
-        const stripe = new THREE.MeshLambertMaterial({ color: 0x2a6bff });
+        const stripe = crewMat(0x2a6bff);
         for (const sx of [-1, 1]) {
-          this.group.add(box(0.05, spec.bodyH * 0.8, L * 0.36, white, sx * (W / 2 + 0.01), bodyY, -0.1, false)); // weiße Türen
-          this.group.add(box(0.055, 0.07, L * 0.36, stripe, sx * (W / 2 + 0.012), bodyY + 0.05, -0.1, false)); // blauer Streifen
+          this.addTrim(box(0.05, spec.bodyH * 0.8, L * 0.36, whiteBoxMat, sx * (W / 2 + 0.01), bodyY, -0.1, false)); // weiße Türen
+          this.addTrim(box(0.055, 0.07, L * 0.36, stripe, sx * (W / 2 + 0.012), bodyY + 0.05, -0.1, false)); // blauer Streifen
         }
-        this.group.add(box(W * 0.5, 0.03, L * 0.18, white, 0, 0.35 + spec.bodyH + 0.011, L * 0.3, false)); // weißer Fleck auf der Motorhaube
+        this.addTrim(box(W * 0.5, 0.03, L * 0.18, whiteBoxMat, 0, 0.35 + spec.bodyH + 0.011, L * 0.3, false)); // weißer Fleck auf der Motorhaube
         break;
       }
       case 'armored': { // Gepanzerter SUV: Rammschutz, Seitenpanzerung, Fensterblenden, Dachlicht

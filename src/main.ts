@@ -98,7 +98,7 @@ import { OUTFITS, PROPERTIES, accrueRent, buyProperty, syncVisuals, upgradeLevel
 import { Pickups, emptyProgress, rollDrop, type Drop } from './gameplay/progress';
 import { Sfx, hornGain, sirenPan, type SirenEmitter, type SirenKind } from './audio/sfx';
 const camDir = new THREE.Vector3();
-import { TrainSystem, boardableCar, type TrainCar } from './trains/train';
+import type { TrainSystem, TrainCar, boardableCar } from './trains/train';
 import { STATIONS } from './world/rail';
 import type { TramCar, TramSystem } from './trains/tram';
 import type { RingCar, RingTrain } from './trains/ringTrain';
@@ -253,11 +253,18 @@ const isRingCar = (r: Rideable): r is RingCar => 'ring' in r;
 // Leben in der Stadt: KI-Verkehr und Fußgänger
 const traffic = new TrafficManager(scene, vehicles, 14);
 traffic.hotspots = () => [...city.shopsNear(player.position.x, player.position.z, 500).filter((s) => s.kind === 'bank').map((s) => ({ x: s.x, z: s.z, bank: true })), ...city.shopsNear(player.position.x, player.position.z, 500).filter((s) => s.kind === 'jewelry').map((s) => ({ x: s.x, z: s.z, jewel: true })), ...city.stationsNear(player.position.x, player.position.z, 500).filter((s) => !s.kind || s.kind === 'police')];
-const trains = new TrainSystem(scene);
-/** Zweites Gleis: der Gegenzug startet am anderen Ende der Strecke. */
-const trains2 = new TrainSystem(scene, 1, STATIONS.length - 1);
-const trains3 = new TrainSystem(scene, 2, 0); // Regionalbahn auf Gleis 3, startet im Westend
-const trainList = [trains, trains2, trains3] as const;
+/** Eisenbahn (trains/train.ts, nachgeladen): bis dahin ist die Liste leer und es fährt kein Zug.
+ *  Zweites Gleis: der Gegenzug startet am anderen Ende der Strecke; die Regionalbahn auf Gleis 3 startet im Westend. */
+const trainList: TrainSystem[] = [];
+let findTrainCar: typeof boardableCar | null = null;
+const trainsReady = retryLoad(() => import('./trains/train')).then((m) => {
+  trainList.push(new m.TrainSystem(scene), new m.TrainSystem(scene, 1, STATIONS.length - 1), new m.TrainSystem(scene, 2, 0));
+  for (const t of trainList) {
+    t.onHorn = (x, z) => sfx.horn(hornGain(Math.hypot(x - player.position.x, z - player.position.z))); // leiser mit Abstand, sonst dröhnt sie überall gleich laut
+    t.onAnnounce = (text) => { if (riding && isTrainCar(riding) && riding.track === t.track) banner(text); };
+  }
+  findTrainCar = m.boardableCar;
+});
 /** Straßenbahn auf dem Ring (trains/tram.ts); Mitfahren mit B an der Haltestelle (TRAM_FARE). */
 /** Eigener Teil des Bundles, gleich beim Start nachgeladen; bis dahin fährt keine Bahn. */
 let trams: TramSystem | null = null, tramLoad: Promise<void> | null = null;
@@ -275,12 +282,8 @@ const ringTrainReady = retryLoad(() => import('./trains/ringTrain')).then((m) =>
   ringTrain.onAnnounce = (text, from) => { if (riding && isRingCar(riding) && riding.train === from) banner(text); };
 });
 /** Nachgeladene Nebensysteme (Start-Bundle): bis sie da sind, fehlen sie nur im Bild. */
-let trainPassengers = null as TrainPassengers | null, trainPassengers2 = null as TrainPassengers | null, trainPassengers3 = null as TrainPassengers | null;
-const trainPassengersReady = retryLoad(() => import('./trains/passengers')).then((m) => { trainPassengers = new m.TrainPassengers(scene); trainPassengers2 = new m.TrainPassengers(scene); trainPassengers3 = new m.TrainPassengers(scene); });
-for (const t of trainList) {
-  t.onHorn = (x, z) => sfx.horn(hornGain(Math.hypot(x - player.position.x, z - player.position.z))); // leiser mit Abstand, sonst dröhnt sie überall gleich laut
-  t.onAnnounce = (text) => { if (riding && isTrainCar(riding) && riding.track === t.track) banner(text); };
-}
+const trainPassengers: TrainPassengers[] = [];
+const trainPassengersReady = Promise.all([retryLoad(() => import('./trains/passengers')), trainsReady]).then(([m]) => { trainPassengers.push(...trainList.map(() => new m.TrainPassengers(scene))); });
 let trainHitCd = 0;
 /** Schaden, wenn die fahrende Straßenbahn den Spieler zu Fuß erfasst. */
 const TRAM_HIT_DAMAGE = 80;
@@ -1270,7 +1273,7 @@ function footTargets() {
   const near = nearestVehicle();
   const plane = !near ? nearestAircraft() : null;
   const bus = nearestBus();
-  const trainCar = !bus ? boardableCar(trainList, player.position.x, player.position.z) : null;
+  const trainCar = !bus ? findTrainCar?.(trainList, player.position.x, player.position.z) ?? null : null;
   const tramCar = !bus && !trainCar ? trams?.boardable(player.position.x, player.position.z) ?? null : null;
   const door = city.shopNear(player.position.x, player.position.z, 1.6);
   const forSale = door && door.kind === 'home' && door.prop && !home.properties.includes(door.prop) ? PROPERTIES[door.prop] : null;
@@ -2800,9 +2803,7 @@ function update(dt: number) {
     t.update(dt, player.position.x, player.position.z, nightUniform.value);
   }
   ringTrain?.update(dt, player.position.x, player.position.z);
-  trainPassengers?.update(dt, player.position.x, player.position.z, trains);
-  trainPassengers2?.update(dt, player.position.x, player.position.z, trains2);
-  trainPassengers3?.update(dt, player.position.x, player.position.z, trains3);
+  trainPassengers.forEach((p, i) => p.update(dt, player.position.x, player.position.z, trainList[i]));
   {
     const foot = !driving && !riding && !interior ? { x: player.position.x, z: player.position.z } : null;
     trainHitCd -= dt;
@@ -3085,7 +3086,7 @@ if (import.meta.env.DEV) input.onKeyDown((e) => {
   if (e.code === 'KeyN' && e.shiftKey) { clearSave(); stopAutosave(); location.reload(); }
 });
 
-if (import.meta.env.DEV) void Promise.allSettled([loadInterior(), loadTrams(), loadAircraftModels(), loadAirArms(), cordonReady, phoneReady, buyReady, bigMapReady, wildlifeReady, countryReady, airTrafficReady, bridgeWalkersReady, busPassengersReady, trainPassengersReady, ringTrainReady, powerReady, dispatchReady, holdupReady, padConnected() ? loadPad() : null]).finally(() => installDebugApi({ // Tests starten erst, wenn Innenräume und Straßenbahn da sind
+if (import.meta.env.DEV) void Promise.allSettled([loadInterior(), loadTrams(), loadAircraftModels(), loadAirArms(), cordonReady, phoneReady, buyReady, bigMapReady, wildlifeReady, countryReady, airTrafficReady, bridgeWalkersReady, busPassengersReady, trainPassengersReady, ringTrainReady, powerReady, trainsReady, dispatchReady, holdupReady, padConnected() ? loadPad() : null]).finally(() => installDebugApi({ // Tests starten erst, wenn Innenräume und Straßenbahn da sind
   get bounty() { return bountyRun; }, get airOps() { return airOps; }, get streetEvents() { return streetRun; },
   biz: bizRun, bizItems: () => bizItemsNow(interior?.kind ?? null).map((it) => it.label), runBizItem: (i: number) => bizItemsNow(interior?.kind ?? null)[i]?.run(),
   progress,
@@ -3147,13 +3148,13 @@ if (import.meta.env.DEV) void Promise.allSettled([loadInterior(), loadTrams(), l
   /** Schießstand im Waffenladen. */
   range,
   get busPassengers() { return busPassengers!; },
-  trains,
-  trains2, trains3,
+  get trains() { return trainList[0]; },
+  get trains2() { return trainList[1]; }, get trains3() { return trainList[2]; },
   get ringTrain() { return ringTrain!; },
   get powerWorks() { return powerWorks!; },
-  get trainPassengers() { return trainPassengers!; },
-  get trainPassengers2() { return trainPassengers2!; },
-  get trainPassengers3() { return trainPassengers3!; },
+  get trainPassengers() { return trainPassengers[0]; },
+  get trainPassengers2() { return trainPassengers[1]; },
+  get trainPassengers3() { return trainPassengers[2]; },
   tp: (x: number, z: number, heading = 0, y?: number, pit?: number) => { cancelCine(); if (pit !== undefined) pitch = pit; if (interior) leaveShop(); driving = null; riding = null; player.visible = true; player.rotation.y = heading; yaw = heading + Math.PI; player.position.set(x, y ?? groundHeight(x, z) + 0.1, z); vy = 0; city.update(x, z, 20); },
   /** Kamerawinkel setzen (Kamera sitzt bei yaw, blickt nach yaw + π), z. B. für freies Zielen aus dem Auto. */
   setYaw: (y: number) => { yaw = y; },
@@ -3284,5 +3285,6 @@ if (!noRender) { // Shader vorab übersetzen (auch verborgene Effekte und Beläg
   const sample = sampleChunkMeshes();
   void Promise.all([renderer.compileAsync(scene, camera), renderer.compileAsync(sample.group, camera, scene)])
     .catch((e: unknown) => console.warn('Shader-Vorbereitung:', e)).finally(sample.dispose);
+  void trainsReady.then(() => renderer.compileAsync(scene, camera)); // die Züge kommen erst nach
 }
 renderer.setAnimationLoop(tick);
