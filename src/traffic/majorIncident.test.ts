@@ -164,9 +164,15 @@ describe('Vollsperrung an der Unfallstelle', () => {
     expect(turnOf({ dx: 1, dz: 0 }, { dx: 0, dz: 1 })).toBe('r');
   });
 
-  it('das Gitter öffnet sich nur für Wagen in der Nähe', () => {
+  it('das Gitter öffnet sich nur für fahrende Einsatzwagen und den Spieler', () => {
     const s = closureSpots([piece])[0];
-    expect(gateBusy(s, [closurePoint(s, -10, LANE)])).toBe(true);
-    expect(gateBusy(s, [closurePoint(s, -40, LANE)])).toBe(false);
+    const car = (along: number, speed: number, aiControlled: boolean, spec: { name: string; style?: string } = VEHICLE_SPECS.sedan) => ({ ...closurePoint(s, along, LANE), speed, aiControlled, spec });
+    expect(gateBusy(s, [car(-10, 8, true, VEHICLE_SPECS.firetruck)])).toBe(true);
+    expect(gateBusy(s, [car(-40, 8, true, VEHICLE_SPECS.firetruck)])).toBe(false);
+    expect(gateBusy(s, [car(-10, 8, false)])).toBe(true); // Spieler
+    expect(gateBusy(s, [car(-10, 8, true)])).toBe(false); // Zivilverkehr
+    expect(gateBusy(s, [car(-10, 0, true, VEHICLE_SPECS.firetruck)])).toBe(false); // steht am Unfallort
+    expect(gateBusy(s, [car(-10, 0, false)])).toBe(false); // geparkt
+    expect(gateBusy(s, [car(-1, 0, true)])).toBe(true); // steht im Gitter
   });
 });

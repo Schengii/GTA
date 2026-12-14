@@ -164,9 +164,20 @@ export function buildClosure(s: ClosureSpot, turn: DetourTurn | null = null): { 
   return { group, gate: g };
 }
 
-/** Steht ein Fahrzeug so nah am Gitter, dass es geöffnet werden muss (Einfahrt- oder Ausfahrtspur)? */
-export function gateBusy(s: ClosureSpot, cars: readonly { x: number; z: number }[], reach = 16): boolean {
-  const p = closurePoint(s, 0, s.hw / 2);
-  return cars.some((c) => Math.hypot(c.x - p.x, c.z - p.z) < reach);
-}
+/** Fahrzeug, wie es `gateBusy` braucht. */
+export interface GateCar { x: number; z: number; speed: number; aiControlled: boolean; spec: { name: string; style?: string } }
+/** So nah (m) am Gitter öffnet es für jedes Fahrzeug, damit es nicht durch einen Wagen ragt. */
+export const GATE_TOUCH = 4;
+const emergency = (c: GateCar) => c.spec.style === 'police' || c.spec.style === 'ambulance' || c.spec.style === 'fire' || c.spec.name === 'Abschleppwagen';
 
+/**
+ * Muss das Gitter geöffnet werden? Für fahrende Einsatzwagen und den Spieler in der Nähe (Einfahrt- oder Ausfahrtspur),
+ * nicht für Querverkehr, geparkte oder am Unfallort stehende Wagen; sonst nur für einen Wagen, der direkt im Gitter steht.
+ */
+export function gateBusy(s: ClosureSpot, cars: readonly GateCar[], reach = 16): boolean {
+  const p = closurePoint(s, 0, s.hw / 2);
+  return cars.some((c) => {
+    const d = Math.hypot(c.x - p.x, c.z - p.z);
+    return d < GATE_TOUCH || (d < reach && Math.abs(c.speed) > 0.5 && (!c.aiControlled || emergency(c)));
+  });
+}

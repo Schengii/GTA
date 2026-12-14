@@ -66,6 +66,8 @@ export const REINFORCE_DELAY = 6, REINFORCE_RANGE: [number, number] = [45, 65];
 export const REINFORCE_MAX = 4;
 /** Vollsperrung: höchstens so viele Zufahrten gleichzeitig aufgebaut, nur im Umkreis (m) des Spielers. */
 export const CLOSURE_BUILT_MAX = 6, CLOSURE_SHOW = 220;
+/** So lange (s) bleibt ein Gitter nach dem letzten Anlass offen (kein Flackern, wenn ein Wagen kurz stockt). */
+const GATE_HOLD = 1.5;
 
 export interface RescueHooks {
   /** Ziel für den Abschleppwagen (Tor des Schrottplatzes) oder null; ohne Angabe der nächste Schrottplatz der Stadt. */
@@ -85,7 +87,7 @@ export interface RescueHooks {
 }
 
 /** Zufahrt der Vollsperrung; aufgebaut nur nahe am Spieler. */
-interface Closure { spot: ClosureSpot; built: { group: THREE.Group; gate: THREE.Group; officer: Human; car: Responder | null } | null }
+interface Closure { spot: ClosureSpot; built: { group: THREE.Group; gate: THREE.Group; officer: Human; car: Responder | null; /** Restzeit (s), die das Gitter noch offen bleibt. */ openT: number } | null }
 
 /**
  * Einsatz nach einem Wrack (Unfall oder Brand): Polizei sperrt ab, der Rettungswagen versorgt den Verletzten, die Feuerwehr löscht.
@@ -586,7 +588,7 @@ export class RescueService {
       this.scene.add(v.group); this.vehicles.push(v);
       car = { v, origin: { x: spot.x, z: spot.z }, side: 0, stuckT: 0, reverseT: 0, leaving: false, age: 0 };
     }
-    c.built = { group, gate, officer, car };
+    c.built = { group, gate, officer, car, openT: 0 };
   }
 
   private unbuildClosure(c: Closure) {
@@ -633,7 +635,8 @@ export class RescueService {
     for (const c of this.closures) {
       const b = c.built;
       if (!b) continue;
-      const open = gateBusy(c.spot, this.vehicles.filter((v) => v !== b.car?.v && !v.wrecked));
+      b.openT = gateBusy(c.spot, this.vehicles.filter((v) => v !== b.car?.v && !v.wrecked)) ? GATE_HOLD : b.openT - dt;
+      const open = b.openT > 0;
       b.gate.visible = !open;
       b.officer.wave(open);
       b.officer.animate(0, dt);
