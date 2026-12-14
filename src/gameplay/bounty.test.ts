@@ -3,6 +3,8 @@ import * as THREE from 'three';
 import { Bounty, BOUNTY_CAP, BOUNTY_PER_COP, BOUNTY_TIME } from './bounty';
 import { createBounty, officeDoor, HUNT_GAP, type BountyEnv } from './bountyWiring';
 import { ARRIVE_DELAY, DRIVE_LIMIT, WORK_TIME } from '../npc/taskForce';
+import { KNOCK_TIME } from '../npc/underWheels';
+import type { Vehicle } from '../vehicles/vehicle';
 
 describe('Kopfgeld (rein)', () => {
   it('steigt je Beamtem bis zur Obergrenze und verfällt nach der Laufzeit', () => {
@@ -39,7 +41,7 @@ function setup() {
       question: (_w, _at, done) => { if (done) { asked = true; log.push('aussage'); } },
       makeWitnesses: () => log.push('zeugen'),
     },
-    player: () => ({ x: 0, z: 40 }), isPlayerCar: () => false,
+    player: () => ({ x: 0, z: 40 }), isPlayerCar: (v) => !!(v as unknown as { mine?: boolean }).mine,
     banner: (t) => log.push(t),
     stars: () => stars, canBeShot: () => true, hurt: (d) => log.push(`treffer ${d}`), shot: () => {},
     blocked: () => false, money: () => money, pay: (n) => { money -= n; }, earn: (n) => { money += n; }, xp: () => {},
@@ -109,5 +111,56 @@ describe('Sonderkommission und Kopfgeldbüro', () => {
 
   it('das Büro liegt an einer Polizeiwache', () => {
     expect(officeDoor()).not.toBeNull();
+  });
+});
+
+/** Wagen, der gerade über (x, z) fährt. */
+const carAt = (x: number, z: number, speed: number, mine = true) => ({ x, z, speed, mine, heading: 0, wrecked: false, group: { position: { y: 0 } }, spec: { width: 2, length: 4.5 } }) as unknown as Vehicle;
+
+describe('Kopfgeldjäger und Agenten lassen sich überfahren', () => {
+  it('langsam: der Jäger fällt und steht wieder auf; schnell: er ist tot und es gibt die Prämie', () => {
+    const { run, env, step, money } = setup();
+    let hits = 0;
+    env.ranOver = () => { hits++; };
+    run.ambush();
+    const [m, other] = run.gunmen;
+    other.x += 30; // sonst stehen beide auf demselben Punkt
+    env.vehicles.push(carAt(m.x, m.z, 5));
+    step(0.1);
+    env.vehicles.length = 0;
+    expect(hits).toBe(1);
+    expect(m.hp).toBe(40);
+    expect(m.stun).toBeGreaterThan(0);
+    step(KNOCK_TIME + 0.2);
+    expect(m.stun).toBe(0);
+    const before = money();
+    env.vehicles.push(carAt(m.x, m.z, 20));
+    step(0.1);
+    expect(m.hp).toBeLessThanOrEqual(0);
+    expect(money()).toBe(before + 250);
+  });
+
+  it('ein fremder Wagen bringt keine Prämie; auch mit der Faust trifft man sie', () => {
+    const { run, env, step, money } = setup();
+    run.ambush();
+    const [m, n] = run.gunmen, before = money();
+    n.x += 30;
+    env.vehicles.push(carAt(m.x, m.z, 25, false));
+    step(0.1);
+    expect(m.hp).toBeLessThanOrEqual(0);
+    expect(money()).toBe(before);
+    env.vehicles.length = 0;
+    const foe = run.foes().find((f) => f.x === n.x && f.z === n.z)!;
+    expect(foe.hit(200)).toBe('killed');
+  });
+
+  it('ein überfahrener Agent zählt wie ein getöteter Beamter', () => {
+    const { run, env, log, step } = setup();
+    run.officerKilled(0, 0);
+    for (let t = 0; t < ARRIVE_DELAY + DRIVE_LIMIT + 4 && run.taskForce.current?.phase !== 'work'; t++) step(1);
+    const agent = run.taskForce.current!.crew[0].h.group.position;
+    env.vehicles.push(carAt(agent.x, agent.z, 30));
+    step(0.1);
+    expect(log).toContain('agent tot');
   });
 });

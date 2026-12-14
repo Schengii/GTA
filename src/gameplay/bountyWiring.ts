@@ -5,6 +5,7 @@
 import * as THREE from 'three';
 import { createHuman, randomLook, type Human } from '../npc/human';
 import { createTaskForce, type TaskForceEnv } from '../npc/taskForce';
+import { KNOCK_TIME, RUN_OVER_DAMAGE, thrown, underWheels } from '../npc/underWheels';
 import { weaponMesh } from '../combat/models';
 import { generateChunk } from '../world/city';
 import { money } from '../ui/html';
@@ -38,7 +39,7 @@ export interface BountyEnv extends Omit<TaskForceEnv, 'announce' | 'killed'> {
   rnd: () => number;
 }
 
-interface Gunman { h: Human; x: number; z: number; y: number; hp: number; cd: number; downT: number; target?: { name: string; reward: number; alert: boolean } }
+interface Gunman { h: Human; x: number; z: number; y: number; hp: number; cd: number; downT: number; stun?: number; target?: { name: string; reward: number; alert: boolean } }
 
 /** Tür der Polizeiwache, die dem Stadtkern am nächsten liegt. */
 export function officeDoor(): { x: number; z: number } | null {
@@ -155,9 +156,35 @@ export function createBounty(env: BountyEnv, saved?: unknown) {
     return n;
   }
 
+  /** Schaden durch Schuss, Faust oder Wagen; `reward`: der Spieler war es. */
+  function wound(m: Gunman, dmg: number, reward = true): 'hit' | 'killed' {
+    m.hp -= dmg;
+    if (m.target) m.target.alert = true;
+    if (m.hp > 0) return 'hit';
+    m.downT = 0;
+    if (!reward) return 'killed';
+    if (m.target) { env.earn(m.target.reward); env.xp(60); env.banner(`${m.target.name} GESTELLT  +${money(m.target.reward)}`); }
+    else { env.earn(250); env.xp(20); }
+    return 'killed';
+  }
+
   function updateGunman(m: Gunman, dt: number) {
     const p = env.player(), dx = p.x - m.x, dz = p.z - m.z, d = Math.hypot(dx, dz) || 1;
-    if (!alive(m)) { m.downT += dt; m.h.fall(Math.min(1, m.downT / 0.35)); m.h.animate(0, dt); return; }
+    if (alive(m) && !m.stun) {
+      const v = underWheels(env.vehicles, m.x, m.y, m.z);
+      if (v) {
+        const push = thrown(v);
+        env.ranOver?.(m.x, m.y, m.z, v);
+        m.x += push.x; m.z += push.z; m.h.group.position.set(m.x, m.y, m.z);
+        m.stun = KNOCK_TIME; m.downT = 0;
+        wound(m, Math.abs(v.speed) * RUN_OVER_DAMAGE, env.isPlayerCar(v));
+      }
+    }
+    if (!alive(m) || m.stun) {
+      m.downT += dt; m.h.fall(Math.min(1, m.downT / 0.35)); m.h.animate(0, dt);
+      if (alive(m) && (m.stun! -= dt) <= 0) { m.stun = 0; m.downT = 0; m.h.fall(0); }
+      return;
+    }
     if (m.target && !m.target.alert) {
       if (d < TARGET_ALERT) { m.target.alert = true; env.banner(`${m.target.name} HAT DICH BEMERKT`); }
       else { m.h.phone(clock % 9 < 5); m.h.animate(0, dt); return; }
@@ -230,14 +257,7 @@ export function createBounty(env: BountyEnv, saved?: unknown) {
   function foes() {
     const own = gunmen.filter(alive).map((m) => ({
       x: m.x, z: m.z, feetY: m.y,
-      hit: (dmg: number): 'hit' | 'killed' => {
-        m.hp -= dmg;
-        if (m.target) m.target.alert = true;
-        if (m.hp > 0) return 'hit';
-        if (m.target) { env.earn(m.target.reward); env.xp(60); env.banner(`${m.target.name} GESTELLT  +${money(m.target.reward)}`); }
-        else { env.earn(250); env.xp(20); }
-        return 'killed';
-      },
+      hit: (dmg: number) => wound(m, dmg),
     }));
     return [...own, ...taskForce.foes()];
   }

@@ -19,6 +19,15 @@ export const TRANSFORMERS: Block[] = [0, 1, 2].map((i) => ({ x: PLANT.x0 + 68 + 
 /** Kühltürme und Schornstein: Mitte, Radius am Boden, Höhe. */
 export const TOWERS = [{ x: PLANT.x0 + 76, z: PLANT.z0 + 24, r: 12, h: 32 }, { x: PLANT.x0 + 78, z: PLANT.z0 + 57, r: 10, h: 27 }];
 export const CHIMNEY = { x: PLANT.x0 + 8, z: PLANT.z0 + 16, r: 2.2, h: 46 };
+/** Kesselhaus am Schornstein, Leitstand (Büro) und Pförtnerhaus neben dem Tor. */
+export const BOILER: Block = { x: PLANT.x0 + 8, z: PLANT.z0 + 36, w: 10, d: 18, h: 18 };
+export const CONTROL: Block = { x: PLANT.x0 + 16, z: PLANT.z1 - 26, w: 16, d: 9, h: 6 };
+export const GUARDHOUSE: Block = { x: PLANT.x0 + 41, z: PLANT.z1 - 3.5, w: 3, d: 3, h: 3 };
+/** Kohlehalde und Öltanks. */
+export const COAL = { x: PLANT.x0 + 12, z: PLANT.z0 + 60, r: 6, h: 3.5 };
+export const TANKS = [{ x: PLANT.x0 + 90, z: PLANT.z1 - 34, r: 4, h: 7 }, { x: PLANT.x0 + 79, z: PLANT.z1 - 30, r: 3.5, h: 6 }];
+/** Parkplätze der Belegschaft vor dem Leitstand. */
+export const STAFF_PARKING = [0, 1, 2, 3].map((i) => ({ x: PLANT.x0 + 8 + i * 4.5, z: PLANT.z1 - 14 }));
 /** Strommasten bis zum östlichen Stadtrand. */
 export const PYLONS = [{ x: PLANT.x0 - 14, z: -12 }, { x: PLANT.x0 - 82, z: -12 }];
 
@@ -36,11 +45,11 @@ export function plantColliders() {
     for (let i = 0; i <= n; i++) out.push({ x: x0 + ((x1 - x0) * i) / n, z: z0 + ((z1 - z0) * i) / n, r, h });
   };
   for (const f of FENCE) line(...f, 0.7, 2);
-  for (const b of [HALL, ...TRANSFORMERS]) {
+  for (const b of [HALL, BOILER, CONTROL, GUARDHOUSE, ...TRANSFORMERS]) {
     const r = Math.min(b.w, b.d) / 4;
     for (const z of [b.z - b.d / 2 + r, b.z, b.z + b.d / 2 - r]) line(b.x - b.w / 2 + r, z, b.x + b.w / 2 - r, z, r, b.h);
   }
-  for (const t of [...TOWERS, CHIMNEY]) out.push({ x: t.x, z: t.z, r: t.r, h: t.h });
+  for (const t of [...TOWERS, CHIMNEY, COAL, ...TANKS]) out.push({ x: t.x, z: t.z, r: t.r, h: t.h });
   for (const p of PYLONS) out.push({ x: p.x, z: p.z, r: 1.6, h: 22 });
   out.push({ x: CABINET.x, z: CABINET.z, r: 0.9, h: 2.4 });
   return out;
@@ -57,5 +66,6 @@ export function addPowerPlant(data: ChunkData, cx: number, cz: number) {
   data.buildings = data.buildings.filter((b) => free(b.x, b.z));
   data.labels = data.labels.filter((l) => free(l.x, l.z));
   filterProps(data, (p) => free(p.x, p.z));
+  STAFF_PARKING.forEach((p, k) => { if (p.x >= x0 && p.x < x1 && p.z >= z0 && p.z < z1) data.parking.push({ x: p.x, z: p.z, heading: 0, id: `plant-${k}`, seed: 9300 + k, y: plantY() }); });
   for (const c of (colliders ??= plantColliders())) if (c.x >= x0 && c.x < x1 && c.z >= z0 && c.z < z1) data.colliders.push({ ...c, y: plantY() });
 }

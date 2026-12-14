@@ -1,9 +1,9 @@
 import { describe, expect, it } from 'vitest';
 import * as THREE from 'three';
 import { createBlackout } from './blackout';
-import { createPowerWorks, REPAIR_DELAY, SABOTAGE_TIME } from './powerWiring';
+import { createPowerWorks, REPAIR_DELAY, SABOTAGE_TIME, TRAFO_HITS } from './powerWiring';
 import type { Vehicle } from '../vehicles/vehicle';
-import { CABINET, GATE, plantColliders } from '../world/powerPlant';
+import { CABINET, GATE, TRANSFORMERS, plantColliders } from '../world/powerPlant';
 import { inRampZone } from '../world/ramps';
 import { pillarSpots, ringLine } from '../world/ringLine';
 import { generateChunk } from '../world/city';
@@ -77,5 +77,53 @@ describe('E-Werk und Stunt-Rampen', () => {
     expect(plantColliders().filter((c) => inRampZone(c.x, c.z))).toEqual([]);
     expect(ringLine().stations.filter((s) => inRampZone(s.ex, s.ez))).toEqual([]);
     expect(pillarSpots().filter((p) => inRampZone(p.x, p.z))).toEqual([]);
+  });
+});
+
+describe('E-Werk: Trafos, Wachmann und Personal', () => {
+  it('vier Treffer zerstören einen Trafo: Strom aus, bis die Handwerker da waren', () => {
+    const s = setup();
+    s.run(0.2);
+    for (let i = 0; i < TRAFO_HITS - 1; i++) s.works.marks()[0].hit();
+    expect(s.grid.out).toBe(false);
+    s.works.marks()[0].hit();
+    expect(s.works.trafoBroken(0)).toBe(true);
+    expect(s.works.marks().length).toBe(2);
+    expect(s.grid.out).toBe(true);
+    expect(s.state.offenses).toBe(1);
+    s.state.at = { x: 0, z: 0 }; // weit weg: das Sicherheitsnetz repariert
+    s.run(200);
+    expect(s.grid.out).toBe(false);
+    expect(s.works.trafoBroken(0)).toBe(false);
+  });
+
+  it('eine Explosion am Umspannwerk zerstört die Trafos, eine weit weg nicht', () => {
+    const s = setup();
+    s.works.blast(CABINET.x - 200, CABINET.z);
+    expect(s.grid.out).toBe(false);
+    s.works.blast(TRANSFORMERS[1].x, TRANSFORMERS[1].z);
+    expect(s.grid.out).toBe(true);
+  });
+
+  it('der Wachmann sieht nur, was vor ihm liegt, und liegend gar nichts', () => {
+    const s = setup();
+    s.run(0.1);
+    const guard = s.works.staff.people[0], a = guard.h.group.rotation.y;
+    const front = { x: guard.x + Math.sin(a) * 10, z: guard.z + Math.cos(a) * 10 };
+    expect(s.works.staff.guardSees(front.x, front.z)).toBe(true);
+    expect(s.works.staff.guardSees(guard.x - Math.sin(a) * 10, guard.z - Math.cos(a) * 10)).toBe(false);
+    s.works.foes()[0].hit(500);
+    expect(s.works.staff.guardSees(front.x, front.z)).toBe(false);
+  });
+
+  it('das Personal bleibt auf dem Werksgelände und lässt sich treffen', () => {
+    const s = setup();
+    s.run(90);
+    for (const p of s.works.staff.people) {
+      expect(p.x > PLANT.x0 && p.x < PLANT.x1 && p.z > PLANT.z0 && p.z < PLANT.z1).toBe(true);
+    }
+    expect(s.works.foes().length).toBe(4);
+    s.works.foes()[1].hit(500);
+    expect(s.works.foes().length).toBe(3);
   });
 });
