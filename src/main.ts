@@ -443,6 +443,8 @@ void dispatchReady.catch(() => {});
  * Start im Hintergrund geladen. Bis dahin warten Wracks einfach (`rescue` ist eine Hülle mit leeren Werten).
  */
 const rescueHooks: RescueHooks = {
+  hospital: (x, z) => { const h = city.shopsNear(x, z, 900).filter((s) => s.kind === 'hospital').sort((a, b) => Math.hypot(a.x - x, a.z - z) - Math.hypot(b.x - x, b.z - z))[0]; return h ? { x: h.x, z: h.z } : null; },
+  dust: (x, z) => particles.smoke(x, z, 0.3, 0xcfc8b8),
   skip: (v) => v === driving || v === riding || dutyRun.owns(v) || !!airOps?.owns(v) || owned.some((o) => o.v === v) || [...storyVehicles.values()].includes(v),
   spray: (x, y, z, tx, ty, tz) => particles.emit(x, y, z, (tx - x) / 0.55, (ty - y) / 0.55 + 2.2, (tz - z) / 0.55, 0xbfe6ff, 0.28, 0.55, 0.6, 0.75),
   smoke: (x, z) => particles.steam(x, 0.9, z),
@@ -999,7 +1001,7 @@ const up = new THREE.Vector3(0, 1, 0);
 let lastFrameMs = performance.now();
 /** Einsteigbarer Wagen (Reichweite ab Fahrzeugrand, `gameplay/boarding.ts`); verkaufte Wagen gehören dem Käufer,
  * fahrende Autos lassen sich nicht entern (Streifenwagen schon, wenn sie stehen). */
-function boardTargets() { return boardingTargets(vehicles, player.position.x, player.position.z, (v) => soldCars.has(v)); }
+function boardTargets() { return boardingTargets(vehicles, player.position.x, player.position.z, (v) => soldCars.has(v) || (v as Vehicle).site); }
 function nearestVehicle(): Vehicle | null { return boardTargets().near; }
 /** Hinweis „zu weit weg“ nach F ohne erreichbaren Wagen (Restzeit in s). */
 let farHint = { text: '', t: 0 };

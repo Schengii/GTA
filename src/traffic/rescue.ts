@@ -16,6 +16,8 @@ import { CordonBuild, type CordonWalker, type WalkFn } from './cordon';
 import { CORDON_LINGER } from '../npc/investigation';
 import { StretcherCrew } from './stretcher';
 import { FireCrew } from './fireCrew';
+import { RescueHeli } from './rescueHeli';
+import { FIRE_COMMAND_SPEC, FIRE_LADDER_SPEC, FIRE_RESCUE_SPEC, FIRE_TANKER_SPEC, isFireFleet } from '../vehicles/fireFleet';
 import { MajorIncident } from './majorIncident';
 import { buildClosure, closedPieceAt, closureCrew, closureSpots, gateBusy, inPiece, pieceKey, pieceLines, spotKey, turnOf, type ClosedPiece, type ClosureSpot } from './closureDecor';
 import { intersectionCenter, planDetour, roadClosure } from './trafficAI';
@@ -51,11 +53,18 @@ export { TOW_HITCH } from './towAnim';
 
 
 /** `towBy`: Wrack wird vom großen Abschleppwagen eines anderen Einsatzes mitgenommen; `hook2`: zweites Wrack wird am Haken eingehängt. */
+/** Hubschraubereinsatz: Landeplatz mit Absperrung durch eine eigene Streife, Hubschrauber, Sperre für den Verkehr. */
+interface HeliOp { heli: RescueHeli; lz: { x: number; z: number }; cop: Responder | null; copState: 'drive' | 'scene'; cordon?: { build: CordonBuild; officers: CordonWalker[] }; block: Vehicle | null; t: number }
+/** Ab so vielen gleichzeitig versorgten Verletzten (in der Großschadenslage zwei) kommt ein Rettungshubschrauber; Pause danach (s). */
+export const HELI_MIN_INJURED = 3, HELI_COOLDOWN = 240;
+
 type Phase = 'burn' | 'fireArrive' | 'spray' | 'towWait' | 'towArrive' | 'hook' | 'hook2' | 'haul' | 'drop' | 'towBy';
 interface Incident {
   cordon?: { build: CordonBuild; officers: CordonWalker[] }; wreck: Vehicle; phase: Phase; t: number; age: number;
+  /** Rettungshubschrauber nimmt den Schwerverletzten dieses Einsatzes mit (siehe `tickHeli`). */ heliOp?: HeliOp;
+  /** Zweites Einsatzfahrzeug der Feuerwehr (Einsatzleitwagen, Rüstwagen): steht am Ort, bis die Feuerwehr abrückt. */ support?: Responder | null;
   fire: Responder | null; tow: Responder | null; cop: Responder | null; amb: Responder | null;
-  copState: 'drive' | 'scene'; ambState: 'pending' | 'drive' | 'wait' | 'treat' | 'done'; ambT: number; /** Zerstörte Einsatzwagen dieses Einsatzes (Ersatz startet dann nah); Ersatz für Streife/Rettungswagen ab diesem Alter. */ reinforced?: number; copDue?: number; ambDue?: number; copMoved?: boolean; ambMoved?: boolean; fireMoved?: boolean; /** Wie oft ein festgefahrener Einsatzwagen schon versetzt wurde. */ jamMoves?: number; /** Zugestellter Abschleppwagen: nächster Versuch und Beginn des Wartens (Zeiten in `t`). */ hookRetry?: number; hookSince?: number;
+  copState: 'drive' | 'scene'; ambState: 'pending' | 'drive' | 'wait' | 'treat' | 'heli' | 'done'; ambT: number; /** Zerstörte Einsatzwagen dieses Einsatzes (Ersatz startet dann nah); Ersatz für Streife/Rettungswagen ab diesem Alter. */ reinforced?: number; copDue?: number; ambDue?: number; copMoved?: boolean; ambMoved?: boolean; fireMoved?: boolean; /** Wie oft ein festgefahrener Einsatzwagen schon versetzt wurde. */ jamMoves?: number; /** Zugestellter Abschleppwagen: nächster Versuch und Beginn des Wartens (Zeiten in `t`). */ hookRetry?: number; hookSince?: number;
   injured?: { h: Human; x: number; z: number }; /** Fahrer tot: der Rettungswagen kommt ohne Blaulicht, die Sanitäter decken ihn mit einem Tuch zu. */ dead?: boolean; /** Sanitäter mit Trage (siehe stretcher.ts). */ crew?: StretcherCrew;
   /** Löschtrupp (steigt aus, legt den Schlauch, löscht, steigt wieder ein). */ fireCrew?: FireCrew; sprayT?: number;
   rig?: HookScene; dest?: { x: number; z: number } | null;
@@ -117,6 +126,10 @@ export interface RescueHooks {
   smoke: (x: number, z: number) => void;
   /** Geräusch beim Abschleppen: Haken einhängen, Winde zieht an, Wrack aufgesetzt. */
   sound?: (kind: 'hook' | 'winch' | 'drop' | 'spray', x: number, z: number) => void;
+  /** Nächstes Krankenhaus (Ziel des Rettungshubschraubers). */
+  hospital?: (x: number, z: number) => { x: number; z: number } | null;
+  /** Staub vom Rotorabwind. */
+  dust?: (x: number, z: number) => void;
   /** Meldung der Leitstelle (Großschadenslage, Ersatz, Abbruch). */
   notice?: (text: string) => void;
 }
@@ -198,9 +211,9 @@ export class RescueService {
       const r = spawnOnRoad(this.scene, this.vehicles, spec, wreck.x, wreck.z, px, pz, undefined, REINFORCE_RANGE);
       if (r) return this.outfit(r);
     }
-    const out = near ? null : stationRuns.current?.depart(spec, wreck.x, wreck.z);
+    const out = near || spec === FIRE_COMMAND_SPEC ? null : stationRuns.current?.depart(spec, wreck.x, wreck.z); // der Leitwagen hat Polizei-Stil, startet aber an der Feuerwache (spawnOnRoad)
     if (out) return this.outfit(out);
-    return this.outfit(spawnOnRoad(this.scene, this.vehicles, spec, wreck.x, wreck.z, px, pz, spec === VEHICLE_SPECS.firetruck ? FIRE_LOTS : spec === VEHICLE_SPECS.ambulance ? EMS_LOTS : undefined));
+    return this.outfit(spawnOnRoad(this.scene, this.vehicles, spec, wreck.x, wreck.z, px, pz, isFireFleet(spec) ? FIRE_LOTS : spec === VEHICLE_SPECS.ambulance ? EMS_LOTS : undefined));
   }
 
   /** Abschleppwagen bekommen gelbe Warnleuchten, der große seine Ladefläche. */
@@ -210,6 +223,36 @@ export class RescueService {
     if ((r.v.spec === FLATBED_SPEC || r.v.spec === TOW_SPEC || r.v.spec === SMALL_TOW_SPEC) && !r.amber) r.amber = addAmber(r.v);
     if (r.v.spec === EMERGENCY_TOW_SPEC && !r.amber) r.amber = addAmber(r.v, true); // blaues Einsatzlicht
     return r;
+  }
+
+  /** Welches Löschfahrzeug passt? Hohe Gebäude: Drehleiter; Bus, LKW, Müllwagen: Tanklöschfahrzeug; sonst Löschfahrzeug. */
+  private fireSpecFor(w: Vehicle): VehicleSpec {
+    if (w.site) return w.siteH >= 9 ? FIRE_LADDER_SPEC : VEHICLE_SPECS.firetruck;
+    return towKindFor(w) === 'heavy' ? FIRE_TANKER_SPEC : VEHICLE_SPECS.firetruck;
+  }
+  /** Zweites Fahrzeug: Gebäudebrand und Großschadenslage Einsatzleitwagen, Großschadenslage mit schwerem Wrack zusätzlich Rüstwagen. */
+  private supportSpecFor(w: Vehicle): VehicleSpec | null {
+    if (w.site) return FIRE_COMMAND_SPEC;
+    if (this.major.nearby(w.x, w.z) || this.wantHeavy(w)) return FIRE_RESCUE_SPEC;
+    return towKindFor(w) === 'heavy' ? FIRE_COMMAND_SPEC : null;
+  }
+
+  /** Einsatzleitwagen/Rüstwagen: fährt hin, steht mit Blaulicht am Ort; bei Abrücken der Feuerwehr zieht er mit ab. */
+  private updateSupport(inc: Incident, w: Vehicle, dt: number, world: ChunkManager | null) {
+    const s = inc.support;
+    if (!s) return;
+    if (s.v.wrecked) { inc.support = null; return; }
+    this.flashLights(s);
+    if (s.v.anchored) { s.v.update(dt, { throttle: 0, steer: 0, handbrake: true }, world); return; }
+    const d = driveTo(s.v, s, w.x, w.z, 16, dt, world, this.vehicles);
+    s.age += dt;
+    if ((d < 20 && s.v.speed < 1.5) || s.age > 70) this.anchor(s, true);
+  }
+  private releaseSupport(inc: Incident) {
+    const s = inc.support;
+    if (!s) return;
+    s.v.anchored = false; s.leaving = true; s.age = 0; s.from ??= { x: inc.wreck.x, z: inc.wreck.z };
+    this.leavers.push(s); inc.support = null;
   }
 
   /** Soll der große Abschleppwagen kommen? Großschadenslage oder mehrere liegende Wracks beieinander. */
@@ -294,6 +337,7 @@ export class RescueService {
   private dropMedics(inc: Incident) {
     inc.crew?.dispose();
     inc.crew = undefined;
+    this.endHeliOp(inc, false);
     inc.fireCrew?.dispose(); inc.fireCrew = undefined; inc.sprayT = undefined;
     if (inc.injured) { this.scene.remove(inc.injured.h.group); inc.injured = undefined; }
   }
@@ -302,6 +346,7 @@ export class RescueService {
   private finish(i: number, keepWreck: boolean) {
     const inc = this.incidents[i];
     if (inc.fire && !inc.fire.leaving) this.remove(inc.fire.v);
+    if (inc.support) { this.remove(inc.support.v); inc.support = null; }
     for (const k of ['tow', 'cop', 'amb'] as const) { const r = inc[k]; if (r) { this.remove(r.v); inc[k] = null; } }
     this.dropRig(inc);
     this.dropMedics(inc);
@@ -371,8 +416,102 @@ export class RescueService {
     return this.outfit(n) as Responder;
   }
 
+  /** Freie Fläche 25 bis 55 m vom Wrack (kein Gebäude im Umkreis, kein Fahrzeug darauf) als Landeplatz, sonst null. */
+  private pickLz(w: Vehicle, world: ChunkManager | null): { x: number; z: number } | null {
+    if (!world) return null;
+    for (const r of [32, 42, 26, 52]) for (let k = 0; k < 12; k++) {
+      const a = (k / 12) * Math.PI * 2 + w.heading, x = w.x + Math.cos(a) * r, z = w.z + Math.sin(a) * r;
+      if (world.buildingNear(x, z, 11)) continue;
+      if (this.vehicles.some((v) => Math.hypot(v.x - x, v.z - z) < 9)) continue;
+      if (this.incidents.some((n) => n.heliOp && Math.hypot(n.heliOp.lz.x - x, n.heliOp.lz.z - z) < 40)) continue;
+      return { x, z };
+    }
+    return null;
+  }
+
+  private heliCool = 0;
+  private heliT = 5;
+  /** Viele Verletzte auf einmal: ein Hubschrauber holt einen Schwerverletzten, der noch auf den Rettungswagen wartet. */
+  private maybeDispatchHeli(px: number, pz: number, world: ChunkManager | null) {
+    if (this.heliCool > 0 || this.incidents.some((n) => n.heliOp)) return;
+    const open = this.incidents.filter((n) => n.injured && !n.dead && !n.heliOp && (n.ambState === 'pending' || n.ambState === 'drive') && n.copState && !n.wreck.site);
+    const injured = this.incidents.filter((n) => n.injured && !n.dead && n.ambState !== 'done').length;
+    if (injured < (this.major.active ? 2 : HELI_MIN_INJURED) || !open.length) return;
+    const inc = open[0], w = inc.wreck, lz = this.pickLz(w, world);
+    if (!lz) return;
+    const heli = new RescueHeli(this.scene, lz, { x: px, z: pz }, (x, z) => groundHeight(x, z), inc.injured ?? null,
+      () => [{ x: w.x, z: w.z, heading: w.heading, hl: w.spec.length / 2, hw: w.spec.width / 2 }], { x: w.x, z: w.z },
+      { dust: (x, z) => this.hooks.dust?.(x, z) }, this.hooks.hospital?.(w.x, w.z) ?? null);
+    // Verkehr hält vor dem Landeplatz: unsichtbarer, fester Block
+    const block = new Vehicle(VEHICLE_SPECS.sedan, lz.x, lz.z, 0);
+    (block as { spec: VehicleSpec }).spec = { ...VEHICLE_SPECS.sedan, name: 'Landeplatz', width: 9, length: 9 };
+    block.site = true; block.anchored = true; block.disposable = false; block.group.visible = false; block.group.position.set(lz.x, groundHeight(lz.x, lz.z), lz.z);
+    this.scene.add(block.group); this.vehicles.push(block);
+    if (inc.amb) { this.remove(inc.amb.v); inc.amb = null; } // der Rettungswagen entfällt: der Hubschrauber nimmt den Patienten
+    inc.ambState = 'heli'; inc.ambT = 0;
+    const cop = this.spawnResponder(SCENE_CAR, { x: lz.x, z: lz.z } as unknown as Vehicle, px, pz, true);
+    if (cop) cop.v.disposable = false;
+    inc.heliOp = { heli, lz, cop, copState: cop ? 'drive' : 'scene', block, t: 0 };
+    if (!cop) this.setupLzCordon(inc.heliOp);
+    this.heliCool = HELI_COOLDOWN;
+    this.hooks.notice?.('Leitstelle: Rettungshubschrauber im Anflug');
+  }
+
+  private setupLzCordon(op: HeliOp) {
+    const build = new CordonBuild(op.lz.x, op.lz.z, groundHeight(op.lz.x, op.lz.z), 8, 8, 0, op.cop ? { x: op.cop.v.x, z: op.cop.v.z } : undefined);
+    this.scene.add(build.group);
+    const officers: CordonWalker[] = [];
+    const car = op.cop?.v;
+    if (car) {
+      const sn = Math.sin(car.heading), cs = Math.cos(car.heading);
+      for (const k of [-1, 1]) {
+        const human = createHuman({ shirt: 0x1b2a4a, pants: 0x14192b, skin: 0xe8be96, scale: 1.1, hair: 0x1b2a4a, hairStyle: 3, top: 2, accent: 0xc8ccd4 });
+        const x = car.x + cs * k * (car.spec.width / 2 + 0.6), z = car.z - sn * k * (car.spec.width / 2 + 0.6);
+        human.group.position.set(x, groundHeight(x, z), z); human.group.rotation.y = car.heading;
+        this.scene.add(human.group);
+        officers.push({ human, x, z });
+      }
+    } else build.placeAll();
+    op.cordon = { build, officers };
+  }
+
+  /** Landeplatz-Streife fährt hin und sperrt ab, der Hubschrauber wartet darauf, lädt den Patienten und fliegt ab. */
+  private tickHeli(inc: Incident, dt: number, world: ChunkManager | null) {
+    const op = inc.heliOp;
+    if (!op) return;
+    op.t += dt;
+    if (op.cop) {
+      this.flashLights(op.cop);
+      if (op.copState === 'drive') {
+        const d = driveTo(op.cop.v, op.cop, op.lz.x, op.lz.z, 14, dt, world, this.vehicles);
+        if ((d < 19 && op.cop.v.speed < 2) || op.t > 90) { op.copState = 'scene'; this.anchor(op.cop, true); this.setupLzCordon(op); }
+      } else op.cop.v.update(dt, { throttle: 0, steer: 0, handbrake: true }, world);
+    }
+    if (op.cordon) { op.cordon.officers.forEach((o, k) => op.cordon!.build.drive(k as 0 | 1, o, dt, this.cordonWalk)); op.cordon.build.update(dt); }
+    const ready = op.copState === 'scene' && (op.cordon?.build.done ?? true);
+    op.heli.update(dt, ready);
+    if (op.heli.done || op.t > 420) {
+      const ok = op.heli.done;
+      this.endHeliOp(inc, true);
+      if (ok) inc.ambState = 'done';
+      else { this.restoreInjured(inc); inc.ambState = 'pending'; inc.ambDue = inc.age + 4; } // Notfall: der Rettungswagen übernimmt
+    }
+  }
+
+  /** Hubschraubereinsatz aufräumen: Landeplatz-Absperrung bleibt noch kurz, Streife rückt ab. */
+  private endHeliOp(inc: Incident, linger: boolean) {
+    const op = inc.heliOp;
+    if (!op) return;
+    op.heli.dispose();
+    if (op.block) this.remove(op.block);
+    if (op.cordon) { if (linger) this.lingering.push({ cordon: op.cordon, t: CORDON_LINGER }); else { op.cordon.build.dispose(); for (const o of op.cordon.officers) this.scene.remove(o.human.group); } }
+    if (op.cop) { op.cop.v.anchored = false; op.cop.leaving = true; op.cop.age = 0; op.cop.from ??= { x: op.lz.x, z: op.lz.z }; this.leavers.push(op.cop); }
+    inc.heliOp = undefined;
+  }
+
   private tickScene(inc: Incident, dt: number, px: number, pz: number, world: ChunkManager | null) {
     const w = inc.wreck;
+    this.tickHeli(inc, dt, world);
     if (!inc.cop && inc.copState === 'drive' && inc.copDue !== undefined && inc.age >= inc.copDue) { // Ersatz für die zerstörte Streife
       inc.copDue = undefined;
       inc.cop = this.spawnResponder(SCENE_CAR, w, px, pz, true);
@@ -480,6 +619,9 @@ export class RescueService {
       if ((l.t -= dt) <= 0) { l.cordon.build.dispose(); for (const o of l.cordon.officers) this.scene.remove(o.human.group); this.lingering.splice(i, 1); }
     }
     this.protectCrews();
+    if (this.heliCool > 0) this.heliCool -= dt;
+    this.heliT -= dt;
+    if (this.heliT <= 0) { this.heliT = 2; this.maybeDispatchHeli(px, pz, world); }
     this.scanT -= dt;
     if (this.scanT <= 0) { // neue Wracks in der Nähe aufnehmen
       this.scanT = 1;
@@ -526,7 +668,9 @@ export class RescueService {
       } else if (inc.phase === 'burn') {
         w.burn = BURN_UNTIL_EXTINGUISHED;
         if (inc.t > DISPATCH_DELAY) {
-          inc.fire = this.spawnResponder(VEHICLE_SPECS.firetruck, w, px, pz, !!inc.reinforced);
+          inc.fire = this.spawnResponder(this.fireSpecFor(w), w, px, pz, !!inc.reinforced);
+          const sup = this.supportSpecFor(w);
+          if (sup && !inc.support) inc.support = this.spawnResponder(sup, w, px, pz, !!inc.reinforced);
           if (!inc.cop && inc.copState === 'drive') { // beim zweiten Mal (Feuerwehr zerstört) ist die Streife schon da
             inc.cop = this.spawnResponder(SCENE_CAR, w, px, pz, !!inc.reinforced);
             if (inc.cop) inc.cop.v.disposable = false; else inc.copState = 'scene';
@@ -537,10 +681,11 @@ export class RescueService {
         w.burn = BURN_UNTIL_EXTINGUISHED;
         let r = inc.fire;
         if (!r) { inc.phase = 'burn'; inc.t = 0; continue; }
-        if (inc.t > FIRE_RELOCATE_AFTER && !inc.fireMoved) { inc.fireMoved = true; r = inc.fire = this.relocate(r, VEHICLE_SPECS.firetruck, w, px, pz); }
-        else if ((r.jams ?? 0) >= 3 && (inc.jamMoves ?? 0) < 3) { inc.jamMoves = (inc.jamMoves ?? 0) + 1; r = inc.fire = this.relocate(r, VEHICLE_SPECS.firetruck, w, px, pz, true); } // festgefahren: an freien Platz versetzen
+        if (inc.t > FIRE_RELOCATE_AFTER && !inc.fireMoved) { inc.fireMoved = true; r = inc.fire = this.relocate(r, r.v.spec, w, px, pz); }
+        else if ((r.jams ?? 0) >= 3 && (inc.jamMoves ?? 0) < 3) { inc.jamMoves = (inc.jamMoves ?? 0) + 1; r = inc.fire = this.relocate(r, r.v.spec, w, px, pz, true); } // festgefahren: an freien Platz versetzen
         this.flashLights(r);
-        const d = driveTo(r.v, r, w.x, w.z, 10, dt, world, this.vehicles);
+        this.updateSupport(inc, w, dt, world);
+        const d = driveTo(r.v, r, w.x, w.z, w.site ? 14 : 10, dt, world, this.vehicles);
         if ((d < 12 && r.v.speed < 1.5) || inc.t > 100) { inc.phase = 'spray'; inc.t = 0; this.hooks.sound?.('spray', w.x, w.z); }
       } else if (inc.phase === 'spray') {
         const own = inc.fire, r = own ?? (lead?.fire && !lead.fire.leaving ? lead.fire : null);
@@ -555,6 +700,8 @@ export class RescueService {
         }
         if (crew) {
           crew.update(dt);
+          this.updateSupport(inc, w, dt, world);
+          if (own) own.v.ladderTo(crew.spraying ? 1 : 0, dt); // Drehleiter richtet sich beim Löschen auf, danach wieder ab
           if (crew.spraying) { inc.sprayT = (inc.sprayT ?? 0) + dt; if (inc.sprayT === dt) this.hooks.sound?.('spray', w.x, w.z); }
           const spT = w.site ? SITE_SPRAY_TIME : SPRAY_TIME;
           w.burn = Math.max(0, BURN_UNTIL_EXTINGUISHED * (1 - (inc.sprayT ?? 0) / spT));
@@ -563,6 +710,7 @@ export class RescueService {
           if (crew.done || inc.t > 190) {
             crew.dispose(); inc.fireCrew = undefined; inc.sprayT = undefined; w.burn = 0;
             if (inc.fire) { inc.fire.leaving = true; this.leavers.push(inc.fire); }
+            this.releaseSupport(inc);
             inc.phase = 'towWait'; inc.t = 0;
           }
         } else {
@@ -571,6 +719,7 @@ export class RescueService {
             w.burn = 0;
             for (let k = 0; k < 4; k++) this.hooks.smoke(w.x, w.z);
             if (inc.fire) { inc.fire.leaving = true; this.leavers.push(inc.fire); }
+            this.releaseSupport(inc);
             inc.phase = 'towWait'; inc.t = 0;
           }
         }
@@ -748,6 +897,7 @@ export class RescueService {
     w.disposable = true;
     if (inc.fire && !inc.fire.leaving) { inc.fire.leaving = true; inc.fire.from ??= { x: w.x, z: w.z }; this.leavers.push(inc.fire); }
     inc.fire = null;
+    this.releaseSupport(inc);
     this.dropRig(inc); this.dropMedics(inc); this.dropCordon(inc);
     this.wrapUp(inc);
     this.incidents.splice(i, 1);

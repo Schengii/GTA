@@ -58,6 +58,8 @@ export interface VehicleSpec {
   fixedColor?: boolean;
   /** Zivilfahrzeug mit verdecktem Blaulicht hinter Front- und Heckscheibe statt Dachbalken (nur beim Einsatz an). */
   hiddenBeacon?: boolean;
+  /** Bauart der Feuerwehr (Stil `fire`): Löschfahrzeug (ohne Angabe), Drehleiter, Tanklöschfahrzeug, Rüstwagen. */
+  fireKind?: 'pump' | 'ladder' | 'tanker' | 'rescue';
   /** Zusatzausstattung der Karosserie: Pritsche, Müllaufbau, Blaulicht usw. */
   style?: 'pickup' | 'ambulance' | 'police' | 'garbage' | 'wagon' | 'muscle' | 'cabrio' | 'limo' | 'truck' | 'fire' | 'camper' | 'armored' | 'hearse' | 'flatbed';
 }
@@ -214,6 +216,20 @@ export class Vehicle {
   burn = 0;
   /** Unsichtbarer Platzhalter für einen Gebäudebrand (der Einsatzdienst behandelt ihn wie ein brennendes Wrack, schleppt ihn aber nicht ab). */
   site = false;
+  /** Höhe des brennenden Gebäudes (nur Platzhalter `site`). */
+  siteH = 0;
+  /** Drehleiter: Leiterstellung 0 (abgelegt) bis 1 (steil aufgerichtet und ausgefahren). */
+  ladderK = 0;
+  private ladder: THREE.Group | null = null;
+  /** Leiter auf das Ziel `to` (0 oder 1) fahren (Drehleiter). */
+  ladderTo(to: number, dt: number) {
+    if (!this.ladder) return;
+    const d = to - this.ladderK;
+    this.ladderK += Math.sign(d) * Math.min(Math.abs(d), dt * 0.35);
+    const k = this.ladderK * this.ladderK * (3 - 2 * this.ladderK);
+    this.ladder.rotation.x = -k * 0.95;
+    this.ladder.scale.z = 1 + k * 0.55;
+  }
   private bodyMat: THREE.MeshPhongMaterial;
   /** Tuning (nur für eigene Fahrzeuge mit eigener Spezifikation, siehe setTune). */
   tune: Tune = emptyTune();
@@ -659,7 +675,7 @@ export class Vehicle {
 
     const bodyF = cabR - (st === 'fire' ? 0.1 : 0.25), bodyR = -L / 2;
     if (st === 'truck') this.addBoxBody(W, cabF, cabR, cabT, bodyF, bodyR, axles, bodyMat);
-    else if (st === 'fire') this.addFireBody(W, cabT, cabR, bodyF, bodyR, doorZ, bodyMat);
+    else if (st === 'fire') this.addFireBody(W, cabT, cabR, bodyF, bodyR, doorZ, bodyMat, this.spec.fireKind ?? 'pump');
     else if (st === 'flatbed') { /* nur Fahrgestell: die Ladefläche hängt `traffic/flatbedModel.ts` nach */ }
     else this.addGarbageBody(W, cabT, cabZ, bodyF, bodyR, bodyMat);
   }
@@ -687,7 +703,7 @@ export class Vehicle {
   }
 
   /** Feuerwehr: Mannschaftskabine mit zweiter Fensterreihe und Besatzung, Geräteaufbau mit Rolltoren, Warnstreifen, Drehleiter, Blaulichtbalken. */
-  private addFireBody(W: number, cabT: number, cabR: number, bF: number, bR: number, doorZ: number, bodyMat: THREE.Material) {
+  private addFireBody(W: number, cabT: number, cabR: number, bF: number, bR: number, doorZ: number, bodyMat: THREE.Material, kind: 'pump' | 'ladder' | 'tanker' | 'rescue' = 'pump') {
     const bB = 1.0, bT = 2.85, bZ = (bF + bR) / 2, bLen = bF - bR;
     // zweite Fensterreihe der Mannschaftskabine
     for (const sx of [-1, 1]) this.group.add(box(0.04, 0.6, 0.85, glassMat, sx * (W / 2 + 0.005), cabT - 0.72, cabR + 0.6, false));
@@ -704,12 +720,35 @@ export class Vehicle {
     // Warnstreifen (weiß) unten und oben, Rolltor hinten
     for (const sx of [-1, 1]) for (const y of [bB + 0.12, bT - 0.1]) this.group.add(box(0.04, 0.1, bLen + 0.02, whiteBoxMat, sx * (W * 0.49 + 0.02), y, bZ, false));
     this.group.add(box(W * 0.8, bT - bB - 0.4, 0.03, chromeMat, 0, (bB + bT) / 2 + 0.1, bR - 0.02, false));
-    // Drehleiter: Drehkranz hinten, weiße Holme bis über das Fahrerhaus, Sprossen, Auflage
     const lt = bT + 0.55, l0 = bR + 0.9, l1 = cabR + 1.6, lz = (l0 + l1) / 2;
+    if (kind === 'ladder') { // Drehleiter: Drehkranz, Leiter auf eigenem Gelenk (hebt und schiebt sich beim Einsatz aus), Stützen seitlich
+      this.group.add(box(1.4, 0.5, 1.4, armorMat, 0, bT + 0.25, bR + 1.0));
+      const lad = new THREE.Group();
+      lad.position.set(0, bT + 0.55, bR + 1.0);
+      const len = l1 - l0 + 1.4;
+      for (const sx of [-1, 1]) lad.add(box(0.12, 0.18, len, whiteBoxMat, sx * 0.42, 0, len / 2 - 0.4, false));
+      for (let z = -0.2; z < len - 0.6; z += 0.36) lad.add(box(0.84, 0.06, 0.06, chromeMat, 0, 0.02, z, false));
+      lad.add(box(0.9, 0.5, 0.9, whiteBoxMat, 0, 0.3, len - 0.5, false)); // Korb
+      this.group.add(lad);
+      this.ladder = lad;
+      for (const sx of [-1, 1]) for (const z of [bR + 0.6, bF - 0.5]) this.group.add(box(0.5, 0.12, 0.5, armorMat, sx * (W / 2 + 0.28), 0.3, z, false)); // Stützteller
+    } else if (kind === 'tanker') { // Tanklöschfahrzeug: großer liegender Wassertank, Dachmonitor
+      const tl = bLen - 0.5;
+      this.part(new THREE.CylinderGeometry(1.0, 1.0, tl, 18).rotateX(Math.PI / 2), bodyMat).position.set(0, bT + 0.55, bZ);
+      for (const z of [bZ - tl * 0.3, bZ, bZ + tl * 0.3]) this.group.add(box(W * 0.9, 0.12, 0.2, whiteBoxMat, 0, bT + 0.12, z, false));
+      this.group.add(box(0.2, 0.5, 0.2, chromeMat, 0, bT + 1.7, bZ + tl * 0.3, false), box(0.12, 0.12, 0.7, chromeMat, 0, bT + 2.0, bZ + tl * 0.3 + 0.25, false));
+    } else if (kind === 'rescue') { // Rüstwagen: Dachträger mit Gerätekisten, Kranarm hinten, Seilwinde vorn
+      this.group.add(box(W * 0.9, 0.12, bLen * 0.8, chromeMat, 0, bT + 0.1, bZ, false));
+      for (const z of [bZ - bLen * 0.25, bZ + bLen * 0.1]) this.group.add(box(W * 0.7, 0.5, 0.9, whiteBoxMat, 0, bT + 0.4, z, false));
+      this.group.add(box(0.25, 1.3, 0.25, armorMat, 0, bT + 0.75, bR + 0.5, false), box(0.2, 0.2, 2.0, armorMat, 0, bT + 1.4, bR - 0.3, false));
+      this.group.add(box(W * 0.95, 0.25, 0.3, armorMat, 0, 0.55, bF + 0.9));
+    } else {
+    // Drehleiter: Drehkranz hinten, weiße Holme bis über das Fahrerhaus, Sprossen, Auflage
     this.group.add(box(1.3, 0.45, 1.3, armorMat, 0, bT + 0.22, bR + 0.9));
     for (const sx of [-1, 1]) this.group.add(box(0.12, 0.16, l1 - l0, whiteBoxMat, sx * 0.42, lt, lz, false));
     for (let z = l0 + 0.2; z < l1 - 0.1; z += 0.38) this.group.add(box(0.84, 0.06, 0.06, chromeMat, 0, lt, z, false));
     for (const sx of [-1, 1]) this.group.add(box(0.1, lt - cabT, 0.1, whiteBoxMat, sx * 0.42, (lt + cabT) / 2, l1 - 0.3, false));
+    }
     // Blaulichtbalken auf dem Fahrerhaus (Blinken über `beacon`)
     const by = cabT + 0.1, bz = cabR + 2.3;
     const fred = new THREE.MeshBasicMaterial({ color: 0x400000 }), fblue = new THREE.MeshBasicMaterial({ color: 0x000a40 });

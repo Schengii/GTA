@@ -67,7 +67,7 @@ export function createBuildingFire(env: BuildingFireEnv) {
     const y = groundHeight(b.x, b.z);
     const v = new Vehicle(VEHICLE_SPECS.sedan, b.x, b.z, 0);
     (v as { spec: VehicleSpec }).spec = { ...VEHICLE_SPECS.sedan, name: 'Gebäudebrand', width: b.w, length: b.d };
-    v.site = true; v.wrecked = true; v.burn = BURN; v.anchored = true; v.disposable = false; v.aiControlled = false;
+    v.site = true; v.siteH = b.h; v.wrecked = true; v.burn = BURN; v.anchored = true; v.disposable = false; v.aiControlled = false;
     v.group.visible = false; v.group.position.set(b.x, y, b.z);
     scene.add(v.group); vehicles.push(v);
     sites.push({ v, box: b, y, out: 0 });
