@@ -1,10 +1,13 @@
 /**
  * Navi: Weg entlang der Straßen von der Figur zur Markierung (rein, ohne DOM). In der Stadt über das Straßennetz
- * (`traffic/netRoute.ts`), mit Start oder Ziel im Umland als Luftlinie (dort gibt es kein Raster).
+ * (`traffic/netRoute.ts`), im Umland entlang der Landstraßen (`ui/wildNav.ts`, meidet Vollsperrungen); Start oder Ziel im Umland
+ * und das andere in der Stadt: Stadtweg bis zum Stadtrand, dort Umlandweg.
  */
 import { netRoute, dirIndexOfHeading } from '../traffic/netRoute';
 import { isWild } from '../traffic/wildAccess';
 import { exitClosed, roadClosure } from '../traffic/trafficAI';
+import { wildClosure } from '../traffic/wildClosure';
+import { wildRoute } from './wildNav';
 
 export interface NavPoint { x: number; z: number }
 /** So oft wird der Weg neu berechnet (s). */
@@ -15,9 +18,30 @@ const dist = (a: NavPoint, b: NavPoint) => Math.hypot(a.x - b.x, a.z - b.z);
 export const pathLength = (path: readonly NavPoint[]) => path.reduce((s, p, i) => (i ? s + dist(path[i - 1], p) : 0), 0);
 
 /** `heading`: Blickrichtung beim Fahren (dann kein sofortiges Wenden), `null` zu Fuß. */
+/** Schrittweite (m), mit der der Stadtrand auf der Luftlinie gesucht wird. */
+const EDGE_STEP = 25;
+/** Erster Punkt auf der Strecke a→b im Umland und der Punkt davor (Stadtrand); null, wenn sie nie ins Umland kommt. */
+function cityEdge(a: NavPoint, b: NavPoint): { city: NavPoint; wild: NavPoint } | null {
+  const n = Math.max(1, Math.ceil(dist(a, b) / EDGE_STEP));
+  let prev = a;
+  for (let i = 1; i <= n; i++) {
+    const p = { x: a.x + ((b.x - a.x) * i) / n, z: a.z + ((b.z - a.z) * i) / n };
+    if (isWild(p.x, p.z)) return { city: prev, wild: p };
+    prev = p;
+  }
+  return null;
+}
+
 export function navPath(px: number, pz: number, tx: number, tz: number, heading: number | null): NavPoint[] {
   const from = { x: px, z: pz }, to = { x: tx, z: tz };
-  if (isWild(px, pz) || isWild(tx, tz)) return [from, to];
+  const wildFrom = isWild(px, pz), wildTo = isWild(tx, tz);
+  if (wildFrom && wildTo) return wildRoute(from, to, wildClosure.stretches);
+  if (wildFrom || wildTo) {
+    const e = wildFrom ? cityEdge(to, from) : cityEdge(from, to);
+    if (!e) return [from, to];
+    if (wildTo) return [...navPath(px, pz, e.city.x, e.city.z, heading), ...wildRoute(e.wild, to, wildClosure.stretches)];
+    return [...wildRoute(from, e.wild, wildClosure.stretches), ...navPath(e.city.x, e.city.z, tx, tz, null)];
+  }
   const dir = heading === null ? -1 : dirIndexOfHeading(heading), shut = roadClosure.at;
   let nodes = shut && !shut(tx, tz) ? netRoute(px, pz, tx, tz, dir, (i, j, dx, dz) => exitClosed(i, j, { dx, dz }, shut)) : [];
   if (!nodes.length) nodes = netRoute(px, pz, tx, tz, dir); // keine Sperre, Ziel darin oder nur durch sie erreichbar

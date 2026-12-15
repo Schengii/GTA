@@ -30,12 +30,13 @@ export interface DutyCtx {
 
 export const DUTY_WAIT = 4;
 /** Stillstand neben dem Ziel: Abstand und Höchsttempo; Einsteigen bzw. Löschen dauert so lange. */
-export const ARRIVE_DIST = { ambulance: 9, fire: 15, police: 10 } as const;
+export const ARRIVE_DIST = { ambulance: 9, fire: 15, police: 10, tow: 11 } as const;
 export const STOP_SPEED = 2;
+export const TOW_LOAD_TIME = 7;
 export const LOAD_TIME = 3, EXTINGUISH_TIME = 6, ARREST_TIME = 3;
 /** Fluchtwagen gilt als gestellt, wenn seine Lebenspunkte darunter fallen; entkommen ab dieser Entfernung. */
 export const SUSPECT_BROKEN = 45, ESCAPE_DIST = 300;
-export const BASE_PAY = { ambulance: 200, fire: 250, police: 350 } as const;
+export const BASE_PAY = { ambulance: 200, fire: 250, police: 350, tow: 220 } as const;
 export const MAX_LEVEL = 10;
 
 const dist = (a: { x: number; z: number }, b: { x: number; z: number }) => Math.hypot(a.x - b.x, a.z - b.z);
@@ -43,7 +44,7 @@ const dist = (a: { x: number; z: number }, b: { x: number; z: number }) => Math.
 /** Belohnung: Grundbetrag der Art, je Stufe 20 % mehr (bis Stufe 10), dazu Strecke beim Rettungswagen. */
 export function dutyPay(kind: DutyKind, level: number, meters = 0): number {
   const l = Math.min(level, MAX_LEVEL);
-  return Math.round((BASE_PAY[kind] + (kind === 'ambulance' ? meters * 0.3 : 0)) * (1 + 0.2 * (l - 1)));
+  return Math.round((BASE_PAY[kind] + (kind === 'ambulance' || kind === 'tow' ? meters * 0.3 : 0)) * (1 + 0.2 * (l - 1)));
 }
 
 
@@ -61,13 +62,13 @@ export class DutyJob {
   private haul = 0;
 
   /** `hospital`: Ziel des Rettungswagens; `valid`: ob ein Einsatzort taugt (z. B. nur Stadtstraßen). */
-  constructor(private hospital: { x: number; z: number }, private valid: (x: number, z: number) => boolean = () => true, private rand: () => number = Math.random) {}
+  constructor(private hospital: { x: number; z: number }, private valid: (x: number, z: number) => boolean = () => true, private rand: () => number = Math.random, private scrapyard: (x: number, z: number) => { x: number; z: number } | null = () => null) {}
 
   /** Ziel für Marker und Anzeige. */
   get label(): string {
-    if (this.phase === 'goto') return this.kind === 'ambulance' ? 'Verletzten abholen' : this.kind === 'fire' ? 'Brand löschen' : 'Fluchtwagen stellen';
-    if (this.phase === 'work') return this.kind === 'ambulance' ? 'Verletzter steigt ein' : this.kind === 'fire' ? 'Löschen' : 'Festnahme';
-    if (this.phase === 'deliver') return 'Ins Krankenhaus bringen';
+    if (this.phase === 'goto') return this.kind === 'ambulance' ? 'Verletzten abholen' : this.kind === 'fire' ? 'Brand löschen' : this.kind === 'tow' ? 'Wrack aufladen' : 'Fluchtwagen stellen';
+    if (this.phase === 'work') return this.kind === 'ambulance' ? 'Verletzter steigt ein' : this.kind === 'fire' ? 'Löschen' : this.kind === 'tow' ? 'Wrack wird aufgeladen' : 'Festnahme';
+    if (this.phase === 'deliver') return this.kind === 'tow' ? 'Zum Schrottplatz bringen' : 'Ins Krankenhaus bringen';
     return '';
   }
   get busy() { return this.phase === 'goto' || this.phase === 'work' || this.phase === 'deliver'; }
@@ -121,11 +122,12 @@ export class DutyJob {
     }
     if (this.phase === 'work') {
       if (!near) { this.progress = Math.max(0, this.progress - dt / 2); return null; } // weggefahren: Fortschritt schwindet
-      this.progress += dt / (this.kind === 'ambulance' ? LOAD_TIME : EXTINGUISH_TIME);
+      this.progress += dt / (this.kind === 'ambulance' ? LOAD_TIME : this.kind === 'tow' ? TOW_LOAD_TIME : EXTINGUISH_TIME);
       if (this.progress < 1) return null;
       if (this.kind === 'fire') return this.finish();
-      this.haul = dist(this.target, this.hospital);
-      this.target = { ...this.hospital };
+      const drop = this.kind === 'tow' ? this.scrapyard(this.target.x, this.target.z) ?? this.hospital : this.hospital;
+      this.haul = dist(this.target, drop);
+      this.target = { ...drop };
       this.timeLeft = Math.round(this.haul / 9 + 30);
       this.phase = 'deliver';
       return { type: 'loaded' };

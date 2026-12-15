@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { DutyJob, dutyPay, EXTINGUISH_TIME, LOAD_TIME, type DutyCtx, type DutyEvent } from './duty';
+import { DutyJob, dutyPay, EXTINGUISH_TIME, LOAD_TIME, TOW_LOAD_TIME, type DutyCtx, type DutyEvent } from './duty';
 
 const HOSP = { x: -500, z: -300 };
 const seq = (vals: number[]) => { let i = 0; return () => vals[i++ % vals.length]; };
@@ -85,6 +85,24 @@ describe('Einsatzfahrten', () => {
     expect(job.busy).toBe(true);
     expect(run(job, { ...c, kind: null }, 1)[0]).toEqual({ type: 'cancel' });
     expect(job.phase).toBe('off');
+  });
+
+  it('Abschleppdienst: Wrack aufladen dauert, dann zum Schrottplatz, Bezahlung nach Strecke', () => {
+    const SCRAP = { x: 500, z: 0 };
+    const job = new DutyJob(HOSP, () => true, seq([0.5, 0.25]), () => SCRAP);
+    const c: DutyCtx = { kind: 'tow', x: 0, z: 0, speed: 0 };
+    expect(run(job, c, 40).map((e) => e.type)).toEqual(['offer']);
+    expect(job.label).toBe('Wrack aufladen');
+    c.x = job.target.x + 3; c.z = job.target.z;
+    expect(run(job, c, 1)[0].type).toBe('arrived');
+    expect(run(job, c, Math.ceil(TOW_LOAD_TIME / 0.1) - 5)).toEqual([]); // noch nicht fertig
+    expect(run(job, c, 10).map((e) => e.type)).toEqual(['loaded']);
+    expect(job.target).toEqual(SCRAP);
+    expect(job.label).toBe('Zum Schrottplatz bringen');
+    c.x = SCRAP.x; c.z = SCRAP.z;
+    const done = run(job, c, 1)[0];
+    expect(done.type).toBe('done');
+    if (done.type === 'done') expect(done.pay).toBeGreaterThan(dutyPay('tow', 1));
   });
 
   it('Bezahlung wächst mit der Stufe bis 10', () => {

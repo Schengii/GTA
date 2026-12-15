@@ -2,7 +2,9 @@
 import type * as THREE from 'three';
 import { Vehicle, VEHICLE_SPECS } from '../vehicles/vehicle';
 import { createHuman, randomLook } from '../npc/human';
-import { BLOCK, ROAD, HOSPITAL_BLOCK, groundHeight } from '../world/city';
+import { BLOCK, ROAD, HOSPITAL_BLOCK, groundHeight, scrapGateNear } from '../world/city';
+import { bedOf, setBed } from '../traffic/flatbedModel';
+import { BED_FRONT, BED_REAR, BED_SLIDE, BED_TILT, BED_TOP } from '../traffic/flatbedDims';
 import { CELL } from '../world/dims';
 import type { ChunkManager } from '../world/chunkManager';
 import { dispatchableAt } from '../traffic/dispatch';
@@ -32,12 +34,14 @@ export interface DutyEnv {
 }
 
 export function createDutyRunner(env: DutyEnv) {
-  const duty = new DutyJob(HOSPITAL_DROP, dispatchableAt);
+  const duty = new DutyJob(HOSPITAL_DROP, dispatchableAt, Math.random, (x, z) => scrapGateNear(x, z));
   let on = false;
   let patient: ReturnType<typeof createHuman> | null = null;
   let wreck: Vehicle | null = null;
   /** Vom Spieler gelöschte Wracks: der Rettungsdienst würde sie sonst neu entzünden; sie verschwinden aus der Ferne. */
   const doneWrecks = new WeakSet<Vehicle>();
+  /** Abschleppdienst: das aufgeladene Wrack (liegt auf der Ladefläche, nicht mehr in der Fahrzeugliste). */
+  let cargo: Vehicle | null = null;
   let suspect: { v: Vehicle; st: RouteState; aimT: number; tx: number; tz: number } | null = null;
   const { scene, vehicles, marker } = env;
   marker.visible = false;
@@ -45,6 +49,7 @@ export function createDutyRunner(env: DutyEnv) {
 
   /** Einsatzort aufräumen; der Brand bleibt nach Fehlschlag stehen und geht an den Rettungsdienst. */
   function cleanup() {
+    if (cargo) { cargo.group.removeFromParent(); cargo = null; }
     if (patient) { scene.remove(patient.group); patient = null; }
     wreck = null;
     if (suspect) { suspect.v.aiControlled = false; suspect.v.disposable = true; suspect = null; }
@@ -59,6 +64,12 @@ export function createDutyRunner(env: DutyEnv) {
       h.group.position.set(x, groundHeight(x, z), z); h.group.rotation.y = 0.8; h.fall(1);
       scene.add(h.group);
       patient = h;
+    } else if (kind === 'tow') {
+      const car = new Vehicle(VEHICLE_SPECS.sedan, t.x + 3.5, t.z + 12, 0.4);
+      scene.add(car.group); vehicles.push(car);
+      car.damage(9999); car.burn = 0; car.sync();
+      wreck = car;
+      duty.target = { x: car.x, z: car.z };
     } else if (kind === 'fire') {
       const car = new Vehicle(VEHICLE_SPECS.sedan, t.x + 18, t.z + 3.5, Math.PI / 2);
       scene.add(car.group); vehicles.push(car);
@@ -82,11 +93,22 @@ export function createDutyRunner(env: DutyEnv) {
     const ev = duty.update(dt, { kind: free ? kind : null, x: px, z: pz, speed: v?.speed ?? 0, suspect: s ? { x: s.v.x, z: s.v.z, hp: s.v.wrecked ? 0 : s.v.hp, speed: s.v.speed } : null });
     if (ev?.type === 'offer') {
       spawn(ev.kind);
-      env.banner(ev.kind === 'ambulance' ? 'EINSATZ: VERLETZTE PERSON' : ev.kind === 'fire' ? 'EINSATZ: FAHRZEUGBRAND' : 'EINSATZ: FLUCHTWAGEN STELLEN');
-    } else if (ev?.type === 'arrived') env.banner(duty.kind === 'fire' ? 'LÖSCHEN – STEHEN BLEIBEN' : 'VERLETZTER STEIGT EIN – STEHEN BLEIBEN');
-    else if (ev?.type === 'loaded') { if (patient) { scene.remove(patient.group); patient = null; } env.banner('INS KRANKENHAUS'); }
+      env.banner(ev.kind === 'ambulance' ? 'EINSATZ: VERLETZTE PERSON' : ev.kind === 'tow' ? 'EINSATZ: WRACK ABSCHLEPPEN' : ev.kind === 'fire' ? 'EINSATZ: FAHRZEUGBRAND' : 'EINSATZ: FLUCHTWAGEN STELLEN');
+    } else if (ev?.type === 'arrived') env.banner(duty.kind === 'fire' ? 'LÖSCHEN – STEHEN BLEIBEN' : duty.kind === 'tow' ? 'WRACK WIRD AUFGELADEN – STEHEN BLEIBEN' : 'VERLETZTER STEIGT EIN – STEHEN BLEIBEN');
+    else if (ev?.type === 'loaded') { if (patient) { scene.remove(patient.group); patient = null; }
+      if (duty.kind === 'tow' && wreck) {
+        const i = vehicles.indexOf(wreck); if (i >= 0) vehicles.splice(i, 1);
+        const bed = v ? bedOf(v) : null;
+        if (bed) { // Wrack liegt auf der Fläche und fährt mit
+          wreck.group.removeFromParent(); wreck.group.rotation.set(0, 0, 0);
+          wreck.group.position.set(0, BED_TOP + 0.02, (BED_FRONT + BED_REAR) / 2);
+          bed.slide.add(wreck.group); cargo = wreck;
+        } else scene.remove(wreck.group);
+        wreck = null;
+      }
+      env.banner(duty.kind === 'tow' ? 'ZUM SCHROTTPLATZ' : 'INS KRANKENHAUS'); }
     else if (ev?.type === 'done') {
-      if (wreck) { wreck.burn = Math.min(wreck.burn, 6); doneWrecks.add(wreck); wreck.disposable = true; }
+      if (wreck && duty.kind === 'fire') { wreck.burn = Math.min(wreck.burn, 6); doneWrecks.add(wreck); wreck.disposable = true; }
       cleanup();
       env.pay(ev.pay);
       env.banner(`EINSATZ ERLEDIGT · STUFE ${ev.level}  +${ev.pay}`);
@@ -104,7 +126,12 @@ export function createDutyRunner(env: DutyEnv) {
       driveRoute(d.v, d.st, d.tx, d.tz, 8, dt, env.city);
     }
     // Löschen: Flammen werden mit dem Fortschritt kleiner
-    if (wreck && duty.phase === 'work') wreck.burn = Math.max(0.5, 10 * (1 - duty.progress));
+    // Abschleppdienst: Ladefläche kippt und schiebt sich beim Aufladen aus, danach liegt sie wieder flach
+    if (v && duty.kind === 'tow') {
+      const k = duty.phase === 'work' ? Math.sin(Math.PI * Math.min(1, duty.progress)) : 0;
+      if (bedOf(v)) setBed(v, BED_TILT * k, BED_SLIDE * k);
+    }
+    if (wreck && duty.kind === 'fire' && duty.phase === 'work') wreck.burn = Math.max(0.5, 10 * (1 - duty.progress));
 
     const busy = duty.busy;
     marker.visible = busy && duty.kind !== 'police';
