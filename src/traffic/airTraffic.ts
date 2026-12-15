@@ -3,6 +3,7 @@ import { AIRPORT_CENTER, RUNWAY, TAXI_Z } from '../world/airport';
 import { airportY } from '../world/terrain';
 import { PoliceHeli } from '../npc/helicopter';
 import { buildPlane } from '../vehicles/aircraft';
+import { AIR_HP, CRASH_G, type AirTarget } from '../combat/airTarget';
 
 /** Wegpunkt: Position relativ zur Flughafenhöhe, Zielgeschwindigkeit, Wartezeit nach Ankunft. */
 interface Key { x: number; y: number; z: number; v: number; wait?: number }
@@ -32,6 +33,11 @@ class Plane {
   private wait = 0;
   /** Sekunden bis zum (Neu-)Start. */
   idle: number;
+  hp: number = AIR_HP.plane;
+  /** Abgeschossen: stürzt ab; nach dem Aufschlag meldet `onImpact`, dann verschwindet die Maschine. */
+  crashing = false;
+  onImpact: ((p: Plane) => void) | null = null;
+  private fall = 0;
 
   constructor(color: number, jet: boolean, readonly s: number, delay: number) {
     this.group = buildPlane(color, jet, s);
@@ -39,10 +45,32 @@ class Plane {
     this.idle = delay;
   }
 
+  damage(n: number): 'hit' | 'killed' {
+    if (this.crashing || !this.group.visible) return 'hit';
+    this.hp -= n;
+    if (this.hp > 0) return 'hit';
+    this.crashing = true; this.fall = 0;
+    return 'killed';
+  }
+
+  private crash(dt: number, y0: number) {
+    this.fall += CRASH_G * 0.7 * dt;
+    const d = this.group.userData.dir as { dx: number; dz: number } | undefined, h = d ? Math.hypot(d.dx, d.dz) || 1 : 1;
+    const v = Math.max(this.speed, 20) * 0.8;
+    if (d) { this.x += (d.dx / h) * v * dt; this.z += (d.dz / h) * v * dt; }
+    this.y -= this.fall * dt;
+    this.group.position.set(this.x, this.y, this.z);
+    this.group.rotation.order = 'YXZ';
+    this.group.rotation.x = Math.min(0.9, this.group.rotation.x + dt * 0.5);
+    this.group.rotation.z += dt * 1.6;
+    if (this.y <= y0 + 1.5) { this.crashing = false; this.onImpact?.(this); this.destroy(); }
+  }
+
   /** Maschine zerstört: verschwindet und startet nach einer Pause neu. */
-  destroy() { this.group.visible = false; this.idle = 60; this.speed = 0; }
+  destroy() { this.group.visible = false; this.idle = 60; this.speed = 0; this.hp = AIR_HP.plane; this.crashing = false; }
 
   private reset(y0: number) {
+    this.hp = AIR_HP.plane; this.crashing = false; this.group.rotation.set(0, 0, 0);
     const a = ROUTE[0];
     this.x = a.x; this.y = y0 + a.y; this.z = a.z; this.speed = a.v; this.k = 0; this.wait = 0;
     this.group.visible = true;
@@ -54,6 +82,7 @@ class Plane {
       if (this.idle <= 0) this.reset(y0);
       else return;
     }
+    if (this.crashing) { this.crash(dt, y0); return; }
     if (this.wait > 0) { this.wait -= dt; this.speed = 0; this.sync(); return; }
     const to = ROUTE[this.k + 1];
     if (!to) { this.group.visible = false; this.idle = 25 + Math.random() * 20; return; }
@@ -90,8 +119,23 @@ export class AirTraffic {
   private planes: Plane[] = [];
   private heli: PoliceHeli | null = null;
   private active = false;
+  private heliCd = 0;
+  /** Abgeschossene Maschine schlägt auf (Mitte): Explosion setzt das Spiel. */
+  onCrash: ((x: number, y: number, z: number, kind: 'plane' | 'heli') => void) | null = null;
 
   constructor(private scene: THREE.Scene) {}
+
+  /** Abschießbare Ziele: Verkehrsflugzeuge in der Luft oder am Boden und der kreisende Hubschrauber. */
+  targets(): AirTarget[] {
+    const out: AirTarget[] = [];
+    for (const p of this.planes) {
+      if (!p.group.visible) continue;
+      out.push({ x: p.x, y: p.y + 1.2 * p.s, z: p.z, r: 6 * p.s, h: 2.6 * p.s, kind: 'plane', down: p.crashing, hit: (d) => p.damage(d) });
+    }
+    const h = this.heli;
+    if (h && h.alive) out.push({ x: h.x, y: h.y, z: h.z, r: 3.2, h: 2.2, kind: 'heli', down: h.crashing, hit: (d) => h.damage(d) });
+    return out;
+  }
 
   get count() { return this.planes.filter((p) => p.group.visible).length + (this.heli ? 1 : 0); }
   get positions() { return [...this.planes.filter((p) => p.group.visible).map((p) => ({ x: p.x, z: p.z })), ...(this.heli ? [{ x: this.heli.x, z: this.heli.z }] : [])]; }
@@ -121,11 +165,16 @@ export class AirTraffic {
 
   private start() {
     this.planes = [new Plane(0x1f5fbf, true, 1.5, 3), new Plane(0xc9302c, true, 1.3, 38), new Plane(0xe0a21f, false, 0.8, 70)];
-    for (const p of this.planes) this.scene.add(p.group);
-    const y = airportY();
-    this.heli = new PoliceHeli(AIRPORT_CENTER.x + 300, AIRPORT_CENTER.z, true, y + 40, 0xe8e8f0);
-    this.scene.add(this.heli.group);
+    for (const p of this.planes) { this.scene.add(p.group); p.onImpact = (q) => this.onCrash?.(q.x, q.y, q.z, 'plane'); }
+    this.spawnHeli();
     this.active = true;
+  }
+
+  private spawnHeli() {
+    const h = new PoliceHeli(AIRPORT_CENTER.x + 300, AIRPORT_CENTER.z, true, airportY() + 40, 0xe8e8f0);
+    h.onImpact = (x) => { this.onCrash?.(x.x, x.y, x.z, 'heli'); this.scene.remove(x.group); this.heli = null; this.heliCd = 120; };
+    this.scene.add(h.group);
+    this.heli = h;
   }
 
   private stop() {
@@ -142,5 +191,6 @@ export class AirTraffic {
     const y0 = airportY();
     for (const p of this.planes) p.update(dt, y0);
     if (this.heli) this.heli.update(dt, AIRPORT_CENTER.x + 40, AIRPORT_CENTER.z - 40, y0, false, false);
+    else if ((this.heliCd -= dt) <= 0) this.spawnHeli();
   }
 }

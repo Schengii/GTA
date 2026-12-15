@@ -6,6 +6,8 @@ import { createHuman, type Human } from './human';
 import { nearestNode, nodeCoord, stepToward } from './pedGraph';
 import { BLOCK, CHUNK_SIZE } from '../world/dims';
 import type { PoliceHeli } from './helicopter';
+/** Wartezeit (s) bis zum nächsten Polizeihubschrauber nach einem Abschuss (Armee: doppelt). */
+export const HELI_RESPAWN = 60;
 import { heliForStars, heliSpeedFor, HELI_FIRE_RANGE, HELI_HOLD, HELI_SIGHT } from './heliRules';
 
 /** Hubschraubermodell: wird beim ersten Bedarf (ab 4 Sternen) nachgeladen, der Hubschrauber erscheint dann im nächsten Bild. */
@@ -335,6 +337,11 @@ export class PoliceManager {
   heli: PoliceHeli | null = null;
   /** Hubschrauber schießt: Position (x, y, z) und Ziel (x, z). */
   /** army = Kampfhubschrauber der Armee (feuert öfter und härter als der Polizeihubschrauber) */
+  /** Abgeschossener Hubschrauber schlägt auf (Mitte, Armee?): Explosion und Fahndungsfolgen setzt das Spiel. */
+  onHeliCrash: Array<(x: number, y: number, z: number, army: boolean) => void> = [];
+  /** Wartezeit (s), bis nach einem Abschuss ein neuer Hubschrauber kommt. */
+  heliCd = 0;
+  armyCd = 0;
   onHeliFire: Array<(x: number, y: number, z: number, tx: number, tz: number, army?: boolean) => void> = [];
   /** Panzergranate abgefeuert (Mündung x, y, z, Ziel). */
   onTankFire: Array<(x: number, y: number, z: number, tx: number, tz: number) => void> = [];
@@ -1168,27 +1175,29 @@ export class PoliceManager {
     // Hubschrauber
     const want = heliForStars(stars);
     if (want && !HeliCls) void loadHeli().catch(() => {});
-    if (want && !this.heli && HeliCls) {
+    this.heliCd = Math.max(0, this.heliCd - dt); this.armyCd = Math.max(0, this.armyCd - dt);
+    if (want && !this.heli && HeliCls && this.heliCd <= 0) {
       const a = Math.random() * Math.PI * 2;
       this.heli = new HeliCls(tx + Math.cos(a) * 320, tz + Math.sin(a) * 320);
+      this.heli.onImpact = (h) => { this.heliCd = HELI_RESPAWN; this.onHeliCrash.forEach((f) => f(h.x, h.y, h.z, false)); };
       this.scene.add(this.heli.group);
       for (const e of this.heli.extras) this.scene.add(e);
     }
     // Militärhubschrauber: startet am Landeplatz der Basis (nah) oder erscheint nach der Anflugzeit am Rand der Sichtweite
     const dBase = Math.hypot(tx - BASE_CENTER.x, tz - BASE_CENTER.z);
     const wantArmy = stars >= 5 && dBase < 4000 && this.milT > (dBase < 260 ? 5 : Math.min(75, dBase / 35));
-    if (wantArmy && !this.armyHeli) {
+    if (wantArmy && !this.armyHeli && this.armyCd <= 0) {
       if (!HeliCls) void loadHeli().catch(() => {});
       else if (dBase < 260) this.armyHeli = new HeliCls(BASE_PAD.x, BASE_PAD.z, true, groundHeight(BASE_PAD.x, BASE_PAD.z) + 2);
       else { const a = Math.atan2(BASE_CENTER.z - tz, BASE_CENTER.x - tx); this.armyHeli = new HeliCls(tx + Math.cos(a) * 330, tz + Math.sin(a) * 330, true); }
-      if (this.armyHeli) this.scene.add(this.armyHeli.group);
+      if (this.armyHeli) { this.scene.add(this.armyHeli.group); this.armyHeli.onImpact = (h) => { this.armyCd = HELI_RESPAWN * 2; this.onHeliCrash.forEach((f) => f(h.x, h.y, h.z, true)); }; }
     }
     const ah = this.armyHeli;
     if (ah) {
       if (!wantArmy) ah.leaving = true;
       ah.update(dt, ax, az, groundHeight(ax, az), false, false);
       const sight = this.heliSight ? this.heliSight(ah.x, ah.y - 1.4, ah.z, tx, groundHeight(tx, tz) + 1.5, tz) : true;
-      if (stars >= 5 && !ah.leaving && sight && ah.distTo(tx, tz) < HELI_FIRE_RANGE + 15) {
+      if (stars >= 5 && !ah.leaving && !ah.crashing && sight && ah.distTo(tx, tz) < HELI_FIRE_RANGE + 15) {
         ah.fireCd -= dt;
         if (ah.fireCd <= 0) { ah.fireCd = ARMY_HELI_CD[0] + Math.random() * ARMY_HELI_CD[1]; this.onHeliFire.forEach((f) => f(ah.x, ah.y - 1, ah.z, tx, tz, true)); }
       }
@@ -1199,9 +1208,9 @@ export class PoliceManager {
     if (h) {
       if (!want) h.leaving = true;
       const gy = groundHeight(tx, tz);
-      this.heliLit = !this.playerHidden && stars >= 4 && !h.leaving && h.distTo(tx, tz) < HELI_SIGHT && (this.heliSight ? this.heliSight(h.x, h.y - 1.4, h.z, tx, gy + 1.5, tz) : true);
+      this.heliLit = !this.playerHidden && stars >= 4 && !h.leaving && !h.crashing && h.distTo(tx, tz) < HELI_SIGHT && (this.heliSight ? this.heliSight(h.x, h.y - 1.4, h.z, tx, gy + 1.5, tz) : true);
       h.update(dt, ax, az, groundHeight(ax, az), phase, this.heliLit, heliSpeedFor(stars), this.night); // ohne Sicht kreist er über dem letzten bekannten Ort
-      if (stars >= 5 && !h.leaving && this.heliLit && h.distTo(tx, tz) < HELI_FIRE_RANGE) {
+      if (stars >= 5 && !h.leaving && !h.crashing && this.heliLit && h.distTo(tx, tz) < HELI_FIRE_RANGE) {
         h.fireCd -= dt;
         if (h.fireCd <= 0) { h.fireCd = 1.8 + Math.random() * 1.4; this.onHeliFire.forEach((f) => f(h.x, h.y - 1, h.z, tx, tz)); }
       }

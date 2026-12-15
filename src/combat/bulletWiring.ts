@@ -16,6 +16,7 @@ import type { Sfx } from '../audio/sfx';
 import { STAR_THRESHOLDS, type Wanted, COP_KILL_HEAT, SHOT_HEAT_MAX } from '../gameplay/wanted';
 import type { PlayerStats } from '../gameplay/health';
 import type { Foe } from '../gameplay/businessWiring';
+import { AIR_BLAST, AIR_BLAST_R, type AirTarget } from './airTarget';
 
 /** So nah (m) am Schützen trifft sein Geschoss keinen Beamten (er selbst). */
 const SHOOTER_SKIP = 0.8;
@@ -28,6 +29,7 @@ export type Hit = { t: number } & (
   | { kind: 'mark'; m: Mark }
   | { kind: 'player'; zone: Zone }
   | { kind: 'camera'; id: string }
+  | { kind: 'air'; a: AirTarget }
 );
 
 /** Kopftreffer zählen dreifach. */
@@ -71,6 +73,8 @@ export interface BulletEnv {
   onBlast?: (x: number, z: number) => void;
   /** Zielscheiben (Flugzeug-Einsätze): nur für Geschosse und Explosionen des Spielers. */
   marks?: () => readonly Mark[];
+  /** Abschießbare Flieger (Hubschrauber, Verkehrsflugzeuge): nur für Geschosse und Explosionen des Spielers. */
+  air?: () => readonly AirTarget[];
   /** Explosion an einem Einsatzziel des Militärs: keine Fahndung. */
   sanctioned?: (x: number, z: number) => boolean;
 }
@@ -108,6 +112,11 @@ export function createBulletHits(env: BulletEnv) {
       const t = rayCylinder(r, m.x, m.z, m.r, m.y0, m.y1, limit());
       if (t !== null) take({ t, kind: 'mark', m });
     }
+    if (b.owner === 'player') for (const a of env.air?.() ?? []) {
+      if (a.down || Math.hypot(a.x - ox, a.z - oz) > len + a.r) continue;
+      const t = rayCylinder(r, a.x, a.z, a.r, a.y - a.h, a.y + a.h, limit());
+      if (t !== null) take({ t, kind: 'air', a });
+    }
     if (b.owner === 'player' && env.cameraHeads) for (const c of env.cameraHeads()) { // Kameragehäuse (Würfel um die Mitte)
       if (Math.hypot(c.x - ox, c.z - oz) > len + 1) continue;
       const t = rayAabb(r, c.x - CAM_HIT, c.y - CAM_HIT, c.z - CAM_HIT, c.x + CAM_HIT, c.y + CAM_HIT, c.z + CAM_HIT, limit());
@@ -143,6 +152,17 @@ export function createBulletHits(env: BulletEnv) {
     for (let i = 0; i < 4; i++) particles.emit(x, y, z, (Math.random() - 0.5) * 3, 1 + Math.random() * 2, (Math.random() - 0.5) * 3, 0xb01818, 0.12, 0.5, 0, 0.9);
   }
 
+  /** Flieger getroffen (Geschoss oder Explosion): Schaden, Trefferanzeige und Fahndung (Polizei- und Armeehubschrauber: Beamtenmord, Zivilmaschinen: schwere Straftat). */
+  function airDamaged(a: AirTarget, dmg: number) {
+    const res = a.hit(dmg);
+    env.hitMarker(res === 'killed');
+    const cop = a.kind === 'police' || a.kind === 'army';
+    if (res === 'killed') wanted.crime(cop ? COP_KILL_HEAT * 1.5 : 2.5);
+    else if (cop) wanted.crime(0.1, SHOT_HEAT_MAX);
+    else wanted.offense(0.8, { x: a.x, z: a.z, r: 120, heard: true });
+    return res;
+  }
+
   function onHit(b: Bullet, h: Hit, px: number, py: number, pz: number) {
     const sp = Math.hypot(b.vx, b.vz) || 1;
     const dx = b.vx / sp, dz = b.vz / sp;
@@ -155,6 +175,11 @@ export function createBulletHits(env: BulletEnv) {
         particles.sparks(px, py, pz, 8);
         env.hitMarker(false);
         h.m.hit();
+        break;
+      case 'air':
+        particles.sparks(px, py, pz, 8);
+        env.sfx.crash(3);
+        airDamaged(h.a, b.damage * (h.a.kind === 'plane' ? 0.8 : 1));
         break;
       case 'camera':
         particles.sparks(px, py, pz, 10);
@@ -260,6 +285,12 @@ export function createBulletHits(env: BulletEnv) {
     for (const f of env.foes?.() ?? []) {
       const dmg = blastDamage(120, reach(f.x - x, f.z - z, f.feetY));
       if (dmg > 0 && f.hit(dmg) === 'killed') kills++;
+    }
+    for (const a of env.air?.() ?? []) { // Flieger in der Nähe der Explosion (Raketen, Granaten, Absturztrümmer)
+      if (!byPlayer || a.down) continue;
+      const d = Math.hypot(a.x - x, a.y - y, a.z - z) - a.r;
+      const dmg = blastDamage(AIR_BLAST, Math.max(0, d), AIR_BLAST_R, 3);
+      if (dmg > 0) airDamaged(a, dmg);
     }
     env.onBlast?.(x, z);
     for (const v of vehicles) {

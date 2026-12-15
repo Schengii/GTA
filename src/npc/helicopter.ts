@@ -2,6 +2,7 @@ import * as THREE from 'three';
 import { ownGeometry } from '../render/autoDispose';
 import { terrainHeight } from '../world/terrain';
 import { withAircraftModels } from '../vehicles/modelLoader';
+import { AIR_HP, CRASH_G } from '../combat/airTarget';
 
 export * from './heliRules';
 
@@ -37,11 +38,19 @@ export class PoliceHeli {
   /** Zieht ab (Fahndung vorbei). */
   leaving = false;
   alive = true;
+  /** Lebenspunkte; bei 0 stürzt der Hubschrauber ab (`crashing`), nach dem Aufschlag ist `alive` false. */
+  hp: number;
+  readonly maxHp: number;
+  crashing = false;
+  /** Wird einmal beim Aufschlag gerufen (Explosion, Aufräumen). */
+  onImpact: ((h: PoliceHeli) => void) | null = null;
+  private fall = 0;
   /** Militärhubschrauber: olivgrün, ohne Blaulicht und Suchscheinwerfer. */
   readonly army: boolean;
 
   constructor(x: number, z: number, army = false, startY?: number, bodyColor?: number) {
     this.army = army;
+    this.maxHp = this.hp = army ? AIR_HP.army : AIR_HP.heli;
     this.x = x; this.z = z; this.y = startY ?? terrainHeight(x, z) + 40;
     const g = this.group;
     withAircraftModels((m) => {
@@ -68,12 +77,37 @@ export class PoliceHeli {
   /** Lichtkegel und Bodenfleck gehören in die Szene (nicht an den Hubschrauber, weil sie zum Ziel zeigen). */
   get extras(): THREE.Object3D[] { return [this.cone, this.spot]; }
 
+  /** Schaden; beim ersten Treffer unter 0 Lebenspunkten beginnt der Absturz. */
+  damage(n: number): 'hit' | 'killed' {
+    if (this.crashing || !this.alive) return 'hit';
+    this.hp -= n;
+    if (this.hp > 0) return 'hit';
+    this.crashing = true; this.fall = 0; this.cone.visible = this.spot.visible = false;
+    return 'killed';
+  }
+
+  /** Raucht (stark beschädigt oder im Absturz). */
+  get smoking() { return this.alive && (this.crashing || this.hp < this.maxHp * 0.35); }
+
+  /** Absturz: dreht sich um die Hochachse, fällt immer schneller, schlägt auf dem Boden auf. */
+  private crash(dt: number) {
+    this.fall += CRASH_G * dt;
+    this.y -= this.fall * dt;
+    this.heading += dt * (3 + this.fall * 0.15);
+    this.x += Math.sin(this.heading) * 4 * dt; this.z += Math.cos(this.heading) * 4 * dt;
+    this.group.position.set(this.x, this.y, this.z);
+    this.group.rotation.set(0.35, this.heading, 0.5, 'YXZ');
+    this.rotor.rotation.y += dt * 25;
+    if (this.y <= terrainHeight(this.x, this.z) + 1.2) { this.crashing = false; this.alive = false; this.onImpact?.(this); }
+  }
+
   /** Abstand zum Punkt (waagerecht). */
   distTo(x: number, z: number) { return Math.hypot(this.x - x, this.z - z); }
 
   /** Fliegt Kreise um das Ziel (tx, tz); ty = Bodenhöhe dort. `flash` lässt das Blaulicht wechseln. */
   /** `night` 0 Tag … 1 Nacht: Der Lichtkegel ist nur in der Dämmerung und nachts zu sehen. */
   update(dt: number, tx: number, tz: number, ty: number, flash: boolean, lit = true, maxSpeed = 30, night = 1) {
+    if (this.crashing) { this.crash(dt); return; }
     if (!this.leaving) this.angle += dt * 0.5; // beim Abziehen in feste Richtung davonfliegen
     const R = this.leaving ? 400 : 22;
     const gx = tx + Math.cos(this.angle) * R, gz = tz + Math.sin(this.angle) * R;
