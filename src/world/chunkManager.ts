@@ -529,9 +529,12 @@ export class ChunkManager {
     }
   }
   /** Kreishindernisse, deren Mitte höchstens `reach` (plus größter Radius) von (x, z) entfernt liegt. Der Puffer wird bei jedem Aufruf wiederverwendet. */
+  /** Zusätzliche feste Hindernisse von nachgeladenen Modulen (Haltestellen-Ausstattung); je Aufruf nur nahe Teile. */
+  readonly extraColliders: Collider[] = [];
   collidersAround(x: number, z: number, reach: number): Collider[] {
     const out = this.scratch;
     out.length = 0;
+    for (const o of this.extraColliders) if (Math.abs(o.x - x) < reach + o.r && Math.abs(o.z - z) < reach + o.r) out.push(o);
     const r = reach + this.maxR;
     const i0 = Math.floor((x - r) / GRID_CELL), i1 = Math.floor((x + r) / GRID_CELL), j0 = Math.floor((z - r) / GRID_CELL), j1 = Math.floor((z + r) / GRID_CELL);
     for (let i = i0; i <= i1; i++) for (let j = j0; j <= j1; j++) {

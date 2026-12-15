@@ -2,7 +2,7 @@ import * as THREE from 'three';
 import { merge, vbox, vcyl, type Geo } from '../render/vcGeo';
 import { RAIL_H, RAIL_Z, STATIONS, platformZ, stationX } from './rail';
 import { TRAM_STOP_SPOTS } from './tramRoute';
-import { SIDEWALK_H } from './city';
+import { SIDEWALK_H, type Collider } from './city';
 import { formatClock } from '../render/daynight';
 
 /**
@@ -19,13 +19,15 @@ const hash = (a: number, b: number) => { let h = (Math.imul(Math.floor(a) | 0, 3
 const solidMat = () => new THREE.MeshLambertMaterial({ vertexColors: true });
 
 /** Wartehäuschen-Zubehör in lokalen Koordinaten (x zur Straße hin positiv, z in Fahrtrichtung). */
-function stopFurniture(p: Geo[], sx: number, sz: number) {
+type Spot = [x: number, z: number, r: number, h: number];
+function stopFurniture(p: Geo[], sx: number, sz: number): Spot[] {
   // Mülleimer mit Deckel
   p.push(vcyl(0.22, 0.2, 0.85, sx, 0, sz - 2.6, 0x3d5a3a, 8), vcyl(0.24, 0.24, 0.08, sx, 0.85, sz - 2.6, DARK, 8));
   // Fahrkartenautomat mit Bildschirm und Münzfach
   p.push(vbox(0.55, 1.5, 0.42, sx + 0.1, 0.75, sz - 3.4, BLUE), vbox(0.03, 0.34, 0.3, sx + 0.38, 1.2, sz - 3.4, 0x0a1a2a), vbox(0.03, 0.12, 0.16, sx + 0.38, 0.8, sz - 3.4, 0xc8ccd2));
   // Fahrradbügel
   for (let k = 0; k < 3; k++) { const z = sz + 4.6 + k * 0.55; p.push(vcyl(0.025, 0.025, 0.8, sx, 0, z - 0.2, 0x8c9299, 5), vcyl(0.025, 0.025, 0.8, sx, 0, z + 0.2, 0x8c9299, 5), vbox(0.05, 0.05, 0.45, sx, 0.8, z, 0x8c9299)); }
+  return [[sx, sz - 2.6, 0.25, 0.9], [sx + 0.1, sz - 3.4, 0.35, 1.5], [sx, sz + 5.15, 0.7, 0.8]];
 }
 
 interface Board { tex: THREE.CanvasTexture; ctx: CanvasRenderingContext2D; x: number; z: number; seed: number; last: string; title: string }
@@ -76,7 +78,7 @@ function nameTexture(name: string): THREE.CanvasTexture {
 }
 
 /** Bahnsteig-Ausstattung (einmal gebaut, Weltkoordinaten). Mittelpunkte der drei Bahnsteige je Bahnhof. */
-function railPlatforms(group: THREE.Group) {
+function railPlatforms(group: THREE.Group, cols: Collider[]) {
   const p: Geo[] = [];
   const plats = [{ z: RAIL_Z - 4.0, a: RAIL_Z - 2.7, b: RAIL_Z - 5.3 }, { z: platformZ(0), a: RAIL_Z + 3.0, b: RAIL_Z + 6.0 }, { z: platformZ(2), a: platformZ(2) - 3.0, b: platformZ(2) + 3.0 }];
   const top = RAIL_H + 0.05;
@@ -100,6 +102,7 @@ function railPlatforms(group: THREE.Group) {
         const z = pl.z + (pi === 0 ? 1.0 : -0.6) + (k ? 0.5 : 0);
         p.push(vcyl(0.22, 0.2, 0.85, sx + dx, top, z, 0x3d5a3a, 8), vcyl(0.24, 0.24, 0.08, sx + dx, top + 0.85, z, DARK, 8));
         const mx = sx + dx + (k ? 3.4 : -3.4);
+        cols.push({ x: sx + dx, z, r: 0.25, h: 0.9, y: top }, { x: mx, z: pl.z, r: 0.35, h: 1.5, y: top });
         p.push(vbox(0.5, 1.5, 0.5, mx, top + 0.75, pl.z, BLUE), vbox(0.3, 0.3, 0.03, mx + 0.26, top + 1.2, pl.z, 0x0a1a2a));
       }
       if (pi !== 1) for (let k = 0; k < 3; k++) { // Fahrradbügel am Ende des Bahnsteigs
@@ -112,7 +115,7 @@ function railPlatforms(group: THREE.Group) {
 }
 
 /** Wartehalle der Straßenbahn: Dach, Glas, Bank, Schild, Anzeige, Automat; lokal x zur Schiene hin. */
-function tramStop(group: THREE.Group, boards: Board[], i: number, spot: { x: number; z: number; heading: number }, tex: THREE.Texture) {
+function tramStop(group: THREE.Group, boards: Board[], i: number, spot: { x: number; z: number; heading: number }, tex: THREE.Texture, cols: Collider[]) {
   const g = new THREE.Group(); g.position.set(spot.x, SIDEWALK_H, spot.z); g.rotation.y = spot.heading;
   const p: Geo[] = [];
   for (const z of [-2.4, 2.4]) for (const x of [-1.2, 0.5]) p.push(vcyl(0.05, 0.05, 2.5, x, 0, z, STEEL, 6));
@@ -128,34 +131,38 @@ function tramStop(group: THREE.Group, boards: Board[], i: number, spot: { x: num
   const sm = new THREE.MeshBasicMaterial({ map: tex });
   for (const f of [1, -1]) { const m = new THREE.Mesh(new THREE.PlaneGeometry(0.8, 0.2), sm); m.position.set(0.9 + f * 0.032, 2.45, 4.4); m.rotation.y = f * Math.PI / 2; g.add(m); }
   newBoard('Straßenbahn', spot.x, spot.z, 9000 + i, g, -0.2, 2.3, -3.3, boards);
+  const sa = Math.sin(spot.heading), ca = Math.cos(spot.heading);
+  for (const [lx, lz, r, h] of [[-0.9, -2.0, 0.25, 0.9], [-0.6, 3.4, 0.35, 1.5], [-0.2, -3.3, 0.08, 2.6], [0.9, 4.4, 0.08, 2.9], [-1.2, -2.4, 0.07, 2.5], [-1.2, 2.4, 0.07, 2.5]] as Spot[]) cols.push({ x: spot.x + lx * ca + lz * sa, z: spot.z - lx * sa + lz * ca, r, h });
   group.add(g);
 }
 
 /** Bushaltestelle: Zubehör im lokalen Rahmen (z in Fahrtrichtung, x = -Richtung zum Gehweg), Anzeige und Leitstreifen. */
-function busStop(boards: Board[], s: { x: number; z: number; dx: number; dz: number }): THREE.Group {
+function busStop(boards: Board[], s: { x: number; z: number; dx: number; dz: number }): { g: THREE.Group; cols: Collider[] } {
   const g = new THREE.Group(); g.position.set(s.x, SIDEWALK_H, s.z); g.rotation.y = Math.atan2(s.dx, s.dz);
   const p: Geo[] = [];
-  stopFurniture(p, -4.3, 3);
+  const spots = [...stopFurniture(p, -4.3, 3), [-3.9, 0.8, 0.08, 2.6] as Spot];
+  const a = Math.atan2(s.dx, s.dz), sa = Math.sin(a), ca = Math.cos(a);
+  const cols: Collider[] = spots.map(([lx, lz, r, h]) => ({ x: s.x + lx * ca + lz * sa, z: s.z - lx * sa + lz * ca, r, h }));
   p.push(vbox(0.5, 0.012, 9, -3.75, 0.006, 4, TACTILE));
   p.push(vcyl(0.05, 0.05, 2.6, -3.9, 0, 0.8, 0x8c9299, 6), vbox(1.2, 0.8, 0.1, -3.9, 2.3, 0.8, 0x15181c));
   g.add(new THREE.Mesh(merge(p), solidMat()));
   newBoard('Bus', s.x, s.z, hash(s.x, s.z), g, -3.9, 2.3, 0.8, boards);
-  return g;
+  return { g, cols };
 }
 
 export class StopDecor {
   readonly group = new THREE.Group();
-  private stops = new Map<string, { g: THREE.Group; boards: Board[] }>();
+  private stops = new Map<string, { g: THREE.Group; boards: Board[]; cols: Collider[] }>();
   private fixed: Board[] = [];
   private tick = 0;
 
-  constructor(scene: THREE.Scene) {
+  constructor(scene: THREE.Scene, private extra: Collider[] = []) {
     this.group.name = 'stopDecor';
-    railPlatforms(this.group);
+    railPlatforms(this.group, extra);
     const canvas = document.createElement('canvas'); canvas.width = 128; canvas.height = 32;
     const c = canvas.getContext('2d')!; c.fillStyle = '#f2f4f8'; c.fillRect(0, 0, 128, 32); c.fillStyle = '#c8281c'; c.font = '700 20px sans-serif'; c.textAlign = 'center'; c.textBaseline = 'middle'; c.fillText('STRASSENBAHN', 64, 17, 120);
     const tex = new THREE.CanvasTexture(canvas); tex.colorSpace = THREE.SRGBColorSpace;
-    TRAM_STOP_SPOTS.forEach((s, i) => tramStop(this.group, this.fixed, i, s, tex));
+    TRAM_STOP_SPOTS.forEach((s, i) => tramStop(this.group, this.fixed, i, s, tex, extra));
     scene.add(this.group);
   }
 
@@ -168,10 +175,11 @@ export class StopDecor {
     for (const s of stops) {
       const k = `${Math.round(s.x)},${Math.round(s.z)}`;
       seen.add(k);
-      if (!this.stops.has(k)) { const boards: Board[] = []; const g = busStop(boards, s); this.group.add(g); this.stops.set(k, { g, boards }); }
+      if (!this.stops.has(k)) { const boards: Board[] = []; const { g, cols } = busStop(boards, s); this.group.add(g); this.extra.push(...cols); this.stops.set(k, { g, boards, cols }); }
     }
     for (const [k, v] of this.stops) if (!seen.has(k)) {
       this.group.remove(v.g);
+      for (const c of v.cols) { const i = this.extra.indexOf(c); if (i >= 0) this.extra.splice(i, 1); }
       v.g.traverse((o) => { const m = o as THREE.Mesh; if (m.isMesh) { m.geometry.dispose(); const mat = m.material as THREE.MeshBasicMaterial; mat.map?.dispose(); mat.dispose(); } });
       this.stops.delete(k);
     }
