@@ -88,6 +88,7 @@ const angleDelta = (a: number, b: number) => Math.atan2(Math.sin(b - a), Math.co
  * festgefahrenen Wagens nie führen darf (`driveRoute` gibt sie an Zwischenpunkten mit, ohne das Einreihen einzuschalten).
  */
 export function driveTo(v: Vehicle, st: DriveState, tx: number, tz: number, stop0: number, dt: number, world: ChunkManager | null, passSpeed?: number, others?: readonly Other[], nudgeOthers: readonly Other[] | undefined = others): number {
+  if (v.staged) return Math.hypot(tx - v.x, tz - v.z); // rückt gerade aus der Wache aus
   const dx = tx - v.x, dz = tz - v.z, d = Math.hypot(dx, dz);
   const stop = others && passSpeed === undefined && d < SCENE_R ? queueStop(v, tx, tz, stop0, others) : stop0;
   let want = Math.atan2(dx, dz);
@@ -206,6 +207,7 @@ export function planRoute(v: { x: number; z: number; heading: number }, tx: numb
  */
 export function driveRoute(v: Vehicle, st: RouteState, tx: number, tz: number, stop: number, dt: number, world: ChunkManager | null, others?: readonly Other[]): number {
   const dist = Math.hypot(tx - v.x, tz - v.z);
+  if (v.staged) return dist; // rückt gerade aus der Wache aus
   if (dist < 30) { st.route = undefined; return driveTo(v, st, tx, tz, stop, dt, world, undefined, others); }
   if (!st.route || !st.routeTo || Math.hypot(st.routeTo.x - tx, st.routeTo.z - tz) > 25) {
     // Start an der Kreuzung VOR dem Wagen (20 m in Fahrtrichtung), nicht an der nächsten: ein Wagen kurz hinter einer Kreuzung

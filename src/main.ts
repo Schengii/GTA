@@ -18,6 +18,7 @@ import { EjectedDrivers } from './gameplay/ejected';
 import { DebrisField } from './gameplay/debris';
 import { createVehicleDamage } from './vehicles/damageWiring';
 import { createBankAlarm, createJail, jailTime, type LockupEnv } from './gameplay/lockups';
+import type { StationRuns } from './traffic/stationRuns';
 import type { createShopHoldup } from './gameplay/holdup';
 import type { createStallRunner, createVanHeistRunner } from './gameplay/holdupWiring';
 import type { RepairCrew, RepairJob } from './traffic/repairCrew';
@@ -502,6 +503,17 @@ police.onMilitary.push(() => banner('DAS MILITÄR RÜCKT AN'));
 police.onTankWarning.push(() => banner('PANZER IN 15 SEKUNDEN'));
 police.onTrespass.push(() => { wanted.crime(3); if (!interior) banner('SPERRGEBIET! WACHEN SCHIESSEN'); }); // im Gebäude liegt die Schrift sonst über dem Kaufmenü
 police.stationsNear = (x, z, r) => city.stationsNear(x, z, r).filter((s) => !s.kind || s.kind === 'police');
+/** Sichtbares Aus- und Einrücken an Wachen (nachgeladen). */
+let stations = null as StationRuns | null;
+const stationsReady = retryLoad(() => import('./traffic/stationRuns')).then((m) => {
+  stations = m.stationRuns.current = new m.StationRuns(scene, vehicles, {
+    stations: (x, z, r) => city.stationsNear(x, z, r), blocked: curbBlocked,
+    player: () => (driving ? { x: driving.x, z: driving.z } : { x: player.position.x, z: player.position.z }),
+    isIdle: (v) => police.isIdle(v), takeIdle: (v) => police.removeIdle(v), park: (v, st) => police.parkIdle(v, st.x, st.z),
+  });
+  police.stationHook = stations;
+});
+void stationsReady.catch(() => {});
 /** Sichtlinie des Hubschraubers zum Spieler (Gebäude verdecken). */
 police.copLos = (ax, az, bx, bz) => {
   const d = Math.hypot(bx - ax, bz - az) || 1;
@@ -1417,7 +1429,7 @@ function boardVehicle(near: Vehicle) {
   swimming = false; playerHuman.swim(false, true); // aus dem Wasser in ein Boot: sofort aufrecht sitzen
   if (near.aiControlled) near.fuel = 25 + Math.random() * 75; // fremdes Auto: Tankinhalt zufällig
   fuel.resetWarn();
-  near.anchored = false; near.careful = false; // Einsatzwagen am Unfallort: der Spieler fährt ihn ganz normal
+  near.anchored = false; near.careful = false; near.staged = false; // Einsatzwagen am Unfallort: der Spieler fährt ihn ganz normal
   {
     driving = near;
     lastDriven = near;
@@ -2758,6 +2770,7 @@ function update(dt: number) {
   rescue.update(dt, player.position.x, player.position.z, city);
   medics.update(dt, player.position.x, player.position.z, city);
   dispatch.update(dt, player.position.x, player.position.z, city);
+  stations?.update(dt);
   if (phoneKit?.menu.open) { if (state !== 'playing' || phoneBlock() || interior) closePhone(); else { phoneT -= dt; if (phoneT <= 0) { phoneT = 0.5; phoneKit.view.render(); } } }
   updatePatient();
   // Verlassene, weit entfernte Fahrzeuge aufräumen
@@ -3090,7 +3103,7 @@ if (import.meta.env.DEV) input.onKeyDown((e) => {
   if (e.code === 'KeyN' && e.shiftKey) { clearSave(); stopAutosave(); location.reload(); }
 });
 
-if (import.meta.env.DEV) void Promise.allSettled([loadInterior(), loadTrams(), loadAircraftModels(), loadAirArms(), cordonReady, phoneReady, buyReady, bigMapReady, wildlifeReady, countryReady, airTrafficReady, bridgeWalkersReady, busPassengersReady, trainPassengersReady, ringTrainReady, powerReady, trainsReady, dispatchReady, holdupReady, padConnected() ? loadPad() : null]).finally(() => installDebugApi({ // Tests starten erst, wenn Innenräume und Straßenbahn da sind
+if (import.meta.env.DEV) void Promise.allSettled([loadInterior(), loadTrams(), loadAircraftModels(), loadAirArms(), cordonReady, phoneReady, buyReady, bigMapReady, wildlifeReady, countryReady, airTrafficReady, bridgeWalkersReady, busPassengersReady, trainPassengersReady, ringTrainReady, powerReady, trainsReady, dispatchReady, stationsReady, holdupReady, padConnected() ? loadPad() : null]).finally(() => installDebugApi({ // Tests starten erst, wenn Innenräume und Straßenbahn da sind
   get bounty() { return bountyRun; }, get airOps() { return airOps; }, get streetEvents() { return streetRun; },
   biz: bizRun, bizItems: () => bizItemsNow(interior?.kind ?? null).map((it) => it.label), runBizItem: (i: number) => bizItemsNow(interior?.kind ?? null)[i]?.run(),
   progress,

@@ -1,3 +1,4 @@
+import { stationRuns } from './stationRuns';
 import * as THREE from 'three';
 import { VEHICLE_SPECS, Vehicle } from '../vehicles/vehicle';
 import type { ChunkManager } from '../world/chunkManager';
@@ -125,7 +126,7 @@ export class MedicService {
         if (gone) { this.incidents.splice(i, 1); continue; }
         const busy = this.incidents.some((n) => n !== inc && n.phase === 'drive' && Math.hypot(n.ped.x - p.x, n.ped.z - p.z) < STAGGER_R); // nicht zwei Wagen gleichzeitig zur selben Stelle
         if (inc.t > (inc.dead ? DEAD_DELAY : DISPATCH_DELAY) && !busy) {
-          inc.amb = spawnOnRoad(this.scene, this.vehicles, VEHICLE_SPECS.ambulance, p.x, p.z, px, pz, EMS_LOTS);
+          inc.amb = stationRuns.current?.depart(VEHICLE_SPECS.ambulance, p.x, p.z) ?? spawnOnRoad(this.scene, this.vehicles, VEHICLE_SPECS.ambulance, p.x, p.z, px, pz, EMS_LOTS);
           if (inc.amb) { inc.phase = 'drive'; inc.t = 0; }
         }
       } else if (inc.phase === 'drive' && inc.amb) {
@@ -162,7 +163,9 @@ export class MedicService {
         this.flashLights(v, inc.dead);
         const d = driveTo(v, r, r.origin.x, r.origin.z, 4, dt, world, this.vehicles);
         leaveSlow(v, p.x, p.z);
-        if (d < 30 || inc.t > 30 || Math.hypot(v.x - px, v.z - pz) > 220) this.finish(i);
+        const home = stationRuns.current?.homeward(r, d, inc.t) ?? 'no';
+        if (home === 'taken') { inc.amb = null; this.finish(i); } // ab hier fährt er in die Wache
+        else if (home === 'no' && (d < 30 || inc.t > 30 || Math.hypot(v.x - px, v.z - pz) > 220)) this.finish(i);
       } else if (!inc.amb) this.incidents.splice(i, 1);
     }
   }
