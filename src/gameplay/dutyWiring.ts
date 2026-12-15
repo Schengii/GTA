@@ -70,8 +70,20 @@ export function createDutyRunner(env: DutyEnv) {
     clearBins();
     const t = duty.target, g = new THREE.Group(), x = t.x + ROAD / 2 + 1.2, z = t.z + ROAD / 2 + 2;
     for (let k = 0; k < 3; k++) {
-      const m = new THREE.Mesh(new THREE.CylinderGeometry(0.38, 0.32, 1.0, 10), new THREE.MeshLambertMaterial({ color: k === 1 ? 0x2f6fb5 : 0x3c8d4f }));
-      m.position.set(k * 0.9, 0.5, 0); g.add(m);
+      const col = k === 1 ? 0x2f6fb5 : 0x3c8d4f, bin = new THREE.Group();
+      const body = new THREE.Mesh(new THREE.CylinderGeometry(0.38, 0.32, 1.0, 12), new THREE.MeshLambertMaterial({ color: col }));
+      body.position.y = 0.5;
+      const rim = new THREE.Mesh(new THREE.TorusGeometry(0.385, 0.035, 6, 14), new THREE.MeshLambertMaterial({ color: 0x1d1f22 })); // Rand oben
+      rim.rotation.x = Math.PI / 2; rim.position.y = 1.0;
+      const lid = new THREE.Mesh(new THREE.CylinderGeometry(0.4, 0.4, 0.07, 12), new THREE.MeshLambertMaterial({ color: col === 0x2f6fb5 ? 0x24527f : 0x2a6a3b })); // Deckel, etwas dunkler
+      lid.position.y = 1.05;
+      const knob = new THREE.Mesh(new THREE.BoxGeometry(0.16, 0.05, 0.05), new THREE.MeshLambertMaterial({ color: 0x1d1f22 })); // Griff
+      knob.position.y = 1.11;
+      const band = new THREE.Mesh(new THREE.CylinderGeometry(0.36, 0.34, 0.06, 12), new THREE.MeshLambertMaterial({ color: 0x1d1f22 })); // Gurtband mittig
+      band.position.y = 0.5;
+      bin.add(body, rim, lid, knob, band);
+      bin.position.x = k * 0.9;
+      g.add(bin);
     }
     g.position.set(x, groundHeight(x, z), z);
     scene.add(g); bins = g;
