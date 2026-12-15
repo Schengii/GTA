@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { DutyJob, dutyPay, EXTINGUISH_TIME, LOAD_TIME, TOW_LOAD_TIME, type DutyCtx, type DutyEvent } from './duty';
+import { DutyJob, dutyPay, EXTINGUISH_TIME, LOAD_TIME, TOW_LOAD_TIME, GARBAGE_LOAD_TIME, GARBAGE_STOPS, type DutyCtx, type DutyEvent } from './duty';
 
 const HOSP = { x: -500, z: -300 };
 const seq = (vals: number[]) => { let i = 0; return () => vals[i++ % vals.length]; };
@@ -103,6 +103,26 @@ describe('Einsatzfahrten', () => {
     const done = run(job, c, 1)[0];
     expect(done.type).toBe('done');
     if (done.type === 'done') expect(done.pay).toBeGreaterThan(dutyPay('tow', 1));
+  });
+
+  it('Müllabfuhr: drei Haltestellen nacheinander, dann zur Deponie und Bezahlung', () => {
+    const DUMP = { x: 600, z: 0 };
+    const job = new DutyJob(HOSP, () => true, seq([0.5, 0.25, 0.7, 0.1, 0.3, 0.9]), () => DUMP);
+    const c: DutyCtx = { kind: 'garbage', x: 0, z: 0, speed: 0 };
+    expect(run(job, c, 40).map((e) => e.type)).toEqual(['offer']);
+    expect(job.stopsLeft).toBe(GARBAGE_STOPS);
+    const seen: string[] = [];
+    for (let k = 0; k < GARBAGE_STOPS; k++) {
+      c.x = job.target.x + 2; c.z = job.target.z;
+      seen.push(...run(job, c, 1).map((e) => e.type));
+      seen.push(...run(job, c, Math.ceil(GARBAGE_LOAD_TIME / 0.1) + 2).map((e) => e.type));
+    }
+    expect(seen).toEqual(['arrived', 'next', 'arrived', 'next', 'arrived', 'loaded']);
+    expect(job.target).toEqual(DUMP);
+    c.x = DUMP.x; c.z = DUMP.z;
+    const done = run(job, c, 1)[0];
+    expect(done.type).toBe('done');
+    if (done.type === 'done') expect(done.pay).toBeGreaterThan(dutyPay('garbage', 1));
   });
 
   it('Bezahlung wächst mit der Stufe bis 10', () => {
