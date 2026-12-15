@@ -10,7 +10,7 @@ import { groundHeight } from '../world/city';
 import { biomeAt } from '../world/terrain';
 import type { PedestrianManager, Ped } from '../npc/pedestrians';
 import { OFFICER_DAMAGE, ARMY_HELI_DAMAGE, type PoliceManager, type Officer } from '../npc/police';
-import { HELI_DAMAGE } from '../npc/helicopter';
+import { HELI_DAMAGE } from '../npc/heliRules';
 import type { Particles } from '../render/particles';
 import type { Sfx } from '../audio/sfx';
 import { STAR_THRESHOLDS, type Wanted, COP_KILL_HEAT, SHOT_HEAT_MAX } from '../gameplay/wanted';
