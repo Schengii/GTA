@@ -62,6 +62,7 @@ import type { RescueHooks, RescueService } from './traffic/rescue';
 import type { MedicService } from './traffic/medics';
 import { BRIBE, BRIBE_AMMO } from './traffic/hospitalTerms';
 import type { BusPassengers } from './traffic/busPassengers';
+import type { TrafficAI } from './traffic/trafficAI';
 import { crownFocus, skyLook, waterTime, wetUniform, windUniform } from './render/materials';
 import { showOfferLine } from './ui/hudGoals';
 import { createSpray } from './render/spray';
@@ -642,6 +643,13 @@ let shopMenu: ShopKind | null = null;
 let lastDriven: Vehicle | null = null;
 /** Gekaufte Fahrzeuge (bleiben bestehen und werden gespeichert). */
 const owned: { key: OwnedVehicle; v: Vehicle }[] = [];
+/** Bus des Spielers als Haltestellen-Partner für `BusPassengers` (braucht nur `vehicle` und `dwell`; je Bus ein Objekt, damit der Halt erkannt wird). */
+const playerBusStubs = new WeakMap<Vehicle, { vehicle: Vehicle; dwell: number }>();
+function playerBusStub(v: Vehicle) {
+  let s = playerBusStubs.get(v);
+  if (!s) playerBusStubs.set(v, s = { vehicle: v, dwell: 1 });
+  return s as unknown as TrafficAI;
+}
 /** Ab dieser Entfernung (m) von der Kamera fehlen den Fahrzeugen die Räder. */
 const WHEEL_FAR = 70;
 const OWNED_COLORS = [0xc9302c, 0x2f6fb5, 0x2f8f4f, 0x202020, 0xe8e8e8, 0x6a3fa0];
@@ -2781,7 +2789,9 @@ function update(dt: number) {
   if (!driving && !flying && !interior && !riding && gunDown() && pedestrians.intimidate(player.position.x, player.position.z, player.rotation.y) > 0) banner('ZEUGE EINGESCHÜCHTERT');
   for (const v of vehicles) if (v.wrecked && v.burn > 0 && Math.hypot(v.x - player.position.x, v.z - player.position.z) < 150) obstacles.push({ x: v.x, z: v.z }); // Fahrer umfahren Brandherde
   traffic.update(dt, player.position.x, player.position.z, city, obstacles, emergencyVehicles());
-  busPassengers?.update(dt, player.position.x, player.position.z, city.busStopsNear(player.position.x, player.position.z, 110), traffic.buses);
+  // Der vom Spieler gefahrene Linienbus zählt wie ein Verkehrsbus: hält er an einer Haltestelle, steigen Fahrgäste ein und aus
+  const playerBus = driving && driving.spec.kind === 'bus' && !driving.wrecked ? playerBusStub(driving) : null;
+  busPassengers?.update(dt, player.position.x, player.position.z, city.busStopsNear(player.position.x, player.position.z, 110), playerBus ? [...traffic.buses, playerBus] : traffic.buses);
   countryTraffic?.update(dt, player.position.x, player.position.z, city, obstacles);
   parkedCars.update(dt, player.position.x, player.position.z, city, driving);
   album.update(dt);
