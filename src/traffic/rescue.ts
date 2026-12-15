@@ -24,6 +24,20 @@ import { intersectionCenter, planDetour, roadClosure } from './trafficAI';
 const SCENE_CAR: VehicleSpec = { ...VEHICLE_SPECS.sedan, name: 'Streifenwagen', style: 'police', color: 0x1b2a4a, fixedColor: true };
 /** Abschleppwagen: gelber Pickup. */
 export const TOW_SPEC: VehicleSpec = { ...VEHICLE_SPECS.pickup, name: 'Abschleppwagen', color: 0xf2c200, fixedColor: true };
+/** Abschlepper für Streifen- und Rettungswagen: weiß-blau, blaues Einsatzlicht. */
+export const EMERGENCY_TOW_SPEC: VehicleSpec = { ...VEHICLE_SPECS.pickup, name: 'Einsatz-Abschleppwagen', color: 0xe8eef6, fixedColor: true };
+/** Kleinabschlepper für Motorräder und Roller (kleiner Wagen, orange). */
+export const SMALL_TOW_SPEC: VehicleSpec = { ...VEHICLE_SPECS.hatch, name: 'Kleinabschlepper', color: 0xe8741a, fixedColor: true };
+
+/** Welcher Abschlepper passt zum Wrack? `heavy`: Bus, LKW, Feuerwehr, Müllwagen, Abschleppwagen selbst (Großabschlepper mit Ladefläche). */
+export type TowKind = 'normal' | 'heavy' | 'emergency' | 'small';
+export function towKindFor(w: { spec: VehicleSpec }): TowKind {
+  const s = w.spec, n = s.name;
+  if (s === TOW_SPEC || s === EMERGENCY_TOW_SPEC || s === SMALL_TOW_SPEC || s === FLATBED_SPEC || s.kind === 'bus' || s.length >= 6.5 || n === 'LKW' || n === 'Feuerwehr' || n === 'Müllwagen') return 'heavy';
+  if (s.style === 'police' || s.style === 'ambulance' || n === 'Streifenwagen' || n === 'Krankenwagen' || n === 'Rettungswagen') return 'emergency';
+  if (s.kind === 'bike') return 'small';
+  return 'normal';
+}
 
 /** Wie lange ein Wrack ohne Feuerwehr brennt, bevor die Feuerwehr eintrifft (wird beim Löschen auf 0 gesetzt). */
 export const BURN_UNTIL_EXTINGUISHED = 600;
@@ -193,7 +207,8 @@ export class RescueService {
   private outfit(r: Responder | null): Responder | null {
     if (!r) return r;
     if (r.v.spec === FLATBED_SPEC) attachFlatbed(r.v);
-    if ((r.v.spec === FLATBED_SPEC || r.v.spec === TOW_SPEC) && !r.amber) r.amber = addAmber(r.v);
+    if ((r.v.spec === FLATBED_SPEC || r.v.spec === TOW_SPEC || r.v.spec === SMALL_TOW_SPEC) && !r.amber) r.amber = addAmber(r.v);
+    if (r.v.spec === EMERGENCY_TOW_SPEC && !r.amber) r.amber = addAmber(r.v, true); // blaues Einsatzlicht
     return r;
   }
 
@@ -262,7 +277,12 @@ export class RescueService {
   };
 
   private flashLights(r: Responder | null) {
-    if (r?.amber) { const on = Math.sin(this.flash * 9) > 0; r.amber.a.color.setHex(on ? 0xffb000 : 0x4a3000); r.amber.b.color.setHex(on ? 0x4a3000 : 0xffb000); return; }
+    if (r?.amber) {
+      const on = Math.sin(this.flash * (r.amber.blue ? 12 : 9)) > 0;
+      if (r.amber.blue) { r.amber.a.color.setHex(on ? 0xff3020 : 0x400000); r.amber.b.color.setHex(on ? 0x000a40 : 0x3a6bff); }
+      else { r.amber.a.color.setHex(on ? 0xffb000 : 0x4a3000); r.amber.b.color.setHex(on ? 0x4a3000 : 0xffb000); }
+      return;
+    }
     const b = r?.v.beacon;
     if (!b || !r) return;
     const on = Math.sin(this.flash * 12) > 0;
@@ -562,9 +582,9 @@ export class RescueService {
         // Der Abschleppwagen kommt erst, wenn Polizei, Rettungswagen und Feuerwehr fertig sind
         const leadTowing = lead && lead.phase !== 'haul' && lead.phase !== 'drop'; // Abschleppwagen nacheinander
         if (inc.t > TOW_DELAY && !leadTowing && (this.sceneReady(inc) || inc.t > TOW_WAIT_MAX)) {
-          const heavy = this.wantHeavy(w);
+          const kind = towKindFor(w), heavy = kind === 'heavy' || this.wantHeavy(w);
           if (heavy && inc.t < TOW_DELAY + HEAVY_WAIT && this.incidents.filter((n) => n.heavy && n.tow).length >= HEAVY_MAX) continue; // erst die laufenden Wagen fertig werden lassen (sie pendeln weiter)
-          inc.tow = this.spawnResponder(heavy ? FLATBED_SPEC : TOW_SPEC, w, px, pz, !!inc.reinforced);
+          inc.tow = this.spawnResponder(heavy ? FLATBED_SPEC : kind === 'emergency' ? EMERGENCY_TOW_SPEC : kind === 'small' ? SMALL_TOW_SPEC : TOW_SPEC, w, px, pz, !!inc.reinforced);
           if (inc.tow) { inc.heavy = heavy; inc.phase = 'towArrive'; inc.t = 0; }
         }
       } else if (inc.phase === 'towBy') {

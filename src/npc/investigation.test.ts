@@ -1,7 +1,7 @@
 import { describe, it, expect } from 'vitest';
 import * as THREE from 'three';
 import { PoliceManager } from './police';
-import { cordonReady } from './investigation';
+import { cordonReady, CORDON_LINGER } from './investigation';
 import type { Vehicle } from '../vehicles/vehicle';
 
 await cordonReady; // Absperrung wird nachgeladen
@@ -71,7 +71,9 @@ describe('Absperrung am Tatort', () => {
     expect(full).toBe(true); // vollständig aufgestellt (nicht nur auf einmal eingeblendet)
     expect(crouched).toBe(true); // Beamte bücken sich beim Abstellen
     expect(police.investigations.active).toBe(0);
-    expect(group!.parent).toBeNull(); // nach dem Einsatz weggeräumt
+    expect(group!.parent).toBe(scene); // die Absperrung bleibt noch kurz stehen ...
+    for (let t = 0; t < CORDON_LINGER + 1; t += 0.1) police.update(0.1, 0, 0, 0, 0, null);
+    expect(group!.parent).toBeNull(); // ... und wird danach weggeräumt
   });
 });
 
