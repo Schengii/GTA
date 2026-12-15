@@ -30,10 +30,12 @@ Mein GTA: Three.js/TypeScript/Vite-Browserspiel (`npm run dev`, Port 5173). Stan
 - Panzer hält bei 5 Sternen auf „normal“ nur rund 25 s; auf „leicht“ entsprechend länger (nicht gemessen). Ob normal geändert wird, entscheidet der Handtest.
 - Berliner Allee und Fotofilter am 13.12. per Bild geprüft. Der Filter „Kühl“ (`ui/photoFilter.ts`) ist kaum von „Normal“ zu unterscheiden.
 - KI-Verkehr: am 12.12. kein Hänger gemessen (6 Seeds, je 6 Stadtpunkte, Schwelle 20 s). Der Notweg `turnaroundLegs` meidet seit 13.12. Fahrzeuge (nach 25 s Warten trotzdem). Beim Rangieren hält der Wagen seit 13.12. bis zu 8 s an, wenn jemand dazwischenfährt.
-- Draw-Calls am 13.12. gesenkt: Stadtrand rund 250, Unfallort rund 325. Nächster Hebel wären das Absperrband (je Stück ein Mesh) und eine Fernstufe für Fahrzeuge.
+- Draw-Calls am 13.12. gesenkt: Stadtrand rund 250, Unfallort rund 325. Das Absperrband ist schon ein Mesh je Absperrung (`cordon.ts`); nächster Hebel wäre eine Fernstufe für Fahrzeuge, vorher messen, wie viele Draw-Calls Fahrzeuge in der Stadt ausmachen. Der große Abschleppwagen ist seit 15.12. je Material zu einem Mesh gebündelt.
 - Ruckler beim Fahren: am 12.12. gemessen (36 m/s, 1500 Bilder, GPU) Median 16,6 ms, 2 über 50 ms; Chunk-Aufbau höchstens 24 ms, also nicht die Ursache der Ausreißer. Kein Umbau.
+
+- Neu am 15.12.: Navi im Umland (`ui/wildNav.ts`, meidet Landstraßen-Sperren), Abschleppdienst als vierte Dienstart (`duty.ts`, Wrack liegt sichtbar auf der Ladefläche), Abschleppwagen im Autohaus kaufbar, Großschadenslage bis 10 Einsätze mit Pendelverkehr des großen Abschleppwagens. Handtest nötig: Balance (Bezahlung 220 $, Ladezeit 7 s, Preis 9000 $) und ob der 9 m lange Wagen vor jedem Autohaus einen Stellplatz findet.
 
 ## Nächster Schritt
 1. Handtest nach `docs/SPIELTEST.md`, dabei auch Zweirad-Sturz, Dauer des Stromausfalls und Wartezeit auf die Ringbahn; daraus Balance-Punkte ableiten.
-2. Start-Bundle bei 685,4 von 700 kB (Eisenbahn am 13.12. ins Nachladen verschoben). Nächste Kandidaten: `gameplay/business*.ts` (rund 9 kB), Hilfetext `ui/keyHelp.ts` (3 kB), Hubschrauber (3 kB).
+2. Start-Bundle bei 681,7 von 700 kB (15.12.: Unternehmen und Polizeihubschrauber ins Nachladen verschoben). Nächste Kandidaten: Fahrzeug-Spezifikationen, die nur selten gebraucht werden, und kleine Wiring-Module; jeweils mit `npm run size` messen, Rolldown spaltet gemeinsame Module sonst anders ab.
 3. CI reparieren (GitHub-Abrechnung, nur vom Konto-Inhaber).
