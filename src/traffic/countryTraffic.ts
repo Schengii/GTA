@@ -12,10 +12,12 @@ const SPECS: VehicleSpec[] = [S.pickup, S.pickup, S.suv, S.suv, S.sedan, S.wagon
 const clamp = (v: number, a: number, b: number) => Math.max(a, Math.min(b, v));
 const angleDelta = (from: number, to: number) => Math.atan2(Math.sin(to - from), Math.cos(to - from));
 /** Verzögerung (m/s²), mit der ein Wagen vor einer Sperre zum Stehen kommen soll; schwache Bremsen (Wohnmobil, LKW) brauchen Reserve. */
+/** So lange (s) steht ein Wagen vor der Sperre, bevor er hupt. */
+export const JAM_HONK_AFTER = 6;
 const SHUT_DECEL = 3.5;
 const snap = (v: number) => ROAD_OFFSET + Math.round((v - ROAD_OFFSET) / WILD_ROAD_SPACING) * WILD_ROAD_SPACING;
 
-interface Driver { vehicle: Vehicle; alongZ: boolean; sign: 1 | -1; cruise: number; line: number; /** Abstand der Spurmitte von der Straßenmitte */ lane: number; /** Wie lange der Wagen vor einer Sperre steht (s). */ stuck?: number }
+interface Driver { /** Wie lange der Wagen vor einer Sperre steht (s) und Zeit bis zur nächsten Hupe */ jam?: number; hornT?: number; vehicle: Vehicle; alongZ: boolean; sign: 1 | -1; cruise: number; line: number; /** Abstand der Spurmitte von der Straßenmitte */ lane: number; /** Wie lange der Wagen vor einer Sperre steht (s). */ stuck?: number }
 
 /**
  * Verkehr auf den Landstraßen außerhalb der Stadt: Autos fahren geradeaus auf ihrer Spur (Rechtsverkehr),
@@ -24,6 +26,8 @@ interface Driver { vehicle: Vehicle; alongZ: boolean; sign: 1 | -1; cruise: numb
 export class CountryTraffic {
   private drivers: Driver[] = [];
   private spawnTimer = 0;
+  /** Wartende Fahrer vor einer Sperre hupen (Spielcode setzt die Tonausgabe, `x`/`z` des Wagens). */
+  onHorn: ((x: number, z: number) => void) | null = null;
 
   constructor(private scene: THREE.Scene, private vehicles: Vehicle[], private target = 6) {}
 
@@ -155,6 +159,18 @@ export class CountryTraffic {
     if (nearest < Infinity) desired = Math.min(desired, Math.sqrt(2 * 7 * Math.max(0, nearest - 5))); // bremst so, dass er vor dem Hindernis steht
     const throttle = clamp((desired - fs) * 0.5, -1, 1);
     v.update(dt, { throttle: throttle < 0 && fs < 0.5 ? 0 : throttle, steer, handbrake: desired < 0.1 && fs < 1 }, world);
+    this.honk(dt, d);
+  }
+
+  /** Steht ein Wagen wegen einer Sperre länger, hupt er ab und zu (Stau vor der Absperrung). */
+  private honk(dt: number, d: Driver) {
+    if (!wildClosure.stretches.length || d.vehicle.forwardSpeed > 0.6) { d.jam = 0; return; }
+    d.jam = (d.jam ?? 0) + dt;
+    if (d.jam < JAM_HONK_AFTER) return;
+    d.hornT = (d.hornT ?? 0) - dt;
+    if (d.hornT > 0) return;
+    d.hornT = 4 + ((Math.abs(Math.round(d.vehicle.x * 7 + d.vehicle.z * 13 + d.jam)) % 50) / 10); // 4 bis 9 s, ohne Math.random
+    this.onHorn?.(d.vehicle.x, d.vehicle.z);
   }
 
   update(dt: number, px: number, pz: number, world: Parameters<Vehicle['update']>[2], peds: Pt[]) {

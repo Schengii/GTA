@@ -288,7 +288,7 @@ let trainHitCd = 0;
 /** Schaden, wenn die fahrende Straßenbahn den Spieler zu Fuß erfasst. */
 const TRAM_HIT_DAMAGE = 80;
 let countryTraffic = null as CountryTraffic | null;
-const countryReady = retryLoad(() => import('./traffic/countryTraffic')).then((m) => { countryTraffic = new m.CountryTraffic(scene, vehicles, 9); });
+const countryReady = retryLoad(() => import('./traffic/countryTraffic')).then((m) => { countryTraffic = new m.CountryTraffic(scene, vehicles, 9); countryTraffic.onHorn = (x, z) => { const d = Math.hypot(x - player.position.x, z - player.position.z); if (d < 160) sfx.carHorn(hornGain(d)); }; });
 let wildlife = null as Wildlife | null;
 const wildlifeReady = retryLoad(() => import('./world/wildlife')).then((m) => { wildlife = new m.Wildlife(scene, 14); });
 const album = new PhotoAlbum();
@@ -642,6 +642,8 @@ let shopMenu: ShopKind | null = null;
 let lastDriven: Vehicle | null = null;
 /** Gekaufte Fahrzeuge (bleiben bestehen und werden gespeichert). */
 const owned: { key: OwnedVehicle; v: Vehicle }[] = [];
+/** Ab dieser Entfernung (m) von der Kamera fehlen den Fahrzeugen die Räder. */
+const WHEEL_FAR = 70;
 const OWNED_COLORS = [0xc9302c, 0x2f6fb5, 0x2f8f4f, 0x202020, 0xe8e8e8, 0x6a3fa0];
 
 /** Stellt ein gekauftes Fahrzeug an einen Platz. Wracks und Entfernte fallen aus der Liste. */
@@ -2497,6 +2499,8 @@ function updateWorldState(dt: number, px: number, pz: number) {
     const inTunnel = tunnelFloorAt(driving ? driving.x : px, driving ? driving.z : pz) !== null && ty < 40 + 60 && (tunnelFloorAt(driving ? driving.x : px, driving ? driving.z : pz) as number) + 7 > ty;
     tunnelLight += ((inTunnel ? 0.9 : 0) - tunnelLight) * Math.min(1, dt * 4);
   }
+  // Fernstufe: Fahrzeuge weit von der Kamera ohne Räder zeichnen (Draw-Calls); mit Spielraum, damit nichts flackert
+  for (const v of vehicles) { const d = Math.hypot(v.x - camera.position.x, v.z - camera.position.z); v.setFar(v !== driving && (v.isFar ? d > WHEEL_FAR - 12 : d > WHEEL_FAR)); }
   // Fahrzeuge im Wasser werden gebremst und gehen nach wenigen Sekunden unter (Wrack)
   for (const v of vehicles) {
     if (v.wrecked || interior) continue;

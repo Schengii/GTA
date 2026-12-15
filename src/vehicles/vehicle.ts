@@ -249,6 +249,14 @@ export class Vehicle {
   /** Boote: Zeit für das Schaukeln auf den Wellen. */
   private bobT = 0;
   private spinners: THREE.Mesh[] = [];
+  /** Fernstufe: ohne Räder gezeichnet (spart je Wagen vier Draw-Calls; aus der Ferne unter der Karosserie kaum zu sehen). */
+  private far = false;
+  setFar(far: boolean) {
+    if (far === this.far) return;
+    this.far = far;
+    for (const w of this.spinners) w.visible = !far;
+  }
+  get isFar() { return this.far; }
   /** Panzer: drehbarer Turm mit Rohr (zeigt zum Ziel), sonst null. */
   turret: THREE.Group | null = null;
   /** Panzer: Bezugspunkt an der Rohrmündung (im Turm), sonst null. */
