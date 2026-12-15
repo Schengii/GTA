@@ -6,6 +6,8 @@ import { MAJOR_INCIDENTS } from './majorIncident';
 import { spawnOnRoad } from './responder';
 import { ROAD_CENTER, intersectionCenter, roadClosure } from './trafficAI';
 import { CELL } from '../world/city';
+import { ROAD_OFFSET } from '../world/terrain';
+import { wildClosure } from './wildClosure';
 import { segmentFrom } from '../world/network';
 import { Vehicle, VEHICLE_SPECS } from '../vehicles/vehicle';
 
@@ -241,4 +243,39 @@ describe('Vollsperrung bei Unfällen mit mehreren Fahrzeugen', () => {
     expect(roadClosure.at).toBeNull();
     expect(rescue.closuresBuilt).toBe(0);
   });
+});
+
+describe('Massenkarambolage im Umland', () => {
+  afterEach(() => { roadClosure.at = null; roadClosure.lines = []; wildClosure.stretches = []; });
+  it('vier Wracks auf einer Landstraße: gesperrt, großer Abschleppwagen nimmt zwei auf einmal mit, danach ist alles frei', () => {
+    restore = seedRandom(5);
+    const X = ROAD_OFFSET, Z0 = -3000; // Nordhälfte, trockenes Land
+    const scene = new THREE.Scene(), vehicles: Vehicle[] = [], notices: string[] = [];
+    const wrecks = [0, 14, 30, 46].map((dz, k) => { const w = new Vehicle(k % 2 ? VEHICLE_SPECS.van : VEHICLE_SPECS.sedan, X + (k % 2 ? 1.5 : -1.5), Z0 + dz, k % 2 ? 0.3 : Math.PI); w.damage(1000); vehicles.push(w); return w; });
+    const rescue = new RescueService(scene, vehicles, { skip: () => false, spray: () => {}, smoke: () => {}, scrapyard: () => ({ x: X, z: Z0 + 260 }), notice: (t) => notices.push(t) });
+    const px = X + 3, pz = Z0 - 90;
+    rescue.update(0.1, px, pz, null);
+    for (let k = 0; k < 12; k++) rescue.update(0.1, px, pz, null);
+    expect(wildClosure.stretches.length).toBe(1);
+    expect(roadClosure.at!(X, Z0 + 20)).toBe(true);
+    expect(roadClosure.at!(X, Z0 + 600)).toBe(false);
+    expect(roadClosure.lines.length).toBeGreaterThan(0);
+    expect(rescue.closureSpots.filter((s) => s.wild).length).toBe(2);
+    expect(rescue.closuresBuilt).toBeGreaterThan(0);
+    expect(notices.some((n) => n.startsWith('Unfall mit mehreren Fahrzeugen'))).toBe(true);
+    const flats = new Set<Vehicle>();
+    let both = false, gone = -1;
+    for (let t = 0; t < 2400 && gone < 0; t += 0.1) {
+      rescue.update(0.1, px, pz, null);
+      for (const v of vehicles) if (v.spec.style === 'flatbed') flats.add(v);
+      if (rescue.incidents.some((i) => i.flat && i.rig2 && i.phase === 'haul')) both = true;
+      if (wrecks.every((w) => !vehicles.includes(w))) gone = t;
+    }
+    expect(flats.size).toBeGreaterThan(0);
+    expect(both).toBe(true); // eines auf der Fläche, eines am Haken
+    expect(gone).toBeGreaterThan(0);
+    for (let k = 0; k < 40; k++) rescue.update(0.1, px, pz, null);
+    expect(wildClosure.stretches.length).toBe(0);
+    expect(notices.some((n) => n.startsWith('Unfallstelle freigegeben'))).toBe(true);
+  }, 120000);
 });

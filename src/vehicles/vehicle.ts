@@ -57,7 +57,7 @@ export interface VehicleSpec {
   /** Lackfarbe darf der Verkehr nicht zufällig überschreiben (Taxi, Bus). */
   fixedColor?: boolean;
   /** Zusatzausstattung der Karosserie: Pritsche, Müllaufbau, Blaulicht usw. */
-  style?: 'pickup' | 'ambulance' | 'police' | 'garbage' | 'wagon' | 'muscle' | 'cabrio' | 'limo' | 'truck' | 'fire' | 'camper' | 'armored' | 'hearse';
+  style?: 'pickup' | 'ambulance' | 'police' | 'garbage' | 'wagon' | 'muscle' | 'cabrio' | 'limo' | 'truck' | 'fire' | 'camper' | 'armored' | 'hearse' | 'flatbed';
 }
 
 export const VEHICLE_SPECS = {
@@ -593,6 +593,7 @@ export class Vehicle {
     const bodyF = cabR - (st === 'fire' ? 0.1 : 0.25), bodyR = -L / 2;
     if (st === 'truck') this.addBoxBody(W, cabF, cabR, cabT, bodyF, bodyR, axles, bodyMat);
     else if (st === 'fire') this.addFireBody(W, cabT, cabR, bodyF, bodyR, doorZ, bodyMat);
+    else if (st === 'flatbed') { /* nur Fahrgestell: die Ladefläche hängt `traffic/flatbedModel.ts` nach */ }
     else this.addGarbageBody(W, cabT, cabZ, bodyF, bodyR, bodyMat);
   }
 
@@ -754,7 +755,7 @@ export class Vehicle {
 
   private buildCar(spec: VehicleSpec, bodyMat: THREE.MeshPhongMaterial) {
     if (profiledCar(spec)) { this.buildProfiledCar(spec, bodyMat); return; }
-    if (spec.style === 'truck' || spec.style === 'fire' || spec.style === 'garbage') { this.buildCabOver(spec, bodyMat); return; }
+    if (spec.style === 'truck' || spec.style === 'fire' || spec.style === 'garbage' || spec.style === 'flatbed') { this.buildCabOver(spec, bodyMat); return; }
     if (!spec.glass) { this.buildVan(spec, bodyMat); return; } // Lieferwagen, Transporter, Rettungswagen
     const { length: L, width: W } = spec;
     const bodyY = 0.35 + spec.bodyH / 2;

@@ -1,0 +1,74 @@
+import { describe, it, expect, afterEach } from 'vitest';
+import * as THREE from 'three';
+import { seedRandom } from '../testUtil';
+import { ROAD_OFFSET, WILD_ROAD_SPACING } from '../world/terrain';
+import { Vehicle, VEHICLE_SPECS } from '../vehicles/vehicle';
+import { CountryTraffic } from './countryTraffic';
+import { DETOUR_MIN, detourCrossing, inStretch, mergeStretches, roadAt, stretchEnds, stretchesFor, wildClosure } from './wildClosure';
+
+const X = ROAD_OFFSET, Z0 = 3000; // Nord-Süd-Landstraße weit im Umland
+
+describe('Sperrung auf Landstraßen', () => {
+  it('zwei Wracks hintereinander auf der Straße sperren sie zwischen den Wracks plus Abstand', () => {
+    expect(roadAt(X + 1, Z0)).not.toBeNull();
+    const s = stretchesFor([{ x: X + 1, z: Z0 }, { x: X - 1, z: Z0 + 40 }]);
+    expect(s.length).toBe(1);
+    expect(s[0].alongX).toBe(false);
+    expect(s[0].from).toBeLessThan(Z0 - 60);
+    expect(s[0].to).toBeGreaterThan(Z0 + 100);
+    expect(inStretch(s[0], X, Z0 + 20)).toBe(true);
+    expect(inStretch(s[0], X + 30, Z0 + 20)).toBe(false); // abseits der Fahrbahn
+  });
+  it('ein einzelnes Wrack sperrt nicht, außer es gehört zur Großschadenslage; weit auseinander liegende Wracks bilden keine Gruppe', () => {
+    expect(stretchesFor([{ x: X, z: Z0 }]).length).toBe(0);
+    expect(stretchesFor([{ x: X, z: Z0, force: true }]).length).toBe(1);
+    expect(stretchesFor([{ x: X, z: Z0 }, { x: X, z: Z0 + 300 }]).length).toBe(0);
+    expect(stretchesFor([{ x: X + 40, z: Z0 }, { x: X + 40, z: Z0 + 10 }]).length).toBe(0); // im Gelände, nicht auf der Straße
+  });
+  it('ein bestehender Abschnitt bleibt, solange ein Wrack darin liegt, und wächst mit neuen Wracks', () => {
+    const a = stretchesFor([{ x: X, z: Z0 }, { x: X, z: Z0 + 30 }]);
+    const stay = mergeStretches(a, [], [{ x: X, z: Z0 + 30 }]);
+    expect(stay).toEqual(a);
+    expect(mergeStretches(a, [], [])).toEqual([]);
+    const grown = mergeStretches(a, stretchesFor([{ x: X, z: Z0 + 50 }, { x: X, z: Z0 + 90 }]), [{ x: X, z: Z0 + 30 }, { x: X, z: Z0 + 50 }, { x: X, z: Z0 + 90 }]);
+    expect(grown.length).toBe(1);
+    expect(grown[0].to).toBeGreaterThan(a[0].to);
+    expect(grown[0].from).toBe(a[0].from);
+  });
+  it('Zufahrten stehen an beiden Enden und schauen in die Sperre', () => {
+    const [s] = stretchesFor([{ x: X, z: Z0 }, { x: X, z: Z0 + 30 }]);
+    const [a, b] = stretchEnds(s);
+    expect(a.dz).toBe(1); expect(b.dz).toBe(-1);
+    expect(a.z).toBe(s.from); expect(b.z).toBe(s.to);
+  });
+  it('Umleitung an der letzten Kreuzung mit Mindestabstand vor der Sperre', () => {
+    const entry = ROAD_OFFSET + 5 * WILD_ROAD_SPACING + 100;
+    const c = detourCrossing(ROAD_OFFSET + 3.2 * WILD_ROAD_SPACING, 1, entry)!;
+    expect(c).toBe(ROAD_OFFSET + 4 * WILD_ROAD_SPACING);
+    expect(entry - c).toBeGreaterThanOrEqual(DETOUR_MIN);
+    expect(detourCrossing(ROAD_OFFSET + 5.05 * WILD_ROAD_SPACING, 1, entry)).toBeNull(); // nächste Kreuzung hinter der Sperre
+    expect(detourCrossing(ROAD_OFFSET + 6 * WILD_ROAD_SPACING, -1, ROAD_OFFSET + 5 * WILD_ROAD_SPACING - 100)).toBe(ROAD_OFFSET + 5 * WILD_ROAD_SPACING);
+  });
+});
+
+describe('Überlandverkehr bei Sperrung', () => {
+  let restore = () => {};
+  afterEach(() => { restore(); wildClosure.stretches = []; });
+  it('kein Auto fährt in die gesperrte Strecke ein; sie biegen ab oder wenden', () => {
+    restore = seedRandom(11);
+    const [s] = stretchesFor([{ x: X, z: Z0 }, { x: X, z: Z0 + 40 }]);
+    wildClosure.stretches = [s];
+    const scene = new THREE.Scene(), vehicles: Vehicle[] = [];
+    const traffic = new CountryTraffic(scene, vehicles, 14);
+    // ein Auto kommt aus dem Süden auf die Sperre zu
+    const v = new Vehicle(VEHICLE_SPECS.sedan, X + 2.5, s.from - 260, 0);
+    v.aiControlled = true; v.vx = 0; v.vz = 16; vehicles.push(v); scene.add(v.group);
+    (traffic as unknown as { drivers: unknown[] }).drivers.push({ vehicle: v, alongZ: true, sign: 1, cruise: 20, line: X, lane: 2.5 });
+    let inside = 0;
+    for (let t = 0; t < 120; t += 0.1) {
+      traffic.update(0.1, X, Z0 - 600, null, []);
+      for (const o of vehicles) if (!o.wrecked && inStretch(s, o.x, o.z)) inside++;
+    }
+    expect(inside).toBe(0);
+  });
+});

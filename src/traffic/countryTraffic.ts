@@ -3,6 +3,7 @@ import { CHUNK_SIZE } from '../world/city';
 import { HW_LEN, HW_Z, highwayDist, ROAD_OFFSET, SEA_LEVEL, WILD_ROAD_SPACING, isCityChunk, terrainHeight } from '../world/terrain';
 import { VEHICLE_SPECS, Vehicle, type VehicleSpec } from '../vehicles/vehicle';
 import { LANE, laneOffset, type Pt } from './trafficAI';
+import { detourCrossing, inStretch, wildClosure } from './wildClosure';
 
 const S = VEHICLE_SPECS;
 const COLORS = [0x2f6fb5, 0x3c8d4f, 0xcfcfcf, 0x222222, 0xc9302c, 0x6e7a85, 0xe07a2f, 0xb89a6a];
@@ -12,7 +13,7 @@ const clamp = (v: number, a: number, b: number) => Math.max(a, Math.min(b, v));
 const angleDelta = (from: number, to: number) => Math.atan2(Math.sin(to - from), Math.cos(to - from));
 const snap = (v: number) => ROAD_OFFSET + Math.round((v - ROAD_OFFSET) / WILD_ROAD_SPACING) * WILD_ROAD_SPACING;
 
-interface Driver { vehicle: Vehicle; alongZ: boolean; sign: 1 | -1; cruise: number; line: number; /** Abstand der Spurmitte von der Straßenmitte */ lane: number }
+interface Driver { vehicle: Vehicle; alongZ: boolean; sign: 1 | -1; cruise: number; line: number; /** Abstand der Spurmitte von der Straßenmitte */ lane: number; /** Wie lange der Wagen vor einer Sperre steht (s). */ stuck?: number }
 
 /**
  * Verkehr auf den Landstraßen außerhalb der Stadt: Autos fahren geradeaus auf ihrer Spur (Rechtsverkehr),
@@ -48,7 +49,7 @@ export class CountryTraffic {
     const sign: 1 | -1 = Math.random() < 0.5 ? 1 : -1, inner = Math.random() < 0.45, lane = inner ? 2.75 : 6.25;
     const x = px + (Math.random() - 0.5) * 2 * 260, z = HW_Z + sign * lane;
     if (Math.abs(x) > HW_LEN - 50 || isCityChunk(Math.floor(x / CHUNK_SIZE), Math.floor(z / CHUNK_SIZE))) return false;
-    if (Math.abs(x - px) < 90 || this.vehicles.some((w) => Math.hypot(w.x - x, w.z - z) < 30)) return false;
+    if (Math.abs(x - px) < 90 || this.vehicles.some((w) => Math.hypot(w.x - x, w.z - z) < 30) || this.nearShut(x, z)) return false;
     const base = SPECS[Math.floor(Math.random() * SPECS.length)];
     const spec: VehicleSpec = base.fixedColor ? base : { ...base, color: COLORS[Math.floor(Math.random() * COLORS.length)] };
     const v = new Vehicle(spec, x, z, Math.atan2(sign, 0));
@@ -74,7 +75,7 @@ export class CountryTraffic {
       const x = (alongZ ? snap(gx) : gx) + o.x, z = (alongZ ? gz : snap(gz)) + o.z;
       if (isCityChunk(Math.floor(x / CHUNK_SIZE), Math.floor(z / CHUNK_SIZE))) continue;
       if (Math.hypot(x - px, z - pz) < 90 || terrainHeight(x, z) < SEA_LEVEL + 0.8) continue;
-      if (this.vehicles.some((w) => Math.hypot(w.x - x, w.z - z) < 25)) continue;
+      if (this.vehicles.some((w) => Math.hypot(w.x - x, w.z - z) < 25) || this.nearShut(x, z)) continue;
       const base = SPECS[Math.floor(Math.random() * SPECS.length)];
       const spec: VehicleSpec = base.fixedColor ? base : { ...base, color: COLORS[Math.floor(Math.random() * COLORS.length)] };
       const v = new Vehicle(spec, x, z, Math.atan2(d.dx, d.dz));
@@ -89,6 +90,44 @@ export class CountryTraffic {
     }
   }
 
+  /** Liegt der Punkt in oder kurz vor einer gesperrten Strecke (dort setzt kein neues Auto ein)? */
+  private nearShut(x: number, z: number) { return wildClosure.stretches.some((s) => inStretch(s, x, z, 120)); }
+
+  /**
+   * Gesperrte Strecke voraus: biegt an der letzten Kreuzung davor nach rechts ab (Umleitung, `detourCrossing`), sonst bremst der
+   * Wagen vor der Sperre und wendet nach kurzem Warten. Liefert das Höchsttempo (m/s) oder Infinity.
+   */
+  private shut(dt: number, d: Driver): number {
+    const v = d.vehicle;
+    const pos = d.alongZ ? v.z : v.x, lineNow = d.alongZ ? v.x : v.z;
+    for (const s of wildClosure.stretches) {
+      if (s.alongX === d.alongZ) { // Querstraße: die Kreuzung mit der gesperrten Straße gehört zur Sperre (Wracks liegen dort), davor anhalten und wenden
+        if (d.line < s.from - 5 || d.line > s.to + 5) continue;
+        const stop = d.sign * (s.line - pos) - (s.hw + 12);
+        if (stop <= 0 || stop > 400) continue;
+        if (v.forwardSpeed < 0.6 && stop < 30) { d.stuck = (d.stuck ?? 0) + dt; if (d.stuck > 3) { d.sign = -d.sign as 1 | -1; d.stuck = 0; } }
+        return Math.sqrt(2 * 5 * Math.max(0, stop - 2));
+      }
+      if (Math.abs(s.line - d.line) > 1 || Math.abs(lineNow - s.line) > 14) continue;
+      const entry = d.sign > 0 ? s.from : s.to, remaining = d.sign * (entry - pos);
+      if (remaining <= 0 || remaining > 900) continue;
+      const c = detourCrossing(pos, d.sign, entry);
+      if (c !== null) {
+        const dist = d.sign * (c - pos);
+        if (dist <= 3) { // Kreuzung erreicht: nach rechts auf die Querstraße
+          const dx = d.alongZ ? 0 : d.sign, dz = d.alongZ ? d.sign : 0, nx = -dz, nz = dx;
+          d.alongZ = nz !== 0; d.sign = (nx + nz) as 1 | -1; d.line = c; d.lane = LANE; d.stuck = 0;
+          return Infinity;
+        }
+        return dist < 100 ? 6 + dist * 0.45 : Infinity;
+      }
+      // keine Abzweigung: vor der Sperre anhalten, dann wenden
+      if (v.forwardSpeed < 0.6 && remaining < 40) { d.stuck = (d.stuck ?? 0) + dt; if (d.stuck > 3) { d.sign = -d.sign as 1 | -1; d.stuck = 0; } }
+      return Math.sqrt(2 * 5 * Math.max(0, remaining - 14));
+    }
+    return Infinity;
+  }
+
   private step(dt: number, d: Driver, others: Vehicle[], peds: Pt[], world: Parameters<Vehicle['update']>[2]) {
     const v = d.vehicle, fs = v.forwardSpeed;
     const dir = d.alongZ ? { dx: 0, dz: d.sign } : { dx: d.sign, dz: 0 };
@@ -98,20 +137,20 @@ export class CountryTraffic {
     const tx = d.alongZ ? laneC : v.x + dir.dx * look, tz = d.alongZ ? v.z + dir.dz * look : laneC;
     const steer = clamp(angleDelta(v.heading, Math.atan2(tx - v.x, tz - v.z)) * 2.2, -1, 1);
 
-    let desired = d.cruise;
+    let desired = Math.min(d.cruise, wildClosure.stretches.length ? this.shut(dt, d) : Infinity);
     const s = Math.sin(v.heading), c = Math.cos(v.heading);
     let nearest = Infinity;
     for (const o of others) {
       if (o === v) continue;
       const dx = o.x - v.x, dz = o.z - v.z, lz = dx * s + dz * c, lx = dx * -c + dz * s;
-      const reach = 10 + Math.max(0, fs) * 1.4;
+      const reach = 14 + Math.max(0, fs) ** 2 / 14;
       if (lz > 0.5 && lz < reach + o.spec.length / 2 && Math.abs(lx) < (v.spec.width + o.spec.width) / 2 + 0.9) nearest = Math.min(nearest, lz - o.spec.length / 2);
     }
     for (const p of peds) {
       const dx = p.x - v.x, dz = p.z - v.z, lz = dx * s + dz * c, lx = dx * -c + dz * s;
       if (lz > 0.5 && lz < 9 + Math.max(0, fs) && Math.abs(lx) < 2.6) nearest = Math.min(nearest, lz);
     }
-    if (nearest < Infinity) desired = Math.min(desired, Math.max(0, (nearest - 4) * 1.2));
+    if (nearest < Infinity) desired = Math.min(desired, Math.sqrt(2 * 7 * Math.max(0, nearest - 5))); // bremst so, dass er vor dem Hindernis steht
     const throttle = clamp((desired - fs) * 0.5, -1, 1);
     v.update(dt, { throttle: throttle < 0 && fs < 0.5 ? 0 : throttle, steer, handbrake: desired < 0.1 && fs < 1 }, world);
   }

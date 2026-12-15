@@ -21,8 +21,8 @@ const cableMat = new THREE.MeshLambertMaterial({ color: 0x222222 });
 const hookMat = new THREE.MeshLambertMaterial({ color: 0xc8c8c8 });
 
 /** Wo das Wrack hängt: hinter dem Abschleppwagen, in dessen Fahrtrichtung (`flip` = π: Wrack hängt mit dem Heck am Haken). */
-export function hitchPose(truck: { x: number; z: number; heading: number }, flip = 0) {
-  return { x: truck.x - Math.sin(truck.heading) * TOW_HITCH, z: truck.z - Math.cos(truck.heading) * TOW_HITCH, h: truck.heading + flip };
+export function hitchPose(truck: { x: number; z: number; heading: number }, flip = 0, hitch = TOW_HITCH) {
+  return { x: truck.x - Math.sin(truck.heading) * hitch, z: truck.z - Math.cos(truck.heading) * hitch, h: truck.heading + flip };
 }
 
 /** Rangieren vor dem Einhängen: Tempo (m/s), seitlicher Abstand beim Vorbeifahren, Vorfahrt über den Zielpunkt hinaus, Weg der Winde. */
@@ -34,20 +34,20 @@ export const MANEUVER_SPEED = 3.2, PASS_OFFSET = 3.4, PULL_AHEAD = 6, WINCH_PULL
 export const YIELD_AHEAD = 0.6, YIELD_MAX = 8;
 export interface Pose { x: number; z: number; h: number }
 /** Abschnitt des Rangierwegs; `pivot`: Wenden auf engem Raum (Lage und Richtung gleichmäßig überblendet). */
-interface Leg { a: Pose; b: Pose; rev: boolean; len: number; pivot?: boolean }
+export interface Leg { a: Pose; b: Pose; rev: boolean; len: number; pivot?: boolean }
 
 /**
  * Rangierweg des Abschleppwagens: an `wreck` (Lage, Ausrichtung `hT` des Abschleppens) seitlich vorbeifahren, bis vor den
  * Zielpunkt, dann rückwärts ansetzen. `side` (±1) ist die Seite, auf der vorbeigefahren wird. Rein, für Tests exportiert.
  */
-export function maneuverLegs(start: Pose, wreck: { x: number; z: number }, hT: number, side: number, pass = PASS_OFFSET, viaSide = true): Leg[] {
+export function maneuverLegs(start: Pose, wreck: { x: number; z: number }, hT: number, side: number, pass = PASS_OFFSET, viaSide = true, hitch = TOW_HITCH): Leg[] {
   const fx = Math.sin(hT), fz = Math.cos(hT), lx = fz * side, lz = -fx * side;
-  const end: Pose = { x: wreck.x + fx * (TOW_HITCH + WINCH_PULL), z: wreck.z + fz * (TOW_HITCH + WINCH_PULL), h: hT };
+  const end: Pose = { x: wreck.x + fx * (hitch + WINCH_PULL), z: wreck.z + fz * (hitch + WINCH_PULL), h: hT };
   const ahead: Pose = { x: end.x + fx * PULL_AHEAD, z: end.z + fz * PULL_AHEAD, h: hT };
   const along = (start.x - wreck.x) * fx + (start.z - wreck.z) * fz;
   const pts: { p: Pose; rev: boolean }[] = [];
   if (along < 2 && viaSide) pts.push({ p: { x: wreck.x + lx * pass, z: wreck.z + lz * pass, h: hT }, rev: false }); // noch hinter dem Wrack: seitlich vorbei
-  if (along < TOW_HITCH + WINCH_PULL + PULL_AHEAD - 1) pts.push({ p: ahead, rev: false });
+  if (along < hitch + WINCH_PULL + PULL_AHEAD - 1) pts.push({ p: ahead, rev: false });
   pts.push({ p: end, rev: true });
   const legs: Leg[] = [];
   let a = start;
@@ -92,10 +92,10 @@ export interface WreckBox { x: number; z: number; heading: number; spec: { lengt
  * Enge Straße: langsam wenden, bis das Heck zum Wrack zeigt, dann gerade rückwärts ansetzen. Eingehängt wird an dem Ende des
  * Wracks, das zum Abschleppwagen zeigt.
  */
-export function turnaroundLegs(start: Pose, wreck: { x: number; z: number; heading: number }, extra = 0): { flip: number; legs: Leg[] } {
+export function turnaroundLegs(start: Pose, wreck: { x: number; z: number; heading: number }, extra = 0, hitch = TOW_HITCH): { flip: number; legs: Leg[] } {
   const wx = Math.sin(wreck.heading), wz = Math.cos(wreck.heading);
   const flip = (start.x - wreck.x) * wx + (start.z - wreck.z) * wz >= 0 ? 0 : Math.PI;
-  const hT = wreck.heading + flip, fx = Math.sin(hT), fz = Math.cos(hT), reach = TOW_HITCH + WINCH_PULL;
+  const hT = wreck.heading + flip, fx = Math.sin(hT), fz = Math.cos(hT), reach = hitch + WINCH_PULL;
   const along = Math.max(reach + 2.5, (start.x - wreck.x) * fx + (start.z - wreck.z) * fz) + extra;
   const q: Pose = { x: wreck.x + fx * along, z: wreck.z + fz * along, h: hT };
   const e: Pose = { x: wreck.x + fx * reach, z: wreck.z + fz * reach, h: hT };
@@ -126,13 +126,13 @@ function legsClear(legs: Leg[], halfLen: number, clear: (x: number, z: number) =
  * Ganzer Plan fürs Einhängen: Rangierweg mit großzügigem, dann knappem Freiraum, sonst der Notweg (wenden) ohne Fahrzeug im Weg.
  * `free` meidet Wände, Möbel und Fahrzeuge, `clear` nur Fahrzeuge. null: gerade ist alles zugestellt.
  */
-export function planHook(truck: Parameters<typeof planTow>[0], wreck: Parameters<typeof planTow>[1], free: (x: number, z: number, r: number) => boolean, clear: (x: number, z: number, r: number) => boolean = free): { flip: number; legs: Leg[] } | null {
+export function planHook(truck: Parameters<typeof planTow>[0], wreck: Parameters<typeof planTow>[1], free: (x: number, z: number, r: number) => boolean, clear: (x: number, z: number, r: number) => boolean = free, hitch = TOW_HITCH): { flip: number; legs: Leg[] } | null {
   for (const r of TOW_CLEARANCE) {
-    const pick = planTow(truck, wreck, (x, z) => free(x, z, r));
+    const pick = planTow(truck, wreck, (x, z) => free(x, z, r), hitch);
     if (pick.legs.length) return pick;
   }
   for (const extra of TURN_EXTRA) {
-    const pick = turnaroundLegs({ x: truck.x, z: truck.z, h: truck.heading }, wreck, extra);
+    const pick = turnaroundLegs({ x: truck.x, z: truck.z, h: truck.heading }, wreck, extra, hitch);
     if (legsClear(pick.legs, truck.spec.length * 0.42, (x, z) => clear(x, z, TOW_CLEARANCE[1]))) return pick;
   }
   return null;
@@ -142,7 +142,7 @@ export function planHook(truck: Parameters<typeof planTow>[0], wreck: Parameters
  * Wie wird eingehängt? Bevorzugt an dem Ende des Wracks, auf das der Abschleppwagen zufährt (kein Wenden), und auf der Seite,
  * auf der er schon steht; sonst die anderen Varianten. Liefert `flip` und den Rangierweg (leer: einhängen, wo er steht).
  */
-export function planTow(truck: { x: number; z: number; heading: number; spec: { length: number } }, wreck: { x: number; z: number; heading: number; spec?: { length: number; width: number } }, free: (x: number, z: number) => boolean): { flip: number; legs: Leg[] } {
+export function planTow(truck: { x: number; z: number; heading: number; spec: { length: number } }, wreck: { x: number; z: number; heading: number; spec?: { length: number; width: number } }, free: (x: number, z: number) => boolean, hitch = TOW_HITCH): { flip: number; legs: Leg[] } {
   const box = wreck.spec ? (wreck as WreckBox) : undefined;
   const near = Math.abs(angleDelta(wreck.heading, truck.heading)) <= Math.PI / 2 ? 0 : Math.PI;
   const start = { x: truck.x, z: truck.z, h: truck.heading }, half = truck.spec.length * 0.42;
@@ -150,7 +150,7 @@ export function planTow(truck: { x: number; z: number; heading: number; spec: { 
     const hT = wreck.heading + flip, fx = Math.sin(hT), fz = Math.cos(hT);
     const mySide = Math.sign((truck.x - wreck.x) * fz - (truck.z - wreck.z) * fx) || 1;
     for (const [pass, via] of [[PASS_OFFSET, true], [PASS_OFFSET + 1.8, true], [0, false]] as const) for (const side of [mySide, -mySide]) {
-      const legs = maneuverLegs(start, wreck, hT, side, pass, via);
+      const legs = maneuverLegs(start, wreck, hT, side, pass, via, hitch);
       if (legsFree(legs, half, free, box)) return { flip, legs };
       if (!via) break;
     }
@@ -195,13 +195,16 @@ export class TowRig {
   /** Zeitpunkte dieser Anhänge-Szene (aus der Weglänge des Fahrers). */
   tWalk = T_WALK; tAttach = T_ATTACH; tBack = T_BACK; hookTime = HOOK_TIME;
   get flipped() { return this.flip; }
+  /** Lage des Wracks (für Geräusche). */
+  get wreckX() { return this.wreck.x; }
+  get wreckZ() { return this.wreck.z; }
 
   /**
    * `free(x, z, r)`: Platz (Radius r) für den Abschleppwagen an dieser Stelle (keine Hauswand, kein Straßenmöbel). Der Rangierweg wird damit
    * geprüft; passt keiner, hängt der Wagen von dort ein, wo er steht.
    */
-  constructor(private scene: THREE.Scene, private truck: Vehicle, private wreck: Vehicle, free: (x: number, z: number, r: number) => boolean = () => true, plan = planHook(truck, wreck, free), private clear: (x: number, z: number, r: number) => boolean = () => true) {
-    const pick = plan ?? turnaroundLegs({ x: truck.x, z: truck.z, h: truck.heading }, wreck); // zu lange zugestellt: trotzdem wenden
+  constructor(private scene: THREE.Scene, private truck: Vehicle, private wreck: Vehicle, free: (x: number, z: number, r: number) => boolean = () => true, plan: ReturnType<typeof planHook> | undefined = undefined, private clear: (x: number, z: number, r: number) => boolean = () => true, private hitch = TOW_HITCH) {
+    const pick = (plan === undefined ? planHook(truck, wreck, free, clear, hitch) : plan) ?? turnaroundLegs({ x: truck.x, z: truck.z, h: truck.heading }, wreck, 0, hitch); // zu lange zugestellt: trotzdem wenden
     this.flip = pick.flip;
     this.legs = pick.legs;
     wreck.towedBy = truck;
@@ -305,7 +308,7 @@ export class TowRig {
     d.crouch(crouch); d.animate(speed, dt);
     // Winde: Wrack gleitet an den Haken und hebt die Front an
     if (t >= this.tBack) {
-      const u = smooth((t - this.tBack) / (this.hookTime - this.tBack)), h = hitchPose(this.truck, this.flip);
+      const u = smooth((t - this.tBack) / (this.hookTime - this.tBack)), h = hitchPose(this.truck, this.flip, this.hitch);
       this.setWreckPose(this.start.x + (h.x - this.start.x) * u, this.start.z + (h.z - this.start.z) * u, this.start.h + angleDelta(this.start.h, h.h) * u, TOW_TILT * u);
       end = this.front();
     }
@@ -319,7 +322,7 @@ export class TowRig {
    */
   private trail(tilt: number) {
     const t = this.truck, w = this.wreck, L = w.spec.length / 2, ax = w.spec.length * TOW_AXLE, sn = Math.sin(t.heading), cs = Math.cos(t.heading);
-    const hx = t.x - sn * (TOW_HITCH - L), hz = t.z - cs * (TOW_HITCH - L); // Haken am Wrack
+    const hx = t.x - sn * (this.hitch - L), hz = t.z - cs * (this.hitch - L); // Haken am Wrack
     // Drehpunkt ist die Achse am Boden (die angehobene Seite hängt am Haken): Richtung vom alten Achspunkt zum Haken
     const h = w.heading + this.flip, ox = w.x - Math.sin(h) * (ax - L), oz = w.z - Math.cos(h) * (ax - L);
     let dx = hx - ox, dz = hz - oz;
