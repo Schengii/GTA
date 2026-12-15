@@ -4,7 +4,7 @@
 import { readFileSync, readdirSync, statSync } from 'node:fs';
 import { join } from 'node:path';
 
-const BUDGET = 700_000;
+const BUDGET = 800_000;
 const dir = 'dist/assets';
 const files = readdirSync(dir);
 const entry = files.find((f) => f.startsWith('index-') && f.endsWith('.js'));

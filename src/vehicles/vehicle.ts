@@ -1053,16 +1053,31 @@ export class Vehicle {
     this.group.add(box(W * 0.92, 0.35, L * 0.78, hull, 0, -0.1, -L * 0.05)); // Unterwasserschiff
     this.group.add(box(W, 0.5, L * 0.66, bodyMat, 0, 0.3, -L * 0.12)); // Rumpf
     this.part(bowGeo(W, L), bodyMat).position.set(0, 0.07, L * 0.21 - 0.01); // spitz zulaufender Bug
-    this.part(bowGeo(W * 0.9, L * 0.9), trimMat).position.set(0, 0.5, L * 0.21 - 0.01); // Vordeck
+    const deck = new THREE.MeshLambertMaterial({ color: 0xc9b28a }); // helles Teakdeck
+    this.part(bowGeo(W * 0.9, L * 0.9), deck).position.set(0, 0.5, L * 0.21 - 0.01); // Vordeck
     this.group.add(box(W * 1.01, 0.1, L * 0.66, hull, 0, 0.5, -L * 0.12, false)); // Zierstreifen
-    this.group.add(box(W * 0.9, 0.06, L * 0.72, trimMat, 0, 0.58, -L * 0.1, false)); // Deck
+    this.group.add(box(W * 0.9, 0.06, L * 0.72, deck, 0, 0.58, -L * 0.1, false)); // Deck
     this.group.add(box(W * 0.84, 0.46, 0.08, glassMat, 0, 0.88, L * 0.08, false)); // Windschutz
     this.group.add(box(0.1, 0.46, 0.1, trimMat, -W * 0.42, 0.88, L * 0.08, false), box(0.1, 0.46, 0.1, trimMat, W * 0.42, 0.88, L * 0.08, false));
-    this.group.add(box(W * 0.7, 0.3, 0.7, trimMat, 0, 0.78, -L * 0.14)); // Sitzbank
+    this.group.add(box(W * 0.7, 0.3, 0.7, whiteBoxMat, 0, 0.78, -L * 0.14)); // Sitzbank
     this.group.add(box(0.5, 0.5, 0.3, trimMat, 0, 0.8, -L * 0.5 - 0.1)); // Außenborder
     this.group.add(box(0.12, 0.5, 0.12, armorMat, 0, 0.3, -L * 0.5 - 0.1, false));
     this.group.add(box(0.3, 0.12, 0.05, headMat, 0, 0.55, L * 0.52, false));
     this.group.add(box(0.2, 0.1, 0.05, tailMat, W * 0.35, 0.6, -L * 0.5, false));
+    // Ausstattung: Steuerstand mit Lenkrad, zwei Einzelsitze, Windschutzrahmen, Reling, Klampen, Positionslichter, Heckleiter, Fender
+    this.group.add(box(W * 0.6, 0.36, 0.32, trimMat, 0, 0.8, L * 0.0)); // Steuerpult
+    this.group.add(box(0.26, 0.03, 0.26, blackMat, 0, 1.0, -0.06, false).rotateX(0.5)); // Lenkrad
+    for (const sx of [-1, 1]) {
+      this.group.add(box(0.34, 0.12, 0.36, blackMat, sx * W * 0.2, 0.76, -L * 0.1, false), box(0.34, 0.34, 0.08, blackMat, sx * W * 0.2, 0.96, -L * 0.1 - 0.2, false)); // Sitze
+      this.group.add(box(0.05, 0.05, L * 0.55, chromeMat, sx * (W / 2 - 0.04), 0.78, L * 0.02, false)); // Reling
+      this.group.add(box(0.05, 0.2, 0.05, chromeMat, sx * (W / 2 - 0.04), 0.68, L * 0.26, false), box(0.05, 0.2, 0.05, chromeMat, sx * (W / 2 - 0.04), 0.68, -L * 0.24, false));
+      this.group.add(box(0.14, 0.05, 0.05, chromeMat, sx * W * 0.3, 0.64, L * 0.3, false)); // Klampen
+      this.group.add(box(0.1, 0.08, 0.06, sx > 0 ? tailMat : new THREE.MeshBasicMaterial({ color: 0x20c040 }), sx * W * 0.3, 0.72, L * 0.34, false)); // Positionslichter (links rot, rechts grün)
+      this.group.add(box(0.16, 0.28, 0.16, whiteBoxMat, sx * (W / 2 + 0.06), 0.42, -L * 0.3, false)); // Fender
+    }
+    this.group.add(box(W * 0.88, 0.05, 0.05, chromeMat, 0, 1.12, L * 0.08, false)); // Rahmenoberkante der Scheibe
+    this.group.add(box(0.05, 0.4, 0.05, chromeMat, 0.4, 0.4, -L * 0.5 + 0.02, false), box(0.05, 0.4, 0.05, chromeMat, 0.2, 0.4, -L * 0.5 + 0.02, false)); // Badeleiter
+    this.group.add(box(0.2, 0.05, 0.05, chromeMat, 0.3, 0.5, -L * 0.5 + 0.02, false));
   }
 
   /** Militärjeep und Radpanzer: ein Mesh mit Lack-Faktoren, dazu Räder, Lichter und Bremslichter. */
@@ -1229,6 +1244,16 @@ export class Vehicle {
         this.group.add(box(W * 0.45, 0.45, 0.04, glassMat, -W * 0.15, top + 1.05, bR - 0.01, false));
         for (const x of [W * 0.28, W * 0.4]) this.group.add(box(0.04, bT - top, 0.04, chromeMat, x, (top + bT) / 2, bR - 0.08, false));
         for (let y = top + 0.2; y < bT - 0.1; y += 0.3) this.group.add(box(W * 0.12 + 0.04, 0.03, 0.03, chromeMat, W * 0.34, y, bR - 0.08, false));
+        // Sonnensegel eingerollt über der Tür, Staufachklappen, Gasflasche, Ersatzrad hinten, große Außenspiegel an der Fahrerkabine
+        this.group.add(box(0.14, 0.14, bLen * 0.55, band, -(W * 0.49 + 0.07), top + 1.62, bz - bLen * 0.1, false));
+        for (const sx of [-1, 1]) {
+          for (const k of [0.3, 0.46]) this.group.add(box(0.03, 0.42, 0.66, trimMat, sx * (W * 0.49 + 0.014), top + 0.38, bz - bLen * 0.5 + k * bLen * 0.5 + 0.1, false)); // Klappen
+          this.group.add(box(0.03, 0.04, 0.1, chromeMat, sx * (W * 0.49 + 0.025), top + 0.4, bz - bLen * 0.5 + 0.5 * bLen * 0.46 + 0.35, false));
+          this.group.add(box(0.05, 0.3, 0.05, trimMat, sx * (W / 2 + 0.12), top + 1.0, L * spec.cabinZ + L * spec.cabinLen * 0.35, false)); // Spiegelarm
+          this.group.add(box(0.09, 0.3, 0.2, blackMat, sx * (W / 2 + 0.2), top + 1.0, L * spec.cabinZ + L * spec.cabinLen * 0.35, false));
+        }
+        this.part(new THREE.CylinderGeometry(0.34, 0.34, 0.2, 14).rotateX(Math.PI / 2), wheelMat, false).position.set(W * 0.12, top + 0.75, bR - 0.15); // Ersatzrad
+        this.group.add(box(0.2, 0.2, 0.3, whiteBoxMat, -W * 0.35, 0.5, bR + 1.9, false)); // Gasflaschenkasten
         this.group.add(box(0.9, 0.28, 1.0, whiteBoxMat, 0, bT + 0.14, bz + 0.5));
         this.group.add(box(0.6, 0.08, 0.6, glassMat, 0, bT + 0.04, bz - 1.0, false));
         break;
