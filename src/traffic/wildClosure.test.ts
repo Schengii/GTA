@@ -91,4 +91,28 @@ describe('Überlandverkehr bei Sperrung', () => {
     expect(horns[0]).toBeGreaterThanOrEqual(JAM_HONK_AFTER);
     expect(run(false)).toEqual([]);
   });
+  it('nach langem Stau steigt mancher Fahrer aus und steigt bei Freigabe der Strecke wieder ein', () => {
+    const [s] = stretchesFor([{ x: X, z: Z0 }, { x: X, z: Z0 + 40 }]);
+    let exited = 0;
+    for (let k = 0; k < 9 && exited === 0; k++) {
+      wildClosure.stretches = [s];
+      const scene = new THREE.Scene(), vehicles: Vehicle[] = [];
+      const traffic = new CountryTraffic(scene, vehicles, 14);
+      const front = new Vehicle(VEHICLE_SPECS.sedan, X - 2.5, Z0 - 600 - k * 0.7, 0);
+      const v = new Vehicle(VEHICLE_SPECS.sedan, X - 2.5, Z0 - 615 - k * 0.7, 0);
+      v.aiControlled = true; vehicles.push(front, v); scene.add(front.group, v.group);
+      const drivers = (traffic as unknown as { drivers: { out?: unknown }[] }).drivers;
+      drivers.push({ vehicle: v, alongZ: true, sign: 1, cruise: 20, line: X, lane: 2.5 } as never);
+      const before = scene.children.length;
+      for (let t = 0; t < 60; t += 0.1) { front.vx = front.vz = 0; traffic.update(0.1, X, Z0 - 700, null, []); }
+      if (!drivers[0].out) continue;
+      exited++;
+      expect(scene.children.length).toBe(before + 1); // die Figur steht in der Szene
+      wildClosure.stretches = [];
+      traffic.update(0.1, X, Z0 - 700, null, []);
+      expect(drivers[0].out).toBeUndefined();
+      expect(scene.children.length).toBe(before);
+    }
+    expect(exited).toBeGreaterThan(0);
+  });
 });

@@ -2,6 +2,7 @@ import * as THREE from 'three';
 import { CHUNK_SIZE } from '../world/city';
 import { HW_LEN, HW_Z, highwayDist, ROAD_OFFSET, SEA_LEVEL, WILD_ROAD_SPACING, isCityChunk, terrainHeight } from '../world/terrain';
 import { VEHICLE_SPECS, Vehicle, type VehicleSpec } from '../vehicles/vehicle';
+import { createHuman, randomLook, type Human } from '../npc/human';
 import { LANE, laneOffset, type Pt } from './trafficAI';
 import { detourCrossing, inStretch, wildClosure } from './wildClosure';
 
@@ -14,10 +15,12 @@ const angleDelta = (from: number, to: number) => Math.atan2(Math.sin(to - from),
 /** Verzögerung (m/s²), mit der ein Wagen vor einer Sperre zum Stehen kommen soll; schwache Bremsen (Wohnmobil, LKW) brauchen Reserve. */
 /** So lange (s) steht ein Wagen vor der Sperre, bevor er hupt. */
 export const JAM_HONK_AFTER = 6;
+/** Nach so vielen Sekunden Stillstand steigt jeder dritte Fahrer aus und wartet neben dem Wagen (nur nahe am Spieler). */
+export const JAM_EXIT_AFTER = 18, EXIT_SEEN = 140;
 const SHUT_DECEL = 3.5;
 const snap = (v: number) => ROAD_OFFSET + Math.round((v - ROAD_OFFSET) / WILD_ROAD_SPACING) * WILD_ROAD_SPACING;
 
-interface Driver { /** Wie lange der Wagen vor einer Sperre steht (s) und Zeit bis zur nächsten Hupe */ jam?: number; hornT?: number; vehicle: Vehicle; alongZ: boolean; sign: 1 | -1; cruise: number; line: number; /** Abstand der Spurmitte von der Straßenmitte */ lane: number; /** Wie lange der Wagen vor einer Sperre steht (s). */ stuck?: number }
+interface Driver { /** Ausgestiegener Fahrer neben dem Wagen (Stau vor einer Sperre) */ out?: Human; /** Wie lange der Wagen vor einer Sperre steht (s) und Zeit bis zur nächsten Hupe */ jam?: number; hornT?: number; vehicle: Vehicle; alongZ: boolean; sign: 1 | -1; cruise: number; line: number; /** Abstand der Spurmitte von der Straßenmitte */ lane: number; /** Wie lange der Wagen vor einer Sperre steht (s). */ stuck?: number }
 
 /**
  * Verkehr auf den Landstraßen außerhalb der Stadt: Autos fahren geradeaus auf ihrer Spur (Rechtsverkehr),
@@ -26,6 +29,8 @@ interface Driver { /** Wie lange der Wagen vor einer Sperre steht (s) und Zeit b
 export class CountryTraffic {
   private drivers: Driver[] = [];
   private spawnTimer = 0;
+  private px = 0;
+  private pz = 0;
   /** Wartende Fahrer vor einer Sperre hupen (Spielcode setzt die Tonausgabe, `x`/`z` des Wagens). */
   onHorn: ((x: number, z: number) => void) | null = null;
 
@@ -37,13 +42,22 @@ export class CountryTraffic {
   release(v: Vehicle) {
     const i = this.drivers.findIndex((d) => d.vehicle === v);
     if (i < 0) return false;
+    this.boardAgain(this.drivers[i]);
     this.drivers.splice(i, 1);
     v.aiControlled = false;
     v.disposable = true;
     return true;
   }
 
+  /** Ausgestiegenen Fahrer wieder aus der Szene nehmen (Wagen fährt an, Fahrer entfernt oder zu weit weg). */
+  private boardAgain(d: Driver) {
+    if (!d.out) return;
+    this.scene.remove(d.out.group);
+    d.out = undefined;
+  }
+
   private remove(d: Driver) {
+    this.boardAgain(d);
     this.scene.remove(d.vehicle.group);
     const i = this.vehicles.indexOf(d.vehicle);
     if (i >= 0) this.vehicles.splice(i, 1);
@@ -162,10 +176,29 @@ export class CountryTraffic {
     this.honk(dt, d);
   }
 
+  /** Fahrer steigt nach langem Stillstand aus (jeder dritte, kein Motorrad) und gestikuliert neben dem Wagen Richtung Sperre. */
+  private stepOut(dt: number, d: Driver) {
+    const v = d.vehicle, near = Math.hypot(v.x - this.px, v.z - this.pz) < EXIT_SEEN;
+    if (d.out && !near) { this.boardAgain(d); return; }
+    if (!d.out && d.jam! >= JAM_EXIT_AFTER && near && v.spec.kind !== 'bike' && Math.abs(Math.round(v.x * 3 + v.z * 5)) % 3 === 0) {
+      const h = createHuman(randomLook());
+      // Fahrerseite: zur Straßenmitte hin (Rechtsverkehr), eine Wagenbreite neben der Tür
+      const toLine = d.alongZ ? Math.sign(d.line - v.x) || 1 : Math.sign(d.line - v.z) || 1, off = v.spec.width / 2 + 0.9;
+      const x = d.alongZ ? v.x + toLine * off : v.x - Math.sin(v.heading) * 0.8, z = d.alongZ ? v.z - Math.cos(v.heading) * 0.8 : v.z + toLine * off;
+      h.group.position.set(x, terrainHeight(x, z), z);
+      h.group.rotation.y = v.heading; // schaut Richtung Sperre
+      h.wave(true);
+      this.scene.add(h.group);
+      d.out = h;
+    }
+    d.out?.animate(0, dt);
+  }
+
   /** Steht ein Wagen wegen einer Sperre länger, hupt er ab und zu (Stau vor der Absperrung). */
   private honk(dt: number, d: Driver) {
-    if (!wildClosure.stretches.length || d.vehicle.forwardSpeed > 0.6) { d.jam = 0; return; }
+    if (!wildClosure.stretches.length || d.vehicle.forwardSpeed > 0.6) { d.jam = 0; if (d.out && d.vehicle.forwardSpeed > 1.5 || !wildClosure.stretches.length) this.boardAgain(d); return; }
     d.jam = (d.jam ?? 0) + dt;
+    this.stepOut(dt, d);
     if (d.jam < JAM_HONK_AFTER) return;
     d.hornT = (d.hornT ?? 0) - dt;
     if (d.hornT > 0) return;
@@ -174,6 +207,7 @@ export class CountryTraffic {
   }
 
   update(dt: number, px: number, pz: number, world: Parameters<Vehicle['update']>[2], peds: Pt[]) {
+    this.px = px; this.pz = pz;
     for (const d of [...this.drivers]) {
       const v = d.vehicle;
       const off = Math.hypot(v.x - px, v.z - pz) > 300 || isCityChunk(Math.floor(v.x / CHUNK_SIZE), Math.floor(v.z / CHUNK_SIZE));
