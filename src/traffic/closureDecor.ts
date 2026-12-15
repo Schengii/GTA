@@ -51,7 +51,7 @@ export function pieceLines(p: ClosedPiece): { x0: number; z0: number; x1: number
 }
 
 /** Zufahrt: Gitter quer über die Einfahrtspur bei (x, z), Fahrtrichtung (dx, dz) in den gesperrten Teil, von Kreuzung (i, j) aus. */
-export interface ClosureSpot { x: number; z: number; dx: number; dz: number; /** halbe Fahrbahnbreite */ hw: number; i: number; j: number; /** Platz (m) hinter dem Gitter bis zur nächsten Kreuzung bzw. bis zur gesperrten Kreuzung */ room: number }
+export interface ClosureSpot { x: number; z: number; dx: number; dz: number; /** halbe Fahrbahnbreite */ hw: number; i: number; j: number; /** Platz (m) hinter dem Gitter bis zur nächsten Kreuzung bzw. bis zur gesperrten Kreuzung */ room: number; /** Zufahrt an einer gesperrten Landstraße oder Autobahn (`wildClosure.ts`): keine Kreuzung dahinter, Schilder stehen an der Strecke. */ wild?: boolean }
 /** Gitter so weit (m) von der Mitte der Kreuzung, hinter der der gesperrte Abschnitt beginnt (gleich hinter dem Fußgängerüberweg). */
 export const CLOSURE_BACK = 10;
 /** Streifenwagen nur auf Straßen, die breit genug sind (Hauptstraßen), und nur, wenn hinter dem Gitter Platz ist. */
@@ -94,7 +94,7 @@ export function closurePoint(s: Pick<ClosureSpot, 'x' | 'z' | 'dx' | 'dz'>, alon
 export function closureCrew(s: ClosureSpot) {
   const heading = Math.atan2(s.dx, s.dz);
   return {
-    car: s.hw >= CLOSURE_CAR_MIN_HW && s.room >= CLOSURE_CAR_ROOM ? { ...closurePoint(s, 9, s.hw - 1.15), heading } : null,
+    car: (s.wild || s.hw >= CLOSURE_CAR_MIN_HW) && s.room >= CLOSURE_CAR_ROOM ? { ...closurePoint(s, 9, s.hw - 1.15), heading } : null,
     officer: { ...closurePoint(s, 1.4, 0.9), heading: heading + Math.PI }, // schaut dem Verkehr entgegen
   };
 }
@@ -144,6 +144,14 @@ export function closureDecorSpecs(s: ClosureSpot, ground: (x: number, z: number)
     labels.push({ x: p.x, y: gy + poleH - size / 2 + 0.05, z: p.z, ry: faceRy, w: size, h: size, text, style });
   };
   sign(-1, 'closed', '', 0.9, 2.2);
+  if (s.wild) { // Landstraße: Warnschild „Unfall“ weit vor der Sperre, „Umleitung“ näher dran (Pfeil nach rechts, dort biegt der Verkehr ab)
+    for (const [back, style, text] of [[-ACCIDENT_SIGN_BACK * 2, 'accident', ''], [-DETOUR_SIGN_BACK * 1.5, 'detour', 'r']] as const) {
+      const p = closurePoint(s, back, s.hw + 0.6), gy = ground(p.x, p.z);
+      B(approach, back, s.hw + 0.6, 0, 0.1, 0.1, 2.4, GREY);
+      labels.push({ x: p.x, y: gy + 2.4 - 0.6 + 0.05, z: p.z, ry: faceRy, w: 1.2, h: 1.2, text, style });
+    }
+    return { gate, fixed, approach, labels };
+  }
   // Zuläufe zur Kreuzung (i, j): Warnung vor dem Unfall, auf dem geradeaus führenden die Umleitung
   const c = intersectionCenter(s.i, s.j);
   for (const a of DIRS) {

@@ -2,10 +2,14 @@ import { stationRuns } from './stationRuns';
 import * as THREE from 'three';
 import { VEHICLE_SPECS, Vehicle, type VehicleSpec } from '../vehicles/vehicle';
 import type { ChunkManager } from '../world/chunkManager';
-import { onLand } from './wildAccess';
+import { isWild, onLand } from './wildAccess';
 import { FIRE_LOTS, EMS_LOTS, groundHeight, scrapGateNear } from '../world/city';
 import { createHuman, type Human } from '../npc/human';
-import { TowRig, planHook } from './towAnim';
+import { TowRig, planHook, turnaroundLegs } from './towAnim';
+import { FlatbedRig, type HookScene } from './flatbedAnim';
+import { FLATBED_SPEC, attachFlatbed } from './flatbedModel';
+import { flatHitch, flatReach } from './flatbedDims';
+import { inStretch, mergeStretches, stretchEnds, stretchKey, stretchLine, stretchesFor, wildClosure, type Stretch } from './wildClosure';
 import { addAmber, spawnOnRoad, type Responder } from './responder';
 import { LEAVE_WAIT, capSpeed, driveRoute as driveTo, hitsVehicle, leaveSlow, sceneBusy } from './autodrive';
 import { CordonBuild, type CordonWalker, type WalkFn } from './cordon';
@@ -28,13 +32,16 @@ export { TOW_HITCH } from './towAnim';
 
 
 
-type Phase = 'burn' | 'fireArrive' | 'spray' | 'towWait' | 'towArrive' | 'hook' | 'haul' | 'drop';
+/** `towBy`: Wrack wird vom großen Abschleppwagen eines anderen Einsatzes mitgenommen; `hook2`: zweites Wrack wird am Haken eingehängt. */
+type Phase = 'burn' | 'fireArrive' | 'spray' | 'towWait' | 'towArrive' | 'hook' | 'hook2' | 'haul' | 'drop' | 'towBy';
 interface Incident {
   cordon?: { build: CordonBuild; officers: CordonWalker[] }; wreck: Vehicle; phase: Phase; t: number; age: number;
   fire: Responder | null; tow: Responder | null; cop: Responder | null; amb: Responder | null;
   copState: 'drive' | 'scene'; ambState: 'pending' | 'drive' | 'wait' | 'treat' | 'done'; ambT: number; /** Zerstörte Einsatzwagen dieses Einsatzes (Ersatz startet dann nah); Ersatz für Streife/Rettungswagen ab diesem Alter. */ reinforced?: number; copDue?: number; ambDue?: number; copMoved?: boolean; ambMoved?: boolean; fireMoved?: boolean; /** Wie oft ein festgefahrener Einsatzwagen schon versetzt wurde. */ jamMoves?: number; /** Zugestellter Abschleppwagen: nächster Versuch und Beginn des Wartens (Zeiten in `t`). */ hookRetry?: number; hookSince?: number;
   injured?: { h: Human; x: number; z: number }; /** Fahrer tot: der Rettungswagen kommt ohne Blaulicht, die Sanitäter decken ihn mit einem Tuch zu. */ dead?: boolean; /** Sanitäter mit Trage (siehe stretcher.ts). */ crew?: StretcherCrew;
-  rig?: TowRig; dest?: { x: number; z: number } | null;
+  rig?: HookScene; dest?: { x: number; z: number } | null;
+  /** Großer Abschleppwagen (Kippfläche): `flat` lädt das eigene Wrack auf, `rig2` hängt das Wrack von `partner` an den Haken. */
+  heavy?: boolean; flat?: FlatbedRig; rig2?: TowRig; partner?: Incident; towedWith?: Incident;
   /** Wrack am selben Unfallort wie ein früherer Einsatz: dessen Feuerwehr löscht mit, dessen Streife sichert ab; Rettungs- und Abschleppwagen kommen danach. */
   lead?: Incident;
 }
@@ -65,6 +72,10 @@ export const WRECK_DEAD_CHANCE = 0.3;
 export const REINFORCE_DELAY = 6, REINFORCE_RANGE: [number, number] = [45, 65];
 /** Nach so vielen zerstörten Einsatzwagen bricht die Leitstelle den Einsatz ab (zu gefährlich); das Wrack bleibt liegen. */
 export const REINFORCE_MAX = 4;
+/** Einsatzwagen in der Großschadenslage und im Umland halten Rempler aus (Leben mindestens so viel), sonst reißt der Nachschub ab. */
+export const RESCUE_MIN_HP = 30;
+/** Ab so vielen liegenden Wracks im Umkreis (m) kommt der große Abschleppwagen mit Ladefläche. */
+export const HEAVY_WRECKS = 3, HEAVY_R = 70;
 /** Vollsperrung: höchstens so viele Zufahrten gleichzeitig aufgebaut, nur im Umkreis (m) des Spielers. */
 export const CLOSURE_BUILT_MAX = 6, CLOSURE_SHOW = 220;
 /** So lange (s) bleibt ein Gitter nach dem letzten Anlass offen (kein Flackern, wenn ein Wagen kurz stockt). */
@@ -107,7 +118,10 @@ export class RescueService {
   private pieces = new Map<string, ClosedPiece>();
   private piecesSig = '';
   /** Vollsperrung: liegt (x, z) auf einem gesperrten Teil? (für `roadClosure.at`) */
-  readonly closedAt = (x: number, z: number) => { for (const p of this.pieces.values()) if (inPiece(p, x, z)) return true; return false; };
+  readonly closedAt = (x: number, z: number) => { for (const p of this.pieces.values()) if (inPiece(p, x, z)) return true; return this.stretches.some((st) => inStretch(st, x, z)); };
+  /** Gesperrte Landstraßen und Autobahnabschnitte (siehe `wildClosure.ts`). */
+  private stretches: Stretch[] = [];
+  get wildStretches(): readonly Stretch[] { return this.stretches; }
   /** Wracks, deren Einsatz abgebrochen wurde (nicht erneut aufnehmen). */
   private abandoned = new WeakSet<Vehicle>();
   /** Aufgebaute Zufahrten der Vollsperrung (Tests). */
@@ -159,11 +173,38 @@ export class RescueService {
   private spawnResponder(spec: VehicleSpec, wreck: Vehicle, px: number, pz: number, near = false): Responder | null {
     if (near || this.major.nearby(wreck.x, wreck.z)) {
       const r = spawnOnRoad(this.scene, this.vehicles, spec, wreck.x, wreck.z, px, pz, undefined, REINFORCE_RANGE);
-      if (r) return r;
+      if (r) return this.outfit(r);
     }
     const out = near ? null : stationRuns.current?.depart(spec, wreck.x, wreck.z);
-    if (out) return out;
-    return spawnOnRoad(this.scene, this.vehicles, spec, wreck.x, wreck.z, px, pz, spec === VEHICLE_SPECS.firetruck ? FIRE_LOTS : spec === VEHICLE_SPECS.ambulance ? EMS_LOTS : undefined);
+    if (out) return this.outfit(out);
+    return this.outfit(spawnOnRoad(this.scene, this.vehicles, spec, wreck.x, wreck.z, px, pz, spec === VEHICLE_SPECS.firetruck ? FIRE_LOTS : spec === VEHICLE_SPECS.ambulance ? EMS_LOTS : undefined));
+  }
+
+  /** Abschleppwagen bekommen gelbe Warnleuchten, der große seine Ladefläche. */
+  private outfit(r: Responder | null): Responder | null {
+    if (!r) return r;
+    if (r.v.spec === FLATBED_SPEC) attachFlatbed(r.v);
+    if ((r.v.spec === FLATBED_SPEC || r.v.spec === TOW_SPEC) && !r.amber) r.amber = addAmber(r.v);
+    return r;
+  }
+
+  /** Soll der große Abschleppwagen kommen? Großschadenslage oder mehrere liegende Wracks beieinander. */
+  private wantHeavy(w: Vehicle): boolean {
+    if (this.major.nearby(w.x, w.z)) return true;
+    return this.vehicles.filter((v) => v.wrecked && !v.towedBy && !this.hooks.skip(v) && Math.hypot(v.x - w.x, v.z - w.z) < HEAVY_R).length >= HEAVY_WRECKS;
+  }
+
+  /** Zweites Wrack für den Haken: ein anderer Einsatz am selben Unfallort, dessen Stelle fertig versorgt ist. */
+  private pickPartner(inc: Incident): Incident | null {
+    const w = inc.wreck;
+    let best: Incident | null = null, bd = HEAVY_R;
+    for (const n of this.incidents) {
+      if (n === inc || n.phase !== 'towWait' || n.tow || n.heavy || n.partner || !this.vehicles.includes(n.wreck)) continue;
+      if (!(n.t > TOW_DELAY && (this.sceneReady(n) || n.t > TOW_WAIT_MAX))) continue;
+      const d = Math.hypot(n.wreck.x - w.x, n.wreck.z - w.z);
+      if (d < bd) { best = n; bd = d; }
+    }
+    return best;
   }
 
   /**
@@ -212,7 +253,7 @@ export class RescueService {
     b.blue.color.setHex(on ? 0x000a40 : 0x3a6bff);
   }
 
-  private dropRig(inc: Incident) { inc.rig?.dispose(); inc.rig = undefined; if (inc.tow) inc.tow.v.anchored = false; }
+  private dropRig(inc: Incident) { inc.rig?.dispose(); inc.rig2?.dispose(); inc.rig = inc.rig2 = inc.flat = undefined; inc.partner = undefined; if (inc.tow) inc.tow.v.anchored = false; }
   private dropMedics(inc: Incident) {
     inc.crew?.dispose();
     inc.crew = undefined;
@@ -282,7 +323,7 @@ export class RescueService {
     if (!n) return r;
     if (!force && Math.hypot(n.v.x - w.x, n.v.z - w.z) >= dOld) { this.remove(n.v); return r; } // der neue Platz wäre nicht näher
     this.remove(r.v);
-    return n;
+    return this.outfit(n) as Responder;
   }
 
   private tickScene(inc: Incident, dt: number, px: number, pz: number, world: ChunkManager | null) {
@@ -339,8 +380,34 @@ export class RescueService {
     }
   }
 
+  /** Einsatzwagen in der Großschadenslage und im Umland sind im Dienst robust (wie beim Notruf), damit der Nachschub nicht abreißt. */
+  private protectCrews() {
+    for (const inc of this.incidents) for (const r of [inc.fire, inc.cop, inc.amb, inc.tow]) {
+      if (r && !r.v.wrecked && r.v.burn <= 0 && r.v.hp < RESCUE_MIN_HP && (this.major.active || isWild(r.v.x, r.v.z))) r.v.hp = RESCUE_MIN_HP;
+    }
+    for (const c of this.closures) { const v = c.built?.car?.v; if (v && !v.wrecked && v.burn <= 0 && v.hp < RESCUE_MIN_HP) v.hp = RESCUE_MIN_HP; }
+  }
+
+  /** Alles hängt: Fahrt zum Schrottplatz beginnt. */
+  private startHaul(inc: Incident, r: Responder) {
+    this.anchor(r, false);
+    inc.phase = 'haul'; inc.t = 0;
+    inc.dest = this.hooks.scrapyard ? this.hooks.scrapyard(inc.wreck.x, inc.wreck.z) : scrapGateNear(inc.wreck.x, inc.wreck.z);
+    if (!inc.dest) inc.dest = { x: r.origin.x, z: r.origin.z };
+  }
+
+  /** Einsatz eines Wracks, das ein anderer Wagen mitgenommen hat: Wrack entsorgt, Absperrung und Besatzung abziehen, Einsatz beenden. */
+  private discard(p: Incident) {
+    const k = this.incidents.indexOf(p);
+    if (k >= 0) this.incidents.splice(k, 1);
+    this.dropMedics(p); this.dropCordon(p);
+    this.remove(p.wreck);
+    this.wrapUp(p);
+  }
+
   update(dt: number, px: number, pz: number, world: ChunkManager | null) {
     this.flash += dt;
+    this.protectCrews();
     this.scanT -= dt;
     if (this.scanT <= 0) { // neue Wracks in der Nähe aufnehmen
       this.scanT = 1;
@@ -419,23 +486,36 @@ export class RescueService {
         // Der Abschleppwagen kommt erst, wenn Polizei, Rettungswagen und Feuerwehr fertig sind
         const leadTowing = lead && lead.phase !== 'haul' && lead.phase !== 'drop'; // Abschleppwagen nacheinander
         if (inc.t > TOW_DELAY && !leadTowing && (this.sceneReady(inc) || inc.t > TOW_WAIT_MAX)) {
-          inc.tow = this.spawnResponder(TOW_SPEC, w, px, pz, !!inc.reinforced);
-          if (inc.tow) inc.tow.amber = addAmber(inc.tow.v);
-          if (inc.tow) { inc.phase = 'towArrive'; inc.t = 0; }
+          const heavy = this.wantHeavy(w);
+          inc.tow = this.spawnResponder(heavy ? FLATBED_SPEC : TOW_SPEC, w, px, pz, !!inc.reinforced);
+          if (inc.tow) { inc.heavy = heavy; inc.phase = 'towArrive'; inc.t = 0; }
         }
+      } else if (inc.phase === 'towBy') {
+        const o = inc.towedWith;
+        if (!o || !this.incidents.includes(o) || o.partner !== inc) { inc.towedWith = undefined; inc.phase = 'towWait'; inc.t = 0; } // der große Wagen ist ausgefallen: eigener Abschleppwagen
       } else if (inc.phase === 'towArrive') {
         const r = inc.tow;
         if (!r) { inc.phase = 'towWait'; inc.t = 0; continue; }
         if ((r.jams ?? 0) >= 3 && (inc.jamMoves ?? 0) < 3) { inc.jamMoves = (inc.jamMoves ?? 0) + 1; inc.tow = this.relocate(r, r.v.spec, w, px, pz, true); continue; } // festgefahren: versetzen
         this.flashLights(r);
-        const d = driveTo(r.v, r, w.x, w.z, 6.6, dt, world, this.vehicles);
-        if (((d < 8.5 && r.v.speed < 1.5) || inc.t > 100) && inc.t >= (inc.hookRetry ?? 0)) {
+        const heavy = !!inc.heavy;
+        const d = driveTo(r.v, r, w.x, w.z, heavy ? 11 : 6.6, dt, world, this.vehicles);
+        if (((d < (heavy ? 13 : 8.5) && r.v.speed < 1.5) || inc.t > 100) && inc.t >= (inc.hookRetry ?? 0)) {
           const clear = (x: number, z: number, rad: number) => !hitsVehicle(x, z, rad, this.vehicles, r.v, w); // rangiert nicht durch andere Wagen
           const free = (x: number, z: number, rad: number) => !world?.pushOutCircle(x, z, rad) && clear(x, z, rad);
-          const plan = planHook(r.v, w, free, clear);
+          const reach = flatReach(w.spec.length);
+          const plan = heavy ? planHook(r.v, w, free, clear, reach) : planHook(r.v, w, free, clear);
           inc.hookSince ??= inc.t;
           if (!plan && inc.t - inc.hookSince < HOOK_BLOCKED_WAIT) inc.hookRetry = inc.t + 1; // zugestellt: warten, bis Platz ist
-          else { inc.phase = 'hook'; inc.t = 0; inc.hookRetry = inc.hookSince = undefined; this.anchor(r, true); inc.rig = new TowRig(this.scene, r.v, w, free, plan, clear); }
+          else {
+            inc.phase = 'hook'; inc.t = 0; inc.hookRetry = inc.hookSince = undefined; this.anchor(r, true);
+            if (heavy) {
+              inc.flat = new FlatbedRig(this.scene, r.v, w, plan ?? turnaroundLegs({ x: r.v.x, z: r.v.z, h: r.v.heading }, w, 0, reach), clear);
+              inc.rig = inc.flat;
+              const p = this.pickPartner(inc);
+              if (p) { inc.partner = p; p.phase = 'towBy'; p.towedWith = inc; p.t = 0; }
+            } else inc.rig = new TowRig(this.scene, r.v, w, free, plan, clear);
+          }
         }
       } else if (inc.phase === 'hook') {
         const r = inc.tow;
@@ -447,11 +527,24 @@ export class RescueService {
         if (t0 < rg.tAttach && t1 >= rg.tAttach) this.hooks.sound?.('hook', w.x, w.z);
         if (t0 < rg.tBack && t1 >= rg.tBack) this.hooks.sound?.('winch', w.x, w.z);
         if (done) {
-          this.anchor(r, false);
-          inc.phase = 'haul'; inc.t = 0;
-          inc.dest = this.hooks.scrapyard ? this.hooks.scrapyard(w.x, w.z) : scrapGateNear(w.x, w.z);
-          if (!inc.dest) inc.dest = { x: r.origin.x, z: r.origin.z };
+          const p = inc.partner;
+          if (p && this.vehicles.includes(p.wreck)) { // zweites Wrack kommt an den Haken
+            const pw = p.wreck, hitch = flatHitch(pw.spec.length);
+            const clear = (x: number, z: number, rad: number) => !hitsVehicle(x, z, rad, this.vehicles, r.v, w, pw);
+            const free = (x: number, z: number, rad: number) => !world?.pushOutCircle(x, z, rad) && clear(x, z, rad);
+            inc.rig2 = new TowRig(this.scene, r.v, pw, free, planHook(r.v, pw, free, clear, hitch), clear, hitch);
+            inc.phase = 'hook2'; inc.t = 0;
+          } else this.startHaul(inc, r);
         }
+      } else if (inc.phase === 'hook2') {
+        const r = inc.tow, g = inc.rig2;
+        if (!r || !g || !inc.flat) { this.dropRig(inc); inc.phase = 'towWait'; inc.t = 0; continue; }
+        this.flashLights(r);
+        const t0 = g.t, done = g.hookUpdate(dt), t1 = g.t;
+        if (t0 < g.tAttach && t1 >= g.tAttach) this.hooks.sound?.('hook', g.wreckX, g.wreckZ);
+        if (t0 < g.tBack && t1 >= g.tBack) this.hooks.sound?.('winch', g.wreckX, g.wreckZ);
+        inc.flat.carry(); // das erste Wrack fährt auf der Fläche mit, während der Wagen rangiert
+        if (done) this.startHaul(inc, r);
       } else if (inc.phase === 'haul') {
         const r = inc.tow;
         if (!r || !inc.rig) { this.dropRig(inc); this.finish(i, true); continue; }
@@ -462,20 +555,24 @@ export class RescueService {
         leaveSlow(r.v, r.from.x, r.from.z); // langsam vom Unfallort weg
         this.flashLights(r);
         inc.rig.haulUpdate();
+        inc.rig2?.haulUpdate();
         if ((d < 12 && r.v.speed < 4) || inc.t > HAUL_TIMEOUT) { inc.phase = 'drop'; inc.t = 0; }
-        else if (Math.hypot(r.v.x - px, r.v.z - pz) > 260) this.finish(i, false); // Spieler ist weit weg: Wrack gilt als entsorgt
+        else if (Math.hypot(r.v.x - px, r.v.z - pz) > 260) { const p = inc.partner; this.finish(i, false); if (p) this.discard(p); } // Spieler ist weit weg: Wracks gelten als entsorgt
       } else if (inc.phase === 'drop') {
         const r = inc.tow;
         if (!r || !inc.rig) { this.dropRig(inc); this.finish(i, true); continue; }
         r.v.update(dt, { throttle: 0, steer: 0, handbrake: true }, world);
         this.flashLights(r);
-        if (inc.rig.dropUpdate(dt)) { // abgesetzt: Wrack kommt in die Presse, Wagen fährt weg
+        const d1 = inc.rig.dropUpdate(dt), d2 = inc.rig2 ? inc.rig2.dropUpdate(dt) : true;
+        if (d1 && d2) { // abgesetzt: Wracks kommen in die Presse, Wagen fährt weg
           this.hooks.sound?.('drop', w.x, w.z);
           for (let k = 0; k < 3; k++) this.hooks.smoke(w.x, w.z);
+          const p = inc.partner;
           this.dropRig(inc);
           this.remove(w);
           this.dropCordon(inc);
           this.wrapUp(inc);
+          if (p) { const pk = this.incidents.indexOf(p); this.discard(p); if (pk >= 0 && pk < i) i--; }
           this.incidents.splice(i, 1);
         }
       }
@@ -577,7 +674,7 @@ export class RescueService {
   }
 
   private buildClosure(c: Closure) {
-    const first = planDetour(c.spot.i, c.spot.j, c.spot, this.closedAt)?.[0];
+    const first = c.spot.wild ? null : planDetour(c.spot.i, c.spot.j, c.spot, this.closedAt)?.[0];
     const { group, gate } = buildClosure(c.spot, first ? turnOf(c.spot, first) : null);
     this.scene.add(group);
     const crew = closureCrew(c.spot);
@@ -620,16 +717,23 @@ export class RescueService {
       const key = pieceKey(p); // schon gesperrt: bleibt es, solange dort ein Wrack liegt (auch wenn das andere schon am Haken hängt)
       if (this.pieces.has(key) || this.major.nearby(v.x, v.z) || lying.some((o) => o !== v && Math.hypot(o.x - v.x, o.z - v.z) < CLUSTER_R)) next.set(key, p);
     }
-    const sig = [...next.keys()].sort().join('|');
+    // Landstraße und Autobahn: Wracks auf derselben Strecke sperren sie zwischen den äußersten Wracks (plus Abstand)
+    const wild = lying.filter((v) => isWild(v.x, v.z)).map((v) => ({ x: v.x, z: v.z, force: this.major.nearby(v.x, v.z) }));
+    const stretches = mergeStretches(this.stretches, stretchesFor(wild), wild);
+    const sig = [[...next.keys()].sort().join('|'), stretches.map(stretchKey).join('|')].filter(Boolean).join('#');
     if (sig === this.piecesSig) return;
     if (!quiet && !this.major.active && !this.piecesSig && sig) this.hooks.notice?.('Unfall mit mehreren Fahrzeugen: Straße gesperrt, Umleitung ausgeschildert');
-    const near = [...this.pieces.values()].some((p) => { const c = intersectionCenter(p.i, p.j); return Math.hypot(c.x - px, c.z - pz) < 200; }); // weggefahren: keine Meldung
+    const near = [...this.pieces.values()].some((p) => { const c = intersectionCenter(p.i, p.j); return Math.hypot(c.x - px, c.z - pz) < 200; })
+      || this.stretches.some((st) => { const l = stretchLine(st); return Math.hypot((l.x0 + l.x1) / 2 - px, (l.z0 + l.z1) / 2 - pz) < 400; }); // weggefahren: keine Meldung
     if (this.piecesSig && !sig && near) this.hooks.notice?.('Unfallstelle freigegeben, Straße wieder frei');
     this.piecesSig = sig;
     this.pieces = next;
-    if (next.size) { roadClosure.at = this.closedAt; roadClosure.lines = [...next.values()].flatMap(pieceLines); }
+    this.stretches = stretches;
+    wildClosure.stretches = stretches;
+    if (next.size || stretches.length) { roadClosure.at = this.closedAt; roadClosure.lines = [...[...next.values()].flatMap(pieceLines), ...stretches.map(stretchLine)]; }
     else if (roadClosure.at === this.closedAt) { roadClosure.at = null; roadClosure.lines = []; }
-    const spots = new Map(closureSpots(next.values()).map((s) => [spotKey(s), s]));
+    const wildSpots: ClosureSpot[] = stretches.flatMap((st) => stretchEnds(st).map((e) => ({ ...e, hw: st.hw, i: 0, j: 0, room: 40, wild: true })));
+    const spots = new Map([...closureSpots(next.values()), ...wildSpots].map((s) => [spotKey(s), s]));
     const keep: Closure[] = [];
     for (const c of this.closures) { if (spots.has(spotKey(c.spot))) { keep.push(c); spots.delete(spotKey(c.spot)); } else this.unbuildClosure(c); }
     this.closures = [...keep, ...[...spots.values()].map((spot) => ({ spot, built: null }))];
