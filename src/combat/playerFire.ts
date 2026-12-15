@@ -176,14 +176,16 @@ export function createPlayerFire(env: PlayerFireEnv) {
     for (let i = 0; i < spec.pellets; i++) {
       const a = (Math.random() - 0.5) * 2 * spec.spread * aimK, e = (Math.random() - 0.5) * 2 * spec.spread * 0.6 * aimK;
       const c = Math.cos(a), s = Math.sin(a);
-      bullets.fire(mx, my, mz, bx * c - bz * s, by + e, bx * s + bz * c, spec.speed, spec.damage, 'player', spec.life);
+      const b = bullets.fire(mx, my, mz, bx * c - bz * s, by + e, bx * s + bz * c, spec.speed, spec.damage, 'player', spec.life);
+      if (id === 'rpg') b.rocket = true;
     }
     if (driving) showCarArm();
     sfx.shot(spec.sound); env.noteShot(player.position.x, player.position.z);
     particles.flash(mx, my, mz);
-    const heavy = id === 'shotgun' || id === 'autoshot' || id === 'sniper' || id === 'dmr' || id === 'revolver';
+    const heavy = id === 'rpg' || id === 'shotgun' || id === 'autoshot' || id === 'sniper' || id === 'dmr' || id === 'revolver';
     if (heavy) particles.flash(mx + fx * 0.3, my, mz + fz * 0.3);
-    env.recoil(id === 'sniper' ? 0.18 : heavy ? 0.12 : 0.05);
+    if (id === 'rpg') for (let i = 0; i < 6; i++) particles.smoke(mx - bx * 0.8 + (Math.random() - 0.5) * 0.6, mz - bz * 0.8 + (Math.random() - 0.5) * 0.6, my + (Math.random() - 0.3) * 0.4, 0x8a8a8a); // Rückstoßwolke
+    env.recoil(id === 'rpg' ? 0.3 : id === 'sniper' ? 0.18 : heavy ? 0.12 : 0.05);
     env.onShot(env.shotHeard(player.position.x, player.position.z) ? (heavy ? 0.4 : 0.15) : 0); // Schüsse fallen in der Stadt oder vor Zeugen auf
   }
 

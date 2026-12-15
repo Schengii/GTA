@@ -265,7 +265,20 @@ function bat(): Geo {
   return g;
 }
 
-const BUILD: Record<HeldId, () => Geo> = { pistol, revolver, smg, shotgun, rifle, sniper, grenade, bat, autoshot, dmr, lmg };
+/** Raketenwerfer: langes Rohr mit Trichter, Rakete in der Mündung, Visier, Griff. */
+function rpg(): Geo {
+  return toHand([
+    tube(0.04, -0.3, 0.7, 0.036, 0.036, C.olive, 10), // Rohr
+    tube(0.04, -0.42, -0.3, 0.045, 0.036, C.oliveDark, 10), // Abgastrichter
+    tube(0.04, 0.7, 0.86, 0.03, 0.03, C.steel, 10), // Raketenkopf
+    tube(0.04, 0.86, 0.95, 0.03, 0.006, C.red, 8),
+    vbox(0.012, 0.05, 0.012, 0, 0.1, 0.25, C.light), vbox(0.012, 0.04, 0.012, 0, 0.09, 0.62, C.light), // Visier
+    ...pistolGrip(0.15, 0.0, 0.1, 0.034), ...trigger(0.16, 0),
+    vbox(0.03, 0.09, 0.03, 0, -0.03, 0.4, C.poly), // Vordergriff
+  ], 0.02);
+}
+
+const BUILD: Record<HeldId, () => Geo> = { pistol, revolver, smg, shotgun, rifle, sniper, grenade, bat, autoshot, dmr, lmg, rpg };
 const geos = new Map<HeldId, Geo>();
 const material = new THREE.MeshLambertMaterial({ vertexColors: true });
 
@@ -306,4 +319,5 @@ export const AIM_POSES: Partial<Record<HeldId, AimPose>> = {
   dmr: { armR: [-0.745, -0.052, -0.892], elbowR: -1.615, wrist: [0.599, 0.528, 0.208], armL: [-1.024, 0.4, -0.435], elbowL: -0.762, spine: 0.55 },
   lmg: { armR: [-0.745, -0.052, -0.892], elbowR: -1.615, wrist: [0.599, 0.528, 0.208], armL: [-1.024, 0.4, -0.435], elbowL: -0.762, spine: 0.55 },
   autoshot: { armR: [-0.871, -0.028, -0.978], elbowR: -1.511, wrist: [0.542, 0.674, 0.224], armL: [-1.443, 0.369, -1.569], elbowL: -0.495, spine: 0.55 },
+  rpg: { armR: [-0.745, -0.052, -0.892], elbowR: -1.615, wrist: [0.599, 0.528, 0.208], armL: [-1.024, 0.4, -0.435], elbowL: -0.762, spine: 0.55 },
 };

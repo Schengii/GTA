@@ -151,6 +151,7 @@ import type { DutyEnv } from './gameplay/dutyWiring';
 import type { BountyRun } from './gameplay/bountyWiring';
 import type { StreetEvents } from './gameplay/streetEvents';
 import { TAXI_BONUS, TUNE_DISCOUNT, perkFree } from './gameplay/bizPerks';
+import type { AirTarget } from './combat/airTarget';
 import type { AirTraffic } from './traffic/airTraffic';
 import type { BridgeWalkers } from './npc/bridgeWalkers';
 import { Aircraft, type FlightInput } from './vehicles/aircraft';
@@ -452,7 +453,7 @@ const medics = {
   update: (dt: number, px: number, pz: number, world: ChunkManager | null) => { medicSvc?.update(dt, px, pz, world); },
 };
 let airTraffic = null as AirTraffic | null;
-const airTrafficReady = retryLoad(() => import('./traffic/airTraffic')).then((m) => { airTraffic = new m.AirTraffic(scene); });
+const airTrafficReady = retryLoad(() => import('./traffic/airTraffic')).then((m) => { airTraffic = new m.AirTraffic(scene); airTraffic.onCrash = (x, y, z) => crashBoom(x, y, z); });
 let bridgeWalkers = null as BridgeWalkers | null;
 const bridgeWalkersReady = retryLoad(() => import('./npc/bridgeWalkers')).then((m) => { bridgeWalkers = new m.BridgeWalkers(scene); });
 /** Flugfähige Maschinen am Flughafen (Einsteigen mit F in der Nähe). */
@@ -2107,7 +2108,7 @@ const shots = createBulletHits({
   shake: (n) => { shakeT = n; },
   cameraHeads: () => camHeads,
   cover: () => (flying?.armor ? 0.2 : 1),
-  foes: () => allFoes(), onBlast: (x, z) => powerWorks?.blast(x, z),
+  foes: () => allFoes(), onBlast: (x, z) => powerWorks?.blast(x, z), air: () => airTargets(),
   marks: () => [...(airOps?.marks() ?? []), ...(powerWorks?.marks() ?? [])], sanctioned: (x, z) => !!airOps?.sanctioned(x, z),
   onCameraHit: (id) => { // Kamera zerschossen: fällt bis zum Ersatz aus, Gehäuse klappt herunter
     camOff.set(id, CAM_REPAIR);
@@ -2117,6 +2118,23 @@ const shots = createBulletHits({
 });
 const { blood, aimAssist, crosshairAssist, crosshairPoint, shotHeard } = shots;
 const explodeGrenade = shots.explosion;
+
+/** Abschießbare Flieger: Polizei- und Armeehubschrauber sowie Verkehrsmaschinen am Flughafen (combat/airTarget.ts). */
+function airTargets(): AirTarget[] {
+  const out: AirTarget[] = airTraffic?.targets() ?? [];
+  for (const [h, kind] of [[police.heli, 'police'], [police.armyHeli, 'army']] as const) {
+    if (h && h.alive) out.push({ x: h.x, y: h.y, z: h.z, r: 3.2, h: 2.2, kind, down: h.crashing, hit: (d) => h.damage(d) });
+  }
+  return out;
+}
+/** Abgestürzter Flieger schlägt auf: Feuerball und Druckwelle (keine zusätzliche Fahndung, der Abschuss zählte schon). */
+function crashBoom(x: number, y: number, z: number) {
+  const gy = groundHeight(x, z, y);
+  particles.fireball(x, gy + 1, z, 3.2);
+  explodeGrenade(x, gy + 0.5, z, false);
+  shakeT = Math.max(shakeT, 0.6);
+}
+police.onHeliCrash.push((x, y, z) => crashBoom(x, y, z));
 
 /** Schießen des Spielers: Waffe, Arm im Auto, Granate, Panzerkanone, Fadenkreuz (combat/playerFire.ts). */
 const playerFire = createPlayerFire({
@@ -2612,6 +2630,7 @@ function updateVehicleEffects(dt: number, px: number, pz: number) {
 /** Flugverkehr, Brückengänger, Polizei, Fahndung, Fahrzeugschaden, Tod. */
 function updatePolice(dt: number, px: number, pz: number) {
   airTraffic?.update(dt, px, pz);
+  for (const a of airTargets()) if (a.down && Math.hypot(a.x - px, a.z - pz) < 400) particles.smoke(a.x + (Math.random() - 0.5) * 2, a.z + (Math.random() - 0.5) * 2, a.y, a.kind === 'plane' ? 0x2a2a2a : 0x3a3a3a); // brennende Maschine im Absturz
   airHitCd = Math.max(0, airHitCd - dt);
   if (airHitCd <= 0 && airTraffic && airTraffic.count > 0) { // rollendes Flugzeug erfasst Fußgänger und Fahrzeuge auf der Piste
     if (!driving && !flying && !interior && !riding && airTraffic.groundHazard(px, pz, 1.2)) { stats.damage(70, 0.3); hurtEl.style.opacity = '1'; hurtT = 0.3; sfx.crash(6); banner('VOM FLUGZEUG ERFASST'); airHitCd = 1.5; }
