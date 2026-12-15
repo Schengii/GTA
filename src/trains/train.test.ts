@@ -151,3 +151,34 @@ describe('Gleisfeld mit drei Gleisen', () => {
     }
   });
 });
+
+describe('Fahrkurve', () => {
+  it('Zug fährt ruckfrei an, hält genau am Bahnsteigpunkt und gibt Türsignale', () => {
+    const t = new TrainSystem(new THREE.Scene());
+    const doors: boolean[] = [];
+    t.onDoors = (open) => doors.push(open);
+    let prev = 0, maxJump = 0, arrived = false, stopDelta = 99;
+    for (let i = 0; i < 20000 && !(arrived && doors.length >= 2); i++) {
+      t.update(0.05, 0, 0, 0);
+      maxJump = Math.max(maxJump, Math.abs(t.speed - prev) / 0.05 - 0); // Beschleunigung m/s²
+      prev = t.speed;
+      if (!arrived && t.atStation) { arrived = true; stopDelta = Math.abs(t.x - stationX(STATIONS[t.target])); }
+    }
+    expect(arrived).toBe(true);
+    expect(stopDelta).toBeLessThan(0.2);
+    expect(maxJump).toBeLessThan(1.45); // nie über der Höchstverzögerung (1,3) plus Abtastfehler
+    expect(doors.slice(0, 2)).toEqual([true, false]);
+  });
+  it('Beschleunigung ändert sich nur stetig (kein Stoß beim Anfahren und Bremsen)', () => {
+    const t = new TrainSystem(new THREE.Scene());
+    let prevV = 0, prevA = 0, maxStep = 0, n = 0;
+    for (let i = 0; i < 6000; i++) {
+      t.update(0.05, 0, 0, 0);
+      const a = (t.speed - prevV) / 0.05;
+      if (i > 2) maxStep = Math.max(maxStep, Math.abs(a - prevA));
+      prevV = t.speed; prevA = a; n++;
+    }
+    expect(n).toBeGreaterThan(0);
+    expect(maxStep).toBeLessThan(0.3); // Ruck 0,9 m/s³ = 0,045 m/s² je Bild; Rest ist das Auslaufen am Halt
+  });
+});

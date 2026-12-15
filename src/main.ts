@@ -97,6 +97,7 @@ import type { AirOps } from './gameplay/airMissionWiring';
 import { saveToState, settlePendingDeath, snapshotToSave, type GameSnapshot, type PendingDeath } from './gameplay/saveState';
 import { OUTFITS, PROPERTIES, accrueRent, buyProperty, syncVisuals, upgradeLevel, emptyHome, propertyPos } from './gameplay/home';
 import { Pickups, emptyProgress, rollDrop, type Drop } from './gameplay/progress';
+import type { RailAudio } from './audio/railSound';
 import { Sfx, hornGain, sirenPan, type SirenEmitter, type SirenKind } from './audio/sfx';
 const camDir = new THREE.Vector3();
 import type { TrainSystem, TrainCar, boardableCar } from './trains/train';
@@ -259,11 +260,20 @@ traffic.hotspots = () => [...city.shopsNear(player.position.x, player.position.z
  *  Zweites Gleis: der Gegenzug startet am anderen Ende der Strecke; die Regionalbahn auf Gleis 3 startet im Westend. */
 const trainList: TrainSystem[] = [];
 let findTrainCar: typeof boardableCar | null = null;
+/** Bahnton (Rollen, Schienenstöße, Übergangsglocke, Türsignale; audio/railSound.ts): wird nachgeladen, sobald Audio freigeschaltet ist. */
+let railAudio: RailAudio | null = null, railAudioLoading = false;
+function railSound(): RailAudio | null {
+  const o = !railAudio && !railAudioLoading ? sfx.envOut : null;
+  if (o) { railAudioLoading = true; void retryLoad(() => import('./audio/railSound')).then((m) => { railAudio = new m.RailAudio(o.ctx, o.out); }).catch(() => { railAudioLoading = false; }); }
+  return railAudio;
+}
+const doorSound = (open: boolean, x: number, z: number) => railAudio?.doorChime(open, x, z, player.position.x, player.position.z);
 const trainsReady = retryLoad(() => import('./trains/train')).then((m) => {
   trainList.push(new m.TrainSystem(scene), new m.TrainSystem(scene, 1, STATIONS.length - 1), new m.TrainSystem(scene, 2, 0));
   for (const t of trainList) {
     t.onHorn = (x, z) => sfx.horn(hornGain(Math.hypot(x - player.position.x, z - player.position.z))); // leiser mit Abstand, sonst dröhnt sie überall gleich laut
     t.onAnnounce = (text) => { if (riding && isTrainCar(riding) && riding.track === t.track) banner(text); };
+    t.onDoors = doorSound;
   }
   findTrainCar = m.boardableCar;
 });
@@ -273,6 +283,7 @@ let trams: TramSystem | null = null, tramLoad: Promise<void> | null = null;
 function loadTrams() {
   return tramLoad ??= retryLoad(() => import('./trains/tram')).then((m) => {
     trams = new m.TramSystem(scene);
+    trams.onDoors = doorSound;
     trams.onHorn = (x, z) => { const d = Math.hypot(x - player.position.x, z - player.position.z); if (d < 80) sfx.horn(hornGain(d)); };
   }).catch((e: unknown) => { tramLoad = null; throw e; });
 }
@@ -281,6 +292,7 @@ void loadTrams().catch(() => {});
 let ringTrain = null as RingTrain | null;
 const ringTrainReady = retryLoad(() => import('./trains/ringTrain')).then((m) => {
   ringTrain = new m.RingTrain(scene);
+  ringTrain.onDoors = doorSound;
   ringTrain.onAnnounce = (text, from) => { if (riding && isRingCar(riding) && riding.train === from) banner(text); };
 });
 /** Nachgeladene Nebensysteme (Start-Bundle): bis sie da sind, fehlen sie nur im Bild. */
@@ -2877,6 +2889,7 @@ function update(dt: number) {
     t.update(dt, player.position.x, player.position.z, nightUniform.value);
   }
   ringTrain?.update(dt, player.position.x, player.position.z);
+  railSound()?.tick(dt, player.position.x, player.position.z, { trains: trainList, trams: trams?.trams ?? [], rings: ringTrain ? (ringTrain.twin ? [ringTrain, ringTrain.twin] : [ringTrain]) : [] }, !!riding && (isTrainCar(riding) || isTramCar(riding) || isRingCar(riding)));
   trainPassengers.forEach((p, i) => p.update(dt, player.position.x, player.position.z, trainList[i]));
   {
     const foot = !driving && !riding && !interior ? { x: player.position.x, z: player.position.z } : null;
@@ -3222,6 +3235,7 @@ if (import.meta.env.DEV) void Promise.allSettled([loadInterior(), loadTrams(), b
   /** Schießstand im Waffenladen. */
   range,
   get busPassengers() { return busPassengers!; },
+  get railAudio() { return railAudio; },
   get trains() { return trainList[0]; },
   get trains2() { return trainList[1]; }, get trains3() { return trainList[2]; },
   get ringTrain() { return ringTrain!; },

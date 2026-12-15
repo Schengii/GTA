@@ -27,6 +27,8 @@ export interface Tram {
   s: number; speed: number;
   /** Restzeit am Halt; Türstellung 0..1; Index der nächsten Haltestelle. */
   dwell: number; doors: number; nextStop: number;
+  /** Türschließsignal am Halt schon gegeben. */
+  chimed?: boolean;
   cars: TramCar[];
   /** Hupe bereit (Sekunden bis zur nächsten), gerade blockiert. */
   hornCd: number; blocked: boolean;
@@ -301,6 +303,8 @@ export class TramSystem {
   private glassMat = new THREE.MeshBasicMaterial({ color: GLASS });
   /** Hupe (für Ton), Ansage beim Halt (Haltestellenname bestimmt main.ts). */
   onHorn: ((x: number, z: number) => void) | null = null;
+  /** Türsignal am Halt (`open` bei Ankunft, sonst kurz vor der Abfahrt), für den Ton. */
+  onDoors: ((open: boolean, x: number, z: number) => void) | null = null;
 
   constructor(scene: THREE.Scene, count = 2) {
     this.group.name = 'trams';
@@ -388,6 +392,7 @@ export class TramSystem {
       t.hornCd = Math.max(0, t.hornCd - dt);
       if (t.dwell > 0) { // am Halt: Türen auf, warten, Türen zu
         t.dwell -= dt;
+        if (t.dwell < 2.5 && !t.chimed) { t.chimed = true; const p = tramPoint(t.s); this.onDoors?.(false, p.x, p.z); }
         t.doors = Math.min(1, t.doors + dt * 1.2);
         if (t.dwell <= 1) t.doors = Math.max(0, Math.min(t.doors, t.dwell));
         if (t.dwell <= 0) { t.doors = 0; t.nextStop = (t.nextStop + 1) % TRAM_STOPS.length; }
@@ -400,7 +405,7 @@ export class TramSystem {
       if (t.blocked && t.speed < 3 && t.hornCd <= 0) { t.hornCd = 5; const p = tramPoint(t.s); this.onHorn?.(p.x, p.z); }
       t.s = wrap(t.s + t.speed * dt);
       const ds = ahead(t.s, TRAM_STOPS[t.nextStop].s + TRAM_TOTAL / 2);
-      if ((ds < 0.4 || ds > TRAM_LENGTH - 2) && t.speed < 0.6) { t.speed = 0; t.dwell = TRAM_DWELL; }
+      if ((ds < 0.4 || ds > TRAM_LENGTH - 2) && t.speed < 0.6) { t.speed = 0; t.dwell = TRAM_DWELL; t.chimed = false; const p = tramPoint(t.s); this.onDoors?.(true, p.x, p.z); }
       this.place(t);
     }
   }

@@ -121,6 +121,9 @@ export class Sfx {
 
   get ready() { return !!this.ctx; }
 
+  /** Audiokontext und Umgebungskanal für nachgeladene Klangmodule (Bahnen), solange Audio freigeschaltet ist. */
+  get envOut(): { ctx: AudioContext; out: AudioNode } | null { return this.ctx ? { ctx: this.ctx, out: this.buses.env } : null; }
+
   /** Pause: Audio einfrieren (Motor und Sirene sind Dauertöne). */
   pause() { void this.ctx?.suspend(); }
   resume() { void this.ctx?.resume(); }

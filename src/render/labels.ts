@@ -8,7 +8,7 @@ import { nightUniform } from './daynight';
  */
 export type ShopStyle = 'shopfood' | 'shopgun' | 'shopgarage' | 'shopdealer';
 /** `detour`: gelbes Umleitungsschild, Text 'l', 'r' oder 's' = Pfeil links, rechts, geradeaus; `accident`: Warndreieck mit Zusatz „Unfall“. */
-export type LabelStyle = 'street' | 'number' | 'poster' | 'speed' | 'work' | 'closed' | 'police' | 'warn' | 'parking' | 'ground' | 'detour' | 'accident' | ShopStyle;
+export type LabelStyle = 'street' | 'number' | 'poster' | 'speed' | 'work' | 'closed' | 'police' | 'warn' | 'parking' | 'track' | 'ground' | 'detour' | 'accident' | ShopStyle;
 export interface Label { x: number; y: number; z: number; /** Blickrichtung der Vorderseite (Normale = sin, cos) */ ry: number; w: number; h: number; text: string; style: LabelStyle; /** Kennung des Schildermasts (`Collider.sign`): verschwindet, wenn er umgefahren wird */ sign?: number }
 
 type AtlasName = 'wide' | 'sq' | 'shop';
@@ -59,6 +59,11 @@ function drawSquare(c: Ctx, style: LabelStyle, text: string, x: number, y: numbe
   } else if (style === 'ground') { // flach auf den Boden gemalte Schrift (Landeplatz-H, reservierte Stellfläche)
     const big = text.length === 1;
     c.fillStyle = big ? '#2b3a4a' : '#e8c64a'; c.font = `800 ${big ? 112 : 34}px sans-serif`; c.fillText(text, cx, cy + (big ? 7 : 2), 122);
+  } else if (style === 'track') { // Gleisschild: dunkelblaue Tafel, „Gleis“ klein, Nummer groß
+    c.fillStyle = '#fbfbf4'; c.fillRect(x + 4, y + 4, 120, 120);
+    c.fillStyle = '#14305c'; c.fillRect(x + 9, y + 9, 110, 110);
+    c.fillStyle = '#fbfbf4'; c.font = '700 22px sans-serif'; c.fillText('GLEIS', cx, y + 32, 96);
+    c.font = '800 76px sans-serif'; c.fillText(text, cx, cy + 14, 90);
   } else if (style === 'parking') { // blaues Parkplatzschild mit weißem P
     c.fillStyle = '#fbfbf4'; c.fillRect(x + 4, y + 4, 120, 120);
     c.fillStyle = '#1f5fbf'; c.fillRect(x + 10, y + 10, 108, 108);
