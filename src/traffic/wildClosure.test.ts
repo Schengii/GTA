@@ -3,7 +3,7 @@ import * as THREE from 'three';
 import { seedRandom } from '../testUtil';
 import { ROAD_OFFSET, WILD_ROAD_SPACING } from '../world/terrain';
 import { Vehicle, VEHICLE_SPECS } from '../vehicles/vehicle';
-import { CountryTraffic } from './countryTraffic';
+import { CountryTraffic, JAM_HONK_AFTER } from './countryTraffic';
 import { DETOUR_MIN, detourCrossing, inStretch, mergeStretches, roadAt, stretchEnds, stretchesFor, wildClosure } from './wildClosure';
 
 const X = ROAD_OFFSET, Z0 = 3000; // Nord-Süd-Landstraße weit im Umland
@@ -70,5 +70,25 @@ describe('Überlandverkehr bei Sperrung', () => {
       for (const o of vehicles) if (!o.wrecked && inStretch(s, o.x, o.z)) inside++;
     }
     expect(inside).toBe(0);
+  });
+  it('wer vor der Sperre im Stau steht, hupt nach einer Weile, aber nicht sofort und nicht ohne Sperre', () => {
+    const run = (withStretch: boolean) => {
+      const [s] = stretchesFor([{ x: X, z: Z0 }, { x: X, z: Z0 + 40 }]);
+      wildClosure.stretches = withStretch ? [s] : [];
+      const scene = new THREE.Scene(), vehicles: Vehicle[] = [];
+      const traffic = new CountryTraffic(scene, vehicles, 14), horns: number[] = [];
+      traffic.onHorn = () => horns.push(t);
+      const front = new Vehicle(VEHICLE_SPECS.sedan, X - 2.5, Z0 - 600, 0); // steht quer im Weg (Pannenwagen)
+      const v = new Vehicle(VEHICLE_SPECS.sedan, X - 2.5, Z0 - 615, 0);
+      v.aiControlled = true; vehicles.push(front, v); scene.add(front.group, v.group);
+      (traffic as unknown as { drivers: unknown[] }).drivers.push({ vehicle: v, alongZ: true, sign: 1, cruise: 20, line: X, lane: 2.5 });
+      let t = 0;
+      for (; t < 80; t += 0.1) { front.vx = front.vz = 0; traffic.update(0.1, X, Z0 - 700, null, []); }
+      return horns;
+    };
+    const horns = run(true);
+    expect(horns.length).toBeGreaterThanOrEqual(1);
+    expect(horns[0]).toBeGreaterThanOrEqual(JAM_HONK_AFTER);
+    expect(run(false)).toEqual([]);
   });
 });

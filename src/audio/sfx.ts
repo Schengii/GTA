@@ -197,6 +197,15 @@ export class Sfx {
     for (const f of [311, 392]) { const o = ctx.createOscillator(); o.type = 'sawtooth'; o.frequency.value = f; o.connect(lp); o.start(t); o.stop(t + 1.55); }
     lp.connect(g).connect(this.buses.env);
   }
+  /** Autohupe: ein kurzer, heller Doppelton (ca. 0,4 s). */
+  carHorn(gain = 1) {
+    if (!this.ctx || gain <= 0) return;
+    const ctx = this.ctx, t = ctx.currentTime, g = ctx.createGain(), lp = ctx.createBiquadFilter();
+    lp.type = 'lowpass'; lp.frequency.value = 2200;
+    g.gain.setValueAtTime(0, t); g.gain.linearRampToValueAtTime(0.22 * gain, t + 0.03); g.gain.setValueAtTime(0.22 * gain, t + 0.32); g.gain.linearRampToValueAtTime(0, t + 0.4);
+    for (const f of [420, 520]) { const o = ctx.createOscillator(); o.type = 'square'; o.frequency.value = f; o.connect(lp); o.start(t); o.stop(t + 0.42); }
+    lp.connect(g).connect(this.buses.env);
+  }
   /** Abschleppen: 'hook' Metallklacken, 'winch' knarrende Seilwinde (ca. 2,4 s), 'drop' dumpfes Aufsetzen. */
   tow(kind: 'hook' | 'winch' | 'drop' | 'spray', gain = 1) {
     if (kind === 'spray') { for (let k = 0; k < 6; k++) setTimeout(() => this.noise(0.9, 0.3 * gain, 3400, 'highpass'), k * 900); return; } // Wasserstrahl der Feuerwehr, ca. 5 s
