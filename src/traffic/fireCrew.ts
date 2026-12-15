@@ -34,7 +34,7 @@ export class FireCrew {
   private bob = 0;
   private hoseLen = 0;
 
-  constructor(private scene: THREE.Scene, private truck: Vehicle, private fire: { x: number; z: number }, private ground: (x: number, z: number) => number, private hooks: FireHooks) {
+  constructor(private scene: THREE.Scene, private truck: Vehicle, private fire: { x: number; z: number }, private ground: (x: number, z: number) => number, private hooks: FireHooks, private aimY = 0.6) {
     const look = { shirt: 0xd8a000, pants: 0x1f2328, skin: 0xe0b48c, scale: 1.1, top: 6 as const, accent: 0xe8e4d0, hair: 0xb52a1c };
     this.men = [look, { ...look, skin: 0xc49068, hair: 0xb52a1c }, { ...look, skin: 0xf0c8a0, hair: 0xb52a1c }].map((l) => {
       const h = createHuman(l);
@@ -189,7 +189,7 @@ export class FireCrew {
         helper.h.group.rotation.y += angDiff(Math.atan2(this.attack.x - helper.h.group.position.x, this.attack.z - helper.h.group.position.z), helper.h.group.rotation.y) * Math.min(1, dt * 4);
         helper.h.animate(0, dt); pump.h.animate(0, dt);
         const tip = this.tip(nozzleMan);
-        for (let k = 0; k < 3; k++) this.hooks.spray(tip.x, tip.y, tip.z, this.fire.x + (Math.random() - 0.5) * 1.6, 0.6 + Math.random() * 0.5, this.fire.z + (Math.random() - 0.5) * 1.6);
+        for (let k = 0; k < 3; k++) this.hooks.spray(tip.x, tip.y, tip.z, this.fire.x + (Math.random() - 0.5) * 1.6, this.aimY + Math.random() * 0.5 + (this.aimY > 1 ? Math.random() * 3 : 0), this.fire.z + (Math.random() - 0.5) * 1.6);
         this.layHose(this.hand(nozzleMan));
         break;
       }

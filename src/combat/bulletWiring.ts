@@ -48,6 +48,8 @@ export interface BulletEnv {
   wanted: Wanted;
   stats: PlayerStats;
   player: () => THREE.Object3D;
+  /** Einschlag einer Kugel in Welt, Boden oder Fahrzeug (Tankstelle entzünden). */
+  shotAt?: (x: number, y: number, z: number, byPlayer: boolean) => void;
   driving: () => Vehicle | null;
   indoors: () => boolean;
   /** Trefferhöhe des Spielers (geduckt kleiner). */
@@ -171,6 +173,7 @@ export function createBulletHits(env: BulletEnv) {
     switch (h.kind) {
       case 'ground': case 'world':
         particles.sparks(px, py, pz, 4);
+        env.shotAt?.(px, py, pz, mine);
         break;
       case 'mark':
         particles.sparks(px, py, pz, 8);
@@ -189,6 +192,7 @@ export function createBulletHits(env: BulletEnv) {
         break;
       case 'vehicle':
         particles.sparks(px, py, pz, 5);
+        env.shotAt?.(px, py, pz, mine);
         env.sfx.crash(5);
         // Story-Fahrzeuge zählen Schüsse nicht (siehe Auftragstext)
         if (!(mine && env.isStoryVehicle(h.v))) env.damageVehicle(h.v, mine ? 9 : 5);

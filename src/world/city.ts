@@ -58,7 +58,7 @@ export interface ChunkData {
   /** Geldautomaten (Standplatz davor, Blickrichtung nx, nz). */
   atms?: { x: number; z: number; nx: number; nz: number }[];
   /** Zapfsäulen (Standplatz des Autos daneben). */
-  pumps?: { x: number; z: number }[];
+  pumps?: { x: number; z: number; /** Säule, an der getankt wird (Standplatz liegt daneben). */ col?: { x: number; z: number } }[];
   /** Marktstände (Händlerplatz hinter dem Tresen, Blick nach -z). */
   stalls?: { x: number; z: number }[];
   /** Sitzplätze auf Bänken (Hüftpunkt, Blickrichtung rotation.y); Passanten setzen sich beim Halt hin. */

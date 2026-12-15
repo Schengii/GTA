@@ -27,6 +27,8 @@ export const TOW_SPEC: VehicleSpec = { ...VEHICLE_SPECS.pickup, name: 'Abschlepp
 /** Wie lange ein Wrack ohne Feuerwehr brennt, bevor die Feuerwehr eintrifft (wird beim Löschen auf 0 gesetzt). */
 export const BURN_UNTIL_EXTINGUISHED = 600;
 /** Sekunden bis zum Alarm, Löschdauer, Sekunden bis zum Abschleppwagen, Anhängen. */
+/** Löschdauer bei einem Gebäudebrand (s). */
+export const SITE_SPRAY_TIME = 18;
 export const DISPATCH_DELAY = 3, SPRAY_TIME = 6, TOW_DELAY = 2.5;
 /** Abstand des Wracks hinter dem Abschleppwagen: siehe towAnim.ts. */
 export { TOW_HITCH } from './towAnim';
@@ -197,7 +199,7 @@ export class RescueService {
   /** Soll der große Abschleppwagen kommen? Großschadenslage oder mehrere liegende Wracks beieinander. */
   private wantHeavy(w: Vehicle): boolean {
     if (this.major.nearby(w.x, w.z)) return true;
-    return this.vehicles.filter((v) => v.wrecked && !v.towedBy && !this.hooks.skip(v) && Math.hypot(v.x - w.x, v.z - w.z) < HEAVY_R).length >= HEAVY_WRECKS;
+    return this.vehicles.filter((v) => v.wrecked && !v.site && !v.towedBy && !this.hooks.skip(v) && Math.hypot(v.x - w.x, v.z - w.z) < HEAVY_R).length >= HEAVY_WRECKS;
   }
 
   /** Zweites Wrack für den Haken: ein anderer Einsatz am selben Unfallort, dessen Stelle fertig versorgt ist. */
@@ -297,6 +299,13 @@ export class RescueService {
   }
 
   /** Einsatzwagen steht fest am Unfallort (vorbeifahrende oder abfahrende Wagen schieben ihn nicht weg). */
+  /** Punkt an der Fassade des Gebäudes (Platzhalter `w`) auf der Seite des Löschwagens. */
+  private facade(w: Vehicle, from: Vehicle) {
+    const hw = w.spec.width / 2, hd = w.spec.length / 2, dx = from.x - w.x, dz = from.z - w.z;
+    const k = Math.min(hw / (Math.abs(dx) || 1e-6), hd / (Math.abs(dz) || 1e-6), 1);
+    return { x: w.x + dx * k, z: w.z + dz * k };
+  }
+
   private anchor(r: Responder | null, on: boolean) { if (!r) return; r.v.anchored = on; if (on) { r.v.vx = 0; r.v.vz = 0; } }
 
   private startTreatment(inc: Incident, amb: Responder) {
@@ -500,7 +509,7 @@ export class RescueService {
         if ((d < 12 && r.v.speed < 1.5) || inc.t > 100) { inc.phase = 'spray'; inc.t = 0; this.hooks.sound?.('spray', w.x, w.z); }
       } else if (inc.phase === 'spray') {
         const own = inc.fire, r = own ?? (lead?.fire && !lead.fire.leaving ? lead.fire : null);
-        if (own && !inc.fireCrew && !inc.sprayT) inc.fireCrew = new FireCrew(this.scene, own.v, { x: w.x, z: w.z }, (x, z) => groundHeight(x, z), { spray: this.hooks.spray });
+        if (own && !inc.fireCrew && !inc.sprayT) inc.fireCrew = new FireCrew(this.scene, own.v, w.site ? this.facade(w, own.v) : { x: w.x, z: w.z }, (x, z) => groundHeight(x, z), { spray: this.hooks.spray }, w.site ? 2.6 : 0.6);
         const crew = inc.fireCrew;
         if (r) {
           if (own) { this.flashLights(r); r.v.update(dt, { throttle: 0, steer: 0, handbrake: true }, world); }
@@ -512,8 +521,9 @@ export class RescueService {
         if (crew) {
           crew.update(dt);
           if (crew.spraying) { inc.sprayT = (inc.sprayT ?? 0) + dt; if (inc.sprayT === dt) this.hooks.sound?.('spray', w.x, w.z); }
-          w.burn = Math.max(0, BURN_UNTIL_EXTINGUISHED * (1 - (inc.sprayT ?? 0) / SPRAY_TIME));
-          if ((inc.sprayT ?? 0) >= SPRAY_TIME && crew.spraying) { w.burn = 0; for (let k = 0; k < 4; k++) this.hooks.smoke(w.x, w.z); crew.finish(); }
+          const spT = w.site ? SITE_SPRAY_TIME : SPRAY_TIME;
+          w.burn = Math.max(0, BURN_UNTIL_EXTINGUISHED * (1 - (inc.sprayT ?? 0) / spT));
+          if ((inc.sprayT ?? 0) >= spT && crew.spraying) { w.burn = 0; for (let k = 0; k < 4; k++) this.hooks.smoke(w.x, w.z); crew.finish(); }
           if (inc.t > 150 && !crew.done) crew.finish(); // Notbremse: Truppe hängt
           if (crew.done || inc.t > 190) {
             crew.dispose(); inc.fireCrew = undefined; inc.sprayT = undefined; w.burn = 0;
@@ -530,6 +540,10 @@ export class RescueService {
           }
         }
       } else if (inc.phase === 'towWait') {
+        if (w.site) { // Gebäudebrand: nichts abzuschleppen, der Einsatz endet, sobald Polizei und Rettung fertig sind
+          if (inc.t > 3 && this.sceneReady(inc)) { this.dropMedics(inc); this.dropCordon(inc); this.wrapUp(inc); this.remove(w); this.incidents.splice(i, 1); }
+          continue;
+        }
         // Der Abschleppwagen kommt erst, wenn Polizei, Rettungswagen und Feuerwehr fertig sind
         const leadTowing = lead && lead.phase !== 'haul' && lead.phase !== 'drop'; // Abschleppwagen nacheinander
         if (inc.t > TOW_DELAY && !leadTowing && (this.sceneReady(inc) || inc.t > TOW_WAIT_MAX)) {

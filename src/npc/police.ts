@@ -102,6 +102,8 @@ export interface Cop {
   home?: { x: number; z: number; heading: number; key: string } | null;
 }
 
+/** Gefallene Polizisten bleiben so lange (s) liegen, bevor sie verschwinden (weit weg früher). */
+const OFFICER_CORPSE_STAY = 120;
 export interface Officer { /** Aus einem Streifenwagen gestiegen: läuft direkt zum Spieler (kein Gehwegraster); nach der Fahndung geht er zurück zu diesem Wagen (`car`) und steigt ein */ fromCar?: boolean; car?: Vehicle; backT?: number; /** Waffe in der Hand (Pistole, bei Soldaten Sturmgewehr) */ armed?: boolean; /** Ermittler am Tatort: wird von Investigations gesteuert, bleibt auch ohne Fahndung */ invest?: boolean; /** Wachsoldat der Basis (patrouilliert, greift Eindringlinge an) */ soldier?: boolean; /** Soldat der Verstärkung bei 5 Sternen */ army?: boolean; wp?: number; human: Human; hp: number; stun?: number; meleeCd?: number; punchT?: number; x: number; z: number; state: 'run' | 'down'; downT: number; shootCd: number; side: number; node: [number, number]; /** Posten an einer Straßensperre: bleibt stehen, bis der Spieler nah kommt */ post?: boolean; /** Vom Spieler gefesselt (blieb niedergeschlagen liegen, Beute genommen) */ cuffed?: boolean; /** Wache vor einer Polizeistation: Standort (schießt auf Gesuchte in Reichweite) */ guard?: { x: number; z: number; key: string } }
 
 /** Feuerpausen (Sekunden: Mindestwert, Zufallsanteil) und Schadensfaktor der Armee bei 5 Sternen. */
@@ -610,7 +612,7 @@ export class PoliceManager {
         if (o.cuffed) { if (o.downT > 20) { this.scene.remove(g); this.officers.splice(i, 1); } continue; } // gefesselt: bleibt liegen
         if (o.hp > 0) { // niedergeschlagen: steht wieder auf
           if (o.downT > (o.stun ?? 2)) { o.state = 'run'; o.human.fall(0); }
-        } else if (o.downT > 6) { if (o.soldier) this.soldierCool = 25; this.scene.remove(g); this.officers.splice(i, 1); }
+        } else if (o.downT > OFFICER_CORPSE_STAY || (o.downT > 6 && dist > 160)) { if (o.soldier) this.soldierCool = 25; this.scene.remove(g); this.officers.splice(i, 1); }
         continue;
       }
       if (o.state === 'run') { // überfahren

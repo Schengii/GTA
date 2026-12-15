@@ -327,7 +327,7 @@ export function addFuelStation(data: ChunkData, cx: number, cz: number, size: nu
       const zz = pz + sz * 1.7;
       pumpColumn(c, cx + px, zz);
       data.colliders.push({ x: cx + px, z: zz, r: 0.6, h: 1.5 });
-      data.pumps.push({ x: cx + px, z: zz + sz * 2.4 });
+      data.pumps.push({ x: cx + px, z: zz + sz * 2.4, col: { x: cx + px, z: zz } });
     }
   }
   data.glows.push({ x: cx, y: roofY + 0.9, z: pz + 4.8, w: 6, h: 0.5, d: 0.1, color: 0xffd23a });

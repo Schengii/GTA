@@ -561,6 +561,24 @@ export class ChunkManager {
     return best;
   }
 
+  /** Zapfsäulen (Mitte der Säule) im Umkreis r. */
+  pumpColumnsNear(x: number, z: number, r: number) {
+    const out: { x: number; z: number }[] = [];
+    for (const c of this.chunks.values()) for (const a of c.pumps) if (a.col && Math.hypot(a.col.x - x, a.col.z - z) < r) out.push(a.col);
+    return out;
+  }
+
+  /** Gebäude (Grundfläche) im Umkreis r um (x, z), das den Punkt am dichtesten umschließt; `maxH` begrenzt die Höhe (Kiosk statt Hochhaus). */
+  buildingNear(x: number, z: number, r: number, maxH = Infinity) {
+    let best: Box | null = null, bd = r;
+    for (const c of this.chunks.values()) for (const b of c.boxes) {
+      if (b.h > maxH || b.y) continue;
+      const d = Math.hypot(Math.max(0, Math.abs(b.x - x) - b.w / 2), Math.max(0, Math.abs(b.z - z) - b.d / 2));
+      if (d < bd) { bd = d; best = b; }
+    }
+    return best;
+  }
+
   /** Nächster Geldautomat im Umkreis r (Standplatz davor), oder null. */
   atmNear(x: number, z: number, r: number) {
     let best: { x: number; z: number; nx: number; nz: number } | null = null, bd = r;

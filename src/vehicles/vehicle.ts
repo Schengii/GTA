@@ -210,6 +210,8 @@ export class Vehicle {
   fuel = 100;
   /** Sekunden, die ein Wrack noch brennt (Rauch). */
   burn = 0;
+  /** Unsichtbarer Platzhalter für einen Gebäudebrand (der Einsatzdienst behandelt ihn wie ein brennendes Wrack, schleppt ihn aber nicht ab). */
+  site = false;
   private bodyMat: THREE.MeshPhongMaterial;
   /** Tuning (nur für eigene Fahrzeuge mit eigener Spezifikation, siehe setTune). */
   tune: Tune = emptyTune();
