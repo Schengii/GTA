@@ -71,3 +71,39 @@ test('Abschleppwagen im Autohaus kaufen: steht mit Aufbau bereit und ist ein Die
   expect(r.key).toBe('flatbed'); expect(r.paid).toBeGreaterThanOrEqual(9000); expect(r.bed).toBe(true); expect(r.name).toBe('Abschleppwagen');
   expect(errors).toEqual([]);
 });
+
+test('Müllabfuhr: drei Haltestellen, Deponie, Bezahlung', async ({ page }) => {
+  test.setTimeout(120_000);
+  const errors: string[] = [];
+  page.on('pageerror', (e) => errors.push(e.message));
+  await page.goto('/?seed=1&norender&manual');
+  await page.waitForFunction(() => !!(window as any).__game);
+  const r = await page.evaluate(() => {
+    const g = (window as any).__game, out: any = { stops: 0 };
+    g.ui.start(); g.step(0.05); g.police.clear(); g.wanted.clear();
+    const kd = (c: string, d: boolean) => window.dispatchEvent(new KeyboardEvent(d ? 'keydown' : 'keyup', { code: c }));
+    g.tp(117, 70, 0); for (let i = 0; i < 20; i++) g.step(0.05);
+    const car = new g.VehicleCls(g.SPECS.garbage, 117 + 3.5, 80, 0); g.scene.add(car.group); g.vehicles.push(car); car.sync();
+    g.tp(117 + 6, 80, 0); for (let i = 0; i < 4; i++) g.step(0.05);
+    kd('KeyF', true); g.step(0.05); kd('KeyF', false);
+    for (let i = 0; i < 80 && g.getDriving() !== car; i++) g.step(0.05);
+    kd('KeyJ', true); g.step(0.05); kd('KeyJ', false);
+    for (let i = 0; i < 120 && g.duty.phase !== 'goto'; i++) g.step(0.05);
+    out.kind = g.duty.kind;
+    const park = (x: number, z: number, n: number) => { car.x = x; car.z = z; for (let i = 0; i < n; i++) { car.vx = 0; car.vz = 0; g.step(0.05); } };
+    const m0 = g.stats.money;
+    for (let k = 0; k < 6 && g.duty.phase === 'goto'; k++) {
+      park(g.duty.target.x + 4, g.duty.target.z, 100);
+      out.stops++;
+      if (g.duty.phase === 'deliver') break;
+    }
+    out.phase = g.duty.phase;
+    park(g.duty.target.x, g.duty.target.z, 20);
+    out.gain = g.stats.money - m0; out.level = g.duty.level;
+    return out;
+  });
+  console.log('Müllabfuhr:', JSON.stringify(r));
+  expect(r.kind).toBe('garbage'); expect(r.stops).toBe(3); expect(r.phase).toBe('deliver');
+  expect(r.gain).toBeGreaterThanOrEqual(180); expect(r.level).toBe(2);
+  expect(errors).toEqual([]);
+});
