@@ -255,6 +255,7 @@ export class TrainSystem {
   onDoors: ((open: boolean, x: number, z: number) => void) | null = null;
   /** Beschleunigung (m/s², mit Vorzeichen), Türsignal zum Schließen schon gegeben. */
   private acc = 0;
+  private swayT = Math.random() * 100;
   /** Türstellung 0..1 (zu..offen). */
   private doorK = 0;
   private closeWarned = true;
@@ -278,6 +279,7 @@ export class TrainSystem {
       const g = buildCar(len, index === 0 ? -1 : index === LENGTHS.length - 1 ? 1 : 0, LIVERIES[track]);
       g.position.y = RAIL_H + RAIL_TOP; // Räder auf den Schienenköpfen
       g.rotation.y = Math.PI / 2;
+      g.rotation.order = 'YXZ'; // z = Wiegen um die Längsachse, x = Nicken (für `sway`)
       this.group.add(g);
       this.cars.push({ track: this.track, x: 0, z: this.trackZ, heading: Math.PI / 2, speed: 0, wrecked: false, group: g, spec: { name: 'Zug', length: len, width: WIDTH, kind: 'train' }, index, pax: g.userData.pax as Seats | undefined });
     });
@@ -314,6 +316,17 @@ export class TrainSystem {
     }
     const s = STATIONS[this.target];
     return { name: s.name, dist: Math.abs(stationX(s) - this.x) };
+  }
+
+  /** Wiegen und Nicken: Fahrtwind und Gleislage lassen die Wagen leicht schwanken, Bremsen senkt die Nase, Anfahren hebt sie. */
+  private sway(dt: number) {
+    this.swayT += dt;
+    const k = Math.min(1, this.speed / 18), t = this.swayT;
+    const pitch = (Math.max(0, -this.acc) * 0.004 - Math.max(0, this.acc) * 0.0022) * this.dir;
+    this.cars.forEach((c, i) => {
+      c.group.rotation.z = k * (Math.sin(t * 2.3 + i * 2.1) * 0.0045 + Math.sin(t * 5.1 + i * 0.7) * 0.0018);
+      c.group.rotation.x = pitch + k * Math.sin(t * 1.3 + i * 1.7) * 0.0012;
+    });
   }
 
   /** Türen: gehen kurz nach der Ankunft auf und kurz nach dem Warnsignal zu; am dritten Gleis ist nur die Bahnsteigseite (Norden) offen. */
@@ -400,6 +413,7 @@ export class TrainSystem {
     }
     this.placeCars();
     this.updateDoors(dt);
+    this.sway(dt);
     railState.parts[this.track] = { cars: this.cars.map((c) => ({ x: c.x, z: c.z, hl: c.spec.length / 2, speed: this.speed, dir: this.dir })), speed: this.speed, dir: this.dir, closed: new Set<number>() };
     windowMat.color.setHex(night > 0.35 ? 0xffe6a0 : 0x1d2733);
     lampEast.color.setHex(this.dir > 0 ? 0xfff6cc : 0xd01818);

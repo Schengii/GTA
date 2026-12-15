@@ -130,6 +130,10 @@ const chromeMat = hubMat;
 const armorMat = new THREE.MeshLambertMaterial({ color: 0x2a2d31 });
 const whiteBoxMat = new THREE.MeshLambertMaterial({ color: 0xe9ecef });
 const blackMat = new THREE.MeshLambertMaterial({ color: 0x0c0d0f });
+/** Ereignisse des öffentlichen Verkehrs für den Ton (main.ts hängt sich ein): Bus öffnet (`true`) oder schließt (`false`) seine Türen bei (x, z). */
+export const transitEvents = { busDoors: null as ((open: boolean, x: number, z: number) => void) | null };
+/** Blinker (aufleuchtend im Takt, nur bei Bedarf gebaut). */
+const blinkMat = new THREE.MeshBasicMaterial({ color: 0xffa800 });
 /** Zielanzeige und Blinker (Bus, LKW). */
 const displayMat = new THREE.MeshBasicMaterial({ color: 0xffa02e });
 
@@ -241,6 +245,11 @@ export class Vehicle {
   /** Einsatzfahrer (Rettung, Feuerwehr, Abschleppdienst, Streife am Unfallort): fährt vorsichtig, drängt Passanten nur zur Seite statt sie anzufahren. */
   careful = false;
   private frontPivots: THREE.Group[] = [];
+  /** Blinker links und rechts (entstehen erst beim ersten Blinken). */
+  private blinkers: THREE.Mesh[] | null = null;
+  /** Flügel der Bustüren (rechts): Mesh, Grundlage z, Schieberichtung; Türstellung 0..1. */
+  private busWings: { mesh: THREE.Mesh; z: number; dir: number; x: number }[] = [];
+  private busDoorK = 0;
   /** Fahrertür (nur Pkw-Karosserien): Gelenk an der vorderen Kante, sonst null. */
   private doorPivot: THREE.Group | null = null;
   /** Taxi: Kabine und Dach lassen sich durchsichtig schalten (Fahrgast an Bord). */
@@ -323,6 +332,41 @@ export class Vehicle {
     this.vx = step.rest ? 0 : this.downed!.vx; this.vz = step.rest ? 0 : this.downed!.vz;
     this.sync(dt);
   }
+
+  /**
+   * Blinker: -1 links, 1 rechts, 0 aus. `t` ist die laufende Zeit in Sekunden (Takt rund 1,6 Hz).
+   * Die Leuchten sitzen an den vier Ecken und werden erst gebaut, wenn zum ersten Mal geblinkt wird.
+   */
+  setIndicator(side: -1 | 0 | 1, t: number) {
+    if (this.spec.kind === 'bike' || this.spec.kind === 'boat') return;
+    if (side === 0 && !this.blinkers) return;
+    if (!this.blinkers) {
+      const L = this.spec.length, W = this.spec.width, y = 0.42 + this.spec.bodyH * 0.3;
+      this.blinkers = [1, -1].map((sx) => { // links = +x, rechts = -x
+        const parts = [1, -1].map((sz) => new THREE.BoxGeometry(0.2, 0.12, 0.08).translate(sx * (W / 2 - 0.14), y, sz * (L / 2 - 0.02)));
+        const m = ownGeometry(new THREE.Mesh(mergeGeometries(parts)!, blinkMat));
+        parts.forEach((g) => g.dispose());
+        m.visible = false;
+        this.group.add(m);
+        return m;
+      });
+    }
+    const on = side !== 0 && Math.floor(t * 3.2) % 2 === 0;
+    this.blinkers[0].visible = on && side < 0;
+    this.blinkers[1].visible = on && side > 0;
+  }
+
+  /** Bustüren öffnen oder schließen (gleiten, rund 1 s); löst beim Wechsel das Ereignis für den Ton aus. */
+  setBusDoors(open: boolean, dt: number) {
+    if (!this.busWings.length) return;
+    const was = this.busDoorK, k = Math.max(0, Math.min(1, was + (open ? 1 : -1) * dt * 1.1));
+    if (k === was) return;
+    if (open && was === 0) transitEvents.busDoors?.(true, this.x, this.z);
+    if (!open && was === 1) transitEvents.busDoors?.(false, this.x, this.z);
+    this.busDoorK = k;
+    for (const w of this.busWings) w.mesh.position.set(w.x - 0.07 * Math.min(1, k * 3), w.mesh.position.y, w.z + w.dir * 0.5 * k * this.busWingW);
+  }
+  private busWingW = 0;
 
   setDoor(k: number) {
     const p = this.doorPivot;
@@ -494,7 +538,14 @@ export class Vehicle {
     // Doppeltüren rechts (-x): Glasflügel mit schwarzem Rahmen und Mittelfuge
     for (const d of sh.doors) {
       const h = winHi - bot - 0.1, y = bot + 0.06 + h / 2;
-      this.group.add(box(0.03, h, d.w, glassMat, -sideX - 0.005, y, d.z, false));
+      this.busWingW = d.w;
+      for (const dir of [-1, 1]) { // zwei Flügel, die beim Öffnen zur Seite gleiten (eigene Geometrie: bleibt aus dem Zusammenfassen heraus)
+        const wing = ownGeometry(new THREE.Mesh(bodyGeo.clone(), glassMat));
+        wing.scale.set(0.03, h, d.w / 2 - 0.02);
+        wing.position.set(-sideX - 0.005, y, d.z + dir * (d.w / 4));
+        this.group.add(wing);
+        this.busWings.push({ mesh: wing, z: d.z + dir * (d.w / 4), dir, x: -sideX - 0.005 });
+      }
       for (const dz of [-d.w / 2, 0, d.w / 2]) this.group.add(box(0.05, h, dz === 0 ? 0.05 : 0.08, blackMat, -sideX - 0.01, y, d.z + dz, false));
       this.group.add(box(0.05, 0.08, d.w, blackMat, -sideX - 0.01, bot + 0.06 + h, d.z, false));
       this.group.add(box(0.05, 0.08, d.w, blackMat, -sideX - 0.01, bot + 0.1, d.z, false));

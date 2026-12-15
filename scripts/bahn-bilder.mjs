@@ -10,12 +10,15 @@ const VIEWS = [
   { name: '03-bahnuebergang', cam: [38, 3.5, 246], at: [55, 1, 275] },
   { name: '04-gleise-strecke', cam: [200, 3, 250], at: [260, 1, 280] },
   { name: '05-hbf-platz', cam: [-60, 14, 190], at: [-38, 0, 240] },
+  { name: '07-abfahrtstafel', cam: [-24, 1.8, 276.5], at: [-55, 3.1, 276.5] },
+  { name: '08-signal', cam: [-14, 2.4, 266], at: [-12, 3.4, 273.5] },
   { name: '06-bahnhof-westend', cam: [-870, 10, 235], at: [-844, 1, 280] },
 ];
 const browser = await chromium.launch({ channel: 'chrome', headless: true, args: ['--use-angle=d3d11', '--enable-gpu', '--ignore-gpu-blocklist'] });
 const page = await browser.newPage({ viewport: { width: 1280, height: 720 } });
 await page.goto(`http://localhost:${port}/?seed=1&manual`);
 await page.waitForFunction(() => !!window.__game, null, { timeout: 60_000 });
+const errors = []; page.on('pageerror', (e) => errors.push(e.message));
 await page.evaluate(() => { const q = window.__game; q.ui.start(); q.step(0.05); });
 for (const v of VIEWS.filter((x) => !only || x.name.includes(only))) {
   await page.evaluate((v) => { const q = window.__game; q.tp(v.at[0], v.at[2]); q.setTime(0.5); for (let i = 0; i < 40; i++) q.step(0.1); q.look(...v.cam, ...v.at); }, v);
@@ -24,4 +27,5 @@ for (const v of VIEWS.filter((x) => !only || x.name.includes(only))) {
   await page.waitForTimeout(500);
   await page.screenshot({ path: `${out}/${v.name}.png` });
 }
+if (errors.length) console.log('Fehler:', errors.slice(0, 5));
 await browser.close();

@@ -395,7 +395,7 @@ export class TramSystem {
         if (t.dwell < 2.5 && !t.chimed) { t.chimed = true; const p = tramPoint(t.s); this.onDoors?.(false, p.x, p.z); }
         t.doors = Math.min(1, t.doors + dt * 1.2);
         if (t.dwell <= 1) t.doors = Math.max(0, Math.min(t.doors, t.dwell));
-        if (t.dwell <= 0) { t.doors = 0; t.nextStop = (t.nextStop + 1) % TRAM_STOPS.length; }
+        if (t.dwell <= 0) { t.doors = 0; t.nextStop = (t.nextStop + 1) % TRAM_STOPS.length; const p = tramPoint(t.s); this.onHorn?.(p.x, p.z); } // Abfahrt: Klingel
         this.place(t);
         continue;
       }
