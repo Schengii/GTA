@@ -1,3 +1,4 @@
+import { stationRuns } from './stationRuns';
 import * as THREE from 'three';
 import { VEHICLE_SPECS, Vehicle, type VehicleSpec } from '../vehicles/vehicle';
 import type { ChunkManager } from '../world/chunkManager';
@@ -174,6 +175,8 @@ export class RescueService {
       const r = spawnOnRoad(this.scene, this.vehicles, spec, wreck.x, wreck.z, px, pz, undefined, REINFORCE_RANGE);
       if (r) return this.outfit(r);
     }
+    const out = near ? null : stationRuns.current?.depart(spec, wreck.x, wreck.z);
+    if (out) return this.outfit(out);
     return this.outfit(spawnOnRoad(this.scene, this.vehicles, spec, wreck.x, wreck.z, px, pz, spec === VEHICLE_SPECS.firetruck ? FIRE_LOTS : spec === VEHICLE_SPECS.ambulance ? EMS_LOTS : undefined));
   }
 
@@ -315,7 +318,7 @@ export class RescueService {
   /** Einsatzwagen hat zu lange gebraucht (weite Wache, Umwege): frischer Wagen 45 bis 65 m vor dem Einsatzort. */
   private relocate(r: Responder, spec: VehicleSpec, w: Vehicle, px: number, pz: number, force = false): Responder {
     const dOld = Math.hypot(r.v.x - w.x, r.v.z - w.z);
-    if (!force && dOld < 70) return r; // schon nah genug: nicht weiter weg setzen
+    if (r.v.staged || (!force && dOld < 70)) return r; // schon nah genug: nicht weiter weg setzen
     const n = spawnOnRoad(this.scene, this.vehicles, spec, w.x, w.z, px, pz, undefined, [45, 65]);
     if (!n) return r;
     if (!force && Math.hypot(n.v.x - w.x, n.v.z - w.z) >= dOld) { this.remove(n.v); return r; } // der neue Platz wäre nicht näher
@@ -583,7 +586,9 @@ export class RescueService {
       const d = driveTo(r.v, r, r.origin.x, r.origin.z, 4, dt, world, this.vehicles);
       r.from ??= { x: r.v.x, z: r.v.z };
       leaveSlow(r.v, r.from.x, r.from.z); // langsam vom Unfallort weg
-      if (d < 30 || r.age > 40 || Math.hypot(r.v.x - px, r.v.z - pz) > 220 || !this.vehicles.includes(r.v)) { this.remove(r.v); this.leavers.splice(i, 1); }
+      const home = stationRuns.current?.homeward(r, d, r.age) ?? 'no';
+      if (home === 'taken') this.leavers.splice(i, 1); // ab hier fährt er in die Wache
+      else if (!this.vehicles.includes(r.v) || (home === 'no' && (d < 30 || r.age > 40 || Math.hypot(r.v.x - px, r.v.z - pz) > 220))) { this.remove(r.v); this.leavers.splice(i, 1); }
     }
     this.tickClosures(dt, world);
   }

@@ -1,3 +1,4 @@
+import { stationRuns } from './stationRuns';
 import * as THREE from 'three';
 import { VEHICLE_SPECS, Vehicle } from '../vehicles/vehicle';
 import type { ChunkManager } from '../world/chunkManager';
@@ -93,7 +94,7 @@ export class DispatchService {
   /** Ruft ein Einsatzfahrzeug zum Spieler; liefert false, wenn kein Platz gefunden wird oder schon eines unterwegs ist. */
   call(kind: DispatchKind, px: number, pz: number): boolean {
     if (this.busy(kind) || !dispatchableAt(px, pz)) return false;
-    const r = spawnOnRoad(this.scene, this.vehicles, specOf(kind), px, pz, px, pz, kind === 'ambulance' ? EMS_LOTS : kind === 'fire' ? FIRE_LOTS : undefined);
+    const r = stationRuns.current?.depart(specOf(kind), px, pz) ?? spawnOnRoad(this.scene, this.vehicles, specOf(kind), px, pz, px, pz, kind === 'ambulance' ? EMS_LOTS : kind === 'fire' ? FIRE_LOTS : undefined);
     if (!r) return false;
     this.calls.push({ kind, r, phase: 'drive', t: 0, served: 0, warned: false, stuck: 0, relocations: 0, sinceMove: 0, nearStop: 0, bestD: Infinity, noGain: 0, final: false });
     return true;
@@ -178,6 +179,7 @@ export class DispatchService {
       if (!this.vehicles.includes(v) || v.wrecked) { this.hooks.notice(c.kind, `${DISPATCH_INFO[c.kind].name} ist ausgefallen. Ruf noch einmal an.`); this.calls.splice(i, 1); continue; } // zerstört oder entfernt
       this.lights(v);
       if (v.hp < MIN_HP) v.hp = MIN_HP; // Einsatzwagen im Dienst sind robust: Rempeln in der Stadt zerstört den Einsatz nicht
+      if (v.staged) continue; // rückt noch aus
       if (c.phase === 'drive') {
         if (v.speed < 0.5) c.stuck += dt;
         c.sinceMove += dt;
@@ -199,7 +201,9 @@ export class DispatchService {
         else if (!c.warned && c.t > 3) { c.warned = true; this.hooks.notice(c.kind, 'Komm zum Einsatzwagen!'); }
       } else {
         const d = driveRoute(v, c.r, c.r.origin.x, c.r.origin.z, 4, dt, world);
-        if (d < 30 || c.t > 40 || Math.hypot(v.x - px, v.z - pz) > 260) { this.remove(c); this.calls.splice(i, 1); }
+        const home = stationRuns.current?.homeward(c.r, d, c.t) ?? 'no';
+        if (home === 'taken') { this.dropCrew(c); this.calls.splice(i, 1); }
+        else if (home === 'no' && (d < 30 || c.t > 40 || Math.hypot(v.x - px, v.z - pz) > 260)) { this.remove(c); this.calls.splice(i, 1); }
       }
     }
   }

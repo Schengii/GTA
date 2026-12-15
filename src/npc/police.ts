@@ -487,6 +487,17 @@ export class PoliceManager {
   }
 
   /** Nächster geparkter Wagen der Art `kind`, der ausrücken kann (35 bis 420 m, Panzer bis 700 m vom Ziel). */
+  /** Aus- und Einrücken an der Wache (von `main.ts` gesetzt, nachgeladen: `traffic/stationRuns.ts`). */
+  stationHook?: { stage: (v: Vehicle, tx: number, tz: number) => boolean; walkIn: (v: Vehicle) => void };
+
+  isIdle(v: Vehicle) { return this.idle.some((e) => e.v === v && e.kind === 'car' && v !== this.playerCar); }
+  removeIdle(v: Vehicle) { const i = this.idle.findIndex((e) => e.v === v); if (i >= 0) this.idle.splice(i, 1); }
+  /** Heimgekehrten Streifenwagen wieder als geparkten Wagen der Wache bei (x, z) führen. */
+  parkIdle(v: Vehicle, x: number, z: number) {
+    this.removeIdle(v);
+    this.idle.push({ v, key: `${Math.round(x)},${Math.round(z)}`, kind: 'car' });
+  }
+
   private takeIdle(px: number, pz: number, kind: 'car' | 'tank' | 'armored' = 'car'): Vehicle | null {
     let best = -1, bd = kind === 'car' ? 420 : 700;
     this.idle.forEach((e, i) => {
@@ -590,8 +601,8 @@ export class PoliceManager {
         continue;
       }
       if (o.state === 'run') { // überfahren
-        for (const v of this.vehicles) {
-          if (Math.abs(v.speed) < 3 || v.wrecked || this.isCop(v) || Math.abs(v.group.position.y - g.position.y) > 2.2) continue;
+        for (const v of this.vehicles) { // auch Streifenwagen der Kollegen (nur nie der eigene)
+          if (Math.abs(v.speed) < 3 || v.wrecked || v === o.car || v.staged || Math.abs(v.group.position.y - g.position.y) > 2.2) continue;
           const vx = o.x - v.x, vz = o.z - v.z;
           if (Math.abs(vx) > 6 || Math.abs(vz) > 6) continue;
           const sn = Math.sin(v.heading), cs = Math.cos(v.heading);
@@ -704,12 +715,15 @@ export class PoliceManager {
       const d = Math.hypot(e.v.x - x, e.v.z - z);
       if (e.kind === 'car' && e.v !== this.playerCar && e.v.speed < 0.5 && !e.v.wrecked && d < bd) { best = i; bd = d; }
     });
-    return best < 0 ? null : this.idle.splice(best, 1)[0].v;
+    if (best < 0) return null;
+    const v = this.idle.splice(best, 1)[0].v;
+    this.stationHook?.stage(v, x, z);
+    return v;
   }
 
   /** Streifenwagen im Alltagsverkehr (fährt ohne Fahndung seine Runden). */
   isPatrol(v: Vehicle) {
-    return v.spec === POLICE_SPEC && v.aiControlled && !v.wrecked && !this.cops.some((c) => c.vehicle === v) && !this.investigations.hasCar(v) && !this.idle.some((e) => e.v === v);
+    return v.spec === POLICE_SPEC && v.aiControlled && !v.wrecked && !v.staged && !this.cops.some((c) => c.vehicle === v) && !this.investigations.hasCar(v) && !this.idle.some((e) => e.v === v);
   }
 
   isCop(v: Vehicle) { return this.cops.some((c) => c.vehicle === v) || this.investigations.hasCar(v) || this.isPatrol(v) || this.blocks.some((b) => b.cars.some((c) => c.vehicle === v)); }
@@ -811,6 +825,7 @@ export class PoliceManager {
     const cop = parked ? this.makeCopCar(parked.x, parked.z, parked.heading, spec, parked) : this.makeCopCar(x, z, heading, spec);
     cop.military = this.forceKind !== null;
     this.cops.push(cop);
+    if (parked && kind === 'car') this.stationHook?.stage(parked, this.px, this.pz); // Besatzung kommt aus der Wache, wenn man es sieht
   }
 
   /** Straßensperre: drei Wagen quer über die Straße (decken 14 m ab), zwei Polizisten dahinter. */
@@ -909,6 +924,7 @@ export class PoliceManager {
     v.aiControlled = false; v.disposable = true;
     this.cops.splice(i, 1);
     this.idle.push({ v, key: c.home!.key, kind: 'car' });
+    this.stationHook?.walkIn(v);
   }
 
   /** `target`: Position des Spielers, `targetSpeed`: dessen Tempo (Auto oder zu Fuß). */
@@ -976,6 +992,7 @@ export class PoliceManager {
       const goal = !seen && this.lastSeen && !c.military ? this.searchPoint(c, ax, az, dt) : null; // ohne Sicht: Straßen um den gemeldeten Ort absuchen
       const gx = goal ? goal.x : ax, gz = goal ? goal.z : az;
       if (v.wrecked) { v.aiControlled = false; this.cops.splice(i, 1); continue; } // Wrack bleibt liegen
+      if (v.staged) { setBeacon(c, stars > 0 ? 1 : 0); continue; } // rückt noch aus der Wache aus
       const dx = tx - v.x, dz = tz - v.z;
       const dist = Math.hypot(dx, dz);
       // Überzählige oder weit entfernte Wagen abziehen

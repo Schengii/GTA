@@ -8,6 +8,8 @@ export interface Bullet {
   life: number;
   damage: number;
   owner: Owner;
+  /** Standort des Schützen (Beamte): er trifft sich nicht selbst, seine Kollegen schon. */
+  from?: { x: number; z: number };
 }
 
 /** Strahltest für ein Geschoss: von (o) in Richtung (d, normiert) über die Länge len; liefert Treffer mit Abstand t. */

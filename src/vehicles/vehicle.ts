@@ -234,6 +234,8 @@ export class Vehicle {
   towedBy: Vehicle | null = null;
   /** Steht im Einsatz fest (Rettungswagen bei der Behandlung, Streife an der Absperrung, Abschleppwagen beim Einhängen): Zusammenstöße schieben nur die anderen. */
   anchored = false;
+  /** Wird beim Aus- oder Einrücken an der Wache geführt (`traffic/stationRuns.ts`): keine Physik, keine Fahr-KI. */
+  staged = false;
   /** Einsatzfahrer (Rettung, Feuerwehr, Abschleppdienst, Streife am Unfallort): fährt vorsichtig, drängt Passanten nur zur Seite statt sie anzufahren. */
   careful = false;
   private frontPivots: THREE.Group[] = [];
@@ -1117,6 +1119,7 @@ export class Vehicle {
   }
 
   update(dt: number, input: DriveInput, world: ChunkManager | null) {
+    if (this.staged) return;
     if (this.downed) { this.slideDown(dt, world); return; }
     if (this.wrecked) input = { throttle: 0, steer: 0, handbrake: true };
     const { spec } = this;
