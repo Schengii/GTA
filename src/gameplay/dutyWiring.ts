@@ -9,7 +9,7 @@ import { CELL } from '../world/dims';
 import type { ChunkManager } from '../world/chunkManager';
 import { dispatchableAt } from '../traffic/dispatch';
 import { driveRoute, type RouteState } from '../traffic/autodrive';
-import { DutyJob, DUTY_NAMES, GARBAGE_STOPS, type DutyKind } from './duty';
+import { DutyJob, DUTY_NAMES, BUS_STOPS, GARBAGE_STOPS, type DutyKind } from './duty';
 import type { MapDot } from '../ui/minimap';
 
 import { dutyKindOf } from './dutyKinds';
@@ -34,7 +34,12 @@ export interface DutyEnv {
 }
 
 export function createDutyRunner(env: DutyEnv) {
-  const duty = new DutyJob(HOSPITAL_DROP, dispatchableAt, Math.random, (x, z) => scrapGateNear(x, z));
+  const duty = new DutyJob(HOSPITAL_DROP, dispatchableAt, Math.random, (x, z) => scrapGateNear(x, z), (x, z) => {
+    // nächste Haltestelle 150 bis 520 m entfernt
+    const c = env.city.busStopsNear(x, z, 520).filter((b) => Math.hypot(b.x - x, b.z - z) > 150);
+    const b = c[Math.floor(Math.random() * c.length)];
+    return b ? { x: b.x, z: b.z } : null;
+  });
   let on = false;
   let patient: ReturnType<typeof createHuman> | null = null;
   /** Müllabfuhr: die Tonnen an der aktuellen Haltestelle. */
@@ -129,9 +134,9 @@ export function createDutyRunner(env: DutyEnv) {
     const ev = duty.update(dt, { kind: free ? kind : null, x: px, z: pz, speed: v?.speed ?? 0, suspect: s ? { x: s.v.x, z: s.v.z, hp: s.v.wrecked ? 0 : s.v.hp, speed: s.v.speed } : null });
     if (ev?.type === 'offer') {
       spawn(ev.kind);
-      env.banner(ev.kind === 'ambulance' ? 'EINSATZ: VERLETZTE PERSON' : ev.kind === 'tow' ? 'EINSATZ: WRACK ABSCHLEPPEN' : ev.kind === 'garbage' ? 'EINSATZ: MÜLLABFUHR' : ev.kind === 'fire' ? 'EINSATZ: FAHRZEUGBRAND' : 'EINSATZ: FLUCHTWAGEN STELLEN');
-    } else if (ev?.type === 'arrived') env.banner(duty.kind === 'fire' ? 'LÖSCHEN – STEHEN BLEIBEN' : duty.kind === 'tow' ? 'WRACK WIRD AUFGELADEN – STEHEN BLEIBEN' : duty.kind === 'garbage' ? 'TONNEN WERDEN GELEERT – STEHEN BLEIBEN' : 'VERLETZTER STEIGT EIN – STEHEN BLEIBEN');
-    else if (ev?.type === 'next') { spawnBins(); env.banner(`NÄCHSTE HALTESTELLE (${GARBAGE_STOPS - duty.stopsLeft + 1}/${GARBAGE_STOPS})`); }
+      env.banner(ev.kind === 'ambulance' ? 'EINSATZ: VERLETZTE PERSON' : ev.kind === 'tow' ? 'EINSATZ: WRACK ABSCHLEPPEN' : ev.kind === 'garbage' ? 'EINSATZ: MÜLLABFUHR' : ev.kind === 'bus' ? 'BUSLINIE: ERSTE HALTESTELLE' : ev.kind === 'fire' ? 'EINSATZ: FAHRZEUGBRAND' : 'EINSATZ: FLUCHTWAGEN STELLEN');
+    } else if (ev?.type === 'arrived') env.banner(duty.kind === 'fire' ? 'LÖSCHEN – STEHEN BLEIBEN' : duty.kind === 'tow' ? 'WRACK WIRD AUFGELADEN – STEHEN BLEIBEN' : duty.kind === 'garbage' ? 'TONNEN WERDEN GELEERT – STEHEN BLEIBEN' : duty.kind === 'bus' ? 'FAHRGÄSTE STEIGEN EIN – STEHEN BLEIBEN' : 'VERLETZTER STEIGT EIN – STEHEN BLEIBEN');
+    else if (ev?.type === 'next') { const all = duty.kind === 'bus' ? BUS_STOPS : GARBAGE_STOPS; if (duty.kind === 'garbage') spawnBins(); env.banner(`NÄCHSTE HALTESTELLE (${all - duty.stopsLeft + 1}/${all})`); }
     else if (ev?.type === 'loaded') { clearBins(); if (patient) { scene.remove(patient.group); patient = null; }
       if (duty.kind === 'tow' && wreck) {
         const i = vehicles.indexOf(wreck); if (i >= 0) vehicles.splice(i, 1);
