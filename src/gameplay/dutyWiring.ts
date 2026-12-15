@@ -4,7 +4,7 @@ import { Vehicle, VEHICLE_SPECS } from '../vehicles/vehicle';
 import { createHuman, randomLook } from '../npc/human';
 import { BLOCK, ROAD, HOSPITAL_BLOCK, groundHeight, scrapGateNear } from '../world/city';
 import { bedOf, setBed } from '../traffic/flatbedModel';
-import { BED_SLIDE, BED_TILT } from '../traffic/flatbedDims';
+import { BED_FRONT, BED_REAR, BED_SLIDE, BED_TILT, BED_TOP } from '../traffic/flatbedDims';
 import { CELL } from '../world/dims';
 import type { ChunkManager } from '../world/chunkManager';
 import { dispatchableAt } from '../traffic/dispatch';
@@ -40,6 +40,8 @@ export function createDutyRunner(env: DutyEnv) {
   let wreck: Vehicle | null = null;
   /** Vom Spieler gelöschte Wracks: der Rettungsdienst würde sie sonst neu entzünden; sie verschwinden aus der Ferne. */
   const doneWrecks = new WeakSet<Vehicle>();
+  /** Abschleppdienst: das aufgeladene Wrack (liegt auf der Ladefläche, nicht mehr in der Fahrzeugliste). */
+  let cargo: Vehicle | null = null;
   let suspect: { v: Vehicle; st: RouteState; aimT: number; tx: number; tz: number } | null = null;
   const { scene, vehicles, marker } = env;
   marker.visible = false;
@@ -47,6 +49,7 @@ export function createDutyRunner(env: DutyEnv) {
 
   /** Einsatzort aufräumen; der Brand bleibt nach Fehlschlag stehen und geht an den Rettungsdienst. */
   function cleanup() {
+    if (cargo) { cargo.group.removeFromParent(); cargo = null; }
     if (patient) { scene.remove(patient.group); patient = null; }
     wreck = null;
     if (suspect) { suspect.v.aiControlled = false; suspect.v.disposable = true; suspect = null; }
@@ -93,7 +96,16 @@ export function createDutyRunner(env: DutyEnv) {
       env.banner(ev.kind === 'ambulance' ? 'EINSATZ: VERLETZTE PERSON' : ev.kind === 'tow' ? 'EINSATZ: WRACK ABSCHLEPPEN' : ev.kind === 'fire' ? 'EINSATZ: FAHRZEUGBRAND' : 'EINSATZ: FLUCHTWAGEN STELLEN');
     } else if (ev?.type === 'arrived') env.banner(duty.kind === 'fire' ? 'LÖSCHEN – STEHEN BLEIBEN' : duty.kind === 'tow' ? 'WRACK WIRD AUFGELADEN – STEHEN BLEIBEN' : 'VERLETZTER STEIGT EIN – STEHEN BLEIBEN');
     else if (ev?.type === 'loaded') { if (patient) { scene.remove(patient.group); patient = null; }
-      if (duty.kind === 'tow' && wreck) { scene.remove(wreck.group); const i = vehicles.indexOf(wreck); if (i >= 0) vehicles.splice(i, 1); wreck = null; } // das Wrack liegt jetzt (gedacht) auf der Ladefläche
+      if (duty.kind === 'tow' && wreck) {
+        const i = vehicles.indexOf(wreck); if (i >= 0) vehicles.splice(i, 1);
+        const bed = v ? bedOf(v) : null;
+        if (bed) { // Wrack liegt auf der Fläche und fährt mit
+          wreck.group.removeFromParent(); wreck.group.rotation.set(0, 0, 0);
+          wreck.group.position.set(0, BED_TOP + 0.02, (BED_FRONT + BED_REAR) / 2);
+          bed.slide.add(wreck.group); cargo = wreck;
+        } else scene.remove(wreck.group);
+        wreck = null;
+      }
       env.banner(duty.kind === 'tow' ? 'ZUM SCHROTTPLATZ' : 'INS KRANKENHAUS'); }
     else if (ev?.type === 'done') {
       if (wreck && duty.kind === 'fire') { wreck.burn = Math.min(wreck.burn, 6); doneWrecks.add(wreck); wreck.disposable = true; }
