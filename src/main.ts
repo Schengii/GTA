@@ -62,6 +62,7 @@ import type { RescueHooks, RescueService } from './traffic/rescue';
 import type { MedicService } from './traffic/medics';
 import { BRIBE, BRIBE_AMMO } from './traffic/hospitalTerms';
 import type { BusPassengers } from './traffic/busPassengers';
+import type { TaxiFares } from './traffic/taxiFares';
 import type { TrafficAI } from './traffic/trafficAI';
 import { crownFocus, skyLook, waterTime, wetUniform, windUniform } from './render/materials';
 import { showOfferLine } from './ui/hudGoals';
@@ -317,6 +318,8 @@ const wildlifeReady = retryLoad(() => import('./world/wildlife')).then((m) => { 
 const album = new PhotoAlbum();
 const parkedCars = new ParkedCars(scene, vehicles, 22);
 let busPassengers = null as BusPassengers | null;
+let taxiFares = null as TaxiFares | null;
+const taxiFaresReady = retryLoad(() => import('./traffic/taxiFares')).then((m) => { taxiFares = new m.TaxiFares(scene); });
 const busPassengersReady = retryLoad(() => import('./traffic/busPassengers')).then((m) => { busPassengers = new m.BusPassengers(scene); });
 const pedestrians = new PedestrianManager(scene, 40);
 
@@ -2832,6 +2835,7 @@ function update(dt: number) {
   // Der vom Spieler gefahrene Linienbus zählt wie ein Verkehrsbus: hält er an einer Haltestelle, steigen Fahrgäste ein und aus
   const playerBus = driving && driving.spec.kind === 'bus' && !driving.wrecked ? playerBusStub(driving) : null;
   busPassengers?.update(dt, player.position.x, player.position.z, city.busStopsNear(player.position.x, player.position.z, 110), playerBus ? [...traffic.buses, playerBus] : traffic.buses);
+  taxiFares?.update(dt, player.position.x, player.position.z, traffic.taxis, timeOfDay * 600);
   countryTraffic?.update(dt, player.position.x, player.position.z, city, obstacles);
   parkedCars.update(dt, player.position.x, player.position.z, city, driving);
   album.update(dt);
@@ -3184,7 +3188,7 @@ if (import.meta.env.DEV) input.onKeyDown((e) => {
   if (e.code === 'KeyN' && e.shiftKey) { clearSave(); stopAutosave(); location.reload(); }
 });
 
-if (import.meta.env.DEV) void Promise.allSettled([loadInterior(), loadTrams(), bizReady, loadAircraftModels(), loadAirArms(), cordonReady, phoneReady, buyReady, bigMapReady, wildlifeReady, countryReady, airTrafficReady, bridgeWalkersReady, busPassengersReady, trainPassengersReady, ringTrainReady, powerReady, trainsReady, dispatchReady, stationsReady, holdupReady, padConnected() ? loadPad() : null]).finally(() => installDebugApi({ // Tests starten erst, wenn Innenräume und Straßenbahn da sind
+if (import.meta.env.DEV) void Promise.allSettled([loadInterior(), loadTrams(), bizReady, loadAircraftModels(), loadAirArms(), cordonReady, phoneReady, buyReady, bigMapReady, wildlifeReady, countryReady, airTrafficReady, bridgeWalkersReady, busPassengersReady, taxiFaresReady, trainPassengersReady, ringTrainReady, powerReady, trainsReady, dispatchReady, stationsReady, holdupReady, padConnected() ? loadPad() : null]).finally(() => installDebugApi({ // Tests starten erst, wenn Innenräume und Straßenbahn da sind
   get bounty() { return bountyRun; }, get airOps() { return airOps; }, get streetEvents() { return streetRun; },
   biz: bizRun, bizItems: () => bizItemsNow(interior?.kind ?? null).map((it) => it.label), runBizItem: (i: number) => bizItemsNow(interior?.kind ?? null)[i]?.run(),
   progress,
@@ -3247,7 +3251,7 @@ if (import.meta.env.DEV) void Promise.allSettled([loadInterior(), loadTrams(), b
   range,
   get busPassengers() { return busPassengers!; },
   get railAudio() { return railAudio; },
-  get tramPax() { return tramPax; }, get stationFx() { return stationFx; },
+  get tramPax() { return tramPax; }, get taxiFares() { return taxiFares; }, get stationFx() { return stationFx; },
   get trains() { return trainList[0]; },
   get trains2() { return trainList[1]; }, get trains3() { return trainList[2]; },
   get ringTrain() { return ringTrain!; },

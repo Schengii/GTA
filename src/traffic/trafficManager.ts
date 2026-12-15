@@ -61,6 +61,7 @@ export class TrafficManager {
   get aiVehicles() { return this.ais.map((a) => a.vehicle); }
 
   /** Linienbusse (für Fahrgäste an den Haltestellen). */
+  get taxis() { return this.ais.filter((a) => a.vehicle.spec.name === S.taxi.name); }
   get buses() { return this.ais.filter((a) => a.vehicle.spec.kind === 'bus'); }
 
   /** Spieler übernimmt ein Auto: KI endet, das Auto bleibt als normales Fahrzeug bestehen. */

@@ -14,6 +14,7 @@ import { addAmber, spawnOnRoad, type Responder } from './responder';
 import { LEAVE_WAIT, capSpeed, driveRoute as driveTo, hitsVehicle, leaveSlow, sceneBusy } from './autodrive';
 import { CordonBuild, type CordonWalker, type WalkFn } from './cordon';
 import { StretcherCrew } from './stretcher';
+import { FireCrew } from './fireCrew';
 import { MajorIncident } from './majorIncident';
 import { buildClosure, closedPieceAt, closureCrew, closureSpots, gateBusy, inPiece, pieceKey, pieceLines, spotKey, turnOf, type ClosedPiece, type ClosureSpot } from './closureDecor';
 import { intersectionCenter, planDetour, roadClosure } from './trafficAI';
@@ -39,6 +40,7 @@ interface Incident {
   fire: Responder | null; tow: Responder | null; cop: Responder | null; amb: Responder | null;
   copState: 'drive' | 'scene'; ambState: 'pending' | 'drive' | 'wait' | 'treat' | 'done'; ambT: number; /** Zerstörte Einsatzwagen dieses Einsatzes (Ersatz startet dann nah); Ersatz für Streife/Rettungswagen ab diesem Alter. */ reinforced?: number; copDue?: number; ambDue?: number; copMoved?: boolean; ambMoved?: boolean; fireMoved?: boolean; /** Wie oft ein festgefahrener Einsatzwagen schon versetzt wurde. */ jamMoves?: number; /** Zugestellter Abschleppwagen: nächster Versuch und Beginn des Wartens (Zeiten in `t`). */ hookRetry?: number; hookSince?: number;
   injured?: { h: Human; x: number; z: number }; /** Fahrer tot: der Rettungswagen kommt ohne Blaulicht, die Sanitäter decken ihn mit einem Tuch zu. */ dead?: boolean; /** Sanitäter mit Trage (siehe stretcher.ts). */ crew?: StretcherCrew;
+  /** Löschtrupp (steigt aus, legt den Schlauch, löscht, steigt wieder ein). */ fireCrew?: FireCrew; sprayT?: number;
   rig?: HookScene; dest?: { x: number; z: number } | null;
   /** Großer Abschleppwagen (Kippfläche): `flat` lädt das eigene Wrack auf, `rig2` hängt das Wrack von `partner` an den Haken. */
   heavy?: boolean; flat?: FlatbedRig; rig2?: TowRig; partner?: Incident; towedWith?: Incident;
@@ -261,6 +263,7 @@ export class RescueService {
   private dropMedics(inc: Incident) {
     inc.crew?.dispose();
     inc.crew = undefined;
+    inc.fireCrew?.dispose(); inc.fireCrew = undefined; inc.sprayT = undefined;
     if (inc.injured) { this.scene.remove(inc.injured.h.group); inc.injured = undefined; }
   }
 
@@ -497,17 +500,34 @@ export class RescueService {
         if ((d < 12 && r.v.speed < 1.5) || inc.t > 100) { inc.phase = 'spray'; inc.t = 0; this.hooks.sound?.('spray', w.x, w.z); }
       } else if (inc.phase === 'spray') {
         const own = inc.fire, r = own ?? (lead?.fire && !lead.fire.leaving ? lead.fire : null);
+        if (own && !inc.fireCrew && !inc.sprayT) inc.fireCrew = new FireCrew(this.scene, own.v, { x: w.x, z: w.z }, (x, z) => groundHeight(x, z), { spray: this.hooks.spray });
+        const crew = inc.fireCrew;
         if (r) {
           if (own) { this.flashLights(r); r.v.update(dt, { throttle: 0, steer: 0, handbrake: true }, world); }
-          const sx = r.v.x + Math.sin(r.v.heading) * 2.5, sz = r.v.z + Math.cos(r.v.heading) * 2.5;
-          for (let k = 0; k < 2; k++) this.hooks.spray(sx, 2.6, sz, w.x + (Math.random() - 0.5) * 1.5, 0.6, w.z + (Math.random() - 0.5) * 1.5);
+          if (!crew) { // ohne eigene Besatzung (zweites Wrack am Unfallort): Strahl vom Dach
+            const sx = r.v.x + Math.sin(r.v.heading) * 2.5, sz = r.v.z + Math.cos(r.v.heading) * 2.5;
+            for (let k = 0; k < 2; k++) this.hooks.spray(sx, 2.6, sz, w.x + (Math.random() - 0.5) * 1.5, 0.6, w.z + (Math.random() - 0.5) * 1.5);
+          }
         }
-        w.burn = Math.max(0, BURN_UNTIL_EXTINGUISHED * (1 - inc.t / SPRAY_TIME));
-        if (inc.t >= SPRAY_TIME || (!r && !lead)) {
-          w.burn = 0;
-          for (let k = 0; k < 4; k++) this.hooks.smoke(w.x, w.z);
-          if (inc.fire) { inc.fire.leaving = true; this.leavers.push(inc.fire); }
-          inc.phase = 'towWait'; inc.t = 0;
+        if (crew) {
+          crew.update(dt);
+          if (crew.spraying) { inc.sprayT = (inc.sprayT ?? 0) + dt; if (inc.sprayT === dt) this.hooks.sound?.('spray', w.x, w.z); }
+          w.burn = Math.max(0, BURN_UNTIL_EXTINGUISHED * (1 - (inc.sprayT ?? 0) / SPRAY_TIME));
+          if ((inc.sprayT ?? 0) >= SPRAY_TIME && crew.spraying) { w.burn = 0; for (let k = 0; k < 4; k++) this.hooks.smoke(w.x, w.z); crew.finish(); }
+          if (inc.t > 150 && !crew.done) crew.finish(); // Notbremse: Truppe hängt
+          if (crew.done || inc.t > 190) {
+            crew.dispose(); inc.fireCrew = undefined; inc.sprayT = undefined; w.burn = 0;
+            if (inc.fire) { inc.fire.leaving = true; this.leavers.push(inc.fire); }
+            inc.phase = 'towWait'; inc.t = 0;
+          }
+        } else {
+          w.burn = Math.max(0, BURN_UNTIL_EXTINGUISHED * (1 - inc.t / SPRAY_TIME));
+          if (inc.t >= SPRAY_TIME || (!r && !lead)) {
+            w.burn = 0;
+            for (let k = 0; k < 4; k++) this.hooks.smoke(w.x, w.z);
+            if (inc.fire) { inc.fire.leaving = true; this.leavers.push(inc.fire); }
+            inc.phase = 'towWait'; inc.t = 0;
+          }
         }
       } else if (inc.phase === 'towWait') {
         // Der Abschleppwagen kommt erst, wenn Polizei, Rettungswagen und Feuerwehr fertig sind
@@ -641,6 +661,7 @@ export class RescueService {
       const r = inc[k];
       if (!r || !r.v.wrecked || r.leaving) continue; // abrückende Wagen meldet die Schleife der `leavers`
       if (k === 'tow') this.dropRig(inc);
+      if (k === 'fire') { inc.fireCrew?.dispose(); inc.fireCrew = undefined; inc.sprayT = undefined; }
       this.lose(r, inc.wreck.x, inc.wreck.z);
       inc[k] = null;
       inc.reinforced = (inc.reinforced ?? 0) + 1;
