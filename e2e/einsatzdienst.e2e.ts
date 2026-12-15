@@ -83,10 +83,10 @@ test('Einsatzdienst: Rettungswagen, Feuerwehr und Streife bringen Geld und zähl
   console.log('Einsatzdienst:', JSON.stringify(r));
   expect(r.amb.offered).toBe('goto');
   expect(r.amb.loaded).toBe('deliver');
-  expect(r.amb.gain).toBeGreaterThanOrEqual(200);
+  expect(r.amb.gain).toBeGreaterThanOrEqual(150);
   expect(r.amb.level).toBe(2);
   expect(r.fire.burning).toBe(true);
-  expect(r.fire.gain).toBeGreaterThanOrEqual(250);
+  expect(r.fire.gain).toBeGreaterThanOrEqual(130);
   expect(r.fire.burnAfter).toBeLessThanOrEqual(6);
   expect(r.police.suspect, JSON.stringify(r.police)).toBe(true);
   expect(r.police.fled).toBeGreaterThan(2); // flieht

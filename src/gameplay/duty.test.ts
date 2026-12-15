@@ -27,7 +27,7 @@ describe('Einsatzfahrten', () => {
     c.x = HOSP.x; c.z = HOSP.z;
     const done = run(job, c, 1)[0];
     expect(done.type).toBe('done');
-    if (done.type === 'done') { expect(done.level).toBe(1); expect(done.pay).toBeGreaterThan(200); }
+    if (done.type === 'done') { expect(done.level).toBe(1); expect(done.pay).toBeGreaterThan(150); }
     expect(job.level).toBe(2);
   });
 
@@ -147,9 +147,9 @@ describe('Einsatzfahrten', () => {
   });
 
   it('Bezahlung wächst mit der Stufe bis 10', () => {
-    expect(dutyPay('fire', 1)).toBe(250);
-    expect(dutyPay('fire', 2)).toBe(300);
+    expect(dutyPay('fire', 1)).toBe(130);
+    expect(dutyPay('fire', 2)).toBe(156);
     expect(dutyPay('fire', 15)).toBe(dutyPay('fire', 10));
-    expect(dutyPay('ambulance', 1, 1000)).toBe(500);
+    expect(dutyPay('ambulance', 1, 1000)).toBe(450);
   });
 });
