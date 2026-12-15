@@ -16,6 +16,8 @@ const angleDelta = (from: number, to: number) => Math.atan2(Math.sin(to - from),
 /** So lange (s) steht ein Wagen vor der Sperre, bevor er hupt. */
 export const JAM_HONK_AFTER = 6;
 /** Nach so vielen Sekunden Stillstand steigt jeder dritte Fahrer aus und wartet neben dem Wagen (nur nahe am Spieler). */
+/** Wie weit (m) der ausgestiegene Fahrer hinter der Wagenmitte steht (negativ: davor), damit er an der Fahrertür steht. */
+const DOOR_BACK = -0.2;
 export const JAM_EXIT_AFTER = 18, EXIT_SEEN = 140;
 const SHUT_DECEL = 3.5;
 const snap = (v: number) => ROAD_OFFSET + Math.round((v - ROAD_OFFSET) / WILD_ROAD_SPACING) * WILD_ROAD_SPACING;
@@ -184,7 +186,7 @@ export class CountryTraffic {
       const h = createHuman(randomLook());
       // Fahrerseite: zur Straßenmitte hin (Rechtsverkehr), eine Wagenbreite neben der Tür
       const toLine = d.alongZ ? Math.sign(d.line - v.x) || 1 : Math.sign(d.line - v.z) || 1, off = v.spec.width / 2 + 0.9;
-      const x = d.alongZ ? v.x + toLine * off : v.x - Math.sin(v.heading) * 0.8, z = d.alongZ ? v.z - Math.cos(v.heading) * 0.8 : v.z + toLine * off;
+      const x = d.alongZ ? v.x + toLine * off : v.x - Math.sin(v.heading) * DOOR_BACK, z = d.alongZ ? v.z - Math.cos(v.heading) * DOOR_BACK : v.z + toLine * off;
       h.group.position.set(x, terrainHeight(x, z), z);
       h.group.rotation.y = v.heading; // schaut Richtung Sperre
       h.wave(true);
