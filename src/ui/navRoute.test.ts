@@ -30,8 +30,11 @@ describe('Navi-Weg', () => {
       expect(pathLength(navPath(a.x, a.z, mid, a.z, null))).toBeCloseTo(mid - a.x, 0);
     } finally { roadClosure.at = null; }
   });
-  it('im Umland bleibt es bei der Luftlinie', () => {
-    expect(navPath(0, 0, 3000, 0, null)).toEqual([{ x: 0, z: 0 }, { x: 3000, z: 0 }]);
+  it('im Umland folgt der Weg den Landstraßen, Anfang und Ende bleiben erhalten', () => {
+    const p = navPath(0, 0, 3000, 0, null);
+    expect(p[0]).toEqual({ x: 0, z: 0 });
+    expect(p[p.length - 1]).toEqual({ x: 3000, z: 0 });
+    expect(p.length).toBeGreaterThan(2);
   });
   it('rechnet nur in Abständen neu, der Anfang folgt der Figur', () => {
     const nav = createNav(), t = at(4, 4);
