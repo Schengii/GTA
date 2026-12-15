@@ -10,6 +10,8 @@ export interface Bullet {
   owner: Owner;
   /** Standort des Schützen (Beamte): er trifft sich nicht selbst, seine Kollegen schon. */
   from?: { x: number; z: number };
+  /** Rakete: explodiert beim Aufprall (Wand, Boden, Fahrzeug, Flieger). */
+  rocket?: boolean;
 }
 
 /** Strahltest für ein Geschoss: von (o) in Richtung (d, normiert) über die Länge len; liefert Treffer mit Abstand t. */

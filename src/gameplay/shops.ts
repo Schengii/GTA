@@ -123,6 +123,7 @@ export const SHOPS: Record<ShopKind, ShopDef> = {
       { label: 'Radpanzer (gepanzert, steht danach vor dem Kommando)', price: 48000 },
       { label: 'Kampfhubschrauber (steht danach auf dem Rollfeld des Flughafens)', price: 140000 },
       { label: 'Militärjet (steht danach auf dem Rollfeld des Flughafens)', price: 230000 },
+      { label: 'Raketenwerfer (Armeebestand, 2 Raketen; Nachschub: nochmal kaufen)', price: 7500 },
     ],
   },
   airport: {

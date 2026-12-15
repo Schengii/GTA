@@ -167,6 +167,7 @@ export function createBulletHits(env: BulletEnv) {
     const sp = Math.hypot(b.vx, b.vz) || 1;
     const dx = b.vx / sp, dz = b.vz / sp;
     const mine = b.owner === 'player';
+    if (b.rocket) { explosion(px - dx * 0.3, py, pz - dz * 0.3, mine); return; } // Rakete: Druckwelle statt Einzeltreffer
     switch (h.kind) {
       case 'ground': case 'world':
         particles.sparks(px, py, pz, 4);

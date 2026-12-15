@@ -92,6 +92,12 @@ export function buy(kind: ShopKind, index: number, ctx: ShopCtx): BuyResult {
       return { ok: true, msg: 'Kampfweste angelegt.' };
     }
     if (!lo) return { ok: false, msg: 'Das Waffenlager ist zu.' };
+    if (index === 11) {
+      if (!lo.owned.has('rpg')) { pay(); lo.give('rpg'); lo.select('rpg'); return { ok: true, msg: 'Raketenwerfer ausgegeben (Taste Mausrad/Menü). Feuer frei, auch gegen Hubschrauber und Flugzeuge.' }; }
+      if (!lo.addAmmo('rpg', 2)) return { ok: false, msg: 'Mehr Raketen kannst du nicht tragen.' };
+      pay();
+      return { ok: true, msg: 'Zwei Raketen nachgeladen.' };
+    }
     if (index === 6) {
       if (lo.owned.has('lmg')) return { ok: false, msg: 'Das Leichte MG hast du schon.' };
       pay(); lo.give('lmg'); lo.select('lmg');
