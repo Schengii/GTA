@@ -45,3 +45,29 @@ test('Abschleppdienst: Wrack aufladen, zum Schrottplatz bringen, Bezahlung', asy
   expect(r.gain).toBeGreaterThanOrEqual(220); expect(r.level).toBe(2);
   expect(errors).toEqual([]);
 });
+
+test('Abschleppwagen im Autohaus kaufen: steht mit Aufbau bereit und ist ein Dienstwagen', async ({ page }) => {
+  test.setTimeout(120_000);
+  const errors: string[] = [];
+  page.on('pageerror', (e) => errors.push(e.message));
+  await page.goto('/?seed=1&norender&manual');
+  await page.waitForFunction(() => !!(window as any).__game);
+  const r = await page.evaluate(async () => {
+    const g = (window as any).__game, kd = (c: string, d: boolean) => window.dispatchEvent(new KeyboardEvent(d ? 'keydown' : 'keyup', { code: c }));
+    g.ui.start(); g.step(0.05); g.police.clear(); g.wanted.clear();
+    let sh: any = null;
+    for (let k = 0; k < 60 && !sh; k++) { g.tp(12 + (k % 8) * 200 - 700, 62 + Math.floor(k / 8) * 200 - 500); for (let i = 0; i < 4; i++) g.step(0.05); sh = g.city.shopsNear(g.player.position.x, g.player.position.z, 400).find((s: any) => s.kind === 'dealer') ?? null; }
+    g.stats.money = 90000; g.tp(sh.x + (sh.nx ?? 0) * 3, sh.z + (sh.nz ?? 0) * 3, 0); g.step(0.05);
+    g.shop.enter('dealer', sh.x, sh.z); g.step(0.05);
+    for (let i = 0; i < 60; i++) { kd('KeyW', true); g.step(0.05); } kd('KeyW', false);
+    const m0 = g.stats.money;
+    kd('KeyE', true); g.step(0.05); kd('KeyE', false); kd('Digit0', true); g.step(0.05); kd('Digit0', false); kd('KeyE', true); g.step(0.05); kd('KeyE', false); g.shop.leave();
+    for (let i = 0; i < 40; i++) g.step(0.05);
+    const o = g.owned[g.owned.length - 1];
+    const mod = await import(/* @vite-ignore */ ['', 'src', 'traffic', 'flatbedModel.ts'].join('/'));
+    return { key: o?.key, paid: m0 - g.stats.money, bed: !!(o && mod.bedOf(o.v)), name: o?.v.spec.name };
+  });
+  console.log('Abschleppwagen kaufen:', JSON.stringify(r));
+  expect(r.key).toBe('flatbed'); expect(r.paid).toBeGreaterThanOrEqual(9000); expect(r.bed).toBe(true); expect(r.name).toBe('Abschleppwagen');
+  expect(errors).toEqual([]);
+});

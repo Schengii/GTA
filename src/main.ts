@@ -656,6 +656,7 @@ function addOwned(keyRaw: string, x: number, z: number, heading: number) {
   scene.add(v.group);
   vehicles.push(v);
   owned.push({ key, v });
+  if (key === 'flatbed') void import('./traffic/flatbedModel').then((m) => m.attachFlatbed(v)); // Aufbau nachgeladen
   return v;
 }
 // Kampf: Projektile, Nahkampf, Trefferkörper-Anzeige (F4)
