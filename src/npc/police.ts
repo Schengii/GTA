@@ -5,7 +5,13 @@ import { CELL, groundHeight } from '../world/city';
 import { createHuman, type Human } from './human';
 import { nearestNode, nodeCoord, stepToward } from './pedGraph';
 import { BLOCK, CHUNK_SIZE } from '../world/dims';
-import { PoliceHeli, heliForStars, heliSpeedFor, HELI_FIRE_RANGE, HELI_HOLD, HELI_SIGHT } from './helicopter';
+import type { PoliceHeli } from './helicopter';
+import { heliForStars, heliSpeedFor, HELI_FIRE_RANGE, HELI_HOLD, HELI_SIGHT } from './heliRules';
+
+/** Hubschraubermodell: wird beim ersten Bedarf (ab 4 Sternen) nachgeladen, der Hubschrauber erscheint dann im nächsten Bild. */
+let HeliCls: typeof PoliceHeli | null = null;
+let heliLoad: Promise<void> | null = null;
+export const loadHeli = (): Promise<void> => (heliLoad ??= import('./helicopter').then((m) => { HeliCls = m.PoliceHeli; }, (e) => { heliLoad = null; throw e; }));
 import { BASE, SEA_LEVEL, WILD_ROAD_SPACING, ROAD_OFFSET, isCityChunk, terrainHeight } from '../world/terrain';
 import { buildRoadblockDecor } from './roadblockDecor';
 import { freeParkingSpot } from '../world/parking';
@@ -1161,9 +1167,10 @@ export class PoliceManager {
     }
     // Hubschrauber
     const want = heliForStars(stars);
-    if (want && !this.heli) {
+    if (want && !HeliCls) void loadHeli().catch(() => {});
+    if (want && !this.heli && HeliCls) {
       const a = Math.random() * Math.PI * 2;
-      this.heli = new PoliceHeli(tx + Math.cos(a) * 320, tz + Math.sin(a) * 320);
+      this.heli = new HeliCls(tx + Math.cos(a) * 320, tz + Math.sin(a) * 320);
       this.scene.add(this.heli.group);
       for (const e of this.heli.extras) this.scene.add(e);
     }
@@ -1171,9 +1178,10 @@ export class PoliceManager {
     const dBase = Math.hypot(tx - BASE_CENTER.x, tz - BASE_CENTER.z);
     const wantArmy = stars >= 5 && dBase < 4000 && this.milT > (dBase < 260 ? 5 : Math.min(75, dBase / 35));
     if (wantArmy && !this.armyHeli) {
-      if (dBase < 260) this.armyHeli = new PoliceHeli(BASE_PAD.x, BASE_PAD.z, true, groundHeight(BASE_PAD.x, BASE_PAD.z) + 2);
-      else { const a = Math.atan2(BASE_CENTER.z - tz, BASE_CENTER.x - tx); this.armyHeli = new PoliceHeli(tx + Math.cos(a) * 330, tz + Math.sin(a) * 330, true); }
-      this.scene.add(this.armyHeli.group);
+      if (!HeliCls) void loadHeli().catch(() => {});
+      else if (dBase < 260) this.armyHeli = new HeliCls(BASE_PAD.x, BASE_PAD.z, true, groundHeight(BASE_PAD.x, BASE_PAD.z) + 2);
+      else { const a = Math.atan2(BASE_CENTER.z - tz, BASE_CENTER.x - tx); this.armyHeli = new HeliCls(tx + Math.cos(a) * 330, tz + Math.sin(a) * 330, true); }
+      if (this.armyHeli) this.scene.add(this.armyHeli.group);
     }
     const ah = this.armyHeli;
     if (ah) {

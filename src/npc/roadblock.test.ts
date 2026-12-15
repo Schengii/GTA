@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import * as THREE from 'three';
-import { PoliceManager, roadblockSpot, roadblocksForStars } from './police';
+import { PoliceManager, loadHeli, roadblockSpot, roadblocksForStars } from './police';
 import { PoliceHeli, heliForStars } from './helicopter';
 import { ROAD_CENTER } from '../traffic/trafficAI';
 import { CELL } from '../world/dims';
@@ -54,7 +54,8 @@ describe('Straßensperren', () => {
 });
 
 describe('Hubschrauber', () => {
-  it('erst ab 4 Sternen; kommt, kreist über dem Spieler, zieht bei Fahndungsende ab und verschwindet', () => {
+  it('erst ab 4 Sternen; kommt, kreist über dem Spieler, zieht bei Fahndungsende ab und verschwindet', async () => {
+    await loadHeli(); // das Modell wird sonst erst beim ersten Bedarf nachgeladen
     expect([3, 4, 5].map(heliForStars)).toEqual([false, true, true]);
     const pm = new PoliceManager(new THREE.Scene(), []);
     for (let i = 0; i < 10; i++) pm.update(0.1, 3, 0, 0, 0, null);
