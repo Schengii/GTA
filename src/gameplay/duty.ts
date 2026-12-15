@@ -42,7 +42,7 @@ export const BUS_STOPS = 4, BUS_DWELL = 5;
 export const LOAD_TIME = 3, EXTINGUISH_TIME = 6, ARREST_TIME = 3;
 /** Fluchtwagen gilt als gestellt, wenn seine Lebenspunkte darunter fallen; entkommen ab dieser Entfernung. */
 export const SUSPECT_BROKEN = 45, ESCAPE_DIST = 300;
-export const BASE_PAY = { ambulance: 200, fire: 250, police: 350, tow: 220, garbage: 180, bus: 150 } as const;
+export const BASE_PAY = { ambulance: 150, fire: 130, police: 350, tow: 160, garbage: 265, bus: 345 } as const;
 export const MAX_LEVEL = 10;
 
 const dist = (a: { x: number; z: number }, b: { x: number; z: number }) => Math.hypot(a.x - b.x, a.z - b.z);
@@ -136,12 +136,12 @@ export class DutyJob {
       if (this.kind === 'bus') { // Linie: Haltestelle für Haltestelle, am Ende ist die Fahrt bezahlt (keine Abgabe)
         const p = --this.stopsLeft > 0 ? this.busStop(this.target.x, this.target.z) : null;
         if (!p) return this.finish();
-        this.haul += dist(this.target, p); this.target = p; this.phase = 'goto'; this.progress = 0; this.timeLeft += 40;
+        const leg = dist(this.target, p); this.haul += leg; this.target = p; this.phase = 'goto'; this.progress = 0; this.timeLeft += Math.round(leg / 9) + 25; // Strecke und Reserve je Etappe
         return { type: 'next' };
       }
       if (this.kind === 'garbage' && --this.stopsLeft > 0) { // nächste Haltestelle ein bis zwei Blöcke weiter
         const p = this.pickPlace(this.target.x, this.target.z, 1, 2.5);
-        if (p) { this.target = p; this.phase = 'goto'; this.progress = 0; this.timeLeft += 40; return { type: 'next' }; }
+        if (p) { const leg = dist(this.target, p); this.target = p; this.phase = 'goto'; this.progress = 0; this.timeLeft += Math.round(leg / 9) + 25; return { type: 'next' }; }
       }
       const drop = this.kind === 'tow' || this.kind === 'garbage' ? this.scrapyard(this.target.x, this.target.z) ?? this.hospital : this.hospital;
       this.haul = dist(this.target, drop);

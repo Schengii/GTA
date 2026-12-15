@@ -42,7 +42,7 @@ test('Abschleppdienst: Wrack aufladen, zum Schrottplatz bringen, Bezahlung', asy
   expect(r.loading).toBe('work'); expect(r.tilt).toBeGreaterThan(0.1);
   expect(r.onBed).toBe(1); expect(r.onBedParent).toBe(true); expect(r.onBedAfterDrive).toBe(true); expect(r.offBed).toBe(true);
   expect(r.afterLoad).toBe('deliver'); expect(r.wreckGone).toBe(true);
-  expect(r.gain).toBeGreaterThanOrEqual(220); expect(r.level).toBe(2);
+  expect(r.gain).toBeGreaterThanOrEqual(160); expect(r.level).toBe(2);
   expect(errors).toEqual([]);
 });
 
@@ -104,7 +104,7 @@ test('Müllabfuhr: drei Haltestellen, Deponie, Bezahlung', async ({ page }) => {
   });
   console.log('Müllabfuhr:', JSON.stringify(r));
   expect(r.kind).toBe('garbage'); expect(r.stops).toBe(3); expect(r.phase).toBe('deliver');
-  expect(r.gain).toBeGreaterThanOrEqual(180); expect(r.level).toBe(2);
+  expect(r.gain).toBeGreaterThanOrEqual(265); expect(r.level).toBe(2);
   expect(errors).toEqual([]);
 });
 
@@ -137,6 +137,6 @@ test('Buslinie: vier Haltestellen anfahren, Fahrt wird bezahlt', async ({ page }
   });
   console.log('Buslinie:', JSON.stringify(r));
   expect(r.kind).toBe('bus'); expect(r.phase).toBe('goto'); expect(r.stops).toBeGreaterThanOrEqual(3);
-  expect(r.gain).toBeGreaterThanOrEqual(150); expect(r.level).toBe(2);
+  expect(r.gain).toBeGreaterThanOrEqual(345); expect(r.level).toBe(2);
   expect(errors).toEqual([]);
 });
