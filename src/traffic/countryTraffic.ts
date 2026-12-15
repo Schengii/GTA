@@ -11,6 +11,8 @@ const COLORS = [0x2f6fb5, 0x3c8d4f, 0xcfcfcf, 0x222222, 0xc9302c, 0x6e7a85, 0xe0
 const SPECS: VehicleSpec[] = [S.pickup, S.pickup, S.suv, S.suv, S.sedan, S.wagon, S.van, S.hatch, S.bike, S.truck, S.camper, S.muscle, S.cabrio];
 const clamp = (v: number, a: number, b: number) => Math.max(a, Math.min(b, v));
 const angleDelta = (from: number, to: number) => Math.atan2(Math.sin(to - from), Math.cos(to - from));
+/** Verzögerung (m/s²), mit der ein Wagen vor einer Sperre zum Stehen kommen soll; schwache Bremsen (Wohnmobil, LKW) brauchen Reserve. */
+const SHUT_DECEL = 3.5;
 const snap = (v: number) => ROAD_OFFSET + Math.round((v - ROAD_OFFSET) / WILD_ROAD_SPACING) * WILD_ROAD_SPACING;
 
 interface Driver { vehicle: Vehicle; alongZ: boolean; sign: 1 | -1; cruise: number; line: number; /** Abstand der Spurmitte von der Straßenmitte */ lane: number; /** Wie lange der Wagen vor einer Sperre steht (s). */ stuck?: number }
@@ -106,7 +108,7 @@ export class CountryTraffic {
         const stop = d.sign * (s.line - pos) - (s.hw + 12);
         if (stop <= 0 || stop > 400) continue;
         if (v.forwardSpeed < 0.6 && stop < 30) { d.stuck = (d.stuck ?? 0) + dt; if (d.stuck > 3) { d.sign = -d.sign as 1 | -1; d.stuck = 0; } }
-        return Math.sqrt(2 * 5 * Math.max(0, stop - 2));
+        return Math.sqrt(2 * SHUT_DECEL * Math.max(0, stop - 6));
       }
       if (Math.abs(s.line - d.line) > 1 || Math.abs(lineNow - s.line) > 14) continue;
       const entry = d.sign > 0 ? s.from : s.to, remaining = d.sign * (entry - pos);
@@ -123,7 +125,7 @@ export class CountryTraffic {
       }
       // keine Abzweigung: vor der Sperre anhalten, dann wenden
       if (v.forwardSpeed < 0.6 && remaining < 40) { d.stuck = (d.stuck ?? 0) + dt; if (d.stuck > 3) { d.sign = -d.sign as 1 | -1; d.stuck = 0; } }
-      return Math.sqrt(2 * 5 * Math.max(0, remaining - 14));
+      return Math.sqrt(2 * SHUT_DECEL * Math.max(0, remaining - 24));
     }
     return Infinity;
   }
