@@ -102,7 +102,8 @@ import type { TrainSystem, TrainCar, boardableCar } from './trains/train';
 import { STATIONS } from './world/rail';
 import type { TramCar, TramSystem } from './trains/tram';
 import type { RingCar, RingTrain } from './trains/ringTrain';
-import type { Foe } from './gameplay/businessWiring';
+import type { BusinessRun, Foe } from './gameplay/businessWiring';
+import type { Business, BusinessSave } from './gameplay/business';
 import type { PowerWorks } from './gameplay/powerWiring';
 import type { TrainPassengers } from './trains/passengers';
 import { Particles } from './render/particles';
@@ -146,10 +147,9 @@ import { DUTY_NAMES, DUTY_XP, dutyKindOf } from './gameplay/dutyKinds';
 import { driveHint } from './gameplay/driveHint';
 import { esc, money } from './ui/html';
 import type { DutyEnv } from './gameplay/dutyWiring';
-import { createBusiness } from './gameplay/businessWiring';
 import type { BountyRun } from './gameplay/bountyWiring';
 import type { StreetEvents } from './gameplay/streetEvents';
-import { Business, TAXI_BONUS, TUNE_DISCOUNT, perkFree } from './gameplay/business';
+import { TAXI_BONUS, TUNE_DISCOUNT, perkFree } from './gameplay/bizPerks';
 import type { AirTraffic } from './traffic/airTraffic';
 import type { BridgeWalkers } from './npc/bridgeWalkers';
 import { Aircraft, type FlightInput } from './vehicles/aircraft';
@@ -2349,8 +2349,15 @@ function updateTaxi(dt: number, px: number, pz: number) {
 }
 
 // ---------------------------------------------------------------- Einsatzfahrten im Dienstwagen (J)
-/** Unternehmen (gameplay/business.ts, businessWiring.ts): Kasse, Lieferengpass, Überfall auf den eigenen Laden. */
-const bizRun = createBusiness({
+/**
+ * Unternehmen (gameplay/business.ts, businessWiring.ts): Kasse, Lieferengpass, Überfall auf den eigenen Laden. Nachgeladen (spart
+ * rund 20 kB im Start-Bundle): bis dahin ist `bizRun` leer, ein Spielstand wartet in `bizSave`; statisch nur `import type`.
+ */
+let bizImpl: BusinessRun | null = null, bizSave: unknown, bizParse: ((x: unknown) => Business) | null = null;
+const bizNone = { owned: [], earned: 0, defended: 0 } as unknown as Business;
+const bizReady = retryLoad(() => Promise.all([import('./gameplay/businessWiring'), import('./gameplay/business')])).then(([w, b]) => {
+  bizParse = (x) => b.Business.parse(x);
+  bizImpl = w.createBusiness({
   scene, groundHeight: (x, z) => groundHeight(x, z, 0),
   player: () => (driving ? { x: driving.x, z: driving.z } : player.position),
   stars: () => wanted.stars, dead: () => stats.dead, canBeShot: () => !interior && !jailer.state,
@@ -2361,6 +2368,22 @@ const bizRun = createBusiness({
   targets: mapTargets,
   goalLine: (t) => { if (missions.phase !== 'active' && !taxiJob.target) missionEl.textContent = t; },
 });
+  Object.assign(bizImpl.biz, bizParse(bizSave));
+});
+const bizRun = {
+  get biz(): Business { return bizImpl?.biz ?? bizNone; },
+  owns: (k: Parameters<BusinessRun['owns']>[0]) => bizImpl?.owns(k) ?? false,
+  update: (dt: number) => bizImpl?.update(dt),
+  foes: (): Foe[] => bizImpl?.foes() ?? [],
+  selfDefense: (x: number, z: number) => bizImpl?.selfDefense(x, z) ?? false,
+  mapDots: (flash: boolean): ReturnType<BusinessRun['mapDots']> => bizImpl?.mapDots(flash) ?? [],
+  overviewItems: (...a: Parameters<BusinessRun['overviewItems']>): ReturnType<BusinessRun['overviewItems']> => bizImpl?.overviewItems(...a) ?? [],
+  shopItems: (...a: Parameters<BusinessRun['shopItems']>): ReturnType<BusinessRun['shopItems']> => bizImpl?.shopItems(...a) ?? [],
+  get robbers() { return bizImpl?.robbers ?? []; },
+  /** Spielstand des Unternehmens (bis zum Nachladen der unveränderte geladene Stand). */
+  save: (): BusinessSave => (bizImpl ? bizImpl.biz.toJSON() : (bizSave as BusinessSave | undefined) ?? { owned: [], earned: 0, defended: 0 }),
+  load: (x: unknown) => { bizSave = x; if (bizImpl && bizParse) Object.assign(bizImpl.biz, bizParse(x)); },
+};
 function updateBusiness(dt: number) {
   traffic.jewelChance = bizRun.owns('jewelry') ? 0.04 : 0.12;
   if (bizRun.owns('kiosk') && fuel.debt > 0) fuel.forgive(); // Inhaber tankt gratis
@@ -2883,7 +2906,7 @@ function saveGame() {
     weapons: loadout.toJSON(),
     progress, earned: stats.earned, home, fleet: fleetMgr.save(), canisters: fuel.canisters,
     heat: wanted.heat, lethal: wanted.lethal, jail: jailer.state?.t ?? pendingJail,
-    business: bizRun.biz.toJSON(), bounty: bountyRun ? bountyRun.save() : bountySave, air: airOps ? airOps.record : airSave,
+    business: bizRun.save(), bounty: bountyRun ? bountyRun.save() : bountySave, air: airOps ? airOps.record : airSave,
   };
   const pending = pendingDeath();
   writeSave(snapshotToSave(pending ? settlePendingDeath(snap, pending) : snap));
@@ -2908,7 +2931,7 @@ if (loaded) {
   syncVisuals(home);
   for (const f of saved.fleet) fleetMgr.add(f.kind, f);
   fuel.canisters = saved.canisters;
-  Object.assign(bizRun.biz, Business.parse(saved.business));
+  bizRun.load(saved.business);
   bountySave = saved.bounty;
   bountyRun?.load(saved.bounty);
   airSave = saved.air;
@@ -3103,7 +3126,7 @@ if (import.meta.env.DEV) input.onKeyDown((e) => {
   if (e.code === 'KeyN' && e.shiftKey) { clearSave(); stopAutosave(); location.reload(); }
 });
 
-if (import.meta.env.DEV) void Promise.allSettled([loadInterior(), loadTrams(), loadAircraftModels(), loadAirArms(), cordonReady, phoneReady, buyReady, bigMapReady, wildlifeReady, countryReady, airTrafficReady, bridgeWalkersReady, busPassengersReady, trainPassengersReady, ringTrainReady, powerReady, trainsReady, dispatchReady, stationsReady, holdupReady, padConnected() ? loadPad() : null]).finally(() => installDebugApi({ // Tests starten erst, wenn Innenräume und Straßenbahn da sind
+if (import.meta.env.DEV) void Promise.allSettled([loadInterior(), loadTrams(), bizReady, loadAircraftModels(), loadAirArms(), cordonReady, phoneReady, buyReady, bigMapReady, wildlifeReady, countryReady, airTrafficReady, bridgeWalkersReady, busPassengersReady, trainPassengersReady, ringTrainReady, powerReady, trainsReady, dispatchReady, stationsReady, holdupReady, padConnected() ? loadPad() : null]).finally(() => installDebugApi({ // Tests starten erst, wenn Innenräume und Straßenbahn da sind
   get bounty() { return bountyRun; }, get airOps() { return airOps; }, get streetEvents() { return streetRun; },
   biz: bizRun, bizItems: () => bizItemsNow(interior?.kind ?? null).map((it) => it.label), runBizItem: (i: number) => bizItemsNow(interior?.kind ?? null)[i]?.run(),
   progress,

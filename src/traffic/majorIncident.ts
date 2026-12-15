@@ -15,7 +15,7 @@ export const MAJOR_HOLD = 120;
 /** Entfernt sich der Spieler so weit (m), endet die Lage sofort (wie die Einsätze selbst). */
 export const MAJOR_FAR = 420;
 /** Gleichzeitige Wrack-Einsätze: sonst und während der Lage. */
-export const NORMAL_INCIDENTS = 3, MAJOR_INCIDENTS = 6;
+export const NORMAL_INCIDENTS = 3, MAJOR_INCIDENTS = 10;
 /** Umkreis (m) um die Mitte, in dem Wracks zur Lage gehören (Sperrung ihrer Straße, Einsatzwagen starten nah). */
 export const MAJOR_AREA = 200;
 

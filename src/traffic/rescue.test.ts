@@ -278,4 +278,23 @@ describe('Massenkarambolage im Umland', () => {
     expect(wildClosure.stretches.length).toBe(0);
     expect(notices.some((n) => n.startsWith('Unfallstelle freigegeben'))).toBe(true);
   }, 120000);
+  it('zwölf Wracks: der große Abschleppwagen pendelt ohne Rückfahrt zur Wache, alle werden geräumt', () => {
+    restore = seedRandom(8);
+    const X = ROAD_OFFSET, Z0 = -3000;
+    const scene = new THREE.Scene(), vehicles: Vehicle[] = [];
+    const wrecks = Array.from({ length: 12 }, (_, k) => { const w = new Vehicle(k % 2 ? VEHICLE_SPECS.van : VEHICLE_SPECS.sedan, X + (k % 2 ? 1.5 : -1.5), Z0 + k * 14, k % 2 ? 0.3 : Math.PI); w.damage(1000); vehicles.push(w); return w; });
+    const rescue = new RescueService(scene, vehicles, { skip: () => false, spray: () => {}, smoke: () => {}, scrapyard: () => ({ x: X, z: Z0 + 230 }) });
+    const px = X + 3, pz = Z0 + 120, served = new Map<Vehicle, Set<Vehicle>>();
+    let gone = -1, maxInc = 0;
+    for (let t = 0; t < 4000 && gone < 0; t += 0.1) {
+      rescue.update(0.1, px, pz, null);
+      maxInc = Math.max(maxInc, rescue.incidents.length);
+      for (const i of rescue.incidents) if (i.flat && i.tow && i.phase === 'hook') served.set(i.tow.v, (served.get(i.tow.v) ?? new Set()).add(i.wreck));
+      if (wrecks.every((w) => !vehicles.includes(w))) gone = t;
+    }
+    expect(gone).toBeGreaterThan(0);
+    expect(maxInc).toBeGreaterThan(6); // in der Lage mehr als die alten sechs Einsätze gleichzeitig
+    expect(Math.max(...[...served.values()].map((s) => s.size))).toBeGreaterThanOrEqual(2); // ein Wagen bedient mehrere Einsätze nacheinander
+    expect(rescue.incidents.length).toBe(0);
+  }, 120000);
 });

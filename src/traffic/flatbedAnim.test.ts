@@ -35,7 +35,7 @@ describe('Bergungsfahrzeug mit Kippladefläche', () => {
     const b = bedOf(truck)!;
     expect(b).not.toBeNull();
     expect(truck.group.children).toContain(b.pivot);
-    expect(b.slide.children.length).toBeGreaterThan(15); // Fläche, Schienen, Kopfwand, Winde
+    expect(b.slide.children.length).toBeGreaterThan(2); expect(b.slide.children.length).toBeLessThanOrEqual(8); // je Material ein Mesh statt rund 60 Einzelteile
     setBed(truck, 0.3, 1);
     expect(b.pivot.rotation.x).toBeCloseTo(-0.3, 5);
     expect(b.slide.position.z).toBeCloseTo(-1, 5);

@@ -76,6 +76,10 @@ export const REINFORCE_MAX = 4;
 export const RESCUE_MIN_HP = 30;
 /** Ab so vielen liegenden Wracks im Umkreis (m) kommt der große Abschleppwagen mit Ladefläche. */
 export const HEAVY_WRECKS = 3, HEAVY_R = 70;
+/** So weit (m) sucht der große Abschleppwagen nach dem Absetzen das nächste Wrack. */
+export const SHUTTLE_R = 350;
+/** Höchstens so viele große Abschleppwagen gleichzeitig; weitere Einsätze warten höchstens `HEAVY_WAIT` s auf einen freien Wagen. */
+export const HEAVY_MAX = 2, HEAVY_WAIT = 400;
 /** Vollsperrung: höchstens so viele Zufahrten gleichzeitig aufgebaut, nur im Umkreis (m) des Spielers. */
 export const CLOSURE_BUILT_MAX = 6, CLOSURE_SHOW = 220;
 /** So lange (s) bleibt ein Gitter nach dem letzten Anlass offen (kein Flackern, wenn ein Wagen kurz stockt). */
@@ -388,6 +392,27 @@ export class RescueService {
     for (const c of this.closures) { const v = c.built?.car?.v; if (v && !v.wrecked && v.burn <= 0 && v.hp < RESCUE_MIN_HP) v.hp = RESCUE_MIN_HP; }
   }
 
+  /**
+   * Pendelverkehr: Der große Abschleppwagen nimmt nach dem Absetzen den nächsten fertig versorgten Einsatz in der Nähe, ohne
+   * zur Wache zurückzufahren (bei Massenunfällen räumt er so viel schneller). true, wenn er übernommen hat.
+   */
+  private shuttle(done: Incident): boolean {
+    const r = done.tow;
+    if (!r || r.v.wrecked || !this.vehicles.includes(r.v)) return false;
+    let best: Incident | null = null, bd = SHUTTLE_R;
+    for (const n of this.incidents) {
+      if (n === done || n.phase !== 'towWait' || n.tow || !this.vehicles.includes(n.wreck)) continue;
+      if (!(n.t > TOW_DELAY && (this.sceneReady(n) || n.t > TOW_WAIT_MAX))) continue;
+      const d = Math.hypot(n.wreck.x - r.v.x, n.wreck.z - r.v.z);
+      if (d < bd) { best = n; bd = d; }
+    }
+    if (!best) return false;
+    r.leaving = false; r.age = 0; r.from = undefined; r.stuckT = 0; r.reverseT = 0; r.jams = 0;
+    r.v.anchored = false;
+    best.tow = r; best.heavy = true; best.phase = 'towArrive'; best.t = 0; best.hookRetry = best.hookSince = undefined;
+    return true;
+  }
+
   /** Alles hängt: Fahrt zum Schrottplatz beginnt. */
   private startHaul(inc: Incident, r: Responder) {
     this.anchor(r, false);
@@ -418,6 +443,8 @@ export class RescueService {
         wrecks.push(v);
       }
       this.updateMajor(wrecks, px, pz);
+      const cx = this.major.active ? this.major.x : px, cz = this.major.active ? this.major.z : pz;
+      wrecks.sort((a, b) => Math.hypot(a.x - cx, a.z - cz) - Math.hypot(b.x - cx, b.z - cz)); // nächste zuerst, wenn nicht alle gleichzeitig drankommen
       for (const v of wrecks) {
         if (this.incidents.length >= this.major.maxIncidents || this.abandoned.has(v) || this.incidents.some((n) => n.wreck === v)) continue;
         v.burn = BURN_UNTIL_EXTINGUISHED;
@@ -487,6 +514,7 @@ export class RescueService {
         const leadTowing = lead && lead.phase !== 'haul' && lead.phase !== 'drop'; // Abschleppwagen nacheinander
         if (inc.t > TOW_DELAY && !leadTowing && (this.sceneReady(inc) || inc.t > TOW_WAIT_MAX)) {
           const heavy = this.wantHeavy(w);
+          if (heavy && inc.t < TOW_DELAY + HEAVY_WAIT && this.incidents.filter((n) => n.heavy && n.tow).length >= HEAVY_MAX) continue; // erst die laufenden Wagen fertig werden lassen (sie pendeln weiter)
           inc.tow = this.spawnResponder(heavy ? FLATBED_SPEC : TOW_SPEC, w, px, pz, !!inc.reinforced);
           if (inc.tow) { inc.heavy = heavy; inc.phase = 'towArrive'; inc.t = 0; }
         }
@@ -557,7 +585,7 @@ export class RescueService {
         inc.rig.haulUpdate();
         inc.rig2?.haulUpdate();
         if ((d < 12 && r.v.speed < 4) || inc.t > HAUL_TIMEOUT) { inc.phase = 'drop'; inc.t = 0; }
-        else if (Math.hypot(r.v.x - px, r.v.z - pz) > 260) { const p = inc.partner; this.finish(i, false); if (p) this.discard(p); } // Spieler ist weit weg: Wracks gelten als entsorgt
+        else if (Math.hypot(r.v.x - px, r.v.z - pz) > 260) { const p = inc.partner, pk = p ? this.incidents.indexOf(p) : -1; this.finish(i, false); if (p) { this.discard(p); if (pk >= 0 && pk < i) i--; } } // Spieler ist weit weg: Wracks gelten als entsorgt
       } else if (inc.phase === 'drop') {
         const r = inc.tow;
         if (!r || !inc.rig) { this.dropRig(inc); this.finish(i, true); continue; }
@@ -571,8 +599,9 @@ export class RescueService {
           this.dropRig(inc);
           this.remove(w);
           this.dropCordon(inc);
-          this.wrapUp(inc);
           if (p) { const pk = this.incidents.indexOf(p); this.discard(p); if (pk >= 0 && pk < i) i--; }
+          if (inc.heavy && this.shuttle(inc)) inc.tow = null; // der große Wagen fährt gleich zum nächsten Wrack, statt abzurücken
+          this.wrapUp(inc);
           this.incidents.splice(i, 1);
         }
       }

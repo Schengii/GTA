@@ -6,7 +6,7 @@ import { foundCount, COLLECTIBLE_COUNT } from '../world/collectibles';
 import { stuntCount } from './stunts';
 import { RAMP_COUNT } from '../world/ramps';
 import { PHOTO_KINDS, photoCount } from './photo';
-import { BIZ_KINDS } from './business';
+import { BIZ_KINDS } from './bizPerks';
 import { PROPERTIES } from './home';
 import type { ProgressData } from './progress';
 
