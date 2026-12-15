@@ -17,6 +17,8 @@ export const cordonReady = import('../traffic/cordon').then((m) => { Cordon = m.
 
 /** Sekunden, die die Beamten am Tatort ermitteln. */
 export const INVESTIGATE_TIME = 25;
+/** Absperrung bleibt nach dem Abrücken der Beamten noch so lange (s) stehen. */
+export const CORDON_LINGER = 15;
 /** Gleichzeitige Einsätze. */
 export const MAX_INVESTIGATIONS = 2;
 /** Dauer einer Zeugenbefragung (s), Abstand des Beamten zum Zeugen (m), Umkreis, in dem Zeugen zum Einsatz gehören (m). */
@@ -121,8 +123,10 @@ export class Investigations {
     return true;
   }
 
-  private dropCones(n: Investigation) {
-    n.cordon?.dispose();
+  private lingering: { c: CordonBuild; t: number }[] = [];
+  private dropCones(n: Investigation, linger = false) {
+    if (n.cordon && linger) this.lingering.push({ c: n.cordon, t: CORDON_LINGER });
+    else n.cordon?.dispose();
     n.cordon = undefined;
   }
 
@@ -181,6 +185,7 @@ export class Investigations {
 
   update(dt: number, px: number, pz: number, world: ChunkManager | null) {
     this.flash += dt;
+    for (let i = this.lingering.length - 1; i >= 0; i--) { const l = this.lingering[i]; l.c.update(dt); if ((l.t -= dt) <= 0) { l.c.dispose(); this.lingering.splice(i, 1); } }
     for (let i = this.list.length - 1; i >= 0; i--) {
       const n = this.list[i], v = n.cop.vehicle;
       n.t += dt;
@@ -271,7 +276,7 @@ export class Investigations {
           if (this.walk(o, v.x, v.z, dt, world) || Math.hypot(o.x - v.x, o.z - v.z) < 2.2) { this.removeCop(o); } else waiting++;
         }
         n.cordon?.update(dt);
-        if (n.cordon && (waiting === 0 || n.t > 20)) this.dropCones(n);
+        if (n.cordon && (waiting === 0 || n.t > 20)) this.dropCones(n, true); // Kegel und Band bleiben noch kurz stehen
         if (waiting === 0 || n.t > 20) { for (const o of n.cops) if (this.police.officers.includes(o)) this.removeCop(o); n.phase = 'leave'; n.t = 0; }
       } else {
         if (!n.away) {
@@ -298,5 +303,7 @@ export class Investigations {
   clear() {
     for (const n of this.list) { this.endQuestion(n); for (const o of n.cops) this.removeCop(o); this.dropCones(n); }
     this.list.length = 0;
+    for (const l of this.lingering) l.c.dispose();
+    this.lingering.length = 0;
   }
 }

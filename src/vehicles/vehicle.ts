@@ -56,6 +56,8 @@ export interface VehicleSpec {
   fragile?: number;
   /** Lackfarbe darf der Verkehr nicht zufällig überschreiben (Taxi, Bus). */
   fixedColor?: boolean;
+  /** Zivilfahrzeug mit verdecktem Blaulicht hinter Front- und Heckscheibe statt Dachbalken (nur beim Einsatz an). */
+  hiddenBeacon?: boolean;
   /** Zusatzausstattung der Karosserie: Pritsche, Müllaufbau, Blaulicht usw. */
   style?: 'pickup' | 'ambulance' | 'police' | 'garbage' | 'wagon' | 'muscle' | 'cabrio' | 'limo' | 'truck' | 'fire' | 'camper' | 'armored' | 'hearse' | 'flatbed';
 }
@@ -1080,9 +1082,16 @@ export class Vehicle {
         this.group.add(box(W * 0.97, 0.2, L * spec.cabinLen * 0.95, armorMat, 0, cabY - 0.05, L * spec.cabinZ, false));
         this.group.add(box(0.9, 0.28, 0.9, armorMat, 0, cabY + spec.cabinH / 2 + 0.2, -L * 0.18));
         const by = cabY + spec.cabinH / 2 + 0.12, bz = L * spec.cabinZ + 0.5;
+        if (spec.hiddenBeacon) { // Zivil: je zwei Leuchten hinter der Windschutz- und Heckscheibe, im Ruhezustand unsichtbar dunkel
+          const red = new THREE.MeshBasicMaterial({ color: 0x0c0e12 }), blue = new THREE.MeshBasicMaterial({ color: 0x0c0e12 });
+          const ly = cabY + spec.cabinH / 2 - 0.2, zf = L * (spec.cabinZ + spec.cabinLen / 2) - 0.3, zr = L * (spec.cabinZ - spec.cabinLen / 2) + 0.3;
+          for (const z of [zf, zr]) this.group.add(box(0.5, 0.1, 0.06, red, -0.45, ly, z, false), box(0.5, 0.1, 0.06, blue, 0.45, ly, z, false));
+          this.beacon = { red, blue, x: 0, y: ly, z: zf };
+        } else {
         const red = new THREE.MeshBasicMaterial({ color: 0x400000 }), blue = new THREE.MeshBasicMaterial({ color: 0x000a40 });
         this.group.add(box(0.7, 0.16, 0.32, red, -0.38, by, bz, false), box(0.7, 0.16, 0.32, blue, 0.38, by, bz, false));
         this.beacon = { red, blue, x: 0, y: by + 0.1, z: bz };
+        }
         for (const sx of [-1, 1]) this.group.add(box(0.04, 0.2, L * 0.3, whiteBoxMat, sx * (W / 2 + 0.16), bodyY + 0.2, -0.05, false));
         break;
       }

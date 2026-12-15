@@ -258,10 +258,10 @@ function buildChunk(data: ChunkData): LoadedChunk {
   // sichtbare Tür: Rahmen und dunkles Türblatt in der Fassade (Wand liegt etwa 0,95 m hinter dem Türpunkt)
   const df = instanced(unitBox, doorFrameMat, data.shops.length), dl = instanced(unitBox, doorLeafMat, data.shops.length);
   data.shops.forEach((s, i) => {
-    const alongZ = s.nx !== 0, y = SIDEWALK_H + 1.25;
-    mtx.compose(new THREE.Vector3(s.x - s.nx * 0.93, y + 0.05, s.z - s.nz * 0.93), q, alongZ ? new THREE.Vector3(0.14, 2.6, 1.55) : new THREE.Vector3(1.55, 2.6, 0.14));
+    const alongZ = s.nx !== 0, y = SIDEWALK_H; // `unitBox` steht mit der Unterkante auf y: die Tür beginnt am Gehweg (vorher 1,25 m darüber, schwebte)
+    mtx.compose(new THREE.Vector3(s.x - s.nx * 0.93, y, s.z - s.nz * 0.93), q, alongZ ? new THREE.Vector3(0.14, 2.45, 1.55) : new THREE.Vector3(1.55, 2.45, 0.14));
     df.setMatrixAt(i, mtx);
-    mtx.compose(new THREE.Vector3(s.x - s.nx * 0.88, y, s.z - s.nz * 0.88), q, alongZ ? new THREE.Vector3(0.1, 2.4, 1.25) : new THREE.Vector3(1.25, 2.4, 0.1));
+    mtx.compose(new THREE.Vector3(s.x - s.nx * 0.88, y + 0.02, s.z - s.nz * 0.88), q, alongZ ? new THREE.Vector3(0.1, 2.2, 1.25) : new THREE.Vector3(1.25, 2.2, 0.1));
     dl.setMatrixAt(i, mtx);
   });
   addDetail(df); addDetail(dl);

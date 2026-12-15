@@ -13,6 +13,7 @@ import { inStretch, mergeStretches, stretchEnds, stretchKey, stretchLine, stretc
 import { addAmber, spawnOnRoad, type Responder } from './responder';
 import { LEAVE_WAIT, capSpeed, driveRoute as driveTo, hitsVehicle, leaveSlow, sceneBusy } from './autodrive';
 import { CordonBuild, type CordonWalker, type WalkFn } from './cordon';
+import { CORDON_LINGER } from '../npc/investigation';
 import { StretcherCrew } from './stretcher';
 import { FireCrew } from './fireCrew';
 import { MajorIncident } from './majorIncident';
@@ -237,6 +238,14 @@ export class RescueService {
     inc.cordon = { build, officers };
   }
 
+  /** Absperrung bleibt nach dem Ende des Einsatzes noch `CORDON_LINGER` s stehen (Beamte halten Wache), dann wird sie abgebaut. */
+  private lingering: { cordon: NonNullable<Incident['cordon']>; t: number }[] = [];
+  private lingerCordon(inc: Incident) {
+    if (!inc.cordon) return;
+    this.lingering.push({ cordon: inc.cordon, t: CORDON_LINGER });
+    inc.cordon = undefined;
+  }
+
   /** Absperrung abbauen (Beamte steigen wieder ein). */
   private dropCordon(inc: Incident) {
     if (!inc.cordon) return;
@@ -444,6 +453,12 @@ export class RescueService {
 
   update(dt: number, px: number, pz: number, world: ChunkManager | null) {
     this.flash += dt;
+    for (let i = this.lingering.length - 1; i >= 0; i--) {
+      const l = this.lingering[i];
+      l.cordon.officers.forEach((o, k) => l.cordon.build.drive(k as 0 | 1, o, dt, this.cordonWalk));
+      l.cordon.build.update(dt);
+      if ((l.t -= dt) <= 0) { l.cordon.build.dispose(); for (const o of l.cordon.officers) this.scene.remove(o.human.group); this.lingering.splice(i, 1); }
+    }
     this.protectCrews();
     this.scanT -= dt;
     if (this.scanT <= 0) { // neue Wracks in der Nähe aufnehmen
@@ -541,7 +556,7 @@ export class RescueService {
         }
       } else if (inc.phase === 'towWait') {
         if (w.site) { // Gebäudebrand: nichts abzuschleppen, der Einsatz endet, sobald Polizei und Rettung fertig sind
-          if (inc.t > 3 && this.sceneReady(inc)) { this.dropMedics(inc); this.dropCordon(inc); this.wrapUp(inc); this.remove(w); this.incidents.splice(i, 1); }
+          if (inc.t > 3 && this.sceneReady(inc)) { this.dropMedics(inc); this.lingerCordon(inc); this.wrapUp(inc); this.remove(w); this.incidents.splice(i, 1); }
           continue;
         }
         // Der Abschleppwagen kommt erst, wenn Polizei, Rettungswagen und Feuerwehr fertig sind
@@ -632,7 +647,7 @@ export class RescueService {
           const p = inc.partner;
           this.dropRig(inc);
           this.remove(w);
-          this.dropCordon(inc);
+          this.lingerCordon(inc);
           if (p) { const pk = this.incidents.indexOf(p); this.discard(p); if (pk >= 0 && pk < i) i--; }
           if (inc.heavy && this.shuttle(inc)) inc.tow = null; // der große Wagen fährt gleich zum nächsten Wrack, statt abzurücken
           this.wrapUp(inc);

@@ -106,7 +106,7 @@ export function createTaskForce(env: TaskForceEnv) {
   }
 
 /** Gepanzerter schwarzer SUV (Zivilwagen, aber Panzerung, Rammschutz und Dachblaulicht). */
-  const TF_SPEC: VehicleSpec = { ...VEHICLE_SPECS.suv, name: 'Sonderkommando-SUV', style: 'armored', color: 0x0c0d10, fixedColor: true, maxSpeed: 27, accel: 8, length: 5.0, width: 2.1, bodyH: 0.85, tough: 0.3, fragile: 0.4 };
+  const TF_SPEC: VehicleSpec = { ...VEHICLE_SPECS.suv, name: 'Sonderkommando-SUV', style: 'armored', color: 0x0c0d10, fixedColor: true, hiddenBeacon: true, maxSpeed: 27, accel: 8, length: 5.0, width: 2.1, bodyH: 0.85, tough: 0.3, fragile: 0.4 };
 
   function dispatchCars(c: TaskCase) {
     const p = env.player();
@@ -218,8 +218,9 @@ export function createTaskForce(env: TaskForceEnv) {
     if (!c) return;
     c.t += dt;
     c.cordon?.update(dt);
-    const on = Math.sin(c.t * 12) > 0; // Blaulicht blinkt, solange die Einsatzwagen unterwegs sind oder am Ort stehen
-    for (const r of c.cars) { const b = r.v.beacon; if (b) { b.red.color.setHex(on ? 0xff3020 : 0x400000); b.blue.color.setHex(on ? 0x000a40 : 0x3a6bff); } }
+    const duty = c.phase === 'drive' || c.phase === 'work' || c.phase === 'return'; // Blaulicht nur im Einsatz, sonst unsichtbar dunkel hinter den Scheiben
+    const on = Math.sin(c.t * 12) > 0;
+    for (const r of c.cars) { const b = r.v.beacon; if (b) { b.red.color.setHex(!duty ? 0x0c0e12 : on ? 0xff3020 : 0x300606); b.blue.color.setHex(!duty ? 0x0c0e12 : on ? 0x050a30 : 0x3a6bff); } }
     c.cars = c.cars.filter((r) => !env.isPlayerCar(r.v) && env.vehicles.includes(r.v)); // geklaut oder weggeräumt
     for (const m of c.crew) {
       if (m.hp > 0 && !m.stun && m.h.group.parent) runOver(c, m);
