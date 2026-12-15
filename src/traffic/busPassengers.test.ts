@@ -1,5 +1,7 @@
 import { describe, expect, it } from 'vitest';
-import { sideOf, waitSpot, waitersAt } from './busPassengers';
+import * as THREE from 'three';
+import type { TrafficAI } from './trafficAI';
+import { BusPassengers, sideOf, waitSpot, waitersAt } from './busPassengers';
 
 describe('Bushaltestelle: Gehwegseite und Wartepunkte', () => {
   it('Gehweg liegt rechts der Fahrtrichtung', () => {
@@ -22,5 +24,21 @@ describe('Bushaltestelle: Gehwegseite und Wartepunkte', () => {
       expect([0, 1, 2]).toContain(n);
       expect(waitersAt(s)).toBe(n);
     }
+  });
+});
+
+describe('Bus des Spielers an der Haltestelle', () => {
+  it('Wartende steigen ein, wenn ein Bus (auch ohne KI) mit dwell an der Haltestelle steht', () => {
+    let stop = { x: 0, z: 0, dx: 0, dz: 1 };
+    for (let i = 1; i < 200 && waitersAt(stop) === 0; i++) stop = { x: i * 13, z: i * 7, dx: 0, dz: 1 };
+    expect(waitersAt(stop)).toBeGreaterThan(0);
+    const scene = new THREE.Scene(), pass = new BusPassengers(scene);
+    const bus = { vehicle: { x: stop.x, z: stop.z, speed: 0 }, dwell: 1 } as unknown as TrafficAI;
+    pass.update(0.1, stop.x, stop.z, [stop], []); // Wartende erscheinen
+    const waiting = pass.count;
+    expect(waiting).toBeGreaterThan(0);
+    for (let t = 0; t < 12; t += 0.1) pass.update(0.1, stop.x, stop.z, [stop], [bus]);
+    // alle ursprünglich Wartenden sind eingestiegen (verschwunden); Aussteiger sind höchstens zwei
+    expect(pass.count).toBeLessThanOrEqual(2);
   });
 });

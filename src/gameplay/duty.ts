@@ -32,7 +32,7 @@ export interface DutyCtx {
 
 export const DUTY_WAIT = 4;
 /** Stillstand neben dem Ziel: Abstand und Höchsttempo; Einsteigen bzw. Löschen dauert so lange. */
-export const ARRIVE_DIST = { ambulance: 9, fire: 15, police: 10, tow: 11, garbage: 9, bus: 14 } as const;
+export const ARRIVE_DIST = { ambulance: 9, fire: 15, police: 10, tow: 11, garbage: 9, bus: 8 } as const;
 export const STOP_SPEED = 2;
 export const TOW_LOAD_TIME = 7;
 /** Müllabfuhr: Haltestellen je Schicht-Einsatz und Ladezeit je Haltestelle. */
