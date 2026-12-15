@@ -6,7 +6,7 @@ import { levelOf, maxHealthFor } from './level';
 import { fitnessBonus } from './wellness';
 import { penaltyLoss } from './health';
 import { Loadout } from '../combat/weapons';
-import { Business, type BusinessSave } from './business';
+import type { BusinessSave } from './business';
 
 /** Alles, was ein Spielstand festhält, als einfache Werte (kein DOM, keine Szene). `main.ts` füllt es beim Speichern und liest es beim Laden. */
 export interface GameSnapshot {
@@ -81,7 +81,7 @@ export function saveToState(d: SaveData): RestoredState {
     timeOfDay: d.timeOfDay, missionsCompleted: d.missionsCompleted, x: d.x, z: d.z, story: d.story, side: d.side,
     owned: d.owned, weapons: d.weapons, progress, home: parseHome(d.home), fleet: parseFleet(d.fleet), canisters: d.canisters ?? 0,
     heat: d.heat ?? 0, lethal: d.lethal === true, jail: d.jail ?? 0,
-    business: Business.parse(d.business).toJSON(), bounty: d.bounty, air: d.air,
+    business: (d.business && typeof d.business === 'object' ? d.business : { owned: [], earned: 0, defended: 0 }) as BusinessSave, // geprüft wird beim Laden (`Business.parse`) bounty: d.bounty, air: d.air,
     maxHealth: maxHealthFor(levelOf(progress.xp)) + fitnessBonus(progress),
   };
 }

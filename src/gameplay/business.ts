@@ -9,7 +9,8 @@ import { isCityChunk } from '../world/terrain';
 import { CHUNK_SIZE } from '../world/dims';
 
 export type BizKind = 'food' | 'kiosk' | 'garage' | 'office' | 'jewelry';
-export const BIZ_KINDS: readonly BizKind[] = ['food', 'kiosk', 'garage', 'office', 'jewelry'];
+export { BIZ_KINDS } from './bizPerks';
+import { BIZ_KINDS } from './bizPerks';
 
 export interface BizDef { name: string; price: number; perDay: number; perk: string }
 export const BUSINESSES: Record<BizKind, BizDef> = {
@@ -21,16 +22,7 @@ export const BUSINESSES: Record<BizKind, BizDef> = {
 };
 export const isBizKind = (k: string): k is BizKind => (BIZ_KINDS as readonly string[]).includes(k);
 
-/** Inhaber-Vorteile: Tuning-Preis in der Werkstatt, Fahrpreis im Taxi. */
-export const TUNE_DISCOUNT = 0.75, TAXI_BONUS = 1.25;
-/** Gratis-Artikel je Ladenart (Index wie in `SHOPS`): Burger, Kiosk außer der Tankrechnung, Reparatur und Lack, Ketten. */
-export function perkFree(owns: (k: BizKind) => boolean, kind: string, index: number): boolean {
-  if (kind === 'food') return owns('food');
-  if (kind === 'kiosk') return owns('kiosk') && index >= 1;
-  if (kind === 'garage') return owns('garage') && index <= 1;
-  if (kind === 'jewelry') return owns('jewelry');
-  return false;
-}
+export { TUNE_DISCOUNT, TAXI_BONUS, perkFree } from './bizPerks';
 
 /** Spielsekunden je Spieltag (wie `DAY_SECONDS` in main.ts). */
 export const BIZ_DAY = 600;
