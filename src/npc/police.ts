@@ -1203,6 +1203,7 @@ export class PoliceManager {
 
   clear() {
     this.engaged = false; this.lostT = 0; this.sawAny = false;
+    this.lastSeen = null; this.searching = false; // sonst sucht die nächste Fahndung noch am alten Ort
     this.investigations.clear();
     for (let i = this.blocks.length - 1; i >= 0; i--) this.removeBlock(i);
     this.removeHeli();
