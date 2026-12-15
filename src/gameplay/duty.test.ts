@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { DutyJob, dutyPay, EXTINGUISH_TIME, LOAD_TIME, TOW_LOAD_TIME, GARBAGE_LOAD_TIME, GARBAGE_STOPS, type DutyCtx, type DutyEvent } from './duty';
+import { DutyJob, dutyPay, EXTINGUISH_TIME, LOAD_TIME, TOW_LOAD_TIME, GARBAGE_LOAD_TIME, BUS_STOPS, BUS_DWELL, GARBAGE_STOPS, type DutyCtx, type DutyEvent } from './duty';
 
 const HOSP = { x: -500, z: -300 };
 const seq = (vals: number[]) => { let i = 0; return () => vals[i++ % vals.length]; };
@@ -123,6 +123,27 @@ describe('Einsatzfahrten', () => {
     const done = run(job, c, 1)[0];
     expect(done.type).toBe('done');
     if (done.type === 'done') expect(done.pay).toBeGreaterThan(dutyPay('garbage', 1));
+  });
+
+  it('Buslinie: vier Haltestellen nacheinander, am Ende bezahlt, Streckenzuschlag', () => {
+    let n = 0;
+    const job = new DutyJob(HOSP, () => true, seq([0.5]), () => null, () => ({ x: 300 * ++n, z: 0 }));
+    const c: DutyCtx = { kind: 'bus', x: 0, z: 0, speed: 0 };
+    expect(run(job, c, 40).map((e) => e.type)).toEqual(['offer']);
+    expect(job.stopsLeft).toBe(BUS_STOPS);
+    const seen: string[] = [];
+    let last = job.target;
+    for (let k = 0; k < BUS_STOPS; k++) {
+      c.x = job.target.x + 3; c.z = job.target.z;
+      seen.push(...run(job, c, 1).map((e) => e.type));
+      const ev = run(job, c, Math.ceil(BUS_DWELL / 0.1) + 2);
+      seen.push(...ev.map((e) => e.type));
+      const done = ev.find((e) => e.type === 'done');
+      if (done && done.type === 'done') expect(done.pay).toBeGreaterThan(dutyPay('bus', 1));
+      last = job.target;
+    }
+    void last;
+    expect(seen).toEqual(['arrived', 'next', 'arrived', 'next', 'arrived', 'next', 'arrived', 'done']);
   });
 
   it('Bezahlung wächst mit der Stufe bis 10', () => {

@@ -107,3 +107,36 @@ test('Müllabfuhr: drei Haltestellen, Deponie, Bezahlung', async ({ page }) => {
   expect(r.gain).toBeGreaterThanOrEqual(180); expect(r.level).toBe(2);
   expect(errors).toEqual([]);
 });
+
+test('Buslinie: vier Haltestellen anfahren, Fahrt wird bezahlt', async ({ page }) => {
+  test.setTimeout(120_000);
+  const errors: string[] = [];
+  page.on('pageerror', (e) => errors.push(e.message));
+  await page.goto('/?seed=1&norender&manual');
+  await page.waitForFunction(() => !!(window as any).__game);
+  const r = await page.evaluate(() => {
+    const g = (window as any).__game, out: any = { stops: 0 };
+    g.ui.start(); g.step(0.05); g.police.clear(); g.wanted.clear();
+    const kd = (c: string, d: boolean) => window.dispatchEvent(new KeyboardEvent(d ? 'keydown' : 'keyup', { code: c }));
+    g.tp(117, 70, 0); for (let i = 0; i < 20; i++) g.step(0.05);
+    const car = new g.VehicleCls(g.SPECS.bus, 117 + 3.5, 80, 0); g.scene.add(car.group); g.vehicles.push(car); car.sync();
+    g.tp(117 + 6, 80, 0); for (let i = 0; i < 4; i++) g.step(0.05);
+    kd('KeyF', true); g.step(0.05); kd('KeyF', false);
+    for (let i = 0; i < 80 && g.getDriving() !== car; i++) g.step(0.05);
+    kd('KeyJ', true); g.step(0.05); kd('KeyJ', false);
+    for (let i = 0; i < 160 && g.duty.phase !== 'goto'; i++) g.step(0.05);
+    out.kind = g.duty.kind; out.phase = g.duty.phase;
+    const m0 = g.stats.money;
+    for (let k = 0; k < 6 && g.duty.phase === 'goto'; k++) {
+      const t = g.duty.target; car.x = t.x + 2; car.z = t.z; // Chunks um die Haltestelle laden lassen
+      for (let i = 0; i < 140; i++) { car.vx = 0; car.vz = 0; g.step(0.05); }
+      out.stops++;
+    }
+    out.gain = g.stats.money - m0; out.level = g.duty.level;
+    return out;
+  });
+  console.log('Buslinie:', JSON.stringify(r));
+  expect(r.kind).toBe('bus'); expect(r.phase).toBe('goto'); expect(r.stops).toBeGreaterThanOrEqual(3);
+  expect(r.gain).toBeGreaterThanOrEqual(150); expect(r.level).toBe(2);
+  expect(errors).toEqual([]);
+});

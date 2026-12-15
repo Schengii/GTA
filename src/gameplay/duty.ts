@@ -32,15 +32,17 @@ export interface DutyCtx {
 
 export const DUTY_WAIT = 4;
 /** Stillstand neben dem Ziel: Abstand und Höchsttempo; Einsteigen bzw. Löschen dauert so lange. */
-export const ARRIVE_DIST = { ambulance: 9, fire: 15, police: 10, tow: 11, garbage: 9 } as const;
+export const ARRIVE_DIST = { ambulance: 9, fire: 15, police: 10, tow: 11, garbage: 9, bus: 14 } as const;
 export const STOP_SPEED = 2;
 export const TOW_LOAD_TIME = 7;
 /** Müllabfuhr: Haltestellen je Schicht-Einsatz und Ladezeit je Haltestelle. */
 export const GARBAGE_STOPS = 3, GARBAGE_LOAD_TIME = 4;
+/** Buslinie: Haltestellen je Fahrt und Haltezeit (Fahrgäste ein- und aussteigen lassen). */
+export const BUS_STOPS = 4, BUS_DWELL = 5;
 export const LOAD_TIME = 3, EXTINGUISH_TIME = 6, ARREST_TIME = 3;
 /** Fluchtwagen gilt als gestellt, wenn seine Lebenspunkte darunter fallen; entkommen ab dieser Entfernung. */
 export const SUSPECT_BROKEN = 45, ESCAPE_DIST = 300;
-export const BASE_PAY = { ambulance: 200, fire: 250, police: 350, tow: 220, garbage: 180 } as const;
+export const BASE_PAY = { ambulance: 200, fire: 250, police: 350, tow: 220, garbage: 180, bus: 150 } as const;
 export const MAX_LEVEL = 10;
 
 const dist = (a: { x: number; z: number }, b: { x: number; z: number }) => Math.hypot(a.x - b.x, a.z - b.z);
@@ -48,7 +50,7 @@ const dist = (a: { x: number; z: number }, b: { x: number; z: number }) => Math.
 /** Belohnung: Grundbetrag der Art, je Stufe 20 % mehr (bis Stufe 10), dazu Strecke beim Rettungswagen. */
 export function dutyPay(kind: DutyKind, level: number, meters = 0): number {
   const l = Math.min(level, MAX_LEVEL);
-  return Math.round((BASE_PAY[kind] + (kind === 'ambulance' || kind === 'tow' || kind === 'garbage' ? meters * 0.3 : 0)) * (1 + 0.2 * (l - 1)));
+  return Math.round((BASE_PAY[kind] + (kind === 'ambulance' || kind === 'tow' || kind === 'garbage' || kind === 'bus' ? meters * 0.3 : 0)) * (1 + 0.2 * (l - 1)));
 }
 
 
@@ -68,12 +70,12 @@ export class DutyJob {
   stopsLeft = 0;
 
   /** `hospital`: Ziel des Rettungswagens; `valid`: ob ein Einsatzort taugt (z. B. nur Stadtstraßen). */
-  constructor(private hospital: { x: number; z: number }, private valid: (x: number, z: number) => boolean = () => true, private rand: () => number = Math.random, private scrapyard: (x: number, z: number) => { x: number; z: number } | null = () => null) {}
+  constructor(private hospital: { x: number; z: number }, private valid: (x: number, z: number) => boolean = () => true, private rand: () => number = Math.random, private scrapyard: (x: number, z: number) => { x: number; z: number } | null = () => null, private busStop: (x: number, z: number) => { x: number; z: number } | null = () => null) {}
 
   /** Ziel für Marker und Anzeige. */
   get label(): string {
-    if (this.phase === 'goto') return this.kind === 'ambulance' ? 'Verletzten abholen' : this.kind === 'fire' ? 'Brand löschen' : this.kind === 'tow' ? 'Wrack aufladen' : this.kind === 'garbage' ? `Tonnen leeren (${GARBAGE_STOPS - this.stopsLeft + 1}/${GARBAGE_STOPS})` : 'Fluchtwagen stellen';
-    if (this.phase === 'work') return this.kind === 'ambulance' ? 'Verletzter steigt ein' : this.kind === 'fire' ? 'Löschen' : this.kind === 'tow' ? 'Wrack wird aufgeladen' : this.kind === 'garbage' ? 'Tonnen werden geleert' : 'Festnahme';
+    if (this.phase === 'goto') return this.kind === 'ambulance' ? 'Verletzten abholen' : this.kind === 'fire' ? 'Brand löschen' : this.kind === 'tow' ? 'Wrack aufladen' : this.kind === 'garbage' ? `Tonnen leeren (${GARBAGE_STOPS - this.stopsLeft + 1}/${GARBAGE_STOPS})` : this.kind === 'bus' ? `Haltestelle anfahren (${BUS_STOPS - this.stopsLeft + 1}/${BUS_STOPS})` : 'Fluchtwagen stellen';
+    if (this.phase === 'work') return this.kind === 'ambulance' ? 'Verletzter steigt ein' : this.kind === 'fire' ? 'Löschen' : this.kind === 'tow' ? 'Wrack wird aufgeladen' : this.kind === 'garbage' ? 'Tonnen werden geleert' : this.kind === 'bus' ? 'Fahrgäste steigen ein und aus' : 'Festnahme';
     if (this.phase === 'deliver') return this.kind === 'tow' ? 'Zum Schrottplatz bringen' : this.kind === 'garbage' ? 'Zur Deponie fahren' : 'Ins Krankenhaus bringen';
     return '';
   }
@@ -99,11 +101,11 @@ export class DutyJob {
     if (this.phase === 'off') { this.phase = 'wait'; this.wait = 2; return null; }
     if (this.phase === 'wait') {
       if ((this.wait -= dt) > 0) return null;
-      const p = this.pickPlace(c.x, c.z, 2, 5);
+      const p = this.kind === 'bus' ? this.busStop(c.x, c.z) : this.pickPlace(c.x, c.z, 2, 5);
       if (!p) { this.wait = 2; return null; }
       this.target = p; this.progress = 0;
       this.timeLeft = Math.round(dist(c, p) / 9 + (this.kind === 'police' ? 70 : 30));
-      this.phase = 'goto'; this.stopsLeft = this.kind === 'garbage' ? GARBAGE_STOPS : 0;
+      this.phase = 'goto'; this.stopsLeft = this.kind === 'garbage' ? GARBAGE_STOPS : this.kind === 'bus' ? BUS_STOPS : 0;
       return { type: 'offer', kind: this.kind };
     }
     if ((this.timeLeft -= dt) <= 0) return this.fail(this.kind === 'police' ? 'Der Fluchtwagen ist entkommen.' : 'Zu spät.');
@@ -128,9 +130,15 @@ export class DutyJob {
     }
     if (this.phase === 'work') {
       if (!near) { this.progress = Math.max(0, this.progress - dt / 2); return null; } // weggefahren: Fortschritt schwindet
-      this.progress += dt / (this.kind === 'ambulance' ? LOAD_TIME : this.kind === 'tow' ? TOW_LOAD_TIME : this.kind === 'garbage' ? GARBAGE_LOAD_TIME : EXTINGUISH_TIME);
+      this.progress += dt / (this.kind === 'ambulance' ? LOAD_TIME : this.kind === 'tow' ? TOW_LOAD_TIME : this.kind === 'garbage' ? GARBAGE_LOAD_TIME : this.kind === 'bus' ? BUS_DWELL : EXTINGUISH_TIME);
       if (this.progress < 1) return null;
       if (this.kind === 'fire') return this.finish();
+      if (this.kind === 'bus') { // Linie: Haltestelle für Haltestelle, am Ende ist die Fahrt bezahlt (keine Abgabe)
+        const p = --this.stopsLeft > 0 ? this.busStop(this.target.x, this.target.z) : null;
+        if (!p) return this.finish();
+        this.haul += dist(this.target, p); this.target = p; this.phase = 'goto'; this.progress = 0; this.timeLeft += 40;
+        return { type: 'next' };
+      }
       if (this.kind === 'garbage' && --this.stopsLeft > 0) { // nächste Haltestelle ein bis zwei Blöcke weiter
         const p = this.pickPlace(this.target.x, this.target.z, 1, 2.5);
         if (p) { this.target = p; this.phase = 'goto'; this.progress = 0; this.timeLeft += 40; return { type: 'next' }; }
