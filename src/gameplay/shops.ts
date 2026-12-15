@@ -12,7 +12,7 @@ export const SERVICE_KINDS: ShopKind[] = ['bank', 'hospital', 'prison', 'police'
 export const REALTOR_STOCK = ['studio', 'loft', 'apartment', 'penthouse', 'villa', 'hillvilla', 'manor'] as const;
 
 /** Fahrzeuge im Autohaus, gleiche Reihenfolge wie die Artikel (Schlüssel in VEHICLE_SPECS). */
-export const DEALER_STOCK = ['bike', 'taxi', 'sedan', 'sport', 'scooter', 'hatch', 'suv', 'pickup', 'muscle'] as const;
+export const DEALER_STOCK = ['bike', 'taxi', 'sedan', 'sport', 'scooter', 'hatch', 'suv', 'pickup', 'muscle', 'flatbed'] as const;
 export type DealerVehicle = typeof DEALER_STOCK[number];
 /** Eigene Fahrzeuge: Autohaus-Ware und der Kampfpanzer aus der Militärbasis. */
 export type OwnedVehicle = DealerVehicle | 'tank' | 'jeep' | 'apc';
@@ -201,6 +201,7 @@ export const SHOPS: Record<ShopKind, ShopDef> = {
       { label: 'Geländewagen (stabil, hoch)', price: 4200 },
       { label: 'Pickup (robust, Ladefläche)', price: 3600 },
       { label: 'Muscle Car (laut, schnell)', price: 5200 },
+      { label: 'Abschleppwagen (Ladefläche, Abschleppdienst mit J)', price: 9000 },
     ],
   },
 };

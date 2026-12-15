@@ -2,10 +2,10 @@ import * as THREE from 'three';
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 import type { Vehicle, VehicleSpec } from '../vehicles/vehicle';
 import { VEHICLE_SPECS } from '../vehicles/vehicle';
-import { BED_FRONT, BED_PIVOT, BED_REAR, BED_TOP, CONTROL_Z, FLAT_LENGTH, FLAT_WIDTH, WINCH } from './flatbedDims';
+import { BED_FRONT, BED_PIVOT, BED_REAR, BED_TOP, CONTROL_Z, FLAT_WIDTH, WINCH } from './flatbedDims';
 
 /** Großer Abschleppwagen: Frontlenker-Fahrgestell mit Kippladefläche (Aufbau siehe `attachFlatbed`). */
-export const FLATBED_SPEC: VehicleSpec = { ...VEHICLE_SPECS.truck, name: 'Abschleppwagen', maxSpeed: 24, accel: 5, brake: 16, length: FLAT_LENGTH, width: FLAT_WIDTH, color: 0xf2c200, bodyH: 1.0, style: 'flatbed', fixedColor: true, fragile: 0.5 };
+export const FLATBED_SPEC: VehicleSpec = VEHICLE_SPECS.flatbed;
 
 const box = new THREE.BoxGeometry(1, 1, 1);
 const cyl = new THREE.CylinderGeometry(0.5, 0.5, 1, 14);
