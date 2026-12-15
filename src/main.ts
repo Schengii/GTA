@@ -101,6 +101,7 @@ import { OUTFITS, PROPERTIES, accrueRent, buyProperty, syncVisuals, upgradeLevel
 import { Pickups, emptyProgress, rollDrop, type Drop } from './gameplay/progress';
 import type { RailAudio } from './audio/railSound';
 import type { StationFixtures } from './world/stationFixtures';
+import type { StopDecor } from './world/stopDecor';
 import type { TramPassengers } from './trains/tramPassengers';
 import { Sfx, hornGain, sirenPan, type SirenEmitter, type SirenKind } from './audio/sfx';
 const camDir = new THREE.Vector3();
@@ -275,6 +276,7 @@ transitEvents.busDoors = (open, x, z) => railAudio?.busDoors(open, x, z, player.
 const doorSound = (open: boolean, x: number, z: number) => railAudio?.doorChime(open, x, z, player.position.x, player.position.z);
 /** Abfahrtstafeln und Ausfahrsignale an den Bahnhöfen (world/stationFixtures.ts, nachgeladen). */
 let stationFx: StationFixtures | null = null;
+let stopDecor: StopDecor | null = null;
 /** Fahrgäste an den Straßenbahnhaltestellen (nachgeladen, sobald die Bahn da ist). */
 let tramPax: TramPassengers | null = null;
 const trainsReady = retryLoad(() => import('./trains/train')).then((m) => {
@@ -287,6 +289,7 @@ const trainsReady = retryLoad(() => import('./trains/train')).then((m) => {
   findTrainCar = m.boardableCar;
 });
 void trainsReady.then(() => retryLoad(() => import('./world/stationFixtures'))).then((m) => { stationFx = new m.StationFixtures(scene); }).catch(() => {});
+void retryLoad(() => import('./world/stopDecor')).then((m) => { stopDecor = new m.StopDecor(scene); }).catch(() => {});
 /** Straßenbahn auf dem Ring (trains/tram.ts); Mitfahren mit B an der Haltestelle (TRAM_FARE). */
 /** Eigener Teil des Bundles, gleich beim Start nachgeladen; bis dahin fährt keine Bahn. */
 let trams: TramSystem | null = null, tramLoad: Promise<void> | null = null;
@@ -2916,6 +2919,7 @@ function update(dt: number) {
   }
   ringTrain?.update(dt, player.position.x, player.position.z);
   if (trams) tramPax?.update(dt, player.position.x, player.position.z, trams.trams);
+  stopDecor?.update(dt, player.position.x, player.position.z, city.busStopsNear(player.position.x, player.position.z, 100), traffic.buses.map((a) => a.vehicle), timeOfDay);
   stationFx?.update(dt, player.position.x, () => trainList.map((t) => ({ x: t.x, dir: t.dir, speed: t.speed, target: t.target, stopAt: t.atStation ? STATIONS.indexOf(t.atStation) : -1, dwell: t.dwell })), timeOfDay);
   railSound()?.tick(dt, player.position.x, player.position.z, { trains: trainList, trams: trams?.trams ?? [], rings: ringTrain ? (ringTrain.twin ? [ringTrain, ringTrain.twin] : [ringTrain]) : [] }, !!riding && (isTrainCar(riding) || isTramCar(riding) || isRingCar(riding)));
   trainPassengers.forEach((p, i) => p.update(dt, player.position.x, player.position.z, trainList[i]));
@@ -3264,7 +3268,7 @@ if (import.meta.env.DEV) void Promise.allSettled([loadInterior(), loadTrams(), b
   range,
   get busPassengers() { return busPassengers!; },
   get railAudio() { return railAudio; },
-  get tramPax() { return tramPax; }, get taxiFares() { return taxiFares; }, get buildingFire() { return buildingFire; }, get stationFx() { return stationFx; },
+  get tramPax() { return tramPax; }, get taxiFares() { return taxiFares; }, get buildingFire() { return buildingFire; }, get stationFx() { return stationFx; }, get stopDecor() { return stopDecor; },
   get trains() { return trainList[0]; },
   get trains2() { return trainList[1]; }, get trains3() { return trainList[2]; },
   get ringTrain() { return ringTrain!; },
