@@ -76,7 +76,7 @@ export function createRiding(env: RidingEnv) {
       trains.input = (env.keys.has('KeyW') ? 1 : 0) - (env.keys.has('KeyS') ? 1 : 0);
       if (pressed.has('KeyE')) trains.reverse();
     }
-    env.hint((trains.manual ? `Zugführer · ${Math.round(trains.speed * 3.6)} km/h · nächster Halt ${nx.name} in ${Math.round(nx.dist)} m · W Gas · S Bremse · E Richtung · F abgeben` : (at ? `B: aussteigen (${at.name}) · F: Zugführer` : `${trains.service.code} → ${serviceDest(trains.service, trains.dir)} – nächster Halt ${nx.name} in ${Math.round(nx.dist)} m`) + ' · Y: Zeitraffer · 1-5: Schnellreise ($10)'));
+    env.hint((trains.manual ? `Zugführer · ${Math.round(trains.speed * 3.6)} km/h · nächster Halt ${nx.name} in ${Math.round(nx.dist)} m · W Gas · S Bremse · E Richtung · F abgeben` : (at ? `B: aussteigen (${at.name}) · F: Zugführer` : `${trains.service.code} → ${serviceDest(trains.service, trains.dir)} – nächster Halt ${nx.name} in ${Math.round(nx.dist)} m`) + ` · Y: Zeitraffer · ${trains.service.stops.map((q) => q + 1).join('/')}: Schnellreise ($10)`));
     if (pressed.has('KeyB') && at && !trains.manual) getOut(car.x, platformZ(car.track), Math.PI);
   }
 

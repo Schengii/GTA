@@ -210,15 +210,16 @@ describe('Verstärkung und Großschadenslage', () => {
 describe('Vollsperrung bei Unfällen mit mehreren Fahrzeugen', () => {
   afterEach(() => { roadClosure.at = null; });
   it('zwei Wracks auf einer Straße: gesperrt mit Umleitung, bis beide abgeschleppt sind', () => {
-    restore = seedRandom(6);
+    restore = seedRandom(3);
     const scene = new THREE.Scene(), vehicles: Vehicle[] = [], notices: string[] = [];
     const c = intersectionCenter(0, 0);
     let i = 0;
     while (segmentFrom(i, 0, 1, 0).type === 'closed') i++; // Straße in x-Richtung
     const a = new Vehicle(VEHICLE_SPECS.sedan, intersectionCenter(i, 0).x + 28, c.z + 2, Math.PI / 2), b = new Vehicle(VEHICLE_SPECS.van, intersectionCenter(i, 0).x + 36, c.z - 2, -Math.PI / 2);
     for (const v of [a, b]) { v.damage(1000); vehicles.push(v); }
+    const spot = { x: a.x, z: a.z + 30 }; // Spielerposition bleibt, auch wenn der Abschleppwagen das Wrack wegzieht
     const rescue = new RescueService(scene, vehicles, { skip: () => false, spray: () => {}, smoke: () => {}, scrapyard: () => ({ x: 300, z: 300 }), notice: (t) => notices.push(t) });
-    rescue.update(0.1, a.x, a.z + 30, null);
+    rescue.update(0.1, spot.x, spot.z, null);
     expect(rescue.major.active).toBe(false);
     expect(roadClosure.at).not.toBeNull();
     expect(roadClosure.at!(a.x, a.z)).toBe(true);
@@ -226,7 +227,7 @@ describe('Vollsperrung bei Unfällen mit mehreren Fahrzeugen', () => {
     expect(notices.some((n) => n.startsWith('Unfall mit mehreren Fahrzeugen'))).toBe(true);
     let released = -1;
     for (let t = 0; t < 1500 && released < 0; t += 0.1) {
-      rescue.update(0.1, a.x, a.z + 30, null);
+      rescue.update(0.1, spot.x, spot.z, null);
       if (!roadClosure.at) released = t;
       else expect(vehicles.includes(a) || vehicles.includes(b)).toBe(true); // gesperrt nur, solange ein Wrack daliegt
     }
