@@ -470,6 +470,12 @@ function decorateShops(data: ChunkData) {
       B(-4.3, 0.8, 0, 0.1, 0.1, 5.0, 0xc8ccd0); B(-3.75, 0.8, 4.4, 1.0, 0.03, 0.6, 0x2f80c8); C(-4.3, 0.8, 0.12, 5.0); // Fahnenmast mit Flagge
       B(-4.9, 1.1, 0, 0.7, 0.08, 1.0, 0xf2c200); B(-4.9, 1.1, 0.6, 0.55, 0.04, 0.3, 0x1a1a1a); // Aufsteller „Probefahrt“
     }
+    // Nasenschild quer zur Fassade (Ausleger, Tafel, Leuchtkante) und je Art ein Vordach
+    const blade = { food: 0xc8321f, gun: 0x23262b, garage: 0x1f5fbf, dealer: 0x20b2aa }[s.kind];
+    B(2.9, -0.5, 3.5, 0.08, 1.0, 0.08, 0x2a2c30); B(2.9, 0.2, 2.75, 0.12, 0.9, 0.9, blade); B(2.9, 0.2, 2.7, 0.14, 0.95, 0.06, 0xf2f2f2); G(2.9, 0.2, 2.76, 0.16, 0.7, 0.05, 0xffe9b8);
+    if (s.kind === 'gun') { B(0, -0.45, 2.78, 2.6, 1.1, 0.1, 0x3a3f46); B(0, 0.1, 2.72, 2.6, 0.06, 0.08, 0xc8281c); }
+    else if (s.kind === 'garage') { B(0, -0.45, 2.78, 2.6, 1.1, 0.1, 0x1f5fbf); for (let k = 0; k < 6; k++) B(-1.1 + k * 0.44, 0.12, 2.7, 0.22, 0.06, 0.08, k % 2 ? 0x24262a : 0xf2c200); }
+    else if (s.kind === 'dealer') { B(0, -0.3, 2.85, 4.4, 1.4, 0.08, 0x8fd0d8); B(0, 0.4, 2.82, 4.4, 0.05, 0.12, 0x2a3a44); for (const sg of [-1, 1]) { B(sg * 2.1, 0.35, 0, 0.1, 0.1, 2.85, 0x8a8f95); C(sg * 2.1, 0.35, 0.1, 2.85); } }
     // Für alle vier Läden: Wandleuchte, Öffnungszeiten neben der Tür, Türgriff, Fußabtreter, Mülleimer
     B(1.15, -0.78, 3.0, 0.1, 0.5, 0.1, 0x2a2c30); B(1.15, -0.55, 3.1, 0.3, 0.1, 0.1, 0x2a2c30); G(1.15, -0.5, 2.98, 0.2, 0.12, 0.12, 0xfff1d6);
     B(-1.1, -0.93, 1.1, 0.5, 0.03, 0.7, 0xf2efe0); B(-1.1, -0.95, 1.55, 0.4, 0.02, 0.08, 0x2a4a6a);

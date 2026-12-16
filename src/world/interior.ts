@@ -774,23 +774,65 @@ function addShopExtras(group: THREE.Group, kind: ShopKind) {
     group.add(glowBox(1.0, 0.03, 0.03, 0xff3a6a, 4.6, 2.03, fz - 0.03));
     for (const x of [-5.8, -3.0, 3.0, 5.8]) { p.push(vcyl(0.02, 0.02, 0.7, x, h - 0.7, 1.7, dark, 6), vcyl(0.07, 0.3, 0.25, x, h - 0.95, 1.7, red, 12)); group.add(glowBox(0.16, 0.04, 0.16, 0xffe7b0, x, h - 0.96, 1.7)); } // Hängelampen
     group.add(canvasPlane(1.8, 0.5, 180, 50, (g) => { g.fillStyle = '#c8321f'; g.fillRect(0, 0, 180, 50); g.fillStyle = '#ffe9b8'; g.font = '700 26px sans-serif'; g.textAlign = 'center'; g.fillText('HIER BESTELLEN', 90, 34); }, 0, 3.15, CLERK_Z + 1.0, { rotY: 0 }));
+    // Burger-Bude vertieft: Bestellnummern-Anzeige, zwei Bestellterminals, Tablett- und Mülltrennstation, Jukebox, Burger-Poster, Spender auf dem Tresen
+    group.add(canvasPlane(1.5, 0.5, 150, 50, (g) => { g.fillStyle = '#0a0c10'; g.fillRect(0, 0, 150, 50); g.fillStyle = '#ff4a2a'; g.font = '700 30px monospace'; g.textAlign = 'center'; g.fillText('NR. 47', 75, 36); }, -2.6, 3.15, CLERK_Z + 1.0, { rotY: 0 }));
+    for (const x of [-3.4, 3.4]) { p.push(vbox(0.5, 1.45, 0.4, x, 0.85, -0.6, 0xe8e2d0), vbox(0.42, 0.5, 0.04, x, 1.4, -0.38, 0x14171c), vbox(0.5, 0.08, 0.44, x, 1.62, -0.6, red)); group.add(glowBox(0.36, 0.4, 0.01, 0xffb347, x, 1.4, -0.36)); }
+    p.push(vbox(0.8, 1.1, 0.7, -hx + 0.5, 0.65, 4.7, 0x6a7077), vbox(0.82, 0.05, 0.72, -hx + 0.5, 1.2, 4.7, dark));
+    for (const k of [-1, 0, 1]) p.push(vbox(0.04, 0.22, 0.2, -hx + 0.88, 0.95, 4.7 + k * 0.22, k === 0 ? 0x2f8a4a : k < 0 ? 0x2f6fd0 : 0xf2c200));
+    p.push(vbox(0.8, 1.5, 0.5, hx - 0.5, 0.85, 5.0, red), vbox(0.7, 0.3, 0.52, hx - 0.5, 1.7, 5.0, 0xc9ced3), vcyl(0.3, 0.3, 0.05, hx - 0.5, 1.82, 5.0, 0xc9ced3, 14), vbox(0.6, 0.5, 0.04, hx - 0.78, 1.1, 5.0, 0x14171c));
+    group.add(glowBox(0.5, 0.4, 0.01, 0xff3a8a, hx - 0.8, 1.1, 5.0)); group.add(glowBox(0.03, 0.12, 0.5, 0xffe27a, hx - 0.24, 1.72, 5.0));
+    for (const [z, k] of [[0.4, 0], [3.0, 1]] as const) for (const sx of [-1, 1]) group.add(canvasPlane(1.0, 0.8, 100, 80, (g) => { g.fillStyle = '#2a1a10'; g.fillRect(0, 0, 100, 80); for (const [y, c, hh] of [[14, '#e8b068', 12], [28, '#4fa03a', 7], [37, '#5a2e1a', 10], [49, '#f2c200', 5], [56, '#e8b068', 14]] as const) { g.fillStyle = c; g.fillRect(14 + k * 4, y + 4, 72 - k * 8, hh); } g.fillStyle = '#fff'; g.font = '700 11px sans-serif'; g.textAlign = 'center'; g.fillText(k ? 'DOPPELT GUT' : 'SAFTIG', 50, 76); }, sx * (hx - 0.07), 2.4, z, { rotY: -sx * Math.PI / 2 }));
+    for (const x of [-2.4, -1.6]) p.push(vcyl(0.05, 0.05, 0.2, x, 1.15, CLERK_Z + 1.5, 0xc8321f, 8), vcyl(0.045, 0.045, 0.2, x + 0.18, 1.15, CLERK_Z + 1.5, 0xf2c200, 8));
+    p.push(vbox(0.22, 0.14, 0.14, 1.2, 1.17, CLERK_Z + 1.5, 0xe8e2d0), vbox(0.4, 0.03, 0.3, 2.3, 1.16, CLERK_Z + 1.5, 0x9a6a3a), vbox(0.4, 0.03, 0.3, 2.3, 1.19, CLERK_Z + 1.5, 0x9a6a3a));
   } else if (kind === 'gun') {
     board(1.0, 1.0, -4.4, 2.1, 'ALTERSNACHWEIS', ['Waffenschein vorlegen', 'Verkauf ab 21 Jahren', 'Keine Rückgabe', 'Munition nur gegen Ausweis'], '#7a1f1a');
     board(1.0, 0.8, 4.6, 2.1, 'VIDEOÜBERWACHUNG', ['Dieser Laden wird', 'rund um die Uhr', 'überwacht'], '#2a2c30');
     for (const x of [-6.5, -2.2, 2.2, 6.5]) p.push(vbox(0.3, 0.26, hz * 2 - 1.0, x, h - 0.18, 0, 0x4a4f55)); // Stahlträger längs
     group.add(glowBox(0.2, 0.14, 0.2, 0xff2a1a, -hx + 0.6, h - 0.3, -hz + 0.6)); group.add(glowBox(0.2, 0.14, 0.2, 0xff2a1a, hx - 0.6, h - 0.3, -hz + 0.6));
     group.add(canvasPlane(0.9, 1.1, 90, 110, (g) => { g.fillStyle = '#f2ecd8'; g.fillRect(0, 0, 90, 110); g.strokeStyle = '#2a2c30'; g.lineWidth = 3; for (const r of [14, 26, 38]) { g.beginPath(); g.arc(45, 55, r, 0, 7); g.stroke(); } g.fillStyle = '#c8281c'; g.beginPath(); g.arc(45, 55, 6, 0, 7); g.fill(); g.fillStyle = '#2a2c30'; g.beginPath(); g.arc(58, 44, 3, 0, 7); g.fill(); }, -hx + 0.07, 2.0, 3.8, { rotY: Math.PI / 2 }));
+    // Waffenladen vertieft: Panzerglas-Schaukasten, zwei Schutzwesten-Büsten, Messervitrine, Fingerabdruckleser, Sicherheitshinweis
+    p.push(vbox(1.8, 0.85, 0.7, -3.6, 0.5, 1.8, 0x23262b), vbox(1.9, 0.05, 0.8, -3.6, 0.95, 1.8, 0x15171a));
+    group.add(glassBox(1.76, 0.3, 0.66, -3.6, 1.12, 1.8, 0x9fd0e0, 0.25));
+    for (let k = 0; k < 4; k++) p.push(vbox(0.34, 0.07, 0.12, -4.2 + k * 0.4, 1.0, 1.8, k % 2 ? 0x222222 : 0x8a2b2b), vbox(0.1, 0.12, 0.1, -4.26 + k * 0.4, 0.97, 1.8, 0x3a3a3a));
+    for (const [x, z] of [[6.4, 4.5], [5.2, 4.8]] as const) p.push(vbox(0.5, 0.06, 0.5, x, 0.14, z, 0x2a2c30), vcyl(0.04, 0.04, 0.9, x, 0.14, z, steel, 8), vbox(0.46, 0.7, 0.28, x, 1.0, z, 0x4b5d3a), vbox(0.34, 0.4, 0.04, x, 1.1, z + 0.16, 0x2a2e33), vbox(0.2, 0.06, 0.18, x, 1.72, z, 0x4b5d3a), vbox(0.3, 0.12, 0.28, x - 0.34, 1.3, z, 0x4b5d3a), vbox(0.3, 0.12, 0.28, x + 0.34, 1.3, z, 0x4b5d3a));
+    p.push(vbox(0.12, 0.9, 1.4, -hx + 0.1, 1.7, -4.3, 0x1a1c1f));
+    group.add(glassBox(0.06, 0.8, 1.3, -hx + 0.17, 1.7, -4.3, 0x9fd0e0, 0.25));
+    for (let k = 0; k < 4; k++) p.push(vbox(0.03, 0.12, 0.34 + (k % 2) * 0.1, -hx + 0.16, 1.45 + k * 0.2, -4.3, 0xc8ccd2), vbox(0.03, 0.12, 0.14, -hx + 0.16, 1.45 + k * 0.2, -3.9 - (k % 2) * 0.05, 0x3a2a1a));
+    p.push(vbox(0.2, 0.22, 0.16, 2.2, 1.2, CLERK_Z + 1.5, dark), vbox(0.12, 0.02, 0.1, 2.2, 1.32, CLERK_Z + 1.46, 0x3aff7a));
+    group.add(glowBox(0.1, 0.1, 0.01, 0x3aff7a, 2.2, 1.28, CLERK_Z + 1.4));
   } else if (kind === 'garage') {
     board(1.0, 1.0, -4.4, 2.1, 'PREISE', ['Ölwechsel ab $49', 'Reifenwechsel $39', 'Bremsen prüfen $29', 'Inspektion $149'], '#1f5fbf');
     board(1.0, 0.8, 4.6, 2.1, 'SICHERHEIT', ['Schutzbrille tragen', 'Kein Zutritt im', 'Arbeitsbereich'], '#e0a21f', '#f4f1e6', '#2a2c30');
     for (const x of [-5.0, -1.7, 1.7, 5.0]) { p.push(vbox(0.1, 0.06, 1.6, x, h - 0.1, 2.0, dark)); group.add(glowBox(0.06, 0.04, 1.5, 0xf2f8ff, x, h - 0.16, 2.0)); } // Neonröhren
     p.push(vcyl(0.3, 0.3, 0.14, hx - 1.6, h - 0.34, -1.0, 0x2f6fd0, 14), vcyl(0.12, 0.12, 0.04, hx - 1.6, h - 0.38, -1.0, dark, 10), vbox(0.02, 0.6, 0.02, hx - 1.6, h - 0.95, -1.0, 0x1a1a1a)); // Schlauchaufroller
     for (const [x, z] of [[-4.0, -4.6], [2.6, -4.7], [-1.0, 2.4]] as const) group.add(canvasPlane(1.1, 0.7, 64, 40, (g) => { g.fillStyle = '#1a1c1f'; g.beginPath(); g.ellipse(32, 20, 28, 14, 0.3, 0, 7); g.fill(); g.fillStyle = '#2a2c30'; g.beginPath(); g.ellipse(24, 16, 12, 6, 0.2, 0, 7); g.fill(); }, x, 0.125, z, { rotX: -Math.PI / 2 })); // Ölflecken
+    // Werkstatt vertieft: Reifenmontier- und Wuchtmaschine, Kompressor, Diagnosewagen, Ersatzteilregal, Wartebereich, Abgasschlauch
+    p.push(vbox(1.0, 0.9, 1.0, -3.2, 0.55, 3.4, 0x2a2d31), vbox(0.2, 1.3, 0.2, -3.5, 1.5, 3.4, 0x6a7077), vbox(0.8, 0.12, 0.12, -3.1, 2.2, 3.4, 0x6a7077), vcyl(0.34, 0.34, 0.2, -3.2, 1.02, 3.4, 0x1b1b1d, 16), vcyl(0.18, 0.18, 0.22, -3.2, 1.02, 3.4, 0x8a8f95, 12));
+    p.push(vbox(1.0, 0.8, 0.9, -3.2, 0.5, 1.2, 0xc8321f), vbox(0.5, 0.5, 0.12, -3.2, 1.35, 0.9, 0x14171c), vcyl(0.3, 0.3, 0.08, -3.2, 0.95, 1.3, 0x1b1b1d, 16), vbox(0.02, 0.4, 0.02, -3.2, 1.0, 1.3, 0xc8ccd2));
+    group.add(glowBox(0.4, 0.3, 0.01, 0x6fe0a0, -3.2, 1.35, 0.97));
+    p.push(vcyl(0.42, 0.42, 1.1, -hx + 1.3, 0.12, 4.6, 0x1f5fbf, 14), vcyl(0.12, 0.12, 0.3, -hx + 1.3, 1.22, 4.6, 0x2a2d31, 10), vbox(0.5, 0.3, 0.5, -hx + 1.3, 1.5, 4.6, 0xc8321f), vcyl(0.06, 0.06, 0.3, -hx + 0.9, 0.12, 4.0, 0x8a9096, 8));
+    p.push(vbox(0.6, 1.0, 0.5, -1.2, 0.6, 3.0, 0x2f6fd0), vbox(0.5, 0.35, 0.05, -1.2, 1.35, 2.82, 0x14171c), vbox(0.05, 0.4, 0.05, -1.45, 1.2, 2.9, steel), vbox(0.62, 0.05, 0.52, -1.2, 1.12, 3.0, 0xc9ced3));
+    group.add(glowBox(0.4, 0.28, 0.01, 0x6fb0e0, -1.2, 1.35, 2.79));
+    p.push(vbox(4.0, 2.0, 0.4, 4.6, 1.1, -hz + 0.35, 0x3b3f46));
+    for (const y of [0.55, 1.15, 1.75]) p.push(vbox(3.9, 0.05, 0.38, 4.6, y, -hz + 0.35, steel));
+    for (let r = 0; r < 3; r++) for (let k = 0; k < 7; k++) { const c = [0x1f5fbf, 0xf2c200, 0xc8321f, 0xe8e8e4][(k + r) % 4]; p.push(k % 2 ? vcyl(0.12, 0.12, 0.3, 2.9 + k * 0.5, 0.58 + r * 0.6, -hz + 0.35, c, 8) : vbox(0.3, 0.26, 0.28, 2.9 + k * 0.5, 0.71 + r * 0.6, -hz + 0.35, c)); }
+    p.push(vbox(0.9, 0.06, 0.5, -4.6, 0.55, 4.9, 0x8a6a48), vbox(0.06, 0.45, 0.06, -4.9, 0.3, 4.9, dark), vbox(0.06, 0.45, 0.06, -4.3, 0.3, 4.9, dark), vbox(0.35, 0.35, 0.3, -4.8, 0.78, 4.9, dark), vcyl(0.05, 0.04, 0.1, -4.4, 0.62, 4.9, white, 8));
+    for (const x of [-5.4, -3.8]) p.push(vbox(0.4, 0.06, 0.4, x, 0.5, 4.9, 0x1f5fbf), vbox(0.4, 0.4, 0.05, x, 0.75, 5.12, 0x1f5fbf));
+    p.push(vcyl(0.07, 0.07, 1.3, 2.4, h - 1.3, 0.9, 0x2a2d31, 8), vcyl(0.1, 0.1, 0.06, 2.4, h - 0.06, 0.9, steel, 8));
   } else if (kind === 'dealer') {
     board(1.0, 1.0, -4.4, 2.1, 'FINANZIERUNG', ['ab 0,9 % effektiv', 'Inzahlungnahme', 'Probefahrt sofort', '5 Jahre Garantie'], '#20b2aa');
     board(1.0, 0.8, 4.6, 2.1, 'NEU · GEBRAUCHT', ['Sportwagen · Limousinen', 'Lieferwagen · Taxis', 'Wir kaufen Ihr Auto!'], '#c9302c');
     for (const x of [-5.6, -2.8, 2.8, 5.6]) { p.push(vcyl(0.07, 0.07, 0.06, x, h - 0.08, 1.2, dark, 8), vbox(0.05, 0.3, 0.05, x, h - 0.4, 1.2, steel)); group.add(glowBox(0.22, 0.05, 0.22, 0xfff6e0, x, h - 0.58, 1.2)); }
     group.add(canvasPlane(5.0, 0.6, 20, 20, (g) => { g.fillStyle = '#3a3f47'; g.fillRect(0, 0, 20, 20); }, 0, 0.125, 1.9, { rotX: -Math.PI / 2 })); // Läufer zum Ausstellungsbereich
+    // Autohaus vertieft: Preisständer an jedem Fahrzeug, Konfigurator-Säule, Prospektständer, Schlüsselkasten, Felgenwand
+    for (const [z, hi] of [[-3.9, 0], [-1.3, 1], [1.3, 0], [3.9, 1]] as const) for (const sx of [-1, 1]) { p.push(vbox(0.08, 0.9, 0.55, sx * 1.95, 0.55, z, 0x2a2c30), vbox(0.1, 0.05, 0.6, sx * 1.95, 1.02, z, 0xc9302c)); group.add(glowBox(0.02, 0.28, 0.4, hi ? 0xffe27a : 0xfff6e0, sx * 1.9, 0.8, z)); }
+    p.push(vbox(0.5, 1.5, 0.4, -1.7, 0.85, 4.9, 0x2a2c30), vbox(0.42, 0.5, 0.04, -1.7, 1.45, 4.7, 0x14171c), vbox(0.5, 0.08, 0.44, -1.7, 1.62, 4.9, 0x20b2aa));
+    group.add(glowBox(0.36, 0.4, 0.01, 0x6fe0e0, -1.7, 1.45, 4.68));
+    p.push(vbox(0.5, 1.4, 0.3, 1.7, 0.8, 4.9, 0xc9ced3));
+    for (let r = 0; r < 4; r++) for (const dx of [-0.12, 0.12]) p.push(vbox(0.2, 0.18, 0.04, 1.7 + dx, 0.5 + r * 0.28, 4.72, (r + (dx > 0 ? 1 : 0)) % 3 ? 0xc9302c : 0x2f80c8));
+    p.push(vbox(1.8, 1.0, 0.06, -3.6, 1.9, -hz + 0.06, 0x2a2c30));
+    for (let r = 0; r < 3; r++) for (let k = 0; k < 8; k++) p.push(vbox(0.06, 0.1, 0.04, -4.3 + k * 0.2, 1.55 + r * 0.3, -hz + 0.1, k % 3 ? 0xc8ccd2 : 0xc9a227));
+    group.add(canvasPlane(1.6, 1.6, 120, 120, (g) => { g.fillStyle = '#1a1c1f'; g.fillRect(0, 0, 120, 120); for (const [x, y] of [[32, 32], [88, 32], [32, 88], [88, 88]] as const) { g.fillStyle = '#c8ccd2'; g.beginPath(); g.arc(x, y, 22, 0, 7); g.fill(); g.fillStyle = '#3a3f47'; g.beginPath(); g.arc(x, y, 8, 0, 7); g.fill(); g.strokeStyle = '#8a8f95'; g.lineWidth = 3; for (let a = 0; a < 5; a++) { g.beginPath(); g.moveTo(x, y); g.lineTo(x + Math.cos(a * 1.257) * 20, y + Math.sin(a * 1.257) * 20); g.stroke(); } } }, 5.6, 2.3, -hz + 0.07, {}));
   } else if (kind === 'bank') {
     board(1.0, 1.0, -4.4, 2.1, 'ZINSEN & KONDITIONEN', ['Tagesgeld 2,1 %', 'Sparbuch 0,8 %', 'Kredit ab 4,9 %', 'Konto kostenlos'], '#2e9e5b');
     board(1.0, 0.8, 4.6, 2.1, 'KONTO ERÖFFNEN', ['Ausweis mitbringen', 'Beratung am Tisch', 'Fragen? Fragen Sie uns'], '#1f4e8c');
