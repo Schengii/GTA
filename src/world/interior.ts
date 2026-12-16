@@ -743,6 +743,70 @@ function addHospitalRoom(group: THREE.Group) {
   group.add(new THREE.Mesh(merge(p), vcMat));
 }
 
+/**
+ * Zusatzdetails für Läden (ohne Kollision: Vorderwand, Decke und flach am Boden): Hinweisschilder und Preistafeln neben der Tür,
+ * Feuerlöscher, Überwachungskamera, Rauchmelder, dazu je Art Deckenlampen, Leuchtreklame und Bodenmarken.
+ */
+function addShopExtras(group: THREE.Group, kind: ShopKind) {
+  const { hx, hz, h } = ROOM;
+  const dark = 0x2a2c30, steel = 0x9aa0a6, white = 0xf4f6f8, red = 0xc8281c;
+  const p: Geo[] = [];
+  const fz = hz - 0.07; // Vorderwand (Blick nach innen)
+  const board = (w: number, hh: number, x: number, y: number, title: string, lines: string[], head: string, bg = '#f4f1e6', ink = '#2a2c30') =>
+    group.add(canvasPlane(w, hh, 200, Math.round(200 * hh / w), (g) => {
+      g.fillStyle = bg; g.fillRect(0, 0, 200, 400); g.fillStyle = head; g.fillRect(0, 0, 200, 30);
+      g.fillStyle = '#fff'; g.font = '700 17px sans-serif'; g.textAlign = 'center'; g.fillText(title, 100, 21, 190);
+      g.fillStyle = ink; g.font = '600 14px sans-serif'; lines.forEach((t, i) => g.fillText(t, 100, 54 + i * 22, 188));
+    }, x, y, fz, { rotY: Math.PI }));
+  // Gemeinsam: Öffnungszeiten, Feuerlöscher, Kamera, Rauchmelder
+  board(0.9, 0.7, 2.6, 2.0, 'ÖFFNUNGSZEITEN', ['Mo – Sa  08 – 20 Uhr', 'So  geschlossen'], '#2a4a6a');
+  p.push(vcyl(0.09, 0.09, 0.45, -2.6, 0.9, fz - 0.1, red, 10), vbox(0.1, 0.1, 0.1, -2.6, 1.4, fz - 0.1, dark), vbox(0.3, 0.5, 0.03, -2.6, 1.15, fz + 0.02, white), vbox(0.2, 0.2, 0.02, -2.6, 1.6, fz + 0.02, red));
+  p.push(vcyl(0.16, 0.2, 0.14, hx - 0.7, h - 0.3, hz - 0.7, dark, 12), vcyl(0.05, 0.05, 0.1, hx - 0.7, h - 0.36, hz - 0.7, 0x111418, 8), vcyl(0.1, 0.1, 0.04, -hx + 1.0, h - 0.04, 1.0, white, 12));
+  group.add(glowBox(0.05, 0.05, 0.05, 0xff2a1a, hx - 0.7, h - 0.2, hz - 0.84));
+  if (kind === 'kiosk') {
+    board(1.0, 1.0, -4.4, 2.1, 'LOTTO · RUBBELLOSE', ['Heute: 12 Mio. Jackpot', 'Rubbellose ab 2 $', 'Spielen ab 18 Jahren', 'Spielsucht kann süchtig machen'], '#c8281c');
+    board(1.0, 0.8, 4.6, 2.1, 'PREPAID · TICKETS', ['Handy-Guthaben 10/20/50', 'Busfahrkarten', 'Briefmarken'], '#2f6fd0');
+    group.add(canvasPlane(1.4, 0.4, 140, 40, (g) => { g.fillStyle = '#e07b1a'; g.fillRect(0, 0, 140, 40); g.fillStyle = '#fff'; g.font = '700 22px sans-serif'; g.textAlign = 'center'; g.fillText('KASSE', 70, 29); }, 0, 3.2, CLERK_Z + 1.0, { rotY: 0 }));
+    p.push(vbox(0.03, 0.5, 0.03, -0.55, 3.45, CLERK_Z + 1.0, steel), vbox(0.03, 0.5, 0.03, 0.55, 3.45, CLERK_Z + 1.0, steel));
+  } else if (kind === 'food') {
+    board(1.0, 1.0, -4.4, 2.1, 'FRÜHSTÜCK', ['Kaffee + Croissant $4', 'Rührei-Brötchen $5', 'Saft frisch $3', 'bis 11 Uhr'], '#c8321f');
+    group.add(canvasPlane(1.1, 0.5, 110, 50, (g) => { g.fillStyle = '#10141a'; g.fillRect(0, 0, 110, 50); g.strokeStyle = '#ff3a6a'; g.lineWidth = 4; g.strokeRect(6, 6, 98, 38); g.fillStyle = '#ff5a8a'; g.font = '700 28px sans-serif'; g.textAlign = 'center'; g.fillText('OPEN', 55, 36); }, 4.6, 2.3, fz, { rotY: Math.PI }));
+    group.add(glowBox(1.0, 0.03, 0.03, 0xff3a6a, 4.6, 2.03, fz - 0.03));
+    for (const x of [-5.8, -3.0, 3.0, 5.8]) { p.push(vcyl(0.02, 0.02, 0.7, x, h - 0.7, 1.7, dark, 6), vcyl(0.07, 0.3, 0.25, x, h - 0.95, 1.7, red, 12)); group.add(glowBox(0.16, 0.04, 0.16, 0xffe7b0, x, h - 0.96, 1.7)); } // Hängelampen
+    group.add(canvasPlane(1.8, 0.5, 180, 50, (g) => { g.fillStyle = '#c8321f'; g.fillRect(0, 0, 180, 50); g.fillStyle = '#ffe9b8'; g.font = '700 26px sans-serif'; g.textAlign = 'center'; g.fillText('HIER BESTELLEN', 90, 34); }, 0, 3.15, CLERK_Z + 1.0, { rotY: 0 }));
+  } else if (kind === 'gun') {
+    board(1.0, 1.0, -4.4, 2.1, 'ALTERSNACHWEIS', ['Waffenschein vorlegen', 'Verkauf ab 21 Jahren', 'Keine Rückgabe', 'Munition nur gegen Ausweis'], '#7a1f1a');
+    board(1.0, 0.8, 4.6, 2.1, 'VIDEOÜBERWACHUNG', ['Dieser Laden wird', 'rund um die Uhr', 'überwacht'], '#2a2c30');
+    for (const x of [-6.5, -2.2, 2.2, 6.5]) p.push(vbox(0.3, 0.26, hz * 2 - 1.0, x, h - 0.18, 0, 0x4a4f55)); // Stahlträger längs
+    group.add(glowBox(0.2, 0.14, 0.2, 0xff2a1a, -hx + 0.6, h - 0.3, -hz + 0.6)); group.add(glowBox(0.2, 0.14, 0.2, 0xff2a1a, hx - 0.6, h - 0.3, -hz + 0.6));
+    group.add(canvasPlane(0.9, 1.1, 90, 110, (g) => { g.fillStyle = '#f2ecd8'; g.fillRect(0, 0, 90, 110); g.strokeStyle = '#2a2c30'; g.lineWidth = 3; for (const r of [14, 26, 38]) { g.beginPath(); g.arc(45, 55, r, 0, 7); g.stroke(); } g.fillStyle = '#c8281c'; g.beginPath(); g.arc(45, 55, 6, 0, 7); g.fill(); g.fillStyle = '#2a2c30'; g.beginPath(); g.arc(58, 44, 3, 0, 7); g.fill(); }, -hx + 0.07, 2.0, 3.8, { rotY: Math.PI / 2 }));
+  } else if (kind === 'garage') {
+    board(1.0, 1.0, -4.4, 2.1, 'PREISE', ['Ölwechsel ab $49', 'Reifenwechsel $39', 'Bremsen prüfen $29', 'Inspektion $149'], '#1f5fbf');
+    board(1.0, 0.8, 4.6, 2.1, 'SICHERHEIT', ['Schutzbrille tragen', 'Kein Zutritt im', 'Arbeitsbereich'], '#e0a21f', '#f4f1e6', '#2a2c30');
+    for (const x of [-5.0, -1.7, 1.7, 5.0]) { p.push(vbox(0.1, 0.06, 1.6, x, h - 0.1, 2.0, dark)); group.add(glowBox(0.06, 0.04, 1.5, 0xf2f8ff, x, h - 0.16, 2.0)); } // Neonröhren
+    p.push(vcyl(0.3, 0.3, 0.14, hx - 1.6, h - 0.34, -1.0, 0x2f6fd0, 14), vcyl(0.12, 0.12, 0.04, hx - 1.6, h - 0.38, -1.0, dark, 10), vbox(0.02, 0.6, 0.02, hx - 1.6, h - 0.95, -1.0, 0x1a1a1a)); // Schlauchaufroller
+    for (const [x, z] of [[-4.0, -4.6], [2.6, -4.7], [-1.0, 2.4]] as const) group.add(canvasPlane(1.1, 0.7, 64, 40, (g) => { g.fillStyle = '#1a1c1f'; g.beginPath(); g.ellipse(32, 20, 28, 14, 0.3, 0, 7); g.fill(); g.fillStyle = '#2a2c30'; g.beginPath(); g.ellipse(24, 16, 12, 6, 0.2, 0, 7); g.fill(); }, x, 0.125, z, { rotX: -Math.PI / 2 })); // Ölflecken
+  } else if (kind === 'dealer') {
+    board(1.0, 1.0, -4.4, 2.1, 'FINANZIERUNG', ['ab 0,9 % effektiv', 'Inzahlungnahme', 'Probefahrt sofort', '5 Jahre Garantie'], '#20b2aa');
+    board(1.0, 0.8, 4.6, 2.1, 'NEU · GEBRAUCHT', ['Sportwagen · Limousinen', 'Lieferwagen · Taxis', 'Wir kaufen Ihr Auto!'], '#c9302c');
+    for (const x of [-5.6, -2.8, 2.8, 5.6]) { p.push(vcyl(0.07, 0.07, 0.06, x, h - 0.08, 1.2, dark, 8), vbox(0.05, 0.3, 0.05, x, h - 0.4, 1.2, steel)); group.add(glowBox(0.22, 0.05, 0.22, 0xfff6e0, x, h - 0.58, 1.2)); }
+    group.add(canvasPlane(5.0, 0.6, 20, 20, (g) => { g.fillStyle = '#3a3f47'; g.fillRect(0, 0, 20, 20); }, 0, 0.125, 1.9, { rotX: -Math.PI / 2 })); // Läufer zum Ausstellungsbereich
+  } else if (kind === 'bank') {
+    board(1.0, 1.0, -4.4, 2.1, 'ZINSEN & KONDITIONEN', ['Tagesgeld 2,1 %', 'Sparbuch 0,8 %', 'Kredit ab 4,9 %', 'Konto kostenlos'], '#2e9e5b');
+    board(1.0, 0.8, 4.6, 2.1, 'KONTO ERÖFFNEN', ['Ausweis mitbringen', 'Beratung am Tisch', 'Fragen? Fragen Sie uns'], '#1f4e8c');
+    group.add(canvasPlane(hx * 2 - 0.4, hz * 2 - 0.4, 256, 256, (g) => { for (let a = 0; a < 8; a++) for (let b = 0; b < 8; b++) { g.fillStyle = (a + b) % 2 ? '#a8b5a4' : '#8fa08c'; g.fillRect(a * 32, b * 32, 32, 32); } }, 0, 0.116, 0, { rotX: -Math.PI / 2 })); // Marmorboden
+    for (const x of [-3.2, 3.2]) { p.push(vcyl(0.03, 0.03, 0.5, x, h - 0.5, -1.0, dark, 6), vcyl(0.3, 0.3, 0.05, x, h - 0.55, -1.0, 0xc9a227, 16)); group.add(glowBox(0.4, 0.04, 0.4, 0xfff6e0, x, h - 0.6, -1.0)); }
+    group.add(canvasPlane(1.2, 0.7, 60, 36, (g) => { g.fillStyle = '#10141a'; g.fillRect(0, 0, 60, 36); g.fillStyle = '#3aff7a'; g.font = '700 22px monospace'; g.textAlign = 'center'; g.fillText('24 h', 30, 26); }, 7.9, 2.4, -3.9, { rotY: -Math.PI / 2 }));
+  } else if (kind === 'jewelry') {
+    board(1.0, 1.0, -4.4, 2.1, 'ZERTIFIKATE', ['Alle Steine geprüft', 'Gold 585 / 750', 'Gravur kostenlos', 'Trauringe auf Wunsch'], '#8a6a1a');
+    board(1.0, 0.8, 4.6, 2.1, 'ANKAUF', ['Gold · Silber · Uhren', 'Faire Schätzung', 'Bargeld sofort'], '#2a1a14');
+  } else if (kind === 'realtor') {
+    board(1.0, 1.0, -4.4, 2.1, 'ANGEBOTE', ['Loft · 2 Zi · $ 280.000', 'Penthouse · 4 Zi', 'Villa mit Garten', 'Besichtigung täglich'], '#e8c64a', '#f4f1e6', '#2a2c30');
+    board(1.0, 0.8, 4.6, 2.1, 'ENERGIEAUSWEIS', ['Klasse A bis C', 'Alle Daten im Exposé'], '#2e9e5b');
+  }
+  group.add(new THREE.Mesh(merge(p.filter(Boolean)), vcMat));
+}
+
 /** Einrichtungen: Tresen mit Schalterkraft und Ausstattung je Art (Krankenbetten, Zellen, Kartentisch, Abflugtafel). */
 function addServiceRoom(group: THREE.Group, kind: 'bank' | 'hospital' | 'prison' | 'police' | 'military' | 'airport' | 'realtor' | 'tower' | 'hangar' | 'barracks' | 'armory' | 'infirmary' | 'hotel' | 'bounty') {
   const { hx, hz } = ROOM;
@@ -1180,6 +1244,7 @@ export function buildInterior(kind: ShopKind): Interior {
     addDealerExtras(group);
   }
 
+  if (['kiosk', 'food', 'gun', 'garage', 'dealer', 'bank', 'jewelry', 'realtor'].includes(kind)) addShopExtras(group, kind);
   const details = detailGeometry(kind);
   if (details) group.add(new THREE.Mesh(details, vcMat));
 
