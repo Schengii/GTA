@@ -26,13 +26,12 @@ export const STATIONS: { i: number; name: string }[] = [
 export const HUB = STATIONS.findIndex((s) => s.name === 'Hauptbahnhof');
 /**
  * Linien der Hauptbahn, je Gleis eine: Halte als Indizes in STATIONS (aufsteigend), Farbe. Das erste und letzte Halt sind die
- * Endpunkte; dort wendet der Zug. Gleis 1 und 2 enden im Hauptbahnhof (Umsteigen), Gleis 3 fährt als Express durch.
+ * Endpunkte; dort wendet der Zug. Gleis 1 und 2 enden im Hauptbahnhof (Umsteigen), Gleis 3 gehört der Fernlinie R1 (railLines.ts).
  */
 export interface Service { code: string; name: string; color: number; stops: number[] }
 export const SERVICES: Service[] = [
   { code: 'S1', name: 'S-Bahn West', color: 0xe07a1f, stops: [0, 1, 2] },
   { code: 'S2', name: 'S-Bahn Ost', color: 0x2a5fa8, stops: [2, 3, 4] },
-  { code: 'RE3', name: 'Express', color: 0x1f6b45, stops: [0, 2, 4] },
 ];
 /** Nächster Halt der Linie ab Halt `at` in Richtung `dir`; am Ende wendet der Zug. */
 export function nextOnService(sv: Service, at: number, dir: 1 | -1): { next: number; dir: 1 | -1 } {
@@ -49,7 +48,7 @@ export const serviceDest = (sv: Service, dir: 1 | -1) => STATIONS[dir > 0 ? sv.s
  * Westend → „Westend West“): Wegzug vom Bahnsteigende nach Norden und dann am Blockrand entlang bis zum Aufgang.
  */
 export const TRANSFER_PATHS: { name: string; codes: string; pts: [number, number][] }[] = [
-  { name: 'Ostbahnhof Ost', codes: 'R1 R2 R3 R5', pts: [[910, 266], [910, 252], [1000, 252], [1036, 262], [1036, 302]] },
+  { name: 'Ostbahnhof Ost', codes: 'R2 R3 R5', pts: [[910, 266], [910, 252], [1000, 252], [1036, 262], [1036, 302]] },
   { name: 'Westend West', codes: 'R4', pts: [[-866, 266], [-866, 252], [-1000, 252], [-1028, 244]] },
 ];
 const PATH_W = 2.2;

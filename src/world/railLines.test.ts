@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { PLATFORM_HALF, ringAt, ringLine } from './ringLine';
-import { regionDistance, regionLines, TRUNK_GAP } from './railLines';
+import { GROUND_END, regionDistance, regionLines, TRUNK_GAP } from './railLines';
 import { isCityChunk } from './terrain';
 import { CHUNK_SIZE } from './dims';
 
@@ -33,25 +33,30 @@ describe('Regionallinien', () => {
 
   it('bleiben außerhalb der Stadt und biegen ab (keine Gerade)', () => {
     for (const l of lines) {
-      for (const p of l.pts) expect(isCityChunk(Math.floor(p.x / CHUNK_SIZE), Math.floor(p.z / CHUNK_SIZE)), `${l.code} ${p.x.toFixed(0)},${p.z.toFixed(0)}`).toBe(false);
+      for (const p of l.pts.filter((p) => !l.groundS || p.x >= GROUND_END)) expect(isCityChunk(Math.floor(p.x / CHUNK_SIZE), Math.floor(p.z / CHUNK_SIZE)), `${l.code} ${p.x.toFixed(0)},${p.z.toFixed(0)}`).toBe(false);
       const turn = l.pts.reduce((m, p) => Math.max(m, Math.abs(Math.atan2(Math.sin(p.heading - l.pts[0].heading), Math.cos(p.heading - l.pts[0].heading)))), 0);
       expect(turn, l.code).toBeGreaterThan(0.5);
     }
   });
 
-  it('R1, R2 und R4 beginnen am Rand der Stadt bei Ostbahnhof und Westend (Zubringer zur Ringbahn)', () => {
+  it('R1 beginnt als Fernlinie im Hauptbahnhof, R2 und R4 am Rand der Stadt bei Ostbahnhof und Westend (Zubringer zur Ringbahn)', () => {
     const start = (code: string) => lines.find((l) => l.code === code)!.stations[0];
-    expect(start('R1').name).toMatch(/^Ostbahnhof Ost/);
+    expect(start('R1').name).toBe('Hauptbahnhof');
+    expect(start('R1').ground).toBe(true);
     expect(start('R2').name).toMatch(/^Ostbahnhof Ost/);
     expect(start('R4').name).toMatch(/^Westend West/);
-    expect(Math.hypot(start('R1').ex - 892, start('R1').ez - 281)).toBeLessThan(200);
+    expect(Math.hypot(start('R2').ex - 892, start('R2').ez - 281)).toBeLessThan(200);
     expect(Math.hypot(start('R4').ex + 844, start('R4').ez - 281)).toBeLessThan(260);
   });
 
   it('R1 und R2 laufen am Ringbahnhof nebeneinander und trennen sich an einer Weiche', () => {
     const [r1, r2] = lines;
-    const a = r1.pts[10], b = r2.pts[10];
-    expect(Math.hypot(a.x - b.x, a.z - b.z)).toBeCloseTo(TRUNK_GAP, 0);
+    // R2 beginnt auf dem Stamm von R1 (hinter der Bodenstrecke): Abstand zur nächsten Stelle von R1 gleich dem Gleisabstand
+    for (const k of [30, 60, 90]) {
+      const b = r2.pts[k], d = Math.min(...r1.pts.map((p) => Math.hypot(p.x - b.x, p.z - b.z)));
+      expect(d, `R2 Punkt ${k}`).toBeGreaterThan(TRUNK_GAP - 1.5);
+      expect(d, `R2 Punkt ${k}`).toBeLessThan(TRUNK_GAP + 1.5);
+    }
     expect(r1.switches.length).toBeGreaterThanOrEqual(2); // Ringübergang und Trennung
     const far = Math.hypot(r1.pts[r1.pts.length - 1].x - r2.pts[r2.pts.length - 1].x, r1.pts[r1.pts.length - 1].z - r2.pts[r2.pts.length - 1].z);
     expect(far).toBeGreaterThan(500);

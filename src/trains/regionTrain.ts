@@ -4,17 +4,23 @@
  * Abschnitten, die nur in der Nähe gezeichnet werden. Deck, Bahnsteig und Wagen kommen aus `ringTrain.ts` und `train.ts`.
  */
 import * as THREE from 'three';
+import type { Vehicle } from '../vehicles/vehicle';
 import { merge, vbox, type Geo } from '../render/vcGeo';
 import { linePillars, regionLines, type RegionLine } from '../world/railLines';
 import { pathAt, RING_HALF, type RingPoint } from '../world/ringLine';
 import { buildSector, buildStation, type RingCar, type RingLike } from './ringTrain';
 import { nightUniform } from '../render/daynight';
+import { RAIL_I0, RAIL_I1, gapX, mergeRailState, railState } from '../world/rail';
 import { buildCar, setDoorOpen, QUICK_DWELL, QUICK_FAR, nightLift, type Livery } from './train';
 
 export const REGION_SPEED = 28;
 const ACCEL = 1.6, BRAKE = 1.4, DWELL = 16, TURN_DWELL = 28;
 const LENGTHS = [15, 14, 15], GAP = 0.6, WIDTH = 3;
 const SECTOR_LEN = 300, REACH = 800;
+/** Gleis der Hauptbahn (Index in `railState.parts`), auf dem die Bodenstrecke der Fernlinie liegt (Gleis 3). */
+const GROUND_TRACK = 2;
+/** Wagen mit Höhe unter dieser Grenze fahren am Boden im Gleisfeld (Schranken, Kollision), sonst auf der Hochbahn. */
+const GROUND_Y = 1.5;
 const STEEL = 0x6a6e74, DARK = 0x54585e, CONCRETE = 0xa8abae;
 
 /** Weiche: Verbindungsstück zwischen zwei Gleisen mit Schienen, Weichenantrieb und Lichtsignal. */
@@ -71,9 +77,10 @@ export class RegionTrain implements RingLike {
 
   private build(scene: THREE.Scene) {
     const { line } = this, n = Math.max(1, Math.ceil(line.length / SECTOR_LEN));
-    const parts: Geo[][] = Array.from({ length: n }, (_, i) => buildSector(line, (i / n) * line.length, ((i + 1) / n) * line.length));
+    // Bodenstrecke (Fernlinie im Gleisfeld der Hauptbahn): Gleise, Bahnsteige und Dächer gibt es schon, hier wird erst ab `groundS` gebaut
+    const parts: Geo[][] = Array.from({ length: n }, (_, i) => buildSector(line, Math.max(line.groundS, (i / n) * line.length), ((i + 1) / n) * line.length));
     const sectorAt = (s: number) => Math.max(0, Math.min(n - 1, Math.floor((s / line.length) * n)));
-    for (const st of line.stations) parts[sectorAt(st.s)].push(...buildStation(line, st.s, st.ex, st.ez));
+    for (const st of line.stations) if (!st.ground) parts[sectorAt(st.s)].push(...buildStation(line, st.s, st.ex, st.ez));
     for (const p of linePillars(line)) {
       const h = p.top - 0.8 - p.ground;
       if (h > 0.3) parts[sectorAt(p.k * (line.length / (line.pts.length - 1)))].push(vbox(1, h, 1, p.x, p.ground + h / 2, p.z, CONCRETE), vbox(2.6, 0.35, 2.6, p.x, p.ground + h - 0.05, p.z, DARK));
@@ -104,6 +111,55 @@ export class RegionTrain implements RingLike {
     const stops = Math.abs(i - this.target);
     const dist = sameWay ? Math.abs(this.stations[i].s - this.s) : Math.abs(this.line.length - this.s) + Math.abs(this.line.length - this.stations[i].s);
     return dist / REGION_SPEED + stops * (DWELL + REGION_SPEED / ACCEL) + (this.atStation ? this.dwell : 0);
+  }
+
+  /** Wagen, die gerade am Boden im Gleisfeld fahren. */
+  private groundCars() { return this.line.groundS > 0 ? this.cars.filter((c) => c.group.position.y < GROUND_Y) : []; }
+
+  /** Bodenstrecke: Wagen für Fußgänger und Verkehr melden, Bahnübergänge schließen (wie `TrainSystem`). */
+  private groundState() {
+    const cars = this.groundCars();
+    const closed = new Set<number>();
+    if (cars.length) {
+      const xs = cars.map((c) => c.x), front = this.dir > 0 ? Math.max(...xs) + 8 : Math.min(...xs) - 8, rear = this.dir > 0 ? Math.min(...xs) - 8 : Math.max(...xs) + 8;
+      for (let k = RAIL_I0; k < RAIL_I1; k++) {
+        const xc = gapX(k), ahead = (xc - front) * this.dir, behind = (xc - rear) * this.dir;
+        if (ahead < 6 + this.speed * 5 && behind > -4) closed.add(k);
+      }
+    }
+    railState.parts[GROUND_TRACK] = { cars: cars.map((c) => ({ x: c.x, z: c.z, hl: c.spec.length / 2, speed: this.speed, dir: this.dir })), speed: cars.length ? this.speed : 0, dir: this.dir, closed };
+    mergeRailState();
+  }
+
+  /** Fahrzeuge und Figur vom Wagenkasten fernhalten (nur Bodenstrecke), wie `TrainSystem.collide`. */
+  collide(vehicles: Vehicle[], foot: { x: number; z: number } | null, onPlayer: (deadly: boolean) => void) {
+    const cars = this.groundCars();
+    if (!cars.length) return;
+    const trainV = this.speed * this.dir;
+    for (const v of vehicles) {
+      const hw = WIDTH / 2 + v.spec.width / 2 * 0.9;
+      for (const c of cars) {
+        if (Math.abs(v.x - c.x) < c.spec.length / 2 + v.spec.length / 2 * 0.5 && Math.abs(v.z - c.z) < hw) {
+          const side = v.z >= c.z ? 1 : -1;
+          v.z = c.z + side * (hw + 0.05);
+          const rel = Math.hypot(v.vx - trainV, v.vz);
+          if (rel > 1.5) v.lastImpact = Math.max(v.lastImpact, rel * 1.1 + (this.speed > 2 ? 8 : 0));
+          v.vz = side * Math.abs(v.vz) * 0.2;
+          v.vx += (trainV - v.vx) * 0.3;
+          break;
+        }
+      }
+    }
+    if (foot) {
+      for (const c of cars) {
+        if (Math.abs(foot.x - c.x) < c.spec.length / 2 + 0.3 && Math.abs(foot.z - c.z) < WIDTH / 2 + 0.3) {
+          const side = foot.z >= c.z ? 1 : -1;
+          foot.z = c.z + side * (WIDTH / 2 + 0.4);
+          onPlayer(this.speed > 2);
+          break;
+        }
+      }
+    }
   }
 
   private place() {
@@ -144,6 +200,7 @@ export class RegionTrain implements RingLike {
       } else this.s += this.dir * this.speed * dt;
     }
     this.place();
+    if (this.line.groundS > 0) this.groundState();
     const open = this.speed === 0 && this.dwell > 3.2 && this.dwell < DWELL - 0.8 + (this.target === 0 || this.target === stations.length - 1 ? TURN_DWELL - DWELL : 0);
     const k = Math.max(0, Math.min(1, this.doorK + (open ? 1 : -1) * dt * 0.65));
     if (k !== this.doorK) { this.doorK = k; for (const c of this.cars) setDoorOpen(c.group, k); }

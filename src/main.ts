@@ -281,7 +281,7 @@ let stopDecor: StopDecor | null = null;
 /** Fahrgäste an den Straßenbahnhaltestellen (nachgeladen, sobald die Bahn da ist). */
 let tramPax: TramPassengers | null = null;
 const trainsReady = retryLoad(() => import('./trains/train')).then((m) => {
-  trainList.push(new m.TrainSystem(scene, 0, SERVICES[0].stops[1]), new m.TrainSystem(scene, 1, SERVICES[1].stops[2]), new m.TrainSystem(scene, 2, SERVICES[2].stops[0]));
+  trainList.push(new m.TrainSystem(scene, 0, SERVICES[0].stops[1]), new m.TrainSystem(scene, 1, SERVICES[1].stops[2]));
   for (const t of trainList) {
     t.onHorn = (x, z) => sfx.horn(hornGain(Math.hypot(x - player.position.x, z - player.position.z))); // leiser mit Abstand, sonst dröhnt sie überall gleich laut
     t.onAnnounce = (text) => { if (riding && isTrainCar(riding) && riding.track === t.track) banner(text); };
@@ -2946,9 +2946,11 @@ function update(dt: number) {
   {
     const foot = !driving && !riding && !interior ? { x: player.position.x, z: player.position.z } : null;
     trainHitCd -= dt;
-    for (const t of trainList) t.collide(vehicles, foot, (deadly) => {
+    const trainHit = (deadly: boolean) => {
       if (deadly && trainHitCd <= 0) { trainHitCd = 1.5; stats.damage(400, 1.0); hurtEl.style.opacity = '1'; hurtT = 0.3; sfx.crash(20); banner('VOM ZUG ERFASST'); }
-    });
+    };
+    for (const t of trainList) t.collide(vehicles, foot, trainHit);
+    for (const t of regionTrains) t.collide(vehicles, foot, trainHit); // Fernlinie auf der Bodenstrecke im Gleisfeld
     if (foot) player.position.z = foot.z;
   }
   for (let i = 0; i < vehicles.length; i++) {
