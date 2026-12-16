@@ -303,7 +303,7 @@ export function addEmergencyStation(data: ChunkData, cx: number, cz: number, siz
   if (fire) { // Hinweis über den Toren
     data.labels.push({ x: fx + side * 0.07, y: H + 4.5, z: cz, ry, w: 5.6, h: 0.5, text: 'AUSFAHRT FREIHALTEN', style: 'poster' });
   }
-  data.labels.push({ x: fx + side * 0.07, y: H + h - 1.7, z: cz, ry, w: fire ? 8.5 : 9.5, h: 1.2, text: fire ? 'FEUERWEHR' : 'RETTUNGSWACHE', style: 'poster' });
+  data.labels.push({ x: fx + side * 0.07, y: H + h - 1.7, z: cz, ry, w: fire ? 8.5 : 5.6, h: fire ? 1.2 : 0.9, text: fire ? 'FEUERWEHR' : 'RETTUNGSWACHE', style: 'poster' });
   data.glows.push({ x: bx, y: H + h + 0.4, z: cz, w: 0.6, h: 0.6, d: 0.6, color: fire ? 0xff3a2a : 0x5aa8ff });
   const apronX = cx - side * (size / 2 - 3.5);
   P(c, apronX, H, cz, 9, 0.05, size - 4, 0x55585d); // Vorplatz
@@ -313,6 +313,38 @@ export function addEmergencyStation(data: ChunkData, cx: number, cz: number, siz
   const roofY = H + h;
   for (const dz of [-6, 5]) { P(c, bx - side * 2, roofY, cz + dz, 2.4, 0.9, 1.7, 0xb8bcc0); P(c, bx - side * 2, roofY + 0.9, cz + dz, 1.5, 0.06, 1.0, 0x3a3d42); }
   data.props.push({ x: bx + side * 2.5, y: roofY, z: cz - 3, w: 0.07, h: 3.4, d: 0.07, color: 0x8a9096, shape: 'cyl' }, { x: bx + side * 2.5, y: roofY + 3.4, z: cz - 3, w: 0.6, h: 0.05, d: 0.05, color: 0x8a9096, shape: 'cyl' });
+  // Mannschaftstür mit Vordach und Leuchte (Eingang in die Wache)
+  const dz = 10, dx = fx + side * 0.1;
+  T(c, dx, H, cz + dz, 0.22, 2.6, 1.7, 0xe9ecef);
+  T(c, dx + side * 0.05, H, cz + dz, 0.3, 2.35, 1.3, fire ? 0x4a1612 : 0xb8322a);
+  P(c, fx + side * 0.27, H + 0.1, cz + dz - 0.32, 0.04, 1.6, 0.5, 0x4a7aa8); P(c, fx + side * 0.27, H + 0.1, cz + dz + 0.32, 0.04, 1.6, 0.5, 0x4a7aa8); // Glasfelder
+  P(c, fx + side * 0.6, H + 2.65, cz + dz, 1.2, 0.14, 1.9, fire ? 0xc8281c : accent); // Vordach
+  data.glows.push({ x: fx + side * 0.5, y: H + 2.45, z: cz + dz, w: 0.2, h: 0.14, d: 1.2, color: 0xfff1d6 });
+  data.glows.push({ x: fx + side * 0.3, y: H + 2.95, z: cz + dz + 1.1, w: 0.16, h: 0.3, d: 0.16, color: 0x5aa8ff });
+  data.shops.push({ x: fx + side * 1.1, z: cz + dz, nx: side, nz: 0, kind: fire ? 'fire' : 'rescue' });
+  if (!fire) { // Rettungswache: Eingang, Leitstellen-Schild, Aussenausstattung
+    const dz = 10;
+    data.labels.push({ x: fx + side * 0.07, y: H + 3.35, z: cz + dz, ry, w: 1.8, h: 0.4, text: 'EINGANG', style: 'poster' });
+    for (const k of [-1, 1]) { data.props.push({ x: fx + side * 1.2, y: H, z: cz + dz + k * 1.5, w: 0.2, h: 0.85, d: 0.2, color: 0xe8453c, shape: 'cyl' }); data.colliders.push({ x: fx + side * 1.2, z: cz + dz + k * 1.5, r: 0.18, h: 0.85 }); } // Poller am Eingang
+    // Warnstreifen rot-weiss an der Dachkante und Blaulichtleiste über dem mittleren Tor
+    for (let k = 0; k < 14; k++) T(c, bx + side * (bw / 2 + 0.28), H + h - 0.7, cz - 10.4 + k * 1.6, 0.06, 0.82, 0.8, k % 2 ? 0xf2f2f2 : accent);
+    T(c, fx + side * 0.45, H + 4.2, cz, 0.3, 0.2, 2.4, 0x2a2e34);
+    for (const k of [-0.9, 0.9]) data.glows.push({ x: fx + side * 0.62, y: H + 4.2, z: cz + k, w: 0.12, h: 0.14, d: 0.5, color: 0x5aa8ff });
+    // Fahrzeugwaschplatz und Sauerstoff-/Materialcontainer an der Hallenseite
+    const sx = bx - side * (bw / 2 + 1.4);
+    P(c, sx, H, cz + 4, 2.6, 2.4, 6.0, 0xdfe3e6); P(c, sx, H + 2.4, cz + 4, 2.8, 0.14, 6.2, 0xe8453c); for (const k of [-2, 0, 2]) data.colliders.push({ x: sx, z: cz + 4 + k, r: 0.95, h: 2.5 });
+    P(c, sx, H, cz - 5, 1.2, 0.9, 1.2, 0x6a7a6a); P(c, sx, H + 0.9, cz - 5, 1.3, 0.06, 1.3, 0x4a554a); data.colliders.push({ x: sx, z: cz - 5, r: 0.8, h: 1.0 }); // Müllcontainer
+    const apronX2 = cx - side * (size / 2 - 3.5);
+    for (const dz2 of [-3.5, 0, 3.5]) P(c, apronX2, H + 0.04, cz + dz2, 7.5, 0.01, 0.12, 0xf2f2f2); // Haltelinien der Rettungswagen
+    data.labels.push({ x: apronX2, y: H + 0.06, z: cz + 11.5, ry: 0, w: 5.4, h: 1.1, text: 'FREIHALTEN', style: 'ground' });
+    // Aussen: Fahrradständer, Bank mit Aschenbecher, Fahne mit Rettungsdienst-Wappen
+    for (let k = 0; k < 4; k++) P(c, fx + side * 1.6, H, cz + 12.6 - k * 0.5, 0.6, 0.6, 0.06, 0x9aa0a6);
+    P(c, fx + side * 3.0, H, cz - 7.5, 0.5, 0.5, 1.6, 0x8a6a48); P(c, fx + side * 3.25, H + 0.5, cz - 7.5, 0.1, 0.6, 1.6, 0x8a6a48); data.colliders.push({ x: fx + side * 3.0, z: cz - 7.5, r: 0.8, h: 0.6 });
+    data.props.push({ x: fx + side * 1.0, y: H, z: cz - 11.4, w: 0.1, h: 7, d: 0.1, color: 0xc8ccd0, shape: 'cyl' }); data.colliders.push({ x: fx + side * 1.0, z: cz - 11.4, r: 0.16, h: 7 });
+    P(c, fx + side * 1.0, H + 6.1, cz - 11.9, 0.03, 0.4, 0.9, 0xe8453c); P(c, fx + side * 1.0, H + 5.7, cz - 11.9, 0.03, 0.4, 0.9, 0xf2f2f2);
+    data.props.push({ x: fx + side * 1.2, y: H, z: cz + 8.6, w: 0.3, h: 0.7, d: 0.3, color: 0xe8453c, shape: 'hydrant' }); data.colliders.push({ x: fx + side * 1.2, z: cz + 8.6, r: 0.25, h: 0.7 });
+    data.glows.push({ x: fx + side * 0.3, y: H + 3.35, z: cz + dz - 1.1, w: 0.16, h: 0.16, d: 0.16, color: 0xfff1d6 });
+  }
   if (fire) {
     // Schlauchturm hinten: Ziegelschaft mit Lichtschlitzen, Kranz und Haube
     const tx = bx - side * (bw / 2 - 1.8), tz = cz - 9.3;
@@ -322,15 +354,6 @@ export function addEmergencyStation(data: ChunkData, cx: number, cz: number, siz
     for (const k of [0, 1, 2]) for (const s of [-1, 1]) T(c, tx + side * 1.62, roofY + 1.2 + k * 2.8, tz + s * 0.7, 0.08, 1.3, 0.28, 0x1c2c3c);
     data.glows.push({ x: tx, y: roofY + 10.5, z: tz, w: 0.4, h: 0.4, d: 0.4, color: 0xff3a2a });
     data.labels.push({ x: tx + side * 1.63, y: roofY + 7.8, z: tz, ry, w: 1.9, h: 0.65, text: '112', style: 'poster' });
-    // Mannschaftstür mit Vordach und Leuchte (Eingang in die Wache)
-    const dz = 10, dx = fx + side * 0.1;
-    T(c, dx, H, cz + dz, 0.22, 2.6, 1.7, 0xe9ecef);
-    T(c, dx + side * 0.05, H, cz + dz, 0.3, 2.35, 1.3, 0x4a1612);
-    P(c, fx + side * 0.27, H + 0.1, cz + dz - 0.32, 0.04, 1.6, 0.5, 0x4a7aa8); P(c, fx + side * 0.27, H + 0.1, cz + dz + 0.32, 0.04, 1.6, 0.5, 0x4a7aa8); // Glasfelder
-    P(c, fx + side * 0.6, H + 2.65, cz + dz, 1.2, 0.14, 1.9, 0xc8281c); // Vordach
-    data.glows.push({ x: fx + side * 0.5, y: H + 2.45, z: cz + dz, w: 0.2, h: 0.14, d: 1.2, color: 0xfff1d6 });
-    data.glows.push({ x: fx + side * 0.3, y: H + 2.95, z: cz + dz + 1.1, w: 0.16, h: 0.3, d: 0.16, color: 0x5aa8ff });
-    data.shops.push({ x: fx + side * 1.1, z: cz + dz, nx: side, nz: 0, kind: 'fire' });
     // Fahnenmast, Wandhydrant mit Schlauchkasten, Poller
     data.props.push({ x: fx + side * 1.0, y: H, z: cz - 11.4, w: 0.1, h: 7, d: 0.1, color: 0xc8ccd0, shape: 'cyl' }); data.colliders.push({ x: fx + side * 1.0, z: cz - 11.4, r: 0.16, h: 7 });
     P(c, fx + side * 1.0, H + 6.1, cz - 11.9, 0.03, 0.4, 0.9, 0xc8281c); P(c, fx + side * 1.0, H + 5.7, cz - 11.9, 0.03, 0.4, 0.9, 0xf2f2f2);
