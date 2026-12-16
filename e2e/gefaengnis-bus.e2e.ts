@@ -54,3 +54,21 @@ test('Busbahnhof: Busse fahren die Plätze an, ohne Fehler oder NaN', async ({ p
   expect(r.near).toBeGreaterThan(0); // mindestens ein Bus kommt in die Nähe des Busbahnhofs
   expect(errors).toEqual([]);
 });
+
+test('Mission: abgelaufene Zeit kostet 5 % der Prämie', async ({ page }) => {
+  await page.goto('/?seed=1&norender&manual');
+  await page.waitForFunction(() => !!(window as any).__game);
+  const r = await page.evaluate(() => {
+    const g = (window as any).__game;
+    g.ui.start(); g.ui.setTestMode(true); g.setTime(0.4); g.step(0.05); g.tp(12, 62); for (let i = 0; i < 10; i++) g.step(0.05);
+    g.stats.earn(5000);
+    for (let t = 0; t < 40 && !g.missions.def; t++) { g.missions.forceOffer(12, 62); g.tp(g.missions.offer.x, g.missions.offer.z); for (let i = 0; i < 5 && !g.missions.def; i++) g.step(0.05); }
+    const def = g.missions.def;
+    if (!def) return { started: false };
+    const before = g.stats.money;
+    g.missions.timeLeft = 0.01; g.step(0.05);
+    return { started: true, reward: def.reward, lost: before - g.stats.money, phase: g.missions.phase };
+  });
+  expect(r.started).toBe(true);
+  expect(r.lost).toBe(Math.round(r.reward! * 0.05));
+});

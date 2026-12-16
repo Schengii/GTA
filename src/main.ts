@@ -2350,11 +2350,16 @@ function updateStory(dt: number, px: number, pz: number) {
 }
 
 function updateMissions(dt: number, px: number, pz: number) {
+  const rewardBefore = missions.def?.reward ?? 0;
   const ev = missions.update(dt, px, pz, !!driving);
   if (ev === 'start' && missions.def?.race) race.start(missions.offer, missions.def.steps, city, missions.def.offroad);
   if (ev === 'start') { banner(missions.def!.title.toUpperCase()); if (smsJob?.heat) { wanted.atLeast(smsJob.heat); police.report(px, pz); } }
   else if (ev === 'step') banner('WEITER!');
-  else if (ev === 'fail') { banner('ZEIT ABGELAUFEN'); smsJob = null; }
+  else if (ev === 'fail') { // Zeit abgelaufen: Vertragsstrafe von 5 % der Prämie, höchstens das vorhandene Geld
+    const fine = Math.min(Math.round(rewardBefore * 0.05), stats.money);
+    if (fine > 0) stats.earn(-fine);
+    banner(fine > 0 ? `ZEIT ABGELAUFEN  -${money(fine)}` : 'ZEIT ABGELAUFEN'); smsJob = null;
+  }
   else if (ev === 'complete') {
     let r = Math.round(missions.def!.reward * (smsJob?.bonus ?? 1));
     const place = race.active ? race.finish() : 0;
