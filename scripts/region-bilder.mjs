@@ -12,6 +12,10 @@ await p.waitForFunction(() => !!window.__game, null, { timeout: 60000 });
 await p.evaluate(() => { const g = window.__game; g.ui.start(); g.step(0.05); g.setTime(0.5); g.police.clear(); g.wanted.clear(); });
 await p.waitForFunction(() => window.__game.regionTrains?.length === 5, null, { timeout: 30000 });
 const VIEWS = [
+  ['zub-ost-start', [985, 20, 300, 1015, 8, 262]],
+  ['zub-ost-kurve', [1150, 40, 330, 1240, 10, 250]],
+  ['zub-west-start', [-985, 20, 300, -1010, 8, 262]],
+  ['zub-west', [-1000, 40, 70, -1030, 10, 160]],
   ['hub-ost', [1345, 30, 70, 1310, 12, 0]],
   ['weiche-r1r2', [1440, 40, -90, 1520, 12, -185]],
   ['kraftwerk', [1470, 24, -150, 1498, 12, -190]],

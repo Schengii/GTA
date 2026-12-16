@@ -15,7 +15,8 @@ describe('Regionallinien', () => {
 
   it('beginnen neben einer Ringbahn-Haltestelle und halten die Haltestellen in Fahrtreihenfolge mit Platz am Ende', () => {
     for (const l of lines) {
-      const hub = ringLine().stations.some((s) => Math.hypot(s.ex - l.stations[0].ex, s.ez - l.stations[0].ez) < 40);
+      const hubSt = l.stations.find((q) => q.name.startsWith('Ring '))!;
+      const hub = ringLine().stations.some((s) => Math.hypot(s.ex - hubSt.ex, s.ez - hubSt.ez) < 40);
       expect(hub, l.code).toBe(true);
       l.stations.forEach((s, i) => { if (i) expect(s.s, `${l.code} ${s.name}`).toBeGreaterThan(l.stations[i - 1].s + 2 * PLATFORM_HALF); });
       expect(l.stations[0].s).toBeGreaterThanOrEqual(PLATFORM_HALF);
@@ -36,6 +37,15 @@ describe('Regionallinien', () => {
       const turn = l.pts.reduce((m, p) => Math.max(m, Math.abs(Math.atan2(Math.sin(p.heading - l.pts[0].heading), Math.cos(p.heading - l.pts[0].heading)))), 0);
       expect(turn, l.code).toBeGreaterThan(0.5);
     }
+  });
+
+  it('R1, R2 und R4 beginnen am Rand der Stadt bei Ostbahnhof und Westend (Zubringer zur Ringbahn)', () => {
+    const start = (code: string) => lines.find((l) => l.code === code)!.stations[0];
+    expect(start('R1').name).toMatch(/^Ostbahnhof Ost/);
+    expect(start('R2').name).toMatch(/^Ostbahnhof Ost/);
+    expect(start('R4').name).toMatch(/^Westend West/);
+    expect(Math.hypot(start('R1').ex - 892, start('R1').ez - 281)).toBeLessThan(200);
+    expect(Math.hypot(start('R4').ex + 844, start('R4').ez - 281)).toBeLessThan(260);
   });
 
   it('R1 und R2 laufen am Ringbahnhof nebeneinander und trennen sich an einer Weiche', () => {

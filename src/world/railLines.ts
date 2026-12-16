@@ -24,33 +24,37 @@ export interface RegionLine extends Path {
   switches: { a: RingPoint; b: RingPoint }[];
 }
 
-interface Stop { name: string; at: [number, number] | 'hub'; side: 1 | -1 }
+interface Stop { name: string; at: [number, number] | 'hub' | 'start'; side: 1 | -1 }
 interface Def {
   code: string; dest: string; color: number; hex: string;
   hub: 'Ringbahn Ost' | 'Ringbahn Süd' | 'Ringbahn West' | 'Ringbahn Nord';
   /** Richtung entlang des Rings (+1 = wachsender Ringmeter) und Abstand des Gleises von der Ringachse */
   along: 1 | -1; off: number;
+  /** Zubringer: Stützpunkte vom Hauptbahnhof-Ende (Ostbahnhof, Westend) bis vor den Ringbahnhof (absolut), vor dem Ring */
+  pre: [number, number][];
   /** Stützpunkte hinter dem Bahnhof (absolut) */
   ctrl: [number, number][];
   stops: Stop[];
   /** Erste n Stützpunkte (mit Bahnhof) von dieser Linie übernehmen und um TRUNK_GAP nach links versetzen */
-  trunkOf?: { code: string; n: number };
+  trunkOf?: { code: string };
 }
 
 const DEFS: Def[] = [
   { code: 'R1', dest: 'Flughafen', color: 0xf08a1c, hex: '#f08a1c', hub: 'Ringbahn Ost', along: -1, off: 14,
+    pre: [[1010, 262], [1130, 274], [1255, 245], [1280, 150]],
     ctrl: [[1330, -130], [1400, -175], [1500, -185], [1700, -235], [1900, -285], [2060, -305], [2110, -306]],
-    stops: [{ name: 'Ring Ost (R1)', at: 'hub', side: 1 }, { name: 'Kraftwerk', at: [1500, -185], side: 1 }, { name: 'Flughafen', at: [2080, -305], side: -1 }] },
-  { code: 'R2', dest: 'Militärbasis', color: 0x2f7fd0, hex: '#2f7fd0', hub: 'Ringbahn Ost', along: -1, off: 14, trunkOf: { code: 'R1', n: 5 },
+    stops: [{ name: 'Ostbahnhof Ost (R1)', at: 'start', side: 1 }, { name: 'Ring Ost (R1)', at: 'hub', side: 1 }, { name: 'Kraftwerk', at: [1500, -185], side: 1 }, { name: 'Flughafen', at: [2080, -305], side: -1 }] },
+  { code: 'R2', dest: 'Militärbasis', color: 0x2f7fd0, hex: '#2f7fd0', hub: 'Ringbahn Ost', along: -1, off: 14, trunkOf: { code: 'R1' }, pre: [],
     ctrl: [[1700, -150], [1950, -30], [2200, -75], [2450, 60], [2650, 175], [2850, 105], [3010, 150], [3035, 152]],
-    stops: [{ name: 'Ring Ost (R2)', at: 'hub', side: -1 }, { name: 'Dünen', at: [2450, 60], side: 1 }, { name: 'Militärbasis', at: [3010, 150], side: 1 }] },
-  { code: 'R3', dest: 'Strand', color: 0x16b3a6, hex: '#16b3a6', hub: 'Ringbahn Süd', along: -1, off: 14,
+    stops: [{ name: 'Ostbahnhof Ost (R2)', at: 'start', side: 1 }, { name: 'Ring Ost (R2)', at: 'hub', side: -1 }, { name: 'Dünen', at: [2450, 60], side: 1 }, { name: 'Militärbasis', at: [3010, 150], side: 1 }] },
+  { code: 'R3', dest: 'Strand', color: 0x16b3a6, hex: '#16b3a6', hub: 'Ringbahn Süd', along: -1, off: 14, pre: [],
     ctrl: [[250, 860], [600, 950], [900, 1050], [1030, 1052]],
     stops: [{ name: 'Ring Süd (R3)', at: 'hub', side: -1 }, { name: 'Südstrand', at: [450, 905], side: 1 }, { name: 'Strand', at: [990, 1052], side: -1 }] },
   { code: 'R4', dest: 'Stadtflughafen', color: 0x9a55c8, hex: '#9a55c8', hub: 'Ringbahn West', along: 1, off: 14,
+    pre: [[-1010, 262], [-1050, 190], [-1015, 110]],
     ctrl: [[-975, -150], [-1010, -260], [-1055, -200], [-1062, -100], [-1062, 0], [-1062, 70]],
-    stops: [{ name: 'Ring West (R4)', at: 'hub', side: -1 }, { name: 'Westhügel', at: [-1010, -260], side: 1 }, { name: 'Stadtflughafen', at: [-1062, 10], side: -1 }] },
-  { code: 'R5', dest: 'Nordberge', color: 0xd04a4a, hex: '#d04a4a', hub: 'Ringbahn Nord', along: 1, off: 14,
+    stops: [{ name: 'Westend West (R4)', at: 'start', side: 1 }, { name: 'Ring West (R4)', at: 'hub', side: -1 }, { name: 'Westhügel', at: [-1010, -260], side: 1 }, { name: 'Stadtflughafen', at: [-1062, 10], side: -1 }] },
+  { code: 'R5', dest: 'Nordberge', color: 0xd04a4a, hex: '#d04a4a', hub: 'Ringbahn Nord', along: 1, off: 14, pre: [],
     ctrl: [[120, -1110], [330, -1230], [430, -1450], [420, -1700], [380, -1920]],
     stops: [{ name: 'Ring Nord (R5)', at: 'hub', side: -1 }, { name: 'Nordtal', at: [330, -1230], side: 1 }, { name: 'Aussichtsberg', at: [385, -1890], side: -1 }] },
 ];
@@ -88,7 +92,9 @@ function shifted(c: [number, number][], gap: number): [number, number][] {
 }
 
 let lines: RegionLine[] | null = null;
-const rawCtrl = new Map<string, [number, number][]>();
+const rawCtrl = new Map<string, { ctrl: [number, number][]; trunk: number }>();
+/** Pfadlänge (m) des Ringbahnhofs je Linie (Zubringer davor). */
+const hubAt = new Map<string, number>();
 
 function buildLine(def: Def): RegionLine {
   const ring = ringLine(), hub = ring.stations.find((s) => s.name === def.hub)!;
@@ -97,11 +103,11 @@ function buildLine(def: Def): RegionLine {
   const base = { x: track.x + out.x * def.off, z: track.z + out.z * def.off };
   let ctrl: [number, number][];
   if (def.trunkOf) {
-    const src = rawCtrl.get(def.trunkOf.code)!.slice(0, def.trunkOf.n);
-    ctrl = [...shifted(src, TRUNK_GAP), ...def.ctrl];
+    const src = rawCtrl.get(def.trunkOf.code)!;
+    ctrl = [...shifted(src.ctrl.slice(0, src.trunk), TRUNK_GAP), ...def.ctrl];
   } else {
-    ctrl = [[base.x - tan.x * HUB_LEAD, base.z - tan.z * HUB_LEAD], [base.x + tan.x * HUB_LEAD, base.z + tan.z * HUB_LEAD], ...def.ctrl];
-    rawCtrl.set(def.code, ctrl);
+    ctrl = [...def.pre, [base.x - tan.x * HUB_LEAD, base.z - tan.z * HUB_LEAD], [base.x + tan.x * HUB_LEAD, base.z + tan.z * HUB_LEAD], ...def.ctrl];
+    rawCtrl.set(def.code, { ctrl, trunk: def.pre.length + 5 });
   }
   const pos = spline(ctrl.map(([x, z]) => ({ x, z }))), n = pos.length, step = STEP;
   const length = (n - 1) * step;
@@ -109,8 +115,10 @@ function buildLine(def: Def): RegionLine {
   const W = 8;
   const window = (v: number[], f: (a: number[]) => number) => v.map((_, k) => f(Array.from({ length: W * 2 + 1 }, (_, j) => v[at(k + j - W)])));
   let y = window(pos.map((p) => Math.max(0, terrainHeight(p.x, p.z)) + RING_CLEAR - 1), (a) => Math.max(...a));
+  let hubK = 0;
+  { let bd = Infinity; pos.forEach((p, k) => { const dd = Math.hypot(p.x - base.x, p.z - base.z); if (dd < bd) { bd = dd; hubK = k; } }); }
   const hubY = track.y;
-  for (let k = 0; k < Math.min(n, Math.round(120 / step)); k++) y[k] = Math.max(hubY, y[k]); // am Ringbahnhof auf Höhe des Rings
+  for (let k = Math.max(0, hubK - Math.round(20 / step)); k < Math.min(n, hubK + Math.round(120 / step)); k++) y[k] = Math.max(hubY, y[k]); // am Ringbahnhof auf Höhe des Rings
   for (let pass = 0; pass < 2; pass++) {
     for (let k = 1; k < n; k++) y[k] = Math.max(y[k], y[k - 1] - RING_GRADE * step);
     for (let k = n - 1; k > 0; k--) y[k - 1] = Math.max(y[k - 1], y[k] - RING_GRADE * step);
@@ -120,12 +128,14 @@ function buildLine(def: Def): RegionLine {
   const path: Path = { pts, length, loop: false };
   const stations: RegionStation[] = def.stops.map((st) => {
     let best = 0;
-    if (st.at === 'hub') best = Math.round(HUB_LEAD / step);
+    if (st.at === 'hub') best = hubK;
+    else if (st.at === 'start') best = 0;
     else { let bd = Infinity; const [sx, sz] = st.at; pts.forEach((p, k) => { const dd = Math.hypot(p.x - sx, p.z - sz); if (dd < bd) { bd = dd; best = k; } }); }
     const s = Math.max(PLATFORM_HALF + 6, Math.min(length - PLATFORM_HALF - 6, best * step)), p = pathAt(path, s);
     const rx = Math.cos(p.heading) * st.side, rz = -Math.sin(p.heading) * st.side; // Seite des Bahnsteigs
     return { name: st.name, s, ex: p.x + rx * (RING_HALF + 5), ez: p.z + rz * (RING_HALF + 5), side: st.side };
   });
+  hubAt.set(def.code, hubK * step);
   return { ...path, code: def.code, dest: def.dest, color: def.color, hex: def.hex, stations, grid: pathGrid(pts), switches: [] };
 }
 
@@ -140,7 +150,7 @@ export function regionLines(): RegionLine[] {
   for (const [i, def] of DEFS.entries()) {
     if (def.trunkOf) continue;
     const hub = ring.stations.find((s) => s.name === def.hub)!;
-    built[i].switches.push({ a: ringAt(hub.s + def.along * 70), b: pathAt(built[i], HUB_LEAD + 100) });
+    built[i].switches.push({ a: ringAt(hub.s + def.along * 70), b: pathAt(built[i], (hubAt.get(def.code) ?? HUB_LEAD) + 100) });
   }
   const r1 = built[0], r2 = built[1];
   let split = 0;
