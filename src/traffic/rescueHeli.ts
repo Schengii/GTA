@@ -1,6 +1,7 @@
 import * as THREE from 'three';
 import { withAircraftModels } from '../vehicles/modelLoader';
-import { StretcherCrew, buildStretcher, type CrewBox, type CrewPatient } from './stretcher';
+import { createHuman, type Human } from '../npc/human';
+import { StretcherCrew, buildStretcher, STRETCHER_LEN, type CrewBox, type CrewPatient } from './stretcher';
 
 /**
  * Rettungshubschrauber: fliegt aus der Ferne an, schwebt über dem Landeplatz, bis die Polizei ihn abgesperrt hat, landet,
@@ -37,6 +38,7 @@ export class RescueHeli {
   private pad: RoofPad | null;
   /** Trage mit Patient, die auf dem Dach aus dem Heck rollt (nur während `unload`). */
   private roofBed: THREE.Group | null = null;
+  private roofMedics: Human[] = [];
 
   constructor(private scene: THREE.Scene, private lz: { x: number; z: number }, from: { x: number; z: number }, private ground: (x: number, z: number) => number,
     private patient: CrewPatient | null, private obstacles: () => readonly CrewBox[], private scene_: { x: number; z: number }, private hooks: { dust: (x: number, z: number) => void }, hospital: RoofPad | null) {
@@ -187,6 +189,9 @@ export class RescueHeli {
     body.position.set(0, 0.55, -0.05);
     bed.add(body);
     this.roofBed = bed; this.scene.add(bed);
+    const look = { shirt: 0xe0401c, pants: 0x222833, skin: 0xe0b48c, scale: 1.08, top: 6 as const, accent: 0xd8e2e2 };
+    this.roofMedics = [createHuman(look), createHuman({ ...look, skin: 0xc49068, hairStyle: 2, hair: 0x2a1c12 })];
+    for (const m of this.roofMedics) this.scene.add(m.group);
     this.moveBed();
   }
   /** Die Trage rollt in 4 s vom Heck 5 m über das Dach zur Tür und bleibt dort stehen. */
@@ -196,10 +201,19 @@ export class RescueHeli {
     const k = Math.min(1, this.t / 4), e = k * k * (3 - 2 * k), p = this.rear(0.4 + e * 5);
     bed.position.set(p.x, pad.y, p.z);
     bed.rotation.y = this.heading;
+    const moving = k < 1, hx = Math.sin(this.heading), hz = Math.cos(this.heading);
+    this.roofMedics.forEach((m, i) => { // einer am Kopfende (zur Kabine), einer am Fußende (voran)
+      const d = (STRETCHER_LEN / 2 + 0.45) * (i === 0 ? 1 : -1), x = p.x + hx * d, z = p.z + hz * d;
+      m.group.position.set(x, pad.y, z);
+      m.group.rotation.y = this.heading + Math.PI; // beide schauen in Fahrtrichtung (vom Heck weg)
+      m.grip(1); m.crouch(0); m.animate(moving ? 1.5 : 0, 1 / 60);
+    });
   }
   private dropBed() {
     if (!this.roofBed) return;
     this.scene.remove(this.roofBed); this.roofBed = null;
+    for (const m of this.roofMedics) this.scene.remove(m.group);
+    this.roofMedics = [];
   }
 
   dispose() {
