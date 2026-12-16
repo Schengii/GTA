@@ -116,11 +116,13 @@ export class RegionTrain implements RingLike {
     const st = this.stations[this.target];
     return { name: st.name, dist: this.atStation ? 0 : Math.max(0, (st.s - this.s) * this.dir) };
   }
+  get path() { return this.line; }
   waitingAt(i: number): RingLike | null { return this.atStation && this.target === i ? this : null; }
   /** Für die Abfahrtstafel im Hauptbahnhof: Sekunden bis zur nächsten Abfahrt dort (`halt`: steht gerade am Bahnsteig). */
-  hbfDeparture(): { sec: number; halt: boolean } {
-    if (this.atStation && this.target === 0) return { sec: Math.max(0, this.dwell), halt: true };
-    return { sec: this.eta(0) + TURN_DWELL, halt: false };
+  hbfDeparture(): { sec: number; halt: boolean; dir: 1 | -1 } {
+    const k = Math.round(this.stations[0].s / 6), dir = this.line.pts[Math.min(this.line.pts.length - 1, k + 8)].x > this.line.pts[k].x ? 1 : -1;
+    if (this.atStation && this.target === 0) return { sec: Math.max(0, this.dwell), halt: true, dir };
+    return { sec: this.eta(0) + TURN_DWELL, halt: false, dir };
   }
   /** Haltezeit nach dem Anlegen im Stand merken (Türfenster). */
   holdAtStart() { this.dwellMax = this.dwell; }

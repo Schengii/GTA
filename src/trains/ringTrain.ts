@@ -24,7 +24,9 @@ export interface RingLike {
   readonly cars: RingCar[];
   readonly label: string;
   readonly speed: number;
-  readonly stations: readonly { name: string; ex: number; ez: number }[];
+  readonly stations: readonly { name: string; ex: number; ez: number; s: number }[];
+  /** Gleisverlauf (für Bahnsteigfiguren). */
+  readonly path: Path;
   readonly atStation: { name: string; ex: number; ez: number } | null;
   readonly nextStop: { name: string; dist: number };
   waitingAt(i: number): RingLike | null;
@@ -84,6 +86,7 @@ export function buildStation(path: Path, s: number, ex: number, ez: number): Geo
 export class RingTrain implements RingLike {
   readonly label = 'Ringbahn';
   get stations() { return ringLine().stations; }
+  get path(): Path { return ringLine(); }
   readonly cars: RingCar[] = [];
   /** Streckenmeter der Zugmitte, Tempo (m/s), Restzeit am Bahnsteig, Index der angesteuerten Haltestelle. */
   s: number;

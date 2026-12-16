@@ -325,7 +325,10 @@ const railRiders = (): RingLike[] => [...(ringTrain ? (ringTrain.twin ? [ringTra
 const trainPassengers: TrainPassengers[] = [];
 /** Fahrgäste auf Gleis 3 im Hauptbahnhof (dort halten die Regionallinien). */
 let hbfPax: TrainPassengers | null = null;
+/** Fahrgäste an den Haltestellen von Ring- und Regionalbahn (nachgeladen, `trains/platformPax.ts`). */
+let platformPax: import('./trains/platformPax').PlatformPax | null = null;
 const trainPassengersReady = Promise.all([retryLoad(() => import('./trains/passengers')), trainsReady]).then(([m]) => { trainPassengers.push(...trainList.map(() => new m.TrainPassengers(scene))); hbfPax = new m.TrainPassengers(scene); });
+void retryLoad(() => import('./trains/platformPax')).then((m) => { platformPax = new m.PlatformPax(scene); }).catch(() => {});
 let trainHitCd = 0;
 /** Schaden, wenn die fahrende Straßenbahn den Spieler zu Fuß erfasst. */
 const TRAM_HIT_DAMAGE = 80;
@@ -962,6 +965,7 @@ let hideSpotNow: HideSpot | null = null;
 /** Quellen der Kartenpunkte (ui/mapDots.ts). */
 const mapSource = (period: number): MapSource => ({
   city, police, vehicles, owned, driving, trainXs: trainList.map((t) => t.x), stuntMask: progress.stuntMask, wantedStars: wanted.stars,
+  railCars: [...(ringTrain ? [ringTrain, ...(ringTrain.twin ? [ringTrain.twin] : [])].map((t) => ({ x: t.cars[1].x, z: t.cars[1].z, color: '#f2c200' })) : []), ...regionTrains.map((t) => ({ x: t.cars[1].x, z: t.cars[1].z, color: t.line.hex }))],
   fleet: fleet.map((f) => f.plane ?? f.boat!), trams: (trams?.cars ?? []).map((c) => ({ x: c.x, z: c.z, mid: c === c.tram.cars[1] })),
   onMission: questBusy || missions.phase === 'active' || taxiJob.phase === 'pickup' || taxiJob.phase === 'ride',
   flash: Math.floor(performance.now() / period) % 2 === 0, cams: camList.map((c) => ({ x: c.x, z: c.z, off: camOff.has(c.id) })),
@@ -2945,6 +2949,7 @@ function update(dt: number) {
   stationFx?.update(dt, player.position.x, () => trainList.map((t) => ({ x: t.x, dir: t.dir, speed: t.speed, target: t.target, stopAt: t.atStation ? STATIONS.indexOf(t.atStation) : -1, dwell: t.dwell })), timeOfDay, () => regionTrains.map((t) => ({ code: t.line.code, dest: t.line.dest, ...t.hbfDeparture() })));
   railSound()?.tick(dt, player.position.x, player.position.z, { trains: trainList, trams: trams?.trams ?? [], rings: railRiders() }, !!riding && (isTrainCar(riding) || isTramCar(riding) || isRingCar(riding)));
   trainPassengers.forEach((p, i) => p.update(dt, player.position.x, player.position.z, trainList[i]));
+  if (platformPax && (ringTrain || regionTrains.length)) platformPax.update(dt, player.position.x, player.position.z, [...(ringTrain ? [ringTrain] : []), ...regionTrains]);
   if (hbfPax && regionTrains.length) { // Gleis 3: der Regionalzug, der im Hauptbahnhof steht (sonst einer auf der Bodenstrecke, damit der Bahnsteig nach der Abfahrt neu füllt)
     const t = regionTrains.find((r) => r.atStation && r.target === 0) ?? regionTrains.find((r) => r.cars.some((c) => c.group.position.y < 1.5)) ?? regionTrains[0];
     hbfPax.update(dt, player.position.x, player.position.z, { trackZ: TRACK_ZS[2], track: 2, speed: t.speed, service: { stops: [HUB] }, atStation: t.atStation && t.target === 0 ? STATIONS[HUB] : null, cars: t.cars });
@@ -3303,7 +3308,7 @@ if (import.meta.env.DEV) void Promise.allSettled([loadInterior(), loadTrams(), b
   get regionTrains() { return regionTrains; },
   get riding() { return !!riding; },
   get powerWorks() { return powerWorks!; },
-  get trainPassengers() { return trainPassengers[0]; },
+  get trainPassengers() { return trainPassengers[0]; }, get platformPax() { return platformPax; },
   get trainPassengers2() { return trainPassengers[1]; },
   get trainPassengers3() { return trainPassengers[2]; },
   tp: (x: number, z: number, heading = 0, y?: number, pit?: number) => { cancelCine(); if (pit !== undefined) pitch = pit; if (interior) leaveShop(); driving = null; riding = null; player.visible = true; player.rotation.y = heading; yaw = heading + Math.PI; player.position.set(x, y ?? groundHeight(x, z) + 0.1, z); vy = 0; city.update(x, z, 20); },
