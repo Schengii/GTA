@@ -25,6 +25,8 @@ Browser-Spiel „Mein GTA“ (Vite, TypeScript, Three.js). Branch `feat/hangar-m
 
 - Bahn-Feinschliff umgesetzt (Uhr mit Zifferblatt, kurze Halte fern vom Spieler, Nachtlicht, Fensterblick mit V). Zweiter Zug auf R2/R3/R5 bewusst nicht gebaut: jede Linie hat ein Gleis, zwei Züge führen durch einander. Fensterblick zeigt nur das Fensterband (Innenraum fehlt), Frontlicht-Strahl nachts nicht umgesetzt.
 
+- Fernverkehr fertig (Phase 1 und 2): alle Regionallinien R1 bis R5 fahren direkt ab Hauptbahnhof (Gleis 3, R4 nach Westen) mit gemeinsamer Sperre und Fahrplan (`GroundLock`, siehe CLAUDE.md). Tafeln im Hbf und Schnellreise in Regionalzügen sind fertig. Offen: Fotoprüfung der Rampen bei Tag.
+
 ## Nächster Schritt
 - Billing bei GitHub klären, danach CI auf PR #152 neu starten und Fehler beheben (`.github/`).
 - Optional: RE3 mit Überholgleis (`src/world/rail.ts` `CROSSOVERS`, Blocksicherung in `src/trains/train.ts`).

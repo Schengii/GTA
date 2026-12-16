@@ -124,14 +124,18 @@ export function createRiding(env: RidingEnv) {
 
   /** Am Aufgang einer Ring- oder Regionalbahn-Haltestelle: Hinweis und, wenn der Zug dort steht, der Wagen zum Einsteigen. */
   function ringPrompt(trains: readonly RingLike[], px: number, pz: number): { hint: string; car: RingCar | null } | null {
+    // Am Hauptbahnhof teilen sich mehrere Linien den Aufgang: steht eine da, steigt man in sie ein, sonst zählt die früheste
+    let best: { rt: RingLike; i: number; here: RingLike | null; eta: number } | null = null;
     for (const rt of trains) {
       const i = rt.stations.findIndex((s) => Math.hypot(s.ex - px, s.ez - pz) < 5);
       if (i < 0) continue;
-      const name = rt.stations[i].name, here = rt.waitingAt(i);
-      return here ? { hint: `B: mit ${rt.label} fahren · ${name}`, car: here.cars[1] }
-        : { hint: `${name} (${rt.label}) – der Zug kommt in etwa ${Math.max(5, Math.round(rt.eta(i) / 5) * 5)} s`, car: null };
+      const here = rt.waitingAt(i), eta = here ? -1 : rt.eta(i);
+      if (!best || eta < best.eta) best = { rt, i, here, eta };
     }
-    return null;
+    if (!best) return null;
+    const { rt, i, here } = best, name = rt.stations[i].name;
+    return here ? { hint: `B: mit ${rt.label} fahren · ${name}`, car: here.cars[1] }
+      : { hint: `${name} (${rt.label}) – der Zug kommt in etwa ${Math.max(5, Math.round(best.eta / 5) * 5)} s`, car: null };
   }
 
   /** Mitfahrt in der Ringbahn: Aussteigen an jeder Haltestelle, unten am Aufgang. */
@@ -140,7 +144,18 @@ export function createRiding(env: RidingEnv) {
     const rt = car.train;
     env.player().position.set(car.x, car.group.position.y, car.z);
     const at = rt.atStation, nx = rt.nextStop;
-    env.hint((at ? `B: aussteigen (${at.name})` : `In der ${rt.label} – nächster Halt ${nx.name} in ${Math.round(nx.dist)} m`) + ' · Y: Zeitraffer (halten) · V: Fensterblick');
+    env.hint((at ? `B: aussteigen (${at.name})` : `In der ${rt.label} – nächster Halt ${nx.name} in ${Math.round(nx.dist)} m`) + ` · 1-${rt.stations.length}: Schnellreise ($10) · Y: Zeitraffer (halten) · V: Fensterblick`);
+    for (let n = 0; n < rt.stations.length; n++) { // Schnellreise: sofort zum Aufgang eines Halts dieser Linie
+      if (!pressed.has(`Digit${n + 1}`)) continue;
+      const st = rt.stations[n];
+      if (at === st) { env.banner(`DU BIST SCHON AM ${st.name.toUpperCase()} – B: AUSSTEIGEN`); break; }
+      if (env.stats.money < 10) { env.banner('SCHNELLREISE $10 – ZU WENIG GELD'); break; }
+      env.stats.earn(-10);
+      const o = Math.atan2(-st.ex, -st.ez);
+      getOut(st.ex + Math.sin(o) * 3, st.ez + Math.cos(o) * 3, o);
+      env.banner(`SCHNELLREISE: ${st.name.toUpperCase()}  -$10`);
+      return;
+    }
     if (pressed.has('KeyB') && at) {
       const out = Math.atan2(-at.ex, -at.ez); // Richtung Stadt
       getOut(at.ex + Math.sin(out) * 3, at.ez + Math.cos(out) * 3, out);

@@ -2,6 +2,7 @@ import * as THREE from 'three';
 import { merge, vbox, vcyl } from '../render/vcGeo';
 import { RAIL_H, RAIL_Z, RAIL2_DZ, SERVICES, STATIONS, TRACK_ZS, laneTrack, nextOnService, platformZ, stationX } from './rail';
 import { formatClock } from '../render/daynight';
+import { HUB } from './rail';
 
 /**
  * Bahnhofsausstattung (nachgeladen): Abfahrtstafeln an den Mittelbahnsteigen mit berechneten Ankunftszeiten und der Spielzeit,
@@ -64,6 +65,8 @@ const PLATFORMS: { z: number; rows: number[] }[] = [
 const BOARD_DX = [-15, 3.5];
 const SIGNAL_DX = 26;
 
+/** Regionalzug für die Tafel im Hauptbahnhof (Gleis 3). */
+export interface RegionBoardRow { code: string; dest: string; sec: number; halt: boolean }
 interface Board { tex: THREE.CanvasTexture; ctx: CanvasRenderingContext2D; station: number; platform: number; sx: number; last: string }
 interface Signal { station: number; track: number; side: 1 | -1; x: number; z: number; red: number; green: number }
 
@@ -133,8 +136,9 @@ export class StationFixtures {
     this.lamps.instanceColor!.needsUpdate = true;
   }
 
-  private draw(b: Board, trains: readonly BoardTrain[], time01: number) {
-    const rows = PLATFORMS[b.platform].rows.map((ti) => {
+  private draw(b: Board, trains: readonly BoardTrain[], time01: number, region: readonly RegionBoardRow[]) {
+    const local3 = b.station === HUB && b.platform === 1; // am Hauptbahnhof gehört Gleis 3 den Regionallinien: die nächsten beiden Abfahrten
+    const rows = PLATFORMS[b.platform].rows.filter((ti) => !(local3 && ti === 2)).map((ti) => {
       const t = trains[ti];
       if (!t) return { gleis: ti + 1, ziel: '', text: '' };
       const sv = SERVICES[ti], stops = sv.stops, k = stops.indexOf(b.station);
@@ -146,6 +150,11 @@ export class StationFixtures {
       const gleis = laneTrack(ti, this.xs[b.station], e.phase === 'halt' ? t.dir : e.dir) + 1;
       return { gleis, ziel: dest, text: k < 0 ? 'fährt durch' : etaText(e) };
     });
+    if (local3) {
+      for (const r of [...region].sort((a, c) => a.sec - c.sec).slice(0, 2)) {
+        rows.push({ gleis: 3, ziel: `${r.code} ${r.dest}`, text: r.halt ? (r.sec > 2 ? `Halt ${Math.ceil(r.sec)} s` : 'Abfahrt') : etaText({ sec: r.sec, phase: 'later', dir: 1 }) });
+      }
+    }
     const key = rows.map((r) => `${r.gleis}${r.ziel}${r.text}`).join('|') + formatClock(time01);
     if (key === b.last) return;
     b.last = key;
@@ -155,8 +164,9 @@ export class StationFixtures {
     c.textBaseline = 'middle'; c.fillStyle = '#ffffff'; c.font = '700 26px sans-serif'; c.textAlign = 'left';
     c.fillText(STATIONS[b.station].name.toUpperCase(), 14, 23, 330);
     c.textAlign = 'right'; c.font = '700 30px monospace'; c.fillText(formatClock(time01), 498, 23);
+    const gap = rows.length > 2 ? 46 : 62;
     rows.forEach((r, i) => {
-      const y = 70 + i * 62;
+      const y = (rows.length > 2 ? 62 : 70) + i * gap;
       c.textAlign = 'left'; c.fillStyle = '#ffd24a'; c.font = '800 44px sans-serif'; c.fillText(String(r.gleis), 16, y + 18);
       c.font = '600 28px sans-serif'; c.fillStyle = '#f2f4f8'; c.fillText(r.ziel, 70, y + 18, 270);
       c.textAlign = 'right'; c.fillStyle = r.text === 'Einfahrt' || r.text.startsWith('Halt') || r.text === 'Abfahrt' ? '#5be37c' : '#ffd24a';
@@ -166,12 +176,12 @@ export class StationFixtures {
   }
 
   /** Je Bild: Tafeln und Signale etwa einmal je Sekunde aktualisieren, nur nahe dem Spieler. */
-  update(dt: number, px: number, getTrains: () => readonly BoardTrain[], time01: number) {
+  update(dt: number, px: number, getTrains: () => readonly BoardTrain[], time01: number, getRegion: () => readonly RegionBoardRow[] = () => []) {
     this.tick -= dt;
     if (this.tick > 0) return;
     this.tick = 1;
-    const trains = getTrains();
-    for (const b of this.boards) if (Math.abs(b.sx - px) < 220) this.draw(b, trains, time01);
+    const trains = getTrains(), region = getRegion();
+    for (const b of this.boards) if (Math.abs(b.sx - px) < 220) this.draw(b, trains, time01, region);
     this.setSignals((s) => {
       // der Zug, der an diesem Bahnhof auf genau diesem Gleis steht (S1 steht je nach Richtung auf Gleis 1 oder 2)
       const home = trains.findIndex((q, h) => q && q.stopAt === s.station && laneTrack(h, this.xs[s.station], q.dir) === s.track);

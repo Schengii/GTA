@@ -67,7 +67,7 @@ describe('Zug', () => {
 
 describe('Zugführer-Modus', () => {
   it('Gas beschleunigt, Bremse hält an, Prellbock begrenzt, Abgeben setzt den Fahrplan fort', () => {
-    const t = new TrainSystem(new THREE.Scene(), 2, 0);
+    const t = new TrainSystem(new THREE.Scene(), 1, 2); // S2: Hauptbahnhof bis Ostbahnhof (Prellbock im Osten)
     t.dwell = 0; t.manual = true;
     t.input = 1;
     for (let i = 0; i < 100; i++) t.update(0.1, 0, 0, 0);

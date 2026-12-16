@@ -4,12 +4,12 @@ import { CROSSOVERS, HUB, SERVICES, STATIONS, nextOnService, serviceDest } from 
 import { TrainSystem } from './train';
 
 describe('Linien der Hauptbahn', () => {
-  it('drei Linien mit verschiedenen Zielen, alle halten im Hauptbahnhof', () => {
-    expect(SERVICES).toHaveLength(3);
+  it('zwei S-Bahn-Linien mit verschiedenen Zielen, beide halten im Hauptbahnhof (Fernverkehr: Regionallinien)', () => {
+    expect(SERVICES).toHaveLength(2);
     for (const sv of SERVICES) { expect(sv.stops, sv.code).toContain(HUB); expect(sv.stops).toEqual([...sv.stops].sort((a, b) => a - b)); }
     const ends = SERVICES.map((sv) => `${serviceDest(sv, -1)}-${serviceDest(sv, 1)}`);
-    expect(new Set(ends).size).toBe(3);
-    expect(new Set(SERVICES.map((sv) => sv.code)).size).toBe(3);
+    expect(new Set(ends).size).toBe(2);
+    expect(new Set(SERVICES.map((sv) => sv.code)).size).toBe(2);
   });
 
   it('jeder Bahnhof wird von mindestens einer Linie bedient, Marktplatz und Messe nur von einer S-Bahn', () => {
@@ -18,12 +18,11 @@ describe('Linien der Hauptbahn', () => {
     expect(SERVICES.filter((sv) => sv.stops.includes(3))).toHaveLength(1);
   });
 
-  it('nextOnService: weiter in Fahrtrichtung, am Ende wenden, Express überspringt Halte', () => {
-    const [s1, , re] = SERVICES;
+  it('nextOnService: weiter in Fahrtrichtung, am Ende wenden', () => {
+    const [s1] = SERVICES;
     expect(nextOnService(s1, 0, 1)).toEqual({ next: 1, dir: 1 });
     expect(nextOnService(s1, 2, 1)).toEqual({ next: 1, dir: -1 });
     expect(nextOnService(s1, 0, -1)).toEqual({ next: 1, dir: 1 });
-    expect(nextOnService(re, 0, 1)).toEqual({ next: HUB, dir: 1 });
   });
 
   it('Züge fahren nur ihre Halte an und wenden an den Endpunkten', () => {
@@ -93,7 +92,7 @@ describe('Gleiswechsel der S2 über die Weichen in Block 12 und 2', () => {
     }
   });
   it('die Gleisbereiche verschiedener Linien überlappen sich nie (auch nicht in Gegenrichtung)', () => {
-    const range = [[-880, -10], [-65, 920], [-880, 920]]; // S1, S2, RE3: Zugenden
+    const range = [[-880, -10], [-65, 920], [-68, 1000]]; // S1, S2 und Gleis 3 (Fernlinie R1 ab Hauptbahnhof, `world/railLines.ts`): Zugenden
     for (let x = -880; x <= 920; x += 1) for (const d1 of [1, -1] as const) for (const d2 of [1, -1] as const) {
       for (let a = 0; a < 3; a++) for (let b = a + 1; b < 3; b++) {
         if (x < range[a][0] || x > range[a][1] || x < range[b][0] || x > range[b][1]) continue;
