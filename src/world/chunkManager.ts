@@ -288,9 +288,9 @@ function buildChunk(data: ChunkData): LoadedChunk {
 
   // Ampeln: Mast, Gehäuse, farbige Linse (Farbe wird je Phase gesetzt). `unitBox` steht mit der Unterkante auf y; Gehäuse (3,12 bis 4,42) sitzt am Mastkopf (4,6), Linsen liegen darin
   const sp = instanced(signalMastGeo, poleMat, data.signals.length, true);
-  const sh = instanced(unitBox, housingMat, data.signals.length, true);
-  const lens = instanced(unitBox, lensMat, data.signals.length * 3); // drei Linsen je Ampel
-  sp.userData.pole = 'signal'; sh.userData.pole = 'signal'; lens.userData.pole = 'signal'; lens.userData.stride = 3;
+  const sh = instanced(unitBox, housingMat, data.signals.length * 2, true); // Kopf für Fahrzeuge und Fußgängerkopf (Stride 2)
+  const lens = instanced(unitBox, lensMat, data.signals.length * 5); // drei Linsen je Ampel und zwei am Fußgängerkopf (rot, grün)
+  sp.userData.pole = 'signal'; sh.userData.pole = 'signal'; lens.userData.pole = 'signal'; lens.userData.stride = 5; sh.userData.stride = 2;
   const lensAxes: Axis[] = [];
   const yAxis = new THREE.Vector3(0, 1, 0);
   data.signals.forEach((s, i) => {
@@ -299,11 +299,21 @@ function buildChunk(data: ChunkData): LoadedChunk {
     mtx.compose(new THREE.Vector3(s.x, SIDEWALK_H, s.z), new THREE.Quaternion(), new THREE.Vector3(1, 1, 1));
     sp.setMatrixAt(i, mtx);
     mtx.compose(new THREE.Vector3(s.x - s.dx * 0.05, SIDEWALK_H + 3.12, s.z - s.dz * 0.05), q, new THREE.Vector3(0.44, 1.3, 0.34));
-    sh.setMatrixAt(i, mtx);
+    sh.setMatrixAt(i * 2, mtx);
     for (let k = 0; k < 3; k++) {
       mtx.compose(new THREE.Vector3(s.x - s.dx * 0.24, SIDEWALK_H + 3.97 - k * 0.4, s.z - s.dz * 0.24), q, new THREE.Vector3(0.27, 0.27, 0.05));
-      lens.setMatrixAt(i * 3 + k, mtx);
-      lens.setColorAt(i * 3 + k, col.setHex(k === 0 ? 0xff2a1a : LIGHT_DARK[LENS_ORDER[k]]));
+      lens.setMatrixAt(i * 5 + k, mtx);
+      lens.setColorAt(i * 5 + k, col.setHex(k === 0 ? 0xff2a1a : LIGHT_DARK[LENS_ORDER[k]]));
+    }
+    { // Fußgängerkopf am Mast, zeigt über die Straße (Querrichtung): rot, solange der Verkehr dieser Achse fährt
+      const fx = s.dz, fz = -s.dx, qp = new THREE.Quaternion().setFromAxisAngle(yAxis, Math.atan2(fx, fz));
+      mtx.compose(new THREE.Vector3(s.x + fx * 0.05, SIDEWALK_H + 2.3, s.z + fz * 0.05), qp, new THREE.Vector3(0.32, 0.72, 0.26));
+      sh.setMatrixAt(i * 2 + 1, mtx);
+      for (let k = 0; k < 2; k++) {
+        mtx.compose(new THREE.Vector3(s.x + fx * 0.19, SIDEWALK_H + 2.48 - k * 0.3, s.z + fz * 0.19), qp, new THREE.Vector3(0.2, 0.2, 0.04));
+        lens.setMatrixAt(i * 5 + 3 + k, mtx);
+        lens.setColorAt(i * 5 + 3 + k, col.setHex(k === 0 ? 0xff2a1a : LIGHT_DARK.green));
+      }
     }
     lensAxes.push(s.dz !== 0 ? 'z' : 'x');
   });
@@ -671,7 +681,10 @@ export class ChunkManager {
     const col = new THREE.Color();
     c.lensAxes.forEach((ax, i) => {
       const st = ax === 'x' ? this.lightX : this.lightZ;
-      for (let k = 0; k < 3; k++) c.lens.setColorAt(i * 3 + k, col.setHex(st !== 'off' && LENS_ORDER[k] === st ? LIGHT_COLORS[st] : LIGHT_DARK[LENS_ORDER[k]]));
+      for (let k = 0; k < 3; k++) c.lens.setColorAt(i * 5 + k, col.setHex(st !== 'off' && LENS_ORDER[k] === st ? LIGHT_COLORS[st] : LIGHT_DARK[LENS_ORDER[k]]));
+      const walk = st === 'red'; // Fußgänger dürfen, wenn der Verkehr dieser Achse steht
+      c.lens.setColorAt(i * 5 + 3, col.setHex(st !== 'off' && !walk ? LIGHT_COLORS.red : LIGHT_DARK.red));
+      c.lens.setColorAt(i * 5 + 4, col.setHex(walk ? LIGHT_COLORS.green : LIGHT_DARK.green));
     });
     if (c.lens.instanceColor) c.lens.instanceColor.needsUpdate = true;
   }

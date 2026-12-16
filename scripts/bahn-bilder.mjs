@@ -12,6 +12,9 @@ const VIEWS = [
   { name: '05-hbf-platz', cam: [-60, 14, 190], at: [-38, 0, 240] },
   { name: '07-abfahrtstafel', cam: [-24, 1.8, 276.5], at: [-55, 3.1, 276.5] },
   { name: '08-signal', cam: [-14, 2.4, 266], at: [-12, 3.4, 273.5] },
+  { name: '09-zaun', cam: [150, 2.4, 262], at: [190, 1.2, 268] },
+  { name: '10-zaun-luft', cam: [120, 30, 230], at: [190, 0, 275] },
+  { name: '11-bahnsteig-ausstattung', cam: [-30, 2.2, 264], at: [-40, 1.3, 270] },
   { name: '06-bahnhof-westend', cam: [-870, 10, 235], at: [-844, 1, 280] },
 ];
 const browser = await chromium.launch({ channel: 'chrome', headless: true, args: ['--use-angle=d3d11', '--enable-gpu', '--ignore-gpu-blocklist'] });

@@ -261,6 +261,22 @@ export function carveRail(data: ChunkData, cx: number, cz: number) {
         }
       }
 
+      // Gleiszaun beidseits des Gleisfelds (nicht im Bahnhofsblock): Maschendraht mit Pfosten, Querdraht oben und unten, lückenlose Hitbox
+      // aus Kreisen im Abstand 1,2 m (Radius unter 1), Warnschild je Seite, Kabelkanal an der Nordseite
+      if (!STATIONS.some((q) => q.i === i)) {
+        const fx0 = bx + 2.5, fx1 = bx + BLOCK - 2.5;
+        for (const [fz, face] of [[zc - 5.5, Math.PI], [zc + RAIL_SPAN + 4.5, 0]] as const) {
+          P((fx0 + fx1) / 2, H + 0.12, fz, fx1 - fx0, 0.05, 0.04, 0x6a6f75); // unterer Draht
+          P((fx0 + fx1) / 2, H + 1.55, fz, fx1 - fx0, 0.07, 0.07, 0x6a6f75); // Spannrohr oben
+          P((fx0 + fx1) / 2, H + 0.85, fz, fx1 - fx0, 0.03, 0.03, 0x8a9096); // mittlerer Draht
+          for (let t = fx0; t <= fx1 + 0.01; t += 3) P(t, H, fz, 0.1, 1.65, 0.1, 0x5e646b); // Pfosten
+          for (let t = fx0; t <= fx1 + 0.01; t += 1.2) data.colliders.push({ x: t, z: fz, r: 0.62, h: 1.7 });
+          data.labels.push({ x: (fx0 + fx1) / 2, y: H + 1.2, z: fz + (face === 0 ? 0.07 : -0.07), ry: face, w: 2.6, h: 0.55, text: 'GLEISE · LEBENSGEFAHR', style: 'poster' });
+        }
+        P(bx + BLOCK / 2, H, zc - 4.4, BLOCK - 8, 0.18, 0.5, 0x8a8e94); // Kabelkanal
+        P(bx + BLOCK / 2, H + 0.18, zc - 4.4, BLOCK - 8, 0.04, 0.56, 0x6e7378);
+      }
+
       // Bahnübergang über die Straße rechts des Blocks: Decke, Schienen, Warnkreuze an den Gehwegkanten
       if (i < RAIL_I1) {
         const gx = bx + BLOCK + ROAD / 2;
@@ -300,6 +316,18 @@ export function carveRail(data: ChunkData, cx: number, cz: number) {
             data.colliders.push({ x: t, z: zc + s * 6.6, r: 0.22, h: 3.5 });
           }
           for (const t of [10, 24, 38]) P(bx + t, H + 0.42, zc + s * 5.6, 1.7, 0.08, 0.45, 0x7a5a3a);
+          // Fahrkartenautomaten (Hitbox), Mülleimer und Bahnsteiguhr unter dem Dach
+          for (const t of [17, 31]) {
+            const ax = bx + t, az = zc + s * 5.3;
+            P(ax, H, az, 0.9, 1.9, 0.5, 0x2c5f9a); P(ax, H + 1.9, az, 0.96, 0.06, 0.56, 0x1c1f23);
+            data.glows.push({ x: ax, y: H + 1.45, z: az - s * 0.26, w: 0.5, h: 0.32, d: 0.03, color: 0x8ad0ff });
+            data.colliders.push({ x: ax, z: az, r: 0.55, h: 1.9 });
+          }
+          data.props.push({ x: bx + 24.5, y: H, z: zc + s * 5.4, w: 0.45, h: 0.8, d: 0.45, color: 0x3a6a4a, shape: 'cyl' });
+          data.colliders.push({ x: bx + 24.5, z: zc + s * 5.4, r: 0.3, h: 0.8 });
+          P(bx + 20, H + 3.0, zc + s * 4.6, 0.08, 0.5, 0.08, 0x4a5058);
+          data.glows.push({ x: bx + 20, y: H + 2.55, z: zc + s * 4.6, w: 0.62, h: 0.62, d: 0.12, color: 0xf4f0e0 });
+          data.glows.push({ x: bx + 20, y: H + 2.55, z: zc + s * 4.6, w: 0.12, h: 0.62, d: 0.62, color: 0xf4f0e0 });
         }
         { // zweiter Mittelbahnsteig zwischen Gleis 2 und 3
           const pz = platformZ(2) - RAIL_Z + zc, half = RAIL2_DZ / 2 - 2.3;
