@@ -17,6 +17,8 @@ export const cordonReady = import('../traffic/cordon').then((m) => { Cordon = m.
 
 /** Sekunden, die die Beamten am Tatort ermitteln. */
 export const INVESTIGATE_TIME = 25;
+/** Absperrung bleibt nach dem Abrücken der Beamten noch so lange (s) stehen. */
+export const CORDON_LINGER = 15;
 /** Gleichzeitige Einsätze. */
 export const MAX_INVESTIGATIONS = 2;
 /** Dauer einer Zeugenbefragung (s), Abstand des Beamten zum Zeugen (m), Umkreis, in dem Zeugen zum Einsatz gehören (m). */
@@ -25,6 +27,8 @@ export const QUESTION_TIME = 7, QUESTION_GAP = 1.3, WITNESS_REACH = 45;
 export const AWAY_DIST = 120, AWAY_LIMIT = 30;
 /** Haltabstand zum Unfallpunkt (m), wenn dort (im Umkreis WRECK_NEAR) ein Wrack liegt. */
 export const WRECK_STOP = 16, WRECK_NEAR = 10;
+/** Ein gefallener Beamter wird nach so vielen Sekunden durch einen aus dem Streifenwagen ersetzt. */
+export const REPLACE_AFTER = 7;
 
 /** Zeugen am Ort (umgesetzt von `PedestrianManager`): finden, befragen (je Bild), Befragung beenden (`null`). */
 export interface WitnessDesk<W extends { x: number; z: number } = { x: number; z: number }> {
@@ -51,6 +55,8 @@ interface Investigation {
   cordon?: CordonBuild;
   /** Sekunden seit die Absperrung steht. */
   secured?: number;
+  /** Ersatzbeamte (je Platz höchstens einer) und Wartezeit bis zu seinem Aussteigen. */
+  repl?: number[]; replT?: number[];
   /** Zeuge, den der zweite Beamte gerade befragt, und Gesprächsdauer; Zahl der befragten Zeugen. */
   witness?: { x: number; z: number }; askT?: number; asked?: number;
 }
@@ -117,8 +123,10 @@ export class Investigations {
     return true;
   }
 
-  private dropCones(n: Investigation) {
-    n.cordon?.dispose();
+  private lingering: { c: CordonBuild; t: number }[] = [];
+  private dropCones(n: Investigation, linger = false) {
+    if (n.cordon && linger) this.lingering.push({ c: n.cordon, t: CORDON_LINGER });
+    else n.cordon?.dispose();
     n.cordon = undefined;
   }
 
@@ -177,6 +185,7 @@ export class Investigations {
 
   update(dt: number, px: number, pz: number, world: ChunkManager | null) {
     this.flash += dt;
+    for (let i = this.lingering.length - 1; i >= 0; i--) { const l = this.lingering[i]; l.c.update(dt); if ((l.t -= dt) <= 0) { l.c.dispose(); this.lingering.splice(i, 1); } }
     for (let i = this.list.length - 1; i >= 0; i--) {
       const n = this.list[i], v = n.cop.vehicle;
       n.t += dt;
@@ -204,9 +213,14 @@ export class Investigations {
             o.invest = true;
             n.cops.push(o);
           }
+          // Liegt ein Wrack am Unfallort, wird um dieses abgesperrt (Mitte, Größe und Richtung des Wracks)
+          const wr = this.vehicles.filter((o) => o.wrecked && Math.hypot(o.x - n.x, o.z - n.z) < WRECK_NEAR + 6).sort((a, b) => Math.hypot(a.x - n.x, a.z - n.z) - Math.hypot(b.x - n.x, b.z - n.z))[0];
+          if (wr) { n.x = wr.x; n.z = wr.z; }
           n.spots = [{ x: n.x + 0.9, z: n.z + 0.4 }, { x: n.x - 1.4, z: n.z - 0.8 }];
           if (Cordon) {
-            n.cordon = new Cordon(n.x, n.z, groundHeight(n.x, n.z), 5, 5, 0, { x: v.x, z: v.z });
+            n.cordon = wr
+              ? new Cordon(n.x, n.z, groundHeight(n.x, n.z), wr.spec.width / 2 + 4.4, wr.spec.length / 2 + 3.4, wr.heading, { x: v.x, z: v.z })
+              : new Cordon(n.x, n.z, groundHeight(n.x, n.z), 5, 5, 0, { x: v.x, z: v.z });
             this.scene.add(n.cordon.group);
           }
         }
@@ -215,11 +229,24 @@ export class Investigations {
         this.police.setBeaconPhase(n.cop, lamp);
         let alive = 0;
         const c = n.cordon;
+        // Gefallener Beamter: nach kurzer Zeit steigt ein Ersatz aus dem Streifenwagen und baut die Absperrung weiter auf
+        const repl = n.repl ??= [0, 0], replT = n.replT ??= [0, 0];
+        let pending = false;
+        for (const k of [0, 1]) {
+          if (n.cops[k] && this.police.officers.includes(n.cops[k]) && n.cops[k].hp > 0) { replT[k] = 0; continue; }
+          if (!n.cops[k] || repl[k] >= 1) continue;
+          pending = true;
+          if ((replT[k] += dt) >= REPLACE_AFTER) {
+            const s = Math.sin(v.heading), cs = Math.cos(v.heading);
+            const o = this.police.spawnOfficerAt(v.x - cs * 1.6 + s * (k * 1.2 - 0.6), v.z + s * 1.6 + cs * (k * 1.2 - 0.6), true);
+            o.invest = true; n.cops[k] = o; repl[k]++; replT[k] = 0;
+          }
+        }
         const walk: WalkFn = (w, tx, tz, wdt) => this.walk(w as Officer, tx, tz, wdt, world);
         // Befragt wird vom zweiten Beamten; fällt er aus, übernimmt der erste
         const asker = [n.cops[1], n.cops[0]].find((o) => o && o.state === 'run' && this.police.officers.includes(o));
         n.cops.forEach((o, k) => {
-          if (!this.police.officers.includes(o)) return;
+          if (!this.police.officers.includes(o) || o.hp <= 0) return;
           alive++;
           if (o.state !== 'run') return;
           if (c && !c.done && k < 2) { c.drive(k as 0 | 1, o, dt, walk); return; } // erst absperren
@@ -234,12 +261,12 @@ export class Investigations {
           } else if (c) c.drive(1, o, dt, walk); // steht an der Absperrung Wache
         });
         if (c) {
-          if (!c.done && (alive < 2 || n.t > 45)) c.placeAll(); // Beamter ausgefallen oder aufgehalten: Rest steht sofort
+          if (!c.done && ((alive < 2 && !pending) || n.t > 75)) c.placeAll(); // endgültig ausgefallen (kein Ersatz mehr) oder aufgehalten: Rest steht sofort
           c.update(dt);
           if (c.done) n.secured = (n.secured ?? 0) + dt;
         }
         const busy = !!n.witness || (!!this.witnesses && this.witnesses.witnessesAt(n.x, n.z, WITNESS_REACH).length > 0); // erst alle Zeugen befragen
-        if (((n.secured ?? 0) > INVESTIGATE_TIME * 0.6 && !busy) || (n.t > 120 && !n.witness) || n.t > 180 || alive === 0) { this.endQuestion(n); n.phase = 'back'; n.t = 0; for (const o of n.cops) o.human.crouch(0); }
+        if (((n.secured ?? 0) > INVESTIGATE_TIME * 0.6 && !busy) || (n.t > 120 && !n.witness) || n.t > 180 || (alive === 0 && !pending)) { this.endQuestion(n); n.phase = 'back'; n.t = 0; for (const o of n.cops) o.human.crouch(0); }
       } else if (n.phase === 'back') {
         v.update(dt, { throttle: 0, steer: 0, handbrake: true }, world);
         this.police.setBeaconPhase(n.cop, lamp);
@@ -249,7 +276,7 @@ export class Investigations {
           if (this.walk(o, v.x, v.z, dt, world) || Math.hypot(o.x - v.x, o.z - v.z) < 2.2) { this.removeCop(o); } else waiting++;
         }
         n.cordon?.update(dt);
-        if (n.cordon && (waiting === 0 || n.t > 20)) this.dropCones(n);
+        if (n.cordon && (waiting === 0 || n.t > 20)) this.dropCones(n, true); // Kegel und Band bleiben noch kurz stehen
         if (waiting === 0 || n.t > 20) { for (const o of n.cops) if (this.police.officers.includes(o)) this.removeCop(o); n.phase = 'leave'; n.t = 0; }
       } else {
         if (!n.away) {
@@ -276,5 +303,7 @@ export class Investigations {
   clear() {
     for (const n of this.list) { this.endQuestion(n); for (const o of n.cops) this.removeCop(o); this.dropCones(n); }
     this.list.length = 0;
+    for (const l of this.lingering) l.c.dispose();
+    this.lingering.length = 0;
   }
 }

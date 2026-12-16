@@ -30,6 +30,7 @@ export interface RidingEnv {
 export function createRiding(env: RidingEnv) {
   const { pressed } = env;
   let lastStopAnnounced = '';
+  let lastNextAnnounced = '';
   /** Aussteigen an (x, z) mit Blickrichtung. */
   const getOut = (x: number, z: number, heading: number) => {
     const p = env.player();
@@ -99,6 +100,10 @@ export function createRiding(env: RidingEnv) {
     env.player().position.set(b.x, b.group.position.y, b.z);
     const stop = nextBusStop(b);
     const stopTxt = stop ? ` · Haltestelle ${stopName(stop.x, stop.z)} in ${Math.round(stop.d)} m` : '';
+    if (stop && stop.d >= 9 && stop.d < 150) { // Ansage vor der Haltestelle
+      const key = `${Math.round(stop.x)},${Math.round(stop.z)}`;
+      if (key !== lastNextAnnounced) { lastNextAnnounced = key; env.banner('NÄCHSTE HALTESTELLE ' + stopName(stop.x, stop.z).toUpperCase()); }
+    }
     if (stop && stop.d < 9 && b.speed < 1.5) {
       const key = `${Math.round(stop.x)},${Math.round(stop.z)}`;
       if (key !== lastStopAnnounced) { lastStopAnnounced = key; env.banner('HALTESTELLE ' + stopName(stop.x, stop.z).toUpperCase()); }

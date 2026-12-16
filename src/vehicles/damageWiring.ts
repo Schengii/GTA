@@ -104,7 +104,7 @@ export function createVehicleDamage(env: DamageEnv) {
         const t = (fireTick.get(v) ?? 0) - dt;
         if (t <= 0) {
           const dark = v.wrecked || v.hp < 20;
-          if (v.wrecked) particles.flames(v.x, 0.9, v.z, v.burn > 10 ? Math.min(1, v.burn / 600) : v.burn / 10); // Flammen schwinden beim Löschen
+          if (v.wrecked && !v.site) particles.flames(v.x, 0.9, v.z, v.burn > 10 ? Math.min(1, v.burn / 600) : v.burn / 10); // Flammen schwinden beim Löschen
           else particles.smoke(v.x + Math.sin(v.heading) * 1.4, v.z + Math.cos(v.heading) * 1.4, 1.0, dark ? 0x222222 : 0xbbbbbb);
           fireTick.set(v, 0.08);
         } else fireTick.set(v, t);

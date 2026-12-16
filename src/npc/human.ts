@@ -173,9 +173,9 @@ export function createHuman(opts: HumanOpts): Human {
       const k = 1 - Math.exp(-dt * 7);
       cur += (speed - cur) * k;
       if (Math.abs(cur - speed) < 0.02) cur = speed;
-      const v = cur, amp = Math.min(1, v / 1.4), run = THREE.MathUtils.clamp((v - 3) / 2.5, 0, 1);
+      const v = cur, amp = Math.min(1, v / 1.4), run = THREE.MathUtils.clamp((v - 2.2) / 2, 0, 1), sprint = THREE.MathUtils.clamp((v - 5.5) / 3.5, 0, 1);
       // Schrittlänge wächst mit dem Tempo; die Schrittfrequenz folgt daraus, damit die Füße nicht über den Boden rutschen
-      const legAmp = Math.min(0.78, 0.22 + 0.17 * v) * gait.stride;
+      const legAmp = (0.62 * (1 - Math.exp(-v / 1.6)) + 0.2 * sprint) * gait.stride; // sättigt: Gehen ~40°, Joggen ~65°, Sprint ~95° Spreizung
       const stepLen = 2 * legLen * s * Math.sin(legAmp) * (1 + 0.65 * run);
       phase += v > 0.01 ? (Math.PI * v / Math.max(0.25, stepLen)) * dt : 0;
       idle += dt;
@@ -183,7 +183,7 @@ export function createHuman(opts: HumanOpts): Human {
       const sw = sn * legAmp * amp;
       legL.rotation.x = sw; legR.rotation.x = -sw;
       // Knie: stark gebeugt in der Schwungphase (Bein zieht nach vorn), kurz nachgebend beim Aufsetzen, sonst fast gestreckt
-      const swingK = (0.72 + 0.65 * run) * amp, load = 0.13 * amp * (1 - run);
+      const swingK = (0.72 + 0.65 * run + 0.35 * sprint) * amp, load = 0.13 * amp * (1 - run);
       const knee = (ph: number) => 0.05 + swingK * Math.pow(Math.max(0, -Math.cos(ph - 0.3)), 1.3) + load * Math.pow(Math.max(0, -Math.sin(ph - 0.5)), 2);
       kneeL.rotation.x = knee(phase); kneeR.rotation.x = knee(phase + Math.PI);
       // Becken dreht mit dem vorderen Bein, Schultern dagegen; Seitneigung über dem Standbein; leichte Vorlage, beim Laufen mehr
@@ -193,9 +193,9 @@ export function createHuman(opts: HumanOpts): Human {
       const breath = Math.sin(idle * 1.6) * 0.012 * (1 - amp);
       spine.rotation.y = 0.2 * twist;
       spine.rotation.z = -0.045 * gait.sway * cs * amp;
-      spine.rotation.x = gait.posture + 0.04 * amp + 0.2 * run + breath;
+      spine.rotation.x = gait.posture + 0.04 * amp + 0.14 * run + 0.12 * sprint + breath;
       // Arme schwingen gegengleich zum Bein, nach vorn weiter als nach hinten, leicht vom Körper weg; Ellbogen beugen sich beim Vorschwingen
-      const armSw = -sn * (0.42 + 0.35 * run) * gait.arm * amp;
+      const armSw = -sn * (0.42 + 0.35 * run + 0.2 * sprint) * gait.arm * amp;
       const fwd = (a: number) => (a < 0 ? a * 1.2 : a * 0.75);
       armL.rotation.x = fwd(armSw); armR.rotation.x = fwd(-armSw);
       armL.rotation.z = -gait.armOut - 0.06 * run; armR.rotation.z = gait.armOut + 0.06 * run;

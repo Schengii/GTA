@@ -7,7 +7,7 @@ import * as THREE from 'three';
 import { merge, vbox, type Geo } from '../render/vcGeo';
 import { PLATFORM_HALF, RING_HALF, pillarSpots, ringAt, ringLine } from '../world/ringLine';
 import { terrainHeight } from '../world/terrain';
-import { buildCar, type Livery } from './train';
+import { buildCar, setDoorOpen, type Livery } from './train';
 
 export const RING_SPEED = 30;
 const ACCEL = 1.6, BRAKE = 1.4, DWELL = 18;
@@ -75,6 +75,10 @@ export class RingTrain {
   dwell = DWELL;
   target = 0;
   onAnnounce: ((text: string, from: RingTrain) => void) | null = null;
+  /** Türsignal am Halt (`open` bei Ankunft, sonst kurz vor der Abfahrt), für den Ton. */
+  onDoors: ((open: boolean, x: number, z: number) => void) | null = null;
+  private closeWarned = true;
+  private doorK = 0;
   /** Gegenüber auf dem Ring (zweiter Zug ohne eigenes Bauwerk); der erste Zug bewegt ihn mit. */
   readonly twin: RingTrain | null = null;
   private sectors: { mesh: THREE.Mesh; x: number; z: number }[] = [];
@@ -161,21 +165,26 @@ export class RingTrain {
     const { stations, length } = ringLine();
     if (this.dwell > 0) {
       this.dwell -= dt;
+      if (this.dwell < 4 && !this.closeWarned) { this.closeWarned = true; this.onDoors?.(false, this.cars[0].x, this.cars[0].z); }
       if (this.dwell <= 0) {
         this.target = (this.target + 1) % stations.length;
         this.onAnnounce?.(`ABFAHRT – NÄCHSTER HALT ${stations[this.target].name.toUpperCase()}`, this);
       }
     } else {
       const left = this.nextStop.dist;
-      this.speed += Math.max(-BRAKE * dt, Math.min(ACCEL * dt, Math.min(RING_SPEED, Math.sqrt(2 * BRAKE * left) + 0.3) - this.speed));
-      if (left <= Math.max(0.4, this.speed * dt)) {
-        this.s = stations[this.target].s; this.speed = 0; this.dwell = DWELL;
+      this.speed += Math.max(-BRAKE * dt, Math.min(ACCEL * dt, Math.min(RING_SPEED, Math.sqrt(2 * BRAKE * 0.75 * Math.max(0, left)) + 0.15 * Math.min(1, left)) - this.speed)); // weich bis zum Halt
+      if (left <= Math.max(0.08, this.speed * dt)) {
+        this.s = stations[this.target].s; this.speed = 0; this.dwell = DWELL; this.closeWarned = false; this.onDoors?.(true, this.cars[0].x, this.cars[0].z);
         this.onAnnounce?.(`ANKUNFT ${stations[this.target].name.toUpperCase()}`, this);
       } else this.s = (this.s + this.speed * dt) % length;
     }
     this.place();
+    {
+      const open = this.speed === 0 && this.dwell > 3.2 && this.dwell < DWELL - 0.8, k = Math.max(0, Math.min(1, this.doorK + (open ? 1 : -1) * dt * 0.65));
+      if (k !== this.doorK) { this.doorK = k; for (const c of this.cars) setDoorOpen(c.group, k); }
+    }
     for (const sec of this.sectors) sec.mesh.visible = Math.hypot(sec.x - px, sec.z - pz) < REACH;
     for (const car of this.cars) car.group.visible = Math.hypot(car.x - px, car.z - pz) < REACH;
-    if (this.twin) { this.twin.onAnnounce = this.onAnnounce; this.twin.update(dt, px, pz); }
+    if (this.twin) { this.twin.onAnnounce = this.onAnnounce; this.twin.onDoors = this.onDoors; this.twin.update(dt, px, pz); }
   }
 }

@@ -4,7 +4,7 @@ import { createHuman, type Human, randomLook } from '../npc/human';
 import { SHOPS, type ShopKind } from '../gameplay/shops';
 import { VEHICLE_SPECS, Vehicle } from '../vehicles/vehicle';
 import { CLERK_Z, ROOM, type Interior, GUESTS, guestSip } from './interiorLayout';
-import { extrudeZ, merge, rod, vbox, vcyl } from '../render/vcGeo';
+import { extrudeZ, type Geo, merge, rod, vbox, vcyl } from '../render/vcGeo';
 import { detailGeometry } from './interiorDetails';
 export * from './interiorLayout';
 
@@ -28,6 +28,7 @@ const THEME: Record<ShopKind, { wall: number; floor: number; accent: number }> =
   prison: { wall: 0x8c9096, floor: 0x55585d, accent: 0xe0a21f },
   market: { wall: 0xe8dcc0, floor: 0x9a8a68, accent: 0x3fa34d },
   police: { wall: 0xc9d3de, floor: 0x4a4f58, accent: 0x2a6bff },
+  fire: { wall: 0xe6e2da, floor: 0x6a6e74, accent: 0xc8281c },
   bounty: { wall: 0xb89a72, floor: 0x4a3422, accent: 0x7a1f1a },
   military: { wall: 0x7d8468, floor: 0x4a4f3c, accent: 0x6b8e3a },
   airport: { wall: 0xdfe6ee, floor: 0x9aa3ad, accent: 0x2f80e0 },
@@ -266,6 +267,253 @@ function dressPrivateRoom(group: THREE.Group, kind: 'house' | 'office' | 'school
   }
 }
 
+/** Gefängnis: Betonraum mit Sockelanstrich, gesicherter Schalter hinter Panzerglas, Metalldetektor, zwei geschlossene Zellen, Besucherbank, Dienstschreibtisch. */
+function addPrisonRoom(group: THREE.Group) {
+  const { hx, hz, h } = ROOM;
+  const steel = 0x2a2c30, conc = 0x7d8288, band = 0x3f4a47, yel = 0xe0a21f;
+  // Boden mit Fliesenfugen, Besucherlinie, Wände mit Sockelanstrich
+  group.add(canvasPlane(hx * 2 - 0.1, hz * 2 - 0.1, 256, 256, (g) => {
+    g.fillStyle = '#5b5e63'; g.fillRect(0, 0, 256, 256);
+    g.strokeStyle = '#4a4d52'; g.lineWidth = 3; for (let k = 0; k <= 4; k++) { g.beginPath(); g.moveTo(k * 64, 0); g.lineTo(k * 64, 256); g.moveTo(0, k * 64); g.lineTo(256, k * 64); g.stroke(); }
+    for (let k = 0; k < 90; k++) { g.fillStyle = k % 2 ? '#64676c' : '#505358'; g.fillRect((k * 53) % 250, (k * 91) % 250, 3, 2); }
+  }, 0, 0.115, 0, { rotX: -Math.PI / 2, repeat: [5, 3.5] }));
+  group.add(box(hx * 2 - 0.4, 0.012, 0.14, yel, 0, 0.125, 0.55)); // Besucherlinie
+  group.add(box(0.14, 0.012, 3.6, yel, 0.6, 0.125, 3.4), box(0.14, 0.012, 3.6, yel, -0.6, 0.125, 3.4)); // Laufweg zum Schalter
+  group.add(box(hx * 2 - 0.04, 1.3, 0.06, band, 0, 0.75, -hz + 0.05), box(0.06, 1.3, hz * 2 - 0.04, band, -hx + 0.05, 0.75, 0), box(0.06, 1.3, hz * 2 - 0.04, band, hx - 0.05, 0.75, 0));
+  for (const s of [-1, 1]) group.add(box(hx - 1.2, 1.3, 0.06, band, s * (hx / 2 + 0.6), 0.75, hz - 0.05)); // Frontwand mit Lücke für die Tür
+  group.add(box(hx * 2 - 0.04, 0.05, 0.08, yel, 0, 1.42, -hz + 0.06), box(0.08, 0.05, hz * 2 - 0.04, yel, -hx + 0.06, 1.42, 0), box(0.08, 0.05, hz * 2 - 0.04, yel, hx - 0.06, 1.42, 0)); // Zierlinie
+  // Decke: Betonbalken, vergitterte Lampen, Kuppelkameras
+  for (const z of [-3.4, 0, 3.4]) group.add(box(hx * 2 - 0.1, 0.22, 0.3, 0x6d7177, 0, h - 0.12, z));
+  for (const [x, z] of [[-4.6, -1.6], [4.6, -1.6], [-4.6, 2.2], [4.6, 2.2], [0, 3.6]] as const) {
+    group.add(glowBox(1.0, 0.06, 0.34, 0xfff6e0, x, h - 0.26, z));
+    group.add(box(1.1, 0.04, 0.04, steel, x, h - 0.3, z - 0.18), box(1.1, 0.04, 0.04, steel, x, h - 0.3, z + 0.18)); // Schutzgitter
+  }
+  for (const [x, z] of [[-hx + 0.35, -hz + 0.35], [hx - 0.35, -hz + 0.35], [hx - 0.35, hz - 0.35], [-hx + 0.35, hz - 0.35]] as const) {
+    group.add(box(0.28, 0.16, 0.28, steel, x, h - 0.3, z), glowBox(0.06, 0.06, 0.06, 0xff2a1a, x, h - 0.36, z));
+  }
+  // Sichtfenster hinter dem Schalter: Panzerglas im Stahlrahmen mit Sprechgitter und Durchreiche
+  group.add(glassBox(5.4, 0.95, 0.05, 0, 1.62, CLERK_Z + 1.9, 0x9fc0cc, 0.28));
+  for (const x of [-2.7, 0, 2.7]) group.add(box(0.08, 1.0, 0.08, steel, x, 1.62, CLERK_Z + 1.9));
+  group.add(box(5.5, 0.06, 0.1, steel, 0, 2.12, CLERK_Z + 1.9), box(5.5, 0.06, 0.1, steel, 0, 1.12, CLERK_Z + 1.9));
+  for (let k = 0; k < 6; k++) group.add(box(0.03, 0.18, 0.02, steel, -0.15 + k * 0.06, 1.55, CLERK_Z + 1.93)); // Sprechgitter
+  group.add(box(0.5, 0.05, 0.3, 0x9aa0a6, 1.4, 1.18, CLERK_Z + 1.72)); // Durchreiche
+  // Schlüsselschrank, Hausordnung, Notrufmelder und Feuerlöscher an der Rückwand
+  group.add(box(1.5, 1.1, 0.14, 0x4a5258, -5.2, 2.0, -hz + 0.16));
+  for (let r = 0; r < 3; r++) for (let k = 0; k < 6; k++) group.add(box(0.07, 0.1, 0.04, yel, -5.85 + k * 0.23, 1.72 + r * 0.28, -hz + 0.25));
+  group.add(canvasPlane(1.5, 1.05, 256, 180, (g) => {
+    g.fillStyle = '#f2ecd8'; g.fillRect(0, 0, 256, 180); g.fillStyle = '#7a1f1a'; g.fillRect(0, 0, 256, 34);
+    g.fillStyle = '#fff'; g.font = '700 24px sans-serif'; g.textAlign = 'center'; g.fillText('HAUSORDNUNG', 128, 25);
+    g.fillStyle = '#2a2c30'; g.textAlign = 'left'; g.font = '600 16px sans-serif';
+    ['1. Besuchszeit nur mit Anmeldung', '2. Keine Gegenstände übergeben', '3. Anweisungen der Wärter folgen', '4. Fluchtversuch: Strafverlängerung'].forEach((t, i) => g.fillText(t, 10, 62 + i * 30, 236));
+  }, 3.6, 2.35, -hz + 0.12));
+  group.add(box(0.3, 0.55, 0.2, 0xd0202a, 6.9, 1.5, -hz + 0.2), box(0.1, 0.1, 0.1, 0x2a2c30, 6.9, 1.9, -hz + 0.34)); // Feuerlöscher
+  group.add(box(0.28, 0.34, 0.1, 0xd0202a, 6.2, 1.6, -hz + 0.12), glowBox(0.12, 0.12, 0.04, 0xff4a3a, 6.2, 1.6, -hz + 0.19)); // Notruftaster
+  // Metalldetektor am Eingang (durchgehbar), Gitter an der Tür
+  for (const s of [-1, 1]) group.add(box(0.14, 2.3, 0.5, 0x9aa0a6, s * 0.95, 1.25, 2.7));
+  group.add(box(2.04, 0.22, 0.5, 0x9aa0a6, 0, 2.4, 2.7), glowBox(0.5, 0.08, 0.04, 0x30ff60, 0, 2.4, 2.44));
+  // Zellen: abgeschlossene Räume (Mauer, Trennwand), Gitterfront mit Tür, Stockbett, Toilette, Waschbecken, Fenster
+  for (const [zc, side] of [[1.2, 1], [3.4, -1]] as const) {
+    group.add(box(4.0, 2.7, 0.18, conc, -6.0, 1.45, zc - side * 1.1 - (side > 0 ? 0 : 0) )); // Wand zur Gangseite (Zelle 1: Nord, Zelle 2: Süd)
+    for (const k of [0, 1]) group.add(box(0.07, 0.05, 2.1, steel, -4.0, 0.6 + k * 0.9, zc)); // Querstreben
+    group.add(box(0.12, 0.12, 2.2, steel, -4.0, 2.7, zc), box(0.12, 0.12, 2.2, steel, -4.0, 0.14, zc));
+    group.add(box(0.14, 0.9, 0.14, 0x40454b, -3.94, 1.1, zc + 0.78), glowBox(0.05, 0.05, 0.05, 0xff3a2a, -3.86, 1.5, zc + 0.78)); // Schloss
+    // Stockbett an der Außenwand
+    for (const y of [0.42, 1.3]) { group.add(box(0.85, 0.08, 1.9, 0x5a5e66, -7.45, y, zc), box(0.8, 0.12, 1.8, 0x5a6a8a, -7.45, y + 0.1, zc), box(0.7, 0.08, 0.4, 0xf2f2f2, -7.45, y + 0.2, zc + (side > 0 ? 0.6 : -0.6))); }
+    for (const [dx, dz] of [[-0.4, -0.93], [0.4, -0.93], [-0.4, 0.93], [0.4, 0.93]]) group.add(box(0.06, 1.7, 0.06, steel, -7.45 + dx, 0.95, zc + dz));
+    group.add(box(0.5, 0.05, 0.06, steel, -6.9, 0.7, zc - 0.4), box(0.5, 0.05, 0.06, steel, -6.9, 1.0, zc - 0.4), box(0.5, 0.05, 0.06, steel, -6.9, 1.3, zc - 0.4)); // Leiter
+    // Toilette und Waschbecken aus Edelstahl an der Gangwand
+    const wz = zc - side * 0.78;
+    group.add(box(0.42, 0.42, 0.4, 0xb8bcc2, -5.0, 0.35, wz), box(0.4, 0.08, 0.36, 0xdadde0, -5.0, 0.6, wz), box(0.38, 0.3, 0.1, 0xb8bcc2, -5.0, 0.85, zc - side * 0.97));
+    group.add(box(0.5, 0.2, 0.36, 0xb8bcc2, -6.1, 0.95, wz), box(0.06, 0.16, 0.06, 0x80848a, -6.1, 1.12, zc - side * 0.94), box(0.5, 0.4, 0.03, 0xc8d0d6, -6.1, 1.5, zc - side * 0.99)); // Waschbecken, Spiegel
+    // vergittertes Fenster mit Tageslicht, Strichliste, Zellennummer
+    group.add(glowBox(0.04, 0.4, 0.7, 0xbfdcec, -hx + 0.1, 2.5, zc), ...[-0.2, 0, 0.2].map((o) => box(0.05, 0.42, 0.04, steel, -hx + 0.13, 2.5, zc + o)));
+    group.add(canvasPlane(0.7, 0.45, 128, 80, (g) => { g.fillStyle = '#80868c'; g.fillRect(0, 0, 128, 80); g.strokeStyle = '#2a2c30'; g.lineWidth = 3; for (let r = 0; r < 3; r++) for (let k = 0; k < 4; k++) { const x = 12 + k * 28 + (r % 2) * 4, y = 12 + r * 22; g.beginPath(); g.moveTo(x, y); g.lineTo(x, y + 16); g.stroke(); g.beginPath(); g.moveTo(x + 6, y); g.lineTo(x + 6, y + 16); g.stroke(); } }, -hx + 0.07, 1.9, zc - 0.6 * side, { rotY: Math.PI / 2 }));
+    group.add(canvasPlane(0.5, 0.22, 128, 56, (g) => { g.fillStyle = '#e8e8e0'; g.fillRect(0, 0, 128, 56); g.fillStyle = '#2a2c30'; g.font = '700 34px sans-serif'; g.textAlign = 'center'; g.fillText(`ZELLE ${side > 0 ? 1 : 2}`, 64, 40, 120); }, -3.9, 2.45, zc - 0.7, { rotY: Math.PI / 2 }));
+  }
+  group.add(box(4.0, 2.7, 0.18, conc, -6.0, 1.45, 2.3)); // Trennwand zwischen den Zellen
+  // Besucherbank an der rechten Wand, Dienstschreibtisch mit Bildschirm, Stuhl, Aktenschrank mit Schubladen, Spinde
+  group.add(box(0.45, 0.07, 2.0, 0x6a5a48, 7.45, 0.5, 3.5), box(0.07, 0.5, 2.0, 0x6a5a48, 7.7, 0.8, 3.5), box(0.06, 0.5, 0.06, steel, 7.45, 0.25, 2.6), box(0.06, 0.5, 0.06, steel, 7.45, 0.25, 4.4));
+  group.add(box(0.5, 0.35, 0.05, steel, 4.8, 1.15, 1.8), box(0.44, 0.28, 0.02, 0x5a8aa8, 4.8, 1.15, 1.77), box(0.1, 0.12, 0.1, steel, 4.8, 0.99, 1.85), box(0.4, 0.03, 0.14, 0x40454b, 4.8, 0.94, 2.1)); // Bildschirm, Tastatur
+  group.add(box(0.5, 0.06, 0.5, steel, 4.8, 0.55, 2.7), box(0.46, 0.5, 0.06, steel, 4.8, 0.85, 2.92), box(0.06, 0.5, 0.06, steel, 4.8, 0.25, 2.7)); // Stuhl
+  group.add(box(0.3, 0.02, 0.22, 0xe8e4d4, 4.3, 0.93, 2.2), box(0.1, 0.1, 0.1, 0xc9302c, 5.3, 0.97, 2.3)); // Akte, Stempel
+  for (let k = 0; k < 3; k++) group.add(box(0.8, 0.02, 0.04, 0x1f2226, 6.8, 0.25 + k * 0.5, 0.74), box(0.2, 0.04, 0.04, 0xb8bcc2, 6.8, 0.3 + k * 0.5, 0.78)); // Schubladenfugen und Griffe
+  for (let k = 0; k < 4; k++) { group.add(box(0.5, 1.9, 0.05, 0x4a5a6a, 7.55, 1.05, -3.9 + k * 0.52), box(0.04, 0.2, 0.04, 0xc8ccd0, 7.5, 1.1, -3.75 + k * 0.52)); } // Spinde
+  group.add(box(0.3, 0.5, 0.3, 0x3a3e44, 5.4, 0.35, 4.5), box(0.28, 0.04, 0.28, 0x1f2226, 5.4, 0.62, 4.5)); // Mülleimer
+}
+
+/** Polizeiwache: Empfangstresen hinter Glas, Fahndungstafel, Waffenschrank, Beweisspinde, Erfassungstisch, zwei geschlossene Zellen, Dienstplätze, Wartebank. */
+function addPoliceRoom(group: THREE.Group) {
+  const { hx, hz, h } = ROOM;
+  const blue = 0x1b3d7a, navy = 0x14284e, steel = 0x2a2c30, conc = 0x7d8288, white = 0xf2f4f6;
+  const p: Geo[] = [];
+  // Boden mit Fliesenfugen, blauer Läufer von der Tür zum Tresen, Fußmatte
+  group.add(canvasPlane(hx * 2 - 0.1, hz * 2 - 0.1, 256, 256, (g) => {
+    g.fillStyle = '#8f969e'; g.fillRect(0, 0, 256, 256);
+    g.strokeStyle = '#7b828a'; g.lineWidth = 3; for (let k = 0; k <= 4; k++) { g.beginPath(); g.moveTo(k * 64, 0); g.lineTo(k * 64, 256); g.moveTo(0, k * 64); g.lineTo(256, k * 64); g.stroke(); }
+    for (let k = 0; k < 80; k++) { g.fillStyle = k % 2 ? '#99a0a8' : '#848b93'; g.fillRect((k * 53) % 250, (k * 91) % 250, 3, 2); }
+  }, 0, 0.115, 0, { rotX: -Math.PI / 2, repeat: [5, 3.5] }));
+  p.push(vbox(2.0, 0.012, 6.6, 0, 0.125, 1.75, blue), vbox(0.07, 0.014, 6.6, -1.05, 0.126, 1.75, white), vbox(0.07, 0.014, 6.6, 1.05, 0.126, 1.75, white), vbox(1.8, 0.015, 1.0, 0, 0.127, 4.9, 0x2a2c30));
+  // Wände: blauer Sockel mit weißer Leiste
+  p.push(vbox(hx * 2 - 0.04, 1.1, 0.06, 0, 0.65, -hz + 0.05, blue), vbox(0.06, 1.1, hz * 2 - 0.04, -hx + 0.05, 0.65, 0, blue), vbox(0.06, 1.1, hz * 2 - 0.04, hx - 0.05, 0.65, 0, blue));
+  for (const s of [-1, 1]) p.push(vbox(hx - 1.2, 1.1, 0.06, s * (hx / 2 + 0.6), 0.65, hz - 0.05, blue));
+  p.push(vbox(hx * 2 - 0.04, 0.05, 0.08, 0, 1.22, -hz + 0.06, white), vbox(0.08, 0.05, hz * 2 - 0.04, -hx + 0.06, 1.22, 0, white), vbox(0.08, 0.05, hz * 2 - 0.04, hx - 0.06, 1.22, 0, white));
+  // Decke: Balken, Leuchtpaneele, Kuppelkameras
+  for (const z of [-3.4, 3.4]) p.push(vbox(hx * 2 - 0.1, 0.16, 0.25, 0, h - 0.1, z, 0xdfe3e8));
+  for (const [x, z] of [[-4.6, 0.4], [4.6, 0.4], [-4.6, 3.6], [4.6, 3.6], [0, 3.4], [0, -3.6]] as const) group.add(glowBox(1.2, 0.05, 0.45, 0xfff6e0, x, h - 0.05, z));
+  for (const [x, z] of [[-hx + 0.4, -hz + 0.4], [hx - 0.4, hz - 0.4]] as const) { p.push(vcyl(0.14, 0.14, 0.1, x, h - 0.4, z, steel, 10)); group.add(glowBox(0.05, 0.05, 0.05, 0xff2a1a, x, h - 0.43, z + 0.1)); }
+  // Tresen: Sicherheitsglas, Rahmen, Sprechgitter; Bildschirm, Klingel, Formulare; Nummernautomat
+  group.add(glassBox(5.4, 0.8, 0.04, 0, 1.55, CLERK_Z + 1.8, 0x9fc0cc, 0.3));
+  p.push(vbox(5.5, 0.05, 0.08, 0, 1.15, CLERK_Z + 1.8, steel), vbox(5.5, 0.05, 0.08, 0, 1.97, CLERK_Z + 1.8, steel), ...[-2.7, 0, 2.7].map((x) => vbox(0.06, 0.85, 0.06, x, 1.55, CLERK_Z + 1.8, steel)));
+  for (let k = 0; k < 6; k++) p.push(vbox(0.03, 0.16, 0.02, -0.15 + k * 0.06, 1.35, CLERK_Z + 1.83, steel));
+  p.push(vbox(0.5, 0.34, 0.04, 1.3, 1.36, CLERK_Z + 0.75, 0x14171c), vbox(0.1, 0.1, 0.1, 1.3, 1.22, CLERK_Z + 0.8, steel), vcyl(0.06, 0.07, 0.05, -1.4, 1.15, CLERK_Z + 1.35, 0xd8b23a, 10), vbox(0.4, 0.04, 0.3, -0.5, 1.17, CLERK_Z + 1.3, 0xe8e4d4));
+  group.add(glowBox(0.44, 0.27, 0.01, 0x5a8aa8, 1.3, 1.36, CLERK_Z + 0.78));
+  p.push(vbox(0.34, 1.0, 0.34, -3.4, 0.62, -1.0, navy), vbox(0.3, 0.24, 0.06, -3.4, 1.0, -0.82, 0xe8e4d4));
+  group.add(glowBox(0.22, 0.1, 0.02, 0x40e070, -3.4, 1.0, -0.78));
+  // Rückwand links: Wappen, Waffenschrank mit Gewehren hinter Glas, Flaggen
+  group.add(canvasPlane(1.4, 1.4, 256, 256, (g) => {
+    g.fillStyle = '#d8b23a'; g.beginPath(); g.arc(128, 128, 120, 0, 7); g.fill();
+    g.fillStyle = '#1b3d7a'; g.beginPath(); g.arc(128, 128, 98, 0, 7); g.fill();
+    g.fillStyle = '#f2f4f6'; g.beginPath(); for (let k = 0; k < 10; k++) { const a = -Math.PI / 2 + (k * Math.PI) / 5, r = k % 2 ? 36 : 82; g.lineTo(128 + Math.cos(a) * r, 120 + Math.sin(a) * r); } g.closePath(); g.fill();
+    g.fillStyle = '#fff'; g.font = '700 28px sans-serif'; g.textAlign = 'center'; g.fillText('POLIZEI', 128, 222);
+  }, -5.5, 3.05, -hz + 0.06, { basic: true }));
+  p.push(vbox(2.6, 2.2, 0.5, -6.0, 1.2, -hz + 0.35, 0x2f3338), vbox(2.7, 0.08, 0.55, -6.0, 2.34, -hz + 0.35, steel));
+  group.add(glassBox(2.3, 1.9, 0.04, -6.0, 1.25, -hz + 0.64, 0x9fc0cc, 0.28), glowBox(0.1, 0.1, 0.03, 0xff3a2a, -4.85, 1.25, -hz + 0.67));
+  for (let k = 0; k < 5; k++) p.push(vbox(0.06, 1.4, 0.08, -6.9 + k * 0.45, 1.3, -hz + 0.5, 0x1a1c20), vbox(0.07, 0.55, 0.1, -6.9 + k * 0.45, 0.7, -hz + 0.5, 0x6a4a2a));
+  for (const [x, c1, c2] of [[-3.2, 0x151515, 0xc8281c], [-4.1, 0x1b3d7a, 0xf2f2f2]] as const) { // Fahnen an Standfuß
+    p.push(vcyl(0.2, 0.22, 0.05, x, 0.1, -hz + 0.45, steel, 12), vcyl(0.03, 0.035, 2.9, x, 0.1, -hz + 0.45, 0xc8ccd0, 8));
+    [c1, c2, c1 === 0x151515 ? 0xf2c200 : 0xf2f2f2].forEach((col, r) => p.push(vbox(0.8, 0.22, 0.03, x + 0.42, 2.7 - r * 0.22, -hz + 0.45, col)));
+  }
+  // Rückwand rechts: Fahndungstafel, Erfassungstisch mit Fingerabdruckleser, Größenskala
+  group.add(canvasPlane(4.2, 1.7, 420, 170, (g) => {
+    g.fillStyle = '#1b2f55'; g.fillRect(0, 0, 420, 170); g.fillStyle = '#c8281c'; g.fillRect(0, 0, 420, 28);
+    g.fillStyle = '#fff'; g.font = '700 22px sans-serif'; g.textAlign = 'center'; g.fillText('GESUCHT', 210, 22);
+    for (let k = 0; k < 5; k++) {
+      const x = 12 + k * 80;
+      g.fillStyle = k % 2 ? '#f2e6c8' : '#e8dcb0'; g.fillRect(x, 40, 70, 112);
+      g.fillStyle = '#6a5a48'; g.beginPath(); g.arc(x + 35, 76, 17, 0, 7); g.fill(); g.fillRect(x + 12, 94, 46, 28);
+      g.fillStyle = '#7a1f1a'; g.font = '700 12px sans-serif'; g.fillText(['$ 5.000', '$ 12.000', '$ 2.500', '$ 20.000', '$ 8.000'][k], x + 35, 142, 64);
+    }
+  }, 5.4, 2.4, -hz + 0.06, { basic: true }));
+  p.push(vbox(1.8, 0.85, 0.7, 5.2, 0.55, -hz + 0.5, 0x6a6e74), vbox(1.9, 0.06, 0.8, 5.2, 1.0, -hz + 0.5, 0xdfe3e8), vbox(0.5, 0.34, 0.04, 5.8, 1.2, -hz + 0.6, 0x14171c), vbox(0.4, 0.03, 0.28, 4.6, 1.04, -hz + 0.5, steel));
+  group.add(glowBox(0.3, 0.02, 0.2, 0x30c0ff, 4.6, 1.06, -hz + 0.5), glowBox(0.44, 0.27, 0.01, 0x5a8aa8, 5.8, 1.2, -hz + 0.63));
+  group.add(canvasPlane(0.8, 2.0, 64, 160, (g) => { g.fillStyle = '#e8e4d4'; g.fillRect(0, 0, 64, 160); g.fillStyle = '#2a2c30'; g.font = '600 9px sans-serif'; for (let k = 0; k < 9; k++) { g.fillRect(0, 8 + k * 17, k % 2 ? 16 : 28, 2); if (!(k % 2)) g.fillText(String(200 - k * 10), 32, 16 + k * 17); } }, 2.85, 1.35, -hz + 0.06, { basic: true }));
+  // Beweisspinde an der rechten Wand
+  for (let k = 0; k < 5; k++) {
+    const z = -4.75 + k * 0.7;
+    p.push(vbox(0.55, 2.0, 0.66, hx - 0.3, 1.1, z, 0x4a5a6a), vbox(0.03, 1.8, 0.6, hx - 0.59, 1.1, z, 0x56677a), vbox(0.04, 0.22, 0.04, hx - 0.61, 1.1, z + 0.22, 0xc8ccd0));
+    for (let v = 0; v < 3; v++) p.push(vbox(0.03, 0.03, 0.34, hx - 0.6, 1.75 + v * 0.07, z, 0x1f2226));
+    p.push(vbox(0.03, 0.14, 0.2, hx - 0.6, 0.35, z - 0.15, 0xe8e4d4));
+  }
+  // Dienstplätze: zwei Schreibtische mit Bildschirm, Stuhl, Telefon, Akten und Becher
+  for (const z of [0.8, 3.2]) {
+    p.push(vbox(1.9, 0.07, 0.8, 4.9, 0.78, z, 0xdad6cc), vbox(0.05, 0.75, 0.7, 4.0, 0.4, z, 0x6a6e74), vbox(0.05, 0.75, 0.7, 5.8, 0.4, z, 0x6a6e74));
+    p.push(vbox(0.5, 0.34, 0.04, 4.5, 1.08, z - 0.15, 0x14171c), vbox(0.08, 0.14, 0.08, 4.5, 0.9, z - 0.15, steel), vbox(0.4, 0.02, 0.14, 4.5, 0.83, z + 0.1, 0x40454b), vbox(0.2, 0.06, 0.16, 5.3, 0.84, z, 0x2a2e34), vbox(0.3, 0.03, 0.22, 5.5, 0.83, z + 0.2, 0xe8e4d4), vcyl(0.04, 0.035, 0.1, 5.7, 0.82, z - 0.15, 0xc8281c, 8));
+    p.push(vbox(0.5, 0.06, 0.5, 4.9, 0.55, z - 0.8, steel), vbox(0.46, 0.5, 0.06, 4.9, 0.85, z - 1.02, steel), vbox(0.06, 0.45, 0.06, 4.9, 0.3, z - 0.8, steel));
+    group.add(glowBox(0.44, 0.27, 0.01, 0x5a8aa8, 4.5, 1.08, z - 0.12));
+  }
+  // Zellen: geschlossene Räume mit Gitterfront, Pritsche, Toilette, Waschbecken, Fenster, Nummernschild
+  for (const z of [0.2, 2.4, 4.6]) p.push(vbox(4.0, 2.7, 0.18, -6.0, 1.45, z, conc));
+  for (let k = 0; k < 21; k++) p.push(rod(-4.0, 0.12, 0.35 + k * 0.2, -4.0, 2.7, 0.35 + k * 0.2, 0.025, steel, 6));
+  for (const y of [0.12, 0.9, 1.8, 2.7]) p.push(vbox(0.1, 0.09, 4.5, -4.0, y, 2.4, steel));
+  for (const [zc, n] of [[1.3, 1], [3.5, 2]] as const) {
+    p.push(vbox(0.12, 2.1, 0.08, -4.0, 1.15, zc - 0.45, 0x3a4a6a), vbox(0.12, 2.1, 0.08, -4.0, 1.15, zc + 0.45, 0x3a4a6a), vbox(0.12, 0.08, 0.98, -4.0, 2.2, zc, 0x3a4a6a), vbox(0.16, 0.3, 0.12, -3.94, 1.1, zc + 0.3, 0x9aa0a6));
+    group.add(glowBox(0.05, 0.05, 0.05, 0xff3a2a, -3.86, 1.3, zc + 0.3));
+    p.push(vbox(0.7, 0.1, 1.9, -7.5, 0.5, zc, 0x5a5e66), vbox(0.62, 0.1, 1.8, -7.5, 0.6, zc, 0x5a6a8a), vbox(0.4, 0.08, 0.5, -7.5, 0.68, zc - 0.6, white));
+    const wz = zc - 0.75;
+    p.push(vbox(0.4, 0.4, 0.4, -5.2, 0.32, wz, 0xb8bcc2), vbox(0.38, 0.08, 0.36, -5.2, 0.56, wz, 0xdadde0), vbox(0.5, 0.2, 0.34, -6.1, 0.95, wz, 0xb8bcc2), vbox(0.06, 0.16, 0.06, -6.1, 1.12, wz - 0.1, 0x80848a));
+    group.add(glowBox(0.04, 0.4, 0.7, 0xbfdcec, -hx + 0.1, 2.4, zc), glowBox(0.5, 0.04, 0.2, 0xfff0d8, -6.0, 2.62, zc));
+    group.add(canvasPlane(0.5, 0.22, 128, 56, (g) => { g.fillStyle = '#e8e8e0'; g.fillRect(0, 0, 128, 56); g.fillStyle = '#2a2c30'; g.font = '700 34px sans-serif'; g.textAlign = 'center'; g.fillText(`ZELLE ${n}`, 64, 40, 120); }, -3.9, 2.45, zc - 0.7, { rotY: Math.PI / 2 }));
+  }
+  // Wartebank, Wasserspender, Anschlagtafel, Dienstplan, Pflanze
+  p.push(vbox(2.2, 0.08, 0.5, -5.6, 0.5, -2.4, 0x6a5a48), vbox(2.2, 0.55, 0.08, -5.6, 0.85, -2.64, 0x6a5a48), vbox(0.08, 0.5, 0.45, -6.6, 0.25, -2.4, steel), vbox(0.08, 0.5, 0.45, -4.6, 0.25, -2.4, steel));
+  p.push(vbox(0.4, 1.0, 0.4, -7.4, 0.6, -2.4, 0xdfe3e8), vcyl(0.15, 0.15, 0.4, -7.4, 1.1, -2.4, 0x6ab0e8, 10));
+  group.add(canvasPlane(1.5, 1.1, 192, 140, (g) => {
+    g.fillStyle = '#e8e4d4'; g.fillRect(0, 0, 192, 140); g.fillStyle = '#1b3d7a'; g.fillRect(0, 0, 192, 30);
+    g.fillStyle = '#fff'; g.font = '700 20px sans-serif'; g.textAlign = 'center'; g.fillText('BEKANNTMACHUNG', 96, 22);
+    g.fillStyle = '#2a2c30'; g.textAlign = 'left'; g.font = '600 14px sans-serif';
+    ['Anzeigen: rund um die Uhr', 'Fundbüro: Mo bis Fr', 'Notruf: 110', 'Bitte Nummer ziehen'].forEach((t, i) => g.fillText(t, 10, 54 + i * 24, 172));
+  }, -hx + 0.07, 2.2, -2.2, { rotY: Math.PI / 2 }));
+  group.add(canvasPlane(2.0, 1.2, 200, 120, (g) => {
+    g.fillStyle = '#f4f6f8'; g.fillRect(0, 0, 200, 120); g.strokeStyle = '#8a9096'; g.lineWidth = 2; g.strokeRect(1, 1, 198, 118);
+    g.fillStyle = '#1b3d7a'; g.font = '700 16px sans-serif'; g.fillText('DIENSTPLAN', 10, 22);
+    g.fillStyle = '#2a2c30'; g.font = '600 13px sans-serif';
+    ['Früh   Streife 1, Streife 2', 'Spät   Streife 3, Wache', 'Nacht  Streife 4, Bereitschaft'].forEach((t, i) => g.fillText(t, 10, 52 + i * 26, 182));
+  }, hx - 0.07, 2.2, 2.2, { rotY: -Math.PI / 2 }));
+  p.push(vbox(0.5, 0.4, 0.5, hx - 0.9, 0.3, hz - 1.2, 0x6a4a2a), vbox(0.4, 0.8, 0.4, hx - 0.9, 0.9, hz - 1.2, 0x2f6a3a));
+  group.add(new THREE.Mesh(merge(p), vcMat));
+}
+
+/** Feuerwache: Tresen mit Spendenbox, Spinde mit Einsatzkleidung, Atemschutz und Schlauchhaspel, Schlauchregal, Rutschstange, Aufenthaltstisch, Einsatzplan. */
+function addFireRoom(group: THREE.Group) {
+  const { hx, hz, h } = ROOM;
+  const red = 0xc8281c, dark = 0x2a2c30, steel = 0x8a9096, yel = 0xe6b21a, white = 0xf2f4f6;
+  const p: Geo[] = [];
+  group.add(canvasPlane(hx * 2 - 0.1, hz * 2 - 0.1, 256, 256, (g) => {
+    g.fillStyle = '#7b8086'; g.fillRect(0, 0, 256, 256);
+    g.strokeStyle = '#6a6f75'; g.lineWidth = 3; for (let k = 0; k <= 2; k++) { g.beginPath(); g.moveTo(k * 128, 0); g.lineTo(k * 128, 256); g.moveTo(0, k * 128); g.lineTo(256, k * 128); g.stroke(); }
+    for (let k = 0; k < 90; k++) { g.fillStyle = k % 2 ? '#848990' : '#71767c'; g.fillRect((k * 47) % 250, (k * 83) % 250, 3, 2); }
+  }, 0, 0.115, 0, { rotX: -Math.PI / 2, repeat: [4, 3] }));
+  // Tresen mit Rotband
+  p.push(vbox(5.4, 1.05, 0.9, 0, 0.55, CLERK_Z + 1.5, red), vbox(5.6, 0.1, 1.1, 0, 1.1, CLERK_Z + 1.5, 0xdddddd), vbox(5.4, 0.1, 0.03, 0, 0.75, CLERK_Z + 1.96, white));
+  // Sicherheitslinie quer vor dem Tresen (gelb-schwarz)
+  for (let k = 0; k < 38; k++) p.push(vbox(0.4, 0.012, 0.28, -7.4 + k * 0.4, 0.125, -0.8, k % 2 ? 0x1a1a1a : yel));
+  // Wände: roter Sockel mit weißer Leiste
+  p.push(vbox(hx * 2 - 0.04, 1.0, 0.06, 0, 0.6, -hz + 0.05, 0xa0231c), vbox(0.06, 1.0, hz * 2 - 0.04, -hx + 0.05, 0.6, 0, 0xa0231c), vbox(0.06, 1.0, hz * 2 - 0.04, hx - 0.05, 0.6, 0, 0xa0231c));
+  for (const s of [-1, 1]) p.push(vbox(hx - 1.2, 1.0, 0.06, s * (hx / 2 + 0.6), 0.6, hz - 0.05, 0xa0231c));
+  p.push(vbox(hx * 2 - 0.04, 0.05, 0.08, 0, 1.12, -hz + 0.06, white), vbox(0.08, 0.05, hz * 2 - 0.04, -hx + 0.06, 1.12, 0, white), vbox(0.08, 0.05, hz * 2 - 0.04, hx - 0.06, 1.12, 0, white));
+  // Decke: Stahlträger, Leuchtbänder, Alarmlampe und Hupe über der Tür
+  for (const z of [-3.4, 0, 3.4]) p.push(vbox(hx * 2 - 0.1, 0.2, 0.3, 0, h - 0.12, z, 0x5a5e66));
+  for (const [x, z] of [[-4.6, -1.6], [4.6, -1.6], [-4.6, 2.0], [4.6, 2.0], [0, 3.6]] as const) group.add(glowBox(1.6, 0.05, 0.3, 0xfff6e0, x, h - 0.26, z));
+  p.push(vbox(0.3, 0.22, 0.2, 1.7, 3.3, hz - 0.15, dark), vcyl(0.12, 0.12, 0.1, 2.2, 3.28, hz - 0.15, steel, 10));
+  group.add(glowBox(0.22, 0.16, 0.06, 0xff3a2a, 1.7, 3.3, hz - 0.27));
+  // Spinde mit Einsatzkleidung: gelbe Jacke mit Reflexstreifen, roter Helm, Stiefel
+  for (let k = 0; k < 5; k++) {
+    const x = -7.3 + k * 0.8, z = -hz + 0.4;
+    p.push(vbox(0.76, 2.3, 0.55, x, 1.3, z, 0x3a4048), vbox(0.64, 2.1, 0.04, x, 1.3, z + 0.21, 0x2a2e33));
+    p.push(vbox(0.5, 0.95, 0.18, x, 1.5, z + 0.26, 0xd8b020), vbox(0.52, 0.06, 0.19, x, 1.3, z + 0.26, 0xcfd3d6), vbox(0.52, 0.06, 0.19, x, 1.5, z + 0.26, 0xcfd3d6));
+    p.push(vbox(0.7, 0.04, 0.5, x, 2.1, z + 0.02, steel), vcyl(0.15, 0.2, 0.17, x, 2.14, z + 0.2, red, 10), vbox(0.22, 0.04, 0.1, x, 2.2, z + 0.4, 0x1a1a1a));
+    for (const dx of [-0.13, 0.13]) p.push(vbox(0.14, 0.34, 0.26, x + dx, 0.3, z + 0.2, 0x1a1a1a), vbox(0.15, 0.06, 0.27, x + dx, 0.2, z + 0.2, yel));
+    p.push(vbox(0.34, 0.08, 0.02, x, 2.3, z + 0.29, white));
+  }
+  // Rückwand rechts: Atemschutzgeräte, Schlauchhaspel, Werkzeugbrett, Feuerlöscher
+  p.push(vbox(2.0, 0.08, 0.5, 5.9, 0.45, -hz + 0.4, 0x4a4f55), vbox(2.0, 0.06, 0.12, 5.9, 1.62, -hz + 0.1, 0x4a4f55));
+  for (let k = 0; k < 4; k++) p.push(vcyl(0.1, 0.1, 0.75, 5.2 + k * 0.45, 0.5, -hz + 0.4, k % 2 ? 0xc8ccd0 : yel, 12), vbox(0.14, 0.16, 0.12, 5.2 + k * 0.45, 1.3, -hz + 0.4, dark), vbox(0.05, 0.4, 0.05, 5.2 + k * 0.45, 1.5, -hz + 0.2, 0x1a1a1a));
+  p.push(rod(3.7, 1.35, -hz + 0.45, 3.7, 1.35, -hz + 0.8, 0.4, red, 14), rod(3.7, 1.35, -hz + 0.8, 3.7, 1.35, -hz + 0.86, 0.12, 0xc8ccd0, 8), vbox(0.9, 0.06, 0.4, 3.7, 0.52, -hz + 0.5, 0x4a4f55), vbox(0.06, 0.9, 0.06, 3.3, 0.9, -hz + 0.5, 0x4a4f55), vbox(0.06, 0.9, 0.06, 4.1, 0.9, -hz + 0.5, 0x4a4f55));
+  p.push(vbox(2.0, 0.9, 0.05, 5.9, 2.35, -hz + 0.06, 0x6a4a2a), rod(5.1, 2.1, -hz + 0.12, 5.1, 2.7, -hz + 0.12, 0.03, 0x6a4a2a), vbox(0.28, 0.12, 0.04, 5.1, 2.7, -hz + 0.12, red), rod(5.7, 2.1, -hz + 0.12, 6.4, 2.75, -hz + 0.12, 0.03, steel), vbox(0.4, 0.06, 0.04, 6.0, 2.45, -hz + 0.12, steel), rod(6.5, 2.1, -hz + 0.12, 6.5, 2.75, -hz + 0.12, 0.035, yel));
+  for (const x of [7.2, 7.5]) p.push(vcyl(0.08, 0.08, 0.5, x, 0.9, -hz + 0.2, red, 10), vbox(0.06, 0.08, 0.08, x, 1.42, -hz + 0.2, dark));
+  // Rechte Wand: Schlauchregal mit gerollten Schläuchen, Rutschstange mit Bodenscheibe, Plakat
+  p.push(vbox(0.5, 1.5, 2.0, hx - 0.3, 0.8, -0.2, 0x4a4f55));
+  for (const [y, z] of [[0.5, -0.75], [0.5, -0.2], [0.5, 0.35], [1.1, -0.75], [1.1, -0.2], [1.1, 0.35]] as const) p.push(rod(hx - 0.55, y, z, hx - 0.15, y, z, 0.22, z > -0.3 ? yel : red, 12));
+  p.push(vcyl(0.045, 0.045, 3.9, 6.3, 0.1, 4.2, 0xc8a24a, 10), vcyl(0.5, 0.5, 0.03, 6.3, 0.115, 4.2, 0x3a3d42, 18), vcyl(0.46, 0.46, 0.12, 6.3, h - 0.12, 4.2, 0x1a1c1e, 18), vcyl(0.54, 0.54, 0.02, 6.3, 0.14, 4.2, yel, 18));
+  group.add(canvasPlane(1.3, 1.0, 160, 120, (g) => {
+    g.fillStyle = '#f2ecd8'; g.fillRect(0, 0, 160, 120); g.fillStyle = '#c8281c'; g.fillRect(0, 0, 160, 30);
+    g.fillStyle = '#fff'; g.font = '700 18px sans-serif'; g.textAlign = 'center'; g.fillText('BRANDSCHUTZ', 80, 22);
+    g.fillStyle = '#2a2c30'; g.font = '600 13px sans-serif'; ['Rauchmelder retten Leben', 'Fluchtwege freihalten', 'Notruf 112'].forEach((t, i) => g.fillText(t, 80, 56 + i * 24, 148));
+  }, hx - 0.07, 2.2, 1.9, { rotY: -Math.PI / 2 }));
+  // Linke Wand: Einsatzplan, Aufenthaltstisch mit Stühlen, kleine Küche
+  group.add(canvasPlane(2.6, 1.6, 260, 160, (g) => {
+    g.fillStyle = '#e8e4d4'; g.fillRect(0, 0, 260, 160); g.fillStyle = '#c8281c'; g.fillRect(0, 0, 260, 26);
+    g.fillStyle = '#fff'; g.font = '700 18px sans-serif'; g.textAlign = 'center'; g.fillText('EINSATZPLAN', 130, 20);
+    g.fillStyle = '#b9bfc4'; for (let k = 0; k < 6; k++) g.fillRect(14 + k * 42, 34, 8, 118); for (let k = 0; k < 4; k++) g.fillRect(14, 48 + k * 30, 232, 8);
+    g.fillStyle = '#c8281c'; for (const [x, y] of [[60, 52], [144, 82], [186, 112], [102, 142]]) { g.beginPath(); g.arc(x, y, 7, 0, 7); g.fill(); }
+    g.fillStyle = '#1b3d7a'; g.fillRect(30, 130, 12, 12);
+  }, -hx + 0.07, 2.3, 0.4, { rotY: Math.PI / 2 }));
+  p.push(vbox(2.0, 0.07, 1.0, -5.0, 0.78, 2.9, 0x8a6a48), ...[[-0.9, -0.4], [0.9, -0.4], [-0.9, 0.4], [0.9, 0.4]].map(([dx, dz]) => vbox(0.07, 0.75, 0.07, -5.0 + dx, 0.4, 2.9 + dz, 0x4a4036)));
+  for (const [dx, dz, ry] of [[-0.5, -0.75, 0], [0.5, -0.75, 0], [-0.5, 0.75, Math.PI], [0.5, 0.75, Math.PI]] as const) p.push(vbox(0.42, 0.06, 0.42, -5.0 + dx, 0.5, 2.9 + dz, red), vbox(0.42, 0.45, 0.06, -5.0 + dx, 0.75, 2.9 + dz + (ry ? 0.2 : -0.2), red), vbox(0.06, 0.45, 0.06, -5.0 + dx, 0.28, 2.9 + dz, dark));
+  p.push(vbox(0.3, 0.14, 0.22, -5.4, 0.85, 2.9, white), vcyl(0.05, 0.04, 0.1, -4.6, 0.82, 2.8, 0xf4f0e6, 8), vcyl(0.05, 0.04, 0.1, -4.4, 0.82, 3.1, 0xf4f0e6, 8), vbox(0.3, 0.08, 0.22, -5.0, 0.83, 2.9, 0xe8c64a));
+  p.push(vbox(0.6, 0.9, 1.4, -hx + 0.4, 0.55, 4.4, 0xdad6cc), vbox(0.62, 0.05, 1.5, -hx + 0.4, 1.02, 4.4, 0x6a6e74), vbox(0.3, 0.3, 0.3, -hx + 0.4, 1.2, 4.0, dark), vcyl(0.05, 0.04, 0.1, -hx + 0.4, 1.05, 4.7, 0xf4f0e6, 8));
+  p.push(vbox(0.6, 1.8, 0.7, -hx + 0.4, 1.0, 3.4, 0xc9ced3), vbox(0.04, 1.4, 0.05, -hx + 0.72, 1.1, 3.2, steel)); // Kühlschrank
+  // Tresen: Modellauto, Spendenbox, Prospekte
+  p.push(vbox(0.55, 0.14, 0.22, -1.7, 1.22, CLERK_Z + 1.5, red), vbox(0.18, 0.12, 0.22, -1.52, 1.34, CLERK_Z + 1.5, red), vbox(0.4, 0.02, 0.07, -1.78, 1.31, CLERK_Z + 1.5, 0xe8e4d4));
+  for (const dx of [-0.2, 0.2]) for (const dz of [-0.1, 0.1]) p.push(vcyl(0.04, 0.04, 0.03, -1.7 + dx, 1.15, CLERK_Z + 1.5 + dz, dark, 8));
+  p.push(vbox(0.32, 0.4, 0.3, 1.9, 1.35, CLERK_Z + 1.5, red), vbox(0.2, 0.02, 0.02, 1.9, 1.56, CLERK_Z + 1.65, dark), vbox(0.22, 0.2, 0.02, 1.9, 1.3, CLERK_Z + 1.66, white), vbox(0.3, 0.04, 0.22, 0.8, 1.17, CLERK_Z + 1.3, 0xe8e4d4));
+  p.push(vbox(0.5, 0.34, 0.04, 0.9, 1.4, CLERK_Z + 0.75, 0x14171c));
+  group.add(glowBox(0.44, 0.27, 0.01, 0x5a8aa8, 0.9, 1.4, CLERK_Z + 0.78));
+  // Fußmatte, Rauchmelder, Pflanze
+  p.push(vbox(1.8, 0.015, 1.0, 0, 0.127, 4.9, 0x2a2c30), vcyl(0.1, 0.1, 0.04, -3.2, h - 0.04, 1.0, white, 12), vbox(0.5, 0.4, 0.5, hx - 0.9, 0.3, hz - 1.2, 0x6a4a2a), vbox(0.4, 0.8, 0.4, hx - 0.9, 0.9, hz - 1.2, 0x2f6a3a));
+  group.add(new THREE.Mesh(merge(p), vcMat));
+}
+
 /** Einrichtungen: Tresen mit Schalterkraft und Ausstattung je Art (Krankenbetten, Zellen, Kartentisch, Abflugtafel). */
 function addServiceRoom(group: THREE.Group, kind: 'bank' | 'hospital' | 'prison' | 'police' | 'military' | 'airport' | 'realtor' | 'tower' | 'hangar' | 'barracks' | 'armory' | 'infirmary' | 'hotel' | 'bounty') {
   const { hx, hz } = ROOM;
@@ -294,15 +542,10 @@ function addServiceRoom(group: THREE.Group, kind: 'bank' | 'hospital' | 'prison'
     group.add(box(2.6, 0.45, 0.8, 0x5a3d22, -5.4, 0.35, 2.4), box(2.6, 0.7, 0.18, 0x5a3d22, -5.4, 0.8, 2.8)); // Wartebank
     group.add(box(1.8, 0.8, 0.9, 0x4a3422, 5.2, 0.45, 1.8), box(2.0, 0.06, 1.1, 0x6a4a2a, 5.2, 0.9, 1.8), box(0.3, 0.35, 0.3, 0x2f6a3a, 5.8, 1.1, 1.8)); // Kartentisch mit Lampe
     for (let k = 0; k < 3; k++) group.add(box(0.7, 1.5, 0.6, 0x5a5d62, ROOM.hx - 0.7, 0.8, -3.6 + k * 0.75)); // Aktenschränke
-  } else if (kind === 'prison' || kind === 'police') {
-    if (kind === 'police') for (let k = 0; k < 4; k++) group.add(box(0.8, 1.1, 0.04, k % 2 ? 0xf2e6c8 : 0xe8dcb0, 1.6 + k * 1.1, 2.2, -hz + 0.2), box(0.5, 0.5, 0.045, 0x6a5a48, 1.6 + k * 1.1, 2.4, -hz + 0.22)); // Fahndungsplakate
-    for (const z of [1.2, 3.4]) { // Zellen: Gitterstäbe an der linken Seite
-      for (let k = 0; k < 7; k++) group.add(box(0.06, 2.6, 0.06, 0x2a2c30, -4.0, 1.4, z - 1.0 + k * 0.33));
-      group.add(box(0.12, 0.12, 2.2, 0x2a2c30, -4.0, 2.7, z + 0.1));
-      group.add(box(1.6, 0.35, 0.7, 0x6a5a48, -6.6, 0.3, z)); // Pritsche
-    }
-    group.add(box(1.4, 0.8, 0.7, 0x4a4036, 4.8, 0.45, 2.0), box(1.4, 0.05, 0.9, 0x887a68, 4.8, 0.9, 2.0)); // Schreibtisch
-    group.add(box(0.9, 0.9, 0.9, 0x5a5d62, 6.8, 0.5, 0.2)); // Aktenschrank
+  } else if (kind === 'prison') {
+    addPrisonRoom(group);
+  } else if (kind === 'police') {
+    addPoliceRoom(group);
   } else if (kind === 'military') {
     group.add(box(3.6, 0.15, 1.9, 0x4a5a3a, -5.2, 0.95, 0.4)); // Kartentisch
     for (const sx of [-1, 1]) group.add(box(0.15, 0.9, 0.15, 0x333333, -5.2 + sx * 1.6, 0.5, 0.4));
@@ -695,6 +938,7 @@ export function buildInterior(kind: ShopKind): Interior {
   else if (kind === 'gun') addGunRoom(group);
   else if (kind === 'garage') addGarageRoom(group);
   else if (kind === 'bank' || kind === 'hospital' || kind === 'prison' || kind === 'police' || kind === 'military' || kind === 'airport' || kind === 'realtor' || kind === 'tower' || kind === 'hangar' || kind === 'barracks' || kind === 'armory' || kind === 'infirmary' || kind === 'hotel' || kind === 'bounty') addServiceRoom(group, kind);
+  else if (kind === 'fire') addFireRoom(group);
   else if (kind === 'kiosk') addKioskRoom(group);
   else if (kind === 'jewelry') addJewelryRoom(group);
   else { // Autohaus (und Ersatz für Arten ohne eigene Einrichtung)

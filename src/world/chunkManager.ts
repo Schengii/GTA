@@ -75,7 +75,7 @@ const signMat = new THREE.MeshBasicMaterial();
 const doorMatMat = new THREE.MeshBasicMaterial();
 const doorFrameMat = new THREE.MeshLambertMaterial({ color: 0xc8cdd2 });
 const doorLeafMat = new THREE.MeshLambertMaterial({ color: 0x4f7088 });
-export const SHOP_COLORS = { hotel: 0xb57edc, jewelry: 0xc9a227, house: 0xd9b99a, office: 0x6f8fb0, school: 0xb5523a, kinder: 0xf2c14e, church: 0xc9c3d6, library: 0xa07a52, cafe: 0xc98a5a, gym: 0x4aa0b8, kiosk: 0xe07b1a, bank: 0x2e9e5b, food: 0xf0a020, gun: 0xd03a2a, garage: 0x2f80e0, dealer: 0x20b2aa, home: 0x3ddc84, market: 0x3fa34d, hospital: 0xd0202a, police: 0x2a6bff, prison: 0xe0a21f, military: 0x6b8e3a, airport: 0x2f80e0, realtor: 0xe8c64a, tower: 0x2f80e0, hangar: 0x2f80e0, barracks: 0x6b8e3a, armory: 0x6b8e3a, infirmary: 0x6b8e3a, bounty: 0xffcf4a } as const;
+export const SHOP_COLORS = { hotel: 0xb57edc, jewelry: 0xc9a227, house: 0xd9b99a, office: 0x6f8fb0, school: 0xb5523a, kinder: 0xf2c14e, church: 0xc9c3d6, library: 0xa07a52, cafe: 0xc98a5a, gym: 0x4aa0b8, kiosk: 0xe07b1a, bank: 0x2e9e5b, food: 0xf0a020, gun: 0xd03a2a, garage: 0x2f80e0, dealer: 0x20b2aa, home: 0x3ddc84, market: 0x3fa34d, hospital: 0xd0202a, police: 0x2a6bff, prison: 0xe0a21f, military: 0x6b8e3a, airport: 0x2f80e0, realtor: 0xe8c64a, tower: 0x2f80e0, hangar: 0x2f80e0, barracks: 0x6b8e3a, armory: 0x6b8e3a, infirmary: 0x6b8e3a, bounty: 0xffcf4a, fire: 0xff5a2a } as const;
 const housingMat = new THREE.MeshLambertMaterial({ color: 0x1c1f23 });
 const lensMat = new THREE.MeshBasicMaterial();
 
@@ -258,10 +258,10 @@ function buildChunk(data: ChunkData): LoadedChunk {
   // sichtbare Tür: Rahmen und dunkles Türblatt in der Fassade (Wand liegt etwa 0,95 m hinter dem Türpunkt)
   const df = instanced(unitBox, doorFrameMat, data.shops.length), dl = instanced(unitBox, doorLeafMat, data.shops.length);
   data.shops.forEach((s, i) => {
-    const alongZ = s.nx !== 0, y = SIDEWALK_H + 1.25;
-    mtx.compose(new THREE.Vector3(s.x - s.nx * 0.93, y + 0.05, s.z - s.nz * 0.93), q, alongZ ? new THREE.Vector3(0.14, 2.6, 1.55) : new THREE.Vector3(1.55, 2.6, 0.14));
+    const alongZ = s.nx !== 0, y = SIDEWALK_H; // `unitBox` steht mit der Unterkante auf y: die Tür beginnt am Gehweg (vorher 1,25 m darüber, schwebte)
+    mtx.compose(new THREE.Vector3(s.x - s.nx * 0.93, y, s.z - s.nz * 0.93), q, alongZ ? new THREE.Vector3(0.14, 2.45, 1.55) : new THREE.Vector3(1.55, 2.45, 0.14));
     df.setMatrixAt(i, mtx);
-    mtx.compose(new THREE.Vector3(s.x - s.nx * 0.88, y, s.z - s.nz * 0.88), q, alongZ ? new THREE.Vector3(0.1, 2.4, 1.25) : new THREE.Vector3(1.25, 2.4, 0.1));
+    mtx.compose(new THREE.Vector3(s.x - s.nx * 0.88, y + 0.02, s.z - s.nz * 0.88), q, alongZ ? new THREE.Vector3(0.1, 2.2, 1.25) : new THREE.Vector3(1.25, 2.2, 0.1));
     dl.setMatrixAt(i, mtx);
   });
   addDetail(df); addDetail(dl);
@@ -529,9 +529,12 @@ export class ChunkManager {
     }
   }
   /** Kreishindernisse, deren Mitte höchstens `reach` (plus größter Radius) von (x, z) entfernt liegt. Der Puffer wird bei jedem Aufruf wiederverwendet. */
+  /** Zusätzliche feste Hindernisse von nachgeladenen Modulen (Haltestellen-Ausstattung); je Aufruf nur nahe Teile. */
+  readonly extraColliders: Collider[] = [];
   collidersAround(x: number, z: number, reach: number): Collider[] {
     const out = this.scratch;
     out.length = 0;
+    for (const o of this.extraColliders) if (Math.abs(o.x - x) < reach + o.r && Math.abs(o.z - z) < reach + o.r) out.push(o);
     const r = reach + this.maxR;
     const i0 = Math.floor((x - r) / GRID_CELL), i1 = Math.floor((x + r) / GRID_CELL), j0 = Math.floor((z - r) / GRID_CELL), j1 = Math.floor((z + r) / GRID_CELL);
     for (let i = i0; i <= i1; i++) for (let j = j0; j <= j1; j++) {
@@ -558,6 +561,24 @@ export class ChunkManager {
   pumpNear(x: number, z: number, r: number) {
     let best: { x: number; z: number } | null = null, bd = r;
     for (const c of this.chunks.values()) for (const a of c.pumps) { const d = Math.hypot(a.x - x, a.z - z); if (d < bd) { bd = d; best = a; } }
+    return best;
+  }
+
+  /** Zapfsäulen (Mitte der Säule) im Umkreis r. */
+  pumpColumnsNear(x: number, z: number, r: number) {
+    const out: { x: number; z: number }[] = [];
+    for (const c of this.chunks.values()) for (const a of c.pumps) if (a.col && Math.hypot(a.col.x - x, a.col.z - z) < r) out.push(a.col);
+    return out;
+  }
+
+  /** Gebäude (Grundfläche) im Umkreis r um (x, z), das den Punkt am dichtesten umschließt; `maxH` begrenzt die Höhe (Kiosk statt Hochhaus). */
+  buildingNear(x: number, z: number, r: number, maxH = Infinity) {
+    let best: Box | null = null, bd = r;
+    for (const c of this.chunks.values()) for (const b of c.boxes) {
+      if (b.h > maxH || b.y) continue;
+      const d = Math.hypot(Math.max(0, Math.abs(b.x - x) - b.w / 2), Math.max(0, Math.abs(b.z - z) - b.d / 2));
+      if (d < bd) { bd = d; best = b; }
+    }
     return best;
   }
 

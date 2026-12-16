@@ -3,7 +3,7 @@
  * das Opfer zu, setzen Spurentafeln, fotografieren, befragen Zeugen, setzen das Kopfgeld aus und rücken wieder ab.
  */
 import * as THREE from 'three';
-import { Vehicle, VEHICLE_SPECS } from '../vehicles/vehicle';
+import { Vehicle, VEHICLE_SPECS, type VehicleSpec } from '../vehicles/vehicle';
 import { spawnOnRoad, type Responder } from '../traffic/responder';
 import { driveRoute } from '../traffic/autodrive';
 import { roadSpotNear } from '../traffic/dispatch';
@@ -105,10 +105,13 @@ export function createTaskForce(env: TaskForceEnv) {
     cur = { x, z, y, phase: 'wait', t: 0, cars: [], crew: [], cordon: null, props, markers: 0, announced: false, witness: null, asked: 0, askT: 0 };
   }
 
+/** Gepanzerter schwarzer SUV (Zivilwagen, aber Panzerung, Rammschutz und Dachblaulicht). */
+  const TF_SPEC: VehicleSpec = { ...VEHICLE_SPECS.suv, name: 'Sonderkommando-SUV', style: 'armored', color: 0x0c0d10, fixedColor: true, hiddenBeacon: true, maxSpeed: 27, accel: 8, length: 5.0, width: 2.1, bodyH: 0.85, tough: 0.3, fragile: 0.4 };
+
   function dispatchCars(c: TaskCase) {
     const p = env.player();
     for (let k = 0; k < 2; k++) {
-      const r = spawnOnRoad(env.scene, env.vehicles, VEHICLE_SPECS.suv, c.x, c.z, p.x, p.z, undefined, k ? [95, 130] : [65, 95]);
+      const r = spawnOnRoad(env.scene, env.vehicles, TF_SPEC, c.x, c.z, p.x, p.z, undefined, k ? [95, 130] : [65, 95]);
       if (!r) continue;
       r.v.recolor(0x0c0d10);
       c.cars.push(r);
@@ -215,6 +218,9 @@ export function createTaskForce(env: TaskForceEnv) {
     if (!c) return;
     c.t += dt;
     c.cordon?.update(dt);
+    const duty = c.phase === 'drive' || c.phase === 'work' || c.phase === 'return'; // Blaulicht nur im Einsatz, sonst unsichtbar dunkel hinter den Scheiben
+    const on = Math.sin(c.t * 12) > 0;
+    for (const r of c.cars) { const b = r.v.beacon; if (b) { b.red.color.setHex(!duty ? 0x0c0e12 : on ? 0xff3020 : 0x300606); b.blue.color.setHex(!duty ? 0x0c0e12 : on ? 0x050a30 : 0x3a6bff); } }
     c.cars = c.cars.filter((r) => !env.isPlayerCar(r.v) && env.vehicles.includes(r.v)); // geklaut oder weggeräumt
     for (const m of c.crew) {
       if (m.hp > 0 && !m.stun && m.h.group.parent) runOver(c, m);

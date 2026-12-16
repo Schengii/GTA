@@ -12,6 +12,12 @@ const HALF_SPAN = (LENGTHS.reduce((a, b) => a + b, 0) + GAP * 2) / 2;
 const WIDTH = 3.0;
 export const TRAIN_SPEED = 28;
 const ACCEL = 1.1, BRAKE = 1.3, DWELL = 25;
+/** Ruck (m/s³): Beschleunigung wird weich auf- und abgebaut, der Zug ruckt nicht mehr an und hält ohne Stoß. */
+const JERK = 0.9;
+/** Planverzögerung vor dem Halt: kleiner als BRAKE, damit der Ruck-Verzug nicht über den Bahnsteigpunkt hinausschießt. */
+const PLAN_BRAKE = 0.95;
+/** Sekunden vor der Abfahrt, in denen das Türschließsignal ertönt. */
+const CLOSE_WARN = 4;
 
 /** Alles, was die Kamera und das Mitfahren an einem Fahrzeug brauchen. */
 export interface TrainCar {
@@ -106,11 +112,28 @@ function pantograph(zc: number): Geo[] {
   return out;
 }
 
+/** Türblatt eines Wagens: Seite (local x) und Schieberichtung (local z). */
+export interface DoorLeaf { mesh: THREE.Mesh; s: number; f: number }
+/**
+ * Türen eines Wagens öffnen: `k` 0 = zu, 1 = ganz offen. Die Blätter treten erst leicht aus der Wand, dann gleiten sie zur Seite.
+ * `closedSide`: Wagenseite (local x = ±1), die geschlossen bleibt (kein Bahnsteig); 0 = beide.
+ */
+export function setDoorOpen(g: THREE.Group, k: number, closedSide = 0) {
+  const leaves = g.userData.leaves as DoorLeaf[] | undefined;
+  if (!leaves) return;
+  for (const l of leaves) {
+    const o = l.s === closedSide ? 0 : k;
+    l.mesh.position.set(l.s * 0.09 * Math.min(1, o * 3), 0, l.f * 0.74 * o);
+  }
+}
+
 /** Ein Wagen mit der Längsachse z; cab: -1 Führerstand am -z-Ende, 1 am +z-Ende, 0 keiner. */
 export function buildCar(len: number, cab: -1 | 0 | 1, L: Livery, headLamp?: THREE.Material): THREE.Group {
   const g = new THREE.Group();
   const pax: Geo[] = [];
   const body: Geo[] = [], glass: Geo[] = [], lamp: Geo[] = [];
+  /** Türblätter je Seite und Schieberichtung getrennt, damit sie beim Halt aufgleiten (`setDoorOpen`). */
+  const leaf: Record<string, Geo[]> = {};
   const hl = len / 2, z0 = cab < 0 ? -hl + NOSE : -hl + 0.15, z1 = cab > 0 ? hl - NOSE : hl - 0.15, B = BAND;
   body.push(extrudeZ(rect(B.under[2], B.under[0], B.under[1]), z0 + 0.3, z1 - 0.3, UNDER));
   body.push(extrudeZ(rect(B.low[2], B.low[0], B.low[1]), z0, z1, L.body));
@@ -135,7 +158,7 @@ export function buildCar(len: number, cab: -1 | 0 | 1, L: Livery, headLamp?: THR
     for (const t of [-1, 1]) { // Doppeltür mit Scheiben, Trittstufe, grüner Taster
       const dz = t * DOOR_Z;
       body.push(vbox(0.03, 2.05, 1.5, s * 1.51, 1.98, dz, 0x101214));
-      for (const f of [-1, 1]) body.push(vbox(0.04, 2.0, 0.72, s * 1.525, 1.98, dz + f * 0.37, DOOR), vbox(0.045, 0.85, 0.46, s * 1.53, 2.45, dz + f * 0.37, 0x1d2733));
+      for (const f of [-1, 1]) (leaf[`${s}|${f}`] ??= []).push(vbox(0.04, 2.0, 0.72, s * 1.525, 1.98, dz + f * 0.37, DOOR), vbox(0.045, 0.85, 0.46, s * 1.53, 2.45, dz + f * 0.37, 0x1d2733));
       body.push(vbox(0.05, 0.6, 0.03, s * 1.535, 1.98, dz, 0x30343a), vbox(0.06, 0.1, 0.1, s * 1.54, 1.7, dz + 0.85, 0x3aa84a));
       body.push(vbox(0.25, 0.06, 1.5, s * 1.55, 0.92, dz, METAL));
     }
@@ -172,6 +195,13 @@ export function buildCar(len: number, cab: -1 | 0 | 1, L: Livery, headLamp?: THR
   }
   const bm = new THREE.Mesh(merge(body), bodyMat); bm.castShadow = true;
   g.add(ownGeometry(bm), ownGeometry(new THREE.Mesh(merge(glass), windowMat)));
+  const leaves: DoorLeaf[] = [];
+  for (const key of Object.keys(leaf)) {
+    const [s, f] = key.split('|').map(Number);
+    const m = ownGeometry(new THREE.Mesh(merge(leaf[key]), bodyMat));
+    g.add(m); leaves.push({ mesh: m, s, f });
+  }
+  g.userData.leaves = leaves;
   if (pax.length) { const p = seats(pax); g.add(p.mesh); g.userData.pax = p; }
   if (lamp.length) g.add(ownGeometry(new THREE.Mesh(merge(lamp), headLamp ?? (cab > 0 ? lampEast : lampWest))));
   return g;
@@ -221,6 +251,14 @@ export class TrainSystem {
   input = 0;
   /** Durchsagen (Abfahrt, nächster Halt, Ankunft). */
   onAnnounce: ((text: string) => void) | null = null;
+  /** Türsignal am Halt: `open` bei Ankunft, sonst kurz vor der Abfahrt (für den Ton). */
+  onDoors: ((open: boolean, x: number, z: number) => void) | null = null;
+  /** Beschleunigung (m/s², mit Vorzeichen), Türsignal zum Schließen schon gegeben. */
+  private acc = 0;
+  private swayT = Math.random() * 100;
+  /** Türstellung 0..1 (zu..offen). */
+  private doorK = 0;
+  private closeWarned = true;
   private announcedNear = false;
   private crossings = new Map<number, Crossing>();
   private blink = 0;
@@ -241,6 +279,7 @@ export class TrainSystem {
       const g = buildCar(len, index === 0 ? -1 : index === LENGTHS.length - 1 ? 1 : 0, LIVERIES[track]);
       g.position.y = RAIL_H + RAIL_TOP; // Räder auf den Schienenköpfen
       g.rotation.y = Math.PI / 2;
+      g.rotation.order = 'YXZ'; // z = Wiegen um die Längsachse, x = Nicken (für `sway`)
       this.group.add(g);
       this.cars.push({ track: this.track, x: 0, z: this.trackZ, heading: Math.PI / 2, speed: 0, wrecked: false, group: g, spec: { name: 'Zug', length: len, width: WIDTH, kind: 'train' }, index, pax: g.userData.pax as Seats | undefined });
     });
@@ -279,6 +318,26 @@ export class TrainSystem {
     return { name: s.name, dist: Math.abs(stationX(s) - this.x) };
   }
 
+  /** Wiegen und Nicken: Fahrtwind und Gleislage lassen die Wagen leicht schwanken, Bremsen senkt die Nase, Anfahren hebt sie. */
+  private sway(dt: number) {
+    this.swayT += dt;
+    const k = Math.min(1, this.speed / 18), t = this.swayT;
+    const pitch = (Math.max(0, -this.acc) * 0.004 - Math.max(0, this.acc) * 0.0022) * this.dir;
+    this.cars.forEach((c, i) => {
+      c.group.rotation.z = k * (Math.sin(t * 2.3 + i * 2.1) * 0.0045 + Math.sin(t * 5.1 + i * 0.7) * 0.0018);
+      c.group.rotation.x = pitch + k * Math.sin(t * 1.3 + i * 1.7) * 0.0012;
+    });
+  }
+
+  /** Türen: gehen kurz nach der Ankunft auf und kurz nach dem Warnsignal zu; am dritten Gleis ist nur die Bahnsteigseite (Norden) offen. */
+  private updateDoors(dt: number) {
+    const open = !this.manual && this.speed === 0 && this.dwell > CLOSE_WARN - 0.8 && this.dwell < DWELL - 0.8;
+    const k = Math.max(0, Math.min(1, this.doorK + (open ? 1 : -1) * dt * 0.65));
+    if (k === this.doorK) return;
+    this.doorK = k;
+    for (const c of this.cars) setDoorOpen(c.group, k, this.track === 2 ? -1 : 0);
+  }
+
   /** Besetzung der Fenster neu würfeln (nach jedem Halt). */
   private shuffleOccupants() {
     for (const c of this.cars) c.pax?.show(() => Math.random() < 0.4);
@@ -293,7 +352,7 @@ export class TrainSystem {
     let best = 0;
     STATIONS.forEach((s, i) => { if (Math.abs(stationX(s) - this.x) < Math.abs(stationX(STATIONS[best]) - this.x)) best = i; });
     this.target = best;
-    if (Math.abs(stationX(STATIONS[best]) - this.x) < 6) { this.x = stationX(STATIONS[best]); this.speed = 0; this.dwell = 10; }
+    if (Math.abs(stationX(STATIONS[best]) - this.x) < 6) { this.x = stationX(STATIONS[best]); this.speed = 0; this.acc = 0; this.dwell = 10; this.closeWarned = false; }
     else { this.dwell = 0; this.dir = (Math.sign(stationX(STATIONS[best]) - this.x) || 1) as 1 | -1; }
   }
 
@@ -328,6 +387,7 @@ export class TrainSystem {
     } else if (this.dwell > 0) {
       this.speed = Math.max(0, this.speed - BRAKE * dt);
       if (this.speed < 0.3) { this.speed = 0; this.dwell -= dt; }
+      if (this.dwell < CLOSE_WARN && !this.closeWarned) { this.closeWarned = true; this.onDoors?.(false, this.x, this.trackZ); }
       if (this.dwell <= 0) {
         let next = this.target + (this.dir > 0 ? 1 : -1);
         if (next >= STATIONS.length || next < 0) { this.dir = (this.dir * -1) as 1 | -1; next = this.target + this.dir; }
@@ -339,13 +399,21 @@ export class TrainSystem {
         this.onAnnounce?.(`ABFAHRT – NÄCHSTER HALT ${STATIONS[next].name.toUpperCase()}`);
       }
     } else {
-      const desired = Math.min(TRAIN_SPEED, Math.sqrt(Math.max(0, 2 * BRAKE * Math.max(0, remaining - 0.4))));
-      this.speed += Math.max(-BRAKE * dt, Math.min(ACCEL * dt, desired - this.speed));
+      // Wunschtempo aus der Reststrecke (Bremsparabel), Beschleunigung folgt ihm mit begrenztem Ruck
+      // (der Verzug beim Aufbauen der Bremsung kostet Strecke: halbe Anlaufzeit mal Tempo), die letzten Meter rollt er langsam heran
+      const lag = 0.7 * this.speed * PLAN_BRAKE / JERK;
+      const brakeCurve = Math.sqrt(Math.max(0, 2 * PLAN_BRAKE * (remaining - lag - 0.05)));
+      const desired = Math.min(TRAIN_SPEED, Math.max(brakeCurve, Math.min(0.4, 0.8 * Math.max(0, remaining))));
+      const want = Math.max(-BRAKE, Math.min(ACCEL, (desired - this.speed) / 0.8));
+      this.acc += Math.max(-JERK * dt, Math.min(JERK * dt, want - this.acc));
+      this.speed = Math.max(0, this.speed + this.acc * dt);
       this.x += this.dir * this.speed * dt;
       if (!this.announcedNear && remaining < 400) { this.announcedNear = true; this.onAnnounce?.(`NÄCHSTER HALT ${STATIONS[this.target].name.toUpperCase()}`); }
-      if (remaining < 0.35 && this.speed < 1.2) { this.x = tx; this.speed = 0; this.dwell = DWELL; this.onAnnounce?.(`ANKUNFT ${STATIONS[this.target].name.toUpperCase()}`); }
+      if (Math.abs(remaining) < 0.8 && this.speed < 0.01) { this.speed = 0; this.acc = 0; this.dwell = DWELL; this.closeWarned = false; this.onDoors?.(true, this.x, this.trackZ); this.onAnnounce?.(`ANKUNFT ${STATIONS[this.target].name.toUpperCase()}`); }
     }
     this.placeCars();
+    this.updateDoors(dt);
+    this.sway(dt);
     railState.parts[this.track] = { cars: this.cars.map((c) => ({ x: c.x, z: c.z, hl: c.spec.length / 2, speed: this.speed, dir: this.dir })), speed: this.speed, dir: this.dir, closed: new Set<number>() };
     windowMat.color.setHex(night > 0.35 ? 0xffe6a0 : 0x1d2733);
     lampEast.color.setHex(this.dir > 0 ? 0xfff6cc : 0xd01818);

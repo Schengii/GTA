@@ -13,15 +13,15 @@ import { CELL, BLOCK } from '../world/city';
  * Straße setzen und gelbe Warnleuchten. Eigene Datei, damit der Wrack-Einsatz (`rescue.ts`) nachgeladen werden kann.
  */
 
-export interface Responder { v: Vehicle; origin: { x: number; z: number }; side: number; stuckT: number; reverseT: number; leaving: boolean; age: number; /** Erfolglose Rückwärtsgänge in Folge (von driveTo gezählt). */ jams?: number; /** Einsatzort beim Abrücken (langsam davon weg). */ from?: { x: number; z: number }; /** Gelbe Warnleuchten (nur Abschleppwagen). */ amber?: { a: THREE.MeshBasicMaterial; b: THREE.MeshBasicMaterial } }
+export interface Responder { v: Vehicle; origin: { x: number; z: number }; side: number; stuckT: number; reverseT: number; leaving: boolean; age: number; /** Erfolglose Rückwärtsgänge in Folge (von driveTo gezählt). */ jams?: number; /** Einsatzort beim Abrücken (langsam davon weg). */ from?: { x: number; z: number }; /** Gelbe Warnleuchten (nur Abschleppwagen). */ amber?: { a: THREE.MeshBasicMaterial; b: THREE.MeshBasicMaterial; blue?: boolean } }
 
 const amberGeo = new THREE.BoxGeometry(0.34, 0.15, 0.26);
 /** Gelbes Rundumlicht auf dem Dach des Abschleppwagens (blinkt abwechselnd, im Dunkeln gut sichtbar). */
-export function addAmber(v: Vehicle) {
-  const a = new THREE.MeshBasicMaterial({ color: 0x4a3000 }), b = new THREE.MeshBasicMaterial({ color: 0x4a3000 });
+export function addAmber(v: Vehicle, blue = false) {
+  const a = new THREE.MeshBasicMaterial({ color: blue ? 0x400000 : 0x4a3000 }), b = new THREE.MeshBasicMaterial({ color: blue ? 0x000a40 : 0x4a3000 });
   const y = 0.35 + v.spec.bodyH + v.spec.cabinH + 0.1, z = v.spec.length * v.spec.cabinZ;
   for (const [m, x] of [[a, -0.38], [b, 0.38]] as const) { const mesh = new THREE.Mesh(amberGeo, m); mesh.position.set(x, y, z); v.group.add(mesh); }
-  return { a, b };
+  return { a, b, blue };
 }
 /** Einsatzfahrzeug auf einer Straße in 70 bis 100 m Abstand zum Ziel (ax, az) absetzen (nur Stadt, nicht in Spielernähe). */
 export type StationLot = { i: number; j: number };

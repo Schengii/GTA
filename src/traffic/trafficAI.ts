@@ -179,6 +179,9 @@ export class TrafficAI {
   dwell = 0;
   /** Einsatzfahrzeug mit Blaulicht in der Nähe: Auto hält an und lässt es vorbei (Sekunden). */
   yieldT = 0;
+  /** Laufzeit für den Blinkertakt und Restzeit des Anfahr-Blinkers (Bus fährt vom Haltestellen-Rand los). */
+  private blinkT = Math.random() * 10;
+  private pullOutT = 0;
   /** Die aktuelle Haltestelle wurde bereits bedient (kein zweiter Halt). */
   served = false;
   /** Laufende Umleitung um eine Vollsperrung: Richtungen an den nächsten Kreuzungen (gilt, bis die Sperre aufgehoben ist). */
@@ -288,6 +291,18 @@ export class TrafficAI {
     const steer = clamp(angleDelta(v.heading, aim) * 2.2, -1, 1);
     let hold = false; this.why = ""; // Anhalten mit gutem Grund (Ampel, Bahnübergang, Einsatzfahrzeug, Haltestelle): zählt nicht als Festgefahren
     const turning = this.d2.dx !== this.d.dx || this.d2.dz !== this.d.dz;
+    { // Blinker: vor dem Abbiegen und im Bogen, Bus rechts vor und an der Haltestelle, links beim Anfahren
+      this.blinkT += dt;
+      let side: -1 | 0 | 1 = 0;
+      if (turning && !this.detour && Math.hypot(this.nextC.x - v.x, this.nextC.z - v.z) < 45) {
+        const l = left(this.d);
+        side = this.d2.dx === l.dx && this.d2.dz === l.dz ? -1 : this.d2.dx === -l.dx && this.d2.dz === -l.dz ? 1 : 0;
+      }
+      if (this.dwell > 0 || (this.stopAhead !== null && this.stopAhead < 45)) side = 1;
+      else if (this.pullOutT > 0) { this.pullOutT -= dt; if (side === 0) side = -1; }
+      v.setIndicator(side, this.blinkT);
+    }
+    if (v.spec.kind === 'bus') v.setBusDoors(this.dwell > 0 && Math.abs(fs) < 0.5, dt);
     if (turning && Math.hypot(this.nextC.x - v.x, this.nextC.z - v.z) < 32) desired = Math.min(desired, v.spec.length > 6 ? 4.2 : 6.5); // lange Wagen untersteuern bei Tempo und schneiden sonst die Ecke
 
     // Vorfahrt achten: an Einmündungen ohne Ampel vor der Kreuzung langsam werden
@@ -329,7 +344,7 @@ export class TrafficAI {
     // Haltestelle (nur Busse): sanft vor dem Haltepunkt bremsen und kurz warten
     if (this.dwell > 0) {
       desired = 0; hold = true; this.why = 'dwell';
-      if (Math.abs(fs) < 0.4) this.dwell -= dt;
+      if (Math.abs(fs) < 0.4) { this.dwell -= dt; if (this.dwell <= 0) this.pullOutT = 3; }
     } else if (this.stopAhead !== null) {
       desired = Math.min(desired, Math.sqrt(Math.max(0, 8 * (this.stopAhead - 0.3))));
       if (this.stopAhead < 1.2 && Math.abs(fs) < 1) { this.dwell = 6; this.served = true; }

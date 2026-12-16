@@ -138,9 +138,9 @@ function grandStation(data: ChunkData, bx: number, zc: number, P: (x: number, y:
   data.labels.push({ x: cx, y: H + 14.4, z: back - 0.05, ry: Math.PI, w: 7.4, h: 1.0, text: 'HAUPTBAHNHOF', style: 'shopdealer' });
   data.labels.push({ x: cx, y: H + 14.4, z: zc - 18.5 + 4.55, ry: 0, w: 7.4, h: 1.0, text: 'HAUPTBAHNHOF', style: 'shopdealer' });
   for (const dx of [-12, 12]) data.labels.push({ x: cx + dx, y: H + 7.4, z: back, ry: Math.PI, w: 4.4, h: 0.8, text: dx < 0 ? 'REISEZENTRUM' : 'GEPÄCK', style: 'poster' });
-  data.labels.push({ x: bx + 9, y: H + 2.9, z: zc - 6.7, ry: 0, w: 1.0, h: 1.0, text: 'Gleis 1', style: 'parking' });
-  data.labels.push({ x: bx + 39, y: H + 2.9, z: zc + 6.7, ry: Math.PI, w: 1.0, h: 1.0, text: 'Gleis 2', style: 'parking' });
-  data.labels.push({ x: bx + 24, y: H + 2.9, z: zc + RAIL2_DZ + 6.7, ry: Math.PI, w: 1.0, h: 1.0, text: 'Gleis 3', style: 'parking' });
+  data.labels.push({ x: bx + 9, y: H + 2.9, z: zc - 6.7, ry: 0, w: 1.0, h: 1.0, text: '1', style: 'track' });
+  data.labels.push({ x: bx + 39, y: H + 2.9, z: zc + 6.7, ry: Math.PI, w: 1.0, h: 1.0, text: '2', style: 'track' });
+  data.labels.push({ x: bx + 24, y: H + 2.9, z: zc + RAIL2_DZ + 6.7, ry: Math.PI, w: 1.0, h: 1.0, text: '3', style: 'track' });
   // Gleishalle: Stahlstützen und Glasdach über allen Bahnsteigen, Stahlbinder alle 8 m (die Südstützen bleiben im Block)
   const zn = zc - 9.4, zs = zc + RAIL_SPAN + 4.4, hz0 = (zn + zs) / 2, hw = zs - zn + 1.2;
   for (const zz of [zn, zs]) for (let t = 4; t <= 44; t += 8) {
@@ -290,7 +290,7 @@ export function carveRail(data: ChunkData, cx: number, cz: number) {
           data.buildings.push({ x: bx + BLOCK / 2, z: zc - 17.5, w: 34, d: 9, h: 7.5, color: 0xb8a58a });
           data.trims.push({ x: bx + BLOCK / 2, z: zc - 17.5, w: 34.6, d: 9.6, y: H, h: 0.7, color: 0x6a5a48 });
           data.labels.push({ x: bx + BLOCK / 2, y: H + 5.6, z: zc - 17.5 + 4.7, ry: 0, w: 6.6, h: 0.9, text: st.name.toUpperCase(), style: 'shopdealer' });
-          data.labels.push({ x: bx + BLOCK / 2 + 9, y: H + 2.9, z: zc - 6.7, ry: 0, w: 1.0, h: 1.0, text: 'Gleis 1', style: 'parking' });
+          data.labels.push({ x: bx + BLOCK / 2 + 9, y: H + 2.9, z: zc - 6.7, ry: 0, w: 1.0, h: 1.0, text: '1', style: 'track' });
         }
       }
     }

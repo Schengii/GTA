@@ -30,7 +30,7 @@ describe('Stadt: Schilder und Geschäfte', () => {
       if (!isCityChunk(cx, cz)) continue; // Wildnis-Chunks haben eigene, unbeschilderte Läden (Imbiss)
       const d = generateChunk(cx, cz);
       const shopLabels = d.labels.filter((l) => l.style.startsWith('shop') && l.text !== 'PARKHAUS' && !STATIONS.some((s) => s.name.toUpperCase() === l.text));
-      expect(shopLabels.length).toBe(d.shops.filter((s) => !['kiosk', 'hotel', 'jewelry', 'house', 'office', 'school', 'kinder', 'church', 'library', 'cafe', 'gym', 'bank', 'home', 'hospital', 'prison', 'police', 'military', 'airport', 'realtor', 'tower', 'hangar', 'barracks', 'armory', 'infirmary'].includes(s.kind)).length);
+      expect(shopLabels.length).toBe(d.shops.filter((s) => !['kiosk', 'hotel', 'jewelry', 'house', 'office', 'school', 'kinder', 'church', 'library', 'cafe', 'gym', 'bank', 'home', 'hospital', 'prison', 'police', 'military', 'airport', 'realtor', 'tower', 'hangar', 'barracks', 'armory', 'infirmary', 'fire'].includes(s.kind)).length);
       found += shopLabels.length;
     }
     expect(found).toBeGreaterThan(5);

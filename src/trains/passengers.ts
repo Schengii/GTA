@@ -36,7 +36,7 @@ export class TrainPassengers {
       if (!near) return;
       if (!s.active) { // Bahnsteig besetzen
         s.active = true;
-        for (let k = 0, n = 2 + Math.floor(Math.random() * 4); k < n; k++) {
+        for (let k = 0, n = 4 + Math.floor(Math.random() * 4); k < n; k++) {
           const x = sx + rnd(-18, 18), z = TZ + pick() * rnd(3.3, 4.6);
           s.people.push(this.make(x, z, x, z + (z > TZ ? -1 : 1), 'wait', 'wait'));
         }
@@ -60,7 +60,7 @@ export class TrainPassengers {
         s.refill = rnd(8, 18);
         s.people = s.people.filter((p) => { if (p.state !== 'board') return true; this.drop(p); return false; }); // Zug fährt ab: wer noch unterwegs war, ist weg
       }
-      if (!here && s.refill > 0 && (s.refill -= dt) <= 0 && s.people.filter((p) => p.state === 'wait').length < 5) {
+      if (!here && s.refill > 0 && (s.refill -= dt) <= 0 && s.people.filter((p) => p.state === 'wait').length < 7) {
         const side = pick(), z = TZ + side * rnd(3.3, 4.6), x = sx + rnd(-16, 16);
         s.people.push(this.make(sx + (Math.random() < 0.5 ? -26 : 26), z, x, z, 'leave', 'wait'));
       }

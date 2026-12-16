@@ -104,6 +104,7 @@ describe('Einsatzreihenfolge bei einem Wrack', () => {
     for (let t = 0; t < 900 && (rescue.active > 0 || vehicles.length > 0); t += 0.1) rescue.update(0.1, 0, 0, null);
     expect(rescue.active).toBe(0);
     expect(vehicles.length).toBe(0);
+    for (let t = 0; t < 20; t += 0.1) rescue.update(0.1, 0, 0, null); // die Absperrung bleibt noch CORDON_LINGER Sekunden stehen
     expect(scene.children.length).toBe(0);
   });
 });

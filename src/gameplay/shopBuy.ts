@@ -62,6 +62,17 @@ export function buy(kind: ShopKind, index: number, ctx: ShopCtx): BuyResult {
     pay(); stats.heal([25, 60, 100][index] ?? 25);
     return { ok: true, msg: ['Knackige Äpfel.', 'Frisches Gemüse, gesund!', 'Der Saft belebt.'][index] ?? 'Danke!' };
   }
+  if (kind === 'fire') {
+    if (index === 2) { pay(); return { ok: true, msg: 'Die Wache bedankt sich für die Spende.' }; }
+    if (index === 1) {
+      if (stats.armor >= 100) return { ok: false, msg: 'Dein Schutz ist noch intakt.' };
+      pay(); stats.addArmor(100);
+      return { ok: true, msg: 'Der Wachführer reicht dir einen Feuerschutzanzug.' };
+    }
+    if (stats.health >= stats.maxHealth) return { ok: false, msg: 'Dir fehlt nichts.' };
+    pay(); stats.heal(60);
+    return { ok: true, msg: 'Die Sanitäter der Wache versorgen dich.' };
+  }
   if (kind === 'police') {
     if (index === 2) {
       if (stats.armor >= 100) return { ok: false, msg: 'Deine Weste ist noch intakt.' };
