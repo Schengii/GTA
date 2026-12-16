@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest';
 import * as THREE from 'three';
 import { TrainSystem } from './train';
 import { CELL, BLOCK } from '../world/dims';
-import { RAIL_I0, RAIL_I1, RAIL_J, RAIL_Z, STATIONS, crossingAt, gapX, railState, railStopDistance, stationX } from '../world/rail';
+import { RAIL_I0, RAIL_I1, RAIL_J, RAIL_Z, RAIL2_DZ, STATIONS, crossingAt, gapX, railState, railStopDistance, stationX } from '../world/rail';
 import { generateChunk } from '../world/city';
 
 describe('Bahnstrecke', () => {
@@ -53,15 +53,15 @@ describe('Zug', () => {
     expect(RAIL_I1).toBeGreaterThanOrEqual(STATIONS[2].i);
   });
   it('schiebt Fahrzeuge aus dem Zug heraus und meldet einen Aufprall', () => {
-    const t = new TrainSystem(new THREE.Scene());
-    const v = { x: t.x, z: RAIL_Z + 0.3, vx: 0, vz: 0, lastImpact: 0, spec: { width: 2, length: 4.4 } } as never as import('../vehicles/vehicle').Vehicle;
+    const t = new TrainSystem(new THREE.Scene(), 1) // Gleis 2: bleibt auf seinem Gleis (die S1 steht am Marktplatz auf Gleis 2, am Hbf auf Gleis 1);
+    const v = { x: t.x, z: RAIL_Z + RAIL2_DZ + 0.3, vx: 0, vz: 0, lastImpact: 0, spec: { width: 2, length: 4.4 } } as never as import('../vehicles/vehicle').Vehicle;
     t.collide([v], null, () => {});
-    expect(Math.abs(v.z - RAIL_Z)).toBeGreaterThan(2);
-    const foot = { x: t.x, z: RAIL_Z };
+    expect(Math.abs(v.z - RAIL_Z - RAIL2_DZ)).toBeGreaterThan(2);
+    const foot = { x: t.x, z: RAIL_Z + RAIL2_DZ };
     let hit = false;
     t.collide([], foot, () => { hit = true; });
     expect(hit).toBe(true);
-    expect(Math.abs(foot.z - RAIL_Z)).toBeGreaterThan(1.5);
+    expect(Math.abs(foot.z - RAIL_Z - RAIL2_DZ)).toBeGreaterThan(1.5);
   });
 });
 

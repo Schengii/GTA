@@ -47,20 +47,23 @@ describe('Linien der Hauptbahn', () => {
 
 import { laneAt, laneTrack } from '../world/rail';
 import { TRACK_ZS } from '../world/rail';
-describe('Gleiswechsel der S1 über die Weichen', () => {
-  it('ostwärts auf Gleis 1, westwärts ab dem Hauptbahnhof auf Gleis 2, dazwischen stetig', () => {
-    expect(laneAt(0, -38, 1).z).toBe(TRACK_ZS[0]); // Hauptbahnhof ostwärts
-    expect(laneAt(0, -472, -1).z).toBe(TRACK_ZS[1]); // Marktplatz westwärts
-    expect(laneAt(0, -472, 1).z).toBe(TRACK_ZS[0]); // Marktplatz ostwärts
-    expect(laneAt(0, -844, 1).z).toBe(TRACK_ZS[1]); // Westend: Abfahrt auf Gleis 2, Wechsel erst östlich
-    let last = laneAt(0, -130, -1).z, max = 0;
-    for (let x = -130; x < -90; x += 0.5) { const z = laneAt(0, x, -1).z; max = Math.max(max, Math.abs(z - last)); last = z; }
+describe('Gleiswechsel der S1 über die Weiche im Block −7', () => {
+  it('Marktplatz und Westend auf Gleis 2, Hauptbahnhof auf Gleis 1, dazwischen stetig und auf dem Verbindungsgleis', () => {
+    expect(laneAt(0, -38).z).toBe(TRACK_ZS[0]); // Hauptbahnhof
+    expect(laneAt(0, -472).z).toBe(TRACK_ZS[1]); // Marktplatz
+    expect(laneAt(0, -844).z).toBe(TRACK_ZS[1]); // Westend
+    const c = CROSSOVERS.find((q) => q.i === -7)!;
+    expect(laneAt(0, -7 * 62 + c.t0).z).toBe(TRACK_ZS[c.a]); // Westende des Verbindungsgleises: Gleis a
+    expect(laneAt(0, -7 * 62 + c.t1).z).toBe(TRACK_ZS[c.b]); // Ostende: Gleis b
+    let last = laneAt(0, -440).z, max = 0;
+    for (let x = -440; x < -396; x += 0.5) { const z = laneAt(0, x).z; max = Math.max(max, Math.abs(z - last)); last = z; }
     expect(max).toBeLessThan(0.5);
-    expect(laneAt(1, -500, -1).z).toBe(TRACK_ZS[1]); // andere Gleise bleiben
+    expect(laneAt(1, -500).z).toBe(TRACK_ZS[1]); // andere Gleise bleiben
   });
   it('laneTrack nennt das Gleis für Tafeln und Signale', () => {
-    expect(laneTrack(0, -472, 1)).toBe(0);
+    expect(laneTrack(0, -472, 1)).toBe(1);
     expect(laneTrack(0, -472, -1)).toBe(1);
+    expect(laneTrack(0, -38, 1)).toBe(0);
     expect(laneTrack(1, -38, -1)).toBe(1);
     expect(laneTrack(2, -38, 1)).toBe(2);
   });
