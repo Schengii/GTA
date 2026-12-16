@@ -106,7 +106,7 @@ import type { TramPassengers } from './trains/tramPassengers';
 import { Sfx, hornGain, sirenPan, type SirenEmitter, type SirenKind } from './audio/sfx';
 const camDir = new THREE.Vector3();
 import type { TrainSystem, TrainCar, boardableCar } from './trains/train';
-import { SERVICES, STATIONS, serviceDest } from './world/rail';
+import { HUB, SERVICES, STATIONS, TRACK_ZS, serviceDest } from './world/rail';
 import type { TramCar, TramSystem } from './trains/tram';
 import type { RingCar, RingLike, RingTrain } from './trains/ringTrain';
 import type { RegionTrain } from './trains/regionTrain';
@@ -323,7 +323,9 @@ const regionTrainsReady = retryLoad(() => import('./trains/regionTrain')).then((
 const railRiders = (): RingLike[] => [...(ringTrain ? (ringTrain.twin ? [ringTrain, ringTrain.twin] : [ringTrain]) : []), ...regionTrains];
 /** Nachgeladene Nebensysteme (Start-Bundle): bis sie da sind, fehlen sie nur im Bild. */
 const trainPassengers: TrainPassengers[] = [];
-const trainPassengersReady = Promise.all([retryLoad(() => import('./trains/passengers')), trainsReady]).then(([m]) => { trainPassengers.push(...trainList.map(() => new m.TrainPassengers(scene))); });
+/** Fahrgäste auf Gleis 3 im Hauptbahnhof (dort halten die Regionallinien). */
+let hbfPax: TrainPassengers | null = null;
+const trainPassengersReady = Promise.all([retryLoad(() => import('./trains/passengers')), trainsReady]).then(([m]) => { trainPassengers.push(...trainList.map(() => new m.TrainPassengers(scene))); hbfPax = new m.TrainPassengers(scene); });
 let trainHitCd = 0;
 /** Schaden, wenn die fahrende Straßenbahn den Spieler zu Fuß erfasst. */
 const TRAM_HIT_DAMAGE = 80;
@@ -2943,6 +2945,10 @@ function update(dt: number) {
   stationFx?.update(dt, player.position.x, () => trainList.map((t) => ({ x: t.x, dir: t.dir, speed: t.speed, target: t.target, stopAt: t.atStation ? STATIONS.indexOf(t.atStation) : -1, dwell: t.dwell })), timeOfDay, () => regionTrains.map((t) => ({ code: t.line.code, dest: t.line.dest, ...t.hbfDeparture() })));
   railSound()?.tick(dt, player.position.x, player.position.z, { trains: trainList, trams: trams?.trams ?? [], rings: railRiders() }, !!riding && (isTrainCar(riding) || isTramCar(riding) || isRingCar(riding)));
   trainPassengers.forEach((p, i) => p.update(dt, player.position.x, player.position.z, trainList[i]));
+  if (hbfPax && regionTrains.length) { // Gleis 3: der Regionalzug, der im Hauptbahnhof steht (sonst einer auf der Bodenstrecke, damit der Bahnsteig nach der Abfahrt neu füllt)
+    const t = regionTrains.find((r) => r.atStation && r.target === 0) ?? regionTrains.find((r) => r.cars.some((c) => c.group.position.y < 1.5)) ?? regionTrains[0];
+    hbfPax.update(dt, player.position.x, player.position.z, { trackZ: TRACK_ZS[2], track: 2, speed: t.speed, service: { stops: [HUB] }, atStation: t.atStation && t.target === 0 ? STATIONS[HUB] : null, cars: t.cars });
+  }
   {
     const foot = !driving && !riding && !interior ? { x: player.position.x, z: player.position.z } : null;
     trainHitCd -= dt;

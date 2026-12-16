@@ -1,7 +1,13 @@
 import * as THREE from 'three';
 import { createHuman, randomLook, type Human } from '../npc/human';
 import { RAIL_H, STATIONS, stationX } from '../world/rail';
-import type { TrainSystem } from './train';
+/** Was die Fahrgäste vom Zug wissen müssen (`TrainSystem` und, für Gleis 3 im Hauptbahnhof, der Regionalzug der Bodenstrecke). */
+export interface PaxTrain {
+  trackZ: number; track: number; speed: number;
+  service: { stops: readonly number[] };
+  atStation: unknown;
+  cars: { x: number; z: number; spec: { length: number } }[];
+}
 
 type State = 'wait' | 'board' | 'leave';
 interface Person { human: Human; x: number; z: number; tx: number; tz: number; state: State; /** nach der Ankunft: weg oder stehen bleiben */ then: 'drop' | 'wait'; t: number }
@@ -27,7 +33,7 @@ export class TrainPassengers {
 
   private drop(p: Person) { this.scene.remove(p.human.group); }
 
-  update(dt: number, px: number, pz: number, train: TrainSystem) {
+  update(dt: number, px: number, pz: number, train: PaxTrain) {
     const TZ = train.trackZ, pick = () => (train.track > 0 ? -1 : 1); // immer auf der Seite des Mittelbahnsteigs (Gleis 1 hält an Gleis 1 und 2)n nur auf der Seite des Mittelbahnsteigs
     STATIONS.forEach((station, i) => {
       const s = this.st[i], sx = stationX(station);
