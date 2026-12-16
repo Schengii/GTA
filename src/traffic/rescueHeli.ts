@@ -7,7 +7,9 @@ import { StretcherCrew, type CrewBox, type CrewPatient } from './stretcher';
  * die Besatzung holt den Schwerverletzten mit der Trage vom Unfallort, lädt ihn über die Hecktüren ein (`StretcherCrew`),
  * hebt ab und fliegt zum Krankenhaus.
  */
-export type HeliPhase = 'approach' | 'hold' | 'land' | 'load' | 'lift' | 'away' | 'done';
+export type HeliPhase = 'approach' | 'hold' | 'land' | 'load' | 'lift' | 'away' | 'hover' | 'pad' | 'unload' | 'rise' | 'leave' | 'done';
+/** Landeplatz auf dem Dach des Krankenhauses (Mitte und Höhe der Landefläche). */
+export interface RoofPad { x: number; z: number; y: number }
 
 const CRUISE = 48, LAND_RATE = 3.2, ROTOR_FULL = 42, ROTOR_IDLE = 16;
 const redMat = new THREE.MeshBasicMaterial({ color: 0x400000 }), blueMat = new THREE.MeshBasicMaterial({ color: 0x000a40 });
@@ -31,14 +33,17 @@ export class RescueHeli {
   private approachHeading: number;
   /** Ziel nach dem Abheben (Krankenhaus oder weg von der Stadt). */
   private exit: { x: number; z: number };
+  /** Dachlandeplatz des Krankenhauses: dort wird der Patient übergeben, bevor der Hubschrauber abfliegt. */
+  private pad: RoofPad | null;
 
   constructor(private scene: THREE.Scene, private lz: { x: number; z: number }, from: { x: number; z: number }, private ground: (x: number, z: number) => number,
-    private patient: CrewPatient | null, private obstacles: () => readonly CrewBox[], private scene_: { x: number; z: number }, private hooks: { dust: (x: number, z: number) => void }, hospital: { x: number; z: number } | null) {
+    private patient: CrewPatient | null, private obstacles: () => readonly CrewBox[], private scene_: { x: number; z: number }, private hooks: { dust: (x: number, z: number) => void }, hospital: RoofPad | null) {
     this.lzY = ground(lz.x, lz.z);
     const dx = from.x - lz.x, dz = from.z - lz.z, d = Math.hypot(dx, dz) || 1, ux = dx / d, uz = dz / d;
     this.x = lz.x + ux * 420; this.z = lz.z + uz * 420; this.y = this.lzY + 60;
     this.hover = { x: lz.x + ux * 40, z: lz.z + uz * 40, y: this.lzY + 24 };
     this.heading = this.approachHeading = Math.atan2(-ux, -uz);
+    this.pad = hospital;
     this.exit = hospital ?? { x: lz.x - ux * 900, z: lz.z - uz * 900 };
     withAircraftModels((m) => {
       const model = m.heliModel(0xd8261c, 0xffffff, 0xf2f2f2);
@@ -59,6 +64,7 @@ export class RescueHeli {
     const a = Math.random() * Math.PI * 2, r = 2 + Math.random() * 5;
     this.hooks.dust(this.lz.x + Math.cos(a) * r, this.lz.z + Math.sin(a) * r);
   }
+  private dist(p: { x: number; z: number }) { return Math.hypot(p.x - this.x, p.z - this.z); }
   private place() {
     this.group.position.set(this.x, this.y, this.z);
     this.group.rotation.y = this.heading;
@@ -122,8 +128,44 @@ export class RescueHeli {
       }
       case 'away': {
         this.turn(Math.atan2(this.exit.x - this.x, this.exit.z - this.z), dt, 1.0);
-        const d = this.fly(this.exit.x, this.exit.z, this.lzY + 70, Math.min(CRUISE, 10 + this.t * 6), dt);
-        if (d < 8 || this.t > 40) this.phase = 'done';
+        const pad = this.pad;
+        if (!pad) { const d = this.fly(this.exit.x, this.exit.z, this.lzY + 70, Math.min(CRUISE, 10 + this.t * 6), dt); if (d < 8 || this.t > 40) this.phase = 'done'; break; }
+        const d = this.fly(pad.x, pad.z, pad.y + 30, Math.min(CRUISE, 10 + this.t * 6, 6 + this.dist(pad) * 0.3), dt);
+        if (d < 6 || this.t > 90) { this.phase = 'hover'; this.t = 0; }
+        break;
+      }
+      case 'hover': { // über dem Dach: ausrichten und sinken
+        const pad = this.pad!;
+        this.turn(this.approachHeading, dt, 0.8);
+        this.fly(pad.x, pad.z, pad.y + 6, 5, dt);
+        if (Math.hypot(pad.x - this.x, pad.z - this.z) < 0.5 && this.y - pad.y < 7) { this.phase = 'pad'; this.t = 0; }
+        break;
+      }
+      case 'pad': {
+        const pad = this.pad!, h = this.y - pad.y;
+        this.fly(pad.x, pad.z, this.y, 3, dt);
+        this.y -= Math.min(h, Math.max(0.6, Math.min(LAND_RATE, h * 0.35)) * dt);
+        if (this.y - pad.y < 0.03) { this.y = pad.y; this.phase = 'unload'; this.t = 0; }
+        break;
+      }
+      case 'unload': { // Patient wird übergeben, Rotor im Leerlauf
+        this.rotorSpeed += (ROTOR_IDLE - this.rotorSpeed) * Math.min(1, dt);
+        if (this.t > 9) { this.phase = 'rise'; this.t = 0; this.rotorSpeed = ROTOR_FULL; }
+        break;
+      }
+      case 'rise': {
+        const pad = this.pad!;
+        this.rotorSpeed += (ROTOR_FULL - this.rotorSpeed) * Math.min(1, dt * 0.8);
+        if (this.t > 2) this.y += Math.min(6, (this.t - 2) * 2.5) * dt;
+        if (this.y - pad.y > 22) { this.phase = 'leave'; this.t = 0; }
+        break;
+      }
+      case 'leave': {
+        const pad = this.pad!, ox = pad.x - this.lz.x, oz = pad.z - this.lz.z, o = Math.hypot(ox, oz) || 1;
+        const tx = pad.x + (ox / o) * 900, tz = pad.z + (oz / o) * 900; // vom Unfallort weg, über die Stadt hinaus
+        this.turn(Math.atan2(tx - this.x, tz - this.z), dt, 1.0);
+        const d = this.fly(tx, tz, pad.y + 60, Math.min(CRUISE, 10 + this.t * 6), dt);
+        if (d < 10 || this.t > 40) this.phase = 'done';
         break;
       }
       default: break;

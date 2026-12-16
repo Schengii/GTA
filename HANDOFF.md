@@ -20,7 +20,7 @@ Spiel „Mein GTA“ realistischer machen: Bahn/Bus/Tram, Einsatzdienste, Haltes
 
 ## Offene Punkte
 - Nicht geprüft: Ton hörbar, Nicken/Wanken in Fahrt, Haltestellen am Busbahnhof, Gefängnis nachts und Ausbruch im Spielfluss.
-- Hubschrauber: kein Ausladen am Krankenhaus.
+- Hubschrauber liefert den Patienten jetzt auf dem Dachlandeplatz des Krankenhauses ab (`traffic/rescueHeli.ts`: `hover`, `pad`, `unload`, `rise`, `leave`; Patient wird nicht sichtbar getragen, 9 s Übergabe).
 - `perf.e2e.ts` schlug einmal fehl, Wiederholung grün (Ursache offen). `human.test.ts` „Schrittlänge“ wackelt unter Last.
 - Wachen neu (2026-12-16): Polizei außen (Portal, Flaggen, Sockelstreifen, Dach, Hubschrauberplatz bei der großen) und innen (`addPoliceRoom`); Feuerwache außen (Lamellentore, Schlauchturm, Mannschaftstür) und neu begehbar (`kind: 'fire'`, `addFireRoom`, Menü Erste Hilfe/Schutzanzug/Spende). Nicht geprüft: Rettungswache ohne Innenraum, Nachtansicht, Spielfluss mit Fahndung an der Feuerwachentür.
 - Dev-Server (Port 5173) läuft noch; PR #145 nicht gemergt.
