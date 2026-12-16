@@ -1,6 +1,6 @@
 import * as THREE from 'three';
 import { merge, vbox, vcyl } from '../render/vcGeo';
-import { RAIL_H, RAIL_Z, RAIL2_DZ, STATIONS, TRACK_ZS, platformZ, stationX } from './rail';
+import { RAIL_H, RAIL_Z, RAIL2_DZ, SERVICES, STATIONS, TRACK_ZS, platformZ, stationX } from './rail';
 import { formatClock } from '../render/daynight';
 
 /**
@@ -137,9 +137,12 @@ export class StationFixtures {
     const rows = PLATFORMS[b.platform].rows.map((ti) => {
       const t = trains[ti];
       if (!t) return { gleis: ti + 1, ziel: '', text: '' };
-      const e = etaTo(t, b.station, this.xs);
-      const dest = STATIONS[e.dir > 0 ? STATIONS.length - 1 : 0].name;
-      return { gleis: ti + 1, ziel: dest, text: etaText(e) };
+      const sv = SERVICES[ti], stops = sv.stops, k = stops.indexOf(b.station);
+      // Fahrplan der Linie: nur ihre Halte zählen; Stationen ohne Halt zeigt die Tafel als Durchfahrt
+      const local: BoardTrain = { ...t, target: Math.max(0, stops.indexOf(t.target)), stopAt: stops.indexOf(t.stopAt) };
+      const e = etaTo(local, Math.max(0, k), stops.map((q) => this.xs[q]));
+      const dest = `${sv.code} ${STATIONS[stops[e.dir > 0 ? stops.length - 1 : 0]].name}`;
+      return { gleis: ti + 1, ziel: dest, text: k < 0 ? 'fährt durch' : etaText(e) };
     });
     const key = rows.map((r) => `${r.gleis}${r.ziel}${r.text}`).join('|') + formatClock(time01);
     if (key === b.last) return;

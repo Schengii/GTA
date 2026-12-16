@@ -17,8 +17,39 @@ export const gapX = (i: number) => i * CELL + BLOCK + ROAD / 2;
 /** Bahnhöfe: Blockindex, Name. */
 export const STATIONS: { i: number; name: string }[] = [
   { i: -14, name: 'Westend' },
+  { i: -8, name: 'Marktplatz' },
   { i: -1, name: 'Hauptbahnhof' },
+  { i: 7, name: 'Messe' },
   { i: 14, name: 'Ostbahnhof' },
+];
+/** Index des Hauptbahnhofs in STATIONS (hier treffen sich alle Linien und man steigt um). */
+export const HUB = STATIONS.findIndex((s) => s.name === 'Hauptbahnhof');
+/**
+ * Linien der Hauptbahn, je Gleis eine: Halte als Indizes in STATIONS (aufsteigend), Farbe. Das erste und letzte Halt sind die
+ * Endpunkte; dort wendet der Zug. Gleis 1 und 2 enden im Hauptbahnhof (Umsteigen), Gleis 3 fährt als Express durch.
+ */
+export interface Service { code: string; name: string; color: number; stops: number[] }
+export const SERVICES: Service[] = [
+  { code: 'S1', name: 'S-Bahn West', color: 0xe07a1f, stops: [0, 1, 2] },
+  { code: 'S2', name: 'S-Bahn Ost', color: 0x2a5fa8, stops: [2, 3, 4] },
+  { code: 'RE3', name: 'Express', color: 0x1f6b45, stops: [0, 2, 4] },
+];
+/** Nächster Halt der Linie ab Halt `at` in Richtung `dir`; am Ende wendet der Zug. */
+export function nextOnService(sv: Service, at: number, dir: 1 | -1): { next: number; dir: 1 | -1 } {
+  const k = sv.stops.indexOf(at);
+  const i = k < 0 ? sv.stops.findIndex((s) => (s - at) * dir > 0) : k + dir;
+  if (i >= 0 && i < sv.stops.length) return { next: sv.stops[i], dir };
+  const back = (-dir) as 1 | -1, j = (k < 0 ? sv.stops.length : k) + back;
+  return { next: sv.stops[Math.max(0, Math.min(sv.stops.length - 1, j))], dir: back };
+}
+/** Endhalt der Linie in Fahrtrichtung `dir` (Ziel auf der Anzeige). */
+export const serviceDest = (sv: Service, dir: 1 | -1) => STATIONS[dir > 0 ? sv.stops[sv.stops.length - 1] : sv.stops[0]].name;
+/** Weichenstraßen: Block, Gleis a → Gleis b, Anfang und Ende im Block (m ab Blockkante). */
+export const CROSSOVERS: { i: number; a: number; b: number; t0: number; t1: number }[] = [
+  { i: -13, a: 0, b: 1, t0: 4, t1: 28 }, { i: -9, a: 0, b: 1, t0: 4, t1: 28 }, { i: -7, a: 1, b: 0, t0: 4, t1: 28 },
+  { i: -2, a: 0, b: 1, t0: 4, t1: 28 }, { i: -2, a: 1, b: 2, t0: 30, t1: 46 },
+  { i: 0, a: 1, b: 2, t0: 4, t1: 28 }, { i: 0, a: 0, b: 1, t0: 30, t1: 46 },
+  { i: 6, a: 1, b: 2, t0: 4, t1: 28 }, { i: 8, a: 2, b: 1, t0: 4, t1: 28 }, { i: 13, a: 1, b: 2, t0: 4, t1: 28 },
 ];
 /** Mitte des Bahnsteigblocks (x). */
 export const stationX = (s: { i: number }) => s.i * CELL + BLOCK / 2;
@@ -275,6 +306,23 @@ export function carveRail(data: ChunkData, cx: number, cz: number) {
         }
         P(bx + BLOCK / 2, H, zc - 4.4, BLOCK - 8, 0.18, 0.5, 0x8a8e94); // Kabelkanal
         P(bx + BLOCK / 2, H + 0.18, zc - 4.4, BLOCK - 8, 0.04, 0.56, 0x6e7378);
+      }
+
+      // Weichenstraßen: Verbindungsgleis zwischen zwei Gleisen (S-Kurve aus kurzen Stücken), Zungen, Antrieb, Signal
+      for (const cv of CROSSOVERS) {
+        if (cv.i !== i) continue;
+        const za = zc + cv.a * RAIL2_DZ, dz = (cv.b - cv.a) * RAIL2_DZ, len = cv.t1 - cv.t0, n = Math.ceil(len / 0.8);
+        const zAt = (t: number) => { const u = (t - cv.t0) / len; return za + dz * (u * u * (3 - 2 * u)); };
+        for (let q = 0; q < n; q++) {
+          const t = cv.t0 + ((q + 0.5) * len) / n, z = zAt(t), seg = len / n + 0.15;
+          P(bx + t, H + 0.12, z, seg, 0.08, 3.4, 0x6a655d);
+          for (const s of [-0.72, 0.72]) { P(bx + t, H + 0.27, z + s, seg, 0.02, 0.15, 0x55595e); P(bx + t, H + 0.29, z + s, seg, 0.04, 0.05, 0x6e7378); P(bx + t, H + 0.33, z + s, seg, 0.03, 0.08, 0xc3c7cc); }
+          if (q % 2 === 0) P(bx + t, H + 0.17, z, 0.28, 0.1, 2.6, 0x8e8b85);
+        }
+        const ax = bx + cv.t0 + 2.2, az = za - Math.sign(dz) * 2.4; // Weichenantrieb und Signal neben der Zunge
+        P(ax, H, az, 0.6, 0.45, 0.4, 0x3a3f46); P(ax + 1.5, H, az, 0.08, 1.7, 0.08, 0x2a2e33);
+        data.glows.push({ x: ax + 1.5, y: H + 1.55, z: az, w: 0.22, h: 0.22, d: 0.12, color: 0x2ee05a });
+        data.colliders.push({ x: ax, z: az, r: 0.4, h: 0.9 });
       }
 
       // Bahnübergang über die Straße rechts des Blocks: Decke, Schienen, Warnkreuze an den Gehwegkanten

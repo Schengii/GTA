@@ -2,7 +2,7 @@ import * as THREE from 'three';
 import { ownGeometry } from '../render/autoDispose';
 import { extrudeY, extrudeZ, merge, nosePlan, rod, roofProfile, taperZ, vbox, vcyl, type Geo } from '../render/vcGeo';
 import { CELL, ROAD } from '../world/dims';
-import { RAIL_H, RAIL_I0, RAIL_I1, RAIL_SPAN, RAIL_Z, RAIL2_DZ, STATIONS, STOP_LINE, gapX, mergeRailState, railState, stationX } from '../world/rail';
+import { RAIL_H, RAIL_I0, RAIL_I1, RAIL_SPAN, RAIL_Z, RAIL2_DZ, SERVICES, STATIONS, nextOnService, serviceDest, type Service, STOP_LINE, gapX, mergeRailState, railState, stationX } from '../world/rail';
 import type { Vehicle } from '../vehicles/vehicle';
 
 /** Wagenlängen: Endwagen mit Führerstand, Mittelwagen. Zusammen 45 m, passt in einen Bahnsteigblock (48 m). */
@@ -79,7 +79,7 @@ const rect = (hw: number, y0: number, y1: number): [number, number][] => [[-hw, 
 
 /** Lackierung je Gleis: Wagenkasten, Streifen, Kopf. Gleis 3 ist die Regionalbahn in Gelb und Grün. */
 export interface Livery { body: number; stripe: number; front: number }
-const LIVERIES: Livery[] = [{ body: WHITE, stripe: BLUE, front: RED }, { body: WHITE, stripe: BLUE, front: RED }, { body: 0xf0c330, stripe: 0x1f6b45, front: 0x1f6b45 }];
+const LIVERIES: Livery[] = [{ body: WHITE, stripe: 0xe07a1f, front: 0xe07a1f }, { body: WHITE, stripe: BLUE, front: RED }, { body: 0xf0c330, stripe: 0x1f6b45, front: 0x1f6b45 }];
 
 /** Kopf für die Spitze in +z ab z = 0 (danach gedreht und an das Wagenende geschoben): farbige Front, schräge Scheibe. */
 function headParts(cab: 1 | -1, e: number, L: Livery) {
@@ -246,6 +246,8 @@ export class TrainSystem {
   /** z der Gleismitte dieses Zuges und Gleisnummer. */
   readonly trackZ: number;
   readonly track: number;
+  /** Linie dieses Gleises (Halte, Ziele). */
+  readonly service: Service;
   /** Zugführer-Modus: der Spieler fährt selbst (Gas/Bremse über `input` -1..1). */
   manual = false;
   input = 0;
@@ -273,7 +275,10 @@ export class TrainSystem {
    */
   constructor(private scene: THREE.Scene, track = 0, start = 1) {
     this.track = track; this.trackZ = RAIL_Z + track * RAIL2_DZ;
-    this.target = start; this.dir = start === STATIONS.length - 1 ? -1 : 1;
+    this.service = SERVICES[track] ?? SERVICES[0];
+    const stops = this.service.stops;
+    if (!stops.includes(start)) start = stops.reduce((a, b) => (Math.abs(b - start) < Math.abs(a - start) ? b : a));
+    this.target = start; this.dir = start === stops[stops.length - 1] ? -1 : 1;
     this.x = stationX(STATIONS[start]);
     LENGTHS.forEach((len, index) => {
       const g = buildCar(len, index === 0 ? -1 : index === LENGTHS.length - 1 ? 1 : 0, LIVERIES[track]);
@@ -349,8 +354,8 @@ export class TrainSystem {
   /** Zugführer-Modus beenden: der Zug folgt wieder dem Fahrplan (am nächsten Bahnhof). */
   releaseManual() {
     this.manual = false;
-    let best = 0;
-    STATIONS.forEach((s, i) => { if (Math.abs(stationX(s) - this.x) < Math.abs(stationX(STATIONS[best]) - this.x)) best = i; });
+    let best = this.service.stops[0];
+    for (const i of this.service.stops) if (Math.abs(stationX(STATIONS[i]) - this.x) < Math.abs(stationX(STATIONS[best]) - this.x)) best = i;
     this.target = best;
     if (Math.abs(stationX(STATIONS[best]) - this.x) < 6) { this.x = stationX(STATIONS[best]); this.speed = 0; this.acc = 0; this.dwell = 10; this.closeWarned = false; }
     else { this.dwell = 0; this.dir = (Math.sign(stationX(STATIONS[best]) - this.x) || 1) as 1 | -1; }
@@ -389,14 +394,13 @@ export class TrainSystem {
       if (this.speed < 0.3) { this.speed = 0; this.dwell -= dt; }
       if (this.dwell < CLOSE_WARN && !this.closeWarned) { this.closeWarned = true; this.onDoors?.(false, this.x, this.trackZ); }
       if (this.dwell <= 0) {
-        let next = this.target + (this.dir > 0 ? 1 : -1);
-        if (next >= STATIONS.length || next < 0) { this.dir = (this.dir * -1) as 1 | -1; next = this.target + this.dir; }
+        const { next } = nextOnService(this.service, this.target, this.dir);
         this.target = next;
         this.dir = Math.sign(stationX(STATIONS[next]) - this.x) as 1 | -1 || 1;
         this.hornCd = 0;
         this.announcedNear = false;
         this.shuffleOccupants();
-        this.onAnnounce?.(`ABFAHRT – NÄCHSTER HALT ${STATIONS[next].name.toUpperCase()}`);
+        this.onAnnounce?.(`${this.service.code} → ${serviceDest(this.service, this.dir).toUpperCase()} · ABFAHRT – NÄCHSTER HALT ${STATIONS[next].name.toUpperCase()}`);
       }
     } else {
       // Wunschtempo aus der Reststrecke (Bremsparabel), Beschleunigung folgt ihm mit begrenztem Ruck

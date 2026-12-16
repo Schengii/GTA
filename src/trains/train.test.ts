@@ -67,7 +67,7 @@ describe('Zug', () => {
 
 describe('Zugführer-Modus', () => {
   it('Gas beschleunigt, Bremse hält an, Prellbock begrenzt, Abgeben setzt den Fahrplan fort', () => {
-    const t = new TrainSystem(new THREE.Scene());
+    const t = new TrainSystem(new THREE.Scene(), 2, 0);
     t.dwell = 0; t.manual = true;
     t.input = 1;
     for (let i = 0; i < 100; i++) t.update(0.1, 0, 0, 0);
@@ -77,7 +77,7 @@ describe('Zugführer-Modus', () => {
     expect(t.speed).toBe(0);
     t.input = 1; t.dir = 1;
     for (let i = 0; i < 6000; i++) t.update(0.1, 0, 0, 0);
-    expect(t.x).toBeLessThanOrEqual(stationX(STATIONS[2]) + 0.6);
+    expect(t.x).toBeLessThanOrEqual(stationX(STATIONS[STATIONS.length - 1]) + 0.6);
     t.input = -1;
     for (let i = 0; i < 300; i++) t.update(0.1, 0, 0, 0);
     t.releaseManual();
@@ -140,7 +140,7 @@ describe('Gleisfeld mit drei Gleisen', () => {
     expect(pedMustWaitForTrain(250, TRACK_ZS[2] - 1, 1, fast, 28)).toBe(false); // schon auf dem Gleis: weitergehen
   });
   it('am Mittelbahnsteig steigt man in den näheren Zug ein', () => {
-    const a = new TrainSystem(new THREE.Scene(), 1, 1), b = new TrainSystem(new THREE.Scene(), 2, 1);
+    const a = new TrainSystem(new THREE.Scene(), 1, 2), b = new TrainSystem(new THREE.Scene(), 2, 2);
     const x = a.cars[1].x;
     expect(boardableCar([a, b], x, platformZ(2) + 1)!.track).toBe(2);
     expect(boardableCar([a, b], x, platformZ(2) - 1)!.track).toBe(1);

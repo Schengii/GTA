@@ -106,7 +106,7 @@ import type { TramPassengers } from './trains/tramPassengers';
 import { Sfx, hornGain, sirenPan, type SirenEmitter, type SirenKind } from './audio/sfx';
 const camDir = new THREE.Vector3();
 import type { TrainSystem, TrainCar, boardableCar } from './trains/train';
-import { STATIONS } from './world/rail';
+import { SERVICES, STATIONS, serviceDest } from './world/rail';
 import type { TramCar, TramSystem } from './trains/tram';
 import type { RingCar, RingLike, RingTrain } from './trains/ringTrain';
 import type { RegionTrain } from './trains/regionTrain';
@@ -281,7 +281,7 @@ let stopDecor: StopDecor | null = null;
 /** Fahrgäste an den Straßenbahnhaltestellen (nachgeladen, sobald die Bahn da ist). */
 let tramPax: TramPassengers | null = null;
 const trainsReady = retryLoad(() => import('./trains/train')).then((m) => {
-  trainList.push(new m.TrainSystem(scene), new m.TrainSystem(scene, 1, STATIONS.length - 1), new m.TrainSystem(scene, 2, 0));
+  trainList.push(new m.TrainSystem(scene, 0, SERVICES[0].stops[1]), new m.TrainSystem(scene, 1, SERVICES[1].stops[2]), new m.TrainSystem(scene, 2, SERVICES[2].stops[0]));
   for (const t of trainList) {
     t.onHorn = (x, z) => sfx.horn(hornGain(Math.hypot(x - player.position.x, z - player.position.z))); // leiser mit Abstand, sonst dröhnt sie überall gleich laut
     t.onAnnounce = (text) => { if (riding && isTrainCar(riding) && riding.track === t.track) banner(text); };
@@ -1346,7 +1346,7 @@ function footTargets() {
   const tramCar = !bus && !trainCar ? trams?.boardable(player.position.x, player.position.z) ?? null : null;
   const door = city.shopNear(player.position.x, player.position.z, 1.6);
   const forSale = door && door.kind === 'home' && door.prop && !home.properties.includes(door.prop) ? PROPERTIES[door.prop] : null;
-  hintEl.textContent = door ? (forSale ? `E: ${forSale.name} kaufen (${money(forSale.price)})` : door.kind === 'home' ? `E: ${PROPERTIES[door.prop ?? 'home']?.name ?? 'Zuhause'} betreten` : `E: ${SHOPS[door.kind].name} betreten`) : near ? `F: ${near.spec.name} einsteigen${bus === near ? ` · B: mitfahren (${money(BUS_FARE)})` : ''}` : bus ? `B: im Bus mitfahren (${money(BUS_FARE)})` : trainCar ? `B: mit dem Zug fahren (${TRAIN_FARE}) · ${trainList[trainCar.track].atStation!.name}` : tramCar ? `B: mit der Straßenbahn fahren (${money(TRAM_FARE)})` : '';
+  hintEl.textContent = door ? (forSale ? `E: ${forSale.name} kaufen (${money(forSale.price)})` : door.kind === 'home' ? `E: ${PROPERTIES[door.prop ?? 'home']?.name ?? 'Zuhause'} betreten` : `E: ${SHOPS[door.kind].name} betreten`) : near ? `F: ${near.spec.name} einsteigen${bus === near ? ` · B: mitfahren (${money(BUS_FARE)})` : ''}` : bus ? `B: im Bus mitfahren (${money(BUS_FARE)})` : trainCar ? `B: mit dem Zug fahren (${TRAIN_FARE}) · ${trainList[trainCar.track].service.code} → ${serviceDest(trainList[trainCar.track].service, trainList[trainCar.track].dir)}` : tramCar ? `B: mit der Straßenbahn fahren (${money(TRAM_FARE)})` : '';
   const ringStop = !door && !near && !bus && !trainCar && !tramCar && (ringTrain || regionTrains.length) ? ride.ringPrompt(railRiders(), player.position.x, player.position.z) : null;
   if (ringStop) hintEl.textContent = ringStop.hint;
   if (farHint.t > 0 && !near && !door) hintEl.textContent = farHint.text;

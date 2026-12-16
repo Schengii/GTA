@@ -3,7 +3,7 @@ import type * as THREE from 'three';
 import type { Vehicle } from '../vehicles/vehicle';
 import type { ChunkManager } from '../world/chunkManager';
 import { groundHeight } from '../world/city';
-import { RAIL_H, STATIONS, platformZ, stationX } from '../world/rail';
+import { RAIL_H, STATIONS, platformZ, serviceDest, stationX } from '../world/rail';
 import { stopName } from '../world/names';
 import type { TrainCar, TrainSystem } from '../trains/train';
 import type { TramCar, TramSystem } from '../trains/tram';
@@ -59,6 +59,7 @@ export function createRiding(env: RidingEnv) {
     // Schnellreise (1-3): sofort zum Bahnsteig eines Bahnhofs
     for (let n = 0; n < STATIONS.length; n++) {
       if (!pressed.has(`Digit${n + 1}`)) continue;
+      if (!trains.service.stops.includes(n)) { env.banner(`${STATIONS[n].name.toUpperCase()}: KEIN HALT DER ${trains.service.code} – UMSTEIGEN AM HAUPTBAHNHOF`); break; }
       if (at === STATIONS[n]) { env.banner(`DU BIST SCHON AM ${STATIONS[n].name.toUpperCase()} – B: AUSSTEIGEN`); break; }
       if (env.stats.money < 10) { env.banner('SCHNELLREISE $10 – ZU WENIG GELD'); break; }
       env.stats.earn(-10);
@@ -75,7 +76,7 @@ export function createRiding(env: RidingEnv) {
       trains.input = (env.keys.has('KeyW') ? 1 : 0) - (env.keys.has('KeyS') ? 1 : 0);
       if (pressed.has('KeyE')) trains.reverse();
     }
-    env.hint((trains.manual ? `Zugführer · ${Math.round(trains.speed * 3.6)} km/h · nächster Halt ${nx.name} in ${Math.round(nx.dist)} m · W Gas · S Bremse · E Richtung · F abgeben` : (at ? `B: aussteigen (${at.name}) · F: Zugführer` : `Im Zug – nächster Halt ${nx.name} in ${Math.round(nx.dist)} m`) + ' · Y: Zeitraffer · 1-3: Schnellreise ($10)'));
+    env.hint((trains.manual ? `Zugführer · ${Math.round(trains.speed * 3.6)} km/h · nächster Halt ${nx.name} in ${Math.round(nx.dist)} m · W Gas · S Bremse · E Richtung · F abgeben` : (at ? `B: aussteigen (${at.name}) · F: Zugführer` : `${trains.service.code} → ${serviceDest(trains.service, trains.dir)} – nächster Halt ${nx.name} in ${Math.round(nx.dist)} m`) + ' · Y: Zeitraffer · 1-5: Schnellreise ($10)'));
     if (pressed.has('KeyB') && at && !trains.manual) getOut(car.x, platformZ(car.track), Math.PI);
   }
 
