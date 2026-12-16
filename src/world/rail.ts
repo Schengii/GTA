@@ -106,6 +106,20 @@ export const RAIL_SPAN = (TRACK_ZS.length - 1) * RAIL2_DZ;
 export const RAIL_Z_LAST = RAIL_Z + RAIL_SPAN;
 /** Bahnsteigmitte, an der man von Gleis `track` aussteigt (Gleis 1 und 2: erster Mittelbahnsteig, Gleis 3: zweiter). */
 export const platformZ = (track: number) => RAIL_Z + (track === 2 ? 1.5 * RAIL2_DZ : RAIL2_DZ / 2);
+/**
+ * Gleiswechsel der Linie S1 (Gleis 1) über die Weichenstraßen: nach Osten fährt sie auf Gleis 1, nach Westen (ab Hauptbahnhof) auf Gleis 2;
+ * am Westende wechselt sie bei der Abfahrt über die Weiche im Block −13 zurück, am Hauptbahnhof über die im Block −2. Mittelbahnsteig
+ * für beide Gleise, daher hält sie an denselben Bahnsteigen. Alle Wagen folgen einzeln der S-Kurve (Seitenlage aus ihrem x).
+ */
+const SWITCH_EAST = CROSSOVERS.find((c) => c.i === -13 && c.a === 0)!, SWITCH_WEST = CROSSOVERS.find((c) => c.i === -2 && c.a === 0)!;
+export function laneAt(track: number, x: number, routeDir: 1 | -1): { z: number; slope: number } {
+  if (track !== 0) return { z: TRACK_ZS[track], slope: 0 };
+  const c = routeDir > 0 ? SWITCH_EAST : SWITCH_WEST, len = c.t1 - c.t0, u = Math.max(0, Math.min(1, (x - c.i * CELL - c.t0) / len));
+  const sm = u * u * (3 - 2 * u), zA = TRACK_ZS[c.a], zB = TRACK_ZS[c.b];
+  return { z: zB + (zA - zB) * sm, slope: u > 0 && u < 1 ? ((zA - zB) * 6 * u * (1 - u)) / len : 0 };
+}
+/** Gleisnummer (0..2), auf der ein Zug der Heimatgleis `home` am Ort `x` bei Fahrtrichtung `dir` steht. */
+export const laneTrack = (home: number, x: number, dir: 1 | -1) => Math.round((laneAt(home, x, dir).z - RAIL_Z) / RAIL2_DZ);
 /** Gleis liegt auf Gehwegniveau. */
 export const RAIL_H = 0.25;
 /** Schrankenstandort: Abstand der Haltelinie von der Gleismitte (m). */

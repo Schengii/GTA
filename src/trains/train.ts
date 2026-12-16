@@ -2,7 +2,7 @@ import * as THREE from 'three';
 import { ownGeometry } from '../render/autoDispose';
 import { extrudeY, extrudeZ, merge, nosePlan, rod, roofProfile, taperZ, vbox, vcyl, type Geo } from '../render/vcGeo';
 import { CELL, ROAD } from '../world/dims';
-import { CROSSOVERS, TRACK_ZS, RAIL_H, RAIL_I0, RAIL_I1, RAIL_SPAN, RAIL_Z, RAIL2_DZ, SERVICES, STATIONS, nextOnService, serviceDest, type Service, STOP_LINE, gapX, mergeRailState, railState, stationX } from '../world/rail';
+import { laneAt, RAIL_H, RAIL_I0, RAIL_I1, RAIL_SPAN, RAIL_Z, RAIL2_DZ, SERVICES, STATIONS, nextOnService, serviceDest, type Service, STOP_LINE, gapX, mergeRailState, railState, stationX } from '../world/rail';
 import type { Vehicle } from '../vehicles/vehicle';
 
 /** Wagenlängen: Endwagen mit Führerstand, Mittelwagen. Zusammen 45 m, passt in einen Bahnsteigblock (48 m). */
@@ -10,18 +10,6 @@ const LENGTHS = [15, 14, 15];
 const GAP = 0.6;
 const HALF_SPAN = (LENGTHS.reduce((a, b) => a + b, 0) + GAP * 2) / 2;
 const WIDTH = 3.0;
-/**
- * Gleiswechsel der Linie S1 (Gleis 1) über die Weichenstraßen: nach Osten fährt sie auf Gleis 1, nach Westen (ab Hauptbahnhof) auf Gleis 2;
- * am Westende wechselt sie bei der Abfahrt über die Weiche im Block −13 zurück, am Hauptbahnhof über die im Block −2. Mittelbahnsteig
- * für beide Gleise, daher hält sie an denselben Bahnsteigen. Alle Wagen folgen einzeln der S-Kurve (Seitenlage aus ihrem x).
- */
-const SWITCH_EAST = CROSSOVERS.find((c) => c.i === -13 && c.a === 0)!, SWITCH_WEST = CROSSOVERS.find((c) => c.i === -2 && c.a === 0)!;
-export function laneAt(track: number, x: number, routeDir: 1 | -1): { z: number; slope: number } {
-  if (track !== 0) return { z: TRACK_ZS[track], slope: 0 };
-  const c = routeDir > 0 ? SWITCH_EAST : SWITCH_WEST, len = c.t1 - c.t0, u = Math.max(0, Math.min(1, (x - c.i * CELL - c.t0) / len));
-  const sm = u * u * (3 - 2 * u), zA = TRACK_ZS[c.a], zB = TRACK_ZS[c.b];
-  return { z: zB + (zA - zB) * sm, slope: u > 0 && u < 1 ? ((zA - zB) * 6 * u * (1 - u)) / len : 0 };
-}
 export const TRAIN_SPEED = 28;
 const ACCEL = 1.1, BRAKE = 1.3, DWELL = 25;
 /** Ruck (m/s³): Beschleunigung wird weich auf- und abgebaut, der Zug ruckt nicht mehr an und hält ohne Stoß. */

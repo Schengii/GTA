@@ -45,7 +45,7 @@ describe('Linien der Hauptbahn', () => {
   });
 });
 
-import { laneAt } from './train';
+import { laneAt, laneTrack } from '../world/rail';
 import { TRACK_ZS } from '../world/rail';
 describe('Gleiswechsel der S1 über die Weichen', () => {
   it('ostwärts auf Gleis 1, westwärts ab dem Hauptbahnhof auf Gleis 2, dazwischen stetig', () => {
@@ -57,5 +57,11 @@ describe('Gleiswechsel der S1 über die Weichen', () => {
     for (let x = -130; x < -90; x += 0.5) { const z = laneAt(0, x, -1).z; max = Math.max(max, Math.abs(z - last)); last = z; }
     expect(max).toBeLessThan(0.5);
     expect(laneAt(1, -500, -1).z).toBe(TRACK_ZS[1]); // andere Gleise bleiben
+  });
+  it('laneTrack nennt das Gleis für Tafeln und Signale', () => {
+    expect(laneTrack(0, -472, 1)).toBe(0);
+    expect(laneTrack(0, -472, -1)).toBe(1);
+    expect(laneTrack(1, -38, -1)).toBe(1);
+    expect(laneTrack(2, -38, 1)).toBe(2);
   });
 });

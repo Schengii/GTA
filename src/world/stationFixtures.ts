@@ -1,6 +1,6 @@
 import * as THREE from 'three';
 import { merge, vbox, vcyl } from '../render/vcGeo';
-import { RAIL_H, RAIL_Z, RAIL2_DZ, SERVICES, STATIONS, TRACK_ZS, nextOnService, platformZ, stationX } from './rail';
+import { RAIL_H, RAIL_Z, RAIL2_DZ, SERVICES, STATIONS, TRACK_ZS, laneTrack, nextOnService, platformZ, stationX } from './rail';
 import { formatClock } from '../render/daynight';
 
 /**
@@ -142,7 +142,9 @@ export class StationFixtures {
       const local: BoardTrain = { ...t, target: Math.max(0, stops.indexOf(t.target)), stopAt: stops.indexOf(t.stopAt) };
       const e = etaTo(local, Math.max(0, k), stops.map((q) => this.xs[q]));
       const dest = `${sv.code} ${STATIONS[stops[e.dir > 0 ? stops.length - 1 : 0]].name}`;
-      return { gleis: ti + 1, ziel: dest, text: k < 0 ? 'fährt durch' : etaText(e) };
+      // Gleis, auf dem der Zug hier hält: S1 wechselt über die Weichen (ostwärts Gleis 1, westwärts Gleis 2); haltend gilt die Ankunftsrichtung
+      const gleis = laneTrack(ti, this.xs[b.station], e.phase === 'halt' ? t.dir : e.dir) + 1;
+      return { gleis, ziel: dest, text: k < 0 ? 'fährt durch' : etaText(e) };
     });
     const key = rows.map((r) => `${r.gleis}${r.ziel}${r.text}`).join('|') + formatClock(time01);
     if (key === b.last) return;
@@ -171,9 +173,11 @@ export class StationFixtures {
     const trains = getTrains();
     for (const b of this.boards) if (Math.abs(b.sx - px) < 220) this.draw(b, trains, time01);
     this.setSignals((s) => {
-      const t = trains[s.track];
-      if (!t || t.stopAt !== s.station) return { stopped: false, ready: false, dir: 1 };
-      return { stopped: true, ready: t.dwell < 4, dir: nextOnService(SERVICES[s.track], t.target, t.dir).dir };
+      // der Zug, der an diesem Bahnhof auf genau diesem Gleis steht (S1 steht je nach Richtung auf Gleis 1 oder 2)
+      const home = trains.findIndex((q, h) => q && q.stopAt === s.station && laneTrack(h, this.xs[s.station], q.dir) === s.track);
+      if (home < 0) return { stopped: false, ready: false, dir: 1 };
+      const t = trains[home];
+      return { stopped: true, ready: t.dwell < 4, dir: nextOnService(SERVICES[home], t.target, t.dir).dir };
     });
   }
 }
