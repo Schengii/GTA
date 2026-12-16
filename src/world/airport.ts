@@ -126,6 +126,20 @@ export function addAirport(data: ChunkData, cx: number, cz: number) {
   }
   for (const av of APRON_VEHICLES) data.colliders.push({ x: av.x, z: av.z, r: 1.4, h: 2.6, y }, { x: av.x + av.r * 0.6, z: av.z, r: 1.3, h: 2.4, y }, { x: av.x - av.r * 0.6, z: av.z, r: 1.3, h: 2.4, y });
   data.colliders.push({ x: AIRPORT_RADAR.x, z: AIRPORT_RADAR.z, r: 2.6, h: 8, y });
+  // Terminal-Vorfahrt: Bordstein, Taxi- und Bushalt, Poller, Gepäckwagen, Notrufsäule, Rauchen-Ecke
+  P(2130, y + 0.045, -564.2, 76, 0.07, 5.6, 0x3a3c41); P(2130, y + 0.11, -562, 76, 0.02, 0.2, 0xf2f2ee); P(2130, y + 0.11, -566.4, 76, 0.02, 0.2, 0xe0b400);
+  P(2130, y + 0.06, -567.6, 76, 0.1, 1.2, 0xb4b6b9);
+  for (let x = 2096; x <= 2166; x += 7) P(x, y, -567.1, 0.22, 0.85, 0.22, x % 14 === 0 ? 0xc8281c : 0xf2f2ee);
+  for (const [k, tx] of [[0, 2112], [1, 2174]] as const) {
+    P(tx, y, -566.9, 0.12, 2.8, 0.12, 0x5c6066);
+    data.labels.push({ x: tx, y: y + 2.9, z: -566.7, ry: 0, w: 1.7, h: 0.9, text: k ? 'TAXI' : 'BUS', style: 'poster' });
+    data.labels.push({ x: tx, y: y + 2.9, z: -567.1, ry: Math.PI, w: 1.7, h: 0.9, text: k ? 'TAXI' : 'BUS', style: 'poster' });
+  }
+  P(2104, y, -568.6, 5, 0.12, 1.4, 0xd7d9dc); P(2104, y + 2.3, -568.6, 5.4, 0.12, 1.8, 0x2f6fb5); for (const dx of [-2.3, 2.3]) P(2104 + dx, y, -568.6, 0.1, 2.3, 0.1, 0x5c6066); // Wartehäuschen
+  for (let k = 0; k < 4; k++) P(2142 + k * 1.1, y + 0.45, -568.2, 0.9, 0.9, 0.55, 0x8a9096); // Gepäckwagen in Reihe
+  P(2182, y, -568, 0.3, 1.6, 0.3, 0xc8281c); P(2182, y + 1.6, -568, 0.36, 0.2, 0.36, 0xffd23a); // Notrufsäule
+  data.labels.push({ x: 2130, y: y + 0.2, z: -564.2, ry: 0, w: 5, h: 1.2, text: 'KURZZEIT', style: 'ground' });
+  data.labels.push({ x: 2130, y: y + 4.7, z: -574.9, ry: 0, w: 7, h: 0.8, text: 'CHECK-IN · SICHERHEIT · GATES', style: 'poster' });
   // Hubschrauberplätze
   for (const hp of HELIPADS) {
     P(hp.x, y + 0.05, hp.z, 16, 0.07, 16, 0x5c5f64); P(hp.x, y + 0.12, hp.z, 11, 0.02, 11, 0xe6e0c8);

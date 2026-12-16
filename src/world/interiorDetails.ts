@@ -8,13 +8,6 @@ import { ROOM } from './interiorLayout';
 const { hx, hz, h } = ROOM;
 const STEEL = 0x8a9096, DARK = 0x2a2e34, WOOD = 0x7a5a3a, PAPER = 0xece8da;
 
-/** Fenster an beiden Seitenwänden mit Rahmen und Sprosse. */
-function windows(p: Geo[], zs: readonly number[], sky: number, frame: number) {
-  for (const sx of [-1, 1]) for (const z of zs) {
-    const x = sx * (hx - 0.04);
-    p.push(vbox(0.06, 1.35, 1.75, x, 2.25, z, frame), vbox(0.07, 1.15, 1.55, x - sx * 0.01, 2.25, z, sky), vbox(0.08, 1.15, 0.06, x - sx * 0.02, 2.25, z, frame));
-  }
-}
 /** Regal an einer Seitenwand mit Kisten in wechselnden Farben. */
 function shelf(p: Geo[], sx: number, z: number, len: number, colors: readonly number[]) {
   const x = sx * (hx - 0.22);
@@ -51,27 +44,6 @@ const ROOMS: Record<string, (p: Geo[]) => void> = {
     for (let k = 0; k < 9; k++) p.push(vbox(0.06, 0.05 + (k % 3) * 0.03, 0.55 - (k % 4) * 0.06, hx - 0.06, 2.4, -2.6 + k * 0.4, DARK)); // Werkzeugwand
     p.push(vbox(0.05, 1.0, 4.0, hx - 0.02, 2.35, -1.0, 0x9a7a4a));
     clock(p, -5.6); lamps(p);
-  },
-  airport: (p) => {
-    windows(p, [-1.2, 1.2, 3.6], 0x9fd0f0, 0xdfe3e8);
-    for (const sx of [-1, 1]) { // Förderbänder und Waagen neben dem Schalter
-      p.push(vbox(2.2, 0.3, 0.7, sx * 4.3, 0.25, -3.0, DARK), vbox(2.2, 0.05, 0.6, sx * 4.3, 0.43, -3.0, STEEL));
-      p.push(vbox(0.55, 0.38, 0.3, sx * 4.0, 0.66, -3.0, sx > 0 ? 0x8a2c1a : 0x2a3a6a), vbox(0.4, 0.3, 0.34, sx * 4.8, 0.62, -3.0, 0x3c6d4f));
-    }
-    for (let k = 0; k < 3; k++) p.push(vbox(1.3, 0.55, 0.06, -4.8 + k * 1.5, 2.45, -hz + 0.1, DARK), vbox(1.15, 0.4, 0.03, -4.8 + k * 1.5, 2.45, -hz + 0.14, 0x1f5fbf)); // Schalterschilder
-    for (let k = 0; k < 7; k++) p.push(vbox(0.7, 0.02, 0.18, 0, 0.12, -1.6 + k * 1.0, 0x2f80e0)); // Wegweiser am Boden
-    clock(p, 5.0); lamps(p);
-  },
-  hospital: (p) => {
-    windows(p, [-1.4, 2.2], 0xbfe0f4, 0xf2f5f7);
-    for (const sx of [-1, 1]) {
-      p.push(rod(sx * 4.6, 2.35, 2.2, sx * (hx - 0.05), 2.35, 2.2, 0.025, STEEL), vbox(2.6, 1.5, 0.03, sx * 6.65, 1.55, 2.2, 0x9ad0c0)); // Vorhang zwischen den Betten
-      for (const z of [1.0, 3.4]) p.push(vbox(0.08, 0.4, 0.55, sx * (hx - 0.08), 1.35, z, DARK), vbox(0.09, 0.05, 0.4, sx * (hx - 0.1), 1.37, z, 0x46e07a)); // Überwachungsmonitore
-      p.push(vbox(1.4, 1.9, 0.45, sx * 4.4, 1.05, -hz + 0.4, 0xf2f5f7)); // Schränke
-      for (let k = 0; k < 8; k++) p.push(vbox(0.2, 0.24, 0.05, sx * 4.4 - 0.45 + (k % 4) * 0.3, 1.2 + Math.floor(k / 4) * 0.45, -hz + 0.65, k % 3 ? 0x5aa0d8 : 0xd0202a));
-    }
-    p.push(vbox(0.5, 0.02, 8.4, -1.9, 0.12, 0.6, 0x5aa0d8), vbox(0.5, 0.02, 8.4, 1.9, 0.12, 0.6, 0x7ac08a)); // Leitlinien
-    clock(p, -2.9); lamps(p);
   },
 };
 

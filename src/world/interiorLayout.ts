@@ -37,6 +37,7 @@ export const GUESTS: Partial<Record<ShopKind, readonly Guest[]>> = {
   cafe: [{ x: -5.25, z: 0.2, ry: R, seat: 0.48 }, { x: -3.75, z: 0.2, ry: -R, seat: 0.48 }, { x: 2.25, z: 3.2, ry: -R, seat: 0.48 }, { x: 3.75, z: 0.2, ry: R, seat: 0.48 }],
   bank: [{ x: 4.4, z: -0.2, ry: Math.PI, seat: 0.5 }, { x: 5.2, z: 1.4, ry: Math.PI, seat: 0.5 }],
   kiosk: [{ x: -3.3, z: 1.6, ry: -R }],
+  airport: [{ x: -5.9, z: 2.8, ry: Math.PI, seat: 0.5 }, { x: -4.8, z: 4.0, ry: Math.PI, seat: 0.5 }, { x: 4.4, z: -1.0, ry: R }, { x: 1.0, z: 0.4, ry: Math.PI }],
   hospital: [{ x: -5.9, z: 3.4, ry: Math.PI, seat: 0.5 }, { x: -4.5, z: 1.2, ry: Math.PI, seat: 0.5 }],
   station: [{ x: -3.2, z: 3.0, ry: Math.PI, seat: 0.45 }, { x: 3.6, z: 3.0, ry: Math.PI, seat: 0.45 }, { x: -6.3, z: 2.6, ry: -R }, { x: 1.4, z: -0.4, ry: Math.PI }],
 };
@@ -115,9 +116,9 @@ export function interiorBoxes(kind: ShopKind): InteriorBox[] {
   } else if (kind === 'military') {
     out.push(b(-5.2, 0.4, 1.9, 1.0), b(5.7, 3.6, 1.0, 0.5));
   } else if (kind === 'airport') {
-    for (const sx of [-1, 1]) for (let r = 0; r < 2; r++) out.push(b(sx * 5.4, 1.2 + r * 2.6, 0.4, 1.3));
+    out.push(b(-5.8, -4.3, 1.3, 0.45), b(5.8, -4.3, 1.3, 0.45), b(6.4, 2.9, 0.6, 1.5), b(5.4, 4.9, 0.7, 0.12), b(-ROOM.hx + 0.4, -0.2, 0.4, 1.1), b(-5.5, 1.6, 1.3, 0.3), b(-5.5, 2.8, 1.3, 0.3), b(-5.5, 4.0, 1.3, 0.3), b(3.4, 3.6, 0.3, 0.3), b(-2.5, 4.9, 0.4, 0.5), b(ROOM.hx - 0.9, ROOM.hz - 1.2, 0.3, 0.3)); // Check-in-Tresen, Röntgenband, Metalldetektor, Duty-Free, Wartereihen, Infosäule, Gepäckwagen, Pflanze
   } else if (kind === 'tower') {
-    out.push(b(0, -5.5, 5.5, 0.7), b(-5.2, 3.4, 0.5, 0.5), b(5.2, 3.4, 0.5, 0.5));
+    out.push(b(-4.6, 2.2, 1.3, 0.65), b(-3.2, 3.6, 0.3, 0.3), b(3.2, 3.6, 0.3, 0.3), b(-4.2, -5.0, 0.95, 0.45), b(0, -5.0, 0.95, 0.45), b(4.2, -5.0, 0.95, 0.45), b(-6.9, -5.2, 0.5, 0.3), b(6.9, -5.2, 0.5, 0.3), b(ROOM.hx - 0.9, ROOM.hz - 1.2, 0.3, 0.3)); // Kartentisch, Stühle, Konsolen, Funkgestelle, Pflanze
   } else if (kind === 'armory') {
     out.push(b(-5.7, 3.4, 1.0, 0.5), b(6.4, 3.6, 0.9, 0.5), b(5.6, 0.4, 1.3, 0.5), b(-2.4, -5.5, 4.4, 0.4));
   } else if (kind === 'infirmary') {
