@@ -452,8 +452,15 @@ export function carveRail(data: ChunkData, cx: number, cz: number) {
           data.props.push({ x: bx + 24.5, y: H, z: zc + s * 5.4, w: 0.45, h: 0.8, d: 0.45, color: 0x3a6a4a, shape: 'cyl' });
           data.colliders.push({ x: bx + 24.5, z: zc + s * 5.4, r: 0.3, h: 0.8 });
           P(bx + 20, H + 3.0, zc + s * 4.6, 0.08, 0.5, 0.08, 0x4a5058);
-          data.glows.push({ x: bx + 20, y: H + 2.55, z: zc + s * 4.6, w: 0.62, h: 0.62, d: 0.12, color: 0xf4f0e0 });
-          data.glows.push({ x: bx + 20, y: H + 2.55, z: zc + s * 4.6, w: 0.12, h: 0.62, d: 0.62, color: 0xf4f0e0 });
+          // Zifferblatt: dunkler Rahmen (zwei gekreuzte Platten), hellere Scheibe davor, Zeiger (3 Uhr) auf allen vier Seiten
+          const ux = bx + 20, uy = H + 2.55, uz = zc + s * 4.6;
+          P(ux, uy - 0.07, uz, 0.7, 0.7, 0.1, 0x23272c); P(ux, uy - 0.07, uz, 0.1, 0.7, 0.7, 0x23272c); // Glühflächen und Props: y ist die Unterkante
+          data.glows.push({ x: ux, y: uy, z: uz, w: 0.56, h: 0.56, d: 0.14, color: 0xcbc6b2 });
+          data.glows.push({ x: ux, y: uy, z: uz, w: 0.14, h: 0.56, d: 0.56, color: 0xcbc6b2 });
+          for (const n of [-1, 1]) { // Blickseite: n = +1/-1 entlang z (Zeiger zeigen von dort gesehen nach rechts) und entlang x
+            P(ux + n * 0.1, uy + 0.25, uz + n * 0.075, 0.2, 0.06, 0.02, 0x15181b); P(ux - n * 0.02, uy + 0.25, uz + n * 0.075, 0.04, 0.26, 0.02, 0x15181b); // Zeiger Seite z
+            P(ux + n * 0.075, uy + 0.25, uz - n * 0.1, 0.02, 0.06, 0.2, 0x15181b); P(ux + n * 0.075, uy + 0.25, uz + n * 0.02, 0.02, 0.26, 0.04, 0x15181b); // Zeiger Seite x
+          }
         }
         { // zweiter Mittelbahnsteig zwischen Gleis 2 und 3
           const pz = platformZ(2) - RAIL_Z + zc, half = RAIL2_DZ / 2 - 2.3;

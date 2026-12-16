@@ -47,6 +47,8 @@ export interface CameraCtx {
   crouchK: number;
   /** Tempogefühl: so viele Grad weiter wird der Blickwinkel bei hohem Tempo (0 = aus), weich nachgeführt. */
   speedFov?: number;
+  /** Fensterblick bei der Mitfahrt in Zug, Bahn und Bus: Kamera auf Augenhöhe im Wagen, Blick frei drehbar. */
+  window?: boolean;
 }
 
 export function createCameraRig(camera: THREE.PerspectiveCamera, city: ChunkManager, vehicles: Vehicle[]) {
@@ -58,6 +60,8 @@ export function createCameraRig(camera: THREE.PerspectiveCamera, city: ChunkMana
   let scopeK = 0;
   /** Weich nachgeführte Weitung des Blickwinkels bei Tempo (Grad). */
   let speedK = 0;
+  /** Fensterblick war im letzten Bild aktiv (beim Einschalten blickt die Kamera erst zur Seite). */
+  let windowOn = false;
   /** Figur fürs Zielfernrohr ausgeblendet (nur dann wieder einblenden). */
   let scopeHid = false;
   /** Kamera nicht hinter Hauswänden: Strahl vom Drehpunkt (Kopf bzw. Fahrzeug) zur Kamera; bei Treffer vor die Wand ziehen. */
@@ -80,7 +84,15 @@ export function createCameraRig(camera: THREE.PerspectiveCamera, city: ChunkMana
     const fov = (interior ? 80 : 65) - 11 * c.zoom - (interior ? 0 : 9 * aimK) - scopeK + speedK; // im kleinen Raum weiterer Blickwinkel; beim Zielen leicht herangezoomt
     if (Math.abs(camera.fov - fov) > 0.01) { camera.fov = fov; camera.updateProjectionMatrix(); }
     const cam = c.follow;
-    if (c.flying) {
+    const win = !!(cam && c.window && !c.flying && !c.driving && !interior);
+    if (win && !windowOn) { yaw = cam!.heading - Math.PI / 2; pitch = 0; } // zur rechten Seite, Blick waagerecht
+    windowOn = win;
+    if (win) {
+      const eye = cam!.group.position.y + 1.8;
+      camera.position.set(cam!.x, eye, cam!.z);
+      const cp = Math.cos(pitch);
+      camera.lookAt(cam!.x - Math.sin(yaw) * cp, eye - Math.sin(pitch), cam!.z - Math.cos(yaw) * cp);
+    } else if (c.flying) {
       const a = c.flying;
       if (!c.free) { yaw += angleDelta(yaw, a.heading + Math.PI) * Math.min(1, dt * 2.5); pitch += (0.2 - pitch) * Math.min(1, dt * 2); }
       // Flugzeug: weiter hinten und höher, Blick auf einen Punkt vor dem Bug, damit das Leitwerk die Sicht nach vorn nicht verdeckt

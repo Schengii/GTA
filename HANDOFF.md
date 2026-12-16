@@ -23,6 +23,8 @@ Browser-Spiel „Mein GTA“ (Vite, TypeScript, Three.js). Branch `feat/hangar-m
 - Zeitablauf einer Mission kostet jetzt 5 % der Prämie (`updateMissions` in `main.ts`, Test `e2e/gefaengnis-bus.e2e.ts`); Tod bricht weiter ohne Strafe ab.
 - Ton nie geprüft (braucht echten Tastendruck). Busbahnhof und Gefängnis-Ausbruch haben jetzt einen Browsertest. R3/R5 enden bewusst an Ring Süd/Nord und kommen über den Ring in die Stadt; eine Führung durch Stadtchunks wurde nicht gebaut (Stadt-Dreiecke ~500k von 510k Budget, Stützen räumen dort nicht, siehe `railLines.test.ts`).
 
+- Bahn-Feinschliff umgesetzt (Uhr mit Zifferblatt, kurze Halte fern vom Spieler, Nachtlicht, Fensterblick mit V). Zweiter Zug auf R2/R3/R5 bewusst nicht gebaut: jede Linie hat ein Gleis, zwei Züge führen durch einander. Fensterblick zeigt nur das Fensterband (Innenraum fehlt), Frontlicht-Strahl nachts nicht umgesetzt.
+
 ## Nächster Schritt
 - Billing bei GitHub klären, danach CI auf PR #152 neu starten und Fehler beheben (`.github/`).
 - Optional: RE3 mit Überholgleis (`src/world/rail.ts` `CROSSOVERS`, Blocksicherung in `src/trains/train.ts`).

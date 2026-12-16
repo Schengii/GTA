@@ -40,6 +40,7 @@ export const KEY_HELP: readonly KeyHelp[] = [
   { keys: 'J', action: 'Taxi- oder Einsatzdienst', group: 'Auto', inGameHelp: true },
   { keys: 'B', action: 'mitfahren/aussteigen', group: 'Bus', inGameHelp: true },
   { keys: '{KeyY}', action: 'gedrückt: Zeitraffer', group: 'Bus', inGameHelp: true },
+  { keys: 'V', action: 'beim Mitfahren: Fensterblick ein/aus', group: 'Bus', inGameHelp: true },
   { keys: 'G', action: 'zielen/schießen (im Auto: G vorn, {KeyZ} links, C rechts)', group: 'Kampf', inGameHelp: true },
   { keys: 'Linksklick', action: 'schießen', group: 'Kampf', inGameHelp: true },
   { keys: 'Rechtsklick', action: 'zielen (im Auto: frei aus dem Fenster in Blickrichtung)', group: 'Kampf', inGameHelp: true },
