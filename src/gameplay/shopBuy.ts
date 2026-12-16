@@ -73,6 +73,12 @@ export function buy(kind: ShopKind, index: number, ctx: ShopCtx): BuyResult {
     pay(); stats.heal(60);
     return { ok: true, msg: 'Die Sanitäter der Wache versorgen dich.' };
   }
+  if (kind === 'station') {
+    if (index === 2) { pay(); return { ok: true, msg: 'Die Bahnhofsmission bedankt sich.' }; }
+    if (stats.health >= stats.maxHealth) return { ok: false, msg: 'Dir fehlt nichts.' };
+    pay(); stats.heal(index === 1 ? stats.maxHealth : 35);
+    return { ok: true, msg: index === 1 ? 'Gestärkt für die Weiterreise.' : 'Frische Brezel, heißer Kaffee.' };
+  }
   if (kind === 'rescue') {
     if (index === 2) { pay(); return { ok: true, msg: 'Der Rettungsdienst bedankt sich für die Spende.' }; }
     if (stats.health >= stats.maxHealth) return { ok: false, msg: 'Dir fehlt nichts.' };

@@ -29,6 +29,7 @@ const THEME: Record<ShopKind, { wall: number; floor: number; accent: number }> =
   market: { wall: 0xe8dcc0, floor: 0x9a8a68, accent: 0x3fa34d },
   police: { wall: 0xc9d3de, floor: 0x4a4f58, accent: 0x2a6bff },
   fire: { wall: 0xe6e2da, floor: 0x6a6e74, accent: 0xc8281c },
+  station: { wall: 0xe4dccb, floor: 0x8a8f96, accent: 0x1f4e8c },
   rescue: { wall: 0xeef2f4, floor: 0x9aa6ae, accent: 0xe8453c },
   bounty: { wall: 0xb89a72, floor: 0x4a3422, accent: 0x7a1f1a },
   military: { wall: 0x7d8468, floor: 0x4a4f3c, accent: 0x6b8e3a },
@@ -597,6 +598,80 @@ function addRescueRoom(group: THREE.Group) {
   group.add(new THREE.Mesh(merge(p), vcMat));
 }
 
+/**
+ * Bahnhofshalle (Empfangsgebäude): Reisezentrum-Tresen mit Glasscheibe, Fahrkartenautomaten, große Abfahrtstafel, Gepäckschließfächer,
+ * Bäckerei mit Vitrine, Wartebänke, Liniennetzplan, Wegweiser zu den Gleisen, Wanduhr, Blindenleitstreifen vom Eingang zum Schalter.
+ */
+function addStationHall(group: THREE.Group) {
+  const { hx, hz, h } = ROOM;
+  const blue = 0x1f4e8c, dark = 0x2a2c30, steel = 0x9aa0a6, white = 0xf4f6f8, wood = 0x8a6a48, yel = 0xe3c93a;
+  const p: Geo[] = [];
+  group.add(canvasPlane(hx * 2 - 0.1, hz * 2 - 0.1, 256, 256, (g) => {
+    g.fillStyle = '#b9b4a8'; g.fillRect(0, 0, 256, 256);
+    for (let a = 0; a < 8; a++) for (let b = 0; b < 8; b++) { g.fillStyle = (a + b) % 2 ? '#c8c3b6' : '#a7a296'; g.fillRect(a * 32, b * 32, 32, 32); }
+    g.strokeStyle = '#8c887c'; g.lineWidth = 2; for (let k = 0; k <= 8; k++) { g.beginPath(); g.moveTo(k * 32, 0); g.lineTo(k * 32, 256); g.moveTo(0, k * 32); g.lineTo(256, k * 32); g.stroke(); }
+  }, 0, 0.115, 0, { rotX: -Math.PI / 2, repeat: [4, 3] }));
+  // Reisezentrum: Tresen blau mit weißer Platte, Glasscheibe mit Durchreiche, Bildschirm, Stempel, Prospektständer
+  p.push(vbox(5.4, 1.05, 0.9, 0, 0.55, CLERK_Z + 1.5, blue), vbox(5.6, 0.1, 1.1, 0, 1.1, CLERK_Z + 1.5, white), vbox(5.4, 0.08, 0.03, 0, 0.8, CLERK_Z + 1.96, 0xd8dde2));
+  p.push(vbox(5.4, 0.9, 0.04, 0, 1.65, CLERK_Z + 1.2, 0x9ac8e8), vbox(5.5, 0.06, 0.06, 0, 2.12, CLERK_Z + 1.2, steel), vbox(5.5, 0.06, 0.06, 0, 1.2, CLERK_Z + 1.2, steel), vbox(1.0, 0.3, 0.06, 0, 1.3, CLERK_Z + 1.2, 0x6a7078));
+  p.push(vbox(0.5, 0.34, 0.04, 1.6, 1.4, CLERK_Z + 0.75, 0x14171c), vbox(0.3, 0.06, 0.24, -1.6, 1.17, CLERK_Z + 1.4, dark), vbox(0.2, 0.16, 0.1, 2.1, 1.2, CLERK_Z + 1.5, 0xd0202a));
+  group.add(glowBox(0.44, 0.27, 0.01, 0x5a8aa8, 1.6, 1.4, CLERK_Z + 0.78));
+  // Sockel mit Leiste, Decke mit Leuchtbändern
+  p.push(vbox(hx * 2 - 0.04, 1.0, 0.06, 0, 0.6, -hz + 0.05, 0x6e7378), vbox(0.06, 1.0, hz * 2 - 0.04, -hx + 0.05, 0.6, 0, 0x6e7378), vbox(0.06, 1.0, hz * 2 - 0.04, hx - 0.05, 0.6, 0, 0x6e7378));
+  for (const s of [-1, 1]) p.push(vbox(hx - 1.2, 1.0, 0.06, s * (hx / 2 + 0.6), 0.6, hz - 0.05, 0x6e7378));
+  p.push(vbox(hx * 2 - 0.04, 0.08, 0.08, 0, 1.14, -hz + 0.06, blue), vbox(0.08, 0.08, hz * 2 - 0.04, -hx + 0.06, 1.14, 0, blue), vbox(0.08, 0.08, hz * 2 - 0.04, hx - 0.06, 1.14, 0, blue));
+  for (const z of [-3.4, 0, 3.4]) p.push(vbox(hx * 2 - 0.1, 0.18, 0.3, 0, h - 0.1, z, 0x7a6e5a));
+  for (const [x, z] of [[-4.6, -1.6], [4.6, -1.6], [-4.6, 2.4], [4.6, 2.4], [0, 3.8], [0, -3.6]] as const) group.add(glowBox(1.8, 0.05, 0.4, 0xfff6e0, x, h - 0.22, z));
+  // Blindenleitstreifen vom Eingang zum Schalter
+  for (let k = 0; k < 15; k++) p.push(vbox(0.34, 0.012, 0.3, 0, 0.123, 5.0 - k * 0.45, yel));
+  // Fahrkartenautomaten an der linken Wand (drei Stück: Gehäuse, Bildschirm, Kartenleser, Ausgabeschacht)
+  for (let k = 0; k < 3; k++) {
+    const z = 1.3 + k * 1.3;
+    p.push(vbox(0.55, 1.85, 0.9, -hx + 0.45, 1.05, z, 0x3a4a60), vbox(0.05, 0.5, 0.6, -hx + 0.74, 1.6, z, 0x101418), vbox(0.06, 0.22, 0.3, -hx + 0.74, 1.15, z, steel), vbox(0.06, 0.1, 0.4, -hx + 0.74, 0.8, z, dark), vbox(0.58, 0.14, 0.94, -hx + 0.45, 2.02, z, 0xd0202a));
+    group.add(glowBox(0.03, 0.42, 0.52, 0x6fb0e0, -hx + 0.77, 1.6, z));
+  }
+  // Große Abfahrtstafel an der linken Wand
+  group.add(canvasPlane(4.2, 1.5, 420, 150, (g) => {
+    g.fillStyle = '#0c1830'; g.fillRect(0, 0, 420, 150); g.fillStyle = '#ffd23a'; g.font = '700 17px monospace'; g.textAlign = 'left';
+    g.fillText('ABFAHRT   ZIEL            GLEIS', 14, 22);
+    g.fillStyle = '#e8edf2'; g.font = '600 17px monospace';
+    [['06:12', 'Ostbahnhof', '1'], ['06:27', 'Westend', '2'], ['06:41', 'Ostbahnhof', '1'], ['06:58', 'Westend', '3'], ['07:12', 'Ostbahnhof', '1']].forEach(([t, z, gl], i) => { g.fillText(t, 14, 52 + i * 24); g.fillText(z, 100, 52 + i * 24); g.fillText(gl, 340, 52 + i * 24); });
+  }, -hx + 0.07, 3.0, 2.6, { rotY: Math.PI / 2 }));
+  // Schließfächer an der rechten Wand: drei Reihen, bunte Türen mit Nummern
+  p.push(vbox(0.7, 2.2, 4.4, hx - 0.4, 1.2, -0.8, 0x5a6068));
+  for (let r = 0; r < 3; r++) for (let k = 0; k < 8; k++) p.push(vbox(0.04, 0.62, 0.5, hx - 0.77, 0.55 + r * 0.7, -2.75 + k * 0.54, (k + r) % 3 === 0 ? 0xe0a21f : (k + r) % 3 === 1 ? 0x2f80e0 : 0xd8dde2), vbox(0.04, 0.06, 0.08, hx - 0.8, 0.7 + r * 0.7, -2.55 + k * 0.54, dark));
+  // Wegweiser Gleise (rechte Wand, vorn) und Liniennetzplan
+  group.add(canvasPlane(2.2, 0.7, 220, 70, (g) => {
+    g.fillStyle = '#1f4e8c'; g.fillRect(0, 0, 220, 70); g.fillStyle = '#fff'; g.font = '700 26px sans-serif'; g.textAlign = 'left'; g.fillText('Gleis 1-3  →', 18, 34);
+    g.font = '600 15px sans-serif'; g.fillText('Zu den Zügen · Mittelbahnsteig', 18, 58);
+  }, hx - 0.07, 2.7, 3.7, { rotY: -Math.PI / 2 }));
+  p.push(vbox(2.6, 2.0, 0.12, 5.6, 1.2, -hz + 0.5, 0x3a3f46), vbox(0.1, 1.0, 0.1, 4.5, 0.5, -hz + 0.5, steel), vbox(0.1, 1.0, 0.1, 6.7, 0.5, -hz + 0.5, steel));
+  group.add(canvasPlane(2.4, 1.8, 240, 180, (g) => {
+    g.fillStyle = '#f2efe4'; g.fillRect(0, 0, 240, 180); g.fillStyle = '#1f4e8c'; g.fillRect(0, 0, 240, 28); g.fillStyle = '#fff'; g.font = '700 17px sans-serif'; g.textAlign = 'center'; g.fillText('LINIENNETZ BAHN', 120, 20);
+    g.strokeStyle = '#d0202a'; g.lineWidth = 7; g.beginPath(); g.moveTo(24, 110); g.lineTo(216, 110); g.stroke();
+    g.fillStyle = '#fff'; g.strokeStyle = '#2a2c30'; g.lineWidth = 3; for (const x of [34, 120, 206]) { g.beginPath(); g.arc(x, 110, 10, 0, 7); g.fill(); g.stroke(); }
+    g.fillStyle = '#2a2c30'; g.font = '600 13px sans-serif'; g.fillText('Westend', 34, 140); g.fillText('Hauptbahnhof', 120, 140); g.fillText('Ostbahnhof', 206, 140); g.fillStyle = '#d0202a'; g.fillText('Ihr Standort', 120, 78);
+  }, 5.6, 1.25, -hz + 0.57, { rotY: 0 }));
+  // Bäckerei hinten links: Theke mit Glasvitrine, Brezeln, Kaffeemaschine, Schild
+  p.push(vbox(4.0, 1.05, 0.9, -5.4, 0.55, -4.9, 0xc9a06a), vbox(4.1, 0.08, 1.0, -5.4, 1.08, -4.9, white), vbox(3.6, 0.5, 0.04, -5.4, 1.4, -4.55, 0x9ac8e8), vbox(3.7, 0.05, 0.5, -5.4, 1.66, -4.8, steel));
+  for (let k = 0; k < 6; k++) p.push(vcyl(0.14, 0.14, 0.05, -6.8 + k * 0.5, 1.12, -4.85, 0xc98a3c, 12), vbox(0.3, 0.14, 0.14, -6.8 + k * 0.5, 1.7, -4.8, k % 2 ? 0xd9a35a : 0xe8c07a));
+  p.push(vbox(0.4, 0.5, 0.35, -3.9, 1.38, -5.1, dark), vbox(0.3, 0.05, 0.25, -3.9, 1.66, -5.1, steel), vcyl(0.05, 0.04, 0.1, -3.9, 1.12, -4.7, white, 8));
+  group.add(canvasPlane(3.0, 0.6, 300, 60, (g) => { g.fillStyle = '#7a4a22'; g.fillRect(0, 0, 300, 60); g.fillStyle = '#ffe9b8'; g.font = '700 32px serif'; g.textAlign = 'center'; g.fillText('BÄCKEREI & CAFÉ', 150, 42); }, -5.4, 2.9, -hz + 0.07, {}));
+  // Wartebänke mit Rückenlehne (Blick zum Schalter) und Papierkorb
+  for (const bx of [-3.2, 3.6]) {
+    p.push(vbox(2.6, 0.08, 0.5, bx, 0.5, 3.0, wood), vbox(2.6, 0.5, 0.06, bx, 0.8, 3.27, wood), vbox(0.07, 0.4, 0.07, bx - 1.2, 0.3, 3.0, dark), vbox(0.07, 0.4, 0.07, bx + 1.2, 0.3, 3.0, dark));
+  }
+  p.push(vbox(0.4, 0.7, 0.3, -hx + 0.3, 0.5, hz - 0.3, 0x3a7a4a), vbox(0.42, 0.06, 0.32, -hx + 0.3, 0.88, hz - 0.3, dark));
+  // Wanduhr über der Eingangswand, Pflanze, Rauchmelder
+  group.add(canvasPlane(0.7, 0.7, 120, 120, (g) => {
+    g.fillStyle = '#f4f6f8'; g.beginPath(); g.arc(60, 60, 56, 0, 7); g.fill(); g.strokeStyle = '#2a2c30'; g.lineWidth = 6; g.stroke();
+    for (let k = 0; k < 12; k++) { const a = k * Math.PI / 6; g.beginPath(); g.moveTo(60 + Math.sin(a) * 46, 60 - Math.cos(a) * 46); g.lineTo(60 + Math.sin(a) * 52, 60 - Math.cos(a) * 52); g.lineWidth = 3; g.stroke(); }
+    g.lineWidth = 5; g.beginPath(); g.moveTo(60, 60); g.lineTo(60, 28); g.moveTo(60, 60); g.lineTo(84, 70); g.stroke();
+  }, -3.6, 3.1, hz - 0.07, { rotY: Math.PI }));
+  p.push(vbox(0.5, 0.4, 0.5, hx - 0.9, 0.3, hz - 1.2, 0x6a4a2a), vbox(0.4, 0.8, 0.4, hx - 0.9, 0.9, hz - 1.2, 0x2f6a3a), vcyl(0.1, 0.1, 0.04, 3.2, h - 0.04, 1.0, white, 12));
+  group.add(new THREE.Mesh(merge(p), vcMat));
+}
+
 /** Einrichtungen: Tresen mit Schalterkraft und Ausstattung je Art (Krankenbetten, Zellen, Kartentisch, Abflugtafel). */
 function addServiceRoom(group: THREE.Group, kind: 'bank' | 'hospital' | 'prison' | 'police' | 'military' | 'airport' | 'realtor' | 'tower' | 'hangar' | 'barracks' | 'armory' | 'infirmary' | 'hotel' | 'bounty') {
   const { hx, hz } = ROOM;
@@ -1023,6 +1098,7 @@ export function buildInterior(kind: ShopKind): Interior {
   else if (kind === 'bank' || kind === 'hospital' || kind === 'prison' || kind === 'police' || kind === 'military' || kind === 'airport' || kind === 'realtor' || kind === 'tower' || kind === 'hangar' || kind === 'barracks' || kind === 'armory' || kind === 'infirmary' || kind === 'hotel' || kind === 'bounty') addServiceRoom(group, kind);
   else if (kind === 'fire') addFireRoom(group);
   else if (kind === 'rescue') addRescueRoom(group);
+  else if (kind === 'station') addStationHall(group);
   else if (kind === 'kiosk') addKioskRoom(group);
   else if (kind === 'jewelry') addJewelryRoom(group);
   else { // Autohaus (und Ersatz für Arten ohne eigene Einrichtung)

@@ -121,6 +121,34 @@ export function clearInside(data: ChunkData, inside: (x: number, z: number) => b
 
 
 /**
+ * Eingang in die Bahnhofshalle (begehbar, `kind: 'station'`): Portal mit Rahmen, vier Glasflügeln, Vordach auf zwei Pfeilern, Stufe,
+ * Uhr, Schild, Leuchten, Gepäckwagen, Fahrradständer und Bank. `s` = Blickrichtung nach außen in z (+1 Süden zu den Gleisen, -1 Norden zum Platz).
+ */
+function stationDoor(data: ChunkData, P: (x: number, y: number, z: number, w: number, h: number, d: number, color: number) => void, x: number, wz: number, s: 1 | -1) {
+  const H = RAIL_H, ry = s > 0 ? 0 : Math.PI, o = (d: number) => wz + s * d;
+  data.trims.push({ x, z: o(0.06), w: 4.2, d: 0.14, y: H, h: 3.5, color: 0xe9e4d8 }); // Rahmen
+  P(x, H + 0.1, o(0.16), 3.6, 3.1, 0.06, 0x2a3a4c); // dunkle Türfläche
+  for (let k = 0; k < 4; k++) P(x - 1.35 + k * 0.9, H + 0.12, o(0.22), 0.8, 2.95, 0.04, 0x5a8aa8); // Glasflügel
+  P(x, H + 0.12, o(0.25), 0.07, 2.95, 0.06, 0xe9e4d8); P(x - 0.9, H + 0.12, o(0.25), 0.05, 2.95, 0.05, 0xc8ccd0); P(x + 0.9, H + 0.12, o(0.25), 0.05, 2.95, 0.05, 0xc8ccd0);
+  for (const g of [-0.35, 0.35]) P(x + g, H + 1.0, o(0.3), 0.05, 0.9, 0.05, 0xc8ccd0); // Griffstangen
+  P(x, H, o(1.0), 5.0, 0.12, 2.0, 0xb7b2a6); // Stufe
+  P(x, H + 3.55, o(1.0), 5.2, 0.2, 2.2, 0x1f4e8c); P(x, H + 3.75, o(1.0), 5.3, 0.08, 2.3, 0xf2f2f2); // Vordach
+  for (const px of [-2.3, 2.3]) { P(x + px, H, o(1.8), 0.32, 3.55, 0.32, 0xe9e4d8); data.colliders.push({ x: x + px, z: o(1.8), r: 0.3, h: 3.55 }); }
+  data.glows.push({ x, y: H + 3.5, z: o(1.2), w: 3.4, h: 0.06, d: 0.3, color: 0xfff1d6 });
+  for (const px of [-2.3, 2.3]) data.glows.push({ x: x + px, y: H + 2.6, z: o(2.0), w: 0.14, h: 0.4, d: 0.14, color: 0xfff1d6 });
+  data.labels.push({ x, y: H + 3.95, z: o(0.09), ry, w: 3.6, h: 0.55, text: 'BAHNHOFSHALLE', style: 'poster' });
+  data.labels.push({ x: x + 2.9, y: H + 2.4, z: o(0.09), ry, w: 0.8, h: 0.8, text: 'i', style: 'poster' });
+  P(x - 2.9, H + 2.4, o(0.2), 0.9, 0.9, 0.06, 0xf2f2f2); P(x - 2.9, H + 2.43, o(0.24), 0.04, 0.8, 0.04, 0x111111); P(x - 2.9, H + 2.8, o(0.24), 0.8, 0.04, 0.04, 0x111111); // Wanduhr
+  data.shops.push({ x, z: o(1.2), nx: 0, nz: s, kind: 'station' });
+  for (let k = 0; k < 4; k++) { P(x + 4.4 + k * 0.5, H, o(1.3), 0.06, 1.1, 0.5, 0x9aa0a6); P(x + 4.4 + k * 0.5, H + 0.9, o(1.3), 0.3, 0.05, 0.55, 0x9aa0a6); } // Fahrradständer
+  P(x - 5.0, H, o(1.6), 1.8, 0.5, 0.5, 0x8a6a48); P(x - 5.0, H + 0.5, o(1.85), 1.8, 0.5, 0.08, 0x8a6a48); data.colliders.push({ x: x - 5.0, z: o(1.6), r: 0.9, h: 0.6 }); // Bank
+  for (const k of [0, 1]) { P(x + 3.6 + k * 0.6, H, o(2.6), 0.6, 1.0, 0.9, 0x7a808a); P(x + 3.6 + k * 0.6, H + 1.0, o(2.6), 0.6, 0.06, 0.95, 0xc8ccd0); } // Gepäckwagen
+  data.colliders.push({ x: x + 3.9, z: o(2.6), r: 0.8, h: 1.1 });
+  data.props.push({ x: x - 3.4, y: H, z: o(2.4), w: 0.22, h: 0.9, d: 0.22, color: 0x1f4e8c, shape: 'cyl' }, { x: x + 3.4, y: H, z: o(2.4), w: 0.22, h: 0.9, d: 0.22, color: 0x1f4e8c, shape: 'cyl' });
+  data.colliders.push({ x: x - 3.4, z: o(2.4), r: 0.2, h: 0.9 }, { x: x + 3.4, z: o(2.4), r: 0.2, h: 0.9 });
+}
+
+/**
  * Hauptbahnhof (Block -1 der Bahnreihe, südlich des Bahnhofsplatzes): Empfangsgebäude mit Uhrenturm zum Bahnhofsplatz (Norden), Gleishalle mit Glasdach,
  * Gleisschilder. Hotel und Post stehen am Busbahnhof (world/busStation.ts). Nur Lage und Maße, kein Zufall.
  */
@@ -138,6 +166,7 @@ function grandStation(data: ChunkData, bx: number, zc: number, P: (x: number, y:
   data.labels.push({ x: cx, y: H + 14.4, z: back - 0.05, ry: Math.PI, w: 7.4, h: 1.0, text: 'HAUPTBAHNHOF', style: 'shopdealer' });
   data.labels.push({ x: cx, y: H + 14.4, z: zc - 18.5 + 4.55, ry: 0, w: 7.4, h: 1.0, text: 'HAUPTBAHNHOF', style: 'shopdealer' });
   for (const dx of [-12, 12]) data.labels.push({ x: cx + dx, y: H + 7.4, z: back, ry: Math.PI, w: 4.4, h: 0.8, text: dx < 0 ? 'REISEZENTRUM' : 'GEPÄCK', style: 'poster' });
+  stationDoor(data, P, cx, zc - 13, 1); stationDoor(data, P, cx + 14, back, -1);
   data.labels.push({ x: bx + 9, y: H + 2.9, z: zc - 6.7, ry: 0, w: 1.0, h: 1.0, text: '1', style: 'track' });
   data.labels.push({ x: bx + 39, y: H + 2.9, z: zc + 6.7, ry: Math.PI, w: 1.0, h: 1.0, text: '2', style: 'track' });
   data.labels.push({ x: bx + 24, y: H + 2.9, z: zc + RAIL2_DZ + 6.7, ry: Math.PI, w: 1.0, h: 1.0, text: '3', style: 'track' });
@@ -290,6 +319,7 @@ export function carveRail(data: ChunkData, cx: number, cz: number) {
           data.buildings.push({ x: bx + BLOCK / 2, z: zc - 17.5, w: 34, d: 9, h: 7.5, color: 0xb8a58a });
           data.trims.push({ x: bx + BLOCK / 2, z: zc - 17.5, w: 34.6, d: 9.6, y: H, h: 0.7, color: 0x6a5a48 });
           data.labels.push({ x: bx + BLOCK / 2, y: H + 5.6, z: zc - 17.5 + 4.7, ry: 0, w: 6.6, h: 0.9, text: st.name.toUpperCase(), style: 'shopdealer' });
+          stationDoor(data, P, bx + BLOCK / 2, zc - 13, 1);
           data.labels.push({ x: bx + BLOCK / 2 + 9, y: H + 2.9, z: zc - 6.7, ry: 0, w: 1.0, h: 1.0, text: '1', style: 'track' });
         }
       }
