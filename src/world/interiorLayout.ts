@@ -37,6 +37,7 @@ export const GUESTS: Partial<Record<ShopKind, readonly Guest[]>> = {
   cafe: [{ x: -5.25, z: 0.2, ry: R, seat: 0.48 }, { x: -3.75, z: 0.2, ry: -R, seat: 0.48 }, { x: 2.25, z: 3.2, ry: -R, seat: 0.48 }, { x: 3.75, z: 0.2, ry: R, seat: 0.48 }],
   bank: [{ x: 4.4, z: -0.2, ry: Math.PI, seat: 0.5 }, { x: 5.2, z: 1.4, ry: Math.PI, seat: 0.5 }],
   kiosk: [{ x: -3.3, z: 1.6, ry: -R }],
+  hospital: [{ x: -5.9, z: 3.4, ry: Math.PI, seat: 0.5 }, { x: -4.5, z: 1.2, ry: Math.PI, seat: 0.5 }],
   station: [{ x: -3.2, z: 3.0, ry: Math.PI, seat: 0.45 }, { x: 3.6, z: 3.0, ry: Math.PI, seat: 0.45 }, { x: -6.3, z: 2.6, ry: -R }, { x: 1.4, z: -0.4, ry: Math.PI }],
 };
 
@@ -92,7 +93,7 @@ export function interiorBoxes(kind: ShopKind): InteriorBox[] {
   } else if (kind === 'home') {
     out.push(b(-1.5, 2.75, 1.3, 0.6), b(-1.5, 1.4, 0.6, 0.35)); // Sofa, Couchtisch
   } else if (kind === 'hospital') {
-    for (const sx of [-1, 1]) for (const z of [1.0, 3.4]) out.push(b(sx * 5.8, z, 1.1, 0.55)); // Betten
+    out.push(b(-5.2, 1.2, 1.3, 0.35), b(-5.2, 3.4, 1.3, 0.35), b(6.2, 1.1, 1.05, 0.5), b(6.2, 3.7, 1.05, 0.5), b(6.4, 2.4, 1.3, 0.1), b(-5.5, -5.2, 2.1, 0.35), b(4.4, -5.4, 0.6, 0.2), b(5.8, -5.4, 0.6, 0.2), b(-ROOM.hx + 0.45, -0.5, 0.35, 0.45), b(-1.6, 4.5, 0.35, 0.3), b(-ROOM.hx + 0.8, ROOM.hz - 0.8, 0.3, 0.3), b(ROOM.hx - 0.9, ROOM.hz - 1.2, 0.3, 0.3)); // Stuhlreihen, Betten, Vorhang, Medikamentenschrank, Schaukästen, Automat, Rollstuhl, Pflanzen
   } else if (kind === 'bounty') {
     out.push(b(-5.4, 2.6, 1.3, 0.55), b(5.2, 1.8, 1.0, 0.55), b(ROOM.hx - 0.7, -2.85, 0.4, 1.1)); // Bank, Kartentisch, Schränke
   } else if (kind === 'police') {
