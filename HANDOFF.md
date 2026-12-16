@@ -20,8 +20,8 @@ Browser-Spiel „Mein GTA“ (Vite, TypeScript, Three.js). Branch `feat/hangar-m
 - GitHub-CI startet nicht: Zahlungsproblem im Konto (Billing & plans), kein Codefehler. PR #152 ist noch nicht gemergt.
 - Nicht gelaufen: `dauerlauf`, `messung-feuerwehr`, `fahrzeug-anteil`, `leak`, `perf` (E2E-Lauf auf einmal bricht bei wenig Arbeitsspeicher ab).
 - Hubschrauber: Trage rollt am Krankenhaus jetzt aus dem Heck (`startUnload`/`moveBed`, nur Typen und Test geprüft, nicht im Browser angesehen; Medics fehlen noch); Anflug nur in Test und Browser-Skript geprüft, nicht über einen echten Unfall.
-- Zeitablauf einer Mission kostet kein Geld (Absicht unklar).
-- Ton, Busbahnhof und Gefängnis-Ausbruch im Spielfluss nie geprüft. R3/R5 fahren am Stadtrand, nicht durch die Stadt.
+- Zeitablauf einer Mission kostet jetzt 5 % der Prämie (`updateMissions` in `main.ts`, Test `e2e/gefaengnis-bus.e2e.ts`); Tod bricht weiter ohne Strafe ab.
+- Ton nie geprüft (braucht echten Tastendruck). Busbahnhof und Gefängnis-Ausbruch haben jetzt einen Browsertest. R3/R5 enden bewusst an Ring Süd/Nord und kommen über den Ring in die Stadt; eine Führung durch Stadtchunks wurde nicht gebaut (Stadt-Dreiecke ~500k von 510k Budget, Stützen räumen dort nicht, siehe `railLines.test.ts`).
 
 ## Nächster Schritt
 - Billing bei GitHub klären, danach CI auf PR #152 neu starten und Fehler beheben (`.github/`).
