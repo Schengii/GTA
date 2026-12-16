@@ -66,7 +66,7 @@ const BOARD_DX = [-15, 3.5];
 const SIGNAL_DX = 26;
 
 /** Regionalzug für die Tafel im Hauptbahnhof (Gleis 3). */
-export interface RegionBoardRow { code: string; dest: string; sec: number; halt: boolean }
+export interface RegionBoardRow { code: string; dest: string; sec: number; halt: boolean; /** Abfahrtsrichtung (+1 Osten, -1 Westen) */ dir: 1 | -1 }
 interface Board { tex: THREE.CanvasTexture; ctx: CanvasRenderingContext2D; station: number; platform: number; sx: number; last: string }
 interface Signal { station: number; track: number; side: 1 | -1; x: number; z: number; red: number; green: number }
 
@@ -183,6 +183,10 @@ export class StationFixtures {
     const trains = getTrains(), region = getRegion();
     for (const b of this.boards) if (Math.abs(b.sx - px) < 220) this.draw(b, trains, time01, region);
     this.setSignals((s) => {
+      if (s.track === 2) { // Gleis 3 gehört den Regionallinien: rot, solange dort einer hält und noch nicht abfahrbereit ist
+        const at = s.station === HUB ? region.find((r) => r.halt) : undefined;
+        return at ? { stopped: true, ready: at.sec < 4, dir: at.dir } : { stopped: false, ready: false, dir: 1 };
+      }
       // der Zug, der an diesem Bahnhof auf genau diesem Gleis steht (S1 steht je nach Richtung auf Gleis 1 oder 2)
       const home = trains.findIndex((q, h) => q && q.stopAt === s.station && laneTrack(h, this.xs[s.station], q.dir) === s.track);
       if (home < 0) return { stopped: false, ready: false, dir: 1 };

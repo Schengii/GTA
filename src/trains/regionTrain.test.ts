@@ -78,6 +78,7 @@ describe('Regionalzüge', () => {
   it('Abfahrtstafel: der Zug im Hauptbahnhof hält, die anderen haben eine spätere Abfahrt in aufsteigender Reihenfolge der Buchung', () => {
     const ts = createRegionTrains(new THREE.Scene());
     expect(ts[0].hbfDeparture().halt).toBe(true);
+    expect(ts.map((t) => t.hbfDeparture().dir)).toEqual([1, 1, 1, -1, 1]); // R4 fährt nach Westen
     const secs = ts.slice(1).map((t) => t.hbfDeparture().sec);
     expect(secs.every((v) => v > ts[0].hbfDeparture().sec)).toBe(true);
     expect(ts.slice(1).every((t) => !t.hbfDeparture().halt)).toBe(true);

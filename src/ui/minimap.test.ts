@@ -126,3 +126,14 @@ describe('Große Karte: Umland', () => {
     expect(at).toHaveLength(2);
   });
 });
+
+import { railCarDots } from './mapDots';
+describe('Zugpunkte', () => {
+  it('zeigt Ring- und Regionalzüge in Reichweite mit dem Ring in der Linienfarbe', () => {
+    const src = { railCars: [{ x: 10, z: 10, color: '#f08a1c' }, { x: 900, z: 0, color: '#2f7fd0' }] };
+    const d = railCarDots(src, 0, 0, 220);
+    expect(d).toHaveLength(1);
+    expect(d[0].ring).toBe('#f08a1c');
+    expect(railCarDots({}, 0, 0, 220)).toEqual([]);
+  });
+});
