@@ -2,7 +2,7 @@ import * as THREE from 'three';
 import { ownGeometry } from '../render/autoDispose';
 import { extrudeY, extrudeZ, merge, nosePlan, rod, roofProfile, taperZ, vbox, vcyl, type Geo } from '../render/vcGeo';
 import { CELL, ROAD } from '../world/dims';
-import { RAIL_H, RAIL_I0, RAIL_I1, RAIL_SPAN, RAIL_Z, RAIL2_DZ, STATIONS, STOP_LINE, gapX, mergeRailState, railState, stationX } from '../world/rail';
+import { laneAt, RAIL_H, RAIL_I0, RAIL_I1, RAIL_SPAN, RAIL_Z, RAIL2_DZ, SERVICES, STATIONS, nextOnService, serviceDest, type Service, STOP_LINE, gapX, mergeRailState, railState, stationX } from '../world/rail';
 import type { Vehicle } from '../vehicles/vehicle';
 
 /** Wagenlängen: Endwagen mit Führerstand, Mittelwagen. Zusammen 45 m, passt in einen Bahnsteigblock (48 m). */
@@ -79,7 +79,7 @@ const rect = (hw: number, y0: number, y1: number): [number, number][] => [[-hw, 
 
 /** Lackierung je Gleis: Wagenkasten, Streifen, Kopf. Gleis 3 ist die Regionalbahn in Gelb und Grün. */
 export interface Livery { body: number; stripe: number; front: number }
-const LIVERIES: Livery[] = [{ body: WHITE, stripe: BLUE, front: RED }, { body: WHITE, stripe: BLUE, front: RED }, { body: 0xf0c330, stripe: 0x1f6b45, front: 0x1f6b45 }];
+const LIVERIES: Livery[] = [{ body: WHITE, stripe: 0xe07a1f, front: 0xe07a1f }, { body: WHITE, stripe: BLUE, front: RED }, { body: 0xf0c330, stripe: 0x1f6b45, front: 0x1f6b45 }];
 
 /** Kopf für die Spitze in +z ab z = 0 (danach gedreht und an das Wagenende geschoben): farbige Front, schräge Scheibe. */
 function headParts(cab: 1 | -1, e: number, L: Livery) {
@@ -246,6 +246,8 @@ export class TrainSystem {
   /** z der Gleismitte dieses Zuges und Gleisnummer. */
   readonly trackZ: number;
   readonly track: number;
+  /** Linie dieses Gleises (Halte, Ziele). */
+  readonly service: Service;
   /** Zugführer-Modus: der Spieler fährt selbst (Gas/Bremse über `input` -1..1). */
   manual = false;
   input = 0;
@@ -273,7 +275,10 @@ export class TrainSystem {
    */
   constructor(private scene: THREE.Scene, track = 0, start = 1) {
     this.track = track; this.trackZ = RAIL_Z + track * RAIL2_DZ;
-    this.target = start; this.dir = start === STATIONS.length - 1 ? -1 : 1;
+    this.service = SERVICES[track] ?? SERVICES[0];
+    const stops = this.service.stops;
+    if (!stops.includes(start)) start = stops.reduce((a, b) => (Math.abs(b - start) < Math.abs(a - start) ? b : a));
+    this.target = start; this.dir = start === stops[stops.length - 1] ? -1 : 1;
     this.x = stationX(STATIONS[start]);
     LENGTHS.forEach((len, index) => {
       const g = buildCar(len, index === 0 ? -1 : index === LENGTHS.length - 1 ? 1 : 0, LIVERIES[track]);
@@ -288,16 +293,21 @@ export class TrainSystem {
   }
 
   /** Wagenmitten entlang x. */
+  /** Fahrtrichtung der letzten Fahrt (bestimmt, welche Weiche S1 nimmt); ändert sich erst, wenn der Zug rollt. */
+  private routeDir: 1 | -1 = 1;
   private placeCars() {
+    if (this.speed > 0.3) this.routeDir = this.dir;
     let cursor = this.x - HALF_SPAN;
     for (const car of this.cars) {
       const len = car.spec.length;
       car.x = cursor + len / 2;
-      car.z = this.trackZ;
-      car.heading = this.dir > 0 ? Math.PI / 2 : -Math.PI / 2;
+      const lane = laneAt(this.track, car.x, this.routeDir);
+      car.z = lane.z;
+      car.heading = (this.dir > 0 ? Math.PI / 2 : -Math.PI / 2) - Math.atan(lane.slope) * this.dir;
       car.speed = this.speed;
       car.group.position.x = car.x;
-      car.group.position.z = this.trackZ;
+      car.group.position.z = lane.z;
+      car.group.rotation.y = Math.PI / 2 - Math.atan(lane.slope);
       cursor += len + GAP;
     }
   }
@@ -349,8 +359,8 @@ export class TrainSystem {
   /** Zugführer-Modus beenden: der Zug folgt wieder dem Fahrplan (am nächsten Bahnhof). */
   releaseManual() {
     this.manual = false;
-    let best = 0;
-    STATIONS.forEach((s, i) => { if (Math.abs(stationX(s) - this.x) < Math.abs(stationX(STATIONS[best]) - this.x)) best = i; });
+    let best = this.service.stops[0];
+    for (const i of this.service.stops) if (Math.abs(stationX(STATIONS[i]) - this.x) < Math.abs(stationX(STATIONS[best]) - this.x)) best = i;
     this.target = best;
     if (Math.abs(stationX(STATIONS[best]) - this.x) < 6) { this.x = stationX(STATIONS[best]); this.speed = 0; this.acc = 0; this.dwell = 10; this.closeWarned = false; }
     else { this.dwell = 0; this.dir = (Math.sign(stationX(STATIONS[best]) - this.x) || 1) as 1 | -1; }
@@ -360,7 +370,7 @@ export class TrainSystem {
   carNear(px: number, pz: number, r: number): TrainCar | null {
     let best: TrainCar | null = null, bd = r;
     for (const c of this.cars) {
-      const dx = Math.max(0, Math.abs(px - c.x) - c.spec.length / 2), dz = Math.max(0, Math.abs(pz - this.trackZ) - WIDTH / 2);
+      const dx = Math.max(0, Math.abs(px - c.x) - c.spec.length / 2), dz = Math.max(0, Math.abs(pz - c.z) - WIDTH / 2);
       const d = Math.hypot(dx, dz);
       if (d < bd) { bd = d; best = c; }
     }
@@ -389,14 +399,13 @@ export class TrainSystem {
       if (this.speed < 0.3) { this.speed = 0; this.dwell -= dt; }
       if (this.dwell < CLOSE_WARN && !this.closeWarned) { this.closeWarned = true; this.onDoors?.(false, this.x, this.trackZ); }
       if (this.dwell <= 0) {
-        let next = this.target + (this.dir > 0 ? 1 : -1);
-        if (next >= STATIONS.length || next < 0) { this.dir = (this.dir * -1) as 1 | -1; next = this.target + this.dir; }
+        const { next } = nextOnService(this.service, this.target, this.dir);
         this.target = next;
         this.dir = Math.sign(stationX(STATIONS[next]) - this.x) as 1 | -1 || 1;
         this.hornCd = 0;
         this.announcedNear = false;
         this.shuffleOccupants();
-        this.onAnnounce?.(`ABFAHRT – NÄCHSTER HALT ${STATIONS[next].name.toUpperCase()}`);
+        this.onAnnounce?.(`${this.service.code} → ${serviceDest(this.service, this.dir).toUpperCase()} · ABFAHRT – NÄCHSTER HALT ${STATIONS[next].name.toUpperCase()}`);
       }
     } else {
       // Wunschtempo aus der Reststrecke (Bremsparabel), Beschleunigung folgt ihm mit begrenztem Ruck
@@ -456,12 +465,12 @@ export class TrainSystem {
   collide(vehicles: Vehicle[], foot: { x: number; z: number } | null, onPlayer: (deadly: boolean) => void) {
     const trainV = this.speed * this.dir;
     for (const v of vehicles) {
-      if (Math.abs(v.z - this.trackZ) > 8 || Math.abs(v.x - this.x) > HALF_SPAN + 8) continue;
+      if (Math.abs(v.z - this.trackZ) > 17 || Math.abs(v.x - this.x) > HALF_SPAN + 8) continue;
       const hw = WIDTH / 2 + v.spec.width / 2 * 0.9;
       for (const c of this.cars) {
-        if (Math.abs(v.x - c.x) < c.spec.length / 2 + v.spec.length / 2 * 0.5 && Math.abs(v.z - this.trackZ) < hw) {
-          const side = v.z >= this.trackZ ? 1 : -1;
-          v.z = this.trackZ + side * (hw + 0.05);
+        if (Math.abs(v.x - c.x) < c.spec.length / 2 + v.spec.length / 2 * 0.5 && Math.abs(v.z - c.z) < hw) {
+          const side = v.z >= c.z ? 1 : -1;
+          v.z = c.z + side * (hw + 0.05);
           const rel = Math.hypot(v.vx - trainV, v.vz);
           if (rel > 1.5) v.lastImpact = Math.max(v.lastImpact, rel * 1.1 + (this.speed > 2 ? 8 : 0));
           v.vz = side * Math.abs(v.vz) * 0.2;
@@ -472,9 +481,9 @@ export class TrainSystem {
     }
     if (foot) {
       for (const c of this.cars) {
-        if (Math.abs(foot.x - c.x) < c.spec.length / 2 + 0.3 && Math.abs(foot.z - this.trackZ) < WIDTH / 2 + 0.3) {
-          const side = foot.z >= this.trackZ ? 1 : -1;
-          foot.z = this.trackZ + side * (WIDTH / 2 + 0.4);
+        if (Math.abs(foot.x - c.x) < c.spec.length / 2 + 0.3 && Math.abs(foot.z - c.z) < WIDTH / 2 + 0.3) {
+          const side = foot.z >= c.z ? 1 : -1;
+          foot.z = c.z + side * (WIDTH / 2 + 0.4);
           onPlayer(this.speed > 2);
           break;
         }

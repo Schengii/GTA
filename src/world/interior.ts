@@ -992,6 +992,8 @@ function addServiceRoom(group: THREE.Group, kind: 'bank' | 'hospital' | 'prison'
     for (let k = 0; k < 4; k++) group.add(box(0.12, 1.2, 0.5, 0x222426, ROOM.hx - 0.3, 1.5, -2.6 + k * 0.7)); // Gewehrständer
     for (const [x, z] of [[5.2, 3.6], [6.2, 3.6], [5.7, 3.6]] as const) group.add(box(0.9, 0.7, 0.9, 0x5a6444, x, 0.45, z)); // Kisten
     group.add(box(0.1, 2.6, 0.1, 0xcfd2d6, -hx + 0.5, 1.4, -hz + 0.5), box(1.5, 0.9, 0.04, 0x3a5a2a, -hx + 1.3, 2.4, -hz + 0.5)); // Flagge
+    for (let k = 0; k < 3; k++) group.add(box(0.08, 0.95, 1.3, 0x1a1c20, hx - 0.06, 2.2, 1.9 + k * 1.45), glowBox(0.04, 0.8, 1.15, [0x2a8a4a, 0x2a6a9a, 0x8a6a1a][k], hx - 0.11, 2.2, 1.9 + k * 1.45)); // Bildschirmwand
+    for (const z of [1.2, 2.7]) group.add(glowBox(0.5, 0.04, 0.35, 0x40d070, -5.2 + (z - 2) * 1.2, 1.06, z - 0.3 + 0.1)); // Leuchtfelder auf dem Kartentisch
   } else if (kind === 'tower') {
     for (let k = 0; k < 3; k++) { // Radar- und Wetterschirme
       group.add(box(1.8, 0.9, 0.8, 0x2a2e34, -4.2 + k * 4.2, 0.6, -hz + 0.9));
@@ -1012,6 +1014,8 @@ function addServiceRoom(group: THREE.Group, kind: 'bank' | 'hospital' | 'prison'
     }
     group.add(box(0.5, 1.6, 0.12, 0xd0202a, 4.8, 2.9, -hz + 0.2), box(1.6, 0.5, 0.12, 0xd0202a, 4.8, 2.9, -hz + 0.2)); // rotes Kreuz (neben dem Schild)
     group.add(box(1.2, 1.8, 0.5, 0xdfe3e6, -4.2, 1.0, -hz + 0.5), box(1.2, 1.8, 0.5, 0xdfe3e6, 4.2, 1.0, -hz + 0.5)); // Medikamentenschränke
+    for (const sx of [-1, 1]) for (const z of [0.8, 3.4]) group.add(box(0.06, 0.4, 0.55, 0x1a1c20, sx * (hx - 0.06), 1.9, z), glowBox(0.04, 0.32, 0.45, 0x40e080, sx * (hx - 0.1), 1.9, z)); // Vitalmonitore
+    group.add(glowBox(1.1, 0.75, 0.04, 0xcfe8ff, -6.4, 2.1, -hz + 0.12)); // Leuchtkasten mit Röntgenbild
   } else if (kind === 'barracks') {
     for (const sx of [-1, 1]) for (const z of [0.6, 3.4]) { // Stockbetten
       group.add(box(2.0, 0.12, 0.95, 0x4a4036, sx * 5.8, 0.35, z), box(2.0, 0.12, 0.95, 0x4a4036, sx * 5.8, 1.2, z));

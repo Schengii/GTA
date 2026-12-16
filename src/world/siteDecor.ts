@@ -5,7 +5,7 @@ import { CHUNK_SIZE } from './dims';
 import { type Geo, extrudeZ, merge, paint, rod, vbox, vcyl } from '../render/vcGeo';
 import { aircraftMat, planeModel } from '../vehicles/aircraftModels';
 import { AIRPORT, BASE, FIELD, airportY, baseY, fieldY } from './terrain';
-import { AIRPORT_FIRE, AIRPORT_RADAR, AIRPORT_TANKS, BASE_BARRELS, BASE_CORE, BASE_FLOODS, BASE_SANDBAGS, BASE_TENTS, CAR_PARK, FIELD_CARS, FIELD_FLOODS, FIELD_GATE, FIELD_HELIPADS, FIELD_PARKED, FIELD_RADAR, FIELD_TANKS, FIELD_VEHICLES, FLOODLIGHTS, PARKED_HEADING, PARKED_PLANES, SITE_REACH } from './siteLayout';
+import { AIRPORT_FIRE, AIRPORT_RADAR, AIRPORT_TANKS, BASE_BARRELS, BASE_CONTAINERS, BASE_CORE, BASE_FLAGPOLES, BASE_FLOODS, BASE_LAMPS, BASE_SANDBAGS, BASE_TANKS, BASE_TENTS, CAR_PARK, FIELD_CARS, FIELD_FLOODS, FIELD_GATE, FIELD_HELIPADS, FIELD_PARKED, FIELD_RADAR, FIELD_TANKS, FIELD_VEHICLES, FLOODLIGHTS, PARKED_HEADING, PARKED_PLANES, SITE_REACH } from './siteLayout';
 import { HELIPADS, RUNWAY } from './airport';
 import { FIELD_RUNWAY, FIELD_RUNWAY2, addAirfield } from './airfield';
 
@@ -143,6 +143,22 @@ function fieldLightGeometry(): THREE.BufferGeometry {
   for (const f of FIELD_FLOODS) spots.push(spot(f.x, f.z, 24, 0xfff2c0, 0.6, 0.13));
   return mergeGeometries(spots);
 }
+/** Lichtpfützen der Basis: unter den Mastleuchten und Flutlichtern, nur nachts (Mitte hell, Rand schwarz, additiv). */
+function baseLightGeometry(): THREE.BufferGeometry {
+  const y = baseY();
+  const spot = (x: number, z: number, r: number, k: number) => {
+    const g = new THREE.CircleGeometry(r, 12);
+    g.deleteAttribute('uv'); g.deleteAttribute('normal');
+    g.rotateX(-Math.PI / 2); g.translate(x, y + 0.14, z);
+    const c = new THREE.Color(0xffe8a8).multiplyScalar(k), col = new Float32Array(g.attributes.position.count * 3);
+    col.set([c.r, c.g, c.b]);
+    g.setAttribute('color', new THREE.BufferAttribute(col, 3));
+    return g;
+  };
+  const spots = BASE_LAMPS.map((l) => spot(l.x + l.dx * 4.5, l.z + l.dz * 4.5, 7, 0.4));
+  for (const f of BASE_FLOODS) spots.push(spot(f.x, f.z, 20, 0.4));
+  return mergeGeometries(spots);
+}
 const fieldLightMat = new THREE.MeshBasicMaterial({ vertexColors: true, transparent: true, blending: THREE.AdditiveBlending, depthWrite: false, fog: false });
 
 function airportGeometry(): Geo {
@@ -250,6 +266,32 @@ function baseGeometry(): Geo {
   // Radarmast (Antenne dreht sich separat)
   p.push(rod(BASE_CORE.x1 - 40, y, BASE_CORE.z1 - 48, BASE_CORE.x1 - 40, y + 12.3, BASE_CORE.z1 - 48, 0.3, 0x55584f, 8));
   for (const f of BASE_FLOODS) floodMast(p, f.x, y, f.z);
+  // Tanklager: stehende Tanks mit Kuppel, Leiter, Rohrleitung und Auffangwanne
+  for (const t of BASE_TANKS) {
+    p.push(vcyl(t.r, t.r, 3.2, t.x, y, t.z, 0xb9b6a2, 14), vcyl(t.r * 0.6, t.r, 0.5, t.x, y + 3.2, t.z, 0xa9a692, 14), vcyl(t.r + 0.05, t.r + 0.05, 0.12, t.x, y + 1.6, t.z, 0x8a8774, 14));
+    p.push(rod(t.x + t.r + 0.1, y, t.z + 0.4, t.x + t.r + 0.1, y + 3.4, t.z + 0.4, 0.04, 0x55584f, 4), rod(t.x + t.r + 0.1, y + 0.5, t.z + 0.4, t.x + t.r + 0.1, y + 0.5, t.z - 0.6, 0.04, 0x55584f, 4));
+  }
+  const t0 = BASE_TANKS[0], t2 = BASE_TANKS[2];
+  p.push(rod(t0.x - t0.r - 0.6, y + 0.6, t0.z, t2.x - t2.r - 0.6, y + 0.6, t2.z, 0.12, 0x6a4a2e, 6));
+  for (const t of BASE_TANKS) p.push(rod(t.x - t.r, y + 0.6, t.z, t.x - t.r - 0.6, y + 0.6, t.z, 0.1, 0x6a4a2e, 6));
+  { const cx = t0.x, cz = (t0.z + t2.z) / 2, w = 11, d = t0.z - t2.z + 6;
+    p.push(vbox(w, 0.6, 0.25, cx, y + 0.3, cz + d / 2, 0x8d8a78), vbox(w, 0.6, 0.25, cx, y + 0.3, cz - d / 2, 0x8d8a78), vbox(0.25, 0.6, d, cx + w / 2, y + 0.3, cz, 0x8d8a78), vbox(0.25, 0.6, d, cx - w / 2, y + 0.3, cz, 0x8d8a78));
+    p.push(rod(cx - w / 2 - 0.5, y, cz, cx - w / 2 - 0.5, y + 2.4, cz, 0.06, 0x55584f, 4), vbox(0.1, 0.9, 2.6, cx - w / 2 - 0.55, y + 2.2, cz, 0xe0b400)); } // Warnschild
+  // Frachtcontainer an der Westmauer (Wellblechrippen, Türseite zum Hof)
+  for (const c of BASE_CONTAINERS) {
+    const cy = y + (c.up ? 2.6 : 0);
+    p.push(vbox(2.4, 2.5, 6.1, c.x, cy + 1.25, c.z, c.color));
+    for (let k = 0; k < 7; k++) for (const sd of [-1, 1]) p.push(vbox(0.08, 2.4, 0.14, c.x + sd * 1.22, cy + 1.25, c.z - 2.7 + k * 0.9, c.color));
+    p.push(vbox(2.2, 2.3, 0.08, c.x, cy + 1.25, c.z + 3.07, 0x3a3d36), rod(c.x - 0.5, cy + 0.2, c.z + 3.14, c.x - 0.5, cy + 2.3, c.z + 3.14, 0.03, 0x8a8e94, 4), rod(c.x + 0.5, cy + 0.2, c.z + 3.14, c.x + 0.5, cy + 2.3, c.z + 3.14, 0.03, 0x8a8e94, 4));
+  }
+  // Fahnen auf dem Appellplatz (Mast, Flagge)
+  BASE_FLAGPOLES.forEach((f, k) => p.push(rod(f.x, y, f.z, f.x, y + 8, f.z, 0.06, 0xcfd2d6, 5), vbox(1.7, 1.0, 0.04, f.x + 0.9, y + 7.2, f.z, [0x3a5a2a, 0x2f4f7a, 0x8a1a1a][k]), vcyl(0.12, 0.12, 0.12, f.x, y + 8, f.z, 0xe0b400, 6)));
+  // Mastleuchten an der Mauer
+  for (const l of BASE_LAMPS) p.push(rod(l.x, y, l.z, l.x, y + 6.4, l.z, 0.1, 0x55584f, 5), rod(l.x, y + 6.4, l.z, l.x + l.dx * 1.5, y + 6.4, l.z + l.dz * 1.5, 0.06, 0x55584f, 4), vbox(l.dx ? 0.7 : 0.4, 0.12, l.dz ? 0.7 : 0.4, l.x + l.dx * 1.5, y + 6.3, l.z + l.dz * 1.5, 0xdadad2));
+  // Windsack am Rollfeld und Funkmast am Stab
+  { const wx = 3225, wz = 171; p.push(rod(wx, y, wz, wx, y + 6, wz, 0.07, 0xcfd2d6, 5));
+    for (let k = 0; k < 4; k++) p.push(vbox(0.5, 0.9 - k * 0.15, 0.9 - k * 0.15, wx + 0.5 + k * 0.5, y + 5.7 - k * 0.12, wz, k % 2 ? 0xf2f2ee : 0xf06a1a)); }
+  { const mx = hx + 3, mz = hz + 3; p.push(rod(mx, y + 6.5, mz, mx, y + 15, mz, 0.07, 0x8a8e94, 5)); for (const yy of [9, 12]) p.push(rod(mx - 1.2, y + yy, mz, mx + 1.2, y + yy, mz, 0.03, 0x8a8e94, 4)); }
   return merge(p);
 }
 
@@ -260,6 +302,7 @@ export class SiteDecor {
   private t = 0;
   /** Bodenlicht des Stadtflughafens, nur bei Dunkelheit sichtbar. */
   private lights: THREE.Mesh | null = null;
+  private baseLights: THREE.Mesh | null = null;
   constructor(private scene: THREE.Scene) {
     this.sites = [
       { cx: (AIRPORT.x0 + AIRPORT.x1) / 2, cz: (AIRPORT.z0 + AIRPORT.z1) / 2, group: null, spin: [], build: () => this.buildAirport() },
@@ -292,13 +335,14 @@ export class SiteDecor {
     const m = new THREE.Mesh(baseGeometry(), decorMat); m.castShadow = true; g.add(m);
     const radar = new THREE.Mesh(radarGeometry(4.5, 0x6b7561), decorMat); radar.position.set(BASE_CORE.x1 - 40, y + 12.3, BASE_CORE.z1 - 48); g.add(radar);
     site.spin.push(radar);
+    this.baseLights = new THREE.Mesh(baseLightGeometry(), fieldLightMat); this.baseLights.renderOrder = 1; g.add(this.baseLights);
     return g;
   }
 
   /** Je Bild: in der Nähe bauen und zeigen, Radar drehen. */
   update(px: number, pz: number, dt: number, night = 0) {
     this.t += dt;
-    if (this.lights) { this.lights.visible = night > 0.05; fieldLightMat.opacity = night; }
+    if (this.lights || this.baseLights) { if (this.lights) this.lights.visible = night > 0.05; if (this.baseLights) this.baseLights.visible = night > 0.05; fieldLightMat.opacity = night; }
     for (const s of this.sites) {
       const near = Math.hypot(px - s.cx, pz - s.cz) < SITE_REACH;
       if (near && !s.group) { s.group = s.build(); this.scene.add(s.group); }

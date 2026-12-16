@@ -17,8 +17,85 @@ export const gapX = (i: number) => i * CELL + BLOCK + ROAD / 2;
 /** Bahnhöfe: Blockindex, Name. */
 export const STATIONS: { i: number; name: string }[] = [
   { i: -14, name: 'Westend' },
+  { i: -8, name: 'Marktplatz' },
   { i: -1, name: 'Hauptbahnhof' },
+  { i: 7, name: 'Messe' },
   { i: 14, name: 'Ostbahnhof' },
+];
+/** Index des Hauptbahnhofs in STATIONS (hier treffen sich alle Linien und man steigt um). */
+export const HUB = STATIONS.findIndex((s) => s.name === 'Hauptbahnhof');
+/**
+ * Linien der Hauptbahn, je Gleis eine: Halte als Indizes in STATIONS (aufsteigend), Farbe. Das erste und letzte Halt sind die
+ * Endpunkte; dort wendet der Zug. Gleis 1 und 2 enden im Hauptbahnhof (Umsteigen), Gleis 3 fährt als Express durch.
+ */
+export interface Service { code: string; name: string; color: number; stops: number[] }
+export const SERVICES: Service[] = [
+  { code: 'S1', name: 'S-Bahn West', color: 0xe07a1f, stops: [0, 1, 2] },
+  { code: 'S2', name: 'S-Bahn Ost', color: 0x2a5fa8, stops: [2, 3, 4] },
+  { code: 'RE3', name: 'Express', color: 0x1f6b45, stops: [0, 2, 4] },
+];
+/** Nächster Halt der Linie ab Halt `at` in Richtung `dir`; am Ende wendet der Zug. */
+export function nextOnService(sv: Service, at: number, dir: 1 | -1): { next: number; dir: 1 | -1 } {
+  const k = sv.stops.indexOf(at);
+  const i = k < 0 ? sv.stops.findIndex((s) => (s - at) * dir > 0) : k + dir;
+  if (i >= 0 && i < sv.stops.length) return { next: sv.stops[i], dir };
+  const back = (-dir) as 1 | -1, j = (k < 0 ? sv.stops.length : k) + back;
+  return { next: sv.stops[Math.max(0, Math.min(sv.stops.length - 1, j))], dir: back };
+}
+/** Endhalt der Linie in Fahrtrichtung `dir` (Ziel auf der Anzeige). */
+export const serviceDest = (sv: Service, dir: 1 | -1) => STATIONS[dir > 0 ? sv.stops[sv.stops.length - 1] : sv.stops[0]].name;
+/**
+ * Umsteigewege von den Gleisenden der Hauptbahn zu den Zubringerbahnhöfen der Regionallinien (Ostbahnhof → „Ostbahnhof Ost“,
+ * Westend → „Westend West“): Wegzug vom Bahnsteigende nach Norden und dann am Blockrand entlang bis zum Aufgang.
+ */
+export const TRANSFER_PATHS: { name: string; codes: string; pts: [number, number][] }[] = [
+  { name: 'Ostbahnhof Ost', codes: 'R1 R2 R3 R5', pts: [[910, 266], [910, 252], [1000, 252], [1036, 262], [1036, 302]] },
+  { name: 'Westend West', codes: 'R4', pts: [[-866, 266], [-866, 252], [-1000, 252], [-1028, 244]] },
+];
+const PATH_W = 2.2;
+/** Baut die Teile der Umsteigewege, die in [x0,x1)×[z0,z1) liegen: Belag mit gelben Randlinien, Bodenschrift, Schilder. */
+export function addTransferPaths(data: ChunkData, x0: number, z0: number, x1: number, z1: number, ground: (x: number, z: number) => number = () => 0) {
+  const inside = (x: number, z: number) => x >= x0 && x < x1 && z >= z0 && z < z1;
+  for (const tp of TRANSFER_PATHS) {
+    let walked = 0, nextText = 22;
+    const total = tp.pts.reduce((a, p, k) => (k ? a + Math.hypot(p[0] - tp.pts[k - 1][0], p[1] - tp.pts[k - 1][1]) : 0), 0);
+    for (let k = 1; k < tp.pts.length; k++) {
+      const [ax, az] = tp.pts[k - 1], [bx2, bz] = tp.pts[k], len = Math.hypot(bx2 - ax, bz - az), n = Math.ceil(len / 1.5);
+      const horiz = Math.abs(bx2 - ax) >= Math.abs(bz - az);
+      for (let q = 0; q < n; q++) {
+        const u = (q + 0.5) / n, x = ax + (bx2 - ax) * u, z = az + (bz - az) * u;
+        if (!inside(x, z)) continue;
+        const y = ground(x, z) + 0.02, sw = len / n + 0.1;
+        data.props.push({ x, y, z, w: horiz ? sw : PATH_W, h: 0.03, d: horiz ? PATH_W : sw, color: 0x3d6fb0 } as Prop);
+        for (const e of [-1, 1]) data.props.push({ x: horiz ? x : x + e * (PATH_W / 2 - 0.1), y: y + 0.03, z: horiz ? z + e * (PATH_W / 2 - 0.1) : z, w: horiz ? sw : 0.14, h: 0.01, d: horiz ? 0.14 : sw, color: 0xf2f2ee } as Prop);
+      }
+      // Bodenschrift in Laufrichtung alle rund 22 m auf den geraden Stücken, Schild am Anfang
+      for (let t = 0; t < len; t += 1) {
+        const x = ax + ((bx2 - ax) * t) / len, z = az + ((bz - az) * t) / len;
+        if (walked + t >= nextText && horiz && inside(x, z)) {
+          nextText += 22;
+          data.labels.push({ x, y: ground(x, z) + 0.06, z, ry: bx2 > ax ? 0 : Math.PI, w: 4.6, h: 1.0, text: `${tp.codes} >>`, style: 'ground' });
+        }
+      }
+      if (k === 2 && inside(ax + Math.sign(bx2 - ax) * 3, az - 2.4)) {
+        const sx = ax + Math.sign(bx2 - ax) * 3, sz = az - 2.4;
+        data.props.push({ x: sx, y: 0, z: sz, w: 0.12, h: 2.3, d: 0.12, color: 0x4a5058 } as Prop);
+        for (const [ry, dz] of [[0, 0.08], [Math.PI, -0.08]] as const) data.labels.push({ x: sx, y: 1.9, z: sz + dz, ry, w: 2.8, h: 0.7, text: `UMSTEIGEN ${tp.codes} · ${Math.round(total)} m`, style: 'poster' });
+        data.colliders.push({ x: sx, z: sz, r: 0.14, h: 2.3 });
+      }
+      walked += len;
+    }
+  }
+}
+
+/** Weichenstraßen: Block, Gleis a → Gleis b, Anfang und Ende im Block (m ab Blockkante). */
+export const CROSSOVERS: { i: number; a: number; b: number; t0: number; t1: number }[] = [
+  { i: -13, a: 0, b: 1, t0: 4, t1: 28 }, { i: -9, a: 0, b: 1, t0: 4, t1: 28 }, { i: -7, a: 1, b: 0, t0: 4, t1: 28 },
+  { i: -2, a: 0, b: 1, t0: 4, t1: 28 }, { i: -2, a: 1, b: 2, t0: 30, t1: 46 },
+  { i: 0, a: 1, b: 2, t0: 4, t1: 28 }, { i: 0, a: 0, b: 1, t0: 30, t1: 46 },
+  { i: 6, a: 1, b: 2, t0: 4, t1: 28 }, { i: 8, a: 2, b: 1, t0: 4, t1: 28 }, { i: 13, a: 1, b: 2, t0: 4, t1: 28 },
+  // Gleiswechsel der S2 westwärts (Messe auf Gleis 1, Rückkehr auf Gleis 2 vor dem Hauptbahnhof), siehe `laneAt`
+  { i: 12, a: 0, b: 1, t0: 4, t1: 28 }, { i: 2, a: 1, b: 0, t0: 4, t1: 28 },
 ];
 /** Mitte des Bahnsteigblocks (x). */
 export const stationX = (s: { i: number }) => s.i * CELL + BLOCK / 2;
@@ -31,6 +108,32 @@ export const RAIL_SPAN = (TRACK_ZS.length - 1) * RAIL2_DZ;
 export const RAIL_Z_LAST = RAIL_Z + RAIL_SPAN;
 /** Bahnsteigmitte, an der man von Gleis `track` aussteigt (Gleis 1 und 2: erster Mittelbahnsteig, Gleis 3: zweiter). */
 export const platformZ = (track: number) => RAIL_Z + (track === 2 ? 1.5 * RAIL2_DZ : RAIL2_DZ / 2);
+/**
+ * Gleiswechsel der Linie S1 (Gleis 1) über die Weichenstraße im Block −7 (Verbindungsgleis: Gleis 2 am Westende, Gleis 1 am Ostende):
+ * zwischen Marktplatz und Hauptbahnhof fährt sie auf Gleis 1, westlich davon (Marktplatz, Westend) auf Gleis 2, in beiden Richtungen.
+ * Die Wagen folgen einzeln der S-Kurve (Seitenlage aus ihrem x); der Mittelbahnsteig bedient beide Gleise. Das Verbindungsgleis liegt
+ * nur in dieser Richtung (West a, Ost b); eine Fahrt in die andere Richtung über dieselbe Weiche wäre neben den Schienen.
+ * S2 und RE3 behalten ihr Gleis: die übrigen Weichenstraßen liegen so, dass jede Umlenkung dort auf Gleisen von Gegenzügen enden würde.
+ */
+const S1_SWITCH = CROSSOVERS.find((c) => c.i === -7)!;
+/** Seitenlage auf einem Verbindungsgleis: Westende Gleis a, Ostende Gleis b, S-Kurve dazwischen (nur in dieser Lage liegen die Schienen). */
+function onCrossover(c: { i: number; a: number; b: number; t0: number; t1: number }, x: number): { z: number; slope: number } {
+  const len = c.t1 - c.t0, u = Math.max(0, Math.min(1, (x - c.i * CELL - c.t0) / len)), sm = u * u * (3 - 2 * u), za = TRACK_ZS[c.a], zb = TRACK_ZS[c.b];
+  return { z: za + (zb - za) * sm, slope: u > 0 && u < 1 ? ((zb - za) * 6 * u * (1 - u)) / len : 0 };
+}
+const S2_EAST = CROSSOVERS.find((c) => c.i === 12)!, S2_WEST = CROSSOVERS.find((c) => c.i === 2)!;
+/**
+ * Seitenlage (z) und Neigung eines Wagens am Ort `x`. S1 (Heimatgleis 0) wechselt über −7 (siehe oben). S2 (Heimatgleis 1) fährt ostwärts
+ * auf Gleis 2, westwärts ab dem Ostbahnhof über Block 12 auf Gleis 1 (Messe am anderen Bahnsteigrand) und vor dem Hauptbahnhof über
+ * Block 2 zurück auf Gleis 2. Die Gleisbereiche der Linien überlappen sich nie (Test).
+ */
+export function laneAt(track: number, x: number, dir: 1 | -1 = 1): { z: number; slope: number } {
+  if (track === 0) return onCrossover(S1_SWITCH, x);
+  if (track === 1 && dir < 0) return onCrossover(x > 450 ? S2_EAST : S2_WEST, x);
+  return { z: TRACK_ZS[track], slope: 0 };
+}
+/** Gleisnummer (0..2), auf der ein Zug der Heimatgleis `home` am Ort `x` bei Fahrtrichtung `dir` steht. */
+export const laneTrack = (home: number, x: number, dir: 1 | -1) => Math.round((laneAt(home, x, dir).z - RAIL_Z) / RAIL2_DZ);
 /** Gleis liegt auf Gehwegniveau. */
 export const RAIL_H = 0.25;
 /** Schrankenstandort: Abstand der Haltelinie von der Gleismitte (m). */
@@ -261,6 +364,39 @@ export function carveRail(data: ChunkData, cx: number, cz: number) {
         }
       }
 
+      // Gleiszaun beidseits des Gleisfelds (nicht im Bahnhofsblock): Maschendraht mit Pfosten, Querdraht oben und unten, lückenlose Hitbox
+      // aus Kreisen im Abstand 1,2 m (Radius unter 1), Warnschild je Seite, Kabelkanal an der Nordseite
+      if (!STATIONS.some((q) => q.i === i)) {
+        const fx0 = bx + 2.5, fx1 = bx + BLOCK - 2.5;
+        for (const [fz, face] of [[zc - 5.5, Math.PI], [zc + RAIL_SPAN + 4.5, 0]] as const) {
+          P((fx0 + fx1) / 2, H + 0.12, fz, fx1 - fx0, 0.05, 0.04, 0x6a6f75); // unterer Draht
+          P((fx0 + fx1) / 2, H + 1.55, fz, fx1 - fx0, 0.07, 0.07, 0x6a6f75); // Spannrohr oben
+          P((fx0 + fx1) / 2, H + 0.85, fz, fx1 - fx0, 0.03, 0.03, 0x8a9096); // mittlerer Draht
+          for (let t = fx0; t <= fx1 + 0.01; t += 3) P(t, H, fz, 0.1, 1.65, 0.1, 0x5e646b); // Pfosten
+          for (let t = fx0; t <= fx1 + 0.01; t += 1.2) data.colliders.push({ x: t, z: fz, r: 0.62, h: 1.7 });
+          data.labels.push({ x: (fx0 + fx1) / 2, y: H + 1.2, z: fz + (face === 0 ? 0.07 : -0.07), ry: face, w: 2.6, h: 0.55, text: 'GLEISE · LEBENSGEFAHR', style: 'poster' });
+        }
+        P(bx + BLOCK / 2, H, zc - 4.4, BLOCK - 8, 0.18, 0.5, 0x8a8e94); // Kabelkanal
+        P(bx + BLOCK / 2, H + 0.18, zc - 4.4, BLOCK - 8, 0.04, 0.56, 0x6e7378);
+      }
+
+      // Weichenstraßen: Verbindungsgleis zwischen zwei Gleisen (S-Kurve aus kurzen Stücken), Zungen, Antrieb, Signal
+      for (const cv of CROSSOVERS) {
+        if (cv.i !== i) continue;
+        const za = zc + cv.a * RAIL2_DZ, dz = (cv.b - cv.a) * RAIL2_DZ, len = cv.t1 - cv.t0, n = Math.ceil(len / 0.8);
+        const zAt = (t: number) => { const u = (t - cv.t0) / len; return za + dz * (u * u * (3 - 2 * u)); };
+        for (let q = 0; q < n; q++) {
+          const t = cv.t0 + ((q + 0.5) * len) / n, z = zAt(t), seg = len / n + 0.15;
+          P(bx + t, H + 0.12, z, seg, 0.08, 3.4, 0x6a655d);
+          for (const s of [-0.72, 0.72]) { P(bx + t, H + 0.27, z + s, seg, 0.02, 0.15, 0x55595e); P(bx + t, H + 0.29, z + s, seg, 0.04, 0.05, 0x6e7378); P(bx + t, H + 0.33, z + s, seg, 0.03, 0.08, 0xc3c7cc); }
+          if (q % 2 === 0) P(bx + t, H + 0.17, z, 0.28, 0.1, 2.6, 0x8e8b85);
+        }
+        const ax = bx + cv.t0 + 2.2, az = za - Math.sign(dz) * 2.4; // Weichenantrieb und Signal neben der Zunge
+        P(ax, H, az, 0.6, 0.45, 0.4, 0x3a3f46); P(ax + 1.5, H, az, 0.08, 1.7, 0.08, 0x2a2e33);
+        data.glows.push({ x: ax + 1.5, y: H + 1.55, z: az, w: 0.22, h: 0.22, d: 0.12, color: 0x2ee05a });
+        data.colliders.push({ x: ax, z: az, r: 0.4, h: 0.9 });
+      }
+
       // Bahnübergang über die Straße rechts des Blocks: Decke, Schienen, Warnkreuze an den Gehwegkanten
       if (i < RAIL_I1) {
         const gx = bx + BLOCK + ROAD / 2;
@@ -270,10 +406,16 @@ export function carveRail(data: ChunkData, cx: number, cz: number) {
           for (const s of [-0.72, 0.72]) { P(gx, H + 0.08, zt + s, ROAD, 0.25, 0.1, 0x6e7378); P(gx, H + 0.33, zt + s, ROAD, 0.03, 0.08, 0xc3c7cc); }
           P(gx, H + 5.5, zt, ROAD + 0.2, 0.05, 0.05, 0x22262a); // Fahrdraht über den Übergang
         }
+        // Haltelinien (je Fahrspur vor der Schranke, Rechtsverkehr) und Sperrmarkierung: Zickzacklinie auf der Anfahrt
+        for (const [lx, lz, dir] of [[gx - 3.5, zc - STOP_LINE - 0.4, -1], [gx + 3.5, zc + RAIL_SPAN + STOP_LINE + 0.4, 1]] as const) {
+          P(lx, 0.02, lz, 6.2, 0.02, 0.5, 0xf0f0ec);
+          for (let k = 1; k <= 5; k++) P(lx + (k % 2 ? -0.9 : 0.9), 0.02, lz + dir * (1.5 + k * 1.1), 0.18, 0.02, 1.4, 0xe8e4d0);
+        }
         for (const [px, pz] of [[bx + BLOCK - 0.6, zc - STOP_LINE + 1.8], [bx + BLOCK + ROAD + 0.6, zc + RAIL_SPAN + STOP_LINE - 1.8]] as const) {
           P(px, H, pz, 0.12, 3.0, 0.12, 0xdddddd);
           data.colliders.push({ x: px, z: pz, r: 0.14, h: 3.0 });
           data.labels.push({ x: px, y: H + 2.6, z: pz, ry: pz < zc + RAIL_SPAN / 2 ? 0 : Math.PI, w: 0.95, h: 0.95, text: 'Zug', style: 'warn' });
+          data.labels.push({ x: px, y: H + 1.5, z: pz, ry: pz < zc + RAIL_SPAN / 2 ? 0 : Math.PI, w: 0.95, h: 0.95, text: 'Kreuz', style: 'andreas' }); // Andreaskreuz unter dem Warnzeichen
         }
       } else { // Gleisende: Prellbock
         for (const zt of tracks) {
@@ -300,6 +442,18 @@ export function carveRail(data: ChunkData, cx: number, cz: number) {
             data.colliders.push({ x: t, z: zc + s * 6.6, r: 0.22, h: 3.5 });
           }
           for (const t of [10, 24, 38]) P(bx + t, H + 0.42, zc + s * 5.6, 1.7, 0.08, 0.45, 0x7a5a3a);
+          // Fahrkartenautomaten (Hitbox), Mülleimer und Bahnsteiguhr unter dem Dach
+          for (const t of [17, 31]) {
+            const ax = bx + t, az = zc + s * 5.3;
+            P(ax, H, az, 0.9, 1.9, 0.5, 0x2c5f9a); P(ax, H + 1.9, az, 0.96, 0.06, 0.56, 0x1c1f23);
+            data.glows.push({ x: ax, y: H + 1.45, z: az - s * 0.26, w: 0.5, h: 0.32, d: 0.03, color: 0x8ad0ff });
+            data.colliders.push({ x: ax, z: az, r: 0.55, h: 1.9 });
+          }
+          data.props.push({ x: bx + 24.5, y: H, z: zc + s * 5.4, w: 0.45, h: 0.8, d: 0.45, color: 0x3a6a4a, shape: 'cyl' });
+          data.colliders.push({ x: bx + 24.5, z: zc + s * 5.4, r: 0.3, h: 0.8 });
+          P(bx + 20, H + 3.0, zc + s * 4.6, 0.08, 0.5, 0.08, 0x4a5058);
+          data.glows.push({ x: bx + 20, y: H + 2.55, z: zc + s * 4.6, w: 0.62, h: 0.62, d: 0.12, color: 0xf4f0e0 });
+          data.glows.push({ x: bx + 20, y: H + 2.55, z: zc + s * 4.6, w: 0.12, h: 0.62, d: 0.62, color: 0xf4f0e0 });
         }
         { // zweiter Mittelbahnsteig zwischen Gleis 2 und 3
           const pz = platformZ(2) - RAIL_Z + zc, half = RAIL2_DZ / 2 - 2.3;
@@ -325,4 +479,20 @@ export function carveRail(data: ChunkData, cx: number, cz: number) {
       }
     }
   }
+  // Umsteigewege: in normalen Stadtblöcken zuerst den Streifen räumen, dann Belag und Schilder bauen
+  const x0 = cx * CHUNK_CELLS * CELL, z0 = cz * CHUNK_CELLS * CELL, x1 = x0 + CHUNK_CELLS * CELL, z1 = z0 + CHUNK_CELLS * CELL;
+  const near = (x: number, z: number, r: number) => TRANSFER_PATHS.some((tp) => tp.pts.some((p, k) => {
+    if (!k) return false;
+    const [ax, az] = tp.pts[k - 1], dx = p[0] - ax, dz = p[1] - az, t = Math.max(0, Math.min(1, ((x - ax) * dx + (z - az) * dz) / (dx * dx + dz * dz)));
+    return Math.hypot(x - (ax + dx * t), z - (az + dz * t)) < r;
+  }));
+  const plain = (x: number, z: number) => !onTrack(Math.floor(x / CELL), Math.floor(z / CELL));
+  const dirty = (x: number, z: number, r: number) => plain(x, z) && near(x, z, r);
+  data.buildings = data.buildings.filter((b) => !dirty(b.x, b.z, 3.5 + Math.hypot(b.w, b.d) / 2 - 2));
+  data.trees = data.trees.filter((t) => !dirty(t.x, t.z, 3.5));
+  data.colliders = data.colliders.filter((c) => !dirty(c.x, c.z, 3.5 + c.r));
+  data.labels = data.labels.filter((l) => !dirty(l.x, l.z, 3));
+  filterProps(data, (p) => !dirty(p.x, p.z, 3 + Math.max(p.w, p.d) / 2));
+  addTransferPaths(data, x0, z0, x1, z1);
+
 }

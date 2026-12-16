@@ -46,7 +46,7 @@ test('Drei Gleise: alle drei Züge fahren getrennt und halten am Hauptbahnhof', 
     for (let i = 0; i < 12000; i++) { // 10 Minuten
       g.step(0.05);
       for (const [k, t] of all.entries()) { moved[k] += Math.abs(t.x - last[k]); last[k] = t.x; if (t.atStation?.name === 'Hauptbahnhof' && t.speed < 0.3) stops[k]++; }
-      for (let k = 1; k < 3; k++) minGap = Math.min(minGap, Math.abs(all[k].cars[0].z - all[k - 1].cars[0].z));
+      for (let a = 0; a < 3; a++) for (let b = a + 1; b < 3; b++) for (const ca of all[a].cars) for (const cb of all[b].cars) if (Math.abs(ca.x - cb.x) < 40) minGap = Math.min(minGap, Math.abs(ca.z - cb.z)); // nur Wagen nebeneinander (S1 und S2 wechseln über Weichen auf dasselbe Gleis, aber an verschiedenen Orten)
     }
     return { z: all.map((t: any) => t.trackZ), minGap, stops, moved: moved.map(Math.round) };
   });

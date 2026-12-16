@@ -6,9 +6,9 @@ const base: BoardTrain = { x: 0, dir: 1, speed: 20, target: 2, stopAt: -1, dwell
 
 describe('Abfahrtstafel', () => {
   it('Richtung der nächsten Abfahrt: weiter, am Linienende umkehren', () => {
-    expect(departDir({ dir: 1, target: 1 })).toBe(1);
-    expect(departDir({ dir: 1, target: 2 })).toBe(-1);
-    expect(departDir({ dir: -1, target: 0 })).toBe(1);
+    expect(departDir({ dir: 1, target: 1 }, 3)).toBe(1);
+    expect(departDir({ dir: 1, target: 2 }, 3)).toBe(-1);
+    expect(departDir({ dir: -1, target: 0 }, 3)).toBe(1);
   });
   it('haltender Zug zeigt die Restzeit, ein Zug auf dem Weg die Strecke', () => {
     expect(etaTo({ ...base, stopAt: 1, dwell: 12, target: 1 }, 1, xs)).toMatchObject({ phase: 'halt', sec: 12, dir: 1 });

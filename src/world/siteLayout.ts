@@ -56,3 +56,29 @@ export const AIRPORT_RADAR = { x: 2250, z: -640 };
 
 /** Mittelpunkte der beiden Anlagen (zum Nachladen). */
 export const SITE_CENTERS = [AIRPORT, BASE, FIELD].map((a) => ({ x: (a.x0 + a.x1) / 2, z: (a.z0 + a.z1) / 2 }));
+
+/** Tanklager der Basis (Kollision in military.ts, Zylinder samt Auffangwanne in siteDecor.ts). */
+export const BASE_TANKS = [0, 1, 2].map((k) => ({ x: BASE_CORE.x1 - 12, z: BASE_CORE.z1 - 14 - k * 4.4, r: 1.9 }));
+/** Kontrollturm am Vorfeld (westlich der Hubschrauberplätze). */
+export const BASE_TOWER = { x: 3177, z: 122, w: 6, h: 12 };
+/** Fahnenmasten auf dem Appellplatz (Südkante). */
+export const BASE_FLAGPOLES = [3066, 3073, 3080].map((x) => ({ x, z: 129.4 }));
+/** Appellplatz zwischen Kaserne und Wohnhof (Mitte und Maße). */
+export const BASE_PARADE = { x: 3073, z: 124.5, w: 26, d: 9 };
+/** Frachtcontainer an der Westmauer: zwei Reihen, in z gelegt (Mitte, Länge 6,1 entlang z); oben aufgesetzte tragen `up`. */
+export const BASE_CONTAINERS: { x: number; z: number; up: boolean; color: number }[] = [0, 1, 2, 3, 4].flatMap((k) => [
+  { x: BASE.x0 + 5.6, z: BASE.z0 + 6.4 + k * 6.3, up: false, color: [0x4a5a32, 0x6a4a2e, 0x2f4f7a, 0x5a6444, 0x8a7a50][k] },
+  { x: BASE.x0 + 8.4, z: BASE.z0 + 6.4 + k * 6.3, up: false, color: [0x2f4f7a, 0x4a5a32, 0x7a3a2a, 0x6a4a2e, 0x4a5a32][k] },
+]).concat([{ x: BASE.x0 + 5.6, z: BASE.z0 + 12.7, up: true, color: 0x7a3a2a }, { x: BASE.x0 + 8.4, z: BASE.z0 + 25.3, up: true, color: 0x8a7a50 }, { x: BASE.x0 + 5.6, z: BASE.z0 + 25.3, up: true, color: 0x2f4f7a }]);
+/** Mastleuchten an der Innenseite der Mauer (Fuß, Ausleger nach innen). */
+export const BASE_LAMPS: { x: number; z: number; dx: number; dz: number }[] = (() => {
+  const out: { x: number; z: number; dx: number; dz: number }[] = [];
+  for (let z = BASE.z0 + 14; z < BASE.z1 - 8; z += 28) if (Math.abs(z - 115) > 12) out.push({ x: BASE.x0 + 2.2, z, dx: 1, dz: 0 }, { x: BASE.x1 - 2.2, z, dx: -1, dz: 0 });
+  for (let x = BASE.x0 + 16; x < BASE.x1 - 8; x += 30) {
+    out.push({ x, z: BASE.z0 + 2.2, dx: 0, dz: 1 });
+    if (Math.abs(x - (BASE.x0 + 33)) > 12) out.push({ x, z: BASE.z1 - 2.2, dx: 0, dz: -1 });
+  }
+  return out;
+})();
+/** Hubschrauberplätze mit Randbefeuerung (Mitte, Radius der Lichter). */
+export const BASE_PADS_LIGHTS = [{ x: BASE_CORE.x1 - 22, z: BASE.z0 + 24, r: 9.4 }, { x: 3196, z: 108, r: 8 }, { x: 3196, z: 134, r: 8 }];

@@ -67,7 +67,7 @@ const SHIRTS = [0xd9531e, 0x2f6fb5, 0x3c8d4f, 0xe2b93b, 0x8a4fb0, 0xcfcfcf, 0x22
 const PANTS = [0x223355, 0x333333, 0x5a4632, 0x4a5a6a, 0x7a7a6a, 0x2c3e2c];
 const SKINS = [0xf0c8a0, 0xd9a577, 0xa8714a, 0x7a4e2f];
 const HAIRS = [0x1a1410, 0x3b2616, 0x6b4423, 0xb98a3e, 0xc9c0b0, 0x8a2c1a, 0x222222];
-const SHOES = [0x1a1a1a, 0x3a2a1a, 0xdddddd, 0x2a3a6a, 0xa02820];
+const SHOES = [0x1a1a1a, 0x3a2a1a, 0xdddddd, 0x2a3a6a, 0xa02820, 0x6b6f75, 0xc9b28a, 0xe8e4d8, 0x2f6b3a];
 const pick = <T,>(a: T[]) => a[Math.floor(Math.random() * a.length)];
 
 export function randomLook(): HumanOpts {
@@ -109,11 +109,12 @@ export function createHuman(opts: HumanOpts): Human {
   const armL = joint(spine, -B.shoulderX, B.shoulderY - B.spineY), armR = joint(spine, B.shoulderX, B.shoulderY - B.spineY);
   const headJ = joint(spine, 0, B.neckY - B.spineY);
   const kneeL = joint(legL, 0, -B.thigh), kneeR = joint(legR, 0, -B.thigh);
+  const footL = joint(kneeL, 0, -(B.shin - 0.06)), footR = joint(kneeR, 0, -(B.shin - 0.06)); // Knöchel
   const elbowL = joint(armL, 0, -B.upperArm), elbowR = joint(armR, 0, -B.upperArm);
   armL.rotation.order = 'XZY'; armR.rotation.order = 'XZY'; // Drehung um die eigene Oberarmachse zuletzt (ohne y wie XYZ)
-  for (const [g, n] of [[legL, 'legL'], [legR, 'legR'], [kneeL, 'kneeL'], [kneeR, 'kneeR'], [armL, 'armL'], [armR, 'armR'], [elbowL, 'elbowL'], [elbowR, 'elbowR'], [headJ, 'head'], [spine, 'spine']] as const) g.name = n;
-  // Reihenfolge wie BONE: root, head, legL, kneeL, legR, kneeR, armL, elbowL, armR, elbowR, spine
-  bone(headJ); bone(legL); bone(kneeL); bone(legR); bone(kneeR); bone(armL); bone(elbowL); bone(armR); bone(elbowR); bone(spine);
+  for (const [g, n] of [[legL, 'legL'], [legR, 'legR'], [kneeL, 'kneeL'], [kneeR, 'kneeR'], [armL, 'armL'], [armR, 'armR'], [elbowL, 'elbowL'], [elbowR, 'elbowR'], [headJ, 'head'], [spine, 'spine'], [footL, 'footL'], [footR, 'footR']] as const) g.name = n;
+  // Reihenfolge wie BONE: root, head, legL, kneeL, legR, kneeR, armL, elbowL, armR, elbowR, spine, footL, footR
+  bone(headJ); bone(legL); bone(kneeL); bone(legR); bone(kneeR); bone(armL); bone(elbowL); bone(armR); bone(elbowR); bone(spine); bone(footL); bone(footR);
 
   const look: BodyLook = {
     shirt: opts.shirt, pants: opts.pants, skin: opts.skin, hair: opts.hair ?? 0x2a1c12, hairStyle: opts.hairStyle ?? 1,
@@ -338,6 +339,14 @@ export function createHuman(opts: HumanOpts): Human {
         spine.rotation.set(0.15 * buckle, 0, 0); inner.rotation.y = 0; inner.rotation.z = 0;
         applyFallBody();
       } else { legL.rotation.z = 0; legR.rotation.z = 0; }
+      // Füße: flach auf dem Boden (gegen Bein und Knie), beim Abdruck hebt die Ferse, beim Knien liegt der Spann am Boden
+      for (const [leg, knee, ft] of [[legL, kneeL, footL], [legR, kneeR, footR]] as const) {
+        const sum = leg.rotation.x + knee.rotation.x;
+        const lift = THREE.MathUtils.smoothstep(leg.rotation.x, 0.12, 0.55) * (1 - kneelK);
+        let f = THREE.MathUtils.clamp(-sum + 0.55 * lift, -1.1, 1.3);
+        f = f * (1 - fallK) + 0.55 * fallK; // liegend: Füße entspannt gestreckt
+        ft.rotation.x = f + 2.85 * kneelK;
+      }
     },
     handsUp(k: number) { handsK = Math.max(0, Math.min(1, k)); },
     wave(on: boolean) { waving = on; },

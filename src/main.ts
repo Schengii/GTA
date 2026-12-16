@@ -106,9 +106,10 @@ import type { TramPassengers } from './trains/tramPassengers';
 import { Sfx, hornGain, sirenPan, type SirenEmitter, type SirenKind } from './audio/sfx';
 const camDir = new THREE.Vector3();
 import type { TrainSystem, TrainCar, boardableCar } from './trains/train';
-import { STATIONS } from './world/rail';
+import { SERVICES, STATIONS, serviceDest } from './world/rail';
 import type { TramCar, TramSystem } from './trains/tram';
-import type { RingCar, RingTrain } from './trains/ringTrain';
+import type { RingCar, RingLike, RingTrain } from './trains/ringTrain';
+import type { RegionTrain } from './trains/regionTrain';
 import type { BusinessRun, Foe } from './gameplay/businessWiring';
 import type { Business, BusinessSave } from './gameplay/business';
 import type { PowerWorks } from './gameplay/powerWiring';
@@ -280,7 +281,7 @@ let stopDecor: StopDecor | null = null;
 /** Fahrgäste an den Straßenbahnhaltestellen (nachgeladen, sobald die Bahn da ist). */
 let tramPax: TramPassengers | null = null;
 const trainsReady = retryLoad(() => import('./trains/train')).then((m) => {
-  trainList.push(new m.TrainSystem(scene), new m.TrainSystem(scene, 1, STATIONS.length - 1), new m.TrainSystem(scene, 2, 0));
+  trainList.push(new m.TrainSystem(scene, 0, SERVICES[0].stops[1]), new m.TrainSystem(scene, 1, SERVICES[1].stops[2]), new m.TrainSystem(scene, 2, SERVICES[2].stops[0]));
   for (const t of trainList) {
     t.onHorn = (x, z) => sfx.horn(hornGain(Math.hypot(x - player.position.x, z - player.position.z))); // leiser mit Abstand, sonst dröhnt sie überall gleich laut
     t.onAnnounce = (text) => { if (riding && isTrainCar(riding) && riding.track === t.track) banner(text); };
@@ -309,6 +310,17 @@ const ringTrainReady = retryLoad(() => import('./trains/ringTrain')).then((m) =>
   ringTrain.onDoors = doorSound;
   ringTrain.onAnnounce = (text, from) => { if (riding && isRingCar(riding) && riding.train === from) banner(text); };
 });
+/** Regionallinien R1 bis R5 mit Weichen (trains/regionTrain.ts, nachgeladen). */
+let regionTrains: RegionTrain[] = [];
+const regionTrainsReady = retryLoad(() => import('./trains/regionTrain')).then((m) => {
+  regionTrains = m.createRegionTrains(scene);
+  for (const t of regionTrains) {
+    t.onDoors = doorSound;
+    t.onAnnounce = (text, from) => { if (riding && isRingCar(riding) && riding.train === from) banner(text); };
+  }
+});
+/** Alle Ring- und Regionalzüge (Ring: beide Züge). */
+const railRiders = (): RingLike[] => [...(ringTrain ? (ringTrain.twin ? [ringTrain, ringTrain.twin] : [ringTrain]) : []), ...regionTrains];
 /** Nachgeladene Nebensysteme (Start-Bundle): bis sie da sind, fehlen sie nur im Bild. */
 const trainPassengers: TrainPassengers[] = [];
 const trainPassengersReady = Promise.all([retryLoad(() => import('./trains/passengers')), trainsReady]).then(([m]) => { trainPassengers.push(...trainList.map(() => new m.TrainPassengers(scene))); });
@@ -1334,8 +1346,8 @@ function footTargets() {
   const tramCar = !bus && !trainCar ? trams?.boardable(player.position.x, player.position.z) ?? null : null;
   const door = city.shopNear(player.position.x, player.position.z, 1.6);
   const forSale = door && door.kind === 'home' && door.prop && !home.properties.includes(door.prop) ? PROPERTIES[door.prop] : null;
-  hintEl.textContent = door ? (forSale ? `E: ${forSale.name} kaufen (${money(forSale.price)})` : door.kind === 'home' ? `E: ${PROPERTIES[door.prop ?? 'home']?.name ?? 'Zuhause'} betreten` : `E: ${SHOPS[door.kind].name} betreten`) : near ? `F: ${near.spec.name} einsteigen${bus === near ? ` · B: mitfahren (${money(BUS_FARE)})` : ''}` : bus ? `B: im Bus mitfahren (${money(BUS_FARE)})` : trainCar ? `B: mit dem Zug fahren (${TRAIN_FARE}) · ${trainList[trainCar.track].atStation!.name}` : tramCar ? `B: mit der Straßenbahn fahren (${money(TRAM_FARE)})` : '';
-  const ringStop = !door && !near && !bus && !trainCar && !tramCar && ringTrain ? ride.ringPrompt(ringTrain, player.position.x, player.position.z) : null;
+  hintEl.textContent = door ? (forSale ? `E: ${forSale.name} kaufen (${money(forSale.price)})` : door.kind === 'home' ? `E: ${PROPERTIES[door.prop ?? 'home']?.name ?? 'Zuhause'} betreten` : `E: ${SHOPS[door.kind].name} betreten`) : near ? `F: ${near.spec.name} einsteigen${bus === near ? ` · B: mitfahren (${money(BUS_FARE)})` : ''}` : bus ? `B: im Bus mitfahren (${money(BUS_FARE)})` : trainCar ? `B: mit dem Zug fahren (${TRAIN_FARE}) · ${trainList[trainCar.track].service.code} → ${serviceDest(trainList[trainCar.track].service, trainList[trainCar.track].dir)}` : tramCar ? `B: mit der Straßenbahn fahren (${money(TRAM_FARE)})` : '';
+  const ringStop = !door && !near && !bus && !trainCar && !tramCar && (ringTrain || regionTrains.length) ? ride.ringPrompt(railRiders(), player.position.x, player.position.z) : null;
   if (ringStop) hintEl.textContent = ringStop.hint;
   if (farHint.t > 0 && !near && !door) hintEl.textContent = farHint.text;
   return { near, plane, bus, trainCar, tramCar, ringCar: ringStop?.car ?? null, door, forSale };
@@ -2338,11 +2350,16 @@ function updateStory(dt: number, px: number, pz: number) {
 }
 
 function updateMissions(dt: number, px: number, pz: number) {
+  const rewardBefore = missions.def?.reward ?? 0;
   const ev = missions.update(dt, px, pz, !!driving);
   if (ev === 'start' && missions.def?.race) race.start(missions.offer, missions.def.steps, city, missions.def.offroad);
   if (ev === 'start') { banner(missions.def!.title.toUpperCase()); if (smsJob?.heat) { wanted.atLeast(smsJob.heat); police.report(px, pz); } }
   else if (ev === 'step') banner('WEITER!');
-  else if (ev === 'fail') { banner('ZEIT ABGELAUFEN'); smsJob = null; }
+  else if (ev === 'fail') { // Zeit abgelaufen: Vertragsstrafe von 5 % der Prämie, höchstens das vorhandene Geld
+    const fine = Math.min(Math.round(rewardBefore * 0.05), stats.money);
+    if (fine > 0) stats.earn(-fine);
+    banner(fine > 0 ? `ZEIT ABGELAUFEN  -${money(fine)}` : 'ZEIT ABGELAUFEN'); smsJob = null;
+  }
   else if (ev === 'complete') {
     let r = Math.round(missions.def!.reward * (smsJob?.bonus ?? 1));
     const place = race.active ? race.finish() : 0;
@@ -2565,7 +2582,7 @@ function updateWorldState(dt: number, px: number, pz: number) {
     tunnelLight += ((inTunnel ? 0.9 : 0) - tunnelLight) * Math.min(1, dt * 4);
   }
   // Fernstufe: Fahrzeuge weit von der Kamera ohne Räder zeichnen (Draw-Calls); mit Spielraum, damit nichts flackert
-  for (const v of vehicles) { const d = Math.hypot(v.x - camera.position.x, v.z - camera.position.z); v.setFar(v !== driving && (v.isFar ? d > WHEEL_FAR - 12 : d > WHEEL_FAR)); }
+  for (const v of vehicles) { const d = Math.hypot(v.x - camera.position.x, v.z - camera.position.z); v.setFar(v !== driving && (v.isFar ? d > WHEEL_FAR - 12 : d > WHEEL_FAR), traffic.night < 0.2); }
   // Fahrzeuge im Wasser werden gebremst und gehen nach wenigen Sekunden unter (Wrack)
   for (const v of vehicles) {
     if (v.wrecked || interior) continue;
@@ -2918,10 +2935,11 @@ function update(dt: number) {
     t.update(dt, player.position.x, player.position.z, nightUniform.value);
   }
   ringTrain?.update(dt, player.position.x, player.position.z);
+  for (const t of regionTrains) t.update(dt, player.position.x, player.position.z);
   if (trams) tramPax?.update(dt, player.position.x, player.position.z, trams.trams);
   stopDecor?.update(dt, player.position.x, player.position.z, city.busStopsNear(player.position.x, player.position.z, 100), traffic.buses.map((a) => a.vehicle), timeOfDay);
   stationFx?.update(dt, player.position.x, () => trainList.map((t) => ({ x: t.x, dir: t.dir, speed: t.speed, target: t.target, stopAt: t.atStation ? STATIONS.indexOf(t.atStation) : -1, dwell: t.dwell })), timeOfDay);
-  railSound()?.tick(dt, player.position.x, player.position.z, { trains: trainList, trams: trams?.trams ?? [], rings: ringTrain ? (ringTrain.twin ? [ringTrain, ringTrain.twin] : [ringTrain]) : [] }, !!riding && (isTrainCar(riding) || isTramCar(riding) || isRingCar(riding)));
+  railSound()?.tick(dt, player.position.x, player.position.z, { trains: trainList, trams: trams?.trams ?? [], rings: railRiders() }, !!riding && (isTrainCar(riding) || isTramCar(riding) || isRingCar(riding)));
   trainPassengers.forEach((p, i) => p.update(dt, player.position.x, player.position.z, trainList[i]));
   {
     const foot = !driving && !riding && !interior ? { x: player.position.x, z: player.position.z } : null;
@@ -3205,7 +3223,7 @@ if (import.meta.env.DEV) input.onKeyDown((e) => {
   if (e.code === 'KeyN' && e.shiftKey) { clearSave(); stopAutosave(); location.reload(); }
 });
 
-if (import.meta.env.DEV) void Promise.allSettled([loadInterior(), loadTrams(), bizReady, loadAircraftModels(), loadAirArms(), cordonReady, phoneReady, buyReady, bigMapReady, wildlifeReady, countryReady, airTrafficReady, bridgeWalkersReady, busPassengersReady, taxiFaresReady, buildingFireReady, trainPassengersReady, ringTrainReady, powerReady, trainsReady, dispatchReady, stationsReady, holdupReady, padConnected() ? loadPad() : null]).finally(() => installDebugApi({ // Tests starten erst, wenn Innenräume und Straßenbahn da sind
+if (import.meta.env.DEV) void Promise.allSettled([loadInterior(), loadTrams(), bizReady, loadAircraftModels(), loadAirArms(), cordonReady, phoneReady, buyReady, bigMapReady, wildlifeReady, countryReady, airTrafficReady, bridgeWalkersReady, busPassengersReady, taxiFaresReady, buildingFireReady, trainPassengersReady, ringTrainReady, regionTrainsReady, powerReady, trainsReady, dispatchReady, stationsReady, holdupReady, padConnected() ? loadPad() : null]).finally(() => installDebugApi({ // Tests starten erst, wenn Innenräume und Straßenbahn da sind
   get bounty() { return bountyRun; }, get airOps() { return airOps; }, get streetEvents() { return streetRun; },
   biz: bizRun, bizItems: () => bizItemsNow(interior?.kind ?? null).map((it) => it.label), runBizItem: (i: number) => bizItemsNow(interior?.kind ?? null)[i]?.run(),
   progress,
@@ -3272,6 +3290,8 @@ if (import.meta.env.DEV) void Promise.allSettled([loadInterior(), loadTrams(), b
   get trains() { return trainList[0]; },
   get trains2() { return trainList[1]; }, get trains3() { return trainList[2]; },
   get ringTrain() { return ringTrain!; },
+  get regionTrains() { return regionTrains; },
+  get riding() { return !!riding; },
   get powerWorks() { return powerWorks!; },
   get trainPassengers() { return trainPassengers[0]; },
   get trainPassengers2() { return trainPassengers[1]; },

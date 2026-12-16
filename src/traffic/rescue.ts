@@ -3,7 +3,7 @@ import * as THREE from 'three';
 import { VEHICLE_SPECS, Vehicle, type VehicleSpec } from '../vehicles/vehicle';
 import type { ChunkManager } from '../world/chunkManager';
 import { isWild, onLand } from './wildAccess';
-import { FIRE_LOTS, EMS_LOTS, groundHeight, scrapGateNear } from '../world/city';
+import { HOSPITAL_BLOCK, FIRE_LOTS, EMS_LOTS, groundHeight, scrapGateNear } from '../world/city';
 import { createHuman, type Human } from '../npc/human';
 import { TowRig, planHook, turnaroundLegs } from './towAnim';
 import { FlatbedRig, type HookScene } from './flatbedAnim';
@@ -16,7 +16,10 @@ import { CordonBuild, type CordonWalker, type WalkFn } from './cordon';
 import { CORDON_LINGER } from '../npc/investigation';
 import { StretcherCrew } from './stretcher';
 import { FireCrew } from './fireCrew';
-import { RescueHeli } from './rescueHeli';
+import { RescueHeli, type RoofPad } from './rescueHeli';
+import { CELL, BLOCK } from '../world/dims';
+/** Dachlandeplatz des Krankenhauses (`addHospital` in `world/civic.ts`: Mitte des Blocks +10/+3, Oberkante 22,25 über dem Boden). */
+const hospitalPad = (): RoofPad => ({ x: HOSPITAL_BLOCK.i * CELL + BLOCK / 2 + 10, z: HOSPITAL_BLOCK.j * CELL + BLOCK / 2 + 3, y: 0.25 + 22.25 });
 import { FIRE_COMMAND_SPEC, FIRE_LADDER_SPEC, FIRE_RESCUE_SPEC, FIRE_TANKER_SPEC, isFireFleet } from '../vehicles/fireFleet';
 import { MajorIncident } from './majorIncident';
 import { buildClosure, closedPieceAt, closureCrew, closureSpots, gateBusy, inPiece, pieceKey, pieceLines, spotKey, turnOf, type ClosedPiece, type ClosureSpot } from './closureDecor';
@@ -441,7 +444,7 @@ export class RescueService {
     if (!lz) return;
     const heli = new RescueHeli(this.scene, lz, { x: px, z: pz }, (x, z) => groundHeight(x, z), inc.injured ?? null,
       () => [{ x: w.x, z: w.z, heading: w.heading, hl: w.spec.length / 2, hw: w.spec.width / 2 }], { x: w.x, z: w.z },
-      { dust: (x, z) => this.hooks.dust?.(x, z) }, this.hooks.hospital?.(w.x, w.z) ?? null);
+      { dust: (x, z) => this.hooks.dust?.(x, z) }, this.hooks.hospital?.(w.x, w.z) ? hospitalPad() : null);
     // Verkehr hält vor dem Landeplatz: unsichtbarer, fester Block
     const block = new Vehicle(VEHICLE_SPECS.sedan, lz.x, lz.z, 0);
     (block as { spec: VehicleSpec }).spec = { ...VEHICLE_SPECS.sedan, name: 'Landeplatz', width: 9, length: 9 };

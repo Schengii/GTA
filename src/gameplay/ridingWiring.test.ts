@@ -5,7 +5,7 @@ import { TrainSystem } from '../trains/train';
 import type { TramSystem } from '../trains/tram';
 import type { ChunkManager } from '../world/chunkManager';
 import { PlayerStats } from './health';
-import { STATIONS, stationX } from '../world/rail';
+import { HUB, STATIONS, stationX } from '../world/rail';
 
 function setup() {
   const trains = new TrainSystem(new THREE.Scene());
@@ -20,15 +20,15 @@ function setup() {
     keys: new Set(), pressed, banner: (t) => banners.push(t), hint: () => {}, stop: () => { stopped++; },
   });
   // Zugführer hält am Hauptbahnhof
-  trains.manual = true; trains.speed = 0; trains.x = stationX(STATIONS[1]);
+  trains.manual = true; trains.speed = 0; trains.x = stationX(STATIONS[HUB]);
   return { trains, stats, player, pressed, banners, ride, stopped: () => stopped };
 }
 
 describe('Mitfahrt im Zug', () => {
   it('Schnellreise zum Bahnhof, an dem der Zug gerade steht, kostet nichts und lässt den Spieler im Zug', () => {
     const t = setup();
-    expect(t.trains.atStation).toBe(STATIONS[1]);
-    t.pressed.add('Digit2');
+    expect(t.trains.atStation).toBe(STATIONS[HUB]);
+    t.pressed.add(`Digit${HUB + 1}`);
     t.ride.train(t.trains.cars[0]);
     expect(t.stats.money).toBe(100);
     expect(t.stopped()).toBe(0);

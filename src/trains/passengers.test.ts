@@ -10,7 +10,7 @@ afterEach(() => restore());
 
 /** Minimaler Zug: steht an einem Bahnhof oder fährt. */
 function fakeTrain(x: number) {
-  const t = { atStation: null as (typeof STATIONS)[number] | null, speed: 0, track: 0, trackZ: RAIL_Z, cars: [{ x, spec: { length: 20 } }, { x: x + 21, spec: { length: 20 } }] };
+  const t = { atStation: null as (typeof STATIONS)[number] | null, speed: 0, track: 0, trackZ: RAIL_Z, service: { stops: [0, 1, 2, 3, 4] }, cars: [{ x, spec: { length: 20 } }, { x: x + 21, spec: { length: 20 } }] };
   return { t, train: t as unknown as TrainSystem };
 }
 
@@ -42,5 +42,16 @@ describe('Fahrgäste auf dem Bahnsteig', () => {
     for (let i = 0; i < 250; i++) p.update(0.1, sx, RAIL_Z, train); // Nachzügler nach 8 bis 18 s
     expect(p.count).toBeGreaterThan(0);
     expect(scene.children.length).toBe(p.count);
+  });
+});
+
+describe('Fahrgäste und Linien', () => {
+  it('an Bahnhöfen ohne Halt der Linie warten keine Fahrgäste', () => {
+    const { t, train } = fakeTrain(0);
+    t.service.stops = [0];
+    const tp = new TrainPassengers(new THREE.Scene());
+    const sx = stationX(STATIONS[1]);
+    tp.update(0.1, sx, RAIL_Z, train);
+    expect(tp.count).toBe(0);
   });
 });

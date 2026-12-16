@@ -1,7 +1,7 @@
 import { CHUNK_SIZE } from './dims';
 import { BASE, baseY } from './terrain';
 import type { ChunkData } from './city';
-import { BASE_BARRELS, BASE_CORE, BASE_FLOODS, BASE_SANDBAGS, BASE_TENTS } from './siteLayout';
+import { BASE_BARRELS, BASE_CONTAINERS, BASE_CORE, BASE_FLOODS, BASE_LAMPS, BASE_PADS_LIGHTS, BASE_PARADE, BASE_SANDBAGS, BASE_TANKS, BASE_TENTS, BASE_TOWER } from './siteLayout';
 
 /** Parkplätze der Fahrzeuge in der Basis: Panzer und gepanzerte SUVs im Westteil (Nase nach Osten), Fuhrpark am Vorfeld (Nase nach Norden). */
 export const BASE_SPOTS: { x: number; z: number; heading: number; kind: 'tank' | 'armored' | 'jeep' | 'apc' | 'truck' }[] = [
@@ -85,8 +85,33 @@ function buildBase(data: ChunkData) {
     B(BASE.x0 - 1, gateW.z + sd * (gateW.half + 2), 3.5, 3.5, 3.2, sand);
     B(gateS.x + sd * (gateS.half + 2), BASE.z1 + 1, 3.5, 3.5, 3.2, sand);
   }
-  P(BASE.x0, y + 1.0, gateW.z, 0.15, 0.15, gateW.half * 2 - 1, 0xc9302c);
-  P(gateS.x, y + 1.0, BASE.z1, gateS.half * 2 - 1, 0.15, 0.15, 0xc9302c);
+  for (let k = 0; k < 6; k++) { // Schranken rot-weiss gestreift, Drehpunkt mit Gegengewicht, Poller
+    const c = k % 2 ? 0xf0f0ec : 0xc9302c, off = -7.5 + (k + 0.5) * 2.5;
+    P(BASE.x0, y + 1.0, gateW.z + off, 0.15, 0.15, 2.5, c);
+    P(gateS.x + off, y + 1.0, BASE.z1, 2.5, 0.15, 0.15, c);
+  }
+  P(BASE.x0, y, gateW.z - 8.4, 0.45, 1.3, 0.45, 0x3a3d36); P(gateS.x - 8.4, y, BASE.z1, 0.45, 1.3, 0.45, 0x3a3d36);
+  for (const sd of [-1, 1]) for (let k = 0; k < 2; k++) {
+    P(BASE.x0 + 2 + k * 1.2, y, gateW.z + sd * 5.5, 0.3, 0.9, 0.3, k ? 0x222222 : 0xe0b400);
+    P(gateS.x + sd * 5.5, y, BASE.z1 - 2 - k * 1.2, 0.3, 0.9, 0.3, k ? 0x222222 : 0xe0b400);
+  }
+  for (const sd of [-1, 1]) { data.glows.push({ x: BASE.x0 - 1, y: y + 3.4, z: gateW.z + sd * (gateW.half + 2), w: 0.5, h: 0.3, d: 0.5, color: 0xfff2a0 }); data.glows.push({ x: gateS.x + sd * (gateS.half + 2), y: y + 3.4, z: BASE.z1 + 1, w: 0.5, h: 0.3, d: 0.5, color: 0xfff2a0 }); }
+  data.labels.push({ x: BASE.x0 - 2.6, y: y + 2.2, z: gateW.z - 11, ry: -Math.PI / 2, w: 2.6, h: 1.2, text: 'HALT', style: 'poster' });
+  data.labels.push({ x: gateS.x - 11, y: y + 2.2, z: BASE.z1 + 2.6, ry: 0, w: 2.6, h: 1.2, text: 'HALT', style: 'poster' });
+  P(BASE.x0 - 2.6, y, gateW.z - 11, 0.12, 2.2, 0.12, 0x55584f); P(gateS.x - 11, y, BASE.z1 + 2.6, 0.12, 2.2, 0.12, 0x55584f);
+  // Fahrwege im Inneren mit Mittellinie: West (A), Süd (C), Querweg südlich der Kasernen (D), Gasse zwischen den Kasernen (E)
+  const road = (x: number, z: number, w: number, d: number) => { P(x, y + 0.062, z, w, 0.02, d, 0x3a3c40); const al = w > d; const n = Math.floor((al ? w : d) / 6); for (let k = 0; k < n; k++) P(al ? x - w / 2 + 3 + k * 6 : x, y + 0.083, al ? z : z - d / 2 + 3 + k * 6, al ? 2.6 : 0.2, 0.01, al ? 0.2 : 2.6, 0xe8e4d0); };
+  road(BASE.x0 + 36, gateW.z, 72, 5.5); road(gateS.x, 173.5, 5.5, 33); road(BASE.x0 + 38, 157, 66, 5.5); road(BASE.x0 + 39, 138, 5.5, 41);
+  // Appellplatz mit weisser Einfassung
+  const pr = BASE_PARADE;
+  P(pr.x, y + 0.062, pr.z, pr.w, 0.02, pr.d, 0xa4a290);
+  for (const sd of [-1, 1]) { P(pr.x, y + 0.083, pr.z + sd * (pr.d / 2 - 0.2), pr.w - 0.4, 0.01, 0.2, 0xf0f0ec); P(pr.x + sd * (pr.w / 2 - 0.2), y + 0.083, pr.z, 0.2, 0.01, pr.d - 0.4, 0xf0f0ec); }
+  for (let k = 0; k < 8; k++) P(pr.x - 10.5 + k * 3, y + 0.083, pr.z, 0.2, 0.01, 6, 0xf0f0ec);
+  // Mastleuchten an der Mauer
+  for (const l of BASE_LAMPS) data.glows.push({ x: l.x + l.dx * 1.5, y: y + 6.3, z: l.z + l.dz * 1.5, w: 0.6, h: 0.2, d: 0.6, color: 0xfff2c0 });
+  // Wegweiser an der Kreuzung (lesbar vom Westtor aus)
+  P(BASE.x0 + 44, y, 120, 0.12, 3.2, 0.12, 0x55584f);
+  ['KOMMANDO', 'HALLEN', 'KASERNE'].forEach((t, k) => data.labels.push({ x: BASE.x0 + 43.9, y: y + 2.8 - k * 0.8, z: 120, ry: -Math.PI / 2, w: 3.4, h: 0.7, text: t, style: 'poster' }));
   data.labels.push({ x: BASE.x0 - 2.7, y: y + 4.6, z: gateW.z, ry: -Math.PI / 2, w: 11, h: 1.3, text: 'MILITÄRBASIS · ZUTRITT VERBOTEN', style: 'poster' });
   data.labels.push({ x: gateS.x, y: y + 4.6, z: BASE.z1 + 0.4, ry: 0, w: 11, h: 1.3, text: 'MILITÄRBASIS · ZUTRITT VERBOTEN', style: 'poster' });
 
@@ -96,6 +121,11 @@ function buildBase(data: ChunkData) {
     data.gables.push({ x: hx, z: BASE.z0 + 16, w: 35, d: 21, y: y + 9, h: 3.6, rot: 1, color: 0x4a5238 });
     T(hx, y, BASE.z0 + 16, 34.4, 1.0, 20.4, 0x4a5238);
     P(hx, y, BASE.z0 + 26.1, 18, 7, 0.2, 0x3a3f33); // Hallentor
+    for (let k = 0; k < 7; k++) P(hx + (k - 3) * 3, y, BASE.z0 + 26.22, 0.18, 7, 0.1, 0x30352b);
+    P(hx, y + 7, BASE.z0 + 26.22, 18.6, 0.4, 0.2, 0x55584f);
+    for (let k = 0; k < 18; k++) P(hx - 8.5 + k, y, BASE.z0 + 26.26, 1, 0.5, 0.06, k % 2 ? 0xe0b400 : 0x222222);
+    P(hx + 13.6, y, BASE.z0 + 26.12, 1.4, 2.3, 0.12, 0x2f342a); data.glows.push({ x: hx + 13.6, y: y + 2.7, z: BASE.z0 + 26.3, w: 0.4, h: 0.2, d: 0.2, color: 0xfff2a0 }, { x: hx - 13.6, y: y + 2.7, z: BASE.z0 + 26.3, w: 0.4, h: 0.2, d: 0.2, color: 0xfff2a0 });
+    data.labels.push({ x: hx, y: y + 8.2, z: BASE.z0 + 26.25, ry: 0, w: 5, h: 0.9, text: hx < BASE.x0 + 50 ? 'HALLE 1' : 'HALLE 2', style: 'poster' });
   }
   // Kaserne im Süden
   for (const kx of [BASE.x0 + 22, BASE.x0 + 56, BASE.x0 + 90]) {
@@ -106,6 +136,10 @@ function buildBase(data: ChunkData) {
     const dz = BASE_CORE.z1 - 22 - 4.65;
     T(kx, y, dz - 0.1, 2.6, 3.0, 0.3, 0x3a3d36); T(kx, y + 3.0, dz - 0.2, 3.6, 0.35, 0.5, 0x6b8e3a);
     data.labels.push({ x: kx, y: y + 3.9, z: dz - 0.12, ry: Math.PI, w: 4.8, h: 0.8, text: ['WAFFENKAMMER', 'KASERNE', 'LAZARETT'][[22, 56, 90].indexOf(kx - BASE.x0)], style: 'poster' });
+    P(kx, y, dz - 0.9, 3.4, 0.18, 1.2, 0x8a8a80); // Stufe
+    for (const sd of [-1, 1]) { P(kx + sd * 1.7, y, dz - 1.4, 0.14, 3.4, 0.14, 0x55584f); data.glows.push({ x: kx + sd * 1.4, y: y + 2.7, z: dz - 0.35, w: 0.3, h: 0.2, d: 0.2, color: 0xfff2a0 }); }
+    T(kx, y + 3.4, dz - 0.85, 3.8, 0.15, 1.6, 0x55584f); // Vordach
+    P(kx + 8.5, y, dz - 0.9, 2, 0.45, 0.5, 0x7a5a3a); P(kx - 8.5, y, dz - 0.9, 0.8, 1, 0.8, 0x3a4a3a); P(kx - 9.5, y, dz - 0.9, 0.8, 1, 0.8, 0x3a4a3a); // Bank, Tonnen
     for (let k = 0; k < 4; k++) P(kx + (k < 2 ? -6.5 + k * 1.5 : 5 + (k - 2) * 1.5), y, dz - 1.6, 1.3, 0.6 + (k % 2) * 0.25, 0.7, 0x8a8467); // Sandsäcke
     const kindOf = { 22: 'armory', 56: 'barracks', 90: 'infirmary' } as const;
     data.shops.push({ x: kx, z: dz - 1.1, nx: 0, nz: -1, kind: kindOf[(kx - BASE.x0) as 22 | 56 | 90] });
@@ -118,11 +152,19 @@ function buildBase(data: ChunkData) {
   data.labels.push({ x: hqx - 7.56, y: y + 4.6, z: hqz, ry: -Math.PI / 2, w: 5.5, h: 0.9, text: 'KOMMANDO', style: 'poster' });
   T(hqx - 7.6, y, hqz, 0.3, 3.2, 3, 0x3a3d36); T(hqx - 7.7, y + 3.2, hqz, 0.5, 0.35, 4.2, 0x6b8e3a); // Eingang
   data.shops.push({ x: hqx - 8.8, z: hqz, nx: -1, nz: 0, kind: 'military' });
+  P(hqx - 8.3, y, hqz, 1.8, 0.18, 5, 0x8a8a80); T(hqx - 8.2, y + 3.4, hqz, 1.8, 0.15, 5, 0x55584f);
+  data.glows.push({ x: hqx + 3, y: y + 15.3, z: hqz + 3, w: 0.4, h: 0.3, d: 0.4, color: 0xff3b2a }, { x: hqx - 8.6, y: y + 2.8, z: hqz - 2.4, w: 0.2, h: 0.3, d: 0.3, color: 0xfff2a0 }, { x: hqx - 8.6, y: y + 2.8, z: hqz + 2.4, w: 0.2, h: 0.3, d: 0.3, color: 0xfff2a0 });
+  // Kontrollturm am Vorfeld
+  const tw = BASE_TOWER;
+  B(tw.x, tw.z, tw.w, tw.w, tw.h, grey);
+  T(tw.x, y + tw.h, tw.z, tw.w + 3, 3, tw.w + 3, 0x5a7080); T(tw.x, y + tw.h + 3, tw.z, tw.w + 4, 0.5, tw.w + 4, 0x3a3d36); T(tw.x, y + tw.h - 0.4, tw.z, tw.w + 4, 0.4, tw.w + 4, 0x55584f);
+  data.glows.push({ x: tw.x, y: y + tw.h + 3.9, z: tw.z, w: 0.4, h: 0.3, d: 0.4, color: 0xff3b2a });
+  data.labels.push({ x: tw.x, y: y + 8.5, z: tw.z + tw.w / 2 + 0.1, ry: 0, w: 4, h: 0.8, text: 'TOWER', style: 'poster' });
   // Landeplatz
   P(BASE_CORE.x1 - 22, y + 0.06, BASE.z0 + 24, 20, 0.08, 20, 0x5c5f58); P(BASE_CORE.x1 - 22, y + 0.14, BASE.z0 + 24, 12, 0.02, 12, 0xe6e0c8);
   data.labels.push({ x: BASE_CORE.x1 - 22, y: y + 0.2, z: BASE.z0 + 24, ry: 0, w: 5, h: 5, text: 'H', style: 'ground' });
   // Tanklager und Radar
-  for (let k = 0; k < 3; k++) { P(BASE_CORE.x1 - 12, y, BASE_CORE.z1 - 14 - k * 4.4, 4, 3, 4, 0xb9b6a2); data.colliders.push({ x: BASE_CORE.x1 - 12, z: BASE_CORE.z1 - 14 - k * 4.4, r: 2.2, h: 3, y }); }
+  for (const t of BASE_TANKS) data.colliders.push({ x: t.x, z: t.z, r: 2.2, h: 3, y });
   data.colliders.push({ x: BASE_CORE.x1 - 40, z: BASE_CORE.z1 - 48, r: 0.6, h: 12, y }); // Radarmast (Modell mit drehender Antenne in siteDecor.ts)
   data.glows.push({ x: BASE_CORE.x1 - 40, y: y + 14.4, z: BASE_CORE.z1 - 48, w: 0.4, h: 0.3, d: 0.4, color: 0xff3b2a });
   for (const t of BASE_TENTS) data.colliders.push({ x: t.x, z: t.z - 1.8, r: 2.4, h: 3, y }, { x: t.x, z: t.z + 1.8, r: 2.4, h: 3, y });
@@ -159,5 +201,18 @@ function buildBase(data: ChunkData) {
   }
   for (const f of BASE_FLOODS) { data.colliders.push({ x: f.x, z: f.z, r: 0.5, h: 14, y }); data.glows.push({ x: f.x, y: y + 14.1, z: f.z + 0.25, w: 2.4, h: 0.5, d: 0.3, color: 0xfff2c0 }); }
   for (const s of BASE_SPOTS.slice(4)) P(s.x, y + 0.08, s.z, 4.6, 0.02, 10, 0x6a6d63);
+  for (const c of BASE_CONTAINERS) if (!c.up) data.colliders.push({ x: c.x, z: c.z - 1.5, r: 1.5, h: 2.6, y }, { x: c.x, z: c.z + 1.5, r: 1.5, h: 2.6, y });
+  for (const hp of [...BASE_PADS_LIGHTS]) for (let k = 0; k < 8; k++) { const a = (k / 8) * Math.PI * 2; data.glows.push({ x: hp.x + Math.cos(a) * hp.r, y: y + 0.2, z: hp.z + Math.sin(a) * hp.r, w: 0.3, h: 0.2, d: 0.3, color: k % 2 ? 0xffd060 : 0x60ff90 }); }
+  // Pistenmarken: Schwellenbalken, Aufsetzzonen, Rollweg-Mittellinien
+  for (const end of [R.x0 + 3, R.x1 - 3]) for (let k = 0; k < 8; k++) P(end, y + 0.115, R.z - 5.25 + k * 1.5, 4, 0.02, 0.7, 0xf0f0f0);
+  for (const bx of [R.x0 + 45, R.x1 - 45]) for (const sd of [-1, 1]) P(bx, y + 0.115, R.z + sd * 3.2, 3, 0.02, 0.6, 0xf0f0f0);
+  data.labels.push({ x: R.x0 + 20, y: y + 0.13, z: R.z, ry: Math.PI / 2, w: 5, h: 5, text: '09', style: 'ground' }, { x: R.x1 - 20, y: y + 0.13, z: R.z, ry: -Math.PI / 2, w: 5, h: 5, text: '27', style: 'ground' });
+  for (const tx of [3182, 3280]) P(tx, y + 0.12, 163, 0.2, 0.02, 21, 0xe0b400);
+  for (const hx of [3207, 3259]) { // Tore der Fliegerhallen: Rippen, Warnstreifen, Nummer
+    for (let k = 0; k < 9; k++) P(hx + (k - 4) * 3, y, 88.22, 0.18, 8.4, 0.1, 0x30352b);
+    P(hx, y + 8.4, 88.22, 28.6, 0.4, 0.2, 0x55584f);
+    for (let k = 0; k < 28; k++) P(hx - 13.5 + k, y, 88.26, 1, 0.5, 0.06, k % 2 ? 0xe0b400 : 0x222222);
+    data.labels.push({ x: hx, y: y + 9.4, z: 88.25, ry: 0, w: 6, h: 1, text: hx < 3230 ? 'HANGAR 1' : 'HANGAR 2', style: 'poster' });
+  }
 
 }

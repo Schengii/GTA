@@ -16,7 +16,7 @@ export const BODY = {
 } as const;
 
 /** Knochen-Reihenfolge des Skeletts. */
-export const BONE = { root: 0, head: 1, legL: 2, kneeL: 3, legR: 4, kneeR: 5, armL: 6, elbowL: 7, armR: 8, elbowR: 9, spine: 10 } as const;
+export const BONE = { root: 0, head: 1, legL: 2, kneeL: 3, legR: 4, kneeR: 5, armL: 6, elbowL: 7, armR: 8, elbowR: 9, spine: 10, footL: 11, footR: 12 } as const;
 
 /** Oberteil: 0 schlicht, 1 gestreift, 2 Hemd (Knopfleiste, Brusttasche), 3 offene Jacke, 4 Kapuzenpulli, 5 kariert, 6 Warnkleidung (Reflexstreifen). */
 export type TopStyle = 0 | 1 | 2 | 3 | 4 | 5 | 6;
@@ -172,11 +172,25 @@ export function buildBodyGeometry(l: BodyLook, far = false): THREE.BufferGeometr
     leg.translate(x, 0, 0);
     const shortEnd = knee + 0.06;
     parts.push(finish(leg, (v) => (l.shorts && v.y < shortEnd ? l.skin : v.y < ankle + 0.05 ? dark(l.pants, 0.85) : l.pants), joint(a, k, knee + 0.04, knee - 0.04), false, (v) => (l.shorts && v.y < shortEnd ? 0 : CLOTH_LEG + l.legs)));
-    const shoe = new THREE.BoxGeometry(0.095, 0.075, 0.24).translate(x, 0.045, 0.04);
-    { const p = shoe.attributes.position as THREE.BufferAttribute; for (let i = 0; i < p.count; i++) if (p.getZ(i) > 0.1 && p.getY(i) > 0.06) p.setY(i, p.getY(i) - 0.03); } // Kappe flacher
-    shoe.computeVertexNormals();
-    parts.push(finish(shoe, l.shoes, fixed(k)));
-    if (!far) parts.push(finish(new THREE.BoxGeometry(0.1, 0.02, 0.25).translate(x, 0.01, 0.04), dark(l.shoes, 0.5), fixed(k))); // Sohle
+    const foot = sx < 0 ? BONE.footL : BONE.footR;
+    // Schuh: Seitenprofil (z nach vorn, y nach oben) mit Kappe, Spann, Schaft und Ferse, nach vorn schmaler und abgerundet; Sohle abgesetzt
+    const side = (pts: [number, number][], w: number, bevel: number) => {
+      const sh = new THREE.Shape(pts.map(([z, y]) => new THREE.Vector2(z, y)));
+      const g = new THREE.ExtrudeGeometry(sh, { depth: w - 2 * bevel, bevelEnabled: true, bevelThickness: bevel, bevelSize: bevel, bevelSegments: far ? 1 : 2, curveSegments: 4 });
+      g.translate(0, 0, -(w - 2 * bevel) / 2).rotateY(-Math.PI / 2);
+      const p = g.attributes.position as THREE.BufferAttribute;
+      for (let i = 0; i < p.count; i++) { const t = THREE.MathUtils.clamp((p.getZ(i) - 0.0) / 0.19, 0, 1); p.setX(i, p.getX(i) * (1 - 0.34 * t * t)); } // Spitze schmaler
+      g.translate(x, 0, 0);
+      return g;
+    };
+    if (far) { parts.push(finish(new THREE.BoxGeometry(0.095, 0.075, 0.24).translate(x, 0.045, 0.04), l.shoes, fixed(foot))); continue; }
+    const upper = side([[-0.078, 0.02], [-0.082, 0.05], [-0.07, 0.092], [-0.045, 0.128], [0.012, 0.126], [0.03, 0.098], [0.085, 0.078], [0.14, 0.066], [0.178, 0.05], [0.19, 0.03], [0.186, 0.018]], 0.094, 0.006);
+    parts.push(finish(upper, l.shoes, fixed(foot)));
+    parts.push(finish(side([[-0.082, 0], [0.19, 0], [0.196, 0.01], [0.19, 0.022], [-0.082, 0.026]], 0.098, 0.004), dark(l.shoes, 0.45), fixed(foot))); // Sohle
+    if (!far) {
+      parts.push(finish(new THREE.BoxGeometry(0.036, 0.006, 0.075).rotateX(0.36).translate(x, 0.095, 0.058), dark(l.shoes, 1.35), fixed(foot))); // Schnürung
+      parts.push(finish(new THREE.BoxGeometry(0.07, 0.022, 0.012).translate(x, 0.115, -0.07), dark(l.shoes, 0.8), fixed(foot))); // Fersenkappe
+    }
   }
 
   const g = mergeGeometries(parts)!;
