@@ -325,9 +325,11 @@ const railRiders = (): RingLike[] => [...(ringTrain ? (ringTrain.twin ? [ringTra
 const trainPassengers: TrainPassengers[] = [];
 /** Fahrgäste auf Gleis 3 im Hauptbahnhof (dort halten die Regionallinien). */
 let hbfPax: TrainPassengers | null = null;
+/** Ansage am Hauptbahnhof: Wartezeit bis zur nächsten Ansage und der zuletzt angesagte Zug. */
+let hbfCall = 5, hbfAt: RegionTrain | null = null;
 /** Fahrgäste an den Haltestellen von Ring- und Regionalbahn (nachgeladen, `trains/platformPax.ts`). */
 let platformPax: import('./trains/platformPax').PlatformPax | null = null;
-const trainPassengersReady = Promise.all([retryLoad(() => import('./trains/passengers')), trainsReady]).then(([m]) => { trainPassengers.push(...trainList.map(() => new m.TrainPassengers(scene))); hbfPax = new m.TrainPassengers(scene); });
+const trainPassengersReady = Promise.all([retryLoad(() => import('./trains/passengers')), trainsReady]).then(([m]) => { trainPassengers.push(...trainList.map(() => new m.TrainPassengers(scene))); hbfPax = new m.TrainPassengers(scene, 1.7); });
 void retryLoad(() => import('./trains/platformPax')).then((m) => { platformPax = new m.PlatformPax(scene); }).catch(() => {});
 let trainHitCd = 0;
 /** Schaden, wenn die fahrende Straßenbahn den Spieler zu Fuß erfasst. */
@@ -2950,9 +2952,18 @@ function update(dt: number) {
   railSound()?.tick(dt, player.position.x, player.position.z, { trains: trainList, trams: trams?.trams ?? [], rings: railRiders() }, !!riding && (isTrainCar(riding) || isTramCar(riding) || isRingCar(riding)));
   trainPassengers.forEach((p, i) => p.update(dt, player.position.x, player.position.z, trainList[i]));
   if (platformPax && (ringTrain || regionTrains.length)) platformPax.update(dt, player.position.x, player.position.z, [...(ringTrain ? [ringTrain] : []), ...regionTrains]);
+  if (regionTrains.length && !riding && state === 'playing') { // Ansage am Hauptbahnhof (Gleis 3): nächster Zug alle 60 s, Abfahrt kurz vorher
+    hbfCall -= dt;
+    const st0 = regionTrains[0].stations[0];
+    if (Math.hypot(player.position.x - st0.ex, player.position.z - st0.ez) < 30) {
+      const deps = regionTrains.map((t) => ({ t, ...t.hbfDeparture() })).sort((a, b) => a.sec - b.sec), n = deps[0];
+      if (n.halt && n.sec < 10 && hbfAt !== n.t) { hbfAt = n.t; hbfCall = 60; banner(`GLEIS 3: ${n.t.line.code} → ${n.t.line.dest.toUpperCase()} – ABFAHRT, BITTE ZURÜCKTRETEN`); }
+      else if (hbfCall <= 0 && !n.halt) { hbfCall = 60; banner(`GLEIS 3: NÄCHSTE ABFAHRT ${n.t.line.code} → ${n.t.line.dest.toUpperCase()} IN ${Math.max(1, Math.round(n.sec / 60))} MIN`); }
+    } else hbfCall = Math.min(hbfCall, 5);
+  }
   if (hbfPax && regionTrains.length) { // Gleis 3: der Regionalzug, der im Hauptbahnhof steht (sonst einer auf der Bodenstrecke, damit der Bahnsteig nach der Abfahrt neu füllt)
     const t = regionTrains.find((r) => r.atStation && r.target === 0) ?? regionTrains.find((r) => r.cars.some((c) => c.group.position.y < 1.5)) ?? regionTrains[0];
-    hbfPax.update(dt, player.position.x, player.position.z, { trackZ: TRACK_ZS[2], track: 2, speed: t.speed, service: { stops: [HUB] }, atStation: t.atStation && t.target === 0 ? STATIONS[HUB] : null, cars: t.cars });
+    hbfPax.update(dt, player.position.x, player.position.z, { code: [...regionTrains].sort((a, b) => a.hbfDeparture().sec - b.hbfDeparture().sec)[0].line.code, trackZ: TRACK_ZS[2], track: 2, speed: t.speed, service: { stops: [HUB] }, atStation: t.atStation && t.target === 0 ? STATIONS[HUB] : null, cars: t.cars });
   }
   {
     const foot = !driving && !riding && !interior ? { x: player.position.x, z: player.position.z } : null;

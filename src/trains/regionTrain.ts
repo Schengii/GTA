@@ -59,6 +59,7 @@ export class RegionTrain implements RingLike {
   dwell = DWELL;
   /** Haltezeit der laufenden Ankunft (die Türen sind offen, solange sie läuft). */
   private dwellMax = DWELL;
+  private gateAnnounced = false;
   target = 0;
   dir: 1 | -1 = 1;
   onAnnounce: ((text: string, from: RingLike) => void) | null = null;
@@ -212,6 +213,7 @@ export class RegionTrain implements RingLike {
   reserve(dwell: number): number {
     const { line, lock, stations } = this;
     if (line.groundS <= 0) return 0;
+    this.gateAnnounced = false;
     const hold = line.lockS + GATE_GAP, mid = Math.max(0, stations.length - 2);
     const arrive = lock.clock + dwell + Math.max(0, stations[stations.length - 1].s - hold) / REGION_SPEED + mid * (DWELL + 19) + 12;
     const need = (2 * Math.max(0, hold - stations[0].s)) / REGION_SPEED + 22 + TURN_DWELL + 4;
@@ -253,7 +255,10 @@ export class RegionTrain implements RingLike {
       const gate = this.gate(), blocked = gate < left;
       if (blocked) left = gate;
       this.speed += Math.max(-BRAKE * dt, Math.min(ACCEL * dt, Math.min(REGION_SPEED, Math.sqrt(2 * BRAKE * 0.75 * Math.max(0, left)) + 0.15 * Math.min(1, left)) - this.speed));
-      if (blocked && left <= Math.max(0.08, this.speed * dt)) this.speed = 0; // wartet an der Haltelinie auf die Bodenstrecke
+      if (blocked && left <= Math.max(0.08, this.speed * dt)) { // wartet an der Haltelinie auf die Bodenstrecke
+        this.speed = 0;
+        if (!this.gateAnnounced) { this.gateAnnounced = true; this.onAnnounce?.(`${this.label} · WARTE AUF FREIE EINFAHRT IN DEN HAUPTBAHNHOF`, this); }
+      }
       else if (left <= Math.max(0.08, this.speed * dt)) {
         const end = this.target === 0 || this.target === stations.length - 1;
         this.s = stations[this.target].s; this.speed = 0; this.dwell = Math.hypot(this.cars[0].x - px, this.cars[0].z - pz) > QUICK_FAR ? QUICK_DWELL : end ? TURN_DWELL : DWELL; this.closeWarned = false;

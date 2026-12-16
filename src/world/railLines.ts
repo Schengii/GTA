@@ -16,6 +16,8 @@ import { PLATFORM_HALF, RING_CLEAR, RING_GRADE, RING_HALF, gridDistance, pathAt,
 const STEP = 6, CLEAR = 7, PILLAR_EVERY = 4, HUB_LEAD = 50;
 /** Gleisabstand zweier nebeneinander laufender Linien (m). */
 export const TRUNK_GAP = 8;
+/** Überführung, wo Linien sich kreuzen: Mindesthöhe (m) und zusätzliche Steigung des Anstiegs. */
+const FLYOVER = 7, FLYOVER_GRADE = 0.02;
 /** Bodenstrecke der Fernlinie im Gleisfeld der Hauptbahn: bis `GROUND_END` (x, erster Wildnis-Chunk) liegt sie auf Gleishöhe, dahinter steigt eine Rampe (RING_GRADE) auf die Hochbahn; eigene Bauteile erst ab `DECK_FROM` (hinter den Gleisen der Stadt). */
 export const GROUND_END = 1000, DECK_FROM = 936;
 
@@ -196,6 +198,19 @@ export function regionLines(): RegionLine[] {
       }
     }
     l.lockS = last;
+  }
+  // Kreuzungen auf gleicher Höhe vermeiden: wo eine spätere Linie eine frühere quert (Abstand unter 3,2 m), steigt sie dort als Überführung mindestens FLYOVER m über die gekreuzte Linie (Zusatzsteigung `FLYOVER_GRADE`) und fällt wieder ab
+  for (const [i, l] of built.entries()) {
+    if (l.groundS <= 0) continue;
+    const near: number[] = []; let over = 0;
+    for (let k = Math.round(l.lockS / STEP) + 20; k < l.pts.length; k++) {
+      for (const o of built.slice(0, i)) for (const q of o.pts) {
+        if (Math.hypot(q.x - l.pts[k].x, q.z - l.pts[k].z) < 3.2 && Math.abs(q.y - l.pts[k].y) < FLYOVER - 1) { near.push(k); over = Math.max(over, q.y); break; }
+      }
+    }
+    if (!near.length) continue;
+    const kc = Math.round((near[0] + near[near.length - 1]) / 2), h = Math.max(FLYOVER, over + FLYOVER - 0.5 - l.pts[kc].y), half = h / FLYOVER_GRADE;
+    for (let k = 0; k < l.pts.length; k++) l.pts[k].y += h * Math.max(0, 1 - Math.abs(k - kc) * STEP / half);
   }
   const r1 = built[0], r2 = built[1];
   let split = 0;

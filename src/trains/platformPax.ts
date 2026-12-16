@@ -3,7 +3,8 @@
  * beim Halt steigen sie an der nächsten Tür ein, einige steigen aus und gehen zum Bahnsteigende. Der Hauptbahnhof (Gleis 3) hat `TrainPassengers`.
  */
 import * as THREE from 'three';
-import { createHuman, randomLook, type Human } from '../npc/human';
+import { createHuman, type Human } from '../npc/human';
+import { lineCode, themedLook } from './passengers';
 import { pathAt } from '../world/ringLine';
 import type { RingLike } from './ringTrain';
 
@@ -37,7 +38,7 @@ export class PlatformPax {
       const tx = Math.sin(p0.heading), tz = Math.cos(p0.heading);
       const pos = (a: number, lat: number) => { const q = pathAt(path, sS + a); return { x: q.x + Math.cos(q.heading) * inner * lat, y: q.y + TOP, z: q.z - Math.sin(q.heading) * inner * lat }; };
       const make = (a: number, lat: number, ta: number, tl: number, state: State, drop: boolean): Person => {
-        const human = createHuman(randomLook());
+        const human = createHuman(themedLook(lineCode(train.label)));
         const q = pos(a, lat);
         human.group.position.set(q.x, q.y, q.z);
         this.scene.add(human.group);
@@ -45,7 +46,7 @@ export class PlatformPax {
       };
       if (!s.active) {
         s.active = true;
-        for (let k = 0, n = 3 + Math.floor(Math.random() * 3); k < n; k++) { const a = rnd(-18, 18), l = rnd(2.4, 3.8); s.people.push(make(a, l, a, l, 'wait', false)); }
+        for (let k = 0, n = 3 + Math.floor(Math.random() * 3) + (station.name.startsWith('Ring') ? 2 : 0); k < n; k++) { const a = rnd(-18, 18), l = rnd(2.4, 3.8); s.people.push(make(a, l, a, l, 'wait', false)); }
       }
       const here = train.waitingAt(i);
       const carA = (c: { x: number; z: number }) => (c.x - p0.x) * tx + (c.z - p0.z) * tz;

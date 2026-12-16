@@ -86,6 +86,14 @@ describe('Regionallinien', () => {
     }
   });
 
+  it('wo sich Linien kreuzen (Abstand unter 3,2 m, hinter der Sperrstrecke), liegen die Gleise mindestens 5 m übereinander', () => {
+    for (let i = 1; i < lines.length; i++) for (let j = 0; j < i; j++) {
+      for (const p of lines[i].pts.filter((_, k) => k * 6 > lines[i].lockS + 100)) for (const q of lines[j].pts) {
+        if (Math.hypot(p.x - q.x, p.z - q.z) < 3.2) expect(Math.abs(p.y - q.y), `${lines[i].code}/${lines[j].code} bei ${p.x.toFixed(0)},${p.z.toFixed(0)}`).toBeGreaterThanOrEqual(5);
+      }
+    }
+  });
+
   it('regionDistance misst den Abstand zur Strecke', () => {
     const p = lines[2].pts[40];
     expect(regionDistance(p.x, p.z)).toBeLessThan(1);
