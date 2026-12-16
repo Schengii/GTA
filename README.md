@@ -25,6 +25,7 @@ npm run dev
 | J | Taxi- oder Einsatzdienst | Auto |
 | B | mitfahren/aussteigen | Bus |
 | Z | gedrückt: Zeitraffer | Bus |
+| V | beim Mitfahren: Fensterblick ein/aus | Bus |
 | G | zielen/schießen (im Auto: G vorn, Y links, C rechts) | Kampf |
 | Linksklick | schießen | Kampf |
 | Rechtsklick | zielen (im Auto: frei aus dem Fenster in Blickrichtung) | Kampf |

@@ -7,6 +7,8 @@ import * as THREE from 'three';
 import { merge, vbox, type Geo } from '../render/vcGeo';
 import { PLATFORM_HALF, RING_HALF, pathAt, pillarSpots, ringAt, ringLine, type Path } from '../world/ringLine';
 import { terrainHeight } from '../world/terrain';
+import { nightUniform } from '../render/daynight';
+import { QUICK_DWELL, QUICK_FAR, nightLift } from './train';
 import { buildCar, setDoorOpen, type Livery } from './train';
 
 export const RING_SPEED = 30;
@@ -176,6 +178,7 @@ export class RingTrain implements RingLike {
   }
 
   update(dt: number, px: number, pz: number) {
+    nightLift(this.material, nightUniform.value);
     const { stations, length } = ringLine();
     if (this.dwell > 0) {
       this.dwell -= dt;
@@ -188,7 +191,7 @@ export class RingTrain implements RingLike {
       const left = this.nextStop.dist;
       this.speed += Math.max(-BRAKE * dt, Math.min(ACCEL * dt, Math.min(RING_SPEED, Math.sqrt(2 * BRAKE * 0.75 * Math.max(0, left)) + 0.15 * Math.min(1, left)) - this.speed)); // weich bis zum Halt
       if (left <= Math.max(0.08, this.speed * dt)) {
-        this.s = stations[this.target].s; this.speed = 0; this.dwell = DWELL; this.closeWarned = false; this.onDoors?.(true, this.cars[0].x, this.cars[0].z);
+        this.s = stations[this.target].s; this.speed = 0; this.dwell = Math.hypot(this.cars[0].x - px, this.cars[0].z - pz) > QUICK_FAR ? QUICK_DWELL : DWELL; this.closeWarned = false; this.onDoors?.(true, this.cars[0].x, this.cars[0].z);
         this.onAnnounce?.(`ANKUNFT ${stations[this.target].name.toUpperCase()}`, this);
       } else this.s = (this.s + this.speed * dt) % length;
     }

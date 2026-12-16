@@ -12,6 +12,13 @@ const HALF_SPAN = (LENGTHS.reduce((a, b) => a + b, 0) + GAP * 2) / 2;
 const WIDTH = 3.0;
 export const TRAIN_SPEED = 28;
 const ACCEL = 1.1, BRAKE = 1.3, DWELL = 25;
+/** Fern vom Spieler (kein Fahrgast, niemand am Bahnsteig) hält der Zug nur kurz; so sinken die Wartezeiten der Linie. */
+export const QUICK_DWELL = 9, QUICK_FAR = 180;
+/** Nachts hellt ein schwacher Eigenlicht-Anteil den Lack auf, sonst sind die Wagen bei Regen und Dunkelheit fast schwarz. */
+export function nightLift(m: THREE.MeshLambertMaterial, night: number) {
+  const k = Math.max(0, Math.min(1, (night - 0.2) / 0.6));
+  m.emissive.setRGB(0.07 * k, 0.08 * k, 0.1 * k);
+}
 /** Ruck (m/s³): Beschleunigung wird weich auf- und abgebaut, der Zug ruckt nicht mehr an und hält ohne Stoß. */
 const JERK = 0.9;
 /** Planverzögerung vor dem Halt: kleiner als BRAKE, damit der Ruck-Verzug nicht über den Bahnsteigpunkt hinausschießt. */
@@ -418,13 +425,14 @@ export class TrainSystem {
       this.speed = Math.max(0, this.speed + this.acc * dt);
       this.x += this.dir * this.speed * dt;
       if (!this.announcedNear && remaining < 400) { this.announcedNear = true; this.onAnnounce?.(`NÄCHSTER HALT ${STATIONS[this.target].name.toUpperCase()}`); }
-      if (Math.abs(remaining) < 0.8 && this.speed < 0.01) { this.speed = 0; this.acc = 0; this.dwell = DWELL; this.closeWarned = false; this.onDoors?.(true, this.x, this.trackZ); this.onAnnounce?.(`ANKUNFT ${STATIONS[this.target].name.toUpperCase()}`); }
+      if (Math.abs(remaining) < 0.8 && this.speed < 0.01) { this.speed = 0; this.acc = 0; this.dwell = Math.hypot(this.x - px, this.trackZ - pz) > QUICK_FAR ? QUICK_DWELL : DWELL; this.closeWarned = false; this.onDoors?.(true, this.x, this.trackZ); this.onAnnounce?.(`ANKUNFT ${STATIONS[this.target].name.toUpperCase()}`); }
     }
     this.placeCars();
     this.updateDoors(dt);
     this.sway(dt);
     railState.parts[this.track] = { cars: this.cars.map((c) => ({ x: c.x, z: c.z, hl: c.spec.length / 2, speed: this.speed, dir: this.dir })), speed: this.speed, dir: this.dir, closed: new Set<number>() };
     windowMat.color.setHex(night > 0.35 ? 0xffe6a0 : 0x1d2733);
+    nightLift(bodyMat, night);
     lampEast.color.setHex(this.dir > 0 ? 0xfff6cc : 0xd01818);
     lampWest.color.setHex(this.dir > 0 ? 0xd01818 : 0xfff6cc);
 

@@ -35,4 +35,15 @@ describe('Regionalzüge', () => {
     if (t.atStation) { expect(t.waitingAt(i)).toBe(t); expect(t.eta(i)).toBe(0); }
     else expect(t.eta(i)).toBeGreaterThan(0);
   });
+
+  it('hält fern vom Spieler nur kurz, in seiner Nähe die volle Haltezeit', () => {
+    const dwells = (near: boolean) => {
+      const t = createRegionTrains(new THREE.Scene())[0], out: number[] = [];
+      t.onAnnounce = (text, from) => { if (from === t && /^ANKUNFT/.test(text)) out.push(t.dwell); };
+      for (let i = 0; i < 4000 && out.length < 2; i++) { const c = t.cars[0]; t.update(0.1, near ? c.x : 1e6, near ? c.z : 1e6); }
+      return out;
+    };
+    for (const d of dwells(false)) expect(d).toBeLessThanOrEqual(9);
+    for (const d of dwells(true)) expect(d).toBeGreaterThanOrEqual(15);
+  });
 });
