@@ -275,7 +275,11 @@ export function addJewelry(data: ChunkData, cx: number, cz: number, size: number
   data.shops.push({ x: fx + side * 1.3, z: cz - 3.0, nx: side, nz: 0, kind: 'jewelry' });
 }
 
-/** Feuerwache oder Rettungswache: Hallenhaus mit drei Rolltoren, Schild und Vorplatz. */
+/**
+ * Feuerwache oder Rettungswache: Hallenhaus mit drei Rolltoren (Lamellen, Fensterband, Torlampen), Pilastern, Schild und Vorplatz.
+ * Die Feuerwache hat zusätzlich Schlauchturm, Mannschaftstür mit Innenraum (`kind: 'fire'`), Fahnenmast, Hydrant und Dachaufbauten.
+ * Ohne Aufrufe von `rnd`: die Details dürfen die übrige Stadt nicht verschieben.
+ */
 export function addEmergencyStation(data: ChunkData, cx: number, cz: number, size: number, rnd: () => number, side: number, kind: 'fire' | 'ems') {
   const c: Ctx = { data, rnd };
   const bw = 12, bd = 22, h = 7;
@@ -286,15 +290,55 @@ export function addEmergencyStation(data: ChunkData, cx: number, cz: number, siz
   T(c, bx, H, cz, bw + 0.3, 1.0, bd + 0.3, main); T(c, bx, H + h - 0.7, cz, bw + 0.5, 0.8, bd + 0.5, main);
   T(c, bx, H + h * 0.55, cz, bw + 0.4, 0.8, bd + 0.4, accent); // Farbband rund um das Haus (Rettung rot, Feuerwehr weiß)
   const fx = bx + side * (bw / 2);
-  for (const dz of [-6.5, 0, 6.5]) { // Rolltore
-    T(c, fx + side * 0.1, H, cz + dz, 0.3, 3.6, 5.0, 0x7a7e84);
+  const ry = side > 0 ? Math.PI / 2 : -Math.PI / 2;
+  for (const dz of [-6.5, 0, 6.5]) { // Rolltore: Rahmen, Torblatt mit Lamellenfugen und Fensterband, Blende, Warnlampe
+    T(c, fx + side * 0.08, H, cz + dz, 0.3, 3.95, 5.5, 0xe9ecef); // Torrahmen
+    T(c, fx + side * 0.2, H, cz + dz, 0.3, 3.6, 5.0, fire ? 0x8d9298 : 0x9aa0a6);
+    for (let k = 1; k < 6; k++) T(c, fx + side * 0.37, H + k * 0.52 + 0.1, cz + dz, 0.04, 0.05, 4.9, 0x4a4f55); // Lamellenfugen
+    for (let k = 0; k < 4; k++) T(c, fx + side * 0.37, H + 2.75, cz + dz - 1.7 + k * 1.13, 0.05, 0.5, 0.95, 0x1c2c3c); // Fensterband im Tor
     T(c, fx + side * 0.2, H + 3.6, cz + dz, 0.2, 0.3, 5.3, accent);
+    data.glows.push({ x: fx + side * 0.4, y: H + 3.95, z: cz + dz, w: 0.18, h: 0.18, d: 0.5, color: fire ? 0xff3a2a : 0x5aa8ff });
   }
-  data.labels.push({ x: fx + side * 0.07, y: H + h - 1.7, z: cz, ry: side > 0 ? Math.PI / 2 : -Math.PI / 2, w: fire ? 8.5 : 9.5, h: 1.2, text: fire ? 'FEUERWEHR' : 'RETTUNGSWACHE', style: 'poster' });
+  for (const dz of [-3.25, 3.25]) T(c, fx + side * 0.16, H, cz + dz, 0.42, h, 0.7, 0xe9ecef); // Pilaster zwischen den Toren
+  if (fire) { // Hinweis über den Toren
+    data.labels.push({ x: fx + side * 0.07, y: H + 4.5, z: cz, ry, w: 5.6, h: 0.5, text: 'AUSFAHRT FREIHALTEN', style: 'poster' });
+  }
+  data.labels.push({ x: fx + side * 0.07, y: H + h - 1.7, z: cz, ry, w: fire ? 8.5 : 9.5, h: 1.2, text: fire ? 'FEUERWEHR' : 'RETTUNGSWACHE', style: 'poster' });
   data.glows.push({ x: bx, y: H + h + 0.4, z: cz, w: 0.6, h: 0.6, d: 0.6, color: fire ? 0xff3a2a : 0x5aa8ff });
   const apronX = cx - side * (size / 2 - 3.5);
   P(c, apronX, H, cz, 9, 0.05, size - 4, 0x55585d); // Vorplatz
+  P(c, apronX - side * 4.6, H + 0.04, cz, 0.12, 0.01, size - 5, 0xf2f2f2); // Randlinie
   for (const dz of [-7, 7]) data.parking.push({ x: apronX, z: cz + dz, heading: 0, id: `emg${Math.round(cx)},${Math.round(cz)},${dz}`, seed: 0, model: fire ? 'firetruck' : 'ambulance' }); // Bereitschaftswagen
+  // Dach: Klimageräte, Lüfter, Antenne
+  const roofY = H + h;
+  for (const dz of [-6, 5]) { P(c, bx - side * 2, roofY, cz + dz, 2.4, 0.9, 1.7, 0xb8bcc0); P(c, bx - side * 2, roofY + 0.9, cz + dz, 1.5, 0.06, 1.0, 0x3a3d42); }
+  data.props.push({ x: bx + side * 2.5, y: roofY, z: cz - 3, w: 0.07, h: 3.4, d: 0.07, color: 0x8a9096, shape: 'cyl' }, { x: bx + side * 2.5, y: roofY + 3.4, z: cz - 3, w: 0.6, h: 0.05, d: 0.05, color: 0x8a9096, shape: 'cyl' });
+  if (fire) {
+    // Schlauchturm hinten: Ziegelschaft mit Lichtschlitzen, Kranz und Haube
+    const tx = bx - side * (bw / 2 - 1.8), tz = cz - 9.3;
+    T(c, tx, roofY - 0.4, tz, 3.2, 9.9, 3.2, 0x8a2c22);
+    T(c, tx, roofY + 9.4, tz, 3.7, 0.5, 3.7, 0xe9ecef);
+    T(c, tx, roofY + 9.9, tz, 2.4, 0.5, 2.4, 0x5a1612);
+    for (const k of [0, 1, 2]) for (const s of [-1, 1]) T(c, tx + side * 1.62, roofY + 1.2 + k * 2.8, tz + s * 0.7, 0.08, 1.3, 0.28, 0x1c2c3c);
+    data.glows.push({ x: tx, y: roofY + 10.5, z: tz, w: 0.4, h: 0.4, d: 0.4, color: 0xff3a2a });
+    data.labels.push({ x: tx + side * 1.63, y: roofY + 7.8, z: tz, ry, w: 1.9, h: 0.65, text: '112', style: 'poster' });
+    // Mannschaftstür mit Vordach und Leuchte (Eingang in die Wache)
+    const dz = 10, dx = fx + side * 0.1;
+    T(c, dx, H, cz + dz, 0.22, 2.6, 1.7, 0xe9ecef);
+    T(c, dx + side * 0.05, H, cz + dz, 0.3, 2.35, 1.3, 0x4a1612);
+    P(c, fx + side * 0.27, H + 0.1, cz + dz - 0.32, 0.04, 1.6, 0.5, 0x4a7aa8); P(c, fx + side * 0.27, H + 0.1, cz + dz + 0.32, 0.04, 1.6, 0.5, 0x4a7aa8); // Glasfelder
+    P(c, fx + side * 0.6, H + 2.65, cz + dz, 1.2, 0.14, 1.9, 0xc8281c); // Vordach
+    data.glows.push({ x: fx + side * 0.5, y: H + 2.45, z: cz + dz, w: 0.2, h: 0.14, d: 1.2, color: 0xfff1d6 });
+    data.glows.push({ x: fx + side * 0.3, y: H + 2.95, z: cz + dz + 1.1, w: 0.16, h: 0.3, d: 0.16, color: 0x5aa8ff });
+    data.shops.push({ x: fx + side * 1.1, z: cz + dz, nx: side, nz: 0, kind: 'fire' });
+    // Fahnenmast, Wandhydrant mit Schlauchkasten, Poller
+    data.props.push({ x: fx + side * 1.0, y: H, z: cz - 11.4, w: 0.1, h: 7, d: 0.1, color: 0xc8ccd0, shape: 'cyl' }); data.colliders.push({ x: fx + side * 1.0, z: cz - 11.4, r: 0.16, h: 7 });
+    P(c, fx + side * 1.0, H + 6.1, cz - 11.9, 0.03, 0.4, 0.9, 0xc8281c); P(c, fx + side * 1.0, H + 5.7, cz - 11.9, 0.03, 0.4, 0.9, 0xf2f2f2);
+    P(c, fx + side * 0.25, H + 0.9, cz + 8.1, 0.3, 0.8, 0.5, 0xc8281c); T(c, fx + side * 0.2, H + 1.7, cz + 8.1, 0.12, 0.08, 0.52, 0xf2f2f2); // Schlauchkasten
+    data.props.push({ x: fx + side * 1.2, y: H, z: cz + 8.6, w: 0.3, h: 0.7, d: 0.3, color: 0xc8281c, shape: 'hydrant' }); data.colliders.push({ x: fx + side * 1.2, z: cz + 8.6, r: 0.25, h: 0.7 });
+  } else { // Rettungswache: rotes Kreuz an der Fassade über dem Tor
+    T(c, fx + side * 0.14, H + 4.6, cz - 9.4, 0.1, 1.2, 0.34, 0xe8453c); T(c, fx + side * 0.14, H + 4.6 + 0.43, cz - 9.4 - 0.43, 0.1, 0.34, 1.2, 0xe8453c);
+  }
   mark(c, bx, cz, false, kind);
 }
 

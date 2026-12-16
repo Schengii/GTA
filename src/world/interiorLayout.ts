@@ -94,9 +94,14 @@ export function interiorBoxes(kind: ShopKind): InteriorBox[] {
     for (const sx of [-1, 1]) for (const z of [1.0, 3.4]) out.push(b(sx * 5.8, z, 1.1, 0.55)); // Betten
   } else if (kind === 'bounty') {
     out.push(b(-5.4, 2.6, 1.3, 0.55), b(5.2, 1.8, 1.0, 0.55), b(ROOM.hx - 0.7, -2.85, 0.4, 1.1)); // Bank, Kartentisch, Schränke
-  } else if (kind === 'prison' || kind === 'police') {
+  } else if (kind === 'police') {
+    out.push(b(-4.0, 2.4, 0.2, 2.25), b(-6.0, 0.2, 2.0, 0.12), b(-6.0, 2.4, 2.0, 0.12), b(-6.0, 4.6, 2.0, 0.12)); // Zellen
+    out.push(b(4.9, 0.46, 1.0, 0.75), b(4.9, 2.85, 1.0, 0.78), b(ROOM.hx - 0.3, -3.35, 0.3, 1.8), b(5.2, -5.0, 0.95, 0.45), b(-6.0, -5.2, 1.35, 0.4), b(-5.6, -2.4, 1.15, 0.3), b(-7.4, -2.4, 0.3, 0.3), b(-3.4, -1.0, 0.2, 0.2), b(ROOM.hx - 0.9, ROOM.hz - 1.2, 0.3, 0.3)); // Dienstplätze, Spinde, Erfassung, Waffenschrank, Bank, Spender, Nummernautomat, Pflanze
+  } else if (kind === 'fire') {
+    out.push(b(-5.7, -5.2, 2.05, 0.35), b(5.5, -5.3, 2.2, 0.35), b(ROOM.hx - 0.3, -0.2, 0.3, 1.0), b(6.3, 4.2, 0.35, 0.35), b(-5.0, 2.9, 1.05, 1.0), b(-ROOM.hx + 0.4, 4.4, 0.35, 0.75), b(-ROOM.hx + 0.4, 3.4, 0.35, 0.4), b(ROOM.hx - 0.9, ROOM.hz - 1.2, 0.3, 0.3)); // Spinde, Atemschutz und Haspel, Schlauchregal, Rutschstange, Tisch, Küche, Kühlschrank, Pflanze
+  } else if (kind === 'prison') {
     out.push(b(-4.0, 2.3, 0.2, 1.5), b(4.8, 2.0, 0.8, 0.45), b(6.8, 0.2, 0.5, 0.5));
-    if (kind === 'prison') out.push(b(-4.0, 1.2, 0.2, 1.1), b(-4.0, 3.4, 0.2, 1.1), b(-6.0, 0.1, 2.0, 0.1), b(-6.0, 2.3, 2.0, 0.1), b(-6.0, 4.5, 2.0, 0.1), b(7.4, 3.5, 0.3, 1.0)); // Zellenmauern, Gitterfront, Besucherbank
+    out.push(b(-4.0, 1.2, 0.2, 1.1), b(-4.0, 3.4, 0.2, 1.1), b(-6.0, 0.1, 2.0, 0.1), b(-6.0, 2.3, 2.0, 0.1), b(-6.0, 4.5, 2.0, 0.1), b(7.4, 3.5, 0.3, 1.0)); // Zellenmauern, Gitterfront, Besucherbank
   } else if (kind === 'military') {
     out.push(b(-5.2, 0.4, 1.9, 1.0), b(5.7, 3.6, 1.0, 0.5));
   } else if (kind === 'airport') {

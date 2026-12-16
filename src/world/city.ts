@@ -64,7 +64,7 @@ export interface ChunkData {
   /** Sitzplätze auf Bänken (Hüftpunkt, Blickrichtung rotation.y); Passanten setzen sich beim Halt hin. */
   seats?: Seat[];
   stations?: { x: number; z: number; big: boolean; /** Markierte Stellplätze der Wache (Fahrzeugmitte, Fahrtrichtung: Nase zum Gebäude). */ bays?: { x: number; z: number; heading: number }[]; kind?: StationKind }[];
-  shops: { x: number; z: number; nx: number; nz: number; kind: 'kiosk' | 'hotel' | 'jewelry' | 'house' | 'office' | 'school' | 'kinder' | 'church' | 'library' | 'cafe' | 'gym' | 'bank' | 'food' | 'gun' | 'garage' | 'dealer' | 'home' | 'hospital' | 'prison' | 'police' | 'military' | 'airport' | 'realtor' | 'tower' | 'hangar' | 'barracks' | 'armory' | 'infirmary'; /** Immobilien-Schlüssel (kind 'home') */ prop?: string; /** Werkstatt mit Autoankauf */ buys?: boolean }[];
+  shops: { x: number; z: number; nx: number; nz: number; kind: 'kiosk' | 'hotel' | 'jewelry' | 'house' | 'office' | 'school' | 'kinder' | 'church' | 'library' | 'cafe' | 'gym' | 'bank' | 'food' | 'gun' | 'garage' | 'dealer' | 'home' | 'hospital' | 'prison' | 'police' | 'military' | 'airport' | 'realtor' | 'tower' | 'hangar' | 'barracks' | 'armory' | 'infirmary' | 'fire'; /** Immobilien-Schlüssel (kind 'home') */ prop?: string; /** Werkstatt mit Autoankauf */ buys?: boolean }[];
   /** Parkplätze für abgestellte, unbenutzte Autos (Kennung, Ausrichtung, Zufallswert für Modell und Farbe). */
   parking: { x: number; z: number; heading: number; id: string; seed: number; y?: number; /** festes Modell (Einsatzfahrzeug an der Wache) statt Alltagsauto */ model?: 'ambulance' | 'firetruck' | 'taxi' | 'bus' | 'coach' | 'shuttle' }[];
   /** Ampelmasten: Position und Fahrtrichtung (dx,dz), für die der Mast gilt. */
@@ -304,6 +304,51 @@ function addPoliceStation(data: ChunkData, cx: number, cz: number, big: boolean)
   data.trims.push({ x: doorX, z: doorZ + 0.5, w: 3.2, d: 1.0, y: H + 2.7, h: 0.25, color: 0x2a6bff });
   data.glows.push({ x: doorX, y: H + 2.45, z: doorZ + 0.3, w: 0.9, h: 0.2, d: 0.2, color: 0x4a8bff });
   data.shops.push({ x: doorX, z: doorZ + 0.8, nx: 0, nz: 1, kind: 'police' });
+  // Eingangsportal: Rahmen, Glastür mit Griffstange, Vordach auf zwei Pfeilern, Stufe, Leuchten, Schild, Notrufsäule
+  const TR = (x: number, y: number, z: number, tw: number, th: number, td: number, color: number) => data.trims.push({ x, z, w: tw, d: td, y, h: th, color });
+  const C = (x: number, z: number, r: number, hh: number) => data.colliders.push({ x, z, r, h: hh });
+  TR(doorX, H, doorZ + 0.06, 2.5, 2.9, 0.12, 0xdfe6ee); // heller Türrahmen
+  for (const sx of [-1, 1]) P(doorX + sx * 0.46, H + 0.12, doorZ + 0.3, 0.84, 2.3, 0.05, 0x4a7aa8); // Glasflügel
+  P(doorX, H + 0.12, doorZ + 0.31, 0.06, 2.3, 0.06, 0xdfe6ee); // Mittelsprosse
+  for (const sx of [-1, 1]) P(doorX + sx * 0.14, H + 1.0, doorZ + 0.36, 0.04, 0.9, 0.04, 0xc8ccd0); // Griffstangen
+  P(doorX, H, doorZ + 0.85, 3.4, 0.1, 1.5, 0xb7bbc0); // Stufe
+  for (const sx of [-1, 1]) { P(doorX + sx * 1.55, H, doorZ + 0.95, 0.24, 2.75, 0.24, 0xdfe6ee); C(doorX + sx * 1.55, doorZ + 0.95, 0.2, 2.75); }
+  TR(doorX, H + 2.95, doorZ + 0.55, 3.6, 0.14, 1.3, 0x1b3d7a); // Vordach blau mit weißer Kante
+  TR(doorX, H + 3.09, doorZ + 0.55, 3.7, 0.06, 1.4, 0xf2f2f2);
+  data.glows.push({ x: doorX, y: H + 2.9, z: doorZ + 0.9, w: 2.6, h: 0.06, d: 0.2, color: 0xcfe6ff }); // Licht unter dem Dach
+  for (const sx of [-1, 1]) data.glows.push({ x: doorX + sx * 1.55, y: H + 2.3, z: doorZ + 1.1, w: 0.14, h: 0.4, d: 0.14, color: 0x4a8bff });
+  data.labels.push({ x: doorX, y: H + 3.55, z: doorZ + 0.06, ry: 0, w: 2.6, h: 0.5, text: 'NOTRUF 110', style: 'poster' });
+  P(doorX - 2.6, H, doorZ + 0.7, 0.34, 1.35, 0.3, 0x1b3d7a); P(doorX - 2.6, H + 1.35, doorZ + 0.7, 0.4, 0.12, 0.34, 0xf2f2f2); // Notrufsäule
+  data.glows.push({ x: doorX - 2.6, y: H + 1.0, z: doorZ + 0.86, w: 0.2, h: 0.2, d: 0.03, color: 0xff4a3a }); C(doorX - 2.6, doorZ + 0.7, 0.3, 1.45);
+  for (const sx of [-1, 1]) { data.props.push({ x: doorX + sx * 2.2, y: H, z: doorZ + 2.3, w: 0.22, h: 0.9, d: 0.22, color: 0xdfe6ee, shape: 'cyl' }); C(doorX + sx * 2.2, doorZ + 2.3, 0.2, 0.9); } // Poller
+  // Blau-weißer Sockelstreifen entlang der Vorderseite (nicht vor dem Eingang)
+  for (let k = 0; k * 1.2 < w - 0.6; k++) {
+    const sx = cx - w / 2 + 0.6 + k * 1.2;
+    if (Math.abs(sx - doorX) < 1.8) continue;
+    TR(sx, H + 1.0, doorZ + 0.03, 1.2, 0.4, 0.1, k % 2 ? 0xf2f2f2 : 0x1b3d7a);
+  }
+  // Fahnenmasten rechts vom Eingang: schwarz-rot-gold, blau, weiß-blau
+  const flags: number[][] = [[0x151515, 0xc8281c, 0xf2c200], [0x1b3d7a, 0x1b3d7a, 0x1b3d7a], [0xf2f2f2, 0x2a6bff, 0xf2f2f2]];
+  flags.forEach((f, k) => {
+    const fx = doorX + 2.9 + k * 0.9;
+    data.props.push({ x: fx, y: H, z: doorZ + 1.6, w: 0.09, h: 6.4, d: 0.09, color: 0xc8ccd0, shape: 'cyl' }); C(fx, doorZ + 1.6, 0.15, 6.4);
+    f.forEach((col, r) => P(fx + 0.46, H + 5.95 - r * 0.28, doorZ + 1.6, 0.86, 0.28, 0.025, col));
+  });
+  // Überwachungskameras an der Fassade
+  for (const sx of [-1, 1]) { P(doorX + sx * 2.1, H + 3.2, doorZ + 0.22, 0.2, 0.18, 0.42, 0x2a2e34); data.glows.push({ x: doorX + sx * 2.1, y: H + 3.2, z: doorZ + 0.45, w: 0.05, h: 0.05, d: 0.03, color: 0xff2a1a }); }
+  // Dach: Klimageräte, Treppenhaus, Satellitenschüssel, Antennen; große Wache mit Hubschrauberlandeplatz
+  const roofY = H + h;
+  for (const sx of [-1, 1]) { P(cx + sx * w * 0.25, roofY, cz - d * 0.25, 2.4, 1.0, 1.6, 0xb8bcc0); P(cx + sx * w * 0.25, roofY + 1.0, cz - d * 0.25, 1.5, 0.06, 1.0, 0x3a3d42); }
+  P(cx + w / 2 - 2.6, roofY, cz - d / 2 + 2.4, 3, 2.4, 3, 0xb8c0c8); TR(cx + w / 2 - 2.6, roofY + 2.4, cz - d / 2 + 2.4, 3.3, 0.2, 3.3, 0x1b3d7a);
+  data.props.push({ x: cx - w / 2 + 2.2, y: roofY + 0.3, z: cz + d / 2 - 2.4, w: 1.3, h: 0.1, d: 1.3, color: 0xe8ecef, shape: 'cyl' }, { x: cx - w / 2 + 2.2, y: roofY, z: cz + d / 2 - 2.4, w: 0.12, h: 0.5, d: 0.12, color: 0x6a7077, shape: 'cyl' });
+  for (const k of [-1, 0, 1]) data.props.push({ x: cx + 2.2 + k * 0.9, y: roofY, z: cz + 2.2, w: 0.05, h: 2.2 + Math.abs(k) * 0.5, d: 0.05, color: 0x8a9096, shape: 'cyl' });
+  if (big) {
+    const px = cx - w / 4, py = roofY + 0.03;
+    P(px, roofY, cz, 11, 0.06, 11, 0x3a3d42);
+    for (const [ax, az, lw, ld] of [[0, -5.2, 10.4, 0.25], [0, 5.2, 10.4, 0.25], [-5.2, 0, 0.25, 10.4], [5.2, 0, 0.25, 10.4]] as const) P(px + ax, py, cz + az, lw, 0.03, ld, 0xf2c200);
+    data.labels.push({ x: px, y: py + 0.06, z: cz, ry: 0, w: 5, h: 5, text: 'H', style: 'ground' });
+    data.glows.push(...[[-5.4, -5.4], [5.4, -5.4], [-5.4, 5.4], [5.4, 5.4]].map(([ax, az]) => ({ x: px + ax, y: py + 0.1, z: cz + az, w: 0.2, h: 0.12, d: 0.2, color: 0xffe27a })));
+  }
   data.stations = data.stations ?? [];
   data.stations.push({ x: cx, z: cz, big, bays });
 }
@@ -375,7 +420,7 @@ const SHOP_LOOK = {
 function decorateShops(data: ChunkData) {
   const H = SIDEWALK_H;
   for (const s of data.shops) {
-    if (s.kind === 'kiosk' || s.kind === 'bank' || s.kind === 'home' || s.kind === 'hospital' || s.kind === 'prison' || s.kind === 'police' || s.kind === 'military' || s.kind === 'airport' || s.kind === 'realtor' || s.kind === 'tower' || s.kind === 'hangar' || s.kind === 'barracks' || s.kind === 'armory' || s.kind === 'infirmary' || s.kind === 'hotel' || s.kind === 'jewelry' || s.kind === 'house' || s.kind === 'office' || s.kind === 'school' || s.kind === 'kinder' || s.kind === 'church' || s.kind === 'library' || s.kind === 'cafe' || s.kind === 'gym') continue; // Immobilien und Einrichtungen haben ihr eigenes Aussehen
+    if (s.kind === 'kiosk' || s.kind === 'bank' || s.kind === 'home' || s.kind === 'hospital' || s.kind === 'prison' || s.kind === 'police' || s.kind === 'military' || s.kind === 'airport' || s.kind === 'realtor' || s.kind === 'tower' || s.kind === 'hangar' || s.kind === 'barracks' || s.kind === 'armory' || s.kind === 'infirmary' || s.kind === 'hotel' || s.kind === 'jewelry' || s.kind === 'house' || s.kind === 'office' || s.kind === 'school' || s.kind === 'kinder' || s.kind === 'church' || s.kind === 'library' || s.kind === 'cafe' || s.kind === 'gym' || s.kind === 'fire') continue; // Immobilien und Einrichtungen haben ihr eigenes Aussehen
     const look = SHOP_LOOK[s.kind];
     const signText = s.buys ? 'Autoankauf' : look.name;
     const tx = -s.nz, tz = s.nx, alongX = s.nx !== 0;
