@@ -19,7 +19,9 @@ const CLEAR = 7;
 export interface RingPoint { x: number; z: number; y: number; /** Fahrtrichtung wie `Vehicle.heading` */ heading: number }
 export interface RingStation { name: string; /** Streckenmeter der Bahnsteigmitte */ s: number; /** Aufgang am Boden, auf der Stadtseite */ ex: number; ez: number }
 
-interface Line { pts: RingPoint[]; length: number; stations: RingStation[]; grid: Map<string, number[]> }
+/** Streckenpfad: Ring (`loop`) oder offene Strecke. */
+export interface Path { pts: RingPoint[]; length: number; loop: boolean }
+interface Line extends Path { stations: RingStation[]; grid: Map<string, number[]> }
 let line: Line | null = null;
 
 const ANGLES = 180, WINDOW = 6;
@@ -69,18 +71,35 @@ function build(): Line {
     const p = pts[best], d = Math.hypot(p.x, p.z);
     return { name, s: best * step, ex: p.x - (p.x / d) * (RING_HALF + 5), ez: p.z - (p.z / d) * (RING_HALF + 5) };
   });
-  return { pts, length, stations, grid };
+  return { pts, length, stations, grid, loop: true };
 }
 
 export const ringLine = () => (line ??= build());
 
-/** Punkt auf der Strecke beim Streckenmeter `s` (läuft rund). */
-export function ringAt(s: number): RingPoint {
-  const { pts, length } = ringLine(), n = pts.length;
-  const f = ((((s % length) + length) % length) / length) * n, i = Math.floor(f) % n, t = f - Math.floor(f);
-  const p = pts[i], q = pts[(i + 1) % n];
+/** Punkt auf einem Pfad beim Streckenmeter `s` (Ring läuft rund, offene Strecken enden an den Enden). */
+export function pathAt(path: Path, s: number): RingPoint {
+  const { pts, length, loop } = path, n = pts.length;
+  const f = loop ? ((((s % length) + length) % length) / length) * n : (Math.max(0, Math.min(length, s)) / length) * (n - 1);
+  const i = loop ? Math.floor(f) % n : Math.min(n - 2, Math.floor(f)), tt = loop ? f - Math.floor(f) : f - i;
+  const p = pts[i], q = pts[loop ? (i + 1) % n : i + 1];
   const dh = Math.atan2(Math.sin(q.heading - p.heading), Math.cos(q.heading - p.heading));
-  return { x: p.x + (q.x - p.x) * t, z: p.z + (q.z - p.z) * t, y: p.y + (q.y - p.y) * t, heading: p.heading + dh * t };
+  return { x: p.x + (q.x - p.x) * tt, z: p.z + (q.z - p.z) * tt, y: p.y + (q.y - p.y) * tt, heading: p.heading + dh * tt };
+}
+/** Punkt auf der Ringstrecke beim Streckenmeter `s`. */
+export const ringAt = (s: number): RingPoint => pathAt(ringLine(), s);
+
+/** Raster der Pfadpunkte (64-m-Zellen) für Abstandsabfragen. */
+export function pathGrid(pts: readonly RingPoint[]) {
+  const grid = new Map<string, number[]>();
+  pts.forEach((p, k) => { const key = `${Math.floor(p.x / 64)},${Math.floor(p.z / 64)}`; (grid.get(key) ?? grid.set(key, []).get(key)!).push(k); });
+  return grid;
+}
+/** Waagerechter Abstand zu einem Pfad mit Raster, `Infinity` ab rund 64 m. */
+export function gridDistance(grid: Map<string, number[]>, pts: readonly RingPoint[], x: number, z: number): number {
+  const cx = Math.floor(x / 64), cz = Math.floor(z / 64);
+  let best = Infinity;
+  for (let dx = -1; dx <= 1; dx++) for (let dz = -1; dz <= 1; dz++) for (const k of grid.get(`${cx + dx},${cz + dz}`) ?? []) best = Math.min(best, Math.hypot(pts[k].x - x, pts[k].z - z));
+  return best;
 }
 
 /** Waagerechter Abstand zur Gleismitte, `Infinity` ab rund 64 m. */

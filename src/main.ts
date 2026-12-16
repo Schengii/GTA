@@ -108,7 +108,8 @@ const camDir = new THREE.Vector3();
 import type { TrainSystem, TrainCar, boardableCar } from './trains/train';
 import { STATIONS } from './world/rail';
 import type { TramCar, TramSystem } from './trains/tram';
-import type { RingCar, RingTrain } from './trains/ringTrain';
+import type { RingCar, RingLike, RingTrain } from './trains/ringTrain';
+import type { RegionTrain } from './trains/regionTrain';
 import type { BusinessRun, Foe } from './gameplay/businessWiring';
 import type { Business, BusinessSave } from './gameplay/business';
 import type { PowerWorks } from './gameplay/powerWiring';
@@ -309,6 +310,17 @@ const ringTrainReady = retryLoad(() => import('./trains/ringTrain')).then((m) =>
   ringTrain.onDoors = doorSound;
   ringTrain.onAnnounce = (text, from) => { if (riding && isRingCar(riding) && riding.train === from) banner(text); };
 });
+/** Regionallinien R1 bis R5 mit Weichen (trains/regionTrain.ts, nachgeladen). */
+let regionTrains: RegionTrain[] = [];
+const regionTrainsReady = retryLoad(() => import('./trains/regionTrain')).then((m) => {
+  regionTrains = m.createRegionTrains(scene);
+  for (const t of regionTrains) {
+    t.onDoors = doorSound;
+    t.onAnnounce = (text, from) => { if (riding && isRingCar(riding) && riding.train === from) banner(text); };
+  }
+});
+/** Alle Ring- und Regionalzüge (Ring: beide Züge). */
+const railRiders = (): RingLike[] => [...(ringTrain ? (ringTrain.twin ? [ringTrain, ringTrain.twin] : [ringTrain]) : []), ...regionTrains];
 /** Nachgeladene Nebensysteme (Start-Bundle): bis sie da sind, fehlen sie nur im Bild. */
 const trainPassengers: TrainPassengers[] = [];
 const trainPassengersReady = Promise.all([retryLoad(() => import('./trains/passengers')), trainsReady]).then(([m]) => { trainPassengers.push(...trainList.map(() => new m.TrainPassengers(scene))); });
@@ -1335,7 +1347,7 @@ function footTargets() {
   const door = city.shopNear(player.position.x, player.position.z, 1.6);
   const forSale = door && door.kind === 'home' && door.prop && !home.properties.includes(door.prop) ? PROPERTIES[door.prop] : null;
   hintEl.textContent = door ? (forSale ? `E: ${forSale.name} kaufen (${money(forSale.price)})` : door.kind === 'home' ? `E: ${PROPERTIES[door.prop ?? 'home']?.name ?? 'Zuhause'} betreten` : `E: ${SHOPS[door.kind].name} betreten`) : near ? `F: ${near.spec.name} einsteigen${bus === near ? ` · B: mitfahren (${money(BUS_FARE)})` : ''}` : bus ? `B: im Bus mitfahren (${money(BUS_FARE)})` : trainCar ? `B: mit dem Zug fahren (${TRAIN_FARE}) · ${trainList[trainCar.track].atStation!.name}` : tramCar ? `B: mit der Straßenbahn fahren (${money(TRAM_FARE)})` : '';
-  const ringStop = !door && !near && !bus && !trainCar && !tramCar && ringTrain ? ride.ringPrompt(ringTrain, player.position.x, player.position.z) : null;
+  const ringStop = !door && !near && !bus && !trainCar && !tramCar && (ringTrain || regionTrains.length) ? ride.ringPrompt(railRiders(), player.position.x, player.position.z) : null;
   if (ringStop) hintEl.textContent = ringStop.hint;
   if (farHint.t > 0 && !near && !door) hintEl.textContent = farHint.text;
   return { near, plane, bus, trainCar, tramCar, ringCar: ringStop?.car ?? null, door, forSale };
@@ -2918,10 +2930,11 @@ function update(dt: number) {
     t.update(dt, player.position.x, player.position.z, nightUniform.value);
   }
   ringTrain?.update(dt, player.position.x, player.position.z);
+  for (const t of regionTrains) t.update(dt, player.position.x, player.position.z);
   if (trams) tramPax?.update(dt, player.position.x, player.position.z, trams.trams);
   stopDecor?.update(dt, player.position.x, player.position.z, city.busStopsNear(player.position.x, player.position.z, 100), traffic.buses.map((a) => a.vehicle), timeOfDay);
   stationFx?.update(dt, player.position.x, () => trainList.map((t) => ({ x: t.x, dir: t.dir, speed: t.speed, target: t.target, stopAt: t.atStation ? STATIONS.indexOf(t.atStation) : -1, dwell: t.dwell })), timeOfDay);
-  railSound()?.tick(dt, player.position.x, player.position.z, { trains: trainList, trams: trams?.trams ?? [], rings: ringTrain ? (ringTrain.twin ? [ringTrain, ringTrain.twin] : [ringTrain]) : [] }, !!riding && (isTrainCar(riding) || isTramCar(riding) || isRingCar(riding)));
+  railSound()?.tick(dt, player.position.x, player.position.z, { trains: trainList, trams: trams?.trams ?? [], rings: railRiders() }, !!riding && (isTrainCar(riding) || isTramCar(riding) || isRingCar(riding)));
   trainPassengers.forEach((p, i) => p.update(dt, player.position.x, player.position.z, trainList[i]));
   {
     const foot = !driving && !riding && !interior ? { x: player.position.x, z: player.position.z } : null;
@@ -3205,7 +3218,7 @@ if (import.meta.env.DEV) input.onKeyDown((e) => {
   if (e.code === 'KeyN' && e.shiftKey) { clearSave(); stopAutosave(); location.reload(); }
 });
 
-if (import.meta.env.DEV) void Promise.allSettled([loadInterior(), loadTrams(), bizReady, loadAircraftModels(), loadAirArms(), cordonReady, phoneReady, buyReady, bigMapReady, wildlifeReady, countryReady, airTrafficReady, bridgeWalkersReady, busPassengersReady, taxiFaresReady, buildingFireReady, trainPassengersReady, ringTrainReady, powerReady, trainsReady, dispatchReady, stationsReady, holdupReady, padConnected() ? loadPad() : null]).finally(() => installDebugApi({ // Tests starten erst, wenn Innenräume und Straßenbahn da sind
+if (import.meta.env.DEV) void Promise.allSettled([loadInterior(), loadTrams(), bizReady, loadAircraftModels(), loadAirArms(), cordonReady, phoneReady, buyReady, bigMapReady, wildlifeReady, countryReady, airTrafficReady, bridgeWalkersReady, busPassengersReady, taxiFaresReady, buildingFireReady, trainPassengersReady, ringTrainReady, regionTrainsReady, powerReady, trainsReady, dispatchReady, stationsReady, holdupReady, padConnected() ? loadPad() : null]).finally(() => installDebugApi({ // Tests starten erst, wenn Innenräume und Straßenbahn da sind
   get bounty() { return bountyRun; }, get airOps() { return airOps; }, get streetEvents() { return streetRun; },
   biz: bizRun, bizItems: () => bizItemsNow(interior?.kind ?? null).map((it) => it.label), runBizItem: (i: number) => bizItemsNow(interior?.kind ?? null)[i]?.run(),
   progress,
@@ -3272,6 +3285,7 @@ if (import.meta.env.DEV) void Promise.allSettled([loadInterior(), loadTrams(), b
   get trains() { return trainList[0]; },
   get trains2() { return trainList[1]; }, get trains3() { return trainList[2]; },
   get ringTrain() { return ringTrain!; },
+  get regionTrains() { return regionTrains; },
   get powerWorks() { return powerWorks!; },
   get trainPassengers() { return trainPassengers[0]; },
   get trainPassengers2() { return trainPassengers[1]; },

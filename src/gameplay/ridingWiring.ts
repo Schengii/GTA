@@ -7,8 +7,7 @@ import { RAIL_H, STATIONS, platformZ, stationX } from '../world/rail';
 import { stopName } from '../world/names';
 import type { TrainCar, TrainSystem } from '../trains/train';
 import type { TramCar, TramSystem } from '../trains/tram';
-import type { RingCar, RingTrain } from '../trains/ringTrain';
-import { ringLine } from '../world/ringLine';
+import type { RingCar, RingLike } from '../trains/ringTrain';
 import type { PlayerStats } from './health';
 
 export interface RidingEnv {
@@ -115,14 +114,16 @@ export function createRiding(env: RidingEnv) {
     }
   }
 
-  /** Am Aufgang einer Ringbahn-Haltestelle: Hinweis und, wenn der Zug dort steht, der Wagen zum Einsteigen. */
-  function ringPrompt(rt: RingTrain, px: number, pz: number): { hint: string; car: RingCar | null } | null {
-    const i = ringLine().stations.findIndex((s) => Math.hypot(s.ex - px, s.ez - pz) < 5);
-    if (i < 0) return null;
-    const name = ringLine().stations[i].name;
-    const here = rt.waitingAt(i);
-    return here ? { hint: `B: mit der Ringbahn fahren · ${name}`, car: here.cars[1] }
-      : { hint: `${name} – der Zug kommt in etwa ${Math.max(5, Math.round(rt.eta(i) / 5) * 5)} s`, car: null };
+  /** Am Aufgang einer Ring- oder Regionalbahn-Haltestelle: Hinweis und, wenn der Zug dort steht, der Wagen zum Einsteigen. */
+  function ringPrompt(trains: readonly RingLike[], px: number, pz: number): { hint: string; car: RingCar | null } | null {
+    for (const rt of trains) {
+      const i = rt.stations.findIndex((s) => Math.hypot(s.ex - px, s.ez - pz) < 5);
+      if (i < 0) continue;
+      const name = rt.stations[i].name, here = rt.waitingAt(i);
+      return here ? { hint: `B: mit ${rt.label} fahren · ${name}`, car: here.cars[1] }
+        : { hint: `${name} (${rt.label}) – der Zug kommt in etwa ${Math.max(5, Math.round(rt.eta(i) / 5) * 5)} s`, car: null };
+    }
+    return null;
   }
 
   /** Mitfahrt in der Ringbahn: Aussteigen an jeder Haltestelle, unten am Aufgang. */
@@ -130,7 +131,7 @@ export function createRiding(env: RidingEnv) {
     const rt = car.train;
     env.player().position.set(car.x, car.group.position.y, car.z);
     const at = rt.atStation, nx = rt.nextStop;
-    env.hint((at ? `B: aussteigen (${at.name})` : `In der Ringbahn – nächster Halt ${nx.name} in ${Math.round(nx.dist)} m`) + ' · Y: Zeitraffer (halten)');
+    env.hint((at ? `B: aussteigen (${at.name})` : `In der ${rt.label} – nächster Halt ${nx.name} in ${Math.round(nx.dist)} m`) + ' · Y: Zeitraffer (halten)');
     if (pressed.has('KeyB') && at) {
       const out = Math.atan2(-at.ex, -at.ez); // Richtung Stadt
       getOut(at.ex + Math.sin(out) * 3, at.ez + Math.cos(out) * 3, out);

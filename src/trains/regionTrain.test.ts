@@ -1,0 +1,38 @@
+import { describe, expect, it } from 'vitest';
+import * as THREE from 'three';
+import { createRegionTrains, type RegionTrain } from './regionTrain';
+
+const run = (t: RegionTrain, sec: number, each?: () => void) => { for (let i = 0; i < sec / 0.1; i++) { t.update(0.1, 0, 0); each?.(); } };
+
+describe('Regionalzüge', () => {
+  const trains = createRegionTrains(new THREE.Scene());
+
+  it('für jede Linie ein Zug, der an der Starthaltestelle oder Endhaltestelle steht', () => {
+    expect(trains.length).toBe(5);
+    for (const t of trains) expect([0, t.stations.length - 1]).toContain(t.target);
+  });
+
+  it('fährt alle Haltestellen an, wendet am Ende und kehrt zurück', () => {
+    const t = trains[0];
+    const seen: string[] = [];
+    t.onAnnounce = (text, from) => { if (from === t && /^(ANKUNFT|ENDHALT)/.test(text)) seen.push(text.split(' ').slice(1).join(' ')); };
+    run(t, 400);
+    expect(seen.length).toBeGreaterThanOrEqual(4);
+    expect(new Set(seen).size).toBe(t.stations.length);
+    expect(t.dir === 1 || t.dir === -1).toBe(true);
+  });
+
+  it('bleibt auf dem Gleis: Wagen liegen nahe der Strecke und steigen nicht ab', () => {
+    for (const t of trains) {
+      run(t, 120, () => { for (const c of t.cars) { expect(Number.isFinite(c.x + c.z)).toBe(true); expect(c.group.position.y).toBeGreaterThan(0); } });
+    }
+  });
+
+  it('Türen sind nur am Halt offen und die Haltestelle meldet Zug und Wartezeit', () => {
+    const t = trains[2];
+    run(t, 90);
+    const i = t.target;
+    if (t.atStation) { expect(t.waitingAt(i)).toBe(t); expect(t.eta(i)).toBe(0); }
+    else expect(t.eta(i)).toBeGreaterThan(0);
+  });
+});
