@@ -849,6 +849,110 @@ function addShopExtras(group: THREE.Group, kind: ShopKind) {
   group.add(new THREE.Mesh(merge(p.filter(Boolean)), vcMat));
 }
 
+/**
+ * Flughafen-Terminal: Abfertigung mit Schalter und zwei Check-in-Tresen mit Gepäckband, Abflug- und Ankunftstafel, Sicherheitskontrolle
+ * (Röntgenband, Metalldetektor, Wannen), Duty-Free-Regal, Wartereihen am Gate, Panoramafenster, Gepäckwagen, Infosäule.
+ */
+function addTerminalHall(group: THREE.Group) {
+  const { hx, hz, h } = ROOM;
+  const blue = 0x1f5fbf, dark = 0x2a2c30, steel = 0x9aa0a6, white = 0xf4f6f8, yel = 0xf2c200, red = 0xc8281c;
+  const p: Geo[] = [];
+  group.add(canvasPlane(hx * 2 - 0.1, hz * 2 - 0.1, 256, 256, (g) => {
+    g.fillStyle = '#c9c6bd'; g.fillRect(0, 0, 256, 256);
+    for (let a = 0; a < 4; a++) for (let b = 0; b < 4; b++) { g.fillStyle = (a + b) % 2 ? '#d6d3ca' : '#bdbab0'; g.fillRect(a * 64, b * 64, 64, 64); }
+    g.strokeStyle = '#a7a499'; g.lineWidth = 2; for (let k = 0; k <= 4; k++) { g.beginPath(); g.moveTo(k * 64, 0); g.lineTo(k * 64, 256); g.moveTo(0, k * 64); g.lineTo(256, k * 64); g.stroke(); }
+  }, 0, 0.115, 0, { rotX: -Math.PI / 2, repeat: [3, 2] }));
+  // Hauptschalter: blau mit weißer Platte, Waage, Bildschirm, Boardingkarten-Drucker
+  p.push(vbox(5.4, 1.05, 0.9, 0, 0.55, CLERK_Z + 1.5, blue), vbox(5.6, 0.1, 1.1, 0, 1.1, CLERK_Z + 1.5, white), vbox(5.4, 0.1, 0.03, 0, 0.78, CLERK_Z + 1.96, yel));
+  p.push(vbox(0.5, 0.34, 0.04, 1.4, 1.4, CLERK_Z + 0.75, 0x14171c), vbox(0.4, 0.12, 0.26, -1.6, 1.17, CLERK_Z + 1.5, dark), vbox(0.6, 0.05, 0.5, -0.4, 1.15, CLERK_Z + 1.5, steel), vbox(0.25, 0.1, 0.18, 2.1, 1.17, CLERK_Z + 1.5, dark));
+  group.add(glowBox(0.44, 0.27, 0.01, 0x5a8aa8, 1.4, 1.4, CLERK_Z + 0.78));
+  // Wandsockel, Decke, Leuchten
+  p.push(vbox(hx * 2 - 0.04, 1.0, 0.06, 0, 0.6, -hz + 0.05, 0x7a8088), vbox(0.06, 1.0, hz * 2 - 0.04, -hx + 0.05, 0.6, 0, 0x7a8088), vbox(0.06, 1.0, hz * 2 - 0.04, hx - 0.05, 0.6, 0, 0x7a8088));
+  for (const s of [-1, 1]) p.push(vbox(hx - 1.2, 1.0, 0.06, s * (hx / 2 + 0.6), 0.6, hz - 0.05, 0x7a8088));
+  for (const z of [-3.4, 0.4, 3.8]) p.push(vbox(hx * 2 - 0.1, 0.2, 0.3, 0, h - 0.12, z, 0x8a9096));
+  for (const [x, z] of [[-4.6, -1.6], [4.6, -1.6], [-4.6, 2.2], [4.6, 2.2], [0, 3.8], [0, -3.6]] as const) group.add(glowBox(1.8, 0.05, 0.4, 0xf2f8ff, x, h - 0.26, z));
+  // Zwei Check-in-Tresen mit Gepäckband, Bildschirmen und Hängeschild (A links, B rechts)
+  for (const [sx, name] of [[-1, 'A'], [1, 'B']] as const) {
+    const x = sx * 5.8, z = -4.3;
+    p.push(vbox(2.4, 1.0, 0.8, x, 0.55, z, 0xe8ecef), vbox(2.5, 0.06, 0.9, x, 1.08, z, blue), vbox(1.6, 0.25, 0.6, x, 0.3, z + 0.9, dark), vbox(1.6, 0.04, 0.5, x, 0.45, z + 0.9, steel));
+    p.push(vbox(0.4, 0.3, 0.04, x - 0.6, 1.4, z - 0.2, 0x14171c), vbox(0.4, 0.3, 0.04, x + 0.6, 1.4, z - 0.2, 0x14171c));
+    group.add(glowBox(0.34, 0.24, 0.01, 0x5a8aa8, x - 0.6, 1.4, z - 0.17), glowBox(0.34, 0.24, 0.01, 0x5a8aa8, x + 0.6, 1.4, z - 0.17));
+    p.push(vbox(0.04, 0.7, 0.04, x - 0.9, h - 0.45, z + 0.5, dark), vbox(0.04, 0.7, 0.04, x + 0.9, h - 0.45, z + 0.5, dark));
+    group.add(canvasPlane(1.9, 0.5, 190, 50, (g) => { g.fillStyle = '#1f5fbf'; g.fillRect(0, 0, 190, 50); g.fillStyle = '#fff'; g.font = '700 26px sans-serif'; g.textAlign = 'center'; g.fillText('CHECK-IN ' + name, 95, 35); }, x, h - 0.6, z + 0.5, { rotY: 0 }));
+  }
+  // Abflug- und Ankunftstafel (hoch an den Seitenwänden)
+  const tafel = (title: string, rows: string[][], x: number, rot: number) => group.add(canvasPlane(4.4, 1.5, 440, 150, (g) => {
+    g.fillStyle = '#0c1830'; g.fillRect(0, 0, 440, 150); g.fillStyle = '#ffd23a'; g.font = '700 18px monospace'; g.textAlign = 'left'; g.fillText(title, 14, 22);
+    g.fillStyle = '#e8edf2'; g.font = '600 17px monospace'; rows.forEach((r, i) => { g.fillText(r[0], 14, 50 + i * 24); g.fillText(r[1], 90, 50 + i * 24); g.fillText(r[2], 330, 50 + i * 24); g.fillStyle = r[3] === 'pünktlich' ? '#6fe09a' : '#ffb347'; g.font = '600 12px monospace'; g.fillText(r[3], 370, 50 + i * 24); g.font = '600 17px monospace'; g.fillStyle = '#e8edf2'; });
+  }, x, 3.25, -1.2, { rotY: rot }));
+  tafel('ABFLUG', [['07:10', 'Hafenstadt', 'G1', 'pünktlich'], ['07:45', 'Inselhorn', 'G2', 'pünktlich'], ['08:20', 'Nordwacht', 'G1', 'verspätet'], ['09:05', 'Hauptstadt', 'G3', 'pünktlich']], hx - 0.07, -Math.PI / 2);
+  tafel('ANKUNFT', [['06:55', 'Hafenstadt', 'B1', 'pünktlich'], ['07:30', 'Südküste', 'B2', 'verspätet'], ['08:00', 'Inselhorn', 'B1', 'pünktlich'], ['08:40', 'Nordwacht', 'B2', 'pünktlich']], -hx + 0.07, Math.PI / 2);
+  // Sicherheitskontrolle vorn rechts: Röntgenband mit Tunnel, Wannen, Metalldetektor-Rahmen, Absperrband
+  p.push(vbox(1.0, 0.85, 3.0, 6.4, 0.5, 2.9, 0x3a3f46), vbox(0.9, 0.04, 3.0, 6.4, 0.94, 2.9, 0x1a1a1c), vbox(1.0, 0.95, 1.0, 6.4, 1.45, 2.3, 0x4a5058), vbox(0.7, 0.65, 0.06, 6.4, 1.4, 1.78, 0x14171c));
+  for (let k = 0; k < 3; k++) p.push(vbox(0.55, 0.08, 0.4, 6.4, 1.0 + k * 0.08, 3.9, 0x8a9096));
+  for (const dx of [-0.55, 0.55]) p.push(vbox(0.1, 2.1, 0.1, 5.4 + dx, 1.15, 4.9, 0x9aa0a6)); p.push(vbox(1.2, 0.12, 0.14, 5.4, 2.2, 4.9, 0x9aa0a6));
+  group.add(glowBox(0.5, 0.06, 0.02, 0x3aff7a, 5.4, 2.2, 4.82));
+  for (const [x, z] of [[4.4, 1.5], [4.4, 3.2], [4.4, 4.9]] as const) p.push(vcyl(0.04, 0.04, 0.95, x, 0.12, z, steel, 8), vbox(0.1, 0.1, 0.1, x, 1.07, z, red));
+  for (const z of [2.35, 4.05]) p.push(vbox(0.02, 0.06, 1.7, 4.4, 0.95, z, red));
+  group.add(canvasPlane(1.3, 0.45, 130, 45, (g) => { g.fillStyle = '#ffd23a'; g.fillRect(0, 0, 130, 45); g.fillStyle = '#1a1a1c'; g.font = '700 22px sans-serif'; g.textAlign = 'center'; g.fillText('SICHERHEIT', 65, 31); }, 5.4, 3.3, 4.9, { rotY: 0 }));
+  // Duty-Free-Regal an der linken Wand mit Flaschen und Parfümschachteln, Beleuchtung
+  p.push(vbox(0.6, 2.1, 2.2, -hx + 0.4, 1.15, -0.2, 0x3a3f46));
+  for (const y of [0.5, 1.0, 1.5, 2.0]) { p.push(vbox(0.55, 0.04, 2.1, -hx + 0.42, y, -0.2, steel)); for (let k = 0; k < 6; k++) p.push(y < 1.2 ? vcyl(0.08, 0.06, 0.32, -hx + 0.5, y + 0.04, -1.0 + k * 0.36, [0x2a6a4a, 0x7a2a2a, 0xc9a227][k % 3], 8) : vbox(0.2, 0.24, 0.22, -hx + 0.5, y + 0.04, -1.0 + k * 0.36, [0xe8d8c0, 0xd8a0b0, 0xa0c0d8][k % 3])); }
+  group.add(glowBox(0.04, 2.0, 2.1, 0xfff0d8, -hx + 0.1, 1.2, -0.2));
+  group.add(canvasPlane(1.8, 0.45, 180, 45, (g) => { g.fillStyle = '#1a1a1c'; g.fillRect(0, 0, 180, 45); g.fillStyle = '#e8c64a'; g.font = '700 24px serif'; g.textAlign = 'center'; g.fillText('DUTY FREE', 90, 32); }, -hx + 0.07, 2.25, -0.2, { rotY: Math.PI / 2 }));
+  // Wartereihen am Gate (drei Reihen, vorn links) und Infosäule, Gepäckwagen am Eingang
+  for (const z of [1.6, 2.8, 4.0]) { p.push(vbox(2.4, 0.07, 0.42, -5.5, 0.5, z, 0x3a4a5a), vbox(2.4, 0.5, 0.06, -5.5, 0.78, z + 0.2, 0x3a4a5a), vbox(0.06, 0.4, 0.06, -6.6, 0.3, z, dark), vbox(0.06, 0.4, 0.06, -4.4, 0.3, z, dark)); for (const dx of [-0.8, 0.8]) p.push(vbox(0.04, 0.35, 0.04, -5.5 + dx, 0.6, z, steel)); }
+  p.push(vbox(0.5, 1.8, 0.5, 3.4, 1.0, 3.6, 0x2a3a5a), vbox(0.4, 0.5, 0.04, 3.4, 1.55, 3.34, 0x14171c), vbox(0.54, 0.08, 0.54, 3.4, 1.95, 3.6, yel));
+  group.add(glowBox(0.34, 0.4, 0.01, 0x6fb0e0, 3.4, 1.55, 3.33));
+  for (const dz of [0, 0.55]) p.push(vbox(0.6, 0.06, 0.5, -2.5, 0.3 + dz * 0.1, 4.6 + dz, steel), vbox(0.04, 0.8, 0.5, -2.8, 0.7, 4.6 + dz, steel), vbox(0.6, 0.04, 0.04, -2.5, 1.1, 4.6 + dz, dark), vcyl(0.04, 0.04, 0.06, -2.7, 0.12, 4.6 + dz, dark, 6), vcyl(0.04, 0.04, 0.06, -2.3, 0.12, 4.6 + dz, dark, 6));
+  // Panoramafenster an der rechten Wand hinten und Pflanzen
+  group.add(canvasPlane(3.0, 1.6, 300, 160, (g) => {
+    const gr = g.createLinearGradient(0, 0, 0, 160); gr.addColorStop(0, '#7ab8e8'); gr.addColorStop(0.7, '#cfe6f6'); gr.addColorStop(0.7, '#8a8d92'); gr.addColorStop(1, '#6a6d72'); g.fillStyle = gr; g.fillRect(0, 0, 300, 160);
+    g.fillStyle = '#e8ecef'; g.fillRect(70, 92, 150, 14); g.beginPath(); g.moveTo(140, 92); g.lineTo(200, 60); g.lineTo(210, 60); g.lineTo(190, 92); g.fill(); g.fillStyle = '#2f6fb5'; g.fillRect(70, 98, 150, 3); g.fillRect(210, 70, 10, 24);
+    g.strokeStyle = '#4a4d52'; g.lineWidth = 6; g.strokeRect(0, 0, 300, 160); g.beginPath(); g.moveTo(100, 0); g.lineTo(100, 160); g.moveTo(200, 0); g.lineTo(200, 160); g.stroke();
+  }, hx - 0.07, 2.3, -3.8, { rotY: -Math.PI / 2 }));
+  p.push(vbox(0.5, 0.4, 0.5, hx - 0.9, 0.3, hz - 1.2, 0x6a4a2a), vbox(0.4, 0.8, 0.4, hx - 0.9, 0.9, hz - 1.2, 0x2f6a3a), vbox(0.5, 0.4, 0.5, -hx + 0.8, 0.3, hz - 0.8, 0x6a4a2a), vbox(0.4, 0.8, 0.4, -hx + 0.8, 0.9, hz - 0.8, 0x2f6a3a), vbox(1.8, 0.015, 1.0, 0, 0.127, 5.0, 0x2a2c30));
+  // Wegweiser zu den Gates (Boden) und Uhr
+  for (let k = 0; k < 7; k++) p.push(vbox(0.7, 0.02, 0.18, 0, 0.12, 4.6 - k * 0.9, 0x2f80e0));
+  group.add(canvasPlane(0.6, 0.6, 100, 100, (g) => { g.fillStyle = '#f4f6f8'; g.beginPath(); g.arc(50, 50, 47, 0, 7); g.fill(); g.strokeStyle = '#2a2c30'; g.lineWidth = 5; g.stroke(); g.lineWidth = 4; g.beginPath(); g.moveTo(50, 50); g.lineTo(50, 22); g.moveTo(50, 50); g.lineTo(70, 58); g.stroke(); }, -3.4, 3.3, -hz + 0.07, {}));
+  group.add(new THREE.Mesh(merge(p), vcMat));
+}
+
+/**
+ * Tower-Kanzel: Radarkonsolen, Lagekarte und Anflugschirm, Flugstreifen-Regal, Funkgeräte, Windanzeiger, Karten-Tisch, Fernglas, Drehstühle,
+ * rundum Fenster mit Blick über das Vorfeld.
+ */
+function addTowerRoom(group: THREE.Group) {
+  const { hx, hz, h } = ROOM;
+  const dark = 0x2a2c30, steel = 0x9aa0a6, blue = 0x2f80e0, white = 0xf4f6f8;
+  const p: Geo[] = [];
+  group.add(canvasPlane(hx * 2 - 0.1, hz * 2 - 0.1, 128, 128, (g) => { g.fillStyle = '#4a525c'; g.fillRect(0, 0, 128, 128); g.fillStyle = '#434a54'; for (let a = 0; a < 4; a++) for (let b = 0; b < 4; b++) if ((a + b) % 2) g.fillRect(a * 32, b * 32, 32, 32); }, 0, 0.115, 0, { rotX: -Math.PI / 2, repeat: [3, 2] }));
+  // Lotsentresen mit Mikrofon, Tasten, Bildschirmen
+  p.push(vbox(5.4, 1.05, 0.9, 0, 0.55, CLERK_Z + 1.5, blue), vbox(5.6, 0.1, 1.1, 0, 1.1, CLERK_Z + 1.5, 0x2a2e34), vbox(0.03, 0.5, 0.03, -1.2, 1.4, CLERK_Z + 1.4, steel), vbox(0.12, 0.08, 0.12, -1.2, 1.67, CLERK_Z + 1.4, dark), vbox(0.5, 0.34, 0.04, 1.4, 1.4, CLERK_Z + 0.75, 0x14171c), vbox(0.4, 0.04, 0.3, 0.2, 1.16, CLERK_Z + 1.5, dark));
+  for (let k = 0; k < 6; k++) p.push(vbox(0.1, 0.03, 0.1, -0.4 + k * 0.18, 1.17, CLERK_Z + 1.55, [0x3aff7a, 0xff3a2a, 0xf2c200][k % 3]));
+  group.add(glowBox(0.44, 0.27, 0.01, 0x2a8a4a, 1.4, 1.4, CLERK_Z + 0.78));
+  // Rundum-Fensterband: Seitenwände und Vorderwand mit Himmel und Blick auf Vorfeld
+  const view = (g: CanvasRenderingContext2D, w: number, hh: number) => { const gr = g.createLinearGradient(0, 0, 0, hh); gr.addColorStop(0, '#6aa8e0'); gr.addColorStop(0.62, '#d6ecfa'); gr.addColorStop(0.62, '#9a9da2'); gr.addColorStop(1, '#7a7d82'); g.fillStyle = gr; g.fillRect(0, 0, w, hh); g.fillStyle = '#e8ecef'; g.fillRect(w * 0.25, hh * 0.62, w * 0.4, hh * 0.08); g.fillStyle = '#2f6fb5'; g.fillRect(w * 0.55, hh * 0.5, w * 0.05, hh * 0.15); g.strokeStyle = '#3a3d42'; g.lineWidth = 5; g.strokeRect(0, 0, w, hh); for (let k = 1; k < 3; k++) { g.beginPath(); g.moveTo((w * k) / 3, 0); g.lineTo((w * k) / 3, hh); g.stroke(); } };
+  for (const sx of [-1, 1]) group.add(canvasPlane(7.2, 1.5, 360, 75, (g) => view(g, 360, 75), sx * (hx - 0.05), 2.5, 0, { rotY: -sx * Math.PI / 2 }));
+  group.add(canvasPlane(4.8, 1.4, 240, 70, (g) => view(g, 240, 70), 5.2, 2.6, hz - 0.07, { rotY: Math.PI }));
+  group.add(canvasPlane(4.8, 1.4, 240, 70, (g) => view(g, 240, 70), -5.2, 2.6, hz - 0.07, { rotY: Math.PI }));
+  // Konsolen hinter dem Lotsen: drei Radar- und Wetterschirme, Funkgestell, Flugstreifen-Regal
+  for (let k = 0; k < 3; k++) { p.push(vbox(1.8, 0.9, 0.8, -4.2 + k * 4.2, 0.55, -hz + 0.9, 0x2a2e34), vbox(1.7, 0.06, 0.7, -4.2 + k * 4.2, 1.03, -hz + 0.9, 0x3a3f46)); group.add(glowBox(1.5, 0.8, 0.05, [0x2a8a4a, 0x2a6a9a, 0x2a8a4a][k], -4.2 + k * 4.2, 1.5, -hz + 1.3)); }
+  for (const sx of [-1, 1]) p.push(vbox(0.9, 2.0, 0.5, sx * 6.9, 1.1, -hz + 0.4, 0x3a3f46)); for (let r = 0; r < 6; r++) for (const sx of [-1, 1]) p.push(vbox(0.7, 0.14, 0.04, sx * 6.9, 0.4 + r * 0.3, -hz + 0.66, dark), vbox(0.06, 0.06, 0.02, sx * 6.9 - 0.2, 0.4 + r * 0.3, -hz + 0.69, r % 2 ? 0x3aff7a : 0xff3a2a));
+  p.push(vbox(0.1, 0.7, 1.4, -hx + 0.1, 1.9, -3.6, 0x4a4036));
+  for (let k = 0; k < 8; k++) p.push(vbox(0.04, 0.5, 0.1, -hx + 0.16, 1.9, -4.1 + k * 0.14, [0xf2f2e8, 0xf2c200, 0xc8281c, 0x2f80e0][k % 4]));
+  // Karten- und Planungstisch links mit Flughafenplan, zwei Drehstühle
+  p.push(vbox(2.4, 0.08, 1.2, -4.6, 0.88, 2.2, 0x6a5a3a), vbox(0.08, 0.85, 0.08, -5.7, 0.45, 1.7, dark), vbox(0.08, 0.85, 0.08, -3.5, 0.45, 1.7, dark), vbox(0.08, 0.85, 0.08, -5.7, 0.45, 2.7, dark), vbox(0.08, 0.85, 0.08, -3.5, 0.45, 2.7, dark));
+  group.add(canvasPlane(2.2, 1.0, 220, 100, (g) => { g.fillStyle = '#e8e4d0'; g.fillRect(0, 0, 220, 100); g.fillStyle = '#4a4d52'; g.fillRect(20, 40, 180, 12); g.fillRect(40, 62, 140, 8); g.fillStyle = '#8a8d92'; g.fillRect(70, 76, 90, 14); g.fillStyle = '#c8281c'; g.fillRect(150, 22, 8, 8); g.fillStyle = '#2a2c30'; g.font = '700 11px sans-serif'; g.fillText('09', 8, 50); g.fillText('27', 196, 50); }, -4.6, 0.93, 2.2, { rotX: -Math.PI / 2 }));
+  for (const sx of [-1, 1]) { const x = sx * 3.2, z = 3.6; p.push(vcyl(0.3, 0.3, 0.08, x, 0.5, z, dark, 12), vcyl(0.04, 0.04, 0.4, x, 0.12, z, steel, 8), vbox(0.5, 0.5, 0.08, x, 0.9, z + 0.28, dark), vcyl(0.28, 0.28, 0.04, x, 0.12, z, steel, 12)); }
+  // Windsack-Anzeige (Windrichtung und -stärke) und Wetterstation an der rechten Wand, Fernglas am Fenster
+  group.add(canvasPlane(1.2, 1.2, 120, 120, (g) => { g.fillStyle = '#10202c'; g.fillRect(0, 0, 120, 120); g.strokeStyle = '#6fe0a0'; g.lineWidth = 3; g.beginPath(); g.arc(60, 60, 44, 0, 7); g.stroke(); g.fillStyle = '#6fe0a0'; g.font = '700 14px sans-serif'; g.textAlign = 'center'; g.fillText('N', 60, 24); g.fillText('S', 60, 106); g.beginPath(); g.moveTo(60, 60); g.lineTo(88, 36); g.stroke(); g.font = '700 16px sans-serif'; g.fillText('12 kt', 60, 74); }, hx - 0.07, 1.7, 2.9, { rotY: -Math.PI / 2 }));
+  p.push(vbox(0.2, 0.2, 0.3, hx - 0.5, 1.05, 1.0, dark), vcyl(0.06, 0.06, 0.3, hx - 0.5, 1.12, 0.9, 0x4a4f55, 8), vcyl(0.06, 0.06, 0.3, hx - 0.5, 1.12, 1.1, 0x4a4f55, 8));
+  p.push(vcyl(0.1, 0.1, 0.04, 3.2, h - 0.04, 1.0, white, 12), vbox(0.5, 0.4, 0.5, hx - 0.9, 0.3, hz - 1.2, 0x6a4a2a), vbox(0.4, 0.8, 0.4, hx - 0.9, 0.9, hz - 1.2, 0x2f6a3a));
+  group.add(canvasPlane(2.0, 0.5, 200, 50, (g) => { g.fillStyle = '#0c1830'; g.fillRect(0, 0, 200, 50); g.fillStyle = '#ffd23a'; g.font = '700 22px monospace'; g.textAlign = 'center'; g.fillText('TOWER  118.3', 100, 34); }, 0, 3.55, -hz + 0.07, {}));
+  group.add(new THREE.Mesh(merge(p), vcMat));
+}
+
 /** Einrichtungen: Tresen mit Schalterkraft und Ausstattung je Art (Krankenbetten, Zellen, Kartentisch, Abflugtafel). */
 function addServiceRoom(group: THREE.Group, kind: 'bank' | 'hospital' | 'prison' | 'police' | 'military' | 'airport' | 'realtor' | 'tower' | 'hangar' | 'barracks' | 'armory' | 'infirmary' | 'hotel' | 'bounty') {
   const { hx, hz } = ROOM;
@@ -1273,7 +1377,9 @@ export function buildInterior(kind: ShopKind): Interior {
   else if (kind === 'gun') addGunRoom(group);
   else if (kind === 'garage') addGarageRoom(group);
   else if (kind === 'hospital') addHospitalRoom(group);
-  else if (kind === 'bank' || kind === 'prison' || kind === 'police' || kind === 'military' || kind === 'airport' || kind === 'realtor' || kind === 'tower' || kind === 'hangar' || kind === 'barracks' || kind === 'armory' || kind === 'infirmary' || kind === 'hotel' || kind === 'bounty') addServiceRoom(group, kind);
+  else if (kind === 'airport') addTerminalHall(group);
+  else if (kind === 'tower') addTowerRoom(group);
+  else if (kind === 'bank' || kind === 'prison' || kind === 'police' || kind === 'military' || kind === 'realtor' || kind === 'hangar' || kind === 'barracks' || kind === 'armory' || kind === 'infirmary' || kind === 'hotel' || kind === 'bounty') addServiceRoom(group, kind);
   else if (kind === 'fire') addFireRoom(group);
   else if (kind === 'rescue') addRescueRoom(group);
   else if (kind === 'station') addStationHall(group);
