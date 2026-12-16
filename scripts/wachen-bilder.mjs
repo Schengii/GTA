@@ -29,7 +29,7 @@ const inside = async (kind, pr, shots) => {
   const iy = -300, { x, z } = pr;
   for (const [n, c] of shots) await look(`${kind}-innen-${n}`, c.map((v, i) => (i % 3 === 0 ? x + v : i % 3 === 1 ? iy + v : z + v)));
 };
-for (const kind of ['police', 'fire']) {
+for (const kind of (process.env.KINDS ?? 'police,fire').split(',')) {
   const pr = await find(kind);
   console.log(kind, JSON.stringify(pr));
   if (!pr) continue;

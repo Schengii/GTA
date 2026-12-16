@@ -55,11 +55,11 @@ export function homeMenuHtml(title: string, labels: readonly string[], msg: stri
     `<div class="sh-msg">${esc(msg)}</div><div class="sh-hint">Zifferntaste: wählen · E/Esc: ${mainPage ? 'schließen' : 'zurück'}</div>`;
 }
 
-const CLERK_HINT: Partial<Record<ShopKind, string>> = { airport: 'E: Schalter (Rundflüge)', tower: 'E: Fluglotse (Wetter, Uhrzeit)', hangar: 'E: Mechaniker (Maschinen, Kauf)', bank: 'E: Schalter (Konto, Einzahlen, Abheben)', hospital: 'E: Ärztin (Behandlung, Patienten)', kiosk: 'E: Kasse (Tankrechnung, Snacks)', police: 'E: Wachtmeister (Verwarngeld, Sich stellen, Weste)', prison: 'E: Wärter (Anwalt, Kaution)', hotel: 'E: Rezeption (Zimmer, Suite)', realtor: 'E: Makler (Immobilien, Unternehmen)', office: 'E: Schreibtisch (Taxi-Zentrale)', gym: 'E: Trainingsplan (Krafttraining)', library: 'E: Lesepult (Lesen)', church: 'E: Opferstock (Spende)', bounty: 'E: Vermittler (Aufträge, Freikauf)', fire: 'E: Wachabteilung (Erste Hilfe, Schutzanzug)' };
+const CLERK_HINT: Partial<Record<ShopKind, string>> = { airport: 'E: Schalter (Rundflüge)', tower: 'E: Fluglotse (Wetter, Uhrzeit)', hangar: 'E: Mechaniker (Maschinen, Kauf)', bank: 'E: Schalter (Konto, Einzahlen, Abheben)', hospital: 'E: Ärztin (Behandlung, Patienten)', kiosk: 'E: Kasse (Tankrechnung, Snacks)', police: 'E: Wachtmeister (Verwarngeld, Sich stellen, Weste)', prison: 'E: Wärter (Anwalt, Kaution)', hotel: 'E: Rezeption (Zimmer, Suite)', realtor: 'E: Makler (Immobilien, Unternehmen)', office: 'E: Schreibtisch (Taxi-Zentrale)', gym: 'E: Trainingsplan (Krafttraining)', library: 'E: Lesepult (Lesen)', church: 'E: Opferstock (Spende)', bounty: 'E: Vermittler (Aufträge, Freikauf)', fire: 'E: Wachabteilung (Erste Hilfe, Schutzanzug)', rescue: 'E: Rettungsassistent (Erstversorgung, Verbandskasten)' };
 
 /** Was man an der Tür verlässt, je Gebäudeart (sonst „Gebäude“). */
 const EXIT_NAME: Partial<Record<ShopKind, string>> = {
-  bounty: 'Büro', fire: 'Feuerwache',
+  bounty: 'Büro', fire: 'Feuerwache', rescue: 'Rettungswache',
   kiosk: 'Laden', food: 'Laden', gun: 'Laden', jewelry: 'Laden', market: 'Laden', realtor: 'Büro', dealer: 'Autohaus', garage: 'Werkstatt',
   bank: 'Bank', hospital: 'Krankenhaus', infirmary: 'Sanitätsstation', police: 'Wache', prison: 'Gefängnis', home: 'Wohnung', house: 'Wohnung',
   office: 'Büro', school: 'Schule', kinder: 'Kindergarten', church: 'Kirche', library: 'Bibliothek', cafe: 'Café', gym: 'Fitnessstudio', hotel: 'Hotel', airport: 'Terminal',

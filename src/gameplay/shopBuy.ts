@@ -73,6 +73,12 @@ export function buy(kind: ShopKind, index: number, ctx: ShopCtx): BuyResult {
     pay(); stats.heal(60);
     return { ok: true, msg: 'Die Sanitäter der Wache versorgen dich.' };
   }
+  if (kind === 'rescue') {
+    if (index === 2) { pay(); return { ok: true, msg: 'Der Rettungsdienst bedankt sich für die Spende.' }; }
+    if (stats.health >= stats.maxHealth) return { ok: false, msg: 'Dir fehlt nichts.' };
+    pay(); stats.heal(index === 1 ? stats.maxHealth : 60);
+    return { ok: true, msg: index === 1 ? 'Der Rettungsassistent versorgt dich vollständig.' : 'Der Rettungsassistent legt dir einen Verband an.' };
+  }
   if (kind === 'police') {
     if (index === 2) {
       if (stats.armor >= 100) return { ok: false, msg: 'Deine Weste ist noch intakt.' };
