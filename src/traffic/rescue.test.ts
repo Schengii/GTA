@@ -210,7 +210,7 @@ describe('Verstärkung und Großschadenslage', () => {
 describe('Vollsperrung bei Unfällen mit mehreren Fahrzeugen', () => {
   afterEach(() => { roadClosure.at = null; });
   it('zwei Wracks auf einer Straße: gesperrt mit Umleitung, bis beide abgeschleppt sind', () => {
-    restore = seedRandom(4);
+    restore = seedRandom(6);
     const scene = new THREE.Scene(), vehicles: Vehicle[] = [], notices: string[] = [];
     const c = intersectionCenter(0, 0);
     let i = 0;
