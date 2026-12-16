@@ -286,6 +286,11 @@ export function carveRail(data: ChunkData, cx: number, cz: number) {
           for (const s of [-0.72, 0.72]) { P(gx, H + 0.08, zt + s, ROAD, 0.25, 0.1, 0x6e7378); P(gx, H + 0.33, zt + s, ROAD, 0.03, 0.08, 0xc3c7cc); }
           P(gx, H + 5.5, zt, ROAD + 0.2, 0.05, 0.05, 0x22262a); // Fahrdraht über den Übergang
         }
+        // Haltelinien (je Fahrspur vor der Schranke, Rechtsverkehr) und Sperrmarkierung: Zickzacklinie auf der Anfahrt
+        for (const [lx, lz, dir] of [[gx - 3.5, zc - STOP_LINE - 0.4, -1], [gx + 3.5, zc + RAIL_SPAN + STOP_LINE + 0.4, 1]] as const) {
+          P(lx, 0.02, lz, 6.2, 0.02, 0.5, 0xf0f0ec);
+          for (let k = 1; k <= 5; k++) P(lx + (k % 2 ? -0.9 : 0.9), 0.02, lz + dir * (1.5 + k * 1.1), 0.18, 0.02, 1.4, 0xe8e4d0);
+        }
         for (const [px, pz] of [[bx + BLOCK - 0.6, zc - STOP_LINE + 1.8], [bx + BLOCK + ROAD + 0.6, zc + RAIL_SPAN + STOP_LINE - 1.8]] as const) {
           P(px, H, pz, 0.12, 3.0, 0.12, 0xdddddd);
           data.colliders.push({ x: px, z: pz, r: 0.14, h: 3.0 });
