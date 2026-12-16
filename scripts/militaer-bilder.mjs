@@ -10,7 +10,7 @@ const p = await b.newPage({ viewport: { width: 1280, height: 720 } });
 const errs = []; p.on('pageerror', (e) => errs.push(e.message));
 await p.goto(`http://localhost:${port}/?seed=1&manual`);
 await p.waitForFunction(() => !!window.__game, null, { timeout: 60000 });
-await p.evaluate(() => { const g = window.__game; g.ui.start(); g.step(0.05); g.police.clear(); g.wanted.clear(); g.setTime(0.5); });
+await p.evaluate((t) => { const g = window.__game; g.ui.start(); g.step(0.05); g.police.clear(); g.wanted.clear(); g.setTime(t); }, Number(process.env.TIME ?? 0.5));
 const settle = (x, z) => p.evaluate(([x, z]) => { const g = window.__game; g.tp(x, z, 0); for (let i = 0; i < 60; i++) g.step(0.05); }, [x, z]);
 const look = async (name, c) => { if (filter && !name.includes(filter)) return; await p.evaluate(`(() => { const g = window.__game; const keep = g.player.position.clone(); g.look(...${JSON.stringify(c)}); g.player.position.copy(keep); g.player.visible = true; })()`); await p.waitForTimeout(250); await p.screenshot({ path: `${dir}/${name}.png` }); };
 const X0 = 3052, Z0 = 60;
@@ -28,6 +28,8 @@ const outside = [
   ['luft', [X0 + 100, 90, 230, X0 + 100, 0, 120]],
   ['vorfeld', [3180, 22, 190, 3235, 3, 120]],
   ['flieger-hallen', [3233, 9, 125, 3233, 5, 88]],
+  ['container', [X0 + 22, 6, 62, X0 + 6, 1.5, 80]],
+  ['tanks', [3140, 5, 140, 3160, 1.5, 152]],
   ['bahn', [3120, 8, 205, 3190, 1, 181]],
 ];
 for (const [n, c] of outside) await look(`aussen-${n}`, c.map((v, i) => (i % 3 === 1 ? v + gy : v)));

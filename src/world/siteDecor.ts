@@ -143,6 +143,22 @@ function fieldLightGeometry(): THREE.BufferGeometry {
   for (const f of FIELD_FLOODS) spots.push(spot(f.x, f.z, 24, 0xfff2c0, 0.6, 0.13));
   return mergeGeometries(spots);
 }
+/** Lichtpfützen der Basis: unter den Mastleuchten und Flutlichtern, nur nachts (Mitte hell, Rand schwarz, additiv). */
+function baseLightGeometry(): THREE.BufferGeometry {
+  const y = baseY();
+  const spot = (x: number, z: number, r: number, k: number) => {
+    const g = new THREE.CircleGeometry(r, 12);
+    g.deleteAttribute('uv'); g.deleteAttribute('normal');
+    g.rotateX(-Math.PI / 2); g.translate(x, y + 0.14, z);
+    const c = new THREE.Color(0xffe8a8).multiplyScalar(k), col = new Float32Array(g.attributes.position.count * 3);
+    col.set([c.r, c.g, c.b]);
+    g.setAttribute('color', new THREE.BufferAttribute(col, 3));
+    return g;
+  };
+  const spots = BASE_LAMPS.map((l) => spot(l.x + l.dx * 4.5, l.z + l.dz * 4.5, 7, 0.4));
+  for (const f of BASE_FLOODS) spots.push(spot(f.x, f.z, 20, 0.4));
+  return mergeGeometries(spots);
+}
 const fieldLightMat = new THREE.MeshBasicMaterial({ vertexColors: true, transparent: true, blending: THREE.AdditiveBlending, depthWrite: false, fog: false });
 
 function airportGeometry(): Geo {
@@ -286,6 +302,7 @@ export class SiteDecor {
   private t = 0;
   /** Bodenlicht des Stadtflughafens, nur bei Dunkelheit sichtbar. */
   private lights: THREE.Mesh | null = null;
+  private baseLights: THREE.Mesh | null = null;
   constructor(private scene: THREE.Scene) {
     this.sites = [
       { cx: (AIRPORT.x0 + AIRPORT.x1) / 2, cz: (AIRPORT.z0 + AIRPORT.z1) / 2, group: null, spin: [], build: () => this.buildAirport() },
@@ -318,13 +335,14 @@ export class SiteDecor {
     const m = new THREE.Mesh(baseGeometry(), decorMat); m.castShadow = true; g.add(m);
     const radar = new THREE.Mesh(radarGeometry(4.5, 0x6b7561), decorMat); radar.position.set(BASE_CORE.x1 - 40, y + 12.3, BASE_CORE.z1 - 48); g.add(radar);
     site.spin.push(radar);
+    this.baseLights = new THREE.Mesh(baseLightGeometry(), fieldLightMat); this.baseLights.renderOrder = 1; g.add(this.baseLights);
     return g;
   }
 
   /** Je Bild: in der Nähe bauen und zeigen, Radar drehen. */
   update(px: number, pz: number, dt: number, night = 0) {
     this.t += dt;
-    if (this.lights) { this.lights.visible = night > 0.05; fieldLightMat.opacity = night; }
+    if (this.lights || this.baseLights) { if (this.lights) this.lights.visible = night > 0.05; if (this.baseLights) this.baseLights.visible = night > 0.05; fieldLightMat.opacity = night; }
     for (const s of this.sites) {
       const near = Math.hypot(px - s.cx, pz - s.cz) < SITE_REACH;
       if (near && !s.group) { s.group = s.build(); this.scene.add(s.group); }
