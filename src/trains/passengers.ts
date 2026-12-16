@@ -31,6 +31,7 @@ export class TrainPassengers {
     const TZ = train.trackZ, pick = () => (train.track > 0 ? -1 : Math.random() < 0.5 ? -1 : 1); // an den weiteren Gleisen nur auf der Seite des Mittelbahnsteigs
     STATIONS.forEach((station, i) => {
       const s = this.st[i], sx = stationX(station);
+      if (!train.service.stops.includes(i)) { s.people.forEach((p) => this.drop(p)); s.people = []; s.active = false; return; } // hier hält die Linie nicht
       const near = Math.abs(sx - px) < 200 && Math.abs(TZ - pz) < 200;
       if (!near && Math.abs(sx - px) > 280) { s.people.forEach((p) => this.drop(p)); s.people = []; s.active = false; return; }
       if (!near) return;

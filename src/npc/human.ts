@@ -109,11 +109,12 @@ export function createHuman(opts: HumanOpts): Human {
   const armL = joint(spine, -B.shoulderX, B.shoulderY - B.spineY), armR = joint(spine, B.shoulderX, B.shoulderY - B.spineY);
   const headJ = joint(spine, 0, B.neckY - B.spineY);
   const kneeL = joint(legL, 0, -B.thigh), kneeR = joint(legR, 0, -B.thigh);
+  const footL = joint(kneeL, 0, -(B.shin - 0.06)), footR = joint(kneeR, 0, -(B.shin - 0.06)); // Knöchel
   const elbowL = joint(armL, 0, -B.upperArm), elbowR = joint(armR, 0, -B.upperArm);
   armL.rotation.order = 'XZY'; armR.rotation.order = 'XZY'; // Drehung um die eigene Oberarmachse zuletzt (ohne y wie XYZ)
-  for (const [g, n] of [[legL, 'legL'], [legR, 'legR'], [kneeL, 'kneeL'], [kneeR, 'kneeR'], [armL, 'armL'], [armR, 'armR'], [elbowL, 'elbowL'], [elbowR, 'elbowR'], [headJ, 'head'], [spine, 'spine']] as const) g.name = n;
-  // Reihenfolge wie BONE: root, head, legL, kneeL, legR, kneeR, armL, elbowL, armR, elbowR, spine
-  bone(headJ); bone(legL); bone(kneeL); bone(legR); bone(kneeR); bone(armL); bone(elbowL); bone(armR); bone(elbowR); bone(spine);
+  for (const [g, n] of [[legL, 'legL'], [legR, 'legR'], [kneeL, 'kneeL'], [kneeR, 'kneeR'], [armL, 'armL'], [armR, 'armR'], [elbowL, 'elbowL'], [elbowR, 'elbowR'], [headJ, 'head'], [spine, 'spine'], [footL, 'footL'], [footR, 'footR']] as const) g.name = n;
+  // Reihenfolge wie BONE: root, head, legL, kneeL, legR, kneeR, armL, elbowL, armR, elbowR, spine, footL, footR
+  bone(headJ); bone(legL); bone(kneeL); bone(legR); bone(kneeR); bone(armL); bone(elbowL); bone(armR); bone(elbowR); bone(spine); bone(footL); bone(footR);
 
   const look: BodyLook = {
     shirt: opts.shirt, pants: opts.pants, skin: opts.skin, hair: opts.hair ?? 0x2a1c12, hairStyle: opts.hairStyle ?? 1,
@@ -338,6 +339,14 @@ export function createHuman(opts: HumanOpts): Human {
         spine.rotation.set(0.15 * buckle, 0, 0); inner.rotation.y = 0; inner.rotation.z = 0;
         applyFallBody();
       } else { legL.rotation.z = 0; legR.rotation.z = 0; }
+      // Füße: flach auf dem Boden (gegen Bein und Knie), beim Abdruck hebt die Ferse, beim Knien liegt der Spann am Boden
+      for (const [leg, knee, ft] of [[legL, kneeL, footL], [legR, kneeR, footR]] as const) {
+        const sum = leg.rotation.x + knee.rotation.x;
+        const lift = THREE.MathUtils.smoothstep(leg.rotation.x, 0.12, 0.55) * (1 - kneelK);
+        let f = THREE.MathUtils.clamp(-sum + 0.55 * lift, -1.1, 1.3);
+        f = f * (1 - fallK) + 0.55 * fallK; // liegend: Füße entspannt gestreckt
+        ft.rotation.x = f + 2.85 * kneelK;
+      }
     },
     handsUp(k: number) { handsK = Math.max(0, Math.min(1, k)); },
     wave(on: boolean) { waving = on; },

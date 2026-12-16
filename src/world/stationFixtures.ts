@@ -1,6 +1,6 @@
 import * as THREE from 'three';
 import { merge, vbox, vcyl } from '../render/vcGeo';
-import { RAIL_H, RAIL_Z, RAIL2_DZ, SERVICES, STATIONS, TRACK_ZS, platformZ, stationX } from './rail';
+import { RAIL_H, RAIL_Z, RAIL2_DZ, SERVICES, STATIONS, TRACK_ZS, nextOnService, platformZ, stationX } from './rail';
 import { formatClock } from '../render/daynight';
 
 /**
@@ -173,7 +173,7 @@ export class StationFixtures {
     this.setSignals((s) => {
       const t = trains[s.track];
       if (!t || t.stopAt !== s.station) return { stopped: false, ready: false, dir: 1 };
-      return { stopped: true, ready: t.dwell < 4, dir: departDir(t) };
+      return { stopped: true, ready: t.dwell < 4, dir: nextOnService(SERVICES[s.track], t.target, t.dir).dir };
     });
   }
 }
