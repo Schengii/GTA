@@ -8,7 +8,7 @@ import { nightUniform } from './daynight';
  */
 export type ShopStyle = 'shopfood' | 'shopgun' | 'shopgarage' | 'shopdealer';
 /** `detour`: gelbes Umleitungsschild, Text 'l', 'r' oder 's' = Pfeil links, rechts, geradeaus; `accident`: Warndreieck mit Zusatz „Unfall“. */
-export type LabelStyle = 'street' | 'number' | 'poster' | 'speed' | 'work' | 'closed' | 'police' | 'warn' | 'parking' | 'track' | 'ground' | 'detour' | 'accident' | ShopStyle;
+export type LabelStyle = 'street' | 'number' | 'poster' | 'speed' | 'work' | 'closed' | 'police' | 'warn' | 'andreas' | 'parking' | 'track' | 'ground' | 'detour' | 'accident' | ShopStyle;
 export interface Label { x: number; y: number; z: number; /** Blickrichtung der Vorderseite (Normale = sin, cos) */ ry: number; w: number; h: number; text: string; style: LabelStyle; /** Kennung des Schildermasts (`Collider.sign`): verschwindet, wenn er umgefahren wird */ sign?: number }
 
 type AtlasName = 'wide' | 'sq' | 'shop';
@@ -68,6 +68,13 @@ function drawSquare(c: Ctx, style: LabelStyle, text: string, x: number, y: numbe
     c.fillStyle = '#fbfbf4'; c.fillRect(x + 4, y + 4, 120, 120);
     c.fillStyle = '#1f5fbf'; c.fillRect(x + 10, y + 10, 108, 108);
     c.fillStyle = '#fbfbf4'; c.font = '800 88px sans-serif'; c.fillText('P', cx, cy + 5);
+  } else if (style === 'andreas') { // Andreaskreuz: zwei gekreuzte weiße Balken mit rotem Rand (Bahnübergang)
+    c.save(); c.translate(cx, cy);
+    for (const ang of [Math.PI / 4, -Math.PI / 4]) {
+      c.rotate(ang); c.fillStyle = '#c4281c'; c.fillRect(-62, -15, 124, 30); c.fillStyle = '#fbfbf4'; c.fillRect(-58, -11, 116, 22); c.rotate(-ang);
+    }
+    c.fillStyle = '#fbfbf4'; c.fillRect(-9, -9, 18, 18); // Mitte ohne Rahmenlinien
+    c.restore();
   } else if (style === 'closed') { // Einfahrt verboten: roter Kreis mit weißem Balken
     c.beginPath(); c.arc(cx, cy, 60, 0, Math.PI * 2); c.fillStyle = '#c4281c'; c.fill();
     c.fillStyle = '#fbfbf4'; c.fillRect(cx - 40, cy - 9, 80, 18);

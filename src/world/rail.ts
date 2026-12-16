@@ -415,6 +415,7 @@ export function carveRail(data: ChunkData, cx: number, cz: number) {
           P(px, H, pz, 0.12, 3.0, 0.12, 0xdddddd);
           data.colliders.push({ x: px, z: pz, r: 0.14, h: 3.0 });
           data.labels.push({ x: px, y: H + 2.6, z: pz, ry: pz < zc + RAIL_SPAN / 2 ? 0 : Math.PI, w: 0.95, h: 0.95, text: 'Zug', style: 'warn' });
+          data.labels.push({ x: px, y: H + 1.5, z: pz, ry: pz < zc + RAIL_SPAN / 2 ? 0 : Math.PI, w: 0.95, h: 0.95, text: 'Kreuz', style: 'andreas' }); // Andreaskreuz unter dem Warnzeichen
         }
       } else { // Gleisende: Prellbock
         for (const zt of tracks) {
