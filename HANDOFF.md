@@ -1,29 +1,29 @@
-# HANDOFF (Stand 2026-12-15, Branch `feat/bahn-realismus`, PR #145)
+# Handoff (Stand 2026-12-16)
 
 ## Ziel
-Spiel „Mein GTA“ realistischer machen: Bahn/Bus/Tram, Einsatzdienste, Haltestellen, Fahrzeuge, Gefängnis.
+Browser-Spiel „Mein GTA“ (Vite, TypeScript, Three.js). Branch `feat/hangar-militaer`, Pull Request #152 gegen `main`.
 
 ## Erledigt
-- Bahn/Bus/Tram: Ton, Bewegung, Türen, Tafeln, Signale, Blinker; KI-Figuren nutzen ÖPNV und Taxi.
-- Feuerwehr: Löschtrupp mit Schlauch (`traffic/fireCrew.ts`), Fuhrpark (`vehicles/fireFleet.ts`, Leiter hebt sich), Einsatzleitwagen/Rüstwagen als Zweitfahrzeug.
-- Rettungshubschrauber (`traffic/rescueHeli.ts`, Einbau in `traffic/rescue.ts`): ab 3 Verletzten (Großlage 2), Landeplatz wird abgesperrt, Trage, Abflug.
-- Gebäudebrände/Tankstellen-Explosion (`gameplay/buildingFire.ts`), Abschlepper je Wrackart, Absperrung +15 s, Sonderkommando-SUV gepanzert.
-- Haltestellen/Bahnsteige als Lazy-Modul `world/stopDecor.ts` mit Kollision (`ChunkManager.extraColliders`).
-- Fahrzeugdetails in `vehicles/vehicle.ts` (Pkw, LKW, Roller, Motorrad, Boot, Wohnmobil), Nicken/Wanken in `sync()`.
-- Gefängnis neu: Außen `addPrison` in `world/civic.ts`, innen `addPrisonRoom` in `world/interior.ts`, Boxen in `world/interiorLayout.ts`.
-- Startbudget 800 kB (`scripts/bundle-size.mjs`), aktuell 702,3 kB.
+- Militärbasis außen und innen, Gleiszaun, Bahnsteig-Ausstattung, Fußgängerampel, Andreaskreuz an den Bahnübergängen.
+- Hauptbahn: fünf Bahnhöfe, Linien S1/S2/RE3, Tafeln und Signale je Linie, Weichenstraßen. S1 wechselt über Block −7, S2 westwärts über Block 12 und 2 (`laneAt`/`laneTrack` in `src/world/rail.ts`, Plan `docs/WEICHENPLAN.md`).
+- Regionallinien R1 bis R5 (Zubringer ab Ostbahnhof Ost und Westend West, Umsteigewege); R3 und R5 starten am Ostbahnhof Ost.
+- Figuren (Knöchel, Schuhe, Knien), Leistung (Fernlicht tagsüber aus), Tests stabilisiert (`rescue.test.ts`, `human.test.ts`, `economy.test.ts`).
+- Rettungshubschrauber landet mit dem Patienten auf dem Dachlandeplatz des Krankenhauses (`src/traffic/rescueHeli.ts`, Test `rescueHeli.test.ts`).
+- Prüfungen: `npm run check` grün (1307 Tests, Start-Bundle 739,5 von 800 kB). E2E in Blöcken (`--workers=1`) grün. Spieltest Missionen, Polizei, Läden ohne Fehler.
 
 ## Entscheidungen
-- Neue große Features als nachgeladene Module, nur `import type` in `main.ts`.
-- Abfahrtszeiten an Haltestellen sind ein Takt nach Spielzeit, kein echter Fahrplan.
-- Polizeiwache teilt Zellencode nicht mehr mit dem Gefängnis (eigener Zweig `prison`).
+- RE3 wechselt kein Gleis: jede Umlenkung führte auf ein Gleis mit Gegenzug, eine Zugfolge-Sicherung gibt es nicht. Linien dürfen sich nie überlappen (Test in `src/trains/services.test.ts`).
+- Verbindungsgleise liegen nur in einer Richtung (West `a`, Ost `b`); die Fahrkurve muss dazu passen.
+- Neue große Systeme als nachgeladene Module, nur `import type` in `main.ts`.
 
 ## Offene Punkte
-- Nicht geprüft: Ton hörbar, Nicken/Wanken in Fahrt, Haltestellen am Busbahnhof, Gefängnis nachts und Ausbruch im Spielfluss.
-- Hubschrauber liefert den Patienten jetzt auf dem Dachlandeplatz des Krankenhauses ab (`traffic/rescueHeli.ts`: `hover`, `pad`, `unload`, `rise`, `leave`; Patient wird nicht sichtbar getragen, 9 s Übergabe).
-- `perf.e2e.ts` schlug einmal fehl, Wiederholung grün (Ursache offen). `human.test.ts` „Schrittlänge“ wackelt unter Last.
-- Wachen neu (2026-12-16): Polizei außen (Portal, Flaggen, Sockelstreifen, Dach, Hubschrauberplatz bei der großen) und innen (`addPoliceRoom`); Feuerwache außen (Lamellentore, Schlauchturm, Mannschaftstür) und neu begehbar (`kind: 'fire'`, `addFireRoom`, Menü Erste Hilfe/Schutzanzug/Spende). Nicht geprüft: Rettungswache ohne Innenraum, Nachtansicht, Spielfluss mit Fahndung an der Feuerwachentür.
-- Dev-Server (Port 5173) läuft noch; PR #145 nicht gemergt.
+- GitHub-CI startet nicht: Zahlungsproblem im Konto (Billing & plans), kein Codefehler. PR #152 ist noch nicht gemergt.
+- Nicht gelaufen: `dauerlauf`, `messung-feuerwehr`, `fahrzeug-anteil`, `leak`, `perf` (E2E-Lauf auf einmal bricht bei wenig Arbeitsspeicher ab).
+- Hubschrauber: Trage rollt am Krankenhaus jetzt aus dem Heck (`startUnload`/`moveBed`, nur Typen und Test geprüft, nicht im Browser angesehen; Medics fehlen noch); Anflug nur in Test und Browser-Skript geprüft, nicht über einen echten Unfall.
+- Zeitablauf einer Mission kostet kein Geld (Absicht unklar).
+- Ton, Busbahnhof und Gefängnis-Ausbruch im Spielfluss nie geprüft. R3/R5 fahren am Stadtrand, nicht durch die Stadt.
 
 ## Nächster Schritt
-Offen: Rettungswache begehbar machen (analog `fire`), Ausstattung der Wachen nachts prüfen; Fotos mit `scripts/wachen-bilder.mjs <Ordner> <Port>`.
+- Billing bei GitHub klären, danach CI auf PR #152 neu starten und Fehler beheben (`.github/`).
+- `perf.e2e.ts` und `dauerlauf.e2e.ts` einzeln laufen lassen (`e2e/`), Budgets bei Bedarf nachziehen.
+- Optional: RE3 mit Überholgleis (`src/world/rail.ts` `CROSSOVERS`, Blocksicherung in `src/trains/train.ts`).

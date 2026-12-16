@@ -1,6 +1,6 @@
 import * as THREE from 'three';
 import { withAircraftModels } from '../vehicles/modelLoader';
-import { StretcherCrew, type CrewBox, type CrewPatient } from './stretcher';
+import { StretcherCrew, buildStretcher, type CrewBox, type CrewPatient } from './stretcher';
 
 /**
  * Rettungshubschrauber: fliegt aus der Ferne an, schwebt über dem Landeplatz, bis die Polizei ihn abgesperrt hat, landet,
@@ -35,6 +35,8 @@ export class RescueHeli {
   private exit: { x: number; z: number };
   /** Dachlandeplatz des Krankenhauses: dort wird der Patient übergeben, bevor der Hubschrauber abfliegt. */
   private pad: RoofPad | null;
+  /** Trage mit Patient, die auf dem Dach aus dem Heck rollt (nur während `unload`). */
+  private roofBed: THREE.Group | null = null;
 
   constructor(private scene: THREE.Scene, private lz: { x: number; z: number }, from: { x: number; z: number }, private ground: (x: number, z: number) => number,
     private patient: CrewPatient | null, private obstacles: () => readonly CrewBox[], private scene_: { x: number; z: number }, private hooks: { dust: (x: number, z: number) => void }, hospital: RoofPad | null) {
@@ -145,12 +147,13 @@ export class RescueHeli {
         const pad = this.pad!, h = this.y - pad.y;
         this.fly(pad.x, pad.z, this.y, 3, dt);
         this.y -= Math.min(h, Math.max(0.6, Math.min(LAND_RATE, h * 0.35)) * dt);
-        if (this.y - pad.y < 0.03) { this.y = pad.y; this.phase = 'unload'; this.t = 0; }
+        if (this.y - pad.y < 0.03) { this.y = pad.y; this.phase = 'unload'; this.t = 0; this.startUnload(); }
         break;
       }
       case 'unload': { // Patient wird übergeben, Rotor im Leerlauf
         this.rotorSpeed += (ROTOR_IDLE - this.rotorSpeed) * Math.min(1, dt);
-        if (this.t > 9) { this.phase = 'rise'; this.t = 0; this.rotorSpeed = ROTOR_FULL; }
+        this.moveBed();
+        if (this.t > 9) { this.dropBed(); this.phase = 'rise'; this.t = 0; this.rotorSpeed = ROTOR_FULL; }
         break;
       }
       case 'rise': {
@@ -173,7 +176,34 @@ export class RescueHeli {
     this.place();
   }
 
+  /** Rückwärtiger Punkt der Kabine (lokal -z hinten), in Weltkoordinaten, `back` Meter hinter dem Heck. */
+  private rear(back: number) {
+    const d = this.spec.length / 2 + back, s = Math.sin(this.heading), c = Math.cos(this.heading);
+    return { x: this.x - s * d, z: this.z - c * d };
+  }
+  private startUnload() {
+    const bed = buildStretcher();
+    const body = new THREE.Mesh(new THREE.BoxGeometry(0.44, 0.2, 1.5), new THREE.MeshLambertMaterial({ color: 0xe8e8e8 }));
+    body.position.set(0, 0.55, -0.05);
+    bed.add(body);
+    this.roofBed = bed; this.scene.add(bed);
+    this.moveBed();
+  }
+  /** Die Trage rollt in 4 s vom Heck 5 m über das Dach zur Tür und bleibt dort stehen. */
+  private moveBed() {
+    const bed = this.roofBed, pad = this.pad;
+    if (!bed || !pad) return;
+    const k = Math.min(1, this.t / 4), e = k * k * (3 - 2 * k), p = this.rear(0.4 + e * 5);
+    bed.position.set(p.x, pad.y, p.z);
+    bed.rotation.y = this.heading;
+  }
+  private dropBed() {
+    if (!this.roofBed) return;
+    this.scene.remove(this.roofBed); this.roofBed = null;
+  }
+
   dispose() {
+    this.dropBed();
     this.crew?.dispose(); this.crew = null;
     this.scene.remove(this.group);
   }
