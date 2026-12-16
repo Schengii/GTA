@@ -512,6 +512,53 @@ export function addHospital(data: ChunkData, cx: number, cz: number, rnd: () => 
   P(c, cx, H, cz + 18, 20, 0.04, 6, 0xc9ccd0); // Zufahrt
   T(c, cx + 8, H, cz + 14.25, 3.2, 3.4, 0.3, 0x3a4a56); T(c, cx + 8, H + 3.4, cz + 14.25, 4.4, 0.35, 0.5, 0xd0202a); // Eingang
   data.shops.push({ x: cx + 8, z: cz + 15.2, nx: 0, nz: 1, kind: 'hospital' });
+  // Haupteingang: Rahmen, Schiebetür aus Glas, Vordach auf Pfeilern, Stufen und Rampe, Leuchten, Wegweiser
+  const fz = cz + 14.2, C = (x: number, z: number, r: number, hh: number) => data.colliders.push({ x, z, r, h: hh });
+  T(c, cx + 8, H, fz + 0.04, 4.0, 3.7, 0.12, 0xe9eef1);
+  for (const k of [-1, 1]) P(c, cx + 8 + k * 0.7, H + 0.1, fz + 0.2, 1.3, 3.0, 0.05, 0x4a7aa8);
+  P(c, cx + 8, H + 0.1, fz + 0.24, 0.08, 3.0, 0.06, 0xc8ccd0);
+  P(c, cx + 8, H, fz + 1.5, 5.4, 0.12, 2.0, 0xb7bbc0); P(c, cx + 8, H, fz + 2.6, 5.4, 0.06, 0.6, 0xb7bbc0); // Stufen
+  P(c, cx + 11.8, H, fz + 2.0, 1.4, 0.1, 3.6, 0x9aa0a6); P(c, cx + 12.45, H + 0.9, fz + 2.0, 0.05, 0.05, 3.6, 0xc8ccd0); // Rampe mit Handlauf
+  T(c, cx + 8, H + 4.7, fz + 2.2, 9.0, 0.22, 4.4, 0xd0202a); T(c, cx + 8, H + 4.92, fz + 2.2, 9.1, 0.08, 4.5, 0xf2f2f2);
+  for (const px of [4.0, 12.0]) { P(c, cx + px, H, fz + 4.1, 0.34, 4.7, 0.34, 0xe9eef1); C(cx + px, fz + 4.1, 0.3, 4.7); }
+  for (const lx of [-2.5, 0, 2.5]) data.glows.push({ x: cx + 8 + lx, y: H + 4.62, z: fz + 2.2, w: 1.2, h: 0.06, d: 0.5, color: 0xfff1d6 });
+  label(c, cx + 8, H + 5.3, fz + 4.4, 0, 6.5, 'HAUPTEINGANG');
+  label(c, cx + 8, H + 5.4, fz + 0.1, 0, 5, 'EMPFANG · BESUCHER');
+  // Notaufnahme: roter Rahmen, Doppeltür, Überdachung für Rettungswagen mit Haltestreifen, Blaulicht, Notrufsäule
+  T(c, cx - 8, H, fz + 0.04, 4.4, 3.9, 0.12, 0xd0202a);
+  for (const k of [-1, 1]) P(c, cx - 8 + k * 0.8, H + 0.1, fz + 0.2, 1.5, 3.2, 0.05, 0x4a7aa8);
+  P(c, cx - 8, H + 0.1, fz + 0.24, 0.1, 3.2, 0.06, 0xf2f2f2);
+  data.shops.push({ x: cx - 8, z: cz + 15.2, nx: 0, nz: 1, kind: 'hospital' });
+  T(c, cx - 8, H + 4.8, fz + 3.2, 8.4, 0.25, 6.4, 0xf2f2f2); T(c, cx - 8, H + 4.8, fz + 6.4, 8.4, 0.3, 0.2, 0xd0202a);
+  for (const px of [-4, 4]) { P(c, cx - 8 + px, H, fz + 6.2, 0.4, 4.8, 0.4, 0xd0202a); C(cx - 8 + px, fz + 6.2, 0.35, 4.8); }
+  for (let k = 0; k < 8; k++) P(c, cx - 11.6 + k * 1.0, H + 0.05, fz + 3.6, 0.5, 0.02, 5.4, k % 2 ? 0xf2f2f2 : 0xd0202a); // rot-weiße Haltefläche
+  P(c, cx - 8, H + 0.07, fz + 3.6, 7.6, 0.02, 0.15, 0xf2c200);
+  data.labels.push({ x: cx - 8, y: H + 0.08, z: fz + 3.6, ry: 0, w: 3.4, h: 1.6, text: 'RTW', style: 'ground' });
+  label(c, cx - 8, H + 5.5, fz + 6.5, 0, 6.5, 'NOTAUFNAHME 24 h');
+  data.glows.push({ x: cx - 8, y: H + 4.65, z: fz + 3.2, w: 6.0, h: 0.06, d: 0.5, color: 0xfff1d6 });
+  for (const k of [-1, 1]) data.glows.push({ x: cx - 8 + k * 3.6, y: H + 5.1, z: fz + 6.3, w: 0.35, h: 0.2, d: 0.2, color: 0x5aa8ff });
+  P(c, cx - 14.2, H, fz + 1.2, 0.34, 1.35, 0.3, 0xd0202a); P(c, cx - 14.2, H + 1.35, fz + 1.2, 0.4, 0.12, 0.34, 0xf2f2f2); data.glows.push({ x: cx - 14.2, y: H + 1.0, z: fz + 1.36, w: 0.2, h: 0.2, d: 0.03, color: 0xff4a3a }); C(cx - 14.2, fz + 1.2, 0.3, 1.45);
+  // Sockel mit Streifen, Wegweiserschilder, Fahnen, Poller
+  for (let k = 0; k < 8; k++) { const px = cx - 16.5 + k * 2.4; if (Math.abs(px - (cx + 8)) < 3.3 || Math.abs(px - (cx - 8)) < 3.6) continue; T(c, px, H + 1.2, fz + 0.03, 2.4, 0.3, 0.1, k % 2 ? 0xf2f2f2 : 0xd0202a); }
+  label(c, cx + 16.2, H + 2.4, fz + 0.1, 0, 3.0, 'APOTHEKE'); T(c, cx + 16.2, H + 3.3, fz + 0.1, 0.9, 0.3, 0.1, 0x2e9e5b); T(c, cx + 16.2, H + 3.3, fz + 0.1, 0.3, 0.9, 0.1, 0x2e9e5b);
+  label(c, cx - 16.2, H + 2.4, fz + 0.1, 0, 3.4, 'CAFETERIA');
+  for (const [k, col] of [[0, 0xd0202a], [1, 0xf2f2f2], [2, 0x2a6bff]] as const) { const fx = cx + 14.5 + k * 0.9; data.props.push({ x: fx, y: H, z: fz + 5.4, w: 0.09, h: 6.4, d: 0.09, color: 0xc8ccd0, shape: 'cyl' }); C(fx, fz + 5.4, 0.15, 6.4); P(c, fx + 0.46, H + 5.95, fz + 5.4, 0.86, 0.5, 0.025, col); }
+  for (const px of [cx + 4.6, cx + 11.4]) { data.props.push({ x: px, y: H, z: fz + 6.8, w: 0.22, h: 0.9, d: 0.22, color: 0xe9eef1, shape: 'cyl' }); C(px, fz + 6.8, 0.2, 0.9); }
+  // Parkplatz für Behinderte und Besucher, Wegweiser
+  for (let k = 0; k < 4; k++) { P(c, cx - 20.6 + k * 0.0, H + 0.04, fz + 2.2 + k * 3.0, 3.6, 0.01, 0.1, 0xf2f2f2); }
+  P(c, cx - 20.6, H + 0.05, fz + 3.5, 2.4, 0.01, 2.4, 0x2a6bff); data.labels.push({ x: cx - 20.6, y: H + 0.07, z: fz + 3.5, ry: 0, w: 1.6, h: 1.6, text: 'P', style: 'ground' });
+  // Dach: Treppenhaus mit Fahrstuhlaufbau, Klimageräte, Lüfter, Schornstein, Landeplatz mit Randfeuern, Windsack
+  const ry = H + 22;
+  T(c, cx - 12, ry, cz + 9, 4.4, 3.2, 4.4, 0xb8c0c8); T(c, cx - 12, ry + 3.2, cz + 9, 4.8, 0.2, 4.8, 0x555a60);
+  for (const dx of [-6, 0, 6]) { P(c, cx + dx - 4, ry, cz - 3, 2.6, 1.1, 1.8, 0xb8bcc0); P(c, cx + dx - 4, ry + 1.1, cz - 3, 1.6, 0.06, 1.0, 0x3a3d42); }
+  P(c, cx - 14.5, ry, cz - 3.5, 1.4, 6.0, 1.4, 0x8a8f94); P(c, cx - 14.5, ry + 6.0, cz - 3.5, 1.7, 0.2, 1.7, 0x4a4f55);
+  for (const [lx, lz] of [[-6, -6], [6, -6], [-6, 6], [6, 6]] as const) data.glows.push({ x: cx + 10 + lx, y: ry + 0.35, z: cz + 3 + lz, w: 0.25, h: 0.12, d: 0.25, color: 0xffe27a });
+  for (const [ax, az, lw, ld] of [[0, -5.6, 11.2, 0.3], [0, 5.6, 11.2, 0.3], [-5.6, 0, 0.3, 11.2], [5.6, 0, 0.3, 11.2]] as const) P(c, cx + 10 + ax, ry + 0.26, cz + 3 + az, lw, 0.03, ld, 0xf2c200);
+  P(c, cx + 16.2, ry, cz + 9.6, 0.1, 4.2, 0.1, 0xc8ccd0); P(c, cx + 16.5, ry + 3.9, cz + 9.6, 0.9, 0.3, 0.3, 0xf08a1c);
+  // Hinterhof: Sauerstofftank, Notstromgenerator, Müllcontainer, Wäschecontainer
+  data.props.push({ x: cx + 10, y: H, z: cz - 15, w: 1.9, h: 6, d: 1.9, color: 0xeef2f4, shape: 'cyl' }, { x: cx + 10, y: H + 3.0, z: cz - 15, w: 1.95, h: 0.5, d: 1.95, color: 0x2f80e0, shape: 'cyl' }); C(cx + 10, cz - 15, 0.95, 6);
+  P(c, cx + 3, H, cz - 15, 3.0, 1.8, 1.4, 0x6a7a6a); P(c, cx + 3, H + 1.8, cz - 15, 3.1, 0.08, 1.5, 0x4a554a); for (const k of [-1, 1]) C(cx + 3 + k * 0.9, cz - 15, 0.8, 1.9);
+  for (const k of [0, 1]) { P(c, cx + 16 + k * 2.0, H, cz - 15, 1.8, 1.1, 1.2, k ? 0x3a7a4a : 0x6a6e74); P(c, cx + 16 + k * 2.0, H + 1.1, cz - 15, 1.9, 0.08, 1.3, 0x2a2c30); C(cx + 16 + k * 2.0, cz - 15, 0.85, 1.2); }
   mark(c, cx, cz, true, 'hospital');
 }
 
