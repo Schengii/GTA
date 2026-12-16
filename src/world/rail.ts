@@ -49,7 +49,7 @@ export const serviceDest = (sv: Service, dir: 1 | -1) => STATIONS[dir > 0 ? sv.s
  * Westend → „Westend West“): Wegzug vom Bahnsteigende nach Norden und dann am Blockrand entlang bis zum Aufgang.
  */
 export const TRANSFER_PATHS: { name: string; codes: string; pts: [number, number][] }[] = [
-  { name: 'Ostbahnhof Ost', codes: 'R1 R2', pts: [[910, 266], [910, 252], [1000, 252], [1036, 262]] },
+  { name: 'Ostbahnhof Ost', codes: 'R1 R2 R3 R5', pts: [[910, 266], [910, 252], [1000, 252], [1036, 262], [1036, 302]] },
   { name: 'Westend West', codes: 'R4', pts: [[-866, 266], [-866, 252], [-1000, 252], [-1028, 244]] },
 ];
 const PATH_W = 2.2;

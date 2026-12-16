@@ -38,6 +38,8 @@ interface Def {
   stops: Stop[];
   /** Erste n Stützpunkte (mit Bahnhof) von dieser Linie übernehmen und um TRUNK_GAP nach links versetzen */
   trunkOf?: { code: string };
+  /** Zubringer-Stamm: Zahl der übernommenen Stützpunkte (sonst Voreinstellung der Stammlinie) und Versatz nach links (sonst `TRUNK_GAP`) */
+  trunkN?: number; gap?: number;
 }
 
 const DEFS: Def[] = [
@@ -48,16 +50,18 @@ const DEFS: Def[] = [
   { code: 'R2', dest: 'Militärbasis', color: 0x2f7fd0, hex: '#2f7fd0', hub: 'Ringbahn Ost', along: -1, off: 14, trunkOf: { code: 'R1' }, pre: [],
     ctrl: [[1700, -150], [1950, -30], [2200, -75], [2450, 60], [2650, 175], [2850, 105], [3010, 150], [3035, 152]],
     stops: [{ name: 'Ostbahnhof Ost (R2)', at: 'start', side: 1 }, { name: 'Ring Ost (R2)', at: 'hub', side: -1 }, { name: 'Dünen', at: [2450, 60], side: 1 }, { name: 'Militärbasis', at: [3010, 150], side: 1 }] },
-  { code: 'R3', dest: 'Strand', color: 0x16b3a6, hex: '#16b3a6', hub: 'Ringbahn Süd', along: -1, off: 14, pre: [],
-    ctrl: [[250, 860], [600, 950], [900, 1050], [1030, 1052]],
-    stops: [{ name: 'Ring Süd (R3)', at: 'hub', side: -1 }, { name: 'Südstrand', at: [450, 905], side: 1 }, { name: 'Strand', at: [990, 1052], side: -1 }] },
+  // R3: ab Ostbahnhof Ost (Stamm von R1, rechts davon) nach Süden zum Strand, dann westwärts über Südstrand zum Ringbahnhof Süd (Endhalt)
+  { code: 'R3', dest: 'Strand', color: 0x16b3a6, hex: '#16b3a6', hub: 'Ringbahn Süd', along: 1, off: 14, trunkOf: { code: 'R1' }, trunkN: 2, gap: 16, pre: [],
+    ctrl: [[1175, 420], [1165, 650], [1130, 900], [1070, 1030], [960, 1052], [900, 1050], [600, 950], [450, 905], [250, 860], [60, 847], [-45, 847]],
+    stops: [{ name: 'Ostbahnhof Ost (R3)', at: 'start', side: -1 }, { name: 'Strand', at: [990, 1052], side: -1 }, { name: 'Südstrand', at: [450, 905], side: 1 }, { name: 'Ring Süd (R3)', at: 'hub', side: -1 }] },
   { code: 'R4', dest: 'Stadtflughafen', color: 0x9a55c8, hex: '#9a55c8', hub: 'Ringbahn West', along: 1, off: 14,
     pre: [[-1010, 262], [-1050, 190], [-1015, 110]],
     ctrl: [[-975, -150], [-1010, -260], [-1055, -200], [-1062, -100], [-1062, 0], [-1062, 70]],
     stops: [{ name: 'Westend West (R4)', at: 'start', side: 1 }, { name: 'Ring West (R4)', at: 'hub', side: -1 }, { name: 'Westhügel', at: [-1010, -260], side: 1 }, { name: 'Stadtflughafen', at: [-1062, 10], side: -1 }] },
-  { code: 'R5', dest: 'Nordberge', color: 0xd04a4a, hex: '#d04a4a', hub: 'Ringbahn Nord', along: 1, off: 14, pre: [],
-    ctrl: [[120, -1110], [330, -1230], [430, -1450], [420, -1700], [380, -1920]],
-    stops: [{ name: 'Ring Nord (R5)', at: 'hub', side: -1 }, { name: 'Nordtal', at: [330, -1230], side: 1 }, { name: 'Aussichtsberg', at: [385, -1890], side: -1 }] },
+  // R5: ab Ostbahnhof Ost (Stamm von R1, rechts der Linien R2 und R3) im weiten Bogen nach Norden, über Aussichtsberg und Nordtal zum Ringbahnhof Nord (Endhalt)
+  { code: 'R5', dest: 'Nordberge', color: 0xd04a4a, hex: '#d04a4a', hub: 'Ringbahn Nord', along: -1, off: 14, trunkOf: { code: 'R1' }, trunkN: 7, gap: 32, pre: [],
+    ctrl: [[1520, -520], [1480, -1100], [1150, -1650], [750, -1950], [385, -1890], [420, -1700], [430, -1450], [330, -1230], [150, -1110], [50, -1091], [-45, -1091]],
+    stops: [{ name: 'Ostbahnhof Ost (R5)', at: 'start', side: -1 }, { name: 'Aussichtsberg', at: [385, -1890], side: -1 }, { name: 'Nordtal', at: [330, -1230], side: 1 }, { name: 'Ring Nord (R5)', at: 'hub', side: -1 }] },
 ];
 
 /** Gleichmäßige Catmull-Rom-Kurve durch die Punkte, nach Bogenlänge in Schritten von STEP neu aufgeteilt. */
@@ -105,7 +109,7 @@ function buildLine(def: Def): RegionLine {
   let ctrl: [number, number][];
   if (def.trunkOf) {
     const src = rawCtrl.get(def.trunkOf.code)!;
-    ctrl = [...shifted(src.ctrl.slice(0, src.trunk), TRUNK_GAP), ...def.ctrl];
+    ctrl = [...shifted(src.ctrl.slice(0, def.trunkN ?? src.trunk), def.gap ?? TRUNK_GAP), ...def.ctrl];
   } else {
     ctrl = [...def.pre, [base.x - tan.x * HUB_LEAD, base.z - tan.z * HUB_LEAD], [base.x + tan.x * HUB_LEAD, base.z + tan.z * HUB_LEAD], ...def.ctrl];
     rawCtrl.set(def.code, { ctrl, trunk: def.pre.length + 5 });
@@ -149,9 +153,9 @@ export function regionLines(): RegionLine[] {
   // Weichen: je Ringbahnhof ein Übergang vom Ring auf das Gleis der Linie, dazu die Trennung von R1 und R2
   const ring = ringLine();
   for (const [i, def] of DEFS.entries()) {
-    if (def.trunkOf) continue;
+    if (def.code === 'R2') continue; // R2 teilt Ringübergang und Stamm mit R1
     const hub = ring.stations.find((s) => s.name === def.hub)!;
-    built[i].switches.push({ a: ringAt(hub.s + def.along * 70), b: pathAt(built[i], (hubAt.get(def.code) ?? HUB_LEAD) + 100) });
+    built[i].switches.push({ a: ringAt(hub.s + def.along * (def.trunkOf ? -70 : 70)), b: pathAt(built[i], (hubAt.get(def.code) ?? HUB_LEAD) + (def.trunkOf ? -60 : 100)) }); // R3 und R5 enden am Ringbahnhof: Gleis davor
   }
   const r1 = built[0], r2 = built[1];
   let split = 0;
