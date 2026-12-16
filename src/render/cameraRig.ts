@@ -51,6 +51,9 @@ export interface CameraCtx {
   window?: boolean;
 }
 
+/** Seitlicher Abstand der Fensterblick-Kamera von der Wagenmitte (m), fast an der Scheibe. */
+const WINDOW_SIDE = 1.15;
+
 export function createCameraRig(camera: THREE.PerspectiveCamera, city: ChunkManager, vehicles: Vehicle[]) {
   /** Erlaubter Abstand der Kamera vom Drehpunkt (zieht vor Hauswänden sofort heran, gibt danach weich nach). */
   let reach = Infinity;
@@ -88,10 +91,13 @@ export function createCameraRig(camera: THREE.PerspectiveCamera, city: ChunkMana
     if (win && !windowOn) { yaw = cam!.heading - Math.PI / 2; pitch = 0; } // zur rechten Seite, Blick waagerecht
     windowOn = win;
     if (win) {
-      const eye = cam!.group.position.y + 1.8;
-      camera.position.set(cam!.x, eye, cam!.z);
-      const cp = Math.cos(pitch);
-      camera.lookAt(cam!.x - Math.sin(yaw) * cp, eye - Math.sin(pitch), cam!.z - Math.cos(yaw) * cp);
+      const eye = cam!.group.position.y + 1.8, cp = Math.cos(pitch);
+      const lx = -Math.sin(yaw), lz = -Math.cos(yaw);
+      // Seitlich zur Fensterscheibe rücken (nur der Querteil des Blicks), damit das Fensterband das Bild füllt und nicht die Wagenwand
+      const side = lx * Math.cos(cam!.heading) - lz * Math.sin(cam!.heading), off = WINDOW_SIDE * Math.max(-1, Math.min(1, side * 1.5));
+      const ex = cam!.x + Math.cos(cam!.heading) * off, ez = cam!.z - Math.sin(cam!.heading) * off;
+      camera.position.set(ex, eye, ez);
+      camera.lookAt(ex + lx * cp, eye - Math.sin(pitch), ez + lz * cp);
     } else if (c.flying) {
       const a = c.flying;
       if (!c.free) { yaw += angleDelta(yaw, a.heading + Math.PI) * Math.min(1, dt * 2.5); pitch += (0.2 - pitch) * Math.min(1, dt * 2); }
