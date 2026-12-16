@@ -14,6 +14,16 @@ import { RAIL_I0, RAIL_I1, gapX, mergeRailState, railState } from '../world/rail
 import { buildCar, setDoorOpen, QUICK_DWELL, QUICK_FAR, nightLift, type Livery } from './train';
 
 export const REGION_SPEED = 28;
+/** Zug, der zuletzt die Belegung von Gleis 3 in `railState` gesetzt hat. */
+let railOwner: object | null = null;
+/** Gemeinsame Bodenstrecke auf Gleis 3: höchstens ein Regionalzug darin (Einfahrt aus der Hochbahn wartet an der Haltelinie). */
+export class GroundLock {
+  owner: RegionTrain | null = null;
+  /** Fahrplanuhr (s) und Zeitpunkt, ab dem die Bodenstrecke nach allen gebuchten Fahrten frei ist: so warten Züge am Endhalt (Türen offen) statt an der Haltelinie. */
+  clock = 0; freeAt = 0; trains = 1;
+}
+/** Abstand der Haltelinie hinter der Sperrstrecke (m) und ab wann ein einfahrender Zug die Strecke anfordert (m vor der Haltelinie). */
+const GATE_GAP = 35, GATE_CALL = 450;
 const ACCEL = 1.6, BRAKE = 1.4, DWELL = 16, TURN_DWELL = 28;
 const LENGTHS = [15, 14, 15], GAP = 0.6, WIDTH = 3;
 const SECTOR_LEN = 300, REACH = 800;
@@ -47,6 +57,8 @@ export class RegionTrain implements RingLike {
   s: number;
   speed = 0;
   dwell = DWELL;
+  /** Haltezeit der laufenden Ankunft (die Türen sind offen, solange sie läuft). */
+  private dwellMax = DWELL;
   target = 0;
   dir: 1 | -1 = 1;
   onAnnounce: ((text: string, from: RingLike) => void) | null = null;
@@ -56,7 +68,7 @@ export class RegionTrain implements RingLike {
   private sectors: { mesh: THREE.Mesh; x: number; z: number }[] = [];
   private material = new THREE.MeshLambertMaterial({ vertexColors: true });
 
-  constructor(scene: THREE.Scene, readonly line: RegionLine, start = 0) {
+  constructor(scene: THREE.Scene, readonly line: RegionLine, start = 0, private readonly lock: GroundLock = new GroundLock()) {
     this.label = `${line.code} → ${line.dest}`;
     this.stations = line.stations;
     this.build(scene);
@@ -105,6 +117,8 @@ export class RegionTrain implements RingLike {
     return { name: st.name, dist: this.atStation ? 0 : Math.max(0, (st.s - this.s) * this.dir) };
   }
   waitingAt(i: number): RingLike | null { return this.atStation && this.target === i ? this : null; }
+  /** Haltezeit nach dem Anlegen im Stand merken (Türfenster). */
+  holdAtStart() { this.dwellMax = this.dwell; }
   eta(i: number): number {
     if (this.atStation && this.target === i) return 0;
     const sameWay = (this.stations[i].s - this.s) * this.dir >= 0 && (i - this.target) * this.dir >= 0;
@@ -119,6 +133,11 @@ export class RegionTrain implements RingLike {
   /** Bodenstrecke: Wagen für Fußgänger und Verkehr melden, Bahnübergänge schließen (wie `TrainSystem`). */
   private groundState() {
     const cars = this.groundCars();
+    if (!cars.length) { // nur der Zug, der die Belegung gesetzt hat, nimmt sie zurück (die Sperre sorgt dafür, dass höchstens einer am Boden fährt)
+      if (this.lock.owner === this || railOwner === this) { if (railOwner === this) { railOwner = null; railState.parts[GROUND_TRACK] = { cars: [], speed: 0, dir: 1, closed: new Set() }; mergeRailState(); } }
+      return;
+    }
+    railOwner = this;
     const closed = new Set<number>();
     if (cars.length) {
       const xs = cars.map((c) => c.x), front = this.dir > 0 ? Math.max(...xs) + 8 : Math.min(...xs) - 8, rear = this.dir > 0 ? Math.min(...xs) - 8 : Math.max(...xs) + 8;
@@ -162,6 +181,38 @@ export class RegionTrain implements RingLike {
     }
   }
 
+  /**
+   * Gemeinsame Bodenstrecke: gibt sie frei, sobald die Zugmitte auf dem Weg hinaus hinter der Sperrstrecke ist; ein einfahrender Zug
+   * fordert sie kurz vor der Haltelinie an. Liefert den Weg bis zur Haltelinie, solange er sie nicht hat (sonst Infinity).
+   */
+  private gate(): number {
+    const { line, lock } = this;
+    if (line.groundS <= 0) return Infinity;
+    if (lock.owner === this) {
+      if (this.dir > 0 && this.s > line.lockS) lock.owner = null;
+      return Infinity;
+    }
+    const hold = line.lockS + GATE_GAP;
+    if (this.dir > 0 || this.s <= hold) return Infinity; // ausfahrend oder schon drin (Start im Hauptbahnhof)
+    if (!lock.owner && this.s - hold < GATE_CALL) { lock.owner = this; return Infinity; }
+    return this.s - hold;
+  }
+
+  /**
+   * Fahrplan der Bodenstrecke: bucht die Zeit, in der dieser Zug sie braucht (hin, Wende im Hauptbahnhof, zurück), und liefert die Zeit,
+   * die er am Endhalt länger warten muss, damit er nicht an der Haltelinie steht. Nur für Linien mit Bodenstrecke.
+   */
+  reserve(dwell: number): number {
+    const { line, lock, stations } = this;
+    if (line.groundS <= 0) return 0;
+    const hold = line.lockS + GATE_GAP, mid = Math.max(0, stations.length - 2);
+    const arrive = lock.clock + dwell + Math.max(0, stations[stations.length - 1].s - hold) / REGION_SPEED + mid * (DWELL + 19) + 12;
+    const need = (2 * Math.max(0, hold - stations[0].s)) / REGION_SPEED + 22 + TURN_DWELL + 4;
+    const start = Math.max(arrive, lock.freeAt);
+    lock.freeAt = start + need;
+    return Math.max(0, start - arrive);
+  }
+
   private place() {
     const total = LENGTHS.reduce((a, b) => a + b, 0) + GAP * (LENGTHS.length - 1);
     let cursor = this.s - total / 2;
@@ -179,6 +230,7 @@ export class RegionTrain implements RingLike {
 
   update(dt: number, px: number, pz: number) {
     nightLift(this.material, nightUniform.value);
+    this.lock.clock += dt / this.lock.trains;
     const { stations } = this;
     if (this.dwell > 0) {
       this.dwell -= dt;
@@ -190,18 +242,23 @@ export class RegionTrain implements RingLike {
         this.onAnnounce?.(`${this.label} · ABFAHRT – NÄCHSTER HALT ${stations[this.target].name.toUpperCase()}`, this);
       }
     } else {
-      const left = this.nextStop.dist;
+      let left = this.nextStop.dist;
+      const gate = this.gate(), blocked = gate < left;
+      if (blocked) left = gate;
       this.speed += Math.max(-BRAKE * dt, Math.min(ACCEL * dt, Math.min(REGION_SPEED, Math.sqrt(2 * BRAKE * 0.75 * Math.max(0, left)) + 0.15 * Math.min(1, left)) - this.speed));
-      if (left <= Math.max(0.08, this.speed * dt)) {
+      if (blocked && left <= Math.max(0.08, this.speed * dt)) this.speed = 0; // wartet an der Haltelinie auf die Bodenstrecke
+      else if (left <= Math.max(0.08, this.speed * dt)) {
         const end = this.target === 0 || this.target === stations.length - 1;
         this.s = stations[this.target].s; this.speed = 0; this.dwell = Math.hypot(this.cars[0].x - px, this.cars[0].z - pz) > QUICK_FAR ? QUICK_DWELL : end ? TURN_DWELL : DWELL; this.closeWarned = false;
+        if (this.target === stations.length - 1) this.dwell += this.reserve(this.dwell); // Endhalt fern vom Hauptbahnhof: Platz auf der Bodenstrecke buchen
+        this.dwellMax = this.dwell;
         this.onDoors?.(true, this.cars[0].x, this.cars[0].z);
         this.onAnnounce?.(`${end ? 'ENDHALT' : 'ANKUNFT'} ${stations[this.target].name.toUpperCase()}`, this);
       } else this.s += this.dir * this.speed * dt;
     }
     this.place();
     if (this.line.groundS > 0) this.groundState();
-    const open = this.speed === 0 && this.dwell > 3.2 && this.dwell < DWELL - 0.8 + (this.target === 0 || this.target === stations.length - 1 ? TURN_DWELL - DWELL : 0);
+    const open = this.speed === 0 && this.dwell > 3.2 && this.dwell < this.dwellMax - 0.8;
     const k = Math.max(0, Math.min(1, this.doorK + (open ? 1 : -1) * dt * 0.65));
     if (k !== this.doorK) { this.doorK = k; for (const c of this.cars) setDoorOpen(c.group, k); }
     for (const sec of this.sectors) sec.mesh.visible = Math.hypot(sec.x - px, sec.z - pz) < REACH;
@@ -209,7 +266,13 @@ export class RegionTrain implements RingLike {
   }
 }
 
-/** Alle Regionalzüge (je Linie einer; jede zweite Linie startet am Ende, damit nicht alle gleichzeitig abfahren). */
+/** Alle Regionalzüge (je Linie einer). Nur die erste Linie steht im Hauptbahnhof, die übrigen am Ende ihrer Strecke und laufen von dort ein: Gleis 3 im Gleisfeld teilen sich alle (`GroundLock`). */
 export function createRegionTrains(scene: THREE.Scene): RegionTrain[] {
-  return regionLines().map((line, i) => new RegionTrain(scene, line, i % 2 ? line.stations.length - 1 : 0));
+  const lock = new GroundLock();
+  const trains = regionLines().map((line, i) => new RegionTrain(scene, line, i === 0 ? 0 : line.stations.length - 1, lock));
+  lock.trains = trains.length;
+  lock.owner = trains.find((t) => t.s < t.line.lockS) ?? null;
+  if (lock.owner) lock.freeAt = 2 * (lock.owner.line.lockS / REGION_SPEED) + 40; // der Zug im Hauptbahnhof hat die Strecke schon belegt
+  for (const t of trains) if (t !== lock.owner) { const extra = t.reserve(t.dwell); t.dwell += extra; t.holdAtStart(); }
+  return trains;
 }

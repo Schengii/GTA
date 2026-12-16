@@ -39,20 +39,23 @@ describe('Regionallinien', () => {
     }
   });
 
-  it('R1 beginnt als Fernlinie im Hauptbahnhof, R2 und R4 am Rand der Stadt bei Ostbahnhof und Westend (Zubringer zur Ringbahn)', () => {
-    const start = (code: string) => lines.find((l) => l.code === code)!.stations[0];
-    expect(start('R1').name).toBe('Hauptbahnhof');
-    expect(start('R1').ground).toBe(true);
-    expect(start('R2').name).toMatch(/^Ostbahnhof Ost/);
-    expect(start('R4').name).toMatch(/^Westend West/);
-    expect(Math.hypot(start('R2').ex - 892, start('R2').ez - 281)).toBeLessThan(200);
-    expect(Math.hypot(start('R4').ex + 844, start('R4').ez - 281)).toBeLessThan(260);
+  it('alle fünf Linien beginnen im Hauptbahnhof auf Gleis 3 (R4 nach Westen, die anderen nach Osten) und führen auf die Hochbahn', () => {
+    for (const l of lines) {
+      const st = l.stations[0];
+      expect(st.name, l.code).toBe('Hauptbahnhof');
+      expect(st.ground, l.code).toBe(true);
+      expect(l.groundS, l.code).toBeGreaterThan(900);
+      expect(l.lockS, l.code).toBeGreaterThan(l.groundS + 100);
+      expect(Math.abs(l.pts[Math.round(st.s / 6)].z - 290), l.code).toBeLessThan(0.5);
+    }
+    const x = (c: string, k: number) => lines.find((l) => l.code === c)!.pts[k].x;
+    expect(x('R4', 100)).toBeLessThan(-300);
+    for (const c of ['R1', 'R2', 'R3', 'R5']) expect(x(c, 100)).toBeGreaterThan(300);
   });
 
-  it('R1 und R2 laufen am Ringbahnhof nebeneinander und trennen sich an einer Weiche', () => {
+  it('R1 und R2 laufen hinter der Bodenstrecke nebeneinander (Gleisabstand) und trennen sich an einer Weiche', () => {
     const [r1, r2] = lines;
-    // R2 beginnt auf dem Stamm von R1 (hinter der Bodenstrecke): Abstand zur nächsten Stelle von R1 gleich dem Gleisabstand
-    for (const k of [30, 60, 90]) {
+    for (const k of [190, 210, 230]) {
       const b = r2.pts[k], d = Math.min(...r1.pts.map((p) => Math.hypot(p.x - b.x, p.z - b.z)));
       expect(d, `R2 Punkt ${k}`).toBeGreaterThan(TRUNK_GAP - 1.5);
       expect(d, `R2 Punkt ${k}`).toBeLessThan(TRUNK_GAP + 1.5);
@@ -60,6 +63,18 @@ describe('Regionallinien', () => {
     expect(r1.switches.length).toBeGreaterThanOrEqual(2); // Ringübergang und Trennung
     const far = Math.hypot(r1.pts[r1.pts.length - 1].x - r2.pts[r2.pts.length - 1].x, r1.pts[r1.pts.length - 1].z - r2.pts[r2.pts.length - 1].z);
     expect(far).toBeGreaterThan(500);
+  });
+
+  it('hinter der Sperrstrecke liegen die Gleise verschiedener Linien mindestens 4,5 m auseinander', () => {
+    for (const a of lines) for (const b of lines) {
+      if (a === b) continue;
+      for (let k = Math.round(a.lockS / 6) + 1; k < Math.round(a.lockS / 6) + 50 && k < a.pts.length; k++) {
+        const p = a.pts[k];
+        for (let j = Math.round(b.lockS / 6) + 1; j < Math.min(b.pts.length, Math.round(b.lockS / 6) + 50); j++) {
+          expect(Math.hypot(b.pts[j].x - p.x, b.pts[j].z - p.z), `${a.code}/${b.code} ${k}/${j}`).toBeGreaterThan(4.5);
+        }
+      }
+    }
   });
 
   it('jede Linie hat am Ringbahnhof einen Übergang (Weiche) auf das Gleis, höchstens vier Ringübergänge', () => {
@@ -75,18 +90,5 @@ describe('Regionallinien', () => {
     const p = lines[2].pts[40];
     expect(regionDistance(p.x, p.z)).toBeLessThan(1);
     expect(regionDistance(p.x + 30, p.z + 30)).toBeGreaterThan(5);
-  });
-});
-
-import { TRANSFER_PATHS } from './rail';
-describe('Umsteigewege', () => {
-  it('enden an den Aufgängen der Zubringerbahnhöfe und beginnen am Bahnsteigende', () => {
-    for (const tp of TRANSFER_PATHS) {
-      const st = regionLines().flatMap((l) => l.stations).filter((s) => s.name.startsWith(tp.name));
-      expect(st.length, tp.name).toBeGreaterThan(0);
-      const end = tp.pts[tp.pts.length - 1];
-      expect(Math.min(...st.map((s) => Math.hypot(s.ex - end[0], s.ez - end[1]))), tp.name).toBeLessThan(15);
-      expect(Math.abs(tp.pts[0][1] - 272)).toBeLessThan(15);
-    }
   });
 });

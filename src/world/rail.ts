@@ -47,10 +47,7 @@ export const serviceDest = (sv: Service, dir: 1 | -1) => STATIONS[dir > 0 ? sv.s
  * Umsteigewege von den Gleisenden der Hauptbahn zu den Zubringerbahnhöfen der Regionallinien (Ostbahnhof → „Ostbahnhof Ost“,
  * Westend → „Westend West“): Wegzug vom Bahnsteigende nach Norden und dann am Blockrand entlang bis zum Aufgang.
  */
-export const TRANSFER_PATHS: { name: string; codes: string; pts: [number, number][] }[] = [
-  { name: 'Ostbahnhof Ost', codes: 'R2 R3 R5', pts: [[910, 266], [910, 252], [1000, 252], [1036, 262], [1036, 302]] },
-  { name: 'Westend West', codes: 'R4', pts: [[-866, 266], [-866, 252], [-1000, 252], [-1028, 244]] },
-];
+export const TRANSFER_PATHS: { name: string; codes: string; pts: [number, number][] }[] = []; // seit dem Fernverkehr leer: alle Regionallinien beginnen im Hauptbahnhof
 const PATH_W = 2.2;
 /** Baut die Teile der Umsteigewege, die in [x0,x1)×[z0,z1) liegen: Belag mit gelben Randlinien, Bodenschrift, Schilder. */
 export function addTransferPaths(data: ChunkData, x0: number, z0: number, x1: number, z1: number, ground: (x: number, z: number) => number = () => 0) {

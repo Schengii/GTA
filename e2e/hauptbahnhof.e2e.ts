@@ -112,13 +112,14 @@ test('Einsteigen an jedem Gleis: Hinweis ohne Absturz, man landet im richtigen Z
       const t = all[k];
       // warten, bis dieser Zug am Hauptbahnhof steht und Zug 1 unterwegs ist (dort stürzte der Hinweis ab)
       for (let i = 0; i < 40000 && !(t.atStation?.name === 'Hauptbahnhof' && !all[0].atStation); i++) g.step(0.05);
+      const tz = t.trackZ; // vor dem Einsteigen: Fernlinie R1 fährt danach weiter bis zur Hochbahn
       g.tp(t.cars[1].x, z, 0); step(3);
       kd('KeyB', true); step(1); kd('KeyB', false); step(5);
       const at = g.player.position.z;
       for (let i = 0; i < 2000 && t.atStation; i++) g.step(0.05);
       for (let i = 0; i < 8000 && !t.atStation; i++) g.step(0.05);
       step(5); kd('KeyB', true); step(1); kd('KeyB', false); step(10);
-      return { trackZ: t.trackZ, at, out: g.player.position.z, visible: g.player.visible };
+      return { trackZ: tz, at, out: g.player.position.z, visible: g.player.visible };
     });
   });
   console.log('EINSTEIGEN', JSON.stringify(r));

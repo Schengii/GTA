@@ -17,7 +17,7 @@ describe('Regionalzüge', () => {
     const t = trains[0];
     const seen: string[] = [];
     t.onAnnounce = (text, from) => { if (from === t && /^(ANKUNFT|ENDHALT)/.test(text)) seen.push(text.split(' ').slice(1).join(' ')); };
-    run(t, 900);
+    run(t, 1200);
     expect(seen.length).toBeGreaterThanOrEqual(4);
     expect(new Set(seen).size).toBe(t.stations.length);
     expect(t.dir === 1 || t.dir === -1).toBe(true);
@@ -61,5 +61,17 @@ describe('Regionalzüge', () => {
     expect(closedSeen).toBe(true);
     expect(groundSeen).toBe(true);
     expect(elevatedClean).toBe(true);
+  });
+
+  it('Bodenstrecke gehört immer nur einem Zug: wer einfährt, wartet an der Haltelinie, bis der andere hinaus ist', () => {
+    const ts = createRegionTrains(new THREE.Scene());
+    const onGround = (t: RegionTrain) => t.cars.some((c) => c.group.position.y < 1.5);
+    let both = 0, moved = new Set<string>();
+    for (let i = 0; i < 24000; i++) { // 40 Minuten
+      for (const t of ts) { t.update(0.1, 0, 0); if (t.speed > 5) moved.add(t.line.code); }
+      if (ts.filter(onGround).length > 1) both++;
+    }
+    expect(both).toBe(0);
+    expect([...moved].sort()).toEqual(['R1', 'R2', 'R3', 'R4', 'R5']); // alle Linien kommen zum Zug (kein Stillstand durch die Sperre)
   });
 });
