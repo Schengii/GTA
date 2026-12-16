@@ -72,3 +72,16 @@ describe('Regionallinien', () => {
     expect(regionDistance(p.x + 30, p.z + 30)).toBeGreaterThan(5);
   });
 });
+
+import { TRANSFER_PATHS } from './rail';
+describe('Umsteigewege', () => {
+  it('enden an den Aufgängen der Zubringerbahnhöfe und beginnen am Bahnsteigende', () => {
+    for (const tp of TRANSFER_PATHS) {
+      const st = regionLines().flatMap((l) => l.stations).filter((s) => s.name.startsWith(tp.name));
+      expect(st.length, tp.name).toBeGreaterThan(0);
+      const end = tp.pts[tp.pts.length - 1];
+      expect(Math.min(...st.map((s) => Math.hypot(s.ex - end[0], s.ez - end[1]))), tp.name).toBeLessThan(15);
+      expect(Math.abs(tp.pts[0][1] - 272)).toBeLessThan(15);
+    }
+  });
+});

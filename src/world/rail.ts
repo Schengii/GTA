@@ -44,6 +44,50 @@ export function nextOnService(sv: Service, at: number, dir: 1 | -1): { next: num
 }
 /** Endhalt der Linie in Fahrtrichtung `dir` (Ziel auf der Anzeige). */
 export const serviceDest = (sv: Service, dir: 1 | -1) => STATIONS[dir > 0 ? sv.stops[sv.stops.length - 1] : sv.stops[0]].name;
+/**
+ * Umsteigewege von den Gleisenden der Hauptbahn zu den Zubringerbahnhöfen der Regionallinien (Ostbahnhof → „Ostbahnhof Ost“,
+ * Westend → „Westend West“): Wegzug vom Bahnsteigende nach Norden und dann am Blockrand entlang bis zum Aufgang.
+ */
+export const TRANSFER_PATHS: { name: string; codes: string; pts: [number, number][] }[] = [
+  { name: 'Ostbahnhof Ost', codes: 'R1 R2', pts: [[910, 266], [910, 252], [1000, 252], [1036, 262]] },
+  { name: 'Westend West', codes: 'R4', pts: [[-866, 266], [-866, 252], [-1000, 252], [-1028, 244]] },
+];
+const PATH_W = 2.2;
+/** Baut die Teile der Umsteigewege, die in [x0,x1)×[z0,z1) liegen: Belag mit gelben Randlinien, Bodenschrift, Schilder. */
+export function addTransferPaths(data: ChunkData, x0: number, z0: number, x1: number, z1: number, ground: (x: number, z: number) => number = () => 0) {
+  const inside = (x: number, z: number) => x >= x0 && x < x1 && z >= z0 && z < z1;
+  for (const tp of TRANSFER_PATHS) {
+    let walked = 0, nextText = 22;
+    const total = tp.pts.reduce((a, p, k) => (k ? a + Math.hypot(p[0] - tp.pts[k - 1][0], p[1] - tp.pts[k - 1][1]) : 0), 0);
+    for (let k = 1; k < tp.pts.length; k++) {
+      const [ax, az] = tp.pts[k - 1], [bx2, bz] = tp.pts[k], len = Math.hypot(bx2 - ax, bz - az), n = Math.ceil(len / 1.5);
+      const horiz = Math.abs(bx2 - ax) >= Math.abs(bz - az);
+      for (let q = 0; q < n; q++) {
+        const u = (q + 0.5) / n, x = ax + (bx2 - ax) * u, z = az + (bz - az) * u;
+        if (!inside(x, z)) continue;
+        const y = ground(x, z) + 0.02, sw = len / n + 0.1;
+        data.props.push({ x, y, z, w: horiz ? sw : PATH_W, h: 0.03, d: horiz ? PATH_W : sw, color: 0x3d6fb0 } as Prop);
+        for (const e of [-1, 1]) data.props.push({ x: horiz ? x : x + e * (PATH_W / 2 - 0.1), y: y + 0.03, z: horiz ? z + e * (PATH_W / 2 - 0.1) : z, w: horiz ? sw : 0.14, h: 0.01, d: horiz ? 0.14 : sw, color: 0xf2f2ee } as Prop);
+      }
+      // Bodenschrift in Laufrichtung alle rund 22 m auf den geraden Stücken, Schild am Anfang
+      for (let t = 0; t < len; t += 1) {
+        const x = ax + ((bx2 - ax) * t) / len, z = az + ((bz - az) * t) / len;
+        if (walked + t >= nextText && horiz && inside(x, z)) {
+          nextText += 22;
+          data.labels.push({ x, y: ground(x, z) + 0.06, z, ry: bx2 > ax ? 0 : Math.PI, w: 4.6, h: 1.0, text: `${tp.codes} >>`, style: 'ground' });
+        }
+      }
+      if (k === 2 && inside(ax + Math.sign(bx2 - ax) * 3, az - 2.4)) {
+        const sx = ax + Math.sign(bx2 - ax) * 3, sz = az - 2.4;
+        data.props.push({ x: sx, y: 0, z: sz, w: 0.12, h: 2.3, d: 0.12, color: 0x4a5058 } as Prop);
+        for (const [ry, dz] of [[0, 0.08], [Math.PI, -0.08]] as const) data.labels.push({ x: sx, y: 1.9, z: sz + dz, ry, w: 2.8, h: 0.7, text: `UMSTEIGEN ${tp.codes} · ${Math.round(total)} m`, style: 'poster' });
+        data.colliders.push({ x: sx, z: sz, r: 0.14, h: 2.3 });
+      }
+      walked += len;
+    }
+  }
+}
+
 /** Weichenstraßen: Block, Gleis a → Gleis b, Anfang und Ende im Block (m ab Blockkante). */
 export const CROSSOVERS: { i: number; a: number; b: number; t0: number; t1: number }[] = [
   { i: -13, a: 0, b: 1, t0: 4, t1: 28 }, { i: -9, a: 0, b: 1, t0: 4, t1: 28 }, { i: -7, a: 1, b: 0, t0: 4, t1: 28 },
@@ -406,4 +450,20 @@ export function carveRail(data: ChunkData, cx: number, cz: number) {
       }
     }
   }
+  // Umsteigewege: in normalen Stadtblöcken zuerst den Streifen räumen, dann Belag und Schilder bauen
+  const x0 = cx * CHUNK_CELLS * CELL, z0 = cz * CHUNK_CELLS * CELL, x1 = x0 + CHUNK_CELLS * CELL, z1 = z0 + CHUNK_CELLS * CELL;
+  const near = (x: number, z: number, r: number) => TRANSFER_PATHS.some((tp) => tp.pts.some((p, k) => {
+    if (!k) return false;
+    const [ax, az] = tp.pts[k - 1], dx = p[0] - ax, dz = p[1] - az, t = Math.max(0, Math.min(1, ((x - ax) * dx + (z - az) * dz) / (dx * dx + dz * dz)));
+    return Math.hypot(x - (ax + dx * t), z - (az + dz * t)) < r;
+  }));
+  const plain = (x: number, z: number) => !onTrack(Math.floor(x / CELL), Math.floor(z / CELL));
+  const dirty = (x: number, z: number, r: number) => plain(x, z) && near(x, z, r);
+  data.buildings = data.buildings.filter((b) => !dirty(b.x, b.z, 3.5 + Math.hypot(b.w, b.d) / 2 - 2));
+  data.trees = data.trees.filter((t) => !dirty(t.x, t.z, 3.5));
+  data.colliders = data.colliders.filter((c) => !dirty(c.x, c.z, 3.5 + c.r));
+  data.labels = data.labels.filter((l) => !dirty(l.x, l.z, 3));
+  filterProps(data, (p) => !dirty(p.x, p.z, 3 + Math.max(p.w, p.d) / 2));
+  addTransferPaths(data, x0, z0, x1, z1);
+
 }

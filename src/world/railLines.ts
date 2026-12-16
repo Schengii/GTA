@@ -8,6 +8,7 @@
 import type { ChunkData } from './city';
 import { CHUNK_SIZE } from './dims';
 import { filterProps } from './propFilter';
+import { addTransferPaths } from './rail';
 import { inRampZone } from './ramps';
 import { HW_Z, roadDistance, terrainHeight } from './terrain';
 import { PLATFORM_HALF, RING_CLEAR, RING_GRADE, RING_HALF, gridDistance, pathAt, pathGrid, ringAt, ringLine, type Path, type RingPoint, type RingStation } from './ringLine';
@@ -193,6 +194,7 @@ export function clearRegionLines(data: ChunkData, cx: number, cz: number) {
   const here = (spots ??= regionPillars()).filter((q) => inside(q, 4));
   const stops = ls.flatMap((l) => l.stations).filter((q) => inside({ x: q.ex, z: q.ez }, 4));
   filterProps(data, (p) => free(p.x, p.z) || (p.h < 1.2 && !here.some((q) => Math.hypot(q.x - p.x, q.z - p.z) < 2.5) && !stops.some((q) => Math.hypot(q.ex - p.x, q.ez - p.z) < 3)));
+  addTransferPaths(data, x0, z0, x1, z1, terrainHeight);
   for (const l of ls) for (const s of l.stations) if (inside({ x: s.ex, z: s.ez }, 0)) data.colliders.push({ x: s.ex, z: s.ez, r: 1.7, h: 10, y: terrainHeight(s.ex, s.ez) });
   for (const s of (spots ??= regionPillars())) if (inside(s, 0)) data.colliders.push({ x: s.x, z: s.z, r: 0.8, h: s.top - s.ground, y: s.ground });
 }
