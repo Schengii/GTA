@@ -44,3 +44,18 @@ describe('Linien der Hauptbahn', () => {
     expect(new Set(CROSSOVERS.map((c) => c.i)).size).toBeGreaterThanOrEqual(8);
   });
 });
+
+import { laneAt } from './train';
+import { TRACK_ZS } from '../world/rail';
+describe('Gleiswechsel der S1 über die Weichen', () => {
+  it('ostwärts auf Gleis 1, westwärts ab dem Hauptbahnhof auf Gleis 2, dazwischen stetig', () => {
+    expect(laneAt(0, -38, 1).z).toBe(TRACK_ZS[0]); // Hauptbahnhof ostwärts
+    expect(laneAt(0, -472, -1).z).toBe(TRACK_ZS[1]); // Marktplatz westwärts
+    expect(laneAt(0, -472, 1).z).toBe(TRACK_ZS[0]); // Marktplatz ostwärts
+    expect(laneAt(0, -844, 1).z).toBe(TRACK_ZS[1]); // Westend: Abfahrt auf Gleis 2, Wechsel erst östlich
+    let last = laneAt(0, -130, -1).z, max = 0;
+    for (let x = -130; x < -90; x += 0.5) { const z = laneAt(0, x, -1).z; max = Math.max(max, Math.abs(z - last)); last = z; }
+    expect(max).toBeLessThan(0.5);
+    expect(laneAt(1, -500, -1).z).toBe(TRACK_ZS[1]); // andere Gleise bleiben
+  });
+});

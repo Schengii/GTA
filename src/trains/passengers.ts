@@ -28,7 +28,7 @@ export class TrainPassengers {
   private drop(p: Person) { this.scene.remove(p.human.group); }
 
   update(dt: number, px: number, pz: number, train: TrainSystem) {
-    const TZ = train.trackZ, pick = () => (train.track > 0 ? -1 : Math.random() < 0.5 ? -1 : 1); // an den weiteren Gleisen nur auf der Seite des Mittelbahnsteigs
+    const TZ = train.trackZ, pick = () => (train.track > 0 ? -1 : 1); // immer auf der Seite des Mittelbahnsteigs (Gleis 1 hält an Gleis 1 und 2)n nur auf der Seite des Mittelbahnsteigs
     STATIONS.forEach((station, i) => {
       const s = this.st[i], sx = stationX(station);
       if (!train.service.stops.includes(i)) { s.people.forEach((p) => this.drop(p)); s.people = []; s.active = false; return; } // hier hält die Linie nicht
@@ -48,13 +48,13 @@ export class TrainPassengers {
         for (const p of s.people) {
           if (p.state !== 'wait') continue;
           const car = train.cars.reduce((b, c) => (Math.abs(c.x - p.x) < Math.abs(b.x - p.x) ? c : b));
-          const side = p.z > TZ ? 1 : -1;
-          p.tx = car.x + (Math.random() < 0.5 ? -1 : 1) * (car.spec.length / 2 - 1.9); p.tz = TZ + side * 1.7; p.state = 'board'; p.t = 0;
+          const side = p.z > car.z ? 1 : -1;
+          p.tx = car.x + (Math.random() < 0.5 ? -1 : 1) * (car.spec.length / 2 - 1.9); p.tz = car.z + side * 1.7; p.state = 'board'; p.t = 0;
         }
         for (let k = 0, n = Math.floor(Math.random() * 4); k < n; k++) {
-          const car = train.cars[Math.floor(Math.random() * train.cars.length)], side = pick();
+          const car = train.cars[Math.floor(Math.random() * train.cars.length)], side = TZ + pick() * 4 > car.z ? 1 : -1; // zum Bahnsteig hin
           const dx = car.x + (Math.random() < 0.5 ? -1 : 1) * (car.spec.length / 2 - 1.9);
-          s.people.push(this.make(dx, TZ + side * 1.7, sx + (Math.random() < 0.5 ? -1 : 1) * 25, TZ + side * rnd(3.4, 4.4), 'leave', 'drop'));
+          s.people.push(this.make(dx, car.z + side * 1.7, sx + (Math.random() < 0.5 ? -1 : 1) * 25, car.z + side * rnd(3.4, 4.4), 'leave', 'drop'));
         }
       } else if (!here && s.handled && train.speed > 1) {
         s.handled = false;

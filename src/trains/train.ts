@@ -2,7 +2,7 @@ import * as THREE from 'three';
 import { ownGeometry } from '../render/autoDispose';
 import { extrudeY, extrudeZ, merge, nosePlan, rod, roofProfile, taperZ, vbox, vcyl, type Geo } from '../render/vcGeo';
 import { CELL, ROAD } from '../world/dims';
-import { RAIL_H, RAIL_I0, RAIL_I1, RAIL_SPAN, RAIL_Z, RAIL2_DZ, SERVICES, STATIONS, nextOnService, serviceDest, type Service, STOP_LINE, gapX, mergeRailState, railState, stationX } from '../world/rail';
+import { CROSSOVERS, TRACK_ZS, RAIL_H, RAIL_I0, RAIL_I1, RAIL_SPAN, RAIL_Z, RAIL2_DZ, SERVICES, STATIONS, nextOnService, serviceDest, type Service, STOP_LINE, gapX, mergeRailState, railState, stationX } from '../world/rail';
 import type { Vehicle } from '../vehicles/vehicle';
 
 /** Wagenlängen: Endwagen mit Führerstand, Mittelwagen. Zusammen 45 m, passt in einen Bahnsteigblock (48 m). */
@@ -10,6 +10,18 @@ const LENGTHS = [15, 14, 15];
 const GAP = 0.6;
 const HALF_SPAN = (LENGTHS.reduce((a, b) => a + b, 0) + GAP * 2) / 2;
 const WIDTH = 3.0;
+/**
+ * Gleiswechsel der Linie S1 (Gleis 1) über die Weichenstraßen: nach Osten fährt sie auf Gleis 1, nach Westen (ab Hauptbahnhof) auf Gleis 2;
+ * am Westende wechselt sie bei der Abfahrt über die Weiche im Block −13 zurück, am Hauptbahnhof über die im Block −2. Mittelbahnsteig
+ * für beide Gleise, daher hält sie an denselben Bahnsteigen. Alle Wagen folgen einzeln der S-Kurve (Seitenlage aus ihrem x).
+ */
+const SWITCH_EAST = CROSSOVERS.find((c) => c.i === -13 && c.a === 0)!, SWITCH_WEST = CROSSOVERS.find((c) => c.i === -2 && c.a === 0)!;
+export function laneAt(track: number, x: number, routeDir: 1 | -1): { z: number; slope: number } {
+  if (track !== 0) return { z: TRACK_ZS[track], slope: 0 };
+  const c = routeDir > 0 ? SWITCH_EAST : SWITCH_WEST, len = c.t1 - c.t0, u = Math.max(0, Math.min(1, (x - c.i * CELL - c.t0) / len));
+  const sm = u * u * (3 - 2 * u), zA = TRACK_ZS[c.a], zB = TRACK_ZS[c.b];
+  return { z: zB + (zA - zB) * sm, slope: u > 0 && u < 1 ? ((zA - zB) * 6 * u * (1 - u)) / len : 0 };
+}
 export const TRAIN_SPEED = 28;
 const ACCEL = 1.1, BRAKE = 1.3, DWELL = 25;
 /** Ruck (m/s³): Beschleunigung wird weich auf- und abgebaut, der Zug ruckt nicht mehr an und hält ohne Stoß. */
@@ -293,16 +305,21 @@ export class TrainSystem {
   }
 
   /** Wagenmitten entlang x. */
+  /** Fahrtrichtung der letzten Fahrt (bestimmt, welche Weiche S1 nimmt); ändert sich erst, wenn der Zug rollt. */
+  private routeDir: 1 | -1 = 1;
   private placeCars() {
+    if (this.speed > 0.3) this.routeDir = this.dir;
     let cursor = this.x - HALF_SPAN;
     for (const car of this.cars) {
       const len = car.spec.length;
       car.x = cursor + len / 2;
-      car.z = this.trackZ;
-      car.heading = this.dir > 0 ? Math.PI / 2 : -Math.PI / 2;
+      const lane = laneAt(this.track, car.x, this.routeDir);
+      car.z = lane.z;
+      car.heading = (this.dir > 0 ? Math.PI / 2 : -Math.PI / 2) - Math.atan(lane.slope) * this.dir;
       car.speed = this.speed;
       car.group.position.x = car.x;
-      car.group.position.z = this.trackZ;
+      car.group.position.z = lane.z;
+      car.group.rotation.y = Math.PI / 2 - Math.atan(lane.slope);
       cursor += len + GAP;
     }
   }
@@ -365,7 +382,7 @@ export class TrainSystem {
   carNear(px: number, pz: number, r: number): TrainCar | null {
     let best: TrainCar | null = null, bd = r;
     for (const c of this.cars) {
-      const dx = Math.max(0, Math.abs(px - c.x) - c.spec.length / 2), dz = Math.max(0, Math.abs(pz - this.trackZ) - WIDTH / 2);
+      const dx = Math.max(0, Math.abs(px - c.x) - c.spec.length / 2), dz = Math.max(0, Math.abs(pz - c.z) - WIDTH / 2);
       const d = Math.hypot(dx, dz);
       if (d < bd) { bd = d; best = c; }
     }
@@ -460,12 +477,12 @@ export class TrainSystem {
   collide(vehicles: Vehicle[], foot: { x: number; z: number } | null, onPlayer: (deadly: boolean) => void) {
     const trainV = this.speed * this.dir;
     for (const v of vehicles) {
-      if (Math.abs(v.z - this.trackZ) > 8 || Math.abs(v.x - this.x) > HALF_SPAN + 8) continue;
+      if (Math.abs(v.z - this.trackZ) > 17 || Math.abs(v.x - this.x) > HALF_SPAN + 8) continue;
       const hw = WIDTH / 2 + v.spec.width / 2 * 0.9;
       for (const c of this.cars) {
-        if (Math.abs(v.x - c.x) < c.spec.length / 2 + v.spec.length / 2 * 0.5 && Math.abs(v.z - this.trackZ) < hw) {
-          const side = v.z >= this.trackZ ? 1 : -1;
-          v.z = this.trackZ + side * (hw + 0.05);
+        if (Math.abs(v.x - c.x) < c.spec.length / 2 + v.spec.length / 2 * 0.5 && Math.abs(v.z - c.z) < hw) {
+          const side = v.z >= c.z ? 1 : -1;
+          v.z = c.z + side * (hw + 0.05);
           const rel = Math.hypot(v.vx - trainV, v.vz);
           if (rel > 1.5) v.lastImpact = Math.max(v.lastImpact, rel * 1.1 + (this.speed > 2 ? 8 : 0));
           v.vz = side * Math.abs(v.vz) * 0.2;
@@ -476,9 +493,9 @@ export class TrainSystem {
     }
     if (foot) {
       for (const c of this.cars) {
-        if (Math.abs(foot.x - c.x) < c.spec.length / 2 + 0.3 && Math.abs(foot.z - this.trackZ) < WIDTH / 2 + 0.3) {
-          const side = foot.z >= this.trackZ ? 1 : -1;
-          foot.z = this.trackZ + side * (WIDTH / 2 + 0.4);
+        if (Math.abs(foot.x - c.x) < c.spec.length / 2 + 0.3 && Math.abs(foot.z - c.z) < WIDTH / 2 + 0.3) {
+          const side = foot.z >= c.z ? 1 : -1;
+          foot.z = c.z + side * (WIDTH / 2 + 0.4);
           onPlayer(this.speed > 2);
           break;
         }
