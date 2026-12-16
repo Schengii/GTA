@@ -94,6 +94,8 @@ export const CROSSOVERS: { i: number; a: number; b: number; t0: number; t1: numb
   { i: -2, a: 0, b: 1, t0: 4, t1: 28 }, { i: -2, a: 1, b: 2, t0: 30, t1: 46 },
   { i: 0, a: 1, b: 2, t0: 4, t1: 28 }, { i: 0, a: 0, b: 1, t0: 30, t1: 46 },
   { i: 6, a: 1, b: 2, t0: 4, t1: 28 }, { i: 8, a: 2, b: 1, t0: 4, t1: 28 }, { i: 13, a: 1, b: 2, t0: 4, t1: 28 },
+  // Gleiswechsel der S2 westwärts (Messe auf Gleis 1, Rückkehr auf Gleis 2 vor dem Hauptbahnhof), siehe `laneAt`
+  { i: 12, a: 0, b: 1, t0: 4, t1: 28 }, { i: 2, a: 1, b: 0, t0: 4, t1: 28 },
 ];
 /** Mitte des Bahnsteigblocks (x). */
 export const stationX = (s: { i: number }) => s.i * CELL + BLOCK / 2;
@@ -114,11 +116,21 @@ export const platformZ = (track: number) => RAIL_Z + (track === 2 ? 1.5 * RAIL2_
  * S2 und RE3 behalten ihr Gleis: die übrigen Weichenstraßen liegen so, dass jede Umlenkung dort auf Gleisen von Gegenzügen enden würde.
  */
 const S1_SWITCH = CROSSOVERS.find((c) => c.i === -7)!;
-export function laneAt(track: number, x: number, _dir?: 1 | -1): { z: number; slope: number } {
-  if (track !== 0) return { z: TRACK_ZS[track], slope: 0 };
-  const c = S1_SWITCH, len = c.t1 - c.t0, u = Math.max(0, Math.min(1, (x - c.i * CELL - c.t0) / len));
-  const sm = u * u * (3 - 2 * u), za = TRACK_ZS[c.a], zb = TRACK_ZS[c.b];
+/** Seitenlage auf einem Verbindungsgleis: Westende Gleis a, Ostende Gleis b, S-Kurve dazwischen (nur in dieser Lage liegen die Schienen). */
+function onCrossover(c: { i: number; a: number; b: number; t0: number; t1: number }, x: number): { z: number; slope: number } {
+  const len = c.t1 - c.t0, u = Math.max(0, Math.min(1, (x - c.i * CELL - c.t0) / len)), sm = u * u * (3 - 2 * u), za = TRACK_ZS[c.a], zb = TRACK_ZS[c.b];
   return { z: za + (zb - za) * sm, slope: u > 0 && u < 1 ? ((zb - za) * 6 * u * (1 - u)) / len : 0 };
+}
+const S2_EAST = CROSSOVERS.find((c) => c.i === 12)!, S2_WEST = CROSSOVERS.find((c) => c.i === 2)!;
+/**
+ * Seitenlage (z) und Neigung eines Wagens am Ort `x`. S1 (Heimatgleis 0) wechselt über −7 (siehe oben). S2 (Heimatgleis 1) fährt ostwärts
+ * auf Gleis 2, westwärts ab dem Ostbahnhof über Block 12 auf Gleis 1 (Messe am anderen Bahnsteigrand) und vor dem Hauptbahnhof über
+ * Block 2 zurück auf Gleis 2. Die Gleisbereiche der Linien überlappen sich nie (Test).
+ */
+export function laneAt(track: number, x: number, dir: 1 | -1 = 1): { z: number; slope: number } {
+  if (track === 0) return onCrossover(S1_SWITCH, x);
+  if (track === 1 && dir < 0) return onCrossover(x > 450 ? S2_EAST : S2_WEST, x);
+  return { z: TRACK_ZS[track], slope: 0 };
 }
 /** Gleisnummer (0..2), auf der ein Zug der Heimatgleis `home` am Ort `x` bei Fahrtrichtung `dir` steht. */
 export const laneTrack = (home: number, x: number, dir: 1 | -1) => Math.round((laneAt(home, x, dir).z - RAIL_Z) / RAIL2_DZ);
