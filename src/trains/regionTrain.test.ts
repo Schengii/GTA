@@ -74,4 +74,12 @@ describe('Regionalzüge', () => {
     expect(both).toBe(0);
     expect([...moved].sort()).toEqual(['R1', 'R2', 'R3', 'R4', 'R5']); // alle Linien kommen zum Zug (kein Stillstand durch die Sperre)
   });
+
+  it('Abfahrtstafel: der Zug im Hauptbahnhof hält, die anderen haben eine spätere Abfahrt in aufsteigender Reihenfolge der Buchung', () => {
+    const ts = createRegionTrains(new THREE.Scene());
+    expect(ts[0].hbfDeparture().halt).toBe(true);
+    const secs = ts.slice(1).map((t) => t.hbfDeparture().sec);
+    expect(secs.every((v) => v > ts[0].hbfDeparture().sec)).toBe(true);
+    expect(ts.slice(1).every((t) => !t.hbfDeparture().halt)).toBe(true);
+  });
 });

@@ -117,6 +117,11 @@ export class RegionTrain implements RingLike {
     return { name: st.name, dist: this.atStation ? 0 : Math.max(0, (st.s - this.s) * this.dir) };
   }
   waitingAt(i: number): RingLike | null { return this.atStation && this.target === i ? this : null; }
+  /** Für die Abfahrtstafel im Hauptbahnhof: Sekunden bis zur nächsten Abfahrt dort (`halt`: steht gerade am Bahnsteig). */
+  hbfDeparture(): { sec: number; halt: boolean } {
+    if (this.atStation && this.target === 0) return { sec: Math.max(0, this.dwell), halt: true };
+    return { sec: this.eta(0) + TURN_DWELL, halt: false };
+  }
   /** Haltezeit nach dem Anlegen im Stand merken (Türfenster). */
   holdAtStart() { this.dwellMax = this.dwell; }
   eta(i: number): number {
