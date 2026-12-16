@@ -14,7 +14,8 @@ const BUDGET: Record<string, { calls: number; tris: number }> = {
   // Tiefe Sonne: der Schattenbereich reicht weiter (2026-12-07: vorher 582k, nach `viewOrder` für Meshes ohne Schatten 477k)
   'stadt-abend': { calls: 420, tris: 510_000 },
   // Unfallort mit zwei Wracks nach 60 s (Polizei, Feuerwehr, Rettungswagen, Absperrung), Mittag
-  unfallort: { calls: 420, tris: 530_000 },
+  // Draw-Calls schwanken je nach Einsatzfahrzeugen von Lauf zu Lauf (373 bis 467 ohne Codeänderung): Grenze am oberen Ende
+  unfallort: { calls: 470, tris: 580_000 }, // Dreiecke 2026-12-16: 518k bis 565k
 };
 
 test('Messung: update-Zeit und Renderlast', async ({ page }) => {

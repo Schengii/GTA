@@ -2577,7 +2577,7 @@ function updateWorldState(dt: number, px: number, pz: number) {
     tunnelLight += ((inTunnel ? 0.9 : 0) - tunnelLight) * Math.min(1, dt * 4);
   }
   // Fernstufe: Fahrzeuge weit von der Kamera ohne Räder zeichnen (Draw-Calls); mit Spielraum, damit nichts flackert
-  for (const v of vehicles) { const d = Math.hypot(v.x - camera.position.x, v.z - camera.position.z); v.setFar(v !== driving && (v.isFar ? d > WHEEL_FAR - 12 : d > WHEEL_FAR)); }
+  for (const v of vehicles) { const d = Math.hypot(v.x - camera.position.x, v.z - camera.position.z); v.setFar(v !== driving && (v.isFar ? d > WHEEL_FAR - 12 : d > WHEEL_FAR), traffic.night < 0.2); }
   // Fahrzeuge im Wasser werden gebremst und gehen nach wenigen Sekunden unter (Wrack)
   for (const v of vehicles) {
     if (v.wrecked || interior) continue;

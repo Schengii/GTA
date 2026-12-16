@@ -280,7 +280,16 @@ export class Vehicle {
   private spinners: THREE.Mesh[] = [];
   /** Fernstufe: ohne Räder gezeichnet (spart je Wagen vier Draw-Calls; aus der Ferne unter der Karosserie kaum zu sehen). */
   private far = false;
-  setFar(far: boolean) {
+  /** Scheinwerfer- und Rücklichtflächen (geteilte Lichtmaterialien); tagsüber in der Ferne nicht gezeichnet (Draw-Calls). */
+  private lamps: THREE.Mesh[] | null = null;
+  private lampsOff = false;
+  setFar(far: boolean, daylight = false) {
+    const off = far && daylight;
+    if (off !== this.lampsOff) {
+      this.lampsOff = off;
+      this.lamps ??= (() => { const l: THREE.Mesh[] = []; this.group.traverse((o) => { const m = o as THREE.Mesh; if (m.isMesh && (m.material === headMat || m.material === tailMat)) l.push(m); }); return l; })();
+      for (const m of this.lamps) m.visible = !off;
+    }
     if (far === this.far) return;
     this.far = far;
     for (const w of this.spinners) w.visible = !far;
