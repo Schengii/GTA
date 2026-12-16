@@ -3286,6 +3286,7 @@ if (import.meta.env.DEV) void Promise.allSettled([loadInterior(), loadTrams(), b
   get trains2() { return trainList[1]; }, get trains3() { return trainList[2]; },
   get ringTrain() { return ringTrain!; },
   get regionTrains() { return regionTrains; },
+  get riding() { return !!riding; },
   get powerWorks() { return powerWorks!; },
   get trainPassengers() { return trainPassengers[0]; },
   get trainPassengers2() { return trainPassengers[1]; },
