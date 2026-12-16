@@ -66,12 +66,15 @@ export function interiorBoxes(kind: ShopKind): InteriorBox[] {
   if (kind === 'food') {
     for (const sx of [-1, 1]) for (const z of [0.4, 3.0]) out.push(b(sx * 5.8, z, 1.25, 0.65)); // Sitzecken
     for (const x of [-1.8, -0.6, 0.6, 1.8]) out.push(b(x, -0.4, 0.25, 0.25)); // Hocker
+    out.push(b(-3.4, -0.6, 0.3, 0.25), b(3.4, -0.6, 0.3, 0.25), b(-ROOM.hx + 0.5, 4.7, 0.45, 0.4), b(ROOM.hx - 0.5, 5.0, 0.45, 0.3)); // Bestellterminals, Müllstation, Jukebox
   } else if (kind === 'gun') {
     out.push(b(ROOM.hx - 0.4, 0.2, 0.3, 2.8)); // Gewehrständer
     out.push(b(-5.95, 4.3, 0.9, 0.3)); // Munitionskisten
+    out.push(b(-3.6, 1.8, 0.95, 0.4), b(6.4, 4.5, 0.3, 0.3), b(5.2, 4.8, 0.3, 0.3)); // Schaukasten, Westenbüsten
   } else if (kind === 'garage') {
     out.push(b(4.3, 1.4, 2.3, 1.65)); // Hebebühne: Wagen längs (x), Säulen daneben (z)
     out.push(b(-ROOM.hx + 0.4, 0.3, 0.3, 2.6)); // Reifenregal
+    out.push(b(-3.2, 3.4, 0.55, 0.55), b(-3.2, 1.2, 0.55, 0.5), b(-ROOM.hx + 1.3, 4.6, 0.45, 0.45), b(-1.2, 3.0, 0.35, 0.3), b(4.6, -5.25, 2.0, 0.35), b(-4.6, 4.9, 1.0, 0.35)); // Reifenmontage, Wuchtmaschine, Kompressor, Diagnosewagen, Teileregal, Wartebereich
   } else if (kind === 'kiosk') {
     for (const sx of [-1, 1]) out.push(b(sx * 4.2, 2.0, 0.5, 1.65)); // Regalgondeln
     out.push(b(-ROOM.hx + 0.45, 1.75, 0.45, 2.95)); // Kühlschränke
@@ -85,6 +88,7 @@ export function interiorBoxes(kind: ShopKind): InteriorBox[] {
       ['sedan', 4.6, -3.9], ['bike', 4.6, -1.3], ['pickup', 4.6, 1.3], ['scooter', 4.6, 3.9],
     ];
     for (const [key, x, z] of show) out.push(b(x, z, (VEHICLE_SPECS[key].length + 0.8) / 2, 1.2));
+    out.push(b(-1.7, 4.9, 0.3, 0.25), b(1.7, 4.9, 0.3, 0.2)); // Konfigurator, Prospektständer
     for (const [x, z] of [[-ROOM.hx + 0.9, ROOM.hz - 1.2], [ROOM.hx - 0.9, ROOM.hz - 1.2]]) out.push(b(x, z, 0.4, 0.4)); // Pflanzen
   } else if (kind === 'hotel') {
     out.push(b(-5.5, 3.1, 1.3, 0.55), b(-5.5, 1.7, 0.45, 0.45));
