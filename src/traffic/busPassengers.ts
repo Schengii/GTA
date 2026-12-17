@@ -1,5 +1,5 @@
 import * as THREE from 'three';
-import { createHuman, randomLook, type Human } from '../npc/human';
+import { createHuman, strollLook, type Human } from '../npc/human';
 import { SIDEWALK_H } from '../world/city';
 import type { TrafficAI } from './trafficAI';
 
@@ -27,7 +27,7 @@ export class BusPassengers {
   get count() { let n = 0; for (const s of this.stops.values()) n += s.people.length; return n; }
 
   private make(x: number, z: number, state: State, tx: number, tz: number, then: 'drop' | 'wait' = 'drop'): Person {
-    const human = createHuman(randomLook());
+    const human = createHuman(strollLook());
     human.group.position.set(x, SIDEWALK_H, z);
     human.group.rotation.y = Math.atan2(tx - x, tz - z);
     this.scene.add(human.group);

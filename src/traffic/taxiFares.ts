@@ -1,5 +1,5 @@
 import * as THREE from 'three';
-import { createHuman, randomLook, type Human } from '../npc/human';
+import { createHuman, strollLook, type Human } from '../npc/human';
 import { SIDEWALK_H } from '../world/city';
 import type { TrafficAI } from './trafficAI';
 
@@ -28,7 +28,7 @@ export class TaxiFares {
   private door(ai: TrafficAI) { const v = ai.vehicle, r = this.right(ai), f = this.fwd(ai), o = v.spec.width / 2 + 0.55; return { x: v.x + r.x * o - f.x * 0.5, z: v.z + r.z * o - f.z * 0.5 }; }
 
   private spawn(ai: TrafficAI, at: { x: number; z: number }, tx: number, tz: number, phase: Phase): Fare {
-    const human = createHuman(randomLook());
+    const human = createHuman(strollLook());
     human.group.position.set(at.x, SIDEWALK_H, at.z);
     human.group.rotation.y = Math.atan2(tx - at.x, tz - at.z);
     this.scene.add(human.group);

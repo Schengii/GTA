@@ -103,6 +103,7 @@ import type { RailAudio } from './audio/railSound';
 import type { StationFixtures } from './world/stationFixtures';
 import type { RailScene } from './world/railScene';
 import type { CarDetail } from './vehicles/carDetail';
+import type { Umbrellas } from './npc/umbrellas';
 import type { OverpassScene } from './world/overpassScene';
 import type { GrassField } from './world/grassField';
 import type { RiverScene } from './world/riverScene';
@@ -281,6 +282,9 @@ transitEvents.busDoors = (open, x, z) => railAudio?.busDoors(open, x, z, player.
 const doorSound = (open: boolean, x: number, z: number) => railAudio?.doorChime(open, x, z, player.position.x, player.position.z);
 /** Abfahrtstafeln und Ausfahrsignale an den Bahnhöfen (world/stationFixtures.ts, nachgeladen). */
 let stationFx: StationFixtures | null = null;
+/** Regenschirme der Passanten (npc/umbrellas.ts, nachgeladen). */
+let umbrellas: Umbrellas | null = null;
+const umbrellasReady = retryLoad(() => import('./npc/umbrellas')).then((m) => { umbrellas = new m.Umbrellas(scene); }).catch(() => {});
 /** Fahrer hinter den Scheiben und Kennzeichen (vehicles/carDetail.ts, nachgeladen). */
 let carDetail: CarDetail | null = null;
 const carDetailReady = retryLoad(() => import('./vehicles/carDetail')).then((m) => { carDetail = new m.CarDetail(scene); }).catch(() => {});
@@ -1064,10 +1068,10 @@ function updateCrouch(dt: number) {
 
 /** Auftraggeber der Story als Figuren: stehen neben dem Markierungsring (Voss im ersten Kapitel später an seiner Bar) und sehen dem Spieler nach. */
 const CONTACT_LOOKS: Record<string, Parameters<typeof createHuman>[0]> = {
-  Voss: { shirt: 0x24262e, pants: 0x16171c, skin: 0xd9a577, hair: 0x1a1410, hairStyle: 3, scale: 1.12 },
-  Vinnie: { shirt: 0xb3261e, pants: 0x222226, skin: 0xc99366, hair: 0x1a1410, hairStyle: 1, scale: 1.1 },
-  Rico: { shirt: 0x2f6a3a, pants: 0x3a3a2c, skin: 0xa8714a, hairStyle: 0, shortSleeves: true, scale: 1.12 },
-  Maklerin: { shirt: 0xe8c64a, pants: 0x2a2a3a, skin: 0xf0c8a0, hair: 0x6b4423, hairStyle: 2, scale: 1.05 },
+  Voss: { shirt: 0x24262e, pants: 0x16171c, skin: 0xd9a577, hair: 0x1a1410, hairStyle: 3, scale: 1.12, beard: true, seed: 0.7, top: 7 },
+  Vinnie: { shirt: 0xb3261e, pants: 0x222226, skin: 0xc99366, hair: 0x1a1410, hairStyle: 8, scale: 1.1, girth: 0.7, top: 2 },
+  Rico: { shirt: 0x2f6a3a, pants: 0x3a3a2c, skin: 0xa8714a, hairStyle: 0, shortSleeves: true, scale: 1.12, beard: true, seed: 0.2 },
+  Maklerin: { shirt: 0xe8c64a, pants: 0x2a2a3a, skin: 0xf0c8a0, hair: 0x6b4423, hairStyle: 5, scale: 1.05, female: true, top: 2, legs: 2, shorts: true, glasses: true },
   Unteroffizier: { shirt: 0x6b8e3a, pants: 0x4a5a3a, skin: 0xd9a577, hair: 0x3a4a2a, hairStyle: 3, scale: 1.12 },
   Pilot: { shirt: 0xeeeeee, pants: 0x223355, skin: 0xf0c8a0, hair: 0x222222, hairStyle: 3, scale: 1.1 },
   Mechaniker: { shirt: 0x2f80e0, pants: 0x2f80e0, skin: 0xd9a577, hair: 0x2a2a2a, hairStyle: 3, scale: 1.1 },
@@ -1609,7 +1613,7 @@ function setOutfit(i: number) {
   if (!o) return;
   home.outfit = i;
   const old = player;
-  playerHuman = createHuman({ shirt: o.shirt, pants: o.pants, skin: 0xf0c8a0, scale: 1.1, hair: o.hair, hairStyle: o.hairStyle, shortSleeves: o.shortSleeves, shorts: o.shorts });
+  playerHuman = createHuman({ shirt: o.shirt, pants: o.pants, skin: 0xf0c8a0, scale: 1.1, hair: o.hair, hairStyle: o.hairStyle, top: o.top, accent: o.accent, shortSleeves: o.shortSleeves, shorts: o.shorts });
   player = playerHuman.group;
   player.position.copy(old.position); player.rotation.copy(old.rotation); player.visible = old.visible;
   scene.remove(old); scene.add(player);
@@ -2893,6 +2897,7 @@ function update(dt: number) {
   city.setSignalStates(powerGrid.out ? 'off' : signalState(traffic.time, 'x'), powerGrid.out ? 'off' : signalState(traffic.time, 'z'));
   if ((gawkT -= dt) <= 0) { gawkT = 3; for (const v of vehicles) if (v.wrecked && v.burn <= 0 && !v.towedBy && Math.hypot(v.x - player.position.x, v.z - player.position.z) < 120) pedestrians.gather(v.x, v.z); } // Schaulustige am Wrack, erst wenn das Feuer aus ist
   pedestrians.update(dt, player.position.x, player.position.z, vehicles, traffic.time, city);
+  umbrellas?.update(dt, pedestrians.peds, weather.rain, player.position.x, player.position.z);
   rescue.update(dt, player.position.x, player.position.z, city);
   medics.update(dt, player.position.x, player.position.z, city);
   dispatch.update(dt, player.position.x, player.position.z, city);
@@ -3243,7 +3248,7 @@ if (import.meta.env.DEV) input.onKeyDown((e) => {
   if (e.code === 'KeyN' && e.shiftKey) { clearSave(); stopAutosave(); location.reload(); }
 });
 
-if (import.meta.env.DEV) void Promise.allSettled([railSceneReady, carDetailReady, overpassSceneReady, grassReady, riverSceneReady, lotSceneReady, loadInterior(), loadTrams(), bizReady, loadAircraftModels(), loadAirArms(), cordonReady, phoneReady, buyReady, bigMapReady, wildlifeReady, countryReady, airTrafficReady, busPassengersReady, taxiFaresReady, buildingFireReady, trainPassengersReady, ringTrainReady, powerReady, trainsReady, dispatchReady, stationsReady, holdupReady, padConnected() ? loadPad() : null]).finally(() => installDebugApi({ // Tests starten erst, wenn Innenräume und Straßenbahn da sind
+if (import.meta.env.DEV) void Promise.allSettled([railSceneReady, carDetailReady, umbrellasReady, overpassSceneReady, grassReady, riverSceneReady, lotSceneReady, loadInterior(), loadTrams(), bizReady, loadAircraftModels(), loadAirArms(), cordonReady, phoneReady, buyReady, bigMapReady, wildlifeReady, countryReady, airTrafficReady, busPassengersReady, taxiFaresReady, buildingFireReady, trainPassengersReady, ringTrainReady, powerReady, trainsReady, dispatchReady, stationsReady, holdupReady, padConnected() ? loadPad() : null]).finally(() => installDebugApi({ // Tests starten erst, wenn Innenräume und Straßenbahn da sind
   get bounty() { return bountyRun; }, get airOps() { return airOps; }, get streetEvents() { return streetRun; },
   biz: bizRun, bizItems: () => bizItemsNow(interior?.kind ?? null).map((it) => it.label), runBizItem: (i: number) => bizItemsNow(interior?.kind ?? null)[i]?.run(),
   progress, railState,
@@ -3306,7 +3311,7 @@ if (import.meta.env.DEV) void Promise.allSettled([railSceneReady, carDetailReady
   range,
   get busPassengers() { return busPassengers!; },
   get railAudio() { return railAudio; },
-  get tramPax() { return tramPax; }, get taxiFares() { return taxiFares; }, get buildingFire() { return buildingFire; }, get stationFx() { return stationFx; }, get railScene() { return railScene; }, get carDetail() { return carDetail; }, get stopDecor() { return stopDecor; },
+  get umbrellas() { return umbrellas; }, get tramPax() { return tramPax; }, get taxiFares() { return taxiFares; }, get buildingFire() { return buildingFire; }, get stationFx() { return stationFx; }, get railScene() { return railScene; }, get carDetail() { return carDetail; }, get stopDecor() { return stopDecor; },
   get trains() { return trainList[0]; },
   get ringTrain() { return ringTrain!; },
   get riding() { return !!riding; },
