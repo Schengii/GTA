@@ -1,4 +1,4 @@
-import { RAIL_I0, RAIL_I1, TRACK_ZS } from '../world/rail';
+import { HUB, RAIL_I0, RAIL_I1, STATIONS, TRACK_ZS } from '../world/rail';
 import { drawGlyph } from './mapSymbols';
 import { riverBlocks } from '../world/river';
 import { CELL, ROAD } from '../world/city';
@@ -51,6 +51,7 @@ export function districtLabels(x0: number, x1: number, z0: number, z1: number) {
 }
 import { TRAM_LENGTH, tramPoint } from '../world/tramRoute';
 import { ringLine } from '../world/ringLine';
+import { ringSpur } from '../world/ringSpur';
 
 /** Farbe der Straßenbahn (Linie, Haltestellen, Bahnen) auf beiden Karten. */
 export const TRAM_COLOR = '#2ec4b6'; // türkis: nicht mit Missionen (gelb) und Schulen verwechseln
@@ -78,6 +79,13 @@ export function drawRing(ctx: CanvasRenderingContext2D, k: number, px = 2) {
     ctx.strokeStyle = col; ctx.lineWidth = w / k; ctx.beginPath();
     pts.forEach((p, i) => (i ? ctx.lineTo(p.x, p.z) : ctx.moveTo(p.x, p.z)));
     ctx.closePath(); ctx.stroke();
+    // Abstecher in den Hauptbahnhof: Rampe hinab und zurück (offene Linien)
+    const spur = ringSpur();
+    for (const path of [spur.out, spur.in]) {
+      ctx.beginPath();
+      path.pts.forEach((p, i) => (i ? ctx.lineTo(p.x, p.z) : ctx.moveTo(p.x, p.z)));
+      ctx.stroke();
+    }
   }
   ctx.fillStyle = '#ffffff';
   for (const s of stations) { ctx.beginPath(); ctx.arc(s.ex, s.ez, (px + 2) / k, 0, Math.PI * 2); ctx.fill(); }
@@ -95,9 +103,10 @@ export function drawRail(ctx: CanvasRenderingContext2D, k: number, px = 3) {
   const x0 = RAIL_I0 * CELL, x1 = (RAIL_I1 + 1) * CELL - ROAD;
   ctx.save();
   ctx.lineCap = 'butt';
-  for (const rz of TRACK_ZS) {
-    ctx.strokeStyle = '#15171a'; ctx.lineWidth = (px + 2) / k; ctx.beginPath(); ctx.moveTo(x0, rz); ctx.lineTo(x1, rz); ctx.stroke();
-    ctx.strokeStyle = '#e8e8f0'; ctx.lineWidth = px / k; ctx.setLineDash([7 / k, 5 / k]); ctx.beginPath(); ctx.moveTo(x0, rz); ctx.lineTo(x1, rz); ctx.stroke();
+  for (const [n, rz] of TRACK_ZS.entries()) {
+    const xs = n === 0 ? x0 : STATIONS[HUB].i * CELL; // Gleis 2 (Ringabstecher) beginnt im Hauptbahnhof
+    ctx.strokeStyle = '#15171a'; ctx.lineWidth = (px + 2) / k; ctx.beginPath(); ctx.moveTo(xs, rz); ctx.lineTo(x1, rz); ctx.stroke();
+    ctx.strokeStyle = '#e8e8f0'; ctx.lineWidth = px / k; ctx.setLineDash([7 / k, 5 / k]); ctx.beginPath(); ctx.moveTo(xs, rz); ctx.lineTo(x1, rz); ctx.stroke();
   }
   ctx.restore();
 }
