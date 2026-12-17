@@ -87,8 +87,10 @@ export function addTransferPaths(data: ChunkData, x0: number, z0: number, x1: nu
 export const stationX = (s: { i: number }) => s.i * CELL + BLOCK / 2;
 /** Zweites Gleis: Abstand zum ersten (m). Zwischen beiden liegt am Bahnhof der Mittelbahnsteig. */
 export const RAIL2_DZ = 9;
-/** Gleismitten aller Gleise, Abstand erstes bis letztes Gleis und Mitte des letzten. */
-export const TRACK_ZS = [RAIL_Z] as const;
+/** Gleismitten aller Gleise, Abstand erstes bis letztes Gleis und Mitte des letzten. Gleis 1: S1, Gleis 2: Abzweig der Ringbahn. */
+export const TRACK_ZS = [RAIL_Z, RAIL_Z + RAIL2_DZ] as const;
+/** Gleis 2 (nur Ringbahn) liegt ab dem Hauptbahnhof nach Osten; westlich davon gibt es nur Gleis 1. */
+export const RING_TRACK = 1;
 export const RAIL_SPAN = (TRACK_ZS.length - 1) * RAIL2_DZ;
 export const RAIL_Z_LAST = RAIL_Z + RAIL_SPAN;
 /** Bahnsteigmitte (südlicher Bahnsteig), an der man aussteigt. */
@@ -272,7 +274,7 @@ export function carveRail(data: ChunkData, cx: number, cz: number) {
       data.busStops = data.busStops.filter((s) => s.dz === 0 || s.x < bx - ROAD || s.x > bx + BLOCK + ROAD || s.z < zc - STOP_LINE - 8 || s.z > zc + RAIL_SPAN + STOP_LINE + 8);
       for (const bl of data.blocks) if (Math.abs(bl.x - (bx + BLOCK / 2)) < 1 && Math.abs(bl.z - zc) < 1) bl.park = false;
 
-      const tracks = TRACK_ZS.map((_, n) => zc + n * RAIL2_DZ);
+      const hubI = STATIONS[HUB].i, tracks = TRACK_ZS.map((_, n) => zc + n * RAIL2_DZ).filter((_, n) => n === 0 || i >= hubI); // Gleis 2 beginnt im Hauptbahnhof
       for (const zt of tracks) {
         // Gleisbett: Schotter in zwei Lagen (Bettung, Krone), Betonschwellen, Schienen aus Fuß, Steg und blankem Kopf
         P(bx + BLOCK / 2, H, zt, BLOCK - 2, 0.12, 5.6, 0x55504a);
@@ -345,7 +347,7 @@ export function carveRail(data: ChunkData, cx: number, cz: number) {
 
       // Bahnübergang über die Straße rechts des Blocks: Decke, Schienen, Warnkreuze an den Gehwegkanten
       if (i < RAIL_I1) {
-        const gx = bx + BLOCK + ROAD / 2;
+        const gx = bx + BLOCK + ROAD / 2, tracks = TRACK_ZS.map((_, n) => zc + n * RAIL2_DZ).filter((_, n) => n === 0 || i >= hubI); // Übergang rechts von Block i: Gleis 2 ab dem Hauptbahnhofblock
         P(gx, 0, zc + RAIL_SPAN / 2, ROAD, H + 0.08, 5.8 + RAIL_SPAN, 0x2a2c2f);
         for (const zt of tracks) {
           for (const s of [-1.6, 1.6]) P(gx, H + 0.08, zt + s, ROAD, 0.02, 0.5, 0x45484c); // Gummiplatten am Rand
@@ -364,18 +366,22 @@ export function carveRail(data: ChunkData, cx: number, cz: number) {
           data.labels.push({ x: px, y: H + 1.5, z: pz, ry: pz < zc + RAIL_SPAN / 2 ? 0 : Math.PI, w: 0.95, h: 0.95, text: 'Kreuz', style: 'andreas' }); // Andreaskreuz unter dem Warnzeichen
         }
       } else { // Gleisende: Prellbock
-        for (const zt of tracks) {
+        for (const zt of tracks.slice(0, 1)) { // Gleisende der S1; Gleis 2 läuft weiter auf die Rampe zur Ringbahn
           P(bx + BLOCK - 1.6, H + 0.1, zt, 0.5, 0.9, 3.2, 0xc4281c);
           P(bx + BLOCK - 1.6, H + 0.9, zt, 0.6, 0.12, 3.4, 0xf4f0e4);
         }
       }
-      if (i === RAIL_I0) for (const zt of tracks) P(bx + 1.6, H + 0.1, zt, 0.5, 0.9, 3.2, 0xc4281c);
+      if (i === RAIL_I0 || i === hubI) for (const zt of tracks) P(bx + 1.6, H + 0.1, zt, 0.5, 0.9, 3.2, 0xc4281c); // Prellbock: Gleis 1 im Westend, Gleis 2 im Hauptbahnhof (dort wendet der Ringzug)
 
       // Bahnhof: Bahnsteige, Dächer, Gebäude mit Schild, Bänke
       const st = STATIONS.find((s) => s.i === i);
       if (st) {
         for (const s of [-1, 1]) {
           P(bx + BLOCK / 2, H, zc + s * 3.9, 44, 0.05, 3.6, 0x9a968c);
+          if (s === 1 && i >= hubI) { // Mittelbahnsteig: reicht bis zum zweiten Gleis
+            P(bx + BLOCK / 2, H, zc + 5.9, 44, 0.05, 0.4, 0x9a968c);
+            P(bx + BLOCK / 2, H + 0.05, zc + RAIL2_DZ - 2.3, 44, 0.01, 0.22, 0xe3c93a);
+          }
           P(bx + BLOCK / 2, H + 0.05, zc + s * 2.3, 44, 0.01, 0.22, 0xe3c93a);
           P(bx + BLOCK / 2, H + 3.5, zc + s * 4.6, 44, 0.16, 5.2, 0x555b62);
           for (const lz of [-1.4, 1.4]) data.glows.push({ x: bx + BLOCK / 2, y: H + 3.38, z: zc + s * 4.6 + lz, w: 40, h: 0.06, d: 0.35, color: 0xdfe6ee }); // Lichtbänder unter dem Dach (die Unterseite wäre sonst schwarz)

@@ -1,6 +1,6 @@
 import * as THREE from 'three';
 import { merge, vbox, vcyl } from '../render/vcGeo';
-import { RAIL_H, SERVICES, STATIONS, TRACK_ZS, laneTrack, nextOnService, platformZ, stationX } from './rail';
+import { HUB, RAIL_H, RING_TRACK, SERVICES, STATIONS, TRACK_ZS, laneTrack, nextOnService, platformZ, stationX } from './rail';
 import { formatClock } from '../render/daynight';
 
 /**
@@ -95,6 +95,7 @@ export class StationFixtures {
     }));
     // Signale: Mast, Kopf; die Lampen sind ein InstancedMesh mit Farbe je Instanz
     STATIONS.forEach((_, si) => TRACK_ZS.forEach((tz, ti) => ([1, -1] as const).forEach((side) => {
+      if (ti === RING_TRACK && si < HUB) return; // Gleis 2 beginnt im Hauptbahnhof
       const x = this.xs[si] + side * SIGNAL_DX, z = tz + 2.9;
       solid.push(vcyl(0.07, 0.09, 3.4, x, RAIL_H, z, 0x30343a, 6));
       solid.push(vbox(0.3, 0.9, 0.3, x, RAIL_H + 3.3, z, 0x1b1e22));

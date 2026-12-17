@@ -5,7 +5,10 @@
  */
 import * as THREE from 'three';
 import { merge, vbox, type Geo } from '../render/vcGeo';
-import { PLATFORM_HALF, RING_HALF, pathAt, pillarSpots, ringAt, ringLine, type Path } from '../world/ringLine';
+import { PLATFORM_HALF, RING_HALF, RING_STEP, pathAt, pillarSpots, ringLine, type Path, type RingStation } from '../world/ringLine';
+import { GROUND_EAST, SPUR_Z, ringSpur, spurPillars } from '../world/ringSpur';
+import { RAIL_I0, RAIL_I1, RING_TRACK, gapX, mergeRailState, railState } from '../world/rail';
+import type { Vehicle } from '../vehicles/vehicle';
 import { terrainHeight } from '../world/terrain';
 import { nightUniform } from '../render/daynight';
 import { HeadBeam } from './headBeam';
@@ -20,7 +23,7 @@ const CONCRETE = 0xa8abae, DARK = 0x54585e, STEEL = 0x6a6e74, EDGE = 0xf2c230, R
 /** Abschnitte je Ring; einer wird gezeichnet, wenn seine Mitte näher als `REACH` liegt. */
 const SECTORS = 24, REACH = 800;
 
-/** Was Mitfahren, Ansagen und Haltestellenhinweis von einem Zug der Ring- oder Regionalbahn brauchen. */
+/** Was Mitfahren, Ansagen und Haltestellenhinweis von einem Ringbahnzug brauchen. */
 export interface RingLike {
   readonly cars: RingCar[];
   readonly label: string;
@@ -84,34 +87,51 @@ export function buildStation(path: Path, s: number, ex: number, ez: number): Geo
   return out;
 }
 
+/** Tempolimit (m/s) nach Höhe: am Boden (Stadt, Bahnübergänge) langsam, auf den Rampen mittel, auf der Hochbahn volle Fahrt. */
+export function speedCap(y: number): number { return y < 2 ? 18 : y < 6 ? 24 : RING_SPEED; }
+/** Tempolimit am Streckenmeter `s` mit Vorausschau: so schnell, dass der Zug rechtzeitig unter die Grenzen voraus kommt. */
+function cappedSpeed(path: Path, s: number): number {
+  let v = speedCap(pathAt(path, s).y);
+  for (const d of [40, 100, 180, 280]) v = Math.min(v, Math.sqrt(speedCap(pathAt(path, s + d).y) ** 2 + 2 * 0.9 * BRAKE * d));
+  return v;
+}
+
 export class RingTrain implements RingLike {
   readonly label = 'Ringbahn';
-  get stations() { return ringLine().stations; }
-  get path(): Path { return ringLine(); }
+  /** Der Ring selbst oder der Kurs mit Abstecher in den Hauptbahnhof (Spitzkehre am Prellbock, `ringSpur`). */
+  private readonly detour: boolean;
+  get stations(): readonly RingStation[] { return this.detour ? ringSpur().route.stations : ringLine().stations; }
+  get path(): Path { return this.detour ? ringSpur().route : ringLine(); }
   readonly cars: RingCar[] = [];
   private readonly beam = new HeadBeam();
+  private readonly front = new THREE.MeshBasicMaterial({ color: 0xfff6cc, vertexColors: true });
+  private readonly rear = new THREE.MeshBasicMaterial({ color: 0xd01818, vertexColors: true });
   /** Streckenmeter der Zugmitte, Tempo (m/s), Restzeit am Bahnsteig, Index der angesteuerten Haltestelle. */
   s: number;
   speed = 0;
   dwell = DWELL;
   target = 0;
+  /** Nach der Spitzkehre im Hauptbahnhof fährt der Zug mit dem anderen Ende voran (Wagenreihenfolge und Beleuchtung gedreht). */
+  flipped = false;
   onAnnounce: ((text: string, from: RingTrain) => void) | null = null;
   /** Türsignal am Halt (`open` bei Ankunft, sonst kurz vor der Abfahrt), für den Ton. */
   onDoors: ((open: boolean, x: number, z: number) => void) | null = null;
   private closeWarned = true;
   private doorK = 0;
-  /** Gegenüber auf dem Ring (zweiter Zug ohne eigenes Bauwerk); der erste Zug bewegt ihn mit. */
+  /** Gegenüber auf dem Ring (zweiter Zug ohne eigenes Bauwerk, fährt immer nur den Ring); der erste Zug bewegt ihn mit. */
   readonly twin: RingTrain | null = null;
   private sectors: { mesh: THREE.Mesh; x: number; z: number }[] = [];
   private material = new THREE.MeshLambertMaterial({ vertexColors: true });
 
-  constructor(scene: THREE.Scene, start = 0) {
-    const { stations } = ringLine();
-    if (!start) this.build(scene);
-    const front = new THREE.MeshBasicMaterial({ color: 0xfff6cc, vertexColors: true }), rear = new THREE.MeshBasicMaterial({ color: 0xd01818, vertexColors: true });
+  /** `detour`: Kurs mit Abstecher in den Hauptbahnhof (der erste Zug); sonst der reine Ring. `start`: Index der ersten Haltestelle. */
+  constructor(scene: THREE.Scene, start = -1, detour = true) {
+    this.detour = detour;
+    const { stations } = this;
+    if (start < 0) start = detour ? ringSpur().hubStation - 1 : 0; // der Abstecherzug beginnt am Bahnsteig Ost und fährt gleich in den Hauptbahnhof
+    if (detour) this.build(scene);
     LENGTHS.forEach((len, k) => {
       const cab = k === 0 ? -1 : k === LENGTHS.length - 1 ? 1 : 0;
-      const g = buildCar(len, cab, LIVERY, cab > 0 ? front : rear);
+      const g = buildCar(len, cab, LIVERY, cab > 0 ? this.front : this.rear);
       g.rotation.order = 'YXZ';
       scene.add(g);
       this.cars.push({ ring: true, train: this, x: 0, z: 0, heading: 0, speed: 0, wrecked: false, group: g, spec: { name: 'Ringbahn', length: len, width: WIDTH, kind: 'train' } });
@@ -119,10 +139,10 @@ export class RingTrain implements RingLike {
     this.target = start;
     this.s = stations[start].s;
     this.place();
-    if (!start) this.twin = new RingTrain(scene, stations.length / 2);
+    if (detour) this.twin = new RingTrain(scene, ringLine().stations.length / 2, false);
   }
 
-  /** Deck, Stützen und Bahnsteige, abschnittsweise. */
+  /** Deck, Stützen und Bahnsteige, abschnittsweise; beim Abstecherzug auch die Rampen zum Hauptbahnhof. */
   private build(scene: THREE.Scene) {
     const { length, stations } = ringLine(), pillars = pillarSpots();
     const parts: Geo[][] = Array.from({ length: SECTORS }, (_, i) => buildSector(ringLine(), (i / SECTORS) * length, ((i + 1) / SECTORS) * length));
@@ -136,72 +156,145 @@ export class RingTrain implements RingLike {
       const mesh = new THREE.Mesh(merge(list), this.material);
       mesh.name = 'ringbahn';
       mesh.castShadow = true;
-      const c = ringAt(((i + 0.5) / SECTORS) * length);
+      const c = pathAt(ringLine(), ((i + 0.5) / SECTORS) * length);
       scene.add(mesh);
       this.sectors.push({ mesh, x: c.x, z: c.z });
     });
+    // Rampen: ab dem Ostende der Bodenstrecke in Stücken von rund 300 m (nur im Umkreis gezeichnet); die Bodenstrecke selbst baut carveRail
+    const spur = ringSpur(), spurPillarSpots = spurPillars();
+    for (const path of [spur.out, spur.in]) {
+      const first = path.pts.findIndex((p) => p.x > GROUND_EAST - 14), last = path.pts.length - 1 - [...path.pts].reverse().findIndex((p) => p.x > GROUND_EAST - 14);
+      const lo = path === spur.out ? 0 : first, hi = path === spur.out ? last : path.pts.length - 1; // Bogen am Ring bleibt, die Bodenstrecke westlich des Rampenfußes nicht
+      const piece = 300 / RING_STEP;
+      for (let a = lo; a < hi; a += piece) {
+        const b = Math.min(hi, a + piece), list = buildSector(path, a * RING_STEP, b * RING_STEP);
+        for (const p of spurPillarSpots) {
+          const k = path.pts.findIndex((q) => q.x === p.x && q.z === p.z);
+          if (k >= a && k < b) { const h = p.top - 0.8 - p.ground; list.push(vbox(1, h, 1, p.x, p.ground + h / 2, p.z, CONCRETE), vbox(2.6, 0.35, 2.6, p.x, p.ground + h - 0.05, p.z, DARK)); }
+        }
+        const mesh = new THREE.Mesh(merge(list), this.material);
+        mesh.name = 'ringbahn-rampe'; mesh.castShadow = true;
+        const c = path.pts[Math.floor((a + b) / 2)];
+        scene.add(mesh);
+        this.sectors.push({ mesh, x: c.x, z: c.z });
+      }
+    }
   }
 
   /** Haltestelle, an der der Zug steht (Türen offen), sonst null. */
-  get atStation() { return this.speed === 0 && this.dwell > 0 ? ringLine().stations[this.target] : null; }
+  get atStation() { return this.speed === 0 && this.dwell > 0 ? this.stations[this.target] : null; }
 
   /** Nächster Halt und Strecke dorthin. */
   get nextStop() {
-    const { stations, length } = ringLine(), st = stations[this.target];
+    const { length } = this.path, st = this.stations[this.target];
     return { name: st.name, dist: this.atStation ? 0 : (((st.s - this.s) % length) + length) % length };
   }
 
-  /** Der Zug, der gerade an Haltestelle `i` steht, sonst null. */
+  /** Dieser Zug, wenn er gerade an Haltestelle `i` (Index in `stations`) steht, sonst null. */
   waitingAt(i: number): RingLike | null {
-    return this.atStation && this.target === i ? this : this.twin?.waitingAt(i) ?? null;
+    return this.atStation && this.target === i ? this : null;
   }
 
-  /** Ungefähre Sekunden, bis der nächste Zug an Haltestelle `i` ankommt (0 = steht dort). */
+  /** Ungefähre Sekunden, bis dieser Zug an Haltestelle `i` ankommt (0 = steht dort). */
   eta(i: number): number {
-    return Math.min(this.ownEta(i), this.twin ? this.twin.ownEta(i) : Infinity);
-  }
-
-  private ownEta(i: number) {
-    const { stations, length } = ringLine();
+    const { stations } = this, { length } = this.path;
     if (this.atStation && this.target === i) return 0;
     const dist = (((stations[i].s - this.s) % length) + length) % length;
     const stops = (i - this.target + stations.length) % stations.length;
     return dist / RING_SPEED + stops * (DWELL + RING_SPEED / ACCEL) + (this.atStation ? this.dwell : 0);
   }
 
+  /** Wagen in Fahrtrichtung der Reihe nach (nach der Spitzkehre in umgekehrter Reihenfolge). */
+  private ordered() { return this.flipped ? [...this.cars].reverse() : this.cars; }
+
   private place() {
-    const total = LENGTHS.reduce((a, b) => a + b, 0) + GAP * (LENGTHS.length - 1);
+    const total = LENGTHS.reduce((a, b) => a + b, 0) + GAP * (LENGTHS.length - 1), path = this.path, sign = this.flipped ? -1 : 1;
     let cursor = this.s - total / 2;
-    this.cars.forEach((car) => {
-      const len = car.spec.length, a = ringAt(cursor + 2), b = ringAt(cursor + len - 2), p = ringAt(cursor + len / 2);
+    this.ordered().forEach((car) => {
+      const len = car.spec.length, a = pathAt(path, cursor + 2), b = pathAt(path, cursor + len - 2), p = pathAt(path, cursor + len / 2);
       car.x = p.x; car.z = p.z; car.speed = this.speed;
-      car.heading = Math.atan2(b.x - a.x, b.z - a.z);
+      car.heading = Math.atan2(b.x - a.x, b.z - a.z) + (this.flipped ? Math.PI : 0);
       car.group.position.set(p.x, p.y, p.z);
-      car.group.rotation.set(-Math.atan2(b.y - a.y, len - 4), car.heading, 0);
+      car.group.rotation.set(-sign * Math.atan2(b.y - a.y, len - 4), car.heading, 0);
       cursor += len + GAP;
     });
   }
 
+  /** Spitzkehre im Hauptbahnhof: gleiche Lage, anderes Ende voran; die Beleuchtung wechselt mit. */
+  private reverse() {
+    const { length } = this.path;
+    this.s = length - this.s;
+    this.flipped = !this.flipped;
+    const c = this.front.color.getHex(); this.front.color.copy(this.rear.color); this.rear.color.setHex(c);
+  }
+
+  /** Bodenstrecke (Gleis 2 in der Stadt): Wagen für Fußgänger und Verkehr melden und die Bahnübergänge schließen (wie `TrainSystem`). */
+  private groundState() {
+    const cars = this.cars.filter((c) => c.group.position.y < 2 && c.z > SPUR_Z - 3 && c.z < SPUR_Z + 3 && c.x < GROUND_EAST);
+    const dir = this.flipped ? 1 : -1; // die Bodenstrecke geht vom Ring aus westwärts, nach der Spitzkehre ostwärts
+    const closed = new Set<number>();
+    for (const c of cars) for (let k = RAIL_I0; k < RAIL_I1; k++) {
+      const ahead = (gapX(k) - c.x) * dir, behind = (gapX(k) - c.x) * -dir;
+      if (ahead > -(c.spec.length / 2 + 4) && ahead < c.spec.length / 2 + 6 + this.speed * 5 && behind < c.spec.length / 2 + 4) closed.add(k);
+    }
+    railState.parts[RING_TRACK] = { cars: cars.map((c) => ({ x: c.x, z: c.z, hl: c.spec.length / 2, speed: this.speed, dir })), speed: cars.length ? this.speed : 0, dir, closed };
+    mergeRailState();
+  }
+
+  /** Fahrzeuge und Spieler zu Fuß aus dem Wagenkasten schieben (nur die Bodenstrecke). */
+  collide(vehicles: Vehicle[], foot: { x: number; z: number } | null, onPlayer: (deadly: boolean) => void) {
+    const ground = this.cars.filter((c) => c.group.position.y < 2);
+    if (!ground.length) return;
+    const trainV = this.speed * (this.flipped ? 1 : -1);
+    for (const v of vehicles) {
+      if (Math.abs(v.z - SPUR_Z) > 17) continue;
+      const hw = WIDTH / 2 + v.spec.width / 2 * 0.9;
+      for (const c of ground) {
+        if (Math.abs(v.x - c.x) < c.spec.length / 2 + v.spec.length / 2 * 0.5 && Math.abs(v.z - c.z) < hw) {
+          const side = v.z >= c.z ? 1 : -1;
+          v.z = c.z + side * (hw + 0.05);
+          const rel = Math.hypot(v.vx - trainV, v.vz);
+          if (rel > 1.5) v.lastImpact = Math.max(v.lastImpact, rel * 1.1 + (this.speed > 2 ? 8 : 0));
+          v.vz = side * Math.abs(v.vz) * 0.2;
+          v.vx += (trainV - v.vx) * 0.3;
+          break;
+        }
+      }
+    }
+    if (foot) {
+      for (const c of ground) {
+        if (Math.abs(foot.x - c.x) < c.spec.length / 2 + 0.3 && Math.abs(foot.z - c.z) < WIDTH / 2 + 0.3) {
+          const side = foot.z >= c.z ? 1 : -1;
+          foot.z = c.z + side * (WIDTH / 2 + 0.4);
+          onPlayer(this.speed > 2);
+          break;
+        }
+      }
+    }
+  }
+
   update(dt: number, px: number, pz: number) {
     nightLift(this.material, nightUniform.value);
-    { const lead = this.cars[this.cars.length - 1]; this.beam.update(lead.group, lead.spec.length, 1, nightUniform.value); }
-    const { stations, length } = ringLine();
+    { const order = this.ordered(), lead = order[order.length - 1]; this.beam.update(lead.group, lead.spec.length, this.flipped ? -1 : 1, nightUniform.value); }
+    const { stations } = this, { length } = this.path;
     if (this.dwell > 0) {
       this.dwell -= dt;
       if (this.dwell < 4 && !this.closeWarned) { this.closeWarned = true; this.onDoors?.(false, this.cars[0].x, this.cars[0].z); }
       if (this.dwell <= 0) {
+        if (this.detour && this.target === stations.length - 1) this.reverse(); // Hauptbahnhof ist der letzte Halt des Kurses: hier wendet der Zug
         this.target = (this.target + 1) % stations.length;
         this.onAnnounce?.(`ABFAHRT – NÄCHSTER HALT ${stations[this.target].name.toUpperCase()}`, this);
       }
     } else {
-      const left = this.nextStop.dist;
-      this.speed += Math.max(-BRAKE * dt, Math.min(ACCEL * dt, Math.min(RING_SPEED, Math.sqrt(2 * BRAKE * 0.75 * Math.max(0, left)) + 0.15 * Math.min(1, left)) - this.speed)); // weich bis zum Halt
+      const left = this.nextStop.dist, cap = this.detour ? cappedSpeed(this.path, this.s) : RING_SPEED;
+      this.speed += Math.max(-BRAKE * dt, Math.min(ACCEL * dt, Math.min(cap, Math.sqrt(2 * BRAKE * 0.75 * Math.max(0, left)) + 0.15 * Math.min(1, left)) - this.speed)); // weich bis zum Halt
       if (left <= Math.max(0.08, this.speed * dt)) {
         this.s = stations[this.target].s; this.speed = 0; this.dwell = Math.hypot(this.cars[0].x - px, this.cars[0].z - pz) > QUICK_FAR ? QUICK_DWELL : DWELL; this.closeWarned = false; this.onDoors?.(true, this.cars[0].x, this.cars[0].z);
         this.onAnnounce?.(`ANKUNFT ${stations[this.target].name.toUpperCase()}`, this);
       } else this.s = (this.s + this.speed * dt) % length;
     }
     this.place();
+    if (this.detour) this.groundState();
     {
       const open = this.speed === 0 && this.dwell > 3.2 && this.dwell < DWELL - 0.8, k = Math.max(0, Math.min(1, this.doorK + (open ? 1 : -1) * dt * 0.65));
       if (k !== this.doorK) { this.doorK = k; for (const c of this.cars) setDoorOpen(c.group, k); }

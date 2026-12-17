@@ -130,12 +130,12 @@ import { TRACK_ZS, platformZ } from '../world/rail';
 describe('Einziges Gleis', () => {
   it('Schienen liegen in der Bahnreihe, die Haltelinie von Süden dahinter', () => {
     const d = generateChunk(-1, Math.floor(RAIL_Z / (CELL * 4)));
-    expect(TRACK_ZS).toHaveLength(1);
+    expect(TRACK_ZS).toHaveLength(2); // S1 auf Gleis 1, Gleis 2 nur für den Ring-Abstecher
     expect(d.props.some((p) => Math.abs(p.z - (TRACK_ZS[0] - 0.72)) < 0.01)).toBe(true);
     const x = gapX(0);
     railState.closed.add(0);
     expect(railStopDistance(x, TRACK_ZS[0] + 4, 0, -1)).toBeNull();
-    expect(railStopDistance(x, TRACK_ZS[0] + 20, 0, -1)).toBeGreaterThan(5);
+    expect(railStopDistance(x, TRACK_ZS[0] + 30, 0, -1)).toBeGreaterThan(5);
     railState.closed.clear();
     expect(crossingAt(x, TRACK_ZS[0])).toBe(0);
   });

@@ -1,11 +1,11 @@
 import { describe, expect, it } from 'vitest';
 import * as THREE from 'three';
-import { HUB, RAIL_Z, SERVICES, STATIONS, TRACK_ZS, laneAt, laneTrack, nextOnService, serviceDest } from '../world/rail';
+import { HUB, RAIL2_DZ, RAIL_Z, SERVICES, STATIONS, TRACK_ZS, laneAt, laneTrack, nextOnService, serviceDest } from '../world/rail';
 import { TrainSystem } from './train';
 
 describe('Linie der Hauptbahn', () => {
   it('es gibt nur Gleis 1 mit der Linie S1, sie bedient alle Bahnhöfe und hält im Hauptbahnhof', () => {
-    expect(TRACK_ZS).toEqual([RAIL_Z]);
+    expect(TRACK_ZS).toEqual([RAIL_Z, RAIL_Z + RAIL2_DZ]); // Gleis 2 gehört nur der Ringbahn (Abstecher in den Hauptbahnhof)
     expect(SERVICES).toHaveLength(1);
     const [s1] = SERVICES;
     expect(s1.code).toBe('S1');
