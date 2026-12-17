@@ -106,7 +106,7 @@ import type { TramPassengers } from './trains/tramPassengers';
 import { Sfx, hornGain, sirenPan, type SirenEmitter, type SirenKind } from './audio/sfx';
 const camDir = new THREE.Vector3();
 import type { TrainSystem, TrainCar, boardableCar } from './trains/train';
-import { HUB, SERVICES, STATIONS, TRACK_ZS, serviceDest } from './world/rail';
+import { HUB, SERVICES, STATIONS, TRACK_ZS, serviceDest, railState } from './world/rail';
 import type { TramCar, TramSystem } from './trains/tram';
 import type { RingCar, RingLike, RingTrain } from './trains/ringTrain';
 import type { RegionTrain } from './trains/regionTrain';
@@ -3252,7 +3252,7 @@ if (import.meta.env.DEV) input.onKeyDown((e) => {
 if (import.meta.env.DEV) void Promise.allSettled([loadInterior(), loadTrams(), bizReady, loadAircraftModels(), loadAirArms(), cordonReady, phoneReady, buyReady, bigMapReady, wildlifeReady, countryReady, airTrafficReady, bridgeWalkersReady, busPassengersReady, taxiFaresReady, buildingFireReady, trainPassengersReady, ringTrainReady, regionTrainsReady, powerReady, trainsReady, dispatchReady, stationsReady, holdupReady, padConnected() ? loadPad() : null]).finally(() => installDebugApi({ // Tests starten erst, wenn Innenräume und Straßenbahn da sind
   get bounty() { return bountyRun; }, get airOps() { return airOps; }, get streetEvents() { return streetRun; },
   biz: bizRun, bizItems: () => bizItemsNow(interior?.kind ?? null).map((it) => it.label), runBizItem: (i: number) => bizItemsNow(interior?.kind ?? null)[i]?.run(),
-  progress,
+  progress, railState,
   ramps,
   stunts,
   driveSkill,
