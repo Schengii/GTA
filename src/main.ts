@@ -2941,7 +2941,7 @@ function update(dt: number) {
   ringTrain?.update(dt, player.position.x, player.position.z);
   if (trams) tramPax?.update(dt, player.position.x, player.position.z, trams.trams);
   stopDecor?.update(dt, player.position.x, player.position.z, city.busStopsNear(player.position.x, player.position.z, 100), traffic.buses.map((a) => a.vehicle), timeOfDay);
-  stationFx?.update(dt, player.position.x, () => trainList.map((t) => ({ x: t.x, dir: t.dir, speed: t.speed, target: t.target, stopAt: t.atStation ? STATIONS.indexOf(t.atStation) : -1, dwell: t.dwell })), timeOfDay);
+  stationFx?.update(dt, player.position.x, () => trainList.map((t) => ({ x: t.x, dir: t.dir, speed: t.speed, target: t.target, stopAt: t.atStation ? STATIONS.indexOf(t.atStation) : -1, dwell: t.dwell })), timeOfDay, () => { const r = ringTrain; if (!r) return null; const hub = r.stations.length - 1, at = r.waitingAt(hub); return { atHub: !!at, ready: !!at && r.dwell < 4, sec: at ? r.dwell : r.eta(hub) }; });
   railSound()?.tick(dt, player.position.x, player.position.z, { trains: trainList, trams: trams?.trams ?? [], rings: railRiders() }, !!riding && (isTrainCar(riding) || isTramCar(riding) || isRingCar(riding)));
   trainPassengers.forEach((p, i) => p.update(dt, player.position.x, player.position.z, trainList[i]));
   if (platformPax && ringTrain?.twin) platformPax.update(dt, player.position.x, player.position.z, [ringTrain.twin]); // der reine Ring; der Abstecherzug hält an denselben Bahnsteigen

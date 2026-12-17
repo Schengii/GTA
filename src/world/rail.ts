@@ -378,7 +378,7 @@ export function carveRail(data: ChunkData, cx: number, cz: number) {
       if (st) {
         for (const s of [-1, 1]) {
           P(bx + BLOCK / 2, H, zc + s * 3.9, 44, 0.05, 3.6, 0x9a968c);
-          if (s === 1 && i >= hubI) { // Mittelbahnsteig: reicht bis zum zweiten Gleis
+          if (s === 1 && i === hubI) { // Mittelbahnsteig (nur im Hauptbahnhof, sonst fährt der Ring ohne Halt vorbei): reicht bis zum zweiten Gleis
             P(bx + BLOCK / 2, H, zc + 5.9, 44, 0.05, 0.4, 0x9a968c);
             P(bx + BLOCK / 2, H + 0.05, zc + RAIL2_DZ - 2.3, 44, 0.01, 0.22, 0xe3c93a);
           }
