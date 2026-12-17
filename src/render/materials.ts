@@ -1,4 +1,7 @@
 import * as THREE from 'three';
+import { BLOCK, CELL } from '../world/dims';
+import { BRIDGE_INSET, RIVER_I, RIVER_J0, RIVER_J1, RIVER_W } from '../world/river';
+import { RAIL_J } from '../world/rail';
 import { shopNameTexture } from './shopNames';
 import { nightUniform, powerUniform } from './daynight';
 
@@ -545,8 +548,16 @@ export function patchPavingMaterial(mat: THREE.MeshLambertMaterial, kind: 0 | 1 
 }
 
 /** Asphalt mit feiner Körnung und großflächigen Flecken. */
+/** Aussparung des Stadtflusses in Asphalt und Gehweg (gleiche Flächen wie `inCityRiver` in world/river.ts). */
+const RX0 = RIVER_I * CELL + (BLOCK - RIVER_W) / 2;
+const RIVER_HOLE = /* glsl */ `{
+      float rj = floor(vWPos.z / 62.0), rz = vWPos.z - rj * 62.0;
+      if (vWPos.x > ${RX0.toFixed(1)} && vWPos.x < ${(RX0 + RIVER_W).toFixed(1)} && rj > ${(RIVER_J0 - 0.5).toFixed(1)} && rj < ${(RIVER_J1 + 0.5).toFixed(1)}
+        && rz > ${BRIDGE_INSET.toFixed(1)} && rz < (abs(rj - ${RAIL_J.toFixed(1)}) < 0.5 ? ${(BLOCK / 2 - 3.4).toFixed(1)} : ${(BLOCK - BRIDGE_INSET).toFixed(1)})) discard;
+    }`;
 export function patchAsphaltMaterial(mat: THREE.MeshLambertMaterial) {
   return patch(mat, 'gta-asphalt', /* glsl */ `
+    ${RIVER_HOLE}
     {
       float d = length(cameraPosition.xz - vWPos.xz);
       float fine = hash21(floor(vWPos.xz * 2.5));
@@ -615,6 +626,7 @@ export function patchMarkingMaterial(mat: THREE.MeshLambertMaterial) {
 /** Gehwegplatten mit Fugen, nur auf der Oberseite. */
 export function patchSidewalkMaterial(mat: THREE.MeshLambertMaterial) {
   return patch(mat, 'gta-sidewalk', /* glsl */ `
+    ${RIVER_HOLE}
     {
       if (vWN.y > 0.5) {
         float d = length(cameraPosition.xz - vWPos.xz);
@@ -882,6 +894,15 @@ export function patchRailMaterial(mat: THREE.MeshLambertMaterial) {
         diffuseColor.rgb *= mix(1.0, 0.66, uWet);
         gGlow += vec3(1.0, 0.82, 0.58) * lampPool(vWPos.xz) * (0.45 + uWet * 0.3);
         gWet += wetSheen(vWPos, uWet * 0.1 * (1.0 - 0.6 * uNight), HORIZON_C);
+      } else if (kd == 10) { // Quadermauerwerk im Läuferverband, unten nass und mit Algen
+        float u = abs(vWN.z) > 0.5 ? vWPos.x : vWPos.z, row = floor(vWPos.y / 0.42);
+        vec2 t = vec2(u / 1.1 + 0.5 * mod(row, 2.0), vWPos.y / 0.42), g = fract(t);
+        diffuseColor.rgb *= 1.0 - 0.4 * max(step(g.x, 0.03), step(g.y, 0.07)) * (1.0 - smoothstep(25.0, 90.0, d));
+        diffuseColor.rgb *= (0.84 + 0.3 * hash21(floor(t) + 3.0)) * (0.88 + 0.24 * vnoise(vec2(u, vWPos.y) * 1.7));
+        float damp = 1.0 - smoothstep(-1.45, -0.75, vWPos.y + 0.25 * vnoise(vec2(u * 0.8, 1.0)));
+        diffuseColor.rgb = mix(diffuseColor.rgb, diffuseColor.rgb * vec3(0.4, 0.5, 0.34), damp);
+        diffuseColor.rgb *= mix(1.0, 0.78, uWet);
+        gGlow += vec3(1.0, 0.82, 0.58) * diffuseColor.rgb * (0.12 + 0.5 * lampPool(vWPos.xz));
       } else if (kd == 5) { // selbstleuchtend (Anzeigen, Leuchtstreifen)
         gRefl += diffuseColor.rgb * 0.85;
       } else if (kd == 6) { // Dachunterseite: von den Lampen und vom Boden aufgehellt
@@ -948,6 +969,9 @@ export function makeWaterMaterial() {
       .replace('#include <color_fragment>', `#include <color_fragment>
         float wv = sin(vWP.x * 0.21 + uTime * 0.9) * sin(vWP.z * 0.17 - uTime * 0.7) + 0.5 * sin((vWP.x + vWP.z) * 0.6 + uTime * 1.7);
         diffuseColor.rgb += vec3(0.05, 0.07, 0.08) * wv;
+        // Stadtfluss: trüber, grüner und fast undurchsichtig, feine Kräuselung
+        float river = step(${RX0.toFixed(1)}, vWP.x) * step(vWP.x, ${(RX0 + RIVER_W).toFixed(1)}) * step(abs(vWP.z - 24.0), ${((RIVER_J1 + 0.5) * CELL).toFixed(1)});
+        diffuseColor = mix(diffuseColor, vec4(0.045, 0.105, 0.09, 0.95), river * 0.85);
         // Lichtglitzern auf kleinen Wellenkämmen (tagsüber) und feine Schaumlinien auf den Kämmen
         // je Feld ein Funke mit zufälliger Lage, Größe und Takt (Sinusraster sah wie ein Punktgitter aus); fern ausgeblendet, sonst flimmert es
         vec2 gq = vWP.xz / 1.3 + vec2(sin(vWP.z * 0.31 + uTime * 0.4), sin(vWP.x * 0.27 - uTime * 0.3)) * 0.6, gc = floor(gq);
@@ -961,6 +985,10 @@ export function makeWaterMaterial() {
         vec2 slope = vec2(0.0);
         ${[[0.8, 0.6, 0.23, 0.9, 0.05], [-0.4, 0.9, 0.41, 1.3, 0.03], [0.95, -0.3, 0.9, 2.1, 0.015], [-0.7, -0.7, 1.7, 2.9, 0.008]]
           .map(([dx, dz, f, s, a]) => `{ vec2 d = normalize(vec2(${dx.toFixed(2)}, ${dz.toFixed(2)})); slope += d * ${(a * f).toFixed(4)} * cos(dot(d, vWP.xz) * ${f.toFixed(2)} + uTime * ${s.toFixed(2)}); }`).join('\n        ')}
+        if (river > 0.5) {
+          float rf = 1.0 - smoothstep(30.0, 140.0, length(cameraPosition - vWP));
+          slope += rf * vec2(0.035 * cos(vWP.x * 4.1 + vWP.z * 1.3 + uTime * 2.3) + 0.03 * cos(vWP.x * 2.2 - vWP.z * 3.1 - uTime * 1.7), 0.04 * cos(vWP.z * 3.7 - vWP.x * 0.9 + uTime * 2.0) + 0.02 * cos(vWP.z * 7.1 + vWP.x * 2.0 - uTime * 3.1));
+        }
         float wFar = smoothstep(60.0, 260.0, length(cameraPosition - vWP));
         vec3 wn = normalize(vec3(-slope.x * (1.0 - wFar * 0.7), 1.0, -slope.y * (1.0 - wFar * 0.7)));
         vec3 wV = normalize(cameraPosition - vWP);
@@ -968,6 +996,23 @@ export function makeWaterMaterial() {
         wR.y = abs(wR.y);
         float wF = 0.02 + 0.98 * pow(1.0 - clamp(dot(wV, wn), 0.0, 1.0), 5.0);
         gWaterRefl = skyReflect(wR) * wF;
+        if (river > 0.5) {
+          // flache Strahlen treffen Kaimauern und Häuser statt Himmel: dunkler und wärmer
+          gWaterRefl *= mix(vec3(0.42, 0.4, 0.36), vec3(1.0), smoothstep(0.02, 0.3, wR.y));
+          if (uNight > 0.05) { // Laternen beider Promenaden spiegeln sich als lange, zitternde Lichtstreifen
+            float lit = 0.0;
+            for (int s = 0; s < 2; s++) {
+              float lx = s == 0 ? ${(RX0 - 5.15).toFixed(2)} : ${(RX0 + RIVER_W + 5.15).toFixed(2)}, t = (lx - vWP.x) / (abs(wR.x) < 0.02 ? 0.02 : wR.x);
+              if (t < 0.0) continue;
+              float hz = vWP.z + wR.z * t, c = floor(hz / 62.0) * 62.0, q = hz - c, lz = c + (q < 16.8 ? 9.6 : q < 31.2 ? 24.0 : q < 54.8 ? 38.4 : 71.6);
+              vec3 D = vec3(lx, 6.3, lz) - vWP; float hd = length(D.xz);
+              vec2 az = normalize(wR.xz);
+              float side = dot(D.xz / hd, vec2(-az.y, az.x)), el = atan(D.y, hd) - atan(wR.y, length(wR.xz));
+              lit += exp(-side * side / 0.0012 - el * el / 0.05) * (1.0 - smoothstep(60.0, 160.0, hd));
+            }
+            gWaterRefl += vec3(1.0, 0.78, 0.48) * lit * uNight * 0.6;
+          }
+        }
         diffuseColor.rgb *= 1.0 - wF * 0.8;
         diffuseColor.a = mix(diffuseColor.a, 1.0, wF);`)
       .replace('#include <common>', `#include <common>\n${SKY_REFLECT_GLSL}\nvec3 gWaterRefl = vec3(0.0);`)

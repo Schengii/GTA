@@ -1,6 +1,9 @@
+import { Mesher } from '../render/mesher';
+import { bridge, moorings, quay, quayDetail } from './riverScene';
+import { overpassHeight } from './overpass';
 import { describe, expect, it } from 'vitest';
-import { CELL, BLOCK, CHUNK_CELLS, generateChunk } from './city';
-import { RIVER_I, RIVER_J0, RIVER_J1, RIVER_W, inCityRiver, riverBlockWater, riverBlocks } from './river';
+import { CELL, BLOCK, CHUNK_CELLS, generateChunk, groundHeight } from './city';
+import { RIVER_I, RIVER_J0, RIVER_J1, RIVER_W, RIVER_FLOOR, BRIDGE_INSET, riverBridge, inCityRiver, riverBlockWater, riverBlocks } from './river';
 import { RAIL_J, RAIL_Z } from './rail';
 import { isCityChunk } from './terrain';
 
@@ -28,7 +31,9 @@ describe('Stadtfluss', () => {
       const d = chunkOf(RIVER_I, j);
       const w = riverBlockWater(j), mx = (w.x0 + w.x1) / 2;
       const inBlock = (o: { x: number; z: number }) => o.x > RIVER_I * CELL + 1.2 && o.x < RIVER_I * CELL + BLOCK - 1.2 && o.z > j * CELL + 1.2 && o.z < j * CELL + BLOCK - 1.2;
-      expect(d.props.some((p) => p.color === 0x2c6a8c && Math.abs(p.x - mx) < 0.01), `Wasser j=${j}`).toBe(true);
+      expect(groundHeight(mx, w.z0 + 2), `Wasser j=${j}`).toBe(RIVER_FLOOR);
+      const zm = w.z0 + 6; // nichts liegt auf dem Wasser (Platten würden es verdecken)
+      expect(d.props.filter((p) => Math.abs(p.x - mx) < p.w / 2 && Math.abs(p.z - zm) < p.d / 2 && p.y < 1), `frei j=${j}`).toHaveLength(0);
       expect(d.colliders.some((c) => Math.abs(c.x - (w.x0 - 0.35)) < 0.01 && c.z > j * CELL && c.z < j * CELL + BLOCK), `Mauer j=${j}`).toBe(true);
       if (j !== RAIL_J) { expect(d.buildings.filter(inBlock), `Gebäude j=${j}`).toHaveLength(0); expect(d.shops.filter(inBlock)).toHaveLength(0); expect(d.parking.filter(inBlock)).toHaveLength(0); }
     }
@@ -51,5 +56,25 @@ describe('Stadtfluss', () => {
   it('bestehende Stadt außerhalb der Spalte bleibt gleich (Chunk ohne Fluss unverändert deterministisch)', () => {
     const a = generateChunk(-1, 0), b = generateChunk(-1, 0);
     expect(JSON.stringify(a.buildings)).toBe(JSON.stringify(b.buildings));
+  });
+  it('Treppe führt ohne Sprung vom Ufer ins Wasser, Schwimmer kommen unter den Brücken durch, oben trägt die Straße', () => {
+    const w = riverBlockWater(0), zm = (w.z0 + w.z1) / 2;
+    let last = groundHeight(w.x0 - 0.1, zm);
+    expect(last).toBeCloseTo(0.25);
+    for (let d = 0; d < 5; d += 0.1) { const h = groundHeight(w.x0 + d, zm); expect(last - h).toBeLessThan(0.35); last = h; }
+    expect(last).toBe(RIVER_FLOOR);
+    const mx = (w.x0 + w.x1) / 2, street = [0, 1, 2, 3, -2, -3].map((j) => j * CELL + BLOCK + 7).find((z) => overpassHeight(mx, z) <= 0)!;
+    expect(groundHeight(mx, street, -2.2)).toBe(RIVER_FLOOR); expect(groundHeight(mx, street, 0)).toBe(0); expect(groundHeight(mx, street)).toBe(0);
+    expect(groundHeight(mx, RIVER_J0 * CELL - 5, -2.2)).toBeGreaterThan(-0.1); // Flussende ist zu
+    expect(riverBridge(RAIL_J)).toBe(false);
+  });
+  it('Bauwerk: Bögen liegen unter der Straße und über dem Wasser, Boote liegen im Fluss und nicht auf der Treppe', () => {
+    const m = new Mesher(); bridge(m); const g = m.build(); g.computeBoundingBox();
+    expect(g.boundingBox!.max.y).toBeLessThanOrEqual(0.27);
+    const q = new Mesher(); quay(q, BRIDGE_INSET, BLOCK - BRIDGE_INSET); quayDetail(q, BRIDGE_INSET, BLOCK - BRIDGE_INSET);
+    expect(q.tris).toBeLessThan(3200);
+    const { row, tour } = moorings();
+    expect(tour.length).toBeGreaterThan(0);
+    for (const b of [...row, ...tour]) { expect(inCityRiver(b.x, b.z)).toBe(true); expect(groundHeight(b.x, b.z)).toBe(RIVER_FLOOR); }
   });
 });

@@ -6,7 +6,7 @@ import type { Geo } from './vcGeo';
  * Schreibt Quader, Vierecke und längs einer Strecke gezogene Querschnitte direkt in Zahlenlisten: viel schneller als
  * Tausende `BoxGeometry` zu bauen und zu verschmelzen. Rein (kein DOM), in Node testbar.
  */
-export const KIND = { plain: 0, ballast: 1, concrete: 2, mesh: 3, asphalt: 4, glow: 5, ceiling: 6, paving: 7, grass: 8, striped: 9 } as const;
+export const KIND = { plain: 0, ballast: 1, concrete: 2, mesh: 3, asphalt: 4, glow: 5, ceiling: 6, paving: 7, grass: 8, striped: 9, stone: 10 } as const;
 export type Kind = (typeof KIND)[keyof typeof KIND];
 type V3 = readonly [number, number, number];
 /** Punkt einer Strecke: Lage (y = Bezugshöhe) und Richtung wie `Vehicle.heading` (Blick nach (sin h, cos h)). */

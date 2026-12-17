@@ -4,6 +4,11 @@ Format nach [Keep a Changelog](https://keepachangelog.com/de/1.1.0/). Versionen 
 
 ## [Unreleased]
 
+### Stadtfluss
+- Der Fluss liegt jetzt tiefer zwischen gemauerten Kaimauern, mit Geländern, Rettungsringen und breiten Treppen ins Wasser.
+- Die Querstraßen sind steinerne Bogenbrücken: Das Wasser läuft darunter durch, und man kann hindurchschwimmen.
+- Echtes Wasser mit Wellen und Himmelsspiegelung, nachts spiegeln sich die Laternen. Ruderboote und zwei Ausflugsschiffe schaukeln am Kai.
+
 ### Landschaft im Umland
 - Hügelland mit Äckern (Getreide, Raps, Pflanzreihen, Furchen), gemähten Wiesen mit Strohballen und Hecken an den Grenzen.
 - Dichtere Wälder mit dunklerem Boden, Büsche, Felsen in Gruppen; Gras, Getreide und Wüstengras wiegen sich nah am Spieler im Wind.

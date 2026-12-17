@@ -71,7 +71,7 @@ import { createSpray } from './render/spray';
 import { RANGE_PRICE, RANGE_TIME, ShootingRange } from './gameplay/shootingRange';
 import { createSceneBasics } from './render/sceneSetup';
 import { createCarLights } from './render/carLights';
-import { inCityRiver, riverBlockWater, RIVER_SWIM_Y } from './world/river';
+import { inCityRiver, riverBlockWater } from './world/river';
 import { CELL } from './world/dims';
 import { CURB_OFFSET, clearCurbSpot, freeParkingSpot } from './world/parking';
 import { boardingTargets, tooFarText } from './gameplay/boarding';
@@ -104,6 +104,7 @@ import type { StationFixtures } from './world/stationFixtures';
 import type { RailScene } from './world/railScene';
 import type { OverpassScene } from './world/overpassScene';
 import type { GrassField } from './world/grassField';
+import type { RiverScene } from './world/riverScene';
 import type { StopDecor } from './world/stopDecor';
 import type { TramPassengers } from './trains/tramPassengers';
 import { Sfx, hornGain, sirenPan, type SirenEmitter, type SirenKind } from './audio/sfx';
@@ -282,6 +283,9 @@ let stationFx: StationFixtures | null = null;
 /** Sichtbare Bahnanlage: Gleise, Weichen, Oberleitung, Übergänge, Bahnsteige (world/railScene.ts, nachgeladen). */
 let railScene: RailScene | null = null;
 const railSceneReady = retryLoad(() => import('./world/railScene')).then((m) => { railScene = new m.RailScene(scene); }).catch(() => {});
+/** Kaimauern, Treppen, Bogenbrücken und Boote des Stadtflusses (world/riverScene.ts, nachgeladen). */
+let riverScene: RiverScene | null = null;
+const riverSceneReady = retryLoad(() => import('./world/riverScene')).then((m) => { riverScene = new m.RiverScene(scene); }).catch(() => {});
 /** Gras, Getreide und Strandhafer rund um den Spieler (world/grassField.ts, nachgeladen). */
 let grassField: GrassField | null = null;
 const grassReady = retryLoad(() => import('./world/grassField')).then((m) => { grassField = new m.GrassField(scene); }).catch(() => {});
@@ -1337,10 +1341,9 @@ function footWorld(dt: number) {
     }
   }
   const terrain = groundHeight(player.position.x, player.position.z, player.position.y);
-  const inRiver = player.position.y < 1 && inCityRiver(player.position.x, player.position.z);
-  swimming = inRiver || terrain < SEA_LEVEL - 0.55;
+  swimming = terrain < SEA_LEVEL - 0.55;
   // Im Wasser schwimmt man an der Oberfläche (langsamer, kein Springen); wer lange schwimmt, wird ans Ufer gespült
-  const floor = inRiver ? RIVER_SWIM_Y : swimming ? SEA_LEVEL - 0.7 : terrain;
+  const floor = swimming ? SEA_LEVEL - 0.7 : terrain;
   if (player.position.y <= floor) { player.position.y = floor; vy = 0; if (keys.has('Space') && !swimming && !isCrouched()) vy = 8; }
   swimT = swimming ? swimT + dt : 0;
   if (swimT > 30) { swimT = 0; rescueFromWater(); banner('AN LAND GESPÜLT'); }
@@ -2602,7 +2605,7 @@ function updateWorldState(dt: number, px: number, pz: number) {
   // Fahrzeuge im Wasser werden gebremst und gehen nach wenigen Sekunden unter (Wrack)
   for (const v of vehicles) {
     if (v.wrecked || interior) continue;
-    if (v.spec.kind !== 'boat' && groundHeight(v.x, v.z, v.group.position.y) < SEA_LEVEL - 0.5 || (v.group.position.y < 1 && inCityRiver(v.x, v.z))) { v.vx *= 1 - Math.min(1, dt * 1.8); v.vz *= 1 - Math.min(1, dt * 1.8); if (v.damage(dt * 30) && v === driving) banner('FAHRZEUG VERSUNKEN'); }
+    if (v.spec.kind !== 'boat' && groundHeight(v.x, v.z, v.group.position.y) < SEA_LEVEL - 0.5) { v.vx *= 1 - Math.min(1, dt * 1.8); v.vz *= 1 - Math.min(1, dt * 1.8); if (v.damage(dt * 30) && v === driving) banner('FAHRZEUG VERSUNKEN'); }
   }
   { const fx = driving ? driving.x : px, fz = driving ? driving.z : pz; if (!Number.isNaN(lastPx)) { const dd = Math.hypot(fx - lastPx, fz - lastPz); if (dd < 20 && !riding) progress.distance += dd; } lastPx = fx; lastPz = fz; }
   for (const got of pickups.update(dt, driving ? driving.x : px, driving ? driving.z : pz, !interior)) {
@@ -2958,6 +2961,7 @@ function update(dt: number) {
   railScene?.update(player.position.x, player.position.z);
   overpassScene?.update(player.position.x, player.position.z);
   grassField?.update(player.position.x, player.position.z);
+  riverScene?.update(player.position.x, player.position.z, waterTime.value);
   stationFx?.update(dt, player.position.x, () => trainList.map((t) => ({ x: t.x, dir: t.dir, speed: t.speed, target: t.target, stopAt: t.atStation ? STATIONS.indexOf(t.atStation) : -1, dwell: t.dwell })), timeOfDay, () => { const r = ringTrain; if (!r) return null; const hub = r.stations.length - 1, at = r.waitingAt(hub); return { atHub: !!at, ready: !!at && r.dwell < 4, sec: at ? r.dwell : r.eta(hub), ground: r.groundTrain() }; });
   railSound()?.tick(dt, player.position.x, player.position.z, { trains: trainList, trams: trams?.trams ?? [], rings: railRiders() }, !!riding && (isTrainCar(riding) || isTramCar(riding) || isRingCar(riding)));
   trainPassengers.forEach((p, i) => p.update(dt, player.position.x, player.position.z, trainList[i]));
@@ -3246,7 +3250,7 @@ if (import.meta.env.DEV) input.onKeyDown((e) => {
   if (e.code === 'KeyN' && e.shiftKey) { clearSave(); stopAutosave(); location.reload(); }
 });
 
-if (import.meta.env.DEV) void Promise.allSettled([railSceneReady, overpassSceneReady, grassReady, loadInterior(), loadTrams(), bizReady, loadAircraftModels(), loadAirArms(), cordonReady, phoneReady, buyReady, bigMapReady, wildlifeReady, countryReady, airTrafficReady, bridgeWalkersReady, busPassengersReady, taxiFaresReady, buildingFireReady, trainPassengersReady, ringTrainReady, powerReady, trainsReady, dispatchReady, stationsReady, holdupReady, padConnected() ? loadPad() : null]).finally(() => installDebugApi({ // Tests starten erst, wenn Innenräume und Straßenbahn da sind
+if (import.meta.env.DEV) void Promise.allSettled([railSceneReady, overpassSceneReady, grassReady, riverSceneReady, loadInterior(), loadTrams(), bizReady, loadAircraftModels(), loadAirArms(), cordonReady, phoneReady, buyReady, bigMapReady, wildlifeReady, countryReady, airTrafficReady, bridgeWalkersReady, busPassengersReady, taxiFaresReady, buildingFireReady, trainPassengersReady, ringTrainReady, powerReady, trainsReady, dispatchReady, stationsReady, holdupReady, padConnected() ? loadPad() : null]).finally(() => installDebugApi({ // Tests starten erst, wenn Innenräume und Straßenbahn da sind
   get bounty() { return bountyRun; }, get airOps() { return airOps; }, get streetEvents() { return streetRun; },
   biz: bizRun, bizItems: () => bizItemsNow(interior?.kind ?? null).map((it) => it.label), runBizItem: (i: number) => bizItemsNow(interior?.kind ?? null)[i]?.run(),
   progress, railState,

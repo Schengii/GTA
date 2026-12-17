@@ -3,7 +3,7 @@ import { carveRail, clearRailTrees, railGround } from './rail';
 import { carveHub } from './hub';
 import { carveBusStation } from './busStation';
 import { filterProps } from './propFilter';
-import { carveRiver, inCityRiver, RIVER_I, RIVER_J0, RIVER_J1 } from './river';
+import { carveRiver, inCityRiver, riverGround, RIVER_I, RIVER_J0, RIVER_J1 } from './river';
 import { RAIL_J } from './rail';
 import { addFootbridges, footbridgeHeight } from './footbridge';
 import { furnishStreets } from './streetFurniture';
@@ -179,12 +179,12 @@ export function groundHeight(x: number, z: number, y = Infinity): number {
     if (r) { const top = r.ramp.base + r.t * RAMP_H; if (top > t && top <= y + 1.5) return top; }
     return t;
   }
-  const base = isOnBlock(x, z) ? SIDEWALK_H : 0;
+  const base = riverGround(x, z, y) ?? (isOnBlock(x, z) ? SIDEWALK_H : 0);
   const l = decks.size ? decks.get(`${kx},${kz}`) : undefined;
   let best = base;
   if (l) for (const d of l) for (const h of deckHeights(d, x, z)) if (h > best && h <= y + 1.5) best = h; // höchste Fläche, die man erreicht
-  if (ob > best && ob <= y + 1.5) best = ob; // Überführung
-  const rg = railGround(x, z); if (rg > best && rg <= y + 1.5) best = rg; // Bahnübergang, Bahnsteig, Schotterbett
+  if (ob > 0 && ob > best && ob <= y + 1.5) best = ob; // Überführung
+  const rg = railGround(x, z); if (rg > 0 && rg > best && rg <= y + 1.5) best = rg; // Bahnübergang, Bahnsteig, Schotterbett
   return best;
 }
 
