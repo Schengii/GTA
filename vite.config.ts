@@ -13,8 +13,21 @@ const csp = (): Plugin => ({
 <meta http-equiv="Content-Security-Policy" content="${CSP}" />`),
 });
 
+/**
+ * Shader-Texte (Vorlagen mit der Marke `glsl` davor oder hinter `.replace('#include <…>'`) ohne Kommentare und Einrückung ausliefern: Der Minifier lässt
+ * Zeichenketten unangetastet. Zeilenumbrüche bleiben, weil `#define` und `#include` eigene Zeilen brauchen.
+ */
+export const shrinkGlsl = (code: string) => code.replace(/(\/\* glsl \*\/\s*`|\.replace\('#include <\w+>', `)([^`]*)`/g, (_, head: string, body: string) =>
+  head + body.replace(/[ \t]*\/\/[^\n'}]*(?=\r?\n|$)/g, '').replace(/\n\s+/g, '\n') + '`');
+const glsl = (): Plugin => ({
+  name: 'glsl-ohne-kommentare',
+  apply: 'build',
+  enforce: 'pre',
+  transform: (code, id) => (/\/src\/.*\.ts$/.test(id) && code.includes('#include <') ? { code: shrinkGlsl(code), map: null } : null),
+});
+
 export default defineConfig({
-  plugins: [csp()],
+  plugins: [csp(), glsl()],
   // Die Stadterzeugung in einigen Tests braucht auf einem ausgelasteten Rechner länger als die üblichen 5 s.
   test: { testTimeout: 30_000 },
   build: {
