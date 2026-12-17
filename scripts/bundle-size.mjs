@@ -4,7 +4,7 @@
 import { readFileSync, readdirSync, statSync } from 'node:fs';
 import { join } from 'node:path';
 
-const BUDGET = 800_000;
+const BUDGET = 900_000; // 2026-12-17 von 800 kB angehoben (Stand 799,7 kB nach Regen und Straßendetails)
 const dir = 'dist/assets';
 const files = readdirSync(dir);
 const entry = files.find((f) => f.startsWith('index-') && f.endsWith('.js'));

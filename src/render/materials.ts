@@ -704,6 +704,11 @@ export function patchAsphaltMaterial(mat: THREE.MeshLambertMaterial) {
       float cr = abs(vnoise(vWPos.xz * 0.45) - 0.5);
       diffuseColor.rgb *= 1.0 - (1.0 - smoothstep(0.0, 0.018, cr)) * 0.28 * k * step(0.45, vnoise(vWPos.xz * 0.07));
       diffuseColor.rgb *= 1.0 - smoothstep(0.72, 0.9, vnoise(vWPos.xz * 0.8 + 31.0)) * 0.18 * k;
+      // Reifenspuren: dunklere, leicht polierte Fahrstreifen in jeder Spur (Spurmitte 3,5 m neben der Straßenmitte, Räder ±0,8 m), nicht auf Kreuzungen
+      vec2 rq = abs(mod(vWPos.xz, 62.0) - 55.0);
+      float ro = rq.x < 7.0 && rq.y > 7.5 ? rq.x : rq.y < 7.0 && rq.x > 7.5 ? rq.y : 9.0;
+      float tyre = exp(-pow((abs(ro - 3.5) - 0.8) / 0.32, 2.0)) * (0.6 + 0.4 * vnoise(vWPos.xz * vec2(0.9, 0.3)));
+      diffuseColor.rgb *= 1.0 - 0.1 * tyre;
       // Regen: nasser, dunkler Asphalt mit spiegelnden Pfützen
       vec2 pp = vWPos.xz * 0.2, pi = floor(pp), pf = fract(pp);
       pf = pf * pf * (3.0 - 2.0 * pf);
@@ -1097,6 +1102,16 @@ export function patchRailMaterial(mat: THREE.MeshLambertMaterial) {
  */
 export function patchPropMaterial(mat: THREE.MeshLambertMaterial) {
   return patch(mat, 'gta-prop', /* glsl */ `
+    if (abs(vBS.x - 1.03) < 0.004 && abs(vBS.y - 1.2) < 0.004) { // Plakatband der Litfaßsäule (world/streetFurniture.ts): fünf Plakate mit Kopf, Bild und Zeilen
+      float pa = (atan(vWPos.z - vBC.z, vWPos.x - vBC.x) / 6.2832 + 0.5) * 5.0, pu = fract(pa), pv = (vWPos.y - vBC.y) / 1.2;
+      float ph = hash21(floor(pa) + vBC.xz);
+      vec3 pc = 0.35 + 0.6 * cos(6.2832 * (ph + vec3(0.0, 0.33, 0.67)));
+      vec3 col = mix(pc, vec3(0.93, 0.9, 0.82), step(0.5, fract(ph * 7.0)) * step(pv, 0.62));
+      col = mix(col, vec3(0.08), step(0.82, pv) * step(pv, 0.92) * step(0.1, pu) * step(pu, 0.9) * step(0.4, hash21(vec2(floor(pu * 12.0), ph)))); // Titelzeile
+      col = mix(col, pc * 0.45, (1.0 - smoothstep(0.17, 0.2, length(vec2(pu - 0.5, (pv - 0.5) * 0.9)))) * step(pv, 0.75));
+      col = mix(col, vec3(0.12), step(0.12, pv) * step(pv, 0.3) * step(0.15, pu) * step(pu, 0.85) * step(0.45, fract((pv - 0.12) * 16.7)) * 0.7);
+      diffuseColor.rgb = mix(col, vec3(0.85, 0.82, 0.74), step(0.94, abs(pu - 0.5) * 2.0));
+    }
     if (vWN.y > 0.7 && min(vBS.x, vBS.z) > 2.0) {
       float lum = dot(diffuseColor.rgb, vec3(0.2126, 0.7152, 0.0722));
       diffuseColor.rgb *= min(1.0, (0.34 + 0.22 * smoothstep(0.34, 1.0, lum)) / max(lum, 0.01)); // 0,34 entspricht etwa dem Gehweg

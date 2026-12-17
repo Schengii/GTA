@@ -4,6 +4,12 @@ Format nach [Keep a Changelog](https://keepachangelog.com/de/1.1.0/). Versionen 
 
 ## [Unreleased]
 
+### Straßen und Details
+- Richtungspfeile vor jeder Kreuzung, passend zu den erlaubten Abbiegungen (Einbahnstraßen, Sackgassen).
+- Straßenabläufe am Bordstein und Kanaldeckel in der Spur, Reifenspuren im Asphalt.
+- Litfaßsäulen tragen fünf Plakate mit Titel, Bild und Textzeilen statt eines einfarbigen Bands.
+- Budget des Start-Bundles von 800 auf 900 kB angehoben (Stand 799,7 kB).
+
 ### Regen
 - Regen als schräge, weiche Striche (Wind, Tiefe, nachts dunkler) mit kleinen Spritzern am Boden; Bewegung im Shader statt je Bild auf der CPU.
 - Flache Pfützen auf dem Gehweg und an der Rinne, nasse Busspuren und Bodenflächen werden dunkler und glänzen.

@@ -5,6 +5,7 @@ import { carveBusStation } from './busStation';
 import { filterProps } from './propFilter';
 import { carveRiver, inCityRiver, riverGround, RIVER_I, RIVER_J0, RIVER_J1 } from './river';
 import { RAIL_J } from './rail';
+import { roadMarks } from './roadMarks';
 import { addFootbridges, footbridgeHeight } from './footbridge';
 import { furnishStreets } from './streetFurniture';
 import { hashCoords, makeRng } from './rng';
@@ -859,6 +860,7 @@ export function generateChunk(cx: number, cz: number): ChunkData {
   varyStreets(data, cx, cz);
   characterStreets(data, cx, cz);
   furnishStreets(data, cx, cz); // weitere Straßenmöbel (eigener Zufallsstrom)
+  roadMarks(data, cx, cz); // Richtungspfeile, Abläufe, Kanaldeckel (nur Hashes)
   carveRail(data, cx, cz);
   carveHub(data, cx, cz);
   carveBusStation(data, cx, cz);
