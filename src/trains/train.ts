@@ -80,7 +80,7 @@ const box = (w: number, h: number, d: number, m: THREE.Material, x: number, y: n
 const paxMat = new THREE.MeshLambertMaterial({ vertexColors: true });
 const SKIN = [0xd9a47c, 0xb97a56, 0xf0c8a0, 0x8a5a3a], CLOTH = [0x2d3a4a, 0x6a2f2f, 0x3d5a3a, 0x555555, 0xcfa32a, 0x2a5fa8];
 
-const WHITE = 0xe6e8ec, BLUE = 0x2a5fa8, RED = 0xc1272d, ROOF = 0x9aa0a6, UNDER = 0x2b2e33, DOOR = 0xc3c9d0, METAL = 0x7c8288, BLACK = 0x15181c;
+const WHITE = 0xe6e8ec, ROOF = 0x9aa0a6, UNDER = 0x2b2e33, DOOR = 0xc3c9d0, METAL = 0x7c8288, BLACK = 0x15181c;
 /** Höhenbänder des Wagenkastens (Unterkante, Oberkante, halbe Breite). */
 const BAND = { under: [0.5, 0.95, 1.38], low: [0.95, 1.3, 1.5], stripe: [1.3, 1.62, 1.505], mid: [1.62, 2.0, 1.5], glass: [2.0, 2.95, 1.48], up: [2.95, 3.35, 1.46], roof: [3.35, 3.78, 1.46] } as const;
 /** Länge der Kopfform am Führerstand (in der Wagenlänge enthalten); Lage der Doppeltüren; Fahrdrahthöhe über dem Wagenboden. */
@@ -89,9 +89,9 @@ const RAIL_TOP = 0.36;
 const NOSE = 2.4, DOOR_Z = 3.9, WIRE_LOCAL = 5.5 - RAIL_TOP;
 const rect = (hw: number, y0: number, y1: number): [number, number][] => [[-hw, y0], [hw, y0], [hw, y1], [-hw, y1]];
 
-/** Lackierung je Gleis: Wagenkasten, Streifen, Kopf. Gleis 3 ist die Regionalbahn in Gelb und Grün. */
+/** Lackierung je Gleis: Wagenkasten, Streifen, Kopf (nur Gleis 1). */
 export interface Livery { body: number; stripe: number; front: number }
-const LIVERIES: Livery[] = [{ body: WHITE, stripe: 0xe07a1f, front: 0xe07a1f }, { body: WHITE, stripe: BLUE, front: RED }, { body: 0xf0c330, stripe: 0x1f6b45, front: 0x1f6b45 }];
+const LIVERIES: Livery[] = [{ body: WHITE, stripe: 0xe07a1f, front: 0xe07a1f }];
 
 /** Kopf für die Spitze in +z ab z = 0 (danach gedreht und an das Wagenende geschoben): farbige Front, schräge Scheibe. */
 function headParts(cab: 1 | -1, e: number, L: Livery) {

@@ -1,21 +1,8 @@
 import * as THREE from 'three';
-import { createHuman, randomLook, type Human, type HumanOpts } from '../npc/human';
+import { createHuman, randomLook, type Human } from '../npc/human';
 import { RAIL_H, STATIONS, stationX } from '../world/rail';
-/** Was die Fahrgäste vom Zug wissen müssen (`TrainSystem` und, für Gleis 3 im Hauptbahnhof, der Regionalzug der Bodenstrecke). */
-/** Aussehen der Fahrgäste je Linie: Strand sommerlich, Militärbasis Uniform, Nordberge Outdoorjacken, sonst gemischt. */
-export function themedLook(code: string | undefined): HumanOpts {
-  const look = randomLook();
-  if (code === 'R3') return { ...look, shortSleeves: true, shorts: Math.random() < 0.6, shirt: [0xf2c14e, 0x4cc3d9, 0xf08a1c, 0xf2f2f2][Math.floor(Math.random() * 4)] };
-  if (code === 'R2') return { ...look, shirt: 0x4a5a32, pants: 0x3b4a2a, shoes: 0x1c1c1c, shortSleeves: false, shorts: false };
-  if (code === 'R5') return { ...look, shirt: [0xd04a4a, 0xe8892b, 0x2f6f4a, 0x2b4a7a][Math.floor(Math.random() * 4)], shortSleeves: false, shorts: false, shoes: 0x3a2a1a };
-  return look;
-}
-/** Linienkürzel aus der Zugbezeichnung ("R3 → Strand"), sonst undefined. */
-export const lineCode = (label: string) => /^R\d/.test(label) ? label.slice(0, 2) : undefined;
-
+/** Was die Fahrgäste vom Zug wissen müssen (`TrainSystem`). */
 export interface PaxTrain {
-  /** Linie, für die die Wartenden angezogen sind (Regionallinien). */
-  code?: string;
   trackZ: number; track: number; speed: number;
   service: { stops: readonly number[] };
   atStation: unknown;
@@ -34,12 +21,11 @@ export class TrainPassengers {
   private st: StationState[] = STATIONS.map(() => ({ people: [], active: false, handled: false, refill: 0 }));
   get count() { return this.st.reduce((n, s) => n + s.people.length, 0); }
 
-  private code: string | undefined;
   /** Mehr Andrang (Hauptbahnhof). */
   constructor(private scene: THREE.Scene, private crowd = 1) {}
 
   private make(x: number, z: number, tx: number, tz: number, state: State, then: 'drop' | 'wait'): Person {
-    const human = createHuman(themedLook(this.code));
+    const human = createHuman(randomLook());
     human.group.position.set(x, RAIL_H + 0.05, z);
     human.group.rotation.y = Math.atan2(tx - x, tz - z);
     this.scene.add(human.group);
@@ -49,7 +35,6 @@ export class TrainPassengers {
   private drop(p: Person) { this.scene.remove(p.human.group); }
 
   update(dt: number, px: number, pz: number, train: PaxTrain) {
-    this.code = train.code;
     const TZ = train.trackZ, pick = () => (train.track > 0 ? -1 : 1); // immer auf der Seite des Mittelbahnsteigs (Gleis 1 hält an Gleis 1 und 2)n nur auf der Seite des Mittelbahnsteigs
     STATIONS.forEach((station, i) => {
       const s = this.st[i], sx = stationX(station);

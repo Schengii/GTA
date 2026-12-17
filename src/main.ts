@@ -109,7 +109,6 @@ import type { TrainSystem, TrainCar, boardableCar } from './trains/train';
 import { SERVICES, STATIONS, serviceDest, railState } from './world/rail';
 import type { TramCar, TramSystem } from './trains/tram';
 import type { RingCar, RingLike, RingTrain } from './trains/ringTrain';
-import { connectionText } from './trains/connections';
 import type { BusinessRun, Foe } from './gameplay/businessWiring';
 import type { Business, BusinessSave } from './gameplay/business';
 import type { PowerWorks } from './gameplay/powerWiring';
@@ -263,7 +262,7 @@ const isRingCar = (r: Rideable): r is RingCar => 'ring' in r;
 const traffic = new TrafficManager(scene, vehicles, 14);
 traffic.hotspots = () => [...city.shopsNear(player.position.x, player.position.z, 500).filter((s) => s.kind === 'bank').map((s) => ({ x: s.x, z: s.z, bank: true })), ...city.shopsNear(player.position.x, player.position.z, 500).filter((s) => s.kind === 'jewelry').map((s) => ({ x: s.x, z: s.z, jewel: true })), ...city.stationsNear(player.position.x, player.position.z, 500).filter((s) => !s.kind || s.kind === 'police')];
 /** Eisenbahn (trains/train.ts, nachgeladen): bis dahin ist die Liste leer und es fährt kein Zug.
- *  Zweites Gleis: der Gegenzug startet am anderen Ende der Strecke; die Regionalbahn auf Gleis 3 startet im Westend. */
+ *  Es gibt nur Gleis 1 mit der S1. */
 const trainList: TrainSystem[] = [];
 let findTrainCar: typeof boardableCar | null = null;
 /** Bahnton (Rollen, Schienenstöße, Übergangsglocke, Türsignale; audio/railSound.ts): wird nachgeladen, sobald Audio freigeschaltet ist. */
@@ -304,12 +303,8 @@ function loadTrams() {
 }
 void loadTrams().catch(() => {});
 void loadTrams().then(() => retryLoad(() => import('./trains/tramPassengers'))).then((m) => { tramPax = new m.TramPassengers(scene); }).catch(() => {});
-/** Durchsage im Ring- oder Regionalzug; bei Ankunft kommen die Anschlüsse der anderen Linien dazu (trains/connections.ts). */
-const railAnnounce = (text: string, from: RingLike) => {
-  if (!(riding && isRingCar(riding) && riding.train === from)) return;
-  const m = /^(?:.* · )?(?:ANKUNFT|ENDHALT) (.+)$/.exec(text);
-  banner(m ? text + connectionText(from, from.atStation?.name ?? m[1], railRiders()) : text);
-};
+/** Durchsage im Ringbahnzug, in dem der Spieler mitfährt. */
+const railAnnounce = (text: string, from: RingLike) => { if (riding && isRingCar(riding) && riding.train === from) banner(text); };
 /** Ringbahn um die Stadt (trains/ringTrain.ts, nachgeladen). */
 let ringTrain = null as RingTrain | null;
 const ringTrainReady = retryLoad(() => import('./trains/ringTrain')).then((m) => {

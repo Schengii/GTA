@@ -42,7 +42,7 @@ export interface MapSource {
   trams: { x: number; z: number; mid: boolean }[];
   /** Mitte des Zuges je Gleis */
   trainXs: number[];
-  /** Mittelwagen der Ring- und Regionalzüge mit Linienfarbe. */
+  /** Mittelwagen der Ringbahnzüge mit Linienfarbe. */
   railCars?: readonly { x: number; z: number; color: string }[];
   stuntMask: number;
   driving: Vehicle | null;
@@ -63,7 +63,7 @@ export function tramDots(src: Pick<MapSource, 'trams'>, px: number, pz: number, 
   return out;
 }
 
-/** Ring- und Regionalzüge: weißer Punkt mit Ring in der Linienfarbe. */
+/** Ringbahnzüge: weißer Punkt mit Ring in der Linienfarbe. */
 export function railCarDots(src: Pick<MapSource, 'railCars'>, px: number, pz: number, range: number): MapDot[] {
   return (src.railCars ?? []).filter((c) => Math.abs(c.x - px) < range && Math.abs(c.z - pz) < range).map((c) => ({ x: c.x, z: c.z, color: '#ffffff', r: 3.4, ring: c.color, kind: 'rail' }));
 }
