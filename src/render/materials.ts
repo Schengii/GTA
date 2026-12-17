@@ -785,6 +785,15 @@ export function patchSidewalkMaterial(mat: THREE.MeshLambertMaterial) {
         diffuseColor.rgb *= mix(1.0, 0.76, uWet);
         gGlow += vec3(1.0, 0.82, 0.58) * lampPool(vWPos.xz) * (0.24 + uWet * 0.2); // Laternenlicht auf dem Gehweg, nass heller (heller Belag: schwächer als auf Asphalt)
         gWet += wetSheen(vWPos, uWet * 0.035 * (1.0 - line * 0.6) * (1.0 - 0.6 * uNight), HORIZON_C); // nasse Platten glänzen, Fugen kaum
+        // flache Pfützen in Plattenmulden und an der Rinne vor dem Bordstein (seltener als auf der Fahrbahn)
+        if (uWet > 0.05) {
+          float sp = smoothstep(0.66, 0.78, vnoise(vWPos.xz * 0.33 + 17.0)) + (1.0 - smoothstep(0.3, 0.9, e)) * smoothstep(0.55, 0.7, vnoise(vWPos.xz * 0.5 + 3.0));
+          sp = clamp(sp, 0.0, 1.0) * uWet * k;
+          diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.16, 0.18, 0.21), sp * 0.55);
+          vec3 sV = normalize(cameraPosition - vWPos);
+          gRefl += skyReflect(reflect(-sV, vec3(0.0, 1.0, 0.0))) * (0.03 + 0.97 * pow(1.0 - clamp(sV.y, 0.0, 1.0), 5.0)) * sp * 0.5;
+          gGlow += vec3(1.0, 0.82, 0.58) * lampPool(vWPos.xz) * sp * 0.6;
+        }
       } else {
         float al = abs(vWN.x) > 0.5 ? vWPos.z : vWPos.x; // Bordstein-Seite: gleicher Granit, nach unten schmutzig
         diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.5, 0.5, 0.49), 0.6) * mix(0.75, 1.15, smoothstep(0.0, 0.2, vWPos.y));
@@ -1099,6 +1108,11 @@ export function patchPropMaterial(mat: THREE.MeshLambertMaterial) {
         diffuseColor.rgb *= 1.0 - 0.2 * min(step(g.x, 0.025) + step(g.y, 0.025), 1.0) * near;
       }
       if (vWPos.y < 1.0) gGlow += diffuseColor.rgb * vec3(1.0, 0.82, 0.58) * lampPool(vWPos.xz) * 0.7; // Laternenlicht wie auf dem Gehweg daneben
+    }
+    // nasse Beläge (Busspur, Radstreifen, Flächen): dunkler und im flachen Blick glänzend; Markierungen ohne Höhe haben keine brauchbare Normale (nach dem Helligkeitsausgleich, der die Abdunklung sonst aufhebt)
+    if (uWet > 0.01 && (vBS.y < 0.05 || (vWN.y > 0.7 && min(vBS.x, vBS.z) > 2.0))) {
+      diffuseColor.rgb *= mix(1.0, 0.74, uWet);
+      gWet += wetSheen(vWPos, uWet * 0.06 * (1.0 - 0.6 * uNight), HORIZON_C);
     }
   `);
 }

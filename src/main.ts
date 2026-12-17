@@ -214,7 +214,7 @@ const weather = new Weather();
 const lightning = new Lightning();
 let crowdT = 0;
 const rain = new Rain();
-scene.add(rain.lines);
+scene.add(rain.mesh);
 let timeOfDay = 0.4; // Vormittag; ein Tag dauert 10 Minuten
 const DAY_SECONDS = 600;
 
@@ -3001,8 +3001,8 @@ function update(dt: number) {
   const thunderIn = lightning.update(dt, interior ? 0 : weather.rain);
   if (thunderIn !== null) setTimeout(() => sfx.thunder(thunderIn), thunderIn * 1000);
   if (import.meta.env.DEV && pressed.has('KeyR')) weather.toggle(); // Entwicklertaste
-  rain.update(dt, weather.rain, camera.position.x, camera.position.y, camera.position.z);
-  if (interior) rain.lines.visible = false;
+  rain.update(dt, weather.rain, camera.position.y, groundHeight(camera.position.x, camera.position.z, camera.position.y), 1 - nightUniform.value * 0.85);
+  if (interior) rain.mesh.visible = false;
   spray.update(dt, interior ? [] : vehicles, wetUniform.value, (x, z) => groundHeight(x, z), camera.position.x, camera.position.z); // Gischt hinter Autos auf nasser Straße
   timeOfDay = (timeOfDay + dt / DAY_SECONDS) % 1;
   if (import.meta.env.DEV && pressed.has('KeyT')) timeOfDay = (timeOfDay + 1 / 24) % 1; // Entwicklertaste

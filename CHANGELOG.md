@@ -4,6 +4,10 @@ Format nach [Keep a Changelog](https://keepachangelog.com/de/1.1.0/). Versionen 
 
 ## [Unreleased]
 
+### Regen
+- Regen als schräge, weiche Striche (Wind, Tiefe, nachts dunkler) mit kleinen Spritzern am Boden; Bewegung im Shader statt je Bild auf der CPU.
+- Flache Pfützen auf dem Gehweg und an der Rinne, nasse Busspuren und Bodenflächen werden dunkler und glänzen.
+
 ### Bäume
 - Laubkronen aus mehr Ballen mit weichem Licht statt harter Vielecke, Blattstruktur, Schatten im Inneren und ausgefranste Ränder; Tannen mit Zweigkränzen; Rinde mit Furchen und Moos am Fuß.
 - Jeder Baum ist anders gedreht und etwas anders gewachsen.
