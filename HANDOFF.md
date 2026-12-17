@@ -19,7 +19,7 @@ Browser-Spiel „Mein GTA“ (Vite, TypeScript, Three.js). Branch `feat/hangar-m
 ## Offene Punkte
 - GitHub-CI startet nicht: Zahlungsproblem im Konto (Billing & plans), kein Codefehler. PR #152 ist noch nicht gemergt.
 - `perf`, `dauerlauf`, `leak`, `fahrzeug-anteil`, `messung-feuerwehr` laufen einzeln grün (2026-12-16). Basis zeigt im Headless-Lauf 35 bis 54 fps bei geringer Last (GPU-seitig, vermutlich Software-Rendering).
-- Hubschrauber: Trage rollt am Krankenhaus jetzt aus dem Heck (`startUnload`/`moveBed`, zwei Sanitäter schieben sie; nur Typen und Test geprüft, nicht im Browser angesehen); Anflug nur in Test und Browser-Skript geprüft, nicht über einen echten Unfall.
+- Hubschrauber: Trage rollt am Krankenhaus aus dem Heck (`startUnload`/`moveBed`, zwei Sanitäter schieben sie; 2026-12-17 im Browser geprüft, Patient lag zuerst unter der Matratze, jetzt unter Decke auf `top`); Anflug nur in Test und Browser-Skript geprüft, nicht über einen echten Unfall.
 - Zeitablauf einer Mission kostet jetzt 5 % der Prämie (`updateMissions` in `main.ts`, Test `e2e/gefaengnis-bus.e2e.ts`); Tod bricht weiter ohne Strafe ab.
 - Ton nie geprüft (braucht echten Tastendruck). Busbahnhof und Gefängnis-Ausbruch haben jetzt einen Browsertest. R3/R5 enden bewusst an Ring Süd/Nord und kommen über den Ring in die Stadt; eine Führung durch Stadtchunks wurde nicht gebaut (Stadt-Dreiecke ~500k von 510k Budget, Stützen räumen dort nicht, siehe `railLines.test.ts`).
 
