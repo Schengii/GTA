@@ -4,6 +4,13 @@ Format nach [Keep a Changelog](https://keepachangelog.com/de/1.1.0/). Versionen 
 
 ## [Unreleased]
 
+### Grafikfehler aus dem Rundgang
+- Überführungen: glatte Rampen mit Gehweg, Bordstein, Geländer und Markierung statt Stufen.
+- Ladenschilder hängen über dem Vordach und sind ganz lesbar.
+- Meer: Lichtfunken zufällig verteilt statt im Raster.
+- Große helle Bodenflächen brennen mittags nicht mehr zu Weiß aus und haben Plattenfugen.
+- Bäume vor der Kamera werden sauber ausgeschnitten statt als Punktmuster gezeichnet.
+
 ### Bahn: neue Grafik
 - Gleise mit echtem Schienenprofil, Betonschwellen und Schotter; Überleitstelle mit zwei Weichen östlich des Hauptbahnhofs (Zungen, Herzstück, Radlenker, Stellantrieb).
 - Oberleitung mit Auslegermasten, Isolatoren, durchhängendem Tragseil und Endabspannung, jetzt auch über der Ringbahn.

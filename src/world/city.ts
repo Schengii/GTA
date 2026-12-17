@@ -430,7 +430,7 @@ function decorateShops(data: ChunkData) {
     const B = (a: number, b: number, y: number, wt: number, dn: number, h: number, color: number) => data.props.push({ ...at(a, b), y: H + y, w: alongX ? dn : wt, d: alongX ? wt : dn, h, color });
     const G = (a: number, b: number, y: number, wt: number, dn: number, h: number, color: number) => data.glows.push({ ...at(a, b), y: H + y, w: alongX ? dn : wt, d: alongX ? wt : dn, h, color });
     const C = (a: number, b: number, r: number, h: number) => data.colliders.push({ ...at(a, b), r, h });
-    data.labels.push({ x: s.x - s.nx * 0.8, z: s.z - s.nz * 0.8, y: H + 3.3, ry: Math.atan2(s.nx, s.nz), w: 3.2, h: 0.8, text: signText, style: look.style });
+    data.labels.push({ x: s.x - s.nx * 0.8, z: s.z - s.nz * 0.8, y: H + 3.64, ry: Math.atan2(s.nx, s.nz), w: 3.2, h: 0.8, text: signText, style: look.style });
 
     if (s.kind === 'food') {
       for (let k = -3; k < 3; k++) { // gestreifte Markise mit Volant
@@ -439,7 +439,7 @@ function decorateShops(data: ChunkData) {
       }
       B(1.95, 0.15, 0, 0.9, 0.12, 1.3, 0x2a2d31); B(1.95, 0.22, 0.85, 0.7, 0.02, 0.1, 0xf2f2e8); B(1.95, 0.22, 0.6, 0.55, 0.02, 0.08, 0xf2c200); B(1.95, 0.22, 0.38, 0.62, 0.02, 0.08, 0xf2f2e8); // Aufsteller mit Menü
       C(1.95, 0.15, 0.5, 1.3);
-      B(0, -0.6, 3.76, 1.5, 0.95, 0.2, 0xe0a458); B(0, -0.6, 3.96, 1.6, 1.0, 0.14, 0x4fa03a); B(0, -0.6, 4.1, 1.5, 0.95, 0.18, 0x5a2e1a); B(0, -0.6, 4.28, 1.5, 0.95, 0.06, 0xf2c200); B(0, -0.6, 4.34, 1.35, 0.9, 0.4, 0xe8b068); // Burger auf dem Schild
+      B(0, -0.6, 4.3, 1.5, 0.95, 0.2, 0xe0a458); B(0, -0.6, 4.5, 1.6, 1.0, 0.14, 0x4fa03a); B(0, -0.6, 4.64, 1.5, 0.95, 0.18, 0x5a2e1a); B(0, -0.6, 4.82, 1.5, 0.95, 0.06, 0xf2c200); B(0, -0.6, 4.88, 1.35, 0.9, 0.4, 0xe8b068); // Burger auf dem Schild
     } else if (s.kind === 'gun') {
       B(2.0, -0.9, 0.5, 1.7, 0.08, 1.7, 0x16181b);
       for (let k = -4; k <= 4; k++) B(2.0 + k * 0.19, -0.82, 0.5, 0.05, 0.05, 1.7, 0x9aa0a6); // Gitterstäbe

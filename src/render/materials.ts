@@ -62,8 +62,9 @@ export function patchCrownMaterial(mat: THREE.MeshLambertMaterial) {
           vec3 ray = uFocus - cameraPosition;
           float t = dot(vLeafPos - cameraPosition, ray) / max(dot(ray, ray), 0.001);
           // Laub direkt an der Kamera ganz weg: gerastert lag es sonst als Punktgitter über dem halben Bild
-          float hide = 1.0 - smoothstep(2.5, 4.5, length(vLeafPos - cameraPosition));
-          if (t > 0.0 && t < 0.93) hide = max(hide, (1.0 - smoothstep(1.3, 2.4, length(vLeafPos - cameraPosition - ray * t))) * 0.86);
+          // schmaler Übergang: ein breiter zeigte das Raster als grobes Punktmuster auf den großen Laubflächen
+          float hide = 1.0 - smoothstep(4.0, 4.5, length(vLeafPos - cameraPosition));
+          if (t > 0.0 && t < 0.93) hide = max(hide, 1.0 - smoothstep(1.9, 2.15, length(vLeafPos - cameraPosition - ray * t)));
           if (hide >= 0.999 || hide > fract(52.9829189 * fract(dot(gl_FragCoord.xy, vec2(0.06711056, 0.00583715))))) discard;
         }`);
   };
@@ -674,6 +675,26 @@ export function patchRailMaterial(mat: THREE.MeshLambertMaterial) {
   return base;
 }
 
+/**
+ * Straßenmöbel und Bodenplatten (Instanzen des Einheitsquaders): große waagerechte Flächen bekommen Plattenfugen und Flecken,
+ * und sehr helle werden gedämpft (sie brannten mittags zu reinem Weiß aus). Schmale Teile wie Markierungen bleiben unverändert.
+ */
+export function patchPropMaterial(mat: THREE.MeshLambertMaterial) {
+  return patch(mat, 'gta-prop', /* glsl */ `
+    if (vWN.y > 0.7 && min(vBS.x, vBS.z) > 2.0) {
+      float lum = dot(diffuseColor.rgb, vec3(0.2126, 0.7152, 0.0722));
+      diffuseColor.rgb *= min(1.0, (0.34 + 0.22 * smoothstep(0.34, 1.0, lum)) / max(lum, 0.01)); // 0,34 entspricht etwa dem Gehweg
+      float near = 1.0 - smoothstep(16.0, 48.0, length(cameraPosition - vWPos));
+      diffuseColor.rgb *= 0.93 + 0.12 * vnoise(vWPos.xz * 0.5);
+      if (vBS.y < 0.6 && lum > 0.3) { // dünne helle Platte am Boden: Fugen
+        vec2 t = vWPos.xz / 1.2, g = fract(t);
+        diffuseColor.rgb *= 1.0 + (hash21(floor(t)) - 0.5) * 0.08 * near;
+        diffuseColor.rgb *= 1.0 - 0.2 * min(step(g.x, 0.025) + step(g.y, 0.025), 1.0) * near;
+      }
+    }
+  `);
+}
+
 /** Wasser: leicht durchsichtig, mit sanft wandernden Helligkeitswellen. */
 export const waterTime = { value: 0 };
 export function makeWaterMaterial() {
@@ -690,8 +711,11 @@ export function makeWaterMaterial() {
         float wv = sin(vWP.x * 0.21 + uTime * 0.9) * sin(vWP.z * 0.17 - uTime * 0.7) + 0.5 * sin((vWP.x + vWP.z) * 0.6 + uTime * 1.7);
         diffuseColor.rgb += vec3(0.05, 0.07, 0.08) * wv;
         // Lichtglitzern auf kleinen Wellenkämmen (tagsüber) und feine Schaumlinien auf den Kämmen
-        float gph = sin(vWP.z * 0.37 + uTime * 0.3) * 1.3 + sin(vWP.x * 0.29 - uTime * 0.2) * 1.1; // verschobene Phase: kein starres Raster
-        float gl = pow(max(0.0, sin(vWP.x * 1.7 + gph + uTime * 2.1) * sin(vWP.z * 1.9 - gph * 0.8 - uTime * 1.6)), 16.0);
+        // je Feld ein Funke mit zufälliger Lage, Größe und Takt (Sinusraster sah wie ein Punktgitter aus); fern ausgeblendet, sonst flimmert es
+        vec2 gq = vWP.xz / 1.3 + vec2(sin(vWP.z * 0.31 + uTime * 0.4), sin(vWP.x * 0.27 - uTime * 0.3)) * 0.6, gc = floor(gq);
+        vec3 gr = fract(sin(vec3(dot(gc, vec2(127.1, 311.7)), dot(gc, vec2(269.5, 183.3)), dot(gc, vec2(419.2, 371.9)))) * 43758.5453);
+        float gl = smoothstep(0.05 + 0.13 * gr.z, 0.0, length((fract(gq) - 0.2 - 0.6 * gr.xy) * vec2(0.6, 1.5)));
+        gl *= pow(max(0.0, sin(uTime * (1.2 + gr.x * 2.2) + gr.y * 40.0)), 6.0) * step(0.45, gr.z) * (1.0 - smoothstep(35.0, 130.0, length(cameraPosition - vWP)));
         gl *= smoothstep(0.1, 0.7, 0.5 + 0.5 * sin(vWP.x * 0.13 + vWP.z * 0.11 + uTime * 0.25)); // großflächig mal mehr, mal weniger Glitzern
         float crest = smoothstep(1.2, 1.55, wv + 0.25 * sin(vWP.x * 1.3 + vWP.z * 0.9 + uTime * 2.4));
         diffuseColor.rgb += vec3(0.9, 0.95, 1.0) * (gl * 0.15 * (1.0 - uNight) + crest * 0.1);

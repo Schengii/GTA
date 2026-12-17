@@ -746,83 +746,30 @@ export function addRoundabout(data: ChunkData, x: number, z: number, rnd: () => 
 
 /**
  * Überführung: Die Hauptstraße (Achse 'z' = Nord-Süd, 'x' = Ost-West) steigt auf massiven Rampen an und läuft auf einer Brücke
- * über die Querstraße. Fahrbahn mit Mittellinie, Gehwege an beiden Seiten, Brüstungen (mit Kollision auf Brückenhöhe) und vier Pfeiler.
+ * über die Querstraße. Hier entstehen nur Pfeiler, Laternen und Hindernisse; Rampen, Fahrbahn und Geländer zeichnet world/overpassScene.ts.
  * Die begehbare Höhe liefert overpassHeight() in groundHeight().
  */
 export function addOverpass(data: ChunkData, cx: number, cz: number, axis: 'z' | 'x', bounds: { x0: number; z0: number; size: number }) {
   const inside = (x: number, z: number) => x >= bounds.x0 && x < bounds.x0 + bounds.size && z >= bounds.z0 && z < bounds.z0 + bounds.size;
   const c: Ctx = { data, rnd: () => 0.5 };
-  const reach = OP_REACH, step = 2;
   const place = (s: number, lat: number, y: number, along: number, w: number, h: number, color: number) => { // along = Länge längs der Achse, w = Breite quer
     const px = axis === 'z' ? cx + lat : cx + s, pz = axis === 'z' ? cz + s : cz + lat;
     if (!inside(px, pz)) return;
     if (axis === 'z') P(c, px, y, pz, w, h, along, color); else P(c, px, y, pz, along, h, w, color);
   };
-  // Abschnitte: Rampen in feinen Stufen (glatterer Anstieg), flaches Mittelstück in 2-m-Stücken
-  const segs: { s0: number; len: number }[] = [];
-  const cut = (a: number, b: number, n: number) => { for (let k = 0; k < n; k++) segs.push({ s0: a + ((b - a) * k) / n, len: (b - a) / n }); };
-  cut(-reach, -OP.flat, Math.ceil((reach - OP.flat) / 0.7)); cut(-OP.flat, OP.flat, Math.round((OP.flat * 2) / step)); cut(OP.flat, reach, Math.ceil((reach - OP.flat) / 0.7));
-  const CORE = 0x8d8c86, EDGE = 0xb3afa6, PLINTH = 0x6f6d68, RAIL = 0x5d6b78;
+  const CORE = 0x8d8c86, EDGE = 0xb3afa6, PLINTH = 0x6f6d68, RAIL_DARK = 0x3a3e44;
   const at = (s: number, lat: number) => (axis === 'z' ? { x: cx + lat, z: cz + s } : { x: cx + s, z: cz + lat });
-  let sinceMark = 0, sinceCol = 0, sinceJoint = 0, sinceLamp = 6, lampSide = 1;
-  // Teile, die der Steigung folgen (Abdeckung, Bordstein, Geländer), auf den Rampen zu Stücken von 1,4 m gebündelt (weniger Dreiecke)
-  const slopeParts = (s: number, h: number, L: number, ramp: boolean) => {
-    for (const sd of [-1, 1]) {
-      if (ramp && h > 0.3) place(s, sd * (OP.half - 0.1), h - 0.25, L, 0.24, 0.25, EDGE); // Abdeckung der Stützwand
-      place(s, sd * (OP.half - 2.65), h, L, 0.14, 0.15, 0xd0ccc2); // Bordstein
-      place(s, sd * (OP.half - 0.15), h + 1.02, L, 0.07, 0.06, RAIL); // Handlauf
-      place(s, sd * (OP.half - 0.15), h + 0.76, L, 0.04, 0.04, RAIL); // Knieleiste
-    }
-  };
-  let acc0 = 0, accLen = 0;
-  const flush = () => { if (accLen > 0) { const m = acc0 + accLen / 2; slopeParts(m, profileAt(m), accLen + 0.02, true); accLen = 0; } };
-  for (const side of [-1, 1]) { // Sockel der Stützwände: ein Stück je Rampenseite (Boden ist eben)
-    const a = side * OP.flat, b = side * (OP_REACH - 6), m = (a + b) / 2;
-    for (const sd of [-1, 1]) place(m, sd * (OP.half - 0.05), 0, Math.abs(b - a), 0.12, 0.5, PLINTH);
+  for (let s = -OP_REACH + 1; s < OP_REACH; s += 2) for (const sd of [-1, 1]) { // Kollision der Brüstung auf Fahrbahnhöhe
+    const o = at(s, sd * (OP.half - 0.15));
+    if (inside(o.x, o.z)) data.colliders.push({ x: o.x, z: o.z, r: 0.9, h: 1.1, y: profileAt(s) });
   }
-  for (const sg of segs) {
-    const s = sg.s0 + sg.len / 2, h = profileAt(s), L = sg.len + 0.02;
-    if (h < 0) continue;
-    const flat = Math.abs(s) <= OP.flat;
-    if (flat) {
-      flush();
-      place(s, 0, h - 0.8, L, OP.half * 2 - 0.4, 0.8, CORE); // Brückenplatte
-      for (const lat of [-4, 0, 4]) place(s, lat, h - 1.35, L, 0.8, 0.56, 0x85847e); // Längsträger
-      for (const sd of [-1, 1]) place(s, sd * (OP.half - 0.2), h - 1.05, L, 0.4, 1.1, EDGE); // Randbalken
-      slopeParts(s, h, L, false);
-    } else {
-      place(s, 0, 0, L, OP.half * 2 - 0.2, Math.max(0.05, h), CORE); // massive Rampe
-      if (accLen === 0) acc0 = sg.s0;
-      accLen += sg.len;
-      if (accLen >= 1.4) flush();
-    }
-    place(s, 0, h, L, 8.6, 0.05, 0x3a3c41); // Fahrbahn
-    for (const sd of [-1, 1]) {
-      place(s, sd * (OP.half - 1.55), h, L, 2.1, 0.12, 0xb9b6ac); // Gehweg
-      place(s, sd * (OP.half - 0.15), h, L, 0.3, 0.5, 0x9c9a94); // Betonbrüstung
-    }
-    sinceMark += sg.len; sinceCol += sg.len; sinceJoint += sg.len; sinceLamp += sg.len;
-    if (sinceMark >= 6) { sinceMark = 0; place(s, 0, h + 0.05, 1.4, 0.18, 0.02, 0xf2f2ee); } // Mittellinie
-    if (sinceJoint >= 4 && !flat && h > 1) { sinceJoint = 0; for (const sd of [-1, 1]) place(s, sd * OP.half, 0.5, 0.08, 0.04, h - 0.75, 0x7d7b75); } // Fugen der Stützwand
-    if (sinceCol >= 2) {
-      sinceCol = 0;
-      for (const sd of [-1, 1]) { // Geländerpfosten und Kollision der Brüstung
-        place(s, sd * (OP.half - 0.15), h + 0.5, 0.06, 0.06, 0.55, RAIL);
-        const o = at(s, sd * (OP.half - 0.15));
-        if (inside(o.x, o.z)) data.colliders.push({ x: o.x, z: o.z, r: 0.9, h: 1.1, y: h });
-      }
-    }
-    if (sinceLamp >= 13 && h > 1) { // Laternen abwechselnd links und rechts, Ausleger über die Fahrbahn
-      sinceLamp = 0; lampSide = -lampSide;
-      const lat = lampSide * (OP.half - 0.15), o = at(s, lat), arm = at(s, lampSide * (OP.half - 1.4));
-      if (inside(o.x, o.z)) {
-        data.props.push({ x: o.x, y: h + 0.5, z: o.z, w: 0.16, h: 5.6, d: 0.16, color: 0x3a3e44, shape: 'cyl' });
-        place(s, lampSide * (OP.half - 0.8), h + 6.0, 0.1, 1.3, 0.1, 0x3a3e44);
-        data.glows.push({ x: arm.x, y: h + 5.85, z: arm.z, w: 0.5, h: 0.12, d: 0.5, color: 0xfff0b8 });
-      }
-    }
+  for (let s = -32.5, lampSide = -1; s < 36; s += 13, lampSide = -lampSide) { // Laternen abwechselnd links und rechts, Ausleger über die Fahrbahn
+    const h = profileAt(s), o = at(s, lampSide * (OP.half - 0.15)), arm = at(s, lampSide * (OP.half - 1.4));
+    if (!inside(o.x, o.z)) continue;
+    data.props.push({ x: o.x, y: h + 0.5, z: o.z, w: 0.16, h: 5.6, d: 0.16, color: RAIL_DARK, shape: 'cyl' });
+    place(s, lampSide * (OP.half - 0.8), h + 6.0, 0.1, 1.3, 0.1, RAIL_DARK);
+    data.glows.push({ x: arm.x, y: h + 5.85, z: arm.z, w: 0.5, h: 0.12, d: 0.5, color: 0xfff0b8 });
   }
-  flush();
   for (const s of [-8.2, 8.2]) { // Pfeiler: Querträger unter der Platte auf zwei runden Stützen mit Kopf
     place(s, 0, OP.h - 1.75, 1.4, OP.half * 2 - 0.6, 0.45, EDGE);
     for (const sd of [-1, 1]) {
