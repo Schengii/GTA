@@ -4,6 +4,17 @@ Format nach [Keep a Changelog](https://keepachangelog.com/de/1.1.0/). Versionen 
 
 ## [Unreleased]
 
+### Menschen
+- Natürlichere Körper: geformter Rumpf mit Schultern, die in die Arme übergehen, Waden, Hüfte; schmale bis füllige Statur.
+- Gesichter mit geformtem Kopf, Nase und Kiefer, mandelförmigen Augen, die blinzeln und den Blick wandern lassen, Brauen in Haarfarbe, Bärten, Brillen und Altersfalten.
+- Zwölf Frisuren und Kopfbedeckungen (u. a. Pferdeschwanz, Dutt, Locken, Bob, Haarkranz, Strickmütze, Kopftuch).
+- Kleidung mit Falten, Kragen, Kapuze; neu sind Mantel und Rock, dazu Rucksack, Umhänge- und Tragetasche.
+- Bei Regen spannen viele Passanten Schirme auf und klappen sie danach zu; auf der Flucht oder am Telefon nicht.
+- Ältere gehen gebeugter und langsamer, jede Figur hat ihren eigenen Gang; Polizisten sehen nicht mehr alle gleich aus.
+
+### Build
+- Shader-Texte werden ohne Kommentare ausgeliefert: 14 kB weniger beim Start.
+
 ### Autos
 - Rundere Karosserien mit ausgestellten Radläufen, gewölbter Haube und eigener Front und eigenem Heck je Modell (Limousine, Kleinwagen, Kombi, Geländewagen, Pickup, Sportwagen, Muscle Car, Cabrio, Stretchlimousine).
 - Durchsichtige Scheiben: Innenraum mit Sitzen, Lenkrad und Armaturenbrett, dazu Fahrer (und teils Beifahrer). Geparkte Autos sind leer, ausgestiegene Polizisten fehlen im Wagen.
