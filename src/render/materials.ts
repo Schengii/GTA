@@ -31,16 +31,29 @@ export const windUniform = { value: 0.35 };
 /** Blickziel der Kamera (Kopf der Figur bzw. Fahrzeug): Baumkronen dazwischen werden durchsichtig. */
 export const crownFocus = { value: new THREE.Vector3(0, -1e4, 0) };
 
-/** Laub, das zwischen Kamera und `crownFocus` liegt, gerastert ausblenden (Schatten bleiben). */
-export function patchCrownMaterial(mat: THREE.MeshLambertMaterial) {
+/** Wertrauschen in 3D (0..1), für Laub und Rinde. */
+const NOISE3_GLSL = /* glsl */ `
+float tHash3(vec3 p) { return fract(sin(dot(p, vec3(127.1, 311.7, 74.7))) * 43758.5453); }
+float tNoise3(vec3 p) {
+  vec3 i = floor(p), f = fract(p); f = f * f * (3.0 - 2.0 * f);
+  return mix(mix(mix(tHash3(i), tHash3(i + vec3(1, 0, 0)), f.x), mix(tHash3(i + vec3(0, 1, 0)), tHash3(i + vec3(1, 1, 0)), f.x), f.y),
+             mix(mix(tHash3(i + vec3(0, 0, 1)), tHash3(i + vec3(1, 0, 1)), f.x), mix(tHash3(i + vec3(0, 1, 1)), tHash3(i + vec3(1, 1, 1)), f.x), f.y), f.z);
+}`;
+
+/**
+ * Bäume: Laub, das zwischen Kamera und `crownFocus` liegt, gerastert ausblenden (Schatten bleiben). `kind`: Laub und
+ * Nadeln bekommen Blattbüschel, Schatten im Inneren und ausgefranste Ränder, die Rinde Furchen.
+ */
+export function patchCrownMaterial(mat: THREE.MeshLambertMaterial, kind: 'leaf' | 'pine' | 'bark' = 'leaf') {
   mat.onBeforeCompile = (shader) => {
     shader.uniforms.uFocus = crownFocus;
     shader.uniforms.uTime = waterTime;
     shader.uniforms.uWind = windUniform;
     shader.vertexShader = shader.vertexShader
-      .replace('#include <common>', '#include <common>\nvarying vec3 vLeafPos;\nuniform float uTime;\nuniform float uWind;')
+      .replace('#include <common>', '#include <common>\nvarying vec3 vLeafPos;\nvarying vec3 vLocal;\nuniform float uTime;\nuniform float uWind;')
       // Wind: Krone wiegt sich, oben stärker als unten; Phase je Baum aus der Lage, damit nicht alle im Takt schwingen
       .replace('#include <begin_vertex>', `#include <begin_vertex>
+        vLocal = position;
         {
           #ifdef USE_INSTANCING
             vec3 root = instanceMatrix[3].xyz;
@@ -60,7 +73,7 @@ export function patchCrownMaterial(mat: THREE.MeshLambertMaterial) {
         #endif
         vLeafPos = (modelMatrix * leaf4).xyz;`);
     shader.fragmentShader = shader.fragmentShader
-      .replace('#include <common>', '#include <common>\nvarying vec3 vLeafPos;\nuniform vec3 uFocus;')
+      .replace('#include <common>', '#include <common>\nvarying vec3 vLeafPos;\nvarying vec3 vLocal;\nuniform vec3 uFocus;' + NOISE3_GLSL)
       .replace('#include <clipping_planes_fragment>', `#include <clipping_planes_fragment>
         {
           vec3 ray = uFocus - cameraPosition;
@@ -70,9 +83,28 @@ export function patchCrownMaterial(mat: THREE.MeshLambertMaterial) {
           float hide = 1.0 - smoothstep(4.0, 4.5, length(vLeafPos - cameraPosition));
           if (t > 0.0 && t < 0.93) hide = max(hide, 1.0 - smoothstep(1.9, 2.15, length(vLeafPos - cameraPosition - ray * t)));
           if (hide >= 0.999 || hide > fract(52.9829189 * fract(dot(gl_FragCoord.xy, vec2(0.06711056, 0.00583715))))) discard;
+        }`)
+      .replace('#include <color_fragment>', kind === 'bark' ? `#include <color_fragment>
+        { // Rinde: senkrechte Furchen, unten dunkler und moosig
+          float a = atan(vLocal.x, vLocal.z), fur = tNoise3(vec3(a * 2.5, vLocal.y * 1.6, 0.0)) * 0.6 + tNoise3(vec3(a * 7.0, vLocal.y * 4.0, 3.0)) * 0.4;
+          diffuseColor.rgb *= 0.62 + 0.55 * fur;
+          diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.2, 0.26, 0.12), 0.35 * smoothstep(0.7, 0.0, vLocal.y));
+        }` : `#include <color_fragment>
+        { // Blattbüschel, helle Spitzen, Schatten unten und im Inneren der Krone
+          float n = tNoise3(vLocal * ${kind === 'pine' ? '4.5' : '2.6'}) * 0.6 + tNoise3(vLocal * 8.0 + 7.0) * 0.4;
+          float lit = smoothstep(${kind === 'pine' ? '1.6, 5.8' : '2.0, 5.2'}, vLocal.y);
+          diffuseColor.rgb *= (0.5 + 0.55 * lit) * (0.62 + 0.62 * n);
+          diffuseColor.rgb += vec3(0.05, 0.07, 0.0) * smoothstep(0.62, 0.85, n) * lit;
+        }`)
+      .replace('#include <normal_fragment_maps>', kind === 'bark' ? '#include <normal_fragment_maps>' : `#include <normal_fragment_maps>
+        { // ausgefranster Umriss: am Rand der Krone fallen Lücken zwischen den Blättern
+          float rim = 1.0 - abs(dot(normal, normalize(vViewPosition)));
+          float gap = tNoise3(vLocal * ${kind === 'pine' ? '6.0' : '4.2'} + 11.0);
+          float edge = ${kind === 'pine' ? '0.62' : '0.5'};
+          if (rim > edge && gap < (rim - edge) * ${kind === 'pine' ? '1.3' : '1.9'}) discard;
         }`);
   };
-  mat.customProgramCacheKey = () => 'gta-crown';
+  mat.customProgramCacheKey = () => 'gta-crown-' + kind;
   return mat;
 }
 

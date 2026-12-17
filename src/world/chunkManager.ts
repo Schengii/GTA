@@ -52,9 +52,9 @@ function paintLamps() {
 export function setStreetPower(on: boolean) { streetPower = on; paintLamps(); }
 /** Nachtanteil 0..1 aus der Tageszeit (main.ts `applyAtmosphere`). */
 export function setLampNight(night: number) { if (Math.abs(night - lampNight) > 0.005) { lampNight = night; paintLamps(); } }
-const trunkMat = patchCrownMaterial(new THREE.MeshLambertMaterial({ color: 0x6b4a2f }));
-const crownMat = patchCrownMaterial(new THREE.MeshLambertMaterial({ color: 0x2f6b3a }));
-const roundCrownMat = patchCrownMaterial(new THREE.MeshLambertMaterial({ color: 0x4a8f3c }));
+const trunkMat = patchCrownMaterial(new THREE.MeshLambertMaterial({ color: 0x6b4a2f }), 'bark');
+const crownMat = patchCrownMaterial(new THREE.MeshLambertMaterial({ color: 0x356f3c }), 'pine');
+const roundCrownMat = patchCrownMaterial(new THREE.MeshLambertMaterial({ color: 0x4f9440 }), 'leaf');
 const propMat = patchPropMaterial(new THREE.MeshLambertMaterial());
 /** Straßenmöbel und Felsen wirkten bei Tageslicht zu dunkel (Lambert ohne Fassaden-Shader): Instanzfarbe aufhellen. */
 const PROP_BOOST = 1.9;
@@ -401,18 +401,20 @@ function buildChunk(data: ChunkData): LoadedChunk {
     const tc = instanced(pineCrownGeo, crownMat, Math.max(1, pines.length), true);
     const tr = instanced(leafCrownGeo, roundCrownMat, Math.max(1, rounds.length), true);
     tc.count = pines.length; tr.count = rounds.length;
-    data.trees.forEach((t, i) => {
-      mtx.compose(new THREE.Vector3(t.x, t.y ?? SIDEWALK_H, t.z), q, new THREE.Vector3(t.s, t.s, t.s));
-      tt.setMatrixAt(i, mtx);
-    });
+    // Jeder Baum anders gedreht und etwas anders gewachsen (Hash der Lage, kein Zufallsstrom)
+    const place = (t: ChunkData['trees'][0]) => {
+      const a = hash01(t.x * 1.7, t.z * 0.9), b = hash01(t.z * 2.3, t.x * 1.3);
+      return mtx.compose(new THREE.Vector3(t.x, t.y ?? SIDEWALK_H, t.z), q.setFromAxisAngle(up, a * Math.PI * 2), new THREE.Vector3(t.s * (0.9 + 0.2 * b), t.s * (0.88 + 0.24 * a), t.s * (0.9 + 0.2 * (1 - b))));
+    };
+    data.trees.forEach((t, i) => tt.setMatrixAt(i, place(t)));
     pines.forEach((t, i) => {
-      mtx.compose(new THREE.Vector3(t.x, t.y ?? SIDEWALK_H, t.z), q, new THREE.Vector3(t.s, t.s, t.s));
+      place(t);
       tc.setMatrixAt(i, mtx);
       const h = hash01(t.x, t.z);
       tc.setColorAt(i, col.setRGB(0.8 + 0.3 * h, 0.88 + 0.22 * h, 0.8 + 0.2 * (1 - h)));
     });
     rounds.forEach((t, i) => {
-      mtx.compose(new THREE.Vector3(t.x, t.y ?? SIDEWALK_H, t.z), q, new THREE.Vector3(t.s, t.s, t.s));
+      place(t);
       tr.setMatrixAt(i, mtx);
       const h = hash01(t.z, t.x);
       tr.setColorAt(i, col.setRGB(0.82 + 0.4 * h, 0.9 + 0.2 * h, 0.75 + 0.2 * (1 - h)));
@@ -428,6 +430,7 @@ function buildChunk(data: ChunkData): LoadedChunk {
       addDetail(m);
     };
     far(tt, trunkFarGeo); far(tc, pineCrownFarGeo); far(tr, leafCrownFarGeo);
+    q.identity(); // weiter unten wieder ungedreht
   }
 
   // Straßenmöbel: ein einziger Draw-Call für alle Quader

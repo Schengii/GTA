@@ -4,6 +4,10 @@ Format nach [Keep a Changelog](https://keepachangelog.com/de/1.1.0/). Versionen 
 
 ## [Unreleased]
 
+### Bäume
+- Laubkronen aus mehr Ballen mit weichem Licht statt harter Vielecke, Blattstruktur, Schatten im Inneren und ausgefranste Ränder; Tannen mit Zweigkränzen; Rinde mit Furchen und Moos am Fuß.
+- Jeder Baum ist anders gedreht und etwas anders gewachsen.
+
 ### Menschen
 - Natürlichere Körper: geformter Rumpf mit Schultern, die in die Arme übergehen, Waden, Hüfte; schmale bis füllige Statur.
 - Gesichter mit geformtem Kopf, Nase und Kiefer, mandelförmigen Augen, die blinzeln und den Blick wandern lassen, Brauen in Haarfarbe, Bärten, Brillen und Altersfalten.
