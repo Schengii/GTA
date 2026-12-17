@@ -430,7 +430,7 @@ function buildChunk(data: ChunkData): LoadedChunk {
   // Straßenmöbel: je Form ein Mesh (Quader, Zylinder, Hydrant, Kegel, Glas); slots ordnet jedem Prop-Index Mesh und Instanz zu (smashProps)
   const byShape = new Map<PropShape | 'box', number[]>();
   data.props.forEach((p, i) => { const k = p.shape ?? 'box'; const l = byShape.get(k); if (l) l.push(i); else byShape.set(k, [i]); });
-  const slots: [THREE.InstancedMesh, number][] = new Array(data.props.length);
+  const slots: [THREE.InstancedMesh, number][] = new Array(data.props.length), turn = new THREE.Quaternion(), UP = new THREE.Vector3(0, 1, 0);
   const pm2 = instanced(unitBox, propMat, Math.max(1, byShape.get('box')?.length ?? 0));
   pm2.count = byShape.get('box')?.length ?? 0;
   pm2.userData.props = true;
@@ -439,7 +439,7 @@ function buildChunk(data: ChunkData): LoadedChunk {
     const m = shape === 'box' ? pm2 : instanced(PROP_SHAPES[shape], shape === 'glass' ? propGlassMat : propMat, idx.length, false);
     idx.forEach((pi, k) => {
       const p = data.props[pi];
-      mtx.compose(new THREE.Vector3(p.x, p.y, p.z), q, new THREE.Vector3(p.w, p.h, p.d));
+      mtx.compose(new THREE.Vector3(p.x, p.y, p.z), p.ry ? turn.setFromAxisAngle(UP, p.ry) : q, new THREE.Vector3(p.w, p.h, p.d));
       m.setMatrixAt(k, mtx);
       m.setColorAt(k, col.setHex(p.color).multiplyScalar(shape === 'glass' ? 1 : PROP_BOOST));
       slots[pi] = [m, k];

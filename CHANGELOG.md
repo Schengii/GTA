@@ -4,6 +4,12 @@ Format nach [Keep a Changelog](https://keepachangelog.com/de/1.1.0/). Versionen 
 
 ## [Unreleased]
 
+### Landschaft im Umland
+- Hügelland mit Äckern (Getreide, Raps, Pflanzreihen, Furchen), gemähten Wiesen mit Strohballen und Hecken an den Grenzen.
+- Dichtere Wälder mit dunklerem Boden, Büsche, Felsen in Gruppen; Gras, Getreide und Wüstengras wiegen sich nah am Spieler im Wind.
+- Landstraßen mit Schotterbankett und Leitpfosten; neue Kakteen und Palmen mit gebogenem Stamm und Wedeln.
+- Boden ohne Kachelmuster aus der Nähe.
+
 ### Nacht auf Straßenhöhe
 - Schaufenster und Haustürlampen werfen Licht auf den Gehweg, Laternen beleuchten auch Hauswände und Bodenplatten.
 - Nächte insgesamt etwas heller, schwaches Streulicht der Laternen bis zur Blockmitte.

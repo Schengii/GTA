@@ -692,6 +692,31 @@ export function makeSpillMaterial() {
   return base;
 }
 
+/** Halmbüschel (`world/grassField.ts`): wiegen sich im Wind, werden zum Rand der Reichweite kleiner, unten dunkler. */
+export function makeGrassMaterial(reach: number) {
+  const mat = new THREE.MeshLambertMaterial({ side: THREE.DoubleSide });
+  mat.onBeforeCompile = (shader) => {
+    shader.uniforms.uTime = waterTime;
+    shader.uniforms.uWind = windUniform;
+    shader.vertexShader = shader.vertexShader
+      .replace('#include <common>', '#include <common>\nuniform float uTime;\nuniform float uWind;\nvarying float vTip;')
+      .replace('#include <begin_vertex>', `#include <begin_vertex>
+        {
+          vec3 root = instanceMatrix[3].xyz;
+          vTip = position.y;
+          transformed *= 1.0 - smoothstep(${(reach * 0.7).toFixed(1)}, ${(reach - 2).toFixed(1)}, distance(root.xz, cameraPosition.xz));
+          float ph = dot(root.xz, vec2(0.31, 0.23));
+          transformed.x += (sin(uTime * 1.7 + ph) * 0.16 + sin(uTime * 4.3 + ph * 2.3) * 0.05) * position.y * position.y * (0.3 + uWind);
+        }`);
+    shader.fragmentShader = shader.fragmentShader
+      .replace('#include <common>', '#include <common>\nvarying float vTip;')
+      .replace('#include <color_fragment>', '#include <color_fragment>\ndiffuseColor.rgb *= 0.8 + 0.6 * vTip;')
+      .replace('#include <normal_fragment_begin>', '#include <normal_fragment_begin>\nnormal = normalize(vNormal); // Rückseiten nicht abdunkeln');
+  };
+  mat.customProgramCacheKey = () => 'gta-grass-blades';
+  return mat;
+}
+
 /** Gras mit leichter Variation. */
 export function patchGrassMaterial(mat: THREE.MeshLambertMaterial) {
   return patch(mat, 'gta-grass', /* glsl */ `
@@ -730,7 +755,7 @@ export function patchTerrainMaterial(mat: THREE.MeshLambertMaterial) {
       // unregelmäßige Flecken in zwei Größen, feine Körnung nah an der Kamera
       float blot = vnoise(p * 0.045) * 0.6 + vnoise(p * 0.19) * 0.4;
       c *= 0.9 + 0.2 * blot;
-      c *= 1.0 + (hash21(floor(p * 3.0)) - 0.5) * 0.09 * near;
+      c *= 1.0 + (vnoise(p * 5.0) * 0.5 + vnoise(mat2(0.8, 0.6, -0.6, 0.8) * p * 11.0) * 0.5 - 0.5) * 0.2 * (1.0 - smoothstep(20.0, 70.0, distance(p, cameraPosition.xz)));
       // steile Hänge: Fels statt Gras/Sand, mit Schichtung
       float slope = 1.0 - clamp(normalize(vWN).y, 0.0, 1.0);
       float rock = smoothstep(0.22, 0.4, slope + (vnoise(p * 0.08) - 0.5) * 0.16);
@@ -738,6 +763,39 @@ export function patchTerrainMaterial(mat: THREE.MeshLambertMaterial) {
       rockC *= 0.82 + 0.3 * vnoise(vec2(p.x * 0.3 + p.y * 0.3, vWPos.y * 1.6));
       c = mix(c, rockC, rock * 0.85);
       diffuseColor.rgb = c;
+    }
+    {
+      // Äcker und Wiesen im Hügelland: gleiche Parzellen wie fieldAt (world/fields.ts), kleine ganze Zahlen statt Rauschen
+      vec2 g = vWPos.xz - 55.0, sq = floor(g / 372.0), l = g - sq * 372.0;
+      float farm = mod(mod(sq.x, 97.0) * 37.0 + mod(sq.y, 97.0) * 59.0 + 23.0, 97.0);
+      bool strip = vWPos.x > -1430.0 && vWPos.x < -1065.0 && vWPos.z > -315.0 && vWPos.z < 55.0; // Stadtflughafen
+      float green = clamp((diffuseColor.g - diffuseColor.r) * 9.0, 0.0, 1.0) * smoothstep(0.4, 1.0, vWPos.y);
+      if (farm < 45.5 && green > 0.01 && !strip) {
+        vec2 pc = floor(l / vec2(93.0, 124.0)), u = l - pc * vec2(93.0, 124.0);
+        float h = mod(farm * 13.0 + pc.x * 29.0 + pc.y * 47.0, 97.0);
+        vec2 eu = min(u, vec2(93.0, 124.0) - u), el = min(l, 372.0 - l) - 13.0;
+        float e = min(min(min(eu.x, eu.y), min(el.x, el.y)), abs(vWPos.z - 241.0) - 22.0);
+        if (h < 79.5 && e > 0.0) {
+          float d = distance(vWPos.xz, cameraPosition.xz), row = mod(floor(h), 2.0) < 0.5 ? u.x : u.y, nr = 1.0 - smoothstep(25.0, 90.0, d);
+          float tram = (1.0 - smoothstep(0.25, 0.45, abs(abs(mod(row, 18.0) - 9.0) - 0.9))) * (1.0 - smoothstep(60.0, 220.0, d)); // Fahrgassen
+          float v = vnoise(vWPos.xz * 0.09);
+          vec3 c = h < 19.5 ? vec3(0.56, 0.41, 0.15) : h < 35.5 ? vec3(0.2, 0.125, 0.075) : h < 51.5 ? vec3(0.13, 0.27, 0.07) : h < 61.5 ? vec3(0.62, 0.53, 0.05) : vec3(0.3, 0.42, 0.14);
+          if (h > 19.5 && h < 51.5) c *= 1.0 + (h < 35.5 ? 0.35 : 0.45) * sin(row * (h < 35.5 ? 7.0 : 8.4)) * nr; // Furchen und Pflanzreihen
+          if (h > 61.5) c *= 1.0 + 0.09 * sign(sin(row * 0.7)) * (1.0 - smoothstep(200.0, 420.0, d)); // Mähstreifen
+          else c = mix(c, vec3(0.24, 0.17, 0.1), tram * 0.7);
+          c *= 0.82 + 0.36 * v;
+          c *= 1.0 + (vnoise(vWPos.xz * 9.0) - 0.5) * 0.3 * nr;
+          diffuseColor.rgb = mix(diffuseColor.rgb, c, smoothstep(2.0, 3.0, e + (vnoise(vWPos.xz * 0.8) - 0.5) * 0.8) * green);
+        }
+      }
+    }
+    {
+      // Wegrand: Schotterbankett neben dem Asphalt, dahinter ein ungemähter, dunklerer Streifen
+      float rv = min(abs(mod(vWPos.x - 55.0 + 186.0, 372.0) - 186.0), abs(mod(vWPos.z - 55.0 + 186.0, 372.0) - 186.0));
+      float on = step(-0.7, vWPos.y) * vRoad, wob = vnoise(vWPos.xz * 0.7);
+      diffuseColor.rgb *= 1.0 - 0.2 * on * (1.0 - smoothstep(6.5, 9.5, rv + wob * 2.0));
+      float gr = on * (1.0 - smoothstep(5.3, 5.9, rv + wob * 0.7));
+      diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.34, 0.31, 0.27) * (0.65 + 0.35 * vnoise(vWPos.xz * 17.0) + 0.35 * vnoise(mat2(0.8, 0.6, -0.6, 0.8) * vWPos.xz * 11.0)), gr * 0.8);
     }
     {
       float rx = abs(mod(vWPos.x - 55.0 + 186.0, 372.0) - 186.0);

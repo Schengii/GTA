@@ -2,6 +2,7 @@
  * Strandleben an der Südküste: Liegeplätze mit Badegästen, Volleyballfelder, Schwimmer und eine Holzpromenade am Pier.
  * Eigener Zufallsstrom, damit die übrige Wildnis unverändert bleibt. Alles Kästen (je 12 Dreiecke).
  */
+import { palmProps } from './wild';
 import type { ChunkData } from './city';
 import { CHUNK_SIZE } from './dims';
 import { hashCoords, makeRng } from './rng';
@@ -108,9 +109,7 @@ function addPromenade(data: ChunkData, x0: number, z0: number, P: Put) {
       data.colliders.push({ x: x + 1, z: bz, r: 0.6, h: 0.9, y: bh });
     } else if (k % 16 === 12) { // Palme
       const pz = z - width / 2 - 2.5, ph = terrainHeight(x + 1, pz);
-      P(x + 1, ph, pz, 0.34, 5.5, 0.34, 0x7a5b3a);
-      P(x + 1, ph + 5.5, pz, 4.4, 0.25, 0.7, 0x3d8f3a); P(x + 1, ph + 5.5, pz, 0.7, 0.25, 4.4, 0x3d8f3a);
-      P(x + 1, ph + 5.2, pz, 2.6, 0.2, 2.6, 0x2f7a30);
+      palmProps(data, x + 1, ph, pz, 1.1, 0.3, k);
       data.colliders.push({ x: x + 1, z: pz, r: 0.3, h: 5.5, y: ph });
     }
   }

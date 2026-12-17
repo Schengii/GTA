@@ -423,7 +423,8 @@ export function terrainColor(x: number, z: number, h: number, slope: number): [n
   let r = 0, g = 0, b = 0;
   // Hügel: Gras, Fels bei Steilheit/Höhe
   const rock = smooth(0.35, 0.7, slope) + smooth(26, 40, h) * 0.6;
-  const grass: [number, number, number] = [0.33 + n, 0.55 + n * 1.2, 0.27 + n];
+  const wood = w.hills > 0 ? smooth(0.46, 0.56, fbm(x * 0.004, z * 0.004, 61, 2)) : 0; // Waldboden (gleiches Rauschen wie die Bäume in wild.ts)
+  const grass: [number, number, number] = [lerp(0.3, 0.2, wood) + n, lerp(0.45, 0.29, wood) + n * 1.2, lerp(0.17, 0.12, wood) + n];
   const stone: [number, number, number] = [0.5 + n, 0.48 + n, 0.45 + n];
   const hills = grass.map((c, i) => lerp(c, stone[i], Math.min(1, rock)));
   // Wüste: Dünenkämme heller, Mulden wärmer und dunkler; feine Windrippen quer dazu

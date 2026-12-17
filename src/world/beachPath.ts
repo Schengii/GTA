@@ -2,6 +2,7 @@
  * Strandweg: gepflasterter Fußweg vom südlichen Stadtrand durch die Wüste zur Strandpromenade am Pier, mit Laternen,
  * Palmen, Bänken und Wegweisern. Rein und ohne Zufallsstrom; die Trasse wird von Bewuchs und Kleinkram freigeräumt.
  */
+import { palmProps } from './wild';
 import type { ChunkData } from './city';
 import { CHUNK_SIZE } from './dims';
 import { PROMENADE } from './beach';
@@ -61,8 +62,7 @@ export function addBeachPath(data: ChunkData, cx: number, cz: number, P: Put) {
       data.colliders.push({ x, z: mid, r: 0.12, h: 3.2, y });
     } else if (k % 12 === 6) { // Palme östlich
       const x = PIER_X + PATH_HALF + 2, y = terrainHeight(x, mid);
-      P(x, y, mid, 0.34, 5.5, 0.34, 0x7a5b3a);
-      P(x, y + 5.5, mid, 4.4, 0.25, 0.7, 0x3d8f3a); P(x, y + 5.5, mid, 0.7, 0.25, 4.4, 0x3d8f3a);
+      palmProps(data, x, y, mid, 1.1, 0.3, k);
       data.colliders.push({ x, z: mid, r: 0.3, h: 5.5, y });
     } else if (k % 16 === 12) { // Bank westlich, Blick zum Weg
       const x = PIER_X - PATH_HALF - 0.9, y = terrainHeight(x, mid);
