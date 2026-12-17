@@ -4,6 +4,11 @@ Format nach [Keep a Changelog](https://keepachangelog.com/de/1.1.0/). Versionen 
 
 ## [Unreleased]
 
+### Erdgeschosse und Gehwege
+- Gewöhnliche Häuser haben Läden mit lesbaren Namen, Türen und Schaufenstern mit räumlicher Auslage (Lebensmittel, Mode, Bücher und Technik, Dienstleistung), manche mit Rollladen; Wohnhäuser haben Haustüren und Fenster mit Vorhängen. Nachts leuchten Läden und Schilder.
+- Wachen, Krankenhaus, Gefängnis, Militärbasis und Läden mit eigener Tür tragen keine bunten Fantasieschilder mehr.
+- Gehwege mit Granitbordstein, Kleinpflasterstreifen und Platten im Halbverband.
+
 ### Grafikfehler aus dem Rundgang
 - Überführungen: glatte Rampen mit Gehweg, Bordstein, Geländer und Markierung statt Stufen.
 - Ladenschilder hängen über dem Vordach und sind ganz lesbar.

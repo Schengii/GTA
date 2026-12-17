@@ -27,7 +27,7 @@ export { BLOCK, ROAD, CELL, CHUNK_CELLS, CHUNK_SIZE };
 export const SIDEWALK_H = 0.25;
 
 /** y = Unterkante (fehlt in der Stadt: Gehwegniveau). */
-export interface Box { x: number; z: number; w: number; d: number; h: number; color: number; y?: number }
+export interface Box { x: number; z: number; w: number; d: number; h: number; color: number; y?: number; /** Gewöhnliches Haus: Ladenzeile mit Namen und Auslagen im Erdgeschoss (Sonderbauten nicht) */ row?: boolean }
 export interface BlockInfo { x: number; z: number; park: boolean }
 export interface ChunkData {
   cx: number; cz: number;
@@ -706,7 +706,7 @@ export function generateChunk(cx: number, cz: number): ChunkData {
           const bzc = isL ? bzc0 - lsign * dFull * 0.225 : bzc0;
           const palColor = DS.palette[Math.floor(rng() * DS.palette.length)];
           const color = lmk ? GLASS_COLORS[hashCoords(i * 2 + lx, j * 2 + lz, 5004) % GLASS_COLORS.length] : palColor;
-          data.buildings.push({ x: bxc, z: bzc, w, d, h, color });
+          data.buildings.push({ x: bxc, z: bzc, w, d, h, color, row: true });
           // Hausnummer (gerade/ungerade Straßenseite) und Werbetafel, nur aus Positions-Hashes (kein Zufallsstrom)
           {
             const hh = hashCoords(i * 2 + lx, j * 2 + lz, 31);
@@ -714,8 +714,8 @@ export function generateChunk(cx: number, cz: number): ChunkData {
             const put = (x: number, y: number, z: number, ry: number, ww: number, hgt: number, text: string, style: Label['style']) => data.labels.push({ x, y, z, ry, w: ww, h: hgt, text, style });
             const fx = (lx === 0 ? -1 : 1), fz = (lz === 0 ? -1 : 1);
             const numFor = (along: number, slot: number, positive: boolean) => `${mod(along, 9) * 10 + slot * 4 + (positive ? 2 : 1)}`;
-            if (faceX) put(bxc + fx * (w / 2 + 0.04), SIDEWALK_H + 2.3, bzc + 1.5, fx > 0 ? Math.PI / 2 : -Math.PI / 2, 0.9, 0.11, numFor(j, lz, fx > 0), 'number');
-            else put(bxc + 1.5, SIDEWALK_H + 2.3, bzc + fz * (d / 2 + 0.04), fz > 0 ? 0 : Math.PI, 0.9, 0.11, numFor(i, lx, fz > 0), 'number');
+            if (faceX) put(bxc + fx * (w / 2 + 0.04), SIDEWALK_H + 2.72, bzc + 1.5, fx > 0 ? Math.PI / 2 : -Math.PI / 2, 0.9, 0.11, numFor(j, lz, fx > 0), 'number');
+            else put(bxc + 1.5, SIDEWALK_H + 2.72, bzc + fz * (d / 2 + 0.04), fz > 0 ? 0 : Math.PI, 0.9, 0.11, numFor(i, lx, fz > 0), 'number');
             if (!isL && h > 8 && hashCoords(i * 2 + lx, j * 2 + lz, 32) % 5 === 0) {
               const text = BANNERS[hashCoords(i * 2 + lx, j * 2 + lz, 33) % BANNERS.length];
               if (!faceX) put(bxc + fx * (w / 2 + 0.05), SIDEWALK_H + 5.2, bzc, fx > 0 ? Math.PI / 2 : -Math.PI / 2, Math.min(d * 0.7, 5), 0.62, text, 'poster');
@@ -725,8 +725,8 @@ export function generateChunk(cx: number, cz: number): ChunkData {
           if (isL) {
             const wd = dFull * 0.45 + 0.5, ww = w * 0.5, wh = Math.max(5, h * (0.45 + drng() * 0.25));
             const wx = bxc + wsx * w * 0.25, wz = bzc0 + lsign * (dFull * 0.275 - 0.25);
-            data.buildings.push({ x: wx, z: wz, w: ww, d: wd, h: wh, color });
-            data.trims.push({ x: wx, z: wz, w: ww + 0.3, d: wd + 0.3, y: SIDEWALK_H, h: 0.7, color: darken(color, 0.7) });
+            data.buildings.push({ x: wx, z: wz, w: ww, d: wd, h: wh, color, row: true });
+            data.trims.push({ x: wx, z: wz, w: ww + 0.3, d: wd + 0.3, y: SIDEWALK_H, h: 0.12, color: darken(color, 0.7) });
             data.trims.push({ x: wx, z: wz, w: ww + 0.5, d: wd + 0.5, y: SIDEWALK_H + wh - 0.5, h: 0.5, color: darken(color, 0.7) });
           }
 
@@ -753,7 +753,7 @@ export function generateChunk(cx: number, cz: number): ChunkData {
 
           // Zierrat: Sockel, Gesims bzw. Satteldach, Antenne
           const dark = darken(color, 0.7);
-          data.trims.push({ x: bxc, z: bzc, w: w + 0.3, d: d + 0.3, y: SIDEWALK_H, h: 0.7, color: dark });
+          data.trims.push({ x: bxc, z: bzc, w: w + 0.3, d: d + 0.3, y: SIDEWALK_H, h: 0.12, color: dark });
           if (hBase < 16 && topY === SIDEWALK_H + h && data.roofs.length === roofsBefore && drng() < 0.6 && !lmk) {
             const rot: 0 | 1 = w >= d ? 0 : 1;
             const ridge = Math.min(w, d) * (0.22 + drng() * 0.12);
@@ -782,7 +782,7 @@ export function generateChunk(cx: number, cz: number): ChunkData {
           if (rng() < 0.45 && !isL) {
             const face = Math.floor(rng() * 4);
             const color2 = AWNING_COLORS[Math.floor(rng() * AWNING_COLORS.length)];
-            const y = SIDEWALK_H + 3.4;
+            const y = SIDEWALK_H + Math.min(2.72, h - 1.6); // unter dem Namensschild der Ladenzeile
             if (face === 0) data.awnings.push({ x: bxc + w / 2 + 0.6, z: bzc, w: 1.2, d: d * 0.75, y, color: color2 });
             else if (face === 1) data.awnings.push({ x: bxc - w / 2 - 0.6, z: bzc, w: 1.2, d: d * 0.75, y, color: color2 });
             else if (face === 2) data.awnings.push({ x: bxc, z: bzc + d / 2 + 0.6, w: w * 0.75, d: 1.2, y, color: color2 });

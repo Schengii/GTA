@@ -21,6 +21,8 @@ const gableGeo = (() => {
   return g;
 })();
 
+/** Unterkante eines Hauses mit Ladenzeile: 4 mm über dem Gehweg, daran erkennt sie der Fassaden-Shader (`named`). */
+const SHOP_ROW_Y = SIDEWALK_H + 0.004;
 const buildingMat = patchBuildingMaterial(new THREE.MeshLambertMaterial());
 const sidewalkMat = patchSidewalkMaterial(new THREE.MeshLambertMaterial({ color: 0xa4a49f }));
 const asphaltMat = patchAsphaltMaterial(new THREE.MeshLambertMaterial({ color: 0x585c63 })); // vorher 0x3a3d42: fast schwarz, fünfmal dunkler als die Landstraßen
@@ -209,8 +211,10 @@ function buildChunk(data: ChunkData): LoadedChunk {
 
   // Gebäude und Stufentürme (gleiches Material, gemeinsames Fensterraster in Weltkoordinaten)
   const bm = instanced(unitBox, buildingMat, data.buildings.length + data.towers.length, true);
+  // Läden mit eigener Tür (data.shops) behalten ihre eigene Front: dort keine Ladenzeile
+  const ownShop = (b: Box) => data.shops.some((s) => Math.abs(s.x - b.x) < b.w / 2 + 1.5 && Math.abs(s.z - b.z) < b.d / 2 + 1.5);
   data.buildings.forEach((b, i) => {
-    mtx.compose(new THREE.Vector3(b.x, b.y ?? SIDEWALK_H, b.z), q, new THREE.Vector3(b.w, b.h, b.d));
+    mtx.compose(new THREE.Vector3(b.x, b.row && !ownShop(b) ? SHOP_ROW_Y : b.y ?? SIDEWALK_H, b.z), q, new THREE.Vector3(b.w, b.h, b.d));
     bm.setMatrixAt(i, mtx);
     bm.setColorAt(i, col.setHex(b.color));
   });
