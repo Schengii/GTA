@@ -1,7 +1,10 @@
 import { describe, expect, it } from 'vitest';
-import { BOARD_T, EDGE_LEN, EXIT_T, bridgePlanFor, bridgePos, boardS } from './pedBridge';
+import * as THREE from 'three';
+import { PedestrianManager } from './pedestrians';
+import { Vehicle, VEHICLE_SPECS } from '../vehicles/vehicle';
+import { BOARD_T, EDGE_LEN, EXIT_T, bridgeAt, bridgePlanFor, bridgePlanOn, bridgePos, boardS } from './pedBridge';
 import { nodeCoord } from './pedGraph';
-import { OP_REACH, overpassAxis } from '../world/overpass';
+import { OP_REACH, overpassAxis, overpassCenter } from '../world/overpass';
 
 /** Alle Überführungen in einem Gebiet. */
 function overpasses() {
@@ -81,5 +84,35 @@ describe('Passanten auf Fußgängerbrücken', () => {
     const { i, j } = list[0];
     expect(bridgePlanFor(2 * i, 2 * j + 1, 2 * i, 2 * j)).toBeNull(); // von der Straße weg
     expect(bridgePlanFor(2 * i + 1, 2 * j, 2 * i + 1, 2 * j + 1)).toBeNull(); // rechter Blockrand
+  });
+});
+
+describe('Passanten auf dem Brückendeck', () => {
+  const c0 = overpasses().find((o) => o.axis === 'z' && Math.abs(o.i) < 12 && Math.abs(o.j) < 12)!, c = overpassCenter(c0.i, c0.j);
+  it('findet Brücke und Plan nur auf dem Deck, nicht darunter', () => {
+    for (const side of [-1, 1] as const) for (const dir of [-1, 1] as const) {
+      const plan = bridgePlanOn(c0.i, c0.j, 'z', side, dir), q = bridgePos(plan, 4);
+      expect([plan.side, plan.dir, plan.i, plan.j]).toEqual([side, dir, c0.i, c0.j]);
+      expect(bridgeAt(q.x, q.z, q.y, dir)).toEqual({ plan, s: 4 });
+      expect(bridgeAt(q.x, q.z, 0)).toBeNull();
+    }
+  });
+  it('sind unterwegs, lassen sich oben überfahren und stehen oben wieder auf', () => {
+    const m = new PedestrianManager(new THREE.Scene(), 30);
+    for (let t = 0; t < 60; t++) m.update(0.05, c.x, c.z + 70, []);
+    const up = m.peds.filter((p) => p.bridge?.plan.kind === 'road');
+    expect(up.length).toBeGreaterThan(0);
+    const p = up.find((q) => q.human.group.position.y > 1.5) ?? up[0], y = p.human.group.position.y;
+    const v = new Vehicle(VEHICLE_SPECS.sedan, p.x, p.z, 0);
+    v.group.position.y = y - 4.4; v.vz = 12; // Wagen eine Ebene tiefer trifft nicht
+    m.update(0.01, c.x, c.z + 70, [v]);
+    expect(p.state).toBe('walk');
+    v.x = p.x; v.z = p.z; v.group.position.y = y;
+    m.update(0.01, c.x, c.z + 70, [v]);
+    expect(p.state).toBe('down');
+    p.hp = 30; p.injured = false; p.vx = p.vz = 0;
+    for (let t = 0; t < 40; t++) m.update(0.05, c.x, c.z + 70, []);
+    expect(p.state).toBe('walk');
+    expect(p.human.group.position.y).toBeGreaterThan(y - 1);
   });
 });

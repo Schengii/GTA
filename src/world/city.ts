@@ -16,6 +16,7 @@ import { isCityChunk, roadDistance, terrainSurface } from './terrain';
 import { RAMP_H, rampAt } from './ramps';
 import { fillWild } from './wild';
 import { overpassAxis, overpassHeight, overpassCenter } from './overpass';
+import { clearRamps, wedgePush } from './rampSolid';
 import type { StationKind } from './civic';
 import { addScrapyard, addJewelry, addHotel, addEmergencyStation, addBank, addFuelStation, addGardenHouse, addHospital, addKindergarten, addChurch, addLibrary, addCafe, addGym, addMarket, addOfficePark, addPrison, addRealtor, addOverpass, addRoundabout, addSchool } from './civic';
 import { FLOOR_HEIGHT, PROPERTIES, PROPERTY_IDS, PROPERTY_SIZE, propertyFloors, propertyPos } from '../gameplay/home';
@@ -166,6 +167,17 @@ function deckHeights(d: Deck, x: number, z: number): number[] {
   if (Math.abs(w) >= DECK_AISLE) return Array.from({ length: DECK_LEVELS }, (_, k) => SIDEWALK_H + (k + 1) * DECK_RISE); // Ebenen über den Stellplatzreihen
   if (u < -d.half + DECK_CAP) return [d.top]; // Dach am Westende
   return [SIDEWALK_H + Math.min(1, (d.half - u) / (2 * d.half - DECK_CAP)) * (d.top - SIDEWALK_H)]; // Rampe
+}
+
+/** Verschiebung aus dem massiven Teil einer Parkhausrampe (Höhe y, Radius r), sonst null; siehe `world/rampSolid.ts`. */
+export function deckRampPush(x: number, z: number, y: number, r: number): { x: number; z: number } | null {
+  const l = decks.size ? decks.get(`${Math.floor(x / CHUNK_SIZE)},${Math.floor(z / CHUNK_SIZE)}`) : undefined;
+  if (l) for (const d of l) { // Keil fällt nach Osten; Westkante an der Dachplatte, darunter ist frei
+    const west = d.cx - d.half + DECK_CAP, run = 2 * d.half - DECK_CAP;
+    const p = x > west - r - 1 ? wedgePush(z - d.cz, Math.max(0, x - west + r + 1), y, r, DECK_AISLE, r + 1, run + r + 1, (a) => SIDEWALK_H + (1 - (a - r - 1) / run) * (d.top - SIDEWALK_H)) : null;
+    if (p) return { x: p[1], z: p[0] };
+  }
+  return null;
 }
 
 /** Parkhäuser eines Chunks (Tests, Dev-Helfer). */
@@ -855,6 +867,7 @@ export function generateChunk(cx: number, cz: number): ChunkData {
   addFootbridges(data, cx, cz);
   carveTram(data);
   clearRailTrees(data); // zuletzt: kein Baum auf den Gleisen
+  clearRamps(data);
   // Bäume nicht vor Ladentüren (Zugang, Aufwachpunkt und Kamerablick frei halten)
   if (data.shops.length) data.trees = data.trees.filter((t) => !data.shops.some((sh) => Math.hypot(t.x - sh.x, t.z - sh.z) < DOOR_TREE_CLEAR));
   // Hindernisse aus bestehenden Listen ableiten

@@ -3,12 +3,13 @@ import { ROAD } from '../world/dims';
 import * as THREE from 'three';
 import { CELL, CHUNK_SIZE, groundHeight, type Seat } from '../world/city';
 import { isCityChunk } from '../world/terrain';
+import { OP_REACH } from '../world/overpass';
 import type { Vehicle } from '../vehicles/vehicle';
 import { createHuman, randomLook, type Human } from './human';
 import type { ChunkManager } from '../world/chunkManager';
 import { pedMayCross } from '../traffic/signals';
 import { NEIGHBORS, isCrossing, nearestNode, nodeCoord } from './pedGraph';
-import { EDGE_LEN, boardS, bridgePlanFor, bridgePos, type BridgePlan } from './pedBridge';
+import { EDGE_LEN, boardS, bridgeAt, bridgePlanFor, bridgePlanOn, bridgePos, bridgesNear, type BridgePlan } from './pedBridge';
 
 type State = 'walk' | 'down';
 
@@ -97,6 +98,8 @@ export interface Ped {
   dodgeMem?: { side: number; t: number };
 }
 
+/** So viele Passanten sind auf einer nahen Überführung unterwegs. */
+const BRIDGE_PEDS = 3;
 /** Drehrate beim Abbiegen (rad/s): Passanten drehen sich in einem Bogen statt auf der Stelle. */
 const TURN_RATE = 7;
 /** Blickrichtung weich zum Ziel drehen (kürzester Weg). */
@@ -384,6 +387,13 @@ export class PedestrianManager {
    */
   private reanchor(p: Ped) {
     const px = p.x + p.ox, pz = p.z + p.oz; // sichtbare Lage
+    const up = bridgeAt(px, pz, p.human.group.position.y);
+    if (up) { // steht auf einer Überführung: dort weitergehen statt auf die Straße darunter zu springen
+      if (p.flee && p.panic > 0) { const q = up.plan.axis === 'z' ? pz - p.flee.z : px - p.flee.x; up.plan = bridgePlanOn(up.plan.i, up.plan.j, up.plan.axis, up.plan.side, q < 0 ? -1 : 1); }
+      const q = bridgePos(up.plan, up.s);
+      p.bridge = up; p.bridgePlan = null; p.x = q.x; p.z = q.z; p.ox = px - q.x; p.oz = pz - q.z;
+      return;
+    }
     const [ni, nj] = nearestNode(px, pz);
     let best: { ti: number; tj: number; t: number; d: number; len: number } | null = null;
     for (const [di, dj] of NEIGHBORS) {
@@ -509,16 +519,27 @@ export class PedestrianManager {
     p.bridgePlan = Math.random() < 0.5 ? bridgePlanFor(p.ni, p.nj, p.ti, p.tj) : null;
   }
 
+  /** Platz für einen neuen Passanten auf einer Überführung in der Nähe, solange dort weniger als BRIDGE_PEDS unterwegs sind. */
+  private bridgeSpot(px: number, pz: number): Ped['bridge'] {
+    for (const b of bridgesNear(px, pz, 130)) {
+      if (this.peds.filter((p) => p.bridge?.plan.i === b.i && p.bridge.plan.j === b.j && p.bridge.plan.kind === 'road').length >= BRIDGE_PEDS) continue;
+      const u = Math.random() * 4, plan = bridgePlanOn(b.i, b.j, b.axis, u % 2 < 1 ? -1 : 1, u < 2 ? 1 : -1), s = ((u % 1) * 2 - 1) * (OP_REACH - 8), q = bridgePos(plan, s), d = Math.hypot(q.x - px, q.z - pz);
+      if (d > 25 && d < 120) return { plan, s };
+    }
+    return undefined;
+  }
+
   private spawn(px: number, pz: number) {
+    const up = this.bridgeSpot(px, pz);
     for (let tries = 0; tries < 12; tries++) {
       const bi = Math.floor(px / CELL), bj = Math.floor(pz / CELL);
       const ni = 2 * bi + Math.floor(rand(-5, 7));
       const nj = 2 * bj + Math.floor(rand(-5, 7));
       const x = nodeCoord(ni), z = nodeCoord(nj);
       const d = Math.hypot(x - px, z - pz);
-      if (d < 25 || d > 120) continue;
+      if (!up && (d < 25 || d > 120)) continue;
       // Passanten nur in Stadt-Chunks (sonst entstünde im Umland jedes Bild eine Figur, die update gleich wieder entfernt)
-      if (!isCityChunk(Math.floor(x / CHUNK_SIZE), Math.floor(z / CHUNK_SIZE))) continue;
+      if (!up && !isCityChunk(Math.floor(x / CHUNK_SIZE), Math.floor(z / CHUNK_SIZE))) continue;
       const [di, dj] = NEIGHBORS[Math.floor(Math.random() * 4)];
       const human = createHuman(randomLook());
       const p: Ped = {
@@ -534,6 +555,7 @@ export class PedestrianManager {
       const crossing = sdi !== 0 ? isCrossing(p.ni, sdi as 1 | -1) : isCrossing(p.nj, sdj as 1 | -1);
       p.t = crossing ? 0 : Math.random();
       this.place(p);
+      if (up) { const q = bridgePos(up.plan, up.s); p.bridge = up; p.x = q.x; p.z = q.z; human.group.position.set(q.x, q.y, q.z); }
       this.scene.add(human.group);
       this.peds.push(p);
       return;
@@ -605,7 +627,8 @@ export class PedestrianManager {
         p.x += p.vx * dt; p.z += p.vz * dt;
         p.vx *= Math.exp(-3 * dt); p.vz *= Math.exp(-3 * dt);
         p.human.fall(Math.min(1, p.downT / 0.35));
-        p.human.group.position.set(p.x, groundHeight(p.x, p.z, p.human.group.position.y + 0.5), p.z);
+        const gy = p.human.group.position.y;
+        p.human.group.position.set(p.x, Math.max(groundHeight(p.x, p.z, gy + 0.5), gy - 9 * dt), p.z); // über die Brückenkante geschleudert: fällt
         p.human.animate(0, dt);
         if (p.hp > 0) { // niedergeschlagen: steht nach der Betäubung wieder auf
           if (p.injured) { if (p.downT > 150) this.remove(i); } // liegt, bis der Rettungswagen kommt
@@ -786,8 +809,9 @@ export class PedestrianManager {
           this.place(p);
         } else {
           const q = bridgePos(b.plan, b.s);
-          p.x = q.x; p.z = q.z;
-          p.human.group.position.set(q.x, q.y, q.z);
+          const k = Math.exp(-dt * 2.5); // Seitenversatz vom Aufsteigen oder nach einem Sturz weich abbauen
+          p.ox *= k; p.oz *= k; p.x = q.x; p.z = q.z;
+          p.human.group.position.set(q.x + p.ox, q.y, q.z + p.oz);
         }
         p.human.group.rotation.y = ang;
         p.human.animate(spd, dt);

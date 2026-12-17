@@ -4,6 +4,15 @@ Format nach [Keep a Changelog](https://keepachangelog.com/de/1.1.0/). Versionen 
 
 ## [Unreleased]
 
+### Brücken: Fehler behoben
+- Rampen, Brückentreppen und Parkhausrampen sind jetzt massiv: Man kann nicht mehr darunter hineinlaufen und oben herausspringen, auch nicht unter den Flussbrücken im Umland.
+- Passanten auf Überführungen sind echte Passanten: Man kann sie überfahren, treffen und ausrauben, und der Rettungsdienst kümmert sich. Die Geländer-Hitbox ragt nicht mehr auf den Gehweg.
+- Autos auf der Brücke lassen sich nicht mehr von unten aufschließen; Polizisten springen nicht mehr durch das Deck.
+
+### Zielmarker
+- Dezente Marker statt breiter Lichtsäulen: schmaler, wandernder Ring mit niedrigem Lichtsaum am Boden. Ein dünner Strahl zeigt den Weg nur aus der Ferne und blendet beim Näherkommen aus.
+- Gilt für Story, Nebenaufträge, Missionen, Rennen, Taxi, Einsatzfahrten (jetzt rot wie auf der Karte), Lieferungen und Bankraub.
+
 ### Straßenbahn, Parkhäuser, Brücken, Ampeln
 - Straßenbahn: Rillenschienen bündig im Asphalt, Rasengleis mit Betonbalken, gepflasterte Haltestellenbereiche mit Haltlinie für Autos; Kettenfahrleitung mit Auslegern, Isolatoren und Eckmasten; eigene Fahrsignale (Balken und Punkt) über der Spur, die zur Ampel passen.
 - Bahnen der Linie 4 mit Zielanzeige und nächstem Halt, spiegelndem Lack, Fahrgästen, beleuchteten Türen und Dachblende.

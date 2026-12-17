@@ -8,6 +8,7 @@ import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js
 import { CHUNK_SIZE, deckNear, groundHeight } from '../world/city';
 import { railGround } from '../world/rail';
 import { overpassHeight } from '../world/overpass';
+import { buriedInRamp } from '../world/rampSolid';
 import { SEA_LEVEL, isCityChunk, pierDeckAt, terrainHeight } from '../world/terrain';
 import { RAMP_H, RAMP_LEN, rampAt } from '../world/ramps';
 
@@ -1460,7 +1461,8 @@ export class Vehicle {
       this.group.rotation.z += (-this.steer * r * 0.2 + Math.sin(this.bobT * 1.9) * 0.02 - this.group.rotation.z) * k;
       return;
     }
-    const cy = this.group.position.y - this.lifted;
+    let cy = this.group.position.y - this.lifted;
+    if (buriedInRamp(this.x, this.z, cy)) cy = overpassHeight(this.x, this.z); // auf der Rampe erzeugt oder dorthin versetzt
     let gy = groundHeight(this.x, this.z, cy), pitch = 0, roll = 0;
     if (!isCityChunk(Math.floor(this.x / CHUNK_SIZE), Math.floor(this.z / CHUNK_SIZE)) || deckNear(this.x, this.z) || overpassHeight(this.x, this.z) >= 0 || railGround(this.x, this.z) > 0) {
       // Gelände: Neigung aus den Höhen unter Front/Heck und beiden Seiten

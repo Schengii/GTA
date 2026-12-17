@@ -14,6 +14,8 @@ export interface Foe { x: number; z: number; feetY: number; hit(dmg: number): 'h
 
 export interface BusinessEnv {
   scene: THREE.Scene;
+  /** Zielmarker für Lieferungen (render/markerBeam.ts); ohne: leere Gruppe (Tests). */
+  marker?: THREE.Object3D;
   player: () => { x: number; z: number };
   groundHeight: (x: number, z: number) => number;
   stars: () => number;
@@ -48,9 +50,7 @@ const fmt = money;
 
 export function createBusiness(env: BusinessEnv, biz = new Business()) {
   let robbers: Robber[] = [];
-  const marker = new THREE.Group();
-  marker.add(new THREE.Mesh(new THREE.CylinderGeometry(2.5, 2.5, 80, 18, 1, true), new THREE.MeshBasicMaterial({ color: 0x4cff8a, transparent: true, opacity: 0.35, depthWrite: false, fog: false })));
-  marker.children[0].position.y = 40;
+  const marker = env.marker ?? new THREE.Group();
   marker.visible = false;
   env.scene.add(marker);
 
@@ -115,7 +115,7 @@ export function createBusiness(env: BusinessEnv, biz = new Business()) {
     } else if (j) {
       const t = j.phase === 'pickup' ? j.pickup : j.biz;
       marker.visible = true;
-      marker.position.set(t.x, env.groundHeight(t.x, t.z), t.z);
+      marker.position.set(t.x, env.groundHeight(t.x, t.z) + 0.2, t.z);
       env.targets.push({ x: t.x, z: t.z, color: '#4cff8a', label: j.phase === 'pickup' ? 'Ware abholen' : 'Ware liefern' });
       env.goalLine(`${j.phase === 'pickup' ? 'Ware abholen' : `Ware zur ${BUSINESSES[j.biz.kind].name} bringen`} · ${Math.round(Math.hypot(t.x - p.x, t.z - p.z))} m`);
     }

@@ -17,8 +17,8 @@ export interface HeistDeps {
   cellOf(v: number): number;
   money(n: number): string;
   runner(ch: Chapter): StoryRunner;
-  /** Lichtsäule des Markers (render/markerBeam.ts, blendet nahe der Kamera aus); ohne: einfacher Zylinder (Tests). */
-  beam?(color: number, opacity: number): THREE.Mesh;
+  /** Zielmarker (render/markerBeam.ts); ohne: leere Gruppe (Tests). */
+  marker?(color: number): THREE.Object3D;
 }
 
 export type CrewRole = 'hacker' | 'driver' | 'gunman';
@@ -131,10 +131,7 @@ export const CONTACT_R = 4;
 export function createHeistDirector(env: HeistEnv) {
   let runner: StoryRunner | null = null;
   let planning = false;
-  const marker = new THREE.Group();
-  marker.add(env.beam?.(0xffb020, 0.38) ?? new THREE.Mesh(new THREE.CylinderGeometry(3, 3, 90, 20, 1, true), new THREE.MeshBasicMaterial({ color: 0xffb020, transparent: true, opacity: 0.38, depthWrite: false, fog: false })));
-  marker.children[0].position.y = 45;
-  marker.add(new THREE.Mesh(new THREE.TorusGeometry(4, 0.25, 8, 28).rotateX(Math.PI / 2), new THREE.MeshBasicMaterial({ color: 0xffe0a0, fog: false })));
+  const marker = env.marker?.(0xffb020) ?? new THREE.Group();
   marker.visible = false;
   env.scene.add(marker);
   const contact = env.cellPos(HEIST_CONTACT);
@@ -180,7 +177,7 @@ export function createHeistDirector(env: HeistEnv) {
     /** Für `contactSpots`: der laufende Bankraub oder, solange er angeboten wird, die Vorschau. */
     get contact() { return runner ?? (marker.visible ? preview : null); },
     /** `pressedE`: Taste E in diesem Bild; `canAct`: zu Fuß, draußen, kein Menü. */
-    update(dt: number, px: number, pz: number, pressedE: boolean, canAct: boolean) {
+    update(_dt: number, px: number, pz: number, pressedE: boolean, canAct: boolean) {
       planning = false; // die Auswahl läuft im Pausezustand; läuft das Spiel wieder, ist sie zu (gewählt oder Esc)
       if (runner?.phase === 'done') {
         const p = env.progress();
@@ -192,7 +189,6 @@ export function createHeistDirector(env: HeistEnv) {
       marker.visible = ready;
       if (!ready) return;
       marker.position.set(contact.x, 0.2, contact.z);
-      marker.children[1].rotation.y += dt * 1.2;
       if (Math.hypot(px - contact.x, pz - contact.z) > CONTACT_R || planning) return;
       env.hint('E: Bankraub planen');
       if (pressedE && canAct) plan(px, pz);

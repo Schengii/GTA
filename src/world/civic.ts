@@ -754,9 +754,9 @@ export function addOverpass(data: ChunkData, cx: number, cz: number, axis: 'z' |
   };
   const CORE = 0x8d8c86, EDGE = 0xb3afa6, PLINTH = 0x6f6d68, RAIL_DARK = 0x3a3e44;
   const at = (s: number, lat: number) => (axis === 'z' ? { x: cx + lat, z: cz + s } : { x: cx + s, z: cz + lat });
-  for (let s = -OP_REACH + 1; s < OP_REACH; s += 2) for (const sd of [-1, 1]) { // Kollision der Brüstung auf Fahrbahnhöhe
+  for (let s = -OP_REACH + 0.5; s < OP_REACH; s += 1) for (const sd of [-1, 1]) { // Kollision der Brüstung auf Fahrbahnhöhe: schmal, damit der Gehweg (Passanten bei half − 1,65) befahrbar bleibt
     const o = at(s, sd * (OP.half - 0.15));
-    if (inside(o.x, o.z)) data.colliders.push({ x: o.x, z: o.z, r: 0.9, h: 1.1, y: profileAt(s) });
+    if (inside(o.x, o.z)) data.colliders.push({ x: o.x, z: o.z, r: 0.45, h: 1.1, y: profileAt(s) });
   }
   for (let s = -32.5, lampSide = -1; s < 36; s += 13, lampSide = -lampSide) { // Laternen abwechselnd links und rechts, Ausleger über die Fahrbahn
     const h = profileAt(s), o = at(s, lampSide * (OP.half - 0.15)), arm = at(s, lampSide * (OP.half - 1.4));
@@ -777,7 +777,7 @@ export function addOverpass(data: ChunkData, cx: number, cz: number, axis: 'z' |
       data.props.push({ x: o.x, y: 0, z: o.z, w: 1.0, h: OP.h - 1.95, d: 1.0, color: CORE, shape: 'cyl' });
       data.props.push({ x: o.x, y: OP.h - 2.05, z: o.z, w: 1.3, h: 0.3, d: 1.3, color: EDGE, shape: 'cyl' });
       data.props.push({ x: o.x, y: 0, z: o.z, w: 1.4, h: 0.3, d: 1.4, color: PLINTH });
-      data.colliders.push({ x: o.x, z: o.z, r: 0.6, h: OP.h, y: 0 });
+      data.colliders.push({ x: o.x, z: o.z, r: 0.6, h: OP.h - 1.3, y: 0 }); // endet unter dem Deck (pushOutCircle lässt 1 m Spiel), sonst stößt man oben an
     }
   }
 }

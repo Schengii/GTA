@@ -1,7 +1,8 @@
 import { nightUniform, powerUniform } from '../render/daynight';
 import * as THREE from 'three';
 import { type Crown, crownOf } from '../render/cameraClip';
-import { BLOCK, CELL, CHUNK_SIZE, SIDEWALK_H, generateChunk, type Box, type ChunkData, type Collider, type PropShape, type Seat } from './city';
+import { rampPush } from './rampSolid';
+import { BLOCK, CELL, CHUNK_SIZE, SIDEWALK_H, deckRampPush, generateChunk, type Box, type ChunkData, type Collider, type PropShape, type Seat } from './city';
 import { PROP_SHAPES, propGlassMat, lampPostGeo, lampGlowGeo, signalHeadGeo, signalLensGeo, signalMastGeo, leafCrownGeo, pineCrownGeo, trunkGeo, leafCrownFarGeo, pineCrownFarGeo, trunkFarGeo } from './propShapes';
 import type { StationKind } from './civic';
 import { rayAabb, rayCylinder, type Ray } from '../combat/hitbox';
@@ -1003,6 +1004,10 @@ export class ChunkManager {
         pz += (dz / dist) * (min - dist);
       }
     }
+    if (y !== undefined) { // massive Rampen von Überführungen, Stegen und Parkhäusern
+      const p = rampPush(x + px, z + pz, y, radius) ?? deckRampPush(x + px, z + pz, y, radius);
+      if (p) { px += p.x; pz += p.z; hit = true; }
+    }
     return hit ? { x: px, z: pz } : null;
   }
 
@@ -1039,6 +1044,8 @@ export class ChunkManager {
       pos.x += (dx / dist) * (min - dist);
       pos.z += (dz / dist) * (min - dist);
     }
+    const p = rampPush(pos.x, pos.z, pos.y, radius) ?? deckRampPush(pos.x, pos.z, pos.y, radius);
+    if (p) { pos.x += p.x; pos.z += p.z; }
   }
 
   /**

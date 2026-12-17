@@ -441,7 +441,7 @@ export class PoliceManager {
       this.arm(o, true, true);
     } else this.arm(o, false, false);
     o.human.animate(0, dt);
-    g.position.set(o.x, groundHeight(o.x, o.z), o.z);
+    g.position.set(o.x, groundHeight(o.x, o.z, g.position.y + 0.5), o.z);
     void world;
   }
 
@@ -473,7 +473,7 @@ export class PoliceManager {
     }
     if (speed > 0) { o.x += Math.sin(ang) * speed * dt; o.z += Math.cos(ang) * speed * dt; }
     g.rotation.y = ang;
-    g.position.set(o.x, groundHeight(o.x, o.z), o.z);
+    g.position.set(o.x, groundHeight(o.x, o.z, g.position.y + 0.5), o.z);
     if (world) { world.resolveCollisions(g.position, 0.45); o.x = g.position.x; o.z = g.position.z; }
     o.human.setFar(dist > 25);
     o.human.animate(speed, dt);
@@ -560,11 +560,11 @@ export class PoliceManager {
     this.spawnOfficerAt(px + Math.cos(ang) * dist, pz + Math.sin(ang) * dist, false);
   }
 
-  spawnOfficerAt(x: number, z: number, post: boolean, army = false): Officer {
+  spawnOfficerAt(x: number, z: number, post: boolean, army = false, y = Infinity): Officer { // y: Höhe, aus der er kommt (unter oder auf einer Brücke)
     const [ni, nj] = post ? [0, 0] as [number, number] : nearestNode(x, z); // Streife startet auf dem Gehweg, Posten genau am Platz
     const sx = post ? x : nodeCoord(ni), sz = post ? z : nodeCoord(nj);
     const human = createHuman(army ? { shirt: 0x4a5a3a, pants: 0x3a4630, skin: 0xe8be96, scale: 1.1, hair: 0x2a2218, hairStyle: 3, top: 2, accent: 0x3a4630 } : { shirt: 0x1b2a4a, pants: 0x14192b, skin: 0xe8be96, scale: 1.1, hair: 0x1b2a4a, hairStyle: 3, top: 2, accent: 0xc8ccd4 });
-    human.group.position.set(sx, groundHeight(sx, sz), sz);
+    human.group.position.set(sx, groundHeight(sx, sz, y), sz);
     this.scene.add(human.group);
     const o: Officer = { human, hp: OFFICER_HP, x: sx, z: sz, state: 'run', downT: 0, shootCd: 1 + Math.random(), side: 0, node: post ? nearestNode(sx, sz) : [ni, nj], post, army: army || undefined };
     this.officers.push(o);
@@ -591,7 +591,7 @@ export class PoliceManager {
     if (c.dismountT < DISMOUNT_WAIT * ((c.crewOut ?? 0) + 1)) return;
     if (this.officerCount >= pursuersForStars(this.stars)) return;
     const v = c.vehicle, side = (c.crewOut ?? 0) === 0 ? -1 : 1, off = v.spec.width / 2 + 0.7;
-    const o = this.spawnOfficerAt(v.x + Math.cos(v.heading) * off * side - Math.sin(v.heading) * 0.4, v.z - Math.sin(v.heading) * off * side - Math.cos(v.heading) * 0.4, true);
+    const o = this.spawnOfficerAt(v.x + Math.cos(v.heading) * off * side - Math.sin(v.heading) * 0.4, v.z - Math.sin(v.heading) * off * side - Math.cos(v.heading) * 0.4, true, false, v.group.position.y + 0.5);
     o.post = false; o.fromCar = true; o.car = v;
     c.crewOut = (c.crewOut ?? 0) + 1;
   }
@@ -646,7 +646,7 @@ export class PoliceManager {
         if (bd < 1.8 || o.backT >= BOARD_BACK_MAX) { this.board(own!); this.scene.remove(g); this.officers.splice(i, 1); continue; }
         o.human.setAim(false); o.human.hold(null);
         o.x += (bx / bd) * 3.2 * dt; o.z += (bz / bd) * 3.2 * dt;
-        g.rotation.y = Math.atan2(bx, bz); g.position.set(o.x, groundHeight(o.x, o.z), o.z);
+        g.rotation.y = Math.atan2(bx, bz); g.position.set(o.x, groundHeight(o.x, o.z, g.position.y + 0.5), o.z);
         o.human.animate(3.2, dt);
         continue;
       }
@@ -667,13 +667,13 @@ export class PoliceManager {
           }
           desired = Math.atan2(nodeCoord(ni) - o.x, nodeCoord(nj) - o.z);
         }
-        const h = world && (dist <= 16 || o.fromCar) ? pickHeading((bx, bz) => !!world.pushOutCircle(bx, bz, 0.7), o.x, o.z, desired, o.side) : { angle: desired, side: 0 };
+        const h = world && (dist <= 16 || o.fromCar) ? pickHeading((bx, bz) => !!world.pushOutCircle(bx, bz, 0.7, g.position.y), o.x, o.z, desired, o.side) : { angle: desired, side: 0 };
         o.side = h.side;
         o.x += Math.sin(h.angle) * speed * dt;
         o.z += Math.cos(h.angle) * speed * dt;
         g.rotation.y = h.angle;
       } else g.rotation.y = Math.atan2(dx, dz);
-      g.position.set(o.x, groundHeight(o.x, o.z), o.z);
+      g.position.set(o.x, groundHeight(o.x, o.z, g.position.y + 0.5), o.z);
       if (world) { world.resolveCollisions(g.position, 0.45); o.x = g.position.x; o.z = g.position.z; }
       o.human.setFar(dist > 25);
       this.arm(o, mode === 'armed', speed === 0 && dist < OFFICER_RANGE && dist >= OFFICER_PUNCH_RANGE);
