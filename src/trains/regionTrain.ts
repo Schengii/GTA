@@ -11,6 +11,7 @@ import { pathAt, RING_HALF, type RingPoint } from '../world/ringLine';
 import { buildSector, buildStation, type RingCar, type RingLike } from './ringTrain';
 import { nightUniform } from '../render/daynight';
 import { RAIL_I0, RAIL_I1, gapX, mergeRailState, railState } from '../world/rail';
+import { HeadBeam } from './headBeam';
 import { buildCar, setDoorOpen, QUICK_DWELL, QUICK_FAR, nightLift, type Livery } from './train';
 
 export const REGION_SPEED = 28;
@@ -52,6 +53,7 @@ function buildSwitch(a: RingPoint, b: RingPoint, color: number): Geo[] {
 /** Zug einer Regionallinie samt Bauwerk. */
 export class RegionTrain implements RingLike {
   readonly cars: RingCar[] = [];
+  private readonly beam = new HeadBeam();
   readonly label: string;
   readonly stations: RegionLine['stations'];
   s: number;
@@ -239,6 +241,7 @@ export class RegionTrain implements RingLike {
 
   update(dt: number, px: number, pz: number) {
     nightLift(this.material, nightUniform.value);
+    { const lead = this.cars[this.dir > 0 ? this.cars.length - 1 : 0]; this.beam.update(lead.group, lead.spec.length, 1, nightUniform.value); }
     this.lock.clock += dt / this.lock.trains;
     const { stations } = this;
     if (this.dwell > 0) {

@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import { HeadBeam } from './headBeam';
 import { ownGeometry } from '../render/autoDispose';
 import { extrudeY, extrudeZ, merge, nosePlan, rod, roofProfile, taperZ, vbox, vcyl, type Geo } from '../render/vcGeo';
 import { CELL, ROAD } from '../world/dims';
@@ -243,6 +244,7 @@ function buildCrossing(k: number): Crossing {
 export class TrainSystem {
   readonly group = new THREE.Group();
   readonly cars: TrainCar[] = [];
+  private readonly beam = new HeadBeam();
   /** Mitte des Zuges (x), Fahrtrichtung (+1 Osten, -1 Westen), Tempo (m/s, vorzeichenlos). */
   x: number;
   dir: 1 | -1 = 1;
@@ -433,6 +435,7 @@ export class TrainSystem {
     railState.parts[this.track] = { cars: this.cars.map((c) => ({ x: c.x, z: c.z, hl: c.spec.length / 2, speed: this.speed, dir: this.dir })), speed: this.speed, dir: this.dir, closed: new Set<number>() };
     windowMat.color.setHex(night > 0.35 ? 0xffe6a0 : 0x1d2733);
     nightLift(bodyMat, night);
+    { const lead = this.cars[this.dir > 0 ? this.cars.length - 1 : 0]; this.beam.update(lead.group, lead.spec.length, this.dir, night); }
     lampEast.color.setHex(this.dir > 0 ? 0xfff6cc : 0xd01818);
     lampWest.color.setHex(this.dir > 0 ? 0xd01818 : 0xfff6cc);
 

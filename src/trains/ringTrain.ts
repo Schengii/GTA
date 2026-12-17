@@ -8,6 +8,7 @@ import { merge, vbox, type Geo } from '../render/vcGeo';
 import { PLATFORM_HALF, RING_HALF, pathAt, pillarSpots, ringAt, ringLine, type Path } from '../world/ringLine';
 import { terrainHeight } from '../world/terrain';
 import { nightUniform } from '../render/daynight';
+import { HeadBeam } from './headBeam';
 import { QUICK_DWELL, QUICK_FAR, nightLift } from './train';
 import { buildCar, setDoorOpen, type Livery } from './train';
 
@@ -88,6 +89,7 @@ export class RingTrain implements RingLike {
   get stations() { return ringLine().stations; }
   get path(): Path { return ringLine(); }
   readonly cars: RingCar[] = [];
+  private readonly beam = new HeadBeam();
   /** Streckenmeter der Zugmitte, Tempo (m/s), Restzeit am Bahnsteig, Index der angesteuerten Haltestelle. */
   s: number;
   speed = 0;
@@ -182,6 +184,7 @@ export class RingTrain implements RingLike {
 
   update(dt: number, px: number, pz: number) {
     nightLift(this.material, nightUniform.value);
+    { const lead = this.cars[this.cars.length - 1]; this.beam.update(lead.group, lead.spec.length, 1, nightUniform.value); }
     const { stations, length } = ringLine();
     if (this.dwell > 0) {
       this.dwell -= dt;
