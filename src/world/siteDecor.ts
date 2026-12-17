@@ -6,6 +6,8 @@ import { type Geo, extrudeZ, merge, paint, rod, vbox, vcyl } from '../render/vcG
 import { aircraftMat, planeModel } from '../vehicles/aircraftModels';
 import { AIRPORT, BASE, FIELD, airportY, baseY, fieldY } from './terrain';
 import { AIRPORT_FIRE, AIRPORT_RADAR, AIRPORT_TANKS, BASE_BARRELS, BASE_CONTAINERS, BASE_CORE, BASE_FLAGPOLES, BASE_FLOODS, BASE_LAMPS, BASE_SANDBAGS, BASE_TANKS, BASE_TENTS, CAR_PARK, FIELD_CARS, FIELD_FLOODS, FIELD_GATE, FIELD_HELIPADS, FIELD_PARKED, FIELD_RADAR, FIELD_TANKS, FIELD_VEHICLES, FLOODLIGHTS, PARKED_HEADING, PARKED_PLANES, SITE_REACH } from './siteLayout';
+import { patchGloss } from '../render/materials';
+import { terminalGeometry, terminalGlass } from './terminalMesh';
 import { HELIPADS, RUNWAY } from './airport';
 import { FIELD_RUNWAY, FIELD_RUNWAY2, addAirfield } from './airfield';
 
@@ -16,6 +18,8 @@ import { FIELD_RUNWAY, FIELD_RUNWAY2, addAirfield } from './airfield';
  * und drehendes Radar. Gebaut erst in der Nähe, sichtbar nur im Umkreis `SITE_REACH`. Kollision liefern airport.ts und
  * military.ts aus denselben Lagelisten.
  */
+/** Verglasung von Terminal und Tower: spiegelt den Himmel, nachts scheint das Hallenlicht durch. */
+const terminalGlassMat = patchGloss(new THREE.MeshPhongMaterial({ vertexColors: true, shininess: 80, specular: 0x556066, emissive: 0xffd7a0, emissiveIntensity: 0 }), 0.1, 'terminal');
 const decorMat = new THREE.MeshLambertMaterial({ vertexColors: true });
 
 /** Kleiner Wagen auf vier Rädern, Achse entlang x (Länge l, Breite w), Unterkante y. */
@@ -177,8 +181,6 @@ function airportGeometry(): Geo {
   // Flaggenmasten, Bänke und Pflanzkübel vor dem Terminal
   for (let k = 0; k < 3; k++) { const fx = 2118 + k * 4; p.push(rod(fx, y, -569.5, fx, y + 8, -569.5, 0.06, 0xd7d9dc, 6), vbox(0.04, 1.0, 1.6, fx, y + 7.3, -568.7, [0x2f6fb5, 0xf2c200, 0xc9302c][k])); }
   for (let k = 0; k < 6; k++) { const bx = 2100 + k * 12; p.push(vbox(1.8, 0.08, 0.5, bx, y + 0.45, -570.4, 0x8a6a3c), vbox(1.8, 0.4, 0.06, bx, y + 0.7, -570.65, 0x8a6a3c), vbox(1.0, 0.6, 1.0, bx + 6, y + 0.3, -570.4, 0x6a6d70), vcyl(0.05, 0.55, 1.4, bx + 6, y + 0.6, -570.4, 0x2f7a3a, 8)); }
-  // Klimageräte auf dem Terminaldach
-  for (let k = 0; k < 4; k++) p.push(vbox(3, 1.2, 2.2, 2105 + k * 17, y + 10.6, -588, 0x9aa0a6), vcyl(0.8, 0.8, 0.12, 2105 + k * 17, y + 11.2, -588, 0x3a3d42, 12));
   // Radarsockel
   p.push(vbox(4, 3, 4, AIRPORT_RADAR.x, y + 1.5, AIRPORT_RADAR.z, 0xc9ccd0), rod(AIRPORT_RADAR.x, y + 3, AIRPORT_RADAR.z, AIRPORT_RADAR.x, y + 7.5, AIRPORT_RADAR.z, 0.35, 0x8a8e94, 10));
   // Pistennummern (09 im Westen, 27 im Osten, gelesen im Anflug) und H auf den Landeplätzen
@@ -313,7 +315,10 @@ export class SiteDecor {
 
   private buildAirport() {
     const g = new THREE.Group(), y = airportY(), site = this.sites[0];
+    const tower = { x: 2238, z: -565 };
     const m = new THREE.Mesh(airportGeometry(), decorMat); m.castShadow = true; g.add(m);
+    const shell = new THREE.Mesh(terminalGeometry(y, [1992, 2040], tower), decorMat); shell.receiveShadow = true; g.add(shell); // den Schatten werfen schon die Häuser dahinter
+    const glass = new THREE.Mesh(terminalGlass(y, tower), terminalGlassMat); glass.receiveShadow = true; g.add(glass);
     for (const pl of PARKED_PLANES) { const p = planeModel(pl.color, pl.jet, pl.s); p.position.set(pl.x, y, pl.z); p.rotation.y = PARKED_HEADING; g.add(p); }
     const radar = new THREE.Mesh(radarGeometry(6, 0xe8eaec), aircraftMat); radar.position.set(AIRPORT_RADAR.x, y + 7.5, AIRPORT_RADAR.z); g.add(radar);
     site.spin.push(radar);
@@ -342,6 +347,7 @@ export class SiteDecor {
   /** Je Bild: in der Nähe bauen und zeigen, Radar drehen. */
   update(px: number, pz: number, dt: number, night = 0) {
     this.t += dt;
+    terminalGlassMat.emissiveIntensity = night * 0.3;
     if (this.lights || this.baseLights) { if (this.lights) this.lights.visible = night > 0.05; if (this.baseLights) this.baseLights.visible = night > 0.05; fieldLightMat.opacity = night; }
     for (const s of this.sites) {
       const near = Math.hypot(px - s.cx, pz - s.cz) < SITE_REACH;

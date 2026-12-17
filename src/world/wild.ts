@@ -17,6 +17,60 @@ import type { ChunkData, PropShape } from './city';
 /** Schilder stehen neben ihrer Straße; dort darf keine Querstraße und nicht die Autobahn verlaufen. */
 const signBlocked = (x: number, z: number) => rawRoadDistance(x, z) < 6 || highwayDist(x, z) < 12;
 import { inRampZone, ramps } from './ramps';
+import { PALM_TOP } from './propDims';
+import { PARCEL_X, fieldAt } from './fields';
+
+/** Palme: gebogener Stamm und Wedelkrone; `lean` 0 bis 1 = Neigung, `ry` = Richtung, in die sie sich neigt. */
+export function palmProps(data: ChunkData, x: number, y: number, z: number, s: number, lean: number, ry: number) {
+  const w = (1.1 + lean * 1.4) * s, h = 5.2 * s, o = w * PALM_TOP;
+  data.props.push({ x, y: y - 0.05, z, w, h, d: 1.5 * s, color: 0x80654a, shape: 'palm', ry });
+  data.props.push({ x: x + Math.cos(ry) * o, y: y + h - 1.75 * s, z: z - Math.sin(ry) * o, w: 5 * s, h: 1.8 * s, d: 5 * s, color: 0x4a7f35, shape: 'fronds', ry: ry * 1.7 });
+}
+
+/** Hecken an Parzellengrenzen, Strohballen auf Getreide, dichterer Wald und Leitpfosten. Eigene Hashes, kein Zufallsstrom des Chunks. */
+function addCountryside(data: ChunkData, cx: number, cz: number, P: (x: number, y: number, z: number, w: number, h: number, d: number, color: number, shape?: PropShape) => void, tree: (x: number, y: number, z: number, s: number, kind: 0 | 1) => void) {
+  const rng = makeRng(hashCoords(cx, cz, 4711)), x0 = cx * CHUNK_SIZE, z0 = cz * CHUNK_SIZE, X1 = x0 + CHUNK_SIZE, Z1 = z0 + CHUNK_SIZE;
+  const built = (x: number, z: number, r: number) => data.buildings.some((b) => Math.abs(x - b.x) < b.w / 2 + r && Math.abs(z - b.z) < b.d / 2 + r);
+  const hilly = (x: number, z: number) => biomeWeights(x, z).hills > 0.5 && terrainHeight(x, z) > SEA_LEVEL + 2;
+  for (let i = 0; i < 200; i++) { // Wald verdichten
+    const x = x0 + rng() * CHUNK_SIZE, z = z0 + rng() * CHUNK_SIZE, r2 = rng(), r3 = rng();
+    if (fbm(x * 0.004, z * 0.004, 61, 2) < 0.52 || roadDistance(x, z) < 11 || fieldAt(x, z) || !hilly(x, z) || built(x, z, 3)) continue;
+    tree(x, terrainHeight(x, z), z, 1.2 + r2 * 1.1, r3 < 0.6 ? 0 : 1);
+  }
+  for (let gx = Math.ceil((x0 - ROAD_OFFSET) / PARCEL_X); ; gx++) { // Hecken entlang der Nord-Süd-Grenzen (4 Parzellen je Straßenquadrat)
+    const x = ROAD_OFFSET + gx * PARCEL_X;
+    if (x >= X1) break;
+    if (((gx % 4) + 4) % 4 === 0) continue; // dort verläuft die Landstraße
+    for (let z = z0 + 2; z < Z1; z += 4.6) {
+      const r = rng(), s = rng();
+      if (r < 0.18 || hashCoords(gx, Math.floor((z - ROAD_OFFSET) / 124), 4712) % 100 > 60 || roadDistance(x, z) < 14) continue;
+      if (!(fieldAt(x - 4, z) || fieldAt(x + 4, z)) || !hilly(x, z) || built(x, z, 4)) continue;
+      if (r > 0.95) tree(x, terrainHeight(x, z), z, 1.1 + s * 0.5, 1);
+      else P(x + (s - 0.5) * 0.6, terrainHeight(x, z) - 0.15, z, 2.4 + s, 1.5 + s * 0.9, 5.0, s < 0.5 ? 0x35602a : 0x44702e, 'bush');
+    }
+  }
+  for (let i = 0; i < 26; i++) { // Strohballen
+    const x = x0 + rng() * CHUNK_SIZE, z = z0 + rng() * CHUNK_SIZE, f = fieldAt(x, z);
+    if (!f || f.crop !== 'meadow' || f.edge < 8 || !hilly(x, z) || built(x, z, 4)) continue;
+    const h = terrainHeight(x, z);
+    P(x, h - 0.1, z, 1.7, 1.4, 1.7, 0xc2a35a, 'cyl'); data.colliders.push({ x, z, r: 0.8, h: 1.3, y: h });
+  }
+  // Leitpfosten an den Landstraßen (weiß mit schwarzem Band), ohne Kollision
+  const post = (x: number, z: number) => {
+    const h = terrainHeight(x, z);
+    if (h < SEA_LEVEL + 1 || signBlocked(x, z) && rawRoadDistance(x, z) < 5 || highwayDist(x, z) < 14 || bridgeNear(z, 8) || airportDist(x, z) < 6 || baseDist(x, z) < 6 || fieldDist(x, z) < 6) return;
+    if (Math.abs(x - TUNNEL_X) < 12 && Math.abs(z - TUNNEL_Z) < TUNNEL_HALF + 30) return;
+    P(x, h, z, 0.13, 1.0, 0.1, 0xe6e6e0); if (biomeWeights(x, z).desert < 0.5) P(x, h + 0.72, z, 0.14, 0.16, 0.11, 0x1c1c1e);
+  };
+  for (let k = Math.ceil((x0 - ROAD_OFFSET - 6) / WILD_ROAD_SPACING); k * WILD_ROAD_SPACING + ROAD_OFFSET - 6 < X1; k++) for (const sd of [-5.5, 5.5]) {
+    const x = ROAD_OFFSET + k * WILD_ROAD_SPACING + sd;
+    if (x >= x0 && x < X1) for (let z = z0 + 15.5; z < Z1; z += 49.6) post(x, z);
+  }
+  for (let m = Math.ceil((z0 - ROAD_OFFSET - 6) / WILD_ROAD_SPACING); m * WILD_ROAD_SPACING + ROAD_OFFSET - 6 < Z1; m++) for (const sd of [-5.5, 5.5]) {
+    const z = ROAD_OFFSET + m * WILD_ROAD_SPACING + sd;
+    if (z >= z0 && z < Z1) for (let x = x0 + 15.5; x < X1; x += 49.6) post(x, z);
+  }
+}
 
 /**
  * Inhalte der Wildnis-Chunks: Bäume, Felsen, Kakteen, Strandzubehör, Gehöfte, Tankstellen, Strommasten.
@@ -47,24 +101,22 @@ export function fillWild(data: ChunkData, cx: number, cz: number) {
     if (h < SEA_LEVEL + 0.4) continue;
     const w = biomeWeights(x, z);
     if (w.hills > 0.5) {
+      if (fieldAt(x, z)) continue; // Äcker bleiben frei
       const forest = fbm(x * 0.004, z * 0.004, 61, 2);
       if (forest > 0.48 && r1 < 0.85) tree(x, h, z, 1.3 + r2 * 1.0, r3 < 0.55 ? 0 : 1);
-      else if (r1 < 0.93) { const s = 0.8 + r2 * 2.2; P(x, h - 0.3, z, s * 1.4, s, s * 1.1, r3 < 0.5 ? 0xd2ccbe : 0xc0baab, 'rock'); data.colliders.push({ x, z, r: s * 0.6, h: s * 0.7, y: h }); }
+      else if (r1 < 0.3) { const s = 1.0 + r2 * 1.3; P(x, h - 0.1, z, s * 1.3, s * 0.85, s * 1.2, r3 < 0.5 ? 0x3f6b2c : 0x55762f, 'bush'); } // Büsche
+      else if (r1 < 0.93 && (r1 > 0.88 || fbm(x * 0.012, z * 0.012, 71, 2) > 0.6)) { const s = 0.8 + r2 * 2.2; P(x, h - 0.3, z, s * 1.4, s, s * 1.1, r3 < 0.5 ? 0xd2ccbe : 0xc0baab, 'rock'); data.colliders.push({ x, z, r: s * 0.6, h: s * 0.7, y: h }); }
     } else if (w.desert > 0.5 && !isShore(x, z, h)) {
       if (r1 < 0.35) { // Kaktus: Stamm und Arme
         const s = 0.9 + r2 * 0.9;
-        P(x, h, z, 0.35 * s, 2.6 * s, 0.35 * s, 0x3f7d3a);
-        P(x + 0.35 * s, h + 1.1 * s, z, 0.5 * s, 0.25 * s, 0.25 * s, 0x3f7d3a); P(x + 0.6 * s, h + 1.1 * s, z, 0.25 * s, 1.0 * s, 0.25 * s, 0x3f7d3a);
-        if (r3 < 0.6) { P(x - 0.3 * s, h + 1.6 * s, z, 0.45 * s, 0.22 * s, 0.22 * s, 0x3f7d3a); P(x - 0.52 * s, h + 1.6 * s, z, 0.22 * s, 0.8 * s, 0.22 * s, 0x3f7d3a); }
+        data.props.push({ x, y: h - 0.05, z, w: 1.5 * s, h: (2.3 + r3) * s, d: 1.5 * s, color: r3 < 0.6 ? 0x4c7440 : 0x5d7d4a, shape: 'cactus', ry: r1 * 18 });
         data.colliders.push({ x, z, r: 0.35 * s, h: 2.6 * s, y: h });
       } else if (r1 < 0.5) { const s = 0.7 + r2 * 2.0; P(x, h - 0.2, z, s * 1.5, s, s * 1.2, r3 < 0.5 ? 0xb89a6a : 0xa98757, 'rock'); data.colliders.push({ x, z, r: s * 0.65, h: s * 0.8, y: h }); }
-      else if (r1 < 0.62) P(x, h, z, 0.9, 0.35, 0.9, 0x8a7a4a); // Trockenbusch
+      else if (r1 < 0.62) P(x, h - 0.05, z, 1.1, 0.6, 1.0, 0x8a7a4a, 'bush'); // Trockenbusch
     } else if (isShore(x, z, h) || (w.sea > 0.5 && h < 3.2)) {
       if (r1 < 0.12) { // Palme
-        const s = 1 + r2 * 0.5, lean = (r3 - 0.5) * 0.6;
-        P(x, h, z, 0.3 * s, 5 * s, 0.3 * s, 0x7a5b3a);
-        P(x + lean, h + 5 * s, z, 4 * s, 0.25, 0.7, 0x3d8f3a); P(x + lean, h + 5 * s, z, 0.7, 0.25, 4 * s, 0x3d8f3a);
-        P(x + lean, h + 4.7 * s, z, 2.4 * s, 0.2, 2.4 * s, 0x2f7a30);
+        const s = 1 + r2 * 0.5;
+        palmProps(data, x, h, z, s, r3 * 0.6, r1 * 52);
         data.colliders.push({ x, z, r: 0.3, h: 5 * s, y: h });
       } else if (r1 < 0.2) { // Sonnenschirm mit Liegen
         const col = [0xd9453a, 0x2f80c8, 0xf2c200, 0xffffff, 0x2fa56a][Math.floor(r2 * 5)];
@@ -359,6 +411,7 @@ export function fillWild(data: ChunkData, cx: number, cz: number) {
       for (const sd of [-1, 1]) P(X + sd * (TUNNEL_INNER + 1.7), fl - 0.4, ze, 1.6, HI, 1.4, 0xb4b4ae);
     }
   }
+  addCountryside(data, cx, cz, P, tree);
   clearRampZones(data, x0, z0);
   addHighway(data, cx, cz);
   addMilitaryBase(data, cx, cz);

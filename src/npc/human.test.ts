@@ -193,8 +193,10 @@ describe('Figur: natürlicher Gang', () => {
     }
   });
   it('zwei Figuren gehen nicht im Gleichschritt', () => {
-    const a = mk(), b = mk();
-    for (let i = 0; i < 50; i++) { a.animate(1.5, 0.03); b.animate(1.5, 0.03); }
-    expect(a.group.getObjectByName('legL')!.rotation.x).not.toBeCloseTo(b.group.getObjectByName('legL')!.rotation.x, 3);
+    // mehrere Figuren: zwei zufällige Phasen können auch einmal zusammenfallen
+    const all = Array.from({ length: 6 }, () => mk());
+    for (let i = 0; i < 50; i++) for (const h of all) h.animate(1.5, 0.03);
+    const legs = all.map((h) => h.group.getObjectByName('legL')!.rotation.x);
+    expect(Math.max(...legs) - Math.min(...legs)).toBeGreaterThan(0.001);
   });
 });

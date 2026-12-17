@@ -1,4 +1,8 @@
 import * as THREE from 'three';
+import { BLOCK, CELL } from '../world/dims';
+import { BRIDGE_INSET, RIVER_I, RIVER_J0, RIVER_J1, RIVER_W } from '../world/river';
+import { RAIL_J } from '../world/rail';
+import { shopNameTexture } from './shopNames';
 import { nightUniform, powerUniform } from './daynight';
 
 /** Nässe der Oberflächen 0..1 (von main.ts aus dem Regen gesetzt). */
@@ -62,8 +66,9 @@ export function patchCrownMaterial(mat: THREE.MeshLambertMaterial) {
           vec3 ray = uFocus - cameraPosition;
           float t = dot(vLeafPos - cameraPosition, ray) / max(dot(ray, ray), 0.001);
           // Laub direkt an der Kamera ganz weg: gerastert lag es sonst als Punktgitter über dem halben Bild
-          float hide = 1.0 - smoothstep(2.5, 4.5, length(vLeafPos - cameraPosition));
-          if (t > 0.0 && t < 0.93) hide = max(hide, (1.0 - smoothstep(1.3, 2.4, length(vLeafPos - cameraPosition - ray * t))) * 0.86);
+          // schmaler Übergang: ein breiter zeigte das Raster als grobes Punktmuster auf den großen Laubflächen
+          float hide = 1.0 - smoothstep(4.0, 4.5, length(vLeafPos - cameraPosition));
+          if (t > 0.0 && t < 0.93) hide = max(hide, 1.0 - smoothstep(1.9, 2.15, length(vLeafPos - cameraPosition - ray * t)));
           if (hide >= 0.999 || hide > fract(52.9829189 * fract(dot(gl_FragCoord.xy, vec2(0.06711056, 0.00583715))))) discard;
         }`);
   };
@@ -123,7 +128,12 @@ function patch(mat: THREE.MeshLambertMaterial, key: string, fragmentSnippet: str
           float az = min(min(abs(q.y - 1.0), abs(q.y - 47.0)), min(abs(q.y - 63.0), abs(q.y + 15.0)));
           // enger Kegel mit hellem Kern statt einer breiten Fläche (vier Ecken einer Kreuzung überlappten sich zu Beige)
           float r2 = ax * ax + az * az;
-          return exp(-r2 / 14.0) + 0.25 * exp(-r2 / 40.0);
+          return exp(-r2 / 14.0) + 0.25 * exp(-r2 / 40.0) + 0.1 * exp(-r2 / 260.0); // dazu schwaches Streulicht bis zur Blockmitte
+        }
+        // breiter Schein derselben Laternen (Hauswände stehen einige Meter hinter dem Mast)
+        float lampPoolWide(vec2 p) {
+          vec2 q = mod(p, 62.0), a = min(min(abs(q - 1.0), abs(q - 47.0)), min(abs(q - 63.0), abs(q + 15.0)));
+          return 0.9 * exp(-dot(a, a) / 70.0);
         }
         // Nächster Leuchtenkopf (xz): Masten an den Blockecken 1/47, Ausleger zur Fahrbahn in x (LAMP_HEAD 1,55 m)
         vec2 lampHeadNear(vec2 p) {
@@ -165,6 +175,12 @@ function patch(mat: THREE.MeshLambertMaterial, key: string, fragmentSnippet: str
           p += dot(p, p + 45.32);
           return fract(p.x * p.y);
         }
+        // Häuser: Zufallswert, Bauart und Kennung einer Ladeneinheit (Fassade und Licht auf dem Gehweg müssen übereinstimmen)
+        float houseSeed(vec2 c) { return hash21(floor(c * 0.5) + 0.37); }
+        int houseStyle(float top, float seed) {
+          return top > 38.0 ? (seed < 0.55 ? 0 : seed < 0.8 ? 1 : 3) : top < 14.0 ? (seed < 0.45 ? 1 : seed < 0.85 ? 2 : 3) : (seed < 0.15 ? 0 : seed < 0.45 ? 1 : seed < 0.75 ? 2 : 3);
+        }
+        vec2 shopSid(float uid, float fc, vec2 c, float side) { return vec2(uid * 3.0 + floor(fc * 3.1), floor(c.x + c.y) + side * 5.0); }
         // weiches Wertrauschen (Flecken, Verwitterung)
         float vnoise(vec2 p) {
           vec2 i = floor(p), f = fract(p);
@@ -210,9 +226,9 @@ function bindSky(u: Record<string, THREE.IUniform>) {
 
 /**
  * Klarlack bzw. Glas auf Phong-Materialien (Fahrzeuge): Himmel und Sonne spiegeln sich, im flachen Blick stärker (Fresnel).
- * f0 = Grundspiegelung senkrecht, `key` trennt die Shader-Varianten. Weltnormale kommt aus der View-Matrix, keine Vertexänderung.
+ * f0 = Grundspiegelung senkrecht, `cap` = Obergrenze (große ebene Flächen wie Züge zeigen sonst die Horizontkante), `key` trennt die Shader-Varianten. Weltnormale kommt aus der View-Matrix, keine Vertexänderung.
  */
-export function patchGloss<M extends THREE.MeshPhongMaterial>(mat: M, f0: number, key: string): M {
+export function patchGloss<M extends THREE.MeshPhongMaterial>(mat: M, f0: number, key: string, cap = 1): M {
   mat.onBeforeCompile = (shader) => {
     shader.fragmentShader = shader.fragmentShader
       .replace('#include <common>', `#include <common>\nuniform float uWet;\n${SKY_REFLECT_GLSL}`)
@@ -223,6 +239,7 @@ export function patchGloss<M extends THREE.MeshPhongMaterial>(mat: M, f0: number
           vec3 R = reflect(-vW, nW);
           float f0 = ${f0.toFixed(3)} + uWet * 0.05; // nass glänzt der Lack stärker
           float fres = f0 + (1.0 - f0) * pow(1.0 - clamp(dot(vW, nW), 0.0, 1.0), 5.0);
+          ${cap < 1 ? `fres = min(fres, ${cap.toFixed(2)});` : ''}
           totalEmissiveRadiance += skyReflect(R) * fres;
           diffuseColor.rgb *= 1.0 - uWet * 0.12 * max(nW.y, 0.0); // oben nass etwas dunkler
           diffuseColor.rgb *= 1.0 - fres * 0.5;
@@ -241,27 +258,52 @@ export function patchGloss<M extends THREE.MeshPhongMaterial>(mat: M, f0: number
  * Erdgeschoss mit Schaufenstern, Attika am Dach, Schmutzverlauf unten. Nachts leuchten einzelne Fenster.
  */
 export function patchBuildingMaterial(mat: THREE.MeshLambertMaterial) {
-  return patch(mat, 'gta-building-2', /* glsl */ `
+  const base = patch(mat, 'gta-building-3', /* glsl */ `
     {
+      vec3 pdx = dFdx(vWPos), pdy = dFdy(vWPos); // außerhalb der Verzweigungen, für die Schrift der Ladenschilder
       vec3 n = normalize(vWN);
       float top = vBC.y + vBS.y;
       if (abs(n.y) > 0.5) {
-        // Dach: Kies mit Fugen der Dachbahnen, Rand (Attika) heller
-        float g = hash21(floor(vWPos.xz * 1.7));
+        // Dach je Haus: Kies, Bitumenbahnen (dunkel oder hell beschichtet) oder Gründach; Rand (Attika) in Fassadenfarbe
+        float rs = houseSeed(vBC.xz + 7.0), rd = length(cameraPosition - vWPos), rn = 1.0 - smoothstep(30.0, 110.0, rd);
+        bool rowHouse = abs(vBC.y - 0.254) < 0.002;
+        vec2 rp = rs * 13.0 > 6.0 ? vWPos.xz : vWPos.zx; // Richtung der Bahnen
+        float dirt = vnoise(vWPos.xz * 0.35 + rs * 40.0), fine = hash21(floor(vWPos.xz * 9.0));
+        vec3 rc;
+        if (rs < 0.36) { // Kies
+          rc = vec3(0.30, 0.285, 0.26) * (0.86 + 0.28 * mix(0.5, fine, rn)) * (0.84 + 0.32 * dirt);
+        } else if (rs < 0.68 || !rowHouse || top > 30.0) { // Bitumenbahnen, überlappend verlegt; hell beschichtet oder dunkel
+          bool pale = rs > 0.84 || (rs > 0.52 && rs < 0.6);
+          float lane = rp.x / 1.1, ln = floor(lane), cross2 = fract(rp.y / 7.5 + hash21(vec2(ln, 3.0)));
+          rc = (pale ? vec3(0.42, 0.42, 0.40) : vec3(0.125, 0.13, 0.14)) * (0.9 + 0.2 * hash21(vec2(ln, floor(rp.y / 7.5 + hash21(vec2(ln, 3.0))))));
+          rc *= 1.0 - (pale ? 0.35 : 0.45) * max(step(fract(lane), 0.05), step(cross2, 0.008)) * (1.0 - smoothstep(60.0, 220.0, rd));
+          rc *= 0.8 + 0.4 * dirt;
+        } else { // Gründach mit Kiesrand
+          float moss = vnoise(vWPos.xz * 0.9 + 11.0);
+          rc = mix(vec3(0.10, 0.17, 0.06), vec3(0.24, 0.23, 0.09), smoothstep(0.35, 0.8, moss)) * (0.8 + 0.4 * mix(0.5, fine, rn));
+          rc = mix(rc, vec3(0.24, 0.09, 0.06), smoothstep(0.78, 0.9, vnoise(vWPos.xz * 1.7 + 30.0)) * 0.5);
+        }
+        float puddle = smoothstep(0.62, 0.72, vnoise(vWPos.xz * 0.22 + rs * 90.0)); // Wasserränder, bei Regen Pfützen
+        rc *= 1.0 - 0.22 * puddle - 0.3 * uWet;
+        gWet += wetSheen(vWPos, uWet * (0.05 + 0.5 * puddle), HORIZON_C);
         vec2 e = min(abs(vWPos.xz - (vBC.xz - vBS.xz * 0.5)), abs(vWPos.xz - (vBC.xz + vBS.xz * 0.5)));
         float rim = 1.0 - step(0.35, min(e.x, e.y));
-        diffuseColor.rgb = mix(diffuseColor.rgb * (0.5 + g * 0.08), diffuseColor.rgb * 0.8, rim);
+        float ew = min(e.x, e.y);
+        if (rs >= 0.68 && rowHouse && top <= 30.0) rc = mix(vec3(0.33, 0.32, 0.29) * (0.8 + 0.4 * mix(0.5, fine, rn)), rc, step(0.95, ew));
+        rc *= 0.72 + 0.28 * smoothstep(0.35, 1.6, ew); // Schmutz und Schatten an der Attika
+        diffuseColor.rgb = mix(rc, diffuseColor.rgb * 0.8, rim);
       } else {
         bool xf = abs(n.x) > 0.5;
         float fw = xf ? vBS.z : vBS.x;
         float fc = xf ? vBC.z : vBC.x;
         float along = (xf ? vWPos.z : vWPos.x) - (fc - fw * 0.5);
         float y = vWPos.y - 0.25;
-        float seed = hash21(floor(vBC.xz * 0.5) + 0.37);
-        int style = top > 38.0 ? (seed < 0.55 ? 0 : seed < 0.8 ? 1 : 3) : top < 14.0 ? (seed < 0.45 ? 1 : seed < 0.85 ? 2 : 3) : (seed < 0.15 ? 0 : seed < 0.45 ? 1 : seed < 0.75 ? 2 : 3);
+        float seed = houseSeed(vBC.xz);
+        int style = houseStyle(top, seed);
         float bay = style == 0 ? 1.6 : style == 1 ? 3.1 : style == 2 ? 2.7 : 3.8;
         float flH = style == 0 ? 3.6 : style == 1 ? 3.0 : style == 2 ? 3.7 : 4.0;
-        float ground = style == 1 ? 3.3 : 4.2;
+        bool named = abs(vBC.y - 0.254) < 0.002; // Kennung aus buildChunk (SHOP_ROW_Y): gewöhnliches Haus mit Ladenzeile
+        float ground = style == 1 && !named ? 3.3 : 4.2;
         float ww = style == 0 ? 0.94 : style == 1 ? 0.48 : style == 2 ? 0.42 : 0.62;
         float wh = style == 0 ? 0.7 : style == 1 ? 0.5 : style == 2 ? 0.6 : 0.52;
         float margin = style == 0 ? 0.3 : 0.7;
@@ -270,7 +312,7 @@ export function patchBuildingMaterial(mat: THREE.MeshLambertMaterial) {
         float bw = span / nb, loc = along - margin;
         float fx = fract(loc / bw), bayId = floor(loc / bw);
         bool corner = loc < 0.0 || loc > span;
-        bool shop = y < ground;
+        bool shop = y < ground, front = named && shop && !corner;
         float row = shop ? 0.0 : 1.0 + floor((y - ground) / flH);
         float fy = shop ? y / ground : fract((y - ground) / flH);
         bool attic = y > top - 0.25 - (style == 0 ? 0.6 : 0.9);
@@ -333,13 +375,118 @@ export function patchBuildingMaterial(mat: THREE.MeshLambertMaterial) {
         if (!shop && hw < 0.12 && style != 0) glass *= 1.0 - step(0.5, fract(fy * 18.0)) * 0.35; // Jalousie
         if (shop) glass = mix(vec3(0.12, 0.14, 0.16), vec3(0.95, 0.88, 0.7), step(0.35, hw) * 0.6);
         bool lit = (hw > 0.86) || (shop && hw > 0.35) || (!shop && hw > 0.55 && hw < 0.68);
-        wall = mix(wall, wall * 0.55, frame * kn);
+        if (!front) wall = mix(wall, wall * 0.55, frame * kn);
         float cover = mix(inner + frame * fade, style == 0 ? 0.75 : 0.32, fade);
         diffuseColor.rgb = mix(wall, mix(glass, vec3(0.45, 0.52, 0.6), fade), clamp(cover, 0.0, 1.0) * 0.94);
         diffuseColor.rgb *= mix(1.0, 0.86, uWet);
+        // Ladenzeile gewöhnlicher Häuser: Einheiten von rund 5 m mit Tür, Schaufenster samt Auslage und Namensschild (Maße in Metern)
+        bool shopLit = false;
+        vec3 room = vec3(0.0);
+        if (front) {
+          float nu = max(1.0, floor(span / 5.0)), uw = span / nu, uid = floor(loc / uw), um = loc - uid * uw;
+          bool flip = xf ? n.x > 0.0 : n.z < 0.0; // von links nach rechts lesbar
+          if (flip) um = uw - um;
+          vec2 sid = shopSid(uid, fc, vBC.xz, sign(xf ? n.x : n.z));
+          float h1 = hash21(sid + 3.1), h2 = hash21(sid + 17.3), h3 = hash21(sid + 29.9), h4 = hash21(sid + 41.7), h5 = hash21(sid + 53.2);
+          float near = 1.0 - smoothstep(28.0, 75.0, d);
+          float fb = min(3.12, vBS.y - 1.2), wt = fb - 0.12; // Unterkante Schild, Oberkante Fenster
+          vec3 I = vWPos - cameraPosition;
+          vec2 per = vec2((xf ? I.z : I.x) * (flip ? -1.0 : 1.0), I.y) / max(dot(I, -n), 0.05); // Blick in den Raum je Meter Tiefe
+          float glassM = 0.0;
+          vec3 col = wall * (y < 0.42 ? 0.6 : 1.0);
+          if (style == 1 && h1 > 0.4) { // Wohnhaus: Haustür und zwei Fenster
+            float dx = abs(um - uw * 0.5), wx = abs(dx - uw * 0.32);
+            vec3 wood = h2 < 0.35 ? vec3(0.2, 0.11, 0.06) : h2 < 0.7 ? vec3(0.07, 0.16, 0.13) : vec3(0.12, 0.15, 0.22);
+            if (dx < 0.72 && y < 2.55) {
+              col = wall * 1.25;
+              if (dx < 0.58 && y < 2.42) {
+                col = wood * (1.0 - 0.45 * near * step(0.4, max(step(abs(dx - 0.3), 0.2), 0.0) * step(abs(fract(y / 0.75) - 0.5), 0.34)) * 0.6);
+                if (y > 1.95) { glassM = 1.0; room = vec3(0.5, 0.4, 0.25); shopLit = h4 > 0.3; }
+              }
+            } else if (wx < 0.66 && y > 0.95 && y < min(2.6, wt)) {
+              col = wall * 1.2;
+              if (wx < 0.58 && y > 1.03 && y < min(2.52, wt - 0.08) && abs(wx) > 0.025) { glassM = 1.0; room = mix(vec3(0.16, 0.18, 0.2), vec3(0.6, 0.56, 0.48), step(0.3, wx)); shopLit = h5 > 0.55; }
+            }
+          } else {
+            int cat = int(h2 * 3.999);
+            float dc = h5 < 0.5 ? 1.05 : uw - 1.05, dx = abs(um - dc);
+            vec3 sign = h3 < 0.2 ? vec3(0.28, 0.03, 0.04) : h3 < 0.4 ? vec3(0.02, 0.13, 0.09) : h3 < 0.6 ? vec3(0.02, 0.06, 0.17) : h3 < 0.8 ? vec3(0.04, 0.04, 0.045) : vec3(0.62, 0.55, 0.42);
+            bool paleSign = h3 >= 0.8;
+            vec3 trim = paleSign ? vec3(0.2, 0.13, 0.08) : sign * 0.8 + 0.02;
+            bool shut = h4 < 0.1;
+            if (um > 0.2 && um < uw - 0.2 && y > fb && y < fb + 0.64) { // Namensschild
+              float tw = min(3.8, uw - 0.7), tx = (um - uw * 0.5) / tw + 0.5, ty = (y - fb - 0.32) / (tw / 8.0) + 0.5;
+              float nm = float(cat * 4) + floor(h1 * (style == 1 ? 2.5 : 1.0) * 3.999), ink = 0.0;
+              if (tx > 0.0 && tx < 1.0 && ty > 0.0 && ty < 1.0) {
+                vec2 gs = vec2(1.0 / tw, 8.0 / (tw * 16.0));
+                ink = textureGrad(uShopNames, vec2(tx, 1.0 - (nm + 1.0 - ty) / 16.0), vec2(xf ? pdx.z : pdx.x, pdx.y) * gs, vec2(xf ? pdy.z : pdy.x, pdy.y) * gs).r;
+              }
+              ink = mix(0.16, ink, 1.0 - smoothstep(70.0, 130.0, d));
+              vec3 ic = paleSign ? vec3(0.09, 0.05, 0.03) : vec3(0.86, 0.8, 0.66);
+              col = mix(sign * (y > fb + 0.59 || y < fb + 0.05 ? 1.5 : 1.0), ic, ink);
+              if (h4 > 0.2) gGlow += paleSign ? sign * (1.0 - ink) * 0.8 : (sign * 0.5 + vec3(1.0, 0.85, 0.6) * ink * 1.5) * kn;
+            } else if (um > 0.32 && um < uw - 0.32 && y < wt) {
+              col = trim;
+              float dW = uw - 2.0 * 0.32, jx = dx < 0.66 ? 0.0 : fract((um - 0.32) / (dW / 3.0));
+              bool door = dx < 0.66;
+              bool pane = door ? (dx < 0.5 && ((y > 0.18 && y < 2.2) || (y > 2.34 && y < wt - 0.06))) : (y > 0.5 && y < wt - 0.06 && dx > 0.74 && um > 0.39 && um < uw - 0.39 && jx > 0.018 && jx < 0.982);
+              if (shut && y < wt - 0.05 && (door || y > 0.45)) col = vec3(0.3, 0.31, 0.32) * (0.78 + 0.3 * smoothstep(0.1, 0.5, fract(y / 0.11)) * near); // Rollladen
+              else if (pane) {
+                glassM = 1.0; shopLit = h4 > 0.28;
+                vec2 p1 = vec2(um, y) + per * 0.6, p2 = vec2(um, y) + per * 3.0; // Auslage 0,6 m, Rückwand 3 m hinter der Scheibe
+                vec3 paint = cat == 0 ? vec3(0.62, 0.5, 0.34) : cat == 1 ? vec3(0.66, 0.6, 0.57) : cat == 2 ? vec3(0.42, 0.48, 0.54) : vec3(0.5, 0.6, 0.54);
+                room = paint * (0.55 + 0.35 * smoothstep(0.2, 2.6, p2.y));
+                vec3 goods = room;
+                if (near > 0.0) { // fern nur die gemittelte Raumfarbe (spart Rechenzeit)
+                vec2 sc = vec2(p2.x / 0.3, p2.y / 0.48), sf = fract(sc);
+                if (p2.y > 0.2 && p2.y < 2.35) { // Regale an der Rückwand
+                  float it = hash21(floor(sc) + sid);
+                  if (sf.y < 0.09) room = paint * 0.35;
+                  else if (sf.x > 0.1 && sf.y < 0.35 + 0.5 * it && it > 0.2) room = mix(paint * 0.5, 0.15 + 0.5 * vec3(it, fract(it * 7.3), fract(it * 13.7)), 0.65);
+                } else if (p2.y <= 0.2) room = vec3(0.3, 0.25, 0.2) * 0.8; // Boden
+                else if (p2.y > 3.1) room = vec3(0.5) + 0.5 * step(abs(fract(p2.x / 1.6) - 0.5), 0.2); // Decke mit Leuchten
+                goods = room;
+                if (!door) {
+                  if (p1.y < 0.78) goods = paint * (p1.y > 0.73 ? 1.2 : 0.6); // Podest
+                  else if (cat == 0) { // Backwaren und Obst auf drei Brettern
+                    vec2 q = vec2(p1.x / 0.21, (p1.y - 0.78) / 0.42), f = fract(q);
+                    float it = hash21(floor(q) + sid);
+                    if (q.y < 3.0 && f.y < 0.07) goods = vec3(0.26, 0.15, 0.08);
+                    else if (q.y < 3.0 && it > 0.12 && length((f - vec2(0.5, 0.3)) * vec2(1.0, 1.7)) < 0.44) goods = (it < 0.45 ? vec3(0.6, 0.33, 0.12) : it < 0.65 ? vec3(0.75, 0.5, 0.2) : it < 0.8 ? vec3(0.62, 0.08, 0.05) : vec3(0.25, 0.42, 0.08)) * (0.75 + 0.7 * f.y);
+                  } else if (cat == 1) { // Schaufensterpuppen
+                    float ci = floor(p1.x / 0.95), x = (fract(p1.x / 0.95) - 0.5) * 0.95, yy = p1.y - 0.78, it = hash21(vec2(ci, 3.0) + sid);
+                    vec3 cloth = it < 0.25 ? vec3(0.55, 0.05, 0.08) : it < 0.5 ? vec3(0.04, 0.1, 0.35) : it < 0.75 ? vec3(0.75, 0.68, 0.5) : vec3(0.05, 0.3, 0.26);
+                    if (yy < 0.75 && abs(abs(x) - 0.085) < 0.07) goods = cloth * 0.3 + 0.03;
+                    else if (yy > 0.6 && yy < 1.4 && abs(x) < 0.15 + 0.1 * smoothstep(0.95, 1.35, yy) + (it > 0.5 ? 0.25 * smoothstep(1.0, 0.6, yy) : 0.0)) goods = cloth;
+                    else if (length(vec2(x, (yy - 1.58) * 0.85)) < 0.1) goods = vec3(0.72, 0.6, 0.5);
+                  } else if (cat == 2) { // Kartons, Bücher, Bildschirme
+                    vec2 q = vec2(p1.x / 0.36, (p1.y - 0.78) / 0.46), f = fract(q);
+                    float it = hash21(floor(q) + sid);
+                    if (q.y < 3.0 && f.y < 0.06) goods = vec3(0.12);
+                    else if (q.y < 3.0 && it > 0.15 && abs(f.x - 0.5) < 0.4 && f.y < 0.5 + 0.4 * it) goods = abs(f.x - 0.5) < 0.33 && f.y > 0.14 && f.y < 0.42 + 0.4 * it ? 0.12 + 0.65 * vec3(fract(it * 5.1), fract(it * 9.7), fract(it * 3.3)) : vec3(0.07);
+                  } else { // Pflanzen unten, Plakate an der Scheibe
+                    vec2 q = vec2(p1.x / 0.5, p1.y), f = vec2(fract(q.x) - 0.5, q.y - 1.12);
+                    float it = hash21(vec2(floor(q.x), 1.0) + sid), leaf = 0.2 + 0.1 * it + 0.05 * sin(atan(f.y, f.x) * 9.0);
+                    if (abs(f.x) < 0.22 && q.y < 0.98) goods = vec3(0.5, 0.2, 0.1);
+                    else if (length(f * vec2(0.62, 1.0)) < leaf) goods = it > 0.6 && hash21(floor(p1 / 0.07)) > 0.6 ? vec3(0.75, 0.2, 0.35) : vec3(0.08, 0.3, 0.07) * (0.8 + f.y * 2.0);
+                    vec2 po = vec2(fract(um / 1.5), (y - 1.75) / 0.9);
+                    float ph = hash21(vec2(floor(um / 1.5), 9.0) + sid);
+                    if (ph > 0.35 && po.x > 0.3 && po.x < 0.72 && po.y > 0.0 && po.y < 1.0) goods = po.y > 0.45 ? mix(vec3(0.1, 0.3, 0.5), vec3(0.8, 0.45, 0.15), fract(ph * 7.0)) * (0.7 + 0.5 * po.y) : vec3(0.75) - 0.45 * step(0.55, fract(po.y * 11.0)) * step(abs(po.x - 0.51), 0.15);
+                  }
+                } else if (dx > 0.36 && dx < 0.41 && y > 0.85 && y < 1.35) { goods = vec3(0.7); glassM = 0.3; } // Türgriff
+                }
+                room = mix(paint * 0.55, goods, near);
+              }
+            }
+          }
+          if (glassM > 0.0) col = room * 0.85;
+          cover = glassM;
+          lit = false;
+          diffuseColor.rgb = col * mix(1.0, 0.86, uWet);
+        }
         // Glas spiegelt: Fresnel (flacher Blick spiegelt mehr), jede Scheibe minimal verkippt, damit nicht alles ein Spiegel ist
         {
-          float gm = clamp(cover, 0.0, 1.0) * (lit ? 0.35 : 1.0);
+          float gm = clamp(cover, 0.0, 1.0) * (lit ? 0.35 : 1.0) * (shopLit ? 1.0 - 0.6 * uNight : 1.0);
           vec3 V = normalize(cameraPosition - vWPos);
           vec3 nn = n;
           float tilt = (hash21(id + 11.0) - 0.5) * 0.06 * kn;
@@ -352,14 +499,7 @@ export function patchBuildingMaterial(mat: THREE.MeshLambertMaterial) {
           float amt = gm * fres * (style == 0 ? 1.0 : 0.75);
           diffuseColor.rgb *= 1.0 - amt * 0.7;
           gRefl = skyReflect(R) * amt;
-        }
-        // Ladenschild über dem Schaufenster: farbige Tafel mit Schriftblöcken, nachts leuchtend (jeder zweite Laden)
-        if (shop && !corner && style != 1 && fy > 0.8 && fy < 0.95 && hash21(vec2(bayId, floor(fc)) + 41.0) > 0.45) {
-          float hs = hash21(vec2(bayId, floor(fc)) + 57.0);
-          vec3 neon = hs < 0.25 ? vec3(1.0, 0.25, 0.3) : hs < 0.45 ? vec3(0.25, 0.85, 1.0) : hs < 0.6 ? vec3(1.0, 0.3, 0.9) : hs < 0.75 ? vec3(0.35, 1.0, 0.45) : vec3(1.0, 0.85, 0.55);
-          float letters = step(0.3, hash21(vec2(floor(fx * 14.0), bayId))) * step(abs(fx - 0.5), 0.36) * step(abs(fy - 0.875), 0.045);
-          diffuseColor.rgb = mix(vec3(0.08), neon * 0.55, 0.25 + 0.55 * letters);
-          gGlow += neon * (0.25 + 2.2 * letters) * kn;
+          if (shopLit) { gGlow += room * cover * 1.15 * kn; gRefl += room * cover * 0.12 * (1.0 - uNight); } // Ladenlicht, tagsüber nur schwach
         }
         // Ferne: einzelne Fenster wären kleiner als ein Pixel (Flimmern), daher gemitteltes Licht je Gebäude und Gruppe von drei Geschossen
         if (fade > 0.0 && !corner && !attic) {
@@ -382,9 +522,18 @@ export function patchBuildingMaterial(mat: THREE.MeshLambertMaterial) {
             gGlow = front * inner * kn * (0.18 + 0.34 * h3) * ceiling * (1.0 - 0.7 * goods) * (0.35 + 0.65 * mullion);
           }
         }
+        // Hauswände an den Laternen: warmer Schein auf den unteren Geschossen
+        if (uNight > 0.02 && y < 12.0 && d < 160.0) gGlow += diffuseColor.rgb * vec3(1.0, 0.8, 0.55) * lampPoolWide(vWPos.xz) * exp(-(y - 2.5) * (y - 2.5) / 22.0) * (1.0 - smoothstep(110.0, 160.0, d));
       }
     }
   `);
+  const prev = base.onBeforeCompile;
+  base.onBeforeCompile = (shader, renderer) => {
+    prev.call(base, shader, renderer);
+    shader.uniforms.uShopNames = { value: shopNameTexture() };
+    shader.fragmentShader = shader.fragmentShader.replace('varying vec3 vWN;', 'varying vec3 vWN;\nuniform sampler2D uShopNames;');
+  };
+  return base;
 }
 
 /**
@@ -422,8 +571,16 @@ export function patchPavingMaterial(mat: THREE.MeshLambertMaterial, kind: 0 | 1 
 }
 
 /** Asphalt mit feiner Körnung und großflächigen Flecken. */
+/** Aussparung des Stadtflusses in Asphalt und Gehweg (gleiche Flächen wie `inCityRiver` in world/river.ts). */
+const RX0 = RIVER_I * CELL + (BLOCK - RIVER_W) / 2;
+const RIVER_HOLE = /* glsl */ `{
+      float rj = floor(vWPos.z / 62.0), rz = vWPos.z - rj * 62.0;
+      if (vWPos.x > ${RX0.toFixed(1)} && vWPos.x < ${(RX0 + RIVER_W).toFixed(1)} && rj > ${(RIVER_J0 - 0.5).toFixed(1)} && rj < ${(RIVER_J1 + 0.5).toFixed(1)}
+        && rz > ${BRIDGE_INSET.toFixed(1)} && rz < (abs(rj - ${RAIL_J.toFixed(1)}) < 0.5 ? ${(BLOCK / 2 - 3.4).toFixed(1)} : ${(BLOCK - BRIDGE_INSET).toFixed(1)})) discard;
+    }`;
 export function patchAsphaltMaterial(mat: THREE.MeshLambertMaterial) {
   return patch(mat, 'gta-asphalt', /* glsl */ `
+    ${RIVER_HOLE}
     {
       float d = length(cameraPosition.xz - vWPos.xz);
       float fine = hash21(floor(vWPos.xz * 2.5));
@@ -450,9 +607,9 @@ export function patchAsphaltMaterial(mat: THREE.MeshLambertMaterial) {
       gGlow += vec3(1.0, 0.82, 0.58) * pool * (0.45 + uWet * (0.35 + puddle * 1.1 * spark));
       gGlow += vec3(0.5, 0.6, 0.8) * uWet * puddle * 0.05; // matter Himmelsschimmer in Pfützen
       // Laternen spiegeln sich als lange Lichtstreifen, in Pfützen schärfer und heller
-      if (uWet > 0.05 && uNight > 0.05 && d < 120.0) {
+      if (uWet > 0.05 && uNight > 0.05 && d < 85.0) {
         float st = lampStreak(vWPos, puddle) * (0.55 + 0.9 * vnoise(vWPos.xz * vec2(2.2, 1.3))); // Körnung bricht den Streifen
-        gGlow += vec3(1.0, 0.8, 0.55) * st * uWet * (0.35 + 1.0 * puddle) * (1.0 - smoothstep(80.0, 120.0, d));
+        gGlow += vec3(1.0, 0.8, 0.55) * st * uWet * (0.35 + 1.0 * puddle) * (1.0 - smoothstep(55.0, 85.0, d));
       }
       // Tag und Nacht: nasser Asphalt glänzt im flachen Blick, Pfützen spiegeln deutlich
       gWet += wetSheen(vWPos, uWet * (0.06 + puddle * 0.22) * (1.0 - 0.6 * uNight), HORIZON_C);
@@ -492,23 +649,107 @@ export function patchMarkingMaterial(mat: THREE.MeshLambertMaterial) {
 /** Gehwegplatten mit Fugen, nur auf der Oberseite. */
 export function patchSidewalkMaterial(mat: THREE.MeshLambertMaterial) {
   return patch(mat, 'gta-sidewalk', /* glsl */ `
+    ${RIVER_HOLE}
     {
       if (vWN.y > 0.5) {
-        vec2 g = fract(vWPos.xz / 1.6);
         float d = length(cameraPosition.xz - vWPos.xz);
-        float k = 1.0 - smoothstep(30.0, 90.0, d);
-        float line = min(step(g.x, 0.035) + step(g.y, 0.035), 1.0);
-        float tile = hash21(floor(vWPos.xz / 1.6));
-        diffuseColor.rgb *= 1.0 - 0.14 * line * k;
-        diffuseColor.rgb *= 1.0 + (tile - 0.5) * 0.1 * k;
+        float k = 1.0 - smoothstep(30.0, 90.0, d), kf = 1.0 - smoothstep(8.0, 28.0, d), line = 0.0;
+        vec2 q = mod(vWPos.xz, 62.0), ed = min(q, 48.0 - q); // Abstand zur Bordsteinkante (Block 48 m, Raster 62 m)
+        float e = min(ed.x, ed.y);
+        if (e < 0.3) { // Bordstein aus Granit: hell, Stoßfuge je Meter, dunkle Fuge zum Pflaster
+          float al = ed.x < ed.y ? vWPos.z : vWPos.x;
+          line = max(step(0.27, e), step(fract(al), 0.02));
+          diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.5, 0.5, 0.49), 0.6) * (1.0 - 0.35 * line * k) * (1.0 + (hash21(vec2(floor(al), 3.0)) - 0.5) * 0.12 * k);
+          diffuseColor.rgb *= 1.0 + (hash21(floor(vWPos.xz * 45.0)) - 0.5) * 0.16 * kf;
+        } else if (e < 1.1) { // Streifen aus Kleinpflaster
+          vec2 t = vWPos.xz / 0.115, g = fract(t);
+          line = min(step(g.x, 0.14) + step(g.y, 0.14), 1.0) * kf;
+          diffuseColor.rgb *= 0.84 * (1.0 - 0.3 * line) * (1.0 + (hash21(floor(t)) - 0.5) * 0.34 * kf);
+        } else { // Gehwegplatten im Halbverband
+          vec2 t = vWPos.xz; t.x += 0.5 * mod(floor(t.y), 2.0);
+          vec2 g = fract(t);
+          line = min(step(g.x, 0.022) + step(g.y, 0.022), 1.0);
+          diffuseColor.rgb *= (1.0 - 0.2 * line * k) * (1.0 + (hash21(floor(t)) - 0.5) * 0.12 * k);
+          diffuseColor.rgb *= 0.93 + 0.12 * vnoise(vWPos.xz * 0.6);
+        }
         diffuseColor.rgb *= mix(1.0, 0.76, uWet);
         gGlow += vec3(1.0, 0.82, 0.58) * lampPool(vWPos.xz) * (0.24 + uWet * 0.2); // Laternenlicht auf dem Gehweg, nass heller (heller Belag: schwächer als auf Asphalt)
         gWet += wetSheen(vWPos, uWet * 0.035 * (1.0 - line * 0.6) * (1.0 - 0.6 * uNight), HORIZON_C); // nasse Platten glänzen, Fugen kaum
       } else {
-        diffuseColor.rgb *= 0.8; // Bordstein-Seite dunkler
+        float al = abs(vWN.x) > 0.5 ? vWPos.z : vWPos.x; // Bordstein-Seite: gleicher Granit, nach unten schmutzig
+        diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.5, 0.5, 0.49), 0.6) * mix(0.75, 1.15, smoothstep(0.0, 0.2, vWPos.y));
+        diffuseColor.rgb *= 1.0 - 0.35 * step(fract(al), 0.02) * (1.0 - smoothstep(20.0, 60.0, length(cameraPosition - vWPos)));
       }
     }
   `);
+}
+
+/** Reichweite des Ladenlichts vor der Fassade (m); um so viel ragt die Lichtfläche je Seite über das Haus hinaus. */
+export const SPILL_REACH = 4.5;
+/**
+ * Licht aus Schaufenstern und Haustüren auf dem Gehweg: eine flache additive Fläche je Haus mit Ladenzeile (zwei Dreiecke, nur nachts).
+ * Rechnet Einheiten und Zufallswerte mit denselben Funktionen wie die Fassade (`shopSid` usw.), daher liegt das Licht vor den richtigen Fenstern.
+ */
+export function makeSpillMaterial() {
+  const base = patch(new THREE.MeshLambertMaterial({ color: 0x000000, transparent: true, depthWrite: false, blending: THREE.AdditiveBlending, fog: false }), 'gta-spill', /* glsl */ `
+    {
+      vec2 hs = vBS.xz * 0.5 - ${SPILL_REACH.toFixed(2)}, p = vWPos.xz - vBC.xz, o = abs(p) - hs;
+      float dist = max(o.x, o.y), d = length(cameraPosition - vWPos);
+      vec2 q = mod(vWPos.xz, 62.0), ed = min(q, 48.0 - q);
+      if (dist < 0.0 || dist > ${SPILL_REACH.toFixed(2)} || d > 130.0 || min(ed.x, ed.y) < 0.0) discard;
+      bool xf = o.x > o.y;
+      float side = sign(xf ? p.x : p.y), fw = xf ? hs.y * 2.0 : hs.x * 2.0, fc = xf ? vBC.z : vBC.x;
+      int style = houseStyle(vBC.y - 0.03 + vBS.y, houseSeed(vBC.xz));
+      float margin = style == 0 ? 0.3 : 0.7, span = max(fw - 2.0 * margin, 0.5), loc = (xf ? p.y : p.x) + fw * 0.5 - margin;
+      float nu = max(1.0, floor(span / 5.0)), uw = span / nu, uid = clamp(floor(loc / uw), 0.0, nu - 1.0), um = loc - uid * uw;
+      if (xf ? side > 0.0 : side < 0.0) um = uw - um;
+      vec2 sid = shopSid(uid, fc, vBC.xz, side);
+      float h1 = hash21(sid + 3.1), h2 = hash21(sid + 17.3), h4 = hash21(sid + 41.7);
+      vec3 light = vec3(0.0);
+      if (style == 1 && h1 > 0.4) { // Haustürlampe
+        vec2 r = vec2(um - uw * 0.5, dist - 0.5);
+        if (h4 > 0.3) light = vec3(1.0, 0.76, 0.46) * exp(-dot(r, r) / 2.4) * 0.3;
+      } else if (h4 > 0.28) { // Schaufenster: wird nach außen breiter, weicher und schwächer
+        float s = 0.2 + dist * 0.45;
+        float lat = smoothstep(0.32 - s, 0.32 + s, um) * smoothstep(0.32 - s, 0.32 + s, uw - um);
+        vec3 tint = h2 < 0.25 ? vec3(1.0, 0.8, 0.52) : h2 < 0.5 ? vec3(1.0, 0.9, 0.78) : h2 < 0.75 ? vec3(0.78, 0.88, 1.0) : vec3(0.85, 1.0, 0.86);
+        light = tint * lat * exp(-dist * 0.5) * 0.42;
+      }
+      gGlow += light * (1.0 - smoothstep(2.6, ${SPILL_REACH.toFixed(2)}, dist)) * smoothstep(0.0, 0.5, min(ed.x, ed.y)) * (1.0 - smoothstep(80.0, 130.0, d)) * (1.0 + uWet * 0.5);
+    }
+  `);
+  const prev = base.onBeforeCompile;
+  base.onBeforeCompile = (shader, renderer) => {
+    prev.call(base, shader, renderer);
+    shader.vertexShader = shader.vertexShader.replace('#include <common>', '#include <common>\nuniform float uNight;')
+      .replace('#include <fog_vertex>', '#include <fog_vertex>\nif (uNight < 0.02) gl_Position = vec4(2.0, 2.0, 2.0, 1.0); // tagsüber nichts zeichnen');
+  };
+  return base;
+}
+
+/** Halmbüschel (`world/grassField.ts`): wiegen sich im Wind, werden zum Rand der Reichweite kleiner, unten dunkler. */
+export function makeGrassMaterial(reach: number) {
+  const mat = new THREE.MeshLambertMaterial({ side: THREE.DoubleSide });
+  mat.onBeforeCompile = (shader) => {
+    shader.uniforms.uTime = waterTime;
+    shader.uniforms.uWind = windUniform;
+    shader.vertexShader = shader.vertexShader
+      .replace('#include <common>', '#include <common>\nuniform float uTime;\nuniform float uWind;\nvarying float vTip;')
+      .replace('#include <begin_vertex>', `#include <begin_vertex>
+        {
+          vec3 root = instanceMatrix[3].xyz;
+          vTip = position.y;
+          transformed *= 1.0 - smoothstep(${(reach * 0.7).toFixed(1)}, ${(reach - 2).toFixed(1)}, distance(root.xz, cameraPosition.xz));
+          float ph = dot(root.xz, vec2(0.31, 0.23));
+          transformed.x += (sin(uTime * 1.7 + ph) * 0.16 + sin(uTime * 4.3 + ph * 2.3) * 0.05) * position.y * position.y * (0.3 + uWind);
+        }`);
+    shader.fragmentShader = shader.fragmentShader
+      .replace('#include <common>', '#include <common>\nvarying float vTip;')
+      .replace('#include <color_fragment>', '#include <color_fragment>\ndiffuseColor.rgb *= 0.8 + 0.6 * vTip;')
+      .replace('#include <normal_fragment_begin>', '#include <normal_fragment_begin>\nnormal = normalize(vNormal); // Rückseiten nicht abdunkeln');
+  };
+  mat.customProgramCacheKey = () => 'gta-grass-blades';
+  return mat;
 }
 
 /** Gras mit leichter Variation. */
@@ -549,7 +790,7 @@ export function patchTerrainMaterial(mat: THREE.MeshLambertMaterial) {
       // unregelmäßige Flecken in zwei Größen, feine Körnung nah an der Kamera
       float blot = vnoise(p * 0.045) * 0.6 + vnoise(p * 0.19) * 0.4;
       c *= 0.9 + 0.2 * blot;
-      c *= 1.0 + (hash21(floor(p * 3.0)) - 0.5) * 0.09 * near;
+      c *= 1.0 + (vnoise(p * 5.0) * 0.5 + vnoise(mat2(0.8, 0.6, -0.6, 0.8) * p * 11.0) * 0.5 - 0.5) * 0.2 * (1.0 - smoothstep(20.0, 70.0, distance(p, cameraPosition.xz)));
       // steile Hänge: Fels statt Gras/Sand, mit Schichtung
       float slope = 1.0 - clamp(normalize(vWN).y, 0.0, 1.0);
       float rock = smoothstep(0.22, 0.4, slope + (vnoise(p * 0.08) - 0.5) * 0.16);
@@ -557,6 +798,39 @@ export function patchTerrainMaterial(mat: THREE.MeshLambertMaterial) {
       rockC *= 0.82 + 0.3 * vnoise(vec2(p.x * 0.3 + p.y * 0.3, vWPos.y * 1.6));
       c = mix(c, rockC, rock * 0.85);
       diffuseColor.rgb = c;
+    }
+    {
+      // Äcker und Wiesen im Hügelland: gleiche Parzellen wie fieldAt (world/fields.ts), kleine ganze Zahlen statt Rauschen
+      vec2 g = vWPos.xz - 55.0, sq = floor(g / 372.0), l = g - sq * 372.0;
+      float farm = mod(mod(sq.x, 97.0) * 37.0 + mod(sq.y, 97.0) * 59.0 + 23.0, 97.0);
+      bool strip = vWPos.x > -1430.0 && vWPos.x < -1065.0 && vWPos.z > -315.0 && vWPos.z < 55.0; // Stadtflughafen
+      float green = clamp((diffuseColor.g - diffuseColor.r) * 9.0, 0.0, 1.0) * smoothstep(0.4, 1.0, vWPos.y);
+      if (farm < 45.5 && green > 0.01 && !strip) {
+        vec2 pc = floor(l / vec2(93.0, 124.0)), u = l - pc * vec2(93.0, 124.0);
+        float h = mod(farm * 13.0 + pc.x * 29.0 + pc.y * 47.0, 97.0);
+        vec2 eu = min(u, vec2(93.0, 124.0) - u), el = min(l, 372.0 - l) - 13.0;
+        float e = min(min(min(eu.x, eu.y), min(el.x, el.y)), abs(vWPos.z - 241.0) - 22.0);
+        if (h < 79.5 && e > 0.0) {
+          float d = distance(vWPos.xz, cameraPosition.xz), row = mod(floor(h), 2.0) < 0.5 ? u.x : u.y, nr = 1.0 - smoothstep(25.0, 90.0, d);
+          float tram = (1.0 - smoothstep(0.25, 0.45, abs(abs(mod(row, 18.0) - 9.0) - 0.9))) * (1.0 - smoothstep(60.0, 220.0, d)); // Fahrgassen
+          float v = vnoise(vWPos.xz * 0.09);
+          vec3 c = h < 19.5 ? vec3(0.56, 0.41, 0.15) : h < 35.5 ? vec3(0.2, 0.125, 0.075) : h < 51.5 ? vec3(0.13, 0.27, 0.07) : h < 61.5 ? vec3(0.62, 0.53, 0.05) : vec3(0.3, 0.42, 0.14);
+          if (h > 19.5 && h < 51.5) c *= 1.0 + (h < 35.5 ? 0.35 : 0.45) * sin(row * (h < 35.5 ? 7.0 : 8.4)) * nr; // Furchen und Pflanzreihen
+          if (h > 61.5) c *= 1.0 + 0.09 * sign(sin(row * 0.7)) * (1.0 - smoothstep(200.0, 420.0, d)); // Mähstreifen
+          else c = mix(c, vec3(0.24, 0.17, 0.1), tram * 0.7);
+          c *= 0.82 + 0.36 * v;
+          c *= 1.0 + (vnoise(vWPos.xz * 9.0) - 0.5) * 0.3 * nr;
+          diffuseColor.rgb = mix(diffuseColor.rgb, c, smoothstep(2.0, 3.0, e + (vnoise(vWPos.xz * 0.8) - 0.5) * 0.8) * green);
+        }
+      }
+    }
+    {
+      // Wegrand: Schotterbankett neben dem Asphalt, dahinter ein ungemähter, dunklerer Streifen
+      float rv = min(abs(mod(vWPos.x - 55.0 + 186.0, 372.0) - 186.0), abs(mod(vWPos.z - 55.0 + 186.0, 372.0) - 186.0));
+      float on = step(-0.7, vWPos.y) * vRoad, wob = vnoise(vWPos.xz * 0.7);
+      diffuseColor.rgb *= 1.0 - 0.2 * on * (1.0 - smoothstep(6.5, 9.5, rv + wob * 2.0));
+      float gr = on * (1.0 - smoothstep(5.3, 5.9, rv + wob * 0.7));
+      diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.34, 0.31, 0.27) * (0.65 + 0.35 * vnoise(vWPos.xz * 17.0) + 0.35 * vnoise(mat2(0.8, 0.6, -0.6, 0.8) * vWPos.xz * 11.0)), gr * 0.8);
     }
     {
       float rx = abs(mod(vWPos.x - 55.0 + 186.0, 372.0) - 186.0);
@@ -602,6 +876,123 @@ export function patchTerrainMaterial(mat: THREE.MeshLambertMaterial) {
   return base;
 }
 
+/** Dachkästen (Technik, Treppenhäuser): Blechpaneele mit Lamellenfeld, oben heller Blechdeckel. */
+export function patchRoofBoxMaterial(mat: THREE.MeshLambertMaterial) {
+  return patch(mat, 'gta-roofbox', /* glsl */ `
+    {
+      float d = length(cameraPosition - vWPos), near = 1.0 - smoothstep(40.0, 160.0, d);
+      if (abs(vWN.y) < 0.5) {
+        float u = abs(vWN.x) > 0.5 ? vWPos.z : vWPos.x, p = fract(u / 1.35), c = floor(u / 1.35);
+        diffuseColor.rgb *= 1.0 - 0.35 * step(p, 0.035) * near;
+        if (hash21(vec2(c, floor(vWPos.x + vWPos.z) * 0.0)) < 0.4 && p > 0.12 && p < 0.9) diffuseColor.rgb *= 1.0 - (0.18 + 0.32 * step(0.5, fract(vWPos.y / 0.16))) * near;
+        diffuseColor.rgb *= 0.88 + 0.2 * vnoise(vec2(u * 1.5, vWPos.y * 0.35));
+      } else diffuseColor.rgb *= 0.92 + 0.22 * vnoise(vWPos.xz * 0.8);
+      diffuseColor.rgb *= mix(1.0, 0.8, uWet);
+    }
+  `);
+}
+
+/**
+ * Bahnanlage (`render/mesher.ts`): Vertexfarbe mal Oberfläche nach `aKind`: Schotter mit einzelnen Steinen, Beton, Maschendraht,
+ * Asphalt, Selbstleuchtendes, helle Dachunterseiten, Bahnsteigplatten, Gras und Schotter mit aufgemalten Schwellen (Fernansicht).
+ */
+export function patchRailMaterial(mat: THREE.MeshLambertMaterial) {
+  const base = patch(mat, 'gta-rail', /* glsl */ `
+    {
+      float d = length(cameraPosition - vWPos), near = 1.0 - smoothstep(18.0, 60.0, d);
+      int kd = int(vKind + 0.5);
+      if (kd == 1 || kd == 9) { // Schotter: Steine mit dunklen Fugen, Flecken, Bremsstaub
+        if (near > 0.0) {
+          vec2 q = vWPos.xz / 0.1, c = floor(q), best = c; float d1 = 9.0, d2 = 9.0;
+          for (int j = -1; j <= 1; j++) for (int i = -1; i <= 1; i++) {
+            vec2 k = c + vec2(float(i), float(j)), o = k + 0.15 + 0.7 * vec2(hash21(k), hash21(k + 17.0)) - q;
+            float e = dot(o, o);
+            if (e < d1) { d2 = d1; d1 = e; best = k; } else if (e < d2) d2 = e;
+          }
+          diffuseColor.rgb *= mix(1.0, (0.72 + 0.5 * hash21(best + 5.0)) * mix(0.45, 1.08, smoothstep(0.02, 0.22, sqrt(d2) - sqrt(d1))), near);
+        }
+        diffuseColor.rgb *= 0.86 + 0.28 * vnoise(vWPos.xz * 0.45);
+        diffuseColor.rgb = mix(diffuseColor.rgb, diffuseColor.rgb * vec3(1.12, 0.9, 0.72), 0.5 * vnoise(vWPos.xz * vec2(0.12, 1.4)));
+        if (kd == 9) { // Schwellen in der Ferne (nah liegen echte Schwellen darüber, gleiche Teilung: 82 je 62 m)
+          float sw = abs(fract(vWPos.x * 82.0 / 62.0) - 0.5);
+          diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.3, 0.295, 0.28), (1.0 - smoothstep(0.15, 0.2, sw)) * 0.8 * (1.0 - smoothstep(90.0, 200.0, d)));
+        }
+        diffuseColor.rgb *= mix(1.0, 0.68, uWet);
+        gWet += wetSheen(vWPos, uWet * 0.02, HORIZON_C);
+      } else if (kd == 2) { // Beton
+        diffuseColor.rgb *= 0.9 + 0.2 * vnoise(vWPos.xz * 1.3 + vWPos.y * 2.1);
+        diffuseColor.rgb *= 1.0 - 0.12 * near * hash21(floor(vWPos.xz * 22.0 + vWPos.y * 17.0));
+        diffuseColor.rgb *= mix(1.0, 0.74, uWet);
+        gGlow += vec3(1.0, 0.82, 0.58) * lampPool(vWPos.xz) * 0.12;
+      } else if (kd == 3) { // Maschendraht: Rauten, in der Ferne ausgeblendet
+        float u = abs(vWN.z) > 0.5 ? vWPos.x : vWPos.z;
+        vec2 r = abs(fract(vec2(u + vWPos.y, u - vWPos.y) / 0.11) - 0.5);
+        if (0.5 - max(r.x, r.y) > 0.045 + d * 0.0026 || d > 70.0 || hash21(gl_FragCoord.xy) < smoothstep(16.0, 70.0, d)) discard;
+      } else if (kd == 4) { // Asphalt der Anrampung, Markierungen
+        diffuseColor.rgb *= 1.0 + (hash21(floor(vWPos.xz * 2.5)) - 0.5) * 0.14 * near + (vnoise(vWPos.xz * 0.5) - 0.5) * 0.14;
+        diffuseColor.rgb *= mix(1.0, 0.66, uWet);
+        gGlow += vec3(1.0, 0.82, 0.58) * lampPool(vWPos.xz) * (0.45 + uWet * 0.3);
+        gWet += wetSheen(vWPos, uWet * 0.1 * (1.0 - 0.6 * uNight), HORIZON_C);
+      } else if (kd == 10) { // Quadermauerwerk im Läuferverband, unten nass und mit Algen
+        float u = abs(vWN.z) > 0.5 ? vWPos.x : vWPos.z, row = floor(vWPos.y / 0.42);
+        vec2 t = vec2(u / 1.1 + 0.5 * mod(row, 2.0), vWPos.y / 0.42), g = fract(t);
+        diffuseColor.rgb *= 1.0 - 0.4 * max(step(g.x, 0.03), step(g.y, 0.07)) * (1.0 - smoothstep(25.0, 90.0, d));
+        diffuseColor.rgb *= (0.84 + 0.3 * hash21(floor(t) + 3.0)) * (0.88 + 0.24 * vnoise(vec2(u, vWPos.y) * 1.7));
+        float damp = 1.0 - smoothstep(-1.45, -0.75, vWPos.y + 0.25 * vnoise(vec2(u * 0.8, 1.0)));
+        diffuseColor.rgb = mix(diffuseColor.rgb, diffuseColor.rgb * vec3(0.4, 0.5, 0.34), damp);
+        diffuseColor.rgb *= mix(1.0, 0.78, uWet);
+        gGlow += vec3(1.0, 0.82, 0.58) * diffuseColor.rgb * (0.12 + 0.5 * lampPool(vWPos.xz));
+      } else if (kd == 5) { // selbstleuchtend (Anzeigen, Leuchtstreifen)
+        gRefl += diffuseColor.rgb * 0.85;
+      } else if (kd == 6) { // Dachunterseite: von den Lampen und vom Boden aufgehellt
+        gRefl += diffuseColor.rgb * (0.16 + 0.2 * uNight * uPower);
+      } else if (kd == 7) { // Bahnsteigplatten mit Fugen
+        vec2 t = vWPos.xz / vec2(0.8, 0.6), g = fract(t);
+        diffuseColor.rgb *= 1.0 - 0.22 * min(step(g.x, 0.03) + step(g.y, 0.04), 1.0) * near;
+        diffuseColor.rgb *= 1.0 + (hash21(floor(t)) - 0.5) * 0.12 * near;
+        diffuseColor.rgb *= 0.92 + 0.14 * vnoise(vWPos.xz * 0.6);
+        diffuseColor.rgb *= mix(1.0, 0.76, uWet);
+        gWet += wetSheen(vWPos, uWet * 0.04, HORIZON_C);
+      } else if (kd == 8) { // Gras
+        diffuseColor.rgb *= 1.0 + (hash21(floor(vWPos.xz * 5.0)) - 0.5) * 0.3 * near;
+        diffuseColor.rgb = mix(diffuseColor.rgb, diffuseColor.rgb * vec3(1.2, 1.05, 0.7), smoothstep(0.45, 0.85, vnoise(vWPos.xz * 0.17)) * 0.6);
+        diffuseColor.rgb *= mix(1.0, 0.85, uWet);
+        gGlow += vec3(1.0, 0.82, 0.58) * lampPool(vWPos.xz) * 0.1;
+      } else diffuseColor.rgb *= mix(1.0, 0.85, uWet);
+    }
+  `);
+  const prev = base.onBeforeCompile;
+  base.onBeforeCompile = (shader, renderer) => {
+    shader.vertexShader = shader.vertexShader
+      .replace('#include <common>', '#include <common>\nattribute float aKind;\nvarying float vKind;')
+      .replace('#include <begin_vertex>', '#include <begin_vertex>\nvKind = aKind;');
+    prev.call(base, shader, renderer);
+    shader.fragmentShader = shader.fragmentShader.replace('varying vec3 vWN;', 'varying vec3 vWN;\nvarying float vKind;');
+  };
+  return base;
+}
+
+/**
+ * Straßenmöbel und Bodenplatten (Instanzen des Einheitsquaders): große waagerechte Flächen bekommen Plattenfugen und Flecken,
+ * und sehr helle werden gedämpft (sie brannten mittags zu reinem Weiß aus). Schmale Teile wie Markierungen bleiben unverändert.
+ */
+export function patchPropMaterial(mat: THREE.MeshLambertMaterial) {
+  return patch(mat, 'gta-prop', /* glsl */ `
+    if (vWN.y > 0.7 && min(vBS.x, vBS.z) > 2.0) {
+      float lum = dot(diffuseColor.rgb, vec3(0.2126, 0.7152, 0.0722));
+      diffuseColor.rgb *= min(1.0, (0.34 + 0.22 * smoothstep(0.34, 1.0, lum)) / max(lum, 0.01)); // 0,34 entspricht etwa dem Gehweg
+      float near = 1.0 - smoothstep(16.0, 48.0, length(cameraPosition - vWPos));
+      diffuseColor.rgb *= 0.93 + 0.12 * vnoise(vWPos.xz * 0.5);
+      if (vBS.y < 0.6 && lum > 0.3) { // dünne helle Platte am Boden: Fugen
+        vec2 t = vWPos.xz / 1.2, g = fract(t);
+        diffuseColor.rgb *= 1.0 + (hash21(floor(t)) - 0.5) * 0.08 * near;
+        diffuseColor.rgb *= 1.0 - 0.2 * min(step(g.x, 0.025) + step(g.y, 0.025), 1.0) * near;
+      }
+      if (vWPos.y < 1.0) gGlow += diffuseColor.rgb * vec3(1.0, 0.82, 0.58) * lampPool(vWPos.xz) * 0.7; // Laternenlicht wie auf dem Gehweg daneben
+    }
+  `);
+}
+
 /** Wasser: leicht durchsichtig, mit sanft wandernden Helligkeitswellen. */
 export const waterTime = { value: 0 };
 export function makeWaterMaterial() {
@@ -617,9 +1008,15 @@ export function makeWaterMaterial() {
       .replace('#include <color_fragment>', `#include <color_fragment>
         float wv = sin(vWP.x * 0.21 + uTime * 0.9) * sin(vWP.z * 0.17 - uTime * 0.7) + 0.5 * sin((vWP.x + vWP.z) * 0.6 + uTime * 1.7);
         diffuseColor.rgb += vec3(0.05, 0.07, 0.08) * wv;
+        // Stadtfluss: trüber, grüner und fast undurchsichtig, feine Kräuselung
+        float river = step(${RX0.toFixed(1)}, vWP.x) * step(vWP.x, ${(RX0 + RIVER_W).toFixed(1)}) * step(abs(vWP.z - 24.0), ${((RIVER_J1 + 0.5) * CELL).toFixed(1)});
+        diffuseColor = mix(diffuseColor, vec4(0.045, 0.105, 0.09, 0.95), river * 0.85);
         // Lichtglitzern auf kleinen Wellenkämmen (tagsüber) und feine Schaumlinien auf den Kämmen
-        float gph = sin(vWP.z * 0.37 + uTime * 0.3) * 1.3 + sin(vWP.x * 0.29 - uTime * 0.2) * 1.1; // verschobene Phase: kein starres Raster
-        float gl = pow(max(0.0, sin(vWP.x * 1.7 + gph + uTime * 2.1) * sin(vWP.z * 1.9 - gph * 0.8 - uTime * 1.6)), 16.0);
+        // je Feld ein Funke mit zufälliger Lage, Größe und Takt (Sinusraster sah wie ein Punktgitter aus); fern ausgeblendet, sonst flimmert es
+        vec2 gq = vWP.xz / 1.3 + vec2(sin(vWP.z * 0.31 + uTime * 0.4), sin(vWP.x * 0.27 - uTime * 0.3)) * 0.6, gc = floor(gq);
+        vec3 gr = fract(sin(vec3(dot(gc, vec2(127.1, 311.7)), dot(gc, vec2(269.5, 183.3)), dot(gc, vec2(419.2, 371.9)))) * 43758.5453);
+        float gl = smoothstep(0.05 + 0.13 * gr.z, 0.0, length((fract(gq) - 0.2 - 0.6 * gr.xy) * vec2(0.6, 1.5)));
+        gl *= pow(max(0.0, sin(uTime * (1.2 + gr.x * 2.2) + gr.y * 40.0)), 6.0) * step(0.45, gr.z) * (1.0 - smoothstep(35.0, 130.0, length(cameraPosition - vWP)));
         gl *= smoothstep(0.1, 0.7, 0.5 + 0.5 * sin(vWP.x * 0.13 + vWP.z * 0.11 + uTime * 0.25)); // großflächig mal mehr, mal weniger Glitzern
         float crest = smoothstep(1.2, 1.55, wv + 0.25 * sin(vWP.x * 1.3 + vWP.z * 0.9 + uTime * 2.4));
         diffuseColor.rgb += vec3(0.9, 0.95, 1.0) * (gl * 0.15 * (1.0 - uNight) + crest * 0.1);
@@ -627,6 +1024,10 @@ export function makeWaterMaterial() {
         vec2 slope = vec2(0.0);
         ${[[0.8, 0.6, 0.23, 0.9, 0.05], [-0.4, 0.9, 0.41, 1.3, 0.03], [0.95, -0.3, 0.9, 2.1, 0.015], [-0.7, -0.7, 1.7, 2.9, 0.008]]
           .map(([dx, dz, f, s, a]) => `{ vec2 d = normalize(vec2(${dx.toFixed(2)}, ${dz.toFixed(2)})); slope += d * ${(a * f).toFixed(4)} * cos(dot(d, vWP.xz) * ${f.toFixed(2)} + uTime * ${s.toFixed(2)}); }`).join('\n        ')}
+        if (river > 0.5) {
+          float rf = 1.0 - smoothstep(30.0, 140.0, length(cameraPosition - vWP));
+          slope += rf * vec2(0.035 * cos(vWP.x * 4.1 + vWP.z * 1.3 + uTime * 2.3) + 0.03 * cos(vWP.x * 2.2 - vWP.z * 3.1 - uTime * 1.7), 0.04 * cos(vWP.z * 3.7 - vWP.x * 0.9 + uTime * 2.0) + 0.02 * cos(vWP.z * 7.1 + vWP.x * 2.0 - uTime * 3.1));
+        }
         float wFar = smoothstep(60.0, 260.0, length(cameraPosition - vWP));
         vec3 wn = normalize(vec3(-slope.x * (1.0 - wFar * 0.7), 1.0, -slope.y * (1.0 - wFar * 0.7)));
         vec3 wV = normalize(cameraPosition - vWP);
@@ -634,6 +1035,23 @@ export function makeWaterMaterial() {
         wR.y = abs(wR.y);
         float wF = 0.02 + 0.98 * pow(1.0 - clamp(dot(wV, wn), 0.0, 1.0), 5.0);
         gWaterRefl = skyReflect(wR) * wF;
+        if (river > 0.5) {
+          // flache Strahlen treffen Kaimauern und Häuser statt Himmel: dunkler und wärmer
+          gWaterRefl *= mix(vec3(0.42, 0.4, 0.36), vec3(1.0), smoothstep(0.02, 0.3, wR.y));
+          if (uNight > 0.05) { // Laternen beider Promenaden spiegeln sich als lange, zitternde Lichtstreifen
+            float lit = 0.0;
+            for (int s = 0; s < 2; s++) {
+              float lx = s == 0 ? ${(RX0 - 5.15).toFixed(2)} : ${(RX0 + RIVER_W + 5.15).toFixed(2)}, t = (lx - vWP.x) / (abs(wR.x) < 0.02 ? 0.02 : wR.x);
+              if (t < 0.0) continue;
+              float hz = vWP.z + wR.z * t, c = floor(hz / 62.0) * 62.0, q = hz - c, lz = c + (q < 16.8 ? 9.6 : q < 31.2 ? 24.0 : q < 54.8 ? 38.4 : 71.6);
+              vec3 D = vec3(lx, 6.3, lz) - vWP; float hd = length(D.xz);
+              vec2 az = normalize(wR.xz);
+              float side = dot(D.xz / hd, vec2(-az.y, az.x)), el = atan(D.y, hd) - atan(wR.y, length(wR.xz));
+              lit += exp(-side * side / 0.0012 - el * el / 0.05) * (1.0 - smoothstep(60.0, 160.0, hd));
+            }
+            gWaterRefl += vec3(1.0, 0.78, 0.48) * lit * uNight * 0.6;
+          }
+        }
         diffuseColor.rgb *= 1.0 - wF * 0.8;
         diffuseColor.a = mix(diffuseColor.a, 1.0, wF);`)
       .replace('#include <common>', `#include <common>\n${SKY_REFLECT_GLSL}\nvec3 gWaterRefl = vec3(0.0);`)

@@ -1,19 +1,25 @@
 import * as THREE from 'three';
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
+import { patchGloss } from '../render/materials';
 import { extrudeY, extrudeZ, merge, nosePlan, rod, roofProfile, taperZ, vbox, vcyl, type Geo } from '../render/vcGeo';
 import { grid, signalState } from '../traffic/signals';
 import type { Vehicle } from '../vehicles/vehicle';
-import { TRAM_JOINT, TRAM_LENGTH, TRAM_SECTIONS, TRAM_SEGS, TRAM_SIGNALS, TRAM_STOPS, TRAM_STOP_SIDE, TRAM_STOP_SPOTS, TRAM_HALF_W, TRAM_R, TRAM_TOTAL, TRACK_HALF, tramPoint, type TramSeg } from '../world/tramRoute';
+import type { Collider } from '../world/city';
+import { stopName } from '../world/names';
+import { TRAM_JOINT, TRAM_LENGTH, TRAM_SECTIONS, TRAM_SEGS, TRAM_SIGNALS, TRAM_STOPS, TRAM_STOP_SPOTS, TRAM_HALF_W, TRAM_TOTAL, tramPoint } from '../world/tramRoute';
+import { DestSign, signPlane } from './destSign';
+import { TramTrack, WIRE_Y, trackColliders } from './tramTrack';
 
 /**
  * Straßenbahn auf dem Ring (world/tramRoute.ts): dreiteilige Niederflurwagen mit Gelenken, fahren im Kreis, halten an
  * Haltestellen (Türen öffnen), an roten Ampeln und vor Hindernissen im Gleis (Autos, Fußgänger, Spieler), langsamer in
- * den Bögen. Gleise mit Rasengleis, Oberleitung mit Masten und Haltestellenschilder sind je ein zusammengefasstes Mesh.
+ * den Bögen. Gleis, Fahrleitung und Fahrsignale zeichnet `trains/tramTrack.ts`, die Wartehallen `world/stopDecor.ts`.
  * Mitfahren wie im Zug: `TramCar` hat Lage, Richtung, Tempo und Gruppe.
  */
+/** Liniennummer (Zielanzeige, Haltestellen). */
+export const TRAM_LINE = '4';
 export const TRAM_VMAX = 12, TRAM_VCURVE = 4.5, TRAM_ACCEL = 1.2, TRAM_BRAKE = 1.6, TRAM_EMERGENCY = 4, TRAM_DWELL = 9;
 const SECTIONS = TRAM_SECTIONS, JOINT = TRAM_JOINT, W = TRAM_HALF_W * 2;
-const WIRE_Y = 5.6;
 
 export interface TramCar {
   x: number; z: number; heading: number; speed: number; wrecked: false;
@@ -34,24 +40,13 @@ export interface Tram {
   hornCd: number; blocked: boolean;
 }
 /** Umgebung je Bild: Ampelzeit, Hindernisse (Autos, Fußgänger, Spieler), Dunkelheit. */
-export interface TramCtx { time: number; blockers: readonly { x: number; z: number }[]; night: number }
+export interface TramCtx { time: number; blockers: readonly { x: number; z: number }[]; night: number; /** Standort für das Nachladen der Strecke. */ px?: number; pz?: number }
 
 const wrap = (s: number) => ((s % TRAM_LENGTH) + TRAM_LENGTH) % TRAM_LENGTH;
 /** Strecke von a vorwärts bis b (0 … Länge). */
 const ahead = (a: number, b: number) => wrap(b - a);
 
 // ------------------------------------------------------------------ Geometrie (Vertexfarben, zusammengefasst)
-function colorBox(w: number, h: number, d: number, x: number, y: number, z: number, color: number, rotX = 0): THREE.BufferGeometry {
-  const g = new THREE.BoxGeometry(w, h, d);
-  if (rotX) g.rotateX(rotX);
-  g.translate(x, y, z);
-  const n = g.toNonIndexed(); g.dispose();
-  n.deleteAttribute('uv');
-  const c = new THREE.Color(color), a = new Float32Array(n.attributes.position.count * 3);
-  for (let i = 0; i < a.length; i += 3) a.set([c.r, c.g, c.b], i);
-  n.setAttribute('color', new THREE.BufferAttribute(a, 3));
-  return n;
-}
 const RED = 0xc41e2c, WHITE = 0xf3f1ea, ROOF = 0xdcdfe2, DARK = 0x24282e, PILLAR = 0x15181c, METAL = 0x7d838a, GLASS = 0x1c2630;
 /** Höhenbänder des Wagenkastens: Schürze, Unterteil, Zierstreifen, Fensterband, Oberteil, Dach (Unterkante, Oberkante, halbe Breite). */
 const BAND = { skirt: [0.3, 0.46, 1.1], low: [0.46, 1.32, 1.15], stripe: [1.32, 1.38, 1.155], glass: [1.38, 2.36, 1.13], up: [2.36, 2.6, 1.12], roof: [2.6, 2.88, 1.12] } as const;
@@ -69,7 +64,7 @@ function noseParts(cab: 1 | -1, e: number) {
   const band = (b: readonly [number, number, number], depth: number, k1: number, color: number) =>
     taperZ(extrudeY(nosePlan(b[2], 0, depth), b[0], b[1], color), 0, b[0], b[1], k1);
   body.push(place(band(BAND.skirt, NOSE - 0.1, 1, DARK)), place(band(BAND.low, NOSE, 0.96, RED)), place(band(BAND.stripe, NOSE * 0.96, 1, WHITE)));
-  glass.push(place(band(BAND.glass, NOSE * 0.95, 0.5, 0xffffff)));
+  body.push(place(band(BAND.glass, NOSE * 0.95, 0.5, 0x1a232c))); // Frontscheibe: der Führerstand bleibt nachts dunkel
   body.push(place(band(BAND.up, NOSE * 0.47, 0.85, RED)), place(band([BAND.roof[0], BAND.roof[1] - 0.04, BAND.roof[2]], NOSE * 0.4, 0.45, ROOF)));
   // Mittelholm der Frontscheibe, Scheibenwischer, Kupplungsabdeckung
   body.push(place(rod(0, 1.4, NOSE * 0.95 + 0.01, 0, 2.34, NOSE * 0.47 + 0.01, 0.025, PILLAR, 4)));
@@ -77,18 +72,21 @@ function noseParts(cab: 1 | -1, e: number) {
   body.push(place(vbox(1.3, 0.16, 0.12, 0, 0.42, NOSE - 0.06, DARK)));
   // Scheinwerfer (vorn weiß, hinten rot), Zielanzeige, Spiegel
   for (const sx of [-1, 1]) {
-    glow.push(place(vbox(0.34, 0.15, 0.22, sx * 0.62, 0.8, NOSE * 0.7, cab > 0 ? 0xfff2c8 : 0xd01818)));
+    body.push(place(vbox(0.46, 0.24, 0.2, sx * 0.66, 0.82, NOSE * 0.685, PILLAR)));
+    glow.push(place(vbox(0.32, 0.12, 0.22, sx * 0.64, 0.85, NOSE * 0.7, cab > 0 ? 0xfff2c8 : 0xd01818)), place(vbox(0.4, 0.025, 0.22, sx * 0.66, 0.745, NOSE * 0.7, cab > 0 ? 0xffffff : 0xff3020))); // Scheinwerfer und Tagfahrlicht
     glow.push(place(vbox(0.12, 0.08, 0.06, sx * 0.88, 0.92, NOSE * 0.62, 0xffb020))); // Blinker
     body.push(place(rod(sx * 1.08, 2.05, 0.05, sx * 1.36, 2.12, 0.18, 0.025, DARK, 4)));
     body.push(place(vbox(0.1, 0.32, 0.18, sx * 1.4, 2.0, 0.2, DARK)));
   }
-  glow.push(place(vbox(1.25, 0.16, 0.05, 0, 2.47, NOSE * 0.42, 0xffa21a)));
+  body.push(place(vbox(1.42, 0.26, 0.04, 0, 2.48, NOSE * 0.44, PILLAR))); // Rahmen der Zielanzeige
+  glow.push(place(vbox(0.2, 0.07, 0.05, 0, 2.68, NOSE * 0.36, cab > 0 ? 0xfff2c8 : 0xd01818))); // drittes Spitzenlicht
+  body.push(place(vbox(1.5, 0.05, 0.1, 0, 1.36, NOSE * 0.9, PILLAR))); // Scheibenfuß
   return { body, glass, glow };
 }
 
 /** Einholm-Stromabnehmer bis an den Fahrdraht (Grundrahmen, Unter- und Oberarm, Schleifbügel mit Hörnern). */
 function pantograph(): Geo[] {
-  const out: Geo[] = [], y0 = 2.95, top = WIRE_Y - 0.04, knee = { y: y0 + (top - y0) * 0.5, z: 0.75 };
+  const out: Geo[] = [], y0 = 2.95, top = WIRE_Y + 0.03, knee = { y: y0 + (top - y0) * 0.5, z: 0.75 };
   out.push(vbox(1.1, 0.08, 1.4, 0, y0 - 0.02, 0, DARK));
   for (const [x, z] of [[-0.45, -0.6], [0.45, -0.6], [-0.45, 0.6], [0.45, 0.6]]) out.push(vcyl(0.05, 0.06, 0.12, x, 2.86, z, 0x6b3b2a, 6)); // Isolatoren
   for (const sx of [-0.22, 0.22]) out.push(rod(sx, y0 + 0.05, -0.55, 0, knee.y, knee.z, 0.035, METAL));
@@ -102,7 +100,7 @@ function pantograph(): Geo[] {
 
 /** Wagenteil entlang z (Spitze +z). cab: Führerstand vorn (+1), hinten (-1) oder keiner (0). */
 function sectionGeos(len: number, cab: -1 | 0 | 1, panto: boolean) {
-  const body: Geo[] = [], glow: Geo[] = [], glass: Geo[] = [];
+  const body: Geo[] = [], glow: Geo[] = [], glass: Geo[] = [], pax: Geo[] = [];
   const hl = len / 2, z0 = cab < 0 ? -hl + NOSE : -hl, z1 = cab > 0 ? hl - NOSE : hl;
   const B = BAND;
   body.push(extrudeZ(rect(B.skirt[2], B.skirt[0], B.skirt[1]), z0 + 0.15, z1 - 0.15, DARK));
@@ -111,13 +109,29 @@ function sectionGeos(len: number, cab: -1 | 0 | 1, panto: boolean) {
   glass.push(extrudeZ(rect(B.glass[2], B.glass[0], B.glass[1]), z0, z1, 0xffffff)); // Fensterband (Farbe aus dem Material: nachts hell)
   body.push(extrudeZ(rect(B.up[2], B.up[0], B.up[1]), z0, z1, RED));
   body.push(extrudeZ(roofProfile(B.roof[2], B.roof[0], B.roof[1], 0.26), z0, z1, ROOF));
-  for (const sx of [-1, 1]) { // Fensterholme, schwarze Rahmen oben und unten
-    for (let z = z0 + 0.9; z <= z1 - 0.6; z += 1.5) if (sx > 0 || Math.abs(z) > 0.8) body.push(vbox(0.03, 0.98, 0.1, sx * (B.glass[2] + 0.005), 1.87, z, PILLAR));
-    body.push(vbox(0.02, 0.05, z1 - z0, sx * (B.glass[2] + 0.006), 2.33, (z0 + z1) / 2, PILLAR));
+  for (const sx of [-1, 1]) { // Fensterholme, Klappfenster, schwarze Rahmen oben und unten, Schürzenfugen, Dachblende
+    const gx = sx * (B.glass[2] + 0.005), door = (z: number) => sx < 0 && Math.abs(z) < 0.85;
+    for (let z = z0 + 0.75; z <= z1 - 0.5; z += 1.5) {
+      if (!door(z)) body.push(vbox(0.03, 0.98, 0.08, gx, 1.87, z, PILLAR));
+      if (z + 1.5 < z1 && !door(z + 0.75)) {
+        body.push(vbox(0.025, 0.03, 1.42, gx, 2.1, z + 0.75, PILLAR));
+        const k = Math.abs(Math.round(z * 5 + len)); // Fahrgäste und Sitzlehnen hinter der Scheibe
+        body.push(vbox(0.012, 0.34, 0.4, gx, 1.56, z + 0.45, 0x2c4f86), vbox(0.012, 0.34, 0.4, gx, 1.56, z + 1.1, 0x2c4f86));
+        if (k % 3) pax.push(vbox(0.014, 0.24, 0.2, gx, 1.97, z + 0.45, SKIN[k % 3]), vbox(0.016, 0.36, 0.38, gx, 1.6, z + 0.45, CLOTH[k % CLOTH.length]));
+      }
+      body.push(vbox(0.015, 0.15, 0.02, sx * (B.skirt[2] + 0.002), 0.38, z, 0x0d0f11));
+    }
+    const mid = (z0 + z1) / 2, L = z1 - z0;
+    body.push(vbox(0.02, 0.05, L, gx, 2.33, mid, PILLAR), vbox(0.02, 0.04, L, sx * (B.low[2] + 0.003), 0.5, mid, 0x8e1420), vbox(0.03, 0.03, L, sx * (B.up[2] + 0.02), 2.6, mid, 0x9aa0a6));
+    body.push(vbox(0.05, 0.36, L - 0.5, sx * 0.94, B.roof[1] + 0.06, mid, 0xe9e7e0), vbox(0.055, 0.06, L - 0.5, sx * 0.94, B.roof[1] + 0.16, mid, RED)); // Dachblende vor den Geräten
   }
-  // Türöffnung (dunkel, sichtbar bei offenen Flügeln) und Trittkante
-  body.push(vbox(0.02, 2.0, 1.34, -(B.low[2] + 0.012), 1.32, 0, 0x101214));
-  body.push(vbox(0.12, 0.05, 1.3, -(B.low[2] + 0.04), 0.44, 0, 0xc9a227));
+  // Türöffnung mit Innenraum (sichtbar bei offenen Flügeln): Rückwand hell, Haltestange, Trittkante, Türtaster, Rollstuhlzeichen
+  const dx = -(B.low[2] + 0.012);
+  body.push(vbox(0.02, 2.0, 1.34, dx, 1.32, 0, 0x3b4048), vbox(0.012, 0.5, 1.3, dx - 0.012, 0.62, 0, 0x23262a), vbox(0.02, 1.95, 0.035, dx - 0.015, 1.34, 0, 0xe0b62a));
+  for (const t of [-1, 1]) body.push(vbox(0.05, 2.06, 0.05, dx - 0.01, 1.33, t * 0.69, PILLAR));
+  body.push(vbox(0.12, 0.05, 1.3, -(B.low[2] + 0.04), 0.44, 0, 0xc9a227), vbox(0.05, 0.06, 1.44, dx - 0.01, 2.36, 0, PILLAR));
+  body.push(vbox(0.03, 0.14, 0.14, dx, 1.16, 0.95, PILLAR), vbox(0.03, 0.26, 0.26, dx + 0.004, 1.02, -1.0, 0x1f5fbf));
+  glow.push(vbox(0.035, 0.07, 0.07, dx - 0.004, 1.16, 0.95, 0x38c060), vbox(0.02, 0.05, 1.2, dx - 0.016, 2.28, 0, 0xfff0cc)); // Taster, Türbeleuchtung
   if (cab !== 0) { const n = noseParts(cab, cab * hl); body.push(...n.body); glass.push(...n.glass); glow.push(...n.glow); }
   // Drehgestelle: Rahmen und Räder unter der Schürze
   for (const t of [-1, 1]) {
@@ -132,8 +146,13 @@ function sectionGeos(len: number, cab: -1 | 0 | 1, panto: boolean) {
   if (cab !== 0) ac(-cab * 1.6); else if (!panto) ac(0);
   if (cab !== 0) body.push(vbox(0.9, 0.18, 1.0, 0, B.roof[1] + 0.07, cab * 1.2, 0x8f959b));
   if (panto) body.push(...pantograph());
-  return { body: merge(body), glow: merge(glow), glass: merge(glass) };
+  // Zielanzeigen: an der Front über der Scheibe, seitlich neben der Tür im Fensterband
+  const sign: THREE.BufferGeometry[] = [];
+  if (cab !== 0) sign.push(signPlane(0, 2.48, cab * (hl - NOSE + NOSE * 0.44 + 0.03), 1.3, 0.21, cab > 0 ? 0 : Math.PI, 0));
+  for (const sx of [-1, 1]) sign.push(signPlane(sx * (B.glass[2] + 0.02), 2.22, cab === 0 ? 1.75 : -cab * 2.0, 1.3, 0.2, (sx * Math.PI) / 2, 1));
+  return { body: merge([...body, ...pax]), glow: merge(glow), glass: merge(glass), sign: mergeGeometries(sign)! };
 }
+const SKIN = [0xd8a988, 0xa87450, 0xe6bf9e], CLOTH = [0x3a6a52, 0x7a3a3a, 0x8a8d92, 0x2f4470, 0xb08a3a];
 /** Türflügel (rechte Fahrzeugseite, -x), je Wagenteil eine Tür mit zwei Flügeln: Rahmen, große Scheibe, gelber Griff. */
 const doorLeaf = merge([
   vbox(0.05, 1.98, 0.62, 0, 1.31, 0, RED),
@@ -142,7 +161,7 @@ const doorLeaf = merge([
   vbox(0.07, 0.5, 0.03, 0, 1.25, 0.27, 0xe0b62a),
 ]);
 
-const bodyMat = new THREE.MeshLambertMaterial({ vertexColors: true });
+const bodyMat = patchGloss(new THREE.MeshPhongMaterial({ vertexColors: true, specular: 0x1c1c1c, shininess: 40 }), 0.03, 'zuglack', 0.08);
 const glowMat = new THREE.MeshBasicMaterial({ vertexColors: true });
 /** Gelenk: Faltenbalg aus abwechselnd hellen und dunklen Rippen, Drehteller darunter. */
 const bellowsGeo = (() => {
@@ -152,147 +171,15 @@ const bellowsGeo = (() => {
   return merge(parts);
 })();
 
-function buildSection(len: number, cab: -1 | 0 | 1, panto: boolean, glassMat: THREE.Material) {
+function buildSection(len: number, cab: -1 | 0 | 1, panto: boolean, glassMat: THREE.Material, sign: DestSign) {
   const g = new THREE.Group();
   const geos = sectionGeos(len, cab, panto);
   const body = new THREE.Mesh(geos.body, bodyMat); body.castShadow = true;
-  g.add(body, new THREE.Mesh(geos.glow, glowMat), new THREE.Mesh(geos.glass, glassMat));
+  g.add(body, new THREE.Mesh(geos.glow, glowMat), new THREE.Mesh(geos.glass, glassMat), new THREE.Mesh(geos.sign, sign.material));
   const leaves: THREE.Mesh[] = [];
   for (const t of [-1, 1]) { const m = new THREE.Mesh(doorLeaf, bodyMat); m.position.set(-(W / 2 + 0.03), 0, t * 0.31); g.add(m); leaves.push(m); }
   g.userData.leaves = leaves;
   return g;
-}
-
-// ------------------------------------------------------------------ Gleise, Rasengleis, Oberleitung
-/** Punkte entlang eines Abschnitts (Geraden 2 Punkte, Bögen fein). */
-function segPoints(g: TramSeg): { x: number; z: number; h: number }[] {
-  const n = g.kind === 'line' ? 1 : 10, out = [];
-  for (let k = 0; k <= n; k++) { const p = tramPoint(g.s0 + (g.len * k) / n - (k === n ? 1e-6 : 0)); out.push({ x: p.x, z: p.z, h: p.heading }); }
-  return out;
-}
-/** Streifen quer versetzt um `off` mit Breite w, Höhe h auf y (entlang der Strecke). */
-function strip(pts: { x: number; z: number; h: number }[], off: number, w: number, y: number, h: number, color: number, from = 0, to = Infinity): THREE.BufferGeometry[] {
-  const out: THREE.BufferGeometry[] = [];
-  for (let k = 0; k < pts.length - 1; k++) {
-    const a = pts[k], b = pts[k + 1];
-    const ox = Math.cos(a.h) * off, oz = -Math.sin(a.h) * off, ox2 = Math.cos(b.h) * off, oz2 = -Math.sin(b.h) * off;
-    const ax = a.x + ox, az = a.z + oz, bx = b.x + ox2, bz = b.z + oz2;
-    let L = Math.hypot(bx - ax, bz - az);
-    if (L < 0.05) continue;
-    let t0 = 0, t1 = L;
-    if (pts.length === 2) { t0 = Math.max(0, from); t1 = Math.min(L, to); if (t1 - t0 < 0.5) continue; }
-    const dx = (bx - ax) / L, dz = (bz - az) / L;
-    L = t1 - t0;
-    const g = colorBox(w, h, L + (pts.length > 2 ? 0.08 : 0), 0, 0, 0, color);
-    g.rotateY(Math.atan2(dx, dz));
-    g.translate(ax + dx * (t0 + L / 2), y, az + dz * (t0 + L / 2));
-    out.push(g);
-  }
-  return out;
-}
-
-export function buildTrack(): THREE.Mesh {
-  const parts: THREE.BufferGeometry[] = [];
-  for (const g of TRAM_SEGS) {
-    const pts = segPoints(g);
-    if (g.kind === 'line') {
-      // Rasengleis zwischen den Kreuzungen (Kreuzungsbereich ±10 m bleibt Asphalt mit Rillenschienen)
-      const cells = Math.round((g.len + 2 * TRAM_R) / 62);
-      for (let c = 0; c < cells; c++) {
-        const from = c * 62 - TRAM_R + 10, to = (c + 1) * 62 - TRAM_R - 10;
-        parts.push(...strip(pts, 0, TRACK_HALF * 2 - 0.3, 0.04, 0.08, 0x4f8a3a, from, to));
-        for (const sx of [-1, 1]) {
-          parts.push(...strip(pts, sx * 0.72, 0.5, 0.085, 0.01, 0x5d7a3e, from, to)); // abgefahrener Rasen neben den Schienen
-          parts.push(...strip(pts, sx * (TRACK_HALF - 0.08), 0.18, 0.07, 0.14, 0xb9b4aa, from, to)); // Randsteine
-          parts.push(...strip(pts, sx * (TRACK_HALF - 0.08), 0.2, 0.145, 0.01, 0xd2cdc2, from, to)); // Kante oben
-        }
-      }
-    }
-    for (const sx of [-1, 1]) {
-      parts.push(...strip(pts, sx * 0.72, 0.14, 0.085, 0.03, 0x5b5f64)); // Schienenfuß
-      parts.push(...strip(pts, sx * 0.72, 0.05, 0.11, 0.05, 0x6e7378)); // Steg
-      parts.push(...strip(pts, sx * 0.72, 0.075, 0.14, 0.02, 0xc3c7cc)); // blanker Schienenkopf
-      parts.push(...strip(pts, sx * 0.72 - 0.05 * sx, 0.04, 0.02, 0.03, 0x2a2c2f)); // Rille im Asphalt (innen)
-    }
-  }
-  const mesh = new THREE.Mesh(mergeGeometries(parts), new THREE.MeshLambertMaterial({ vertexColors: true }));
-  mesh.receiveShadow = true; mesh.name = 'tram-track';
-  return mesh;
-}
-
-const POLE = 0x3f4a47, WIRE = 0x1a1a1a, INSUL = 0x6b3b2a;
-/** Mast am Gehwegrand: runder, sich verjüngender Mast mit Sockel und Kappe (Fuß bei (x, z)). */
-function poleParts(out: THREE.BufferGeometry[], x: number, z: number, h = WIRE_Y + 1.3) {
-  out.push(vcyl(0.24, 0.27, 0.45, x, 0, z, 0x8a8d8f, 8), vcyl(0.1, 0.15, h, x, 0.45, z, POLE, 8), vcyl(0.14, 0.12, 0.12, x, h + 0.45, z, POLE, 8));
-}
-
-/**
- * Oberleitung: Fahrdraht über der Gleismitte, Tragseil mit Hängern zwischen den Masten (Kettenwerk), Masten am rechten Gehweg
- * mit Rohrausleger, Strebe und Isolator, in den Bögen Querspanndrähte von einem Eckmast; Haltestellen mit Wartehäuschen.
- */
-export function buildCatenary(): THREE.Mesh {
-  const parts: THREE.BufferGeometry[] = [];
-  const P = (s: number) => tramPoint(s);
-  for (const g of TRAM_SEGS) { // Fahrdraht
-    const pts = segPoints(g);
-    for (let k = 0; k + 1 < pts.length; k++) parts.push(rod(pts[k].x, WIRE_Y + 0.07, pts[k].z, pts[k + 1].x, WIRE_Y + 0.07, pts[k + 1].z, 0.025, WIRE, 3));
-  }
-  const off = 7.7, top = WIRE_Y + 0.95;
-  const mast = (s: number) => {
-    const p = P(s), ox = -Math.cos(p.heading), oz = Math.sin(p.heading); // rechts der Fahrtrichtung
-    const mx = p.x + ox * off, mz = p.z + oz * off;
-    poleParts(parts, mx, mz);
-    const ex = p.x - ox * 0.35, ez = p.z - oz * 0.35; // Ausleger reicht knapp über die Gleismitte
-    parts.push(rod(mx, top, mz, ex, top, ez, 0.045, POLE, 6)); // Rohrausleger
-    parts.push(rod(mx, top - 1.0, mz, mx - ox * off * 0.55, top, mz - oz * off * 0.55, 0.035, POLE, 6)); // Strebe
-    parts.push(rod(mx - ox * 0.5, top, mz - oz * 0.5, mx - ox * 0.85, top, mz - oz * 0.85, 0.075, INSUL, 6)); // Isolator am Mast
-    parts.push(rod(p.x, top, p.z, p.x, WIRE_Y + 0.07, p.z, 0.018, WIRE, 3)); // Hänger zum Fahrdraht
-    parts.push(rod(p.x - ox * 0.2, WIRE_Y + 0.35, p.z - oz * 0.2, p.x + ox * 0.6, WIRE_Y + 0.1, p.z + oz * 0.6, 0.02, WIRE, 3)); // Seitenhalter
-  };
-  for (const g of TRAM_SEGS) {
-    if (g.kind !== 'line') continue;
-    const ts: number[] = [];
-    for (let t = 14; t < g.len - 10; t += 41) {
-      const local = (t + TRAM_R) % 62;
-      if (local < 12 || local > 50) continue; // nicht in der Kreuzung
-      mast(g.s0 + t); ts.push(t);
-    }
-    // Tragseil zwischen benachbarten Masten: durchhängend, mit Hängern alle 6 m
-    for (let k = 0; k + 1 < ts.length; k++) {
-      const a = ts[k], b = ts[k + 1];
-      if (b - a > 90) continue;
-      const sag = (t: number) => top - 0.55 * (1 - Math.pow((2 * (t - a)) / (b - a) - 1, 2));
-      let prev = P(g.s0 + a), py = top;
-      for (let q = 1; q <= 6; q++) { const t = a + ((b - a) * q) / 6, p = P(g.s0 + t), y = sag(t); parts.push(rod(prev.x, py, prev.z, p.x, y, p.z, 0.015, WIRE, 3)); prev = p; py = y; }
-      for (let t = a + 6; t < b - 3; t += 6) { const p = P(g.s0 + t); parts.push(rod(p.x, sag(t), p.z, p.x, WIRE_Y + 0.07, p.z, 0.008, WIRE, 3)); }
-    }
-  }
-  for (const g of TRAM_SEGS) { // Bögen: Eckmast an der Außenecke der Kreuzung, Querspanndrähte zum Fahrdraht
-    if (g.kind !== 'arc') continue;
-    const m = P(g.s0 + g.len / 2), dx = m.x - g.cx, dz = m.z - g.cz, d = Math.hypot(dx, dz), ux = dx / d, uz = dz / d;
-    const px = g.cx + ux * 21, pz = g.cz + uz * 21;
-    poleParts(parts, px, pz, WIRE_Y + 1.6);
-    for (const f of [0.2, 0.5, 0.8]) { const w = P(g.s0 + g.len * f); parts.push(rod(px, WIRE_Y + 1.5, pz, w.x, WIRE_Y + 0.1, w.z, 0.015, WIRE, 3)); }
-  }
-  for (const st of TRAM_STOPS) { // Haltestelle am rechten Gehweg: H-Schild, Wartehäuschen mit Glas, Bank und Anzeige
-    const p = P(st.s), ox = -Math.cos(p.heading), oz = Math.sin(p.heading), fx = Math.sin(p.heading), fz = Math.cos(p.heading);
-    const x = p.x + ox * TRAM_STOP_SIDE, z = p.z + oz * TRAM_STOP_SIDE, H = 0.25;
-    parts.push(vcyl(0.045, 0.05, 2.6, x, H, z, 0x6a6f75, 6));
-    const sign = vbox(0.5, 0.5, 0.04, 0, 0, 0, 0xf2c200); sign.rotateY(p.heading); sign.translate(x, H + 2.35, z); parts.push(sign);
-    const h = vbox(0.3, 0.32, 0.05, 0, 0, 0, 0x1f7a3a); h.rotateY(p.heading); h.translate(x, H + 2.35, z); parts.push(h);
-    const at = (along: number, out: number) => ({ x: x + fx * along + ox * out, z: z + fz * along + oz * out });
-    const lbox = (w: number, hh: number, d: number, along: number, out: number, y: number, color: number) => { const q = at(along, out), b = vbox(w, hh, d, 0, 0, 0, color); b.rotateY(p.heading + Math.PI / 2); b.translate(q.x, y, q.z); parts.push(b); };
-    for (const [a, o] of [[-1.6, 0.35], [1.6, 0.35], [-1.6, -0.35], [1.6, -0.35]]) { const q = at(-2.6 + a, 1.2 + o); parts.push(vcyl(0.04, 0.04, 2.35, q.x, H, q.z, 0x3c4146, 6)); }
-    lbox(3.6, 0.1, 1.6, -2.6, 1.15, H + 2.4, 0x3c4146); // Dach
-    lbox(3.7, 0.06, 1.7, -2.6, 1.15, H + 2.47, 0xd9dcdf);
-    lbox(3.2, 1.9, 0.04, -2.6, 1.55, H + 1.25, 0x9fc4d6); // Rückwand aus Glas
-    for (const sa of [-1, 1]) { const q = at(-2.6 + sa * 1.62, 1.2), b = vbox(0.04, 1.9, 0.9, 0, 0, 0, 0x9fc4d6); b.rotateY(p.heading + Math.PI / 2); b.translate(q.x, H + 1.25, q.z); parts.push(b); }
-    lbox(2.4, 0.06, 0.42, -2.6, 1.3, H + 0.45, 0x7a5a3a); lbox(2.4, 0.4, 0.05, -2.6, 1.5, H + 0.7, 0x7a5a3a); // Bank
-    lbox(0.9, 0.3, 0.08, -2.6 + 1.0, 0.85, H + 2.15, 0x101418); lbox(0.75, 0.1, 0.09, -2.6 + 1.0, 0.85, H + 2.17, 0xffa21a); // Fahrgastanzeige
-  }
-  const mesh = new THREE.Mesh(mergeGeometries(parts), new THREE.MeshLambertMaterial({ vertexColors: true }));
-  mesh.name = 'tram-catenary'; mesh.castShadow = true;
-  return mesh;
 }
 
 // ------------------------------------------------------------------ Betrieb
@@ -300,20 +187,23 @@ export class TramSystem {
   readonly trams: Tram[] = [];
   readonly cars: TramCar[] = [];
   readonly group = new THREE.Group();
-  private glassMat = new THREE.MeshBasicMaterial({ color: GLASS });
+  private glassMat = patchGloss(new THREE.MeshPhongMaterial({ color: GLASS, specular: 0x222222, shininess: 60 }), 0.1, 'zugglas', 0.4);
+  private track = new TramTrack();
+  private signs: DestSign[] = [];
   /** Hupe (für Ton), Ansage beim Halt (Haltestellenname bestimmt main.ts). */
   onHorn: ((x: number, z: number) => void) | null = null;
   /** Türsignal am Halt (`open` bei Ankunft, sonst kurz vor der Abfahrt), für den Ton. */
   onDoors: ((open: boolean, x: number, z: number) => void) | null = null;
 
-  constructor(scene: THREE.Scene, count = 2) {
+  constructor(scene: THREE.Scene, count = 2, extra: Collider[] = []) {
     this.group.name = 'trams';
-    this.group.add(buildTrack(), buildCatenary());
+    this.group.add(this.track.group); extra.push(...trackColliders());
     for (let k = 0; k < count; k++) {
       const tram: Tram = { s: wrap(TRAM_STOPS[0].s + TRAM_TOTAL / 2 + (k * TRAM_LENGTH) / count), speed: 0, dwell: 0, doors: 0, nextStop: 0, cars: [], hornCd: 0, blocked: false };
       tram.nextStop = this.stopAfter(tram.s);
+      const sign = new DestSign(); this.signs.push(sign);
       SECTIONS.forEach((len, i) => {
-        const g = buildSection(len, i === 0 ? 1 : i === SECTIONS.length - 1 ? -1 : 0, i === 1, this.glassMat);
+        const g = buildSection(len, i === 0 ? 1 : i === SECTIONS.length - 1 ? -1 : 0, i === 1, this.glassMat, sign);
         if (i > 0) { const b = new THREE.Mesh(bellowsGeo, bodyMat); b.position.z = len / 2 + JOINT / 2; g.add(b); }
         this.group.add(g);
         const car: TramCar = { x: 0, z: 0, heading: 0, speed: 0, wrecked: false, group: g, spec: { name: 'Straßenbahn', length: len, width: W, kind: 'tram' }, tram };
@@ -387,8 +277,10 @@ export class TramSystem {
 
   update(dt: number, ctx: TramCtx) {
     // Fenster nachts warm beleuchtet
-    this.glassMat.color.setHex(GLASS).lerp(new THREE.Color(0xffe2a0), Math.min(1, ctx.night * 1.1));
-    for (const t of this.trams) {
+    this.glassMat.emissive.setHex(0xffdca0).multiplyScalar(Math.min(1, ctx.night * 1.1) * 0.7);
+    if (ctx.px !== undefined && ctx.pz !== undefined) this.track.update(ctx.px, ctx.pz, ctx.time);
+    for (const [k, t] of this.trams.entries()) {
+      this.signs[k].set(TRAM_LINE, 'Innenstadtring', this.stopTitle(t.nextStop));
       t.hornCd = Math.max(0, t.hornCd - dt);
       if (t.dwell > 0) { // am Halt: Türen auf, warten, Türen zu
         t.dwell -= dt;
@@ -418,6 +310,17 @@ export class TramSystem {
   carNear(x: number, z: number, r: number): TramCar | null {
     for (const c of this.cars) if (c.tram.dwell > 1 && Math.hypot(c.x - x, c.z - z) < c.spec.length / 2 + r) return c;
     return null;
+  }
+  /** Kurzname der Haltestelle (Querstraße). */
+  stopTitle(i: number) { const p = tramPoint(TRAM_STOPS[i].s); return stopName(p.x, p.z).split(' / ').pop()!; }
+  /** Ankünfte an Haltestelle i in Sekunden, nächste zuerst (0 = Bahn steht am Halt), für die Anzeigetafeln. */
+  arrivals(i: number): number[] {
+    const stop = wrap(TRAM_STOPS[i].s + TRAM_TOTAL / 2);
+    return this.trams.map((t) => {
+      if (t.nextStop === i && t.dwell > 0) return 0;
+      const halts = (i - t.nextStop + TRAM_STOPS.length) % TRAM_STOPS.length;
+      return ahead(t.s, stop) / 8.5 + halts * (TRAM_DWELL + 8) + t.dwell;
+    }).sort((a, b) => a - b);
   }
   /** Haltestelle (Schild am rechten Gehweg, 7,6 m neben dem Gleis) der gerade haltenden Bahn. */
   stopSpot(t: Tram) { return TRAM_STOP_SPOTS[t.nextStop]; }

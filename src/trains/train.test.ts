@@ -6,7 +6,7 @@ import { RAIL_I0, RAIL_I1, RAIL_J, RAIL_Z, STATIONS, crossingAt, gapX, railState
 import { generateChunk } from '../world/city';
 
 describe('Bahnstrecke', () => {
-  it('Gleisblöcke sind frei von Gebäuden, außer dem Bahnhofsgebäude, und tragen Schienen', () => {
+  it('Gleisblöcke sind frei von Gebäuden, außer dem Bahnhofsgebäude', () => {
     for (const cx of [-1, 0, 1]) {
       const d = generateChunk(cx, Math.floor(RAIL_Z / (CELL * 4)));
       for (let a = 0; a < 4; a++) {
@@ -14,7 +14,6 @@ describe('Bahnstrecke', () => {
         const st = STATIONS.find((s) => s.i === i);
         const inRow = d.buildings.filter((b) => b.x > bx && b.x < bx + BLOCK && b.z > bz && b.z < bz + BLOCK);
         expect(inRow.length).toBe(st ? (st.name === 'Hauptbahnhof' ? 3 : 1) : 0);
-        expect(d.props.some((p) => Math.abs(p.z - (RAIL_Z - 0.72)) < 0.01 && p.x > bx && p.x < bx + BLOCK)).toBe(true);
       }
     }
   });
@@ -128,10 +127,8 @@ describe('Fußgänger und Zug', () => {
 
 import { TRACK_ZS, platformZ } from '../world/rail';
 describe('Einziges Gleis', () => {
-  it('Schienen liegen in der Bahnreihe, die Haltelinie von Süden dahinter', () => {
-    const d = generateChunk(-1, Math.floor(RAIL_Z / (CELL * 4)));
+  it('die Haltelinie von Süden liegt hinter dem Gleis', () => {
     expect(TRACK_ZS).toHaveLength(2); // S1 auf Gleis 1, Gleis 2 nur für den Ring-Abstecher
-    expect(d.props.some((p) => Math.abs(p.z - (TRACK_ZS[0] - 0.72)) < 0.01)).toBe(true);
     const x = gapX(0);
     railState.closed.add(0);
     expect(railStopDistance(x, TRACK_ZS[0] + 4, 0, -1)).toBeNull();

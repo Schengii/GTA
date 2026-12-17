@@ -36,7 +36,7 @@ test('Unfall mit zwei Wracks: Vollsperrung, Umleitung, Freigabe nach dem Abschle
 
   const run = await page.evaluate(() => {
     const g = (window as any).__game, t = (window as any).__t;
-    const civil = (v: any) => v.aiControlled && !v.wrecked && v.spec.style !== 'police' && !/Feuerwehr|Kranken|Abschlepp/.test(v.spec.name);
+    const civil = (v: any) => v.aiControlled && !v.wrecked && v.spec.style !== 'police' && !/Feuerwehr|Kranken|Abschlepp|Baustelle/.test(v.spec.name);
     const inside = new Set(g.vehicles.filter((v: any) => civil(v) && t.closed.at?.(v.x, v.z))); // waren schon drin: dürfen hinaus
     let entered = 0, detours = 0, releasedAt = -1;
     const seenDetour = new Set<any>();

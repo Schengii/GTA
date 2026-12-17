@@ -182,7 +182,6 @@ export function createDutyRunner(env: DutyEnv) {
     if (!busy) return;
     const t = duty.target;
     marker.position.set(t.x, 0.2, t.z);
-    marker.children[1].rotation.y += dt * 1.4;
     env.mapTargets.push({ x: t.x, z: t.z, color: '#ff4040', label: duty.label });
     const dist = Math.round(Math.hypot(t.x - px, t.z - pz));
     env.missionEl.textContent = `${DUTY_NAMES[duty.kind!]} · Stufe ${duty.level}: ${duty.label} · ${dist} m · ${Math.ceil(duty.timeLeft)} s${duty.phase === 'work' ? ` · ${Math.round(duty.progress * 100)} %` : ''}`;

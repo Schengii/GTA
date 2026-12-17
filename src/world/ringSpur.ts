@@ -9,11 +9,11 @@ import { CHUNK_SIZE } from './dims';
 import { filterProps } from './propFilter';
 import { inRampZone } from './ramps';
 import { HW_Z, roadDistance, terrainHeight } from './terrain';
-import { HUB, RAIL_H, RAIL_Z, RAIL2_DZ, STATIONS, stationX } from './rail';
+import { HUB, RAIL_H, RAIL_TOP, RAIL_Z, RAIL2_DZ, STATIONS, stationX } from './rail';
 import { PILLAR_EVERY, RING_STEP, pathGrid, gridDistance, ringLine, type Path, type RingPoint, type RingStation } from './ringLine';
 
 /** Schienenoberkante-Höhe der Räder am Boden (wie die S1). */
-export const GROUND_Y = RAIL_H + 0.36;
+export const GROUND_Y = RAIL_H + RAIL_TOP;
 /** Gleismitte (z) von Gleis 2 und Ende der Bodenstrecke im Osten (letzter Stadtblock, dort beginnt die Rampe). */
 export const SPUR_Z = RAIL_Z + RAIL2_DZ, GROUND_EAST = 990;
 /** Länge des Ringzuges (Wagen und Lücken) und Abstand der Nase zum Prellbock; die Nase steht am Ende des Kurses. */

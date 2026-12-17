@@ -1,21 +1,22 @@
 import { addCrown } from './crowns';
-import { carveRail, clearRailTrees } from './rail';
+import { carveRail, clearRailTrees, railGround } from './rail';
 import { carveHub } from './hub';
 import { carveBusStation } from './busStation';
 import { filterProps } from './propFilter';
-import { carveRiver, inCityRiver, RIVER_I, RIVER_J0, RIVER_J1 } from './river';
+import { carveRiver, inCityRiver, riverGround, RIVER_I, RIVER_J0, RIVER_J1 } from './river';
 import { RAIL_J } from './rail';
 import { addFootbridges, footbridgeHeight } from './footbridge';
 import { furnishStreets } from './streetFurniture';
 import { hashCoords, makeRng } from './rng';
 import { nodeKind, segment, ROAD_WIDTH } from './network';
-import { inTramCorridor, tramDistance } from './tramRoute';
+import { TRAM_MASTS, TRAM_MAST_SIDE, TRAM_STOP_SPOTS, inTramCorridor, tramBeside, tramDistance } from './tramRoute';
 import { districtAt, streetName, type District } from './names';
 import type { Label } from '../render/labels';
 import { isCityChunk, roadDistance, terrainSurface } from './terrain';
 import { RAMP_H, rampAt } from './ramps';
 import { fillWild } from './wild';
 import { overpassAxis, overpassHeight, overpassCenter } from './overpass';
+import { clearRamps, wedgePush } from './rampSolid';
 import type { StationKind } from './civic';
 import { addScrapyard, addJewelry, addHotel, addEmergencyStation, addBank, addFuelStation, addGardenHouse, addHospital, addKindergarten, addChurch, addLibrary, addCafe, addGym, addMarket, addOfficePark, addPrison, addRealtor, addOverpass, addRoundabout, addSchool } from './civic';
 import { FLOOR_HEIGHT, PROPERTIES, PROPERTY_IDS, PROPERTY_SIZE, propertyFloors, propertyPos } from '../gameplay/home';
@@ -27,7 +28,12 @@ export { BLOCK, ROAD, CELL, CHUNK_CELLS, CHUNK_SIZE };
 export const SIDEWALK_H = 0.25;
 
 /** y = Unterkante (fehlt in der Stadt: Gehwegniveau). */
-export interface Box { x: number; z: number; w: number; d: number; h: number; color: number; y?: number }
+export interface Box { x: number; z: number; w: number; d: number; h: number; color: number; y?: number; /** Gewöhnliches Haus: Ladenzeile mit Namen und Auslagen im Erdgeschoss (Sonderbauten nicht) */ row?: boolean }
+/**
+ * Grundstück, dessen Einzelteile `world/lotScene.ts` (nachgeladen) zeichnet: Baustelle, Schrottplatz, offener Parkplatz oder ein
+ * kleiner Platz, wo eine Fußgängerbrücke ein Haus verdrängt hat. Boden, Hindernisse und Schilder stehen weiter in den Chunk-Daten.
+ */
+export interface SiteSpot { kind: 'build' | 'scrap' | 'park' | 'plaza' | 'deck' | 'steg'; x: number; z: number; w: number; d: number; seed: number; /** Tor zur Straße (+1: nach +z) */ out?: 1 | -1; /** Autostapel des Schrottplatzes (Lage zur Mitte, Anzahl) */ stacks?: [number, number, number][]; /** Seite des Platzes, an der die Treppe liegt (Streifen frei halten) */ stair?: number }
 export interface BlockInfo { x: number; z: number; park: boolean }
 export interface ChunkData {
   cx: number; cz: number;
@@ -81,6 +87,8 @@ export interface ChunkData {
   busStops: { x: number; z: number; dx: number; dz: number }[];
   /** Runde Hindernisse (Laternen, Ampelmasten, Baumstämme, Hydranten, Mülleimer, Haltestellenpfosten): Kreis r, Höhe h über dem Gehweg. */
   colliders: Collider[];
+  /** Grundstücke mit eigener Ausstattung (`world/lotScene.ts`). */
+  sites: SiteSpot[];
   /** Straßenschilder, Hausnummern und Plakate (Texte, siehe render/labels.ts). */
   labels: Label[];
 }
@@ -89,8 +97,8 @@ export interface ChunkData {
 export interface Collider { x: number; z: number; r: number; h: number; y?: number; /** Zerbrechliches Straßenmöbel: Bereich [von, bis) in den Props des Chunks, den ein Aufprall wegschleudert */ br?: [number, number]; /** Mast: Laterne oder Ampel (Index in lamps bzw. signals des Chunks), kippt bei hartem Aufprall um */ pole?: { kind: 'lamp' | 'signal'; i: number }; /** Weiches Hindernis: Fahrzeuge fahren hindurch und werfen es um (`cone` fliegt weg, `sign` kippt mit Tafel um); Fußgänger stoßen weiter dagegen */ soft?: 'cone' | 'sign'; /** Schildtafel beim Umkippen: Farbe, Breite, Höhe */ plate?: [number, number, number]; /** Kennung der Beschriftungen (`Label.sign`), die mit dem Mast verschwinden */ sign?: number }
 
 /** Form eines Straßenmöbels (Standard Quader): cyl = Zylinder, round = Quader mit runden Kanten, hydrant, cone = Leitkegel, glass = Glasscheibe (durchscheinend). */
-export type PropShape = 'cyl' | 'round' | 'hydrant' | 'cone' | 'glass' | 'rock';
-export interface Prop { x: number; y: number; z: number; w: number; h: number; d: number; color: number; shape?: PropShape }
+export type PropShape = 'cyl' | 'round' | 'hydrant' | 'cone' | 'glass' | 'rock' | 'cactus' | 'palm' | 'fronds' | 'bush';
+export interface Prop { x: number; y: number; z: number; w: number; h: number; d: number; color: number; shape?: PropShape; /** Drehung um die Hochachse (nur Pflanzen) */ ry?: number }
 
 /**
  * Parkbank: zwei gusseiserne Seitenteile, drei Sitzlatten und zwei Lehnenlatten. Mitte (x, z), Länge entlang der Achse ax,
@@ -161,6 +169,17 @@ function deckHeights(d: Deck, x: number, z: number): number[] {
   return [SIDEWALK_H + Math.min(1, (d.half - u) / (2 * d.half - DECK_CAP)) * (d.top - SIDEWALK_H)]; // Rampe
 }
 
+/** Verschiebung aus dem massiven Teil einer Parkhausrampe (Höhe y, Radius r), sonst null; siehe `world/rampSolid.ts`. */
+export function deckRampPush(x: number, z: number, y: number, r: number): { x: number; z: number } | null {
+  const l = decks.size ? decks.get(`${Math.floor(x / CHUNK_SIZE)},${Math.floor(z / CHUNK_SIZE)}`) : undefined;
+  if (l) for (const d of l) { // Keil fällt nach Osten; Westkante an der Dachplatte, darunter ist frei
+    const west = d.cx - d.half + DECK_CAP, run = 2 * d.half - DECK_CAP;
+    const p = x > west - r - 1 ? wedgePush(z - d.cz, Math.max(0, x - west + r + 1), y, r, DECK_AISLE, r + 1, run + r + 1, (a) => SIDEWALK_H + (1 - (a - r - 1) / run) * (d.top - SIDEWALK_H)) : null;
+    if (p) return { x: p[1], z: p[0] };
+  }
+  return null;
+}
+
 /** Parkhäuser eines Chunks (Tests, Dev-Helfer). */
 export const decksIn = (kx: number, kz: number): readonly Deck[] => decks.get(`${kx},${kz}`) ?? [];
 
@@ -179,11 +198,12 @@ export function groundHeight(x: number, z: number, y = Infinity): number {
     if (r) { const top = r.ramp.base + r.t * RAMP_H; if (top > t && top <= y + 1.5) return top; }
     return t;
   }
-  const base = isOnBlock(x, z) ? SIDEWALK_H : 0;
+  const base = riverGround(x, z, y) ?? (isOnBlock(x, z) ? SIDEWALK_H : 0);
   const l = decks.size ? decks.get(`${kx},${kz}`) : undefined;
   let best = base;
   if (l) for (const d of l) for (const h of deckHeights(d, x, z)) if (h > best && h <= y + 1.5) best = h; // höchste Fläche, die man erreicht
-  if (ob > best && ob <= y + 1.5) best = ob; // Überführung
+  if (ob > 0 && ob > best && ob <= y + 1.5) best = ob; // Überführung
+  const rg = railGround(x, z); if (rg > 0 && rg > best && rg <= y + 1.5) best = rg; // Bahnübergang, Bahnsteig, Schotterbett
   return best;
 }
 
@@ -193,7 +213,7 @@ function density(i: number, j: number): number {
 }
 
 type Snapshot = Record<string, number>;
-const LOT_LISTS = ['buildings', 'towers', 'trims', 'gables', 'antennas', 'shops', 'roofs', 'awnings', 'labels'] as const;
+const LOT_LISTS = ['buildings', 'towers', 'trims', 'gables', 'antennas', 'shops', 'roofs', 'awnings', 'labels', 'sites'] as const;
 /** Merkt die Längen der Listen, damit ein Grundstück nachträglich geleert werden kann (Baustelle). */
 function snapshot(data: ChunkData): Snapshot {
   const s: Snapshot = {};
@@ -358,14 +378,12 @@ function addConstructionSite(data: ChunkData, cx: number, cz: number, size: numb
   const H = SIDEWALK_H, half = size / 2;
   const P = (x: number, y: number, z: number, w: number, h: number, d: number, color: number) => data.props.push({ x, y, z, w, h, d, color });
   P(cx, H, cz, size, 0.05, size, 0x6b6258); // aufgewühlter Boden
-  // Zaun (Südseite bleibt als Einfahrt offen), abwechselnd gelb/schwarz
+  data.sites.push({ kind: 'build', x: cx, z: cz, w: size, d: size, seed: hashCoords(i, j, 559) });
+  // Bauzaun (Südseite bleibt als Einfahrt offen): hier nur die Hindernisse, Zaun, Kran, Gerüst und Bagger zeichnet lotScene.ts
   const seg = 2;
   for (let t = -half + seg / 2; t < half; t += seg) {
-    const c = Math.round((t + half) / seg) % 2 ? 0xf2c200 : 0x24262a;
-    P(cx + t, H, cz - half, seg, 1.5, 0.1, c); data.colliders.push({ x: cx + t, z: cz - half, r: 0.9, h: 1.5 });
-    P(cx - half, H, cz + t, 0.1, 1.5, seg, c); data.colliders.push({ x: cx - half, z: cz + t, r: 0.9, h: 1.5 });
-    P(cx + half, H, cz + t, 0.1, 1.5, seg, c); data.colliders.push({ x: cx + half, z: cz + t, r: 0.9, h: 1.5 });
-    if (Math.abs(t) > 3) { P(cx + t, H, cz + half, seg, 1.5, 0.1, c); data.colliders.push({ x: cx + t, z: cz + half, r: 0.9, h: 1.5 }); }
+    data.colliders.push({ x: cx + t, z: cz - half, r: 0.9, h: 1.9 }, { x: cx - half, z: cz + t, r: 0.9, h: 1.9 }, { x: cx + half, z: cz + t, r: 0.9, h: 1.9 });
+    if (Math.abs(t) > 3) data.colliders.push({ x: cx + t, z: cz + half, r: 0.9, h: 1.9 });
   }
   // Rohbau: vier Stützen und zwei Decken
   for (const [sx, sz] of [[-4, -4], [4, -4], [-4, 4], [4, 4]]) {
@@ -373,20 +391,14 @@ function addConstructionSite(data: ChunkData, cx: number, cz: number, size: numb
   }
   P(cx, H + 3.4, cz - 1, 9.4, 0.4, 9.4, 0x8d8c88);
   P(cx, H + 7.1, cz - 1, 9.4, 0.4, 9.4, 0x8d8c88);
-  // Kran: Turm, Ausleger, Gegengewicht, Kabine
   const kx = cx + half - 2.2, kz = cz - half + 2.2;
-  P(kx, H, kz, 0.9, 24, 0.9, 0xe8b300); data.colliders.push({ x: kx, z: kz, r: 0.6, h: 24 });
-  P(kx - 6, H + 24, kz, 17, 0.7, 0.7, 0xe8b300);
-  P(kx + 3.2, H + 22.8, kz, 2.2, 1.3, 1.3, 0x555a60);
-  P(kx, H + 24.7, kz, 1.4, 1.5, 1.6, 0x3d4a57);
-  P(kx - 11, H + 18, kz, 0.06, 6.2, 0.06, 0x222222); // Seil
-  P(kx - 11, H + 17.6, kz, 0.9, 0.5, 0.9, 0xc0392b); // Last
+  data.colliders.push({ x: kx, z: kz, r: 0.6, h: 24 });
   // Container und Material
   const cc = [0xb03a2e, 0x1f618d, 0x1e8449, 0xca6f1e][hashCoords(i, j, 557) % 4];
   P(cx - half + 3.6, H, cz + half - 2.4, 6, 2.6, 2.4, cc);
   P(cx - half + 3.6, H + 2.6, cz + half - 2.4, 6, 2.6, 2.4, [0xca6f1e, 0x1e8449, 0xb03a2e, 0x1f618d][hashCoords(i, j, 558) % 4]);
   for (const k of [1.6, 3.6, 5.6]) data.colliders.push({ x: cx - half + k, z: cz + half - 2.4, r: 0.9, h: 5 });
-  P(cx + 5, H, cz + 5.5, 2.4, 1.0, 1.4, 0x8a8f95); // Rohre / Material
+  data.colliders.push({ x: cx + 6.2, z: cz + 5.2, r: 1.0, h: 2.4 }); // Minibagger
   // Leitkegel vor der Einfahrt
   for (let k = -2; k <= 2; k += 2) P(cx + k * 2.5, H, cz + half + 1.2, 0.35, 0.6, 0.35, 0xe5671c);
   // Absperrschranken (rot-weiß) mit Warnleuchten, Baustellen- und Tempo-30-Schild vor der Einfahrt
@@ -429,7 +441,7 @@ function decorateShops(data: ChunkData) {
     const B = (a: number, b: number, y: number, wt: number, dn: number, h: number, color: number) => data.props.push({ ...at(a, b), y: H + y, w: alongX ? dn : wt, d: alongX ? wt : dn, h, color });
     const G = (a: number, b: number, y: number, wt: number, dn: number, h: number, color: number) => data.glows.push({ ...at(a, b), y: H + y, w: alongX ? dn : wt, d: alongX ? wt : dn, h, color });
     const C = (a: number, b: number, r: number, h: number) => data.colliders.push({ ...at(a, b), r, h });
-    data.labels.push({ x: s.x - s.nx * 0.8, z: s.z - s.nz * 0.8, y: H + 3.3, ry: Math.atan2(s.nx, s.nz), w: 3.2, h: 0.8, text: signText, style: look.style });
+    data.labels.push({ x: s.x - s.nx * 0.8, z: s.z - s.nz * 0.8, y: H + 3.64, ry: Math.atan2(s.nx, s.nz), w: 3.2, h: 0.8, text: signText, style: look.style });
 
     if (s.kind === 'food') {
       for (let k = -3; k < 3; k++) { // gestreifte Markise mit Volant
@@ -438,7 +450,7 @@ function decorateShops(data: ChunkData) {
       }
       B(1.95, 0.15, 0, 0.9, 0.12, 1.3, 0x2a2d31); B(1.95, 0.22, 0.85, 0.7, 0.02, 0.1, 0xf2f2e8); B(1.95, 0.22, 0.6, 0.55, 0.02, 0.08, 0xf2c200); B(1.95, 0.22, 0.38, 0.62, 0.02, 0.08, 0xf2f2e8); // Aufsteller mit Menü
       C(1.95, 0.15, 0.5, 1.3);
-      B(0, -0.6, 3.76, 1.5, 0.95, 0.2, 0xe0a458); B(0, -0.6, 3.96, 1.6, 1.0, 0.14, 0x4fa03a); B(0, -0.6, 4.1, 1.5, 0.95, 0.18, 0x5a2e1a); B(0, -0.6, 4.28, 1.5, 0.95, 0.06, 0xf2c200); B(0, -0.6, 4.34, 1.35, 0.9, 0.4, 0xe8b068); // Burger auf dem Schild
+      B(0, -0.6, 4.3, 1.5, 0.95, 0.2, 0xe0a458); B(0, -0.6, 4.5, 1.6, 1.0, 0.14, 0x4fa03a); B(0, -0.6, 4.64, 1.5, 0.95, 0.18, 0x5a2e1a); B(0, -0.6, 4.82, 1.5, 0.95, 0.06, 0xf2c200); B(0, -0.6, 4.88, 1.35, 0.9, 0.4, 0xe8b068); // Burger auf dem Schild
     } else if (s.kind === 'gun') {
       B(2.0, -0.9, 0.5, 1.7, 0.08, 1.7, 0x16181b);
       for (let k = -4; k <= 4; k++) B(2.0 + k * 0.19, -0.82, 0.5, 0.05, 0.05, 1.7, 0x9aa0a6); // Gitterstäbe
@@ -511,8 +523,8 @@ function addParkingLot(data: ChunkData, cx: number, cz: number, size: number, i:
   const stalls = Math.floor((size - 2) / 2.6), x0 = cx - (stalls * 2.6) / 2;
   for (const row of [-1, 1]) {
     const rz = cz + row * 5.4;
-    for (let n = 0; n <= stalls; n++) P(x0 + n * 2.6, H + 0.04, rz, 0.1, 0.01, 5, 0xe8e8e0); // Trennlinien
-    P(cx, H + 0.04, rz + row * 2.5, stalls * 2.6, 0.01, 0.1, 0xe8e8e0); // hintere Linie
+    for (let n = 0; n <= stalls && !covered; n++) P(x0 + n * 2.6, H + 0.04, rz, 0.1, 0.01, 5, 0xe8e8e0); // Trennlinien
+    if (!covered) P(cx, H + 0.04, rz + row * 2.5, stalls * 2.6, 0.01, 0.1, 0xe8e8e0); // hintere Linie
     for (let n = 0; n < stalls; n++) {
       const id = `${i},${j},${lx},${lz},${n},${row}`, seed = hashCoords(i * 31 + n, j * 17 + row, 884);
       if (seed % 100 < 62) data.parking.push({ x: x0 + n * 2.6 + 1.3, z: rz, heading: row < 0 ? 0 : Math.PI, id, seed }); // Nase zur Fahrgasse
@@ -524,22 +536,15 @@ function addParkingLot(data: ChunkData, cx: number, cz: number, size: number, i:
       }
     }
   }
+  data.sites.push({ kind: covered ? 'deck' : 'park', x: cx, z: cz, w: size, d: size, seed: hashCoords(i, j, 887) });
   for (const sx of [-1, 1]) for (const sz of [-1, 1]) { // Bordsteine an den Ecken
     P(cx + sx * (half - 0.4), H, cz + sz * (half - 0.4), 0.8, 0.12, 0.8, 0x8d8b84);
   }
-  if (covered) { // Parkhaus: zwei Ebenen auf Pfeilern, Leuchten und Schild
+  if (covered) { // Parkhaus: zwei Ebenen auf Pfeilern. Den sichtbaren Bau zeichnet `world/deckDetail.ts`; hier stehen Höhen, Hindernisse, Licht und Schilder
     const roofY = H + DECK_RISE - 0.4, A = DECK_AISLE, strip = half - A, top = H + DECK_LEVELS * DECK_RISE;
     const dk = decks.get(`${Math.floor(cx / CHUNK_SIZE)},${Math.floor(cz / CHUNK_SIZE)}`) ?? [];
     dk.push({ cx, cz, half, top }); decks.set(`${Math.floor(cx / CHUNK_SIZE)},${Math.floor(cz / CHUNK_SIZE)}`, dk.filter((d, k) => dk.findIndex((o) => o.cx === d.cx && o.cz === d.cz) === k));
-    for (let lv = 1; lv <= DECK_LEVELS; lv++) for (const s of [-1, 1]) P(cx, H + lv * DECK_RISE - 0.4, cz + s * (A + strip / 2), size, 0.4, strip, 0x8d8c88); // Decken über den Stellplatzreihen
-    P(cx - half + DECK_CAP / 2, top - 0.4, cz, DECK_CAP, 0.4, 2 * A, 0x8d8c88); // Dach am Westende (Rampe endet hier)
-    const steps = 50, len = (2 * half - DECK_CAP) / steps;
-    for (let k = 0; k < steps; k++) { // Rampe als flache Stufen
-      const u = half - (k + 0.5) * len, t = (k + 0.5) / steps;
-      P(cx + u, H, cz, len + 0.02, 0.04 + t * (top - H - 0.04), 2 * A, k % 4 === 0 ? 0x6e7076 : 0x45474c);
-    }
     const wall = (x: number, z: number, w: number, d: number, wy: number) => {
-      P(x, wy, z, w, 0.5, d, 0xc4281c); // rote Brüstung
       const n = Math.max(1, Math.round(Math.max(w, d) / 1.6));
       for (let k = 0; k < n; k++) { // Kollision als Kreisreihe
         const f = (k + 0.5) / n - 0.5;
@@ -562,17 +567,11 @@ function addParkingLot(data: ChunkData, cx: number, cz: number, size: number, i:
       for (const s of [-1, 1]) wall(cx - half + 0.15, cz + s * (A + strip / 2), 0.3, strip, wy); // Westkante der Stellplatzreihen
     }
     for (const px of [-half + 0.4, 0, half - 0.4]) for (const pz of [-half + 0.4, -A - 0.55, A + 0.55, half - 0.4]) {
-      P(cx + px, H, cz + pz, 0.7, top - H - 0.4, 0.7, 0x9b9a95); data.colliders.push({ x: cx + px, z: cz + pz, r: 0.42, h: top - H - 0.4 });
-    }
-    for (let lv = 1; lv <= DECK_LEVELS; lv++) for (const row of [-1, 1]) { // Stellplatzlinien auf den Ebenen
-      const rz = cz + row * 5.4, ly = H + lv * DECK_RISE;
-      for (let n = 0; n <= stalls; n++) { const lx3 = x0 + n * 2.6; if (lx3 > cx - half + 0.5) P(lx3, ly, rz, 0.1, 0.01, 5, 0xe8e8e0); }
-      P(cx, ly, rz + row * 2.5, stalls * 2.6, 0.01, 0.1, 0xe8e8e0);
+      data.colliders.push({ x: cx + px, z: cz + pz, r: 0.42, h: top - H - 0.4 });
     }
     for (let lv = 0; lv < DECK_LEVELS; lv++) for (const lx2 of [-4.5, 4.5]) for (const s of [-1, 1]) data.glows.push({ x: cx + lx2, y: roofY - 0.05 + lv * DECK_RISE, z: cz + s * 6.2, w: 1.8, h: 0.08, d: 0.3, color: 0xfff4d0 });
-    data.labels.push({ x: cx, y: top - 0.7, z: cz + half + 0.22, ry: 0, w: 4.4, h: 0.85, text: 'PARKHAUS', style: 'shopdealer' });
+    data.labels.push({ x: cx, y: top - 0.7, z: cz + half + 0.3, ry: 0, w: 4.4, h: 0.85, text: 'PARKHAUS', style: 'shopdealer' });
     data.labels.push({ x: cx + half + 0.2, y: H + 3.3, z: cz, ry: Math.PI / 2, w: 5, h: 0.62, text: 'AUFFAHRT EBENEN 1-2', style: 'poster' }); // Schild an der Rampeneinfahrt (über der Rampe aufgehängt)
-    P(cx + half + 0.1, H + 2.95, cz, 0.12, 0.95, 5.4, 0x2a3a44); // Schildträger quer über der Einfahrt
   }
   data.labels.push({ x: cx + half - 0.6, y: H + 2.4, z: cz + half + 0.3, ry: 0, w: 1.0, h: 1.0, text: 'P', style: 'parking' });
   P(cx + half - 0.6, H, cz + half + 0.3, 0.1, 2.0, 0.1, 0x6a7077);
@@ -593,7 +592,7 @@ function edgeWalk(data: ChunkData, x0: number, z0: number, alongX: boolean) {
 export function generateChunk(cx: number, cz: number): ChunkData {
   const data: ChunkData = {
     cx, cz, kind: 'city', buildings: [], towers: [], blocks: [], lamps: [], trees: [], dashes: [], roofs: [],
-    crosswalks: [], awnings: [], signals: [], trims: [], gables: [], antennas: [], shops: [], parking: [], props: [], glows: [], busStops: [], colliders: [], labels: [],
+    crosswalks: [], awnings: [], signals: [], trims: [], gables: [], antennas: [], shops: [], parking: [], props: [], glows: [], busStops: [], colliders: [], labels: [], sites: [],
   };
   if (!isCityChunk(cx, cz)) { data.kind = 'wild'; fillWild(data, cx, cz); separateTops(data, SIDEWALK_H); return data; }
   const rng = makeRng(hashCoords(cx, cz));
@@ -705,7 +704,7 @@ export function generateChunk(cx: number, cz: number): ChunkData {
           const bzc = isL ? bzc0 - lsign * dFull * 0.225 : bzc0;
           const palColor = DS.palette[Math.floor(rng() * DS.palette.length)];
           const color = lmk ? GLASS_COLORS[hashCoords(i * 2 + lx, j * 2 + lz, 5004) % GLASS_COLORS.length] : palColor;
-          data.buildings.push({ x: bxc, z: bzc, w, d, h, color });
+          data.buildings.push({ x: bxc, z: bzc, w, d, h, color, row: true });
           // Hausnummer (gerade/ungerade Straßenseite) und Werbetafel, nur aus Positions-Hashes (kein Zufallsstrom)
           {
             const hh = hashCoords(i * 2 + lx, j * 2 + lz, 31);
@@ -713,8 +712,8 @@ export function generateChunk(cx: number, cz: number): ChunkData {
             const put = (x: number, y: number, z: number, ry: number, ww: number, hgt: number, text: string, style: Label['style']) => data.labels.push({ x, y, z, ry, w: ww, h: hgt, text, style });
             const fx = (lx === 0 ? -1 : 1), fz = (lz === 0 ? -1 : 1);
             const numFor = (along: number, slot: number, positive: boolean) => `${mod(along, 9) * 10 + slot * 4 + (positive ? 2 : 1)}`;
-            if (faceX) put(bxc + fx * (w / 2 + 0.04), SIDEWALK_H + 2.3, bzc + 1.5, fx > 0 ? Math.PI / 2 : -Math.PI / 2, 0.9, 0.11, numFor(j, lz, fx > 0), 'number');
-            else put(bxc + 1.5, SIDEWALK_H + 2.3, bzc + fz * (d / 2 + 0.04), fz > 0 ? 0 : Math.PI, 0.9, 0.11, numFor(i, lx, fz > 0), 'number');
+            if (faceX) put(bxc + fx * (w / 2 + 0.04), SIDEWALK_H + 2.72, bzc + 1.5, fx > 0 ? Math.PI / 2 : -Math.PI / 2, 0.9, 0.11, numFor(j, lz, fx > 0), 'number');
+            else put(bxc + 1.5, SIDEWALK_H + 2.72, bzc + fz * (d / 2 + 0.04), fz > 0 ? 0 : Math.PI, 0.9, 0.11, numFor(i, lx, fz > 0), 'number');
             if (!isL && h > 8 && hashCoords(i * 2 + lx, j * 2 + lz, 32) % 5 === 0) {
               const text = BANNERS[hashCoords(i * 2 + lx, j * 2 + lz, 33) % BANNERS.length];
               if (!faceX) put(bxc + fx * (w / 2 + 0.05), SIDEWALK_H + 5.2, bzc, fx > 0 ? Math.PI / 2 : -Math.PI / 2, Math.min(d * 0.7, 5), 0.62, text, 'poster');
@@ -724,8 +723,8 @@ export function generateChunk(cx: number, cz: number): ChunkData {
           if (isL) {
             const wd = dFull * 0.45 + 0.5, ww = w * 0.5, wh = Math.max(5, h * (0.45 + drng() * 0.25));
             const wx = bxc + wsx * w * 0.25, wz = bzc0 + lsign * (dFull * 0.275 - 0.25);
-            data.buildings.push({ x: wx, z: wz, w: ww, d: wd, h: wh, color });
-            data.trims.push({ x: wx, z: wz, w: ww + 0.3, d: wd + 0.3, y: SIDEWALK_H, h: 0.7, color: darken(color, 0.7) });
+            data.buildings.push({ x: wx, z: wz, w: ww, d: wd, h: wh, color, row: true });
+            data.trims.push({ x: wx, z: wz, w: ww + 0.3, d: wd + 0.3, y: SIDEWALK_H, h: 0.12, color: darken(color, 0.7) });
             data.trims.push({ x: wx, z: wz, w: ww + 0.5, d: wd + 0.5, y: SIDEWALK_H + wh - 0.5, h: 0.5, color: darken(color, 0.7) });
           }
 
@@ -752,7 +751,7 @@ export function generateChunk(cx: number, cz: number): ChunkData {
 
           // Zierrat: Sockel, Gesims bzw. Satteldach, Antenne
           const dark = darken(color, 0.7);
-          data.trims.push({ x: bxc, z: bzc, w: w + 0.3, d: d + 0.3, y: SIDEWALK_H, h: 0.7, color: dark });
+          data.trims.push({ x: bxc, z: bzc, w: w + 0.3, d: d + 0.3, y: SIDEWALK_H, h: 0.12, color: dark });
           if (hBase < 16 && topY === SIDEWALK_H + h && data.roofs.length === roofsBefore && drng() < 0.6 && !lmk) {
             const rot: 0 | 1 = w >= d ? 0 : 1;
             const ridge = Math.min(w, d) * (0.22 + drng() * 0.12);
@@ -781,7 +780,7 @@ export function generateChunk(cx: number, cz: number): ChunkData {
           if (rng() < 0.45 && !isL) {
             const face = Math.floor(rng() * 4);
             const color2 = AWNING_COLORS[Math.floor(rng() * AWNING_COLORS.length)];
-            const y = SIDEWALK_H + 3.4;
+            const y = SIDEWALK_H + Math.min(2.72, h - 1.6); // unter dem Namensschild der Ladenzeile
             if (face === 0) data.awnings.push({ x: bxc + w / 2 + 0.6, z: bzc, w: 1.2, d: d * 0.75, y, color: color2 });
             else if (face === 1) data.awnings.push({ x: bxc - w / 2 - 0.6, z: bzc, w: 1.2, d: d * 0.75, y, color: color2 });
             else if (face === 2) data.awnings.push({ x: bxc, z: bzc + d / 2 + 0.6, w: w * 0.75, d: 1.2, y, color: color2 });
@@ -864,9 +863,11 @@ export function generateChunk(cx: number, cz: number): ChunkData {
   carveHub(data, cx, cz);
   carveBusStation(data, cx, cz);
   carveRiver(data, cx, cz);
+  data.sites = data.sites.filter((s) => data.props.some((p) => p.x === s.x && p.z === s.z && p.h < 0.06)); // Bahn und Fluss haben das Grundstück geräumt
   addFootbridges(data, cx, cz);
   carveTram(data);
   clearRailTrees(data); // zuletzt: kein Baum auf den Gleisen
+  clearRamps(data);
   // Bäume nicht vor Ladentüren (Zugang, Aufwachpunkt und Kamerablick frei halten)
   if (data.shops.length) data.trees = data.trees.filter((t) => !data.shops.some((sh) => Math.hypot(t.x - sh.x, t.z - sh.z) < DOOR_TREE_CLEAR));
   // Hindernisse aus bestehenden Listen ableiten
@@ -1108,14 +1109,24 @@ function decorateRoads(data: ChunkData, cx: number, cz: number) {
  */
 /**
  * Gleiskörper der Straßenbahn freiräumen (nach allen Straßendetails, kein Zufall): Mittelstreifen, Verkehrsinseln,
- * Schilder und Bäume in der Straßenmitte der Strecke weg; den Gleiskörper selbst zeichnet `trains/tram.ts`.
+ * Schilder und Bäume in der Straßenmitte der Strecke weg; den Gleiskörper selbst zeichnet `trains/tramTrack.ts`.
+ * Bäume neben den Masten und Möbel auf den Haltestellen weichen ebenfalls.
  */
 function carveTram(data: ChunkData) {
   const x0 = data.cx * CHUNK_SIZE, z0 = data.cz * CHUNK_SIZE;
   if (tramDistance(x0 + CHUNK_SIZE / 2, z0 + CHUNK_SIZE / 2) > CHUNK_SIZE) return; // Chunk liegt weit weg
   filterProps(data, (p) => !inTramCorridor(p.x, p.z, Math.min(2.4, Math.min(p.w, p.d) / 2 + 0.2)));
   data.colliders = data.colliders.filter((c) => c.r <= 0 || !inTramCorridor(c.x, c.z, c.r + 0.2));
-  data.trees = data.trees.filter((t) => !inTramCorridor(t.x, t.z, 0.8));
+  data.dashes = data.dashes.filter((d) => !inTramCorridor(d.x, d.z, 0.2));
+  const masts = TRAM_MASTS.map((s) => tramBeside(s, TRAM_MAST_SIDE));
+  data.trees = data.trees.filter((t) => !inTramCorridor(t.x, t.z, 0.8) && !masts.some((m) => Math.hypot(m.x - t.x, m.z - t.z) < 1.8));
+  const atStop = (o: { x: number; z: number }) => TRAM_STOP_SPOTS.some((s) => {
+    const dx = o.x - s.x, dz = o.z - s.z, sn = Math.sin(s.heading), c = Math.cos(s.heading), side = dx * c - dz * sn;
+    return Math.abs(dx * sn + dz * c) < 5.6 && side < 0.7 && side > -1.7;
+  });
+  filterProps(data, (p) => Math.max(p.w, p.d) > 3.2 || !atStop(p));
+  data.colliders = data.colliders.filter((c) => c.r <= 0 || c.r > 1 || !atStop(c));
+  data.trees = data.trees.filter((t) => !atStop(t));
 }
 
 function characterStreets(data: ChunkData, cx: number, cz: number) {

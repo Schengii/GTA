@@ -79,6 +79,36 @@ function footPlanFor(ni: number, nj: number, ti: number, tj: number): BridgePlan
   return null;
 }
 
+/** Überführung, auf deren Deck (x, z) in Höhe y liegt, mit Laufrichtung (Standard: zum näheren Ende); sonst null. */
+export function bridgeAt(x: number, z: number, y: number, dir?: 1 | -1): { plan: BridgePlan; s: number } | null {
+  const o = overpassCenter(0, 0), ci = Math.round((x - o.x) / CELL), cj = Math.round((z - o.z) / CELL);
+  for (let i = ci - 1; i <= ci + 1; i++) for (let j = cj - 1; j <= cj + 1; j++) {
+    if (i !== ci && j !== cj) continue;
+    const axis = overpassAxis(i, j), c = overpassCenter(i, j);
+    if (!axis) continue;
+    const s = axis === 'z' ? z - c.z : x - c.x, lat = axis === 'z' ? x - c.x : z - c.z, h = profileAt(s);
+    if (Math.abs(lat) > OP.half + 0.3 || h < 0.6 || Math.abs(h - y) > 1.3) continue;
+    return { plan: bridgePlanOn(i, j, axis, lat < 0 ? -1 : 1, dir ?? (s < 0 ? -1 : 1)), s };
+  }
+  return null;
+}
+
+/** Plan für einen Gang über die Überführung (i, j) auf der Seite `side` in Richtung `dir`. */
+export function bridgePlanOn(i: number, j: number, axis: 'x' | 'z', side: -1 | 1, dir: 1 | -1): BridgePlan {
+  const across = 2 * (axis === 'z' ? i : j) + (side < 0 ? 1 : 2), from = 2 * (axis === 'z' ? j : i) + (dir === 1 ? 0 : 3);
+  return (axis === 'z' ? bridgePlanFor(across, from, across, from + dir) : bridgePlanFor(from, across, from + dir, across))!;
+}
+
+/** Überführungen mit Mitte höchstens `r` m von (x, z). */
+export function bridgesNear(x: number, z: number, r: number): { i: number; j: number; axis: 'x' | 'z'; x: number; z: number }[] {
+  const o = overpassCenter(0, 0), ci = Math.round((x - o.x) / CELL), cj = Math.round((z - o.z) / CELL), n = Math.ceil(r / CELL), out = [];
+  for (let i = ci - n; i <= ci + n; i++) for (let j = cj - n; j <= cj + n; j++) {
+    const c = overpassCenter(i, j), axis = Math.hypot(c.x - x, c.z - z) <= r ? overpassAxis(i, j) : null;
+    if (axis) out.push({ i, j, axis, x: c.x, z: c.z });
+  }
+  return out;
+}
+
 /** Startwert von s (Abstand zur Brückenmitte längs der Achse) beim Betreten. */
 export const boardS = (plan: BridgePlan) => -plan.dir * plan.reach;
 

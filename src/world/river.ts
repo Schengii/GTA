@@ -6,8 +6,10 @@ const RAIL_Z_LAST = RAIL_Z + 18;
 import type { ChunkData, Prop } from './city';
 
 /**
- * Stadtfluss: Eine Blockspalte (Spalte RIVER_I) von RIVER_J0 bis RIVER_J1 gehört dem Fluss. Das Wasser liegt als flache Platte
- * zwischen Kaimauern in den Blöcken; die Querstraßen (Lücken zwischen den Blöcken) sind die Brücken, mit Brüstungen am Wasserrand.
+ * Stadtfluss: Eine Blockspalte (Spalte RIVER_I) von RIVER_J0 bis RIVER_J1 gehört dem Fluss. Das Flussbett ist abgesenkt: Asphalt und
+ * Gehweg sind dort im Shader ausgespart (`RIVER_HOLE` in render/materials.ts), man sieht die Meeresfläche auf `SEA_LEVEL`. Die
+ * Querstraßen sind Bogenbrücken, unter denen das Wasser durchläuft (`riverBridge`). Kaimauern, Treppen, Geländer, Bögen und Boote
+ * zeichnet `world/riverScene.ts` (nachgeladen); hier stehen Maße, Hindernisse, Bodenhöhe, Balustraden und die Promenade.
  * Die Bahn quert den Fluss im Block RAIL_J auf ihrem Damm. Alles deterministisch ohne Zufallsstrom (kommt nach der übrigen Stadt).
  */
 export const RIVER_I = 6;
@@ -18,11 +20,12 @@ export const RIVER_W = 30;
 /** Abstand der Brüstungen zur Blockkante: dazwischen liegen Gehweg und Brückenzufahrt (Fußgängerknoten bei 0,75 m). */
 export const BRIDGE_INSET = 2.8;
 const H = 0.25;
-const WATER_TOP = 0.34;
-/** Halbe Breite des Einstiegs in der Kaimauer (m). */
-const STEP_HALF = 2.4;
-/** Höhe, auf der man im Wasser schwimmt. */
-export const RIVER_SWIM_Y = 0.12;
+/** Halbe Breite des Einstiegs in der Kaimauer, Länge und Steigung der Treppe ins Wasser (m). */
+export const STEP_HALF = 2.4, STEP_LEN = 2.8, STEP_SLOPE = 0.8;
+/** Bodenhöhe im Fluss: tief genug zum Schwimmen (`SEA_LEVEL` − 0,7). */
+export const RIVER_FLOOR = -2.2;
+/** Blöcke mit offener Bogenbrücke zum nächsten Block (nicht am Gleisdamm und nicht am Flussende). */
+export const riverBridge = (j: number) => j >= RIVER_J0 && j < RIVER_J1 && j !== RAIL_J;
 
 /** Wasserfläche im Weltraum: x-Bereich und z-Bereich eines Flussblocks j (ohne Brückenzufahrten). */
 export function riverBlockWater(j: number) {
@@ -47,6 +50,16 @@ export function riverBlocks() {
     if (j === RAIL_J) { out.push({ ...w, z1: RAIL_Z - 3.4 }); if (w.z1 > RAIL_Z_LAST + 4.4) out.push({ ...w, z0: RAIL_Z_LAST + 3.4 }); } else out.push(w);
   }
   return out;
+}
+
+/** Boden des Flusses an (x, z): Treppe, Wasser oder (für Schwimmer, `y` unter der Fahrbahn) unter den Brücken; null = fester Boden. */
+export function riverGround(x: number, z: number, y = Infinity): number | null {
+  const bx = RIVER_I * CELL, x0 = bx + (BLOCK - RIVER_W) / 2, x1 = x0 + RIVER_W;
+  if (x < x0 || x > x1) return null;
+  const j = Math.floor(z / CELL);
+  if (!inCityRiver(x, z)) return y < -0.6 && ((z - j * CELL > BLOCK / 2 && riverBridge(j)) || (z - j * CELL < BLOCK / 2 && riverBridge(j - 1) && j <= RIVER_J1)) ? RIVER_FLOOR : null;
+  const w = riverBlockWater(j), zm = (w.z0 + (j === RAIL_J ? RAIL_Z - 3.4 : w.z1)) / 2, d = Math.min(x - x0, x1 - x);
+  return Math.abs(z - zm) < STEP_HALF && d < STEP_LEN ? Math.max(RIVER_FLOOR, H - d * STEP_SLOPE) : RIVER_FLOOR;
 }
 
 export function carveRiver(data: ChunkData, cx: number, cz: number) {
@@ -77,9 +90,13 @@ export function carveRiver(data: ChunkData, cx: number, cz: number) {
       data.labels = data.labels.filter((o) => !inside(o.x, o.z));
       data.lamps = data.lamps.filter((o) => !inside(o.x, o.z));
       data.stations = (data.stations ?? []).filter((o) => !inside(o.x, o.z));
-      P(mx, H, mz, BLOCK - 2, 0.04, BLOCK - 2, 0xb3aa98); // Promenade
     }
     const w = riverBlockWater(j);
+    if (!rail) { // Promenade: Streifen um das Wasser herum
+      const a = bx + 1, b = bx + BLOCK - 1, c = bz + 1, d = bz + BLOCK - 1;
+      P((a + w.x0) / 2, H, mz, w.x0 - a, 0.04, d - c, 0xb3aa98); P((b + w.x1) / 2, H, mz, b - w.x1, 0.04, d - c, 0xb3aa98);
+      P(mx, H, (c + w.z0) / 2, RIVER_W, 0.04, w.z0 - c, 0xb3aa98); P(mx, H, (d + w.z1) / 2, RIVER_W, 0.04, d - w.z1, 0xb3aa98);
+    }
     const wm = (w.x0 + w.x1) / 2, ws = RIVER_W;
     const south = w.z1 > RAIL_Z_LAST + 4.4; // südlich des Damms bleibt bei drei Gleisen kein Wasser, nur die Mauer
     const zs: [number, number][] = rail ? [[w.z0, RAIL_Z - 3.4], ...(south ? [[RAIL_Z_LAST + 3.4, w.z1] as [number, number]] : [])] : [[w.z0, w.z1]];
@@ -88,14 +105,10 @@ export function carveRiver(data: ChunkData, cx: number, cz: number) {
       for (let x = w.x0 - 0.5; x <= w.x1 + 0.5; x += 1.2) data.colliders.push({ x, z: w.z1 + 0.35, r: 0.6, h: 1.0 });
     }
     for (const [z0, z1] of zs) {
-      const zm = (z0 + z1) / 2, zl = z1 - z0;
-      P(wm, H, zm, ws, WATER_TOP - H, zl, 0x2c6a8c); // Wasser
-      P(wm, WATER_TOP, zm, ws - 4, 0.012, zl - 3, 0x4f93b5); // hellere Mitte (Strömung)
-      for (const sx of [w.x0 - 0.35, w.x1 + 0.35]) { // Kaimauer links und rechts mit einem Einstieg (Stufen) in der Mitte
-        const a = z0 - 0.35, b = z1 + 0.35;
-        P(sx, H, (a + zm - STEP_HALF) / 2, 0.7, 0.75, zm - STEP_HALF - a, 0x8c8a84);
-        P(sx, H, (b + zm + STEP_HALF) / 2, 0.7, 0.75, b - zm - STEP_HALF, 0x8c8a84);
-        P(sx, H, zm, 0.7, 0.07, STEP_HALF * 2, 0xa9a69e); // Einstiegsstufe
+      const zm = (z0 + z1) / 2;
+      for (const sx of [w.x0 - 0.35, w.x1 + 0.35]) { // Geländer links und rechts (gezeichnet in riverScene.ts) mit einer Treppe in der Mitte
+        const px = sx + Math.sign(sx - wm) * 0.75; // Poller: hält Autos von der Treppe fern
+        P(px, H, zm, 0.26, 0.85, 0.26, 0x2e3338); data.colliders.push({ x: px, z: zm, r: 0.2, h: 0.9 });
         for (let z = z0 + 1; z < z1; z += 1.2) if (Math.abs(z - zm) > STEP_HALF + 0.3) data.colliders.push({ x: sx, z, r: 0.95, h: 0.8 });
       }
       for (const sz of [z0 - 0.35, z1 + 0.35]) { // Stirnseite = Brüstung der Brücke bzw. Gleisdamm
@@ -114,7 +127,7 @@ export function carveRiver(data: ChunkData, cx: number, cz: number) {
             data.glows.push({ x: px, y: H + 4.62, z: sz, w: 0.34, h: 0.36, d: 0.34, color: 0xffe2a0 });
           }
         }
-        for (let x = w.x0 - 0.5; x <= w.x1 + 0.5; x += 1.2) data.colliders.push({ x, z: sz, r: 0.95, h: 1.0 });
+        for (let x = w.x0 - 0.5; x <= w.x1 + 0.5; x += 1.2) data.colliders.push({ x, z: sz, r: 0.95, h: 0.85, y: H + 0.15 }); // etwas höher: Schwimmer kommen unter der Brücke durch
       }
     }
     // Promenade: Laternen, Bänke, Bäume entlang beider Ufer (feste Abstände)
@@ -136,12 +149,6 @@ export function carveRiver(data: ChunkData, cx: number, cz: number) {
         if (rail && z > RAIL_Z - 6 && z < RAIL_Z_LAST + 6) continue;
         data.trees.push({ x: px + side * 3.4, z, s: 0.9 + (t * 7 % 1) * 0.4, kind: 1 });
       }
-    }
-    // Ruderboote auf dem Wasser
-    if ((j + 100) % 3 === 0 && !rail) for (const [dx, dz, rot] of [[-5, -8, 0], [6, 9, 1]] as const) {
-      const bxm = wm + dx, bzm = mz + dz;
-      P(bxm, WATER_TOP, bzm, rot ? 3.6 : 1.5, 0.35, rot ? 1.5 : 3.6, 0x8a4a2c);
-      P(bxm, WATER_TOP + 0.3, bzm, rot ? 3.2 : 1.1, 0.06, rot ? 1.1 : 3.2, 0xb8946a);
     }
   }
 }

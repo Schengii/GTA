@@ -4,6 +4,67 @@ Format nach [Keep a Changelog](https://keepachangelog.com/de/1.1.0/). Versionen 
 
 ## [Unreleased]
 
+### Brücken: Fehler behoben
+- Rampen, Brückentreppen und Parkhausrampen sind jetzt massiv: Man kann nicht mehr darunter hineinlaufen und oben herausspringen, auch nicht unter den Flussbrücken im Umland.
+- Passanten auf Überführungen sind echte Passanten: Man kann sie überfahren, treffen und ausrauben, und der Rettungsdienst kümmert sich. Die Geländer-Hitbox ragt nicht mehr auf den Gehweg.
+- Autos auf der Brücke lassen sich nicht mehr von unten aufschließen; Polizisten springen nicht mehr durch das Deck.
+
+### Zielmarker
+- Dezente Marker statt breiter Lichtsäulen: schmaler, wandernder Ring mit niedrigem Lichtsaum am Boden. Ein dünner Strahl zeigt den Weg nur aus der Ferne und blendet beim Näherkommen aus.
+- Gilt für Story, Nebenaufträge, Missionen, Rennen, Taxi, Einsatzfahrten (jetzt rot wie auf der Karte), Lieferungen und Bankraub.
+
+### Straßenbahn, Parkhäuser, Brücken, Ampeln
+- Straßenbahn: Rillenschienen bündig im Asphalt, Rasengleis mit Betonbalken, gepflasterte Haltestellenbereiche mit Haltlinie für Autos; Kettenfahrleitung mit Auslegern, Isolatoren und Eckmasten; eigene Fahrsignale (Balken und Punkt) über der Spur, die zur Ampel passen.
+- Bahnen der Linie 4 mit Zielanzeige und nächstem Halt, spiegelndem Lack, Fahrgästen, beleuchteten Türen und Dachblende.
+- Haltestellen: eine Wartehalle aus Glas statt zweier ineinander stehender Häuschen, Leuchtplakat, Netzplan, Haltestellenname und Automat. Die Tafel zeigt die wirkliche Ankunft der nächsten Bahn.
+- Parkhäuser mit glatter Rampe statt Stufen, Betonbrüstung mit Geländer, Lamellenfassade, farbigen Ebenen, Einfahrt mit Höhenbegrenzung und Schranke, nachts beleuchtet.
+- Fußgängerbrücken als Stahlfachwerk mit Tonnendach, glatten Treppenwangen und Handläufen; Überführungen mit Lagern, Fallrohren, Leitmarken, Höhenschildern und Licht unter der Platte.
+- Ampeln mit runden Linsen, Schuten und Kontrastblende.
+
+### Dächer, Flughafen, Schrottplatz, Baustellen
+- Flachdächer mit Attika, Kies, Bitumenbahnen oder Begrünung, dazu Klimageräte, Solarmodule, Schornsteine, Lichtkuppeln, Satellitenschüsseln und Dachterrassen.
+- Flughafen: Terminal mit Glasfassade und geschwungenem Dach (nachts erleuchtet), Hallen aus Trapezblech mit Schiebetoren, Tower mit Glaskanzel und Umgang, befestigte Flächen statt Sand.
+- Schrottplatz mit ausgeschlachteten Autos, Greiferkran, Schrotthaufen, Presspaketen und Reifenstapeln; Baustellen mit Gitterkran, Bauzaun, Gerüst, Bagger und Schalung.
+- Offene Parkplätze mit Hecken, Pfeilen und Parkscheinautomat. Wo eine Fußgängerbrücke ein Haus verdrängt hat, liegt jetzt ein kleiner Platz mit Beet und Bänken; schwebende Gesimse und Dächer entfernter Häuser sind weg.
+
+### Stadtfluss
+- Der Fluss liegt jetzt tiefer zwischen gemauerten Kaimauern, mit Geländern, Rettungsringen und breiten Treppen ins Wasser.
+- Die Querstraßen sind steinerne Bogenbrücken: Das Wasser läuft darunter durch, und man kann hindurchschwimmen.
+- Echtes Wasser mit Wellen und Himmelsspiegelung, nachts spiegeln sich die Laternen. Ruderboote und zwei Ausflugsschiffe schaukeln am Kai.
+
+### Landschaft im Umland
+- Hügelland mit Äckern (Getreide, Raps, Pflanzreihen, Furchen), gemähten Wiesen mit Strohballen und Hecken an den Grenzen.
+- Dichtere Wälder mit dunklerem Boden, Büsche, Felsen in Gruppen; Gras, Getreide und Wüstengras wiegen sich nah am Spieler im Wind.
+- Landstraßen mit Schotterbankett und Leitpfosten; neue Kakteen und Palmen mit gebogenem Stamm und Wedeln.
+- Boden ohne Kachelmuster aus der Nähe.
+
+### Nacht auf Straßenhöhe
+- Schaufenster und Haustürlampen werfen Licht auf den Gehweg, Laternen beleuchten auch Hauswände und Bodenplatten.
+- Nächte insgesamt etwas heller, schwaches Streulicht der Laternen bis zur Blockmitte.
+
+### Erdgeschosse und Gehwege
+- Gewöhnliche Häuser haben Läden mit lesbaren Namen, Türen und Schaufenstern mit räumlicher Auslage (Lebensmittel, Mode, Bücher und Technik, Dienstleistung), manche mit Rollladen; Wohnhäuser haben Haustüren und Fenster mit Vorhängen. Nachts leuchten Läden und Schilder.
+- Wachen, Krankenhaus, Gefängnis, Militärbasis und Läden mit eigener Tür tragen keine bunten Fantasieschilder mehr.
+- Gehwege mit Granitbordstein, Kleinpflasterstreifen und Platten im Halbverband.
+
+### Grafikfehler aus dem Rundgang
+- Überführungen: glatte Rampen mit Gehweg, Bordstein, Geländer und Markierung statt Stufen.
+- Ladenschilder hängen über dem Vordach und sind ganz lesbar.
+- Meer: Lichtfunken zufällig verteilt statt im Raster.
+- Große helle Bodenflächen brennen mittags nicht mehr zu Weiß aus und haben Plattenfugen.
+- Bäume vor der Kamera werden sauber ausgeschnitten statt als Punktmuster gezeichnet.
+
+### Bahn: neue Grafik
+- Gleise mit echtem Schienenprofil, Betonschwellen und Schotter; Überleitstelle mit zwei Weichen östlich des Hauptbahnhofs (Zungen, Herzstück, Radlenker, Stellantrieb).
+- Oberleitung mit Auslegermasten, Isolatoren, durchhängendem Tragseil und Endabspannung, jetzt auch über der Ringbahn.
+- Bahnübergänge ohne Stufe: Anrampung, Platten zwischen den Schienen, Haltelinien; Halbschranke mit Antrieb, Gegengewicht und Leuchten, Andreaskreuz mit rotem Wechselblinklicht. Erst blinkt es, dann senkt sich der Baum. Auch der Übergang am östlichen Stadtrand (Gleis 2) hat Schranken.
+- Bahnsteige auf Einstiegshöhe mit Treppen, Dach, Leitstreifen, Bänken, Automaten, Fahrplanvitrinen, Trennmülleimern und Uhren mit der Spielzeit.
+- Anzeigetafeln auf allen Bahnsteigen: Gleis, Linie, Ziel, Zwischenhalte, Wartezeit, Hinweiszeile.
+- Ein- und Ausfahrsignale rechts vom Gleis, die nach dem Zugverkehr rot, gelb oder grün zeigen.
+- Züge: Zielanzeige vorn und seitlich, Doppelscheinwerfer, Kupplung, Scheibenwischer, Wagennummern, Trittstufen; Scheiben spiegeln den Himmel, der Lichtkegel läuft weich aus.
+- Ringbahn: Viadukt mit Hohlkasten und Pfeilern, Rampe zwischen Stützmauern, neue Bahnsteige mit Glasrückwand und Aufzugturm.
+- Behoben: Autos hielten westlich des Hauptbahnhofs 9 m zu weit hinten; Möbel und Bäume im Gleisbereich der Übergänge.
+
 ### Wachen und Kollegen
 - Einsätze nahe einer Wache starten dort sichtbar, wenn der Spieler in der Nähe ist: Polizisten kommen aus der Tür, steigen am Stellplatz ein und setzen rückwärts aus; Feuerwehr und Rettungswagen rollen aus dem Tor (Rettung auch aus dem Krankenhaus). Nach dem Einsatz fahren sie dorthin zurück, der Streifenwagen parkt wieder und die Besatzung geht hinein.
 - Polizisten können von Streifenwagen der Kollegen überfahren werden (nie vom eigenen Wagen) und von deren Schüssen getroffen werden. Das erhöht die Fahndung nicht, auch Panzergranaten zählen nicht mehr gegen den Spieler.

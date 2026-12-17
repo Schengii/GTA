@@ -114,3 +114,24 @@ export const TRAM_STOP_SPOTS: readonly { x: number; z: number; heading: number }
   const p = tramPoint(st.s);
   return { x: p.x - Math.cos(p.heading) * TRAM_STOP_SIDE, z: p.z + Math.sin(p.heading) * TRAM_STOP_SIDE, heading: p.heading };
 });
+
+/** Abstand der Fahrleitungsmasten von der Gleismitte (rechter Gehweg) und ihre Lage zwischen zwei Kreuzungsmitten (m). */
+export const TRAM_MAST_SIDE = 7.75, TRAM_MAST_AT = [15.5, CELL - 15.5] as const;
+/** Punkt seitlich der Strecke: `right` Meter rechts der Fahrtrichtung. */
+export function tramBeside(s: number, right: number): TramPoint {
+  const p = tramPoint(s);
+  return { x: p.x - Math.cos(p.heading) * right, z: p.z + Math.sin(p.heading) * right, heading: p.heading };
+}
+/** Fahrleitungsmasten auf den Geraden: Bogenlänge je Mast (zwei je Block). */
+export const TRAM_MASTS: readonly number[] = TRAM_SEGS.flatMap((g) => {
+  if (g.kind !== 'line') return [];
+  const out: number[] = [];
+  for (let c = 0; c * CELL < g.len + 2 * TRAM_R - 1; c++) for (const t of TRAM_MAST_AT) out.push(g.s0 + c * CELL + t - TRAM_R);
+  return out;
+});
+/** Eckmasten an den Außenecken der Bögen. */
+export const TRAM_CORNER_MASTS: readonly { x: number; z: number; seg: TramSeg }[] = TRAM_SEGS.flatMap((g) => {
+  if (g.kind !== 'arc') return [];
+  const m = tramPoint(g.s0 + g.len / 2), dx = m.x - g.cx, dz = m.z - g.cz, d = Math.hypot(dx, dz);
+  return [{ x: g.cx + (dx / d) * 22.2, z: g.cz + (dz / d) * 22.2, seg: g }];
+});

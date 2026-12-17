@@ -7,7 +7,7 @@ import { createHuman, randomLook, type Human } from '../npc/human';
 import { pathAt } from '../world/ringLine';
 import type { RingLike } from './ringTrain';
 
-const PLATFORM_HALF = 24, TOP = 0.62, SPEED = 1.6, NEAR = 110, FAR = 170;
+const PLATFORM_HALF = 24, TOP = 0.65, SPEED = 1.6, NEAR = 110, FAR = 170;
 const rnd = (a: number, b: number) => a + Math.random() * (b - a);
 
 type State = 'wait' | 'board' | 'leave';
