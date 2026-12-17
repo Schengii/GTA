@@ -109,6 +109,7 @@ import type { TrainSystem, TrainCar, boardableCar } from './trains/train';
 import { HUB, SERVICES, STATIONS, TRACK_ZS, serviceDest, railState } from './world/rail';
 import type { TramCar, TramSystem } from './trains/tram';
 import type { RingCar, RingLike, RingTrain } from './trains/ringTrain';
+import { connectionText } from './trains/connections';
 import type { RegionTrain } from './trains/regionTrain';
 import type { BusinessRun, Foe } from './gameplay/businessWiring';
 import type { Business, BusinessSave } from './gameplay/business';
@@ -303,12 +304,18 @@ function loadTrams() {
 }
 void loadTrams().catch(() => {});
 void loadTrams().then(() => retryLoad(() => import('./trains/tramPassengers'))).then((m) => { tramPax = new m.TramPassengers(scene); }).catch(() => {});
+/** Durchsage im Ring- oder Regionalzug; bei Ankunft kommen die Anschlüsse der anderen Linien dazu (trains/connections.ts). */
+const railAnnounce = (text: string, from: RingLike) => {
+  if (!(riding && isRingCar(riding) && riding.train === from)) return;
+  const m = /^(?:.* · )?(?:ANKUNFT|ENDHALT) (.+)$/.exec(text);
+  banner(m ? text + connectionText(from, from.atStation?.name ?? m[1], railRiders()) : text);
+};
 /** Ringbahn um die Stadt (trains/ringTrain.ts, nachgeladen). */
 let ringTrain = null as RingTrain | null;
 const ringTrainReady = retryLoad(() => import('./trains/ringTrain')).then((m) => {
   ringTrain = new m.RingTrain(scene);
   ringTrain.onDoors = doorSound;
-  ringTrain.onAnnounce = (text, from) => { if (riding && isRingCar(riding) && riding.train === from) banner(text); };
+  ringTrain.onAnnounce = railAnnounce;
 });
 /** Regionallinien R1 bis R5 mit Weichen (trains/regionTrain.ts, nachgeladen). */
 let regionTrains: RegionTrain[] = [];
@@ -316,7 +323,7 @@ const regionTrainsReady = retryLoad(() => import('./trains/regionTrain')).then((
   regionTrains = m.createRegionTrains(scene);
   for (const t of regionTrains) {
     t.onDoors = doorSound;
-    t.onAnnounce = (text, from) => { if (riding && isRingCar(riding) && riding.train === from) banner(text); };
+    t.onAnnounce = railAnnounce;
   }
 });
 /** Alle Ring- und Regionalzüge (Ring: beide Züge). */
@@ -1583,6 +1590,7 @@ function updateCamera(dt: number) {
   }
 }
 
+let shownInterior: THREE.Object3D | null = null;
 /** Verfolgerkamera (render/cameraRig.ts); bei Festnahme, Tod und Aufwachen zoomt sie sanft heran bzw. wieder heraus. */
 const cameraRig = createCameraRig(camera, city, vehicles);
 function updateCameraBase(dt: number) {
@@ -1590,6 +1598,10 @@ function updateCameraBase(dt: number) {
   if (pitch < pitchMin()) pitch += (pitchMin() - pitch) * Math.min(1, dt * 6); // nach dem Zielen sanft in den normalen Bereich
   const dramatic = cine && (cine.kind === 'bust' || cine.kind === 'fall' || cine.kind === 'wake') ? Math.min(1, cine.t / cine.dur) : 0;
   if (!riding && ride.windowView) ride.windowView = false;
+  { // Innenraum des Wagens nur beim Fensterblick zeigen (trains/train.ts, `userData.interior`)
+    const grp = (riding as { group?: THREE.Object3D } | null)?.group, inner = ride.windowView ? grp?.userData.interior as THREE.Object3D | undefined : undefined;
+    if (shownInterior !== inner) { if (shownInterior) shownInterior.visible = false; if (inner) inner.visible = true; shownInterior = inner ?? null; }
+  }
   const r = cameraRig.update(dt, {
     window: !!riding && ride.windowView,
     yaw, pitch, free: mouse.dragging || padLookT > 0 || mouse.lookT > 0 || carAiming(), zoom: cine?.kind === 'wake' ? 1 - dramatic : dramatic, interior, flying,

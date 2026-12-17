@@ -201,6 +201,19 @@ export function buildCar(len: number, cab: -1 | 0 | 1, L: Livery, headLamp?: THR
     for (let k = 0; k < 4; k++) { const a = e0 + s * k * 0.1, b = e0 + s * (k + 1) * 0.1; body.push(extrudeZ(roofProfile(1.2 - (k % 2) * 0.08, 0.95, 3.45, 0.3), Math.min(a, b), Math.max(a, b), k % 2 ? 0x24272b : 0x3a3e44)); }
     body.push(vbox(0.8, 0.22, 0.4, 0, 0.8, s * (hl - 0.05), BLACK));
   }
+  // Innenraum (nur beim Fensterblick sichtbar, `userData.interior`): Boden, Sitzbänke zwischen den Türen, Haltestangen, Deckenband
+  const inner: Geo[] = [vbox(2.9, 0.05, len - 0.4, 0, 1.0, 0, 0x5a5f66), vbox(1.2, 0.05, len - 0.4, 0, 3.3, 0, 0xd8dbe0)];
+  for (const s of [-1, 1]) {
+    const bays: [number, number][] = [[-hl + 1.0, -DOOR_Z - 1.2], [-DOOR_Z + 1.2, DOOR_Z - 1.2], [DOOR_Z + 1.2, hl - 1.0]];
+    for (const [a, b] of bays) {
+      if (b - a < 1) continue;
+      const mid = (a + b) / 2, w = b - a - 0.2, seatCol = cab && Math.abs(mid) > hl - 4 ? 0x2c4a7a : 0x3a5c8e;
+      inner.push(vbox(0.6, 0.1, w, s * 1.1, 1.45, mid, seatCol), vbox(0.1, 0.3, w, s * 1.42, 1.65, mid, seatCol), vbox(0.5, 0.3, w, s * 1.1, 1.22, mid, 0x24272b));
+    }
+    for (const t of [-1, 1]) inner.push(vbox(0.05, 2.0, 0.05, s * 0.95, 2.3, t * (DOOR_Z + 0.9), METAL), vbox(0.05, 2.0, 0.05, s * 0.95, 2.3, t * (DOOR_Z - 0.9), METAL));
+    inner.push(vbox(0.04, 0.04, len - 1, s * 0.55, 3.15, 0, METAL)); // Haltegriff-Stange längs unter der Decke
+  }
+  const im = ownGeometry(new THREE.Mesh(merge(inner), bodyMat)); im.visible = false; g.add(im); g.userData.interior = im;
   const bm = new THREE.Mesh(merge(body), bodyMat); bm.castShadow = true;
   g.add(ownGeometry(bm), ownGeometry(new THREE.Mesh(merge(glass), windowMat)));
   const leaves: DoorLeaf[] = [];
