@@ -1,6 +1,6 @@
 import * as THREE from 'three';
 import { ownGeometry } from '../render/autoDispose';
-import { patchGloss } from '../render/materials';
+import { carWear, patchCarPaint, patchGloss, type CarWear } from '../render/materials';
 import { type Tune, emptyTune, tunedStats } from '../gameplay/tuning';
 import { applyTuneLook } from './tuneLook';
 import { Drivetrain, type EngineKind, driveProfile } from './drivetrain';
@@ -20,7 +20,7 @@ export const HARD_LANDING = 9;
 export const SOFT_MIN_SPEED = 2, SOFT_DRAG = 0.94;
 import type { ChunkManager } from '../world/chunkManager';
 import type { Collider } from '../world/city';
-import { carGeometries, carShape, profiledCar, wheelGeometry } from './carBody';
+import { carGeometries, carShape, profiledCar, wheelGeometry, type PartMat } from './carBody';
 import { tankGeometries, useVertexPaint } from './tankModel';
 import { militaryGeometry } from './militaryModel';
 import { riderMeshes } from './riderModel';
@@ -113,13 +113,15 @@ const crewMats = new Map<number, THREE.MeshLambertMaterial>();
 /** Besatzung, Zierstreifen: je Farbe ein geteiltes, nie verändertes Material (wird wie die übrigen geteilten Materialien zusammengefasst). */
 const crewMat = (c: number) => { let m = crewMats.get(c); if (!m) { m = new THREE.MeshLambertMaterial({ color: c }); crewMats.set(c, m); SHARED_MATS.add(m); SHARED_NAMES.set(m, 'crew' + c.toString(16)); } return m; };
 const glassMat = patchGloss(new THREE.MeshPhongMaterial({ color: 0x1a2430, specular: 0x8a9aaa, shininess: 120 }), 0.12, 'glass');
-/** Taxi: durchsichtige Scheiben, damit man den Fahrgast auf dem Rücksitz sieht (nicht in SHARED_MATS: wird nicht verschmolzen). */
-const taxiGlassMat = new THREE.MeshLambertMaterial({ color: 0x2a3a4a, transparent: true, opacity: 0.4, depthWrite: false });
-const headMat = new THREE.MeshBasicMaterial({ color: 0xfff3c0 });
-const tailMat = new THREE.MeshBasicMaterial({ color: 0xd01818 });
+/** Pkw-Scheiben: durchsichtig mit Blick auf Innenraum und Fahrer, im flachen Blick spiegeln sie (`patchGloss`); ab `CRACK_HP` mit Sprüngen. */
+const cabinGlassMat = patchGloss(new THREE.MeshPhongMaterial({ color: 0x0c1318, specular: 0x8a9aaa, shininess: 120, transparent: true, opacity: 0.34, depthWrite: false }), 0.07, 'cabin');
+const crackedGlassMat = patchGloss(new THREE.MeshPhongMaterial({ color: 0x0c1318, specular: 0x8a9aaa, shininess: 120, transparent: true, opacity: 0.34, depthWrite: false }), 0.07, 'crack');
+const CRACK_HP = 55;
+const headMat = new THREE.MeshBasicMaterial({ color: 0xe6ebe8 });
+const tailMat = new THREE.MeshBasicMaterial({ color: 0xa81414 });
 /** Bremslicht: heller und etwas größer als das Schlusslicht, nur beim Bremsen sichtbar (je Fahrzeug ein Paar Quader). */
 const brakeMat = new THREE.MeshBasicMaterial({ color: 0xff3a2a });
-const LIGHT_BASE = [[headMat, new THREE.Color(0xfff3c0)], [tailMat, new THREE.Color(0xd01818)], [brakeMat, new THREE.Color(0xff3a2a)]] as const;
+const LIGHT_BASE = [[headMat, new THREE.Color(0xe6ebe8)], [tailMat, new THREE.Color(0xa81414)], [brakeMat, new THREE.Color(0xff3a2a)]] as const;
 /**
  * Fahrzeuglichter nachts über 1 heben (HDR): mit den Lichteffekten leuchten Scheinwerfer, Schluss- und Bremslichter dann sichtbar.
  * Tagsüber bleiben die Farben wie gebaut. Einmal je Bild aus main.ts (`applyAtmosphere`).
@@ -165,9 +167,9 @@ function wheelWithHub(side: number, hub: boolean) {
 }
 
 /** Materialien, die alle Fahrzeuge gemeinsam nutzen (und die nie einzeln verändert werden): ihre Teile lassen sich zusammenfassen. */
-const SHARED_MATS = new Set<THREE.Material>([wheelMat, glassMat, headMat, tailMat, trimMat, plateMat, signMat, hubMat, armorMat, whiteBoxMat, blackMat, displayMat]);
+const SHARED_MATS = new Set<THREE.Material>([wheelMat, glassMat, cabinGlassMat, headMat, tailMat, trimMat, plateMat, signMat, hubMat, armorMat, whiteBoxMat, blackMat, displayMat]);
 const mergedCache = new Map<string, THREE.BufferGeometry>();
-const SHARED_NAMES = new Map<THREE.Material, string>([[wheelMat, 'wheel'], [glassMat, 'glass'], [headMat, 'head'], [tailMat, 'tail'], [trimMat, 'trim'], [plateMat, 'plate'], [signMat, 'sign'], [hubMat, 'hub'], [armorMat, 'armor'], [whiteBoxMat, 'white'], [blackMat, 'black'], [displayMat, 'display']]);
+const SHARED_NAMES = new Map<THREE.Material, string>([[wheelMat, 'wheel'], [glassMat, 'glass'], [cabinGlassMat, 'cabin'], [headMat, 'head'], [tailMat, 'tail'], [trimMat, 'trim'], [plateMat, 'plate'], [signMat, 'sign'], [hubMat, 'hub'], [armorMat, 'armor'], [whiteBoxMat, 'white'], [blackMat, 'black'], [displayMat, 'display']]);
 
 function box(w: number, h: number, d: number, mat: THREE.Material, x: number, y: number, z: number, shadow = true) {
   const m = new THREE.Mesh(bodyGeo, mat);
@@ -269,14 +271,23 @@ export class Vehicle {
   private frontPivots: THREE.Group[] = [];
   /** Blinker links und rechts (entstehen erst beim ersten Blinken). */
   private blinkers: THREE.Mesh[] | null = null;
+  private blinkGeos: THREE.BufferGeometry[] | null = null;
+  /** Fahrersitz (nur Pkw mit sichtbarem Innenraum) und Lage der Kennzeichen; beides zeichnet `vehicles/carDetail.ts` für alle Wagen gemeinsam. */
+  seat: { x: number; y: number; z: number; s: number } | null = null;
+  /** Ausgestiegene Beamte: zuerst der Beifahrer (`npc/police.ts`). */
+  crewOut = 0;
+  readonly plates: { y: number; z: number; rear: boolean }[] = [];
+  /** Nummer des Wagens für Kennzeichen und Fahreraussehen (aus dem Startort, kein Zufallsstrom). */
+  readonly tag: number;
+  private wear: CarWear;
+  /** Richtung des letzten Aufpralls (Weltkoordinaten, zum Hindernis hin): entscheidet, welche Seite verbeult. */
+  hit: { x: number; z: number } | null = null;
+  private glassMesh: THREE.Mesh | null = null;
   /** Flügel der Bustüren (rechts): Mesh, Grundlage z, Schieberichtung; Türstellung 0..1. */
   private busWings: { mesh: THREE.Mesh; z: number; dir: number; x: number }[] = [];
   private busDoorK = 0;
   /** Fahrertür (nur Pkw-Karosserien): Gelenk an der vorderen Kante, sonst null. */
   private doorPivot: THREE.Group | null = null;
-  /** Taxi: Kabine und Dach lassen sich durchsichtig schalten (Fahrgast an Bord). */
-  private paxView = false;
-  private taxiView: { cab: THREE.MeshLambertMaterial; roofBody: THREE.Mesh; roofGlass: THREE.Mesh } | null = null;
   /** Boote: Zeit für das Schaukeln auf den Wellen. */
   private bobT = 0;
   private spinners: THREE.Mesh[] = [];
@@ -286,7 +297,7 @@ export class Vehicle {
   private lamps: THREE.Mesh[] | null = null;
   private lampsOff = false;
   setFar(far: boolean, daylight = false) {
-    const off = far && daylight;
+    const off = (far && daylight) || this.wrecked; // Wracks sind dunkel
     if (off !== this.lampsOff) {
       this.lampsOff = off;
       this.lamps ??= (() => { const l: THREE.Mesh[] = []; this.group.traverse((o) => { const m = o as THREE.Mesh; if (m.isMesh && (m.material === headMat || m.material === tailMat)) l.push(m); }); return l; })();
@@ -308,26 +319,22 @@ export class Vehicle {
     this.x = x; this.z = z; this.heading = heading;
     this.paint = spec.color;
     this.baseStats = { maxSpeed: spec.maxSpeed, accel: spec.accel, grip: spec.grip, brake: spec.brake, tough: spec.tough ?? 1 };
-    const bodyMat = this.bodyMat = patchGloss(new THREE.MeshPhongMaterial({ color: spec.color, specular: 0x5a5a5a, shininess: 70 }), 0.04, 'paint'); // Klarlack spiegelt Himmel und Sonne
+    this.tag = Math.abs(Math.round(x * 73.1) * 31 + Math.round(z * 91.7) * 17 + Math.round(heading * 100) * 7 + spec.color % 9973);
+    this.wear = carWear(spec.length, spec.width, profiledCar(spec) ? carShape(spec).zWinFoot : 99, 0.35 + spec.bodyH, spec.kind === 'bike' || spec.kind === 'boat' ? 0 : ((this.tag * 0.61803) % 1) ** 2 * (spec.fixedColor ? 0.5 : 1), (this.tag * 0.377) % 10);
+    const bodyMat = this.bodyMat = patchCarPaint(new THREE.MeshPhongMaterial({ color: spec.color, specular: 0x5a5a5a, shininess: 70 }), this.wear); // Klarlack spiegelt Himmel und Sonne
     if (spec.kind === 'bike') this.buildBike(spec, bodyMat);
     else if (spec.kind === 'bus') this.buildBus(spec, bodyMat);
     else if (spec.kind === 'tank') this.buildTank(spec, bodyMat);
     else if (spec.kind === 'boat') this.buildBoat(spec, bodyMat);
     else if (spec.model) this.buildMilitary(spec, bodyMat);
     else this.buildCar(spec, bodyMat);
+    for (const c of this.group.children) if (c instanceof THREE.Mesh && c.material === plateMat && c.scale.x >= 0.5 && c.scale.y === 0.12) this.plates.push({ y: c.position.y, z: c.position.z + Math.sign(c.position.z) * (c.scale.z / 2 + 0.004), rear: c.position.z < 0 });
     if (spec.kind !== 'bike') this.mergeStatic(spec, bodyMat);
+    this.glassMesh = this.group.children.find((c): c is THREE.Mesh => c instanceof THREE.Mesh && c.material === cabinGlassMat) ?? null;
     this.sync();
   }
 
   /** Fahrertür öffnen (0 = zu, 1 = ganz offen, schwingt nach außen). Fahrzeuge ohne Tür ignorieren das. */
-  /** Taxi: durchsichtige Scheiben und Glasdach, solange ein Fahrgast an Bord ist; sonst normale Blechkabine. */
-  setPassengerView(on: boolean) {
-    const t = this.taxiView;
-    if (!t || this.paxView === on) return;
-    this.paxView = on;
-    t.cab.transparent = on; t.cab.opacity = on ? 0.4 : 1; t.cab.depthWrite = !on; t.cab.needsUpdate = true;
-    t.roofBody.visible = !on; t.roofGlass.visible = on;
-  }
   get hasRider() { return this.rider.length > 0 && this.rider[0].visible; }
   private setRider(on: boolean) { for (const m of this.rider) m.visible = on; }
 
@@ -373,7 +380,7 @@ export class Vehicle {
     if (side === 0 && !this.blinkers) return;
     if (!this.blinkers) {
       const L = this.spec.length, W = this.spec.width, y = 0.42 + this.spec.bodyH * 0.3;
-      this.blinkers = [1, -1].map((sx) => { // links = +x, rechts = -x
+      this.blinkers = this.blinkGeos ? this.blinkGeos.map((g) => { const m = new THREE.Mesh(g, blinkMat); m.visible = false; this.group.add(m); return m; }) : [1, -1].map((sx) => { // links = +x, rechts = -x
         const parts = [1, -1].map((sz) => new THREE.BoxGeometry(0.2, 0.12, 0.08).translate(sx * (W / 2 - 0.14), y, sz * (L / 2 - 0.02)));
         const m = ownGeometry(new THREE.Mesh(mergeGeometries(parts)!, blinkMat));
         parts.forEach((g) => g.dispose());
@@ -907,18 +914,10 @@ export class Vehicle {
     const bodyY = 0.35 + spec.bodyH / 2;
     this.group.add(box(W, spec.bodyH, L, bodyMat, 0, bodyY, 0));
     const cabY = 0.35 + spec.bodyH + spec.cabinH / 2;
-    const taxiCab = spec.roofSign ? new THREE.MeshLambertMaterial({ color: 0x1d2733 }) : null; // eigene Kabinenfarbe, damit sie sich durchsichtig schalten lässt
-    const cabMat = spec.glass ? (taxiCab ?? glassMat) : bodyMat;
+    const cabMat = spec.glass ? glassMat : bodyMat;
     this.group.add(box(W * 0.92, spec.cabinH, L * spec.cabinLen, cabMat, 0, cabY, L * spec.cabinZ));
     if (spec.glass) {
-      const roofBody = box(W * 0.94, 0.06, L * spec.cabinLen * 0.92, bodyMat, 0, cabY + spec.cabinH / 2, L * spec.cabinZ);
-      this.group.add(roofBody);
-      if (taxiCab) { // Taxi: zweites Dach aus Glas, nur sichtbar mit Fahrgast
-        const roofGlass = box(W * 0.94, 0.06, L * spec.cabinLen * 0.92, taxiGlassMat, 0, cabY + spec.cabinH / 2, L * spec.cabinZ);
-        roofGlass.visible = false;
-        this.group.add(roofGlass);
-        this.taxiView = { cab: taxiCab, roofBody, roofGlass };
-      }
+      this.group.add(box(W * 0.94, 0.06, L * spec.cabinLen * 0.92, bodyMat, 0, cabY + spec.cabinH / 2, L * spec.cabinZ));
     }
     const brakeParts: THREE.BufferGeometry[] = [];
     for (const sx of [-1, 1]) {
@@ -943,7 +942,7 @@ export class Vehicle {
     this.group.add(box(0.5, 0.12, 0.03, plateMat, 0, 0.5, L / 2 + 0.1, false));
     this.group.add(box(0.5, 0.12, 0.03, plateMat, 0, 0.5, -L / 2 - 0.1, false));
     { // Fahrertür auf der linken Seite (+x): unteres Blech und oberes Fenster, drehbar an der Vorderkante
-      const dl = Math.max(0.75, Math.min(1.2, L * spec.cabinLen * 0.75)), cabMatD = spec.glass ? (taxiCab ?? glassMat) : bodyMat;
+      const dl = Math.max(0.75, Math.min(1.2, L * spec.cabinLen * 0.75)), cabMatD = spec.glass ? glassMat : bodyMat;
       const pivot = new THREE.Group();
       pivot.position.set(W / 2 + 0.04, 0, L * spec.cabinZ + (L * spec.cabinLen) / 2 - 0.08);
       pivot.add(box(0.07, spec.bodyH * 0.96, dl, bodyMat, 0, bodyY, -dl / 2, false));
@@ -951,10 +950,6 @@ export class Vehicle {
       this.group.add(pivot);
       this.doorPivot = pivot;
       this.addDoorHole(W / 2 + 0.012, bodyY, L * spec.cabinZ + (L * spec.cabinLen) / 2 - 0.08 - dl / 2, spec.bodyH * 0.96, dl);
-    }
-    if (spec.roofSign) { // Taxi: Dachschild und schwarzer Zierstreifen
-      this.group.add(box(0.7, 0.16, 0.3, signMat, 0, cabY + spec.cabinH / 2 + 0.12, L * spec.cabinZ, false));
-      this.group.add(box(W * 1.01, 0.07, L * 0.9, trimMat, 0, bodyY + 0.02, 0, false));
     }
     this.buildExtras(spec, bodyMat, bodyY, cabY);
     for (const sz of [1, -1]) {
@@ -965,96 +960,39 @@ export class Vehicle {
     }
   }
 
-  /** Pkw mit Seitenlinie (siehe carBody.ts): Karosserie, Glaskabine mit Dach und Säulen, Radkästen, flache Leuchten, Stoßfänger. */
+  /** Pkw (siehe carBody.ts): gewölbte Karosserie mit Scheiben, Innenraum und Leuchten; hier kommen Tür, Dachschild und Räder dazu. */
   private buildProfiledCar(spec: VehicleSpec, bodyMat: THREE.MeshPhongMaterial) {
     const { length: L, width: W } = spec;
-    const sh = carShape(spec), geos = carGeometries(spec);
-    const part = (g: THREE.BufferGeometry, mat: THREE.Material, cast = true) => { const m = new THREE.Mesh(g, mat); m.userData.merge = true; m.castShadow = cast; this.group.add(m); return m; };
-    const bodyY = 0.35 + spec.bodyH / 2, cabY = 0.35 + spec.bodyH + spec.cabinH / 2, t = sh.top;
-    part(geos.body, bodyMat);
-    const taxiCab = spec.roofSign ? new THREE.MeshLambertMaterial({ color: 0x1d2733 }) : null;
-    const glass = new THREE.Mesh(geos.glass, taxiCab ?? glassMat);
-    if (!taxiCab) glass.userData.merge = true;
-    this.group.add(glass);
-    if (geos.roof) {
-      const roofBody = part(geos.roof, bodyMat);
-      if (taxiCab) {
-        roofBody.userData.merge = false;
-        const roofGlass = new THREE.Mesh(geos.roof, taxiGlassMat);
-        roofGlass.visible = false;
-        this.group.add(roofGlass);
-        this.taxiView = { cab: taxiCab, roofBody, roofGlass };
-      }
-    }
-    // Radkästen: dunkle Innenschale hinter den Rädern (die Bögen sind über die ganze Breite ausgeschnitten)
-    for (const az of sh.axles) this.group.add(box(W * 0.72, 0.42, 0.95, blackMat, 0, 0.56, az, false));
-    // Unterboden (Schatten der Karosserie bis knapp über die Straße)
-    this.group.add(box(W * 0.9, 0.06, L * 0.86, blackMat, 0, 0.3, 0, false));
-    const nose = t - (spec.style === 'muscle' || spec.name === 'Sportwagen' ? 0.16 : 0.09) - 0.11;
-    const brakeParts: THREE.BufferGeometry[] = [];
-    for (const sx of [-1, 1]) {
-      // Scheinwerfer: Klarglas mit Chromrahmen, schräg in die Nase gesetzt; Rückleuchten breit in der Heckklappe
-      this.group.add(box(0.46, 0.13, 0.12, headMat, sx * W * 0.31, nose, L / 2 - 0.02, false));
-      this.group.add(box(0.5, 0.17, 0.1, chromeMat, sx * W * 0.31, nose, L / 2 - 0.05, false));
-      this.group.add(box(0.48, 0.15, 0.08, tailMat, sx * W * 0.32, t - 0.16, -L / 2 - 0.02, false));
-      brakeParts.push(new THREE.BoxGeometry(0.5, 0.17, 0.06).translate(sx * W * 0.32, t - 0.16, -L / 2 - 0.07));
-      // Blinker vorn (orange) als Teil der Leiste
-      this.group.add(box(0.12, 0.06, 0.1, headMat, sx * W * 0.44, nose - 0.13, L / 2 - 0.02, false));
-      // Außenspiegel am Fuß der A-Säule
-      this.group.add(box(0.16, 0.11, 0.2, bodyMat, sx * (W / 2 + 0.06), t + 0.13, sh.zWinFoot - 0.18));
-      // Türgriffe und Seitenschweller
-      this.group.add(box(0.03, 0.04, 0.18, chromeMat, sx * (W / 2 + 0.05), t - 0.1, (sh.zWinFoot + sh.zRoofRear) / 2 + 0.25, false));
-      this.group.add(box(0.03, 0.04, 0.18, chromeMat, sx * (W / 2 + 0.05), t - 0.1, (sh.zRoofRear + sh.zRearFoot) / 2 - 0.05, false));
-      this.group.add(box(0.06, 0.1, L * 0.5, trimMat, sx * (W / 2 + 0.03), 0.38, (sh.axles[0] + sh.axles[sh.axles.length - 1]) / 2, false));
-    }
-    {
-      const bm = ownGeometry(new THREE.Mesh(mergeGeometries(brakeParts)!, brakeMat));
-      brakeParts.forEach((g) => g.dispose());
-      bm.visible = false;
-      this.group.add(bm);
-      this.brakeLights.push(bm);
-    }
-    // Stoßfänger, Kühlergrill mit Querstreben, Kennzeichen
-    this.group.add(box(W * 0.98, 0.18, 0.16, trimMat, 0, 0.46, L / 2 + 0.03, false));
-    this.group.add(box(W * 0.98, 0.18, 0.16, trimMat, 0, 0.46, -L / 2 - 0.03, false));
-    this.group.add(box(W * 0.36, 0.16, 0.06, blackMat, 0, nose - 0.02, L / 2 + 0.02, false));
-    for (const k of [-1, 0, 1]) this.group.add(box(W * 0.36, 0.015, 0.07, chromeMat, 0, nose - 0.02 + k * 0.05, L / 2 + 0.025, false));
-    this.group.add(box(0.52, 0.12, 0.03, plateMat, 0, 0.48, L / 2 + 0.12, false));
-    this.group.add(box(0.52, 0.12, 0.03, plateMat, 0, t - 0.32, -L / 2 - 0.06, false));
+    const sh = carShape(spec), geos = carGeometries(spec), t = sh.top;
+    const named = { paint: bodyMat, glass: cabinGlassMat, head: headMat, tail: tailMat };
+    const mat = (m: PartMat) => typeof m === 'number' ? crewMat(m) : named[m];
+    for (const p of geos.parts) this.part(p.g, mat(p.mat), p.mat === 'paint');
+    this.group.add(box(W * 0.84, 0.06, L * 0.84, blackMat, 0, 0.31, 0, false)); // Unterboden
+    const bm = new THREE.Mesh(geos.brake, brakeMat);
+    bm.visible = false;
+    this.group.add(bm);
+    this.brakeLights.push(bm);
+    this.blinkGeos = geos.blink;
+    this.seat = geos.seat;
+    for (const p of geos.plates) this.group.add(box(0.52, 0.12, 0.025, plateMat, 0, p.y, p.z, false));
     { // Fahrertür (+x): dünnes Blech in der Seitenwand, beim Aussteigen schwenkt es auf
-      const dz0 = sh.zWinFoot - 0.05, dl = Math.max(0.8, Math.min(1.25, dz0 - (sh.zRoofFront + sh.zRoofRear) / 2 + 0.3));
+      const dz0 = sh.zWinFoot - 0.1, dl = Math.max(0.8, Math.min(1.2, dz0 - (sh.zRoofFront + sh.zRoofRear) / 2 + 0.25));
       const pivot = new THREE.Group();
-      pivot.position.set(W / 2 + 0.03, 0, dz0);
-      const door = box(0.04, t - 0.38, dl, bodyMat, 0, (t + 0.38) / 2, -dl / 2, false);
+      pivot.position.set(W / 2 + 0.01, 0, dz0);
+      const door = box(0.04, t - 0.42, dl, bodyMat, 0, (t + 0.4) / 2, -dl / 2, false);
       door.visible = false; // geschlossen liegt die Tür in der Karosserie
       pivot.add(door);
       this.group.add(pivot);
       this.doorPivot = pivot;
       this.doorHides = true;
-      this.addDoorHole(W / 2 + 0.02, (t + 0.38) / 2, dz0 - dl / 2, t - 0.38, dl);
+      this.addDoorHole(W / 2 + 0.004, (t + 0.4) / 2, dz0 - dl / 2, t - 0.42, dl);
     }
-    { // Feinheiten: Türfugen, Scheibenwischer, Antenne, Auspuff, Nebel- und Rückfahrlicht, Lufteinlass
-      const dz0 = sh.zWinFoot - 0.05, dl = Math.max(0.8, Math.min(1.25, dz0 - (sh.zRoofFront + sh.zRoofRear) / 2 + 0.3)), sport = spec.style === 'muscle' || spec.name === 'Sportwagen';
-      const wy = t + 0.1 * (sh.roofY - t) / Math.max(0.3, sh.zWinFoot - sh.zRoofFront);
-      for (const sx of [-1, 1]) {
-        for (const z of [dz0, dz0 - dl, dz0 - dl - 0.62]) this.group.add(box(0.016, t - 0.42, 0.014, blackMat, sx * (W / 2 + 0.012), (t + 0.38) / 2, z, false));
-        this.group.add(box(0.1, 0.07, 0.03, headMat, sx * W * 0.39, 0.45, L / 2 + 0.125, false)); // Nebelscheinwerfer
-        this.group.add(box(0.09, 0.05, 0.03, plateMat, sx * W * 0.37, 0.5, -L / 2 - 0.115, false)); // Rückfahrlicht
-        this.group.add(box(0.1, 0.04, 0.03, tailMat, sx * W * 0.44, 0.4, -L / 2 - 0.115, false)); // Rückstrahler
-        this.group.add(box(0.5, 0.014, 0.03, blackMat, sx * W * 0.2, wy, sh.zWinFoot - 0.1, false)); // Wischerblatt
-        if (sport) this.group.add(box(0.1, 0.09, 0.14, chromeMat, sx * W * 0.3, 0.4, -L / 2 - 0.1, false));
-      }
-      if (!sport) this.group.add(box(0.1, 0.09, 0.14, chromeMat, -W * 0.3, 0.4, -L / 2 - 0.1, false));
-      this.group.add(box(W * 0.5, 0.07, 0.03, blackMat, 0, 0.44, L / 2 + 0.125, false)); // unterer Lufteinlass
-      if (!spec.roofSign && spec.style !== 'police' && spec.style !== 'cabrio') this.group.add(box(0.014, 0.5, 0.014, blackMat, W * 0.36, sh.roofY + 0.25, sh.zRoofRear - 0.1, false)); // Antenne
+    if (spec.roofSign) { // Taxi: Dachschild mit Sockel
+      this.group.add(box(0.74, 0.18, 0.28, signMat, 0, sh.roofY + 0.15, (sh.zRoofFront + sh.zRoofRear) / 2, false));
+      this.group.add(box(0.8, 0.05, 0.34, trimMat, 0, sh.roofY + 0.05, (sh.zRoofFront + sh.zRoofRear) / 2, false));
     }
-    if (spec.roofSign) { // Taxi: Dachschild mit Sockel, Schachbrett-Streifen
-      this.group.add(box(0.74, 0.18, 0.32, signMat, 0, sh.roofY + 0.13, (sh.zRoofFront + sh.zRoofRear) / 2, false));
-      this.group.add(box(0.8, 0.04, 0.36, trimMat, 0, sh.roofY + 0.04, (sh.zRoofFront + sh.zRoofRear) / 2, false));
-      for (let k = 0; k < 10; k++) for (const sx of [-1, 1]) this.group.add(box(0.03, 0.06, 0.18, k % 2 ? plateMat : trimMat, sx * (W / 2 + 0.05), t - 0.2, -L * 0.3 + k * L * 0.06, false));
-    }
-    this.buildExtras(spec, bodyMat, bodyY, cabY);
-    for (const az of sh.axles) for (const sx of [-1, 1]) this.addWheel(this.group, sx * (W / 2 - 0.08), WHEEL_R, az, 1, az === sh.axles[0]);
+    this.buildExtras(spec, bodyMat, 0.35 + spec.bodyH / 2, 0.35 + spec.bodyH + spec.cabinH / 2);
+    for (const az of sh.axles) for (const sx of [-1, 1]) this.addWheel(this.group, sx * (W / 2 - 0.14), WHEEL_R, az, 1, az === sh.axles[0]);
   }
 
   /** Motorboot: weißer Rumpf mit spitzem Bug, blauer Streifen, Windschutz, Sitzbank und Außenborder. Ursprung auf der Wasserlinie. */
@@ -1148,7 +1086,7 @@ export class Vehicle {
         break;
       }
       case 'wagon': // Dachreling
-        for (const sx of [-1, 1]) this.group.add(box(0.05, 0.06, L * 0.6, trimMat, sx * W * 0.4, cabY + spec.cabinH / 2 + 0.09, -L * 0.1, false));
+        for (const sx of [-1, 1]) this.group.add(box(0.05, 0.06, L * 0.6, trimMat, sx * W * 0.34, cabY + spec.cabinH / 2 + 0.07, -L * 0.1, false));
         break;
       case 'hearse': { // vorn helle Gardinen, hinten geschlossene Seitenwand mit Chrom-Zierbügel (Landau), Chromleiste am Dach
         const curtain = new THREE.MeshLambertMaterial({ color: 0xd8d2c4 }), chrome = new THREE.MeshPhongMaterial({ color: 0xd8dde2, shininess: 90 });
@@ -1176,13 +1114,6 @@ export class Vehicle {
         this.group.add(box(0.7, 0.16, 0.32, blue, 0.38, by, bz, false));
         this.addTrim(box(1.6, 0.06, 0.4, trimMat, 0, by - 0.1, bz, false));
         this.beacon = { red, blue, x: 0, y: by + 0.1, z: bz };
-        this.addCrew([-1, 1], W * 0.46 + 0.03, cabY - 0.02, L * spec.cabinZ + L * spec.cabinLen * 0.12, 0x2a3f6a); // zwei Beamte
-        const stripe = crewMat(0x2a6bff);
-        for (const sx of [-1, 1]) {
-          this.addTrim(box(0.05, spec.bodyH * 0.8, L * 0.36, whiteBoxMat, sx * (W / 2 + 0.01), bodyY, -0.1, false)); // weiße Türen
-          this.addTrim(box(0.055, 0.07, L * 0.36, stripe, sx * (W / 2 + 0.012), bodyY + 0.05, -0.1, false)); // blauer Streifen
-        }
-        this.addTrim(box(W * 0.5, 0.03, L * 0.18, whiteBoxMat, 0, 0.35 + spec.bodyH + 0.011, L * 0.3, false)); // weißer Fleck auf der Motorhaube
         break;
       }
       case 'armored': { // Gepanzerter SUV: Rammschutz, Seitenpanzerung, Fensterblenden, Dachlicht
@@ -1205,20 +1136,15 @@ export class Vehicle {
         break;
       }
       case 'muscle': { // Rennstreifen, Lufthutze, Heckspoiler
-        const top2 = top + 0.01;
-        for (const sx of [-0.22, 0.22]) this.group.add(box(0.2, 0.02, L * 0.98, blackMat, sx, top2, 0, false));
-        this.group.add(box(0.5, 0.13, 0.9, blackMat, 0, top + 0.06, L * 0.28, false));
+        this.group.add(box(0.24, 0.07, 0.62, bodyMat, 0, top + 0.035, L * 0.27, false));
         this.group.add(box(W * 0.9, 0.06, 0.34, blackMat, 0, top + 0.32, -L / 2 + 0.2, false));
         for (const sx of [-1, 1]) this.group.add(box(0.06, 0.28, 0.06, blackMat, sx * W * 0.35, top + 0.17, -L / 2 + 0.2, false));
         break;
       }
-      case 'cabrio': { // offenes Verdeck: Sitze, Kopfstützen, Überrollbügel
-        for (const sx of [-1, 1]) {
-          this.group.add(box(0.5, 0.3, 0.5, armorMat, sx * 0.42, top + 0.12, -L * 0.1, false));
-          this.group.add(box(0.5, 0.4, 0.1, armorMat, sx * 0.42, top + 0.35, -L * 0.1 - 0.28, false));
-          this.group.add(box(0.12, 0.45, 0.12, chromeMat, sx * 0.5, top + 0.4, -L * 0.3, false));
-        }
-        this.group.add(box(W * 0.8, 0.08, 0.1, chromeMat, 0, top + 0.62, -L * 0.3, false));
+      case 'cabrio': { // offenes Verdeck: Überrollbügel hinter den Sitzen
+        for (const sx of [-1, 1]) for (const k of [-0.16, 0.16]) this.group.add(box(0.05, 0.26, 0.06, chromeMat, sx * W * 0.21 + k, top + 0.13, -L * 0.19, false));
+        for (const sx of [-1, 1]) this.group.add(box(0.37, 0.05, 0.06, chromeMat, sx * W * 0.21, top + 0.27, -L * 0.19, false));
+        this.group.add(box(W * 0.76, 0.09, 0.3, trimMat, 0, top + 0.05, -L * 0.2 - 0.17, false)); // zusammengelegtes Verdeck
         break;
       }
       case 'limo': { // Chromleisten, Dachfenster
@@ -1285,28 +1211,48 @@ export class Vehicle {
     amount *= this.spec.tough ?? 1;
     this.hp = Math.max(0, this.hp - amount);
     if (this.hp > 0) {
-      // Karosserie dunkelt mit dem Schaden nach
-      this.bodyMat.color.setHex(this.paint).multiplyScalar(0.45 + 0.55 * (this.hp / 100));
+      this.dent(amount);
+      this.refreshPaint();
       return false;
     }
     this.wrecked = true;
     this.burn = 10;
     this.bodyMat.color.setHex(0x1a1a1a);
+    this.wear.hurt.value.set(1, 1, 1, 1);
+    if (this.glassMesh) this.glassMesh.material = crackedGlassMat;
     return true;
+  }
+
+  /** Beulen und Kratzer an der getroffenen Seite (ohne Aufprallrichtung, etwa bei Schüssen, rundum). */
+  private dent(amount: number) {
+    const h = this.wear.hurt.value, k = amount / 45;
+    if (this.hit) {
+      const s = Math.sin(this.heading), c = Math.cos(this.heading), along = this.hit.x * s + this.hit.z * c, side = this.hit.x * c - this.hit.z * s;
+      if (Math.abs(along) > Math.abs(side)) { if (along > 0) h.x += k; else h.y += k; } else if (side > 0) h.z += k; else h.w += k;
+    } else h.addScalar(k * 0.4);
+    h.clampScalar(0, 1);
+    this.hit = null;
+  }
+  /** Lackfarbe und Scheiben nach dem Zustand; der Schaden selbst steckt im Lack-Shader. */
+  private refreshPaint() {
+    this.bodyMat.color.setHex(this.paint).multiplyScalar(0.7 + 0.3 * (this.hp / 100));
+    if (this.glassMesh) this.glassMesh.material = this.hp < CRACK_HP ? crackedGlassMat : cabinGlassMat;
   }
 
   /** Karosserie instand setzen (Werkstatt); Wracks sind nicht mehr zu retten. */
   repair(): boolean {
     if (this.wrecked) return false;
     this.hp = 100;
-    this.bodyMat.color.setHex(this.paint);
+    this.wear.hurt.value.set(0, 0, 0, 0);
+    this.wear.dirt.value.x = 0; // repariert und gewaschen
+    this.refreshPaint();
     return true;
   }
 
   /** Neue Lackfarbe (Werkstatt). */
   recolor(color: number) {
     this.paint = color;
-    this.bodyMat.color.setHex(color).multiplyScalar(0.45 + 0.55 * (this.hp / 100));
+    this.refreshPaint();
   }
 
   update(dt: number, input: DriveInput, world: ChunkManager | null) {
@@ -1433,6 +1379,7 @@ export class Vehicle {
         this.vx -= 1.25 * vn * nx;
         this.vz -= 1.25 * vn * nz;
         this.vx *= 0.92; this.vz *= 0.92;
+        if (-vn >= this.lastImpact) this.hit = { x: -nx, z: -nz };
         this.lastImpact = Math.max(this.lastImpact, -vn);
         // An der Wand entlanggleiten: Fahrzeug dreht bei schrägem Aufprall in Richtung der Wand, statt hängen zu bleiben
         if (Math.abs(fwdSpeed) > 1.5) {
@@ -1575,6 +1522,8 @@ export function collideVehicles(a: Vehicle, b: Vehicle, ridden: Vehicle | null =
         const j = -rel * 0.9;
         a.vx -= j * nx * ka; a.vz -= j * nz * ka;
         b.vx += j * nx * kb; b.vz += j * nz * kb;
+        if (-rel >= a.lastImpact) a.hit = { x: nx, z: nz };
+        if (-rel >= b.lastImpact) b.hit = { x: -nx, z: -nz };
         a.lastImpact = Math.max(a.lastImpact, -rel);
         b.lastImpact = Math.max(b.lastImpact, -rel);
       }

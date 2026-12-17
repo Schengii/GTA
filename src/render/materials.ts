@@ -224,6 +224,78 @@ function bindSky(u: Record<string, THREE.IUniform>) {
   u.uSunGlint = skyLook.sunGlint;
 }
 
+/** Sprünge im Glas: Strahlen und Ringe um zwei Treffer (Wagenkoordinaten). */
+const CRACK_GLSL = /* glsl */ `
+          float crk = 0.0;
+          for (int i = 0; i < 2; i++) {
+            vec2 cp = vec2(vLP.x + (abs(vLP.x) > 0.55 ? vLP.z : 0.0), vLP.y * 1.3) - (i == 0 ? vec2(0.3, 1.5) : vec2(-0.45, 1.62));
+            float cr = length(cp), ca = atan(cp.y, cp.x) * 1.75 + sin(cr * 17.0) * 0.18;
+            float ray = smoothstep(0.035, 0.0, abs(fract(ca) - 0.5) * cr) * smoothstep(0.75, 0.1, cr);
+            float ring = smoothstep(0.1, 0.0, abs(fract(cr * 7.0 + sin(ca * 6.28) * 0.12) - 0.5)) * smoothstep(0.42, 0.08, cr);
+            crk = max(crk, max(ray, ring));
+          }
+          diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.75), crk); diffuseColor.a = mix(diffuseColor.a, 0.85, crk);`;
+
+/** Zustand eines Fahrzeuglacks: `hurt` Schaden vorn, hinten, links (+x), rechts; `dirt` Schmutz 0..1 und Zufallswert; `shape` halbe Länge, halbe Breite, Fuß der Frontscheibe, Gürtellinie. */
+export interface CarWear { hurt: { value: THREE.Vector4 }; dirt: { value: THREE.Vector2 }; shape: { value: THREE.Vector4 } }
+export const carWear = (length: number, width: number, zHood: number, belt: number, dirt: number, seed: number): CarWear => ({
+  hurt: { value: new THREE.Vector4(0, 0, 0, 0) }, dirt: { value: new THREE.Vector2(dirt, seed) }, shape: { value: new THREE.Vector4(length / 2, width / 2, zHood, belt) },
+});
+
+/** Autolack: Klarlack (`patchGloss`) mit Straßenschmutz am Schweller und hinter den Rädern sowie Beulen, Kratzern und aufgeworfener Haube je getroffener Seite. */
+export function patchCarPaint(mat: THREE.MeshPhongMaterial, wear: CarWear): THREE.MeshPhongMaterial {
+  patchGloss(mat, 0.04, 'paint');
+  const gloss = mat.onBeforeCompile;
+  mat.onBeforeCompile = (shader, renderer) => {
+    gloss.call(mat, shader, renderer);
+    Object.assign(shader.uniforms, { uHurt: wear.hurt, uDirt: wear.dirt, uShape: wear.shape });
+    shader.vertexShader = shader.vertexShader
+      .replace('#include <common>', '#include <common>\nvarying vec3 vLP;\nuniform vec4 uHurt, uShape;')
+      .replace('#include <begin_vertex>', `#include <begin_vertex>
+        vLP = position;
+        if (uHurt.x > 0.15 && position.z > uShape.z && position.y > uShape.w - 0.3) { // Haube wirft sich auf
+          float hs = clamp((position.z - uShape.z) / (uShape.x - uShape.z), 0.0, 1.0), hx = position.x / uShape.y;
+          transformed.y += (uHurt.x - 0.15) * 0.24 * sin(hs * 3.14159) * max(0.0, 1.0 - hx * hx * 1.6) * (1.0 + 0.5 * sin(position.x * 5.0));
+        }`);
+    shader.fragmentShader = shader.fragmentShader
+      .replace('#include <common>', `#include <common>
+        varying vec3 vLP; uniform vec4 uHurt, uShape; uniform vec2 uDirt;
+        float cpDull = 0.0, cpHit = 0.0;
+        float cpH(vec3 p) { p = fract(p * vec3(0.1031, 0.1030, 0.0973)); p += dot(p, p.yxz + 33.33); return fract((p.x + p.y) * p.z); }
+        float cpN(vec3 p) { vec3 i = floor(p), f = fract(p); f = f * f * (3.0 - 2.0 * f);
+          return mix(mix(mix(cpH(i), cpH(i + vec3(1, 0, 0)), f.x), mix(cpH(i + vec3(0, 1, 0)), cpH(i + vec3(1, 1, 0)), f.x), f.y),
+            mix(mix(cpH(i + vec3(0, 0, 1)), cpH(i + vec3(1, 0, 1)), f.x), mix(cpH(i + vec3(0, 1, 1)), cpH(i + vec3(1, 1, 1)), f.x), f.y), f.z); }`)
+      .replace('#include <color_fragment>', `#include <color_fragment>
+        {
+          vec3 q = vLP + 20.0 + uDirt.y;
+          vec2 rel = vLP.zx / uShape.xy;
+          cpHit = max(max(uHurt.x * smoothstep(0.2, 0.95, rel.x), uHurt.y * smoothstep(0.2, 0.95, -rel.x)), max(uHurt.z * smoothstep(0.35, 0.95, rel.y), uHurt.w * smoothstep(0.35, 0.95, -rel.y)));
+          float n1 = cpN(q * 2.3), n2 = cpN(q * vec3(5.0, 23.0, 5.0));
+          if (cpHit > 0.01) { // Kratzer bis auf Grundierung und Blech
+            float scr = smoothstep(1.0 - 0.55 * cpHit, 1.06 - 0.5 * cpHit, n1 * 0.55 + n2 * 0.5 + 0.1);
+            diffuseColor.rgb = mix(diffuseColor.rgb, mix(vec3(0.16, 0.15, 0.14), vec3(0.42), n2), scr * 0.85);
+            diffuseColor.rgb *= 1.0 - 0.35 * cpHit * n1;
+            cpDull = max(cpDull, cpHit * 0.7);
+          }
+          float low = 1.0 - smoothstep(0.3, 0.5 + 0.35 * uDirt.x, vLP.y + (n1 - 0.5) * 0.09);
+          float film = uDirt.x * (0.1 + 0.9 * low) * (0.75 + 0.25 * n1);
+          diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.20, 0.165, 0.125), film * 0.75 * (1.0 - 0.6 * uWet));
+          cpDull = max(cpDull, film);
+        }`)
+      .replace('#include <normal_fragment_maps>', `#include <normal_fragment_maps>
+        if (uHurt.x + uHurt.y + uHurt.z + uHurt.w > 0.01) { // Beulen: Höhenfeld aus Rauschen, Neigung über die Bildschirmableitung (Bedingung je Wagen gleich, sonst ist die Ableitung am Rand undefiniert)
+          float hgt = cpN((vLP + 20.0 + uDirt.y) * 4.6) * 0.11 * cpHit;
+          vec3 sx = dFdx(-vViewPosition), sy = dFdy(-vViewPosition), r1 = cross(sy, normal), r2 = cross(normal, sx);
+          float det = dot(sx, r1);
+          normal = normalize(abs(det) * normal - sign(det) * (dFdx(hgt) * r1 + dFdy(hgt) * r2));
+        }`)
+      .replace('float fres = f0 +', 'float fres = (1.0 - 0.85 * cpDull) * (f0 +').replace('0.0, 1.0), 5.0);', '0.0, 1.0), 5.0));')
+      .replace('#include <specularmap_fragment>', '#include <specularmap_fragment>\nspecularStrength *= 1.0 - 0.8 * cpDull;');
+  };
+  mat.customProgramCacheKey = () => 'gta-carpaint';
+  return mat;
+}
+
 /**
  * Klarlack bzw. Glas auf Phong-Materialien (Fahrzeuge): Himmel und Sonne spiegeln sich, im flachen Blick stärker (Fresnel).
  * f0 = Grundspiegelung senkrecht, `cap` = Obergrenze (große ebene Flächen wie Züge zeigen sonst die Horizontkante), `key` trennt die Shader-Varianten. Weltnormale kommt aus der View-Matrix, keine Vertexänderung.
@@ -243,7 +315,13 @@ export function patchGloss<M extends THREE.MeshPhongMaterial>(mat: M, f0: number
           totalEmissiveRadiance += skyReflect(R) * fres;
           diffuseColor.rgb *= 1.0 - uWet * 0.12 * max(nW.y, 0.0); // oben nass etwas dunkler
           diffuseColor.rgb *= 1.0 - fres * 0.5;
+          ${key === 'cabin' || key === 'crack' ? `diffuseColor.a = mix(diffuseColor.a, 0.92, min(1.0, fres * 1.6)); // Pkw-Scheiben: im flachen Blick spiegeln sie statt durchzuscheinen` : ''}
+          ${key === 'crack' ? CRACK_GLSL : ''}
         }`);
+    if (key === 'crack') {
+      shader.vertexShader = shader.vertexShader.replace('#include <common>', '#include <common>\nvarying vec3 vLP;').replace('#include <begin_vertex>', '#include <begin_vertex>\nvLP = position;');
+      shader.fragmentShader = shader.fragmentShader.replace('#include <common>', '#include <common>\nvarying vec3 vLP;');
+    }
     bindSky(shader.uniforms);
     shader.uniforms.uWet = wetUniform;
   };
