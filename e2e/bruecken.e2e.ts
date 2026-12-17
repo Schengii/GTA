@@ -32,7 +32,7 @@ test('Brücke: Passanten oben überfahren, unten bleibt man unten', async ({ pag
     const car = new g.VehicleCls(g.SPECS.sedan, c.x, c.z + 62, Math.PI); g.scene.add(car.group); g.vehicles.push(car); car.sync();
     g.tp(car.x + 2.2, car.z, 0); step(4);
     for (let k = 0; k < 3 && g.getDriving() !== car; k++) { kd('KeyF', true); g.step(0.05); kd('KeyF', false); for (let i = 0; i < 80 && g.getDriving() !== car; i++) g.step(0.05); }
-    const peds = g.pedestrians.peds.filter((p: any) => p.bridge && p.bridge.plan.kind === 'road' && p.state === 'walk' && Math.abs(p.bridge.s) < 40);
+    const peds = g.pedestrians.peds.filter((p: any) => p.bridge && p.bridge.plan.kind === 'road' && p.bridge.plan.axis === 'z' && p.state === 'walk' && Math.abs(p.bridge.s) < 40);
     const p = peds[0]; if (!p) return { top, trail, boarded: g.getDriving() === car, n: 0 };
     const f = p.human.group.position;
     car.x = f.x; car.z = f.z + 9; car.heading = Math.PI; car.vx = 0; car.vz = -14; car.group.position.y = f.y; car.sync();

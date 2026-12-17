@@ -5,7 +5,7 @@ import { CELL, CHUNK_SIZE, groundHeight, type Seat } from '../world/city';
 import { isCityChunk } from '../world/terrain';
 import { OP_REACH } from '../world/overpass';
 import type { Vehicle } from '../vehicles/vehicle';
-import { createHuman, randomLook, type Human } from './human';
+import { createHuman, strollLook, type Human } from './human';
 import type { ChunkManager } from '../world/chunkManager';
 import { pedMayCross } from '../traffic/signals';
 import { NEIGHBORS, isCrossing, nearestNode, nodeCoord } from './pedGraph';
@@ -541,10 +541,10 @@ export class PedestrianManager {
       // Passanten nur in Stadt-Chunks (sonst entstünde im Umland jedes Bild eine Figur, die update gleich wieder entfernt)
       if (!up && !isCityChunk(Math.floor(x / CHUNK_SIZE), Math.floor(z / CHUNK_SIZE))) continue;
       const [di, dj] = NEIGHBORS[Math.floor(Math.random() * 4)];
-      const human = createHuman(randomLook());
+      const human = createHuman(strollLook());
       const p: Ped = {
         human, hp: 35, stun: 0, angry: false, atkCd: 0.5, punchT: 0, punchVar: 0, ni: ni - di, nj: nj - dj, ti: ni, tj: nj, pi: ni - di, pj: nj - dj,
-        t: 0, len: 1, speed: rand(1.15, 1.75), panic: 0, state: 'walk', downT: 0, x, z, vx: 0, vz: 0,
+        t: 0, len: 1, speed: rand(1.15, 1.75) * human.pace, panic: 0, state: 'walk', downT: 0, x, z, vx: 0, vz: 0,
         lane: rand(0.2, 0.75), ox: 0, oz: 0, nextPause: rand(8, 50),
       };
       if (Math.random() < 0.1) { p.walkPhone = true; human.phone(true); human.hold(new THREE.Mesh(phoneGeo, phoneMat)); }
