@@ -1,10 +1,14 @@
 import * as THREE from 'three';
+import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
+import { patchGloss } from '../render/materials';
+import { DestSign, signPlane } from './destSign';
 import { HeadBeam } from './headBeam';
 import { LOOK_AHEAD, blockerRoom, obstacleSpeed, type Blocker } from './obstacles';
 import { ownGeometry } from '../render/autoDispose';
 import { extrudeY, extrudeZ, merge, nosePlan, rod, roofProfile, taperZ, vbox, vcyl, type Geo } from '../render/vcGeo';
-import { CELL, ROAD } from '../world/dims';
-import { laneAt, RAIL_H, RAIL_I0, RAIL_I1, RAIL_SPAN, RAIL_Z, RAIL2_DZ, SERVICES, STATIONS, nextOnService, serviceDest, type Service, STOP_LINE, gapX, mergeRailState, railState, stationX } from '../world/rail';
+import { CELL } from '../world/dims';
+import { CrossingGate } from './crossing';
+import { laneAt, RAIL_H, RAIL_I0, RAIL_I1, RAIL_TOP, RAIL_Z, RAIL2_DZ, SERVICES, STATIONS, nextOnService, serviceDest, type Service, gapX, mergeRailState, railState, stationX } from '../world/rail';
 import type { Vehicle } from '../vehicles/vehicle';
 
 /** Wagenlängen: Endwagen mit Führerstand, Mittelwagen. Zusammen 45 m, passt in einen Bahnsteigblock (48 m). */
@@ -17,7 +21,7 @@ const ACCEL = 1.1, BRAKE = 1.3, DWELL = 25;
 /** Fern vom Spieler (kein Fahrgast, niemand am Bahnsteig) hält der Zug nur kurz; so sinken die Wartezeiten der Linie. */
 export const QUICK_DWELL = 9, QUICK_FAR = 180;
 /** Nachts hellt ein schwacher Eigenlicht-Anteil den Lack auf, sonst sind die Wagen bei Regen und Dunkelheit fast schwarz. */
-export function nightLift(m: THREE.MeshLambertMaterial, night: number) {
+export function nightLift(m: THREE.MeshLambertMaterial | THREE.MeshPhongMaterial, night: number) {
   const k = Math.max(0, Math.min(1, (night - 0.2) / 0.6));
   m.emissive.setRGB(0.07 * k, 0.08 * k, 0.1 * k);
 }
@@ -70,14 +74,10 @@ function seats(parts: Geo[]): Seats {
   };
 }
 
-const windowMat = new THREE.MeshBasicMaterial({ color: 0x1d2733, vertexColors: true });
+/** Scheiben: dunkel mit Himmelsspiegelung, nachts scheint das Wageninnere durch (`emissive`, siehe `TrainSystem.update`). */
+const windowMat = patchGloss(new THREE.MeshPhongMaterial({ color: 0x1d2733, vertexColors: true, specular: 0x222222, shininess: 60 }), 0.1, 'zugglas', 0.4);
 const lampEast = new THREE.MeshBasicMaterial({ color: 0xfff6cc, vertexColors: true }), lampWest = new THREE.MeshBasicMaterial({ color: 0xd01818, vertexColors: true });
-const bodyMat = new THREE.MeshLambertMaterial({ vertexColors: true });
-const box = (w: number, h: number, d: number, m: THREE.Material, x: number, y: number, z: number) => {
-  const mesh = ownGeometry(new THREE.Mesh(new THREE.BoxGeometry(w, h, d), m));
-  mesh.position.set(x, y, z);
-  return mesh;
-};
+const bodyMat = patchGloss(new THREE.MeshPhongMaterial({ vertexColors: true, specular: 0x1c1c1c, shininess: 40 }), 0.03, 'zuglack', 0.08);
 const paxMat = new THREE.MeshLambertMaterial({ vertexColors: true });
 const SKIN = [0xd9a47c, 0xb97a56, 0xf0c8a0, 0x8a5a3a], CLOTH = [0x2d3a4a, 0x6a2f2f, 0x3d5a3a, 0x555555, 0xcfa32a, 0x2a5fa8];
 
@@ -85,8 +85,6 @@ const WHITE = 0xe6e8ec, ROOF = 0x9aa0a6, UNDER = 0x2b2e33, DOOR = 0xc3c9d0, META
 /** Höhenbänder des Wagenkastens (Unterkante, Oberkante, halbe Breite). */
 const BAND = { under: [0.5, 0.95, 1.38], low: [0.95, 1.3, 1.5], stripe: [1.3, 1.62, 1.505], mid: [1.62, 2.0, 1.5], glass: [2.0, 2.95, 1.48], up: [2.95, 3.35, 1.46], roof: [3.35, 3.78, 1.46] } as const;
 /** Länge der Kopfform am Führerstand (in der Wagenlänge enthalten); Lage der Doppeltüren; Fahrdrahthöhe über dem Wagenboden. */
-/** Schienenoberkante über dem Gleisbett (siehe carveRail): der Zug steht darauf. */
-const RAIL_TOP = 0.36;
 const NOSE = 2.4, DOOR_Z = 3.9, WIRE_LOCAL = 5.5 - RAIL_TOP;
 const rect = (hw: number, y0: number, y1: number): [number, number][] => [[-hw, y0], [hw, y0], [hw, y1], [-hw, y1]];
 
@@ -103,10 +101,18 @@ function headParts(cab: 1 | -1, e: number, L: Livery) {
   body.push(band(BAND.under, NOSE - 0.25, 1, UNDER), band(BAND.low, NOSE, 0.98, L.front), band(BAND.stripe, NOSE * 0.98, 0.99, L.stripe), band(BAND.mid, NOSE * 0.97, 0.93, L.front));
   glass.push(band(BAND.glass, NOSE * 0.9, 0.45, 0xffffff));
   body.push(band(BAND.up, NOSE * 0.4, 0.8, L.body), band([BAND.roof[0], BAND.roof[1] - 0.08, BAND.roof[2]], NOSE * 0.32, 0.35, ROOF));
-  body.push(place(vbox(1.8, 0.3, 0.3, 0, 0.75, NOSE - 0.2, BLACK))); // Schienenräumer
+  body.push(place(vbox(2.1, 0.34, 0.28, 0, 0.34, NOSE - 0.42, 0x3a3e44)), place(vbox(2.2, 0.08, 0.34, 0, 0.6, NOSE - 0.4, 0xd9b01c))); // Schienenräumer mit gelber Kante
+  body.push(place(rod(0, 0.82, NOSE - 0.5, 0, 0.82, NOSE + 0.12, 0.09, 0x2a2d31, 8)), place(vbox(0.42, 0.4, 0.22, 0, 0.82, NOSE + 0.02, 0x4a4f55)), place(vbox(0.2, 0.2, 0.06, 0, 0.82, NOSE + 0.15, 0x8a9096))); // Mittelpufferkupplung
+  for (const sx of [-1, 1]) body.push(place(rod(sx * 0.32, 0.72, NOSE - 0.15, sx * 0.42, 0.5, NOSE - 0.05, 0.025, sx < 0 ? 0xb02a20 : 0x23262a, 5))); // Bremsschläuche
   body.push(place(rod(0, 2.02, NOSE * 0.86 + 0.02, 0, 2.93, NOSE * 0.4 + 0.02, 0.03, BLACK, 4))); // Mittelholm
-  for (const sx of [-1, 1]) lamp.push(place(vbox(0.42, 0.18, 0.3, sx * 0.95, 1.5, NOSE * 0.74, 0xffffff)));
-  lamp.push(place(vbox(0.3, 0.14, 0.2, 0, 3.12, NOSE * 0.38, 0xffffff))); // Spitzenlicht oben
+  for (const sx of [-1, 1]) body.push(place(rod(sx * 0.12, 2.03, NOSE * 0.86 + 0.05, sx * 0.62, 2.46, NOSE * 0.6 + 0.09, 0.016, BLACK, 3))); // Scheibenwischer
+  for (const sx of [-1, 1]) { // Leuchteneinheit: schwarzes Gehäuse, zwei runde Optiken
+    body.push(place(vbox(0.6, 0.3, 0.5, sx * 0.72, 1.46, NOSE * 0.83, BLACK)));
+    for (const o of [-0.14, 0.14]) lamp.push(place(rod(sx * 0.72 + o, 1.46, NOSE * 0.83 + 0.2, sx * 0.72 + o, 1.46, NOSE * 0.83 + 0.275, 0.105, 0xffffff, 12)));
+    body.push(place(vbox(0.05, 0.36, 0.1, sx * 1.56, 2.5, NOSE * 0.1, BLACK)), place(vbox(0.14, 0.04, 0.05, sx * 1.5, 2.66, NOSE * 0.1, BLACK))); // Rückspiegel
+  }
+  body.push(place(vbox(1.66, 0.37, 0.16, 0, 3.14, NOSE * 0.4 - 0.02, BLACK))); // Gehäuse der Zielanzeige
+  lamp.push(place(rod(0, 3.43, NOSE * 0.2, 0, 3.43, NOSE * 0.42, 0.08, 0xffffff, 10))); // Spitzenlicht oben
   return { body, glass, lamp };
 }
 
@@ -125,6 +131,14 @@ function pantograph(zc: number): Geo[] {
   return out;
 }
 
+/** Ziffer aus sieben Strichen an der Wagenseite `s` (Höhe y, Mitte z): Wagennummer ohne eigene Textur. */
+const SEGMENTS: Record<string, string> = { '0': 'abcdef', '1': 'bc', '2': 'abged', '3': 'abgcd', '4': 'fgbc', '5': 'afgcd', '6': 'afgedc', '7': 'abc', '8': 'abcdefg', '9': 'abcdfg' };
+function digit(d: string, s: number, y: number, z: number, color: number): Geo[] {
+  const x = s * 1.507, w = 0.1, h = 0.1, r = -s; // `r`: rechts aus Sicht des Betrachters
+  const at: Record<string, [number, number, number, number]> = { a: [0, h, w, 0.022], g: [0, 0, w, 0.022], d: [0, -h, w, 0.022], b: [r * w / 2, h / 2, 0.022, h], c: [r * w / 2, -h / 2, 0.022, h], f: [-r * w / 2, h / 2, 0.022, h], e: [-r * w / 2, -h / 2, 0.022, h] };
+  return [...(SEGMENTS[d] ?? '')].map((k) => vbox(0.012, at[k][3], at[k][2], x, y + at[k][1], z + at[k][0], color));
+}
+
 /** Türblatt eines Wagens: Seite (local x) und Schieberichtung (local z). */
 export interface DoorLeaf { mesh: THREE.Mesh; s: number; f: number }
 /**
@@ -140,8 +154,8 @@ export function setDoorOpen(g: THREE.Group, k: number, closedSide = 0) {
   }
 }
 
-/** Ein Wagen mit der Längsachse z; cab: -1 Führerstand am -z-Ende, 1 am +z-Ende, 0 keiner. */
-export function buildCar(len: number, cab: -1 | 0 | 1, L: Livery, headLamp?: THREE.Material): THREE.Group {
+/** Ein Wagen mit der Längsachse z; `sign`: Zielanzeige an Front und Seiten; `number`: Wagennummer an der Seite; cab: -1 Führerstand am -z-Ende, 1 am +z-Ende, 0 keiner. */
+export function buildCar(len: number, cab: -1 | 0 | 1, L: Livery, headLamp?: THREE.Material, sign?: DestSign, number = ''): THREE.Group {
   const g = new THREE.Group();
   const pax: Geo[] = [];
   const body: Geo[] = [], glass: Geo[] = [], lamp: Geo[] = [];
@@ -170,14 +184,22 @@ export function buildCar(len: number, cab: -1 | 0 | 1, L: Livery, headLamp?: THR
     for (const w of wins) body.push(vbox(0.025, 0.06, 1.9, s * (gx + 0.002), 2.03, w, BLACK), vbox(0.025, 0.06, 1.9, s * (gx + 0.002), 2.92, w, BLACK)); // Fensterrahmen
     for (const t of [-1, 1]) { // Doppeltür mit Scheiben, Trittstufe, grüner Taster
       const dz = t * DOOR_Z;
-      body.push(vbox(0.03, 2.05, 1.5, s * 1.51, 1.98, dz, 0x101214));
+      glass.push(vbox(0.03, 2.05, 1.5, s * 1.51, 1.98, dz, 0x9a9a9a)); // Türöffnung: nachts scheint das Licht heraus
       for (const f of [-1, 1]) (leaf[`${s}|${f}`] ??= []).push(vbox(0.04, 2.0, 0.72, s * 1.525, 1.98, dz + f * 0.37, DOOR), vbox(0.045, 0.85, 0.46, s * 1.53, 2.45, dz + f * 0.37, 0x1d2733));
-      body.push(vbox(0.05, 0.6, 0.03, s * 1.535, 1.98, dz, 0x30343a), vbox(0.06, 0.1, 0.1, s * 1.54, 1.7, dz + 0.85, 0x3aa84a));
-      body.push(vbox(0.25, 0.06, 1.5, s * 1.55, 0.92, dz, METAL));
+      body.push(vbox(0.06, 0.1, 0.1, s * 1.54, 1.7, dz + 0.85, 0x3aa84a), vbox(0.04, 0.16, 0.16, s * 1.53, 1.7, dz + 0.85, 0x2a2d31)); // Türtaster
+      for (const f of [-1, 1]) body.push(vbox(0.05, 2.06, 0.06, s * 1.515, 1.98, dz + f * 0.77, 0x2f343a)); // Türrahmen
+      body.push(vbox(0.06, 0.07, 1.56, s * 1.515, 3.03, dz, 0x2f343a), vbox(0.06, 0.06, 0.34, s * 1.53, 3.11, dz, 0xd9641c)); // Sturz mit Warnleuchte
+      body.push(vbox(0.25, 0.06, 1.5, s * 1.55, 0.92, dz, METAL), vbox(0.04, 0.065, 1.5, s * 1.665, 0.92, dz, 0xe8c52a)); // Trittstufe mit gelber Kante
+      for (const f of [-1, 1]) (leaf[`${s}|${f}`]).push(vbox(0.045, 1.9, 0.03, s * 1.532, 1.98, dz + f * 0.03, 0xe8c52a)); // gelbe Schließkante
     }
     for (const wz of wins.slice(0, n)) { // Fahrgäste vor dem Fensterband
       pax.push(vbox(0.04, 0.3, 0.32, s * (gx + 0.03), 2.75, wz, SKIN[Math.abs(Math.round(wz + len)) % SKIN.length]), vbox(0.04, 0.42, 0.62, s * (gx + 0.03), 2.3, wz, CLOTH[Math.abs(Math.round(wz * 3 + len)) % CLOTH.length]));
     }
+  }
+  // Feine Kanten: Regenrinne, Schürzenkante, Fugen der Schürze, Zierlinie unter dem Streifen
+  for (const s of [-1, 1]) {
+    body.push(vbox(0.05, 0.05, z1 - z0, s * 1.475, 3.36, (z0 + z1) / 2, 0x7d848a), vbox(0.03, 0.04, z1 - z0, s * 1.5, 0.965, (z0 + z1) / 2, 0x5a6066), vbox(0.02, 0.03, z1 - z0, s * 1.505, 1.25, (z0 + z1) / 2, L.stripe));
+    for (let z = z0 + 1.2; z < z1 - 0.6; z += 2.4) body.push(vbox(0.02, 0.42, 0.025, s * 1.385, 0.72, z, 0x15181b));
   }
   // Drehgestelle: Rahmen, Räder, Federn; Unterflurkästen dazwischen
   for (const t of [-1, 1]) {
@@ -219,6 +241,7 @@ export function buildCar(len: number, cab: -1 | 0 | 1, L: Livery, headLamp?: THR
     inner.push(vbox(0.04, 0.04, len - 1, s * 0.55, 3.15, 0, METAL)); // Haltegriff-Stange längs unter der Decke
   }
   const im = ownGeometry(new THREE.Mesh(merge(inner), bodyMat)); im.visible = false; g.add(im); g.userData.interior = im;
+  for (const s of [-1, 1]) [...number].forEach((d, i) => body.push(...digit(d, s, 1.12, s * (-(number.length - 1) / 2 + i) * -0.17 + (cab || 1) * (hl - 4.2), 0x2a2f35)));
   const bm = new THREE.Mesh(merge(body), bodyMat); bm.castShadow = true;
   g.add(ownGeometry(bm), ownGeometry(new THREE.Mesh(merge(glass), windowMat)));
   const leaves: DoorLeaf[] = [];
@@ -229,30 +252,14 @@ export function buildCar(len: number, cab: -1 | 0 | 1, L: Livery, headLamp?: THR
   }
   g.userData.leaves = leaves;
   if (pax.length) { const p = seats(pax); g.add(p.mesh); g.userData.pax = p; }
+  if (sign) { // Zielanzeigen: an der Front über der Scheibe, seitlich in Wagenmitte unter der Dachkante
+    const faces: THREE.BufferGeometry[] = [];
+    if (cab) faces.push(signPlane(0, 3.14, cab * (hl - NOSE + NOSE * 0.4 + 0.065), 1.56, 0.3, cab > 0 ? 0 : Math.PI, 0));
+    for (const s of [-1, 1]) faces.push(signPlane(s * 1.478, 3.16, 0, 1.9, 0.27, (s * Math.PI) / 2, 1));
+    g.add(ownGeometry(new THREE.Mesh(mergeGeometries(faces)!, sign.material)));
+  }
   if (lamp.length) g.add(ownGeometry(new THREE.Mesh(merge(lamp), headLamp ?? (cab > 0 ? lampEast : lampWest))));
   return g;
-}
-
-interface Crossing { k: number; arms: THREE.Group[]; lamps: THREE.Mesh[]; angle: number }
-const ARM_WHITE = 0xf4f0e4, ARM_RED = 0xc4281c;
-const lampOn = new THREE.MeshBasicMaterial({ color: 0xff2a1a }), lampOff = new THREE.MeshBasicMaterial({ color: 0x401010 });
-
-function buildCrossing(k: number): Crossing {
-  const xc = gapX(k), arms: THREE.Group[] = [], lamps: THREE.Mesh[] = [];
-  for (const s of [-1, 1]) {
-    const pivot = new THREE.Group();
-    pivot.position.set(xc + s * (ROAD / 2 + 0.6), RAIL_H + 1.0, RAIL_Z + (s > 0 ? RAIL_SPAN : 0) + s * (STOP_LINE - 1.8));
-    const len = ROAD - 1.0;
-    // sechs rot-weiße Felder als ein Mesh (ein Draw-Call je Baum)
-    const fields = Array.from({ length: 6 }, (_, n) => vbox(len / 6, 0.13, 0.13, -s * (n + 0.5) * (len / 6), 0, 0, n % 2 ? ARM_WHITE : ARM_RED));
-    pivot.add(ownGeometry(new THREE.Mesh(merge(fields), bodyMat)));
-    arms.push(pivot);
-    for (const t of [-0.5, 0.5]) {
-      const lamp = box(0.3, 0.3, 0.3, lampOff, xc + s * (ROAD / 2 + 0.6), RAIL_H + 2.7 + 0, RAIL_Z + (s > 0 ? RAIL_SPAN : 0) + s * (STOP_LINE - 1.8) + t * 0.6);
-      lamps.push(lamp);
-    }
-  }
-  return { k, arms, lamps, angle: 1.35 };
 }
 
 /**
@@ -263,6 +270,7 @@ export class TrainSystem {
   readonly group = new THREE.Group();
   readonly cars: TrainCar[] = [];
   private readonly beam = new HeadBeam();
+  readonly sign = new DestSign();
   /** Mitte des Zuges (x), Fahrtrichtung (+1 Osten, -1 Westen), Tempo (m/s, vorzeichenlos). */
   x: number;
   dir: 1 | -1 = 1;
@@ -289,7 +297,7 @@ export class TrainSystem {
   private doorK = 0;
   private closeWarned = true;
   private announcedNear = false;
-  private crossings = new Map<number, Crossing>();
+  private crossings = new Map<number, CrossingGate>();
   private blink = 0;
   /** Beim Anfahren eines Bahnübergangs: Hupe (vom Spiel verdrahtet). */
   /** Hupe vor einem Übergang, mit der Lage der Zugspitze (für die Lautstärke). */
@@ -308,7 +316,7 @@ export class TrainSystem {
     this.target = start; this.dir = start === stops[stops.length - 1] ? -1 : 1;
     this.x = stationX(STATIONS[start]);
     LENGTHS.forEach((len, index) => {
-      const g = buildCar(len, index === 0 ? -1 : index === LENGTHS.length - 1 ? 1 : 0, LIVERIES[track]);
+      const g = buildCar(len, index === 0 ? -1 : index === LENGTHS.length - 1 ? 1 : 0, LIVERIES[track], undefined, this.sign, `42${track + 1}0${index + 1}`);
       g.position.y = RAIL_H + RAIL_TOP; // Räder auf den Schienenköpfen
       g.rotation.y = Math.PI / 2;
       g.rotation.order = 'YXZ'; // z = Wiegen um die Längsachse, x = Nicken (für `sway`)
@@ -338,6 +346,14 @@ export class TrainSystem {
       cursor += len + GAP;
     }
   }
+
+  /** Richtung der nächsten Abfahrt (am Linienende kehrt der Zug um), unterwegs die Fahrtrichtung. */
+  get departDir(): 1 | -1 {
+    if (this.manual || this.dwell <= 0) return this.dir;
+    return (Math.sign(stationX(STATIONS[nextOnService(this.service, this.target, this.dir).next]) - this.x) || 1) as 1 | -1;
+  }
+  /** Spitze des Zuges in Richtung `d` (x). */
+  front(d: 1 | -1 = this.dir) { return this.x + d * HALF_SPAN; }
 
   /** Steht am Bahnsteig (Türen offen), sonst null. */
   get atStation() {
@@ -437,6 +453,10 @@ export class TrainSystem {
   private closedFor(k: number): boolean {
     const xc = gapX(k), front = this.dir > 0 ? this.x + HALF_SPAN : this.x - HALF_SPAN, rear = this.dir > 0 ? this.x - HALF_SPAN : this.x + HALF_SPAN;
     const ahead = (xc - front) * this.dir, behind = (xc - rear) * this.dir;
+    if (!this.manual && this.dwell > 0 && this.speed === 0) { // am Bahnsteig: der Übergang in Abfahrtsrichtung schließt kurz vor der Abfahrt
+      const d = this.departDir, gap = d > 0 ? xc - this.x - HALF_SPAN : this.x - HALF_SPAN - xc;
+      return this.dwell < CLOSE_WARN + 1 && gap > -4 && gap < 24;
+    }
     return ahead < 6 + this.speed * 5 && behind > -4;
   }
 
@@ -444,6 +464,7 @@ export class TrainSystem {
     // Fahrplan: Halt, dann zum nächsten Bahnhof; an den Endbahnhöfen wenden
     const tx = stationX(STATIONS[this.target]);
     const remaining = (tx - this.x) * this.dir;
+    this.sign.set(this.service.code, serviceDest(this.service, this.departDir), STATIONS[this.target].name === serviceDest(this.service, this.departDir) || this.dwell > 0 ? '' : `über ${STATIONS[this.target].name}`);
     if (this.manual) {
       if (this.input > 0) this.speed = Math.min(TRAIN_SPEED, this.speed + ACCEL * dt);
       else if (this.input < 0) this.speed = Math.max(0, this.speed - BRAKE * 1.4 * dt);
@@ -483,7 +504,7 @@ export class TrainSystem {
     this.updateDoors(dt);
     this.sway(dt);
     railState.parts[this.track] = { cars: this.cars.map((c) => ({ x: c.x, z: c.z, hl: c.spec.length / 2, speed: this.speed, dir: this.dir })), speed: this.speed, dir: this.dir, closed: new Set<number>() };
-    windowMat.color.setHex(night > 0.35 ? 0xffe6a0 : 0x1d2733);
+    if (night > 0.35) windowMat.emissive.setHex(0xffe0a0); else windowMat.emissive.setHex(0);
     nightLift(bodyMat, night);
     { const lead = this.cars[this.dir > 0 ? this.cars.length - 1 : 0]; this.beam.update(lead.group, lead.spec.length, this.dir, night); }
     lampEast.color.setHex(this.dir > 0 ? 0xfff6cc : 0xd01818);
@@ -494,21 +515,14 @@ export class TrainSystem {
     mergeRailState();
     this.blink += dt;
     for (const [k, c] of this.crossings) {
-      if (Math.abs(gapX(k) - px) > 320 || Math.abs(RAIL_Z - pz) > 320) { this.scene.remove(...c.arms, ...c.lamps); this.crossings.delete(k); }
+      if (Math.abs(gapX(k) - px) > 320 || Math.abs(RAIL_Z - pz) > 320) { c.dispose(); this.crossings.delete(k); }
     }
     const k0 = Math.round((px - gapX(0)) / CELL);
     for (let k = k0 - 5; k <= k0 + 5; k++) {
-      if (this.track !== 0 || k < RAIL_I0 || k >= RAIL_I1 || this.crossings.has(k) || Math.abs(RAIL_Z - pz) > 320) continue;
-      const c = buildCrossing(k);
-      this.scene.add(...c.arms, ...c.lamps);
-      this.crossings.set(k, c);
+      if (this.track !== 0 || k < RAIL_I0 || k > RAIL_I1 || this.crossings.has(k) || Math.abs(RAIL_Z - pz) > 320) continue;
+      this.crossings.set(k, new CrossingGate(k, this.scene)); // Index RAIL_I1: dort quert nur noch die Ringbahn (Gleis 2)
     }
-    for (const c of this.crossings.values()) {
-      const closed = railState.closed.has(c.k);
-      c.angle += ((closed ? 0 : 1.35) - c.angle) * Math.min(1, dt * 1.6);
-      c.arms.forEach((a, n) => { a.rotation.z = (n === 0 ? 1 : -1) * c.angle; });
-      c.lamps.forEach((l, n) => { l.material = closed && (Math.floor(this.blink * 2) + n) % 2 === 0 ? lampOn : lampOff; });
-    }
+    for (const c of this.crossings.values()) c.update(dt, railState.closed.has(c.k), this.blink);
     // Hinderniswarnung: Dauerton, solange ein Hindernis voraus den Zug bremst oder festhält
     this.blockHornCd -= dt;
     if (this.blockRoom < 140 && this.speed > 0.5 && this.blockHornCd <= 0) { this.onHorn?.(this.x + this.dir * HALF_SPAN, this.trackZ); this.blockHornCd = 3.5; }

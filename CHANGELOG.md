@@ -4,6 +4,17 @@ Format nach [Keep a Changelog](https://keepachangelog.com/de/1.1.0/). Versionen 
 
 ## [Unreleased]
 
+### Bahn: neue Grafik
+- Gleise mit echtem Schienenprofil, Betonschwellen und Schotter; Überleitstelle mit zwei Weichen östlich des Hauptbahnhofs (Zungen, Herzstück, Radlenker, Stellantrieb).
+- Oberleitung mit Auslegermasten, Isolatoren, durchhängendem Tragseil und Endabspannung, jetzt auch über der Ringbahn.
+- Bahnübergänge ohne Stufe: Anrampung, Platten zwischen den Schienen, Haltelinien; Halbschranke mit Antrieb, Gegengewicht und Leuchten, Andreaskreuz mit rotem Wechselblinklicht. Erst blinkt es, dann senkt sich der Baum. Auch der Übergang am östlichen Stadtrand (Gleis 2) hat Schranken.
+- Bahnsteige auf Einstiegshöhe mit Treppen, Dach, Leitstreifen, Bänken, Automaten, Fahrplanvitrinen, Trennmülleimern und Uhren mit der Spielzeit.
+- Anzeigetafeln auf allen Bahnsteigen: Gleis, Linie, Ziel, Zwischenhalte, Wartezeit, Hinweiszeile.
+- Ein- und Ausfahrsignale rechts vom Gleis, die nach dem Zugverkehr rot, gelb oder grün zeigen.
+- Züge: Zielanzeige vorn und seitlich, Doppelscheinwerfer, Kupplung, Scheibenwischer, Wagennummern, Trittstufen; Scheiben spiegeln den Himmel, der Lichtkegel läuft weich aus.
+- Ringbahn: Viadukt mit Hohlkasten und Pfeilern, Rampe zwischen Stützmauern, neue Bahnsteige mit Glasrückwand und Aufzugturm.
+- Behoben: Autos hielten westlich des Hauptbahnhofs 9 m zu weit hinten; Möbel und Bäume im Gleisbereich der Übergänge.
+
 ### Wachen und Kollegen
 - Einsätze nahe einer Wache starten dort sichtbar, wenn der Spieler in der Nähe ist: Polizisten kommen aus der Tür, steigen am Stellplatz ein und setzen rückwärts aus; Feuerwehr und Rettungswagen rollen aus dem Tor (Rettung auch aus dem Krankenhaus). Nach dem Einsatz fahren sie dorthin zurück, der Streifenwagen parkt wieder und die Besatzung geht hinein.
 - Polizisten können von Streifenwagen der Kollegen überfahren werden (nie vom eigenen Wagen) und von deren Schüssen getroffen werden. Das erhöht die Fahndung nicht, auch Panzergranaten zählen nicht mehr gegen den Spieler.

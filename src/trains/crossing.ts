@@ -1,0 +1,110 @@
+import * as THREE from 'three';
+import { Mesher } from '../render/mesher';
+import { rod, type Geo } from '../render/vcGeo';
+import { ROAD } from '../world/dims';
+import { GATE_DZ, GATE_X, RAIL_H, crossingTracks, gapX } from '../world/rail';
+import { railMaterial } from '../world/railScene';
+
+/**
+ * Bahnübergang (Teil des nachgeladenen Zug-Moduls): je Anfahrt eine Halbschranke mit Antriebskasten, Gegengewicht und roten
+ * Leuchten am Baum, daneben das Andreaskreuz mit rotem Wechselblinklicht und Läutewerk. Alle Übergänge teilen sich die Geometrien.
+ */
+/** Länge des Baums (deckt die ankommende Fahrspur) und Winkel der offenen Schranke (Bogenmaß). */
+export const GATE_LEN = ROAD / 2 + 0.1, GATE_OPEN = 1.42;
+/** Drehpunkt über dem Gehweg. */
+const PIVOT_Y = 1.0;
+const RED = 0xc4281c, WHITE = 0xf4f0e4, GREY = 0x8d949a, DARK = 0x1b1e22, STEEL = 0x59616a;
+
+/** Andreaskreuz: zwei weiße Balken mit roten Enden, Mitte (0, y, z). Spitzwinklig liegend wie im Original. */
+function saltire(m: Mesher, y: number, z: number) {
+  for (const a of [0.62, -0.62]) {
+    const c = Math.cos(a), s = Math.sin(a), bar = (d0: number, d1: number, w: number, dz: number, col: number) => {
+      const p = (d: number, e: number): [number, number, number] => [d * c - e * s, y + d * s + e * c, z + dz];
+      m.quad(p(d0, -w), p(d1, -w), p(d1, w), p(d0, w), col);
+    };
+    bar(-0.72, 0.72, 0.105, 0.02, RED); bar(-0.5, 0.5, 0.075, 0.026, WHITE);
+    const back = (d: number, e: number): [number, number, number] => [d * c - e * s, y + d * s + e * c, z + 0.012];
+    m.quad(back(0.72, -0.105), back(-0.72, -0.105), back(-0.72, 0.105), back(0.72, 0.105), GREY);
+  }
+}
+
+/** Feste Teile einer Anfahrt; lokal: Straße in +x, Blick des Autofahrers nach -z (die Vorderseite zeigt nach +z). */
+function postGeometry(): THREE.BufferGeometry {
+  const m = new Mesher();
+  // Antrieb: Betonsockel, Gehäuse mit Tür, Dach
+  m.box(0, 0, 0, 0.62, 0.12, 0.75, 0x9a978f, 2).box(0, 0.12, 0, 0.42, 1.05, 0.55, 0xb9bec2).box(0, 1.17, 0, 0.48, 0.06, 0.62, STEEL).box(0, 0.25, 0.278, 0.3, 0.75, 0.01, 0xa3a9ae).box(0.1, 0.6, 0.285, 0.03, 0.12, 0.012, DARK);
+  m.box(0, 0.9, 0.283, 0.3, 0.1, 0.008, RED);
+  // Mast mit Andreaskreuz, Lichtzeichen und Läutewerk, neben dem Antrieb nach außen versetzt
+  m.rod([-0.05, 0, 0.75], [-0.05, 3.3, 0.75], 0.055, GREY, 7); m.box(-0.05, 0, 0.75, 0.4, 0.1, 0.4, 0x9a978f, 2);
+  saltire(m, 2.95, 0.8);
+  m.box(-0.05, 1.75, 0.8, 0.86, 0.5, 0.05, DARK).box(-0.05, 1.71, 0.79, 0.92, 0.04, 0.06, WHITE).box(-0.05, 2.25, 0.79, 0.92, 0.04, 0.06, WHITE); // Blende
+  for (const x of [-0.27, 0.17]) for (let k = 0; k < 6; k++) { // Schuten über den Leuchten
+    const a = (k / 5) * Math.PI, b = ((k + 1) / 5) * Math.PI;
+    if (k < 5) m.quad([x + Math.cos(b) * 0.165, 2.0 + Math.sin(b) * 0.165, 0.82], [x + Math.cos(b) * 0.165, 2.0 + Math.sin(b) * 0.165, 1.0], [x + Math.cos(a) * 0.165, 2.0 + Math.sin(a) * 0.165, 1.0], [x + Math.cos(a) * 0.165, 2.0 + Math.sin(a) * 0.165, 0.82], 0x2a2d31, 0, true);
+  }
+  m.rod([-0.05, 3.3, 0.75], [-0.05, 3.42, 0.75], 0.15, 0x6b7177, 10, 0.05); // Läutewerk (Glocke)
+  return m.build();
+}
+
+/** Schrankenbaum: lokal entlang +x ab Drehpunkt, rot-weiße Felder, Gegengewicht, zwei Verstrebungen; Auflage an der Spitze. */
+function armGeometry(): THREE.BufferGeometry {
+  const m = new Mesher(), n = 8, l = GATE_LEN / n;
+  for (let k = 0; k < n; k++) m.box(0.25 + (k + 0.5) * l, -0.06, 0, l, 0.12 - k * 0.004, 0.06, k % 2 ? WHITE : RED, 0, 0, true);
+  m.box(-0.1, -0.1, 0, 0.75, 0.2, 0.1, STEEL, 0, 0, true);
+  for (const z of [-0.36, 0.36]) m.box(-0.5, -0.05, z * 0.5, 0.8, 0.1, 0.05, STEEL, 0, 0, true);
+  m.box(-0.95, -0.24, 0, 0.3, 0.48, 0.5, 0x3a3e44, 0, 0, true); // Gegengewicht
+  for (let k = 0; k < 9; k++) { const x = 1.0 + k * 0.72; m.rod([x, -0.06, 0], [x, -0.52, 0], 0.012, k % 2 ? RED : WHITE, 4); } // Behang gegen Unterlaufen
+  m.rod([1.0, -0.52, 0], [1.0 + 8 * 0.72, -0.52, 0], 0.012, WHITE, 4);
+  return m.build();
+}
+
+const disc = (x: number, y: number, z: number, r: number, color: number): Geo => rod(x, y, z, x, y, z + 0.05, r, color, 12);
+interface Shared { post: THREE.BufferGeometry; arm: THREE.BufferGeometry; lamp: [THREE.BufferGeometry, THREE.BufferGeometry]; led: THREE.BufferGeometry }
+let shared: Shared | null = null;
+const geometries = (): Shared => (shared ??= {
+  post: postGeometry(), arm: armGeometry(),
+  lamp: [-0.27, 0.17].map((x) => disc(x, 2.0, 0.82, 0.13, 0xffffff)) as [Geo, Geo],
+  led: (() => { const m = new Mesher(); for (const x of [2.4, 4.6, GATE_LEN + 0.1]) m.box(x, 0.06, 0, 0.16, 0.1, 0.12, 0xffffff); return m.build(); })(),
+});
+const on = new THREE.MeshBasicMaterial({ color: new THREE.Color(0xff2a1a).multiplyScalar(1.6) }), off = new THREE.MeshBasicMaterial({ color: 0x3a0c0a });
+
+/** Ein aufgebauter Bahnübergang; `update` stellt Schranken und Blinklicht. */
+export class CrossingGate {
+  readonly group = new THREE.Group();
+  readonly arms: THREE.Group[] = [];
+  private readonly lamps: [THREE.Mesh, THREE.Mesh][] = [];
+  private readonly leds: THREE.Mesh[] = [];
+  /** Baumstellung: 0 = geschlossen, `GATE_OPEN` = offen. */
+  angle = GATE_OPEN;
+  constructor(readonly k: number, scene: THREE.Scene) {
+    const g = geometries(), ts = crossingTracks(k), mat = railMaterial();
+    for (const s of [-1, 1]) { // Nordseite (Verkehr nach Süden fährt westlich der Mitte) und Südseite
+      const side = new THREE.Group();
+      side.position.set(gapX(k) + s * GATE_X, RAIL_H, (s < 0 ? ts[0] : ts[ts.length - 1]) + s * GATE_DZ);
+      side.rotation.y = s < 0 ? Math.PI : 0; // Vorderseite zum ankommenden Verkehr
+      const post = new THREE.Mesh(g.post, mat), arm = new THREE.Group(), boom = new THREE.Mesh(g.arm, mat), led = new THREE.Mesh(g.led, off);
+      post.castShadow = boom.castShadow = true;
+      arm.position.set(0, PIVOT_Y, -0.36); arm.rotation.y = Math.PI; // der Baum zeigt zur Straßenmitte (lokal -x)
+      const tilt = new THREE.Group(); tilt.add(boom, led); arm.add(tilt);
+      const pair: [THREE.Mesh, THREE.Mesh] = [new THREE.Mesh(g.lamp[0], off), new THREE.Mesh(g.lamp[1], off)];
+      side.add(post, arm, ...pair);
+      this.arms.push(tilt); this.lamps.push(pair); this.leds.push(led);
+      this.group.add(side);
+    }
+    scene.add(this.group);
+    this.pose();
+  }
+  private since = 0;
+  private pose() { for (const a of this.arms) a.rotation.z = this.angle; }
+  /** `blink`: laufende Zeit (s). Beim Schließen blinkt erst das Licht, die Bäume folgen kurz danach. */
+  update(dt: number, closed: boolean, blink: number) {
+    this.since = closed ? this.since + dt : 0;
+    const target = closed && this.since > 1.2 ? 0 : closed ? this.angle : GATE_OPEN, step = dt * 0.55;
+    this.angle += Math.max(-step, Math.min(step, target - this.angle));
+    this.pose();
+    const phase = Math.floor(blink * 2) % 2, lit = closed || this.angle < GATE_OPEN - 0.05;
+    for (const [a, b] of this.lamps) { a.material = lit && phase === 0 ? on : off; b.material = lit && phase === 1 ? on : off; }
+    for (const l of this.leds) l.material = lit ? on : off;
+  }
+  dispose() { this.group.removeFromParent(); }
+}

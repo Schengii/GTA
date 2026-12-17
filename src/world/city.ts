@@ -1,5 +1,5 @@
 import { addCrown } from './crowns';
-import { carveRail, clearRailTrees } from './rail';
+import { carveRail, clearRailTrees, railGround } from './rail';
 import { carveHub } from './hub';
 import { carveBusStation } from './busStation';
 import { filterProps } from './propFilter';
@@ -184,6 +184,7 @@ export function groundHeight(x: number, z: number, y = Infinity): number {
   let best = base;
   if (l) for (const d of l) for (const h of deckHeights(d, x, z)) if (h > best && h <= y + 1.5) best = h; // höchste Fläche, die man erreicht
   if (ob > best && ob <= y + 1.5) best = ob; // Überführung
+  const rg = railGround(x, z); if (rg > best && rg <= y + 1.5) best = rg; // Bahnübergang, Bahnsteig, Schotterbett
   return best;
 }
 

@@ -210,9 +210,9 @@ function bindSky(u: Record<string, THREE.IUniform>) {
 
 /**
  * Klarlack bzw. Glas auf Phong-Materialien (Fahrzeuge): Himmel und Sonne spiegeln sich, im flachen Blick stärker (Fresnel).
- * f0 = Grundspiegelung senkrecht, `key` trennt die Shader-Varianten. Weltnormale kommt aus der View-Matrix, keine Vertexänderung.
+ * f0 = Grundspiegelung senkrecht, `cap` = Obergrenze (große ebene Flächen wie Züge zeigen sonst die Horizontkante), `key` trennt die Shader-Varianten. Weltnormale kommt aus der View-Matrix, keine Vertexänderung.
  */
-export function patchGloss<M extends THREE.MeshPhongMaterial>(mat: M, f0: number, key: string): M {
+export function patchGloss<M extends THREE.MeshPhongMaterial>(mat: M, f0: number, key: string, cap = 1): M {
   mat.onBeforeCompile = (shader) => {
     shader.fragmentShader = shader.fragmentShader
       .replace('#include <common>', `#include <common>\nuniform float uWet;\n${SKY_REFLECT_GLSL}`)
@@ -223,6 +223,7 @@ export function patchGloss<M extends THREE.MeshPhongMaterial>(mat: M, f0: number
           vec3 R = reflect(-vW, nW);
           float f0 = ${f0.toFixed(3)} + uWet * 0.05; // nass glänzt der Lack stärker
           float fres = f0 + (1.0 - f0) * pow(1.0 - clamp(dot(vW, nW), 0.0, 1.0), 5.0);
+          ${cap < 1 ? `fres = min(fres, ${cap.toFixed(2)});` : ''}
           totalEmissiveRadiance += skyReflect(R) * fres;
           diffuseColor.rgb *= 1.0 - uWet * 0.12 * max(nW.y, 0.0); // oben nass etwas dunkler
           diffuseColor.rgb *= 1.0 - fres * 0.5;
@@ -598,6 +599,77 @@ export function patchTerrainMaterial(mat: THREE.MeshLambertMaterial) {
       .replace('#include <begin_vertex>', '#include <begin_vertex>\nvRoad = aRoad;');
     prev.call(base, shader, renderer);
     shader.fragmentShader = shader.fragmentShader.replace('varying vec3 vWN;', 'varying vec3 vWN;\nvarying float vRoad;');
+  };
+  return base;
+}
+
+/**
+ * Bahnanlage (`render/mesher.ts`): Vertexfarbe mal Oberfläche nach `aKind`: Schotter mit einzelnen Steinen, Beton, Maschendraht,
+ * Asphalt, Selbstleuchtendes, helle Dachunterseiten, Bahnsteigplatten, Gras und Schotter mit aufgemalten Schwellen (Fernansicht).
+ */
+export function patchRailMaterial(mat: THREE.MeshLambertMaterial) {
+  const base = patch(mat, 'gta-rail', /* glsl */ `
+    {
+      float d = length(cameraPosition - vWPos), near = 1.0 - smoothstep(18.0, 60.0, d);
+      int kd = int(vKind + 0.5);
+      if (kd == 1 || kd == 9) { // Schotter: Steine mit dunklen Fugen, Flecken, Bremsstaub
+        if (near > 0.0) {
+          vec2 q = vWPos.xz / 0.1, c = floor(q), best = c; float d1 = 9.0, d2 = 9.0;
+          for (int j = -1; j <= 1; j++) for (int i = -1; i <= 1; i++) {
+            vec2 k = c + vec2(float(i), float(j)), o = k + 0.15 + 0.7 * vec2(hash21(k), hash21(k + 17.0)) - q;
+            float e = dot(o, o);
+            if (e < d1) { d2 = d1; d1 = e; best = k; } else if (e < d2) d2 = e;
+          }
+          diffuseColor.rgb *= mix(1.0, (0.72 + 0.5 * hash21(best + 5.0)) * mix(0.45, 1.08, smoothstep(0.02, 0.22, sqrt(d2) - sqrt(d1))), near);
+        }
+        diffuseColor.rgb *= 0.86 + 0.28 * vnoise(vWPos.xz * 0.45);
+        diffuseColor.rgb = mix(diffuseColor.rgb, diffuseColor.rgb * vec3(1.12, 0.9, 0.72), 0.5 * vnoise(vWPos.xz * vec2(0.12, 1.4)));
+        if (kd == 9) { // Schwellen in der Ferne (nah liegen echte Schwellen darüber, gleiche Teilung: 82 je 62 m)
+          float sw = abs(fract(vWPos.x * 82.0 / 62.0) - 0.5);
+          diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.3, 0.295, 0.28), (1.0 - smoothstep(0.15, 0.2, sw)) * 0.8 * (1.0 - smoothstep(90.0, 200.0, d)));
+        }
+        diffuseColor.rgb *= mix(1.0, 0.68, uWet);
+        gWet += wetSheen(vWPos, uWet * 0.02, HORIZON_C);
+      } else if (kd == 2) { // Beton
+        diffuseColor.rgb *= 0.9 + 0.2 * vnoise(vWPos.xz * 1.3 + vWPos.y * 2.1);
+        diffuseColor.rgb *= 1.0 - 0.12 * near * hash21(floor(vWPos.xz * 22.0 + vWPos.y * 17.0));
+        diffuseColor.rgb *= mix(1.0, 0.74, uWet);
+        gGlow += vec3(1.0, 0.82, 0.58) * lampPool(vWPos.xz) * 0.12;
+      } else if (kd == 3) { // Maschendraht: Rauten, in der Ferne ausgeblendet
+        float u = abs(vWN.z) > 0.5 ? vWPos.x : vWPos.z;
+        vec2 r = abs(fract(vec2(u + vWPos.y, u - vWPos.y) / 0.11) - 0.5);
+        if (0.5 - max(r.x, r.y) > 0.045 + d * 0.0026 || d > 70.0 || hash21(gl_FragCoord.xy) < smoothstep(16.0, 70.0, d)) discard;
+      } else if (kd == 4) { // Asphalt der Anrampung, Markierungen
+        diffuseColor.rgb *= 1.0 + (hash21(floor(vWPos.xz * 2.5)) - 0.5) * 0.14 * near + (vnoise(vWPos.xz * 0.5) - 0.5) * 0.14;
+        diffuseColor.rgb *= mix(1.0, 0.66, uWet);
+        gGlow += vec3(1.0, 0.82, 0.58) * lampPool(vWPos.xz) * (0.45 + uWet * 0.3);
+        gWet += wetSheen(vWPos, uWet * 0.1 * (1.0 - 0.6 * uNight), HORIZON_C);
+      } else if (kd == 5) { // selbstleuchtend (Anzeigen, Leuchtstreifen)
+        gRefl += diffuseColor.rgb * 0.85;
+      } else if (kd == 6) { // Dachunterseite: von den Lampen und vom Boden aufgehellt
+        gRefl += diffuseColor.rgb * (0.16 + 0.2 * uNight * uPower);
+      } else if (kd == 7) { // Bahnsteigplatten mit Fugen
+        vec2 t = vWPos.xz / vec2(0.8, 0.6), g = fract(t);
+        diffuseColor.rgb *= 1.0 - 0.22 * min(step(g.x, 0.03) + step(g.y, 0.04), 1.0) * near;
+        diffuseColor.rgb *= 1.0 + (hash21(floor(t)) - 0.5) * 0.12 * near;
+        diffuseColor.rgb *= 0.92 + 0.14 * vnoise(vWPos.xz * 0.6);
+        diffuseColor.rgb *= mix(1.0, 0.76, uWet);
+        gWet += wetSheen(vWPos, uWet * 0.04, HORIZON_C);
+      } else if (kd == 8) { // Gras
+        diffuseColor.rgb *= 1.0 + (hash21(floor(vWPos.xz * 5.0)) - 0.5) * 0.3 * near;
+        diffuseColor.rgb = mix(diffuseColor.rgb, diffuseColor.rgb * vec3(1.2, 1.05, 0.7), smoothstep(0.45, 0.85, vnoise(vWPos.xz * 0.17)) * 0.6);
+        diffuseColor.rgb *= mix(1.0, 0.85, uWet);
+        gGlow += vec3(1.0, 0.82, 0.58) * lampPool(vWPos.xz) * 0.1;
+      } else diffuseColor.rgb *= mix(1.0, 0.85, uWet);
+    }
+  `);
+  const prev = base.onBeforeCompile;
+  base.onBeforeCompile = (shader, renderer) => {
+    shader.vertexShader = shader.vertexShader
+      .replace('#include <common>', '#include <common>\nattribute float aKind;\nvarying float vKind;')
+      .replace('#include <begin_vertex>', '#include <begin_vertex>\nvKind = aKind;');
+    prev.call(base, shader, renderer);
+    shader.fragmentShader = shader.fragmentShader.replace('varying vec3 vWN;', 'varying vec3 vWN;\nvarying float vKind;');
   };
   return base;
 }

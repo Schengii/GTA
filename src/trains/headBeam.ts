@@ -8,17 +8,16 @@ export const BEAM_ON = 0.35;
 let geo: THREE.BufferGeometry | null = null;
 let mat: THREE.MeshBasicMaterial | null = null;
 
-/** Flacher Keil, vorn hell, hinten schwarz (additiv gemischt, also unsichtbar). Geteilt von allen Zügen. */
+/** Flacher Lichtfleck (additiv gemischt, schwarz = unsichtbar). Geteilt von allen Zügen. */
 function beamGeometry() {
   if (geo) return geo;
   const pos: number[] = [], col: number[] = [];
-  const quad = (z0: number, z1: number, w0: number, w1: number, c0: number, c1: number) => {
-    for (const [x, z, c] of [[-w0, z0, c0], [w0, z0, c0], [w1, z1, c1], [-w0, z0, c0], [w1, z1, c1], [-w1, z1, c1]] as const) { pos.push(x, 0, z); col.push(c, c * 0.95, c * 0.7); }
-  };
-  const N = 6;
-  for (let i = 0; i < N; i++) {
-    const a = i / N, b = (i + 1) / N;
-    quad(a * BEAM_LEN, b * BEAM_LEN, BEAM_NEAR + (BEAM_FAR - BEAM_NEAR) * a, BEAM_NEAR + (BEAM_FAR - BEAM_NEAR) * b, 0.38 * (1 - a) ** 1.6, 0.38 * (1 - b) ** 1.6);
+  // Gitter mit weichen Rändern: hell in der Mitte, zum Rand, zum Ende und direkt am Zug auslaufend
+  const N = 12, M = 8, light = (a: number, u: number) => 0.34 * (1 - a) ** 1.5 * Math.min(1, a * 7 + 0.25) * Math.cos((u * Math.PI) / 2) ** 1.6;
+  const at = (a: number, u: number) => { const w = BEAM_NEAR * 1.5 + (BEAM_FAR - BEAM_NEAR) * a, c = light(a, u); pos.push(u * w, 0, a * BEAM_LEN); col.push(c, c * 0.95, c * 0.72); };
+  for (let i = 0; i < N; i++) for (let k = 0; k < M; k++) {
+    const a0 = (i / N) ** 1.5, a1 = ((i + 1) / N) ** 1.5, u0 = (k / M) * 2 - 1, u1 = ((k + 1) / M) * 2 - 1;
+    at(a0, u0); at(a0, u1); at(a1, u1); at(a0, u0); at(a1, u1); at(a1, u0);
   }
   geo = new THREE.BufferGeometry();
   geo.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
@@ -40,8 +39,8 @@ export class HeadBeam {
     this.mesh.visible = on;
     if (!on) return;
     if (this.mesh.parent !== lead) lead.add(this.mesh);
-    this.mesh.position.set(0, 0.15, front * (len / 2 + 0.3));
-    this.mesh.rotation.set(0.03 * front, front > 0 ? 0 : Math.PI, 0);
+    this.mesh.position.set(0, 0.05, front * (len / 2 + 0.3));
+    this.mesh.rotation.set(0, front > 0 ? 0 : Math.PI, 0);
   }
   dispose() { this.mesh.removeFromParent(); }
 }

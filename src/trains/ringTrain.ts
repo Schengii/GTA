@@ -4,23 +4,30 @@
  * Verlauf und Höhen kommen aus `world/ringLine.ts`.
  */
 import * as THREE from 'three';
-import { merge, vbox, type Geo } from '../render/vcGeo';
-import { PLATFORM_HALF, RING_HALF, RING_STEP, pathAt, pillarSpots, ringLine, type Path, type RingStation } from '../world/ringLine';
+import { Mesher } from '../render/mesher';
+import { railMaterial, RAIL_SHADOW } from '../world/railScene';
+import { nameTexture } from '../world/stationFixtures';
+import { buildSector, buildStation, mastSpacing, pillar, platformSide, ringCatenary } from './viaduct';
+import { RING_STEP, pathAt, pillarSpots, ringLine, type Path, type RingStation } from '../world/ringLine';
 import { GROUND_EAST, SPUR_Z, ringSpur, spurPillars } from '../world/ringSpur';
-import { RAIL_I0, RAIL_I1, RING_TRACK, gapX, mergeRailState, railState } from '../world/rail';
+import { DECK_SIDE, HUB, RAIL_I0, RAIL_I1, RING_TRACK, gapX, mergeRailState, railState } from '../world/rail';
+import { CELL } from '../world/dims';
+import type { SignalTrain } from '../world/railSignals';
 import type { Vehicle } from '../vehicles/vehicle';
 import { LOOK_AHEAD, blockerRoom, obstacleSpeed, type Blocker } from './obstacles';
 import { terrainHeight } from '../world/terrain';
 import { nightUniform } from '../render/daynight';
+import { DestSign } from './destSign';
 import { HeadBeam } from './headBeam';
-import { QUICK_DWELL, QUICK_FAR, nightLift } from './train';
+import { QUICK_DWELL, QUICK_FAR } from './train';
 import { buildCar, setDoorOpen, type Livery } from './train';
 
 export const RING_SPEED = 30;
 const ACCEL = 1.6, BRAKE = 1.4, DWELL = 18;
 const LENGTHS = [15, 14, 15], GAP = 0.6, WIDTH = 3;
 const LIVERY: Livery = { body: 0xe6e8ec, stripe: 0x1f9e6a, front: 0x1f9e6a };
-const CONCRETE = 0xa8abae, DARK = 0x54585e, STEEL = 0x6a6e74, EDGE = 0xf2c230, ROOF = 0x1f9e6a;
+/** Hier übernimmt die Rampe Gleis 2: am Ostrand des letzten Bahnübergangs. */
+const RAMP_X0 = (RAIL_I1 + 1) * CELL + DECK_SIDE;
 /** Abschnitte je Ring; einer wird gezeichnet, wenn seine Mitte näher als `REACH` liegt. */
 const SECTORS = 24, REACH = 800;
 
@@ -48,46 +55,6 @@ export interface RingCar {
   spec: { name: string; length: number; width: number; kind: 'train' };
 }
 
-/** Quader längs der Strecke: Mitte (seitlich `side`, Höhe `up` über dem Deck) beim Streckenmeter s. */
-export function along(path: Path, s: number, len: number, w: number, h: number, side: number, up: number, color: number): Geo {
-  const a = pathAt(path, s - len / 2), b = pathAt(path, s + len / 2), p = pathAt(path, s);
-  const heading = Math.atan2(b.x - a.x, b.z - a.z), flat = Math.hypot(b.x - a.x, b.z - a.z);
-  const g = vbox(w, h, flat + 0.15, 0, 0, 0, color);
-  g.rotateX(-Math.atan2(b.y - a.y, flat));
-  g.rotateY(heading);
-  g.translate(p.x + Math.cos(heading) * side, p.y + up, p.z - Math.sin(heading) * side);
-  return g;
-}
-
-export function buildSector(path: Path, from: number, to: number): Geo[] {
-  const out: Geo[] = [], STEP = 12;
-  for (let s = from; s < to - 0.1; s += STEP) {
-    const len = Math.min(STEP, to - s), mid = s + len / 2;
-    out.push(along(path, mid, len, RING_HALF * 2, 0.5, 0, -0.55, CONCRETE));
-    for (const side of [-0.75, 0.75]) out.push(along(path, mid, len, 0.12, 0.18, side, -0.2, STEEL));
-    for (const side of [-RING_HALF, RING_HALF]) out.push(along(path, mid, len, 0.18, 0.55, side, -0.15, DARK));
-  }
-  return out;
-}
-
-/** Bahnsteig auf der Stadtseite mit Dach, Aufzugturm bis zum Boden. */
-export function buildStation(path: Path, s: number, ex: number, ez: number): Geo[] {
-  const out: Geo[] = [], p = pathAt(path, s);
-  // Stadtseite: das Vorzeichen, das zum Aufgang zeigt
-  const inner = (ex - p.x) * Math.cos(p.heading) - (ez - p.z) * Math.sin(p.heading) >= 0 ? 1 : -1;
-  for (let k = -PLATFORM_HALF; k < PLATFORM_HALF; k += 8) {
-    out.push(along(path, s + k + 4, 8, 2.4, 0.3, inner * 3, 0.45, CONCRETE), along(path, s + k + 4, 8, 0.15, 0.04, inner * 1.9, 0.62, EDGE));
-    out.push(along(path, s + k + 4, 8, 3, 0.18, inner * 3, 3.7, ROOF));
-  }
-  for (let k = -PLATFORM_HALF + 2; k <= PLATFORM_HALF - 2; k += 11) out.push(along(path, s + k, 0.2, 0.16, 3.1, inner * 4, 2.1, DARK));
-  const g = terrainHeight(ex, ez), h = p.y + 3.7 - g;
-  out.push(vbox(2.6, h, 2.6, ex, g + h / 2, ez, DARK), vbox(3, 0.25, 3, ex, g + h + 0.1, ez, ROOF));
-  out.push(vbox(2.7, 2.3, 2.7, ex, g + 1.15, ez, 0x9fd0e8), vbox(2.9, 0.3, 2.9, ex, g + 2.5, ez, EDGE)); // Eingang unten
-  const bx = (ex + p.x) / 2, bz = (ez + p.z) / 2, bl = Math.hypot(p.x - ex, p.z - ez) - 2.6; // Steg zum Bahnsteig
-  if (bl > 0.5) { const b = vbox(1.8, 0.25, bl, 0, 0, 0, CONCRETE); b.rotateY(Math.atan2(p.x - ex, p.z - ez)); b.translate(bx, p.y + 0.45, bz); out.push(b); }
-  return out;
-}
-
 /** Tempolimit (m/s) nach Höhe: am Boden (Stadt, Bahnübergänge) langsam, auf den Rampen mittel, auf der Hochbahn volle Fahrt. */
 export function speedCap(y: number): number { return y < 2 ? 18 : y < 6 ? 24 : RING_SPEED; }
 /** Tempolimit am Streckenmeter `s` mit Vorausschau: so schnell, dass der Zug rechtzeitig unter die Grenzen voraus kommt. */
@@ -105,6 +72,7 @@ export class RingTrain implements RingLike {
   get path(): Path { return this.detour ? ringSpur().route : ringLine(); }
   readonly cars: RingCar[] = [];
   private readonly beam = new HeadBeam();
+  readonly sign = new DestSign();
   private readonly front = new THREE.MeshBasicMaterial({ color: 0xfff6cc, vertexColors: true });
   private readonly rear = new THREE.MeshBasicMaterial({ color: 0xd01818, vertexColors: true });
   /** Streckenmeter der Zugmitte, Tempo (m/s), Restzeit am Bahnsteig, Index der angesteuerten Haltestelle. */
@@ -122,7 +90,6 @@ export class RingTrain implements RingLike {
   /** Gegenüber auf dem Ring (zweiter Zug ohne eigenes Bauwerk, fährt immer nur den Ring); der erste Zug bewegt ihn mit. */
   readonly twin: RingTrain | null = null;
   private sectors: { mesh: THREE.Mesh; x: number; z: number }[] = [];
-  private material = new THREE.MeshLambertMaterial({ vertexColors: true });
 
   /** `detour`: Kurs mit Abstecher in den Hauptbahnhof (der erste Zug); sonst der reine Ring. `start`: Index der ersten Haltestelle. */
   constructor(scene: THREE.Scene, start = -1, detour = true) {
@@ -132,7 +99,7 @@ export class RingTrain implements RingLike {
     if (detour) this.build(scene);
     LENGTHS.forEach((len, k) => {
       const cab = k === 0 ? -1 : k === LENGTHS.length - 1 ? 1 : 0;
-      const g = buildCar(len, cab, LIVERY, cab > 0 ? this.front : this.rear);
+      const g = buildCar(len, cab, LIVERY, cab > 0 ? this.front : this.rear, this.sign, `48${detour ? 1 : 2}0${k + 1}`);
       g.rotation.order = 'YXZ';
       scene.add(g);
       this.cars.push({ ring: true, train: this, x: 0, z: 0, heading: 0, speed: 0, wrecked: false, group: g, spec: { name: 'Ringbahn', length: len, width: WIDTH, kind: 'train' } });
@@ -143,42 +110,52 @@ export class RingTrain implements RingLike {
     if (detour) this.twin = new RingTrain(scene, ringLine().stations.length / 2, false);
   }
 
-  /** Deck, Stützen und Bahnsteige, abschnittsweise; beim Abstecherzug auch die Rampen zum Hauptbahnhof. */
+  /** Bauwerk abschnittsweise: Ring mit Pfeilern, Oberleitung und Bahnsteigen, dazu die Rampen ab dem Bahnübergang am Stadtrand. */
   private build(scene: THREE.Scene) {
-    const { length, stations } = ringLine(), pillars = pillarSpots();
-    const parts: Geo[][] = Array.from({ length: SECTORS }, (_, i) => buildSector(ringLine(), (i / SECTORS) * length, ((i + 1) / SECTORS) * length));
-    const sectorAt = (s: number) => Math.min(SECTORS - 1, Math.floor((s / length) * SECTORS));
-    for (const st of stations) parts[sectorAt(st.s)].push(...buildStation(ringLine(), st.s, st.ex, st.ez));
-    for (const p of pillars) {
-      const h = p.top - 0.8 - p.ground, i = ringLine().pts.findIndex((q) => q.x === p.x && q.z === p.z);
-      parts[sectorAt((i / ringLine().pts.length) * length)].push(vbox(1, h, 1, p.x, p.ground + h / 2, p.z, CONCRETE), vbox(2.6, 0.35, 2.6, p.x, p.ground + h - 0.05, p.z, DARK));
-    }
-    parts.forEach((list, i) => {
-      const mesh = new THREE.Mesh(merge(list), this.material);
-      mesh.name = 'ringbahn';
-      mesh.castShadow = true;
-      const c = pathAt(ringLine(), ((i + 0.5) / SECTORS) * length);
+    const ring = ringLine(), { length, stations } = ring, spur = ringSpur(), step = length / SECTORS;
+    const finish = (m: Mesher, name: string, c: { x: number; z: number }) => {
+      const mesh = new THREE.Mesh(m.build(), railMaterial());
+      mesh.name = name; mesh.receiveShadow = true; mesh.matrixAutoUpdate = false;
       scene.add(mesh);
       this.sectors.push({ mesh, x: c.x, z: c.z });
-    });
-    // Rampen: ab dem Ostende der Bodenstrecke in Stücken von rund 300 m (nur im Umkreis gezeichnet); die Bodenstrecke selbst baut carveRail
-    const spur = ringSpur(), spurPillarSpots = spurPillars();
+    };
+    const sideOf = platformSide(ring, stations[0].s, stations[0].ex, stations[0].ez), outer = -sideOf as 1 | -1; // Masten auf der Landseite
+    const pillars = pillarSpots(), ringIndex = new Map(ring.pts.map((p, k) => [`${p.x},${p.z}`, k]));
+    for (let i = 0; i < SECTORS; i++) {
+      const m = new Mesher(), from = i * step, to = (i + 1) * step, inside = (s: number) => s >= from && s < to;
+      buildSector(m, ring, from, to, [spur.out, spur.in]);
+      ringCatenary(m, ring, from, to, outer, mastSpacing(ring), [spur.out, spur.in]);
+      for (const st of stations) if (inside(st.s)) buildStation(m, ring, st.s, st.ex, st.ez);
+      for (const p of pillars) { const k = ringIndex.get(`${p.x},${p.z}`)!; if (inside((k / ring.pts.length) * length)) pillar(m, p.x, p.z, p.ground, p.top, ring.pts[k].heading); }
+      finish(m, 'ringbahn', pathAt(ring, from + step / 2));
+    }
+    // Rampen in Stücken von rund 200 m; die Bodenstrecke bis zum Übergang gehört zu `world/railScene.ts`
+    const spots = spurPillars();
     for (const path of [spur.out, spur.in]) {
-      const first = path.pts.findIndex((p) => p.x > GROUND_EAST - 14), last = path.pts.length - 1 - [...path.pts].reverse().findIndex((p) => p.x > GROUND_EAST - 14);
-      const lo = path === spur.out ? 0 : first, hi = path === spur.out ? last : path.pts.length - 1; // Bogen am Ring bleibt, die Bodenstrecke westlich des Rampenfußes nicht
-      const piece = 300 / RING_STEP;
-      for (let a = lo; a < hi; a += piece) {
-        const b = Math.min(hi, a + piece), list = buildSector(path, a * RING_STEP, b * RING_STEP);
-        for (const p of spurPillarSpots) {
-          const k = path.pts.findIndex((q) => q.x === p.x && q.z === p.z);
-          if (k >= a && k < b) { const h = p.top - 0.8 - p.ground; list.push(vbox(1, h, 1, p.x, p.ground + h / 2, p.z, CONCRETE), vbox(2.6, 0.35, 2.6, p.x, p.ground + h - 0.05, p.z, DARK)); }
+      const others = [ring, path === spur.out ? spur.in : spur.out], west = path.pts[0].x < path.pts[path.pts.length - 1].x; // beginnt am Prellbock?
+      const k = path.pts.findIndex((_, n) => n > 0 && (path.pts[n - 1].x - RAMP_X0) * (path.pts[n].x - RAMP_X0) <= 0 && Math.abs(path.pts[n].z - SPUR_Z) < 4);
+      const foot = (k - 1 + (RAMP_X0 - path.pts[k - 1].x) / (path.pts[k].x - path.pts[k - 1].x)) * RING_STEP;
+      const lo = west ? foot : 0, hi = west ? path.length : foot, n = Math.max(1, Math.round((hi - lo) / 200));
+      for (let i = 0; i < n; i++) {
+        const m = new Mesher(), a = lo + ((hi - lo) * i) / n, b = lo + ((hi - lo) * (i + 1)) / n;
+        buildSector(m, path, a, b, others, path === spur.out ? 0.012 : 0.024);
+        ringCatenary(m, path, a, b, west ? -1 : 1, mastSpacing(path), others, west ? i === 0 : i === n - 1);
+        for (const p of spots) {
+          const q = path.pts.findIndex((v) => v.x === p.x && v.z === p.z);
+          if (q >= 0 && q * RING_STEP >= a && q * RING_STEP < b) pillar(m, p.x, p.z, p.ground, p.top, path.pts[q].heading);
         }
-        const mesh = new THREE.Mesh(merge(list), this.material);
-        mesh.name = 'ringbahn-rampe'; mesh.castShadow = true;
-        const c = path.pts[Math.floor((a + b) / 2)];
-        scene.add(mesh);
-        this.sectors.push({ mesh, x: c.x, z: c.z });
+        finish(m, 'ringbahn-rampe', pathAt(path, (a + b) / 2));
       }
+    }
+    if (typeof document === 'undefined') return; // Schilder brauchen eine Zeichenfläche (nicht in Node-Tests)
+    for (const st of stations) {
+      const p = pathAt(ring, st.s), o = platformSide(ring, st.s, st.ex, st.ez), mat = new THREE.MeshBasicMaterial({ map: nameTexture(st.name, '#1a7a55') });
+      const side = new THREE.Vector3(Math.cos(p.heading), 0, -Math.sin(p.heading)).multiplyScalar(o), along = new THREE.Vector3(Math.sin(p.heading), 0, Math.cos(p.heading));
+      const put = (at: THREE.Vector3, look: THREE.Vector3, w: number) => { const q = new THREE.Mesh(new THREE.PlaneGeometry(w, w * 0.1875), mat); q.position.copy(at); q.rotation.y = Math.atan2(look.x, look.z); scene.add(q); this.sectors.push({ mesh: q, x: at.x, z: at.z }); };
+      const c = new THREE.Vector3(p.x, p.y + 2.95, p.z);
+      for (const d of [-12, 12]) put(c.clone().addScaledVector(side, 4.66).addScaledVector(along, d), side.clone().negate(), 3); // an den Dachstützen, zum Gleis
+      const e = new THREE.Vector3(st.ex, terrainHeight(st.ex, st.ez) + 2.95, st.ez), to = new THREE.Vector3(st.ex - p.x, 0, st.ez - p.z).normalize();
+      put(e.addScaledVector(to, 1.3), to, 2.5); // über dem Eingang
     }
   }
 
@@ -234,12 +211,23 @@ export class RingTrain implements RingLike {
     const cars = this.cars.filter((c) => c.group.position.y < 2 && c.z > SPUR_Z - 3 && c.z < SPUR_Z + 3 && c.x < GROUND_EAST);
     const dir = this.flipped ? 1 : -1; // die Bodenstrecke geht vom Ring aus westwärts, nach der Spitzkehre ostwärts
     const closed = new Set<number>();
-    for (const c of cars) for (let k = RAIL_I0; k < RAIL_I1; k++) {
+    // Schranken: auch Wagen auf dem unteren Ende der Rampe zählen, sonst schlösse der Übergang am Stadtrand erst, wenn der Zug schon darauf steht
+    const low = this.cars.filter((c) => c.group.position.y < 5 && Math.abs(c.z - SPUR_Z) < 16 && c.x < GROUND_EAST + 170);
+    for (const c of low) for (let k = RAIL_I0; k <= RAIL_I1; k++) {
       const ahead = (gapX(k) - c.x) * dir, behind = (gapX(k) - c.x) * -dir;
       if (ahead > -(c.spec.length / 2 + 4) && ahead < c.spec.length / 2 + 6 + this.speed * 5 && behind < c.spec.length / 2 + 4) closed.add(k);
     }
     railState.parts[RING_TRACK] = { cars: cars.map((c) => ({ x: c.x, z: c.z, hl: c.spec.length / 2, speed: this.speed, dir })), speed: cars.length ? this.speed : 0, dir, closed };
     mergeRailState();
+  }
+
+  /** Lage auf Gleis 2 für die Signale (Einfahrt nach Westen, Ausfahrt nach Osten), sonst null. */
+  groundTrain(): SignalTrain | null {
+    if (!this.detour) return null;
+    const hub = this.stations.length - 1, halted = this.atStation && this.target === hub;
+    const dir: 1 | -1 = halted || this.flipped ? 1 : -1, order = this.ordered(), lead = halted ? order[0] : order[order.length - 1];
+    if (lead.group.position.y > 5 || Math.abs(lead.z - SPUR_Z) > 16) return null;
+    return { track: RING_TRACK, dir, front: lead.x + (dir * lead.spec.length) / 2, stopAt: halted ? HUB : -1, dwell: this.dwell, target: this.target === hub ? HUB : -1 };
   }
 
   /** Freie Strecke bis zum nächsten Hindernis auf der Bodenstrecke voraus und die Wartezeit davor (wie `TrainSystem.watch`). */
@@ -289,9 +277,9 @@ export class RingTrain implements RingLike {
   }
 
   update(dt: number, px: number, pz: number) {
-    nightLift(this.material, nightUniform.value);
     { const order = this.ordered(), lead = order[order.length - 1]; this.beam.update(lead.group, lead.spec.length, this.flipped ? -1 : 1, nightUniform.value); }
     const { stations } = this, { length } = this.path;
+    this.sign.set('R', this.detour && this.target === stations.length - 1 ? 'Hauptbahnhof' : 'Ringbahn', stations[this.target].name.replace('Ringbahn ', ''));
     if (this.dwell > 0) {
       this.dwell -= dt;
       if (this.dwell < 4 && !this.closeWarned) { this.closeWarned = true; this.onDoors?.(false, this.cars[0].x, this.cars[0].z); }
@@ -317,7 +305,7 @@ export class RingTrain implements RingLike {
       const open = this.speed === 0 && this.dwell > 3.2 && this.dwell < DWELL - 0.8, k = Math.max(0, Math.min(1, this.doorK + (open ? 1 : -1) * dt * 0.65));
       if (k !== this.doorK) { this.doorK = k; for (const c of this.cars) setDoorOpen(c.group, k); }
     }
-    for (const sec of this.sectors) sec.mesh.visible = Math.hypot(sec.x - px, sec.z - pz) < REACH;
+    for (const sec of this.sectors) { const d = Math.hypot(sec.x - px, sec.z - pz); sec.mesh.visible = d < REACH; sec.mesh.castShadow = d < RAIL_SHADOW + 160; }
     for (const car of this.cars) car.group.visible = Math.hypot(car.x - px, car.z - pz) < REACH;
     if (this.twin) { this.twin.onAnnounce = this.onAnnounce; this.twin.onDoors = this.onDoors; this.twin.update(dt, px, pz); }
   }

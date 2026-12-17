@@ -1,4 +1,4 @@
-# HANDOFF (Stand 2026-12-17, Branch feat/zug-ansagen)
+# HANDOFF (Stand 2026-12-17, Branch feat/bahn-grafik)
 
 ## Ziel
 Bahnnetz ausbauen und realistischer machen: ein Gleis für die S1, Ringbahn mit Abstecher in den Hauptbahnhof, bessere Grafik und Sicherheit.
@@ -12,6 +12,7 @@ Bahnnetz ausbauen und realistischer machen: ein Gleis für die S1, Ringbahn mit 
 - Hinderniserkennung: Züge bremsen vor Autos/Spieler im Fahrschlauch (`trains/obstacles.ts`, `watch` in `train.ts`/`ringTrain.ts`).
 - Gleise frei von Bäumen/Möbeln (`carveRail`, `clearRailTrees`), Prellbock mit Warnlicht, Bettung/Bewuchs/Hektometersteine.
 - `npm run check`, e2e `hauptbahnhof` und `bahnuebergang` grün. Letzter Commit `814ee4a`.
+- Bahn-Grafik neu (Branch `feat/bahn-grafik`): Bahnanlage in `world/railGeo.ts`/`world/railScene.ts`, Schranken `trains/crossing.ts`, Signale `world/railSignals.ts`, Tafeln `world/stationFixtures.ts`, Viadukt `trains/viaduct.ts`, Zielanzeige `trains/destSign.ts`.
 
 ## Entscheidungen
 - Gleis 2 existiert nur ab dem Hbf nach Osten und gehört allein der Ringbahn; im Westen bleibt ein Gleis.
@@ -19,11 +20,8 @@ Bahnnetz ausbauen und realistischer machen: ein Gleis für die S1, Ringbahn mit 
 - Details nur mit billigen Props (Dreiecksbudget der Stadt ist knapp, aktuell ca. 377k von 510k).
 
 ## Offene Punkte
-- Gleisbett zwischen Ostbahnhof und Rampenfuß (x ca. 916–990) nicht auf Lücken geprüft.
-- Nicht im Spiel angesehen: Signale nachts, Rampen, Ringbahnhof Ost mit Abzweig, Schnellreise-Landung.
-- `bahnuebergang`: längste Schrankensperre 33 s statt 16 s (vermutlich wartende Züge vor Hindernissen), Grenze 90 s hält.
+- Das Verbindungsgleis zwischen Gleis 1 und 2 ist nur Ausstattung, kein Zug fährt darüber.
 - Hinderniserkennung nur per Unit-Test und Browsertests mit Verkehr geprüft.
-- Haltelinie vor dem Westübergang des Hbf liegt 9 m weiter zurück (rechnet mit zwei Gleisen).
 
 ## Nächster Schritt
-Weitere Bahn-Optik: Signale und Schranken (`world/rail.ts`, `world/stationFixtures.ts`), Zugmodelle (`trains/train.ts`), Bahnhofsgrafiken. Danach `npm run check` und `npx playwright test e2e/hauptbahnhof.e2e.ts e2e/bahnuebergang.e2e.ts`.
+Branch `feat/bahn-grafik` ansehen und nach `main` übernehmen. Grafikfehler aus dem Rundgang auf `feat/grafik-rundgang`.

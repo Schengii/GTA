@@ -1,13 +1,11 @@
 import * as THREE from 'three';
 import { merge, vbox, vcyl, type Geo } from '../render/vcGeo';
-import { RAIL_H, RAIL_Z, STATIONS, platformZ, stationX } from './rail';
 import { TRAM_STOP_SPOTS } from './tramRoute';
 import { SIDEWALK_H, type Collider } from './city';
 import { formatClock } from '../render/daynight';
 
 /**
- * Schönere Haltestellen und Bahnsteige (nachgeladen, nur Ausstattung, keine Spiellogik):
- * - Bahnsteige: Noppenstreifen an der Kante, Namensschilder an den Dachstützen, Mülleimer, Fahrkartenautomaten, Fahrradbügel, Bahnsteigenden mit Kette
+ * Schönere Haltestellen (nachgeladen, nur Ausstattung, keine Spiellogik):
  * - Bushaltestellen (nahe dem Spieler): Fahrgastinformation mit Abfahrten, Fahrkartenautomat, Mülleimer, Fahrradbügel, Blindenleitstreifen
  * - Straßenbahnhalte: Wartehalle mit Glas und Bank, Haltestellenschild, Anzeige, Automat
  * Die Abfahrtszeiten sind ein Takt aus der Spielzeit (kein echter Fahrplan der Fahrzeuge).
@@ -68,52 +66,6 @@ function draw(b: Board, time01: number, near: boolean) {
   b.tex.needsUpdate = true;
 }
 
-function nameTexture(name: string): THREE.CanvasTexture {
-  const canvas = document.createElement('canvas'); canvas.width = 256; canvas.height = 64;
-  const c = canvas.getContext('2d')!;
-  c.fillStyle = '#1f3c78'; c.fillRect(0, 0, 256, 64); c.strokeStyle = '#fff'; c.lineWidth = 3; c.strokeRect(4, 4, 248, 56);
-  c.fillStyle = '#fff'; c.font = '700 30px sans-serif'; c.textAlign = 'center'; c.textBaseline = 'middle'; c.fillText(name, 128, 34, 232);
-  const t = new THREE.CanvasTexture(canvas); t.colorSpace = THREE.SRGBColorSpace; t.anisotropy = 4;
-  return t;
-}
-
-/** Bahnsteig-Ausstattung (einmal gebaut, Weltkoordinaten). Mittelpunkte der drei Bahnsteige je Bahnhof. */
-function railPlatforms(group: THREE.Group, cols: Collider[]) {
-  const p: Geo[] = [];
-  const plats = [{ z: RAIL_Z - 4.0, a: RAIL_Z - 2.7, b: RAIL_Z - 5.3 }, { z: platformZ(0), a: RAIL_Z + 3.0, b: RAIL_Z + 6.0 }, { z: platformZ(2), a: platformZ(2) - 3.0, b: platformZ(2) + 3.0 }];
-  const top = RAIL_H + 0.05;
-  for (const st of STATIONS) {
-    const sx = stationX(st);
-    const tex = nameTexture(st.name);
-    const mat = new THREE.MeshBasicMaterial({ map: tex });
-    plats.forEach((pl, pi) => {
-      for (const e of [pl.a, pl.b]) p.push(vbox(44, 0.012, 0.4, sx, top + 0.006, e, TACTILE)); // Noppenstreifen innerhalb der gelben Linie
-      for (const s of [-1, 1]) { // Bahnsteigenden: Pfosten und rot-weiße Kette
-        const x = sx + s * 21.6, z0 = Math.min(pl.a, pl.b), z1 = Math.max(pl.a, pl.b);
-        for (const z of [z0, z1]) p.push(vcyl(0.04, 0.04, 1.0, x, top, z, 0xc8281c, 5));
-        p.push(vbox(0.04, 0.06, z1 - z0, x, top + 0.85, (z0 + z1) / 2, 0xe8e8e0));
-      }
-      for (const dx of [-16, 0, 16]) { // Namensschild an der Dachstütze, beidseitig, quer zum Gleis lesbar
-        const x = sx + dx + 1.5;
-        p.push(vcyl(0.03, 0.03, 0.8, x, top + 2.6, pl.z, STEEL, 5));
-        for (const f of [1, -1]) { const m = new THREE.Mesh(new THREE.PlaneGeometry(1.7, 0.42), mat); m.position.set(x + f * 0.03, top + 2.9, pl.z); m.rotation.y = f * Math.PI / 2; group.add(m); }
-      }
-      for (const [dx, k] of [[-9, 0], [9, 1]] as const) { // Mülleimer und Fahrkartenautomat nebeneinander am Mittelstreifen der Bahnsteigfläche
-        const z = pl.z + (pi === 0 ? 1.0 : -0.6) + (k ? 0.5 : 0);
-        p.push(vcyl(0.22, 0.2, 0.85, sx + dx, top, z, 0x3d5a3a, 8), vcyl(0.24, 0.24, 0.08, sx + dx, top + 0.85, z, DARK, 8));
-        const mx = sx + dx + (k ? 3.4 : -3.4);
-        cols.push({ x: sx + dx, z, r: 0.25, h: 0.9, y: top }, { x: mx, z: pl.z, r: 0.35, h: 1.5, y: top });
-        p.push(vbox(0.5, 1.5, 0.5, mx, top + 0.75, pl.z, BLUE), vbox(0.3, 0.3, 0.03, mx + 0.26, top + 1.2, pl.z, 0x0a1a2a));
-      }
-      if (pi !== 1) for (let k = 0; k < 3; k++) { // Fahrradbügel am Ende des Bahnsteigs
-        const x = sx - 19 + k * 0.6, z = pl.z;
-        p.push(vcyl(0.025, 0.025, 0.8, x, top, z - 0.3, 0x8c9299, 5), vcyl(0.025, 0.025, 0.8, x, top, z + 0.3, 0x8c9299, 5), vbox(0.05, 0.05, 0.65, x, top + 0.8, z, 0x8c9299));
-      }
-    });
-  }
-  group.add(new THREE.Mesh(merge(p), solidMat()));
-}
-
 /** Wartehalle der Straßenbahn: Dach, Glas, Bank, Schild, Anzeige, Automat; lokal x zur Schiene hin. */
 function tramStop(group: THREE.Group, boards: Board[], i: number, spot: { x: number; z: number; heading: number }, tex: THREE.Texture, cols: Collider[]) {
   const g = new THREE.Group(); g.position.set(spot.x, SIDEWALK_H, spot.z); g.rotation.y = spot.heading;
@@ -158,7 +110,6 @@ export class StopDecor {
 
   constructor(scene: THREE.Scene, private extra: Collider[] = []) {
     this.group.name = 'stopDecor';
-    railPlatforms(this.group, extra);
     const canvas = document.createElement('canvas'); canvas.width = 128; canvas.height = 32;
     const c = canvas.getContext('2d')!; c.fillStyle = '#f2f4f8'; c.fillRect(0, 0, 128, 32); c.fillStyle = '#c8281c'; c.font = '700 20px sans-serif'; c.textAlign = 'center'; c.textBaseline = 'middle'; c.fillText('STRASSENBAHN', 64, 17, 120);
     const tex = new THREE.CanvasTexture(canvas); tex.colorSpace = THREE.SRGBColorSpace;
