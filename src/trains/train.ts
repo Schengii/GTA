@@ -24,6 +24,10 @@ export function nightLift(m: THREE.MeshLambertMaterial, night: number) {
 const JERK = 0.9;
 /** Planverzögerung vor dem Halt: kleiner als BRAKE, damit der Ruck-Verzug nicht über den Bahnsteigpunkt hinausschießt. */
 const PLAN_BRAKE = 0.95;
+/** Sicherheitsabstand (m) zum Zug voraus und Spurtoleranz (m): Gleise liegen 9 m auseinander. */
+export const SAFE_GAP = 30, LANE_TOL = 4;
+/** Höchsttempo (m/s), mit dem ein Zug noch rechtzeitig `SAFE_GAP` vor einem Hindernis in `room` m zum Stehen kommt. */
+export function safeSpeed(room: number): number { return Number.isFinite(room) ? Math.sqrt(2 * PLAN_BRAKE * Math.max(0, room - SAFE_GAP)) : Infinity; }
 /** Sekunden vor der Abfahrt, in denen das Türschließsignal ertönt. */
 const CLOSE_WARN = 4;
 
@@ -399,6 +403,23 @@ export class TrainSystem {
     return best;
   }
 
+  /** Andere Züge, die dieser beachten muss (Hauptbahn: beide Systeme); leer, solange niemand sie setzt. */
+  peers: readonly TrainSystem[] = [];
+  /** Freie Strecke (m) von der Spitze bis zum nächsten Wagen eines anderen Zuges voraus auf derselben Spur, sonst unendlich. */
+  roomAhead(): number {
+    const lead = this.cars[this.dir > 0 ? this.cars.length - 1 : 0], front = lead.x + this.dir * lead.spec.length / 2;
+    let room = Infinity;
+    for (const o of this.peers) {
+      if (o === this) continue;
+      for (const c of o.cars) {
+        if (Math.abs(c.z - lead.z) > LANE_TOL) continue;
+        const d = (c.x - this.dir * c.spec.length / 2 - front) * this.dir; // Abstand zur nahen Wagenkante
+        if (d > -1 && d < room) room = d;
+      }
+    }
+    return room;
+  }
+
   private closedFor(k: number): boolean {
     const xc = gapX(k), front = this.dir > 0 ? this.x + HALF_SPAN : this.x - HALF_SPAN, rear = this.dir > 0 ? this.x - HALF_SPAN : this.x + HALF_SPAN;
     const ahead = (xc - front) * this.dir, behind = (xc - rear) * this.dir;
@@ -434,7 +455,8 @@ export class TrainSystem {
       // (der Verzug beim Aufbauen der Bremsung kostet Strecke: halbe Anlaufzeit mal Tempo), die letzten Meter rollt er langsam heran
       const lag = 0.7 * this.speed * PLAN_BRAKE / JERK;
       const brakeCurve = Math.sqrt(Math.max(0, 2 * PLAN_BRAKE * (remaining - lag - 0.05)));
-      const desired = Math.min(TRAIN_SPEED, Math.max(brakeCurve, Math.min(0.4, 0.8 * Math.max(0, remaining))));
+      // Blocksicherung: nie schneller, als der Bremsweg bis `SAFE_GAP` vor dem nächsten Zug auf demselben Gleis reicht
+      const desired = Math.min(safeSpeed(this.roomAhead()), TRAIN_SPEED, Math.max(brakeCurve, Math.min(0.4, 0.8 * Math.max(0, remaining))));
       const want = Math.max(-BRAKE, Math.min(ACCEL, (desired - this.speed) / 0.8));
       this.acc += Math.max(-JERK * dt, Math.min(JERK * dt, want - this.acc));
       this.speed = Math.max(0, this.speed + this.acc * dt);

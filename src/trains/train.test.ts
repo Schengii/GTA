@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import * as THREE from 'three';
-import { TrainSystem } from './train';
+import { SAFE_GAP, TrainSystem, safeSpeed } from './train';
 import { CELL, BLOCK } from '../world/dims';
 import { RAIL_I0, RAIL_I1, RAIL_J, RAIL_Z, RAIL2_DZ, STATIONS, crossingAt, gapX, railState, railStopDistance, stationX } from '../world/rail';
 import { generateChunk } from '../world/city';
@@ -62,6 +62,26 @@ describe('Zug', () => {
     t.collide([], foot, () => { hit = true; });
     expect(hit).toBe(true);
     expect(Math.abs(foot.z - RAIL_Z - RAIL2_DZ)).toBeGreaterThan(1.5);
+  });
+});
+
+describe('Blocksicherung', () => {
+  it('ein Zug bleibt mit Sicherheitsabstand hinter einem stehenden Zug auf demselben Gleis', () => {
+    const a = new TrainSystem(new THREE.Scene()), b = new TrainSystem(new THREE.Scene());
+    const x0 = a.x;
+    b.x = a.x + 300; b.dwell = 1e9; b.update(0.1, 0, 0, 0);
+    a.peers = [b, a];
+    let minRoom = Infinity;
+    for (let i = 0; i < 4000; i++) { a.update(0.1, 0, 0, 0); minRoom = Math.min(minRoom, a.roomAhead()); }
+    expect(minRoom).toBeGreaterThan(SAFE_GAP - 2);
+    expect(a.speed).toBeLessThan(0.1);
+    expect(a.x).toBeGreaterThan(x0 + 100); // er ist wirklich vorgefahren
+  });
+  it('ohne Zug im Weg gilt kein Tempolimit, und der Bremsweg reicht bis zum Abstand', () => {
+    expect(safeSpeed(Infinity)).toBe(Infinity);
+    const v = safeSpeed(SAFE_GAP + 100);
+    expect(v * v / (2 * 0.95)).toBeCloseTo(100, 0);
+    expect(safeSpeed(SAFE_GAP - 5)).toBe(0);
   });
 });
 

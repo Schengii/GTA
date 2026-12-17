@@ -284,6 +284,7 @@ let tramPax: TramPassengers | null = null;
 const trainsReady = retryLoad(() => import('./trains/train')).then((m) => {
   trainList.push(new m.TrainSystem(scene, 0, SERVICES[0].stops[1]), new m.TrainSystem(scene, 1, SERVICES[1].stops[2]));
   for (const t of trainList) {
+    t.peers = trainList;
     t.onHorn = (x, z) => sfx.horn(hornGain(Math.hypot(x - player.position.x, z - player.position.z))); // leiser mit Abstand, sonst dröhnt sie überall gleich laut
     t.onAnnounce = (text) => { if (riding && isTrainCar(riding) && riding.track === t.track) banner(text); };
     t.onDoors = doorSound;

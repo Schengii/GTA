@@ -27,6 +27,8 @@ Browser-Spiel „Mein GTA“ (Vite, TypeScript, Three.js). Branch `feat/hangar-m
 
 - Fernverkehr fertig (Phase 1 und 2): alle Regionallinien R1 bis R5 fahren direkt ab Hauptbahnhof (Gleis 3, R4 nach Westen) mit gemeinsamer Sperre und Fahrplan (`GroundLock`, siehe CLAUDE.md). Tafeln im Hbf und Schnellreise in Regionalzügen sind fertig. Fotoprüfung der Rampen bei Tag erledigt (2026-12-17, `scripts/region-bilder.mjs … zub`: Weichenfeld, Rampe und Hochbahn sauber, keine Seitenfehler).
 
+- Blocksicherung der Hauptbahn (2026-12-17): `roomAhead`/`safeSpeed` in `train.ts`, Test `train.test.ts`. RE3 mit Überholgleis wäre damit möglich, ist aber nicht gebaut (Linien-Überlappungstest in `services.test.ts` gilt weiter).
+
 ## Nächster Schritt
 - Billing bei GitHub klären, danach CI auf PR #152 neu starten und Fehler beheben (`.github/`).
 - Optional: RE3 mit Überholgleis (`src/world/rail.ts` `CROSSOVERS`, Blocksicherung in `src/trains/train.ts`).
