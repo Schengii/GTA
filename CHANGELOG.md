@@ -4,6 +4,10 @@ Format nach [Keep a Changelog](https://keepachangelog.com/de/1.1.0/). Versionen 
 
 ## [Unreleased]
 
+### Nacht auf Straßenhöhe
+- Schaufenster und Haustürlampen werfen Licht auf den Gehweg, Laternen beleuchten auch Hauswände und Bodenplatten.
+- Nächte insgesamt etwas heller, schwaches Streulicht der Laternen bis zur Blockmitte.
+
 ### Erdgeschosse und Gehwege
 - Gewöhnliche Häuser haben Läden mit lesbaren Namen, Türen und Schaufenstern mit räumlicher Auslage (Lebensmittel, Mode, Bücher und Technik, Dienstleistung), manche mit Rollladen; Wohnhäuser haben Haustüren und Fenster mit Vorhängen. Nachts leuchten Läden und Schilder.
 - Wachen, Krankenhaus, Gefängnis, Militärbasis und Läden mit eigener Tür tragen keine bunten Fantasieschilder mehr.

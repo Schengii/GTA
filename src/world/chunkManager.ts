@@ -5,7 +5,7 @@ import { BLOCK, CELL, CHUNK_SIZE, SIDEWALK_H, generateChunk, type Box, type Chun
 import { PROP_SHAPES, propGlassMat, lampPostGeo, lampGlowGeo, signalMastGeo, leafCrownGeo, pineCrownGeo, trunkGeo, leafCrownFarGeo, pineCrownFarGeo, trunkFarGeo } from './propShapes';
 import type { StationKind } from './civic';
 import { rayAabb, rayCylinder, type Ray } from '../combat/hitbox';
-import { patchAsphaltMaterial, patchMarkingMaterial, patchPavingMaterial, patchBuildingMaterial, patchGrassMaterial, patchSidewalkMaterial, patchTerrainMaterial, patchCrownMaterial, patchPropMaterial } from '../render/materials';
+import { patchAsphaltMaterial, patchMarkingMaterial, patchPavingMaterial, patchBuildingMaterial, patchGrassMaterial, patchSidewalkMaterial, patchTerrainMaterial, patchCrownMaterial, patchPropMaterial, makeSpillMaterial, SPILL_REACH } from '../render/materials';
 import { BRIDGE_HALF, TUNNEL_HALF, TUNNEL_X, TUNNEL_Z, bridgeNear, isCityChunk, terrainColor, terrainHeightExact, TERRAIN_N, tunnelGapCell } from './terrain';
 import type { Axis, Light, LensState } from '../traffic/signals';
 import { buildLabelMeshes } from '../render/labels';
@@ -23,6 +23,7 @@ const gableGeo = (() => {
 
 /** Unterkante eines Hauses mit Ladenzeile: 4 mm über dem Gehweg, daran erkennt sie der Fassaden-Shader (`named`). */
 const SHOP_ROW_Y = SIDEWALK_H + 0.004;
+const spillMat = makeSpillMaterial(), spillGeo = new THREE.PlaneGeometry(1, 1).rotateX(-Math.PI / 2);
 const buildingMat = patchBuildingMaterial(new THREE.MeshLambertMaterial());
 const sidewalkMat = patchSidewalkMaterial(new THREE.MeshLambertMaterial({ color: 0xa4a49f }));
 const asphaltMat = patchAsphaltMaterial(new THREE.MeshLambertMaterial({ color: 0x585c63 })); // vorher 0x3a3d42: fast schwarz, fünfmal dunkler als die Landstraßen
@@ -225,6 +226,10 @@ function buildChunk(data: ChunkData): LoadedChunk {
     bm.setColorAt(i, col.setHex(t.color).multiplyScalar(0.92));
   });
   add(bm);
+  // Ladenlicht auf dem Gehweg (nur nachts sichtbar); Höhe des Hauses steckt in der y-Skalierung der flachen Fläche
+  const rows = data.buildings.filter((b) => b.row && !ownShop(b)), lit = instanced(spillGeo, spillMat, rows.length);
+  rows.forEach((b, i) => lit.setMatrixAt(i, mtx.compose(new THREE.Vector3(b.x, SHOP_ROW_Y + 0.03, b.z), q, new THREE.Vector3(b.w + 2 * SPILL_REACH, b.h, b.d + 2 * SPILL_REACH))));
+  addDetail(lit);
 
   // Sockel und Gesimse
   const tm = instanced(unitBox, trimMat, data.trims.length, true);

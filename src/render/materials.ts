@@ -125,7 +125,12 @@ function patch(mat: THREE.MeshLambertMaterial, key: string, fragmentSnippet: str
           float az = min(min(abs(q.y - 1.0), abs(q.y - 47.0)), min(abs(q.y - 63.0), abs(q.y + 15.0)));
           // enger Kegel mit hellem Kern statt einer breiten Fläche (vier Ecken einer Kreuzung überlappten sich zu Beige)
           float r2 = ax * ax + az * az;
-          return exp(-r2 / 14.0) + 0.25 * exp(-r2 / 40.0);
+          return exp(-r2 / 14.0) + 0.25 * exp(-r2 / 40.0) + 0.1 * exp(-r2 / 260.0); // dazu schwaches Streulicht bis zur Blockmitte
+        }
+        // breiter Schein derselben Laternen (Hauswände stehen einige Meter hinter dem Mast)
+        float lampPoolWide(vec2 p) {
+          vec2 q = mod(p, 62.0), a = min(min(abs(q - 1.0), abs(q - 47.0)), min(abs(q - 63.0), abs(q + 15.0)));
+          return 0.9 * exp(-dot(a, a) / 70.0);
         }
         // Nächster Leuchtenkopf (xz): Masten an den Blockecken 1/47, Ausleger zur Fahrbahn in x (LAMP_HEAD 1,55 m)
         vec2 lampHeadNear(vec2 p) {
@@ -167,6 +172,12 @@ function patch(mat: THREE.MeshLambertMaterial, key: string, fragmentSnippet: str
           p += dot(p, p + 45.32);
           return fract(p.x * p.y);
         }
+        // Häuser: Zufallswert, Bauart und Kennung einer Ladeneinheit (Fassade und Licht auf dem Gehweg müssen übereinstimmen)
+        float houseSeed(vec2 c) { return hash21(floor(c * 0.5) + 0.37); }
+        int houseStyle(float top, float seed) {
+          return top > 38.0 ? (seed < 0.55 ? 0 : seed < 0.8 ? 1 : 3) : top < 14.0 ? (seed < 0.45 ? 1 : seed < 0.85 ? 2 : 3) : (seed < 0.15 ? 0 : seed < 0.45 ? 1 : seed < 0.75 ? 2 : 3);
+        }
+        vec2 shopSid(float uid, float fc, vec2 c, float side) { return vec2(uid * 3.0 + floor(fc * 3.1), floor(c.x + c.y) + side * 5.0); }
         // weiches Wertrauschen (Flecken, Verwitterung)
         float vnoise(vec2 p) {
           vec2 i = floor(p), f = fract(p);
@@ -261,8 +272,8 @@ export function patchBuildingMaterial(mat: THREE.MeshLambertMaterial) {
         float fc = xf ? vBC.z : vBC.x;
         float along = (xf ? vWPos.z : vWPos.x) - (fc - fw * 0.5);
         float y = vWPos.y - 0.25;
-        float seed = hash21(floor(vBC.xz * 0.5) + 0.37);
-        int style = top > 38.0 ? (seed < 0.55 ? 0 : seed < 0.8 ? 1 : 3) : top < 14.0 ? (seed < 0.45 ? 1 : seed < 0.85 ? 2 : 3) : (seed < 0.15 ? 0 : seed < 0.45 ? 1 : seed < 0.75 ? 2 : 3);
+        float seed = houseSeed(vBC.xz);
+        int style = houseStyle(top, seed);
         float bay = style == 0 ? 1.6 : style == 1 ? 3.1 : style == 2 ? 2.7 : 3.8;
         float flH = style == 0 ? 3.6 : style == 1 ? 3.0 : style == 2 ? 3.7 : 4.0;
         bool named = abs(vBC.y - 0.254) < 0.002; // Kennung aus buildChunk (SHOP_ROW_Y): gewöhnliches Haus mit Ladenzeile
@@ -349,7 +360,7 @@ export function patchBuildingMaterial(mat: THREE.MeshLambertMaterial) {
           float nu = max(1.0, floor(span / 5.0)), uw = span / nu, uid = floor(loc / uw), um = loc - uid * uw;
           bool flip = xf ? n.x > 0.0 : n.z < 0.0; // von links nach rechts lesbar
           if (flip) um = uw - um;
-          vec2 sid = vec2(uid * 3.0 + floor(fc * 3.1), floor(vBC.x + vBC.z) + (xf ? n.x : n.z) * 5.0);
+          vec2 sid = shopSid(uid, fc, vBC.xz, sign(xf ? n.x : n.z));
           float h1 = hash21(sid + 3.1), h2 = hash21(sid + 17.3), h3 = hash21(sid + 29.9), h4 = hash21(sid + 41.7), h5 = hash21(sid + 53.2);
           float near = 1.0 - smoothstep(28.0, 75.0, d);
           float fb = min(3.12, vBS.y - 1.2), wt = fb - 0.12; // Unterkante Schild, Oberkante Fenster
@@ -485,6 +496,8 @@ export function patchBuildingMaterial(mat: THREE.MeshLambertMaterial) {
             gGlow = front * inner * kn * (0.18 + 0.34 * h3) * ceiling * (1.0 - 0.7 * goods) * (0.35 + 0.65 * mullion);
           }
         }
+        // Hauswände an den Laternen: warmer Schein auf den unteren Geschossen
+        if (uNight > 0.02 && y < 12.0 && d < 160.0) gGlow += diffuseColor.rgb * vec3(1.0, 0.8, 0.55) * lampPoolWide(vWPos.xz) * exp(-(y - 2.5) * (y - 2.5) / 22.0) * (1.0 - smoothstep(110.0, 160.0, d));
       }
     }
   `);
@@ -560,9 +573,9 @@ export function patchAsphaltMaterial(mat: THREE.MeshLambertMaterial) {
       gGlow += vec3(1.0, 0.82, 0.58) * pool * (0.45 + uWet * (0.35 + puddle * 1.1 * spark));
       gGlow += vec3(0.5, 0.6, 0.8) * uWet * puddle * 0.05; // matter Himmelsschimmer in Pfützen
       // Laternen spiegeln sich als lange Lichtstreifen, in Pfützen schärfer und heller
-      if (uWet > 0.05 && uNight > 0.05 && d < 120.0) {
+      if (uWet > 0.05 && uNight > 0.05 && d < 85.0) {
         float st = lampStreak(vWPos, puddle) * (0.55 + 0.9 * vnoise(vWPos.xz * vec2(2.2, 1.3))); // Körnung bricht den Streifen
-        gGlow += vec3(1.0, 0.8, 0.55) * st * uWet * (0.35 + 1.0 * puddle) * (1.0 - smoothstep(80.0, 120.0, d));
+        gGlow += vec3(1.0, 0.8, 0.55) * st * uWet * (0.35 + 1.0 * puddle) * (1.0 - smoothstep(55.0, 85.0, d));
       }
       // Tag und Nacht: nasser Asphalt glänzt im flachen Blick, Pfützen spiegeln deutlich
       gWet += wetSheen(vWPos, uWet * (0.06 + puddle * 0.22) * (1.0 - 0.6 * uNight), HORIZON_C);
@@ -634,6 +647,49 @@ export function patchSidewalkMaterial(mat: THREE.MeshLambertMaterial) {
       }
     }
   `);
+}
+
+/** Reichweite des Ladenlichts vor der Fassade (m); um so viel ragt die Lichtfläche je Seite über das Haus hinaus. */
+export const SPILL_REACH = 4.5;
+/**
+ * Licht aus Schaufenstern und Haustüren auf dem Gehweg: eine flache additive Fläche je Haus mit Ladenzeile (zwei Dreiecke, nur nachts).
+ * Rechnet Einheiten und Zufallswerte mit denselben Funktionen wie die Fassade (`shopSid` usw.), daher liegt das Licht vor den richtigen Fenstern.
+ */
+export function makeSpillMaterial() {
+  const base = patch(new THREE.MeshLambertMaterial({ color: 0x000000, transparent: true, depthWrite: false, blending: THREE.AdditiveBlending, fog: false }), 'gta-spill', /* glsl */ `
+    {
+      vec2 hs = vBS.xz * 0.5 - ${SPILL_REACH.toFixed(2)}, p = vWPos.xz - vBC.xz, o = abs(p) - hs;
+      float dist = max(o.x, o.y), d = length(cameraPosition - vWPos);
+      vec2 q = mod(vWPos.xz, 62.0), ed = min(q, 48.0 - q);
+      if (dist < 0.0 || dist > ${SPILL_REACH.toFixed(2)} || d > 130.0 || min(ed.x, ed.y) < 0.0) discard;
+      bool xf = o.x > o.y;
+      float side = sign(xf ? p.x : p.y), fw = xf ? hs.y * 2.0 : hs.x * 2.0, fc = xf ? vBC.z : vBC.x;
+      int style = houseStyle(vBC.y - 0.03 + vBS.y, houseSeed(vBC.xz));
+      float margin = style == 0 ? 0.3 : 0.7, span = max(fw - 2.0 * margin, 0.5), loc = (xf ? p.y : p.x) + fw * 0.5 - margin;
+      float nu = max(1.0, floor(span / 5.0)), uw = span / nu, uid = clamp(floor(loc / uw), 0.0, nu - 1.0), um = loc - uid * uw;
+      if (xf ? side > 0.0 : side < 0.0) um = uw - um;
+      vec2 sid = shopSid(uid, fc, vBC.xz, side);
+      float h1 = hash21(sid + 3.1), h2 = hash21(sid + 17.3), h4 = hash21(sid + 41.7);
+      vec3 light = vec3(0.0);
+      if (style == 1 && h1 > 0.4) { // Haustürlampe
+        vec2 r = vec2(um - uw * 0.5, dist - 0.5);
+        if (h4 > 0.3) light = vec3(1.0, 0.76, 0.46) * exp(-dot(r, r) / 2.4) * 0.3;
+      } else if (h4 > 0.28) { // Schaufenster: wird nach außen breiter, weicher und schwächer
+        float s = 0.2 + dist * 0.45;
+        float lat = smoothstep(0.32 - s, 0.32 + s, um) * smoothstep(0.32 - s, 0.32 + s, uw - um);
+        vec3 tint = h2 < 0.25 ? vec3(1.0, 0.8, 0.52) : h2 < 0.5 ? vec3(1.0, 0.9, 0.78) : h2 < 0.75 ? vec3(0.78, 0.88, 1.0) : vec3(0.85, 1.0, 0.86);
+        light = tint * lat * exp(-dist * 0.5) * 0.42;
+      }
+      gGlow += light * (1.0 - smoothstep(2.6, ${SPILL_REACH.toFixed(2)}, dist)) * smoothstep(0.0, 0.5, min(ed.x, ed.y)) * (1.0 - smoothstep(80.0, 130.0, d)) * (1.0 + uWet * 0.5);
+    }
+  `);
+  const prev = base.onBeforeCompile;
+  base.onBeforeCompile = (shader, renderer) => {
+    prev.call(base, shader, renderer);
+    shader.vertexShader = shader.vertexShader.replace('#include <common>', '#include <common>\nuniform float uNight;')
+      .replace('#include <fog_vertex>', '#include <fog_vertex>\nif (uNight < 0.02) gl_Position = vec4(2.0, 2.0, 2.0, 1.0); // tagsüber nichts zeichnen');
+  };
+  return base;
 }
 
 /** Gras mit leichter Variation. */
@@ -814,6 +870,7 @@ export function patchPropMaterial(mat: THREE.MeshLambertMaterial) {
         diffuseColor.rgb *= 1.0 + (hash21(floor(t)) - 0.5) * 0.08 * near;
         diffuseColor.rgb *= 1.0 - 0.2 * min(step(g.x, 0.025) + step(g.y, 0.025), 1.0) * near;
       }
+      if (vWPos.y < 1.0) gGlow += diffuseColor.rgb * vec3(1.0, 0.82, 0.58) * lampPool(vWPos.xz) * 0.7; // Laternenlicht wie auf dem Gehweg daneben
     }
   `);
 }
