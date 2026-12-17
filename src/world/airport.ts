@@ -96,16 +96,18 @@ export function addAirport(data: ChunkData, cx: number, cz: number) {
   // Terminal mit Schild, Tower, Hallen
   B(2130, -585, 74, 20, 10, 0x9fb3c4);
   T(2130, y, -585, 74.4, 1.2, 20.4, 0x4a5560); T(2130, y + 9.4, -585, 74.4, 0.8, 20.4, 0x4a5560);
-  P(2130, y, -573.5, 70, 0.15, 3.4, 0xd7d9dc); P(2130, y + 3.1, -573.2, 70, 0.2, 3.6, 0x4a5560); // Vordach
-  data.labels.push({ x: 2130, y: y + 7.4, z: -595.1, ry: Math.PI, w: 14, h: 1.4, text: 'FLUGHAFEN', style: 'poster' });
-  data.labels.push({ x: 2130, y: y + 6.6, z: -574.9, ry: 0, w: 14, h: 1.4, text: 'FLUGHAFEN', style: 'poster' });
-  T(2155, y, -574.7, 3.4, 3.4, 0.3, 0x2a3a5a); T(2155, y + 3.4, -574.7, 4.6, 0.35, 0.5, 0xf2c200); // Eingang
+  P(2129, y + 0.03, -580.5, 152, 0.05, 41.4, 0x97958d); // befestigte Fläche zwischen Parkplatz, Terminal und Vorfeld
+  P(2016, y + 0.03, -573.2, 76, 0.05, 26.6, 0x83868a); // Vorplatz der Hallen
+  P(2130, y, -573.5, 70, 0.15, 3.4, 0xc2c4c6); P(2130, y + 3.1, -573.2, 70, 0.2, 3.6, 0x4a5560); // Vordach
+  data.labels.push({ x: 2130, y: y + 7.4, z: -595.75, ry: Math.PI, w: 14, h: 1.4, text: 'FLUGHAFEN', style: 'poster' });
+  data.labels.push({ x: 2130, y: y + 6.6, z: -574.2, ry: 0, w: 14, h: 1.4, text: 'FLUGHAFEN', style: 'poster' });
+  T(2155, y, -574.5, 3.4, 3.4, 0.5, 0x2a3a5a); T(2155, y + 3.4, -574.5, 4.6, 0.35, 0.5, 0xf2c200); // Eingang
   data.shops.push({ x: 2155, z: -573.2, nx: 0, nz: 1, kind: 'airport' });
   T(2238, y, -561.8, 2.4, 3.0, 0.3, 0x2a3a5a); T(2238, y + 3.0, -561.7, 3.4, 0.35, 0.5, 0x2f80e0); // Tower-Eingang
   data.shops.push({ x: 2238, z: -560.6, nx: 0, nz: 1, kind: 'tower' });
   data.labels.push({ x: 2238, y: y + 4.6, z: -561.8, ry: 0, w: 4.4, h: 0.8, text: 'TOWER', style: 'poster' });
   B(2238, -565, 6, 6, 26, 0xc9ccd0);
-  T(2238, y + 26, -565, 9.5, 3, 9.5, 0x3d6a8a); T(2238, y + 29, -565, 10.5, 0.5, 10.5, 0x4a5560); T(2238, y + 29.5, -565, 0.4, 5, 0.4, 0x7a7e84);
+  T(2238, y + 26, -565, 9.3, 3, 9.3, 0x2c3f4c); T(2238, y + 29, -565, 10.5, 0.5, 10.5, 0x4a5560); T(2238, y + 29.5, -565, 0.4, 5, 0.4, 0x7a7e84);
   data.glows.push({ x: 2238, y: y + 34.6, z: -565, w: 0.8, h: 0.5, d: 0.8, color: 0xff3b2a });
   for (const hx of [1992, 2040]) { // Hallen
     B(hx, -600, 36, 26, 12, 0xb8bcc0);
@@ -115,7 +117,7 @@ export function addAirport(data: ChunkData, cx: number, cz: number) {
     if (hx === 1992) { // Seiteneingang der ersten Halle
       T(hx + 14, y, -586.5, 2.4, 3.0, 0.3, 0x2a3a5a); T(hx + 14, y + 3.0, -586.4, 3.4, 0.35, 0.5, 0xe0a21f);
       data.shops.push({ x: hx + 14, z: -585.3, nx: 0, nz: 1, kind: 'hangar' });
-      data.labels.push({ x: hx, y: y + 10, z: -586.9, ry: 0, w: 7, h: 1.1, text: 'HANGAR', style: 'poster' });
+      data.labels.push({ x: hx, y: y + 10.4, z: -586.7, ry: 0, w: 7, h: 1.1, text: 'HANGAR', style: 'poster' });
     }
   }
 
@@ -139,18 +141,16 @@ export function addAirport(data: ChunkData, cx: number, cz: number) {
   for (let k = 0; k < 4; k++) P(2142 + k * 1.1, y + 0.45, -568.2, 0.9, 0.9, 0.55, 0x8a9096); // Gepäckwagen in Reihe
   P(2182, y, -568, 0.3, 1.6, 0.3, 0xc8281c); P(2182, y + 1.6, -568, 0.36, 0.2, 0.36, 0xffd23a); // Notrufsäule
   data.labels.push({ x: 2130, y: y + 0.2, z: -564.2, ry: 0, w: 5, h: 1.2, text: 'KURZZEIT', style: 'ground' });
-  data.labels.push({ x: 2130, y: y + 4.7, z: -574.9, ry: 0, w: 7, h: 0.8, text: 'CHECK-IN · SICHERHEIT · GATES', style: 'poster' });
+  data.labels.push({ x: 2130, y: y + 4.7, z: -574.2, ry: 0, w: 7, h: 0.8, text: 'CHECK-IN · SICHERHEIT · GATES', style: 'poster' });
   // Hubschrauberplätze
   for (const hp of HELIPADS) {
     P(hp.x, y + 0.05, hp.z, 16, 0.07, 16, 0x5c5f64); P(hp.x, y + 0.12, hp.z, 11, 0.02, 11, 0xe6e0c8);
     data.labels.push({ x: hp.x, y: y + 0.2, z: hp.z, ry: 0, w: 4.5, h: 4.5, text: 'H', style: 'ground' });
   }
   // Weitere Ausstattung: Terminalfassade, Feuerwache, Parkplatz, Rollwegbefeuerung, Schilder, Tanks, Flutlichtmasten (Modelle: siteDecor.ts)
-  for (const sd of [-1, 1]) data.props.push({ x: 2130, y: y + 1.3, z: -585 + sd * 10.25, w: 66, h: 5.6, d: 0.1, color: 0x7ab8d6, shape: 'glass' }); // Glasfassade
-  T(2130, y + 9.9, -585, 74.8, 0.3, 20.8, 0x8a929a);
-  data.labels.push({ x: 2155, y: y + 5.4, z: -574.9, ry: 0, w: 5, h: 0.9, text: 'ABFLUG', style: 'poster' });
-  data.labels.push({ x: 2105, y: y + 5.4, z: -574.9, ry: 0, w: 5, h: 0.9, text: 'ANKUNFT', style: 'poster' });
-  data.labels.push({ x: 2040, y: y + 11.2, z: -586.9, ry: 0, w: 6, h: 1, text: 'HALLE 2', style: 'poster' });
+  data.labels.push({ x: 2155, y: y + 4.7, z: -574.2, ry: 0, w: 5, h: 0.9, text: 'ABFLUG', style: 'poster' });
+  data.labels.push({ x: 2105, y: y + 4.7, z: -574.2, ry: 0, w: 5, h: 0.9, text: 'ANKUNFT', style: 'poster' });
+  data.labels.push({ x: 2040, y: y + 10.4, z: -586.7, ry: 0, w: 7, h: 1, text: 'HALLE 2', style: 'poster' });
   for (const [k, tx] of [1950, 2238].entries()) data.labels.push({ x: tx + 6.5, y: y + 1.6, z: TAXI_Z + 4.5, ry: 0, w: 2.2, h: 1.0, text: 'A' + (k + 1), style: 'poster' }); // Rollwegschilder
   for (const tx of [2070, 2130, 2195]) data.labels.push({ x: tx + 8, y: y + 1.6, z: -462, ry: 0, w: 2.2, h: 1.0, text: 'GATE', style: 'poster' });
   B(AIRPORT_FIRE.x, AIRPORT_FIRE.z, AIRPORT_FIRE.w, AIRPORT_FIRE.d, AIRPORT_FIRE.h, 0xc9302c);

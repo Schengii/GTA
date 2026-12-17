@@ -264,11 +264,34 @@ export function patchBuildingMaterial(mat: THREE.MeshLambertMaterial) {
       vec3 n = normalize(vWN);
       float top = vBC.y + vBS.y;
       if (abs(n.y) > 0.5) {
-        // Dach: Kies mit Fugen der Dachbahnen, Rand (Attika) heller
-        float g = hash21(floor(vWPos.xz * 1.7));
+        // Dach je Haus: Kies, Bitumenbahnen (dunkel oder hell beschichtet) oder Gründach; Rand (Attika) in Fassadenfarbe
+        float rs = houseSeed(vBC.xz + 7.0), rd = length(cameraPosition - vWPos), rn = 1.0 - smoothstep(30.0, 110.0, rd);
+        bool rowHouse = abs(vBC.y - 0.254) < 0.002;
+        vec2 rp = rs * 13.0 > 6.0 ? vWPos.xz : vWPos.zx; // Richtung der Bahnen
+        float dirt = vnoise(vWPos.xz * 0.35 + rs * 40.0), fine = hash21(floor(vWPos.xz * 9.0));
+        vec3 rc;
+        if (rs < 0.36) { // Kies
+          rc = vec3(0.30, 0.285, 0.26) * (0.86 + 0.28 * mix(0.5, fine, rn)) * (0.84 + 0.32 * dirt);
+        } else if (rs < 0.68 || !rowHouse || top > 30.0) { // Bitumenbahnen, überlappend verlegt; hell beschichtet oder dunkel
+          bool pale = rs > 0.84 || (rs > 0.52 && rs < 0.6);
+          float lane = rp.x / 1.1, ln = floor(lane), cross2 = fract(rp.y / 7.5 + hash21(vec2(ln, 3.0)));
+          rc = (pale ? vec3(0.42, 0.42, 0.40) : vec3(0.125, 0.13, 0.14)) * (0.9 + 0.2 * hash21(vec2(ln, floor(rp.y / 7.5 + hash21(vec2(ln, 3.0))))));
+          rc *= 1.0 - (pale ? 0.35 : 0.45) * max(step(fract(lane), 0.05), step(cross2, 0.008)) * (1.0 - smoothstep(60.0, 220.0, rd));
+          rc *= 0.8 + 0.4 * dirt;
+        } else { // Gründach mit Kiesrand
+          float moss = vnoise(vWPos.xz * 0.9 + 11.0);
+          rc = mix(vec3(0.10, 0.17, 0.06), vec3(0.24, 0.23, 0.09), smoothstep(0.35, 0.8, moss)) * (0.8 + 0.4 * mix(0.5, fine, rn));
+          rc = mix(rc, vec3(0.24, 0.09, 0.06), smoothstep(0.78, 0.9, vnoise(vWPos.xz * 1.7 + 30.0)) * 0.5);
+        }
+        float puddle = smoothstep(0.62, 0.72, vnoise(vWPos.xz * 0.22 + rs * 90.0)); // Wasserränder, bei Regen Pfützen
+        rc *= 1.0 - 0.22 * puddle - 0.3 * uWet;
+        gWet += wetSheen(vWPos, uWet * (0.05 + 0.5 * puddle), HORIZON_C);
         vec2 e = min(abs(vWPos.xz - (vBC.xz - vBS.xz * 0.5)), abs(vWPos.xz - (vBC.xz + vBS.xz * 0.5)));
         float rim = 1.0 - step(0.35, min(e.x, e.y));
-        diffuseColor.rgb = mix(diffuseColor.rgb * (0.5 + g * 0.08), diffuseColor.rgb * 0.8, rim);
+        float ew = min(e.x, e.y);
+        if (rs >= 0.68 && rowHouse && top <= 30.0) rc = mix(vec3(0.33, 0.32, 0.29) * (0.8 + 0.4 * mix(0.5, fine, rn)), rc, step(0.95, ew));
+        rc *= 0.72 + 0.28 * smoothstep(0.35, 1.6, ew); // Schmutz und Schatten an der Attika
+        diffuseColor.rgb = mix(rc, diffuseColor.rgb * 0.8, rim);
       } else {
         bool xf = abs(n.x) > 0.5;
         float fw = xf ? vBS.z : vBS.x;
@@ -851,6 +874,22 @@ export function patchTerrainMaterial(mat: THREE.MeshLambertMaterial) {
     shader.fragmentShader = shader.fragmentShader.replace('varying vec3 vWN;', 'varying vec3 vWN;\nvarying float vRoad;');
   };
   return base;
+}
+
+/** Dachkästen (Technik, Treppenhäuser): Blechpaneele mit Lamellenfeld, oben heller Blechdeckel. */
+export function patchRoofBoxMaterial(mat: THREE.MeshLambertMaterial) {
+  return patch(mat, 'gta-roofbox', /* glsl */ `
+    {
+      float d = length(cameraPosition - vWPos), near = 1.0 - smoothstep(40.0, 160.0, d);
+      if (abs(vWN.y) < 0.5) {
+        float u = abs(vWN.x) > 0.5 ? vWPos.z : vWPos.x, p = fract(u / 1.35), c = floor(u / 1.35);
+        diffuseColor.rgb *= 1.0 - 0.35 * step(p, 0.035) * near;
+        if (hash21(vec2(c, floor(vWPos.x + vWPos.z) * 0.0)) < 0.4 && p > 0.12 && p < 0.9) diffuseColor.rgb *= 1.0 - (0.18 + 0.32 * step(0.5, fract(vWPos.y / 0.16))) * near;
+        diffuseColor.rgb *= 0.88 + 0.2 * vnoise(vec2(u * 1.5, vWPos.y * 0.35));
+      } else diffuseColor.rgb *= 0.92 + 0.22 * vnoise(vWPos.xz * 0.8);
+      diffuseColor.rgb *= mix(1.0, 0.8, uWet);
+    }
+  `);
 }
 
 /**

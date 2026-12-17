@@ -105,6 +105,7 @@ import type { RailScene } from './world/railScene';
 import type { OverpassScene } from './world/overpassScene';
 import type { GrassField } from './world/grassField';
 import type { RiverScene } from './world/riverScene';
+import type { LotScene } from './world/lotScene';
 import type { StopDecor } from './world/stopDecor';
 import type { TramPassengers } from './trains/tramPassengers';
 import { Sfx, hornGain, sirenPan, type SirenEmitter, type SirenKind } from './audio/sfx';
@@ -285,6 +286,9 @@ let railScene: RailScene | null = null;
 const railSceneReady = retryLoad(() => import('./world/railScene')).then((m) => { railScene = new m.RailScene(scene); }).catch(() => {});
 /** Kaimauern, Treppen, Bogenbrücken und Boote des Stadtflusses (world/riverScene.ts, nachgeladen). */
 let riverScene: RiverScene | null = null;
+/** Dächer, Baustellen, Schrottplätze, Parkplätze und kleine Plätze (world/lotScene.ts, nachgeladen). */
+let lotScene: LotScene | null = null;
+const lotSceneReady = retryLoad(() => import('./world/lotScene')).then((m) => { lotScene = new m.LotScene(scene); }).catch(() => {});
 const riverSceneReady = retryLoad(() => import('./world/riverScene')).then((m) => { riverScene = new m.RiverScene(scene); }).catch(() => {});
 /** Gras, Getreide und Strandhafer rund um den Spieler (world/grassField.ts, nachgeladen). */
 let grassField: GrassField | null = null;
@@ -312,7 +316,7 @@ void retryLoad(() => import('./world/stopDecor')).then((m) => { stopDecor = new 
 let trams: TramSystem | null = null, tramLoad: Promise<void> | null = null;
 function loadTrams() {
   return tramLoad ??= retryLoad(() => import('./trains/tram')).then((m) => {
-    trams = new m.TramSystem(scene);
+    trams = new m.TramSystem(scene, 2, city.extraColliders);
     trams.onDoors = doorSound;
     trams.onHorn = (x, z) => railAudio?.tramBell(Math.max(0, 1 - Math.hypot(x - player.position.x, z - player.position.z) / 90) ** 1.3); // Klingel statt Hupe
   }).catch((e: unknown) => { tramLoad = null; throw e; });
@@ -2868,7 +2872,7 @@ function update(dt: number) {
   const obstacles = pedestrians.positions();
   if (trams) {
     const tramBlockers = [...vehicles.map((v) => ({ x: v.x, z: v.z })), ...obstacles, ...(driving || riding ? [] : [{ x: player.position.x, z: player.position.z }])];
-    trams.update(dt, { time: traffic.time, blockers: tramBlockers, night: nightUniform.value });
+    trams.update(dt, { time: traffic.time, blockers: tramBlockers, night: nightUniform.value, px: player.position.x, pz: player.position.z });
     { // Spieler zu Fuß aus den Wagenkästen schieben; erfasst die fahrende Bahn ihn, gibt es Schaden (sie bremst sonst vor ihm)
       const foot = !driving && !riding && !flying && !interior && state === 'playing' ? { x: player.position.x, z: player.position.z } : null;
       trams.collide(vehicles, foot, (hit) => {
@@ -2957,10 +2961,11 @@ function update(dt: number) {
   if (ringTrain) { ringTrain.onHorn = ringTrain.onHorn ?? ((x, z) => sfx.horn(hornGain(Math.hypot(x - player.position.x, z - player.position.z)))); ringTrain.watch(vehicles, !driving && !riding && !interior ? { x: player.position.x, z: player.position.z } : null); }
   ringTrain?.update(dt, player.position.x, player.position.z);
   if (trams) tramPax?.update(dt, player.position.x, player.position.z, trams.trams);
-  stopDecor?.update(dt, player.position.x, player.position.z, city.busStopsNear(player.position.x, player.position.z, 100), traffic.buses.map((a) => a.vehicle), timeOfDay);
+  stopDecor?.update(dt, player.position.x, player.position.z, city.busStopsNear(player.position.x, player.position.z, 100), traffic.buses.map((a) => a.vehicle), timeOfDay, trams);
   railScene?.update(player.position.x, player.position.z);
   overpassScene?.update(player.position.x, player.position.z);
   grassField?.update(player.position.x, player.position.z);
+  lotScene?.update(city.lots, camera.position.x, camera.position.y, camera.position.z);
   riverScene?.update(player.position.x, player.position.z, waterTime.value);
   stationFx?.update(dt, player.position.x, () => trainList.map((t) => ({ x: t.x, dir: t.dir, speed: t.speed, target: t.target, stopAt: t.atStation ? STATIONS.indexOf(t.atStation) : -1, dwell: t.dwell })), timeOfDay, () => { const r = ringTrain; if (!r) return null; const hub = r.stations.length - 1, at = r.waitingAt(hub); return { atHub: !!at, ready: !!at && r.dwell < 4, sec: at ? r.dwell : r.eta(hub), ground: r.groundTrain() }; });
   railSound()?.tick(dt, player.position.x, player.position.z, { trains: trainList, trams: trams?.trams ?? [], rings: railRiders() }, !!riding && (isTrainCar(riding) || isTramCar(riding) || isRingCar(riding)));
@@ -3250,7 +3255,7 @@ if (import.meta.env.DEV) input.onKeyDown((e) => {
   if (e.code === 'KeyN' && e.shiftKey) { clearSave(); stopAutosave(); location.reload(); }
 });
 
-if (import.meta.env.DEV) void Promise.allSettled([railSceneReady, overpassSceneReady, grassReady, riverSceneReady, loadInterior(), loadTrams(), bizReady, loadAircraftModels(), loadAirArms(), cordonReady, phoneReady, buyReady, bigMapReady, wildlifeReady, countryReady, airTrafficReady, bridgeWalkersReady, busPassengersReady, taxiFaresReady, buildingFireReady, trainPassengersReady, ringTrainReady, powerReady, trainsReady, dispatchReady, stationsReady, holdupReady, padConnected() ? loadPad() : null]).finally(() => installDebugApi({ // Tests starten erst, wenn Innenräume und Straßenbahn da sind
+if (import.meta.env.DEV) void Promise.allSettled([railSceneReady, overpassSceneReady, grassReady, riverSceneReady, lotSceneReady, loadInterior(), loadTrams(), bizReady, loadAircraftModels(), loadAirArms(), cordonReady, phoneReady, buyReady, bigMapReady, wildlifeReady, countryReady, airTrafficReady, bridgeWalkersReady, busPassengersReady, taxiFaresReady, buildingFireReady, trainPassengersReady, ringTrainReady, powerReady, trainsReady, dispatchReady, stationsReady, holdupReady, padConnected() ? loadPad() : null]).finally(() => installDebugApi({ // Tests starten erst, wenn Innenräume und Straßenbahn da sind
   get bounty() { return bountyRun; }, get airOps() { return airOps; }, get streetEvents() { return streetRun; },
   biz: bizRun, bizItems: () => bizItemsNow(interior?.kind ?? null).map((it) => it.label), runBizItem: (i: number) => bizItemsNow(interior?.kind ?? null)[i]?.run(),
   progress, railState,

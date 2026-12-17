@@ -1,3 +1,6 @@
+import { Box3, type BufferAttribute } from 'three';
+import { Mesher } from '../render/mesher';
+import { buildSite } from './siteDetail';
 import { describe, expect, it } from 'vitest';
 import { FB, FB_DECK, FB_REACH, SPECIAL_BLOCKS, fbProfile, footbridgeAt, footbridgeHeight, gapZ, stegX } from './footbridge';
 import { CELL, CHUNK_CELLS, groundHeight, generateChunk, HOSPITAL_BLOCK, PRISON_BLOCK, MAIN_STATION, REALTOR_LOT } from './city';
@@ -47,9 +50,12 @@ describe('Fußgängerbrücken', () => {
     const near = (o: { x: number; z: number }) => Math.abs(o.x - stegX(i)) < 3 && Math.abs(o.z - gapZ(j)) < FB_REACH + 1;
     // Der Steg selbst kann im Nachbarchunk liegen, wenn die Straße an der Chunkgrenze liegt; dann prüfen wir beide
     const chunks = [-1, 0, 1].map((k) => generateChunk(Math.floor(i / CHUNK_CELLS), Math.floor(j / CHUNK_CELLS) + k));
-    const props = chunks.flatMap((c) => c.props.filter(near));
-    expect(props.some((p) => p.y > FB_DECK - 1 && p.y < FB_DECK + 0.1 && p.d > 10)).toBe(true);
-    expect(props.length).toBeGreaterThan(30);
+    const steg = chunks.flatMap((c) => c.sites).filter((o) => o.kind === 'steg' && near(o));
+    expect(steg.length).toBe(1); // genau ein Bauwerk, auch an der Chunkgrenze
+    const m = new Mesher(); buildSite(m, steg[0]);
+    expect(m.tris).toBeGreaterThan(500); expect(m.tris).toBeLessThan(3000);
+    const box = new Box3().setFromBufferAttribute(m.build().getAttribute('position') as BufferAttribute);
+    expect(box.max.y).toBeGreaterThan(FB_DECK + 2.7); expect(box.max.z - box.min.z).toBeLessThan(2 * FB_REACH + 2);
     expect(chunks.flatMap((c) => c.colliders.filter((o) => near(o) && o.y !== undefined && o.y > 4)).length).toBeGreaterThan(5);
     expect(d.buildings.filter((b) => Math.abs(b.x - stegX(i)) < b.w / 2 + 1 && Math.abs(b.z - gapZ(j)) < b.d / 2 + FB_REACH - 8 && Math.abs(b.z - gapZ(j)) > 7).length).toBe(0);
   });

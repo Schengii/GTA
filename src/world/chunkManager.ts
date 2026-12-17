@@ -2,10 +2,10 @@ import { nightUniform, powerUniform } from '../render/daynight';
 import * as THREE from 'three';
 import { type Crown, crownOf } from '../render/cameraClip';
 import { BLOCK, CELL, CHUNK_SIZE, SIDEWALK_H, generateChunk, type Box, type ChunkData, type Collider, type PropShape, type Seat } from './city';
-import { PROP_SHAPES, propGlassMat, lampPostGeo, lampGlowGeo, signalMastGeo, leafCrownGeo, pineCrownGeo, trunkGeo, leafCrownFarGeo, pineCrownFarGeo, trunkFarGeo } from './propShapes';
+import { PROP_SHAPES, propGlassMat, lampPostGeo, lampGlowGeo, signalHeadGeo, signalLensGeo, signalMastGeo, leafCrownGeo, pineCrownGeo, trunkGeo, leafCrownFarGeo, pineCrownFarGeo, trunkFarGeo } from './propShapes';
 import type { StationKind } from './civic';
 import { rayAabb, rayCylinder, type Ray } from '../combat/hitbox';
-import { patchAsphaltMaterial, patchMarkingMaterial, patchPavingMaterial, patchBuildingMaterial, patchGrassMaterial, patchSidewalkMaterial, patchTerrainMaterial, patchCrownMaterial, patchPropMaterial, makeSpillMaterial, SPILL_REACH } from '../render/materials';
+import { patchAsphaltMaterial, patchMarkingMaterial, patchPavingMaterial, patchBuildingMaterial, patchRoofBoxMaterial, patchGrassMaterial, patchSidewalkMaterial, patchTerrainMaterial, patchCrownMaterial, patchPropMaterial, makeSpillMaterial, SPILL_REACH } from '../render/materials';
 import { BRIDGE_HALF, TUNNEL_HALF, TUNNEL_X, TUNNEL_Z, bridgeNear, isCityChunk, terrainColor, terrainHeightExact, TERRAIN_N, tunnelGapCell } from './terrain';
 import type { Axis, Light, LensState } from '../traffic/signals';
 import { buildLabelMeshes } from '../render/labels';
@@ -34,7 +34,7 @@ const pavingMats = [
   patchPavingMaterial(new THREE.MeshLambertMaterial({ color: 0x9a9890 }), 2),
 ];
 const parkMat = patchGrassMaterial(new THREE.MeshLambertMaterial({ color: 0x5b8f4e }));
-const roofMat = new THREE.MeshLambertMaterial({ color: 0x6f747a });
+const roofMat = patchRoofBoxMaterial(new THREE.MeshLambertMaterial({ color: 0x858a8f }));
 const dashMat = patchMarkingMaterial(new THREE.MeshLambertMaterial({ color: 0xe8e2b0 }));
 const zebraMat = patchMarkingMaterial(new THREE.MeshLambertMaterial({ color: 0xe9e9e4 }));
 const poleMat = new THREE.MeshLambertMaterial({ color: 0x444a50 });
@@ -79,13 +79,16 @@ const doorMatMat = new THREE.MeshBasicMaterial();
 const doorFrameMat = new THREE.MeshLambertMaterial({ color: 0xc8cdd2 });
 const doorLeafMat = new THREE.MeshLambertMaterial({ color: 0x4f7088 });
 export const SHOP_COLORS = { hotel: 0xb57edc, jewelry: 0xc9a227, house: 0xd9b99a, office: 0x6f8fb0, school: 0xb5523a, kinder: 0xf2c14e, church: 0xc9c3d6, library: 0xa07a52, cafe: 0xc98a5a, gym: 0x4aa0b8, kiosk: 0xe07b1a, bank: 0x2e9e5b, food: 0xf0a020, gun: 0xd03a2a, garage: 0x2f80e0, dealer: 0x20b2aa, home: 0x3ddc84, market: 0x3fa34d, hospital: 0xd0202a, police: 0x2a6bff, prison: 0xe0a21f, military: 0x6b8e3a, airport: 0x2f80e0, realtor: 0xe8c64a, tower: 0x2f80e0, hangar: 0x2f80e0, barracks: 0x6b8e3a, armory: 0x6b8e3a, infirmary: 0x6b8e3a, bounty: 0xffcf4a, fire: 0xff5a2a, rescue: 0xe8453c, station: 0x8a96a8 } as const;
-const housingMat = new THREE.MeshLambertMaterial({ color: 0x1c1f23 });
+const housingMat = new THREE.MeshLambertMaterial({ vertexColors: true });
 const lensMat = new THREE.MeshBasicMaterial();
 
 export const LIGHT_COLORS: Record<Light, number> = { green: 0x28e060, yellow: 0xffc820, red: 0xff2a1a };
 /** Erloschene Linsen (oben rot, Mitte gelb, unten grün) und Reihenfolge der Linsen im Gehäuse. */
 const LIGHT_DARK: Record<Light, number> = { red: 0x3a1410, yellow: 0x3a3010, green: 0x103a1c };
 const LENS_ORDER: Light[] = ['red', 'yellow', 'green'];
+
+/** Ausschnitt eines geladenen Chunks, den `world/lotScene.ts` braucht. */
+export type LotSource = Pick<LoadedChunk, 'boxes' | 'towers' | 'roofs' | 'gables' | 'sites' | 'ox' | 'oz' | 'wild'>;
 
 interface LoadedChunk {
   /** Bäume des Chunks (Kamera: nicht in Kronen stehen). */
@@ -106,6 +109,8 @@ interface LoadedChunk {
   parking: ChunkData['parking'];
   busStops: ChunkData['busStops'];
   towers: ChunkData['towers'];
+  /** Dachkästen, Satteldächer und Sondergrundstücke (Ausstattung: world/lotScene.ts). */
+  roofs: ChunkData['roofs']; gables: ChunkData['gables']; sites: ChunkData['sites'];
   colliders: Collider[];
   /** Ursprung (Weltkoordinaten) des Chunks, wird beim Laden gesetzt. */
   ox: number; oz: number;
@@ -295,11 +300,11 @@ function buildChunk(data: ChunkData): LoadedChunk {
   });
   addDetail(am);
 
-  // Ampeln: Mast, Gehäuse, farbige Linse (Farbe wird je Phase gesetzt). `unitBox` steht mit der Unterkante auf y; Gehäuse (3,12 bis 4,42) sitzt am Mastkopf (4,6), Linsen liegen darin
+  // Ampeln: Mast, Gehäuse, farbige Linse (Farbe wird je Phase gesetzt). Gehäuse (3,12 bis 4,42) sitzt am Mastkopf (4,6), Linsen davor
   const sp = instanced(signalMastGeo, poleMat, data.signals.length, true);
-  const sh = instanced(unitBox, housingMat, data.signals.length * 2, true); // Kopf für Fahrzeuge und Fußgängerkopf (Stride 2)
-  const lens = instanced(unitBox, lensMat, data.signals.length * 5); // drei Linsen je Ampel und zwei am Fußgängerkopf (rot, grün)
-  sp.userData.pole = 'signal'; sh.userData.pole = 'signal'; lens.userData.pole = 'signal'; lens.userData.stride = 5; sh.userData.stride = 2;
+  const sh = instanced(signalHeadGeo, housingMat, data.signals.length, true); // Kopf für Fahrzeuge und Fußgängerkopf
+  const lens = instanced(signalLensGeo, lensMat, data.signals.length * 5); // drei Linsen je Ampel und zwei am Fußgängerkopf (rot, grün)
+  sp.userData.pole = 'signal'; sh.userData.pole = 'signal'; lens.userData.pole = 'signal'; lens.userData.stride = 5;
   const lensAxes: Axis[] = [];
   const yAxis = new THREE.Vector3(0, 1, 0);
   data.signals.forEach((s, i) => {
@@ -307,8 +312,8 @@ function buildChunk(data: ChunkData): LoadedChunk {
     q.setFromAxisAngle(yAxis, Math.atan2(-s.dx, -s.dz));
     mtx.compose(new THREE.Vector3(s.x, SIDEWALK_H, s.z), new THREE.Quaternion(), new THREE.Vector3(1, 1, 1));
     sp.setMatrixAt(i, mtx);
-    mtx.compose(new THREE.Vector3(s.x - s.dx * 0.05, SIDEWALK_H + 3.12, s.z - s.dz * 0.05), q, new THREE.Vector3(0.44, 1.3, 0.34));
-    sh.setMatrixAt(i * 2, mtx);
+    mtx.compose(new THREE.Vector3(s.x, SIDEWALK_H, s.z), q, new THREE.Vector3(1, 1, 1));
+    sh.setMatrixAt(i, mtx);
     for (let k = 0; k < 3; k++) {
       mtx.compose(new THREE.Vector3(s.x - s.dx * 0.24, SIDEWALK_H + 3.97 - k * 0.4, s.z - s.dz * 0.24), q, new THREE.Vector3(0.27, 0.27, 0.05));
       lens.setMatrixAt(i * 5 + k, mtx);
@@ -316,8 +321,6 @@ function buildChunk(data: ChunkData): LoadedChunk {
     }
     { // Fußgängerkopf am Mast, zeigt über die Straße (Querrichtung): rot, solange der Verkehr dieser Achse fährt
       const fx = s.dz, fz = -s.dx, qp = new THREE.Quaternion().setFromAxisAngle(yAxis, Math.atan2(fx, fz));
-      mtx.compose(new THREE.Vector3(s.x + fx * 0.05, SIDEWALK_H + 2.3, s.z + fz * 0.05), qp, new THREE.Vector3(0.32, 0.72, 0.26));
-      sh.setMatrixAt(i * 2 + 1, mtx);
       for (let k = 0; k < 2; k++) {
         mtx.compose(new THREE.Vector3(s.x + fx * 0.19, SIDEWALK_H + 2.48 - k * 0.3, s.z + fz * 0.19), qp, new THREE.Vector3(0.2, 0.2, 0.04));
         lens.setMatrixAt(i * 5 + 3 + k, mtx);
@@ -470,7 +473,7 @@ function buildChunk(data: ChunkData): LoadedChunk {
   }
   viewBox.expandByScalar(VIEW_PAD);
 
-  return { trees: data.trees, casterBox, viewBox, group, boxes: data.buildings, meshes, extras, lens, lensAxes, shops: data.shops, stations: data.stations ?? [], atms: data.atms ?? [], pumps: data.pumps ?? [], stalls: data.stalls ?? [], seats: data.seats ?? [], parking: data.parking, busStops: data.busStops, towers: data.towers, colliders: data.colliders, ox: 0, oz: 0, wild: data.kind === 'wild' };
+  return { trees: data.trees, casterBox, viewBox, group, boxes: data.buildings, meshes, extras, lens, lensAxes, shops: data.shops, stations: data.stations ?? [], atms: data.atms ?? [], pumps: data.pumps ?? [], stalls: data.stalls ?? [], seats: data.seats ?? [], parking: data.parking, busStops: data.busStops, towers: data.towers, roofs: data.roofs, gables: data.gables, sites: data.sites, colliders: data.colliders, ox: 0, oz: 0, wild: data.kind === 'wild' };
 }
 
 /**
@@ -562,6 +565,8 @@ export class ChunkManager {
     }
     return out;
   }
+  /** Geladene Stadt-Chunks mit ihren Dächern und Sondergrundstücken (für world/lotScene.ts). */
+  get lots(): ReadonlyMap<string, LotSource> { return this.chunks; }
   /** Geladene Chunks, deren Fläche (um `m` erweitert) den Punkt enthält. */
   private chunksNear(x: number, z: number, m: number): LoadedChunk[] {
     const out: LoadedChunk[] = [];

@@ -47,6 +47,17 @@ export function buildOverpass(): Mesher {
     }
     m.box(0, OP.h + 0.051, z0, (H - 2.8) * 2, 0.012, 0.22, 0x23252a); // Dehnfuge
   }
+  for (const e of [-1, 1]) {
+    for (const g of [-4, 0, 4]) { m.box(g, OP.h - 1.45, e * 8.2, 0.6, 0.1, 0.5, 0x24272b); m.box(g, OP.h - 1.4, e * (OP.flat - 0.35), 0.7, 0.12, 0.5, 0x24272b); } // Elastomerlager auf Pfeilern und Widerlagern
+    m.box(0, 0, e * (OP.flat - 0.12), W * 2, 1.1, 0.24, PLINTH, C); // Anprallsockel vor dem Widerlager
+    for (const sg of [-1, 1]) {
+      const x = sg * (H - 0.45), zp = e * 8.2, zw = e * OP.flat;
+      m.rod([x, OP.h - 1.05, zp - e * 0.75], [x, 0.3, zp - e * 0.75], 0.07, 0x7d858b, 6); // Fallrohr am Pfeiler
+      for (const y of [1, 2.2]) m.box(x, y, zp - e * 0.66, 0.2, 0.06, 0.2, 0x5b6268);
+      for (let k = 0; k < 6; k++) m.box(sg * (W - 0.2), 1.1 + k * 0.28, zw - e * 0.02, 0.42, 0.28, 0.06, k % 2 ? 0x1d1f22 : 0xe6b422); // Leitmarken an den Wandkanten
+    }
+    for (const x of [-4.6, 0, 4.6]) m.box(x, OP.h - 0.95, e * (OP.flat - 1.6), 1.5, 0.1, 0.34, 0xd6d9dc, 0, 0, true); // Leuchten unter der Platte
+  }
   for (const sg of [-1, 1]) { // Geländer: Holme folgen der Steigung, Pfosten alle 2 m
     const x = sg * (H - 0.15), f = all.filter((p) => p.y > 0 || Math.abs(p.z) === OP_REACH);
     for (let k = 0; k + 1 < f.length; k++) for (const [u, rad] of [[1.05, 0.045], [0.78, 0.025]]) m.rod([x, f[k].y + u, f[k].z], [x, f[k + 1].y + u, f[k + 1].z], rad, RAIL, 4);

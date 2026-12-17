@@ -4,6 +4,20 @@ Format nach [Keep a Changelog](https://keepachangelog.com/de/1.1.0/). Versionen 
 
 ## [Unreleased]
 
+### Straßenbahn, Parkhäuser, Brücken, Ampeln
+- Straßenbahn: Rillenschienen bündig im Asphalt, Rasengleis mit Betonbalken, gepflasterte Haltestellenbereiche mit Haltlinie für Autos; Kettenfahrleitung mit Auslegern, Isolatoren und Eckmasten; eigene Fahrsignale (Balken und Punkt) über der Spur, die zur Ampel passen.
+- Bahnen der Linie 4 mit Zielanzeige und nächstem Halt, spiegelndem Lack, Fahrgästen, beleuchteten Türen und Dachblende.
+- Haltestellen: eine Wartehalle aus Glas statt zweier ineinander stehender Häuschen, Leuchtplakat, Netzplan, Haltestellenname und Automat. Die Tafel zeigt die wirkliche Ankunft der nächsten Bahn.
+- Parkhäuser mit glatter Rampe statt Stufen, Betonbrüstung mit Geländer, Lamellenfassade, farbigen Ebenen, Einfahrt mit Höhenbegrenzung und Schranke, nachts beleuchtet.
+- Fußgängerbrücken als Stahlfachwerk mit Tonnendach, glatten Treppenwangen und Handläufen; Überführungen mit Lagern, Fallrohren, Leitmarken, Höhenschildern und Licht unter der Platte.
+- Ampeln mit runden Linsen, Schuten und Kontrastblende.
+
+### Dächer, Flughafen, Schrottplatz, Baustellen
+- Flachdächer mit Attika, Kies, Bitumenbahnen oder Begrünung, dazu Klimageräte, Solarmodule, Schornsteine, Lichtkuppeln, Satellitenschüsseln und Dachterrassen.
+- Flughafen: Terminal mit Glasfassade und geschwungenem Dach (nachts erleuchtet), Hallen aus Trapezblech mit Schiebetoren, Tower mit Glaskanzel und Umgang, befestigte Flächen statt Sand.
+- Schrottplatz mit ausgeschlachteten Autos, Greiferkran, Schrotthaufen, Presspaketen und Reifenstapeln; Baustellen mit Gitterkran, Bauzaun, Gerüst, Bagger und Schalung.
+- Offene Parkplätze mit Hecken, Pfeilen und Parkscheinautomat. Wo eine Fußgängerbrücke ein Haus verdrängt hat, liegt jetzt ein kleiner Platz mit Beet und Bänken; schwebende Gesimse und Dächer entfernter Häuser sind weg.
+
 ### Stadtfluss
 - Der Fluss liegt jetzt tiefer zwischen gemauerten Kaimauern, mit Geländern, Rettungsringen und breiten Treppen ins Wasser.
 - Die Querstraßen sind steinerne Bogenbrücken: Das Wasser läuft darunter durch, und man kann hindurchschwimmen.

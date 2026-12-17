@@ -5,7 +5,7 @@ import { overpassAxis } from './overpass';
 import { isCityChunk } from './terrain';
 import { RAIL_J } from './rail';
 import { RIVER_I, RIVER_J0, RIVER_J1 } from './river';
-import type { ChunkData, Prop } from './city';
+import type { ChunkData } from './city';
 
 /**
  * Fußgängerbrücken mit Treppen: Über manche Ost-West-Straßen (Lücke j zwischen Block j und j+1) führt am linken Rand der Blockspalte i
@@ -72,11 +72,53 @@ export function footbridgeHeight(x: number, z: number): number {
   return fbProfile(s);
 }
 
+interface Rect { x: number; z: number; w: number; d: number }
+const within = (r: Rect, m: number) => (o: { x: number; z: number }) => Math.abs(o.x - r.x) < r.w / 2 + m && Math.abs(o.z - r.z) < r.d / 2 + m;
+
+/** Gesimse, Sockel, Dächer, Türen und Schilder eines entfernten Hauses mit entfernen (sonst schweben sie über dem leeren Grundstück). */
+function clearOrphans(data: ChunkData, b: Rect) {
+  const on = within(b, 0.6), face = within(b, 0.2), door = within(b, 1.5);
+  data.towers = data.towers.filter((o) => !on(o));
+  data.roofs = data.roofs.filter((o) => !on(o));
+  data.trims = data.trims.filter((o) => !on(o));
+  data.gables = data.gables.filter((o) => !on(o));
+  data.antennas = data.antennas.filter((o) => !on(o));
+  data.awnings = data.awnings.filter((o) => !door(o));
+  data.labels = data.labels.filter((o) => !face(o));
+  data.shops = data.shops.filter((o) => !door(o));
+}
+
+/** Räumt ein Sondergrundstück vollständig. */
+function clearSite(data: ChunkData, s: Rect) {
+  const on = within(s, 0.4), near = within(s, 2.4);
+  data.buildings = data.buildings.filter((o) => !on(o));
+  clearOrphans(data, s);
+  data.colliders = data.colliders.filter((o) => !on(o));
+  data.glows = data.glows.filter((o) => !near(o));
+  data.labels = data.labels.filter((o) => !near(o));
+  data.parking = data.parking.filter((o) => !on(o));
+  filterProps(data, (o) => !on(o));
+}
+
+/** Kleiner Platz auf dem frei gewordenen Grundstück: Bäume und Hindernisse hier, Beete und Bänke zeichnet `world/lotScene.ts`. */
+function addPlaza(data: ChunkData, b: Rect, stair: number) {
+  const side = stair < b.x ? 1 : -1; // Treppe links: Beet rechts
+  data.sites.push({ kind: 'plaza', x: b.x, z: b.z, w: b.w, d: b.d, seed: hashCoords(Math.round(b.x), Math.round(b.z), 577), stair: side });
+  const bed = b.x + side * (b.w / 2 - PLAZA_BED / 2);
+  for (const k of [-1, 1]) {
+    const z = b.z + k * b.d * 0.27;
+    data.trees.push({ x: bed, z, s: 0.95, kind: 1 });
+    data.colliders.push({ x: bed, z, r: 0.3, h: 3 }, { x: bed - side * (PLAZA_BED / 2 + 0.5), z: b.z + k * b.d * 0.27, r: 0.45, h: 0.9 });
+  }
+}
+
+/** Breite des Beets am Rand eines Platzes. */
+export const PLAZA_BED = 3.2;
+
 /** Baut Stufen, Steg, Geländer und Pfeiler (nur die Teile, die in den Chunk (cx, cz) fallen) und räumt Gebäude auf den Treppenflächen ab. */
 export function addFootbridges(data: ChunkData, cx: number, cz: number) {
   const x0 = cx * CHUNK_SIZE, z0 = cz * CHUNK_SIZE;
   const inChunk = (x: number, z: number) => x >= x0 && x < x0 + CHUNK_SIZE && z >= z0 && z < z0 + CHUNK_SIZE;
-  const P = (x: number, y: number, z: number, w: number, h: number, d: number, color: number) => { if (inChunk(x, z)) data.props.push({ x, y, z, w, h, d, color } as Prop); };
   const col = (x: number, z: number, r: number, h: number, y: number) => { if (inChunk(x, z)) data.colliders.push({ x, z, r, h, y }); };
   for (let a = 0; a < CHUNK_CELLS; a++) for (let b = -1; b <= CHUNK_CELLS; b++) {
     const i = cx * CHUNK_CELLS + a, j = cz * CHUNK_CELLS + b;
@@ -86,7 +128,11 @@ export function addFootbridges(data: ChunkData, cx: number, cz: number) {
     // nur die Blockflächen neben der Straße (die Fahrbahn selbst bleibt unberührt)
     const inRect = (px: number, pz: number) => Math.abs(px - sx) < hw + 2.2 && Math.abs(pz - zc) < FB_REACH + 1.5 && Math.abs(pz - zc) > ROAD / 2;
     const overlaps = (o: { x: number; z: number; w: number; d: number }) => Math.abs(o.x - sx) < o.w / 2 + hw + 1.2 && Math.abs(o.z - zc) < o.d / 2 + FB_REACH + 1;
-    data.buildings = data.buildings.filter((o) => !(inChunk(o.x, o.z) && overlaps(o)));
+    const gone = data.buildings.filter((o) => inChunk(o.x, o.z) && overlaps(o));
+    data.buildings = data.buildings.filter((o) => !gone.includes(o));
+    for (const s of data.sites) if (s.kind !== 'plaza' && s.kind !== 'steg' && overlaps(s)) clearSite(data, s); // Baustelle, Schrottplatz oder Parkplatz unter der Treppe
+    data.sites = data.sites.filter((s) => s.kind === 'plaza' || s.kind === 'steg' || !overlaps(s));
+    for (const o of gone) { clearOrphans(data, o); if (o.row && o.w > 7 && o.d > 7) addPlaza(data, o, sx); }
     data.towers = data.towers.filter((o) => !inRect(o.x, o.z));
     data.roofs = data.roofs.filter((o) => !inRect(o.x, o.z));
     data.trims = data.trims.filter((o) => !inRect(o.x, o.z));
@@ -102,48 +148,16 @@ export function addFootbridges(data: ChunkData, cx: number, cz: number) {
     data.colliders = data.colliders.filter((o) => !inRect(o.x, o.z));
     data.labels = data.labels.filter((o) => !inRect(o.x, o.z));
 
-    const concrete = 0x9c9a94, steel = 0x2f5d8a, rail = 0x6f737a, tread = 0xc4c1b7, glass = 0xa9cfe0;
-    const C = (x: number, y: number, z: number, w: number, h: number, d: number, color: number) => { if (inChunk(x, z)) data.props.push({ x, y, z, w, h, d, color, shape: 'cyl' } as Prop); };
-    const glow = (x: number, y: number, z: number, w: number, h: number, d: number) => { if (inChunk(x, z)) data.glows.push({ x, y, z, w, h, d, color: 0xeef3f6 }); };
-    // Treppen (massive Blöcke, helle Trittstufen mit gelber Kante) auf beiden Seiten, Handlauf auf Pfosten
-    for (const sd of [-1, 1]) for (let n = 0; n < FB.steps; n++) {
-      const s = sd * (FB_REACH - FB.run * (n + 0.5)), h = SIDEWALK_H + (n + 1) * FB.rise;
-      P(sx, 0, zc + s, FB.width, h, FB.run + 0.02, concrete);
-      P(sx, h, zc + s, FB.width - 0.2, 0.04, FB.run - 0.08, tread);
-      P(sx, h + 0.01, zc + s - sd * (FB.run / 2 - 0.08), FB.width - 0.3, 0.04, 0.08, 0xe0b62a); // Stufenkante
-      for (const sl of [-1, 1]) {
-        P(sx + sl * (hw - 0.06), h, zc + s, 0.12, 0.25, FB.run + 0.02, concrete); // Wange
-        P(sx + sl * (hw - 0.06), h + 0.95, zc + s, 0.06, 0.06, FB.run + 0.03, rail); // Handlauf
-        if (n % 2 === 0) P(sx + sl * (hw - 0.06), h + 0.25, zc + s, 0.05, 0.72, 0.05, rail);
-      }
-      if (n % 2 === 0) for (const sl of [-1, 1]) col(sx + sl * (hw + 0.25), zc + s, 0.5, 1.0, h);
+    // Sichtbares Bauwerk: `world/deckDetail.ts` (ein Netz im Chunk der Stegmitte); hier Hindernisse und Licht
+    if (inChunk(sx, zc)) {
+      data.sites.push({ kind: 'steg', x: sx, z: zc, w: FB.width, d: 2 * FB_REACH, seed: 0 });
+      data.glows.push({ x: sx, y: FB_DECK + 3.0, z: zc, w: 0.25, h: 0.06, d: FB.flat * 2 - 1, color: 0xeef3f6 });
     }
-    // Steg über der Straße: Platte mit blauem Stahlrand, Glasbrüstung mit Pfosten und Handlauf, Dach auf Stützen mit Lichtband
-    P(sx, FB_DECK - 0.5, zc, FB.width - 0.2, 0.5, FB.flat * 2, 0x8d8c86);
-    for (const sl of [-1, 1]) P(sx + sl * (hw - 0.05), FB_DECK - 0.62, zc, 0.12, 0.66, FB.flat * 2, steel);
-    P(sx, FB_DECK, zc, FB.width - 0.2, 0.04, FB.flat * 2, tread);
     for (const sl of [-1, 1]) {
-      const ex = sx + sl * (hw - 0.06);
-      P(ex, FB_DECK, zc, 0.03, 1.0, FB.flat * 2, glass);
-      P(ex, FB_DECK + 1.0, zc, 0.08, 0.06, FB.flat * 2, rail);
-      for (let s = -FB.flat; s <= FB.flat + 0.01; s += 2) {
-        P(ex, FB_DECK, zc + s, 0.07, 1.0, 0.07, steel);
-        col(sx + sl * (hw + 0.25), zc + s, 0.5, 1.1, FB_DECK);
-      }
-      for (let s = -FB.flat + 0.3; s <= FB.flat; s += 3.4) P(ex, FB_DECK + 1.0, zc + s, 0.08, 1.75, 0.08, steel); // Dachstützen
+      for (const sd of [-1, 1]) for (let n = 0; n < FB.steps; n += 2) col(sx + sl * (hw + 0.25), zc + sd * (FB_REACH - FB.run * (n + 0.5)), 0.5, 1.0, SIDEWALK_H + (n + 1) * FB.rise);
+      for (let s = -FB.flat; s <= FB.flat + 0.01; s += 2) col(sx + sl * (hw + 0.25), zc + s, 0.5, 1.1, FB_DECK);
     }
-    P(sx, FB_DECK + 2.75, zc, FB.width + 0.5, 0.1, FB.flat * 2 + 0.6, steel); // Dach
-    P(sx, FB_DECK + 2.85, zc, FB.width + 0.3, 0.05, FB.flat * 2 + 0.4, 0xd9dcdf);
-    glow(sx, FB_DECK + 2.68, zc, 0.25, 0.06, FB.flat * 2 - 1);
-    for (const sd of [-1, 1]) { // Pfeiler an den Straßenrändern: runde Stahlstützen auf Fußplatten
-      const pz = zc + sd * (ROAD / 2 + 0.35);
-      for (const sl of [-0.55, 0.55]) {
-        C(sx + sl, 0, pz, 0.36, FB_DECK - 0.62, 0.36, steel);
-        P(sx + sl, 0, pz, 0.6, 0.08, 0.6, 0x7d7b75);
-      }
-      P(sx, FB_DECK - 0.95, pz, FB.width, 0.33, 0.4, steel); // Querriegel
-      col(sx, pz, 0.55, FB_DECK - 0.5, 0);
-    }
+    for (const sd of [-1, 1]) col(sx, zc + sd * (ROAD / 2 + 0.35), 0.55, FB_DECK - 0.5, 0); // Pfeiler
     // Schild am Aufgang
     for (const sd of [-1, 1]) if (data.labels && inChunk(sx, zc + sd * (FB_REACH + 0.3))) data.labels.push({ x: sx, y: SIDEWALK_H + 2.1, z: zc + sd * (FB_REACH + 0.3), ry: sd > 0 ? 0 : Math.PI, w: 2.2, h: 0.4, text: 'FUSSGÄNGERBRÜCKE', style: 'poster' });
   }

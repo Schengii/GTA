@@ -48,16 +48,11 @@ export function addScrapyard(data: ChunkData, cx: number, cz: number, size: numb
   const out = lz === 1 ? 1 : -1; // Richtung zur Straße
   fenceRect(c, cx, cz, size - 1, size - 1, lz === 1 ? 2 : 3, 0x6a6e74, 2.2);
   P(c, cx, H, cz, size - 2, 0.04, size - 2, 0x4a4743); // Schotterboden
-  const rust = [0x8a4a32, 0x6a6e74, 0x3a5a7a, 0x7a6a3a, 0x5a3a3a, 0x4a4f55];
-  // Stapel zerquetschter Autos (Quader), je mit Hindernis
-  for (const [dx, dz] of [[-6, -out * 3], [-1, -out * 6], [5, -out * 3]] as const) {
-    const n = 2 + Math.floor(rnd() * 3);
-    for (let k = 0; k < n; k++) P(c, cx + dx + (rnd() - 0.5) * 0.4, H + k * 0.7, cz + dz + (rnd() - 0.5) * 0.4, 3.8, 0.65, 1.8, rust[Math.floor(rnd() * rust.length)]);
-    data.colliders.push({ x: cx + dx, z: cz + dz, r: 2.0, h: 0.7 * n });
-  }
-  // Kran: Mast, Ausleger, Seil und Magnet
-  P(c, cx + 8, H, cz - out * 8, 0.6, 9, 0.6, 0xe8b300); P(c, cx + 4, H + 9, cz - out * 8, 9, 0.4, 0.5, 0xe8b300); P(c, cx + 1, H + 5, cz - out * 8, 0.06, 4, 0.06, 0x333333); P(c, cx + 1, H + 4.6, cz - out * 8, 1.2, 0.4, 1.2, 0x555a60);
-  data.colliders.push({ x: cx + 8, z: cz - out * 8, r: 0.6, h: 9 });
+  // Stapel ausgeschlachteter Autos, Kran, Schrotthaufen und Reifen zeichnet world/lotScene.ts; hier stehen die Hindernisse
+  const stacks: [number, number, number][] = [[-6, -out * 3], [-1, -out * 6], [5, -out * 3]].map(([dx, dz]) => [dx, dz, 2 + Math.floor(rnd() * 3)]);
+  for (const [dx, dz, n] of stacks) data.colliders.push({ x: cx + dx, z: cz + dz, r: 2.0, h: 0.8 * n });
+  data.colliders.push({ x: cx + 8, z: cz - out * 8, r: 0.9, h: 9 }, { x: cx + 1, z: cz - out * 8.2, r: 1.0, h: 1.2 });
+  data.sites.push({ kind: 'scrap', x: cx, z: cz, w: size - 2, d: size - 2, seed: 1 + Math.floor(rnd() * 1e6), out, stacks });
   // Bürocontainer am Tor
   data.buildings.push({ x: cx - 7, z: cz + out * (size / 2 - 3), w: 5.6, d: 5.2, h: 2.6, color: 0x3a6a9a });
   data.labels.push({ x: cx, y: H + 3.1, z: cz + out * (size / 2 + 0.1), ry: out > 0 ? 0 : Math.PI, w: 7, h: 1.1, text: 'SCHROTTPLATZ', style: 'poster' });
@@ -769,6 +764,10 @@ export function addOverpass(data: ChunkData, cx: number, cz: number, axis: 'z' |
     data.props.push({ x: o.x, y: h + 0.5, z: o.z, w: 0.16, h: 5.6, d: 0.16, color: RAIL_DARK, shape: 'cyl' });
     place(s, lampSide * (OP.half - 0.8), h + 6.0, 0.1, 1.3, 0.1, RAIL_DARK);
     data.glows.push({ x: arm.x, y: h + 5.85, z: arm.z, w: 0.5, h: 0.12, d: 0.5, color: 0xfff0b8 });
+  }
+  for (const sd of [-1, 1]) { // Durchfahrtshöhe an beiden Stirnseiten, Nachtlicht unter der Platte
+    for (const s of [-3.6, 3.6]) { const o = at(s, sd * (OP.half + 0.04)); if (inside(o.x, o.z)) data.labels.push({ x: o.x, y: OP.h - 0.42, z: o.z, ry: axis === 'z' ? (sd * Math.PI) / 2 : sd > 0 ? 0 : Math.PI, w: 0.95, h: 0.95, text: '3,2', style: 'speed' }); }
+    for (const lat of [-4.6, 0, 4.6]) { const o = at(sd * (OP.flat - 1.6), lat); if (inside(o.x, o.z)) data.glows.push({ x: o.x, y: OP.h - 0.99, z: o.z, w: 1.1, h: 0.05, d: 0.24, color: 0xfff0d0 }); }
   }
   for (const s of [-8.2, 8.2]) { // Pfeiler: Querträger unter der Platte auf zwei runden Stützen mit Kopf
     place(s, 0, OP.h - 1.75, 1.4, OP.half * 2 - 0.6, 0.45, EDGE);

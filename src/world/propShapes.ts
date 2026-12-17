@@ -128,6 +128,34 @@ export const signalMastGeo = (() => {
 })();
 
 /**
+ * Signalköpfe eines Ampelmasts (Ursprung am Mastfuß, Blick zum Autofahrer nach +z, Fußgängerkopf nach -x): Gehäuse, Schuten über
+ * den Linsen, Kontrastblende mit weißem Rand. Vertexfarben, damit ein Mesh reicht.
+ */
+export const signalHeadGeo = (() => {
+  const pos: number[] = [], col: number[] = [], DARK = new THREE.Color(0x1c1f23), WHITE = new THREE.Color(0xe8e8e2);
+  const quad = (p: number[][], c = DARK) => { for (const i of [0, 1, 2, 0, 2, 3]) { pos.push(...p[i]); col.push(c.r, c.g, c.b); } };
+  const box = (x: number, y: number, z: number, w: number, h: number, d: number) => {
+    const g = new THREE.BoxGeometry(w, h, d).translate(x, y + h / 2, z).toNonIndexed(), p = g.getAttribute('position');
+    for (let i = 0; i < p.count; i++) { pos.push(p.getX(i), p.getY(i), p.getZ(i)); col.push(DARK.r, DARK.g, DARK.b); }
+  };
+  box(0, 3.12, 0.05, 0.44, 1.3, 0.34); box(-0.05, 2.3, 0, 0.26, 0.72, 0.32);
+  const board = (w: number, h: number, z: number, c: THREE.Color) => quad([[-w, 3.77 - h, z], [w, 3.77 - h, z], [w, 3.77 + h, z], [-w, 3.77 + h, z]], c);
+  board(0.36, 0.79, -0.06, WHITE); board(0.31, 0.74, -0.05, DARK);
+  quad([[0.36, 2.98, -0.07], [-0.36, 2.98, -0.07], [-0.36, 4.56, -0.07], [0.36, 4.56, -0.07]]); // Rückseite
+  for (let k = 0; k < 3; k++) { // Schuten: Dach beidseitig, Wangen außen
+    const y = 4.26 - k * 0.4, w = 0.17, a = 0.22, b = 0.44, l = 0.24;
+    quad([[-w, y, b], [w, y, b], [w, y + 0.03, a], [-w, y + 0.03, a]]); quad([[-w, y + 0.03, a], [w, y + 0.03, a], [w, y, b], [-w, y, b]]);
+    quad([[w, y - l, a], [w, y - l * 0.35, b], [w, y, b], [w, y, a]]); quad([[-w, y, a], [-w, y, b], [-w, y - l * 0.35, b], [-w, y - l, a]]);
+  }
+  for (let k = 0; k < 2; k++) { const y = 2.71 - k * 0.3, w = 0.13, a = -0.18, b = -0.32; quad([[b, y, -w], [b, y, w], [a, y + 0.02, w], [a, y + 0.02, -w]]); quad([[a, y + 0.02, -w], [a, y + 0.02, w], [b, y, w], [b, y, -w]]); }
+  const g = new THREE.BufferGeometry();
+  g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); g.setAttribute('color', new THREE.Float32BufferAttribute(col, 3)); g.computeVertexNormals();
+  return g;
+})();
+/** Runde Linse im Einheitsmaß (Vorderseite bei z = 0,5, Unterkante y = 0). */
+export const signalLensGeo = flat(new THREE.CircleGeometry(0.5, 10).translate(0, 0.5, 0.5));
+
+/**
  * Bäume: Laubbaum aus mehreren unregelmäßig verformten Kugeln (deterministisch verrauscht) und ein Stamm mit zwei Ästen;
  * Nadelbaum aus fünf gestaffelten, leicht gezackten Kegeln.
  */
