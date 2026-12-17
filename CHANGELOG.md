@@ -4,6 +4,14 @@ Format nach [Keep a Changelog](https://keepachangelog.com/de/1.1.0/). Versionen 
 
 ## [Unreleased]
 
+### Autos
+- Rundere Karosserien mit ausgestellten Radläufen, gewölbter Haube und eigener Front und eigenem Heck je Modell (Limousine, Kleinwagen, Kombi, Geländewagen, Pickup, Sportwagen, Muscle Car, Cabrio, Stretchlimousine).
+- Durchsichtige Scheiben: Innenraum mit Sitzen, Lenkrad und Armaturenbrett, dazu Fahrer (und teils Beifahrer). Geparkte Autos sind leer, ausgestiegene Polizisten fehlen im Wagen.
+- Lesbare Kennzeichen an allen Fahrzeugen, Blinker im Scheinwerfer und in der Rückleuchte, Straßenschmutz je Wagen.
+- Schäden sitzen dort, wo es gekracht hat: Beulen, Kratzer, aufgeworfene Haube, gesprungene Scheiben; Wracks sind dunkel. Reparatur macht den Wagen heil und sauber.
+- Der große Abschleppwagen hat wieder sein LKW-Fahrerhaus statt einer gestreckten Pkw-Karosserie.
+- Verkehr: Lange Wagen, die beim Ausweichen einen Wegpunkt verfehlen, fahren weiter statt im Kreis (ein LKW drehte so in eine Vollsperrung).
+
 ### Brücken: Fehler behoben
 - Rampen, Brückentreppen und Parkhausrampen sind jetzt massiv: Man kann nicht mehr darunter hineinlaufen und oben herausspringen, auch nicht unter den Flussbrücken im Umland.
 - Passanten auf Überführungen sind echte Passanten: Man kann sie überfahren, treffen und ausrauben, und der Rettungsdienst kümmert sich. Die Geländer-Hitbox ragt nicht mehr auf den Gehweg.

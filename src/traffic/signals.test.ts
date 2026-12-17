@@ -52,6 +52,18 @@ describe('KI an Ampeln', () => {
     expect(v.z).toBeGreaterThan(c.z - 13); // aber nah an der Haltelinie
   });
 
+  it('ein LKW, der den Wegpunkt an der Haltelinie weit verfehlt, dreht nicht im Kreis', () => {
+    const { c } = setup();
+    const d = { dx: 0, dz: 1 }, o = laneOffset(d);
+    const v = new Vehicle(VEHICLE_SPECS.truck, c.x + o.x + 6.4, c.z - 16.2, 0.23); // nach dem Ausweichen: neben der Spur, schräg zu ihr
+    const ai = new TrafficAI(v, c, d, 14);
+    Object.assign(ai, { d2: { dx: 1, dz: 0 }, queue: [{ x: c.x + o.x, z: c.z - 8 }, { x: c.x + 8, z: c.z + 3.5 }] }); // will links abbiegen
+    let away = 0;
+    for (let i = 0; i < 12 * 30; i++) { ai.step(1 / 30, null, [], [], 2); away = Math.min(away, v.heading); }
+    expect(away).toBeGreaterThan(-1.2); // dreht nicht rechts herum vom Ziel weg
+    expect(Math.hypot(v.x - c.x, v.z - c.z)).toBeGreaterThan(20); // ist weitergefahren
+  });
+
   it('fährt bei Grün durch', () => {
     const { c, v, ai } = setup();
     const greenForZ = 2;

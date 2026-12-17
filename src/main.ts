@@ -102,6 +102,7 @@ import { Pickups, emptyProgress, rollDrop, type Drop } from './gameplay/progress
 import type { RailAudio } from './audio/railSound';
 import type { StationFixtures } from './world/stationFixtures';
 import type { RailScene } from './world/railScene';
+import type { CarDetail } from './vehicles/carDetail';
 import type { OverpassScene } from './world/overpassScene';
 import type { GrassField } from './world/grassField';
 import type { RiverScene } from './world/riverScene';
@@ -280,6 +281,9 @@ transitEvents.busDoors = (open, x, z) => railAudio?.busDoors(open, x, z, player.
 const doorSound = (open: boolean, x: number, z: number) => railAudio?.doorChime(open, x, z, player.position.x, player.position.z);
 /** Abfahrtstafeln und Ausfahrsignale an den Bahnhöfen (world/stationFixtures.ts, nachgeladen). */
 let stationFx: StationFixtures | null = null;
+/** Fahrer hinter den Scheiben und Kennzeichen (vehicles/carDetail.ts, nachgeladen). */
+let carDetail: CarDetail | null = null;
+const carDetailReady = retryLoad(() => import('./vehicles/carDetail')).then((m) => { carDetail = new m.CarDetail(scene); }).catch(() => {});
 /** Sichtbare Bahnanlage: Gleise, Weichen, Oberleitung, Übergänge, Bahnsteige (world/railScene.ts, nachgeladen). */
 let railScene: RailScene | null = null;
 const railSceneReady = retryLoad(() => import('./world/railScene')).then((m) => { railScene = new m.RailScene(scene); }).catch(() => {});
@@ -2420,7 +2424,6 @@ function updateTaxi(dt: number, px: number, pz: number) {
   }
   const t = taxiJob.target;
   taxiMarker.visible = !!t;
-  for (const o of vehicles) if (o.spec.name === 'Taxi') o.setPassengerView(o === driving && taxiJob.phase === 'ride'); // Glasdach nur mit Fahrgast
   if (ev?.type === 'done' && driving) taxiPassenger.startExit({ x: driving.x, z: driving.z, y: driving.group.position.y, heading: driving.heading });
   if (ev?.type === 'pickup') taxiPassenger.startBoard(taxiJob.pickup.x, taxiJob.pickup.z);
   taxiPassenger.update(dt, taxiJob.phase, driving ? { x: driving.x, z: driving.z, y: driving.group.position.y, heading: driving.heading } : null);
@@ -2812,6 +2815,7 @@ function applyAtmosphere() {
   traffic.night = a.night;
   police.night = a.night;
   aimHeadlight(driving && !driving.wrecked && !interior ? driving : null, a.night, r);
+  { const o = OUTFITS[home.outfit] ?? OUTFITS[0]; carDetail?.update(vehicles, driving, camera.position, { shirt: o.shirt, skin: 0xf0c8a0, hair: o.hair ?? 0x2a1c12 }); }
   carLights.update(vehicles, driving, interior ? 0 : a.night, r, camera.position.x, camera.position.z);
   wetUniform.value += (r - wetUniform.value) * 0.004; // Nässe folgt dem Regen langsam (Boden trocknet später)
   (stars.material as THREE.PointsMaterial).opacity = Math.max(0, a.night * 1.2 - 0.2) * Math.max(0, 1 - r * 2.5); // bei Regen bedeckt
@@ -3239,7 +3243,7 @@ if (import.meta.env.DEV) input.onKeyDown((e) => {
   if (e.code === 'KeyN' && e.shiftKey) { clearSave(); stopAutosave(); location.reload(); }
 });
 
-if (import.meta.env.DEV) void Promise.allSettled([railSceneReady, overpassSceneReady, grassReady, riverSceneReady, lotSceneReady, loadInterior(), loadTrams(), bizReady, loadAircraftModels(), loadAirArms(), cordonReady, phoneReady, buyReady, bigMapReady, wildlifeReady, countryReady, airTrafficReady, busPassengersReady, taxiFaresReady, buildingFireReady, trainPassengersReady, ringTrainReady, powerReady, trainsReady, dispatchReady, stationsReady, holdupReady, padConnected() ? loadPad() : null]).finally(() => installDebugApi({ // Tests starten erst, wenn Innenräume und Straßenbahn da sind
+if (import.meta.env.DEV) void Promise.allSettled([railSceneReady, carDetailReady, overpassSceneReady, grassReady, riverSceneReady, lotSceneReady, loadInterior(), loadTrams(), bizReady, loadAircraftModels(), loadAirArms(), cordonReady, phoneReady, buyReady, bigMapReady, wildlifeReady, countryReady, airTrafficReady, busPassengersReady, taxiFaresReady, buildingFireReady, trainPassengersReady, ringTrainReady, powerReady, trainsReady, dispatchReady, stationsReady, holdupReady, padConnected() ? loadPad() : null]).finally(() => installDebugApi({ // Tests starten erst, wenn Innenräume und Straßenbahn da sind
   get bounty() { return bountyRun; }, get airOps() { return airOps; }, get streetEvents() { return streetRun; },
   biz: bizRun, bizItems: () => bizItemsNow(interior?.kind ?? null).map((it) => it.label), runBizItem: (i: number) => bizItemsNow(interior?.kind ?? null)[i]?.run(),
   progress, railState,
@@ -3302,7 +3306,7 @@ if (import.meta.env.DEV) void Promise.allSettled([railSceneReady, overpassSceneR
   range,
   get busPassengers() { return busPassengers!; },
   get railAudio() { return railAudio; },
-  get tramPax() { return tramPax; }, get taxiFares() { return taxiFares; }, get buildingFire() { return buildingFire; }, get stationFx() { return stationFx; }, get railScene() { return railScene; }, get stopDecor() { return stopDecor; },
+  get tramPax() { return tramPax; }, get taxiFares() { return taxiFares; }, get buildingFire() { return buildingFire; }, get stationFx() { return stationFx; }, get railScene() { return railScene; }, get carDetail() { return carDetail; }, get stopDecor() { return stopDecor; },
   get trains() { return trainList[0]; },
   get ringTrain() { return ringTrain!; },
   get riding() { return !!riding; },

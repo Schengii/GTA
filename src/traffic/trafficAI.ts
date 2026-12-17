@@ -153,6 +153,9 @@ export function chooseBusTurn(i: number, j: number, d: Dir, L: BusLoop, r = Math
 
 const clamp = (v: number, a: number, b: number) => Math.max(a, Math.min(b, v));
 
+/** Bis zu diesem Abstand (m) gilt ein Wegpunkt hinter dem Wagen als verfehlt und wird übersprungen. */
+const MISSED_REACH = 12;
+
 export class TrafficAI {
   private queue: Pt[] = [];
   private nextC: Pt;
@@ -233,7 +236,10 @@ export class TrafficAI {
     const reach = 4 + Math.abs(fs) * 0.25;
     while (this.queue.length) {
       const t = this.queue[0];
-      if (Math.hypot(t.x - v.x, t.z - v.z) > reach) break;
+      const gap = Math.hypot(t.x - v.x, t.z - v.z);
+      // Verfehlt (lange Wagen nach dem Ausweichen): liegt der Punkt nah und schon hinter dem Wagen, weiter zum nächsten statt im Kreis zu fahren
+      const missed = fs > 1 && gap < MISSED_REACH && (t.x - v.x) * Math.sin(v.heading) + (t.z - v.z) * Math.cos(v.heading) < 0;
+      if (gap > reach && !missed) break;
       this.queue.shift();
       if (this.queue.length === 0) {
         this.nextC = { x: this.nextC.x + this.d2.dx * CELL, z: this.nextC.z + this.d2.dz * CELL };
