@@ -59,7 +59,7 @@ describe('Rampen sind massiv', { timeout: 30_000 }, () => {
     let y = 0.25;
     for (let x = d.cx + d.half + 1; x > d.cx - d.half + 1; x -= 0.2) { expect(deckRampPush(x, d.cz, y, 0.4)).toBeNull(); y = groundHeight(x, d.cz, y); }
     expect(y).toBeCloseTo(d.top, 3);
-  });
+  }, 90_000); // erzeugt viele Chunks; unter Coverage weit über 30 s
   it('unter einer Umlandbrücke endet die Böschung vor dem Deck', () => {
     let b: ReturnType<typeof bridgeDeckAt> = null;
     for (let m = -40; m < 40 && !b; m++) for (let x = -2500; x < 2500 && !b; x += 30) b = bridgeDeckAt(x, ROAD_OFFSET + m * 372);

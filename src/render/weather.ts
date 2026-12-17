@@ -145,7 +145,8 @@ export class Rain {
     this.mesh.visible = intensity > 0.03;
     if (!this.mesh.visible) return;
     const u = this.uniforms;
-    u.uTime.value += dt; u.uInt.value = intensity; u.uGround.value = ground;
+    u.uTime.value = (u.uTime.value + dt) % 900; // begrenzt, sonst ruckeln die Tropfen nach Stunden (Float-Genauigkeit)
+    u.uInt.value = intensity; u.uGround.value = ground;
     u.uLight.value.setRGB(0.32 + 0.5 * bright, 0.36 + 0.5 * bright, 0.42 + 0.52 * bright);
   }
 }
