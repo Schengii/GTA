@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest';
 import * as THREE from 'three';
 import { SAFE_GAP, TrainSystem, safeSpeed } from './train';
 import { CELL, BLOCK } from '../world/dims';
-import { RAIL_I0, RAIL_I1, RAIL_J, RAIL_Z, RAIL2_DZ, STATIONS, crossingAt, gapX, railState, railStopDistance, stationX } from '../world/rail';
+import { RAIL_I0, RAIL_I1, RAIL_J, RAIL_Z, STATIONS, crossingAt, gapX, railState, railStopDistance, stationX } from '../world/rail';
 import { generateChunk } from '../world/city';
 
 describe('Bahnstrecke', () => {
@@ -45,23 +45,23 @@ describe('Zug', () => {
       if (railState.closed.size > 0) closedSeen = true;
       maxX = Math.max(maxX, t.x); minX = Math.min(minX, t.x);
     }
-    expect([...visited].sort()).toEqual([0, 1, 2]);
+    expect([...visited].sort()).toEqual([0, 1, 2, 3, 4]);
     expect(closedSeen).toBe(true);
-    expect(maxX).toBeLessThanOrEqual(stationX(STATIONS[2]) + 1);
+    expect(maxX).toBeLessThanOrEqual(stationX(STATIONS[4]) + 1);
     expect(minX).toBeGreaterThanOrEqual(stationX(STATIONS[0]) - 1);
     expect(RAIL_I0).toBeLessThan(STATIONS[0].i);
-    expect(RAIL_I1).toBeGreaterThanOrEqual(STATIONS[2].i);
+    expect(RAIL_I1).toBeGreaterThanOrEqual(STATIONS[4].i);
   });
   it('schiebt Fahrzeuge aus dem Zug heraus und meldet einen Aufprall', () => {
-    const t = new TrainSystem(new THREE.Scene(), 1) // Gleis 2: bleibt auf seinem Gleis (die S1 steht am Marktplatz auf Gleis 2, am Hbf auf Gleis 1);
-    const v = { x: t.x, z: RAIL_Z + RAIL2_DZ + 0.3, vx: 0, vz: 0, lastImpact: 0, spec: { width: 2, length: 4.4 } } as never as import('../vehicles/vehicle').Vehicle;
+    const t = new TrainSystem(new THREE.Scene(), 0);
+    const v = { x: t.x, z: RAIL_Z + 0.3, vx: 0, vz: 0, lastImpact: 0, spec: { width: 2, length: 4.4 } } as never as import('../vehicles/vehicle').Vehicle;
     t.collide([v], null, () => {});
-    expect(Math.abs(v.z - RAIL_Z - RAIL2_DZ)).toBeGreaterThan(2);
-    const foot = { x: t.x, z: RAIL_Z + RAIL2_DZ };
+    expect(Math.abs(v.z - RAIL_Z)).toBeGreaterThan(2);
+    const foot = { x: t.x, z: RAIL_Z };
     let hit = false;
     t.collide([], foot, () => { hit = true; });
     expect(hit).toBe(true);
-    expect(Math.abs(foot.z - RAIL_Z - RAIL2_DZ)).toBeGreaterThan(1.5);
+    expect(Math.abs(foot.z - RAIL_Z)).toBeGreaterThan(1.5);
   });
 });
 
@@ -87,7 +87,7 @@ describe('Blocksicherung', () => {
 
 describe('Zugführer-Modus', () => {
   it('Gas beschleunigt, Bremse hält an, Prellbock begrenzt, Abgeben setzt den Fahrplan fort', () => {
-    const t = new TrainSystem(new THREE.Scene(), 1, 2); // S2: Hauptbahnhof bis Ostbahnhof (Prellbock im Osten)
+    const t = new TrainSystem(new THREE.Scene(), 0, 2); // S1 ab Hauptbahnhof ostwärts (Prellbock im Osten)
     t.dwell = 0; t.manual = true;
     t.input = 1;
     for (let i = 0; i < 100; i++) t.update(0.1, 0, 0, 0);
@@ -127,47 +127,42 @@ describe('Fußgänger und Zug', () => {
 });
 
 import { TRACK_ZS, platformZ } from '../world/rail';
-describe('Drittes Gleis', () => {
-  it('Schienen aller drei Gleise liegen in der Bahnreihe, die Haltelinie von Süden dahinter', () => {
+describe('Einziges Gleis', () => {
+  it('Schienen liegen in der Bahnreihe, die Haltelinie von Süden dahinter', () => {
     const d = generateChunk(-1, Math.floor(RAIL_Z / (CELL * 4)));
-    expect(TRACK_ZS).toHaveLength(3);
-    for (const z of TRACK_ZS) expect(d.props.some((p) => Math.abs(p.z - (z - 0.72)) < 0.01)).toBe(true);
+    expect(TRACK_ZS).toHaveLength(1);
+    expect(d.props.some((p) => Math.abs(p.z - (TRACK_ZS[0] - 0.72)) < 0.01)).toBe(true);
     const x = gapX(0);
     railState.closed.add(0);
-    expect(railStopDistance(x, TRACK_ZS[2] + 4, 0, -1)).toBeNull();
-    expect(railStopDistance(x, TRACK_ZS[2] + 20, 0, -1)).toBeGreaterThan(5);
+    expect(railStopDistance(x, TRACK_ZS[0] + 4, 0, -1)).toBeNull();
+    expect(railStopDistance(x, TRACK_ZS[0] + 20, 0, -1)).toBeGreaterThan(5);
     railState.closed.clear();
-    expect(crossingAt(x, TRACK_ZS[2])).toBe(0);
+    expect(crossingAt(x, TRACK_ZS[0])).toBe(0);
   });
-  it('Zug 3 fährt auf dem dritten Gleis und hat seinen eigenen Bahnsteig', () => {
-    const t = new TrainSystem(new THREE.Scene(), 2, 0);
-    expect(t.cars.every((c) => c.z === TRACK_ZS[2] && c.track === 2)).toBe(true);
-    expect(platformZ(2)).toBeGreaterThan(TRACK_ZS[1] + 2);
-    expect(platformZ(2)).toBeLessThan(TRACK_ZS[2] - 2);
-    expect(platformZ(0)).toBeLessThan(TRACK_ZS[1] - 2);
+  it('der Zug fährt auf dem Gleis, der Bahnsteig liegt daneben', () => {
+    const t = new TrainSystem(new THREE.Scene(), 0, 0);
+    expect(t.cars.every((c) => c.z === TRACK_ZS[0] && c.track === 0)).toBe(true);
+    expect(platformZ()).toBeGreaterThan(TRACK_ZS[0] + 2);
   });
 });
 
 import { boardableCar } from './train';
-describe('Gleisfeld mit drei Gleisen', () => {
-  const fast = [{ x: 100, z: TRACK_ZS[2], hl: 7, speed: 28, dir: 1 }];
-  it('wartet zwischen den Gleisen vor dem dritten, auch wenn er das Feld schon betreten hat', () => {
-    expect(pedMustWaitForTrain(250, TRACK_ZS[2] - 3, 1, fast, 28)).toBe(true); // Zug kommt in 5 s
-    expect(pedMustWaitForTrain(250, TRACK_ZS[1] - 3, 1, fast, 28)).toBe(false); // vor Gleis 2 fährt nichts
-    expect(pedMustWaitForTrain(40, TRACK_ZS[2] - 3, 1, fast, 28)).toBe(false); // Zug ist schon vorbei
+describe('Gleisfeld mit einem Gleis', () => {
+  const fast = [{ x: 100, z: TRACK_ZS[0], hl: 7, speed: 28, dir: 1 }];
+  it('wartet vor dem Gleis, auch wenn er das Feld schon betreten hat', () => {
+    expect(pedMustWaitForTrain(250, TRACK_ZS[0] - 3, 1, fast, 28)).toBe(true); // Zug kommt in 5 s
+    expect(pedMustWaitForTrain(40, TRACK_ZS[0] - 3, 1, fast, 28)).toBe(false); // Zug ist schon vorbei
     const halt = [{ ...fast[0], speed: 0 }];
-    expect(pedMustWaitForTrain(125, TRACK_ZS[2] - 3, 1, halt, 0)).toBe(true); // 18 m vor dem haltenden Zug: er kann anfahren
-    expect(pedMustWaitForTrain(250, TRACK_ZS[2] - 1, 1, fast, 28)).toBe(false); // schon auf dem Gleis: weitergehen
+    expect(pedMustWaitForTrain(125, TRACK_ZS[0] - 3, 1, halt, 0)).toBe(true); // 18 m vor dem haltenden Zug: er kann anfahren
+    expect(pedMustWaitForTrain(250, TRACK_ZS[0] - 1, 1, fast, 28)).toBe(false); // schon auf dem Gleis: weitergehen
   });
-  it('am Mittelbahnsteig steigt man in den näheren Zug ein', () => {
-    const a = new TrainSystem(new THREE.Scene(), 1, 2), b = new TrainSystem(new THREE.Scene(), 2, 2);
-    const x = a.cars[1].x;
-    expect(boardableCar([a, b], x, platformZ(2) + 1)!.track).toBe(2);
-    expect(boardableCar([a, b], x, platformZ(2) - 1)!.track).toBe(1);
+  it('am Bahnsteig steigt man in den Zug ein', () => {
+    const a = new TrainSystem(new THREE.Scene(), 0, 2);
+    expect(boardableCar([a], a.cars[1].x, platformZ() + 0.5)!.track).toBe(0);
   });
   it('keine Bushaltestelle liegt auf einem Bahnübergang', () => {
     for (let cx = -4; cx <= 3; cx++) for (const s of generateChunk(cx, Math.floor(RAIL_Z / (CELL * 4))).busStops) {
-      if (s.dz !== 0) expect(s.z < RAIL_Z - 12 || s.z > TRACK_ZS[2] + 12, `Halt ${s.x},${s.z}`).toBe(true);
+      if (s.dz !== 0) expect(s.z < RAIL_Z - 12 || s.z > TRACK_ZS[0] + 12, `Halt ${s.x},${s.z}`).toBe(true);
     }
   });
 });

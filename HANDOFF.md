@@ -29,6 +29,8 @@ Browser-Spiel „Mein GTA“ (Vite, TypeScript, Three.js). Branch `feat/hangar-m
 
 - Blocksicherung der Hauptbahn (2026-12-17): `roomAhead`/`safeSpeed` in `train.ts`, Test `train.test.ts`. RE3 mit Überholgleis wäre damit möglich, ist aber nicht gebaut (Linien-Überlappungstest in `services.test.ts` gilt weiter).
 
+- **2026-12-17 auf Wunsch:** Gleis 2 und 3 samt S2, RE3 und allen Regionallinien R1 bis R5 entfernt. Es bleiben Gleis 1 mit S1 über alle fünf Bahnhöfe, die Ringbahn und die Straßenbahn. Die Einträge zu Fernverkehr, Regionallinien und Weichen weiter oben sind damit überholt (siehe CLAUDE.md, Abschnitt Bahn).
+
 ## Nächster Schritt
 - Billing bei GitHub klären, danach CI auf PR #152 neu starten und Fehler beheben (`.github/`).
 - Optional: RE3 mit Überholgleis (`src/world/rail.ts` `CROSSOVERS`, Blocksicherung in `src/trains/train.ts`).

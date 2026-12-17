@@ -32,7 +32,7 @@ test('Hauptbahnhof: Taxis, Bahnhofsbusse und Straßenbahn am Bahnhofsplatz', asy
   expect(errors).toEqual([]);
 });
 
-test('Drei Gleise: S1, S2 und die Fernlinie R1 fahren getrennt und halten am Hauptbahnhof', async ({ page }) => {
+test('Ein Gleis: die S1 fährt alle fünf Bahnhöfe an und hält am Hauptbahnhof', async ({ page }) => {
   test.setTimeout(180_000);
   const errors: string[] = [];
   page.on('pageerror', (e) => errors.push(e.message));
@@ -41,23 +41,20 @@ test('Drei Gleise: S1, S2 und die Fernlinie R1 fahren getrennt und halten am Hau
   const r = await page.evaluate(() => {
     const g = (window as any).__game;
     g.ui.start(); g.ui.setTestMode(true); g.police.clear(); g.wanted.clear();
-    // Gleis 3 gehört der Fernlinie R1 (Regionalzug auf der Bodenstrecke): gleiche Felder wie ein TrainSystem
-    const r1 = g.regionTrains[0];
-    const fern = { get x() { return r1.cars[1].x; }, get trackZ() { return r1.cars[1].z; }, get speed() { return r1.speed; }, get atStation() { return r1.atStation; }, get cars() { return r1.cars; } };
-    const all = [g.trains, g.trains2, fern];
-    let minGap = 1e9; const stops = [0, 0, 0], moved = [0, 0, 0], last = all.map((t: any) => t.x);
-    for (let i = 0; i < 12000; i++) { // 10 Minuten
+    const t = g.trains, halts = new Set<string>(); let moved = 0, last = t.x, hbfStops = 0;
+    for (let i = 0; i < 24000; i++) { // 20 Minuten
       g.step(0.05);
-      for (const [k, t] of all.entries()) { moved[k] += Math.abs(t.x - last[k]); last[k] = t.x; if (t.atStation?.name === 'Hauptbahnhof' && t.speed < 0.3) stops[k]++; }
-      for (let a = 0; a < 3; a++) for (let b = a + 1; b < 3; b++) for (const ca of all[a].cars) for (const cb of all[b].cars) if (Math.abs(ca.x - cb.x) < 40) minGap = Math.min(minGap, Math.abs(ca.z - cb.z)); // nur Wagen nebeneinander (S1 und S2 wechseln über Weichen auf dasselbe Gleis, aber an verschiedenen Orten)
+      moved += Math.abs(t.x - last); last = t.x;
+      if (t.atStation) halts.add(t.atStation.name);
+      if (t.atStation?.name === 'Hauptbahnhof' && t.speed < 0.3) hbfStops++;
     }
-    return { z: all.map((t: any) => t.trackZ), minGap, stops, moved: moved.map(Math.round) };
+    return { z: t.trackZ, halts: [...halts].sort(), moved: Math.round(moved), hbfStops, trains: g.trains2 === undefined };
   });
-  console.log('GLEISE', JSON.stringify(r));
-  expect(r.z[1] - r.z[0]).toBe(9); // Gleis 1 und 2; Gleis 3 (z 290) trägt nur die Bodenstrecke von R1, danach fährt sie auf der Hochbahn
-  expect(r.minGap).toBeGreaterThan(8.9);
-  for (const m of r.moved) expect(m).toBeGreaterThan(500);
-  for (const s of r.stops) expect(s).toBeGreaterThan(0);
+  console.log('GLEIS', JSON.stringify(r));
+  expect(r.trains).toBe(true); // kein zweites Hauptbahn-System mehr
+  expect(r.halts).toEqual(['Hauptbahnhof', 'Marktplatz', 'Messe', 'Ostbahnhof', 'Westend']);
+  expect(r.moved).toBeGreaterThan(1500);
+  expect(r.hbfStops).toBeGreaterThan(0);
   expect(errors).toEqual([]);
 });
 
@@ -94,7 +91,7 @@ test('Busbahnhof: abgestellte Busse an den Steigen, Linienbusse verschiedener Ar
   expect(errors).toEqual([]);
 });
 
-test('Einsteigen an jedem Gleis: Hinweis ohne Absturz, man landet im richtigen Zug', async ({ page }) => {
+test('Einsteigen am Bahnsteig: Hinweis ohne Absturz, man landet im Zug und steigt wieder aus', async ({ page }) => {
   test.setTimeout(180_000);
   const errors: string[] = [];
   page.on('pageerror', (e) => errors.push(e.message));
@@ -104,25 +101,19 @@ test('Einsteigen an jedem Gleis: Hinweis ohne Absturz, man landet im richtigen Z
     const g = (window as any).__game, kd = (c: string, d: boolean) => window.dispatchEvent(new KeyboardEvent(d ? 'keydown' : 'keyup', { code: c }));
     const step = (n: number) => { for (let i = 0; i < n; i++) g.step(0.05); };
     g.ui.start(); g.ui.setTestMode(true); g.police.clear(); g.wanted.clear();
-    // Gleis 3 gehört der Fernlinie R1 (Regionalzug auf der Bodenstrecke): gleiche Felder wie ein TrainSystem
-    const r1 = g.regionTrains[0];
-    const fern = { get x() { return r1.cars[1].x; }, get trackZ() { return r1.cars[1].z; }, get speed() { return r1.speed; }, get atStation() { return r1.atStation; }, get cars() { return r1.cars; } };
-    const all = [g.trains, g.trains2, fern];
-    return [[2, 285.8], [1, 277.8]].map(([k, z]) => {
-      const t = all[k];
-      // warten, bis dieser Zug am Hauptbahnhof steht und Zug 1 unterwegs ist (dort stürzte der Hinweis ab)
-      for (let i = 0; i < 40000 && !(t.atStation?.name === 'Hauptbahnhof' && !all[0].atStation); i++) g.step(0.05);
-      const tz = t.trackZ; // vor dem Einsteigen: Fernlinie R1 fährt danach weiter bis zur Hochbahn
-      g.tp(t.cars[1].x, z, 0); step(3);
-      kd('KeyB', true); step(1); kd('KeyB', false); step(5);
-      const at = g.player.position.z;
-      for (let i = 0; i < 2000 && t.atStation; i++) g.step(0.05);
-      for (let i = 0; i < 8000 && !t.atStation; i++) g.step(0.05);
-      step(5); kd('KeyB', true); step(1); kd('KeyB', false); step(10);
-      return { trackZ: tz, at, out: g.player.position.z, visible: g.player.visible };
-    });
+    const t = g.trains;
+    for (let i = 0; i < 40000 && !(t.atStation?.name === 'Hauptbahnhof' && t.speed < 0.3); i++) g.step(0.05);
+    g.tp(t.cars[1].x, t.trackZ + 4.5, 0); step(3);
+    kd('KeyB', true); step(1); kd('KeyB', false); step(5);
+    const at = g.player.position.z;
+    for (let i = 0; i < 2000 && t.atStation; i++) g.step(0.05);
+    for (let i = 0; i < 8000 && !t.atStation; i++) g.step(0.05);
+    step(5); kd('KeyB', true); step(1); kd('KeyB', false); step(10);
+    return { trackZ: t.trackZ, at, out: g.player.position.z, visible: g.player.visible };
   });
   console.log('EINSTEIGEN', JSON.stringify(r));
-  for (const x of r) { expect(x.at).toBe(x.trackZ); expect(x.visible).toBe(true); }
+  expect(r.at).toBe(r.trackZ);
+  expect(r.visible).toBe(true);
+  expect(Math.abs(r.out - r.trackZ)).toBeGreaterThan(1.5);
   expect(errors).toEqual([]);
 });

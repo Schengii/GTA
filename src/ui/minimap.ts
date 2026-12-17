@@ -51,7 +51,6 @@ export function districtLabels(x0: number, x1: number, z0: number, z1: number) {
 }
 import { TRAM_LENGTH, tramPoint } from '../world/tramRoute';
 import { ringLine } from '../world/ringLine';
-import { regionLines } from '../world/railLines';
 
 /** Farbe der Straßenbahn (Linie, Haltestellen, Bahnen) auf beiden Karten. */
 export const TRAM_COLOR = '#2ec4b6'; // türkis: nicht mit Missionen (gelb) und Schulen verwechseln
@@ -82,22 +81,6 @@ export function drawRing(ctx: CanvasRenderingContext2D, k: number, px = 2) {
   }
   ctx.fillStyle = '#ffffff';
   for (const s of stations) { ctx.beginPath(); ctx.arc(s.ex, s.ez, (px + 2) / k, 0, Math.PI * 2); ctx.fill(); }
-  ctx.restore();
-}
-
-/** Regionallinien R1 bis R5 in ihren Farben mit Haltestellen (in die schon transformierte Zeichenfläche). */
-export function drawRegion(ctx: CanvasRenderingContext2D, k: number, px = 2) {
-  ctx.save();
-  ctx.lineJoin = 'round'; ctx.lineCap = 'round';
-  for (const l of regionLines()) {
-    for (const [w, col] of [[px + 2, '#15171a'], [px, l.hex]] as const) {
-      ctx.strokeStyle = col; ctx.lineWidth = w / k; ctx.beginPath();
-      l.pts.forEach((p, i) => (i ? ctx.lineTo(p.x, p.z) : ctx.moveTo(p.x, p.z)));
-      ctx.stroke();
-    }
-    ctx.fillStyle = '#ffffff';
-    for (const s of l.stations) { ctx.beginPath(); ctx.arc(s.ex, s.ez, (px + 1.5) / k, 0, Math.PI * 2); ctx.fill(); }
-  }
   ctx.restore();
 }
 
@@ -306,7 +289,7 @@ export class Minimap {
     drawRiver(ctx);
     drawRail(ctx, k, 2.5);
     drawTram(ctx, k, 1.8);
-    drawRing(ctx, k, 1.8); drawRegion(ctx, k, 1.6);
+    drawRing(ctx, k, 1.8);
     drawClosures(ctx, 5 / k);
     if (f.route) drawNavRoute(ctx, f.route, 3.5 / k);
 
