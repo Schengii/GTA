@@ -573,7 +573,7 @@ export class PoliceManager {
 
   /** Ein Beamter ist wieder eingestiegen. */
   private board(c: Cop) {
-    c.crewOut = Math.max(0, (c.crewOut ?? 0) - 1);
+    c.crewOut = Math.max(0, (c.crewOut ?? 0) - 1); c.vehicle.crewOut = c.crewOut;
     c.dismountT = 0;
   }
 
@@ -593,7 +593,7 @@ export class PoliceManager {
     const v = c.vehicle, side = (c.crewOut ?? 0) === 0 ? -1 : 1, off = v.spec.width / 2 + 0.7;
     const o = this.spawnOfficerAt(v.x + Math.cos(v.heading) * off * side - Math.sin(v.heading) * 0.4, v.z - Math.sin(v.heading) * off * side - Math.cos(v.heading) * 0.4, true, false, v.group.position.y + 0.5);
     o.post = false; o.fromCar = true; o.car = v;
-    c.crewOut = (c.crewOut ?? 0) + 1;
+    c.crewOut = (c.crewOut ?? 0) + 1; c.vehicle.crewOut = c.crewOut;
   }
 
   private updateOfficers(dt: number, stars: number, tx: number, tz: number, targetSpeed: number, world: ChunkManager | null): boolean {
