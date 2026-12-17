@@ -1,32 +1,29 @@
-# Handoff (Stand 2026-12-16)
+# HANDOFF (Stand 2026-12-17, Branch feat/zug-ansagen)
 
 ## Ziel
-Browser-Spiel „Mein GTA“ (Vite, TypeScript, Three.js). Branch `feat/hangar-militaer`, Pull Request #152 gegen `main`.
+Bahnnetz ausbauen und realistischer machen: ein Gleis für die S1, Ringbahn mit Abstecher in den Hauptbahnhof, bessere Grafik und Sicherheit.
 
 ## Erledigt
-- Militärbasis außen und innen, Gleiszaun, Bahnsteig-Ausstattung, Fußgängerampel, Andreaskreuz an den Bahnübergängen.
-- Hauptbahn: fünf Bahnhöfe, Linien S1/S2/RE3, Tafeln und Signale je Linie, Weichenstraßen. S1 wechselt über Block −7, S2 westwärts über Block 12 und 2 (`laneAt`/`laneTrack` in `src/world/rail.ts`, Plan `docs/WEICHENPLAN.md`).
-- Regionallinien R1 bis R5 (Zubringer ab Ostbahnhof Ost und Westend West, Umsteigewege); R3 und R5 starten am Ostbahnhof Ost.
-- Figuren (Knöchel, Schuhe, Knien), Leistung (Fernlicht tagsüber aus), Tests stabilisiert (`rescue.test.ts`, `human.test.ts`, `economy.test.ts`).
-- Rettungshubschrauber landet mit dem Patienten auf dem Dachlandeplatz des Krankenhauses (`src/traffic/rescueHeli.ts`, Test `rescueHeli.test.ts`).
-- Prüfungen: `npm run check` grün (1307 Tests, Start-Bundle 739,5 von 800 kB). E2E in Blöcken (`--workers=1`) grün. Spieltest Missionen, Polizei, Läden ohne Fehler.
+- Gleis 2/3, S2, RE3, R1–R5 entfernt; übrig: S1 (Gleis 1, fünf Bahnhöfe), Ringbahn, Straßenbahn.
+- Ring-Abstecher: Rampe ab Ringbahn Ost auf Gleis 2 zum Hbf, Spitzkehre, Rückfahrt auf den Ring (`world/ringSpur.ts`, `trains/ringTrain.ts`, `clearRingSpur` in `wild.ts`).
+- Karten: Abstecher orange in Minikarte und großer Karte, Legende ergänzt (`ui/minimap.ts`, `main.ts`).
+- Schnellreise: „Hauptbahnhof Gleis 2 (Ringbahn)“, „Ringbahn Ost (Abzweig)“ (`world/travelSpots.ts`).
+- Hbf: Gleis-2-Zeile auf der Tafel, Signale für Gleis 2 nur im Hbf, Mittelbahnsteig nur im Hbf (`world/stationFixtures.ts`, `world/rail.ts`).
+- Hinderniserkennung: Züge bremsen vor Autos/Spieler im Fahrschlauch (`trains/obstacles.ts`, `watch` in `train.ts`/`ringTrain.ts`).
+- Gleise frei von Bäumen/Möbeln (`carveRail`, `clearRailTrees`), Prellbock mit Warnlicht, Bettung/Bewuchs/Hektometersteine.
+- `npm run check`, e2e `hauptbahnhof` und `bahnuebergang` grün. Letzter Commit `814ee4a`.
 
 ## Entscheidungen
-- RE3 wechselt kein Gleis: jede Umlenkung führte auf ein Gleis mit Gegenzug, eine Zugfolge-Sicherung gibt es nicht. Linien dürfen sich nie überlappen (Test in `src/trains/services.test.ts`).
-- Verbindungsgleise liegen nur in einer Richtung (West `a`, Ost `b`); die Fahrkurve muss dazu passen.
-- Neue große Systeme als nachgeladene Module, nur `import type` in `main.ts`.
+- Gleis 2 existiert nur ab dem Hbf nach Osten und gehört allein der Ringbahn; im Westen bleibt ein Gleis.
+- Der erste Ringzug fährt den Abstecher-Kurs, der Zwilling den reinen Ring und hält nie im Hbf.
+- Details nur mit billigen Props (Dreiecksbudget der Stadt ist knapp, aktuell ca. 377k von 510k).
 
 ## Offene Punkte
-- GitHub-CI startet nicht: Zahlungsproblem im Konto (Billing & plans), kein Codefehler. PR #152 ist noch nicht gemergt.
-- `perf`, `dauerlauf`, `leak`, `fahrzeug-anteil`, `messung-feuerwehr` laufen einzeln grün (2026-12-16). Basis zeigt im Headless-Lauf 35 bis 54 fps bei geringer Last (GPU-seitig, vermutlich Software-Rendering).
-- Hubschrauber: Trage rollt am Krankenhaus jetzt aus dem Heck (`startUnload`/`moveBed`, zwei Sanitäter schieben sie; nur Typen und Test geprüft, nicht im Browser angesehen); Anflug nur in Test und Browser-Skript geprüft, nicht über einen echten Unfall.
-- Zeitablauf einer Mission kostet jetzt 5 % der Prämie (`updateMissions` in `main.ts`, Test `e2e/gefaengnis-bus.e2e.ts`); Tod bricht weiter ohne Strafe ab.
-- Ton nie geprüft (braucht echten Tastendruck). Busbahnhof und Gefängnis-Ausbruch haben jetzt einen Browsertest. R3/R5 enden bewusst an Ring Süd/Nord und kommen über den Ring in die Stadt; eine Führung durch Stadtchunks wurde nicht gebaut (Stadt-Dreiecke ~500k von 510k Budget, Stützen räumen dort nicht, siehe `railLines.test.ts`).
-
-- Bahn-Feinschliff umgesetzt (Uhr mit Zifferblatt, kurze Halte fern vom Spieler, Nachtlicht, Fensterblick mit V). Zweiter Zug auf R2/R3/R5 bewusst nicht gebaut: jede Linie hat ein Gleis, zwei Züge führen durch einander. Fensterblick zeigt nur das Fensterband (Innenraum fehlt), Frontlicht-Strahl nachts nicht umgesetzt.
-
-- Fernverkehr fertig (Phase 1 und 2): alle Regionallinien R1 bis R5 fahren direkt ab Hauptbahnhof (Gleis 3, R4 nach Westen) mit gemeinsamer Sperre und Fahrplan (`GroundLock`, siehe CLAUDE.md). Tafeln im Hbf und Schnellreise in Regionalzügen sind fertig. Offen: Fotoprüfung der Rampen bei Tag.
+- Gleisbett zwischen Ostbahnhof und Rampenfuß (x ca. 916–990) nicht auf Lücken geprüft.
+- Nicht im Spiel angesehen: Signale nachts, Rampen, Ringbahnhof Ost mit Abzweig, Schnellreise-Landung.
+- `bahnuebergang`: längste Schrankensperre 33 s statt 16 s (vermutlich wartende Züge vor Hindernissen), Grenze 90 s hält.
+- Hinderniserkennung nur per Unit-Test und Browsertests mit Verkehr geprüft.
+- Haltelinie vor dem Westübergang des Hbf liegt 9 m weiter zurück (rechnet mit zwei Gleisen).
 
 ## Nächster Schritt
-- Billing bei GitHub klären, danach CI auf PR #152 neu starten und Fehler beheben (`.github/`).
-- Optional: RE3 mit Überholgleis (`src/world/rail.ts` `CROSSOVERS`, Blocksicherung in `src/trains/train.ts`).
+Weitere Bahn-Optik: Signale und Schranken (`world/rail.ts`, `world/stationFixtures.ts`), Zugmodelle (`trains/train.ts`), Bahnhofsgrafiken. Danach `npm run check` und `npx playwright test e2e/hauptbahnhof.e2e.ts e2e/bahnuebergang.e2e.ts`.

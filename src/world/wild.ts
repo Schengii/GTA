@@ -6,8 +6,8 @@ import { addHighway } from './highway';
 import { addMilitaryBase } from './military';
 import { addBeach } from './beach';
 import { addBeachPath } from './beachPath';
+import { clearRingSpur } from './ringSpur';
 import { clearRingLine } from './ringLine';
-import { clearRegionLines } from './railLines';
 import { addPowerPlant } from './powerPlant';
 import { addAirport } from './airport';
 import { addAirfield } from './airfield';
@@ -367,7 +367,7 @@ export function fillWild(data: ChunkData, cx: number, cz: number) {
   addBeachPath(data, cx, cz, P);
   addPowerPlant(data, cx, cz);
   clearRingLine(data, cx, cz); // zuletzt: unter der Hochbahn bleibt alles frei
-  clearRegionLines(data, cx, cz);
+  clearRingSpur(data, cx, cz); // und unter den Rampen zum Hauptbahnhof
 }
 
 /** Anlauf, Rampe und Landezone der Stunt-Rampen frei räumen (Bäume, Felsen, Kleinkram); nur Chunks in der Nähe einer Rampe. */

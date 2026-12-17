@@ -7,7 +7,7 @@ describe('Schnellreise-Ziele', () => {
   it('Stadtmitte zuerst, dann die Gruppen am Stück: Stadt, Zuhause, Flug und Militär, Ausflug', () => {
     const spots = travelSpots(['home', 'loft'], 12, 62);
     expect(spots[0]).toEqual({ name: 'Stadtmitte', group: 'Stadt', x: 12, z: 62, heading: 0 });
-    expect(spots.filter((s) => s.group === 'Stadt').map((s) => s.name)).toEqual(['Stadtmitte', 'Hauptbahnhof', 'Krankenhaus', 'Polizeiwache', 'Waffenladen', 'Autohaus', 'Werkstatt', 'Bank']);
+    expect(spots.filter((s) => s.group === 'Stadt').map((s) => s.name)).toEqual(['Stadtmitte', 'Hauptbahnhof', 'Hauptbahnhof Gleis 2 (Ringbahn)', 'Ringbahn Ost (Abzweig)', 'Krankenhaus', 'Polizeiwache', 'Waffenladen', 'Autohaus', 'Werkstatt', 'Bank']);
     expect(spots.filter((s) => s.group === 'Zuhause').map((s) => s.name)).toEqual([PROPERTIES.home.name, PROPERTIES.loft.name]);
     expect(spots.find((s) => s.name === PROPERTIES.loft.name)!.x).toBeCloseTo(propertyPos('loft').door.x + 1.2);
     expect(spots.filter((s) => s.group === 'Flug und Militär').map((s) => s.name)).toEqual(['Flughafen', 'Stadtflughafen', 'Militärbasis (Tor)']);

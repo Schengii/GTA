@@ -1,4 +1,4 @@
-import { RAIL_I0, RAIL_I1, TRACK_ZS } from '../world/rail';
+import { HUB, RAIL_I0, RAIL_I1, STATIONS, TRACK_ZS } from '../world/rail';
 import { drawGlyph } from './mapSymbols';
 import { riverBlocks } from '../world/river';
 import { CELL, ROAD } from '../world/city';
@@ -51,7 +51,7 @@ export function districtLabels(x0: number, x1: number, z0: number, z1: number) {
 }
 import { TRAM_LENGTH, tramPoint } from '../world/tramRoute';
 import { ringLine } from '../world/ringLine';
-import { regionLines } from '../world/railLines';
+import { ringSpur } from '../world/ringSpur';
 
 /** Farbe der Straßenbahn (Linie, Haltestellen, Bahnen) auf beiden Karten. */
 export const TRAM_COLOR = '#2ec4b6'; // türkis: nicht mit Missionen (gelb) und Schulen verwechseln
@@ -80,24 +80,18 @@ export function drawRing(ctx: CanvasRenderingContext2D, k: number, px = 2) {
     pts.forEach((p, i) => (i ? ctx.lineTo(p.x, p.z) : ctx.moveTo(p.x, p.z)));
     ctx.closePath(); ctx.stroke();
   }
-  ctx.fillStyle = '#ffffff';
-  for (const s of stations) { ctx.beginPath(); ctx.arc(s.ex, s.ez, (px + 2) / k, 0, Math.PI * 2); ctx.fill(); }
-  ctx.restore();
-}
-
-/** Regionallinien R1 bis R5 in ihren Farben mit Haltestellen (in die schon transformierte Zeichenfläche). */
-export function drawRegion(ctx: CanvasRenderingContext2D, k: number, px = 2) {
-  ctx.save();
-  ctx.lineJoin = 'round'; ctx.lineCap = 'round';
-  for (const l of regionLines()) {
-    for (const [w, col] of [[px + 2, '#15171a'], [px, l.hex]] as const) {
-      ctx.strokeStyle = col; ctx.lineWidth = w / k; ctx.beginPath();
-      l.pts.forEach((p, i) => (i ? ctx.lineTo(p.x, p.z) : ctx.moveTo(p.x, p.z)));
+  // Abstecher in den Hauptbahnhof (Rampe hinab und zurück) in eigener Farbe, damit er sich vom Ring abhebt
+  const spur = ringSpur();
+  for (const [w, col] of [[px + 2, '#15171a'], [px, '#e08a1e']] as const) {
+    ctx.strokeStyle = col; ctx.lineWidth = w / k;
+    for (const path of [spur.out, spur.in]) {
+      ctx.beginPath();
+      path.pts.forEach((p, i) => (i ? ctx.lineTo(p.x, p.z) : ctx.moveTo(p.x, p.z)));
       ctx.stroke();
     }
-    ctx.fillStyle = '#ffffff';
-    for (const s of l.stations) { ctx.beginPath(); ctx.arc(s.ex, s.ez, (px + 1.5) / k, 0, Math.PI * 2); ctx.fill(); }
   }
+  ctx.fillStyle = '#ffffff';
+  for (const s of stations) { ctx.beginPath(); ctx.arc(s.ex, s.ez, (px + 2) / k, 0, Math.PI * 2); ctx.fill(); }
   ctx.restore();
 }
 
@@ -112,9 +106,10 @@ export function drawRail(ctx: CanvasRenderingContext2D, k: number, px = 3) {
   const x0 = RAIL_I0 * CELL, x1 = (RAIL_I1 + 1) * CELL - ROAD;
   ctx.save();
   ctx.lineCap = 'butt';
-  for (const rz of TRACK_ZS) {
-    ctx.strokeStyle = '#15171a'; ctx.lineWidth = (px + 2) / k; ctx.beginPath(); ctx.moveTo(x0, rz); ctx.lineTo(x1, rz); ctx.stroke();
-    ctx.strokeStyle = '#e8e8f0'; ctx.lineWidth = px / k; ctx.setLineDash([7 / k, 5 / k]); ctx.beginPath(); ctx.moveTo(x0, rz); ctx.lineTo(x1, rz); ctx.stroke();
+  for (const [n, rz] of TRACK_ZS.entries()) {
+    const xs = n === 0 ? x0 : STATIONS[HUB].i * CELL; // Gleis 2 (Ringabstecher) beginnt im Hauptbahnhof
+    ctx.strokeStyle = '#15171a'; ctx.lineWidth = (px + 2) / k; ctx.beginPath(); ctx.moveTo(xs, rz); ctx.lineTo(x1, rz); ctx.stroke();
+    ctx.strokeStyle = '#e8e8f0'; ctx.lineWidth = px / k; ctx.setLineDash([7 / k, 5 / k]); ctx.beginPath(); ctx.moveTo(xs, rz); ctx.lineTo(x1, rz); ctx.stroke();
   }
   ctx.restore();
 }
@@ -306,7 +301,7 @@ export class Minimap {
     drawRiver(ctx);
     drawRail(ctx, k, 2.5);
     drawTram(ctx, k, 1.8);
-    drawRing(ctx, k, 1.8); drawRegion(ctx, k, 1.6);
+    drawRing(ctx, k, 1.8);
     drawClosures(ctx, 5 / k);
     if (f.route) drawNavRoute(ctx, f.route, 3.5 / k);
 

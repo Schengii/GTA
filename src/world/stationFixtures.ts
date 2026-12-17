@@ -1,8 +1,7 @@
 import * as THREE from 'three';
 import { merge, vbox, vcyl } from '../render/vcGeo';
-import { RAIL_H, RAIL_Z, RAIL2_DZ, SERVICES, STATIONS, TRACK_ZS, laneTrack, nextOnService, platformZ, stationX } from './rail';
+import { HUB, RAIL_H, RING_TRACK, SERVICES, STATIONS, TRACK_ZS, laneTrack, nextOnService, platformZ, stationX } from './rail';
 import { formatClock } from '../render/daynight';
-import { HUB } from './rail';
 
 /**
  * Bahnhofsausstattung (nachgeladen): Abfahrtstafeln an den Mittelbahnsteigen mit berechneten Ankunftszeiten und der Spielzeit,
@@ -57,17 +56,17 @@ export function etaText(e: Eta): string {
   return `${Math.round(e.sec / 60)} Min`;
 }
 
-/** Zeilen je Mittelbahnsteig: Gleisnummern der Züge, die dort halten (Gleis 1 und 2 am ersten, Gleis 2 und 3 am zweiten). */
+/** Zeilen je Bahnsteig: Gleisnummern der Züge, die dort halten (es gibt nur noch Gleis 1). */
 const PLATFORMS: { z: number; rows: number[] }[] = [
-  { z: RAIL_Z + RAIL2_DZ / 2, rows: [0, 1] },
-  { z: platformZ(2), rows: [1, 2] },
+  { z: platformZ(0), rows: [0] },
 ];
 const BOARD_DX = [-15, 3.5];
 const SIGNAL_DX = 26;
 
-/** Regionalzug für die Tafel im Hauptbahnhof (Gleis 3). */
-export interface RegionBoardRow { code: string; dest: string; sec: number; halt: boolean; /** Abfahrtsrichtung (+1 Osten, -1 Westen) */ dir: 1 | -1 }
 interface Board { tex: THREE.CanvasTexture; ctx: CanvasRenderingContext2D; station: number; platform: number; sx: number; last: string }
+/** Zustand des Ringzugs am Hauptbahnhof (Gleis 2): steht er dort, wie lange noch, und wann kommt er sonst. */
+export interface RingInfo { atHub: boolean; ready: boolean; sec: number }
+
 interface Signal { station: number; track: number; side: 1 | -1; x: number; z: number; red: number; green: number }
 
 export class StationFixtures {
@@ -99,6 +98,7 @@ export class StationFixtures {
     }));
     // Signale: Mast, Kopf; die Lampen sind ein InstancedMesh mit Farbe je Instanz
     STATIONS.forEach((_, si) => TRACK_ZS.forEach((tz, ti) => ([1, -1] as const).forEach((side) => {
+      if (ti === RING_TRACK && si !== HUB) return; // Signale für Gleis 2 nur im Hauptbahnhof (der Ring hält sonst nirgends am Boden)
       const x = this.xs[si] + side * SIGNAL_DX, z = tz + 2.9;
       solid.push(vcyl(0.07, 0.09, 3.4, x, RAIL_H, z, 0x30343a, 6));
       solid.push(vbox(0.3, 0.9, 0.3, x, RAIL_H + 3.3, z, 0x1b1e22));
@@ -136,9 +136,8 @@ export class StationFixtures {
     this.lamps.instanceColor!.needsUpdate = true;
   }
 
-  private draw(b: Board, trains: readonly BoardTrain[], time01: number, region: readonly RegionBoardRow[]) {
-    const local3 = b.station === HUB && b.platform === 1; // am Hauptbahnhof gehört Gleis 3 den Regionallinien: die nächsten beiden Abfahrten
-    const rows = PLATFORMS[b.platform].rows.filter((ti) => !(local3 && ti === 2)).map((ti) => {
+  private draw(b: Board, trains: readonly BoardTrain[], time01: number, ring: RingInfo | null) {
+    const rows = PLATFORMS[b.platform].rows.map((ti) => {
       const t = trains[ti];
       if (!t) return { gleis: ti + 1, ziel: '', text: '' };
       const sv = SERVICES[ti], stops = sv.stops, k = stops.indexOf(b.station);
@@ -150,10 +149,9 @@ export class StationFixtures {
       const gleis = laneTrack(ti, this.xs[b.station], e.phase === 'halt' ? t.dir : e.dir) + 1;
       return { gleis, ziel: dest, text: k < 0 ? 'fährt durch' : etaText(e) };
     });
-    if (local3) {
-      for (const r of [...region].sort((a, c) => a.sec - c.sec).slice(0, 2)) {
-        rows.push({ gleis: 3, ziel: `${r.code} ${r.dest}`, text: r.halt ? (r.sec > 2 ? `Halt ${Math.ceil(r.sec)} s` : 'Abfahrt') : etaText({ sec: r.sec, phase: 'later', dir: 1 }) });
-      }
+    if (b.station === HUB && ring) { // Gleis 2: Ringbahn (Abstecher), sie wendet hier
+      const text = ring.atHub ? (ring.ready ? 'Abfahrt' : `Halt ${Math.ceil(ring.sec)} s`) : ring.sec < 25 ? 'Einfahrt' : ring.sec < 90 ? `${Math.max(5, Math.round(ring.sec / 5) * 5)} s` : `${Math.round(ring.sec / 60)} Min`;
+      rows.push({ gleis: RING_TRACK + 1, ziel: 'R Ringbahn', text });
     }
     const key = rows.map((r) => `${r.gleis}${r.ziel}${r.text}`).join('|') + formatClock(time01);
     if (key === b.last) return;
@@ -176,17 +174,14 @@ export class StationFixtures {
   }
 
   /** Je Bild: Tafeln und Signale etwa einmal je Sekunde aktualisieren, nur nahe dem Spieler. */
-  update(dt: number, px: number, getTrains: () => readonly BoardTrain[], time01: number, getRegion: () => readonly RegionBoardRow[] = () => []) {
+  update(dt: number, px: number, getTrains: () => readonly BoardTrain[], time01: number, getRing: () => RingInfo | null = () => null) {
     this.tick -= dt;
     if (this.tick > 0) return;
     this.tick = 1;
-    const trains = getTrains(), region = getRegion();
-    for (const b of this.boards) if (Math.abs(b.sx - px) < 220) this.draw(b, trains, time01, region);
+    const trains = getTrains(), ring = getRing();
+    for (const b of this.boards) if (Math.abs(b.sx - px) < 220) this.draw(b, trains, time01, ring);
     this.setSignals((s) => {
-      if (s.track === 2) { // Gleis 3 gehört den Regionallinien: rot, solange dort einer hält und noch nicht abfahrbereit ist
-        const at = s.station === HUB ? region.find((r) => r.halt) : undefined;
-        return at ? { stopped: true, ready: at.sec < 4, dir: at.dir } : { stopped: false, ready: false, dir: 1 };
-      }
+      if (s.track === RING_TRACK) return { stopped: !!ring?.atHub, ready: !!ring?.ready, dir: 1 }; // der Ringzug fährt vom Hauptbahnhof nach Osten ab
       // der Zug, der an diesem Bahnhof auf genau diesem Gleis steht (S1 steht je nach Richtung auf Gleis 1 oder 2)
       const home = trains.findIndex((q, h) => q && q.stopAt === s.station && laneTrack(h, this.xs[s.station], q.dir) === s.track);
       if (home < 0) return { stopped: false, ready: false, dir: 1 };

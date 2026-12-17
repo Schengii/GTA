@@ -2,6 +2,8 @@ import { PROPERTIES, propertyPos } from '../gameplay/home';
 import { PIER_X, PIER_Z, ROAD_OFFSET, TUNNEL_X, TUNNEL_Z, WILD_ROAD_SPACING, bridgeNear, riverCenter, terrainHeight } from './terrain';
 import { generateChunk } from './city';
 import { HUB_X0, HUB_Z0 } from './hub';
+import { HUB, RAIL_Z, STATIONS, stationX } from './rail';
+import { ringLine } from './ringLine';
 import { AIRPORT_DOOR } from './airport';
 import { FIELD_DOOR } from './airfield';
 import { BASE_GATES } from './military';
@@ -24,6 +26,12 @@ function shopSpots(): TravelSpot[] {
   }));
 }
 
+/** Aufgang des Ringbahnhofs Ost (wie beim Aussteigen aus dem Ring 3 m zur Stadt hin); dahinter zweigt der Abstecher zum Hauptbahnhof ab. */
+function ringOst(): TravelSpot {
+  const st = ringLine().stations[0], o = Math.atan2(-st.ex, -st.ez);
+  return { name: 'Ringbahn Ost (Abzweig)', group: 'Stadt', x: st.ex + Math.sin(o) * 3, z: st.ez + Math.cos(o) * 3, heading: o };
+}
+
 /** Schnellreise-Ziele (Pausenmenü), nach Gruppen: Stadt, eigene Immobilien, Flug und Militär, Ausflugsziele. */
 export function travelSpots(properties: readonly (keyof typeof PROPERTIES)[], startX: number, startZ: number): TravelSpot[] {
   let beachZ = 700; // letzter trockener Sand: 24 m vor der Stelle, an der das Gelände unter den Meeresspiegel fällt
@@ -33,6 +41,8 @@ export function travelSpots(properties: readonly (keyof typeof PROPERTIES)[], st
   return [
     at('Stadt', 'Stadtmitte', startX, startZ, 0),
     at('Stadt', 'Hauptbahnhof', HUB_X0 + 36, HUB_Z0 + 19, Math.PI), // vor dem Fahrkartenschalter
+    at('Stadt', 'Hauptbahnhof Gleis 2 (Ringbahn)', stationX(STATIONS[HUB]) + 8, RAIL_Z + 4.5, 0), // Mittelbahnsteig, hier endet der Abstecher
+    ringOst(),
     ...shopSpots(),
     ...properties.map((id) => { const d = propertyPos(id).door; return at('Zuhause', PROPERTIES[id].name, d.x + DOOR_DIST, d.z, Math.PI / 2); }),
     at('Flug und Militär', 'Flughafen', AIRPORT_DOOR.x, AIRPORT_DOOR.z, Math.PI),

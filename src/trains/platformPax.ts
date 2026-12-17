@@ -45,7 +45,7 @@ export class PlatformPax {
       };
       if (!s.active) {
         s.active = true;
-        for (let k = 0, n = 3 + Math.floor(Math.random() * 3); k < n; k++) { const a = rnd(-18, 18), l = rnd(2.4, 3.8); s.people.push(make(a, l, a, l, 'wait', false)); }
+        for (let k = 0, n = 3 + Math.floor(Math.random() * 3) + (station.name.startsWith('Ring') ? 2 : 0); k < n; k++) { const a = rnd(-18, 18), l = rnd(2.4, 3.8); s.people.push(make(a, l, a, l, 'wait', false)); }
       }
       const here = train.waitingAt(i);
       const carA = (c: { x: number; z: number }) => (c.x - p0.x) * tx + (c.z - p0.z) * tz;

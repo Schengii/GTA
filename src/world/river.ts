@@ -1,6 +1,8 @@
 import { CELL, BLOCK, CHUNK_CELLS } from './dims';
 import { filterProps } from './propFilter';
-import { RAIL_J, RAIL_Z, RAIL_Z_LAST } from './rail';
+import { RAIL_J, RAIL_Z } from './rail';
+/** Südende des Gleisdamms: der Damm bleibt so breit wie zur Zeit der drei Gleise (der Fluss ändert sich nicht). */
+const RAIL_Z_LAST = RAIL_Z + 18;
 import type { ChunkData, Prop } from './city';
 
 /**

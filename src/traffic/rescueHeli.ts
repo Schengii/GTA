@@ -185,9 +185,10 @@ export class RescueHeli {
   }
   private startUnload() {
     const bed = buildStretcher();
-    const body = new THREE.Mesh(new THREE.BoxGeometry(0.44, 0.2, 1.5), new THREE.MeshLambertMaterial({ color: 0xe8e8e8 }));
-    body.position.set(0, 0.55, -0.05);
-    bed.add(body);
+    // Patient unter einer Decke: liegt auf der Matratze (Gruppe `top` hängt mit an der Liegehöhe)
+    const body = new THREE.Mesh(new THREE.BoxGeometry(0.5, 0.2, 1.45), new THREE.MeshLambertMaterial({ color: 0xe8e8e8 }));
+    body.position.set(0, 0.2, -0.12);
+    bed.userData.top.add(body);
     this.roofBed = bed; this.scene.add(bed);
     const look = { shirt: 0xe0401c, pants: 0x222833, skin: 0xe0b48c, scale: 1.08, top: 6 as const, accent: 0xd8e2e2 };
     this.roofMedics = [createHuman(look), createHuman({ ...look, skin: 0xc49068, hairStyle: 2, hair: 0x2a1c12 })];

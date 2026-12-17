@@ -1,4 +1,6 @@
 import * as THREE from 'three';
+import { HeadBeam } from './headBeam';
+import { LOOK_AHEAD, blockerRoom, obstacleSpeed, type Blocker } from './obstacles';
 import { ownGeometry } from '../render/autoDispose';
 import { extrudeY, extrudeZ, merge, nosePlan, rod, roofProfile, taperZ, vbox, vcyl, type Geo } from '../render/vcGeo';
 import { CELL, ROAD } from '../world/dims';
@@ -23,6 +25,10 @@ export function nightLift(m: THREE.MeshLambertMaterial, night: number) {
 const JERK = 0.9;
 /** Planverzögerung vor dem Halt: kleiner als BRAKE, damit der Ruck-Verzug nicht über den Bahnsteigpunkt hinausschießt. */
 const PLAN_BRAKE = 0.95;
+/** Sicherheitsabstand (m) zum Zug voraus und Spurtoleranz (m): Gleise liegen 9 m auseinander. */
+export const SAFE_GAP = 30, LANE_TOL = 4;
+/** Höchsttempo (m/s), mit dem ein Zug noch rechtzeitig `SAFE_GAP` vor einem Hindernis in `room` m zum Stehen kommt. */
+export function safeSpeed(room: number): number { return Number.isFinite(room) ? Math.sqrt(2 * PLAN_BRAKE * Math.max(0, room - SAFE_GAP)) : Infinity; }
 /** Sekunden vor der Abfahrt, in denen das Türschließsignal ertönt. */
 const CLOSE_WARN = 4;
 
@@ -75,7 +81,7 @@ const box = (w: number, h: number, d: number, m: THREE.Material, x: number, y: n
 const paxMat = new THREE.MeshLambertMaterial({ vertexColors: true });
 const SKIN = [0xd9a47c, 0xb97a56, 0xf0c8a0, 0x8a5a3a], CLOTH = [0x2d3a4a, 0x6a2f2f, 0x3d5a3a, 0x555555, 0xcfa32a, 0x2a5fa8];
 
-const WHITE = 0xe6e8ec, BLUE = 0x2a5fa8, RED = 0xc1272d, ROOF = 0x9aa0a6, UNDER = 0x2b2e33, DOOR = 0xc3c9d0, METAL = 0x7c8288, BLACK = 0x15181c;
+const WHITE = 0xe6e8ec, ROOF = 0x9aa0a6, UNDER = 0x2b2e33, DOOR = 0xc3c9d0, METAL = 0x7c8288, BLACK = 0x15181c;
 /** Höhenbänder des Wagenkastens (Unterkante, Oberkante, halbe Breite). */
 const BAND = { under: [0.5, 0.95, 1.38], low: [0.95, 1.3, 1.5], stripe: [1.3, 1.62, 1.505], mid: [1.62, 2.0, 1.5], glass: [2.0, 2.95, 1.48], up: [2.95, 3.35, 1.46], roof: [3.35, 3.78, 1.46] } as const;
 /** Länge der Kopfform am Führerstand (in der Wagenlänge enthalten); Lage der Doppeltüren; Fahrdrahthöhe über dem Wagenboden. */
@@ -84,9 +90,9 @@ const RAIL_TOP = 0.36;
 const NOSE = 2.4, DOOR_Z = 3.9, WIRE_LOCAL = 5.5 - RAIL_TOP;
 const rect = (hw: number, y0: number, y1: number): [number, number][] => [[-hw, y0], [hw, y0], [hw, y1], [-hw, y1]];
 
-/** Lackierung je Gleis: Wagenkasten, Streifen, Kopf. Gleis 3 ist die Regionalbahn in Gelb und Grün. */
+/** Lackierung je Gleis: Wagenkasten, Streifen, Kopf (nur Gleis 1). */
 export interface Livery { body: number; stripe: number; front: number }
-const LIVERIES: Livery[] = [{ body: WHITE, stripe: 0xe07a1f, front: 0xe07a1f }, { body: WHITE, stripe: BLUE, front: RED }, { body: 0xf0c330, stripe: 0x1f6b45, front: 0x1f6b45 }];
+const LIVERIES: Livery[] = [{ body: WHITE, stripe: 0xe07a1f, front: 0xe07a1f }];
 
 /** Kopf für die Spitze in +z ab z = 0 (danach gedreht und an das Wagenende geschoben): farbige Front, schräge Scheibe. */
 function headParts(cab: 1 | -1, e: number, L: Livery) {
@@ -200,6 +206,19 @@ export function buildCar(len: number, cab: -1 | 0 | 1, L: Livery, headLamp?: THR
     for (let k = 0; k < 4; k++) { const a = e0 + s * k * 0.1, b = e0 + s * (k + 1) * 0.1; body.push(extrudeZ(roofProfile(1.2 - (k % 2) * 0.08, 0.95, 3.45, 0.3), Math.min(a, b), Math.max(a, b), k % 2 ? 0x24272b : 0x3a3e44)); }
     body.push(vbox(0.8, 0.22, 0.4, 0, 0.8, s * (hl - 0.05), BLACK));
   }
+  // Innenraum (nur beim Fensterblick sichtbar, `userData.interior`): Boden, Sitzbänke zwischen den Türen, Haltestangen, Deckenband
+  const inner: Geo[] = [vbox(2.9, 0.05, len - 0.4, 0, 1.0, 0, 0x5a5f66), vbox(1.2, 0.05, len - 0.4, 0, 3.3, 0, 0xd8dbe0)];
+  for (const s of [-1, 1]) {
+    const bays: [number, number][] = [[-hl + 1.0, -DOOR_Z - 1.2], [-DOOR_Z + 1.2, DOOR_Z - 1.2], [DOOR_Z + 1.2, hl - 1.0]];
+    for (const [a, b] of bays) {
+      if (b - a < 1) continue;
+      const mid = (a + b) / 2, w = b - a - 0.2, seatCol = cab && Math.abs(mid) > hl - 4 ? 0x2c4a7a : 0x3a5c8e;
+      inner.push(vbox(0.6, 0.1, w, s * 1.1, 1.45, mid, seatCol), vbox(0.1, 0.3, w, s * 1.42, 1.65, mid, seatCol), vbox(0.5, 0.3, w, s * 1.1, 1.22, mid, 0x24272b));
+    }
+    for (const t of [-1, 1]) inner.push(vbox(0.05, 2.0, 0.05, s * 0.95, 2.3, t * (DOOR_Z + 0.9), METAL), vbox(0.05, 2.0, 0.05, s * 0.95, 2.3, t * (DOOR_Z - 0.9), METAL));
+    inner.push(vbox(0.04, 0.04, len - 1, s * 0.55, 3.15, 0, METAL)); // Haltegriff-Stange längs unter der Decke
+  }
+  const im = ownGeometry(new THREE.Mesh(merge(inner), bodyMat)); im.visible = false; g.add(im); g.userData.interior = im;
   const bm = new THREE.Mesh(merge(body), bodyMat); bm.castShadow = true;
   g.add(ownGeometry(bm), ownGeometry(new THREE.Mesh(merge(glass), windowMat)));
   const leaves: DoorLeaf[] = [];
@@ -243,6 +262,7 @@ function buildCrossing(k: number): Crossing {
 export class TrainSystem {
   readonly group = new THREE.Group();
   readonly cars: TrainCar[] = [];
+  private readonly beam = new HeadBeam();
   /** Mitte des Zuges (x), Fahrtrichtung (+1 Osten, -1 Westen), Tempo (m/s, vorzeichenlos). */
   x: number;
   dir: 1 | -1 = 1;
@@ -384,6 +404,36 @@ export class TrainSystem {
     return best;
   }
 
+  /** Andere Züge, die dieser beachten muss (Hauptbahn: beide Systeme); leer, solange niemand sie setzt. */
+  peers: readonly TrainSystem[] = [];
+  /** Freie Strecke (m) von der Spitze bis zum nächsten Wagen eines anderen Zuges voraus auf derselben Spur, sonst unendlich. */
+  roomAhead(): number {
+    const lead = this.cars[this.dir > 0 ? this.cars.length - 1 : 0], front = lead.x + this.dir * lead.spec.length / 2;
+    let room = Infinity;
+    for (const o of this.peers) {
+      if (o === this) continue;
+      for (const c of o.cars) {
+        if (Math.abs(c.z - lead.z) > LANE_TOL) continue;
+        const d = (c.x - this.dir * c.spec.length / 2 - front) * this.dir; // Abstand zur nahen Wagenkante
+        if (d > -1 && d < room) room = d;
+      }
+    }
+    return room;
+  }
+
+  /** Freie Strecke bis zum nächsten Hindernis im Fahrschlauch (Auto, Spielfigur) und wie lange der Zug schon davor wartet. */
+  blockRoom = Infinity;
+  private waited = 0;
+  private blockHornCd = 0;
+  /** Je Bild vor `update`: Fahrzeuge und Spielfigur zu Fuß im Schlauch voraus suchen. */
+  watch(vehicles: readonly Vehicle[], foot: { x: number; z: number } | null) {
+    const lead = this.cars[this.dir > 0 ? this.cars.length - 1 : 0], front = lead.x + this.dir * lead.spec.length / 2;
+    const items: Blocker[] = [];
+    for (const v of vehicles) if (!v.staged && Math.abs(v.z - this.trackZ) < 12 && Math.abs(v.x - front) < LOOK_AHEAD + 20) items.push({ x: v.x, z: v.z, hl: v.spec.length / 2, hw: v.spec.width / 2, speed: Math.abs(v.speed) });
+    if (foot) items.push({ x: foot.x, z: foot.z, hl: 0.3, hw: 0.3, speed: Infinity });
+    this.blockRoom = blockerRoom(front, this.dir, this.trackZ, items, WIDTH / 2);
+  }
+
   private closedFor(k: number): boolean {
     const xc = gapX(k), front = this.dir > 0 ? this.x + HALF_SPAN : this.x - HALF_SPAN, rear = this.dir > 0 ? this.x - HALF_SPAN : this.x + HALF_SPAN;
     const ahead = (xc - front) * this.dir, behind = (xc - rear) * this.dir;
@@ -419,7 +469,9 @@ export class TrainSystem {
       // (der Verzug beim Aufbauen der Bremsung kostet Strecke: halbe Anlaufzeit mal Tempo), die letzten Meter rollt er langsam heran
       const lag = 0.7 * this.speed * PLAN_BRAKE / JERK;
       const brakeCurve = Math.sqrt(Math.max(0, 2 * PLAN_BRAKE * (remaining - lag - 0.05)));
-      const desired = Math.min(TRAIN_SPEED, Math.max(brakeCurve, Math.min(0.4, 0.8 * Math.max(0, remaining))));
+      // Blocksicherung: nie schneller, als der Bremsweg bis `SAFE_GAP` vor dem nächsten Zug auf demselben Gleis reicht
+      this.waited = this.speed < 0.3 && this.blockRoom < 30 ? this.waited + dt : 0;
+      const desired = Math.min(safeSpeed(this.roomAhead()), obstacleSpeed(this.blockRoom, this.waited), TRAIN_SPEED, Math.max(brakeCurve, Math.min(0.4, 0.8 * Math.max(0, remaining))));
       const want = Math.max(-BRAKE, Math.min(ACCEL, (desired - this.speed) / 0.8));
       this.acc += Math.max(-JERK * dt, Math.min(JERK * dt, want - this.acc));
       this.speed = Math.max(0, this.speed + this.acc * dt);
@@ -433,6 +485,7 @@ export class TrainSystem {
     railState.parts[this.track] = { cars: this.cars.map((c) => ({ x: c.x, z: c.z, hl: c.spec.length / 2, speed: this.speed, dir: this.dir })), speed: this.speed, dir: this.dir, closed: new Set<number>() };
     windowMat.color.setHex(night > 0.35 ? 0xffe6a0 : 0x1d2733);
     nightLift(bodyMat, night);
+    { const lead = this.cars[this.dir > 0 ? this.cars.length - 1 : 0]; this.beam.update(lead.group, lead.spec.length, this.dir, night); }
     lampEast.color.setHex(this.dir > 0 ? 0xfff6cc : 0xd01818);
     lampWest.color.setHex(this.dir > 0 ? 0xd01818 : 0xfff6cc);
 
@@ -456,6 +509,9 @@ export class TrainSystem {
       c.arms.forEach((a, n) => { a.rotation.z = (n === 0 ? 1 : -1) * c.angle; });
       c.lamps.forEach((l, n) => { l.material = closed && (Math.floor(this.blink * 2) + n) % 2 === 0 ? lampOn : lampOff; });
     }
+    // Hinderniswarnung: Dauerton, solange ein Hindernis voraus den Zug bremst oder festhält
+    this.blockHornCd -= dt;
+    if (this.blockRoom < 140 && this.speed > 0.5 && this.blockHornCd <= 0) { this.onHorn?.(this.x + this.dir * HALF_SPAN, this.trackZ); this.blockHornCd = 3.5; }
     // Hupe vor dem nächsten Übergang
     this.hornCd -= dt;
     if (this.speed > 8 && this.hornCd <= 0) {

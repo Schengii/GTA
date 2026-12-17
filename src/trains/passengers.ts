@@ -1,7 +1,7 @@
 import * as THREE from 'three';
 import { createHuman, randomLook, type Human } from '../npc/human';
 import { RAIL_H, STATIONS, stationX } from '../world/rail';
-/** Was die Fahrgäste vom Zug wissen müssen (`TrainSystem` und, für Gleis 3 im Hauptbahnhof, der Regionalzug der Bodenstrecke). */
+/** Was die Fahrgäste vom Zug wissen müssen (`TrainSystem`). */
 export interface PaxTrain {
   trackZ: number; track: number; speed: number;
   service: { stops: readonly number[] };
@@ -19,9 +19,10 @@ const rnd = (a: number, b: number) => a + Math.random() * (b - a);
 /** Fahrgäste auf den Bahnsteigen: Wartende steigen beim Halt ein, Aussteiger verlassen den Bahnsteig, Nachzügler kommen später. */
 export class TrainPassengers {
   private st: StationState[] = STATIONS.map(() => ({ people: [], active: false, handled: false, refill: 0 }));
-  constructor(private scene: THREE.Scene) {}
-
   get count() { return this.st.reduce((n, s) => n + s.people.length, 0); }
+
+  /** Mehr Andrang (Hauptbahnhof). */
+  constructor(private scene: THREE.Scene, private crowd = 1) {}
 
   private make(x: number, z: number, tx: number, tz: number, state: State, then: 'drop' | 'wait'): Person {
     const human = createHuman(randomLook());
@@ -43,7 +44,7 @@ export class TrainPassengers {
       if (!near) return;
       if (!s.active) { // Bahnsteig besetzen
         s.active = true;
-        for (let k = 0, n = 4 + Math.floor(Math.random() * 4); k < n; k++) {
+        for (let k = 0, n = Math.round((4 + Math.floor(Math.random() * 4)) * this.crowd); k < n; k++) {
           const x = sx + rnd(-18, 18), z = TZ + pick() * rnd(3.3, 4.6);
           s.people.push(this.make(x, z, x, z + (z > TZ ? -1 : 1), 'wait', 'wait'));
         }
@@ -57,7 +58,7 @@ export class TrainPassengers {
           const side = p.z > car.z ? 1 : -1;
           p.tx = car.x + (Math.random() < 0.5 ? -1 : 1) * (car.spec.length / 2 - 1.9); p.tz = car.z + side * 1.7; p.state = 'board'; p.t = 0;
         }
-        for (let k = 0, n = Math.floor(Math.random() * 4); k < n; k++) {
+        for (let k = 0, n = Math.floor(Math.random() * 4 * this.crowd); k < n; k++) {
           const car = train.cars[Math.floor(Math.random() * train.cars.length)], side = TZ + pick() * 4 > car.z ? 1 : -1; // zum Bahnsteig hin
           const dx = car.x + (Math.random() < 0.5 ? -1 : 1) * (car.spec.length / 2 - 1.9);
           s.people.push(this.make(dx, car.z + side * 1.7, sx + (Math.random() < 0.5 ? -1 : 1) * 25, car.z + side * rnd(3.4, 4.4), 'leave', 'drop'));
