@@ -79,8 +79,11 @@ export function drawRing(ctx: CanvasRenderingContext2D, k: number, px = 2) {
     ctx.strokeStyle = col; ctx.lineWidth = w / k; ctx.beginPath();
     pts.forEach((p, i) => (i ? ctx.lineTo(p.x, p.z) : ctx.moveTo(p.x, p.z)));
     ctx.closePath(); ctx.stroke();
-    // Abstecher in den Hauptbahnhof: Rampe hinab und zurück (offene Linien)
-    const spur = ringSpur();
+  }
+  // Abstecher in den Hauptbahnhof (Rampe hinab und zurück) in eigener Farbe, damit er sich vom Ring abhebt
+  const spur = ringSpur();
+  for (const [w, col] of [[px + 2, '#15171a'], [px, '#e08a1e']] as const) {
+    ctx.strokeStyle = col; ctx.lineWidth = w / k;
     for (const path of [spur.out, spur.in]) {
       ctx.beginPath();
       path.pts.forEach((p, i) => (i ? ctx.lineTo(p.x, p.z) : ctx.moveTo(p.x, p.z)));
