@@ -2936,8 +2936,10 @@ function update(dt: number) {
   // Zug: fährt nach Fahrplan, Schranken, Kollision mit Fahrzeugen und der Spielfigur zu Fuß
   for (const t of trainList) {
     if (t.manual && !(riding && isTrainCar(riding) && riding.track === t.track)) t.releaseManual();
+    t.watch(vehicles, !driving && !riding && !interior ? { x: player.position.x, z: player.position.z } : null);
     t.update(dt, player.position.x, player.position.z, nightUniform.value);
   }
+  if (ringTrain) { ringTrain.onHorn = ringTrain.onHorn ?? ((x, z) => sfx.horn(hornGain(Math.hypot(x - player.position.x, z - player.position.z)))); ringTrain.watch(vehicles, !driving && !riding && !interior ? { x: player.position.x, z: player.position.z } : null); }
   ringTrain?.update(dt, player.position.x, player.position.z);
   if (trams) tramPax?.update(dt, player.position.x, player.position.z, trams.trams);
   stopDecor?.update(dt, player.position.x, player.position.z, city.busStopsNear(player.position.x, player.position.z, 100), traffic.buses.map((a) => a.vehicle), timeOfDay);

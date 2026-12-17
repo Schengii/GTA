@@ -9,6 +9,7 @@ import { PLATFORM_HALF, RING_HALF, RING_STEP, pathAt, pillarSpots, ringLine, typ
 import { GROUND_EAST, SPUR_Z, ringSpur, spurPillars } from '../world/ringSpur';
 import { RAIL_I0, RAIL_I1, RING_TRACK, gapX, mergeRailState, railState } from '../world/rail';
 import type { Vehicle } from '../vehicles/vehicle';
+import { LOOK_AHEAD, blockerRoom, obstacleSpeed, type Blocker } from './obstacles';
 import { terrainHeight } from '../world/terrain';
 import { nightUniform } from '../render/daynight';
 import { HeadBeam } from './headBeam';
@@ -241,6 +242,20 @@ export class RingTrain implements RingLike {
     mergeRailState();
   }
 
+  /** Freie Strecke bis zum nächsten Hindernis auf der Bodenstrecke voraus und die Wartezeit davor (wie `TrainSystem.watch`). */
+  blockRoom = Infinity;
+  private waited = 0;
+  private blockHornCd = 0;
+  onHorn: ((x: number, z: number) => void) | null = null;
+  watch(vehicles: readonly Vehicle[], foot: { x: number; z: number } | null) {
+    const order = this.ordered(), lead = order[order.length - 1], dir = this.flipped ? 1 : -1; // am Boden fährt der Kurs westwärts, nach der Spitzkehre ostwärts
+    if (!this.detour || lead.group.position.y > 2 || this.speed === 0 && this.atStation) { this.blockRoom = Infinity; return; }
+    const front = lead.x + dir * lead.spec.length / 2, items: Blocker[] = [];
+    for (const v of vehicles) if (!v.staged && Math.abs(v.z - SPUR_Z) < 12 && Math.abs(v.x - front) < LOOK_AHEAD + 20) items.push({ x: v.x, z: v.z, hl: v.spec.length / 2, hw: v.spec.width / 2, speed: Math.abs(v.speed) });
+    if (foot) items.push({ x: foot.x, z: foot.z, hl: 0.3, hw: 0.3, speed: Infinity });
+    this.blockRoom = blockerRoom(front, dir, SPUR_Z, items, WIDTH / 2);
+  }
+
   /** Fahrzeuge und Spieler zu Fuß aus dem Wagenkasten schieben (nur die Bodenstrecke). */
   collide(vehicles: Vehicle[], foot: { x: number; z: number } | null, onPlayer: (deadly: boolean) => void) {
     const ground = this.cars.filter((c) => c.group.position.y < 2);
@@ -286,13 +301,16 @@ export class RingTrain implements RingLike {
         this.onAnnounce?.(`ABFAHRT – NÄCHSTER HALT ${stations[this.target].name.toUpperCase()}`, this);
       }
     } else {
-      const left = this.nextStop.dist, cap = this.detour ? cappedSpeed(this.path, this.s) : RING_SPEED;
+      this.waited = this.speed < 0.3 && this.blockRoom < 30 ? this.waited + dt : 0;
+      const left = this.nextStop.dist, cap = Math.min(obstacleSpeed(this.blockRoom, this.waited), this.detour ? cappedSpeed(this.path, this.s) : RING_SPEED);
       this.speed += Math.max(-BRAKE * dt, Math.min(ACCEL * dt, Math.min(cap, Math.sqrt(2 * BRAKE * 0.75 * Math.max(0, left)) + 0.15 * Math.min(1, left)) - this.speed)); // weich bis zum Halt
       if (left <= Math.max(0.08, this.speed * dt)) {
         this.s = stations[this.target].s; this.speed = 0; this.dwell = Math.hypot(this.cars[0].x - px, this.cars[0].z - pz) > QUICK_FAR ? QUICK_DWELL : DWELL; this.closeWarned = false; this.onDoors?.(true, this.cars[0].x, this.cars[0].z);
         this.onAnnounce?.(`ANKUNFT ${stations[this.target].name.toUpperCase()}`, this);
       } else this.s = (this.s + this.speed * dt) % length;
     }
+    this.blockHornCd -= dt;
+    if (this.blockRoom < 140 && this.speed > 0.5 && this.blockHornCd <= 0) { this.onHorn?.(this.cars[0].x, this.cars[0].z); this.blockHornCd = 3.5; }
     this.place();
     if (this.detour) this.groundState();
     {

@@ -1,5 +1,5 @@
 import { addCrown } from './crowns';
-import { carveRail } from './rail';
+import { carveRail, clearRailTrees } from './rail';
 import { carveHub } from './hub';
 import { carveBusStation } from './busStation';
 import { filterProps } from './propFilter';
@@ -866,6 +866,7 @@ export function generateChunk(cx: number, cz: number): ChunkData {
   carveRiver(data, cx, cz);
   addFootbridges(data, cx, cz);
   carveTram(data);
+  clearRailTrees(data); // zuletzt: kein Baum auf den Gleisen
   // Bäume nicht vor Ladentüren (Zugang, Aufwachpunkt und Kamerablick frei halten)
   if (data.shops.length) data.trees = data.trees.filter((t) => !data.shops.some((sh) => Math.hypot(t.x - sh.x, t.z - sh.z) < DOOR_TREE_CLEAR));
   // Hindernisse aus bestehenden Listen ableiten

@@ -259,6 +259,12 @@ const onTrack = (i: number, j: number) => j === RAIL_J && i >= RAIL_I0 && i <= R
  * Oberleitung, Bahnsteige und Bahnhofsgebäude (kein Zufallsstrom, alles aus der Lage). Läuft nach der normalen Erzeugung,
  * damit die übrige Stadt unverändert bleibt.
  */
+/** Bäume, die spätere Schritte (Bahnhofsplatz, Fußgängerbrücken, Straßenbahn) in den Fahrschlauch gesetzt haben, wieder entfernen. */
+export function clearRailTrees(data: ChunkData) {
+  const x0 = RAIL_I0 * CELL - ROAD, x1 = (RAIL_I1 + 1) * CELL + ROAD, hubX = STATIONS[HUB].i * CELL - 2 * ROAD;
+  data.trees = data.trees.filter((t) => !(t.x > x0 && t.x < x1 && (Math.abs(t.z - RAIL_Z) < 2.2 || (t.x > hubX && Math.abs(t.z - RAIL_Z - RAIL2_DZ) < 2.2))));
+}
+
 export function carveRail(data: ChunkData, cx: number, cz: number) {
   const P = (x: number, y: number, z: number, w: number, h: number, d: number, color: number) => data.props.push({ x, y, z, w, h, d, color } as Prop);
   const H = RAIL_H;
@@ -270,6 +276,12 @@ export function carveRail(data: ChunkData, cx: number, cz: number) {
       const m = 1.2;
       const inside = (x: number, z: number) => x > bx + m && x < bx + BLOCK - m && z > bz + m && z < bz + BLOCK - m;
       clearInside(data, inside, bx, bz);
+      // Fahrschlauch frei halten: Mülleimer, Poller und Bäume vom Gehweg am Bahnübergang liegen sonst auf den Schienen
+      const hubI0 = STATIONS[HUB].i;
+      const onRails = (x: number, z: number) => x > bx - ROAD && x < bx + BLOCK + ROAD && (Math.abs(z - zc) < 1.6 || (i >= hubI0 - 1 && Math.abs(z - zc - RAIL2_DZ) < 1.6));
+      data.trees = data.trees.filter((o) => !onRails(o.x, o.z));
+      filterProps(data, (o) => !onRails(o.x, o.z));
+      data.colliders = data.colliders.filter((o) => o.r < 0 || !onRails(o.x, o.z));
       // Straßenhaltestellen neben dem Gleisfeld fallen weg: der Bus stünde sonst auf dem Bahnübergang
       data.busStops = data.busStops.filter((s) => s.dz === 0 || s.x < bx - ROAD || s.x > bx + BLOCK + ROAD || s.z < zc - STOP_LINE - 8 || s.z > zc + RAIL_SPAN + STOP_LINE + 8);
       for (const bl of data.blocks) if (Math.abs(bl.x - (bx + BLOCK / 2)) < 1 && Math.abs(bl.z - zc) < 1) bl.park = false;
@@ -277,8 +289,13 @@ export function carveRail(data: ChunkData, cx: number, cz: number) {
       const hubI = STATIONS[HUB].i, tracks = TRACK_ZS.map((_, n) => zc + n * RAIL2_DZ).filter((_, n) => n === 0 || i >= hubI); // Gleis 2 beginnt im Hauptbahnhof
       for (const zt of tracks) {
         // Gleisbett: Schotter in zwei Lagen (Bettung, Krone), Betonschwellen, Schienen aus Fuß, Steg und blankem Kopf
-        P(bx + BLOCK / 2, H, zt, BLOCK - 2, 0.12, 5.6, 0x55504a);
-        P(bx + BLOCK / 2, H + 0.12, zt, BLOCK - 2, 0.08, 3.7, 0x6a655d);
+        const jit = ((i * 73 + Math.round(zt) * 31) & 7) - 4; // Bettung je Block leicht anders (Alterung, Nässe, frischer Schotter)
+        const bed = (c: number) => ((((c >> 16) & 255) + jit * 3) << 16) | ((((c >> 8) & 255) + jit * 3) << 8) | (((c & 255) + jit * 2) & 255);
+        P(bx + BLOCK / 2, H, zt, BLOCK - 2, 0.12, 5.6, bed(0x55504a));
+        P(bx + BLOCK / 2, H + 0.12, zt, BLOCK - 2, 0.08, 3.7, bed(0x6a655d));
+        // Randbewuchs an der Böschungskante und Hektometerstein (weiß mit schwarzer Kappe) alle zwei Blöcke
+        for (const [k, t] of [[0, 11], [1, 27], [2, 40]] as const) if (((i + k + (zt > RAIL_Z + 1 ? 1 : 0)) & 1) === 0) P(bx + t, H + 0.1, zt + (k === 1 ? -3.0 : 3.0), 2.6 + (k & 1), 0.16, 0.42, 0x58693a);
+        if (i % 2 === 0) { P(bx + 44, H, zt - 3.3, 0.16, 0.7, 0.16, 0xe9e6dc); P(bx + 44, H + 0.7, zt - 3.3, 0.18, 0.1, 0.18, 0x23262a); }
         for (const s of [-1, 1]) P(bx + BLOCK / 2, H + 0.12, zt + s * 2.3, BLOCK - 2, 0.03, 0.9, 0x5f5a53);
         for (let t = bx + 1.0; t < bx + BLOCK - 0.6; t += 1.2) P(t, H + 0.17, zt, 0.28, 0.1, 2.6, 0x8e8b85);
         for (const s of [-0.72, 0.72]) {
@@ -371,7 +388,11 @@ export function carveRail(data: ChunkData, cx: number, cz: number) {
           P(bx + BLOCK - 1.6, H + 0.9, zt, 0.6, 0.12, 3.4, 0xf4f0e4);
         }
       }
-      if (i === RAIL_I0 || i === hubI) for (const zt of tracks) P(bx + 1.6, H + 0.1, zt, 0.5, 0.9, 3.2, 0xc4281c); // Prellbock: Gleis 1 im Westend, Gleis 2 im Hauptbahnhof (dort wendet der Ringzug)
+      if (i === RAIL_I0 || i === hubI) for (const zt of i === hubI ? tracks.slice(1) : tracks) { // Prellbock mit Pufferbohle und rotem Warnlicht (im Hauptbahnhof nur Gleis 2, auf Gleis 1 fährt die S1 durch)
+        P(bx + 1.6, H + 0.1, zt, 0.5, 0.9, 3.2, 0xc4281c);
+        P(bx + 1.35, H + 0.55, zt, 0.12, 0.34, 2.9, 0x2a2d31);
+        data.glows.push({ x: bx + 1.7, y: H + 1.25, z: zt, w: 0.22, h: 0.22, d: 0.22, color: 0xff3a24 });
+      } // Prellbock: Gleis 1 im Westend, Gleis 2 im Hauptbahnhof (dort wendet der Ringzug)
 
       // Bahnhof: Bahnsteige, Dächer, Gebäude mit Schild, Bänke
       const st = STATIONS.find((s) => s.i === i);

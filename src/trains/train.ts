@@ -1,5 +1,6 @@
 import * as THREE from 'three';
 import { HeadBeam } from './headBeam';
+import { LOOK_AHEAD, blockerRoom, obstacleSpeed, type Blocker } from './obstacles';
 import { ownGeometry } from '../render/autoDispose';
 import { extrudeY, extrudeZ, merge, nosePlan, rod, roofProfile, taperZ, vbox, vcyl, type Geo } from '../render/vcGeo';
 import { CELL, ROAD } from '../world/dims';
@@ -420,6 +421,19 @@ export class TrainSystem {
     return room;
   }
 
+  /** Freie Strecke bis zum nächsten Hindernis im Fahrschlauch (Auto, Spielfigur) und wie lange der Zug schon davor wartet. */
+  blockRoom = Infinity;
+  private waited = 0;
+  private blockHornCd = 0;
+  /** Je Bild vor `update`: Fahrzeuge und Spielfigur zu Fuß im Schlauch voraus suchen. */
+  watch(vehicles: readonly Vehicle[], foot: { x: number; z: number } | null) {
+    const lead = this.cars[this.dir > 0 ? this.cars.length - 1 : 0], front = lead.x + this.dir * lead.spec.length / 2;
+    const items: Blocker[] = [];
+    for (const v of vehicles) if (!v.staged && Math.abs(v.z - this.trackZ) < 12 && Math.abs(v.x - front) < LOOK_AHEAD + 20) items.push({ x: v.x, z: v.z, hl: v.spec.length / 2, hw: v.spec.width / 2, speed: Math.abs(v.speed) });
+    if (foot) items.push({ x: foot.x, z: foot.z, hl: 0.3, hw: 0.3, speed: Infinity });
+    this.blockRoom = blockerRoom(front, this.dir, this.trackZ, items, WIDTH / 2);
+  }
+
   private closedFor(k: number): boolean {
     const xc = gapX(k), front = this.dir > 0 ? this.x + HALF_SPAN : this.x - HALF_SPAN, rear = this.dir > 0 ? this.x - HALF_SPAN : this.x + HALF_SPAN;
     const ahead = (xc - front) * this.dir, behind = (xc - rear) * this.dir;
@@ -456,7 +470,8 @@ export class TrainSystem {
       const lag = 0.7 * this.speed * PLAN_BRAKE / JERK;
       const brakeCurve = Math.sqrt(Math.max(0, 2 * PLAN_BRAKE * (remaining - lag - 0.05)));
       // Blocksicherung: nie schneller, als der Bremsweg bis `SAFE_GAP` vor dem nächsten Zug auf demselben Gleis reicht
-      const desired = Math.min(safeSpeed(this.roomAhead()), TRAIN_SPEED, Math.max(brakeCurve, Math.min(0.4, 0.8 * Math.max(0, remaining))));
+      this.waited = this.speed < 0.3 && this.blockRoom < 30 ? this.waited + dt : 0;
+      const desired = Math.min(safeSpeed(this.roomAhead()), obstacleSpeed(this.blockRoom, this.waited), TRAIN_SPEED, Math.max(brakeCurve, Math.min(0.4, 0.8 * Math.max(0, remaining))));
       const want = Math.max(-BRAKE, Math.min(ACCEL, (desired - this.speed) / 0.8));
       this.acc += Math.max(-JERK * dt, Math.min(JERK * dt, want - this.acc));
       this.speed = Math.max(0, this.speed + this.acc * dt);
@@ -494,6 +509,9 @@ export class TrainSystem {
       c.arms.forEach((a, n) => { a.rotation.z = (n === 0 ? 1 : -1) * c.angle; });
       c.lamps.forEach((l, n) => { l.material = closed && (Math.floor(this.blink * 2) + n) % 2 === 0 ? lampOn : lampOff; });
     }
+    // Hinderniswarnung: Dauerton, solange ein Hindernis voraus den Zug bremst oder festhält
+    this.blockHornCd -= dt;
+    if (this.blockRoom < 140 && this.speed > 0.5 && this.blockHornCd <= 0) { this.onHorn?.(this.x + this.dir * HALF_SPAN, this.trackZ); this.blockHornCd = 3.5; }
     // Hupe vor dem nächsten Übergang
     this.hornCd -= dt;
     if (this.speed > 8 && this.hornCd <= 0) {

@@ -197,3 +197,43 @@ describe('Fahrkurve', () => {
     expect(maxStep).toBeLessThan(0.3); // Ruck 0,9 m/s³ = 0,045 m/s² je Bild; Rest ist das Auslaufen am Halt
   });
 });
+
+describe('Hinderniserkennung', () => {
+  const fakeCar = (x: number, z: number) => ({ x, z, speed: 0, staged: false, spec: { length: 4.6, width: 1.9 } }) as unknown as import('../vehicles/vehicle').Vehicle;
+  it('ein Auto auf dem Gleis stoppt den Zug mit Abstand, erst nach dem Wegfahren geht es weiter', () => {
+    const t = new TrainSystem(new THREE.Scene(), 0, 4);
+    for (let i = 0; i < 100; i++) t.update(0.1, 0, 0, 0); // anfahren Richtung Ostbahnhof
+    const dir = t.dir, x0 = t.x, blocker = fakeCar(x0 + dir * 600, RAIL_Z);
+    let minGap = Infinity, stopGap = -1;
+    for (let i = 0; i < 3000; i++) {
+      t.watch([blocker], null);
+      t.update(0.1, 0, 0, 0);
+      const lead = t.cars[dir > 0 ? t.cars.length - 1 : 0], gap = (blocker.x - dir * 2.3 - (lead.x + dir * lead.spec.length / 2)) * dir;
+      minGap = Math.min(minGap, gap);
+      if (stopGap < 0 && t.speed < 0.3 && gap < 60) stopGap = gap;
+    }
+    expect(stopGap).toBeGreaterThan(5); // bremst mit Abstand zum Hindernis
+    expect(stopGap).toBeLessThan(16);
+    expect(minGap).toBeGreaterThan(1); // auch die Sichtfahrt nach langem Warten fährt nie hinein
+    expect(t.speed).toBeLessThan(2);
+    const xStop = t.x;
+    for (let i = 0; i < 300; i++) { t.watch([], null); t.update(0.1, 0, 0, 0); }
+    expect(Math.abs(t.x - xStop)).toBeGreaterThan(20); // freie Strecke: weiter
+  });
+});
+
+describe('Gleise sind frei', () => {
+  it('kein Hindernis (Baum, Mast, Mülleimer, Auto-Parkplatz) steht im Fahrschlauch von Gleis 1 und 2', () => {
+    const cz = Math.floor(RAIL_Z / (CELL * 4));
+    const bad: string[] = [];
+    for (let cx = Math.floor(RAIL_I0 / 4) - 1; cx <= Math.ceil(RAIL_I1 / 4) + 1; cx++) {
+      const d = generateChunk(cx, cz);
+      for (const c of d.colliders) {
+        if (c.r < 0 || (c.y ?? 0) > 3 || c.x < RAIL_I0 * CELL || c.x > (RAIL_I1 + 1) * CELL) continue; // nur dort, wo Gleise liegen
+        for (const zt of c.x > -50 ? [RAIL_Z, RAIL_Z + 9] : [RAIL_Z]) if (Math.abs(c.z - zt) < 1.5 + c.r * 0.5) bad.push(`collider ${Math.round(c.x)},${Math.round(c.z)} r${c.r}`);
+      }
+      for (const p of d.parking ?? []) for (const zt of p.x > -50 ? [RAIL_Z, RAIL_Z + 9] : [RAIL_Z]) if (Math.abs(p.z - zt) < 3.2) bad.push(`parking ${Math.round(p.x)},${Math.round(p.z)}`);
+    }
+    expect(bad).toEqual([]);
+  });
+});
