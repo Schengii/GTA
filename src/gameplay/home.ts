@@ -40,12 +40,12 @@ export function propertyPos(id: string) {
   return { cx, cz, door: { x: cx + PROPERTY_SIZE.w / 2 + 1.0, z: cz } };
 }
 
-export const OUTFITS: { name: string; shirt: number; pants: number; hair?: number; shortSleeves?: boolean; shorts?: boolean; hairStyle?: 0 | 1 | 2 | 3 }[] = [
+export const OUTFITS: { name: string; shirt: number; pants: number; hair?: number; shortSleeves?: boolean; shorts?: boolean; hairStyle?: 0 | 1 | 2 | 3; top?: 3 | 7; accent?: number }[] = [
   { name: 'Alltag (orange Shirt)', shirt: 0xd9531e, pants: 0x223355 },
-  { name: 'Anzug (dunkelblau)', shirt: 0x1d2a44, pants: 0x1a2236 },
-  { name: 'Lederjacke (schwarz)', shirt: 0x151515, pants: 0x2b2b2b, hair: 0x1a1410 },
+  { name: 'Anzug (dunkelblau)', shirt: 0x1d2a44, pants: 0x1a2236, top: 3, accent: 0xeef0f2 },
+  { name: 'Lederjacke (schwarz)', shirt: 0x151515, pants: 0x2b2b2b, hair: 0x1a1410, top: 3, accent: 0x6e7466 },
   { name: 'Strandlook (gelb, kurz)', shirt: 0xe9c53a, pants: 0x3aa5c8, shortSleeves: true, shorts: true },
-  { name: 'Parka (grün)', shirt: 0x3c5a38, pants: 0x4a4030, hairStyle: 3, hair: 0x2c3e2c },
+  { name: 'Parka (grün)', shirt: 0x3c5a38, pants: 0x4a4030, hairStyle: 3, hair: 0x2c3e2c, top: 7, accent: 0xb8a988 },
   { name: 'Sportdress (rot)', shirt: 0xc9302c, pants: 0x222222, shortSleeves: true },
 ];
 

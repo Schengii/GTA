@@ -1,6 +1,6 @@
 import * as THREE from 'three';
 import { ownGeometry } from '../render/autoDispose';
-import { BODY, bodyMat, bodyGeometryFor, type BodyLook, type LegStyle, type TopStyle } from './humanBody';
+import { BODY, bodyMat, bodyGeometryFor, type BagStyle, type BodyLook, type HairStyle, type LegStyle, type TopStyle } from './humanBody';
 
 export interface Human {
   /** Äußere Gruppe: Position und Blickrichtung (rotation.y). */
@@ -25,6 +25,10 @@ export interface Human {
   wave(on: boolean): void;
   /** Rechte Hand ans Ohr (telefonieren). Wirkt bei animate(). */
   phone(on: boolean): void;
+  /** Schirm halten (0..1): rechte Hand vor der Schulter, Unterarm nach oben. Wirkt bei animate(). */
+  umbrella(k: number): void;
+  /** Gehtempo dieser Person gegenüber dem üblichen (Ältere gehen langsamer). */
+  readonly pace: number;
   /** Beide Hände vorn an Griffen in Hüfthöhe (Trage schieben, tragen): 0 = aus, 1 = fest im Griff. Wirkt bei animate(). */
   grip(k: number): void;
   /** Waffenarm waagerecht nach vorn halten (Zielen); mit `pose` beidhändiger Anschlag einer Langwaffe (Schaft an der Schulter). */
@@ -43,8 +47,7 @@ export interface Human {
  */
 export interface AimPose { armR: readonly [number, number, number]; elbowR: number; wrist: readonly [number, number, number]; armL: readonly [number, number, number]; elbowL: number; spine: number }
 
-/** Frisur: 0 kahl, 1 kurz, 2 lang, 3 Mütze. */
-export type HairStyle = 0 | 1 | 2 | 3;
+export type { HairStyle };
 
 export interface HumanOpts {
   shirt: number; pants: number; skin: number; scale?: number;
@@ -61,23 +64,53 @@ export interface HumanOpts {
   top?: TopStyle;
   accent?: number;
   legs?: LegStyle;
+  /** Körper und Gesicht, siehe `BodyLook` (Standard: schlanke Statur, mittleres Alter, ohne Bart, Brille und Tasche). */
+  female?: boolean; girth?: number; old?: boolean; beard?: boolean; glasses?: boolean; seed?: number;
+  bag?: BagStyle; bagColor?: number;
 }
 
-const SHIRTS = [0xd9531e, 0x2f6fb5, 0x3c8d4f, 0xe2b93b, 0x8a4fb0, 0xcfcfcf, 0x222222, 0xc9302c, 0x1f9aa8, 0xe58aa8];
-const PANTS = [0x223355, 0x333333, 0x5a4632, 0x4a5a6a, 0x7a7a6a, 0x2c3e2c];
-const SKINS = [0xf0c8a0, 0xd9a577, 0xa8714a, 0x7a4e2f];
-const HAIRS = [0x1a1410, 0x3b2616, 0x6b4423, 0xb98a3e, 0xc9c0b0, 0x8a2c1a, 0x222222];
-const SHOES = [0x1a1a1a, 0x3a2a1a, 0xdddddd, 0x2a3a6a, 0xa02820, 0x6b6f75, 0xc9b28a, 0xe8e4d8, 0x2f6b3a];
+const SHIRTS = [0xb5532e, 0x2f6fb5, 0x3f7a4d, 0xc2a45c, 0x6a5a78, 0xcfcfcf, 0x222222, 0xa8322c, 0x2a8290, 0xd08ca0, 0x27374f, 0x6e7466, 0xe6dfce, 0x7a8da3, 0x5b3a33, 0x4a4f57];
+const PANTS = [0x223355, 0x333333, 0x5a4632, 0x4a5a6a, 0x7a7a6a, 0x2c3e2c, 0x1b1e26, 0x3d5478, 0xa89a7c];
+const SKINS = [0xf0c8a0, 0xd9a577, 0xa8714a, 0x7a4e2f, 0xe6b48e, 0xc08a5c, 0x5c3a25];
+const HAIRS = [0x1a1410, 0x3b2616, 0x6b4423, 0xb98a3e, 0x8f7a5a, 0x8a2c1a, 0x222222, 0x4a2f1c];
+const GREYS = [0xc9c0b0, 0xa8a49c, 0xe0ddd6, 0x7d7a75];
+const SHOES = [0x1a1a1a, 0x3a2a1a, 0xdddddd, 0x3b4a5e, 0x7a3b33, 0x6b6f75, 0xc9b28a, 0xe8e4d8, 0x4b5a4a];
+const BAGS = [0x2f343c, 0x5a3b24, 0x8a2f2a, 0x2d4a66, 0x6b6a45, 0xb08a55, 0x1b1b1e];
+const HAIR_F: HairStyle[] = [2, 2, 2, 4, 4, 5, 7, 7, 1, 6, 9, 11], HAIR_M: HairStyle[] = [1, 1, 1, 8, 8, 8, 0, 3, 9, 6, 10, 4];
 const pick = <T,>(a: T[]) => a[Math.floor(Math.random() * a.length)];
+/** Weitere Merkmale aus einer schon gezogenen Zahl: kein zusätzlicher Wurf, damit der Zufallsstrom der `?seed`-Tests gleich bleibt. */
+const derive = (seed: number) => (k: number) => { const v = Math.sin(seed * 9176.3 + k * 12.9898) * 43758.5453; return v - Math.floor(v); };
+const choose = <T,>(a: T[], u: number) => a[Math.min(a.length - 1, Math.floor(u * a.length))];
 
 export function randomLook(): HumanOpts {
-  const hairStyle = pick<HairStyle>([0, 1, 1, 1, 2, 2, 3]);
-  return {
+  const first = pick<HairStyle>([0, 1, 1, 1, 2, 2, 3]);
+  const base = {
     shirt: pick(SHIRTS), pants: pick(PANTS), skin: pick(SKINS), scale: 0.95 + Math.random() * 0.15,
-    hair: hairStyle === 3 ? pick(SHIRTS) : pick(HAIRS), hairStyle, shoes: pick(SHOES),
-    shortSleeves: Math.random() < 0.45, shorts: Math.random() < 0.15,
+    hair: pick(HAIRS), shoes: pick(SHOES), shortSleeves: Math.random() < 0.45, shorts: Math.random() < 0.15,
     ...randomClothes(),
   };
+  const h = derive(base.scale), female = first === 2 ? h(1) < 0.94 : h(1) < 0.34, old = h(2) < 0.2;
+  const hairStyle = old && !female && h(4) < 0.45 ? 10 : choose(female ? HAIR_F : HAIR_M, h(3));
+  const hat = hairStyle === 3 || hairStyle === 9 || hairStyle === 11;
+  const look: HumanOpts = {
+    ...base, hairStyle, female, old, seed: h(5), hair: hat ? choose(SHIRTS, h(6)) : old ? choose(GREYS, h(6)) : base.hair,
+    scale: base.scale * (female ? 0.95 : 1), girth: (h(7) * 2 - 1) * 0.75 + (old ? 0.25 : 0), beard: !female && h(8) < 0.38, glasses: h(9) < (old ? 0.5 : 0.16),
+  };
+  if (h(10) < (old ? 0.3 : 0.12)) { look.top = 7; look.shortSleeves = look.shorts = false; } // Mantel
+  else if (female && h(11) < 0.28) { look.legs = 2; look.shorts = true; } // Rock
+  return look;
+}
+
+/** Gesicht und Statur für Leute in Uniform, fest aus einem Wert (z. B. dem Einsatzort), damit nicht alle gleich aussehen. */
+export function uniformTraits(at: number): Pick<HumanOpts, 'female' | 'seed' | 'beard' | 'girth' | 'skin'> {
+  const h = derive(at), female = h(1) < 0.35;
+  return { female, seed: h(2), beard: !female && h(3) < 0.3, girth: h(4) * 0.8 - 0.3, skin: choose(SKINS, h(5)) };
+}
+
+/** Wie `randomLook`, teils mit Rucksack, Umhänge- oder Tragetasche (Leute unterwegs). */
+export function strollLook(): HumanOpts {
+  const look = randomLook(), h = derive(look.seed ?? 0), u = h(21);
+  return { ...look, bag: u < 0.14 ? 1 : u < 0.28 ? 2 : u < 0.4 ? 3 : 0, bagColor: choose(BAGS, h(22)) };
 }
 
 /** Zufälliges Oberteil mit passender Zweitfarbe und Hosenart für Passanten. */
@@ -119,7 +152,8 @@ export function createHuman(opts: HumanOpts): Human {
   const look: BodyLook = {
     shirt: opts.shirt, pants: opts.pants, skin: opts.skin, hair: opts.hair ?? 0x2a1c12, hairStyle: opts.hairStyle ?? 1,
     shoes: opts.shoes ?? 0x1a1a1a, shortSleeves: !!opts.shortSleeves, shorts: !!opts.shorts,
-    top: opts.shortSleeves && opts.top === 3 ? 0 : opts.top ?? 0, accent: opts.accent ?? 0xf2f2f2, legs: opts.legs ?? 1,
+    top: opts.shortSleeves && (opts.top === 3 || opts.top === 7) ? 0 : opts.top ?? 0, accent: opts.accent ?? 0xf2f2f2, legs: opts.legs ?? 1,
+    female: opts.female, girth: opts.girth, old: opts.old, beard: opts.beard, glasses: opts.glasses, seed: opts.seed, bag: opts.bag, bagColor: opts.bagColor,
   };
   const body = ownGeometry(new THREE.SkinnedMesh(bodyGeometryFor(look), bodyMat));
   // Feste Hüllkugel für alle Posen (auch liegend, Arme hoch): spart die Punkt-für-Punkt-Rechnung beim ersten Zeichnen
@@ -133,6 +167,7 @@ export function createHuman(opts: HumanOpts): Human {
 
   const hand = new THREE.Group();
   hand.position.set(0, -B.foreArm - 0.04, 0.02);
+  hand.name = 'hand';
   elbowR.add(hand);
   let fallK = 0, kneelK = 0, sitK = 0;
   let swimOn = false, swimK = 0, swimLay = 0, swimPh = 0, wasSwim = false;
@@ -144,7 +179,7 @@ export function createHuman(opts: HumanOpts): Human {
     inner.rotation.x = -tip * (Math.PI / 2);
     inner.position.y = (-0.28 * buckle + 0.13 * tip) * s; // Hüfte sinkt, liegend Rücken auf dem Boden
   };
-  let gripK = 0;
+  let gripK = 0, brollyK = 0;
   let aimPose: AimPose | null = null;
   let aim = false, crouchK = 0, wasCrouched = false, handsK = 0, waving = false, wavePhase = 0, reloadK = 0, calling = false;
   let phase = Math.random() * Math.PI * 2, idle = Math.random() * 10;
@@ -152,6 +187,10 @@ export function createHuman(opts: HumanOpts): Human {
   // Eigenart je Figur: Haltung, Armschwung, Federung, Schrittweite, Abstand der Arme; so gehen nicht alle im Gleichschritt
   const r = () => Math.random();
   const gait = { posture: (r() - 0.4) * 0.09, arm: 0.75 + r() * 0.5, bounce: 0.7 + r() * 0.6, stride: 0.9 + r() * 0.2, armOut: 0.06 + r() * 0.05, sway: 0.6 + r() * 0.8 };
+  if (opts.old) { gait.posture += 0.15; gait.stride *= 0.8; gait.arm *= 0.65; gait.bounce *= 0.6; }
+  if (opts.female) { gait.sway *= 1.5; gait.armOut -= 0.015; }
+  if ((opts.girth ?? 0) > 0.3) { gait.sway *= 1.3; gait.armOut += 0.05; }
+  const pace = opts.old ? 0.7 : (opts.girth ?? 0) > 0.5 ? 0.9 : 1;
   /** Geglättetes Tempo: Beine laufen weich an und kommen weich zum Stehen. */
   let cur = 0;
   // Ruhehaltung im Stand: wechselt alle paar Sekunden (Gewicht verlagern, Arme verschränken, Uhr, Hände hinterm Rücken, Hände an der Hüfte)
@@ -169,7 +208,7 @@ export function createHuman(opts: HumanOpts): Human {
   const pose: Pose = [...POSES[0]];
   let poseIdx = 0, poseT = 2 + r() * 6, lookT = 1 + r() * 3, lookYaw = 0, lookCur = 0;
   return {
-    group,
+    group, pace,
     animate(speed: number, dt: number) {
       const k = 1 - Math.exp(-dt * 7);
       cur += (speed - cur) * k;
@@ -215,7 +254,7 @@ export function createHuman(opts: HumanOpts): Human {
       armL.rotation.y = 0; armR.rotation.y = 0; // Drehung um die Oberarmachse nur aus Ruhehaltung oder Anschlag
       const free = !aim && gripK <= 0 && handsK <= 0 && !waving && !calling && reloadK <= 0 && crouchK <= 0 && kneelK <= 0 && sitK <= 0 && fallK <= 0;
       if (free && v < 0.05) {
-        if ((poseT -= dt) <= 0) { poseT = 4 + r() * 8; poseIdx = r() < 0.4 ? 0 : 1 + Math.floor(r() * (POSES.length - 1)); }
+        if ((poseT -= dt) <= 0) { poseT = 4 + r() * 8; poseIdx = r() < 0.4 ? 0 : 1 + Math.floor(r() * (look.bag === 3 ? 2 : POSES.length - 1)); } // mit Tragetasche nur das Gewicht verlagern
       } else { poseIdx = 0; }
       const pk = 1 - Math.exp(-dt * 3.5), tgt = POSES[poseIdx];
       for (let i = 0; i < pose.length; i++) pose[i] += (tgt[i] - pose[i]) * pk;
@@ -272,6 +311,10 @@ export function createHuman(opts: HumanOpts): Human {
         armL.rotation.z = mix(armL.rotation.z, 0.1); armR.rotation.z = mix(armR.rotation.z, -0.1);
         elbowL.rotation.x = mix(elbowL.rotation.x, -0.95); elbowR.rotation.x = mix(elbowR.rotation.x, -0.95);
         spine.rotation.y *= 1 - g; spine.rotation.x += 0.08 * g;
+      }
+      if (brollyK > 0) { // Schirm: Oberarm am Körper, Unterarm nach oben
+        const mix = (a: number, b: number) => a * (1 - brollyK) + b * brollyK;
+        armR.rotation.set(mix(armR.rotation.x, -0.3), mix(armR.rotation.y, 0), mix(armR.rotation.z, 0.02)); elbowR.rotation.x = mix(elbowR.rotation.x, -2.1);
       }
       if (waving) { wavePhase += dt * 9; armR.rotation.x = -2.5; armR.rotation.z = -0.3 + Math.sin(wavePhase) * 0.4; elbowR.rotation.x = -0.4; }
       if (calling && handsK <= 0) { armR.rotation.x = -0.55; armR.rotation.z = -0.35; elbowR.rotation.x = -2.35; headJ.rotation.z = 0.12; } // Hand ans Ohr, Kopf leicht geneigt
@@ -355,6 +398,7 @@ export function createHuman(opts: HumanOpts): Human {
       if (instant && !on && wasSwim) { swimK = 0; swimLay = 0; wasSwim = false; inner.rotation.x = 0; inner.position.set(0, 0, 0); }
     },
     phone(on: boolean) { calling = on; },
+    umbrella(k: number) { brollyK = Math.max(0, Math.min(1, k)); },
     grip(k: number) { gripK = Math.max(0, Math.min(1, k)); },
     reload(progress: number) { reloadK = Math.max(0, Math.min(1, progress)); },
     crouch(k: number) { crouchK = Math.max(0, Math.min(1, k)); },

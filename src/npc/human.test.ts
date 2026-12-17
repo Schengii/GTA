@@ -1,6 +1,6 @@
 import { describe, it, expect } from 'vitest';
 import * as THREE from 'three';
-import { createHuman, randomLook } from './human';
+import { createHuman, randomLook, strollLook, uniformTraits } from './human';
 import { BODY, BONE } from './humanBody';
 import { AIM_POSES, weaponMesh } from '../combat/models';
 
@@ -124,18 +124,18 @@ describe('Figur: Nachladen', () => {
     h.kneel(0); h.handsUp(0); h.animate(0, 0.016);
     expect(Math.abs(bones()[1].y - head0)).toBeLessThan(0.05);
   });
-  it('Kleidungsmuster: Oberteil nur auf Rumpf und Ärmeln, Haut und Schuhe ohne Muster, gleiche Dreiecke wie ohne', () => {
+  it('Kleidungsmuster: Oberteil nur auf Rumpf und Ärmeln, Haut und Schuhe ohne Muster, das eingesteckte Hemd hat einen Kragen', () => {
     const plain = createHuman({ shirt: 0x2f6fb5, pants: 0x223355, skin: 0xf0c8a0, shortSleeves: true });
     const shirt = createHuman({ shirt: 0x2f6fb5, pants: 0x223355, skin: 0xf0c8a0, shortSleeves: true, top: 2, accent: 0xffffff, legs: 0 });
     const g = (h: ReturnType<typeof createHuman>) => meshes(h)[0].geometry;
-    expect(g(shirt).attributes.position.count).toBe(g(plain).attributes.position.count);
+    expect(g(shirt).attributes.position.count).toBeGreaterThan(g(plain).attributes.position.count);
     const cl = g(shirt).getAttribute('aCloth'), pos = g(shirt).attributes.position;
     const codes = new Set<number>();
     let headCode = -1;
     for (let i = 0; i < cl.count; i++) { codes.add(Math.round(cl.getX(i))); if (pos.getY(i) > 1.5) headCode = Math.max(headCode, Math.round(cl.getX(i))); }
     expect([...codes].sort((a, b) => a - b)).toEqual([0, 2, 12, 20, 30]); // Haut/Schuhe, Hemd, Ärmel, Jeansbeine, Jeansbecken
     expect(headCode).toBe(0);
-    for (let k = 0; k < 20; k++) { const l = randomLook(); expect(l.top).toBeGreaterThanOrEqual(0); expect(l.top).toBeLessThanOrEqual(5); }
+    for (let k = 0; k < 20; k++) { const l = randomLook(); expect(l.top).toBeGreaterThanOrEqual(0); expect(l.top).toBeLessThanOrEqual(7); }
   });
 });
 
@@ -198,5 +198,25 @@ describe('Figur: natürlicher Gang', () => {
     for (let i = 0; i < 50; i++) for (const h of all) h.animate(1.5, 0.03);
     const legs = all.map((h) => h.group.getObjectByName('legL')!.rotation.x);
     expect(Math.max(...legs) - Math.min(...legs)).toBeGreaterThan(0.001);
+  });
+});
+
+describe('Vielfalt der Passanten', () => {
+  it('mischt Frisuren, Alter, Statur, Kleidung und Taschen; Widersprüche kommen nicht vor', () => {
+    const ls = Array.from({ length: 600 }, () => strollLook());
+    const share = (f: (l: (typeof ls)[0]) => boolean) => ls.filter(f).length / ls.length;
+    expect(new Set(ls.map((l) => l.hairStyle)).size).toBe(12);
+    expect(share((l) => !!l.female)).toBeGreaterThan(0.35); expect(share((l) => !!l.female)).toBeLessThan(0.65);
+    for (const f of [(l: (typeof ls)[0]) => !!l.old, (l: (typeof ls)[0]) => l.bag === 1, (l: (typeof ls)[0]) => l.bag === 3, (l: (typeof ls)[0]) => l.top === 7, (l: (typeof ls)[0]) => l.legs === 2, (l: (typeof ls)[0]) => !!l.beard]) expect(share(f)).toBeGreaterThan(0.02);
+    expect(ls.some((l) => l.female && l.beard)).toBe(false);
+    expect(ls.some((l) => l.top === 7 && l.shortSleeves)).toBe(false);
+    expect(uniformTraits(3.7)).toEqual(uniformTraits(3.7));
+  });
+
+  it('Ältere gehen langsamer, der Schirm hebt die rechte Hand vor die Schulter', () => {
+    expect(createHuman({ shirt: 1, pants: 2, skin: 3, old: true }).pace).toBeLessThan(0.8);
+    const h = createHuman({ shirt: 1, pants: 2, skin: 3 }), y = () => { h.group.updateMatrixWorld(true); return h.group.getObjectByName('hand')!.getWorldPosition(new THREE.Vector3()).y; };
+    h.umbrella(1); h.animate(0, 0.016); expect(y()).toBeGreaterThan(1.15);
+    h.umbrella(0); h.animate(0, 0.016); expect(y()).toBeLessThan(1.0);
   });
 });
