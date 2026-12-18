@@ -16,6 +16,8 @@ import { RAMP_H, RAMP_LEN, rampAt } from '../world/ramps';
 export const AIR_GRAVITY = 14;
 /** Ab dieser Sinkgeschwindigkeit (m/s) zählt eine Landung als Aufprall (`lastImpact`). */
 export const HARD_LANDING = 9;
+/** Fahrzeuge länger als so (m) fahren immer durch weiche Hindernisse. */
+const SOFT_ALWAYS_LENGTH = 6.5;
 /** Ab diesem Tempo (m/s) fährt ein Wagen durch Leitkegel und Schildermasten hindurch; jedes umgeworfene Teil kostet `SOFT_DRAG` des Tempos. */
 export const SOFT_MIN_SPEED = 2, SOFT_DRAG = 0.94;
 import type { ChunkManager } from '../world/chunkManager';
@@ -258,6 +260,8 @@ export class Vehicle {
   private rampVy = 0;
   /** Wird von der Verkehrs-KI gesteuert (nicht von main.ts bewegt). */
   aiControlled = false;
+  /** Restzeit (s), in der der Wagen durch kleine feste Hindernisse fährt (KI-Ausweg aus dem Festfahren, `TrafficAI`). */
+  ghostT = 0;
   /** Darf entfernt werden, wenn weit weg und ohne Fahrer. */
   disposable = false;
   /** Hängt am Abschleppwagen: wird von dessen Animation geführt, Zusammenstöße schieben nur die anderen (und nie den Abschleppwagen). */
@@ -1365,9 +1369,10 @@ export class Vehicle {
     const s = Math.sin(this.heading), c = Math.cos(this.heading);
     const r = this.spec.width * 0.5;
     // Ab Schritttempo fährt der Wagen durch Leitkegel und Schildermasten hindurch (sonst schiebt er sich daran entlang)
-    const soft = Math.hypot(this.vx, this.vz) > SOFT_MIN_SPEED ? this.softHits : undefined, had = this.softHits.size;
+    // KI-Wagen und lange Fahrzeuge (Busse, LKW) fahren auch langsam hindurch: sonst bleiben sie beim Anfahren und an Haltestellen an Kegeln und Schildermasten hängen
+    const soft = Math.hypot(this.vx, this.vz) > SOFT_MIN_SPEED || this.aiControlled || this.spec.length > SOFT_ALWAYS_LENGTH ? this.softHits : undefined, had = this.softHits.size;
     for (const off of [this.spec.length * 0.3, 0, -this.spec.length * 0.3]) {
-      const push = world.pushOutCircle(this.x + s * off, this.z + c * off, r, this.group.position.y, soft);
+      const push = world.pushOutCircle(this.x + s * off, this.z + c * off, r, this.group.position.y, soft, this.ghostT > 0);
       if (!push) continue;
       this.x += push.x;
       this.z += push.z;

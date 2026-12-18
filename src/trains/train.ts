@@ -6,9 +6,10 @@ import { HeadBeam } from './headBeam';
 import { LOOK_AHEAD, blockerRoom, obstacleSpeed, type Blocker } from './obstacles';
 import { ownGeometry } from '../render/autoDispose';
 import { extrudeY, extrudeZ, merge, nosePlan, rod, roofProfile, taperZ, vbox, vcyl, type Geo } from '../render/vcGeo';
-import { CELL } from '../world/dims';
+import { CELL, ROAD } from '../world/dims';
+import type { Collider } from '../world/city';
 import { CrossingGate } from './crossing';
-import { laneAt, RAIL_H, RAIL_I0, RAIL_I1, RAIL_TOP, RAIL_Z, RAIL2_DZ, SERVICES, STATIONS, nextOnService, serviceDest, type Service, gapX, mergeRailState, railState, stationX } from '../world/rail';
+import { laneAt, GATE_DZ, crossingTracks, RAIL_H, RAIL_I0, RAIL_I1, RAIL_TOP, RAIL_Z, RAIL2_DZ, SERVICES, STATIONS, nextOnService, serviceDest, type Service, gapX, mergeRailState, railState, stationX } from '../world/rail';
 import type { Vehicle } from '../vehicles/vehicle';
 
 /** Wagenlängen: Endwagen mit Führerstand, Mittelwagen. Zusammen 45 m, passt in einen Bahnsteigblock (48 m). */
@@ -308,7 +309,7 @@ export class TrainSystem {
    * @param track 0 = erstes Gleis (RAIL_Z), jedes weitere RAIL2_DZ weiter südlich
    * @param start Bahnhof, an dem der Zug anfängt (Zug 2 startet am anderen Ende und fährt entgegen)
    */
-  constructor(private scene: THREE.Scene, track = 0, start = 1) {
+  constructor(private scene: THREE.Scene, track = 0, start = 1, private extra: Collider[] = []) {
     this.track = track; this.trackZ = RAIL_Z + track * RAIL2_DZ;
     this.service = SERVICES[track] ?? SERVICES[0];
     const stops = this.service.stops;
@@ -443,11 +444,20 @@ export class TrainSystem {
   private blockHornCd = 0;
   /** Je Bild vor `update`: Fahrzeuge und Spielfigur zu Fuß im Schlauch voraus suchen. */
   watch(vehicles: readonly Vehicle[], foot: { x: number; z: number } | null) {
+    this.seen = vehicles;
     const lead = this.cars[this.dir > 0 ? this.cars.length - 1 : 0], front = lead.x + this.dir * lead.spec.length / 2;
     const items: Blocker[] = [];
     for (const v of vehicles) if (!v.staged && Math.abs(v.z - this.trackZ) < 12 && Math.abs(v.x - front) < LOOK_AHEAD + 20) items.push({ x: v.x, z: v.z, hl: v.spec.length / 2, hw: v.spec.width / 2, speed: Math.abs(v.speed) });
     if (foot) items.push({ x: foot.x, z: foot.z, hl: 0.3, hw: 0.3, speed: Infinity });
     this.blockRoom = blockerRoom(front, this.dir, this.trackZ, items, WIDTH / 2);
+  }
+
+  private seen: readonly Vehicle[] = [];
+  /** Steht ein Fahrzeug im Übergang (zwischen den Schranken)? Dann bleiben die Ausfahrt-Schranken offen. */
+  private vehiclesIn(k: number): boolean {
+    const xc = gapX(k), ts = crossingTracks(k);
+    if (!ts.length) return false;
+    return this.seen.some((v) => !v.staged && Math.abs(v.x - xc) < ROAD / 2 + v.spec.width && v.z > ts[0] - GATE_DZ - v.spec.length / 2 && v.z < ts[ts.length - 1] + GATE_DZ + v.spec.length / 2);
   }
 
   private closedFor(k: number): boolean {
@@ -520,9 +530,9 @@ export class TrainSystem {
     const k0 = Math.round((px - gapX(0)) / CELL);
     for (let k = k0 - 5; k <= k0 + 5; k++) {
       if (this.track !== 0 || k < RAIL_I0 || k > RAIL_I1 || this.crossings.has(k) || Math.abs(RAIL_Z - pz) > 320) continue;
-      this.crossings.set(k, new CrossingGate(k, this.scene)); // Index RAIL_I1: dort quert nur noch die Ringbahn (Gleis 2)
+      this.crossings.set(k, new CrossingGate(k, this.scene, this.extra)); // Index RAIL_I1: dort quert nur noch die Ringbahn (Gleis 2)
     }
-    for (const c of this.crossings.values()) c.update(dt, railState.closed.has(c.k), this.blink);
+    for (const c of this.crossings.values()) c.update(dt, railState.closed.has(c.k), this.blink, this.vehiclesIn(c.k));
     // Hinderniswarnung: Dauerton, solange ein Hindernis voraus den Zug bremst oder festhält
     this.blockHornCd -= dt;
     if (this.blockRoom < 140 && this.speed > 0.5 && this.blockHornCd <= 0) { this.onHorn?.(this.x + this.dir * HALF_SPAN, this.trackZ); this.blockHornCd = 3.5; }

@@ -6,7 +6,7 @@ import { rod, vbox, vcyl, type Geo } from '../render/vcGeo';
 import {
   BOILER, CABINET, CHIMNEY, COAL, CONTROL, FENCE, GATE, GUARDHOUSE, HALL, PYLONS, STAFF_PARKING, TANKS, TOWERS, TRANSFORMERS, type Block,
 } from '../world/powerPlant';
-import { PLANT, plantY } from '../world/terrain';
+import { PLANT, plantY, terrainHeight } from '../world/terrain';
 
 const CONCRETE = 0xb6b9bd, BRICK = 0x9a5a44, DARK = 0x3d4148, STEEL = 0x70767e, RED = 0xc0392b, WHITE = 0xe9ecef, COPPER = 0xb87333, YELLOW = 0xf2c230;
 const ASPHALT = 0x45484d, COALBLACK = 0x17181a, PANEL = 0x7d8791, PIPE = 0x9aa3ab, ROOF = 0x2e3238, GREEN = 0x3f7d55;
@@ -153,15 +153,17 @@ export function buildPlant(): { far: Geo[]; near: Geo[] } {
   for (let k = -2; k <= 2; k++) block(0.12, 0.12, 0.06, CABINET.x + k * 0.22, CABINET.z + 0.43, k % 2 ? RED : GREEN, 1.85);
   // Strommasten mit Leitungen bis zum Stadtrand
   out = far;
-  const top = y + 22;
+  const gy = (p: { x: number; z: number }) => Math.max(0, terrainHeight(p.x, p.z)); // Masten stehen auf dem Gelände, nicht auf der Werkshöhe
   for (const p of PYLONS) {
-    for (const [sx, sz] of [[-1, -1], [1, -1], [-1, 1], [1, 1]]) out.push(rod(p.x + sx * 1.6, y - 1, p.z + sz * 1.6, p.x + sx * 0.3, top, p.z + sz * 0.3, 0.14, STEEL));
-    for (const h of [8, 15]) out.push(vbox(3.2 - h * 0.12, 0.15, 3.2 - h * 0.12, p.x, y + h, p.z, STEEL));
+    const b = gy(p), top = b + 22;
+    for (const [sx, sz] of [[-1, -1], [1, -1], [-1, 1], [1, 1]]) out.push(rod(p.x + sx * 1.6, b - 1, p.z + sz * 1.6, p.x + sx * 0.3, top, p.z + sz * 0.3, 0.14, STEEL));
+    for (const h of [8, 15]) out.push(vbox(3.2 - h * 0.12, 0.15, 3.2 - h * 0.12, p.x, b + h, p.z, STEEL));
     out.push(vbox(0.3, 0.3, 9, p.x, top, p.z, STEEL));
   }
-  const ends = [{ x: PYLONS[1].x - 55, z: PYLONS[1].z, y: y + 14 }, ...[...PYLONS].reverse().map((p) => ({ x: p.x, z: p.z, y: top })), { x: x0, z: tz, y: y + 7 }];
+  const last = PYLONS[PYLONS.length - 1];
+  const ends = [{ x: last.x - 40, z: last.z, y: gy(last) + 12 }, ...[...PYLONS].reverse().map((p) => ({ x: p.x, z: p.z, y: gy(p) + 22 })), { x: x0, z: tz, y: y + 7 }];
   for (let i = 0; i < ends.length - 1; i++) for (const dz of [-4, 0, 4]) {
-    const p = ends[i], q = ends[i + 1], mx = (p.x + q.x) / 2, my = (p.y + q.y) / 2 - 1.2, mz = (p.z + q.z) / 2 + dz;
+    const p = ends[i], q = ends[i + 1], span = Math.hypot(q.x - p.x, q.z - p.z), mx = (p.x + q.x) / 2, my = (p.y + q.y) / 2 - Math.max(1.2, span * span * 0.00026), mz = (p.z + q.z) / 2 + dz;
     out.push(rod(p.x, p.y, p.z + dz, mx, my, mz, 0.05, DARK, 4), rod(mx, my, mz, q.x, q.y, q.z + dz, 0.05, DARK, 4));
   }
   return { far, near };

@@ -31,16 +31,29 @@ export const windUniform = { value: 0.35 };
 /** Blickziel der Kamera (Kopf der Figur bzw. Fahrzeug): Baumkronen dazwischen werden durchsichtig. */
 export const crownFocus = { value: new THREE.Vector3(0, -1e4, 0) };
 
-/** Laub, das zwischen Kamera und `crownFocus` liegt, gerastert ausblenden (Schatten bleiben). */
-export function patchCrownMaterial(mat: THREE.MeshLambertMaterial) {
+/** Wertrauschen in 3D (0..1), für Laub und Rinde. */
+const NOISE3_GLSL = /* glsl */ `
+float tHash3(vec3 p) { return fract(sin(dot(p, vec3(127.1, 311.7, 74.7))) * 43758.5453); }
+float tNoise3(vec3 p) {
+  vec3 i = floor(p), f = fract(p); f = f * f * (3.0 - 2.0 * f);
+  return mix(mix(mix(tHash3(i), tHash3(i + vec3(1, 0, 0)), f.x), mix(tHash3(i + vec3(0, 1, 0)), tHash3(i + vec3(1, 1, 0)), f.x), f.y),
+             mix(mix(tHash3(i + vec3(0, 0, 1)), tHash3(i + vec3(1, 0, 1)), f.x), mix(tHash3(i + vec3(0, 1, 1)), tHash3(i + vec3(1, 1, 1)), f.x), f.y), f.z);
+}`;
+
+/**
+ * Bäume: Laub, das zwischen Kamera und `crownFocus` liegt, gerastert ausblenden (Schatten bleiben). `kind`: Laub und
+ * Nadeln bekommen Blattbüschel, Schatten im Inneren und ausgefranste Ränder, die Rinde Furchen.
+ */
+export function patchCrownMaterial(mat: THREE.MeshLambertMaterial, kind: 'leaf' | 'pine' | 'bark' = 'leaf') {
   mat.onBeforeCompile = (shader) => {
     shader.uniforms.uFocus = crownFocus;
     shader.uniforms.uTime = waterTime;
     shader.uniforms.uWind = windUniform;
     shader.vertexShader = shader.vertexShader
-      .replace('#include <common>', '#include <common>\nvarying vec3 vLeafPos;\nuniform float uTime;\nuniform float uWind;')
+      .replace('#include <common>', '#include <common>\nvarying vec3 vLeafPos;\nvarying vec3 vLocal;\nuniform float uTime;\nuniform float uWind;')
       // Wind: Krone wiegt sich, oben stärker als unten; Phase je Baum aus der Lage, damit nicht alle im Takt schwingen
       .replace('#include <begin_vertex>', `#include <begin_vertex>
+        vLocal = position;
         {
           #ifdef USE_INSTANCING
             vec3 root = instanceMatrix[3].xyz;
@@ -60,7 +73,7 @@ export function patchCrownMaterial(mat: THREE.MeshLambertMaterial) {
         #endif
         vLeafPos = (modelMatrix * leaf4).xyz;`);
     shader.fragmentShader = shader.fragmentShader
-      .replace('#include <common>', '#include <common>\nvarying vec3 vLeafPos;\nuniform vec3 uFocus;')
+      .replace('#include <common>', '#include <common>\nvarying vec3 vLeafPos;\nvarying vec3 vLocal;\nuniform vec3 uFocus;' + NOISE3_GLSL)
       .replace('#include <clipping_planes_fragment>', `#include <clipping_planes_fragment>
         {
           vec3 ray = uFocus - cameraPosition;
@@ -70,9 +83,28 @@ export function patchCrownMaterial(mat: THREE.MeshLambertMaterial) {
           float hide = 1.0 - smoothstep(4.0, 4.5, length(vLeafPos - cameraPosition));
           if (t > 0.0 && t < 0.93) hide = max(hide, 1.0 - smoothstep(1.9, 2.15, length(vLeafPos - cameraPosition - ray * t)));
           if (hide >= 0.999 || hide > fract(52.9829189 * fract(dot(gl_FragCoord.xy, vec2(0.06711056, 0.00583715))))) discard;
+        }`)
+      .replace('#include <color_fragment>', kind === 'bark' ? `#include <color_fragment>
+        { // Rinde: senkrechte Furchen, unten dunkler und moosig
+          float a = atan(vLocal.x, vLocal.z), fur = tNoise3(vec3(a * 2.5, vLocal.y * 1.6, 0.0)) * 0.6 + tNoise3(vec3(a * 7.0, vLocal.y * 4.0, 3.0)) * 0.4;
+          diffuseColor.rgb *= 0.62 + 0.55 * fur;
+          diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.2, 0.26, 0.12), 0.35 * smoothstep(0.7, 0.0, vLocal.y));
+        }` : `#include <color_fragment>
+        { // Blattbüschel, helle Spitzen, Schatten unten und im Inneren der Krone
+          float n = tNoise3(vLocal * ${kind === 'pine' ? '4.5' : '2.6'}) * 0.6 + tNoise3(vLocal * 8.0 + 7.0) * 0.4;
+          float lit = smoothstep(${kind === 'pine' ? '1.6, 5.8' : '2.0, 5.2'}, vLocal.y);
+          diffuseColor.rgb *= (0.5 + 0.55 * lit) * (0.62 + 0.62 * n);
+          diffuseColor.rgb += vec3(0.05, 0.07, 0.0) * smoothstep(0.62, 0.85, n) * lit;
+        }`)
+      .replace('#include <normal_fragment_maps>', kind === 'bark' ? '#include <normal_fragment_maps>' : `#include <normal_fragment_maps>
+        { // ausgefranster Umriss: am Rand der Krone fallen Lücken zwischen den Blättern
+          float rim = 1.0 - abs(dot(normal, normalize(vViewPosition)));
+          float gap = tNoise3(vLocal * ${kind === 'pine' ? '6.0' : '4.2'} + 11.0);
+          float edge = ${kind === 'pine' ? '0.62' : '0.5'};
+          if (rim > edge && gap < (rim - edge) * ${kind === 'pine' ? '1.3' : '1.9'}) discard;
         }`);
   };
-  mat.customProgramCacheKey = () => 'gta-crown';
+  mat.customProgramCacheKey = () => 'gta-crown-' + kind;
   return mat;
 }
 
@@ -672,6 +704,11 @@ export function patchAsphaltMaterial(mat: THREE.MeshLambertMaterial) {
       float cr = abs(vnoise(vWPos.xz * 0.45) - 0.5);
       diffuseColor.rgb *= 1.0 - (1.0 - smoothstep(0.0, 0.018, cr)) * 0.28 * k * step(0.45, vnoise(vWPos.xz * 0.07));
       diffuseColor.rgb *= 1.0 - smoothstep(0.72, 0.9, vnoise(vWPos.xz * 0.8 + 31.0)) * 0.18 * k;
+      // Reifenspuren: dunklere, leicht polierte Fahrstreifen in jeder Spur (Spurmitte 3,5 m neben der Straßenmitte, Räder ±0,8 m), nicht auf Kreuzungen
+      vec2 rq = abs(mod(vWPos.xz, 62.0) - 55.0);
+      float ro = rq.x < 7.0 && rq.y > 7.5 ? rq.x : rq.y < 7.0 && rq.x > 7.5 ? rq.y : 9.0;
+      float tyre = exp(-pow((abs(ro - 3.5) - 0.8) / 0.32, 2.0)) * (0.6 + 0.4 * vnoise(vWPos.xz * vec2(0.9, 0.3)));
+      diffuseColor.rgb *= 1.0 - 0.1 * tyre;
       // Regen: nasser, dunkler Asphalt mit spiegelnden Pfützen
       vec2 pp = vWPos.xz * 0.2, pi = floor(pp), pf = fract(pp);
       pf = pf * pf * (3.0 - 2.0 * pf);
@@ -753,6 +790,15 @@ export function patchSidewalkMaterial(mat: THREE.MeshLambertMaterial) {
         diffuseColor.rgb *= mix(1.0, 0.76, uWet);
         gGlow += vec3(1.0, 0.82, 0.58) * lampPool(vWPos.xz) * (0.24 + uWet * 0.2); // Laternenlicht auf dem Gehweg, nass heller (heller Belag: schwächer als auf Asphalt)
         gWet += wetSheen(vWPos, uWet * 0.035 * (1.0 - line * 0.6) * (1.0 - 0.6 * uNight), HORIZON_C); // nasse Platten glänzen, Fugen kaum
+        // flache Pfützen in Plattenmulden und an der Rinne vor dem Bordstein (seltener als auf der Fahrbahn)
+        if (uWet > 0.05) {
+          float sp = smoothstep(0.66, 0.78, vnoise(vWPos.xz * 0.33 + 17.0)) + (1.0 - smoothstep(0.3, 0.9, e)) * smoothstep(0.55, 0.7, vnoise(vWPos.xz * 0.5 + 3.0));
+          sp = clamp(sp, 0.0, 1.0) * uWet * k;
+          diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.16, 0.18, 0.21), sp * 0.55);
+          vec3 sV = normalize(cameraPosition - vWPos);
+          gRefl += skyReflect(reflect(-sV, vec3(0.0, 1.0, 0.0))) * (0.03 + 0.97 * pow(1.0 - clamp(sV.y, 0.0, 1.0), 5.0)) * sp * 0.5;
+          gGlow += vec3(1.0, 0.82, 0.58) * lampPool(vWPos.xz) * sp * 0.6;
+        }
       } else {
         float al = abs(vWN.x) > 0.5 ? vWPos.z : vWPos.x; // Bordstein-Seite: gleicher Granit, nach unten schmutzig
         diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.5, 0.5, 0.49), 0.6) * mix(0.75, 1.15, smoothstep(0.0, 0.2, vWPos.y));
@@ -1056,6 +1102,16 @@ export function patchRailMaterial(mat: THREE.MeshLambertMaterial) {
  */
 export function patchPropMaterial(mat: THREE.MeshLambertMaterial) {
   return patch(mat, 'gta-prop', /* glsl */ `
+    if (abs(vBS.x - 1.03) < 0.004 && abs(vBS.y - 1.2) < 0.004) { // Plakatband der Litfaßsäule (world/streetFurniture.ts): fünf Plakate mit Kopf, Bild und Zeilen
+      float pa = (atan(vWPos.z - vBC.z, vWPos.x - vBC.x) / 6.2832 + 0.5) * 5.0, pu = fract(pa), pv = (vWPos.y - vBC.y) / 1.2;
+      float ph = hash21(floor(pa) + vBC.xz);
+      vec3 pc = 0.35 + 0.6 * cos(6.2832 * (ph + vec3(0.0, 0.33, 0.67)));
+      vec3 col = mix(pc, vec3(0.93, 0.9, 0.82), step(0.5, fract(ph * 7.0)) * step(pv, 0.62));
+      col = mix(col, vec3(0.08), step(0.82, pv) * step(pv, 0.92) * step(0.1, pu) * step(pu, 0.9) * step(0.4, hash21(vec2(floor(pu * 12.0), ph)))); // Titelzeile
+      col = mix(col, pc * 0.45, (1.0 - smoothstep(0.17, 0.2, length(vec2(pu - 0.5, (pv - 0.5) * 0.9)))) * step(pv, 0.75));
+      col = mix(col, vec3(0.12), step(0.12, pv) * step(pv, 0.3) * step(0.15, pu) * step(pu, 0.85) * step(0.45, fract((pv - 0.12) * 16.7)) * 0.7);
+      diffuseColor.rgb = mix(col, vec3(0.85, 0.82, 0.74), step(0.94, abs(pu - 0.5) * 2.0));
+    }
     if (vWN.y > 0.7 && min(vBS.x, vBS.z) > 2.0) {
       float lum = dot(diffuseColor.rgb, vec3(0.2126, 0.7152, 0.0722));
       diffuseColor.rgb *= min(1.0, (0.34 + 0.22 * smoothstep(0.34, 1.0, lum)) / max(lum, 0.01)); // 0,34 entspricht etwa dem Gehweg
@@ -1067,6 +1123,11 @@ export function patchPropMaterial(mat: THREE.MeshLambertMaterial) {
         diffuseColor.rgb *= 1.0 - 0.2 * min(step(g.x, 0.025) + step(g.y, 0.025), 1.0) * near;
       }
       if (vWPos.y < 1.0) gGlow += diffuseColor.rgb * vec3(1.0, 0.82, 0.58) * lampPool(vWPos.xz) * 0.7; // Laternenlicht wie auf dem Gehweg daneben
+    }
+    // nasse Beläge (Busspur, Radstreifen, Flächen): dunkler und im flachen Blick glänzend; Markierungen ohne Höhe haben keine brauchbare Normale (nach dem Helligkeitsausgleich, der die Abdunklung sonst aufhebt)
+    if (uWet > 0.01 && (vBS.y < 0.05 || (vWN.y > 0.7 && min(vBS.x, vBS.z) > 2.0))) {
+      diffuseColor.rgb *= mix(1.0, 0.74, uWet);
+      gWet += wetSheen(vWPos, uWet * 0.06 * (1.0 - 0.6 * uNight), HORIZON_C);
     }
   `);
 }

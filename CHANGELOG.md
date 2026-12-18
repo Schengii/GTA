@@ -4,6 +4,20 @@ Format nach [Keep a Changelog](https://keepachangelog.com/de/1.1.0/). Versionen 
 
 ## [Unreleased]
 
+### Straßen und Details
+- Richtungspfeile vor jeder Kreuzung, passend zu den erlaubten Abbiegungen (Einbahnstraßen, Sackgassen).
+- Straßenabläufe am Bordstein und Kanaldeckel in der Spur, Reifenspuren im Asphalt.
+- Litfaßsäulen tragen fünf Plakate mit Titel, Bild und Textzeilen statt eines einfarbigen Bands.
+- Budget des Start-Bundles von 800 auf 900 kB angehoben (Stand 799,7 kB).
+
+### Regen
+- Regen als schräge, weiche Striche (Wind, Tiefe, nachts dunkler) mit kleinen Spritzern am Boden; Bewegung im Shader statt je Bild auf der CPU.
+- Flache Pfützen auf dem Gehweg und an der Rinne, nasse Busspuren und Bodenflächen werden dunkler und glänzen.
+
+### Bäume
+- Laubkronen aus mehr Ballen mit weichem Licht statt harter Vielecke, Blattstruktur, Schatten im Inneren und ausgefranste Ränder; Tannen mit Zweigkränzen; Rinde mit Furchen und Moos am Fuß.
+- Jeder Baum ist anders gedreht und etwas anders gewachsen.
+
 ### Menschen
 - Natürlichere Körper: geformter Rumpf mit Schultern, die in die Arme übergehen, Waden, Hüfte; schmale bis füllige Statur.
 - Gesichter mit geformtem Kopf, Nase und Kiefer, mandelförmigen Augen, die blinzeln und den Blick wandern lassen, Brauen in Haarfarbe, Bärten, Brillen und Altersfalten.

@@ -1,3 +1,4 @@
+import type { Collider } from './city';
 import { describe, expect, it } from 'vitest';
 import * as THREE from 'three';
 import { Mesher, straightX } from '../render/mesher';
@@ -106,20 +107,37 @@ describe('Bahnübergang', () => {
     expect(bad).toEqual([]);
     expect(inCrossing(gapX(1), RAIL_Z)).toBe(true);
   });
-  it('die Schranke deckt die ankommende Fahrspur, blinkt zuerst und senkt sich dann', () => {
+  it('vier Schranken decken beide Fahrspuren auf beiden Seiten, blinken zuerst und senken sich dann', () => {
     expect(GATE_LEN).toBeGreaterThan(ROAD / 2 - 0.3);
     const g = new CrossingGate(3, new THREE.Scene());
+    expect(g.arms.length).toBe(4);
     expect(g.angle).toBe(GATE_OPEN);
     g.update(0.5, true, 0);
     expect(g.angle).toBe(GATE_OPEN);
-    for (let n = 0; n < 100; n++) g.update(0.05, true, n * 0.05);
-    expect(g.angle).toBe(0);
+    for (let n = 0; n < 200; n++) g.update(0.05, true, n * 0.05);
+    expect(g.angle).toBe(0); expect(g.exitAngle).toBe(0);
     g.group.updateMatrixWorld(true);
     const tip = g.arms.map((a) => a.localToWorld(new THREE.Vector3(GATE_LEN, 0, 0)));
-    expect(tip[0].x).toBeGreaterThan(gapX(3) - 1); expect(tip[0].x).toBeLessThan(gapX(3) + 1); // Nordseite reicht bis zur Straßenmitte
-    expect(tip[0].z).toBeLessThan(RAIL_Z); expect(tip[1].z).toBeGreaterThan(RAIL_Z + RAIL2_DZ);
+    for (const t of tip) { expect(t.x).toBeGreaterThan(gapX(3) - 1); expect(t.x).toBeLessThan(gapX(3) + 1); } // jeder Baum reicht bis zur Straßenmitte
+    expect(tip[0].z).toBeLessThan(RAIL_Z); expect(tip[1].z).toBeLessThan(RAIL_Z);
+    expect(tip[2].z).toBeGreaterThan(RAIL_Z + RAIL2_DZ); expect(tip[3].z).toBeGreaterThan(RAIL_Z + RAIL2_DZ);
+    expect(new Set(tip.map((t) => `${Math.round(t.x)},${Math.sign(t.z - RAIL_Z)}`)).size).toBeGreaterThanOrEqual(2);
     for (let n = 0; n < 100; n++) g.update(0.05, false, 0);
-    expect(g.angle).toBe(GATE_OPEN);
+    expect(g.angle).toBe(GATE_OPEN); expect(g.exitAngle).toBe(GATE_OPEN);
+  });
+
+  it('die Bäume haben eine Hitbox, nur wenn sie gesenkt sind; die Ausfahrt schließt nie über einem Fahrzeug', () => {
+    const extra: Collider[] = [], g = new CrossingGate(3, new THREE.Scene(), extra);
+    const active = () => extra.filter((c) => c.r > 0).length;
+    expect(extra.length).toBeGreaterThan(8); expect(active()).toBe(0);
+    for (let n = 0; n < 200; n++) g.update(0.05, true, n * 0.05, true); // Fahrzeug im Übergang
+    expect(g.angle).toBe(0); expect(g.exitAngle).toBe(GATE_OPEN);
+    expect(active()).toBeGreaterThan(0); expect(active()).toBeLessThan(extra.length); // nur die zwei Einfahrt-Bäume
+    for (let n = 0; n < 100; n++) g.update(0.05, true, n * 0.05, false);
+    expect(g.exitAngle).toBe(0); expect(active()).toBe(extra.length);
+    for (let n = 0; n < 100; n++) g.update(0.05, false, 0, false);
+    expect(active()).toBe(0);
+    g.dispose(); expect(extra.length).toBe(0);
   });
 });
 

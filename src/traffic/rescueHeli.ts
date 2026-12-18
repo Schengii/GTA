@@ -69,9 +69,21 @@ export class RescueHeli {
     this.hooks.dust(this.lz.x + Math.cos(a) * r, this.lz.z + Math.sin(a) * r);
   }
   private dist(p: { x: number; z: number }) { return Math.hypot(p.x - this.x, p.z - this.z); }
-  private place() {
+  private pitch = 0; private roll = 0; private px = NaN; private pz = NaN; private ph = 0;
+  /** Lage setzen: Nase senkt sich bei Fahrt, Schräglage in Kurven (weich nachgeführt, am Boden flach). */
+  private place(dt = 0) {
     this.group.position.set(this.x, this.y, this.z);
+    this.group.rotation.order = 'YXZ';
     this.group.rotation.y = this.heading;
+    if (dt > 0 && !Number.isNaN(this.px)) {
+      const v = Math.hypot(this.x - this.px, this.z - this.pz) / dt, rate = angDiff(this.heading, this.ph) / dt;
+      const air = Math.min(1, Math.max(0, (this.y - this.lzY) / 2.5)), onPad = this.pad ? Math.min(1, Math.max(0, (this.y - this.pad.y) / 2.5)) : 1;
+      const lift = this.phase === 'unload' ? 0 : Math.max(air, onPad * (this.phase === 'load' ? 0 : 1)), k = Math.min(1, dt * 2.5);
+      this.pitch += (Math.min(0.2, v * 0.014) * lift - this.pitch) * k;
+      this.roll += (Math.max(-0.3, Math.min(0.3, -rate * 0.22 * Math.min(1, v / 6))) * lift - this.roll) * k;
+    }
+    this.px = this.x; this.pz = this.z; this.ph = this.heading;
+    this.group.rotation.x = this.pitch; this.group.rotation.z = this.roll;
   }
   private turn(to: number, dt: number, rate = 1.4) { const d = angDiff(to, this.heading); this.heading += Math.sign(d) * Math.min(Math.abs(d), rate * dt); }
   private fly(tx: number, tz: number, ty: number, speed: number, dt: number) {
@@ -175,7 +187,7 @@ export class RescueHeli {
       }
       default: break;
     }
-    this.place();
+    this.place(dt);
   }
 
   /** Rückwärtiger Punkt der Kabine (lokal -z hinten), in Weltkoordinaten, `back` Meter hinter dem Heck. */

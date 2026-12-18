@@ -278,6 +278,12 @@ export class TowRig {
     return next.some((q, i) => !this.clear(q.x, q.z, TOW_CLEARANCE[1]) && this.clear(now[i].x, now[i].z, TOW_CLEARANCE[1]));
   }
 
+  /** Schrittanimation passend zum echten Tempo der weichen Bewegung (Anlauf und Bremsen sind langsamer, keine Gleitschritte). */
+  private gait(a: { x: number; z: number }, b: { x: number; z: number }, dur: number, u: number) {
+    const uu = Math.max(0, Math.min(1, u));
+    return Math.max(0, Math.hypot(b.x - a.x, b.z - a.z) / dur * 6 * uu * (1 - uu));
+  }
+
   /** Anhänge-Szene; liefert true, wenn das Wrack hängt und die Fahrt beginnen kann. */
   hookUpdate(dt: number): boolean {
     if (!this.maneuver(dt)) { this.cable.visible = this.hook.visible = false; this.driver.group.visible = false; return false; }
@@ -296,9 +302,9 @@ export class TowRig {
     const wp = { x: f.x + (this.truck.x - f.x) * 0.12, z: f.z + (this.truck.z - f.z) * 0.12 };
     const lerp = (a: { x: number; z: number }, b: { x: number; z: number }, k: number) => ({ x: a.x + (b.x - a.x) * k, z: a.z + (b.z - a.z) * k });
     let pos = this.door, crouch = 0, speed = 0, end = A.clone();
-    if (t < this.tWalk) { pos = lerp(this.door, wp, smooth(t / this.tWalk)); speed = 2; end = new THREE.Vector3(pos.x, 1.0, pos.z); }
+    if (t < this.tWalk) { const u = t / this.tWalk; pos = lerp(this.door, wp, smooth(u)); speed = this.gait(this.door, wp, this.tWalk, u); end = new THREE.Vector3(pos.x, 1.0, pos.z); }
     else if (t < this.tAttach) { pos = wp; crouch = 0.85; const k = smooth((t - this.tWalk) / (this.tAttach - this.tWalk)); end = new THREE.Vector3(wp.x + (f.x - wp.x) * k, 0.9 - 0.3 * k, wp.z + (f.z - wp.z) * k); }
-    else if (t < this.tBack) { pos = lerp(wp, this.door, smooth((t - this.tAttach) / (this.tBack - this.tAttach))); speed = 2; end = f.clone(); }
+    else if (t < this.tBack) { const u = (t - this.tAttach) / (this.tBack - this.tAttach); pos = lerp(wp, this.door, smooth(u)); speed = this.gait(wp, this.door, this.tBack - this.tAttach, u); end = f.clone(); }
     else { pos = this.door; end = f.clone(); }
     g.visible = t < this.tBack;
     g.position.set(pos.x, groundHeight(pos.x, pos.z, this.truck.group.position.y + 0.5), pos.z);
@@ -345,7 +351,9 @@ export class TowRig {
   dropUpdate(dt: number): boolean {
     this.dropT += dt;
     const k = Math.min(1, this.dropT / DROP_TIME);
-    this.trail(TOW_TILT * (1 - smooth(k)));
+    // Front senkt sich, setzt auf und federt kurz nach
+    const settle = k >= 1 ? 0 : 0.012 * Math.sin(k * Math.PI * 3) * (1 - k);
+    this.trail(TOW_TILT * (1 - smooth(k)) + settle);
     this.drawCable(this.anchor(), this.front());
     return this.dropT >= DROP_TIME;
   }

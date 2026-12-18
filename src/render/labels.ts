@@ -56,6 +56,15 @@ function drawSquare(c: Ctx, style: LabelStyle, text: string, x: number, y: numbe
     c.beginPath(); c.arc(cx, cy, 60, 0, Math.PI * 2); c.fillStyle = '#c4281c'; c.fill();
     c.beginPath(); c.arc(cx, cy, 44, 0, Math.PI * 2); c.fillStyle = '#fbfbf4'; c.fill();
     c.fillStyle = '#15171a'; c.font = `800 ${text.length > 2 ? 40 : 54}px sans-serif`; c.fillText(text, cx, cy + 3, 76);
+  } else if (style === 'ground' && text.startsWith('arrow:')) { // Richtungspfeil auf der Fahrspur (l/s/r, world/roadMarks.ts); Zelle wird auf 1,5 × 5 m gestreckt
+    const t = text.slice(6);
+    c.fillStyle = c.strokeStyle = '#e6e4dc'; c.lineWidth = 20;
+    c.beginPath(); c.moveTo(cx, y + 128); c.lineTo(cx, y + (t.includes('s') ? 46 : 70)); c.stroke();
+    if (t.includes('s')) { poly(c, [[cx - 30, y + 50], [cx, y + 4], [cx + 30, y + 50]]); c.fill(); }
+    for (const [ch, k] of [['l', -1], ['r', 1]] as const) if (t.includes(ch)) {
+      c.beginPath(); c.moveTo(cx, y + 78); c.lineTo(cx + k * 34, y + 40); c.stroke();
+      poly(c, [[cx + k * 18, y + 25], [cx + k * 56, y + 16], [cx + k * 50, y + 55]]); c.fill();
+    }
   } else if (style === 'ground') { // flach auf den Boden gemalte Schrift (Landeplatz-H, reservierte Stellfläche)
     const big = text.length === 1;
     c.fillStyle = big ? '#2b3a4a' : '#e8c64a'; c.font = `800 ${big ? 112 : 34}px sans-serif`; c.fillText(text, cx, cy + (big ? 7 : 2), 122);

@@ -197,7 +197,7 @@ export class TramSystem {
 
   constructor(scene: THREE.Scene, count = 2, extra: Collider[] = []) {
     this.group.name = 'trams';
-    this.group.add(this.track.group); extra.push(...trackColliders());
+    this.group.add(this.track.group); extra.push(...trackColliders(this.track));
     for (let k = 0; k < count; k++) {
       const tram: Tram = { s: wrap(TRAM_STOPS[0].s + TRAM_TOTAL / 2 + (k * TRAM_LENGTH) / count), speed: 0, dwell: 0, doors: 0, nextStop: 0, cars: [], hornCd: 0, blocked: false };
       tram.nextStop = this.stopAfter(tram.s);

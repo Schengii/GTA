@@ -52,9 +52,9 @@ function paintLamps() {
 export function setStreetPower(on: boolean) { streetPower = on; paintLamps(); }
 /** Nachtanteil 0..1 aus der Tageszeit (main.ts `applyAtmosphere`). */
 export function setLampNight(night: number) { if (Math.abs(night - lampNight) > 0.005) { lampNight = night; paintLamps(); } }
-const trunkMat = patchCrownMaterial(new THREE.MeshLambertMaterial({ color: 0x6b4a2f }));
-const crownMat = patchCrownMaterial(new THREE.MeshLambertMaterial({ color: 0x2f6b3a }));
-const roundCrownMat = patchCrownMaterial(new THREE.MeshLambertMaterial({ color: 0x4a8f3c }));
+const trunkMat = patchCrownMaterial(new THREE.MeshLambertMaterial({ color: 0x6b4a2f }), 'bark');
+const crownMat = patchCrownMaterial(new THREE.MeshLambertMaterial({ color: 0x356f3c }), 'pine');
+const roundCrownMat = patchCrownMaterial(new THREE.MeshLambertMaterial({ color: 0x4f9440 }), 'leaf');
 const propMat = patchPropMaterial(new THREE.MeshLambertMaterial());
 /** Straßenmöbel und Felsen wirkten bei Tageslicht zu dunkel (Lambert ohne Fassaden-Shader): Instanzfarbe aufhellen. */
 const PROP_BOOST = 1.9;
@@ -323,7 +323,7 @@ function buildChunk(data: ChunkData): LoadedChunk {
     { // Fußgängerkopf am Mast, zeigt über die Straße (Querrichtung): rot, solange der Verkehr dieser Achse fährt
       const fx = s.dz, fz = -s.dx, qp = new THREE.Quaternion().setFromAxisAngle(yAxis, Math.atan2(fx, fz));
       for (let k = 0; k < 2; k++) {
-        mtx.compose(new THREE.Vector3(s.x + fx * 0.19, SIDEWALK_H + 2.48 - k * 0.3, s.z + fz * 0.19), qp, new THREE.Vector3(0.2, 0.2, 0.04));
+        mtx.compose(new THREE.Vector3(s.x + fx * 0.19, SIDEWALK_H + 2.68 - k * 0.3, s.z + fz * 0.19), qp, new THREE.Vector3(0.2, 0.2, 0.04));
         lens.setMatrixAt(i * 5 + 3 + k, mtx);
         lens.setColorAt(i * 5 + 3 + k, col.setHex(k === 0 ? 0xff2a1a : LIGHT_DARK.green));
       }
@@ -401,18 +401,20 @@ function buildChunk(data: ChunkData): LoadedChunk {
     const tc = instanced(pineCrownGeo, crownMat, Math.max(1, pines.length), true);
     const tr = instanced(leafCrownGeo, roundCrownMat, Math.max(1, rounds.length), true);
     tc.count = pines.length; tr.count = rounds.length;
-    data.trees.forEach((t, i) => {
-      mtx.compose(new THREE.Vector3(t.x, t.y ?? SIDEWALK_H, t.z), q, new THREE.Vector3(t.s, t.s, t.s));
-      tt.setMatrixAt(i, mtx);
-    });
+    // Jeder Baum anders gedreht und etwas anders gewachsen (Hash der Lage, kein Zufallsstrom)
+    const place = (t: ChunkData['trees'][0]) => {
+      const a = hash01(t.x * 1.7, t.z * 0.9), b = hash01(t.z * 2.3, t.x * 1.3);
+      return mtx.compose(new THREE.Vector3(t.x, t.y ?? SIDEWALK_H, t.z), q.setFromAxisAngle(up, a * Math.PI * 2), new THREE.Vector3(t.s * (0.9 + 0.2 * b), t.s * (0.88 + 0.24 * a), t.s * (0.9 + 0.2 * (1 - b))));
+    };
+    data.trees.forEach((t, i) => tt.setMatrixAt(i, place(t)));
     pines.forEach((t, i) => {
-      mtx.compose(new THREE.Vector3(t.x, t.y ?? SIDEWALK_H, t.z), q, new THREE.Vector3(t.s, t.s, t.s));
+      place(t);
       tc.setMatrixAt(i, mtx);
       const h = hash01(t.x, t.z);
       tc.setColorAt(i, col.setRGB(0.8 + 0.3 * h, 0.88 + 0.22 * h, 0.8 + 0.2 * (1 - h)));
     });
     rounds.forEach((t, i) => {
-      mtx.compose(new THREE.Vector3(t.x, t.y ?? SIDEWALK_H, t.z), q, new THREE.Vector3(t.s, t.s, t.s));
+      place(t);
       tr.setMatrixAt(i, mtx);
       const h = hash01(t.z, t.x);
       tr.setColorAt(i, col.setRGB(0.82 + 0.4 * h, 0.9 + 0.2 * h, 0.75 + 0.2 * (1 - h)));
@@ -428,6 +430,7 @@ function buildChunk(data: ChunkData): LoadedChunk {
       addDetail(m);
     };
     far(tt, trunkFarGeo); far(tc, pineCrownFarGeo); far(tr, leafCrownFarGeo);
+    q.identity(); // weiter unten wieder ungedreht
   }
 
   // Straßenmöbel: ein einziger Draw-Call für alle Quader
@@ -452,7 +455,7 @@ function buildChunk(data: ChunkData): LoadedChunk {
   }
 
   if (data.glows.length) {
-    const gm2 = instanced(unitBox, glowMat, data.glows.length);
+    const gm2 = instanced(unitBox, glowMat, data.glows.length); gm2.userData.glows = true;
     data.glows.forEach((p, i) => { mtx.compose(new THREE.Vector3(p.x, p.y, p.z), q, new THREE.Vector3(p.w, p.h, p.d)); gm2.setMatrixAt(i, mtx); gm2.setColorAt(i, col.setHex(p.color)); });
     addDetail(gm2);
   }
@@ -948,6 +951,10 @@ export class ChunkManager {
           sm.getMatrixAt(k, mtx); p.setFromMatrixPosition(mtx); sm.setMatrixAt(k, zero.clone().setPosition(p));
           sm.instanceMatrix.needsUpdate = true;
         }
+        if (o.bg) { // Leuchtflächen des Möbels (Vitrine) gehen mit
+          const gm = c.meshes.find((m) => m.userData.glows);
+          if (gm) { for (let k = o.bg[0]; k < o.bg[1]; k++) { gm.getMatrixAt(k, mtx); p.setFromMatrixPosition(mtx); gm.setMatrixAt(k, zero.clone().setPosition(p)); } gm.instanceMatrix.needsUpdate = true; }
+        }
         if (o.sign !== undefined) { // Beschriftungen des Schildermasts verschwinden mit
           for (const m of c.meshes) {
             const ids = m.userData.signs as number[] | undefined;
@@ -961,11 +968,18 @@ export class ChunkManager {
         this.mergedDirty = true;
       }
     }
+    if (power >= POLE_POWER) for (const o of this.extraColliders) { // Straßenbahn-Signalmasten: wie Laternen und Ampeln
+      if (!o.fell || o.r < 0 || Math.hypot(o.x - x, o.z - z) > reach + o.r) continue;
+      const r0 = o.r, back = o.fell();
+      o.r = -1e3;
+      const mast = o.h > 4; // Signalmast kippt um, Haltestellen-Ausstattung zerfällt
+      out.push({ x: o.x, z: o.z, h: o.h, color: mast ? 0x2d3238 : 0x5a6470, ...(mast && { pole: 'signal' as const }), restore: () => { back(); o.r = r0; } });
+    }
     return out;
   }
 
   /** Liefert den Verschiebungsvektor, der einen Kreis (Fahrzeug) aus allen Gebäuden schiebt, oder null. */
-  pushOutCircle(x: number, z: number, radius: number, y?: number, soft?: Set<Collider>): { x: number; z: number } | null {
+  pushOutCircle(x: number, z: number, radius: number, y?: number, soft?: Set<Collider>, ghost = false): { x: number; z: number } | null {
     let px = 0, pz = 0, hit = false;
     for (const c of this.chunksNear(x, z, radius + 70)) {
       for (const b of c.boxes) {
@@ -988,7 +1002,7 @@ export class ChunkManager {
         }
       }
     }
-    {
+    if (!ghost) { // `ghost`: festgefahrener KI-Wagen fährt kurz durch kleine Hindernisse (Gebäude bleiben fest)
       for (const o of this.collidersAround(x, z, radius + 3)) {
         if (y !== undefined && (y < (o.y ?? SIDEWALK_H) - 2.5 || y > (o.y ?? SIDEWALK_H) + o.h + 1)) continue;
         const cx = x + px, cz = z + pz;

@@ -248,11 +248,19 @@ export class CordonBuild {
   private along(k: 0 | 1, sl: Slot) { return k === 0 ? sl.s : this.length - sl.s; }
 
   /** Alles sofort aufstellen (z. B. wenn kein Beamter da ist). */
-  placeAll() { for (const s of this.slots) if (s.placedAt === null) s.placedAt = this.clock - 1; this.covered[0] = this.covered[1] = this.length / 2; }
+  placeAll(stagger = 0) {
+    this.slots.forEach((s, i) => { if (s.placedAt === null) s.placedAt = this.clock - 1 + (stagger > 0 ? 1 + i * stagger : 0); });
+    if (stagger > 0) this.staggered = true; else this.covered[0] = this.covered[1] = this.length / 2;
+  }
+  private staggered = false;
 
   /** Aufpopp-Animation, Band, Blinken. */
   update(dt: number) {
     this.clock += dt;
+    if (this.staggered) { // Band folgt den schon stehenden Plätzen
+      for (const k of [0, 1] as const) for (const sl of this.slots) if (sl.owner === k && sl.placedAt !== null && sl.placedAt <= this.clock) this.covered[k] = Math.max(this.covered[k], this.along(k, sl));
+      if (this.slots.every((sl) => sl.placedAt !== null && sl.placedAt <= this.clock)) { this.staggered = false; this.covered[0] = this.covered[1] = this.length / 2; }
+    }
     this.refresh();
   }
 
@@ -262,7 +270,9 @@ export class CordonBuild {
       const age = sl.placedAt === null ? -1 : this.clock - sl.placedAt;
       const k = age < 0 ? 0 : easeBack(Math.min(1, age / 0.25));
       q.setFromAxisAngle(v.set(0, 1, 0), sl.post ? Math.atan2(this.cx - sl.x, this.cz - sl.z) : sl.idx * 0.7);
-      m.compose(v.set(sl.x, y, sl.z), q, sc.setScalar(Math.max(0, k)));
+      // Kegel fällt aus Handhöhe auf den Boden und federt kurz nach (statt am Boden aufzupoppen)
+      const drop = age < 0 ? 0 : Math.max(0, 1 - age / 0.22), lift = drop * drop * (sl.post ? 0.5 : 0.35);
+      m.compose(v.set(sl.x, y + lift, sl.z), q, sc.setScalar(age < 0 ? 0 : Math.max(0.01, 0.85 + 0.15 * k)));
       (sl.post ? this.posts : this.cones).setMatrixAt(sl.idx, m);
     }
     this.cones.instanceMatrix.needsUpdate = true; this.posts.instanceMatrix.needsUpdate = true;
@@ -270,7 +280,7 @@ export class CordonBuild {
     const hc = this.halo.geometry.attributes.color as THREE.BufferAttribute;
     const chase = Math.floor(this.clock * 9);
     this.lampSlots.forEach((sl, i) => {
-      const placed = sl.placedAt !== null;
+      const placed = sl.placedAt !== null && sl.placedAt <= this.clock;
       const on = sl.post ? ((this.clock * 1.6 + (sl.idx % 2) * 0.5) % 1) < 0.18 || (((this.clock * 1.6 + (sl.idx % 2) * 0.5) % 1) > 0.28 && ((this.clock * 1.6 + (sl.idx % 2) * 0.5) % 1) < 0.4) : ((sl.idx / 2 - chase) % 5 + 5) % 5 === 0;
       m.compose(v.set(sl.x, y + (sl.post ? 1.29 : 0.77), sl.z), q.identity(), sc.setScalar(placed ? 1 : 0));
       this.lamps.setMatrixAt(i, m);

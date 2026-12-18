@@ -60,6 +60,8 @@ export const LOW_Y = 0.36, HIGH_Y = 0.86;
 export const PUSH_SPEED = 1.5, TREAT_TIME = 6;
 /** Höchste Drehgeschwindigkeit der Sanitäter (rad/s), damit sie sich nicht ruckartig umdrehen. */
 export const CREW_TURN = 5;
+/** Anlauf und Bremsen der Sanitäter beim Gehen (m/s²) und Tempo beim Aus- und Einsteigen (m/s). */
+export const WALK_ACCEL = 3.5, WALK_DECEL = 3, EMBARK_SPEED = 2.4;
 const BODY_LEN = 1.85;
 
 const mats = {
@@ -145,6 +147,10 @@ export class StretcherCrew {
   private sheet: THREE.Mesh | null = null;
   private carried = false;
   private wob = 0;
+  /** Aktuelles Gehtempo je Sanitäter (m/s) und Zwischenziel (0 = Ecke am Wagen, 1 = Endpunkt) beim Aus- und Einsteigen. */
+  private pace: [number, number] = [0, 0];
+  private stage: [number, number] = [0, 0];
+  private emerged = false;
   /** Zwischenpunkte des aktuellen Wegs (um Wrack und Wagen herum). */
   private route: { x: number; z: number }[] = [];
   private routeFor = '';
@@ -171,6 +177,22 @@ export class StretcherCrew {
   private fwd() { return { x: Math.sin(this.v.heading), z: Math.cos(this.v.heading) }; }
   /** Punkt hinter dem Heck (Abstand d vom Heckende). */
   private rear(d: number) { const f = this.fwd(); return { x: this.v.x - f.x * (this.v.spec.length / 2 + d), z: this.v.z - f.z * (this.v.spec.length / 2 + d) }; }
+
+  /** Kabinentür des Sanitäters k (Sanitäter 0 auf der Seite +, 1 auf der Seite −, wie der Standplatz am Heck), knapp hinter der Front. */
+  private cabDoor(k: number) {
+    const f = this.fwd(), side = k === 0 ? 1 : -1, fw = this.v.spec.length / 2 - 1.7, lat = this.v.spec.width / 2 + 0.55;
+    return { x: this.v.x + f.x * fw + f.z * lat * side, z: this.v.z + f.z * fw - f.x * lat * side, face: this.v.heading + side * Math.PI / 2 }; // Blick nach außen
+  }
+  /** Ecke am Heck, um die man außen am Wagen entlang zum Heck geht (Sanitäter k, gleiche Seite wie seine Kabinentür). */
+  private rearCorner(k: number) {
+    const p = this.rear(1.0), f = this.fwd(), side = k === 0 ? 1 : -1, lat = this.v.spec.width / 2 + 0.65;
+    return { x: p.x + f.z * lat * side, z: p.z - f.x * lat * side };
+  }
+  /** Standplatz am geöffneten Heck (Sanitäter 0 links, 1 rechts). */
+  private rearSpot(k: number) {
+    const p = this.rear(0.5), f = this.fwd();
+    return { x: p.x + f.z * (k ? -0.9 : 0.9), z: p.z - f.x * (k ? -0.9 : 0.9) };
+  }
 
   /** Zwei Flügeltüren am Heck, an den Außenkanten angeschlagen (öffnen nach außen). */
   private addDoors() {
@@ -231,12 +253,16 @@ export class StretcherCrew {
     const m = this.medics[k], g = m.group, dx = x - g.position.x, dz = z - g.position.z, d = Math.hypot(dx, dz);
     const turn = (h: number) => { const diff = angDiff(h, g.rotation.y); g.rotation.y += Math.sign(diff) * Math.min(Math.abs(diff), CREW_TURN * dt); return Math.abs(diff) < 0.05; };
     if (d > 0.06) {
-      const st = Math.min(d, speed * dt);
+      // weich anlaufen und vor dem Ziel abbremsen (kein Ruck, die Schrittanimation folgt dem echten Tempo)
+      const goal = Math.min(speed, 0.35 + Math.sqrt(2 * WALK_DECEL * d));
+      this.pace[k] += Math.max(-WALK_DECEL * 2 * dt, Math.min(WALK_ACCEL * dt, goal - this.pace[k]));
+      const st = Math.min(d, this.pace[k] * dt);
       g.position.set(g.position.x + (dx / d) * st, this.ground(x, z), g.position.z + (dz / d) * st);
       turn(d > 0.4 ? Math.atan2(dx, dz) : face);
-      m.crouch(0); m.animate(speed, dt);
+      m.crouch(0); m.animate(this.pace[k], dt);
       return false;
     }
+    this.pace[k] = 0;
     g.position.set(x, this.ground(x, z), z);
     const ok = turn(face);
     m.animate(ok ? 0 : 0.6, dt);
@@ -314,13 +340,17 @@ export class StretcherCrew {
     this.t += dt;
     const next = (p: CrewPhase) => { this.phase = p; this.t = 0; };
     switch (this.phase) {
-      case 'doors': { // Türen schwingen auf, Sanitäter stehen am Heck
-        this.setDoors(this.t / 0.9);
-        if (this.t > 0.3) this.medics.forEach((m, k) => {
-          const p = this.rear(0.5), f = this.fwd(), x = p.x + f.z * (k ? -0.9 : 0.9), z = p.z - f.x * (k ? -0.9 : 0.9);
-          m.group.visible = true; m.group.position.set(x, this.ground(x, z), z); m.group.rotation.y = this.v.heading + Math.PI; m.animate(0, dt);
+      case 'doors': { // Sanitäter steigen vorn aus, gehen außen am Wagen zum Heck, dann schwingen die Türen auf
+        if (!this.emerged) {
+          this.emerged = true;
+          this.medics.forEach((m, k) => { const c = this.cabDoor(k); m.group.visible = true; m.group.position.set(c.x, this.ground(c.x, c.z), c.z); m.group.rotation.y = c.face; this.pace[k] = 0; this.stage[k] = 0; });
+        }
+        const arrived = [0, 1].map((k) => {
+          if (this.stage[k] === 0) { const c = this.rearCorner(k); if (this.walkMedic(k, c.x, c.z, this.v.heading + Math.PI, dt, EMBARK_SPEED) || Math.hypot(this.medics[k].group.position.x - c.x, this.medics[k].group.position.z - c.z) < 0.5) this.stage[k] = 1; return false; }
+          const p = this.rearSpot(k); return this.walkMedic(k, p.x, p.z, this.v.heading + Math.PI, dt, EMBARK_SPEED);
         });
-        if (this.t > 1) next('out');
+        if (this.stage[0] + this.stage[1] > 0 || this.t > 2) this.setDoors((this.t - 1.0) / 0.9);
+        if ((arrived[0] && arrived[1] && this.t > 1.9) || this.t > 7) next('out');
         break;
       }
       case 'out': { // Trage rollt rückwärts aus dem Wagen
@@ -386,14 +416,20 @@ export class StretcherCrew {
         const p = this.rear(0.6);
         this.medics[0].grip(0);
         this.walkMedic(0, p.x + f.z * 1.1, p.z - f.x * 1.1, this.v.heading + Math.PI, dt);
-        if (this.t > 1.9) { this.stretcher.visible = false; if (this.patient) this.patient.h.group.visible = false; if (this.sheet) this.sheet.visible = false; next('board'); }
+        if (this.t > 1.9) { this.stretcher.visible = false; if (this.patient) this.patient.h.group.visible = false; if (this.sheet) this.sheet.visible = false; this.stage = [0, 0]; next('board'); }
         break;
       }
-      case 'board': { // Sanitäter steigen hinten ein, Türen schließen
-        this.medics.forEach((m) => { m.grip(0); m.animate(0, dt); });
-        if (this.t > 0.6) for (const m of this.medics) m.group.visible = false;
-        this.setDoors(1 - (this.t - 0.6) / 0.9);
-        if (this.t > 1.6) { this.stretcher.visible = false; next('done'); }
+      case 'board': { // Sanitäter gehen außen zurück zur Kabine und steigen ein, Türen schließen
+        const inside = [0, 1].map((k) => {
+          const m = this.medics[k]; m.grip(0);
+          if (!m.group.visible) return true;
+          if (this.stage[k] === 0) { const c = this.rearCorner(k); if (this.walkMedic(k, c.x, c.z, this.v.heading, dt, EMBARK_SPEED) || Math.hypot(m.group.position.x - c.x, m.group.position.z - c.z) < 0.5) this.stage[k] = 1; return false; }
+          const c = this.cabDoor(k);
+          if (this.walkMedic(k, c.x, c.z, c.face + Math.PI, dt, EMBARK_SPEED) || Math.hypot(m.group.position.x - c.x, m.group.position.z - c.z) < 0.35) { m.group.visible = false; return true; }
+          return false;
+        });
+        this.setDoors(1 - (this.t - 0.5) / 0.9);
+        if ((inside[0] && inside[1] && this.t > 1.5) || this.t > 9) { for (const m of this.medics) m.group.visible = false; this.stretcher.visible = false; next('done'); }
         break;
       }
       case 'done': return true;

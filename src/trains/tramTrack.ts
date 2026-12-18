@@ -121,9 +121,9 @@ export function tramAspect(time: number, axis: 'x' | 'z'): TramAspect {
 const BARS: Record<Exclude<TramAspect, 'aus'>, [number, number, number]> = { halt: [0.22, 0.065, 0.86], erwarten: [0.09, 0.09, 0.51], fahrt: [0.065, 0.22, 0.16] };
 
 /** Hindernisse der Strecke (Masten, Signalmasten) für `city.extraColliders`. */
-export function trackColliders(): Collider[] {
-  const at = (p: { x: number; z: number }, r: number): Collider => ({ x: p.x, z: p.z, r, h: 7 });
-  return [...TRAM_MASTS.map((s) => at(tramBeside(s, TRAM_MAST_SIDE), 0.2)), ...TRAM_CORNER_MASTS.map((c) => at(c, 0.22)), ...TRAM_SIGNALS.map((g) => at(signalAt(g.s).foot, 0.15))];
+export function trackColliders(track?: TramTrack): Collider[] {
+  const at = (p: { x: number; z: number }, r: number, fell?: () => () => void): Collider => ({ x: p.x, z: p.z, r, h: 7, ...(fell && { fell }) });
+  return [...TRAM_MASTS.map((s) => at(tramBeside(s, TRAM_MAST_SIDE), 0.2)), ...TRAM_CORNER_MASTS.map((c) => at(c, 0.22)), ...TRAM_SIGNALS.map((g, i) => at(signalAt(g.s).foot, 0.15, track && (() => track.fell(i))))];
 }
 
 /** Blöcke der Strecke: Gerade `seg`, Zelle `c` ab der Kreuzungsmitte; `last` hängt den folgenden Bogen an. */
@@ -134,7 +134,7 @@ export const trackPieces = (): Piece[] => TRAM_SEGS.flatMap((seg, i) => {
   return Array.from({ length: n }, (_, c) => { const p = tramPoint(seg.s0 + c * CELL + CELL / 2 - TRAM_R); return { seg, c, arc: c === n - 1 ? TRAM_SEGS[i + 1] : null, x: p.x, z: p.z, mesh: null }; });
 });
 
-export function buildPiece({ seg, c, arc }: Pick<Piece, 'seg' | 'c' | 'arc'>): Mesher {
+export function buildPiece({ seg, c, arc }: Pick<Piece, 'seg' | 'c' | 'arc'>, felled?: ReadonlySet<number>): Mesher {
   const m = new Mesher(), s0 = seg.s0 + c * CELL - TRAM_R, end = seg.s0 + seg.len - 1e-4, lo = Math.max(seg.s0, s0), hi = Math.min(end, s0 + CELL);
   const stop = TRAM_STOPS.find((t) => t.s > s0 && t.s < s0 + CELL), a = s0 + CROSS, b = s0 + CELL - CROSS;
   // Schienen: im Kreuzungsbereich bündig, auf dem Gleiskörper wenige Zentimeter höher
@@ -151,7 +151,7 @@ export function buildPiece({ seg, c, arc }: Pick<Piece, 'seg' | 'c' | 'arc'>): M
   const tail = (s: number, z: number, e: number) => { m.rod(up(tramBeside(s, z), WIRE_Y), up(tramPoint(e), WIRE_Y), 0.02, WIRE, 3); m.rod(up(tramPoint(s), MSG - 0.06), up(tramPoint(e), WIRE_Y + 0.02), 0.014, WIRE, 3); };
   if (c === 0) tail(on[0], zig(0), seg.s0);
   if (arc) { tail(on[on.length - 1], zig(on.length - 1), end); corner(m, arc); }
-  for (const g of TRAM_SIGNALS) { const d = (((g.s - s0) % TRAM_LENGTH) + TRAM_LENGTH) % TRAM_LENGTH; if (d < CELL) signalFrame(m, g.s); }
+  TRAM_SIGNALS.forEach((g, i) => { const d = (((g.s - s0) % TRAM_LENGTH) + TRAM_LENGTH) % TRAM_LENGTH; if (d < CELL && !felled?.has(i)) signalFrame(m, g.s); });
   return m;
 }
 
@@ -161,6 +161,8 @@ export class TramTrack {
   private pieces = trackPieces();
   private lamps: { mesh: THREE.Mesh; axis: 'x' | 'z'; x: number; z: number }[] = [];
   private bars: Record<string, THREE.BufferGeometry> = {};
+  /** Umgefahrene Signalmasten (Index in TRAM_SIGNALS). */
+  private felled = new Set<number>();
 
   constructor() {
     this.group.name = 'tram-track';
@@ -173,6 +175,22 @@ export class TramTrack {
     }
   }
 
+  /** Signalmast `i` kippt um: Mast und Leuchtbild verschwinden (Blöcke werden neu gebaut). Liefert die Rückstellung. */
+  fell(i: number): () => void {
+    this.felled.add(i);
+    this.rebuildAround(i);
+    return () => { this.felled.delete(i); this.rebuildAround(i); };
+  }
+
+  private rebuildAround(i: number) {
+    const gs = TRAM_SIGNALS[i].s;
+    for (const p of this.pieces) {
+      if (!p.mesh) continue;
+      const s0 = p.seg.s0 + p.c * CELL - TRAM_R, d = (((gs - s0) % TRAM_LENGTH) + TRAM_LENGTH) % TRAM_LENGTH;
+      if (d < CELL) { this.group.remove(p.mesh); p.mesh.geometry.dispose(); p.mesh = null; }
+    }
+  }
+
   update(px: number, pz: number, time: number) {
     let next: Piece | null = null, best = Infinity;
     for (const p of this.pieces) {
@@ -180,13 +198,13 @@ export class TramTrack {
       if (p.mesh) { p.mesh.visible = d < TRACK_REACH; p.mesh.castShadow = d < TRACK_SHADOW; } else if (d < TRACK_REACH && d < best) { next = p; best = d; }
     }
     if (next) { // je Bild höchstens ein Block
-      const o = next.mesh = new THREE.Mesh(buildPiece(next).build(), railMaterial());
+      const o = next.mesh = new THREE.Mesh(buildPiece(next, this.felled).build(), railMaterial());
       o.name = 'tram-block'; o.receiveShadow = true; o.castShadow = best < TRACK_SHADOW; o.matrixAutoUpdate = false;
       this.group.add(o);
     }
     for (const l of this.lamps) {
       const a = tramAspect(time, l.axis);
-      l.mesh.visible = a !== 'aus' && Math.hypot(l.x - px, l.z - pz) < SIGNAL_REACH;
+      l.mesh.visible = a !== 'aus' && !this.felled.has(this.lamps.indexOf(l)) && Math.hypot(l.x - px, l.z - pz) < SIGNAL_REACH;
       if (a !== 'aus') l.mesh.geometry = this.bars[a];
     }
   }

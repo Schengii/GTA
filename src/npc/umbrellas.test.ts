@@ -20,6 +20,7 @@ describe('Regenschirme', () => {
   it('das Dach steht über dem Kopf, nach dem Regen ist der Schirm weg und der Arm wieder frei', () => {
     const scene = new THREE.Scene(), u = new Umbrellas(scene), p = ped();
     const tick = (rain: number, n: number) => { for (let i = 0; i < n; i++) { p.human.animate(0, 0.05); p.human.group.updateMatrixWorld(true); u.update(0.05, [p], rain, 0, 0); } };
+    let held = -1; const set = p.human.umbrella.bind(p.human); p.human.umbrella = (k) => { held = k; set(k); }; // Haltung mitschreiben (Handhöhe schwankt mit den zufälligen Gesten im Stand)
     tick(0, 5);
     expect(u.mesh).toBeNull(); // ohne Regen wird nichts gebaut
     tick(0.9, 40);
@@ -30,8 +31,7 @@ describe('Regenschirme', () => {
     expect(Math.hypot(top.x, top.z)).toBeLessThan(0.35); // Dachmitte nah über dem Kopf
     tick(0, 60);
     expect(u.mesh!.visible).toBe(false);
-    const hand = p.human.group.getObjectByName('hand')!.getWorldPosition(new THREE.Vector3());
-    expect(hand.y).toBeLessThan(1.05);
+    expect(held).toBe(0); // Arm wieder frei
   });
 
   it('teilt sich einen Zeichenaufruf für alle', () => {

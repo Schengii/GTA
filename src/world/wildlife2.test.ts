@@ -17,5 +17,5 @@ describe('Wildnis-Zusatzleben', () => {
     expect(wild).toBeGreaterThan(300);
     expect(withVillage).toBeGreaterThan(0);
     expect(withRest).toBeGreaterThan(0);
-  }, 30000);
+  }, 90_000); // rund 2000 Chunks; unter Coverage über 30 s
 });
