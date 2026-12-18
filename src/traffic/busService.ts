@@ -1,0 +1,123 @@
+import { CHUNK_SIZE, generateChunk } from '../world/city';
+import { HUB_CENTER, HUB_LOOPS } from '../world/hub';
+import { ZOB_BUS_STOPS } from '../world/busStation';
+import { isCityChunk } from '../world/terrain';
+import { CELL } from '../world/dims';
+import { busLoopDir, intersectionCenter, type BusLoop } from './trafficAI';
+import { liveEta, loopArc, loopKey, loopPoint, makeLine, nominalEta, nominalState, stopEdge, stopIndex, type BusLine, type RawStop } from './busLines';
+
+/**
+ * Linienverkehr der Busse (Verwaltung): baut die Linien aus den Haltestellen der Straßenabschnitte, liefert die Abfahrten für
+ * die Anzeigetafeln und sagt dem Verkehr, welche Busse nach Fahrplan gerade fehlen. Haltestellen kommen aus `generateChunk`
+ * (deterministisch), nicht aus den geladenen Chunks: Die Tafeln stimmen so auch dann, wenn ein Abschnitt weit weg liegt.
+ */
+
+/** Das braucht der Service von einem fahrenden Linienbus. */
+export interface LineRunner { run?: { key: string; b: number }; dwell: number; vehicle: { x: number; z: number } }
+
+export interface BusRow { no: string; dest: string; eta: number; color: number; stop: string; live: boolean }
+
+/** Umkreis, in dem Linienbusse nach Fahrplan erscheinen (m): nicht im Bild, aber nah genug zum Fahren. */
+export const LINE_SPAWN_MIN = 75, LINE_SPAWN_MAX = 270;
+/** Kleine Runden (Platz, Busbahnhof) liegen ganz in der Nähe: dort darf der Bus schon ab 45 m einfahren, sonst käme er nie. */
+const LINE_SPAWN_NEAR = 45;
+const HUB_REACH = 460;
+const LINE_COLORS = [0x2f6fb5, 0x3c8d4f, 0x8a4fb0];
+
+export class BusService {
+  readonly lines = new Map<string, BusLine>();
+  private chunkCache = new Map<string, RawStop[]>();
+
+  private chunkStops(cx: number, cz: number): RawStop[] {
+    const k = `${cx},${cz}`;
+    let v = this.chunkCache.get(k);
+    if (!v) { v = generateChunk(cx, cz).busStops.map((s) => ({ x: s.x, z: s.z, dx: s.dx, dz: s.dz })); this.chunkCache.set(k, v); }
+    return v;
+  }
+
+  /** Alle Haltestellen in den Chunks, die den Kurs überdecken. */
+  private stopsAround(L: BusLoop): RawStop[] {
+    const a = intersectionCenter(L.i0, L.j0), b = intersectionCenter(L.i0 + L.n, L.j0 + L.n), out: RawStop[] = [];
+    for (let cx = Math.floor((a.x - 8) / CHUNK_SIZE); cx <= Math.floor((b.x + 8) / CHUNK_SIZE); cx++)
+      for (let cz = Math.floor((a.z - 8) / CHUNK_SIZE); cz <= Math.floor((b.z + 8) / CHUNK_SIZE); cz++) out.push(...this.chunkStops(cx, cz));
+    return out;
+  }
+
+  private add(L: BusLoop, meta: Parameters<typeof makeLine>[2]) {
+    const line = makeLine(L, this.stopsAround(L), meta);
+    this.lines.set(line.key, line);
+    return line;
+  }
+
+  /** Eine fehlende Linie in der Nähe des Spielers bauen (höchstens eine je Aufruf, damit es keinen Ruckler gibt). */
+  ensureNear(px: number, pz: number): boolean {
+    if (Math.hypot(px - HUB_CENTER.x, pz - HUB_CENTER.z) < HUB_REACH) {
+      for (let k = 0; k < HUB_LOOPS.length; k++) {
+        const h = HUB_LOOPS[k], L: BusLoop = { i0: h.i0, j0: h.j0, n: h.n, hub: true };
+        if (!this.lines.has(loopKey(L))) { this.add(L, { no: String(k + 1), color: h.color, model: h.bus }); return true; }
+      }
+    }
+    // Ortslinien: drei um je einen Abschnitt versetzte Kachelungen aus 3x3-Rundkursen. Zusammen decken sie jeden Abschnitt in
+    // beiden Richtungen ab (eine Kachelung nur die Ränder), also wird jede Haltestelle von mindestens einer Linie bedient.
+    const RC = intersectionCenter(0, 0).x, ci = Math.round((px - RC) / CELL), cj = Math.round((pz - RC) / CELL);
+    for (let o = 0; o < 3; o++) for (let da = -1; da <= 1; da++) for (let db = -1; db <= 1; db++) {
+      const a = Math.floor((ci - o) / 3) + da, b = Math.floor((cj - o) / 3) + db, L: BusLoop = { i0: a * 3 + o, j0: b * 3 + o, n: 3 };
+      if (this.lines.has(loopKey(L))) continue;
+      const c = intersectionCenter(L.i0 + 1.5, L.j0 + 1.5);
+      if (!isCityChunk(Math.floor(c.x / CHUNK_SIZE), Math.floor(c.z / CHUNK_SIZE))) continue;
+      this.add(L, { no: String(11 + ((((a * 5 + b * 7 + o * 29) % 80) + 80) % 80)), color: LINE_COLORS[o], model: 'bus' });
+      return true;
+    }
+    return false;
+  }
+
+  private liveBus(line: BusLine, b: number, ais: readonly LineRunner[]) { return ais.find((a) => a.run && a.run.key === line.key && a.run.b === b); }
+
+  /** Fahrplanbusse, die nach Fahrplan gerade in der Spawn-Zone liegen, aber nicht fahren. */
+  missing(now: number, px: number, pz: number, ais: readonly LineRunner[]) {
+    const out: { line: BusLine; b: number; s: number; p: ReturnType<typeof loopPoint> }[] = [];
+    for (const line of this.lines.values()) {
+      if (!line.stops.length) continue;
+      for (let b = 0; b < line.buses; b++) {
+        if (this.liveBus(line, b, ais)) continue;
+        const s = nominalState(line, b, now).s, p = loopPoint(line.loop, s), d = Math.hypot(p.x - px, p.z - pz);
+        if (d >= (line.length < 400 ? LINE_SPAWN_NEAR : LINE_SPAWN_MIN) && d <= LINE_SPAWN_MAX && isCityChunk(Math.floor(p.x / CHUNK_SIZE), Math.floor(p.z / CHUNK_SIZE))) out.push({ line, b, s, p });
+      }
+    }
+    return out;
+  }
+
+  /** Abfahrten an der Haltestelle (x, z) in Richtung (dx, dz): nächste Busse aller Linien, früheste zuerst. */
+  rows(st: RawStop, now: number, ais: readonly LineRunner[], max = 3): BusRow[] {
+    const out: BusRow[] = [];
+    for (const line of this.lines.values()) {
+      const k = stopIndex(line, st.x, st.z, st.dx, st.dz);
+      if (k < 0) continue;
+      const dest = line.stops[(k + 1) % line.stops.length].name;
+      for (let b = 0; b < line.buses; b++) {
+        const live = this.liveBus(line, b, ais);
+        const eta = live ? liveEta(line, k, loopArc(line.loop, live.vehicle.x, live.vehicle.z).s, live.dwell > 0) : nominalEta(line, k, b, now);
+        for (let lap = 0; lap < 2; lap++) out.push({ no: line.no, dest, eta: eta + lap * line.T, color: line.color, stop: line.stops[k].name, live: !!live && lap === 0 }); // der Bus selbst und seine nächste Runde
+      }
+    }
+    return out.sort((a, b) => a.eta - b.eta).slice(0, max);
+  }
+
+  /** Abfahrten am Busbahnhof über alle seine Haltestellen (Steig = Himmelsrichtung der Haltestelle). */
+  zobRows(now: number, ais: readonly LineRunner[], max = 8): (BusRow & { bay: string })[] {
+    const names = ['Nord', 'Süd', 'West'];
+    return ZOB_BUS_STOPS.flatMap((z, i) => this.rows(z, now, ais, max).map((r) => ({ ...r, bay: names[i] }))).sort((a, b) => a.eta - b.eta).slice(0, max);
+  }
+
+  /** Gibt es einen Kurs, der diese Haltestelle bedient? (Tafel: „Kein Linienverkehr“, wenn nicht.) */
+  serves(st: RawStop): boolean {
+    const e = stopEdge(st);
+    for (const line of this.lines.values()) if (stopIndex(line, st.x, st.z, st.dx, st.dz) >= 0) return true;
+    // Linie vielleicht noch nicht gebaut: kommt ein Kurs über diesen Abschnitt in Frage?
+    return [0, 1, 2].some((o) => [-1, 0].some((da) => [-1, 0].some((db) => {
+      const a = Math.floor((e.i - o) / 3) + da, b = Math.floor((e.j - o) / 3) + db, L: BusLoop = { i0: a * 3 + o, j0: b * 3 + o, n: 3 };
+      const d = busLoopDir(e.i, e.j, L);
+      return !!d && d.dx === st.dx && d.dz === st.dz && !this.lines.has(loopKey(L));
+    })));
+  }
+}

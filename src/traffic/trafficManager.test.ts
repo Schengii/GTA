@@ -33,7 +33,7 @@ describe('TrafficManager: Spawn und Aufräumen', () => {
     const tm = new TrafficManager(scene, vehicles, 6);
     fill(tm);
     expect(tm.count).toBeGreaterThan(0);
-    expect(tm.count).toBeLessThanOrEqual(6);
+    expect(tm.count - tm.lineBuses).toBeLessThanOrEqual(6);
     expect(vehicles.length).toBe(tm.count);
     for (const v of vehicles) { expect(v.aiControlled).toBe(true); expect(scene.children).toContain(v.group); }
   });

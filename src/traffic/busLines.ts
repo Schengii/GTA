@@ -1,0 +1,136 @@
+import { CELL } from '../world/dims';
+import { stopName } from '../world/names';
+import { busLoopDir, intersectionCenter, laneOffset, type BusLoop } from './trafficAI';
+
+/**
+ * Buslinien (rein): Jede Linie ist ein Rundkurs über Straßenabschnitte (`BusLoop`) mit festen Haltestellen in Fahrtrichtung.
+ * Die Linie hat einen Soll-Fahrplan (`nominalState`, `T`): Busse sind gleichmäßig über die Runde verteilt, der Takt folgt aus
+ * Rundenlänge, Haltestellenzahl und Haltezeit. Die Anzeigetafeln rechnen daraus die Abfahrten; fährt ein Bus wirklich,
+ * zählt seine tatsächliche Lage (`liveEta`).
+ */
+
+/** Soll-Tempo im Fahrplan (m/s, inklusive Ampeln und Abbiegen) und Haltezeit je Haltestelle (s). */
+export const V_NOM = 6.2, DWELL_NOM = 9;
+/** Abstand der Busse auf einer Linie, den der Fahrplan anstrebt (s). */
+export const HEADWAY = 100;
+
+export interface RawStop { x: number; z: number; dx: number; dz: number }
+export interface LineStop extends RawStop { s: number; name: string }
+export interface BusLine {
+  key: string;
+  no: string;
+  loop: BusLoop;
+  color: number;
+  model: 'bus' | 'shuttle' | 'coach';
+  /** Rundenlänge (m). */
+  length: number;
+  stops: LineStop[];
+  /** Umlaufzeit im Fahrplan (s) und Zahl der Busse. */
+  T: number;
+  buses: number;
+}
+
+export const loopKey = (L: BusLoop) => `${L.i0},${L.j0},${L.n}`;
+
+/** Kanten des Kurses in Fahrtrichtung (Uhrzeigersinn ab der Ecke links oben). */
+export function loopEdges(L: BusLoop): { i: number; j: number; dx: number; dz: number }[] {
+  const out: { i: number; j: number; dx: number; dz: number }[] = [];
+  let i = L.i0, j = L.j0;
+  for (let e = 0; e < 4 * L.n; e++) {
+    const d = busLoopDir(i, j, L)!;
+    out.push({ i, j, dx: d.dx, dz: d.dz });
+    i += d.dx; j += d.dz;
+  }
+  return out;
+}
+
+export const loopLength = (L: BusLoop) => 4 * L.n * CELL;
+
+/** Punkt auf der rechten Spur bei Bogenlänge s, Fahrtrichtung, nächste Kreuzung und Reststrecke bis dahin. */
+export function loopPoint(L: BusLoop, s: number) {
+  const len = loopLength(L), r = ((s % len) + len) % len, e = Math.min(4 * L.n - 1, Math.floor(r / CELL)), u = r - e * CELL;
+  const ed = loopEdges(L)[e], c = intersectionCenter(ed.i, ed.j), o = laneOffset({ dx: ed.dx, dz: ed.dz });
+  return {
+    x: c.x + ed.dx * u + o.x, z: c.z + ed.dz * u + o.z, dx: ed.dx, dz: ed.dz, heading: Math.atan2(ed.dx, ed.dz),
+    next: { x: c.x + ed.dx * CELL, z: c.z + ed.dz * CELL }, rest: CELL - u,
+  };
+}
+
+/** Bogenlänge der Stelle (x, z) auf dem Kurs und Abstand zur Spur. */
+export function loopArc(L: BusLoop, x: number, z: number): { s: number; lat: number } {
+  let best = { s: 0, lat: Infinity };
+  loopEdges(L).forEach((ed, e) => {
+    const c = intersectionCenter(ed.i, ed.j), o = laneOffset({ dx: ed.dx, dz: ed.dz }), rx = x - c.x - o.x, rz = z - c.z - o.z;
+    const along = rx * ed.dx + rz * ed.dz, lat = Math.abs(rx * ed.dz - rz * ed.dx), over = Math.max(0, -along, along - CELL);
+    const cost = lat + over;
+    if (cost < best.lat) best = { s: e * CELL + Math.max(0, Math.min(CELL, along)), lat: cost };
+  });
+  return best;
+}
+
+/** Haltestellen auf dem Kurs: gleiche Richtung, auf der Spur, mitten im Abschnitt. Sortiert nach Bogenlänge. */
+export function stopsOnLoop(L: BusLoop, all: readonly RawStop[]): LineStop[] {
+  const out: LineStop[] = [];
+  loopEdges(L).forEach((ed, e) => {
+    const c = intersectionCenter(ed.i, ed.j), o = laneOffset({ dx: ed.dx, dz: ed.dz });
+    for (const st of all) {
+      if (st.dx !== ed.dx || st.dz !== ed.dz) continue;
+      const rx = st.x - c.x - o.x, rz = st.z - c.z - o.z, along = rx * ed.dx + rz * ed.dz, lat = Math.abs(rx * ed.dz - rz * ed.dx);
+      if (lat > 2.5 || along < 10 || along > CELL - 10) continue;
+      const s = e * CELL + along;
+      if (out.some((q) => Math.abs(q.s - s) < 3)) continue;
+      out.push({ ...st, s, name: stopName(st.x, st.z).split(' / ')[0] });
+    }
+  });
+  return out.sort((a, b) => a.s - b.s);
+}
+
+/** Linie mit Fahrplan aus Kurs und Haltestellen. */
+export function makeLine(L: BusLoop, all: readonly RawStop[], meta: { no: string; color: number; model: BusLine['model'] }): BusLine {
+  const stops = stopsOnLoop(L, all), length = loopLength(L), T = length / V_NOM + stops.length * DWELL_NOM;
+  return { key: loopKey(L), loop: L, length, stops, T, buses: Math.max(1, Math.round(T / HEADWAY)), ...meta };
+}
+
+/** Sekunden bis zur Bogenlänge s innerhalb einer Runde (Fahrt plus Halte davor). */
+export const timeTo = (line: BusLine, s: number) => s / V_NOM + line.stops.filter((q) => q.s < s - 0.5).length * DWELL_NOM;
+
+/** Sollzustand des Busses b zur Zeit `now`: Bogenlänge und ob er gerade an einer Haltestelle steht. */
+export function nominalState(line: BusLine, b: number, now: number): { s: number; atStop: boolean; t: number } {
+  const t = (((now + (b * line.T) / line.buses) % line.T) + line.T) % line.T;
+  let dwell = 0;
+  for (const q of line.stops) {
+    const arrive = q.s / V_NOM + dwell;
+    if (t < arrive) return { s: (t - dwell) * V_NOM, atStop: false, t };
+    if (t < arrive + DWELL_NOM) return { s: q.s, atStop: true, t };
+    dwell += DWELL_NOM;
+  }
+  return { s: Math.min(line.length, (t - dwell) * V_NOM), atStop: false, t };
+}
+
+/** Sekunden bis Bus b nach Fahrplan an Haltestelle k (Index) ankommt; 0, solange er dort steht. */
+export function nominalEta(line: BusLine, k: number, b: number, now: number): number {
+  const st = nominalState(line, b, now), arrive = timeTo(line, line.stops[k].s);
+  if (st.t >= arrive && st.t < arrive + DWELL_NOM) return 0;
+  return ((arrive - st.t) % line.T + line.T) % line.T;
+}
+
+/** Sekunden bis ein wirklich fahrender Bus (Bogenlänge `s`) Haltestelle k erreicht. */
+export function liveEta(line: BusLine, k: number, s: number, dwelling: boolean): number {
+  const target = line.stops[k].s, ds = ((target - s) % line.length + line.length) % line.length;
+  if (dwelling && ds < 4) return 0;
+  if (ds > line.length - 6) return 0; // gerade erst an der Haltestelle vorbei: gilt noch als „da“
+  const between = line.stops.filter((q) => { const d = ((q.s - s) % line.length + line.length) % line.length; return d > 0.5 && d < ds - 0.5; }).length;
+  return ds / V_NOM + between * DWELL_NOM;
+}
+
+/** Haltestelle k der Linie, die zu (x, z) in Richtung (dx, dz) gehört, sonst -1. */
+export function stopIndex(line: BusLine, x: number, z: number, dx: number, dz: number): number {
+  return line.stops.findIndex((q) => q.dx === dx && q.dz === dz && Math.hypot(q.x - x, q.z - z) < 3);
+}
+
+/** Kreuzungsindex der Abschnittsecke, an der eine Haltestelle beginnt (für die Suche nach den Linien, die sie bedienen). */
+export function stopEdge(st: RawStop): { i: number; j: number } {
+  const RC = intersectionCenter(0, 0).x;
+  if (st.dx !== 0) return { i: Math.floor((st.x - RC) / CELL) + (st.dx < 0 ? 1 : 0), j: Math.round((st.z - RC) / CELL) };
+  return { i: Math.round((st.x - RC) / CELL), j: Math.floor((st.z - RC) / CELL) + (st.dz < 0 ? 1 : 0) };
+}

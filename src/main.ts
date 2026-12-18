@@ -2955,7 +2955,7 @@ function update(dt: number) {
   if (ringTrain) { ringTrain.onHorn = ringTrain.onHorn ?? ((x, z) => sfx.horn(hornGain(Math.hypot(x - player.position.x, z - player.position.z)))); ringTrain.watch(vehicles, !driving && !riding && !interior ? { x: player.position.x, z: player.position.z } : null); }
   ringTrain?.update(dt, player.position.x, player.position.z);
   if (trams) tramPax?.update(dt, player.position.x, player.position.z, trams.trams);
-  stopDecor?.update(dt, player.position.x, player.position.z, city.busStopsNear(player.position.x, player.position.z, 100), traffic.buses.map((a) => a.vehicle), timeOfDay, trams);
+  stopDecor?.update(dt, player.position.x, player.position.z, city.busStopsNear(player.position.x, player.position.z, 100), timeOfDay, trams, { svc: traffic.busService, now: traffic.time, ais: traffic.buses });
   railScene?.update(player.position.x, player.position.z);
   overpassScene?.update(player.position.x, player.position.z);
   grassField?.update(player.position.x, player.position.z);
