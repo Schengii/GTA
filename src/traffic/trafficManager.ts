@@ -17,7 +17,7 @@ export const isCashVan = (spec: VehicleSpec) => spec === BANKVAN_SPEC || spec ==
 import { DIRS, ROAD_CENTER, TrafficAI, canApproach, intersectionCenter, laneOffset, roadClosure, type Pt } from './trafficAI';
 
 /** So viele Linienbusse sind höchstens gleichzeitig unterwegs. */
-const LINE_BUS_MAX = 8;
+const LINE_BUS_MAX = 12;
 
 const COLORS = [0x2f6fb5, 0x3c8d4f, 0xe2b93b, 0xcfcfcf, 0x222222, 0x8a4fb0, 0xc9302c, 0x6e7a85, 0xe07a2f];
 const S = VEHICLE_SPECS;

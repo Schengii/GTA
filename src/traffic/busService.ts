@@ -22,6 +22,7 @@ export const LINE_SPAWN_MIN = 75, LINE_SPAWN_MAX = 270;
 /** Kleine Runden (Platz, Busbahnhof) liegen ganz in der Nähe: dort darf der Bus schon ab 45 m einfahren, sonst käme er nie. */
 const LINE_SPAWN_NEAR = 45;
 const HUB_REACH = 460;
+const LINE_COLORS = [0x2f6fb5, 0x3c8d4f, 0x8a4fb0];
 
 export class BusService {
   readonly lines = new Map<string, BusLine>();
@@ -56,13 +57,15 @@ export class BusService {
         if (!this.lines.has(loopKey(L))) { this.add(L, { no: String(k + 1), color: h.color, model: h.bus }); return true; }
       }
     }
+    // Ortslinien: drei um je einen Abschnitt versetzte Kachelungen aus 3x3-Rundkursen. Zusammen decken sie jeden Abschnitt in
+    // beiden Richtungen ab (eine Kachelung nur die Ränder), also wird jede Haltestelle von mindestens einer Linie bedient.
     const RC = intersectionCenter(0, 0).x, ci = Math.round((px - RC) / CELL), cj = Math.round((pz - RC) / CELL);
-    for (let da = -1; da <= 1; da++) for (let db = -1; db <= 1; db++) {
-      const a = Math.floor(ci / 3) + da, b = Math.floor(cj / 3) + db, L: BusLoop = { i0: a * 3, j0: b * 3, n: 3 };
+    for (let o = 0; o < 3; o++) for (let da = -1; da <= 1; da++) for (let db = -1; db <= 1; db++) {
+      const a = Math.floor((ci - o) / 3) + da, b = Math.floor((cj - o) / 3) + db, L: BusLoop = { i0: a * 3 + o, j0: b * 3 + o, n: 3 };
       if (this.lines.has(loopKey(L))) continue;
       const c = intersectionCenter(L.i0 + 1.5, L.j0 + 1.5);
       if (!isCityChunk(Math.floor(c.x / CHUNK_SIZE), Math.floor(c.z / CHUNK_SIZE))) continue;
-      this.add(L, { no: String(11 + ((((a * 5 + b * 7) % 80) + 80) % 80)), color: 0x2f6fb5, model: 'bus' });
+      this.add(L, { no: String(11 + ((((a * 5 + b * 7 + o * 29) % 80) + 80) % 80)), color: LINE_COLORS[o], model: 'bus' });
       return true;
     }
     return false;
@@ -111,10 +114,10 @@ export class BusService {
     const e = stopEdge(st);
     for (const line of this.lines.values()) if (stopIndex(line, st.x, st.z, st.dx, st.dz) >= 0) return true;
     // Linie vielleicht noch nicht gebaut: kommt ein Kurs über diesen Abschnitt in Frage?
-    return [-1, 0].some((da) => [-1, 0].some((db) => {
-      const a = Math.floor(e.i / 3) + da, b = Math.floor(e.j / 3) + db, L: BusLoop = { i0: a * 3, j0: b * 3, n: 3 };
+    return [0, 1, 2].some((o) => [-1, 0].some((da) => [-1, 0].some((db) => {
+      const a = Math.floor((e.i - o) / 3) + da, b = Math.floor((e.j - o) / 3) + db, L: BusLoop = { i0: a * 3 + o, j0: b * 3 + o, n: 3 };
       const d = busLoopDir(e.i, e.j, L);
       return !!d && d.dx === st.dx && d.dz === st.dz && !this.lines.has(loopKey(L));
-    }));
+    })));
   }
 }

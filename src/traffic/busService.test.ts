@@ -2,6 +2,8 @@ import { describe, expect, it } from 'vitest';
 import { BusService } from './busService';
 import { DWELL_NOM, loopArc, loopPoint, nominalEta, nominalState, V_NOM } from './busLines';
 import { HUB_LOOPS } from '../world/hub';
+import { generateChunk } from '../world/city';
+import { stopIndex } from './busLines';
 
 function built() {
   const svc = new BusService();
@@ -51,5 +53,16 @@ describe('Buslinien und Fahrplan', () => {
   it('fehlende Busse: nur in der Spawn-Zone', () => {
     const m = svc.missing(50, -62, 190, []);
     for (const x of m) { const d = Math.hypot(x.p.x + 62, x.p.z - 190); expect(d).toBeGreaterThanOrEqual(45); expect(d).toBeLessThanOrEqual(270); }
+  });
+  it('jede Haltestelle im Stadtkern wird von mindestens einer Linie bedient', () => {
+    const sv = new BusService();
+    for (let x = -300; x <= 300; x += 150) for (let z = -100; z <= 500; z += 150) for (let i = 0; i < 40 && sv.ensureNear(x, z); i++) { /* bauen */ }
+    let total = 0; const missed: string[] = [];
+    for (let cx = -1; cx <= 0; cx++) for (let cz = 0; cz <= 1; cz++) for (const st of generateChunk(cx, cz).busStops) {
+      total++;
+      if (![...sv.lines.values()].some((l) => stopIndex(l, st.x, st.z, st.dx, st.dz) >= 0)) missed.push(`${Math.round(st.x)},${Math.round(st.z)} ${st.dx},${st.dz}`);
+    }
+    expect(total).toBeGreaterThan(5);
+    expect(missed).toEqual([]);
   });
 });
