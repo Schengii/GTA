@@ -4,7 +4,7 @@ import { ZOB_BUS_STOPS } from '../world/busStation';
 import { isCityChunk } from '../world/terrain';
 import { CELL } from '../world/dims';
 import { busLoopDir, intersectionCenter, type BusLoop } from './trafficAI';
-import { liveEta, loopArc, loopDrivable, loopKey, loopPoint, makeLine, nominalEta, nominalState, stopEdge, stopIndex, type BusLine, type RawStop } from './busLines';
+import { destStop, liveEta, localLineNo, loopArc, loopDrivable, loopKey, loopPoint, makeLine, nominalEta, nominalState, stopEdge, stopIndex, type BusLine, type RawStop } from './busLines';
 
 /**
  * Linienverkehr der Busse (Verwaltung): baut die Linien aus den Haltestellen der Straßenabschnitte, liefert die Abfahrten für
@@ -45,6 +45,15 @@ export class BusService {
     return out;
   }
 
+  private usedNos = new Set<string>();
+  /** Liniennummer, die noch keine andere Linie trägt (bei seltener Doppelung mit Buchstaben b, c, ...). */
+  private freeNo(no: string) {
+    let out = no;
+    for (let k = 0; this.usedNos.has(out); k++) out = no + String.fromCharCode(98 + k);
+    this.usedNos.add(out);
+    return out;
+  }
+
   private add(L: BusLoop, meta: Parameters<typeof makeLine>[2]) {
     const line = makeLine(L, this.stopsAround(L), meta);
     this.lines.set(line.key, line);
@@ -63,15 +72,15 @@ export class BusService {
     // beiden Richtungen ab (eine Kachelung nur die Ränder), also wird jede Haltestelle von mindestens einer Linie bedient.
     const RC = intersectionCenter(0, 0).x, ci = Math.round((px - RC) / CELL), cj = Math.round((pz - RC) / CELL);
     // Zuerst 3x3-Runden; wo sie wegen einer unbefahrbaren Kante ausfallen, fahren 2x2-Runden (ebenfalls versetzt) dieselben Straßen.
-    for (const n of [3, 2]) for (let o = 0; o < n; o++) for (let da = -1; da <= 1; da++) for (let db = -1; db <= 1; db++) {
+    for (const n of [3, 2, 4]) for (let o = 0; o < n; o++) for (let da = -1; da <= 1; da++) for (let db = -1; db <= 1; db++) {
       const a = Math.floor((ci - o) / n) + da, b = Math.floor((cj - o) / n) + db, L: BusLoop = { i0: a * n + o, j0: b * n + o, n };
       const key = loopKey(L);
       if (this.lines.has(key) || this.rejected.has(key)) continue;
       const c = intersectionCenter(L.i0 + n / 2, L.j0 + n / 2);
       if (!isCityChunk(Math.floor(c.x / CHUNK_SIZE), Math.floor(c.z / CHUNK_SIZE))) continue;
       if (!loopDrivable(L)) { this.rejected.add(key); continue; }
-      const made = this.add(L, { no: String(11 + ((((a * 5 + b * 7 + o * 29 + n * 13) % 80) + 80) % 80)), color: LINE_COLORS[o], model: 'bus' });
-      if (!made.stops.length) { this.lines.delete(key); this.rejected.add(key); continue; }
+      const made = this.add(L, { no: this.freeNo(localLineNo(n, o, a, b)), color: LINE_COLORS[o % LINE_COLORS.length], model: 'bus' });
+      if (made.stops.length < 2) { this.usedNos.delete(made.no); this.lines.delete(key); this.rejected.add(key); continue; }
       return true;
     }
     return false;
@@ -99,7 +108,7 @@ export class BusService {
     for (const line of this.lines.values()) {
       const k = stopIndex(line, st.x, st.z, st.dx, st.dz);
       if (k < 0) continue;
-      const dest = line.stops[(k + 1) % line.stops.length].name;
+      const dest = destStop(line, k).name;
       for (let b = 0; b < line.buses; b++) {
         const live = this.liveBus(line, b, ais);
         const eta = live ? liveEta(line, k, loopArc(line.loop, live.vehicle.x, live.vehicle.z).s, live.dwell > 0) : nominalEta(line, k, b, now);
@@ -120,7 +129,7 @@ export class BusService {
     const e = stopEdge(st);
     for (const line of this.lines.values()) if (stopIndex(line, st.x, st.z, st.dx, st.dz) >= 0) return true;
     // Linie vielleicht noch nicht gebaut: kommt ein Kurs über diesen Abschnitt in Frage?
-    return [3, 2].some((n) => Array.from({ length: n }, (_, o) => o).some((o) => [-1, 0].some((da) => [-1, 0].some((db) => {
+    return [3, 2, 4].some((n) => Array.from({ length: n }, (_, o) => o).some((o) => [-1, 0].some((da) => [-1, 0].some((db) => {
       const a = Math.floor((e.i - o) / n) + da, b = Math.floor((e.j - o) / n) + db, L: BusLoop = { i0: a * n + o, j0: b * n + o, n };
       const d = busLoopDir(e.i, e.j, L);
       return !!d && d.dx === st.dx && d.dz === st.dz && !this.lines.has(loopKey(L)) && !this.rejected.has(loopKey(L)) && loopDrivable(L);

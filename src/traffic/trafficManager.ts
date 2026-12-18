@@ -3,7 +3,7 @@ import { CELL, CHUNK_SIZE } from '../world/city';
 import { isCityChunk } from '../world/terrain';
 import { crossingAt } from '../world/rail';
 import { BusService } from './busService';
-import { loopPoint } from './busLines';
+import { DWELL_NOM, loopArc, loopPoint, nominalState, V_NOM } from './busLines';
 import type { ChunkManager } from '../world/chunkManager';
 import { VEHICLE_SPECS, Vehicle, type VehicleSpec } from '../vehicles/vehicle';
 import { POLICE_SPEC } from '../npc/police';
@@ -18,6 +18,8 @@ import { DIRS, ROAD_CENTER, TrafficAI, canApproach, intersectionCenter, laneOffs
 
 /** So viele Linienbusse sind höchstens gleichzeitig unterwegs. */
 const LINE_BUS_MAX = 12;
+/** Linienbus steht so lange (s) still, dann wird er außer Sicht abgeräumt. */
+const IDLE_REMOVE = 30;
 
 const COLORS = [0x2f6fb5, 0x3c8d4f, 0xe2b93b, 0xcfcfcf, 0x222222, 0x8a4fb0, 0xc9302c, 0x6e7a85, 0xe07a2f];
 const S = VEHICLE_SPECS;
@@ -89,6 +91,24 @@ export class TrafficManager {
     }
     if (best === null) ai.served = false; // Haltestelle passiert: nächste darf bedient werden
     ai.stopAhead = ai.served ? null : best;
+  }
+
+  /**
+   * Linienbus am Fahrplan halten: Liegt er vor dem Soll, fährt er langsamer und steht länger an der Haltestelle, liegt er
+   * dahinter, fährt er etwas schneller und hält kürzer. So bleibt der Abstand zwischen den Bussen gleichmäßig. Ein Bus, der
+   * außer Sicht weit vom Soll abweicht, verschwindet und kommt an seiner Soll-Stelle neu (`spawnLineBus`).
+   */
+  private regulate(ai: TrafficAI, px: number, pz: number, dt: number): boolean {
+    const run = ai.run, line = run && this.busService.lines.get(run.key);
+    if (!run || !line) return false;
+    const v = ai.vehicle, len = line.length;
+    const err = ((((loopArc(line.loop, v.x, v.z).s - nominalState(line, run.b, this.time).s + len / 2) % len) + len) % len) - len / 2; // + = vor dem Fahrplan
+    ai.cruise = Math.max(ai.baseCruise * 0.7, Math.min(ai.baseCruise * 1.3, ai.baseCruise * (1 - err / 220)));
+    ai.dwellTime = Math.max(3, Math.min(30, DWELL_NOM - err / V_NOM));
+    if (ai.dwell <= 0 && Math.hypot(v.vx, v.vz) < 0.3) ai.idleT += dt; else ai.idleT = 0;
+    const away = Math.hypot(v.x - px, v.z - pz);
+    // Festhänger (Blockade, Sperre, Rückstau) räumt der Fahrplan ab, sobald der Spieler nicht zusieht; er setzt den Bus später neu ein
+    return (Math.abs(err) > 90 && away > 100) || (ai.idleT > IDLE_REMOVE && away > 40);
   }
 
   private remove(ai: TrafficAI) {
@@ -172,6 +192,7 @@ export class TrafficManager {
       const v = ai.vehicle;
       if (v.wrecked) { this.release(v); continue; } // Wracks rollen aus
       this.updateBusStop(ai, world);
+      if (ai.run && this.regulate(ai, px, pz, dt)) { this.remove(ai); continue; }
       for (const e of emergency) { // Blaulichtfahrt: Autos in 38 m halten an und lassen den Einsatzwagen vorbei
         if (e !== v && e.speed > 3 && Math.hypot(e.x - v.x, e.z - v.z) < 38 && crossingAt(v.x, v.z) === null) { ai.yieldT = Math.max(ai.yieldT, 1.4); break; } // nie auf einem Bahnübergang anhalten
       }

@@ -11,7 +11,7 @@ import { busLoopDir, intersectionCenter, laneOffset, type BusLoop } from './traf
  */
 
 /** Soll-Tempo im Fahrplan (m/s, inklusive Ampeln und Abbiegen) und Haltezeit je Haltestelle (s). */
-export const V_NOM = 6.2, DWELL_NOM = 9;
+export const V_NOM = 5.0, DWELL_NOM = 9;
 /** Abstand der Busse auf einer Linie, den der Fahrplan anstrebt (s). */
 export const HEADWAY = 100;
 
@@ -131,6 +131,27 @@ export function liveEta(line: BusLine, k: number, s: number, dwelling: boolean):
   if (ds > line.length - 6) return 0; // gerade erst an der Haltestelle vorbei: gilt noch als „da“
   const between = line.stops.filter((q) => { const d = ((q.s - s) % line.length + line.length) % line.length; return d > 0.5 && d < ds - 0.5; }).length;
   return ds / V_NOM + between * DWELL_NOM;
+}
+
+/**
+ * Ziel der Fahrt ab Haltestelle k: die Haltestelle, die etwa eine halbe Runde voraus liegt (die nächste Haltestelle wäre
+ * für einen Rundkurs kein Ziel). Bei zwei Haltestellen ist es die andere.
+ */
+export function destStop(line: BusLine, k: number): LineStop {
+  const n = line.stops.length, from = line.stops[k].s;
+  let best = line.stops[(k + 1) % n], bestGap = Infinity;
+  for (let i = 1; i < n; i++) {
+    const q = line.stops[(k + i) % n], ahead = ((q.s - from) % line.length + line.length) % line.length;
+    const gap = Math.abs(ahead - line.length / 2);
+    if (gap < bestGap) { bestGap = gap; best = q; }
+  }
+  return best;
+}
+
+/** Liniennummer einer Ortslinie: Art (1 bis 3 = 3x3-Kachelung, 4 und 5 = 2x2) und Lage der Kachel (je eine Ziffer), eindeutig im Stadtgebiet. */
+export function localLineNo(n: number, o: number, a: number, b: number): string {
+  const m = (v: number) => ((v % 10) + 10) % 10;
+  return `${n === 3 ? 1 + o : n === 2 ? 4 + o : 6 + o}${m(a)}${m(b)}`;
 }
 
 /** Haltestelle k der Linie, die zu (x, z) in Richtung (dx, dz) gehört, sonst -1. */

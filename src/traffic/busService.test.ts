@@ -3,7 +3,7 @@ import { BusService } from './busService';
 import { DWELL_NOM, loopArc, loopPoint, nominalEta, nominalState, V_NOM } from './busLines';
 import { HUB_LOOPS } from '../world/hub';
 import { generateChunk } from '../world/city';
-import { loopDrivable, stopIndex } from './busLines';
+import { destStop, localLineNo, loopDrivable, stopIndex } from './busLines';
 
 function built() {
   const svc = new BusService();
@@ -64,11 +64,30 @@ describe('Buslinien und Fahrplan', () => {
     }
     expect(total).toBeGreaterThan(5);
     // Haltestellen an Kanten, die in keinem befahrbaren Kurs liegen (Sackgasse, Sperre, Einbahnstraße), bleiben ohne Linie.
-    expect(missed.length, missed.join(' ')).toBeLessThanOrEqual(Math.ceil(total * 0.3)); // Stand: 10 von 40
+    expect(missed.length, missed.join(' ')).toBeLessThanOrEqual(Math.ceil(total * 0.4)); // Stand: 14 von 40 (Stopps an Kanten ohne befahrbaren Kurs mit mindestens zwei Haltestellen)
   });
   it('alle gebauten Ortslinien sind befahrbar und haben Haltestellen', () => {
     const sv = new BusService();
     for (let x = -300; x <= 300; x += 150) for (let z = -100; z <= 500; z += 150) for (let i = 0; i < 40 && sv.ensureNear(x, z); i++) { /* bauen */ }
     for (const l of sv.lines.values()) { expect(loopDrivable(l.loop)).toBe(true); expect(l.stops.length).toBeGreaterThan(0); }
+  });
+  it('Ortslinien tragen eindeutige Nummern', () => {
+    const sv = new BusService();
+    for (let x = -600; x <= 600; x += 200) for (let z = -600; z <= 600; z += 200) for (let i = 0; i < 300 && sv.ensureNear(x, z); i++) { /* bauen */ }
+    const nos = [...sv.lines.values()].map((l) => l.no);
+    expect(new Set(nos).size).toBe(nos.length);
+    expect(localLineNo(3, 0, 1, 2)).not.toBe(localLineNo(2, 0, 1, 2));
+  });
+  it('Ortslinien haben mindestens zwei Haltestellen, das Ziel ist nie die eigene Haltestelle', () => {
+    const sv = new BusService();
+    for (let x = -300; x <= 300; x += 150) for (let z = -100; z <= 500; z += 150) for (let i = 0; i < 40 && sv.ensureNear(x, z); i++) { /* bauen */ }
+    for (const l of sv.lines.values()) {
+      if (l.loop.hub) continue;
+      expect(l.stops.length).toBeGreaterThanOrEqual(2);
+      for (let k = 0; k < l.stops.length; k++) {
+        const d = destStop(l, k);
+        expect(d).not.toBe(l.stops[k]);
+      }
+    }
   });
 });

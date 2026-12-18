@@ -16,6 +16,7 @@ const SCAN_EVERY = 0.25, PASS_SPEED = 6;
 /** Länge (m), ab der Fahrzeuge weiche Hindernisse ignorieren (wie `SOFT_ALWAYS_LENGTH` in vehicle.ts); Sammelbecken für die Vorausschau. */
 const SOFT_ALWAYS_LENGTH = 6.5, SOFT_SCRATCH = new Set<Collider>();
 const STOP_AT = 11; // Abstand der Fahrzeugmitte zur Kreuzungsmitte an der Haltelinie
+const TURN_RADIUS = 18; // Bogen langer Wagen (m)
 const APPROACH = 8; // Abstand der Wegpunkte zur Kreuzungsmitte (Straße ist 14 breit)
 export const ROAD_CENTER = BLOCK + ROAD / 2;
 
@@ -174,7 +175,12 @@ export class TrafficAI {
   private backT = 0;
   /** Sekunden ohne Probleme in Fahrt: setzt den Festfahr-Zähler zurück. */
   private okT = 0;
-  readonly cruise: number;
+  cruise: number;
+  /** Grundtempo und Haltezeit (s): der Fahrplan des Linienbusses regelt beides (`TrafficManager.regulate`). */
+  readonly baseCruise: number;
+  dwellTime = 6;
+  /** Linienbus: Sekunden am Stück ohne Fahrt (ohne Haltestellenhalt); der Fahrplan räumt Busse ab, die zu lange festhängen. */
+  idleT = 0;
   /** Zu lange festgesteckt: Manager darf das Auto entfernen. */
   stuck = false;
   /** Letztes Wunschtempo und ob mit gutem Grund gehalten wird (für Tests und Festfahr-Erkennung). */
@@ -199,6 +205,7 @@ export class TrafficAI {
     this.nextC = nextIntersection;
     this.d = d;
     this.cruise = cruise;
+    this.baseCruise = cruise;
     vehicle.aiControlled = true;
     this.plan();
   }
@@ -210,6 +217,18 @@ export class TrafficAI {
     const [ci, cj] = cellIndex(this.nextC);
     this.d2 = this.detourStep(ci, cj) ?? (this.loop ? chooseBusTurn(ci, cj, this.d, this.loop) : chooseTurnNet(ci, cj, this.d));
     this.queue = planWaypoints(this.nextC, this.d, this.d2);
+    // Lange Wagen (Busse, Lkw) schwingen mit den kurzen Wegpunkten weit in die Gegenspur aus: sie bekommen einen Kreisbogen
+    // (Anfang, Mitte, Ende) um die Ecke K der beiden Spurlinien und einen Spurpunkt dahinter, der sie in die Spur zurückholt
+    if (this.vehicle.spec.length > 6 && (this.d2.dx !== this.d.dx || this.d2.dz !== this.d.dz)) {
+      const o1 = laneOffset(this.d), o2 = laneOffset(this.d2), c = this.nextC;
+      const K = this.d.dx !== 0 ? { x: c.x + o2.x, z: c.z + o1.z } : { x: c.x + o1.x, z: c.z + o2.z }, R = TURN_RADIUS, m = R * (1 - Math.SQRT1_2);
+      this.queue = [
+        { x: K.x - this.d.dx * R, z: K.z - this.d.dz * R },
+        { x: K.x + (this.d2.dx - this.d.dx) * m, z: K.z + (this.d2.dz - this.d.dz) * m },
+        { x: K.x + this.d2.dx * R, z: K.z + this.d2.dz * R },
+        { x: c.x + this.d2.dx * (APPROACH + 14) + o2.x, z: c.z + this.d2.dz * (APPROACH + 14) + o2.z },
+      ];
+    }
   }
 
   /**
@@ -359,7 +378,7 @@ export class TrafficAI {
       if (Math.abs(fs) < 0.4) { this.dwell -= dt; if (this.dwell <= 0) this.pullOutT = 3; }
     } else if (this.stopAhead !== null) {
       desired = Math.min(desired, Math.sqrt(Math.max(0, 8 * (this.stopAhead - 0.3))));
-      if (this.stopAhead < 1.2 && Math.abs(fs) < 1) { this.dwell = 6; this.served = true; }
+      if (this.stopAhead < 1.2 && Math.abs(fs) < 1) { this.dwell = this.dwellTime; this.served = true; }
     }
 
     // Hindernisse voraus (Fahrzeuge, Fußgänger)
