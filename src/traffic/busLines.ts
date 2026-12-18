@@ -1,5 +1,6 @@
 import { CELL } from '../world/dims';
 import { stopName } from '../world/names';
+import { exitsFor, segmentFrom } from '../world/network';
 import { busLoopDir, intersectionCenter, laneOffset, type BusLoop } from './trafficAI';
 
 /**
@@ -42,6 +43,15 @@ export function loopEdges(L: BusLoop): { i: number; j: number; dx: number; dz: n
     i += d.dx; j += d.dz;
   }
   return out;
+}
+
+/** Kann ein Bus den ganzen Kurs fahren? Jede Kante muss offen sein (keine Sackgasse, keine Sperre) und von der Vorgängerkante aus erlaubt (Einbahnstraßen). */
+export function loopDrivable(L: BusLoop): boolean {
+  const E = loopEdges(L);
+  return E.every((e, k) => {
+    const t = segmentFrom(e.i, e.j, e.dx, e.dz).type, p = E[(k + E.length - 1) % E.length];
+    return t !== 'deadend' && t !== 'closed' && exitsFor(e.i, e.j, p.dx, p.dz).some(([dx, dz]) => dx === e.dx && dz === e.dz);
+  });
 }
 
 export const loopLength = (L: BusLoop) => 4 * L.n * CELL;
