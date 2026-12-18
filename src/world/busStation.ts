@@ -67,7 +67,7 @@ export function carveBusStation(data: ChunkData, cx: number, cz: number) {
   // Einfahrtsschild: die Pfosten stehen auf den Inseln von Steig B und C, nicht vor den Buchten
   const [left, right] = [ZOB_BAYS[1].x + 3.8, ZOB_BAYS[2].x + 3.8];
   for (const ry of [0, Math.PI]) data.labels.push({ x: (left + right) / 2, y: H + 4.6, z: bz + 3 + (ry ? -0.05 : 0.05), ry, w: right - left, h: 1.0, text: 'BUSBAHNHOF', style: 'poster' });
-  for (const x of [left, right]) post(x, bz + 3, 4.1);
+  for (const x of [left, right]) post(x, bz + 3, 9.6); // tragen auch die große Abfahrtstafel (world/stopDecor.ts, ZOB_BOARD)
 
   // Südseite: Hotel und Postgebäude
   data.buildings.push({ x: bx + 15, z: bz + 40, w: 24, d: 10, h: 17, color: 0x9fa7b5 });

@@ -183,6 +183,8 @@ export class TrafficAI {
   stopAhead: number | null = null;
   /** Verbleibende Haltezeit an einer Haltestelle in Sekunden. */
   dwell = 0;
+  /** Linienbus: Linie (`BusLine.key`) und Nummer des Busses auf der Linie (Fahrplan, `traffic/busService.ts`). */
+  run?: { key: string; b: number };
   /** Einsatzfahrzeug mit Blaulicht in der Nähe: Auto hält an und lässt es vorbei (Sekunden). */
   yieldT = 0;
   /** Laufzeit für den Blinkertakt und Restzeit des Anfahr-Blinkers (Bus fährt vom Haltestellen-Rand los). */

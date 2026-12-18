@@ -2,7 +2,8 @@ import * as THREE from 'three';
 import { CELL, CHUNK_SIZE } from '../world/city';
 import { isCityChunk } from '../world/terrain';
 import { crossingAt } from '../world/rail';
-import { HUB_BUS_MAX, HUB_CENTER, HUB_LOOPS } from '../world/hub';
+import { BusService } from './busService';
+import { loopPoint } from './busLines';
 import type { ChunkManager } from '../world/chunkManager';
 import { VEHICLE_SPECS, Vehicle, type VehicleSpec } from '../vehicles/vehicle';
 import { POLICE_SPEC } from '../npc/police';
@@ -13,15 +14,15 @@ export const BANKVAN_SPEC: VehicleSpec = { ...VEHICLE_SPECS.van, name: 'Geldtran
 export const JEWELVAN_SPEC: VehicleSpec = { ...VEHICLE_SPECS.van, name: 'Schmucktransporter', color: 0xe9e4d8, fixedColor: true, tough: 0.5, fragile: 0.5, maxSpeed: 26 };
 /** Geld- und Schmucktransporter lassen sich nach einem Unfall ausrauben. */
 export const isCashVan = (spec: VehicleSpec) => spec === BANKVAN_SPEC || spec === JEWELVAN_SPEC;
-import { DIRS, ROAD_CENTER, TrafficAI, busLoopDir, canApproach, intersectionCenter, laneOffset, roadClosure, type Pt } from './trafficAI';
+import { DIRS, ROAD_CENTER, TrafficAI, canApproach, intersectionCenter, laneOffset, roadClosure, type Pt } from './trafficAI';
 
-/** Mindestabstand zum Spieler, falls eine Bahnhofslinie keinen Startpunkt ab 80 m hat (m). */
-const HUB_BUS_NEAR = 45;
+/** So viele Linienbusse sind höchstens gleichzeitig unterwegs. */
+const LINE_BUS_MAX = 8;
 
 const COLORS = [0x2f6fb5, 0x3c8d4f, 0xe2b93b, 0xcfcfcf, 0x222222, 0x8a4fb0, 0xc9302c, 0x6e7a85, 0xe07a2f];
 const S = VEHICLE_SPECS;
 /** Verkehrsmix (gewichtet durch Wiederholung): Taxis häufig, Busse und Motorräder selten. */
-const SPECS: VehicleSpec[] = [S.sedan, S.sedan, S.hatch, S.hatch, S.wagon, S.suv, S.suv, S.pickup, S.sport, S.van, S.taxi, S.taxi, S.bike, S.bus, S.garbage, S.ambulance, S.muscle, S.cabrio, S.cabrio, S.limo, S.truck, S.truck, S.firetruck, S.camper];
+const SPECS: VehicleSpec[] = [S.sedan, S.sedan, S.hatch, S.hatch, S.wagon, S.suv, S.suv, S.pickup, S.sport, S.van, S.taxi, S.taxi, S.bike, S.garbage, S.ambulance, S.muscle, S.cabrio, S.cabrio, S.limo, S.truck, S.truck, S.firetruck, S.camper];
 const rand = (a: number, b: number) => a + Math.random() * (b - a);
 
 /** Verwaltet KI-Autos rund um den Spieler. `vehicles` ist die gemeinsame Fahrzeugliste des Spiels. */
@@ -56,6 +57,8 @@ export class TrafficManager {
   get vans() { return this.ais.filter((a) => isCashVan(a.vehicle.spec)).map((a) => a.vehicle); }
 
   get count() { return this.ais.length; }
+  /** Davon Linienbusse nach Fahrplan (zählen nicht zur Zielzahl der Autos). */
+  get lineBuses() { return this.ais.filter((a) => a.run).length; }
 
   /** Fahrzeuge der KI-Wagen (für Ereignisse wie Unfälle). */
   get aiVehicles() { return this.ais.map((a) => a.vehicle); }
@@ -81,7 +84,7 @@ export class TrafficManager {
       if (s.dx !== d.dx || s.dz !== d.dz) continue;
       const dx = s.x - v.x, dz = s.z - v.z;
       const ahead = dx * d.dx + dz * d.dz, lat = Math.abs(dx * d.dz - dz * d.dx);
-      if (lat > 2.5 || ahead < -2 || ahead > 45) continue;
+      if (lat > 5 || ahead < -2 || ahead > 45) continue; // lange Busse pendeln nach der Kurve in der Spur: bis 5 m Abstand gilt die Haltestelle noch
       if (best === null || ahead < best) best = ahead;
     }
     if (best === null) ai.served = false; // Haltestelle passiert: nächste darf bedient werden
@@ -95,40 +98,35 @@ export class TrafficManager {
     this.ais.splice(this.ais.indexOf(ai), 1);
   }
 
+  /** Fahrplan und Abfahrtstafeln der Buslinien (siehe `traffic/busService.ts`). */
+  readonly busService = new BusService();
+  private lineTimer = 0;
+
   /**
-   * Linienbus des Hauptbahnhofs, solange der Spieler in der Nähe ist (höchstens `HUB_BUS_MAX`, die Linie mit den wenigsten
-   * Bussen zuerst). Startpunkt ist eine Kreuzung der Linie mit Abstand zum Spieler; bei kleinen Runden ganz in seiner Nähe
-   * darf der Bus auch ab `HUB_BUS_NEAR` einfahren, sonst käme diese Linie nie, solange man dort steht.
+   * Linienbusse fahren nach Fahrplan: Fehlt ein Bus, den der Fahrplan jetzt in der Nähe des Spielers (außerhalb der Sicht)
+   * vorsieht, kommt er an seiner Soll-Stelle auf die Strecke. Weit entfernte Busse verschwinden wie anderer Verkehr; der
+   * Fahrplan läuft weiter und setzt sie später wieder an die dann richtige Stelle.
    */
-  private spawnHubBus(px: number, pz: number): boolean {
-    if (Math.hypot(px - HUB_CENTER.x, pz - HUB_CENTER.z) > 420) return false;
-    const running = this.ais.filter((a) => a.loop?.hub);
-    if (running.length >= HUB_BUS_MAX) return false;
-    const used = HUB_LOOPS.map((l) => running.filter((a) => a.loop!.i0 === l.i0 && a.loop!.j0 === l.j0 && a.loop!.n === l.n).length);
-    const free = HUB_LOOPS.filter((_, k) => used[k] === Math.min(...used));
-    const line = free[Math.floor(Math.random() * free.length)], L = { i0: line.i0, j0: line.j0, n: line.n, hub: true };
-    const starts: { c: Pt; d: { dx: number; dz: number }; x: number; z: number; dist: number }[] = [];
-    const back = rand(46, 53);
-    for (let i = L.i0; i <= L.i0 + L.n; i++) for (let j = L.j0; j <= L.j0 + L.n; j++) {
-      const d = busLoopDir(i, j, L);
-      if (!d) continue;
-      const c = intersectionCenter(i + d.dx, j + d.dz), o = laneOffset(d);
-      const x = c.x - d.dx * back + o.x, z = c.z - d.dz * back + o.z, dist = Math.hypot(x - px, z - pz);
-      if (dist < HUB_BUS_NEAR || !canApproach(c, d) || !isCityChunk(Math.floor(c.x / CHUNK_SIZE), Math.floor(c.z / CHUNK_SIZE))) continue;
-      if (!this.vehicles.some((v) => Math.hypot(v.x - x, v.z - z) < 22)) starts.push({ c, d, x, z, dist });
+  private spawnLineBus(px: number, pz: number): boolean {
+    const live = this.ais.filter((a) => a.run);
+    if (live.length >= LINE_BUS_MAX) return false;
+    for (const m of this.busService.missing(this.time, px, pz, live)) {
+      const { line, b } = m;
+      // Weit genug vor der nächsten Kreuzung, damit der Bus an einer roten Ampel noch halten kann
+      const p = loopPoint(line.loop, Math.max(0, m.s - Math.max(0, 40 - m.p.rest)));
+      if (this.vehicles.some((v) => Math.hypot(v.x - p.x, v.z - p.z) < 22)) continue;
+      if (roadClosure.at && (roadClosure.at(p.x, p.z) || roadClosure.at(p.next.x, p.next.z))) continue;
+      const v = new Vehicle({ ...VEHICLE_SPECS[line.model], color: line.color }, p.x, p.z, p.heading);
+      const ai = new TrafficAI(v, p.next, { dx: p.dx, dz: p.dz }, 9 + Math.random() * 2, line.loop);
+      ai.run = { key: line.key, b };
+      v.vx = p.dx * ai.cruise * 0.8; v.vz = p.dz * ai.cruise * 0.8;
+      this.scene.add(v.group); this.vehicles.push(v); this.ais.push(ai);
+      return true;
     }
-    const far = starts.filter((t) => t.dist >= 80), pool = far.length ? far : starts;
-    if (!pool.length) return false;
-    const { c, d, x, z } = pool[Math.floor(Math.random() * pool.length)];
-    const v = new Vehicle({ ...VEHICLE_SPECS[line.bus], color: line.color }, x, z, Math.atan2(d.dx, d.dz));
-    const ai = new TrafficAI(v, c, d, 9 + Math.random() * 2, L);
-    v.vx = d.dx * ai.cruise * 0.8; v.vz = d.dz * ai.cruise * 0.8;
-    this.scene.add(v.group); this.vehicles.push(v); this.ais.push(ai);
-    return true;
+    return false;
   }
 
   private spawn(px: number, pz: number) {
-    if (Math.random() < 0.4 && this.spawnHubBus(px, pz)) return;
     for (let tries = 0; tries < 8; tries++) {
       const ang = Math.random() * Math.PI * 2, dist = rand(90, 200);
       const gx = px + Math.cos(ang) * dist, gz = pz + Math.sin(ang) * dist;
@@ -156,12 +154,8 @@ export class TrafficManager {
       const spec: VehicleSpec = base.fixedColor ? base : { ...base, color: COLORS[Math.floor(Math.random() * COLORS.length)] };
       // Der Bus ist lang: mehr Platz beim Spawnen, gemächlicheres Tempo
       if (spec.length > 6 && this.vehicles.some((o) => Math.hypot(o.x - x, o.z - z) < 20)) continue;
-      if (spec.kind === 'bus' && this.ais.filter((a) => a.vehicle.spec.kind === 'bus' && !a.loop?.hub).length >= 2) continue; // höchstens zwei Busse
       const v = new Vehicle(spec, x, z, Math.atan2(d.dx, d.dz));
-      // Linienbus: fester Rundkurs über 3x3 Straßenabschnitte um das Stück, in dem er startet
-      const ci = Math.round((c.x - ROAD_CENTER) / CELL), cj = Math.round((c.z - ROAD_CENTER) / CELL);
-      const loop = spec.kind === 'bus' ? { i0: Math.floor(ci / 3) * 3, j0: Math.floor(cj / 3) * 3, n: 3 } : undefined;
-      const ai = new TrafficAI(v, c, d, spec.kind === 'bus' ? 9 + Math.random() * 2 : undefined, loop);
+      const ai = new TrafficAI(v, c, d);
       v.vx = d.dx * ai.cruise * 0.8;
       v.vz = d.dz * ai.cruise * 0.8;
       this.scene.add(v.group);
@@ -184,8 +178,13 @@ export class TrafficManager {
       ai.step(dt, world, this.vehicles, peds, this.time);
       if (ai.stuck || Math.hypot(v.x - px, v.z - pz) > 270 || !isCityChunk(Math.floor(v.x / CHUNK_SIZE), Math.floor(v.z / CHUNK_SIZE))) this.remove(ai);
     }
+    this.lineTimer -= dt;
+    if (this.lineTimer <= 0) { // Linien bauen (eine je Takt) und fehlende Fahrplanbusse einsetzen, unabhängig von der Zielzahl der Autos
+      this.lineTimer = 0.4;
+      if (!this.busService.ensureNear(px, pz)) this.spawnLineBus(px, pz);
+    }
     this.spawnTimer -= dt;
-    if (this.spawnTimer <= 0 && this.ais.length < this.target) {
+    if (this.spawnTimer <= 0 && this.ais.length - this.lineBuses < this.target) {
       this.spawn(px, pz);
       this.spawnTimer = 0.4;
     }

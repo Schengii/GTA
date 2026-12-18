@@ -7,15 +7,16 @@ import { SIDEWALK_H, type Collider } from './city';
 import { stopName } from './names';
 import { railMaterial } from './railScene';
 import { formatClock } from '../render/daynight';
+import type { BusService, LineRunner } from '../traffic/busService';
+import { ZOB_Z0, ZOB_BAYS } from './busStation';
 
 /**
  * Schönere Haltestellen (nachgeladen, nur Ausstattung, keine Spiellogik):
  * - Bushaltestellen (nahe dem Spieler): Fahrgastinformation mit Abfahrten, Fahrkartenautomat, Mülleimer, Fahrradbügel, Blindenleitstreifen
  * - Straßenbahnhalte: Wartehalle mit Glasrückwand, Leuchtvitrine, Netzplan, Bank, Haltestellenzeichen, Automat; die Tafel zeigt die wirklichen Ankünfte
- * Die Abfahrtszeiten der Busse sind ein Takt aus der Spielzeit (kein echter Fahrplan der Fahrzeuge).
+ * Bushaltestellen und die große Tafel am Busbahnhof zeigen den Fahrplan der Linienbusse (`traffic/busService.ts`), live korrigiert durch die fahrenden Busse.
  */
 const BLUE = 0x1f5fbf, DARK = 0x23282e, TACTILE = 0xe6d27a;
-const LINE_NAMES = ['Hauptbahnhof', 'Marktplatz', 'Westend', 'Ostbahnhof', 'Rathaus', 'Flughafen', 'Stadion', 'Hafen', 'Altstadt'];
 const hash = (a: number, b: number) => { let h = (Math.imul(Math.floor(a) | 0, 374761393) ^ Math.imul(Math.floor(b) | 0, 668265263)) >>> 0; h = Math.imul(h ^ (h >>> 13), 1274126177) >>> 0; return (h ^ (h >>> 16)) >>> 0; };
 
 const solidMat = () => new THREE.MeshLambertMaterial({ vertexColors: true });
@@ -32,24 +33,29 @@ function stopFurniture(p: Geo[], sx: number, sz: number): Spot[] {
   return [[sx, sz - 2.6, 0.25, 0.9], [sx + 0.1, sz - 3.4, 0.35, 1.5], [sx, sz + 5.15, 0.7, 0.8]];
 }
 
-interface Board { tex: THREE.CanvasTexture; ctx: CanvasRenderingContext2D; x: number; z: number; seed: number; last: string; title: string }
+interface Board { tex: THREE.CanvasTexture; ctx: CanvasRenderingContext2D; x: number; z: number; seed: number; last: string; title: string; stop?: { x: number; z: number; dx: number; dz: number } }
 
-function newBoard(title: string, x: number, z: number, seed: number, group: THREE.Group, lx: number, ly: number, lz: number, boards: Board[]) {
+function newBoard(title: string, x: number, z: number, seed: number, group: THREE.Group, lx: number, ly: number, lz: number, boards: Board[], stop?: Board['stop']) {
   const canvas = document.createElement('canvas'); canvas.width = 256; canvas.height = 160;
   const tex = new THREE.CanvasTexture(canvas); tex.colorSpace = THREE.SRGBColorSpace; tex.anisotropy = 4;
   const mat = new THREE.MeshBasicMaterial({ map: tex });
   for (const f of [1, -1]) { const m = new THREE.Mesh(new THREE.PlaneGeometry(1.1, 0.69), mat); m.position.set(lx, ly, lz + f * 0.055); m.rotation.y = f > 0 ? 0 : Math.PI; group.add(m); }
-  boards.push({ tex, ctx: canvas.getContext('2d')!, x, z, seed, last: '', title });
+  boards.push({ tex, ctx: canvas.getContext('2d')!, x, z, seed, last: '', title, stop });
 }
 
-/** Ein Takt je Zeile: Linie, Ziel, Minuten bis zur Abfahrt (Spielzeit). */
-function rows(b: Board, time01: number, near: boolean): { line: string; dest: string; text: string }[] {
-  const min = time01 * 1440;
-  return [0, 1, 2].map((k) => {
-    const h = hash(b.seed, k + 7), period = 6 + (h % 7) * 2, phase = (h >>> 5) % period;
-    const left = Math.ceil((phase - min % period + period) % period);
-    return { line: String(2 + (h >>> 9) % 38), dest: LINE_NAMES[(h >>> 13) % LINE_NAMES.length], text: k === 0 && near ? 'Einfahrt' : left <= 0 ? 'Jetzt' : `${left} min` };
-  });
+/** Abfahrtstext: Einfahrt/Jetzt, darunter Sekunden, sonst Minuten (echte Zeit, wie bei der Straßenbahn: ein Spieltag dauert nur 10 Minuten). */
+export function etaText(eta: number): string {
+  if (eta < 1) return 'Jetzt';
+  if (eta < 25) return 'Einfahrt';
+  if (eta < 60) return `${Math.round(eta / 5) * 5} s`;
+  return `${Math.round(eta / 60)} min`;
+}
+
+/** Tafelzeilen einer Bushaltestelle aus dem Fahrplan (leer: kein Linienverkehr). */
+function busRows(b: Board, svc: BusService | null, now: number, ais: readonly LineRunner[]): { line: string; dest: string; text: string }[] {
+  if (!svc || !b.stop) return [];
+  const rows = svc.rows(b.stop, now, ais, 3).map((r) => ({ line: r.no, dest: r.dest, text: etaText(r.eta) }));
+  return rows.length ? rows : [{ line: '–', dest: svc.serves(b.stop) ? 'Fahrplan folgt' : 'Kein Linienverkehr', text: '' }];
 }
 
 /** Abfahrten der Straßenbahn aus der wirklichen Lage der Bahnen (Sekunden bis zur Ankunft). */
@@ -179,7 +185,7 @@ function busStop(boards: Board[], s: { x: number; z: number; dx: number; dz: num
   p.push(vbox(0.5, 0.012, 9, -3.75, 0.006, 4, TACTILE));
   p.push(vcyl(0.05, 0.05, 2.6, -3.9, 0, 0.8, 0x8c9299, 6), vbox(1.2, 0.8, 0.1, -3.9, 2.3, 0.8, 0x15181c));
   g.add(new THREE.Mesh(merge(p), solidMat()));
-  newBoard('Bus', s.x, s.z, hash(s.x, s.z), g, -3.9, 2.3, 0.8, boards);
+  newBoard(stopName(s.x, s.z).split(' / ')[0], s.x, s.z, hash(s.x, s.z), g, -3.9, 2.3, 0.8, boards, { x: s.x, z: s.z, dx: s.dx, dz: s.dz });
   return { g, cols };
 }
 
@@ -189,9 +195,11 @@ export class StopDecor {
   private fixed: Board[] = [];
   private tramStops: THREE.Group[] = [];
   private tick = 0;
+  private zob = new ZobBoard();
 
   constructor(scene: THREE.Scene, private extra: Collider[] = []) {
     this.group.name = 'stopDecor';
+    this.group.add(this.zob.group);
     // Rückwand in zwei Feldern, Seitenscheibe vorn
     const pane = (w: number, h: number, ry: number, x: number, y: number, z: number) => new THREE.PlaneGeometry(w, h).rotateY(ry).translate(x, y, z);
     const shared = {
@@ -208,7 +216,7 @@ export class StopDecor {
   }
 
   /** Haltestellen im Umkreis aufbauen und fern abbauen; Tafeln etwa einmal je Sekunde neu zeichnen. */
-  update(dt: number, px: number, pz: number, stops: readonly { x: number; z: number; dx: number; dz: number }[], buses: readonly { x: number; z: number }[], time01: number, trams: { arrivals(i: number): number[] } | null = null) {
+  update(dt: number, px: number, pz: number, stops: readonly { x: number; z: number; dx: number; dz: number }[], time01: number, trams: { arrivals(i: number): number[] } | null = null, bus: { svc: BusService; now: number; ais: readonly LineRunner[] } | null = null) {
     this.tick -= dt;
     if (this.tick > 0) return;
     this.tick = 1;
@@ -224,12 +232,60 @@ export class StopDecor {
       v.g.traverse((o) => { const m = o as THREE.Mesh; if (m.isMesh) { m.geometry.dispose(); const mat = m.material as THREE.MeshBasicMaterial; mat.map?.dispose(); mat.dispose(); } });
       this.stops.delete(k);
     }
-    const near = (b: Board) => buses.some((v) => Math.hypot(v.x - b.x, v.z - b.z) < 22);
-    for (const v of this.stops.values()) for (const b of v.boards) draw(b, time01, rows(b, time01, near(b)));
+    for (const v of this.stops.values()) for (const b of v.boards) draw(b, time01, busRows(b, bus?.svc ?? null, bus?.now ?? 0, bus?.ais ?? []));
+    this.zob.update(px, pz, time01, bus);
     for (const [i, b] of this.fixed.entries()) {
       const d = Math.hypot(b.x - px, b.z - pz);
       this.tramStops[i].visible = d < 240;
       if (d < 90) draw(b, time01, tramRows(trams?.arrivals(i) ?? []));
     }
+  }
+}
+
+/** Große Abfahrtstafel über der Einfahrt des Busbahnhofs (beidseitig, an den zwei hohen Pfosten des Einfahrtsschildes). */
+export const ZOB_BOARD = { w: 10.4, h: 3.6, y: 0.25 + 7.4, x: (ZOB_BAYS[1].x + ZOB_BAYS[2].x) / 2 + 3.8, z: ZOB_Z0 + 3 };
+class ZobBoard {
+  readonly group = new THREE.Group();
+  private ctx: CanvasRenderingContext2D;
+  private tex: THREE.CanvasTexture;
+  private last = '';
+  constructor() {
+    const canvas = document.createElement('canvas'); canvas.width = 1024; canvas.height = 355;
+    this.ctx = canvas.getContext('2d')!;
+    this.tex = new THREE.CanvasTexture(canvas); this.tex.colorSpace = THREE.SRGBColorSpace; this.tex.anisotropy = 4;
+    const face = new THREE.MeshBasicMaterial({ map: this.tex }), back = new THREE.MeshLambertMaterial({ color: 0x1b1f24 });
+    const { w, h } = ZOB_BOARD;
+    const box = new THREE.Mesh(new THREE.BoxGeometry(w + 0.3, h + 0.3, 0.16), back);
+    const f1 = new THREE.Mesh(new THREE.PlaneGeometry(w, h), face), f2 = f1.clone();
+    f1.position.z = -0.085; f1.rotation.y = Math.PI; f2.position.z = 0.085;
+    this.group.add(box, f1, f2);
+    this.group.position.set(ZOB_BOARD.x, ZOB_BOARD.y, ZOB_BOARD.z);
+    this.group.visible = false;
+  }
+  update(px: number, pz: number, time01: number, bus: { svc: BusService; now: number; ais: readonly LineRunner[] } | null) {
+    const d = Math.hypot(px - ZOB_BOARD.x, pz - ZOB_BOARD.z);
+    this.group.visible = d < 320;
+    if (d > 150 || !bus) return;
+    const rows = bus.svc.zobRows(bus.now, bus.ais, 7).map((r) => ({ no: r.no, dest: r.dest, bay: r.bay, text: etaText(r.eta), color: r.color }));
+    const key = rows.map((r) => r.no + r.dest + r.bay + r.text).join('|') + formatClock(time01);
+    if (key === this.last) return;
+    this.last = key;
+    const c = this.ctx, W = 1024;
+    c.fillStyle = '#060d1c'; c.fillRect(0, 0, W, 355);
+    c.fillStyle = '#1f3c78'; c.fillRect(0, 0, W, 50);
+    c.textBaseline = 'middle'; c.textAlign = 'left'; c.fillStyle = '#fff'; c.font = '800 34px sans-serif'; c.fillText('BUSBAHNHOF  ·  ABFAHRTEN', 20, 26);
+    c.textAlign = 'right'; c.font = '700 36px monospace'; c.fillText(formatClock(time01), W - 20, 26);
+    c.fillStyle = '#8fa6d4'; c.font = '600 20px sans-serif'; c.textAlign = 'left';
+    c.fillText('LINIE', 24, 66); c.fillText('NACH', 160, 66); c.textAlign = 'center'; c.fillText('HALT', 700, 66); c.textAlign = 'right'; c.fillText('ABFAHRT', W - 24, 66);
+    if (!rows.length) { c.fillStyle = '#ffd24a'; c.textAlign = 'center'; c.font = '700 30px sans-serif'; c.fillText('Fahrplan wird geladen …', W / 2, 200); }
+    rows.forEach((r, i) => {
+      const y = 104 + i * 36;
+      if (i % 2) { c.fillStyle = '#0c1630'; c.fillRect(0, y - 18, W, 36); }
+      c.fillStyle = '#ffd24a'; c.fillRect(20, y - 15, 74, 30); c.fillStyle = '#10151f'; c.textAlign = 'center'; c.font = '800 26px sans-serif'; c.fillText(r.no, 57, y + 1);
+      c.fillStyle = '#f2f4f8'; c.textAlign = 'left'; c.font = '600 30px sans-serif'; c.fillText(r.dest, 160, y + 1, 440);
+      c.fillStyle = '#cfd8ee'; c.textAlign = 'center'; c.font = '600 28px sans-serif'; c.fillText(r.bay, 700, y + 1);
+      c.fillStyle = r.text === 'Einfahrt' || r.text === 'Jetzt' ? '#5be37c' : '#ffd24a'; c.textAlign = 'right'; c.font = '700 32px monospace'; c.fillText(r.text, W - 24, y + 1);
+    });
+    this.tex.needsUpdate = true;
   }
 }
