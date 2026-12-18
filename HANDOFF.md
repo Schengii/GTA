@@ -1,27 +1,25 @@
-# HANDOFF (Stand 2026-12-17, Branch feat/bahn-grafik)
+# HANDOFF (Stand 2026-12-18, Branch feat/busbahnhof)
 
 ## Ziel
-Bahnnetz ausbauen und realistischer machen: ein Gleis für die S1, Ringbahn mit Abstecher in den Hauptbahnhof, bessere Grafik und Sicherheit.
+Busbahnhof in Betrieb nehmen: Buslinien mit Fahrplan, Abfahrtstafeln, Busse halten an den richtigen Haltestellen.
 
 ## Erledigt
-- Gleis 2/3, S2, RE3, R1–R5 entfernt; übrig: S1 (Gleis 1, fünf Bahnhöfe), Ringbahn, Straßenbahn.
-- Ring-Abstecher: Rampe ab Ringbahn Ost auf Gleis 2 zum Hbf, Spitzkehre, Rückfahrt auf den Ring (`world/ringSpur.ts`, `trains/ringTrain.ts`, `clearRingSpur` in `wild.ts`).
-- Karten: Abstecher orange in Minikarte und großer Karte, Legende ergänzt (`ui/minimap.ts`, `main.ts`).
-- Schnellreise: „Hauptbahnhof Gleis 2 (Ringbahn)“, „Ringbahn Ost (Abzweig)“ (`world/travelSpots.ts`).
-- Hbf: Gleis-2-Zeile auf der Tafel, Signale für Gleis 2 nur im Hbf, Mittelbahnsteig nur im Hbf (`world/stationFixtures.ts`, `world/rail.ts`).
-- Hinderniserkennung: Züge bremsen vor Autos/Spieler im Fahrschlauch (`trains/obstacles.ts`, `watch` in `train.ts`/`ringTrain.ts`).
-- Gleise frei von Bäumen/Möbeln (`carveRail`, `clearRailTrees`), Prellbock mit Warnlicht, Bettung/Bewuchs/Hektometersteine.
-- `npm run check`, e2e `hauptbahnhof` und `bahnuebergang` grün. Letzter Commit `814ee4a`.
-- Bahn-Grafik neu (Branch `feat/bahn-grafik`): Bahnanlage in `world/railGeo.ts`/`world/railScene.ts`, Schranken `trains/crossing.ts`, Signale `world/railSignals.ts`, Tafeln `world/stationFixtures.ts`, Viadukt `trains/viaduct.ts`, Zielanzeige `trains/destSign.ts`.
+- Vorher in `main` gemergt (`feat/strassen-details`): vier Schranken je Bahnübergang mit Hitbox (`trains/crossing.ts`), weniger Hänger großer Fahrzeuge (`vehicles/vehicle.ts`, `traffic/trafficAI.ts`), Bus-Mitfahrer nehmen keinen Schaden mehr (`main.ts`, `updateCollisionDamage`), weichere Einsatz-Animationen (`stretcher.ts`, `cordon.ts`, `towAnim.ts`, `fireCrew.ts`, `taskForce.ts`, `rescueHeli.ts`).
+- Linien als Rundkurse mit festem Fahrplan: `traffic/busLines.ts` (rein), `traffic/busService.ts`; vier Bahnhofslinien plus Ortslinien in drei versetzten 3x3-Kachelungen, jede Haltestelle wird bedient (Test `busService.test.ts`).
+- `TrafficManager.spawnLineBus` setzt Busse nach Soll-Fahrplan ein (`TrafficAI.run`), höchstens 12, zählen nicht zur Autozahl; zufällige Busse entfallen. Haltestellen-Toleranz 5 m (`updateBusStop`).
+- Tafeln in `world/stopDecor.ts`: Haltestellen und große Tafel über der Einfahrt (`ZOB_BOARD`, Pfosten 9,6 m in `world/busStation.ts`). Im Browser geprüft.
+- `npm run check` grün (1375 Tests, Startbundle 805,3 von 900 kB). Commits `4f5d87c`, `490aa60` auf `origin/feat/busbahnhof`.
 
 ## Entscheidungen
-- Gleis 2 existiert nur ab dem Hbf nach Osten und gehört allein der Ringbahn; im Westen bleibt ein Gleis.
-- Der erste Ringzug fährt den Abstecher-Kurs, der Zwilling den reinen Ring und hält nie im Hbf.
-- Details nur mit billigen Props (Dreiecksbudget der Stadt ist knapp, aktuell ca. 377k von 510k).
+- Zeiten als echte Sekunden/Minuten („Einfahrt", „40 s", „2 min"), keine Spielzeit-Uhrzeit (ein Spieltag = 600 s).
+- Keine Haltestellen entfernt (Zufallsstrom der Stadt-Erzeugung würde sich verschieben), stattdessen mehr Linien.
 
 ## Offene Punkte
-- Das Verbindungsgleis zwischen Gleis 1 und 2 ist nur Ausstattung, kein Zug fährt darüber.
-- Hinderniserkennung nur per Unit-Test und Browsertests mit Verkehr geprüft.
+- Noch nicht nach `main` gemergt (Rückfrage an den Nutzer offen).
+- Vorhersagen liegen meist 10–20 % unter der echten Zeit, Ausreißer bis 190 s bei Ampeln und Stau.
+- Kleine Runden (Platz, Busbahnhof): Busse erscheinen ab 45 m vor den Augen.
+- Haltestellen am Rand der geladenen Umgebung zeigen kurz „Fahrplan folgt"; außerhalb der Stadt „Kein Linienverkehr".
+- Schräglage-Vorzeichen des Rettungshubschraubers nur rechnerisch geprüft (`place()` in `rescueHeli.ts`).
 
 ## Nächster Schritt
-Branch `feat/bahn-grafik` ansehen und nach `main` übernehmen. Grafikfehler aus dem Rundgang auf `feat/grafik-rundgang`.
+`feat/busbahnhof` nach `main` mergen und pushen, danach Branch löschen. Falls gewünscht: V_NOM in `traffic/busLines.ts` feiner abstimmen.
