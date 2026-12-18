@@ -323,7 +323,7 @@ function buildChunk(data: ChunkData): LoadedChunk {
     { // Fußgängerkopf am Mast, zeigt über die Straße (Querrichtung): rot, solange der Verkehr dieser Achse fährt
       const fx = s.dz, fz = -s.dx, qp = new THREE.Quaternion().setFromAxisAngle(yAxis, Math.atan2(fx, fz));
       for (let k = 0; k < 2; k++) {
-        mtx.compose(new THREE.Vector3(s.x + fx * 0.19, SIDEWALK_H + 2.48 - k * 0.3, s.z + fz * 0.19), qp, new THREE.Vector3(0.2, 0.2, 0.04));
+        mtx.compose(new THREE.Vector3(s.x + fx * 0.19, SIDEWALK_H + 2.68 - k * 0.3, s.z + fz * 0.19), qp, new THREE.Vector3(0.2, 0.2, 0.04));
         lens.setMatrixAt(i * 5 + 3 + k, mtx);
         lens.setColorAt(i * 5 + 3 + k, col.setHex(k === 0 ? 0xff2a1a : LIGHT_DARK.green));
       }
@@ -455,7 +455,7 @@ function buildChunk(data: ChunkData): LoadedChunk {
   }
 
   if (data.glows.length) {
-    const gm2 = instanced(unitBox, glowMat, data.glows.length);
+    const gm2 = instanced(unitBox, glowMat, data.glows.length); gm2.userData.glows = true;
     data.glows.forEach((p, i) => { mtx.compose(new THREE.Vector3(p.x, p.y, p.z), q, new THREE.Vector3(p.w, p.h, p.d)); gm2.setMatrixAt(i, mtx); gm2.setColorAt(i, col.setHex(p.color)); });
     addDetail(gm2);
   }
@@ -951,6 +951,10 @@ export class ChunkManager {
           sm.getMatrixAt(k, mtx); p.setFromMatrixPosition(mtx); sm.setMatrixAt(k, zero.clone().setPosition(p));
           sm.instanceMatrix.needsUpdate = true;
         }
+        if (o.bg) { // Leuchtflächen des Möbels (Vitrine) gehen mit
+          const gm = c.meshes.find((m) => m.userData.glows);
+          if (gm) { for (let k = o.bg[0]; k < o.bg[1]; k++) { gm.getMatrixAt(k, mtx); p.setFromMatrixPosition(mtx); gm.setMatrixAt(k, zero.clone().setPosition(p)); } gm.instanceMatrix.needsUpdate = true; }
+        }
         if (o.sign !== undefined) { // Beschriftungen des Schildermasts verschwinden mit
           for (const m of c.meshes) {
             const ids = m.userData.signs as number[] | undefined;
@@ -964,11 +968,18 @@ export class ChunkManager {
         this.mergedDirty = true;
       }
     }
+    if (power >= POLE_POWER) for (const o of this.extraColliders) { // Straßenbahn-Signalmasten: wie Laternen und Ampeln
+      if (!o.fell || o.r < 0 || Math.hypot(o.x - x, o.z - z) > reach + o.r) continue;
+      const r0 = o.r, back = o.fell();
+      o.r = -1e3;
+      const mast = o.h > 4; // Signalmast kippt um, Haltestellen-Ausstattung zerfällt
+      out.push({ x: o.x, z: o.z, h: o.h, color: mast ? 0x2d3238 : 0x5a6470, ...(mast && { pole: 'signal' as const }), restore: () => { back(); o.r = r0; } });
+    }
     return out;
   }
 
   /** Liefert den Verschiebungsvektor, der einen Kreis (Fahrzeug) aus allen Gebäuden schiebt, oder null. */
-  pushOutCircle(x: number, z: number, radius: number, y?: number, soft?: Set<Collider>): { x: number; z: number } | null {
+  pushOutCircle(x: number, z: number, radius: number, y?: number, soft?: Set<Collider>, ghost = false): { x: number; z: number } | null {
     let px = 0, pz = 0, hit = false;
     for (const c of this.chunksNear(x, z, radius + 70)) {
       for (const b of c.boxes) {
@@ -991,7 +1002,7 @@ export class ChunkManager {
         }
       }
     }
-    {
+    if (!ghost) { // `ghost`: festgefahrener KI-Wagen fährt kurz durch kleine Hindernisse (Gebäude bleiben fest)
       for (const o of this.collidersAround(x, z, radius + 3)) {
         if (y !== undefined && (y < (o.y ?? SIDEWALK_H) - 2.5 || y > (o.y ?? SIDEWALK_H) + o.h + 1)) continue;
         const cx = x + px, cz = z + pz;

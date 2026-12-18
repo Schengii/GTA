@@ -3,6 +3,7 @@ import { Mesher } from '../render/mesher';
 import { rod, type Geo } from '../render/vcGeo';
 import { ROAD } from '../world/dims';
 import { GATE_DZ, GATE_X, RAIL_H, crossingTracks, gapX } from '../world/rail';
+import type { Collider } from '../world/city';
 import { railMaterial } from '../world/railScene';
 
 /**
@@ -13,6 +14,8 @@ import { railMaterial } from '../world/railScene';
 export const GATE_LEN = ROAD / 2 + 0.1, GATE_OPEN = 1.42;
 /** Drehpunkt über dem Gehweg. */
 const PIVOT_Y = 1.0;
+/** Unter diesem Winkel (Bogenmaß) ist der Baum tief genug für die Hitbox; Ausfahrt-Schranken schließen so viele Sekunden nach dem Beginn. */
+const HIT_ANGLE = 0.45, EXIT_DELAY = 3.5;
 const RED = 0xc4281c, WHITE = 0xf4f0e4, GREY = 0x8d949a, DARK = 0x1b1e22, STEEL = 0x59616a;
 
 /** Andreaskreuz: zwei weiße Balken mit roten Enden, Mitte (0, y, z). Spitzwinklig liegend wie im Original. */
@@ -74,37 +77,54 @@ export class CrossingGate {
   readonly arms: THREE.Group[] = [];
   private readonly lamps: [THREE.Mesh, THREE.Mesh][] = [];
   private readonly leds: THREE.Mesh[] = [];
-  /** Baumstellung: 0 = geschlossen, `GATE_OPEN` = offen. */
+  /** Baumstellung der Einfahrt-Schranken (je Seite die Fahrspur, die auf den Übergang zufährt): 0 = geschlossen, `GATE_OPEN` = offen. */
   angle = GATE_OPEN;
-  constructor(readonly k: number, scene: THREE.Scene) {
+  /** Baumstellung der Ausfahrt-Schranken (die andere Fahrspur je Seite): schließen verzögert und nie über einem Fahrzeug im Übergang. */
+  exitAngle = GATE_OPEN;
+  private readonly exit: boolean[] = [];
+  /** Hitbox je Baum: Kreise entlang des Baums; aktiv nur bei gesenktem Baum. */
+  private readonly hit: { cols: Collider[] }[] = [];
+  constructor(readonly k: number, scene: THREE.Scene, private extra: Collider[] = []) {
     const g = geometries(), ts = crossingTracks(k), mat = railMaterial();
-    for (const s of [-1, 1]) { // Nordseite (Verkehr nach Süden fährt westlich der Mitte) und Südseite
+    for (const s of [-1, 1]) for (const l of [-1, 1]) { // beide Seiten des Gleises, beide Fahrspuren (l = Straßenhälfte); Einfahrt: s === l
       const side = new THREE.Group();
-      side.position.set(gapX(k) + s * GATE_X, RAIL_H, (s < 0 ? ts[0] : ts[ts.length - 1]) + s * GATE_DZ);
-      side.rotation.y = s < 0 ? Math.PI : 0; // Vorderseite zum ankommenden Verkehr
+      side.position.set(gapX(k) + l * GATE_X, RAIL_H, (s < 0 ? ts[0] : ts[ts.length - 1]) + s * GATE_DZ);
+      side.rotation.y = l < 0 ? Math.PI : 0; // der Baum zeigt zur Straßenmitte; Vorderseite beim Einfahrt-Baum zum ankommenden Verkehr
       const post = new THREE.Mesh(g.post, mat), arm = new THREE.Group(), boom = new THREE.Mesh(g.arm, mat), led = new THREE.Mesh(g.led, off);
       post.castShadow = boom.castShadow = true;
       arm.position.set(0, PIVOT_Y, -0.36); arm.rotation.y = Math.PI; // der Baum zeigt zur Straßenmitte (lokal -x)
       const tilt = new THREE.Group(); tilt.add(boom, led); arm.add(tilt);
       const pair: [THREE.Mesh, THREE.Mesh] = [new THREE.Mesh(g.lamp[0], off), new THREE.Mesh(g.lamp[1], off)];
       side.add(post, arm, ...pair);
-      this.arms.push(tilt); this.lamps.push(pair); this.leds.push(led);
+      this.arms.push(tilt); this.lamps.push(pair); this.leds.push(led); this.exit.push(s !== l);
+      const pz = side.position.z + (l < 0 ? 0.36 : -0.36), cols: Collider[] = [];
+      for (let t = 0.5; t < GATE_LEN; t += 0.55) cols.push({ x: side.position.x - l * t, z: pz, r: -1e3, h: 1.4 });
+      this.extra.push(...cols); this.hit.push({ cols });
       this.group.add(side);
     }
     scene.add(this.group);
     this.pose();
   }
   private since = 0;
-  private pose() { for (const a of this.arms) a.rotation.z = this.angle; }
+  private pose() {
+    this.arms.forEach((a, i) => { a.rotation.z = this.exit[i] ? this.exitAngle : this.angle; });
+    this.hit.forEach((h, i) => { const a = this.exit[i] ? this.exitAngle : this.angle, on = a < HIT_ANGLE; for (const c of h.cols) c.r = on ? 0.22 : -1e3; });
+  }
   /** `blink`: laufende Zeit (s). Beim Schließen blinkt erst das Licht, die Bäume folgen kurz danach. */
-  update(dt: number, closed: boolean, blink: number) {
+  update(dt: number, closed: boolean, blink: number, occupied = false) {
     this.since = closed ? this.since + dt : 0;
     const target = closed && this.since > 1.2 ? 0 : closed ? this.angle : GATE_OPEN, step = dt * 0.55;
     this.angle += Math.max(-step, Math.min(step, target - this.angle));
+    // Ausfahrt: erst nach den Einfahrt-Schranken und nur, wenn kein Fahrzeug mehr im Übergang steht (nie ein Wagen eingesperrt)
+    const exitTarget = !closed ? GATE_OPEN : this.since > EXIT_DELAY && !occupied ? 0 : this.exitAngle;
+    this.exitAngle += Math.max(-step, Math.min(step, exitTarget - this.exitAngle));
     this.pose();
-    const phase = Math.floor(blink * 2) % 2, lit = closed || this.angle < GATE_OPEN - 0.05;
+    const phase = Math.floor(blink * 2) % 2, lit = closed || this.angle < GATE_OPEN - 0.05 || this.exitAngle < GATE_OPEN - 0.05;
     for (const [a, b] of this.lamps) { a.material = lit && phase === 0 ? on : off; b.material = lit && phase === 1 ? on : off; }
     for (const l of this.leds) l.material = lit ? on : off;
   }
-  dispose() { this.group.removeFromParent(); }
+  dispose() {
+    this.group.removeFromParent();
+    for (const h of this.hit) for (const c of h.cols) { const i = this.extra.indexOf(c); if (i >= 0) this.extra.splice(i, 1); }
+  }
 }

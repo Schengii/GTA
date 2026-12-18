@@ -173,7 +173,9 @@ function busStop(boards: Board[], s: { x: number; z: number; dx: number; dz: num
   const p: Geo[] = [];
   const spots = [...stopFurniture(p, -4.3, 3), [-3.9, 0.8, 0.08, 2.6] as Spot];
   const a = Math.atan2(s.dx, s.dz), sa = Math.sin(a), ca = Math.cos(a);
+  const fell = () => { g.visible = false; for (const c of cols) c.r = -1e3; return () => {}; }; // Ausstattung zerfällt als Ganzes
   const cols: Collider[] = spots.map(([lx, lz, r, h]) => ({ x: s.x + lx * ca + lz * sa, z: s.z - lx * sa + lz * ca, r, h }));
+  cols.forEach((c) => { c.fell = fell; });
   p.push(vbox(0.5, 0.012, 9, -3.75, 0.006, 4, TACTILE));
   p.push(vcyl(0.05, 0.05, 2.6, -3.9, 0, 0.8, 0x8c9299, 6), vbox(1.2, 0.8, 0.1, -3.9, 2.3, 0.8, 0x15181c));
   g.add(new THREE.Mesh(merge(p), solidMat()));

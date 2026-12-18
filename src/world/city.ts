@@ -95,7 +95,7 @@ export interface ChunkData {
 }
 
 /** y = Unterkante (fehlt in der Stadt: Gehwegniveau). */
-export interface Collider { x: number; z: number; r: number; h: number; y?: number; /** Zerbrechliches Straßenmöbel: Bereich [von, bis) in den Props des Chunks, den ein Aufprall wegschleudert */ br?: [number, number]; /** Mast: Laterne oder Ampel (Index in lamps bzw. signals des Chunks), kippt bei hartem Aufprall um */ pole?: { kind: 'lamp' | 'signal'; i: number }; /** Weiches Hindernis: Fahrzeuge fahren hindurch und werfen es um (`cone` fliegt weg, `sign` kippt mit Tafel um); Fußgänger stoßen weiter dagegen */ soft?: 'cone' | 'sign'; /** Schildtafel beim Umkippen: Farbe, Breite, Höhe */ plate?: [number, number, number]; /** Kennung der Beschriftungen (`Label.sign`), die mit dem Mast verschwinden */ sign?: number }
+export interface Collider { x: number; z: number; r: number; h: number; y?: number; /** Zerbrechliches Straßenmöbel: Bereich [von, bis) in den Props des Chunks, den ein Aufprall wegschleudert */ br?: [number, number]; /** Mast: Laterne oder Ampel (Index in lamps bzw. signals des Chunks), kippt bei hartem Aufprall um */ pole?: { kind: 'lamp' | 'signal'; i: number }; /** Leuchtflächen [von, bis) in den glows des Chunks, die mit dem zerbrechlichen Möbel (`br`) verschwinden */ bg?: [number, number]; /** Mast mit eigener Zerstörung (Straßenbahn-Signal): kippt bei hartem Aufprall um, liefert die Rückstellung für den Bautrupp */ fell?: () => () => void; /** Weiches Hindernis: Fahrzeuge fahren hindurch und werfen es um (`cone` fliegt weg, `sign` kippt mit Tafel um); Fußgänger stoßen weiter dagegen */ soft?: 'cone' | 'sign'; /** Schildtafel beim Umkippen: Farbe, Breite, Höhe */ plate?: [number, number, number]; /** Kennung der Beschriftungen (`Label.sign`), die mit dem Mast verschwinden */ sign?: number }
 
 /** Form eines Straßenmöbels (Standard Quader): cyl = Zylinder, round = Quader mit runden Kanten, hydrant, cone = Leitkegel, glass = Glasscheibe (durchscheinend). */
 export type PropShape = 'cyl' | 'round' | 'hydrant' | 'cone' | 'glass' | 'rock' | 'cactus' | 'palm' | 'fronds' | 'bush';
@@ -920,6 +920,7 @@ function decorate(data: ChunkData, cx: number, cz: number) {
         if (stop) {
           const T = BLOCK / 2;
           // Wartehäuschen: Stahlpfosten, Glasrückwand und Seitenscheibe, leicht überstehendes Dach mit Blende, beleuchtete Werbevitrine
+          const shelter0 = data.props.length, glow0 = data.glows.length;
           for (const dt of [-1.7, 1.7]) for (const ins of [0.35, 1.5]) put(T + dt, ins, H, 0.09, 0.09, 2.5, 0x3a4048, 'cyl');
           put(T, 0.92, H + 2.5, 3.8, 1.75, 0.08, 0x2a2e33, 'round'); // Dach
           put(T, 0.06, H + 2.38, 3.8, 0.06, 0.2, 0x1f5fbf); // Dachblende mit Haltestellenfarbe
@@ -928,6 +929,7 @@ function decorate(data: ChunkData, cx: number, cz: number) {
           put(T - 1.7, 0.95, H + 0.12, 0.03, 1.05, 2.2, 0xbfd6e4, 'glass'); // Seitenscheibe
           put(T + 1.7, 0.95, H + 0.15, 0.14, 1.12, 1.95, 0x23282e); // Vitrine
           glow(T + 1.7, 0.95, H + 0.3, 0.16, 0.9, 1.6, 0xd8e4f0);
+          const shelter1 = data.props.length, glow1 = data.glows.length;
           { const p = pt(T, 1.15); benchProps(data.props, p.x, p.z, sd.alongX ? 'x' : 'z', sd.inward, undefined, (data.seats ??= [])); }
           const sn0 = data.props.length;
           put(T + 2.6, 0.3, H, 0.08, 0.08, 2.7, 0x8c9299, 'cyl'); // Schildmast
@@ -935,7 +937,7 @@ function decorate(data: ChunkData, cx: number, cz: number) {
           put(T + 2.6, 0.3, H + 2.24, 0.3, 0.07, 0.32, 0x1f7a3a);
           put(T + 2.6, 0.3, H + 1.6, 0.4, 0.04, 0.45, 0xe9ecef); // Fahrplan
           put(T, -0.25, 0.005, 12, 0.14, 0.02, 0xd8b21c); // gelbe Haltestellenmarkierung am Bordstein
-          col(T - 1.7, 0.35, 0.1, 2.5); col(T + 1.7, 0.35, 0.1, 2.5); col(T - 1.7, 1.5, 0.1, 2.5); col(T + 1.7, 1.5, 0.1, 2.5);
+          for (const [dt, ins] of [[-1.7, 0.35], [1.7, 0.35], [-1.7, 1.5], [1.7, 1.5]]) { col(T + dt, ins, 0.1, 2.5, [shelter0, shelter1]); data.colliders[data.colliders.length - 1].bg = [glow0, glow1]; } // Wartehäuschen bricht beim Anfahren auseinander
           { const p = pt(T + 2.6, 0.3); data.colliders.push({ x: p.x, z: p.z, r: 0.07, h: 2.7, br: [sn0, sn0 + 4], soft: 'sign', plate: [0xf2c200, 0.5, 0.5] }); } // Haltestellenschild kippt beim Anfahren um
           const lane = -3.5; // Spur liegt 3,5 m vor der Kante (auf der Fahrbahn)
           const stopT = T - 3 * (sd.alongX ? sd.dx : sd.dz); // Tür des Busses (3 m vor der Mitte) auf Höhe der Bank
@@ -1181,7 +1183,7 @@ function characterStreets(data: ChunkData, cx: number, cz: number) {
             } else {
               put(mid, 0, len - 1.2, 1.0, 0.18, 0.6, 0x2a4a22); // durchgehende Hecke
               for (let t = m0 + 3; t <= m1 - 3; t += 8) put(t + (cr() - 0.5) * 2, 0, 1.4, 1.25, 0.18, 0.8 + cr() * 0.2, 0x335a28, 'cyl'); // einzelne höhere Büsche
-              for (let k = 0; k < 2; k++) data.colliders.push({ ...at(m0 + len * (0.25 + k * 0.5), 0), r: 0.7, h: 0.8 });
+              for (let k = 0; k < 2; k++) data.colliders.push({ ...at(m0 + len * (0.25 + k * 0.5), 0), r: 0.55, h: 0.8 }); // Hecke ist 1 m breit: der Kreis ragt kaum in die Fahrspur
             }
             for (const [t, dir] of [[m0 - 0.4, -1], [m1 + 0.4, 1]] as const) {
               const n0 = data.props.length;

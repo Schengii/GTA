@@ -147,7 +147,7 @@ export const signalHeadGeo = (() => {
     quad([[-w, y, b], [w, y, b], [w, y + 0.03, a], [-w, y + 0.03, a]]); quad([[-w, y + 0.03, a], [w, y + 0.03, a], [w, y, b], [-w, y, b]]);
     quad([[w, y - l, a], [w, y - l * 0.35, b], [w, y, b], [w, y, a]]); quad([[-w, y, a], [-w, y, b], [-w, y - l * 0.35, b], [-w, y - l, a]]);
   }
-  for (let k = 0; k < 2; k++) { const y = 2.71 - k * 0.3, w = 0.13, a = -0.18, b = -0.32; quad([[b, y, -w], [b, y, w], [a, y + 0.02, w], [a, y + 0.02, -w]]); quad([[a, y + 0.02, -w], [a, y + 0.02, w], [b, y, w], [b, y, -w]]); }
+  for (let k = 0; k < 2; k++) { const y = 2.91 - k * 0.3, w = 0.13, a = -0.18, b = -0.32; quad([[b, y, -w], [b, y, w], [a, y + 0.02, w], [a, y + 0.02, -w]]); quad([[a, y + 0.02, -w], [a, y + 0.02, w], [b, y, w], [b, y, -w]]); }
   const g = new THREE.BufferGeometry();
   g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); g.setAttribute('color', new THREE.Float32BufferAttribute(col, 3)); g.computeVertexNormals();
   return g;

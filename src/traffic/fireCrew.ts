@@ -32,6 +32,7 @@ export class FireCrew {
   private doorOut: { x: number; z: number };
   private doorIn: { x: number; z: number };
   private bob = 0;
+  private pace = new WeakMap<Man, number>();
   private hoseLen = 0;
 
   constructor(private scene: THREE.Scene, private truck: Vehicle, private fire: { x: number; z: number }, private ground: (x: number, z: number) => number, private hooks: FireHooks, private aimY = 0.6) {
@@ -90,13 +91,18 @@ export class FireCrew {
     if (next) {
       const dx = next.x - g.position.x, dz = next.z - g.position.z, d = Math.hypot(dx, dz);
       if (d < 0.12) { m.route.shift(); return false; }
-      const st = Math.min(d, WALK * dt);
+      // weich anlaufen, vor dem Routenende abbremsen (Zwischenpunkte der Route zählen nicht als Halt)
+      const last = m.route.length === 1, goal = last ? Math.min(WALK, 0.4 + Math.sqrt(2 * 3 * d)) : WALK;
+      const v0 = this.pace.get(m) ?? 0, v = v0 + Math.max(-6 * dt, Math.min(3.5 * dt, goal - v0));
+      this.pace.set(m, v);
+      const st = Math.min(d, v * dt);
       const nx = g.position.x + (dx / d) * st, nz = g.position.z + (dz / d) * st;
       g.position.set(nx, m.y > 0.001 ? g.position.y : this.ground(nx, nz), nz);
       turn(Math.atan2(dx, dz));
-      m.h.animate(WALK, dt);
+      m.h.animate(v, dt);
       return false;
     }
+    this.pace.set(m, 0);
     const ok = face === undefined ? true : turn(face);
     m.h.animate(ok ? 0 : 0.6, dt);
     return ok;
@@ -189,7 +195,9 @@ export class FireCrew {
         helper.h.group.rotation.y += angDiff(Math.atan2(this.attack.x - helper.h.group.position.x, this.attack.z - helper.h.group.position.z), helper.h.group.rotation.y) * Math.min(1, dt * 4);
         helper.h.animate(0, dt); pump.h.animate(0, dt);
         const tip = this.tip(nozzleMan);
-        for (let k = 0; k < 3; k++) this.hooks.spray(tip.x, tip.y, tip.z, this.fire.x + (Math.random() - 0.5) * 1.6, this.aimY + Math.random() * 0.5 + (this.aimY > 1 ? Math.random() * 3 : 0), this.fire.z + (Math.random() - 0.5) * 1.6);
+        // Strahl wandert gleichmäßig über das Wrack (Bahn aus zwei Schwingungen), dazu nur leichte Streuung
+        const sw = Math.sin(this.bob * 0.9), sw2 = Math.sin(this.bob * 1.7 + 1);
+        for (let k = 0; k < 3; k++) this.hooks.spray(tip.x, tip.y, tip.z, this.fire.x + sw * 1.1 + (Math.random() - 0.5) * 0.5, this.aimY + 0.25 + sw2 * 0.25 + (this.aimY > 1 ? Math.random() * 3 : 0), this.fire.z + sw2 * 0.9 + (Math.random() - 0.5) * 0.5);
         this.layHose(this.hand(nozzleMan));
         break;
       }

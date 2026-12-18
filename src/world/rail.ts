@@ -251,12 +251,12 @@ export function pedMustWaitForTrain(x: number, z: number, dzToward: number, cars
 }
 
 /** Abstand (m) bis zur Haltelinie vor einem geschlossenen Bahnübergang in Fahrtrichtung (dx, dz), sonst null. */
-export function railStopDistance(x: number, z: number, _dx: number, dz: number): number | null {
+export function railStopDistance(x: number, z: number, _dx: number, dz: number, halfLen = 0): number | null {
   if (dz === 0 || railState.closed.size === 0) return null;
   const k = Math.round((x - gapX(0)) / CELL);
   if (Math.abs(x - gapX(k)) > ROAD / 2 + 1 || !railState.closed.has(k)) return null;
   const ts = crossingTracks(k);
-  const d = (dz > 0 ? ts[0] - z : z - ts[ts.length - 1]) - STOP_LINE; // vor dem ersten Gleis in Fahrtrichtung (im Westen gibt es nur Gleis 1)
+  const d = (dz > 0 ? ts[0] - z : z - ts[ts.length - 1]) - STOP_LINE - halfLen; // vor dem ersten Gleis in Fahrtrichtung; `halfLen`: die Front (nicht die Mitte) hält an der Linie
   return d > 0 && d < 70 ? d : null;
 }
 
@@ -423,9 +423,9 @@ export function carveRail(data: ChunkData, cx: number, cz: number) {
         }
       }
       const ts = crossingTracks(i);
-      if (ts.length) for (const [px, pz] of [[gapX(i) - GATE_X, ts[0] - GATE_DZ], [gapX(i) + GATE_X, ts[ts.length - 1] + GATE_DZ]]) { // Schrankenantrieb und Andreaskreuz-Mast (trains/crossing.ts)
-        const out = Math.sign(pz - RAIL_Z) || 1;
-        data.colliders.push({ x: px, z: pz, r: 0.3, h: 1.2 }, { x: px, z: pz + out * 0.75, r: 0.12, h: 3.3 });
+      if (ts.length) for (const s of [-1, 1]) for (const l of [-1, 1]) { // Schrankenantrieb und Andreaskreuz-Mast, je Seite beider Fahrspuren (trains/crossing.ts)
+        const px = gapX(i) + l * GATE_X, pz = (s < 0 ? ts[0] : ts[ts.length - 1]) + s * GATE_DZ;
+        data.colliders.push({ x: px, z: pz, r: 0.3, h: 1.2 }, { x: px, z: pz + l * 0.75, r: 0.12, h: 3.3 });
       }
       if (i === RAIL_I0 || i === RAIL_I1) data.glows.push({ x: bx + (i === RAIL_I0 ? 1.75 : BLOCK - 1.75), y: H + 1.5, z: zc, w: 0.24, h: 0.24, d: 0.24, color: 0xff3a24 }); // Warnlicht am Prellbock
       if (i === hubI) data.glows.push({ x: bx + 1.75, y: H + 1.5, z: zc + RAIL2_DZ, w: 0.24, h: 0.24, d: 0.24, color: 0xff3a24 }); // Gleis 2 endet im Hauptbahnhof

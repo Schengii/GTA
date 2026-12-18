@@ -77,6 +77,7 @@ const FORENSIC = { shirt: 0xe8e9e4, pants: 0xe8e9e4, skin: 0xf0c8a0, hair: 0xe8e
 
 export function createTaskForce(env: TaskForceEnv) {
   let cur: TaskCase | null = null;
+  const pace = new WeakMap<Member, number>();
   const flash = new THREE.Mesh(flashGeo, flashMat);
   flash.visible = false;
 
@@ -85,15 +86,19 @@ export function createTaskForce(env: TaskForceEnv) {
   /** Zu (x, z) gehen, dann nach (fx, fz) blicken; true, wenn die Figur dort steht. */
   function walk(m: Member, x: number, z: number, fx: number, fz: number, dt: number): boolean {
     const g = m.h.group, dx = x - g.position.x, dz = z - g.position.z, d = Math.hypot(dx, dz);
+    const turn = (a: number) => { let df = a - g.rotation.y; df = Math.atan2(Math.sin(df), Math.cos(df)); g.rotation.y += Math.sign(df) * Math.min(Math.abs(df), 6 * dt); return Math.abs(df); };
     if (d > 0.15) {
-      const st = Math.min(d, WALK * dt);
+      // weich anlaufen und abbremsen, Körper dreht zügig ein (kein Ruck, Schrittanimation folgt dem Tempo)
+      const v0 = pace.get(m) ?? 0, goal = Math.min(WALK, 0.4 + Math.sqrt(2 * 3 * d)), v = v0 + Math.max(-6 * dt, Math.min(3.5 * dt, goal - v0));
+      pace.set(m, v);
+      const off = turn(Math.atan2(dx, dz)), k = off > 1.2 ? 0.3 : 1, st = Math.min(d, v * k * dt);
       const nx = g.position.x + (dx / d) * st, nz = g.position.z + (dz / d) * st;
       g.position.set(nx, ground(nx, nz), nz);
-      g.rotation.y = Math.atan2(dx, dz);
-      m.h.crouch(0); m.h.animate(WALK, dt);
+      m.h.crouch(0); m.h.animate(v * k, dt);
       return false;
     }
-    g.rotation.y = Math.atan2(fx - g.position.x, fz - g.position.z);
+    pace.set(m, 0);
+    turn(Math.atan2(fx - g.position.x, fz - g.position.z));
     return true;
   }
 
@@ -124,7 +129,7 @@ export function createTaskForce(env: TaskForceEnv) {
     sheet.scale.y = 0.05;
     c.props.add(sheet);
     c.cordon = new CordonBuild(c.x, c.z, c.y, 4.5, 4.5, 0);
-    c.cordon.placeAll();
+    c.cordon.placeAll(0.35); // Kegel und Baken erscheinen nacheinander
     env.scene.add(c.cordon.group);
     env.scene.add(flash);
     const roles: Role[] = ['forensics', 'chief', 'photo', 'questioner'];

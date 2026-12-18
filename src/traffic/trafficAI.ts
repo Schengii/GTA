@@ -2,6 +2,7 @@ import { railStopDistance } from '../world/rail';
 import { BLOCK, CELL, ROAD } from '../world/city';
 import type { ChunkManager } from '../world/chunkManager';
 import type { Vehicle } from '../vehicles/vehicle';
+import type { Collider } from '../world/city';
 import { CAUTION_SPEED, grid, signalState } from './signals';
 import { passOffset, passTarget, passedPoint, scanAhead } from './obstacleAvoid';
 import { canEnter, canLeave, exitsFor, segmentFrom, nodeKind, yieldsTo } from '../world/network';
@@ -12,6 +13,8 @@ export interface Dir { dx: number; dz: number }
 export const LANE = 3.5;
 /** Feste Hindernisse: Suchtakt (s) und Tempo beim Vorbeifahren (m/s). */
 const SCAN_EVERY = 0.25, PASS_SPEED = 6;
+/** Länge (m), ab der Fahrzeuge weiche Hindernisse ignorieren (wie `SOFT_ALWAYS_LENGTH` in vehicle.ts); Sammelbecken für die Vorausschau. */
+const SOFT_ALWAYS_LENGTH = 6.5, SOFT_SCRATCH = new Set<Collider>();
 const STOP_AT = 11; // Abstand der Fahrzeugmitte zur Kreuzungsmitte an der Haltelinie
 const APPROACH = 8; // Abstand der Wegpunkte zur Kreuzungsmitte (Straße ist 14 breit)
 export const ROAD_CENTER = BLOCK + ROAD / 2;
@@ -264,7 +267,8 @@ export class TrafficAI {
     if (world) {
       const front = v.spec.length / 2 + 0.3;
       const vy = v.group.position.y; // mit der eigenen Höhe: Brüstungen auf Überführungen sind keine Hindernisse für Wagen darunter
-      const blocked = (x: number, z: number) => !!world.pushOutCircle(x, z, v.spec.width / 2 + 0.15, vy);
+      const ignoreSoft = v.spec.length > SOFT_ALWAYS_LENGTH ? SOFT_SCRATCH : undefined; // lange Wagen fahren durch Kegel und Schildermasten (Vehicle.collideWorld), also kein Grund zu warten oder auszuweichen
+      const blocked = (x: number, z: number) => { SOFT_SCRATCH.clear(); return !!world.pushOutCircle(x, z, v.spec.width / 2 + 0.15, vy, ignoreSoft); };
       if (this.pass && passedPoint(v.x, v.z, v.heading, this.pass.ox, this.pass.oz, v.spec.length / 2 + 1.5)) this.pass = null;
       if (this.obst && passedPoint(v.x, v.z, v.heading, this.obst.x, this.obst.z, 0)) this.obst = null;
       this.scanT -= dt;
@@ -341,7 +345,7 @@ export class TrafficAI {
 
     // Geschlossener Bahnübergang voraus: vor der Haltelinie anhalten
     {
-      const rs = railStopDistance(v.x, v.z, this.d.dx, this.d.dz);
+      const rs = railStopDistance(v.x, v.z, this.d.dx, this.d.dz, v.spec.length / 2);
       if (rs !== null) { desired = Math.min(desired, Math.sqrt(Math.max(0, 8 * (rs - 0.5)))); hold = true; this.why = 'rail'; }
     }
 
@@ -357,6 +361,7 @@ export class TrafficAI {
     }
 
     // Hindernisse voraus (Fahrzeuge, Fußgänger)
+    if (v.ghostT > 0) v.ghostT -= dt;
     if (this.ignoreT > 0) {
       this.ignoreT -= dt;
     } else {
@@ -386,7 +391,7 @@ export class TrafficAI {
     const wall = desired > 1 || staticGap < 2;
     if (this.stuckT > (wall ? 2.5 : 5) && this.ignoreT <= 0) {
       this.stuckT = 0; this.stuckCount++;
-      if (wall) { this.backT = 1.4; this.pass = null; this.obst = null; this.scanT = 1.6; } else this.ignoreT = 2.5;
+      if (wall) { this.backT = 1.4; this.pass = null; this.obst = null; this.scanT = 1.6; if (this.stuckCount >= 2) v.ghostT = 4; } else this.ignoreT = 2.5; // wiederholt festgefahren: danach kurz durch kleine Hindernisse
     }
     if (fs > 3) { this.okT += dt; if (this.okT > 20) { this.stuckCount = 0; this.okT = 0; } } else this.okT = 0;
     if (this.stuckCount >= 5) this.stuck = true;

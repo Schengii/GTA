@@ -172,14 +172,22 @@ export class Investigations {
   }
 
   /** Beamten Schritt zum Punkt führen; gibt true, wenn angekommen. */
+  /** Aktuelles Gehtempo je Beamter (weich anlaufen und vor dem Ziel abbremsen, statt mit festem Tempo zu ruckeln). */
+  private pace = new WeakMap<Officer, number>();
   private walk(o: Officer, tx: number, tz: number, dt: number, world: ChunkManager | null): boolean {
     const dx = tx - o.x, dz = tz - o.z, d = Math.hypot(dx, dz);
-    if (d < 0.35) { o.human.animate(0, dt); return true; }
-    o.x += (dx / d) * WALK * dt; o.z += (dz / d) * WALK * dt;
-    o.human.group.rotation.y = Math.atan2(dx, dz);
+    if (d < 0.35) { this.pace.set(o, 0); o.human.animate(0, dt); return true; }
+    const v0 = this.pace.get(o) ?? 0, goal = Math.min(WALK, 0.4 + Math.sqrt(2 * 3 * d));
+    const v = v0 + Math.max(-6 * dt, Math.min(3.5 * dt, goal - v0));
+    this.pace.set(o, v);
+    // Körper dreht weich ein (höchstens 7 rad/s), gegangen wird nur in etwa Blickrichtung
+    const want = Math.atan2(dx, dz); let diff = want - o.human.group.rotation.y; diff = Math.atan2(Math.sin(diff), Math.cos(diff));
+    o.human.group.rotation.y += Math.sign(diff) * Math.min(Math.abs(diff), 7 * dt);
+    const k = Math.abs(diff) > 1.2 ? 0.3 : 1, step = Math.min(d, v * k * dt);
+    o.x += (dx / d) * step; o.z += (dz / d) * step;
     o.human.group.position.set(o.x, groundHeight(o.x, o.z), o.z);
     if (world) { world.resolveCollisions(o.human.group.position, 0.45); o.x = o.human.group.position.x; o.z = o.human.group.position.z; }
-    o.human.animate(WALK, dt);
+    o.human.animate(v * k, dt);
     return false;
   }
 

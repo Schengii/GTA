@@ -307,7 +307,7 @@ let stopDecor: StopDecor | null = null;
 /** Fahrgäste an den Straßenbahnhaltestellen (nachgeladen, sobald die Bahn da ist). */
 let tramPax: TramPassengers | null = null;
 const trainsReady = retryLoad(() => import('./trains/train')).then((m) => {
-  trainList.push(new m.TrainSystem(scene, 0, SERVICES[0].stops[1]));
+  trainList.push(new m.TrainSystem(scene, 0, SERVICES[0].stops[1], city.extraColliders));
   for (const t of trainList) {
     t.peers = trainList;
     t.onHorn = (x, z) => sfx.horn(hornGain(Math.hypot(x - player.position.x, z - player.position.z))); // leiser mit Abstand, sonst dröhnt sie überall gleich laut
@@ -495,7 +495,8 @@ let rescueSvc: RescueService | null = null, medicSvc: MedicService | null = null
 function loadRescue() {
   return rescueLoad ??= Promise.all([import('./traffic/rescue'), import('./traffic/medics')]).then(([m, md]) => {
     rescueSvc = new m.RescueService(scene, vehicles, rescueHooks);
-    medicSvc = new md.MedicService(scene, vehicles, pedestrians, { hospitals: (x, z, r) => city.stationsNear(x, z, r).filter((s) => s.kind === 'hospital') });
+    medicSvc = new md.MedicService(scene, vehicles, pedestrians, { hospitals: (x, z, r) => city.stationsNear(x, z, r).filter((s) => s.kind === 'hospital'),
+      fallen: { list: () => police.officers.filter((o) => o.state === 'down' && o.hp <= 0 && !o.cuffed), remove: (b) => { const i = police.officers.indexOf(b as (typeof police.officers)[number]); if (i >= 0) { scene.remove(police.officers[i].human.group); police.officers.splice(i, 1); } } } });
   }).catch((e: unknown) => { rescueLoad = null; throw e; });
 }
 void loadRescue().catch(() => {});
@@ -2615,7 +2616,7 @@ function updateCollisionDamage(dt: number, px: number, pz: number) {
   // Schaden: Auto-Aufprall (Fahrer) bzw. Überfahren (zu Fuß)
   if (driving) {
     if (driving.lastImpact > 9) stats.damage((driving.lastImpact - 7) * 2.2, 0.3);
-  } else {
+  } else if (!riding) { // Mitfahrer im Bus (Spielfigur sitzt im Wagen) werden nicht überfahren
     for (const v of vehicles) {
       if (v.speed < 4 || Math.hypot(v.x - px, v.z - pz) > 4) continue;
       stats.damage(v.speed * 2.5, 0.8);
