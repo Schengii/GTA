@@ -590,6 +590,9 @@ function edgeWalk(data: ChunkData, x0: number, z0: number, alongX: boolean) {
   }
 }
 
+/** Anteil der Stadtbäume (in Prozent), der entfällt. */
+const TREE_THIN_PERCENT = 15;
+
 export function generateChunk(cx: number, cz: number): ChunkData {
   const data: ChunkData = {
     cx, cz, kind: 'city', buildings: [], towers: [], blocks: [], lamps: [], trees: [], dashes: [], roofs: [],
@@ -872,6 +875,8 @@ export function generateChunk(cx: number, cz: number): ChunkData {
   clearRamps(data);
   // Bäume nicht vor Ladentüren (Zugang, Aufwachpunkt und Kamerablick frei halten)
   if (data.shops.length) data.trees = data.trees.filter((t) => !data.shops.some((sh) => Math.hypot(t.x - sh.x, t.z - sh.z) < DOOR_TREE_CLEAR));
+  // Lichtung: ein Teil der Stadtbäume entfällt (weniger Hindernisse). Auswahl per Hash der Lage, nie über einen Zufallsstrom, damit sich die übrige Stadt nicht verschiebt.
+  data.trees = data.trees.filter((t) => hashCoords(Math.round(t.x * 4), Math.round(t.z * 4), 7731) % 100 >= TREE_THIN_PERCENT);
   // Hindernisse aus bestehenden Listen ableiten
   data.lamps.forEach((l, i) => data.colliders.push({ x: l.x, z: l.z, r: 0.2, h: 6.2, pole: { kind: 'lamp', i } }));
   data.signals.forEach((s, i) => data.colliders.push({ x: s.x, z: s.z, r: 0.18, h: 4.6, pole: { kind: 'signal', i } }));
