@@ -4,6 +4,14 @@ Format nach [Keep a Changelog](https://keepachangelog.com/de/1.1.0/). Versionen 
 
 ## [Unreleased]
 
+### Buslinien
+- Nur befahrbare Kurse mit mindestens zwei Haltestellen; 2x2- und 4x4-Runden ersetzen ausgefallene 3x3-Runden.
+- Eindeutige Liniennummern, Ziel = Haltestelle etwa eine halbe Runde voraus.
+- Fahrplanregelung: Busse halten Takt (Tempo und Haltezeit richten sich nach dem Soll), Festhänger außer Sicht werden abgeräumt und neu eingesetzt; `V_NOM` 5,0.
+- Lange Fahrzeuge fahren Kurven auf einem Kreisbogen und verpassen Haltestellen nicht mehr.
+- Rechteck-Kurse schließen Lücken: nur noch rund 10 % der Haltestellen im Kern ohne Linie. Fahrplan mit Zuschlag je Ecke (`TURN_DELAY`).
+- Ein Fahrzeug, das einen Zug 40 s lang blockiert, wird von den Gleisen geräumt (Bahnübergang blieb sonst minutenlang geschlossen).
+
 ### Straßen und Details
 - Richtungspfeile vor jeder Kreuzung, passend zu den erlaubten Abbiegungen (Einbahnstraßen, Sackgassen).
 - Straßenabläufe am Bordstein und Kanaldeckel in der Spur, Reifenspuren im Asphalt.

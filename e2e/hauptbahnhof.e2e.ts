@@ -85,7 +85,7 @@ test('Busbahnhof: abgestellte Busse an den Steigen, Linienbusse verschiedener Ar
   console.log('ZOB', JSON.stringify(r));
   expect(r.parked).toEqual(['Linienbus', 'Linienbus', 'Reisebus', 'Shuttlebus']);
   expect(r.maxHub).toBeGreaterThan(1);
-  expect(r.maxHub).toBeLessThanOrEqual(4);
+  expect(r.maxHub).toBeLessThanOrEqual(5); // Fahrplan: 1 + 1 + 1 + 2 Busse auf den vier Bahnhofslinien
   expect(r.kinds).toEqual(['Linienbus', 'Reisebus', 'Shuttlebus']);
   expect(r.stopped).toBeGreaterThan(0);
   expect(errors).toEqual([]);

@@ -3,7 +3,7 @@ import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js
 import { patchGloss } from '../render/materials';
 import { DestSign, signPlane } from './destSign';
 import { HeadBeam } from './headBeam';
-import { LOOK_AHEAD, blockerRoom, obstacleSpeed, type Blocker } from './obstacles';
+import { CLEAR_AFTER, LOOK_AHEAD, blockerAhead, obstacleSpeed, type Blocker } from './obstacles';
 import { ownGeometry } from '../render/autoDispose';
 import { extrudeY, extrudeZ, merge, nosePlan, rod, roofProfile, taperZ, vbox, vcyl, type Geo } from '../render/vcGeo';
 import { CELL, ROAD } from '../world/dims';
@@ -441,15 +441,20 @@ export class TrainSystem {
   /** Freie Strecke bis zum nächsten Hindernis im Fahrschlauch (Auto, Spielfigur) und wie lange der Zug schon davor wartet. */
   blockRoom = Infinity;
   private waited = 0;
+  private blocker: Vehicle | null = null;
+  /** Fahrzeug, vor dem der Zug seit `CLEAR_AFTER` s steht: das Spiel räumt es von den Gleisen. */
+  get stuckBlocker(): Vehicle | null { return this.waited > CLEAR_AFTER ? this.blocker : null; }
   private blockHornCd = 0;
   /** Je Bild vor `update`: Fahrzeuge und Spielfigur zu Fuß im Schlauch voraus suchen. */
   watch(vehicles: readonly Vehicle[], foot: { x: number; z: number } | null) {
     this.seen = vehicles;
     const lead = this.cars[this.dir > 0 ? this.cars.length - 1 : 0], front = lead.x + this.dir * lead.spec.length / 2;
     const items: Blocker[] = [];
-    for (const v of vehicles) if (!v.staged && Math.abs(v.z - this.trackZ) < 12 && Math.abs(v.x - front) < LOOK_AHEAD + 20) items.push({ x: v.x, z: v.z, hl: v.spec.length / 2, hw: v.spec.width / 2, speed: Math.abs(v.speed) });
+    for (const v of vehicles) if (!v.staged && Math.abs(v.z - this.trackZ) < 12 && Math.abs(v.x - front) < LOOK_AHEAD + 20) items.push({ x: v.x, z: v.z, hl: v.spec.length / 2, hw: v.spec.width / 2, speed: Math.abs(v.speed), ref: v });
     if (foot) items.push({ x: foot.x, z: foot.z, hl: 0.3, hw: 0.3, speed: Infinity });
-    this.blockRoom = blockerRoom(front, this.dir, this.trackZ, items, WIDTH / 2);
+    const ahead = blockerAhead(front, this.dir, this.trackZ, items, WIDTH / 2);
+    this.blockRoom = ahead.room;
+    this.blocker = (ahead.item?.ref as Vehicle | undefined) ?? null;
   }
 
   private seen: readonly Vehicle[] = [];

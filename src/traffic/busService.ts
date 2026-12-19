@@ -4,7 +4,7 @@ import { ZOB_BUS_STOPS } from '../world/busStation';
 import { isCityChunk } from '../world/terrain';
 import { CELL } from '../world/dims';
 import { busLoopDir, intersectionCenter, type BusLoop } from './trafficAI';
-import { liveEta, loopArc, loopKey, loopPoint, makeLine, nominalEta, nominalState, stopEdge, stopIndex, type BusLine, type RawStop } from './busLines';
+import { stopsOnLoop, destStop, liveEta, localLineNo, loopArc, loopDrivable, loopKey, loopPoint, makeLine, nominalEta, nominalState, stopEdge, stopIndex, type BusLine, type RawStop } from './busLines';
 
 /**
  * Linienverkehr der Busse (Verwaltung): baut die Linien aus den Haltestellen der Straßenabschnitte, liefert die Abfahrten für
@@ -22,11 +22,15 @@ export const LINE_SPAWN_MIN = 75, LINE_SPAWN_MAX = 270;
 /** Kleine Runden (Platz, Busbahnhof) liegen ganz in der Nähe: dort darf der Bus schon ab 45 m einfahren, sonst käme er nie. */
 const LINE_SPAWN_NEAR = 45;
 const HUB_REACH = 460;
+/** Rechteckformen der Ersatzkurse (Breite x Höhe in Abschnitten). */
+const RECTS: [number, number][] = [[2, 1], [1, 2], [3, 1], [1, 3], [3, 2], [2, 3], [4, 2], [2, 4]];
 const LINE_COLORS = [0x2f6fb5, 0x3c8d4f, 0x8a4fb0];
 
 export class BusService {
   readonly lines = new Map<string, BusLine>();
   private chunkCache = new Map<string, RawStop[]>();
+  /** Kurse, die nicht befahrbar sind oder keine Haltestelle haben: werden nie gebaut. */
+  private rejected = new Set<string>();
 
   private chunkStops(cx: number, cz: number): RawStop[] {
     const k = `${cx},${cz}`;
@@ -37,9 +41,18 @@ export class BusService {
 
   /** Alle Haltestellen in den Chunks, die den Kurs überdecken. */
   private stopsAround(L: BusLoop): RawStop[] {
-    const a = intersectionCenter(L.i0, L.j0), b = intersectionCenter(L.i0 + L.n, L.j0 + L.n), out: RawStop[] = [];
+    const a = intersectionCenter(L.i0, L.j0), b = intersectionCenter(L.i0 + L.n, L.j0 + (L.h ?? L.n)), out: RawStop[] = [];
     for (let cx = Math.floor((a.x - 8) / CHUNK_SIZE); cx <= Math.floor((b.x + 8) / CHUNK_SIZE); cx++)
       for (let cz = Math.floor((a.z - 8) / CHUNK_SIZE); cz <= Math.floor((b.z + 8) / CHUNK_SIZE); cz++) out.push(...this.chunkStops(cx, cz));
+    return out;
+  }
+
+  private usedNos = new Set<string>();
+  /** Liniennummer, die noch keine andere Linie trägt (bei seltener Doppelung mit Buchstaben b, c, ...). */
+  private freeNo(no: string) {
+    let out = no;
+    for (let k = 0; this.usedNos.has(out); k++) out = no + String.fromCharCode(98 + k);
+    this.usedNos.add(out);
     return out;
   }
 
@@ -60,12 +73,36 @@ export class BusService {
     // Ortslinien: drei um je einen Abschnitt versetzte Kachelungen aus 3x3-Rundkursen. Zusammen decken sie jeden Abschnitt in
     // beiden Richtungen ab (eine Kachelung nur die Ränder), also wird jede Haltestelle von mindestens einer Linie bedient.
     const RC = intersectionCenter(0, 0).x, ci = Math.round((px - RC) / CELL), cj = Math.round((pz - RC) / CELL);
-    for (let o = 0; o < 3; o++) for (let da = -1; da <= 1; da++) for (let db = -1; db <= 1; db++) {
-      const a = Math.floor((ci - o) / 3) + da, b = Math.floor((cj - o) / 3) + db, L: BusLoop = { i0: a * 3 + o, j0: b * 3 + o, n: 3 };
-      if (this.lines.has(loopKey(L))) continue;
-      const c = intersectionCenter(L.i0 + 1.5, L.j0 + 1.5);
+    // Zuerst 3x3-Runden; wo sie wegen einer unbefahrbaren Kante ausfallen, fahren 2x2-Runden (ebenfalls versetzt) dieselben Straßen.
+    for (const n of [3, 2, 4]) for (let o = 0; o < n; o++) for (let da = -1; da <= 1; da++) for (let db = -1; db <= 1; db++) {
+      const a = Math.floor((ci - o) / n) + da, b = Math.floor((cj - o) / n) + db, L: BusLoop = { i0: a * n + o, j0: b * n + o, n };
+      const key = loopKey(L);
+      if (this.lines.has(key) || this.rejected.has(key)) continue;
+      const c = intersectionCenter(L.i0 + n / 2, L.j0 + n / 2);
       if (!isCityChunk(Math.floor(c.x / CHUNK_SIZE), Math.floor(c.z / CHUNK_SIZE))) continue;
-      this.add(L, { no: String(11 + ((((a * 5 + b * 7 + o * 29) % 80) + 80) % 80)), color: LINE_COLORS[o], model: 'bus' });
+      if (!loopDrivable(L)) { this.rejected.add(key); continue; }
+      const made = this.add(L, { no: this.freeNo(localLineNo(n, o, a, b)), color: LINE_COLORS[o % LINE_COLORS.length], model: 'bus' });
+      if (made.stops.length < 2) { this.usedNos.delete(made.no); this.lines.delete(key); this.rejected.add(key); continue; }
+      return true;
+    }
+    return this.buildGapFiller(ci, cj);
+  }
+
+  /**
+   * Letzte Stufe: Rechteck-Kurse nur dort, wo Haltestellen von keiner Quadrat-Linie bedient werden (eine Quadrat-Runde fällt
+   * oft an einer einzigen unbefahrbaren Kante aus). Gebaut wird ein Rechteck nur, wenn es mindestens eine solche Haltestelle bedient.
+   */
+  private buildGapFiller(ci: number, cj: number): boolean {
+    for (const [w, h] of RECTS) for (let ox = 0; ox < w; ox++) for (let oz = 0; oz < h; oz++) for (let da = -1; da <= 1; da++) for (let db = -1; db <= 1; db++) {
+      const a = Math.floor((ci - ox) / w) + da, b = Math.floor((cj - oz) / h) + db, L: BusLoop = { i0: a * w + ox, j0: b * h + oz, n: w, h };
+      const key = loopKey(L);
+      if (this.lines.has(key) || this.rejected.has(key)) continue;
+      const c = intersectionCenter(L.i0 + w / 2, L.j0 + h / 2);
+      if (!isCityChunk(Math.floor(c.x / CHUNK_SIZE), Math.floor(c.z / CHUNK_SIZE))) continue;
+      if (!loopDrivable(L)) { this.rejected.add(key); continue; }
+      const stops = stopsOnLoop(L, this.stopsAround(L));
+      if (stops.length < 2 || !stops.some((q) => ![...this.lines.values()].some((l) => stopIndex(l, q.x, q.z, q.dx, q.dz) >= 0))) { this.rejected.add(key); continue; }
+      this.add(L, { no: this.freeNo(`9${(((a + ox) % 10) + 10) % 10}${(((b + oz) % 10) + 10) % 10}`), color: LINE_COLORS[(ox + oz) % LINE_COLORS.length], model: 'bus' });
       return true;
     }
     return false;
@@ -93,7 +130,7 @@ export class BusService {
     for (const line of this.lines.values()) {
       const k = stopIndex(line, st.x, st.z, st.dx, st.dz);
       if (k < 0) continue;
-      const dest = line.stops[(k + 1) % line.stops.length].name;
+      const dest = destStop(line, k).name;
       for (let b = 0; b < line.buses; b++) {
         const live = this.liveBus(line, b, ais);
         const eta = live ? liveEta(line, k, loopArc(line.loop, live.vehicle.x, live.vehicle.z).s, live.dwell > 0) : nominalEta(line, k, b, now);
@@ -114,10 +151,10 @@ export class BusService {
     const e = stopEdge(st);
     for (const line of this.lines.values()) if (stopIndex(line, st.x, st.z, st.dx, st.dz) >= 0) return true;
     // Linie vielleicht noch nicht gebaut: kommt ein Kurs über diesen Abschnitt in Frage?
-    return [0, 1, 2].some((o) => [-1, 0].some((da) => [-1, 0].some((db) => {
-      const a = Math.floor((e.i - o) / 3) + da, b = Math.floor((e.j - o) / 3) + db, L: BusLoop = { i0: a * 3 + o, j0: b * 3 + o, n: 3 };
+    return [3, 2, 4].some((n) => Array.from({ length: n }, (_, o) => o).some((o) => [-1, 0].some((da) => [-1, 0].some((db) => {
+      const a = Math.floor((e.i - o) / n) + da, b = Math.floor((e.j - o) / n) + db, L: BusLoop = { i0: a * n + o, j0: b * n + o, n };
       const d = busLoopDir(e.i, e.j, L);
-      return !!d && d.dx === st.dx && d.dz === st.dz && !this.lines.has(loopKey(L));
-    })));
+      return !!d && d.dx === st.dx && d.dz === st.dz && !this.lines.has(loopKey(L)) && !this.rejected.has(loopKey(L)) && loopDrivable(L);
+    }))));
   }
 }

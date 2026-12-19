@@ -23,3 +23,10 @@ Busbahnhof in Betrieb nehmen: Buslinien mit Fahrplan, Abfahrtstafeln, Busse halt
 
 ## Nächster Schritt
 `feat/busbahnhof` nach `main` mergen und pushen, danach Branch löschen. Falls gewünscht: V_NOM in `traffic/busLines.ts` feiner abstimmen.
+
+
+## Nachtrag 2026-12-19 (Branch fix/buslinien-befahrbar)
+- Browsertest aller Linien (Bericht im Vault: `01 Projects/Eigenes GTA/Buslinien-Test 2026-12-19.md`), danach: nur befahrbare Kurse, 2x2/4x4-Ersatzrunden, eindeutige Nummern, Ziele, Fahrplanregelung, Wächter gegen Festhänger, Kreisbogen für lange Wagen.
+- Browsertests `bahnuebergang`, `hauptbahnhof`, `rettung`, `unfallort`, `verfolgung`, `einsatzdienst`, `umleitung`, `einsatz` laufen grün; vollständiges `npm run e2e` nicht gelaufen. `hauptbahnhof`: Grenze für Hub-Busse von 4 auf 5 (Fahrplan 1+1+1+2).
+- Erledigt danach: Räumung blockierter Gleise (`clearTrack`), Rechteck-Kurse gegen unbediente Haltestellen (4 von 40 im Kern), Abbiegezuschlag im Fahrplan, Kreisbogen R 24.
+- Offen: Haltestellen ohne Linie zeigen „Kein Linienverkehr“; kein Langzeitlauf mit Spieler im Bus.
