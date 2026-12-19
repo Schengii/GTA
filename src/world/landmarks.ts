@@ -1,9 +1,6 @@
-/**
- * Fernsehturm, Riesenrad und Leuchtturm (nachgeladen). Sie sind weit über die Nebelgrenze hinaus zu sehen: Ab `REACH` werden
- * sie näher an die Kamera geholt und im selben Verhältnis verkleinert (gleiches Bild, aber innerhalb der Fernebene); den
- * Dunst rechnet das eigene Material nach dem wahren Abstand.
- */
+/** Fernsehturm, Riesenrad und Leuchtturm (nachgeladen); über die Nebelgrenze hinaus sichtbar, siehe `render/farObject.ts`. */
 import * as THREE from 'three';
+import { FarObjects, type FarPart, type FarSky } from '../render/farObject';
 import { merge, rod, vbox, vcyl, type Geo } from '../render/vcGeo';
 import type { Collider } from './city';
 import { FERRIS, LIGHTHOUSE, TV_TOWER } from './landmarkSpots';
@@ -12,13 +9,7 @@ const GONDOLAS = 16;
 const CONCRETE = 0xb9b6ae, DARK = 0x3a3f46, WHITE = 0xe9e7e0, RED = 0xb8281e, STEEL = 0x9aa2aa;
 const GONDOLA_COLORS = [0xc8402f, 0xe0a52a, 0x2f7fb8, 0x3c9a5f];
 
-interface Part { root: THREE.Group; x: number; y: number; z: number; haze: { value: number } }
-export interface LandmarkSky { night: number; rain: number; fog: THREE.Color; power: number; /** Faktor der Fernebene je Grafikstufe */ view: number }
-
-/** Dunst nach wahrem Abstand: auch fern bleibt die Silhouette erkennbar, bei Regen verschwindet sie. */
-export const hazeAt = (dist: number, rain: number) => THREE.MathUtils.lerp(0.6 * THREE.MathUtils.smoothstep(dist, 80, 1100), THREE.MathUtils.smoothstep(dist, 40, 420), rain);
-/** Verkleinerung, damit das Bauwerk innerhalb von `reach` liegt. */
-export const pullIn = (dist: number, reach: number) => (dist > reach ? reach / dist : 1);
+export interface LandmarkSky extends FarSky { night: number; power: number }
 
 function towerGeo(): Geo {
   const p: Geo[] = [];
@@ -94,8 +85,7 @@ function beamGeo() {
 }
 
 export class Landmarks {
-  private parts: Part[] = [];
-  private fogColor = { value: new THREE.Color() };
+  private far: FarObjects;
   private wheel = new THREE.Group();
   private gondolas: THREE.InstancedMesh;
   private glass: THREE.MeshBasicMaterial;
@@ -107,10 +97,10 @@ export class Landmarks {
   private clock = 0;
 
   constructor(scene: THREE.Scene, colliders: Collider[]) {
-    const part = (x: number, y: number, z: number) => { const p: Part = { root: new THREE.Group(), x, y, z, haze: { value: 0 } }; scene.add(p.root); this.parts.push(p); return p; };
-    const tower = part(TV_TOWER.x, 0.25, TV_TOWER.z), ferris = part(FERRIS.x, FERRIS.ground, FERRIS.z), house = part(LIGHTHOUSE.x, 0, LIGHTHOUSE.z);
-    const solid = (p: Part) => this.hazy(new THREE.MeshLambertMaterial({ vertexColors: true, fog: false }), p);
-    const glow = (p: Part, color: number, vertexColors = false) => this.hazy(new THREE.MeshBasicMaterial({ color, vertexColors, fog: false }), p);
+    const far = this.far = new FarObjects(scene);
+    const tower = far.add(TV_TOWER.x, 0.25, TV_TOWER.z), ferris = far.add(FERRIS.x, FERRIS.ground, FERRIS.z, 1700, 1), house = far.add(LIGHTHOUSE.x, 0, LIGHTHOUSE.z, 1700, 1);
+    const solid = (p: FarPart) => far.hazy(new THREE.MeshLambertMaterial({ vertexColors: true, fog: false }), p);
+    const glow = (p: FarPart, color: number, vertexColors = false) => far.hazy(new THREE.MeshBasicMaterial({ color, vertexColors, fog: false }), p);
 
     tower.root.add(new THREE.Mesh(towerGeo(), solid(tower)));
     this.glass = glow(tower, 0xffffff);
@@ -139,16 +129,6 @@ export class Landmarks {
     this.placeGondolas();
   }
 
-  private hazy<M extends THREE.Material>(mat: M, p: Part): M {
-    mat.onBeforeCompile = (s) => {
-      s.uniforms.uHaze = p.haze; s.uniforms.uHazeColor = this.fogColor;
-      s.fragmentShader = s.fragmentShader.replace('#include <common>', '#include <common>\nuniform float uHaze;\nuniform vec3 uHazeColor;')
-        .replace('#include <fog_fragment>', 'gl_FragColor.rgb = mix(gl_FragColor.rgb, uHazeColor, uHaze);');
-    };
-    mat.customProgramCacheKey = () => 'gta-landmark';
-    return mat;
-  }
-
   private placeGondolas() {
     const m = new THREE.Matrix4();
     for (let k = 0; k < GONDOLAS; k++) {
@@ -160,16 +140,7 @@ export class Landmarks {
 
   /** Je Bild unmittelbar vor dem Zeichnen, mit der endgültigen Kameralage. */
   update(dt: number, cam: THREE.Vector3, sky: LandmarkSky, visible: boolean) {
-    const reach = 330 * sky.view, dists: number[] = [];
-    this.fogColor.value.copy(sky.fog);
-    this.parts.forEach((p, i) => {
-      const dx = p.x - cam.x, dy = p.y - cam.y, dz = p.z - cam.z, dist = dists[i] = Math.hypot(dx, dz);
-      p.haze.value = hazeAt(dist, sky.rain);
-      p.root.visible = visible && p.haze.value < 0.985;
-      const k = pullIn(dist, reach);
-      p.root.position.set(cam.x + dx * k, cam.y + dy * k, cam.z + dz * k);
-      p.root.scale.setScalar(k);
-    });
+    this.far.update(cam, sky, visible);
     if (!visible) return;
     this.clock += dt;
     const on = sky.night * sky.power, blink = this.clock % 2 < 1;
@@ -180,6 +151,6 @@ export class Landmarks {
     this.beam.visible = sky.night > 0.15;
     this.beam.material.opacity = 0.2 * sky.night * (1 + 0.6 * sky.rain);
     this.beam.rotation.y = this.clock * 0.7;
-    if (dists[1] < 1400 && sky.power > 0) { this.turn += dt * 0.05; this.wheel.rotation.z = this.turn; this.placeGondolas(); }
+    if (this.far.parts[1].dist < 1400 && sky.power > 0) { this.turn += dt * 0.05; this.wheel.rotation.z = this.turn; this.placeGondolas(); }
   }
 }

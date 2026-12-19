@@ -38,6 +38,11 @@ export class Weather {
   /** Aktuelle Regenstärke 0..1. */
   rain = 0;
   target = 0;
+  /** Nebel und Sandsturm 0..1 (schließen Regen aus); der Sandsturm wirkt nur in der Wüste (`main.ts`). */
+  fog = 0;
+  dust = 0;
+  fogTarget = 0;
+  dustTarget = 0;
   private timer: number;
 
   constructor(private rand: () => number = Math.random, startClear = true) {
@@ -46,7 +51,14 @@ export class Weather {
   }
 
   /** Erzwingt einen Wechsel (Taste R). */
-  toggle() { this.target = this.target > 0.5 ? 0 : 1; this.timer = 90 + this.rand() * 90; }
+  toggle() { this.target = this.target > 0.5 ? 0 : 1; this.fogTarget = this.dustTarget = 0; this.timer = 90 + this.rand() * 90; }
+
+  /** Klarer Himmel (Spende in der Kirche). Liefert false, wenn es schon klar ist. */
+  clear() {
+    if (this.target + this.fogTarget + this.dustTarget === 0 && Math.max(this.rain, this.fog, this.dust) < 0.05) return false;
+    this.target = this.fogTarget = this.dustTarget = 0;
+    return true;
+  }
 
   update(dt: number) {
     this.timer -= dt;
@@ -54,11 +66,15 @@ export class Weather {
       // Meist klar, gelegentlich Nieselregen oder Schauer
       const r = this.rand();
       this.target = r < 0.6 ? 0 : r < 0.8 ? 0.45 : 1;
+      this.fogTarget = r < 0.09 ? 1 : 0; // derselbe Wurf: von den trockenen Phasen sind einige neblig, einige stürmisch
+      this.dustTarget = r >= 0.09 && r < 0.24 ? 1 : 0;
       this.timer = 60 + this.rand() * 120;
     }
     const k = Math.min(1, dt / 8);
     this.rain += (this.target - this.rain) * k;
     if (Math.abs(this.rain - this.target) < 0.002) this.rain = this.target;
+    this.fog += (this.fogTarget - this.fog) * k; if (Math.abs(this.fog - this.fogTarget) < 0.002) this.fog = this.fogTarget;
+    this.dust += (this.dustTarget - this.dust) * k; if (Math.abs(this.dust - this.dustTarget) < 0.002) this.dust = this.dustTarget;
   }
 }
 

@@ -6,6 +6,7 @@ describe('Feste Grundstücke werden erzeugt', () => {
     let banks = 0, kiosks = 0;
     for (let cx = -8; cx <= 8; cx++) for (let cz = -8; cz <= 8; cz++) {
       const d = generateChunk(cx, cz);
+      if (d.kind === 'wild') continue; // Raststätte in der Wüste zählt nicht (world/restStop.ts)
       banks += d.shops.filter((s) => s.kind === 'bank').length;
       kiosks += d.shops.filter((s) => s.kind === 'kiosk').length;
     }
@@ -20,6 +21,7 @@ describe('Hotels und Wachen', () => {
     let hotels = 0, fire = 0, ems = 0;
     for (let cx = -8; cx <= 8; cx++) for (let cz = -8; cz <= 8; cz++) {
       const d = generateChunk(cx, cz);
+      if (d.kind === 'wild') continue; // Raststätte in der Wüste zählt nicht (world/restStop.ts)
       hotels += d.shops.filter((s) => s.kind === 'hotel').length;
       for (const s of d.stations ?? []) { if (s.kind === 'fire') fire++; if (s.kind === 'ems') ems++; }
     }

@@ -3,7 +3,7 @@ import { makeGrassMaterial } from '../render/materials';
 import { fieldAt } from './fields';
 import { hashCoords } from './rng';
 import { CHUNK_SIZE } from './dims';
-import { SEA_LEVEL, TUNNEL_X, TUNNEL_Z, airportDist, baseDist, biomeWeights, bridgeNear, fieldDist, highwayDist, isCityChunk, isShore, plantDist, roadDistance, terrainHeight, terrainSlope } from './terrain';
+import { SEA_LEVEL, TUNNEL_X, TUNNEL_Z, airportDist, baseDist, biomeWeights, bridgeNear, fieldDist, highwayDist, isCityChunk, isShore, plantDist, restDist, roadDistance, terrainHeight, terrainSlope } from './terrain';
 
 /** Halmbüschel rund um die Kamera: Reichweite, Rasterweite und Büschel je Feld. Im Shader zum Rand hin kleiner, daher kein Aufploppen. */
 export const GRASS_REACH = 46, GRASS_CELL = 4, GRASS_PER_CELL = 12;
@@ -20,6 +20,7 @@ export function tuftsAt(i: number, j: number): number[] {
   if (terrainSlope(cx, cz) > 0.6) return out;
   for (let k = 0; k < GRASS_PER_CELL; k++) {
     const x = (i + rnd(i, j, 170 + k)) * GRASS_CELL, z = (j + rnd(i, j, 190 + k)) * GRASS_CELL, r = rnd(i, j, 210 + k), q = rnd(i, j, 230 + k);
+    if (restDist(x, z) < 1 || x > 1918 && x < 1932 && z > 290.5 && z < 303.5) continue; // Raststätte und ihre Zufahrt
     if (roadDistance(x, z) < 5.6 || bridgeNear(z, 6) && Math.abs(x - bridgeNear(z, 6)!.xc) < 60) continue;
     const y = terrainHeight(x, z);
     if (y < SEA_LEVEL + 1.6) continue;

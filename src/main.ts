@@ -77,7 +77,7 @@ import { inCityRiver, riverBlockWater } from './world/river';
 import { CELL } from './world/dims';
 import { CURB_OFFSET, clearCurbSpot, freeParkingSpot } from './world/parking';
 import { boardingTargets, tooFarText } from './gameplay/boarding';
-import { biomeSky, isCityChunk, terrainHeight, SEA_LEVEL, PIER_X, PIER_Z, PIER_LEN, tunnelFloorAt } from './world/terrain';
+import { biomeSky, desertAt, isCityChunk, terrainHeight, SEA_LEVEL, PIER_X, PIER_Z, PIER_LEN, tunnelFloorAt } from './world/terrain';
 import { signalState, grid as powerGrid } from './traffic/signals';
 import { createBlackout, seededRng } from './gameplay/blackout';
 import { createAmbientCrash } from './gameplay/ambientCrash';
@@ -436,10 +436,31 @@ let landmarks = null as import('./world/landmarks').Landmarks | null;
 let landmarkT = performance.now();
 const landmarksReady = retryLoad(() => import('./world/landmarks')).then((m) => { landmarks = new m.Landmarks(scene, city.extraColliders); });
 void landmarksReady.catch(() => {});
+/** Felsen, Schiffe, Tonnen (world/umland.ts, nachgeladen). */
+let umland = null as import('./world/umland').Umland | null;
+const umlandReady = retryLoad(() => import('./world/umland')).then((m) => { umland = new m.Umland(scene, city.extraColliders); });
+void umlandReady.catch(() => {});
+/** Sandsturm am Ort der Kamera 0..1 (nur Wüste); die Schwaden werden beim ersten Sturm nachgeladen. */
+let dustNow = 0, dustTold = false, sandstorm = null as import('./render/sandstorm').Sandstorm | null, sandLoading = false;
+const SAND_SKY = new THREE.Color(0xc79a5e), sandTmp = new THREE.Color();
+/** Schlechte Sicht 0..1 durch Regen, Nebel oder Sandsturm. */
+const murk = () => Math.max(weather.rain, weather.fog, dustNow);
+function updateSandstorm(dt: number) {
+  dustNow = weather.dust > 0 ? weather.dust * desertAt(camera.position.x, camera.position.z) : 0;
+  police.sight = 1 - 0.5 * Math.max(weather.fog, dustNow);
+  if (dustNow > 0.35 && !dustTold) { dustTold = true; banner('SANDSTURM: SCHLECHTE SICHT, WENIG GRIP'); }
+  if (dustNow < 0.1) dustTold = false;
+  if (dustNow > 0.03 && !sandstorm && !sandLoading) {
+    sandLoading = true;
+    void retryLoad(() => import('./render/sandstorm')).then((m) => { sandstorm = new m.Sandstorm(); scene.add(sandstorm.mesh); }).catch(() => { sandLoading = false; });
+  }
+  sandstorm?.update(dt, interior ? 0 : dustNow, fog.color);
+}
 function updateLandmarks() {
   const now = performance.now(), dt = Math.min((now - landmarkT) / 1000, 0.1);
   landmarkT = now;
-  landmarks?.update(state === 'playing' || state === 'menu' ? dt : 0, camera.position, { night: nightUniform.value, rain: weather.rain, fog: fog.color, power: powerUniform.value, view: viewScale }, !interior);
+  umland?.update(state === 'playing' || state === 'menu' ? dt : 0, camera.position, { night: nightUniform.value, rain: murk(), fog: fog.color, view: viewScale }, !interior);
+  landmarks?.update(state === 'playing' || state === 'menu' ? dt : 0, camera.position, { night: nightUniform.value, rain: murk(), fog: fog.color, power: powerUniform.value, view: viewScale }, !interior);
 }
 /** E-Werk östlich der Stadt (gameplay/powerWiring.ts, nachgeladen). */
 let powerWorks = null as PowerWorks | null;
@@ -2804,14 +2825,16 @@ let cityGlow = 1; // Stadtschein 0..1, weich beim Verlassen der Stadt
 const FLASH_SKY = new THREE.Color(0xd8dcff);
 function applyAtmosphere() {
   const a = atmosphereAt(timeOfDay);
-  const r = weather.rain, bright = Math.max(0.12, 1 - a.night * 0.88);
+  const r = weather.rain, f = weather.fog, d = dustNow, o = Math.max(r, f * 0.85, d * 0.6), bright = Math.max(0.12, 1 - a.night * 0.88);
   const bs = biomeSky(camera.position.x, camera.position.z), k = 0.04;
   biomeNow.r += (bs.color[0] - biomeNow.r) * k; biomeNow.g += (bs.color[1] - biomeNow.g) * k; biomeNow.b += (bs.color[2] - biomeNow.b) * k;
   biomeNow.amount += (bs.amount - biomeNow.amount) * k; biomeNow.near += (bs.fogNear - biomeNow.near) * k; biomeNow.far += (bs.fogFar - biomeNow.far) * k;
   tintTmp.setRGB(biomeNow.r * bright, biomeNow.g * bright, biomeNow.b * bright);
-  skyUniforms.top.value.copy(overcast(a.top, r, bright * 0.8)).lerp(tintTmp, biomeNow.amount * 0.5);
-  skyUniforms.mid.value.copy(overcast(a.mid, r, bright)).lerp(tintTmp, biomeNow.amount * 0.8);
-  skyUniforms.horizon.value.copy(overcast(a.horizon, r, bright)).lerp(tintTmp, biomeNow.amount);
+  skyUniforms.top.value.copy(overcast(a.top, o, bright * 0.8)).lerp(tintTmp, biomeNow.amount * 0.5);
+  skyUniforms.mid.value.copy(overcast(a.mid, o, bright)).lerp(tintTmp, biomeNow.amount * 0.8);
+  skyUniforms.horizon.value.copy(overcast(a.horizon, o, bright)).lerp(tintTmp, biomeNow.amount);
+  if (f > 0) { skyUniforms.mid.value.lerp(skyUniforms.horizon.value, 0.8 * f); skyUniforms.top.value.lerp(skyUniforms.horizon.value, 0.65 * f); }
+  if (d > 0) { sandTmp.copy(SAND_SKY).multiplyScalar(bright * 0.85); for (const u of [skyUniforms.top, skyUniforms.mid, skyUniforms.horizon]) u.value.lerp(sandTmp, 0.88 * d); }
   // Stadtschein: nachts hellt das Licht der Stadt den Dunst am Horizont warm auf (im Umland bleibt es dunkel)
   cityGlow += ((inCityAt(camera.position.x, camera.position.z) ? 1 : 0) - cityGlow) * k;
   const glow = cityGlow * a.night * powerUniform.value;
@@ -2819,20 +2842,22 @@ function applyAtmosphere() {
   if (lightning.flash > 0) for (const u of [skyUniforms.top, skyUniforms.mid, skyUniforms.horizon]) u.value.lerp(FLASH_SKY, lightning.flash * 0.75);
   (scene.background as THREE.Color).copy(skyUniforms.horizon.value);
   fog.color.copy(skyUniforms.horizon.value);
-  roadConditions.grip = 1 - 0.38 * r; // Regen: rutschige Straße
+  roadConditions.grip = 1 - 0.38 * r - 0.22 * d; // Regen und Flugsand: rutschige Straße
   fog.near = (130 - 90 * r + biomeNow.near * (1 - r)) * viewScale;
   fog.far = (340 - 170 * r + biomeNow.far * (1 - r)) * viewScale;
   const mist = Math.max(0, 1 - Math.abs(timeOfDay - 0.28) / 0.06) * (1 - r); // Morgendunst kurz nach Sonnenaufgang
   fog.near *= 1 - 0.65 * mist; fog.far *= 1 - 0.45 * mist;
+  if (f > 0) { fog.near = THREE.MathUtils.lerp(fog.near, 5, f); fog.far = THREE.MathUtils.lerp(fog.far, 105, Math.sqrt(f)); }
+  if (d > 0) { fog.near = THREE.MathUtils.lerp(fog.near, 3, d); fog.far = THREE.MathUtils.lerp(fog.far, 80, Math.sqrt(d)); }
   sun.color.copy(a.sun);
-  sun.intensity = interior ? 0 : a.sunIntensity * (1 - 0.65 * r); // Innenräume haben keine Decke als Schattenwerfer: Sonne aus
+  sun.intensity = interior ? 0 : a.sunIntensity * (1 - 0.65 * Math.max(r, f, d)); // Innenräume haben keine Decke als Schattenwerfer: Sonne aus
   hemi.intensity = interior ? INDOOR_LIGHT : a.hemiIntensity * (1 - 0.2 * r) + tunnelLight + lightning.flash * 2.2;
   // Umgebungslicht je Tageszeit (`daynight.ts`): kühle Schatten gegen warme Sonne, bei Regen grauer; Rückstrahlung vom Boden
   hemi.color.copy(a.ambient).lerp(WHITE, 0.5 * r * (1 - a.night));
   hemi.groundColor.copy(a.bounce);
   if (interior) { hemi.color.setHex(0xfff4e4); hemi.groundColor.setHex(0x6a625a); } // Raumlicht, unabhängig von Tageszeit und Wetter
   nightUniform.value = a.night; hourUniform.value = timeOfDay * 24;
-  vehicleLightGlow(interior ? 0 : a.night);
+  vehicleLightGlow(interior ? 0 : Math.max(a.night, 0.7 * f, 0.7 * d)); // bei Nebel und Sandsturm mit Licht
   setLampNight(a.night);
   traffic.night = a.night;
   police.night = a.night;
@@ -2840,23 +2865,24 @@ function applyAtmosphere() {
   { const o = OUTFITS[home.outfit] ?? OUTFITS[0]; carDetail?.update(vehicles, driving, camera.position, { shirt: o.shirt, skin: 0xf0c8a0, hair: o.hair ?? 0x2a1c12 }); }
   carLights.update(vehicles, driving, interior ? 0 : a.night, r, camera.position.x, camera.position.z);
   wetUniform.value += (r - wetUniform.value) * 0.004; // Nässe folgt dem Regen langsam (Boden trocknet später)
-  (stars.material as THREE.PointsMaterial).opacity = Math.max(0, a.night * 1.2 - 0.2) * Math.max(0, 1 - r * 2.5); // bei Regen bedeckt
+  (stars.material as THREE.PointsMaterial).opacity = Math.max(0, a.night * 1.2 - 0.2) * Math.max(0, 1 - Math.max(r, f, d) * 2.5); // bei Regen, Nebel, Sandsturm bedeckt
   stars.visible = (stars.material as THREE.PointsMaterial).opacity > 0.01; // spart den Zeichenaufruf tagsüber und bei Regen
   // Sonne, Mond und Wolken im Himmel; dieselben Werte speisen die Spiegelungen der Glasfassaden
   const sd = sunSkyDir(timeOfDay, skyUniforms.sunDir.value), sunUp = THREE.MathUtils.smoothstep(sd.y, -0.08, 0.06);
   skyUniforms.moonDir.value.copy(sd).negate();
-  skyUniforms.moon.value = THREE.MathUtils.smoothstep(-sd.y, 0.0, 0.15) * (1 - r);
-  skyUniforms.sunColor.value.copy(a.sun).multiplyScalar(sunUp * (1 - 0.8 * r));
-  skyUniforms.cover.value = 0.4 + 0.6 * r;
+  skyUniforms.moon.value = THREE.MathUtils.smoothstep(-sd.y, 0.0, 0.15) * (1 - o);
+  skyUniforms.sunColor.value.copy(a.sun).multiplyScalar(sunUp * (1 - 0.8 * Math.max(r, f, d)));
+  skyUniforms.cover.value = 0.4 + 0.6 * r - 0.4 * Math.max(f, d) * (1 - r); // in Nebel und Sand sieht man keine Wolken
   skyUniforms.time.value = waterTime.value;
   skyUniforms.cloudLit.value.copy(a.horizon).lerp(WHITE, 1 - a.night * 0.85).lerp(a.sun, 0.25 * (1 - a.night));
-  overcast(skyUniforms.cloudLit.value, r, bright * 0.9);
+  overcast(skyUniforms.cloudLit.value, o, bright * 0.9);
   skyUniforms.cloudShade.value.copy(skyUniforms.cloudLit.value).multiplyScalar(0.62).lerp(skyUniforms.mid.value, 0.25);
+  if (Math.max(f, d) > 0) for (const u of [skyUniforms.cloudLit, skyUniforms.cloudShade]) u.value.lerp(skyUniforms.horizon.value, 0.95 * Math.max(f, d)); // Wolken gehen in Nebel und Sand unter
   skyLook.top.value.copy(skyUniforms.top.value);
   skyLook.horizon.value.copy(skyUniforms.horizon.value);
   if (sd.y > -0.02) skyLook.sunDir.value.copy(sd); else skyLook.sunDir.value.copy(skyUniforms.moonDir.value);
   skyLook.sunGlint.value.copy(a.sun).multiplyScalar(sd.y > -0.02 ? sunUp * (1 - r) : 0.08 * skyUniforms.moon.value);
-  windUniform.value = 0.3 + 0.55 * r + 0.25 * Math.max(0, r - 0.85) / 0.15; // Bäume wiegen sich, im Gewitter am stärksten
+  windUniform.value = 0.3 - 0.2 * f + 0.6 * d + 0.55 * r + 0.25 * Math.max(0, r - 0.85) / 0.15; // Bäume wiegen sich, im Gewitter am stärksten
   postFx?.mood(interior ? 0.3 : a.night, r);
   postFx?.sun(sd, interior ? BLACK : skyUniforms.sunColor.value);
   stars.position.copy(camera.position);
@@ -3029,6 +3055,7 @@ function update(dt: number) {
   if (import.meta.env.DEV && pressed.has('KeyR')) weather.toggle(); // Entwicklertaste
   rain.update(dt, weather.rain, camera.position.y, groundHeight(camera.position.x, camera.position.z, camera.position.y), 1 - nightUniform.value * 0.85);
   if (interior) rain.mesh.visible = false;
+  updateSandstorm(dt);
   spray.update(dt, interior ? [] : vehicles, wetUniform.value, (x, z) => groundHeight(x, z), camera.position.x, camera.position.z); // Gischt hinter Autos auf nasser Straße
   timeOfDay = (timeOfDay + dt / DAY_SECONDS) % 1;
   if (import.meta.env.DEV && pressed.has('KeyT')) timeOfDay = (timeOfDay + 1 / 24) % 1; // Entwicklertaste
@@ -3274,7 +3301,7 @@ if (import.meta.env.DEV) input.onKeyDown((e) => {
   if (e.code === 'KeyN' && e.shiftKey) { clearSave(); stopAutosave(); location.reload(); }
 });
 
-if (import.meta.env.DEV) void Promise.allSettled([railSceneReady, carDetailReady, umbrellasReady, overpassSceneReady, grassReady, riverSceneReady, lotSceneReady, loadInterior(), loadTrams(), bizReady, loadAircraftModels(), loadAirArms(), cordonReady, phoneReady, buyReady, bigMapReady, wildlifeReady, countryReady, airTrafficReady, busPassengersReady, taxiFaresReady, buildingFireReady, trainPassengersReady, ringTrainReady, powerReady, landmarksReady, trainsReady, dispatchReady, stationsReady, holdupReady, padConnected() ? loadPad() : null]).finally(() => installDebugApi({ // Tests starten erst, wenn Innenräume und Straßenbahn da sind
+if (import.meta.env.DEV) void Promise.allSettled([railSceneReady, carDetailReady, umbrellasReady, overpassSceneReady, grassReady, riverSceneReady, lotSceneReady, loadInterior(), loadTrams(), bizReady, loadAircraftModels(), loadAirArms(), cordonReady, phoneReady, buyReady, bigMapReady, wildlifeReady, countryReady, airTrafficReady, busPassengersReady, taxiFaresReady, buildingFireReady, trainPassengersReady, ringTrainReady, powerReady, landmarksReady, umlandReady, trainsReady, dispatchReady, stationsReady, holdupReady, padConnected() ? loadPad() : null]).finally(() => installDebugApi({ // Tests starten erst, wenn Innenräume und Straßenbahn da sind
   get bounty() { return bountyRun; }, get airOps() { return airOps; }, get streetEvents() { return streetRun; },
   biz: bizRun, bizItems: () => bizItemsNow(interior?.kind ?? null).map((it) => it.label), runBizItem: (i: number) => bizItemsNow(interior?.kind ?? null)[i]?.run(),
   progress, railState,

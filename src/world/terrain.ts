@@ -326,6 +326,12 @@ export function plantY() {
 }
 
 /** Kantenlänge der Dreiecke des Geländenetzes (32 Zellen je Chunk); Netz und Höhenabfrage müssen übereinstimmen. */
+/** Raststätte südlich der Autobahn an der Landstraße x = 1915 (world/restStop.ts). */
+export const REST = { x0: 1931, x1: 2003, z0: 272, z1: 332 };
+export const restDist = (x: number, z: number) => boxDist(REST, x, z);
+let restYCache: number | null = null;
+export function restY() { return restYCache ?? (restYCache = withHighway(1919, 297)); }
+
 export const TERRAIN_N = 32;
 export const TERRAIN_STEP = CHUNK_SIZE / TERRAIN_N;
 export function terrainHeightExact(x: number, z: number): number {
@@ -334,6 +340,7 @@ export function terrainHeightExact(x: number, z: number): number {
   if (x > AIRPORT.x0 - 40 && x < RUNWAY_EXT.x1 + 40 && z > AIRPORT.z0 - 40 && z < AIRPORT.z1 + 40) h = lerp(h, airportY(), 1 - smooth(2, 40, airportDist(x, z)));
   if (x > FIELD.x0 - 40 && x < FIELD.x1 + 40 && z > FIELD.z0 - 40 && z < FIELD.z1 + 40) h = lerp(h, fieldY(), 1 - smooth(2, 40, fieldDist(x, z)));
   if (x > PLANT.x0 - 30 && x < PLANT.x1 + 30 && z > PLANT.z0 - 30 && z < PLANT.z1 + 30) h = lerp(h, plantY(), 1 - smooth(2, 12, plantDist(x, z)));
+  if (x > REST.x0 - 30 && x < REST.x1 + 30 && z > REST.z0 - 30 && z < REST.z1 + 30) h = lerp(h, restY(), 1 - smooth(6, 16, restDist(x, z)));
   return h;
 }
 
@@ -448,6 +455,9 @@ export function mapColorAt(x: number, z: number): string {
   const k = h < SEA_LEVEL ? [0.25, 0.5, 0.75] : [r * 0.7, g * 0.7, b * 0.7];
   return `rgb(${Math.round(k[0] * 255)},${Math.round(k[1] * 255)},${Math.round(k[2] * 255)})`;
 }
+
+/** Wüstenanteil 0..1 für den Sandsturm: in der Stadt 0, am Rand weich ansteigend, an der Küste schwächer. */
+export const desertAt = (x: number, z: number) => { const f = smooth(0, 320, distToCity(x, z)); return f > 0 ? f * smooth(0.35, 0.8, biomeWeights(x, z).desert) : 0; };
 
 export interface BiomeSky { color: [number, number, number]; amount: number; fogNear: number; fogFar: number }
 /** Himmelstönung und Sichtweite nach Gebiet (Stadt: neutral). Wüste warm und weit, Meer hell und klar, Hügel kühl und etwas diesig. */

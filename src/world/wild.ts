@@ -7,6 +7,8 @@ import { addMilitaryBase } from './military';
 import { addBeach } from './beach';
 import { addBeachPath } from './beachPath';
 import { clearLandmarks } from './landmarkSpots';
+import { addRestStop } from './restStop';
+import { clearRocks } from './umlandSpots';
 import { clearRingSpur } from './ringSpur';
 import { clearRingLine } from './ringLine';
 import { addPowerPlant } from './powerPlant';
@@ -220,13 +222,13 @@ export function fillWild(data: ChunkData, cx: number, cz: number) {
         data.labels.push({ x: px - side * 3.5, y: hb + 2.15, z: pz - 5.5, ry: 0, w: 0.85, h: 0.85, text: 'Rast', style: 'warn' });
       }
     }
-    // Dünen (Wüste): flache Sandhügel aus gestuften Platten, ohne Collider (Autos fahren drüber)
+    // Dünen (Wüste): flache, weich gerundete Sandhügel mit Kamm, ohne Collider (Autos fahren drüber)
     if (biomeWeights(x0 + CHUNK_SIZE / 2, z0 + CHUNK_SIZE / 2).desert > 0.5) {
       for (let i = 0; i < 4; i++) {
         const dx = x0 + lrng() * CHUNK_SIZE, dz = z0 + lrng() * CHUNK_SIZE, r1 = lrng();
         if (roadDistance(dx, dz) < 24 || biomeWeights(dx, dz).desert < 0.7 || isShore(dx, dz)) continue;
         const dh = terrainHeight(dx, dz), L = 18 + r1 * 16;
-        P(dx, dh - 0.1, dz, L, 0.5, L * 0.55, 0xd8bf86); P(dx + 1, dh + 0.3, dz - 1, L * 0.62, 0.45, L * 0.34, 0xe0c88f); P(dx + 2, dh + 0.7, dz - 2, L * 0.3, 0.35, L * 0.16, 0xe6d198);
+        data.props.push({ x: dx, y: dh - 0.25, z: dz, w: L, h: 1.5 + r1 * 0.5, d: L * 0.6, color: 0xc8b48c, shape: 'dune', ry: r1 * 0.9 });
       }
     }
     // Dorf als Ziel (Hügel und Wüste): sechs Häuser, Brunnen, Bäume; Häuser stehen auf der tiefsten Ecke des Grundstücks
@@ -420,6 +422,8 @@ export function fillWild(data: ChunkData, cx: number, cz: number) {
   addAirfield(data, cx, cz);
   addBeachPath(data, cx, cz, P);
   clearLandmarks(data);
+  clearRocks(data, x0, z0, CHUNK_SIZE);
+  addRestStop(data, cx, cz);
   addPowerPlant(data, cx, cz);
   clearRingLine(data, cx, cz); // zuletzt: unter der Hochbahn bleibt alles frei
   clearRingSpur(data, cx, cz); // und unter den Rampen zum Hauptbahnhof

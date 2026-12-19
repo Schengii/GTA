@@ -3,7 +3,8 @@ import * as THREE from 'three';
 import { generateChunk, groundHeight } from './city';
 import { CHUNK_SIZE } from './dims';
 import { FERRIS, LIGHTHOUSE, TOWER_FOOT, TV_TOWER } from './landmarkSpots';
-import { Landmarks, hazeAt, pullIn } from './landmarks';
+import { hazeAt, pullIn } from '../render/farObject';
+import { Landmarks } from './landmarks';
 
 const chunkAt = (x: number, z: number) => generateChunk(Math.floor(x / CHUNK_SIZE), Math.floor(z / CHUNK_SIZE));
 const sky = { night: 1, rain: 0, fog: new THREE.Color(0x222233), power: 1, view: 1 };

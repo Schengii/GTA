@@ -1,5 +1,11 @@
 # Changelog
 
+## Umland und Wetter
+- Wüste: Tafelberge, Felsnadeln und Felsbögen, schon vom Horizont aus zu sehen; weich gerundete Dünen.
+- Raststätte südlich der A1 (auf der Karte mit T markiert): Tankstelle mit vier Säulen, Kiosk, Diner und Motel zum Betreten, Leuchtmast und Nachtbeleuchtung.
+- Meer: Frachter, Segler, Kutter und eine betonnte Fahrrinne vor dem Pier.
+- Nebel und Sandsturm (nur Wüste) als neue Wetterlagen: kurze Sicht, Autos mit Licht, die Polizei sieht nur halb so weit; Flugsand kostet Grip.
+
 ## Wahrzeichen, Öffnungszeiten, Viertel
 - Fernsehturm im Park der Innenstadt, Riesenrad und Leuchtturm mit kreisendem Licht am Südstrand: von weitem zu sehen und auf der großen Karte eingetragen.
 - Läden der Häuserzeilen haben Öffnungszeiten: Schild in der Tür (grün offen, rot geschlossen), danach Rollladen oder dunkles Schaufenster; einzelne Spätkäufe bleiben hell. Hinter den Fenstern gehen nachts nach und nach die Lichter aus.

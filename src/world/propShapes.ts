@@ -37,6 +37,20 @@ function cone() {
 }
 
 /** Fels: Ikosaeder mit fest verschobenen Ecken (gleiche Ecke, gleiche Verschiebung), unten abgeflacht; 20 Dreiecke. */
+function dune() {
+  const R = 4, S = 10, pos: number[] = [0.12, 1, 0], idx: number[] = [];
+  for (let j = 1; j <= R; j++) for (let i = 0; i < S; i++) { // Kamm seitlich versetzt: Luvseite flach, Leeseite steiler
+    const t = j / R, a = (i / S) * Math.PI * 2, y = (0.5 + 0.5 * Math.cos(t * Math.PI)) ** 1.15;
+    pos.push(Math.cos(a) * 0.5 * t + 0.12 * (1 - t), y, Math.sin(a) * 0.5 * t);
+  }
+  for (let i = 0; i < S; i++) {
+    idx.push(0, 1 + ((i + 1) % S), 1 + i);
+    for (let j = 0; j < R - 1; j++) { const a = 1 + j * S + i, b = 1 + j * S + ((i + 1) % S); idx.push(a, b, a + S, b, b + S, a + S); }
+  }
+  const g = new THREE.BufferGeometry();
+  g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); g.setIndex(idx); g.computeVertexNormals();
+  return flat(g);
+}
 function rock() {
   const g = new THREE.IcosahedronGeometry(0.5, 0);
   const p = g.attributes.position;
@@ -100,6 +114,7 @@ export const PROP_SHAPES: Record<PropShape, THREE.BufferGeometry> = {
   palm: palm(),
   fronds: fronds(),
   bush: bush(),
+  dune: dune(),
 };
 
 /** Glasscheiben (Wartehäuschen): leicht getönt, durchscheinend, glänzend. */

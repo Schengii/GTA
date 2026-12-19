@@ -89,7 +89,7 @@ export function createShopCtx(env: ShopEnv): ShopCtx {
       if (left === 0) env.police.clear();
       return true;
     },
-    clearSky: () => { if (env.weather.target === 0 && env.weather.rain < 0.05) return false; env.weather.target = 0; return true; },
+    clearSky: () => env.weather.clear(),
     setDayTime: (t) => env.setTimeOfDay(t),
     resetAircraft: () => {
       let n = 0;
