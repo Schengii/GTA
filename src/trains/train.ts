@@ -9,6 +9,8 @@ import { extrudeY, extrudeZ, merge, nosePlan, rod, roofProfile, taperZ, vbox, vc
 import { CELL, ROAD } from '../world/dims';
 import type { Collider } from '../world/city';
 import { CrossingGate } from './crossing';
+/** Schranken entstehen im Umkreis `CROSSING_BUILD` (m) um den Spieler und fallen jenseits `CROSSING_KEEP` wieder weg (Draw-Calls: jeder Übergang kostet rund 14). */
+const CROSSING_BUILD = 190, CROSSING_KEEP = 230;
 import { laneAt, GATE_DZ, crossingTracks, RAIL_H, RAIL_I0, RAIL_I1, RAIL_TOP, RAIL_Z, RAIL2_DZ, SERVICES, STATIONS, nextOnService, serviceDest, type Service, gapX, mergeRailState, railState, stationX } from '../world/rail';
 import type { Vehicle } from '../vehicles/vehicle';
 
@@ -530,11 +532,11 @@ export class TrainSystem {
     mergeRailState();
     this.blink += dt;
     for (const [k, c] of this.crossings) {
-      if (Math.abs(gapX(k) - px) > 320 || Math.abs(RAIL_Z - pz) > 320) { c.dispose(); this.crossings.delete(k); }
+      if (Math.abs(gapX(k) - px) > CROSSING_KEEP || Math.abs(RAIL_Z - pz) > CROSSING_KEEP) { c.dispose(); this.crossings.delete(k); }
     }
     const k0 = Math.round((px - gapX(0)) / CELL);
-    for (let k = k0 - 5; k <= k0 + 5; k++) {
-      if (this.track !== 0 || k < RAIL_I0 || k > RAIL_I1 || this.crossings.has(k) || Math.abs(RAIL_Z - pz) > 320) continue;
+    for (let k = k0 - 4; k <= k0 + 4; k++) {
+      if (this.track !== 0 || k < RAIL_I0 || k > RAIL_I1 || this.crossings.has(k) || Math.abs(RAIL_Z - pz) > CROSSING_BUILD || Math.abs(gapX(k) - px) > CROSSING_BUILD) continue;
       this.crossings.set(k, new CrossingGate(k, this.scene, this.extra)); // Index RAIL_I1: dort quert nur noch die Ringbahn (Gleis 2)
     }
     for (const c of this.crossings.values()) c.update(dt, railState.closed.has(c.k), this.blink, this.vehiclesIn(c.k));

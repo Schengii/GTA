@@ -1,6 +1,6 @@
 import * as THREE from 'three';
 import { Mesher } from '../render/mesher';
-import { rod, type Geo } from '../render/vcGeo';
+import { merge, rod, type Geo } from '../render/vcGeo';
 import { ROAD } from '../world/dims';
 import { GATE_DZ, GATE_X, RAIL_H, crossingTracks, gapX } from '../world/rail';
 import type { Collider } from '../world/city';
@@ -86,22 +86,30 @@ export class CrossingGate {
   private readonly hit: { cols: Collider[] }[] = [];
   constructor(readonly k: number, scene: THREE.Scene, private extra: Collider[] = []) {
     const g = geometries(), ts = crossingTracks(k), mat = railMaterial();
+    // Ruhende Teile (Pfosten mit Andreaskreuz, je Blinklicht eine Lampe) aller vier Seiten fassen wir zu je einem Mesh zusammen: 20 statt 5 Draw-Calls je Seite
+    const posts: THREE.BufferGeometry[] = [], lampsA: Geo[] = [], lampsB: Geo[] = [], at = new THREE.Matrix4();
     for (const s of [-1, 1]) for (const l of [-1, 1]) { // beide Seiten des Gleises, beide Fahrspuren (l = Straßenhälfte); Einfahrt: s === l
       const side = new THREE.Group();
       side.position.set(gapX(k) + l * GATE_X, RAIL_H, (s < 0 ? ts[0] : ts[ts.length - 1]) + s * GATE_DZ);
       side.rotation.y = l < 0 ? Math.PI : 0; // der Baum zeigt zur Straßenmitte; Vorderseite beim Einfahrt-Baum zum ankommenden Verkehr
-      const post = new THREE.Mesh(g.post, mat), arm = new THREE.Group(), boom = new THREE.Mesh(g.arm, mat), led = new THREE.Mesh(g.led, off);
-      post.castShadow = boom.castShadow = true;
+      const arm = new THREE.Group(), boom = new THREE.Mesh(g.arm, mat), led = new THREE.Mesh(g.led, off);
+      boom.castShadow = true;
+      side.updateMatrix(); at.copy(side.matrix);
+      posts.push(g.post.clone().applyMatrix4(at)); lampsA.push(g.lamp[0].clone().applyMatrix4(at)); lampsB.push(g.lamp[1].clone().applyMatrix4(at));
       arm.position.set(0, PIVOT_Y, -0.36); arm.rotation.y = Math.PI; // der Baum zeigt zur Straßenmitte (lokal -x)
       const tilt = new THREE.Group(); tilt.add(boom, led); arm.add(tilt);
-      const pair: [THREE.Mesh, THREE.Mesh] = [new THREE.Mesh(g.lamp[0], off), new THREE.Mesh(g.lamp[1], off)];
-      side.add(post, arm, ...pair);
-      this.arms.push(tilt); this.lamps.push(pair); this.leds.push(led); this.exit.push(s !== l);
+      side.add(arm);
+      this.arms.push(tilt); this.leds.push(led); this.exit.push(s !== l);
       const pz = side.position.z + (l < 0 ? 0.36 : -0.36), cols: Collider[] = [];
       for (let t = 0.5; t < GATE_LEN; t += 0.55) cols.push({ x: side.position.x - l * t, z: pz, r: -1e3, h: 1.4 });
       this.extra.push(...cols); this.hit.push({ cols });
       this.group.add(side);
     }
+    const post = new THREE.Mesh(merge(posts), mat);
+    post.castShadow = true;
+    const pair: [THREE.Mesh, THREE.Mesh] = [new THREE.Mesh(merge(lampsA), off), new THREE.Mesh(merge(lampsB), off)];
+    this.group.add(post, ...pair);
+    this.lamps.push(pair);
     scene.add(this.group);
     this.pose();
   }
