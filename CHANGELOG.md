@@ -1,5 +1,9 @@
 # Changelog
 
+## Fassaden und Fenster
+- Fenster zeigen Räume mit Tiefe: Wände, Boden, Lampen, Möbel, Büros mit Bildschirmen, Vorhänge, Rollos, Jalousien, vereinzelt Bewohner; nachts flackern Fernseher.
+- Klimageräte, Fallrohre, verblasste Wandwerbung an Altbau und Backstein, Graffiti auf geschlossenen Rollläden. Alles im Shader, ohne zusätzliche Dreiecke.
+
 ## Licht und Farben
 - Nacht: dunkle Flächen versinken nicht mehr in Schwarz und sattem Blau (eigene Tonwertkurve, S-Kurve statt linearem Kontrast); Laternen streuen weiter, über der Stadt liegt ein warmer Schein, der im Umland und bei Stromausfall fehlt.
 - Tag: wärmere, kräftigere Sonne und Rückstrahlung vom Boden. Morgens und abends goldenes Licht mit kühlen Schatten statt rotbrauner Einfärbung.

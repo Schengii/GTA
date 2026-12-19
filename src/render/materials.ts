@@ -368,7 +368,7 @@ export function patchGloss<M extends THREE.MeshPhongMaterial>(mat: M, f0: number
  * Erdgeschoss mit Schaufenstern, Attika am Dach, Schmutzverlauf unten. Nachts leuchten einzelne Fenster.
  */
 export function patchBuildingMaterial(mat: THREE.MeshLambertMaterial) {
-  const base = patch(mat, 'gta-building-3', /* glsl */ `
+  const base = patch(mat, 'gta-building-4', /* glsl */ `
     {
       vec3 pdx = dFdx(vWPos), pdy = dFdy(vWPos); // außerhalb der Verzweigungen, für die Schrift der Ladenschilder
       vec3 n = normalize(vWN);
@@ -429,7 +429,8 @@ export function patchBuildingMaterial(mat: THREE.MeshLambertMaterial) {
         float d = length(cameraPosition - vWPos);
         float fade = smoothstep(110.0, 260.0, d), kn = 1.0 - fade;
         vec2 id = vec2(bayId + floor(fc * 3.1), row + floor(top));
-        float hw = hash21(id + floor(vBC.xz));
+        // Büros fassen drei Scheiben zu einem Raum zusammen (Licht und Einrichtung gelten je Raum)
+        float hw = hash21((style == 0 && !shop ? vec2(floor(bayId / 3.0) + floor(fc * 3.1), id.y) : id) + floor(vBC.xz));
 
         vec3 base = diffuseColor.rgb;
         if (style == 3) base = mix(base, vec3(0.55, 0.28, 0.2), 0.75);
@@ -476,6 +477,52 @@ export function patchBuildingMaterial(mat: THREE.MeshLambertMaterial) {
           }
           frame = win - inner;
         }
+        float nw = 1.0 - smoothstep(35.0, 75.0, d); // Nähe: Raumtiefe, Vorhänge, Anbauten
+        bool flipX = xf ? n.x > 0.0 : n.z < 0.0; // Schrift von links nach rechts lesbar
+        // Giebelwerbung: verblasste Wandmalerei auf einzelnen Seiten von Altbau und Backstein, ersetzt dort die Fenster
+        float adH = hash21(vec2(seed * 91.0, (xf ? 3.0 : 7.0) + sign(xf ? n.x : n.z)));
+        if (named && style >= 2 && adH < 0.2 && nb >= 4.0 && top > 13.0) {
+          float aw = (nb - 2.0) * bw, ax = (loc - bw) / aw, ah = min(2.0 * flH, top - ground - 2.0), ay = (y - ground - 0.5) / ah;
+          if (ax > 0.0 && ax < 1.0 && ay > 0.0 && ay < 1.0) {
+            float pick = adH * 5.0, lx = flipX ? 1.0 - ax : ax;
+            vec3 bg = pick < 0.3 ? vec3(0.05, 0.13, 0.2) : pick < 0.6 ? vec3(0.34, 0.07, 0.04) : vec3(0.62, 0.5, 0.28);
+            vec3 fg = pick < 0.6 ? vec3(0.8, 0.72, 0.54) : vec3(0.2, 0.06, 0.04);
+            float tw = min(aw * 0.86, ah * 4.0), tx = (lx - 0.5) * aw / tw + 0.5, ty = (ay - 0.32) * ah / (tw / 8.0) + 0.5, ink = 0.0;
+            if (tx > 0.0 && tx < 1.0 && ty > 0.0 && ty < 1.0) {
+              vec2 gs = vec2(1.0 / tw, 8.0 / (tw * 16.0));
+              ink = textureGrad(uShopNames, vec2(tx, 1.0 - (floor(fract(pick * 7.3) * 15.99) + 1.0 - ty) / 16.0), vec2(xf ? pdx.z : pdx.x, pdx.y) * gs, vec2(xf ? pdy.z : pdy.x, pdy.y) * gs).r;
+            }
+            vec2 sunP = vec2((lx - 0.5) * aw, (ay - 0.5) * ah); // Strahlenkranz über dem Namen
+            float sr = length(sunP) / ah;
+            if (ay > 0.5) ink = max(ink, max(step(sr, 0.15), step(0.19, sr) * step(sr, 0.4) * step(0.5, fract(atan(sunP.y, sunP.x) * 3.5))));
+            vec2 edge = vec2(min(ax, 1.0 - ax) * aw, min(ay, 1.0 - ay) * ah);
+            if (min(edge.x, edge.y) > 0.16 && min(edge.x, edge.y) < 0.28) ink = 1.0;
+            float worn = 0.62 + 0.38 * smoothstep(0.3, 0.6, vnoise(vec2(along * 0.9, y * 0.7) + seed * 50.0)); // abgeblättert
+            wall = mix(wall, mix(bg, fg, ink) * (0.85 + 0.3 * stain), worn * 0.92);
+            win = inner = frame = 0.0;
+            gGlow += wall * 0.3 * smoothstep(1.3, 0.0, ay) * kn; // Strahler unter der Malerei
+          }
+        }
+        // Klimagerät unter dem Fenster, Fallrohr an der Hauskante
+        if (nw > 0.0 && !shop && !attic && !corner && (style == 1 || style == 3) && win < 0.5) {
+          float ac = hash21(id * 1.7 + 5.0);
+          bool balcony = style == 1 && hash21(vec2(bayId, floor(fc))) < 0.35;
+          vec2 q = vec2((fx - 0.5) * bw - 0.25, fy * flH - (style == 1 ? 0.5 : 0.72));
+          if (ac < 0.13 && !balcony && abs(q.x) < 0.43 && q.y > -0.5 && q.y < 0.28) {
+            if (q.y > -0.28) {
+              float fan = length(q - vec2(0.12, 0.0));
+              vec3 box = vec3(0.6, 0.6, 0.57) * (0.82 + 0.3 * smoothstep(-0.28, 0.28, q.y));
+              if (fan < 0.21) box *= fan < 0.05 ? 0.6 : 0.3 + 0.25 * step(0.5, fract(fan * 22.0)); // Lüftergitter
+              else if (q.x < -0.14) box *= 0.75 + 0.25 * step(0.4, fract(q.y * 18.0)); // Lamellen
+              wall = mix(wall, box, nw);
+            } else wall *= 1.0 - 0.35 * nw * smoothstep(-0.5, -0.28, q.y); // Schatten und Rostfahne darunter
+          }
+        }
+        if (nw > 0.0 && named && style != 0 && !attic && fw > 5.0 && seed > 0.2) {
+          float px = (along - 0.34) / 0.065;
+          if (abs(px) < 1.0) wall = mix(wall, vec3(0.3, 0.31, 0.31) * (0.6 + 0.55 * sqrt(1.0 - px * px)) * (fract(y / 2.4) < 0.03 ? 0.6 : 1.0), nw);
+          else if (px > 0.0 && px < 2.2) wall *= 1.0 - 0.22 * nw * (2.2 - px) / 1.2; // Schatten neben dem Rohr
+        }
         if (attic) wall = mix(wall, min(base * 1.12, vec3(1.0)), step(top - 0.25 - y, 0.18)); // Abdeckblech oben
         // Glas: Himmel spiegelt oben, unten dunkler; einzelne Fenster mit Vorhang oder Jalousie
         vec3 sky = style == 0 ? vec3(0.42, 0.58, 0.68) : vec3(0.5, 0.62, 0.72);
@@ -484,6 +531,54 @@ export function patchBuildingMaterial(mat: THREE.MeshLambertMaterial) {
         if (!shop && hw > 0.72 && style != 0) glass = mix(glass, vec3(0.85, 0.8, 0.68), 0.55 * step(0.45, fy)); // Vorhang oben
         if (!shop && hw < 0.12 && style != 0) glass *= 1.0 - step(0.5, fract(fy * 18.0)) * 0.35; // Jalousie
         if (shop) glass = mix(vec3(0.12, 0.14, 0.16), vec3(0.95, 0.88, 0.7), step(0.35, hw) * 0.6);
+        // Raum hinter der Scheibe: Blickstrahl trifft Rückwand, Seitenwände, Boden oder Decke (Maße in Metern); davor Möbel, Personen, Vorhänge
+        vec3 roomL = vec3(1.0); // Helligkeit und Farbe bei eingeschaltetem Licht
+        if (!shop && inner > 0.5 && nw > 0.0) {
+          float r1 = fract(hw * 37.7 + seed), r2 = fract(hw * 71.9 + seed * 5.0), r3 = fract(hw * 113.3 + seed * 3.0), r4 = fract(hw * 191.7 + seed * 9.0);
+          bool office = style == 0;
+          float rw = office ? bw * 3.0 : bw, H = flH - 0.15, D = office ? 6.0 : 4.0;
+          vec2 q0 = vec2(office ? loc - (floor(bayId / 3.0) + 0.5) * rw : (fx - 0.5) * bw, fy * flH);
+          vec3 I = vWPos - cameraPosition;
+          vec2 per = vec2(xf ? I.z : I.x, I.y) / max(dot(I, -n), 0.05);
+          float px = per.x < 0.0 ? min(per.x, -1e-3) : max(per.x, 1e-3), py = per.y < 0.0 ? min(per.y, -1e-3) : max(per.y, 1e-3);
+          float tx = ((px > 0.0 ? 0.5 : -0.5) * rw - q0.x) / px, ty = ((py > 0.0 ? H : 0.05) - q0.y) / py;
+          float t = max(min(D, min(tx, ty)), 0.0);
+          vec2 h = q0 + per * t;
+          vec3 paint = office ? vec3(0.78, 0.8, 0.8) : r1 < 0.4 ? vec3(0.86, 0.78, 0.64) : r1 < 0.6 ? vec3(0.62, 0.7, 0.6) : r1 < 0.8 ? vec3(0.62, 0.68, 0.76) : vec3(0.78, 0.5, 0.38);
+          vec3 c = paint;
+          if (t >= D - 1e-3) { // Rückwand: Tür oder Schrank, Bild
+            float dx = h.x - (r2 - 0.5) * rw * 0.6;
+            if (abs(dx) < 0.45 && h.y < 2.1) c = r3 < 0.5 ? vec3(0.4, 0.26, 0.15) : vec3(0.85, 0.83, 0.78);
+            else if (abs(abs(dx) - 0.95) < 0.3 && h.y > 1.35 && h.y < 1.95) c = 0.25 + 0.5 * vec3(r3, r4, r2);
+          } else if (ty < tx) c = py > 0.0 ? vec3(0.9) + (office ? 1.1 * step(abs(fract(h.x / 1.6) - 0.5), 0.14) * step(0.25, fract(t / 2.0)) : 0.0) : (office ? vec3(0.3, 0.32, 0.36) : vec3(0.42, 0.28, 0.17));
+          else c *= 0.82; // Seitenwand
+          vec3 L = vec3(h.x, h.y - H + 0.4, t - D * 0.5);
+          c *= 0.42 + (office ? 0.5 : 1.0 / (1.0 + 0.55 * dot(L, L)));
+          vec2 p2 = q0 + per * (office ? 1.8 : 2.6); // Möbel: Schreibtisch mit Bildschirmen oder Sofa, Regal, Pflanze
+          if (t > (office ? 1.8 : 2.6)) {
+            float u = p2.x + (r3 - 0.5);
+            if (office) {
+              float m = abs(fract(u / 1.5) - 0.5) * 1.5;
+              if (p2.y < 0.76) c = vec3(0.22, 0.2, 0.19); else if (m < 0.3 && p2.y > 0.86 && p2.y < 1.24) c = r4 < 0.5 ? vec3(0.06) : vec3(0.35, 0.5, 0.7);
+            } else if (r4 < 0.4) { if (abs(u) < 0.85 && p2.y < 0.85) c = vec3(0.3, 0.14, 0.1) + 0.15 * vec3(r2, r1, r3); }
+            else if (r4 < 0.7) { if (abs(u) < 0.5 && p2.y < 1.95) c = fract(p2.y / 0.39) < 0.1 ? vec3(0.24, 0.15, 0.09) : mix(vec3(0.2, 0.13, 0.08), 0.15 + 0.5 * vec3(hash21(floor(p2 * vec2(14.0, 2.56))), r1, r2), 0.7); }
+            else if (length((p2 - vec2(0.5 - r3, 1.15)) * vec2(1.0, 0.75)) < 0.36 + 0.08 * sin(atan(p2.y - 1.15, u) * 8.0)) c = vec3(0.1, 0.26, 0.09);
+            if (!office && length((q0 + per * D * 0.5 - vec2(0.0, H - 0.55)) * vec2(0.8, 1.2)) < 0.17) c = vec3(2.2, 1.9, 1.4); // Hängelampe
+          }
+          if (r2 > 0.84) { // Person am Fenster, bewegt sich langsam
+            vec2 w = q0 + per * 0.9 - vec2((r3 - 0.5) * 0.9 + 0.12 * sin(uTime * 0.35 + r4 * 40.0), 0.0);
+            if (length((w - vec2(0.0, 1.62)) * vec2(1.15, 0.9)) < 0.115 || (w.y < 1.46 && abs(w.x) < 0.24 - 0.12 * smoothstep(1.3, 1.46, w.y))) c = vec3(0.07, 0.06, 0.06) + 0.1 * vec3(r4, r1, r3);
+          }
+          float ex = abs(fx - 0.5) / (ww * 0.5), cloth = 0.0; // Vorhang oder Jalousie direkt hinter der Scheibe
+          vec3 cc = vec3(0.82, 0.78, 0.7);
+          if (office) { if (r1 < 0.4) { float low = 0.85 - 0.45 * r3; cloth = step(low, fy) * (0.55 + 0.45 * step(0.35, fract(fy * 30.0))); cc = vec3(0.7, 0.72, 0.72); } }
+          else if (r1 < 0.36) { cloth = step(0.5 + 0.25 * r2, ex); cc = mix(vec3(0.85, 0.8, 0.7), r3 < 0.35 ? vec3(0.6, 0.22, 0.16) : r3 < 0.6 ? vec3(0.3, 0.42, 0.5) : vec3(0.85, 0.8, 0.7), 0.8); }
+          else if (r1 < 0.52) cloth = 0.88; // zugezogen
+          else if (r1 < 0.64) cloth = step(0.62 - 0.2 * r2, fy); // Rollo
+          if (!office) cc *= 0.82 + 0.2 * sin(fx * bw * 38.0 + sin(fx * 23.0) * 1.5) * step(r1, 0.52); // Falten
+          roomL = mix(c, cc * 0.85, cloth);
+          glass = mix(glass, mix(min(c, vec3(0.6)) * 0.2 + vec3(0.015, 0.02, 0.028), cc * 0.6, cloth), nw * (office ? 0.5 : 0.82)); // ohne Licht: dunkler Raum, heller Stoff
+        }
         bool lit = (hw > 0.86) || (shop && hw > 0.35) || (!shop && hw > 0.55 && hw < 0.68);
         if (!front) wall = mix(wall, wall * 0.55, frame * kn);
         float cover = mix(inner + frame * fade, style == 0 ? 0.75 : 0.32, fade);
@@ -523,7 +618,7 @@ export function patchBuildingMaterial(mat: THREE.MeshLambertMaterial) {
             vec3 sign = h3 < 0.2 ? vec3(0.28, 0.03, 0.04) : h3 < 0.4 ? vec3(0.02, 0.13, 0.09) : h3 < 0.6 ? vec3(0.02, 0.06, 0.17) : h3 < 0.8 ? vec3(0.04, 0.04, 0.045) : vec3(0.62, 0.55, 0.42);
             bool paleSign = h3 >= 0.8;
             vec3 trim = paleSign ? vec3(0.2, 0.13, 0.08) : sign * 0.8 + 0.02;
-            bool shut = h4 < 0.1;
+            bool shut = h4 < 0.1, tagged = false;
             if (um > 0.2 && um < uw - 0.2 && y > fb && y < fb + 0.64) { // Namensschild
               float tw = min(3.8, uw - 0.7), tx = (um - uw * 0.5) / tw + 0.5, ty = (y - fb - 0.32) / (tw / 8.0) + 0.5;
               float nm = float(cat * 4) + floor(h1 * (style == 1 ? 2.5 : 1.0) * 3.999), ink = 0.0;
@@ -540,7 +635,7 @@ export function patchBuildingMaterial(mat: THREE.MeshLambertMaterial) {
               float dW = uw - 2.0 * 0.32, jx = dx < 0.66 ? 0.0 : fract((um - 0.32) / (dW / 3.0));
               bool door = dx < 0.66;
               bool pane = door ? (dx < 0.5 && ((y > 0.18 && y < 2.2) || (y > 2.34 && y < wt - 0.06))) : (y > 0.5 && y < wt - 0.06 && dx > 0.74 && um > 0.39 && um < uw - 0.39 && jx > 0.018 && jx < 0.982);
-              if (shut && y < wt - 0.05 && (door || y > 0.45)) col = vec3(0.3, 0.31, 0.32) * (0.78 + 0.3 * smoothstep(0.1, 0.5, fract(y / 0.11)) * near); // Rollladen
+              if (shut && y < wt - 0.05 && (door || y > 0.45)) col = vec3(0.3, 0.31, 0.32) * (0.78 + 0.3 * smoothstep(0.1, 0.5, fract(y / 0.11)) * near), tagged = true; // Rollladen
               else if (pane) {
                 glassM = 1.0; shopLit = h4 > 0.28;
                 vec2 p1 = vec2(um, y) + per * 0.6, p2 = vec2(um, y) + per * 3.0; // Auslage 0,6 m, Rückwand 3 m hinter der Scheibe
@@ -587,6 +682,20 @@ export function patchBuildingMaterial(mat: THREE.MeshLambertMaterial) {
                 }
                 room = mix(paint * 0.55, goods, near);
               }
+              if (tagged && near > 0.0 && h5 < 0.65) { // Graffiti auf dem Rollladen: dicke Buchstaben mit dunklem Rand, leicht geneigt
+                vec2 g = vec2((um - uw * 0.5) / 0.6 - (y - 1.35) * 0.35, (y - 1.35 - 0.12 * sin(um * 2.2 + h1 * 6.0)) / 0.5);
+                float gi = floor(g.x + 0.5), k1 = hash21(vec2(gi, 2.0) + sid);
+                vec2 l = vec2(g.x - gi, g.y * (0.9 + 0.25 * k1));
+                float yc = abs(l.y) - 0.78, line;
+                if (k1 < 0.28) line = abs(length(l * vec2(1.0, 0.45)) - 0.27); // O
+                else if (k1 < 0.52) line = min(max(abs(l.x + 0.24), yc), abs(length((l - vec2(0.0, 0.36)) * vec2(1.0, 0.75)) - 0.26)); // P
+                else if (k1 < 0.78) line = max(abs(l.x - 0.26 * sin(l.y * 3.9)), yc); // S
+                else line = min(max(abs(abs(l.x) - 0.2 * (0.9 - l.y)), yc), max(abs(l.y + 0.25) * 0.6, abs(l.x) - 0.2)); // A
+                float body = step(abs(gi), 1.5 + floor(h3 * 2.0));
+                vec3 spray = h3 < 0.35 ? vec3(0.75, 0.12, 0.35) : h3 < 0.7 ? vec3(0.1, 0.45, 0.65) : vec3(0.8, 0.5, 0.08);
+                col = mix(col, vec3(0.03), body * step(line, 0.2) * near);
+                col = mix(col, spray * (0.8 + 0.4 * h5), body * step(line, 0.12) * near);
+              }
             }
           }
           if (glassM > 0.0) col = room * 0.85;
@@ -623,6 +732,10 @@ export function patchBuildingMaterial(mat: THREE.MeshLambertMaterial) {
           vec3 tint = h2 < 0.55 ? vec3(1.0, 0.78, 0.46) : h2 < 0.8 ? vec3(1.0, 0.93, 0.78) : h2 < 0.93 ? vec3(0.78, 0.87, 1.0) : vec3(0.5, 0.62, 1.0);
           if (shop) tint = vec3(1.0, 0.9, 0.7); // Schaufenster einheitlich hell
           gGlow = tint * inner * kn * (shop ? 0.6 : 0.36 + 0.34 * h3);
+          if (!shop) {
+            gGlow *= mix(vec3(1.0), roomL * 1.05, nw);
+            if (h2 >= 0.93) gGlow *= 0.7 + 0.5 * hash21(vec2(floor(uTime * 3.0), hw * 60.0)); // Fernseher flackert
+          }
           if (shop) {
             vec3 front = h2 < 0.5 ? vec3(1.0, 0.82, 0.55) : h2 < 0.75 ? vec3(0.95, 0.95, 0.9) : h2 < 0.9 ? vec3(0.65, 0.85, 1.0) : vec3(1.0, 0.62, 0.55);
             float cell = hash21(vec2(floor(fx * 7.0), floor(fy * 6.0)) + id);

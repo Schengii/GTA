@@ -24,6 +24,10 @@ const VIEWS = [
   { name: '13-gegenlicht-abend', t: 0.705, rain: 0, cam: [300, 38, 55], sun: true },
   { name: '15-fahrbahn-nacht-regen', t: 0.9, rain: 1, cam: [57, 1.6, 22], at: [57, 1.2, 140] },
   { name: '14-skyline-nacht', t: 0.9, rain: 0, cam: [-60, 90, -60], at: [150, 10, 150] },
+  { name: '16-fenster-tag', t: 0.5, rain: 0, cam: [55, 7, 78], at: [44, 9, 92] },
+  { name: '17-fenster-nacht', t: 0.9, rain: 0, cam: [55, 7, 78], at: [44, 9, 92] },
+  { name: '18-fassade-tag', t: 0.45, rain: 0, cam: [117, 2, 100], at: [104, 9, 80] },
+  { name: '19-fassade-nacht', t: 0.9, rain: 0, cam: [117, 2, 100], at: [104, 9, 80] },
   { name: '08-wueste', t: 0.45, rain: 0, cam: [2000, 6, 60], at: [2100, 0, 120], wild: true },
 ];
 
