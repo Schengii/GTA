@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import { coneGeometry, kitMaterial } from '../render/trafficKit';
 import { createHuman, randomLook, type Human } from '../npc/human';
 import { Vehicle, VEHICLE_SPECS, type VehicleSpec } from '../vehicles/vehicle';
 import { groundHeight } from '../world/city';
@@ -13,8 +14,7 @@ export const WORK_SPEC: VehicleSpec = { ...VEHICLE_SPECS.van, name: 'Baustellenw
 export const CREW_DELAY = 20, SETUP_TIME = 3, WORK_TIME = 4.5, PACK_TIME = 2.2, DRIVE_TIMEOUT = 80, LEAVE_TIMEOUT = 30, STALE_JOB = 420, NEAR_PLAYER = 220;
 const CONES = 4, CONE_RING = 2.4;
 
-const coneGeo = new THREE.ConeGeometry(0.2, 0.6, 8);
-const coneMat = new THREE.MeshLambertMaterial({ color: 0xff6a1a });
+let coneMat: THREE.Material | null = null;
 
 export interface RepairJob { x: number; z: number; /** Stellt das zerstörte Straßenmöbel wieder her. */ restore: () => void; age: number }
 
@@ -120,9 +120,9 @@ export class RepairCrew {
       const want = Math.min(CONES, Math.floor((a.t / SETUP_TIME) * (CONES + 1)));
       while (a.cones.length < want) {
         const k = a.cones.length, ang = (k / CONES) * Math.PI * 2 + 0.4;
-        const m = new THREE.Mesh(coneGeo, coneMat);
+        const m = new THREE.Mesh(coneGeometry(), coneMat ??= kitMaterial());
         const x = jx + Math.sin(ang) * CONE_RING, z = jz + Math.cos(ang) * CONE_RING;
-        m.position.set(x, groundHeight(x, z) + 0.3, z);
+        m.position.set(x, groundHeight(x, z), z);
         this.scene.add(m); a.cones.push(m);
       }
       if (a.t >= SETUP_TIME) { a.phase = 'work'; a.t = 0; }

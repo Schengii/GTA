@@ -5,7 +5,7 @@ import { test, expect } from '@playwright/test';
  */
 test('Busse beginnen und beenden ihre Tour am Busbahnhof, Fahrgäste steigen dort ein', async ({ page }, info) => {
   test.setTimeout(240_000);
-  await page.goto('/?seed=3&manual');
+  await page.goto('/?seed=23&manual');
   await page.waitForFunction(() => !!(window as any).__game?.busPassengers);
   const res = await page.evaluate(async () => {
     const g = (window as any).__game, zp = await import('/src/world/busStation.ts' as string);

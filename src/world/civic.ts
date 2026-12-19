@@ -1,5 +1,6 @@
 import type { ChunkData, PropShape } from './city';
 import { OP, OP_REACH, profileAt } from './overpass';
+import { nextSign } from './roadSigns';
 
 /** Gehwegniveau (gleicher Wert wie SIDEWALK_H in city.ts, hier dupliziert wegen Importzyklus). */
 const H = 0.25;
@@ -761,8 +762,8 @@ export function cornerSign(data: ChunkData, x: number, z: number, k: CornerK, pl
   const alongX = k.ry !== 0 && k.ry !== Math.PI;
   const px = x + k.sx * (alongX ? 7.5 : 8.7), pz = z + k.sz * (alongX ? 8.7 : 7.5);
   if (!inside(px, pz)) return;
-  const n0 = data.props.length, sign = data.colliders.length;
-  data.props.push({ x: px, y: SIDEWALK, z: pz, w: 0.09, h: 3.1, d: 0.09, color: 0x6a7077, shape: 'cyl' });
+  const n0 = data.props.length, sign = nextSign(data);
+  data.props.push({ x: px, y: SIDEWALK, z: pz, w: 0.08, h: 3.1, d: 0.08, color: 0x8c9299, shape: 'cyl' });
   data.colliders.push({ x: px, z: pz, r: 0.1, h: 3.1, br: [n0, n0 + 1], soft: 'sign', plate: [0xe9ecef, 0.8, 0.8], sign });
   const lx = px + Math.sin(k.ry) * 0.07, lz = pz + Math.cos(k.ry) * 0.07; // Tafeln vor dem Mast
   for (const [style, text, h] of plates) data.labels.push({ x: lx, y: SIDEWALK + h, z: lz, ry: k.ry, w: 0.8, h: 0.8, text, style, sign });

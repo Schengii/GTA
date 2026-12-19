@@ -4,7 +4,7 @@ import { CHUNK_SIZE } from '../world/dims';
 import { isCityChunk } from '../world/terrain';
 import { ROAD_WIDTH, canLeave, segmentFrom } from '../world/network';
 import { DIRS, intersectionCenter } from './trafficAI';
-import { decorGroup, type DecorBox } from '../npc/roadblockDecor';
+import { decorGroup, putBake, putBarrier, putCone, putSign, type DecorBox, type PutBox, type PutLabel } from '../npc/roadblockDecor';
 import type { Label } from '../render/labels';
 
 /*
@@ -99,7 +99,6 @@ export function closureCrew(s: ClosureSpot) {
   };
 }
 
-const RED = 0xc4281c, WHITE = 0xf4f0e4, ORANGE = 0xe5671c, GREY = 0x6a7077, AMBER = 0xffa21f;
 
 /** Erste Abbiegung der Umleitung, gesehen aus der Fahrtrichtung in die Sperre: links, rechts, geradeaus. */
 export type DetourTurn = 'l' | 'r' | 's';
@@ -111,46 +110,31 @@ export function turnOf(from: { dx: number; dz: number }, to: { dx: number; dz: n
 export const ACCIDENT_SIGN_BACK = 42, DETOUR_SIGN_BACK = 18;
 
 /**
- * Kästen (Gitter = `gate`, Rest = `fixed`, Masten der Schilder auf den Zuläufen = `approach`) und Schilder einer Zufahrt;
+ * Kästen (Gitter = `gate` mit Tafeln `gateLabels`, Rest = `fixed`, Masten der Schilder auf den Zuläufen = `approach`) und Schilder einer Zufahrt;
  * y = Höhe über dem Boden plus `ground`. Auf jedem Zulauf zur Kreuzung vor der Sperre steht „Unfall“, auf dem geradeaus
  * hineinführenden dazu „Umleitung“ mit der ersten Abbiegung (`turn`, ohne Angabe nach rechts).
  */
-export function closureDecorSpecs(s: ClosureSpot, ground: (x: number, z: number) => number = () => 0, turn: DetourTurn | null = null): { gate: DecorBox[]; fixed: DecorBox[]; approach: DecorBox[]; labels: Label[] } {
-  const gate: DecorBox[] = [], fixed: DecorBox[] = [], approach: DecorBox[] = [], labels: Label[] = [];
+export function closureDecorSpecs(s: ClosureSpot, ground: (x: number, z: number) => number = () => 0, turn: DetourTurn | null = null): { gate: DecorBox[]; gateLabels: Label[]; fixed: DecorBox[]; approach: DecorBox[]; labels: Label[] } {
+  const gate: DecorBox[] = [], fixed: DecorBox[] = [], approach: DecorBox[] = [], labels: Label[] = [], gateLabels: Label[] = [];
   const acrossX = s.dz !== 0; // Straße läuft in z: quer dazu ist x
-  const B = (out: DecorBox[], along: number, across: number, y: number, len: number, thick: number, h: number, color: number, glow = false, shape?: DecorBox['shape']) => {
+  const boxes = (out: DecorBox[]): PutBox => (along, across, y, len, thick, h, color, glow = false, shape) => {
     const p = closurePoint(s, along, across);
-    out.push({ x: p.x, y: ground(p.x, p.z) + y, z: p.z, w: acrossX ? len : thick, h, d: acrossX ? thick : len, color, glow, shape });
+    out.push({ x: p.x, y: ground(p.x, p.z) + y, z: p.z, w: acrossX ? len : thick, h, d: acrossX ? thick : len, color, glow, shape, ...(shape === 'bake' && { ry: acrossX ? 0 : Math.PI / 2 }) });
   };
+  const faceRy = Math.atan2(-s.dx, -s.dz); // dem Verkehr zugewandt
+  const tafeln = (out: Label[]): PutLabel => (along, across, y, w, h, style, text, back) => { const p = closurePoint(s, along, across); out.push({ x: p.x, y: ground(p.x, p.z) + y, z: p.z, ry: faceRy + (back ? Math.PI : 0), w, h, text, style }); };
+  const F = boxes(fixed), A = boxes(approach), L = tafeln(labels);
   // Absperrgitter über der Einfahrtspur (Mittellinie bis kurz vor den Bordstein), in Stücken von rund 2,8 m
   const from = 0.5, to = s.hw - 0.4, pieces = Math.max(1, Math.round((to - from) / 2.8)), len = (to - from) / pieces;
-  for (let k = 0; k < pieces; k++) {
-    const c = from + len * (k + 0.5), slices = Math.max(2, Math.round(len / 0.56)), w = len / slices;
-    for (let m = 0; m < slices; m++) {
-      const a = c - len / 2 + w * (m + 0.5), alt = m % 2 === 0;
-      B(gate, 0, a, 0.78, w, 0.07, 0.26, alt ? RED : WHITE);
-      B(gate, 0, a, 0.46, w, 0.07, 0.26, alt ? WHITE : RED);
-    }
-    for (const l of [-1, 1]) { B(gate, 0, c + l * (len / 2 - 0.1), 0, 0.08, 0.08, 1.04, GREY, false, 'cyl'); B(gate, 0, c + l * (len / 2 - 0.1), 0, 0.1, 0.55, 0.05, GREY); }
-  }
-  for (const a of [from + 0.2, to - 0.2]) { B(gate, 0, a, 1.05, 0.22, 0.22, 0.2, AMBER, true, 'cyl'); B(gate, 0, a, 1.04, 0.26, 0.26, 0.03, 0x2a2c30, false, 'cyl'); } // Warnleuchten
-  // Leitkegel auf der Mittellinie hinter dem Gitter trennen Ein- und Ausfahrt (nie auf der Kreuzung)
-  for (let along = 2; along <= Math.min(14, s.room - 1); along += 4) { B(fixed, along, 0, 0, 0.4, 0.4, 0.7, ORANGE, false, 'cone'); B(fixed, along, 0, 0.34, 0.24, 0.24, 0.12, WHITE, false, 'cone'); B(fixed, along, 0, 0, 0.5, 0.5, 0.04, 0x2a2c30, false, 'cyl'); }
-  // Schilder am rechten Rand, dem Verkehr zugewandt
-  const faceRy = Math.atan2(-s.dx, -s.dz);
-  const sign = (along: number, style: Label['style'], text: string, size: number, poleH: number) => {
-    const p = closurePoint(s, along, s.hw + 0.6), gy = ground(p.x, p.z);
-    B(fixed, along, s.hw + 0.6, 0, 0.1, 0.1, poleH, GREY, false, 'cyl');
-    labels.push({ x: p.x, y: gy + poleH - size / 2 + 0.05, z: p.z, ry: faceRy, w: size, h: size, text, style });
-  };
-  sign(-1, 'closed', '', 0.9, 2.2);
+  for (let k = 0; k < pieces; k++) putBarrier(boxes(gate), tafeln(gateLabels), 0, from + len * (k + 0.5), len - 0.04);
+  // Baken und Leitkegel auf der Mittellinie hinter dem Gitter trennen Ein- und Ausfahrt (nie auf der Kreuzung)
+  for (let along = 2, k = 0; along <= Math.min(14, s.room - 1); along += 4, k++) if (k % 2) putCone(F, along, 0); else putBake(F, along, 0);
+  putSign(F, L, -1, s.hw + 0.6, 2.5, 0.85, 'closed', ''); // am rechten Rand
   if (s.wild) { // Landstraße: Warnschild „Unfall“ weit vor der Sperre, „Umleitung“ näher dran (Pfeil nach rechts, dort biegt der Verkehr ab)
     for (const [back, style, text] of [[-ACCIDENT_SIGN_BACK * 2, 'accident', ''], [-DETOUR_SIGN_BACK * 1.5, 'detour', 'r']] as const) {
-      const p = closurePoint(s, back, s.hw + 0.6), gy = ground(p.x, p.z);
-      B(approach, back, s.hw + 0.6, 0, 0.1, 0.1, 2.4, GREY, false, 'cyl');
-      labels.push({ x: p.x, y: gy + 2.4 - 0.6 + 0.05, z: p.z, ry: faceRy, w: 1.2, h: 1.2, text, style });
+      putSign(A, L, back, s.hw + 0.6, 2.7, 1.2, style, text);
     }
-    return { gate, fixed, approach, labels };
+    return { gate, gateLabels, fixed, approach, labels };
   }
   // Zuläufe zur Kreuzung (i, j): Warnung vor dem Unfall, auf dem geradeaus führenden die Umleitung
   const c = intersectionCenter(s.i, s.j);
@@ -161,20 +145,21 @@ export function closureDecorSpecs(s: ClosureSpot, ground: (x: number, z: number)
     if (type === 'deadend' || type === 'closed') continue;
     const side = ROAD_WIDTH[type] / 2 + 0.6, ry = Math.atan2(-a.dx, -a.dz);
     const put = (back: number, style: Label['style'], text: string) => {
-      const x = c.x - a.dx * back - a.dz * side, z = c.z - a.dz * back + a.dx * side, gy = ground(x, z);
-      approach.push({ x, y: gy, z, w: 0.1, h: 2.4, d: 0.1, color: GREY, shape: 'cyl' });
-      labels.push({ x, y: gy + 2.4 - 0.6 + 0.05, z, ry, w: 1.2, h: 1.2, text, style });
+      const z0 = { x: c.x, z: c.z, dx: a.dx, dz: a.dz };
+      const box: PutBox = (along, across, y, len, thick, h, color, _glow, shape) => { const p = closurePoint(z0, along, across); approach.push({ x: p.x, y: ground(p.x, p.z) + y, z: p.z, w: a.dz ? len : thick, h, d: a.dz ? thick : len, color, shape }); };
+      const label: PutLabel = (along, across, y, w, h, st, t) => { const p = closurePoint(z0, along, across); labels.push({ x: p.x, y: ground(p.x, p.z) + y, z: p.z, ry, w, h, text: t, style: st }); };
+      putSign(box, label, -back, side, 2.7, 1.2, style, text);
     };
     put(ACCIDENT_SIGN_BACK, 'accident', '');
     if (a.dx === s.dx && a.dz === s.dz) put(DETOUR_SIGN_BACK, 'detour', turn ?? 'r');
   }
-  return { gate, fixed, approach, labels };
+  return { gate, gateLabels, fixed, approach, labels };
 }
 
 /** Meshes einer Zufahrt: `group` (alles) und `gate` (Gitter, wird für Einsatzwagen ausgeblendet). */
 export function buildClosure(s: ClosureSpot, turn: DetourTurn | null = null): { group: THREE.Group; gate: THREE.Group } {
-  const { gate, fixed, approach, labels } = closureDecorSpecs(s, (x, z) => groundHeight(x, z), turn);
-  const group = decorGroup({ boxes: [...fixed, ...approach], labels }), g = decorGroup({ boxes: gate, labels: [] });
+  const { gate, gateLabels, fixed, approach, labels } = closureDecorSpecs(s, (x, z) => groundHeight(x, z), turn);
+  const group = decorGroup({ boxes: [...fixed, ...approach], labels }), g = decorGroup({ boxes: gate, labels: gateLabels });
   group.add(g);
   return { group, gate: g };
 }

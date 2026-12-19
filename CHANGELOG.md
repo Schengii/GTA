@@ -1,5 +1,11 @@
 # Changelog
 
+## Schilder und Absperrungen
+- Verkehrszeichen nach StVO-Vorbild neu gezeichnet (doppelte Auflösung, DIN-Schrift, graue Rückseite), nachts durch Reflexfolie lesbar; Tafeln sitzen vor verzinkten Masten.
+- Neue Zeichen dort, wo das Straßennetz sie verlangt: Einbahnstraße, Sackgasse, Tempo-30-Zone, Spielstraße, vorgeschriebene Fahrtrichtung, rechts vor links, rechts vorbei, verengte Fahrbahn. „Einfahrt verboten“ steht an der Einmündung; „Vorfahrtstraße“ nur noch auf Hauptstraßen.
+- Wegweiser über der Fahrspur vor Ampelkreuzungen (Zentrum, Hauptbahnhof, Krankenhaus, Polizei, Flughafen, Flugplatz, Strand).
+- Absperrschranken mit rot-weißen Tafeln, Fußplatten, roten Warnleuchten und „Straße gesperrt“; Leitbaken mit Schrägstreifen, Leitkegel mit zwei Reflexbändern bei Baustellen, Vollsperrung, Polizeisperre, Unfallort und Bautrupp.
+
 ## Busbahnhof in Betrieb
 - Linienbusse, deren Kurs an der Nordseite des Busbahnhofs beginnt (Linie 3 und passende Ortslinien), fahren dort sichtbar durchs Tor in eine Bucht (rückwärts hinein), stehen 60 s im Fahrplan mit offenen Türen und fahren dann auf ihren Kurs zurück.
 - Fahrgäste warten auf den Inseln der Steige, steigen ein und aus; die geparkten Deko-Busse sind entfallen.

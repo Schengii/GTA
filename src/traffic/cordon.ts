@@ -1,5 +1,5 @@
 import * as THREE from 'three';
-import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
+import { bakeGeometry, coneGeometry, kitMaterial } from '../render/trafficKit';
 import type { Human } from '../npc/human';
 
 /**
@@ -45,35 +45,6 @@ function glowTexture(): THREE.Texture | null {
   return (glowTex = new THREE.CanvasTexture(c));
 }
 
-/** Teil mit Vertexfarbe (je Dreieck nach Höhe der Mitte). */
-function colored(g: THREE.BufferGeometry, color: (y: number) => number): THREE.BufferGeometry {
-  const n = g.index ? g.toNonIndexed() : g;
-  const p = n.attributes.position, c = new Float32Array(p.count * 3), col = new THREE.Color();
-  for (let i = 0; i < p.count; i += 3) {
-    col.setHex(color((p.getY(i) + p.getY(i + 1) + p.getY(i + 2)) / 3));
-    for (let k = 0; k < 3; k++) c.set([col.r, col.g, col.b], (i + k) * 3);
-  }
-  n.setAttribute('color', new THREE.BufferAttribute(c, 3));
-  n.deleteAttribute('uv');
-  return n;
-}
-
-let coneGeo: THREE.BufferGeometry | null = null, postGeo: THREE.BufferGeometry | null = null;
-/** Leitkegel: orange mit zwei weißen Reflexbändern auf schwarzem Fuß. */
-export function cordonConeGeometry() {
-  return coneGeo ??= mergeGeometries([
-    colored(new THREE.ConeGeometry(0.19, 0.68, 12, 6).translate(0, 0.38, 0), (y) => ((y > 0.36 && y < 0.45) || (y > 0.53 && y < 0.6) ? 0xf2f2f2 : 0xff5a10)),
-    colored(new THREE.BoxGeometry(0.42, 0.05, 0.42).translate(0, 0.025, 0), () => 0x1a1a1a),
-  ]);
-}
-/** Bake: rot-weiß geschrägte Tafel auf schwarzem Fuß, oben die Halterung der Leuchte. */
-export function cordonPostGeometry() {
-  return postGeo ??= mergeGeometries([
-    colored(new THREE.BoxGeometry(0.26, 1.0, 0.07, 1, 8).translate(0, 0.62, 0), (y) => (Math.floor((y - 0.1) / 0.125) % 2 ? 0xf2f2f2 : 0xd8261c)),
-    colored(new THREE.BoxGeometry(0.5, 0.1, 0.5).translate(0, 0.05, 0), () => 0x222222),
-    colored(new THREE.BoxGeometry(0.05, 0.12, 0.05).translate(0, 1.18, 0), () => 0x333333),
-  ]);
-}
 const lampGeo = new THREE.CylinderGeometry(0.075, 0.075, 0.1, 10);
 const TAPE_H = 0.11;
 const AMBER = new THREE.Color(0xffb020), AMBER_OFF = new THREE.Color(0x3a2400), BLACK = new THREE.Color(0);
@@ -138,8 +109,8 @@ export class CordonBuild {
     const half = this.length / 2;
     for (const sl of this.slots) sl.owner = sl.s <= half + 1e-6 ? 0 : 1;
     const nCones = ci, nPosts = pi;
-    this.cones = new THREE.InstancedMesh(cordonConeGeometry(), new THREE.MeshLambertMaterial({ vertexColors: true }), Math.max(1, nCones));
-    this.posts = new THREE.InstancedMesh(cordonPostGeometry(), new THREE.MeshLambertMaterial({ vertexColors: true }), Math.max(1, nPosts));
+    this.cones = new THREE.InstancedMesh(coneGeometry(), kitMaterial(), Math.max(1, nCones));
+    this.posts = new THREE.InstancedMesh(bakeGeometry(), kitMaterial(), Math.max(1, nPosts));
     for (const im of [this.cones, this.posts]) { im.castShadow = true; im.frustumCulled = false; im.count = im === this.cones ? nCones : nPosts; }
     this.lampSlots = this.slots.filter((sl) => sl.post || sl.idx % 2 === 0);
     this.lamps = new THREE.InstancedMesh(lampGeo, new THREE.MeshBasicMaterial({ color: 0xffffff }), this.lampSlots.length);

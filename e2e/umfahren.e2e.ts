@@ -41,7 +41,8 @@ test('Schilder und Leitkegel lassen sich umfahren', async ({ page }) => {
     };
     // Schild bzw. Kegel, vor dem 14 m Fahrbahn frei von anderen Hindernissen liegen
     const all = g.city.collidersNear(55, 55, 400);
-    const free = (o: any, dir: number) => !all.some((q: any) => q !== o && q.r > 0 && Math.abs(q.x - o.x) < 1.6 && (q.z - o.z) * dir < 0.5 && (q.z - o.z) * dir > -15);
+    const free = (o: any, dir: number) => !all.some((q: any) => q !== o && q.r > 0 && Math.abs(q.x - o.x) < 1.6 && (q.z - o.z) * dir < 0.5 && (q.z - o.z) * dir > -15)
+      && [4, 6, 8, 10, 12, 14].every((k) => !g.city.pushOutCircle(o.x, o.z - dir * k, 1.1, 0)); // auch keine Hausecke
     const pick = (kind: string) => {
       for (const o of all) if (o.soft === kind && o.r > 0) for (const dir of [1, -1]) if (free(o, dir)) return { o, dir };
       return null;

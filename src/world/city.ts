@@ -6,11 +6,12 @@ import { filterProps } from './propFilter';
 import { carveRiver, inCityRiver, riverGround, RIVER_I, RIVER_J0, RIVER_J1 } from './river';
 import { RAIL_J } from './rail';
 import { roadMarks } from './roadMarks';
+import { addRoadSigns, dropOrphanSigns, nextSign, roadBarrier, signPost } from './roadSigns';
 import { addFootbridges, footbridgeHeight } from './footbridge';
 import { furnishStreets } from './streetFurniture';
 import { furnishPark } from './parkDesign';
 import { hashCoords, makeRng } from './rng';
-import { canLeave, nodeKind, segment, segmentFrom, yieldsTo, ROAD_WIDTH } from './network';
+import { canLeave, isMainLine, nodeKind, segment, segmentFrom, yieldsTo, ROAD_WIDTH } from './network';
 import { TRAM_MASTS, TRAM_MAST_SIDE, TRAM_STOP_SPOTS, inTramCorridor, tramBeside, tramDistance } from './tramRoute';
 import { districtAt, streetName, type District } from './names';
 import type { Label } from '../render/labels';
@@ -402,20 +403,18 @@ function addConstructionSite(data: ChunkData, cx: number, cz: number, size: numb
   for (const k of [1.6, 3.6, 5.6]) data.colliders.push({ x: cx - half + k, z: cz + half - 2.4, r: 0.9, h: 5 });
   data.colliders.push({ x: cx + 6.2, z: cz + 5.2, r: 1.0, h: 2.4 }); // Minibagger
   // Leitkegel vor der Einfahrt
-  for (let k = -2; k <= 2; k += 2) P(cx + k * 2.5, H, cz + half + 1.2, 0.35, 0.6, 0.35, 0xe5671c);
+  for (let k = -2; k <= 2; k += 2) data.props.push({ x: cx + k * 2.5, y: H, z: cz + half + 2.6, w: 0.42, h: 0.75, d: 0.42, color: 0xe5671c, shape: 'cone' });
   // Absperrschranken (rot-weiß) mit Warnleuchten, Baustellen- und Tempo-30-Schild vor der Einfahrt
   for (const sx of [-2.4, 2.4]) {
-    for (let k = 0; k < 6; k++) P(cx + sx - 1.4 + k * 0.56 + 0.28, H + 0.7, cz + half + 1.5, 0.56, 0.3, 0.06, k % 2 ? 0xf4f0e4 : 0xc4281c);
+    P(cx + sx, H + 0.75, cz + half + 1.5, 2.8, 0.25, 0.04, 0xb9bcbe);
+    for (const s of [0, 1]) data.labels.push({ x: cx + sx, y: H + 0.875, z: cz + half + 1.5 + (s ? -0.024 : 0.024), ry: s * Math.PI, w: 2.8, h: 0.25, text: '', style: 'barrier' });
     for (const lx of [-1.3, 1.3]) {
-      P(cx + sx + lx, H, cz + half + 1.5, 0.08, 1.0, 0.08, 0x6a7077); data.colliders.push({ x: cx + sx + lx, z: cz + half + 1.5, r: 0.12, h: 1.0 });
-      data.glows.push({ x: cx + sx + lx, y: H + 1.05, z: cz + half + 1.5, w: 0.2, h: 0.2, d: 0.2, color: 0xffa21f });
+      P(cx + sx + lx, H, cz + half + 1.5, 0.06, 1.06, 0.06, 0x7c8288); data.colliders.push({ x: cx + sx + lx, z: cz + half + 1.5, r: 0.12, h: 1.0 });
+      P(cx + sx + lx, H, cz + half + 1.5, 0.3, 0.1, 0.7, 0x1f2022); P(cx + sx + lx, H + 1.06, cz + half + 1.5, 0.15, 0.05, 0.12, 0x24262a);
+      data.glows.push({ x: cx + sx + lx, y: H + 1.11, z: cz + half + 1.5, w: 0.14, h: 0.16, d: 0.14, color: 0xffa21f });
     }
   }
-  for (const [sx, style, text] of [[-4.6, 'work', 'Baustelle'], [4.6, 'speed', '30']] as const) {
-    P(cx + sx, H, cz + half + 2.1, 0.08, 1.9, 0.08, 0x6a7077); data.colliders.push({ x: cx + sx, z: cz + half + 2.1, r: 0.12, h: 1.9 });
-    for (const fz of [-0.35, 0.35]) P(cx + sx, H, cz + half + 2.1 + fz, 0.5, 0.06, 0.06, 0x6a7077); // Standfüße
-    data.labels.push({ x: cx + sx, y: H + 1.55, z: cz + half + 2.1, ry: 0, w: 0.95, h: 0.95, text, style });
-  }
+  for (const [sx, style, text] of [[-4.6, 'work', ''], [4.6, 'speed', '30']] as const) signPost(data, cx + sx, cz + half + 2.1, 0, [[style, text, 2.1, 0.8, 0.8]]);
 }
 
 
@@ -618,22 +617,10 @@ export function generateChunk(cx: number, cz: number): ChunkData {
       // Straßenschilder: Mast an der Ecke zur Kreuzung (i, j) mit den Namen beider Straßen
       {
         const sx = bx + BLOCK - 0.7, sz = bz + BLOCK - 0.7, n0 = data.props.length, sign = data.colliders.length;
-        data.props.push({ x: sx, y: SIDEWALK_H, z: sz, w: 0.1, h: 3.3, d: 0.1, color: 0x6a7077 });
-        data.colliders.push({ x: sx, z: sz, r: 0.12, h: 3.3, br: [n0, n0 + 1], soft: 'sign', plate: [0x1f6b3a, 1.8, 0.26], sign });
+        data.props.push({ x: sx, y: SIDEWALK_H, z: sz, w: 0.09, h: 3.3, d: 0.09, color: 0x8c9299, shape: 'cyl' });
+        data.colliders.push({ x: sx, z: sz, r: 0.12, h: 3.3, br: [n0, n0 + 1], soft: 'sign', plate: [0x123c7c, 1.8, 0.26], sign });
         data.labels.push({ x: sx - 0.9, y: SIDEWALK_H + 3.1, z: sz, ry: 0, w: 1.8, h: 0.26, text: streetName('x', j), style: 'street', sign });
         data.labels.push({ x: sx, y: SIDEWALK_H + 2.75, z: sz - 0.9, ry: Math.PI / 2, w: 1.8, h: 0.26, text: streetName('z', i), style: 'street', sign });
-      }
-
-      // Tempolimit-Schild an der Straße südlich des Blocks (Hauptstraßen 50, sonst 30), nicht an jedem Block
-      {
-        const hv = hashCoords(i, j, 771) % 5;
-        if (hv < 2) {
-          const sx = bx + BLOCK / 2 - 8, sz = bz + BLOCK - 0.7, fast = segment('x', j, i - 1).type === 'main';
-          const n0 = data.props.length, sign = data.colliders.length;
-          data.props.push({ x: sx, y: SIDEWALK_H, z: sz, w: 0.09, h: 2.7, d: 0.09, color: 0x6a7077 });
-          data.colliders.push({ x: sx, z: sz, r: 0.1, h: 2.7, br: [n0, n0 + 1], soft: 'sign', plate: [0xe9ecef, 0.78, 0.78], sign });
-          data.labels.push({ x: sx + 0.07, y: SIDEWALK_H + 2.5, z: sz, ry: Math.PI / 2, w: 0.78, h: 0.78, text: fast ? '50' : '30', style: 'speed', sign }); // Tafel vor dem Mast
-        }
       }
 
       // Zebrastreifen an den Fußgängerüberwegen (Linien der Gehweg-Knoten, siehe npc/pedGraph.ts)
@@ -854,6 +841,7 @@ export function generateChunk(cx: number, cz: number): ChunkData {
   varyStreets(data, cx, cz);
   characterStreets(data, cx, cz);
   furnishStreets(data, cx, cz); // weitere Straßenmöbel (eigener Zufallsstrom)
+  addRoadSigns(data, cx, cz); // Verkehrszeichen nach Straßennetz, Wegweiser (kein Zufall)
   roadMarks(data, cx, cz); // Richtungspfeile, Abläufe, Kanaldeckel (nur Hashes)
   carveRail(data, cx, cz);
   carveHub(data, cx, cz);
@@ -872,6 +860,7 @@ export function generateChunk(cx: number, cz: number): ChunkData {
   data.lamps.forEach((l, i) => data.colliders.push({ x: l.x, z: l.z, r: 0.2, h: 6.2, pole: { kind: 'lamp', i } }));
   data.signals.forEach((s, i) => data.colliders.push({ x: s.x, z: s.z, r: 0.18, h: 4.6, pole: { kind: 'signal', i } }));
   for (const t of data.trees) data.colliders.push({ x: t.x, z: t.z, r: 0.3 * t.s, h: 2.2 * t.s });
+  dropOrphanSigns(data); // nach allen Räumschritten
   separateTops(data, SIDEWALK_H); // Gesimse bündig mit dem Dach flimmerten
   return data;
 }
@@ -1016,10 +1005,21 @@ function varyStreets(data: ChunkData, cx: number, cz: number) {
           put(24, sgn * 3.6, 10, 2.6, 0.01, 0.03, 0x24262a);
           for (let t = 12; t <= 36; t += 4) {
             const off = sgn * (ROAD / 2 - 0.9);
-            const n0 = data.props.length;
-            put(t, off, 0.42, 0.42, 0, 0.75, 0xe5671c, 'cone'); put(t, off, 0.29, 0.29, 0.36, 0.1, 0xf4f0e4, 'cyl');
-            const p = at(t, off); data.colliders.push({ x: p.x, z: p.z, r: 0.22, h: 0.75, br: [n0, data.props.length], soft: 'cone' });
+            const n0 = data.props.length, p = at(t, off);
+            if ((t / 4) % 2) { // Leitkegel (Reflexbänder und Fuß zeichnet der Shader, `patchPropMaterial`)
+              put(t, off, 0.42, 0.42, 0, 0.75, 0xe5671c, 'cone');
+              data.colliders.push({ ...p, r: 0.22, h: 0.75, br: [n0, data.props.length], soft: 'cone' });
+            } else { // Leitbake mit gelber Warnleuchte
+              const g0 = data.glows.length, sign = nextSign(data);
+              put(t, off, 0.72, 0.4, 0, 0.12, 0x1f2022); put(t, off, 0.04, 0.25, 0.12, 1.0, 0xb9bcbe); put(t, off, 0.1, 0.14, 1.12, 0.05, 0x24262a);
+              data.glows.push({ ...p, y: 1.17, w: 0.13, h: 0.16, d: 0.13, color: 0xffa21f });
+              for (const s of [-1, 1]) data.labels.push({ ...at(t + s * 0.024, off), y: 0.62, ry: axis === 'x' ? (s * Math.PI) / 2 : s > 0 ? 0 : Math.PI, w: 0.25, h: 1.0, text: s * sgn * (axis === 'x' ? 1 : -1) > 0 ? 'r' : 'l', style: 'bake', sign });
+              data.colliders.push({ ...p, r: 0.22, h: 1.2, br: [n0, data.props.length], bg: [g0, g0 + 1], soft: 'sign', plate: [0xc01f18, 0.25, 1.0], sign });
+            }
           }
+          // Vorwarnung am Gehweg, dem Verkehr auf dieser Straßenseite zugewandt
+          const fwd = axis === 'x' ? sgn : -sgn, ws = at(fwd > 0 ? 3.2 : BLOCK - 3.2, sgn * (ROAD / 2 + 0.6));
+          signPost(data, ws.x, ws.z, axis === 'x' ? (-fwd * Math.PI) / 2 : fwd > 0 ? Math.PI : 0, [['work', '', 2.75, 0.8, 0.8], ['narrow', '', 1.95, 0.8, 0.8]]);
         }
       }
     }
@@ -1042,7 +1042,7 @@ function hasRoundabout(i: number, j: number) {
 /**
  * Schilder an den Eckmasten der Kreuzungen (auch der Nachbarchunks, deren Masten hierher reichen): Kreisverkehr mit „Vorfahrt achten“,
  * sonst auf der untergeordneten Straße „Vorfahrt achten“, auf der Hauptstraße (jede zweite Zufahrt) Vorfahrtstraße mit Fußgängerüberweg.
- * Wer geradeaus gegen eine Einbahnstraße führe, sieht „Einfahrt verboten“. Kreuzungen mit Ampel oder Überführung bleiben ohne.
+ * Wo es geradeaus nicht weitergeht, steht die vorgeschriebene Fahrtrichtung („Einfahrt verboten“ an der Einmündung: `roadSigns.ts`); gleichrangige Nebenstraßen: rechts vor links. Kreuzungen mit Ampel oder Überführung bleiben ohne.
  */
 function addApproachSigns(data: ChunkData, cx: number, cz: number) {
   const inside = (x: number, z: number) => x >= cx * CHUNK_SIZE && x < (cx + 1) * CHUNK_SIZE && z >= cz * CHUNK_SIZE && z < (cz + 1) * CHUNK_SIZE;
@@ -1052,10 +1052,12 @@ function addApproachSigns(data: ChunkData, cx: number, cz: number) {
     const x = i * CELL + BLOCK + ROAD / 2, z = j * CELL + BLOCK + ROAD / 2, round = hasRoundabout(i, j);
     for (const k of CORNER_APPROACH) {
       if (segmentFrom(i - k.dx, j - k.dz, k.dx, k.dz).type === 'closed') continue; // keine Straße
-      const wrongWay = segmentFrom(i, j, k.dx, k.dz).type === 'oneway' && !canLeave(i, j, k.dx, k.dz); // geradeaus liegt eine Einbahnstraße gegen ihre Richtung
-      if (wrongWay) cornerSign(data, x, z, k, [['closed', 'Einfahrt verboten', 2.45]], inside);
-      else if (round) cornerSign(data, x, z, k, [['roundabout', 'Kreisverkehr', 2.7], ['yield', 'Vorfahrt', 1.85]], inside);
+      const wrongWay = !canLeave(i, j, k.dx, k.dz); // geradeaus geht es nicht weiter: Einbahnstraße gegen ihre Richtung, gesperrt oder Sackgasse von hinten
+      const turns = (canLeave(i, j, k.dz, -k.dx) ? 'l' : '') + (canLeave(i, j, -k.dz, k.dx) ? 'r' : '');
+      if (round) cornerSign(data, x, z, k, [['roundabout', 'Kreisverkehr', 2.7], ['yield', 'Vorfahrt', 1.85]], inside);
+      else if (wrongWay && turns) cornerSign(data, x, z, k, yieldsTo(i, j, k.dx, k.dz) ? [['yield', 'Vorfahrt', 2.7], ['turn', turns, 1.85]] : [['turn', turns, 2.45]], inside);
       else if (yieldsTo(i, j, k.dx, k.dz)) cornerSign(data, x, z, k, [['yield', 'Vorfahrt', 2.45]], inside);
+      else if (!isMainLine(k.dx ? j : i)) cornerSign(data, x, z, k, [['rightfirst', 'rechts vor links', 2.45]], inside); // zwei gleichrangige Nebenstraßen
       else if (hashCoords(i, j, 1230 + k.sx * 2 + k.sz) % 2 === 0) cornerSign(data, x, z, k, [['priority', 'Vorfahrtstraße', 2.7], ['crossing', 'Überweg', 1.85]], inside);
     }
   }
@@ -1075,18 +1077,8 @@ function decorateRoads(data: ChunkData, cx: number, cz: number) {
         const c = (axis === 'x' ? bz : bx) + BLOCK + ROAD / 2;
         const put = (t: number, off: number, along: number, across: number, h: number, color: number) =>
           data.props.push(axis === 'x' ? { x: t0 + t, y: 0, z: c + off, w: along, h, d: across, color } : { x: c + off, y: 0, z: t0 + t, w: across, h, d: along, color });
-        const putY = (t: number, off: number, y: number, along: number, across: number, h: number, color: number) =>
-          data.props.push(axis === 'x' ? { x: t0 + t, y, z: c + off, w: along, h, d: across, color } : { x: c + off, y, z: t0 + t, w: across, h, d: along, color });
-        const wall = (t: number) => { // gestreifte Absperrschranke quer über die Fahrbahn mit Pfosten, Warnleuchten und Verbotsschild
-          for (let k = -6.5; k <= 6.5; k += 1) {
-            const alt = Math.round(k + 6.5) % 2 === 0;
-            putY(t, k, 0.55, 0.12, 1.0, 0.3, alt ? 0xc4281c : 0xf4f0e4);
-            putY(t, k, 0.95, 0.12, 1.0, 0.3, alt ? 0xf4f0e4 : 0xc4281c);
-          }
-          for (const k of [-6.5, -2.2, 2.2, 6.5]) putY(t, k, 0, 0.14, 0.14, 1.35, 0x6a7077);
-          for (const k of [-6.5, 6.5]) data.glows.push(axis === 'x' ? { x: t0 + t, y: 1.4, z: c + k, w: 0.22, h: 0.22, d: 0.22, color: 0xffa21f } : { x: c + k, y: 1.4, z: t0 + t, w: 0.22, h: 0.22, d: 0.22, color: 0xffa21f });
-          putY(t, 0, 0, 0.1, 0.1, 1.9, 0x6a7077);
-          data.labels.push({ x: axis === 'x' ? t0 + t : c, y: 2.05, z: axis === 'x' ? c : t0 + t, ry: axis === 'x' ? Math.PI / 2 : 0, w: 0.85, h: 0.85, text: 'Gesperrt', style: 'closed' });
+        const wall = (t: number) => { // Absperrschranke quer über die Fahrbahn
+          if (axis === 'x') roadBarrier(data, t0 + t, c, axis); else roadBarrier(data, c, t0 + t, axis);
           for (let k = -3; k <= 3; k++) {
             const p = axis === 'x' ? { x: t0 + t, z: c + k * 2 } : { x: c + k * 2, z: t0 + t };
             data.colliders.push({ x: p.x, z: p.z, r: 0.95, h: 0.9 });
@@ -1118,6 +1110,7 @@ function carveTram(data: ChunkData) {
   if (tramDistance(x0 + CHUNK_SIZE / 2, z0 + CHUNK_SIZE / 2) > CHUNK_SIZE) return; // Chunk liegt weit weg
   filterProps(data, (p) => !inTramCorridor(p.x, p.z, Math.min(2.4, Math.min(p.w, p.d) / 2 + 0.2)));
   data.colliders = data.colliders.filter((c) => c.r <= 0 || !inTramCorridor(c.x, c.z, c.r + 0.2));
+  data.labels = data.labels.filter((l) => l.sign === undefined || l.y > 4 || !inTramCorridor(l.x, l.z, 0.3));
   data.dashes = data.dashes.filter((d) => !inTramCorridor(d.x, d.z, 0.2));
   const masts = TRAM_MASTS.map((s) => tramBeside(s, TRAM_MAST_SIDE));
   data.trees = data.trees.filter((t) => !inTramCorridor(t.x, t.z, 0.8) && !masts.some((m) => Math.hypot(m.x - t.x, m.z - t.z) < 1.8));
@@ -1132,7 +1125,6 @@ function carveTram(data: ChunkData) {
 
 function characterStreets(data: ChunkData, cx: number, cz: number) {
   const cr = makeRng(hashCoords(cx + 7717, cz - 3313));
-  const H = SIDEWALK_H;
   data.pavings ??= [];
   const dropDashes = (axis: 'x' | 'z', c: number, t0: number, t1: number) => {
     data.dashes = data.dashes.filter((d) => {
@@ -1183,10 +1175,8 @@ function characterStreets(data: ChunkData, cx: number, cz: number) {
               for (let k = 0; k < 2; k++) data.colliders.push({ ...at(m0 + len * (0.25 + k * 0.5), 0), r: 0.55, h: 0.8 }); // Hecke ist 1 m breit: der Kreis ragt kaum in die Fahrspur
             }
             for (const [t, dir] of [[m0 - 0.4, -1], [m1 + 0.4, 1]] as const) {
-              const n0 = data.props.length;
-              put(t, 0, 0.08, 0.08, 0, 1.3, 0x8c9299, 'cyl');
-              put(t + dir * 0.03, 0, 0.04, 0.5, 1.0, 0.5, 0x1f5fbf, 'round');
-              const p = at(t, 0); data.colliders.push({ x: p.x, z: p.z, r: 0.12, h: 1.3, br: [n0, data.props.length], soft: 'sign', plate: [0x1f5fbf, 0.5, 0.5] });
+              const p = at(t, 0);
+              signPost(data, p.x, p.z, axis === 'x' ? (dir * Math.PI) / 2 : dir > 0 ? 0 : Math.PI, [['keepright', '', 1.45, 0.6, 0.6], ['bake', 'r', 0.75, 0.25, 0.7]], 0);
             }
           } else if (ls === 2) { // doppelte durchgezogene Mittellinie
             dropDashes(axis, c, t0 - 1, t0 + BLOCK + 1);
@@ -1211,17 +1201,14 @@ function characterStreets(data: ChunkData, cx: number, cz: number) {
             for (let k = -4; k <= 4; k += 2) put(t, k * roadW / 10, 0.62, roadW / 10, 0.07, 0.005, 0xd8b21c);
           }
         }
-        // Parkbuchten auf einem Randstreifen (Querlinien), mit Kennzeichen „P“-Schild
+        // Parkbuchten auf einem Randstreifen (Querlinien), mit Parkschild (nicht an einer Baustelle, siehe varyStreets)
         if (cr() < 0.55) {
           const sgn = cr() < 0.5 ? -1 : 1, strip = (ROAD - roadW) / 2, off = sgn * (ROAD / 2 - strip / 2);
           for (let t = 6; t <= BLOCK - 6; t += 5.5) put(t, off, 0.1, strip - 0.2, 0.04, 0.012, 0xd6d6cf);
           put(BLOCK / 2, sgn * (ROAD / 2 - strip + 0.06), BLOCK - 11, 0.1, 0.04, 0.012, 0xd6d6cf);
           const p = at(8, sgn * (ROAD / 2 + 0.3));
-          const n0 = data.props.length;
-          put(8, sgn * (ROAD / 2 + 0.3), 0.07, 0.07, H, 2.2, 0x8c9299, 'cyl');
-          put(8, sgn * (ROAD / 2 + 0.3), 0.45, 0.04, H + 1.75, 0.45, 0x1f5fbf);
-          put(8, sgn * (ROAD / 2 + 0.28), 0.18, 0.05, H + 1.85, 0.25, 0xe9ecef);
-          data.colliders.push({ x: p.x, z: p.z, r: 0.1, h: 2.2, br: [n0, data.props.length], soft: 'sign', plate: [0x1f5fbf, 0.45, 0.45] });
+          const fwd = axis === 'x' ? sgn : -sgn;
+          if (hashCoords(i, j, axis === 'x' ? 61 : 62) % 7 !== 2) signPost(data, p.x, p.z, axis === 'x' ? (-fwd * Math.PI) / 2 : fwd > 0 ? Math.PI : 0, [['parking', 'P', 2.15, 0.55, 0.55]]);
         }
       }
     }

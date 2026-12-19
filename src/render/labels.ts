@@ -1,26 +1,33 @@
 import * as THREE from 'three';
 import { nightUniform } from './daynight';
+import { SIGNS, SIGN_FONT, drawGuide, plate } from './trafficSigns';
 
 /**
  * Beschriftungen und Schilder aus Textur-Atlanten: Straßenschilder, Hausnummern, Plakate (breit),
- * Verkehrszeichen (quadratisch: Tempo, Baustelle, Verbot, Stopp, Warnung) und Geschäftsschilder.
+ * Verkehrszeichen und Absperrtafeln (quadratische Zellen, gezeichnet in `trafficSigns.ts`), Wegweiser und Geschäftsschilder.
  * Jede Zelle wird beim ersten Gebrauch gezeichnet; je Atlas und Leuchtart ein Draw-Call pro Chunk.
  */
 export type ShopStyle = 'shopfood' | 'shopgun' | 'shopgarage' | 'shopdealer';
-/** `detour`: gelbes Umleitungsschild, Text 'l', 'r' oder 's' = Pfeil links, rechts, geradeaus; `accident`: Warndreieck mit Zusatz „Unfall“. */
-export type LabelStyle = 'street' | 'number' | 'poster' | 'speed' | 'work' | 'closed' | 'police' | 'warn' | 'andreas' | 'parking' | 'track' | 'ground' | 'detour' | 'accident' | 'yield' | 'priority' | 'roundabout' | 'crossing' | ShopStyle;
+/**
+ * Text 'l', 'r', 's' = links, rechts, geradeaus bei `detour` (Umleitung), `turn` (vorgeschriebene Fahrtrichtung, auch kombiniert), `oneway` und `bake`;
+ * `guide`: Wegweiserzeile „Richtung:Ziel“; `plate`: Zusatzzeichen mit freiem Text; `barrier`: Feld einer rot-weißen Schranke.
+ */
+export type LabelStyle = 'street' | 'number' | 'poster' | 'speed' | 'work' | 'closed' | 'police' | 'warn' | 'andreas' | 'parking' | 'track' | 'ground' | 'detour' | 'accident' | 'yield' | 'priority' | 'roundabout' | 'crossing' | 'nocars' | 'turn' | 'keepright' | 'oneway' | 'dead' | 'zone' | 'living' | 'rightfirst' | 'narrow' | 'plate' | 'barrier' | 'bake' | 'guide' | ShopStyle;
 export interface Label { x: number; y: number; z: number; /** Blickrichtung der Vorderseite (Normale = sin, cos) */ ry: number; w: number; h: number; text: string; style: LabelStyle; /** Kennung des Schildermasts (`Collider.sign`): verschwindet, wenn er umgefahren wird */ sign?: number }
 
-type AtlasName = 'wide' | 'sq' | 'shop';
+type AtlasName = 'wide' | 'sq' | 'shop' | 'guide';
 interface Atlas { cw: number; ch: number; cols: number; rows: number; canvas: HTMLCanvasElement | null; ctx: CanvasRenderingContext2D | null; tex: THREE.CanvasTexture | null; cells: Map<string, number> }
 const ATLAS: Record<AtlasName, Atlas> = {
   wide: { cw: 256, ch: 32, cols: 8, rows: 32, canvas: null, ctx: null, tex: null, cells: new Map() },
-  sq: { cw: 128, ch: 128, cols: 8, rows: 8, canvas: null, ctx: null, tex: null, cells: new Map() },
+  sq: { cw: 256, ch: 256, cols: 8, rows: 8, canvas: null, ctx: null, tex: null, cells: new Map() },
   shop: { cw: 256, ch: 64, cols: 4, rows: 16, canvas: null, ctx: null, tex: null, cells: new Map() },
+  guide: { cw: 512, ch: 80, cols: 2, rows: 24, canvas: null, ctx: null, tex: null, cells: new Map() },
 };
 const POSTER_BG = ['#c0392b', '#2471a3', '#1e8449', '#b9770e', '#7d3c98', '#17202a', '#d35400'];
 
-const atlasOf = (s: LabelStyle): AtlasName => (s === 'street' || s === 'number' || s === 'poster' ? 'wide' : s.startsWith('shop') ? 'shop' : 'sq');
+const atlasOf = (s: LabelStyle): AtlasName => (s === 'street' || s === 'number' || s === 'poster' ? 'wide' : s.startsWith('shop') ? 'shop' : s === 'guide' ? 'guide' : 'sq');
+/** Schilder mit grauer Rückseite (einseitig bedruckt); die übrigen liest man von beiden Seiten. */
+const ONE_SIDED = new Set<LabelStyle>(['speed', 'work', 'closed', 'police', 'warn', 'parking', 'detour', 'accident', 'yield', 'priority', 'roundabout', 'crossing', 'nocars', 'turn', 'keepright', 'oneway', 'dead', 'zone', 'living', 'rightfirst', 'narrow', 'plate', 'guide']);
 /** Leuchtet nachts (Plakate, Geschäftsschilder). */
 const glows = (s: LabelStyle) => s === 'poster' || s.startsWith('shop');
 
@@ -39,24 +46,11 @@ const hashStr = (s: string) => { let h = 7; for (let i = 0; i < s.length; i++) h
 type Ctx = CanvasRenderingContext2D;
 const poly = (c: Ctx, pts: [number, number][]) => { c.beginPath(); pts.forEach(([px, py], i) => (i ? c.lineTo(px, py) : c.moveTo(px, py))); c.closePath(); };
 
-/** Dreiecksschild (Spitze oben): weiß mit rotem Rand; Inhalt zeichnet `inner` (Koordinaten 0..128). */
-function triangleSign(c: Ctx, x: number, y: number, inner: (c: Ctx) => void) {
-  c.save(); c.translate(x, y);
-  poly(c, [[64, 6], [124, 114], [4, 114]]); c.fillStyle = '#c4281c'; c.fill();
-  poly(c, [[64, 26], [106, 104], [22, 104]]); c.fillStyle = '#fbfbf4'; c.fill();
-  c.lineJoin = 'round';
-  inner(c);
-  c.restore();
-}
-
 function drawSquare(c: Ctx, style: LabelStyle, text: string, x: number, y: number) {
   const cx = x + 64, cy = y + 64;
   c.textAlign = 'center'; c.textBaseline = 'middle';
-  if (style === 'speed') { // Tempolimit: weiße Scheibe, roter Ring
-    c.beginPath(); c.arc(cx, cy, 60, 0, Math.PI * 2); c.fillStyle = '#c4281c'; c.fill();
-    c.beginPath(); c.arc(cx, cy, 44, 0, Math.PI * 2); c.fillStyle = '#fbfbf4'; c.fill();
-    c.fillStyle = '#15171a'; c.font = `800 ${text.length > 2 ? 40 : 54}px sans-serif`; c.fillText(text, cx, cy + 3, 76);
-  } else if (style === 'ground' && text.startsWith('arrow:')) { // Richtungspfeil auf der Fahrspur (l/s/r, world/roadMarks.ts); Zelle wird auf 1,5 × 5 m gestreckt
+  if (SIGNS[style]) SIGNS[style](c, text);
+  else if (style === 'ground' && text.startsWith('arrow:')) { // Richtungspfeil auf der Fahrspur (l/s/r, world/roadMarks.ts); Zelle wird auf 1,5 × 5 m gestreckt
     const t = text.slice(6);
     c.fillStyle = c.strokeStyle = '#e6e4dc'; c.lineWidth = 20;
     c.beginPath(); c.moveTo(cx, y + 128); c.lineTo(cx, y + (t.includes('s') ? 46 : 70)); c.stroke();
@@ -73,33 +67,6 @@ function drawSquare(c: Ctx, style: LabelStyle, text: string, x: number, y: numbe
     c.fillStyle = '#14305c'; c.fillRect(x + 9, y + 9, 110, 110);
     c.fillStyle = '#fbfbf4'; c.font = '700 22px sans-serif'; c.fillText('GLEIS', cx, y + 32, 96);
     c.font = '800 76px sans-serif'; c.fillText(text, cx, cy + 14, 90);
-  } else if (style === 'yield') { // Vorfahrt achten: Dreieck mit der Spitze unten, roter Rand
-    poly(c, [[x + 3, y + 16], [x + 125, y + 16], [cx, y + 124]]); c.fillStyle = '#c4281c'; c.fill();
-    poly(c, [[x + 28, y + 33], [x + 100, y + 33], [cx, y + 98]]); c.fillStyle = '#fbfbf4'; c.fill();
-  } else if (style === 'priority') { // Vorfahrtstraße: gelbe Raute mit weißem und schwarzem Rand
-    const dia = (r: number, col: string) => { poly(c, [[cx, cy - r], [cx + r, cy], [cx, cy + r], [cx - r, cy]]); c.fillStyle = col; c.fill(); };
-    c.lineJoin = 'round'; dia(62, '#15171a'); dia(58, '#fbfbf4'); dia(46, '#15171a'); dia(43, '#f2c200');
-  } else if (style === 'roundabout') { // Kreisverkehr: blaue Scheibe, drei weiße Pfeile im Kreis
-    c.beginPath(); c.arc(cx, cy, 61, 0, Math.PI * 2); c.fillStyle = '#fbfbf4'; c.fill();
-    c.beginPath(); c.arc(cx, cy, 56, 0, Math.PI * 2); c.fillStyle = '#1f5fbf'; c.fill();
-    c.strokeStyle = '#fbfbf4'; c.fillStyle = '#fbfbf4'; c.lineWidth = 9; c.lineCap = 'butt';
-    for (let k = 0; k < 3; k++) {
-      const a0 = -Math.PI / 2 + k * (Math.PI * 2 / 3), a1 = a0 + 1.55; // Uhrzeigersinn
-      c.beginPath(); c.arc(cx, cy, 30, a0, a1); c.stroke();
-      const hx = cx + Math.cos(a1) * 30, hz = cy + Math.sin(a1) * 30, tx = -Math.sin(a1), tz = Math.cos(a1), nx = Math.cos(a1), nz = Math.sin(a1);
-      poly(c, [[hx + tx * 17, hz + tz * 17], [hx + nx * 15, hz + nz * 15], [hx - nx * 15, hz - nz * 15]]); c.fill();
-    }
-  } else if (style === 'crossing') { // Fußgängerüberweg: blaues Quadrat, weißes Dreieck, Fußgänger
-    c.fillStyle = '#fbfbf4'; c.fillRect(x + 3, y + 3, 122, 122); c.fillStyle = '#1f5fbf'; c.fillRect(x + 8, y + 8, 112, 112);
-    poly(c, [[cx, y + 22], [x + 108, y + 100], [x + 20, y + 100]]); c.fillStyle = '#fbfbf4'; c.fill();
-    c.fillStyle = '#15171a'; c.strokeStyle = '#15171a'; c.lineWidth = 6; c.lineCap = 'round';
-    c.beginPath(); c.arc(cx - 2, y + 54, 6, 0, Math.PI * 2); c.fill();
-    c.beginPath(); c.moveTo(cx - 2, y + 62); c.lineTo(cx - 6, y + 80); c.lineTo(cx - 14, y + 94); c.moveTo(cx - 6, y + 80); c.lineTo(cx + 3, y + 94); c.moveTo(cx - 2, y + 66); c.lineTo(cx + 12, y + 76); c.stroke();
-    c.fillStyle = '#15171a'; c.fillRect(x + 30, y + 108, 68, 5);
-  } else if (style === 'parking') { // blaues Parkplatzschild mit weißem P
-    c.fillStyle = '#fbfbf4'; c.fillRect(x + 4, y + 4, 120, 120);
-    c.fillStyle = '#1f5fbf'; c.fillRect(x + 10, y + 10, 108, 108);
-    c.fillStyle = '#fbfbf4'; c.font = '800 88px sans-serif'; c.fillText('P', cx, cy + 5);
   } else if (style === 'andreas') { // Andreaskreuz: zwei gekreuzte weiße Balken mit rotem Rand (Bahnübergang)
     c.save(); c.translate(cx, cy);
     for (const ang of [Math.PI / 4, -Math.PI / 4]) {
@@ -107,40 +74,6 @@ function drawSquare(c: Ctx, style: LabelStyle, text: string, x: number, y: numbe
     }
     c.fillStyle = '#fbfbf4'; c.fillRect(-9, -9, 18, 18); // Mitte ohne Rahmenlinien
     c.restore();
-  } else if (style === 'closed') { // Einfahrt verboten: roter Kreis mit weißem Balken
-    c.beginPath(); c.arc(cx, cy, 60, 0, Math.PI * 2); c.fillStyle = '#c4281c'; c.fill();
-    c.fillStyle = '#fbfbf4'; c.fillRect(cx - 40, cy - 9, 80, 18);
-  } else if (style === 'police') { // Achteck: STOPP / POLIZEI
-    const pts: [number, number][] = []; for (let k = 0; k < 8; k++) { const a = Math.PI / 8 + (k * Math.PI) / 4; pts.push([cx + Math.cos(a) * 62, cy + Math.sin(a) * 62]); }
-    poly(c, pts); c.fillStyle = '#fbfbf4'; c.fill();
-    const pts2 = pts.map(([px, py]) => [cx + (px - cx) * 0.9, cy + (py - cy) * 0.9] as [number, number]);
-    poly(c, pts2); c.fillStyle = '#b3261e'; c.fill();
-    c.fillStyle = '#fbfbf4'; c.font = '800 36px sans-serif'; c.fillText('STOPP', cx, cy - 8, 92);
-    c.fillStyle = '#9fc4ff'; c.font = '700 17px sans-serif'; c.fillText('POLIZEI', cx, cy + 24, 86);
-  } else if (style === 'detour') { // Umleitung: gelbe Tafel, schwarzer Rand, Schrift und Pfeil
-    c.fillStyle = '#15171a'; c.fillRect(x + 4, y + 14, 120, 100);
-    c.fillStyle = '#f2c200'; c.fillRect(x + 9, y + 19, 110, 90);
-    c.fillStyle = '#15171a'; c.font = '800 21px sans-serif'; c.fillText('UMLEITUNG', cx, y + 38, 104);
-    c.save(); c.translate(cx, y + 76); c.rotate(text === 'l' ? Math.PI : text === 's' ? -Math.PI / 2 : 0);
-    c.fillRect(-30, -7, 38, 14); poly(c, [[6, -19], [32, 0], [6, 19]]); c.fill(); // Pfeil nach rechts, gedreht
-    c.restore();
-  } else if (style === 'accident') { // Gefahrstelle mit Zusatzschild „Unfall“
-    c.save(); c.translate(x + 18, y); c.scale(0.72, 0.72); triangleSign(c, 0, 0, (k) => { k.fillStyle = '#15171a'; k.fillRect(60, 46, 9, 34); k.beginPath(); k.arc(64.5, 92, 5.5, 0, Math.PI * 2); k.fill(); }); c.restore();
-    c.fillStyle = '#15171a'; c.fillRect(x + 14, y + 88, 100, 36);
-    c.fillStyle = '#fbfbf4'; c.fillRect(x + 17, y + 91, 94, 30);
-    c.fillStyle = '#15171a'; c.font = '800 21px sans-serif'; c.fillText('UNFALL', cx, y + 107, 88);
-  } else if (style === 'warn') { // Gefahrstelle: Dreieck mit Ausrufezeichen
-    triangleSign(c, x, y, (k) => { k.fillStyle = '#15171a'; k.fillRect(60, 46, 9, 34); k.beginPath(); k.arc(64.5, 92, 5.5, 0, Math.PI * 2); k.fill(); });
-  } else { // work: Baustelle, Arbeiter mit Schaufel
-    triangleSign(c, x, y, (k) => {
-      k.fillStyle = '#15171a'; k.strokeStyle = '#15171a'; k.lineWidth = 4.5;
-      k.beginPath(); k.arc(58, 52, 6, 0, Math.PI * 2); k.fill(); // Kopf
-      k.beginPath(); k.moveTo(58, 59); k.lineTo(54, 80); k.lineTo(44, 98); k.moveTo(54, 80); k.lineTo(63, 98); k.stroke(); // Körper und Beine
-      k.beginPath(); k.moveTo(58, 62); k.lineTo(74, 74); k.stroke(); // Arm
-      k.lineWidth = 3.5; k.beginPath(); k.moveTo(70, 70); k.lineTo(84, 96); k.stroke(); // Stiel
-      poly(k, [[78, 96], [92, 96], [88, 104], [74, 104]]); k.fill(); // Schaufel
-      poly(k, [[86, 96], [112, 96], [100, 84]]); k.fill(); // Erdhaufen
-    });
   }
 }
 
@@ -196,15 +129,15 @@ function cellFor(style: LabelStyle, text: string): [number, number, number, numb
     c.beginPath(); c.rect(x, y, a.cw, a.ch); c.clip();
     c.clearRect(x, y, a.cw, a.ch);
     const an = atlasOf(style);
-    if (an === 'sq') drawSquare(c, style, text, x, y);
+    if (an === 'sq') { c.translate(x, y); c.scale(a.cw / 128, a.ch / 128); drawSquare(c, style, text, 0, 0); }
+    else if (an === 'guide') { c.translate(x, y); drawGuide(c, text, a.cw, a.ch); }
     else if (an === 'shop') drawShop(c, style, text, x, y);
     else {
       const CW = a.cw, CH = a.ch;
       c.textAlign = 'center'; c.textBaseline = 'middle';
       if (style === 'street') {
-        c.fillStyle = '#143f78'; c.fillRect(x, y, CW, CH);
-        c.strokeStyle = '#f2f2ec'; c.lineWidth = 3; c.strokeRect(x + 3, y + 3, CW - 6, CH - 6);
-        c.fillStyle = '#f2f2ec'; c.font = '700 20px sans-serif';
+        plate(c, x, y, CW, CH, 5, '#f4f4ee'); plate(c, x + 2, y + 2, CW - 4, CH - 4, 4, '#123c7c');
+        c.fillStyle = '#f4f4ee'; c.font = `600 23px ${SIGN_FONT}`;
       } else if (style === 'number') {
         c.fillStyle = '#f2f1ea'; c.fillRect(x, y, CW, CH);
         c.strokeStyle = '#b3261e'; c.lineWidth = 3; c.strokeRect(x + 2, y + 2, CW - 4, CH - 4);
@@ -234,15 +167,20 @@ function materialFor(an: AtlasName, glow: boolean) {
   if (glow) { m.emissive = new THREE.Color(0xffffff); m.emissiveMap = a.tex; }
   m.onBeforeCompile = (shader) => {
     shader.vertexShader = shader.vertexShader
-      .replace('#include <common>', '#include <common>\nattribute vec4 aRect;\nvarying vec4 vRect;')
+      .replace('#include <common>', '#include <common>\nattribute vec4 aRect;\nvarying vec4 vRect;\nvarying vec2 vSign;')
       // Leuchtbild mit denselben Atlas-Koordinaten, sonst leuchtet nachts der ganze Atlas gestaucht auf dem Schild
-      .replace('#include <uv_vertex>', '#include <uv_vertex>\nvRect = aRect;\nvMapUv = uv * aRect.zw + aRect.xy;\n#ifdef USE_EMISSIVEMAP\nvEmissiveMapUv = vMapUv;\n#endif');
+      .replace('#include <uv_vertex>', '#include <uv_vertex>\nvRect = vec4(aRect.xyz, abs(aRect.w));\nvMapUv = uv * vRect.zw + vRect.xy;\nvSign = vec2(step(aRect.w, 0.0), 1.0 - abs(normalize(instanceMatrix[2].xyz).y));\n#ifdef USE_EMISSIVEMAP\nvEmissiveMapUv = vMapUv;\n#endif');
     // Rückseite: Schrift innerhalb des Atlasfelds zurückspiegeln, sonst liest man sie von hinten spiegelverkehrt
     shader.fragmentShader = shader.fragmentShader
-      .replace('#include <common>', '#include <common>\nvarying vec4 vRect;\nvec2 labelUv(vec2 u) { return gl_FrontFacing ? u : vec2(2.0 * vRect.x + vRect.z - u.x, u.y); }')
-      .replace('#include <map_fragment>', '#ifdef USE_MAP\ndiffuseColor *= texture2D(map, labelUv(vMapUv));\n#endif')
+      .replace('#include <common>', '#include <common>\nvarying vec4 vRect;\nvarying vec2 vSign;\nvec2 labelUv(vec2 u) { return gl_FrontFacing || vSign.x > 0.5 ? u : vec2(2.0 * vRect.x + vRect.z - u.x, u.y); }')
+      .replace('#include <map_fragment>', '#ifdef USE_MAP\nvec4 signTex = texture2D(map, labelUv(vMapUv));\nif (vSign.x > 0.5 && !gl_FrontFacing) signTex.rgb = vec3(0.3, 0.32, 0.34);\ndiffuseColor *= signTex;\n#endif')
       .replace('#include <emissivemap_fragment>', '#ifdef USE_EMISSIVEMAP\ntotalEmissiveRadiance *= texture2D(emissiveMap, labelUv(vEmissiveMapUv)).rgb;\n#endif');
-    if (glow) {
+    if (!glow) { // Reflexfolie: Schilder bleiben nachts lesbar (Bodenschrift und Rückseiten nicht), auf Abstand schwächer
+      shader.uniforms.uNight = nightUniform;
+      shader.fragmentShader = shader.fragmentShader
+        .replace('#include <common>', '#include <common>\nuniform float uNight;')
+        .replace('#ifdef USE_EMISSIVEMAP', `if (gl_FrontFacing || vSign.x < 0.5) totalEmissiveRadiance += diffuseColor.rgb * uNight * vSign.y * mix(0.34, 0.12, smoothstep(15.0, 90.0, length(vViewPosition)));\n#ifdef USE_EMISSIVEMAP`);
+    } else {
       shader.uniforms.uNight = nightUniform;
       shader.fragmentShader = shader.fragmentShader
         .replace('#include <common>', '#include <common>\nuniform float uNight;')
@@ -267,7 +205,7 @@ export function labelRotation(l: Pick<Label, 'ry' | 'style'>, q = new THREE.Quat
 export function buildLabelMeshes(labels: Label[]): THREE.InstancedMesh[] {
   const out: THREE.InstancedMesh[] = [];
   if (typeof document === 'undefined') return out;
-  for (const an of ['wide', 'sq', 'shop'] as AtlasName[]) {
+  for (const an of ['wide', 'sq', 'shop', 'guide'] as AtlasName[]) {
     for (const glow of [false, true]) {
       const list = labels.filter((l) => atlasOf(l.style) === an && glows(l.style) === glow);
       if (!list.length) continue;
@@ -279,7 +217,9 @@ export function buildLabelMeshes(labels: Label[]): THREE.InstancedMesh[] {
         labelRotation(l, q);
         mtx.compose(new THREE.Vector3(l.x, l.y, l.z), q, new THREE.Vector3(l.w, l.h, 1));
         mesh.setMatrixAt(i, mtx);
-        rect.set(cellFor(l.style, l.text), i * 4);
+        const cell = cellFor(l.style, l.text);
+        if (ONE_SIDED.has(l.style)) cell[3] = -cell[3]; // Vorzeichen der Höhe = graue Rückseite (Shader)
+        rect.set(cell, i * 4);
       });
       geo.setAttribute('aRect', new THREE.InstancedBufferAttribute(rect, 4));
       if (list.some((l) => l.sign !== undefined)) mesh.userData.signs = list.map((l) => l.sign ?? -1); // je Instanz: Schildermast (ChunkManager.smashProps)

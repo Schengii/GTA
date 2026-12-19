@@ -1112,6 +1112,12 @@ export function patchPropMaterial(mat: THREE.MeshLambertMaterial) {
       col = mix(col, vec3(0.12), step(0.12, pv) * step(pv, 0.3) * step(0.15, pu) * step(pu, 0.85) * step(0.45, fract((pv - 0.12) * 16.7)) * 0.7);
       diffuseColor.rgb = mix(col, vec3(0.85, 0.82, 0.74), step(0.94, abs(pu - 0.5) * 2.0));
     }
+    if (abs(vBS.x - 0.42) < 0.004 && abs(vBS.y - 0.75) < 0.004) { // Leitkegel (0,42 x 0,75): schwarzer Gummifuß, zwei Reflexbänder
+      float ky = (vWPos.y - vBC.y) / 0.75, band = step(0.38, ky) * step(ky, 0.55) + step(0.68, ky) * step(ky, 0.83);
+      diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.86), band);
+      diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.02), step(ky, 0.085));
+      gGlow += diffuseColor.rgb * band * uNight * 0.2;
+    }
     if (vWN.y > 0.7 && min(vBS.x, vBS.z) > 2.0) {
       float lum = dot(diffuseColor.rgb, vec3(0.2126, 0.7152, 0.0722));
       diffuseColor.rgb *= min(1.0, (0.34 + 0.22 * smoothstep(0.34, 1.0, lum)) / max(lum, 0.01)); // 0,34 entspricht etwa dem Gehweg
