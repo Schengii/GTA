@@ -2,19 +2,21 @@ import { test } from '@playwright/test';
 
 /**
  * Messlauf Feuerwehr-Anfahrt (kein Test mit Prüfung): 3 Startwerte × 8 Orte × 8 Läufe, je ein brennendes Wrack.
- * Läuft nur über `npm run measure:dispatch` (playwright.config.ts schließt die Datei sonst aus), Dauer rund 7 Minuten.
+ * Läuft nur über `npm run measure:dispatch` (playwright.config.ts schließt die Datei sonst aus), parallel rund zwei Minuten.
  * Ausgabe: Ankunftszeiten (Median, P90, Maximum) und Sprünge (Umsetzen oder harter Sprung bei FINAL_LIMIT).
  * Vergleichswerte (2026-12-02, PLAN F2): vor RELOCATE_CUTOFF 4,7 % Läufe mit Sprung, 17 Sprünge, 7 doppelt;
  * danach 3,6 %, 7 Sprünge, 0 doppelt; Median 15 s, Maximum 42 s.
  * Mit Neuplanung bei verpasster Abbiegung (MISS_REPLAN in traffic/autodrive.ts): 2,1 %, 4 Sprünge, Median 15,0 s, P90 22,6 s, Maximum 38,1 s.
  */
 const SPOTS: [string, number, number][] = [['Mitte', 55, 55], ['West', -300, -250], ['Ost', 300, 200], ['Nord-West', -150, 350], ['Süd-Ost', 450, -120], ['Süd-West', -250, -100], ['Nord', 50, 400], ['Nord-Ost', 250, 380]];
-const SEEDS = [1, 2, 3], RUNS = 8;
+const SEEDS = [1, 2, 3], RUNS = Number((globalThis as { process?: { env: Record<string, string | undefined> } }).process?.env.MESS_RUNS ?? 8); // schneller Zwischenstand: MESS_RUNS=2
 
 interface Run { seed: number; spot: string; arrival: number | null; jumps: number }
 const all: Run[] = [];
 
-for (const seed of SEEDS) test(`Feuerwehr-Messung Startwert ${seed}`, async ({ page }) => {
+/** Unabhängige Teile (je Startwert die Orte in Vierergruppen), damit der Messlauf parallel in rund zwei Minuten fertig ist. */
+const PARTS = SEEDS.flatMap((seed) => [0, 4].map((from) => ({ seed, from })));
+for (const { seed, from } of PARTS) test(`Feuerwehr-Messung Startwert ${seed}, Orte ab ${from}`, async ({ page }) => {
   test.setTimeout(900_000);
   await page.goto(`/?seed=${seed}&norender&manual`);
   await page.waitForFunction(() => !!(window as any).__game);
@@ -41,14 +43,15 @@ for (const seed of SEEDS) test(`Feuerwehr-Messung Startwert ${seed}`, async ({ p
         if (c.phase === 'serve') { arrival = t; break; }
       }
       out.push({ spot, arrival, jumps });
-      for (let i = 0; i < 4000 && g.dispatch.calls.length; i++) { g.step(0.05); const c = g.dispatch.calls[0]; if (c && c.phase === 'serve') g.tp(c.r.v.x + 8, c.r.v.z, 0); }
+      for (const c of [...g.dispatch.calls]) { const w = c.r.v; g.dispatch.release(w); g.scene.remove(w.group); g.vehicles.splice(g.vehicles.indexOf(w), 1); } // Rückfahrt gehört nicht zur Messung
     }
     return out;
-  }, { SPOTS, RUNS });
+  }, { SPOTS: SPOTS.slice(from, from + 4), RUNS });
   all.push(...res.map((r) => ({ seed, ...r })));
 });
 
 test.afterAll(() => {
+  for (const r of all) console.log('LAUF ' + JSON.stringify(r)); // je Arbeitsprozess; Gesamtauswertung über alle Zeilen: scripts/messung-auswerten.mjs
   const started = all.filter((r) => r.jumps >= 0), arr = started.filter((r) => r.arrival !== null).map((r) => r.arrival!).sort((a, b) => a - b);
   const q = (p: number) => arr[Math.floor(p * (arr.length - 1))] ?? NaN;
   const jumped = started.filter((r) => r.jumps > 0);

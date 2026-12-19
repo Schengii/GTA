@@ -1,48 +1,52 @@
 /**
- * Feste Hindernisse für den KI-Verkehr (Masten, Poller, Leitkegel mit Kollision, Straßenmöbel, die auf die Fahrbahn ragen):
- * vorausschauen, wenn möglich seitlich vorbeifahren, sonst davor anhalten. Rein, ohne Szene testbar.
+ * Hindernisse im Fahrweg des KI-Verkehrs (rein, ohne Szene testbar): seitlicher Versatz zum Vorbeifahren, freie Gegenspur und
+ * Absperrungen ohne eigene Kollision (Leitkegel, Flatterband, Gitter).
  *
- * Seitenachse wie in `TrafficAI`: lx > 0 liegt rechts (bei Blick nach +z also Richtung -x).
+ * Versatz: positiv = rechts der eigenen Spurmitte.
  */
-export type Blocked = (x: number, z: number) => boolean;
+export interface Hazard { x: number; z: number; r: number }
+/** Aufgestellte Absperrungen je Besitzer (`CordonBuild`, Straßensperre, Bautrupp): Zivilautos fahren außen herum oder halten davor. */
+export const roadHazards = new Map<object, Hazard[]>();
 
-/** Schrittweite der Abtastung (m). */
-const STEP = 1.2;
-/** Seitliche Versätze für das Vorbeifahren: nur links (Gegenspur), rechts liegt der Gehweg mit Passanten. */
-export const PASS_OFFSETS = [-2.4, -3.4] as const;
-
-/** Abstand vom Fahrzeugmittelpunkt bis zum ersten blockierten Punkt auf der Linie in Richtung `h` (ab `front`, bis `look`), sonst Infinity. */
-export function scanAhead(blocked: Blocked, x: number, z: number, h: number, front: number, look: number): number {
-  const s = Math.sin(h), c = Math.cos(h);
-  for (let d = front; d <= look; d += STEP) if (blocked(x + s * d, z + c * d)) return d;
-  return Infinity;
+export function hazardAt(x: number, z: number, pad: number): boolean {
+  for (const list of roadHazards.values()) for (const h of list) if (Math.abs(h.x - x) < h.r + pad && Math.hypot(h.x - x, h.z - z) < h.r + pad) return true;
+  return false;
 }
 
-/**
- * Seitlicher Versatz, auf dem die Strecke bis `dist + clear` frei ist (Einscheren schräg bis auf den Versatz am Hindernis, dann
- * parallel daran vorbei), oder null. Die Prüfung beginnt hinter der Fahrzeugfront.
- */
-export function passOffset(blocked: Blocked, x: number, z: number, h: number, front: number, dist: number, clear = 5): number | null {
-  const s = Math.sin(h), c = Math.cos(h), lx = -c, lz = s; // Seitenachse (rechts positiv)
-  for (const off of PASS_OFFSETS) {
-    let ok = true;
-    for (let d = front; d <= dist + clear && ok; d += STEP) {
-      const k = Math.min(1, (d - front) / Math.max(1, dist - front)); // schräg auf den Versatz
-      const o = off * Math.max(0.35, k);
-      if (blocked(x + s * d + lx * o, z + c * d + lz * o)) ok = false;
-    }
-    if (ok) return off;
-  }
+/** Versuchte Versätze: erst knapp neben der Spurmitte, dann links vorbei, zuletzt weit in die Gegenspur. */
+export const SHIFTS = [0.5, -0.5, 0.9, -0.9, 1.4, -1.4, -2, 2, -2.7, 2.6, -3.4, -4.2, -5, -5.8] as const;
+
+/** Grenzen des Versatzes auf der Straße: halbe Fahrbahn, Spurmitte, Mittelstreifen, Einbahnstraße. `soft`: ab hier braucht man die Gegenspur. */
+export function shiftLimits(half: number, lane: number, width: number, median: boolean) {
+  const w = width / 2;
+  return { max: half - w - 0.2 - lane, min: (median ? 1 + w : -(half - w - 0.3)) - lane, soft: w - 0.1 - lane };
+}
+
+/** Meter Fahrstrecke je Meter Seitenversatz beim Spurwechsel. */
+export const SHIFT_RATE = 0.38;
+/** Versatz nach `s` m Fahrt auf dem Weg von `now` nach `goal`. */
+export const shiftAt = (now: number, goal: number, s: number) => now + Math.max(-s * SHIFT_RATE, Math.min(s * SHIFT_RATE, goal - now));
+
+/** Erster Versatz innerhalb der Grenzen, auf dem der Weg frei ist (`free` prüft die ganze Strecke samt Einscheren); sonst null. */
+export function pickShift(free: (shift: number) => boolean, lim: { min: number; max: number }): number | null {
+  for (const s of SHIFTS) if (s <= lim.max && s >= lim.min && free(s)) return s;
   return null;
 }
 
-/** Zielpunkt für das Vorbeifahren: neben dem Hindernis (Versatz `off`) und ein Stück dahinter. */
-export function passTarget(ox: number, oz: number, h: number, off: number, beyond = 4) {
-  const s = Math.sin(h), c = Math.cos(h);
-  return { x: ox + s * beyond - c * off, z: oz + c * beyond + s * off };
-}
-
-/** Liegt der Punkt (ox, oz) schon hinter dem Wagen (Längsabstand kleiner als `-back`)? */
-export function passedPoint(x: number, z: number, h: number, ox: number, oz: number, back: number) {
-  return (ox - x) * Math.sin(h) + (oz - z) * Math.cos(h) < -back;
+interface Mover { x: number; z: number; vx: number; vz: number; spec: { length: number } }
+/**
+ * Ist die Gegenspur lange genug frei, um `dist` m weit an einem Hindernis vorbeizufahren (Dauer `time` s)? `lat` = Abstand der eigenen
+ * Wagenmitte rechts der Straßenmitte, `half` = halbe Fahrbahn.
+ */
+export function oncomingFree(v: Mover, d: { dx: number; dz: number }, lat: number, half: number, dist: number, time: number, others: readonly Mover[]): boolean {
+  for (const o of others) {
+    if (o === v) continue;
+    const rx = o.x - v.x, rz = o.z - v.z, along = rx * d.dx + rz * d.dz;
+    if (along < -2 || along > 130) continue;
+    const side = lat - rx * d.dz + rz * d.dx; // Lage des anderen rechts der Straßenmitte
+    if (side > 0.4 || side < -half - 1) continue;
+    const closing = -(o.vx * d.dx + o.vz * d.dz);
+    if (closing > 0.5 && along - o.spec.length / 2 < dist + closing * time + 6) return false;
+  }
+  return true;
 }

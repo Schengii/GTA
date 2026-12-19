@@ -1,8 +1,8 @@
 import { CELL } from '../world/dims';
 import { stopName } from '../world/names';
-import { exitsFor, segmentFrom } from '../world/network';
+import { laneOutOf, segmentFrom } from '../world/network';
 import { ZOB_BUS_STOPS } from '../world/busStation';
-import { busLoopDir, intersectionCenter, laneOffset, type BusLoop } from './trafficAI';
+import { busLoopDir, exitsAt, intersectionCenter, laneOffset, type BusLoop } from './trafficAI';
 
 /**
  * Buslinien (rein): Jede Linie ist ein Rundkurs über Straßenabschnitte (`BusLoop`) mit festen Haltestellen in Fahrtrichtung.
@@ -59,7 +59,7 @@ export function loopDrivable(L: BusLoop): boolean {
   const E = loopEdges(L);
   return E.every((e, k) => {
     const t = segmentFrom(e.i, e.j, e.dx, e.dz).type, p = E[(k + E.length - 1) % E.length];
-    return t !== 'deadend' && t !== 'closed' && exitsFor(e.i, e.j, p.dx, p.dz).some(([dx, dz]) => dx === e.dx && dz === e.dz);
+    return t !== 'deadend' && t !== 'closed' && exitsAt(e.i, e.j, { dx: p.dx, dz: p.dz }).some((q) => q.dx === e.dx && q.dz === e.dz);
   });
 }
 
@@ -68,7 +68,7 @@ export const loopLength = (L: BusLoop) => loopEdgeCount(L) * CELL;
 /** Punkt auf der rechten Spur bei Bogenlänge s, Fahrtrichtung, nächste Kreuzung und Reststrecke bis dahin. */
 export function loopPoint(L: BusLoop, s: number) {
   const len = loopLength(L), r = ((s % len) + len) % len, e = Math.min(loopEdgeCount(L) - 1, Math.floor(r / CELL)), u = r - e * CELL;
-  const ed = loopEdges(L)[e], c = intersectionCenter(ed.i, ed.j), o = laneOffset({ dx: ed.dx, dz: ed.dz });
+  const ed = loopEdges(L)[e], c = intersectionCenter(ed.i, ed.j), o = laneOffset(ed, laneOutOf(ed.i, ed.j, ed.dx, ed.dz));
   return {
     x: c.x + ed.dx * u + o.x, z: c.z + ed.dz * u + o.z, dx: ed.dx, dz: ed.dz, heading: Math.atan2(ed.dx, ed.dz),
     next: { x: c.x + ed.dx * CELL, z: c.z + ed.dz * CELL }, rest: CELL - u,
@@ -79,7 +79,7 @@ export function loopPoint(L: BusLoop, s: number) {
 export function loopArc(L: BusLoop, x: number, z: number): { s: number; lat: number } {
   let best = { s: 0, lat: Infinity };
   loopEdges(L).forEach((ed, e) => {
-    const c = intersectionCenter(ed.i, ed.j), o = laneOffset({ dx: ed.dx, dz: ed.dz }), rx = x - c.x - o.x, rz = z - c.z - o.z;
+    const c = intersectionCenter(ed.i, ed.j), o = laneOffset(ed, laneOutOf(ed.i, ed.j, ed.dx, ed.dz)), rx = x - c.x - o.x, rz = z - c.z - o.z;
     const along = rx * ed.dx + rz * ed.dz, lat = Math.abs(rx * ed.dz - rz * ed.dx), over = Math.max(0, -along, along - CELL);
     const cost = lat + over;
     if (cost < best.lat) best = { s: e * CELL + Math.max(0, Math.min(CELL, along)), lat: cost };
@@ -91,7 +91,7 @@ export function loopArc(L: BusLoop, x: number, z: number): { s: number; lat: num
 export function stopsOnLoop(L: BusLoop, all: readonly RawStop[]): LineStop[] {
   const out: LineStop[] = [];
   loopEdges(L).forEach((ed, e) => {
-    const c = intersectionCenter(ed.i, ed.j), o = laneOffset({ dx: ed.dx, dz: ed.dz });
+    const c = intersectionCenter(ed.i, ed.j), o = laneOffset(ed, laneOutOf(ed.i, ed.j, ed.dx, ed.dz));
     for (const st of all) {
       if (st.dx !== ed.dx || st.dz !== ed.dz) continue;
       const rx = st.x - c.x - o.x, rz = st.z - c.z - o.z, along = rx * ed.dx + rz * ed.dz, lat = Math.abs(rx * ed.dz - rz * ed.dx);

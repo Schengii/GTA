@@ -1,5 +1,13 @@
 # Changelog
 
+## Verkehr fährt vorausschauend
+- Alle Wagen fahren mittig in ihrer Spur, auch auf schmalen Nebenstraßen und Landstraßen (bisher ragten sie dort in den Randstreifen), und biegen auf einem sauberen Bogen ab statt über die Gehwegecke. Busse und LKW schlagen dafür weiter ein und fahren Kurven langsamer.
+- Hindernisse: Wagen weichen Wracks, Pannen, haltenden Bussen, Bäumen und Absperrungen mit Blinker aus, in die Gegenspur nur bei freier Bahn. Sonst warten sie; ist die Straße ganz zu, wenden sie in mehreren Zügen.
+- Vorfahrt: rechts vor links, Hauptstraße vor Nebenstraße, Linksabbieger warten, Kreuzungen bleiben bei Stau frei, der Mini-Kreisverkehr wird umfahren.
+- Blaulicht: nur wer wirklich im Weg ist, fährt rechts ran. Einsatzwagen und Streifen nutzen die Rettungsgasse auf der eigenen Seite und sind dadurch schneller am Ziel.
+- Leitkegel, Flatterband, Straßensperren und Baustellen werden umfahren; bei Nässe fahren alle langsamer.
+- Behoben: Auf Überführungen bogen Wagen gegen die Brüstung ab oder steckten unter der Brücke fest.
+
 ## Innenhöfe und Rückfassaden
 - Hauswände zum Hof zeigen Rückseiten statt Schaufenster: Stahltüren, vergitterte Fenster, Rolltore, Lüftungsgitter, Fallrohre, Plakatreste, Graffiti, Moos und Schmutz am Sockel.
 - Höfe mit Mülltonnen, Containern, Fahrrädern, Paletten, Bänken und Blumenkübeln (mit Hindernissen, Durchgang bleibt frei), Feuertreppen, Abluftrohren, Wäscheleinen und Hofbäumen im Beet.

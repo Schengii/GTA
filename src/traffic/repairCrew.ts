@@ -5,6 +5,7 @@ import { Vehicle, VEHICLE_SPECS, type VehicleSpec } from '../vehicles/vehicle';
 import { groundHeight } from '../world/city';
 import type { ChunkManager } from '../world/chunkManager';
 import { driveRoute } from './autodrive';
+import { roadHazards } from './obstacleAvoid';
 import { addAmber, spawnOnRoad, type Responder } from './responder';
 
 /** Orangefarbener Baustellenwagen des Bautrupps. */
@@ -63,6 +64,7 @@ export class RepairCrew {
     if (restoreNow && !a.done) { a.job.restore(); a.done = true; }
     for (const w of a.workers) this.scene.remove(w.group);
     for (const c of a.cones) this.scene.remove(c);
+    roadHazards.delete(a.cones);
     this.remove(a.truck.v);
     this.active = null;
   }
@@ -124,6 +126,7 @@ export class RepairCrew {
         const x = jx + Math.sin(ang) * CONE_RING, z = jz + Math.cos(ang) * CONE_RING;
         m.position.set(x, groundHeight(x, z), z);
         this.scene.add(m); a.cones.push(m);
+        roadHazards.set(a.cones, a.cones.map((c) => ({ x: c.position.x, z: c.position.z, r: 0.35 })));
       }
       if (a.t >= SETUP_TIME) { a.phase = 'work'; a.t = 0; }
     } else if (a.phase === 'work') { // knien und arbeiten, Funken, dann steht die Laterne wieder
@@ -139,6 +142,7 @@ export class RepairCrew {
       if (a.t >= this.work) { a.phase = 'pack'; a.t = 0; for (const w of a.workers) w.crouch(0); }
     } else if (a.phase === 'pack') { // Kegel einsammeln, zurück zum Wagen
       const keep = Math.max(0, Math.ceil(CONES * (1 - a.t / PACK_TIME)));
+      if (keep === 0) roadHazards.delete(a.cones);
       while (a.cones.length > keep) { const m = a.cones.pop(); if (m) this.scene.remove(m); }
       let near = 0;
       for (const w of a.workers) if (walk(w, v.x, v.z, 3.2) < 1.8) near++;

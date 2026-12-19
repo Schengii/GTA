@@ -64,7 +64,7 @@ test('Unfallort mit mehreren Opfern: Einsatzwagen fahren geordnet an', async ({ 
     return r;
   };
   const runs: Awaited<ReturnType<typeof once>>[] = [];
-  for (let seed = 1; seed <= 9; seed++) runs.push(await once(seed));
+  for (let seed = 1; seed <= 9; seed += 3) runs.push(...await Promise.all([seed, seed + 1, seed + 2].map(once))); // je drei gleichzeitig: eigene Seiten, gleicher Ablauf
   const median = (k: 'maxSpeedNear' | 'jumps' | 'pushes' | 'overlap') => runs.map((r) => r[k]).sort((x, y) => x - y)[4];
   for (const r of runs) {
     expect(r.cleared).toBeGreaterThan(0); // beide Wracks abgeschleppt, beide Verletzten abgeholt

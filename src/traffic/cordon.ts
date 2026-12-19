@@ -1,3 +1,4 @@
+import { roadHazards } from './obstacleAvoid';
 import * as THREE from 'three';
 import { bakeGeometry, coneGeometry, kitMaterial } from '../render/trafficKit';
 import type { Human } from '../npc/human';
@@ -224,9 +225,12 @@ export class CordonBuild {
     if (stagger > 0) this.staggered = true; else this.covered[0] = this.covered[1] = this.length / 2;
   }
   private staggered = false;
+  private known = 0;
 
   /** Aufpopp-Animation, Band, Blinken. */
   update(dt: number) {
+    const placed = this.slots.filter((sl) => sl.placedAt !== null);
+    if (placed.length !== this.known) { this.known = placed.length; roadHazards.set(this, placed.map((sl) => ({ x: sl.x, z: sl.z, r: 0.5 }))); } // der Verkehr fährt außen herum
     this.clock += dt;
     if (this.staggered) { // Band folgt den schon stehenden Plätzen
       for (const k of [0, 1] as const) for (const sl of this.slots) if (sl.owner === k && sl.placedAt !== null && sl.placedAt <= this.clock) this.covered[k] = Math.max(this.covered[k], this.along(k, sl));
@@ -281,6 +285,7 @@ export class CordonBuild {
 
   /** Aus der Szene nehmen und eigene Materialien freigeben (Geometrien sind geteilt). */
   dispose() {
+    roadHazards.delete(this);
     this.group.removeFromParent();
     for (const o of [this.cones, this.posts, this.lamps]) { (o.material as THREE.Material).dispose(); o.dispose(); }
     this.halo.geometry.dispose(); (this.halo.material as THREE.Material).dispose();

@@ -4,7 +4,9 @@ import type { ChunkManager } from '../world/chunkManager';
 import { pickHeading } from '../npc/police';
 
 /** Zustand der einfachen Zielfahrt (Ausweichseite, Zeit ohne Fortschritt, Rückwärtsfahren). */
-export interface DriveState { side: number; stuckT: number; reverseT: number; /** Rückwärts-Versuche in Folge ohne freie Fahrt */ jams?: number }
+export interface DriveState { side: number; stuckT: number; reverseT: number; /** Rückwärts-Versuche in Folge ohne freie Fahrt und wo der erste war */ jams?: number; jamAt?: { x: number; z: number } }
+/** So weit (m) muss ein festgefahrener Wagen vom ersten Versuch wegkommen, bis er als frei gilt: Rangieren allein zählt nicht. */
+const JAM_FREE = 16;
 
 /** Verzögerung (m/s²), mit der ein Wagen vor dem Ziel einplant. */
 export const APPROACH_DECEL = 7;
@@ -43,7 +45,7 @@ const FOOTPRINT_MARGIN = 0.3;
 export function footprintFree(v: { x: number; z: number; spec: { width: number; length: number } }, heading: number, others: readonly Other[], x = v.x, z = v.z): boolean {
   const mine = bodyPoints(x, z, heading, v.spec);
   for (const o of others) {
-    if (o === v || Math.hypot(o.x - x, o.z - z) > (v.spec.length + o.spec.length) / 2 + 1) continue;
+    if (o === v || (o as { towedBy?: unknown }).towedBy === v || Math.hypot(o.x - x, o.z - z) > (v.spec.length + o.spec.length) / 2 + 1) continue;
     const min = 0.55 * (v.spec.width + o.spec.width) + FOOTPRINT_MARGIN;
     for (const [bx, bz] of bodyPoints(o.x, o.z, o.heading, o.spec)) for (const [ax, az] of mine) if (Math.hypot(ax - bx, az - bz) < min) return false;
   }
@@ -87,26 +89,28 @@ const angleDelta = (a: number, b: number) => Math.atan2(Math.sin(b - a), Math.co
  * damit die Ankunftsprüfungen der Aufrufer unverändert gelten. `nudgeOthers` (Standard `others`): Wagen, in die das Versetzen eines
  * festgefahrenen Wagens nie führen darf (`driveRoute` gibt sie an Zwischenpunkten mit, ohne das Einreihen einzuschalten).
  */
-export function driveTo(v: Vehicle, st: DriveState, tx: number, tz: number, stop0: number, dt: number, world: ChunkManager | null, passSpeed?: number, others?: readonly Other[], nudgeOthers: readonly Other[] | undefined = others): number {
+export function driveTo(v: Vehicle, st: DriveState, tx: number, tz: number, stop0: number, dt: number, world: ChunkManager | null, passSpeed?: number, others?: readonly Other[], nudgeOthers: readonly Other[] | undefined = others, steerAt?: { x: number; z: number; max: number }): number {
   if (v.staged) return Math.hypot(tx - v.x, tz - v.z); // rückt gerade aus der Wache aus
   const dx = tx - v.x, dz = tz - v.z, d = Math.hypot(dx, dz);
   const stop = others && passSpeed === undefined && d < SCENE_R ? queueStop(v, tx, tz, stop0, others) : stop0;
-  let want = Math.atan2(dx, dz);
+  let onLane = !!steerAt;
+  let want = steerAt ? Math.atan2(steerAt.x - v.x, steerAt.z - v.z) : Math.atan2(dx, dz); // `steerAt`: Punkt auf der Spur, Tempo und Ankunft zählen zum Ziel
   if (world && (v.speed > 2.5 || (others && st.reverseT <= 0)) && d > 12) { // Einsatzfahrt: auch beim Anfahren um stehende Wagen herum
     const look = Math.max(6, Math.min(24, v.speed * 0.9));
     const vy = v.group.position.y; // eigene Höhe: Brüstungen auf Überführungen gelten nicht für Wagen darunter
     const blocked = others ? (bx: number, bz: number) => !!world.pushOutCircle(bx, bz, 1.8, vy) || hitsVehicle(bx, bz, 1.1, others, v) : (bx: number, bz: number) => !!world.pushOutCircle(bx, bz, 1.8, vy);
     const res = pickHeading(blocked, v.x, v.z, want, st.side, [look * 0.3, look * 0.6, look]);
-    st.side = res.angle === want ? 0 : res.side; want = res.angle;
+    st.side = res.angle === want ? 0 : res.side; if (res.angle !== want) onLane = false; want = res.angle;
   }
   const delta = angleDelta(v.heading, want);
   let throttle = 0, steer = 0;
   if (st.reverseT > 0) { st.reverseT -= dt; throttle = -1; steer = -Math.sign(delta) * 0.8; }
   else {
-    steer = THREE.MathUtils.clamp(delta * 2.2, -1, 1);
+    steer = onLane ? steerTo(v, v.forwardSpeed, steerAt!.x, steerAt!.z) : THREE.MathUtils.clamp(delta * 2.2, -1, 1);
     throttle = d <= stop ? 0 : Math.abs(delta) > 1.9 ? 0.4 : d > 45 ? 0.9 : d > stop + 10 ? 0.5 : 0.25;
     // Vor dem Ziel rechtzeitig bremsen (sonst kreist ein Wagen mit Höchsttempo um den Haltepunkt): erlaubtes Tempo fällt mit der Reststrecke
-    if (passSpeed !== undefined) { if (d < 30 && v.speed > passSpeed) throttle = -1; } // Zwischenpunkt: nur vor Kurven bremsen, nicht anhalten
+    if (steerAt && steerAt.max < Infinity) { if (v.speed > steerAt.max + 0.5) throttle = -1; else if (v.speed > steerAt.max) throttle = 0; } // Fahrlinie: vorausschauend auf Kurventempo
+    else if (passSpeed !== undefined) { if (d < 30 && v.speed > passSpeed) throttle = -1; } // Zwischenpunkt: nur vor Kurven bremsen, nicht anhalten
     else if (d < (others ? 90 : 70) && d > stop) {
       const scene = !others ? Infinity : d < SCENE_R ? SCENE_SPEED : Math.sqrt(SCENE_SPEED * SCENE_SPEED + 2 * APPROACH_DECEL * (d - SCENE_R)); // Einsatzfahrt: am Ort langsam
       if (v.speed > Math.max(4, Math.min(scene, Math.sqrt(2 * APPROACH_DECEL * (d - stop))))) throttle = -1;
@@ -118,15 +122,20 @@ export function driveTo(v: Vehicle, st: DriveState, tx: number, tz: number, stop
         return stop0;
       }
       if (st.stuckT > 1.5) {
+        if (!st.jams || !st.jamAt) st.jamAt = { x: v.x, z: v.z };
         st.jams = (st.jams ?? 0) + 1;
         // Zweiter erfolgloser Rückwärtsgang: ein Stück frei in Zielrichtung versetzen (enge Kurve, Baumstamm, Mast am Rand)
-        if (st.jams >= 2 && world) {
-          const sx = Math.sin(want) * 2.5, sz = Math.cos(want) * 2.5;
-          if (!world.pushOutCircle(v.x + sx, v.z + sz, v.spec.width * 0.5 + 0.1, v.group.position.y) && !(nudgeOthers && !footprintFree(v, want, nudgeOthers, v.x + sx, v.z + sz))) { v.x += sx; v.z += sz; v.heading = want; v.sync(); st.jams = 0; st.stuckT = 0; }
+        // Mit einem Wrack am Haken erst viel später: Gespann und Last würden sichtbar springen
+        const loaded = !!nudgeOthers?.some((o) => (o as { towedBy?: unknown }).towedBy === v);
+        if (st.jams >= (loaded ? 5 : 2) && world) {
+          // ab dem fünften Versuch ganz am Hindernis vorbei in Richtung des Ziels: sonst rangiert er endlos vor demselben Hindernis
+          const tries = st.jams >= 5 ? [[8, 0], [8, -2], [8, 2], [13, 0], [13, -2], [13, 2], [17, 0]] : [[2.5, 0]], to = st.jams >= 5 ? Math.atan2(dx, dz) : want, sn = Math.sin(to), cs = Math.cos(to);
+          const spot = tries.map(([f, q]) => ({ x: v.x + sn * f - cs * q, z: v.z + cs * f + sn * q })).find((p) => !world.pushOutCircle(p.x, p.z, v.spec.width * 0.5 + 0.1, v.group.position.y) && !(nudgeOthers && !footprintFree(v, to, nudgeOthers, p.x, p.z)));
+          if (spot) { v.x = spot.x; v.z = spot.z; v.heading = to; v.sync(); st.jams = 0; st.stuckT = 0; }
           else { st.reverseT = 1.4; st.stuckT = 0; }
         } else { st.reverseT = 1.4; st.stuckT = 0; }
       }
-    } else { st.stuckT = 0; if (v.speed > 4) st.jams = 0; }
+    } else { st.stuckT = 0; if (st.jams && st.jamAt && v.speed > 4 && Math.hypot(v.x - st.jamAt.x, v.z - st.jamAt.z) > JAM_FREE) st.jams = 0; }
     // Einsatzfahrt: steht ein Wagen direkt vor der Front, bremsen statt schieben (der Rückwärtsgang oben löst den Stau dann auf)
     if (others && throttle > 0 && noseBlocked(v, others)) { throttle = 0; v.update(dt, { throttle: 0, steer, handbrake: true }, world); return d - (stop - stop0); }
   }
@@ -157,11 +166,14 @@ export function capSpeed(v: { vx: number; vz: number; speed: number }, max: numb
 
 import { CELL } from '../world/city';
 import { ROAD_CENTER, intersectionCenter } from './trafficAI';
-import { dirIndexOfHeading, netRoute } from './netRoute';
+import { LONG, PathSamples, STEP, junctionPath, lookahead, steerTo, type Dir, type Pt } from './lanePath';
+import { dirIndexOfHeading, netRoute, nodeIndex } from './netRoute';
 import { isWild, wildRoute } from './wildAccess';
+import { LANE_MAIN, laneInto } from '../world/network';
+import { hasRoundabout, mainStyle } from '../world/city';
 
 /** Zustand der Routenfahrt: Wegpunkte über Kreuzungen und das Ziel, für das sie berechnet wurden. */
-export interface RouteState extends DriveState { /** Schon beim Losfahren in Richtung des ersten Wegpunkts gedreht? */ aligned?: boolean; route?: { x: number; z: number }[]; routeTo?: { x: number; z: number }; /** Sekunden, die das Fahrzeug schon dicht (unter ORBIT_DIST) am nächsten Wegpunkt kreist */ nearT?: number; /** Nächster Abstand zum aktuellen Wegpunkt und Sperrzeit fürs Neuplanen (verpasste Abbiegung) */ aimRef?: { x: number; z: number }; aimBest?: number; replanCd?: number }
+export interface RouteState extends DriveState, LaneState { /** Schon beim Losfahren in Richtung des ersten Wegpunkts gedreht? */ aligned?: boolean; route?: { x: number; z: number }[]; routeTo?: { x: number; z: number }; /** Sekunden, die das Fahrzeug schon dicht (unter ORBIT_DIST) am nächsten Wegpunkt kreist */ nearT?: number; /** Nächster Abstand zum aktuellen Wegpunkt und Sperrzeit fürs Neuplanen (verpasste Abbiegung) */ aimRef?: { x: number; z: number }; aimBest?: number; replanCd?: number }
 /** Kreist ein Fahrzeug (enger Wendekreis) so lange um den Wegpunkt, wird er übersprungen. */
 export const ORBIT_DIST = 30, ORBIT_TIME = 5;
 /** Wie weit voraus der Wagen die Startkreuzung seiner Route sucht (m). */
@@ -201,6 +213,52 @@ export function planRoute(v: { x: number; z: number; heading: number }, tx: numb
   return best.length ? best : gridRoute(v.x + sn * ROUTE_LOOKAHEAD, v.z + cs * ROUTE_LOOKAHEAD, tx, tz);
 }
 
+/** Spur eines Einsatzwagens (m rechts der Straßenmitte): Rettungsgasse knapp neben der Mittellinie, so passt er an Bussen vorbei, die rechts halten. */
+const GASSE_MEDIAN = 2.7, GASSE_MAIN = 0.8, GASSE_SIDE = 0.4;
+/** Querbeschleunigung (m/s²), mit der Einsatzwagen Kurven nehmen: lange Wagen, übrige. */
+const TURN_LONG = 4.5, TURN_CAR = 6.5;
+/** Fahrlinie zur Kreuzung `c` und durch sie hindurch bis in die Straße zur nächsten (`n`): schon passierter Punkt und der Rest. */
+export interface LaneState { lane?: { c: Pt; n: Pt | null; d: Dir; end: Dir; prev: Pt; q: Pt[] } }
+const SAMPLES = new PathSamples(), same = (a: Pt | null | undefined, b: Pt | null | undefined) => (!a && !b) || (!!a && !!b && a.x === b.x && a.z === b.z);
+/**
+ * Lenkziel auf der eigenen Fahrbahnhälfte für die Fahrt über `route`: geradeaus auf der Spur, an Kreuzungen auf demselben Bogen wie der
+ * übrige Verkehr (`junctionPath`), damit lange Wagen nicht über die Gehwegecke fahren. `max`: Höchsttempo für die Kurve voraus.
+ * Quer zur Straße (Anfahrt vom Grundstück, Umland) gilt der Wegpunkt selbst.
+ */
+export function laneAim(v: { x: number; z: number; speed: number; spec: { width: number; length: number } }, st: LaneState, route: readonly Pt[]): Pt & { max: number } {
+  const c = route[0], next = route[1] ?? null, plain = { x: c.x, z: c.z, max: Infinity };
+  if (isWild(v.x, v.z) || isWild(c.x, c.z)) { st.lane = undefined; return plain; }
+  let L = st.lane;
+  while (L?.q.length) {
+    const t = L.q[0], ux = t.x - L.prev.x, uz = t.z - L.prev.z, len = Math.hypot(ux, uz);
+    if (len > 0.05 && ((v.x - L.prev.x) * ux + (v.z - L.prev.z) * uz) / len < len) break;
+    L.prev = L.q.shift()!;
+  }
+  // Gilt noch, solange die Kreuzung dieselbe ist oder der Wagen gerade noch im Bogen zur nächsten steckt
+  if (!L?.q.length || !((same(L.c, c) && same(L.n, next)) || same(L.n, c))) {
+    const ex = c.x - v.x, ez = c.z - v.z, alongX = Math.abs(ex) > Math.abs(ez), d = alongX ? { dx: Math.sign(ex), dz: 0 } : { dx: 0, dz: Math.sign(ez) };
+    if (Math.abs(alongX ? ez : ex) > 8) { st.lane = undefined; return plain; }
+    const side = (n: Pt, e: Dir) => {
+      const [i, j] = nodeIndex(n.x, n.z);
+      if (laneInto(i, j, e.dx, e.dz) !== LANE_MAIN) return GASSE_SIDE;
+      return mainStyle(e.dx ? 'x' : 'z', e.dx ? j : i) <= 1 ? GASSE_MEDIAN : GASSE_MAIN;
+    };
+    const a = side(c, d), rest = Math.abs(alongX ? ex : ez), prev = { x: c.x - d.dx * (rest + 2) - d.dz * a, z: c.z - d.dz * (rest + 2) + d.dx * a };
+    const nx = next ? next.x - c.x : 0, nz = next ? next.z - c.z : 0, e = !next ? d : Math.abs(nx) > Math.abs(nz) ? { dx: Math.sign(nx), dz: 0 } : { dx: 0, dz: Math.sign(nz) };
+    const back = e.dx === -d.dx && e.dz === -d.dz, [i, j] = nodeIndex(c.x, c.z);
+    const q = next && !back ? junctionPath(c, d, e, a, side(next, e), v.spec.width, v.spec.length, hasRoundabout(i, j)) : [{ x: c.x - d.dz * a, z: c.z + d.dx * a }];
+    L = st.lane = { c, n: back ? null : next, d, end: back ? d : e, prev, q };
+  }
+  const k = Math.round(lookahead(v.speed, v.spec.length) / STEP), p = SAMPLES;
+  p.build(v.x, v.z, L.prev, L.q, L.end, Math.min(40, Math.max(k + 5, Math.ceil(v.speed * 2))));
+  let max = Infinity;
+  for (let s = 0; s + 4 < p.n; s++) {
+    const bend = Math.abs(p.tx[s] * p.tz[s + 4] - p.tz[s] * p.tx[s + 4]);
+    if (bend > 0.12) max = Math.min(max, Math.sqrt(((v.spec.length > LONG ? TURN_LONG : TURN_CAR) * STEP * 4) / bend + 2 * APPROACH_DECEL * s * STEP));
+  }
+  return { x: p.x[k], z: p.z[k], max };
+}
+
 /**
  * Fährt wie driveTo, aber über das Straßenraster: bei größerer Entfernung über Kreuzungen (statt Luftlinie durch Häuser),
  * auf den letzten 30 m direkt zum Ziel.
@@ -237,9 +295,11 @@ export function driveRoute(v: Vehicle, st: RouteState, tx: number, tz: number, s
   if (st.route.length > 1) { // nicht der letzte Wegpunkt: durchfahren, vor einer Kurve auf Kurventempo
     const next = st.route[1], a1 = Math.atan2(aim.x - v.x, aim.z - v.z), a2 = Math.atan2(next.x - aim.x, next.z - aim.z);
     const turn = Math.abs(Math.atan2(Math.sin(a2 - a1), Math.cos(a2 - a1)));
-    pass = turn > 0.6 ? 9 : 40;
+    pass = turn > 0.6 && isWild(aim.x, aim.z) ? 9 : 40; // in der Stadt gibt die Fahrlinie das Kurventempo vor
   }
-  driveTo(v, st, aim.x, aim.z, 0.5, dt, world, pass, undefined, others); // Wegpunkte: nicht einreihen, aber nie in einen Wagen versetzen
+  const at = laneAim(v, st, st.route);
+  // Ohne Spurlinie (Umland, quer zur Straße) scharf auf den Wegpunkt lenken: der sanfte Bogen verfehlt sonst enge Tore
+  driveTo(v, st, aim.x, aim.z, 0.5, dt, world, pass, undefined, others, st.lane ? at : undefined); // Wegpunkte: nicht einreihen, aber nie in einen Wagen versetzen
   if (others && dist < 90) capSpeed(v, Math.sqrt(SCENE_SPEED * SCENE_SPEED + 2 * APPROACH_DECEL * Math.max(0, dist - SCENE_R))); // Einsatzfahrt: vor dem Ort auch auf dem Weg über Kreuzungen langsam
   return dist;
 }

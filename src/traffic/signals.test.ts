@@ -1,6 +1,7 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { CYCLE, signalState } from './signals';
 import { TrafficAI, intersectionCenter, laneOffset } from './trafficAI';
+import { junctionPath } from './lanePath';
 import { VEHICLE_SPECS, Vehicle } from '../vehicles/vehicle';
 import { BLOCK, CELL, ROAD, generateChunk, isOnBlock } from '../world/city';
 
@@ -57,7 +58,7 @@ describe('KI an Ampeln', () => {
     const d = { dx: 0, dz: 1 }, o = laneOffset(d);
     const v = new Vehicle(VEHICLE_SPECS.truck, c.x + o.x + 6.4, c.z - 16.2, 0.23); // nach dem Ausweichen: neben der Spur, schräg zu ihr
     const ai = new TrafficAI(v, c, d, 14);
-    Object.assign(ai, { d2: { dx: 1, dz: 0 }, queue: [{ x: c.x + o.x, z: c.z - 8 }, { x: c.x + 8, z: c.z + 3.5 }] }); // will links abbiegen
+    Object.assign(ai, { d2: { dx: 1, dz: 0 }, queue: junctionPath(c, d, { dx: 1, dz: 0 }, 3.5, 3.5, v.spec.width, v.spec.length) }); // will links abbiegen
     let away = 0;
     for (let i = 0; i < 12 * 30; i++) { ai.step(1 / 30, null, [], [], 2); away = Math.min(away, v.heading); }
     expect(away).toBeGreaterThan(-1.2); // dreht nicht rechts herum vom Ziel weg

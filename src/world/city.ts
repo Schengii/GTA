@@ -1041,7 +1041,7 @@ function varyStreets(data: ChunkData, cx: number, cz: number) {
 }
 
 /** Hat die Kreuzung (i, j) einen Mini-Kreisverkehr? */
-function hasRoundabout(i: number, j: number) {
+export function hasRoundabout(i: number, j: number) {
   return !overpassAxis(i, j) && nodeKind(i, j) !== 'signal' && hashCoords(i, j, 1220) % 100 < 12 && (Math.abs(i) > 1 || Math.abs(j) > 1);
 }
 
@@ -1129,6 +1129,9 @@ function carveTram(data: ChunkData) {
   data.trees = data.trees.filter((t) => !atStop(t));
 }
 
+/** Gestaltung einer Hauptstraße: 0 und 1 bepflanzter Mittelstreifen (0,85 m je Seite), 2 doppelte Mittellinie, 3 Busspur. */
+export const mainStyle = (axis: 'x' | 'z', line: number) => hashCoords(line, axis === 'x' ? 1 : 2, 8801) % 4;
+
 function characterStreets(data: ChunkData, cx: number, cz: number) {
   const cr = makeRng(hashCoords(cx + 7717, cz - 3313));
   data.pavings ??= [];
@@ -1163,7 +1166,7 @@ function characterStreets(data: ChunkData, cx: number, cz: number) {
         };
         const line = axis === 'x' ? j : i;
         if (seg.type === 'main') {
-          const ls = hashCoords(line, axis === 'x' ? 1 : 2, 8801) % 4;
+          const ls = mainStyle(axis, line);
           if (ls <= 1) { // Mittelstreifen: Bordstein, Grünfläche, Bäume oder Hecken, Schild „rechts vorbei“ an den Spitzen
             const m0 = 9, m1 = BLOCK - 9, len = m1 - m0, mid = (m0 + m1) / 2;
             put(mid, 0, len, 1.7, 0, 0.18, 0x6f6d68);

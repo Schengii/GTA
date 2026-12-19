@@ -1,4 +1,5 @@
 import { expect, test } from '@playwright/test';
+import { measureTraffic } from './verkehrsmessung';
 
 /** KI-Verkehr bleibt nirgends stehen (ohne Ampel/Haltegrund 30 s): drei Stadtpunkte, drei Seeds, je 90 s Spielzeit. */
 for (const seed of [1, 5, 9]) test(`verkehr seed ${seed}`, async ({ page }) => {
@@ -27,4 +28,15 @@ for (const seed of [1, 5, 9]) test(`verkehr seed ${seed}`, async ({ page }) => {
   console.log('VERKEHR', seed, JSON.stringify(r));
   expect(r.seen).toBeGreaterThan(5);
   expect(r.bad).toEqual([]);
+});
+
+/** Grenzwerte für die Fahrweise (gemessen 2026-12-19: Gehweg 0 %, Randstreifen 1,5 %, Abweichung 0,12 m, 3 bis 6 Festfahrer je Wagenstunde; vorher 9,9 / 31 / 0,94 / 70). */
+test('Verkehr bleibt in der Spur und fährt sich nicht fest', async ({ page }) => {
+  const r = await measureTraffic(page, 3, [[0, 0], [-250, 200]], 60);
+  console.log('FAHRWEISE', JSON.stringify(r));
+  expect(r.samples).toBeGreaterThan(3000);
+  expect(r.kerb).toBeLessThan(0.5);
+  expect(r.strip).toBeLessThan(5);
+  expect(r.off).toBeLessThan(0.3);
+  expect(r.jams).toBeLessThan(15);
 });

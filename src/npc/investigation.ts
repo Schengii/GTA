@@ -5,7 +5,7 @@ import { CELL, groundHeight } from '../world/city';
 import { CHUNK_SIZE } from '../world/dims';
 import { isCityChunk } from '../world/terrain';
 import { isWild, onLand, wildSpawnSpot } from '../traffic/wildAccess';
-import { DIRS, ROAD_CENTER, intersectionCenter, laneOffset } from '../traffic/trafficAI';
+import { DIRS, ROAD_CENTER, intersectionCenter, laneTo } from '../traffic/trafficAI';
 import { LEAVE_WAIT, SCENE_R, driveRoute as driveTo, leaveSlow, sceneBusy, type RouteState as DriveState } from '../traffic/autodrive';
 import { approachOpen } from '../world/network';
 import type { Cop, Officer, PoliceManager } from './police';
@@ -110,7 +110,7 @@ export class Investigations {
         const ang = Math.random() * Math.PI * 2, gx = x + Math.cos(ang) * 130, gz = z + Math.sin(ang) * 130;
         if (!isCityChunk(Math.floor(gx / CHUNK_SIZE), Math.floor(gz / CHUNK_SIZE))) continue;
         const ci = Math.round((gx - ROAD_CENTER) / CELL), cj = Math.round((gz - ROAD_CENTER) / CELL), c = intersectionCenter(ci, cj);
-        const d = DIRS[Math.floor(Math.random() * 4)], o = laneOffset(d);
+        const d = DIRS[Math.floor(Math.random() * 4)], o = laneTo(c, d);
         if (!approachOpen(ci, cj, d.dx, d.dz)) continue; // nicht in einer Sackgasse vor der Schranke starten
         const sx = c.x - d.dx * 40 + o.x, sz = c.z - d.dz * 40 + o.z;
         if (this.vehicles.some((w) => Math.hypot(w.x - sx, w.z - sz) < 12)) continue;

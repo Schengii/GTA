@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { isOnBlock } from '../world/city';
 import { NEIGHBORS, isCrossing, nodeCoord } from './pedGraph';
-import { TrafficAI, intersectionCenter, laneOffset, planWaypoints, DIRS } from '../traffic/trafficAI';
+import { TrafficAI, intersectionCenter, laneOffset, laneTo, DIRS } from '../traffic/trafficAI';
 import { VEHICLE_SPECS, Vehicle } from '../vehicles/vehicle';
 
 describe('Fußgängergraph', () => {
@@ -29,12 +29,9 @@ describe('Verkehrs-KI', () => {
     expect(laneOffset({ dx: 1, dz: 0 })).toEqual({ x: 0, z: 3.5 });
   });
 
-  it('Wegpunkte liegen außerhalb der Kreuzung auf der richtigen Spur', () => {
-    const c = intersectionCenter(2, 3);
-    const d = { dx: 0, dz: 1 };
-    const [e, w] = planWaypoints(c, d, d);
-    expect(e).toEqual({ x: c.x - 3.5, z: c.z - 8 });
-    expect(w).toEqual({ x: c.x - 3.5, z: c.z + 8 });
+  it('Spurversatz richtet sich nach der Straßenbreite: 3,5 m auf Hauptstraßen, 2,25 m auf Nebenstraßen', () => {
+    expect(laneTo(intersectionCenter(0, 1), { dx: 0, dz: 1 })).toEqual({ x: -3.5, z: 0 });
+    expect(laneTo(intersectionCenter(2, 3), { dx: 0, dz: 1 })).toEqual({ x: -2.25, z: 0 });
   });
 
   it('Auto bleibt über mehrere Kreuzungen und Abbiegungen auf der Straße', () => {
@@ -75,9 +72,11 @@ describe('Verkehrs-KI', () => {
     const o = laneOffset(d);
     const v = new Vehicle(VEHICLE_SPECS.sedan, c.x + o.x, c.z - 100, 0);
     const blocker = new Vehicle(VEHICLE_SPECS.sedan, c.x + o.x, c.z - 40, 0);
+    const opposite = new Vehicle(VEHICLE_SPECS.sedan, c.x - o.x, c.z - 40, 0); // auch Mitte und Gegenspur sind zu: kein Vorbeifahren
+    const middle = new Vehicle(VEHICLE_SPECS.sedan, c.x, c.z - 40, 0);
     const ai = new TrafficAI(v, c, { dx: 0, dz: 1 }, 14);
     // 9 s: lang genug zum Anhalten, kürzer als der Stau-Auflöser (5 s Stillstand)
-    for (let i = 0; i < 9 * 30; i++) ai.step(1 / 30, null, [blocker], []);
+    for (let i = 0; i < 9 * 30; i++) ai.step(1 / 30, null, [blocker, opposite, middle], []);
     expect(v.z).toBeLessThan(blocker.z - blocker.spec.length / 2 - 1);
     expect(v.speed).toBeLessThan(1);
   });

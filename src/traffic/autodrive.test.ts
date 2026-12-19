@@ -78,6 +78,16 @@ describe('driveTo: Anhalten vor dem Ziel', () => {
 });
 
 describe('driveTo: Festfahren', () => {
+  it('rangiert nicht endlos vor einer zugestellten Straße, auch mit einem Wrack am Haken', () => {
+    const v = new Vehicle(VEHICLE_SPECS.flatbed, 0, 0, 0), st: DriveState = { side: 0, stuckT: 0, reverseT: 0 };
+    const wall = [-9, -6, -3, 0, 3, 6, 9].map((x) => new Vehicle(VEHICLE_SPECS.sedan, x, 14, 0)), w = new Vehicle(VEHICLE_SPECS.sedan, 0, -7.2, 0);
+    w.towedBy = v;
+    let t = 0;
+    for (; t < 90 && v.z < 24; t += 0.05) { driveTo(v, st, 0, 100, 4, 0.05, freeWorld, undefined, [v, w, ...wall]); w.x = v.x - Math.sin(v.heading) * 7.2; w.z = v.z - Math.cos(v.heading) * 7.2; }
+    expect(v.z).toBeGreaterThanOrEqual(24);
+    expect(t).toBeGreaterThan(8); // erst nach mehreren ehrlichen Versuchen
+  });
+
   it('erst rückwärts, beim zweiten Versuch ein Stück zum Ziel versetzt', () => {
     const { v, raw, calls } = stuckCar(0, 0, Math.PI); // schaut vom Ziel weg
     const st: DriveState = { side: 0, stuckT: 0, reverseT: 0 };

@@ -1,4 +1,5 @@
 import { describe, it, expect, afterEach } from 'vitest';
+import { overpassAxis } from '../world/overpass';
 import { MAJOR_FAR, MAJOR_HOLD, MAJOR_INCIDENTS, MAJOR_WINDOW, NORMAL_INCIDENTS, MajorIncident, clusterCenter } from './majorIncident';
 import { ACCIDENT_SIGN_BACK, CLOSURE_BACK, closedPieceAt, turnOf, closureCrew, closureDecorSpecs, closurePoint, closureSpots, gateBusy, inPiece } from './closureDecor';
 import { LANE, TrafficAI, chooseTurnNet, exitClosed, intersectionCenter, planDetour, roadClosure, DIRS } from './trafficAI';
@@ -58,7 +59,7 @@ describe('Vollsperrung an der Unfallstelle', () => {
   afterEach(() => { roadClosure.at = null; });
   // Hauptstraße in x-Richtung in Stadtnähe, in beide Richtungen befahrbar
   const main = (() => {
-    for (let i = -4; i < 4; i++) for (let j = -4; j < 4; j++) if (segmentFrom(i, j, 1, 0).type === 'main' && canLeave(i, j, 1, 0) && canLeave(i + 1, j, -1, 0)) return { i, j };
+    for (let i = -4; i < 4; i++) for (let j = -4; j < 4; j++) if (segmentFrom(i, j, 1, 0).type === 'main' && canLeave(i, j, 1, 0) && canLeave(i + 1, j, -1, 0) && ![-1, 0, 1, 2].some((k) => overpassAxis(i + k, j))) return { i, j }; // an Überführungen kann niemand abbiegen
     throw new Error('keine Hauptstraße');
   })();
   const c0 = intersectionCenter(main.i, main.j);

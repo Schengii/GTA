@@ -25,7 +25,7 @@ export const NODE_HALF = 7, ROAD_REACH = 11;
 /** Gesperrter Teil, auf dem (x, z) liegt, oder null (im Block, außerhalb der Stadt, keine Straße). */
 export function closedPieceAt(x: number, z: number): ClosedPiece | null {
   if (!isCityChunk(Math.floor(x / CHUNK_SIZE), Math.floor(z / CHUNK_SIZE))) return null;
-  const o = intersectionCenter(0, 0), i = Math.round((x - o.x) / CELL), j = Math.round((z - o.z) / CELL), c = intersectionCenter(i, j);
+  const o = intersectionCenter(0, 0), i = Math.round((x - o.x) / CELL) + 0, j = Math.round((z - o.z) / CELL) + 0, c = intersectionCenter(i, j);
   const dx = x - c.x, dz = z - c.z;
   if (Math.abs(dx) <= NODE_HALF && Math.abs(dz) <= NODE_HALF) return { kind: 'node', i, j };
   let p: ClosedPiece | null = null;

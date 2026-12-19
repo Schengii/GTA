@@ -3,7 +3,10 @@ import { CHUNK_SIZE } from '../world/city';
 import { HW_LEN, HW_Z, highwayDist, ROAD_OFFSET, SEA_LEVEL, WILD_ROAD_SPACING, isCityChunk, terrainHeight } from '../world/terrain';
 import { VEHICLE_SPECS, Vehicle, type VehicleSpec } from '../vehicles/vehicle';
 import { createHuman, randomLook, type Human } from '../npc/human';
-import { LANE, laneOffset, type Pt } from './trafficAI';
+import { laneOffset, type Pt } from './trafficAI';
+import { lookahead, steerTo } from './lanePath';
+import { hazardAt, oncomingFree } from './obstacleAvoid';
+import { LANE_SIDE } from '../world/network';
 import { detourCrossing, inStretch, wildClosure } from './wildClosure';
 
 const S = VEHICLE_SPECS;
@@ -11,7 +14,8 @@ const COLORS = [0x2f6fb5, 0x3c8d4f, 0xcfcfcf, 0x222222, 0xc9302c, 0x6e7a85, 0xe0
 /** Landstraßenmix: Pickups und Geländewagen häufig, ab und zu Lieferwagen oder Motorrad. */
 const SPECS: VehicleSpec[] = [S.pickup, S.pickup, S.suv, S.suv, S.sedan, S.wagon, S.van, S.hatch, S.bike, S.truck, S.camper, S.muscle, S.cabrio];
 const clamp = (v: number, a: number, b: number) => Math.max(a, Math.min(b, v));
-const angleDelta = (from: number, to: number) => Math.atan2(Math.sin(to - from), Math.cos(to - from));
+/** Spurmitte auf der Landstraße (9 m breit). */
+const LANE = LANE_SIDE;
 /** Verzögerung (m/s²), mit der ein Wagen vor einer Sperre zum Stehen kommen soll; schwache Bremsen (Wohnmobil, LKW) brauchen Reserve. */
 /** So lange (s) steht ein Wagen vor der Sperre, bevor er hupt. */
 export const JAM_HONK_AFTER = 6;
@@ -22,7 +26,10 @@ export const JAM_EXIT_AFTER = 18, EXIT_SEEN = 140;
 const SHUT_DECEL = 3.5;
 const snap = (v: number) => ROAD_OFFSET + Math.round((v - ROAD_OFFSET) / WILD_ROAD_SPACING) * WILD_ROAD_SPACING;
 
-interface Driver { /** Ausgestiegener Fahrer neben dem Wagen (Stau vor einer Sperre) */ out?: Human; /** Wie lange der Wagen vor einer Sperre steht (s) und Zeit bis zur nächsten Hupe */ jam?: number; hornT?: number; vehicle: Vehicle; alongZ: boolean; sign: 1 | -1; cruise: number; line: number; /** Abstand der Spurmitte von der Straßenmitte */ lane: number; /** Wie lange der Wagen vor einer Sperre steht (s). */ stuck?: number }
+interface Driver { /** Ausgestiegener Fahrer neben dem Wagen (Stau vor einer Sperre) */ out?: Human; /** Wie lange der Wagen vor einer Sperre steht (s) und Zeit bis zur nächsten Hupe */ jam?: number; hornT?: number; vehicle: Vehicle; alongZ: boolean; sign: 1 | -1; cruise: number; line: number; /** Abstand der Spurmitte von der Straßenmitte */ lane: number; /** Überholt ein stehendes Hindernis: Ende (Längskoordinate) und seitliche Lage der Fahrlinie rechts der Straßenmitte; Wartezeit dahinter */ passEnd?: number; at?: number; waitT?: number; /** Wie lange der Wagen vor einer Sperre steht (s). */ stuck?: number }
+
+/** Lage eines Wagens rechts der Straßenmitte, in Fahrtrichtung von d. */
+const lateral = (o: { x: number; z: number }, d: Driver) => (d.alongZ ? -(o.x - d.line) : o.z - d.line) * d.sign;
 
 /**
  * Verkehr auf den Landstraßen außerhalb der Stadt: Autos fahren geradeaus auf ihrer Spur (Rechtsverkehr),
@@ -93,7 +100,7 @@ export class CountryTraffic {
       const alongZ = Math.abs(gx - snap(gx)) < Math.abs(gz - snap(gz));
       const sign: 1 | -1 = Math.random() < 0.5 ? 1 : -1;
       const d = alongZ ? { dx: 0, dz: sign } : { dx: sign, dz: 0 };
-      const o = laneOffset(d);
+      const o = laneOffset(d, LANE);
       const x = (alongZ ? snap(gx) : gx) + o.x, z = (alongZ ? gz : snap(gz)) + o.z;
       if (isCityChunk(Math.floor(x / CHUNK_SIZE), Math.floor(z / CHUNK_SIZE))) continue;
       if (Math.hypot(x - px, z - pz) < 90 || terrainHeight(x, z) < SEA_LEVEL + 0.8) continue;
@@ -153,20 +160,36 @@ export class CountryTraffic {
   private step(dt: number, d: Driver, others: Vehicle[], peds: Pt[], world: Parameters<Vehicle['update']>[2]) {
     const v = d.vehicle, fs = v.forwardSpeed;
     const dir = d.alongZ ? { dx: 0, dz: d.sign } : { dx: d.sign, dz: 0 };
-    // Ziel: Spurmitte, 18 m voraus
-    const laneC = d.line + (d.alongZ ? -dir.dz * d.lane : dir.dx * d.lane); // Rechtsverkehr, wie laneOffset
-    const look = 18;
-    const tx = d.alongZ ? laneC : v.x + dir.dx * look, tz = d.alongZ ? v.z + dir.dz * look : laneC;
-    const steer = clamp(angleDelta(v.heading, Math.atan2(tx - v.x, tz - v.z)) * 2.2, -1, 1);
+    // Ziel: Spurmitte voraus; beim Überholen eines stehenden Hindernisses wandert die Fahrlinie auf die Gegenspur und zurück
+    const pos = (d.alongZ ? v.z : v.x) * d.sign;
+    if (d.passEnd !== undefined && pos > d.passEnd) d.passEnd = undefined;
+    const goal = d.passEnd === undefined ? d.lane : d.lane > 3 ? (d.lane > 4 ? 2.75 : 6.25) : -d.lane, at0 = d.at ?? d.lane; // Autobahn: auf die andere Spur der eigenen Richtung
+    d.at = at0 + clamp(goal - at0, -Math.max(0, fs) * 0.25 * dt, Math.max(0, fs) * 0.25 * dt);
+    const ahead = Math.max(7, lookahead(fs, v.spec.length)), off = d.at + clamp(goal - d.at, -ahead * 0.25, ahead * 0.25);
+    const laneC = d.line + (d.alongZ ? -dir.dz * off : dir.dx * off); // Rechtsverkehr, wie laneOffset
+    const tx = d.alongZ ? laneC : v.x + dir.dx * ahead, tz = d.alongZ ? v.z + dir.dz * ahead : laneC;
+    const steer = steerTo(v, fs, tx, tz);
 
-    let desired = Math.min(d.cruise, wildClosure.stretches.length ? this.shut(dt, d) : Infinity);
+    const shut = wildClosure.stretches.length ? this.shut(dt, d) : Infinity;
+    let desired = Math.min(d.cruise, shut);
     const s = Math.sin(v.heading), c = Math.cos(v.heading);
-    let nearest = Infinity;
+    let nearest = Infinity, stopped: Vehicle | null = null;
+    if (d.passEnd !== undefined) desired = Math.min(desired, 9);
+    desired = Math.min(desired, this.giveWay(d, pos, fs));
+    for (let q = 4; q < 14 + Math.max(0, fs) * 1.5; q += 1.5) if (hazardAt(v.x + dir.dx * q, v.z + dir.dz * q, v.spec.width / 2)) { nearest = q; break; } // Absperrung auf der Spur
     for (const o of others) {
-      if (o === v) continue;
+      if (o === v || (d.passEnd !== undefined && o.speed < 0.5 && Math.abs(lateral(o, d) - off) > (v.spec.width + o.spec.width) / 2 + 0.2)) continue; // schon auf dem Weg daran vorbei
       const dx = o.x - v.x, dz = o.z - v.z, lz = dx * s + dz * c, lx = dx * -c + dz * s;
       const reach = 14 + Math.max(0, fs) ** 2 / 14;
-      if (lz > 0.5 && lz < reach + o.spec.length / 2 && Math.abs(lx) < (v.spec.width + o.spec.width) / 2 + 0.9) nearest = Math.min(nearest, lz - o.spec.length / 2);
+      if (lz > 0.5 && lz < reach + o.spec.length / 2 && Math.abs(lx) < (v.spec.width + o.spec.width) / 2 + 0.9 && lz - o.spec.length / 2 < nearest) { nearest = lz - o.spec.length / 2; stopped = o.speed < 0.5 ? o : null; }
+    }
+    // Wrack oder Panne auf der Spur: bei freier Gegenspur daran vorbei (nicht im Stau vor einer Sperre)
+    const queue = stopped && this.drivers.some((q) => q.vehicle === stopped);
+    d.waitT = stopped && !queue && nearest < 22 ? (d.waitT ?? 0) + dt : 0;
+    if (stopped && shut === Infinity && d.waitT > 1 && d.passEnd === undefined) {
+      const dist = nearest + stopped.spec.length + v.spec.length + 6;
+      const parked = others.some((o) => o !== v && o.speed < 0.5 && lateral(o, d) < 0 && lateral(o, d) > -4.5 && Math.abs((d.alongZ ? o.z : o.x) * d.sign - pos - dist / 2) < dist / 2 + 3); // auch die Gegenspur ist zugestellt
+      if (d.lane > 3 || (!parked && oncomingFree(v, dir, d.lane, 4.5, dist, dist / 8 + 2, others))) { d.passEnd = pos + dist; d.waitT = 0; }
     }
     for (const p of peds) {
       const dx = p.x - v.x, dz = p.z - v.z, lz = dx * s + dz * c, lx = dx * -c + dz * s;
@@ -176,6 +199,22 @@ export class CountryTraffic {
     const throttle = clamp((desired - fs) * 0.5, -1, 1);
     v.update(dt, { throttle: throttle < 0 && fs < 0.5 ? 0 : throttle, steer, handbrake: desired < 0.1 && fs < 1 }, world);
     this.honk(dt, d);
+  }
+
+  /** Kreuzung zweier Landstraßen: rechts vor links, also vor einem Wagen von rechts abbremsen. Liefert das Höchsttempo. */
+  private giveWay(d: Driver, pos: number, fs: number): number {
+    if (d.lane > 3) return Infinity; // Autobahn
+    const c = d.sign * snap(d.sign * (pos + WILD_ROAD_SPACING / 2)), dist = c - pos; // nächste Kreuzung voraus (Längskoordinate in Fahrtrichtung)
+    if (dist < 13 || dist > 60) return Infinity;
+    const cross = d.sign * c;
+    for (const o of this.drivers) {
+      if (o.alongZ === d.alongZ || Math.abs(o.line - cross) > 1 || o.lane > 3) continue;
+      // von rechts: Fahrtrichtung nach +z hat Wagen Richtung +x rechts, Fahrtrichtung nach +x Wagen Richtung -z
+      if (o.sign !== (d.alongZ ? d.sign : -d.sign)) continue;
+      const rest = o.sign * (d.line - (o.alongZ ? o.vehicle.z : o.vehicle.x));
+      if (rest > -8 && rest < 60 && rest / Math.max(6, o.vehicle.speed) < dist / Math.max(6, fs) + 2) return Math.sqrt(2 * 3.5 * Math.max(0, dist - 13));
+    }
+    return Infinity;
   }
 
   /** Fahrer steigt nach langem Stillstand aus (jeder dritte, kein Motorrad) und gestikuliert neben dem Wagen Richtung Sperre. */

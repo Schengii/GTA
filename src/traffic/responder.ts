@@ -4,7 +4,7 @@ import { CHUNK_SIZE } from '../world/dims';
 import { isCityChunk } from '../world/terrain';
 import { isWild, wildSpawnSpot } from './wildAccess';
 import { groundHeight } from '../world/city';
-import { DIRS, ROAD_CENTER, intersectionCenter, laneOffset } from './trafficAI';
+import { DIRS, ROAD_CENTER, intersectionCenter, laneTo } from './trafficAI';
 import { approachOpen } from '../world/network';
 import { CELL, BLOCK } from '../world/city';
 
@@ -38,7 +38,7 @@ export function nearestStation(stations: StationLot[] | undefined, ax: number, a
 function spawnAtStation(scene: THREE.Scene, vehicles: Vehicle[], spec: VehicleSpec, st: StationLot, px: number, pz: number): Responder | null {
   const c = intersectionCenter(st.i, st.j);
   for (let k = 0; k < 4; k++) {
-    const d = DIRS[(Math.floor(Math.random() * 4) + k) % 4], o = laneOffset(d);
+    const d = DIRS[(Math.floor(Math.random() * 4) + k) % 4], o = laneTo(c, d);
     const x = c.x - d.dx * 20 + o.x, z = c.z - d.dz * 20 + o.z;
     if (Math.hypot(x - px, z - pz) < 40 || vehicles.some((w) => Math.hypot(w.x - x, w.z - z) < 12)) continue;
     const v = new Vehicle(spec, x, z, Math.atan2(d.dx, d.dz));
@@ -74,7 +74,7 @@ export function spawnOnRoad(scene: THREE.Scene, vehicles: Vehicle[], spec: Vehic
     let best: { x: number; z: number; d: (typeof DIRS)[number]; score: number } | null = null;
     for (const d of DIRS) {
       if (!approachOpen(ci, cj, d.dx, d.dz)) continue; // nie in einer Sackgasse oder hinter einer Sperre starten: der Wagen stünde vor der Schranke
-      const o = laneOffset(d), x = c.x - d.dx * 40 + o.x, z = c.z - d.dz * 40 + o.z;
+      const o = laneTo(c, d), x = c.x - d.dx * 40 + o.x, z = c.z - d.dz * 40 + o.z;
       if (Math.hypot(x - ax, z - az) > range[1] + 25 || Math.hypot(x - px, z - pz) < Math.min(60, range[0] - 10) || vehicles.some((w) => Math.hypot(w.x - x, w.z - z) < 12)) continue;
       const score = (ax - x) * d.dx + (az - z) * d.dz + Math.random() * 0.01; // Zufall nur zum Auflösen von Gleichständen
       if (!best || score > best.score) best = { x, z, d, score };

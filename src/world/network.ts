@@ -19,6 +19,10 @@ export interface Segment {
 export const MAIN_EVERY = 3;
 export const ROAD_WIDTH: Record<SegType, number> = { main: 14, side: 9, oneway: 9, deadend: 9, closed: 0 };
 
+/** Abstand der Spurmitte zur Straßenmitte (m): Hauptstraßen 7 m je Richtung (mit Platz für Parker), schmale Straßen 4,5 m je Richtung. */
+export const LANE_MAIN = 3.5, LANE_SIDE = 2.25;
+export const laneOfType = (t: SegType) => (t === 'main' ? LANE_MAIN : LANE_SIDE);
+
 const mod = (a: number, n: number) => ((a % n) + n) % n;
 export const isMainLine = (line: number) => mod(line, MAIN_EVERY) === 0;
 
@@ -45,6 +49,10 @@ export function segmentFrom(i: number, j: number, dx: number, dz: number): Segme
   if (dx !== 0) return segment('x', j, dx > 0 ? i : i - 1);
   return segment('z', i, dz > 0 ? j : j - 1);
 }
+
+/** Spurabstand auf dem Abschnitt, der in Richtung (dx, dz) auf die Kreuzung (i, j) zuführt bzw. von ihr abgeht. */
+export const laneInto = (i: number, j: number, dx: number, dz: number) => laneOfType(segmentFrom(i - dx, j - dz, dx, dz).type);
+export const laneOutOf = (i: number, j: number, dx: number, dz: number) => laneOfType(segmentFrom(i, j, dx, dz).type);
 
 /** Darf man von Kreuzung (i, j) in Richtung (dx, dz) losfahren? */
 export function canLeave(i: number, j: number, dx: number, dz: number): boolean {

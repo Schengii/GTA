@@ -17,7 +17,7 @@ export const BANKVAN_SPEC: VehicleSpec = { ...VEHICLE_SPECS.van, name: 'Geldtran
 export const JEWELVAN_SPEC: VehicleSpec = { ...VEHICLE_SPECS.van, name: 'Schmucktransporter', color: 0xe9e4d8, fixedColor: true, tough: 0.5, fragile: 0.5, maxSpeed: 26 };
 /** Geld- und Schmucktransporter lassen sich nach einem Unfall ausrauben. */
 export const isCashVan = (spec: VehicleSpec) => spec === BANKVAN_SPEC || spec === JEWELVAN_SPEC;
-import { DIRS, ROAD_CENTER, TrafficAI, canApproach, intersectionCenter, laneOffset, roadClosure, type Pt } from './trafficAI';
+import { DIRS, ROAD_CENTER, TrafficAI, canApproach, intersectionCenter, laneTo, roadClosure, type Pt } from './trafficAI';
 
 /** So viele Linienbusse sind höchstens gleichzeitig unterwegs. */
 const LINE_BUS_MAX = 12;
@@ -38,6 +38,19 @@ const rand = (a: number, b: number) => a + Math.random() * (b - a);
 export function patrolPlan(night: number, hot: boolean): { chance: number; max: number } {
   const n = Math.min(1, Math.max(0, night));
   return hot ? { chance: 0.3 + 0.15 * n, max: 5 + Math.round(2 * n) } : { chance: 0.12 + 0.1 * n, max: 3 + Math.round(2 * n) }; // mehr Streifen: sie sind (mit den Kameras) die Augen der Polizei
+}
+
+/**
+ * Muss der Wagen `v` (Fahrtrichtung `d`) dem Einsatzwagen `e` Platz machen? Nur, wenn dieser auf derselben Straße herankommt oder auf der
+ * Querstraße kurz vor derselben Kreuzung ist; ein Blaulicht, das sich entfernt oder eine Straße weiter fährt, hält niemanden auf.
+ */
+export function mustClear(v: { x: number; z: number }, d: { dx: number; dz: number }, e: { x: number; z: number; vx: number; vz: number; speed: number }): boolean {
+  const dx = v.x - e.x, dz = v.z - e.z, dist = Math.hypot(dx, dz);
+  if (e.speed < 3 || dist > 45) return false;
+  const along = Math.abs(dx * d.dx + dz * d.dz), across = Math.abs(dx * d.dz - dz * d.dx);
+  const closing = (e.vx * dx + e.vz * dz) / Math.max(1, dist);
+  if (closing < 0.5 && dist > 9) return false;
+  return across < 9 || along < 30; // gleiche Straße, sonst nur nahe der Kreuzung
 }
 
 export class TrafficManager {
@@ -195,7 +208,7 @@ export class TrafficManager {
       const d = esc ? esc.d : DIRS[Math.floor(Math.random() * 4)];
       if (!canApproach(c, d)) continue;
       if (!isCityChunk(Math.floor(c.x / CHUNK_SIZE), Math.floor(c.z / CHUNK_SIZE))) continue;
-      const o = laneOffset(d);
+      const o = laneTo(c, d);
       // Weit genug vor der Kreuzung (>45 m), damit das Auto an einer roten Ampel noch anhalten kann,
       // aber nicht mehr in der Kreuzung davor (Abstand der Mitten ist 62 m, die Kreuzung ist 14 m breit)
       const back = esc ? esc.back + 16 : rand(46, 53);
@@ -235,10 +248,10 @@ export class TrafficManager {
       if (ai.run && this.regulate(ai, px, pz, dt)) { this.remove(ai); continue; }
       if (ai.run && this.tryTerminal(ai)) continue;
       for (const e of emergency) { // Blaulichtfahrt: Autos in 38 m halten an und lassen den Einsatzwagen vorbei
-        if (e !== v && e.speed > 3 && Math.hypot(e.x - v.x, e.z - v.z) < 38 && crossingAt(v.x, v.z) === null) { ai.yieldT = Math.max(ai.yieldT, 1.4); break; } // nie auf einem Bahnübergang anhalten
+        if (e !== v && mustClear(v, ai.dir, e) && crossingAt(v.x, v.z) === null) { ai.yieldT = Math.max(ai.yieldT, 1.4); break; } // nie auf einem Bahnübergang anhalten
       }
       ai.step(dt, world, this.vehicles, peds, this.time);
-      if (ai.stuck || Math.hypot(v.x - px, v.z - pz) > 270 || !isCityChunk(Math.floor(v.x / CHUNK_SIZE), Math.floor(v.z / CHUNK_SIZE))) this.remove(ai);
+      if ((ai.stuck && (ai.hopeless || Math.hypot(v.x - px, v.z - pz) > 60)) || Math.hypot(v.x - px, v.z - pz) > 270 || !isCityChunk(Math.floor(v.x / CHUNK_SIZE), Math.floor(v.z / CHUNK_SIZE))) this.remove(ai);
     }
     this.zob.update(dt, px, pz);
     this.lineTimer -= dt;

@@ -1,5 +1,6 @@
 import { CELL } from '../world/city';
 import { segmentFrom } from '../world/network';
+import { overpassAxis } from '../world/overpass';
 import { ROAD_CENTER, intersectionCenter } from './trafficAI';
 
 /**
@@ -86,7 +87,9 @@ export function netRoute(ax: number, az: number, bx: number, bz: number, startDi
     if (c > dist[k]) continue;
     const d = k & 3, cell = k >> 2, i = lo.i + Math.floor(cell / H), j = lo.j + (cell % H);
     if (i === i1 && j === j1) { goal = k; break; }
+    const bridge = overpassAxis(i, j) !== null; // auf und unter einer Überführung geht es nur geradeaus
     for (let e = 0; e < 4; e++) {
+      if (bridge && e !== d) continue;
       if (!passableForEmergency(i, j, DIRS[e][0], DIRS[e][1]) || avoid?.(i, j, DIRS[e][0], DIRS[e][1])) continue;
       const ni = i + DIRS[e][0], nj = j + DIRS[e][1];
       if (ni < lo.i || ni >= lo.i + W || nj < lo.j || nj >= lo.j + H) continue;

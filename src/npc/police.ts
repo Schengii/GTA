@@ -15,10 +15,11 @@ let HeliCls: typeof PoliceHeli | null = null;
 let heliLoad: Promise<void> | null = null;
 export const loadHeli = (): Promise<void> => (heliLoad ??= import('./helicopter').then((m) => { HeliCls = m.PoliceHeli; }, (e) => { heliLoad = null; throw e; }));
 import { BASE, SEA_LEVEL, WILD_ROAD_SPACING, ROAD_OFFSET, isCityChunk, terrainHeight } from '../world/terrain';
-import { buildRoadblockDecor } from './roadblockDecor';
+import { buildRoadblockDecor, roadblockDecorSpecs } from './roadblockDecor';
+import { roadHazards } from '../traffic/obstacleAvoid';
 import { freeParkingSpot } from '../world/parking';
 import { BASE_CENTER, BASE_GATES, BASE_PAD, BASE_PATROL, BASE_SPOTS } from '../world/military';
-import { DIRS, ROAD_CENTER, intersectionCenter, laneOffset } from '../traffic/trafficAI';
+import { DIRS, ROAD_CENTER, intersectionCenter, laneOffset, laneTo } from '../traffic/trafficAI';
 import { Investigations } from './investigation';
 import { AIM_POSES, weaponMesh } from '../combat/models';
 
@@ -66,9 +67,9 @@ function setBeacon(c: Cop, phase: 0 | 1 | 2) {
 }
 
 import { findPath, type Pt } from './pathfind';
-import { planRoute } from '../traffic/autodrive';
+import { laneAim, planRoute, type LaneState } from '../traffic/autodrive';
 
-export interface Cop {
+export interface Cop extends LaneState {
   /** Suchpunkt auf einer Straße um den letzten bekannten Ort (nur ohne Sicht). */
   search?: { x: number; z: number; cx: number; cz: number; t: number };
   vehicle: Vehicle;
@@ -809,7 +810,7 @@ export class PoliceManager {
       }
       const c = intersectionCenter(Math.round((gx - ROAD_CENTER) / CELL), Math.round((gz - ROAD_CENTER) / CELL));
       const d = DIRS[Math.floor(Math.random() * 4)];
-      const o = laneOffset(d);
+      const o = laneTo(c, d);
       const x = c.x - d.dx * 40 + o.x, z = c.z - d.dz * 40 + o.z;
       if (Math.hypot(x - px, z - pz) < 70) continue;
       if (this.vehicles.some((v) => Math.hypot(v.x - x, v.z - z) < 10)) continue;
@@ -861,6 +862,7 @@ export class PoliceManager {
     }
     const strip = Math.random() < 0.6;
     const decor = buildRoadblockDecor({ ...s, gap, strip, military: mil });
+    roadHazards.set(decor, roadblockDecorSpecs({ ...s, gap, strip, military: mil }).boxes.filter((b) => b.h > 0.3 && b.y < 1.2).map((b) => ({ x: b.x, z: b.z, r: Math.min(1, Math.max(b.w, b.d) / 2) }))); // Zivilautos fahren durch die Lücke oder wenden
     this.scene.add(decor);
     this.blocks.push({ x: s.x, z: s.z, cars, officers, decor, strip: strip ? { x: s.x - s.dx * 14, z: s.z - s.dz * 14, dx: s.dx, dz: s.dz } : undefined });
   }
@@ -873,7 +875,7 @@ export class PoliceManager {
       if (k >= 0) this.vehicles.splice(k, 1);
     }
     for (const o of b.officers) { const k = this.officers.indexOf(o); if (k >= 0) { this.scene.remove(o.human.group); this.officers.splice(k, 1); } }
-    this.scene.remove(b.decor);
+    this.scene.remove(b.decor); roadHazards.delete(b.decor);
     this.blocks.splice(i, 1);
   }
 
@@ -1055,7 +1057,8 @@ export class PoliceManager {
           while (c.route.length && Math.hypot(c.route[0].x - v.x, c.route[0].z - v.z) < 10) c.route.shift();
           const r0 = c.route[0];
           if (r0) {
-            want = Math.atan2(r0.x - v.x, r0.z - v.z);
+            const at = laneAim(v, c, c.route); // auf der eigenen Fahrbahnhälfte statt auf der Straßenmitte (Mittelstreifen, Gegenverkehr)
+            want = Math.atan2(at.x - v.x, at.z - v.z);
             distToTurn = Math.hypot(r0.x - v.x, r0.z - v.z);
             const r1 = c.route[1];
             if (r1) turnAhead = Math.abs(angleDelta(want, Math.atan2(r1.x - r0.x, r1.z - r0.z)));

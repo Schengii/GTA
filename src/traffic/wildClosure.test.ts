@@ -79,8 +79,9 @@ describe('Überlandverkehr bei Sperrung', () => {
       const traffic = new CountryTraffic(scene, vehicles, 14), horns: number[] = [];
       traffic.onHorn = () => horns.push(t);
       const front = new Vehicle(VEHICLE_SPECS.sedan, X - 2.5, Z0 - 600, 0); // steht quer im Weg (Pannenwagen)
+      const beside = new Vehicle(VEHICLE_SPECS.sedan, X + 2.5, Z0 - 600, 0); // Gegenspur ebenfalls zu, sonst fährt er vorbei
       const v = new Vehicle(VEHICLE_SPECS.sedan, X - 2.5, Z0 - 615, 0);
-      v.aiControlled = true; vehicles.push(front, v); scene.add(front.group, v.group);
+      v.aiControlled = true; vehicles.push(front, beside, v); scene.add(front.group, v.group);
       (traffic as unknown as { drivers: unknown[] }).drivers.push({ vehicle: v, alongZ: true, sign: 1, cruise: 20, line: X, lane: 2.5 });
       let t = 0;
       for (; t < 80; t += 0.1) { front.vx = front.vz = 0; traffic.update(0.1, X, Z0 - 700, null, []); }
@@ -99,8 +100,9 @@ describe('Überlandverkehr bei Sperrung', () => {
       const scene = new THREE.Scene(), vehicles: Vehicle[] = [];
       const traffic = new CountryTraffic(scene, vehicles, 14);
       const front = new Vehicle(VEHICLE_SPECS.sedan, X - 2.5, Z0 - 600 - k * 0.7, 0);
+      const beside = new Vehicle(VEHICLE_SPECS.sedan, X + 2.5, Z0 - 600 - k * 0.7, 0);
       const v = new Vehicle(VEHICLE_SPECS.sedan, X - 2.5, Z0 - 615 - k * 0.7, 0);
-      v.aiControlled = true; vehicles.push(front, v); scene.add(front.group, v.group);
+      v.aiControlled = true; vehicles.push(front, beside, v); scene.add(front.group, v.group);
       const drivers = (traffic as unknown as { drivers: { out?: unknown }[] }).drivers;
       drivers.push({ vehicle: v, alongZ: true, sign: 1, cruise: 20, line: X, lane: 2.5 } as never);
       const before = scene.children.length;
