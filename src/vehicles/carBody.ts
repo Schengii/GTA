@@ -51,8 +51,8 @@ export function extrudeSide(s: THREE.Shape, w: number, bevel = BEVEL, segs = 2) 
   return g;
 }
 
-/** Material eines Karosserieteils: benannt (Lack, Scheibe, Leuchten) oder einfarbig als Farbwert. */
-export type PartMat = 'paint' | 'glass' | 'head' | 'tail' | number;
+/** Material eines Karosserieteils: benannt (Lack, Scheibe, undurchsichtige Scheibe, Leuchten, oranges Licht) oder einfarbig als Farbwert. */
+export type PartMat = 'paint' | 'glass' | 'dark' | 'head' | 'tail' | 'amber' | number;
 export interface CarGeometries {
   parts: { g: THREE.BufferGeometry; mat: PartMat }[];
   /** Bremslicht (beide Seiten) und Blinker [links +x, rechts -x], je vorn und hinten. */
@@ -92,18 +92,18 @@ function faceOf(spec: VehicleSpec): Face {
   return FACES[st === 'hearse' ? 'limo' : st === 'armored' || n === 'Geländewagen' || n.includes('SUV') ? 'suv' : n === 'Kleinwagen' ? 'hatch' : n === 'Sportwagen' ? 'sport' : st] ?? FACES.sedan;
 }
 
-type V3 = [number, number, number];
-const clamp01 = (v: number) => Math.max(0, Math.min(1, v));
-const lerp = (a: number, b: number, k: number) => a + (b - a) * k;
+export type V3 = [number, number, number];
+export const clamp01 = (v: number) => Math.max(0, Math.min(1, v));
+export const lerp = (a: number, b: number, k: number) => a + (b - a) * k;
 /** Stückweise lineare Kurve durch sortierte Stützpunkte. */
-function curve(pts: readonly (readonly [number, number])[], k: number) {
+export function curve(pts: readonly (readonly [number, number])[], k: number) {
   if (k <= pts[0][0]) return pts[0][1];
   for (let i = 1; i < pts.length; i++) if (k <= pts[i][0]) return lerp(pts[i - 1][1], pts[i][1], (k - pts[i - 1][0]) / (pts[i][0] - pts[i - 1][0]));
   return pts[pts.length - 1][1];
 }
 
 /** Sammelt Dreiecke; jedes wird zur angegebenen Außenrichtung hin ausgerichtet, entartete fallen weg. */
-class Skin {
+export class Skin {
   private pos: number[] = [];
   tri(a: V3, b: V3, c: V3, out: V3) {
     const ux = b[0] - a[0], uy = b[1] - a[1], uz = b[2] - a[2], vx = c[0] - a[0], vy = c[1] - a[1], vz = c[2] - a[2];
@@ -156,7 +156,7 @@ class Skin {
   }
 }
 
-const BLACK = 0x0c0d0f, TRIM = 0x23262b, CHROME = 0xb9bec4, SEAM = 0x08090a, LINING = 0x3a3c42, SEAT = 0x2b2d33;
+export const BLACK = 0x0c0d0f, TRIM = 0x23262b, CHROME = 0xb9bec4, SEAM = 0x08090a, LINING = 0x3a3c42, SEAT = 0x2b2d33;
 const cache = new Map<string, CarGeometries>();
 
 export function carGeometries(spec: VehicleSpec): CarGeometries {
@@ -379,11 +379,13 @@ function buildCar(spec: VehicleSpec): CarGeometries {
 /** Höhen eines Vierecks (Anteile) ringsum etwas nach innen gezogen: Reflektor im Scheinwerfergehäuse. */
 const insetK = (p: Quad): [number, number, number, number] => [lerp(p[2], p[4], 0.22), lerp(p[3], p[5], 0.22), lerp(p[2], p[4], 0.8), lerp(p[3], p[5], 0.8)];
 
+/** Radbauart: Pkw (Speichenfelge), Kastenwagen und LKW (Lochfelge aus Stahl, beim LKW mit vorstehender Nabe), Militär (Stollenprofil). */
+export type WheelKind = 'car' | 'van' | 'truck' | 'mil';
 /**
- * Rad mit Reifen (Flanke abgerundet), Felge mit fünf Speichen und Nabendeckel; Farben als Vertexfarben, damit das ganze Rad
+ * Rad mit Reifen (Flanke abgerundet), Felge mit fünf Speichen (Nutzfahrzeuge: Lochfelge) und Nabendeckel; Farben als Vertexfarben, damit das ganze Rad
  * ein Mesh bleibt. Achse entlang x; side = Seite des Fahrzeugs (Felge zeigt nach außen).
  */
-export function wheelGeometry(side: number, rim: boolean, paint: (g: THREE.BufferGeometry, color: number, dx?: number) => THREE.BufferGeometry) {
+export function wheelGeometry(side: number, rim: boolean, paint: (g: THREE.BufferGeometry, color: number, dx?: number) => THREE.BufferGeometry, kind: WheelKind = 'car') {
   const R = CAR_WHEEL_R, w = 0.26;
   const tirePts = [
     new THREE.Vector2(R * 0.62, -w / 2), new THREE.Vector2(R * 0.92, -w / 2), new THREE.Vector2(R, -w * 0.3),
@@ -393,7 +395,16 @@ export function wheelGeometry(side: number, rim: boolean, paint: (g: THREE.Buffe
   const parts = [paint(tire.toNonIndexed(), 0x1f2022)];
   tire.dispose();
   const ox = side * w * 0.38;
-  if (rim) {
+  const add = (g: THREE.BufferGeometry, color: number, dx = 0) => { const n = g.index ? g.toNonIndexed() : g; parts.push(paint(n, color, dx)); if (n !== g) n.dispose(); g.dispose(); };
+  if (kind === 'mil') for (let k = 0; k < 11; k++) for (const sx of [-1, 1]) add(new THREE.BoxGeometry(w * 0.5, 0.035, 0.085).rotateY(sx * 0.45).translate(sx * w * 0.26, R, 0).rotateX(((k + (sx > 0 ? 0.5 : 0)) / 11) * Math.PI * 2), 0x1a1b1c); // Stollen
+  if (rim && kind !== 'car') {
+    const face = kind === 'mil' ? 0x4a5238 : kind === 'van' ? 0x9aa0a6 : 0xc2c6ca, r = R * 0.6, out = side * Math.PI / 2, up = (x: number) => ox + side * x;
+    add(new THREE.CylinderGeometry(r, r, 0.06, 12, 1, true).rotateZ(Math.PI / 2), 0x55595f, up(-0.01));
+    add(new THREE.CylinderGeometry(side > 0 ? r : r * 0.55, side > 0 ? r * 0.55 : r, 0.045, 12, 1, true).rotateZ(Math.PI / 2), face, up(-0.02)); // Schüssel
+    add(new THREE.CircleGeometry(r * 0.56, 12).rotateY(out), face, up(0.002));
+    for (let k = 0; k < 8; k++) { const a = (k / 8) * Math.PI * 2; add(new THREE.CircleGeometry(0.02, 5).rotateY(out).translate(0, Math.cos(a) * r * 0.78, Math.sin(a) * r * 0.78), 0x101113, up(-0.006)); } // Lüftungslöcher
+    add(new THREE.CylinderGeometry(0.055, 0.065, kind === 'van' ? 0.03 : 0.08, 8).rotateZ(Math.PI / 2), kind === 'mil' ? 0x3a4230 : 0x7c8288, up(0.02));
+  } else if (rim) {
     const dish = new THREE.CylinderGeometry(R * 0.64, R * 0.64, 0.05, 10, 1, true).rotateZ(Math.PI / 2);
     parts.push(paint(dish.toNonIndexed(), 0x44484e, ox - side * 0.03));
     const disc = new THREE.CircleGeometry(R * 0.64, 10).rotateY(side * Math.PI / 2);

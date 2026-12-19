@@ -282,8 +282,8 @@ export const carWear = (length: number, width: number, zHood: number, belt: numb
   hurt: { value: new THREE.Vector4(0, 0, 0, 0) }, dirt: { value: new THREE.Vector2(dirt, seed) }, shape: { value: new THREE.Vector4(length / 2, width / 2, zHood, belt) },
 });
 
-/** Autolack: Klarlack (`patchGloss`) mit Straßenschmutz am Schweller und hinter den Rädern sowie Beulen, Kratzern und aufgeworfener Haube je getroffener Seite. */
-export function patchCarPaint(mat: THREE.MeshPhongMaterial, wear: CarWear): THREE.MeshPhongMaterial {
+/** Autolack: Klarlack (`patchGloss`) mit Straßenschmutz am Schweller und hinter den Rädern sowie Beulen, Kratzern und aufgeworfener Haube je getroffener Seite; `camo` = matter Tarnanstrich (Militär). */
+export function patchCarPaint(mat: THREE.MeshPhongMaterial, wear: CarWear, camo = false): THREE.MeshPhongMaterial {
   patchGloss(mat, 0.04, 'paint');
   const gloss = mat.onBeforeCompile;
   mat.onBeforeCompile = (shader, renderer) => {
@@ -310,7 +310,14 @@ export function patchCarPaint(mat: THREE.MeshPhongMaterial, wear: CarWear): THRE
           vec3 q = vLP + 20.0 + uDirt.y;
           vec2 rel = vLP.zx / uShape.xy;
           cpHit = max(max(uHurt.x * smoothstep(0.2, 0.95, rel.x), uHurt.y * smoothstep(0.2, 0.95, -rel.x)), max(uHurt.z * smoothstep(0.35, 0.95, rel.y), uHurt.w * smoothstep(0.35, 0.95, -rel.y)));
-          float n1 = cpN(q * 2.3), n2 = cpN(q * vec3(5.0, 23.0, 5.0));
+          float n1 = cpN(q * 2.3), n2 = cpN(q * vec3(5.0, 23.0, 5.0));${camo ? `
+          { // Tarnanstrich: große Flecken in Braun und Schwarzgrün (Faktor auf den Lack), matt
+            vec3 cq = vLP * vec3(1.0, 1.25, 0.85) + 31.0;
+            float c1 = cpN(cq * 1.15) + 0.25 * cpN(cq * 3.1), c2 = cpN(cq * 1.05 + 17.0) + 0.25 * cpN(cq * 2.7 + 5.0);
+            diffuseColor.rgb *= mix(vec3(1.0), vec3(1.35, 0.92, 0.75), smoothstep(0.71, 0.74, c1));
+            diffuseColor.rgb *= mix(vec3(1.0), vec3(0.34, 0.36, 0.38), smoothstep(0.76, 0.79, c2));
+            cpDull = 0.8;
+          }` : ''}
           if (cpHit > 0.01) { // Kratzer bis auf Grundierung und Blech
             float scr = smoothstep(1.0 - 0.55 * cpHit, 1.06 - 0.5 * cpHit, n1 * 0.55 + n2 * 0.5 + 0.1);
             diffuseColor.rgb = mix(diffuseColor.rgb, mix(vec3(0.16, 0.15, 0.14), vec3(0.42), n2), scr * 0.85);
@@ -332,7 +339,7 @@ export function patchCarPaint(mat: THREE.MeshPhongMaterial, wear: CarWear): THRE
       .replace('float fres = f0 +', 'float fres = (1.0 - 0.85 * cpDull) * (f0 +').replace('0.0, 1.0), 5.0);', '0.0, 1.0), 5.0));')
       .replace('#include <specularmap_fragment>', '#include <specularmap_fragment>\nspecularStrength *= 1.0 - 0.8 * cpDull;');
   };
-  mat.customProgramCacheKey = () => 'gta-carpaint';
+  mat.customProgramCacheKey = () => camo ? 'gta-carpaint-tarn' : 'gta-carpaint';
   return mat;
 }
 

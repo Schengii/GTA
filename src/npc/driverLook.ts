@@ -4,7 +4,7 @@ import { randomLook, type HumanOpts } from './human';
 export interface DriverSpec { name: string; style?: string; kind?: string }
 
 const SKIN = 0xe0b48c;
-/** Berufskleidung in denselben Farben wie die Besatzung, wenn sie ausgestiegen ist (`dispatch.ts`, `stretcher.ts`, `repairCrew.ts`, `police.ts`) und die Silhouette hinter der Scheibe (`vehicle.ts addCrew`). */
+/** Berufskleidung in denselben Farben wie die Besatzung, wenn sie ausgestiegen ist (`dispatch.ts`, `stretcher.ts`, `repairCrew.ts`, `police.ts`) und die Silhouette hinter der Scheibe (`vehicles/carDetail.ts`). */
 export const LOOKS = {
   police: { shirt: 0x2a3f6a, pants: 0x222833, skin: SKIN, scale: 1.1, hair: 0x1b2a4a, hairStyle: 3, top: 2, accent: 0xc8ccd4 },
   ambulance: { shirt: 0xe0401c, pants: 0x222833, skin: SKIN, scale: 1.08, top: 6, accent: 0xd8e2e2 },

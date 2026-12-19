@@ -13,7 +13,7 @@ export interface DetailCar {
   seat: { x: number; y: number; z: number; s: number } | null;
   plates: readonly { y: number; z: number; rear: boolean }[];
   x: number; z: number; steer: number;
-  spec: { name: string; style?: string; hiddenBeacon?: boolean };
+  spec: { name: string; style?: string; kind?: string; hiddenBeacon?: boolean };
   group: THREE.Object3D;
 }
 export interface Look { shirt: number; skin: number; hair: number }
@@ -24,14 +24,27 @@ const SHIRTS = [0x3a5a8a, 0x8a2f2f, 0xd8d4c8, 0x2f6a4a, 0x2b2d33, 0xb58a3a, 0x6a
 const SKINS = [0xf0c8a0, 0xe0b48c, 0xc68e62, 0x8d5a38, 0x5c3a26], HAIRS = [0x2a1c12, 0x0f0d0c, 0x6a4526, 0xb88a4a, 0x8a8a88, 0x7a2f1a];
 const pick = (a: readonly number[], h: number) => a[Math.floor(h) % a.length];
 
+/** Berufskleidung am Steuer (wie `driverLookFor`, wenn die Person aussteigt), sonst null. */
+function workLook({ name, style, kind }: DetailCar['spec']): { shirt: number; hair: number } | null {
+  if (style === 'police') return { shirt: LOOKS.police.shirt, hair: LOOKS.police.hair };
+  if (style === 'fire') return { shirt: LOOKS.fire.shirt, hair: 0x2a1c12 };
+  if (style === 'ambulance') return { shirt: LOOKS.ambulance.shirt, hair: 0x2a1c12 };
+  if (style === 'garbage' || name === 'Baustellenwagen') return { shirt: LOOKS.works.shirt, hair: 0x2a1c12 };
+  if (name === 'Abschleppwagen') return { shirt: LOOKS.tow.shirt, hair: 0x2a1c12 };
+  if (/transporter$/.test(name)) return { shirt: LOOKS.guard.shirt, hair: 0x0f0d0c };
+  if (style === 'armored' || name.startsWith('Militär')) return { shirt: LOOKS.army.shirt, hair: LOOKS.army.hair };
+  return kind === 'bus' ? { shirt: 0x9fb8d8, hair: 0x2a1c12 } : null;
+}
+
 /** Wer sitzt im Wagen? Geparkte, leere und ausgebrannte Wagen niemand, Einsatzwagen am Ort auch nicht (die Besatzung ist draußen). */
 export function occupants(c: DetailCar, driving: DetailCar | null, me: Look): (Look & { side: 1 | -1 })[] {
   if (!c.seat || c.wrecked) return [];
   if (c === driving) return [{ ...me, side: 1 }];
   if (!c.aiControlled || c.anchored) return [];
   const st = c.spec.style, t = c.tag;
-  if (st === 'police') { const l = LOOKS.police, k = { shirt: l.shirt, hair: l.hair }; return [{ ...k, skin: pick(SKINS, t), side: 1 as const }, { ...k, skin: pick(SKINS, t / 5), side: -1 as const }].slice(0, Math.max(0, 2 - c.crewOut)); }
-  const own = st === 'armored' ? { shirt: LOOKS.army.shirt, hair: LOOKS.army.hair } : c.spec.name === 'Taxi' ? { shirt: LOOKS.taxi.shirt, hair: LOOKS.taxi.hair } : null;
+  const work = workLook(c.spec);
+  if (work && (st === 'police' || st === 'fire' || st === 'ambulance')) return [{ ...work, skin: pick(SKINS, t), side: 1 as const }, { ...work, skin: pick(SKINS, t / 5), side: -1 as const }].slice(0, Math.max(0, 2 - c.crewOut));
+  const own = work ?? (c.spec.name === 'Taxi' ? { shirt: LOOKS.taxi.shirt, hair: LOOKS.taxi.hair } : null);
   const out: (Look & { side: 1 | -1 })[] = [{ shirt: own?.shirt ?? pick(SHIRTS, t), skin: pick(SKINS, t / 7), hair: own?.hair ?? pick(HAIRS, t / 11), side: 1 }];
   if (!own && t % 10 < 3) out.push({ shirt: pick(SHIRTS, t / 13), skin: pick(SKINS, t / 17), hair: pick(HAIRS, t / 19), side: -1 });
   return out;

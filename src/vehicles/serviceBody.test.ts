@@ -1,0 +1,83 @@
+import { describe, expect, it } from 'vitest';
+import * as THREE from 'three';
+import type { PartMat } from './carBody';
+import { occupants, type DetailCar } from './carDetail';
+import { militaryGeometry } from './militaryModel';
+import { armorParts, basketParts, busGeometries, busSeats, cabGeometries, camperGeometries, craneParts, ladderParts, tankParts, tarpParts, turntableParts, vanGeometries, type ServiceGeometries } from './serviceBody';
+import { VEHICLE_SPECS, Vehicle, type VehicleSpec } from './vehicle';
+
+const S = VEHICLE_SPECS as Record<string, VehicleSpec>, ME = { shirt: 1, skin: 2, hair: 3 };
+const ARMORED: VehicleSpec = { ...S.suv, name: 'Gepanzerter SUV', style: 'armored', length: 5, width: 2.1, bodyH: 0.85 };
+/** Aufbau, Erzeuger, Obergrenze der Dreiecke ohne Räder und Aufbauten. */
+const BODIES: [string, (s: VehicleSpec) => ServiceGeometries, number][] = [
+  ['van', vanGeometries, 2800], ['ambulance', vanGeometries, 4000], ['camper', camperGeometries, 3600],
+  ['truck', cabGeometries, 2600], ['garbage', cabGeometries, 2600], ['firetruck', cabGeometries, 3200], ['flatbed', cabGeometries, 2600],
+  ['bus', busGeometries, 4400], ['coach', busGeometries, 4700], ['shuttle', busGeometries, 4000],
+];
+function measure(parts: { g: THREE.BufferGeometry; mat?: PartMat }[], name: string) {
+  const box = new THREE.Box3(); let tris = 0;
+  for (const { g, mat } of parts) {
+    const a = g.attributes.position.array, n = g.attributes.normal.array;
+    expect(a.every(Number.isFinite) && n.every(Number.isFinite), `${name} ${mat}`).toBe(true);
+    tris += (g.index ? g.index.count : g.attributes.position.count) / 3;
+    g.computeBoundingBox(); box.union(g.boundingBox!);
+  }
+  return { box, tris };
+}
+
+describe('Nutzfahrzeuge (serviceBody)', () => {
+  it.each(BODIES)('%s: gültige Zahlen, im Maß der Spezifikation, Dreiecke begrenzt', (key, make, cap) => {
+    const s = S[key], { box, tris } = measure(make(s).parts, s.name);
+    expect(tris).toBeLessThan(cap);
+    expect(box.max.z).toBeLessThan(s.length / 2 + 0.7); // Spiegelarme des Busses
+    expect(box.min.z).toBeGreaterThan(-s.length / 2 - 0.4);
+    expect(Math.max(box.max.x, -box.min.x)).toBeLessThan(s.width / 2 + 0.45); // Außenspiegel
+    expect(box.min.y).toBeGreaterThan(0.1);
+  });
+  it.each(BODIES)('%s: durchsichtige Scheiben, Leuchten, Fahrersitz in der Kabine, Kennzeichen', (key, make) => {
+    const s = S[key], g = make(s), mats = g.parts.map((p) => p.mat);
+    for (const m of ['paint', 'glass', 'head']) expect(mats).toContain(m);
+    expect(g.plates.some((p) => !p.rear)).toBe(true);
+    expect(g.seat.s).toBeGreaterThan(0.7);
+    expect(Math.abs(g.seat.x)).toBeLessThan(s.width / 2 - 0.2);
+    expect(g.seat.z).toBeGreaterThan(0);
+    expect(g.seat.z).toBeLessThan(s.length / 2 - 0.4);
+    if (s.kind === 'bus') return; // Busse haben eigene Türflügel (`busShape().doors`)
+    expect(g.door.len).toBeGreaterThan(0.4);
+    expect(g.door.y1).toBeGreaterThan(g.door.y0);
+  });
+  it('gleiche Spezifikation teilt die Geometrie, auch bei anderer Farbe', () => {
+    expect(vanGeometries({ ...S.van, color: 0x123456 })).toBe(vanGeometries(S.van));
+    expect(cabGeometries(S.truck)).not.toBe(cabGeometries(S.firetruck));
+  });
+  it('Aufbauten haben gültige Zahlen und bleiben sparsam', () => {
+    const all = { korb: basketParts(), kranz: turntableParts(), leiter: ladderParts(0, 6), tank: tankParts(5), kran: craneParts(5), plane: tarpParts(2.4, 2, -4), panzerung: armorParts(ARMORED) };
+    for (const [n, parts] of Object.entries(all)) expect(measure(parts, n).tris, n).toBeLessThan(1600);
+  });
+  it('Bus: Sitzplätze liegen im Fahrgastraum', () => {
+    const seats = busSeats(S.bus);
+    expect(seats.length).toBeGreaterThan(8);
+    for (const [, z] of seats) expect(Math.abs(z)).toBeLessThan(S.bus.length / 2);
+  });
+});
+
+describe('Militärfahrzeuge', () => {
+  it('Jeep: durchsichtige Scheibe und Fahrersitz; Radpanzer: vier Achsen, geschlossen', () => {
+    const j = militaryGeometry('jeep', S.jeep.length, S.jeep.width), a = militaryGeometry('apc', S.apc.length, S.apc.width);
+    measure([{ g: j.body }, { g: j.glass! }], 'Jeep'); measure([{ g: a.body }], 'Radpanzer');
+    expect(j.seat).not.toBeNull();
+    expect(a.glass).toBeNull(); expect(a.axles).toHaveLength(4);
+    for (const z of a.axles) expect(Math.abs(z)).toBeLessThan(S.apc.length / 2 - 0.5);
+  });
+});
+
+describe('Besatzung', () => {
+  const crew = (spec: VehicleSpec, out = 0) => { const v = new Vehicle(spec, 3, 4, 0); v.aiControlled = true; v.crewOut = out; return occupants(v as DetailCar & Vehicle, null, ME); };
+  it('Feuerwehr und Rettung fahren zu zweit, Ausgestiegene fehlen', () => {
+    for (const k of ['firetruck', 'ambulance']) { expect(crew(S[k])).toHaveLength(2); expect(crew(S[k], 1)).toHaveLength(1); expect(crew(S[k], 2)).toHaveLength(0); }
+  });
+  it('Berufskleidung je Wagen unterscheidet sich', () => {
+    const shirts = [S.firetruck, S.ambulance, S.garbage, S.bus, { ...S.van, name: 'Geldtransporter' }, { ...S.truck, name: 'Militär-LKW' }].map((s) => crew(s)[0].shirt);
+    expect(new Set(shirts).size).toBe(shirts.length);
+  });
+});

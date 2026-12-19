@@ -10,7 +10,6 @@ import { type Geo, extrudeY, extrudeZ, merge, rod, vbox, vcyl } from '../render/
 export interface TankGeo { hull: Geo; turret: Geo; /** Turmdrehpunkt über dem Boden und Versatz nach hinten */ turretY: number; turretZ: number; /** Rohrhöhe und Mündung im Turm */ barrelY: number; barrelEnd: number }
 
 const PAINT = 0xffffff, SHADE = 0xd2d2c8, DARK = 0x3a3a38, TRACK = 0x2e2e2c, RUBBER = 0x262624, STEEL = 0x8a8a84, GLASS = 0x1a2630;
-const CAMO_A = 0x8a7a5e, CAMO_B = 0x5e6650;
 
 /** Seitenprofil (Punkte z/y, gegen den Uhrzeigersinn) quer zwischen x0 und x1 extrudiert. */
 function extrudeX(pts: readonly [number, number][], x0: number, x1: number, color: number): Geo {
@@ -61,10 +60,6 @@ export function tankGeometries(L: number, W: number): TankGeo {
   }
   hull.push(vcyl(0.3, 0.3, 0.06, -W * 0.16, 1.07, L * 0.3, SHADE, 10)); // Fahrerluke
   for (let k = -1; k <= 1; k++) hull.push(vbox(0.14, 0.08, 0.06, -W * 0.16 + k * 0.17, 1.12, L * 0.36, GLASS)); // Winkelspiegel
-  // Tarnflecken auf Deck und Bug
-  for (const [x, z, w, d, c] of [[0.6, 1.4, 0.9, 0.7, CAMO_A], [-0.7, -0.6, 1.0, 0.9, CAMO_B], [0.4, -1.9, 0.8, 0.6, CAMO_A], [-0.5, 2.1, 0.7, 0.5, CAMO_B]] as const)
-    hull.push(vbox(w, 0.012, d, x, 1.085, z, c));
-  for (const sx of [-1, 1]) hull.push(vbox(0.011, 0.3, 1.2, sx * (W / 2 + 0.06), 0.82, sx * 0.8, CAMO_B), vbox(0.011, 0.25, 0.9, sx * (W / 2 + 0.06), 0.8, -sx * 1.6, CAMO_A));
 
   // Turm (Ursprung am Drehpunkt, Unterkante y = 0)
   const tur: Geo[] = [];
@@ -89,9 +84,7 @@ export function tankGeometries(L: number, W: number): TankGeo {
   for (const sx of [-1, 1]) {
     for (let k = 0; k < 4; k++) tur.push(rod(sx * 1.2, 0.45 + k * 0.09, 0.2, sx * 1.42, 0.5 + k * 0.09, 0.42, 0.045, DARK, 6)); // Nebelwerfer
     tur.push(rod(sx * 0.9, th + 0.05, -1.6, sx * 0.9, th + 2.1, -1.65, 0.012, DARK, 3)); // Antennen
-    tur.push(vbox(0.02, 0.45, 1.3, sx * 1.25, 0.38, -0.4, sx > 0 ? CAMO_A : CAMO_B)); // Tarnfleck
   }
-  tur.push(vbox(1.0, 0.012, 0.8, -0.3, th + 0.085, 0.3, CAMO_B));
   const g: TankGeo = { hull: merge(hull), turret: merge(tur), turretY: 1.08, turretZ: -0.35, barrelY: by, barrelEnd: 6.25 };
   g.hull.computeBoundingSphere(); g.turret.computeBoundingSphere();
   cache.set(key, g);

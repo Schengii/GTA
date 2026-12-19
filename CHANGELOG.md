@@ -1,5 +1,11 @@
 # Changelog
 
+## Nutzfahrzeuge und Militär in der neuen Autografik
+- Feuerwehr, Rettungswagen, LKW, Müllwagen, Abschlepper, Lieferwagen, Geldtransporter, Wohnmobil und Busse haben gewölbte Karosserien, durchsichtige Scheiben, Innenraum, bündige Leuchten, Türfugen und Lochfelgen. Schmutz und Beulen wie bei den Pkw.
+- Fahrer und Beifahrer sitzen sichtbar in Berufskleidung am Steuer und fehlen, sobald sie ausgestiegen sind.
+- Feuerwehr: Rollläden, Warnstreifen am Heck, Leiter mit Drehkranz und Korb, Tanklöschfahrzeug mit Dachmonitor, Rüstwagen mit Ladekran.
+- Militär: matter Tarnanstrich, Stollenreifen, neuer offener Jeep, Radpanzer mit acht Rädern und Waffenstation, LKW mit Plane, gepanzerter Geländewagen mit Rammbügel und Fenstergittern.
+
 ## Umland und Wetter
 - Wüste: Tafelberge, Felsnadeln und Felsbögen, schon vom Horizont aus zu sehen; weich gerundete Dünen.
 - Raststätte südlich der A1 (auf der Karte mit T markiert): Tankstelle mit vier Säulen, Kiosk, Diner und Motel zum Betreten, Leuchtmast und Nachtbeleuchtung.
