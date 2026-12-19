@@ -58,7 +58,7 @@ test('Ein Gleis: die S1 fährt alle fünf Bahnhöfe an und hält am Hauptbahnhof
   expect(errors).toEqual([]);
 });
 
-test('Busbahnhof: abgestellte Busse an den Steigen, Linienbusse verschiedener Art halten', async ({ page }) => {
+test('Busbahnhof: keine abgestellten Busse mehr, Linienbusse verschiedener Art halten', async ({ page }) => {
   test.setTimeout(180_000);
   const errors: string[] = [];
   page.on('pageerror', (e) => errors.push(e.message));
@@ -83,7 +83,7 @@ test('Busbahnhof: abgestellte Busse an den Steigen, Linienbusse verschiedener Ar
     return { parked: parked.sort(), maxHub, stopped, kinds: [...kinds].sort() };
   });
   console.log('ZOB', JSON.stringify(r));
-  expect(r.parked).toEqual(['Linienbus', 'Linienbus', 'Reisebus', 'Shuttlebus']);
+  expect(r.parked).toEqual([]); // die Buchten gehören den Linienbussen (traffic/zobTerminal.ts)
   expect(r.maxHub).toBeGreaterThan(1);
   expect(r.maxHub).toBeLessThanOrEqual(5); // Fahrplan: 1 + 1 + 1 + 2 Busse auf den vier Bahnhofslinien
   expect(r.kinds).toEqual(['Linienbus', 'Reisebus', 'Shuttlebus']);

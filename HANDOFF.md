@@ -1,32 +1,26 @@
-# HANDOFF (Stand 2026-12-18, Branch feat/busbahnhof)
+# HANDOFF (Stand 2026-12-19, `feat/licht-farben` nach `main` übernommen)
 
 ## Ziel
-Busbahnhof in Betrieb nehmen: Buslinien mit Fahrplan, Abfahrtstafeln, Busse halten an den richtigen Haltestellen.
+Die Spielwelt optisch realistischer und nützlicher machen: Schilder plus vier Grafikpakete, danach Übernahme nach `main`.
 
 ## Erledigt
-- Vorher in `main` gemergt (`feat/strassen-details`): vier Schranken je Bahnübergang mit Hitbox (`trains/crossing.ts`), weniger Hänger großer Fahrzeuge (`vehicles/vehicle.ts`, `traffic/trafficAI.ts`), Bus-Mitfahrer nehmen keinen Schaden mehr (`main.ts`, `updateCollisionDamage`), weichere Einsatz-Animationen (`stretcher.ts`, `cordon.ts`, `towAnim.ts`, `fireCrew.ts`, `taskForce.ts`, `rescueHeli.ts`).
-- Linien als Rundkurse mit festem Fahrplan: `traffic/busLines.ts` (rein), `traffic/busService.ts`; vier Bahnhofslinien plus Ortslinien in drei versetzten 3x3-Kachelungen, jede Haltestelle wird bedient (Test `busService.test.ts`).
-- `TrafficManager.spawnLineBus` setzt Busse nach Soll-Fahrplan ein (`TrafficAI.run`), höchstens 12, zählen nicht zur Autozahl; zufällige Busse entfallen. Haltestellen-Toleranz 5 m (`updateBusStop`).
-- Tafeln in `world/stopDecor.ts`: Haltestellen und große Tafel über der Einfahrt (`ZOB_BOARD`, Pfosten 9,6 m in `world/busStation.ts`). Im Browser geprüft.
-- `npm run check` grün (1375 Tests, Startbundle 805,3 von 900 kB). Commits `4f5d87c`, `490aa60` auf `origin/feat/busbahnhof`.
+- `d9d2288` Schilder und Absperrungen, `d7b7a6c` Licht und Farben, `e2d7f54` Fassaden und Fenster.
+- `866703a` Wahrzeichen (`world/landmarks.ts`), Öffnungszeiten (`shopOpen` in `render/materials.ts`), Gehwege und Laternen je Viertel.
+- `fd3e737` Felsen, Schiffe, Tonnen (`world/umland.ts`), Raststätte (`world/restStop.ts`), Nebel und Sandsturm (`render/weather.ts`, `render/sandstorm.ts`).
+- Vor dem letzten Commit grün: Typprüfung, 1403 Vitest-Tests, Build, Startbundle 853,6 von 900 kB, `perf`. Details in `CHANGELOG.md` und `CLAUDE.md`.
 
 ## Entscheidungen
-- Zeiten als echte Sekunden/Minuten („Einfahrt", „40 s", „2 min"), keine Spielzeit-Uhrzeit (ein Spieltag = 600 s).
-- Keine Haltestellen entfernt (Zufallsstrom der Stadt-Erzeugung würde sich verschieben), stattdessen mehr Linien.
+- Dreiecks-Budgets in `e2e/perf.e2e.ts` nicht angehoben; stattdessen Fernstufe der Felsen und Ausblenden ferner Objekte.
+- Fernsicht über `render/farObject.ts`: Objekte heranholen und verkleinern statt die Sichtweite zu erhöhen.
+- Öffnungszeiten nur als Darstellung der Ladenzeilen; begehbare Läden sind immer offen.
+- Sandsturm nur in der Wüste; Nebel und Sandsturm halbieren die Polizeisicht (`police.sight`).
 
 ## Offene Punkte
-- Noch nicht nach `main` gemergt (Rückfrage an den Nutzer offen).
-- Vorhersagen liegen meist 10–20 % unter der echten Zeit, Ausreißer bis 190 s bei Ampeln und Stau.
-- Kleine Runden (Platz, Busbahnhof): Busse erscheinen ab 45 m vor den Augen.
-- Haltestellen am Rand der geladenen Umgebung zeigen kurz „Fahrplan folgt"; außerhalb der Stadt „Kein Linienverkehr".
-- Schräglage-Vorzeichen des Rettungshubschraubers nur rechnerisch geprüft (`place()` in `rescueHeli.ts`).
+- Gesamtlauf aller 148 Browsertests auf `fd3e737`: 147 bestanden. Der eine Fehlschlag war eine veraltete Erwartung (geparkte Busse) in `e2e/hauptbahnhof.e2e.ts`; angepasst und grün.
+- Fassaden kosteten vor der Kürzung ihrer Reichweite meist 10 bis 15 % Bildrate; auf schwachen Grafikchips ungetestet.
+- Viertel unterscheiden sich nur dezent; Riesenrad und Schiffe sind Kulisse; Flugzeuge kollidieren nicht eigens mit dem Fernsehturm; Tonnenlichter nachts auf Bildern nicht zu sehen.
+- Busse (älter): Ankunftszeiten ungenau bei Stau, manche Haltestellen ohne Linie, kein Langzeitlauf mit Spieler im Bus.
+- Schräglage des Rettungshubschraubers nur rechnerisch geprüft (`place()` in `traffic/rescueHeli.ts`).
 
 ## Nächster Schritt
-`feat/busbahnhof` nach `main` mergen und pushen, danach Branch löschen. Falls gewünscht: V_NOM in `traffic/busLines.ts` feiner abstimmen.
-
-
-## Nachtrag 2026-12-19 (Branch fix/buslinien-befahrbar)
-- Browsertest aller Linien (Bericht im Vault: `01 Projects/Eigenes GTA/Buslinien-Test 2026-12-19.md`), danach: nur befahrbare Kurse, 2x2/4x4-Ersatzrunden, eindeutige Nummern, Ziele, Fahrplanregelung, Wächter gegen Festhänger, Kreisbogen für lange Wagen.
-- Browsertests `bahnuebergang`, `hauptbahnhof`, `rettung`, `unfallort`, `verfolgung`, `einsatzdienst`, `umleitung`, `einsatz` laufen grün; vollständiges `npm run e2e` nicht gelaufen. `hauptbahnhof`: Grenze für Hub-Busse von 4 auf 5 (Fahrplan 1+1+1+2).
-- Erledigt danach: Räumung blockierter Gleise (`clearTrack`), Rechteck-Kurse gegen unbediente Haltestellen (4 von 40 im Kern), Abbiegezuschlag im Fahrplan, Kreisbogen R 24.
-- Offen: Haltestellen ohne Linie zeigen „Kein Linienverkehr“; kein Langzeitlauf mit Spieler im Bus.
+Bildrate auf einem schwachen Grafikchip messen (`scripts/fps-messung.mjs`), bei Bedarf Reichweite der Fassadendetails (`nw` in `render/materials.ts`) weiter kürzen.
