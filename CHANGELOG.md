@@ -1,5 +1,10 @@
 # Changelog
 
+## Wahrzeichen, Öffnungszeiten, Viertel
+- Fernsehturm im Park der Innenstadt, Riesenrad und Leuchtturm mit kreisendem Licht am Südstrand: von weitem zu sehen und auf der großen Karte eingetragen.
+- Läden der Häuserzeilen haben Öffnungszeiten: Schild in der Tür (grün offen, rot geschlossen), danach Rollladen oder dunkles Schaufenster; einzelne Spätkäufe bleiben hell. Hinter den Fenstern gehen nachts nach und nach die Lichter aus.
+- Gehwege je Viertel in eigenem Ton, gusseiserne Laternen in der Altstadt.
+
 ## Fassaden und Fenster
 - Fenster zeigen Räume mit Tiefe: Wände, Boden, Lampen, Möbel, Büros mit Bildschirmen, Vorhänge, Rollos, Jalousien, vereinzelt Bewohner; nachts flackern Fernseher.
 - Klimageräte, Fallrohre, verblasste Wandwerbung an Altbau und Backstein, Graffiti auf geschlossenen Rollläden. Alles im Shader, ohne zusätzliche Dreiecke.

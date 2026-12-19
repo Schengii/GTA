@@ -153,7 +153,7 @@ import { Minimap, TRAM_COLOR, type MapDot } from './ui/minimap';
 import type { BigMap } from './ui/bigMap';
 import type { buy } from './gameplay/shopBuy';
 import { minimapDots, bigMapDots, BUS_COLOR, SHOP_COLORS, type MapSource } from './ui/mapDots';
-import { STATION_SYMBOLS, SCRAP_SYMBOL, STUNT_SYMBOL } from './ui/mapSymbols';
+import { SIGHT_SYMBOL, STATION_SYMBOLS, SCRAP_SYMBOL, STUNT_SYMBOL } from './ui/mapSymbols';
 import { BANKVAN_SPEC, JEWELVAN_SPEC, isCashVan } from './traffic/trafficManager';
 import { Menus, markTutorialSeen, nextState, penaltyPreview, tutorialSeen, type GameEvent, type GameState } from './ui/menus';
 import { MissionManager } from './gameplay/missions';
@@ -183,7 +183,7 @@ import { drawHitboxes } from './combat/hitboxView';
 import { travelSpots } from './world/travelSpots';
 import { markerClock, questMarker } from './render/markerBeam';
 import { installToneCurve } from './render/toneCurve';
-import { atmosphereAt, formatClock, nightUniform, powerUniform, sunDirection } from './render/daynight';
+import { atmosphereAt, formatClock, hourUniform, nightUniform, powerUniform, sunDirection } from './render/daynight';
 
 // Start mitten auf einer Kreuzung
 const START_X = BLOCK + ROAD / 2;
@@ -431,6 +431,16 @@ function loadCrew() {
   }).catch((e: unknown) => { crewLoad = null; throw e; });
 }
 void loadCrew().catch(() => {});
+/** Fernsehturm, Riesenrad, Leuchtturm (world/landmarks.ts, nachgeladen). */
+let landmarks = null as import('./world/landmarks').Landmarks | null;
+let landmarkT = performance.now();
+const landmarksReady = retryLoad(() => import('./world/landmarks')).then((m) => { landmarks = new m.Landmarks(scene, city.extraColliders); });
+void landmarksReady.catch(() => {});
+function updateLandmarks() {
+  const now = performance.now(), dt = Math.min((now - landmarkT) / 1000, 0.1);
+  landmarkT = now;
+  landmarks?.update(state === 'playing' || state === 'menu' ? dt : 0, camera.position, { night: nightUniform.value, rain: weather.rain, fog: fog.color, power: powerUniform.value, view: viewScale }, !interior);
+}
 /** E-Werk östlich der Stadt (gameplay/powerWiring.ts, nachgeladen). */
 let powerWorks = null as PowerWorks | null;
 const powerReady = retryLoad(() => import('./gameplay/powerWiring')).then((m) => {
@@ -2821,7 +2831,7 @@ function applyAtmosphere() {
   hemi.color.copy(a.ambient).lerp(WHITE, 0.5 * r * (1 - a.night));
   hemi.groundColor.copy(a.bounce);
   if (interior) { hemi.color.setHex(0xfff4e4); hemi.groundColor.setHex(0x6a625a); } // Raumlicht, unabhängig von Tageszeit und Wetter
-  nightUniform.value = a.night;
+  nightUniform.value = a.night; hourUniform.value = timeOfDay * 24;
   vehicleLightGlow(interior ? 0 : a.night);
   setLampNight(a.night);
   traffic.night = a.night;
@@ -3106,7 +3116,7 @@ const bigMapReady = retryLoad(() => import('./ui/bigMap')).then((m) => {
   { heading: 'Läden' },
   { color: '#ff9d2e', label: 'Burger-Bude', glyph: 'E', key: 'food' }, { color: '#ff5a4a', label: 'Waffen & Schutz', glyph: 'W', key: 'gun' }, { color: '#3fd0ff', label: 'Werkstatt', glyph: 'K', key: 'garage' }, { color: '#e07b1a', label: 'Tankstelle', glyph: 'T', key: 'kiosk' }, { color: '#ff6bd5', label: 'Autohaus', glyph: 'A', key: 'dealer' }, { color: '#e8c64a', label: 'Juwelier', glyph: 'J', key: 'jewelry' }, { color: '#2e9e5b', label: 'Bank $ / Geldautomat €', glyph: '$', key: 'bank' }, { color: '#3fa34d', label: 'Markt', key: 'market' }, { color: '#b57edc', label: 'Hotel', glyph: 'H', key: 'hotel' }, { color: '#e8c64a', label: 'Immobilienmakler', glyph: 'I', key: 'realtor' },
   { heading: 'Gebäude' },
-  { color: '#2a6bff', label: 'Polizeiwache', glyph: 'P', key: 'police' }, ...(['hospital', 'prison', 'school', 'military', 'airport', 'fire', 'ems'] as const).map((k) => ({ color: STATION_SYMBOLS[k].color, label: CIVIC_NAMES[k], glyph: STATION_SYMBOLS[k].glyph, key: 'civic' })), { color: '#3ddc84', label: 'Immobilien', key: 'home' }, { color: SHOP_COLORS.house, label: 'Wohnhaus (begehbar)', key: 'house' }, { color: SHOP_COLORS.office, label: 'Büro (begehbar)', key: 'office' }, { color: SHOP_COLORS.kinder, label: 'Kindergarten', key: 'kinder' },
+  { color: '#2a6bff', label: 'Polizeiwache', glyph: 'P', key: 'police' }, ...(['hospital', 'prison', 'school', 'military', 'airport', 'fire', 'ems'] as const).map((k) => ({ color: STATION_SYMBOLS[k].color, label: CIVIC_NAMES[k], glyph: STATION_SYMBOLS[k].glyph, key: 'civic' })), { color: SIGHT_SYMBOL.color, label: 'Wahrzeichen', glyph: SIGHT_SYMBOL.glyph, key: 'civic' }, { color: '#3ddc84', label: 'Immobilien', key: 'home' }, { color: SHOP_COLORS.house, label: 'Wohnhaus (begehbar)', key: 'house' }, { color: SHOP_COLORS.office, label: 'Büro (begehbar)', key: 'office' }, { color: SHOP_COLORS.kinder, label: 'Kindergarten', key: 'kinder' },
   { heading: 'Verkehr' },
   { color: '#6fa8ff', label: 'Parkplatz / Parkhaus (PH)', glyph: 'PH', key: 'parking' }, { color: BUS_COLOR, label: 'Bushaltestelle', key: 'bus' }, { color: TRAM_COLOR, label: 'Straßenbahn', key: 'tram' }, { color: '#5a63c8', label: 'Bahnhof / Zug', glyph: 'B', key: 'rail' }, { color: '#1f9e6a', label: 'Ringbahn (Hochbahn)', key: 'rail' }, { color: '#e08a1e', label: 'Ringbahn-Abstecher zum Hauptbahnhof', key: 'rail' }, { color: SCRAP_SYMBOL.color, label: 'Schrottplatz', glyph: SCRAP_SYMBOL.glyph, key: 'scrap' }, { color: '#4cff8a', label: 'Deine Fahrzeuge', key: 'owned' }, { color: '#ffffff', label: 'Autoankauf (Ring)' },
   { heading: 'Ziele' },
@@ -3264,7 +3274,7 @@ if (import.meta.env.DEV) input.onKeyDown((e) => {
   if (e.code === 'KeyN' && e.shiftKey) { clearSave(); stopAutosave(); location.reload(); }
 });
 
-if (import.meta.env.DEV) void Promise.allSettled([railSceneReady, carDetailReady, umbrellasReady, overpassSceneReady, grassReady, riverSceneReady, lotSceneReady, loadInterior(), loadTrams(), bizReady, loadAircraftModels(), loadAirArms(), cordonReady, phoneReady, buyReady, bigMapReady, wildlifeReady, countryReady, airTrafficReady, busPassengersReady, taxiFaresReady, buildingFireReady, trainPassengersReady, ringTrainReady, powerReady, trainsReady, dispatchReady, stationsReady, holdupReady, padConnected() ? loadPad() : null]).finally(() => installDebugApi({ // Tests starten erst, wenn Innenräume und Straßenbahn da sind
+if (import.meta.env.DEV) void Promise.allSettled([railSceneReady, carDetailReady, umbrellasReady, overpassSceneReady, grassReady, riverSceneReady, lotSceneReady, loadInterior(), loadTrams(), bizReady, loadAircraftModels(), loadAirArms(), cordonReady, phoneReady, buyReady, bigMapReady, wildlifeReady, countryReady, airTrafficReady, busPassengersReady, taxiFaresReady, buildingFireReady, trainPassengersReady, ringTrainReady, powerReady, landmarksReady, trainsReady, dispatchReady, stationsReady, holdupReady, padConnected() ? loadPad() : null]).finally(() => installDebugApi({ // Tests starten erst, wenn Innenräume und Straßenbahn da sind
   get bounty() { return bountyRun; }, get airOps() { return airOps; }, get streetEvents() { return streetRun; },
   biz: bizRun, bizItems: () => bizItemsNow(interior?.kind ?? null).map((it) => it.label), runBizItem: (i: number) => bizItemsNow(interior?.kind ?? null)[i]?.run(),
   progress, railState,
@@ -3402,7 +3412,7 @@ function frame() {
        if (!manualTime) { const st = frameSteps(dt); for (let k = 0; k < fast; k++) for (let j = 0; j < st.n; j++) update(st.h); } } else frozenFrame(dt); // Y im Bus: Zeitraffer
   const seen = driving ?? player.position; crownFocus.value.set(seen.x, (driving ? driving.group.position.y : player.position.y) + 1.5, seen.z);
   if (!noRender) {
-    city.cull(camera); renderer.info.reset(); // mehrere Durchgänge je Bild (Nachbearbeitung): Zähler selbst zurücksetzen
+    updateLandmarks(); city.cull(camera); renderer.info.reset(); // mehrere Durchgänge je Bild (Nachbearbeitung): Zähler selbst zurücksetzen
     if (postFx) postFx.render(); else renderer.render(scene, camera);
     if (shotPending) saveScreenshot();
   }

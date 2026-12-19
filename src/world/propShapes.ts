@@ -117,6 +117,14 @@ export const lampPostGeo = (() => {
   const head = flat(new THREE.BoxGeometry(0.75, 0.16, 0.34).translate(LAMP_HEAD.x, LAMP_HEAD.y + 0.15, 0));
   return mergeGeometries([mast, arm, head])!;
 })();
+/** Laterne der Altstadt: gusseiserner Mast mit Ringen, Querarm mit Strebe, hängende Glocke; Leuchte an derselben Stelle wie LAMP_HEAD. */
+export const oldLampPostGeo = (() => {
+  const mast = lathe([[0.24, 0], [0.2, 0.5], [0.1, 0.75], [0.07, 5.9], [0.13, 6.5], [0, 6.8]], 6);
+  const arm = flat(new THREE.BoxGeometry(LAMP_HEAD.x + 0.1, 0.07, 0.07).translate(LAMP_HEAD.x / 2, 6.45, 0));
+  const strut = flat(new THREE.BoxGeometry(0.9, 0.05, 0.05).rotateZ(0.75).translate(0.36, 6.12, 0));
+  const bell = lathe([[0.36, 0], [0.2, 0.22], [0, 0.36]], 6).translate(LAMP_HEAD.x, LAMP_HEAD.y + 0.07, 0);
+  return mergeGeometries([mast, arm, strut, bell])!;
+})();
 /** Leuchtfläche unter dem Laternenkopf. */
 export const lampGlowGeo = flat(new THREE.BoxGeometry(0.6, 0.05, 0.26).translate(LAMP_HEAD.x, LAMP_HEAD.y + 0.05, 0));
 

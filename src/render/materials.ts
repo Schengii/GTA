@@ -3,7 +3,7 @@ import { BLOCK, CELL } from '../world/dims';
 import { BRIDGE_INSET, RIVER_I, RIVER_J0, RIVER_J1, RIVER_W } from '../world/river';
 import { RAIL_J } from '../world/rail';
 import { shopNameTexture } from './shopNames';
-import { nightUniform, powerUniform } from './daynight';
+import { hourUniform, nightUniform, powerUniform } from './daynight';
 
 /** Nässe der Oberflächen 0..1 (von main.ts aus dem Regen gesetzt). */
 export const wetUniform = { value: 0 };
@@ -140,6 +140,7 @@ function patch(mat: THREE.MeshLambertMaterial, key: string, fragmentSnippet: str
         varying vec3 vBC;
         varying vec3 vBS;
         uniform float uNight;
+        uniform float uHour;
         uniform float uPower;
         uniform float uWet;
         uniform float uTime;
@@ -212,6 +213,12 @@ function patch(mat: THREE.MeshLambertMaterial, key: string, fragmentSnippet: str
         int houseStyle(float top, float seed) {
           return top > 38.0 ? (seed < 0.55 ? 0 : seed < 0.8 ? 1 : 3) : top < 14.0 ? (seed < 0.45 ? 1 : seed < 0.85 ? 2 : 3) : (seed < 0.15 ? 0 : seed < 0.45 ? 1 : seed < 0.75 ? 2 : 3);
         }
+        // Öffnungszeiten je Auslage (0 Lebensmittel, 1 Mode, 2 Bücher und Technik, 3 Dienstleistung), je Laden bis 30 min versetzt; h4 > 0.86: Spätkauf
+        float shopOpen(int cat, float h4) {
+          if (h4 > 0.86) return 1.0;
+          float j = fract(h4 * 37.0) - 0.5;
+          return step((cat == 0 ? 6.0 : cat == 1 ? 9.5 : cat == 2 ? 9.0 : 8.0) + j, uHour) * step(uHour, (cat == 0 ? 22.5 : cat == 1 ? 21.0 : cat == 2 ? 20.5 : 19.5) + j);
+        }
         vec2 shopSid(float uid, float fc, vec2 c, float side) { return vec2(uid * 3.0 + floor(fc * 3.1), floor(c.x + c.y) + side * 5.0); }
         // weiches Wertrauschen (Flecken, Verwitterung)
         float vnoise(vec2 p) {
@@ -224,6 +231,7 @@ function patch(mat: THREE.MeshLambertMaterial, key: string, fragmentSnippet: str
       )
       .replace('#include <color_fragment>', `#include <color_fragment>\n#ifdef USE_FOG\n#define HORIZON_C fogColor\n#else\n#define HORIZON_C vec3(0.55, 0.6, 0.66)\n#endif\n${fragmentSnippet}`)
       .replace('#include <emissivemap_fragment>', '#include <emissivemap_fragment>\ntotalEmissiveRadiance += gGlow * uNight * uPower * 0.72 + gWet + gRefl;');
+    shader.uniforms.uHour = hourUniform;
     shader.uniforms.uNight = nightUniform;
     shader.uniforms.uPower = powerUniform;
     shader.uniforms.uWet = wetUniform;
@@ -579,7 +587,12 @@ export function patchBuildingMaterial(mat: THREE.MeshLambertMaterial) {
           roomL = mix(c, cc * 0.85, cloth);
           glass = mix(glass, mix(min(c, vec3(0.6)) * 0.2 + vec3(0.015, 0.02, 0.028), cc * 0.6, cloth), nw * (office ? 0.5 : 0.82)); // ohne Licht: dunkler Raum, heller Stoff
         }
+        float hourN = uHour < 12.0 ? uHour + 24.0 : uHour; // Abend und Nacht fortlaufend: 18 bis 36 Uhr
         bool lit = (hw > 0.86) || (shop && hw > 0.35) || (!shop && hw > 0.55 && hw < 0.68);
+        if (!shop) { // abends brennt mehr Licht, nach der Schlafenszeit (Büros: Feierabend) bleibt knapp ein Drittel an
+          bool awake = hourN < (style == 0 ? 19.5 : 21.5) + 4.5 * fract(hw * 173.0);
+          lit = awake ? lit || (hw > 0.68 && hw < 0.8) : lit && fract(hw * 59.0) < 0.3;
+        }
         if (!front) wall = mix(wall, wall * 0.55, frame * kn);
         float cover = mix(inner + frame * fade, style == 0 ? 0.75 : 0.32, fade);
         diffuseColor.rgb = mix(wall, mix(glass, vec3(0.45, 0.52, 0.6), fade), clamp(cover, 0.0, 1.0) * 0.94);
@@ -618,7 +631,7 @@ export function patchBuildingMaterial(mat: THREE.MeshLambertMaterial) {
             vec3 sign = h3 < 0.2 ? vec3(0.28, 0.03, 0.04) : h3 < 0.4 ? vec3(0.02, 0.13, 0.09) : h3 < 0.6 ? vec3(0.02, 0.06, 0.17) : h3 < 0.8 ? vec3(0.04, 0.04, 0.045) : vec3(0.62, 0.55, 0.42);
             bool paleSign = h3 >= 0.8;
             vec3 trim = paleSign ? vec3(0.2, 0.13, 0.08) : sign * 0.8 + 0.02;
-            bool shut = h4 < 0.1, tagged = false;
+            bool open = shopOpen(cat, h4) > 0.5, shut = h4 < 0.1 || (!open && h4 < 0.5), tagged = false; // nach Ladenschluss Rollladen oder dunkles Schaufenster
             if (um > 0.2 && um < uw - 0.2 && y > fb && y < fb + 0.64) { // Namensschild
               float tw = min(3.8, uw - 0.7), tx = (um - uw * 0.5) / tw + 0.5, ty = (y - fb - 0.32) / (tw / 8.0) + 0.5;
               float nm = float(cat * 4) + floor(h1 * (style == 1 ? 2.5 : 1.0) * 3.999), ink = 0.0;
@@ -629,7 +642,7 @@ export function patchBuildingMaterial(mat: THREE.MeshLambertMaterial) {
               ink = mix(0.16, ink, 1.0 - smoothstep(70.0, 130.0, d));
               vec3 ic = paleSign ? vec3(0.09, 0.05, 0.03) : vec3(0.86, 0.8, 0.66);
               col = mix(sign * (y > fb + 0.59 || y < fb + 0.05 ? 1.5 : 1.0), ic, ink);
-              if (h4 > 0.2) gGlow += paleSign ? sign * (1.0 - ink) * 0.8 : (sign * 0.5 + vec3(1.0, 0.85, 0.6) * ink * 1.5) * kn;
+              if (h4 > 0.2 && open) gGlow += paleSign ? sign * (1.0 - ink) * 0.8 : (sign * 0.5 + vec3(1.0, 0.85, 0.6) * ink * 1.5) * kn;
             } else if (um > 0.32 && um < uw - 0.32 && y < wt) {
               col = trim;
               float dW = uw - 2.0 * 0.32, jx = dx < 0.66 ? 0.0 : fract((um - 0.32) / (dW / 3.0));
@@ -637,7 +650,7 @@ export function patchBuildingMaterial(mat: THREE.MeshLambertMaterial) {
               bool pane = door ? (dx < 0.5 && ((y > 0.18 && y < 2.2) || (y > 2.34 && y < wt - 0.06))) : (y > 0.5 && y < wt - 0.06 && dx > 0.74 && um > 0.39 && um < uw - 0.39 && jx > 0.018 && jx < 0.982);
               if (shut && y < wt - 0.05 && (door || y > 0.45)) col = vec3(0.3, 0.31, 0.32) * (0.78 + 0.3 * smoothstep(0.1, 0.5, fract(y / 0.11)) * near), tagged = true; // Rollladen
               else if (pane) {
-                glassM = 1.0; shopLit = h4 > 0.28;
+                glassM = 1.0; shopLit = h4 > 0.28 && open;
                 vec2 p1 = vec2(um, y) + per * 0.6, p2 = vec2(um, y) + per * 3.0; // Auslage 0,6 m, Rückwand 3 m hinter der Scheibe
                 vec3 paint = cat == 0 ? vec3(0.62, 0.5, 0.34) : cat == 1 ? vec3(0.66, 0.6, 0.57) : cat == 2 ? vec3(0.42, 0.48, 0.54) : vec3(0.5, 0.6, 0.54);
                 room = paint * (0.55 + 0.35 * smoothstep(0.2, 2.6, p2.y));
@@ -681,6 +694,12 @@ export function patchBuildingMaterial(mat: THREE.MeshLambertMaterial) {
                 } else if (dx > 0.36 && dx < 0.41 && y > 0.85 && y < 1.35) { goods = vec3(0.7); glassM = 0.3; } // Türgriff
                 }
                 room = mix(paint * 0.55, goods, near);
+                if (door && near > 0.0 && dx < 0.24 && y > 1.5 && y < 1.68) { // Schild in der Tür: grün offen, rot geschlossen
+                  vec3 lamp = open ? vec3(0.1, 0.75, 0.25) : vec3(0.8, 0.08, 0.05);
+                  float rim = step(0.2, dx) + step(y, 1.53) + step(1.65, y);
+                  room = mix(room, rim > 0.0 ? lamp : lamp * 0.35 + 0.5 * step(0.5, fract(um * 14.0)) * step(abs(y - 1.59), 0.035), near);
+                  gGlow += lamp * 0.5 * near;
+                } else if (!open) { room *= 0.6; gGlow += room * 0.14 * near; } // Notlicht
               }
               if (tagged && near > 0.0 && h5 < 0.65) { // Graffiti auf dem Rollladen: dicke Buchstaben mit dunklem Rand, leicht geneigt
                 vec2 g = vec2((um - uw * 0.5) / 0.6 - (y - 1.35) * 0.35, (y - 1.35 - 0.12 * sin(um * 2.2 + h1 * 6.0)) / 0.5);
@@ -725,7 +744,7 @@ export function patchBuildingMaterial(mat: THREE.MeshLambertMaterial) {
           float grp = hash21(vec2(floor(row / 3.0), floor(along / 9.0)) + floor(vBC.xz) * 0.13);
           float share = (0.25 + 0.6 * grp) * (0.6 + 0.4 * seed);
           vec3 warm = mix(vec3(1.0, 0.78, 0.5), vec3(0.85, 0.9, 1.0), step(0.7, hash21(vec2(seed, floor(row / 3.0)))));
-          gGlow += warm * share * fade * (shop ? 0.5 : 0.32);
+          gGlow += warm * share * fade * (shop ? 0.5 * (hourN > 22.5 ? 0.4 : 1.0) : 0.32 * (1.0 - 0.5 * smoothstep(22.0, 25.5, hourN)));
         }
         if (lit) { // Licht je Fenster: meist warmes Glühlicht, dazu kaltweiße LED, bläulicher Fernseher; Helligkeit gestreut
           float h2 = fract(hw * 53.7 + seed * 7.1), h3 = fract(hw * 91.3 + seed * 3.7);
@@ -946,7 +965,7 @@ export function makeSpillMaterial() {
       if (style == 1 && h1 > 0.4) { // Haustürlampe
         vec2 r = vec2(um - uw * 0.5, dist - 0.5);
         if (h4 > 0.3) light = vec3(1.0, 0.76, 0.46) * exp(-dot(r, r) / 2.4) * 0.3;
-      } else if (h4 > 0.28) { // Schaufenster: wird nach außen breiter, weicher und schwächer
+      } else if (h4 > 0.28 && shopOpen(int(h2 * 3.999), h4) > 0.5) { // Schaufenster (nur offene Läden): wird nach außen breiter, weicher und schwächer
         float s = 0.2 + dist * 0.45;
         float lat = smoothstep(0.32 - s, 0.32 + s, um) * smoothstep(0.32 - s, 0.32 + s, uw - um);
         vec3 tint = h2 < 0.25 ? vec3(1.0, 0.8, 0.52) : h2 < 0.5 ? vec3(1.0, 0.9, 0.78) : h2 < 0.75 ? vec3(0.78, 0.88, 1.0) : vec3(0.85, 1.0, 0.86);

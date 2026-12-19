@@ -1,9 +1,10 @@
+import { districtAt, type District } from './names';
 import { nightUniform, powerUniform } from '../render/daynight';
 import * as THREE from 'three';
 import { type Crown, crownOf } from '../render/cameraClip';
 import { rampPush } from './rampSolid';
 import { BLOCK, CELL, CHUNK_SIZE, SIDEWALK_H, deckRampPush, generateChunk, type Box, type ChunkData, type Collider, type PropShape, type Seat } from './city';
-import { PROP_SHAPES, propGlassMat, lampPostGeo, lampGlowGeo, signalHeadGeo, signalLensGeo, signalMastGeo, leafCrownGeo, pineCrownGeo, trunkGeo, leafCrownFarGeo, pineCrownFarGeo, trunkFarGeo } from './propShapes';
+import { PROP_SHAPES, propGlassMat, lampPostGeo, oldLampPostGeo, lampGlowGeo, signalHeadGeo, signalLensGeo, signalMastGeo, leafCrownGeo, pineCrownGeo, trunkGeo, leafCrownFarGeo, pineCrownFarGeo, trunkFarGeo } from './propShapes';
 import type { StationKind } from './civic';
 import { rayAabb, rayCylinder, type Ray } from '../combat/hitbox';
 import { patchAsphaltMaterial, patchMarkingMaterial, patchPavingMaterial, patchBuildingMaterial, patchRoofBoxMaterial, patchGrassMaterial, patchSidewalkMaterial, patchTerrainMaterial, patchCrownMaterial, patchPropMaterial, makeSpillMaterial, SPILL_REACH } from '../render/materials';
@@ -24,6 +25,11 @@ const gableGeo = (() => {
 
 /** Unterkante eines Hauses mit Ladenzeile: 4 mm über dem Gehweg, daran erkennt sie der Fassaden-Shader (`named`). */
 const SHOP_ROW_Y = SIDEWALK_H + 0.004;
+/** Gehwegplatten je Viertel (Faktor auf die Grundfarbe): Altstadt Sandstein, Hafen Basalt, Wohnviertel rötlich, Industrie Beton. */
+const tint = (r: number, g: number, b: number) => new THREE.Color().setRGB(r, g, b);
+const PAVE_TINT: Record<District, THREE.Color> = {
+  Zentrum: tint(1, 1, 1), Altstadt: tint(1.08, 0.9, 0.66), Hafenviertel: tint(0.66, 0.74, 0.84), Wohnviertel: tint(1.04, 0.86, 0.78), Industriegebiet: tint(0.72, 0.72, 0.68), Parkviertel: tint(0.94, 1.0, 0.8),
+};
 const spillMat = makeSpillMaterial(), spillGeo = new THREE.PlaneGeometry(1, 1).rotateX(-Math.PI / 2);
 const buildingMat = patchBuildingMaterial(new THREE.MeshLambertMaterial());
 const sidewalkMat = patchSidewalkMaterial(new THREE.MeshLambertMaterial({ color: 0xa4a49f }));
@@ -356,7 +362,7 @@ function buildChunk(data: ChunkData): LoadedChunk {
   let si = 0, pi = 0;
   for (const bl of data.blocks) {
     mtx.compose(new THREE.Vector3(bl.x, 0, bl.z), q, new THREE.Vector3(BLOCK, SIDEWALK_H, BLOCK));
-    if (bl.park) pm.setMatrixAt(pi++, mtx); else sm.setMatrixAt(si++, mtx);
+    if (bl.park) pm.setMatrixAt(pi++, mtx); else { sm.setColorAt(si, PAVE_TINT[districtAt(bl.x, bl.z)]); sm.setMatrixAt(si++, mtx); }
   }
   sm.count = si; pm.count = pi;
   add(sm); add(pm);
@@ -379,7 +385,8 @@ function buildChunk(data: ChunkData): LoadedChunk {
   addDetail(dm);
 
   // Laternen
-  const pl = instanced(lampPostGeo, poleMat, data.lamps.length, true);
+  const old = data.lamps.length > 0 && data.kind === 'city' && districtAt(data.lamps[0].x, data.lamps[0].z) === 'Altstadt';
+  const pl = instanced(old ? oldLampPostGeo : lampPostGeo, poleMat, data.lamps.length, true);
   const lh = instanced(lampGlowGeo, lampMat, data.lamps.length);
   const one = new THREE.Vector3(1, 1, 1), ql = new THREE.Quaternion(), up = new THREE.Vector3(0, 1, 0);
   data.lamps.forEach((l, i) => {

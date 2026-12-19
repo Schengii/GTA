@@ -1,5 +1,6 @@
 import type { ChunkData, Prop, PropShape } from './city';
 import { hashCoords, makeRng } from './rng';
+import { TOWER_FOOT, TV_TOWER } from './landmarkSpots';
 
 /*
  * Grünanlagen (Blöcke mit `park`): je Block eine von fünf Anlagen mit gemeinsamer Grundausstattung (Wege, Beete, Büsche,
@@ -46,6 +47,13 @@ export function furnishPark(env: ParkEnv) {
   // Laternen am Weg (Mast und Licht liefern die Lampen des Chunks)
   data.lamps.push({ x: x + 12.5, z: z + 1.9 }, { x: x - 12.5, z: z - 1.9 });
 
+  if (x === TV_TOWER.x && z === TV_TOWER.z) { // Platz um den Fernsehturm (Bauwerk: landmarks.ts)
+    env.clear(11, 11);
+    cyl(x, H, z, 21, 0.05, 21, STONE); cyl(x, H, z, 20, 0.07, 20, PATH); cyl(x, H, z, 14, 0.09, 14, 0xb4aa96);
+    for (let k = 0; k < 16; k++) { const a = (k / 16) * Math.PI * 2; data.colliders.push({ x: x + Math.cos(a) * (TOWER_FOOT - 0.7), z: z + Math.sin(a) * (TOWER_FOOT - 0.7), r: 0.9, h: 150 }); }
+    env.bench(x - 9, z + 4.5, true); env.bench(x - 9, z - 4.5, true); env.bench(x + 4.5, z - 9, false); env.bench(x - 4.5, z - 9, false);
+    return;
+  }
   if (v === 0) { // Teich mit Steinrand, Seerosen, Schilf, Steg und Enten
     env.clear(9, 7);
     cyl(x, H, z, 16.6, 0.12, 12.6, STONE);

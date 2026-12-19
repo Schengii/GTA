@@ -6,6 +6,7 @@ import { addHighway } from './highway';
 import { addMilitaryBase } from './military';
 import { addBeach } from './beach';
 import { addBeachPath } from './beachPath';
+import { clearLandmarks } from './landmarkSpots';
 import { clearRingSpur } from './ringSpur';
 import { clearRingLine } from './ringLine';
 import { addPowerPlant } from './powerPlant';
@@ -418,6 +419,7 @@ export function fillWild(data: ChunkData, cx: number, cz: number) {
   addAirport(data, cx, cz);
   addAirfield(data, cx, cz);
   addBeachPath(data, cx, cz, P);
+  clearLandmarks(data);
   addPowerPlant(data, cx, cz);
   clearRingLine(data, cx, cz); // zuletzt: unter der Hochbahn bleibt alles frei
   clearRingSpur(data, cx, cz); // und unter den Rampen zum Hauptbahnhof

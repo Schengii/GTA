@@ -28,6 +28,8 @@ export const STATION_SYMBOLS: Record<'police' | 'hospital' | 'prison' | 'school'
   ems: { glyph: 'R', color: '#e8453c' },
 };
 
+/** Wahrzeichen (Fernsehturm, Riesenrad, Leuchtturm). */
+export const SIGHT_SYMBOL: Sym = { glyph: '★', color: '#c9772b' };
 export const PARKHAUS_SYMBOL: Sym = { glyph: 'PH', color: '#3a7bd5' };
 /** Schrottplatz: hierher bringt der Abschleppdienst Wracks. */
 export const SCRAP_SYMBOL: Sym = { glyph: 'X', color: '#b0763a' };

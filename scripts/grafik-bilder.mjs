@@ -28,6 +28,17 @@ const VIEWS = [
   { name: '17-fenster-nacht', t: 0.9, rain: 0, cam: [55, 7, 78], at: [44, 9, 92] },
   { name: '18-fassade-tag', t: 0.45, rain: 0, cam: [117, 2, 100], at: [104, 9, 80] },
   { name: '19-fassade-nacht', t: 0.9, rain: 0, cam: [117, 2, 100], at: [104, 9, 80] },
+  { name: '23-riesenrad', t: 0.6, rain: 0, cam: [970, 4, 985], at: [1030, 12, 1060], wild: true },
+  { name: '24-riesenrad-nacht', t: 0.88, rain: 0, cam: [970, 4, 985], at: [1030, 12, 1060], wild: true },
+  { name: '25-leuchtturm-nacht', t: 0.9, rain: 0, cam: [1020, 5, 1085], at: [1076, 10, 1140], wild: true },
+  { name: '27-laden-spaet', t: 0.98, rain: 0, cam: [117, 2, 100], at: [104, 3, 88] },
+  { name: '20-fernsehturm', t: 0.45, rain: 0, cam: [118, 3, -22], at: [86, 62, 24] },
+  { name: '21-fernsehturm-nacht', t: 0.9, rain: 0, cam: [118, 3, -22], at: [86, 62, 24] },
+  { name: '22-fernsehturm-fern', t: 0.6, rain: 0, cam: [-330, 70, -420], at: [86, 80, 24] },
+  { name: '26-laden-abend', t: 0.82, rain: 0, cam: [117, 2, 100], at: [104, 3, 88] },
+  { name: '28-altstadt', t: 0.45, rain: 0, cam: [-206, 3.5, -386], at: [-182, 2, -350] },
+  { name: '29-hafen', t: 0.45, rain: 0, cam: [-384, 3.5, 110], at: [-364, 1, 145] },
+  { name: '30-fernsehturm-platz', t: 0.4, rain: 0, cam: [66, 6, 4], at: [86, 4, 24] },
   { name: '08-wueste', t: 0.45, rain: 0, cam: [2000, 6, 60], at: [2100, 0, 120], wild: true },
 ];
 
