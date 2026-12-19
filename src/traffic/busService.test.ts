@@ -64,7 +64,7 @@ describe('Buslinien und Fahrplan', () => {
     }
     expect(total).toBeGreaterThan(5);
     // Haltestellen an Kanten, die in keinem befahrbaren Kurs liegen (Sackgasse, Sperre, Einbahnstraße), bleiben ohne Linie.
-    expect(missed.length, missed.join(' ')).toBeLessThanOrEqual(Math.ceil(total * 0.4)); // Stand: 14 von 40 (Stopps an Kanten ohne befahrbaren Kurs mit mindestens zwei Haltestellen)
+    expect(missed.length, missed.join(' ')).toBeLessThanOrEqual(Math.ceil(total * 0.15)); // Stand: 4 von 40 (Quadrat-Runden, dazu Rechtecke für die Lücken)
   });
   it('alle gebauten Ortslinien sind befahrbar und haben Haltestellen', () => {
     const sv = new BusService();

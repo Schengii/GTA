@@ -65,6 +65,7 @@ import type { BusPassengers } from './traffic/busPassengers';
 import type { TaxiFares } from './traffic/taxiFares';
 import type { BuildingFire } from './gameplay/buildingFire';
 import type { TrafficAI } from './traffic/trafficAI';
+import { DIRS, ROAD_CENTER, laneOffset } from './traffic/trafficAI';
 import { crownFocus, skyLook, waterTime, wetUniform, windUniform } from './render/materials';
 import { showOfferLine } from './ui/hudGoals';
 import { createSpray } from './render/spray';
@@ -2855,6 +2856,12 @@ function emergencyVehicles(): Vehicle[] {
   return out;
 }
 
+/** Ein Fahrzeug blockiert seit Langem die Gleise (Unfall, Absperrung, Rückstau): es kommt auf die nächste Straße südlich der Gleise. */
+function clearTrack(v: Vehicle, trackZ: number) {
+  const d = DIRS[2], o = laneOffset(d), rx = ROAD_CENTER + Math.round((v.x - ROAD_CENTER) / CELL) * CELL;
+  v.x = rx + o.x; v.z = trackZ + 30; v.heading = Math.atan2(d.dx, d.dz); v.vx = 0; v.vz = 0; v.anchored = false; v.sync();
+}
+
 let phoneT = 0;
 function update(dt: number) {
   // Fahrzeuge ohne Fahrer rollen aus und kollidieren
@@ -2951,6 +2958,8 @@ function update(dt: number) {
     if (t.manual && !(riding && isTrainCar(riding) && riding.track === t.track)) t.releaseManual();
     t.watch(vehicles, !driving && !riding && !interior ? { x: player.position.x, z: player.position.z } : null);
     t.update(dt, player.position.x, player.position.z, nightUniform.value);
+    const jam = t.stuckBlocker;
+    if (jam && jam !== driving) clearTrack(jam, t.trackZ);
   }
   if (ringTrain) { ringTrain.onHorn = ringTrain.onHorn ?? ((x, z) => sfx.horn(hornGain(Math.hypot(x - player.position.x, z - player.position.z)))); ringTrain.watch(vehicles, !driving && !riding && !interior ? { x: player.position.x, z: player.position.z } : null); }
   ringTrain?.update(dt, player.position.x, player.position.z);

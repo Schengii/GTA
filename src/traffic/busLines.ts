@@ -10,8 +10,8 @@ import { busLoopDir, intersectionCenter, laneOffset, type BusLoop } from './traf
  * zählt seine tatsächliche Lage (`liveEta`).
  */
 
-/** Soll-Tempo im Fahrplan (m/s, inklusive Ampeln und Abbiegen) und Haltezeit je Haltestelle (s). */
-export const V_NOM = 5.0, DWELL_NOM = 9;
+/** Soll-Tempo im Fahrplan (m/s, geradeaus), Haltezeit je Haltestelle (s) und Zuschlag je Abbiegen (s, Langsamfahrt und Ampeln; gemessen rund 10 s) */
+export const V_NOM = 8, DWELL_NOM = 9, TURN_DELAY = 10;
 /** Abstand der Busse auf einer Linie, den der Fahrplan anstrebt (s). */
 export const HEADWAY = 100;
 
@@ -26,18 +26,22 @@ export interface BusLine {
   /** Rundenlänge (m). */
   length: number;
   stops: LineStop[];
+  /** Aufenthalte im Fahrplan nach Bogenlänge: Haltestellen (`DWELL_NOM`) und die vier Ecken des Kurses (`TURN_DELAY`). */
+  events: { s: number; delay: number; stop: boolean }[];
   /** Umlaufzeit im Fahrplan (s) und Zahl der Busse. */
   T: number;
   buses: number;
 }
 
-export const loopKey = (L: BusLoop) => `${L.i0},${L.j0},${L.n}`;
+export const loopKey = (L: BusLoop) => `${L.i0},${L.j0},${L.n}` + (L.h && L.h !== L.n ? `x${L.h}` : '');
+/** Zahl der Abschnitte im Kurs. */
+export const loopEdgeCount = (L: BusLoop) => 2 * (L.n + (L.h ?? L.n));
 
 /** Kanten des Kurses in Fahrtrichtung (Uhrzeigersinn ab der Ecke links oben). */
 export function loopEdges(L: BusLoop): { i: number; j: number; dx: number; dz: number }[] {
   const out: { i: number; j: number; dx: number; dz: number }[] = [];
   let i = L.i0, j = L.j0;
-  for (let e = 0; e < 4 * L.n; e++) {
+  for (let e = 0; e < loopEdgeCount(L); e++) {
     const d = busLoopDir(i, j, L)!;
     out.push({ i, j, dx: d.dx, dz: d.dz });
     i += d.dx; j += d.dz;
@@ -54,11 +58,11 @@ export function loopDrivable(L: BusLoop): boolean {
   });
 }
 
-export const loopLength = (L: BusLoop) => 4 * L.n * CELL;
+export const loopLength = (L: BusLoop) => loopEdgeCount(L) * CELL;
 
 /** Punkt auf der rechten Spur bei Bogenlänge s, Fahrtrichtung, nächste Kreuzung und Reststrecke bis dahin. */
 export function loopPoint(L: BusLoop, s: number) {
-  const len = loopLength(L), r = ((s % len) + len) % len, e = Math.min(4 * L.n - 1, Math.floor(r / CELL)), u = r - e * CELL;
+  const len = loopLength(L), r = ((s % len) + len) % len, e = Math.min(loopEdgeCount(L) - 1, Math.floor(r / CELL)), u = r - e * CELL;
   const ed = loopEdges(L)[e], c = intersectionCenter(ed.i, ed.j), o = laneOffset({ dx: ed.dx, dz: ed.dz });
   return {
     x: c.x + ed.dx * u + o.x, z: c.z + ed.dz * u + o.z, dx: ed.dx, dz: ed.dz, heading: Math.atan2(ed.dx, ed.dz),
@@ -97,24 +101,29 @@ export function stopsOnLoop(L: BusLoop, all: readonly RawStop[]): LineStop[] {
 
 /** Linie mit Fahrplan aus Kurs und Haltestellen. */
 export function makeLine(L: BusLoop, all: readonly RawStop[], meta: { no: string; color: number; model: BusLine['model'] }): BusLine {
-  const stops = stopsOnLoop(L, all), length = loopLength(L), T = length / V_NOM + stops.length * DWELL_NOM;
-  return { key: loopKey(L), loop: L, length, stops, T, buses: Math.max(1, Math.round(T / HEADWAY)), ...meta };
+  const stops = stopsOnLoop(L, all), length = loopLength(L), w = L.n, h = L.h ?? L.n;
+  const events = [
+    ...stops.map((q) => ({ s: q.s, delay: DWELL_NOM, stop: true })),
+    ...[w, w + h, 2 * w + h, 2 * (w + h)].map((k) => ({ s: k * CELL, delay: TURN_DELAY, stop: false })),
+  ].sort((x, y) => x.s - y.s || (x.stop ? -1 : 1));
+  const T = length / V_NOM + events.reduce((a, e) => a + e.delay, 0);
+  return { key: loopKey(L), loop: L, length, stops, events, T, buses: Math.max(1, Math.round(T / HEADWAY)), ...meta };
 }
 
-/** Sekunden bis zur Bogenlänge s innerhalb einer Runde (Fahrt plus Halte davor). */
-export const timeTo = (line: BusLine, s: number) => s / V_NOM + line.stops.filter((q) => q.s < s - 0.5).length * DWELL_NOM;
+/** Sekunden bis zur Bogenlänge s innerhalb einer Runde (Fahrt plus Halte und Abbiegen davor). */
+export const timeTo = (line: BusLine, s: number) => s / V_NOM + line.events.filter((e) => e.s < s - 0.5).reduce((a, e) => a + e.delay, 0);
 
 /** Sollzustand des Busses b zur Zeit `now`: Bogenlänge und ob er gerade an einer Haltestelle steht. */
 export function nominalState(line: BusLine, b: number, now: number): { s: number; atStop: boolean; t: number } {
   const t = (((now + (b * line.T) / line.buses) % line.T) + line.T) % line.T;
-  let dwell = 0;
-  for (const q of line.stops) {
-    const arrive = q.s / V_NOM + dwell;
-    if (t < arrive) return { s: (t - dwell) * V_NOM, atStop: false, t };
-    if (t < arrive + DWELL_NOM) return { s: q.s, atStop: true, t };
-    dwell += DWELL_NOM;
+  let cum = 0;
+  for (const e of line.events) {
+    const arrive = e.s / V_NOM + cum;
+    if (t < arrive) return { s: (t - cum) * V_NOM, atStop: false, t };
+    if (t < arrive + e.delay) return { s: e.s, atStop: e.stop, t };
+    cum += e.delay;
   }
-  return { s: Math.min(line.length, (t - dwell) * V_NOM), atStop: false, t };
+  return { s: Math.min(line.length, (t - cum) * V_NOM), atStop: false, t };
 }
 
 /** Sekunden bis Bus b nach Fahrplan an Haltestelle k (Index) ankommt; 0, solange er dort steht. */
@@ -129,8 +138,8 @@ export function liveEta(line: BusLine, k: number, s: number, dwelling: boolean):
   const target = line.stops[k].s, ds = ((target - s) % line.length + line.length) % line.length;
   if (dwelling && ds < 4) return 0;
   if (ds > line.length - 6) return 0; // gerade erst an der Haltestelle vorbei: gilt noch als „da“
-  const between = line.stops.filter((q) => { const d = ((q.s - s) % line.length + line.length) % line.length; return d > 0.5 && d < ds - 0.5; }).length;
-  return ds / V_NOM + between * DWELL_NOM;
+  const between = line.events.reduce((a, e) => { const d = ((e.s - s) % line.length + line.length) % line.length; return d > 0.5 && d < ds - 0.5 ? a + e.delay : a; }, 0);
+  return ds / V_NOM + between;
 }
 
 /**

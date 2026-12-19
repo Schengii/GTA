@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { CREEP_AFTER, CREEP_SPEED, STOP_GAP, blockerRoom, obstacleSpeed, type Blocker } from './obstacles';
+import { CREEP_AFTER, CREEP_SPEED, STOP_GAP, blockerAhead, blockerRoom, obstacleSpeed, type Blocker } from './obstacles';
 
 const car = (x: number, z: number, speed = 0): Blocker => ({ x, z, hl: 2.3, hw: 0.9, speed });
 
@@ -27,5 +27,10 @@ describe('Hinderniserkennung der Züge', () => {
     expect(obstacleSpeed(STOP_GAP + 50, 0)).toBeCloseTo(Math.sqrt(100));
     expect(obstacleSpeed(STOP_GAP, CREEP_AFTER + 1)).toBe(CREEP_SPEED);
     expect(obstacleSpeed(2, CREEP_AFTER + 1)).toBe(0); // dicht davor nie
+  });
+  it('liefert das nächste Hindernis selbst (zum Räumen)', () => {
+    const a = { ...car(180, 272), ref: 'weit' }, b = { ...car(60, 272.5), ref: 'nah' };
+    expect(blockerAhead(0, 1, 272, [a, b], 1.4).item?.ref).toBe('nah');
+    expect(blockerAhead(0, 1, 272, [], 1.4).item).toBeNull();
   });
 });

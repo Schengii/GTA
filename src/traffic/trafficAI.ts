@@ -16,7 +16,7 @@ const SCAN_EVERY = 0.25, PASS_SPEED = 6;
 /** Länge (m), ab der Fahrzeuge weiche Hindernisse ignorieren (wie `SOFT_ALWAYS_LENGTH` in vehicle.ts); Sammelbecken für die Vorausschau. */
 const SOFT_ALWAYS_LENGTH = 6.5, SOFT_SCRATCH = new Set<Collider>();
 const STOP_AT = 11; // Abstand der Fahrzeugmitte zur Kreuzungsmitte an der Haltelinie
-const TURN_RADIUS = 18; // Bogen langer Wagen (m)
+const TURN_RADIUS = 24; // Bogen langer Wagen (m)
 const APPROACH = 8; // Abstand der Wegpunkte zur Kreuzungsmitte (Straße ist 14 breit)
 export const ROAD_CENTER = BLOCK + ROAD / 2;
 
@@ -118,11 +118,11 @@ export const canApproach = (c: Pt, d: Dir) => { const [i, j] = cellIndex(c); ret
 
 const angleDelta = (from: number, to: number) => Math.atan2(Math.sin(to - from), Math.cos(to - from));
 /** Buslinie: Rundkurs im Uhrzeigersinn über ein Quadrat aus n x n Straßenabschnitten (Kreuzungsindex der Ecke links oben + Kantenlänge). */
-export interface BusLoop { i0: number; j0: number; n: number; /** Linie des Hauptbahnhofs (world/hub.ts): eigene Obergrenze, fährt gezielt am Bahnhofsplatz vorbei */ hub?: boolean }
+export interface BusLoop { i0: number; j0: number; n: number; /** Höhe in Abschnitten (Rechteck n x h); ohne Angabe ein Quadrat */ h?: number; /** Linie des Hauptbahnhofs (world/hub.ts): eigene Obergrenze, fährt gezielt am Bahnhofsplatz vorbei */ hub?: boolean }
 
 /** Sollrichtung auf dem Rundkurs an der Kreuzung (i, j), oder null, wenn sie nicht auf dem Kurs liegt. */
 export function busLoopDir(i: number, j: number, L: BusLoop): Dir | null {
-  const i1 = L.i0 + L.n, j1 = L.j0 + L.n;
+  const i1 = L.i0 + L.n, j1 = L.j0 + (L.h ?? L.n);
   if (i < L.i0 || i > i1 || j < L.j0 || j > j1) return null;
   if (j === L.j0 && i < i1) return { dx: 1, dz: 0 };
   if (i === i1 && j < j1) return { dx: 0, dz: 1 };
@@ -133,7 +133,7 @@ export function busLoopDir(i: number, j: number, L: BusLoop): Dir | null {
 
 /** Abstand (in Kreuzungen) zum Rundkurs; innerhalb des Quadrats bis zum nächsten Rand. */
 export function busLoopDistance(i: number, j: number, L: BusLoop): number {
-  const i1 = L.i0 + L.n, j1 = L.j0 + L.n;
+  const i1 = L.i0 + L.n, j1 = L.j0 + (L.h ?? L.n);
   const dx = Math.max(L.i0 - i, 0, i - i1), dz = Math.max(L.j0 - j, 0, j - j1);
   if (dx + dz > 0) return dx + dz;
   return Math.min(i - L.i0, i1 - i, j - L.j0, j1 - j);
@@ -220,14 +220,12 @@ export class TrafficAI {
     // Lange Wagen (Busse, Lkw) schwingen mit den kurzen Wegpunkten weit in die Gegenspur aus: sie bekommen einen Kreisbogen
     // (Anfang, Mitte, Ende) um die Ecke K der beiden Spurlinien und einen Spurpunkt dahinter, der sie in die Spur zurückholt
     if (this.vehicle.spec.length > 6 && (this.d2.dx !== this.d.dx || this.d2.dz !== this.d.dz)) {
-      const o1 = laneOffset(this.d), o2 = laneOffset(this.d2), c = this.nextC;
-      const K = this.d.dx !== 0 ? { x: c.x + o2.x, z: c.z + o1.z } : { x: c.x + o1.x, z: c.z + o2.z }, R = TURN_RADIUS, m = R * (1 - Math.SQRT1_2);
-      this.queue = [
-        { x: K.x - this.d.dx * R, z: K.z - this.d.dz * R },
-        { x: K.x + (this.d2.dx - this.d.dx) * m, z: K.z + (this.d2.dz - this.d.dz) * m },
-        { x: K.x + this.d2.dx * R, z: K.z + this.d2.dz * R },
-        { x: c.x + this.d2.dx * (APPROACH + 14) + o2.x, z: c.z + this.d2.dz * (APPROACH + 14) + o2.z },
-      ];
+      const o1 = laneOffset(this.d), o2 = laneOffset(this.d2), c = this.nextC, d = this.d, e = this.d2, R = TURN_RADIUS;
+      const K = d.dx !== 0 ? { x: c.x + o2.x, z: c.z + o1.z } : { x: c.x + o1.x, z: c.z + o2.z };
+      const O = { x: K.x + (e.dx - d.dx) * R, z: K.z + (e.dz - d.dz) * R }; // Mittelpunkt des Kreisbogens von der Einfahrt- zur Ausfahrtspur
+      this.queue = [0, Math.PI / 6, Math.PI / 3, Math.PI / 2].map((a) => ({ x: O.x - e.dx * R * Math.cos(a) + d.dx * R * Math.sin(a), z: O.z - e.dz * R * Math.cos(a) + d.dz * R * Math.sin(a) }));
+      const B = this.queue[3];
+      this.queue.push({ x: B.x + e.dx * 10, z: B.z + e.dz * 10 });
     }
   }
 

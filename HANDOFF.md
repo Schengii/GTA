@@ -27,5 +27,6 @@ Busbahnhof in Betrieb nehmen: Buslinien mit Fahrplan, Abfahrtstafeln, Busse halt
 
 ## Nachtrag 2026-12-19 (Branch fix/buslinien-befahrbar)
 - Browsertest aller Linien (Bericht im Vault: `01 Projects/Eigenes GTA/Buslinien-Test 2026-12-19.md`), danach: nur befahrbare Kurse, 2x2/4x4-Ersatzrunden, eindeutige Nummern, Ziele, Fahrplanregelung, Wächter gegen Festhänger, Kreisbogen für lange Wagen.
-- Nicht geprüft: `npm run e2e` (Verkehr ist betroffen, besonders `rettung`, `unfallort`, `verfolgung`).
-- Offen: Einsatzwagen im Gleisbereich am Hauptbahnhof-Übergang blockiert den Zug dauerhaft (Zug `waited` über 400 s, Übergang bleibt zu); Haltestellen ohne Linie (rund 35 % im Kern) zeigen „Kein Linienverkehr“.
+- Browsertests `bahnuebergang`, `hauptbahnhof`, `rettung`, `unfallort`, `verfolgung`, `einsatzdienst`, `umleitung`, `einsatz` laufen grün; vollständiges `npm run e2e` nicht gelaufen. `hauptbahnhof`: Grenze für Hub-Busse von 4 auf 5 (Fahrplan 1+1+1+2).
+- Erledigt danach: Räumung blockierter Gleise (`clearTrack`), Rechteck-Kurse gegen unbediente Haltestellen (4 von 40 im Kern), Abbiegezuschlag im Fahrplan, Kreisbogen R 24.
+- Offen: Haltestellen ohne Linie zeigen „Kein Linienverkehr“; kein Langzeitlauf mit Spieler im Bus.
