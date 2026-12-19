@@ -44,7 +44,8 @@ const GradeShader = {
       c = linearToOutputTexel(vec4(c, 1.0)).rgb;
       float l = dot(c, vec3(0.2126, 0.7152, 0.0722));
       c = mix(vec3(l), c, uSat);
-      c = (c - 0.5) * uContrast + 0.5;
+      c = clamp(c, 0.0, 1.0);
+      c = mix(c, c * c * (3.0 - 2.0 * c), (uContrast - 1.0) * 2.0); // S-Kurve: Steigung uContrast in der Mitte, Schwarz und Weiß bleiben stehen
       // Teiltonung: Schatten leicht kühl, Lichter leicht warm (uWarm verstärkt am Abend)
       vec3 shadowTint = vec3(0.97, 1.0, 1.04), lightTint = vec3(1.03 + uWarm * 0.05, 1.0 + uWarm * 0.01, 0.96 - uWarm * 0.05);
       c *= mix(shadowTint, lightTint, smoothstep(0.15, 0.85, l));
@@ -85,8 +86,8 @@ export function createPostFx(renderer: THREE.WebGLRenderer, scene: THREE.Scene, 
       bloom.radius = 0.45 + 0.05 * night;
       const dusk = Math.max(0, 1 - Math.abs(night - 0.5) * 2.5);
       grade.uniforms.uWarm.value = dusk;
-      grade.uniforms.uSat.value = 1.1 - 0.12 * rain - 0.05 * night;
-      grade.uniforms.uContrast.value = 1.06 + 0.03 * night;
+      grade.uniforms.uSat.value = 1.17 - 0.12 * rain - 0.05 * night;
+      grade.uniforms.uContrast.value = 1.1 + 0.02 * night;
       grade.uniforms.uVignette.value = 0.24 + 0.12 * night;
       scenePass.intensity = 1 - 0.55 * night - 0.25 * rain;
     },

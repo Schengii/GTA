@@ -122,12 +122,12 @@ export function benchProps(out: Prop[], x: number, z: number, ax: 'x' | 'z', bac
 
 const darken = (c: number, f: number) => (Math.round(((c >> 16) & 255) * f) << 16) | (Math.round(((c >> 8) & 255) * f) << 8) | Math.round((c & 255) * f);
 /** Glasfassaden der Wahrzeichen-Hochhäuser im Zentrum. */
-const GLASS_COLORS = [0x4f8fb8, 0x3b6f8f, 0x6aa8a4, 0x8a6f58, 0x5a6f96, 0x7f9fb3];
+const GLASS_COLORS = [0x71899a, 0x56697a, 0x7f9694, 0x8a7562, 0x69748a, 0x93a1aa];
 const GABLE_COLORS = [0x9b4a34, 0x7a3b2b, 0x4f5660, 0x6b5a4a, 0x8a5a3c];
 const AWNING_COLORS = [0xc03a2b, 0x2b6cb0, 0x2f855a, 0xd69e2e, 0x6b46c1, 0xdd6b20];
 /** Bezirksstil: Höhenfaktor, zusätzliche Parkwahrscheinlichkeit, Farbpalette (8 Farben). */
 const DISTRICT_STYLE: Record<District, { h: number; park: number; palette: number[] }> = {
-  Zentrum: { h: 1.6, park: -0.06, palette: [0xa9b4c2, 0x8e99a8, 0xb7c0cc, 0x9aa7b8, 0xc4ccd6, 0x8793a3, 0xaab6c4, 0xd0d6de] },
+  Zentrum: { h: 1.6, park: -0.06, palette: [0xb9b4a8, 0x8f969c, 0xcbbfa8, 0xa3a9ae, 0xd6cfc0, 0x9a8f82, 0xb4b8ba, 0xdcd6ca] },
   Altstadt: { h: 0.75, park: 0, palette: [0xd9c7a0, 0xcdb48a, 0xe0d2b0, 0xb99b78, 0xd8b896, 0xc9a77c, 0xe4d9bd, 0xbf9f80] },
   Hafenviertel: { h: 0.6, park: -0.1, palette: [0x7f8c96, 0x8a7d6e, 0x6f7d88, 0x9a8c7c, 0x76838d, 0x857868, 0x93a0a8, 0x7a6f64] },
   Wohnviertel: { h: 0.5, park: 0.04, palette: [0xe0cfc0, 0xd6b8a8, 0xc9d3b8, 0xe6dcc0, 0xbfcad8, 0xe0c0b0, 0xd2d8c0, 0xeadccf] },

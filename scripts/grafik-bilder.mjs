@@ -5,7 +5,7 @@ import { mkdirSync } from 'node:fs';
 
 const out = process.argv[2] ?? 'test-results/grafik';
 const port = process.argv[3] ?? '5199';
-const only = process.argv[4]; // optional: nur Ansichten, deren Name dies enthält
+const only = process.argv[4]; // optional: regulärer Ausdruck auf den Namen (mehrere Läufe mit verschiedenen Filtern gehen parallel)
 mkdirSync(out, { recursive: true });
 
 /** Ansicht: Tageszeit, Regen, Kamera (cx, cy, cz) relativ zum Boden am Blickziel, Blickziel (tx, ty, tz). */
@@ -35,7 +35,7 @@ await page.goto(`http://localhost:${port}/?seed=1&manual`);
 await page.waitForFunction(() => !!window.__game, null, { timeout: 60_000 });
 await page.evaluate(() => { const q = window.__game; q.ui.start(); q.step(0.05); });
 
-for (const v of VIEWS.filter((x) => !only || x.name.includes(only))) {
+for (const v of VIEWS.filter((x) => !only || new RegExp(only).test(x.name))) {
   if (v.sun) { // Blick genau zur Sonne (wie sunSkyDir in render/sky.ts)
     const a = (v.t - 0.25) * Math.PI * 2, d = [Math.cos(a) * 0.8, Math.sin(a), 0.35], l = Math.hypot(...d);
     v.at = v.cam.map((c, i) => c + (d[i] / l) * 200);

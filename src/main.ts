@@ -182,6 +182,7 @@ import { angleDelta } from './util/angle';
 import { drawHitboxes } from './combat/hitboxView';
 import { travelSpots } from './world/travelSpots';
 import { markerClock, questMarker } from './render/markerBeam';
+import { installToneCurve } from './render/toneCurve';
 import { atmosphereAt, formatClock, nightUniform, powerUniform, sunDirection } from './render/daynight';
 
 // Start mitten auf einer Kreuzung
@@ -195,7 +196,7 @@ renderer.setPixelRatio(Math.min(devicePixelRatio, 2));
 renderer.setSize(innerWidth, innerHeight);
 renderer.shadowMap.enabled = true;
 renderer.shadowMap.type = THREE.PCFShadowMap;
-renderer.toneMapping = THREE.NeutralToneMapping;
+installToneCurve(renderer);
 renderer.toneMappingExposure = 1.0;
 renderer.info.autoReset = false; // frame() setzt die Zähler einmal je Bild zurück (Nachbearbeitung zeichnet mehrfach)
 document.body.appendChild(renderer.domElement);
@@ -2788,7 +2789,8 @@ const biomeNow = { r: 1, g: 1, b: 1, amount: 0, near: 0, far: 0 };
 const tintTmp = new THREE.Color();
 const WHITE = new THREE.Color(0xffffff);
 const BLACK = new THREE.Color(0x000000);
-const HEMI_GROUND = new THREE.Color(0x7d7a6c);
+const CITY_GLOW = new THREE.Color(0x443c44);
+let cityGlow = 1; // Stadtschein 0..1, weich beim Verlassen der Stadt
 const FLASH_SKY = new THREE.Color(0xd8dcff);
 function applyAtmosphere() {
   const a = atmosphereAt(timeOfDay);
@@ -2800,6 +2802,10 @@ function applyAtmosphere() {
   skyUniforms.top.value.copy(overcast(a.top, r, bright * 0.8)).lerp(tintTmp, biomeNow.amount * 0.5);
   skyUniforms.mid.value.copy(overcast(a.mid, r, bright)).lerp(tintTmp, biomeNow.amount * 0.8);
   skyUniforms.horizon.value.copy(overcast(a.horizon, r, bright)).lerp(tintTmp, biomeNow.amount);
+  // Stadtschein: nachts hellt das Licht der Stadt den Dunst am Horizont warm auf (im Umland bleibt es dunkel)
+  cityGlow += ((inCityAt(camera.position.x, camera.position.z) ? 1 : 0) - cityGlow) * k;
+  const glow = cityGlow * a.night * powerUniform.value;
+  skyUniforms.horizon.value.lerp(CITY_GLOW, 0.6 * glow); skyUniforms.mid.value.lerp(CITY_GLOW, 0.22 * glow);
   if (lightning.flash > 0) for (const u of [skyUniforms.top, skyUniforms.mid, skyUniforms.horizon]) u.value.lerp(FLASH_SKY, lightning.flash * 0.75);
   (scene.background as THREE.Color).copy(skyUniforms.horizon.value);
   fog.color.copy(skyUniforms.horizon.value);
@@ -2811,10 +2817,9 @@ function applyAtmosphere() {
   sun.color.copy(a.sun);
   sun.intensity = interior ? 0 : a.sunIntensity * (1 - 0.65 * r); // Innenräume haben keine Decke als Schattenwerfer: Sonne aus
   hemi.intensity = interior ? INDOOR_LIGHT : a.hemiIntensity * (1 - 0.2 * r) + tunnelLight + lightning.flash * 2.2;
-  // Umgebungslicht in der Farbe des Himmels (nur Farbton, Helligkeit bleibt bei hemiIntensity), Boden nimmt etwas Sonnenfarbe auf
-  const m = skyUniforms.mid.value, mx = Math.max(m.r, m.g, m.b, 1e-3);
-  hemi.color.setRGB(m.r / mx, m.g / mx, m.b / mx).lerp(WHITE, 0.6);
-  hemi.groundColor.copy(HEMI_GROUND).lerp(a.sun, 0.25 * (1 - a.night));
+  // Umgebungslicht je Tageszeit (`daynight.ts`): kühle Schatten gegen warme Sonne, bei Regen grauer; Rückstrahlung vom Boden
+  hemi.color.copy(a.ambient).lerp(WHITE, 0.5 * r * (1 - a.night));
+  hemi.groundColor.copy(a.bounce);
   if (interior) { hemi.color.setHex(0xfff4e4); hemi.groundColor.setHex(0x6a625a); } // Raumlicht, unabhängig von Tageszeit und Wetter
   nightUniform.value = a.night;
   vehicleLightGlow(interior ? 0 : a.night);

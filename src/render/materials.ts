@@ -160,12 +160,12 @@ function patch(mat: THREE.MeshLambertMaterial, key: string, fragmentSnippet: str
           float az = min(min(abs(q.y - 1.0), abs(q.y - 47.0)), min(abs(q.y - 63.0), abs(q.y + 15.0)));
           // enger Kegel mit hellem Kern statt einer breiten Fläche (vier Ecken einer Kreuzung überlappten sich zu Beige)
           float r2 = ax * ax + az * az;
-          return exp(-r2 / 14.0) + 0.25 * exp(-r2 / 40.0) + 0.1 * exp(-r2 / 260.0); // dazu schwaches Streulicht bis zur Blockmitte
+          return exp(-r2 / 16.0) + 0.3 * exp(-r2 / 60.0) + 0.2 * exp(-r2 / 420.0); // dazu schwaches Streulicht bis zur Blockmitte
         }
         // breiter Schein derselben Laternen (Hauswände stehen einige Meter hinter dem Mast)
         float lampPoolWide(vec2 p) {
           vec2 q = mod(p, 62.0), a = min(min(abs(q - 1.0), abs(q - 47.0)), min(abs(q - 63.0), abs(q + 15.0)));
-          return 0.9 * exp(-dot(a, a) / 70.0);
+          return 0.95 * exp(-dot(a, a) / 90.0) + 0.16 * exp(-dot(a, a) / 500.0);
         }
         // Nächster Leuchtenkopf (xz): Masten an den Blockecken 1/47, Ausleger zur Fahrbahn in x (LAMP_HEAD 1,55 m)
         vec2 lampHeadNear(vec2 p) {

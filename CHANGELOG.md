@@ -1,5 +1,10 @@
 # Changelog
 
+## Licht und Farben
+- Nacht: dunkle Flächen versinken nicht mehr in Schwarz und sattem Blau (eigene Tonwertkurve, S-Kurve statt linearem Kontrast); Laternen streuen weiter, über der Stadt liegt ein warmer Schein, der im Umland und bei Stromausfall fehlt.
+- Tag: wärmere, kräftigere Sonne und Rückstrahlung vom Boden. Morgens und abends goldenes Licht mit kühlen Schatten statt rotbrauner Einfärbung.
+- Hochhäuser im Zentrum in Beton-, Sand- und Glastönen statt kräftigem Blau.
+
 ## Schilder und Absperrungen
 - Verkehrszeichen nach StVO-Vorbild neu gezeichnet (doppelte Auflösung, DIN-Schrift, graue Rückseite), nachts durch Reflexfolie lesbar; Tafeln sitzen vor verzinkten Masten.
 - Neue Zeichen dort, wo das Straßennetz sie verlangt: Einbahnstraße, Sackgasse, Tempo-30-Zone, Spielstraße, vorgeschriebene Fahrtrichtung, rechts vor links, rechts vorbei, verengte Fahrbahn. „Einfahrt verboten“ steht an der Einmündung; „Vorfahrtstraße“ nur noch auf Hauptstraßen.
