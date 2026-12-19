@@ -1,5 +1,9 @@
 # Changelog
 
+## Busbahnhof in Betrieb
+- Linienbusse, deren Kurs an der Nordseite des Busbahnhofs beginnt (Linie 3 und passende Ortslinien), fahren dort sichtbar durchs Tor in eine Bucht (rückwärts hinein), stehen 60 s im Fahrplan mit offenen Türen und fahren dann auf ihren Kurs zurück.
+- Fahrgäste warten auf den Inseln der Steige, steigen ein und aus; die geparkten Deko-Busse sind entfallen.
+
 ## Straßenoptik
 - Parks: fünf Anlagen mit runden Teichen, Brunnen, Spielplatz, Bolzplatz mit Linien und Netztoren, Pergola, Beeten, Büschen, Papierkörben und Laternen; die doppelte Pflasterfläche entfällt.
 - Kreisverkehr: Ringe mit Bordstein, Rasen und Blumen; Kreisverkehrs- und Vorfahrtschilder an den Zufahrten.

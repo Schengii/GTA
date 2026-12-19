@@ -62,6 +62,7 @@ import type { RescueHooks, RescueService } from './traffic/rescue';
 import type { MedicService } from './traffic/medics';
 import { BRIBE, BRIBE_AMMO } from './traffic/hospitalTerms';
 import type { BusPassengers } from './traffic/busPassengers';
+import { ZOB_BAY_STOPS } from './world/busStation';
 import type { TaxiFares } from './traffic/taxiFares';
 import type { BuildingFire } from './gameplay/buildingFire';
 import type { TrafficAI } from './traffic/trafficAI';
@@ -2889,7 +2890,7 @@ function update(dt: number) {
   traffic.update(dt, player.position.x, player.position.z, city, obstacles, emergencyVehicles());
   // Der vom Spieler gefahrene Linienbus zählt wie ein Verkehrsbus: hält er an einer Haltestelle, steigen Fahrgäste ein und aus
   const playerBus = driving && driving.spec.kind === 'bus' && !driving.wrecked ? playerBusStub(driving) : null;
-  busPassengers?.update(dt, player.position.x, player.position.z, city.busStopsNear(player.position.x, player.position.z, 110), playerBus ? [...traffic.buses, playerBus] : traffic.buses);
+  busPassengers?.update(dt, player.position.x, player.position.z, [...city.busStopsNear(player.position.x, player.position.z, 110), ...ZOB_BAY_STOPS.filter((q) => Math.hypot(q.x - player.position.x, q.z - player.position.z) < 110)], playerBus ? [...traffic.buses, ...traffic.lineRunners.filter((a) => !traffic.buses.includes(a)), playerBus] : [...traffic.buses, ...traffic.lineRunners.filter((a) => !traffic.buses.includes(a))]);
   buildingFire?.update(dt, player.position.x, player.position.z);
   taxiFares?.update(dt, player.position.x, player.position.z, traffic.taxis, timeOfDay * 600);
   countryTraffic?.update(dt, player.position.x, player.position.z, city, obstacles);
@@ -2964,7 +2965,7 @@ function update(dt: number) {
   if (ringTrain) { ringTrain.onHorn = ringTrain.onHorn ?? ((x, z) => sfx.horn(hornGain(Math.hypot(x - player.position.x, z - player.position.z)))); ringTrain.watch(vehicles, !driving && !riding && !interior ? { x: player.position.x, z: player.position.z } : null); }
   ringTrain?.update(dt, player.position.x, player.position.z);
   if (trams) tramPax?.update(dt, player.position.x, player.position.z, trams.trams);
-  stopDecor?.update(dt, player.position.x, player.position.z, city.busStopsNear(player.position.x, player.position.z, 100), timeOfDay, trams, { svc: traffic.busService, now: traffic.time, ais: traffic.buses });
+  stopDecor?.update(dt, player.position.x, player.position.z, city.busStopsNear(player.position.x, player.position.z, 100), timeOfDay, trams, { svc: traffic.busService, now: traffic.time, ais: traffic.lineRunners });
   railScene?.update(player.position.x, player.position.z);
   overpassScene?.update(player.position.x, player.position.z);
   grassField?.update(player.position.x, player.position.z);

@@ -75,7 +75,7 @@ describe('Busbahnhof südlich des Hauptbahnhofs', () => {
     const data = d();
     expect(new Set(ZOB_BAYS.map((b) => b.model)).size).toBe(3);
     for (const b of ZOB_BAYS) {
-      expect(data.parking.some((p) => p.x === b.x && p.z === b.z && p.model === b.model)).toBe(true);
+      expect(data.parking.some((p) => Math.hypot(p.x - b.x, p.z - b.z) < 3)).toBe(false); // die Busse kommen von den Linien
       expect(data.colliders.filter((c) => Math.abs(c.x - b.x) < 1.5 + c.r && Math.abs(c.z - b.z) < 6 + c.r)).toEqual([]);
       expect(data.buildings.filter((o) => Math.abs(o.x - b.x) < o.w / 2 + 1.3 && Math.abs(o.z - b.z) < o.d / 2 + 5.5)).toEqual([]);
     }

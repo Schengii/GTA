@@ -112,13 +112,14 @@ export class BusService {
 
   /** Fahrplanbusse, die nach Fahrplan gerade in der Spawn-Zone liegen, aber nicht fahren. */
   missing(now: number, px: number, pz: number, ais: readonly LineRunner[]) {
-    const out: { line: BusLine; b: number; s: number; p: ReturnType<typeof loopPoint> }[] = [];
+    const out: { line: BusLine; b: number; s: number; p: ReturnType<typeof loopPoint>; terminal: boolean }[] = [];
     for (const line of this.lines.values()) {
       if (!line.stops.length) continue;
       for (let b = 0; b < line.buses; b++) {
         if (this.liveBus(line, b, ais)) continue;
-        const s = nominalState(line, b, now).s, p = loopPoint(line.loop, s), d = Math.hypot(p.x - px, p.z - pz);
-        if (d >= (line.length < 400 ? LINE_SPAWN_NEAR : LINE_SPAWN_MIN) && d <= LINE_SPAWN_MAX && isCityChunk(Math.floor(p.x / CHUNK_SIZE), Math.floor(p.z / CHUNK_SIZE))) out.push({ line, b, s, p });
+        const st = nominalState(line, b, now), s = st.s, p = loopPoint(line.loop, s), d = Math.hypot(p.x - px, p.z - pz);
+        const terminal = line.terminal !== undefined && st.atStop && Math.abs(s - line.stops[line.terminal].s) < 1; // steht nach Fahrplan am Steig des Busbahnhofs
+        if (d >= (terminal ? 14 : line.length < 400 ? LINE_SPAWN_NEAR : LINE_SPAWN_MIN) && d <= LINE_SPAWN_MAX && isCityChunk(Math.floor(p.x / CHUNK_SIZE), Math.floor(p.z / CHUNK_SIZE))) out.push({ line, b, s, p, terminal });
       }
     }
     return out;

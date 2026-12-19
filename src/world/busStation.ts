@@ -14,9 +14,12 @@ export const ZOB_X0 = ZOB_I * CELL, ZOB_Z0 = ZOB_J * CELL;
 export const ZOB_CENTER = { x: ZOB_X0 + BLOCK / 2, z: ZOB_Z0 + BLOCK / 2 };
 const LANE = 3.5;
 
-/** Bussteige: abgestellte Busse (Mitte, Nase nach Norden zur Ausfahrt). */
+/** Bussteige (Mitte des Busses, Nase nach Norden zur Ausfahrt); die Busse kommen von den Linien (`traffic/zobTerminal.ts`). */
 export const ZOB_BAYS = ([['coach', 6.5], ['bus', 17], ['shuttle', 27.5], ['bus', 38]] as const)
   .map(([model, t]) => ({ x: ZOB_X0 + t, z: ZOB_Z0 + 19, heading: Math.PI, model }));
+
+/** Haltepunkte der Bussteige für die Fahrgäste (Wartende auf der Insel östlich der Bucht; `y` = Höhe der Insel). */
+export const ZOB_BAY_STOPS = ZOB_BAYS.map((b) => ({ x: b.x - 1.3, z: b.z, dx: 0, dz: -1, n: 2, y: H + 0.2 }));
 
 /** Haltestellen der Linienbusse (Uhrzeigersinn): Nordseite Richtung Osten, Süden Richtung Westen, Westen Richtung Norden. */
 export const ZOB_BUS_STOPS: { x: number; z: number; dx: number; dz: number }[] = [
@@ -62,7 +65,6 @@ export function carveBusStation(data: ChunkData, cx: number, cz: number) {
     for (const t of [-3.2, 3.2]) P(px, H + 0.62, pz + t, 0.45, 0.08, 1.8, 0x7a5a3a);
     data.glows.push({ x: px, y: H + 3.12, z: pz, w: 0.3, h: 0.05, d: 12, color: 0xdfe6ee });
     for (const ry of [0, Math.PI]) data.labels.push({ x: px, y: H + 3.65, z: pz - 7 + (ry ? -0.05 : 0.05), ry, w: 2.4, h: 0.6, text: `STEIG ${'ABCD'[k]}`, style: 'poster' });
-    data.parking.push({ x: bay.x, z: bay.z, heading: bay.heading, id: `zob-bus-${k}`, seed: 9200 + k, model: bay.model });
   });
   // Einfahrtsschild: die Pfosten stehen auf den Inseln von Steig B und C, nicht vor den Buchten
   const [left, right] = [ZOB_BAYS[1].x + 3.8, ZOB_BAYS[2].x + 3.8];

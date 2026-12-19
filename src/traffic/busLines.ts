@@ -1,6 +1,7 @@
 import { CELL } from '../world/dims';
 import { stopName } from '../world/names';
 import { exitsFor, segmentFrom } from '../world/network';
+import { ZOB_BUS_STOPS } from '../world/busStation';
 import { busLoopDir, intersectionCenter, laneOffset, type BusLoop } from './trafficAI';
 
 /**
@@ -12,6 +13,8 @@ import { busLoopDir, intersectionCenter, laneOffset, type BusLoop } from './traf
 
 /** Soll-Tempo im Fahrplan (m/s, geradeaus), Haltezeit je Haltestelle (s) und Zuschlag je Abbiegen (s, Langsamfahrt und Ampeln; gemessen rund 10 s) */
 export const V_NOM = 8, DWELL_NOM = 9, TURN_DELAY = 10;
+/** Aufenthalt am Busbahnhof (s): Einfahrt, Steig, Ausfahrt (Fahrplan; `traffic/zobTerminal.ts` fährt den Bus wirklich hinein). */
+export const TERMINAL_DWELL = 60;
 /** Abstand der Busse auf einer Linie, den der Fahrplan anstrebt (s). */
 export const HEADWAY = 100;
 
@@ -28,6 +31,8 @@ export interface BusLine {
   stops: LineStop[];
   /** Aufenthalte im Fahrplan nach Bogenlänge: Haltestellen (`DWELL_NOM`) und die vier Ecken des Kurses (`TURN_DELAY`). */
   events: { s: number; delay: number; stop: boolean }[];
+  /** Index der Endstelle am Busbahnhof (Nordseite, Richtung Osten), wenn die Linie dort beginnt und endet. */
+  terminal?: number;
   /** Umlaufzeit im Fahrplan (s) und Zahl der Busse. */
   T: number;
   buses: number;
@@ -99,15 +104,22 @@ export function stopsOnLoop(L: BusLoop, all: readonly RawStop[]): LineStop[] {
   return out.sort((a, b) => a.s - b.s);
 }
 
+/** Ist das die Haltestelle an der Einfahrt des Busbahnhofs (Nordseite)? */
+export const isTerminalStop = (q: RawStop) => q.dx === ZOB_BUS_STOPS[0].dx && q.dz === ZOB_BUS_STOPS[0].dz && Math.hypot(q.x - ZOB_BUS_STOPS[0].x, q.z - ZOB_BUS_STOPS[0].z) < 3;
+
+/** Haltezeit im Fahrplan an Haltestelle k (s). */
+export const dwellAt = (line: BusLine, k: number) => (k === line.terminal ? TERMINAL_DWELL : DWELL_NOM);
+
 /** Linie mit Fahrplan aus Kurs und Haltestellen. */
 export function makeLine(L: BusLoop, all: readonly RawStop[], meta: { no: string; color: number; model: BusLine['model'] }): BusLine {
   const stops = stopsOnLoop(L, all), length = loopLength(L), w = L.n, h = L.h ?? L.n;
+  const terminal = stops.findIndex(isTerminalStop);
   const events = [
-    ...stops.map((q) => ({ s: q.s, delay: DWELL_NOM, stop: true })),
+    ...stops.map((q, k) => ({ s: q.s, delay: k === terminal ? TERMINAL_DWELL : DWELL_NOM, stop: true })),
     ...[w, w + h, 2 * w + h, 2 * (w + h)].map((k) => ({ s: k * CELL, delay: TURN_DELAY, stop: false })),
   ].sort((x, y) => x.s - y.s || (x.stop ? -1 : 1));
   const T = length / V_NOM + events.reduce((a, e) => a + e.delay, 0);
-  return { key: loopKey(L), loop: L, length, stops, events, T, buses: Math.max(1, Math.round(T / HEADWAY)), ...meta };
+  return { key: loopKey(L), loop: L, length, stops, events, T, buses: Math.max(1, Math.round(T / HEADWAY)), ...(terminal >= 0 ? { terminal } : {}), ...meta };
 }
 
 /** Sekunden bis zur Bogenlänge s innerhalb einer Runde (Fahrt plus Halte und Abbiegen davor). */
@@ -129,7 +141,7 @@ export function nominalState(line: BusLine, b: number, now: number): { s: number
 /** Sekunden bis Bus b nach Fahrplan an Haltestelle k (Index) ankommt; 0, solange er dort steht. */
 export function nominalEta(line: BusLine, k: number, b: number, now: number): number {
   const st = nominalState(line, b, now), arrive = timeTo(line, line.stops[k].s);
-  if (st.t >= arrive && st.t < arrive + DWELL_NOM) return 0;
+  if (st.t >= arrive && st.t < arrive + dwellAt(line, k)) return 0;
   return ((arrive - st.t) % line.T + line.T) % line.T;
 }
 

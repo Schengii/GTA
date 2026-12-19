@@ -3,6 +3,9 @@ import { CELL, CHUNK_SIZE } from '../world/city';
 import { isCityChunk } from '../world/terrain';
 import { crossingAt } from '../world/rail';
 import { BusService } from './busService';
+import { ZobTerminal, type ZobRun } from './zobTerminal';
+import { ZOB_ARC_X, ZOB_LANE_Z, ZOB_TAKE_X } from './zobPaths';
+import type { BusLine } from './busLines';
 import { DWELL_NOM, loopArc, loopPoint, nominalState, V_NOM } from './busLines';
 import type { ChunkManager } from '../world/chunkManager';
 import { VEHICLE_SPECS, Vehicle, type VehicleSpec } from '../vehicles/vehicle';
@@ -60,11 +63,13 @@ export class TrafficManager {
 
   get count() { return this.ais.length; }
   /** Davon Linienbusse nach Fahrplan (zählen nicht zur Zielzahl der Autos). */
-  get lineBuses() { return this.ais.filter((a) => a.run).length; }
+  get lineBuses() { return this.ais.filter((a) => a.run).length + this.zob.runs.length; }
 
   /** Fahrzeuge der KI-Wagen (für Ereignisse wie Unfälle). */
   get aiVehicles() { return this.ais.map((a) => a.vehicle); }
 
+  /** Alle Linienbusse mit Fahrplan: fahrende und die am Busbahnhof (für Tafeln und Fahrgäste, wie `TrafficAI`). */
+  get lineRunners(): TrafficAI[] { return [...this.ais.filter((a) => a.run), ...(this.zob.runs as unknown as TrafficAI[])]; }
   /** Linienbusse (für Fahrgäste an den Haltestellen). */
   get taxis() { return this.ais.filter((a) => a.vehicle.spec.name === S.taxi.name); }
   get buses() { return this.ais.filter((a) => a.vehicle.spec.kind === 'bus'); }
@@ -120,6 +125,33 @@ export class TrafficManager {
 
   /** Fahrplan und Abfahrtstafeln der Buslinien (siehe `traffic/busService.ts`). */
   readonly busService = new BusService();
+  /** Busbahnhof: Busse fahren zu Beginn und Ende ihres Kurses in eine Bucht (`traffic/zobTerminal.ts`). */
+  readonly zob = new ZobTerminal({
+    line: (key) => this.busService.lines.get(key),
+    time: () => this.time,
+    resume: (r, line) => this.resumeLine(r, line),
+    drop: (v) => { this.scene.remove(v.group); const i = this.vehicles.indexOf(v); if (i >= 0) this.vehicles.splice(i, 1); },
+  });
+
+  /** Bus verlässt den Busbahnhof (oder ist neu am Kurs): Fahr-KI auf den Kurs setzen. */
+  private resumeLine(r: ZobRun, line: BusLine) {
+    const v = r.vehicle, s = loopArc(line.loop, v.x, v.z).s, p = loopPoint(line.loop, s);
+    const ai = new TrafficAI(v, p.next, { dx: p.dx, dz: p.dz }, 9 + Math.random() * 2, line.loop);
+    ai.run = r.run; ai.served = true;
+    v.vx = p.dx * ai.cruise * 0.6; v.vz = p.dz * ai.cruise * 0.6;
+    this.ais.push(ai);
+  }
+
+  /** Erreicht ein Linienbus die Einfahrt des Busbahnhofs, übernimmt dieser ihn. */
+  private tryTerminal(ai: TrafficAI): boolean {
+    const run = ai.run, line = run && this.busService.lines.get(run.key);
+    if (!run || !line || line.terminal === undefined || ai.dir.dx !== 1) return false;
+    const v = ai.vehicle;
+    if (Math.abs(v.z - ZOB_LANE_Z) > 2.5 || v.x < ZOB_TAKE_X || v.x > ZOB_ARC_X + 1 || ai.dwell > 0) return false;
+    if (!this.zob.take(v, run)) return false;
+    this.ais.splice(this.ais.indexOf(ai), 1);
+    return true;
+  }
   private lineTimer = 0;
 
   /**
@@ -128,10 +160,18 @@ export class TrafficManager {
    * Fahrplan läuft weiter und setzt sie später wieder an die dann richtige Stelle.
    */
   private spawnLineBus(px: number, pz: number): boolean {
-    const live = this.ais.filter((a) => a.run);
+    const live = this.lineRunners;
     if (live.length >= LINE_BUS_MAX) return false;
     for (const m of this.busService.missing(this.time, px, pz, live)) {
       const { line, b } = m;
+      if (m.terminal) { // der Fahrplan hat den Bus gerade am Steig des Busbahnhofs
+        if (this.zob.freeBay() < 0) continue;
+        const v = new Vehicle({ ...VEHICLE_SPECS[line.model], color: line.color }, m.p.x, m.p.z, m.p.heading);
+        this.scene.add(v.group); this.vehicles.push(v);
+        if (this.zob.place(v, { key: line.key, b })) { v.aiControlled = true; return true; }
+        this.scene.remove(v.group); this.vehicles.pop();
+        continue;
+      }
       // Weit genug vor der nächsten Kreuzung, damit der Bus an einer roten Ampel noch halten kann
       const p = loopPoint(line.loop, Math.max(0, m.s - Math.max(0, 40 - m.p.rest)));
       if (this.vehicles.some((v) => Math.hypot(v.x - p.x, v.z - p.z) < 22)) continue;
@@ -193,12 +233,14 @@ export class TrafficManager {
       if (v.wrecked) { this.release(v); continue; } // Wracks rollen aus
       this.updateBusStop(ai, world);
       if (ai.run && this.regulate(ai, px, pz, dt)) { this.remove(ai); continue; }
+      if (ai.run && this.tryTerminal(ai)) continue;
       for (const e of emergency) { // Blaulichtfahrt: Autos in 38 m halten an und lassen den Einsatzwagen vorbei
         if (e !== v && e.speed > 3 && Math.hypot(e.x - v.x, e.z - v.z) < 38 && crossingAt(v.x, v.z) === null) { ai.yieldT = Math.max(ai.yieldT, 1.4); break; } // nie auf einem Bahnübergang anhalten
       }
       ai.step(dt, world, this.vehicles, peds, this.time);
       if (ai.stuck || Math.hypot(v.x - px, v.z - pz) > 270 || !isCityChunk(Math.floor(v.x / CHUNK_SIZE), Math.floor(v.z / CHUNK_SIZE))) this.remove(ai);
     }
+    this.zob.update(dt, px, pz);
     this.lineTimer -= dt;
     if (this.lineTimer <= 0) { // Linien bauen (eine je Takt) und fehlende Fahrplanbusse einsetzen, unabhängig von der Zielzahl der Autos
       this.lineTimer = 0.4;
