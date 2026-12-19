@@ -9,6 +9,7 @@ Die Spielwelt optisch realistischer und nützlicher machen: Schilder plus vier G
 - `fd3e737` Felsen, Schiffe, Tonnen (`world/umland.ts`), Raststätte (`world/restStop.ts`), Nebel und Sandsturm (`render/weather.ts`, `render/sandstorm.ts`).
 - Vor dem letzten Commit grün: Typprüfung, 1403 Vitest-Tests, Build, Startbundle 853,6 von 900 kB, `perf`. Details in `CHANGELOG.md` und `CLAUDE.md`.
 - Nutzfahrzeuge und Militär in der neuen Autografik (`vehicles/loft.ts`, `vehicles/serviceBody.ts`, `militaryModel.ts`, Tarnlack in `patchCarPaint`, Besatzung in `carDetail.ts`). `perf` und `leak` grün, Startbundle 868,7 von 900 kB, 50 betroffene Browsertests: 49 sofort grün, `rettungsdienst` (Toter) fiel im Parallellauf aus (Zeuge kam spät, Simulationszeit zu kurz) und bestand allein zweimal. Der Gesamtlauf aller Browsertests steht aus.
+- Parks, Baumarten, Asphalt, Markierungen, Fahrzeug-Fernstufe (`treeLook.ts`, `farGeo.ts`, Shader in `materials.ts`). Bildrate im direkten Wechsel rund 3 % niedriger (106 → 103), Stadt 448k Dreiecke.
 
 ## Entscheidungen
 - Dreiecks-Budgets in `e2e/perf.e2e.ts` nicht angehoben; stattdessen Fernstufe der Felsen und Ausblenden ferner Objekte.
@@ -24,4 +25,5 @@ Die Spielwelt optisch realistischer und nützlicher machen: Schilder plus vier G
 - Schräglage des Rettungshubschraubers nur rechnerisch geprüft (`place()` in `traffic/rescueHeli.ts`).
 
 ## Nächster Schritt
+Weitere Grafikpakete nach Vorschlag vom 2026-12-19: Nacht auf Straßenhöhe, Innenhöfe und Erdgeschosse, Hochhausfassaden, HUD. Startbundle ist mit 878 von 900 kB fast voll: vorher etwas nachladen.
 Bildrate auf einem schwachen Grafikchip messen (`scripts/fps-messung.mjs`), bei Bedarf Reichweite der Fassadendetails (`nw` in `render/materials.ts`) weiter kürzen.

@@ -204,10 +204,28 @@ function lumpy(r: number, x: number, y: number, z: number, seed: number, crown?:
   return flat(softNormals(g, (v, out) => out.copy(v).sub(c).normalize().add(d.copy(v).sub(crown ?? c).normalize()).add(crown ? d.set(0, 0.25, 0) : d.set(0, 0, 0))));
 }
 const CROWN = new THREE.Vector3(0, 3.8, 0);
-export const leafCrownGeo = mergeGeometries([
+/** Zweigflächen rund um die Krone (beidseitig, Blätter schneidet der Shader aus): lockern den Umriss auf. `aCard`: Lage auf der Fläche, z = Nummer ≥ 1. */
+function leafCards(n: number) {
+  const pos: number[] = [], nor: number[] = [], card: number[] = [], o = new THREE.Vector3(), u = new THREE.Vector3(), v = new THREE.Vector3(), p = new THREE.Vector3();
+  for (let i = 0; i < n; i++) {
+    const y = 0.92 - 1.5 * ((i + 0.5) / n), a = i * 2.39996, r = Math.sqrt(1 - y * y); // gleichmäßig verteilt (goldener Winkel), unten offen
+    o.set(Math.cos(a) * r, y, Math.sin(a) * r);
+    u.set(-Math.sin(a), 0.5 * Math.sin(i * 1.7), Math.cos(a)).normalize(); v.copy(o).applyAxisAngle(u, 0.6 * Math.sin(i * 2.9)).normalize();
+    const s = 0.72 + 0.2 * Math.sin(i * 4.1), P = (a2: number, b: number) => p.set(o.x * 1.75, 3.75 + o.y * 1.5, o.z * 1.75).addScaledVector(u, a2 * s).addScaledVector(v, b * s);
+    for (const [x, z] of [[-1, -1], [1, -1], [1, 1], [-1, -1], [1, 1], [-1, 1], [-1, -1], [1, 1], [1, -1], [-1, -1], [-1, 1], [1, 1]]) {
+      P(x, z); pos.push(p.x, p.y, p.z); nor.push(o.x, o.y * 0.8 + 0.3, o.z); card.push(x, z, i + 1);
+    }
+  }
+  const g = new THREE.BufferGeometry();
+  g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); g.setAttribute('normal', new THREE.Float32BufferAttribute(nor, 3)); g.setAttribute('aCard', new THREE.Float32BufferAttribute(card, 3));
+  g.normalizeNormals();
+  return g;
+}
+const noCards = (g: THREE.BufferGeometry) => g.setAttribute('aCard', new THREE.BufferAttribute(new Float32Array(g.attributes.position.count * 3), 3));
+export const leafCrownGeo = mergeGeometries([leafCards(16), ...[
   lumpy(1.55, 0, 3.65, 0, 1, CROWN), lumpy(1.15, 1.05, 3.3, 0.5, 2, CROWN), lumpy(1.1, -1.0, 3.5, -0.45, 3, CROWN), lumpy(1.0, 0.15, 4.6, -0.2, 4, CROWN),
   lumpy(0.92, -0.35, 3.15, 1.05, 5, CROWN), lumpy(0.88, 0.55, 3.95, -1.05, 6, CROWN),
-])!;
+].map(noCards)])!;
 /** Nadeln: Normalen schräg nach außen und oben, so wirkt jede Etage wie ein Zweigkranz. */
 const pineNormals = (g: THREE.BufferGeometry) => softNormals(g, (v, out) => out.set(v.x, Math.hypot(v.x, v.z) * 0.7 + 0.15, v.z));
 export const pineCrownGeo = mergeGeometries([0, 1, 2, 3, 4].map((k) => {
@@ -226,7 +244,7 @@ export const trunkGeo = mergeGeometries([
 
 /**
  * Fernstufe der Bäume (Chunks weiter als `TREE_LOD_REACH`): gleiche Umrisse mit einem Bruchteil der Dreiecke
- * (Laubkrone 20 statt 120, Nadelkrone 12 statt 70, Stamm 8 statt 52).
+ * (Laubkrone 20 statt 184, Nadelkrone 12 statt 70, Stamm 8 statt 52).
  */
 export const leafCrownFarGeo = lumpy(2.0, 0.05, 3.8, 0, 1, CROWN);
 export const pineCrownFarGeo = pineNormals(flat(new THREE.ConeGeometry(1.75, 5.0, 6, 1, true).translate(0, 3.5, 0)));

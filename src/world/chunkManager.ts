@@ -1,3 +1,4 @@
+import { treeLook } from './treeLook';
 import { districtAt, type District } from './names';
 import { nightUniform, powerUniform } from '../render/daynight';
 import * as THREE from 'three';
@@ -40,7 +41,7 @@ const pavingMats = [
   patchPavingMaterial(new THREE.MeshLambertMaterial({ color: 0x80473b }), 1),
   patchPavingMaterial(new THREE.MeshLambertMaterial({ color: 0x9a9890 }), 2),
 ];
-const parkMat = patchGrassMaterial(new THREE.MeshLambertMaterial({ color: 0x5b8f4e }));
+const parkMat = patchGrassMaterial(new THREE.MeshLambertMaterial({ color: 0x6d824a }));
 const roofMat = patchRoofBoxMaterial(new THREE.MeshLambertMaterial({ color: 0x858a8f }));
 const dashMat = patchMarkingMaterial(new THREE.MeshLambertMaterial({ color: 0xe8e2b0 }));
 const zebraMat = patchMarkingMaterial(new THREE.MeshLambertMaterial({ color: 0xe9e9e4 }));
@@ -61,6 +62,7 @@ export function setLampNight(night: number) { if (Math.abs(night - lampNight) > 
 const trunkMat = patchCrownMaterial(new THREE.MeshLambertMaterial({ color: 0x6b4a2f }), 'bark');
 const crownMat = patchCrownMaterial(new THREE.MeshLambertMaterial({ color: 0x356f3c }), 'pine');
 const roundCrownMat = patchCrownMaterial(new THREE.MeshLambertMaterial({ color: 0x4f9440 }), 'leaf');
+const bushMat = patchCrownMaterial(new THREE.MeshLambertMaterial(), 'bush');
 const propMat = patchPropMaterial(new THREE.MeshLambertMaterial());
 /** Straßenmöbel und Felsen wirkten bei Tageslicht zu dunkel (Lambert ohne Fassaden-Shader): Instanzfarbe aufhellen. */
 const PROP_BOOST = 1.9;
@@ -100,6 +102,8 @@ export type LotSource = Pick<LoadedChunk, 'boxes' | 'towers' | 'roofs' | 'gables
 interface LoadedChunk {
   /** Bäume des Chunks (Kamera: nicht in Kronen stehen). */
   trees: ChunkData['trees'];
+  /** Rasenflächen (Parkblöcke) mit den Belägen und Möbeln darauf (Halme: `grassField.ts`). */
+  lawns: { x: number; z: number; holes: ChunkData['props'] }[];
   group: THREE.Group;
   boxes: Box[];
   meshes: THREE.InstancedMesh[];
@@ -408,23 +412,22 @@ function buildChunk(data: ChunkData): LoadedChunk {
     const tc = instanced(pineCrownGeo, crownMat, Math.max(1, pines.length), true);
     const tr = instanced(leafCrownGeo, roundCrownMat, Math.max(1, rounds.length), true);
     tc.count = pines.length; tr.count = rounds.length;
+    const look = (t: ChunkData['trees'][0]) => treeLook(t.kind, hash01(t.z, t.x), data.kind === 'city'); // Baumart (`treeLook.ts`)
     // Jeder Baum anders gedreht und etwas anders gewachsen (Hash der Lage, kein Zufallsstrom)
     const place = (t: ChunkData['trees'][0]) => {
-      const a = hash01(t.x * 1.7, t.z * 0.9), b = hash01(t.z * 2.3, t.x * 1.3);
-      return mtx.compose(new THREE.Vector3(t.x, t.y ?? SIDEWALK_H, t.z), q.setFromAxisAngle(up, a * Math.PI * 2), new THREE.Vector3(t.s * (0.9 + 0.2 * b), t.s * (0.88 + 0.24 * a), t.s * (0.9 + 0.2 * (1 - b))));
+      const a = hash01(t.x * 1.7, t.z * 0.9), b = hash01(t.z * 2.3, t.x * 1.3), l = look(t);
+      return mtx.compose(new THREE.Vector3(t.x, t.y ?? SIDEWALK_H, t.z), q.setFromAxisAngle(up, a * Math.PI * 2), new THREE.Vector3(t.s * l.w * (0.9 + 0.2 * b), t.s * l.h * (0.88 + 0.24 * a), t.s * l.w * (0.9 + 0.2 * (1 - b))));
     };
-    data.trees.forEach((t, i) => tt.setMatrixAt(i, place(t)));
+    data.trees.forEach((t, i) => { tt.setMatrixAt(i, place(t)); tt.setColorAt(i, col.setRGB(...look(t).bark)); });
     pines.forEach((t, i) => {
       place(t);
       tc.setMatrixAt(i, mtx);
-      const h = hash01(t.x, t.z);
-      tc.setColorAt(i, col.setRGB(0.8 + 0.3 * h, 0.88 + 0.22 * h, 0.8 + 0.2 * (1 - h)));
+      tc.setColorAt(i, col.setRGB(...look(t).crown));
     });
     rounds.forEach((t, i) => {
       place(t);
       tr.setMatrixAt(i, mtx);
-      const h = hash01(t.z, t.x);
-      tr.setColorAt(i, col.setRGB(0.82 + 0.4 * h, 0.9 + 0.2 * h, 0.75 + 0.2 * (1 - h)));
+      tr.setColorAt(i, col.setRGB(...look(t).crown));
     });
     addDetail(tt); addDetail(tc); addDetail(tr);
     // Fernstufe: dieselben Instanzen mit einfacheren Formen
@@ -450,7 +453,7 @@ function buildChunk(data: ChunkData): LoadedChunk {
   pm2.userData.props = true;
   pm2.userData.slots = slots;
   for (const [shape, idx] of byShape) {
-    const m = shape === 'box' ? pm2 : instanced(PROP_SHAPES[shape], shape === 'glass' ? propGlassMat : propMat, idx.length, false);
+    const m = shape === 'box' ? pm2 : instanced(PROP_SHAPES[shape], shape === 'glass' ? propGlassMat : shape === 'bush' ? bushMat : propMat, idx.length, false);
     idx.forEach((pi, k) => {
       const p = data.props[pi];
       mtx.compose(new THREE.Vector3(p.x, p.y, p.z), p.ry ? turn.setFromAxisAngle(UP, p.ry) : q, new THREE.Vector3(p.w, p.h, p.d));
@@ -484,7 +487,11 @@ function buildChunk(data: ChunkData): LoadedChunk {
   }
   viewBox.expandByScalar(VIEW_PAD);
 
-  return { trees: data.trees, casterBox, viewBox, group, boxes: data.buildings, meshes, extras, lens, lensAxes, shops: data.shops, stations: data.stations ?? [], atms: data.atms ?? [], pumps: data.pumps ?? [], stalls: data.stalls ?? [], seats: data.seats ?? [], parking: data.parking, busStops: data.busStops, towers: data.towers, roofs: data.roofs, gables: data.gables, sites: data.sites, colliders: data.colliders, ox: 0, oz: 0, wild: data.kind === 'wild' };
+  const lawns = data.blocks.filter((b) => b.park).map((b) => ({
+    x: b.x, z: b.z,
+    holes: data.props.filter((p) => p.y < 0.6 && p.shape !== 'bush' && Math.abs(p.x - b.x) < BLOCK / 2 && Math.abs(p.z - b.z) < BLOCK / 2),
+  }));
+  return { lawns, trees: data.trees, casterBox, viewBox, group, boxes: data.buildings, meshes, extras, lens, lensAxes, shops: data.shops, stations: data.stations ?? [], atms: data.atms ?? [], pumps: data.pumps ?? [], stalls: data.stalls ?? [], seats: data.seats ?? [], parking: data.parking, busStops: data.busStops, towers: data.towers, roofs: data.roofs, gables: data.gables, sites: data.sites, colliders: data.colliders, ox: 0, oz: 0, wild: data.kind === 'wild' };
 }
 
 /**
@@ -654,6 +661,12 @@ export class ChunkManager {
 
   /** Nächster Ladeneingang im Umkreis r (Weltkoordinaten), oder null. */
   /** Baumkronen als Kugeln (Mitte, Radius) im Umkreis m um (x, z), für die Kamera (siehe render/cameraClip.ts `pullOutOfCrowns`). */
+  /** Freie Rasenfläche eines Stadtparks (nicht auf Wegen, Beeten und Möbeln)? */
+  lawnAt = (x: number, z: number): boolean => {
+    const c = this.chunks.get(Math.floor(x / CHUNK_SIZE) + ',' + Math.floor(z / CHUNK_SIZE));
+    const l = c?.lawns.find((b) => Math.abs(b.x - x) < BLOCK / 2 - 0.4 && Math.abs(b.z - z) < BLOCK / 2 - 0.4);
+    return !!l && !l.holes.some((p) => { const u = Math.abs(p.x - x) / (p.w / 2 + 0.12), v = Math.abs(p.z - z) / (p.d / 2 + 0.12); return p.shape === 'cyl' ? u * u + v * v < 1 : u < 1 && v < 1; });
+  };
   crownsNear(x: number, z: number, m: number): Crown[] {
     const out: Crown[] = [];
     for (const c of this.chunksNear(x, z, m)) for (const t of c.trees) {

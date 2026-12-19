@@ -3,6 +3,7 @@ import { makeGrassMaterial } from '../render/materials';
 import { fieldAt } from './fields';
 import { hashCoords } from './rng';
 import { CHUNK_SIZE } from './dims';
+import { SIDEWALK_H } from './city';
 import { SEA_LEVEL, TUNNEL_X, TUNNEL_Z, airportDist, baseDist, biomeWeights, bridgeNear, fieldDist, highwayDist, isCityChunk, isShore, plantDist, restDist, roadDistance, terrainHeight, terrainSlope } from './terrain';
 
 /** Halmbüschel rund um die Kamera: Reichweite, Rasterweite und Büschel je Feld. Im Shader zum Rand hin kleiner, daher kein Aufploppen. */
@@ -11,9 +12,9 @@ const STRIDE = 8; // x, y, z, Größe, Drehung, r, g, b
 const rnd = (a: number, b: number, k: number) => (hashCoords(a, b, k) % 10007) / 10007;
 
 /** Büschel eines Rasterfelds (rein, aus den Koordinaten): je Büschel `STRIDE` Werte. */
-export function tuftsAt(i: number, j: number): number[] {
+export function tuftsAt(i: number, j: number, lawn?: (x: number, z: number) => boolean): number[] {
   const out: number[] = [], cx = (i + 0.5) * GRASS_CELL, cz = (j + 0.5) * GRASS_CELL;
-  if (isCityChunk(Math.floor(cx / CHUNK_SIZE), Math.floor(cz / CHUNK_SIZE))) return out;
+  if (isCityChunk(Math.floor(cx / CHUNK_SIZE), Math.floor(cz / CHUNK_SIZE))) return lawn ? parkTufts(i, j, lawn) : out;
   if (baseDist(cx, cz) < 6 || airportDist(cx, cz) < 6 || fieldDist(cx, cz) < 6 || plantDist(cx, cz) < 6 || highwayDist(cx, cz) < 14) return out;
   if (Math.abs(cx - TUNNEL_X) < 45 && Math.abs(cz - TUNNEL_Z) < 110) return out;
   const w = biomeWeights(cx, cz), hills = w.hills > 0.5;
@@ -46,6 +47,18 @@ export function tuftsAt(i: number, j: number): number[] {
   return out;
 }
 
+/** Kurzer Parkrasen der Stadt: niedrige Büschel nur auf freier Wiese (`ChunkManager.lawnAt`). */
+function parkTufts(i: number, j: number, lawn: (x: number, z: number) => boolean) {
+  const out: number[] = [];
+  for (let k = 0; k < GRASS_PER_CELL; k++) {
+    const x = (i + rnd(i, j, 170 + k)) * GRASS_CELL, z = (j + rnd(i, j, 190 + k)) * GRASS_CELL, r = rnd(i, j, 210 + k), q = rnd(i, j, 230 + k);
+    if (!lawn(x, z)) continue;
+    const v = 0.85 + 0.35 * rnd(i, j, 250 + k);
+    out.push(x, SIDEWALK_H - 0.02, z, 0.12 + 0.16 * r * r, q * 6.283, (q < 0.2 ? 0.24 : 0.15) * v, 0.23 * v, 0.07 * v);
+  }
+  return out;
+}
+
 /** Ein Büschel: neun Halme aus je einem Dreieck, Normalen nach oben (Licht wie der Boden darunter). */
 function tuftGeometry() {
   const pos: number[] = [], nor: number[] = [];
@@ -67,7 +80,7 @@ export class GrassField {
   private cells = new Map<string, number[]>();
   private at = '';
 
-  constructor(scene: THREE.Scene) {
+  constructor(scene: THREE.Scene, private lawn?: (x: number, z: number) => boolean) {
     const n = Math.ceil(GRASS_REACH / GRASS_CELL) * 2 + 1;
     this.mesh = new THREE.InstancedMesh(tuftGeometry(), makeGrassMaterial(GRASS_REACH), n * n * GRASS_PER_CELL);
     this.mesh.name = 'gras'; this.mesh.receiveShadow = true; this.mesh.count = 0; this.mesh.visible = false;
@@ -83,8 +96,8 @@ export class GrassField {
     let n = 0;
     for (let i = ci - R; i <= ci + R; i++) for (let j = cj - R; j <= cj + R; j++) {
       if (Math.hypot(i - ci, j - cj) > R + 0.5) continue;
-      const id = `${i},${j}`, t = this.cells.get(id) ?? tuftsAt(i, j);
-      next.set(id, t);
+      const id = `${i},${j}`, t = this.cells.get(id) ?? tuftsAt(i, j, this.lawn);
+      if (t.length) next.set(id, t); // leere Felder neu prüfen: ihr Stadt-Chunk war vielleicht noch nicht geladen
       for (let k = 0; k < t.length; k += STRIDE) {
         m.compose(p.set(t[k], t[k + 1], t[k + 2]), q.setFromAxisAngle(up, t[k + 4]), sc.set(0.6 + t[k + 3] * 0.8, t[k + 3], 0.6 + t[k + 3] * 0.8));
         this.mesh.setMatrixAt(n, m); this.mesh.setColorAt(n, col.setRGB(t[k + 5], t[k + 6], t[k + 7])); n++;

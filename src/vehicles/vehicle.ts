@@ -1,3 +1,4 @@
+import { farGeometry } from './farGeo';
 import * as THREE from 'three';
 import { ownGeometry } from '../render/autoDispose';
 import { carWear, patchCarPaint, patchGloss, type CarWear } from '../render/materials';
@@ -308,6 +309,8 @@ export class Vehicle {
   /** Scheinwerfer- und Rücklichtflächen (geteilte Lichtmaterialien); tagsüber in der Ferne nicht gezeichnet (Draw-Calls). */
   private lamps: THREE.Mesh[] | null = null;
   private lampsOff = false;
+  /** In der Fernstufe ersetzte Geometrien. */
+  private nearGeo: [THREE.Mesh, THREE.BufferGeometry][] = [];
   setFar(far: boolean, daylight = false) {
     const off = (far && daylight) || this.wrecked; // Wracks sind dunkel
     if (off !== this.lampsOff) {
@@ -318,6 +321,14 @@ export class Vehicle {
     if (far === this.far) return;
     this.far = far;
     for (const w of this.spinners) w.visible = !far;
+    if (far) { // grobe Geometrie (`farGeo.ts`), je Teil einmal berechnet und geteilt
+      this.group.traverse((o) => {
+        const m = o as THREE.Mesh;
+        if (!m.isMesh || (m as unknown as THREE.InstancedMesh).isInstancedMesh || (m as THREE.SkinnedMesh).isSkinnedMesh || m.userData.ownGeo || !m.visible) return;
+        const g = farGeometry(m.geometry, m.material === this.bodyMat || m.material === cabinGlassMat ? 0 : 0.02);
+        if (g !== m.geometry) { this.nearGeo.push([m, m.geometry]); m.geometry = g; }
+      });
+    } else { for (const [m, g] of this.nearGeo) m.geometry = g; this.nearGeo.length = 0; }
   }
   get isFar() { return this.far; }
   /** Panzer: drehbarer Turm mit Rohr (zeigt zum Ziel), sonst null. */

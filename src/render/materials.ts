@@ -44,16 +44,16 @@ float tNoise3(vec3 p) {
  * Bäume: Laub, das zwischen Kamera und `crownFocus` liegt, gerastert ausblenden (Schatten bleiben). `kind`: Laub und
  * Nadeln bekommen Blattbüschel, Schatten im Inneren und ausgefranste Ränder, die Rinde Furchen.
  */
-export function patchCrownMaterial(mat: THREE.MeshLambertMaterial, kind: 'leaf' | 'pine' | 'bark' = 'leaf') {
+export function patchCrownMaterial(mat: THREE.MeshLambertMaterial, kind: 'leaf' | 'pine' | 'bark' | 'bush' = 'leaf') {
   mat.onBeforeCompile = (shader) => {
     shader.uniforms.uFocus = crownFocus;
     shader.uniforms.uTime = waterTime;
     shader.uniforms.uWind = windUniform;
     shader.vertexShader = shader.vertexShader
-      .replace('#include <common>', '#include <common>\nvarying vec3 vLeafPos;\nvarying vec3 vLocal;\nuniform float uTime;\nuniform float uWind;')
+      .replace('#include <common>', '#include <common>\nvarying vec3 vLeafPos;\nvarying vec3 vLocal;\nattribute vec3 aCard;\nvarying vec3 vCard;\nuniform float uTime;\nuniform float uWind;')
       // Wind: Krone wiegt sich, oben stärker als unten; Phase je Baum aus der Lage, damit nicht alle im Takt schwingen
       .replace('#include <begin_vertex>', `#include <begin_vertex>
-        vLocal = position;
+        vLocal = position; vCard = aCard;
         {
           #ifdef USE_INSTANCING
             vec3 root = instanceMatrix[3].xyz;
@@ -73,8 +73,8 @@ export function patchCrownMaterial(mat: THREE.MeshLambertMaterial, kind: 'leaf' 
         #endif
         vLeafPos = (modelMatrix * leaf4).xyz;`);
     shader.fragmentShader = shader.fragmentShader
-      .replace('#include <common>', '#include <common>\nvarying vec3 vLeafPos;\nvarying vec3 vLocal;\nuniform vec3 uFocus;' + NOISE3_GLSL)
-      .replace('#include <clipping_planes_fragment>', `#include <clipping_planes_fragment>
+      .replace('#include <common>', '#include <common>\nvarying vec3 vLeafPos;\nvarying vec3 vLocal;\nvarying vec3 vCard;\nuniform vec3 uFocus;' + NOISE3_GLSL)
+      .replace('#include <clipping_planes_fragment>', kind === 'bush' ? '#include <clipping_planes_fragment>' : `#include <clipping_planes_fragment>
         {
           vec3 ray = uFocus - cameraPosition;
           float t = dot(vLeafPos - cameraPosition, ray) / max(dot(ray, ray), 0.001);
@@ -89,19 +89,30 @@ export function patchCrownMaterial(mat: THREE.MeshLambertMaterial, kind: 'leaf' 
           float a = atan(vLocal.x, vLocal.z), fur = tNoise3(vec3(a * 2.5, vLocal.y * 1.6, 0.0)) * 0.6 + tNoise3(vec3(a * 7.0, vLocal.y * 4.0, 3.0)) * 0.4;
           diffuseColor.rgb *= 0.62 + 0.55 * fur;
           diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.2, 0.26, 0.12), 0.35 * smoothstep(0.7, 0.0, vLocal.y));
+        }` : kind === 'bush' ? `#include <color_fragment>
+        { // Strauch: Blätter und Schatten in Weltmaßen, damit große und kleine Büsche gleich feines Laub haben
+          float far = smoothstep(25.0, 60.0, length(vLeafPos - cameraPosition));
+          float n = tNoise3(vLeafPos * 5.0) * 0.55 + mix(tNoise3(vLeafPos * 15.0 + 7.0), 0.5, far) * 0.45;
+          diffuseColor.rgb *= (0.45 + 0.6 * smoothstep(0.0, 0.8, vLocal.y)) * (0.35 + 1.15 * n);
         }` : `#include <color_fragment>
+        ${kind === 'leaf' ? `if (vCard.z > 0.5) { // Zweigfläche: einzelne Blätter, zum Rand hin lichter
+          vec2 lg = vCard.xy * 4.2 + floor(vCard.z) * 3.7, li = floor(lg), lf = fract(lg) - 0.5;
+          float lh = tHash3(vec3(li, vCard.z)), la = lh * 25.0;
+          lf = mat2(cos(la), sin(la), -sin(la), cos(la)) * lf;
+          if (length(lf * vec2(1.0, 1.75)) > 0.52 || lh < dot(vCard.xy, vCard.xy) * 0.85 - 0.1) discard;
+        }` : ''}
         { // Blattbüschel, helle Spitzen, Schatten unten und im Inneren der Krone
           float n = tNoise3(vLocal * ${kind === 'pine' ? '4.5' : '2.6'}) * 0.6 + tNoise3(vLocal * 8.0 + 7.0) * 0.4;
           float lit = smoothstep(${kind === 'pine' ? '1.6, 5.8' : '2.0, 5.2'}, vLocal.y);
-          diffuseColor.rgb *= (0.5 + 0.55 * lit) * (0.62 + 0.62 * n);
+          diffuseColor.rgb *= (0.5 + 0.55 * lit) * (0.46 + 0.92 * n);
           diffuseColor.rgb += vec3(0.05, 0.07, 0.0) * smoothstep(0.62, 0.85, n) * lit;
         }`)
       .replace('#include <normal_fragment_maps>', kind === 'bark' ? '#include <normal_fragment_maps>' : `#include <normal_fragment_maps>
         { // ausgefranster Umriss: am Rand der Krone fallen Lücken zwischen den Blättern
           float rim = 1.0 - abs(dot(normal, normalize(vViewPosition)));
-          float gap = tNoise3(vLocal * ${kind === 'pine' ? '6.0' : '4.2'} + 11.0);
+          float gap = tNoise3(vLocal * ${kind === 'pine' ? '6.0' : '4.2'} + 11.0);${kind === 'bush' ? '\n          gap = tNoise3(vLeafPos * 9.0);' : ''}
           float edge = ${kind === 'pine' ? '0.62' : '0.5'};
-          if (rim > edge && gap < (rim - edge) * ${kind === 'pine' ? '1.3' : '1.9'}) discard;
+          if (vCard.z < 0.5 && rim > edge && gap < (rim - edge) * ${kind === 'pine' ? '1.3' : '1.9'}) discard;
         }`);
   };
   mat.customProgramCacheKey = () => 'gta-crown-' + kind;
@@ -225,6 +236,15 @@ function patch(mat: THREE.MeshLambertMaterial, key: string, fragmentSnippet: str
           vec2 i = floor(p), f = fract(p);
           f = f * f * (3.0 - 2.0 * f);
           return mix(mix(hash21(i), hash21(i + vec2(1.0, 0.0)), f.x), mix(hash21(i + vec2(0.0, 1.0)), hash21(i + vec2(1.0, 1.0)), f.x), f.y);
+        }
+        // Laub am Boden: gedrehte kleine Ellipsen je 22-cm-Feld, Anteil amount, nur in der Nähe (near)
+        vec3 leafLitter(vec3 c, vec2 p, float amount, float near) {
+          if (near <= 0.0 || amount <= 0.0) return c;
+          vec2 g = p / 0.22, id = floor(g), f = fract(g) - 0.5;
+          float h = hash21(id + 3.0), a = h * 40.0;
+          f = mat2(cos(a), sin(a), -sin(a), cos(a)) * (f - (vec2(hash21(id + 7.0), hash21(id + 13.0)) - 0.5) * 0.4);
+          float leaf = (1.0 - smoothstep(0.1, 0.17, length(f * vec2(0.62, 1.2)))) * step(1.0 - amount, hash21(id + 21.0));
+          return mix(c, mix(vec3(0.3, 0.17, 0.04), vec3(0.2, 0.2, 0.05), h), leaf * near * 0.85);
         }
         vec3 gRefl = vec3(0.0); // Spiegelung (Glas): Himmel, Gegenbebauung, Sonnenglanz
         ${SKY_REFLECT_GLSL}`,
@@ -832,22 +852,53 @@ export function patchAsphaltMaterial(mat: THREE.MeshLambertMaterial) {
     ${RIVER_HOLE}
     {
       float d = length(cameraPosition.xz - vWPos.xz);
-      float fine = hash21(floor(vWPos.xz * 2.5));
-      float coarse = hash21(floor(vWPos.xz * 0.15));
-      float k = 1.0 - smoothstep(40.0, 110.0, d);
-      diffuseColor.rgb *= 1.0 + (fine - 0.5) * 0.14 * k + (coarse - 0.5) * 0.1;
-      // Flickstellen (neuerer, dunklerer Belag), Risse und Ölflecken
-      vec2 pc = floor(vWPos.xz / vec2(3.4, 2.3));
-      float fix = step(0.9, hash21(pc + 5.0));
-      diffuseColor.rgb *= 1.0 - fix * (0.12 + 0.08 * hash21(pc + 9.0));
-      float cr = abs(vnoise(vWPos.xz * 0.45) - 0.5);
-      diffuseColor.rgb *= 1.0 - (1.0 - smoothstep(0.0, 0.018, cr)) * 0.28 * k * step(0.45, vnoise(vWPos.xz * 0.07));
-      diffuseColor.rgb *= 1.0 - smoothstep(0.72, 0.9, vnoise(vWPos.xz * 0.8 + 31.0)) * 0.18 * k;
+      float k = 1.0 - smoothstep(40.0, 110.0, d), kf = 1.0 - smoothstep(10.0, 26.0, d);
+      vec2 wp = vWPos.xz;
+      // Belag: Korn aus der Nähe, darüber weiche, große Helligkeitsflecken (keine harten Felder)
+      // (Nahdetails nur rechnen, wo man sie sieht: jede Rauschabfrage kostet auf der ganzen Fahrbahn Bildrate)
+      if (kf > 0.0) diffuseColor.rgb *= 1.0 + ((vnoise(mat2(0.8, 0.6, -0.6, 0.8) * wp * 19.0) + vnoise(mat2(0.39, 0.92, -0.92, 0.39) * wp * 43.0)) * 0.5 - 0.5) * 0.42 * kf;
+      float big = vnoise(wp * 0.085), mid = vnoise(wp * 0.37 + 11.0);
+      diffuseColor.rgb *= 0.86 + 0.2 * big + 0.1 * mid;
+      diffuseColor.rgb = mix(diffuseColor.rgb, diffuseColor.rgb * vec3(1.07, 1.02, 0.94), smoothstep(0.5, 0.8, mid)); // staubig-warme Stellen
+      // Flickstellen: unregelmäßiges Rechteck je Feld, dunkler, mit Teerfuge am Rand
+      {
+        vec2 pg = vec2(11.0, 9.0), pc = floor(wp / pg), pf = (fract(wp / pg) - 0.5) * pg;
+        float h1 = hash21(pc + 5.0), h2 = hash21(pc + 9.0), h3 = hash21(pc + 14.0);
+        if (h3 > 0.68 && k > 0.0) {
+          vec2 hs = vec2(0.5 + 1.9 * h1, 0.5 + 1.3 * h2);
+          vec2 r = abs(pf - (vec2(h2, h1) - 0.5) * 3.0) - hs;
+          float sd = max(r.x, r.y) + (vnoise(wp * 2.6) - 0.5) * 0.14;
+          diffuseColor.rgb *= 1.0 - (1.0 - smoothstep(-0.04, 0.08, sd)) * (0.1 + 0.12 * h1) * k;
+          diffuseColor.rgb *= 1.0 - (1.0 - smoothstep(0.02, 0.07, abs(sd))) * 0.3 * k;
+        }
+      }
+      // Risse: grobe Linien und feine Netzrisse in abgenutzten Bereichen, einzelne mit Teer vergossen
+      float worn = smoothstep(0.38, 0.6, big) * k;
+      if (worn > 0.0) {
+        vec2 cw = wp + vec2(mid, big) * 1.6;
+        diffuseColor.rgb *= 1.0 - (1.0 - smoothstep(0.004, 0.02, abs(vnoise(cw * 0.45) - 0.5))) * 0.4 * worn;
+        if (kf > 0.0) diffuseColor.rgb *= 1.0 - (1.0 - smoothstep(0.0, 0.03, abs(vnoise(cw * 1.7 + 5.0) - 0.5))) * 0.22 * kf * worn * smoothstep(0.45, 0.7, mid);
+      }
       // Reifenspuren: dunklere, leicht polierte Fahrstreifen in jeder Spur (Spurmitte 3,5 m neben der Straßenmitte, Räder ±0,8 m), nicht auf Kreuzungen
-      vec2 rq = abs(mod(vWPos.xz, 62.0) - 55.0);
-      float ro = rq.x < 7.0 && rq.y > 7.5 ? rq.x : rq.y < 7.0 && rq.x > 7.5 ? rq.y : 9.0;
-      float tyre = exp(-pow((abs(ro - 3.5) - 0.8) / 0.32, 2.0)) * (0.6 + 0.4 * vnoise(vWPos.xz * vec2(0.9, 0.3)));
-      diffuseColor.rgb *= 1.0 - 0.1 * tyre;
+      vec2 rq = abs(mod(wp, 62.0) - 55.0);
+      float ro = rq.x < 7.0 && rq.y > 7.5 ? rq.x : rq.y < 7.0 && rq.x > 7.5 ? rq.y : 9.0, rl = rq.x < 7.0 ? rq.y : rq.x;
+      float tyre = exp(-pow((abs(ro - 3.5) - 0.8) / 0.34, 2.0)) * (0.6 + 0.4 * mid);
+      diffuseColor.rgb *= 1.0 - 0.15 * tyre;
+      // Ölspur in der Spurmitte, vor den Haltelinien am stärksten
+      if (k > 0.0 && abs(ro - 3.5) < 0.9) {
+        float oil = exp(-pow((ro - 3.5) / 0.38, 2.0)) * (0.25 + 0.75 * exp(-max(rl - 11.0, 0.0) / 7.0)) * smoothstep(0.4, 0.75, vnoise(wp * 1.9 + 31.0));
+        diffuseColor.rgb *= 1.0 - 0.3 * oil * k;
+      }
+      // Rinnstein: heller Betonstreifen mit Stoßfugen, davor Schmutz und angewehtes Laub
+      float gu = ro < 8.0 ? 7.0 - ro : 9.0;
+      if (gu < 1.4) {
+        float al = rq.x < 7.0 ? wp.y : wp.x;
+        float strip = 1.0 - smoothstep(0.3, 0.34, gu);
+        diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.24, 0.24, 0.23) * (0.85 + 0.3 * mid) * (1.0 - 0.4 * step(fract(al * 0.5), 0.012) * k), strip * 0.75);
+        float dirt = (1.0 - smoothstep(0.05, 1.2, gu)) * smoothstep(0.3, 0.75, vnoise(wp * 0.55 + 8.0));
+        diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.085, 0.075, 0.06), dirt * 0.5);
+        if (kf > 0.0) diffuseColor.rgb = leafLitter(diffuseColor.rgb, wp, smoothstep(0.5, 0.8, vnoise(wp * 0.16 + 2.0)) * (1.0 - smoothstep(0.1, 1.0, gu)) * 0.5, kf);
+      }
       // Regen: nasser, dunkler Asphalt mit spiegelnden Pfützen
       vec2 pp = vWPos.xz * 0.2, pi = floor(pp), pf = fract(pp);
       pf = pf * pf * (3.0 - 2.0 * pf);
@@ -893,6 +944,13 @@ export function patchAsphaltMaterial(mat: THREE.MeshLambertMaterial) {
 export function patchMarkingMaterial(mat: THREE.MeshLambertMaterial) {
   return patch(mat, 'gta-marking', /* glsl */ `
     {
+      // abgefahrene Farbe: Lücken zeigen den Asphalt, in den Reifenspuren mehr; fern nur noch etwas dunkler
+      vec2 mq = abs(mod(vWPos.xz, 62.0) - 55.0);
+      float mo = mq.x < 7.0 && mq.y > 7.0 ? mq.x : mq.y < 7.0 && mq.x > 7.0 ? mq.y : 9.0;
+      float mt = exp(-pow((abs(mo - 3.5) - 0.8) / 0.4, 2.0)), md = length(cameraPosition.xz - vWPos.xz);
+      float wear = md < 70.0 ? vnoise(vWPos.xz * 1.1) * 0.5 + vnoise(vWPos.xz * 6.3) * 0.5 : 0.5;
+      if (md < 70.0 && wear < (0.28 + 0.13 * mt) * (1.0 - smoothstep(45.0, 70.0, md))) discard;
+      diffuseColor.rgb *= (0.78 + 0.3 * wear) * (1.0 - 0.14 * mt);
       diffuseColor.rgb *= mix(1.0, 0.8, uWet);
       gGlow += vec3(1.0, 0.82, 0.58) * lampPool(vWPos.xz) * (0.3 + uWet * 0.2) * diffuseColor.rgb;
       gWet += wetSheen(vWPos, uWet * 0.05 * (1.0 - 0.6 * uNight), HORIZON_C);
@@ -924,7 +982,12 @@ export function patchSidewalkMaterial(mat: THREE.MeshLambertMaterial) {
           vec2 g = fract(t);
           line = min(step(g.x, 0.022) + step(g.y, 0.022), 1.0);
           diffuseColor.rgb *= (1.0 - 0.2 * line * k) * (1.0 + (hash21(floor(t)) - 0.5) * 0.12 * k);
-          diffuseColor.rgb *= 0.93 + 0.12 * vnoise(vWPos.xz * 0.6);
+          diffuseColor.rgb *= 0.86 + 0.16 * vnoise(vWPos.xz * 0.6) + 0.05;
+          if (kf > 0.0 && e < 14.0) { // Kaugummiflecken und Moos in den Fugen
+            vec2 kg = vWPos.xz / 0.9, ki = floor(kg), kp = fract(kg) - 0.5 - (vec2(hash21(ki), hash21(ki + 4.0)) - 0.5) * 0.7;
+            diffuseColor.rgb *= 1.0 - 0.3 * kf * step(0.62, hash21(ki + 8.0)) * (1.0 - smoothstep(0.025, 0.04, length(kp)));
+            if (line > 0.0) diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.11, 0.15, 0.06), line * kf * 0.6 * smoothstep(0.55, 0.75, vnoise(vWPos.xz * 0.4 + 9.0)));
+          }
         }
         diffuseColor.rgb *= mix(1.0, 0.76, uWet);
         gGlow += vec3(1.0, 0.82, 0.58) * lampPool(vWPos.xz) * (0.24 + uWet * 0.2); // Laternenlicht auf dem Gehweg, nass heller (heller Belag: schwächer als auf Asphalt)
@@ -1019,15 +1082,27 @@ export function makeGrassMaterial(reach: number) {
 export function patchGrassMaterial(mat: THREE.MeshLambertMaterial) {
   return patch(mat, 'gta-grass', /* glsl */ `
     {
-      float d = length(cameraPosition.xz - vWPos.xz);
-      float k = 1.0 - smoothstep(30.0, 100.0, d);
-      float n = hash21(floor(vWPos.xz * 1.5));
-      float b = hash21(floor(vWPos.xz * 0.12));
-      diffuseColor.rgb *= 1.0 + (n - 0.5) * 0.18 * k + (b - 0.5) * 0.12;
-      // weiche Flecken: sattgrüne und trockene, gelbliche Stellen
-      float dry = vnoise(vWPos.xz * 0.09);
-      diffuseColor.rgb = mix(diffuseColor.rgb, diffuseColor.rgb * vec3(1.18, 1.05, 0.7), smoothstep(0.55, 0.85, dry) * 0.6);
-      diffuseColor.rgb *= 0.92 + 0.16 * vnoise(vWPos.xz * 0.35);
+      vec2 wp = vWPos.xz;
+      float d = length(cameraPosition.xz - wp);
+      float k = 1.0 - smoothstep(30.0, 100.0, d), kf = 1.0 - smoothstep(12.0, 34.0, d);
+      float big = vnoise(wp * 0.09), mid = vnoise(wp * 0.41 + 7.0), tuft = k > 0.0 ? vnoise(wp * 2.3) : 0.5, blade = kf <= 0.0 ? 0.5 : vnoise(vec2(wp.x * 13.0 + wp.y * 4.0, wp.y * 31.0 - wp.x * 9.0));
+      // weiche Flecken: satte, trockene und niedrige Stellen, aus der Nähe Büschel und Halme
+      diffuseColor.rgb *= 0.8 + 0.22 * mid + 0.16 * big;
+      diffuseColor.rgb = mix(diffuseColor.rgb, diffuseColor.rgb * vec3(1.45, 1.12, 0.75), smoothstep(0.5, 0.85, big) * 0.65);
+      diffuseColor.rgb = mix(diffuseColor.rgb, diffuseColor.rgb * vec3(0.72, 0.86, 0.8), smoothstep(0.58, 0.85, mid) * 0.6);
+      diffuseColor.rgb *= 1.0 + (tuft - 0.5) * 0.4 * k + (blade - 0.5) * 0.5 * kf;
+      // Klee und Gänseblümchen in Gruppen
+      if (kf > 0.0) {
+      vec2 fg = wp / 0.34, fi = floor(fg), fp = fract(fg) - 0.5 - (vec2(hash21(fi), hash21(fi + 5.0)) - 0.5) * 0.6;
+      float fl = step(0.8, hash21(fi + 11.0)) * smoothstep(0.62, 0.8, vnoise(wp * 0.28 + 21.0)) * kf * (1.0 - smoothstep(0.07, 0.1, length(fp)));
+      diffuseColor.rgb = mix(diffuseColor.rgb, hash21(fi + 2.0) < 0.75 ? vec3(0.75, 0.75, 0.68) : vec3(0.75, 0.55, 0.05), fl);
+      }
+      // Trampelpfade quer über die Ecken, ausgetreten und mit unregelmäßigem Rand
+      vec2 q = mod(wp, 62.0) - 24.0;
+      float tp = min(abs(q.x - q.y), abs(q.x + q.y)) * 0.707 + (mid - 0.5) * 1.7 + (tuft - 0.5) * 0.5;
+      float path = (1.0 - smoothstep(0.3, 1.0, tp)) * step(0.5, vWN.y) * smoothstep(0.02, 0.2, big);
+      diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.2, 0.15, 0.09) * (0.75 + 0.5 * tuft), path * 0.8);
+      if (kf > 0.0) diffuseColor.rgb = leafLitter(diffuseColor.rgb, wp, smoothstep(0.55, 0.85, vnoise(wp * 0.15 + 13.0)) * 0.3, kf);
       diffuseColor.rgb *= mix(1.0, 0.85, uWet);
     }
   `);

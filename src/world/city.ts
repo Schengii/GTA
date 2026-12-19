@@ -1002,7 +1002,7 @@ function varyStreets(data: ChunkData, cx: number, cz: number) {
           for (const t of [10, 24, 38]) put(t, sgn * (ROAD / 2 - 1.0), 0.8, 0.14, 0.05, 0.02, 0x9a9a92);
         } else if (style === 2 && seg.type !== 'deadend') { // Baustelle: Kegelreihe am Rand, Flickstelle
           const sgn = vr() < 0.5 ? -1 : 1;
-          put(24, sgn * 3.6, 10, 2.6, 0.01, 0.03, 0x24262a);
+          put(24, sgn * 3.6, 10, 2.6, 0.01, 0.015, 0x3d4045);
           for (let t = 12; t <= 36; t += 4) {
             const off = sgn * (ROAD / 2 - 0.9);
             const n0 = data.props.length, p = at(t, off);

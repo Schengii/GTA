@@ -1,5 +1,11 @@
 # Changelog
 
+## Parks, Bäume und Straßen
+- Parks: gedämpfter Rasen mit weichen Flecken, Halmen, Gänseblümchen, Laub und Trampelpfaden statt Kachelmuster; Büsche mit Blättern.
+- Bäume: Linde, Ahorn, Birke mit heller Rinde, schmale Hainbuche und vereinzelt blühende Zierkirschen; Kronen mit lockerem Umriss.
+- Straßen: Asphalt mit Korn, Rissen, Flickstellen mit Teerfuge, Ölspuren vor Haltelinien und Rinnstein mit Schmutz und Laub; abgefahrene Zebrastreifen und Mittellinien; Gehwege mit Flecken und Moos in den Fugen.
+- Fahrzeuge ab 70 m Abstand in grober Form (weniger als die Hälfte der Dreiecke).
+
 ## Nutzfahrzeuge und Militär in der neuen Autografik
 - Feuerwehr, Rettungswagen, LKW, Müllwagen, Abschlepper, Lieferwagen, Geldtransporter, Wohnmobil und Busse haben gewölbte Karosserien, durchsichtige Scheiben, Innenraum, bündige Leuchten, Türfugen und Lochfelgen. Schmutz und Beulen wie bei den Pkw.
 - Fahrer und Beifahrer sitzen sichtbar in Berufskleidung am Steuer und fehlen, sobald sie ausgestiegen sind.

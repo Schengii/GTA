@@ -302,7 +302,7 @@ const lotSceneReady = retryLoad(() => import('./world/lotScene')).then((m) => { 
 const riverSceneReady = retryLoad(() => import('./world/riverScene')).then((m) => { riverScene = new m.RiverScene(scene); }).catch(() => {});
 /** Gras, Getreide und Strandhafer rund um den Spieler (world/grassField.ts, nachgeladen). */
 let grassField: GrassField | null = null;
-const grassReady = retryLoad(() => import('./world/grassField')).then((m) => { grassField = new m.GrassField(scene); }).catch(() => {});
+const grassReady = retryLoad(() => import('./world/grassField')).then((m) => { grassField = new m.GrassField(scene, city.lawnAt); }).catch(() => {});
 /** Sichtbare Überführungen: Rampen, Fahrbahn, Geländer (world/overpassScene.ts, nachgeladen). */
 let overpassScene: OverpassScene | null = null;
 const overpassSceneReady = retryLoad(() => import('./world/overpassScene')).then((m) => { overpassScene = new m.OverpassScene(scene); }).catch(() => {});
