@@ -1,29 +1,27 @@
-# HANDOFF (Stand 2026-12-19, `feat/licht-farben` nach `main` übernommen)
+# HANDOFF (Stand 2026-12-19, Branch `main`, nichts gepusht)
 
 ## Ziel
-Die Spielwelt optisch realistischer und nützlicher machen: Schilder plus vier Grafikpakete, danach Übernahme nach `main`.
+Stadt und Fahrzeuge optisch verbessern, ohne Dreiecks-, Bundle- und Bildraten-Budget zu sprengen.
 
 ## Erledigt
-- `d9d2288` Schilder und Absperrungen, `d7b7a6c` Licht und Farben, `e2d7f54` Fassaden und Fenster.
-- `866703a` Wahrzeichen (`world/landmarks.ts`), Öffnungszeiten (`shopOpen` in `render/materials.ts`), Gehwege und Laternen je Viertel.
-- `fd3e737` Felsen, Schiffe, Tonnen (`world/umland.ts`), Raststätte (`world/restStop.ts`), Nebel und Sandsturm (`render/weather.ts`, `render/sandstorm.ts`).
-- Vor dem letzten Commit grün: Typprüfung, 1403 Vitest-Tests, Build, Startbundle 853,6 von 900 kB, `perf`. Details in `CHANGELOG.md` und `CLAUDE.md`.
-- Nutzfahrzeuge und Militär in der neuen Autografik (`vehicles/loft.ts`, `vehicles/serviceBody.ts`, `militaryModel.ts`, Tarnlack in `patchCarPaint`, Besatzung in `carDetail.ts`). `perf` und `leak` grün, Startbundle 868,7 von 900 kB, 50 betroffene Browsertests: 49 sofort grün, `rettungsdienst` (Toter) fiel im Parallellauf aus (Zeuge kam spät, Simulationszeit zu kurz) und bestand allein zweimal. Der Gesamtlauf aller Browsertests steht aus.
-- Parks, Baumarten, Asphalt, Markierungen, Fahrzeug-Fernstufe (`treeLook.ts`, `farGeo.ts`, Shader in `materials.ts`). Bildrate im direkten Wechsel rund 3 % niedriger (106 → 103), Stadt 448k Dreiecke.
+- `6adb16f` Nutzfahrzeuge und Militär in neuer Autografik, `7d417fe` Parks, Bäume, Straßen, Fahrzeug-Fernstufe.
+- `9ea6923` Nacht auf Straßenhöhe (`world/nightSpots.ts`, `world/nightScene.ts`), ganzzahliges Rauschen gegen harte Kanten.
+- **Nicht committet:** Innenhöfe (`world/courtyards.ts`, `world/yardDetail.ts`), Rückfassaden im Shader, Sondergrundstücke je Viertelchunk (`world/lotScene.ts`), feste Bauart je Haus.
+- Stand der Innenhöfe: 1440 Vitest-Tests, Typen, Build und rund 60 Browsertests grün; die Browsertests liefen vor der letzten Beschleunigung von `courtyards.ts` (Lagen danach identisch).
 
 ## Entscheidungen
-- Dreiecks-Budgets in `e2e/perf.e2e.ts` nicht angehoben; stattdessen Fernstufe der Felsen und Ausblenden ferner Objekte.
-- Fernsicht über `render/farObject.ts`: Objekte heranholen und verkleinern statt die Sichtweite zu erhöhen.
-- Öffnungszeiten nur als Darstellung der Ladenzeilen; begehbare Läden sind immer offen.
-- Sandsturm nur in der Wüste; Nebel und Sandsturm halbieren die Polizeisicht (`police.sight`).
+- Dreiecks-Budgets in `e2e/perf.e2e.ts` nicht anheben; Neues im Shader oder in kleinen, nachgeladenen Netzen.
+- Bauart und Ladeneinheiten über `lattice` statt `hash21`; einige Häuser sehen dadurch dauerhaft anders aus.
+- Hofregel `facesYard` (`courtyards.ts`) und `yardFace` (`render/materials.ts`) immer gemeinsam ändern.
 
 ## Offene Punkte
-- Gesamtlauf aller 148 Browsertests auf `fd3e737`: 147 bestanden. Der eine Fehlschlag war eine veraltete Erwartung (geparkte Busse) in `e2e/hauptbahnhof.e2e.ts`; angepasst und grün.
-- Fassaden kosteten vor der Kürzung ihrer Reichweite meist 10 bis 15 % Bildrate; auf schwachen Grafikchips ungetestet.
-- Viertel unterscheiden sich nur dezent; Riesenrad und Schiffe sind Kulisse; Flugzeuge kollidieren nicht eigens mit dem Fernsehturm; Tonnenlichter nachts auf Bildern nicht zu sehen.
-- Busse (älter): Ankunftszeiten ungenau bei Stau, manche Haltestellen ohne Linie, kein Langzeitlauf mit Spieler im Bus.
-- Schräglage des Rettungshubschraubers nur rechnerisch geprüft (`place()` in `traffic/rescueHeli.ts`).
+- Bildrate der Innenhöfe unbekannt: Messung unbrauchbar, weil der Rechner ausgelastet war. Nacht-Runde kostete nachts 4 bis 5 %.
+- Budgets knapp: Stadt 484k von 510k Dreiecken, `unfallort` 630k von 640k (schwankt, kann vereinzelt reißen), Startbundle 877 von 900 kB.
+- Gesamtlauf aller Browsertests auf dem aktuellen Stand und Messung auf schwachem Grafikchip fehlen.
+- Farbiger Reklameschein auf nasser Fahrbahn nicht gezielt auf Bildern geprüft.
+- Älter: Ankunftszeiten der Busse bei Stau ungenau; Schräglage des Rettungshubschraubers nur rechnerisch geprüft (`traffic/rescueHeli.ts`).
 
 ## Nächster Schritt
-Weitere Grafikpakete nach Vorschlag vom 2026-12-19: Innenhöfe und Erdgeschosse, Hochhausfassaden, HUD. Startbundle 871 von 900 kB (Build kürzt jetzt auch Leerzeichen in Shadern).
-Bildrate auf einem schwachen Grafikchip messen (`scripts/fps-messung.mjs`), bei Bedarf Reichweite der Fassadendetails (`nw` in `render/materials.ts`) weiter kürzen.
+1. Innenhöfe committen (Freigabe des Nutzers steht aus).
+2. Bildrate auf ruhigem Rechner im Wechsel gegen `9ea6923` messen (`scripts/fps-messung.mjs`).
+3. Vorgeschlagen, noch nicht freigegeben: Hochhausfassaden in `patchBuildingMaterial` (`src/render/materials.ts`), danach HUD.

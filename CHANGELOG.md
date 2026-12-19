@@ -1,5 +1,11 @@
 # Changelog
 
+## Innenhöfe und Rückfassaden
+- Hauswände zum Hof zeigen Rückseiten statt Schaufenster: Stahltüren, vergitterte Fenster, Rolltore, Lüftungsgitter, Fallrohre, Plakatreste, Graffiti, Moos und Schmutz am Sockel.
+- Höfe mit Mülltonnen, Containern, Fahrrädern, Paletten, Bänken und Blumenkübeln (mit Hindernissen, Durchgang bleibt frei), Feuertreppen, Abluftrohren, Wäscheleinen und Hofbäumen im Beet.
+- Markisen hängen nur noch an der Straßenseite.
+- Behoben: Bauart und Ladeneinheiten der Häuser konnten je nach Grafiktreiber und Shader-Fassung wechseln; dadurch sehen einige Häuser jetzt dauerhaft anders aus.
+
 ## Nacht auf Straßenhöhe
 - Wandleuchten an Höfen, Durchgängen und Straßenseiten mit Lichtkegel auf der Wand und Schein auf dem Boden, einzelne flackern.
 - Leuchtreklamen (Hotel, Bar, Pizza, Kino, Späti …) an Hausecken färben Wand und Gehweg, bei Regen auch die Fahrbahn.

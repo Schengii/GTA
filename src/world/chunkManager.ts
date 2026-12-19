@@ -98,7 +98,7 @@ const LIGHT_DARK: Record<Light, number> = { red: 0x3a1410, yellow: 0x3a3010, gre
 const LENS_ORDER: Light[] = ['red', 'yellow', 'green'];
 
 /** Ausschnitt eines geladenen Chunks, den `world/lotScene.ts` braucht. */
-export type LotSource = Pick<LoadedChunk, 'boxes' | 'towers' | 'roofs' | 'gables' | 'sites' | 'ox' | 'oz' | 'wild'>;
+export type LotSource = Pick<LoadedChunk, 'boxes' | 'towers' | 'roofs' | 'gables' | 'sites' | 'yards' | 'ox' | 'oz' | 'wild'>;
 
 interface LoadedChunk {
   /** Bäume des Chunks (Kamera: nicht in Kronen stehen). */
@@ -122,7 +122,7 @@ interface LoadedChunk {
   busStops: ChunkData['busStops'];
   towers: ChunkData['towers'];
   /** Dachkästen, Satteldächer und Sondergrundstücke (Ausstattung: world/lotScene.ts). */
-  roofs: ChunkData['roofs']; gables: ChunkData['gables']; sites: ChunkData['sites'];
+  roofs: ChunkData['roofs']; gables: ChunkData['gables']; sites: ChunkData['sites']; yards: ChunkData['yards'];
   colliders: Collider[];
   /** Ursprung (Weltkoordinaten) des Chunks, wird beim Laden gesetzt. */
   ox: number; oz: number;
@@ -492,7 +492,7 @@ function buildChunk(data: ChunkData): LoadedChunk {
     x: b.x, z: b.z,
     holes: data.props.filter((p) => p.y < 0.6 && p.shape !== 'bush' && Math.abs(p.x - b.x) < BLOCK / 2 && Math.abs(p.z - b.z) < BLOCK / 2),
   }));
-  return { lawns, trees: data.trees, casterBox, viewBox, group, boxes: data.buildings, meshes, extras, lens, lensAxes, shops: data.shops, stations: data.stations ?? [], atms: data.atms ?? [], pumps: data.pumps ?? [], stalls: data.stalls ?? [], seats: data.seats ?? [], parking: data.parking, busStops: data.busStops, towers: data.towers, roofs: data.roofs, gables: data.gables, sites: data.sites, colliders: data.colliders, ox: 0, oz: 0, wild: data.kind === 'wild' };
+  return { lawns, yards: data.yards, trees: data.trees, casterBox, viewBox, group, boxes: data.buildings, meshes, extras, lens, lensAxes, shops: data.shops, stations: data.stations ?? [], atms: data.atms ?? [], pumps: data.pumps ?? [], stalls: data.stalls ?? [], seats: data.seats ?? [], parking: data.parking, busStops: data.busStops, towers: data.towers, roofs: data.roofs, gables: data.gables, sites: data.sites, colliders: data.colliders, ox: 0, oz: 0, wild: data.kind === 'wild' };
 }
 
 /**

@@ -10,6 +10,7 @@ import { addRoadSigns, dropOrphanSigns, nextSign, roadBarrier, signPost } from '
 import { addFootbridges, footbridgeHeight } from './footbridge';
 import { furnishStreets } from './streetFurniture';
 import { furnishPark } from './parkDesign';
+import { facesYard, furnishYards, type YardSpot } from './courtyards';
 import { hashCoords, makeRng } from './rng';
 import { canLeave, isMainLine, nodeKind, segment, segmentFrom, yieldsTo, ROAD_WIDTH } from './network';
 import { TRAM_MASTS, TRAM_MAST_SIDE, TRAM_STOP_SPOTS, inTramCorridor, tramBeside, tramDistance } from './tramRoute';
@@ -92,6 +93,8 @@ export interface ChunkData {
   colliders: Collider[];
   /** Grundstücke mit eigener Ausstattung (`world/lotScene.ts`). */
   sites: SiteSpot[];
+  /** Ausstattung der Innenhöfe (Lage; gezeichnet in `yardDetail.ts`). */
+  yards?: YardSpot[];
   /** Straßenschilder, Hausnummern und Plakate (Texte, siehe render/labels.ts). */
   labels: Label[];
 }
@@ -760,7 +763,9 @@ export function generateChunk(cx: number, cz: number): ChunkData {
 
           // Markise über den Schaufenstern einer zufälligen Fassade
           if (rng() < 0.45 && !isL) {
-            const face = Math.floor(rng() * 4);
+            let face = Math.floor(rng() * 4);
+            const onYard = face === 0 ? facesYard(bxc + w / 2, 1) : face === 1 ? facesYard(bxc - w / 2, -1) : face === 2 ? facesYard(bzc + d / 2, 1) : facesYard(bzc - d / 2, -1);
+            if (onYard) face ^= 1; // Markisen hängen an der Straße, nicht an der Rückwand
             const color2 = AWNING_COLORS[Math.floor(rng() * AWNING_COLORS.length)];
             const y = SIDEWALK_H + Math.min(2.72, h - 1.6); // unter dem Namensschild der Ladenzeile
             if (face === 0) data.awnings.push({ x: bxc + w / 2 + 0.6, z: bzc, w: 1.2, d: d * 0.75, y, color: color2 });
@@ -856,6 +861,7 @@ export function generateChunk(cx: number, cz: number): ChunkData {
   if (data.shops.length) data.trees = data.trees.filter((t) => !data.shops.some((sh) => Math.hypot(t.x - sh.x, t.z - sh.z) < DOOR_TREE_CLEAR));
   // Lichtung: ein Teil der Stadtbäume entfällt (weniger Hindernisse). Auswahl per Hash der Lage, nie über einen Zufallsstrom, damit sich die übrige Stadt nicht verschiebt.
   data.trees = data.trees.filter((t) => hashCoords(Math.round(t.x * 4), Math.round(t.z * 4), 7731) % 100 >= TREE_THIN_PERCENT);
+  furnishYards(data, cx, cz); // Innenhöfe, wenn alle anderen Schritte geräumt haben
   // Hindernisse aus bestehenden Listen ableiten
   data.lamps.forEach((l, i) => data.colliders.push({ x: l.x, z: l.z, r: 0.2, h: 6.2, pole: { kind: 'lamp', i } }));
   data.signals.forEach((s, i) => data.colliders.push({ x: s.x, z: s.z, r: 0.18, h: 4.6, pole: { kind: 'signal', i } }));

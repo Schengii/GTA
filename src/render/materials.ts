@@ -220,7 +220,15 @@ function patch(mat: THREE.MeshLambertMaterial, key: string, fragmentSnippet: str
           return fract(p.x * p.y);
         }
         // Häuser: Zufallswert, Bauart und Kennung einer Ladeneinheit (Fassade und Licht auf dem Gehweg müssen übereinstimmen)
-        float houseSeed(vec2 c) { return hash21(floor(c * 0.5) + 0.37); }
+        // Gitterwert ganzzahlig: hash21(i + 1) rundet je nach Treiber anders als im Nachbarfeld, das gab harte Kanten an Gitterlinien
+        float lattice(ivec2 i) {
+          uint h = uint(i.x) * 374761393u + uint(i.y) * 668265263u;
+          h = (h ^ (h >> 13u)) * 1274126177u;
+          return float((h ^ (h >> 16u)) & 65535u) / 65535.0;
+        }
+        float houseSeed(vec2 c) { return lattice(ivec2(floor(c * 0.5 + 0.01))); }
+        // Zufallswert k einer Ladeneinheit (Kennung aus shopSid)
+        float unitHash(vec2 sid, int k) { return lattice(ivec2(floor(sid + 0.5)) + ivec2(k * 131, k * 57)); }
         int houseStyle(float top, float seed) {
           return top > 38.0 ? (seed < 0.55 ? 0 : seed < 0.8 ? 1 : 3) : top < 14.0 ? (seed < 0.45 ? 1 : seed < 0.85 ? 2 : 3) : (seed < 0.15 ? 0 : seed < 0.45 ? 1 : seed < 0.75 ? 2 : 3);
         }
@@ -231,13 +239,9 @@ function patch(mat: THREE.MeshLambertMaterial, key: string, fragmentSnippet: str
           return step((cat == 0 ? 6.0 : cat == 1 ? 9.5 : cat == 2 ? 9.0 : 8.0) + j, uHour) * step(uHour, (cat == 0 ? 22.5 : cat == 1 ? 21.0 : cat == 2 ? 20.5 : 19.5) + j);
         }
         vec2 shopSid(float uid, float fc, vec2 c, float side) { return vec2(uid * 3.0 + floor(fc * 3.1), floor(c.x + c.y) + side * 5.0); }
+        // Wand zur Blockmitte (Innenhof)? Koordinate q entlang der Normalen, Vorzeichen s; dieselbe Regel wie facesYard in world/courtyards.ts
+        bool yardFace(float q, float s) { return (24.0 - mod(q, 62.0)) * s > 0.0; }
         // weiches Wertrauschen (Flecken, Verwitterung)
-        // Gitterwert ganzzahlig: hash21(i + 1) rundet je nach Treiber anders als im Nachbarfeld, das gab harte Kanten an Gitterlinien
-        float lattice(ivec2 i) {
-          uint h = uint(i.x) * 374761393u + uint(i.y) * 668265263u;
-          h = (h ^ (h >> 13u)) * 1274126177u;
-          return float((h ^ (h >> 16u)) & 65535u) / 65535.0;
-        }
         float vnoise(vec2 p) {
           ivec2 i = ivec2(floor(p));
           vec2 f = fract(p);
@@ -639,14 +643,59 @@ export function patchBuildingMaterial(mat: THREE.MeshLambertMaterial) {
           bool flip = xf ? n.x > 0.0 : n.z < 0.0; // von links nach rechts lesbar
           if (flip) um = uw - um;
           vec2 sid = shopSid(uid, fc, vBC.xz, sign(xf ? n.x : n.z));
-          float h1 = hash21(sid + 3.1), h2 = hash21(sid + 17.3), h3 = hash21(sid + 29.9), h4 = hash21(sid + 41.7), h5 = hash21(sid + 53.2);
+          float h1 = unitHash(sid, 1), h2 = unitHash(sid, 2), h3 = unitHash(sid, 3), h4 = unitHash(sid, 4), h5 = unitHash(sid, 5);
+          bool tagged = false;
           float near = 1.0 - smoothstep(28.0, 75.0, d);
           float fb = min(3.12, vBS.y - 1.2), wt = fb - 0.12; // Unterkante Schild, Oberkante Fenster
           vec3 I = vWPos - cameraPosition;
           vec2 per = vec2((xf ? I.z : I.x) * (flip ? -1.0 : 1.0), I.y) / max(dot(I, -n), 0.05); // Blick in den Raum je Meter Tiefe
           float glassM = 0.0;
           vec3 col = wall * (y < 0.42 ? 0.6 : 1.0);
-          if (style == 1 && h1 > 0.4) { // Wohnhaus: Haustür und zwei Fenster
+          float ns = sign(xf ? n.x : n.z);
+          if (yardFace(xf ? vBC.x + ns * vBS.x * 0.5 : vBC.z + ns * vBS.z * 0.5, ns)) { // Rückfassade am Innenhof
+            float cxu = um - uw * 0.5, ax = abs(cxu);
+            col = wall * 0.94;
+            if (near > 0.0) {
+              float g = vnoise(vec2(along * 1.3, y * 0.5 + h1 * 9.0)), run = vnoise(vec2(along * 5.0, y * 0.35));
+              col *= 1.0 - near * (0.34 * smoothstep(1.5, 0.0, y - g * 0.9) + 0.16 * smoothstep(0.55, 0.8, run));
+              col = mix(col, vec3(0.16, 0.2, 0.1), near * 0.5 * smoothstep(0.55, 0.8, g) * smoothstep(0.7, 0.05, y)); // Moos am Sockel
+            }
+            if (h1 < 0.36) { // Stahltür, daneben Zähler- oder Lüftungskasten
+              vec3 steel = h2 < 0.4 ? vec3(0.2, 0.27, 0.24) : h2 < 0.7 ? vec3(0.3, 0.31, 0.32) : vec3(0.24, 0.12, 0.09);
+              if (ax < 0.62 && y < 2.28) {
+                col = vec3(0.13);
+                if (ax < 0.54 && y < 2.2) {
+                  col = steel * (0.92 + 0.16 * step(0.5, fract(y / 0.73)) * near);
+                  if (h3 > 0.5 && ax < 0.2 && y > 1.45 && y < 1.95) { glassM = 1.0; room = vec3(0.34, 0.36, 0.34) * (1.0 - 0.45 * near * step(0.8, max(fract(um * 14.0), fract(y * 14.0)))); shopLit = h4 > 0.3; }
+                  else if (cxu > 0.36 && cxu < 0.46 && y > 1.0 && y < 1.08) col = vec3(0.6);
+                }
+              } else if (abs(cxu - 1.5) < 0.36 && y > 0.75 && y < 1.75) col = (abs(cxu - 1.5) > 0.33 ? vec3(0.22) : vec3(0.42, 0.43, 0.4)) * (1.0 - 0.3 * near * step(1.35, y) * step(0.5, fract(y * 14.0)));
+              else if (abs(cxu + 1.5) < 0.34 && y > 2.35 && y < 2.85) col = vec3(0.34, 0.35, 0.35) * (0.5 + 0.7 * fract(y / 0.08) * near + 0.35 * (1.0 - near)); // Lüftungsgitter
+            } else if (h1 < 0.74) { // hohe, vergitterte Fenster
+              float wx = abs(ax - 0.95);
+              if (wx < 0.6 && y > 1.42 && y < 2.74) {
+                col = y < 1.52 ? vec3(0.4) : wall * 1.12;
+                if (wx < 0.52 && y > 1.52 && y < 2.66) {
+                  glassM = 1.0; shopLit = h5 > 0.45;
+                  room = mix(vec3(0.19, 0.24, 0.26), vec3(0.36, 0.33, 0.26), step(0.5, h2)) * (0.8 + 0.3 * smoothstep(1.5, 2.6, y)); // Milchglas
+                  if (h3 < 0.65) { float bar = max(step(abs(fract(um / 0.15) - 0.5), 0.09), step(abs(fract(y / 0.5) - 0.5), 0.035)); room *= 1.0 - 0.75 * bar * near; glassM = 1.0 - bar * near; col = vec3(0.1); }
+                }
+              } else if (wx < 0.34 && y > 0.1 && y < 0.36) col = vec3(0.07) + 0.1 * near * step(0.5, fract(um / 0.07)); // Kellerschacht
+            } else if (h1 < 0.86) { // Rolltor der Anlieferung
+              tagged = h4 < 0.6;
+              if (ax < 1.3 && y < 2.95) {
+                col = vec3(0.16);
+                if (ax < 1.2 && y < 2.85) col = (h2 < 0.5 ? vec3(0.34, 0.36, 0.37) : vec3(0.2, 0.27, 0.33)) * (0.8 + 0.28 * smoothstep(0.1, 0.5, fract(y / 0.14)) * near);
+                if (y < 0.28 && near > 0.0) col = mix(col, mix(vec3(0.5, 0.36, 0.03), vec3(0.05), step(0.5, fract((um + y) / 0.3))), near * 0.8);
+              }
+            } else if (h4 < 0.5) tagged = true;
+            else if (ax < 1.5 && y > 0.8 && y < 2.9) { // zugemauertes Fenster, Reste von Plakaten
+              vec2 q = vec2((um) / 0.75, (y - 0.8) / 1.05), ic = floor(q), f = fract(q);
+              float r = hash21(ic + sid + 4.0);
+              if (r > 0.3 && f.x > 0.06 && f.x < 0.9 && f.y > 0.05 && f.y < 0.92) col = mix(col, (f.y > 0.5 ? mix(vec3(0.45, 0.12, 0.1), vec3(0.1, 0.3, 0.42), fract(r * 7.0)) : vec3(0.5, 0.47, 0.4) - 0.25 * step(0.6, fract(f.y * 9.0)) * step(f.x, 0.75)), (0.55 + 0.35 * r) * near + 0.4 * (1.0 - near));
+            }
+            if (um < 0.16 && um > 0.05) col = vec3(0.36, 0.37, 0.37) * (um < 0.08 ? 0.6 : 1.0) * (fract(y / 1.5) < 0.05 ? 0.6 : 1.0); // Fallrohr
+          } else if (style == 1 && h1 > 0.4) { // Wohnhaus: Haustür und zwei Fenster
             float dx = abs(um - uw * 0.5), wx = abs(dx - uw * 0.32);
             vec3 wood = h2 < 0.35 ? vec3(0.2, 0.11, 0.06) : h2 < 0.7 ? vec3(0.07, 0.16, 0.13) : vec3(0.12, 0.15, 0.22);
             if (dx < 0.72 && y < 2.55) {
@@ -665,7 +714,7 @@ export function patchBuildingMaterial(mat: THREE.MeshLambertMaterial) {
             vec3 sign = h3 < 0.2 ? vec3(0.28, 0.03, 0.04) : h3 < 0.4 ? vec3(0.02, 0.13, 0.09) : h3 < 0.6 ? vec3(0.02, 0.06, 0.17) : h3 < 0.8 ? vec3(0.04, 0.04, 0.045) : vec3(0.62, 0.55, 0.42);
             bool paleSign = h3 >= 0.8;
             vec3 trim = paleSign ? vec3(0.2, 0.13, 0.08) : sign * 0.8 + 0.02;
-            bool open = shopOpen(cat, h4) > 0.5, shut = h4 < 0.1 || (!open && h4 < 0.5), tagged = false; // nach Ladenschluss Rollladen oder dunkles Schaufenster
+            bool open = shopOpen(cat, h4) > 0.5, shut = h4 < 0.1 || (!open && h4 < 0.5); // nach Ladenschluss Rollladen oder dunkles Schaufenster
             if (um > 0.2 && um < uw - 0.2 && y > fb && y < fb + 0.64) { // Namensschild
               float tw = min(3.8, uw - 0.7), tx = (um - uw * 0.5) / tw + 0.5, ty = (y - fb - 0.32) / (tw / 8.0) + 0.5;
               float nm = float(cat * 4) + floor(h1 * (style == 1 ? 2.5 : 1.0) * 3.999), ink = 0.0;
@@ -735,21 +784,21 @@ export function patchBuildingMaterial(mat: THREE.MeshLambertMaterial) {
                   gGlow += lamp * 0.5 * near;
                 } else if (!open) { room *= 0.6; gGlow += room * 0.14 * near; } // Notlicht
               }
-              if (tagged && near > 0.0 && h5 < 0.65) { // Graffiti auf dem Rollladen: dicke Buchstaben mit dunklem Rand, leicht geneigt
-                vec2 g = vec2((um - uw * 0.5) / 0.6 - (y - 1.35) * 0.35, (y - 1.35 - 0.12 * sin(um * 2.2 + h1 * 6.0)) / 0.5);
-                float gi = floor(g.x + 0.5), k1 = hash21(vec2(gi, 2.0) + sid);
-                vec2 l = vec2(g.x - gi, g.y * (0.9 + 0.25 * k1));
-                float yc = abs(l.y) - 0.78, line;
-                if (k1 < 0.28) line = abs(length(l * vec2(1.0, 0.45)) - 0.27); // O
-                else if (k1 < 0.52) line = min(max(abs(l.x + 0.24), yc), abs(length((l - vec2(0.0, 0.36)) * vec2(1.0, 0.75)) - 0.26)); // P
-                else if (k1 < 0.78) line = max(abs(l.x - 0.26 * sin(l.y * 3.9)), yc); // S
-                else line = min(max(abs(abs(l.x) - 0.2 * (0.9 - l.y)), yc), max(abs(l.y + 0.25) * 0.6, abs(l.x) - 0.2)); // A
-                float body = step(abs(gi), 1.5 + floor(h3 * 2.0));
-                vec3 spray = h3 < 0.35 ? vec3(0.75, 0.12, 0.35) : h3 < 0.7 ? vec3(0.1, 0.45, 0.65) : vec3(0.8, 0.5, 0.08);
-                col = mix(col, vec3(0.03), body * step(line, 0.2) * near);
-                col = mix(col, spray * (0.8 + 0.4 * h5), body * step(line, 0.12) * near);
-              }
             }
+          }
+          if (tagged && near > 0.0 && h5 < 0.65) { // Graffiti auf dem Rollladen: dicke Buchstaben mit dunklem Rand, leicht geneigt
+            vec2 g = vec2((um - uw * 0.5) / 0.6 - (y - 1.35) * 0.35, (y - 1.35 - 0.12 * sin(um * 2.2 + h1 * 6.0)) / 0.5);
+            float gi = floor(g.x + 0.5), k1 = hash21(vec2(gi, 2.0) + sid);
+            vec2 l = vec2(g.x - gi, g.y * (0.9 + 0.25 * k1));
+            float yc = abs(l.y) - 0.78, line;
+            if (k1 < 0.28) line = abs(length(l * vec2(1.0, 0.45)) - 0.27); // O
+            else if (k1 < 0.52) line = min(max(abs(l.x + 0.24), yc), abs(length((l - vec2(0.0, 0.36)) * vec2(1.0, 0.75)) - 0.26)); // P
+            else if (k1 < 0.78) line = max(abs(l.x - 0.26 * sin(l.y * 3.9)), yc); // S
+            else line = min(max(abs(abs(l.x) - 0.2 * (0.9 - l.y)), yc), max(abs(l.y + 0.25) * 0.6, abs(l.x) - 0.2)); // A
+            float body = step(abs(gi), 1.5 + floor(h3 * 2.0));
+            vec3 spray = h3 < 0.35 ? vec3(0.75, 0.12, 0.35) : h3 < 0.7 ? vec3(0.1, 0.45, 0.65) : vec3(0.8, 0.5, 0.08);
+            col = mix(col, vec3(0.03), body * step(line, 0.2) * near);
+            col = mix(col, spray * (0.8 + 0.4 * h5), body * step(line, 0.12) * near);
           }
           if (glassM > 0.0) col = room * 0.85;
           cover = glassM;
@@ -1068,9 +1117,12 @@ export function makeSpillMaterial() {
       float nu = max(1.0, floor(span / 5.0)), uw = span / nu, uid = clamp(floor(loc / uw), 0.0, nu - 1.0), um = loc - uid * uw;
       if (xf ? side > 0.0 : side < 0.0) um = uw - um;
       vec2 sid = shopSid(uid, fc, vBC.xz, side);
-      float h1 = hash21(sid + 3.1), h2 = hash21(sid + 17.3), h4 = hash21(sid + 41.7);
+      float h1 = unitHash(sid, 1), h2 = unitHash(sid, 2), h4 = unitHash(sid, 4);
       vec3 light = vec3(0.0);
-      if (style == 1 && h1 > 0.4) { // Haustürlampe
+      if (yardFace(xf ? vBC.x + side * hs.x : vBC.z + side * hs.y, side)) { // Hof: nur ein wenig Licht aus der Tür
+        vec2 r = vec2(um - uw * 0.5, dist - 0.5);
+        if (h1 < 0.36 && h4 > 0.3) light = vec3(1.0, 0.82, 0.58) * exp(-dot(r, r) / 1.6) * 0.2;
+      } else if (style == 1 && h1 > 0.4) { // Haustürlampe
         vec2 r = vec2(um - uw * 0.5, dist - 0.5);
         if (h4 > 0.3) light = vec3(1.0, 0.76, 0.46) * exp(-dot(r, r) / 2.4) * 0.3;
       } else if (h4 > 0.28 && shopOpen(int(h2 * 3.999), h4) > 0.5) { // Schaufenster (nur offene Läden): wird nach außen breiter, weicher und schwächer

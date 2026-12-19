@@ -3,13 +3,15 @@ import * as THREE from 'three';
 import { Mesher } from '../render/mesher';
 import { CHUNK_SIZE, generateChunk, type ChunkData } from './city';
 import type { LotSource } from './chunkManager';
+import { PASSAGE, YARD_SIZE } from './courtyards';
 import { LotScene } from './lotScene';
 import { flatRoofs, furnishRoof } from './roofDetail';
 import { buildSite } from './siteDetail';
+import { buildYard } from './yardDetail';
 
 const chunks: ChunkData[] = [];
 for (let cx = -3; cx < 4; cx++) for (let cz = -3; cz < 4; cz++) { const d = generateChunk(cx, cz); if (d.kind === 'city') chunks.push(d); }
-const source = (d: ChunkData): LotSource => ({ boxes: d.buildings, towers: d.towers, roofs: d.roofs, gables: d.gables, sites: d.sites, ox: d.cx * CHUNK_SIZE, oz: d.cz * CHUNK_SIZE, wild: false });
+const source = (d: ChunkData): LotSource => ({ boxes: d.buildings, towers: d.towers, roofs: d.roofs, gables: d.gables, sites: d.sites, yards: d.yards, ox: d.cx * CHUNK_SIZE, oz: d.cz * CHUNK_SIZE, wild: false });
 
 describe('Flachdächer', () => {
   it('bekommen Attika und Aufbauten, die auf dem Dach bleiben', () => {
@@ -55,14 +57,48 @@ describe('Sondergrundstücke', () => {
   });
 });
 
+describe('Innenhöfe', () => {
+  const spots = chunks.flatMap((d) => d.yards ?? []);
+  it('alle Arten kommen vor, ohne NaN und sparsam', () => {
+    const kinds = new Set<string>();
+    for (const s of spots) {
+      kinds.add(s.kind);
+      const m = new Mesher(); buildYard(m, s);
+      expect(m.tris).toBeLessThan(s.kind === 'escape' ? 1500 : 420);
+      expect(m.build().getAttribute('position').array.some(Number.isNaN)).toBe(false);
+    }
+    expect([...kinds].sort()).toEqual(['bed', 'bench', 'bikes', 'bins', 'crates', 'duct', 'dumpster', 'escape', 'line', 'planter']);
+    const per = new Map<string, number>(); // Dreiecke je Block
+    for (const s of spots) { const m = new Mesher(), k = `${Math.floor(s.x / 62)},${Math.floor(s.z / 62)}`; buildYard(m, s); per.set(k, (per.get(k) ?? 0) + m.tris); }
+    const all = [...per.values()];
+    expect(Math.max(...all)).toBeLessThan(7500); expect(all.reduce((a, b) => a + b, 0) / all.length).toBeLessThan(3500);
+  });
+  it('vor jedem Gegenstand bleibt ein Durchgang, nichts steht nahe am Bordstein', () => {
+    for (const d of chunks) for (const s of d.yards ?? []) {
+      if (!(s.kind in YARD_SIZE)) continue;
+      const [, depth] = YARD_SIZE[s.kind as keyof typeof YARD_SIZE], q = (v: number) => ((v % 62) + 62) % 62;
+      const x = s.x + s.nx * depth, z = s.z + s.nz * depth;
+      expect(Math.min(q(x), 48 - q(x), q(z), 48 - q(z))).toBeGreaterThan(3.5);
+      for (let o = 0.4; o < PASSAGE - 0.45; o += 0.2) {
+        const px = x + s.nx * (o + 0.35), pz = z + s.nz * (o + 0.35);
+        expect(d.buildings.some((b) => (b.y ?? 0) < 2 && Math.abs(px - b.x) < b.w / 2 && Math.abs(pz - b.z) < b.d / 2)).toBe(false);
+        expect(d.colliders.some((c) => c.r > 0 && (c.y ?? 0) < 2 && Math.hypot(px - c.x, pz - c.z) < c.r + 0.1)).toBe(false);
+      }
+    }
+  });
+});
+
 describe('LotScene', () => {
   it('baut je Bild höchstens ein Netz und räumt entladene Chunks ab', () => {
     const scene = new THREE.Scene(), ls = new LotScene(scene), d = chunks.find((c) => c.sites.length)!, lots = new Map([['a', source(d)]]);
     const x = d.cx * CHUNK_SIZE + 10, z = d.cz * CHUNK_SIZE + 10;
     ls.update(lots, x, 5, z); expect(ls.group.children.length).toBe(1);
-    ls.update(lots, x, 5, z); expect(ls.group.children.length).toBe(2);
+    for (let k = 0; k < 30; k++) { const n = ls.group.children.length; ls.update(lots, x, 5, z); expect(ls.group.children.length - n).toBeLessThanOrEqual(1); }
+    const yards = () => ls.group.children.filter((c) => c.name === 'hof').length;
+    expect(yards()).toBeGreaterThan(0); expect(yards()).toBeLessThan(9); // nur Höfe in der Nähe
     ls.update(lots, x + 900, 5, z);
     expect(ls.group.children.find((c) => c.name === 'daecher')!.visible).toBe(false);
+    expect(yards()).toBe(0);
     ls.update(new Map(), x, 5, z); expect(ls.group.children.length).toBe(0);
   });
 });

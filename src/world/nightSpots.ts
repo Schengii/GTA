@@ -1,4 +1,5 @@
 import { groundHeight, type Box } from './city';
+import { facesYard } from './courtyards';
 import { BLOCK, CELL } from './dims';
 import { hashCoords } from './rng';
 
@@ -30,7 +31,7 @@ export function nightSpots(boxes: readonly Box[]): { lamps: WallLamp[]; neons: N
       const half = nx ? b.w / 2 : b.d / 2, fw = nx ? b.d : b.w, fx = b.x + nx * half, fz = b.z + nz * half;
       if (fw < 4) continue;
       const h = (k: number) => hashCoords(Math.round(b.x * 4) + side, Math.round(b.z * 4), 7300 + k) % 1000;
-      const street = inBlock(fx + nx * 7, fz + nz * 7) < 0; // Hofseiten liegen weiter als 7 m von der Fahrbahn
+      const street = !facesYard(nx ? fx : fz, nx || nz);
       const free = (x: number, z: number) => inBlock(x, z) > 0.2 && !blocked(x, z, b) && Math.abs(groundHeight(x, z, 0.6) - 0.25) < 0.06;
       const at = (t: number, out: number): [number, number] => [fx + nx * out + (nx ? 0 : t), fz + nz * out + (nx ? t : 0)];
       const sign = street && b.h > 9 && fw > 8 && h(1) < 360;
