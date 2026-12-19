@@ -8,8 +8,9 @@ import { RAIL_J } from './rail';
 import { roadMarks } from './roadMarks';
 import { addFootbridges, footbridgeHeight } from './footbridge';
 import { furnishStreets } from './streetFurniture';
+import { furnishPark } from './parkDesign';
 import { hashCoords, makeRng } from './rng';
-import { nodeKind, segment, ROAD_WIDTH } from './network';
+import { nodeKind, segment, segmentFrom, yieldsTo, ROAD_WIDTH } from './network';
 import { TRAM_MASTS, TRAM_MAST_SIDE, TRAM_STOP_SPOTS, inTramCorridor, tramBeside, tramDistance } from './tramRoute';
 import { districtAt, streetName, type District } from './names';
 import type { Label } from '../render/labels';
@@ -19,7 +20,7 @@ import { fillWild } from './wild';
 import { overpassAxis, overpassHeight, overpassCenter } from './overpass';
 import { clearRamps, wedgePush } from './rampSolid';
 import type { StationKind } from './civic';
-import { addScrapyard, addJewelry, addHotel, addEmergencyStation, addBank, addFuelStation, addGardenHouse, addHospital, addKindergarten, addChurch, addLibrary, addCafe, addGym, addMarket, addOfficePark, addPrison, addRealtor, addOverpass, addRoundabout, addSchool } from './civic';
+import { CORNER_APPROACH, cornerSign, addScrapyard, addJewelry, addHotel, addEmergencyStation, addBank, addFuelStation, addGardenHouse, addHospital, addKindergarten, addChurch, addLibrary, addCafe, addGym, addMarket, addOfficePark, addPrison, addRealtor, addOverpass, addRoundabout, addSchool } from './civic';
 import { FLOOR_HEIGHT, PROPERTIES, PROPERTY_IDS, PROPERTY_SIZE, propertyFloors, propertyPos } from '../gameplay/home';
 
 /** Ein Block (bebaubare Fläche) ist BLOCK breit, dazwischen liegt eine Straße der Breite ROAD. */
@@ -669,16 +670,6 @@ export function generateChunk(cx: number, cz: number): ChunkData {
             s: 0.8 + rng() * 0.8, kind: rng() < 0.45 ? 1 : 0,
           });
         }
-        // Platz mit Brunnen: Pflasterfläche, Becken mit Fontänensäule, Bänke (nur Hashes, eigene Props)
-        if (hashCoords(i, j, 5003) % 100 < 70) {
-          const mx = bx + BLOCK / 2, mz = bz + BLOCK / 2, y0 = SIDEWALK_H;
-          data.props.push({ x: mx, y: y0, z: mz, w: 22, h: 0.06, d: 22, color: 0xd9d4c6 });
-          data.props.push({ x: mx, y: y0 + 0.06, z: mz, w: 6.4, h: 0.7, d: 6.4, color: 0x9a9fa6 });
-          data.props.push({ x: mx, y: y0 + 0.4, z: mz, w: 5.4, h: 0.45, d: 5.4, color: 0x4a8fc4 });
-          data.props.push({ x: mx, y: y0 + 0.5, z: mz, w: 0.9, h: 2.6, d: 0.9, color: 0xb8bcc2 });
-          for (const gx of [-2.1, 0, 2.1]) for (const gz of [-2.1, 0, 2.1]) data.colliders.push({ x: mx + gx, z: mz + gz, r: 0.95, h: 1 });
-          for (const [bdx, bdz, bw, bd] of [[0, -9, 3, 0.6], [0, 9, 3, 0.6], [-9, 0, 0.6, 3], [9, 0, 0.6, 3]]) data.props.push({ x: mx + bdx, y: y0 + 0.35, z: mz + bdz, w: bw, h: 0.12, d: bd, color: 0x6b4e32 });
-        }
         continue;
       }
 
@@ -828,12 +819,12 @@ export function generateChunk(cx: number, cz: number): ChunkData {
         if (i === HOSPITAL_BLOCK.i) addHospital(data, bx + BLOCK / 2, bz + BLOCK / 2, cr); else addPrison(data, bx + BLOCK / 2, bz + BLOCK / 2, BLOCK, cr);
       }
       // Überführung auf manchen Kreuzungen (Hauptstraße über Nebenstraße)
-      const opAxis = overpassAxis(i, j);
       // Mini-Kreisverkehr auf manchen Nebenstraßen-Kreuzungen
-      if (!opAxis && nodeKind(i, j) !== 'signal' && hashCoords(i, j, 1220) % 100 < 12 && (Math.abs(i) > 1 || Math.abs(j) > 1)) addRoundabout(data, bx + BLOCK + ROAD / 2, bz + BLOCK + ROAD / 2, makeRng(hashCoords(i, j, 1221)));
+      if (hasRoundabout(i, j)) addRoundabout(data, bx + BLOCK + ROAD / 2, bz + BLOCK + ROAD / 2, makeRng(hashCoords(i, j, 1221)));
     }
   }
 
+  addApproachSigns(data, cx, cz);
   // Überführungen (unabhängig von Parkblöcken, damit Bauwerk und begehbare Höhe immer zusammenpassen)
   for (let a = -1; a <= CHUNK_CELLS; a++) for (let b = -1; b <= CHUNK_CELLS; b++) { // auch Kreuzungen der Nachbarchunks: ihre Rampen reichen herüber
     const i = cx * CHUNK_CELLS + a, j = cz * CHUNK_CELLS + b, ax = overpassAxis(i, j);
@@ -992,7 +983,6 @@ function decorate(data: ChunkData, cx: number, cz: number) {
  */
 function varyStreets(data: ChunkData, cx: number, cz: number) {
   const vr = makeRng(hashCoords(cx + 4421, cz - 1873));
-  const H = SIDEWALK_H;
   for (let a = 0; a < CHUNK_CELLS; a++) {
     for (let b = 0; b < CHUNK_CELLS; b++) {
       const i = cx * CHUNK_CELLS + a, j = cz * CHUNK_CELLS + b;
@@ -1037,34 +1027,34 @@ function varyStreets(data: ChunkData, cx: number, cz: number) {
   // Parks: je Block eine eigene Ausstattung, Zufallsbäume im belegten Bereich entfernen
   for (const bl of data.blocks) {
     if (!bl.park) continue;
-    const x = bl.x, z = bl.z, v = Math.floor(vr() * 5), y = H + 0.01;
+    const x = bl.x, z = bl.z, v = Math.floor(vr() * 5);
     const clear = (hw: number, hd: number) => { data.trees = data.trees.filter((t) => Math.abs(t.x - x) > hw || Math.abs(t.z - z) > hd); };
     const bench = (px: number, pz: number, ry: boolean) => benchProps(data.props, px, pz, ry ? 'z' : 'x', -1, undefined, (data.seats ??= []));
-    if (v === 0) { // Teich
-      clear(8, 6);
-      data.props.push({ x, y, z, w: 15, h: 0.02, d: 11, color: 0x3a3a34 }, { x, y: y + 0.01, z, w: 14, h: 0.03, d: 10, color: 0x1e3d57 });
-      bench(x - 9, z + 3, true); bench(x + 9, z - 3, true);
-    } else if (v === 1) { // Spielplatz: Sandfläche, Rutsche, Schaukelgestell
-      clear(7, 6);
-      data.props.push({ x, y, z, w: 12, h: 0.03, d: 9, color: 0x6a5a3a });
-      data.props.push({ x: x - 3, y: H, z, w: 0.3, h: 2.0, d: 0.3, color: 0xc4281c }, { x: x - 3, y: H + 1.9, z, w: 1.2, h: 0.12, d: 1.2, color: 0xc4281c }, { x: x - 1.9, y: H + 0.9, z, w: 2.6, h: 0.1, d: 0.8, color: 0x2f80c8 });
-      for (const sx of [2, 5]) data.props.push({ x: x + sx, y: H, z, w: 0.12, h: 2.4, d: 0.12, color: 0x8a8f96 });
-      data.props.push({ x: x + 3.5, y: H + 2.3, z, w: 3.2, h: 0.12, d: 0.12, color: 0x8a8f96 }, { x: x + 3, y: H + 0.5, z, w: 0.5, h: 0.08, d: 0.4, color: 0x2fa56a }, { x: x + 4, y: H + 0.5, z, w: 0.5, h: 0.08, d: 0.4, color: 0xf2c200 });
-      data.colliders.push({ x: x - 3, z, r: 0.7, h: 2 });
-      bench(x, z + 7, false);
-    } else if (v === 2) { // Bolzplatz: helles Rasenfeld mit Linien und Toren
-      clear(9, 7);
-      data.props.push({ x, y, z, w: 18, h: 0.03, d: 12, color: 0x2e6a2a }, { x, y: y + 0.03, z, w: 0.12, h: 0.01, d: 12, color: 0x9a9a92 }, { x, y: y + 0.03, z: z - 6, w: 18, h: 0.01, d: 0.12, color: 0x9a9a92 }, { x, y: y + 0.03, z: z + 6, w: 18, h: 0.01, d: 0.12, color: 0x9a9a92 });
-      for (const sx of [-9, 9]) { data.props.push({ x: x + sx, y: H, z, w: 0.1, h: 2.0, d: 3, color: 0xe0e0e0 }); for (const dz of [-1.2, 0, 1.2]) data.colliders.push({ x: x + sx, z: z + dz, r: 0.6, h: 2 }); }
-    } else if (v === 3) { // Brunnenplatz: Plattenfläche, Brunnen, Bänke ringsum
-      clear(8, 8);
-      data.props.push({ x, y, z, w: 17, h: 0.03, d: 17, color: 0x4a4a46 }, { x, y: H, z, w: 4.4, h: 0.6, d: 4.4, color: 0x5a5c5e }, { x, y: H + 0.6, z, w: 3.6, h: 0.05, d: 3.6, color: 0x2a5878 }, { x, y: H, z, w: 0.7, h: 2.0, d: 0.7, color: 0x6a6c6e });
-      for (const [dx, dz] of [[0, 0], [1.4, 1.4], [-1.4, 1.4], [1.4, -1.4], [-1.4, -1.4]]) data.colliders.push({ x: x + dx, z: z + dz, r: 0.8, h: 0.7 });
-      for (const [dx, dz, r] of [[-5.5, 0, true], [5.5, 0, true], [0, -5.5, false], [0, 5.5, false]] as const) bench(x + dx, z + dz, r);
-    } else { // Wiese mit Wegekreuz und Bänken
-      data.props.push({ x, y, z, w: 40, h: 0.03, d: 2.2, color: 0x7a7a70 }, { x, y, z, w: 2.2, h: 0.03, d: 40, color: 0x7a7a70 });
-      bench(x + 3, z + 4, false); bench(x - 4, z - 3, false);
-      data.trees = data.trees.filter((t) => (Math.abs(t.z - z) > 1.5 || Math.abs(t.x - x) > 21) && (Math.abs(t.x - x) > 1.5 || Math.abs(t.z - z) > 21));
+    furnishPark({ data, x, z, v, bench, clear });
+  }
+}
+
+/** Hat die Kreuzung (i, j) einen Mini-Kreisverkehr? */
+function hasRoundabout(i: number, j: number) {
+  return !overpassAxis(i, j) && nodeKind(i, j) !== 'signal' && hashCoords(i, j, 1220) % 100 < 12 && (Math.abs(i) > 1 || Math.abs(j) > 1);
+}
+
+/**
+ * Schilder an den Eckmasten der Kreuzungen (auch der Nachbarchunks, deren Masten hierher reichen): Kreisverkehr mit „Vorfahrt achten“,
+ * sonst auf der untergeordneten Straße „Vorfahrt achten“, auf der Hauptstraße (jede zweite Zufahrt) Vorfahrtstraße mit Fußgängerüberweg.
+ * Kreuzungen mit Ampel oder Überführung bleiben ohne.
+ */
+function addApproachSigns(data: ChunkData, cx: number, cz: number) {
+  const inside = (x: number, z: number) => x >= cx * CHUNK_SIZE && x < (cx + 1) * CHUNK_SIZE && z >= cz * CHUNK_SIZE && z < (cz + 1) * CHUNK_SIZE;
+  for (let a = -1; a <= CHUNK_CELLS; a++) for (let b = -1; b <= CHUNK_CELLS; b++) {
+    const i = cx * CHUNK_CELLS + a, j = cz * CHUNK_CELLS + b;
+    if (!isCityChunk(Math.floor(i / CHUNK_CELLS), Math.floor(j / CHUNK_CELLS)) || overpassAxis(i, j) || nodeKind(i, j) === 'signal') continue;
+    const x = i * CELL + BLOCK + ROAD / 2, z = j * CELL + BLOCK + ROAD / 2, round = hasRoundabout(i, j);
+    for (const k of CORNER_APPROACH) {
+      if (segmentFrom(i - k.dx, j - k.dz, k.dx, k.dz).type === 'closed') continue; // keine Straße
+      if (round) cornerSign(data, x, z, k, [['roundabout', 'Kreisverkehr', 2.7], ['yield', 'Vorfahrt', 1.85]], inside);
+      else if (yieldsTo(i, j, k.dx, k.dz)) cornerSign(data, x, z, k, [['yield', 'Vorfahrt', 2.45]], inside);
+      else if (hashCoords(i, j, 1230 + k.sx * 2 + k.sz) % 2 === 0) cornerSign(data, x, z, k, [['priority', 'Vorfahrtstraße', 2.7], ['crossing', 'Überweg', 1.85]], inside);
     }
   }
 }

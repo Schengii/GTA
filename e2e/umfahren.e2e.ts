@@ -25,6 +25,7 @@ test('Schilder und Leitkegel lassen sich umfahren', async ({ page }) => {
       g.tp(x + 2.2, z0, 0); step(4);
       for (let k = 0; k < 3 && g.getDriving() !== car; k++) { kd('KeyF', true); g.step(0.05); kd('KeyF', false); for (let i = 0; i < 80 && g.getDriving() !== car; i++) g.step(0.05); }
       if (g.getDriving() !== car) return { boarded: false };
+      o = g.city.collidersNear(o.x, o.z, 0.3).find((q: any) => q.soft === o.soft) ?? o; // nach dem Versetzen kann der Chunk neu gebaut sein: aktuelles Objekt nehmen
       car.x = x; car.z = z0; car.heading = dir > 0 ? 0 : Math.PI; car.vx = 0; car.vz = dir * 14; car.sync();
       const pieces0 = g.debris.pieces.length, poles0 = g.debris.poles.length;
       kd('KeyW', true);

@@ -111,6 +111,8 @@ Alles läuft in `src/main.ts`: Es baut Renderer, Szene und Eingabe auf, hält de
 - **Innenraum-Details:** `world/interiorDetails.ts` (Kommando, Hangar, Terminal, Krankenhaus): nur an Wänden, hinter dem Tresen oder flach am Boden, daher ohne Kollision (Test).
 - **Bodenbeschriftung:** Labels mit Stil `'ground'` liegen flach (Landeplatz-H, PRIVAT). Figuren sind in x gespiegelt (`inner.scale.x < 0`), damit die R-Gelenke rechts liegen.
 
+- **Straßenoptik** (2026-12-19): Grünanlagen `world/parkDesign.ts` (`furnishPark`, fünf Anlagen mit Zylindern/Ellipsen, eigener Zufallsstrom; Aufruf in `varyStreets`, kein Zufall aus `vr`). Kreisverkehr `addRoundabout` (`civic.ts`, Zylinder-Ringe, Blumenring). Eckmasten-Schilder `cornerSign`/`CORNER_APPROACH` (`civic.ts`) setzt `addApproachSigns` (`city.ts`) auch für Nachbarkreuzungen (Pfosten müssen im eigenen Chunk liegen, Test `city.test.ts`): Kreisverkehr + „Vorfahrt achten“, `yieldsTo` → Vorfahrt achten, Hauptstraße jede zweite Zufahrt Vorfahrtstraße + Überweg. Schildarten `yield`, `priority`, `roundabout`, `crossing` in `render/labels.ts`; Straßennamen blau mit weißer Schrift. Marktstände (`addMarket`) mit Ware je Standart. Sperren: `DecorBox.shape` (`cone`, `cyl`), `decorGroup` zeichnet je Form und Leuchtart ein InstancedMesh mit Instanzfarben.
+
 ## Testen im Browser
 - Im Dev-Modus gibt `main.ts` `window.__game` frei (u. a. `step(dt)`, `setTime`, `weather`, `story`, `side`, `shop`, `police`, `stats`, `wanted`, `info()`, `playerHuman` für Posen der Spielerfigur). Logik lässt sich mit `__game.step(0.05)` schnell simulieren, ohne auf Frames zu warten.
 - Synthetische Tastenevents (`KeyboardEvent`) steuern das Spiel, schalten aber kein Audio frei. Dafür ist ein echter Tastendruck nötig.

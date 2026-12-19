@@ -8,7 +8,7 @@ import { nightUniform } from './daynight';
  */
 export type ShopStyle = 'shopfood' | 'shopgun' | 'shopgarage' | 'shopdealer';
 /** `detour`: gelbes Umleitungsschild, Text 'l', 'r' oder 's' = Pfeil links, rechts, geradeaus; `accident`: Warndreieck mit Zusatz „Unfall“. */
-export type LabelStyle = 'street' | 'number' | 'poster' | 'speed' | 'work' | 'closed' | 'police' | 'warn' | 'andreas' | 'parking' | 'track' | 'ground' | 'detour' | 'accident' | ShopStyle;
+export type LabelStyle = 'street' | 'number' | 'poster' | 'speed' | 'work' | 'closed' | 'police' | 'warn' | 'andreas' | 'parking' | 'track' | 'ground' | 'detour' | 'accident' | 'yield' | 'priority' | 'roundabout' | 'crossing' | ShopStyle;
 export interface Label { x: number; y: number; z: number; /** Blickrichtung der Vorderseite (Normale = sin, cos) */ ry: number; w: number; h: number; text: string; style: LabelStyle; /** Kennung des Schildermasts (`Collider.sign`): verschwindet, wenn er umgefahren wird */ sign?: number }
 
 type AtlasName = 'wide' | 'sq' | 'shop';
@@ -73,6 +73,29 @@ function drawSquare(c: Ctx, style: LabelStyle, text: string, x: number, y: numbe
     c.fillStyle = '#14305c'; c.fillRect(x + 9, y + 9, 110, 110);
     c.fillStyle = '#fbfbf4'; c.font = '700 22px sans-serif'; c.fillText('GLEIS', cx, y + 32, 96);
     c.font = '800 76px sans-serif'; c.fillText(text, cx, cy + 14, 90);
+  } else if (style === 'yield') { // Vorfahrt achten: Dreieck mit der Spitze unten, roter Rand
+    poly(c, [[x + 3, y + 16], [x + 125, y + 16], [cx, y + 124]]); c.fillStyle = '#c4281c'; c.fill();
+    poly(c, [[x + 28, y + 33], [x + 100, y + 33], [cx, y + 98]]); c.fillStyle = '#fbfbf4'; c.fill();
+  } else if (style === 'priority') { // Vorfahrtstraße: gelbe Raute mit weißem und schwarzem Rand
+    const dia = (r: number, col: string) => { poly(c, [[cx, cy - r], [cx + r, cy], [cx, cy + r], [cx - r, cy]]); c.fillStyle = col; c.fill(); };
+    c.lineJoin = 'round'; dia(62, '#15171a'); dia(58, '#fbfbf4'); dia(46, '#15171a'); dia(43, '#f2c200');
+  } else if (style === 'roundabout') { // Kreisverkehr: blaue Scheibe, drei weiße Pfeile im Kreis
+    c.beginPath(); c.arc(cx, cy, 61, 0, Math.PI * 2); c.fillStyle = '#fbfbf4'; c.fill();
+    c.beginPath(); c.arc(cx, cy, 56, 0, Math.PI * 2); c.fillStyle = '#1f5fbf'; c.fill();
+    c.strokeStyle = '#fbfbf4'; c.fillStyle = '#fbfbf4'; c.lineWidth = 9; c.lineCap = 'butt';
+    for (let k = 0; k < 3; k++) {
+      const a0 = -Math.PI / 2 + k * (Math.PI * 2 / 3), a1 = a0 + 1.55; // Uhrzeigersinn
+      c.beginPath(); c.arc(cx, cy, 30, a0, a1); c.stroke();
+      const hx = cx + Math.cos(a1) * 30, hz = cy + Math.sin(a1) * 30, tx = -Math.sin(a1), tz = Math.cos(a1), nx = Math.cos(a1), nz = Math.sin(a1);
+      poly(c, [[hx + tx * 17, hz + tz * 17], [hx + nx * 15, hz + nz * 15], [hx - nx * 15, hz - nz * 15]]); c.fill();
+    }
+  } else if (style === 'crossing') { // Fußgängerüberweg: blaues Quadrat, weißes Dreieck, Fußgänger
+    c.fillStyle = '#fbfbf4'; c.fillRect(x + 3, y + 3, 122, 122); c.fillStyle = '#1f5fbf'; c.fillRect(x + 8, y + 8, 112, 112);
+    poly(c, [[cx, y + 22], [x + 108, y + 100], [x + 20, y + 100]]); c.fillStyle = '#fbfbf4'; c.fill();
+    c.fillStyle = '#15171a'; c.strokeStyle = '#15171a'; c.lineWidth = 6; c.lineCap = 'round';
+    c.beginPath(); c.arc(cx - 2, y + 54, 6, 0, Math.PI * 2); c.fill();
+    c.beginPath(); c.moveTo(cx - 2, y + 62); c.lineTo(cx - 6, y + 80); c.lineTo(cx - 14, y + 94); c.moveTo(cx - 6, y + 80); c.lineTo(cx + 3, y + 94); c.moveTo(cx - 2, y + 66); c.lineTo(cx + 12, y + 76); c.stroke();
+    c.fillStyle = '#15171a'; c.fillRect(x + 30, y + 108, 68, 5);
   } else if (style === 'parking') { // blaues Parkplatzschild mit weißem P
     c.fillStyle = '#fbfbf4'; c.fillRect(x + 4, y + 4, 120, 120);
     c.fillStyle = '#1f5fbf'; c.fillRect(x + 10, y + 10, 108, 108);
@@ -179,8 +202,8 @@ function cellFor(style: LabelStyle, text: string): [number, number, number, numb
       const CW = a.cw, CH = a.ch;
       c.textAlign = 'center'; c.textBaseline = 'middle';
       if (style === 'street') {
-        c.fillStyle = '#1f6b3a'; c.fillRect(x, y, CW, CH);
-        c.strokeStyle = '#f2f2ec'; c.lineWidth = 3; c.strokeRect(x + 2, y + 2, CW - 4, CH - 4);
+        c.fillStyle = '#143f78'; c.fillRect(x, y, CW, CH);
+        c.strokeStyle = '#f2f2ec'; c.lineWidth = 3; c.strokeRect(x + 3, y + 3, CW - 6, CH - 6);
         c.fillStyle = '#f2f2ec'; c.font = '700 20px sans-serif';
       } else if (style === 'number') {
         c.fillStyle = '#f2f1ea'; c.fillRect(x, y, CW, CH);
