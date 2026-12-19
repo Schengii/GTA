@@ -110,6 +110,7 @@ import type { OverpassScene } from './world/overpassScene';
 import type { GrassField } from './world/grassField';
 import type { RiverScene } from './world/riverScene';
 import type { LotScene } from './world/lotScene';
+import type { NightScene } from './world/nightScene';
 import type { StopDecor } from './world/stopDecor';
 import type { TramPassengers } from './trains/tramPassengers';
 import { Sfx, hornGain, sirenPan, type SirenEmitter, type SirenKind } from './audio/sfx';
@@ -298,6 +299,9 @@ const railSceneReady = retryLoad(() => import('./world/railScene')).then((m) => 
 let riverScene: RiverScene | null = null;
 /** Dächer, Baustellen, Schrottplätze, Parkplätze und kleine Plätze (world/lotScene.ts, nachgeladen). */
 let lotScene: LotScene | null = null;
+/** Wandleuchten, Leuchtreklamen und ihr Schein (world/nightScene.ts, nachgeladen). */
+let nightScene: NightScene | null = null;
+const nightSceneReady = retryLoad(() => import('./world/nightScene')).then((m) => { nightScene = new m.NightScene(scene); }).catch(() => {});
 const lotSceneReady = retryLoad(() => import('./world/lotScene')).then((m) => { lotScene = new m.LotScene(scene); }).catch(() => {});
 const riverSceneReady = retryLoad(() => import('./world/riverScene')).then((m) => { riverScene = new m.RiverScene(scene); }).catch(() => {});
 /** Gras, Getreide und Strandhafer rund um den Spieler (world/grassField.ts, nachgeladen). */
@@ -3010,6 +3014,7 @@ function update(dt: number) {
   railScene?.update(player.position.x, player.position.z);
   overpassScene?.update(player.position.x, player.position.z);
   grassField?.update(player.position.x, player.position.z);
+  nightScene?.update(city.lots, camera.position.x, camera.position.z);
   lotScene?.update(city.lots, camera.position.x, camera.position.y, camera.position.z);
   riverScene?.update(player.position.x, player.position.z, waterTime.value);
   stationFx?.update(dt, player.position.x, () => trainList.map((t) => ({ x: t.x, dir: t.dir, speed: t.speed, target: t.target, stopAt: t.atStation ? STATIONS.indexOf(t.atStation) : -1, dwell: t.dwell })), timeOfDay, () => { const r = ringTrain; if (!r) return null; const hub = r.stations.length - 1, at = r.waitingAt(hub); return { atHub: !!at, ready: !!at && r.dwell < 4, sec: at ? r.dwell : r.eta(hub), ground: r.groundTrain() }; });
@@ -3301,7 +3306,7 @@ if (import.meta.env.DEV) input.onKeyDown((e) => {
   if (e.code === 'KeyN' && e.shiftKey) { clearSave(); stopAutosave(); location.reload(); }
 });
 
-if (import.meta.env.DEV) void Promise.allSettled([railSceneReady, carDetailReady, umbrellasReady, overpassSceneReady, grassReady, riverSceneReady, lotSceneReady, loadInterior(), loadTrams(), bizReady, loadAircraftModels(), loadAirArms(), cordonReady, phoneReady, buyReady, bigMapReady, wildlifeReady, countryReady, airTrafficReady, busPassengersReady, taxiFaresReady, buildingFireReady, trainPassengersReady, ringTrainReady, powerReady, landmarksReady, umlandReady, trainsReady, dispatchReady, stationsReady, holdupReady, padConnected() ? loadPad() : null]).finally(() => installDebugApi({ // Tests starten erst, wenn Innenräume und Straßenbahn da sind
+if (import.meta.env.DEV) void Promise.allSettled([railSceneReady, carDetailReady, umbrellasReady, overpassSceneReady, grassReady, riverSceneReady, lotSceneReady, nightSceneReady, loadInterior(), loadTrams(), bizReady, loadAircraftModels(), loadAirArms(), cordonReady, phoneReady, buyReady, bigMapReady, wildlifeReady, countryReady, airTrafficReady, busPassengersReady, taxiFaresReady, buildingFireReady, trainPassengersReady, ringTrainReady, powerReady, landmarksReady, umlandReady, trainsReady, dispatchReady, stationsReady, holdupReady, padConnected() ? loadPad() : null]).finally(() => installDebugApi({ // Tests starten erst, wenn Innenräume und Straßenbahn da sind
   get bounty() { return bountyRun; }, get airOps() { return airOps; }, get streetEvents() { return streetRun; },
   biz: bizRun, bizItems: () => bizItemsNow(interior?.kind ?? null).map((it) => it.label), runBizItem: (i: number) => bizItemsNow(interior?.kind ?? null)[i]?.run(),
   progress, railState,

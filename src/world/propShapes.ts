@@ -143,6 +143,9 @@ export const oldLampPostGeo = (() => {
 /** Leuchtfläche unter dem Laternenkopf. */
 export const lampGlowGeo = flat(new THREE.BoxGeometry(0.6, 0.05, 0.26).translate(LAMP_HEAD.x, LAMP_HEAD.y + 0.05, 0));
 
+/** Lichtkegel unter dem Laternenkopf (offener Kegelstumpf bis zum Boden, Material `makeLampConeMaterial`). */
+export const lampConeGeo = flat(new THREE.CylinderGeometry(0.2, 2.5, LAMP_HEAD.y, 14, 1, true).translate(LAMP_HEAD.x, LAMP_HEAD.y / 2, 0));
+
 /** Ampelmast mit Sockel und Querträger; Gehäuse sitzen wie bisher am Mastkopf. */
 export const signalMastGeo = (() => {
   const mast = lathe([[0.16, 0], [0.16, 0.4], [0.1, 0.48], [0.085, 4.6], [0, 4.7]], 6);

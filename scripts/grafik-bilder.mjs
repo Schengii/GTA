@@ -41,6 +41,8 @@ const VIEWS = [
   { name: '30-fernsehturm-platz', t: 0.4, rain: 0, cam: [66, 6, 4], at: [86, 4, 24] },
   { name: '31-park-nah', t: 0.45, rain: 0, cam: [64, 1.9, 2], at: [80, 1.2, 16] },
   { name: '32-strasse-nah', t: 0.45, rain: 0, cam: [57, 1.7, 56], at: [52, 0, 80] },
+  { name: '33-hohlweg-nacht', t: 0.9, rain: 0, cam: [55, 1.8, 130], at: [55, 4, 60] },
+  { name: '34-hohlweg-nacht-regen', t: 0.92, rain: 1, cam: [55, 1.8, 130], at: [55, 4, 60] },
   { name: '40-rasthof', t: 0.45, rain: 0, cam: [1908, 5, 318], at: [1960, 2, 295], wild: true },
   { name: '41-rasthof-nacht', t: 0.9, rain: 0, cam: [1908, 5, 318], at: [1960, 2, 295], wild: true },
   { name: '42-tafelberg', t: 0.6, rain: 0, cam: [2330, 5, 250], at: [2420, 18, -100], wild: true },

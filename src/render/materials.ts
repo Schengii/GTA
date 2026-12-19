@@ -232,10 +232,17 @@ function patch(mat: THREE.MeshLambertMaterial, key: string, fragmentSnippet: str
         }
         vec2 shopSid(float uid, float fc, vec2 c, float side) { return vec2(uid * 3.0 + floor(fc * 3.1), floor(c.x + c.y) + side * 5.0); }
         // weiches Wertrauschen (Flecken, Verwitterung)
+        // Gitterwert ganzzahlig: hash21(i + 1) rundet je nach Treiber anders als im Nachbarfeld, das gab harte Kanten an Gitterlinien
+        float lattice(ivec2 i) {
+          uint h = uint(i.x) * 374761393u + uint(i.y) * 668265263u;
+          h = (h ^ (h >> 13u)) * 1274126177u;
+          return float((h ^ (h >> 16u)) & 65535u) / 65535.0;
+        }
         float vnoise(vec2 p) {
-          vec2 i = floor(p), f = fract(p);
+          ivec2 i = ivec2(floor(p));
+          vec2 f = fract(p);
           f = f * f * (3.0 - 2.0 * f);
-          return mix(mix(hash21(i), hash21(i + vec2(1.0, 0.0)), f.x), mix(hash21(i + vec2(0.0, 1.0)), hash21(i + vec2(1.0, 1.0)), f.x), f.y);
+          return mix(mix(lattice(i), lattice(i + ivec2(1, 0)), f.x), mix(lattice(i + ivec2(0, 1)), lattice(i + ivec2(1, 1)), f.x), f.y);
         }
         // Laub am Boden: gedrehte kleine Ellipsen je 22-cm-Feld, Anteil amount, nur in der Nähe (near)
         vec3 leafLitter(vec3 c, vec2 p, float amount, float near) {
@@ -900,10 +907,7 @@ export function patchAsphaltMaterial(mat: THREE.MeshLambertMaterial) {
         if (kf > 0.0) diffuseColor.rgb = leafLitter(diffuseColor.rgb, wp, smoothstep(0.5, 0.8, vnoise(wp * 0.16 + 2.0)) * (1.0 - smoothstep(0.1, 1.0, gu)) * 0.5, kf);
       }
       // Regen: nasser, dunkler Asphalt mit spiegelnden Pfützen
-      vec2 pp = vWPos.xz * 0.2, pi = floor(pp), pf = fract(pp);
-      pf = pf * pf * (3.0 - 2.0 * pf);
-      float pn = mix(mix(hash21(pi), hash21(pi + vec2(1.0, 0.0)), pf.x), mix(hash21(pi + vec2(0.0, 1.0)), hash21(pi + vec2(1.0, 1.0)), pf.x), pf.y);
-      float puddle = smoothstep(0.58, 0.72, pn);
+      float puddle = smoothstep(0.58, 0.72, vnoise(wp * 0.2));
       diffuseColor.rgb *= mix(1.0, 0.66, uWet);
       diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.2, 0.25, 0.31), uWet * puddle * 0.6);
       // Laternenlicht auf der Fahrbahn: nass deutlich heller, Pfützen spiegeln die Lampen als Glanzflecken
@@ -952,7 +956,9 @@ export function patchMarkingMaterial(mat: THREE.MeshLambertMaterial) {
       if (md < 70.0 && wear < (0.28 + 0.13 * mt) * (1.0 - smoothstep(45.0, 70.0, md))) discard;
       diffuseColor.rgb *= (0.78 + 0.3 * wear) * (1.0 - 0.14 * mt);
       diffuseColor.rgb *= mix(1.0, 0.8, uWet);
-      gGlow += vec3(1.0, 0.82, 0.58) * lampPool(vWPos.xz) * (0.3 + uWet * 0.2) * diffuseColor.rgb;
+      // im Laternenlicht heller als der Asphalt daneben (dessen Schein hängt nicht von seiner Farbe ab), auch im nassen Glanz
+      gGlow += vec3(1.0, 0.86, 0.66) * lampPool(vWPos.xz) * (0.72 + uWet * 0.5);
+      if (uWet > 0.05 && uNight > 0.05 && md < 85.0) gGlow += vec3(1.0, 0.8, 0.55) * lampStreak(vWPos, 0.2) * uWet * 0.6 * (1.0 - smoothstep(55.0, 85.0, md));
       gWet += wetSheen(vWPos, uWet * 0.05 * (1.0 - 0.6 * uNight), HORIZON_C);
     }
   `);
@@ -1010,6 +1016,38 @@ export function patchSidewalkMaterial(mat: THREE.MeshLambertMaterial) {
   `);
 }
 
+/** Lichtkegel der Laternen: oben am hellsten, zum Rand weich, bei Regen kräftiger; tagsüber nicht gezeichnet. */
+export function makeLampConeMaterial() {
+  return new THREE.ShaderMaterial({
+    uniforms: { uNight: nightUniform, uPower: powerUniform, uWet: wetUniform },
+    transparent: true, depthWrite: false, side: THREE.DoubleSide, blending: THREE.AdditiveBlending,
+    vertexShader: /* glsl */ `
+      uniform float uNight;
+      varying vec3 vN;
+      varying vec3 vW;
+      varying float vH;
+      void main() {
+        vec4 w = modelMatrix * instanceMatrix * vec4(position, 1.0);
+        vW = w.xyz; vH = position.y / 6.05; vN = mat3(instanceMatrix) * normal;
+        gl_Position = uNight < 0.02 ? vec4(2.0, 2.0, 2.0, 1.0) : projectionMatrix * viewMatrix * w;
+      }`,
+    fragmentShader: /* glsl */ `
+      uniform float uNight;
+      uniform float uPower;
+      uniform float uWet;
+      varying vec3 vN;
+      varying vec3 vW;
+      varying float vH;
+      void main() {
+        vec3 V = cameraPosition - vW;
+        float d = length(V), edge = abs(dot(normalize(vN), V / d));
+        float a = edge * edge * (0.12 + 0.88 * vH * vH) * smoothstep(0.0, 0.25, vH) * smoothstep(1.5, 6.0, d) * (1.0 - smoothstep(70.0, 130.0, d));
+        gl_FragColor = vec4(vec3(1.0, 0.8, 0.52) * a * 0.085 * (1.0 + uWet * 1.2) * uNight * uPower, 1.0);
+        #include <colorspace_fragment>
+      }`,
+  });
+}
+
 /** Reichweite des Ladenlichts vor der Fassade (m); um so viel ragt die Lichtfläche je Seite über das Haus hinaus. */
 export const SPILL_REACH = 4.5;
 /**
@@ -1025,7 +1063,7 @@ export function makeSpillMaterial() {
       if (dist < 0.0 || dist > ${SPILL_REACH.toFixed(2)} || d > 130.0 || min(ed.x, ed.y) < 0.0) discard;
       bool xf = o.x > o.y;
       float side = sign(xf ? p.x : p.y), fw = xf ? hs.y * 2.0 : hs.x * 2.0, fc = xf ? vBC.z : vBC.x;
-      int style = houseStyle(vBC.y - 0.03 + vBS.y, houseSeed(vBC.xz));
+      int style = houseStyle(vBC.y - 0.06 + vBS.y, houseSeed(vBC.xz));
       float margin = style == 0 ? 0.3 : 0.7, span = max(fw - 2.0 * margin, 0.5), loc = (xf ? p.y : p.x) + fw * 0.5 - margin;
       float nu = max(1.0, floor(span / 5.0)), uw = span / nu, uid = clamp(floor(loc / uw), 0.0, nu - 1.0), um = loc - uid * uw;
       if (xf ? side > 0.0 : side < 0.0) um = uw - um;

@@ -1,5 +1,12 @@
 # Changelog
 
+## Nacht auf Straßenhöhe
+- Wandleuchten an Höfen, Durchgängen und Straßenseiten mit Lichtkegel auf der Wand und Schein auf dem Boden, einzelne flackern.
+- Leuchtreklamen (Hotel, Bar, Pizza, Kino, Späti …) an Hausecken färben Wand und Gehweg, bei Regen auch die Fahrbahn.
+- Straßenlaternen mit sichtbarem Lichtkegel; Zebrastreifen und Linien hell im Laternenlicht und mit Spiegelung bei Nässe.
+- Bei Stromausfall geht alles mit aus.
+- Behoben: harte Kanten in Pfützen und Asphaltflecken an Gitterlinien.
+
 ## Parks, Bäume und Straßen
 - Parks: gedämpfter Rasen mit weichen Flecken, Halmen, Gänseblümchen, Laub und Trampelpfaden statt Kachelmuster; Büsche mit Blättern.
 - Bäume: Linde, Ahorn, Birke mit heller Rinde, schmale Hainbuche und vereinzelt blühende Zierkirschen; Kronen mit lockerem Umriss.

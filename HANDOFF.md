@@ -25,5 +25,5 @@ Die Spielwelt optisch realistischer und nützlicher machen: Schilder plus vier G
 - Schräglage des Rettungshubschraubers nur rechnerisch geprüft (`place()` in `traffic/rescueHeli.ts`).
 
 ## Nächster Schritt
-Weitere Grafikpakete nach Vorschlag vom 2026-12-19: Nacht auf Straßenhöhe, Innenhöfe und Erdgeschosse, Hochhausfassaden, HUD. Startbundle ist mit 878 von 900 kB fast voll: vorher etwas nachladen.
+Weitere Grafikpakete nach Vorschlag vom 2026-12-19: Innenhöfe und Erdgeschosse, Hochhausfassaden, HUD. Startbundle 871 von 900 kB (Build kürzt jetzt auch Leerzeichen in Shadern).
 Bildrate auf einem schwachen Grafikchip messen (`scripts/fps-messung.mjs`), bei Bedarf Reichweite der Fassadendetails (`nw` in `render/materials.ts`) weiter kürzen.

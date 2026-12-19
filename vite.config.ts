@@ -17,8 +17,10 @@ const csp = (): Plugin => ({
  * Shader-Texte (Vorlagen mit der Marke `glsl` davor oder hinter `.replace('#include <…>'`) ohne Kommentare und Einrückung ausliefern: Der Minifier lässt
  * Zeichenketten unangetastet. Zeilenumbrüche bleiben, weil `#define` und `#include` eigene Zeilen brauchen.
  */
+/** Leerzeichen um Satzzeichen weglassen. Zeilen mit `#` bleiben (`#define X (a)`), ebenso + und - (`a - -b`). */
+const packLines = (s: string) => s.split('\n').map((l) => (l.includes('#') ? l : l.replace(/ *([=*/,;(){}<>?:]) */g, '$1'))).join('\n');
 export const shrinkGlsl = (code: string) => code.replace(/(\/\* glsl \*\/\s*`|\.replace\('#include <\w+>', `)([^`]*)`/g, (_, head: string, body: string) =>
-  head + body.replace(/[ \t]*\/\/[^\n'}]*(?=\r?\n|$)/g, '').replace(/\n\s+/g, '\n') + '`');
+  head + packLines(body.replace(/[ \t]*\/\/[^\n'}]*(?=\r?\n|$)/g, '').replace(/\r?\n\s+/g, '\n')) + '`');
 const glsl = (): Plugin => ({
   name: 'glsl-ohne-kommentare',
   apply: 'build',

@@ -5,10 +5,10 @@ import * as THREE from 'three';
 import { type Crown, crownOf } from '../render/cameraClip';
 import { rampPush } from './rampSolid';
 import { BLOCK, CELL, CHUNK_SIZE, SIDEWALK_H, deckRampPush, generateChunk, type Box, type ChunkData, type Collider, type PropShape, type Seat } from './city';
-import { PROP_SHAPES, propGlassMat, lampPostGeo, oldLampPostGeo, lampGlowGeo, signalHeadGeo, signalLensGeo, signalMastGeo, leafCrownGeo, pineCrownGeo, trunkGeo, leafCrownFarGeo, pineCrownFarGeo, trunkFarGeo } from './propShapes';
+import { PROP_SHAPES, propGlassMat, lampPostGeo, oldLampPostGeo, lampConeGeo, lampGlowGeo, signalHeadGeo, signalLensGeo, signalMastGeo, leafCrownGeo, pineCrownGeo, trunkGeo, leafCrownFarGeo, pineCrownFarGeo, trunkFarGeo } from './propShapes';
 import type { StationKind } from './civic';
 import { rayAabb, rayCylinder, type Ray } from '../combat/hitbox';
-import { patchAsphaltMaterial, patchMarkingMaterial, patchPavingMaterial, patchBuildingMaterial, patchRoofBoxMaterial, patchGrassMaterial, patchSidewalkMaterial, patchTerrainMaterial, patchCrownMaterial, patchPropMaterial, makeSpillMaterial, SPILL_REACH } from '../render/materials';
+import { makeLampConeMaterial, patchAsphaltMaterial, patchMarkingMaterial, patchPavingMaterial, patchBuildingMaterial, patchRoofBoxMaterial, patchGrassMaterial, patchSidewalkMaterial, patchTerrainMaterial, patchCrownMaterial, patchPropMaterial, makeSpillMaterial, SPILL_REACH } from '../render/materials';
 import { BRIDGE_HALF, TUNNEL_HALF, TUNNEL_X, TUNNEL_Z, bridgeNear, isCityChunk, terrainColor, terrainHeightExact, TERRAIN_N, tunnelGapCell } from './terrain';
 import type { Axis, Light, LensState } from '../traffic/signals';
 import { buildLabelMeshes } from '../render/labels';
@@ -31,6 +31,7 @@ const tint = (r: number, g: number, b: number) => new THREE.Color().setRGB(r, g,
 const PAVE_TINT: Record<District, THREE.Color> = {
   Zentrum: tint(1, 1, 1), Altstadt: tint(1.08, 0.9, 0.66), Hafenviertel: tint(0.66, 0.74, 0.84), Wohnviertel: tint(1.04, 0.86, 0.78), Industriegebiet: tint(0.72, 0.72, 0.68), Parkviertel: tint(0.94, 1.0, 0.8),
 };
+const coneMat = makeLampConeMaterial();
 const spillMat = makeSpillMaterial(), spillGeo = new THREE.PlaneGeometry(1, 1).rotateX(-Math.PI / 2);
 const buildingMat = patchBuildingMaterial(new THREE.MeshLambertMaterial());
 const sidewalkMat = patchSidewalkMaterial(new THREE.MeshLambertMaterial({ color: 0xa4a49f }));
@@ -244,7 +245,7 @@ function buildChunk(data: ChunkData): LoadedChunk {
   add(bm);
   // Ladenlicht auf dem Gehweg (nur nachts sichtbar); Höhe des Hauses steckt in der y-Skalierung der flachen Fläche
   const rows = data.buildings.filter((b) => b.row && !ownShop(b)), lit = instanced(spillGeo, spillMat, rows.length);
-  rows.forEach((b, i) => lit.setMatrixAt(i, mtx.compose(new THREE.Vector3(b.x, SHOP_ROW_Y + 0.03, b.z), q, new THREE.Vector3(b.w + 2 * SPILL_REACH, b.h, b.d + 2 * SPILL_REACH))));
+  rows.forEach((b, i) => lit.setMatrixAt(i, mtx.compose(new THREE.Vector3(b.x, SHOP_ROW_Y + 0.06, b.z), q, new THREE.Vector3(b.w + 2 * SPILL_REACH, b.h, b.d + 2 * SPILL_REACH))));
   addDetail(lit);
 
   // Sockel und Gesimse
@@ -391,7 +392,7 @@ function buildChunk(data: ChunkData): LoadedChunk {
   // Laternen
   const old = data.lamps.length > 0 && data.kind === 'city' && districtAt(data.lamps[0].x, data.lamps[0].z) === 'Altstadt';
   const pl = instanced(old ? oldLampPostGeo : lampPostGeo, poleMat, data.lamps.length, true);
-  const lh = instanced(lampGlowGeo, lampMat, data.lamps.length);
+  const lh = instanced(lampGlowGeo, lampMat, data.lamps.length), lc = instanced(lampConeGeo, coneMat, data.lamps.length);
   const one = new THREE.Vector3(1, 1, 1), ql = new THREE.Quaternion(), up = new THREE.Vector3(0, 1, 0);
   data.lamps.forEach((l, i) => {
     // Ausleger zeigt zur nächsten Fahrbahn (Stadt: Blockkante in x), in der Wildnis entlang +x
@@ -399,10 +400,10 @@ function buildChunk(data: ChunkData): LoadedChunk {
     ql.setFromAxisAngle(up, data.kind === 'city' && lx < BLOCK / 2 ? Math.PI : 0);
     mtx.compose(new THREE.Vector3(l.x, SIDEWALK_H, l.z), ql, one);
     pl.setMatrixAt(i, mtx);
-    lh.setMatrixAt(i, mtx);
+    lh.setMatrixAt(i, mtx); lc.setMatrixAt(i, mtx);
   });
-  pl.userData.pole = 'lamp'; lh.userData.pole = 'lamp';
-  addDetail(pl); addDetail(lh);
+  pl.userData.pole = 'lamp'; lh.userData.pole = 'lamp'; lc.userData.pole = 'lamp';
+  addDetail(pl); addDetail(lh); addDetail(lc);
 
   // Bäume
   if (data.trees.length) {
