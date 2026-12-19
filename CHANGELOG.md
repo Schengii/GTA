@@ -5,6 +5,8 @@
 - Kreisverkehr: Ringe mit Bordstein, Rasen und Blumen; Kreisverkehrs- und Vorfahrtschilder an den Zufahrten.
 - Straßenschilder: Vorfahrt achten, Vorfahrtstraße, Fußgängerüberweg; Straßennamen blau mit weißer Schrift.
 - Marktstände: Ware (Obst, Blumen, Gemüse, Brot), Schilder, Lichterketten, Karre, Mülleimer.
+- Einbahnstraßen: Schild „Einfahrt verboten“ an Zufahrten gegen die Fahrtrichtung.
+- Bahnübergänge: weniger Draw-Calls (Stadt 410 auf 240), Schranken entstehen nur im Umkreis von 190 m.
 - Absperrungen: echte Kegel und Rohre, Warnleuchten mit Sockel, weniger Draw-Calls.
 
 Format nach [Keep a Changelog](https://keepachangelog.com/de/1.1.0/). Versionen folgen `package.json`.

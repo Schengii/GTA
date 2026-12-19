@@ -10,7 +10,7 @@ import { addFootbridges, footbridgeHeight } from './footbridge';
 import { furnishStreets } from './streetFurniture';
 import { furnishPark } from './parkDesign';
 import { hashCoords, makeRng } from './rng';
-import { nodeKind, segment, segmentFrom, yieldsTo, ROAD_WIDTH } from './network';
+import { canLeave, nodeKind, segment, segmentFrom, yieldsTo, ROAD_WIDTH } from './network';
 import { TRAM_MASTS, TRAM_MAST_SIDE, TRAM_STOP_SPOTS, inTramCorridor, tramBeside, tramDistance } from './tramRoute';
 import { districtAt, streetName, type District } from './names';
 import type { Label } from '../render/labels';
@@ -1042,7 +1042,7 @@ function hasRoundabout(i: number, j: number) {
 /**
  * Schilder an den Eckmasten der Kreuzungen (auch der Nachbarchunks, deren Masten hierher reichen): Kreisverkehr mit „Vorfahrt achten“,
  * sonst auf der untergeordneten Straße „Vorfahrt achten“, auf der Hauptstraße (jede zweite Zufahrt) Vorfahrtstraße mit Fußgängerüberweg.
- * Kreuzungen mit Ampel oder Überführung bleiben ohne.
+ * Wer geradeaus gegen eine Einbahnstraße führe, sieht „Einfahrt verboten“. Kreuzungen mit Ampel oder Überführung bleiben ohne.
  */
 function addApproachSigns(data: ChunkData, cx: number, cz: number) {
   const inside = (x: number, z: number) => x >= cx * CHUNK_SIZE && x < (cx + 1) * CHUNK_SIZE && z >= cz * CHUNK_SIZE && z < (cz + 1) * CHUNK_SIZE;
@@ -1052,7 +1052,9 @@ function addApproachSigns(data: ChunkData, cx: number, cz: number) {
     const x = i * CELL + BLOCK + ROAD / 2, z = j * CELL + BLOCK + ROAD / 2, round = hasRoundabout(i, j);
     for (const k of CORNER_APPROACH) {
       if (segmentFrom(i - k.dx, j - k.dz, k.dx, k.dz).type === 'closed') continue; // keine Straße
-      if (round) cornerSign(data, x, z, k, [['roundabout', 'Kreisverkehr', 2.7], ['yield', 'Vorfahrt', 1.85]], inside);
+      const wrongWay = segmentFrom(i, j, k.dx, k.dz).type === 'oneway' && !canLeave(i, j, k.dx, k.dz); // geradeaus liegt eine Einbahnstraße gegen ihre Richtung
+      if (wrongWay) cornerSign(data, x, z, k, [['closed', 'Einfahrt verboten', 2.45]], inside);
+      else if (round) cornerSign(data, x, z, k, [['roundabout', 'Kreisverkehr', 2.7], ['yield', 'Vorfahrt', 1.85]], inside);
       else if (yieldsTo(i, j, k.dx, k.dz)) cornerSign(data, x, z, k, [['yield', 'Vorfahrt', 2.45]], inside);
       else if (hashCoords(i, j, 1230 + k.sx * 2 + k.sz) % 2 === 0) cornerSign(data, x, z, k, [['priority', 'Vorfahrtstraße', 2.7], ['crossing', 'Überweg', 1.85]], inside);
     }
