@@ -118,9 +118,9 @@ export const ACCIDENT_SIGN_BACK = 42, DETOUR_SIGN_BACK = 18;
 export function closureDecorSpecs(s: ClosureSpot, ground: (x: number, z: number) => number = () => 0, turn: DetourTurn | null = null): { gate: DecorBox[]; fixed: DecorBox[]; approach: DecorBox[]; labels: Label[] } {
   const gate: DecorBox[] = [], fixed: DecorBox[] = [], approach: DecorBox[] = [], labels: Label[] = [];
   const acrossX = s.dz !== 0; // Straße läuft in z: quer dazu ist x
-  const B = (out: DecorBox[], along: number, across: number, y: number, len: number, thick: number, h: number, color: number, glow = false) => {
+  const B = (out: DecorBox[], along: number, across: number, y: number, len: number, thick: number, h: number, color: number, glow = false, shape?: DecorBox['shape']) => {
     const p = closurePoint(s, along, across);
-    out.push({ x: p.x, y: ground(p.x, p.z) + y, z: p.z, w: acrossX ? len : thick, h, d: acrossX ? thick : len, color, glow });
+    out.push({ x: p.x, y: ground(p.x, p.z) + y, z: p.z, w: acrossX ? len : thick, h, d: acrossX ? thick : len, color, glow, shape });
   };
   // Absperrgitter über der Einfahrtspur (Mittellinie bis kurz vor den Bordstein), in Stücken von rund 2,8 m
   const from = 0.5, to = s.hw - 0.4, pieces = Math.max(1, Math.round((to - from) / 2.8)), len = (to - from) / pieces;
@@ -131,23 +131,23 @@ export function closureDecorSpecs(s: ClosureSpot, ground: (x: number, z: number)
       B(gate, 0, a, 0.78, w, 0.07, 0.26, alt ? RED : WHITE);
       B(gate, 0, a, 0.46, w, 0.07, 0.26, alt ? WHITE : RED);
     }
-    for (const l of [-1, 1]) B(gate, 0, c + l * (len / 2 - 0.1), 0, 0.08, 0.5, 1.04, GREY);
+    for (const l of [-1, 1]) { B(gate, 0, c + l * (len / 2 - 0.1), 0, 0.08, 0.08, 1.04, GREY, false, 'cyl'); B(gate, 0, c + l * (len / 2 - 0.1), 0, 0.1, 0.55, 0.05, GREY); }
   }
-  for (const a of [from + 0.2, to - 0.2]) B(gate, 0, a, 1.05, 0.2, 0.2, 0.2, AMBER, true); // Warnleuchten
+  for (const a of [from + 0.2, to - 0.2]) { B(gate, 0, a, 1.05, 0.22, 0.22, 0.2, AMBER, true, 'cyl'); B(gate, 0, a, 1.04, 0.26, 0.26, 0.03, 0x2a2c30, false, 'cyl'); } // Warnleuchten
   // Leitkegel auf der Mittellinie hinter dem Gitter trennen Ein- und Ausfahrt (nie auf der Kreuzung)
-  for (let along = 2; along <= Math.min(14, s.room - 1); along += 4) { B(fixed, along, 0, 0, 0.36, 0.36, 0.7, ORANGE); B(fixed, along, 0, 0.38, 0.4, 0.4, 0.1, WHITE); }
+  for (let along = 2; along <= Math.min(14, s.room - 1); along += 4) { B(fixed, along, 0, 0, 0.4, 0.4, 0.7, ORANGE, false, 'cone'); B(fixed, along, 0, 0.34, 0.24, 0.24, 0.12, WHITE, false, 'cone'); B(fixed, along, 0, 0, 0.5, 0.5, 0.04, 0x2a2c30, false, 'cyl'); }
   // Schilder am rechten Rand, dem Verkehr zugewandt
   const faceRy = Math.atan2(-s.dx, -s.dz);
   const sign = (along: number, style: Label['style'], text: string, size: number, poleH: number) => {
     const p = closurePoint(s, along, s.hw + 0.6), gy = ground(p.x, p.z);
-    B(fixed, along, s.hw + 0.6, 0, 0.1, 0.1, poleH, GREY);
+    B(fixed, along, s.hw + 0.6, 0, 0.1, 0.1, poleH, GREY, false, 'cyl');
     labels.push({ x: p.x, y: gy + poleH - size / 2 + 0.05, z: p.z, ry: faceRy, w: size, h: size, text, style });
   };
   sign(-1, 'closed', '', 0.9, 2.2);
   if (s.wild) { // Landstraße: Warnschild „Unfall“ weit vor der Sperre, „Umleitung“ näher dran (Pfeil nach rechts, dort biegt der Verkehr ab)
     for (const [back, style, text] of [[-ACCIDENT_SIGN_BACK * 2, 'accident', ''], [-DETOUR_SIGN_BACK * 1.5, 'detour', 'r']] as const) {
       const p = closurePoint(s, back, s.hw + 0.6), gy = ground(p.x, p.z);
-      B(approach, back, s.hw + 0.6, 0, 0.1, 0.1, 2.4, GREY);
+      B(approach, back, s.hw + 0.6, 0, 0.1, 0.1, 2.4, GREY, false, 'cyl');
       labels.push({ x: p.x, y: gy + 2.4 - 0.6 + 0.05, z: p.z, ry: faceRy, w: 1.2, h: 1.2, text, style });
     }
     return { gate, fixed, approach, labels };
@@ -162,7 +162,7 @@ export function closureDecorSpecs(s: ClosureSpot, ground: (x: number, z: number)
     const side = ROAD_WIDTH[type] / 2 + 0.6, ry = Math.atan2(-a.dx, -a.dz);
     const put = (back: number, style: Label['style'], text: string) => {
       const x = c.x - a.dx * back - a.dz * side, z = c.z - a.dz * back + a.dx * side, gy = ground(x, z);
-      approach.push({ x, y: gy, z, w: 0.1, h: 2.4, d: 0.1, color: GREY });
+      approach.push({ x, y: gy, z, w: 0.1, h: 2.4, d: 0.1, color: GREY, shape: 'cyl' });
       labels.push({ x, y: gy + 2.4 - 0.6 + 0.05, z, ry, w: 1.2, h: 1.2, text, style });
     };
     put(ACCIDENT_SIGN_BACK, 'accident', '');

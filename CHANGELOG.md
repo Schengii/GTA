@@ -1,5 +1,12 @@
 # Changelog
 
+## Straßenoptik
+- Parks: fünf Anlagen mit runden Teichen, Brunnen, Spielplatz, Bolzplatz mit Linien und Netztoren, Pergola, Beeten, Büschen, Papierkörben und Laternen; die doppelte Pflasterfläche entfällt.
+- Kreisverkehr: Ringe mit Bordstein, Rasen und Blumen; Kreisverkehrs- und Vorfahrtschilder an den Zufahrten.
+- Straßenschilder: Vorfahrt achten, Vorfahrtstraße, Fußgängerüberweg; Straßennamen blau mit weißer Schrift.
+- Marktstände: Ware (Obst, Blumen, Gemüse, Brot), Schilder, Lichterketten, Karre, Mülleimer.
+- Absperrungen: echte Kegel und Rohre, Warnleuchten mit Sockel, weniger Draw-Calls.
+
 Format nach [Keep a Changelog](https://keepachangelog.com/de/1.1.0/). Versionen folgen `package.json`.
 
 ## [Unreleased]

@@ -1,4 +1,4 @@
-import type { ChunkData } from './city';
+import type { ChunkData, PropShape } from './city';
 import { OP, OP_REACH, profileAt } from './overpass';
 
 /** Gehwegniveau (gleicher Wert wie SIDEWALK_H in city.ts, hier dupliziert wegen Importzyklus). */
@@ -474,20 +474,45 @@ function kioskFront(c: Ctx, x: number, fz: number, w: number, side: number) {
 /** Markt: Stände mit Markisen und Kisten, Schild. */
 export function addMarket(data: ChunkData, cx: number, cz: number, size: number, rnd: () => number) {
   const c: Ctx = { data, rnd };
-  P(c, cx, H, cz, size - 1, 0.04, size - 1, 0xb3aa98); // Pflaster
+  const Y = (x: number, y: number, z: number, w: number, h: number, d: number, color: number, shape?: PropShape) => data.props.push({ x, y, z, w, h, d, color, shape });
+  // Pflaster in zwei Tönen mit dunklem Rand, Gasse mittig
+  P(c, cx, H, cz, size - 1, 0.04, size - 1, 0xb3aa98);
+  for (const [dx, dz, w, d] of [[0, -(size - 1) / 2, size - 1, 0.5], [0, (size - 1) / 2, size - 1, 0.5], [-(size - 1) / 2, 0, 0.5, size - 1], [(size - 1) / 2, 0, 0.5, size - 1]]) P(c, cx + dx, H + 0.04, cz + dz, w, 0.02, d, 0x8a8272);
+  for (let k = -3; k <= 3; k++) P(c, cx + k * 4.5, H + 0.04, cz, 0.12, 0.005, size - 2, 0xa49b88);
+  P(c, cx, H + 0.04, cz, size - 2, 0.012, 3.2, 0xc4baa6); // Gasse zwischen den Reihen
   const cols = [0xc9302c, 0x2f80c8, 0xf2c200, 0x3fa34d, 0xe07a1f];
+  const NAMES = ['OBST', 'BLUMEN', 'GEMÜSE', 'BROT'];
+  const fruit = [0xd9402c, 0xf2a21f, 0x6ab04c, 0xf2d21f];
   for (let r = 0; r < 2; r++) for (let k = 0; k < 3; k++) {
-    const x = cx - 6.5 + k * 6.5, z = cz - 4.5 + r * 8;
-    P(c, x, H, z, 3.6, 0.9, 1.6, 0x8a6a48); // Tresen
-    for (const [dx, dz] of [[-1.7, -0.7], [1.7, -0.7], [-1.7, 0.7], [1.7, 0.7]]) P(c, x + dx, H, z + dz, 0.08, 2.4, 0.08, 0x666666);
-    data.awnings.push({ x, z, w: 3.9, d: 2.2, y: H + 2.4, color: cols[(k + r * 2 + Math.floor(rnd() * 5)) % cols.length] });
-    for (let q = 0; q < 4; q++) P(c, x - 1.4 + q * 0.9, H + 0.9, z, 0.6, 0.3 + rnd() * 0.15, 0.6, [0xd9402c, 0xf2a21f, 0x6ab04c, 0xb455e0][q]); // Ware
+    const x = cx - 6.5 + k * 6.5, z = cz - 4.5 + r * 8, idx = k + r * 3, kind = idx % 4, back = r === 0 ? -1 : 1; // back: Richtung der Rückwand
+    Y(x, H, z, 3.6, 0.9, 1.6, 0x8a6a48); // Tresen
+    for (let q = 0; q < 6; q++) Y(x - 1.5 + q * 0.6, H + 0.05, z - back * 0.81, 0.5, 0.7, 0.02, 0x74563a); // Bretter an der Kundenfront
+    Y(x, H + 0.9, z, 3.8, 0.06, 1.8, 0xa98660); // Platte
+    for (const [dx, dz] of [[-1.7, -0.7], [1.7, -0.7], [-1.7, 0.7], [1.7, 0.7]]) Y(x + dx, H, z + dz, 0.1, 2.4, 0.1, 0xd8d4c8, 'cyl');
+    data.awnings.push({ x, z, w: 3.9, d: 2.2, y: H + 2.4, color: cols[(idx + Math.floor(rnd() * 5)) % cols.length] });
+    for (let q = 0; q < 2; q++) Y(x - 1 + q * 1.4, H, z + back * 0.55, 0.9, 0.5, 0.6, 0x9a7a52); // Kisten hinter dem Tresen
+    Y(x + 0.2, H + 0.5, z + back * 0.55, 0.9, 0.45, 0.6, 0xa98660);
+    for (let q = 0; q < 4; q++) { // Ware: Körbe, Eimer, Kisten je Standart
+      const wx = x - 1.35 + q * 0.9, wz = z - back * 0.1;
+      if (kind === 0) { Y(wx, H + 0.96, wz, 0.7, 0.18, 0.7, 0x8a6a3a, 'cyl'); Y(wx, H + 1.08, wz, 0.7, 0.3, 0.6, fruit[q], 'bush'); }
+      else if (kind === 1) { Y(wx, H + 0.96, wz, 0.5, 0.35, 0.5, 0x6a8fb0, 'cyl'); Y(wx, H + 1.18, wz, 0.65, 0.5, 0.6, [0xe0507a, 0xf2c200, 0xffffff, 0xb455e0][q], 'bush'); }
+      else if (kind === 2) { Y(wx, H + 0.96, wz, 0.7, 0.2, 0.6, 0x9a7a52); Y(wx, H + 1.1, wz, 0.62, 0.3, 0.52, [0xc9302c, 0x6ab04c, 0xe07a1f, 0x8a4a9a][q], 'bush'); }
+      else { Y(wx, H + 0.96, wz, 0.7, 0.14, 0.5, 0xf0e4c8); Y(wx, H + 1.1, wz, 0.55, 0.2, 0.3, [0xc89a5a, 0xe0b878, 0xf2d27a, 0xb88a4a][q], 'round'); }
+    }
     for (const dx of [-1.2, 0, 1.2]) data.colliders.push({ x: x + dx, z, r: 0.9, h: 2.4 });
     (data.stalls ??= []).push({ x, z });
+    data.labels.push({ x, y: H + 2.15, z: z - 1.15, ry: Math.PI, w: 1.6, h: 0.3, text: NAMES[kind], style: 'poster' });
+    data.labels.push({ x, y: H + 2.15, z: z + 1.15, ry: 0, w: 1.6, h: 0.3, text: NAMES[kind], style: 'poster' });
+    for (let q = -1; q <= 1; q++) data.glows.push({ x: x + q * 1.4, y: H + 2.32, z: z + back * -1.05, w: 0.14, h: 0.14, d: 0.14, color: 0xffe2a0 }); // Lichterkette an der Kundenseite
   }
+  // Eingangsmast mit Schild, Kisten und Karre, Mülleimer, Brunnenschale in der Gasse
   P(c, cx + size / 2 - 2, H, cz + size / 2 - 2, 0.12, 3.2, 0.12, 0x666666);
   label(c, cx, H + 3.8, cz + size / 2 - 0.2, 0, 7, 'MARKT');
-  for (let k = 0; k < 4; k++) P(c, cx - 8 + k * 5, H, cz + size / 2 - 2, 0.8, 0.6, 0.8, 0x9a7a52); // Kisten
+  for (let k = 0; k < 4; k++) Y(cx - 8 + k * 5, H, cz + size / 2 - 2, 0.8, 0.6, 0.8, 0x9a7a52); // Kisten
+  Y(cx + 10, H + 0.35, cz + size / 2 - 2, 1.2, 0.08, 0.7, 0x74563a); Y(cx + 10, H + 0.43, cz + size / 2 - 2, 1.0, 0.3, 0.6, 0x6ab04c, 'bush'); // Karre mit Kohl
+  for (const wx of [9.6, 10.4]) Y(cx + wx, H, cz + size / 2 - 2, 0.1, 0.35, 0.35, 0x2a2c30, 'cyl');
+  Y(cx - size / 2 + 2, H, cz + size / 2 - 2, 0.5, 0.9, 0.5, 0x2f4a3a, 'cyl');
+  data.colliders.push({ x: cx - size / 2 + 2, z: cz + size / 2 - 2, r: 0.28, h: 0.9 });
 }
 
 /** Krankenhaus: weißer Block mit rotem Kreuz, Landeplatz. Belegt einen ganzen Block. */
@@ -725,18 +750,39 @@ export function addPrison(data: ChunkData, cx: number, cz: number, block: number
   mark(c, cx, cz, true, 'prison');
 }
 
-/** Mini-Kreisverkehr: überfahrbare Mittelinsel mit Ring und Bepflanzung (ohne Kollision, damit der Verkehr nicht hängt). */
-export function addRoundabout(data: ChunkData, x: number, z: number, rnd: () => number) {
-  const c: Ctx = { data, rnd };
-  const ring = (r: number, h: number, y: number, color: number) => { // Achteck aus zwei Kästen angenähert
-    P(c, x, y, z, r * 2, h, r * 0.83 * 2, color); P(c, x, y, z, r * 0.83 * 2, h, r * 2, color);
-  };
-  ring(4.2, 0.03, 0.02, 0xe8e8e0);
-  ring(3.6, 0.05, 0.02, 0x6a6e74);
-  ring(2.6, 0.1, 0.02, 0xa9a49a);
-  ring(2.2, 0.14, 0.02, 0x5f9a4a);
+const SIDEWALK = 0.25; // wie SIDEWALK_H in city.ts
+/** Eckmasten einer Kreuzung: je Zufahrt ein Mast rechts der Fahrbahn, Schild zeigt dem Verkehr entgegen (Rechtsverkehr). `dx`/`dz` = Fahrtrichtung der Zufahrt. */
+export const CORNER_APPROACH = [
+  { sx: 1, sz: -1, ry: Math.PI / 2, dx: -1, dz: 0 }, { sx: -1, sz: 1, ry: -Math.PI / 2, dx: 1, dz: 0 },
+  { sx: 1, sz: 1, ry: 0, dx: 0, dz: -1 }, { sx: -1, sz: -1, ry: Math.PI, dx: 0, dz: 1 },
+] as const;
+type CornerK = typeof CORNER_APPROACH[number];
+export function cornerSign(data: ChunkData, x: number, z: number, k: CornerK, plates: readonly (readonly [import('../render/labels').LabelStyle, string, number])[], inside: (x: number, z: number) => boolean) {
+  const alongX = k.ry !== 0 && k.ry !== Math.PI;
+  const px = x + k.sx * (alongX ? 7.5 : 8.7), pz = z + k.sz * (alongX ? 8.7 : 7.5);
+  if (!inside(px, pz)) return;
+  const n0 = data.props.length, sign = data.colliders.length;
+  data.props.push({ x: px, y: SIDEWALK, z: pz, w: 0.09, h: 3.1, d: 0.09, color: 0x6a7077, shape: 'cyl' });
+  data.colliders.push({ x: px, z: pz, r: 0.1, h: 3.1, br: [n0, n0 + 1], soft: 'sign', plate: [0xe9ecef, 0.8, 0.8], sign });
+  const lx = px + Math.sin(k.ry) * 0.07, lz = pz + Math.cos(k.ry) * 0.07; // Tafeln vor dem Mast
+  for (const [style, text, h] of plates) data.labels.push({ x: lx, y: SIDEWALK + h, z: lz, ry: k.ry, w: 0.8, h: 0.8, text, style, sign });
+}
+
+/**
+ * Mini-Kreisverkehr: überfahrbare Mittelinsel (ohne Kollision, damit der Verkehr nicht hängt) mit weißem Randring, gepflastertem
+ * Überfahrstreifen, Bordstein, Rasen, Blumenring und Baum; an vier Eckmasten Kreisverkehrs- und Vorfahrtschild für jede Zufahrt.
+ */
+export function addRoundabout(data: ChunkData, x: number, z: number, _rnd: () => number) {
+  const cyl = (dia: number, h: number, y: number, color: number) => data.props.push({ x, y, z, w: dia, h, d: dia, color, shape: 'cyl' });
+  cyl(9.4, 0.02, 0.02, 0xe8e8e0); // weißer Randring
+  cyl(8.8, 0.03, 0.02, 0x4a4d52); // Fahrbahn
+  cyl(7.0, 0.05, 0.02, 0x8d8a82); // gepflasterter Überfahrstreifen
+  cyl(6.2, 0.06, 0.02, 0x5a5e64); // Rinne
+  cyl(5.4, 0.13, 0.02, 0xc2beb4); // Bordstein
+  cyl(4.9, 0.17, 0.02, 0x5f9a4a); // Rasen
   data.trees.push({ x, z, s: 0.9, kind: 1 });
-  for (let k = 0; k < 4; k++) P(c, x + Math.cos(k * 1.571) * 1.4, 0.1, z + Math.sin(k * 1.571) * 1.4, 0.5, 0.35, 0.5, [0xe0507a, 0xf2c200, 0xffffff, 0xb455e0][k]);
+  const flowers = [0xe0507a, 0xf2c200, 0xffffff, 0xb455e0, 0xff8a2a, 0xe0507a];
+  flowers.forEach((col, k) => { const a = k * Math.PI / 3 + 0.3; data.props.push({ x: x + Math.cos(a) * 1.7, y: 0.1, z: z + Math.sin(a) * 1.7, w: 0.75, h: 0.5, d: 0.7, color: col, shape: 'bush' }); });
 }
 
 /**
