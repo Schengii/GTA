@@ -1,28 +1,28 @@
-# HANDOFF (Stand 2026-12-19, Branch `main`, nichts gepusht)
+# HANDOFF (Stand 2026-12-20, Branch `main`, gepusht)
 
 ## Ziel
-Verkehr: alle Fahrzeuge fahren vorausschauend und in der Spur (umgesetzt). Davor: Stadt und Fahrzeuge optisch verbessern, ohne Dreiecks-, Bundle- und Bildraten-Budget zu sprengen.
+Stadt, Fahrzeuge und Anzeige optisch verbessern, ohne Dreiecks-, Bundle- und Bildraten-Budget zu sprengen.
 
 ## Erledigt
-- `6adb16f` Nutzfahrzeuge und Militär in neuer Autografik, `7d417fe` Parks, Bäume, Straßen, Fahrzeug-Fernstufe.
-- `9ea6923` Nacht auf Straßenhöhe (`world/nightSpots.ts`, `world/nightScene.ts`), ganzzahliges Rauschen gegen harte Kanten.
-- `fc5288b` Innenhöfe (`world/courtyards.ts`, `world/yardDetail.ts`), Rückfassaden im Shader, Sondergrundstücke je Viertelchunk (`world/lotScene.ts`), feste Bauart je Haus.
-- Verkehrs-Umbau (`traffic/trafficAI.ts`, `lanePath.ts`, `obstacleAvoid.ts`, `rightOfWay.ts`, `autodrive.ts` `laneAim`, `countryTraffic.ts`; Details in `CLAUDE.md` unter Fahr-KI).
-- Stand der Innenhöfe: 1440 Vitest-Tests, Typen, Build und rund 60 Browsertests grün; die Browsertests liefen vor der letzten Beschleunigung von `courtyards.ts` (Lagen danach identisch).
+- `9ea6923` Nacht, `fc5288b` Innenhöfe, `68b8ab7`/`3f7187e` Verkehr (Details in `CLAUDE.md`).
+- Hochhausfassaden (`src/render/materials.ts`), HUD mit Tacho (`src/ui/hud.ts`, `index.html`, `src/main.ts`), Messskript `scripts/fps-vergleich.mjs`, Ansichten 50 bis 54 in `scripts/grafik-bilder.mjs`.
+- Browsertests: `perf` und `leak` grün. Gesamtlauf mit zwei Arbeitern kurz vor Schluss wegen Speichermangel abgebrochen; bis dahin nur ein Fehlschlag (`umfahren`, einzeln sechsmal grün). Die danach fehlenden Dateien einzeln grün.
+
+## Messwerte
+- Bildrate im Wechsel gemessen (Akkubetrieb, 1280 x 720, Stufe hoch): Fassaden gegen `f4b7e0b` am Boden -3 %, nah am Hochhaus -2 bis +3 %, von oben nachts -7 bis +4 %. Gegen `9ea6923` (vor Innenhöfen und Verkehr): Boden +1 %, Hochhaus -4 %, von oben nachts -12 %. HUD noch nicht enthalten.
+- Dreiecke: Stadt 488k von 510k, `unfallort` 596k von 640k. Startbundle siehe `npm run size`, Budget 900 kB.
 
 ## Entscheidungen
-- Dreiecks-Budgets in `e2e/perf.e2e.ts` nicht anheben; Neues im Shader oder in kleinen, nachgeladenen Netzen.
-- Bauart und Ladeneinheiten über `lattice` statt `hash21`; einige Häuser sehen dadurch dauerhaft anders aus.
-- Hofregel `facesYard` (`courtyards.ts`) und `yardFace` (`render/materials.ts`) immer gemeinsam ändern.
+- Dreiecks-Budgets nicht anheben; Neues im Shader oder in kleinen, nachgeladenen Netzen.
+- Bauart und Ladeneinheiten über `lattice` statt `hash21`; Hofregel `facesYard` und `yardFace` immer gemeinsam ändern.
 
 ## Offene Punkte
-- Bildrate der Innenhöfe unbekannt: Messung unbrauchbar, weil der Rechner ausgelastet war. Nacht-Runde kostete nachts 4 bis 5 %.
-- Budgets knapp: Stadt 484k von 510k Dreiecken, `unfallort` 630k von 640k (schwankt, kann vereinzelt reißen), Startbundle 873 von 900 kB.
-- Gesamtlauf aller Browsertests auf dem aktuellen Stand und Messung auf schwachem Grafikchip fehlen.
-- Farbiger Reklameschein auf nasser Fahrbahn nicht gezielt auf Bildern geprüft.
-- Verkehr: Linienbusse stehen gelegentlich länger in der Schlange (Haltestellen mit mehreren Linien, z. B. −9/192).
-- Älter: Ankunftszeiten der Busse bei Stau ungenau; Schräglage des Rettungshubschraubers nur rechnerisch geprüft (`traffic/rescueHeli.ts`).
+- Messung auf schwachem Grafikchip fehlt.
+- Browsertests lokal nur mit einem Arbeiter laufen lassen (16 GB RAM reichen neben der IDE nicht für zwei).
+- `e2e/umfahren.e2e.ts` wackelt unter Last.
+- Farbiger Reklameschein auf nasser Fahrbahn nicht gezielt geprüft.
+- Linienbusse stehen gelegentlich länger in der Schlange (z. B. −9/192); Ankunftszeiten bei Stau ungenau.
+- Schräglage des Rettungshubschraubers nur rechnerisch geprüft (`traffic/rescueHeli.ts`).
 
 ## Nächster Schritt
-1. Bildrate auf ruhigem Rechner im Wechsel gegen `9ea6923` messen (`scripts/fps-messung.mjs`).
-2. Vorgeschlagen, noch nicht freigegeben: Hochhausfassaden in `patchBuildingMaterial` (`src/render/materials.ts`), danach HUD.
+Vorschlag: Nachtansicht von oben beschleunigen (Innenhöfe und Dächer in `world/lotScene.ts`), danach Minikarte und Menüs an das neue HUD angleichen.

@@ -3,6 +3,7 @@ import { frameSteps } from './timestep';
 import { createFaultGuard, isOwnError, retryLoad, type FaultView } from './faultGuard';
 import { createPlayerFire } from './combat/playerFire';
 import { createFuel } from './gameplay/fuel';
+import { createHud, dialTop } from './ui/hud';
 import * as THREE from 'three';
 import { ChunkManager, sampleChunkMeshes, setLampNight, setStreetPower } from './world/chunkManager';
 import { BLOCK, ROAD, PRISON_BLOCK, groundHeight, deckNear, CHUNK_SIZE } from './world/city';
@@ -780,17 +781,12 @@ let wasReloading = false;
 let bannerT = 0;
 
 // HUD
-const starsEl = document.getElementById('stars')!;
-const moneyEl = document.getElementById('money')!;
-const hpEl = document.getElementById('hp')!;
+const hud = createHud((id) => document.getElementById(id)!);
 const bannerEl = document.getElementById('banner')!;
 const missionEl = document.getElementById('mission')!;
 const storyEl = document.getElementById('story')!;
 const dialogEl = document.getElementById('dialog')!;
 const shopEl = document.getElementById('shop')!;
-const armorEl = document.getElementById('armor')!;
-const lvlTxtEl = document.getElementById('lvltxt')!;
-const lvlFillEl = document.getElementById('lvlfill')!;
 const dialogWho = document.getElementById('dialogWho')!;
 const dialogText = document.getElementById('dialogText')!;
 const radioEl = document.getElementById('radio')!;
@@ -868,7 +864,6 @@ pedestrians.onSighting.push((x, z) => { // Passant hat den Gesuchten gesehen: Po
 });
 pedestrians.onHit.push((v) => { if (v === driving && wanted.offense(1.5, { x: v.x, z: v.z, r: 40 }) === 'police') { wanted.atLeast(8); wanted.markLethal(); } });
 pedestrians.onAttack.push((dmg) => { if (!driving && !interior) { stats.damage(dmg, 0.3); hurtEl.style.opacity = '1'; hurtT = 0.3; sfx.crash(4); } });
-const speedEl = document.getElementById('speed')!;
 const hintEl = document.getElementById('hint')!;
 
 /** Controller; wird nach den Menüs angelegt. */
@@ -1567,7 +1562,7 @@ const EXIT_SPEED = 6;
 function gearLabel(v: Vehicle) {
   const gb = v.gearbox;
   if (!gb || gb.profile.gears <= 1) return '';
-  return v.forwardSpeed < -0.5 ? ' · R' : ` · ${gb.gear}. Gang`;
+  return v.forwardSpeed < -0.5 ? 'R' : String(gb.gear);
 }
 
 function updateDriving(dt: number, v: Vehicle) {
@@ -2780,7 +2775,6 @@ function updatePolice(dt: number, px: number, pz: number) {
 /** Anzeige: Sterne, Minikarte, Geld, Leben, Level. */
 function updateHud(dt: number, px: number, pz: number) {
   weaponMenu.update();
-  starsEl.innerHTML = '★'.repeat(wanted.stars) + `<span class="off">${'★'.repeat(5 - wanted.stars)}</span>` + (police.searching ? ' <span class="srch">POLIZEI SUCHT</span>' : '');
   storyEl.style.display = missionEl.style.display = interior ? 'none' : '';
   minimap.visible = !interior;
   if (!interior) {
@@ -2788,12 +2782,8 @@ function updateHud(dt: number, px: number, pz: number) {
     if (waypoint && Math.hypot(waypoint.x - px, waypoint.z - pz) < 18) { waypoint = null; banner('ZIEL ERREICHT'); }
     minimap.draw({ px, pz, yaw, dots, targets: withWaypoint(), route: navRoute(dt, px, pz), zone: police.searching && police.lastSeen ? { x: police.lastSeen.x, z: police.lastSeen.z, r: 90 } : null });
   }
-  moneyEl.textContent = money(stats.money);
-  armorEl.style.width = `${stats.armor}%`;
-  hpEl.style.width = `${(stats.health / stats.maxHealth) * 100}%`;
   const li = levelInfo(progress.xp);
-  lvlTxtEl.textContent = li.need ? `Level ${li.level} · ${li.into}/${li.need} XP` : `Level ${li.level} (Höchststufe)`;
-  lvlFillEl.style.width = `${li.fraction * 100}%`;
+  hud.stats(dt, { stars: wanted.stars, searching: police.searching, money: stats.money, health: stats.health, maxHealth: stats.maxHealth, armor: stats.armor, level: li.level, into: li.into, need: li.need, fraction: li.fraction });
   if (bannerT > 0 && (bannerT -= dt) <= 0) bannerEl.style.opacity = '0';
 }
 
@@ -2818,7 +2808,6 @@ function updateGameplay(dt: number) {
 }
 
 const skyUniforms = (sky.material as THREE.ShaderMaterial).uniforms;
-const clockEl = document.getElementById('clock')!;
 const placeEl = document.getElementById('place')!;
 const updatePlace = createPlaceLabel(placeEl);
 // Gebiets-Himmel: weich zur Zielstimmung blenden (Tönung, Nebelweite)
@@ -2892,7 +2881,7 @@ function applyAtmosphere() {
   postFx?.mood(interior ? 0.3 : a.night, r);
   postFx?.sun(sd, interior ? BLACK : skyUniforms.sunColor.value);
   stars.position.copy(camera.position);
-  clockEl.textContent = formatClock(timeOfDay);
+  hud.clock(formatClock(timeOfDay));
   updatePlace(driving ? driving.x : player.position.x, driving ? driving.z : player.position.z, !!interior);
 }
 
@@ -3042,7 +3031,7 @@ function update(dt: number) {
   updateGameplay(dt);
   radio.setActive(!!driving);
   radioEl.style.opacity = driving ? '1' : '0';
-  speedEl.textContent = driving ? `${Math.round(Math.abs(driving.forwardSpeed) * 3.6)} km/h${gearLabel(driving)} · Tank ${Math.round(driving.fuel)} %` : '';
+  hud.drive(driving && { kmh: Math.abs(driving.forwardSpeed) * 3.6, top: dialTop(driving.spec.maxSpeed), gear: gearLabel(driving), rpm: driving.gearbox?.rpm ?? 0, fuel: driving.fuel });
   city.update(player.position.x, player.position.z);
   bridgeArches.update(player.position.x, player.position.z);
   updateSiteDecor(player.position.x, player.position.z, dt);

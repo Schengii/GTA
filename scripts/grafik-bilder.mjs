@@ -53,6 +53,11 @@ const VIEWS = [
   { name: '47-tonnen-nacht', t: 0.9, rain: 0, cam: [985, 4, 1145], at: [985, 3, 1250], wild: true },
   { name: '48-duene', t: 0.7, rain: 0, cam: [2300, 5, 640], at: [2162, 12, 574], wild: true },
   { name: '49-kiosk', t: 0.5, rain: 0, cam: [1972, 2, 304], at: [1984, 2, 282], wild: true },
+  { name: '50-hochhaus-strasse', t: 0.45, rain: 0, cam: [55, 1.8, -60], at: [92, 50, -88] },
+  { name: '51-hochhaus-mitte', t: 0.45, rain: 0, cam: [55, 48, -60], at: [88, 46, -88] },
+  { name: '52-hochhaus-reihe', t: 0.6, rain: 0, cam: [-10, 70, -70], at: [40, 40, 10] },
+  { name: '53-hochhaus-nacht', t: 0.85, rain: 0, cam: [55, 48, -60], at: [88, 46, -88] },
+  { name: '54-hochhaus-reihe-nacht', t: 0.85, rain: 0, cam: [-10, 70, -70], at: [40, 40, 10] },
   { name: '08-wueste', t: 0.45, rain: 0, cam: [2000, 6, 60], at: [2100, 0, 120], wild: true },
 ];
 

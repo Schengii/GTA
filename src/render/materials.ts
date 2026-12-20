@@ -410,11 +410,12 @@ export function patchGloss<M extends THREE.MeshPhongMaterial>(mat: M, f0: number
 /**
  * Fassaden je Gebäude (Mitte und Maße aus der Instanzmatrix): Fenster sind an den Gebäudekanten ausgerichtet (Eckpfeiler,
  * gleich breite Achsen), der Stil hängt von Höhe und einem Zufallswert je Gebäude ab:
- * 0 Glasfassade (Bürohochhaus), 1 Wohnhaus mit Balkonen, 2 Altbau mit Gesimsen und hohen Fenstern, 3 Backstein mit Sprossenfenstern.
+ * 0 Glasfassade (Bürohochhaus; Bauart `tk`: 0 Fensterbänder, 1 Vorhangfassade ganz aus Glas, 2 senkrechte Pfeiler, 3 Steinraster mit
+ * tiefen Fenstern; Technikgeschosse mit Lamellen, nachts teils beleuchtete Krone), 1 Wohnhaus mit Loggien, 2 Altbau mit Gesimsen und hohen Fenstern, 3 Backstein mit Sprossenfenstern.
  * Erdgeschoss mit Schaufenstern, Attika am Dach, Schmutzverlauf unten. Nachts leuchten einzelne Fenster.
  */
 export function patchBuildingMaterial(mat: THREE.MeshLambertMaterial) {
-  const base = patch(mat, 'gta-building-4', /* glsl */ `
+  const base = patch(mat, 'gta-building-5', /* glsl */ `
     {
       vec3 pdx = dFdx(vWPos), pdy = dFdy(vWPos); // außerhalb der Verzweigungen, für die Schrift der Ladenschilder
       vec3 n = normalize(vWN);
@@ -456,13 +457,17 @@ export function patchBuildingMaterial(mat: THREE.MeshLambertMaterial) {
         float y = vWPos.y - 0.25;
         float seed = houseSeed(vBC.xz);
         int style = houseStyle(top, seed);
-        float bay = style == 0 ? 1.6 : style == 1 ? 3.1 : style == 2 ? 2.7 : 3.8;
+        int tk = style == 0 ? int(houseSeed(vBC.xz + 31.0) * 3.999) : -1; // Bauart des Büroturms
+        float bay = style == 0 ? (tk == 3 ? 3.2 : 1.6) : style == 1 ? 3.1 : style == 2 ? 2.7 : 3.8;
         float flH = style == 0 ? 3.6 : style == 1 ? 3.0 : style == 2 ? 3.7 : 4.0;
         bool named = abs(vBC.y - 0.254) < 0.002; // Kennung aus buildChunk (SHOP_ROW_Y): gewöhnliches Haus mit Ladenzeile
         float ground = style == 1 && !named ? 3.3 : 4.2;
-        float ww = style == 0 ? 0.94 : style == 1 ? 0.48 : style == 2 ? 0.42 : 0.62;
-        float wh = style == 0 ? 0.7 : style == 1 ? 0.5 : style == 2 ? 0.6 : 0.52;
-        float margin = style == 0 ? 0.3 : 0.7;
+        // Geschosse gehen bis zur Attika glatt auf, sonst schneidet die Dachkante Fenster an
+        float lastRow = max(1.0, floor((top - (style == 0 ? 0.85 : 1.15) - ground) / flH + 0.5));
+        flH = clamp((top - (style == 0 ? 0.85 : 1.15) - ground) / lastRow, flH * 0.75, flH * 1.34);
+        float ww = style == 0 ? (tk == 2 ? 0.66 : tk == 3 ? 0.76 : 0.94) : style == 1 ? 0.48 : style == 2 ? 0.42 : 0.62;
+        float wh = style == 0 ? (tk == 1 ? 0.78 : tk == 2 ? 0.76 : tk == 3 ? 0.62 : 0.7) : style == 1 ? 0.5 : style == 2 ? 0.6 : 0.52;
+        float margin = style == 0 && tk != 3 ? 0.3 : 0.7, rg = tk == 3 ? 2.0 : 3.0; // rg: Fensterachsen je Büro
         float span = max(fw - 2.0 * margin, 0.5);
         float nb = max(1.0, floor(span / bay));
         float bw = span / nb, loc = along - margin;
@@ -476,7 +481,7 @@ export function patchBuildingMaterial(mat: THREE.MeshLambertMaterial) {
         float fade = smoothstep(110.0, 260.0, d), kn = 1.0 - fade;
         vec2 id = vec2(bayId + floor(fc * 3.1), row + floor(top));
         // Büros fassen drei Scheiben zu einem Raum zusammen (Licht und Einrichtung gelten je Raum)
-        float hw = hash21((style == 0 && !shop ? vec2(floor(bayId / 3.0) + floor(fc * 3.1), id.y) : id) + floor(vBC.xz));
+        float hw = hash21((style == 0 && !shop ? vec2(floor(bayId / rg) + floor(fc * 3.1), id.y) : id) + floor(vBC.xz));
 
         vec3 base = diffuseColor.rgb;
         if (style == 3) base = mix(base, vec3(0.55, 0.28, 0.2), 0.75);
@@ -497,29 +502,78 @@ export function patchBuildingMaterial(mat: THREE.MeshLambertMaterial) {
         float streak = streakCol * (0.5 + 0.5 * vnoise(vec2(along * 3.0, y * 0.35))) * (style == 0 ? 0.3 : 1.0);
         wall *= (0.9 + 0.14 * stain) * (1.0 - 0.1 * streak * kn);
         wall *= 1.0 - 0.12 * smoothstep(top - 3.0, top, y) * streakCol; // Schmutz läuft von der Attika herab
-        float win = 0.0, inner = 0.0, frame = 0.0;
-        if (!corner && !attic) {
+        float win = 0.0, inner = 0.0, frame = 0.0, sheen = 0.0, caveG = 1.0; // sheen: spiegelnde Brüstung ohne Raum dahinter, caveG: Schatten des Sturzes auf der Scheibe
+        // Technikgeschosse: oberstes Geschoss, bei sehr hohen Türmen eines auf halber Höhe
+        bool mech = style == 0 && !shop && top > 30.0 && (row >= lastRow || (lastRow > 17.0 && row == floor(lastRow * 0.55)));
+        bool loggia = style == 1 && !shop && hash21(vec2(bayId, floor(fc))) < 0.35;
+        if (mech && !attic) {
+          float slat = smoothstep(0.0, 0.7, fract(y / 0.3)), post = step(abs(fx - 0.5), 0.46);
+          wall = mix(base * 0.55, mix(base * 0.8, base * (0.3 + 0.4 * slat) + 0.03, post), kn);
+        } else if (!corner && !attic) {
           if (shop) {
             float sw = style == 0 ? 0.47 : 0.42;
             win = step(abs(fx - 0.5), sw) * step(0.1, fy) * step(fy, 0.76);
             inner = step(abs(fx - 0.5), sw - 0.03) * step(0.13, fy) * step(fy, 0.73);
           } else {
             float y0 = 0.5 - wh * 0.5 + 0.06, y1 = 0.5 + wh * 0.5 + 0.06;
-            win = step(abs(fx - 0.5), ww * 0.5 + 0.03) * step(y0 - 0.03, fy) * step(fy, y1 + 0.03);
-            inner = step(abs(fx - 0.5), ww * 0.5) * step(y0, fy) * step(fy, y1);
+            // Laibung: Die Scheibe sitzt hinter der Wand. Der Blickstrahl trifft Seite, Sturz oder Bank der Öffnung, sonst verschiebt er Scheibe und Raum
+            float sunk = loggia ? 1.25 : tk == 3 ? 0.42 : tk == 2 ? 0.34 : style == 0 ? 0.0 : 0.17;
+            sunk *= 1.0 - smoothstep(70.0, 125.0, d);
+            vec2 hole = loggia ? vec2(0.46, 0.0) : vec2(ww * 0.5 + 0.03, 0.0);
+            float h0 = loggia ? 0.05 : y0 - 0.03, h1 = loggia ? 0.94 : y1 + 0.03;
+            bool open = abs(fx - 0.5) < hole.x && (tk == 2 || (fy > h0 && fy < h1));
+            float cave = 1.0; // Schatten in der Öffnung
+            bool rail = loggia && fy < 0.36; // Brüstung: verputzt, Milchglas oder Stäbe
+            if (rail && open && seed > 0.35 && seed < 0.7) rail = fy > 0.335 || fract(along / 0.13) < 0.2 * kn;
+            if (open && !rail) {
+              vec3 I = vWPos - cameraPosition;
+              vec2 q = vec2(fx, fy) + sunk * vec2(xf ? I.z : I.x, I.y) / max(dot(I, -n), 0.05) / vec2(bw, flH);
+              if (abs(q.x - 0.5) > hole.x) { open = false; wall *= loggia ? 0.62 : 0.7; }
+              else if (tk != 2 && q.y > h1) { open = false; wall *= loggia ? 0.5 : 0.48; }
+              else if (tk != 2 && q.y < h0) { open = false; wall = loggia ? vec3(0.3, 0.29, 0.28) : min(wall * 1.16, vec3(1.0)); }
+              else {
+                fx = q.x;
+                if (tk != 2) fy = q.y; // Pfeilerfassade: nur seitlich, sonst wandert die Brüstung ins Nachbargeschoss
+                cave = mix(1.0, loggia ? 0.6 : 0.72, smoothstep(0.35, 1.0, (fy - h0) / (h1 - h0)) * (loggia ? 1.0 : 0.8));
+                if (loggia) { ww = 0.66; y0 = 0.08; y1 = 0.78; }
+              }
+            } else open = false;
+            if (open || style == 0 && tk < 2) {
+              win = step(abs(fx - 0.5), ww * 0.5 + 0.03) * step(y0 - 0.03, fy) * step(fy, y1 + 0.03);
+              inner = step(abs(fx - 0.5), ww * 0.5) * step(y0, fy) * step(fy, y1);
+              if (loggia) inner *= step(0.02, abs(fx - 0.5)); // zweiflügelige Tür
+            }
             if (style == 3) inner *= 1.0 - max(step(abs(fract((fx - 0.5) / (ww / 3.0) + 0.5) - 0.5), 0.04), step(abs(fract((fy - y0) / (wh / 2.0)) - 0.5), 0.47) - step(abs(fract((fy - y0) / (wh / 2.0)) - 0.5), 0.45)) * kn; // Sprossen
             if (style == 2) { // Altbau: Gesims je Geschoss, Fensterverdachung
               wall = mix(wall, min(wall * 1.18 + 0.03, vec3(1.0)), step(fy, 0.07) * kn);
               wall = mix(wall, min(wall * 1.25, vec3(1.0)), step(abs(fx - 0.5), ww * 0.5 + 0.08) * step(y1 + 0.04, fy) * step(fy, y1 + 0.09) * kn);
             }
-            if (style == 1 && hash21(vec2(bayId, floor(fc))) < 0.35 && row > 0.0) { // Balkon: Platte und Brüstung
-              float bal = step(abs(fx - 0.5), 0.46) * step(fy, 0.36);
-              wall = mix(wall, wall * 0.62, bal * kn);
-              wall = mix(wall, min(wall * 1.4, vec3(1.0)), bal * step(fy, 0.05) * kn);
+            float post = 0.0; // Pfosten der Glasfassaden, über die Pixelbreite gemittelt (sonst Punktmuster bei flachem Blick)
+            if (style == 0 && tk < 2) {
+              float pw = max(xf ? abs(pdx.z) + abs(pdy.z) : abs(pdx.x) + abs(pdy.x), 1e-4) / bw, xa = loc / bw - pw * 0.5, xb = xa + pw;
+              post = ((floor(xb) - floor(xa)) * 0.06 + min(fract(xb), 0.03) + max(fract(xb) - 0.97, 0.0) - min(fract(xa), 0.03) - max(fract(xa) - 0.97, 0.0)) / pw;
+              inner = step(y0, fy) * step(fy, y1) * (1.0 - clamp(post, 0.0, 1.0));
             }
-            if (style == 0) { // Glasfassade: Brüstungsband dunkel, Pfosten
-              wall = mix(base * 0.55, base * 0.4, step(fy, 0.12));
+            if (loggia) {
+              if (rail) {
+                bool milk = seed >= 0.7;
+                wall = mix(wall, fy < 0.05 ? min(wall * 1.3, vec3(1.0)) : milk ? vec3(0.42, 0.52, 0.54) : seed <= 0.35 ? wall * 1.12 : vec3(0.16, 0.17, 0.18), kn);
+                wall *= 1.0 - 0.45 * kn * step(0.335, fy) * step(fy, 0.36); // Handlauf
+                if (milk && fy > 0.05) sheen = 0.6 * kn;
+              } else if (open) wall *= cave;
             }
+            if (tk == 0) wall = mix(base * 0.55, base * 0.4, step(fy, 0.12)); // Brüstungsband dunkel, Pfosten
+            else if (tk == 1) { // Brüstung aus getöntem Glas, schmale helle Profile
+              vec3 pane = (seed < 0.2 ? vec3(0.1, 0.17, 0.18) : seed < 0.4 ? vec3(0.17, 0.14, 0.1) : vec3(0.09, 0.13, 0.19)) * (0.85 + 0.3 * hash21(id + 31.0));
+              float prof = fy < 0.025 || abs(fy - y0 + 0.015) < 0.012 ? 1.0 : clamp(post, 0.0, 1.0);
+              wall = mix(pane, min(base * 0.8 + 0.12, vec3(1.0)), prof * kn);
+              sheen = 0.9 * kn * (1.0 - prof);
+              frame = 0.0;
+            } else if (tk == 2) { // Pfeiler: gerundet, dazwischen dunkle Brüstung
+              float u = (abs(fx - 0.5) - hole.x) / (0.5 - hole.x);
+              wall = mix(base * 0.8, open ? base * 0.36 : wall * (0.82 + 0.3 * clamp(u, 0.0, 1.0)), kn);
+            } else if (tk == 3) wall *= 1.0 - 0.3 * kn * (1.0 - step(0.012, fy) * step(abs(fx - 0.5), 0.494)); // Plattenfuge
+            if (open && !loggia && tk != 1) caveG = cave;
           }
           frame = win - inner;
         }
@@ -552,9 +606,8 @@ export function patchBuildingMaterial(mat: THREE.MeshLambertMaterial) {
         // Klimagerät unter dem Fenster, Fallrohr an der Hauskante
         if (nw > 0.0 && !shop && !attic && !corner && (style == 1 || style == 3) && win < 0.5) {
           float ac = hash21(id * 1.7 + 5.0);
-          bool balcony = style == 1 && hash21(vec2(bayId, floor(fc))) < 0.35;
           vec2 q = vec2((fx - 0.5) * bw - 0.25, fy * flH - (style == 1 ? 0.5 : 0.72));
-          if (ac < 0.13 && !balcony && abs(q.x) < 0.43 && q.y > -0.5 && q.y < 0.28) {
+          if (ac < 0.13 && !loggia && abs(q.x) < 0.43 && q.y > -0.5 && q.y < 0.28) {
             if (q.y > -0.28) {
               float fan = length(q - vec2(0.12, 0.0));
               vec3 box = vec3(0.6, 0.6, 0.57) * (0.82 + 0.3 * smoothstep(-0.28, 0.28, q.y));
@@ -573,7 +626,7 @@ export function patchBuildingMaterial(mat: THREE.MeshLambertMaterial) {
         // Glas: Himmel spiegelt oben, unten dunkler; einzelne Fenster mit Vorhang oder Jalousie
         vec3 sky = style == 0 ? vec3(0.42, 0.58, 0.68) : vec3(0.5, 0.62, 0.72);
         vec3 glass = mix(vec3(0.1, 0.15, 0.21), sky, fy * 0.8 + 0.1);
-        if (style == 0) glass = mix(glass, seed < 0.2 ? vec3(0.25, 0.42, 0.45) : seed < 0.4 ? vec3(0.42, 0.34, 0.24) : vec3(0.2, 0.3, 0.45), 0.4); // Tönung je Hochhaus: grün, bronze, blau
+        if (style == 0) glass = mix(glass, tk == 1 ? glass * vec3(0.75, 0.9, 1.05) : glass, 0.5), glass = mix(glass, seed < 0.2 ? vec3(0.25, 0.42, 0.45) : seed < 0.4 ? vec3(0.42, 0.34, 0.24) : vec3(0.2, 0.3, 0.45), 0.4); // Tönung je Hochhaus: grün, bronze, blau
         if (!shop && hw > 0.72 && style != 0) glass = mix(glass, vec3(0.85, 0.8, 0.68), 0.55 * step(0.45, fy)); // Vorhang oben
         if (!shop && hw < 0.12 && style != 0) glass *= 1.0 - step(0.5, fract(fy * 18.0)) * 0.35; // Jalousie
         if (shop) glass = mix(vec3(0.12, 0.14, 0.16), vec3(0.95, 0.88, 0.7), step(0.35, hw) * 0.6);
@@ -582,8 +635,8 @@ export function patchBuildingMaterial(mat: THREE.MeshLambertMaterial) {
         if (!shop && inner > 0.5 && nw > 0.0) {
           float r1 = fract(hw * 37.7 + seed), r2 = fract(hw * 71.9 + seed * 5.0), r3 = fract(hw * 113.3 + seed * 3.0), r4 = fract(hw * 191.7 + seed * 9.0);
           bool office = style == 0;
-          float rw = office ? bw * 3.0 : bw, H = flH - 0.15, D = office ? 6.0 : 4.0;
-          vec2 q0 = vec2(office ? loc - (floor(bayId / 3.0) + 0.5) * rw : (fx - 0.5) * bw, fy * flH);
+          float rw = office ? bw * rg : bw, H = flH - 0.15, D = office ? 6.0 : 4.0;
+          vec2 q0 = vec2(office ? (bayId - floor(bayId / rg) * rg + fx - 0.5 * rg) * bw : (fx - 0.5) * bw, fy * flH);
           vec3 I = vWPos - cameraPosition;
           vec2 per = vec2(xf ? I.z : I.x, I.y) / max(dot(I, -n), 0.05);
           float px = per.x < 0.0 ? min(per.x, -1e-3) : max(per.x, 1e-3), py = per.y < 0.0 ? min(per.y, -1e-3) : max(per.y, 1e-3);
@@ -632,8 +685,8 @@ export function patchBuildingMaterial(mat: THREE.MeshLambertMaterial) {
           lit = awake ? lit || (hw > 0.68 && hw < 0.8) : lit && fract(hw * 59.0) < 0.3;
         }
         if (!front) wall = mix(wall, wall * 0.55, frame * kn);
-        float cover = mix(inner + frame * fade, style == 0 ? 0.75 : 0.32, fade);
-        diffuseColor.rgb = mix(wall, mix(glass, vec3(0.45, 0.52, 0.6), fade), clamp(cover, 0.0, 1.0) * 0.94);
+        float cover = mix(inner + frame * fade, style != 0 ? 0.32 : mech ? 0.0 : tk == 1 ? 0.8 : tk == 2 ? 0.5 : tk == 3 ? 0.45 : 0.75, fade);
+        diffuseColor.rgb = mix(wall, mix(glass * caveG, vec3(0.45, 0.52, 0.6), fade), clamp(cover, 0.0, 1.0) * 0.94);
         diffuseColor.rgb *= mix(1.0, 0.86, uWet);
         // Ladenzeile gewöhnlicher Häuser: Einheiten von rund 5 m mit Tür, Schaufenster samt Auslage und Namensschild (Maße in Metern)
         bool shopLit = false;
@@ -807,7 +860,7 @@ export function patchBuildingMaterial(mat: THREE.MeshLambertMaterial) {
         }
         // Glas spiegelt: Fresnel (flacher Blick spiegelt mehr), jede Scheibe minimal verkippt, damit nicht alles ein Spiegel ist
         {
-          float gm = clamp(cover, 0.0, 1.0) * (lit ? 0.35 : 1.0) * (shopLit ? 1.0 - 0.6 * uNight : 1.0);
+          float gm = clamp(max(cover, sheen), 0.0, 1.0) * (lit ? 0.35 : 1.0) * (shopLit ? 1.0 - 0.6 * uNight : 1.0);
           vec3 V = normalize(cameraPosition - vWPos);
           vec3 nn = n;
           float tilt = (hash21(id + 11.0) - 0.5) * 0.06 * kn;
@@ -815,7 +868,7 @@ export function patchBuildingMaterial(mat: THREE.MeshLambertMaterial) {
           nn.y += (hash21(id + 23.0) - 0.5) * 0.04 * kn;
           nn = normalize(nn);
           vec3 R = reflect(-V, nn);
-          float f0 = style == 0 ? 0.16 : shop ? 0.07 : 0.05;
+          float f0 = tk == 1 ? 0.22 : style == 0 ? 0.16 : shop ? 0.07 : 0.05;
           float fres = f0 + (1.0 - f0) * pow(1.0 - clamp(dot(V, nn), 0.0, 1.0), 5.0);
           float amt = gm * fres * (style == 0 ? 1.0 : 0.75);
           diffuseColor.rgb *= 1.0 - amt * 0.7;
@@ -823,7 +876,7 @@ export function patchBuildingMaterial(mat: THREE.MeshLambertMaterial) {
           if (shopLit) { gGlow += room * cover * 1.15 * kn; gRefl += room * cover * 0.12 * (1.0 - uNight); } // Ladenlicht, tagsüber nur schwach
         }
         // Ferne: einzelne Fenster wären kleiner als ein Pixel (Flimmern), daher gemitteltes Licht je Gebäude und Gruppe von drei Geschossen
-        if (fade > 0.0 && !corner && !attic) {
+        if (fade > 0.0 && !corner && !attic && !mech) {
           float grp = hash21(vec2(floor(row / 3.0), floor(along / 9.0)) + floor(vBC.xz) * 0.13);
           float share = (0.25 + 0.6 * grp) * (0.6 + 0.4 * seed);
           vec3 warm = mix(vec3(1.0, 0.78, 0.5), vec3(0.85, 0.9, 1.0), step(0.7, hash21(vec2(seed, floor(row / 3.0)))));
@@ -846,6 +899,11 @@ export function patchBuildingMaterial(mat: THREE.MeshLambertMaterial) {
             float ceiling = 0.5 + 0.75 * smoothstep(0.25, 0.7, fy);
             gGlow = front * inner * kn * (0.18 + 0.34 * h3) * ceiling * (1.0 - 0.7 * goods) * (0.35 + 0.65 * mullion);
           }
+        }
+        // Krone: Technikgeschoss unter dem Dach nachts angestrahlt (warm, kühl oder farbig), bei knapp der Hälfte der Türme
+        if (mech && !attic && top > 45.0 && row >= lastRow) {
+          float ck = houseSeed(vBC.xz + 57.0);
+          if (ck > 0.55) gGlow = (ck < 0.75 ? vec3(1.0, 0.76, 0.46) : ck < 0.88 ? vec3(0.62, 0.8, 1.0) : ck < 0.94 ? vec3(0.25, 0.9, 0.8) : vec3(0.95, 0.3, 0.35)) * (0.08 + 0.34 * (1.0 - fy) * (1.0 - fy)) * mix(0.75, 0.35 + 0.8 * smoothstep(0.0, 0.7, fract(y / 0.3)), kn);
         }
         // Hauswände an den Laternen: warmer Schein auf den unteren Geschossen
         if (uNight > 0.02 && y < 12.0 && d < 160.0) gGlow += diffuseColor.rgb * vec3(1.0, 0.8, 0.55) * lampPoolWide(vWPos.xz) * exp(-(y - 2.5) * (y - 2.5) / 22.0) * (1.0 - smoothstep(110.0, 160.0, d));

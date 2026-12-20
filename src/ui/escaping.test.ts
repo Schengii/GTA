@@ -7,7 +7,7 @@ import { describe, expect, it } from 'vitest';
  * ob der Wert vom Spieler oder aus dem Spielstand kommen kann; dann `esc`, sonst hier mit Grund eintragen.
  */
 const REVIEWED: Record<string, string[]> = {
-  'main.ts': ["'★'.repeat(5 - wanted.stars)"], // Zahl
+  'ui/hud.ts': ["'★'.repeat(5 - n)"], // Zahl (Fahndungssterne)
   // feste Tabelle KEY_HELP; Tastenbeschriftungen lässt keyLabel nur als einzelnen Buchstaben durch
   'ui/keyHelp.ts': ['x.g', 'k.keys', 'k.action', 'x.items.map((k) => fillKeys(k.text ?? `${k.keys} ${k.action}`, label)).join(\', \')'],
   'ui/menus.ts': [

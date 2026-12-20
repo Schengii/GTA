@@ -1,5 +1,11 @@
 # Changelog
 
+## Hochhausfassaden und Anzeige
+- Bürotürme in vier Bauarten: Fensterbänder, Vorhangfassade ganz aus Glas, senkrechte Pfeiler, Steinraster mit tiefen Fenstern. Dazu Technikgeschosse mit Lamellen, bei einem Teil der Türme nachts beleuchtet.
+- Fenster sitzen sichtbar in der Wand, mit Laibung, Sturz und Fensterbank. Wohnhäuser haben Loggien mit Balkontür und Brüstung aus Putz, Milchglas oder Stäben.
+- Behoben: angeschnittene Fenster unter der Dachkante, Punktmuster auf Glasfassaden bei flachem Blick.
+- Neue Anzeige: runder Tacho mit Tempo, Drehzahl, Gang und Tank; Lebensbalken mit Schadensspur und Warnung bei wenig Leben; Geldbewegungen (+$50) neben dem Kontostand; leere Weste ausgeblendet.
+
 ## Verkehr fährt vorausschauend
 - Alle Wagen fahren mittig in ihrer Spur, auch auf schmalen Nebenstraßen und Landstraßen (bisher ragten sie dort in den Randstreifen), und biegen auf einem sauberen Bogen ab statt über die Gehwegecke. Busse und LKW schlagen dafür weiter ein und fahren Kurven langsamer.
 - Hindernisse: Wagen weichen Wracks, Pannen, haltenden Bussen, Bäumen und Absperrungen mit Blinker aus, in die Gegenspur nur bei freier Bahn. Sonst warten sie; ist die Straße ganz zu, wenden sie in mehreren Zügen.
