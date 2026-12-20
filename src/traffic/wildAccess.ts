@@ -14,6 +14,53 @@ export const onLand = (x: number, z: number) => !isWild(x, z) || terrainHeight(x
 const WALLED = [BASE, FIELD];
 const areaOf = (x: number, z: number) => WALLED.findIndex((r) => x > r.x0 && x < r.x1 && z > r.z0 && z < r.z1);
 
+/** Rasterweite der Wegsuche in ummauerten Anlagen, Rand außerhalb der Mauer (damit die Tore dazugehören) und Freiraum um den Wagen (m). */
+const GRID = 3, MARGIN = 18, CLEAR = 1.7;
+/**
+ * Weg durch eine ummauerte Anlage (Militärbasis, Flugplatz): kürzester Weg auf einem Raster um Mauern, Hallen und Geräte herum, durch die
+ * Tore, dann zu wenigen Wegpunkten geglättet. `hit(x, z, r)` prüft feste Hindernisse. null, wenn weder Start noch Ziel in einer Anlage liegt oder der Wagen noch weit weg ist.
+ */
+export function areaRoute(v: Pt, to: Pt, hit: (x: number, z: number, r: number) => boolean): Pt[] | null {
+  const k = Math.max(areaOf(v.x, v.z), areaOf(to.x, to.z));
+  if (k < 0) return null;
+  const A = WALLED[k], away = (p: Pt) => Math.max(A.x0 - p.x, p.x - A.x1, A.z0 - p.z, p.z - A.z1);
+  if (away(v) > MARGIN + 40) return null; // noch weit draußen: erst über die Landstraße heran
+  const x0 = A.x0 - MARGIN, z0 = A.z0 - MARGIN, nx = Math.ceil((A.x1 - A.x0 + 2 * MARGIN) / GRID) + 1, nz = Math.ceil((A.z1 - A.z0 + 2 * MARGIN) / GRID) + 1;
+  const cell = (p: Pt) => Math.max(0, Math.min(nx - 1, Math.round((p.x - x0) / GRID))) + nx * Math.max(0, Math.min(nz - 1, Math.round((p.z - z0) / GRID)));
+  const pos = (c: number): Pt => ({ x: x0 + (c % nx) * GRID, z: z0 + Math.floor(c / nx) * GRID });
+  const start = cell(v), goal = cell(to), g = pos(goal), far = (c: number) => Math.hypot((c % nx) * GRID + x0 - g.x, Math.floor(c / nx) * GRID + z0 - g.z);
+  const cost = new Float32Array(nx * nz).fill(Infinity), prev = new Int32Array(nx * nz).fill(-1), done = new Uint8Array(nx * nz), open = [start];
+  cost[start] = 0;
+  let best = start;
+  while (open.length) {
+    let m = 0;
+    for (let i = 1; i < open.length; i++) if (cost[open[i]] + far(open[i]) < cost[open[m]] + far(open[m])) m = i;
+    const c = open[m]; open[m] = open[open.length - 1]; open.pop();
+    if (done[c]) continue;
+    done[c] = 1;
+    if (far(c) < far(best)) best = c;
+    if (c === goal) break;
+    const cx = c % nx, cz = Math.floor(c / nx);
+    for (let dx = -1; dx <= 1; dx++) for (let dz = -1; dz <= 1; dz++) {
+      const ax = cx + dx, az = cz + dz, a = ax + nx * az;
+      if ((!dx && !dz) || ax < 0 || az < 0 || ax >= nx || az >= nz || done[a]) continue;
+      const q = cost[c] + Math.hypot(dx, dz) * GRID;
+      if (q >= cost[a]) continue;
+      const p = pos(a);
+      if (hit(p.x, p.z, CLEAR)) { done[a] = 1; continue; }
+      cost[a] = q; prev[a] = c; open.push(a);
+    }
+  }
+  const path: Pt[] = [];
+  for (let c = best; c >= 0 && c !== start; c = prev[c]) path.unshift(pos(c));
+  const free = (a: Pt, b: Pt) => { const d = Math.hypot(b.x - a.x, b.z - a.z); for (let s = 1.5; s < d; s += 1.5) if (hit(a.x + ((b.x - a.x) * s) / d, a.z + ((b.z - a.z) * s) / d, CLEAR)) return false; return true; };
+  const out: Pt[] = [];
+  let from: Pt = { x: v.x, z: v.z };
+  for (let i = 0; i < path.length; i++) if (i === path.length - 1 || !free(from, path[i + 1])) { out.push(path[i]); from = path[i]; }
+  out.push({ x: to.x, z: to.z });
+  return out;
+}
+
 /** Über der Tunnelröhre liegt der Berg: dort darf kein Wagen starten (er stünde oben drauf). */
 const overTunnel = (x: number, z: number, pad: number) => Math.abs(x - TUNNEL_X) < TUNNEL_COVER_HALF + pad && Math.abs(z - TUNNEL_Z) < TUNNEL_HALF + pad;
 
@@ -40,7 +87,8 @@ export function wildSpawnSpot(ax: number, az: number, range: [number, number], f
     return null;
   }
   const area = areaOf(ax, az), road = nearestWildRoad(ax, az);
-  const ok = (x: number, z: number) => areaOf(x, z) === area && onLand(x, z) && !overTunnel(x, z, 6) && free(x, z);
+  const clear = (x: number, z: number) => area < 0 || (x > WALLED[area].x0 + 8 && x < WALLED[area].x1 - 8 && z > WALLED[area].z0 + 8 && z < WALLED[area].z1 - 8); // nicht in der Mauer
+  const ok = (x: number, z: number) => areaOf(x, z) === area && clear(x, z) && onLand(x, z) && !overTunnel(x, z, 6) && free(x, z);
   for (let tries = 0; tries < 24; tries++) {
     const r = range[0] + rnd() * (range[1] - range[0]) * (tries < 12 ? 1 : 0.5);
     let x: number, z: number;

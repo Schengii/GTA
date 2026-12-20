@@ -6,6 +6,8 @@
 - Vorfahrt: rechts vor links, Hauptstraße vor Nebenstraße, Linksabbieger warten, Kreuzungen bleiben bei Stau frei, der Mini-Kreisverkehr wird umfahren.
 - Blaulicht: nur wer wirklich im Weg ist, fährt rechts ran. Einsatzwagen und Streifen nutzen die Rettungsgasse auf der eigenen Seite und sind dadurch schneller am Ziel.
 - Leitkegel, Flatterband, Straßensperren und Baustellen werden umfahren; bei Nässe fahren alle langsamer.
+- Die Straßenbahn hat Vorfahrt: Wagen warten an der Haltelinie oder vor dem Gleis, bis sie durch ist.
+- Behoben: Streifen und Rettung blieben in der Militärbasis an Mauer, Toren und Tower hängen; sie suchen sich dort jetzt einen Weg.
 - Behoben: Auf Überführungen bogen Wagen gegen die Brüstung ab oder steckten unter der Brücke fest.
 
 ## Innenhöfe und Rückfassaden

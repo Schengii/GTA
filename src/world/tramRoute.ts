@@ -81,6 +81,36 @@ export function tramDistance(x: number, z: number): number {
   }
   return best;
 }
+/** Nächster Punkt der Strecke: Bogenlänge s und Abstand d zur Gleismitte (d = Infinity weit weg). */
+export function tramArc(x: number, z: number): { s: number; d: number } {
+  const best = { s: 0, d: Infinity };
+  for (const g of TRAM_SEGS) {
+    let s: number, d: number;
+    if (g.kind === 'line') {
+      const px = x - g.ax, pz = z - g.az, t = px * g.dx + pz * g.dz;
+      if (t < 0 || t > g.len) continue;
+      s = g.s0 + t; d = Math.abs(px * g.dz - pz * g.dx);
+    } else {
+      const px = x - g.cx, pz = z - g.cz, da = Math.atan2(pz, px) - g.a0, t = Math.atan2(Math.sin(da), Math.cos(da)) / g.sweep;
+      if (t < 0 || t > 1) continue;
+      s = g.s0 + t * g.len; d = Math.abs(Math.hypot(px, pz) - TRAM_R);
+    }
+    if (d < best.d) { best.s = s; best.d = d; }
+  }
+  return best;
+}
+/** Fahrende Bahnen (Bogenlänge der Spitze, Tempo), je Bild von `TramSystem` gesetzt: der Verkehr gewährt ihnen Vorfahrt. */
+export const tramState: { list: { s: number; speed: number }[] } = { list: [] };
+/**
+ * Muss ein Wagen vor dem Gleispunkt bei Bogenlänge `s` warten? Ja, wenn dort gerade eine Bahn fährt oder eine in weniger als `time` s
+ * ankommt. Stehende Bahnen (Haltestelle, Rot) halten niemanden auf.
+ */
+export function tramComing(s: number, time: number): boolean {
+  return tramState.list.some((t) => {
+    const before = wrap(s - t.s), under = wrap(t.s - s) < TRAM_TOTAL + 2;
+    return under || (t.speed > 1 && before < t.speed * time + 3);
+  });
+}
 export const inTramCorridor = (x: number, z: number, pad = 0) => tramDistance(x, z) < TRACK_HALF + pad;
 
 /** Haltelinien vor Ampelkreuzungen (Hauptstraße × Hauptstraße): Bogenlänge der Haltelinie, Fahrachse. */

@@ -6,13 +6,14 @@ import { hasRoundabout } from '../world/city';
 import { overpassAxis, overpassHeight } from '../world/overpass';
 import { junctionPath, rightRadius } from './lanePath';
 import { pathsCross, yieldTo } from './rightOfWay';
+import { TRAM_SEGS, tramArc, tramPoint, tramState } from '../world/tramRoute';
 import { roadHazards } from './obstacleAvoid';
 import { DIRS, TrafficAI, cellIndex, exitsAt, intersectionCenter, laneTo, left, right } from './trafficAI';
 import { driveRoute, type RouteState } from './autodrive';
 import { TrafficManager, mustClear } from './trafficManager';
 
 beforeEach(() => { let s = 7; vi.spyOn(Math, 'random').mockImplementation(() => { s = (Math.imul(s, 1664525) + 1013904223) >>> 0; return s / 4294967296; }); });
-afterEach(() => { vi.restoreAllMocks(); roadHazards.clear(); });
+afterEach(() => { vi.restoreAllMocks(); roadHazards.clear(); tramState.list = []; });
 
 /** Überstand (m) der weitesten Wagenecke über den Fahrbahnrand: `kerb` Gehweg (7 m), `edge` Rand der jeweiligen Straße. */
 function overhang(v: Vehicle) {
@@ -210,4 +211,33 @@ describe('Verkehrslagen', () => {
     expect(off).toBe(0);
     expect(overlap / n).toBeLessThan(0.002);
   }, 60_000);
+});
+
+describe('Straßenbahn hat Vorfahrt', () => {
+  it('Bogenlänge und Lage passen zusammen', () => {
+    for (let q = 3; q < 1500; q += 37) { const p = tramPoint(q), a = tramArc(p.x, p.z); expect(a.d).toBeLessThan(0.01); expect(a.s).toBeCloseTo(q, 1); }
+  });
+
+  /** Kreuzung einer Nebenstraße mit dem Gleis; der Wagen kommt quer, `lead` = Abstand der Bahnspitze vor dem Übergang. */
+  const cross = (lead: number, speed: number) => {
+    const g = TRAM_SEGS.find((q) => q.kind === 'line' && q.len > 180)!;
+    if (g.kind !== 'line') throw new Error('keine Gerade');
+    const c = (() => { for (let t = 60; t < g.len - 40; t += 1) { const x = g.ax + g.dx * t, z = g.az + g.dz * t, [i, j] = cellIndex({ x, z }), m = intersectionCenter(i, j); if (Math.hypot(m.x - x, m.z - z) < 1 && segmentFrom(i - g.dz, j - g.dx, g.dz, g.dx).type !== 'closed' && segmentFrom(i, j, g.dz, g.dx).type !== 'closed' && !overpassAxis(i, j)) return m; } throw new Error('keine Kreuzung'); })();
+    const d = { dx: Math.abs(g.dz), dz: Math.abs(g.dx) }, o = laneTo(c, d), v = new Vehicle(VEHICLE_SPECS.sedan, c.x - d.dx * 26 + o.x, c.z - d.dz * 26 + o.z, Math.atan2(d.dx, d.dz)), ai = new TrafficAI(v, c, d, 11);
+    Object.assign(ai, { d2: d, queue: junctionPath(c, d, d, 2.25, 2.25, v.spec.width, v.spec.length) });
+    let s = tramArc(c.x, c.z).s - lead, passed = -1, near = Infinity;
+    for (let k = 0; k < 20 * 14; k++) {
+      s += speed * 0.05; tramState.list = [{ s, speed }];
+      ai.step(0.05, null, [v], []);
+      for (let q = 0; q < 27; q += 1.5) { const p = tramPoint(s - q); near = Math.min(near, Math.hypot(p.x - v.x, p.z - v.z)); }
+      if (passed < 0 && (v.x - c.x) * d.dx + (v.z - c.z) * d.dz > 5) passed = k * 0.05;
+    }
+    return { passed, near };
+  };
+  it('wartet, bis die Bahn durch ist, und fährt dann weiter', () => {
+    for (const lead of [20, 30, 40, 50]) { const r = cross(lead, 9); expect(r.near, `${lead} m`).toBeGreaterThan(3); expect(r.passed).toBeGreaterThan(0); }
+  });
+  it('stehende Bahn an der Haltestelle hält niemanden auf', () => {
+    expect(cross(40, 0).passed).toBeLessThan(cross(30, 9).passed);
+  });
 });

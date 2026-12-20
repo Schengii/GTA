@@ -6,7 +6,7 @@ import { grid, signalState } from '../traffic/signals';
 import type { Vehicle } from '../vehicles/vehicle';
 import type { Collider } from '../world/city';
 import { stopName } from '../world/names';
-import { TRAM_JOINT, TRAM_LENGTH, TRAM_SECTIONS, TRAM_SEGS, TRAM_SIGNALS, TRAM_STOPS, TRAM_STOP_SPOTS, TRAM_HALF_W, TRAM_TOTAL, tramPoint } from '../world/tramRoute';
+import { tramState, TRAM_JOINT, TRAM_LENGTH, TRAM_SECTIONS, TRAM_SEGS, TRAM_SIGNALS, TRAM_STOPS, TRAM_STOP_SPOTS, TRAM_HALF_W, TRAM_TOTAL, tramPoint } from '../world/tramRoute';
 import { DestSign, signPlane } from './destSign';
 import { TramTrack, WIRE_Y, trackColliders } from './tramTrack';
 
@@ -300,6 +300,7 @@ export class TramSystem {
       if ((ds < 0.4 || ds > TRAM_LENGTH - 2) && t.speed < 0.6) { t.speed = 0; t.dwell = TRAM_DWELL; t.chimed = false; const p = tramPoint(t.s); this.onDoors?.(true, p.x, p.z); }
       this.place(t);
     }
+    tramState.list = this.trams.map((t) => ({ s: t.s, speed: t.speed }));
   }
 
   /** Steht die Bahn des Wagenteils gerade am Halt (Türen offen)? */

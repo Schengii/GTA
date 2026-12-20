@@ -168,12 +168,12 @@ import { CELL } from '../world/city';
 import { ROAD_CENTER, intersectionCenter } from './trafficAI';
 import { LONG, PathSamples, STEP, junctionPath, lookahead, steerTo, type Dir, type Pt } from './lanePath';
 import { dirIndexOfHeading, netRoute, nodeIndex } from './netRoute';
-import { isWild, wildRoute } from './wildAccess';
+import { areaRoute, isWild, wildRoute } from './wildAccess';
 import { LANE_MAIN, laneInto } from '../world/network';
 import { hasRoundabout, mainStyle } from '../world/city';
 
 /** Zustand der Routenfahrt: Wegpunkte über Kreuzungen und das Ziel, für das sie berechnet wurden. */
-export interface RouteState extends DriveState, LaneState { /** Schon beim Losfahren in Richtung des ersten Wegpunkts gedreht? */ aligned?: boolean; route?: { x: number; z: number }[]; routeTo?: { x: number; z: number }; /** Sekunden, die das Fahrzeug schon dicht (unter ORBIT_DIST) am nächsten Wegpunkt kreist */ nearT?: number; /** Nächster Abstand zum aktuellen Wegpunkt und Sperrzeit fürs Neuplanen (verpasste Abbiegung) */ aimRef?: { x: number; z: number }; aimBest?: number; replanCd?: number }
+export interface RouteState extends DriveState, LaneState { /** Weg durch eine ummauerte Anlage: bis zum Ende folgen, auch nahe am Ziel */ area?: boolean; /** Schon beim Losfahren in Richtung des ersten Wegpunkts gedreht? */ aligned?: boolean; route?: { x: number; z: number }[]; routeTo?: { x: number; z: number }; /** Sekunden, die das Fahrzeug schon dicht (unter ORBIT_DIST) am nächsten Wegpunkt kreist */ nearT?: number; /** Nächster Abstand zum aktuellen Wegpunkt und Sperrzeit fürs Neuplanen (verpasste Abbiegung) */ aimRef?: { x: number; z: number }; aimBest?: number; replanCd?: number }
 /** Kreist ein Fahrzeug (enger Wendekreis) so lange um den Wegpunkt, wird er übersprungen. */
 export const ORBIT_DIST = 30, ORBIT_TIME = 5;
 /** Wie weit voraus der Wagen die Startkreuzung seiner Route sucht (m). */
@@ -266,14 +266,16 @@ export function laneAim(v: { x: number; z: number; speed: number; spec: { width:
 export function driveRoute(v: Vehicle, st: RouteState, tx: number, tz: number, stop: number, dt: number, world: ChunkManager | null, others?: readonly Other[]): number {
   const dist = Math.hypot(tx - v.x, tz - v.z);
   if (v.staged) return dist; // rückt gerade aus der Wache aus
-  if (dist < 30) { st.route = undefined; return driveTo(v, st, tx, tz, stop, dt, world, undefined, others); }
+  if (dist < 30 && !(st.area && (st.route?.length ?? 0) > 1)) { st.route = undefined; st.area = false; return driveTo(v, st, tx, tz, stop, dt, world, undefined, others); }
   if (!st.route || !st.routeTo || Math.hypot(st.routeTo.x - tx, st.routeTo.z - tz) > 25) {
     // Start an der Kreuzung VOR dem Wagen (20 m in Fahrtrichtung), nicht an der nächsten: ein Wagen kurz hinter einer Kreuzung
     // würde sonst zuerst dorthin zurückfahren (Wenden, Umweg von 30 bis 60 m)
-    st.route = planRoute(v, tx, tz, !st.aligned && v.speed < 2);
+    const y = v.group.position.y, inside = world && (isWild(v.x, v.z) || isWild(tx, tz)) ? areaRoute(v, { x: tx, z: tz }, (x, z, r) => !!world.pushOutCircle(x, z, r, y)) : null;
+    st.area = !!inside;
+    st.route = inside ?? planRoute(v, tx, tz, !st.aligned && v.speed < 2);
     st.routeTo = { x: tx, z: tz };
   }
-  while (st.route.length > 0 && Math.hypot(st.route[0].x - v.x, st.route[0].z - v.z) < 12) st.route.shift();
+  while (st.route.length > 0 && Math.hypot(st.route[0].x - v.x, st.route[0].z - v.z) < (st.area ? 5 : 12)) st.route.shift();
   let aim = st.route[0];
   if (aim && Math.hypot(aim.x - v.x, aim.z - v.z) < ORBIT_DIST) { st.nearT = (st.nearT ?? 0) + dt; if (st.nearT > ORBIT_TIME && st.route.length > 1) { st.route.shift(); st.nearT = 0; aim = st.route[0]; } } else st.nearT = 0;
   if (!aim) return driveTo(v, st, tx, tz, stop, dt, world, undefined, others);
@@ -295,7 +297,7 @@ export function driveRoute(v: Vehicle, st: RouteState, tx: number, tz: number, s
   if (st.route.length > 1) { // nicht der letzte Wegpunkt: durchfahren, vor einer Kurve auf Kurventempo
     const next = st.route[1], a1 = Math.atan2(aim.x - v.x, aim.z - v.z), a2 = Math.atan2(next.x - aim.x, next.z - aim.z);
     const turn = Math.abs(Math.atan2(Math.sin(a2 - a1), Math.cos(a2 - a1)));
-    pass = turn > 0.6 && isWild(aim.x, aim.z) ? 9 : 40; // in der Stadt gibt die Fahrlinie das Kurventempo vor
+    pass = st.area ? (turn > 0.5 ? 5 : 11) : turn > 0.6 && isWild(aim.x, aim.z) ? 9 : 40; // in der Stadt gibt die Fahrlinie das Kurventempo vor
   }
   const at = laneAim(v, st, st.route);
   // Ohne Spurlinie (Umland, quer zur Straße) scharf auf den Wegpunkt lenken: der sanfte Bogen verfehlt sonst enge Tore

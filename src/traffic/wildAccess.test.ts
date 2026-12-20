@@ -1,6 +1,8 @@
+import { CHUNK_SIZE } from '../world/dims';
 import { TUNNEL_HALF, TUNNEL_X, TUNNEL_Z } from '../world/terrain';
+import { generateChunk } from '../world/city';
 import { describe, expect, it } from 'vitest';
-import { isWild, nearestWildRoad, wildRoute, wildSpawnSpot } from './wildAccess';
+import { areaRoute, isWild, nearestWildRoad, wildRoute, wildSpawnSpot } from './wildAccess';
 import { BASE, ROAD_OFFSET, WILD_ROAD_SPACING } from '../world/terrain';
 
 const free = () => true;
@@ -39,5 +41,32 @@ describe('Einsatzfahrten im Umland', () => {
       expect(inside.x).toBe(TUNNEL_X);
       expect(outside(inside.z) && inside.z > TUNNEL_Z).toBe(true);
     }
+  });
+});
+
+describe('Wege in der Militärbasis', () => {
+  // Mauern, Gebäude und Geräte aus den Chunk-Daten, wie `ChunkManager.pushOutCircle`
+  const chunks = new Map<string, ReturnType<typeof generateChunk>>();
+  for (let cx = Math.floor((BASE.x0 - 20) / CHUNK_SIZE); cx <= Math.floor((BASE.x1 + 20) / CHUNK_SIZE); cx++) for (let cz = Math.floor((BASE.z0 - 20) / CHUNK_SIZE); cz <= Math.floor((BASE.z1 + 20) / CHUNK_SIZE); cz++) chunks.set(`${cx},${cz}`, generateChunk(cx, cz));
+  const solid = [...chunks.values()];
+  const hit = (x: number, z: number, r: number) => solid.some((d) => d.colliders.some((c) => c.r > 0 && Math.hypot(c.x - x, c.z - z) < c.r + r)
+    || d.buildings.some((b) => Math.abs(b.x - x) < b.w / 2 + r && Math.abs(b.z - z) < b.d / 2 + r));
+  const clear = (a: { x: number; z: number }, b: { x: number; z: number }) => { const n = Math.ceil(Math.hypot(b.x - a.x, b.z - a.z)); for (let k = 0; k <= n; k++) if (hit(a.x + ((b.x - a.x) * k) / n, a.z + ((b.z - a.z) * k) / n, 1.1)) return false; return true; };
+
+  it('führt von jedem Startpunkt frei zum Ziel, auch durch ein Tor hinaus', () => {
+    let s = 3; const rnd = () => { s = (Math.imul(s, 1664525) + 1013904223) >>> 0; return s / 4294967296; };
+    for (let k = 0; k < 40; k++) {
+      const start = wildSpawnSpot(3150, 118, [100, 130], (x, z) => !hit(x, z, 3), rnd)!;
+      expect(start).not.toBeNull();
+      for (const to of [{ x: 3150, z: 118 }, { x: BASE.x0 - 14, z: 115 }]) {
+        const route = areaRoute(start, to, hit)!;
+        for (let i = 0; i < route.length - 1; i++) expect(clear(i ? route[i - 1] : start, route[i]), `${JSON.stringify(start)} ${JSON.stringify(route)}`).toBe(true);
+        expect(route.length).toBeLessThan(14);
+      }
+    }
+  });
+
+  it('gilt nur für die ummauerten Anlagen', () => {
+    expect(areaRoute({ x: 2400, z: 600 }, { x: 2500, z: 600 }, hit)).toBeNull();
   });
 });

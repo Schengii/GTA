@@ -4,6 +4,7 @@ import type { ChunkManager } from '../world/chunkManager';
 import { roadConditions, type Vehicle } from '../vehicles/vehicle';
 import type { Collider } from '../world/city';
 import { overpassAxis, overpassHeight } from '../world/overpass';
+import { TRAM_HALF_W, tramArc, tramComing, tramState } from '../world/tramRoute';
 import { CAUTION_SPEED, grid, signalState } from './signals';
 import { hazardAt, oncomingFree, pickShift, shiftAt, shiftLimits } from './obstacleAvoid';
 import { LONG, PathSamples, STEP, junctionPath, lookahead, steerLock, steerTo, type Dir, type Pt } from './lanePath';
@@ -372,7 +373,9 @@ export class TrafficAI {
     }
     if (spec.kind === 'bus') v.setBusDoors(this.dwell > 0 && Math.abs(fs) < 0.5, dt);
 
+    const tram = this.giveTram(dC, front, fs, limit), free = this.committed;
     this.junction(dt, others, ci, cj, dC, fs, time, limit);
+    if (tram && !free && dC - STOP_FRONT - front > -0.5) this.committed = false; // wartet noch an der Haltelinie auf die Bahn
 
     // Geschlossener Bahnübergang voraus: vor der Haltelinie anhalten
     const rs = railStopDistance(v.x, v.z, d.dx, d.dz, front);
@@ -526,6 +529,26 @@ export class TrafficAI {
       wait ||= 'row';
     }
     if (wait && (this.rowT += dt) < 25) halt(wait); else if (toLine < 0.5) this.committed = true;
+  }
+
+  /** Straßenbahn hat Vorfahrt: vor dem Gleis anhalten, solange eine Bahn kommt (an der Kreuzung schon an der Haltelinie). */
+  private giveTram(dC: number, front: number, fs: number, limit: Limit): boolean {
+    if (!tramState.list.length || level(this.vehicle) > 2) return false;
+    const p = this.path, r = this.vehicle.spec.width / 2, reach = TRAM_HALF_W + r + 0.25;
+    const at = (k: number) => { const sh = shiftAt(this.shift, this.goal, k * STEP); return tramArc(p.x[k] - p.tz[k] * sh, p.z[k] + p.tx[k] * sh); };
+    const k0 = Math.ceil(front / STEP);
+    if (k0 >= p.n || at(k0).d < reach) return false; // Bug schon auf dem Gleis: räumen
+    for (let k = k0 + 1; k < p.n; k++) {
+      const q = at(k);
+      if (q.d >= reach) continue;
+      const gap = k * STEP - front - 1.2, toLine = dC - STOP_FRONT - front;
+      if (fs * fs > 2 * 8 * Math.max(0, gap + 0.9)) return false; // zu nah zum Anhalten
+      const time = (k * STEP + front + 4) / Math.max(fs, 4.5) + 1.5; // bis das Heck vom Gleis ist
+      if (!tramComing(q.s, time)) return false;
+      limit(brakeTo(!this.committed && toLine > -0.5 ? Math.min(gap, toLine) : gap), 'row', true);
+      return true;
+    }
+    return false;
   }
 
   /** Abstand zum Vordermann und zu Fußgängern auf der Fahrlinie; Tempo wird dem Vordermann angeglichen. */
