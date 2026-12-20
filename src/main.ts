@@ -11,6 +11,7 @@ import { DEFAULT_SETTINGS, QUALITY, SETTINGS_KEY, changeSetting, parseSettings, 
 import { Vehicle, VEHICLE_SPECS, type VehicleSpec, collideVehicles, transitEvents } from './vehicles/vehicle';
 import { createHuman, randomLook } from './npc/human';
 import { createCine } from './gameplay/cine';
+import { createStoryRun } from './gameplay/storyRun';
 import { createMissionRun } from './gameplay/missionRun';
 import { createAtmosphere } from './render/atmosphere';
 import { TaxiJob } from './gameplay/taxi';
@@ -143,8 +144,7 @@ import { hideSpot, type HideSpot } from './gameplay/hiding';
 import { overpassHeight } from './world/overpass';
 import { SoldCars } from './gameplay/carSale';
 import { TaxiPassenger } from './gameplay/taxiPassenger';
-import { runStoryCommands, type StoryExecEnv } from './gameplay/storyExec';
-import { StoryRunner, cellOf, cellPos, type Cmd, type Line } from './gameplay/story';
+import { StoryRunner, cellOf, cellPos } from './gameplay/story';
 import { contactSpots } from './gameplay/contacts';
 import { createPoliceEvents } from './gameplay/policeEvents';
 // Kapiteldaten als eigener Chunk (hält das Hauptbundle klein): ohne await nachgeladen, bis dahin ruht die Story (StoryRunner.ready)
@@ -718,7 +718,6 @@ function loadHeist() {
 void chaptersLoad.then((m) => { story.setChapters(m.CHAPTERS); side.setChapters(m.sideChapters({ doorOf: (id) => propertyPos(id).door, PIER_X, PIER_Z, PIER_LEN })); },
   (e: unknown) => { console.error(e); banner('Story nicht geladen: Seite neu laden'); });
 const storyVehicles = new Map<string, Vehicle>();
-let dialogue: { lines: Line[]; i: number } | null = null;
 const storyMarker = questMarker(0xb06bff);
 scene.add(storyMarker);
 const sideMarker = questMarker(0x2fe0c0);
@@ -1904,12 +1903,12 @@ const padConnected = () => [...(navigator.getGamepads?.() ?? [])].some((g) => !!
 let padLoad: Promise<void> | null = null;
 const loadPad = () => padLoad ??= retryLoad(() => import('./ui/gamepadDom')).then((m) => { gamepad = m.createGamepad(padEnv); padEnv.onConnect(); }).catch(() => {});
 const padEnv: Parameters<typeof createGamepad>[0] = {
-  context: () => (menus.visible ? 'menu' : state === 'map' ? 'map' : state !== 'playing' ? 'menu' : shopMenu ? 'shop' : phoneKit?.menu.open ? 'phone' : dialogue ? 'dialogue' : flying ? 'air' : driving ? 'car' : 'foot'),
+  context: () => (menus.visible ? 'menu' : state === 'map' ? 'map' : state !== 'playing' ? 'menu' : shopMenu ? 'shop' : phoneKit?.menu.open ? 'phone' : storyRun.dialogue ? 'dialogue' : flying ? 'air' : driving ? 'car' : 'foot'),
   menuRoot: () => menus.el,
   paused: () => state === 'paused',
   onConnect: () => banner('CONTROLLER ERKANNT · MENÜ-TASTE ZEIGT DIE BELEGUNG'),
 };
-const weaponMenu = createWeaponMenu(loadout, document.getElementById('wmenu')!, () => state === 'playing' && !shopMenu && !dialogue && !interior && !phoneKit?.menu.open, () => state === 'playing');
+const weaponMenu = createWeaponMenu(loadout, document.getElementById('wmenu')!, () => state === 'playing' && !shopMenu && !storyRun.dialogue && !interior && !phoneKit?.menu.open, () => state === 'playing');
 
 /** Kaufkontext für Läden (ui/shopContext.ts): frisch pro Kauf, damit Level und Preisfaktor aktuell sind. */
 const shopCtx = () => createShopCtx({
@@ -2088,7 +2087,7 @@ function respawnPlayer(text: string, penalty: number) {
   pedestrians.cancelReports(); // telefonierende Zeugen melden nach dem Tod nichts mehr
   grenades.clear(); bullets.clear(); // nichts, was noch fliegt, zählt als neue Tat
   if (missions.fail()) { banner('MISSION GESCHEITERT'); smsJob = null; }
-  dialogue = null; showDialogue(); // ein offenes Gespräch endet mit Tod oder Haft
+  storyRun.endDialogue(); // ein offenes Gespräch endet mit Tod oder Haft
   runStory(story.fail());
   runStory(side.fail());
   runStory(heistDir?.fail() ?? []);
@@ -2245,87 +2244,28 @@ createPoliceEvents(police, {
   earn: (n) => stats.earn(n), onKill,
 });
 
-function showDialogue() {
-  document.body.classList.toggle('talking', !!dialogue); // Ortsanzeige und Beute weichen dem Gesprächskasten
-  if (!dialogue) { dialogEl.style.display = 'none'; return; }
-  const l = dialogue.lines[dialogue.i];
-  dialogWho.textContent = l.who;
-  dialogText.textContent = l.text;
-  dialogEl.style.display = 'block';
-}
-function advanceDialogue() {
-  if (!dialogue) return;
-  dialogue.i++;
-  if (dialogue.i >= dialogue.lines.length) dialogue = null;
-  showDialogue();
-}
-// Während eines Dialogs steht die Spielfigur still (Enter/E blättert weiter); in Pause, Karte und Handy ruht er
-input.onKeyDown((e) => {
-  if (!dialogue || state !== 'playing') return;
-  if ((e.code === 'Enter' || e.code === 'KeyE') && !phoneKit?.menu.open) advanceDialogue();
-  if (e.code !== 'F3') { input.consume(e.code); }
+const storyRun = createStoryRun({
+  story, side, heist: () => heistDir, loadHeist: () => { void loadHeist().catch(() => {}); }, storyMarker, sideMarker, mapTargets, storyEl,
+  missionActive: () => missions.phase === 'active', driving: () => driving, flying: () => flying, interiorKind: () => interior ? interior.kind : null,
+  stars: () => wanted.stars, groundHeight, setQuestBusy: (b) => { questBusy = b; },
+  exec: {
+    scene, vehicles, storyVehicles,
+    reward: (amount) => { stats.earn(amount); gainXp(xpForReward(amount)); },
+    crime: (amount) => wanted.crime(amount),
+    banner: (text) => banner(text),
+    route: (x, z) => { waypoint = { x, z }; },
+    driving: () => driving,
+    dismount: (x, z) => { player.position.set(x, 0, z); player.visible = true; driving = null; },
+  },
+  ui: {
+    line: (who, text) => { dialogWho.textContent = who; dialogText.textContent = text; dialogEl.style.display = 'block'; },
+    hide: () => { dialogEl.style.display = 'none'; },
+    talking: (on) => { document.body.classList.toggle('talking', on); },
+  },
+  keys, onKeyDown: (h) => input.onKeyDown(h), consume: (c) => input.consume(c),
+  playing: () => state === 'playing', phoneOpen: () => !!phoneKit?.menu.open,
 });
-
-const storyExecEnv: StoryExecEnv = {
-  scene, vehicles, storyVehicles,
-  say: (lines) => { dialogue = { lines, i: 0 }; keys.clear(); showDialogue(); },
-  reward: (amount) => { stats.earn(amount); gainXp(xpForReward(amount)); },
-  crime: (amount) => wanted.crime(amount),
-  banner: (text) => banner(text),
-  route: (x, z) => { waypoint = { x, z }; },
-  driving: () => driving,
-  dismount: (x, z) => { player.position.set(x, 0, z); player.visible = true; driving = null; },
-};
-const runStory = (cmds: Cmd[]) => runStoryCommands(cmds, storyExecEnv);
-
-function updateStory(dt: number, px: number, pz: number) {
-  let drivingTag: string | null = null;
-  for (const [tag, v] of storyVehicles) if (v === driving) drivingTag = tag;
-  const base = {
-    px, pz, drivingTag, stars: wanted.stars,
-    interiorKind: interior ? interior.kind : null,
-    flying: !!flying,
-    boating: driving?.spec.kind === 'boat',
-    altitude: flying ? flying.y - groundHeight(flying.x, flying.z, flying.y) : 0,
-    wrecked: (tag: string) => !!storyVehicles.get(tag)?.wrecked,
-    tagPos: (tag: string) => { const v = storyVehicles.get(tag); return v ? { x: v.x, z: v.z } : null; },
-  };
-  const busy = (r: StoryRunner) => r.phase === 'intro' || r.phase === 'play' || r.phase === 'outro';
-  const heist = heistDir?.runner ?? null;
-  const storyBusy = busy(story), sideBusy = busy(side), heistBusy = !!heist && busy(heist);
-  questBusy = storyBusy || sideBusy || heistBusy;
-  // Hauptgeschichte, Nebenauftrag und Bankraub laufen nie gleichzeitig: ein aktiver Strang sperrt den Start der anderen
-  runStory(story.update(dt, { ...base, dialogueActive: !!dialogue || sideBusy || heistBusy }));
-  runStory(side.update(dt, { ...base, dialogueActive: !!dialogue || storyBusy || heistBusy }));
-  if (heist) runStory(heist.update(dt, { ...base, dialogueActive: !!dialogue || storyBusy || sideBusy }));
-  if (story.phase === 'done' && !heistDir) void loadHeist().catch(() => {});
-
-  const show = (marker: THREE.Object3D, r: StoryRunner, visible: boolean) => {
-    const m = r.mark;
-    marker.visible = visible && !!m;
-    if (marker.visible && m) {
-      marker.position.set(m.x, 0.2, m.z);
-      marker.scale.set(m.radius / 4, 1, m.radius / 4);
-    }
-  };
-  // Der aktive Strang zeigt Ziel und Marker; ohne aktiven Strang erscheinen beide Startmarker
-  const missionRunning = missions.phase === 'active';
-  // Nach der Hauptstory zeigt der Story-Marker die Ziele des Bankraubs
-  if (heist && story.phase === 'done') show(storyMarker, heist, !sideBusy && !missionRunning);
-  else show(storyMarker, story, !sideBusy && !heistBusy && !missionRunning);
-  show(sideMarker, side, !storyBusy && !heistBusy && !missionRunning);
-  mapTargets.length = 0;
-  if (!sideBusy && !heistBusy && !missionRunning && story.mark) mapTargets.push({ x: story.mark.x, z: story.mark.z, color: '#b06bff', label: story.mark.text });
-  if (!storyBusy && !heistBusy && !missionRunning && side.mark) mapTargets.push({ x: side.mark.x, z: side.mark.z, color: '#b06bff', label: side.mark.text });
-  if (heist?.mark && !storyBusy && !sideBusy && !missionRunning) mapTargets.push({ x: heist.mark.x, z: heist.mark.z, color: '#ffb020', label: heist.mark.text });
-  const offer = heistDir?.offer;
-  if (offer && !missionRunning) mapTargets.push({ x: offer.x, z: offer.z, color: '#ffb020', label: 'Bankraub planen' });
-  const lead = heistBusy && heist ? heist : sideBusy ? side : story.phase !== 'done' ? story : side;
-  const m = lead.mark;
-  const t = lead.hasTimer ? ` · ${Math.ceil(lead.time)} s` : '';
-  const d = m ? ` · ${Math.round(Math.hypot(m.x - px, m.z - pz))} m` : '';
-  storyEl.textContent = lead.objectiveText && !missionRunning ? lead.objectiveText + d + t : '';
-}
+const runStory = storyRun.run, updateStory = storyRun.update;
 
 const taxiPassenger = new TaxiPassenger(passenger, (x, z) => groundHeight(x, z));
 const missionRun = createMissionRun({
@@ -2757,7 +2697,7 @@ function update(dt: number) {
   if (cineCtl.current) updateCine(dt); else if (flying) updateFlying(dt, flying); else if (driving) updateDriving(dt, driving); else if (riding) { if (isTrainCar(riding)) ride.train(riding); else if (isTramCar(riding)) ride.tram(riding); else if (isRingCar(riding)) ride.ring(riding); else ride.bus(riding); } else updateOnFoot(dt);
   updateFuelStation();
   updateContacts(dt);
-  heistDir?.update(dt, player.position.x, player.position.z, pressed.has('KeyE'), !driving && !interior && !riding && !flying && !dialogue && !shopMenu);
+  heistDir?.update(dt, player.position.x, player.position.z, pressed.has('KeyE'), !driving && !interior && !riding && !flying && !storyRun.dialogue && !shopMenu);
   if (fishing.state !== 'idle') {
     if (driving || interior || riding || flying) fishing.cancel();
     else {
