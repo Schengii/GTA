@@ -6,7 +6,8 @@ test('Regen: unter Überführung, Steg und im Tunnel trocken, im Freien nass', a
   await page.waitForFunction(() => !!(window as any).__game);
   const r = await page.evaluate(async () => {
     const g = (window as any).__game;
-    const op = await import('/src/world/overpass.ts'), fb = await import('/src/world/footbridge.ts'), tr = await import('/src/world/terrain.ts');
+    const load = (n: string) => import(/* @vite-ignore */ ['', 'src', 'world', n].join('/'));
+    const op = await load('overpass.ts'), fb = await load('footbridge.ts'), tr = await load('terrain.ts');
     let top = 0;
     for (let x = -1500; x <= 1500; x += 2) for (let z = -1500; z <= 1500; z += 2) top = Math.max(top, fb.footbridgeHeight(x, z));
     top -= 0.05; // Mitte des Stegs, nicht Treppe oder Auffahrt
