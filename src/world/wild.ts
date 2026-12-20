@@ -16,7 +16,7 @@ import { addAirport } from './airport';
 import { addAirfield } from './airfield';
 /** Abstand zur nächsten Straße, die Autobahn zählt mit (ihr Rand liegt 11 m von der Mitte, daher −6 als Puffer). */
 const roadDistance = (x: number, z: number) => Math.min(rawRoadDistance(x, z), highwayDist(x, z) - 6, baseDist(x, z) - 8, airportDist(x, z) - 8, fieldDist(x, z) - 8);
-import type { ChunkData, PropShape } from './city';
+import { setWildFill, type ChunkData, type PropShape } from './city';
 /** Schilder stehen neben ihrer Straße; dort darf keine Querstraße und nicht die Autobahn verlaufen. */
 const signBlocked = (x: number, z: number) => rawRoadDistance(x, z) < 6 || highwayDist(x, z) < 12;
 import { inRampZone, ramps } from './ramps';
@@ -437,3 +437,5 @@ function clearRampZones(data: ChunkData, x0: number, z0: number) {
   data.colliders = data.colliders.filter((c) => !inRampZone(c.x, c.z));
   filterProps(data, (p) => !inRampZone(p.x, p.z));
 }
+
+setWildFill(fillWild); // Anmeldung beim Nachladen (siehe `generateChunk`)
