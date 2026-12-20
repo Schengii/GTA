@@ -1,6 +1,7 @@
 import * as THREE from 'three';
 import { nightUniform } from './daynight';
 import { SIGNS, SIGN_FONT, drawGuide, plate } from './trafficSigns';
+import { cellOf, newPool, type CellPool } from './atlasCells';
 
 /**
  * Beschriftungen und Schilder aus Textur-Atlanten: Straßenschilder, Hausnummern, Plakate (breit),
@@ -16,12 +17,12 @@ export type LabelStyle = 'street' | 'number' | 'poster' | 'speed' | 'work' | 'cl
 export interface Label { x: number; y: number; z: number; /** Blickrichtung der Vorderseite (Normale = sin, cos) */ ry: number; w: number; h: number; text: string; style: LabelStyle; /** Kennung des Schildermasts (`Collider.sign`): verschwindet, wenn er umgefahren wird */ sign?: number }
 
 type AtlasName = 'wide' | 'sq' | 'shop' | 'guide';
-interface Atlas { cw: number; ch: number; cols: number; rows: number; canvas: HTMLCanvasElement | null; ctx: CanvasRenderingContext2D | null; tex: THREE.CanvasTexture | null; cells: Map<string, number> }
+interface Atlas { cw: number; ch: number; cols: number; rows: number; canvas: HTMLCanvasElement | null; ctx: CanvasRenderingContext2D | null; tex: THREE.CanvasTexture | null; pool: CellPool }
 const ATLAS: Record<AtlasName, Atlas> = {
-  wide: { cw: 256, ch: 32, cols: 8, rows: 32, canvas: null, ctx: null, tex: null, cells: new Map() },
-  sq: { cw: 256, ch: 256, cols: 8, rows: 8, canvas: null, ctx: null, tex: null, cells: new Map() },
-  shop: { cw: 256, ch: 64, cols: 4, rows: 16, canvas: null, ctx: null, tex: null, cells: new Map() },
-  guide: { cw: 512, ch: 80, cols: 2, rows: 24, canvas: null, ctx: null, tex: null, cells: new Map() },
+  wide: { cw: 256, ch: 32, cols: 8, rows: 32, canvas: null, ctx: null, tex: null, pool: newPool(8 * 32) },
+  sq: { cw: 256, ch: 256, cols: 8, rows: 8, canvas: null, ctx: null, tex: null, pool: newPool(8 * 8) },
+  shop: { cw: 256, ch: 64, cols: 4, rows: 16, canvas: null, ctx: null, tex: null, pool: newPool(4 * 16) },
+  guide: { cw: 512, ch: 80, cols: 2, rows: 24, canvas: null, ctx: null, tex: null, pool: newPool(2 * 24) },
 };
 const POSTER_BG = ['#c0392b', '#2471a3', '#1e8449', '#b9770e', '#7d3c98', '#17202a', '#d35400'];
 
@@ -120,10 +121,8 @@ function cellFor(style: LabelStyle, text: string): [number, number, number, numb
   const a = ATLAS[atlasOf(style)];
   ensure(a);
   const key = `${style}|${text}`;
-  let idx = a.cells.get(key);
-  if (idx === undefined) {
-    idx = a.cells.size % (a.cols * a.rows);
-    a.cells.set(key, idx);
+  const { idx, fresh } = cellOf(a.pool, key);
+  if (fresh) {
     const c = a.ctx!, x = (idx % a.cols) * a.cw, y = Math.floor(idx / a.cols) * a.ch;
     c.save();
     c.beginPath(); c.rect(x, y, a.cw, a.ch); c.clip();
