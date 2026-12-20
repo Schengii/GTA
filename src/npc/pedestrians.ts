@@ -66,7 +66,7 @@ export interface Ped {
     culprit?: boolean };
   /** Opfer: wurde von jemandem bemerkt (Hilfe, Anruf). */
   aided?: boolean; called?: boolean;
-  /** Tot und von den Bestattern übernommen (`traffic/hearse.ts`): Passanten-Logik bewegt und entfernt ihn nicht mehr. */
+  /** Tot und vom Rettungsdienst übernommen (`traffic/medics.ts`): Passanten-Logik bewegt und entfernt ihn nicht mehr. */
   taken?: boolean;
   /** Schwer verletzt: bleibt liegen, bis der Rettungswagen kommt. */
   injured?: boolean;
@@ -616,7 +616,7 @@ export class PedestrianManager {
       const p = this.peds[i];
       const pd = Math.hypot(p.x - px, p.z - pz);
       p.human.setFar(pd > FAR_DIST);
-      if (p.taken) continue; // Bestatter tragen ihn gerade
+      if (p.taken) continue; // Sanitäter tragen ihn gerade
       if (pd > (p.hp <= 0 ? CORPSE_REACH : 160) || !isCityChunk(Math.floor(p.x / CHUNK_SIZE), Math.floor(p.z / CHUNK_SIZE))) { this.remove(i); continue; }
 
       if (p.rising !== undefined) { p.rising -= dt * 2.5; if (p.rising <= 0) { p.rising = undefined; p.human.sit(0); } else p.human.sit(p.rising); }
@@ -633,7 +633,7 @@ export class PedestrianManager {
         if (p.hp > 0) { // niedergeschlagen: steht nach der Betäubung wieder auf
           if (p.injured) { if (p.downT > 150) this.remove(i); } // liegt, bis der Rettungswagen kommt
           else if (p.downT > Math.max(0.5, p.stun)) { p.state = 'walk'; p.stun = 0; p.human.fall(0); this.reanchor(p); } // steht dort auf, wo er liegt
-        } else if (p.downT > CORPSE_STAY) this.remove(i); // Tote bleiben liegen, bis ein Zeuge sie findet und der Leichenwagen kommt
+        } else if (p.downT > CORPSE_STAY) this.remove(i); // Tote bleiben liegen, bis ein Zeuge sie findet und der Rettungswagen kommt
         continue;
       }
 

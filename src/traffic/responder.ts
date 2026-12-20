@@ -9,7 +9,7 @@ import { approachOpen } from '../world/network';
 import { CELL, BLOCK } from '../world/city';
 
 /*
- * Gemeinsame Teile der Einsatzdienste (Notruf, Rettungsdienst, Leichenwagen, Bautrupp, Wrack-Einsatz): Einsatzwagen auf die
+ * Gemeinsame Teile der Einsatzdienste (Notruf, Rettungsdienst, Bautrupp, Wrack-Einsatz): Einsatzwagen auf die
  * Straße setzen und gelbe Warnleuchten. Eigene Datei, damit der Wrack-Einsatz (`rescue.ts`) nachgeladen werden kann.
  */
 

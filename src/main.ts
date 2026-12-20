@@ -517,7 +517,7 @@ const dispatchReady = retryLoad(() => import('./traffic/dispatch')).then(({ Disp
 }); });
 void dispatchReady.catch(() => {});
 /**
- * Wrack-Einsatz (Polizei sperrt ab, Rettung/Leichenwagen, Feuerwehr, Abschleppwagen): eigener Teil des Bundles, wird nach dem
+ * Wrack-Einsatz (Polizei sperrt ab, Rettung, Feuerwehr, Abschleppwagen): eigener Teil des Bundles, wird nach dem
  * Start im Hintergrund geladen. Bis dahin warten Wracks einfach (`rescue` ist eine Hülle mit leeren Werten).
  */
 const rescueHooks: RescueHooks = {
@@ -531,7 +531,7 @@ const rescueHooks: RescueHooks = {
   notice: (text) => banner(text.toUpperCase()),
 };
 let rescueSvc: RescueService | null = null, medicSvc: MedicService | null = null, rescueLoad: Promise<void> | null = null;
-/** Wrack-Einsatz und Rettungsdienst (teilen sich die Trage-Animation) in einem nachgeladenen Teil. Der Leichenwagen (traffic/hearse.ts) ist abgeschaltet: Tote holt der Rettungswagen. */
+/** Wrack-Einsatz und Rettungsdienst (teilen sich die Trage-Animation) in einem nachgeladenen Teil. Auch Tote holt der Rettungswagen. */
 function loadRescue() {
   return rescueLoad ??= Promise.all([import('./traffic/rescue'), import('./traffic/medics')]).then(([m, md]) => {
     rescueSvc = new m.RescueService(scene, vehicles, rescueHooks);

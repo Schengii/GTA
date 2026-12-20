@@ -46,7 +46,6 @@ export interface MedicHooks {
  * die Trage, versorgen den Verletzten kniend, heben ihn um und laden ihn ein (`StretcherCrew`, wie am Wrack). Der Wagen bringt
  * ihn ins nächste Krankenhaus, dort wartet er als Patient (Mitnahme nur gegen Bestechung). Tote holt der Rettungswagen ebenfalls,
  * sobald ein Zeuge sie gefunden hat (`Ped.called`): nach `DEAD_DELAY`, ohne Blaulicht, die Sanitäter decken sie zu und fahren weg.
- * (Der Leichenwagen in `hearse.ts` ist abgeschaltet und wird nicht geladen.)
  */
 export class MedicService {
   readonly incidents: MedicIncident[] = [];
