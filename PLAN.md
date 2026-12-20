@@ -97,7 +97,7 @@ Nach Phase 4 und am Ende einmal alle Browsertests (`npm run e2e`, rund 33 Minute
 - Gesamtlauf: siehe Abschlussbericht im Pull Request.
 
 ## 6. Neu gefunden
-- `src/vehicles/farGeo.test.ts` („spart bei schweren Fahrzeugen mehr als die Hälfte“) schlug im Gesamtlauf und einzeln mehrfach fehl (Linienbus: 2819 bis 2921 Dreiecke gegen Grenze 2721 bis 2772), bestand aber meist: die Dreieckszahl des Busses schwankt von Lauf zu Lauf (vermutlich hängt die Fernfassung vom Zustand geteilter Geometrien ab). Nicht behoben, außerhalb des Plans.
+- `src/vehicles/farGeo.test.ts` wackelte: Der Linienbus setzt Fahrgäste per `Math.random`, die Dreieckszahl schwankte (2719 bis 2921 gegen Grenze 2670 bis 2772). Behoben (455e0fc): fester Zufall im Test. Die Grenze „unter der Hälfte“ hat bei vollem Bus wenig Luft.
 - Der Regenschutz (E3) richtet sich nach der Spielerposition, nicht nach der Kamera: Steht die Kamera knapp über dem Deck, während die Figur darunter steht, ist es trotzdem trocken. Bildrate mit Regen nicht gesondert gemessen (Shader: je Tropfen ein `length` und `smoothstep`).
 - Die Änderung für B5 (`role="listbox"` in `index.html`) liegt im Commit von B1/B4 (`19ffbe4`).
 - `GEMINI.md` gibt es im Projekt nicht; es wurde nicht angelegt.
