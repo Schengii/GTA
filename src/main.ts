@@ -11,6 +11,7 @@ import { DEFAULT_SETTINGS, QUALITY, SETTINGS_KEY, changeSetting, parseSettings, 
 import { Vehicle, VEHICLE_SPECS, type VehicleSpec, collideVehicles, transitEvents } from './vehicles/vehicle';
 import { createHuman, randomLook } from './npc/human';
 import { createCine } from './gameplay/cine';
+import { createMissionRun } from './gameplay/missionRun';
 import { createAtmosphere } from './render/atmosphere';
 import { TaxiJob } from './gameplay/taxi';
 import { Bullets } from './combat/bullets';
@@ -72,7 +73,6 @@ import type { BuildingFire } from './gameplay/buildingFire';
 import type { TrafficAI } from './traffic/trafficAI';
 import { DIRS, ROAD_CENTER, laneOffset } from './traffic/trafficAI';
 import { crownFocus, waterTime, wetUniform } from './render/materials';
-import { showOfferLine } from './ui/hudGoals';
 import { createSpray } from './render/spray';
 import { RANGE_PRICE, RANGE_TIME, ShootingRange } from './gameplay/shootingRange';
 import { createSceneBasics } from './render/sceneSetup';
@@ -171,7 +171,7 @@ import { esc, money } from './ui/html';
 import type { DutyEnv } from './gameplay/dutyWiring';
 import type { BountyRun } from './gameplay/bountyWiring';
 import type { StreetEvents } from './gameplay/streetEvents';
-import { TAXI_BONUS, TUNE_DISCOUNT, perkFree } from './gameplay/bizPerks';
+import { TUNE_DISCOUNT, perkFree } from './gameplay/bizPerks';
 import type { AirTarget } from './combat/airTarget';
 import type { AirTraffic } from './traffic/airTraffic';
 import { Aircraft, type FlightInput } from './vehicles/aircraft';
@@ -2327,79 +2327,13 @@ function updateStory(dt: number, px: number, pz: number) {
   storyEl.textContent = lead.objectiveText && !missionRunning ? lead.objectiveText + d + t : '';
 }
 
-function updateMissions(dt: number, px: number, pz: number) {
-  const rewardBefore = missions.def?.reward ?? 0;
-  const ev = missions.update(dt, px, pz, !!driving);
-  if (ev === 'start' && missions.def?.race) race.start(missions.offer, missions.def.steps, city, missions.def.offroad);
-  if (ev === 'start') { banner(missions.def!.title.toUpperCase()); if (smsJob?.heat) { wanted.atLeast(smsJob.heat); police.report(px, pz); } }
-  else if (ev === 'step') banner('WEITER!');
-  else if (ev === 'fail') { // Zeit abgelaufen: Vertragsstrafe von 5 % der Prämie, höchstens das vorhandene Geld
-    const fine = Math.min(Math.round(rewardBefore * 0.05), stats.money);
-    if (fine > 0) stats.earn(-fine);
-    banner(fine > 0 ? `ZEIT ABGELAUFEN  -${money(fine)}` : 'ZEIT ABGELAUFEN'); smsJob = null;
-  }
-  else if (ev === 'complete') {
-    let r = Math.round(missions.def!.reward * (smsJob?.bonus ?? 1));
-    const place = race.active ? race.finish() : 0;
-    if (place) r = race.reward(r, place);
-    smsJob = null;
-    stats.earn(r);
-    gainXp(xpForReward(r));
-    banner(place ? `${place}. PLATZ  +${money(r)}` : `MISSION ERFOLGREICH  +${money(r)}`);
-    if (place) progress.racesWon += place === 1 ? 1 : 0;
-  }
-  if (race.active) {
-    if (missions.phase !== 'active') race.end();
-    else for (const r of race.update(dt, city, { x: px, z: pz })) if (r.place === 1) banner('EIN GEGNER IST IM ZIEL');
-  }
-  const t = questBusy && missions.phase === 'offer' ? null : missions.target; // während Story/Nebenauftrag kein Angebotsmarker
-  marker.visible = !!t;
-  if (t && missions.phase === 'active') for (const r of missions.remaining.slice(1)) mapTargets.push({ x: r.x, z: r.z, color: '#7fdcff', label: r.label, r: 3.4 });
-  for (const rv of race.rivals) if (!rv.out && rv.place === null) mapTargets.push({ x: rv.v.x, z: rv.v.z, color: rv.v.paint === 0xe0261b ? '#ff4a3a' : '#4a7dff', label: 'Gegner', r: 3 });
-  if (t) {
-    marker.position.set(t.x, groundHeight(t.x, t.z, 50) + 0.2, t.z); // im Umland auf dem Gelände
-    marker.scale.set(t.radius / 4, 1, t.radius / 4);
-    const active = missions.phase === 'active';
-    mapTargets.push({ x: t.x, z: t.z, color: active ? '#3fd0ff' : '#ffd21f', label: t.label });
-    marker.material.color.setHex(active ? 0x3fd0ff : 0xffd21f);
-    const d = Math.round(Math.hypot(t.x - px, t.z - pz));
-    if (active && missions.def) {
-      missionEl.textContent = `${missions.def.title}: ${t.label} · ${d} m · ${Math.ceil(missions.timeLeft)} s`;
-      if (race.active) missionEl.textContent = race.countdown > 0 ? `${missions.def.title}: START IN ${Math.ceil(race.countdown)} …` : missionEl.textContent + ` · Platz ${race.place(missions.step, d)}/${race.rivals.length + 1}`;
-      if (t.needVehicle && !driving) missionEl.textContent += ' · Du musst im Auto sitzen!';
-    } else missionEl.textContent = showOfferLine(!!storyEl.textContent, d) ? `Gelber Marker: ${t.label} · ${d} m` : '';
-  } else missionEl.textContent = '';
-}
-
-/** Animation des Fahrgasts (Einsteigen, Mitfahren, Aussteigen). */
 const taxiPassenger = new TaxiPassenger(passenger, (x, z) => groundHeight(x, z));
-/** Taxi-Fahrten: laufen nur im Taxi, solange keine Story-, Neben- oder Zufallsmission aktiv ist. */
-function updateTaxi(dt: number, px: number, pz: number) {
-  const inTaxi = !!driving && driving.spec.name === 'Taxi' && !driving.wrecked;
-  if (!inTaxi) taxiDuty = false;
-  const free = inTaxi && taxiDuty && !interior && !questBusy && missions.phase !== 'active';
-  const ev = taxiJob.update(dt, { active: free, x: px, z: pz, speed: driving?.speed ?? 0, hp: driving?.hp ?? 100 });
-  if (ev?.type === 'offer') banner('TAXI: NEUER FAHRGAST');
-  else if (ev?.type === 'pickup') banner('FAHRGAST EINGESTIEGEN');
-  else if (ev?.type === 'fail') banner('FAHRGAST VERLOREN');
-  else if (ev?.type === 'done') {
-    const pay = Math.round(ev.pay * (bizRun.owns('office') ? TAXI_BONUS : 1)); // Inhaber der Taxi-Zentrale
-    stats.earn(pay + ev.tip);
-    banner(`FAHRT  +${money(pay)}${ev.tip ? `  +${money(ev.tip)} TIPP` : ''}`);
-  }
-  const t = taxiJob.target;
-  taxiMarker.visible = !!t;
-  if (ev?.type === 'done' && driving) taxiPassenger.startExit({ x: driving.x, z: driving.z, y: driving.group.position.y, heading: driving.heading });
-  if (ev?.type === 'pickup') taxiPassenger.startBoard(taxiJob.pickup.x, taxiJob.pickup.z);
-  taxiPassenger.update(dt, taxiJob.phase, driving ? { x: driving.x, z: driving.z, y: driving.group.position.y, heading: driving.heading } : null);
-  if (!t) return;
-  taxiMarker.position.set(t.x, 0.2, t.z);
-  taxiMarker.scale.set(t.radius / 4, 1, t.radius / 4);
-  if (taxiJob.phase === 'pickup') { passenger.group.position.set(t.x + 3, 0, t.z); passenger.animate(0, dt); }
-  mapTargets.push({ x: t.x, z: t.z, color: '#ff9f1a', label: t.label });
-  const d = Math.round(Math.hypot(t.x - px, t.z - pz));
-  missionEl.textContent = `Taxi: ${t.label} · ${d} m${taxiJob.phase === 'ride' ? ` · ${Math.ceil(taxiJob.timeLeft)} s` : ''}`;
-}
+const missionRun = createMissionRun({
+  missions, race, city, taxiJob, taxiPassenger, passenger, marker, taxiMarker, mapTargets, wanted, police, stats, progress, missionEl, storyEl, groundHeight,
+  driving: () => driving, interior: () => !!interior, questBusy: () => questBusy, smsJob: () => smsJob, setSmsJob: (j) => { smsJob = j; },
+  taxiDuty: () => taxiDuty, setTaxiDuty: (on) => { taxiDuty = on; }, ownsOffice: () => bizRun.owns('office'), gainXp, banner,
+});
+const updateMissions = missionRun.updateMissions, updateTaxi = missionRun.updateTaxi;
 
 // ---------------------------------------------------------------- Einsatzfahrten im Dienstwagen (J)
 /**
