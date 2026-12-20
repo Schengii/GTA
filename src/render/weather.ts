@@ -92,7 +92,9 @@ export class Rain {
   readonly mesh: THREE.InstancedMesh;
   private static N = 4500;
   private static SPLASH = 700;
-  private uniforms = { uTime: { value: 0 }, uInt: { value: 0 }, uGround: { value: 0 }, uLight: { value: new THREE.Color() }, uWind: { value: new THREE.Vector2(1.6, 0.7) } };
+  private uniforms = { uTime: { value: 0 }, uInt: { value: 0 }, uGround: { value: 0 }, uLight: { value: new THREE.Color() }, uWind: { value: new THREE.Vector2(1.6, 0.7) }, uCover: { value: 0 }, uCoverR: { value: 16 } };
+  /** Geglättete Überdachung 0..1 (unter Brücken und im Tunnel fällt kein Regen). */
+  private cover = 0;
 
   constructor() {
     // Lage je Tropfen: weiter drei Würfe wie früher (der Zufallsstrom der `?seed`-Tests bleibt gleich), der vierte Wert per Hash
@@ -107,7 +109,7 @@ export class Rain {
       uniforms: this.uniforms, transparent: true, depthWrite: false, fog: false, side: THREE.DoubleSide,
       vertexShader: /* glsl */ `
         attribute vec4 aSeed;
-        uniform float uTime, uInt, uGround; uniform vec2 uWind;
+        uniform float uTime, uInt, uGround, uCover, uCoverR; uniform vec2 uWind;
         #define uCam cameraPosition
         varying float vA; varying float vSide;
         vec3 wrap(vec2 s, float r) { return vec3(uCam.x - r + mod(s.x * 2.0 * r - uCam.x + r, 2.0 * r), 0.0, uCam.z - r + mod(s.y * 2.0 * r - uCam.z + r, 2.0 * r)); }
@@ -131,6 +133,7 @@ export class Rain {
             d = vec3(0.0, -1.0, 0.0); len = 0.03 + 0.07 * ph; w = 0.015 + 0.06 * ph;
             a = 0.32 * (1.0 - ph) * (1.0 - ph);
           }
+          a *= 1.0 - uCover * (1.0 - smoothstep(uCoverR * 0.7, uCoverR, length(p.xz - uCam.xz))); // unter Dächern trocken
           float dist = length(uCam - p);
           // Streifen im Bildraum: Enden projizieren, quer dazu um Weltbreite (mindestens gut ein Pixel) versetzen
           mat4 pv = projectionMatrix * viewMatrix;
@@ -157,12 +160,15 @@ export class Rain {
   }
 
   /** `cy`/`ground`: Kamerahöhe und Boden darunter (für die Spritzer), `bright` 0..1 Tageslicht. Der Quader folgt im Shader der Kamera. */
-  update(dt: number, intensity: number, cy: number, ground = cy - 2, bright = 1) {
+  update(dt: number, intensity: number, cy: number, ground = cy - 2, bright = 1, coverR = 0) {
     this.mesh.visible = intensity > 0.03;
     if (!this.mesh.visible) return;
     const u = this.uniforms;
     u.uTime.value = (u.uTime.value + dt) % 900; // begrenzt, sonst ruckeln die Tropfen nach Stunden (Float-Genauigkeit)
     u.uInt.value = intensity; u.uGround.value = ground;
+    if (coverR > 0) u.uCoverR.value = coverR;
+    this.cover += ((coverR > 0 ? 1 : 0) - this.cover) * Math.min(1, dt * 4);
+    u.uCover.value = this.cover;
     u.uLight.value.setRGB(0.32 + 0.5 * bright, 0.36 + 0.5 * bright, 0.42 + 0.52 * bright);
   }
 }
