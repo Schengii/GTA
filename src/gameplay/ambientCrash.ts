@@ -53,4 +53,3 @@ export function createAmbientCrash(rng: () => number) {
     },
   };
 }
-export type AmbientCrash = ReturnType<typeof createAmbientCrash>;

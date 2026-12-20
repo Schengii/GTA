@@ -38,8 +38,6 @@ export const HUB_LOOPS = [
   { i0: HUB_I - 1, j0: HUB_J + 1, n: 1, bus: 'shuttle', color: 0xe8e8e4 },
   { i0: HUB_I - 1, j0: HUB_J - 1, n: 3, bus: 'coach', color: 0x1f4e8c },
 ] as const;
-/** So viele Bahnhofsbusse sind höchstens gleichzeitig unterwegs. */
-export const HUB_BUS_MAX = 4;
 /** Mitte einer Kreuzung (Weltkoordinaten) – der Kreuzungsindex der Linien wie im Verkehr. */
 export const crossingXZ = (i: number, j: number) => ({ x: RC + i * CELL, z: RC + j * CELL });
 

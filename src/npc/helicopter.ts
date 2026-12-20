@@ -86,9 +86,6 @@ export class PoliceHeli {
     return 'killed';
   }
 
-  /** Raucht (stark beschädigt oder im Absturz). */
-  get smoking() { return this.alive && (this.crashing || this.hp < this.maxHp * 0.35); }
-
   /** Absturz: dreht sich um die Hochachse, fällt immer schneller, schlägt auf dem Boden auf. */
   private crash(dt: number) {
     this.fall += CRASH_G * dt;

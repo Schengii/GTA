@@ -58,4 +58,3 @@ export function createFishing(rng: () => number = Math.random) {
     cancel: stop,
   };
 }
-export type Fishing = ReturnType<typeof createFishing>;

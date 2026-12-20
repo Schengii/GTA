@@ -90,8 +90,6 @@ export function createFaultGuard(env: FaultEnv) {
   };
 }
 
-export type FaultGuard = ReturnType<typeof createFaultGuard>;
-
 /** Dynamischen Import bei Fehlschlag (z. B. Netz weg) mit wachsender Pause wiederholen. */
 export async function retryLoad<T>(load: () => Promise<T>, tries = 4, delayMs = 1500, wait: (ms: number) => Promise<void> = (ms) => new Promise((r) => setTimeout(r, ms))): Promise<T> {
   for (let i = 1; ; i++) {

@@ -43,12 +43,11 @@ function build() {
     segs.push({ kind: 'arc', s0: s, len: Math.abs(sweep) * TRAM_R, cx, cz, a0, sweep, axis });
     s += Math.abs(sweep) * TRAM_R;
   }
-  return { segs, length: s, corners: P };
+  return { segs, length: s };
 }
 const BUILT = build();
 export const TRAM_SEGS: readonly TramSeg[] = BUILT.segs;
 export const TRAM_LENGTH = BUILT.length;
-export const TRAM_CORNERS = BUILT.corners;
 
 const wrap = (s: number) => ((s % TRAM_LENGTH) + TRAM_LENGTH) % TRAM_LENGTH;
 export function segAt(s: number): TramSeg {

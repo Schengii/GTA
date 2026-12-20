@@ -39,11 +39,6 @@ export const laneTo = (c: Pt, d: Dir): Pt => { const [i, j] = cellIndex(c); retu
 export const left = (d: Dir): Dir => ({ dx: d.dz, dz: -d.dx });
 export const right = (d: Dir): Dir => ({ dx: -d.dz, dz: d.dx });
 
-export function chooseTurn(d: Dir, r = Math.random()): Dir {
-  if (r < 0.6) return d;
-  return r < 0.8 ? left(d) : right(d);
-}
-
 /** Kreuzungsindex der Kreuzungsmitte c. */
 export const cellIndex = (c: Pt): [number, number] => [Math.round((c.x - ROAD_CENTER) / CELL), Math.round((c.z - ROAD_CENTER) / CELL)];
 

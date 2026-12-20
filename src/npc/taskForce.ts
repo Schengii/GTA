@@ -293,4 +293,3 @@ export function createTaskForce(env: TaskForceEnv) {
 
   return { report, update, clear, foes, get current() { return cur; } };
 }
-export type TaskForce = ReturnType<typeof createTaskForce>;

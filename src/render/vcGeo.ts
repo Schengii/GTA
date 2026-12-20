@@ -45,11 +45,6 @@ export function rod(ax: number, ay: number, az: number, bx: number, by: number, 
   return paint(g, color);
 }
 
-/** Kantiger Stab (Kastenprofil) von a nach b mit Querschnitt w × w. */
-export function bar(ax: number, ay: number, az: number, bx: number, by: number, bz: number, w: number, color: number): Geo {
-  return rod(ax, ay, az, bx, by, bz, w * 0.7, color, 4);
-}
-
 /**
  * Querschnitt (Punkte in x/y, gegen den Uhrzeigersinn) entlang z von z0 bis z1 extrudiert. Für Wagenkästen, Dächer, Träger.
  */

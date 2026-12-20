@@ -71,7 +71,6 @@ export class CordonBuild {
   readonly covered: [number, number] = [0, 0];
   /** Wache-Plätze nach dem Aufbau (außen an zwei Ecken, Blick nach außen). */
   readonly guardSpots: { x: number; z: number; heading: number }[];
-  private corners: { x: number; z: number }[];
   private cones: THREE.InstancedMesh;
   private posts: THREE.InstancedMesh;
   private lamps: THREE.InstancedMesh;
@@ -93,7 +92,6 @@ export class CordonBuild {
       cs.forEach((p, i) => { if (Math.hypot(p.x - start.x, p.z - start.z) < Math.hypot(cs[best].x - start.x, cs[best].z - start.z)) best = i; });
       cs = [...cs.slice(best), ...cs.slice(0, best)];
     }
-    this.corners = cs;
     const side = (i: number) => Math.hypot(cs[(i + 1) % 4].x - cs[i].x, cs[(i + 1) % 4].z - cs[i].z);
     this.length = side(0) + side(1) + side(2) + side(3);
     // Plätze: Baken an Ecken und Seitenmitten, dazwischen Kegel im Abstand CONE_GAP
@@ -153,17 +151,6 @@ export class CordonBuild {
     return cordonPushOut(this.cx, this.cz, this.hx, this.hz, this.rot, x, z, step, margin);
   }
   get placedCount() { return this.slots.filter((s) => s.placedAt !== null).length; }
-
-  /** Punkt auf dem Umfang bei Bogenlänge s. */
-  pointAt(s: number) {
-    let r = ((s % this.length) + this.length) % this.length;
-    for (let i = 0; i < 4; i++) {
-      const a = this.corners[i], b = this.corners[(i + 1) % 4], L = Math.hypot(b.x - a.x, b.z - a.z);
-      if (r <= L || i === 3) { const f = Math.min(1, r / L); return { x: a.x + (b.x - a.x) * f, z: a.z + (b.z - a.z) * f }; }
-      r -= L;
-    }
-    return { ...this.corners[0] };
-  }
 
   /** Plätze eines Beamten in seiner Reihenfolge (0 vorwärts, 1 rückwärts; die Endecke gegenüber gehört Beamtem 0). */
   private route(k: 0 | 1) {

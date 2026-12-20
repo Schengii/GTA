@@ -36,7 +36,6 @@ export const SCRAP_SYMBOL: Sym = { glyph: 'X', color: '#b0763a' };
 /** Stunt-Rampe (geschafft: grau). */
 export const STUNT_SYMBOL: Sym = { glyph: '↗', color: '#ffb21f' };
 export const RAIL_SYMBOL: Sym = { glyph: 'B', color: '#5a63c8' };
-export const BANK_SYMBOL: Sym = { glyph: '$', color: '#2e9e5b' };
 export const FUEL_SYMBOL: Sym = { glyph: 'T', color: '#e07b1a' };
 export const ATM_SYMBOL: Sym = { glyph: '€', color: '#2e9e5b' };
 

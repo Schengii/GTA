@@ -12,7 +12,6 @@ import { FIELD_CARS, FIELD_FLOODS, FIELD_GATE, FIELD_HELIPADS, FIELD_PARKED, FIE
 export const FIELD_RUNWAY = { z: -130, x0: -1400, x1: -1100, w: 18 };
 export const FIELD_RUNWAY2 = { z: -228, x0: -1405, x1: -1090, w: 22 };
 export const FIELD_HELIPAD = FIELD_HELIPADS[0];
-export const FIELD_CENTER = { x: (FIELD.x0 + FIELD.x1) / 2, z: (FIELD.z0 + FIELD.z1) / 2 };
 /** Anlaufpunkt für Navi und Taxi: vor dem Terminal. */
 export const FIELD_DOOR = { x: -1215, z: 11 };
 /** Rollwege und Vorfelder als Rechtecke (Mitte, Breite in x, Tiefe in z), auch für die Karte. */

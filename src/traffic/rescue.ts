@@ -50,10 +50,6 @@ export const BURN_UNTIL_EXTINGUISHED = 600;
 /** Löschdauer bei einem Gebäudebrand (s). */
 export const SITE_SPRAY_TIME = 18;
 export const DISPATCH_DELAY = 3, SPRAY_TIME = 6, TOW_DELAY = 2.5;
-/** Abstand des Wracks hinter dem Abschleppwagen: siehe towAnim.ts. */
-export { TOW_HITCH } from './towAnim';
-
-
 
 /** `towBy`: Wrack wird vom großen Abschleppwagen eines anderen Einsatzes mitgenommen; `hook2`: zweites Wrack wird am Haken eingehängt. */
 /** Hubschraubereinsatz: Landeplatz mit Absperrung durch eine eigene Streife, Hubschrauber, Sperre für den Verkehr. */

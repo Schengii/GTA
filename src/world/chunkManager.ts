@@ -598,8 +598,6 @@ export class ChunkManager {
   private lightZ: LensState = 'green';
   constructor(private scene: THREE.Scene, private radius = 1) {}
 
-  get loadedCount() { return this.chunks.size; }
-
   /** Nächste Zapfsäule im Umkreis r (Standplatz daneben), oder null. */
   pumpNear(x: number, z: number, r: number) {
     let best: { x: number; z: number } | null = null, bd = r;

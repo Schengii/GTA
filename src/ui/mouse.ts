@@ -80,4 +80,3 @@ export function createMouse(env: MouseEnv) {
   });
   return m;
 }
-export type Mouse = ReturnType<typeof createMouse>;
