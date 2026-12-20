@@ -1,11 +1,9 @@
 // Militärbasis außen und innen: node scripts/militaer-bilder.mjs <Ordner> <Port> [Filter]
-import { createRequire } from 'node:module';
 import { mkdirSync } from 'node:fs';
-const require = createRequire(import.meta.url);
-const { chromium } = require('@playwright/test');
+import { launchBrowser } from './lib/browser.mjs';
 const [dir = 'test-results/militaer', port = '5173', filter = ''] = process.argv.slice(2);
 mkdirSync(dir, { recursive: true });
-const b = await chromium.launch({ channel: 'chrome', headless: true, args: ['--use-gl=angle', '--enable-unsafe-swiftshader'] });
+const b = await launchBrowser();
 const p = await b.newPage({ viewport: { width: 1280, height: 720 } });
 const errs = []; p.on('pageerror', (e) => errs.push(e.message));
 await p.goto(`http://localhost:${port}/?seed=1&manual`);

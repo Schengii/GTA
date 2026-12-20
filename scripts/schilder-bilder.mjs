@@ -1,11 +1,10 @@
 // Straßenschilder und Absperrungen fotografieren: node scripts/schilder-bilder.mjs <Ordner> <Port> [Filter,Filter] (TEIL=0/3 … 2/3 für parallele Läufe)
 // Sucht je Schildart das nächste Exemplar in der Stadt; Sperren (Vollsperrung, Polizei, Militär, Unfallort) werden eigens aufgebaut.
-import { createRequire } from 'node:module';
 import { mkdirSync } from 'node:fs';
-const { chromium } = createRequire(import.meta.url)('@playwright/test');
+import { launchBrowser } from './lib/browser.mjs';
 const [dir = 'schilder', port = '5199', only = ''] = process.argv.slice(2);
 mkdirSync(dir, { recursive: true });
-const b = await chromium.launch({ channel: 'chrome', headless: true, args: ['--use-angle=d3d11', '--enable-gpu', '--ignore-gpu-blocklist'] });
+const b = await launchBrowser({ gpu: true });
 const p = await b.newPage({ viewport: { width: 1280, height: 720 } });
 p.on('pageerror', (e) => console.log('FEHLER', e.message));
 p.on('console', (m) => { if (m.type() === 'error') console.log('KONSOLE', m.text().slice(0, 300)); });

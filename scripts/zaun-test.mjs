@@ -1,8 +1,7 @@
 // Zaun-Hitbox: Spieler auf die Zaunlinie setzen, Fußgänger im Gleisfeld zählen. node scripts/zaun-test.mjs [Port]
-import { createRequire } from 'node:module';
-const { chromium } = createRequire(import.meta.url)('@playwright/test');
+import { launchBrowser } from './lib/browser.mjs';
 const port = process.argv[2] ?? '5173';
-const b = await chromium.launch({ channel: 'chrome', headless: true, args: ['--use-gl=angle', '--enable-unsafe-swiftshader'] });
+const b = await launchBrowser();
 const p = await b.newPage({ viewport: { width: 640, height: 360 } });
 await p.goto(`http://localhost:${port}/?seed=1&manual&norender`);
 await p.waitForFunction(() => !!window.__game, null, { timeout: 60000 });
