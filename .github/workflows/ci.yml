@@ -5,9 +5,19 @@ on:
     branches: [main]
   pull_request:
 
+# Nur lesen: die Jobs brauchen weder Schreibrechte noch Geheimnisse.
+permissions:
+  contents: read
+
+# Ein neuer Push bricht den veralteten Lauf desselben Zweigs ab.
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
 jobs:
   test-build:
     runs-on: ubuntu-latest
+    timeout-minutes: 30
     steps:
       - uses: actions/checkout@v7
       - uses: actions/setup-node@v7
@@ -24,11 +34,16 @@ jobs:
           for f in dist/assets/*.js; do
             echo "- $(basename "$f"): $(( $(stat -c%s "$f") / 1000 )) kB" >> "$GITHUB_STEP_SUMMARY"
           done
-          npm run size # Start-Chunks ohne Three.js, Budget 800 kB (scripts/bundle-size.mjs)
+          npm run size # Start-Chunks ohne Three.js, Budget siehe scripts/bundle-size.mjs
 
+  # Die Browsertests laufen lokal rund 33 Minuten; in sechs Teile aufgeteilt bleibt jeder unter dem Zeitlimit.
   e2e:
     runs-on: ubuntu-latest
     timeout-minutes: 25
+    strategy:
+      fail-fast: false
+      matrix:
+        shard: [1, 2, 3, 4, 5, 6]
     steps:
       - uses: actions/checkout@v7
       - uses: actions/setup-node@v7
@@ -38,7 +53,7 @@ jobs:
       - run: npm ci
       # Die E2E-Tests nutzen das installierte Chrome (playwright.config.ts: channel 'chrome').
       - run: npx playwright install --with-deps chrome
-      - run: npm run e2e
+      - run: npx playwright test --shard=${{ matrix.shard }}/6
       # Wackelige Szenarien (erst im zweiten Versuch bestanden) sichtbar machen, statt sie still zu wiederholen.
       - name: Wackelige Tests melden
         if: always()
@@ -47,13 +62,13 @@ jobs:
             const fs = require('fs'), f = 'test-results/results.json';
             if (!fs.existsSync(f)) { console.log('kein Bericht'); process.exit(0); }
             const s = JSON.parse(fs.readFileSync(f, 'utf8')).stats;
-            fs.appendFileSync(process.env.GITHUB_STEP_SUMMARY, '### E2E\n- bestanden: ' + s.expected + '\n- wackelig: ' + s.flaky + '\n- fehlgeschlagen: ' + s.unexpected + '\n');
+            fs.appendFileSync(process.env.GITHUB_STEP_SUMMARY, '### E2E Teil ${{ matrix.shard }}/6\n- bestanden: ' + s.expected + '\n- wackelig: ' + s.flaky + '\n- fehlgeschlagen: ' + s.unexpected + '\n');
             if (s.flaky > 0) console.log('::warning::' + s.flaky + ' E2E-Szenario(s) erst im zweiten Versuch bestanden (wackelig)');
           "
       - uses: actions/upload-artifact@v4
         if: failure()
         with:
-          name: playwright-report
+          name: playwright-report-${{ matrix.shard }}
           path: |
             playwright-report/
             test-results/
