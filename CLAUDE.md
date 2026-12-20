@@ -82,6 +82,10 @@ Alles läuft in `src/main.ts`: Es baut Renderer, Szene und Eingabe auf, hält de
 - **Hinderniserkennung der Züge** – `trains/obstacles.ts`, `main.ts`
 - **E-Werk** – `world/powerPlant.ts`, `terrain.ts`
 
+- **Schilder-Atlas** – `render/atlasCells.ts`, `render/labels.ts`
+- **Regen unter Dächern** – `render/rainCover.ts`, `render/weather.ts`
+- **Fahrbahnpfeile am Stadtrand** – `world/roadMarks.ts`
+- **Skripte und CI** – `scripts/lib/browser.mjs`, `.github/workflows/ci.yml`
 ## Einsätze, Wracks, Zerstörung
 
 - **Aus- und Einrücken** – `traffic/stationRuns.ts`
