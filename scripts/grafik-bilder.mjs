@@ -1,6 +1,6 @@
 // Feste Ansichten fotografieren, um Grafikänderungen vorher/nachher zu vergleichen.
 // Aufruf: node scripts/grafik-bilder.mjs <Zielordner> [Port]   (Dev-Server muss auf dem Port laufen, Standard 5199)
-import { chromium } from '@playwright/test';
+import { launchBrowser } from './lib/browser.mjs';
 import { mkdirSync } from 'node:fs';
 
 const out = process.argv[2] ?? 'test-results/grafik';
@@ -61,7 +61,7 @@ const VIEWS = [
   { name: '08-wueste', t: 0.45, rain: 0, cam: [2000, 6, 60], at: [2100, 0, 120], wild: true },
 ];
 
-const browser = await chromium.launch({ channel: 'chrome', headless: true, args: ['--use-angle=d3d11', '--enable-gpu', '--ignore-gpu-blocklist'] });
+const browser = await launchBrowser({ gpu: true });
 const page = await browser.newPage({ viewport: { width: 1280, height: 720 } });
 const errors = [];
 page.on('pageerror', (e) => errors.push(e.message));

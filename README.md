@@ -69,7 +69,7 @@ Buchstabentasten lassen sich im Pausenmenü unter Einstellungen > Tastenbelegung
 ```
 npm run check      # alles: Typen (src und e2e), Tests, Produktions-Build (das läuft auch in der CI)
 npm test           # Vitest (Einheitentests)
-npm run test:cov   # Vitest mit Coverage-Bericht, bricht unter 67 % Zeilen ab (läuft auch in der CI)
+npm run test:cov   # Vitest mit Coverage-Bericht, bricht unter 75 % Zeilen ab (läuft auch in der CI)
 npm run e2e        # Playwright (Browser-Szenarien, braucht Chrome; startet einen eigenen Dev-Server,
                    # einen laufenden nur mit E2E_REUSE=1 wiederverwenden)
 npm run measure:dispatch  # Messlauf Feuerwehr-Anfahrt (192 Läufe, Ankunftszeiten und Sprünge)
@@ -82,7 +82,7 @@ Beim ersten Start erscheint eine kurze Einweisung, Esc öffnet das Pausenmenü, 
 ## Was es gibt
 Unbegrenzte Stadt mit Wildnis, Fahrzeuge (Auto, Motorrad, Bus, Zug, Flugzeug, Boot), Polizei mit Fahndung bis Militär, Story und Nebenaufträge, Läden, Juweliere, begehbare Gebäude, Notruf mit Rettungswagen und Feuerwehr, Abschleppdienst mit Schrottplatz, zerstörbares Straßenmöbel.
 
-Architektur und Testhinweise stehen in [CLAUDE.md](CLAUDE.md), der aktuelle Stand in [HANDOFF.md](HANDOFF.md).
+Architektur und Testhinweise stehen in [CLAUDE.md](CLAUDE.md) (Verzeichnis) und [docs/ARCHITEKTUR.md](docs/ARCHITEKTUR.md) (ausführlich), der aktuelle Stand in [HANDOFF.md](HANDOFF.md).
 
 ## Roadmap
 Abgeschlossen, siehe [docs/ROADMAP.md](docs/ROADMAP.md) (Archiv). Änderungen: [CHANGELOG.md](CHANGELOG.md), Spieltest: [docs/SPIELTEST.md](docs/SPIELTEST.md).

@@ -1,7 +1,7 @@
 {
   "name": "gta-eigenes-spiel",
   "private": true,
-  "version": "0.3.0",
+  "version": "0.4.0",
   "type": "module",
   "engines": {
     "node": ">=22.12"
@@ -13,7 +13,7 @@
     "typecheck": "tsc --noEmit && tsc -p e2e/tsconfig.json --noEmit",
     "docs:keys": "node scripts/sync-keys.mjs",
     "test": "vitest run",
-    "test:cov": "vitest run --coverage --coverage.reporter=text-summary --coverage.reporter=text --coverage.include=src/**/*.ts --coverage.exclude=**/*.test.ts --coverage.thresholds.lines=70",
+    "test:cov": "vitest run --coverage --coverage.reporter=text-summary --coverage.reporter=text --coverage.include=src/**/*.ts --coverage.exclude=**/*.test.ts --coverage.thresholds.lines=75",
     "e2e": "playwright test",
     "measure:dispatch": "playwright test e2e/messung-feuerwehr.e2e.ts --fully-parallel --workers=3 --reporter=list",
     "measure:traffic": "playwright test messung-verkehr --fully-parallel --workers=3 --reporter=list",
@@ -24,11 +24,11 @@
     "three": "^0.187.0"
   },
   "devDependencies": {
-    "@playwright/test": "^1.65.1",
+    "@playwright/test": "^1.66.1",
     "@types/three": "^0.187.0",
     "@vitest/coverage-v8": "^5.1.2",
-    "typescript": "^7.0.2",
-    "vite": "^8.4.0",
+    "typescript": "^7.1.2",
+    "vite": "^8.4.4",
     "vitest": "^5.1.2"
   }
 }

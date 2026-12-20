@@ -1,6 +1,6 @@
 // Bahn, Bahnhof, Straßenbahn und Bus aus festen Ansichten fotografieren.
 // Aufruf: node scripts/bahn-bilder.mjs <Ordner> [Port] [Filter]   (Dev-Server muss laufen)
-import { chromium } from '@playwright/test';
+import { launchBrowser } from './lib/browser.mjs';
 import { mkdirSync } from 'node:fs';
 const out = process.argv[2] ?? 'test-results/bahn', port = process.argv[3] ?? '5173', only = process.argv[4];
 mkdirSync(out, { recursive: true });
@@ -21,7 +21,7 @@ const VIEWS = [
   { name: '15-marktplatz', cam: [-500, 11, 236], at: [-472, 1, 280] },
   { name: '06-bahnhof-westend', cam: [-870, 10, 235], at: [-844, 1, 280] },
 ];
-const browser = await chromium.launch({ channel: 'chrome', headless: true, args: ['--use-angle=d3d11', '--enable-gpu', '--ignore-gpu-blocklist'] });
+const browser = await launchBrowser({ gpu: true });
 const page = await browser.newPage({ viewport: { width: 1280, height: 720 } });
 await page.goto(`http://localhost:${port}/?seed=1&manual`);
 await page.waitForFunction(() => !!window.__game, null, { timeout: 60_000 });

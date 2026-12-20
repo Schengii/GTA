@@ -1,6 +1,6 @@
 // Bildrate zweier Stände im direkten Wechsel messen (einzelne Läufe streuen je nach Auslastung um 20 %).
 // Aufruf: node scripts/fps-vergleich.mjs <Port alt> <Port neu> [Durchgänge]   (zwei laufende Dev-Server, z. B. einer im Worktree)
-import { chromium } from '@playwright/test';
+import { launchBrowser } from './lib/browser.mjs';
 
 const ports = [process.argv[2], process.argv[3]], rounds = Number(process.argv[4] ?? 8), MS = 900;
 const SPOTS = [
@@ -9,7 +9,7 @@ const SPOTS = [
   { name: 'hochhaus-reihe-nacht', t: 0.85, cam: [-10, 70, -70], at: [40, 40, 10] },
 ];
 const median = (a) => { const s = [...a].sort((x, y) => x - y); return (s[(s.length - 1) >> 1] + s[s.length >> 1]) / 2; };
-const browser = await chromium.launch({ channel: 'chrome', headless: true, args: ['--use-angle=d3d11', '--enable-gpu', '--ignore-gpu-blocklist', '--disable-gpu-vsync', '--disable-frame-rate-limit'] });
+const browser = await launchBrowser({ gpu: true, vsync: false });
 const pages = await Promise.all(ports.map(async (port) => {
   const page = await browser.newPage({ viewport: { width: 1280, height: 720 } });
   await page.addInitScript(() => {

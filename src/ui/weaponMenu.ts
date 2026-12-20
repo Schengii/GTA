@@ -11,11 +11,11 @@ export function createWeaponMenu(loadout: Loadout, el: HTMLElement, canUse: () =
   const signature = () => loadout.current + WEAPON_IDS.map((id) => `${loadout.owned.has(id)}${loadout.ammo[id].mag}/${loadout.ammo[id].reserve}`).join();
   function render() {
     shown = signature();
-    el.innerHTML = '<div class="sh-title">Waffen</div>' + WEAPON_IDS.map((id, i) => {
+    el.innerHTML = '<div class="sh-title" role="presentation">Waffen</div>' + WEAPON_IDS.map((id, i) => {
       const has = loadout.owned.has(id), sp = WEAPONS[id], cur = loadout.current === id;
       const ammo = id === 'grenade' ? `x${loadout.ammo.grenade.reserve}` : `${loadout.ammo[id].mag} / ${loadout.ammo[id].reserve}`;
-      return `<div class="wm-row${cur ? ' cur' : ''}${has ? '' : ' off'}" data-w="${id}"><i class="wm-name"><b>${esc(String((i + 1) % 10))}</b> ${weaponIcon(id)} ${esc(sp.name)}</i><span>${has ? ammo : 'nicht im Besitz'}</span></div>`;
-    }).join('') + '<div class="wm-hint">Tab: schließen</div>';
+      return `<div class="wm-row${cur ? ' cur' : ''}${has ? '' : ' off'}" data-w="${id}" role="option" aria-selected="${cur ? 'true' : 'false'}" aria-disabled="${has ? 'false' : 'true'}"><i class="wm-name"><b>${esc(String((i + 1) % 10))}</b> ${weaponIcon(id)} ${esc(sp.name)}</i><span>${has ? ammo : 'nicht im Besitz'}</span></div>`;
+    }).join('') + '<div class="wm-hint" role="presentation">Tab: schließen</div>';
   }
   function set(on: boolean) { open = on; el.style.display = on ? 'block' : 'none'; if (on) render(); }
   addEventListener('keydown', (e) => {

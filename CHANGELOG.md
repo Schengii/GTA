@@ -1,5 +1,15 @@
 # Changelog
 
+## [0.4.0] – 2026-12-20
+Umsetzung von PLAN.md (Branch `feat/plan-umsetzung`).
+- Spielstand: Schlägt das Speichern fehl (Speicher voll oder gesperrt), meldet das Spiel es im Menü, beim Schlafen und einmal je Sitzung beim Autosave.
+- Bedienung: Fokus bleibt in den Einstellungen und der Tastenbelegung, Plus- und Minusknöpfe haben Namen, das Waffenmenü ist eine Liste mit Auswahlzustand, laufende Zähler im Hinweis werden nicht ständig vorgelesen, der Hinweis im Tastenmenü stimmt.
+- Darstellung: Kein Regen unter Überführungen, Stegen und im Tunnel; keine Abbiegepfeile in Straßen, die am Stadtrand im Gelände enden; Schilder-Atlas überschreibt Zellen sauber (Ringpuffer).
+- Tests: neue Tests für Treffer und Schaden (`bulletWiring`), Schüsse (`playerFire`), Fahrzeugschaden (`damageWiring`), Handy, Unternehmen und Einsatzfahrten; Mindestwert der Coverage 75 % Zeilen (Stand 77,2 %); Browsertest `regen`, Messlauf `busstau`.
+- CI und Werkzeuge: Browsertests in sechs Teilen, Leserechte, Abbruch veralteter Läufe, Zeitlimit; Browserstart der Skripte an einer Stelle (`scripts/lib/browser.mjs`); Playwright 1.66.1, TypeScript 7.1.2, Vite 8.4.4.
+- Doku: `CLAUDE.md` von 90 auf 13 kB, Details in `docs/ARCHITEKTUR.md`.
+- Offen (siehe PLAN.md): GitHub-Abrechnung (A1), Start-Bundle unter 850 kB (D1), `main.ts` aufteilen (D2, D3), Nachtansicht von oben (E1), Buswarteschlange (E5), Spieltest von Hand (F5).
+
 ## Hochhausfassaden und Anzeige
 - Bürotürme in vier Bauarten: Fensterbänder, Vorhangfassade ganz aus Glas, senkrechte Pfeiler, Steinraster mit tiefen Fenstern. Dazu Technikgeschosse mit Lamellen, bei einem Teil der Türme nachts beleuchtet.
 - Fenster sitzen sichtbar in der Wand, mit Laibung, Sturz und Fensterbank. Wohnhäuser haben Loggien mit Balkontür und Brüstung aus Putz, Milchglas oder Stäben.

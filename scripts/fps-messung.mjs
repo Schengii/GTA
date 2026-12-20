@@ -1,6 +1,6 @@
 // Bildrate ohne V-Sync-Grenze messen, je Ansicht mit und ohne Lichteffekte (und Grafikstufe).
 // Aufruf: node scripts/fps-messung.mjs [Port] [Breite] [Höhe]   (Dev-Server muss laufen)
-import { chromium } from '@playwright/test';
+import { launchBrowser } from './lib/browser.mjs';
 
 const port = process.argv[2] ?? '5199';
 const W = Number(process.argv[3] ?? 1280), H = Number(process.argv[4] ?? 720);
@@ -16,7 +16,7 @@ const MODES = [
   { name: 'mittel+effekte', quality: 1, effects: true },
 ];
 
-const browser = await chromium.launch({ channel: 'chrome', headless: true, args: ['--use-angle=d3d11', '--enable-gpu', '--ignore-gpu-blocklist', '--disable-gpu-vsync', '--disable-frame-rate-limit'] });
+const browser = await launchBrowser({ gpu: true, vsync: false });
 for (const mode of MODES) {
   const page = await browser.newPage({ viewport: { width: W, height: H } });
   await page.addInitScript((m) => { localStorage.setItem('gta-settings-v1', JSON.stringify({ quality: m.quality, effects: m.effects })); }, mode);

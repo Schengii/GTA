@@ -1,12 +1,10 @@
 // Alle Fahrzeugtypen einzeln fotografieren (3/4 vorn, Seite, Heck): node scripts/fahrzeug-galerie.mjs <Ordner> <Port> [Filter]
-import { createRequire } from 'node:module';
 import { mkdirSync } from 'node:fs';
-const require = createRequire(import.meta.url);
-const { chromium } = require('@playwright/test');
+import { launchBrowser } from './lib/browser.mjs';
 // CREW=1 setzt die Besatzung hinein, NAH=0.7 rückt die Kamera heran
 const [dir = 'test-results/galerie', port = '5173', filter = ''] = process.argv.slice(2);
 mkdirSync(dir, { recursive: true });
-const b = await chromium.launch({ channel: 'chrome', headless: true, args: ['--use-gl=angle', '--enable-unsafe-swiftshader'] });
+const b = await launchBrowser();
 const p = await b.newPage({ viewport: { width: 1000, height: 600 } });
 const errs = []; p.on('pageerror', (e) => errs.push(e.message));
 await p.goto(`http://localhost:${port}/?seed=1&manual`);

@@ -6,11 +6,15 @@ import { overpassHeight } from './overpass';
 import { footbridgeHeight } from './footbridge';
 import { inCityRiver } from './river';
 import { RAIL_J } from './rail';
+import { isCityChunk } from './terrain';
 
 /** Abstand der Pfeilmitte zur Kreuzungsmitte (m); quer liegen die Pfeile auf der Spurmitte (`laneInto`). */
 export const ARROW_AT = 17;
 const RC = 55; // ROAD_CENTER (BLOCK + ROAD / 2), hier ohne Import aus dem Verkehr
 const DIRS = [[1, 0], [-1, 0], [0, 1], [0, -1]] as const;
+
+/** Ob die Straße von Kreuzung (i, j) in Richtung (dx, dz) in einem Stadt-Chunk weitergeht; sonst endet sie im Gelände. */
+export const leadsIntoCity = (i: number, j: number, dx: number, dz: number) => isCityChunk(Math.floor((i + dx) / CHUNK_CELLS), Math.floor((j + dz) / CHUNK_CELLS));
 
 const blocked = (x: number, z: number) => overpassHeight(x, z) > 0 || footbridgeHeight(x, z) > 0 || inCityRiver(x, z);
 
@@ -27,7 +31,7 @@ export function roadMarks(data: ChunkData, cx: number, cz: number) {
         // Pfeile: Fahrzeug fährt in Richtung (dx, dz) auf die Kreuzung (i, j) zu, Spur rechts
         if (canEnter(i, j, dx, dz) && !(dz !== 0 && Math.floor((nz - dz * ARROW_AT) / CELL) === RAIL_J)) {
           const lane = laneInto(i, j, dx, dz), x = nx - dx * ARROW_AT - dz * lane, z = nz - dz * ARROW_AT + dx * lane;
-          const l = canLeave(i, j, dz, -dx), s = canLeave(i, j, dx, dz), r = canLeave(i, j, -dz, dx);
+          const l = canLeave(i, j, dz, -dx) && leadsIntoCity(i, j, dz, -dx), s = canLeave(i, j, dx, dz) && leadsIntoCity(i, j, dx, dz), r = canLeave(i, j, -dz, dx) && leadsIntoCity(i, j, -dz, dx);
           const text = (l ? 'l' : '') + (s ? 's' : '') + (r ? 'r' : '');
           if (text && !blocked(x, z)) data.labels.push({ x, y: 0.025, z, ry: Math.atan2(dx, dz), w: 1.5, h: 5, text: 'arrow:' + text, style: 'ground' });
         }

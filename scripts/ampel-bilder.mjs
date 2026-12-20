@@ -1,10 +1,9 @@
 // Ampeln (Fahrzeug- und Fußgängerkopf) fotografieren: node scripts/ampel-bilder.mjs <Ordner> <Port>
-import { createRequire } from 'node:module';
 import { mkdirSync } from 'node:fs';
-const { chromium } = createRequire(import.meta.url)('@playwright/test');
+import { launchBrowser } from './lib/browser.mjs';
 const [dir = 'ampel', port = '5173'] = process.argv.slice(2);
 mkdirSync(dir, { recursive: true });
-const b = await chromium.launch({ channel: 'chrome', headless: true, args: ['--use-gl=angle', '--enable-unsafe-swiftshader'] });
+const b = await launchBrowser();
 const p = await b.newPage({ viewport: { width: 1280, height: 720 } });
 await p.goto(`http://localhost:${port}/?seed=1&manual`);
 await p.waitForFunction(() => !!window.__game, null, { timeout: 60000 });

@@ -1,10 +1,10 @@
 // Straßenbahn, Ringbahn und Linienbus von der Seite fotografieren (sucht die Fahrzeuge selbst).
 // Aufruf: node scripts/fahrzeug-bilder.mjs <Ordner> [Port]   (Dev-Server muss laufen)
-import { chromium } from '@playwright/test';
+import { launchBrowser } from './lib/browser.mjs';
 import { mkdirSync } from 'node:fs';
 const out = process.argv[2] ?? 'test-results/bahn', port = process.argv[3] ?? '5173';
 mkdirSync(out, { recursive: true });
-const browser = await chromium.launch({ channel: 'chrome', headless: true, args: ['--use-angle=d3d11', '--enable-gpu', '--ignore-gpu-blocklist'] });
+const browser = await launchBrowser({ gpu: true });
 const page = await browser.newPage({ viewport: { width: 1000, height: 600 } });
 await page.goto(`http://localhost:${port}/?seed=1&manual`);
 await page.waitForFunction(() => !!window.__game, null, { timeout: 60_000 });

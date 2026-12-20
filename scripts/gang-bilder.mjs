@@ -1,10 +1,10 @@
 // Gehzyklus der Spielerfigur als Seitenansicht fotografieren (eine Aufnahme je Phase).
 // Aufruf: node scripts/gang-bilder.mjs <Ordner> [Port] [Tempo] [Aufnahmen]   (Dev-Server muss laufen)
-import { chromium } from '@playwright/test';
+import { launchBrowser } from './lib/browser.mjs';
 import { mkdirSync } from 'node:fs';
 const out = process.argv[2] ?? 'test-results/gang', port = process.argv[3] ?? '5173', v = Number(process.argv[4] ?? 1.4), n = Number(process.argv[5] ?? 8);
 mkdirSync(out, { recursive: true });
-const browser = await chromium.launch({ channel: 'chrome', headless: true, args: ['--use-angle=d3d11', '--enable-gpu', '--ignore-gpu-blocklist'] });
+const browser = await launchBrowser({ gpu: true });
 const page = await browser.newPage({ viewport: { width: 700, height: 700 } });
 await page.goto(`http://localhost:${port}/?seed=1&manual`);
 await page.waitForFunction(() => !!window.__game, null, { timeout: 60_000 });
