@@ -37,6 +37,12 @@ describe('Speicherplätze', () => {
     expect(s.m.has(slotKey(1) + '-geloescht')).toBe(true);
     expect(JSON.parse(s.m.get(slotKey(0))!).money).toBe(11); // Platz 1 unberührt
   });
+  it('writeSave meldet einen Speicherfehler statt ihn zu verschlucken', () => {
+    const s = mkStore(); (globalThis as any).localStorage = s;
+    expect(writeSave(base)).toBe(true);
+    s.setItem = () => { throw new Error('QuotaExceededError'); };
+    expect(writeSave(base)).toBe(false);
+  });
   it('unlesbarer Stand auf Platz 2 wird mit eigenem Zusatz gesichert', () => {
     const s = mkStore(); (globalThis as any).localStorage = s;
     setActiveSlot(1, s); s.m.set(slotKey(1), '{"v":1,"money":-5}');

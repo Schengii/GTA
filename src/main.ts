@@ -885,7 +885,16 @@ applyBindings();
 // Hinweistexte („E: Läden“) zeigen die belegte Taste: jede Zuweisung an #hint läuft durch localizeKeys
 {
   const proto = Object.getOwnPropertyDescriptor(Node.prototype, 'textContent')!;
-  Object.defineProperty(hintEl, 'textContent', { configurable: true, get() { return proto.get!.call(this); }, set(v: string) { proto.set!.call(this, gamepad?.active ? gamepad.localize(String(v)) : localizeKeys(String(v), bindings)); } });
+  // Screenreader: #hint selbst ist still (Zähler wie „Schießstand · 12 s“ ändern sich je Sekunde); angesagt wird über #hintlive, aber nur,
+  // wenn sich der Text ohne Ziffern ändert.
+  const live = document.getElementById('hintlive')!;
+  let liveKey = '';
+  Object.defineProperty(hintEl, 'textContent', { configurable: true, get() { return proto.get!.call(this); }, set(v: string) {
+    const t = gamepad?.active ? gamepad.localize(String(v)) : localizeKeys(String(v), bindings);
+    proto.set!.call(this, t);
+    const key = t.replace(/\d+/g, '#');
+    if (key !== liveKey) { liveKey = key; live.textContent = t; }
+  } });
 }
 input.onKeyDown((e) => {
   if (e.code === 'Space') e.preventDefault();
@@ -1713,8 +1722,9 @@ const homeCtx: HomeCtx = {
     stats.health = stats.maxHealth;
     const cf = upgradeLevel(home, pid, 'comfort');
     if (cf > 0) stats.addArmor(25 * cf);
-    timeOfDay = 0.3; saveGame();
-    return cf > 0 ? 'Gut geschlafen auf der neuen Matratze: Panzerung nachgelegt. Spielstand gespeichert.' : 'Gut geschlafen. Spielstand gespeichert.';
+    timeOfDay = 0.3;
+    const saved = saveGame();
+    return (cf > 0 ? 'Gut geschlafen auf der neuen Matratze: Panzerung nachgelegt.' : 'Gut geschlafen.') + (saved ? ' Spielstand gespeichert.' : ' Speichern fehlgeschlagen: Browser-Speicher voll oder gesperrt.');
   },
   forgetVehicle: (v) => { if (lastDriven === v) lastDriven = null; },
   addOwned: (key, x, z, h) => addOwned(key, x, z, h),
@@ -3066,8 +3076,8 @@ function update(dt: number) {
 }
 
 // Spielstand: beim Start laden, alle 10 s und beim Schließen speichern (Taste N: neues Spiel)
-function saveGame() {
-  if (!saveEnabled) return; // im Startmenü darf der Spielstand nicht überschrieben werden
+function saveGame(): boolean {
+  if (!saveEnabled) return true; // im Startmenü darf der Spielstand nicht überschrieben werden
   const spot = flying ? flightSaveSpot(player.position.x, player.position.z) : player.position;
   const snap: GameSnapshot = {
     money: stats.money, bank: stats.bank, health: stats.health, timeOfDay,
@@ -3080,7 +3090,7 @@ function saveGame() {
     business: bizRun.save(), bounty: bountyRun ? bountyRun.save() : bountySave, air: airOps ? airOps.record : airSave,
   };
   const pending = pendingDeath();
-  writeSave(snapshotToSave(pending ? settlePendingDeath(snap, pending) : snap));
+  return writeSave(snapshotToSave(pending ? settlePendingDeath(snap, pending) : snap));
 }
 /** Tod oder Festnahme, deren Folgen noch ausstehen (Todesbildschirm, Sturz, Festnahme-Animation): Neuladen darf sie nicht umgehen. */
 function pendingDeath(): PendingDeath | null {
@@ -3124,7 +3134,8 @@ if (loaded) {
   }
   banner('SPIEL GELADEN');
 }
-setInterval(() => { if (!document.hidden && state === 'playing') saveGame(); }, 10000);
+let saveWarned = false; // Fehler des Autosaves höchstens einmal je Sitzung melden
+setInterval(() => { if (!document.hidden && state === 'playing' && !saveGame() && !saveWarned) { saveWarned = true; banner('SPEICHERN FEHLGESCHLAGEN: Browser-Speicher voll oder gesperrt'); } }, 10000);
 addEventListener('beforeunload', saveGame);
 /** Vor dem Neuladen nach „Neues Spiel“: kein Sichern mehr beim Verlassen (auch nicht über `visibilitychange`). */
 function stopAutosave() { removeEventListener('beforeunload', saveGame); document.removeEventListener('visibilitychange', onHidden); }
@@ -3176,7 +3187,7 @@ const menus = new Menus({
   onTutorial: () => { const back = state === 'paused' ? () => menus.showPause() : () => menus.showStart(!!loadSave()); menus.showTutorial(() => { markTutorialSeen(localStorage); back(); }); },
   onResume: () => setState('resume'),
   onMap: () => openMap('paused'),
-  onSave: () => { saveGame(); const b = document.querySelector('#menus button[data-act="save"]'); if (b) b.textContent = 'Gespeichert'; },
+  onSave: () => { const ok = saveGame(); const b = document.querySelector('#menus button[data-act="save"]'); if (b) b.textContent = ok ? 'Gespeichert' : 'Speichern fehlgeschlagen (Speicher voll oder gesperrt)'; },
   onMainMenu: () => { saveGame(); saveEnabled = false; blackout.reset(); setState('menu'); },
   onSettings: () => showSettingsMenu(),
   onSetting: (key, dir) => { settings = changeSetting(settings, key as keyof Settings, dir); applySettings(); showSettingsMenu(); },

@@ -143,8 +143,9 @@ export function loadSave(): SaveData | null {
   } catch { return null; }
 }
 
-export function writeSave(d: Omit<SaveData, 'v'>) {
-  try { localStorage.setItem(activeKey(), serializeSave({ ...d, savedAt: Date.now() })); } catch { /* Speicher voll oder gesperrt */ }
+/** Schreibt den Stand; liefert false, wenn der Speicher voll oder gesperrt ist (der Aufrufer meldet das). */
+export function writeSave(d: Omit<SaveData, 'v'>): boolean {
+  try { localStorage.setItem(activeKey(), serializeSave({ ...d, savedAt: Date.now() })); return true; } catch { return false; }
 }
 
 /** Spielstand löschen („Neues Spiel“); der letzte Stand bleibt als Kopie in `DELETED_KEY`, falls das Löschen ein Versehen war. */
