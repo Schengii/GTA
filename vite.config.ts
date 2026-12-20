@@ -40,7 +40,7 @@ const glsl = (): Plugin => ({
 export default defineConfig({
   plugins: [csp(), glsl()],
   // Die Stadterzeugung in einigen Tests braucht auf einem ausgelasteten Rechner länger als die üblichen 5 s.
-  test: { testTimeout: 30_000 },
+  test: { testTimeout: 30_000, setupFiles: ['src/testSetup.ts'] },
   build: {
     chunkSizeWarningLimit: 700, // Three.js allein ist ca. 580 kB
     // Three.js liegt in einem eigenen Chunk, so wird er vom Spielcode getrennt gecacht.

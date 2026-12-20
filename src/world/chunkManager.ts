@@ -4,7 +4,7 @@ import { nightUniform, powerUniform } from '../render/daynight';
 import * as THREE from 'three';
 import { type Crown, crownOf } from '../render/cameraClip';
 import { rampPush } from './rampSolid';
-import { BLOCK, CELL, CHUNK_SIZE, SIDEWALK_H, deckRampPush, generateChunk, type Box, type ChunkData, type Collider, type PropShape, type Seat } from './city';
+import { BLOCK, CELL, CHUNK_SIZE, SIDEWALK_H, deckRampPush, generateChunk, wildReady, type Box, type ChunkData, type Collider, type PropShape, type Seat } from './city';
 import { PROP_SHAPES, propGlassMat, lampPostGeo, oldLampPostGeo, lampConeGeo, lampGlowGeo, signalHeadGeo, signalLensGeo, signalMastGeo, leafCrownGeo, pineCrownGeo, trunkGeo, leafCrownFarGeo, pineCrownFarGeo, trunkFarGeo } from './propShapes';
 import type { StationKind } from './civic';
 import { rayAabb, rayCylinder, type Ray } from '../combat/hitbox';
@@ -513,7 +513,7 @@ export function sampleChunkMeshes(): { group: THREE.Group; dispose: () => void }
       for (const p of found) missing.delete(p.kind);
       samples.push(d);
     }
-    samples.push(generateChunk(30, 0)); // Umland: Geländenetz und Felsen
+    if (wildReady()) samples.push(generateChunk(30, 0)); // Umland: Geländenetz und Felsen
     const built = samples.map(buildChunk), group = new THREE.Group();
     for (const c of built) { group.add(c.group); for (const m of c.meshes) group.add(m); }
     const dispose = () => {
@@ -913,7 +913,7 @@ export class ChunkManager {
         if ((Math.abs(dx) > this.radius || Math.abs(dz) > this.radius) && isCityChunk(ccx + dx, ccz + dz)) continue;
         const key = (ccx + dx) + ',' + (ccz + dz);
         wanted.add(key);
-        if (!this.chunks.has(key)) todo.push([ccx + dx, ccz + dz]);
+        if (!this.chunks.has(key) && (wildReady() || isCityChunk(ccx + dx, ccz + dz))) todo.push([ccx + dx, ccz + dz]); // Wildnis erst, wenn `wild.ts` da ist
       }
     }
     for (const [key] of this.chunks) if (!wanted.has(key)) this.dropChunk(key);

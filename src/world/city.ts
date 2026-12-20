@@ -18,7 +18,6 @@ import { districtAt, streetName, type District } from './names';
 import type { Label } from '../render/labels';
 import { isCityChunk, roadDistance, terrainSurface } from './terrain';
 import { RAMP_H, rampAt } from './ramps';
-import { fillWild } from './wild';
 import { overpassAxis, overpassHeight, overpassCenter } from './overpass';
 import { clearRamps, wedgePush } from './rampSolid';
 import type { StationKind } from './civic';
@@ -596,12 +595,18 @@ function edgeWalk(data: ChunkData, x0: number, z0: number, alongX: boolean) {
 /** Anteil der Stadtbäume (in Prozent), der entfällt. */
 const TREE_THIN_PERCENT = 15;
 
+/** Füllt Wildnis-Chunks (`world/wild.ts`, nachgeladen: das Modul trägt sich beim Laden selbst ein). */
+let wildFill: ((data: ChunkData, cx: number, cz: number) => void) | null = null;
+export const setWildFill = (f: (data: ChunkData, cx: number, cz: number) => void) => { wildFill = f; };
+/** Ob Wildnis-Chunks schon erzeugt werden können; bis dahin bleiben sie leer und der `ChunkManager` baut sie nicht. */
+export const wildReady = () => wildFill !== null;
+
 export function generateChunk(cx: number, cz: number): ChunkData {
   const data: ChunkData = {
     cx, cz, kind: 'city', buildings: [], towers: [], blocks: [], lamps: [], trees: [], dashes: [], roofs: [],
     crosswalks: [], awnings: [], signals: [], trims: [], gables: [], antennas: [], shops: [], parking: [], props: [], glows: [], busStops: [], colliders: [], labels: [], sites: [],
   };
-  if (!isCityChunk(cx, cz)) { data.kind = 'wild'; fillWild(data, cx, cz); separateTops(data, SIDEWALK_H); return data; }
+  if (!isCityChunk(cx, cz)) { data.kind = 'wild'; wildFill?.(data, cx, cz); separateTops(data, SIDEWALK_H); return data; }
   const rng = makeRng(hashCoords(cx, cz));
   // Eigener Zufallsstrom für Zierrat: ändert die bestehende Stadtanordnung nicht
   const drng = makeRng(hashCoords(cx + 7919, cz - 104729));

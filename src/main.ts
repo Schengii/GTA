@@ -25,7 +25,7 @@ import type { createStallRunner, createVanHeistRunner } from './gameplay/holdupW
 import type { RepairCrew, RepairJob } from './traffic/repairCrew';
 import { createShopCtx } from './ui/shopContext';
 import { blessedTerms, fitnessBonus } from './gameplay/wellness';
-import { createNav } from './ui/navRoute';
+import type { createNav } from './ui/navRoute';
 import { DIFFICULTIES } from './gameplay/difficulty';
 import { statRows } from './ui/statRows';
 import { ramps } from './world/ramps';
@@ -38,7 +38,8 @@ import { StuntTracker, STUNT_XP, stuntCount, stuntMessage } from './gameplay/stu
 import { doorAccess } from './gameplay/doorAccess';
 import { exitSpot } from './vehicles/exitSpot';
 import { interiorStep } from './gameplay/interiorActions';
-import { DriveSkill, comboLabel, laneStateAt, payoutMessage, type SkillEvent } from './gameplay/driveSkill';
+import type * as DriveSkillMod from './gameplay/driveSkill';
+import type { DriveSkill, SkillEvent } from './gameplay/driveSkill';
 import type { DispatchService } from './traffic/dispatch';
 import type { JobContact } from './gameplay/phone';
 import type { PhoneKit } from './ui/phoneKit';
@@ -312,6 +313,8 @@ let grassField: GrassField | null = null;
 const grassReady = retryLoad(() => import('./world/grassField')).then((m) => { grassField = new m.GrassField(scene, city.lawnAt); }).catch(() => {});
 /** Sichtbare Überführungen: Rampen, Fahrbahn, Geländer (world/overpassScene.ts, nachgeladen). */
 let overpassScene: OverpassScene | null = null;
+/** Wildnis-Chunks (world/wild.ts) werden nachgeladen; bis dahin baut der ChunkManager nur Stadt-Chunks. */
+const wildReady = retryLoad(() => import('./world/wild')).catch(() => {});
 const overpassSceneReady = retryLoad(() => import('./world/overpassScene')).then((m) => { overpassScene = new m.OverpassScene(scene); }).catch(() => {});
 let stopDecor: StopDecor | null = null;
 /** Fahrgäste an den Straßenbahnhaltestellen (nachgeladen, sobald die Bahn da ist). */
@@ -937,21 +940,25 @@ function updateStunts(dt: number) {
   if (r.first) gainXp(STUNT_XP);
 }
 // Fahrkunst: Beinahe-Unfälle und Gegenspur bei Tempo, ausgezahlt nach einer Pause oder beim Aussteigen
-const driveSkill = new DriveSkill();
+/** Nachgeladen (eigener Teil des Bundles); bis dahin gibt es keine Fahrkunst-Wertung. */
+let skillMod: typeof DriveSkillMod | null = null;
+let driveSkill: DriveSkill | null = null;
+const driveSkillReady = retryLoad(() => import('./gameplay/driveSkill')).then((m) => { skillMod = m; driveSkill = new m.DriveSkill(); }).catch(() => {});
 function skillEvents(events: SkillEvent[]) {
   for (const e of events) {
     if (e.type === 'payout') {
       stats.earn(e.money);
       if (e.money > progress.bestSkill) progress.bestSkill = e.money;
-      banner(payoutMessage(e));
+      banner(skillMod!.payoutMessage(e));
     } else if (e.type === 'lost' && e.points >= 50) banner(`FAHRKUNST VERLOREN (${e.points})`);
   }
 }
 function updateDriveSkill(dt: number) {
   const v = driving;
+  if (!driveSkill || !skillMod) return;
   if (!v || v.spec.kind === 'tank' || v.wrecked) { if (driveSkill.active) skillEvents(driveSkill.cashOut()); return; }
   const others = vehicles.filter((o) => o !== v && !o.wrecked && !o.towedBy);
-  skillEvents(driveSkill.update(dt, { x: v.x, z: v.z, heading: v.heading, speed: v.speed, width: v.spec.width }, others, v.airborne ? 'none' : laneStateAt(v.x, v.z, v.heading), v.lastImpact));
+  skillEvents(driveSkill.update(dt, { x: v.x, z: v.z, heading: v.heading, speed: v.speed, width: v.spec.width }, others, v.airborne ? 'none' : skillMod.laneStateAt(v.x, v.z, v.heading), v.lastImpact));
 }
 // Versteckte Päckchen: aufheben zu Fuß oder im Fahrzeug, Geld je Fund, Bonus je Zehnerstufe
 const pkgMesh = buildPackageMesh(collectibles());
@@ -990,8 +997,10 @@ const mapTargets: MapDot[] = [];
 /** Eigene Markierung auf der großen Karte (Klick); erscheint auch auf der Minikarte. */
 let waypoint: { x: number; z: number } | null = null;
 /** Weg entlang der Straßen zur Markierung (ui/navRoute.ts). */
-const nav = createNav();
-const navRoute = (dt: number, px: number, pz: number) => nav(dt, px, pz, waypoint, driving && driving.speed > 3 ? driving.heading : null);
+/** Nachgeladen: ohne Markierung braucht es das Navi nicht; bis es da ist, gibt es keine Route. */
+let nav: ReturnType<typeof createNav> | null = null;
+const navReady = retryLoad(() => import('./ui/navRoute')).then((m) => { nav = m.createNav(); }).catch(() => {});
+const navRoute = (dt: number, px: number, pz: number) => nav?.(dt, px, pz, waypoint, driving && driving.speed > 3 ? driving.heading : null) ?? null;
 const withWaypoint = (): MapDot[] => (waypoint ? [...mapTargets, { x: waypoint.x, z: waypoint.z, color: '#ffffff', label: 'Markierung' }] : mapTargets);
 // Taxi-Fahrten: eigener Marker (orange) und wartender Fahrgast
 const taxiJob = new TaxiJob();
@@ -1596,7 +1605,7 @@ function updateDriving(dt: number, v: Vehicle) {
   hintEl.textContent = driveHint({
     exitPending: exitPending === v, slow: v.speed < EXIT_SPEED, sellPrice: canSell ? carSellValue(v.spec, v.hp) : null,
     taxiDuty: v.spec.name === 'Taxi' ? taxiDuty : null, dutyOn: dk ? dutyRun.on : null,
-    combo: driveSkill.active ? comboLabel(driveSkill) : null, tankCd: v.spec.kind === 'tank' ? playerFire.tankCd : null,
+    combo: driveSkill?.active ? skillMod!.comboLabel(driveSkill) : null, tankCd: v.spec.kind === 'tank' ? playerFire.tankCd : null,
   });
   if (canSell && pressed.has('KeyE')) {
     if (wanted.stars > 0) banner('KEIN ANKAUF BEI FAHNDUNG');
@@ -3309,13 +3318,13 @@ if (import.meta.env.DEV) input.onKeyDown((e) => {
   if (e.code === 'KeyN' && e.shiftKey) { clearSave(); stopAutosave(); location.reload(); }
 });
 
-if (import.meta.env.DEV) void Promise.allSettled([railSceneReady, carDetailReady, umbrellasReady, overpassSceneReady, grassReady, riverSceneReady, lotSceneReady, nightSceneReady, loadInterior(), loadTrams(), bizReady, loadAircraftModels(), loadAirArms(), investigationReady, phoneReady, buyReady, bigMapReady, wildlifeReady, countryReady, airTrafficReady, busPassengersReady, taxiFaresReady, buildingFireReady, trainPassengersReady, ringTrainReady, powerReady, landmarksReady, umlandReady, trainsReady, dispatchReady, stationsReady, holdupReady, padConnected() ? loadPad() : null]).finally(() => installDebugApi({ // Tests starten erst, wenn Innenräume und Straßenbahn da sind
+if (import.meta.env.DEV) void Promise.allSettled([wildReady, driveSkillReady, navReady, railSceneReady, carDetailReady, umbrellasReady, overpassSceneReady, grassReady, riverSceneReady, lotSceneReady, nightSceneReady, loadInterior(), loadTrams(), bizReady, loadAircraftModels(), loadAirArms(), investigationReady, phoneReady, buyReady, bigMapReady, wildlifeReady, countryReady, airTrafficReady, busPassengersReady, taxiFaresReady, buildingFireReady, trainPassengersReady, ringTrainReady, powerReady, landmarksReady, umlandReady, trainsReady, dispatchReady, stationsReady, holdupReady, padConnected() ? loadPad() : null]).finally(() => installDebugApi({ // Tests starten erst, wenn Innenräume und Straßenbahn da sind
   get bounty() { return bountyRun; }, get airOps() { return airOps; }, get streetEvents() { return streetRun; },
   biz: bizRun, bizItems: () => bizItemsNow(interior?.kind ?? null).map((it) => it.label), runBizItem: (i: number) => bizItemsNow(interior?.kind ?? null)[i]?.run(),
   progress, railState,
   ramps,
   stunts,
-  driveSkill,
+  get driveSkill() { return driveSkill; },
   race,
   collectibles,
   get duty() { return dutyRun.duty; },
@@ -3501,10 +3510,10 @@ function onHidden() {
   if (state === 'playing' && !shopMenu) setState('pause'); // nach der Rückkehr nicht mitten in der Verfolgung weiterlaufen
 }
 document.addEventListener('visibilitychange', onHidden);
-if (!noRender) { // Shader vorab übersetzen (auch verborgene Effekte und Beläge fern vom Start), sonst ruckelt es beim ersten Anblick
+if (!noRender) void wildReady.then(() => { // Shader vorab übersetzen (auch verborgene Effekte und Beläge fern vom Start), sonst ruckelt es beim ersten Anblick
   const sample = sampleChunkMeshes();
   void Promise.all([renderer.compileAsync(scene, camera), renderer.compileAsync(sample.group, camera, scene)])
     .catch((e: unknown) => console.warn('Shader-Vorbereitung:', e)).finally(sample.dispose);
   void trainsReady.then(() => renderer.compileAsync(scene, camera)); // die Züge kommen erst nach
-}
+});
 renderer.setAnimationLoop(tick);
