@@ -17,15 +17,24 @@ const csp = (): Plugin => ({
  * Shader-Texte (Vorlagen mit der Marke `glsl` davor oder hinter `.replace('#include <…>'`) ohne Kommentare und Einrückung ausliefern: Der Minifier lässt
  * Zeichenketten unangetastet. Zeilenumbrüche bleiben, weil `#define` und `#include` eigene Zeilen brauchen.
  */
-/** Leerzeichen um Satzzeichen weglassen. Zeilen mit `#` bleiben (`#define X (a)`), ebenso + und - (`a - -b`). */
-const packLines = (s: string) => s.split('\n').map((l) => (l.includes('#') ? l : l.replace(/ *([=*/,;(){}<>?:]) */g, '$1'))).join('\n');
+/**
+ * Leerzeichen um Satzzeichen und Rechenzeichen, überflüssige Nullen (`0.5` → `.5`, `1.0` → `1.`) und Umbrüche nach `;{},` weglassen.
+ * Zeilen mit `#` bleiben (`#define X (a)`). Vor einem weiteren Vorzeichen oder einem `${…}` (kann negativ sein) bleibt das Leerzeichen
+ * hinter + und -. Zeilen mit stehen gebliebenem Kommentar werden nicht mit der nächsten verbunden.
+ */
+const packLine = (l: string) => l.includes('#') ? l : l.replace(/ *([=*/,;(){}<>?:]|&&|\|\||!=) */g, '$1').replace(/([^+\- ]) *([+-]) +(?![+\-$])/g, '$1$2')
+  .replace(/(?<![\w.])0\.(?=\d)/g, '.').replace(/(?<![\w.])(\d+)\.0+(?![\w.])/g, '$1.');
+const packLines = (s: string) => {
+  const ls = s.split('\n').map(packLine);
+  return ls.reduce((out, l, i) => { const p = ls[i - 1]; return i === 1 || !/[;{},]$/.test(p) || /#|\/\//.test(p) || l.includes('#') || !l ? `${out}\n${l}` : out + l; });
+};
 export const shrinkGlsl = (code: string) => code.replace(/(\/\* glsl \*\/\s*`|\.replace\('#include <\w+>', `)([^`]*)`/g, (_, head: string, body: string) =>
   head + packLines(body.replace(/[ \t]*\/\/[^\n'}]*(?=\r?\n|$)/g, '').replace(/\r?\n\s+/g, '\n')) + '`');
 const glsl = (): Plugin => ({
   name: 'glsl-ohne-kommentare',
   apply: 'build',
   enforce: 'pre',
-  transform: (code, id) => (/\/src\/.*\.ts$/.test(id) && code.includes('#include <') ? { code: shrinkGlsl(code), map: null } : null),
+  transform: (code, id) => (/\/src\/.*\.ts$/.test(id) && /#include <|\/\* glsl \*\//.test(code) ? { code: shrinkGlsl(code), map: null } : null),
 });
 
 export default defineConfig({

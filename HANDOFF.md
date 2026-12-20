@@ -17,13 +17,12 @@ Verkehr: alle Fahrzeuge fahren vorausschauend und in der Spur (umgesetzt). Davor
 
 ## Offene Punkte
 - Bildrate der Innenhöfe unbekannt: Messung unbrauchbar, weil der Rechner ausgelastet war. Nacht-Runde kostete nachts 4 bis 5 %.
-- Budgets knapp: Stadt 484k von 510k Dreiecken, `unfallort` 630k von 640k (schwankt, kann vereinzelt reißen), Startbundle 892 von 900 kB.
+- Budgets knapp: Stadt 484k von 510k Dreiecken, `unfallort` 630k von 640k (schwankt, kann vereinzelt reißen), Startbundle 873 von 900 kB.
 - Gesamtlauf aller Browsertests auf dem aktuellen Stand und Messung auf schwachem Grafikchip fehlen.
 - Farbiger Reklameschein auf nasser Fahrbahn nicht gezielt auf Bildern geprüft.
 - Verkehr: Linienbusse stehen gelegentlich länger in der Schlange (Haltestellen mit mehreren Linien, z. B. −9/192).
 - Älter: Ankunftszeiten der Busse bei Stau ungenau; Schräglage des Rettungshubschraubers nur rechnerisch geprüft (`traffic/rescueHeli.ts`).
 
 ## Nächster Schritt
-1. Startgröße senken (weitere Teile nachladen).
-2. Bildrate auf ruhigem Rechner im Wechsel gegen `9ea6923` messen (`scripts/fps-messung.mjs`).
-3. Vorgeschlagen, noch nicht freigegeben: Hochhausfassaden in `patchBuildingMaterial` (`src/render/materials.ts`), danach HUD.
+1. Bildrate auf ruhigem Rechner im Wechsel gegen `9ea6923` messen (`scripts/fps-messung.mjs`).
+2. Vorgeschlagen, noch nicht freigegeben: Hochhausfassaden in `patchBuildingMaterial` (`src/render/materials.ts`), danach HUD.

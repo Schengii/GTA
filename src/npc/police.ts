@@ -15,12 +15,11 @@ let HeliCls: typeof PoliceHeli | null = null;
 let heliLoad: Promise<void> | null = null;
 export const loadHeli = (): Promise<void> => (heliLoad ??= import('./helicopter').then((m) => { HeliCls = m.PoliceHeli; }, (e) => { heliLoad = null; throw e; }));
 import { BASE, SEA_LEVEL, WILD_ROAD_SPACING, ROAD_OFFSET, isCityChunk, terrainHeight } from '../world/terrain';
-import { buildRoadblockDecor, roadblockDecorSpecs } from './roadblockDecor';
 import { roadHazards } from '../traffic/obstacleAvoid';
 import { freeParkingSpot } from '../world/parking';
 import { BASE_CENTER, BASE_GATES, BASE_PAD, BASE_PATROL, BASE_SPOTS } from '../world/military';
 import { DIRS, ROAD_CENTER, intersectionCenter, laneOffset, laneTo } from '../traffic/trafficAI';
-import { Investigations } from './investigation';
+import { InvestigationDesk, decor as decorKit } from './investigationDesk';
 import { AIM_POSES, weaponMesh } from '../combat/models';
 
 /** Welche Art Wagen als Nächstes kommt: 4 Sterne zwei gepanzerte SUVs, 5 Sterne drei SUVs und ein Panzer (nur mit `tankOk`), sonst Streifenwagen. */
@@ -379,8 +378,8 @@ export class PoliceManager {
   releasePatrol: ((v: Vehicle) => void) | null = null;
   /** Ein Polizist wird verletzt (schwere Tat). */
   onOfficerHurt: Array<() => void> = [];
-  readonly investigations: Investigations;
-  constructor(private scene: THREE.Scene, private vehicles: Vehicle[]) { this.investigations = new Investigations(this, scene, vehicles); }
+  readonly investigations: InvestigationDesk;
+  constructor(private scene: THREE.Scene, private vehicles: Vehicle[]) { this.investigations = new InvestigationDesk(this, scene, vehicles); }
 
   /** Hält an Wachen in der Nähe die vorgesehene Zahl Streifenwagen am Bordstein bereit (Hauptwache 3, kleine Wache 1). */
   private updateIdle(dt: number, px: number, pz: number) {
@@ -848,6 +847,8 @@ export class PoliceManager {
 
   /** Straßensperre: drei Wagen quer über die Straße (decken 14 m ab), zwei Polizisten dahinter. */
   private spawnRoadblock(s: RoadblockSpot) {
+    const kit = decorKit;
+    if (!kit) return; // noch nicht nachgeladen
     const cars: Cop[] = [], officers: Officer[] = [];
     const across = s.road === 'z' ? { x: 1, z: 0 } : { x: 0, z: 1 }; // quer zur Straße
     const heading = Math.atan2(across.x, across.z);
@@ -861,8 +862,8 @@ export class PoliceManager {
       officers.push(this.spawnOfficerAt(s.x + across.x * k + s.dx * 5, s.z + across.z * k + s.dz * 5, true, mil));
     }
     const strip = Math.random() < 0.6;
-    const decor = buildRoadblockDecor({ ...s, gap, strip, military: mil });
-    roadHazards.set(decor, roadblockDecorSpecs({ ...s, gap, strip, military: mil }).boxes.filter((b) => b.h > 0.3 && b.y < 1.2).map((b) => ({ x: b.x, z: b.z, r: Math.min(1, Math.max(b.w, b.d) / 2) }))); // Zivilautos fahren durch die Lücke oder wenden
+    const decor = kit.buildRoadblockDecor({ ...s, gap, strip, military: mil });
+    roadHazards.set(decor, kit.roadblockDecorSpecs({ ...s, gap, strip, military: mil }).boxes.filter((b) => b.h > 0.3 && b.y < 1.2).map((b) => ({ x: b.x, z: b.z, r: Math.min(1, Math.max(b.w, b.d) / 2) }))); // Zivilautos fahren durch die Lücke oder wenden
     this.scene.add(decor);
     this.blocks.push({ x: s.x, z: s.z, cars, officers, decor, strip: strip ? { x: s.x - s.dx * 14, z: s.z - s.dz * 14, dx: s.dx, dz: s.dz } : undefined });
   }

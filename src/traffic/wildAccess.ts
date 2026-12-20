@@ -11,6 +11,11 @@ export const isWild = (x: number, z: number) => !isCityChunk(Math.floor(x / CHUN
 /** Trockener Boden (kein Meer, kein Fluss). */
 export const onLand = (x: number, z: number) => !isWild(x, z) || terrainHeight(x, z) > SEA_LEVEL + 0.3;
 
+/** Feste Hindernisse (Hallen, Mauern, Bäume), von `main.ts` gesetzt: dort startet kein Einsatzwagen. */
+export const wildSolid: { hit: ((x: number, z: number, r: number) => boolean) | null } = { hit: null };
+/** Freiraum am Startpunkt (m), auch für lange Wagen. */
+const START_CLEAR = 3.5;
+
 const WALLED = [BASE, FIELD];
 const areaOf = (x: number, z: number) => WALLED.findIndex((r) => x > r.x0 && x < r.x1 && z > r.z0 && z < r.z1);
 
@@ -29,8 +34,9 @@ export function areaRoute(v: Pt, to: Pt, hit: (x: number, z: number, r: number) 
   const cell = (p: Pt) => Math.max(0, Math.min(nx - 1, Math.round((p.x - x0) / GRID))) + nx * Math.max(0, Math.min(nz - 1, Math.round((p.z - z0) / GRID)));
   const pos = (c: number): Pt => ({ x: x0 + (c % nx) * GRID, z: z0 + Math.floor(c / nx) * GRID });
   const start = cell(v), goal = cell(to), g = pos(goal), far = (c: number) => Math.hypot((c % nx) * GRID + x0 - g.x, Math.floor(c / nx) * GRID + z0 - g.z);
-  const cost = new Float32Array(nx * nz).fill(Infinity), prev = new Int32Array(nx * nz).fill(-1), done = new Uint8Array(nx * nz), open = [start];
+  const cost = new Float32Array(nx * nz).fill(Infinity), prev = new Int32Array(nx * nz).fill(-1), inside = new Uint8Array(nx * nz), done = new Uint8Array(nx * nz), open = [start];
   cost[start] = 0;
+  if (hit(pos(start).x, pos(start).z, CLEAR)) inside[start] = 1; // steht dicht an oder in einem Hindernis: erst auf kürzestem Weg heraus
   let best = start;
   while (open.length) {
     let m = 0;
@@ -40,14 +46,14 @@ export function areaRoute(v: Pt, to: Pt, hit: (x: number, z: number, r: number) 
     done[c] = 1;
     if (far(c) < far(best)) best = c;
     if (c === goal) break;
-    const cx = c % nx, cz = Math.floor(c / nx);
+    const cx = c % nx, cz = Math.floor(c / nx), stuck = inside[c] === 1;
     for (let dx = -1; dx <= 1; dx++) for (let dz = -1; dz <= 1; dz++) {
       const ax = cx + dx, az = cz + dz, a = ax + nx * az;
       if ((!dx && !dz) || ax < 0 || az < 0 || ax >= nx || az >= nz || done[a]) continue;
       const q = cost[c] + Math.hypot(dx, dz) * GRID;
       if (q >= cost[a]) continue;
       const p = pos(a);
-      if (hit(p.x, p.z, CLEAR)) { done[a] = 1; continue; }
+      if (hit(p.x, p.z, CLEAR)) { if (!stuck) { done[a] = 1; continue; } inside[a] = 1; } else inside[a] = 0;
       cost[a] = q; prev[a] = c; open.push(a);
     }
   }
@@ -88,8 +94,8 @@ export function wildSpawnSpot(ax: number, az: number, range: [number, number], f
   }
   const area = areaOf(ax, az), road = nearestWildRoad(ax, az);
   const clear = (x: number, z: number) => area < 0 || (x > WALLED[area].x0 + 8 && x < WALLED[area].x1 - 8 && z > WALLED[area].z0 + 8 && z < WALLED[area].z1 - 8); // nicht in der Mauer
-  const ok = (x: number, z: number) => areaOf(x, z) === area && clear(x, z) && onLand(x, z) && !overTunnel(x, z, 6) && free(x, z);
-  for (let tries = 0; tries < 24; tries++) {
+  const ok = (x: number, z: number) => areaOf(x, z) === area && clear(x, z) && onLand(x, z) && !overTunnel(x, z, 6) && !wildSolid.hit?.(x, z, START_CLEAR) && free(x, z);
+  for (let tries = 0; tries < 60; tries++) {
     const r = range[0] + rnd() * (range[1] - range[0]) * (tries < 12 ? 1 : 0.5);
     let x: number, z: number;
     if (tries < 8 && road.d < r) { // auf der Straße, von einer der beiden Seiten

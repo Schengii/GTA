@@ -6,6 +6,9 @@ import { ROAD_CENTER } from '../traffic/trafficAI';
 import { CELL } from '../world/dims';
 import { ROAD_OFFSET, WILD_ROAD_SPACING } from '../world/terrain';
 import type { Vehicle } from '../vehicles/vehicle';
+import { investigationReady } from './investigationDesk';
+
+await investigationReady; // Tatortarbeit und Sperren werden nachgeladen
 
 describe('Straßensperren', () => {
   it('Zahl nach Sternen: erst ab 3', () => {

@@ -175,7 +175,8 @@ import { FIELD_FLYABLES } from './world/airfield';
 import { BASE_FLYABLES } from './world/military';
 import { loadAircraftModels } from './vehicles/modelLoader';
 import type { AirArms } from './combat/airWeapons';
-import { cordonReady } from './npc/investigation';
+import { wildSolid } from './traffic/wildAccess';
+import { investigationReady } from './npc/investigationDesk';
 import { airportY, baseY, fieldY } from './world/terrain';
 import { HORIZON_COLOR, createSky, createStars, sunSkyDir } from './render/sky';
 import type { PostFx } from './render/post';
@@ -847,6 +848,7 @@ function banner(text: string) { bannerEl.textContent = text; bannerEl.classList.
 
 // Verbrechen: Fußgänger überfahren
 pedestrians.onWitness.push((x, z) => { police.report(x, z); });
+wildSolid.hit = (x, z, r) => !!city.pushOutCircle(x, z, r);
 police.investigations.witnesses = pedestrians; // Streife befragt die Zeugen am Ort
 police.investigations.covered = (x, z) => rescue.incidents.some((n) => Math.hypot(n.wreck.x - x, n.wreck.z - z) < 40); // Wrack-Einsatz bringt eigene Streife mit
 pedestrians.onTestimony.push((x, z, culprit) => { // Täterbeschreibung: die Fahndung flammt wieder auf
@@ -3306,7 +3308,7 @@ if (import.meta.env.DEV) input.onKeyDown((e) => {
   if (e.code === 'KeyN' && e.shiftKey) { clearSave(); stopAutosave(); location.reload(); }
 });
 
-if (import.meta.env.DEV) void Promise.allSettled([railSceneReady, carDetailReady, umbrellasReady, overpassSceneReady, grassReady, riverSceneReady, lotSceneReady, nightSceneReady, loadInterior(), loadTrams(), bizReady, loadAircraftModels(), loadAirArms(), cordonReady, phoneReady, buyReady, bigMapReady, wildlifeReady, countryReady, airTrafficReady, busPassengersReady, taxiFaresReady, buildingFireReady, trainPassengersReady, ringTrainReady, powerReady, landmarksReady, umlandReady, trainsReady, dispatchReady, stationsReady, holdupReady, padConnected() ? loadPad() : null]).finally(() => installDebugApi({ // Tests starten erst, wenn Innenräume und Straßenbahn da sind
+if (import.meta.env.DEV) void Promise.allSettled([railSceneReady, carDetailReady, umbrellasReady, overpassSceneReady, grassReady, riverSceneReady, lotSceneReady, nightSceneReady, loadInterior(), loadTrams(), bizReady, loadAircraftModels(), loadAirArms(), investigationReady, phoneReady, buyReady, bigMapReady, wildlifeReady, countryReady, airTrafficReady, busPassengersReady, taxiFaresReady, buildingFireReady, trainPassengersReady, ringTrainReady, powerReady, landmarksReady, umlandReady, trainsReady, dispatchReady, stationsReady, holdupReady, padConnected() ? loadPad() : null]).finally(() => installDebugApi({ // Tests starten erst, wenn Innenräume und Straßenbahn da sind
   get bounty() { return bountyRun; }, get airOps() { return airOps; }, get streetEvents() { return streetRun; },
   biz: bizRun, bizItems: () => bizItemsNow(interior?.kind ?? null).map((it) => it.label), runBizItem: (i: number) => bizItemsNow(interior?.kind ?? null)[i]?.run(),
   progress, railState,

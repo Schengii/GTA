@@ -1,10 +1,11 @@
 import { describe, it, expect } from 'vitest';
 import * as THREE from 'three';
 import { PoliceManager } from './police';
-import { cordonReady, CORDON_LINGER } from './investigation';
+import { CORDON_LINGER } from './investigation';
+import { investigationReady } from './investigationDesk';
 import type { Vehicle } from '../vehicles/vehicle';
 
-await cordonReady; // Absperrung wird nachgeladen
+await investigationReady; // Tatortarbeit und Absperrung werden nachgeladen
 
 describe('Tatortarbeit', () => {
   it('Streifenwagen fährt zum Tatort, Beamte ermitteln, danach fahren sie weg', () => {

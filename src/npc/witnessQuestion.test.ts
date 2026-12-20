@@ -5,6 +5,9 @@ import { PoliceManager } from './police';
 import { QUESTION_GAP, QUESTION_TIME, type WitnessDesk } from './investigation';
 import { CALL_TIME, PedestrianManager, WITNESS_STAND, WITNESS_WAIT, sidewalkPoint, type Ped } from './pedestrians';
 import type { Vehicle } from '../vehicles/vehicle';
+import { investigationReady } from './investigationDesk';
+
+await investigationReady; // Tatortarbeit und Sperren werden nachgeladen
 
 describe('Zeuge bleibt am Ort', () => {
   let restore = () => {};

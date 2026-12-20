@@ -3,6 +3,9 @@ import * as THREE from 'three';
 import { seedRandom } from '../testUtil';
 import { PoliceManager, type Officer } from './police';
 import { CALL_TIME, CALLER_RANGE, PedestrianManager, ROB_FREEZE, type Ped } from './pedestrians';
+import { investigationReady } from './investigationDesk';
+
+await investigationReady; // Tatortarbeit und Sperren werden nachgeladen
 
 const PX = 55, PZ = 55;
 describe('Zeugen eines Überfalls', () => {

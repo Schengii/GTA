@@ -8,6 +8,7 @@ import { isWild, onLand, wildSpawnSpot } from '../traffic/wildAccess';
 import { DIRS, ROAD_CENTER, intersectionCenter, laneTo } from '../traffic/trafficAI';
 import { LEAVE_WAIT, SCENE_R, driveRoute as driveTo, leaveSlow, sceneBusy, type RouteState as DriveState } from '../traffic/autodrive';
 import { approachOpen } from '../world/network';
+import type { InvestigationDesk } from './investigationDesk';
 import type { Cop, Officer, PoliceManager } from './police';
 import type { CordonBuild, WalkFn } from '../traffic/cordon';
 
@@ -38,7 +39,7 @@ export interface WitnessDesk<W extends { x: number; z: number } = { x: number; z
 const WALK = 1.9;
 
 type Phase = 'drive' | 'work' | 'back' | 'leave';
-interface Investigation {
+export interface Investigation {
   x: number; z: number;
   /** Ziel beim Wegfahren vom Unfallort (Phase leave). */
   away?: { x: number; z: number };
@@ -68,16 +69,10 @@ interface Investigation {
  * Die Beamten sind normale Polizisten (verwundbar).
  */
 export class Investigations {
-  readonly list: Investigation[] = [];
   private flash = 0;
-  /** Zeugen am Ort (von `main.ts` gesetzt: die Passanten). */
-  witnesses: WitnessDesk<any> | null = null;
-  /** Ist dort schon ein anderer Einsatz mit Polizei (Wrack-Einsatz)? Dann schickt `report` keine zweite Streife. */
-  covered: ((x: number, z: number) => boolean) | null = null;
-  constructor(private police: PoliceManager, private scene: THREE.Scene, private vehicles: Vehicle[]) {}
-
-  get active() { return this.list.length; }
-  hasCar(v: Vehicle) { return this.list.some((n) => n.cop.vehicle === v); }
+  constructor(private desk: InvestigationDesk, private police: PoliceManager, private scene: THREE.Scene, private vehicles: Vehicle[]) {}
+  private get list() { return this.desk.list; }
+  private get witnesses() { return this.desk.witnesses; }
 
   /** Spieler übernimmt den Einsatzwagen: Einsatz endet, die Beamten bleiben zurück. */
   release(v: Vehicle): boolean {
@@ -95,7 +90,7 @@ export class Investigations {
 
   /** Tat melden: schickt (wenn nötig) einen Streifenwagen zum Tatort. */
   report(x: number, z: number, accident = false): boolean {
-    if (this.list.length >= MAX_INVESTIGATIONS || this.list.some((n) => Math.hypot(n.x - x, n.z - z) < 40) || this.covered?.(x, z)) return false;
+    if (this.list.length >= MAX_INVESTIGATIONS || this.list.some((n) => Math.hypot(n.x - x, n.z - z) < 40) || this.desk.covered?.(x, z)) return false;
     const wild = isWild(x, z);
     if (wild && !onLand(x, z)) return false;
     let cop: Cop | null = null;

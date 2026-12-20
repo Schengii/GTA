@@ -2,7 +2,7 @@ import { CHUNK_SIZE } from '../world/dims';
 import { TUNNEL_HALF, TUNNEL_X, TUNNEL_Z } from '../world/terrain';
 import { generateChunk } from '../world/city';
 import { describe, expect, it } from 'vitest';
-import { areaRoute, isWild, nearestWildRoad, wildRoute, wildSpawnSpot } from './wildAccess';
+import { areaRoute, isWild, nearestWildRoad, wildRoute, wildSolid, wildSpawnSpot } from './wildAccess';
 import { BASE, ROAD_OFFSET, WILD_ROAD_SPACING } from '../world/terrain';
 
 const free = () => true;
@@ -64,6 +64,20 @@ describe('Wege in der Militärbasis', () => {
         expect(route.length).toBeLessThan(14);
       }
     }
+  });
+
+  it('findet auch aus einer Halle heraus', () => {
+    const route = areaRoute({ x: 3097, z: 148 }, { x: 3150, z: 118 }, hit)!;
+    expect(route.length).toBeGreaterThan(2);
+    const out = route.findIndex((p) => !hit(p.x, p.z, 1.1));
+    for (let i = out + 1; i < route.length - 1; i++) expect(clear(route[i - 1], route[i]), JSON.stringify(route)).toBe(true);
+  });
+
+  it('startet nie in oder dicht an einem Gebäude', () => {
+    wildSolid.hit = hit;
+    let s = 9; const rnd = () => { s = (Math.imul(s, 1664525) + 1013904223) >>> 0; return s / 4294967296; };
+    for (let k = 0; k < 200; k++) { const p = wildSpawnSpot(3150, 118, [70, 130], () => true, rnd); expect(p).not.toBeNull(); expect(hit(p!.x, p!.z, 3)).toBe(false); }
+    wildSolid.hit = null;
   });
 
   it('gilt nur für die ummauerten Anlagen', () => {

@@ -7,7 +7,8 @@
 - Blaulicht: nur wer wirklich im Weg ist, fährt rechts ran. Einsatzwagen und Streifen nutzen die Rettungsgasse auf der eigenen Seite und sind dadurch schneller am Ziel.
 - Leitkegel, Flatterband, Straßensperren und Baustellen werden umfahren; bei Nässe fahren alle langsamer.
 - Die Straßenbahn hat Vorfahrt: Wagen warten an der Haltelinie oder vor dem Gleis, bis sie durch ist.
-- Behoben: Streifen und Rettung blieben in der Militärbasis an Mauer, Toren und Tower hängen; sie suchen sich dort jetzt einen Weg.
+- Behoben: Streifen und Rettung blieben in der Militärbasis an Mauer, Toren und Tower hängen; sie suchen sich dort jetzt einen Weg und starten nicht mehr in einer Halle.
+- Das Spiel lädt beim Start 18 kB weniger (873 statt 891 kB).
 - Behoben: Auf Überführungen bogen Wagen gegen die Brüstung ab oder steckten unter der Brücke fest.
 
 ## Innenhöfe und Rückfassaden
