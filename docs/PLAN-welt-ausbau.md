@@ -1,4 +1,4 @@
-> **Archiv, abgeschlossen.** Dieser Plan ist umgesetzt und nur noch Nachschlagewerk. Die aktuelle Arbeitsgrundlage ist [PLAN.md](../PLAN.md) im Projektroot.
+> **Archiv, abgeschlossen.** Dieser Plan ist umgesetzt und nur noch Nachschlagewerk. Der aktuelle Stand steht in [HANDOFF.md](../HANDOFF.md).
 
 # Plan: Spielwelt, Menüs, Figuren, Fahrzeuge und Gebiete
 

@@ -10,7 +10,7 @@ Stand: 2026-12-01, Branch `feat/plan-umsetzung`. Geprüft per Browser-Automatisi
 | Polizeiwache: stellen beendet Fahndung, ab 4 Sternen gesperrt, Waffe löst Alarm aus | E2E `ueberfaelle` (Polizeiwache), Bild | ok |
 | Bautrupp richtet umgefahrene Laternen und Ampeln auf | E2E `ueberfaelle` (Bautrupp), Bild (zwei Arbeiter, Leitkegel) | ok |
 | Festnahme am Steuer: Fahrer wird herausgezogen, danach Festnahme-Menü | neues E2E `ueberfaelle` (Festnahme am Steuer, 3 Läufe) | ok |
-| Feuerwehr-Anfahrt unter 60 s | neues E2E `einsatz` (5 Orte), 96 Messläufe | ok nach Korrektur (vorher bis 89 s), siehe PLAN.md F2 |
+| Feuerwehr-Anfahrt unter 60 s | neues E2E `einsatz` (5 Orte), 96 Messläufe | ok nach Korrektur (vorher bis 89 s), siehe PLAN.md F2 im Git-Verlauf (`git show 2fb27f3~1:PLAN.md`) |
 | Tastenbelegung ändern, speichern, Konflikt ablehnen | E2E `tastenbelegung` | ok |
 | Menüs und HUD für Screenreader (Rollen, Live-Regionen, Fokus) | E2E `barrierefreiheit` | ok (kein echter Screenreader getestet) |
 | Leistung (Drawcalls, Dreiecke) | E2E `perf` mit Budget | ok |

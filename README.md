@@ -85,4 +85,4 @@ Unbegrenzte Stadt mit Wildnis, Fahrzeuge (Auto, Motorrad, Bus, Zug, Flugzeug, Bo
 Architektur und Testhinweise stehen in [CLAUDE.md](CLAUDE.md), der aktuelle Stand in [HANDOFF.md](HANDOFF.md).
 
 ## Roadmap
-Abgeschlossen, siehe [docs/ROADMAP.md](docs/ROADMAP.md) (Archiv). Umsetzungsplan der letzten Überarbeitung: [PLAN.md](PLAN.md), Änderungen: [CHANGELOG.md](CHANGELOG.md), Spieltest: [docs/SPIELTEST.md](docs/SPIELTEST.md).
+Abgeschlossen, siehe [docs/ROADMAP.md](docs/ROADMAP.md) (Archiv). Änderungen: [CHANGELOG.md](CHANGELOG.md), Spieltest: [docs/SPIELTEST.md](docs/SPIELTEST.md).
