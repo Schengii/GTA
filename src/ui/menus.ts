@@ -163,12 +163,16 @@ export class Menus {
     }
   }
 
-  private render(cls: string, html: string) {
+  /** `keepFocus`: der Knopf, der gerade den Fokus hat (gleiche Aktion, Taste und Richtung), behält ihn nach dem Neuzeichnen. */
+  private render(cls: string, html: string, keepFocus = false) {
+    const a = document.activeElement as HTMLElement | null;
+    const same = keepFocus && a && this.el.contains(a) && a.dataset.act ? { act: a.dataset.act, key: a.dataset.key, dir: a.dataset.dir, code: a.dataset.code } : null;
     this.el.className = cls;
     this.el.innerHTML = `<div class="m-box">${html}</div>`;
     this.el.style.display = 'flex';
     const primary = this.el.querySelector('button.primary') as HTMLButtonElement | null;
-    primary?.focus();
+    const prev = same && [...this.el.querySelectorAll<HTMLElement>('button[data-act]')].find((b) => b.dataset.act === same.act && b.dataset.key === same.key && b.dataset.dir === same.dir && b.dataset.code === same.code);
+    (prev ?? primary)?.focus();
   }
 
   hide() { this.el.style.display = 'none'; this.el.innerHTML = ''; this.setKeys(null); }
@@ -278,10 +282,10 @@ export class Menus {
     this.statsBack = back;
     this.render('m-pause', `
       <div class="m-title small">Einstellungen</div>
-      ${rows.map((r) => `<div class="m-row"><span>${esc(r.label)}</span><button data-act="set" data-key="${r.key}" data-dir="-1">−</button><b>${esc(r.value)}</b><button data-act="set" data-key="${r.key}" data-dir="1">+</button></div>`).join('')}
+      ${rows.map((r) => `<div class="m-row"><span>${esc(r.label)}</span><button data-act="set" data-key="${r.key}" data-dir="-1" aria-label="${esc(r.label)} verringern">−</button><b>${esc(r.value)}</b><button data-act="set" data-key="${r.key}" data-dir="1" aria-label="${esc(r.label)} erhöhen">+</button></div>`).join('')}
       <button data-act="keys">Tastenbelegung</button>
       <button class="primary" data-act="statsback">Zurück</button>
-      <div class="m-hint">Wird automatisch gespeichert</div>`);
+      <div class="m-hint">Wird automatisch gespeichert</div>`, true);
   }
 
   /** Tastenbelegung: Knopf je Aktion; Klick, dann die neue Taste drücken (Esc bricht ab). `back` führt zu den Einstellungen. */
@@ -295,7 +299,7 @@ export class Menus {
       <div style="max-height:52vh;overflow:auto">${rows.map((r) => `<div class="m-row"><span>${esc(r.label)}</span><button data-act="rebind" data-code="${r.code}" aria-label="${esc(r.label)}: Taste ${esc(r.key)}" style="width:64px">${esc(r.key)}${r.changed ? ' *' : ''}</button></div>`).join('')}</div>
       <button data-act="keysreset">Standard wiederherstellen</button>
       <button class="primary" data-act="statsback">Zurück</button>
-      <div class="m-hint">Nur Buchstabentasten · * = geändert · Hinweise im Spiel nennen die Standardtasten</div>`);
+      <div class="m-hint">Nur Buchstabentasten · * = geändert · Hinweise im Spiel zeigen die belegten Tasten, die Hilfe (H) die Standardtasten</div>`, true);
     if (waiting) {
       this.setKeys((e) => {
         e.preventDefault(); e.stopPropagation(); e.stopImmediatePropagation();
