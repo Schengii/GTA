@@ -2,6 +2,9 @@ import { describe, it, expect } from 'vitest';
 import * as THREE from 'three';
 import { PoliceManager } from './police';
 import type { Vehicle } from '../vehicles/vehicle';
+import { investigationReady } from './investigationDesk';
+
+await investigationReady; // Tatortarbeit wird nachgeladen
 
 /** Ermittler am Tatort als Testbeamte holen. */
 function withOfficer() {
