@@ -1,5 +1,8 @@
 # Changelog
 
+## [Unreleased]
+- Start-Bundle von 877,6 auf 848,2 kB: Wildnis-Chunks (`world/wild.ts`), Navi und Fahrkunst werden nachgeladen (D1). Der `farGeo`-Test hat einen festen Zufall, `cuff.test.ts` wartet auf das Nachladen der Tatortarbeit.
+
 ## [0.4.0] – 2026-12-20
 Umsetzung von PLAN.md (Branch `feat/plan-umsetzung`).
 - Spielstand: Schlägt das Speichern fehl (Speicher voll oder gesperrt), meldet das Spiel es im Menü, beim Schlafen und einmal je Sitzung beim Autosave.
