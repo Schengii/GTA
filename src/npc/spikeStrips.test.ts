@@ -1,24 +1,22 @@
 import { describe, expect, it } from 'vitest';
 import * as THREE from 'three';
-import { SPIKE_AHEAD, SPIKE_COOLDOWN, SPIKE_FLIGHT, SpikeStrips, onStrip, planThrow } from './spikeStrips';
+import { SPIKE_AHEAD, SPIKE_COOLDOWN, SPIKE_FLIGHT, SpikeStrips, onStrip, planSpiker } from './spikeStrips';
 import { VEHICLE_SPECS, Vehicle } from '../vehicles/vehicle';
 
 const dir = { x: 0, z: 1 };
 
-describe('planThrow', () => {
-  it('wirft erst ab 4 Sternen, bei zügiger Fahrt und ohne Pause', () => {
-    const cops = [{ x: 3, z: SPIKE_AHEAD }];
-    expect(planThrow(3, 0, { x: 0, z: 0 }, dir, 20, cops)).toBeNull();
-    expect(planThrow(4, 5, { x: 0, z: 0 }, dir, 20, cops)).toBeNull();
-    expect(planThrow(4, 0, { x: 0, z: 0 }, dir, 3, cops)).toBeNull();
-    expect(planThrow(4, 0, { x: 0, z: 0 }, null, 20, cops)).toBeNull();
-    const t = planThrow(4, 0, { x: 0, z: 0 }, dir, 20, cops)!;
-    expect(t.to).toEqual({ x: 0, z: SPIKE_AHEAD, dx: 0, dz: 1 });
-    expect(t.from).toBe(cops[0]);
+describe('planSpiker', () => {
+  it('wählt erst ab 4 Sternen, bei zügiger Fahrt und ohne Pause', () => {
+    const cops = [{ x: 3, z: 110 }];
+    expect(planSpiker(3, 0, { x: 0, z: 0 }, dir, 20, cops)).toBeNull();
+    expect(planSpiker(4, 5, { x: 0, z: 0 }, dir, 20, cops)).toBeNull();
+    expect(planSpiker(4, 0, { x: 0, z: 0 }, dir, 3, cops)).toBeNull();
+    expect(planSpiker(4, 0, { x: 0, z: 0 }, null, 20, cops)).toBeNull();
+    expect(planSpiker(4, 0, { x: 0, z: 0 }, dir, 20, cops)).toBe(cops[0]);
   });
-  it('braucht einen Streifenwagen nahe dem Landepunkt (neben oder vor dem Spieler)', () => {
-    expect(planThrow(5, 0, { x: 0, z: 0 }, dir, 20, [{ x: 0, z: -40 }])).toBeNull(); // weit hinter dem Spieler
-    expect(planThrow(5, 0, { x: 0, z: 0 }, dir, 20, [{ x: 0, z: -40 }, { x: 4, z: 15 }])!.from.z).toBe(15);
+  it('braucht einen Streifenwagen weit genug vor dem Spieler, nicht daneben oder dahinter', () => {
+    expect(planSpiker(5, 0, { x: 0, z: 0 }, dir, 20, [{ x: 0, z: -40 }, { x: 4, z: 15 }, { x: 90, z: 100 }, { x: 0, z: 400 }])).toBeNull();
+    expect(planSpiker(5, 0, { x: 0, z: 0 }, dir, 20, [{ x: 0, z: 60 }, { x: 2, z: 115 }])!.z).toBe(115); // der nähere zu 110 m
   });
 });
 
@@ -41,17 +39,19 @@ describe('SpikeStrips', () => {
     car.vz = 20;
     let thrown = 0, hit = 0;
     strips.onThrow.push(() => thrown++); strips.onHit.push((_v, n) => { hit += n; });
-    const cop = { x: 3, z: SPIKE_AHEAD, y: 1.4 };
-    strips.update(SPIKE_COOLDOWN, 3, { x: 0, z: 0 }, dir, 20, [cop], [car], () => false); // Pause läuft ab (3 Sterne: kein Wurf)
-    strips.update(0.01, 5, { x: 0, z: 0 }, dir, 20, [cop], [car], () => false);
+    strips.update(SPIKE_COOLDOWN, 3, [car], () => false); // Pause läuft ab
+    expect(strips.ready).toBe(true);
+    strips.throwFrom({ x: 3, z: SPIKE_AHEAD - 8, y: 1.4 }, { x: 0, z: SPIKE_AHEAD, dx: 0, dz: 1 });
+    strips.update(0.01, 5, [car], () => false);
+    expect(strips.ready).toBe(false); // Pause nach dem Wurf
     expect(thrown).toBe(1);
     expect(strips.strips[0].t).toBeLessThan(SPIKE_FLIGHT); // noch in der Luft: trifft nichts
     expect(strips.strips[0].group.position.y).toBeGreaterThan(0);
-    for (let i = 0; i < 20; i++) strips.update(0.05, 5, { x: 0, z: 0 }, dir, 20, [], [car], () => false);
+    for (let i = 0; i < 20; i++) strips.update(0.05, 5, [car], () => false);
     expect(strips.strips[0].group.position.y).toBeLessThan(0.1); // gelandet
     expect(hit).toBe(0); // der Wagen ist noch weit weg
     car.z = SPIKE_AHEAD - (car.wheelWorld(0).z - car.z); car.vz = 20; // ein Radpaar steht auf dem Band
-    strips.update(0.05, 5, { x: 0, z: 0 }, dir, 20, [], [car], () => false);
+    strips.update(0.05, 5, [car], () => false);
     expect(hit).toBeGreaterThan(0);
     expect(car.flatCount).toBe(hit);
     expect(car.flat).toBeGreaterThan(0);
@@ -62,7 +62,7 @@ describe('SpikeStrips', () => {
     if (intact) expect(wheel.scale.y).toBeLessThan(intact.scale.y);
     // dasselbe Band trifft einen Wagen nicht zweimal
     const n = car.flatCount;
-    strips.update(0.05, 5, { x: 0, z: 0 }, dir, 20, [], [car], () => false);
+    strips.update(0.05, 5, [car], () => false);
     expect(car.flatCount).toBe(n);
     // Luft wird später wieder voll (Reifen gewechselt)
     car.flat = 0;
@@ -73,12 +73,37 @@ describe('SpikeStrips', () => {
     const scene = new THREE.Scene(), strips = new SpikeStrips(scene);
     const cop = new Vehicle(VEHICLE_SPECS.sedan, 0, SPIKE_AHEAD, 0); cop.vz = 20;
     const parked = new Vehicle(VEHICLE_SPECS.sedan, 0, SPIKE_AHEAD, 0);
-    strips.update(SPIKE_COOLDOWN, 3, { x: 0, z: 0 }, dir, 20, [], [], () => false);
-    strips.update(0.01, 4, { x: 0, z: 0 }, dir, 20, [{ x: 3, z: SPIKE_AHEAD }], [], () => false);
-    for (let i = 0; i < 20; i++) strips.update(0.05, 4, { x: 0, z: 0 }, dir, 20, [], [cop, parked], (v) => v === cop);
+    strips.throwFrom({ x: 3, z: SPIKE_AHEAD - 5 }, { x: 0, z: SPIKE_AHEAD, dx: 0, dz: 1 });
+    for (let i = 0; i < 20; i++) strips.update(0.05, 4, [cop, parked], (v) => v === cop);
     expect(cop.flatCount + parked.flatCount).toBe(0);
-    for (let i = 0; i < 200; i++) strips.update(0.05, 0, { x: 0, z: 0 }, null, 0, [], [], () => false);
+    for (let i = 0; i < 200; i++) strips.update(0.05, 0, [], () => false);
     expect(strips.strips.length).toBe(0);
     expect(scene.children.length).toBe(0);
+  });
+});
+
+describe('Reifen platt: Rad und Karosserie bleiben über der Fahrbahn', () => {
+  it('kein Rad sinkt unter die Fahrbahn, auch mit vier platten Reifen', () => {
+    for (const hit of [(x: number) => x > 0, () => true]) {
+      const car = new Vehicle(VEHICLE_SPECS.sedan, 0, 0, 0);
+      car.puncture((x) => hit(x));
+      for (let i = 0; i < 60; i++) car.update(1 / 30, { throttle: 0, steer: 0, handbrake: false }, null);
+      car.group.updateMatrixWorld(true);
+      const spinners = (car as unknown as { spinners: THREE.Object3D[] }).spinners;
+      expect(car.flatCount).toBeGreaterThan(0);
+      for (const w of spinners) {
+        const box = new THREE.Box3().setFromObject(w);
+        expect(box.min.y).toBeGreaterThan(-0.03); // Unterkante höchstens ein paar Zentimeter unter der Fahrbahn
+      }
+    }
+  });
+  it('zieht zur Seite der platten Räder', () => {
+    const car = new Vehicle(VEHICLE_SPECS.sedan, 0, 0, 0);
+    expect(car.flatPull).toBe(0);
+    car.puncture((x) => x > 0);
+    expect(car.flatPull).toBeGreaterThan(0);
+    const other = new Vehicle(VEHICLE_SPECS.sedan, 0, 0, 0);
+    other.puncture((x) => x < 0);
+    expect(other.flatPull).toBeLessThan(0);
   });
 });

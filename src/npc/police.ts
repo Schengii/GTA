@@ -16,7 +16,9 @@ let heliLoad: Promise<void> | null = null;
 export const loadHeli = (): Promise<void> => (heliLoad ??= import('./helicopter').then((m) => { HeliCls = m.PoliceHeli; }, (e) => { heliLoad = null; throw e; }));
 import { BASE, SEA_LEVEL, WILD_ROAD_SPACING, ROAD_OFFSET, isCityChunk, terrainHeight } from '../world/terrain';
 import { roadHazards } from '../traffic/obstacleAvoid';
-import { SpikeStrips, onStrip } from './spikeStrips';
+import { SpikeStrips, onStrip, planSpiker, SPIKE_FLIGHT } from './spikeStrips';
+import { FBI_SPEC, addFbiMarkings, agentLook } from './fbiUnits';
+import { SPIKE_TIMES, TrunkLid, buildRoll, throwLanding, throwNow, trunkWalk, type SpikeJob } from './spikeCrew';
 import { freeParkingSpot } from '../world/parking';
 import { BASE_CENTER, BASE_GATES, BASE_PAD, BASE_PATROL, BASE_SPOTS } from '../world/military';
 import { DIRS, ROAD_CENTER, intersectionCenter, laneOffset, laneTo } from '../traffic/trafficAI';
@@ -37,6 +39,7 @@ export const tankAllowed = (inCity: boolean, fiveT: number) => !inCity || fiveT 
 const MIL_SPEC_COLOR = 0x56653d;
 /** Stehender Fuhrpark der Militärbasis. */
 const MIL_PARK = { jeep: VEHICLE_SPECS.jeep, apc: VEHICLE_SPECS.apc, truck: { ...VEHICLE_SPECS.truck, name: 'Militär-LKW', color: MIL_SPEC_COLOR, fixedColor: true, tough: 0.4 } };
+/** Gepanzerter SUV des Militärs (Basis, Sperren, Verstärkung); die Polizei ruft ab 4 Sternen stattdessen die schwarzen FBI-SUVs (`fbiUnits.ts`). */
 const ARMORED_SPEC: VehicleSpec = { ...VEHICLE_SPECS.suv, name: 'Gepanzerter SUV', style: 'armored', color: 0x16191d, fixedColor: true, maxSpeed: 27, accel: 8, length: 5.0, width: 2.1, bodyH: 0.85, tough: 0.3, fragile: 0.4 };
 const TANK_SPEC: VehicleSpec = { ...VEHICLE_SPECS.tank, name: 'Panzer', maxSpeed: 16, accel: 6, beacon: true };
 export const POLICE_SPEC: VehicleSpec = { ...VEHICLE_SPECS.sedan, name: 'Streifenwagen', style: 'police', color: 0x1b2a4a, fixedColor: true, maxSpeed: 24, accel: 7 };
@@ -99,13 +102,15 @@ export interface Cop extends LaneState {
   /** Ausweichseite im Gelände (±1, 0 = noch keine) */
   side: number;
   homeT?: number;
+  /** Nagelband-Einsatz: der Wagen steht, ein Beamter holt das Band aus dem Kofferraum (siehe `spikeCrew.ts`) */
+  spike?: SpikeJob; spikeOfficer?: Officer; spikeWay?: { x: number; z: number }[];
   /** Rückfahrt zur Wache nach der Fahndung: Stellplatz und Wachenschlüssel */
   home?: { x: number; z: number; heading: number; key: string } | null;
 }
 
 /** Gefallene Polizisten bleiben so lange (s) liegen, bevor sie verschwinden (weit weg früher). */
 const OFFICER_CORPSE_STAY = 120;
-export interface Officer { /** Aus einem Streifenwagen gestiegen: läuft direkt zum Spieler (kein Gehwegraster); nach der Fahndung geht er zurück zu diesem Wagen (`car`) und steigt ein */ fromCar?: boolean; car?: Vehicle; backT?: number; /** Waffe in der Hand (Pistole, bei Soldaten Sturmgewehr) */ armed?: boolean; /** Ermittler am Tatort: wird von Investigations gesteuert, bleibt auch ohne Fahndung */ invest?: boolean; /** Wachsoldat der Basis (patrouilliert, greift Eindringlinge an) */ soldier?: boolean; /** Soldat der Verstärkung bei 5 Sternen */ army?: boolean; wp?: number; human: Human; hp: number; stun?: number; meleeCd?: number; punchT?: number; x: number; z: number; state: 'run' | 'down'; downT: number; /** Rettungsdienst holt den Gefallenen gerade ab (nicht wegräumen). */ taken?: boolean; shootCd: number; side: number; node: [number, number]; /** Posten an einer Straßensperre: bleibt stehen, bis der Spieler nah kommt */ post?: boolean; /** Vom Spieler gefesselt (blieb niedergeschlagen liegen, Beute genommen) */ cuffed?: boolean; /** Wache vor einer Polizeistation: Standort (schießt auf Gesuchte in Reichweite) */ guard?: { x: number; z: number; key: string } }
+export interface Officer { /** Legt gerade ein Nagelband aus (Ablauf in `runSpike`, sonst nicht gesteuert) */ spiker?: boolean; /** Aus einem Streifenwagen gestiegen: läuft direkt zum Spieler (kein Gehwegraster); nach der Fahndung geht er zurück zu diesem Wagen (`car`) und steigt ein */ fromCar?: boolean; car?: Vehicle; backT?: number; /** Waffe in der Hand (Pistole, bei Soldaten Sturmgewehr) */ armed?: boolean; /** Ermittler am Tatort: wird von Investigations gesteuert, bleibt auch ohne Fahndung */ invest?: boolean; /** Wachsoldat der Basis (patrouilliert, greift Eindringlinge an) */ soldier?: boolean; /** Soldat der Verstärkung bei 5 Sternen */ army?: boolean; wp?: number; human: Human; hp: number; stun?: number; meleeCd?: number; punchT?: number; x: number; z: number; state: 'run' | 'down'; downT: number; /** Rettungsdienst holt den Gefallenen gerade ab (nicht wegräumen). */ taken?: boolean; shootCd: number; side: number; node: [number, number]; /** Posten an einer Straßensperre: bleibt stehen, bis der Spieler nah kommt */ post?: boolean; /** Vom Spieler gefesselt (blieb niedergeschlagen liegen, Beute genommen) */ cuffed?: boolean; /** Wache vor einer Polizeistation: Standort (schießt auf Gesuchte in Reichweite) */ guard?: { x: number; z: number; key: string } }
 
 /** Feuerpausen (Sekunden: Mindestwert, Zufallsanteil) und Schadensfaktor der Armee bei 5 Sternen. */
 export const ARMY_HELI_CD: readonly [number, number] = [1.0, 0.9];
@@ -567,15 +572,113 @@ export class PoliceManager {
     this.spawnOfficerAt(px + Math.cos(ang) * dist, pz + Math.sin(ang) * dist, false);
   }
 
-  spawnOfficerAt(x: number, z: number, post: boolean, army = false, y = Infinity): Officer { // y: Höhe, aus der er kommt (unter oder auf einer Brücke)
+  spawnOfficerAt(x: number, z: number, post: boolean, army = false, y = Infinity, fbi = false): Officer { // y: Höhe, aus der er kommt (unter oder auf einer Brücke)
     const [ni, nj] = post ? [0, 0] as [number, number] : nearestNode(x, z); // Streife startet auf dem Gehweg, Posten genau am Platz
     const sx = post ? x : nodeCoord(ni), sz = post ? z : nodeCoord(nj);
-    const human = createHuman({ ...(army ? { shirt: 0x4a5a3a, pants: 0x3a4630, skin: 0xe8be96, scale: 1.1, hair: 0x2a2218, hairStyle: 3, top: 2, accent: 0x3a4630 } : { shirt: 0x1b2a4a, pants: 0x14192b, skin: 0xe8be96, scale: 1.1, hair: 0x1b2a4a, hairStyle: 3, top: 2, accent: 0xc8ccd4 }), ...uniformTraits(sx * 0.0137 + sz * 0.0731) });
+    const human = createHuman({ ...(fbi ? agentLook(sx * 0.0137 + sz * 0.0731 + 0.2) : army ? { shirt: 0x4a5a3a, pants: 0x3a4630, skin: 0xe8be96, scale: 1.1, hair: 0x2a2218, hairStyle: 3, top: 2, accent: 0x3a4630 } : { shirt: 0x1b2a4a, pants: 0x14192b, skin: 0xe8be96, scale: 1.1, hair: 0x1b2a4a, hairStyle: 3, top: 2, accent: 0xc8ccd4 }), ...uniformTraits(sx * 0.0137 + sz * 0.0731) });
     human.group.position.set(sx, groundHeight(sx, sz, y), sz);
     this.scene.add(human.group);
     const o: Officer = { human, hp: OFFICER_HP, x: sx, z: sz, state: 'run', downT: 0, shootCd: 1 + Math.random(), side: 0, node: post ? nearestNode(sx, sz) : [ni, nj], post, army: army || undefined };
     this.officers.push(o);
     return o;
+  }
+
+  /** Nagelband-Einsatz beenden: Klappe weg, Beamter steigt wieder ein (oder bleibt liegen, wenn er gefallen ist); Pause bis zum nächsten Einsatz. */
+  private endSpike(c: Cop, rest = 8) {
+    if (!c.spike) return;
+    c.spike.lid?.dispose();
+    const o = c.spikeOfficer;
+    if (o && o.state === 'run') { o.human.hold(null); this.scene.remove(o.human.group); const k = this.officers.indexOf(o); if (k >= 0) this.officers.splice(k, 1); }
+    else if (o) o.spiker = false;
+    c.spike = undefined; c.spikeOfficer = undefined; c.spikeWay = undefined;
+    this.spikes.rest(rest);
+  }
+
+  /** Ein Schritt des Beamten Richtung `to` (3,2 m/s); wahr, wenn er angekommen ist. */
+  private walkTo(o: Officer, to: { x: number; z: number }, dt: number, world: ChunkManager | null) {
+    const g = o.human.group, bx = to.x - o.x, bz = to.z - o.z, bd = Math.hypot(bx, bz);
+    if (bd < 0.25) { o.human.animate(0, dt); return true; }
+    const st = Math.min(bd, 3.2 * dt);
+    o.x += (bx / bd) * st; o.z += (bz / bd) * st;
+    g.rotation.y = Math.atan2(bx, bz); g.position.set(o.x, groundHeight(o.x, o.z, g.position.y + 0.5), o.z);
+    if (world) { world.resolveCollisions(g.position, 0.4); o.x = g.position.x; o.z = g.position.z; }
+    o.human.animate(3.2, dt);
+    return false;
+  }
+
+  /**
+   * Nagelband-Einsatz eines Streifenwagens weit vor dem Spieler: bremsen bis zum Stand, Beamter steigt links aus, geht um die Heckecke
+   * zum Kofferraum, öffnet ihn, nimmt das Band, schließt, wartet auf den Spieler und wirft es aus der Hand quer über die Fahrbahn,
+   * danach geht er zurück und steigt wieder ein. Wahr, wenn der Wagen in diesem Bild schon bewegt wurde.
+   */
+  private runSpike(c: Cop, dt: number, stars: number, tx: number, tz: number, targetSpeed: number, world: ChunkManager | null): boolean {
+    const j = c.spike!, v = c.vehicle, T = SPIKE_TIMES, o = c.spikeOfficer;
+    j.t += dt;
+    if (stars < 4 && j.phase !== 'back') { if (!o) { this.endSpike(c, 2); return false; } j.phase = 'back'; j.t = 0; }
+    if (o && (o.state !== 'run' || o.hp <= 0)) { this.endSpike(c, 12); return false; } // Beamter gefallen: Einsatz vorbei
+    const hold = () => v.update(dt, { throttle: 0, steer: 0, handbrake: true }, world);
+    const way = trunkWalk(v);
+    if (j.phase === 'brake') {
+      v.update(dt, { throttle: v.speed > 2 ? -1 : 0, steer: 0, handbrake: v.speed < 4 }, world);
+      if (Math.abs(v.speed) < 0.6) {
+        const to = way.door, ox = this.spawnOfficerAt(to.x, to.z, true, false, v.group.position.y + 0.5);
+        ox.post = false; ox.spiker = true; c.spikeOfficer = ox; c.spikeWay = [way.corner, way.trunk];
+        j.phase = 'walk'; j.t = 0;
+      } else if (j.t > T.brakeMax) this.endSpike(c, 4);
+      return true;
+    }
+    hold();
+    if (!o) { this.endSpike(c, 4); return true; }
+    const g = o.human.group;
+    switch (j.phase) {
+      case 'walk': {
+        const wp = c.spikeWay![0];
+        if (this.walkTo(o, wp, dt, world)) c.spikeWay!.shift();
+        if (!c.spikeWay!.length) { j.phase = 'open'; j.t = 0; j.lid = new TrunkLid(v); }
+        else if (j.t > 10) this.endSpike(c, 4);
+        break;
+      }
+      case 'open': {
+        g.rotation.y = v.heading; const k = Math.min(1, j.t / T.open);
+        j.lid?.set(k * k * (3 - 2 * k)); o.human.animate(0, dt);
+        if (j.t >= T.open) { j.phase = 'take'; j.t = 0; }
+        break;
+      }
+      case 'take': {
+        g.rotation.y = v.heading; const k = Math.min(1, j.t / T.take);
+        o.human.crouch(0.5 * Math.sin(Math.PI * k)); o.human.animate(0, dt);
+        if (k > 0.5 && !j.roll) { j.roll = buildRoll(); o.human.hold(j.roll); }
+        if (j.t >= T.take) { o.human.crouch(0); j.phase = 'wait'; j.t = 0; }
+        break;
+      }
+      case 'wait': {
+        if (j.lid) { const k = Math.max(0, 1 - j.t / 0.6); j.lid.set(k * k * (3 - 2 * k)); if (k === 0) { j.lid.dispose(); j.lid = null; } }
+        const dir = this.heading, land = dir ? throwLanding(o, { x: tx, z: tz }, dir) : null;
+        g.rotation.y = Math.atan2(tx - o.x, tz - o.z); o.human.animate(0, dt);
+        if (!land || j.t > T.waitMax) { j.phase = 'back'; j.t = 0; c.spikeWay = [way.corner, way.door]; }
+        else if (j.t > 0.6 && targetSpeed > 5 && throwNow(land.along, targetSpeed, SPIKE_FLIGHT)) { j.aim = land; j.phase = 'throw'; j.t = 0; j.stepped = false; }
+        break;
+      }
+      case 'throw': {
+        const a = j.aim!;
+        g.rotation.y = Math.atan2(a.x - o.x, a.z - o.z);
+        o.human.punch(Math.min(1, j.t / T.throw), 0); o.human.animate(0, dt);
+        if (j.t >= T.release && !j.stepped) {
+          j.stepped = true; o.human.hold(null); j.roll = null;
+          this.spikes.throwFrom({ x: o.x, z: o.z, y: g.position.y + 1.5 }, a);
+        }
+        if (j.t >= T.throw + 0.35) { j.phase = 'back'; j.t = 0; c.spikeWay = [way.corner, way.door]; }
+        break;
+      }
+      case 'back': {
+        c.spikeWay ??= [way.corner, way.door];
+        o.human.punch(0, 0);
+        if (this.walkTo(o, c.spikeWay[0], dt, world)) c.spikeWay.shift();
+        if (!c.spikeWay.length || j.t > 12) this.endSpike(c, j.stepped ? 0 : 6);
+        break;
+      }
+    }
+    return true;
   }
 
   /** Ein Beamter ist wieder eingestiegen. */
@@ -598,7 +701,7 @@ export class PoliceManager {
     if (c.dismountT < DISMOUNT_WAIT * ((c.crewOut ?? 0) + 1)) return;
     if (this.officerCount >= pursuersForStars(this.stars)) return;
     const v = c.vehicle, side = (c.crewOut ?? 0) === 0 ? -1 : 1, off = v.spec.width / 2 + 0.7;
-    const o = this.spawnOfficerAt(v.x + Math.cos(v.heading) * off * side - Math.sin(v.heading) * 0.4, v.z - Math.sin(v.heading) * off * side - Math.cos(v.heading) * 0.4, true, false, v.group.position.y + 0.5);
+    const o = this.spawnOfficerAt(v.x + Math.cos(v.heading) * off * side - Math.sin(v.heading) * 0.4, v.z - Math.sin(v.heading) * off * side - Math.cos(v.heading) * 0.4, true, false, v.group.position.y + 0.5, v.spec === FBI_SPEC);
     o.post = false; o.fromCar = true; o.car = v;
     c.crewOut = (c.crewOut ?? 0) + 1; c.vehicle.crewOut = c.crewOut;
   }
@@ -637,6 +740,7 @@ export class PoliceManager {
         }
         if ((o.state as string) === 'down') continue;
       }
+      if (o.spiker) { if (!this.cops.some((k) => k.spikeOfficer === o)) { this.scene.remove(g); this.officers.splice(i, 1); } continue; } // Nagelband-Einsatz: gesteuert von `runSpike`
       if (o.invest) continue; // Ermittler: Bewegung in Investigations
       if (o.guard) { this.updateGuard(o, dt, stars, tx, tz, world); continue; }
       if (o.soldier) {
@@ -836,7 +940,7 @@ export class PoliceManager {
       if (glowR) v.group.add(glowR);
       if (glowB) v.group.add(glowB);
     }
-    if (!existing) { this.scene.add(v.group); this.vehicles.push(v); }
+    if (!existing) { this.scene.add(v.group); this.vehicles.push(v); if (spec === FBI_SPEC) addFbiMarkings(v); }
     return { vehicle: v, reverseT: 0, stuckT: 0, bestDist: Infinity, lostT: 0, path: null, pathAge: 0, pathT: 0, glowR, glowB, busted: 0, side: 0 };
   }
 
@@ -844,8 +948,8 @@ export class PoliceManager {
     const armored = this.cops.filter((c) => c.vehicle.spec.style === 'armored').length, tanks = this.cops.filter((c) => c.vehicle.spec.kind === 'tank').length;
     const kind = this.forceKind ?? copKindFor(this.stars, armored, tanks, this.tankOk);
     const inCity = isCityChunk(Math.floor(this.px / CHUNK_SIZE), Math.floor(this.pz / CHUNK_SIZE));
-    const spec = kind === 'tank' ? TANK_SPEC : kind === 'armored' ? (this.forceKind ? { ...ARMORED_SPEC, name: 'Militärfahrzeug', color: MIL_SPEC_COLOR } : ARMORED_SPEC) : POLICE_SPEC;
-    const parked = kind === 'car' && !inCity ? null : this.takeIdle(this.px, this.pz, kind);
+    const spec = kind === 'tank' ? TANK_SPEC : kind === 'armored' ? (this.forceKind ? { ...ARMORED_SPEC, name: 'Militärfahrzeug', color: MIL_SPEC_COLOR } : FBI_SPEC) : POLICE_SPEC;
+    const parked = (kind === 'car' && !inCity) || (kind === 'armored' && !this.forceKind) ? null : this.takeIdle(this.px, this.pz, kind); // FBI-SUVs kommen vom Hauptquartier über die Straße, nie von der Militärbasis
     const cop = parked ? this.makeCopCar(parked.x, parked.z, parked.heading, spec, parked) : this.makeCopCar(x, z, heading, spec);
     cop.military = this.forceKind !== null;
     this.cops.push(cop);
@@ -915,6 +1019,7 @@ export class PoliceManager {
     const i = this.cops.findIndex((c) => c.vehicle === v);
     if (i < 0) return false;
     const c = this.cops[i];
+    this.endSpike(c);
     setBeacon(c, 0);
     v.aiControlled = false; v.disposable = false;
     this.cops.splice(i, 1);
@@ -923,6 +1028,7 @@ export class PoliceManager {
 
   private remove(i: number) {
     const c = this.cops[i];
+    this.endSpike(c);
     this.scene.remove(c.vehicle.group);
     const k = this.vehicles.indexOf(c.vehicle);
     if (k >= 0) this.vehicles.splice(k, 1);
@@ -984,8 +1090,11 @@ export class PoliceManager {
     if (seen || !this.lastSeen) this.lastSeen = { x: tx, z: tz };
     const ax = seen ? tx : this.lastSeen.x, az = seen ? tz : this.lastSeen.z; // Ziel der Suche
     this.updateBlocksAndHeli(dt, stars, tx, tz, dir, ax, az);
-    const throwers = this.cops.filter((c) => !c.military && !c.vehicle.wrecked && c.vehicle.spec.style === 'police').map((c) => ({ x: c.vehicle.x, z: c.vehicle.z, y: 1.4 }));
-    this.spikes.update(dt, stars, { x: tx, z: tz }, this.heading, targetSpeed, throwers, this.vehicles, (v) => this.isCop(v));
+    this.spikes.update(dt, stars, this.vehicles, (v) => this.isCop(v));
+    if (this.spikes.ready && !this.cops.some((c) => c.spike)) { // ein Streifenwagen weit voraus hält an und legt ein Band aus
+      const pick = planSpiker(stars, 0, { x: tx, z: tz }, this.heading, targetSpeed, this.cops.filter((c) => !c.military && !c.vehicle.wrecked && !c.vehicle.staged && c.vehicle.spec.style === 'police' && !(c.crewOut ?? 0)).map((c) => ({ x: c.vehicle.x, z: c.vehicle.z, c })));
+      if (pick) pick.c.spike = { phase: 'brake', t: 0, lid: null, roll: null };
+    }
     const officerArrest = this.updateOfficers(dt, stars, tx, tz, targetSpeed, world);
     const want = copsForStars(stars);
     if (stars >= 4) { // Das Militär unterstützt die Polizei: ab 4 Sternen gepanzerte SUVs mit Infanterie, ab 5 Sternen Panzer; nah dran sofort, sonst nach der Anfahrtszeit
@@ -1020,7 +1129,7 @@ export class PoliceManager {
       const c = this.cops[i], v = c.vehicle;
       const goal = !seen && this.lastSeen && !c.military ? this.searchPoint(c, ax, az, dt) : null; // ohne Sicht: Straßen um den gemeldeten Ort absuchen
       const gx = goal ? goal.x : ax, gz = goal ? goal.z : az;
-      if (v.wrecked) { v.aiControlled = false; this.cops.splice(i, 1); continue; } // Wrack bleibt liegen
+      if (v.wrecked) { this.endSpike(c); v.aiControlled = false; this.cops.splice(i, 1); continue; } // Wrack bleibt liegen
       if (v.staged) { setBeacon(c, stars > 0 ? 1 : 0); continue; } // rückt noch aus der Wache aus
       const dx = tx - v.x, dz = tz - v.z;
       const dist = Math.hypot(dx, dz);
@@ -1033,6 +1142,7 @@ export class PoliceManager {
 
       const red = Math.sin(this.flash * 14 + i) > 0;
       setBeacon(c, stars > 0 ? (red ? 1 : 2) : 0);
+      if (c.spike && this.runSpike(c, dt, stars, tx, tz, targetSpeed, world)) continue;
       if (stars > 0 && !c.military && dist < DISMOUNT_DIST && targetSpeed < STILL_SPEED && Math.abs(v.speed) < 2.5 && (c.crewOut ?? 0) < CREW_PER_CAR) this.dismount(c, dt);
 
       let throttle = 0, steer = 0;

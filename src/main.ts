@@ -426,7 +426,7 @@ function gainXp(n: number) {
   banner(`LEVEL ${lv}!  +${money(reward)}${ups.map(perkText).join('')}`);
 }
 function onKill(kind: 'ped' | 'cop', x: number, z: number) {
-  if (kind === 'ped') { progress.kills++; wanted.offense(0, { x, z, r: 45, min: 8, lethal: true }); } else { progress.copKills++; wanted.atLeast(COP_MIN_HEAT); wanted.markLethal(); bountyRun?.officerKilled(x, z); }
+  if (kind === 'ped') { progress.kills++; wanted.offense(0, { x, z, r: 45, min: 8, lethal: true }); if (wanted.stars >= 3) bountyRun?.crimeScene(x, z); /* Mord unter schwerer Fahndung: das FBI rückt aus */ } else { progress.copKills++; wanted.atLeast(COP_MIN_HEAT); wanted.markLethal(); bountyRun?.officerKilled(x, z); }
   gainXp(kind === 'ped' ? XP.kill : XP.copKill);
   dropAt(x, z);
 }
@@ -1621,6 +1621,7 @@ const lockupEnv: LockupEnv = {
   pressed: (c) => pressed.has(c),
   held: (c) => keys.has(c),
   banner, hint: (t) => { hintEl.textContent = t; }, leaveShop: () => leaveShop(),
+  release: () => releaseScene(),
   wantedAtLeast: (h) => wanted.atLeast(h),
   sfx: { unlock: () => sfx.unlock(), crash: (n) => sfx.crash(n), shot: () => sfx.shot() },
   hurtPlayer: (d) => { stats.damage(d, 0.2); hurtEl.style.opacity = '1'; hurtT = 0.5; },
@@ -1666,9 +1667,24 @@ const PRISON_DOOR = { x: PRISON_BLOCK.i * CELL + BLOCK / 2, z: PRISON_BLOCK.j * 
 const jailer = createJail(lockupEnv, () => {
   const pr = PRISON_DOOR;
   enterShop('prison', pr.x, pr.z);
-  player.position.set(pr.x - 5.6, INTERIOR_Y, pr.z + 1.2);
+  player.position.set(pr.x - CELL_BARS_X, INTERIOR_Y, pr.z + 1.2); // beginnt am Gitter, die Wache führt in die Zelle
   player.rotation.y = Math.PI / 2; yaw = -Math.PI / 2;
+  if (testMode) { player.position.set(pr.x - 5.6, INTERIOR_Y, pr.z + 1.2); player.rotation.y = Math.PI / 2; yaw = -Math.PI / 2; return; }
+  startCine({ kind: 'jailIn', tx: pr.x - 5.6, tz: pr.z + 1.2, face: Math.PI / 2, done: () => { sfx.crash(1); yaw = -Math.PI / 2; } }); // Zellentür fällt zu
 });
+/** Gitter der Zelle (Abstand von der Gefängnistür, x) und Zellenmitte: Ein- und Ausgang der Haft-Szenen. */
+const CELL_BARS_X = 4.2;
+/** Entlassung: Gitter öffnet, Gang zum Ausgang, Abblenden; draußen blendet es auf und der Spieler geht ein paar Schritte vom Tor weg. */
+function releaseScene() {
+  if (testMode) { leaveShop(); return; }
+  sfx.crash(0.2);
+  const p = player.position;
+  startCine({ kind: 'release', tx: PRISON_DOOR.x - CELL_BARS_X, tz: p.z, face: Math.PI / 2 * -1 + Math.PI, done: () => {
+    leaveShop();
+    const q = player.position;
+    startCine({ kind: 'freed', tx: q.x, tz: q.z + 2.6, face: 0, done: () => { sfx.unlock(); } });
+  } });
+}
 const startJail = (stars: number) => jailer.start(stars);
 /** Der Wärter (Figur hinter dem Tresen) macht seinen Rundgang sichtbar: im Anmarsch läuft er zum Zellengitter, schaut hinein, geht zurück. */
 function jailGuardWalk(dt: number) {
@@ -1702,7 +1718,7 @@ function interiorHints(dt: number) {
   hintEl.textContent = hint;
   switch (action?.type) {
     case 'policeAlarm': // Waffe in der Wache: sofortiger Alarm, Türen verriegelt, der Beamte im Raum schießt (V schlägt ihn nieder)
-      policeAlarmed = true; wanted.crime(10); wanted.atLeast(15); police.report(interior.cx, interior.cz);
+      policeAlarmed = true; wanted.crime(10); wanted.atLeast(15); police.report(interior.cx, interior.cz); bountyRun?.crimeScene(interior.cx, interior.cz);
       interior.data.clerk?.handsUp(1); interior.data.clerk?.animate(0, 0);
       bankAlarm.start();
       banner('WAFFE GEZOGEN! TÜREN ZU · BEAMTER SCHIESST');

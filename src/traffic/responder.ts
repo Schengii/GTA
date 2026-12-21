@@ -35,7 +35,7 @@ export function nearestStation(stations: StationLot[] | undefined, ax: number, a
   return best;
 }
 /** Einsatzfahrzeug fährt an der Kreuzung neben der Wache los (20 m vor der Kreuzung, in Fahrtrichtung der Spur). */
-function spawnAtStation(scene: THREE.Scene, vehicles: Vehicle[], spec: VehicleSpec, st: StationLot, px: number, pz: number): Responder | null {
+export function spawnAtStation(scene: THREE.Scene, vehicles: Vehicle[], spec: VehicleSpec, st: StationLot, px: number, pz: number): Responder | null {
   const c = intersectionCenter(st.i, st.j);
   for (let k = 0; k < 4; k++) {
     const d = DIRS[(Math.floor(Math.random() * 4) + k) % 4], o = laneTo(c, d);

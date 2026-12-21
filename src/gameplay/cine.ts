@@ -4,7 +4,7 @@ import type { Human } from '../npc/human';
 import type { Vehicle } from '../vehicles/vehicle';
 import { angleDelta } from '../util/angle';
 
-export interface Cine { kind: 'car' | 'exit' | 'door' | 'fade' | 'bust' | 'fall' | 'wake'; veh?: Vehicle; t: number; dur: number; sx: number; sz: number; tx: number; tz: number; face: number; done: () => void; faded: boolean }
+export interface Cine { kind: 'car' | 'exit' | 'door' | 'fade' | 'bust' | 'fall' | 'wake' | 'jailIn' | 'release' | 'freed'; veh?: Vehicle; t: number; dur: number; sx: number; sz: number; tx: number; tz: number; face: number; done: () => void; faded: boolean }
 export interface CineStart { kind: Cine['kind']; tx?: number; tz?: number; face?: number; done: () => void; veh?: Vehicle; from?: { x: number; z: number } }
 
 export interface CineEnv {
@@ -13,7 +13,7 @@ export interface CineEnv {
   shopAt(x: number, z: number): { x: number; z: number; nx: number; nz: number } | undefined;
   groundHeight(x: number, z: number, hint?: number): number;
   player: THREE.Object3D;
-  human(): Pick<Human, 'animate' | 'crouch' | 'handsUp' | 'kneel' | 'fall'>;
+  human(): Pick<Human, 'animate' | 'crouch' | 'handsUp' | 'kneel' | 'fall'> & { grip?: Human['grip'] };
   health(): number;
   interior(): boolean;
   /** Schwarzblende und Blaulicht-Blitz (nur `style.opacity` wird gesetzt). */
@@ -57,12 +57,13 @@ export function createCine(env: CineEnv) {
     if (cine) return;
     const sx = o.from?.x ?? player.position.x, sz = o.from?.z ?? player.position.z, tx = o.tx ?? sx, tz = o.tz ?? sz;
     const dist = Math.hypot(tx - sx, tz - sz);
-    cine = { kind: o.kind, t: 0, dur: o.kind === 'fade' ? 0.45 : o.kind === 'bust' ? 1.9 : o.kind === 'fall' ? 1.15 : o.kind === 'wake' ? 1.8 : Math.max(0.35, Math.min(0.8, dist / 4.5 + 0.2)), sx, sz, tx, tz, face: o.face ?? player.rotation.y, done: o.done, veh: o.veh, faded: false };
+    cine = { kind: o.kind, t: 0, dur: o.kind === 'fade' ? 0.45 : o.kind === 'bust' ? 3.2 : o.kind === 'jailIn' ? 2.4 : o.kind === 'release' ? 2.0 : o.kind === 'freed' ? 1.8 : o.kind === 'fall' ? 1.15 : o.kind === 'wake' ? 1.8 : Math.max(0.35, Math.min(0.8, dist / 4.5 + 0.2)), sx, sz, tx, tz, face: o.face ?? player.rotation.y, done: o.done, veh: o.veh, faded: false };
     env.stopDrag();
     env.keys.clear();
     if (o.kind === 'door' || o.kind === 'exit') env.door(true); else if (o.kind === 'fade') env.door(false);
     if (o.kind === 'door') placeAnimDoor(tx, tz); else animDoor.visible = false;
     if (o.kind === 'exit') { player.position.set(sx, env.groundHeight(sx, sz, player.position.y + 0.5), sz); player.visible = true; }
+    if (o.kind === 'jailIn' || o.kind === 'freed') env.fade.style.opacity = '1'; // beginnt schwarz und blendet auf
   }
 
   function update(dt: number) {
@@ -83,9 +84,23 @@ export function createCine(env: CineEnv) {
         human.crouch(k > 0.6 ? (k - 0.6) / 0.4 * 0.7 : 0);
         c.veh?.setDoor(ss(0.2, 0.55, k));
       } else if (c.kind === 'bust') { // Festnahme: Hände hoch (Waffenarm), in die Knie, Beamte stehen rundum
-        human.handsUp(ss(0, 0.25, k)); // Hände hoch, dann auf die Knie
-        human.kneel(ss(0.35, 0.8, k));
+        // Hände hoch, auf die Knie, Handschellen (Hände vor dem Körper, Kopf gesenkt), Abblenden zur Zelle
+        const cuffed = ss(0.5, 0.64, k);
+        human.handsUp(ss(0, 0.14, k) * (1 - cuffed));
+        human.kneel(ss(0.2, 0.45, k));
+        human.grip?.(cuffed);
+        human.crouch(0.25 * cuffed);
         env.blink.style.opacity = String(0.25 + 0.25 * Math.sin(c.t * 14));
+        env.fade.style.opacity = String(ss(0.82, 1, k));
+      } else if (c.kind === 'jailIn') { // Wache führt in die Zelle: Aufblenden, Gang zum Bett, Zellentür fällt zu
+        human.grip?.(1 - ss(0.7, 0.95, k));
+        human.crouch(0.12 * (1 - ss(0.6, 0.9, k)));
+        env.fade.style.opacity = String(1 - ss(0, 0.35, k));
+      } else if (c.kind === 'release') { // Tür auf, zum Ausgang gehen, Abblenden
+        human.grip?.(0);
+        env.fade.style.opacity = String(ss(0.55, 1, k));
+      } else if (c.kind === 'freed') { // draußen: Aufblenden, ein paar Schritte vom Tor weg
+        env.fade.style.opacity = String(1 - ss(0, 0.4, k));
       } else if (c.kind === 'fall') { // Tod: bricht zusammen, bleibt liegen
         human.fall(ss(0, 0.8, k));
       } else if (c.kind === 'wake') { // Aufwachen nach dem Krankenhaus: liegt, richtet sich auf
@@ -101,7 +116,8 @@ export function createCine(env: CineEnv) {
     if (c.t >= c.dur) {
       cine = null;
       animDoor.visible = false;
-      if (c.kind === 'bust') { env.blink.style.opacity = '0'; human.handsUp(0); human.kneel(0); }
+      if (c.kind === 'bust') { env.blink.style.opacity = '0'; human.handsUp(0); human.kneel(0); human.grip?.(0); human.crouch(0); } // das Schwarz bleibt: die Zelle blendet auf
+      if (c.kind === 'jailIn' || c.kind === 'freed') env.fade.style.opacity = '0';
       if (c.kind === 'wake') { human.fall(0); env.fade.style.opacity = '0'; }
       c.done();
       if (c.veh) { if (c.kind === 'car') closingDoors.push({ v: c.veh, k: 1 }); else c.veh.setDoor(0); }
@@ -114,7 +130,7 @@ export function createCine(env: CineEnv) {
   function cancel() {
     const human = env.human();
     animDoor.visible = false;
-    env.blink.style.opacity = '0'; human.handsUp(0); human.kneel(0);
+    env.blink.style.opacity = '0'; human.handsUp(0); human.kneel(0); human.grip?.(0);
     if (cine?.kind === 'wake') human.fall(0);
     if (cine?.veh) cine.veh.setDoor(0);
     cine = null;

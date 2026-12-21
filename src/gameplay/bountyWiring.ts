@@ -245,6 +245,9 @@ export function createBounty(env: BountyEnv, saved?: unknown) {
     taskForce.report(x, z, env.groundHeight(x, z));
   }
 
+  /** Schwere Straftat (Mord, Banküberfall): das FBI rückt vom Hauptquartier aus, sichert den Tatort und befragt Zeugen (ohne Kopfgeld). */
+  function crimeScene(x: number, z: number) { taskForce.report(x, z, env.groundHeight(x, z), false); }
+
   /** Festnahme oder Tod: das Kopfgeld ist kassiert, alle ziehen ab. */
   function caught() {
     bounty.clear();
@@ -298,7 +301,7 @@ export function createBounty(env: BountyEnv, saved?: unknown) {
   }
 
   return {
-    bounty, taskForce, office, /** Standplatz vor der Tür. */ entrance: office ? { x: office.x + 0.85, z: office.z } : null, update, officerKilled, caught, foes, selfDefense, openOffice, near, ambush,
+    bounty, taskForce, office, /** Standplatz vor der Tür. */ entrance: office ? { x: office.x + 0.85, z: office.z } : null, update, officerKilled, crimeScene, caught, foes, selfDefense, openOffice, near, ambush,
     save: () => bounty.toJSON(),
     /** Büro auf Minikarte und großer Karte. */
     mapDots: (): MapDot[] => (office ? [{ x: office.x, z: office.z, color: '#ffcf4a', r: 4, ring: '#7a1f1a' }] : []),

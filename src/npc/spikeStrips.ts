@@ -13,20 +13,24 @@ export const SPIKE_LEN = 7.5, SPIKE_WIDTH = 0.5;
 export const SPIKE_MIN_SPEED = 8;
 
 export interface Thrower { x: number; z: number; y?: number }
-export interface Throw { from: Thrower; to: { x: number; z: number; dx: number; dz: number } }
+/** Streifenwagen, der ein Band vorbereiten soll, steht so weit (m) vor dem Spieler (entlang der Fahrtrichtung) und höchstens so weit seitlich. */
+export const SPIKE_CREW_MIN = 55, SPIKE_CREW_MAX = 190, SPIKE_CREW_SIDE = 40;
 
 /**
- * Wann und wohin wirft die Polizei? Nur ab 4 Sternen, nach Ablauf der Pause und bei zügiger Fahrt. Das Band kommt `SPIKE_AHEAD` Meter vor
- * den Spieler (quer zur Fahrtrichtung), geworfen vom Streifenwagen, der dem Landepunkt am nächsten ist und höchstens `SPIKE_REACH` davon
- * entfernt fährt, also neben oder vor dem Spieler.
+ * Welcher Streifenwagen hält an und legt ein Band aus? Nur ab 4 Sternen, nach Ablauf der Pause und bei zügiger Fahrt. Gesucht wird ein Wagen
+ * ein gutes Stück vor dem Spieler (Anhalten, Aussteigen und Kofferraum brauchen Zeit), möglichst um 110 m voraus.
  */
-export function planThrow(stars: number, cooldown: number, target: { x: number; z: number }, dir: { x: number; z: number } | null, speed: number, cops: readonly Thrower[]): Throw | null {
+export function planSpiker<T extends Thrower>(stars: number, cooldown: number, target: { x: number; z: number }, dir: { x: number; z: number } | null, speed: number, cops: readonly T[]): T | null {
   if (stars < SPIKE_MIN_STARS || cooldown > 0 || !dir || speed < SPIKE_MIN_SPEED) return null;
   const len = Math.hypot(dir.x, dir.z) || 1, dx = dir.x / len, dz = dir.z / len;
-  const to = { x: target.x + dx * SPIKE_AHEAD, z: target.z + dz * SPIKE_AHEAD, dx, dz };
-  let best: Thrower | null = null, bd = SPIKE_REACH;
-  for (const c of cops) { const d = Math.hypot(c.x - to.x, c.z - to.z); if (d < bd) { bd = d; best = c; } }
-  return best ? { from: best, to } : null;
+  let best: T | null = null, bd = Infinity;
+  for (const c of cops) {
+    const px = c.x - target.x, pz = c.z - target.z, along = px * dx + pz * dz, lat = Math.abs(-px * dz + pz * dx);
+    if (along < SPIKE_CREW_MIN || along > SPIKE_CREW_MAX || lat > SPIKE_CREW_SIDE) continue;
+    const d = Math.abs(along - 110) + lat;
+    if (d < bd) { bd = d; best = c; }
+  }
+  return best;
 }
 
 /** Liegt ein Punkt auf dem Band? `dx, dz`: Fahrtrichtung beim Auslegen (Band liegt quer dazu). */
@@ -60,11 +64,11 @@ export class SpikeStrips {
   onHit: Array<(v: Vehicle, wheels: number) => void> = [];
   constructor(private scene: THREE.Scene) {}
 
-  /** Je Bild. `cops`: Streifenwagen, die werfen dürfen; `vehicles`: alle Fahrzeuge (nur Nicht-Polizei werden getroffen). */
-  update(dt: number, stars: number, target: { x: number; z: number }, dir: { x: number; z: number } | null, speed: number, cops: readonly Thrower[], vehicles: readonly Vehicle[], isCop: (v: Vehicle) => boolean) {
+  /** Pause bis zum nächsten Einsatz läuft ab, solange keiner läuft (siehe `police.ts`). */
+  get ready() { return this.cooldown <= 0 && this.strips.length < 2; }
+  /** Je Bild. `vehicles`: alle Fahrzeuge (nur Nicht-Polizei werden getroffen). */
+  update(dt: number, stars: number, vehicles: readonly Vehicle[], isCop: (v: Vehicle) => boolean) {
     this.cooldown -= dt;
-    const th = planThrow(stars, this.cooldown, target, dir, speed, cops);
-    if (th && this.strips.length < 2) this.throwAt(th);
     for (let i = this.strips.length - 1; i >= 0; i--) {
       const s = this.strips[i];
       s.t += dt;
@@ -79,10 +83,11 @@ export class SpikeStrips {
     }
   }
 
-  private throwAt(th: Throw) {
+  /** Beamter wirft das Band aus der Hand `from` auf `to` (Mitte, Fahrtrichtung des Spielers). */
+  throwFrom(from: Thrower, to: { x: number; z: number; dx: number; dz: number }) {
     const { group, roll } = buildStrip();
-    const s: Strip = { x: th.to.x, z: th.to.z, dx: th.to.dx, dz: th.to.dz, from: { x: th.from.x, z: th.from.z, y: th.from.y ?? 1.5 }, t: 0, group, roll };
-    group.rotation.y = Math.atan2(-th.to.dx, -th.to.dz); // lange Achse (lokal x) quer zur Fahrtrichtung
+    const s: Strip = { x: to.x, z: to.z, dx: to.dx, dz: to.dz, from: { x: from.x, z: from.z, y: from.y ?? 1.5 }, t: 0, group, roll };
+    group.rotation.y = Math.atan2(-to.dx, -to.dz); // lange Achse (lokal x) quer zur Fahrtrichtung
     this.pose(s);
     this.scene.add(group);
     this.strips.push(s);
@@ -104,6 +109,9 @@ export class SpikeStrips {
       s.roll.scale.set(0.16 + 0.84 * u * u * (3 - 2 * u), 1, 1);
     }
   }
+
+  /** Pause (s) bis zum nächsten Einsatz setzen, falls sie noch kürzer ist */
+  rest(t: number) { this.cooldown = Math.max(this.cooldown, t); }
 
   clear() { for (const s of this.strips) this.scene.remove(s.group); this.strips.length = 0; this.cooldown = SPIKE_COOLDOWN / 2; }
 }
