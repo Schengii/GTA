@@ -2396,7 +2396,8 @@ function clearTrack(v: Vehicle, trackZ: number) {
 }
 
 let phoneT = 0;
-function update(dt: number) {
+/** Fahrzeuge ohne Fahrer, Verkehr, Busfahrgäste, Wild. */
+function stepTraffic(dt: number) {
   // Fahrzeuge ohne Fahrer rollen aus und kollidieren
   for (const v of vehicles) {
     if (v !== driving && !v.aiControlled && v.speed > 0.02) v.update(dt, { throttle: 0, steer: 0, handbrake: true }, city);
@@ -2432,6 +2433,10 @@ function update(dt: number) {
     ...(driving || interior ? [] : [{ x: player.position.x, z: player.position.z, speed: 1 }]),
     ...vehicles.filter((v) => v.speed > 1 && Math.hypot(v.x - player.position.x, v.z - player.position.z) < 200).map((v) => ({ x: v.x, z: v.z, speed: v.speed })),
   ]);
+}
+
+/** Stromausfall, Ampeln, Passanten, Einsatzdienste, Handy. */
+function stepCityLife(dt: number) {
   if (!settings.blackouts && blackout.out && !blackout.sabotaged) blackout.reset(); // im Menü ausgeschaltet: Strom sofort zurück
   { const bm = settings.blackouts && saveEnabled && !interior ? blackout.update(dt) : null; if (bm) banner(bm); }
   { const pw = powerGrid.out ? 0 : 1; if (powerUniform.value !== pw) { powerUniform.value = pw; setStreetPower(pw === 1); } }
@@ -2445,6 +2450,10 @@ function update(dt: number) {
   stations?.update(dt);
   if (phoneKit?.menu.open) { if (state !== 'playing' || phoneBlock() || interior) closePhone(); else { phoneT -= dt; if (phoneT <= 0) { phoneT = 0.5; phoneKit.view.render(); } } }
   updatePatient();
+}
+
+/** Entfernte Fahrzeuge aufräumen, Flugzeuge, Türen, Wracks. */
+function stepHousekeeping(dt: number) {
   // Verlassene, weit entfernte Fahrzeuge aufräumen
   for (let i = vehicles.length - 1; i >= 0; i--) {
     const v = vehicles[i];
@@ -2459,6 +2468,10 @@ function update(dt: number) {
   soldCars.update(dt, city, player.position.x, player.position.z);
   debris.update(dt);
   ejectedDrivers.update(dt, (x, z, y) => groundHeight(x, z, y));
+}
+
+/** Spieler je nach Lage (Filmszene, Flug, Fahrt, Mitfahrt, zu Fuß), Tankstelle, Kontakte, Angeln. */
+function stepPlayer(dt: number) {
   if (cineCtl.current) updateCine(dt); else if (flying) updateFlying(dt, flying); else if (driving) updateDriving(dt, driving); else if (riding) { if (isTrainCar(riding)) ride.train(riding); else if (isTramCar(riding)) ride.tram(riding); else if (isRingCar(riding)) ride.ring(riding); else ride.bus(riding); } else updateOnFoot(dt);
   updateFuelStation();
   updateContacts(dt);
@@ -2474,6 +2487,10 @@ function update(dt: number) {
       if (fh) hintEl.textContent = fh;
     }
   }
+}
+
+/** Haft, Überfälle, Nachspiel, Panzergranaten. */
+function stepIncidents(dt: number) {
   jailer.update(dt);
   jailGuardWalk(dt);
   bankAlarm.update(dt);
@@ -2486,6 +2503,10 @@ function update(dt: number) {
   aftermath.update(dt, player.position.x, player.position.z, !interior);
   if (state === 'playing' && pressed.has('KeyK') && !cineCtl.current) refuelHelp();
   for (let i = shells.length - 1; i >= 0; i--) { const s = shells[i]; s.t -= dt; if (s.t <= 0) { explodeGrenade(s.x, s.y ?? 0.4, s.z, !!s.byPlayer); shells.splice(i, 1); } }
+}
+
+/** Züge, Straßenbahn, Bahn-Szenen und Zugkollisionen. */
+function stepRail(dt: number) {
   // Zug: fährt nach Fahrplan, Schranken, Kollision mit Fahrzeugen und der Spielfigur zu Fuß
   for (const t of trainList) {
     if (t.manual && !(riding && isTrainCar(riding) && riding.track === t.track)) t.releaseManual();
@@ -2518,16 +2539,27 @@ function update(dt: number) {
     ringTrain?.collide(vehicles, foot, trainHit); // Abstecherzug auf der Bodenstrecke (Gleis 2)
     if (foot) player.position.z = foot.z;
   }
+}
+
+/** Fahrzeugkollisionen, umgefahrene Zweiräder. */
+function stepCollisions() {
   for (let i = 0; i < vehicles.length; i++) {
     for (let j = i + 1; j < vehicles.length; j++) collideVehicles(vehicles[i], vehicles[j], driving);
   }
   for (const v of vehicles) if (v.knocked) bikeKnocked(v);
   if (lastDriven && lastDriven !== driving && !lastDriven.aiControlled) lastDriven.dropRider(); // abgestellt: niemand bleibt sitzen
+}
 
+/** Spielregeln und Tacho. */
+function stepGameplay(dt: number) {
   updateGameplay(dt);
   radio.setActive(!!driving);
   radioEl.style.opacity = driving ? '1' : '0';
   hud.drive(driving && { kmh: Math.abs(driving.forwardSpeed) * 3.6, top: dialTop(driving.spec.maxSpeed), gear: gearLabel(driving), rpm: driving.gearbox?.rpm ?? 0, fuel: driving.fuel });
+}
+
+/** Welt um den Spieler nachziehen, Wasser, Wetter. */
+function stepWorld(dt: number) {
   city.update(player.position.x, player.position.z);
   bridgeArches.update(player.position.x, player.position.z);
   updateSiteDecor(player.position.x, player.position.z, dt);
@@ -2536,6 +2568,10 @@ function update(dt: number) {
   water.position.set(Math.round(player.position.x / 62) * 62, SEA_LEVEL, Math.round(player.position.z / 62) * 62);
   waterTime.value += dt;
   weather.update(dt);
+}
+
+/** Stadtleben nach Tageszeit, Gewitter, Regen, Sandsturm, Gischt. */
+function stepWeather(dt: number) {
   crowdT -= dt;
   if (crowdT <= 0) { // Stadtleben: Passanten und Verkehr nach Tageszeit, Regen und Stadtteil
     crowdT = 1;
@@ -2549,6 +2585,10 @@ function update(dt: number) {
   if (interior) rain.mesh.visible = false;
   updateSandstorm(dt);
   spray.update(dt, interior ? [] : vehicles, wetUniform.value, (x, z) => groundHeight(x, z), camera.position.x, camera.position.z); // Gischt hinter Autos auf nasser Straße
+}
+
+/** Tageszeit, Licht, Kamera. */
+function stepSky(dt: number) {
   timeOfDay = (timeOfDay + dt / DAY_SECONDS) % 1;
   if (import.meta.env.DEV && pressed.has('KeyT')) timeOfDay = (timeOfDay + 1 / 24) % 1; // Entwicklertaste
   applyAtmosphere();
@@ -2558,6 +2598,20 @@ function update(dt: number) {
   sun.target.updateMatrixWorld();
   updateCamera(dt);
   sky.position.copy(camera.position);
+}
+
+function update(dt: number) {
+  stepTraffic(dt);
+  stepCityLife(dt);
+  stepHousekeeping(dt);
+  stepPlayer(dt);
+  stepIncidents(dt);
+  stepRail(dt);
+  stepCollisions();
+  stepGameplay(dt);
+  stepWorld(dt);
+  stepWeather(dt);
+  stepSky(dt);
   pressed.clear();
 }
 
