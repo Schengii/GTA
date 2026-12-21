@@ -44,7 +44,15 @@ for (const s of SPOTS) {
       await pages[i].evaluate(() => window.__halt(true));
     }
   }
-  for (let r = 0; r + 1 < rounds; r++) ratio.push((2 * fps[1][r]) / (fps[0][r] + fps[0][r + 1])); // gegen beide Nachbarn, gleicht Drift aus
+  // Ausreißer (mehr als 30 % neben dem Median ihrer Seite, Messartefakt) werden ausgeschlossen und gemeldet
+  const med = fps.map(median), bad = fps.map((a, i) => a.map((v) => Math.abs(v / med[i] - 1) > 0.3));
+  const dropped = bad[0].filter(Boolean).length + bad[1].filter(Boolean).length;
+  for (let r = 0; r + 1 < rounds; r++) {
+    if (bad[1][r] || bad[0][r] || bad[0][r + 1]) continue;
+    ratio.push((2 * fps[1][r]) / (fps[0][r] + fps[0][r + 1])); // gegen beide Nachbarn, gleicht Drift aus
+  }
+  if (dropped) console.warn(`  Warnung ${s.name}: ${dropped} Ausreißer (>30 % vom Median) ausgeschlossen, Messung unsicher`);
+  if (ratio.length < 3) { console.log(s.name.padEnd(22), 'zu wenige gültige Durchgänge'); continue; }
   const d = ratio.map((x) => ((x - 1) * 100).toFixed(0)).join(' ');
   console.log(s.name.padEnd(22), `alt ${median(fps[0]).toFixed(0)} · neu ${median(fps[1]).toFixed(0)} · Unterschied ${((median(ratio) - 1) * 100).toFixed(1)} % (je Durchgang: ${d})`);
 }
