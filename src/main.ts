@@ -426,7 +426,7 @@ function gainXp(n: number) {
   banner(`LEVEL ${lv}!  +${money(reward)}${ups.map(perkText).join('')}`);
 }
 function onKill(kind: 'ped' | 'cop', x: number, z: number) {
-  if (kind === 'ped') { progress.kills++; wanted.offense(0, { x, z, r: 45, min: 8, lethal: true }); } else { progress.copKills++; wanted.atLeast(COP_MIN_HEAT); wanted.markLethal(); bountyRun?.officerKilled(x, z); }
+  if (kind === 'ped') { progress.kills++; wanted.offense(0, { x, z, r: 45, min: 8, lethal: true }); if (wanted.stars >= 3) bountyRun?.crimeScene(x, z); /* Mord unter schwerer Fahndung: das FBI rückt aus */ } else { progress.copKills++; wanted.atLeast(COP_MIN_HEAT); wanted.markLethal(); bountyRun?.officerKilled(x, z); }
   gainXp(kind === 'ped' ? XP.kill : XP.copKill);
   dropAt(x, z);
 }
@@ -1621,6 +1621,7 @@ const lockupEnv: LockupEnv = {
   pressed: (c) => pressed.has(c),
   held: (c) => keys.has(c),
   banner, hint: (t) => { hintEl.textContent = t; }, leaveShop: () => leaveShop(),
+  release: () => releaseScene(),
   wantedAtLeast: (h) => wanted.atLeast(h),
   sfx: { unlock: () => sfx.unlock(), crash: (n) => sfx.crash(n), shot: () => sfx.shot() },
   hurtPlayer: (d) => { stats.damage(d, 0.2); hurtEl.style.opacity = '1'; hurtT = 0.5; },
@@ -1666,9 +1667,24 @@ const PRISON_DOOR = { x: PRISON_BLOCK.i * CELL + BLOCK / 2, z: PRISON_BLOCK.j * 
 const jailer = createJail(lockupEnv, () => {
   const pr = PRISON_DOOR;
   enterShop('prison', pr.x, pr.z);
-  player.position.set(pr.x - 5.6, INTERIOR_Y, pr.z + 1.2);
+  player.position.set(pr.x - CELL_BARS_X, INTERIOR_Y, pr.z + 1.2); // beginnt am Gitter, die Wache führt in die Zelle
   player.rotation.y = Math.PI / 2; yaw = -Math.PI / 2;
+  if (testMode) { player.position.set(pr.x - 5.6, INTERIOR_Y, pr.z + 1.2); player.rotation.y = Math.PI / 2; yaw = -Math.PI / 2; return; }
+  startCine({ kind: 'jailIn', tx: pr.x - 5.6, tz: pr.z + 1.2, face: Math.PI / 2, done: () => { sfx.crash(1); yaw = -Math.PI / 2; } }); // Zellentür fällt zu
 });
+/** Gitter der Zelle (Abstand von der Gefängnistür, x) und Zellenmitte: Ein- und Ausgang der Haft-Szenen. */
+const CELL_BARS_X = 4.2;
+/** Entlassung: Gitter öffnet, Gang zum Ausgang, Abblenden; draußen blendet es auf und der Spieler geht ein paar Schritte vom Tor weg. */
+function releaseScene() {
+  if (testMode) { leaveShop(); return; }
+  sfx.crash(0.2);
+  const p = player.position;
+  startCine({ kind: 'release', tx: PRISON_DOOR.x - CELL_BARS_X, tz: p.z, face: Math.PI / 2 * -1 + Math.PI, done: () => {
+    leaveShop();
+    const q = player.position;
+    startCine({ kind: 'freed', tx: q.x, tz: q.z + 2.6, face: 0, done: () => { sfx.unlock(); } });
+  } });
+}
 const startJail = (stars: number) => jailer.start(stars);
 /** Der Wärter (Figur hinter dem Tresen) macht seinen Rundgang sichtbar: im Anmarsch läuft er zum Zellengitter, schaut hinein, geht zurück. */
 function jailGuardWalk(dt: number) {
@@ -1702,7 +1718,7 @@ function interiorHints(dt: number) {
   hintEl.textContent = hint;
   switch (action?.type) {
     case 'policeAlarm': // Waffe in der Wache: sofortiger Alarm, Türen verriegelt, der Beamte im Raum schießt (V schlägt ihn nieder)
-      policeAlarmed = true; wanted.crime(10); wanted.atLeast(15); police.report(interior.cx, interior.cz);
+      policeAlarmed = true; wanted.crime(10); wanted.atLeast(15); police.report(interior.cx, interior.cz); bountyRun?.crimeScene(interior.cx, interior.cz);
       interior.data.clerk?.handsUp(1); interior.data.clerk?.animate(0, 0);
       bankAlarm.start();
       banner('WAFFE GEZOGEN! TÜREN ZU · BEAMTER SCHIESST');
@@ -2734,7 +2750,7 @@ function stopAutosave() { removeEventListener('beforeunload', saveGame); documen
 
 // ---------------------------------------------------------------- Menüs, Pause, Tod, Karte
 const SKIP_MENU_KEY = 'gta-skipmenu';
-const CIVIC_NAMES = { hospital: 'Krankenhaus', prison: 'Gefängnis', school: 'Schule', military: 'Militär', airport: 'Flughafen', fire: 'Feuerwache', ems: 'Rettungswache' };
+const CIVIC_NAMES = { hospital: 'Krankenhaus', prison: 'Gefängnis', school: 'Schule', military: 'Militär', airport: 'Flughafen', fire: 'Feuerwache', ems: 'Rettungswache', fbi: 'FBI-Hauptquartier' };
 /** Große Karte (Taste M): nach dem Start nachgeladen. */
 let bigMap: BigMap | null = null;
 const bigMapReady = retryLoad(() => import('./ui/bigMap')).then((m) => {
@@ -2742,7 +2758,7 @@ const bigMapReady = retryLoad(() => import('./ui/bigMap')).then((m) => {
   { heading: 'Läden' },
   { color: '#ff9d2e', label: 'Burger-Bude', glyph: 'E', key: 'food' }, { color: '#ff5a4a', label: 'Waffen & Schutz', glyph: 'W', key: 'gun' }, { color: '#3fd0ff', label: 'Werkstatt', glyph: 'K', key: 'garage' }, { color: '#e07b1a', label: 'Tankstelle', glyph: 'T', key: 'kiosk' }, { color: '#ff6bd5', label: 'Autohaus', glyph: 'A', key: 'dealer' }, { color: '#e8c64a', label: 'Juwelier', glyph: 'J', key: 'jewelry' }, { color: '#2e9e5b', label: 'Bank $ / Geldautomat €', glyph: '$', key: 'bank' }, { color: '#3fa34d', label: 'Markt', key: 'market' }, { color: '#b57edc', label: 'Hotel', glyph: 'H', key: 'hotel' }, { color: '#e8c64a', label: 'Immobilienmakler', glyph: 'I', key: 'realtor' },
   { heading: 'Gebäude' },
-  { color: '#2a6bff', label: 'Polizeiwache', glyph: 'P', key: 'police' }, ...(['hospital', 'prison', 'school', 'military', 'airport', 'fire', 'ems'] as const).map((k) => ({ color: STATION_SYMBOLS[k].color, label: CIVIC_NAMES[k], glyph: STATION_SYMBOLS[k].glyph, key: 'civic' })), { color: SIGHT_SYMBOL.color, label: 'Wahrzeichen', glyph: SIGHT_SYMBOL.glyph, key: 'civic' }, { color: '#3ddc84', label: 'Immobilien', key: 'home' }, { color: SHOP_COLORS.house, label: 'Wohnhaus (begehbar)', key: 'house' }, { color: SHOP_COLORS.office, label: 'Büro (begehbar)', key: 'office' }, { color: SHOP_COLORS.kinder, label: 'Kindergarten', key: 'kinder' },
+  { color: '#2a6bff', label: 'Polizeiwache', glyph: 'P', key: 'police' }, ...(['hospital', 'prison', 'school', 'military', 'airport', 'fire', 'ems', 'fbi'] as const).map((k) => ({ color: STATION_SYMBOLS[k].color, label: CIVIC_NAMES[k], glyph: STATION_SYMBOLS[k].glyph, key: 'civic' })), { color: SIGHT_SYMBOL.color, label: 'Wahrzeichen', glyph: SIGHT_SYMBOL.glyph, key: 'civic' }, { color: '#3ddc84', label: 'Immobilien', key: 'home' }, { color: SHOP_COLORS.house, label: 'Wohnhaus (begehbar)', key: 'house' }, { color: SHOP_COLORS.office, label: 'Büro (begehbar)', key: 'office' }, { color: SHOP_COLORS.kinder, label: 'Kindergarten', key: 'kinder' },
   { heading: 'Verkehr' },
   { color: '#6fa8ff', label: 'Parkplatz / Parkhaus (PH)', glyph: 'PH', key: 'parking' }, { color: BUS_COLOR, label: 'Bushaltestelle', key: 'bus' }, { color: TRAM_COLOR, label: 'Straßenbahn', key: 'tram' }, { color: '#5a63c8', label: 'Bahnhof / Zug', glyph: 'B', key: 'rail' }, { color: '#1f9e6a', label: 'Ringbahn (Hochbahn)', key: 'rail' }, { color: '#e08a1e', label: 'Ringbahn-Abstecher zum Hauptbahnhof', key: 'rail' }, { color: SCRAP_SYMBOL.color, label: 'Schrottplatz', glyph: SCRAP_SYMBOL.glyph, key: 'scrap' }, { color: '#4cff8a', label: 'Deine Fahrzeuge', key: 'owned' }, { color: '#ffffff', label: 'Autoankauf (Ring)' },
   { heading: 'Ziele' },

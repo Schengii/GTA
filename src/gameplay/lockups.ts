@@ -11,6 +11,8 @@ export interface LockupEnv {
   banner: (text: string) => void;
   hint: (text: string) => void;
   leaveShop: () => void;
+  /** Haftende: Szene (Gitter öffnet, Gang zum Ausgang, Abblenden, draußen aufblenden); ohne Angabe geht es direkt hinaus. */
+  release?: () => void;
   wantedAtLeast: (heat: number) => void;
   sfx: { unlock: () => void; crash: (n: number) => void; shot: () => void };
   /** Spieler trifft der Wachmann: Schaden, Rotblitz. */
@@ -78,7 +80,7 @@ export function createJail(env: LockupEnv, enter: () => void) {
       const watch = g.phase === 'watch' ? 'WACHE SCHAUT · F loslassen!' : g.phase === 'coming' ? 'Schritte auf dem Gang …' : 'F halten: Gitter durchsägen';
       env.hint(`Zelle: noch ${Math.ceil(jail.t)} s · Gitter ${Math.round(jail.saw * 100)} % · ${watch}`);
       if (jail.t <= 0) {
-        jail = null; env.leaveShop(); env.banner('ENTLASSEN');
+        jail = null; env.banner('ENTLASSEN'); if (env.release) env.release(); else env.leaveShop();
       }
     },
   };

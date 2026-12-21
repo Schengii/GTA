@@ -21,6 +21,7 @@ import { RAMP_H, rampAt } from './ramps';
 import { overpassAxis, overpassHeight, overpassCenter } from './overpass';
 import { clearRamps, wedgePush } from './rampSolid';
 import type { StationKind } from './civic';
+import { addFbiHq } from './fbiHq';
 import { CORNER_APPROACH, cornerSign, addScrapyard, addJewelry, addHotel, addEmergencyStation, addBank, addFuelStation, addGardenHouse, addHospital, addKindergarten, addChurch, addLibrary, addCafe, addGym, addMarket, addOfficePark, addPrison, addRealtor, addOverpass, addRoundabout, addSchool } from './civic';
 import { FLOOR_HEIGHT, PROPERTIES, PROPERTY_IDS, PROPERTY_SIZE, propertyFloors, propertyPos } from '../gameplay/home';
 
@@ -251,6 +252,8 @@ export const MAIN_STATION = { i: 2, j: -2 };
 /** Ganze Blöcke für Krankenhaus und Gefängnis. */
 export const HOSPITAL_BLOCK = { i: -3, j: -2 };
 export const PRISON_BLOCK = { i: 4, j: -5 };
+/** FBI-Hauptquartier (`world/fbiHq.ts`): ganzer Block; die Einsatzwagen des FBI rücken von der Kreuzung daneben aus. */
+export const FBI_BLOCK = { i: -2, j: -3 };
 /** Immobilienmakler: festes Grundstück nahe der Mitte, dazu zufällig weitere (4 % der Zufallsgrundstücke). */
 export const REALTOR_LOT = { i: 2, j: 1, lx: 0, lz: 0 };
 /** Banken: feste Grundstücke (verteilt über die Stadt). */
@@ -621,7 +624,8 @@ export function generateChunk(cx: number, cz: number): ChunkData {
       const bx = i * CELL;
       const bz = j * CELL;
       const district = districtAt(bx + BLOCK / 2, bz + BLOCK / 2), DS = DISTRICT_STYLE[district];
-      const park = rng() < 0.14 + DS.park;
+      const fbiBlock = i === FBI_BLOCK.i && j === FBI_BLOCK.j;
+      const park = rng() < 0.14 + DS.park && !fbiBlock; // (der Zufallswurf bleibt, damit sich die übrige Stadt nicht ändert)
       data.blocks.push({ x: bx + BLOCK / 2, z: bz + BLOCK / 2, park });
 
       // Straßenschilder: Mast an der Ecke zur Kreuzung (i, j) mit den Namen beider Straßen
@@ -811,6 +815,10 @@ export function generateChunk(cx: number, cz: number): ChunkData {
       if (i === MAIN_STATION.i && j === MAIN_STATION.j) { // Hauptwache ersetzt den ganzen Block
         for (const k of LOT_LISTS) (data[k] as unknown[]).length = mainSnap[k];
         addPoliceStation(data, bx + BLOCK / 2, bz + BLOCK / 2, true);
+      }
+      if (fbiBlock) {
+        for (const k of LOT_LISTS) (data[k] as unknown[]).length = mainSnap[k];
+        addFbiHq(data, bx + BLOCK / 2, bz + BLOCK / 2);
       }
       if ((i === HOSPITAL_BLOCK.i && j === HOSPITAL_BLOCK.j) || (i === PRISON_BLOCK.i && j === PRISON_BLOCK.j)) {
         for (const k of LOT_LISTS) (data[k] as unknown[]).length = mainSnap[k];

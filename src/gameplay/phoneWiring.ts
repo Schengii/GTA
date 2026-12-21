@@ -119,7 +119,7 @@ export function createPhoneEnv(d: PhoneDeps): PhoneEnv {
       const add = (label: string, t: Spot | undefined | null) => { if (t) out.push({ label, x: t.x, z: t.z, dist: Math.hypot(t.x - p.x, t.z - p.z) }); };
       for (const t of travelSpots(home.properties, d.playerStart.x, d.playerStart.z)) if (home.properties.some((id) => PROPERTIES[id].name === t.name)) add(t.name, t);
       add('Tankstelle', city.pumpNear(p.x, p.z, 1500));
-      for (const [kind, label] of [['hospital', 'Krankenhaus'], ['police', 'Polizeiwache'], ['fire', 'Feuerwache']] as const) add(label, near(city.stationsNear(p.x, p.z, 1500).filter((st) => (st.kind ?? 'police') === kind)));
+      for (const [kind, label] of [['hospital', 'Krankenhaus'], ['police', 'Polizeiwache'], ['fire', 'Feuerwache'], ['fbi', 'FBI-Hauptquartier']] as const) add(label, near(city.stationsNear(p.x, p.z, 1500).filter((st) => (st.kind ?? 'police') === kind)));
       out.sort((a, b) => a.dist - b.dist);
       // feste Ziele außerhalb der Stadt immer am Ende: Militärbasis (vor dem Westtor) und Flughafen (vor dem Terminal)
       add('Militärbasis (Tor)', BASE_GATES[0]);

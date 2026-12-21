@@ -9,7 +9,7 @@ type Ctx = { data: ChunkData; rnd: () => number };
 const P = (c: Ctx, x: number, y: number, z: number, w: number, h: number, d: number, color: number) => c.data.props.push({ x, y, z, w, h, d, color });
 const T = (c: Ctx, x: number, y: number, z: number, w: number, h: number, d: number, color: number) => c.data.trims.push({ x, z, w, d, y, h, color });
 const label = (c: Ctx, x: number, y: number, z: number, ry: number, w: number, text: string) => c.data.labels.push({ x, y, z, ry, w, h: w / Math.max(5, text.length * 0.62), text, style: 'poster' });
-export type StationKind = 'police' | 'hospital' | 'prison' | 'school' | 'military' | 'airport' | 'fire' | 'ems';
+export type StationKind = 'police' | 'hospital' | 'prison' | 'school' | 'military' | 'airport' | 'fire' | 'ems' | 'fbi';
 const mark = (c: Ctx, x: number, z: number, big: boolean, kind: StationKind) => {
   c.data.stations = c.data.stations ?? [];
   c.data.stations.push({ x, z, big, kind });
@@ -378,7 +378,10 @@ export function addFuelStation(data: ChunkData, cx: number, cz: number, size: nu
   kioskFront(c, kx, kzz + kd / 2, kw, side);
   // Dach über den Zapfsäulen
   const roofY = H + 4.6, pz = cz + 3.5;
-  for (const sx of [-1, 1]) for (const sz of [-1, 1]) { P(c, cx + sx * 6, H, pz + sz * 3.4, 0.5, 4.6, 0.5, 0xd8d8d8); data.colliders.push({ x: cx + sx * 6, z: pz + sz * 3.4, r: 0.4, h: 4.6 }); }
+  for (const sx of [-1, 1]) for (const sz of [-1, 1]) { // Dachstützen; keine steht vor der Kiosktür (sonst versperrt sie den Zugang)
+    const px = cx + sx * 6, x = Math.abs(px - kx) < 2.4 && sz < 0 ? kx + (sx > 0 ? 1 : -1) * 2.6 : px;
+    P(c, x, H, pz + sz * 3.4, 0.5, 4.6, 0.5, 0xd8d8d8); data.colliders.push({ x, z: pz + sz * 3.4, r: 0.4, h: 4.6 });
+  }
   P(c, cx, roofY, pz, 14, 0.5, 9.5, 0xe07b1a);
   T(c, cx, roofY - 0.2, pz, 14.2, 0.3, 9.7, 0xf2f2f2);
   T(c, cx, roofY + 0.18, pz, 14.25, 0.12, 9.75, 0xc8161d); // roter Zierstreifen an der Dachblende

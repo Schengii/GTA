@@ -1009,6 +1009,12 @@ export class Vehicle {
   get wheelCount() { return this.spinners.length; }
   /** Wie viele Räder gerade platt sind */
   get flatCount() { return this.tireHit.filter(Boolean).length; }
+  /** Zug zur Seite der platten Räder: +1 rechts (lokal +x), −1 links, 0 ausgeglichen; Betrag wächst mit der Zahl platter Räder */
+  get flatPull() {
+    let r = 0, l = 0;
+    this.tireHit.forEach((h, i) => { if (!h || !this.spinners[i]) return; if (this.spinners[i].parent!.position.x > 0) r++; else l++; });
+    return Math.max(-1, Math.min(1, (r - l) * 0.6));
+  }
 
   /**
    * Nagelband: jedes Rad, für das `hit(x, z)` stimmt, verliert die Luft (sichtbar platt, `flat` bremst und zieht zur Seite).
@@ -1026,21 +1032,31 @@ export class Vehicle {
     return n;
   }
 
-  /** Reifenluft: platte Räder sinken ein (Radius schrumpft, Rad rückt nach unten), Wracks haben verbrannte Reifen; Karosserie sackt und neigt sich zur platten Seite. */
+  /**
+   * Reifenluft: platte Räder sinken ein (Radius schrumpft), Wracks haben verbrannte Reifen. Die Karosserie legt sich wie eine Ebene über die
+   * Räder (mittlere Absenkung, Neigung zur platten Seite); jedes Rad wird dann um genau diese Abweichung gegen die Karosserie verschoben,
+   * so dass seine Unterkante auf der Fahrbahn bleibt und kein Rad und keine Ecke in die Straße ragt.
+   */
   private applyTires() {
     this.tireBase ??= this.spinners.map((w) => ({ y: w.scale.y, z: w.scale.z, py: w.parent!.position.y }));
-    let sag = 0, roll = 0, pitch = 0;
+    const n = this.spinners.length, drop: number[] = [];
+    let sx = 0, sz = 0, sd = 0, sxd = 0, szd = 0;
     this.spinners.forEach((w, i) => {
-      const b = this.tireBase![i], f = (this.tireK[i] ?? 0), k = (this.wrecked ? WRECK_TIRE : 1) * (1 - (1 - FLAT_TIRE) * f);
+      const b = this.tireBase![i], f = this.wrecked ? 0 : (this.tireK[i] ?? 0), k = (this.wrecked ? WRECK_TIRE : 1) * (1 - (1 - FLAT_TIRE) * f);
       w.scale.set(w.scale.x, b.y * k, b.z * k);
-      w.position.y = -b.py * (1 - k); // Unterkante bleibt am Boden
-      if (f > 0 && !this.wrecked) {
-        const p = w.parent!.position, r = b.py * (1 - FLAT_TIRE) * f;
-        sag += r * 0.4; roll += -Math.sign(p.x) * r * 0.5; pitch += -Math.sign(p.z) * r * 0.35;
-      }
+      const d = f > 0 ? b.py * (1 - FLAT_TIRE) * f : 0, p = w.parent!.position;
+      drop.push(d); sx += p.x * p.x; sz += p.z * p.z; sd += d; sxd += p.x * d; szd += p.z * d;
+      w.position.y = -b.py * (1 - k); // Unterkante am Boden (ohne Neigung, die kommt unten dazu)
     });
-    this.tireSag = { y: -sag, roll, pitch };
+    // Ebene Δ(x, z) = y0 + x·roll − z·pitch (Drehreihenfolge YXZ, vorn = +z) durch die Absenkungen (−d)
+    const y0 = n ? -sd / n : 0, roll = sx > 0 ? -sxd / sx : 0, pitch = sz > 0 ? szd / sz : 0;
+    this.tireSag = { y: y0, roll, pitch };
+    if (sd > 0 || this.tireWasSag) {
+      this.spinners.forEach((w) => { const p = w.parent!.position; w.position.y -= y0 + p.x * roll - p.z * pitch; });
+    }
+    this.tireWasSag = sd > 0;
   }
+  private tireWasSag = false;
   private tireSag = { y: 0, roll: 0, pitch: 0 };
   /** Luft entweicht langsam; läuft `flat` ab (Reifen gewechselt), sind alle Räder wieder voll. */
   private updateTires(dt: number) {
@@ -1141,7 +1157,7 @@ export class Vehicle {
       this.flat -= dt;
       const cap = spec.maxSpeed * 0.45;
       if (fs > cap) fs -= (fs - cap) * Math.min(1, dt * 2.5);
-      this.heading += 0.3 * Math.min(1, Math.abs(fs) / 10) * dt; // zieht zur Seite
+      this.heading += 0.3 * this.flatPull * Math.min(1, Math.abs(fs) / 10) * dt; // zieht zur Seite des platten Rades
       grip *= 0.7;
     }
     const target = input.steer;

@@ -59,9 +59,32 @@ describe('Zwischenanimationen', () => {
     s.cine.update(0.9);
     expect(s.human.kneel).toHaveBeenCalled();
     expect(Number(s.blink.style.opacity)).toBeGreaterThan(0);
+    s.cine.update(1.9);
+    expect(Number(s.fade.style.opacity)).toBeGreaterThan(0); // Handschellen, dann Abblenden zur Zelle
     s.cine.update(1.5);
     expect(s.blink.style.opacity).toBe('0');
     expect(s.human.handsUp).toHaveBeenLastCalledWith(0);
+    expect(s.fade.style.opacity).toBe('1'); // bleibt schwarz, bis die Zelle aufblendet
+  });
+
+  it('Einlieferung blendet aus Schwarz auf, Entlassung blendet ab und draußen wieder auf', () => {
+    const s = setup();
+    const done = vi.fn();
+    s.cine.start({ kind: 'jailIn', tx: 3, tz: 0, done });
+    expect(s.fade.style.opacity).toBe('1');
+    s.cine.update(1.0);
+    expect(Number(s.fade.style.opacity)).toBeLessThan(0.2);
+    s.cine.update(1.5);
+    expect(done).toHaveBeenCalledTimes(1);
+    expect(s.fade.style.opacity).toBe('0');
+    s.cine.start({ kind: 'release', tx: 2, tz: 0, done });
+    s.cine.update(1.9);
+    expect(Number(s.fade.style.opacity)).toBeGreaterThan(0.8);
+    s.cine.update(0.3);
+    s.cine.start({ kind: 'freed', tx: 0, tz: 2, done });
+    expect(s.fade.style.opacity).toBe('1');
+    s.cine.update(2);
+    expect(s.fade.style.opacity).toBe('0');
   });
 
   it('Tod bricht alles außer dem Sturz ab, Abbruch setzt zurück', () => {

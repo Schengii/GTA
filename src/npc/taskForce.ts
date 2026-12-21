@@ -3,8 +3,10 @@
  * das Opfer zu, setzen Spurentafeln, fotografieren, befragen Zeugen, setzen das Kopfgeld aus und rücken wieder ab.
  */
 import * as THREE from 'three';
-import { Vehicle, VEHICLE_SPECS, type VehicleSpec } from '../vehicles/vehicle';
-import { spawnOnRoad, type Responder } from '../traffic/responder';
+import type { Vehicle } from '../vehicles/vehicle';
+import { spawnAtStation, spawnOnRoad, type Responder } from '../traffic/responder';
+import { FBI_BLOCK } from '../world/city';
+import { FBI_SPEC, addFbiMarkings, agentLook, forensicLook } from './fbiUnits';
 import { driveRoute } from '../traffic/autodrive';
 import { roadSpotNear } from '../traffic/dispatch';
 import { CordonBuild } from '../traffic/cordon';
@@ -57,6 +59,8 @@ export interface TaskCase {
   props: THREE.Group;
   markers: number;
   announced: boolean;
+  /** Ausgelöst durch einen getöteten Beamten: dann setzen die Ermittler das Kopfgeld aus (sonst ermitteln sie nur) */
+  bounty: boolean;
   witness: { x: number; z: number } | null;
   asked: number;
   askT: number;
@@ -72,8 +76,6 @@ const flashGeo = new THREE.SphereGeometry(0.22, 8, 6);
 const flashMat = new THREE.MeshBasicMaterial({ color: 0xffffff, transparent: true, opacity: 0.9 });
 const MARKS = [[0.9, 0.4], [-0.7, 1.2], [-1.3, -0.5], [0.5, -1.4], [1.7, -0.2]];
 
-const AGENT = { shirt: 0x121317, pants: 0x121317, skin: 0xd9a577, hair: 0x15100c, shoes: 0x0a0a0a, top: 'plain' as const };
-const FORENSIC = { shirt: 0xe8e9e4, pants: 0xe8e9e4, skin: 0xf0c8a0, hair: 0xe8e9e4, shoes: 0x2a3a6a };
 
 export function createTaskForce(env: TaskForceEnv) {
   let cur: TaskCase | null = null;
@@ -103,22 +105,21 @@ export function createTaskForce(env: TaskForceEnv) {
   }
 
   /** Neuer Todesfall. Liegt er nahe am laufenden Fall, gehört er dazu. */
-  function report(x: number, z: number, y: number) {
+  function report(x: number, z: number, y: number, bounty = true) {
     if (cur) return;
     const props = new THREE.Group();
     env.scene.add(props);
-    cur = { x, z, y, phase: 'wait', t: 0, cars: [], crew: [], cordon: null, props, markers: 0, announced: false, witness: null, asked: 0, askT: 0 };
+    cur = { x, z, y, phase: 'wait', t: 0, cars: [], crew: [], cordon: null, props, markers: 0, announced: false, bounty, witness: null, asked: 0, askT: 0 };
   }
 
-/** Gepanzerter schwarzer SUV (Zivilwagen, aber Panzerung, Rammschutz und Dachblaulicht). */
-  const TF_SPEC: VehicleSpec = { ...VEHICLE_SPECS.suv, name: 'Sonderkommando-SUV', style: 'armored', color: 0x0c0d10, fixedColor: true, hiddenBeacon: true, maxSpeed: 27, accel: 8, length: 5.0, width: 2.1, bodyH: 0.85, tough: 0.3, fragile: 0.4 };
+  /** Die Wagen rücken vom FBI-Hauptquartier aus (Kreuzung neben dem Block), nur ohne freie Ausfahrt am Tatort. */
 
   function dispatchCars(c: TaskCase) {
     const p = env.player();
     for (let k = 0; k < 2; k++) {
-      const r = spawnOnRoad(env.scene, env.vehicles, TF_SPEC, c.x, c.z, p.x, p.z, undefined, k ? [95, 130] : [65, 95]);
+      const r = spawnAtStation(env.scene, env.vehicles, FBI_SPEC, FBI_BLOCK, p.x, p.z) ?? spawnOnRoad(env.scene, env.vehicles, FBI_SPEC, c.x, c.z, p.x, p.z, undefined, k ? [95, 130] : [65, 95]);
       if (!r) continue;
-      r.v.recolor(0x0c0d10);
+      addFbiMarkings(r.v);
       c.cars.push(r);
     }
   }
@@ -135,7 +136,7 @@ export function createTaskForce(env: TaskForceEnv) {
     const roles: Role[] = ['forensics', 'chief', 'photo', 'questioner'];
     roles.forEach((role, i) => {
       const agent = role === 'chief' || role === 'questioner';
-      const h = createHuman(agent ? AGENT : FORENSIC);
+      const h = createHuman(agent ? agentLook(0.13 + i * 0.21) : forensicLook(0.31 + i * 0.17));
       const car = i % Math.max(1, c.cars.length), v = c.cars[car]?.v;
       const side = i < 2 ? 1 : -1;
       const x = v ? v.x + Math.cos(v.heading) * side * 1.7 : c.x + side * 6;
@@ -146,7 +147,7 @@ export function createTaskForce(env: TaskForceEnv) {
       c.crew.push({ h, role, hp: 120, downT: 0, car });
     });
     env.witnesses.makeWitnesses(c.x, c.z, 2);
-    env.banner('SONDERKOMMISSION AM TATORT');
+    env.banner(c.bounty ? 'FBI-SONDERKOMMISSION AM TATORT' : 'FBI AM TATORT');
   }
 
   function work(c: TaskCase, m: Member, dt: number) {
@@ -253,7 +254,7 @@ export function createTaskForce(env: TaskForceEnv) {
       if (there || c.t > DRIVE_LIMIT) { for (const r of c.cars) { r.v.vx = 0; r.v.vz = 0; r.v.anchored = true; } deploy(c); c.phase = 'work'; c.t = 0; }
     } else if (c.phase === 'work') {
       for (const m of alive) work(c, m, dt);
-      if (!c.announced && c.t >= WORK_TIME * ANNOUNCE_AT && alive.length) { c.announced = true; env.announce(); }
+      if (!c.announced && c.bounty && c.t >= WORK_TIME * ANNOUNCE_AT && alive.length) { c.announced = true; env.announce(); }
       if (c.t >= WORK_TIME || !alive.length) { if (c.witness) env.witnesses.question(c.witness, null); c.witness = null; flash.visible = false; c.phase = 'return'; c.t = 0; }
     } else if (c.phase === 'return') {
       let all = true;

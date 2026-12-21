@@ -108,7 +108,7 @@ test('Durchlauf aller neuen Funktionen', async ({ page }) => {
   // 5. Gefängnis (lockups): Zelle, Hinweis, beim Sägen erwischt, Ausbruch gelingt
   const jail = await page.evaluate(() => {
     const q = (window as any).__game, r: any = {};
-    q.jailTest.start(2); q.step(0.05); q.step(0.05);
+    q.jailTest.start(2); for (let i = 0; i < 60; i++) q.step(0.05); /* Einlieferungsszene (2,4 s) abwarten */
     r.inCell = q.shop.state().interior; r.t0 = q.jailTest.state()?.t; r.hint = document.getElementById('hint')?.textContent;
     // Sägen, während die Wache schaut: erwischt (+10 s); danach ungestört durchsägen (F gehalten, Wache weg)
     q.jailTest.state().guard = { phase: 'watch', t: 2 };
