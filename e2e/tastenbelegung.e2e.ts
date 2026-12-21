@@ -8,7 +8,7 @@ async function start(page: Page) {
 const phoneOpen = (page: Page) => page.evaluate(() => (window as any).__game.phone.open as boolean);
 const stored = (page: Page) => page.evaluate(() => localStorage.getItem('gta-keys-v1'));
 
-test('B3: Handy von P auf O legen, Konflikt wird abgelehnt, Belegung überlebt Neuladen', async ({ page }) => {
+test('B3: Handy von P auf R legen, Konflikt wird abgelehnt, Belegung überlebt Neuladen', async ({ page }) => {
   await start(page);
 
   // Pausenmenü → Einstellungen → Tastenbelegung
@@ -17,46 +17,46 @@ test('B3: Handy von P auf O legen, Konflikt wird abgelehnt, Belegung überlebt N
   await page.click('#menus button[data-act="keys"]');
   await expect(page.locator('#menus .m-title')).toHaveText('Tastenbelegung');
 
-  // Handy auf O
+  // Handy auf R
   await page.click('#menus button[data-act="rebind"][data-code="KeyP"]');
   await expect(page.locator('#menus .m-msg')).toContainText('Neue Taste');
-  await page.keyboard.press('KeyO');
+  await page.keyboard.press('KeyR');
   await expect(page.locator('#menus .m-msg')).toContainText('Gespeichert');
-  expect(await stored(page)).toBe('{"KeyP":"KeyO"}');
-  await expect(page.locator('#menus button[data-act="rebind"][data-code="KeyP"]')).toHaveText('O *');
+  expect(await stored(page)).toBe('{"KeyP":"KeyR"}');
+  await expect(page.locator('#menus button[data-act="rebind"][data-code="KeyP"]')).toHaveText('R *');
 
-  // Konflikt: Karte (M) auf O ist abgelehnt, nichts ändert sich
+  // Konflikt: Karte (M) auf R ist abgelehnt, nichts ändert sich
   await page.click('#menus button[data-act="rebind"][data-code="KeyM"]');
-  await page.keyboard.press('KeyO');
+  await page.keyboard.press('KeyR');
   await expect(page.locator('#menus .m-msg')).toContainText('schon belegt');
-  expect(await stored(page)).toBe('{"KeyP":"KeyO"}');
+  expect(await stored(page)).toBe('{"KeyP":"KeyR"}');
 
   // Esc beim Warten bricht ab, ohne das Spiel fortzusetzen
   await page.click('#menus button[data-act="rebind"][data-code="KeyM"]');
   await page.keyboard.press('Escape');
   expect(await page.evaluate(() => (window as any).__game.ui.state())).toBe('paused');
 
-  // Zurück ins Spiel: O öffnet das Handy, P nicht mehr
+  // Zurück ins Spiel: R öffnet das Handy, P nicht mehr
   await page.evaluate(() => { const g = (window as any).__game; g.ui.setState('resume'); g.step(0.05); });
   await page.keyboard.press('KeyP');
   expect(await phoneOpen(page)).toBe(false);
-  await page.keyboard.press('KeyO');
+  await page.keyboard.press('KeyR');
   expect(await phoneOpen(page)).toBe(true);
-  await page.keyboard.press('KeyO');
+  await page.keyboard.press('KeyR');
   expect(await phoneOpen(page)).toBe(false);
 
   // Neuladen: Belegung bleibt
   await page.reload();
   await page.waitForFunction(() => !!(window as any).__game);
   await page.evaluate(() => { const g = (window as any).__game; g.ui.start(); g.step(0.05); });
-  expect(await stored(page)).toBe('{"KeyP":"KeyO"}');
-  await page.keyboard.press('KeyO');
+  expect(await stored(page)).toBe('{"KeyP":"KeyR"}');
+  await page.keyboard.press('KeyR');
   expect(await phoneOpen(page)).toBe(true);
 });
 
 test('B3: Standard wiederherstellen stellt P als Handy-Taste zurück', async ({ page }) => {
   await start(page);
-  await page.evaluate(() => { localStorage.setItem('gta-keys-v1', '{"KeyP":"KeyO"}'); });
+  await page.evaluate(() => { localStorage.setItem('gta-keys-v1', '{"KeyP":"KeyR"}'); });
   await page.reload();
   await page.waitForFunction(() => !!(window as any).__game);
   await page.evaluate(() => { const g = (window as any).__game; g.ui.start(); g.ui.setState('pause'); g.step(0.05); });
@@ -72,7 +72,7 @@ test('B3: Standard wiederherstellen stellt P als Handy-Taste zurück', async ({ 
 test('N3: Hinweise im Spiel nennen die belegte Taste statt der Standardtaste', async ({ page }) => {
   await page.goto('/?seed=1');
   await page.waitForFunction(() => !!(window as any).__game);
-  await page.evaluate(() => { localStorage.setItem('gta-keys-v1', '{"KeyE":"KeyU"}'); });
+  await page.evaluate(() => { localStorage.setItem('gta-keys-v1', '{"KeyE":"KeyT"}'); });
   await page.reload();
   await page.waitForFunction(() => !!(window as any).__game);
   await page.evaluate(() => { const g = (window as any).__game; g.ui.start(); g.ui.setTestMode(true); g.step(0.05); });
@@ -85,7 +85,7 @@ test('N3: Hinweise im Spiel nennen die belegte Taste statt der Standardtaste', a
     for (let i = 0; i < 12; i++) g.step(0.05);
     return document.getElementById('hint')!.textContent;
   });
-  expect(hint).toContain('U: Marktstand');
+  expect(hint).toContain('T: Marktstand');
   expect(hint).not.toContain('E: Marktstand');
   // und die Hilfe verweist auf die Belegung
   await page.keyboard.press('KeyH');
