@@ -214,6 +214,8 @@ const sootGeo = new THREE.CircleGeometry(0.5, 24).rotateX(-Math.PI / 2);
 const sootMat = [0.34, 0.3].map((o) => new THREE.MeshBasicMaterial({ color: 0x0b0a09, transparent: true, opacity: o, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -2 }));
 /** Reifen eines Wracks: so viel von der Höhe bleibt */
 const WRECK_TIRE = 0.72;
+/** Platter Reifen: Rest der Höhe, und wie lange (s) die Luft fehlt, bevor der Wagen wieder rollt */
+const FLAT_TIRE = 0.55, FLAT_TIME = 20;
 /** Dauer (s) des Totalschaden-Hüpfers; danach liegt die Wrackhaltung fest */
 export const WRECK_SETTLE = 1.4;
 /**
@@ -235,6 +237,10 @@ export class Vehicle {
   hp = 100;
   /** Sekunden, die die Reifen noch platt sind (Nagelband): langsamer, zieht zur Seite, weniger Halt. */
   flat = 0;
+  /** Welche Räder (Reihenfolge von `spinners`) platt sind, und wie weit die Luft schon raus ist (0 voll … 1 platt) */
+  private tireHit: boolean[] = [];
+  private tireK: number[] = [];
+  private tireBase: { y: number; z: number; py: number }[] | null = null;
   /** Aktuelle Lackfarbe (pro Fahrzeug, die Spezifikation bleibt unverändert). */
   paint: number;
   wrecked = false;
@@ -982,7 +988,7 @@ export class Vehicle {
     this.wear.hurt.value.set(1, 1, 1, 1);
     this.wear.wreck.value = 1;
     if (this.glassMesh) this.glassMesh.visible = false; // Scheiben sind geplatzt: man sieht in den ausgebrannten Innenraum
-    for (const w of this.spinners) w.scale.set(w.scale.x, w.scale.y * WRECK_TIRE, w.scale.z * WRECK_TIRE); // Reifen verbrannt, Felgen sacken ein
+    this.applyTires(); // Reifen verbrannt, Felgen sacken ein
     if (this.spec.kind !== 'boat') { // Rußfleck unter dem Wrack (zwei Lagen, die innere dunkler)
       const L = this.spec.length, W = this.spec.width;
       [[1.5, 1.9], [1.15, 1.45]].forEach(([fw, fl], i) => {
@@ -992,6 +998,61 @@ export class Vehicle {
       });
     }
     return true;
+  }
+
+  /** Weltlage eines Rades (Reihenfolge wie `spinners`): Querachse (cos, -sin), Längsachse (sin, cos) des Kurses */
+  wheelWorld(i: number) {
+    const p = this.spinners[i].parent!.position, s = Math.sin(this.heading), c = Math.cos(this.heading);
+    return { x: this.x + p.x * c + p.z * s, z: this.z - p.x * s + p.z * c, side: Math.sign(p.x), front: Math.sign(p.z) };
+  }
+  get wheelCount() { return this.spinners.length; }
+  /** Wie viele Räder gerade platt sind */
+  get flatCount() { return this.tireHit.filter(Boolean).length; }
+
+  /**
+   * Nagelband: jedes Rad, für das `hit(x, z)` stimmt, verliert die Luft (sichtbar platt, `flat` bremst und zieht zur Seite).
+   * Liefert die Zahl der getroffenen Räder; schon platte zählen nicht.
+   */
+  puncture(hit: (x: number, z: number) => boolean): number {
+    if (this.wrecked) return 0;
+    let n = 0;
+    for (let i = 0; i < this.spinners.length; i++) {
+      if (this.tireHit[i]) continue;
+      const w = this.wheelWorld(i);
+      if (hit(w.x, w.z)) { this.tireHit[i] = true; this.tireK[i] ??= 0; n++; }
+    }
+    if (n) this.flat = Math.max(this.flat, FLAT_TIME);
+    return n;
+  }
+
+  /** Reifenluft: platte Räder sinken ein (Radius schrumpft, Rad rückt nach unten), Wracks haben verbrannte Reifen; Karosserie sackt und neigt sich zur platten Seite. */
+  private applyTires() {
+    this.tireBase ??= this.spinners.map((w) => ({ y: w.scale.y, z: w.scale.z, py: w.parent!.position.y }));
+    let sag = 0, roll = 0, pitch = 0;
+    this.spinners.forEach((w, i) => {
+      const b = this.tireBase![i], f = (this.tireK[i] ?? 0), k = (this.wrecked ? WRECK_TIRE : 1) * (1 - (1 - FLAT_TIRE) * f);
+      w.scale.set(w.scale.x, b.y * k, b.z * k);
+      w.position.y = -b.py * (1 - k); // Unterkante bleibt am Boden
+      if (f > 0 && !this.wrecked) {
+        const p = w.parent!.position, r = b.py * (1 - FLAT_TIRE) * f;
+        sag += r * 0.4; roll += -Math.sign(p.x) * r * 0.5; pitch += -Math.sign(p.z) * r * 0.35;
+      }
+    });
+    this.tireSag = { y: -sag, roll, pitch };
+  }
+  private tireSag = { y: 0, roll: 0, pitch: 0 };
+  /** Luft entweicht langsam; läuft `flat` ab (Reifen gewechselt), sind alle Räder wieder voll. */
+  private updateTires(dt: number) {
+    if (!this.tireHit.some(Boolean)) return;
+    let change = false;
+    for (let i = 0; i < this.spinners.length; i++) {
+      const goal = this.tireHit[i] && this.flat > 0 ? 1 : 0, cur = this.tireK[i] ?? 0;
+      if (cur === goal) continue;
+      this.tireK[i] = goal ? Math.min(1, cur + dt * 2.5) : Math.max(0, cur - dt * 1.2);
+      if (!goal && this.tireK[i] === 0) this.tireHit[i] = false;
+      change = true;
+    }
+    if (change || this.wrecked) this.applyTires();
   }
 
   /** Beulen und Kratzer an der getroffenen Seite (ohne Aufprallrichtung, etwa bei Schüssen, rundum). */
@@ -1235,6 +1296,7 @@ export class Vehicle {
       const w = wreckPose(this.wreckT, this.tag);
       wy = w.y; pitch += w.pitch; roll += w.roll;
     }
+    if (this.tireHit.length) { this.updateTires(dt); if (!this.wrecked) { wy += this.tireSag.y; pitch += this.tireSag.pitch; roll += this.tireSag.roll; } }
     this.group.position.set(this.x, y + lift + wy, this.z);
     this.lifted = lift;
     this.group.rotation.y = this.heading;
