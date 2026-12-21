@@ -16,6 +16,7 @@ let heliLoad: Promise<void> | null = null;
 export const loadHeli = (): Promise<void> => (heliLoad ??= import('./helicopter').then((m) => { HeliCls = m.PoliceHeli; }, (e) => { heliLoad = null; throw e; }));
 import { BASE, SEA_LEVEL, WILD_ROAD_SPACING, ROAD_OFFSET, isCityChunk, terrainHeight } from '../world/terrain';
 import { roadHazards } from '../traffic/obstacleAvoid';
+import { SpikeStrips, onStrip } from './spikeStrips';
 import { freeParkingSpot } from '../world/parking';
 import { BASE_CENTER, BASE_GATES, BASE_PAD, BASE_PATROL, BASE_SPOTS } from '../world/military';
 import { DIRS, ROAD_CENTER, intersectionCenter, laneOffset, laneTo } from '../traffic/trafficAI';
@@ -334,6 +335,8 @@ export class PoliceManager {
   private heading: { x: number; z: number } | null = null;
   /** Ein Fahrzeug ist in ein Nagelband gefahren. */
   onStrip: Array<(v: Vehicle) => void> = [];
+  /** Von Streifenwagen geworfene Nagelbänder (ab 4 Sternen, siehe `spikeStrips.ts`). */
+  readonly spikes: SpikeStrips;
   private blockTimer = 3;
   /** Polizeihubschrauber (ab 4 Sternen). */
   heli: PoliceHeli | null = null;
@@ -379,7 +382,11 @@ export class PoliceManager {
   /** Ein Polizist wird verletzt (schwere Tat). */
   onOfficerHurt: Array<() => void> = [];
   readonly investigations: InvestigationDesk;
-  constructor(private scene: THREE.Scene, private vehicles: Vehicle[]) { this.investigations = new InvestigationDesk(this, scene, vehicles); }
+  constructor(private scene: THREE.Scene, private vehicles: Vehicle[]) {
+    this.investigations = new InvestigationDesk(this, scene, vehicles);
+    this.spikes = new SpikeStrips(scene);
+    this.spikes.onHit.push((v) => this.onStrip.forEach((f) => f(v)));
+  }
 
   /** Hält an Wachen in der Nähe die vorgesehene Zahl Streifenwagen am Bordstein bereit (Hauptwache 3, kleine Wache 1). */
   private updateIdle(dt: number, px: number, pz: number) {
@@ -977,6 +984,8 @@ export class PoliceManager {
     if (seen || !this.lastSeen) this.lastSeen = { x: tx, z: tz };
     const ax = seen ? tx : this.lastSeen.x, az = seen ? tz : this.lastSeen.z; // Ziel der Suche
     this.updateBlocksAndHeli(dt, stars, tx, tz, dir, ax, az);
+    const throwers = this.cops.filter((c) => !c.military && !c.vehicle.wrecked && c.vehicle.spec.style === 'police').map((c) => ({ x: c.vehicle.x, z: c.vehicle.z, y: 1.4 }));
+    this.spikes.update(dt, stars, { x: tx, z: tz }, this.heading, targetSpeed, throwers, this.vehicles, (v) => this.isCop(v));
     const officerArrest = this.updateOfficers(dt, stars, tx, tz, targetSpeed, world);
     const want = copsForStars(stars);
     if (stars >= 4) { // Das Militär unterstützt die Polizei: ab 4 Sternen gepanzerte SUVs mit Infanterie, ab 5 Sternen Panzer; nah dran sofort, sonst nach der Anfahrtszeit
@@ -1170,9 +1179,8 @@ export class PoliceManager {
     for (const b of this.blocks) {
       if (!b.strip) continue;
       for (const v of this.vehicles) {
-        if (v.flat > 0 || v.speed < 2 || this.isCop(v)) continue;
-        const rx = v.x - b.strip.x, rz = v.z - b.strip.z;
-        if (Math.abs(rx * b.strip.dx + rz * b.strip.dz) < 1.4 && Math.abs(-rx * b.strip.dz + rz * b.strip.dx) < 7.5) { v.flat = 12; this.onStrip.forEach((f) => f(v)); }
+        if (v.speed < 2 || Math.hypot(v.x - b.strip.x, v.z - b.strip.z) > 12 || this.isCop(v)) continue;
+        if (v.puncture((x, z) => onStrip(b.strip!, x, z, 13.5, 1.9))) this.onStrip.forEach((f) => f(v));
       }
     }
     for (let i = this.blocks.length - 1; i >= 0; i--) {
