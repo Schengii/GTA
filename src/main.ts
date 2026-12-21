@@ -81,7 +81,7 @@ import { createCarLights } from './render/carLights';
 import { inCityRiver, riverBlockWater } from './world/river';
 import { CELL } from './world/dims';
 import { CURB_OFFSET, clearCurbSpot, freeParkingSpot } from './world/parking';
-import { boardingTargets, tooFarText } from './gameplay/boarding';
+import { boardingTargets } from './gameplay/boarding';
 import { desertAt, isCityChunk, terrainHeight, SEA_LEVEL, PIER_X, PIER_Z, PIER_LEN, tunnelFloorAt } from './world/terrain';
 import { signalState, grid as powerGrid } from './traffic/signals';
 import { createBlackout, seededRng } from './gameplay/blackout';
@@ -104,7 +104,7 @@ import { KEYMAP_KEY, REBINDABLE, bindingRows, keyLabel, localizeKeys, parseBindi
 import { prefersReducedMotion, shakeFactor } from './ui/motion';
 import type { AirOps } from './gameplay/airMissionWiring';
 import { saveToState, settlePendingDeath, snapshotToSave, type GameSnapshot, type PendingDeath } from './gameplay/saveState';
-import { OUTFITS, PROPERTIES, accrueRent, buyProperty, syncVisuals, upgradeLevel, emptyHome, propertyPos } from './gameplay/home';
+import { OUTFITS, PROPERTIES, accrueRent, syncVisuals, upgradeLevel, emptyHome, propertyPos } from './gameplay/home';
 import { Pickups, emptyProgress, rollDrop, type Drop } from './gameplay/progress';
 import type { RailAudio } from './audio/railSound';
 import type { StationFixtures } from './world/stationFixtures';
@@ -118,10 +118,11 @@ import type { LotScene } from './world/lotScene';
 import type { NightScene } from './world/nightScene';
 import type { StopDecor } from './world/stopDecor';
 import type { TramPassengers } from './trains/tramPassengers';
+import { createFootActions } from './gameplay/footActions';
 import { Sfx, hornGain, sirenPan, type SirenEmitter, type SirenKind } from './audio/sfx';
 const camDir = new THREE.Vector3();
 import type { TrainSystem, TrainCar, boardableCar } from './trains/train';
-import { SERVICES, STATIONS, serviceDest, railState } from './world/rail';
+import { SERVICES, STATIONS, railState } from './world/rail';
 import type { TramCar, TramSystem } from './trains/tram';
 import type { RingCar, RingLike, RingTrain } from './trains/ringTrain';
 import type { BusinessRun, Foe } from './gameplay/businessWiring';
@@ -138,7 +139,7 @@ import type { HomeCtx, HomePage } from './ui/homeMenu';
 import { XP, addXp, levelInfo, levelOf, levelReward, maxHealthFor, ownedCapFor, perkText, priceFactor, xpForReward } from './gameplay/level';
 import { decodeVehicle, encodeVehicle, isTuned } from './gameplay/tuning';
 import { createRobberyAftermath } from './gameplay/robberyAftermath';
-import { SHOPS, type OwnedVehicle, type ShopKind, carSellValue, robberyLoot, muggingLoot } from './gameplay/shops';
+import { SHOPS, type OwnedVehicle, type ShopKind, carSellValue, robberyLoot } from './gameplay/shops';
 import { INTERIOR_Y, ROOM, CLERK_Z, clampToRoom, pushOutOfBoxes, type Interior } from './world/interiorLayout';
 import { hideSpot, type HideSpot } from './gameplay/hiding';
 import { overpassHeight } from './world/overpass';
@@ -1084,11 +1085,6 @@ function nearestVehicle(): Vehicle | null { return boardTargets().near; }
 /** Hinweis „zu weit weg“ nach F ohne erreichbaren Wagen (Restzeit in s). */
 let farHint = { text: '', t: 0 };
 
-/** Fahrpreis fürs Mitfahren im Linienbus. */
-const BUS_FARE = 3;
-/** Fahrpreis im Zug. */
-const TRAIN_FARE = 6;
-const TRAM_FARE = 2;
 /** Zeitraffer im Bus (Y halten): so viele Spielschritte je Bild. */
 const FAST_RIDE = 5;
 /** Haltender Linienbus in Reichweite zum Mitfahren. */
@@ -1175,16 +1171,22 @@ const cineCtl = createCine({
 });
 const startCine = cineCtl.start, cancelCine = cineCtl.cancel, updateCine = cineCtl.update, updateDoors = cineCtl.updateDoors;
 
+const footActions = createFootActions({
+  city, player: () => player, vehicles, stats, wanted, police, pedestrians, loadout, progress, keys, pressed, hintEl, mouse, sfx, banner, gainXp, aiming, gunDown,
+  driving: () => driving, interior: () => interior, home: () => home, trainList, findTrainCar: () => findTrainCar, trams: () => trams,
+  ringPrompt: (x, z) => (ringTrain ? ride.ringPrompt(railRiders(), x, z) : null),
+  nearestVehicle, nearestAircraft, nearestBus, boardTargets, farHint: () => farHint, setFarHint: (h) => { farHint = h; },
+  setRiding: (r) => { riding = r; }, setFlying: (a) => { flying = a; }, boardVehicle, startCine, enterShop, doorFor: (k, p) => doorFor(k, p), saveGame,
+  shopMenu: () => shopMenu, openMenu: (k) => { shopMenu = k; if (!k) renderShopMenu(); }, resetMenu: () => { homePage = 'main'; homeMsg = ''; renderShopMenu(); },
+  vans: () => vans, stalls: () => stalls, bountyRun: () => bountyRun, streetRun: () => streetRun, robbedShops: () => robbedShops,
+});
+
 function updateOnFoot(dt: number) {
   farHint.t = Math.max(0, farHint.t - dt);
   footMove(dt);
   if (interior) { footInterior(dt); return; }
   footWorld(dt);
-  const at = footTargets();
-  footStreetActions(at.door);
-  footDoorAndCuff(at.door, at.forSale);
-  footMugging(at.door);
-  footBoard(at);
+  footActions.update();
 }
 
 /** Zu Fuß: Laufen (Tasten oder Stick), Drehen, Zielen, Schwerkraft. */
@@ -1305,131 +1307,6 @@ function footWorld(dt: number) {
   if (player.position.y <= floor) { player.position.y = footFloor = floor; vy = 0; if (keys.has('Space') && !swimming && !isCrouched()) vy = 8; }
   swimT = swimming ? swimT + dt : 0;
   if (swimT > 30) { swimT = 0; rescueFromWater(); banner('AN LAND GESPÜLT'); }
-}
-
-/** Was in Reichweite ist (Fahrzeug, Flugzeug, Bus, Zug, Tür) und der passende Hinweis. */
-function footTargets() {
-  const near = nearestVehicle();
-  const plane = !near ? nearestAircraft() : null;
-  const bus = nearestBus();
-  const trainCar = !bus ? findTrainCar?.(trainList, player.position.x, player.position.z) ?? null : null;
-  const tramCar = !bus && !trainCar ? trams?.boardable(player.position.x, player.position.z) ?? null : null;
-  const door = city.shopNear(player.position.x, player.position.z, 1.6);
-  const forSale = door && door.kind === 'home' && door.prop && !home.properties.includes(door.prop) ? PROPERTIES[door.prop] : null;
-  hintEl.textContent = door ? (forSale ? `E: ${forSale.name} kaufen (${money(forSale.price)})` : door.kind === 'home' ? `E: ${PROPERTIES[door.prop ?? 'home']?.name ?? 'Zuhause'} betreten` : `E: ${SHOPS[door.kind].name} betreten`) : near ? `F: ${near.spec.name} einsteigen${bus === near ? ` · B: mitfahren (${money(BUS_FARE)})` : ''}` : bus ? `B: im Bus mitfahren (${money(BUS_FARE)})` : trainCar ? `B: mit dem Zug fahren (${TRAIN_FARE}) · ${trainList[trainCar.track].service.code} → ${serviceDest(trainList[trainCar.track].service, trainList[trainCar.track].dir)}` : tramCar ? `B: mit der Straßenbahn fahren (${money(TRAM_FARE)})` : '';
-  const ringStop = !door && !near && !bus && !trainCar && !tramCar && ringTrain ? ride.ringPrompt(railRiders(), player.position.x, player.position.z) : null;
-  if (ringStop) hintEl.textContent = ringStop.hint;
-  if (farHint.t > 0 && !near && !door) hintEl.textContent = farHint.text;
-  return { near, plane, bus, trainCar, tramCar, ringCar: ringStop?.car ?? null, door, forSale };
-}
-type FootTargets = ReturnType<typeof footTargets>;
-
-/** Geldautomat, Marktstand (kaufen, ausrauben) und Geld-/Schmucktransporter. */
-function footStreetActions(door: FootTargets['door']) {
-  { // Geldautomat und Geldtransporter
-    const px0 = player.position.x, pz0 = player.position.z;
-    if (!door && !interior && !shopMenu && bountyRun?.near(px0, pz0)) {
-      hintEl.textContent = 'E: Kopfgeldbüro betreten';
-      const at = bountyRun.entrance;
-      if (at && pressed.has('KeyE')) { keys.clear(); startCine({ kind: 'fade', done: () => enterShop('bounty', at.x, at.z) }); }
-    }
-    if (!door && !interior && !shopMenu && streetRun?.hint) hintEl.textContent = streetRun.hint;
-    if (shopMenu === 'bank' && !interior && !city.atmNear(px0, pz0, 3.5)) { shopMenu = null; renderShopMenu(); }
-    const atm = !door && !interior && !shopMenu ? city.atmNear(px0, pz0, 2.4) : null;
-    if (atm) {
-      hintEl.textContent = 'E: Geldautomat';
-      if (pressed.has('KeyE')) { shopMenu = 'bank'; homePage = 'main'; homeMsg = ''; keys.clear(); renderShopMenu(); }
-    }
-    const stall = !door && !atm && !interior && !shopMenu && !vans?.heist?.active ? city.stallNear(px0, pz0, 2.8) : null;
-    if (shopMenu === 'market' && (interior || !city.stallNear(px0, pz0, 4.2))) { shopMenu = null; renderShopMenu(); } // vom Stand weggegangen
-    if (stalls?.holdup.active) {
-      hintEl.textContent = stalls.holdup.phase === 'threat' ? 'Händler: Hände hoch …' : `Kasse wird geleert … ${Math.round(stalls.holdup.progress * 100)} %  (nicht wegbewegen)`;
-    } else if (stalls && stall && gunDown() && stalls.holdup.phase === 'idle') {
-      const k = `stall ${Math.round(stall.x)},${Math.round(stall.z)}`, lr = robbedShops.get(k), empty = lr !== undefined && progress.playSeconds - lr < ROBBERY_COOLDOWN;
-      hintEl.textContent = empty ? 'Die Kasse ist leer' : 'E: Stand ausrauben';
-      if (!empty && pressed.has('KeyE')) { if (stalls.startRob(stall)) sfx.unlock(); }
-    } else if (stall) {
-      hintEl.textContent = 'E: Marktstand (Obst und Gemüse)';
-      if (pressed.has('KeyE')) { shopMenu = 'market'; homePage = 'main'; homeMsg = ''; keys.clear(); renderShopMenu(); }
-    }
-    const van = vans && !door && !atm && !interior ? vehicles.find((v) => isCashVan(v.spec) && !v.wrecked && v.speed < 1.5 && !vans!.robbed.has(v) && !vans!.heist && Math.hypot(v.x - px0, v.z - pz0) < 4.5 && (v.hp < 60 || gunDown())) : undefined;
-    if (vans?.heist?.active && vans.van) {
-      hintEl.textContent = vans.heist.phase === 'surrender' ? 'Besatzung steigt aus …' : vans.nearRear(vans.van, px0, pz0) ? `Heck wird aufgebrochen … ${Math.round(vans.heist.progress * 100)} %` : 'Zum Heck des Transporters gehen';
-    } else if (van) {
-      hintEl.textContent = van.spec === JEWELVAN_SPEC ? 'E: Schmucktransporter überfallen' : 'E: Geldtransporter überfallen';
-      if (pressed.has('KeyE')) { vans?.start(van); sfx.unlock(); }
-    }
-  }
-}
-
-/** Tür (betreten, Haus kaufen) und niedergeschlagene Beamte fesseln. */
-function footDoorAndCuff(door: FootTargets['door'], forSale: FootTargets['forSale']) {
-  if (door && pressed.has('KeyE')) {
-    if (forSale) { const r = buyProperty(home, stats, door.prop!); banner(r.msg.toUpperCase()); saveGame(); }
-    else if (doorFor(door.kind, door.prop) === 'locked' || doorFor(door.kind, door.prop) === 'guarded') enterShop(door.kind, door.x, door.z, door.prop); // verschlossen: nur Hinweis
-    else startCine({ kind: 'door', tx: door.x, tz: door.z, face: Math.atan2(door.x - player.position.x, door.z - player.position.z), done: () => enterShop(door.kind, door.x, door.z, door.prop) });
-  }
-  { // Niedergeschlagenen Polizisten oder Soldaten fesseln und ausnehmen
-    const cop = !door && !driving ? police.cuffable(player.position.x, player.position.z) : null;
-    if (cop) {
-      hintEl.textContent = cop.army || cop.soldier ? 'E: Soldaten fesseln und ausnehmen' : 'E: Polizisten fesseln und ausnehmen';
-      if (pressed.has('KeyE')) { const loot = police.cuff(cop); if (loot > 0) { stats.earn(loot); wanted.atLeast(8); banner(`FESTGENOMMEN & AUSGENOMMEN  +${money(loot)}`); sfx.unlock(); } }
-    }
-  }
-}
-
-/** Überfall auf Passanten: Schusswaffe gezückt und gezielt (G), Passant in Reichweite und im Blickfeld. */
-function footMugging(door: FootTargets['door']) {
-  if (aiming() && !door && loadout.current === 'grenade' && pedestrians.peds.some((p) => p.state === 'walk' && !p.robbed && Math.hypot(p.x - player.position.x, p.z - player.position.z) < 6)) hintEl.textContent = 'Für einen Überfall eine Schusswaffe wählen (1-4)';
-  if (aiming() && loadout.current !== 'grenade' && !door) {
-    const fx = Math.sin(player.rotation.y), fz = Math.cos(player.rotation.y);
-    let target: Ped | null = null, bd = 6.5;
-    for (const p of pedestrians.peds) {
-      if (p.state !== 'walk' || p.robbed || p.angry) continue;
-      const dx = p.x - player.position.x, dz = p.z - player.position.z, d = Math.hypot(dx, dz);
-      if (d < bd && d > 0.3 && (dx * fx + dz * fz) / d > 0.6) { bd = d; target = p; }
-    }
-    if (target) {
-      hintEl.textContent = 'E: Passanten überfallen';
-      if (pressed.has('KeyE') && pedestrians.rob(target)) {
-        const loot = muggingLoot(Math.random());
-        stats.earn(loot); progress.muggings++; gainXp(XP.mugging);
-        if (wanted.offense(1.3, { x: target.x, z: target.z, r: 30 }) === 'police') wanted.atLeast(3);
-        banner(`ÜBERFALL  +${money(loot)}`);
-        sfx.unlock();
-      }
-    }
-  }
-}
-
-/** Einsteigen: Bus, Zug, Flugzeug, Fahrzeug. */
-function footBoard({ near, plane, bus, trainCar, tramCar, ringCar, door }: FootTargets) {
-  if (ringCar && pressed.has('KeyB')) {
-    if (stats.money < TRAIN_FARE) banner('FAHRKARTE $' + TRAIN_FARE + ' – ZU WENIG GELD');
-    else { stats.earn(-TRAIN_FARE); banner('FAHRKARTE -$' + TRAIN_FARE); riding = ringCar; player.visible = false; mouse.dragging = false; return; }
-  }
-  if (bus && pressed.has('KeyB')) {
-    if (stats.money < BUS_FARE) banner('FAHRSCHEIN $' + BUS_FARE + ' – ZU WENIG GELD');
-    else { stats.earn(-BUS_FARE); banner('FAHRSCHEIN -$' + BUS_FARE); riding = bus; player.visible = false; mouse.dragging = false; return; }
-  }
-  if (trainCar && pressed.has('KeyB')) {
-    if (stats.money < TRAIN_FARE) banner('FAHRKARTE $' + TRAIN_FARE + ' – ZU WENIG GELD');
-    else { stats.earn(-TRAIN_FARE); banner('FAHRKARTE -$' + TRAIN_FARE); riding = trainCar; player.visible = false; mouse.dragging = false; return; }
-  }
-  if (tramCar && pressed.has('KeyB')) {
-    if (stats.money < TRAM_FARE) banner('FAHRSCHEIN $' + TRAM_FARE + ' – ZU WENIG GELD');
-    else { stats.earn(-TRAM_FARE); banner('STRASSENBAHN -$' + TRAM_FARE); riding = tramCar; player.visible = false; mouse.dragging = false; return; }
-  }
-  if (plane && !door) hintEl.textContent = `F: ${plane.name} einsteigen`;
-  if (plane && pressed.has('KeyF') && !door) { flying = plane; player.visible = false; mouse.dragging = false; banner(plane.name.toUpperCase()); return; }
-  if (!near && !plane && !door && pressed.has('KeyF')) { // F ins Leere: sagen, welcher Wagen gemeint und wie weit er weg ist
-    const t = boardTargets();
-    if (t.close) farHint = { text: tooFarText(t.close, t.closeD), t: 2.5 };
-  }
-  if (near && pressed.has('KeyF')) {
-    const { x: ex, z: ez } = near.doorPoint(1); // an der Fahrertür (Lieferwagen und Lkw: weit vorn), Seite, auf der man auch aussteigt
-    startCine({ kind: 'car', veh: near, tx: ex, tz: ez, face: Math.atan2(near.x - ex, near.z - ez), done: () => boardVehicle(near) });
-  }
 }
 
 /** Ein Zweirad wurde umgefahren: Fahrer fliegt ab, die KI lässt los, Lärm und Funken; war es der Spieler, kann die Polizei kommen. */
