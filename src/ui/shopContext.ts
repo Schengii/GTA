@@ -60,6 +60,7 @@ export function createShopCtx(env: ShopEnv): ShopCtx {
   const level = () => levelOf(env.xp());
   return {
     stats: env.stats,
+    wantedStars: env.wanted.stars,
     priceFactor: priceFactor(level()),
     free: env.free,
     ownedCap: ownedCapFor(level()),

@@ -3,9 +3,12 @@
  * das Opfer zu, setzen Spurentafeln, fotografieren, befragen Zeugen, setzen das Kopfgeld aus und rücken wieder ab.
  */
 import * as THREE from 'three';
-import type { Vehicle } from '../vehicles/vehicle';
+import { Vehicle } from '../vehicles/vehicle';
 import { spawnAtStation, spawnOnRoad, type Responder } from '../traffic/responder';
 import { FBI_BLOCK } from '../world/city';
+import { BLOCK, CELL } from '../world/dims';
+import { fbiForecourt } from '../world/fbiHq';
+import { laneOffset } from '../traffic/trafficAI';
 import { FBI_SPEC, addFbiMarkings, agentLook, forensicLook } from './fbiUnits';
 import { driveRoute } from '../traffic/autodrive';
 import { roadSpotNear } from '../traffic/dispatch';
@@ -17,6 +20,28 @@ import { KNOCK_TIME, RUN_OVER_DAMAGE, thrown, underWheels } from './underWheels'
 export const ARRIVE_DELAY = 10;
 export const DRIVE_LIMIT = 45;
 export const WORK_TIME = 55;
+/** Der Spieler sieht das Ausrücken vom Vorplatz, wenn er so nah (m) am Hauptquartier ist; sonst starten die Wagen wie bisher an der Kreuzung. */
+export const FORECOURT_SEEN = 130;
+/** Die Besatzung kommt aus dem Eingang: frühestens nach so vielen Sekunden rollen die Wagen vom Stellplatz. */
+const BOARD_TIME = 2.5, ROLL = 6.5, HURRY = 3;
+/** So lange (s) darf die Heimfahrt dauern, bevor die Wagen verschwinden. */
+const HOME_LIMIT = 90;
+
+export interface OutLeg { pts: { x: number; z: number }[]; rev: number; end: number }
+/**
+ * Weg eines Wagens vom Stellplatz über Vorplatz und Tor auf die Fahrbahn Richtung Einsatzort: erst rückwärts aus der Bucht, dann über die
+ * Mittelachse durchs Tor und auf die Spur (rechts im Verkehr), `along`: Fahrtrichtung auf der Straße (±x).
+ */
+export function forecourtLeg(cx: number, cz: number, bay: 0 | 1, along: 1 | -1, late = 0): OutLeg {
+  const f = fbiForecourt(cx, cz), b = f.bays[bay], lane = laneOffset({ dx: along, dz: 0 });
+  const roadZ = f.roadZ + lane.z;
+  const pts = [
+    { x: b.x, z: b.z + 5 }, // rückwärts aus der Bucht
+    { x: cx + b.sx * 1.6, z: f.aisleZ + late * 3 }, { x: cx, z: f.gate.z - 1 }, { x: cx, z: f.gate.z + 3.5 }, // über die Mittelachse zum Tor
+    { x: cx + along * 4, z: roadZ }, { x: cx + along * 10, z: roadZ },
+  ];
+  return { pts, rev: 1, end: Math.atan2(along, 0) };
+}
 /** Ab diesem Anteil der Arbeit wird das Kopfgeld ausgesetzt. */
 export const ANNOUNCE_AT = 0.4;
 const QUESTION_TIME = 6;
@@ -47,7 +72,7 @@ export interface TaskForceEnv {
 
 type Role = 'forensics' | 'photo' | 'questioner' | 'chief';
 interface Member { h: Human; role: Role; hp: number; downT: number; car: number; stun?: number }
-export type TaskPhase = 'wait' | 'drive' | 'work' | 'return' | 'leave';
+export type TaskPhase = 'wait' | 'out' | 'drive' | 'work' | 'return' | 'leave' | 'in';
 
 export interface TaskCase {
   x: number; z: number; y: number;
@@ -76,6 +101,20 @@ const flashGeo = new THREE.SphereGeometry(0.22, 8, 6);
 const flashMat = new THREE.MeshBasicMaterial({ color: 0xffffff, transparent: true, opacity: 0.9 });
 const MARKS = [[0.9, 0.4], [-0.7, 1.2], [-1.3, -0.5], [0.5, -1.4], [1.7, -0.2]];
 
+
+/** Weg von der Straße vor dem Tor zurück auf den Stellplatz (Nase zum Gebäude). `from`: wo die Fahr-KI den Wagen abgegeben hat. */
+export function homeLeg(cx: number, cz: number, bay: 0 | 1, from: { x: number; z: number }): OutLeg {
+  const f = fbiForecourt(cx, cz), b = f.bays[bay];
+  const pts = [
+    { x: cx + (from.x >= cx ? 4 : -4), z: from.z }, { x: cx, z: f.gate.z + 3.5 }, { x: cx, z: f.gate.z - 1 }, // in die Toreinfahrt
+    { x: cx + b.sx * 1.6, z: f.aisleZ }, { x: b.x, z: b.z + 5 }, { x: b.x, z: b.z }, // über die Mittelachse in die Bucht
+  ];
+  return { pts, rev: 0, end: b.heading };
+}
+
+/** Agent zwischen Eingang und Wagen (nur Kulisse, kein Trefferziel). */
+interface Walker { h: Human; tx: number; tz: number; done: boolean }
+interface Leg { leg: OutLeg; r: Responder; speed: number; delay: number; bay: 0 | 1; walkers: Walker[]; home: 'drive' | 'roll' | 'parked' }
 
 export function createTaskForce(env: TaskForceEnv) {
   let cur: TaskCase | null = null;
@@ -113,6 +152,79 @@ export function createTaskForce(env: TaskForceEnv) {
   }
 
   /** Die Wagen rücken vom FBI-Hauptquartier aus (Kreuzung neben dem Block), nur ohne freie Ausfahrt am Tatort. */
+
+  /** Mitte des Hauptquartier-Blocks. */
+  const hq = { x: FBI_BLOCK.i * CELL + BLOCK / 2, z: FBI_BLOCK.j * CELL + BLOCK / 2 };
+  const legs = new WeakMap<TaskCase, Leg[]>();
+  /** Haupteingang (wie `addFbiHq`). */
+  const door = { x: hq.x, z: hq.z - 3 };
+
+  /** Zwei Agenten von `from` nach `to` schicken (Ein- oder Aussteigen an der Fahrerseite zur Mittelachse hin). */
+  function walkers(bay: 0 | 1, out: boolean): Walker[] {
+    const b = fbiForecourt(hq.x, hq.z).bays[bay];
+    return [-0.9, 0.9].map((dz, i) => {
+      const car = { x: b.x - b.sx * 1.7, z: b.z + dz }, from = out ? { x: door.x + b.sx * (0.4 + i * 0.7), z: door.z } : car, to = out ? car : door;
+      const h = createHuman(agentLook(0.13 + (bay * 2 + i) * 0.21));
+      h.group.position.set(from.x, env.groundHeight(from.x, from.z, 0.25), from.z);
+      env.scene.add(h.group);
+      return { h, tx: to.x, tz: to.z, done: false };
+    });
+  }
+
+  /** true, wenn alle angekommen (und damit verschwunden) sind. */
+  function stepWalkers(list: Walker[], dt: number): boolean {
+    for (const w of list) {
+      if (w.done) continue;
+      const g = w.h.group, dx = w.tx - g.position.x, dz = w.tz - g.position.z, d = Math.hypot(dx, dz), s = Math.min(d, HURRY * dt);
+      if (d < 0.2) { w.done = true; env.scene.remove(g); continue; }
+      g.rotation.y = Math.atan2(dx, dz);
+      const x = g.position.x + (dx / d) * s, z = g.position.z + (dz / d) * s;
+      g.position.set(x, env.groundHeight(x, z, 0.25), z);
+      w.h.animate(HURRY, dt);
+    }
+    return list.every((w) => w.done);
+  }
+
+  const owned = (r: Responder) => env.vehicles.includes(r.v) && !env.isPlayerCar(r.v);
+
+  /** Wagen auf die Stellplätze setzen (Ausrücken vom Vorplatz); false, wenn sie belegt sind. */
+  function stageAtForecourt(c: TaskCase): boolean {
+    const f = fbiForecourt(hq.x, hq.z), along: 1 | -1 = c.x >= hq.x ? 1 : -1, list: Leg[] = [];
+    for (let k = 0; k < 2; k++) {
+      const b = f.bays[k];
+      if (env.vehicles.some((w) => Math.hypot(w.x - b.x, w.z - b.z) < 3.5)) continue;
+      const v = new Vehicle(FBI_SPEC, b.x, b.z, b.heading);
+      v.aiControlled = true; v.disposable = false; v.careful = true;
+      v.staged = true; v.anchored = true;
+      v.group.position.y = env.groundHeight(b.x, b.z, 0.25); v.sync();
+      env.scene.add(v.group); env.vehicles.push(v);
+      addFbiMarkings(v);
+      const leg = forecourtLeg(hq.x, hq.z, k as 0 | 1, along, k);
+      const r: Responder = { v, origin: { ...leg.pts[leg.pts.length - 1] }, side: 0, stuckT: 0, reverseT: 0, leaving: false, age: 0 };
+      c.cars.push(r); list.push({ leg, r, speed: 0, delay: k * 3.5, bay: k as 0 | 1, walkers: walkers(k as 0 | 1, true), home: 'drive' }); // der zweite Wagen folgt versetzt (kreuzt sonst den ersten am Tor)
+    }
+    if (!list.length) return false;
+    legs.set(c, list);
+    return true;
+  }
+
+  /** Einen Wagen ein Stück entlang seiner Wegpunkte bewegen (ohne Fahr-KI); true am Ende. */
+  function rollOut(e: Leg, dt: number): boolean {
+    const v = e.r.v, p = e.leg.pts[0];
+    if (!p) return true;
+    e.speed = Math.min(e.leg.rev > 0 ? 3 : ROLL, e.speed + 5 * dt);
+    const dx = p.x - v.x, dz = p.z - v.z, d = Math.hypot(dx, dz), s = Math.min(d, e.speed * dt);
+    if (d > 0.05) {
+      v.x += (dx / d) * s; v.z += (dz / d) * s;
+      const want = Math.atan2(dx, dz) + (e.leg.rev > 0 ? Math.PI : 0);
+      v.heading += Math.atan2(Math.sin(want - v.heading), Math.cos(want - v.heading)) * Math.min(1, dt * 5);
+      v.vx = (dx / d) * e.speed; v.vz = (dz / d) * e.speed;
+    }
+    if (d - s < 0.3) { e.leg.pts.shift(); e.leg.rev--; if (e.leg.rev === 0) e.speed = 0; }
+    v.group.position.y = env.groundHeight(v.x, v.z, v.group.position.y);
+    v.sync();
+    return e.leg.pts.length === 0;
+  }
 
   function dispatchCars(c: TaskCase) {
     const p = env.player();
@@ -200,6 +312,7 @@ export function createTaskForce(env: TaskForceEnv) {
     if (c.witness) env.witnesses.question(c.witness, null);
     for (const m of c.crew) env.scene.remove(m.h.group);
     for (const r of c.cars) removeCar(r);
+    for (const e of legs.get(c) ?? []) for (const w of e.walkers) env.scene.remove(w.h.group);
     if (c.cordon) { env.scene.remove(c.cordon.group); c.cordon.dispose(); }
     env.scene.remove(c.props);
     env.scene.remove(flash);
@@ -224,7 +337,7 @@ export function createTaskForce(env: TaskForceEnv) {
     if (!c) return;
     c.t += dt;
     c.cordon?.update(dt);
-    const duty = c.phase === 'drive' || c.phase === 'work' || c.phase === 'return'; // Blaulicht nur im Einsatz, sonst unsichtbar dunkel hinter den Scheiben
+    const duty = c.phase === 'out' || c.phase === 'drive' || c.phase === 'work' || c.phase === 'return'; // Blaulicht nur im Einsatz, sonst unsichtbar dunkel hinter den Scheiben
     const on = Math.sin(c.t * 12) > 0;
     for (const r of c.cars) { const b = r.v.beacon; if (b) { b.red.color.setHex(!duty ? 0x0c0e12 : on ? 0xff3020 : 0x300606); b.blue.color.setHex(!duty ? 0x0c0e12 : on ? 0x050a30 : 0x3a6bff); } }
     c.cars = c.cars.filter((r) => !env.isPlayerCar(r.v) && env.vehicles.includes(r.v)); // geklaut oder weggeräumt
@@ -236,7 +349,24 @@ export function createTaskForce(env: TaskForceEnv) {
     const alive = c.crew.filter((m) => m.hp > 0 && !m.stun); // Liegende arbeiten nicht
 
     if (c.phase === 'wait') {
-      if (c.t >= ARRIVE_DELAY) { dispatchCars(c); c.phase = 'drive'; c.t = 0; }
+      if (c.t >= ARRIVE_DELAY) {
+        const seen = Math.hypot(hq.x - env.player().x, hq.z - env.player().z) < FORECOURT_SEEN;
+        if (seen && stageAtForecourt(c)) { c.phase = 'out'; c.t = 0; } else { dispatchCars(c); c.phase = 'drive'; c.t = 0; }
+      }
+    } else if (c.phase === 'out') {
+      const list = legs.get(c) ?? [];
+      if (c.t <= BOARD_TIME) for (const e of list) stepWalkers(e.walkers, dt);
+      else {
+        let done = true;
+        for (const e of list) {
+          const aboard = stepWalkers(e.walkers, dt) || c.t > 12;
+          if (owned(e.r) && (!aboard || c.t < BOARD_TIME + e.delay || !rollOut(e, dt))) done = false;
+        }
+        if (done || c.t > 40) {
+          for (const e of list) { const v = e.r.v; v.staged = false; v.anchored = false; v.heading = e.leg.end; v.sync(); }
+          c.phase = 'drive'; c.t = 0;
+        }
+      }
     } else if (c.phase === 'drive') {
       let there = true;
       c.cars.forEach((r, k) => {
@@ -270,17 +400,48 @@ export function createTaskForce(env: TaskForceEnv) {
         for (const r of c.cars) r.v.anchored = false;
         c.phase = 'leave'; c.t = 0;
       }
+    } else if (c.phase === 'leave') {
+      const p = env.player(), list = legs.get(c);
+      const far = c.cars.every((r) => Math.hypot(r.v.x - p.x, r.v.z - p.z) > 120);
+      if (!list) { // an der Kreuzung gestartet: zurück dorthin und weg
+        for (const r of c.cars) driveRoute(r.v, r, r.origin.x, r.origin.z, 4, dt, env.world, env.vehicles);
+        if (c.t > 25 || far) clear();
+      } else returnHome(c, list, dt, far && Math.hypot(hq.x - p.x, hq.z - p.z) > FORECOURT_SEEN);
     } else {
-      const p = env.player();
-      for (const r of c.cars) driveRoute(r.v, r, r.origin.x, r.origin.z, 4, dt, env.world, env.vehicles);
-      if (c.t > 25 || c.cars.every((r) => Math.hypot(r.v.x - p.x, r.v.z - p.z) > 120)) clear();
+      // Abgestellt: die Besatzung geht ins Haus, danach verschwinden die Wagen
+      const list = legs.get(c) ?? [];
+      let inside = true;
+      for (const e of list) if (!stepWalkers(e.walkers, dt)) inside = false;
+      if ((inside && c.t > 8) || c.t > 20) clear();
+    }
+  }
+
+  /** Vom Tatort zurück: bis vor das Tor mit der Fahr-KI, dann nacheinander auf die Stellplätze. `unseen`: niemand schaut zu. */
+  function returnHome(c: TaskCase, list: Leg[], dt: number, unseen: boolean) {
+    const f = fbiForecourt(hq.x, hq.z);
+    if (unseen || c.t > HOME_LIMIT) { clear(); return; }
+    const active = list.filter((e) => owned(e.r));
+    active.forEach((e, k) => {
+      const v = e.r.v;
+      if (e.home === 'drive') {
+        const d = driveRoute(v, e.r, hq.x, f.roadZ, 8 + k * 7, dt, env.world, env.vehicles);
+        if (d > 12 + k * 7 || active.some((o) => o.home === 'roll')) return;
+        e.home = 'roll'; e.speed = 0; e.leg = homeLeg(hq.x, hq.z, e.bay, v);
+        v.staged = true; v.anchored = true;
+      } else if (e.home === 'roll' && rollOut(e, dt)) {
+        e.home = 'parked'; v.heading = e.leg.end; v.vx = 0; v.vz = 0; v.sync();
+      }
+    });
+    if (active.every((e) => e.home === 'parked')) {
+      for (const e of list) e.walkers = owned(e.r) ? walkers(e.bay, false) : [];
+      c.phase = 'in'; c.t = 0;
     }
   }
 
   /** Lebende Agenten als Trefferziele. */
   function foes() {
     const c = cur;
-    if (!c || c.phase === 'leave') return [];
+    if (!c || c.phase === 'leave' || c.phase === 'in') return [];
     return c.crew.filter((m) => m.hp > 0 && m.h.group.parent).map((m) => ({
       x: m.h.group.position.x, z: m.h.group.position.z, feetY: m.h.group.position.y,
       hit: (dmg: number): 'hit' | 'killed' => {

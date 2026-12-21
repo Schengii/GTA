@@ -7,6 +7,19 @@ describe('generateChunk', () => {
     expect(generateChunk(3, -2)).toEqual(generateChunk(3, -2));
   });
 
+  it('hält den Gehstreifen vor den Ladentüren frei', () => {
+    for (let cx = -4; cx <= 4; cx++) for (let cz = -4; cz <= 4; cz++) {
+      const d = generateChunk(cx, cz);
+      for (const s of d.shops) for (const c of d.colliders) {
+        if (c.h < 0.55 || (c.y ?? 0.25) > 1.75) continue;
+        const dx = c.x - s.x, dz = c.z - s.z;
+        const side = -s.nz * dx + s.nx * dz, front = s.nx * dx + s.nz * dz;
+        expect(Math.abs(side) < 1.25 + c.r && front + c.r > 0.35 && front - c.r < 3.2,
+          `Hindernis vor ${s.kind} bei ${s.x.toFixed(0)},${s.z.toFixed(0)}`).toBe(false);
+      }
+    }
+  }, 90_000);
+
   it('unterscheidet sich zwischen Chunks', () => {
     expect(generateChunk(0, 0).buildings).not.toEqual(generateChunk(1, 0).buildings);
   });

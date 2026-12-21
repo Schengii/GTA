@@ -338,4 +338,31 @@ export const sideChapters = ({ doorOf, PIER_X, PIER_Z, PIER_LEN }: SideDeps): Ch
     ],
     outro: [{ who: 'Vinnie', text: 'Das Päckchen war schneller da als die Quittung. Ich zahle gern für Tempo.' }],
   },
+  {
+    id: 'nachtkurier', title: 'Auftrag 16: Nachtkurier', start: { ci: -2, cj: 3 }, reward: 3200,
+    intro: [
+      { who: 'Vinnie', text: 'Ein Überwachungsvideo zeigt einen Kurierwagen mit Beweisen gegen meine Leute. Hol den Wagen am Hafen ab.' },
+      { who: 'Kai', text: 'Und die Polizei?' },
+      { who: 'Vinnie', text: 'Die sucht ihn bereits. Bring den Wagen erst weg, wenn du sie abgeschüttelt hast.' },
+    ],
+    objectives: [
+      { type: 'steal', tag: 'side-night-van', spec: 'van', ci: -3, cj: 4, heat: 3, nav: true, text: 'Den Kurierwagen am Hafen übernehmen' },
+      { type: 'escape', heat: 3, nav: true, text: 'Die Polizei abschütteln' },
+      { type: 'deliver', tag: 'side-night-van', ci: 0, cj: 3, radius: 10, timeLimit: 180, nav: true, text: 'Den Kurierwagen zum sicheren Lager bringen' },
+    ],
+    outro: [{ who: 'Vinnie', text: 'Die Beweise sind weg, der Wagen taucht nie wieder auf. Gute Arbeit. Diesmal hat Tempo wirklich geholfen.' }],
+  },
+  {
+    id: 'datenabgleich', title: 'Auftrag 17: Datenabgleich', start: { x: 126.3, z: 71.4 }, reward: 1800,
+    intro: [
+      { who: 'Vinnie', text: 'Im Maklerbüro liegt ein Datenträger mit den Konten eines Kunden. Geh hinein und kopiere die Dateien.' },
+      { who: 'Vinnie', text: 'Das dauert einen Moment. Sobald das Sicherheitssystem anschlägt, bist du auf dich gestellt.' },
+    ],
+    objectives: [
+      { type: 'enter', kind: 'realtor', x: 126.3, z: 71.4, nav: true, text: 'Das Maklerbüro betreten' },
+      { type: 'hold', kind: 'realtor', x: 126.3, z: 71.4, seconds: 12, heat: 2, text: 'Daten kopieren und 12 Sekunden im Büro bleiben' },
+      { type: 'escape', heat: 2, text: 'Die Polizei abschütteln' },
+    ],
+    outro: [{ who: 'Vinnie', text: 'Die Dateien sind da und dein Name steht nirgends drin. Saubere Arbeit.' }],
+  },
 ];
