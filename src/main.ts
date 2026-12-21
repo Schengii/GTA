@@ -5,11 +5,15 @@ import { createPlayerFire } from './combat/playerFire';
 import { createFuel } from './gameplay/fuel';
 import { createHud, dialTop } from './ui/hud';
 import * as THREE from 'three';
-import { ChunkManager, sampleChunkMeshes, setLampNight, setStreetPower } from './world/chunkManager';
+import { ChunkManager, sampleChunkMeshes, setStreetPower } from './world/chunkManager';
 import { BLOCK, ROAD, PRISON_BLOCK, groundHeight, deckNear, CHUNK_SIZE } from './world/city';
 import { DEFAULT_SETTINGS, QUALITY, SETTINGS_KEY, changeSetting, parseSettings, pixelRatioFor, settingRows, type Settings } from './ui/settings';
-import { Vehicle, VEHICLE_SPECS, type VehicleSpec, collideVehicles, roadConditions, transitEvents, vehicleLightGlow } from './vehicles/vehicle';
+import { Vehicle, VEHICLE_SPECS, type VehicleSpec, collideVehicles, transitEvents } from './vehicles/vehicle';
 import { createHuman, randomLook } from './npc/human';
+import { createCine } from './gameplay/cine';
+import { createStoryRun } from './gameplay/storyRun';
+import { createMissionRun } from './gameplay/missionRun';
+import { createAtmosphere } from './render/atmosphere';
 import { TaxiJob } from './gameplay/taxi';
 import { Bullets } from './combat/bullets';
 import { Grenades } from './combat/grenades';
@@ -22,7 +26,7 @@ import { createBankAlarm, createJail, jailTime, type LockupEnv } from './gamepla
 import type { StationRuns } from './traffic/stationRuns';
 import type { createShopHoldup } from './gameplay/holdup';
 import type { createStallRunner, createVanHeistRunner } from './gameplay/holdupWiring';
-import type { RepairCrew, RepairJob } from './traffic/repairCrew';
+import { createRepairCrewShell } from './traffic/repairCrewShell';
 import { createShopCtx } from './ui/shopContext';
 import { blessedTerms, fitnessBonus } from './gameplay/wellness';
 import type { createNav } from './ui/navRoute';
@@ -40,7 +44,7 @@ import { exitSpot } from './vehicles/exitSpot';
 import { interiorStep } from './gameplay/interiorActions';
 import type * as DriveSkillMod from './gameplay/driveSkill';
 import type { DriveSkill, SkillEvent } from './gameplay/driveSkill';
-import type { DispatchService } from './traffic/dispatch';
+import { createDispatchShell } from './traffic/dispatchWiring';
 import type { JobContact } from './gameplay/phone';
 import type { PhoneKit } from './ui/phoneKit';
 import { createPlaceLabel } from './ui/placeLabel';
@@ -69,17 +73,16 @@ import type { TaxiFares } from './traffic/taxiFares';
 import type { BuildingFire } from './gameplay/buildingFire';
 import type { TrafficAI } from './traffic/trafficAI';
 import { DIRS, ROAD_CENTER, laneOffset } from './traffic/trafficAI';
-import { crownFocus, skyLook, waterTime, wetUniform, windUniform } from './render/materials';
-import { showOfferLine } from './ui/hudGoals';
+import { crownFocus, waterTime, wetUniform } from './render/materials';
 import { createSpray } from './render/spray';
-import { RANGE_PRICE, RANGE_TIME, ShootingRange } from './gameplay/shootingRange';
+import { ShootingRange } from './gameplay/shootingRange';
 import { createSceneBasics } from './render/sceneSetup';
 import { createCarLights } from './render/carLights';
 import { inCityRiver, riverBlockWater } from './world/river';
 import { CELL } from './world/dims';
 import { CURB_OFFSET, clearCurbSpot, freeParkingSpot } from './world/parking';
-import { boardingTargets, tooFarText } from './gameplay/boarding';
-import { biomeSky, desertAt, isCityChunk, terrainHeight, SEA_LEVEL, PIER_X, PIER_Z, PIER_LEN, tunnelFloorAt } from './world/terrain';
+import { boardingTargets } from './gameplay/boarding';
+import { desertAt, isCityChunk, terrainHeight, SEA_LEVEL, PIER_X, PIER_Z, PIER_LEN, tunnelFloorAt } from './world/terrain';
 import { signalState, grid as powerGrid } from './traffic/signals';
 import { createBlackout, seededRng } from './gameplay/blackout';
 import { createAmbientCrash } from './gameplay/ambientCrash';
@@ -101,7 +104,7 @@ import { KEYMAP_KEY, REBINDABLE, bindingRows, keyLabel, localizeKeys, parseBindi
 import { prefersReducedMotion, shakeFactor } from './ui/motion';
 import type { AirOps } from './gameplay/airMissionWiring';
 import { saveToState, settlePendingDeath, snapshotToSave, type GameSnapshot, type PendingDeath } from './gameplay/saveState';
-import { OUTFITS, PROPERTIES, accrueRent, buyProperty, syncVisuals, upgradeLevel, emptyHome, propertyPos } from './gameplay/home';
+import { OUTFITS, PROPERTIES, accrueRent, syncVisuals, upgradeLevel, emptyHome, propertyPos } from './gameplay/home';
 import { Pickups, emptyProgress, rollDrop, type Drop } from './gameplay/progress';
 import type { RailAudio } from './audio/railSound';
 import type { StationFixtures } from './world/stationFixtures';
@@ -115,34 +118,36 @@ import type { LotScene } from './world/lotScene';
 import type { NightScene } from './world/nightScene';
 import type { StopDecor } from './world/stopDecor';
 import type { TramPassengers } from './trains/tramPassengers';
+import { createRangeRun } from './gameplay/rangeRun';
+import { createFootWorld } from './gameplay/footWorld';
+import { createFootActions } from './gameplay/footActions';
 import { Sfx, hornGain, sirenPan, type SirenEmitter, type SirenKind } from './audio/sfx';
 const camDir = new THREE.Vector3();
 import type { TrainSystem, TrainCar, boardableCar } from './trains/train';
-import { SERVICES, STATIONS, serviceDest, railState } from './world/rail';
+import { SERVICES, STATIONS, railState } from './world/rail';
 import type { TramCar, TramSystem } from './trains/tram';
 import type { RingCar, RingLike, RingTrain } from './trains/ringTrain';
-import type { BusinessRun, Foe } from './gameplay/businessWiring';
-import type { Business, BusinessSave } from './gameplay/business';
+import type { Foe } from './gameplay/businessWiring';
+import { createBusinessShell } from './gameplay/businessShell';
 import type { PowerWorks } from './gameplay/powerWiring';
 import type { TrainPassengers } from './trains/passengers';
 import { Particles } from './render/particles';
 import { Radio } from './audio/radio';
 import { rainCover } from './render/rainCover';
-import { Lightning, Rain, Weather, overcast } from './render/weather';
+import { Lightning, Rain, Weather } from './render/weather';
 import { crowdTargets } from './gameplay/crowd';
 import { createFleet, createFlight, flightSaveSpot } from './gameplay/flightWiring';
 import type { HomeCtx, HomePage } from './ui/homeMenu';
 import { XP, addXp, levelInfo, levelOf, levelReward, maxHealthFor, ownedCapFor, perkText, priceFactor, xpForReward } from './gameplay/level';
 import { decodeVehicle, encodeVehicle, isTuned } from './gameplay/tuning';
 import { createRobberyAftermath } from './gameplay/robberyAftermath';
-import { SHOPS, type OwnedVehicle, type ShopKind, carSellValue, robberyLoot, muggingLoot } from './gameplay/shops';
+import { SHOPS, type OwnedVehicle, type ShopKind, carSellValue, robberyLoot } from './gameplay/shops';
 import { INTERIOR_Y, ROOM, CLERK_Z, clampToRoom, pushOutOfBoxes, type Interior } from './world/interiorLayout';
 import { hideSpot, type HideSpot } from './gameplay/hiding';
 import { overpassHeight } from './world/overpass';
 import { SoldCars } from './gameplay/carSale';
 import { TaxiPassenger } from './gameplay/taxiPassenger';
-import { runStoryCommands, type StoryExecEnv } from './gameplay/storyExec';
-import { StoryRunner, cellOf, cellPos, type Cmd, type Line } from './gameplay/story';
+import { StoryRunner, cellOf, cellPos } from './gameplay/story';
 import { contactSpots } from './gameplay/contacts';
 import { createPoliceEvents } from './gameplay/policeEvents';
 // Kapiteldaten als eigener Chunk (hält das Hauptbundle klein): ohne await nachgeladen, bis dahin ruht die Story (StoryRunner.ready)
@@ -169,7 +174,7 @@ import { esc, money } from './ui/html';
 import type { DutyEnv } from './gameplay/dutyWiring';
 import type { BountyRun } from './gameplay/bountyWiring';
 import type { StreetEvents } from './gameplay/streetEvents';
-import { TAXI_BONUS, TUNE_DISCOUNT, perkFree } from './gameplay/bizPerks';
+import { TUNE_DISCOUNT, perkFree } from './gameplay/bizPerks';
 import type { AirTarget } from './combat/airTarget';
 import type { AirTraffic } from './traffic/airTraffic';
 import { Aircraft, type FlightInput } from './vehicles/aircraft';
@@ -181,14 +186,14 @@ import type { AirArms } from './combat/airWeapons';
 import { wildSolid } from './traffic/wildAccess';
 import { investigationReady } from './npc/investigationDesk';
 import { airportY, baseY, fieldY } from './world/terrain';
-import { HORIZON_COLOR, createSky, createStars, sunSkyDir } from './render/sky';
+import { HORIZON_COLOR, createSky, createStars } from './render/sky';
 import type { PostFx } from './render/post';
 import { angleDelta } from './util/angle';
 import { drawHitboxes } from './combat/hitboxView';
 import { travelSpots } from './world/travelSpots';
 import { markerClock, questMarker } from './render/markerBeam';
 import { installToneCurve } from './render/toneCurve';
-import { atmosphereAt, formatClock, hourUniform, nightUniform, powerUniform, sunDirection } from './render/daynight';
+import { formatClock, nightUniform, powerUniform, sunDirection } from './render/daynight';
 
 // Start mitten auf einer Kreuzung
 const START_X = BLOCK + ROAD / 2;
@@ -432,15 +437,11 @@ const ejectedDrivers = new EjectedDrivers(scene);
 const debris = new DebrisField(scene);
 /** Bautrupp richtet umgefahrene Laternen und Ampeln wieder auf. */
 /** Bautrupp (traffic/repairCrew.ts): eigener Teil des Bundles, nach dem Start nachgeladen; Meldungen davor warten in `crewQueue`. */
-let crewSvc: RepairCrew | null = null, crewLoad: Promise<void> | null = null;
-const crewQueue: RepairJob[] = [];
-function loadCrew() {
-  return crewLoad ??= import('./traffic/repairCrew').then((m) => {
-    crewSvc = new m.RepairCrew(scene, vehicles, { spark: (x, y, z) => particles.sparks(x, y, z, 5), sound: (_k, x, z) => { const g = 1 - Math.hypot(x - player.position.x, z - player.position.z) / 60; if (g > 0.05) sfx.crash(3 * g); } });
-    for (const j of crewQueue.splice(0)) crewSvc.report(j.x, j.z, j.restore);
-  }).catch((e: unknown) => { crewLoad = null; throw e; });
-}
-void loadCrew().catch(() => {});
+const crewShell = createRepairCrewShell({
+  scene, vehicles,
+  hooks: { spark: (x, y, z) => particles.sparks(x, y, z, 5), sound: (_k, x, z) => { const g = 1 - Math.hypot(x - player.position.x, z - player.position.z) / 60; if (g > 0.05) sfx.crash(3 * g); } },
+});
+void crewShell.load().catch(() => {});
 /** Fernsehturm, Riesenrad, Leuchtturm (world/landmarks.ts, nachgeladen). */
 let landmarks = null as import('./world/landmarks').Landmarks | null;
 let landmarkT = performance.now();
@@ -452,7 +453,6 @@ const umlandReady = retryLoad(() => import('./world/umland')).then((m) => { umla
 void umlandReady.catch(() => {});
 /** Sandsturm am Ort der Kamera 0..1 (nur Wüste); die Schwaden werden beim ersten Sturm nachgeladen. */
 let dustNow = 0, dustTold = false, sandstorm = null as import('./render/sandstorm').Sandstorm | null, sandLoading = false;
-const SAND_SKY = new THREE.Color(0xc79a5e), sandTmp = new THREE.Color();
 /** Schlechte Sicht 0..1 durch Regen, Nebel oder Sandsturm. */
 const murk = () => Math.max(weather.rain, weather.fog, dustNow);
 function updateSandstorm(dt: number) {
@@ -479,46 +479,19 @@ const powerReady = retryLoad(() => import('./gameplay/powerWiring')).then((m) =>
     scene, vehicles, blackout,
     hooks: { spark: (x, y, z) => particles.sparks(x, y, z, 6), sound: (_k, x, z) => { const g = 1 - Math.hypot(x - player.position.x, z - player.position.z) / 60; if (g > 0.05) sfx.crash(3 * g); } },
     steam: (x, y, z) => particles.steam(x, y, z),
-    foot: () => (!driving && !riding && !flying && !interior && !cine && state === 'playing' ? player.position : null),
+    foot: () => (!driving && !riding && !flying && !interior && !cineCtl.current && state === 'playing' ? player.position : null),
     player: () => player.position, pressed: () => pressed.has('KeyE'), hint: (t) => { hintEl.textContent = t; }, banner,
     offense: (x, z) => { wanted.offense(2, { x, z, r: 70, heard: true }); },
     night: () => nightUniform.value > 0.5, spotted: () => wanted.atLeast(COP_MIN_HEAT), siren: (g) => sfx.horn(g), smoke: (x, y, z) => { particles.smoke(x, z, y, 0x222222); particles.emit(x + (Math.random() - 0.5) * 2, y, z + (Math.random() - 0.5) * 2, 0, 2.5, 0, 0xff8a1a, 0.9, 0.7, 1.2, 0.95); }, // Rauch und Flamme
     isPlayerCar: (v) => v === driving, ranOver, killed: (x, z) => { wanted.offense(2, { x, z, r: 60 }); onKill('ped', x, z); },
   });
 });
-const repairCrew = {
-  report: (x: number, z: number, restore: () => void) => { if (crewSvc) crewSvc.report(x, z, restore); else { crewQueue.push({ x, z, restore, age: 0 }); void loadCrew().catch(() => {}); } },
-  get jobs(): readonly RepairJob[] { return crewSvc?.jobs ?? crewQueue; },
-  get active(): RepairCrew['active'] { return crewSvc?.active ?? null; },
-  update: (dt: number, px: number, pz: number, world: ChunkManager | null) => { crewSvc?.update(dt, px, pz, world); },
-};
-/** Nachgeladen (eigener Teil des Bundles); die Hülle hält bis dahin still. */
-let dispatchSvc: DispatchService | null = null;
-const dispatch: Pick<DispatchService, 'calls' | 'active' | 'busy' | 'call' | 'release' | 'update'> = {
-  get calls() { return dispatchSvc?.calls ?? []; },
-  get active() { return dispatchSvc?.active ?? []; },
-  busy: (kind) => dispatchSvc?.busy(kind) ?? false,
-  call: (kind, px, pz) => dispatchSvc?.call(kind, px, pz) ?? false,
-  release: (v) => dispatchSvc?.release(v) ?? false,
-  update: (dt, px, pz, world) => dispatchSvc?.update(dt, px, pz, world),
-};
-const dispatchReady = retryLoad(() => import('./traffic/dispatch')).then(({ DispatchService, DISPATCH_INFO }) => { dispatchSvc = new DispatchService(scene, vehicles, {
-  arrived: (kind) => banner(`${DISPATCH_INFO[kind].name.toUpperCase()} IST DA`),
+const repairCrew = crewShell.crew;
+/** Nachgeladen (eigener Teil des Bundles, traffic/dispatchWiring.ts); die Hülle hält bis dahin still. */
+const { dispatch, ready: dispatchReady } = createDispatchShell({
+  scene, vehicles, stats, banner, money, emit: (...a) => particles.emit(...a),
   near: (v) => Math.hypot(v.x - (driving ? driving.x : player.position.x), v.z - (driving ? driving.z : player.position.z)) < 35,
-  notice: (_kind, text) => banner(text.toUpperCase()),
-  serve: (kind, dt, done) => {
-    const call = dispatch.calls.find((c) => c.kind === kind);
-    if (!call) return;
-    if (kind === 'ambulance') {
-      stats.heal(stats.maxHealth / DISPATCH_INFO.ambulance.serveTime * dt);
-      if (done) { stats.heal(stats.maxHealth); const fee = Math.min(DISPATCH_INFO.ambulance.fee, stats.money); stats.earn(-fee); banner(`VERSORGT  -${money(fee)}`); }
-    } else if (kind === 'fire') {
-      const fire = vehicles.find((v) => v.wrecked && v.burn > 0 && Math.hypot(v.x - call.r.v.x, v.z - call.r.v.z) < 90);
-      if (fire) particles.emit(call.r.v.x, 2.6, call.r.v.z, (fire.x - call.r.v.x) / 0.55, 2.2, (fire.z - call.r.v.z) / 0.55, 0xbfe6ff, 0.28, 0.55, 0.6, 0.75);
-      if (done) { for (const v of vehicles) if (v.wrecked && v.burn > 0 && Math.hypot(v.x - call.r.v.x, v.z - call.r.v.z) < 90) v.burn = Math.min(v.burn, 6); banner('BRAND GELÖSCHT'); }
-    } else if (done) banner('STREIFE: ANZEIGE AUFGENOMMEN');
-  },
-}); });
+});
 void dispatchReady.catch(() => {});
 /**
  * Wrack-Einsatz (Polizei sperrt ab, Rettung, Feuerwehr, Abschleppwagen): eigener Teil des Bundles, wird nach dem
@@ -717,7 +690,6 @@ function loadHeist() {
 void chaptersLoad.then((m) => { story.setChapters(m.CHAPTERS); side.setChapters(m.sideChapters({ doorOf: (id) => propertyPos(id).door, PIER_X, PIER_Z, PIER_LEN })); },
   (e: unknown) => { console.error(e); banner('Story nicht geladen: Seite neu laden'); });
 const storyVehicles = new Map<string, Vehicle>();
-let dialogue: { lines: Line[]; i: number } | null = null;
 const storyMarker = questMarker(0xb06bff);
 scene.add(storyMarker);
 const sideMarker = questMarker(0x2fe0c0);
@@ -1060,7 +1032,7 @@ addEventListener('resize', () => {
 });
 
 let vy = 0;
-let swimming = false, swimT = 0;
+let swimming = false;
 /** Setzt den Spieler an den nächsten trockenen Punkt Richtung Stadt. */
 function rescueFromWater() {
   if (inCityRiver(player.position.x, player.position.z)) { // Stadtfluss: ans nächste Ufer
@@ -1084,11 +1056,6 @@ function nearestVehicle(): Vehicle | null { return boardTargets().near; }
 /** Hinweis „zu weit weg“ nach F ohne erreichbaren Wagen (Restzeit in s). */
 let farHint = { text: '', t: 0 };
 
-/** Fahrpreis fürs Mitfahren im Linienbus. */
-const BUS_FARE = 3;
-/** Fahrpreis im Zug. */
-const TRAIN_FARE = 6;
-const TRAM_FARE = 2;
 /** Zeitraffer im Bus (Y halten): so viele Spielschritte je Bild. */
 const FAST_RIDE = 5;
 /** Haltender Linienbus in Reichweite zum Mitfahren. */
@@ -1169,118 +1136,28 @@ bustBlinkEl.style.cssText = 'position:fixed;inset:0;background:radial-gradient(c
 document.body.appendChild(bustBlinkEl);
 /** Verkaufte Wagen: der Käufer fährt sie weg, danach verschwinden sie. */
 const soldCars = new SoldCars(scene, vehicles);
-/** Türblatt für die Eintritts-Animation: schwingt am Ladeneingang nach außen auf. */
-const animDoor = new THREE.Group();
-const animDoorPivot = new THREE.Group();
-{
-  const leaf = new THREE.Mesh(new THREE.BoxGeometry(1.2, 2.4, 0.08), new THREE.MeshLambertMaterial({ color: 0x5a7fa6 }));
-  leaf.position.set(0.6, 1.2, 0);
-  const handle = new THREE.Mesh(new THREE.BoxGeometry(0.06, 0.06, 0.2), new THREE.MeshLambertMaterial({ color: 0xd8d8d8 }));
-  handle.position.set(1.05, 1.1, 0);
-  animDoorPivot.add(leaf, handle);
-  animDoorPivot.position.x = -0.6;
-  animDoor.add(animDoorPivot);
-  animDoor.visible = false;
-  scene.add(animDoor);
-}
-function placeAnimDoor(tx: number, tz: number) {
-  const sh = city.shopsNear(tx, tz, 1.5)[0];
-  if (!sh) { animDoor.visible = false; return; }
-  animDoor.position.set(sh.x - sh.nx * 0.82, groundHeight(sh.x, sh.z), sh.z - sh.nz * 0.82);
-  animDoor.rotation.y = Math.atan2(sh.nx, sh.nz);
-  animDoor.visible = true;
-}
-interface Cine { kind: 'car' | 'exit' | 'door' | 'fade' | 'bust' | 'fall' | 'wake'; veh?: Vehicle; t: number; dur: number; sx: number; sz: number; tx: number; tz: number; face: number; done: () => void; faded: boolean }
-let cine: Cine | null = null;
-/** Türen, die nach dem Ein- oder Aussteigen noch zufallen. */
-const closingDoors: { v: Vehicle; k: number }[] = [];
-function startCine(o: { kind: Cine['kind']; tx?: number; tz?: number; face?: number; done: () => void; veh?: Vehicle; from?: { x: number; z: number } }) {
-  if (cine) return;
-  const sx = o.from?.x ?? player.position.x, sz = o.from?.z ?? player.position.z, tx = o.tx ?? sx, tz = o.tz ?? sz;
-  const dist = Math.hypot(tx - sx, tz - sz);
-  cine = { kind: o.kind, t: 0, dur: o.kind === 'fade' ? 0.45 : o.kind === 'bust' ? 1.9 : o.kind === 'fall' ? 1.15 : o.kind === 'wake' ? 1.8 : Math.max(0.35, Math.min(0.8, dist / 4.5 + 0.2)), sx, sz, tx, tz, face: o.face ?? player.rotation.y, done: o.done, faded: false, veh: o.veh };
-  mouse.dragging = false;
-  keys.clear();
-  if (o.kind === 'door' || o.kind === 'exit') sfx.door(true); else if (o.kind === 'fade') sfx.door(false);
-  if (o.kind === 'door') placeAnimDoor(tx, tz); else animDoor.visible = false;
-  if (o.kind === 'exit') { player.position.set(sx, groundHeight(sx, sz, player.position.y + 0.5), sz); player.visible = true; }
-}
-function updateCine(dt: number) {
-  const c = cine!;
-  if (stats.health <= 0 && c.kind !== 'fall') { cine = null; fadeEl.style.opacity = '0'; return; }
-  c.t += dt;
-  hintEl.textContent = '';
-  const k = Math.min(1, c.t / c.dur), e = k * k * (3 - 2 * k);
-  if (c.kind !== 'fade') { // zum Ziel gehen
-    const walk = Math.min(1, k / 0.75);
-    player.position.x = c.sx + (c.tx - c.sx) * walk; player.position.z = c.sz + (c.tz - c.sz) * walk;
-    if (!interior) player.position.y = groundHeight(player.position.x, player.position.z, player.position.y + 0.5);
-    const mv = Math.atan2(c.tx - c.sx, c.tz - c.sz);
-    player.rotation.y += angleDelta(player.rotation.y, k < 0.75 && Math.hypot(c.tx - c.sx, c.tz - c.sz) > 0.3 ? mv : c.face) * Math.min(1, dt * 14);
-    playerHuman.animate(k < 0.75 ? 3 : 0, dt);
-    const ss = (a: number, b: number, x: number) => { const t = Math.max(0, Math.min(1, (x - a) / (b - a))); return t * t * (3 - 2 * t); };
-    if (c.kind === 'car') { // Tür auf, hineinbeugen
-      playerHuman.crouch(k > 0.6 ? (k - 0.6) / 0.4 * 0.7 : 0);
-      c.veh?.setDoor(ss(0.2, 0.55, k));
-    } else if (c.kind === 'bust') { // Festnahme: Hände hoch (Waffenarm), in die Knie, Beamte stehen rundum
-      playerHuman.handsUp(ss(0, 0.25, k)); // Hände hoch, dann auf die Knie
-      playerHuman.kneel(ss(0.35, 0.8, k));
-      bustBlinkEl.style.opacity = String(0.25 + 0.25 * Math.sin(c.t * 14));
-    } else if (c.kind === 'fall') { // Tod: bricht zusammen, bleibt liegen
-      playerHuman.fall(ss(0, 0.8, k));
-    } else if (c.kind === 'wake') { // Aufwachen nach dem Krankenhaus: liegt, richtet sich auf
-      playerHuman.fall(1 - ss(0.25, 0.95, k));
-      fadeEl.style.opacity = String(Math.max(0, 1 - k * 2.2));
-    } else if (c.kind === 'exit') { // Tür auf, aufstehen, Tür zu
-      playerHuman.crouch(0.7 * (1 - ss(0, 0.35, k)));
-      c.veh?.setDoor(k < 0.5 ? ss(0, 0.25, k) : 1 - ss(0.65, 0.95, k));
-    }
-  }
-  if (c.kind === 'door') animDoorPivot.rotation.y = -1.75 * Math.min(1, Math.max(0, (k - 0.05) / 0.4));
-  if ((c.kind === 'door' || c.kind === 'fade') && !c.faded && k > (c.kind === 'fade' ? 0.35 : 0.55)) { c.faded = true; fadeEl.style.opacity = '1'; }
-  void e;
-  if (c.t >= c.dur) {
-    cine = null;
-    animDoor.visible = false;
-    if (c.kind === 'bust') { bustBlinkEl.style.opacity = '0'; playerHuman.handsUp(0); playerHuman.kneel(0); }
-    if (c.kind === 'wake') { playerHuman.fall(0); fadeEl.style.opacity = '0'; }
-    c.done();
-    if (c.veh) { if (c.kind === 'car') closingDoors.push({ v: c.veh, k: 1 }); else c.veh.setDoor(0); }
-    playerHuman.crouch(0);
-    if (c.faded) fadeEl.style.opacity = '0'; // Überblendung wieder auf
-  }
-}
+const cineCtl = createCine({
+  scene, shopAt: (x, z) => city.shopsNear(x, z, 1.5)[0], groundHeight, player, human: () => playerHuman, health: () => stats.health,
+  interior: () => !!interior, fade: fadeEl, blink: bustBlinkEl, hint: hintEl, keys, stopDrag: () => { mouse.dragging = false; }, door: (o) => sfx.door(o),
+});
+const startCine = cineCtl.start, cancelCine = cineCtl.cancel, updateCine = cineCtl.update, updateDoors = cineCtl.updateDoors;
 
-/** Zwischenanimation abbrechen (Teleport, Tod, Menüwechsel): Überblendung und Türen zurücksetzen. */
-function cancelCine() {
-  animDoor.visible = false;
-  bustBlinkEl.style.opacity = '0'; playerHuman.handsUp(0); playerHuman.kneel(0);
-  if (cine?.kind === 'wake') playerHuman.fall(0);
-  if (cine?.veh) cine.veh.setDoor(0);
-  cine = null;
-  fadeEl.style.opacity = '0';
-  playerHuman.crouch(0);
-}
-
-function updateDoors(dt: number) {
-  for (let i = closingDoors.length - 1; i >= 0; i--) {
-    const d = closingDoors[i];
-    d.k -= dt * 4;
-    d.v.setDoor(Math.max(0, d.k));
-    if (d.k <= 0) closingDoors.splice(i, 1);
-  }
-}
+const footActions = createFootActions({
+  city, player: () => player, vehicles, stats, wanted, police, pedestrians, loadout, progress, keys, pressed, hintEl, mouse, sfx, banner, gainXp, aiming, gunDown,
+  driving: () => driving, interior: () => interior, home: () => home, trainList, findTrainCar: () => findTrainCar, trams: () => trams,
+  ringPrompt: (x, z) => (ringTrain ? ride.ringPrompt(railRiders(), x, z) : null),
+  nearestVehicle, nearestAircraft, nearestBus, boardTargets, farHint: () => farHint, setFarHint: (h) => { farHint = h; },
+  setRiding: (r) => { riding = r; }, setFlying: (a) => { flying = a; }, boardVehicle, startCine, enterShop, doorFor: (k, p) => doorFor(k, p), saveGame,
+  shopMenu: () => shopMenu, openMenu: (k) => { shopMenu = k; if (!k) renderShopMenu(); }, resetMenu: () => { homePage = 'main'; homeMsg = ''; renderShopMenu(); },
+  vans: () => vans, stalls: () => stalls, bountyRun: () => bountyRun, streetRun: () => streetRun, robbedShops: () => robbedShops,
+});
 
 function updateOnFoot(dt: number) {
   farHint.t = Math.max(0, farHint.t - dt);
   footMove(dt);
   if (interior) { footInterior(dt); return; }
   footWorld(dt);
-  const at = footTargets();
-  footStreetActions(at.door);
-  footDoorAndCuff(at.door, at.forSale);
-  footMugging(at.door);
-  footBoard(at);
+  footActions.update();
 }
 
 /** Zu Fuß: Laufen (Tasten oder Stick), Drehen, Zielen, Schwerkraft. */
@@ -1324,209 +1201,17 @@ function footInterior(dt: number) {
   }
 }
 
-/** Schießstand im Waffenladen (gameplay/shootingRange.ts): E vor der Scheibenwand startet, jeder Abzug prüft einen Strahl in Blickrichtung. */
+/** Schießstand im Waffenladen (gameplay/rangeRun.ts, Regeln in gameplay/shootingRange.ts). */
 const range = new ShootingRange();
-let rangeTrig = false;
-function updateRange(dt: number) {
-  if (!interior || interior.kind !== 'gun') { range.stop(); return; }
-  const lx = player.position.x - interior.cx, lz = player.position.z - interior.cz;
-  if (!range.active) {
-    if (shopMenu || shopHoldup?.active || lx > -3.5 || lz < -0.1 || lz > 3.7) return; // zwischen Tresen- und Türbereich an der linken Wand
-    hintEl.textContent = `E: Schießstand (${money(RANGE_PRICE)}, ${RANGE_TIME} s) · Rekord ${progress.rangeBest} Treffer`;
-    if (pressed.has('KeyE')) {
-      if (stats.money < RANGE_PRICE) banner('ZU WENIG GELD');
-      else if (loadout.current === 'grenade') banner('NIMM EINE SCHUSSWAFFE (1 BIS 6)');
-      else { stats.earn(-RANGE_PRICE); range.start(); rangeTrig = true; sfx.unlock(); banner('LEUCHTENDE SCHEIBE TREFFEN!'); }
-    }
-    return;
-  }
-  hintEl.textContent = `Schießstand · ${Math.ceil(range.time)} s · ${range.hits} Treffer · rechte Maustaste/G zielt, Klick/G schießt`;
-  const trig = triggerDown();
-  if (trig && !rangeTrig) { // Strahl aus Brusthöhe in Blickrichtung der Figur (wie zu Fuß), in Raumkoordinaten
-    const o = interior.data.group.position, ry = player.rotation.y;
-    const hit = range.shoot(player.position.x - o.x, player.position.y - o.y + 1.5, player.position.z - o.z, Math.sin(ry), 0, Math.cos(ry));
-    sfx.shot(WEAPONS[loadout.current].sound);
-    particles.flash(player.position.x + Math.sin(player.rotation.y) * 0.6, player.position.y + 1.4, player.position.z + Math.cos(player.rotation.y) * 0.6);
-    if (hit === 'hit') sfx.click();
-  }
-  rangeTrig = trig;
-  for (let i = 0; i < 3; i++) { // die leuchtende Scheibe hell, die anderen abgedunkelt
-    const t = interior.data.group.getObjectByName(`rangeTarget${i}`) as THREE.Mesh<THREE.BufferGeometry, THREE.MeshBasicMaterial> | undefined;
-    t?.material.color.setHex(i === range.lit ? 0xffffff : 0x3a3a3a);
-  }
-  if (range.update(dt)) {
-    for (let i = 0; i < 3; i++) (interior.data.group.getObjectByName(`rangeTarget${i}`) as THREE.Mesh<THREE.BufferGeometry, THREE.MeshBasicMaterial> | undefined)?.material.color.setHex(0xffffff);
-    const r = range.result(progress.rangeBest);
-    if (r.record) progress.rangeBest = r.hits;
-    stats.earn(r.pay); gainXp(r.hits * 3);
-    banner(`${r.hits} TREFFER (${r.shots} SCHÜSSE)  +${money(r.pay)}${r.record ? '  NEUER REKORD!' : ''}`);
-  }
-}
+const updateRange = createRangeRun({
+  range, interior: () => interior, busy: () => !!shopMenu || !!shopHoldup?.active, player: () => player, hintEl, pressed, progress, stats, loadout, banner, gainXp, triggerDown, sfx, particles,
+});
 
-/** Tempo (m/s), mit dem eine fertige Absperrung den Spieler hinausschiebt. */
-const CORDON_PUSH = 2.5;
-
-/** Draußen: Gebäude, Straßenmöbel und Fahrzeuge schieben den Spieler heraus; Boden, Springen, Schwimmen (nach 30 s ans Ufer gespült). */
-/** Höhe, auf der die Spielfigur zuletzt stand. */
-let footFloor = 0;
-function footWorld(dt: number) {
-  city.resolveCollisions(player.position, 0.45);
-  { // aufgebaute Absperrungen: Beamte schieben Schaulustige (auch den Spieler) sanft hinaus
-    const builds = [...rescue.incidents.map((n) => n.cordon?.build), ...police.investigations.list.map((n) => n.cordon)];
-    for (const b of builds) {
-      if (!b?.done) continue;
-      const q = b.pushOut(player.position.x, player.position.z, CORDON_PUSH * dt);
-      if (q) { player.position.x = q.x; player.position.z = q.z; }
-    }
-  }
-  for (const v of vehicles) { // Fahrzeuge sind solide
-    const dx = player.position.x - v.x, dz = player.position.z - v.z;
-    const s = Math.sin(v.heading), c = Math.cos(v.heading);
-    const lx = dx * c - dz * s, lz = dx * s + dz * c; // lokal: x = rechts/links, z = vorwärts
-    const hw = v.spec.width / 2 + 0.45, hl = v.spec.length / 2 + 0.45;
-    if (Math.abs(player.position.y - v.group.position.y) < 1.6 && Math.abs(lx) < hw && Math.abs(lz) < hl) {
-      const ox = hw - Math.abs(lx), oz = hl - Math.abs(lz);
-      let px = 0, pz = 0;
-      if (ox < oz) px = Math.sign(lx || 1) * ox; else pz = Math.sign(lz || 1) * oz;
-      player.position.x += px * c + pz * s;
-      player.position.z += -px * s + pz * c;
-    }
-  }
-  // Im Sprung hebt einen draußen nur an, was fast unter den Füßen liegt (sonst spränge man von unten durch ein Brückendeck)
-  const leap = vy > -9 && player.position.y > footFloor + 0.3 && !isCityChunk(Math.floor(player.position.x / CHUNK_SIZE), Math.floor(player.position.z / CHUNK_SIZE));
-  const terrain = groundHeight(player.position.x, player.position.z, player.position.y - (leap ? 0.9 : 0));
-  swimming = terrain < SEA_LEVEL - 0.55;
-  // Im Wasser schwimmt man an der Oberfläche (langsamer, kein Springen); wer lange schwimmt, wird ans Ufer gespült
-  const floor = swimming ? SEA_LEVEL - 0.7 : terrain;
-  if (player.position.y <= floor) { player.position.y = footFloor = floor; vy = 0; if (keys.has('Space') && !swimming && !isCrouched()) vy = 8; }
-  swimT = swimming ? swimT + dt : 0;
-  if (swimT > 30) { swimT = 0; rescueFromWater(); banner('AN LAND GESPÜLT'); }
-}
-
-/** Was in Reichweite ist (Fahrzeug, Flugzeug, Bus, Zug, Tür) und der passende Hinweis. */
-function footTargets() {
-  const near = nearestVehicle();
-  const plane = !near ? nearestAircraft() : null;
-  const bus = nearestBus();
-  const trainCar = !bus ? findTrainCar?.(trainList, player.position.x, player.position.z) ?? null : null;
-  const tramCar = !bus && !trainCar ? trams?.boardable(player.position.x, player.position.z) ?? null : null;
-  const door = city.shopNear(player.position.x, player.position.z, 1.6);
-  const forSale = door && door.kind === 'home' && door.prop && !home.properties.includes(door.prop) ? PROPERTIES[door.prop] : null;
-  hintEl.textContent = door ? (forSale ? `E: ${forSale.name} kaufen (${money(forSale.price)})` : door.kind === 'home' ? `E: ${PROPERTIES[door.prop ?? 'home']?.name ?? 'Zuhause'} betreten` : `E: ${SHOPS[door.kind].name} betreten`) : near ? `F: ${near.spec.name} einsteigen${bus === near ? ` · B: mitfahren (${money(BUS_FARE)})` : ''}` : bus ? `B: im Bus mitfahren (${money(BUS_FARE)})` : trainCar ? `B: mit dem Zug fahren (${TRAIN_FARE}) · ${trainList[trainCar.track].service.code} → ${serviceDest(trainList[trainCar.track].service, trainList[trainCar.track].dir)}` : tramCar ? `B: mit der Straßenbahn fahren (${money(TRAM_FARE)})` : '';
-  const ringStop = !door && !near && !bus && !trainCar && !tramCar && ringTrain ? ride.ringPrompt(railRiders(), player.position.x, player.position.z) : null;
-  if (ringStop) hintEl.textContent = ringStop.hint;
-  if (farHint.t > 0 && !near && !door) hintEl.textContent = farHint.text;
-  return { near, plane, bus, trainCar, tramCar, ringCar: ringStop?.car ?? null, door, forSale };
-}
-type FootTargets = ReturnType<typeof footTargets>;
-
-/** Geldautomat, Marktstand (kaufen, ausrauben) und Geld-/Schmucktransporter. */
-function footStreetActions(door: FootTargets['door']) {
-  { // Geldautomat und Geldtransporter
-    const px0 = player.position.x, pz0 = player.position.z;
-    if (!door && !interior && !shopMenu && bountyRun?.near(px0, pz0)) {
-      hintEl.textContent = 'E: Kopfgeldbüro betreten';
-      const at = bountyRun.entrance;
-      if (at && pressed.has('KeyE')) { keys.clear(); startCine({ kind: 'fade', done: () => enterShop('bounty', at.x, at.z) }); }
-    }
-    if (!door && !interior && !shopMenu && streetRun?.hint) hintEl.textContent = streetRun.hint;
-    if (shopMenu === 'bank' && !interior && !city.atmNear(px0, pz0, 3.5)) { shopMenu = null; renderShopMenu(); }
-    const atm = !door && !interior && !shopMenu ? city.atmNear(px0, pz0, 2.4) : null;
-    if (atm) {
-      hintEl.textContent = 'E: Geldautomat';
-      if (pressed.has('KeyE')) { shopMenu = 'bank'; homePage = 'main'; homeMsg = ''; keys.clear(); renderShopMenu(); }
-    }
-    const stall = !door && !atm && !interior && !shopMenu && !vans?.heist?.active ? city.stallNear(px0, pz0, 2.8) : null;
-    if (shopMenu === 'market' && (interior || !city.stallNear(px0, pz0, 4.2))) { shopMenu = null; renderShopMenu(); } // vom Stand weggegangen
-    if (stalls?.holdup.active) {
-      hintEl.textContent = stalls.holdup.phase === 'threat' ? 'Händler: Hände hoch …' : `Kasse wird geleert … ${Math.round(stalls.holdup.progress * 100)} %  (nicht wegbewegen)`;
-    } else if (stalls && stall && gunDown() && stalls.holdup.phase === 'idle') {
-      const k = `stall ${Math.round(stall.x)},${Math.round(stall.z)}`, lr = robbedShops.get(k), empty = lr !== undefined && progress.playSeconds - lr < ROBBERY_COOLDOWN;
-      hintEl.textContent = empty ? 'Die Kasse ist leer' : 'E: Stand ausrauben';
-      if (!empty && pressed.has('KeyE')) { if (stalls.startRob(stall)) sfx.unlock(); }
-    } else if (stall) {
-      hintEl.textContent = 'E: Marktstand (Obst und Gemüse)';
-      if (pressed.has('KeyE')) { shopMenu = 'market'; homePage = 'main'; homeMsg = ''; keys.clear(); renderShopMenu(); }
-    }
-    const van = vans && !door && !atm && !interior ? vehicles.find((v) => isCashVan(v.spec) && !v.wrecked && v.speed < 1.5 && !vans!.robbed.has(v) && !vans!.heist && Math.hypot(v.x - px0, v.z - pz0) < 4.5 && (v.hp < 60 || gunDown())) : undefined;
-    if (vans?.heist?.active && vans.van) {
-      hintEl.textContent = vans.heist.phase === 'surrender' ? 'Besatzung steigt aus …' : vans.nearRear(vans.van, px0, pz0) ? `Heck wird aufgebrochen … ${Math.round(vans.heist.progress * 100)} %` : 'Zum Heck des Transporters gehen';
-    } else if (van) {
-      hintEl.textContent = van.spec === JEWELVAN_SPEC ? 'E: Schmucktransporter überfallen' : 'E: Geldtransporter überfallen';
-      if (pressed.has('KeyE')) { vans?.start(van); sfx.unlock(); }
-    }
-  }
-}
-
-/** Tür (betreten, Haus kaufen) und niedergeschlagene Beamte fesseln. */
-function footDoorAndCuff(door: FootTargets['door'], forSale: FootTargets['forSale']) {
-  if (door && pressed.has('KeyE')) {
-    if (forSale) { const r = buyProperty(home, stats, door.prop!); banner(r.msg.toUpperCase()); saveGame(); }
-    else if (doorFor(door.kind, door.prop) === 'locked' || doorFor(door.kind, door.prop) === 'guarded') enterShop(door.kind, door.x, door.z, door.prop); // verschlossen: nur Hinweis
-    else startCine({ kind: 'door', tx: door.x, tz: door.z, face: Math.atan2(door.x - player.position.x, door.z - player.position.z), done: () => enterShop(door.kind, door.x, door.z, door.prop) });
-  }
-  { // Niedergeschlagenen Polizisten oder Soldaten fesseln und ausnehmen
-    const cop = !door && !driving ? police.cuffable(player.position.x, player.position.z) : null;
-    if (cop) {
-      hintEl.textContent = cop.army || cop.soldier ? 'E: Soldaten fesseln und ausnehmen' : 'E: Polizisten fesseln und ausnehmen';
-      if (pressed.has('KeyE')) { const loot = police.cuff(cop); if (loot > 0) { stats.earn(loot); wanted.atLeast(8); banner(`FESTGENOMMEN & AUSGENOMMEN  +${money(loot)}`); sfx.unlock(); } }
-    }
-  }
-}
-
-/** Überfall auf Passanten: Schusswaffe gezückt und gezielt (G), Passant in Reichweite und im Blickfeld. */
-function footMugging(door: FootTargets['door']) {
-  if (aiming() && !door && loadout.current === 'grenade' && pedestrians.peds.some((p) => p.state === 'walk' && !p.robbed && Math.hypot(p.x - player.position.x, p.z - player.position.z) < 6)) hintEl.textContent = 'Für einen Überfall eine Schusswaffe wählen (1-4)';
-  if (aiming() && loadout.current !== 'grenade' && !door) {
-    const fx = Math.sin(player.rotation.y), fz = Math.cos(player.rotation.y);
-    let target: Ped | null = null, bd = 6.5;
-    for (const p of pedestrians.peds) {
-      if (p.state !== 'walk' || p.robbed || p.angry) continue;
-      const dx = p.x - player.position.x, dz = p.z - player.position.z, d = Math.hypot(dx, dz);
-      if (d < bd && d > 0.3 && (dx * fx + dz * fz) / d > 0.6) { bd = d; target = p; }
-    }
-    if (target) {
-      hintEl.textContent = 'E: Passanten überfallen';
-      if (pressed.has('KeyE') && pedestrians.rob(target)) {
-        const loot = muggingLoot(Math.random());
-        stats.earn(loot); progress.muggings++; gainXp(XP.mugging);
-        if (wanted.offense(1.3, { x: target.x, z: target.z, r: 30 }) === 'police') wanted.atLeast(3);
-        banner(`ÜBERFALL  +${money(loot)}`);
-        sfx.unlock();
-      }
-    }
-  }
-}
-
-/** Einsteigen: Bus, Zug, Flugzeug, Fahrzeug. */
-function footBoard({ near, plane, bus, trainCar, tramCar, ringCar, door }: FootTargets) {
-  if (ringCar && pressed.has('KeyB')) {
-    if (stats.money < TRAIN_FARE) banner('FAHRKARTE $' + TRAIN_FARE + ' – ZU WENIG GELD');
-    else { stats.earn(-TRAIN_FARE); banner('FAHRKARTE -$' + TRAIN_FARE); riding = ringCar; player.visible = false; mouse.dragging = false; return; }
-  }
-  if (bus && pressed.has('KeyB')) {
-    if (stats.money < BUS_FARE) banner('FAHRSCHEIN $' + BUS_FARE + ' – ZU WENIG GELD');
-    else { stats.earn(-BUS_FARE); banner('FAHRSCHEIN -$' + BUS_FARE); riding = bus; player.visible = false; mouse.dragging = false; return; }
-  }
-  if (trainCar && pressed.has('KeyB')) {
-    if (stats.money < TRAIN_FARE) banner('FAHRKARTE $' + TRAIN_FARE + ' – ZU WENIG GELD');
-    else { stats.earn(-TRAIN_FARE); banner('FAHRKARTE -$' + TRAIN_FARE); riding = trainCar; player.visible = false; mouse.dragging = false; return; }
-  }
-  if (tramCar && pressed.has('KeyB')) {
-    if (stats.money < TRAM_FARE) banner('FAHRSCHEIN $' + TRAM_FARE + ' – ZU WENIG GELD');
-    else { stats.earn(-TRAM_FARE); banner('STRASSENBAHN -$' + TRAM_FARE); riding = tramCar; player.visible = false; mouse.dragging = false; return; }
-  }
-  if (plane && !door) hintEl.textContent = `F: ${plane.name} einsteigen`;
-  if (plane && pressed.has('KeyF') && !door) { flying = plane; player.visible = false; mouse.dragging = false; banner(plane.name.toUpperCase()); return; }
-  if (!near && !plane && !door && pressed.has('KeyF')) { // F ins Leere: sagen, welcher Wagen gemeint und wie weit er weg ist
-    const t = boardTargets();
-    if (t.close) farHint = { text: tooFarText(t.close, t.closeD), t: 2.5 };
-  }
-  if (near && pressed.has('KeyF')) {
-    const { x: ex, z: ez } = near.doorPoint(1); // an der Fahrertür (Lieferwagen und Lkw: weit vorn), Seite, auf der man auch aussteigt
-    startCine({ kind: 'car', veh: near, tx: ex, tz: ez, face: Math.atan2(near.x - ex, near.z - ez), done: () => boardVehicle(near) });
-  }
-}
+const footWorld = createFootWorld({
+  city, player: () => player, vehicles, keys, seaLevel: SEA_LEVEL, isCityChunk, chunkSize: CHUNK_SIZE, groundHeight, isCrouched, rescueFromWater, banner,
+  cordons: () => [...rescue.incidents.map((n) => n.cordon?.build), ...police.investigations.list.map((n) => n.cordon)],
+  vy: { get: () => vy, set: (v) => { vy = v; } }, swimming: { get: () => swimming, set: (v) => { swimming = v; } },
+}).update;
 
 /** Ein Zweirad wurde umgefahren: Fahrer fliegt ab, die KI lässt los, Lärm und Funken; war es der Spieler, kann die Polizei kommen. */
 function bikeKnocked(v: Vehicle) {
@@ -1647,7 +1332,7 @@ const cameraRig = createCameraRig(camera, city, vehicles);
 function updateCameraBase(dt: number) {
   mouse.tick(dt);
   if (pitch < pitchMin()) pitch += (pitchMin() - pitch) * Math.min(1, dt * 6); // nach dem Zielen sanft in den normalen Bereich
-  const dramatic = cine && (cine.kind === 'bust' || cine.kind === 'fall' || cine.kind === 'wake') ? Math.min(1, cine.t / cine.dur) : 0;
+  const cn = cineCtl.current, dramatic = cn && (cn.kind === 'bust' || cn.kind === 'fall' || cn.kind === 'wake') ? Math.min(1, cn.t / cn.dur) : 0;
   if (!riding && ride.windowView) ride.windowView = false;
   { // Innenraum des Wagens nur beim Fensterblick zeigen (trains/train.ts, `userData.interior`)
     const grp = (riding as { group?: THREE.Object3D } | null)?.group, inner = ride.windowView ? grp?.userData.interior as THREE.Object3D | undefined : undefined;
@@ -1655,7 +1340,7 @@ function updateCameraBase(dt: number) {
   }
   const r = cameraRig.update(dt, {
     window: !!riding && ride.windowView,
-    yaw, pitch, free: mouse.dragging || padLookT > 0 || mouse.lookT > 0 || carAiming(), zoom: cine?.kind === 'wake' ? 1 - dramatic : dramatic, interior, flying,
+    yaw, pitch, free: mouse.dragging || padLookT > 0 || mouse.lookT > 0 || carAiming(), zoom: cineCtl.current?.kind === 'wake' ? 1 - dramatic : dramatic, interior, flying,
     follow: driving ?? riding, driving, player, aim: aiming() || carAiming(), carAim: carAiming(), scope: scopeDeg(), crouchK,
     speedFov: driving && !carAiming() ? speedFovFor(driving.speed, prefersReducedMotion()) : 0, // Tempogefühl
   });
@@ -1999,12 +1684,12 @@ const padConnected = () => [...(navigator.getGamepads?.() ?? [])].some((g) => !!
 let padLoad: Promise<void> | null = null;
 const loadPad = () => padLoad ??= retryLoad(() => import('./ui/gamepadDom')).then((m) => { gamepad = m.createGamepad(padEnv); padEnv.onConnect(); }).catch(() => {});
 const padEnv: Parameters<typeof createGamepad>[0] = {
-  context: () => (menus.visible ? 'menu' : state === 'map' ? 'map' : state !== 'playing' ? 'menu' : shopMenu ? 'shop' : phoneKit?.menu.open ? 'phone' : dialogue ? 'dialogue' : flying ? 'air' : driving ? 'car' : 'foot'),
+  context: () => (menus.visible ? 'menu' : state === 'map' ? 'map' : state !== 'playing' ? 'menu' : shopMenu ? 'shop' : phoneKit?.menu.open ? 'phone' : storyRun.dialogue ? 'dialogue' : flying ? 'air' : driving ? 'car' : 'foot'),
   menuRoot: () => menus.el,
   paused: () => state === 'paused',
   onConnect: () => banner('CONTROLLER ERKANNT · MENÜ-TASTE ZEIGT DIE BELEGUNG'),
 };
-const weaponMenu = createWeaponMenu(loadout, document.getElementById('wmenu')!, () => state === 'playing' && !shopMenu && !dialogue && !interior && !phoneKit?.menu.open, () => state === 'playing');
+const weaponMenu = createWeaponMenu(loadout, document.getElementById('wmenu')!, () => state === 'playing' && !shopMenu && !storyRun.dialogue && !interior && !phoneKit?.menu.open, () => state === 'playing');
 
 /** Kaufkontext für Läden (ui/shopContext.ts): frisch pro Kauf, damit Level und Preisfaktor aktuell sind. */
 const shopCtx = () => createShopCtx({
@@ -2020,7 +1705,7 @@ const shopCtx = () => createShopCtx({
 
 /** Handy (Taste P): Notruf, Taxi, Wagen holen, Bank, Navi (gameplay/phone.ts, ui/phone.ts). */
 const phonePos = () => ({ x: driving ? driving.x : player.position.x, z: driving ? driving.z : player.position.z });
-const phoneBlock = (): string | null => jailer.state ? 'Dein Handy wurde einkassiert.' : cine ? 'Gerade nicht möglich.' : null;
+const phoneBlock = (): string | null => jailer.state ? 'Dein Handy wurde einkassiert.' : cineCtl.current ? 'Gerade nicht möglich.' : null;
 /** Auftrag, den ein Kontakt per SMS vergeben hat (Bonus, Hitze bei heißer Ware). */
 let smsJob: JobContact | null = null;
 const fishing = createFishing(() => Math.random());
@@ -2183,7 +1868,7 @@ function respawnPlayer(text: string, penalty: number) {
   pedestrians.cancelReports(); // telefonierende Zeugen melden nach dem Tod nichts mehr
   grenades.clear(); bullets.clear(); // nichts, was noch fliegt, zählt als neue Tat
   if (missions.fail()) { banner('MISSION GESCHEITERT'); smsJob = null; }
-  dialogue = null; showDialogue(); // ein offenes Gespräch endet mit Tod oder Haft
+  storyRun.endDialogue(); // ein offenes Gespräch endet mit Tod oder Haft
   runStory(story.fail());
   runStory(side.fail());
   runStory(heistDir?.fail() ?? []);
@@ -2323,7 +2008,7 @@ police.onHeliFire.push(shots.heliFire);
 /** Panzergranaten im Flug: schlagen nach der Flugzeit am Zielpunkt ein (Ausweichen möglich). */
 const shells: { t: number; x: number; z: number; y?: number; byPlayer?: boolean }[] = [];
 createPoliceEvents(police, {
-  cineActive: () => !!cine, testMode: () => testMode, outdoors: () => !flying && !interior && state === 'playing',
+  cineActive: () => !!cineCtl.current, testMode: () => testMode, outdoors: () => !flying && !interior && state === 'playing',
   driving: () => driving, riding: () => !!riding, inside: () => !!interior, playing: () => state === 'playing',
   player, stars: () => wanted.stars, leaveVehicle: () => { driving = null; },
   alight: () => {
@@ -2340,172 +2025,45 @@ createPoliceEvents(police, {
   earn: (n) => stats.earn(n), onKill,
 });
 
-function showDialogue() {
-  document.body.classList.toggle('talking', !!dialogue); // Ortsanzeige und Beute weichen dem Gesprächskasten
-  if (!dialogue) { dialogEl.style.display = 'none'; return; }
-  const l = dialogue.lines[dialogue.i];
-  dialogWho.textContent = l.who;
-  dialogText.textContent = l.text;
-  dialogEl.style.display = 'block';
-}
-function advanceDialogue() {
-  if (!dialogue) return;
-  dialogue.i++;
-  if (dialogue.i >= dialogue.lines.length) dialogue = null;
-  showDialogue();
-}
-// Während eines Dialogs steht die Spielfigur still (Enter/E blättert weiter); in Pause, Karte und Handy ruht er
-input.onKeyDown((e) => {
-  if (!dialogue || state !== 'playing') return;
-  if ((e.code === 'Enter' || e.code === 'KeyE') && !phoneKit?.menu.open) advanceDialogue();
-  if (e.code !== 'F3') { input.consume(e.code); }
+const storyRun = createStoryRun({
+  story, side, heist: () => heistDir, loadHeist: () => { void loadHeist().catch(() => {}); }, storyMarker, sideMarker, mapTargets, storyEl,
+  missionActive: () => missions.phase === 'active', driving: () => driving, flying: () => flying, interiorKind: () => interior ? interior.kind : null,
+  stars: () => wanted.stars, groundHeight, setQuestBusy: (b) => { questBusy = b; },
+  exec: {
+    scene, vehicles, storyVehicles,
+    reward: (amount) => { stats.earn(amount); gainXp(xpForReward(amount)); },
+    crime: (amount) => wanted.crime(amount),
+    banner: (text) => banner(text),
+    route: (x, z) => { waypoint = { x, z }; },
+    driving: () => driving,
+    dismount: (x, z) => { player.position.set(x, 0, z); player.visible = true; driving = null; },
+  },
+  ui: {
+    line: (who, text) => { dialogWho.textContent = who; dialogText.textContent = text; dialogEl.style.display = 'block'; },
+    hide: () => { dialogEl.style.display = 'none'; },
+    talking: (on) => { document.body.classList.toggle('talking', on); },
+  },
+  keys, onKeyDown: (h) => input.onKeyDown(h), consume: (c) => input.consume(c),
+  playing: () => state === 'playing', phoneOpen: () => !!phoneKit?.menu.open,
 });
+const runStory = storyRun.run, updateStory = storyRun.update;
 
-const storyExecEnv: StoryExecEnv = {
-  scene, vehicles, storyVehicles,
-  say: (lines) => { dialogue = { lines, i: 0 }; keys.clear(); showDialogue(); },
-  reward: (amount) => { stats.earn(amount); gainXp(xpForReward(amount)); },
-  crime: (amount) => wanted.crime(amount),
-  banner: (text) => banner(text),
-  route: (x, z) => { waypoint = { x, z }; },
-  driving: () => driving,
-  dismount: (x, z) => { player.position.set(x, 0, z); player.visible = true; driving = null; },
-};
-const runStory = (cmds: Cmd[]) => runStoryCommands(cmds, storyExecEnv);
-
-function updateStory(dt: number, px: number, pz: number) {
-  let drivingTag: string | null = null;
-  for (const [tag, v] of storyVehicles) if (v === driving) drivingTag = tag;
-  const base = {
-    px, pz, drivingTag, stars: wanted.stars,
-    interiorKind: interior ? interior.kind : null,
-    flying: !!flying,
-    boating: driving?.spec.kind === 'boat',
-    altitude: flying ? flying.y - groundHeight(flying.x, flying.z, flying.y) : 0,
-    wrecked: (tag: string) => !!storyVehicles.get(tag)?.wrecked,
-    tagPos: (tag: string) => { const v = storyVehicles.get(tag); return v ? { x: v.x, z: v.z } : null; },
-  };
-  const busy = (r: StoryRunner) => r.phase === 'intro' || r.phase === 'play' || r.phase === 'outro';
-  const heist = heistDir?.runner ?? null;
-  const storyBusy = busy(story), sideBusy = busy(side), heistBusy = !!heist && busy(heist);
-  questBusy = storyBusy || sideBusy || heistBusy;
-  // Hauptgeschichte, Nebenauftrag und Bankraub laufen nie gleichzeitig: ein aktiver Strang sperrt den Start der anderen
-  runStory(story.update(dt, { ...base, dialogueActive: !!dialogue || sideBusy || heistBusy }));
-  runStory(side.update(dt, { ...base, dialogueActive: !!dialogue || storyBusy || heistBusy }));
-  if (heist) runStory(heist.update(dt, { ...base, dialogueActive: !!dialogue || storyBusy || sideBusy }));
-  if (story.phase === 'done' && !heistDir) void loadHeist().catch(() => {});
-
-  const show = (marker: THREE.Object3D, r: StoryRunner, visible: boolean) => {
-    const m = r.mark;
-    marker.visible = visible && !!m;
-    if (marker.visible && m) {
-      marker.position.set(m.x, 0.2, m.z);
-      marker.scale.set(m.radius / 4, 1, m.radius / 4);
-    }
-  };
-  // Der aktive Strang zeigt Ziel und Marker; ohne aktiven Strang erscheinen beide Startmarker
-  const missionRunning = missions.phase === 'active';
-  // Nach der Hauptstory zeigt der Story-Marker die Ziele des Bankraubs
-  if (heist && story.phase === 'done') show(storyMarker, heist, !sideBusy && !missionRunning);
-  else show(storyMarker, story, !sideBusy && !heistBusy && !missionRunning);
-  show(sideMarker, side, !storyBusy && !heistBusy && !missionRunning);
-  mapTargets.length = 0;
-  if (!sideBusy && !heistBusy && !missionRunning && story.mark) mapTargets.push({ x: story.mark.x, z: story.mark.z, color: '#b06bff', label: story.mark.text });
-  if (!storyBusy && !heistBusy && !missionRunning && side.mark) mapTargets.push({ x: side.mark.x, z: side.mark.z, color: '#b06bff', label: side.mark.text });
-  if (heist?.mark && !storyBusy && !sideBusy && !missionRunning) mapTargets.push({ x: heist.mark.x, z: heist.mark.z, color: '#ffb020', label: heist.mark.text });
-  const offer = heistDir?.offer;
-  if (offer && !missionRunning) mapTargets.push({ x: offer.x, z: offer.z, color: '#ffb020', label: 'Bankraub planen' });
-  const lead = heistBusy && heist ? heist : sideBusy ? side : story.phase !== 'done' ? story : side;
-  const m = lead.mark;
-  const t = lead.hasTimer ? ` · ${Math.ceil(lead.time)} s` : '';
-  const d = m ? ` · ${Math.round(Math.hypot(m.x - px, m.z - pz))} m` : '';
-  storyEl.textContent = lead.objectiveText && !missionRunning ? lead.objectiveText + d + t : '';
-}
-
-function updateMissions(dt: number, px: number, pz: number) {
-  const rewardBefore = missions.def?.reward ?? 0;
-  const ev = missions.update(dt, px, pz, !!driving);
-  if (ev === 'start' && missions.def?.race) race.start(missions.offer, missions.def.steps, city, missions.def.offroad);
-  if (ev === 'start') { banner(missions.def!.title.toUpperCase()); if (smsJob?.heat) { wanted.atLeast(smsJob.heat); police.report(px, pz); } }
-  else if (ev === 'step') banner('WEITER!');
-  else if (ev === 'fail') { // Zeit abgelaufen: Vertragsstrafe von 5 % der Prämie, höchstens das vorhandene Geld
-    const fine = Math.min(Math.round(rewardBefore * 0.05), stats.money);
-    if (fine > 0) stats.earn(-fine);
-    banner(fine > 0 ? `ZEIT ABGELAUFEN  -${money(fine)}` : 'ZEIT ABGELAUFEN'); smsJob = null;
-  }
-  else if (ev === 'complete') {
-    let r = Math.round(missions.def!.reward * (smsJob?.bonus ?? 1));
-    const place = race.active ? race.finish() : 0;
-    if (place) r = race.reward(r, place);
-    smsJob = null;
-    stats.earn(r);
-    gainXp(xpForReward(r));
-    banner(place ? `${place}. PLATZ  +${money(r)}` : `MISSION ERFOLGREICH  +${money(r)}`);
-    if (place) progress.racesWon += place === 1 ? 1 : 0;
-  }
-  if (race.active) {
-    if (missions.phase !== 'active') race.end();
-    else for (const r of race.update(dt, city, { x: px, z: pz })) if (r.place === 1) banner('EIN GEGNER IST IM ZIEL');
-  }
-  const t = questBusy && missions.phase === 'offer' ? null : missions.target; // während Story/Nebenauftrag kein Angebotsmarker
-  marker.visible = !!t;
-  if (t && missions.phase === 'active') for (const r of missions.remaining.slice(1)) mapTargets.push({ x: r.x, z: r.z, color: '#7fdcff', label: r.label, r: 3.4 });
-  for (const rv of race.rivals) if (!rv.out && rv.place === null) mapTargets.push({ x: rv.v.x, z: rv.v.z, color: rv.v.paint === 0xe0261b ? '#ff4a3a' : '#4a7dff', label: 'Gegner', r: 3 });
-  if (t) {
-    marker.position.set(t.x, groundHeight(t.x, t.z, 50) + 0.2, t.z); // im Umland auf dem Gelände
-    marker.scale.set(t.radius / 4, 1, t.radius / 4);
-    const active = missions.phase === 'active';
-    mapTargets.push({ x: t.x, z: t.z, color: active ? '#3fd0ff' : '#ffd21f', label: t.label });
-    marker.material.color.setHex(active ? 0x3fd0ff : 0xffd21f);
-    const d = Math.round(Math.hypot(t.x - px, t.z - pz));
-    if (active && missions.def) {
-      missionEl.textContent = `${missions.def.title}: ${t.label} · ${d} m · ${Math.ceil(missions.timeLeft)} s`;
-      if (race.active) missionEl.textContent = race.countdown > 0 ? `${missions.def.title}: START IN ${Math.ceil(race.countdown)} …` : missionEl.textContent + ` · Platz ${race.place(missions.step, d)}/${race.rivals.length + 1}`;
-      if (t.needVehicle && !driving) missionEl.textContent += ' · Du musst im Auto sitzen!';
-    } else missionEl.textContent = showOfferLine(!!storyEl.textContent, d) ? `Gelber Marker: ${t.label} · ${d} m` : '';
-  } else missionEl.textContent = '';
-}
-
-/** Animation des Fahrgasts (Einsteigen, Mitfahren, Aussteigen). */
 const taxiPassenger = new TaxiPassenger(passenger, (x, z) => groundHeight(x, z));
-/** Taxi-Fahrten: laufen nur im Taxi, solange keine Story-, Neben- oder Zufallsmission aktiv ist. */
-function updateTaxi(dt: number, px: number, pz: number) {
-  const inTaxi = !!driving && driving.spec.name === 'Taxi' && !driving.wrecked;
-  if (!inTaxi) taxiDuty = false;
-  const free = inTaxi && taxiDuty && !interior && !questBusy && missions.phase !== 'active';
-  const ev = taxiJob.update(dt, { active: free, x: px, z: pz, speed: driving?.speed ?? 0, hp: driving?.hp ?? 100 });
-  if (ev?.type === 'offer') banner('TAXI: NEUER FAHRGAST');
-  else if (ev?.type === 'pickup') banner('FAHRGAST EINGESTIEGEN');
-  else if (ev?.type === 'fail') banner('FAHRGAST VERLOREN');
-  else if (ev?.type === 'done') {
-    const pay = Math.round(ev.pay * (bizRun.owns('office') ? TAXI_BONUS : 1)); // Inhaber der Taxi-Zentrale
-    stats.earn(pay + ev.tip);
-    banner(`FAHRT  +${money(pay)}${ev.tip ? `  +${money(ev.tip)} TIPP` : ''}`);
-  }
-  const t = taxiJob.target;
-  taxiMarker.visible = !!t;
-  if (ev?.type === 'done' && driving) taxiPassenger.startExit({ x: driving.x, z: driving.z, y: driving.group.position.y, heading: driving.heading });
-  if (ev?.type === 'pickup') taxiPassenger.startBoard(taxiJob.pickup.x, taxiJob.pickup.z);
-  taxiPassenger.update(dt, taxiJob.phase, driving ? { x: driving.x, z: driving.z, y: driving.group.position.y, heading: driving.heading } : null);
-  if (!t) return;
-  taxiMarker.position.set(t.x, 0.2, t.z);
-  taxiMarker.scale.set(t.radius / 4, 1, t.radius / 4);
-  if (taxiJob.phase === 'pickup') { passenger.group.position.set(t.x + 3, 0, t.z); passenger.animate(0, dt); }
-  mapTargets.push({ x: t.x, z: t.z, color: '#ff9f1a', label: t.label });
-  const d = Math.round(Math.hypot(t.x - px, t.z - pz));
-  missionEl.textContent = `Taxi: ${t.label} · ${d} m${taxiJob.phase === 'ride' ? ` · ${Math.ceil(taxiJob.timeLeft)} s` : ''}`;
-}
+const missionRun = createMissionRun({
+  missions, race, city, taxiJob, taxiPassenger, passenger, marker, taxiMarker, mapTargets, wanted, police, stats, progress, missionEl, storyEl, groundHeight,
+  driving: () => driving, interior: () => !!interior, questBusy: () => questBusy, smsJob: () => smsJob, setSmsJob: (j) => { smsJob = j; },
+  taxiDuty: () => taxiDuty, setTaxiDuty: (on) => { taxiDuty = on; }, ownsOffice: () => bizRun.owns('office'), gainXp, banner,
+});
+const updateMissions = missionRun.updateMissions, updateTaxi = missionRun.updateTaxi;
 
 // ---------------------------------------------------------------- Einsatzfahrten im Dienstwagen (J)
 /**
  * Unternehmen (gameplay/business.ts, businessWiring.ts): Kasse, Lieferengpass, Überfall auf den eigenen Laden. Nachgeladen (spart
  * rund 20 kB im Start-Bundle): bis dahin ist `bizRun` leer, ein Spielstand wartet in `bizSave`; statisch nur `import type`.
  */
-let bizImpl: BusinessRun | null = null, bizSave: unknown, bizParse: ((x: unknown) => Business) | null = null;
-const bizNone = { owned: [], earned: 0, defended: 0 } as unknown as Business;
+const bizShell = createBusinessShell();
 const bizReady = retryLoad(() => Promise.all([import('./gameplay/businessWiring'), import('./gameplay/business')])).then(([w, b]) => {
-  bizParse = (x) => b.Business.parse(x);
-  bizImpl = w.createBusiness({
+  bizShell.attach(w.createBusiness({
   scene, marker: questMarker(0x4cff8a), groundHeight: (x, z) => groundHeight(x, z, 0),
   player: () => (driving ? { x: driving.x, z: driving.z } : player.position),
   stars: () => wanted.stars, dead: () => stats.dead, canBeShot: () => !interior && !jailer.state,
@@ -2515,23 +2073,9 @@ const bizReady = retryLoad(() => Promise.all([import('./gameplay/businessWiring'
   earn: (n) => stats.earn(n), xp: (n) => gainXp(n), rnd: () => Math.random(),
   targets: mapTargets,
   goalLine: (t) => { if (missions.phase !== 'active' && !taxiJob.target) missionEl.textContent = t; },
+}), (x) => b.Business.parse(x));
 });
-  Object.assign(bizImpl.biz, bizParse(bizSave));
-});
-const bizRun = {
-  get biz(): Business { return bizImpl?.biz ?? bizNone; },
-  owns: (k: Parameters<BusinessRun['owns']>[0]) => bizImpl?.owns(k) ?? false,
-  update: (dt: number) => bizImpl?.update(dt),
-  foes: (): Foe[] => bizImpl?.foes() ?? [],
-  selfDefense: (x: number, z: number) => bizImpl?.selfDefense(x, z) ?? false,
-  mapDots: (flash: boolean): ReturnType<BusinessRun['mapDots']> => bizImpl?.mapDots(flash) ?? [],
-  overviewItems: (...a: Parameters<BusinessRun['overviewItems']>): ReturnType<BusinessRun['overviewItems']> => bizImpl?.overviewItems(...a) ?? [],
-  shopItems: (...a: Parameters<BusinessRun['shopItems']>): ReturnType<BusinessRun['shopItems']> => bizImpl?.shopItems(...a) ?? [],
-  get robbers() { return bizImpl?.robbers ?? []; },
-  /** Spielstand des Unternehmens (bis zum Nachladen der unveränderte geladene Stand). */
-  save: (): BusinessSave => (bizImpl ? bizImpl.biz.toJSON() : (bizSave as BusinessSave | undefined) ?? { owned: [], earned: 0, defended: 0 }),
-  load: (x: unknown) => { bizSave = x; if (bizImpl && bizParse) Object.assign(bizImpl.biz, bizParse(x)); },
-};
+const bizRun = bizShell.run;
 function updateBusiness(dt: number) {
   traffic.jewelChance = bizRun.owns('jewelry') ? 0.04 : 0.12;
   if (bizRun.owns('kiosk') && fuel.debt > 0) fuel.forgive(); // Inhaber tankt gratis
@@ -2639,7 +2183,6 @@ const buildingFireReady = retryLoad(() => import('./gameplay/buildingFire')).the
 const lootEl = document.getElementById('loot')!;
 let tunnelLight = 0;
 /** Grundhelligkeit in Innenräumen (dazu zwei Deckenlampen, world/interior.ts). */
-const INDOOR_LIGHT = 1.0;
 let lootT = 0, lastPx = NaN, lastPz = NaN;
 /** Gesundheit, Miete, Tunnellicht, Wasser, Strecke, Beute am Boden. */
 function updateWorldState(dt: number, px: number, pz: number) {
@@ -2830,80 +2373,13 @@ function updateGameplay(dt: number) {
 const skyUniforms = (sky.material as THREE.ShaderMaterial).uniforms;
 const placeEl = document.getElementById('place')!;
 const updatePlace = createPlaceLabel(placeEl);
-// Gebiets-Himmel: weich zur Zielstimmung blenden (Tönung, Nebelweite)
-const biomeNow = { r: 1, g: 1, b: 1, amount: 0, near: 0, far: 0 };
-const tintTmp = new THREE.Color();
-const WHITE = new THREE.Color(0xffffff);
-const BLACK = new THREE.Color(0x000000);
-const CITY_GLOW = new THREE.Color(0x443c44);
-let cityGlow = 1; // Stadtschein 0..1, weich beim Verlassen der Stadt
-const FLASH_SKY = new THREE.Color(0xd8dcff);
-function applyAtmosphere() {
-  const a = atmosphereAt(timeOfDay);
-  const r = weather.rain, f = weather.fog, d = dustNow, o = Math.max(r, f * 0.85, d * 0.6), bright = Math.max(0.12, 1 - a.night * 0.88);
-  const bs = biomeSky(camera.position.x, camera.position.z), k = 0.04;
-  biomeNow.r += (bs.color[0] - biomeNow.r) * k; biomeNow.g += (bs.color[1] - biomeNow.g) * k; biomeNow.b += (bs.color[2] - biomeNow.b) * k;
-  biomeNow.amount += (bs.amount - biomeNow.amount) * k; biomeNow.near += (bs.fogNear - biomeNow.near) * k; biomeNow.far += (bs.fogFar - biomeNow.far) * k;
-  tintTmp.setRGB(biomeNow.r * bright, biomeNow.g * bright, biomeNow.b * bright);
-  skyUniforms.top.value.copy(overcast(a.top, o, bright * 0.8)).lerp(tintTmp, biomeNow.amount * 0.5);
-  skyUniforms.mid.value.copy(overcast(a.mid, o, bright)).lerp(tintTmp, biomeNow.amount * 0.8);
-  skyUniforms.horizon.value.copy(overcast(a.horizon, o, bright)).lerp(tintTmp, biomeNow.amount);
-  if (f > 0) { skyUniforms.mid.value.lerp(skyUniforms.horizon.value, 0.8 * f); skyUniforms.top.value.lerp(skyUniforms.horizon.value, 0.65 * f); }
-  if (d > 0) { sandTmp.copy(SAND_SKY).multiplyScalar(bright * 0.85); for (const u of [skyUniforms.top, skyUniforms.mid, skyUniforms.horizon]) u.value.lerp(sandTmp, 0.88 * d); }
-  // Stadtschein: nachts hellt das Licht der Stadt den Dunst am Horizont warm auf (im Umland bleibt es dunkel)
-  cityGlow += ((inCityAt(camera.position.x, camera.position.z) ? 1 : 0) - cityGlow) * k;
-  const glow = cityGlow * a.night * powerUniform.value;
-  skyUniforms.horizon.value.lerp(CITY_GLOW, 0.6 * glow); skyUniforms.mid.value.lerp(CITY_GLOW, 0.22 * glow);
-  if (lightning.flash > 0) for (const u of [skyUniforms.top, skyUniforms.mid, skyUniforms.horizon]) u.value.lerp(FLASH_SKY, lightning.flash * 0.75);
-  (scene.background as THREE.Color).copy(skyUniforms.horizon.value);
-  fog.color.copy(skyUniforms.horizon.value);
-  roadConditions.grip = 1 - 0.38 * r - 0.22 * d; // Regen und Flugsand: rutschige Straße
-  fog.near = (130 - 90 * r + biomeNow.near * (1 - r)) * viewScale;
-  fog.far = (340 - 170 * r + biomeNow.far * (1 - r)) * viewScale;
-  const mist = Math.max(0, 1 - Math.abs(timeOfDay - 0.28) / 0.06) * (1 - r); // Morgendunst kurz nach Sonnenaufgang
-  fog.near *= 1 - 0.65 * mist; fog.far *= 1 - 0.45 * mist;
-  if (f > 0) { fog.near = THREE.MathUtils.lerp(fog.near, 5, f); fog.far = THREE.MathUtils.lerp(fog.far, 105, Math.sqrt(f)); }
-  if (d > 0) { fog.near = THREE.MathUtils.lerp(fog.near, 3, d); fog.far = THREE.MathUtils.lerp(fog.far, 80, Math.sqrt(d)); }
-  sun.color.copy(a.sun);
-  sun.intensity = interior ? 0 : a.sunIntensity * (1 - 0.65 * Math.max(r, f, d)); // Innenräume haben keine Decke als Schattenwerfer: Sonne aus
-  hemi.intensity = interior ? INDOOR_LIGHT : a.hemiIntensity * (1 - 0.2 * r) + tunnelLight + lightning.flash * 2.2;
-  // Umgebungslicht je Tageszeit (`daynight.ts`): kühle Schatten gegen warme Sonne, bei Regen grauer; Rückstrahlung vom Boden
-  hemi.color.copy(a.ambient).lerp(WHITE, 0.5 * r * (1 - a.night));
-  hemi.groundColor.copy(a.bounce);
-  if (interior) { hemi.color.setHex(0xfff4e4); hemi.groundColor.setHex(0x6a625a); } // Raumlicht, unabhängig von Tageszeit und Wetter
-  nightUniform.value = a.night; hourUniform.value = timeOfDay * 24;
-  vehicleLightGlow(interior ? 0 : Math.max(a.night, 0.7 * f, 0.7 * d)); // bei Nebel und Sandsturm mit Licht
-  setLampNight(a.night);
-  traffic.night = a.night;
-  police.night = a.night;
-  aimHeadlight(driving && !driving.wrecked && !interior ? driving : null, a.night, r);
-  { const o = OUTFITS[home.outfit] ?? OUTFITS[0]; carDetail?.update(vehicles, driving, camera.position, { shirt: o.shirt, skin: 0xf0c8a0, hair: o.hair ?? 0x2a1c12 }); }
-  carLights.update(vehicles, driving, interior ? 0 : a.night, r, camera.position.x, camera.position.z);
-  wetUniform.value += (r - wetUniform.value) * 0.004; // Nässe folgt dem Regen langsam (Boden trocknet später)
-  (stars.material as THREE.PointsMaterial).opacity = Math.max(0, a.night * 1.2 - 0.2) * Math.max(0, 1 - Math.max(r, f, d) * 2.5); // bei Regen, Nebel, Sandsturm bedeckt
-  stars.visible = (stars.material as THREE.PointsMaterial).opacity > 0.01; // spart den Zeichenaufruf tagsüber und bei Regen
-  // Sonne, Mond und Wolken im Himmel; dieselben Werte speisen die Spiegelungen der Glasfassaden
-  const sd = sunSkyDir(timeOfDay, skyUniforms.sunDir.value), sunUp = THREE.MathUtils.smoothstep(sd.y, -0.08, 0.06);
-  skyUniforms.moonDir.value.copy(sd).negate();
-  skyUniforms.moon.value = THREE.MathUtils.smoothstep(-sd.y, 0.0, 0.15) * (1 - o);
-  skyUniforms.sunColor.value.copy(a.sun).multiplyScalar(sunUp * (1 - 0.8 * Math.max(r, f, d)));
-  skyUniforms.cover.value = 0.4 + 0.6 * r - 0.4 * Math.max(f, d) * (1 - r); // in Nebel und Sand sieht man keine Wolken
-  skyUniforms.time.value = waterTime.value;
-  skyUniforms.cloudLit.value.copy(a.horizon).lerp(WHITE, 1 - a.night * 0.85).lerp(a.sun, 0.25 * (1 - a.night));
-  overcast(skyUniforms.cloudLit.value, o, bright * 0.9);
-  skyUniforms.cloudShade.value.copy(skyUniforms.cloudLit.value).multiplyScalar(0.62).lerp(skyUniforms.mid.value, 0.25);
-  if (Math.max(f, d) > 0) for (const u of [skyUniforms.cloudLit, skyUniforms.cloudShade]) u.value.lerp(skyUniforms.horizon.value, 0.95 * Math.max(f, d)); // Wolken gehen in Nebel und Sand unter
-  skyLook.top.value.copy(skyUniforms.top.value);
-  skyLook.horizon.value.copy(skyUniforms.horizon.value);
-  if (sd.y > -0.02) skyLook.sunDir.value.copy(sd); else skyLook.sunDir.value.copy(skyUniforms.moonDir.value);
-  skyLook.sunGlint.value.copy(a.sun).multiplyScalar(sd.y > -0.02 ? sunUp * (1 - r) : 0.08 * skyUniforms.moon.value);
-  windUniform.value = 0.3 - 0.2 * f + 0.6 * d + 0.55 * r + 0.25 * Math.max(0, r - 0.85) / 0.15; // Bäume wiegen sich, im Gewitter am stärksten
-  postFx?.mood(interior ? 0.3 : a.night, r);
-  postFx?.sun(sd, interior ? BLACK : skyUniforms.sunColor.value);
-  stars.position.copy(camera.position);
-  hud.clock(formatClock(timeOfDay));
-  updatePlace(driving ? driving.x : player.position.x, driving ? driving.z : player.position.z, !!interior);
-}
+const atmosphere = createAtmosphere({
+  timeOfDay: () => timeOfDay, dust: () => dustNow, interior: () => !!interior, tunnelLight: () => tunnelLight, driving: () => driving,
+  viewScale: () => viewScale, outfit: () => home.outfit, carDetail: () => carDetail, postFx: () => postFx,
+  camera, player, scene, fog, sun, hemi, weather, lightning, skyUniforms, stars, vehicles, traffic, police, carLights, aimHeadlight,
+  place: updatePlace, clock: (t) => hud.clock(t),
+});
+const applyAtmosphere = atmosphere.apply;
 
 /** Einsatzfahrzeuge mit Blaulicht im Einsatz: Verkehr gibt ihnen Vorfahrt. */
 function emergencyVehicles(): Vehicle[] {
@@ -2920,7 +2396,8 @@ function clearTrack(v: Vehicle, trackZ: number) {
 }
 
 let phoneT = 0;
-function update(dt: number) {
+/** Fahrzeuge ohne Fahrer, Verkehr, Busfahrgäste, Wild. */
+function stepTraffic(dt: number) {
   // Fahrzeuge ohne Fahrer rollen aus und kollidieren
   for (const v of vehicles) {
     if (v !== driving && !v.aiControlled && v.speed > 0.02) v.update(dt, { throttle: 0, steer: 0, handbrake: true }, city);
@@ -2956,6 +2433,10 @@ function update(dt: number) {
     ...(driving || interior ? [] : [{ x: player.position.x, z: player.position.z, speed: 1 }]),
     ...vehicles.filter((v) => v.speed > 1 && Math.hypot(v.x - player.position.x, v.z - player.position.z) < 200).map((v) => ({ x: v.x, z: v.z, speed: v.speed })),
   ]);
+}
+
+/** Stromausfall, Ampeln, Passanten, Einsatzdienste, Handy. */
+function stepCityLife(dt: number) {
   if (!settings.blackouts && blackout.out && !blackout.sabotaged) blackout.reset(); // im Menü ausgeschaltet: Strom sofort zurück
   { const bm = settings.blackouts && saveEnabled && !interior ? blackout.update(dt) : null; if (bm) banner(bm); }
   { const pw = powerGrid.out ? 0 : 1; if (powerUniform.value !== pw) { powerUniform.value = pw; setStreetPower(pw === 1); } }
@@ -2969,6 +2450,10 @@ function update(dt: number) {
   stations?.update(dt);
   if (phoneKit?.menu.open) { if (state !== 'playing' || phoneBlock() || interior) closePhone(); else { phoneT -= dt; if (phoneT <= 0) { phoneT = 0.5; phoneKit.view.render(); } } }
   updatePatient();
+}
+
+/** Entfernte Fahrzeuge aufräumen, Flugzeuge, Türen, Wracks. */
+function stepHousekeeping(dt: number) {
   // Verlassene, weit entfernte Fahrzeuge aufräumen
   for (let i = vehicles.length - 1; i >= 0; i--) {
     const v = vehicles[i];
@@ -2983,10 +2468,14 @@ function update(dt: number) {
   soldCars.update(dt, city, player.position.x, player.position.z);
   debris.update(dt);
   ejectedDrivers.update(dt, (x, z, y) => groundHeight(x, z, y));
-  if (cine) updateCine(dt); else if (flying) updateFlying(dt, flying); else if (driving) updateDriving(dt, driving); else if (riding) { if (isTrainCar(riding)) ride.train(riding); else if (isTramCar(riding)) ride.tram(riding); else if (isRingCar(riding)) ride.ring(riding); else ride.bus(riding); } else updateOnFoot(dt);
+}
+
+/** Spieler je nach Lage (Filmszene, Flug, Fahrt, Mitfahrt, zu Fuß), Tankstelle, Kontakte, Angeln. */
+function stepPlayer(dt: number) {
+  if (cineCtl.current) updateCine(dt); else if (flying) updateFlying(dt, flying); else if (driving) updateDriving(dt, driving); else if (riding) { if (isTrainCar(riding)) ride.train(riding); else if (isTramCar(riding)) ride.tram(riding); else if (isRingCar(riding)) ride.ring(riding); else ride.bus(riding); } else updateOnFoot(dt);
   updateFuelStation();
   updateContacts(dt);
-  heistDir?.update(dt, player.position.x, player.position.z, pressed.has('KeyE'), !driving && !interior && !riding && !flying && !dialogue && !shopMenu);
+  heistDir?.update(dt, player.position.x, player.position.z, pressed.has('KeyE'), !driving && !interior && !riding && !flying && !storyRun.dialogue && !shopMenu);
   if (fishing.state !== 'idle') {
     if (driving || interior || riding || flying) fishing.cancel();
     else {
@@ -2998,6 +2487,10 @@ function update(dt: number) {
       if (fh) hintEl.textContent = fh;
     }
   }
+}
+
+/** Haft, Überfälle, Nachspiel, Panzergranaten. */
+function stepIncidents(dt: number) {
   jailer.update(dt);
   jailGuardWalk(dt);
   bankAlarm.update(dt);
@@ -3008,8 +2501,12 @@ function update(dt: number) {
   stalls?.updateHoldup(dt, player.position.x, player.position.z, !interior && !driving);
   shopHoldup?.update(dt, !!interior && player.position.z - interior.cz < CLERK_Z + 4.2);
   aftermath.update(dt, player.position.x, player.position.z, !interior);
-  if (state === 'playing' && pressed.has('KeyK') && !cine) refuelHelp();
+  if (state === 'playing' && pressed.has('KeyK') && !cineCtl.current) refuelHelp();
   for (let i = shells.length - 1; i >= 0; i--) { const s = shells[i]; s.t -= dt; if (s.t <= 0) { explodeGrenade(s.x, s.y ?? 0.4, s.z, !!s.byPlayer); shells.splice(i, 1); } }
+}
+
+/** Züge, Straßenbahn, Bahn-Szenen und Zugkollisionen. */
+function stepRail(dt: number) {
   // Zug: fährt nach Fahrplan, Schranken, Kollision mit Fahrzeugen und der Spielfigur zu Fuß
   for (const t of trainList) {
     if (t.manual && !(riding && isTrainCar(riding) && riding.track === t.track)) t.releaseManual();
@@ -3042,16 +2539,27 @@ function update(dt: number) {
     ringTrain?.collide(vehicles, foot, trainHit); // Abstecherzug auf der Bodenstrecke (Gleis 2)
     if (foot) player.position.z = foot.z;
   }
+}
+
+/** Fahrzeugkollisionen, umgefahrene Zweiräder. */
+function stepCollisions() {
   for (let i = 0; i < vehicles.length; i++) {
     for (let j = i + 1; j < vehicles.length; j++) collideVehicles(vehicles[i], vehicles[j], driving);
   }
   for (const v of vehicles) if (v.knocked) bikeKnocked(v);
   if (lastDriven && lastDriven !== driving && !lastDriven.aiControlled) lastDriven.dropRider(); // abgestellt: niemand bleibt sitzen
+}
 
+/** Spielregeln und Tacho. */
+function stepGameplay(dt: number) {
   updateGameplay(dt);
   radio.setActive(!!driving);
   radioEl.style.opacity = driving ? '1' : '0';
   hud.drive(driving && { kmh: Math.abs(driving.forwardSpeed) * 3.6, top: dialTop(driving.spec.maxSpeed), gear: gearLabel(driving), rpm: driving.gearbox?.rpm ?? 0, fuel: driving.fuel });
+}
+
+/** Welt um den Spieler nachziehen, Wasser, Wetter. */
+function stepWorld(dt: number) {
   city.update(player.position.x, player.position.z);
   bridgeArches.update(player.position.x, player.position.z);
   updateSiteDecor(player.position.x, player.position.z, dt);
@@ -3060,6 +2568,10 @@ function update(dt: number) {
   water.position.set(Math.round(player.position.x / 62) * 62, SEA_LEVEL, Math.round(player.position.z / 62) * 62);
   waterTime.value += dt;
   weather.update(dt);
+}
+
+/** Stadtleben nach Tageszeit, Gewitter, Regen, Sandsturm, Gischt. */
+function stepWeather(dt: number) {
   crowdT -= dt;
   if (crowdT <= 0) { // Stadtleben: Passanten und Verkehr nach Tageszeit, Regen und Stadtteil
     crowdT = 1;
@@ -3073,6 +2585,10 @@ function update(dt: number) {
   if (interior) rain.mesh.visible = false;
   updateSandstorm(dt);
   spray.update(dt, interior ? [] : vehicles, wetUniform.value, (x, z) => groundHeight(x, z), camera.position.x, camera.position.z); // Gischt hinter Autos auf nasser Straße
+}
+
+/** Tageszeit, Licht, Kamera. */
+function stepSky(dt: number) {
   timeOfDay = (timeOfDay + dt / DAY_SECONDS) % 1;
   if (import.meta.env.DEV && pressed.has('KeyT')) timeOfDay = (timeOfDay + 1 / 24) % 1; // Entwicklertaste
   applyAtmosphere();
@@ -3082,6 +2598,20 @@ function update(dt: number) {
   sun.target.updateMatrixWorld();
   updateCamera(dt);
   sky.position.copy(camera.position);
+}
+
+function update(dt: number) {
+  stepTraffic(dt);
+  stepCityLife(dt);
+  stepHousekeeping(dt);
+  stepPlayer(dt);
+  stepIncidents(dt);
+  stepRail(dt);
+  stepCollisions();
+  stepGameplay(dt);
+  stepWorld(dt);
+  stepWeather(dt);
+  stepSky(dt);
   pressed.clear();
 }
 
@@ -3104,7 +2634,7 @@ function saveGame(): boolean {
 }
 /** Tod oder Festnahme, deren Folgen noch ausstehen (Todesbildschirm, Sturz, Festnahme-Animation): Neuladen darf sie nicht umgehen. */
 function pendingDeath(): PendingDeath | null {
-  const d = deathInfo ?? (cine?.kind === 'bust' ? { text: 'FESTGENOMMEN', penalty: BUST_PENALTY } : stats.dead ? { text: 'GESTORBEN', penalty: DEATH_PENALTY } : null);
+  const d = deathInfo ?? (cineCtl.current?.kind === 'bust' ? { text: 'FESTGENOMMEN', penalty: BUST_PENALTY } : stats.dead ? { text: 'GESTORBEN', penalty: DEATH_PENALTY } : null);
   if (!d) return null;
   const busted = d.text === 'FESTGENOMMEN';
   return { busted, ...lossTerms(busted, d.penalty), keep: PENALTY_KEEP, spot: busted ? PRISON_DOOR : wakeSpot(), maxHealth: stats.maxHealth, jail: jailTime(wanted.stars) };
@@ -3281,8 +2811,8 @@ let bailOffer: number | null = null;
 let deathFallDone = false;
 function triggerDeath(text: string, penalty: number) {
   if (state !== 'playing') return;
-  if (cine?.kind === 'fall') return; // Zusammenbruch läuft noch
-  if (!testMode && !deathFallDone && text !== 'FESTGENOMMEN' && !cine && !driving && !riding && !flying && !interior) {
+  if (cineCtl.current?.kind === 'fall') return; // Zusammenbruch läuft noch
+  if (!testMode && !deathFallDone && text !== 'FESTGENOMMEN' && !cineCtl.current && !driving && !riding && !flying && !interior) {
     startCine({ kind: 'fall', done: () => { deathFallDone = true; triggerDeath(text, penalty); deathFallDone = false; } });
     return;
   }
