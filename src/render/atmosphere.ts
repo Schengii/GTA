@@ -1,0 +1,132 @@
+/** Himmel, Nebel, Licht und Wetterwirkung je Frame (aus `main.ts` ausgelagert). */
+import * as THREE from 'three';
+import { atmosphereAt, formatClock, hourUniform, nightUniform, powerUniform } from './daynight';
+import { sunSkyDir } from './sky';
+import { overcast } from './weather';
+import type { Lightning, Weather } from './weather';
+import { skyLook, waterTime, wetUniform, windUniform } from './materials';
+import { vehicleLightGlow, roadConditions } from '../vehicles/vehicle';
+import type { Vehicle } from '../vehicles/vehicle';
+import type { CarDetail } from '../vehicles/carDetail';
+import type { PostFx } from './post';
+import { OUTFITS } from '../gameplay/home';
+import { biomeSky, isCityChunk } from '../world/terrain';
+import { CHUNK_SIZE } from '../world/city';
+import { setLampNight } from '../world/chunkManager';
+
+const SAND_SKY = new THREE.Color(0xc79a5e);
+const WHITE = new THREE.Color(0xffffff);
+const BLACK = new THREE.Color(0x000000);
+const CITY_GLOW = new THREE.Color(0x443c44);
+const FLASH_SKY = new THREE.Color(0xd8dcff);
+/** Innenräume: feste Raumhelligkeit. */
+const INDOOR_LIGHT = 1.0;
+const inCityAt = (x: number, z: number) => isCityChunk(Math.floor(x / CHUNK_SIZE), Math.floor(z / CHUNK_SIZE));
+
+export interface AtmosphereEnv {
+  timeOfDay(): number;
+  /** Sandsturm 0..1 an der Kamera. */
+  dust(): number;
+  interior(): boolean;
+  tunnelLight(): number;
+  driving(): Vehicle | null;
+  viewScale(): number;
+  outfit(): number;
+  carDetail(): CarDetail | null;
+  postFx(): PostFx | null;
+  camera: THREE.Camera;
+  player: THREE.Object3D;
+  scene: THREE.Scene;
+  fog: THREE.Fog;
+  sun: THREE.DirectionalLight;
+  hemi: THREE.HemisphereLight;
+  weather: Weather;
+  lightning: Lightning;
+  skyUniforms: Record<string, THREE.IUniform>;
+  stars: THREE.Points;
+  vehicles: readonly Vehicle[];
+  traffic: { night: number };
+  police: { night: number };
+  carLights: { update(vehicles: readonly Vehicle[], driving: Vehicle | null, night: number, rain: number, x: number, z: number): void };
+  aimHeadlight(v: Vehicle | null, night: number, rain: number): void;
+  place(x: number, z: number, interior: boolean): void;
+  clock(text: string): void;
+}
+
+export function createAtmosphere(env: AtmosphereEnv) {
+  const { camera, scene, fog, sun, hemi, weather, lightning, skyUniforms, stars, vehicles, traffic, police, carLights, aimHeadlight } = env;
+  // Gebiets-Himmel: weich zur Zielstimmung blenden (Tönung, Nebelweite)
+  const biomeNow = { r: 1, g: 1, b: 1, amount: 0, near: 0, far: 0 };
+  const tintTmp = new THREE.Color();
+  const sandTmp = new THREE.Color();
+  let cityGlow = 1; // Stadtschein 0..1, weich beim Verlassen der Stadt
+  function apply() {
+      const timeOfDay = env.timeOfDay(), dustNow = env.dust(), interior = env.interior(), tunnelLight = env.tunnelLight(), driving = env.driving(), viewScale = env.viewScale();
+    const a = atmosphereAt(timeOfDay);
+    const r = weather.rain, f = weather.fog, d = dustNow, o = Math.max(r, f * 0.85, d * 0.6), bright = Math.max(0.12, 1 - a.night * 0.88);
+    const bs = biomeSky(camera.position.x, camera.position.z), k = 0.04;
+    biomeNow.r += (bs.color[0] - biomeNow.r) * k; biomeNow.g += (bs.color[1] - biomeNow.g) * k; biomeNow.b += (bs.color[2] - biomeNow.b) * k;
+    biomeNow.amount += (bs.amount - biomeNow.amount) * k; biomeNow.near += (bs.fogNear - biomeNow.near) * k; biomeNow.far += (bs.fogFar - biomeNow.far) * k;
+    tintTmp.setRGB(biomeNow.r * bright, biomeNow.g * bright, biomeNow.b * bright);
+    skyUniforms.top.value.copy(overcast(a.top, o, bright * 0.8)).lerp(tintTmp, biomeNow.amount * 0.5);
+    skyUniforms.mid.value.copy(overcast(a.mid, o, bright)).lerp(tintTmp, biomeNow.amount * 0.8);
+    skyUniforms.horizon.value.copy(overcast(a.horizon, o, bright)).lerp(tintTmp, biomeNow.amount);
+    if (f > 0) { skyUniforms.mid.value.lerp(skyUniforms.horizon.value, 0.8 * f); skyUniforms.top.value.lerp(skyUniforms.horizon.value, 0.65 * f); }
+    if (d > 0) { sandTmp.copy(SAND_SKY).multiplyScalar(bright * 0.85); for (const u of [skyUniforms.top, skyUniforms.mid, skyUniforms.horizon]) u.value.lerp(sandTmp, 0.88 * d); }
+    // Stadtschein: nachts hellt das Licht der Stadt den Dunst am Horizont warm auf (im Umland bleibt es dunkel)
+    cityGlow += ((inCityAt(camera.position.x, camera.position.z) ? 1 : 0) - cityGlow) * k;
+    const glow = cityGlow * a.night * powerUniform.value;
+    skyUniforms.horizon.value.lerp(CITY_GLOW, 0.6 * glow); skyUniforms.mid.value.lerp(CITY_GLOW, 0.22 * glow);
+    if (lightning.flash > 0) for (const u of [skyUniforms.top, skyUniforms.mid, skyUniforms.horizon]) u.value.lerp(FLASH_SKY, lightning.flash * 0.75);
+    (scene.background as THREE.Color).copy(skyUniforms.horizon.value);
+    fog.color.copy(skyUniforms.horizon.value);
+    roadConditions.grip = 1 - 0.38 * r - 0.22 * d; // Regen und Flugsand: rutschige Straße
+    fog.near = (130 - 90 * r + biomeNow.near * (1 - r)) * viewScale;
+    fog.far = (340 - 170 * r + biomeNow.far * (1 - r)) * viewScale;
+    const mist = Math.max(0, 1 - Math.abs(timeOfDay - 0.28) / 0.06) * (1 - r); // Morgendunst kurz nach Sonnenaufgang
+    fog.near *= 1 - 0.65 * mist; fog.far *= 1 - 0.45 * mist;
+    if (f > 0) { fog.near = THREE.MathUtils.lerp(fog.near, 5, f); fog.far = THREE.MathUtils.lerp(fog.far, 105, Math.sqrt(f)); }
+    if (d > 0) { fog.near = THREE.MathUtils.lerp(fog.near, 3, d); fog.far = THREE.MathUtils.lerp(fog.far, 80, Math.sqrt(d)); }
+    sun.color.copy(a.sun);
+    sun.intensity = interior ? 0 : a.sunIntensity * (1 - 0.65 * Math.max(r, f, d)); // Innenräume haben keine Decke als Schattenwerfer: Sonne aus
+    hemi.intensity = interior ? INDOOR_LIGHT : a.hemiIntensity * (1 - 0.2 * r) + tunnelLight + lightning.flash * 2.2;
+    // Umgebungslicht je Tageszeit (`daynight.ts`): kühle Schatten gegen warme Sonne, bei Regen grauer; Rückstrahlung vom Boden
+    hemi.color.copy(a.ambient).lerp(WHITE, 0.5 * r * (1 - a.night));
+    hemi.groundColor.copy(a.bounce);
+    if (interior) { hemi.color.setHex(0xfff4e4); hemi.groundColor.setHex(0x6a625a); } // Raumlicht, unabhängig von Tageszeit und Wetter
+    nightUniform.value = a.night; hourUniform.value = timeOfDay * 24;
+    vehicleLightGlow(interior ? 0 : Math.max(a.night, 0.7 * f, 0.7 * d)); // bei Nebel und Sandsturm mit Licht
+    setLampNight(a.night);
+    traffic.night = a.night;
+    police.night = a.night;
+    aimHeadlight(driving && !driving.wrecked && !interior ? driving : null, a.night, r);
+    { const o = OUTFITS[env.outfit()] ?? OUTFITS[0]; env.carDetail()?.update(vehicles, driving, camera.position, { shirt: o.shirt, skin: 0xf0c8a0, hair: o.hair ?? 0x2a1c12 }); }
+    carLights.update(vehicles, driving, interior ? 0 : a.night, r, camera.position.x, camera.position.z);
+    wetUniform.value += (r - wetUniform.value) * 0.004; // Nässe folgt dem Regen langsam (Boden trocknet später)
+    (stars.material as THREE.PointsMaterial).opacity = Math.max(0, a.night * 1.2 - 0.2) * Math.max(0, 1 - Math.max(r, f, d) * 2.5); // bei Regen, Nebel, Sandsturm bedeckt
+    stars.visible = (stars.material as THREE.PointsMaterial).opacity > 0.01; // spart den Zeichenaufruf tagsüber und bei Regen
+    // Sonne, Mond und Wolken im Himmel; dieselben Werte speisen die Spiegelungen der Glasfassaden
+    const sd = sunSkyDir(timeOfDay, skyUniforms.sunDir.value), sunUp = THREE.MathUtils.smoothstep(sd.y, -0.08, 0.06);
+    skyUniforms.moonDir.value.copy(sd).negate();
+    skyUniforms.moon.value = THREE.MathUtils.smoothstep(-sd.y, 0.0, 0.15) * (1 - o);
+    skyUniforms.sunColor.value.copy(a.sun).multiplyScalar(sunUp * (1 - 0.8 * Math.max(r, f, d)));
+    skyUniforms.cover.value = 0.4 + 0.6 * r - 0.4 * Math.max(f, d) * (1 - r); // in Nebel und Sand sieht man keine Wolken
+    skyUniforms.time.value = waterTime.value;
+    skyUniforms.cloudLit.value.copy(a.horizon).lerp(WHITE, 1 - a.night * 0.85).lerp(a.sun, 0.25 * (1 - a.night));
+    overcast(skyUniforms.cloudLit.value, o, bright * 0.9);
+    skyUniforms.cloudShade.value.copy(skyUniforms.cloudLit.value).multiplyScalar(0.62).lerp(skyUniforms.mid.value, 0.25);
+    if (Math.max(f, d) > 0) for (const u of [skyUniforms.cloudLit, skyUniforms.cloudShade]) u.value.lerp(skyUniforms.horizon.value, 0.95 * Math.max(f, d)); // Wolken gehen in Nebel und Sand unter
+    skyLook.top.value.copy(skyUniforms.top.value);
+    skyLook.horizon.value.copy(skyUniforms.horizon.value);
+    if (sd.y > -0.02) skyLook.sunDir.value.copy(sd); else skyLook.sunDir.value.copy(skyUniforms.moonDir.value);
+    skyLook.sunGlint.value.copy(a.sun).multiplyScalar(sd.y > -0.02 ? sunUp * (1 - r) : 0.08 * skyUniforms.moon.value);
+    windUniform.value = 0.3 - 0.2 * f + 0.6 * d + 0.55 * r + 0.25 * Math.max(0, r - 0.85) / 0.15; // Bäume wiegen sich, im Gewitter am stärksten
+    env.postFx()?.mood(interior ? 0.3 : a.night, r);
+    env.postFx()?.sun(sd, interior ? BLACK : skyUniforms.sunColor.value);
+    stars.position.copy(camera.position);
+    env.clock(formatClock(timeOfDay));
+    env.place(driving ? driving.x : env.player.position.x, driving ? driving.z : env.player.position.z, interior);
+  }
+
+  return { apply };
+}

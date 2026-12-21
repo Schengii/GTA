@@ -1,0 +1,66 @@
+import { describe, expect, it, vi } from 'vitest';
+import * as THREE from 'three';
+import { createAtmosphere, type AtmosphereEnv } from './atmosphere';
+import { Lightning, Weather } from './weather';
+import { nightUniform } from './daynight';
+import { roadConditions } from '../vehicles/vehicle';
+
+function setup(over: Partial<AtmosphereEnv> & { time?: number } = {}) {
+  const col = () => ({ value: new THREE.Color() });
+  const skyUniforms: Record<string, THREE.IUniform> = {
+    top: col(), mid: col(), horizon: col(), sunColor: col(), cloudLit: col(), cloudShade: col(),
+    sunDir: { value: new THREE.Vector3() }, moonDir: { value: new THREE.Vector3() }, moon: { value: 0 }, cover: { value: 0 }, time: { value: 0 },
+  };
+  const scene = new THREE.Scene();
+  scene.background = new THREE.Color();
+  const weather = new Weather();
+  const env: AtmosphereEnv = {
+    timeOfDay: () => over.time ?? 0.5, dust: () => 0, interior: () => false, tunnelLight: () => 0, driving: () => null, viewScale: () => 1, outfit: () => 0,
+    carDetail: () => null, postFx: () => null, camera: new THREE.PerspectiveCamera(), player: new THREE.Object3D(), scene,
+    fog: new THREE.Fog(0, 130, 340), sun: new THREE.DirectionalLight(), hemi: new THREE.HemisphereLight(), weather, lightning: new Lightning(), skyUniforms,
+    stars: new THREE.Points(new THREE.BufferGeometry(), new THREE.PointsMaterial()), vehicles: [], traffic: { night: -1 }, police: { night: -1 },
+    carLights: { update: vi.fn() }, aimHeadlight: vi.fn(), place: vi.fn(), clock: vi.fn(), ...over,
+  };
+  return { env, weather, atm: createAtmosphere(env) };
+}
+
+describe('Atmosphäre', () => {
+  it('Mittag ist hell, Nacht dunkel, Verkehr und Polizei bekommen die Nacht', () => {
+    const day = setup({ time: 0.5 });
+    day.atm.apply();
+    expect(day.env.traffic.night).toBeLessThan(0.1);
+    expect(day.env.stars.visible).toBe(false);
+    const night = setup({ time: 0 });
+    night.atm.apply();
+    expect(night.env.traffic.night).toBeGreaterThan(0.8);
+    expect(night.env.police.night).toBe(night.env.traffic.night);
+    expect(night.env.stars.visible).toBe(true);
+    expect(night.env.sun.intensity).toBeLessThan(day.env.sun.intensity);
+    expect(nightUniform.value).toBeGreaterThan(0.8);
+    expect(day.env.clock).toHaveBeenCalledWith('12:00');
+  });
+
+  it('Regen verkürzt die Sicht und macht die Straße rutschig', () => {
+    const dry = setup(); dry.atm.apply();
+    const wet = setup(); wet.weather.rain = 1; wet.atm.apply();
+    expect(wet.env.fog.far).toBeLessThan(dry.env.fog.far);
+    expect(roadConditions.grip).toBeCloseTo(0.62, 2);
+    dry.atm.apply();
+    expect(roadConditions.grip).toBe(1);
+  });
+
+  it('Innenraum: Sonne aus, Raumlicht', () => {
+    const t = setup({ interior: () => true });
+    t.atm.apply();
+    expect(t.env.sun.intensity).toBe(0);
+    expect(t.env.hemi.intensity).toBe(1);
+    expect(t.env.place).toHaveBeenCalledWith(0, 0, true);
+  });
+
+  it('Sandsturm zieht den Nebel eng', () => {
+    const t = setup({ dust: () => 1 });
+    t.atm.apply();
+    expect(t.env.fog.far).toBeLessThan(90);
+    expect(roadConditions.grip).toBeCloseTo(0.78, 2);
+  });
+});
