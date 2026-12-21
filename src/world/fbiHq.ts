@@ -9,7 +9,7 @@ const SIDEWALK_H = 0.25;
  * stehen im Norden, der Eingang mit Vordach und Schild liegt in der Mitte der Südfront. Schilder lesen sich von der Straße aus
  * (Südfront `ry: 0`, Ost `π/2`, West `−π/2`, wie bei der Polizeiwache).
  */
-export const FBI = { podiumW: 38, podiumD: 12, podiumH: 9, towerW: 22, towerD: 10, towerH: 24, fence: 21.5, gate: 6.4 } as const;
+export const FBI = { podiumW: 44, podiumD: 16, podiumH: 12, towerW: 28, towerD: 14, towerH: 54, fence: 22.5, gate: 6.4 } as const;
 
 export function addFbiHq(data: ChunkData, cx: number, cz: number) {
   const H = SIDEWALK_H, G = 0x1d2128, GLASS = 0x2c3947;
@@ -20,21 +20,21 @@ export function addFbiHq(data: ChunkData, cx: number, cz: number) {
 
   // Baukörper: Podium und Turm
   data.buildings.push({ x: cx, z: pz, w: FBI.podiumW, d: FBI.podiumD, h: FBI.podiumH, color: 0x4b5560, row: true });
-  data.buildings.push({ x: cx, z: pz - 1, w: FBI.towerW, d: FBI.towerD, h: FBI.towerH + FBI.podiumH, color: GLASS, row: true });
+  data.buildings.push({ x: cx, z: pz + 0.5, w: FBI.towerW, d: FBI.towerD, h: FBI.towerH + FBI.podiumH, color: GLASS, row: true }); // Mitte so gewählt, dass der Fassadenshader Glas statt Klinker wählt (houseSeed)
   TR(cx, H, pz, FBI.podiumW + 0.3, 0.8, FBI.podiumD + 0.3, G);
   TR(cx, H + FBI.podiumH - 0.5, pz, FBI.podiumW + 0.5, 0.5, FBI.podiumD + 0.5, G);
-  TR(cx, H + FBI.podiumH + FBI.towerH - 0.5, pz - 1, FBI.towerW + 0.5, 0.5, FBI.towerD + 0.5, G);
+  TR(cx, H + FBI.podiumH + FBI.towerH - 0.5, pz + 0.5, FBI.towerW + 0.5, 0.5, FBI.towerD + 0.5, G);
   const top = H + FBI.podiumH + FBI.towerH;
-  TR(cx + 5, top, pz - 1, 0.6, 14, 0.6, 0x3a414b); // Funkmast
-  data.glows.push({ x: cx + 5, y: top + 14.2, z: pz - 1, w: 0.5, h: 0.5, d: 0.5, color: 0xff3020 });
-  for (const sx of [-1, 1]) TR(cx + sx * 7, top, pz - 1, 2.4, 1.6, 2.4, 0x3a414b); // Lüfterkästen
+  TR(cx + 6, top, pz + 0.5, 0.7, 22, 0.7, 0x3a414b); // Funkmast
+  data.glows.push({ x: cx + 6, y: top + 22.2, z: pz + 0.5, w: 0.5, h: 0.5, d: 0.5, color: 0xff3020 });
+  for (const sx of [-1, 1]) TR(cx + sx * 8, top, pz + 0.5, 3, 2, 3, 0x3a414b); // Lüfterkästen
 
   // Schilder: von der Straße aus lesbar (Süd), und an den Seitenflächen (Ost/West)
-  const frontZ = pz + FBI.podiumD / 2, towerFrontZ = pz - 1 + FBI.towerD / 2;
-  data.labels.push({ x: cx, y: H + FBI.podiumH + 5.5, z: towerFrontZ + 0.06, ry: 0, w: 9, h: 2.4, text: 'FBI', style: 'poster' });
-  data.labels.push({ x: cx, y: H + FBI.podiumH - 1.5, z: frontZ + 0.06, ry: 0, w: 13, h: 1.0, text: 'FBI HAUPTQUARTIER', style: 'poster' });
-  data.labels.push({ x: cx + FBI.towerW / 2 + 0.06, y: H + FBI.podiumH + 7, z: pz - 1, ry: Math.PI / 2, w: 6, h: 1.8, text: 'FBI', style: 'poster' });
-  data.labels.push({ x: cx - FBI.towerW / 2 - 0.06, y: H + FBI.podiumH + 7, z: pz - 1, ry: -Math.PI / 2, w: 6, h: 1.8, text: 'FBI', style: 'poster' });
+  const frontZ = pz + FBI.podiumD / 2, towerFrontZ = pz + 0.5 + FBI.towerD / 2;
+  data.labels.push({ x: cx, y: H + FBI.podiumH + 14, z: towerFrontZ + 0.06, ry: 0, w: 12, h: 3.2, text: 'FBI', style: 'poster' });
+  data.labels.push({ x: cx, y: H + FBI.podiumH - 1.8, z: frontZ + 0.06, ry: 0, w: 16, h: 1.2, text: 'FBI HAUPTQUARTIER', style: 'poster' });
+  data.labels.push({ x: cx + FBI.towerW / 2 + 0.06, y: H + FBI.podiumH + 16, z: pz + 0.5, ry: Math.PI / 2, w: 8, h: 2.4, text: 'FBI', style: 'poster' });
+  data.labels.push({ x: cx - FBI.towerW / 2 - 0.06, y: H + FBI.podiumH + 16, z: pz + 0.5, ry: -Math.PI / 2, w: 8, h: 2.4, text: 'FBI', style: 'poster' });
 
   // Eingang in der Mitte der Südfront: Tür, Rahmen, Vordach, Stufe, Leuchten
   TR(cx, H, frontZ + 0.08, 3.0, 3.1, 0.14, 0xdfe6ee);
