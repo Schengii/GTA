@@ -1,6 +1,7 @@
 # Changelog
 
 ## [Unreleased]
+- Massenkarambolage: Der Abschleppdienst räumt zuerst, was den Einsatzkräften den Weg versperrt (`traffic/clearOrder.ts`: Wracks auf Kreuzung und Fahrbahn vor denen daneben, dazu Nachbar-Wracks und festgefahrene Einsatzwagen). Versperrende Wracks warten nur 45 s statt bis zu 150 s auf Polizei und Rettung (nicht, solange schon drei Einsatzwagen anfahren), der Pendelwagen wählt das wichtigste statt das nächste Wrack, in der Großschadenslage darf ein dritter großer Abschleppwagen kommen. Probelauf mit acht Wracks auf einer Straße: geräumt nach 360 bis 400 s statt 520 bis 630 s.
 - Wracks haben eine eigene Optik und Animation: beim Totalschaden hüpft der Wagen von der Druckwelle hoch, setzt schief auf und bleibt eingesunken stehen (`wreckPose`, `Vehicle.wreckT`); Scheiben sind geplatzt, Reifen verbrannt, der Lack ist verkohlt mit Ascheflächen, Rostschlieren und Lackblasen (Wrack-Shader in `patchCarPaint`, Uniform `wreck`), das Dach ist eingesunken, unter dem Wrack liegt ein Rußfleck. Gestellte Wracks (Einsatzfahrten) stehen sofort in Ruhelage.
 - Parkbänke sind zerstörbar: Hitbox (`Collider.bench`), ein Aufprall schleudert die Bank als Trümmer weg, ihre Sitzplätze entfallen (`smashProps`). Die Anordnung des übrigen Straßenmöbels bleibt unverändert, Bänke in der Taxi-Ausfahrt am Hauptbahnhof sperren nicht.
 - Minikarte, Menüs, Laden und Hilfe ans neue HUD angeglichen: gemeinsame Farben und Rundungen als CSS-Variablen (`--panel`, `--line`, `--accent`, `--r` in `index.html`), Minikarte mit hellem, dünnem Rand wie der Tacho.
