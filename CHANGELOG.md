@@ -1,6 +1,7 @@
 # Changelog
 
 ## [Unreleased]
+- Parkbänke sind zerstörbar: Hitbox (`Collider.bench`), ein Aufprall schleudert die Bank als Trümmer weg, ihre Sitzplätze entfallen (`smashProps`). Die Anordnung des übrigen Straßenmöbels bleibt unverändert, Bänke in der Taxi-Ausfahrt am Hauptbahnhof sperren nicht.
 - Minikarte, Menüs, Laden und Hilfe ans neue HUD angeglichen: gemeinsame Farben und Rundungen als CSS-Variablen (`--panel`, `--line`, `--accent`, `--r` in `index.html`), Minikarte mit hellem, dünnem Rand wie der Tacho.
 - `update()` in `main.ts` in elf benannte Schritte gegliedert (`stepTraffic` bis `stepSky`, D3), Reihenfolge unverändert.
 - `main.ts` von 3519 auf 2995 Zeilen (D2 erledigt; Teil 2: Zu-Fuß-Aktionen `gameplay/footActions.ts`, Schießstand `gameplay/rangeRun.ts`, Boden/Schwimmen `gameplay/footWorld.ts`, Hüllen `traffic/dispatchWiring.ts`, `gameplay/businessShell.ts`, `traffic/repairCrewShell.ts`, je mit Test): Zwischenanimationen (`gameplay/cine.ts`), Atmosphäre (`render/atmosphere.ts`), Aufträge und Taxi (`gameplay/missionRun.ts`), Story-Lauf mit Dialogkasten (`gameplay/storyRun.ts`), je mit Test. Verhalten unverändert; Start-Bundle 850,9 kB (+2,7 kB durch die Fabriken).

@@ -1,6 +1,6 @@
 import { addCrown } from './crowns';
 import { carveRail, clearRailTrees, railGround } from './rail';
-import { carveHub } from './hub';
+import { carveHub, clearHubBenches } from './hub';
 import { carveBusStation } from './busStation';
 import { filterProps } from './propFilter';
 import { carveRiver, inCityRiver, riverGround, RIVER_I, RIVER_J0, RIVER_J1 } from './river';
@@ -99,7 +99,7 @@ export interface ChunkData {
 }
 
 /** y = Unterkante (fehlt in der Stadt: Gehwegniveau). */
-export interface Collider { x: number; z: number; r: number; h: number; y?: number; /** Zerbrechliches Straßenmöbel: Bereich [von, bis) in den Props des Chunks, den ein Aufprall wegschleudert */ br?: [number, number]; /** Mast: Laterne oder Ampel (Index in lamps bzw. signals des Chunks), kippt bei hartem Aufprall um */ pole?: { kind: 'lamp' | 'signal'; i: number }; /** Leuchtflächen [von, bis) in den glows des Chunks, die mit dem zerbrechlichen Möbel (`br`) verschwinden */ bg?: [number, number]; /** Mast mit eigener Zerstörung (Straßenbahn-Signal): kippt bei hartem Aufprall um, liefert die Rückstellung für den Bautrupp */ fell?: () => () => void; /** Weiches Hindernis: Fahrzeuge fahren hindurch und werfen es um (`cone` fliegt weg, `sign` kippt mit Tafel um); Fußgänger stoßen weiter dagegen */ soft?: 'cone' | 'sign'; /** Schildtafel beim Umkippen: Farbe, Breite, Höhe */ plate?: [number, number, number]; /** Kennung der Beschriftungen (`Label.sign`), die mit dem Mast verschwinden */ sign?: number }
+export interface Collider { x: number; z: number; r: number; h: number; y?: number; /** Parkbank: beim Zerschlagen entfallen die Sitzplätze in der Nähe */ bench?: true; /** Zerbrechliches Straßenmöbel: Bereich [von, bis) in den Props des Chunks, den ein Aufprall wegschleudert */ br?: [number, number]; /** Mast: Laterne oder Ampel (Index in lamps bzw. signals des Chunks), kippt bei hartem Aufprall um */ pole?: { kind: 'lamp' | 'signal'; i: number }; /** Leuchtflächen [von, bis) in den glows des Chunks, die mit dem zerbrechlichen Möbel (`br`) verschwinden */ bg?: [number, number]; /** Mast mit eigener Zerstörung (Straßenbahn-Signal): kippt bei hartem Aufprall um, liefert die Rückstellung für den Bautrupp */ fell?: () => () => void; /** Weiches Hindernis: Fahrzeuge fahren hindurch und werfen es um (`cone` fliegt weg, `sign` kippt mit Tafel um); Fußgänger stoßen weiter dagegen */ soft?: 'cone' | 'sign'; /** Schildtafel beim Umkippen: Farbe, Breite, Höhe */ plate?: [number, number, number]; /** Kennung der Beschriftungen (`Label.sign`), die mit dem Mast verschwinden */ sign?: number }
 
 /** Form eines Straßenmöbels (Standard Quader): cyl = Zylinder, round = Quader mit runden Kanten, hydrant, cone = Leitkegel, glass = Glasscheibe (durchscheinend). */
 export type PropShape = 'cyl' | 'round' | 'hydrant' | 'cone' | 'glass' | 'rock' | 'cactus' | 'palm' | 'fronds' | 'bush' | 'dune';
@@ -110,7 +110,8 @@ export interface Prop { x: number; y: number; z: number; w: number; h: number; d
  * back = Richtung (±1) quer zur Achse, in der die Lehne liegt.
  */
 export interface Seat { x: number; z: number; ry: number }
-export function benchProps(out: Prop[], x: number, z: number, ax: 'x' | 'z', back: number, y = SIDEWALK_H, seats?: Seat[]) {
+export function benchProps(out: Prop[], x: number, z: number, ax: 'x' | 'z', back: number, y = SIDEWALK_H, seats?: Seat[], cols?: Collider[]) {
+  const n0 = out.length;
   if (seats) { // zwei Sitze je Bank, Blick weg von der Lehne, Hüfte etwas zur Lehne hin
     const ry = ax === 'x' ? (back < 0 ? 0 : Math.PI) : (back < 0 ? Math.PI / 2 : -Math.PI / 2);
     for (const a of [-0.45, 0.45]) seats.push(ax === 'x' ? { x: x + a, z: z + 0.1 * back, ry } : { x: x + 0.1 * back, z: z + a, ry });
@@ -120,6 +121,7 @@ export function benchProps(out: Prop[], x: number, z: number, ax: 'x' | 'z', bac
   for (const a of [-0.75, 0.75]) put(a, 0.02, y, 0.06, 0.5, 0.42, 0x24272b);
   put(0, 0, y + 0.42, 1.8, 0.44, 0.04, 0x7a5a3a);
   put(0, 0.24, y + 0.55, 1.8, 0.04, 0.32, 0x6a4c30);
+  if (cols) cols.push({ x, z, r: 0.75, h: y + 0.95, br: [n0, out.length], bench: true }); // Hitbox: ein Aufprall schleudert die Bank weg (smashProps)
 }
 
 const darken = (c: number, f: number) => (Math.round(((c >> 16) & 255) * f) << 16) | (Math.round(((c >> 8) & 255) * f) << 8) | Math.round((c & 255) * f);
@@ -855,6 +857,7 @@ export function generateChunk(cx: number, cz: number): ChunkData {
   roadMarks(data, cx, cz); // Richtungspfeile, Abläufe, Kanaldeckel (nur Hashes)
   carveRail(data, cx, cz);
   carveHub(data, cx, cz);
+  clearHubBenches(data);
   carveBusStation(data, cx, cz);
   carveRiver(data, cx, cz);
   data.sites = data.sites.filter((s) => data.props.some((p) => p.x === s.x && p.z === s.z && p.h < 0.06)); // Bahn und Fluss haben das Grundstück geräumt
@@ -961,7 +964,7 @@ function decorate(data: ChunkData, cx: number, cz: number) {
         }
         if (!stop && pr() < 0.15) { // Parkbank mit Lehne
           const t = 8 + pr() * 32;
-          const p = pt(t, 1.05); benchProps(data.props, p.x, p.z, sd.alongX ? 'x' : 'z', sd.inward, undefined, (data.seats ??= []));
+          const p = pt(t, 1.05); benchProps(data.props, p.x, p.z, sd.alongX ? 'x' : 'z', sd.inward, undefined, (data.seats ??= []), data.colliders);
         }
         if (pr() < 0.07) { // Briefkasten
           const t = 8 + pr() * 32, n0 = data.props.length;
@@ -1040,7 +1043,7 @@ function varyStreets(data: ChunkData, cx: number, cz: number) {
     if (!bl.park) continue;
     const x = bl.x, z = bl.z, v = Math.floor(vr() * 5);
     const clear = (hw: number, hd: number) => { data.trees = data.trees.filter((t) => Math.abs(t.x - x) > hw || Math.abs(t.z - z) > hd); };
-    const bench = (px: number, pz: number, ry: boolean) => benchProps(data.props, px, pz, ry ? 'z' : 'x', -1, undefined, (data.seats ??= []));
+    const bench = (px: number, pz: number, ry: boolean) => benchProps(data.props, px, pz, ry ? 'z' : 'x', -1, undefined, (data.seats ??= []), data.colliders);
     furnishPark({ data, x, z, v, bench, clear });
   }
 }

@@ -45,6 +45,11 @@ export const crossingXZ = (i: number, j: number) => ({ x: RC + i * CELL, z: RC +
 export const HUB_TAXIS: { x: number; z: number; heading: number }[] = ([[BLOCK - 3.4, [5, 10.8, 16.6]], [BLOCK - 8.4, [5, 10.8, 16.6]], [BLOCK - 13.2, [8, 14]]] as const)
   .flatMap(([z, xs]) => xs.map((t) => ({ x: HUB_X0 + t, z: HUB_Z0 + z, heading: -Math.PI / 2 })));
 
+/** Bänke in der Ausfahrt der Taxis bleiben als Kulisse stehen, sperren aber nicht (die Taxis fahren geradeaus nach Westen). */
+export function clearHubBenches(data: ChunkData) {
+  data.colliders = data.colliders.filter((o) => !o.bench || !HUB_TAXIS.some((t) => o.x < t.x && o.x > HUB_CENTER.x - 24 && Math.abs(o.z - t.z) < 1.1 + o.r));
+}
+
 export function carveHub(data: ChunkData, cx: number, cz: number) {
   const a = HUB_I - cx * CHUNK_CELLS, b = HUB_J - cz * CHUNK_CELLS;
   if (a < 0 || a >= CHUNK_CELLS || b < 0 || b >= CHUNK_CELLS) return;
