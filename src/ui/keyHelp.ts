@@ -55,6 +55,7 @@ export const KEY_HELP: readonly KeyHelp[] = [
   { keys: 'E', action: 'Läden betreten, Dialog', group: 'Sonst', inGameHelp: true, text: 'E Läden' },
   { keys: 'Enter', action: 'Dialog weiter', group: 'Sonst', inGameHelp: false },
   { keys: 'K', action: 'Kanister/Pannenhilfe', group: 'Sonst', inGameHelp: true },
+  { keys: 'I', action: 'Ego-Ansicht ein/aus (zu Fuß, im Fahrzeug, im Flugzeug)', group: 'Sonst', inGameHelp: true, text: 'I Ego-Ansicht' },
   { keys: 'M', action: 'Karte', group: 'Sonst', inGameHelp: true },
   { keys: 'Esc', action: 'Pause', group: 'Sonst', inGameHelp: true },
   { keys: 'H', action: 'Hilfe schließen', group: 'Sonst', inGameHelp: true },
