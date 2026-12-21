@@ -16,7 +16,7 @@ let heliLoad: Promise<void> | null = null;
 export const loadHeli = (): Promise<void> => (heliLoad ??= import('./helicopter').then((m) => { HeliCls = m.PoliceHeli; }, (e) => { heliLoad = null; throw e; }));
 import { BASE, SEA_LEVEL, WILD_ROAD_SPACING, ROAD_OFFSET, isCityChunk, terrainHeight } from '../world/terrain';
 import { roadHazards } from '../traffic/obstacleAvoid';
-import { SpikeStrips, onStrip, planSpiker, SPIKE_FLIGHT } from './spikeStrips';
+import { SpikeStrips, onStrip, planSpiker, SPIKE_FLIGHT, SPIKE_MIN_STARS, SPIKE_MIN_SPEED } from './spikeStrips';
 import { FBI_SPEC, addFbiMarkings, agentLook } from './fbiUnits';
 import { SPIKE_TIMES, TrunkLid, buildRoll, throwLanding, throwNow, trunkWalk, type SpikeJob } from './spikeCrew';
 import { freeParkingSpot } from '../world/parking';
@@ -71,6 +71,7 @@ function setBeacon(c: Cop, phase: 0 | 1 | 2) {
 
 import { findPath, type Pt } from './pathfind';
 import { laneAim, planRoute, type LaneState } from '../traffic/autodrive';
+const SPIKER_DELAY = 6; // s ohne Streifenwagen voraus, bevor einer von vorn anrückt (`sendSpiker`)
 
 export interface Cop extends LaneState {
   /** Suchpunkt auf einer Straße um den letzten bekannten Ort (nur ohne Sicht). */
@@ -653,7 +654,7 @@ export class PoliceManager {
       }
       case 'wait': {
         if (j.lid) { const k = Math.max(0, 1 - j.t / 0.6); j.lid.set(k * k * (3 - 2 * k)); if (k === 0) { j.lid.dispose(); j.lid = null; } }
-        const dir = this.heading, land = dir ? throwLanding(o, { x: tx, z: tz }, dir) : null;
+        const dir = this.heading ?? this.lastHeading, land = dir ? throwLanding(o, { x: tx, z: tz }, dir) : null;
         g.rotation.y = Math.atan2(tx - o.x, tz - o.z); o.human.animate(0, dt);
         if (!land || j.t > T.waitMax) { j.phase = 'back'; j.t = 0; c.spikeWay = [way.corner, way.door]; }
         else if (j.t > 0.6 && targetSpeed > 5 && throwNow(land.along, targetSpeed, SPIKE_FLIGHT)) { j.aim = land; j.phase = 'throw'; j.t = 0; j.stepped = false; }
@@ -944,6 +945,10 @@ export class PoliceManager {
     return { vehicle: v, reverseT: 0, stuckT: 0, bestDist: Infinity, lostT: 0, path: null, pathAge: 0, pathT: 0, glowR, glowB, busted: 0, side: 0 };
   }
 
+  /** Wartezeit (s) ohne Streifenwagen voraus, bevor einer von vorn anrückt. */
+  private spikerWait = 0;
+  /** Letzte gültige Fahrtrichtung des Spielers (steht er kurz, fehlt `heading`). */
+  private lastHeading: { x: number; z: number } | null = null;
   private spawnCop(x: number, z: number, heading: number) {
     const armored = this.cops.filter((c) => c.vehicle.spec.style === 'armored').length, tanks = this.cops.filter((c) => c.vehicle.spec.kind === 'tank').length;
     const kind = this.forceKind ?? copKindFor(this.stars, armored, tanks, this.tankOk);
@@ -954,6 +959,27 @@ export class PoliceManager {
     cop.military = this.forceKind !== null;
     this.cops.push(cop);
     if (parked && kind === 'car') this.stationHook?.stage(parked, this.px, this.pz); // Besatzung kommt aus der Wache, wenn man es sieht
+  }
+
+  /**
+   * Fehlt ein Streifenwagen voraus, rückt einer von vorn an: Er erscheint nach kurzer Wartezeit rund 110 m vor dem fahrenden Spieler auf dessen Straße
+   * (außer Sicht, auf freier Fahrbahn) und wird im Folgebild von `planSpiker` für den Einsatz gewählt.
+   */
+  private sendSpiker(dt: number, stars: number, tx: number, tz: number, speed: number) {
+    this.spikerWait += dt;
+    const dir = this.heading;
+    if (this.spikerWait < SPIKER_DELAY || !dir || stars < SPIKE_MIN_STARS || speed < SPIKE_MIN_SPEED || !this.cops.length) return;
+    for (const ahead of [110, 125, 95, 140]) {
+      const s = roadblockSpot(tx, tz, dir.x * speed, dir.z * speed, ahead); // Geschwindigkeitsvektor (der Einheitsvektor läge unter der Mindestgeschwindigkeit)
+      if (!s) continue;
+      const o = laneOffset(s.road === 'z' ? { dx: 0, dz: -Math.sign(s.dz) } : { dx: -Math.sign(s.dx), dz: 0 });
+      const x = s.x + (s.road === 'z' ? o.x : 0), z = s.z + (s.road === 'x' ? o.z : 0);
+      if (this.vehicles.some((v) => Math.hypot(v.x - x, v.z - z) < 12) || this.blocks.some((b) => Math.hypot(b.x - x, b.z - z) < 25)) continue;
+      const c = this.makeCopCar(x, z, Math.atan2(-s.dx, -s.dz));
+      this.cops.push(c);
+      this.spikerWait = 0;
+      return;
+    }
   }
 
   /** Straßensperre: drei Wagen quer über die Straße (decken 14 m ab), zwei Polizisten dahinter. */
@@ -1077,6 +1103,7 @@ export class PoliceManager {
     if (cityNow && prevFive < warnAt && this.fiveT >= warnAt) for (const f of this.onTankWarning) f();
     this.updateIdle(dt, tx, tz);
     this.heading = dir ? { x: dir.x / (Math.hypot(dir.x, dir.z) || 1), z: dir.z / (Math.hypot(dir.x, dir.z) || 1) } : null;
+    if (this.heading) this.lastHeading = this.heading;
     const los = this.copLos ?? (() => true);
     const sawNow = this.sees(tx, tz, 70, los, false, false) || this.heliLit; // nur Streifenwagen und Hubschrauber halten die Verfolgung am Laufen (nicht Sperren, nicht neu erscheinende Polizisten zu Fuß)
     const sawAny = sawNow || this.sees(tx, tz, 70, los, false, true);
@@ -1094,6 +1121,7 @@ export class PoliceManager {
     if (this.spikes.ready && !this.cops.some((c) => c.spike)) { // ein Streifenwagen weit voraus hält an und legt ein Band aus
       const pick = planSpiker(stars, 0, { x: tx, z: tz }, this.heading, targetSpeed, this.cops.filter((c) => !c.military && !c.vehicle.wrecked && !c.vehicle.staged && c.vehicle.spec.style === 'police' && !(c.crewOut ?? 0)).map((c) => ({ x: c.vehicle.x, z: c.vehicle.z, c })));
       if (pick) pick.c.spike = { phase: 'brake', t: 0, lid: null, roll: null };
+      else this.sendSpiker(dt, stars, tx, tz, targetSpeed);
     }
     const officerArrest = this.updateOfficers(dt, stars, tx, tz, targetSpeed, world);
     const want = copsForStars(stars);

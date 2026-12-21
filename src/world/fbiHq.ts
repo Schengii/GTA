@@ -11,6 +11,16 @@ const SIDEWALK_H = 0.25;
  */
 export const FBI = { podiumW: 44, podiumD: 16, podiumH: 12, towerW: 28, towerD: 14, towerH: 54, fence: 22.5, gate: 6.4 } as const;
 
+/**
+ * Vorplatz für die Ausfahrt der Einsatzwagen (Mitte des Blocks `cx, cz`): die ersten Stellplätze links und rechts (Nase zum Gebäude), der Weg
+ * über die freie Mittelachse zum Tor und die Fahrbahn südlich des Blocks (Mitte, 31 m südlich der Blockmitte).
+ */
+export function fbiForecourt(cx: number, cz: number) {
+  const frontZ = cz - 12 + FBI.podiumD / 2, z0 = frontZ + 7, gz = cz + 24 - 1.4;
+  const bays = [-1, 1].map((sx) => ({ x: cx + sx * 5.2, z: z0 + 3.3, heading: Math.PI, sx }));
+  return { bays, aisleZ: z0 + 8.5, gate: { x: cx, z: gz + 1 }, roadZ: cz + 31 };
+}
+
 export function addFbiHq(data: ChunkData, cx: number, cz: number) {
   const H = SIDEWALK_H, G = 0x1d2128, GLASS = 0x2c3947;
   const pz = cz - 12; // Mitte des Podiums
@@ -20,6 +30,7 @@ export function addFbiHq(data: ChunkData, cx: number, cz: number) {
 
   data.stations = data.stations ?? [];
   data.stations.push({ x: cx, z: cz + 20, big: true, kind: 'fbi' }); // Karte und Navi: Punkt vor dem Tor
+  data.shops.push({ x: cx, z: cz - 3.8, nx: 0, nz: 1, kind: 'fbi' }); // begehbarer Haupteingang
 
   // Baukörper: Podium und Turm
   data.buildings.push({ x: cx, z: pz, w: FBI.podiumW, d: FBI.podiumD, h: FBI.podiumH, color: 0x4b5560, row: true });

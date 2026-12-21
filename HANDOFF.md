@@ -1,33 +1,30 @@
-# HANDOFF (Stand 2026-12-20, Branch `main`, gepusht)
+# HANDOFF (Stand 2026-12-21, PR #167 in `main` gemergt)
 
 ## Ziel
-Stadt, Fahrzeuge und Anzeige optisch verbessern, ohne Dreiecks-, Bundle- und Bildraten-Budget zu sprengen.
+Polizei, FBI und Festnahme glaubwürdiger machen: Nagelband mit Ablauf, platte Reifen ohne Fehler, FBI als eigene Einheit, Haft-Szenen.
 
 ## Erledigt
-- `9ea6923` Nacht, `fc5288b` Innenhöfe, `68b8ab7`/`3f7187e` Verkehr (Details in `CLAUDE.md`).
-- Hochhausfassaden (`src/render/materials.ts`), HUD mit Tacho (`src/ui/hud.ts`, `index.html`, `src/main.ts`), Messskript `scripts/fps-vergleich.mjs`, Ansichten 50 bis 54 in `scripts/grafik-bilder.mjs`.
-- Aufräumen (`5a122f2` bis `4c009f5`): toter Code, der abgeschaltete Leichenwagen-Dienst (`traffic/hearse.ts`) und `docs/WEICHENPLAN.md` entfernt, Doku-Verweise korrigiert. Dabei Typen, 1478 Tests und Build grün, dazu die Browsertests `durchlauf`, `rettung` und `rettungsdienst`; `test:cov` und die übrigen Browsertests liefen nicht.
-- Alle gemergten Branches lokal und auf GitHub gelöscht, es gibt nur noch `main`.
-- Browsertests vor dem Aufräumen: `perf` und `leak` grün. Gesamtlauf mit zwei Arbeitern kurz vor Schluss wegen Speichermangel abgebrochen; bis dahin nur ein Fehlschlag (`umfahren`, einzeln sechsmal grün). Die danach fehlenden Dateien einzeln grün.
-
-## Messwerte
-- Bildrate im Wechsel gemessen (Akkubetrieb, 1280 x 720, Stufe hoch): Fassaden gegen `f4b7e0b` am Boden -3 %, nah am Hochhaus -2 bis +3 %, von oben nachts -7 bis +4 %. Gegen `9ea6923` (vor Innenhöfen und Verkehr): Boden +1 %, Hochhaus -4 %, von oben nachts -12 %. HUD noch nicht enthalten.
-- Dreiecke: Stadt 488k von 510k, `unfallort` 596k von 640k. Startbundle 876,9 kB von 900 kB (`npm run size`).
+- Nagelband: Streifenwagen weit voraus hält an, Beamter steigt aus, öffnet Kofferraum, holt Rolle, wirft (`npc/spikeCrew.ts`, `PoliceManager.runSpike`, `npc/spikeStrips.ts`). Test `npc/spikeJob.test.ts`.
+- Platte Reifen: Karosserie und Räder gemeinsam ausgeglichen, Zug zur Seite der platten Räder (`vehicles/vehicle.ts`: `applyTires`, `flatPull`).
+- FBI: Hauptquartier als Block `FBI_BLOCK` (`world/fbiHq.ts`, 44×16 m Podium, 54 m Glasturm), schwarze FBI-SUVs und Agenten (`npc/fbiUnits.ts`), Sonderkommission rückt bei Mord (≥ 3 Sterne) und Banküberfall aus (`npc/taskForce.ts`, `bountyRun.crimeScene`), ab 4 Sternen FBI-SUVs in der Verfolgung. Auf Karte, Legende und im Navi (`StationKind` 'fbi').
+- Haft-Szenen: Festnahme mit Handschellen, Einlieferung, Entlassung (`gameplay/cine.ts`: `jailIn`, `release`, `freed`; `main.ts`: `releaseScene`).
+- Kiosk-Tankstellen: Dachstütze nicht mehr vor der Tür (`world/civic.ts`).
+- Ladeneingänge: tiefe Bänke, Mülleimer, Leitkegel, Schilder und ein blaues Ölfass direkt neben der Werkstatttür aus dem 2,5 m breiten Gehstreifen entfernt; geprüft in 9×9 Chunks (`world/city.ts`, `city.test.ts`, Browseransicht der Werkstatt).
+- Geprüft: Typen, 1647 Tests, Build, Bundle 877,8 von 900 kB, Browsertests `durchlauf` und `gefaengnis-bus`.
 
 ## Entscheidungen
-- Dreiecks-Budgets nicht anheben; Neues im Shader oder in kleinen, nachgeladenen Netzen.
-- Bauart und Ladeneinheiten über `lattice` statt `hash21`; Hofregel `facesYard` und `yardFace` immer gemeinsam ändern.
-- Beim Aufräumen bewusst behalten: Spec `hearse` (Browsertest greift darauf zu), neun Skripte ohne Doku-Verweis (Start von Hand), Funktionen nur für Tests, 564 überflüssige `export`.
-- `heliModel` und `militaryStores` wirken bei einer Importsuche ungenutzt, werden aber über `vehicles/modelLoader.ts` dynamisch geladen.
+- Der Tower-Mittelpunkt ist so gewählt, dass der Fassadenshader Glas statt Klinker würfelt (`houseSeed`); bei Verschiebung neu prüfen.
+- FBI-SUVs ersetzen die früheren Polizei-SUVs ab 4 Sternen; Militärfahrzeuge bleiben olivgrün.
+- Haft-Szenen laufen im Testmodus nicht.
 
 ## Offene Punkte
-- CI auf GitHub startet nicht (Zahlung oder Ausgabenlimit, „Billing & plans“); bis dahin lokal `npm run check` und `npm run test:cov`.
-- Messung auf schwachem Grafikchip fehlt.
-- Browsertests lokal nur mit einem Arbeiter laufen lassen (16 GB RAM reichen neben der IDE nicht für zwei).
-- `e2e/umfahren.e2e.ts` wackelt unter Last.
-- Farbiger Reklameschein auf nasser Fahrbahn nicht gezielt geprüft.
-- Linienbusse stehen gelegentlich länger in der Schlange (z. B. −9/192); Ankunftszeiten bei Stau ungenau.
-- Schräglage des Rettungshubschraubers nur rechnerisch geprüft (`traffic/rescueHeli.ts`).
+- Sichtprüfung abgeschlossen: Kofferraumklappe öffnet sichtbar bis 1,15 rad (ca. 66°), FBI-Agent ist im Anzug mit heller Hemdfront und Brille erkennbar, Haftzelle und Entlassung zeigen den Spieler am plausiblen Ort. Ansichten: `test-results/durchlauf/nagelband-kofferraum.png`, `fbi-einsatz.png`, `haftszene-zelle.png`, `haftszene-entlassung.png`.
+- FBI-Hauptquartier hat einen Empfangsraum (nur Lagebesprechung am Schalter); darüber hinaus keine Etagen oder Aufträge.
+- FBI-Wagen rücken bei Nähe (≤ 130 m) vom Vorplatz aus und wieder ein (Phasen `out`, `in`). Schaut niemand zu (Wagen und Hauptquartier weit weg) oder dauert die Heimfahrt über 90 s, verschwinden sie wie bisher.
+- Beobachtet, nicht untersucht: Während eines FBI-Einsatzes bekam ein untätig vor dem Tor stehender Spieler nach etwa 40 bis 50 s einen Fahndungsstern (Seed 3, auch mit dem Stand vor dieser Arbeit).
+- Nagelband-Einsatz: Fehlt ein Streifenwagen 55 bis 190 m voraus, schickt `sendSpiker` nach 6 s einen auf 110 m (ab 4 Sternen, Spieler auf der Straße mit mindestens 8 m/s). Offen: Wagen erscheint auf freier Fahrbahn ohne Anfahrt; bei Abbiegen kann der Wurf ins Leere gehen.
+- GitHub-CI startet nicht (Ausgabenlimit); lokal `npm run check`.
+- `AGENTS.md` im Stamm ist unversioniert und nicht von dieser Arbeit.
 
 ## Nächster Schritt
-Vorschlag: Nachtansicht von oben beschleunigen (Innenhöfe und Dächer in `world/lotScene.ts`), danach Minikarte und Menüs an das neue HUD angleichen.
+Den Nagelband-Einsatz in der echten Verfolgung beobachten (Abbiegen, Landstraße) als nächste Spielinhalte bewerten; die Kofferraum- und Haft-Szenen brauchen nach der Sichtprüfung keine Positionskorrektur.

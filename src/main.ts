@@ -890,6 +890,7 @@ const PITCH_MIN = -0.2, PITCH_MIN_AIM = -0.45, PITCH_MIN_EGO = -1.25, PITCH_MAX 
 let egoView = false;
 const pitchMin = () => (egoView && !interior ? PITCH_MIN_EGO : aiming() || carAiming() ? PITCH_MIN_AIM : PITCH_MIN);
 const minimap = new Minimap();
+let minimapElapsed = 1 / 15;
 // Stunt-Rampen im Umland (ein InstancedMesh) und Wertung der Sprünge im eigenen Fahrzeug
 scene.add(buildRampMesh(ramps()));
 /** Stahlbögen der Flussbrücken im Norden (nur in Spielernähe). */
@@ -976,7 +977,8 @@ let waypoint: { x: number; z: number } | null = null;
 /** Weg entlang der Straßen zur Markierung (ui/navRoute.ts). */
 /** Nachgeladen: ohne Markierung braucht es das Navi nicht; bis es da ist, gibt es keine Route. */
 let nav: ReturnType<typeof createNav> | null = null;
-const navReady = retryLoad(() => import('./ui/navRoute')).then((m) => { nav = m.createNav(); }).catch(() => {});
+let routeDirection: ((path: readonly { x: number; z: number }[]) => string | null) | null = null;
+const navReady = retryLoad(() => import('./ui/navRoute')).then((m) => { nav = m.createNav(); routeDirection = m.routeDirection; }).catch(() => {});
 const navRoute = (dt: number, px: number, pz: number) => nav?.(dt, px, pz, waypoint, driving && driving.speed > 3 ? driving.heading : null) ?? null;
 const withWaypoint = (): MapDot[] => (waypoint ? [...mapTargets, { x: waypoint.x, z: waypoint.z, color: '#ffffff', label: 'Markierung' }] : mapTargets);
 // Taxi-Fahrten: eigener Marker (orange) und wartender Fahrgast
@@ -2407,10 +2409,19 @@ function updateHud(dt: number, px: number, pz: number) {
   storyEl.style.display = missionEl.style.display = interior ? 'none' : '';
   minimap.visible = !interior;
   if (!interior) {
-    const dots = [...minimapDots(mapSource(250), px, pz), ...bizRun.mapDots(bizFlash()), ...(bountyRun?.mapDots() ?? []), ...(airOps?.mapDots() ?? [])];
     if (waypoint && Math.hypot(waypoint.x - px, waypoint.z - pz) < 18) { waypoint = null; banner('ZIEL ERREICHT'); }
-    minimap.draw({ px, pz, yaw, dots, targets: withWaypoint(), route: navRoute(dt, px, pz), zone: police.searching && police.lastSeen ? { x: police.lastSeen.x, z: police.lastSeen.z, r: 90 } : null });
-  }
+    minimapElapsed += dt;
+    if (minimapElapsed >= 1 / 15) {
+      minimapElapsed %= 1 / 15;
+      const dots = [...minimapDots(mapSource(250), px, pz), ...bizRun.mapDots(bizFlash()), ...(bountyRun?.mapDots() ?? []), ...(airOps?.mapDots() ?? [])];
+      const route = navRoute(dt, px, pz);
+      if (waypoint && route?.length && routeDirection && missions.phase !== 'active' && !taxiJob.target) {
+        const meters = route.slice(1).reduce((sum, p, i) => sum + Math.hypot(p.x - route[i].x, p.z - route[i].z), 0);
+        missionEl.textContent = `Markierung · ${Math.round(meters)} m · ${routeDirection(route)}`;
+      }
+      minimap.draw({ px, pz, yaw, dots, targets: withWaypoint(), route, zone: police.searching && police.lastSeen ? { x: police.lastSeen.x, z: police.lastSeen.z, r: 90 } : null });
+    }
+  } else minimapElapsed = 1 / 15;
   const li = levelInfo(progress.xp);
   hud.stats(dt, { stars: wanted.stars, searching: police.searching, money: stats.money, health: stats.health, maxHealth: stats.maxHealth, armor: stats.armor, level: li.level, into: li.into, need: li.need, fraction: li.fraction });
   if (bannerT > 0 && (bannerT -= dt) <= 0) bannerEl.style.opacity = '0';

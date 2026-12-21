@@ -30,6 +30,7 @@ const THEME: Record<ShopKind, { wall: number; floor: number; accent: number }> =
   police: { wall: 0xc9d3de, floor: 0x4a4f58, accent: 0x2a6bff },
   fire: { wall: 0xe6e2da, floor: 0x6a6e74, accent: 0xc8281c },
   station: { wall: 0xe4dccb, floor: 0x8a8f96, accent: 0x1f4e8c },
+  fbi: { wall: 0xc4c9cf, floor: 0x363b43, accent: 0xd4ad35 },
   rescue: { wall: 0xeef2f4, floor: 0x9aa6ae, accent: 0xe8453c },
   bounty: { wall: 0xb89a72, floor: 0x4a3422, accent: 0x7a1f1a },
   military: { wall: 0x7d8468, floor: 0x4a4f3c, accent: 0x6b8e3a },
@@ -443,6 +444,39 @@ function addPoliceRoom(group: THREE.Group) {
   }, hx - 0.07, 2.2, 2.2, { rotY: -Math.PI / 2 }));
   p.push(vbox(0.5, 0.4, 0.5, hx - 0.9, 0.3, hz - 1.2, 0x6a4a2a), vbox(0.4, 0.8, 0.4, hx - 0.9, 0.9, hz - 1.2, 0x2f6a3a));
   group.add(new THREE.Mesh(merge(p), vcMat));
+}
+
+/** FBI-Empfang mit kontrolliertem Zugang, Lagekarte und Besprechungsplätzen. */
+function addFbiRoom(group: THREE.Group) {
+  const { hx, hz } = ROOM, dark = 0x242a32, steel = 0x77818c, gold = 0xd4ad35;
+  group.add(canvasPlane(hx * 2 - 0.1, hz * 2 - 0.1, 256, 192, (g) => {
+    g.fillStyle = '#363b43'; g.fillRect(0, 0, 256, 192);
+    g.strokeStyle = '#424850'; g.lineWidth = 2;
+    for (let k = 1; k < 8; k++) { g.beginPath(); g.moveTo(k * 32, 0); g.lineTo(k * 32, 192); g.stroke(); }
+    for (let k = 1; k < 6; k++) { g.beginPath(); g.moveTo(0, k * 32); g.lineTo(256, k * 32); g.stroke(); }
+  }, 0, 0.115, 0, { rotX: -Math.PI / 2, repeat: [5, 3.5] }));
+  group.add(canvasPlane(5.8, 3.0, 290, 150, (g) => {
+    g.fillStyle = '#101a25'; g.fillRect(0, 0, 290, 150);
+    g.strokeStyle = '#33485a'; g.lineWidth = 1;
+    for (let x = 20; x < 290; x += 24) { g.beginPath(); g.moveTo(x, 0); g.lineTo(x, 150); g.stroke(); }
+    for (let y = 16; y < 150; y += 22) { g.beginPath(); g.moveTo(0, y); g.lineTo(290, y); g.stroke(); }
+    g.strokeStyle = '#e0b83f'; g.lineWidth = 4; g.beginPath(); g.moveTo(20, 118); g.lineTo(78, 91); g.lineTo(116, 105); g.lineTo(168, 50); g.lineTo(228, 66); g.lineTo(264, 28); g.stroke();
+    g.fillStyle = '#f2f2eb'; g.font = '700 17px sans-serif'; g.fillText('EINSATZLAGE · STADT', 14, 22);
+    g.fillStyle = '#e84c3d'; for (const [x, y] of [[78, 91], [168, 50], [228, 66]]) { g.beginPath(); g.arc(x, y, 5, 0, 7); g.fill(); }
+  }, 0, 2.45, -hz + 0.09));
+  group.add(box(6.0, 0.9, 0.8, dark, 0, 0.55, -1.7), box(6.1, 0.08, 0.85, gold, 0, 1.02, -1.7));
+  group.add(glassBox(5.9, 0.75, 0.05, 0, 1.5, -1.65, 0x92a6b0, 0.24));
+  group.add(box(0.7, 0.5, 0.08, 0x111820, 1.8, 1.42, -1.2), glowBox(0.62, 0.4, 0.03, 0x3180a0, 1.8, 1.42, -1.25));
+  group.add(box(3.8, 0.12, 1.8, 0x4b5158, -4.8, 0.95, 1.2), box(0.12, 0.9, 0.12, steel, -6.5, 0.5, 0.5), box(0.12, 0.9, 0.12, steel, -3.1, 0.5, 0.5));
+  group.add(canvasPlane(1.7, 1.15, 170, 115, (g) => {
+    g.fillStyle = '#d6d3c8'; g.fillRect(0, 0, 170, 115); g.fillStyle = '#233b54'; g.fillRect(10, 12, 150, 12);
+    g.fillStyle = '#536b79'; g.fillRect(15, 42, 62, 6); g.fillRect(15, 56, 90, 6); g.fillRect(15, 70, 50, 6);
+    g.fillStyle = '#c23b30'; g.fillRect(124, 42, 26, 34); g.fillStyle = '#2c333b'; g.font = '700 12px sans-serif'; g.fillText('AKTE · 04', 16, 23);
+  }, -4.8, 1.03, 1.15, { rotX: -Math.PI / 2 }));
+  group.add(box(2.6, 2.25, 0.48, dark, 5.8, 1.12, -4.65));
+  for (let k = 0; k < 3; k++) group.add(box(2.35, 0.06, 0.52, steel, 5.8, 0.48 + k * 0.62, -4.38));
+  group.add(box(0.12, 2.5, 0.18, steel, -7.25, 1.35, 0), box(1.0, 1.4, 0.05, 0x162638, -6.7, 2.05, 0), glowBox(0.16, 0.16, 0.06, 0x42c77a, -6.7, 2.05, 0.04));
+  group.add(glowBox(0.72, 0.05, 0.28, 0xf2e5bf, -4.8, 3.88, 1.2), glowBox(0.72, 0.05, 0.28, 0xf2e5bf, 4.8, 3.88, 1.2));
 }
 
 /** Feuerwache: Tresen mit Spendenbox, Spinde mit Einsatzkleidung, Atemschutz und Schlauchhaspel, Schlauchregal, Rutschstange, Aufenthaltstisch, Einsatzplan. */
@@ -1381,6 +1415,7 @@ export function buildInterior(kind: ShopKind): Interior {
   else if (kind === 'gun') addGunRoom(group);
   else if (kind === 'garage') addGarageRoom(group);
   else if (kind === 'hospital') addHospitalRoom(group);
+  else if (kind === 'fbi') addFbiRoom(group);
   else if (kind === 'airport') addTerminalHall(group);
   else if (kind === 'tower') addTowerRoom(group);
   else if (kind === 'bank' || kind === 'prison' || kind === 'police' || kind === 'military' || kind === 'realtor' || kind === 'hangar' || kind === 'barracks' || kind === 'armory' || kind === 'infirmary' || kind === 'hotel' || kind === 'bounty') addServiceRoom(group, kind);
@@ -1410,7 +1445,7 @@ export function buildInterior(kind: ShopKind): Interior {
   group.add(exit);
 
   // Verkäufer
-  const clerk = createHuman({ shirt: t.accent, pants: 0x222833, skin: 0xe0b48c, scale: 1.1, top: 2, accent: 0xf2f2f2 });
+  const clerk = createHuman({ shirt: kind === 'fbi' ? 0x111318 : t.accent, pants: kind === 'fbi' ? 0x111318 : 0x222833, skin: 0xe0b48c, scale: kind === 'fbi' ? 1.04 : 1.1, top: 2, accent: kind === 'fbi' ? 0xf2f2ee : 0xf2f2f2, glasses: kind === 'fbi' });
   clerk.group.position.set(0, 0.1, CLERK_Z + 0.4);
   clerk.group.rotation.y = 0; // blickt zur Tür (+z)
   clerk.group.visible = kind !== 'home' && kind !== 'house' && kind !== 'office' && kind !== 'school' && kind !== 'kinder' && kind !== 'church' && kind !== 'library' && kind !== 'gym';

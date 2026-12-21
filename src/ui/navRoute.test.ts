@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { NAV_REFRESH, createNav, navPath, pathLength } from './navRoute';
+import { NAV_REFRESH, createNav, navPath, pathLength, routeDirection } from './navRoute';
 import { CELL } from '../world/city';
 import { ROAD_CENTER, intersectionCenter, roadClosure } from '../traffic/trafficAI';
 
@@ -7,6 +7,11 @@ const at = (i: number, j: number) => intersectionCenter(i, j);
 const onStreet = (a: { x: number; z: number }, b: { x: number; z: number }) => Math.abs(a.x - b.x) < 1 || Math.abs(a.z - b.z) < 1;
 
 describe('Navi-Weg', () => {
+  it('zeigt die Richtung zum nächsten Routenpunkt in acht Himmelsrichtungen', () => {
+    expect(routeDirection([{ x: 0, z: 0 }, { x: 0, z: 10 }])).toBe('Norden');
+    expect(routeDirection([{ x: 0, z: 0 }, { x: 10, z: 10 }])).toBe('Nordosten');
+    expect(routeDirection([{ x: 0, z: 0 }])).toBeNull();
+  });
   it('führt zwischen Figur und Ziel nur über Straßen', () => {
     const a = at(0, 0), b = at(3, 2), path = navPath(a.x, a.z, b.x, b.z, null);
     expect(path[0]).toEqual({ x: a.x, z: a.z });

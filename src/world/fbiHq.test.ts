@@ -35,4 +35,7 @@ describe('FBI-Hauptquartier', () => {
     expect(mid.length).toBe(0); // offen in der Mitte
     expect(FBI.gate).toBeGreaterThan(2.15 + 2.5); // SUV-Breite plus Luft
   });
+  it('hat einen begehbaren Haupteingang in der Mitte der Südfront', () => {
+    expect(d.shops.filter((s) => s.kind === 'fbi')).toEqual([{ x: cx, z: cz - 3.8, nx: 0, nz: 1, kind: 'fbi' }]);
+  });
 });

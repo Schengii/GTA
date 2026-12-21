@@ -74,7 +74,7 @@ export interface ChunkData {
   /** Sitzplätze auf Bänken (Hüftpunkt, Blickrichtung rotation.y); Passanten setzen sich beim Halt hin. */
   seats?: Seat[];
   stations?: { x: number; z: number; big: boolean; /** Markierte Stellplätze der Wache (Fahrzeugmitte, Fahrtrichtung: Nase zum Gebäude). */ bays?: { x: number; z: number; heading: number }[]; kind?: StationKind }[];
-  shops: { x: number; z: number; nx: number; nz: number; kind: 'kiosk' | 'hotel' | 'jewelry' | 'house' | 'office' | 'school' | 'kinder' | 'church' | 'library' | 'cafe' | 'gym' | 'bank' | 'food' | 'gun' | 'garage' | 'dealer' | 'home' | 'hospital' | 'prison' | 'police' | 'military' | 'airport' | 'realtor' | 'tower' | 'hangar' | 'barracks' | 'armory' | 'infirmary' | 'fire' | 'rescue' | 'station'; /** Immobilien-Schlüssel (kind 'home') */ prop?: string; /** Werkstatt mit Autoankauf */ buys?: boolean }[];
+  shops: { x: number; z: number; nx: number; nz: number; kind: 'kiosk' | 'hotel' | 'jewelry' | 'house' | 'office' | 'school' | 'kinder' | 'church' | 'library' | 'cafe' | 'gym' | 'bank' | 'food' | 'gun' | 'garage' | 'dealer' | 'home' | 'hospital' | 'prison' | 'police' | 'military' | 'airport' | 'realtor' | 'tower' | 'hangar' | 'barracks' | 'armory' | 'infirmary' | 'fire' | 'rescue' | 'station' | 'fbi'; /** Immobilien-Schlüssel (kind 'home') */ prop?: string; /** Werkstatt mit Autoankauf */ buys?: boolean }[];
   /** Parkplätze für abgestellte, unbenutzte Autos (Kennung, Ausrichtung, Zufallswert für Modell und Farbe). */
   parking: { x: number; z: number; heading: number; id: string; seed: number; y?: number; /** festes Modell (Einsatzfahrzeug an der Wache) statt Alltagsauto */ model?: 'ambulance' | 'firetruck' | 'taxi' | 'bus' | 'coach' | 'shuttle' }[];
   /** Ampelmasten: Position und Fahrtrichtung (dx,dz), für die der Mast gilt. */
@@ -440,7 +440,7 @@ const SHOP_LOOK = {
 function decorateShops(data: ChunkData) {
   const H = SIDEWALK_H;
   for (const s of data.shops) {
-    if (s.kind === 'kiosk' || s.kind === 'bank' || s.kind === 'home' || s.kind === 'hospital' || s.kind === 'prison' || s.kind === 'police' || s.kind === 'military' || s.kind === 'airport' || s.kind === 'realtor' || s.kind === 'tower' || s.kind === 'hangar' || s.kind === 'barracks' || s.kind === 'armory' || s.kind === 'infirmary' || s.kind === 'hotel' || s.kind === 'jewelry' || s.kind === 'house' || s.kind === 'office' || s.kind === 'school' || s.kind === 'kinder' || s.kind === 'church' || s.kind === 'library' || s.kind === 'cafe' || s.kind === 'gym' || s.kind === 'fire' || s.kind === 'rescue' || s.kind === 'station') continue; // Immobilien und Einrichtungen haben ihr eigenes Aussehen
+    if (s.kind === 'kiosk' || s.kind === 'bank' || s.kind === 'home' || s.kind === 'hospital' || s.kind === 'prison' || s.kind === 'police' || s.kind === 'military' || s.kind === 'airport' || s.kind === 'realtor' || s.kind === 'tower' || s.kind === 'hangar' || s.kind === 'barracks' || s.kind === 'armory' || s.kind === 'infirmary' || s.kind === 'hotel' || s.kind === 'jewelry' || s.kind === 'house' || s.kind === 'office' || s.kind === 'school' || s.kind === 'kinder' || s.kind === 'church' || s.kind === 'library' || s.kind === 'cafe' || s.kind === 'gym' || s.kind === 'fire' || s.kind === 'rescue' || s.kind === 'station' || s.kind === 'fbi') continue; // Immobilien und Einrichtungen haben ihr eigenes Aussehen
     const look = SHOP_LOOK[s.kind];
     const signText = s.buys ? 'Autoankauf' : look.name;
     const tx = -s.nz, tz = s.nx, alongX = s.nx !== 0;
@@ -587,6 +587,40 @@ function addParkingLot(data: ChunkData, cx: number, cz: number, size: number, i:
 
 /** Freiraum ohne Bäume um Ladentüren (m); 2,6 m ließ Kronen direkt vor dem Zuhause stehen. */
 const DOOR_TREE_CLEAR = 4.5;
+const SHOP_DOOR_HALF = 1.25;
+const SHOP_DOOR_DEPTH = 3.2;
+
+/** Entfernt niedriges Straßenmöbel aus dem Gehstreifen vor Ladentüren. */
+function clearShopApproaches(data: ChunkData) {
+  if (!data.shops.length) return;
+  const approach = (s: ChunkData['shops'][number], x: number, z: number, margin = 0) => {
+    const dx = x - s.x, dz = z - s.z;
+    const side = -s.nz * dx + s.nx * dz, front = s.nx * dx + s.nz * dz;
+    return Math.abs(side) < SHOP_DOOR_HALF + margin && front + margin > 0.35 && front - margin < SHOP_DOOR_DEPTH;
+  };
+  const blockedRanges: [number, number][] = [];
+  for (const c of data.colliders) {
+    if (c.h < 0.55 || (c.y ?? SIDEWALK_H) > SIDEWALK_H + 1.5) continue;
+    const s = data.shops.find((shop) => approach(shop, c.x, c.z, c.r));
+    if (s && c.br) blockedRanges.push(c.br);
+  }
+  const drop = (i: number) => blockedRanges.some(([a, b]) => i >= a && i < b);
+  filterProps(data, (p, i) => {
+    if (drop(i)) return false;
+    if (p.h < 0.35 || (p.y ?? SIDEWALK_H) > SIDEWALK_H + 1.5) return true;
+    return !data.shops.some((s) => {
+      const dx = p.x - s.x, dz = p.z - s.z;
+      const side = -s.nz * dx + s.nx * dz, front = s.nx * dx + s.nz * dz;
+      const sideHalf = Math.abs(s.nz) * p.w / 2 + Math.abs(s.nx) * p.d / 2;
+      const frontHalf = Math.abs(s.nx) * p.w / 2 + Math.abs(s.nz) * p.d / 2;
+      return Math.abs(side) < SHOP_DOOR_HALF + sideHalf && front + frontHalf > 0.35 && front - frontHalf < SHOP_DOOR_DEPTH;
+    });
+  });
+  data.colliders = data.colliders.filter((c) => c.h < 0.55 || (c.y ?? SIDEWALK_H) > SIDEWALK_H + 1.5 || !data.shops.some((s) => approach(s, c.x, c.z, c.r)));
+  if (data.seats) data.seats = data.seats.filter((seat) => !data.shops.some((s) => approach(s, seat.x, seat.z, 0.25)));
+  data.lamps = data.lamps.filter((lamp) => !data.shops.some((s) => approach(s, lamp.x, lamp.z, 0.3)));
+  data.signals = data.signals.filter((signal) => !data.shops.some((s) => approach(s, signal.x, signal.z, 0.3)));
+}
 
 /** Flacher Randweg hinter der letzten Stadtstraße (Übergang zum Umland); Landstraßen, die dort abzweigen, bleiben frei. */
 function edgeWalk(data: ChunkData, x0: number, z0: number, alongX: boolean) {
@@ -878,6 +912,7 @@ export function generateChunk(cx: number, cz: number): ChunkData {
   // Lichtung: ein Teil der Stadtbäume entfällt (weniger Hindernisse). Auswahl per Hash der Lage, nie über einen Zufallsstrom, damit sich die übrige Stadt nicht verschiebt.
   data.trees = data.trees.filter((t) => hashCoords(Math.round(t.x * 4), Math.round(t.z * 4), 7731) % 100 >= TREE_THIN_PERCENT);
   furnishYards(data, cx, cz); // Innenhöfe, wenn alle anderen Schritte geräumt haben
+  clearShopApproaches(data);
   // Hindernisse aus bestehenden Listen ableiten
   data.lamps.forEach((l, i) => data.colliders.push({ x: l.x, z: l.z, r: 0.2, h: 6.2, pole: { kind: 'lamp', i } }));
   data.signals.forEach((s, i) => data.colliders.push({ x: s.x, z: s.z, r: 0.18, h: 4.6, pole: { kind: 'signal', i } }));

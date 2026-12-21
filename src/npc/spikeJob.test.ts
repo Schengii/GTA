@@ -45,7 +45,7 @@ describe('Nagelband: Wagen hält an, Beamter holt es aus dem Kofferraum', () => 
     expect(thrown.length).toBe(1);
     expect(thrown[0]).toBeLessThan(0.7); // der Wagen stand beim Wurf
     expect(car.spike).toBeUndefined(); // Beamter ist wieder eingestiegen
-    expect(police.officers.some((q) => q.spiker)).toBe(false);
+    expect(car.spikeOfficer).toBeUndefined(); // (ein später nachgeschickter zweiter Wagen darf seinen eigenen Beamten haben)
   });
 
   it('der Wagen steht, solange der Beamte draußen ist, und die Klappe wird wieder entfernt', () => {
@@ -61,3 +61,37 @@ describe('Nagelband: Wagen hält an, Beamter holt es aus dem Kofferraum', () => 
     expect(car.spike?.lid ?? null).toBeNull();
   });
 });
+
+describe('Nagelband: Auslöser, wenn kein Streifenwagen voraus ist', () => {
+  beforeEach(() => { vi.spyOn(Math, 'random').mockReturnValue(0.99); });
+  afterEach(() => { vi.restoreAllMocks(); });
+
+  it('schickt nach der Wartezeit einen Streifenwagen etwa 110 m voraus, der danach den Einsatz übernimmt', () => {
+    const vehicles: Vehicle[] = [];
+    const police = new PoliceManager(new THREE.Scene(), vehicles);
+    (police.spikes as unknown as { cooldown: number }).cooldown = 0;
+    police.cops.push(police.makeCopCar(0, -30, 0)); // Verfolger hinter dem Spieler
+    let pz = 0, spiker: (typeof police.cops)[number] | undefined;
+    for (let t = 0; t < 14; t += 0.05) {
+      pz += 22 * 0.05;
+      police.update(0.05, 4, 0, pz, 22, null, { x: 0, z: 1 });
+      spiker = police.cops.find((c) => c.spike);
+      if (spiker) break;
+    }
+    expect(spiker).toBeTruthy();
+    expect(t_ahead(spiker!.vehicle.z - pz)).toBe(true);
+    expect(Math.abs(spiker!.vehicle.x)).toBeLessThan(9);
+  });
+
+  it('ohne Verfolger oder unter 4 Sternen kommt keiner', () => {
+    const police = new PoliceManager(new THREE.Scene(), []);
+    police.cops.push(police.makeCopCar(0, -30, 0));
+    const n = police.cops.length;
+    let pz = 0;
+    for (let t = 0; t < 14; t += 0.05) { pz += 22 * 0.05; police.update(0.05, 3, 0, pz, 22, null, { x: 0, z: 1 }); }
+    expect(police.cops.some((c) => c.spike)).toBe(false);
+    expect(police.cops.length).toBeLessThanOrEqual(n + 8); // nur gewöhnliche Verstärkung
+  });
+});
+
+const t_ahead = (d: number) => d > 55 && d < 190;

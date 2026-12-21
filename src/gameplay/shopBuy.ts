@@ -10,6 +10,7 @@ export function buy(kind: ShopKind, index: number, ctx: ShopCtx): BuyResult {
   if (!item) return { ok: false, msg: 'Diesen Artikel gibt es nicht.' };
   const { stats } = ctx;
   if (kind === 'kiosk' && index === 0) return ctx.payFuel ? ctx.payFuel() : { ok: false, msg: 'Keine Rechnung offen.' };
+  if (kind === 'fbi') return { ok: true, msg: ctx.wantedStars ? `Agent: Fahndungsstufe ${ctx.wantedStars}. Die Einsatzlage ist an alle Streifen gemeldet.` : 'Agent: Keine offene Fahndung. Aktive Ermittlungsakten bleiben unter Verschluss.' };
   if (kind === 'bank') return ctx.bank ? ctx.bank(index) : { ok: false, msg: 'Die Bank ist geschlossen.' };
   if (kind === 'hangar' && index >= 1) return ctx.buyFleet ? ctx.buyFleet(FLEET_KINDS[index - 1]) : { ok: false, msg: 'Der Hangar ist geschlossen.' };
   if (kind === 'military' && (index === 9 || index === 10 || index === 13)) return ctx.buyFleet ? ctx.buyFleet(index === 13 ? 'pboat' : MIL_FLEET[index - 9]) : { ok: false, msg: 'Der Flugdienst ist geschlossen.' };

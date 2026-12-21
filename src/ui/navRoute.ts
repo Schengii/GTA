@@ -17,6 +17,14 @@ const dist = (a: NavPoint, b: NavPoint) => Math.hypot(a.x - b.x, a.z - b.z);
 
 export const pathLength = (path: readonly NavPoint[]) => path.reduce((s, p, i) => (i ? s + dist(path[i - 1], p) : 0), 0);
 
+/** Himmelsrichtung zum nächsten Routenpunkt, für einen knappen HUD-Hinweis. */
+export function routeDirection(path: readonly NavPoint[]): string | null {
+  if (path.length < 2) return null;
+  const a = path[0], b = path[1];
+  const angle = (Math.atan2(b.x - a.x, b.z - a.z) + Math.PI * 2) % (Math.PI * 2);
+  return ['Norden', 'Nordosten', 'Osten', 'Südosten', 'Süden', 'Südwesten', 'Westen', 'Nordwesten'][Math.round(angle / (Math.PI / 4)) % 8];
+}
+
 /** `heading`: Blickrichtung beim Fahren (dann kein sofortiges Wenden), `null` zu Fuß. */
 /** Schrittweite (m), mit der der Stadtrand auf der Luftlinie gesucht wird. */
 const EDGE_STEP = 25;

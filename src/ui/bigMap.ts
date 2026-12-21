@@ -12,6 +12,7 @@ import { WILD_LABELS, districtLabels, drawRail, drawRiver, drawRing, drawClosure
 
 /** Mindestabstand (Pixel) zwischen zwei Beschriftungen derselben Straße auf der großen Karte. */
 const LABEL_GAP = 330;
+const MAP_FILTERS = ['food', 'gun', 'garage', 'kiosk', 'dealer', 'jewelry', 'bank', 'market', 'hotel', 'realtor', 'police', 'civic', 'home', 'house', 'office', 'kinder', 'parking', 'bus', 'tram', 'rail', 'scrap', 'owned', 'stunt'];
 
 export interface BigMapFrame {
   px: number; pz: number;
@@ -82,13 +83,23 @@ export class BigMap {
     title.textContent = 'Karte';
     const leg = document.createElement('div');
     leg.className = 'bm-legend';
+    const presets = document.createElement('div');
+    presets.className = 'bm-presets';
+    presets.setAttribute('aria-label', 'Kartenfilter');
+    for (const [label, hidden] of [['Ziele', MAP_FILTERS], ['Verkehr', MAP_FILTERS.filter((k) => !['bus', 'tram', 'rail', 'parking', 'owned'].includes(k))], ['Alles', []]] as const) {
+      const button = document.createElement('button');
+      button.type = 'button'; button.textContent = label;
+      button.style.cssText = 'background:#26303b;color:#fff;border:1px solid #718092;border-radius:6px;padding:6px 12px;font:700 12px sans-serif;cursor:pointer';
+      button.addEventListener('click', () => { this.hidden.clear(); hidden.forEach((key) => this.hidden.add(key)); this.syncFilters(); });
+      presets.appendChild(button);
+    }
     leg.innerHTML = legend.map((l) => 'heading' in l ? `<span class="bm-head">${esc(l.heading)}</span>` : `<span${l.key ? ` data-key="${esc(l.key)}" class="bm-f"` : ''}><i style="background:${esc(l.color)}">${esc(l.glyph ?? '')}</i>${esc(l.label)}</span>`).join('') + '<span class="bm-keys">Mausrad: Zoom · Klick: Markierung setzen oder entfernen · Legende anklicken: ein- und ausblenden · M oder Esc: schließen</span>';
     leg.addEventListener('click', (e) => { const el = (e.target as HTMLElement).closest<HTMLElement>('[data-key]'); if (!el) return; const k = el.dataset.key!; if (this.hidden.has(k)) this.hidden.delete(k); else this.hidden.add(k); for (const s of leg.querySelectorAll<HTMLElement>(`[data-key="${k}"]`)) s.classList.toggle('off', this.hidden.has(k)); });
     this.canvas.addEventListener('click', (e) => { const r = this.canvas.getBoundingClientRect(); const w = fromMap((e.clientX - r.left) * (this.size / r.width), (e.clientY - r.top) * (this.size / r.height), this.last.px, this.last.pz, this.size, this.range); this.onPick?.(w.x, w.z); });
     const main = document.createElement('div');
     main.className = 'bm-main';
     main.append(title, this.canvas);
-    this.root.append(main, leg);
+    this.root.append(main, presets, leg);
     this.leg = leg;
     document.body.appendChild(this.root);
     this.ctx = this.canvas.getContext('2d')!;
@@ -100,6 +111,10 @@ export class BigMap {
   get visible() { return this.root.style.display !== 'none'; }
   open() { this.root.style.display = 'flex'; this.resize(); }
   close() { this.root.style.display = 'none'; }
+
+  private syncFilters() {
+    for (const el of this.leg.querySelectorAll<HTMLElement>('[data-key]')) el.classList.toggle('off', this.hidden.has(el.dataset.key!));
+  }
 
   private resize() {
     const dpr = Math.min(2, window.devicePixelRatio || 1);
