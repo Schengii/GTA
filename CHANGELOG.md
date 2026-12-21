@@ -1,7 +1,7 @@
 # Changelog
 
 ## [Unreleased]
-- `main.ts` von 3519 auf 3107 Zeilen (D2, Teil 1 und 2; Teil 2: Zu-Fuß-Aktionen nach `gameplay/footActions.ts`, mit Test): Zwischenanimationen (`gameplay/cine.ts`), Atmosphäre (`render/atmosphere.ts`), Aufträge und Taxi (`gameplay/missionRun.ts`), Story-Lauf mit Dialogkasten (`gameplay/storyRun.ts`), je mit Test. Verhalten unverändert; Start-Bundle 850,9 kB (+2,7 kB durch die Fabriken).
+- `main.ts` von 3519 auf 2995 Zeilen (D2 erledigt; Teil 2: Zu-Fuß-Aktionen `gameplay/footActions.ts`, Schießstand `gameplay/rangeRun.ts`, Boden/Schwimmen `gameplay/footWorld.ts`, Hüllen `traffic/dispatchWiring.ts`, `gameplay/businessShell.ts`, `traffic/repairCrewShell.ts`, je mit Test): Zwischenanimationen (`gameplay/cine.ts`), Atmosphäre (`render/atmosphere.ts`), Aufträge und Taxi (`gameplay/missionRun.ts`), Story-Lauf mit Dialogkasten (`gameplay/storyRun.ts`), je mit Test. Verhalten unverändert; Start-Bundle 850,9 kB (+2,7 kB durch die Fabriken).
 - Start-Bundle von 877,6 auf 848,2 kB: Wildnis-Chunks (`world/wild.ts`), Navi und Fahrkunst werden nachgeladen (D1). Der `farGeo`-Test hat einen festen Zufall, `cuff.test.ts` wartet auf das Nachladen der Tatortarbeit.
 
 ## [0.4.0] – 2026-12-20

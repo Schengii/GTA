@@ -26,7 +26,7 @@ import { createBankAlarm, createJail, jailTime, type LockupEnv } from './gamepla
 import type { StationRuns } from './traffic/stationRuns';
 import type { createShopHoldup } from './gameplay/holdup';
 import type { createStallRunner, createVanHeistRunner } from './gameplay/holdupWiring';
-import type { RepairCrew, RepairJob } from './traffic/repairCrew';
+import { createRepairCrewShell } from './traffic/repairCrewShell';
 import { createShopCtx } from './ui/shopContext';
 import { blessedTerms, fitnessBonus } from './gameplay/wellness';
 import type { createNav } from './ui/navRoute';
@@ -44,7 +44,7 @@ import { exitSpot } from './vehicles/exitSpot';
 import { interiorStep } from './gameplay/interiorActions';
 import type * as DriveSkillMod from './gameplay/driveSkill';
 import type { DriveSkill, SkillEvent } from './gameplay/driveSkill';
-import type { DispatchService } from './traffic/dispatch';
+import { createDispatchShell } from './traffic/dispatchWiring';
 import type { JobContact } from './gameplay/phone';
 import type { PhoneKit } from './ui/phoneKit';
 import { createPlaceLabel } from './ui/placeLabel';
@@ -127,8 +127,8 @@ import type { TrainSystem, TrainCar, boardableCar } from './trains/train';
 import { SERVICES, STATIONS, railState } from './world/rail';
 import type { TramCar, TramSystem } from './trains/tram';
 import type { RingCar, RingLike, RingTrain } from './trains/ringTrain';
-import type { BusinessRun, Foe } from './gameplay/businessWiring';
-import type { Business, BusinessSave } from './gameplay/business';
+import type { Foe } from './gameplay/businessWiring';
+import { createBusinessShell } from './gameplay/businessShell';
 import type { PowerWorks } from './gameplay/powerWiring';
 import type { TrainPassengers } from './trains/passengers';
 import { Particles } from './render/particles';
@@ -437,15 +437,11 @@ const ejectedDrivers = new EjectedDrivers(scene);
 const debris = new DebrisField(scene);
 /** Bautrupp richtet umgefahrene Laternen und Ampeln wieder auf. */
 /** Bautrupp (traffic/repairCrew.ts): eigener Teil des Bundles, nach dem Start nachgeladen; Meldungen davor warten in `crewQueue`. */
-let crewSvc: RepairCrew | null = null, crewLoad: Promise<void> | null = null;
-const crewQueue: RepairJob[] = [];
-function loadCrew() {
-  return crewLoad ??= import('./traffic/repairCrew').then((m) => {
-    crewSvc = new m.RepairCrew(scene, vehicles, { spark: (x, y, z) => particles.sparks(x, y, z, 5), sound: (_k, x, z) => { const g = 1 - Math.hypot(x - player.position.x, z - player.position.z) / 60; if (g > 0.05) sfx.crash(3 * g); } });
-    for (const j of crewQueue.splice(0)) crewSvc.report(j.x, j.z, j.restore);
-  }).catch((e: unknown) => { crewLoad = null; throw e; });
-}
-void loadCrew().catch(() => {});
+const crewShell = createRepairCrewShell({
+  scene, vehicles,
+  hooks: { spark: (x, y, z) => particles.sparks(x, y, z, 5), sound: (_k, x, z) => { const g = 1 - Math.hypot(x - player.position.x, z - player.position.z) / 60; if (g > 0.05) sfx.crash(3 * g); } },
+});
+void crewShell.load().catch(() => {});
 /** Fernsehturm, Riesenrad, Leuchtturm (world/landmarks.ts, nachgeladen). */
 let landmarks = null as import('./world/landmarks').Landmarks | null;
 let landmarkT = performance.now();
@@ -490,39 +486,12 @@ const powerReady = retryLoad(() => import('./gameplay/powerWiring')).then((m) =>
     isPlayerCar: (v) => v === driving, ranOver, killed: (x, z) => { wanted.offense(2, { x, z, r: 60 }); onKill('ped', x, z); },
   });
 });
-const repairCrew = {
-  report: (x: number, z: number, restore: () => void) => { if (crewSvc) crewSvc.report(x, z, restore); else { crewQueue.push({ x, z, restore, age: 0 }); void loadCrew().catch(() => {}); } },
-  get jobs(): readonly RepairJob[] { return crewSvc?.jobs ?? crewQueue; },
-  get active(): RepairCrew['active'] { return crewSvc?.active ?? null; },
-  update: (dt: number, px: number, pz: number, world: ChunkManager | null) => { crewSvc?.update(dt, px, pz, world); },
-};
-/** Nachgeladen (eigener Teil des Bundles); die Hülle hält bis dahin still. */
-let dispatchSvc: DispatchService | null = null;
-const dispatch: Pick<DispatchService, 'calls' | 'active' | 'busy' | 'call' | 'release' | 'update'> = {
-  get calls() { return dispatchSvc?.calls ?? []; },
-  get active() { return dispatchSvc?.active ?? []; },
-  busy: (kind) => dispatchSvc?.busy(kind) ?? false,
-  call: (kind, px, pz) => dispatchSvc?.call(kind, px, pz) ?? false,
-  release: (v) => dispatchSvc?.release(v) ?? false,
-  update: (dt, px, pz, world) => dispatchSvc?.update(dt, px, pz, world),
-};
-const dispatchReady = retryLoad(() => import('./traffic/dispatch')).then(({ DispatchService, DISPATCH_INFO }) => { dispatchSvc = new DispatchService(scene, vehicles, {
-  arrived: (kind) => banner(`${DISPATCH_INFO[kind].name.toUpperCase()} IST DA`),
+const repairCrew = crewShell.crew;
+/** Nachgeladen (eigener Teil des Bundles, traffic/dispatchWiring.ts); die Hülle hält bis dahin still. */
+const { dispatch, ready: dispatchReady } = createDispatchShell({
+  scene, vehicles, stats, banner, money, emit: (...a) => particles.emit(...a),
   near: (v) => Math.hypot(v.x - (driving ? driving.x : player.position.x), v.z - (driving ? driving.z : player.position.z)) < 35,
-  notice: (_kind, text) => banner(text.toUpperCase()),
-  serve: (kind, dt, done) => {
-    const call = dispatch.calls.find((c) => c.kind === kind);
-    if (!call) return;
-    if (kind === 'ambulance') {
-      stats.heal(stats.maxHealth / DISPATCH_INFO.ambulance.serveTime * dt);
-      if (done) { stats.heal(stats.maxHealth); const fee = Math.min(DISPATCH_INFO.ambulance.fee, stats.money); stats.earn(-fee); banner(`VERSORGT  -${money(fee)}`); }
-    } else if (kind === 'fire') {
-      const fire = vehicles.find((v) => v.wrecked && v.burn > 0 && Math.hypot(v.x - call.r.v.x, v.z - call.r.v.z) < 90);
-      if (fire) particles.emit(call.r.v.x, 2.6, call.r.v.z, (fire.x - call.r.v.x) / 0.55, 2.2, (fire.z - call.r.v.z) / 0.55, 0xbfe6ff, 0.28, 0.55, 0.6, 0.75);
-      if (done) { for (const v of vehicles) if (v.wrecked && v.burn > 0 && Math.hypot(v.x - call.r.v.x, v.z - call.r.v.z) < 90) v.burn = Math.min(v.burn, 6); banner('BRAND GELÖSCHT'); }
-    } else if (done) banner('STREIFE: ANZEIGE AUFGENOMMEN');
-  },
-}); });
+});
 void dispatchReady.catch(() => {});
 /**
  * Wrack-Einsatz (Polizei sperrt ab, Rettung, Feuerwehr, Abschleppwagen): eigener Teil des Bundles, wird nach dem
@@ -2092,11 +2061,9 @@ const updateMissions = missionRun.updateMissions, updateTaxi = missionRun.update
  * Unternehmen (gameplay/business.ts, businessWiring.ts): Kasse, Lieferengpass, Überfall auf den eigenen Laden. Nachgeladen (spart
  * rund 20 kB im Start-Bundle): bis dahin ist `bizRun` leer, ein Spielstand wartet in `bizSave`; statisch nur `import type`.
  */
-let bizImpl: BusinessRun | null = null, bizSave: unknown, bizParse: ((x: unknown) => Business) | null = null;
-const bizNone = { owned: [], earned: 0, defended: 0 } as unknown as Business;
+const bizShell = createBusinessShell();
 const bizReady = retryLoad(() => Promise.all([import('./gameplay/businessWiring'), import('./gameplay/business')])).then(([w, b]) => {
-  bizParse = (x) => b.Business.parse(x);
-  bizImpl = w.createBusiness({
+  bizShell.attach(w.createBusiness({
   scene, marker: questMarker(0x4cff8a), groundHeight: (x, z) => groundHeight(x, z, 0),
   player: () => (driving ? { x: driving.x, z: driving.z } : player.position),
   stars: () => wanted.stars, dead: () => stats.dead, canBeShot: () => !interior && !jailer.state,
@@ -2106,23 +2073,9 @@ const bizReady = retryLoad(() => Promise.all([import('./gameplay/businessWiring'
   earn: (n) => stats.earn(n), xp: (n) => gainXp(n), rnd: () => Math.random(),
   targets: mapTargets,
   goalLine: (t) => { if (missions.phase !== 'active' && !taxiJob.target) missionEl.textContent = t; },
+}), (x) => b.Business.parse(x));
 });
-  Object.assign(bizImpl.biz, bizParse(bizSave));
-});
-const bizRun = {
-  get biz(): Business { return bizImpl?.biz ?? bizNone; },
-  owns: (k: Parameters<BusinessRun['owns']>[0]) => bizImpl?.owns(k) ?? false,
-  update: (dt: number) => bizImpl?.update(dt),
-  foes: (): Foe[] => bizImpl?.foes() ?? [],
-  selfDefense: (x: number, z: number) => bizImpl?.selfDefense(x, z) ?? false,
-  mapDots: (flash: boolean): ReturnType<BusinessRun['mapDots']> => bizImpl?.mapDots(flash) ?? [],
-  overviewItems: (...a: Parameters<BusinessRun['overviewItems']>): ReturnType<BusinessRun['overviewItems']> => bizImpl?.overviewItems(...a) ?? [],
-  shopItems: (...a: Parameters<BusinessRun['shopItems']>): ReturnType<BusinessRun['shopItems']> => bizImpl?.shopItems(...a) ?? [],
-  get robbers() { return bizImpl?.robbers ?? []; },
-  /** Spielstand des Unternehmens (bis zum Nachladen der unveränderte geladene Stand). */
-  save: (): BusinessSave => (bizImpl ? bizImpl.biz.toJSON() : (bizSave as BusinessSave | undefined) ?? { owned: [], earned: 0, defended: 0 }),
-  load: (x: unknown) => { bizSave = x; if (bizImpl && bizParse) Object.assign(bizImpl.biz, bizParse(x)); },
-};
+const bizRun = bizShell.run;
 function updateBusiness(dt: number) {
   traffic.jewelChance = bizRun.owns('jewelry') ? 0.04 : 0.12;
   if (bizRun.owns('kiosk') && fuel.debt > 0) fuel.forgive(); // Inhaber tankt gratis
