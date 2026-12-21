@@ -40,6 +40,9 @@ npm run dev
 | E | Läden betreten, Dialog | Sonst |
 | Enter | Dialog weiter | Sonst |
 | K | Kanister/Pannenhilfe | Sonst |
+| N | Nachtsicht ein/aus (Gerät aus dem Kommando) | Sonst |
+| U / O | Sprengladung legen / alle zünden (bis 120 m) | Sonst |
+| L | Rauchgranate werfen (verdeckt vor der Polizei) | Sonst |
 | M | Karte | Sonst |
 | Esc | Pause | Sonst |
 | H | Hilfe schließen | Sonst |

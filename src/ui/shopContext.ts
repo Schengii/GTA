@@ -4,6 +4,7 @@ import type { ShopCtx, BuyResult, OwnedVehicle, ShopKind } from '../gameplay/sho
 import { BASE_BUY_SPOTS } from '../world/military';
 import type { PlayerStats } from '../gameplay/health';
 import type { Loadout } from '../combat/weapons';
+import type { Gear } from '../gameplay/gear';
 import type { Wanted } from '../gameplay/wanted';
 import { STAR_THRESHOLDS } from '../gameplay/wanted';
 import { FLEET, type FleetKind } from '../gameplay/fleet';
@@ -24,6 +25,7 @@ export interface ShopEnv {
   blocked?: Blocked;
   stats: PlayerStats;
   loadout: Loadout;
+  gear?: Gear;
   wanted: Wanted;
   police: PoliceManager;
   weather: Weather;
@@ -63,6 +65,7 @@ export function createShopCtx(env: ShopEnv): ShopCtx {
     ownedCap: ownedCapFor(level()),
     repair: () => { const v = env.lastDriven(); return !v ? 'none' : v.wrecked ? 'wrecked' : v.hp >= 100 ? 'full' : (v.repair(), 'ok'); },
     loadout: env.loadout,
+    gear: env.gear,
     bank: env.bankAction,
     payFuel: env.payFuelDebt,
     hotelSleep: (suite) => {
@@ -106,7 +109,7 @@ export function createShopCtx(env: ShopEnv): ShopCtx {
       env.addFleet(fk);
       env.gainXp(XP.fleet);
       env.save();
-      return { ok: true, msg: fk === 'boat' ? 'Motorboot gekauft: liegt am Pier (Südstrand).' : `${def.name} gekauft: steht auf dem Rollfeld nördlich vom Vorfeld.` };
+      return { ok: true, msg: fk === 'boat' || fk === 'pboat' ? `${def.name} gekauft: liegt am Pier (Südstrand).` : `${def.name} gekauft: steht auf dem Rollfeld nördlich vom Vorfeld.` };
     },
     visit: (kind, price) => visit(kind, price, { progress: env.progress(), stats: env.stats, gainXp: env.gainXp, save: env.save }),
     buyEstate: (id) => { const r = buyProperty(env.home, env.stats, id); if (r.ok) { env.gainXp(XP.property); env.save(); } return r; },

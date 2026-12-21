@@ -35,6 +35,8 @@ export interface SaveData {
   bounty?: unknown;
   /** Rekorde der Flugzeug-Einsätze (siehe airMissions.ts). */
   air?: unknown;
+  /** Kommando-Ausrüstung (siehe gear.ts). */
+  gear?: unknown;
   /** Insgesamt eingenommenes Geld. */
   earned?: number;
   /** Eigene Flugzeuge und Boote mit Abstellposition (siehe fleet.ts). */
@@ -96,7 +98,7 @@ export function migrate(o: Record<string, unknown>, migrations: Readonly<Record<
 function rawVersion(raw: string): number | null {
   try { const v = (JSON.parse(raw) as Record<string, unknown>).v; return typeof v === 'number' ? v : null; } catch { return null; }
 }
-const OWNABLE = ['bike', 'taxi', 'sedan', 'sport', 'scooter', 'hatch', 'suv', 'pickup', 'muscle', 'flatbed', 'jeep', 'apc', 'tank'];
+const OWNABLE = ['armytruck', 'bike', 'taxi', 'sedan', 'sport', 'scooter', 'hatch', 'suv', 'pickup', 'muscle', 'flatbed', 'jeep', 'apc', 'tank'];
 const MAX_OWNED = 7; // Obergrenze; erlaubt sind je nach Level 5 bis 7 (level.ts ownedCapFor)
 
 const num = (x: unknown, lo: number, hi: number): number | null =>
@@ -124,7 +126,7 @@ export function parseSave(raw: string | null, migrations: Readonly<Record<number
     const mc = num(o.missionsCompleted, 0, 1e6), x = num(o.x, -1e6, 1e6), z = num(o.z, -1e6, 1e6);
     if (money === null || health === null || t === null || mc === null || x === null || z === null || story === null || armor === null || side === null) return null;
     return { v: target, money: Math.floor(money), ...((num(o.bank, 0, 1e9) ?? 0) > 0 ? { bank: Math.floor(num(o.bank, 0, 1e9)!) } : {}), health, timeOfDay: t, missionsCompleted: Math.floor(mc), x, z, story: Math.floor(story), armor, rapid: o.rapid === true, side: Math.floor(side), owned, weapons: o.weapons, progress: o.progress, home: o.home, earned: num(o.earned, 0, 1e12) ?? 0, fleet: parseFleet(o.fleet), ...((num(o.canisters, 0, 3) ?? 0) > 0 ? { canisters: Math.floor(num(o.canisters, 0, 3)!) } : {}),
-      ...optionalCrime(o), ...(o.business !== undefined ? { business: o.business } : {}), ...(o.bounty !== undefined ? { bounty: o.bounty } : {}), ...(o.air !== undefined ? { air: o.air } : {}), ...((num(o.savedAt, 0, 1e14) ?? 0) > 0 ? { savedAt: Math.floor(num(o.savedAt, 0, 1e14)!) } : {}) };
+      ...optionalCrime(o), ...(o.business !== undefined ? { business: o.business } : {}), ...(o.bounty !== undefined ? { bounty: o.bounty } : {}), ...(o.gear !== undefined ? { gear: o.gear } : {}), ...(o.air !== undefined ? { air: o.air } : {}), ...((num(o.savedAt, 0, 1e14) ?? 0) > 0 ? { savedAt: Math.floor(num(o.savedAt, 0, 1e14)!) } : {}) };
   } catch {
     return null;
   }

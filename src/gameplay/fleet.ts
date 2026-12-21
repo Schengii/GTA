@@ -2,12 +2,12 @@
  * Eigene Flugzeuge, Hubschrauber und Boote (Hangar-Service). Sie bleiben dort stehen, wo du sie abstellst, und werden mit dem Spielstand
  * gespeichert (Flugzeuge, die in der Luft sind, kehren zum Abstellplatz zurück).
  */
-export type FleetKind = 'plane' | 'jet' | 'heli' | 'boat' | 'mheli' | 'mjet';
+export type FleetKind = 'plane' | 'jet' | 'heli' | 'boat' | 'mheli' | 'mjet' | 'pboat';
 /** Zivile Angebote im Hangar (Reihenfolge = Menüposten). */
 export const FLEET_KINDS: readonly FleetKind[] = ['plane', 'jet', 'heli', 'boat'];
 /** Militärmaschinen (Quartiermeister im Kommando, Menüposten der Reihe nach). */
 export const MIL_FLEET: readonly FleetKind[] = ['mheli', 'mjet'];
-const ALL_FLEET: readonly FleetKind[] = [...FLEET_KINDS, ...MIL_FLEET];
+const ALL_FLEET: readonly FleetKind[] = [...FLEET_KINDS, ...MIL_FLEET, 'pboat'];
 /** Absolute Obergrenze (je nach Spieler-Level sind weniger erlaubt, siehe level.ts fleetCapFor). */
 export const MAX_FLEET = 6;
 
@@ -18,6 +18,7 @@ export const FLEET: Record<FleetKind, { name: string; price: number; color: numb
   boat: { name: 'Motorboot', price: 8000, color: 0xe8e8e8 },
   mheli: { name: 'Kampfhubschrauber', price: 140000, color: 0x3d4a2e },
   mjet: { name: 'Militärjet', price: 230000, color: 0x4a5260 },
+  pboat: { name: 'Patrouillenboot', price: 42000, color: 0x56653d },
 };
 
 export interface FleetSave { kind: FleetKind; x: number; z: number; heading: number }

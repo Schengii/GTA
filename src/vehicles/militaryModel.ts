@@ -6,7 +6,7 @@ import { type Geo, extrudeZ, merge, paint, rod, taperZ, vbox, vcyl } from '../re
  * Wie beim Panzer sind die Vertexfarben Faktoren auf die Lackfarbe (Weiß = Lack). Nase nach +z, Ursprung am Boden.
  * Die Geometrien werden je Modell zwischengespeichert (geteilt, nie einzeln freigeben).
  */
-export type MilitaryKind = 'jeep' | 'apc';
+export type MilitaryKind = 'jeep' | 'apc' | 'truck';
 export interface MilitaryGeo {
   body: Geo; /** Frontscheibe (durchsichtig), nur beim Jeep. */ glass: Geo | null;
   wheelScale: number; axles: number[]; /** Anzahl gelenkter Achsen (von vorn). */ steered: number; track: number;
@@ -105,10 +105,45 @@ function apc(L: number, W: number): MilitaryGeo {
   return { body: merge(p), glass: null, wheelScale: 1.45, axles, steered: 2, track: hw - 0.18, head: { x: hw * 0.62, y: 1.2, z: hl - 0.05 }, tail: { x: hw - 0.2, y: 1.28, z: -hl + 0.05 }, plateY: 0.86, plateF: -0.3, seat: null };
 }
 
+/** Truppentransporter 6×6: Fahrerhaus mit Haube, Pritsche mit Spriegeln und Plane, Sitzbänke hinten, drei Stollenachsen. */
+function truck(L: number, W: number): MilitaryGeo {
+  const p: Geo[] = [], hl = L / 2, hw = W / 2, axles = [hl - 1.3, -hl + 2.7, -hl + 1.3], bedZ = -hl * 0.12, bedL = L * 0.58;
+  p.push(vbox(W * 0.7, 0.22, L * 0.96, 0, 0.62, 0, DARK)); // Rahmen
+  for (const z of axles) p.push(rod(-hw + 0.1, 0.5, z, hw - 0.1, 0.5, z, 0.07, BLACK, 6)); // Achsen
+  // Haube und Fahrerhaus: Haube niedrig mit Kühlermaske, Kabine hoch mit Scheiben
+  p.push(extrudeX([[hl - 1.9, 0.8], [hl - 0.08, 0.8], [hl - 0.06, 1.62], [hl - 0.2, 1.7], [hl - 1.9, 1.7]], -hw * 0.82, hw * 0.82, PAINT));
+  p.push(vbox(hw * 1.3, 0.62, 0.04, 0, 1.2, hl - 0.04, SHADE));
+  for (let k = -3; k <= 3; k++) p.push(vbox(0.07, 0.5, 0.04, k * 0.19, 1.2, hl - 0.015, BLACK));
+  p.push(vbox(W * 0.96, 0.16, 0.2, 0, 0.7, hl + 0.02, DARK), rod(-0.2, 0.78, hl + 0.1, 0.2, 0.78, hl + 0.1, 0.07, STEEL, 8)); // Stoßstange, Winde
+  const cabZ = hl - 3.1;
+  p.push(vbox(W * 0.9, 1.0, 1.7, 0, 1.5, cabZ, PAINT), vbox(W * 0.9, 0.12, 1.75, 0, 2.06, cabZ, SHADE)); // Kabine, Dach
+  p.push(vbox(W * 0.86, 0.6, 0.03, 0, 1.75, cabZ + 0.86, GLASS, 0, -0.15)); // Frontscheibe
+  for (const sx of [-1, 1]) {
+    p.push(vbox(0.03, 0.46, 1.1, sx * (hw * 0.9 + 0.005), 1.78, cabZ + 0.02, GLASS)); // Seitenscheibe
+    p.push(vbox(0.22, 0.05, 1.2, sx * hw * 0.95, 0.66, cabZ, DARK)); // Trittbrett
+    p.push(rod(sx * (hw * 0.9 + 0.1), 1.4, cabZ + 0.9, sx * (hw * 0.9 + 0.2), 1.9, cabZ + 0.9, 0.018, BLACK, 4), vbox(0.04, 0.3, 0.2, sx * (hw * 0.9 + 0.24), 1.85, cabZ + 0.9, BLACK)); // Spiegel
+    for (const z of axles) fender(p, sx > 0 ? hw * 0.7 : -hw - 0.02, sx > 0 ? hw + 0.02 : -hw * 0.7, 0.5, z, 0.62, 0.3, 2.84, SHADE);
+    p.push(vbox(0.34, 0.2, 0.12, sx * hw * 0.78, 1.2, hl - 0.08, DARK)); // Lampenkasten
+  }
+  // Pritsche: Boden, Bordwände, Spriegel, Plane (Keilprofil), Heckklappe, Sitzbänke
+  p.push(vbox(W * 0.94, 0.12, bedL, 0, 1.0, bedZ, DARK));
+  p.push(vbox(W * 0.94, 0.5, 0.06, 0, 1.3, bedZ + bedL / 2 - 0.03, PAINT), vbox(W * 0.94, 0.5, 0.07, 0, 1.3, bedZ - bedL / 2, PAINT));
+  for (const sx of [-1, 1]) {
+    p.push(vbox(0.06, 0.5, bedL, sx * hw * 0.94, 1.3, bedZ, PAINT));
+    p.push(vbox(0.1, 0.4, bedL * 0.7, sx * (hw * 0.94 - 0.35), 1.34, bedZ, SEAT)); // Sitzbank längs
+  }
+  const tarp = extrudeZ([[-hw * 0.9, 1.52], [hw * 0.9, 1.52], [hw * 0.82, 2.3], [hw * 0.45, 2.78], [-hw * 0.45, 2.78], [-hw * 0.82, 2.3]], bedZ - bedL / 2, bedZ + bedL / 2 - 0.05, 0xb8b8a2);
+  p.push(tarp);
+  for (let k = 0; k <= 4; k++) { const z = bedZ - bedL / 2 + 0.2 + k * (bedL - 0.5) / 4; p.push(rod(-hw * 0.9, 1.5, z, -hw * 0.45, 2.8, z, 0.03, BLACK, 4), rod(hw * 0.9, 1.5, z, hw * 0.45, 2.8, z, 0.03, BLACK, 4)); }
+  p.push(vbox(0.4, 0.2, 0.18, hw * 0.7, 0.72, bedZ + 1.0, SHADE), vbox(0.5, 0.34, 0.5, -hw * 0.7, 0.78, bedZ - 0.5, DARK)); // Tank, Werkzeugkiste
+  p.push(rod(-hw * 0.55, 1.6, hl - 3.5, -hw * 0.55, 3.4, hl - 3.6, 0.012, BLACK, 4)); // Antenne
+  return { body: merge(p), glass: null, wheelScale: 1.35, axles, steered: 1, track: hw - 0.12, head: { x: hw * 0.78, y: 1.2, z: hl - 0.02 }, tail: { x: hw - 0.35, y: 0.9, z: -hl + 0.02 }, plateY: 0.72, plateF: 0.22, seat: null };
+}
+
 const cache = new Map<string, MilitaryGeo>();
 export function militaryGeometry(kind: MilitaryKind, L: number, W: number): MilitaryGeo {
   const key = `${kind}|${L}|${W}`;
   let hit = cache.get(key);
-  if (!hit) cache.set(key, hit = (kind === 'jeep' ? jeep : apc)(L, W));
+  if (!hit) cache.set(key, hit = (kind === 'jeep' ? jeep : kind === 'truck' ? truck : apc)(L, W));
   return hit;
 }

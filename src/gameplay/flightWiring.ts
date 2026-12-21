@@ -140,10 +140,10 @@ export function createFleet(scene: THREE.Object3D, vehicles: Vehicle[], aircraft
   const list: FleetEntry[] = [];
   function add(kind: FleetKind, at?: { x: number; z: number; heading: number }) {
     const def = FLEET[kind];
-    if (kind === 'boat') {
+    if (kind === 'boat' || kind === 'pboat') {
       const n = list.filter((f) => f.boat).length, s = BOAT_SLOTS[n % BOAT_SLOTS.length];
       const p = at ?? { x: PIER_X + s.dx, z: PIER_Z + PIER_LEN + s.dz, heading: 0.4 };
-      const v = new Vehicle({ ...VEHICLE_SPECS.boat, color: def.color }, p.x, p.z, p.heading);
+      const v = new Vehicle(kind === 'pboat' ? { ...VEHICLE_SPECS.boat, name: def.name, color: def.color, maxSpeed: 30, accel: 8, tough: 0.3, fragile: 0.45 } : { ...VEHICLE_SPECS.boat, color: def.color }, p.x, p.z, p.heading);
       scene.add(v.group); vehicles.push(v);
       list.push({ kind, boat: v });
       return;

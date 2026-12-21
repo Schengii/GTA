@@ -53,7 +53,7 @@ export interface VehicleSpec {
   /** Panzer mit Blaulicht (Polizei und Armee). */
   beacon?: boolean;
   /** Eigenes Modell statt der Pkw-Karosserie (militaryModel.ts). */
-  model?: 'jeep' | 'apc';
+  model?: 'jeep' | 'apc' | 'truck';
   /** Faktor auf jeden Schaden (Panzerung): kleiner = widerstandsfähiger. */
   tough?: number;
   /** Dachschild (Taxi). */
@@ -96,6 +96,7 @@ export const VEHICLE_SPECS = {
   tank: { name: 'Kampfpanzer', maxSpeed: 17, accel: 6.5, brake: 14, steerMax: 0.5, grip: 5, length: 6.6, width: 3.2, color: 0x4a5a3a, bodyH: 1.1, cabinLen: 0, cabinH: 0, cabinZ: 0, glass: false, kind: 'tank', tough: 0.1, fragile: 0.1, fixedColor: true },
   jeep: { name: 'Militärjeep', model: 'jeep', maxSpeed: 36, accel: 12, brake: 22, steerMax: 0.5, grip: 5.8, length: 4.5, width: 1.95, color: 0x56653d, bodyH: 0.72, cabinLen: 0.55, cabinH: 0.5, cabinZ: -0.1, glass: true, fixedColor: true, tough: 0.55, fragile: 0.7 },
   apc: { name: 'Radpanzer', model: 'apc', maxSpeed: 24, accel: 7, brake: 18, steerMax: 0.42, grip: 5, length: 6.2, width: 2.6, color: 0x56653d, bodyH: 1.0, cabinLen: 0.5, cabinH: 0.6, cabinZ: 0, glass: true, style: 'armored', fixedColor: true, tough: 0.18, fragile: 0.25 },
+  armytruck: { name: 'Truppentransporter', model: 'truck', maxSpeed: 26, accel: 6, brake: 17, steerMax: 0.4, grip: 4.9, length: 9.2, width: 2.6, color: 0x56653d, bodyH: 1.0, cabinLen: 0.3, cabinH: 0.6, cabinZ: 0.3, glass: true, fixedColor: true, tough: 0.35, fragile: 0.4 },
   bus: { name: 'Linienbus', maxSpeed: 22, accel: 5, brake: 16, steerMax: 0.4, grip: 4.5, length: 10, width: 2.6, color: 0xc8312b, bodyH: 1.9, cabinLen: 0, cabinH: 0, cabinZ: 0, glass: false, kind: 'bus', fragile: 0.55, fixedColor: true },
   coach: { name: 'Reisebus', maxSpeed: 22, accel: 5, brake: 16, steerMax: 0.4, grip: 4.5, length: 11, width: 2.6, color: 0x1f4e8c, bodyH: 2.2, cabinLen: 0, cabinH: 0, cabinZ: 0, glass: false, kind: 'bus', fragile: 0.55, fixedColor: true },
   shuttle: { name: 'Shuttlebus', maxSpeed: 22, accel: 5, brake: 16, steerMax: 0.4, grip: 4.5, length: 7.5, width: 2.4, color: 0xe8e8e4, bodyH: 1.8, cabinLen: 0, cabinH: 0, cabinZ: 0, glass: false, kind: 'bus', fragile: 0.65, fixedColor: true },

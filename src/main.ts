@@ -17,6 +17,7 @@ import { createAtmosphere } from './render/atmosphere';
 import { TaxiJob } from './gameplay/taxi';
 import { Bullets } from './combat/bullets';
 import { Grenades } from './combat/grenades';
+import { Gear } from './gameplay/gear';
 import { AMMO_PACK, Loadout, WEAPONS, MeleeCombo, pickMeleeTarget, canDriveBy, carWeaponSwap, restoreCarSwap, type WeaponId } from './combat/weapons';
 import { installAutoDispose } from './render/autoDispose';
 import { EjectedDrivers } from './gameplay/ejected';
@@ -749,6 +750,7 @@ const hitmarkEl = document.getElementById('hitmark')!;
 const hurtEl = document.getElementById('hurt')!;
 let meleeCd = 0, meleeT = 0, meleeVar: 0 | 1 | 2 = 0, hitmarkT = 0, hurtT = 0, recoilT = 0, shakeT = 0, combatTime = 0;
 const loadout = Loadout.fromJSON(loadSave()?.weapons);
+const gear = Gear.fromJSON(loadSave()?.gear);
 const grenades = new Grenades(scene);
 const combo = new MeleeCombo();
 const weaponEl = document.getElementById('weapon')!;
@@ -1437,6 +1439,51 @@ const fuel = createFuel({
   fraud: (x, z) => { wanted.offense(1.2, { x, z, r: 30, min: 3 }); }, // Tankstellen haben Kameras
   pumpSound: () => sfx.pump(),
 });
+/** Kommando-Ausrüstung: Nachtsicht (N), Sprengladung legen (U) und zünden (O), Rauchgranate werfen (L). */
+const nvgEl = document.createElement('div');
+nvgEl.id = 'nvg';
+nvgEl.style.cssText = 'position:fixed;inset:0;pointer-events:none;z-index:4;display:none;background:radial-gradient(ellipse at center,rgba(40,255,90,0.10) 40%,rgba(0,20,0,0.72) 100%);mix-blend-mode:multiply';
+document.body.appendChild(nvgEl);
+let nvgShown = false;
+const smokeAcc = new WeakMap<object, number>();
+function stepGear(dt: number) {
+  gear.update(dt);
+  const live = state === 'playing' && !cineCtl.current && !phoneKit?.menu.open;
+  const px = driving ? driving.x : player.position.x, pz = driving ? driving.z : player.position.z;
+  if (live && pressed.has('KeyN')) {
+    if (!gear.toggleNvg()) banner('KEIN NACHTSICHTGERÄT (Kommando der Militärbasis)'); else banner(gear.nvgOn ? 'NACHTSICHT AN' : 'NACHTSICHT AUS');
+  }
+  const wantNvg = gear.nvgOn && state === 'playing';
+  if (wantNvg !== nvgShown) {
+    nvgShown = wantNvg;
+    nvgEl.style.display = wantNvg ? 'block' : 'none';
+    renderer.domElement.style.filter = wantNvg ? 'brightness(1.5) contrast(1.2) sepia(1) hue-rotate(60deg) saturate(2.4)' : '';
+  }
+  if (live && !interior && !flying && pressed.has('KeyU')) {
+    const y = driving ? groundHeight(px, pz) : player.position.y;
+    if (gear.place({ x: px, y, z: pz })) { sfx.shot('pistol'); banner(`SPRENGLADUNG GELEGT (${gear.placed.length}): O zündet`); }
+    else banner(gear.charges <= 0 ? 'KEINE SPRENGLADUNGEN' : 'SCHON ZU VIELE LADUNGEN GELEGT');
+  }
+  if (live && pressed.has('KeyO') && gear.placed.length) {
+    const hit = gear.detonate(px, pz);
+    if (!hit.length) banner('LADUNG NOCH NICHT SCHARF ODER ZU WEIT WEG');
+    for (const c of hit) explodeGrenade(c.x, c.y + 0.4, c.z, true);
+  }
+  if (live && !interior && !flying && pressed.has('KeyL')) {
+    const f = driving ? { x: Math.sin(driving.heading), z: Math.cos(driving.heading) } : { x: Math.sin(player.rotation.y), z: Math.cos(player.rotation.y) };
+    if (gear.throwSmoke({ x: px + f.x * 6, y: 0, z: pz + f.z * 6 })) { sfx.shot('pistol'); banner('RAUCHGRANATE GEWORFEN'); }
+    else banner('KEINE RAUCHGRANATEN');
+  }
+  for (const c of gear.placed) { // blinkende Ladung
+    const k = Math.floor(c.age * 2) % 2;
+    if (k === 0 && Math.random() < dt * 8) particles.sparks(c.x, c.y + 0.15, c.z, 1);
+  }
+  for (const c of gear.clouds) {
+    const prev = smokeAcc.get(c) ?? 0, next = prev + dt * 9 * Math.min(1, c.t / 3);
+    smokeAcc.set(c, next % 1);
+    for (let n = 0; n < Math.floor(next); n++) { const a = Math.random() * Math.PI * 2, r = Math.random() * 5.5; particles.smokeScreen(c.x + Math.cos(a) * r, c.z + Math.sin(a) * r, 0.5 + Math.random() * 2.2); }
+  }
+}
 function refuelHelp() {
   if (interior || flying) return;
   const v = driving ?? nearestVehicle();
@@ -1693,7 +1740,7 @@ const weaponMenu = createWeaponMenu(loadout, document.getElementById('wmenu')!, 
 
 /** Kaufkontext für Läden (ui/shopContext.ts): frisch pro Kauf, damit Level und Preisfaktor aktuell sind. */
 const shopCtx = () => createShopCtx({
-  stats, loadout, wanted, police, weather, home, vehicles, aircraft, fleet, owned, blocked: curbBlocked,
+  stats, loadout, gear, wanted, police, weather, home, vehicles, aircraft, fleet, owned, blocked: curbBlocked,
   xp: () => progress.xp, progress: () => progress, lastDriven: () => lastDriven, flying: () => flying, interior: () => interior,
   bankAction: (i) => bankAction(i), payFuelDebt: () => (bizRun.owns('kiosk') ? fuel.forgive() : fuel.payDebt()),
   free: (k, i) => perkFree(bizRun.owns, k, i), tuneFactor: () => (bizRun.owns('garage') ? TUNE_DISCOUNT : 1),
@@ -2309,7 +2356,7 @@ function updatePolice(dt: number, px: number, pz: number) {
   police.lethal = wanted.lethal;
   { // Versteckt: im Tunnel, im Parkhaus oder im Gebäude sieht der Hubschrauber den Spieler nicht
     const spot = hideSpot({ x: driving ? driving.x : px, z: driving ? driving.z : pz, y: player.position.y, inInterior: !!interior, tunnelFloor: tunnelFloorAt, deck: deckNear, overpass: overpassHeight });
-    police.playerHidden = spot !== null;
+    police.playerHidden = spot !== null || (!interior && gear.inSmoke(driving ? driving.x : px, driving ? driving.z : pz));
     if (spot !== hideSpotNow && spot && wanted.stars > 0) banner(`VERSTECKT: ${spot.toUpperCase()}`);
     hideSpotNow = spot;
   }
@@ -2502,6 +2549,7 @@ function stepIncidents(dt: number) {
   shopHoldup?.update(dt, !!interior && player.position.z - interior.cz < CLERK_Z + 4.2);
   aftermath.update(dt, player.position.x, player.position.z, !interior);
   if (state === 'playing' && pressed.has('KeyK') && !cineCtl.current) refuelHelp();
+  stepGear(dt);
   for (let i = shells.length - 1; i >= 0; i--) { const s = shells[i]; s.t -= dt; if (s.t <= 0) { explodeGrenade(s.x, s.y ?? 0.4, s.z, !!s.byPlayer); shells.splice(i, 1); } }
 }
 
@@ -2627,7 +2675,7 @@ function saveGame(): boolean {
     weapons: loadout.toJSON(),
     progress, earned: stats.earned, home, fleet: fleetMgr.save(), canisters: fuel.canisters,
     heat: wanted.heat, lethal: wanted.lethal, jail: jailer.state?.t ?? pendingJail,
-    business: bizRun.save(), bounty: bountyRun ? bountyRun.save() : bountySave, air: airOps ? airOps.record : airSave,
+    business: bizRun.save(), bounty: bountyRun ? bountyRun.save() : bountySave, air: airOps ? airOps.record : airSave, gear: gear.toJSON(),
   };
   const pending = pendingDeath();
   return writeSave(snapshotToSave(pending ? settlePendingDeath(snap, pending) : snap));
@@ -2866,7 +2914,7 @@ if (import.meta.env.DEV) void Promise.allSettled([wildReady, driveSkillReady, na
   loadout,
   aiming,
   shotHeard,
-  grenades,
+  grenades, gear,
   combo,
   explodeGrenade,
   explode,

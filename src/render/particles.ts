@@ -64,6 +64,12 @@ export class Particles {
     this.emit(x, y, z, r() * 1.2, 0.8 + Math.random() * 0.6, r() * 1.2, color, 0.5, 1.1, 1.8, 0.45);
   }
 
+  /** Eine dichte, weiße Wolke der Rauchgranate (groß, langsam wachsend, lange sichtbar). */
+  smokeScreen(x: number, z: number, y = 0.8) {
+    const r = () => Math.random() - 0.5;
+    this.emit(x, y, z, r() * 0.8, 0.5 + Math.random() * 0.5, r() * 0.8, 0xf0f0ec, 3.4, 5.5, 1.6, 0.8);
+  }
+
   sparks(x: number, y: number, z: number, n = 6) {
     const r = () => Math.random() - 0.5;
     for (let i = 0; i < n; i++) this.emit(x, y, z, r() * 8, 2 + Math.random() * 4, r() * 8, 0xffc247, 0.1, 0.4, 0, 1);

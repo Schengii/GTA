@@ -1,6 +1,7 @@
 # Changelog
 
 ## [Unreleased]
+- Kommando kauft jetzt auch Truppentransporter (6×6 mit Plane, `armytruck`), Patrouillenboot (liegt am Pier), Nachtsichtgerät (N), Sprengladungen (U legen, O zünden bis 120 m, Explosion wie Granate) und Rauchgranaten (L, dichte Wolke 16 s, verdeckt vor Polizeihubschrauber und Streifen). Behoben: Der Raketenwerfer im Kommando (Ziffer 12) landete bei der Flotte statt im Waffenlager; Kopfgeld, Flugrekorde (und die neue Ausrüstung) wurden beim Laden nie wiederhergestellt, weil die Zeile im Code in einem Kommentar stand.
 - Wracks haben eine eigene Optik und Animation: beim Totalschaden hüpft der Wagen von der Druckwelle hoch, setzt schief auf und bleibt eingesunken stehen (`wreckPose`, `Vehicle.wreckT`); Scheiben sind geplatzt, Reifen verbrannt, der Lack ist verkohlt mit Ascheflächen, Rostschlieren und Lackblasen (Wrack-Shader in `patchCarPaint`, Uniform `wreck`), das Dach ist eingesunken, unter dem Wrack liegt ein Rußfleck. Gestellte Wracks (Einsatzfahrten) stehen sofort in Ruhelage.
 - Parkbänke sind zerstörbar: Hitbox (`Collider.bench`), ein Aufprall schleudert die Bank als Trümmer weg, ihre Sitzplätze entfallen (`smashProps`). Die Anordnung des übrigen Straßenmöbels bleibt unverändert, Bänke in der Taxi-Ausfahrt am Hauptbahnhof sperren nicht.
 - Minikarte, Menüs, Laden und Hilfe ans neue HUD angeglichen: gemeinsame Farben und Rundungen als CSS-Variablen (`--panel`, `--line`, `--accent`, `--r` in `index.html`), Minikarte mit hellem, dünnem Rand wie der Tacho.
