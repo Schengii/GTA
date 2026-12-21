@@ -1,6 +1,7 @@
 # Changelog
 
 ## [Unreleased]
+- FBI-Hauptquartier auf Minikarte, großer Karte (Legende) und im Navi des Handys (`StationKind` 'fbi').
 - Haft-Szenen: Festnahme mit Handschellen und Abblenden, Einlieferung in die Zelle (Aufblenden, Zellentür fällt zu), Entlassung (Gang zum Gitter, Abblenden, draußen Aufblenden und ein paar Schritte vom Tor weg) in `gameplay/cine.ts` (`jailIn`, `release`, `freed`).
 - Nagelband-Einsatz überarbeitet: Ein Streifenwagen weit vor dem Spieler hält an, ein Beamter steigt aus, öffnet den Kofferraum, holt die Rolle, schließt und wirft sie mit Wurfbewegung auf die Fahrbahn; danach steigt er wieder ein (`npc/spikeCrew.ts`, `PoliceManager.runSpike`). Nie mehr aus dem fahrenden Wagen.
 - Platte Reifen: Karosserie und Räder werden gemeinsam ausgeglichen, kein Rad steckt mehr halb in der Straße; das Fahrzeug zieht zur Seite der platten Räder (`Vehicle.flatPull`).

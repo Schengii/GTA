@@ -18,6 +18,9 @@ export function addFbiHq(data: ChunkData, cx: number, cz: number) {
   const TR = (x: number, y: number, z: number, w: number, h: number, d: number, color: number) => data.trims.push({ x, z, w, d, y, h, color });
   const C = (x: number, z: number, r: number, h: number) => data.colliders.push({ x, z, r, h });
 
+  data.stations = data.stations ?? [];
+  data.stations.push({ x: cx, z: cz + 20, big: true, kind: 'fbi' }); // Karte und Navi: Punkt vor dem Tor
+
   // Baukörper: Podium und Turm
   data.buildings.push({ x: cx, z: pz, w: FBI.podiumW, d: FBI.podiumD, h: FBI.podiumH, color: 0x4b5560, row: true });
   data.buildings.push({ x: cx, z: pz + 0.5, w: FBI.towerW, d: FBI.towerD, h: FBI.towerH + FBI.podiumH, color: GLASS, row: true }); // Mitte so gewählt, dass der Fassadenshader Glas statt Klinker wählt (houseSeed)

@@ -17,7 +17,7 @@ export const SHOP_SYMBOLS: Partial<Record<ShopKind, Sym>> = {
 };
 
 /** Öffentliche Einrichtungen (Wachen, Krankenhaus usw.). */
-export const STATION_SYMBOLS: Record<'police' | 'hospital' | 'prison' | 'school' | 'military' | 'airport' | 'fire' | 'ems', Sym> = {
+export const STATION_SYMBOLS: Record<'police' | 'hospital' | 'prison' | 'school' | 'military' | 'airport' | 'fire' | 'ems' | 'fbi', Sym> = {
   police: { glyph: 'P', color: '#2a6bff' },
   hospital: { glyph: '✚', color: '#e03030' },
   prison: { glyph: 'G', color: '#7d848a' },
@@ -26,6 +26,7 @@ export const STATION_SYMBOLS: Record<'police' | 'hospital' | 'prison' | 'school'
   airport: { glyph: '✈', color: '#3a9fd8' },
   fire: { glyph: 'F', color: '#ff6a1a' },
   ems: { glyph: 'R', color: '#e8453c' },
+  fbi: { glyph: 'FBI', color: '#f2c200' },
 };
 
 /** Wahrzeichen (Fernsehturm, Riesenrad, Leuchtturm). */
