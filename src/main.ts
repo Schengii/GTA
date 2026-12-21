@@ -75,7 +75,7 @@ import type { TrafficAI } from './traffic/trafficAI';
 import { DIRS, ROAD_CENTER, laneOffset } from './traffic/trafficAI';
 import { crownFocus, waterTime, wetUniform } from './render/materials';
 import { createSpray } from './render/spray';
-import { RANGE_PRICE, RANGE_TIME, ShootingRange } from './gameplay/shootingRange';
+import { ShootingRange } from './gameplay/shootingRange';
 import { createSceneBasics } from './render/sceneSetup';
 import { createCarLights } from './render/carLights';
 import { inCityRiver, riverBlockWater } from './world/river';
@@ -118,6 +118,8 @@ import type { LotScene } from './world/lotScene';
 import type { NightScene } from './world/nightScene';
 import type { StopDecor } from './world/stopDecor';
 import type { TramPassengers } from './trains/tramPassengers';
+import { createRangeRun } from './gameplay/rangeRun';
+import { createFootWorld } from './gameplay/footWorld';
 import { createFootActions } from './gameplay/footActions';
 import { Sfx, hornGain, sirenPan, type SirenEmitter, type SirenKind } from './audio/sfx';
 const camDir = new THREE.Vector3();
@@ -1061,7 +1063,7 @@ addEventListener('resize', () => {
 });
 
 let vy = 0;
-let swimming = false, swimT = 0;
+let swimming = false;
 /** Setzt den Spieler an den nächsten trockenen Punkt Richtung Stadt. */
 function rescueFromWater() {
   if (inCityRiver(player.position.x, player.position.z)) { // Stadtfluss: ans nächste Ufer
@@ -1230,84 +1232,17 @@ function footInterior(dt: number) {
   }
 }
 
-/** Schießstand im Waffenladen (gameplay/shootingRange.ts): E vor der Scheibenwand startet, jeder Abzug prüft einen Strahl in Blickrichtung. */
+/** Schießstand im Waffenladen (gameplay/rangeRun.ts, Regeln in gameplay/shootingRange.ts). */
 const range = new ShootingRange();
-let rangeTrig = false;
-function updateRange(dt: number) {
-  if (!interior || interior.kind !== 'gun') { range.stop(); return; }
-  const lx = player.position.x - interior.cx, lz = player.position.z - interior.cz;
-  if (!range.active) {
-    if (shopMenu || shopHoldup?.active || lx > -3.5 || lz < -0.1 || lz > 3.7) return; // zwischen Tresen- und Türbereich an der linken Wand
-    hintEl.textContent = `E: Schießstand (${money(RANGE_PRICE)}, ${RANGE_TIME} s) · Rekord ${progress.rangeBest} Treffer`;
-    if (pressed.has('KeyE')) {
-      if (stats.money < RANGE_PRICE) banner('ZU WENIG GELD');
-      else if (loadout.current === 'grenade') banner('NIMM EINE SCHUSSWAFFE (1 BIS 6)');
-      else { stats.earn(-RANGE_PRICE); range.start(); rangeTrig = true; sfx.unlock(); banner('LEUCHTENDE SCHEIBE TREFFEN!'); }
-    }
-    return;
-  }
-  hintEl.textContent = `Schießstand · ${Math.ceil(range.time)} s · ${range.hits} Treffer · rechte Maustaste/G zielt, Klick/G schießt`;
-  const trig = triggerDown();
-  if (trig && !rangeTrig) { // Strahl aus Brusthöhe in Blickrichtung der Figur (wie zu Fuß), in Raumkoordinaten
-    const o = interior.data.group.position, ry = player.rotation.y;
-    const hit = range.shoot(player.position.x - o.x, player.position.y - o.y + 1.5, player.position.z - o.z, Math.sin(ry), 0, Math.cos(ry));
-    sfx.shot(WEAPONS[loadout.current].sound);
-    particles.flash(player.position.x + Math.sin(player.rotation.y) * 0.6, player.position.y + 1.4, player.position.z + Math.cos(player.rotation.y) * 0.6);
-    if (hit === 'hit') sfx.click();
-  }
-  rangeTrig = trig;
-  for (let i = 0; i < 3; i++) { // die leuchtende Scheibe hell, die anderen abgedunkelt
-    const t = interior.data.group.getObjectByName(`rangeTarget${i}`) as THREE.Mesh<THREE.BufferGeometry, THREE.MeshBasicMaterial> | undefined;
-    t?.material.color.setHex(i === range.lit ? 0xffffff : 0x3a3a3a);
-  }
-  if (range.update(dt)) {
-    for (let i = 0; i < 3; i++) (interior.data.group.getObjectByName(`rangeTarget${i}`) as THREE.Mesh<THREE.BufferGeometry, THREE.MeshBasicMaterial> | undefined)?.material.color.setHex(0xffffff);
-    const r = range.result(progress.rangeBest);
-    if (r.record) progress.rangeBest = r.hits;
-    stats.earn(r.pay); gainXp(r.hits * 3);
-    banner(`${r.hits} TREFFER (${r.shots} SCHÜSSE)  +${money(r.pay)}${r.record ? '  NEUER REKORD!' : ''}`);
-  }
-}
+const updateRange = createRangeRun({
+  range, interior: () => interior, busy: () => !!shopMenu || !!shopHoldup?.active, player: () => player, hintEl, pressed, progress, stats, loadout, banner, gainXp, triggerDown, sfx, particles,
+});
 
-/** Tempo (m/s), mit dem eine fertige Absperrung den Spieler hinausschiebt. */
-const CORDON_PUSH = 2.5;
-
-/** Draußen: Gebäude, Straßenmöbel und Fahrzeuge schieben den Spieler heraus; Boden, Springen, Schwimmen (nach 30 s ans Ufer gespült). */
-/** Höhe, auf der die Spielfigur zuletzt stand. */
-let footFloor = 0;
-function footWorld(dt: number) {
-  city.resolveCollisions(player.position, 0.45);
-  { // aufgebaute Absperrungen: Beamte schieben Schaulustige (auch den Spieler) sanft hinaus
-    const builds = [...rescue.incidents.map((n) => n.cordon?.build), ...police.investigations.list.map((n) => n.cordon)];
-    for (const b of builds) {
-      if (!b?.done) continue;
-      const q = b.pushOut(player.position.x, player.position.z, CORDON_PUSH * dt);
-      if (q) { player.position.x = q.x; player.position.z = q.z; }
-    }
-  }
-  for (const v of vehicles) { // Fahrzeuge sind solide
-    const dx = player.position.x - v.x, dz = player.position.z - v.z;
-    const s = Math.sin(v.heading), c = Math.cos(v.heading);
-    const lx = dx * c - dz * s, lz = dx * s + dz * c; // lokal: x = rechts/links, z = vorwärts
-    const hw = v.spec.width / 2 + 0.45, hl = v.spec.length / 2 + 0.45;
-    if (Math.abs(player.position.y - v.group.position.y) < 1.6 && Math.abs(lx) < hw && Math.abs(lz) < hl) {
-      const ox = hw - Math.abs(lx), oz = hl - Math.abs(lz);
-      let px = 0, pz = 0;
-      if (ox < oz) px = Math.sign(lx || 1) * ox; else pz = Math.sign(lz || 1) * oz;
-      player.position.x += px * c + pz * s;
-      player.position.z += -px * s + pz * c;
-    }
-  }
-  // Im Sprung hebt einen draußen nur an, was fast unter den Füßen liegt (sonst spränge man von unten durch ein Brückendeck)
-  const leap = vy > -9 && player.position.y > footFloor + 0.3 && !isCityChunk(Math.floor(player.position.x / CHUNK_SIZE), Math.floor(player.position.z / CHUNK_SIZE));
-  const terrain = groundHeight(player.position.x, player.position.z, player.position.y - (leap ? 0.9 : 0));
-  swimming = terrain < SEA_LEVEL - 0.55;
-  // Im Wasser schwimmt man an der Oberfläche (langsamer, kein Springen); wer lange schwimmt, wird ans Ufer gespült
-  const floor = swimming ? SEA_LEVEL - 0.7 : terrain;
-  if (player.position.y <= floor) { player.position.y = footFloor = floor; vy = 0; if (keys.has('Space') && !swimming && !isCrouched()) vy = 8; }
-  swimT = swimming ? swimT + dt : 0;
-  if (swimT > 30) { swimT = 0; rescueFromWater(); banner('AN LAND GESPÜLT'); }
-}
+const footWorld = createFootWorld({
+  city, player: () => player, vehicles, keys, seaLevel: SEA_LEVEL, isCityChunk, chunkSize: CHUNK_SIZE, groundHeight, isCrouched, rescueFromWater, banner,
+  cordons: () => [...rescue.incidents.map((n) => n.cordon?.build), ...police.investigations.list.map((n) => n.cordon)],
+  vy: { get: () => vy, set: (v) => { vy = v; } }, swimming: { get: () => swimming, set: (v) => { swimming = v; } },
+}).update;
 
 /** Ein Zweirad wurde umgefahren: Fahrer fliegt ab, die KI lässt los, Lärm und Funken; war es der Spieler, kann die Polizei kommen. */
 function bikeKnocked(v: Vehicle) {
