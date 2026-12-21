@@ -22,6 +22,7 @@ import { CELL, BLOCK } from '../world/dims';
 const hospitalPad = (): RoofPad => ({ x: HOSPITAL_BLOCK.i * CELL + BLOCK / 2 + 10, z: HOSPITAL_BLOCK.j * CELL + BLOCK / 2 + 3, y: 0.25 + 22.25 });
 import { FIRE_COMMAND_SPEC, FIRE_LADDER_SPEC, FIRE_RESCUE_SPEC, FIRE_TANKER_SPEC, isFireFleet } from '../vehicles/fireFleet';
 import { MajorIncident } from './majorIncident';
+import { BLOCK_MIN, BLOCK_WAIT, EARLY_TOW_MAX_DRIVING, blockScore, pickClearFirst, type RoadKind } from './clearOrder';
 import { buildClosure, closedPieceAt, closureCrew, closureSpots, gateBusy, inPiece, pieceKey, pieceLines, spotKey, turnOf, type ClosedPiece, type ClosureSpot } from './closureDecor';
 import { intersectionCenter, planDetour, roadClosure } from './trafficAI';
 
@@ -266,7 +267,7 @@ export class RescueService {
     let best: Incident | null = null, bd = HEAVY_R;
     for (const n of this.incidents) {
       if (n === inc || n.phase !== 'towWait' || n.tow || n.heavy || n.partner || !this.vehicles.includes(n.wreck)) continue;
-      if (!(n.t > TOW_DELAY && (this.sceneReady(n) || n.t > TOW_WAIT_MAX))) continue;
+      if (!this.towReady(n)) continue;
       const d = Math.hypot(n.wreck.x - w.x, n.wreck.z - w.z);
       if (d < bd) { best = n; bd = d; }
     }
@@ -363,6 +364,11 @@ export class RescueService {
 
   /** Erster Einsatz am Unfallort, solange er läuft (sonst keiner: dann arbeitet das Wrack allein weiter). */
   private leadOf(inc: Incident): Incident | null { return inc.lead && this.incidents.includes(inc.lead) ? inc.lead : null; }
+  /** Wartet das Wrack auf den ersten Einsatz des Unfallorts? Nur, solange der nicht schon abgeschleppt wird und mindestens so sehr versperrt. */
+  private leadHolds(inc: Incident): boolean {
+    const lead = this.leadOf(inc);
+    return !!lead && lead.phase !== 'haul' && lead.phase !== 'drop' && this.blockOf(lead) >= this.blockOf(inc);
+  }
 
   /** Unfallort gesichert: keine Streife unterwegs, oder sie steht da und das Flatterband ist gespannt (am gemeinsamen Ort die des ersten Einsatzes). */
   private cordonReady(inc: Incident): boolean {
@@ -391,6 +397,37 @@ export class RescueService {
 
   /** Bereit für den Abschleppwagen: Polizei steht an der Stelle und der Verletzte ist versorgt. */
   private sceneReady(inc: Incident) { return (!inc.cop || inc.copState !== 'drive') && inc.ambState === 'done'; }
+
+  /** Wie sehr versperrt das Wrack dieses Einsatzes den Einsatzkräften den Weg (siehe `clearOrder.ts`)? */
+  private blockOf(inc: Incident): number {
+    const w = inc.wreck, p = closedPieceAt(w.x, w.z);
+    const road: RoadKind = p ? p.kind : null;
+    if (!road) return 0;
+    const others = this.incidents.filter((n) => n !== inc && this.vehicles.includes(n.wreck) && !n.wreck.towedBy).map((n) => n.wreck);
+    const stuck: { x: number; z: number }[] = [];
+    for (const n of this.incidents) for (const r of [n.fire, n.cop, n.amb, n.tow]) if (r && r.stuckT > 2 && !r.v.anchored) stuck.push(r.v);
+    return blockScore(w, road, others, stuck);
+  }
+
+  /** Ist das Wrack zum Abschleppen frei? Versperrende Wracks warten nur `BLOCK_WAIT` s auf Polizei und Rettung, die übrigen bis `TOW_WAIT_MAX`. */
+  private towReady(inc: Incident): boolean {
+    if (!(inc.t > TOW_DELAY)) return false;
+    if (this.sceneReady(inc) || inc.t > TOW_WAIT_MAX) return true;
+    return inc.t > BLOCK_WAIT && this.blockOf(inc) >= BLOCK_MIN && this.drivingNear(inc.wreck) < EARLY_TOW_MAX_DRIVING; // früher nur, wenn nicht schon viele andere anfahren
+  }
+
+  /** Einsatzwagen, die gerade am Ort anfahren (fahrend, im Umkreis `HEAVY_R`): der Abschleppwagen rückt nicht noch dazu, wenn es eng wird. */
+  private drivingNear(w: Vehicle): number {
+    let n = 0;
+    for (const i of this.incidents) for (const r of [i.fire, i.cop, i.amb, i.tow]) if (r && !r.v.anchored && r.v.speed > 1.5 && Math.hypot(r.v.x - w.x, r.v.z - w.z) < HEAVY_R) n++;
+    return n;
+  }
+
+  /** Räumreihenfolge: Ein fertiges Wrack wartet, solange ein fertiges in der Nähe den Weg stärker versperrt. */
+  private isNextToClear(inc: Incident): boolean {
+    const c = this.incidents.filter((n) => (n === inc || (n.phase === 'towWait' && !n.tow && !n.wreck.site && this.vehicles.includes(n.wreck) && Math.hypot(n.wreck.x - inc.wreck.x, n.wreck.z - inc.wreck.z) < HEAVY_R)) && this.towReady(n) && !this.leadHolds(n));
+    return c.length < 2 || c[pickClearFirst(c.map((n) => ({ score: this.blockOf(n), d: Math.hypot(n.wreck.x - inc.wreck.x, n.wreck.z - inc.wreck.z) })))] === inc;
+  }
 
   private walk(m: { h: Human; x: number; z: number }, tx: number, tz: number, speed: number, dt: number): boolean {
     const dx = tx - m.x, dz = tz - m.z, d = Math.hypot(dx, dz);
@@ -578,13 +615,12 @@ export class RescueService {
   private shuttle(done: Incident): boolean {
     const r = done.tow;
     if (!r || r.v.wrecked || !this.vehicles.includes(r.v)) return false;
-    let best: Incident | null = null, bd = SHUTTLE_R;
+    const cand: Incident[] = [];
     for (const n of this.incidents) {
-      if (n === done || n.phase !== 'towWait' || n.tow || !this.vehicles.includes(n.wreck)) continue;
-      if (!(n.t > TOW_DELAY && (this.sceneReady(n) || n.t > TOW_WAIT_MAX))) continue;
-      const d = Math.hypot(n.wreck.x - r.v.x, n.wreck.z - r.v.z);
-      if (d < bd) { best = n; bd = d; }
+      if (n === done || n.phase !== 'towWait' || n.tow || !this.vehicles.includes(n.wreck) || !this.towReady(n)) continue;
+      if (Math.hypot(n.wreck.x - r.v.x, n.wreck.z - r.v.z) < SHUTTLE_R) cand.push(n);
     }
+    const best = cand[pickClearFirst(cand.map((n) => ({ score: this.blockOf(n), d: Math.hypot(n.wreck.x - r.v.x, n.wreck.z - r.v.z) })))];
     if (!best) return false;
     r.leaving = false; r.age = 0; r.from = undefined; r.stuckT = 0; r.reverseT = 0; r.jams = 0;
     r.v.anchored = false;
@@ -728,10 +764,10 @@ export class RescueService {
           continue;
         }
         // Der Abschleppwagen kommt erst, wenn Polizei, Rettungswagen und Feuerwehr fertig sind
-        const leadTowing = lead && lead.phase !== 'haul' && lead.phase !== 'drop'; // Abschleppwagen nacheinander
-        if (inc.t > TOW_DELAY && !leadTowing && (this.sceneReady(inc) || inc.t > TOW_WAIT_MAX)) {
+        const leadTowing = this.leadHolds(inc); // Abschleppwagen nacheinander, versperrende Wracks zuerst
+        if (!leadTowing && this.towReady(inc) && this.isNextToClear(inc)) {
           const kind = towKindFor(w), heavy = kind === 'heavy' || this.wantHeavy(w);
-          if (heavy && inc.t < TOW_DELAY + HEAVY_WAIT && this.incidents.filter((n) => n.heavy && n.tow).length >= HEAVY_MAX) continue; // erst die laufenden Wagen fertig werden lassen (sie pendeln weiter)
+          if (heavy && inc.t < TOW_DELAY + HEAVY_WAIT && this.incidents.filter((n) => n.heavy && n.tow).length >= (this.major.active ? HEAVY_MAX + 1 : HEAVY_MAX)) continue; // erst die laufenden Wagen fertig werden lassen (sie pendeln weiter)
           inc.tow = this.spawnResponder(heavy ? FLATBED_SPEC : kind === 'emergency' ? EMERGENCY_TOW_SPEC : kind === 'small' ? SMALL_TOW_SPEC : TOW_SPEC, w, px, pz, !!inc.reinforced);
           if (inc.tow) { inc.heavy = heavy; inc.phase = 'towArrive'; inc.t = 0; }
         }
