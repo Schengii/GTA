@@ -308,9 +308,9 @@ const CRACK_GLSL = /* glsl */ `
           diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.75), crk); diffuseColor.a = mix(diffuseColor.a, 0.85, crk);`;
 
 /** Zustand eines Fahrzeuglacks: `hurt` Schaden vorn, hinten, links (+x), rechts; `dirt` Schmutz 0..1 und Zufallswert; `shape` halbe Länge, halbe Breite, Fuß der Frontscheibe, Gürtellinie. */
-export interface CarWear { hurt: { value: THREE.Vector4 }; dirt: { value: THREE.Vector2 }; shape: { value: THREE.Vector4 } }
+export interface CarWear { hurt: { value: THREE.Vector4 }; dirt: { value: THREE.Vector2 }; shape: { value: THREE.Vector4 }; /** 1 = ausgebranntes Wrack (verkohlt, Rost, eingesunkenes Dach), 0 = intakt */ wreck: { value: number } }
 export const carWear = (length: number, width: number, zHood: number, belt: number, dirt: number, seed: number): CarWear => ({
-  hurt: { value: new THREE.Vector4(0, 0, 0, 0) }, dirt: { value: new THREE.Vector2(dirt, seed) }, shape: { value: new THREE.Vector4(length / 2, width / 2, zHood, belt) },
+  hurt: { value: new THREE.Vector4(0, 0, 0, 0) }, dirt: { value: new THREE.Vector2(dirt, seed) }, shape: { value: new THREE.Vector4(length / 2, width / 2, zHood, belt) }, wreck: { value: 0 },
 });
 
 /** Autolack: Klarlack (`patchGloss`) mit Straßenschmutz am Schweller und hinter den Rädern sowie Beulen, Kratzern und aufgeworfener Haube je getroffener Seite; `camo` = matter Tarnanstrich (Militär). */
@@ -319,18 +319,23 @@ export function patchCarPaint(mat: THREE.MeshPhongMaterial, wear: CarWear, camo 
   const gloss = mat.onBeforeCompile;
   mat.onBeforeCompile = (shader, renderer) => {
     gloss.call(mat, shader, renderer);
-    Object.assign(shader.uniforms, { uHurt: wear.hurt, uDirt: wear.dirt, uShape: wear.shape });
+    Object.assign(shader.uniforms, { uHurt: wear.hurt, uDirt: wear.dirt, uShape: wear.shape, uWreck: wear.wreck });
     shader.vertexShader = shader.vertexShader
-      .replace('#include <common>', '#include <common>\nvarying vec3 vLP;\nuniform vec4 uHurt, uShape;')
+      .replace('#include <common>', '#include <common>\nvarying vec3 vLP;\nuniform vec4 uHurt, uShape;\nuniform float uWreck;')
       .replace('#include <begin_vertex>', `#include <begin_vertex>
         vLP = position;
         if (uHurt.x > 0.15 && position.z > uShape.z && position.y > uShape.w - 0.3) { // Haube wirft sich auf
           float hs = clamp((position.z - uShape.z) / (uShape.x - uShape.z), 0.0, 1.0), hx = position.x / uShape.y;
           transformed.y += (uHurt.x - 0.15) * 0.24 * sin(hs * 3.14159) * max(0.0, 1.0 - hx * hx * 1.6) * (1.0 + 0.5 * sin(position.x * 5.0));
+        }
+        if (uWreck > 0.5) { // Wrack: Dach und Haube sacken ein, das Blech wirft Falten
+          float wk = smoothstep(uShape.w - 0.05, uShape.w + 0.45, position.y);
+          transformed.y -= wk * (0.07 + 0.05 * sin(position.x * 7.0 + position.z * 5.0)) + 0.02 * sin(position.z * 9.0 + position.x * 3.0) * smoothstep(0.1, 0.6, position.y);
+          transformed.x += 0.03 * sin(position.y * 11.0 + position.z * 4.0);
         }`);
     shader.fragmentShader = shader.fragmentShader
       .replace('#include <common>', `#include <common>
-        varying vec3 vLP; uniform vec4 uHurt, uShape; uniform vec2 uDirt;
+        varying vec3 vLP; uniform vec4 uHurt, uShape; uniform vec2 uDirt; uniform float uWreck;
         float cpDull = 0.0, cpHit = 0.0;
         float cpH(vec3 p) { p = fract(p * vec3(0.1031, 0.1030, 0.0973)); p += dot(p, p.yxz + 33.33); return fract((p.x + p.y) * p.z); }
         float cpN(vec3 p) { vec3 i = floor(p), f = fract(p); f = f * f * (3.0 - 2.0 * f);
@@ -359,6 +364,16 @@ export function patchCarPaint(mat: THREE.MeshPhongMaterial, wear: CarWear, camo 
           float film = uDirt.x * (0.1 + 0.9 * low) * (0.75 + 0.25 * n1);
           diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.20, 0.165, 0.125), film * 0.75 * (1.0 - 0.6 * uWet));
           cpDull = max(cpDull, film);
+          if (uWreck > 0.5) { // ausgebrannt: Ruß, Rostschlieren, Lackreste in Blasen, oben am stärksten verkohlt
+            float w1 = cpN(q * 3.1), w2 = cpN(q * vec3(7.0, 3.0, 7.0) + 9.0);
+            vec3 soot = mix(vec3(0.03, 0.028, 0.026), vec3(0.085, 0.078, 0.07), w2 * smoothstep(0.5, 1.0, vLP.y)); // oben graue Asche
+            vec3 rust = mix(vec3(0.19, 0.085, 0.04), vec3(0.3, 0.14, 0.06), w1);
+            float rs = smoothstep(0.64, 0.8, w1 * 0.7 + w2 * 0.45 + 0.25 * (1.0 - smoothstep(0.3, 0.8, vLP.y)) - 0.2);
+            vec3 burnt = mix(soot, rust, rs);
+            float blister = smoothstep(0.84, 0.9, w1 + 0.2 * w2) * (1.0 - smoothstep(0.35, 0.9, vLP.y));
+            diffuseColor.rgb = mix(burnt, diffuseColor.rgb * 0.3, blister);
+            cpDull = 1.0;
+          }
         }`)
       .replace('#include <normal_fragment_maps>', `#include <normal_fragment_maps>
         if (uHurt.x + uHurt.y + uHurt.z + uHurt.w > 0.01) { // Beulen: Höhenfeld aus Rauschen, Neigung über die Bildschirmableitung (Bedingung je Wagen gleich, sonst ist die Ableitung am Rand undefiniert)

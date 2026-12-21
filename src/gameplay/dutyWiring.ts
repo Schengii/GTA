@@ -108,13 +108,13 @@ export function createDutyRunner(env: DutyEnv) {
     } else if (kind === 'tow') {
       const car = new Vehicle(VEHICLE_SPECS.sedan, t.x + 3.5, t.z + 12, 0.4);
       scene.add(car.group); vehicles.push(car);
-      car.damage(9999); car.burn = 0; car.sync();
+      car.damage(9999); car.wreckT = 99; car.burn = 0; car.sync();
       wreck = car;
       duty.target = { x: car.x, z: car.z };
     } else if (kind === 'fire') {
       const car = new Vehicle(VEHICLE_SPECS.sedan, t.x + 18, t.z + 3.5, Math.PI / 2);
       scene.add(car.group); vehicles.push(car);
-      car.damage(9999); car.burn = 900; car.sync();
+      car.damage(9999); car.wreckT = 99; car.burn = 900; car.sync();
       wreck = car;
       duty.target = { x: car.x, z: car.z };
     } else {
