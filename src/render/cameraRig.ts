@@ -18,6 +18,8 @@ export const MOUSE_LOOK_HOLD = 1.5;
 /** Zielen aus dem Auto: Drehpunkt so weit über dem Dach (m) und Grundabstand der Kamera (m, plus halbe Fahrzeuglänge). */
 /** Zielfernrohr: so viel Neigung (rad) weniger als die Schulterkamera, damit die übliche Neigung waagerecht durchs Fernrohr blickt. */
 export const SCOPE_PITCH = 0.3;
+/** Ego-Ansicht: Augenhöhe zu Fuß (m, geduckt um 0,45 weniger), Höhe und Vorsprung der Flugzeugkanzel. */
+export const EGO_EYE_FOOT = 1.62;
 export const CAR_AIM_ABOVE = 0.55, CAR_AIM_DIST = 2.2;
 /** Flugzeugkamera: Abstand hinter der Maschine und Blickpunkt vor dem Bug (m). */
 export const PLANE_CAM_DIST = 24, PLANE_CAM_AHEAD = 30;
@@ -47,8 +49,23 @@ export interface CameraCtx {
   crouchK: number;
   /** Tempogefühl: so viele Grad weiter wird der Blickwinkel bei hohem Tempo (0 = aus), weich nachgeführt. */
   speedFov?: number;
+  /** Ego-Ansicht (Ich-Perspektive) zu Fuß, im Fahrzeug und im Flugzeug; die Maus dreht den Blick frei. */
+  ego?: boolean;
   /** Fensterblick bei der Mitfahrt in Zug, Bahn und Bus: Kamera auf Augenhöhe im Wagen, Blick frei drehbar. */
   window?: boolean;
+}
+
+/** Augenpunkt im Fahrzeug (lokal: x links, y hoch, z vorn). Mit Sitzfigur: Kopf des Fahrers; sonst aus den Maßen (Zweirad, Panzer, Boot, Lkw). */
+export interface EgoSpec { kind?: string; length: number; width: number; bodyH: number; cabinH: number }
+export function egoEye(spec: EgoSpec, seat: { x: number; y: number; z: number; s: number } | null): { x: number; y: number; z: number } {
+  if (seat) return { x: seat.x, y: seat.y + 0.7 * seat.s, z: seat.z - 0.16 }; // Kopf der Sitzfigur (carDetail.ts), etwas dahinter, damit das Lenkrad nicht das Bild füllt
+  switch (spec.kind) {
+    case 'bike': return { x: 0, y: spec.bodyH + 1.0, z: -spec.length * 0.05 };
+    case 'tank': return { x: 0, y: spec.bodyH + spec.cabinH + 0.8, z: spec.length * 0.05 };
+    case 'boat': return { x: 0, y: spec.bodyH + 1.1, z: spec.length * 0.1 };
+    case 'bus': return { x: spec.width * 0.28, y: spec.bodyH + 0.95, z: spec.length * 0.36 };
+    default: return { x: spec.width * 0.24, y: spec.bodyH + Math.max(spec.cabinH * 0.55, 0.45) + 0.3, z: spec.length * 0.12 };
+  }
 }
 
 /** Seitlicher Abstand der Fensterblick-Kamera von der Wagenmitte (m), fast an der Scheibe. */
@@ -67,6 +84,8 @@ export function createCameraRig(camera: THREE.PerspectiveCamera, city: ChunkMana
   let windowOn = false;
   /** Figur fürs Zielfernrohr ausgeblendet (nur dann wieder einblenden). */
   let scopeHid = false;
+  /** Figur für die Ego-Ansicht zu Fuß ausgeblendet. */
+  let egoHid = false;
   /** Kamera nicht hinter Hauswänden: Strahl vom Drehpunkt (Kopf bzw. Fahrzeug) zur Kamera; bei Treffer vor die Wand ziehen. */
   function keepOutOfWalls(px: number, py: number, pz: number, dt: number) {
     const dx = camera.position.x - px, dy = camera.position.y - py, dz = camera.position.z - pz, d = Math.hypot(dx, dy, dz);
@@ -98,6 +117,12 @@ export function createCameraRig(camera: THREE.PerspectiveCamera, city: ChunkMana
       const ex = cam!.x + Math.cos(cam!.heading) * off, ez = cam!.z - Math.sin(cam!.heading) * off;
       camera.position.set(ex, eye, ez);
       camera.lookAt(ex + lx * cp, eye - Math.sin(pitch), ez + lz * cp);
+    } else if (c.flying && c.ego) {
+      const a = c.flying, plane = a.kind === 'plane', ey = a.y + (plane ? 1.15 : 0.95), fw = plane ? 2.2 : 1.1;
+      if (!c.free) { yaw += angleDelta(yaw, a.heading + Math.PI) * Math.min(1, dt * 3); pitch += (0.05 - pitch) * Math.min(1, dt * 2); }
+      const ex = a.x - Math.sin(a.heading) * fw, ez = a.z - Math.cos(a.heading) * fw, cp = Math.cos(pitch);
+      camera.position.set(ex, ey, ez);
+      camera.lookAt(ex - Math.sin(yaw) * cp, ey - Math.sin(pitch), ez - Math.cos(yaw) * cp);
     } else if (c.flying) {
       const a = c.flying;
       if (!c.free) { yaw += angleDelta(yaw, a.heading + Math.PI) * Math.min(1, dt * 2.5); pitch += (0.2 - pitch) * Math.min(1, dt * 2); }
@@ -107,6 +132,14 @@ export function createCameraRig(camera: THREE.PerspectiveCamera, city: ChunkMana
       camera.position.y = Math.max(camera.position.y, groundHeight(camera.position.x, camera.position.z, a.y) + 1);
       const ahead = plane ? PLANE_CAM_AHEAD : 0;
       camera.lookAt(a.x - Math.sin(yaw) * ahead, a.y + (plane ? 3 : 1.5), a.z - Math.cos(yaw) * ahead);
+    } else if (cam && c.ego && c.driving) {
+      // Ego-Ansicht im Fahrzeug: Auge am Kopf des Fahrers; ohne Mausblick schwenkt der Blick mit dem Wagen nach vorn
+      const v = c.driving, e = egoEye(v.spec, v.seat);
+      if (!c.free) { yaw += angleDelta(yaw, v.heading + Math.PI) * Math.min(1, dt * 4); pitch += (0.02 - pitch) * Math.min(1, dt * 3); }
+      const s = Math.sin(v.heading), co = Math.cos(v.heading), cp = Math.cos(pitch);
+      const ex = v.x + co * e.x + s * e.z, ez = v.z - s * e.x + co * e.z, ey = v.group.position.y + e.y;
+      camera.position.set(ex, ey, ez);
+      camera.lookAt(ex - Math.sin(yaw) * cp, ey - Math.sin(pitch), ez - Math.cos(yaw) * cp);
     } else if (cam && c.carAim && c.driving) {
       // Zielen aus dem Auto: Drehpunkt über dem Dach am Fahrerplatz, Kamera hinter dem Drehpunkt in Blickrichtung, leicht zur Schulter versetzt
       const v = c.driving, sp = v.spec;
@@ -137,6 +170,14 @@ export function createCameraRig(camera: THREE.PerspectiveCamera, city: ChunkMana
       // Zielfernrohr: ab halbem Zoom Blick aus den Augen der Figur, die dafür ausgeblendet wird
       const scoped = !interior && (c.scope ?? 0) > 0 && scopeK > (c.scope ?? 0) * 0.5;
       if (scoped !== scopeHid) { if (scoped) { if (player.visible) { player.visible = false; scopeHid = true; } } else { player.visible = true; scopeHid = false; } }
+      const egoFoot = !!c.ego && !interior;
+      if (egoFoot !== egoHid) { if (egoFoot) { if (player.visible) { player.visible = false; egoHid = true; } } else { player.visible = true; egoHid = false; } }
+      if (egoFoot && !scoped) {
+        const ex = p.x - Math.sin(yaw) * 0.12, ey = p.y + EGO_EYE_FOOT - 0.45 * c.crouchK, ez = p.z - Math.cos(yaw) * 0.12, cp = Math.cos(pitch);
+        camera.position.set(ex, ey, ez);
+        camera.lookAt(ex - Math.sin(yaw) * cp, ey - Math.sin(pitch), ez - Math.cos(yaw) * cp);
+        return { yaw, pitch };
+      }
       if (scoped) {
         const ex = p.x + Math.cos(yaw) * 0.25, ey = p.y + 1.62 - 0.45 * c.crouchK, ez = p.z - Math.sin(yaw) * 0.25;
         camera.position.set(ex, ey, ez);
