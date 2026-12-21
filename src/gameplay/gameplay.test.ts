@@ -689,6 +689,7 @@ describe('Missionsvielfalt', () => {
 });
 
 import { TANK_PRICE } from './shops';
+import { Gear, MAX_CHARGES, MAX_SMOKES } from './gear';
 describe('Kampfpanzer kaufen', () => {
   const ctx = (over: Partial<ShopCtx> = {}, stats = new PlayerStats()): ShopCtx => ({ stats, repair: () => 'ok', recolor: () => true, ...over });
   const idx = SHOPS.military.items.findIndex((i) => i.price === TANK_PRICE);
@@ -729,6 +730,35 @@ describe('Militärausrüstung kaufen', () => {
     expect(buy('military', 8, ctx({ deliverTank: (k) => { got.push(k ?? ''); return true; } }, s)).ok).toBe(true);
     expect(got).toEqual(['jeep', 'jeep', 'apc']);
     expect(s.money).toBe(1e6 - SHOPS.military.items[7].price - SHOPS.military.items[8].price);
+  });
+  it('Raketenwerfer (Ziffer 12) geht ans Waffenlager, nicht an die Flotte', () => {
+    const lo = new Loadout(), s = rich();
+    expect(SHOPS.military.items[11].label).toMatch(/^Raketenwerfer/);
+    expect(buy('military', 11, ctx({ loadout: lo, buyFleet: () => { throw new Error('Flotte'); } }, s)).ok).toBe(true);
+    expect(lo.owned.has('rpg')).toBe(true);
+  });
+  it('Truppentransporter: Typ armytruck an die Lieferung, Patrouillenboot über die Flotte', () => {
+    const got: string[] = [], asked: string[] = [];
+    const s = rich();
+    expect(SHOPS.military.items[12].label).toMatch(/^Truppentransporter/);
+    expect(SHOPS.military.items[13].label).toMatch(/^Patrouillenboot/);
+    expect(buy('military', 12, ctx({ deliverTank: (k) => { got.push(k ?? ''); return true; } }, s)).ok).toBe(true);
+    expect(got).toEqual(['armytruck']);
+    expect(buy('military', 13, ctx({ buyFleet: (k) => { asked.push(k); return { ok: true, msg: 'ok' }; } }, s)).ok).toBe(true);
+    expect(asked).toEqual(['pboat']);
+  });
+  it('Nachtsicht, Sprengladungen und Rauchgranaten: Vorrat, Obergrenze, nur einmal ein Gerät', () => {
+    const gear = new Gear(), s = rich();
+    expect(buy('military', 14, ctx({ gear }, s)).ok).toBe(true);
+    expect(gear.nvg).toBe(true);
+    expect(buy('military', 14, ctx({ gear }, s)).ok).toBe(false);
+    const m = s.money;
+    while (buy('military', 15, ctx({ gear }, s)).ok);
+    expect(gear.charges).toBe(MAX_CHARGES);
+    while (buy('military', 16, ctx({ gear }, s)).ok);
+    expect(gear.smokes).toBe(MAX_SMOKES);
+    expect(s.money).toBeLessThan(m);
+    expect(buy('military', 15, ctx({}, s)).ok).toBe(false); // ohne Lager
   });
   it('Kampfhubschrauber und Militärjet laufen über die Flotte', () => {
     const asked: string[] = [];

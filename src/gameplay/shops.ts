@@ -2,6 +2,7 @@ import type { PlayerStats } from './health';
 import type { Loadout } from '../combat/weapons';
 import type { TuneKey } from './tuning';
 import type { FleetKind } from './fleet';
+import { CHARGES_PRICE, NVG_PRICE, SMOKES_PRICE, type Gear } from './gear';
 
 export type ShopKind = 'kiosk' | 'bank' | 'food' | 'gun' | 'garage' | 'dealer' | 'home' | 'hospital' | 'prison' | 'police' | 'market' | 'military' | 'airport' | 'realtor' | 'tower' | 'hangar' | 'barracks' | 'armory' | 'infirmary' | 'hotel' | 'jewelry' | 'house' | 'office' | 'school' | 'kinder' | 'church' | 'library' | 'cafe' | 'gym' | 'bounty' | 'fire' | 'rescue' | 'station';
 /** Begehbare Gebäude ohne Verkäufer (Wohnhaus, Büro, Schule, Kindergarten): nur ansehen, kein Laden, nicht ausraubbar. */
@@ -15,7 +16,7 @@ export const REALTOR_STOCK = ['studio', 'loft', 'apartment', 'penthouse', 'villa
 export const DEALER_STOCK = ['bike', 'taxi', 'sedan', 'sport', 'scooter', 'hatch', 'suv', 'pickup', 'muscle', 'flatbed'] as const;
 export type DealerVehicle = typeof DEALER_STOCK[number];
 /** Eigene Fahrzeuge: Autohaus-Ware und der Kampfpanzer aus der Militärbasis. */
-export type OwnedVehicle = DealerVehicle | 'tank' | 'jeep' | 'apc';
+export type OwnedVehicle = DealerVehicle | 'tank' | 'jeep' | 'apc' | 'armytruck';
 /** Preis des Kampfpanzers im Kommando der Militärbasis. */
 export const TANK_PRICE = 75000;
 /** Höchstzahl gleichzeitig besessener Fahrzeuge. */
@@ -124,6 +125,11 @@ export const SHOPS: Record<ShopKind, ShopDef> = {
       { label: 'Kampfhubschrauber (steht danach auf dem Rollfeld des Flughafens)', price: 140000 },
       { label: 'Militärjet (steht danach auf dem Rollfeld des Flughafens)', price: 230000 },
       { label: 'Raketenwerfer (Armeebestand, 2 Raketen; Nachschub: nochmal kaufen)', price: 7500 },
+      { label: 'Truppentransporter (6×6, Plane, steht danach vor dem Kommando)', price: 36000 },
+      { label: 'Patrouillenboot (gepanzert, liegt danach am Pier)', price: 42000 },
+      { label: 'Nachtsichtgerät (Taste N: ein/aus)', price: NVG_PRICE },
+      { label: '2 Sprengladungen (U legen, O zünden; Nachschub: nochmal kaufen)', price: CHARGES_PRICE },
+      { label: '3 Rauchgranaten (L werfen: Wolke verdeckt vor der Polizei)', price: SMOKES_PRICE },
     ],
   },
   airport: {
@@ -260,7 +266,9 @@ export interface ShopCtx {
   deliver?(vehicle: DealerVehicle): boolean;
   /** Militärbasis: Kampfpanzer auf den Stellplatz vor dem Kommando stellen; false, wenn kein Platz ist. */
   /** Militärfahrzeug auf einen freien Stellplatz vor dem Kommando setzen (Standard: Kampfpanzer). */
-  deliverTank?(key?: 'tank' | 'jeep' | 'apc'): boolean;
+  deliverTank?(key?: 'tank' | 'jeep' | 'apc' | 'armytruck'): boolean;
+  /** Kommando-Ausrüstung (Nachtsicht, Sprengladungen, Rauchgranaten). */
+  gear?: Gear;
   /** Waffen und Munition des Spielers. */
   loadout?: Loadout;
   /** Fahndung um n Sterne senken ('all' = beenden); false, wenn keine Fahndung läuft. */

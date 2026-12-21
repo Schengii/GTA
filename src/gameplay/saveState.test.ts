@@ -10,6 +10,7 @@ const base = (): GameSnapshot => ({
   progress: { ...emptyProgress(), kills: 5, xp: 400 }, home: emptyHome(), fleet: [{ kind: 'boat', x: 10, z: 20, heading: 1.5 }], canisters: 2,
   heat: 0, lethal: false, jail: 0,
   business: { owned: [{ kind: 'food', x: 10.5, z: -3, till: 250, staff: 1, security: 0, ads: 0 }], earned: 900, defended: 1 },
+  bounty: { target: 'x', reward: 500 }, air: { best: { a: 12 } }, gear: { nvg: true, charges: 2 }, // Kopfgeld, Flugrekorde und Ausrüstung müssen den Rundlauf überstehen
 });
 
 describe('Spielstand-Zustand', () => {

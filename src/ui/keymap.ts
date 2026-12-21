@@ -20,6 +20,7 @@ export const REBINDABLE: readonly Rebindable[] = [
   { code: 'KeyC', label: 'Ducken (zu Fuß), rechts schießen (im Auto)' }, { code: 'KeyZ', label: 'Links schießen (im Auto)' },
   { code: 'KeyQ', label: 'Radio' }, { code: 'KeyJ', label: 'Taxi-Dienst' }, { code: 'KeyB', label: 'Bus mitfahren' },
   { code: 'KeyY', label: 'Zeitraffer im Bus' }, { code: 'KeyP', label: 'Handy' }, { code: 'KeyM', label: 'Karte' },
+  { code: 'KeyN', label: 'Nachtsicht' }, { code: 'KeyU', label: 'Sprengladung legen' }, { code: 'KeyO', label: 'Sprengladungen zünden' }, { code: 'KeyL', label: 'Rauchgranate werfen' },
   { code: 'KeyK', label: 'Kanister und Pannenhilfe' }, { code: 'KeyI', label: 'Ego-Ansicht (Ich-Perspektive)' }, { code: 'KeyH', label: 'Hilfe' },
 ];
 

@@ -1,6 +1,7 @@
 /** Kauflogik der Läden (nachgeladen: nur im Laden gebraucht). Daten und Typen stehen in `shops.ts`. */
 import { TUNE_KEYS } from './tuning';
 import { FLEET_KINDS, MIL_FLEET } from './fleet';
+import { CHARGES_PACK, SMOKES_PACK } from './gear';
 import { DEALER_STOCK, MAX_OWNED, REALTOR_STOCK, SHOPS, type BuyResult, type ShopCtx, type ShopKind } from './shops';
 
 /** Kauft Artikel `index` im Laden `kind`. Prüft zuerst, ob der Kauf sinnvoll ist, erst dann wird gezahlt. */
@@ -11,7 +12,7 @@ export function buy(kind: ShopKind, index: number, ctx: ShopCtx): BuyResult {
   if (kind === 'kiosk' && index === 0) return ctx.payFuel ? ctx.payFuel() : { ok: false, msg: 'Keine Rechnung offen.' };
   if (kind === 'bank') return ctx.bank ? ctx.bank(index) : { ok: false, msg: 'Die Bank ist geschlossen.' };
   if (kind === 'hangar' && index >= 1) return ctx.buyFleet ? ctx.buyFleet(FLEET_KINDS[index - 1]) : { ok: false, msg: 'Der Hangar ist geschlossen.' };
-  if (kind === 'military' && index >= 9) return ctx.buyFleet ? ctx.buyFleet(MIL_FLEET[index - 9]) : { ok: false, msg: 'Der Flugdienst ist geschlossen.' };
+  if (kind === 'military' && (index === 9 || index === 10 || index === 13)) return ctx.buyFleet ? ctx.buyFleet(index === 13 ? 'pboat' : MIL_FLEET[index - 9]) : { ok: false, msg: 'Der Flugdienst ist geschlossen.' };
   if (kind === 'garage' && index >= 2) return ctx.tune ? ctx.tune(TUNE_KEYS[index - 2]) : { ok: false, msg: 'Die Werkstatt ist geschlossen.' };
   const price = ctx.free?.(kind, index) ? 0 : Math.round(item.price * (ctx.priceFactor ?? 1));
   if (kind === 'gym' || kind === 'library' || kind === 'church') return ctx.visit ? ctx.visit(kind, price) : { ok: false, msg: 'Gerade geschlossen.' };
@@ -102,12 +103,29 @@ export function buy(kind: ShopKind, index: number, ctx: ShopCtx): BuyResult {
   }
   if (kind === 'military') {
     const lo = ctx.loadout;
-    if (index === 4 || index === 7 || index === 8) {
-      const key = index === 4 ? 'tank' : index === 7 ? 'jeep' : 'apc';
+    if (index === 4 || index === 7 || index === 8 || index === 12) {
+      const key = index === 4 ? 'tank' : index === 7 ? 'jeep' : index === 12 ? 'armytruck' : 'apc';
       if (!ctx.deliverTank) return { ok: false, msg: 'Der Fuhrpark ist geschlossen.' };
       if (!ctx.deliverTank(key)) return { ok: false, msg: `Kein Platz: Stellplätze belegt oder schon ${ctx.ownedCap ?? MAX_OWNED} eigene Fahrzeuge.` };
       pay();
-      return { ok: true, msg: key === 'tank' ? 'Der Kampfpanzer steht vor dem Kommando. G oder Linksklick: Kanone, Maus: Turm.' : key === 'jeep' ? 'Der Militärjeep steht vor dem Kommando.' : 'Der Radpanzer steht vor dem Kommando. Fast nichts bringt ihn aus der Ruhe.' };
+      return { ok: true, msg: key === 'tank' ? 'Der Kampfpanzer steht vor dem Kommando. G oder Linksklick: Kanone, Maus: Turm.' : key === 'jeep' ? 'Der Militärjeep steht vor dem Kommando.' : key === 'armytruck' ? 'Der Truppentransporter steht vor dem Kommando. Platz für die ganze Truppe, aber kaum Panzerung.' : 'Der Radpanzer steht vor dem Kommando. Fast nichts bringt ihn aus der Ruhe.' };
+    }
+    if (index >= 14 && index <= 16) {
+      const gear = ctx.gear;
+      if (!gear) return { ok: false, msg: 'Das Ausrüstungslager ist zu.' };
+      if (index === 14) {
+        if (gear.nvg) return { ok: false, msg: 'Das Nachtsichtgerät hast du schon.' };
+        pay(); gear.nvg = true;
+        return { ok: true, msg: 'Nachtsichtgerät ausgegeben. Taste N: ein/aus.' };
+      }
+      if (index === 15) {
+        if (!gear.giveCharges(CHARGES_PACK)) return { ok: false, msg: 'Mehr Sprengladungen kannst du nicht tragen.' };
+        pay();
+        return { ok: true, msg: 'Zwei Sprengladungen ausgegeben. U: legen, O: zünden (Fernzünder, bis 120 m).' };
+      }
+      if (!gear.giveSmokes(SMOKES_PACK)) return { ok: false, msg: 'Mehr Rauchgranaten kannst du nicht tragen.' };
+      pay();
+      return { ok: true, msg: 'Drei Rauchgranaten ausgegeben. L: werfen. Im Rauch sieht dich die Polizei kaum.' };
     }
     if (index === 0) {
       if (stats.armor >= 100) return { ok: false, msg: 'Deine Weste ist noch intakt.' };
