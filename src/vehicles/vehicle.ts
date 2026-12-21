@@ -210,6 +210,27 @@ function bowGeo(W: number, L: number) {
   return g;
 }
 
+const sootGeo = new THREE.CircleGeometry(0.5, 24).rotateX(-Math.PI / 2);
+const sootMat = [0.34, 0.3].map((o) => new THREE.MeshBasicMaterial({ color: 0x0b0a09, transparent: true, opacity: o, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -2 }));
+/** Reifen eines Wracks: so viel von der Höhe bleibt */
+const WRECK_TIRE = 0.72;
+/** Dauer (s) des Totalschaden-Hüpfers; danach liegt die Wrackhaltung fest */
+export const WRECK_SETTLE = 1.4;
+/**
+ * Haltung eines Wracks über die Zeit seit dem Totalschaden: erst springt der Wagen von der Druckwelle hoch, setzt hart auf,
+ * federt zweimal aus und bleibt eingesunken (Reifen platt) und leicht schief stehen; die Schieflage hängt von der Wagennummer ab.
+ */
+export function wreckPose(t: number, tag: number) {
+  const side = (tag & 1 ? 1 : -1) * (0.045 + 0.02 * ((tag >> 1) % 3)), nose = 0.02 + 0.012 * ((tag >> 3) % 3);
+  const sink = -0.1;
+  if (t >= WRECK_SETTLE) return { y: sink, pitch: nose, roll: side };
+  const up = t < 0.38 ? Math.sin((t / 0.38) * Math.PI * 0.5) : 1; // Steigen
+  const air = t < 0.38 ? 0.75 * up : 0.75 * Math.max(0, 1 - ((t - 0.38) / 0.32) ** 2); // Fallen bis zum Aufsetzen (t = 0,7)
+  const bounce = t > 0.7 ? 0.1 * Math.exp(-(t - 0.7) * 4) * Math.abs(Math.sin((t - 0.7) * 9)) : 0;
+  const k = Math.min(1, t / 0.7);
+  return { y: sink * Math.min(1, t / 0.7) + air + bounce, pitch: nose * k - 0.06 * Math.sin(Math.min(1, t / 0.7) * Math.PI), roll: side * k + 0.05 * Math.sin(k * Math.PI) * (side > 0 ? 1 : -1) };
+}
+
 export class Vehicle {
   hp = 100;
   /** Sekunden, die die Reifen noch platt sind (Nagelband): langsamer, zieht zur Seite, weniger Halt. */
@@ -217,6 +238,8 @@ export class Vehicle {
   /** Aktuelle Lackfarbe (pro Fahrzeug, die Spezifikation bleibt unverändert). */
   paint: number;
   wrecked = false;
+  /** Sekunden seit dem Totalschaden (Absacken, Aufsetzen, Ausfedern, siehe WRECK_SETTLE); danach dauerhafte Wrackhaltung */
+  wreckT = 99;
   /** Umgeworfenes Zweirad (siehe bikeFall.ts); `knocked` meldet den Sturz einmal an das Spiel (Fahrer fliegt ab). */
   downed: Downed | null = null;
   knocked = false;
@@ -954,9 +977,20 @@ export class Vehicle {
     }
     this.wrecked = true;
     this.burn = 10;
-    this.bodyMat.color.setHex(0x1a1a1a);
+    this.wreckT = 0;
+    this.bodyMat.color.setHex(this.paint).multiplyScalar(0.5); // Lackreste für die Blasen im Wrack-Shader
     this.wear.hurt.value.set(1, 1, 1, 1);
-    if (this.glassMesh) this.glassMesh.material = crackedGlassMat;
+    this.wear.wreck.value = 1;
+    if (this.glassMesh) this.glassMesh.visible = false; // Scheiben sind geplatzt: man sieht in den ausgebrannten Innenraum
+    for (const w of this.spinners) w.scale.set(w.scale.x, w.scale.y * WRECK_TIRE, w.scale.z * WRECK_TIRE); // Reifen verbrannt, Felgen sacken ein
+    if (this.spec.kind !== 'boat') { // Rußfleck unter dem Wrack (zwei Lagen, die innere dunkler)
+      const L = this.spec.length, W = this.spec.width;
+      [[1.5, 1.9], [1.15, 1.45]].forEach(([fw, fl], i) => {
+        const m = new THREE.Mesh(sootGeo, sootMat[i]);
+        m.scale.set(W * fw, 1, L * fl); m.position.set(0, 0.12 + i * 0.005, 0); m.renderOrder = -1; m.castShadow = false;
+        this.group.add(m);
+      });
+    }
     return true;
   }
 
@@ -1195,7 +1229,13 @@ export class Vehicle {
     this.group.rotation.order = 'YXZ';
     if (this.bumpT > 0) this.bumpT -= dt;
     const lift = this.downY + (this.bumpT > 0 ? Math.sin((this.bumpT / BUMP_TIME) * Math.PI) * BUMP_HEIGHT : 0);
-    this.group.position.set(this.x, y + lift, this.z);
+    let wy = 0;
+    if (this.wrecked) { // Wrack: hüpft beim Totalschaden, setzt schief auf und bleibt eingesunken stehen
+      this.wreckT += dt;
+      const w = wreckPose(this.wreckT, this.tag);
+      wy = w.y; pitch += w.pitch; roll += w.roll;
+    }
+    this.group.position.set(this.x, y + lift + wy, this.z);
     this.lifted = lift;
     this.group.rotation.y = this.heading;
     this.group.rotation.x += (pitch - this.group.rotation.x) * k;

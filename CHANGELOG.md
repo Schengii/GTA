@@ -1,6 +1,7 @@
 # Changelog
 
 ## [Unreleased]
+- Wracks haben eine eigene Optik und Animation: beim Totalschaden hüpft der Wagen von der Druckwelle hoch, setzt schief auf und bleibt eingesunken stehen (`wreckPose`, `Vehicle.wreckT`); Scheiben sind geplatzt, Reifen verbrannt, der Lack ist verkohlt mit Ascheflächen, Rostschlieren und Lackblasen (Wrack-Shader in `patchCarPaint`, Uniform `wreck`), das Dach ist eingesunken, unter dem Wrack liegt ein Rußfleck. Gestellte Wracks (Einsatzfahrten) stehen sofort in Ruhelage.
 - Parkbänke sind zerstörbar: Hitbox (`Collider.bench`), ein Aufprall schleudert die Bank als Trümmer weg, ihre Sitzplätze entfallen (`smashProps`). Die Anordnung des übrigen Straßenmöbels bleibt unverändert, Bänke in der Taxi-Ausfahrt am Hauptbahnhof sperren nicht.
 - Minikarte, Menüs, Laden und Hilfe ans neue HUD angeglichen: gemeinsame Farben und Rundungen als CSS-Variablen (`--panel`, `--line`, `--accent`, `--r` in `index.html`), Minikarte mit hellem, dünnem Rand wie der Tacho.
 - `update()` in `main.ts` in elf benannte Schritte gegliedert (`stepTraffic` bis `stepSky`, D3), Reihenfolge unverändert.

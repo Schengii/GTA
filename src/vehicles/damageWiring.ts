@@ -43,6 +43,7 @@ export function createVehicleDamage(env: DamageEnv) {
     particles.sparks(v.x, 1, v.z, 24);
     particles.fireball(v.x, 0.4, v.z, v.spec.length > 6 ? 1.6 : 1);
     particles.debris(v.x, 0.4, v.z, v.paint, 10);
+    particles.debris(v.x, 1.0, v.z, 0xcfe3ee, 8); // Glassplitter der geplatzten Scheiben
     const p = env.player();
     env.shake(0.5 * Math.max(0, 1 - Math.hypot(p.x - v.x, p.z - v.z) / 45));
     const killed = pedestrians.blast(v.x, v.z, 7);
