@@ -3,6 +3,7 @@ import { Vehicle, VEHICLE_SPECS, type VehicleSpec } from '../vehicles/vehicle';
 import { groundHeight, type Box } from '../world/city';
 import type { ChunkManager } from '../world/chunkManager';
 import type { Particles } from '../render/particles';
+import { BuildingFireFx, Scorch, charAt, firePlan } from '../render/buildingFireFx';
 
 /**
  * Tankstellen-Explosion und Gebäudebrände.
@@ -12,6 +13,8 @@ import type { Particles } from '../render/particles';
  * - Ein Gebäudebrand ist ein unsichtbarer Platzhalter-Wagen (`Vehicle.site`) mit Brandzeit: Polizei, Rettungswagen und Feuerwehr
  *   rücken wie bei einem Wrack an (`traffic/rescue.ts`, dort Löschtrupp mit Schlauch); hier stehen Flammen an der Fassade,
  *   Feuer auf dem Dach und eine Rauchsäule, die beim Löschen schwinden. Zufällig entzündet sich selten ein Haus in der Nähe.
+ * Darstellung: `render/buildingFireFx.ts` (Flammen-Shader an den Fensterreihen und auf dem Dach, Rauchsäule im Shader, Rußschicht, die nach dem
+ *   Brand als Brandspur am Haus bleibt); sind alle drei Plätze belegt, springt die alte Partikelflamme ein.
  * Ohne `Math.random` bei Entscheidungen (Hash aus Zeit und Ort), damit der Zufallsstrom der Tests nicht verrutscht.
  */
 export interface BuildingFireEnv {
@@ -37,7 +40,7 @@ const key = (c: { x: number; z: number }) => `${Math.round(c.x * 2)},${Math.roun
 
 interface Fuse { x: number; z: number; t: number; byPlayer: boolean; last: boolean; cx: number; cz: number }
 interface Pool { x: number; z: number; t: number }
-interface Site { v: Vehicle; box: Box; y: number; out: number }
+interface Site { v: Vehicle; box: Box; y: number; out: number; /** Sekunden seit dem Ausbruch */ age: number; slot: number | null; scorch: Scorch }
 
 export function createBuildingFire(env: BuildingFireEnv) {
   const { scene, vehicles, particles } = env;
@@ -46,6 +49,9 @@ export function createBuildingFire(env: BuildingFireEnv) {
   const queued = new Set<string>();
   const sites: Site[] = [];
   let columns: { x: number; z: number }[] = [], colT = 0, clock = 0, randomT = RANDOM_EVERY;
+  let fx: BuildingFireFx | null = null;
+  /** Rußhüllen verbrannter Häuser bleiben stehen (höchstens zwölf, die älteste geht zuerst). */
+  const scorches: { box: Box; scorch: Scorch }[] = [];
 
   /** Säule entzünden: alle Säulen der Station explodieren nacheinander. */
   function ignite(col: { x: number; z: number }, byPlayer: boolean) {
@@ -70,7 +76,13 @@ export function createBuildingFire(env: BuildingFireEnv) {
     v.site = true; v.siteH = b.h; v.wrecked = true; v.burn = BURN; v.anchored = true; v.disposable = false; v.aiControlled = false;
     v.group.visible = false; v.group.position.set(b.x, y, b.z);
     scene.add(v.group); vehicles.push(v);
-    sites.push({ v, box: b, y, out: 0 });
+    fx ??= new BuildingFireFx(scene);
+    let held = scorches.find((c) => Math.hypot(c.box.x - b.x, c.box.z - b.z) < 1);
+    if (!held) {
+      held = { box: b, scorch: new Scorch(scene, b, y) }; scorches.push(held);
+      if (scorches.length > 12) scorches.shift()!.scorch.dispose();
+    }
+    sites.push({ v, box: b, y, out: 0, age: 0, slot: fx.allocate(firePlan(b, y, Math.round(b.x * 3.1 + b.z * 1.7))), scorch: held.scorch });
     return true;
   }
 
@@ -128,6 +140,11 @@ export function createBuildingFire(env: BuildingFireEnv) {
   /** Flammen an der Fassade, Dachbrand und Rauchsäule. */
   function drawFire(s: Site, px: number, pz: number) {
     const b = s.box, k = Math.max(0, Math.min(1, s.v.burn / BURN));
+    if (s.slot !== null) { // Flammen-Shader: Flammen schwinden nacheinander, Rauch glimmt nach dem Löschen noch eine Weile
+      fx!.setIntensity(s.slot, s.v.wrecked && s.v.burn > 0 ? Math.max(0.05, k) : 0, s.v.burn > 0 ? 0.35 + 0.65 * k : Math.max(0, 0.3 * (1 - s.out / 90)));
+      if (s.v.burn > 0 && Math.hypot(b.x - px, b.z - pz) < 120 && Math.random() < 0.25) particles.sparks(b.x + (Math.random() - 0.5) * b.w * 0.7, s.y + b.h + 0.5, b.z + (Math.random() - 0.5) * b.d * 0.7, 2); // Funkenflug
+      return;
+    }
     if (Math.hypot(b.x - px, b.z - pz) > 170) return;
     const hw = b.w / 2, hd = b.d / 2, per = 2 * (b.w + b.d), top = b.h;
     const n = Math.max(6, Math.min(16, Math.round(per / 3.5))), live = s.v.wrecked && s.v.burn > 0;
@@ -154,13 +171,16 @@ export function createBuildingFire(env: BuildingFireEnv) {
   function update(dt: number, px: number, pz: number) {
     clock += dt;
     updateStations(dt, px, pz);
+    fx?.update(dt);
     for (let i = sites.length - 1; i >= 0; i--) {
       const s = sites[i];
-      if (!vehicles.includes(s.v)) { sites.splice(i, 1); continue; } // Einsatzdienst hat den Platzhalter nach Ende entfernt
+      if (!vehicles.includes(s.v)) { if (s.slot !== null) fx!.release(s.slot); sites.splice(i, 1); continue; } // Einsatzdienst hat den Platzhalter nach Ende entfernt
       if (s.v.burn <= 0) s.out += dt;
+      s.age += dt;
+      if (s.v.burn > 0) s.scorch.char = charAt(s.age);
       drawFire(s, px, pz);
       if (Math.hypot(s.box.x - px, s.box.z - pz) > 380) { // weit weg: Platzhalter aufgeben
-        scene.remove(s.v.group); const k = vehicles.indexOf(s.v); if (k >= 0) vehicles.splice(k, 1); sites.splice(i, 1);
+        scene.remove(s.v.group); const k = vehicles.indexOf(s.v); if (k >= 0) vehicles.splice(k, 1); if (s.slot !== null) fx!.release(s.slot); sites.splice(i, 1);
       }
     }
     if ((randomT -= dt) <= 0) { // seltener Zufallsbrand in der Nähe

@@ -604,6 +604,7 @@ police.copLos = (ax, az, bx, bz) => {
   return !city.rayHit({ ox: ax, oy: 1.6, oz: az, dx: (bx - ax) / d, dy: 0, dz: (bz - az) / d }, d - 1.5, 'building');
 };
 police.onStrip.push((v) => { if (v === driving) banner('NAGELBAND – REIFEN PLATT'); sfx.crash(6); });
+police.spikes.onThrow.push(() => { if (driving) banner('POLIZEI WIRFT NAGELBAND – AUSWEICHEN!'); });
 police.bystanders = () => pedestrians.peds; // Streifen bremsen und weichen Passanten aus
 /**
  * Fahndung nur mit Zeugen: eine Straftat zählt, wenn ein Beamter sie sieht (sofort), eine Überwachungskamera sie aufnimmt
