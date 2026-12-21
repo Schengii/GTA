@@ -58,6 +58,7 @@ export const KEY_HELP: readonly KeyHelp[] = [
   { keys: 'N', action: 'Nachtsicht ein/aus (Gerät aus dem Kommando)', group: 'Sonst', inGameHelp: true },
   { keys: 'U / O', action: 'Sprengladung legen / alle zünden (bis 120 m)', group: 'Sonst', inGameHelp: true },
   { keys: 'L', action: 'Rauchgranate werfen (verdeckt vor der Polizei)', group: 'Sonst', inGameHelp: true },
+  { keys: 'I', action: 'Ego-Ansicht ein/aus (zu Fuß, im Fahrzeug, im Flugzeug)', group: 'Sonst', inGameHelp: true, text: 'I Ego-Ansicht' },
   { keys: 'M', action: 'Karte', group: 'Sonst', inGameHelp: true },
   { keys: 'Esc', action: 'Pause', group: 'Sonst', inGameHelp: true },
   { keys: 'H', action: 'Hilfe schließen', group: 'Sonst', inGameHelp: true },

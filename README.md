@@ -43,6 +43,7 @@ npm run dev
 | N | Nachtsicht ein/aus (Gerät aus dem Kommando) | Sonst |
 | U / O | Sprengladung legen / alle zünden (bis 120 m) | Sonst |
 | L | Rauchgranate werfen (verdeckt vor der Polizei) | Sonst |
+| I | Ego-Ansicht ein/aus (zu Fuß, im Fahrzeug, im Flugzeug) | Sonst |
 | M | Karte | Sonst |
 | Esc | Pause | Sonst |
 | H | Hilfe schließen | Sonst |
