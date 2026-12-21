@@ -882,8 +882,10 @@ let yaw = 0, pitch = 0.35;
 /** Sekunden, in denen die Kamera nach einer Bewegung mit dem rechten Stick nicht von selbst nachdreht. */
 let padLookT = 0;
 /** Kamera-Neigung: beim Zielen darf man weiter nach oben blicken (Hubschrauber, Dächer). */
-const PITCH_MIN = -0.2, PITCH_MIN_AIM = -0.45, PITCH_MAX = 1.3;
-const pitchMin = () => (aiming() || carAiming() ? PITCH_MIN_AIM : PITCH_MIN);
+const PITCH_MIN = -0.2, PITCH_MIN_AIM = -0.45, PITCH_MIN_EGO = -1.25, PITCH_MAX = 1.3;
+/** Ego-Ansicht (Ich-Perspektive, Taste I): zu Fuß, im Fahrzeug und im Flugzeug; nicht in Innenräumen und bei Mitfahrt. */
+let egoView = false;
+const pitchMin = () => (egoView && !interior ? PITCH_MIN_EGO : aiming() || carAiming() ? PITCH_MIN_AIM : PITCH_MIN);
 const minimap = new Minimap();
 // Stunt-Rampen im Umland (ein InstancedMesh) und Wertung der Sprünge im eigenen Fahrzeug
 scene.add(buildRampMesh(ramps()));
@@ -1176,12 +1178,12 @@ function footMove(dt: number) {
     const speed = (keys.has('ShiftLeft') && !aiming() && !isCrouched() ? 9 : 4.5) * (swimming ? 0.45 : 1) * (1 - 0.55 * crouchK) * (tilt > 0 ? Math.max(0.35, tilt) : 1);
     player.position.addScaledVector(dir, speed * dt);
     const target = Math.atan2(dir.x, dir.z);
-    if (!aiming()) player.rotation.y += angleDelta(player.rotation.y, target) * Math.min(1, dt * 12);
+    if (!aiming() && !(egoView && !interior)) player.rotation.y += angleDelta(player.rotation.y, target) * Math.min(1, dt * 12);
     playerHuman.animate(speed, dt);
   } else {
     playerHuman.animate(0, dt);
   }
-  if (aiming()) player.rotation.y = Math.atan2(-Math.sin(yaw), -Math.cos(yaw)); // Zielen: Blick in Kamerarichtung
+  if (aiming() || (egoView && !interior)) player.rotation.y = Math.atan2(-Math.sin(yaw), -Math.cos(yaw)); // Zielen und Ego-Ansicht: Blick in Kamerarichtung
   vy -= 25 * dt;
   player.position.y += vy * dt;
 }
@@ -1339,7 +1341,7 @@ function updateCameraBase(dt: number) {
     if (shownInterior !== inner) { if (shownInterior) shownInterior.visible = false; if (inner) inner.visible = true; shownInterior = inner ?? null; }
   }
   const r = cameraRig.update(dt, {
-    window: !!riding && ride.windowView,
+    window: !!riding && ride.windowView, ego: egoView && !riding,
     yaw, pitch, free: mouse.dragging || padLookT > 0 || mouse.lookT > 0 || carAiming(), zoom: cineCtl.current?.kind === 'wake' ? 1 - dramatic : dramatic, interior, flying,
     follow: driving ?? riding, driving, player, aim: aiming() || carAiming(), carAim: carAiming(), scope: scopeDeg(), crouchK,
     speedFov: driving && !carAiming() ? speedFovFor(driving.speed, prefersReducedMotion()) : 0, // Tempogefühl
@@ -2502,6 +2504,7 @@ function stepIncidents(dt: number) {
   shopHoldup?.update(dt, !!interior && player.position.z - interior.cz < CLERK_Z + 4.2);
   aftermath.update(dt, player.position.x, player.position.z, !interior);
   if (state === 'playing' && pressed.has('KeyK') && !cineCtl.current) refuelHelp();
+  if (state === 'playing' && pressed.has('KeyI') && !cineCtl.current && !interior && !riding) { egoView = !egoView; if (egoView && !driving && !flying) pitch = 0; banner(egoView ? 'EGO-ANSICHT' : 'VERFOLGERKAMERA'); }
   for (let i = shells.length - 1; i >= 0; i--) { const s = shells[i]; s.t -= dt; if (s.t <= 0) { explodeGrenade(s.x, s.y ?? 0.4, s.z, !!s.byPlayer); shells.splice(i, 1); } }
 }
 

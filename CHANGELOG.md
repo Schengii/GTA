@@ -1,6 +1,7 @@
 # Changelog
 
 ## [Unreleased]
+- Ego-Ansicht (Ich-Perspektive, Taste I, änderbar): zu Fuß, in jedem Fahrzeug (Auge am Kopf der Sitzfigur, sonst nach den Maßen: Zweirad, Panzer, Boot, Bus, Lkw) und im Flugzeug (Kanzel). Die Maus dreht den Blick frei (bis 72° nach oben), ohne Mausblick schwenkt er mit dem Wagen nach vorn. Zu Fuß blickt die Figur immer in Blickrichtung, ist ausgeblendet und zielt mit der Kamera. Nicht in Innenräumen und bei Mitfahrt; Controller ohne eigene Taste (R3 ist belegt).
 - Wracks haben eine eigene Optik und Animation: beim Totalschaden hüpft der Wagen von der Druckwelle hoch, setzt schief auf und bleibt eingesunken stehen (`wreckPose`, `Vehicle.wreckT`); Scheiben sind geplatzt, Reifen verbrannt, der Lack ist verkohlt mit Ascheflächen, Rostschlieren und Lackblasen (Wrack-Shader in `patchCarPaint`, Uniform `wreck`), das Dach ist eingesunken, unter dem Wrack liegt ein Rußfleck. Gestellte Wracks (Einsatzfahrten) stehen sofort in Ruhelage.
 - Parkbänke sind zerstörbar: Hitbox (`Collider.bench`), ein Aufprall schleudert die Bank als Trümmer weg, ihre Sitzplätze entfallen (`smashProps`). Die Anordnung des übrigen Straßenmöbels bleibt unverändert, Bänke in der Taxi-Ausfahrt am Hauptbahnhof sperren nicht.
 - Minikarte, Menüs, Laden und Hilfe ans neue HUD angeglichen: gemeinsame Farben und Rundungen als CSS-Variablen (`--panel`, `--line`, `--accent`, `--r` in `index.html`), Minikarte mit hellem, dünnem Rand wie der Tacho.

@@ -40,6 +40,7 @@ npm run dev
 | E | Läden betreten, Dialog | Sonst |
 | Enter | Dialog weiter | Sonst |
 | K | Kanister/Pannenhilfe | Sonst |
+| I | Ego-Ansicht ein/aus (zu Fuß, im Fahrzeug, im Flugzeug) | Sonst |
 | M | Karte | Sonst |
 | Esc | Pause | Sonst |
 | H | Hilfe schließen | Sonst |
