@@ -30,7 +30,7 @@ export function furnishStreets(data: ChunkData, cx: number, cz: number) {
   /** Ist der Kreis (x, z, r) frei? */
   const free = (x: number, z: number, r: number) => {
     if (overpassHeight(x, z) > 0 || footbridgeHeight(x, z) > 0 || inCityRiver(x, z)) return false;
-    for (const c of data.colliders) if (c.r > 0 && Math.hypot(c.x - x, c.z - z) < c.r + r + FURNITURE.clear * 0.5) return false;
+    for (const c of data.colliders) if (c.r > 0 && !c.bench && Math.hypot(c.x - x, c.z - z) < c.r + r + FURNITURE.clear * 0.5) return false; // Bänke zählen nicht: die Anordnung bleibt wie vor ihrer Hitbox
     for (const t of data.trees) if (Math.hypot(t.x - x, t.z - z) < r + 1.0) return false;
     for (const l of data.lamps) if (Math.hypot(l.x - x, l.z - z) < r + 1.0) return false;
     for (const s of data.signals) if (Math.hypot(s.x - x, s.z - z) < r + 1.0) return false;

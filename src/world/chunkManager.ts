@@ -983,6 +983,7 @@ export class ChunkManager {
         }
         out.push(o.soft ? { x: o.x, z: o.z, h: o.h, color, soft: o.soft, ...(o.plate && { plate: o.plate }) } : { x: o.x, z: o.z, h: o.h, color });
         const [b0, b1] = o.br;
+        if (o.bench) c.seats = c.seats.filter((a) => Math.hypot(a.x - o.x, a.z - o.z) > 1.1); // zerstörte Bank: keine Sitzplätze mehr
         for (const q of c.colliders) if (q.br && q.br[0] === b0 && q.br[1] === b1) q.r = -1e3; // erloschen (der Kollisionsraster überspringt negative Radien); alle Pfosten des Zaunfelds
         this.mergedDirty = true;
       }
