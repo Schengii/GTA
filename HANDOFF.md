@@ -30,7 +30,7 @@ Polizei, FBI und Festnahme glaubwürdiger machen: Nagelband mit Ablauf, platte R
 
 ## Offene Punkte
 - Sichtprüfung abgeschlossen: Kofferraumklappe öffnet sichtbar bis 1,15 rad (ca. 66°), FBI-Agent ist im Anzug mit heller Hemdfront und Brille erkennbar, Haftzelle und Entlassung zeigen den Spieler am plausiblen Ort. Ansichten: `test-results/durchlauf/nagelband-kofferraum.png`, `fbi-einsatz.png`, `haftszene-zelle.png`, `haftszene-entlassung.png`.
-- FBI-Hauptquartier hat einen Empfangsraum (nur Lagebesprechung am Schalter); darüber hinaus keine Etagen oder Aufträge.
+- FBI-Hauptquartier: Empfang, 3. Stock und Untergeschoss mit Aufzug (`gameplay/floors.ts`), fünf FBI-Aufträge (`fbiChapters`). Weitere Gebäude haben noch keine Stockwerke.
 - FBI-Wagen rücken bei Nähe (≤ 130 m) vom Vorplatz aus und wieder ein (Phasen `out`, `in`). Schaut niemand zu (Wagen und Hauptquartier weit weg) oder dauert die Heimfahrt über 90 s, verschwinden sie wie bisher.
 - Geprüft, kein Fehler: Ein Stern während eines FBI-Einsatzes kommt aus der Zeugenaussage (`onTestimony`, „Täterbeschreibung“). Einsätze entstehen nur nach Taten des Spielers; wer `taskForce.report` im Test ohne Tat aufruft, bekommt den Stern trotzdem.
 - Nagelband-Einsatz: Fehlt ein Streifenwagen 55 bis 190 m voraus, schickt `sendSpiker` nach 6 s einen auf 110 m (ab 4 Sternen, Spieler auf der Straße mit mindestens 8 m/s). Offen: Wagen erscheint auf freier Fahrbahn ohne Anfahrt; bei Abbiegen kann der Wurf ins Leere gehen.

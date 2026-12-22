@@ -1,6 +1,7 @@
 # Changelog
 
 ## [Unreleased]
+
 - **Jahreszeiten:** Im Pausenmenü wählst du Frühling, Sommer, Herbst oder Winter. Im Frühling blühen die Kirschen in der Bonner Altstadt, im Herbst färben sich die Bäume und Laub liegt auf den Wegen, im Winter sind Laubbäume kahl und die meisten Leute tragen Mäntel.
 - **Bonner Weihnachtsmarkt:** Im Winter stehen auf Münsterplatz, Friedensplatz und Bottlerplatz geschmückte Holzhütten, dazu ein Riesenrad und der leuchtende Baum am Beethovendenkmal. Geöffnet ist von 12 bis 21 Uhr, an den Hütten kaufst du mit E Essen und Punsch.
 - **Hochwasser am Rhein:** Ebenfalls im Pausenmenü lässt du den Rhein in Bonn über die Ufer treten. Promenaden und tief liegende Straßen stehen unter Wasser und sind für Verkehr, Busse und Fußgänger gesperrt, Schiffe und Fähren ruhen.

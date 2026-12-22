@@ -11,6 +11,7 @@ const base = (): GameSnapshot => ({
   heat: 0, lethal: false, jail: 0,
   business: { owned: [{ kind: 'food', x: 10.5, z: -3, till: 250, staff: 1, security: 0, ads: 0 }], earned: 900, defended: 1 },
   bounty: { target: 'x', reward: 500 }, air: { best: { a: 12 } }, gear: { nvg: true, charges: 2 }, loot: { goods: { worth: 740, x: 12, z: -81 }, empty: [['12,-81', 300]] }, // Kopfgeld, Flugrekorde, Ausrüstung und Einbruchsbeute müssen den Rundlauf überstehen
+  quest: { fbi: 2, mids: { story: { o: 1, x: 5, z: 6 } }, choices: { rico: 'fbi' } }, // Zwischenstände und Entscheidungen der Geschichte
 });
 
 describe('Spielstand-Zustand', () => {

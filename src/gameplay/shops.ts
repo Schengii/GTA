@@ -6,11 +6,11 @@ import { BARBER_ITEMS, type HairChoice } from './barber';
 import { BONN_DEFS, type BonnKind } from './bonnShops';
 import { CHARGES_PRICE, NVG_PRICE, SMOKES_PRICE, type Gear } from './gear';
 
-export type ShopKind = BonnKind | 'kiosk' | 'bank' | 'food' | 'gun' | 'garage' | 'dealer' | 'home' | 'hospital' | 'prison' | 'police' | 'market' | 'military' | 'airport' | 'realtor' | 'tower' | 'hangar' | 'barracks' | 'armory' | 'infirmary' | 'hotel' | 'jewelry' | 'house' | 'office' | 'school' | 'kinder' | 'church' | 'library' | 'cafe' | 'barber' | 'gym' | 'bounty' | 'fire' | 'rescue' | 'station' | 'fbi';
+export type ShopKind = BonnKind | 'kiosk' | 'bank' | 'food' | 'gun' | 'garage' | 'dealer' | 'home' | 'hospital' | 'prison' | 'police' | 'market' | 'military' | 'airport' | 'realtor' | 'tower' | 'hangar' | 'barracks' | 'armory' | 'infirmary' | 'hotel' | 'jewelry' | 'house' | 'office' | 'school' | 'kinder' | 'church' | 'library' | 'cafe' | 'barber' | 'gym' | 'bounty' | 'fire' | 'rescue' | 'station' | 'fbi' | 'fbi2' | 'fbi3';
 /** Begehbare Gebäude ohne Verkäufer (Wohnhaus, Büro, Schule, Kindergarten): nur ansehen, kein Laden, nicht ausraubbar. */
 export const PRIVATE_KINDS: ShopKind[] = ['house', 'office', 'school', 'kinder', 'church', 'library', 'gym'];
 /** Einrichtungen (Krankenhaus, Gefängnis, Kommando, Terminal): nicht ausraubbar, Dienstleistungen statt Waren. */
-export const SERVICE_KINDS: ShopKind[] = ['bank', 'hospital', 'prison', 'police', 'military', 'airport', 'realtor', 'tower', 'hangar', 'barracks', 'armory', 'infirmary', 'hotel', 'house', 'office', 'school', 'kinder', 'church', 'library', 'cafe', 'gym', 'bounty', 'fire', 'rescue', 'station', 'fbi', 'doctor'];
+export const SERVICE_KINDS: ShopKind[] = ['bank', 'hospital', 'prison', 'police', 'military', 'airport', 'realtor', 'tower', 'hangar', 'barracks', 'armory', 'infirmary', 'hotel', 'house', 'office', 'school', 'kinder', 'church', 'library', 'cafe', 'gym', 'bounty', 'fire', 'rescue', 'station', 'fbi', 'doctor', 'fbi2', 'fbi3'];
 /** Immobilien im Maklerbüro, gleiche Reihenfolge wie die Artikel (Schlüssel in PROPERTIES, Preise stimmen mit home.ts überein). */
 export const REALTOR_STOCK = ['studio', 'loft', 'apartment', 'penthouse', 'villa', 'hillvilla', 'manor'] as const;
 
@@ -187,6 +187,21 @@ export const SHOPS: Record<ShopKind, ShopDef> = {
     ],
   },
   fbi: { name: 'FBI-Hauptquartier', clerk: 'Agent', items: [{ label: 'Lagebesprechung: aktuelle Fahndung und Einsatzlage', price: 0 }] },
+  // Stockwerke des Hauptquartiers (gameplay/floors.ts)
+  fbi2: {
+    name: 'Ermittlungsabteilung', clerk: 'Einsatzleiterin',
+    items: [
+      { label: 'Lagebesprechung: aktuelle Fahndung und Einsatzlage', price: 0 },
+      { label: 'Hinweis aus den Akten: Ort des nächsten Päckchens aufs Navi', price: 350 },
+    ],
+  },
+  fbi3: {
+    name: 'Asservatenkammer', clerk: 'Verwalter',
+    items: [
+      { label: 'Beschlagnahmte Munition für alle Waffen', price: 60 },
+      { label: 'Schutzweste aus Beständen: volle Panzerung', price: 180 },
+    ],
+  },
   infirmary: {
     name: 'Lazarett', clerk: 'Sanitäter',
     items: [
@@ -246,6 +261,8 @@ export interface ShopCtx {
   stats: PlayerStats;
   /** Aktuelle Fahndungsstufe (Lagebesprechung am FBI-Schalter). */
   wantedStars?: number;
+  /** Nächstes ungefundenes Päckchen aufs Navi legen (liefert false, wenn keins mehr fehlt). */
+  tipPackage?: () => boolean;
   /** Studio, Bibliothek, Kirche (gameplay/wellness.ts): prüft und zahlt selbst. */
   visit?: (kind: ShopKind, price: number) => BuyResult;
   /** Friseur: aktuelle Wahl und neue übernehmen (Figur, Spielstand). */
@@ -312,7 +329,7 @@ export function carSellValue(spec: { maxSpeed: number; accel: number; kind?: str
 
 /** Beute eines Ladenüberfalls je Geschäftsart (Spanne), `r` in 0..1. */
 export function robberyLoot(kind: ShopKind, r: number): number {
-  const range: Record<ShopKind, [number, number]> = { bakery: [70, 220], clothes: [180, 520], shoes: [140, 420], optician: [160, 480], pharmacy: [150, 460], newsstand: [60, 200], grocery: [200, 620], books: [80, 260], flowers: [60, 190], bikes: [160, 500], tech: [260, 780], doctor: [0, 0], gifts: [60, 210], tavern: [150, 450], kiosk: [80, 260], hotel: [0, 0], house: [0, 0], office: [0, 0], school: [0, 0], kinder: [0, 0], church: [0, 0], library: [0, 0], cafe: [0, 0], gym: [0, 0], barber: [90, 320], jewelry: [900, 2600], bank: [1500, 4000], food: [120, 380], gun: [300, 800], garage: [200, 550], dealer: [500, 1500], home: [0, 0], hospital: [0, 0], prison: [0, 0], police: [0, 0], market: [0, 0], military: [0, 0], airport: [0, 0], realtor: [0, 0], tower: [0, 0], hangar: [0, 0], barracks: [0, 0], armory: [0, 0], infirmary: [0, 0], bounty: [0, 0], fire: [0, 0], rescue: [0, 0], station: [0, 0], fbi: [0, 0] };
+  const range: Record<ShopKind, [number, number]> = { bakery: [70, 220], clothes: [180, 520], shoes: [140, 420], optician: [160, 480], pharmacy: [150, 460], newsstand: [60, 200], grocery: [200, 620], books: [80, 260], flowers: [60, 190], bikes: [160, 500], tech: [260, 780], doctor: [0, 0], gifts: [60, 210], tavern: [150, 450], kiosk: [80, 260], hotel: [0, 0], house: [0, 0], office: [0, 0], school: [0, 0], kinder: [0, 0], church: [0, 0], library: [0, 0], cafe: [0, 0], gym: [0, 0], barber: [90, 320], jewelry: [900, 2600], bank: [1500, 4000], food: [120, 380], gun: [300, 800], garage: [200, 550], dealer: [500, 1500], home: [0, 0], hospital: [0, 0], prison: [0, 0], police: [0, 0], market: [0, 0], military: [0, 0], airport: [0, 0], realtor: [0, 0], tower: [0, 0], hangar: [0, 0], barracks: [0, 0], armory: [0, 0], infirmary: [0, 0], bounty: [0, 0], fire: [0, 0], rescue: [0, 0], station: [0, 0], fbi: [0, 0], fbi2: [0, 0], fbi3: [0, 0] };
   const [a, b] = range[kind];
   return Math.round((a + (b - a) * r) / 10) * 10;
 }

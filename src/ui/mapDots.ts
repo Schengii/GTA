@@ -18,6 +18,7 @@ import { hasStunt } from '../gameplay/stunts';
 
 export const STATION_COLORS = { police: '#2a6bff', hospital: '#ff3b3b', prison: '#9aa0a6', school: '#f2c200', military: '#6b8e3a', airport: '#7fd0ff', fire: '#ff6a1a', ems: '#e8453c', fbi: '#f2c200' };
 
+
 /** Parkhäuser um einen Punkt (Chunk-Daten). */
 export function decksNear(px: number, pz: number, r: number) {
   const out: { cx: number; cz: number }[] = [];

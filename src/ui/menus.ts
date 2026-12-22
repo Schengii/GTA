@@ -41,7 +41,7 @@ export interface TutorialPage { title: string; lines: string[] }
 export const TUTORIAL_PAGES: TutorialPage[] = [
   { title: 'Willkommen in der Stadt', lines: [
     'Du bist Kai, neu in der Stadt. Verdiene Geld, erledige Aufträge und komm der Polizei nicht in die Quere.',
-    'Lila Marker starten die Hauptstory und Nebenaufträge, gelbe Marker Zufallsmissionen.',
+    'Lila Marker: Hauptgeschichte, türkise: Nebenaufträge, gelbe: Zufallsmissionen. Später meldet sich das FBI mit blauen Markern.',
     'Dein Spiel wird automatisch gespeichert.' ] },
   { title: 'Bewegen und Fahren', lines: [
     'WASD laufen, Shift rennen, Leertaste springen. Ein Klick ins Spiel fängt die Maus, dann dreht sie die Kamera (Esc gibt sie frei).',
@@ -257,13 +257,13 @@ export class Menus {
   }
 
   /** Allgemeine Auswahl (z. B. Crew beim Bankraub): ein Knopf je Option, darunter Abbrechen. */
-  showChoices(title: string, sub: string, options: { label: string; desc: string }[], onPick: (i: number) => void, onCancel: () => void) {
-    this.choicePick = onPick; this.choiceCancel = onCancel;
+  showChoices(title: string, sub: string, options: { label: string; desc: string }[], onPick: (i: number) => void, onCancel?: () => void) {
+    this.choicePick = onPick; this.choiceCancel = onCancel ?? null; // ohne `onCancel` muss man sich entscheiden (Geschichte)
     this.render('m-pause m-choice', `
       <div class="m-title small">${esc(title)}</div>
       <div class="m-sub">${esc(sub)}</div>
       ${options.map((o, i) => `<button ${i === 0 ? 'class="primary"' : ''} data-act="choice" data-i="${i}">${esc(o.label)}<br><small>${esc(o.desc)}</small></button>`).join('')}
-      <button class="ghost" data-act="choicecancel">Abbrechen</button>`);
+      ${onCancel ? '<button class="ghost" data-act="choicecancel">Abbrechen</button>' : ''}`);
   }
 
   /** Rückfrage vor Überschreiben oder Wechsel; Abbrechen (vorausgewählt) führt mit `back` zurück. */

@@ -1,6 +1,7 @@
 import * as THREE from 'three';
 import { Vehicle, VEHICLE_SPECS } from '../vehicles/vehicle';
-import type { Cmd, Line } from './story';
+import type { ChoiceOption, Cmd, Line } from './story';
+import type { StoryActors } from './storyActors';
 
 /** Was die Ausführung der Story-Befehle vom Spiel braucht (main.ts reicht es durch; testbar ohne Spielzustand). */
 export interface StoryExecEnv {
@@ -16,15 +17,24 @@ export interface StoryExecEnv {
   banner: (text: string) => void;
   /** Markierung fürs Navi setzen. */
   route: (x: number, z: number) => void;
+  /** Kopfgeld auf den Spieler aussetzen. */
+  bounty: (amount: number) => void;
   /** Fahrzeug, in dem der Spieler gerade sitzt. */
   driving: () => Vehicle | null;
+  /** Fahrende Ziele, Wachen und Gegner. */
+  actors: StoryActors | null;
+  /** Auswahlmenü für eine Entscheidung (das Spiel hält an). */
+  choose: (title: string, text: string, options: readonly ChoiceOption[], onPick: (i: number) => void) => void;
+  /** Antwort auf eine Entscheidung (Nummer der Auswahl). */
+  picked: (i: number) => void;
   /** Spieler steigt aus (Position neben dem Fahrzeug). */
   dismount: (x: number, z: number) => void;
 }
 
 /** Story-Befehle werden alte Skala der Hitze (empfindlicher): Faktor auf die heutige. */
 export const STORY_HEAT_FACTOR = 3;
-const COLORS = { sport: 0xe03a2a, sedan: 0x2a2a30, van: 0xd9d2b0 } as const;
+/** Farbe der Auftragswagen; andere Arten behalten ihre eigene. */
+const COLORS: Partial<Record<string, number>> = { sport: 0xe03a2a, sedan: 0x2a2a30, van: 0xd9d2b0 };
 
 /** Führt die Befehle der Story-Engine aus (Dialog, Geld, Fahndung, Meldung, Fahrzeuge anlegen und entfernen). */
 export function runStoryCommands(cmds: Cmd[], env: StoryExecEnv) {
@@ -32,14 +42,18 @@ export function runStoryCommands(cmds: Cmd[], env: StoryExecEnv) {
     if (c.cmd === 'say') env.say(c.lines);
     else if (c.cmd === 'money') env.reward(c.amount);
     else if (c.cmd === 'heat') env.crime(c.amount * STORY_HEAT_FACTOR);
+    else if (c.cmd === 'bounty') env.bounty(c.amount);
     else if (c.cmd === 'banner') env.banner(c.text);
     else if (c.cmd === 'route') env.route(c.x, c.z);
+    else if (c.cmd === 'actor') env.actors?.start(c.tag, c.def);
+    else if (c.cmd === 'choose') env.choose(c.title, c.text, c.options, env.picked);
     else if (c.cmd === 'spawn') {
-      const v = new Vehicle({ ...VEHICLE_SPECS[c.spec], color: COLORS[c.spec] ?? 0xd9d2b0 }, c.x, c.z, 0);
+      const spec = VEHICLE_SPECS[c.spec], v = new Vehicle({ ...spec, color: COLORS[c.spec] ?? spec.color }, c.x, c.z, 0);
       env.scene.add(v.group);
       env.vehicles.push(v);
       env.storyVehicles.set(c.tag, v);
     } else if (c.cmd === 'despawn' || c.cmd === 'release') {
+      env.actors?.drop(c.tag, c.cmd === 'release');
       const v = env.storyVehicles.get(c.tag);
       env.storyVehicles.delete(c.tag);
       if (!v) continue;

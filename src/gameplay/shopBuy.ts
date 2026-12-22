@@ -12,7 +12,7 @@ export function buy(kind: ShopKind, index: number, ctx: ShopCtx): BuyResult {
   if (!item) return { ok: false, msg: 'Diesen Artikel gibt es nicht.' };
   const { stats } = ctx;
   if (kind === 'kiosk' && index === 0) return ctx.payFuel ? ctx.payFuel() : { ok: false, msg: 'Keine Rechnung offen.' };
-  if (kind === 'fbi') return { ok: true, msg: ctx.wantedStars ? `Agent: Fahndungsstufe ${ctx.wantedStars}. Die Einsatzlage ist an alle Streifen gemeldet.` : 'Agent: Keine offene Fahndung. Aktive Ermittlungsakten bleiben unter Verschluss.' };
+  if (kind === 'fbi' || (kind === 'fbi2' && index === 0)) return { ok: true, msg: ctx.wantedStars ? `Agent: Fahndungsstufe ${ctx.wantedStars}. Die Einsatzlage ist an alle Streifen gemeldet.` : 'Agent: Keine offene Fahndung. Aktive Ermittlungsakten bleiben unter Verschluss.' };
   if (kind === 'bank') return ctx.bank ? ctx.bank(index) : { ok: false, msg: 'Die Bank ist geschlossen.' };
   if (kind === 'hangar' && index >= 1) return ctx.buyFleet ? ctx.buyFleet(FLEET_KINDS[index - 1]) : { ok: false, msg: 'Der Hangar ist geschlossen.' };
   if (kind === 'military' && (index === 9 || index === 10 || index === 13)) return ctx.buyFleet ? ctx.buyFleet(index === 13 ? 'pboat' : MIL_FLEET[index - 9]) : { ok: false, msg: 'Der Flugdienst ist geschlossen.' };
@@ -184,6 +184,21 @@ export function buy(kind: ShopKind, index: number, ctx: ShopCtx): BuyResult {
     if (!ctx.setDayTime) return { ok: false, msg: 'Keine Verbindung zum Tower.' };
     pay(); ctx.setDayTime([0, 0.29, 0.5, 0.96][index]);
     return { ok: true, msg: 'Zeit umgestellt.' };
+  }
+  if (kind === 'fbi2') {
+    if (!ctx.tipPackage?.()) return { ok: false, msg: 'In den Akten steht nichts mehr: Du hast alle Päckchen gefunden.' };
+    pay();
+    return { ok: true, msg: 'Der Ort steht auf deinem Navi. Von mir haben Sie das nicht.' };
+  }
+  if (kind === 'fbi3' && index === 1) {
+    if (stats.armor >= 100) return { ok: false, msg: 'Deine Weste ist noch intakt.' };
+    pay(); stats.addArmor(100);
+    return { ok: true, msg: 'Weste angelegt. Bitte hier unterschreiben.' };
+  }
+  if (kind === 'fbi3') {
+    if (!ctx.loadout?.addAmmoAll()) return { ok: false, msg: 'Deine Taschen sind voll.' };
+    pay();
+    return { ok: true, msg: 'Munition ausgehändigt. Das Formular füllt der Verwalter aus.' };
   }
   if (kind === 'armory') {
     const lo = ctx.loadout;
