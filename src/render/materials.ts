@@ -1,5 +1,5 @@
 import * as THREE from 'three';
-import { BLOCK, CELL } from '../world/dims';
+import { BLOCK, CELL, DOOR_GLASS, OFFICE_Y, PANE_COLOR } from '../world/dims';
 import { BRIDGE_INSET, RIVER_I, RIVER_J0, RIVER_J1, RIVER_W } from '../world/river';
 import { RAIL_J } from '../world/rail';
 import { shopNameTexture } from './shopNames';
@@ -471,8 +471,9 @@ export function patchBuildingMaterial(mat: THREE.MeshLambertMaterial) {
         float along = (xf ? vWPos.z : vWPos.x) - (fc - fw * 0.5);
         float y = vWPos.y - 0.25;
         float seed = houseSeed(vBC.xz);
-        int style = houseStyle(top, seed);
-        int tk = style == 0 ? int(houseSeed(vBC.xz + 31.0) * 3.999) : -1; // Bauart des Büroturms
+        bool office = abs(vBC.y - ${OFFICE_Y}) < 0.002; // Dienstgebäude (FBI): immer Bürofassade mit Fensterbändern oder Glas
+        int style = office ? 0 : houseStyle(top, seed);
+        int tk = office && top < 30.0 ? 0 : style == 0 ? int(houseSeed(vBC.xz + 31.0) * 3.999) : -1; // Bauart des Büroturms
         float bay = style == 0 ? (tk == 3 ? 3.2 : 1.6) : style == 1 ? 3.1 : style == 2 ? 2.7 : 3.8;
         float flH = style == 0 ? 3.6 : style == 1 ? 3.0 : style == 2 ? 3.7 : 4.0;
         bool named = abs(vBC.y - 0.254) < 0.002; // Kennung aus buildChunk (SHOP_ROW_Y): gewöhnliches Haus mit Ladenzeile
@@ -1034,8 +1035,10 @@ export function patchAsphaltMaterial(mat: THREE.MeshLambertMaterial) {
       diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.2, 0.25, 0.31), uWet * puddle * 0.6);
       // Laternenlicht auf der Fahrbahn: nass deutlich heller, Pfützen spiegeln die Lampen als Glanzflecken
       float pool = lampPool(vWPos.xz);
-      float spark = 0.6 + 0.4 * hash21(floor(vWPos.xz * 3.0));
-      gGlow += vec3(1.0, 0.82, 0.58) * pool * (0.45 + uWet * (0.35 + puddle * 1.1 * spark));
+      float spark = 0.6 + 0.4 * vnoise(vWPos.xz * 3.0); // weich: harte Felder ergaben bei Regen sichtbare Kacheln
+      // trocken: Licht mal Belag, damit Korn, Risse und Flickstellen auch nachts zu sehen sind (0,1 = mittlere Helligkeit des Asphalts)
+      float tarLum = dot(diffuseColor.rgb, vec3(0.2126, 0.7152, 0.0722)) / 0.085;
+      gGlow += vec3(1.0, 0.85, 0.66) * pool * (0.3 * min(tarLum * tarLum, 2.0) * (1.0 - 0.5 * uWet) + uWet * (0.5 + puddle * 1.1 * spark));
       gGlow += vec3(0.5, 0.6, 0.8) * uWet * puddle * 0.05; // matter Himmelsschimmer in Pfützen
       // Laternen spiegeln sich als lange Lichtstreifen, in Pfützen schärfer und heller
       if (uWet > 0.05 && uNight > 0.05 && d < 85.0) {
@@ -1078,7 +1081,7 @@ export function patchMarkingMaterial(mat: THREE.MeshLambertMaterial) {
       if (md < 70.0 && wear < (0.28 + 0.13 * mt) * (1.0 - smoothstep(45.0, 70.0, md))) discard;
       diffuseColor.rgb *= (0.78 + 0.3 * wear) * (1.0 - 0.14 * mt);
       diffuseColor.rgb *= mix(1.0, 0.8, uWet);
-      // im Laternenlicht heller als der Asphalt daneben (dessen Schein hängt nicht von seiner Farbe ab), auch im nassen Glanz
+      // im Laternenlicht heller als der Asphalt daneben (dessen Schein ist schwächer), auch im nassen Glanz
       gGlow += vec3(1.0, 0.86, 0.66) * lampPool(vWPos.xz) * (0.72 + uWet * 0.5);
       if (uWet > 0.05 && uNight > 0.05 && md < 85.0) gGlow += vec3(1.0, 0.8, 0.55) * lampStreak(vWPos, 0.2) * uWet * 0.6 * (1.0 - smoothstep(55.0, 85.0, md));
       gWet += wetSheen(vWPos, uWet * 0.05 * (1.0 - 0.6 * uNight), HORIZON_C);
@@ -1474,11 +1477,70 @@ export function patchRailMaterial(mat: THREE.MeshLambertMaterial) {
 }
 
 /**
+ * Glasscheibe eines Quaders (Ladenfront, Türflügel): Rahmen mit Sprossen, dahinter ein Raum mit Boden, Rückwand und Regalen (Parallaxe, keine Geometrie),
+ * davor die Spiegelung des Himmels. Nachts leuchtet der Raum bis 22 Uhr, danach nur schwach. `goods`: Auslage im Fenster (Türen haben keine).
+ */
+const PANE_GLSL = /* glsl */ `
+  void shopPane(inout vec3 tint, bool goods) {
+    vec3 n = normalize(vWN);
+    if (abs(n.y) > 0.5) { tint = vec3(0.05, 0.055, 0.06); return; }
+    bool xf = abs(n.x) > 0.5;
+    float w = xf ? vBS.z : vBS.x, h = vBS.y, u = xf ? vWPos.z - vBC.z : vWPos.x - vBC.x, y = vWPos.y - vBC.y;
+    if (w < 0.3) { tint = vec3(0.05, 0.055, 0.06); return; } // Schmalseite
+    float d = length(cameraPosition - vWPos), kn = 1.0 - smoothstep(40.0, 110.0, d), a = u + w * 0.5;
+    float cols = max(1.0, floor(w / 1.5 + 0.5)), cw = w / cols, m = abs(fract(a / cw + 0.5) - 0.5) * cw;
+    float frame = max(step(m, 0.04), max(step(y, 0.07), step(h - 0.07, y)));
+    vec3 I = vWPos - cameraPosition;
+    vec2 per = vec2(xf ? I.z : I.x, I.y) / max(dot(I, -n), 0.05);
+    const float DEEP = 3.2;
+    vec2 back = vec2(u, y) + per * DEEP; // Treffpunkt auf der Rückwand
+    vec3 room = vec3(0.62, 0.56, 0.47) * (0.75 + 0.25 * smoothstep(0.0, h, back.y));
+    if (goods && back.y > 0.15 && back.y < h * 0.75) { // Regale an der Rückwand
+      vec2 s = vec2(back.x / 0.16, back.y / 0.46), f = fract(s);
+      float c = hash21(floor(s) + floor(vBC.xz)), bay = abs(fract(back.x / 1.5) - 0.5) * 1.5; // Regalfelder von 1,5 m mit Lücke
+      vec3 ware = mix(vec3(0.42), 0.34 + 0.2 * cos(6.2832 * (c + vec3(0.0, 0.1, 0.25))), 0.6) * (0.6 + 0.6 * fract(c * 17.0));
+      vec3 shelf = f.y < 0.08 ? vec3(0.24, 0.18, 0.12) : c > 0.3 && f.y < 0.35 + 0.4 * fract(c * 9.0) && abs(f.x - 0.5) < 0.38 ? ware : vec3(0.3, 0.26, 0.21);
+      if (bay < 0.62) room = mix(room, shelf, 0.85 * kn);
+    }
+    if (back.y < 0.0) { vec2 fl = vec2(u, y) + per * (-y / min(per.y, -0.001)); room = vec3(0.3, 0.27, 0.23) * (0.85 + 0.15 * step(0.5, fract(fl.x * 0.8))); }
+    if (back.y > h) room = vec3(0.7, 0.68, 0.62);
+    if (goods) { // Auslage dicht hinter der Scheibe
+      vec2 g = vec2(u, y) + per * 0.5; float gi = floor(g.x / 0.9), gh = hash21(vec2(gi, 5.0) + floor(vBC.xz)), gx = abs(fract(g.x / 0.9) - 0.5) * 0.9;
+      if (g.y < 0.32) room = vec3(0.34, 0.3, 0.26);
+      else if (gh > 0.25 && gx < 0.13 + 0.16 * gh && g.y < 0.32 + 0.35 + 0.8 * fract(gh * 7.0)) room = (0.24 + 0.12 * cos(6.2832 * (fract(gh * 13.0) + vec3(0.0, 0.12, 0.3)))) * kn + room * (1.0 - kn);
+    }
+    vec3 V = -normalize(I);
+    float fres = 0.09 + 0.91 * pow(1.0 - clamp(dot(V, n), 0.0, 1.0), 5.0);
+    float open = step(7.0, uHour) * step(uHour, 22.0);
+    vec3 bar = vec3(0.075, 0.08, 0.09);
+    tint = mix(room * vec3(0.3, 0.32, 0.34), bar, frame);
+    gRefl += skyReflect(reflect(-V, n)) * fres * (1.0 - frame) * (1.0 - 0.35 * uNight);
+    gGlow += room * vec3(1.0, 0.88, 0.68) * (1.0 - frame) * (0.12 + 0.75 * open);
+  }`;
+const lin = (hex: number, k = 1) => { const c = new THREE.Color(hex); return `vec3(${(c.r * k).toFixed(5)}, ${(c.g * k).toFixed(5)}, ${(c.b * k).toFixed(5)})`; };
+/** Hängt `shopPane` hinter die gemeinsamen Hilfsfunktionen von `patch`. */
+function withPane<M extends THREE.MeshLambertMaterial>(mat: M): M {
+  const prev = mat.onBeforeCompile;
+  mat.onBeforeCompile = (shader, renderer) => {
+    prev.call(mat, shader, renderer);
+    shader.fragmentShader = shader.fragmentShader.replace('void main() {', `${PANE_GLSL}\nvoid main() {`);
+  };
+  return mat;
+}
+/** Gesimse, Sockel und Ladenfronten: Quader in `PANE_COLOR` sind Schaufenster. */
+export const patchTrimMaterial = (mat: THREE.MeshLambertMaterial) => withPane(patch(mat, 'gta-trim', /* glsl */ `
+  if (distance(diffuseColor.rgb, ${lin(PANE_COLOR)}) < 0.004) shopPane(diffuseColor.rgb, true);
+`) as THREE.MeshLambertMaterial);
+/** Türblätter der begehbaren Gebäude. */
+export const patchDoorMaterial = (mat: THREE.MeshLambertMaterial) => withPane(patch(mat, 'gta-door', 'shopPane(diffuseColor.rgb, false);') as THREE.MeshLambertMaterial);
+
+/**
  * Straßenmöbel und Bodenplatten (Instanzen des Einheitsquaders): große waagerechte Flächen bekommen Plattenfugen und Flecken,
  * und sehr helle werden gedämpft (sie brannten mittags zu reinem Weiß aus). Schmale Teile wie Markierungen bleiben unverändert.
  */
 export function patchPropMaterial(mat: THREE.MeshLambertMaterial) {
-  return patch(mat, 'gta-prop', /* glsl */ `
+  return withPane(patch(mat, 'gta-prop', /* glsl */ `
+    if (distance(diffuseColor.rgb, ${lin(DOOR_GLASS, 1.9)}) < 0.004) shopPane(diffuseColor.rgb, false); // gläserne Türflügel (1,9 = PROP_BOOST in chunkManager.ts)
     if (abs(vBS.x - 1.03) < 0.004 && abs(vBS.y - 1.2) < 0.004) { // Plakatband der Litfaßsäule (world/streetFurniture.ts): fünf Plakate mit Kopf, Bild und Zeilen
       float pa = (atan(vWPos.z - vBC.z, vWPos.x - vBC.x) / 6.2832 + 0.5) * 5.0, pu = fract(pa), pv = (vWPos.y - vBC.y) / 1.2;
       float ph = hash21(floor(pa) + vBC.xz);
@@ -1512,7 +1574,7 @@ export function patchPropMaterial(mat: THREE.MeshLambertMaterial) {
       diffuseColor.rgb *= mix(1.0, 0.74, uWet);
       gWet += wetSheen(vWPos, uWet * 0.06 * (1.0 - 0.6 * uNight), HORIZON_C);
     }
-  `);
+  `) as THREE.MeshLambertMaterial);
 }
 
 /** Wasser: leicht durchsichtig, mit sanft wandernden Helligkeitswellen. */

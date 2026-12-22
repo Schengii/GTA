@@ -1,3 +1,4 @@
+import { DOOR_GLASS, PANE_COLOR } from './dims';
 import type { ChunkData, PropShape } from './city';
 import { OP, OP_REACH, profileAt } from './overpass';
 import { nextSign } from './roadSigns';
@@ -168,7 +169,7 @@ export function addGym(data: ChunkData, cx: number, cz: number, size: number, rn
   const bz = cz - 3, d = 11, front = bz + d / 2, wall = [0x6a7480, 0x5a6a78, 0x7a6a6a][Math.floor(rnd() * 3)];
   data.buildings.push({ x: cx, z: bz, w: 15, d, h: 5.5, color: wall });
   T(c, cx, H + 5.5, bz, 15.6, 0.4, d + 0.6, 0x2a3038);
-  T(c, cx - 3, H + 0.3, front + 0.06, 8, 3.2, 0.1, 0x6ab0d8); // Glasfront
+  T(c, cx - 3, H + 0.3, front + 0.06, 8, 3.2, 0.1, PANE_COLOR); // Glasfront
   T(c, cx + 4.5, H, front + 0.1, 1.9, 2.6, 0.16, 0x2a3038); data.shops.push({ x: cx + 4.5, z: front + 1.9, nx: 0, nz: 1, kind: 'gym' }); // Eingang
   label(c, cx, H + 4.7, front + 0.06, 0, 6, 'FITNESS');
   P(c, cx, H, front + 4.5, size - 6, 0.04, 5, 0x6a6e74); // Parkfläche
@@ -198,7 +199,7 @@ export function addRealtor(data: ChunkData, cx: number, cz: number, size: number
   data.buildings.push({ x: bx, z: cz, w: bw, d: bd, h, color: 0xe9e2d0 });
   T(c, bx, H, cz, bw + 0.3, 1.1, bd + 0.3, 0x8a7a4a); T(c, bx, H + h - 0.5, cz, bw + 0.4, 0.6, bd + 0.4, 0xc9a227);
   const fx = bx + side * (bw / 2); // Fassade zur Straße
-  T(c, fx + side * 0.1, H + 1.1, cz + 3.4, 0.2, 2.4, 4.2, 0x9fd0e8); // Schaufenster
+  T(c, fx + side * 0.1, H + 1.1, cz + 3.4, 0.2, 2.4, 4.2, PANE_COLOR); // Schaufenster
   T(c, fx + side * 0.1, H, cz - 2.6, 0.3, 3.2, 3.0, 0x3a4a56); // Tür
   T(c, fx + side * 0.2, H + 3.3, cz - 2.6, 0.6, 0.35, 4.4, 0xe8c64a);
   data.labels.push({ x: fx + side * 0.07, y: H + 5.2, z: cz, ry: side > 0 ? Math.PI / 2 : -Math.PI / 2, w: 8, h: 1.2, text: 'IMMOBILIEN', style: 'poster' });
@@ -261,7 +262,7 @@ export function addJewelry(data: ChunkData, cx: number, cz: number, size: number
   data.buildings.push({ x: bx, z: cz, w: bw, d: bd, h, color: 0xe8e4dc });
   T(c, bx, H, cz, bw + 0.3, 1.0, bd + 0.3, 0x3a3a42); T(c, bx, H + h - 0.5, cz, bw + 0.4, 0.6, bd + 0.4, 0xc9a227);
   const fx = bx + side * (bw / 2);
-  T(c, fx + side * 0.1, H + 1.0, cz + 3.0, 0.2, 2.2, 4.4, 0x9fd0e8); // Schaufenster
+  T(c, fx + side * 0.1, H + 1.0, cz + 3.0, 0.2, 2.2, 4.4, PANE_COLOR); // Schaufenster
   T(c, fx + side * 0.25, H + 1.0, cz + 3.0, 0.1, 2.2, 0.15, 0xc9a227); T(c, fx + side * 0.25, H + 2.1, cz + 3.0, 0.1, 0.12, 4.4, 0xc9a227); // Gitter
   T(c, fx + side * 0.1, H, cz - 3.0, 0.3, 3.0, 2.6, 0x2a2a32); // Tür
   T(c, fx + side * 0.2, H + 3.1, cz, 0.6, 0.4, 7.0, 0xc9a227);
@@ -313,7 +314,7 @@ export function addEmergencyStation(data: ChunkData, cx: number, cz: number, siz
   const dz = 10, dx = fx + side * 0.1;
   T(c, dx, H, cz + dz, 0.22, 2.6, 1.7, 0xe9ecef);
   T(c, dx + side * 0.05, H, cz + dz, 0.3, 2.35, 1.3, fire ? 0x4a1612 : 0xb8322a);
-  P(c, fx + side * 0.27, H + 0.1, cz + dz - 0.32, 0.04, 1.6, 0.5, 0x4a7aa8); P(c, fx + side * 0.27, H + 0.1, cz + dz + 0.32, 0.04, 1.6, 0.5, 0x4a7aa8); // Glasfelder
+  P(c, fx + side * 0.27, H + 0.1, cz + dz - 0.32, 0.04, 1.6, 0.5, DOOR_GLASS); P(c, fx + side * 0.27, H + 0.1, cz + dz + 0.32, 0.04, 1.6, 0.5, DOOR_GLASS); // Glasfelder
   P(c, fx + side * 0.6, H + 2.65, cz + dz, 1.2, 0.14, 1.9, fire ? 0xc8281c : accent); // Vordach
   data.glows.push({ x: fx + side * 0.5, y: H + 2.45, z: cz + dz, w: 0.2, h: 0.14, d: 1.2, color: 0xfff1d6 });
   data.glows.push({ x: fx + side * 0.3, y: H + 2.95, z: cz + dz + 1.1, w: 0.16, h: 0.3, d: 0.16, color: 0x5aa8ff });
@@ -539,7 +540,7 @@ export function addHospital(data: ChunkData, cx: number, cz: number, rnd: () => 
   // Haupteingang: Rahmen, Schiebetür aus Glas, Vordach auf Pfeilern, Stufen und Rampe, Leuchten, Wegweiser
   const fz = cz + 14.2, C = (x: number, z: number, r: number, hh: number) => data.colliders.push({ x, z, r, h: hh });
   T(c, cx + 8, H, fz + 0.04, 4.0, 3.7, 0.12, 0xe9eef1);
-  for (const k of [-1, 1]) P(c, cx + 8 + k * 0.7, H + 0.1, fz + 0.2, 1.3, 3.0, 0.05, 0x4a7aa8);
+  for (const k of [-1, 1]) P(c, cx + 8 + k * 0.7, H + 0.1, fz + 0.2, 1.3, 3.0, 0.05, DOOR_GLASS);
   P(c, cx + 8, H + 0.1, fz + 0.24, 0.08, 3.0, 0.06, 0xc8ccd0);
   P(c, cx + 8, H, fz + 1.5, 5.4, 0.12, 2.0, 0xb7bbc0); P(c, cx + 8, H, fz + 2.6, 5.4, 0.06, 0.6, 0xb7bbc0); // Stufen
   P(c, cx + 11.8, H, fz + 2.0, 1.4, 0.1, 3.6, 0x9aa0a6); P(c, cx + 12.45, H + 0.9, fz + 2.0, 0.05, 0.05, 3.6, 0xc8ccd0); // Rampe mit Handlauf
@@ -550,7 +551,7 @@ export function addHospital(data: ChunkData, cx: number, cz: number, rnd: () => 
   label(c, cx + 8, H + 5.4, fz + 0.1, 0, 5, 'EMPFANG · BESUCHER');
   // Notaufnahme: roter Rahmen, Doppeltür, Überdachung für Rettungswagen mit Haltestreifen, Blaulicht, Notrufsäule
   T(c, cx - 8, H, fz + 0.04, 4.4, 3.9, 0.12, 0xd0202a);
-  for (const k of [-1, 1]) P(c, cx - 8 + k * 0.8, H + 0.1, fz + 0.2, 1.5, 3.2, 0.05, 0x4a7aa8);
+  for (const k of [-1, 1]) P(c, cx - 8 + k * 0.8, H + 0.1, fz + 0.2, 1.5, 3.2, 0.05, DOOR_GLASS);
   P(c, cx - 8, H + 0.1, fz + 0.24, 0.1, 3.2, 0.06, 0xf2f2f2);
   data.shops.push({ x: cx - 8, z: cz + 15.2, nx: 0, nz: 1, kind: 'hospital' });
   T(c, cx - 8, H + 4.8, fz + 3.2, 8.4, 0.25, 6.4, 0xf2f2f2); T(c, cx - 8, H + 4.8, fz + 6.4, 8.4, 0.3, 0.2, 0xd0202a);

@@ -1,6 +1,7 @@
 import * as THREE from 'three';
 import { nightUniform } from './daynight';
 import { SIGNS, SIGN_FONT, drawGuide, plate } from './trafficSigns';
+import { posterLook } from './posterLook';
 import { cellOf, newPool, type CellPool } from './atlasCells';
 
 /**
@@ -24,7 +25,6 @@ const ATLAS: Record<AtlasName, Atlas> = {
   shop: { cw: 256, ch: 64, cols: 4, rows: 16, canvas: null, ctx: null, tex: null, pool: newPool(4 * 16) },
   guide: { cw: 512, ch: 80, cols: 2, rows: 24, canvas: null, ctx: null, tex: null, pool: newPool(2 * 24) },
 };
-const POSTER_BG = ['#c0392b', '#2471a3', '#1e8449', '#b9770e', '#7d3c98', '#17202a', '#d35400'];
 
 const atlasOf = (s: LabelStyle): AtlasName => (s === 'street' || s === 'number' || s === 'poster' ? 'wide' : s.startsWith('shop') ? 'shop' : s === 'guide' ? 'guide' : 'sq');
 /** Schilder mit grauer Rückseite (einseitig bedruckt); die übrigen liest man von beiden Seiten. */
@@ -142,10 +142,11 @@ function cellFor(style: LabelStyle, text: string): [number, number, number, numb
         c.strokeStyle = '#b3261e'; c.lineWidth = 3; c.strokeRect(x + 2, y + 2, CW - 4, CH - 4);
         c.fillStyle = '#16181a'; c.font = '800 24px sans-serif';
       } else {
-        c.fillStyle = POSTER_BG[hashStr(text) % POSTER_BG.length]; c.fillRect(x, y, CW, CH);
+        const look = posterLook(text, hashStr(text));
+        c.fillStyle = look.bg; c.fillRect(x, y, CW, CH);
         c.fillStyle = 'rgba(255,255,255,.18)';
-        for (let k = 0; k < CW; k += 24) c.fillRect(x + k, y, 10, CH);
-        c.fillStyle = '#ffe66d'; c.font = '800 21px sans-serif';
+        if (look.stripes) for (let k = 0; k < CW; k += 24) c.fillRect(x + k, y, 10, CH);
+        c.fillStyle = look.fg; c.font = '800 21px sans-serif';
       }
       c.fillText(text, x + CW / 2, y + CH / 2 + 1, CW - 12);
     }

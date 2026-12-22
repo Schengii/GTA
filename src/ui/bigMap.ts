@@ -109,8 +109,8 @@ export class BigMap {
   }
 
   get visible() { return this.root.style.display !== 'none'; }
-  open() { this.root.style.display = 'flex'; this.resize(); }
-  close() { this.root.style.display = 'none'; }
+  open() { document.body.classList.add('in-map'); this.root.style.display = 'flex'; this.resize(); }
+  close() { document.body.classList.remove('in-map'); this.root.style.display = 'none'; }
 
   private syncFilters() {
     for (const el of this.leg.querySelectorAll<HTMLElement>('[data-key]')) el.classList.toggle('off', this.hidden.has(el.dataset.key!));

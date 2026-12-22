@@ -35,6 +35,12 @@ describe('FBI-Hauptquartier', () => {
     expect(mid.length).toBe(0); // offen in der Mitte
     expect(FBI.gate).toBeGreaterThan(2.15 + 2.5); // SUV-Breite plus Luft
   });
+  it('hat keine Hinterhofmöbel an der Front, und die Flaggen verdecken das Schild nicht', () => {
+    expect((d.yards ?? []).filter(inBlock)).toEqual([]);
+    const sign = d.labels.find((l) => l.text === 'FBI HAUPTQUARTIER')!, flags = d.props.filter((p) => inBlock(p) && p.w === 1.3 && p.h === 0.8);
+    expect(flags.length).toBe(2);
+    for (const f of flags) expect(Math.abs(f.x - sign.x) - f.w / 2).toBeGreaterThan(sign.w / 2);
+  });
   it('hat einen begehbaren Haupteingang in der Mitte der Südfront', () => {
     expect(d.shops.filter((s) => s.kind === 'fbi')).toEqual([{ x: cx, z: cz - 3.8, nx: 0, nz: 1, kind: 'fbi' }]);
   });

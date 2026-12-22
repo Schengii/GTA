@@ -282,7 +282,7 @@ export class Menus {
     this.statsBack = back;
     this.render('m-pause', `
       <div class="m-title small">Einstellungen</div>
-      ${rows.map((r) => `<div class="m-row"><span>${esc(r.label)}</span><button data-act="set" data-key="${r.key}" data-dir="-1" aria-label="${esc(r.label)} verringern">−</button><b>${esc(r.value)}</b><button data-act="set" data-key="${r.key}" data-dir="1" aria-label="${esc(r.label)} erhöhen">+</button></div>`).join('')}
+      <div class="m-list">${rows.map((r) => `<div class="m-row"><span>${esc(r.label)}</span><button data-act="set" data-key="${r.key}" data-dir="-1" aria-label="${esc(r.label)} verringern">−</button><b>${esc(r.value)}</b><button data-act="set" data-key="${r.key}" data-dir="1" aria-label="${esc(r.label)} erhöhen">+</button></div>`).join('')}</div>
       <button data-act="keys">Tastenbelegung</button>
       <button class="primary" data-act="statsback">Zurück</button>
       <div class="m-hint">Wird automatisch gespeichert</div>`, true);

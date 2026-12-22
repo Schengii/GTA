@@ -29,3 +29,18 @@ for (const [w, h] of [[1280, 720], [800, 450]] as const) test(`Menütitel passen
     expect(await fits(page), show).toBe('ok');
   }
 });
+
+for (const [w, h] of [[1280, 720], [800, 450]] as const) test(`Einstellungen passen bei ${w}×${h}: Titel und Zurück sichtbar, nur die Liste rollt`, async ({ page }) => {
+  await page.setViewportSize({ width: w, height: h });
+  await page.goto('/?seed=1&manual&norender');
+  await page.waitForFunction(() => !!(window as any).__game);
+  const r = await page.evaluate(() => {
+    const q = (window as any).__game; q.ui.start(); q.step(0.05);
+    q.ui.menus.showSettings(Array.from({ length: 13 }, (_, i) => ({ key: `k${i}`, label: `Einstellung ${i}`, value: 'an' })), () => {});
+    const box = document.querySelector('#menus .m-box') as HTMLElement, t = box.querySelector('.m-title')!.getBoundingClientRect(), b = box.querySelector('[data-act="statsback"]')!.getBoundingClientRect();
+    return { top: t.top, bottom: b.bottom, scrolls: box.scrollHeight > box.clientHeight + 1 };
+  });
+  expect(r.top).toBeGreaterThanOrEqual(4);
+  expect(r.bottom).toBeLessThanOrEqual(h - 4);
+  expect(r.scrolls).toBe(false);
+});
