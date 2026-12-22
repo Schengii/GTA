@@ -923,6 +923,320 @@ def boat():
     return skins
 
 
+# ---------- Flugzeuge und Hubschrauber ----------
+# Maßstab 1, Boden bei y = 0, Nase +z, Rumpfmitte cy = 1,2. 'paint' = Lackfarbe, 'accent'/'belly' nur Hubschrauber, 'prop' dreht sich.
+FW, FGREY, FMETAL, FDARK, FTIRE, FRED, FGREEN = 0xf2f3f5, 0xc9ccd2, 0x9aa0a8, 0x23262b, 0x161616, 0xd0201a, 0x18b04a
+CY = 1.2
+
+
+def shell(on, rows, pick, seg=20, power=0.9):
+    """Rumpf aus Spanten (z, halbe Breite, unten, oben); pick(z, Winkel in Grad, 90 = oben) wählt das Material je Feld."""
+    rings = []
+    for z, w, y0, y1 in rows:
+        cy, h = (y0 + y1) / 2, (y1 - y0) / 2
+        ring = []
+        for k in range(seg + 1):
+            a = k / seg * TAU
+            c, s = math.cos(a), math.sin(a)
+            ring.append((w * math.copysign(abs(c) ** power, c), cy + h * math.copysign(abs(s) ** power, s), z))
+        rings.append(ring)
+    for j in range(1, len(rings)):
+        mid = (rows[j][2] + rows[j][3] + rows[j - 1][2] + rows[j - 1][3]) / 4
+        z = (rows[j][0] + rows[j - 1][0]) / 2
+        for k in range(1, seg + 1):
+            q = [rings[j - 1][k - 1], rings[j - 1][k], rings[j][k], rings[j][k - 1]]
+            c = sum((Vector(p) for p in q), Vector()) / 4
+            on(pick(z, (k - 0.5) / seg * 360)).face(q, (c.x, c.y - mid, 0))
+    for ring, d in ((rings[0], rows[0][0] - rows[1][0]), (rings[-1], rows[-1][0] - rows[-2][0])):
+        on(pick(ring[0][2], 0)).face(ring[:-1], (0, 0, d))
+
+
+def wing(skin, sx, stations):
+    """Tragfläche mit Profil: stations = (x, y, Vorderkante z, Tiefe, Dicke) von der Wurzel zur Spitze."""
+    prof = [(0, 0), (0.04, 0.5), (0.16, 0.85), (0.34, 1.0), (0.62, 0.72), (1.0, 0.04), (1.0, -0.04), (0.62, -0.22), (0.3, -0.34), (0.08, -0.3)]
+    rings = [[(sx * x, y + v * th, z - u * chord) for u, v in prof + prof[:1]] for x, y, z, chord, th in stations]
+    for j in range(1, len(rings)):
+        x, y, z, chord, th = stations[j]
+        for k in range(1, len(rings[j])):
+            q = [rings[j - 1][k - 1], rings[j - 1][k], rings[j][k], rings[j][k - 1]]
+            c = sum((Vector(p) for p in q), Vector()) / 4
+            skin.face(q, (0, c.y - y, c.z - (z - chord * 0.4)))
+    skin.face(rings[-1][:-1], (sx, 0, 0))
+
+
+def fin(skin, stations, th=0.09):
+    """Seitenleitwerk: stations = (y, Vorderkante z, Tiefe)."""
+    for sx in (-1, 1):
+        rows = [[(sx * th * v, y, z - u * c) for u, v in ((0, 0), (0.15, 0.8), (0.4, 1.0), (0.75, 0.6), (1.0, 0.05))] for y, z, c in stations]
+        skin.grid(rows, (sx, 0, 0))
+    y, z, c = stations[-1]
+    skin.face([(-th * 0.6, y, z - 0.15 * c), (0, y, z), (th * 0.6, y, z - 0.15 * c), (th * 0.6, y, z - 0.75 * c), (0, y, z - c), (-th * 0.6, y, z - 0.75 * c)], (0, 1, 0))
+
+
+def plane_wheel(on, x, y, z, r, w):
+    on(FTIRE).tube([(x - w / 2, y, z), (x - w / 4, y, z), (x + w / 4, y, z), (x + w / 2, y, z)], lambda s: r * (0.82 if s in (0, 1) else 1.0), seg=12)
+    on(FMETAL).tube([(x - w / 2 - 0.012, y, z), (x + w / 2 + 0.012, y, z)], r * 0.45, seg=10)
+
+
+def tail_group(on, span, y, z_fin, h, chord=1.3):
+    for sx in (-1, 1):
+        wing(on(FW), sx, [(0.1, y, z_fin, chord, 0.09), (span * 0.7, y, z_fin - 0.35, chord * 0.72, 0.06), (span, y, z_fin - 0.55, chord * 0.5, 0.04)])
+    fin(on('paint'), [(y, z_fin + 0.45, chord + 0.6), (y + h * 0.65, z_fin - 0.35, chord * 0.82), (y + h, z_fin - 0.65, chord * 0.55)])
+    on(FRED).ellipsoid((0, y + h + 0.04, z_fin - 0.95), (0.06, 0.07, 0.12), 8, 4)
+
+
+def propeller(on, z, r, spinner=0.3):
+    """Nabenhaube fest am Rumpf, drei Blätter als eigenes Teil um die z-Achse (Ursprung in der Nabe)."""
+    on('paint').tube([(0, CY, z - 0.34), (0, CY, z - 0.12), (0, CY, z + 0.14), (0, CY, z + 0.34)], lambda s: spinner * (1.0 if s < 0.2 else 0.86 if s < 0.5 else 0.55 if s < 0.9 else 0.08), seg=14)
+    blades = on('prop')
+    for k in range(3):
+        a = k / 3 * TAU
+        d, n = (-math.sin(a), math.cos(a)), (math.cos(a), math.sin(a))
+        half = [(0.16, 0.05), (0.45, 0.11), (r * 0.8, 0.1), (r, 0.03)]
+        for side in (-1, 1):
+            rows = [[(d[0] * t + n[0] * w * u, d[1] * t + n[1] * w * u, side * 0.02 * (1 - u * u) + 0.03 * u) for u in (-1, 0, 1)] for t, w in half]
+            blades.grid(rows, (0, 0, side))
+
+
+def positions(on, x, y, z):
+    on(FGREEN).ellipsoid((x, y, z), (0.07, 0.06, 0.16), 8, 4)
+    on(FRED).ellipsoid((-x, y, z), (0.07, 0.06, 0.16), 8, 4)
+
+
+def nose_gear(on, z, y_top, pants=False):
+    on(FMETAL).tube([(0, 0.3, z), (0, y_top, z - 0.1)], 0.055, seg=8)
+    plane_wheel(on, 0, 0.3, z, 0.3, 0.2)
+    if pants:
+        hull(on('paint'), [(z - 0.55, 0.02, 0.4, 0.46), (z - 0.2, 0.14, 0.24, 0.62), (z + 0.2, 0.15, 0.26, 0.6), (z + 0.42, 0.04, 0.34, 0.48)], 12, 0.8)
+
+
+def main_gear(on, x, z, y_top, pants=False):
+    for sx in (-1, 1):
+        on(FMETAL).tube([(sx * x, 0.35, z), (sx * 0.5, y_top, z)], 0.065, seg=8, squash=(0.6, 1.6))
+        plane_wheel(on, sx * x, 0.35, z, 0.35, 0.26)
+        if pants:
+            rows = [(z - 0.7, 0.02, 0.46, 0.52), (z - 0.25, 0.17, 0.3, 0.72), (z + 0.25, 0.18, 0.3, 0.7), (z + 0.5, 0.05, 0.4, 0.55)]
+            start = len(on('paint').verts)
+            hull(on('paint'), rows, 12, 0.8)
+            skin = on('paint')
+            for i in range(start, len(skin.verts)):
+                vx, vy, vz = skin.verts[i]
+                skin.verts[i] = (vx + sx * x, vy, vz)
+
+
+def cessna():
+    """Schulterdecker: große Fensterkabine, gestrebter Flügel, verkleidete Räder."""
+    skins = {}
+    on = lambda m: skins.setdefault(m, Skin())
+    rows = [(-7.2, 0.05, 1.45, 1.6), (-6.0, 0.2, 1.22, 1.72), (-4.0, 0.42, 0.9, 1.85), (-2.2, 0.68, 0.62, 2.05), (-1.2, 0.76, 0.55, 2.5), (0.2, 0.8, 0.52, 2.62),
+            (1.6, 0.8, 0.52, 2.55), (2.7, 0.76, 0.54, 2.02), (3.9, 0.66, 0.62, 1.85), (5.2, 0.55, 0.72, 1.7), (5.9, 0.4, 0.86, 1.54)]
+
+    def pick(z, deg):
+        top = 20 < deg < 160
+        if -1.2 < z < 1.6 and (8 < deg < 62 or 118 < deg < 172):
+            return 'dark'
+        if 1.6 < z < 2.7 and top:
+            return 'dark'
+        if 3.9 < z < 6.0 and 30 < deg < 150:
+            return 'paint'
+        if 252 > deg > 188 or 288 < deg < 352:
+            return 'paint' if -5.0 < z < 5.2 else FW
+        return FW
+    shell(on, rows, pick)
+    for sx in (-1, 1):
+        wing(on(FW), sx, [(0.3, 2.56, 1.35, 1.9, 0.2), (3.6, 2.66, 1.3, 1.8, 0.18), (6.6, 2.75, 1.15, 1.4, 0.13), (7.8, 2.79, 0.95, 1.0, 0.08)])
+        wing(on('paint'), sx, [(7.8, 2.79, 0.95, 1.0, 0.085), (8.2, 2.8, 0.8, 0.65, 0.05)])
+        on(FW).tube([(sx * 0.68, 0.85, 0.5), (sx * 3.4, 2.56, 0.5)], 0.06, seg=8, squash=(0.6, 1.8))
+        on(FDARK).tube([(sx * 0.801, 0.75, 0.15), (sx * 0.801, 1.5, 0.15)], 0.012, seg=4)  # Türfuge
+    positions(on, 8.22, 2.8, 0.45)
+    tail_group(on, 2.9, 1.62, -6.0, 2.0)
+    nose_gear(on, 4.3, 0.75, True)
+    main_gear(on, 1.35, -0.1, 0.75, True)
+    propeller(on, 6.2, 1.45)
+    return skins
+
+
+def sport():
+    """Tiefdecker mit großer Kanzel und Flügelendtanks."""
+    skins = {}
+    on = lambda m: skins.setdefault(m, Skin())
+    rows = [(-7.2, 0.05, 1.45, 1.58), (-5.5, 0.28, 1.1, 1.75), (-3.2, 0.56, 0.78, 1.9), (-1.6, 0.7, 0.66, 2.0), (0.0, 0.74, 0.62, 2.05), (1.8, 0.74, 0.62, 2.0),
+            (3.2, 0.68, 0.66, 1.85), (4.8, 0.55, 0.76, 1.7), (5.9, 0.38, 0.9, 1.52)]
+
+    def pick(z, deg):
+        if 4.8 < z and 40 < deg < 140:
+            return FDARK  # Blendschutz
+        if 200 < deg < 340:
+            return 'paint'
+        return FW
+    shell(on, rows, pick)
+    # Kanzel: tropfenförmige Haube mit Rahmen
+    canopy = [(-1.9, 0.12, 1.7, 2.02), (-0.9, 0.5, 1.7, 2.6), (0.4, 0.58, 1.7, 2.8), (1.6, 0.52, 1.7, 2.62), (2.7, 0.14, 1.7, 2.0)]
+    shell(on, canopy, lambda z, deg: 'glass', 16, 0.95)
+    for z, w, y1 in ((0.4, 0.59, 2.81), (1.6, 0.53, 2.63)):
+        on(FDARK).tube([(math.cos(k / 8 * math.pi) * w, 1.7 + math.sin(k / 8 * math.pi) * (y1 - 1.7) * 0.5 + (y1 - 1.7) * 0.5 * math.sin(k / 8 * math.pi), z) for k in range(9)], 0.025, seg=4)
+    on(SEAT_C).rbox((0.7, 0.8, 0.2), (0, 2.0, -0.2), 0.08)
+    for sx in (-1, 1):
+        wing(on(FW), sx, [(0.45, 0.8, 1.5, 2.1, 0.22), (3.5, 0.92, 1.25, 1.75, 0.17), (6.8, 1.06, 0.95, 1.2, 0.1), (7.7, 1.1, 0.85, 1.0, 0.08)])
+        on('paint').tube([(sx * 7.85, 1.1, -0.75), (sx * 7.85, 1.1, -0.4), (sx * 7.85, 1.1, 0.5), (sx * 7.85, 1.1, 1.2)], lambda s: 0.06 if s in (0, 1) else 0.26, seg=12)
+        on(FDARK).tube([(sx * 0.6, 0.9, -0.55), (sx * 3.4, 1.0, -0.4)], 0.012, seg=4)  # Klappenfuge
+    positions(on, 8.12, 1.1, 0.4)
+    tail_group(on, 2.8, 1.55, -5.9, 2.0)
+    nose_gear(on, 4.4, 0.8)
+    main_gear(on, 1.55, -0.2, 0.75)
+    propeller(on, 6.2, 1.45)
+    return skins
+
+
+def biplane():
+    """Doppeldecker: runde Motorhaube, offene Sitze, Flügelstiele, Heckrad."""
+    skins = {}
+    on = lambda m: skins.setdefault(m, Skin())
+    rows = [(-6.6, 0.05, 1.3, 1.5), (-5.0, 0.3, 0.95, 1.7), (-2.6, 0.62, 0.66, 1.92), (-0.4, 0.74, 0.55, 2.0), (1.6, 0.78, 0.52, 2.02), (3.0, 0.8, 0.5, 2.0), (3.8, 0.78, 0.52, 1.96)]
+    shell(on, rows, lambda z, deg: FW if 200 < deg < 340 else 'paint')
+    cowl = [(3.8, 0.86, 0.36, 2.06), (4.3, 0.9, 0.32, 2.1), (4.9, 0.86, 0.36, 2.06), (5.15, 0.7, 0.52, 1.9)]
+    shell(on, cowl, lambda z, deg: FMETAL, 20, 1.0)
+    for k in range(7):  # Sternmotor
+        a = k / 7 * TAU
+        on(FDARK).tube([(0.2 * math.cos(a), CY + 0.2 * math.sin(a), 5.17), (0.6 * math.cos(a), CY + 0.6 * math.sin(a), 5.17)], 0.11, seg=8)
+    for z in (-1.5, 0.3):  # Cockpitöffnungen mit Wulst und Windschild
+        on(FDARK).tube([(0.38 * math.cos(k / 14 * TAU), 2.0 - 0.02 * abs(z), z + 0.5 * math.sin(k / 14 * TAU)) for k in range(15)], 0.07, seg=6, caps=False)
+        on(FDARK).ellipsoid((0, 1.94, z), (0.36, 0.06, 0.47), 14, 4)
+        on('glass').grid([[(x * 0.36, y, z + d - 0.2 * x * x) for x in (-1, -0.5, 0, 0.5, 1)] for y, d in ((2.02, 0.72), (2.4, 0.55))], (0, 0.3, 1))
+        on(SEAT_C).rbox((0.5, 0.45, 0.14), (0, 2.02, z - 0.34), 0.05)
+    for sx in (-1, 1):
+        wing(on('paint'), sx, [(0.5, 0.72, 1.3, 1.5, 0.15), (4.8, 0.88, 1.3, 1.5, 0.13), (5.9, 0.93, 1.05, 1.0, 0.07)])
+        wing(on('paint'), sx, [(0.0, 2.72, 2.0, 1.6, 0.16), (5.0, 2.86, 2.0, 1.6, 0.14), (6.2, 2.9, 1.7, 1.05, 0.07)])
+        for z in (1.0, 0.05):
+            on(FW).tube([(sx * 4.3, 0.95, z), (sx * 4.3, 2.8, z + 0.6)], 0.055, seg=8, squash=(0.6, 1.6))
+        on(FW).tube([(sx * 0.5, 1.9, 1.4), (sx * 1.0, 2.68, 1.6)], 0.05, seg=6)
+        on(FDARK).tube([(sx * 0.7, 0.85, 0.5), (sx * 4.3, 2.82, 1.2)], 0.012, seg=4)  # Spanndrähte
+        on(FDARK).tube([(sx * 4.3, 0.98, 0.5), (sx * 1.0, 2.68, 1.2)], 0.012, seg=4)
+    positions(on, 6.22, 2.9, 1.2)
+    tail_group(on, 2.6, 1.45, -5.4, 1.7, 1.2)
+    main_gear(on, 1.2, 2.3, 0.75, True)
+    on(FMETAL).tube([(0, 0.14, -5.9), (0, 1.1, -5.6)], 0.04, seg=6)  # Heckrad
+    plane_wheel(on, 0, 0.14, -5.9, 0.14, 0.1)
+    propeller(on, 5.5, 1.5, 0.24)
+    return skins
+
+
+def ultralight():
+    """Ultraleicht: kurze Kanzelgondel, Gitterrohr-Heckausleger, aufgesetzter Tragflügel."""
+    skins = {}
+    on = lambda m: skins.setdefault(m, Skin())
+    rows = [(-1.4, 0.18, 0.95, 1.6), (-0.4, 0.55, 0.6, 2.05), (0.9, 0.66, 0.52, 2.2), (2.3, 0.64, 0.55, 2.05), (3.4, 0.5, 0.68, 1.75), (4.2, 0.24, 0.9, 1.45), (4.45, 0.08, 1.08, 1.3)]
+
+    def pick(z, deg):
+        if 0.9 < z < 3.4 and (-1 < deg < 165) and deg > 15:
+            return 'glass'
+        return 'paint' if 195 < deg < 345 else FW
+    shell(on, rows, pick, 18)
+    on(SEAT_C).rbox((0.7, 0.85, 0.18), (0, 1.45, 0.55), 0.07, -0.15)
+    for y0, y1, x in ((1.55, 1.6, 0.0), (0.85, 1.4, 0.28), (0.85, 1.4, -0.28)):
+        on(FMETAL).tube([(x, y0, -1.0), (x * 0.3, y1, -6.2)], 0.06, seg=8)
+    for z in (-2.6, -4.3):
+        on(FMETAL).tube([(0, 1.57, z), (0.14, 1.1, z), (-0.14, 1.1, z), (0, 1.57, z)], 0.025, seg=5)
+    for sx in (-1, 1):
+        wing(on(FW), sx, [(0.0, 2.6, 1.2, 1.8, 0.17), (5.5, 2.68, 1.2, 1.8, 0.15), (8.8, 2.74, 1.0, 1.4, 0.09)])
+        wing(on('paint'), sx, [(8.8, 2.74, 1.0, 1.4, 0.095), (9.4, 2.76, 0.75, 0.9, 0.05)])
+        on(FMETAL).tube([(sx * 0.45, 0.75, 0.6), (sx * 3.8, 2.58, 0.55)], 0.05, seg=8, squash=(0.6, 1.6))
+        on(FMETAL).tube([(sx * 0.4, 1.95, 0.6), (sx * 0.45, 2.55, 0.7)], 0.045, seg=6)
+    positions(on, 9.42, 2.76, 0.4)
+    tail_group(on, 2.4, 1.55, -5.6, 1.7, 1.2)
+    nose_gear(on, 3.3, 0.75)
+    main_gear(on, 1.3, -0.2, 0.75)
+    propeller(on, 4.65, 1.25, 0.2)
+    return skins
+
+
+def jetliner():
+    """Jet: schlanker Rumpf mit Fensterreihe, gepfeilte Flügel mit Winglets, zwei Triebwerke."""
+    skins = {}
+    on = lambda m: skins.setdefault(m, Skin())
+    rows = [(-7.5, 0.06, 1.55, 1.68), (-6.2, 0.36, 1.05, 1.85), (-4.4, 0.72, 0.56, 2.04)]
+    zs = [-3.2, -2.75]
+    for k in range(14):
+        z = -2.55 + k * 0.45
+        zs += [z, z + 0.2]
+    rows += [(z, 0.85, 0.35, 2.05) for z in zs] + [(4.3, 0.85, 0.35, 2.05), (5.4, 0.8, 0.4, 2.02), (6.4, 0.66, 0.54, 1.9), (7.1, 0.44, 0.76, 1.68), (7.55, 0.16, 1.04, 1.4)]
+
+    def pick(z, deg):
+        side = deg < 90 and deg or (180 - deg if 90 < deg < 180 else -1)
+        if -2.55 < z < 3.6 and 18 <= side <= 36 and ((z + 2.55) % 0.45) < 0.2:
+            return 'dark'
+        if 6.0 < z < 6.8 and 36 < deg < 144:
+            return 'dark'
+        if -5.0 < z < 5.6 and (0 < side < 18):
+            return 'paint'
+        if 205 < deg < 335:
+            return FGREY
+        return FW
+    shell(on, rows, pick, 20, 1.0)
+    for sx in (-1, 1):
+        wing(on(FGREY), sx, [(0.6, 0.72, 2.0, 3.6, 0.3), (3.3, 0.82, 0.35, 2.3, 0.2), (8.4, 1.05, -2.45, 1.0, 0.07)])
+        on('paint').face([(sx * 8.4, 1.05, -2.5), (sx * 8.62, 2.1, -3.45), (sx * 8.62, 2.1, -3.85), (sx * 8.4, 1.05, -3.45)], (sx, 0, 0))
+        on('paint').face([(sx * 8.4, 1.05, -2.5), (sx * 8.62, 2.1, -3.45), (sx * 8.62, 2.1, -3.85), (sx * 8.4, 1.05, -3.45)], (-sx, 0, 0))
+        ex, ey = sx * 3.0, 0.42
+        on(FMETAL).tube([(ex, ey, -0.9), (ex, ey, 0.0), (ex, ey, 1.4), (ex, ey, 1.95)], lambda s: 0.26 if s == 0 else 0.46 if s < 0.5 else 0.54 if s < 0.9 else 0.5, seg=18, caps=False)
+        on('paint').tube([(ex, ey, 1.86), (ex, ey, 2.0)], 0.515, seg=18, caps=False)
+        on(FDARK).ellipsoid((ex, ey, 1.75), (0.44, 0.44, 0.12), 18, 4)
+        on(FMETAL).ellipsoid((ex, ey, 1.85), (0.13, 0.13, 0.24), 10, 6)
+        on(FDARK).tube([(ex, ey, -1.25), (ex, ey, -0.9)], lambda s: 0.16 + 0.12 * s, seg=14)
+        on(FGREY).rbox((0.14, 0.4, 1.8), (ex, ey + 0.52, 0.2), 0.06)
+    positions(on, 8.45, 1.05, -2.9)
+    tail_group(on, 3.1, 1.6, -5.8, 2.6, 1.6)
+    nose_gear(on, 5.0, 0.6)
+    main_gear(on, 1.5, -0.9, 0.7)
+    for sx in (-1, 1):
+        plane_wheel(on, sx * 1.5, 0.35, -1.7, 0.35, 0.26)
+        on(FMETAL).tube([(sx * 1.5, 0.35, -0.9), (sx * 1.5, 0.35, -1.7)], 0.06, seg=6)
+    return skins
+
+
+def helicopter():
+    """Hubschrauber: Glaskanzel, Triebwerksverkleidung, Heckausleger mit Flossen, Kufen. Rotoren liefert das Spiel."""
+    skins = {}
+    on = lambda m: skins.setdefault(m, Skin())
+    rows = [(-2.3, 0.3, 1.45, 2.2), (-1.7, 0.82, 0.92, 2.42), (-0.6, 1.08, 0.6, 2.45), (0.5, 1.12, 0.55, 2.45), (1.3, 1.02, 0.58, 2.36), (2.0, 0.78, 0.7, 2.1), (2.45, 0.42, 0.92, 1.7), (2.6, 0.1, 1.15, 1.38)]
+
+    def pick(z, deg):
+        if z > 1.3 and (deg < 165 or deg > 375) and 5 < deg:
+            return 'glass'
+        if 0.5 < z <= 1.3 and (8 < deg < 70 or 110 < deg < 172):
+            return 'glass'
+        if -1.7 < z < -0.6 and (12 < deg < 55 or 125 < deg < 168):
+            return 'glass'
+        if 215 < deg < 325:
+            return 'belly'
+        if (188 < deg < 215 or 325 < deg < 352) or deg < 6 or 174 < deg < 186:
+            return 'accent'
+        return 'paint'
+    shell(on, rows, pick, 28)
+    on(SEAT_C).rbox((1.3, 0.75, 0.16), (0, 1.3, 0.35), 0.07)
+    hull(on('paint'), [(-2.4, 0.22, 2.2, 2.5), (-1.4, 0.55, 2.3, 2.85), (0.0, 0.6, 2.32, 2.92), (0.7, 0.4, 2.3, 2.7)], 16, 0.7)  # Triebwerk
+    on(FMETAL).tube([(0, 2.8, -0.2), (0, 3.06, -0.2)], 0.12, seg=10)
+    for sx in (-1, 1):
+        on(FDARK).tube([(sx * 0.35, 2.55, -1.7), (sx * 0.5, 2.68, -2.3)], 0.13, seg=10)
+        on(FDARK).tube([(sx * 1.13, 0.9, 0.45), (sx * 1.14, 2.0, 0.45)], 0.012, seg=4)  # Türfuge
+        on(FMETAL).tube([(sx * 1.14, 1.35, 0.25), (sx * 1.16, 1.35, -0.02)], 0.022, seg=6)
+    on('paint').tube([(0, 1.85, -1.9), (0, 2.0, -4.2), (0, 2.15, -6.9)], lambda s: 0.44 - 0.3 * s, seg=14)
+    for sx in (-1, 1):
+        wing(on('accent'), sx, [(0.15, 2.05, -5.4, 0.6, 0.06), (1.0, 2.05, -5.55, 0.42, 0.04)])
+    fin(on('paint'), [(2.15, -6.3, 1.0), (3.45, -7.0, 0.55)], 0.07)
+    fin(on('accent'), [(1.45, -6.9, 0.45), (2.15, -6.4, 0.85)], 0.06)
+    on(FRED).ellipsoid((0, 3.5, -7.3), (0.05, 0.06, 0.09), 8, 4)
+    for sx in (-1, 1):
+        on(FDARK).tube([(sx * 1.05, 0.08, -1.5), (sx * 1.05, 0.08, 1.3), (sx * 1.05, 0.14, 1.7), (sx * 1.05, 0.34, 1.95)], 0.065, seg=10)
+        for z in (-0.8, 0.9):
+            on(FDARK).tube([(sx * 1.05, 0.08, z), (sx * 0.92, 0.55, z), (sx * 0.5, 0.75, z)], 0.05, seg=8)
+    positions(on, 1.16, 1.3, 1.5)
+    return skins
+
+
+SEAT_C = 0x2b2d33
+
+
 def scene():
     sc = bpy.data.scenes.get(SCENE) or bpy.data.scenes.new(SCENE)
     for o in list(sc.collection.all_objects):
@@ -946,7 +1260,7 @@ def make(sc, name, skin):
     return ob
 
 
-def pack(me):
+def pack(me, scale):
     """Je Ecke Lage (int16, 2 mm... 0,2 mm) und Normale (int8), gleiche Ecken zusammengelegt."""
     me.calc_loop_triangles()
     normals = me.corner_normals
@@ -959,7 +1273,7 @@ def pack(me):
             if key not in ids:
                 ids[key] = len(ids)
                 x, y, z = me.vertices[vi].co
-                pos.extend((round(x * 5000), round(z * 5000), round(-y * 5000)))
+                pos.extend((round(x * scale), round(z * scale), round(-y * scale)))
                 nor.extend((n[0], n[2], -n[1]))
             idx.append(ids[key])
     blob = struct.pack(f'<{len(pos)}h', *pos) + struct.pack(f'<{len(nor)}b', *nor)
@@ -973,7 +1287,7 @@ def export(models, path):
     for name, (meta, objects) in models.items():
         parts = []
         for mat, ob in objects.items():
-            nv, ni, blob = pack(ob.data)
+            nv, ni, blob = pack(ob.data, meta.get('scale', 5000))
             parts.append([mat, nv, ni])
             blobs.append(blob)
         index[name] = {**meta, 'parts': parts}
@@ -986,7 +1300,7 @@ def export(models, path):
 
 def paint_preview(mat, ob):
     named = {'paint': (0.03, 0.16, 0.45), 'glass': (0.25, 0.4, 0.5), 'dark': (0.02, 0.03, 0.04), 'head': (0.9, 0.9, 0.8),
-             'amber': (0.9, 0.45, 0.02), 'tail': (0.45, 0.01, 0.01), 'brake': (0.9, 0.02, 0.01), 'blinkL': (0.9, 0.4, 0.02), 'blinkR': (0.9, 0.4, 0.02)}
+             'accent': (0.8, 0.8, 0.82), 'belly': (0.7, 0.72, 0.76), 'prop': (0.02, 0.02, 0.025), 'amber': (0.9, 0.45, 0.02), 'tail': (0.45, 0.01, 0.01), 'brake': (0.9, 0.02, 0.01), 'blinkL': (0.9, 0.4, 0.02), 'blinkR': (0.9, 0.4, 0.02)}
     if isinstance(mat, str):
         col = named[mat]
     else:
@@ -1017,6 +1331,10 @@ def main():
     built.append(('Rad', ({'plates': [], 'seat': [0, 0, 0, 0], 'sign': False}, wheel()), ''))
     for name, part in (('Zweiradrad', bike_wheel()), ('Motorrad', motorbike()), ('Roller', scooter()), ('Motorboot', boat())):
         built.append((name, ({'plates': [], 'seat': [0, 0, 0, 0], 'sign': False}, part), ''))
+    # Flugzeuge: `plates` trägt die Lage der Propellernabe (y, z)
+    for name, make_part, hub in (('Flug-high', cessna, 6.2), ('Flug-low', sport, 6.2), ('Flug-biplane', biplane, 5.5), ('Flug-ultra', ultralight, 4.65),
+                                 ('Flug-jet', jetliner, 0), ('Flug-heli', helicopter, 0)):
+        built.append((name, ({'plates': [[CY, hub]], 'seat': [0, 0, 0, 0], 'sign': False, 'scale': 3000}, make_part()), ''))
     for name, (meta, skins), style in built:
         meta['style'] = style
         objects = {}

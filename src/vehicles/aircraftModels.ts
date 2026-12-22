@@ -1,6 +1,7 @@
 import * as THREE from 'three';
 import type { PlaneVariant } from './aircraft';
 import { type Geo, extrudeY, extrudeZ, merge, paint, rod, vbox } from '../render/vcGeo';
+import { carModel } from './carData';
 
 /**
  * Detaillierte Modelle für Flugzeuge und Hubschrauber aus dem Baukasten (vcGeo): gedrehter Rumpf (Lathe), gepfeilte
@@ -49,6 +50,16 @@ const planeCache = new Map<string, PlaneGeo>();
 /** Abdunkeln einer Lackfarbe (Faktor je Kanal). */
 const shade = (c: number, f: number) => (Math.round(((c >> 16) & 255) * f) << 16) | (Math.round(((c >> 8) & 255) * f) << 8) | Math.round((c & 255) * f);
 
+/** In Blender modellierte Maschine (`scripts/blender/autos.py`): Teile mit Vertexfarben zu Rumpf und Propeller zusammengesetzt. */
+function blenderAircraft(name: string, colors: Record<string, number>) {
+  const m = carModel(name)!, body: Geo[] = [], prop: Geo[] = [];
+  for (const p of m.parts) {
+    const mat = p.mat as string | number;
+    (mat === 'prop' ? prop : body).push(paint(p.g.clone(), typeof mat === 'number' ? mat : colors[mat]));
+  }
+  return { body: merge(body), prop: prop.length ? merge(prop) : null, propY: m.plates[0].y, propZ: m.plates[0].z };
+}
+
 /** Kampfjet: spitze Nase, Kanzel, Deltaflügel, zwei geneigte Seitenleitwerke, zwei Schubdüsen. */
 function fighterGeometry(color: number): Geo {
   const cy = 1.2, wing = shade(color, 0.86), dark = shade(color, 0.6), p: Geo[] = [];
@@ -76,6 +87,11 @@ export function planeGeometry(color: number, jet: boolean, military = false, var
   const key = `${color}|${jet}|${military}|${variant}`;
   const hit = planeCache.get(key);
   if (hit) return hit;
+  if (!military) {
+    const res: PlaneGeo = blenderAircraft(`Flug-${jet ? 'jet' : variant}`, { paint: color, dark: GLASS, glass: GLASS, prop: DARK });
+    planeCache.set(key, res);
+    return res;
+  }
   if (military && jet) {
     const res: PlaneGeo = { body: fighterGeometry(color), prop: null, propZ: 0, propY: 1.2 };
     planeCache.set(key, res);
@@ -167,34 +183,7 @@ export function heliGeometry(color: number, accent = 0xffffff, belly = 0xe8ecf2)
   const key = `${color}|${accent}|${belly}`;
   const hit = heliCache.get(key);
   if (hit) return hit;
-  const p: Geo[] = [];
-  // Rumpf: abgerundete Kabine, dahinter Triebwerksverkleidung
-  const cab = new THREE.SphereGeometry(1, 18, 12); cab.scale(1.12, 0.95, 2.35); cab.translate(0, 1.5, 0.1);
-  p.push(paint(cab, color));
-  const low = new THREE.SphereGeometry(1, 18, 8, 0, Math.PI * 2, Math.PI * 0.55, Math.PI * 0.45); low.scale(1.13, 0.96, 2.36); low.translate(0, 1.5, 0.1);
-  p.push(paint(low, belly));
-  const glass = new THREE.SphereGeometry(1, 16, 10, 0, Math.PI, 0.25, Math.PI * 0.42); glass.scale(1.0, 0.88, 1.35); // vordere Hälfte (z > 0)
-  glass.translate(0, 1.55, 1.15);
-  p.push(paint(glass, GLASS));
-  for (const sx of [-1, 1]) {
-    p.push(vbox(0.03, 0.12, 2.6, sx * 1.11, 1.45, -0.1, accent)); // Zierstreifen
-    p.push(vbox(0.03, 0.75, 0.9, sx * 1.09, 1.5, -0.5, GLASS)); // Seitenfenster
-    p.push(vbox(0.03, 0.9, 0.05, sx * 1.1, 1.5, 0.15, DARK)); // Türfuge
-  }
-  p.push(vbox(1.1, 0.55, 2.2, 0, 2.45, -0.6, color), vbox(0.9, 0.12, 1.6, 0, 2.75, -0.5, METAL)); // Triebwerk
-  for (const sx of [-1, 1]) p.push(rod(sx * 0.35, 2.45, -1.7, sx * 0.45, 2.55, -2.1, 0.13, DARK, 8)); // Abgasrohre
-  // Heckausleger, Leitwerk, Endrohr
-  p.push(cone(0, 1.85, -1.8, 0, 2.15, -6.8, 0.42, 0.16, color, 12));
-  p.push(extrudeX([[-6.3, 2.1], [-7.2, 2.1], [-7.5, 3.4], [-7.0, 3.4]], -0.06, 0.06, color));
-  p.push(vbox(1.8, 0.07, 0.5, 0, 2.15, -6.0, color));
-  p.push(vbox(0.06, 0.12, 0.3, 0, 3.45, -7.3, RED));
-  // Kufen mit Streben
-  for (const sx of [-1, 1]) {
-    p.push(rod(sx * 1.0, 0.08, -1.3, sx * 1.0, 0.08, 1.4, 0.06, DARK, 6), rod(sx * 1.0, 0.08, 1.4, sx * 1.0, 0.3, 1.8, 0.06, DARK, 6));
-    for (const z of [-0.8, 0.9]) p.push(rod(sx * 1.0, 0.08, z, sx * 0.55, 0.75, z, 0.05, DARK, 6));
-    p.push(vbox(0.06, 0.06, 0.2, sx * 1.15, 1.3, 1.6, sx > 0 ? GREEN : RED));
-  }
-  p.push(rod(0, 2.8, -0.2, 0, 3.05, -0.2, 0.14, DARK, 10)); // Rotormast
+  const { body } = blenderAircraft('Flug-heli', { paint: color, accent, belly, dark: GLASS, glass: GLASS });
   // Hauptrotor (Ursprung am Mast): vier Blätter, Nabe
   const r: Geo[] = [rod(0, -0.05, 0, 0, 0.1, 0, 0.26, METAL, 10)];
   for (let k = 0; k < 4; k++) { const b = vbox(0.3, 0.05, 5.4, 0, 0.02, 2.8, DARK); b.rotateY((k / 4) * Math.PI * 2); r.push(b); }
@@ -202,7 +191,7 @@ export function heliGeometry(color: number, accent = 0xffffff, belly = 0xe8ecf2)
   // Heckrotor (Ursprung an der Nabe, dreht um x)
   const t: Geo[] = [rod(-0.12, 0, 0, 0.12, 0, 0, 0.08, METAL, 8)];
   for (let k = 0; k < 2; k++) { const b = vbox(0.04, 1.3, 0.16, 0.1, 0, 0, DARK); b.rotateX((k / 2) * Math.PI + 0.3); t.push(b); }
-  const res: HeliGeo = { body: merge(p), rotor: merge(r), tail: merge(t), rotorY: 3.05, tailPos: [0.18, 2.9, -7.25] };
+  const res: HeliGeo = { body, rotor: merge(r), tail: merge(t), rotorY: 3.05, tailPos: [0.18, 2.9, -7.25] };
   heliCache.set(key, res);
   return res;
 }

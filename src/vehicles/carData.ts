@@ -6,9 +6,9 @@ import type { CarGeometries, PartMat } from './carBody';
  * In Blender modellierte Karosserien (`scripts/blender/autos.py`). Die Datei wird einmal beim Start geholt
  * (`carsLoad.ts`), erst danach lassen sich diese Modelle bauen; alle anderen kommen aus `carBody.ts`.
  * Aufbau: Länge (u32), JSON {Modell: {plates, seat, parts: [[Material, Punkte, Indizes]]}}, je Teil int16 Lage
- * (0,2 mm), int8 Normale, u16 Indizes.
+ * (1/`scale` m, sonst 0,2 mm; Flugzeuge gröber, weil ihre Flügel weiter reichen), int8 Normale, u16 Indizes.
  */
-interface Head { style: string; sign: boolean; plates: [number, number][]; seat: [number, number, number, number]; parts: [string, number, number][] }
+interface Head { scale?: number; style: string; sign: boolean; plates: [number, number][]; seat: [number, number, number, number]; parts: [string, number, number][] }
 const cars = new Map<string, CarGeometries & { style: string; sign: boolean }>();
 
 export function setCarData(buf: ArrayBuffer) {
@@ -18,7 +18,7 @@ export function setCarData(buf: ArrayBuffer) {
   for (const [name, head] of Object.entries(list)) {
     const parts: CarGeometries['parts'] = [], named = new Map<string, THREE.BufferGeometry>();
     for (const [mat, verts, indices] of head.parts) {
-      const position = Float32Array.from(new Int16Array(buf, at, verts * 3), (v) => v / 5000); at += verts * 6;
+      const position = Float32Array.from(new Int16Array(buf, at, verts * 3), (v) => v / (head.scale ?? 5000)); at += verts * 6;
       const normal = Float32Array.from(new Int8Array(buf, at, verts * 3), (v) => v / 127); at += verts * 3;
       at += at % 2;
       const index = new Uint16Array(buf.slice(at, at + indices * 2)); at += indices * 2;

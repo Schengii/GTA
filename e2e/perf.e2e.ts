@@ -7,6 +7,7 @@ test.use({ viewport: perfViewport });
 const BUDGET: Record<string, { calls: number; tris: number }> = {
   // 2026-12-22: Figuren aus Blender (rund 9.000 statt 2.500 Dreiecke nah). Gemessen Stadt 515k, Wüste 118k, Flughafen 128k, Basis 150k, Abend 521k, Unfallort 676k; Bildrate unverändert.
   // 2026-12-22: Pkw aus Blender (rund 9.000 Dreiecke je Karosserie): Abend bis 547k, Stadt-Grenzen daher 580k.
+  // 2026-12-22: Flugzeuge aus Blender, Flughafen mit abgestellten Maschinen 144k, Grenze daher 155k.
   // Draw-Calls Stadt, Abend und Unfallort: nach dem Zusammenfassen der Meshes (2026-12-13) gemessen 263 bis 360, Reserve rund 25 %
   // 2026-12-19: Bahnübergänge zusammengefasst und nur im Umkreis von 190 m gebaut (vorher 11 Übergänge mit je 20 Meshes, rund 150 von 410 Draw-Calls): Stadt 240 bis 250
   stadt: { calls: 320, tris: 580_000 },
@@ -14,7 +15,7 @@ const BUDGET: Record<string, { calls: number; tris: number }> = {
   wueste: { calls: 100, tris: 125_000 },
   // Flughafen und Basis mit nachgeladener Ausstattung (world/siteDecor.ts), gemessen 2026-12-03: 59 / 74k und 92 / 116k
   // (Flughafen 2026-12-13: 92k bis 96k Dreiecke, Grenze daher mit rund 20 % Reserve)
-  flughafen: { calls: 100, tris: 135_000 }, // Draw-Calls schwanken hier stark (gemessen 48 bis 81, je nach nachgeladener Deko und Flugverkehr)
+  flughafen: { calls: 100, tris: 155_000 }, // Draw-Calls schwanken hier stark (gemessen 48 bis 81, je nach nachgeladener Deko und Flugverkehr)
   basis: { calls: 120, tris: 160_000 },
   stadtflughafen: { calls: 300, tris: 300_000 },
   // Tiefe Sonne: der Schattenbereich reicht weiter (2026-12-07: vorher 582k, nach `viewOrder` für Meshes ohne Schatten 477k)
