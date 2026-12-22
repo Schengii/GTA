@@ -1,4 +1,5 @@
-import { CHUNK_SIZE, generateChunk } from '../world/city';
+import { CHUNK_SIZE } from '../world/city';
+import { chunkBrief, chunkFeed, hasBrief, orderBrief } from '../world/chunkFeed';
 import { HUB_CENTER, HUB_LOOPS } from '../world/hub';
 import { ZOB_BUS_STOPS } from '../world/busStation';
 import { isCityChunk } from '../world/terrain';
@@ -22,6 +23,7 @@ export const LINE_SPAWN_MIN = 75, LINE_SPAWN_MAX = 270;
 /** Kleine Runden (Platz, Busbahnhof) liegen ganz in der Nähe: dort darf der Bus schon ab 45 m einfahren, sonst käme er nie. */
 const LINE_SPAWN_NEAR = 45;
 const HUB_REACH = 460;
+const PATIENCE = 20;
 /** Rechteckformen der Ersatzkurse (Breite x Höhe in Abschnitten). */
 const RECTS: [number, number][] = [[2, 1], [1, 2], [3, 1], [1, 3], [3, 2], [2, 3], [4, 2], [2, 4]];
 const LINE_COLORS = [0x2f6fb5, 0x3c8d4f, 0x8a4fb0];
@@ -35,7 +37,7 @@ export class BusService {
   private chunkStops(cx: number, cz: number): RawStop[] {
     const k = `${cx},${cz}`;
     let v = this.chunkCache.get(k);
-    if (!v) { v = generateChunk(cx, cz).busStops.map((s) => ({ x: s.x, z: s.z, dx: s.dx, dz: s.dz })); this.chunkCache.set(k, v); }
+    if (!v) { v = chunkBrief(cx, cz).busStops.map((s) => ({ x: s.x, z: s.z, dx: s.dx, dz: s.dz })); this.chunkCache.set(k, v); }
     return v;
   }
 
@@ -51,11 +53,19 @@ export class BusService {
 
   /** Schrittweise bauen: je Aufruf von `ensureNear` höchstens einen Chunk erzeugen (mehrere auf einmal hielten das Bild bis 250 ms an). */
   private stepwise = false;
-  /** Fehlt für den Kurs noch ein Chunk, genau einen erzeugen und true liefern (der Kurs kommt dann bei einem späteren Aufruf dran). */
+  /** Haltestellen im Web Worker besorgen statt selbst zu rechnen (`main.ts`; in Tests mit `?manual` aus, damit der Ablauf fest bleibt). */
+  background = false;
+  /** So oft wurde schon auf den Worker gewartet (nach `PATIENCE` Aufrufen, rund 3 s, wird doch selbst gerechnet). */
+  private waited = 0;
+  /** Fehlt für den Kurs noch ein Chunk, genau einen erzeugen (oder alle im Hintergrund bestellen) und true liefern (der Kurs kommt dann bei einem späteren Aufruf dran). */
   private prepare(L: BusLoop): boolean {
     if (!this.stepwise) return false;
-    for (const [cx, cz] of this.chunksOf(L)) if (!this.chunkCache.has(`${cx},${cz}`)) { this.chunkStops(cx, cz); return true; }
-    return false;
+    const open = this.chunksOf(L).filter(([cx, cz]) => !this.chunkCache.has(`${cx},${cz}`) && !hasBrief(cx, cz));
+    if (!open.length) { this.waited = 0; return false; }
+    if (this.background && chunkFeed.alive && this.waited++ < PATIENCE) { for (const [cx, cz] of open) orderBrief(cx, cz); return true; }
+    this.waited = 0;
+    this.chunkStops(...open[0]);
+    return true;
   }
 
   private usedNos = new Set<string>();

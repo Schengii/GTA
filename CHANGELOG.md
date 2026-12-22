@@ -1,6 +1,14 @@
 # Changelog
 
 ## [Unreleased]
+- Laden im Hintergrund: Neue Stadtteile, Umland-Gelände und Buslinien rechnet ein Web Worker (`world/chunkFeed.ts`); Schilder laden nur noch ihre eigene Fläche in den Grafikspeicher, Brand-Effekte werden beim Start vorbereitet. Messfahrt (RTX 2070): Hänger an Stadtteilgrenzen von 54 bis 105 ms auf höchstens rund 45 ms.
+- Verkehr: Wagen warten hinter einem haltenden Bus, statt zu wenden; Busse erscheinen nicht mehr in Kreuzungen oder Straßenbahnen; ausweichende Wagen lassen kein Heck in der Kreuzung stehen; Einsatzwagen fahren nicht mehr auf langsamere Wagen auf. In der Messung über sechs Läufe 5 statt 26 leichte Anstöße.
+- Abschlepp- und Einsatzwagen, die von einem Grundstück losfahren, biegen gleich in Richtung Ziel ab, statt auf der nächsten Kreuzung zu wenden und in den Block zu fahren (`joinRoute`).
+- Shuttlebusse kreisen nach der Ausfahrt aus dem Busbahnhof nicht mehr endlos vor der Kreuzung (`TrafficAI.enter`).
+- Ein Schlepper oder Einsatzwagen, dem unterwegs ein stehender Wagen auf der Fahrlinie den Weg versperrt, setzt einmal zurück und fährt um ihn herum, statt mehrmals davor zu rangieren und dann um 8 m zu springen.
+- Sonderkommission: Läuft ein Zeuge weg, spricht der Befrager neue Passanten an, statt stehen zu bleiben.
+- Nagelband: Der Streifenwagen fährt sichtbar aus einer Querstraße an, statt auf freier Fahrbahn zu erscheinen, und wirft nur, wenn der Spieler noch auf die Stelle zufährt. Er wartet länger, solange ein angeschlagener Wagen noch näher kommt.
+- Grafik: Rasen an der Bahn ohne Kachelmuster und in derselben Farbe wie die Parks; Bäume dicht an der Kamera verschwinden als Ganzes, statt zu zerfetzen; keine dunklen Flecken mehr an Decken in Innenräumen; Schilder in Kiosk und Imbiss verdecken sich nicht mehr.
 - Behoben (je nach Grafikkarte, gesehen auf einer NVIDIA RTX 2070): Fenster, Schaufenster und Wände rauschten Pixel für Pixel, weil Werte je Haus über die Fläche interpoliert wurden (jetzt `flat`); dunkle waagerechte Linien auf dem Boden durch die Umgebungsverdeckung, die Tiefe auf Pixelgrenzen abfragte (`render/ssao.ts`).
 - Ruckler beim Fahren verringert (Messfahrt: längstes Bild 518 auf rund 90 ms): Shader werden für das wirklich benutzte Bildziel vorbereitet (`warmShaders`), Buslinien erzeugen höchstens einen Chunk je Schritt, Chunks entstehen in zwei Bildern, `separateTops` und `tramArc` rechnen weniger.
 - Flugsicht: Ab 25 m über Grund wächst die Sichtweite, ab 110 m reicht sie über einen Kilometer statt 340 m. Dahinter stehen die ganze Stadt und das Umland in einfacher Form (`world/farCity.ts`, ein Web Worker rechnet die Stadt-Chunks). Am Boden, bei Regen, Nebel und Sandsturm bleibt die Sicht wie bisher.

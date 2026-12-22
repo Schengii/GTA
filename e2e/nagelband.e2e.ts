@@ -31,7 +31,8 @@ test('Streifenwagen rückt von vorn an und legt ein Nagelband aus', async ({ pag
     for (let i = 0; i < 1500; i++) {
       q.step(0.05);
       const sp = q.police.cops.find((c: any) => c.spike);
-      if (sp) { const c = q.testCar, k = 9 / Math.max(9, c.speed); c.vx *= k; c.vz *= k; } // mit Vollgas (19 m/s) ist der Spieler vorbei, bevor das Band fliegt
+      // Steht der Wagen schon nah voraus, ist der Spieler mit Vollgas (19 m/s) vorbei, bevor das Band fliegt: nur dann bremsen
+      if (sp && sp.spike.phase !== 'wait' && sp.vehicle.z - q.testCar.z < 90) { const c = q.testCar, k = 9 / Math.max(9, c.speed); c.vx *= k; c.vz *= k; }
       if (ph === 'strip' ? q.police.spikes.strips.length : sp?.spike.phase === ph) {
         const p = q.player.position;
         if (ph === 'strip') { const st = q.police.spikes.strips[0]; q.look(p.x + 3, p.y + 3, p.z - 6, st.x, 0.3, st.z); }

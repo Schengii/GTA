@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { ORBIT_DIST, ORBIT_TIME, driveRoute, footprintFree, driveTo, gridRoute, type DriveState, type RouteState } from './autodrive';
-import { VEHICLE_SPECS, Vehicle } from '../vehicles/vehicle';
+import { VEHICLE_SPECS, Vehicle, collideVehicles } from '../vehicles/vehicle';
 import { CELL } from '../world/city';
 import { ROAD_CENTER, intersectionCenter } from './trafficAI';
 import type { ChunkManager } from '../world/chunkManager';
@@ -86,6 +86,23 @@ describe('driveTo: Festfahren', () => {
     for (; t < 90 && v.z < 24; t += 0.05) { driveTo(v, st, 0, 100, 4, 0.05, freeWorld, undefined, [v, w, ...wall]); w.x = v.x - Math.sin(v.heading) * 7.2; w.z = v.z - Math.cos(v.heading) * 7.2; }
     expect(v.z).toBeGreaterThanOrEqual(24);
     expect(t).toBeGreaterThan(8); // erst nach mehreren ehrlichen Versuchen
+  });
+
+  it.each([[0, 0], [0, Math.PI / 2], [0, 2.66]])('steht ein Wagen auf der eigenen Fahrlinie (x %f, Richtung %f), setzt er einmal zurück und fährt dann um ihn herum', (cx, heading) => {
+    const v = new Vehicle(VEHICLE_SPECS.flatbed, 0, 0, 0), st: DriveState = { side: 0, stuckT: 0, reverseT: 0 };
+    const cop = new Vehicle(VEHICLE_SPECS.sedan, cx, 16, heading), w = new Vehicle(VEHICLE_SPECS.sedan, 0, -7.2, 0), px = cop.x, pz = cop.z;
+    w.towedBy = v;
+    let t = 0, jams = 0, jump = 0;
+    for (; t < 60 && v.z < 40; t += 0.05) {
+      const x = v.x, z = v.z;
+      driveTo(v, st, 0, 120, 0.5, 0.05, freeWorld, 40, undefined, [v, w, cop], { x: 0, z: v.z + 8, max: Infinity }); // Spurpunkt immer geradeaus
+      jump = Math.max(jump, Math.hypot(v.x - x, v.z - z)); jams = Math.max(jams, st.jams ?? 0);
+      collideVehicles(v, cop); cop.x = px; cop.z = pz; cop.vx = cop.vz = 0; // der Streifenwagen gibt nicht nach
+      w.x = v.x - Math.sin(v.heading) * 7.2; w.z = v.z - Math.cos(v.heading) * 7.2;
+    }
+    expect(v.z).toBeGreaterThanOrEqual(40);
+    expect(jams).toBe(1);
+    expect(jump).toBeLessThan(1); // früher nach mehreren Versuchen um 8 bis 17 m versetzt
   });
 
   it('erst rückwärts, beim zweiten Versuch ein Stück zum Ziel versetzt', () => {
@@ -189,7 +206,7 @@ describe('driveRoute: Startkreuzung liegt vor dem Wagen', () => {
   });
 });
 
-import { planRoute } from './autodrive';
+import { joinRoute, planRoute } from './autodrive';
 describe('planRoute', () => {
   const a = intersectionCenter(0, 0);
   it('steht der Wagen mit dem Heck zum Ziel (frei), gewinnt der kürzere Start: der hinter ihm', () => {
@@ -203,6 +220,24 @@ describe('planRoute', () => {
     const r = planRoute({ x: a.x + 22, z: a.z, heading: -Math.PI / 2 }, a.x + 5 * CELL, a.z, false);
     expect(r[0].x).toBeLessThanOrEqual(a.x + 1); // Kreuzung voraus (in -x)
     expect(r[r.length - 1]).toEqual(intersectionCenter(5, 0));
+  });
+  it('vom Grundstück quer auf die Straße: gleich in Richtung Ziel einfädeln, nicht erst zur nächsten Kreuzung und dort wenden', () => {
+    // Näher an der Kreuzung (1, 0), das Ziel liegt aber in -x
+    const lot = { x: a.x + CELL * 0.6, z: a.z - 12, heading: 0.26 };
+    const west = planRoute(lot, a.x - 4 * CELL, a.z, false);
+    expect(west[0]).toEqual({ x: lot.x - 11, z: a.z });
+    expect(west[1]).toEqual(a);
+    const xs = west.map((p) => p.x);
+    expect(xs).toEqual([...xs].sort((p, q) => q - p)); // nie zurück
+    const east = planRoute(lot, a.x + 5 * CELL, a.z, false);
+    expect(east[0].x).toBeGreaterThan(lot.x);
+    expect(east[east.length - 1]).toEqual(intersectionCenter(5, 0));
+  });
+  it('dasselbe zu einer Straße in z-Richtung und mit Blick rückwärts; auf der Straße gilt es nicht', () => {
+    const r = joinRoute({ x: a.x + 14, z: a.z + CELL * 0.4, heading: -Math.PI / 2 }, a.x, a.z + 4 * CELL);
+    expect(r[0]).toEqual({ x: a.x, z: a.z + CELL * 0.4 + 11 });
+    expect(r[1]).toEqual(intersectionCenter(0, 1));
+    expect(joinRoute({ x: a.x + 2.7, z: a.z + 30, heading: Math.PI }, a.x, a.z - 4 * CELL)).toEqual([]);
   });
 });
 
@@ -244,5 +279,21 @@ describe('noseBlocked (Einsatzwagen schiebt keine stehenden Wagen)', () => {
     expect(noseBlocked(tow, [tow, car(0, 6, 0, true)])).toBe(false);
     expect(noseBlocked(tow, [tow, car(0, 12)])).toBe(false);
     expect(noseBlocked(tow, [tow, car(4, 0)])).toBe(false);
+  });
+});
+
+import { LEAD_CREEP, leadCap } from './autodrive';
+describe('leadCap (Einsatzwagen fährt nicht auf)', () => {
+  const car = (x: number, z: number, speed = 0, heading = 0) => ({ x, z, heading, speed, spec: { length: 4.5, width: 1.9 } });
+  const truck = { x: 0, z: 0, heading: 0, speed: 20, spec: { length: 7, width: 2.4 } };
+  it('bremst hinter einem langsameren Wagen, je näher desto stärker', () => {
+    const near = leadCap(truck, [truck, car(0, 12, 5)]), far = leadCap(truck, [truck, car(0, 40, 5)]);
+    expect(near).toBeLessThan(far);
+    expect(near).toBeGreaterThanOrEqual(5);
+    expect(leadCap(truck, [truck, car(0, 7.5)])).toBe(LEAD_CREEP); // dicht dahinter: kriechen, nie ganz stehen
+  });
+  it('lässt freie Fahrt neben herangefahrenen Wagen, hinter sich und weit voraus', () => {
+    for (const o of [car(3.2, 12), car(0, -10), car(0, 70)]) expect(leadCap(truck, [truck, o])).toBe(Infinity);
+    expect(leadCap(truck, [truck, { ...car(0, 10), towedBy: truck } as never])).toBe(Infinity);
   });
 });

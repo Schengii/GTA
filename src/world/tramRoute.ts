@@ -108,10 +108,10 @@ export const tramState: { list: { s: number; speed: number }[] } = { list: [] };
  * Muss ein Wagen vor dem Gleispunkt bei Bogenlänge `s` warten? Ja, wenn dort gerade eine Bahn fährt oder eine in weniger als `time` s
  * ankommt. Stehende Bahnen (Haltestelle, Rot) halten niemanden auf.
  */
-export function tramComing(s: number, time: number): boolean {
+export function tramComing(s: number, time: number, waiting = 0): boolean {
   return tramState.list.some((t) => {
     const before = wrap(s - t.s), under = wrap(t.s - s) < TRAM_TOTAL + 2;
-    return under || (t.speed > 1 && before < t.speed * time + 3);
+    return under || before < waiting || (t.speed > 1 && before < t.speed * time + 3);
   });
 }
 export const inTramCorridor = (x: number, z: number, pad = 0) => tramDistance(x, z) < TRACK_HALF + pad;

@@ -190,13 +190,18 @@ export class BuildingFireFx {
     this.smoke.geometry.setAttribute('aInt', this.sInt);
     for (const m of [this.flames, this.smoke]) { m.frustumCulled = false; m.castShadow = false; m.receiveShadow = false; m.renderOrder = 3; scene.add(m); }
     this.smoke.renderOrder = 4;
+    this.show();
   }
+
+  /** Ohne Brand nichts zeichnen (die Materialien bleiben für die Shader-Vorbereitung angelegt). */
+  private show() { this.flames.visible = this.smoke.visible = this.used.some((u) => u !== null); }
+  get meshes(): THREE.Object3D[] { return [this.flames, this.smoke]; }
 
   /** Freien Platz für einen Brand belegen und seine Instanzen setzen; null, wenn alle drei belegt sind. */
   allocate(plan: FirePlan): number | null {
     const slot = this.used.indexOf(null);
     if (slot < 0) return null;
-    this.used[slot] = plan;
+    this.used[slot] = plan; this.show();
     const m = new THREE.Matrix4(), s = new THREE.Vector3(), p = new THREE.Vector3(), q = new THREE.Quaternion();
     plan.flames.forEach((f, i) => { m.compose(p.set(f.x, f.y, f.z), q, s.set(f.w, f.h, 1)); this.flames.setMatrixAt(slot * FLAMES_PER_SITE + i, m); });
     plan.puffs.forEach((f, i) => { m.compose(p.set(f.x, f.y, f.z), q, s.set(f.size, f.size, 1)); this.smoke.setMatrixAt(slot * PUFFS_PER_SITE + i, m); });
@@ -217,7 +222,7 @@ export class BuildingFireFx {
   release(slot: number) {
     if (!this.used[slot]) return;
     this.setIntensity(slot, 0, 0);
-    this.used[slot] = null;
+    this.used[slot] = null; this.show();
   }
 
   update(dt: number) {

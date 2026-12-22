@@ -171,6 +171,8 @@ let serial = 0;
 /** Grund, aus dem ein Wagen steht oder langsam fährt. Bei `LEGIT` reiht man sich dahinter ein, statt zu überholen. */
 export type Why = '' | 'signal' | 'rail' | 'yield' | 'dwell' | 'row' | 'box' | 'queue' | 'ped' | 'pass' | 'turn' | 'static';
 const LEGIT: ReadonlySet<Why> = new Set<Why>(['signal', 'rail', 'yield', 'row', 'box', 'queue', 'ped', 'pass', 'turn']);
+/** Eine wartende Bahn so dicht (m) vor dem Abbiegeweg fährt gleich mit an; so lange (s) lässt ihr ein Abbieger höchstens den Vortritt. */
+const TRAM_WAITING = 20, TRAM_PATIENCE = 12;
 type Limit = (speed: number, why?: Why, halt?: boolean) => void;
 
 export class TrafficAI {
@@ -204,6 +206,8 @@ export class TrafficAI {
   /** Wartezeit an der Haltelinie wegen Vorfahrt und vor einem Fußgänger (s). */
   private rowT = 0;
   private pedT = 0;
+  /** Wartezeit eines Abbiegers auf eine stehende Straßenbahn neben ihm (s). */
+  private tramT = 0;
   /** Sekunden ohne Probleme in Fahrt: setzt den Festfahr-Zähler zurück. */
   private okT = 0;
   cruise: number;
@@ -260,6 +264,8 @@ export class TrafficAI {
     const along = (v.x - this.nextC.x) * d.dx + (v.z - this.nextC.z) * d.dz - 0.5;
     this.prev = { x: this.nextC.x + d.dx * along + o.x, z: this.nextC.z + d.dz * along + o.z };
     this.shift = (v.x - this.prev.x) * -d.dz + (v.z - this.prev.z) * d.dx;
+    // Dicht vor der Kreuzung eingesetzt (Bus aus dem Busbahnhof): Punkte der Fahrlinie, die schon hinter ihm liegen, hakte er nie ab und kreiste
+    while (this.queue.length > 1 && (this.queue[0].x - this.prev.x) * d.dx + (this.queue[0].z - this.prev.z) * d.dz < 0.1) this.queue.shift();
     this.goal = 0; this.around = null; this.obst = null; this.blocker = null;
   }
 
@@ -298,7 +304,7 @@ export class TrafficAI {
       if (this.queue.length) continue;
       this.nextC = { x: this.nextC.x + this.d2.dx * CELL, z: this.nextC.z + this.d2.dz * CELL };
       this.d = this.d2;
-      this.committed = false; this.rowT = 0;
+      this.committed = false; this.rowT = 0; this.tramT = 0;
       this.plan();
     }
   }
@@ -351,7 +357,8 @@ export class TrafficAI {
     if (this.obst) { // kein Vorbeikommen: mit Abstand zum Rangieren davor anhalten
       const gap = (this.obst.x - v.x) * Math.sin(v.heading) + (this.obst.z - v.z) * Math.cos(v.heading) - front;
       limit(brakeTo(gap - (this.blocker ? 5 : 3.2)), this.blocker ? 'pass' : 'static');
-      if (fs < 0.5 && gap < 9) this.blockT += dt;
+      if (this.waitsForBus()) hold = true; // Haltestelle: der Bus fährt gleich weiter, also weder wenden noch zurücksetzen
+      else if (fs < 0.5 && gap < 9) this.blockT += dt;
     } else this.blockT = Math.max(0, this.blockT - dt * 2);
 
     { // Blinker: vor dem Abbiegen und im Bogen, beim Aus- und Einscheren, Bus rechts vor und an der Haltestelle, links beim Anfahren
@@ -368,7 +375,7 @@ export class TrafficAI {
     }
     if (spec.kind === 'bus') v.setBusDoors(this.dwell > 0 && Math.abs(fs) < 0.5, dt);
 
-    const tram = this.giveTram(dC, front, fs, limit), free = this.committed;
+    const tram = this.giveTram(dt, dC, front, fs, turning, limit), free = this.committed;
     this.junction(dt, others, ci, cj, dC, fs, time, limit);
     if (tram && !free && dC - STOP_FRONT - front > -0.5) this.committed = false; // wartet noch an der Haltelinie auf die Bahn
 
@@ -378,7 +385,8 @@ export class TrafficAI {
 
     if (this.yieldT > 0) { // Blaulicht: rechts ran und stehen bleiben, aber nie mitten in der Kreuzung
       this.yieldT -= dt;
-      if (!inBox) limit(Math.abs(this.goal - this.shift) > 0.2 && fs > 0.5 ? 3 : 0, 'yield', true);
+      const leaving = CELL - dC < STOP_FRONT + front + 2; // Heck noch in der letzten Kreuzung: erst ganz herausfahren
+      if (!inBox && !leaving) limit(Math.abs(this.goal - this.shift) > 0.2 && fs > 0.5 ? 3 : 0, 'yield', true);
     }
 
     // Haltestelle (nur Busse): sanft vor dem Haltepunkt bremsen und kurz warten
@@ -433,11 +441,18 @@ export class TrafficAI {
     return a * a + b * b < r * r;
   }
 
+  /** Wartet dieser Wagen hinter einem Bus, der gerade an der Haltestelle steht (und die Gegenspur ist belegt)? */
+  private waitsForBus(): boolean {
+    const ai = this.blocker && drivers.get(this.blocker);
+    return !!ai && this.blocker!.aiControlled && ai.dwell > 0;
+  }
+
   /** Steht `o` so da, dass man an ihm vorbeifährt (Wrack, Panne, geparkt, Bus an der Haltestelle), statt sich dahinter einzureihen? */
   private passable(o: Vehicle): boolean {
     if (o.speed > 0.5) return false;
     if (o.wrecked || o.anchored) return true;
     const ai = drivers.get(o);
+    if (ai && o.aiControlled && ai.dwell > 0 && this.vehicle.spec.length > LONG) return false; // lange Wagen streifen beim Ausscheren das Heck: sie warten hinter dem Bus
     return !(ai && o.aiControlled && LEGIT.has(ai.why)) && (o !== this.leader || this.leadStill > 1.2);
   }
 
@@ -527,7 +542,7 @@ export class TrafficAI {
   }
 
   /** Straßenbahn hat Vorfahrt: vor dem Gleis anhalten, solange eine Bahn kommt (an der Kreuzung schon an der Haltelinie). */
-  private giveTram(dC: number, front: number, fs: number, limit: Limit): boolean {
+  private giveTram(dt: number, dC: number, front: number, fs: number, turning: boolean, limit: Limit): boolean {
     if (!tramState.list.length || level(this.vehicle) > 2) return false;
     const p = this.path, r = this.vehicle.spec.width / 2, reach = TRAM_HALF_W + r + 0.25;
     const at = (k: number) => { const sh = shiftAt(this.shift, this.goal, k * STEP); return tramArc(p.x[k] - p.tz[k] * sh, p.z[k] + p.tx[k] * sh); };
@@ -539,7 +554,10 @@ export class TrafficAI {
       const gap = k * STEP - front - 1.2, toLine = dC - STOP_FRONT - front;
       if (fs * fs > 2 * 8 * Math.max(0, gap + 0.9)) return false; // zu nah zum Anhalten
       const time = (k * STEP + front + 4) / Math.max(fs, 4.5) + 1.5; // bis das Heck vom Gleis ist
-      if (!tramComing(q.s, time)) return false;
+      // Abbieger aus der Richtung der Gleise: eine Bahn, die neben ihm an der Haltelinie steht, bekommt mit ihm Grün
+      const beside = turning && !this.committed && toLine > -0.5 && this.tramT < TRAM_PATIENCE && tramComing(q.s, 0, TRAM_WAITING);
+      if (!beside && !tramComing(q.s, time)) return false;
+      if (beside && fs < 0.5) this.tramT += dt;
       limit(brakeTo(!this.committed && toLine > -0.5 ? Math.min(gap, toLine) : gap), 'row', true);
       return true;
     }
@@ -564,7 +582,7 @@ export class TrafficAI {
     if (lead !== this.leader) { this.leader = lead; this.leadStill = 0; }
     if (lead) {
       this.leadStill = lead.speed < 0.5 && gapL < 14 ? this.leadStill + dt : 0;
-      const ai = drivers.get(lead), queued = !!ai && lead.aiControlled && LEGIT.has(ai.why), spare = this.passable(lead) ? 5 : 1.8;
+      const ai = drivers.get(lead), queued = !!ai && lead.aiControlled && (LEGIT.has(ai.why) || ai.dwell > 0), spare = this.passable(lead) ? 5 : 1.8;
       limit(Math.min(brakeTo(gapL - spare, vl), Math.max(0, vl + (gapL - spare - vl * 0.8) * 0.8)), 'queue', queued && !this.inCircle());
     }
     let gapP = Infinity;

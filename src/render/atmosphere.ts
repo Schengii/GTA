@@ -133,7 +133,7 @@ export function createAtmosphere(env: AtmosphereEnv) {
     if (sd.y > -0.02) skyLook.sunDir.value.copy(sd); else skyLook.sunDir.value.copy(skyUniforms.moonDir.value);
     skyLook.sunGlint.value.copy(a.sun).multiplyScalar(sd.y > -0.02 ? sunUp * (1 - r) : 0.08 * skyUniforms.moon.value);
     windUniform.value = 0.3 - 0.2 * f + 0.6 * d + 0.55 * r + 0.25 * Math.max(0, r - 0.85) / 0.15; // Bäume wiegen sich, im Gewitter am stärksten
-    env.postFx()?.mood(interior ? 0.3 : a.night, r);
+    env.postFx()?.mood(interior ? 0.3 : a.night, r, interior);
     env.postFx()?.sun(sd, interior ? BLACK : skyUniforms.sunColor.value);
     stars.position.copy(camera.position);
     env.clock(formatClock(timeOfDay));

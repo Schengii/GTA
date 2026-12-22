@@ -22,6 +22,8 @@ type Other = { x: number; z: number; heading: number; speed: number; wrecked?: b
 export function hitsVehicle(x: number, z: number, pad: number, others: readonly Other[], ...skip: readonly unknown[]): boolean {
   for (const o of others) {
     if (skip.includes(o)) continue;
+    const by = (o as { towedBy?: unknown }).towedBy;
+    if (by && skip.includes(by)) continue; // das Wrack am eigenen Haken
     const dx = x - o.x, dz = z - o.z, s = Math.sin(o.heading), c = Math.cos(o.heading);
     if (Math.abs(dx * c - dz * s) < o.spec.width / 2 + pad && Math.abs(dx * s + dz * c) < o.spec.length / 2 + pad) return true;
   }
@@ -80,6 +82,27 @@ export function noseBlocked(v: Other, others: readonly Other[]): boolean {
   for (const k of [0, -1, 1]) if (hitsVehicle(fx + c * w * k, fz - s * w * k, NOSE_PROBE * 0.5, still)) return true;
   return false;
 }
+/** Tempo (m/s), mit dem ein Einsatzwagen mindestens weiterrollt: um stehende Wagen lenkt er herum. */
+export const LEAD_CREEP = 3.5;
+/**
+ * Höchsttempo hinter dem Vordermann: `v` bremst so, dass er 1,5 m hinter einem Wagen in seinem Fahrschlauch dessen Tempo hat. Ein
+ * Wagen, der rechts herangefahren ist, liegt außerhalb und bremst niemanden. `Infinity` bei freier Fahrt.
+ */
+export function leadCap(v: Other, others: readonly Other[]): number {
+  const s = Math.sin(v.heading), c = Math.cos(v.heading);
+  let cap = Infinity;
+  for (const o of others) {
+    if (o === v || (o as { towedBy?: unknown }).towedBy === v) continue;
+    const dx = o.x - v.x, dz = o.z - v.z, along = dx * s + dz * c;
+    if (along <= 0 || along > 60) continue;
+    const turn = o.heading - v.heading, cs = Math.abs(Math.cos(turn)), sn = Math.abs(Math.sin(turn)), L = o.spec.length / 2, W = o.spec.width / 2;
+    if (Math.abs(dx * c - dz * s) > v.spec.width / 2 + cs * W + sn * L + 0.05) continue;
+    const gap = along - v.spec.length / 2 - cs * L - sn * W, vl = Math.max(0, Math.cos(turn) * o.speed);
+    if (gap < -1) continue; // schon nebeneinander
+    cap = Math.min(cap, Math.sqrt(vl * vl + 2 * APPROACH_DECEL * Math.max(0, gap - 1.5)));
+  }
+  return cap === Infinity ? cap : Math.max(LEAD_CREEP, cap);
+}
 const angleDelta = (a: number, b: number) => Math.atan2(Math.sin(b - a), Math.cos(b - a));
 
 /**
@@ -95,11 +118,13 @@ export function driveTo(v: Vehicle, st: DriveState, tx: number, tz: number, stop
   const stop = others && passSpeed === undefined && d < SCENE_R ? queueStop(v, tx, tz, stop0, others) : stop0;
   let onLane = !!steerAt;
   let want = steerAt ? Math.atan2(steerAt.x - v.x, steerAt.z - v.z) : Math.atan2(dx, dz); // `steerAt`: Punkt auf der Spur, Tempo und Ankunft zählen zum Ziel
-  if (world && (v.speed > 2.5 || (others && st.reverseT <= 0)) && d > 12) { // Einsatzfahrt: auch beim Anfahren um stehende Wagen herum
-    const look = Math.max(6, Math.min(24, v.speed * 0.9));
+  // Unterwegs hält sich ein Wagen an seine Fahrlinie; hat ihn dort ein stehender Wagen festgesetzt, fährt er um ihn herum (sonst rangiert er endlos davor)
+  const cars = others ?? (st.jams ? nudgeOthers : undefined);
+  if (world && (v.speed > 2.5 || (cars && st.reverseT <= 0)) && d > 12) { // Einsatzfahrt: auch beim Anfahren um stehende Wagen herum
+    const look = Math.max(st.jams ? v.spec.length / 2 + 9 : 6, Math.min(24, v.speed * 0.9)); // festgesetzt: über die eigene Front hinaus vorausschauen
     const vy = v.group.position.y; // eigene Höhe: Brüstungen auf Überführungen gelten nicht für Wagen darunter
-    const blocked = others ? (bx: number, bz: number) => !!world.pushOutCircle(bx, bz, 1.8, vy) || hitsVehicle(bx, bz, 1.1, others, v) : (bx: number, bz: number) => !!world.pushOutCircle(bx, bz, 1.8, vy);
-    const res = pickHeading(blocked, v.x, v.z, want, st.side, [look * 0.3, look * 0.6, look]);
+    const blocked = cars ? (bx: number, bz: number) => !!world.pushOutCircle(bx, bz, 1.8, vy) || hitsVehicle(bx, bz, 1.1, cars, v) : (bx: number, bz: number) => !!world.pushOutCircle(bx, bz, 1.8, vy);
+    const res = pickHeading(blocked, v.x, v.z, want, st.side, st.jams ? [look * 0.3, look * 0.55, look * 0.78, look] : [look * 0.3, look * 0.6, look]);
     st.side = res.angle === want ? 0 : res.side; if (res.angle !== want) onLane = false; want = res.angle;
   }
   const delta = angleDelta(v.heading, want);
@@ -114,6 +139,10 @@ export function driveTo(v: Vehicle, st: DriveState, tx: number, tz: number, stop
     else if (d < (others ? 90 : 70) && d > stop) {
       const scene = !others ? Infinity : d < SCENE_R ? SCENE_SPEED : Math.sqrt(SCENE_SPEED * SCENE_SPEED + 2 * APPROACH_DECEL * (d - SCENE_R)); // Einsatzfahrt: am Ort langsam
       if (v.speed > Math.max(4, Math.min(scene, Math.sqrt(2 * APPROACH_DECEL * (d - stop))))) throttle = -1;
+    }
+    if (nudgeOthers && throttle > -1 && v.speed > LEAD_CREEP) { // nicht auf langsamere Wagen vor sich auffahren
+      const cap = leadCap(v, nudgeOthers);
+      if (v.speed > cap + 0.5) throttle = -1; else if (v.speed > cap) throttle = 0;
     }
     if (v.speed < 1 && d > stop + 2) { st.stuckT += dt;
       // Einsatzfahrt: kurz vor dem Ziel an einem stehenden Wagen fest -> gilt als angekommen (nicht rangieren und schieben)
@@ -167,7 +196,7 @@ export function capSpeed(v: { vx: number; vz: number; speed: number }, max: numb
 import { CELL } from '../world/city';
 import { ROAD_CENTER, intersectionCenter } from './trafficAI';
 import { LONG, PathSamples, STEP, junctionPath, lookahead, steerTo, type Dir, type Pt } from './lanePath';
-import { dirIndexOfHeading, netRoute, nodeIndex } from './netRoute';
+import { dirIndexOfHeading, netRoute, passableForEmergency, nodeIndex } from './netRoute';
 import { areaRoute, isWild, wildRoute } from './wildAccess';
 import { LANE_MAIN, laneInto } from '../world/network';
 import { hasRoundabout, mainStyle } from '../world/city';
@@ -195,6 +224,33 @@ export function gridRoute(ax: number, az: number, bx: number, bz: number): { x: 
   return out;
 }
 
+/** Einfädeln vom Grundstück: Abstand zur Straßenmitte (m), in dem es gilt, und wie weit in Fahrtrichtung der Wagen auf die Straße trifft. */
+const JOIN_MIN = 8, JOIN_MAX = 40, JOIN_AHEAD = 11;
+/**
+ * Steht der Wagen neben den Straßen und fährt quer auf eine zu (Abschleppwagen vom Grundstück), kommen beide Enden dieses Abschnitts
+ * in Frage: Es gewinnt der kürzere Gesamtweg. Die nächste Kreuzung allein hieße oft, dort sofort zu wenden. Leer, wenn es nicht passt.
+ */
+export function joinRoute(v: { x: number; z: number; heading: number }, tx: number, tz: number): { x: number; z: number }[] {
+  const sn = Math.sin(v.heading), cs = Math.cos(v.heading), alongZ = Math.abs(cs) > Math.abs(sn), fwd = Math.sign(alongZ ? cs : sn);
+  const a = alongZ ? v.z : v.x, b = alongZ ? v.x : v.z; // a: in Fahrtrichtung, b: entlang der Straße voraus
+  const line = (t: number) => ROAD_CENTER + CELL * Math.round((t - ROAD_CENTER) / CELL);
+  if (Math.abs(b - line(b)) < JOIN_MIN || Math.abs(a - line(a)) < JOIN_MIN) return []; // schon auf einer Straße
+  const n = fwd > 0 ? Math.ceil((a - ROAD_CENTER) / CELL) : Math.floor((a - ROAD_CENTER) / CELL), road = ROAD_CENTER + CELL * n;
+  if (Math.abs(road - a) > JOIN_MAX) return [];
+  const m = Math.floor((b - ROAD_CENTER) / CELL);
+  if (!(alongZ ? passableForEmergency(m, n, 1, 0) : passableForEmergency(n, m, 0, 1))) return [];
+  let best: { x: number; z: number }[] = [], bestLen = Infinity;
+  for (const e of [-1, 1]) {
+    const node = ROAD_CENTER + CELL * (e < 0 ? m : m + 1), at = (t: number) => (alongZ ? { x: t, z: road } : { x: road, z: t });
+    const start = at(node), r = netRoute(start.x, start.z, tx, tz, (alongZ ? 0 : 2) + (e < 0 ? 1 : 0));
+    if (!r.length) continue;
+    let l = Math.abs(node - b);
+    for (let i = 1; i < r.length; i++) l += Math.hypot(r[i].x - r[i - 1].x, r[i].z - r[i - 1].z);
+    if (l < bestLen) { bestLen = l; best = Math.abs(node - b) > JOIN_AHEAD * 2 ? [at(b + e * JOIN_AHEAD), ...r] : r; }
+  }
+  return best;
+}
+
 /**
  * Route über das Straßennetz (gesperrte Abschnitte und Sackgassen werden umfahren, `netRoute`). Der Start liegt an der Kreuzung 20 m voraus.
  * Steht der Wagen (`free`), wird er beim Losfahren ohnehin in Routenrichtung gedreht: dann zählt auch der Start 20 m hinter ihm,
@@ -202,6 +258,8 @@ export function gridRoute(ax: number, az: number, bx: number, bz: number): { x: 
  */
 export function planRoute(v: { x: number; z: number; heading: number }, tx: number, tz: number, free: boolean): { x: number; z: number }[] {
   if (isWild(tx, tz)) return wildRoute(v, tx, tz); // Umland: kein Straßenraster
+  const joined = free ? [] : joinRoute(v, tx, tz);
+  if (joined.length) return joined;
   const len = (r: { x: number; z: number }[], x0: number, z0: number) => { let s = r.length ? Math.hypot(r[0].x - x0, r[0].z - z0) : Infinity; for (let i = 1; i < r.length; i++) s += Math.hypot(r[i].x - r[i - 1].x, r[i].z - r[i - 1].z); return s; };
   const sn = Math.sin(v.heading), cs = Math.cos(v.heading), di = dirIndexOfHeading(v.heading);
   const ahead = netRoute(v.x + sn * ROUTE_LOOKAHEAD, v.z + cs * ROUTE_LOOKAHEAD, tx, tz, di);

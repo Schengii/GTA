@@ -50,10 +50,17 @@ export function patchCrownMaterial(mat: THREE.MeshLambertMaterial, kind: 'leaf' 
     shader.uniforms.uTime = waterTime;
     shader.uniforms.uWind = windUniform;
     shader.vertexShader = shader.vertexShader
-      .replace('#include <common>', '#include <common>\nvarying vec3 vLeafPos;\nvarying vec3 vLocal;\nattribute vec3 aCard;\nvarying vec3 vCard;\nuniform float uTime;\nuniform float uWind;')
+      .replace('#include <common>', '#include <common>\nvarying vec3 vLeafPos;\nvarying vec3 vLocal;\nflat varying float vNearTree;\nattribute vec3 aCard;\nvarying vec3 vCard;\nuniform float uTime;\nuniform float uWind;')
       // Wind: Krone wiegt sich, oben stärker als unten; Phase je Baum aus der Lage, damit nicht alle im Takt schwingen
       .replace('#include <begin_vertex>', `#include <begin_vertex>
         vLocal = position; vCard = aCard;
+        // Kamera in oder dicht an der Krone: der ganze Baum weicht, einzeln entfernte Blätter sahen zerfetzt aus
+        #ifdef USE_INSTANCING
+          float crownR = 2.3 * length(instanceMatrix[0].xyz);
+          vNearTree = 1.0 - smoothstep(crownR + 1.4, crownR + 2.0, distance((modelMatrix * instanceMatrix * vec4(0.0, 3.7, 0.0, 1.0)).xyz, cameraPosition));
+        #else
+          vNearTree = -1.0;
+        #endif
         {
           #ifdef USE_INSTANCING
             vec3 root = instanceMatrix[3].xyz;
@@ -73,14 +80,14 @@ export function patchCrownMaterial(mat: THREE.MeshLambertMaterial, kind: 'leaf' 
         #endif
         vLeafPos = (modelMatrix * leaf4).xyz;`);
     shader.fragmentShader = shader.fragmentShader
-      .replace('#include <common>', '#include <common>\nvarying vec3 vLeafPos;\nvarying vec3 vLocal;\nvarying vec3 vCard;\nuniform vec3 uFocus;' + NOISE3_GLSL)
+      .replace('#include <common>', '#include <common>\nvarying vec3 vLeafPos;\nvarying vec3 vLocal;\nflat varying float vNearTree;\nvarying vec3 vCard;\nuniform vec3 uFocus;' + NOISE3_GLSL)
       .replace('#include <clipping_planes_fragment>', kind === 'bush' ? '#include <clipping_planes_fragment>' : `#include <clipping_planes_fragment>
         {
           vec3 ray = uFocus - cameraPosition;
           float t = dot(vLeafPos - cameraPosition, ray) / max(dot(ray, ray), 0.001);
           // Laub direkt an der Kamera ganz weg: gerastert lag es sonst als Punktgitter über dem halben Bild
           // schmaler Übergang: ein breiter zeigte das Raster als grobes Punktmuster auf den großen Laubflächen
-          float hide = 1.0 - smoothstep(4.0, 4.5, length(vLeafPos - cameraPosition));
+          float hide = vNearTree >= 0.0 ? vNearTree : 1.0 - smoothstep(4.0, 4.5, length(vLeafPos - cameraPosition));
           if (t > 0.0 && t < 0.93) hide = max(hide, 1.0 - smoothstep(1.9, 2.15, length(vLeafPos - cameraPosition - ray * t)));
           if (hide >= 0.999 || hide > fract(52.9829189 * fract(dot(gl_FragCoord.xy, vec2(0.06711056, 0.00583715))))) discard;
         }`)
@@ -1248,9 +1255,8 @@ export function makeGrassMaterial(reach: number) {
 }
 
 /** Gras mit leichter Variation. */
-export function patchGrassMaterial(mat: THREE.MeshLambertMaterial) {
-  return patch(mat, 'gta-grass', /* glsl */ `
-    {
+/** Rasen (Parks und Grünstreifen an der Bahn): Flecken, Büschel und Halme ohne Raster. */
+const GRASS_LOOK = /* glsl */ `
       vec2 wp = vWPos.xz;
       float d = length(cameraPosition.xz - wp);
       float k = 1.0 - smoothstep(30.0, 100.0, d), kf = 1.0 - smoothstep(12.0, 34.0, d);
@@ -1260,7 +1266,11 @@ export function patchGrassMaterial(mat: THREE.MeshLambertMaterial) {
       diffuseColor.rgb = mix(diffuseColor.rgb, diffuseColor.rgb * vec3(1.45, 1.12, 0.75), smoothstep(0.5, 0.85, big) * 0.65);
       diffuseColor.rgb = mix(diffuseColor.rgb, diffuseColor.rgb * vec3(0.72, 0.86, 0.8), smoothstep(0.58, 0.85, mid) * 0.6);
       diffuseColor.rgb *= 1.0 + (tuft - 0.5) * 0.4 * k + (blade - 0.5) * 0.5 * kf;
-      // Klee und Gänseblümchen in Gruppen
+`;
+export function patchGrassMaterial(mat: THREE.MeshLambertMaterial) {
+  return patch(mat, 'gta-grass', /* glsl */ `
+    {
+${GRASS_LOOK}      // Klee und Gänseblümchen in Gruppen
       if (kf > 0.0) {
       vec2 fg = wp / 0.34, fi = floor(fg), fp = fract(fg) - 0.5 - (vec2(hash21(fi), hash21(fi + 5.0)) - 0.5) * 0.6;
       float fl = step(0.8, hash21(fi + 11.0)) * smoothstep(0.62, 0.8, vnoise(wp * 0.28 + 21.0)) * kf * (1.0 - smoothstep(0.07, 0.1, length(fp)));
@@ -1461,8 +1471,7 @@ export function patchRailMaterial(mat: THREE.MeshLambertMaterial) {
         diffuseColor.rgb *= mix(1.0, 0.76, uWet);
         gWet += wetSheen(vWPos, uWet * 0.04, HORIZON_C);
       } else if (kd == 8) { // Gras
-        diffuseColor.rgb *= 1.0 + (hash21(floor(vWPos.xz * 5.0)) - 0.5) * 0.3 * near;
-        diffuseColor.rgb = mix(diffuseColor.rgb, diffuseColor.rgb * vec3(1.2, 1.05, 0.7), smoothstep(0.45, 0.85, vnoise(vWPos.xz * 0.17)) * 0.6);
+        { ${GRASS_LOOK} }
         diffuseColor.rgb *= mix(1.0, 0.85, uWet);
         gGlow += vec3(1.0, 0.82, 0.58) * lampPool(vWPos.xz) * 0.1;
       } else diffuseColor.rgb *= mix(1.0, 0.85, uWet);

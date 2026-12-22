@@ -1,6 +1,6 @@
 import { PROPERTIES, propertyPos } from '../gameplay/home';
 import { PIER_X, PIER_Z, ROAD_OFFSET, TUNNEL_X, TUNNEL_Z, WILD_ROAD_SPACING, bridgeNear, riverCenter, terrainHeight } from './terrain';
-import { generateChunk } from './city';
+import { TOWN_CHUNKS, chunkBrief } from './chunkFeed';
 import { HUB_X0, HUB_Z0 } from './hub';
 import { HUB, RAIL_Z, STATIONS, stationX } from './rail';
 import { ringLine } from './ringLine';
@@ -18,8 +18,7 @@ const SHOP_SPOTS = [['hospital', 'Krankenhaus'], ['police', 'Polizeiwache'], ['g
 let shopCache: TravelSpot[] | null = null;
 function shopSpots(): TravelSpot[] {
   if (shopCache) return shopCache;
-  const doors: ReturnType<typeof generateChunk>['shops'] = [];
-  for (let cx = -3; cx <= 3; cx++) for (let cz = -3; cz <= 3; cz++) doors.push(...generateChunk(cx, cz).shops);
+  const doors = TOWN_CHUNKS.flatMap(([cx, cz]) => chunkBrief(cx, cz).shops);
   return (shopCache = SHOP_SPOTS.flatMap(([kind, name]) => {
     const s = doors.filter((d) => d.kind === kind).sort((a, b) => Math.hypot(a.x, a.z) - Math.hypot(b.x, b.z))[0];
     return s ? [{ name, group: 'Stadt', x: s.x + s.nx * DOOR_DIST, z: s.z + s.nz * DOOR_DIST, heading: Math.atan2(-s.nx, -s.nz) }] : [];

@@ -7,7 +7,7 @@ import { createHuman, randomLook, type Human } from '../npc/human';
 import { createTaskForce, type TaskForceEnv } from '../npc/taskForce';
 import { KNOCK_TIME, RUN_OVER_DAMAGE, thrown, underWheels } from '../npc/underWheels';
 import { weaponMesh } from '../combat/models';
-import { generateChunk } from '../world/city';
+import { TOWN_CHUNKS, chunkBrief } from '../world/chunkFeed';
 import { money } from '../ui/html';
 import type { MapDot } from '../ui/minimap';
 import { Bounty, BOUNTY_PER_COP, TARGET_NAMES, jobReward } from './bounty';
@@ -44,8 +44,8 @@ interface Gunman { h: Human; x: number; z: number; y: number; hp: number; cd: nu
 /** Tür der Polizeiwache, die dem Stadtkern am nächsten liegt. */
 export function officeDoor(): { x: number; z: number } | null {
   let best: { x: number; z: number } | null = null, bd = Infinity;
-  for (let cx = -3; cx <= 3; cx++) for (let cz = -3; cz <= 3; cz++) {
-    for (const s of generateChunk(cx, cz).shops) {
+  for (const [cx, cz] of TOWN_CHUNKS) {
+    for (const s of chunkBrief(cx, cz).shops) {
       const d = Math.hypot(s.x, s.z);
       if (s.kind === 'police' && d < bd) { bd = d; best = { x: s.x, z: s.z }; }
     }

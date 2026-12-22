@@ -5,11 +5,13 @@ import * as THREE from 'three';
 import { type Crown, crownOf } from '../render/cameraClip';
 import { rampPush } from './rampSolid';
 import { BLOCK, CELL, CHUNK_SIZE, SIDEWALK_H, deckRampPush, generateChunk, wildReady, type Box, type ChunkData, type Collider, type PropShape, type Seat } from './city';
+import { chunkFeed } from './chunkFeed';
+import { terrainGrid } from './terrainGrid';
 import { PROP_SHAPES, propGlassMat, lampPostGeo, oldLampPostGeo, lampConeGeo, lampGlowGeo, signalHeadGeo, signalLensGeo, signalMastGeo, leafCrownGeo, pineCrownGeo, trunkGeo, leafCrownFarGeo, pineCrownFarGeo, trunkFarGeo } from './propShapes';
 import type { StationKind } from './civic';
 import { rayAabb, rayCylinder, type Ray } from '../combat/hitbox';
 import { makeLampConeMaterial, patchAsphaltMaterial, patchMarkingMaterial, patchPavingMaterial, patchBuildingMaterial, patchRoofBoxMaterial, patchGrassMaterial, patchSidewalkMaterial, patchTerrainMaterial, patchCrownMaterial, patchPropMaterial, makeSpillMaterial, patchTrimMaterial, patchDoorMaterial, SPILL_REACH } from '../render/materials';
-import { BRIDGE_HALF, TUNNEL_HALF, TUNNEL_X, TUNNEL_Z, bridgeNear, isCityChunk, terrainColor, terrainHeightExact, TERRAIN_N, tunnelGapCell } from './terrain';
+import { isCityChunk, TERRAIN_N } from './terrain';
 import type { Axis, Light, LensState } from '../traffic/signals';
 import { buildLabelMeshes } from '../render/labels';
 
@@ -24,6 +26,8 @@ const gableGeo = (() => {
   return g;
 })();
 
+/** Fehlt ein Chunk so dicht vor dem Spieler (m), wartet das Spiel nicht auf den Web Worker. */
+const URGENT_GAP = 60;
 /** Unterkante eines Hauses mit Ladenzeile: 4 mm über dem Gehweg, daran erkennt sie der Fassaden-Shader (`named`). */
 const SHOP_ROW_Y = SIDEWALK_H + 0.004;
 /** Gehwegplatten je Viertel (Faktor auf die Grundfarbe): Altstadt Sandstein, Hafen Basalt, Wohnviertel rötlich, Industrie Beton. */
@@ -169,37 +173,13 @@ export const TREE_LOD_REACH = 75;
 const TREE_LOD_STEP = 25;
 
 /** Geländenetz eines Wildnis-Chunks: Höhen und Normalen aus der Höhenfunktion (nahtlos zu Nachbarn), Vertexfarben nach Gebiet. */
-export function buildTerrainMesh(cx: number, cz: number, N = TERRAIN_N): THREE.Mesh {
-  const step = CHUNK_SIZE / N, x0 = cx * CHUNK_SIZE, z0 = cz * CHUNK_SIZE;
-  const W = N + 3; // Höhenraster mit je einem Rand für Normalen
-  const hs = new Float32Array(W * W);
-  for (let j = 0; j < W; j++) for (let i = 0; i < W; i++) hs[j * W + i] = terrainHeightExact(x0 + (i - 1) * step, z0 + (j - 1) * step);
-  const H = (i: number, j: number) => hs[(j + 1) * W + (i + 1)];
-  const V = (N + 1) * (N + 1);
-  const pos = new Float32Array(V * 3), nor = new Float32Array(V * 3), colr = new Float32Array(V * 3), road = new Float32Array(V).fill(1);
-  for (let j = 0; j <= N; j++) for (let i = 0; i <= N; i++) {
-    const k = j * (N + 1) + i, x = x0 + i * step, z = z0 + j * step, h = H(i, j);
-    const dx = (H(i + 1, j) - H(i - 1, j)) / (2 * step), dz = (H(i, j + 1) - H(i, j - 1)) / (2 * step);
-    const inv = 1 / Math.hypot(dx, 1, dz);
-    pos.set([x, h, z], k * 3); nor.set([-dx * inv, inv, -dz * inv], k * 3);
-    colr.set(terrainColor(x, z, h, Math.hypot(dx, dz)), k * 3);
-    // Keine Asphaltfarbe auf dem Berg über dem Tunnel und unter Brücken
-    const bz = bridgeNear(z, 8);
-    if ((Math.abs(x - TUNNEL_X) < 40 && Math.abs(z - TUNNEL_Z) < TUNNEL_HALF - 6) || (bz && Math.abs(x - bz.xc) < BRIDGE_HALF + 4)) road[k] = 0;
-  }
-  const idx = new Uint32Array(N * N * 6);
-  let t = 0;
-  for (let j = 0; j < N; j++) for (let i = 0; i < N; i++) {
-    if (tunnelGapCell(x0 + i * step, z0 + j * step)) continue; // Portal: keine schräge Fläche quer durch die Röhre
-    const a = j * (N + 1) + i, b = a + 1, c = a + N + 1, d = c + 1;
-    idx.set([a, c, b, b, c, d], t); t += 6;
-  }
+export function buildTerrainMesh(cx: number, cz: number, N = TERRAIN_N, grid = terrainGrid(cx, cz, N)): THREE.Mesh {
   const g = new THREE.BufferGeometry();
-  g.setAttribute('position', new THREE.BufferAttribute(pos, 3));
-  g.setAttribute('normal', new THREE.BufferAttribute(nor, 3));
-  g.setAttribute('color', new THREE.BufferAttribute(colr, 3));
-  g.setAttribute('aRoad', new THREE.BufferAttribute(road, 1));
-  g.setIndex(new THREE.BufferAttribute(t < idx.length ? idx.slice(0, t) : idx, 1));
+  g.setAttribute('position', new THREE.BufferAttribute(grid.pos, 3));
+  g.setAttribute('normal', new THREE.BufferAttribute(grid.nor, 3));
+  g.setAttribute('color', new THREE.BufferAttribute(grid.col, 3));
+  g.setAttribute('aRoad', new THREE.BufferAttribute(grid.road, 1));
+  g.setIndex(new THREE.BufferAttribute(grid.idx, 1));
   g.computeBoundingSphere(); g.computeBoundingBox();
   const m = new THREE.Mesh(g, terrainMat);
   m.receiveShadow = true;
@@ -245,7 +225,7 @@ function buildChunk(data: ChunkData): LoadedChunk {
   const group = new THREE.Group();
   const extras: THREE.Mesh[] = [];
   if (data.kind === 'wild') {
-    const tm = buildTerrainMesh(data.cx, data.cz);
+    const tm = buildTerrainMesh(data.cx, data.cz, TERRAIN_N, data.ground);
     extras.push(tm); group.add(tm);
   } else { // Asphalt unter der Stadt
     const gm = new THREE.Mesh(new THREE.PlaneGeometry(CHUNK_SIZE, CHUNK_SIZE), asphaltMat);
@@ -760,7 +740,7 @@ export class ChunkManager {
     this.mergedDirty = true;
   }
   /** Wirft den Chunk an dieser Stelle weg; der nächste update() baut ihn neu (z. B. nach einer Aufstockung). */
-  reloadChunkAt(x: number, z: number) { this.dropChunk(Math.floor(x / CHUNK_SIZE) + ',' + Math.floor(z / CHUNK_SIZE)); }
+  reloadChunkAt(x: number, z: number) { const key = Math.floor(x / CHUNK_SIZE) + ',' + Math.floor(z / CHUNK_SIZE); this.dropChunk(key); this.fetched.delete(key); this.ordered.delete(key); this.drafted = null; }
 
   /** Meshes aller geladenen Chunks je (Geometrie, Material, Schatten) zu einem einzigen InstancedMesh vereint: ein Zeichenaufruf statt einer je Chunk (auch im Schattenpass). */
   private merged = new Map<string, THREE.InstancedMesh>();
@@ -918,6 +898,28 @@ export class ChunkManager {
 
   /** Erzeugte, noch nicht gebaute Daten des nächsten Chunks (im laufenden Spiel zwei Bilder je Chunk: erst Daten, dann Meshes). */
   private drafted: ChunkData | null = null;
+  /** Daten im laufenden Spiel vom Web Worker holen (`chunkFeed.ts`). Aus in Tests und mit `?manual`, damit der Ablauf fest bleibt. */
+  background = false;
+  /** Vom Worker gelieferte, noch nicht gebaute Daten und offene Bestellungen (Kennung je Bestellung, siehe `dropChunk`). */
+  private fetched = new Map<string, ChunkData>();
+  private ordered = new Map<string, number>();
+  private orderNo = 0;
+
+  /** Daten für den nächsten Bau: vom Worker, sobald sie da sind. Nur wenn der Chunk schon dicht vor dem Spieler liegt, sofort selbst rechnen. */
+  private fetch(todo: [number, number][], px: number, pz: number): ChunkData | null {
+    const [cx, cz] = todo[0], x0 = cx * CHUNK_SIZE, z0 = cz * CHUNK_SIZE;
+    const gap = Math.hypot(Math.max(x0 - px, 0, px - x0 - CHUNK_SIZE), Math.max(z0 - pz, 0, pz - z0 - CHUNK_SIZE));
+    for (const [x, z] of todo.slice(0, 3)) {
+      const key = x + ',' + z;
+      if (this.fetched.has(key) || this.ordered.has(key)) continue;
+      const no = ++this.orderNo;
+      this.ordered.set(key, no);
+      chunkFeed.order('chunk', x, z, (d) => { if (this.ordered.get(key) !== no) return; this.ordered.delete(key); this.fetched.set(key, d); }, () => this.ordered.delete(key));
+    }
+    const hit = todo.find(([x, z]) => this.fetched.has(x + ',' + z));
+    if (gap < URGENT_GAP && !(hit && hit[0] === cx && hit[1] === cz)) return generateChunk(cx, cz);
+    return hit ? this.fetched.get(hit[0] + ',' + hit[1])! : null;
+  }
 
   update(px: number, pz: number, maxBuildsPerFrame = 1) {
     const ccx = Math.floor(px / CHUNK_SIZE);
@@ -935,19 +937,29 @@ export class ChunkManager {
       }
     }
     for (const [key] of this.chunks) if (!wanted.has(key)) this.dropChunk(key);
+    for (const key of this.fetched.keys()) if (!wanted.has(key)) this.fetched.delete(key);
+    for (const key of this.ordered.keys()) if (!wanted.has(key)) this.ordered.delete(key);
     todo.sort((a, b) => Math.hypot(a[0] + 0.5 - px / CHUNK_SIZE, a[1] + 0.5 - pz / CHUNK_SIZE) - Math.hypot(b[0] + 0.5 - px / CHUNK_SIZE, b[1] + 0.5 - pz / CHUNK_SIZE));
-    todo.slice(0, maxBuildsPerFrame).forEach(([cx, cz]) => {
-      const ready = this.drafted?.cx === cx && this.drafted.cz === cz ? this.drafted : null;
-      if (!ready && maxBuildsPerFrame === 1) { this.drafted = generateChunk(cx, cz); return; }
-      this.drafted = null;
-      const c = buildChunk(ready ?? generateChunk(cx, cz));
+    const place = (data: ChunkData) => {
+      const { cx, cz } = data, c = buildChunk(data);
+      this.fetched.delete(cx + ',' + cz); this.ordered.delete(cx + ',' + cz);
       c.ox = cx * CHUNK_SIZE; c.oz = cz * CHUNK_SIZE;
       this.gridAdd(c.colliders);
       this.colorLenses(c);
       this.scene.add(c.group);
       this.chunks.set(cx + ',' + cz, c);
       this.mergedDirty = true;
-    });
+    };
+    if (this.background && chunkFeed.alive && maxBuildsPerFrame === 1) {
+      this.drafted = null;
+      const data = todo.length ? this.fetch(todo, px, pz) : null;
+      if (data) place(data);
+    } else for (const [cx, cz] of todo.slice(0, maxBuildsPerFrame)) {
+      const ready = this.drafted?.cx === cx && this.drafted.cz === cz ? this.drafted : null;
+      if (!ready && maxBuildsPerFrame === 1) { this.drafted = generateChunk(cx, cz); break; }
+      this.drafted = null;
+      place(ready ?? generateChunk(cx, cz));
+    }
     this.updateVisible(px, pz);
     if (this.mergedDirty) this.rebuildMerged();
   }

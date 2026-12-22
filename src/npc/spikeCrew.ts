@@ -3,13 +3,13 @@ import { carShape } from '../vehicles/carBody';
 import type { Vehicle } from '../vehicles/vehicle';
 import { SPIKE_LEN } from './spikeStrips';
 
-/** Ablauf eines Nagelband-Einsatzes: anhalten, aussteigen, zum Kofferraum, öffnen, Band nehmen, schließen, bereithalten, werfen, zurück. */
-export type SpikePhase = 'brake' | 'walk' | 'open' | 'take' | 'wait' | 'throw' | 'back';
-export const SPIKE_TIMES = { brakeMax: 5, open: 0.9, take: 1.3, throw: 0.55, release: 0.28, waitMax: 22, walk: 3.0 } as const;
+/** Ablauf eines Nagelband-Einsatzes: (aus einer Querstraße anfahren,) anhalten, aussteigen, zum Kofferraum, öffnen, Band nehmen, schließen, bereithalten, werfen, zurück. */
+export type SpikePhase = 'drive' | 'brake' | 'walk' | 'open' | 'take' | 'wait' | 'throw' | 'back';
+export const SPIKE_TIMES = { driveMax: 16, brakeMax: 5, open: 0.9, take: 1.3, throw: 0.55, release: 0.28, waitMax: 22, /** höchstens so lange, wenn der Spieler (angeschlagener Wagen) noch näher kommt */ waitLong: 60, walk: 3.0 } as const;
 /** Das Band kann höchstens so weit (m) quer zur Straße geworfen werden */
 export const SPIKE_THROW_REACH = 11;
 
-export interface SpikeJob { phase: SpikePhase; t: number; lid: TrunkLid | null; roll: THREE.Object3D | null; stepped?: boolean; aim?: { x: number; z: number; dx: number; dz: number } }
+export interface SpikeJob { phase: SpikePhase; t: number; lid: TrunkLid | null; roll: THREE.Object3D | null; stepped?: boolean; /** Halteplatz auf der Straße des Spielers (Phase `drive`) */ to?: { x: number; z: number }; aim?: { x: number; z: number; dx: number; dz: number } }
 
 /** Vorn/rechts-Achsen eines Fahrzeugs in der Welt (`fx, fz`: Fahrtrichtung, `rx, rz`: lokal +x). */
 export function axes(heading: number) { const s = Math.sin(heading), c = Math.cos(heading); return { fx: s, fz: c, rx: c, rz: -s }; }
@@ -33,6 +33,15 @@ export function throwLanding(from: { x: number; z: number }, target: { x: number
   const k = Math.min(1, SPIKE_THROW_REACH / (Math.abs(lat) || 1));
   const x = from.x - (-dz * lat) * k, z = from.z - (dx * lat) * k; // zur Fahrlinie hin, höchstens Reichweite
   return { x, z, dx, dz, along, lat };
+}
+
+/**
+ * Lohnt der Wurf? Nur, wenn der Spieler auf der Straße des Streifenwagens (Fahrtrichtung `heading`) fährt und seine Linie in Reichweite
+ * liegt. Biegt er gerade ab, landete das Band sonst auf leerer Straße.
+ */
+export function throwWorth(lat: number, dir: { x: number; z: number }, heading: number) {
+  const len = Math.hypot(dir.x, dir.z) || 1, onZ = Math.abs(Math.cos(heading)) >= Math.abs(Math.sin(heading)); // die Straße, nicht der oft schräg stehende Wagen
+  return Math.abs(onZ ? dir.z : dir.x) / len > 0.85 && Math.abs(lat) < SPIKE_THROW_REACH + SPIKE_LEN / 2 - 1;
 }
 
 /** Zeitpunkt des Wurfs: wenn der Spieler (Tempo `speed`) noch etwa so weit entfernt ist, wie er während des Flugs fährt, plus Puffer. */

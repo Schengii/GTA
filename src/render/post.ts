@@ -13,7 +13,7 @@ export interface PostFx {
   render(): void;
   setSize(w: number, h: number, pixelRatio: number): void;
   /** Stimmung je Bild: Nacht 0..1, Regen 0..1. */
-  mood(night: number, rain: number): void;
+  mood(night: number, rain: number, indoor?: boolean): void;
   /** Sonnenstrahlen (nur mit Umgebungsverdeckung): Richtung zur Sonne und ihre Farbe mal Helligkeit (schwarz = aus). */
   sun(dir: THREE.Vector3, color: THREE.Color): void;
   /** Ziel, in das die Szene gezeichnet wird (Shader hängen von dessen Farbraum ab, siehe `warmShaders` in main.ts). */
@@ -81,7 +81,7 @@ export function createPostFx(renderer: THREE.WebGLRenderer, scene: THREE.Scene, 
       composer.render();
     },
     setSize(w, h, pixelRatio) { composer.setPixelRatio(pixelRatio); composer.setSize(w, h); },
-    mood(night, rain) {
+    mood(night, rain, indoor) {
       // tagsüber leuchtet nur sehr Helles (Sonne, Glanz), nachts schon Fenster und Laternen
       bloom.threshold = 1.6 - 0.4 * night + 0.25 * rain * night; // nasse, helle Markierungen sollen nicht ausbrennen
       bloom.strength = 0.28 + 0.1 * night;
@@ -91,7 +91,7 @@ export function createPostFx(renderer: THREE.WebGLRenderer, scene: THREE.Scene, 
       grade.uniforms.uSat.value = 1.17 - 0.12 * rain - 0.05 * night;
       grade.uniforms.uContrast.value = 1.1 + 0.02 * night;
       grade.uniforms.uVignette.value = 0.24 + 0.12 * night;
-      scenePass.intensity = 1 - 0.55 * night - 0.25 * rain;
+      scenePass.intensity = (1 - 0.55 * night - 0.25 * rain) * (indoor ? 0.45 : 1); // innen schwächer: an der Decke warfen sonst selbst die Lampen dunkle Flecken
     },
     dispose() { composer.dispose(); scenePass.dispose(); bloom.dispose(); target.dispose(); },
   };

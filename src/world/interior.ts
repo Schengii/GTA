@@ -800,14 +800,13 @@ function addShopExtras(group: THREE.Group, kind: ShopKind) {
   if (kind === 'kiosk') {
     board(1.0, 1.0, -4.4, 2.1, 'LOTTO · RUBBELLOSE', ['Heute: 12 Mio. Jackpot', 'Rubbellose ab 2 $', 'Spielen ab 18 Jahren', 'Spielsucht kann süchtig machen'], '#c8281c');
     board(1.0, 0.8, 4.6, 2.1, 'PREPAID · TICKETS', ['Handy-Guthaben 10/20/50', 'Busfahrkarten', 'Briefmarken'], '#2f6fd0');
-    group.add(canvasPlane(1.4, 0.4, 140, 40, (g) => { g.fillStyle = '#e07b1a'; g.fillRect(0, 0, 140, 40); g.fillStyle = '#fff'; g.font = '700 22px sans-serif'; g.textAlign = 'center'; g.fillText('KASSE', 70, 29); }, 0, 3.2, CLERK_Z + 1.0, { rotY: 0 }));
-    p.push(vbox(0.03, 0.5, 0.03, -0.55, 3.45, CLERK_Z + 1.0, steel), vbox(0.03, 0.5, 0.03, 0.55, 3.45, CLERK_Z + 1.0, steel));
+    group.add(canvasPlane(1.4, 0.4, 140, 40, (g) => { g.fillStyle = '#e07b1a'; g.fillRect(0, 0, 140, 40); g.fillStyle = '#fff'; g.font = '700 22px sans-serif'; g.textAlign = 'center'; g.fillText('KASSE', 70, 29); }, 3.1, 3.0, -ROOM.hz + 0.07, { rotY: 0 })); // an der Wand neben dem Ladenschild: davor hängend verdeckte sie es
   } else if (kind === 'food') {
     board(1.0, 1.0, -4.4, 2.1, 'FRÜHSTÜCK', ['Kaffee + Croissant $4', 'Rührei-Brötchen $5', 'Saft frisch $3', 'bis 11 Uhr'], '#c8321f');
     group.add(canvasPlane(1.1, 0.5, 110, 50, (g) => { g.fillStyle = '#10141a'; g.fillRect(0, 0, 110, 50); g.strokeStyle = '#ff3a6a'; g.lineWidth = 4; g.strokeRect(6, 6, 98, 38); g.fillStyle = '#ff5a8a'; g.font = '700 28px sans-serif'; g.textAlign = 'center'; g.fillText('OPEN', 55, 36); }, 4.6, 2.3, fz, { rotY: Math.PI }));
     group.add(glowBox(1.0, 0.03, 0.03, 0xff3a6a, 4.6, 2.03, fz - 0.03));
     for (const x of [-5.8, -3.0, 3.0, 5.8]) { p.push(vcyl(0.02, 0.02, 0.7, x, h - 0.7, 1.7, dark, 6), vcyl(0.07, 0.3, 0.25, x, h - 0.95, 1.7, red, 12)); group.add(glowBox(0.16, 0.04, 0.16, 0xffe7b0, x, h - 0.96, 1.7)); } // Hängelampen
-    group.add(canvasPlane(1.8, 0.5, 180, 50, (g) => { g.fillStyle = '#c8321f'; g.fillRect(0, 0, 180, 50); g.fillStyle = '#ffe9b8'; g.font = '700 26px sans-serif'; g.textAlign = 'center'; g.fillText('HIER BESTELLEN', 90, 34); }, 0, 3.15, CLERK_Z + 1.0, { rotY: 0 }));
+    group.add(canvasPlane(1.35, 0.375, 180, 50, (g) => { g.fillStyle = '#c8321f'; g.fillRect(0, 0, 180, 50); g.fillStyle = '#ffe9b8'; g.font = '700 20px sans-serif'; g.textAlign = 'center'; g.fillText('HIER BESTELLEN', 90, 32); }, 2.98, 3.0, -ROOM.hz + 0.07, { rotY: 0 }));
     // Burger-Bude vertieft: Bestellnummern-Anzeige, zwei Bestellterminals, Tablett- und Mülltrennstation, Jukebox, Burger-Poster, Spender auf dem Tresen
     group.add(canvasPlane(1.5, 0.5, 150, 50, (g) => { g.fillStyle = '#0a0c10'; g.fillRect(0, 0, 150, 50); g.fillStyle = '#ff4a2a'; g.font = '700 30px monospace'; g.textAlign = 'center'; g.fillText('NR. 47', 75, 36); }, -2.6, 3.15, CLERK_Z + 1.0, { rotY: 0 }));
     for (const x of [-3.4, 3.4]) { p.push(vbox(0.5, 1.45, 0.4, x, 0.85, -0.6, 0xe8e2d0), vbox(0.42, 0.5, 0.04, x, 1.4, -0.38, 0x14171c), vbox(0.5, 0.08, 0.44, x, 1.62, -0.6, red)); group.add(glowBox(0.36, 0.4, 0.01, 0xffb347, x, 1.4, -0.36)); }

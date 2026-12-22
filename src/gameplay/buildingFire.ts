@@ -53,6 +53,14 @@ export function createBuildingFire(env: BuildingFireEnv) {
   /** Rußhüllen verbrannter Häuser bleiben stehen (höchstens zwölf, die älteste geht zuerst). */
   const scorches: { box: Box; scorch: Scorch }[] = [];
 
+  /** Flammen, Rauch und Ruß unsichtbar anlegen, damit `main.ts` ihre Shader vorab übersetzt (sonst hielt der erste Brand das Bild 200 ms an). */
+  function prepare(): THREE.Object3D[] {
+    fx ??= new BuildingFireFx(scene);
+    const soot = new Scorch(scene, { x: 0, z: 0, w: 1, d: 1, h: 1 }, 0);
+    soot.mesh.visible = false; // bleibt liegen: Three.js wirft ein Programm weg, sobald kein Material es mehr benutzt
+    return [...fx.meshes, soot.mesh];
+  }
+
   /** Säule entzünden: alle Säulen der Station explodieren nacheinander. */
   function ignite(col: { x: number; z: number }, byPlayer: boolean) {
     if (queued.has(key(col))) return;
@@ -193,6 +201,6 @@ export function createBuildingFire(env: BuildingFireEnv) {
     }
   }
 
-  return { update, shotAt, ignite, startFire, get sites() { return sites; }, get fuses() { return fuses; }, get pools() { return pools; } };
+  return { update, prepare, shotAt, ignite, startFire, get sites() { return sites; }, get fuses() { return fuses; }, get pools() { return pools; } };
 }
 export type BuildingFire = ReturnType<typeof createBuildingFire>;

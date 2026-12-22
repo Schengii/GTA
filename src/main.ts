@@ -192,6 +192,8 @@ import type { PostFx } from './render/post';
 import { angleDelta } from './util/angle';
 import { drawHitboxes } from './combat/hitboxView';
 import { travelSpots } from './world/travelSpots';
+import { TOWN_CHUNKS, orderBrief } from './world/chunkFeed';
+import { flushLabels } from './render/labels';
 import { markerClock, questMarker } from './render/markerBeam';
 import { installToneCurve } from './render/toneCurve';
 import { formatClock, nightUniform, powerUniform, sunDirection } from './render/daynight';
@@ -245,6 +247,7 @@ const spray = createSpray(scene);
 // Stadt (Chunk-Streaming)
 const city = new ChunkManager(scene, 1);
 city.shadowLight = sun;
+city.background = !manualTime;
 city.update(START_X, START_Z, 9);
 
 // Spielfigur (Low-Poly)
@@ -268,7 +271,7 @@ const vehicles: Vehicle[] = [
   startCar(VEHICLE_SPECS.sedan, true, START_Z + 30),
   startCar(VEHICLE_SPECS.van, false, START_Z + 44),
   startCar(VEHICLE_SPECS.taxi, false, START_Z - 16),
-  startCar(VEHICLE_SPECS.bus, true, START_Z - 34),
+  startCar(VEHICLE_SPECS.bus, true, START_Z + 47), // Blockmitte: vor der Kreuzung hielt er Rechtsabbieger auf
   startCar(VEHICLE_SPECS.bike, true, START_Z + 105),
 ];
 // Zwei Motorboote am Pier (Südstrand), im offenen Wasser neben dem Steg
@@ -285,6 +288,7 @@ const isRingCar = (r: Rideable): r is RingCar => 'ring' in r;
 
 // Leben in der Stadt: KI-Verkehr und Fußgänger
 const traffic = new TrafficManager(scene, vehicles, 14);
+traffic.busService.background = !manualTime;
 traffic.hotspots = () => [...city.shopsNear(player.position.x, player.position.z, 500).filter((s) => s.kind === 'bank').map((s) => ({ x: s.x, z: s.z, bank: true })), ...city.shopsNear(player.position.x, player.position.z, 500).filter((s) => s.kind === 'jewelry').map((s) => ({ x: s.x, z: s.z, jewel: true })), ...city.stationsNear(player.position.x, player.position.z, 500).filter((s) => !s.kind || s.kind === 'police')];
 /** Eisenbahn (trains/train.ts, nachgeladen): bis dahin ist die Liste leer und es fährt kein Zug.
  *  Es gibt nur Gleis 1 mit der S1. */
@@ -3092,7 +3096,7 @@ function frame() {
        if (!manualTime) { const st = frameSteps(dt); for (let k = 0; k < fast; k++) for (let j = 0; j < st.n; j++) update(st.h); } } else frozenFrame(dt); // Y im Bus: Zeitraffer
   const seen = driving ?? player.position; crownFocus.value.set(seen.x, (driving ? driving.group.position.y : player.position.y) + 1.5, seen.z);
   if (!noRender) {
-    updateAirView(); updateLandmarks(); city.cull(camera); renderer.info.reset(); // mehrere Durchgänge je Bild (Nachbearbeitung): Zähler selbst zurücksetzen
+    updateAirView(); updateLandmarks(); flushLabels(renderer); city.cull(camera); renderer.info.reset(); // mehrere Durchgänge je Bild (Nachbearbeitung): Zähler selbst zurücksetzen
     if (postFx) postFx.render(); else renderer.render(scene, camera);
     if (shotPending) saveScreenshot();
   }
@@ -3153,7 +3157,8 @@ document.addEventListener('visibilitychange', onHidden);
 if (!noRender) void Promise.allSettled([wildReady, postLoad]).then(() => { // Shader vorab übersetzen (auch verborgene Effekte und Beläge fern vom Start), sonst ruckelt es beim ersten Anblick
   const sample = sampleChunkMeshes();
   void Promise.all([warmShaders(scene), warmShaders(sample.group, scene)])
-    .catch((e: unknown) => console.warn('Shader-Vorbereitung:', e)).finally(sample.dispose);
+    .catch((e: unknown) => console.warn('Shader-Vorbereitung:', e)).finally(() => { sample.dispose(); if (!manualTime) for (const [cx, cz] of TOWN_CHUNKS) orderBrief(cx, cz); }); // Ladentüren für Schnellreise und Kopfgeldbüro
   void trainsReady.then(() => warmShaders(scene)); // die Züge kommen erst nach
+  void buildingFireReady.then(() => buildingFire?.prepare().forEach((o) => { void warmShaders(o, scene); }));
 });
 renderer.setAnimationLoop(tick);

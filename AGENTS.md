@@ -27,6 +27,7 @@ Alles läuft in `src/main.ts`: Es baut Renderer, Szene und Eingabe auf, hält de
 - **Wahrzeichen** – `world/landmarkSpots.ts`, `world/landmarks.ts`
 - **Umland** – `world/umlandSpots.ts`, `world/umland.ts`
 - **Flugsicht und Fernstadt** – `world/farCity.ts`, `render/atmosphere.ts`
+- **Laden im Hintergrund** – `world/chunkFeed.ts`, `world/chunk.worker.ts`
 - **Nebel und Sandsturm** – `main.ts`, `render/sandstorm.ts`
 - **Öffnungszeiten** – `chunkManager.ts`
 - **Stadtleben** – `gameplay/crowd.ts`, `e2e/rettung.e2e.ts`

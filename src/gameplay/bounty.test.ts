@@ -73,6 +73,23 @@ describe('Sonderkommission und Kopfgeldbüro', () => {
     expect(env.vehicles.length).toBe(0);
   });
 
+  it('läuft der Zeuge weg, spricht der Befrager neue Passanten an', () => {
+    const { run, env, log, step } = setup();
+    const passer = { x: 8, z: 3 };
+    let there = false, calls = 0, told = 0;
+    env.witnesses.witnessesAt = () => (there ? [passer] : []);
+    env.witnesses.makeWitnesses = () => { if (++calls === 3) there = true; }; // erst beim dritten Versuch kommt jemand vorbei
+    env.witnesses.question = (_w, _at, done) => { if (done) { there = false; told++; } };
+    run.officerKilled(0, 0);
+    step(ARRIVE_DELAY + 1);
+    for (let t = 0; t < DRIVE_LIMIT + 2 && run.taskForce.current?.phase === 'drive'; t++) step(1);
+    step(WORK_TIME * 0.8);
+    expect(calls).toBeGreaterThanOrEqual(3);
+    expect(told).toBe(1);
+    expect(run.taskForce.current?.asked ?? 0).toBe(1);
+    expect(log).toContain('FBI-SONDERKOMMISSION AM TATORT');
+  });
+
   it('schickt Kopfgeldjäger nur ohne Fahndung', () => {
     const { run, env, log, step, setStars } = setup();
     env.rnd = () => 0.2; // unter der Trefferchance

@@ -198,7 +198,7 @@ export function fence(m: Mesher, i: number) {
     m.rod([x0, H + 1.62, z], [x1, H + 1.62, z], 0.028, STEEL, 4);
     for (let k = 0; k <= 15; k++) m.rod([x0 + (w * k) / 15, H, z], [x0 + (w * k) / 15, H + 1.68, z], 0.035, STEEL_D, 5);
   }
-  if (i !== 6) for (const [a, b] of [[RAIL_Z - 21.2, z0 - 1.2], [z1 + 1.2, RAIL_Z + 21.2]]) m.box(bx + BLOCK / 2, H, (a + b) / 2, BLOCK - 6, 0.035, b - a, 0x587f45, KIND.grass); // Block 6: Stadtfluss
+  if (i !== 6) for (const [a, b] of [[RAIL_Z - 21.2, z0 - 1.2], [z1 + 1.2, RAIL_Z + 21.2]]) m.box(bx + BLOCK / 2, H, (a + b) / 2, BLOCK - 6, 0.035, b - a, 0x6d824a, KIND.grass); // Block 6: Stadtfluss
   m.box(xm, H + 0.02, RAIL_Z - 4.7, w, 0.16, 0.42, 0x9a978f, KIND.concrete);
   if (i % 2 === 0) { m.box(bx + 26, H, RAIL_Z - 5.0, 1.5, 1.35, 0.5, 0x8f969b); m.box(bx + 26, H + 1.35, RAIL_Z - 5.0, 1.6, 0.06, 0.6, 0x6b7177); m.box(bx + 26, H + 0.1, RAIL_Z - 4.745, 0.02, 1.15, 0.01, 0x565c61); }
   else { m.box(bx + 40, H, RAIL_Z - 3.1, 0.2, 0.75, 0.2, 0xe9e6dc, KIND.concrete); m.box(bx + 40, H + 0.75, RAIL_Z - 3.1, 0.22, 0.1, 0.22, 0x23262a); }

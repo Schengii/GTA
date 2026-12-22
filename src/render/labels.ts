@@ -18,12 +18,12 @@ export type LabelStyle = 'street' | 'number' | 'poster' | 'speed' | 'work' | 'cl
 export interface Label { x: number; y: number; z: number; /** Blickrichtung der Vorderseite (Normale = sin, cos) */ ry: number; w: number; h: number; text: string; style: LabelStyle; /** Kennung des Schildermasts (`Collider.sign`): verschwindet, wenn er umgefahren wird */ sign?: number }
 
 type AtlasName = 'wide' | 'sq' | 'shop' | 'guide';
-interface Atlas { cw: number; ch: number; cols: number; rows: number; canvas: HTMLCanvasElement | null; ctx: CanvasRenderingContext2D | null; tex: THREE.CanvasTexture | null; pool: CellPool }
+interface Atlas { cw: number; ch: number; cols: number; rows: number; canvas: HTMLCanvasElement | null; ctx: CanvasRenderingContext2D | null; tex: THREE.CanvasTexture | null; pool: CellPool; /** Neu gezeichnete, noch nicht hochgeladene Zellen. */ dirty: Set<number>; live: boolean }
 const ATLAS: Record<AtlasName, Atlas> = {
-  wide: { cw: 256, ch: 32, cols: 8, rows: 32, canvas: null, ctx: null, tex: null, pool: newPool(8 * 32) },
-  sq: { cw: 256, ch: 256, cols: 8, rows: 8, canvas: null, ctx: null, tex: null, pool: newPool(8 * 8) },
-  shop: { cw: 256, ch: 64, cols: 4, rows: 16, canvas: null, ctx: null, tex: null, pool: newPool(4 * 16) },
-  guide: { cw: 512, ch: 80, cols: 2, rows: 24, canvas: null, ctx: null, tex: null, pool: newPool(2 * 24) },
+  wide: { cw: 256, ch: 32, cols: 8, rows: 32, canvas: null, ctx: null, tex: null, pool: newPool(8 * 32), dirty: new Set(), live: false },
+  sq: { cw: 256, ch: 256, cols: 8, rows: 8, canvas: null, ctx: null, tex: null, pool: newPool(8 * 8), dirty: new Set(), live: false },
+  shop: { cw: 256, ch: 64, cols: 4, rows: 16, canvas: null, ctx: null, tex: null, pool: newPool(4 * 16), dirty: new Set(), live: false },
+  guide: { cw: 512, ch: 80, cols: 2, rows: 24, canvas: null, ctx: null, tex: null, pool: newPool(2 * 24), dirty: new Set(), live: false },
 };
 
 const atlasOf = (s: LabelStyle): AtlasName => (s === 'street' || s === 'number' || s === 'poster' ? 'wide' : s.startsWith('shop') ? 'shop' : s === 'guide' ? 'guide' : 'sq');
@@ -36,7 +36,7 @@ function ensure(a: Atlas) {
   if (a.canvas) return;
   a.canvas = document.createElement('canvas');
   a.canvas.width = a.cw * a.cols; a.canvas.height = a.ch * a.rows;
-  a.ctx = a.canvas.getContext('2d')!;
+  a.ctx = a.canvas.getContext('2d', { willReadFrequently: true })!; // im Hauptspeicher: Hochladen ohne Umweg über die Grafikkarte
   a.tex = new THREE.CanvasTexture(a.canvas);
   a.tex.colorSpace = THREE.SRGBColorSpace;
   a.tex.anisotropy = 4;
@@ -151,9 +151,26 @@ function cellFor(style: LabelStyle, text: string): [number, number, number, numb
       c.fillText(text, x + CW / 2, y + CH / 2 + 1, CW - 12);
     }
     c.restore();
-    a.tex!.needsUpdate = true;
+    a.dirty.add(idx);
   }
   return [(idx % a.cols) / a.cols, 1 - (Math.floor(idx / a.cols) + 1) / a.rows, 1 / a.cols, 1 / a.rows];
+}
+
+/** Je Bild vor dem Zeichnen: nur die neuen Zellen hochladen. Der ganze Atlas (bis 2048 × 2048) hielt das Bild sonst bei jedem neuen Schild rund 100 ms an. */
+export function flushLabels(renderer: Pick<THREE.WebGLRenderer, 'initTexture' | 'copyTextureToTexture'>) {
+  for (const a of Object.values(ATLAS)) {
+    if (!a.dirty.size) continue;
+    const tex = a.tex!, last = [...a.dirty].at(-1);
+    if (!a.live || a.dirty.size > 40) { tex.needsUpdate = true; renderer.initTexture(tex); a.live = true; a.dirty.clear(); continue; }
+    for (const idx of a.dirty) {
+      const x = (idx % a.cols) * a.cw, y = Math.floor(idx / a.cols) * a.ch;
+      const cell = { image: a.ctx!.getImageData(x, y, a.cw, a.ch) } as unknown as THREE.Texture;
+      tex.generateMipmaps = idx === last; // Verkleinerungen erst nach der letzten Zelle
+      renderer.copyTextureToTexture(cell, tex, null, new THREE.Vector2(x, a.canvas!.height - y - a.ch));
+    }
+    tex.generateMipmaps = true;
+    a.dirty.clear();
+  }
 }
 
 const matCache = new Map<string, THREE.MeshLambertMaterial>();

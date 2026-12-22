@@ -1,3 +1,4 @@
+import type { TerrainGrid } from './terrainGrid';
 import { addCrown } from './crowns';
 import { carveRail, clearRailTrees, railGround } from './rail';
 import { carveHub, clearHubBenches } from './hub';
@@ -43,6 +44,8 @@ export interface ChunkData {
   cx: number; cz: number;
   /** 'wild' = Gelände mit Landstraßen statt Stadtraster. */
   kind: 'city' | 'wild';
+  /** Nur vom Web Worker und nur im Umland: fertig gerechnetes Geländenetz. */
+  ground?: TerrainGrid;
   buildings: Box[];
   /** Oberstufen von Hochhäusern (Rücksprung); y = Unterkante. Keine eigene Kollision nötig (liegt im Grundriss). */
   towers: (Box & { y: number })[];

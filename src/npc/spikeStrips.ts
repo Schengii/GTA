@@ -13,8 +13,8 @@ export const SPIKE_LEN = 7.5, SPIKE_WIDTH = 0.5;
 export const SPIKE_MIN_SPEED = 8;
 
 export interface Thrower { x: number; z: number; y?: number }
-/** Streifenwagen, der ein Band vorbereiten soll, steht so weit (m) vor dem Spieler (entlang der Fahrtrichtung) und höchstens so weit seitlich. */
-export const SPIKE_CREW_MIN = 55, SPIKE_CREW_MAX = 190, SPIKE_CREW_SIDE = 40;
+/** Streifenwagen, der ein Band vorbereiten soll, steht so weit (m) vor dem Spieler (entlang der Fahrtrichtung) und höchstens so weit seitlich (auf derselben Straße, sonst trifft der Wurf nicht). */
+export const SPIKE_CREW_MIN = 55, SPIKE_CREW_MAX = 190, SPIKE_CREW_SIDE = 9;
 
 /**
  * Welcher Streifenwagen hält an und legt ein Band aus? Nur ab 4 Sternen, nach Ablauf der Pause und bei zügiger Fahrt. Gesucht wird ein Wagen

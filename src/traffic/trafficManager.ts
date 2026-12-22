@@ -2,6 +2,7 @@ import * as THREE from 'three';
 import { CELL, CHUNK_SIZE } from '../world/city';
 import { isCityChunk } from '../world/terrain';
 import { crossingAt } from '../world/rail';
+import { tramArc, tramComing } from '../world/tramRoute';
 import { BusService } from './busService';
 import { ZobTerminal, type ZobRun } from './zobTerminal';
 import { ZOB_ARC_X, ZOB_LANE_Z, ZOB_TAKE_X } from './zobPaths';
@@ -46,7 +47,7 @@ export function patrolPlan(night: number, hot: boolean): { chance: number; max: 
  */
 export function mustClear(v: { x: number; z: number }, d: { dx: number; dz: number }, e: { x: number; z: number; vx: number; vz: number; speed: number }): boolean {
   const dx = v.x - e.x, dz = v.z - e.z, dist = Math.hypot(dx, dz);
-  if (e.speed < 3 || dist > 45) return false;
+  if (e.speed < 3 || dist > Math.max(45, e.speed * 3)) return false; // schnelle Einsatzwagen hört man früher: sonst reicht die Zeit zum Ausweichen nicht
   const along = Math.abs(dx * d.dx + dz * d.dz), across = Math.abs(dx * d.dz - dz * d.dx);
   const closing = (e.vx * dx + e.vz * dz) / Math.max(1, dist);
   if (closing < 0.5 && dist > 9) return false;
@@ -187,6 +188,9 @@ export class TrafficManager {
       }
       // Weit genug vor der nächsten Kreuzung, damit der Bus an einer roten Ampel noch halten kann
       const p = loopPoint(line.loop, Math.max(0, m.s - Math.max(0, 40 - m.p.rest)));
+      if (p.rest > CELL - 14) continue; // noch in der Kreuzung davor (Querverkehr, Straßenbahn): gleich ist die Soll-Stelle dahinter
+      const rail = tramArc(p.x, p.z);
+      if (rail.d < 6 && tramComing(rail.s, 5, 20)) continue; // nie vor oder in eine Bahn setzen
       if (this.vehicles.some((v) => Math.hypot(v.x - p.x, v.z - p.z) < 22)) continue;
       if (roadClosure.at && (roadClosure.at(p.x, p.z) || roadClosure.at(p.next.x, p.next.z))) continue;
       const v = new Vehicle({ ...VEHICLE_SPECS[line.model], color: line.color }, p.x, p.z, p.heading);

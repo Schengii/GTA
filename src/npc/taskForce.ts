@@ -89,7 +89,12 @@ export interface TaskCase {
   witness: { x: number; z: number } | null;
   asked: number;
   askT: number;
+  /** Sekunden, bis der Befrager den nächsten Passanten anspricht, wenn gerade niemand wartet */
+  seekT: number;
 }
+
+/** So viele Zeugen befragt die Sonderkommission; wartet keiner (weggelaufen, keiner da), spricht sie alle `SEEK_GAP` s neue Passanten an. */
+const ASK_GOAL = 2, SEEK_GAP = 6;
 
 const markerGeo = new THREE.ConeGeometry(0.14, 0.3, 4);
 const markerMat = new THREE.MeshLambertMaterial({ color: 0xffd21f });
@@ -148,7 +153,7 @@ export function createTaskForce(env: TaskForceEnv) {
     if (cur) return;
     const props = new THREE.Group();
     env.scene.add(props);
-    cur = { x, z, y, phase: 'wait', t: 0, cars: [], crew: [], cordon: null, props, markers: 0, announced: false, bounty, witness: null, asked: 0, askT: 0 };
+    cur = { x, z, y, phase: 'wait', t: 0, cars: [], crew: [], cordon: null, props, markers: 0, announced: false, bounty, witness: null, asked: 0, askT: 0, seekT: SEEK_GAP };
   }
 
   /** Die Wagen rücken vom FBI-Hauptquartier aus (Kreuzung neben dem Block), nur ohne freie Ausfahrt am Tatort. */
@@ -258,7 +263,7 @@ export function createTaskForce(env: TaskForceEnv) {
       env.scene.add(h.group);
       c.crew.push({ h, role, hp: 120, downT: 0, car });
     });
-    env.witnesses.makeWitnesses(c.x, c.z, 2);
+    env.witnesses.makeWitnesses(c.x, c.z, ASK_GOAL);
     env.banner(c.bounty ? 'FBI-SONDERKOMMISSION AM TATORT' : 'FBI AM TATORT');
   }
 
@@ -286,6 +291,7 @@ export function createTaskForce(env: TaskForceEnv) {
       const near = env.witnesses.witnessesAt(c.x, c.z, 45);
       const w = c.witness && near.includes(c.witness) ? c.witness : near[0] ?? null;
       if (w !== c.witness) { c.witness = w; c.askT = 0; }
+      if (!w && c.asked < ASK_GOAL && (c.seekT -= dt) <= 0) { c.seekT = SEEK_GAP; env.witnesses.makeWitnesses(c.x, c.z, 1); }
       if (!w) { if (walk(m, c.x - 3, c.z + 3, c.x, c.z, dt)) { h.phone(false); h.animate(0, dt); } return; }
       const dx = h.group.position.x - w.x, dz = h.group.position.z - w.z, d = Math.hypot(dx, dz) || 1;
       if (!walk(m, w.x + (dx / d) * 1.1, w.z + (dz / d) * 1.1, w.x, w.z, dt)) return;
