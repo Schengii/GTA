@@ -1,4 +1,7 @@
 import { test, expect } from '@playwright/test';
+import { perfViewport } from './ciUrl';
+
+test.use({ viewport: perfViewport });
 
 /** Messung mit Budget: Drawcalls und Dreiecke je Ort nach echten Frames. Die Budgets liegen rund 25 % über dem Stand vom 2026-12-02 nach dem Grafik-Umbau (Stadt 391 / 407k, Stadtrand 263 / 437k, Wüste 65 / 86k; vorher 238k und 325k Dreiecke, mehr Details an Autos, Möbeln, Bäumen). Nach der Baum-Fernstufe: Stadt 405k, Stadtrand 425k. Headless nutzt Software-GL, die FPS werden nur ausgegeben, nicht geprüft. */
 const BUDGET: Record<string, { calls: number; tris: number }> = {
@@ -20,6 +23,7 @@ const BUDGET: Record<string, { calls: number; tris: number }> = {
 };
 
 test('Messung: update-Zeit und Renderlast', async ({ page }) => {
+  test.setTimeout(480_000); // zeichnet immer; ohne Grafikkarte (CI) reichen 120 s nicht
   await page.goto('/?seed=1');
   await page.waitForFunction(() => !!(window as any).__game);
   await page.evaluate(() => { const g = (window as any).__game; g.ui.start(); g.step(0.05); });
