@@ -6,7 +6,7 @@ const env = (globalThis as { process?: { env?: Record<string, string | undefined
 export default defineConfig({
   testDir: 'e2e',
   testMatch: '**/*.e2e.ts',
-  // Messläufe (kein Test) nur über npm run measure:dispatch und measure:traffic, sonst ausgeschlossen.
+  // Messläufe (kein Test) nur über npm run measure:dispatch, measure:traffic und measure:vehicles, sonst ausgeschlossen.
   testIgnore: env?.npm_lifecycle_event?.startsWith('measure:') ? [] : ['**/messung-*.e2e.ts'],
   timeout: 120_000, // Software-GL in der CI ist rund zehnmal langsamer als lokal
   workers: 1,

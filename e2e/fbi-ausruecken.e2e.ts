@@ -1,4 +1,5 @@
 import { expect, test } from '@playwright/test';
+import { logicUrl } from './ciUrl';
 import { BLOCK, CELL, FBI_BLOCK } from '../src/world/city';
 
 /** Sonderkommission: Die FBI-Wagen rücken sichtbar vom Vorplatz des Hauptquartiers durch das Tor zum Einsatzort aus. */
@@ -7,7 +8,7 @@ test('FBI-Wagen fahren vom Vorplatz durch das Tor zum Einsatzort', async ({ page
   const cx = FBI_BLOCK.i * CELL + BLOCK / 2, cz = FBI_BLOCK.j * CELL + BLOCK / 2;
   const errors: string[] = [];
   page.on('pageerror', (e) => errors.push(e.message));
-  await page.goto('/?seed=3&manual');
+  await page.goto(logicUrl('/?seed=3&manual'));
   await page.waitForFunction(() => !!(window as any).__game?.bounty);
   await page.evaluate(({ x, z }) => {
     const g = (window as any).__game;
