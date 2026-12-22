@@ -11,6 +11,7 @@ import { DEFAULT_SETTINGS, QUALITY, SETTINGS_KEY, changeSetting, parseSettings, 
 import { Vehicle, VEHICLE_SPECS, type VehicleSpec, collideVehicles, transitEvents } from './vehicles/vehicle';
 import './npc/figuresLoad';
 import './vehicles/carsLoad';
+import './world/treesLoad';
 import { createHuman, randomLook } from './npc/human';
 import { createCine } from './gameplay/cine';
 import { createStoryRun } from './gameplay/storyRun';

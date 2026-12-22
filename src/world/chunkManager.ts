@@ -1,14 +1,15 @@
-import { treeLook } from './treeLook';
+import { treeGeometry, treeAtlas } from './treeData';
+import { TREE_FORMS, treeLook } from './treeLook';
 import { districtAt, type District } from './names';
 import { nightUniform, powerUniform } from '../render/daynight';
 import * as THREE from 'three';
 import { type Crown, crownOf } from '../render/cameraClip';
 import { rampPush } from './rampSolid';
 import { BLOCK, CELL, CHUNK_SIZE, SIDEWALK_H, deckRampPush, generateChunk, wildReady, type Box, type ChunkData, type Collider, type PropShape, type Seat } from './city';
-import { PROP_SHAPES, propGlassMat, lampPostGeo, oldLampPostGeo, lampConeGeo, lampGlowGeo, signalHeadGeo, signalLensGeo, signalMastGeo, leafCrownGeo, pineCrownGeo, trunkGeo, leafCrownFarGeo, pineCrownFarGeo, trunkFarGeo } from './propShapes';
+import { PROP_SHAPES, propGlassMat, lampPostGeo, oldLampPostGeo, lampConeGeo, lampGlowGeo, signalHeadGeo, signalLensGeo, signalMastGeo } from './propShapes';
 import type { StationKind } from './civic';
 import { rayAabb, rayCylinder, type Ray } from '../combat/hitbox';
-import { makeLampConeMaterial, patchAsphaltMaterial, patchMarkingMaterial, patchPavingMaterial, patchBuildingMaterial, patchRoofBoxMaterial, patchGrassMaterial, patchSidewalkMaterial, patchTerrainMaterial, patchCrownMaterial, patchPropMaterial, makeSpillMaterial, patchTrimMaterial, patchDoorMaterial, SPILL_REACH } from '../render/materials';
+import { makeLampConeMaterial, patchAsphaltMaterial, patchMarkingMaterial, patchPavingMaterial, patchBuildingMaterial, patchRoofBoxMaterial, patchGrassMaterial, patchSidewalkMaterial, patchTerrainMaterial, patchTreeMaterial, patchBushMaterial, patchPropMaterial, makeSpillMaterial, patchTrimMaterial, patchDoorMaterial, SPILL_REACH } from '../render/materials';
 import { BRIDGE_HALF, TUNNEL_HALF, TUNNEL_X, TUNNEL_Z, bridgeNear, isCityChunk, terrainColor, terrainHeightExact, TERRAIN_N, tunnelGapCell } from './terrain';
 import type { Axis, Light, LensState } from '../traffic/signals';
 import { buildLabelMeshes } from '../render/labels';
@@ -60,10 +61,9 @@ function paintLamps() {
 export function setStreetPower(on: boolean) { streetPower = on; paintLamps(); }
 /** Nachtanteil 0..1 aus der Tageszeit (main.ts `applyAtmosphere`). */
 export function setLampNight(night: number) { if (Math.abs(night - lampNight) > 0.005) { lampNight = night; paintLamps(); } }
-const trunkMat = patchCrownMaterial(new THREE.MeshLambertMaterial({ color: 0x6b4a2f }), 'bark');
-const crownMat = patchCrownMaterial(new THREE.MeshLambertMaterial({ color: 0x356f3c }), 'pine');
-const roundCrownMat = patchCrownMaterial(new THREE.MeshLambertMaterial({ color: 0x4f9440 }), 'leaf');
-const bushMat = patchCrownMaterial(new THREE.MeshLambertMaterial(), 'bush');
+const treeMat = patchTreeMaterial(new THREE.MeshLambertMaterial({ map: treeAtlas }));
+const PINE_GREEN = new THREE.Color(0x46693f), LEAF_GREEN = new THREE.Color(0x628d42);
+const bushMat = patchBushMaterial(new THREE.MeshLambertMaterial());
 const propMat = patchPropMaterial(new THREE.MeshLambertMaterial());
 /** Straßenmöbel und Felsen wirkten bei Tageslicht zu dunkel (Lambert ohne Fassaden-Shader): Instanzfarbe aufhellen. */
 const PROP_BOOST = 1.9;
@@ -420,40 +420,23 @@ function buildChunk(data: ChunkData): LoadedChunk {
 
   // Bäume
   if (data.trees.length) {
-    const pines = data.trees.filter((t) => t.kind === 0);
-    const rounds = data.trees.filter((t) => t.kind === 1);
-    const tt = instanced(trunkGeo, trunkMat, data.trees.length, true);
-    const tc = instanced(pineCrownGeo, crownMat, Math.max(1, pines.length), true);
-    const tr = instanced(leafCrownGeo, roundCrownMat, Math.max(1, rounds.length), true);
-    tc.count = pines.length; tr.count = rounds.length;
-    const look = (t: ChunkData['trees'][0]) => treeLook(t.kind, hash01(t.z, t.x), data.kind === 'city'); // Baumart (`treeLook.ts`)
-    // Jeder Baum anders gedreht und etwas anders gewachsen (Hash der Lage, kein Zufallsstrom)
-    const place = (t: ChunkData['trees'][0]) => {
-      const a = hash01(t.x * 1.7, t.z * 0.9), b = hash01(t.z * 2.3, t.x * 1.3), l = look(t);
-      return mtx.compose(new THREE.Vector3(t.x, t.y ?? SIDEWALK_H, t.z), q.setFromAxisAngle(up, a * Math.PI * 2), new THREE.Vector3(t.s * l.w * (0.9 + 0.2 * b), t.s * l.h * (0.88 + 0.24 * a), t.s * l.w * (0.9 + 0.2 * (1 - b))));
-    };
-    data.trees.forEach((t, i) => { tt.setMatrixAt(i, place(t)); tt.setColorAt(i, col.setRGB(...look(t).bark)); });
-    pines.forEach((t, i) => {
-      place(t);
-      tc.setMatrixAt(i, mtx);
-      tc.setColorAt(i, col.setRGB(...look(t).crown));
-    });
-    rounds.forEach((t, i) => {
-      place(t);
-      tr.setMatrixAt(i, mtx);
-      tr.setColorAt(i, col.setRGB(...look(t).crown));
-    });
-    addDetail(tt); addDetail(tc); addDetail(tr);
-    // Fernstufe: dieselben Instanzen mit einfacheren Formen
-    const far = (near: THREE.InstancedMesh, geo: THREE.BufferGeometry) => {
-      const m = instanced(geo, near.material as THREE.Material, near.instanceMatrix.count, true);
-      m.count = near.count;
-      m.instanceMatrix.array.set(near.instanceMatrix.array);
-      if (near.instanceColor) m.instanceColor = new THREE.InstancedBufferAttribute((near.instanceColor.array as Float32Array).slice(), 3);
-      near.userData.lod = 0; m.userData.lod = 1;
-      addDetail(m);
-    };
-    far(tt, trunkFarGeo); far(tc, pineCrownFarGeo); far(tr, leafCrownFarGeo);
+    // Jeder Baum anders gedreht und etwas anders gewachsen (Hash der Lage, kein Zufallsstrom); Baumart aus `treeLook.ts`
+    const looks = data.trees.map((t) => treeLook(t.kind, hash01(t.z, t.x), data.kind === 'city'));
+    for (const form of TREE_FORMS) {
+      const list = data.trees.filter((_, i) => looks[i].form === form), looksOf = looks.filter((l) => l.form === form);
+      if (!list.length) continue;
+      for (const lod of [0, 1]) { // nahe Form und Fernstufe mit denselben Instanzen
+        const m = instanced(treeGeometry(form, lod === 1), treeMat, list.length, true);
+        m.userData.lod = lod;
+        list.forEach((t, i) => {
+          const a = hash01(t.x * 1.7, t.z * 0.9), b = hash01(t.z * 2.3, t.x * 1.3), l = looksOf[i];
+          mtx.compose(new THREE.Vector3(t.x, t.y ?? SIDEWALK_H, t.z), q.setFromAxisAngle(up, a * Math.PI * 2), new THREE.Vector3(t.s * l.w * (0.9 + 0.2 * b), t.s * l.h * (0.88 + 0.24 * a), t.s * l.w * (0.9 + 0.2 * (1 - b))));
+          m.setMatrixAt(i, mtx);
+          m.setColorAt(i, col.setRGB(...l.crown).multiply(t.kind === 0 ? PINE_GREEN : LEAF_GREEN));
+        });
+        addDetail(m);
+      }
+    }
     q.identity(); // weiter unten wieder ungedreht
   }
 

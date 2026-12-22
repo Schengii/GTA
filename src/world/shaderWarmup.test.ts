@@ -10,7 +10,7 @@ describe('Probestücke für das Vorübersetzen der Shader', () => {
     random.mockRestore();
     const keys = new Set<string>();
     sample.group.traverse((o) => { const m = (o as THREE.Mesh).material as THREE.Material | undefined; if (m && !Array.isArray(m)) keys.add(m.customProgramCacheKey()); });
-    for (const key of ['gta-paving-0', 'gta-paving-1', 'gta-paving-2', 'gta-terrain', 'gta-crown-leaf', 'gta-crown-pine', 'gta-crown-bark', 'gta-crown-bush']) expect([...keys], key).toContain(key);
+    for (const key of ['gta-paving-0', 'gta-paving-1', 'gta-paving-2', 'gta-terrain', 'gta-tree', 'gta-crown-bush']) expect([...keys], key).toContain(key);
     expect(() => sample.dispose()).not.toThrow();
   });
 });
