@@ -39,12 +39,23 @@ export class BusService {
     return v;
   }
 
-  /** Alle Haltestellen in den Chunks, die den Kurs überdecken. */
-  private stopsAround(L: BusLoop): RawStop[] {
-    const a = intersectionCenter(L.i0, L.j0), b = intersectionCenter(L.i0 + L.n, L.j0 + (L.h ?? L.n)), out: RawStop[] = [];
+  private chunksOf(L: BusLoop) {
+    const a = intersectionCenter(L.i0, L.j0), b = intersectionCenter(L.i0 + L.n, L.j0 + (L.h ?? L.n)), out: [number, number][] = [];
     for (let cx = Math.floor((a.x - 8) / CHUNK_SIZE); cx <= Math.floor((b.x + 8) / CHUNK_SIZE); cx++)
-      for (let cz = Math.floor((a.z - 8) / CHUNK_SIZE); cz <= Math.floor((b.z + 8) / CHUNK_SIZE); cz++) out.push(...this.chunkStops(cx, cz));
+      for (let cz = Math.floor((a.z - 8) / CHUNK_SIZE); cz <= Math.floor((b.z + 8) / CHUNK_SIZE); cz++) out.push([cx, cz]);
     return out;
+  }
+
+  /** Alle Haltestellen in den Chunks, die den Kurs überdecken. */
+  private stopsAround(L: BusLoop): RawStop[] { return this.chunksOf(L).flatMap(([cx, cz]) => this.chunkStops(cx, cz)); }
+
+  /** Schrittweise bauen: je Aufruf von `ensureNear` höchstens einen Chunk erzeugen (mehrere auf einmal hielten das Bild bis 250 ms an). */
+  private stepwise = false;
+  /** Fehlt für den Kurs noch ein Chunk, genau einen erzeugen und true liefern (der Kurs kommt dann bei einem späteren Aufruf dran). */
+  private prepare(L: BusLoop): boolean {
+    if (!this.stepwise) return false;
+    for (const [cx, cz] of this.chunksOf(L)) if (!this.chunkCache.has(`${cx},${cz}`)) { this.chunkStops(cx, cz); return true; }
+    return false;
   }
 
   private usedNos = new Set<string>();
@@ -62,12 +73,13 @@ export class BusService {
     return line;
   }
 
-  /** Eine fehlende Linie in der Nähe des Spielers bauen (höchstens eine je Aufruf, damit es keinen Ruckler gibt). */
-  ensureNear(px: number, pz: number): boolean {
+  /** Eine fehlende Linie in der Nähe des Spielers bauen (höchstens eine je Aufruf); `stepwise`: je Aufruf höchstens einen Chunk erzeugen. True = noch nicht fertig. */
+  ensureNear(px: number, pz: number, stepwise = false): boolean {
+    this.stepwise = stepwise;
     if (Math.hypot(px - HUB_CENTER.x, pz - HUB_CENTER.z) < HUB_REACH) {
       for (let k = 0; k < HUB_LOOPS.length; k++) {
         const h = HUB_LOOPS[k], L: BusLoop = { i0: h.i0, j0: h.j0, n: h.n, hub: true };
-        if (!this.lines.has(loopKey(L))) { this.add(L, { no: String(k + 1), color: h.color, model: h.bus }); return true; }
+        if (!this.lines.has(loopKey(L))) { if (this.prepare(L)) return true; this.add(L, { no: String(k + 1), color: h.color, model: h.bus }); return true; }
       }
     }
     // Ortslinien: drei um je einen Abschnitt versetzte Kachelungen aus 3x3-Rundkursen. Zusammen decken sie jeden Abschnitt in
@@ -81,6 +93,7 @@ export class BusService {
       const c = intersectionCenter(L.i0 + n / 2, L.j0 + n / 2);
       if (!isCityChunk(Math.floor(c.x / CHUNK_SIZE), Math.floor(c.z / CHUNK_SIZE))) continue;
       if (!loopDrivable(L)) { this.rejected.add(key); continue; }
+      if (this.prepare(L)) return true;
       const made = this.add(L, { no: this.freeNo(localLineNo(n, o, a, b)), color: LINE_COLORS[o % LINE_COLORS.length], model: 'bus' });
       if (made.stops.length < 2) { this.usedNos.delete(made.no); this.lines.delete(key); this.rejected.add(key); continue; }
       return true;
@@ -100,6 +113,7 @@ export class BusService {
       const c = intersectionCenter(L.i0 + w / 2, L.j0 + h / 2);
       if (!isCityChunk(Math.floor(c.x / CHUNK_SIZE), Math.floor(c.z / CHUNK_SIZE))) continue;
       if (!loopDrivable(L)) { this.rejected.add(key); continue; }
+      if (this.prepare(L)) return true;
       const stops = stopsOnLoop(L, this.stopsAround(L));
       if (stops.length < 2 || !stops.some((q) => ![...this.lines.values()].some((l) => stopIndex(l, q.x, q.z, q.dx, q.dz) >= 0))) { this.rejected.add(key); continue; }
       this.add(L, { no: this.freeNo(`9${(((a + ox) % 10) + 10) % 10}${(((b + oz) % 10) + 10) % 10}`), color: LINE_COLORS[(ox + oz) % LINE_COLORS.length], model: 'bus' });

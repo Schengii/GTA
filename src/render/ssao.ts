@@ -8,7 +8,7 @@ import { Pass, FullScreenQuad } from 'three/examples/jsm/postprocessing/Pass.js'
  * tiefenbewusst weichgezeichnet und mit dem Bild verrechnet. `ao = false`: nur Szene zeichnen.
  */
 export class SceneAOPass extends Pass {
-  private sceneRT: THREE.WebGLRenderTarget;
+  readonly sceneRT: THREE.WebGLRenderTarget;
   private aoRT: THREE.WebGLRenderTarget;
   private aoQuad: FullScreenQuad;
   private mixQuad: FullScreenQuad;
@@ -49,10 +49,13 @@ export class SceneAOPass extends Pass {
           return p.xyz / p.w;
         }
         float occlusion() {
-          vec3 p = viewPos(vUv);
+          // Mitte des vollen Pixels: vUv liegt in halber Auflösung genau auf der Grenze zweier Tiefenpixel, dort rundet jeder
+          // Grafikchip anders (Mitte und Nachbar trafen zeilenweise denselben Pixel: dunkle Linien quer über den Boden)
+          vec2 c0 = (floor(vUv / uTexel - 0.25) + 0.5) * uTexel;
+          vec3 p = viewPos(c0);
           // Normale aus den Nachbarn, je Achse die kleinere Differenz (sonst Ränder an Kanten)
-          vec3 l = p - viewPos(vUv - vec2(uTexel.x, 0.0)), r = viewPos(vUv + vec2(uTexel.x, 0.0)) - p;
-          vec3 b = p - viewPos(vUv - vec2(0.0, uTexel.y)), t = viewPos(vUv + vec2(0.0, uTexel.y)) - p;
+          vec3 l = p - viewPos(c0 - vec2(uTexel.x, 0.0)), r = viewPos(c0 + vec2(uTexel.x, 0.0)) - p;
+          vec3 b = p - viewPos(c0 - vec2(0.0, uTexel.y)), t = viewPos(c0 + vec2(0.0, uTexel.y)) - p;
           vec3 dx = abs(l.z) < abs(r.z) ? l : r, dy = abs(b.z) < abs(t.z) ? b : t;
           vec3 n = normalize(cross(dx, dy));
           float dist = -p.z;
@@ -130,7 +133,7 @@ export class SceneAOPass extends Pass {
           float sum = 0.0, wsum = 0.0;
           for (int i = 0; i < 4; i++) {
             vec2 o = tc + vec2(i == 0 || i == 2 ? -1.0 : 1.0, i < 2 ? -1.0 : 1.0) * uAoTexel;
-            float zs = lin(texture2D(tDepth, o).x);
+            float zs = lin(texture2D(tDepth, o + 0.25 * uAoTexel).x); // Pixelmitte statt Pixelgrenze
             float w = 1.0 / (0.02 + abs(zs - z0) / max(z0, 0.1) * 40.0);
             sum += texture2D(tAO, o).r * w; wsum += w;
           }

@@ -916,6 +916,9 @@ export class ChunkManager {
     }
   }
 
+  /** Erzeugte, noch nicht gebaute Daten des nächsten Chunks (im laufenden Spiel zwei Bilder je Chunk: erst Daten, dann Meshes). */
+  private drafted: ChunkData | null = null;
+
   update(px: number, pz: number, maxBuildsPerFrame = 1) {
     const ccx = Math.floor(px / CHUNK_SIZE);
     const ccz = Math.floor(pz / CHUNK_SIZE);
@@ -934,7 +937,10 @@ export class ChunkManager {
     for (const [key] of this.chunks) if (!wanted.has(key)) this.dropChunk(key);
     todo.sort((a, b) => Math.hypot(a[0] + 0.5 - px / CHUNK_SIZE, a[1] + 0.5 - pz / CHUNK_SIZE) - Math.hypot(b[0] + 0.5 - px / CHUNK_SIZE, b[1] + 0.5 - pz / CHUNK_SIZE));
     todo.slice(0, maxBuildsPerFrame).forEach(([cx, cz]) => {
-      const c = buildChunk(generateChunk(cx, cz));
+      const ready = this.drafted?.cx === cx && this.drafted.cz === cz ? this.drafted : null;
+      if (!ready && maxBuildsPerFrame === 1) { this.drafted = generateChunk(cx, cz); return; }
+      this.drafted = null;
+      const c = buildChunk(ready ?? generateChunk(cx, cz));
       c.ox = cx * CHUNK_SIZE; c.oz = cz * CHUNK_SIZE;
       this.gridAdd(c.colliders);
       this.colorLenses(c);
