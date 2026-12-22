@@ -1318,6 +1318,134 @@ def gull_wing(sx):
     return skins
 
 
+# ---------- Kampfpanzer ----------
+# Farben sind Faktoren auf die Lackfarbe (Weiß = Lack); den Tarnanstrich macht der Shader. L = 6,6, W = 3,2, Nase +z.
+TPAINT, TSHADE, TDARK, TTRACK, TRUBBER, TSTEEL, TGLASS = 0xffffff, 0xd2d2c8, 0x3a3a38, 0x2e2e2c, 0x262624, 0x8a8a84, 0x1a2630
+
+
+def prism(skin, a, b):
+    """Körper zwischen zwei gleich langen Ringen (z. B. Grundriss unten und oben)."""
+    mid = sum((Vector(p) for p in a + b), Vector()) / (len(a) + len(b))
+    for k in range(len(a)):
+        q = [a[k], a[(k + 1) % len(a)], b[(k + 1) % len(b)], b[k]]
+        skin.face(q, sum((Vector(p) for p in q), Vector()) / 4 - mid)
+    for ring in (a, b):
+        skin.face(ring, sum((Vector(p) for p in ring), Vector()) / len(ring) - mid)
+
+
+def tank_hull():
+    skins = {}
+    on = lambda m: skins.setdefault(m, Skin())
+    L, W, tw = 6.6, 3.2, 0.62
+    for sx in (-1, 1):
+        x = sx * (W / 2 - tw / 2)
+        # Kette als umlaufendes Band um Antriebs-, Lauf- und Leitrad
+        path = [(-2.55, 0.02), (2.5, 0.02)]
+        path += [(3.04 + 0.4 * math.cos(a), 0.56 + 0.4 * math.sin(a)) for a in [math.radians(d) for d in (-60, -30, 0, 30, 60, 90)]]
+        path += [(-3.1 + 0.46 * math.cos(a), 0.56 + 0.46 * math.sin(a)) for a in [math.radians(d) for d in (90, 120, 150, 180, 210, 240)]]
+        inner = [(z * 0.975, 0.52 + (y - 0.52) * 0.82) for z, y in path]
+        n = len(path)
+        for k in range(n):
+            j = (k + 1) % n
+            for loop, out in ((path, 1), (inner, -1)):
+                q = [(x - tw / 2, loop[k][1], loop[k][0]), (x + tw / 2, loop[k][1], loop[k][0]), (x + tw / 2, loop[j][1], loop[j][0]), (x - tw / 2, loop[j][1], loop[j][0])]
+                on(TTRACK).face(q, (0, (loop[k][1] + loop[j][1] - 1.04) * out, (loop[k][0] + loop[j][0]) / 4 * out))
+            for side in (-1, 1):
+                e = x + side * tw / 2
+                on(TTRACK).face([(e, path[k][1], path[k][0]), (e, path[j][1], path[j][0]), (e, inner[j][1], inner[j][0]), (e, inner[k][1], inner[k][0])], (side, 0, 0))
+            # Kettenglieder als Stege auf dem Band
+            dz, dy = path[j][0] - path[k][0], path[j][1] - path[k][1]
+            steps = max(1, int(math.hypot(dz, dy) / 0.44))
+            for i in range(steps):
+                t = (i + 0.5) / steps
+                # schlichter Steg (12 Dreiecke): gerundete Kästen würden die Wanne verdreifachen
+                c, u, v = Vector((x, path[k][1] + dy * t, path[k][0] + dz * t)), Vector((0, dy, dz)).normalized() * 0.055, Vector((0, dz, -dy)).normalized() * 0.025
+                prism(on(TDARK), *[[c + Vector((e * (tw / 2 + 0.02), 0, 0)) + u * f + v * g for f, g in ((-1, -1), (1, -1), (1, 1), (-1, 1))] for e in (-1, 1)])
+        for k in range(7):
+            z = -2.38 + k * 0.793
+            on(TRUBBER).tube([(x - 0.27, 0.45, z), (x - 0.2, 0.45, z), (x + 0.2, 0.45, z), (x + 0.27, 0.45, z)], lambda s: 0.3 if s in (0, 1) else 0.35, seg=10)
+            on(TSTEEL).tube([(x + sx * 0.25, 0.45, z), (x + sx * 0.3, 0.45, z)], 0.17, seg=8)
+            on(TDARK).tube([(x + sx * 0.29, 0.45, z), (x + sx * 0.33, 0.45, z)], 0.07, seg=6)
+        for z, y, r in ((-3.1, 0.58, 0.34), (3.04, 0.56, 0.3)):
+            on(TDARK).tube([(x - 0.28, y, z), (x + 0.28, y, z)], r, seg=10)
+            on(TSTEEL).tube([(x + sx * 0.27, y, z), (x + sx * 0.31, y, z)], r * 0.45, seg=10)
+        # Seitenschürzen in Platten, vorn abgeschrägt
+        for k in range(7):
+            z = -2.55 + k * 0.86
+            prism(on(TPAINT if k % 2 else TSHADE), [(sx * 1.58, 0.62, z - 0.415), (sx * 1.66, 0.62, z - 0.415), (sx * 1.66, 1.02, z - 0.415), (sx * 1.58, 1.02, z - 0.415)],
+                  [(sx * 1.58, 0.62 if k < 6 else 0.78, z + 0.415), (sx * 1.66, 0.62 if k < 6 else 0.78, z + 0.415), (sx * 1.66, 1.02, z + 0.415), (sx * 1.58, 1.02, z + 0.415)])
+        # Staukästen auf den Kettenabdeckungen
+        on(TSHADE).rbox((0.52, 0.3, 1.3), (sx * 1.3, 1.18, -1.2), 0.07)
+        on(TSHADE).rbox((0.52, 0.24, 0.9), (sx * 1.3, 1.15, 0.5), 0.06)
+        on(TDARK).tube([(sx * 1.3, 1.34, -1.6), (sx * 1.3, 1.34, -0.8)], 0.02, seg=6)
+    # Wanne mit schräger Bugplatte
+    profile = [(-2.77, 0.34), (2.5, 0.34), (3.3, 0.72), (2.38, 1.02), (-3.17, 1.02), (-3.3, 0.5)]
+    prism(on(TPAINT), [(-1.04, y, z) for z, y in profile], [(1.04, y, z) for z, y in profile])
+    for sx in (-1, 1):  # Kettenabdeckungen mit abgeknickter Spitze
+        prism(on(TSHADE), [(sx * 1.0, 0.97, -3.22), (sx * 1.66, 0.97, -3.22), (sx * 1.66, 0.97, 2.9), (sx * 1.0, 0.97, 2.9)],
+              [(sx * 1.0, 1.04, -3.22), (sx * 1.66, 1.04, -3.22), (sx * 1.66, 1.04, 2.9), (sx * 1.0, 1.04, 2.9)])
+        prism(on(TSHADE), [(sx * 1.06, 0.97, 2.9), (sx * 1.66, 0.97, 2.9), (sx * 1.66, 0.82, 3.3), (sx * 1.06, 0.82, 3.3)],
+              [(sx * 1.06, 1.04, 2.9), (sx * 1.66, 1.04, 2.9), (sx * 1.66, 0.88, 3.32), (sx * 1.06, 0.88, 3.32)])
+    on(TPAINT).rbox((2.18, 0.07, 4.9), (0, 1.055, -0.46), 0.025)
+    for k in range(7):
+        on(TDARK).rbox((1.6, 0.035, 0.09), (0, 1.095, -2.77 + k * 0.2), 0.012)
+    for sx in (-1, 1):
+        on(TDARK).tube([(sx * 0.77, 0.9, -3.2), (sx * 0.77, 0.9, -3.38)], 0.13, seg=12)  # Auspuff
+        on(TDARK).tube([(sx * 0.64, 0.5, 3.0), (sx * 0.64, 0.42, 3.22), (sx * 0.64, 0.55, 3.2)], 0.035, seg=6)  # Abschlepphaken
+        on(TDARK).rbox((0.34, 0.24, 0.07), (sx * 0.896, 0.98, 2.77), 0.02)  # Scheinwerferschutz
+    on(TSHADE).tube([(-0.51, 1.05, 1.98), (-0.51, 1.12, 1.98)], 0.3, seg=16)  # Fahrerluke
+    for k in (-1, 0, 1):
+        on(TGLASS).rbox((0.14, 0.08, 0.07), (-0.51 + k * 0.17, 1.12, 2.36), 0.015)
+    on(TDARK).tube([(-1.0, 0.9, 2.55), (0.0, 0.93, 2.6), (1.0, 0.9, 2.55)], 0.03, seg=6)  # Ersatzkettenhalter
+    for k in range(-3, 4):
+        on(TTRACK).rbox((0.22, 0.09, 0.2), (k * 0.27, 0.9, 2.66), 0.02, 0.3)
+    return skins
+
+
+def tank_turret():
+    """Ursprung am Drehpunkt, Unterkante y = 0; Rohrachse y = 0,4, Mündung z = 6,25."""
+    skins = {}
+    on = lambda m: skins.setdefault(m, Skin())
+    base = [(-1.2, -1.5), (1.2, -1.5), (1.34, 0.5), (0.5, 1.6), (-0.5, 1.6), (-1.34, 0.5)]
+    mid = [(-1.24, -1.52), (1.24, -1.52), (1.38, 0.48), (0.54, 1.66), (-0.54, 1.66), (-1.38, 0.48)]
+    top = [(-1.05, -1.42), (1.05, -1.42), (1.1, 0.35), (0.46, 1.25), (-0.46, 1.25), (-1.1, 0.35)]
+    at = lambda ring, y: [(x, y, z) for x, z in ring]
+    prism(on(TPAINT), at(base, 0.0), at(mid, 0.3))
+    prism(on(TPAINT), at(mid, 0.3), at(top, 0.78))
+    on(TSHADE).rbox((1.7, 0.05, 2.3), (0, 0.8, -0.2), 0.02)
+    on(TSHADE).rbox((2.0, 0.46, 0.7), (0, 0.32, -1.84), 0.08)  # Staukorb
+    for k in range(5):
+        on(TDARK).tube([(-1.0 + k * 0.5, 0.5, -2.22), (-1.0 + k * 0.5, 0.82, -2.22)], 0.025, seg=5)
+    on(TDARK).tube([(-1.04, 0.82, -1.6), (-1.0, 0.82, -2.22), (1.0, 0.82, -2.22), (1.04, 0.82, -1.6)], 0.025, seg=5)
+    on(TSHADE).rbox((0.8, 0.5, 0.5), (0, 0.4, 1.66), 0.14)  # Blende
+    gun = lambda color, pts, r, seg=14: on(color).tube([(0, 0.4, z) for z in pts], lambda s: r[round(s * (len(r) - 1))], seg=seg)
+    gun(TPAINT, (1.8, 2.1, 2.6), (0.19, 0.15, 0.12))
+    gun(TPAINT, (2.6, 6.0), (0.095, 0.085))
+    gun(TSHADE, (3.35, 3.45, 3.85, 3.95), (0.1, 0.15, 0.15, 0.095))  # Rauchabsauger
+    for k in range(3):
+        gun(TDARK, (2.75 + k * 1.3, 2.8 + k * 1.3), (0.115, 0.115))
+    gun(TDARK, (5.85, 5.95, 6.25), (0.1, 0.135, 0.125))  # Mündung
+    gun(0x111111, (6.25, 6.252), (0.07, 0.07), 10)
+    on(TSHADE).tube([(0.55, 0.78, -0.45), (0.55, 0.98, -0.45), (0.55, 1.06, -0.45)], lambda s: 0.42 if s == 0 else 0.37 if s < 0.9 else 0.24, seg=16)  # Kommandantenkuppel
+    for k in range(6):
+        a = k / 6 * TAU
+        on(TGLASS).rbox((0.13, 0.08, 0.08), (0.55 + math.sin(a) * 0.36, 0.93, -0.45 + math.cos(a) * 0.36), 0.015)
+    on(TSHADE).rbox((0.34, 0.36, 0.5), (0.72, 0.92, 0.45), 0.07)  # Richtschützenoptik
+    on(TGLASS).rbox((0.26, 0.2, 0.04), (0.72, 0.96, 0.71), 0.008)
+    on(TSHADE).tube([(-0.55, 0.78, -0.55), (-0.55, 0.86, -0.55)], 0.32, seg=14)  # Ladeschützenluke
+    on(TDARK).tube([(-0.55, 0.8, -0.2), (-0.55, 1.15, -0.2)], 0.05, seg=6)
+    on(TDARK).rbox((0.12, 0.14, 0.5), (-0.55, 1.18, -0.1), 0.03)  # MG
+    on(TDARK).tube([(-0.55, 1.19, 0.1), (-0.55, 1.19, 0.75)], 0.028, seg=8)
+    for sx in (-1, 1):
+        for row, col in ((0, 0), (0, 1), (1, 0), (1, 1)):  # Nebelwerfer
+            y, z = 0.42 + row * 0.15, 0.1 + col * 0.18
+            on(TDARK).tube([(sx * 1.22, y, z), (sx * 1.46, y + 0.08, z + 0.14)], 0.06, seg=8)
+        on(TDARK).tube([(sx * 0.9, 0.8, -1.35), (sx * 0.9, 2.82, -1.45)], 0.012, seg=4)  # Antennen
+        prism(on(TSHADE), [(sx * 0.62, 0.12, 1.55), (sx * 1.34, 0.12, 0.58), (sx * 1.4, 0.12, 0.66), (sx * 0.68, 0.12, 1.66)],
+              [(sx * 0.55, 0.62, 1.4), (sx * 1.22, 0.62, 0.52), (sx * 1.28, 0.62, 0.6), (sx * 0.62, 0.62, 1.5)])  # Zusatzpanzerung
+    return skins
+
+
 def scene():
     sc = bpy.data.scenes.get(SCENE) or bpy.data.scenes.new(SCENE)
     for o in list(sc.collection.all_objects):
@@ -1411,6 +1539,8 @@ def main():
         built.append((name, (meta, skins), style))
     built.append(('Rad', ({'plates': [], 'seat': [0, 0, 0, 0], 'sign': False}, wheel()), ''))
     for name, part in (('Zweiradrad', bike_wheel()), ('Motorrad', motorbike()), ('Roller', scooter()), ('Motorboot', boat())):
+        built.append((name, ({'plates': [], 'seat': [0, 0, 0, 0], 'sign': False}, part), ''))
+    for name, part in (('Panzer-wanne', tank_hull()), ('Panzer-turm', tank_turret())):
         built.append((name, ({'plates': [], 'seat': [0, 0, 0, 0], 'sign': False}, part), ''))
     # Flugzeuge: `plates` trägt die Lage der Propellernabe (y, z)
     for name, make_part, hub in (('Flug-high', cessna, 6.2), ('Flug-low', sport, 6.2), ('Flug-biplane', biplane, 5.5), ('Flug-ultra', ultralight, 4.65),
