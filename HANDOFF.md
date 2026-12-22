@@ -21,10 +21,10 @@ Polizei, FBI und Festnahme glaubwürdiger machen: Nagelband mit Ablauf, platte R
 - Sichtprüfung abgeschlossen: Kofferraumklappe öffnet sichtbar bis 1,15 rad (ca. 66°), FBI-Agent ist im Anzug mit heller Hemdfront und Brille erkennbar, Haftzelle und Entlassung zeigen den Spieler am plausiblen Ort. Ansichten: `test-results/durchlauf/nagelband-kofferraum.png`, `fbi-einsatz.png`, `haftszene-zelle.png`, `haftszene-entlassung.png`.
 - FBI-Hauptquartier hat einen Empfangsraum (nur Lagebesprechung am Schalter); darüber hinaus keine Etagen oder Aufträge.
 - FBI-Wagen rücken bei Nähe (≤ 130 m) vom Vorplatz aus und wieder ein (Phasen `out`, `in`). Schaut niemand zu (Wagen und Hauptquartier weit weg) oder dauert die Heimfahrt über 90 s, verschwinden sie wie bisher.
-- Beobachtet, nicht untersucht: Während eines FBI-Einsatzes bekam ein untätig vor dem Tor stehender Spieler nach etwa 40 bis 50 s einen Fahndungsstern (Seed 3, auch mit dem Stand vor dieser Arbeit).
+- Geprüft, kein Fehler: Ein Stern während eines FBI-Einsatzes kommt aus der Zeugenaussage (`onTestimony`, „Täterbeschreibung“). Einsätze entstehen nur nach Taten des Spielers; wer `taskForce.report` im Test ohne Tat aufruft, bekommt den Stern trotzdem.
 - Nagelband-Einsatz: Fehlt ein Streifenwagen 55 bis 190 m voraus, schickt `sendSpiker` nach 6 s einen auf 110 m (ab 4 Sternen, Spieler auf der Straße mit mindestens 8 m/s). Offen: Wagen erscheint auf freier Fahrbahn ohne Anfahrt; bei Abbiegen kann der Wurf ins Leere gehen.
-- GitHub-CI startet nicht (Ausgabenlimit); lokal `npm run check`.
-- `AGENTS.md` im Stamm ist unversioniert und nicht von dieser Arbeit.
+- GitHub-CI läuft wieder: Das Repo ist seit Dezember 2026 öffentlich, die Läufe sind kostenlos.
+- `AGENTS.md` im Stamm ist die Fassung von `CLAUDE.md` für Codex; Änderungen dort nachziehen.
 
 ## Nächster Schritt
 Den Nagelband-Einsatz in der echten Verfolgung beobachten (Abbiegen, Landstraße) als nächste Spielinhalte bewerten; die Kofferraum- und Haft-Szenen brauchen nach der Sichtprüfung keine Positionskorrektur.

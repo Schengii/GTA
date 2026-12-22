@@ -35,7 +35,7 @@ const coneMat = makeLampConeMaterial();
 const spillMat = makeSpillMaterial(), spillGeo = new THREE.PlaneGeometry(1, 1).rotateX(-Math.PI / 2);
 const buildingMat = patchBuildingMaterial(new THREE.MeshLambertMaterial());
 const sidewalkMat = patchSidewalkMaterial(new THREE.MeshLambertMaterial({ color: 0xa4a49f }));
-const asphaltMat = patchAsphaltMaterial(new THREE.MeshLambertMaterial({ color: 0x585c63 })); // vorher 0x3a3d42: fast schwarz, fünfmal dunkler als die Landstraßen
+export const asphaltMat = patchAsphaltMaterial(new THREE.MeshLambertMaterial({ color: 0x585c63 })); // vorher 0x3a3d42: fast schwarz, fünfmal dunkler als die Landstraßen
 const terrainMat = patchTerrainMaterial(new THREE.MeshLambertMaterial({ vertexColors: true }));
 const pavingMats = [
   patchPavingMaterial(new THREE.MeshLambertMaterial({ color: 0x77736c }), 0),
@@ -169,8 +169,8 @@ export const TREE_LOD_REACH = 75;
 const TREE_LOD_STEP = 25;
 
 /** Geländenetz eines Wildnis-Chunks: Höhen und Normalen aus der Höhenfunktion (nahtlos zu Nachbarn), Vertexfarben nach Gebiet. */
-function buildTerrainMesh(cx: number, cz: number): THREE.Mesh {
-  const N = TERRAIN_N, step = CHUNK_SIZE / N, x0 = cx * CHUNK_SIZE, z0 = cz * CHUNK_SIZE;
+export function buildTerrainMesh(cx: number, cz: number, N = TERRAIN_N): THREE.Mesh {
+  const step = CHUNK_SIZE / N, x0 = cx * CHUNK_SIZE, z0 = cz * CHUNK_SIZE;
   const W = N + 3; // Höhenraster mit je einem Rand für Normalen
   const hs = new Float32Array(W * W);
   for (let j = 0; j < W; j++) for (let i = 0; i < W; i++) hs[j * W + i] = terrainHeightExact(x0 + (i - 1) * step, z0 + (j - 1) * step);
@@ -206,6 +206,41 @@ function buildTerrainMesh(cx: number, cz: number): THREE.Mesh {
   return m;
 }
 
+// Läden mit eigener Tür (data.shops) behalten ihre eigene Front: dort keine Ladenzeile
+const ownShopOf = (data: Pick<ChunkData, 'shops'>) => (b: Box) => data.shops.some((s) => Math.abs(s.x - b.x) < b.w / 2 + 1.5 && Math.abs(s.z - b.z) < b.d / 2 + 1.5);
+/** Häuser und Stufentürme eines Stadt-Chunks (auch für die Fernstadt, `farCity.ts`). */
+export function buildingMesh(data: Pick<ChunkData, 'buildings' | 'towers' | 'shops'>): THREE.InstancedMesh {
+  const mtx = new THREE.Matrix4(), q = new THREE.Quaternion(), col = new THREE.Color();
+  const ownShop = ownShopOf(data);
+  // Gebäude und Stufentürme (gleiches Material, gemeinsames Fensterraster in Weltkoordinaten)
+  const bm = instanced(unitBox, buildingMat, data.buildings.length + data.towers.length, true);
+  data.buildings.forEach((b, i) => {
+    mtx.compose(new THREE.Vector3(b.x, b.row && !ownShop(b) ? SHOP_ROW_Y : b.y ?? SIDEWALK_H, b.z), q, new THREE.Vector3(b.w, b.h, b.d));
+    bm.setMatrixAt(i, mtx);
+    bm.setColorAt(i, col.setHex(b.color));
+  });
+  data.towers.forEach((t, k) => {
+    const i = data.buildings.length + k;
+    mtx.compose(new THREE.Vector3(t.x, t.y, t.z), q, new THREE.Vector3(t.w, t.h, t.d));
+    bm.setMatrixAt(i, mtx);
+    bm.setColorAt(i, col.setHex(t.color).multiplyScalar(0.92));
+  });
+  return bm;
+}
+/** Gehwegblöcke und Parkflächen eines Stadt-Chunks. */
+export function blockMeshes(data: Pick<ChunkData, 'blocks'>): [THREE.InstancedMesh, THREE.InstancedMesh] {
+  const mtx = new THREE.Matrix4(), q = new THREE.Quaternion();
+  const sm = instanced(unitBox, sidewalkMat, data.blocks.length);
+  const pm = instanced(unitBox, parkMat, data.blocks.length);
+  let si = 0, pi = 0;
+  for (const bl of data.blocks) {
+    mtx.compose(new THREE.Vector3(bl.x, 0, bl.z), q, new THREE.Vector3(BLOCK, SIDEWALK_H, BLOCK));
+    if (bl.park) pm.setMatrixAt(pi++, mtx); else { sm.setColorAt(si, PAVE_TINT[districtAt(bl.x, bl.z)]); sm.setMatrixAt(si++, mtx); }
+  }
+  sm.count = si; pm.count = pi;
+  return [sm, pm];
+}
+
 function buildChunk(data: ChunkData): LoadedChunk {
   const group = new THREE.Group();
   const extras: THREE.Mesh[] = [];
@@ -227,22 +262,8 @@ function buildChunk(data: ChunkData): LoadedChunk {
   /** Kleinteile (Schilder, Laternen, Bäume, Möbel, Markierungen): nur in der Nähe gezeichnet. */
   const addDetail = (m: THREE.InstancedMesh) => { m.userData.detail = true; meshes.push(m); }; // Datenhalter: gezeichnet werden die über alle Chunks verschmolzenen Meshes (ChunkManager.rebuildMerged)
 
-  // Gebäude und Stufentürme (gleiches Material, gemeinsames Fensterraster in Weltkoordinaten)
-  const bm = instanced(unitBox, buildingMat, data.buildings.length + data.towers.length, true);
-  // Läden mit eigener Tür (data.shops) behalten ihre eigene Front: dort keine Ladenzeile
-  const ownShop = (b: Box) => data.shops.some((s) => Math.abs(s.x - b.x) < b.w / 2 + 1.5 && Math.abs(s.z - b.z) < b.d / 2 + 1.5);
-  data.buildings.forEach((b, i) => {
-    mtx.compose(new THREE.Vector3(b.x, b.row && !ownShop(b) ? SHOP_ROW_Y : b.y ?? SIDEWALK_H, b.z), q, new THREE.Vector3(b.w, b.h, b.d));
-    bm.setMatrixAt(i, mtx);
-    bm.setColorAt(i, col.setHex(b.color));
-  });
-  data.towers.forEach((t, k) => {
-    const i = data.buildings.length + k;
-    mtx.compose(new THREE.Vector3(t.x, t.y, t.z), q, new THREE.Vector3(t.w, t.h, t.d));
-    bm.setMatrixAt(i, mtx);
-    bm.setColorAt(i, col.setHex(t.color).multiplyScalar(0.92));
-  });
-  add(bm);
+  const ownShop = ownShopOf(data);
+  add(buildingMesh(data));
   // Ladenlicht auf dem Gehweg (nur nachts sichtbar); Höhe des Hauses steckt in der y-Skalierung der flachen Fläche
   const rows = data.buildings.filter((b) => b.row && !ownShop(b)), lit = instanced(spillGeo, spillMat, rows.length);
   rows.forEach((b, i) => lit.setMatrixAt(i, mtx.compose(new THREE.Vector3(b.x, SHOP_ROW_Y + 0.06, b.z), q, new THREE.Vector3(b.w + 2 * SPILL_REACH, b.h, b.d + 2 * SPILL_REACH))));
@@ -362,15 +383,7 @@ function buildChunk(data: ChunkData): LoadedChunk {
   addDetail(zm);
 
   // Gehwege und Parks
-  const sm = instanced(unitBox, sidewalkMat, data.blocks.length);
-  const pm = instanced(unitBox, parkMat, data.blocks.length);
-  let si = 0, pi = 0;
-  for (const bl of data.blocks) {
-    mtx.compose(new THREE.Vector3(bl.x, 0, bl.z), q, new THREE.Vector3(BLOCK, SIDEWALK_H, BLOCK));
-    if (bl.park) pm.setMatrixAt(pi++, mtx); else { sm.setColorAt(si, PAVE_TINT[districtAt(bl.x, bl.z)]); sm.setMatrixAt(si++, mtx); }
-  }
-  sm.count = si; pm.count = pi;
-  add(sm); add(pm);
+  blockMeshes(data).forEach(add);
 
   // Straßenbeläge (Kopfsteinpflaster, Klinker, Beton) je Art ein Mesh
   for (const kind of [0, 1, 2] as const) {
@@ -597,6 +610,8 @@ export class ChunkManager {
   private lightX: LensState = 'red';
   private lightZ: LensState = 'green';
   constructor(private scene: THREE.Scene, private radius = 1) {}
+  /** Ist der Chunk (`cx,cz`) geladen? */
+  has(key: string) { return this.chunks.has(key); }
 
   /** Nächste Zapfsäule im Umkreis r (Standplatz daneben), oder null. */
   pumpNear(x: number, z: number, r: number) {

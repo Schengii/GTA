@@ -51,7 +51,17 @@ export interface AtmosphereEnv {
   aimHeadlight(v: Vehicle | null, night: number, rain: number): void;
   place(x: number, z: number, interior: boolean): void;
   clock(text: string): void;
+  /** Blick aus der Höhe 0..1: die Nebelgrenze rückt weit hinaus (`airLift`). */
+  lift?(): number;
 }
+
+/** Höhe über Grund, ab der die Sicht wächst, und ab der sie voll ist (m). */
+const LIFT_LOW = 25, LIFT_HIGH = 110;
+/** Sichtweite in voller Höhe als Vielfaches der Sichtweite am Boden (Fernebene, Himmel, Nebelgrenze). */
+const AIR_VIEW = 3.2;
+/** Blick aus der Höhe 0..1; schlechte Sicht (`murk`) hebt ihn auf. */
+export const airLift = (above: number, murk: number) => THREE.MathUtils.smoothstep(above, LIFT_LOW, LIFT_HIGH) * (1 - THREE.MathUtils.clamp(murk * 1.5, 0, 1));
+export const airView = (lift: number) => 1 + (AIR_VIEW - 1) * lift;
 
 export function createAtmosphere(env: AtmosphereEnv) {
   const { camera, scene, fog, sun, hemi, weather, lightning, skyUniforms, stars, vehicles, traffic, police, carLights, aimHeadlight } = env;
@@ -83,6 +93,8 @@ export function createAtmosphere(env: AtmosphereEnv) {
     roadConditions.grip = 1 - 0.38 * r - 0.22 * d; // Regen und Flugsand: rutschige Straße
     fog.near = (130 - 90 * r + biomeNow.near * (1 - r)) * viewScale;
     fog.far = (340 - 170 * r + biomeNow.far * (1 - r)) * viewScale;
+    const lift = env.lift?.() ?? 0;
+    if (lift > 0) { fog.near *= 1 + 0.9 * lift; fog.far *= airView(lift); }
     const mist = Math.max(0, 1 - Math.abs(timeOfDay - 0.28) / 0.06) * (1 - r); // Morgendunst kurz nach Sonnenaufgang
     fog.near *= 1 - 0.65 * mist; fog.far *= 1 - 0.45 * mist;
     if (f > 0) { fog.near = THREE.MathUtils.lerp(fog.near, 5, f); fog.far = THREE.MathUtils.lerp(fog.far, 105, Math.sqrt(f)); }

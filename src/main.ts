@@ -13,7 +13,7 @@ import { createHuman, randomLook } from './npc/human';
 import { createCine } from './gameplay/cine';
 import { createStoryRun } from './gameplay/storyRun';
 import { createMissionRun } from './gameplay/missionRun';
-import { createAtmosphere } from './render/atmosphere';
+import { airLift, airView, createAtmosphere } from './render/atmosphere';
 import { TaxiJob } from './gameplay/taxi';
 import { Bullets } from './combat/bullets';
 import { Grenades } from './combat/grenades';
@@ -467,11 +467,30 @@ function updateSandstorm(dt: number) {
   }
   sandstorm?.update(dt, interior ? 0 : dustNow, fog.color);
 }
+/** Ferne Stadt für den Blick aus der Luft (world/farCity.ts, beim ersten Aufstieg nachgeladen). */
+let farCity = null as import('./world/farCity').FarCity | null, farCityLoading = false;
+/** Blick aus der Höhe 0..1 und die daraus folgende Sichtweite als Faktor. */
+let viewLift = 0, viewDist = 1;
+/** Je Bild mit der endgültigen Kameralage: Fernebene, Himmel und Fernstadt der Höhe anpassen. */
+function updateAirView(builds = 1) {
+  viewLift = interior ? 0 : airLift(camera.position.y - terrainHeight(camera.position.x, camera.position.z), murk());
+  const dist = viewScale * airView(viewLift), near = flying ? 0.1 + 0.7 * viewLift : 0.1;
+  if (Math.abs(dist - viewDist) > 0.004 || Math.abs(near - camera.near) > 0.01 || (dist === viewScale && viewDist !== dist)) {
+    viewDist = dist;
+    camera.far = 450 * dist; camera.near = near; camera.updateProjectionMatrix();
+    sky.scale.setScalar(dist); stars.scale.setScalar(dist);
+  }
+  if (viewLift > 0 && !farCity && !farCityLoading) {
+    farCityLoading = true;
+    void retryLoad(() => import('./world/farCity')).then((m) => { farCity = new m.FarCity(scene, (key) => city.has(key)); }).catch(() => { farCityLoading = false; });
+  }
+  farCity?.update(camera.position.x, camera.position.z, viewLift > 0 ? fog.far : 0, builds);
+}
 function updateLandmarks() {
   const now = performance.now(), dt = Math.min((now - landmarkT) / 1000, 0.1);
   landmarkT = now;
-  umland?.update(state === 'playing' || state === 'menu' ? dt : 0, camera.position, { night: nightUniform.value, rain: murk(), fog: fog.color, view: viewScale }, !interior);
-  landmarks?.update(state === 'playing' || state === 'menu' ? dt : 0, camera.position, { night: nightUniform.value, rain: murk(), fog: fog.color, power: powerUniform.value, view: viewScale }, !interior);
+  umland?.update(state === 'playing' || state === 'menu' ? dt : 0, camera.position, { night: nightUniform.value, rain: murk(), fog: fog.color, view: viewDist }, !interior);
+  landmarks?.update(state === 'playing' || state === 'menu' ? dt : 0, camera.position, { night: nightUniform.value, rain: murk(), fog: fog.color, power: powerUniform.value, view: viewDist }, !interior);
 }
 /** E-Werk östlich der Stadt (gameplay/powerWiring.ts, nachgeladen). */
 let powerWorks = null as PowerWorks | null;
@@ -803,8 +822,7 @@ function applySettings() {
   renderer.setPixelRatio(pixelRatioFor(settings.quality, devicePixelRatio));
   if (sun.shadow.mapSize.x !== qp.shadowMap) { sun.shadow.mapSize.set(qp.shadowMap, qp.shadowMap); sun.shadow.map?.dispose(); sun.shadow.map = null; }
   viewScale = qp.view;
-  camera.far = 450 * viewScale; camera.updateProjectionMatrix();
-  sky.scale.setScalar(viewScale);
+  viewDist = 0; // Fernebene und Himmel setzt `updateAirView`
   city.treeReach = qp.treeReach;
   syncPostFx();
   const diff = DIFFICULTIES[settings.difficulty];
@@ -2452,7 +2470,7 @@ const placeEl = document.getElementById('place')!;
 const updatePlace = createPlaceLabel(placeEl);
 const atmosphere = createAtmosphere({
   timeOfDay: () => timeOfDay, dust: () => dustNow, interior: () => !!interior, tunnelLight: () => tunnelLight, driving: () => driving,
-  viewScale: () => viewScale, outfit: () => home.outfit, carDetail: () => carDetail, postFx: () => postFx,
+  viewScale: () => viewScale, lift: () => viewLift, outfit: () => home.outfit, carDetail: () => carDetail, postFx: () => postFx,
   camera, player, scene, fog, sun, hemi, weather, lightning, skyUniforms, stars, vehicles, traffic, police, carLights, aimHeadlight,
   place: updatePlace, clock: (t) => hud.clock(t),
 });
@@ -2999,6 +3017,8 @@ if (import.meta.env.DEV) void Promise.allSettled([wildReady, driveSkillReady, na
   /** Kamerawinkel setzen (Kamera sitzt bei yaw, blickt nach yaw + π), z. B. für freies Zielen aus dem Auto. */
   setYaw: (y: number) => { yaw = y; },
   carAiming,
+  /** Nach `look` aus der Höhe: Sichtweite und Fernstadt sofort herstellen; liefert den Stand der Fernstadt. */
+  airView: (builds = 0) => { updateAirView(builds); applyAtmosphere(); updateAirView(builds); return { lift: viewLift, far: camera.far, fog: fog.far, tiles: farCity?.tiles.size ?? 0, on: !!farCity?.group.visible }; },
   /** Bildschirmfotos mit `?manual`: Spieler beiseite, Kamera frei setzen (die Spielschleife bewegt sie dann nicht), Stadt um den Blickpunkt laden. */
   look: (cx: number, cy: number, cz: number, tx: number, ty: number, tz: number) => { player.position.set(cx + 40, groundHeight(cx + 40, cz + 40) + 0.1, cz + 40); player.visible = false; city.update(tx, tz, 20); camera.position.set(cx, cy, cz); camera.lookAt(tx, ty, tz); camera.updateMatrixWorld(); sky.position.copy(camera.position); bannerEl.style.display = 'none'; },
   stats,
@@ -3061,7 +3081,7 @@ function frame() {
        if (!manualTime) { const st = frameSteps(dt); for (let k = 0; k < fast; k++) for (let j = 0; j < st.n; j++) update(st.h); } } else frozenFrame(dt); // Y im Bus: Zeitraffer
   const seen = driving ?? player.position; crownFocus.value.set(seen.x, (driving ? driving.group.position.y : player.position.y) + 1.5, seen.z);
   if (!noRender) {
-    updateLandmarks(); city.cull(camera); renderer.info.reset(); // mehrere Durchgänge je Bild (Nachbearbeitung): Zähler selbst zurücksetzen
+    updateAirView(); updateLandmarks(); city.cull(camera); renderer.info.reset(); // mehrere Durchgänge je Bild (Nachbearbeitung): Zähler selbst zurücksetzen
     if (postFx) postFx.render(); else renderer.render(scene, camera);
     if (shotPending) saveScreenshot();
   }

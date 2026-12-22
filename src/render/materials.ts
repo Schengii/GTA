@@ -495,6 +495,8 @@ export function patchBuildingMaterial(mat: THREE.MeshLambertMaterial) {
         bool attic = y > top - 0.25 - (style == 0 ? 0.6 : 0.9);
         float d = length(cameraPosition - vWPos);
         float fade = smoothstep(110.0, 260.0, d), kn = 1.0 - fade;
+        // Fensterraster: verschwindet erst, wenn ein Pixel einen großen Teil von Achse oder Geschoss überdeckt (sonst Flimmern)
+        float foot = max((xf ? abs(pdx.z) + abs(pdy.z) : abs(pdx.x) + abs(pdy.x)) / bw, (abs(pdx.y) + abs(pdy.y)) / flH), wf = smoothstep(0.24, 0.55, foot);
         vec2 id = vec2(bayId + floor(fc * 3.1), row + floor(top));
         // Büros fassen drei Scheiben zu einem Raum zusammen (Licht und Einrichtung gelten je Raum)
         float hw = hash21((style == 0 && !shop ? vec2(floor(bayId / rg) + floor(fc * 3.1), id.y) : id) + floor(vBC.xz));
@@ -701,7 +703,7 @@ export function patchBuildingMaterial(mat: THREE.MeshLambertMaterial) {
           lit = awake ? lit || (hw > 0.68 && hw < 0.8) : lit && fract(hw * 59.0) < 0.3;
         }
         if (!front) wall = mix(wall, wall * 0.55, frame * kn);
-        float cover = mix(inner + frame * fade, style != 0 ? 0.32 : mech ? 0.0 : tk == 1 ? 0.8 : tk == 2 ? 0.5 : tk == 3 ? 0.45 : 0.75, fade);
+        float cover = mix(inner + frame * fade * (1.0 - wf), style != 0 ? 0.32 : mech ? 0.0 : tk == 1 ? 0.8 : tk == 2 ? 0.5 : tk == 3 ? 0.45 : 0.75, wf);
         diffuseColor.rgb = mix(wall, mix(glass * caveG, vec3(0.45, 0.52, 0.6), fade), clamp(cover, 0.0, 1.0) * 0.94);
         diffuseColor.rgb *= mix(1.0, 0.86, uWet);
         // Ladenzeile gewöhnlicher Häuser: Einheiten von rund 5 m mit Tür, Schaufenster samt Auslage und Namensschild (Maße in Metern)
@@ -891,18 +893,18 @@ export function patchBuildingMaterial(mat: THREE.MeshLambertMaterial) {
           gRefl = skyReflect(R) * amt;
           if (shopLit) { gGlow += room * cover * 1.15 * kn; gRefl += room * cover * 0.12 * (1.0 - uNight); } // Ladenlicht, tagsüber nur schwach
         }
-        // Ferne: einzelne Fenster wären kleiner als ein Pixel (Flimmern), daher gemitteltes Licht je Gebäude und Gruppe von drei Geschossen
-        if (fade > 0.0 && !corner && !attic && !mech) {
+        // Ferne: einzelne Fenster wären kleiner als ein Pixel (Flimmern), daher gemitteltes Licht je Gebäude, über die Geschosse nur leicht gestreut
+        if (wf > 0.0 && !corner && !attic && !mech) {
           float grp = hash21(vec2(floor(row / 3.0), floor(along / 9.0)) + floor(vBC.xz) * 0.13);
-          float share = (0.25 + 0.6 * grp) * (0.6 + 0.4 * seed);
-          vec3 warm = mix(vec3(1.0, 0.78, 0.5), vec3(0.85, 0.9, 1.0), step(0.7, hash21(vec2(seed, floor(row / 3.0)))));
-          gGlow += warm * share * fade * (shop ? 0.5 * (hourN > 22.5 ? 0.4 : 1.0) : 0.32 * (1.0 - 0.5 * smoothstep(22.0, 25.5, hourN)));
+          float share = (0.46 + 0.18 * grp) * (0.6 + 0.4 * seed);
+          vec3 warm = mix(vec3(1.0, 0.78, 0.5), vec3(0.85, 0.9, 1.0), step(0.7, hash21(vec2(seed, 3.0))));
+          gGlow += warm * share * wf * (shop ? 0.5 * (hourN > 22.5 ? 0.4 : 1.0) : 0.32 * (1.0 - 0.5 * smoothstep(22.0, 25.5, hourN)));
         }
         if (lit) { // Licht je Fenster: meist warmes Glühlicht, dazu kaltweiße LED, bläulicher Fernseher; Helligkeit gestreut
           float h2 = fract(hw * 53.7 + seed * 7.1), h3 = fract(hw * 91.3 + seed * 3.7);
           vec3 tint = h2 < 0.55 ? vec3(1.0, 0.78, 0.46) : h2 < 0.8 ? vec3(1.0, 0.93, 0.78) : h2 < 0.93 ? vec3(0.78, 0.87, 1.0) : vec3(0.5, 0.62, 1.0);
           if (shop) tint = vec3(1.0, 0.9, 0.7); // Schaufenster einheitlich hell
-          gGlow = tint * inner * kn * (shop ? 0.6 : 0.36 + 0.34 * h3);
+          gGlow = tint * inner * (1.0 - wf) * (shop ? 0.6 : 0.36 + 0.34 * h3);
           if (!shop) {
             gGlow *= mix(vec3(1.0), roomL * 1.05, nw);
             if (h2 >= 0.93) gGlow *= 0.7 + 0.5 * hash21(vec2(floor(uTime * 3.0), hw * 60.0)); // Fernseher flackert

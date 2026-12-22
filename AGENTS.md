@@ -1,0 +1,175 @@
+# AGENTS.md
+
+This file provides guidance to Codex (claude.ai/code) when working with code in this repository.
+
+## Befehle
+- `npm run dev` startet Vite (Standard-Port 5173), `npm run build` führt `tsc --noEmit` und danach den Vite-Build aus. Ein Typfehler bricht also den Build ab, auch in Testdateien (`tsconfig` umfasst `src`).
+- `npm run check` prüft alles (Typen für `src` und `e2e`, Tests, Build, Bundle-Budget); CI ruft genau das auf. `npm run size` (`scripts/bundle-size.mjs`): Bytes, die beim Start geladen werden (`index` und alle statisch eingebundenen Chunks, ohne Three.js), Budget 900 kB (2026-12-17 von 800 kB angehoben, Stand 2026-12-20: 848,2 kB). Nur `index-*.js` zu messen täuscht, weil Rolldown gemeinsame Module je nach Importen abspaltet.
+- `npm test` (Vitest, einmaliger Lauf), einzelne Datei: `npx vitest run src/gameplay/gameplay.test.ts`, einzelner Test: `npx vitest run -t "Teil des Testnamens"`.
+- Weitere Skripte: `npm run typecheck` (nur Typen, `src` und `e2e`), `npm run test:cov` (Coverage mit Mindestwert 75 % Zeilen, auch in der CI; Stand 2026-12-20: 77,2 % mit `main.ts`. Quellen in Tests nie per `import.meta.glob('?raw')` laden, sonst zählen sie mit 0 Zeilen, siehe `ui/escaping.test.ts`), `npm run docs:keys` (Tastenliste neu in README und Hilfe schreiben), `npm run measure:dispatch` (Feuerwehr-Messlauf, 192 Anfahrten, rund 6 Minuten, kein Test; Vergleichswerte in `e2e/messung-feuerwehr.e2e.ts`), `npm run e2e` (Playwright, braucht Chrome; startet immer einen eigenen Server auf 5199, einen laufenden nur mit `E2E_REUSE=1`; die CI meldet wackelige Szenarien aus `test-results/results.json`).
+- Es gibt keinen ESLint; die Prüfung übernimmt `tsc` mit `noUnusedLocals`, `noUnusedParameters`, `noFallthroughCasesInSwitch` (ein ungenutzter Import bricht den Build). Node ab 22.12 (`.nvmrc`, `engines`). Tests laufen in Node ohne DOM: Logikmodule dürfen kein `document`/`window` beim Import anfassen (Three.js-Objekte ohne Renderer sind ok, siehe `vehicle.test.ts`).
+- Plugin `glsl` in `vite.config.ts` entfernt im Build Kommentare, Einrückung, Leerzeichen, überflüssige Nullen und Umbrüche aus Shader-Vorlagen (`shrinkGlsl.test.ts` vergleicht alle Vorlagen vorher und nachher Baustein für Baustein) (`/* glsl */` oder `.replace('#include <…>', `…`)`); ein Kommentar mit `'` oder `}` bleibt stehen.
+- Der Produktions-Build setzt eine Content-Security-Policy (Plugin `csp` in `vite.config.ts`, nur `vite build`; `style-src 'unsafe-inline'` wegen der Inline-Styles). Externe Quellen brauchen dort eine Ausnahme.
+- Sprache im Projekt: Deutsch (Kommentare, UI-Texte, Commits).
+
+
+Ausführliche Beschreibung jedes Punkts: `docs/ARCHITEKTUR.md` (gleiche Überschriften). **Vor Änderungen an einem Bereich dort den passenden Absatz lesen** (Fallstricke: gemeinsame Shader-Zahlen, eigene Zufallsströme, Budgets, nachgeladene Module mit `import type`).
+
+## Architektur
+
+Alles läuft in `src/main.ts`: Es baut Renderer, Szene und Eingabe auf, hält den Spielzustand und ruft pro Frame `update(dt)` auf. Die Module darunter sind we…
+- **Welt** – `city.ts`, `render/materials.ts`
+- **Shader-Vorbereitung** – `main.ts`, `chunkManager.ts`
+- **Himmel und Spiegelungen** – `render/sky.ts`, `render/materials.ts`
+- **Licht und Farben** – `render/daynight.ts`, `render/toneCurve.ts`
+- **Fenster und Anbauten** – `scripts/fps-messung.mjs`
+- **Wahrzeichen** – `world/landmarkSpots.ts`, `world/landmarks.ts`
+- **Umland** – `world/umlandSpots.ts`, `world/umland.ts`
+- **Flugsicht und Fernstadt** – `world/farCity.ts`, `render/atmosphere.ts`
+- **Nebel und Sandsturm** – `main.ts`, `render/sandstorm.ts`
+- **Öffnungszeiten** – `chunkManager.ts`
+- **Stadtleben** – `gameplay/crowd.ts`, `e2e/rettung.e2e.ts`
+- **Grafikstufe** – `ui/settings.ts`, `main.ts`
+- **Menüs/Zustand** – `src/ui/menus.ts`, `main.ts`
+- **Kampf** – `weapons.ts`, `grenades.ts`
+- **Gelände** – `src/world/terrain.ts`, `wild.ts`
+- **Fahrzeuge** – `src/vehicles/vehicle.ts`, `vehicles/carBody.ts`
+- **Fahr-KI** – `traffic/trafficAI.ts`, `traffic/lanePath.ts`
+- **Zweirad-Sturz** – `vehicles/bikeFall.ts`, `main.ts`
+- **Verkehr und NPCs** – `signals.ts`, `pedGraph.ts`
+- **Immobilien** – `gameplay/home.ts`, `interior.ts`
+- **Fortschritt** – `gameplay/completion.ts`, `main.ts`
+- **Gameplay** – `progress.ts`, `health.ts`
+- **Bankraub** – `gameplay/bankHeist.ts`, `main.ts`
+- **Story-Engine** – `main.ts`, `gameplay/storyExec.ts`
+- **Läden/Interiors** – `gameplay/shops.ts`, `world/parking.ts`
+- **Große Karte** – `ui/bigMap.ts`, `gameplay/shopBuy.ts`
+- **UI** – `src/ui/minimap.ts`
+- **Audio/Effekte**
+- **Dachabschlüsse** – `world/crowns.ts`
+- **Brücken** – `world/overpassScene.ts`, `world/civic.ts`
+- **Rampen sind massiv** – `world/rampSolid.ts`, `city.ts`
+- **Ladenzeile** – `render/shopNames.ts`, `chunkManager.ts`
+- **Zielmarker** – `render/markerBeam.ts`
+- **Ladenlicht**
+- **Straßenbahn-Strecke** – `trains/tramTrack.ts`, `world/tramRoute.ts`
+- **Parkhaus und Fußgängerbrücke** – `world/deckDetail.ts`, `city.ts`
+- **Dächer und Sondergrundstücke** – `world/lotScene.ts`, `world/roofDetail.ts`
+- **Stadtfluss** – `world/river.ts`, `world/riverScene.ts`
+- **Landschaft** – `world/fields.ts`, `wild.ts`
+- **Props-Material**
+- **Strand** – `world/beach.ts`, `terrain.ts`
+- **Strandweg** – `world/beachPath.ts`
+- **Stunt-Rampen** – `world/ramps.ts`, `gameplay/stunts.ts`
+- **Kopfgeld** – `gameplay/bounty.ts`, `gameplay/bountyWiring.ts`
+- **Flieger abschießen** – `combat/airTarget.ts`, `main.ts`
+- **Treffbare Figuren** – `main.ts`, `npc/underWheels.ts`
+- **Flugzeug-Einsätze** – `gameplay/airMissions.ts`, `gameplay/airMissionWiring.ts`
+- **Straßenrennen** – `gameplay/race.ts`
+- **Schießstand** – `gameplay/shootingRange.ts`, `main.ts`
+- **Innenraum-Licht und Kundschaft** – `main.ts`, `world/interiorLayout.ts`
+- **Leben im Raum** – `interiorLayout.ts`
+- **Innenraum-Ablauf** – `gameplay/interiorActions.ts`, `main.ts`
+- **Zufallsereignisse** – `gameplay/streetEvents.ts`, `main.ts`
+- **Fahrkunst** – `gameplay/driveSkill.ts`, `main.ts`
+- **Einsatzfahrten** – `gameplay/duty.ts`, `main.ts`
+- **Päckchen** – `world/collectibles.ts`, `world/collectibleMesh.ts`
+- **Ringbahn** – `world/ringLine.ts`, `trains/ringTrain.ts`
+- **Buslinien und Fahrplan** – `traffic/busLines.ts`, `traffic/busService.ts`
+- **Busbahnhof in Betrieb** – `traffic/zobTerminal.ts`, `traffic/zobPaths.ts`
+- **Bahn** – `src/world/rail.ts`, `src/trains/train.ts`
+- **Ring-Abstecher zum Hauptbahnhof** – `world/ringSpur.ts`, `trains/ringTrain.ts`
+- **Bahn-Grafik** – `render/mesher.ts`, `world/railGeo.ts`
+- **Hinderniserkennung der Züge** – `trains/obstacles.ts`, `main.ts`
+- **E-Werk** – `world/powerPlant.ts`, `terrain.ts`
+
+- **Schilder-Atlas** – `render/atlasCells.ts`, `render/labels.ts`
+- **Regen unter Dächern** – `render/rainCover.ts`, `render/weather.ts`
+- **Fahrbahnpfeile am Stadtrand** – `world/roadMarks.ts`
+- **Nachgeladene Teile des Starts (D1)** – `world/wild.ts` (`setWildFill`), `ui/navRoute.ts`, `gameplay/driveSkill.ts`
+- **Skripte und CI** – `scripts/lib/browser.mjs`, `.github/workflows/ci.yml`
+## Einsätze, Wracks, Zerstörung
+
+- **Aus- und Einrücken** – `traffic/stationRuns.ts`
+- **Sichtbarkeit der zusammengelegten Meshes** – `main.ts`
+- **Großschadenslage** – `traffic/majorIncident.ts`, `traffic/closureDecor.ts`
+- **Großer Abschleppwagen** – `traffic/flatbedModel.ts`, `flatbedDims.ts`
+- **Rettungsdienst** – `traffic/medics.ts`, `main.ts`
+- **Wrack-Einsatz** – `traffic/rescue.ts`, `main.ts`
+- **Rettungshubschrauber** – `traffic/rescueHeli.ts`, `rescue.ts`
+- **Unfälle** – `npc/investigation.ts`, `npc/pedestrians.ts`
+- **Schaulustige** – `main.ts`
+- **Unfallort mit mehreren Opfern** – `e2e/unfallort.e2e.ts`
+- **Notruf-Wagen** – `traffic/dispatch.ts`, `traffic/autodrive.ts`
+- **Straßencharakter** – `city.ts`, `world/roadMarks.ts`
+- **Straßenmöbel-Formen** – `world/propShapes.ts`, `render/materials.ts`
+- **Zerbrechliches Straßenmöbel** – `gameplay/debris.ts`, `world/propFilter.ts`
+- **Autoklau und -verkauf** – `gameplay/ejected.ts`, `gameplay/carSale.ts`
+- **Begehbare Gebäude** – `gameplay/shops.ts`, `world/interior.ts`
+- **Navi** – `ui/navRoute.ts`, `ui/minimap.ts`
+- **Eisenbahn** – `trains/train.ts`, `main.ts`
+- **Tatortarbeit und Sperren-Deko** – `npc/investigationDesk.ts`, `npc/investigation.ts`
+- **Nachgeladene Nebensysteme** – `npc/helicopter.ts`, `npc/heliRules.ts`
+- **Nachgeladen** – `ui/gamepadDom.ts`, `traffic/dispatch.ts`
+- **Feuerwache begehbar** – `world/interior.ts`, `shopBuy.ts`
+- **Rettungswache begehbar** – `world/interior.ts`, `interiorLayout.ts`
+- **Bahnhofshalle begehbar** – `world/rail.ts`, `world/interior.ts`
+- **Krankenhaus** – `world/civic.ts`, `world/interior.ts`
+- **Flughafen** – `world/interior.ts`, `interiorLayout.ts`
+- **Läden Details** – `world/interior.ts`, `interiorLayout.ts`
+- **Gefängnis** – `world/civic.ts`, `world/interior.ts`
+- **Studio, Bibliothek, Kirche** – `gameplay/wellness.ts`
+- **Juwelier** – `gameplay/hiding.ts`, `gameplay/phone.ts`
+- **Figuren-Körper** – `npc/humanBody.ts`, `npc/umbrellas.ts`
+- **Figuren-Posen** – `npc/human.ts`, `main.ts`
+- **Militärfahrzeuge, Zweiräder, Boote** – `vehicles/militaryModel.ts`, `vehicles/riderModel.ts`
+- **Propellermaschinen** – `airport.ts`, `airfield.ts`
+- **Innenraum-Details** – `world/interiorDetails.ts`
+- **Bodenbeschriftung**
+- **Boden und Bäume** – `world/treeLook.ts`
+- **Straßenoptik** – `world/parkDesign.ts`, `civic.ts`
+- **Nachtlicht** – `world/nightSpots.ts`, `world/nightScene.ts`
+- **Innenhöfe** – `world/courtyards.ts`, `world/yardDetail.ts`
+- **Schilder und Absperrungen** – `render/trafficSigns.ts`, `render/labels.ts`
+- **Hochhausfassaden** – `scripts/grafik-bilder.mjs`
+- **HUD** – `ui/hud.ts`, `main.ts`
+- **Bildrate vergleichen** – `node scripts/fps-vergleich.mjs <Port alt> <Port neu>`
+
+## Ausgelagerte Teile von main.ts
+
+`gameplay/saveState.ts` (Zustand ↔ Spielstand, `snapshotToSave`/`saveToState`, mit Rundlauf-Test; Formatänderung: `SAVE_VERSION` in `gameplay/save.ts` erhöhe…
+Weitere Wiring-Module (Fabrik mit Env-Objekt aus Gettern/Rückrufen): `gameplay/dutyWiring.ts` (Einsatzfahrten), `vehicles/damageWiring.ts` (Fahrzeugschaden, …
+`gameplay/policeEvents.ts` (`createPoliceEvents`: Panzerbeschuss, Überfahren, Festnahme am Steuer und zu Fuß, `PoliceEventsEnv`), `gameplay/contacts.ts` (`co…
+**Controller:** `ui/gamepad.ts` (rein: `PAD_MAP` je Lage, `createPadDriver` löst dieselben logischen Tasten aus wie die Tastatur, `padAnalog`), `ui/gamepadDo…
+**Handy (Taste P):** `gameplay/phone.ts` (Seiten, `PhoneMenu`, `PhoneEnv`, rein und testbar; Startseite höchstens neun Einträge, nur Ziffern 1 bis 9), `ui/ph…
+Notruf-Details: Einsatzwagen kommen überall an Land hin (`dispatchableAt`; im Umland Start und Route aus `traffic/wildAccess.ts`), sind im Dienst robust (`MI…
+- **Überfälle** – `gameplay/holdup.ts`, `main.ts`
+- **Zeugen** – `main.ts`
+- **Polizeiwache begehbar** – `gameplay/doorAccess.ts`
+- **Marktstände** – `e2e/perf.e2e.ts`
+- **Laden-Überfall draußen** – `gameplay/robberyAftermath.ts`
+- **Stand-Überfall**
+- **Einsatzfahrten** – `traffic/netRoute.ts`, `world/network.ts`
+- **Dev-Schalter für Tests** – `src/devFlags.ts`
+- **E2E-Dateien** – `playwright.config.ts`
+- **Story-Durchlauf** – `e2e/story.e2e.ts`
+- **E2E für neue Funktionen** – `e2e/ueberfaelle.e2e.ts`
+- **Bautrupp** – `traffic/repairCrew.ts`
+- **Militär bei 5 Sternen** – `gameplay/flightWiring.ts`
+- **Panzer des Spielers** – `vehicles/tankModel.ts`, `combat/playerFire.ts`
+- **Unternehmen** – `gameplay/business.ts`, `gameplay/businessWiring.ts`
+- **Weitere Wiring-Module** – `combat/playerFire.ts`, `gameplay/flightWiring.ts`
+- **Militärbasis-Ausstattung** – `world/military.ts`, `world/siteDecor.ts`
+- **Gleiszaun und Bahnsteig-Ausstattung** – `world/railGeo.ts`, `trains/crossing.ts`
+- **Bahn-Feinschliff** – `train.ts`, `ringTrain.ts`
+
+## Testen im Browser
+- Im Dev-Modus gibt `main.ts` `window.__game` frei (u. a. `step(dt)`, `setTime`, `weather`, `story`, `side`, `shop`, `police`, `stats`, `wanted`, `info()`, `playerHuman` für Posen der Spielerfigur). Logik lässt sich mit `__game.step(0.05)` schnell simulieren, ohne auf Frames zu warten.
+- Synthetische Tastenevents (`KeyboardEvent`) steuern das Spiel, schalten aber kein Audio frei. Dafür ist ein echter Tastendruck nötig.
+- Der Spielstand liegt in localStorage (`gta-save-v1`) und wird per `beforeunload` überschrieben. Zum Zurücksetzen in Tests Umschalt+N (synthetisches Event mit `shiftKey: true`) statt `localStorage.clear()`.
+- F3 blendet FPS, Drawcalls und Dreiecke ein.
+- Bildschirmfotos: mit `?manual` setzt `__game.look(cx, cy, cz, tx, ty, tz)` die Kamera frei (nach dem letzten `step` aufrufen, `step` setzt sie zurück), `setTime(0.5)` = Mittag.
+
+## Stand
+Der frühere Umsetzungsplan `PLAN.md` liegt nur noch im Git-Verlauf (`git show 2fb27f3~1:PLAN.md`). Spieltest: `docs/SPIELTEST.md`, Änderungen: `CHANGELOG.md`.
+Alle Roadmap-Phasen (`docs/ROADMAP.md`) sind erledigt, ebenso die Wunschliste `docs/GTA Spielverbesserungen.txt` bis auf die in `HANDOFF.md` genannten Lücken. Offene Ideen und Test-Hinweise stehen in `HANDOFF.md`.

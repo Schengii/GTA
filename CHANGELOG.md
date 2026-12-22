@@ -1,6 +1,9 @@
 # Changelog
 
 ## [Unreleased]
+- Flugsicht: Ab 25 m über Grund wächst die Sichtweite, ab 110 m reicht sie über einen Kilometer statt 340 m. Dahinter stehen die ganze Stadt und das Umland in einfacher Form (`world/farCity.ts`, ein Web Worker rechnet die Stadt-Chunks). Am Boden, bei Regen, Nebel und Sandsturm bleibt die Sicht wie bisher.
+- Fassaden: Fensterraster und beleuchtete Fenster bleiben bis in die Ferne erhalten, statt ab 260 m zu Farbflecken zu verschmelzen; umgeblendet wird nach Pixelgröße.
+- Autohaus: Die Glasfront zeigt Rahmen, Raumtiefe und Spiegelung. Behoben: Auf der niedrigsten Grafikstufe lagen die Sterne hinter der Fernebene.
 - Nachtfahrbahn: Das Laternenlicht wird mit der Belagfarbe verrechnet, Korn, Risse und Flickstellen bleiben nachts sichtbar (vorher flache beige Fläche); keine Kacheln mehr in Pfützen bei Regen.
 - Schaufenster von Juwelier, Makler und Fitnessstudio sowie Glastüren zeigen Rahmen, einen Raum mit Tiefe und die Spiegelung des Himmels, abends bis 22 Uhr beleuchtet (`shopPane` in `render/materials.ts`, keine zusätzliche Geometrie).
 - Fassadenschilder von Einrichtungen haben feste Farben (`render/posterLook.ts`): Rettung und Feuerwehr rot, Krankenhaus blau, FBI dunkelblau mit Gold.
