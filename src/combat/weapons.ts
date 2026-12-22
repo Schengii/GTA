@@ -1,4 +1,5 @@
 /** Waffen, Munition und Nahkampf-Kombos (rein, ohne Three.js). */
+import { MOD_FIT, magWith, type ModId } from './mods';
 
 export type WeaponId = 'pistol' | 'revolver' | 'smg' | 'shotgun' | 'rifle' | 'sniper' | 'grenade' | 'autoshot' | 'dmr' | 'lmg' | 'rpg';
 /** Reihenfolge = Zifferntasten 1 bis 9 und 0 sowie Mausrad (die neueren Waffen hängen hinten, damit die alten Tasten bleiben). */
@@ -9,7 +10,7 @@ const GUN_PREFERENCE: WeaponId[] = ['pistol', 'revolver', 'smg', 'shotgun', 'rif
 export const CAR_WEAPONS: WeaponId[] = ['smg', 'revolver', 'pistol'];
 export const canDriveBy = (id: WeaponId) => CAR_WEAPONS.includes(id);
 
-export type ShotSound = 'pistol' | 'magnum' | 'smg' | 'shotgun' | 'rifle' | 'sniper' | 'boom';
+export type ShotSound = 'pistol' | 'magnum' | 'smg' | 'shotgun' | 'autoshot' | 'rifle' | 'dmr' | 'lmg' | 'sniper' | 'rocket' | 'silenced' | 'boom';
 
 export interface WeaponSpec {
   name: string;
@@ -41,17 +42,17 @@ export const WEAPONS: Record<WeaponId, WeaponSpec> = {
   rifle: { name: 'Sturmgewehr', damage: 34, cooldown: 0.12, spread: 0.015, speed: 130, life: 1.6, pellets: 1, mag: 30, reload: 1.8, maxTotal: 180, sound: 'rifle' },
   sniper: { name: 'Scharfschützengewehr', damage: 130, cooldown: 1.3, spread: 0.0015, speed: 230, life: 1.6, pellets: 1, mag: 5, reload: 2.6, maxTotal: 40, sound: 'sniper', scope: 30 },
   grenade: { name: 'Granate', damage: 120, cooldown: 0.9, spread: 0, speed: 0, life: 0, pellets: 1, mag: 1, reload: 0, maxTotal: 15, sound: 'boom' },
-  autoshot: { name: 'Kampfschrotflinte', damage: 11, cooldown: 0.34, spread: 0.085, speed: 85, life: 0.4, pellets: 8, mag: 10, reload: 2.8, maxTotal: 60, sound: 'shotgun' },
-  dmr: { name: 'Selbstladegewehr', damage: 70, cooldown: 0.42, spread: 0.004, speed: 190, life: 1.6, pellets: 1, mag: 10, reload: 2.2, maxTotal: 80, sound: 'rifle', scope: 14 },
-  rpg: { name: 'Raketenwerfer', damage: 300, cooldown: 1.4, spread: 0, speed: 60, life: 4, pellets: 1, mag: 1, reload: 2.6, maxTotal: 7, sound: 'boom' },
-  lmg: { name: 'Leichtes MG', damage: 26, cooldown: 0.08, spread: 0.035, speed: 125, life: 1.5, pellets: 1, mag: 75, reload: 3.6, maxTotal: 375, sound: 'rifle' },
+  autoshot: { name: 'Kampfschrotflinte', damage: 11, cooldown: 0.34, spread: 0.085, speed: 85, life: 0.4, pellets: 8, mag: 10, reload: 2.8, maxTotal: 60, sound: 'autoshot' },
+  dmr: { name: 'Selbstladegewehr', damage: 70, cooldown: 0.42, spread: 0.004, speed: 190, life: 1.6, pellets: 1, mag: 10, reload: 2.2, maxTotal: 80, sound: 'dmr', scope: 14 },
+  rpg: { name: 'Raketenwerfer', damage: 300, cooldown: 1.4, spread: 0, speed: 60, life: 4, pellets: 1, mag: 1, reload: 2.6, maxTotal: 7, sound: 'rocket' },
+  lmg: { name: 'Leichtes MG', damage: 26, cooldown: 0.08, spread: 0.035, speed: 125, life: 1.5, pellets: 1, mag: 75, reload: 3.6, maxTotal: 375, sound: 'lmg' },
 };
 
 /** Kugeln im Munitionspaket je Waffe (Taste "Munition" im Waffenladen). */
 export const AMMO_PACK: Record<WeaponId, number> = { pistol: 36, revolver: 18, smg: 90, shotgun: 16, rifle: 60, sniper: 10, grenade: 0, autoshot: 20, dmr: 20, lmg: 150, rpg: 2 };
 
 export interface Ammo { mag: number; reserve: number }
-export interface WeaponSave { owned: WeaponId[]; ammo: Partial<Record<WeaponId, [number, number]>>; bat: boolean }
+export interface WeaponSave { owned: WeaponId[]; ammo: Partial<Record<WeaponId, [number, number]>>; bat: boolean; /** Aufsätze je Waffe (fehlt in alten Spielständen). */ mods?: Partial<Record<WeaponId, ModId[]>> }
 
 /** Ergebnis eines Abzugs. */
 export type Shot = { id: WeaponId; spec: WeaponSpec } | { empty: true };
@@ -66,6 +67,18 @@ export class Loadout {
   bat = false;
   cooldown = 0;
   reloadT = 0;
+  /** Gekaufte Aufsätze je Waffe; sie bleiben an der Waffe, auch wenn sie im Lager liegt. */
+  mods: Partial<Record<WeaponId, ModId[]>> = {};
+
+  hasMod(id: WeaponId, mod: ModId) { return !!this.mods[id]?.includes(mod); }
+  /** Aufsatz montieren; false, wenn er nicht passt oder schon dran ist. */
+  addMod(id: WeaponId, mod: ModId): boolean {
+    if (!MOD_FIT[id].includes(mod) || this.hasMod(id, mod)) return false;
+    (this.mods[id] ??= []).push(mod);
+    return true;
+  }
+  /** Schuss je Magazin mit Aufsatz. */
+  magSize(id: WeaponId = this.current) { return magWith(id, this.hasMod(id, 'mag')); }
 
   get spec() { return WEAPONS[this.current]; }
   get reloading() { return this.reloadT > 0; }
@@ -92,7 +105,8 @@ export class Loadout {
     const s = WEAPONS[id];
     if (id === 'grenade') { this.ammo.grenade.reserve = Math.min(s.maxTotal, this.ammo.grenade.reserve + count); return; }
     const a = this.ammo[id];
-    if (a.mag === 0 && a.reserve === 0) { a.mag = s.mag; a.reserve = Math.min(s.maxTotal - s.mag, count || AMMO_PACK[id]); }
+    const size = this.magSize(id);
+    if (a.mag === 0 && a.reserve === 0) { a.mag = size; a.reserve = Math.min(s.maxTotal - size, count || AMMO_PACK[id]); }
   }
 
   /** Munition auffüllen; false, wenn nichts mehr hineinpasst. */
@@ -123,7 +137,7 @@ export class Loadout {
   /** Magazin wechseln (X oder automatisch bei leerem Magazin). */
   reload(): boolean {
     const id = this.current, a = this.ammo[id], s = WEAPONS[id];
-    if (id === 'grenade' || this.reloadT > 0 || a.mag >= s.mag || a.reserve <= 0) return false;
+    if (id === 'grenade' || this.reloadT > 0 || a.mag >= this.magSize(id) || a.reserve <= 0) return false;
     this.reloadT = s.reload;
     return true;
   }
@@ -160,8 +174,8 @@ export class Loadout {
     this.reloadT -= dt;
     if (this.reloadT <= 0) {
       this.reloadT = 0;
-      const a = this.ammo[this.current], s = this.spec;
-      const take = Math.min(s.mag - a.mag, a.reserve);
+      const a = this.ammo[this.current];
+      const take = Math.min(this.magSize() - a.mag, a.reserve);
       a.mag += take; a.reserve -= take;
     }
   }
@@ -177,7 +191,7 @@ export class Loadout {
   /** Festnahme: Die Polizei zieht alle Waffen ein, es bleibt die Pistole mit einem Magazin (Schläger bleibt). Gibt die Zahl der eingezogenen Waffen zurück. */
   confiscate(): number {
     let n = 0;
-    for (const id of WEAPON_IDS) if (id !== 'pistol' && this.owned.has(id)) { this.owned.delete(id); this.ammo[id] = { mag: 0, reserve: 0 }; n++; }
+    for (const id of WEAPON_IDS) if (id !== 'pistol' && this.owned.has(id)) { this.owned.delete(id); this.ammo[id] = { mag: 0, reserve: 0 }; delete this.mods[id]; n++; }
     this.owned.add('pistol');
     this.ammo.pistol = { mag: WEAPONS.pistol.mag, reserve: 0 };
     this.current = 'pistol'; this.reloadT = 0;
@@ -187,7 +201,7 @@ export class Loadout {
   toJSON(): WeaponSave {
     const ammo: WeaponSave['ammo'] = {};
     for (const id of WEAPON_IDS) if (this.owned.has(id)) ammo[id] = [this.ammo[id].mag, this.ammo[id].reserve];
-    return { owned: [...this.owned], ammo, bat: this.bat };
+    return { owned: [...this.owned], ammo, bat: this.bat, ...(Object.keys(this.mods).length ? { mods: this.mods } : {}) };
   }
 
   /** Lädt gespeicherte Daten; ungültige Einträge werden ignoriert, die Pistole bleibt immer im Besitz. */
@@ -195,13 +209,14 @@ export class Loadout {
     const l = new Loadout();
     const o = (d ?? {}) as Partial<WeaponSave>;
     if (Array.isArray(o.owned)) for (const id of o.owned) if (WEAPON_IDS.includes(id)) l.owned.add(id);
+    if (o.mods && typeof o.mods === 'object') for (const id of WEAPON_IDS) { const m = o.mods[id]; if (Array.isArray(m)) for (const k of m) l.addMod(id, k); } // vor der Munition: das Magazin bestimmt die Grenze
     for (const id of WEAPON_IDS) {
       const e = o.ammo?.[id];
       if (!e || !Array.isArray(e) || !l.owned.has(id)) continue;
       const mag = Number(e[0]), reserve = Number(e[1]);
       if (!Number.isFinite(mag) || !Number.isFinite(reserve)) continue;
       const s = WEAPONS[id];
-      l.ammo[id] = { mag: Math.max(0, Math.min(s.mag, Math.floor(mag))), reserve: Math.max(0, Math.min(s.maxTotal, Math.floor(reserve))) };
+      l.ammo[id] = { mag: Math.max(0, Math.min(l.magSize(id), Math.floor(mag))), reserve: Math.max(0, Math.min(s.maxTotal, Math.floor(reserve))) };
     }
     l.bat = o.bat === true;
     return l;

@@ -39,6 +39,7 @@ export class WreckPose {
     this.end = hookedEnd(w, flip);
     const g = w.group;
     g.rotation.order = 'YXZ';
+    if (w.tumble) { w.upright(); g.rotation.z = 0; } // lag auf dem Dach
     this.y0 = g.position.y; this.rx0 = g.rotation.x; this.rz0 = g.rotation.z;
     for (const m of w.soot) if (m.parent === g) { if (g.parent && g.parent.type === 'Scene') g.parent.attach(m); else m.removeFromParent(); }
   }

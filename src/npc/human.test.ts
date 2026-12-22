@@ -1,6 +1,6 @@
 import { describe, it, expect } from 'vitest';
 import * as THREE from 'three';
-import { createHuman, randomLook, strollLook, uniformTraits, type HumanOpts } from './human';
+import { PISTOL_POSE, createHuman, randomLook, strollLook, uniformTraits, type HumanOpts } from './human';
 import { BODY, BONE } from './humanBody';
 import { AIM_POSES, weaponMesh } from '../combat/models';
 
@@ -88,12 +88,12 @@ describe('Figur: Nachladen', () => {
     const armR = piv[1];
     h.setAim(true);
     h.animate(0, 0.016);
-    expect(armR.rotation.x).toBeCloseTo(-1.45, 2); // zielt
+    expect(armR.rotation.x).toBeCloseTo(PISTOL_POSE.armR[0], 2); // zielt
     h.reload(0.5); h.animate(0, 0.016);
     expect(armR.rotation.x).toBeGreaterThan(-1.3); // Waffe unten vor der Brust, nicht mehr im Anschlag
     expect(piv[0].rotation.x).toBeLessThan(-1); // linke Hand greift zur Waffe
     h.reload(0); h.animate(0, 0.016);
-    expect(armR.rotation.x).toBeCloseTo(-1.45, 2); // wieder angelegt
+    expect(armR.rotation.x).toBeCloseTo(PISTOL_POSE.armR[0], 2); // wieder angelegt
   });
   it('Zusammenbruch: nach fall(1) liegen alle Gelenke flach am Boden, kein Bein ragt hoch; fall(0) steht wieder', () => {
     const h = createHuman({ shirt: 0x2f6fb5, pants: 0x223355, skin: 0xf0c8a0 });

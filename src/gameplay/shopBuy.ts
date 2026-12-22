@@ -4,6 +4,8 @@ import { TUNE_KEYS } from './tuning';
 import { FLEET_KINDS, MIL_FLEET } from './fleet';
 import { restyled } from './barber';
 import { CHARGES_PACK, SMOKES_PACK } from './gear';
+import { MOD_FIT, MOD_IDS, MOD_NAMES } from '../combat/mods';
+import { WEAPONS } from '../combat/weapons';
 import { DEALER_STOCK, MAX_OWNED, REALTOR_STOCK, SHOPS, type BuyResult, type ShopCtx, type ShopKind } from './shops';
 
 /** Kauft Artikel `index` im Laden `kind`. Prüft zuerst, ob der Kauf sinnvoll ist, erst dann wird gezahlt. */
@@ -309,6 +311,18 @@ export function buy(kind: ShopKind, index: number, ctx: ShopCtx): BuyResult {
       if (!lo.addAmmoAll()) return { ok: false, msg: 'Deine Taschen sind voll.' };
       pay();
       return { ok: true, msg: 'Munition aufgefüllt.' };
+    }
+    if (index === 15) {
+      lo.cycle(1); // Aufsätze gibt es für die Waffe in der Hand
+      return { ok: true, msg: `${WEAPONS[lo.current].name} liegt auf dem Tresen.` };
+    }
+    if (index >= 12) {
+      const mod = MOD_IDS[index - 12], id = lo.current, name = WEAPONS[id].name;
+      if (!MOD_FIT[id].includes(mod)) return { ok: false, msg: `${MOD_NAMES[mod]}: passt nicht auf ${name}.` };
+      if (lo.hasMod(id, mod)) return { ok: false, msg: `${name}: ${MOD_NAMES[mod]} ist schon montiert.` };
+      pay(); lo.addMod(id, mod);
+      const msgs = { silencer: 'Schüsse hört nur noch, wer ganz nah ist.', scope: 'Beim Zielen näher dran und genauer.', mag: `${lo.magSize(id)} Schuss je Magazin.` } as const;
+      return { ok: true, msg: `${name}: ${msgs[mod]}` };
     }
     if (index >= 8) {
       const id = (['revolver', 'sniper', 'autoshot', 'dmr'] as const)[index - 8];

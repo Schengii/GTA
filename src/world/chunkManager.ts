@@ -730,6 +730,9 @@ export interface Smashed {
 /** Näher als das (m) wird nicht auf den Hintergrund gewartet: Der Spieler stünde sonst im Leeren. */
 const FEED_GAP = 60;
 
+/** Treffer eines Strahls: Abstand, Art und bei Hauswänden der Quader. */
+export interface RayHit { t: number; kind: 'building' | 'prop'; wall?: { x: number; z: number; w: number; d: number; y?: number; h: number } }
+
 export class ChunkManager {
   private chunks = new Map<string, LoadedChunk>();
   /** Raster (16 m) über alle geladenen Kreishindernisse: Abfragen prüfen nur Zellen in der Nähe statt tausender Kreise. */
@@ -1434,9 +1437,10 @@ export class ChunkManager {
    * Strahl gegen Gebäude, Stufentürme und runde Hindernisse. Gibt den kleinsten Abstand t (<= maxT) und die Art zurück.
    * Der Boden (y = 0) wird nicht geprüft.
    */
-  rayHit(r: Ray, maxT: number, only?: 'building'): { t: number; kind: 'building' | 'prop' } | null {
-    let best: { t: number; kind: 'building' | 'prop' } | null = null;
-    const upd = (t: number | null, kind: 'building' | 'prop') => { if (t !== null && (!best || t < best.t)) best = { t, kind }; };
+  /** Mit `wall` steht bei einer Hauswand der getroffene Quader dabei (Ausrichtung eines Einschusslochs). */
+  rayHit(r: Ray, maxT: number, only?: 'building'): RayHit | null {
+    let best: RayHit | null = null;
+    const upd = (t: number | null, kind: 'building' | 'prop', wall?: RayHit['wall']) => { if (t !== null && (!best || t < best.t)) best = { t, kind, wall }; };
     // Grobe Vorauswahl: Strahlsegment gegen Kreis um das Objekt
     const ex = r.ox + r.dx * maxT, ez = r.oz + r.dz * maxT;
     const segNear = (x: number, z: number, rad: number) => {
@@ -1448,11 +1452,11 @@ export class ChunkManager {
     for (const c of this.chunks.values()) {
       for (const b of c.boxes) {
         if (!segNear(b.x, b.z, Math.hypot(b.w, b.d) / 2)) continue;
-        upd(rayAabb(r, b.x - b.w / 2, b.y ?? SIDEWALK_H, b.z - b.d / 2, b.x + b.w / 2, (b.y ?? SIDEWALK_H) + b.h, b.z + b.d / 2, best ? (best as { t: number }).t : maxT), 'building');
+        upd(rayAabb(r, b.x - b.w / 2, b.y ?? SIDEWALK_H, b.z - b.d / 2, b.x + b.w / 2, (b.y ?? SIDEWALK_H) + b.h, b.z + b.d / 2, best ? (best as { t: number }).t : maxT), 'building', b);
       }
       for (const t of c.towers) {
         if (!segNear(t.x, t.z, Math.hypot(t.w, t.d) / 2)) continue;
-        upd(rayAabb(r, t.x - t.w / 2, t.y, t.z - t.d / 2, t.x + t.w / 2, t.y + t.h, t.z + t.d / 2, best ? (best as { t: number }).t : maxT), 'building');
+        upd(rayAabb(r, t.x - t.w / 2, t.y, t.z - t.d / 2, t.x + t.w / 2, t.y + t.h, t.z + t.d / 2, best ? (best as { t: number }).t : maxT), 'building', t);
       }
       if (only === 'building') continue; // Sichtlinie: Laternen und Bäume zählen nicht
       for (const o of c.colliders) {
