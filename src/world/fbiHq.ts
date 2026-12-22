@@ -1,4 +1,5 @@
 import type { ChunkData } from './city';
+import { DOOR_GLASS, OFFICE_Y } from './dims';
 
 /** Gehwegniveau (wie SIDEWALK_H in city.ts, hier dupliziert wegen Importzyklus). */
 const SIDEWALK_H = 0.25;
@@ -33,8 +34,8 @@ export function addFbiHq(data: ChunkData, cx: number, cz: number) {
   data.shops.push({ x: cx, z: cz - 3.8, nx: 0, nz: 1, kind: 'fbi' }); // begehbarer Haupteingang
 
   // Baukörper: Podium und Turm
-  data.buildings.push({ x: cx, z: pz, w: FBI.podiumW, d: FBI.podiumD, h: FBI.podiumH, color: 0x4b5560, row: true });
-  data.buildings.push({ x: cx, z: pz + 0.5, w: FBI.towerW, d: FBI.towerD, h: FBI.towerH + FBI.podiumH, color: GLASS, row: true }); // Mitte so gewählt, dass der Fassadenshader Glas statt Klinker wählt (houseSeed)
+  data.buildings.push({ x: cx, z: pz, w: FBI.podiumW, d: FBI.podiumD, h: FBI.podiumH, y: OFFICE_Y, color: 0x4b5560 });
+  data.buildings.push({ x: cx, z: pz + 0.5, w: FBI.towerW, d: FBI.towerD, h: FBI.towerH + FBI.podiumH, y: OFFICE_Y, color: GLASS }); // ohne `row`: sonst stellt `furnishYards` Feuertreppe und Paletten an die Front; Mitte so gewählt, dass der Fassadenshader Glas statt Klinker wählt (houseSeed)
   TR(cx, H, pz, FBI.podiumW + 0.3, 0.8, FBI.podiumD + 0.3, G);
   TR(cx, H + FBI.podiumH - 0.5, pz, FBI.podiumW + 0.5, 0.5, FBI.podiumD + 0.5, G);
   TR(cx, H + FBI.podiumH + FBI.towerH - 0.5, pz + 0.5, FBI.towerW + 0.5, 0.5, FBI.towerD + 0.5, G);
@@ -52,7 +53,7 @@ export function addFbiHq(data: ChunkData, cx: number, cz: number) {
 
   // Eingang in der Mitte der Südfront: Tür, Rahmen, Vordach, Stufe, Leuchten
   TR(cx, H, frontZ + 0.08, 3.0, 3.1, 0.14, 0xdfe6ee);
-  for (const sx of [-1, 1]) P(cx + sx * 0.6, H + 0.12, frontZ + 0.2, 1.1, 2.5, 0.05, 0x3d5b78);
+  for (const sx of [-1, 1]) P(cx + sx * 0.6, H + 0.12, frontZ + 0.2, 1.1, 2.5, 0.05, DOOR_GLASS);
   P(cx, H + 0.12, frontZ + 0.21, 0.07, 2.5, 0.06, 0xdfe6ee);
   TR(cx, H + 3.2, frontZ + 1.3, 5.2, 0.3, 2.6, G); // Vordach
   for (const sx of [-1, 1]) { TR(cx + sx * 2.4, H, frontZ + 2.2, 0.3, 3.2, 0.3, G); C(cx + sx * 2.4, frontZ + 2.2, 0.3, 3.2); }
@@ -91,8 +92,9 @@ export function addFbiHq(data: ChunkData, cx: number, cz: number) {
     P(x, H + 0.04, z0 + bayLen, bayW, 0.01, 0.1, 0xe8e8e0);
     P(x, H + 0.04, z0 + 0.8, 1.2, 0.01, 0.14, 0xf2c200); // gelbe Markierung vorn
   }
-  // Fahnenmasten vor dem Eingang, neben der Mittelachse
-  for (const sx of [-1, 1]) { P(cx + sx * 4.4, H, frontZ + 5.5, 0.12, 8, 0.12, 0xc8ccd0); P(cx + sx * 4.4 + sx * 0.7, H + 7.1, frontZ + 5.5, 1.3, 0.8, 0.04, sx > 0 ? 0x1b3d7a : 0xb22234); C(cx + sx * 4.4, frontZ + 5.5, 0.25, 8); }
+  // Fahnenmasten außen neben den Stellplätzen: näher an der Mitte verdecken die Flaggen das Schild (16 m breit)
+  const mast = 15;
+  for (const sx of [-1, 1]) { P(cx + sx * mast, H, frontZ + 5.5, 0.12, 8, 0.12, 0xc8ccd0); P(cx + sx * mast + sx * 0.7, H + 7.1, frontZ + 5.5, 1.3, 0.8, 0.04, sx > 0 ? 0x1b3d7a : 0xb22234); C(cx + sx * mast, frontZ + 5.5, 0.25, 8); }
   // Gehweg vom Tor zum Eingang
   P(cx, H + 0.03, (frontZ + 1 + gz) / 2, 3.6, 0.02, gz - frontZ - 1, 0x9ca0a5);
 }

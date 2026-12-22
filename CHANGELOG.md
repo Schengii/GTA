@@ -1,6 +1,11 @@
 # Changelog
 
 ## [Unreleased]
+- Nachtfahrbahn: Das Laternenlicht wird mit der Belagfarbe verrechnet, Korn, Risse und Flickstellen bleiben nachts sichtbar (vorher flache beige Fläche); keine Kacheln mehr in Pfützen bei Regen.
+- Schaufenster von Juwelier, Makler und Fitnessstudio sowie Glastüren zeigen Rahmen, einen Raum mit Tiefe und die Spiegelung des Himmels, abends bis 22 Uhr beleuchtet (`shopPane` in `render/materials.ts`, keine zusätzliche Geometrie).
+- Fassadenschilder von Einrichtungen haben feste Farben (`render/posterLook.ts`): Rettung und Feuerwehr rot, Krankenhaus blau, FBI dunkelblau mit Gold.
+- FBI-Hauptquartier mit Bürofassade statt Loggien und Klimageräten, ohne Feuertreppe und Paletten an der Front; die Fahnenmasten verdecken das Schild nicht mehr.
+- Behoben: Unter einer Fußgängerbrücke blieb die Tür eines abgeräumten Fitnessstudios stehen. Einstellungen passen bei 1280 × 720 ins Fenster, in kleineren rollt nur die Liste. Die große Karte blendet Uhr, Geld und Waffe aus.
 - CI: Browsertests, die nur Spiellogik prüfen, zeichnen dort keine Bilder mehr (`e2e/ciUrl.ts`); `perf` hat mehr Zeit und ein kleineres Bild. Die Fahrzeugmessung ohne Prüfung läuft nur noch über `npm run measure:vehicles`. Der Nagelband-Test bremst den Spieler, damit das Band in jedem Lauf fliegt.
 - FBI-Sonderkommission rückt sichtbar aus: Ist der Spieler höchstens 130 m vom Hauptquartier entfernt, stehen die beiden SUVs nach der Alarmzeit auf den Stellplätzen des Vorplatzes, setzen mit Blaulicht rückwärts aus der Bucht, rollen versetzt über die Mittelachse durchs Tor und fahren auf die Spur Richtung Einsatzort (`taskForce.ts`: Phase `out`, `forecourtLeg`; Geometrie `fbiForecourt` in `world/fbiHq.ts`). Die Besatzung läuft dafür aus dem Haupteingang zu den Wagen; nach dem Einsatz fahren die Wagen durchs Tor zurück auf ihre Stellplätze (`homeLeg`, Phase `in`) und die Agenten gehen ins Haus. Sonst starten sie wie bisher an der Kreuzung. E2E `e2e/fbi-ausruecken.e2e.ts`.
 - Nagelband-Auslöser: Ab 4 Sternen schickt die Polizei einen Streifenwagen von vorn, wenn nach 6 s keiner 55 bis 190 m voraus fährt; er erscheint rund 110 m vor dem fahrenden Spieler auf dessen Straße und legt das Band aus (`PoliceManager.sendSpiker`). Hält der Spieler kurz an, bricht der Wurf nicht mehr ab (`lastHeading`). E2E `e2e/nagelband.e2e.ts`.

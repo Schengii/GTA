@@ -8,7 +8,7 @@ import { BLOCK, CELL, CHUNK_SIZE, SIDEWALK_H, deckRampPush, generateChunk, wildR
 import { PROP_SHAPES, propGlassMat, lampPostGeo, oldLampPostGeo, lampConeGeo, lampGlowGeo, signalHeadGeo, signalLensGeo, signalMastGeo, leafCrownGeo, pineCrownGeo, trunkGeo, leafCrownFarGeo, pineCrownFarGeo, trunkFarGeo } from './propShapes';
 import type { StationKind } from './civic';
 import { rayAabb, rayCylinder, type Ray } from '../combat/hitbox';
-import { makeLampConeMaterial, patchAsphaltMaterial, patchMarkingMaterial, patchPavingMaterial, patchBuildingMaterial, patchRoofBoxMaterial, patchGrassMaterial, patchSidewalkMaterial, patchTerrainMaterial, patchCrownMaterial, patchPropMaterial, makeSpillMaterial, SPILL_REACH } from '../render/materials';
+import { makeLampConeMaterial, patchAsphaltMaterial, patchMarkingMaterial, patchPavingMaterial, patchBuildingMaterial, patchRoofBoxMaterial, patchGrassMaterial, patchSidewalkMaterial, patchTerrainMaterial, patchCrownMaterial, patchPropMaterial, makeSpillMaterial, patchTrimMaterial, patchDoorMaterial, SPILL_REACH } from '../render/materials';
 import { BRIDGE_HALF, TUNNEL_HALF, TUNNEL_X, TUNNEL_Z, bridgeNear, isCityChunk, terrainColor, terrainHeightExact, TERRAIN_N, tunnelGapCell } from './terrain';
 import type { Axis, Light, LensState } from '../traffic/signals';
 import { buildLabelMeshes } from '../render/labels';
@@ -81,13 +81,13 @@ litMat.onBeforeCompile = (shader) => {
 /** Pseudozufall 0..1 aus der Position, damit Bäume je Instanz leicht unterschiedlich getönt sind. */
 const hash01 = (x: number, z: number) => { const h = Math.sin(x * 12.9898 + z * 78.233) * 43758.5453; return h - Math.floor(h); };
 const awningMat = new THREE.MeshLambertMaterial();
-const trimMat = new THREE.MeshLambertMaterial();
+const trimMat = patchTrimMaterial(new THREE.MeshLambertMaterial());
 const gableMat = new THREE.MeshLambertMaterial();
 const beaconMat = new THREE.MeshBasicMaterial({ color: 0xff2a1a });
 const signMat = new THREE.MeshBasicMaterial();
 const doorMatMat = new THREE.MeshBasicMaterial();
 const doorFrameMat = new THREE.MeshLambertMaterial({ color: 0xc8cdd2 });
-const doorLeafMat = new THREE.MeshLambertMaterial({ color: 0x4f7088 });
+const doorLeafMat = patchDoorMaterial(new THREE.MeshLambertMaterial({ color: 0x4f7088 }));
 export const SHOP_COLORS = { hotel: 0xb57edc, jewelry: 0xc9a227, house: 0xd9b99a, office: 0x6f8fb0, school: 0xb5523a, kinder: 0xf2c14e, church: 0xc9c3d6, library: 0xa07a52, cafe: 0xc98a5a, gym: 0x4aa0b8, kiosk: 0xe07b1a, bank: 0x2e9e5b, food: 0xf0a020, gun: 0xd03a2a, garage: 0x2f80e0, dealer: 0x20b2aa, home: 0x3ddc84, market: 0x3fa34d, hospital: 0xd0202a, police: 0x2a6bff, prison: 0xe0a21f, military: 0x6b8e3a, airport: 0x2f80e0, realtor: 0xe8c64a, tower: 0x2f80e0, hangar: 0x2f80e0, barracks: 0x6b8e3a, armory: 0x6b8e3a, infirmary: 0x6b8e3a, bounty: 0xffcf4a, fire: 0xff5a2a, rescue: 0xe8453c, station: 0x8a96a8, fbi: 0xd4ad35 } as const;
 const housingMat = new THREE.MeshLambertMaterial({ vertexColors: true });
 const lensMat = new THREE.MeshBasicMaterial();

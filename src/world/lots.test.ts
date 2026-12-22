@@ -15,6 +15,21 @@ describe('Feste Grundstücke werden erzeugt', () => {
   });
 });
 
+describe('Türen', () => {
+  it('jede Tür in der Stadt gehört zu einem Gebäude', { timeout: 40_000 }, () => { // Fund 2026-12-22: Fitnessstudio unter einer Fußgängerbrücke, nur die Tür blieb stehen
+    const lost: string[] = [];
+    for (let cx = -8; cx <= 8; cx++) for (let cz = -8; cz <= 8; cz++) {
+      const d = generateChunk(cx, cz);
+      if (d.kind === 'wild') continue;
+      for (const s of d.shops) {
+        const x = s.x - s.nx * 2.6, z = s.z - s.nz * 2.6;
+        if (!d.buildings.some((b) => Math.abs(b.x - x) < b.w / 2 + 0.6 && Math.abs(b.z - z) < b.d / 2 + 0.6)) lost.push(`${s.kind} ${s.x}, ${s.z}`);
+      }
+    }
+    expect(lost).toEqual([]);
+  });
+});
+
 describe('Hotels und Wachen', () => {
   it('Hotels, Feuerwachen und Rettungswachen sind vorhanden', async () => {
     const { HOTEL_LOTS, FIRE_LOTS, EMS_LOTS } = await import('./city');

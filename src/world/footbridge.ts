@@ -77,7 +77,7 @@ const within = (r: Rect, m: number) => (o: { x: number; z: number }) => Math.abs
 
 /** Gesimse, Sockel, Dächer, Türen und Schilder eines entfernten Hauses mit entfernen (sonst schweben sie über dem leeren Grundstück). */
 function clearOrphans(data: ChunkData, b: Rect) {
-  const on = within(b, 0.6), face = within(b, 0.2), door = within(b, 1.5);
+  const on = within(b, 0.6), face = within(b, 0.2), door = within(b, 1.5), entry = within(b, 2.2); // Türpunkte liegen bis 1,9 m vor der Wand
   data.towers = data.towers.filter((o) => !on(o));
   data.roofs = data.roofs.filter((o) => !on(o));
   data.trims = data.trims.filter((o) => !on(o));
@@ -85,7 +85,7 @@ function clearOrphans(data: ChunkData, b: Rect) {
   data.antennas = data.antennas.filter((o) => !on(o));
   data.awnings = data.awnings.filter((o) => !door(o));
   data.labels = data.labels.filter((o) => !face(o));
-  data.shops = data.shops.filter((o) => !door(o));
+  data.shops = data.shops.filter((o) => !entry(o));
 }
 
 /** Räumt ein Sondergrundstück vollständig. */

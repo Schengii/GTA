@@ -26,7 +26,7 @@ import { CORNER_APPROACH, cornerSign, addScrapyard, addJewelry, addHotel, addEme
 import { FLOOR_HEIGHT, PROPERTIES, PROPERTY_IDS, PROPERTY_SIZE, propertyFloors, propertyPos } from '../gameplay/home';
 
 /** Ein Block (bebaubare Fläche) ist BLOCK breit, dazwischen liegt eine Straße der Breite ROAD. */
-import { BLOCK, ROAD, CELL, CHUNK_CELLS, CHUNK_SIZE } from './dims';
+import { BLOCK, ROAD, CELL, CHUNK_CELLS, CHUNK_SIZE, DOOR_GLASS } from './dims';
 import { separateTops } from './topSeams';
 export { BLOCK, ROAD, CELL, CHUNK_CELLS, CHUNK_SIZE };
 export const SIDEWALK_H = 0.25;
@@ -338,7 +338,7 @@ function addPoliceStation(data: ChunkData, cx: number, cz: number, big: boolean)
   const TR = (x: number, y: number, z: number, tw: number, th: number, td: number, color: number) => data.trims.push({ x, z, w: tw, d: td, y, h: th, color });
   const C = (x: number, z: number, r: number, hh: number) => data.colliders.push({ x, z, r, h: hh });
   TR(doorX, H, doorZ + 0.06, 2.5, 2.9, 0.12, 0xdfe6ee); // heller Türrahmen
-  for (const sx of [-1, 1]) P(doorX + sx * 0.46, H + 0.12, doorZ + 0.3, 0.84, 2.3, 0.05, 0x4a7aa8); // Glasflügel
+  for (const sx of [-1, 1]) P(doorX + sx * 0.46, H + 0.12, doorZ + 0.3, 0.84, 2.3, 0.05, DOOR_GLASS); // Glasflügel
   P(doorX, H + 0.12, doorZ + 0.31, 0.06, 2.3, 0.06, 0xdfe6ee); // Mittelsprosse
   for (const sx of [-1, 1]) P(doorX + sx * 0.14, H + 1.0, doorZ + 0.36, 0.04, 0.9, 0.04, 0xc8ccd0); // Griffstangen
   P(doorX, H, doorZ + 0.85, 3.4, 0.1, 1.5, 0xb7bbc0); // Stufe
