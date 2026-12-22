@@ -23,6 +23,7 @@ const SOFT_ALWAYS_LENGTH = 6.5;
 export const SOFT_MIN_SPEED = 2, SOFT_DRAG = 0.94;
 import type { ChunkManager } from '../world/chunkManager';
 import type { Collider } from '../world/city';
+import { carModel } from './carData';
 import { blenderCar, carGeometries, carShape, profiledCar, wheelGeometry, type CarGeometries, type WheelKind } from './carBody';
 import { tankGeometries, useVertexPaint } from './tankModel';
 import { militaryGeometry } from './militaryModel';
@@ -194,21 +195,6 @@ const military = (s: VehicleSpec) => !!s.model || s.kind === 'tank' || s.name.in
 /** Schaden an der Karosserie aus Aufprallgeschwindigkeit (m/s); kleine Rempler sind harmlos. */
 export function impactDamage(impact: number) {
   return impact <= 6 ? 0 : Math.min(45, (impact - 6) * 1.7);
-}
-
-const bows = new Map<string, THREE.BufferGeometry>();
-/** Bootsbug: Grundriss als Spitzbogen, 0,46 m hoch, beginnt bei z = 0 mit Breite W (geteilt, nie freigeben). */
-function bowGeo(W: number, L: number) {
-  const key = `${W}|${L}`;
-  let g = bows.get(key);
-  if (!g) {
-    const w = W / 2, len = L * 0.38;
-    const shape = new THREE.Shape(); // Shape-y zeigt nach der Drehung nach -z
-    shape.moveTo(-w, 0); shape.quadraticCurveTo(-w * 0.9, -len * 0.7, 0, -len); shape.quadraticCurveTo(w * 0.9, -len * 0.7, w, 0); shape.closePath();
-    g = new THREE.ExtrudeGeometry(shape, { depth: 0.46, bevelEnabled: false, curveSegments: 5 }).rotateX(-Math.PI / 2);
-    bows.set(key, g);
-  }
-  return g;
 }
 
 const sootGeo = new THREE.CircleGeometry(0.5, 24).rotateX(-Math.PI / 2);
@@ -558,44 +544,14 @@ export class Vehicle {
     this.group.add(lean);
     const L = spec.length;
     const helmet = new THREE.MeshLambertMaterial({ color: 0xe8e8e8 });
-    const scooter = spec.name === 'Roller';
-    if (scooter) { // Roller: Trittbrett, Beinschild, Sitzbank, Heckverkleidung und Topcase
-      lean.add(box(0.36, 0.07, 0.75, bodyMat, 0, 0.3, 0.12)); // Trittbrett
-      lean.add(box(0.38, 0.62, 0.1, bodyMat, 0, 0.66, L * 0.3)); // Beinschild
-      lean.add(box(0.3, 0.12, 0.62, trimMat, 0, 0.8, -0.4)); // Sitz
-      lean.add(box(0.34, 0.4, 0.55, bodyMat, 0, 0.55, -0.55)); // Heckverkleidung über dem Motor
-      lean.add(box(0.36, 0.3, 0.36, bodyMat, 0, 1.02, -0.85)); // Topcase
-      lean.add(box(0.1, 0.4, 0.1, trimMat, 0, 0.7, L * 0.38, false));
-      lean.add(box(0.62, 0.07, 0.07, trimMat, 0, 1.08, L * 0.32, false)); // Lenker
-      lean.add(box(0.3, 0.1, 0.12, bodyMat, 0, 1.0, L * 0.34)); // Lenkerverkleidung
-      lean.add(box(0.22, 0.16, 0.08, headMat, 0, 0.92, L * 0.42, false));
-      lean.add(box(0.2, 0.06, 0.05, tailMat, 0, 0.62, -L * 0.5, false));
-      lean.add(box(0.12, 0.05, 0.42, bodyMat, 0, 0.66, L * 0.38, false)); // Vorderradschutz
-      lean.add(box(0.06, 0.07, 0.4, chromeMat, 0.16, 0.34, -0.5, false)); // Auspuff
-    } else {
-      lean.add(box(0.22, 0.28, L * 0.55, trimMat, 0, 0.55, 0));
-      lean.add(box(0.34, 0.26, 0.6, bodyMat, 0, 0.82, 0.25)); // Tank
-      lean.add(box(0.3, 0.12, 0.7, trimMat, 0, 0.82, -0.4)); // Sitz
-      lean.add(box(0.3, 0.1, 0.5, bodyMat, 0, 0.7, -0.95)); // Heck
-      lean.add(box(0.1, 0.4, 0.1, trimMat, 0, 0.7, L * 0.38, false)); // Gabel (statisch, Rad lenkt)
-      lean.add(box(0.7, 0.07, 0.07, trimMat, 0, 1.06, L * 0.3, false)); // Lenker
-      lean.add(box(0.2, 0.16, 0.08, headMat, 0, 0.92, L * 0.47, false));
-      lean.add(box(0.2, 0.1, 0.05, tailMat, 0, 0.82, -L * 0.5, false));
-      lean.add(box(0.28, 0.28, 0.42, blackMat, 0, 0.5, 0.05, false)); // Motorblock
-      lean.add(box(0.07, 0.08, 0.9, chromeMat, 0.18, 0.38, -0.5, false)); // Auspuff
-      lean.add(box(0.1, 0.1, 0.3, chromeMat, 0.18, 0.4, -1.0, false)); // Endtopf
-      lean.add(box(0.14, 0.05, 0.5, bodyMat, 0, 0.62, L * 0.38, false)); // Vorderradschutz
-      lean.add(box(0.36, 0.24, 0.22, bodyMat, 0, 0.98, L * 0.4, false)); // Frontverkleidung
-      lean.add(box(0.3, 0.2, 0.03, glassMat, 0, 1.16, L * 0.36, false)); // Windschild
-      lean.add(box(0.3, 0.03, 0.05, trimMat, 0, 0.42, -0.2, false)); // Fußrasten
-    }
-    for (const sx of [-1, 1]) { // Spiegel an den Lenkerenden
-      lean.add(box(0.02, 0.14, 0.02, trimMat, sx * 0.32, 1.14, L * 0.3, false));
-      lean.add(box(0.1, 0.06, 0.02, blackMat, sx * 0.32, 1.22, L * 0.3, false));
+    for (const p of carModel(spec.name)!.parts) { // Motorrad bzw. Roller aus Blender
+      const m = new THREE.Mesh(p.g, this.partMaterial(p.mat, bodyMat));
+      m.castShadow = p.mat === 'paint';
+      lean.add(m);
     }
     for (const m of riderMeshes(helmet, glassMat)) { lean.add(m); this.rider.push(m); }
-    this.addWheel(lean, 0, WHEEL_R, L * 0.38, 1, true, 0.55);
-    this.addWheel(lean, 0, WHEEL_R, -L * 0.38, 1, false, 0.7);
+    this.addWheel(lean, 0, WHEEL_R, L * 0.38, 1, true, 0.55, 'bike');
+    this.addWheel(lean, 0, WHEEL_R, -L * 0.38, 1, false, 0.7, 'bike');
   }
 
   /** Besatzung hinter der Seitenscheibe: Schultern und Kopf als flache Silhouette an der Außenfläche (Einsatzfahrzeuge). */
@@ -618,8 +574,11 @@ export class Vehicle {
 
   /** Karosserieteile einhängen (Lack wirft Schatten, der Rest nicht). */
   private mount(parts: CarGeometries['parts'], bodyMat: THREE.Material) {
+    for (const p of parts) this.part(p.g, this.partMaterial(p.mat, bodyMat), p.mat === 'paint');
+  }
+  private partMaterial(mat: CarGeometries['parts'][number]['mat'], bodyMat: THREE.Material) {
     const named = { paint: bodyMat, glass: cabinGlassMat, dark: glassMat, head: headMat, tail: tailMat, amber: displayMat };
-    for (const p of parts) this.part(p.g, typeof p.mat === 'number' ? crewMat(p.mat) : named[p.mat], p.mat === 'paint');
+    return typeof mat === 'number' ? crewMat(mat) : named[mat];
   }
   /** Fertige Karosserie (`carBody.ts`, `serviceBody.ts`) mit Brems- und Blinklicht, Fahrersitz und Kennzeichen. */
   private mountBody(g: CarGeometries, bodyMat: THREE.Material) {
@@ -813,38 +772,9 @@ export class Vehicle {
     for (const az of sh.axles) for (const sx of [-1, 1]) this.addWheel(this.group, sx * (W / 2 - 0.14), WHEEL_R, az, 1, az === sh.axles[0]);
   }
 
-  /** Motorboot: weißer Rumpf mit spitzem Bug, blauer Streifen, Windschutz, Sitzbank und Außenborder. Ursprung auf der Wasserlinie. */
+  /** Motorboot aus Blender (weißer Rumpf, blauer Kiel und Streifen, Teakdeck). Ursprung auf der Wasserlinie. */
   private buildBoat(spec: VehicleSpec, bodyMat: THREE.MeshPhongMaterial) {
-    const { length: L, width: W } = spec;
-    const hull = new THREE.MeshLambertMaterial({ color: 0x1f4f8a });
-    this.group.add(box(W * 0.92, 0.35, L * 0.78, hull, 0, -0.1, -L * 0.05)); // Unterwasserschiff
-    this.group.add(box(W, 0.5, L * 0.66, bodyMat, 0, 0.3, -L * 0.12)); // Rumpf
-    this.part(bowGeo(W, L), bodyMat).position.set(0, 0.07, L * 0.21 - 0.01); // spitz zulaufender Bug
-    const deck = new THREE.MeshLambertMaterial({ color: 0xc9b28a }); // helles Teakdeck
-    this.part(bowGeo(W * 0.9, L * 0.9), deck).position.set(0, 0.5, L * 0.21 - 0.01); // Vordeck
-    this.group.add(box(W * 1.01, 0.1, L * 0.66, hull, 0, 0.5, -L * 0.12, false)); // Zierstreifen
-    this.group.add(box(W * 0.9, 0.06, L * 0.72, deck, 0, 0.58, -L * 0.1, false)); // Deck
-    this.group.add(box(W * 0.84, 0.46, 0.08, glassMat, 0, 0.88, L * 0.08, false)); // Windschutz
-    this.group.add(box(0.1, 0.46, 0.1, trimMat, -W * 0.42, 0.88, L * 0.08, false), box(0.1, 0.46, 0.1, trimMat, W * 0.42, 0.88, L * 0.08, false));
-    this.group.add(box(W * 0.7, 0.3, 0.7, whiteBoxMat, 0, 0.78, -L * 0.14)); // Sitzbank
-    this.group.add(box(0.5, 0.5, 0.3, trimMat, 0, 0.8, -L * 0.5 - 0.1)); // Außenborder
-    this.group.add(box(0.12, 0.5, 0.12, armorMat, 0, 0.3, -L * 0.5 - 0.1, false));
-    this.group.add(box(0.3, 0.12, 0.05, headMat, 0, 0.55, L * 0.52, false));
-    this.group.add(box(0.2, 0.1, 0.05, tailMat, W * 0.35, 0.6, -L * 0.5, false));
-    // Ausstattung: Steuerstand mit Lenkrad, zwei Einzelsitze, Windschutzrahmen, Reling, Klampen, Positionslichter, Heckleiter, Fender
-    this.group.add(box(W * 0.6, 0.36, 0.32, trimMat, 0, 0.8, L * 0.0)); // Steuerpult
-    this.group.add(box(0.26, 0.03, 0.26, blackMat, 0, 1.0, -0.06, false).rotateX(0.5)); // Lenkrad
-    for (const sx of [-1, 1]) {
-      this.group.add(box(0.34, 0.12, 0.36, blackMat, sx * W * 0.2, 0.76, -L * 0.1, false), box(0.34, 0.34, 0.08, blackMat, sx * W * 0.2, 0.96, -L * 0.1 - 0.2, false)); // Sitze
-      this.group.add(box(0.05, 0.05, L * 0.55, chromeMat, sx * (W / 2 - 0.04), 0.78, L * 0.02, false)); // Reling
-      this.group.add(box(0.05, 0.2, 0.05, chromeMat, sx * (W / 2 - 0.04), 0.68, L * 0.26, false), box(0.05, 0.2, 0.05, chromeMat, sx * (W / 2 - 0.04), 0.68, -L * 0.24, false));
-      this.group.add(box(0.14, 0.05, 0.05, chromeMat, sx * W * 0.3, 0.64, L * 0.3, false)); // Klampen
-      this.group.add(box(0.1, 0.08, 0.06, sx > 0 ? tailMat : new THREE.MeshBasicMaterial({ color: 0x20c040 }), sx * W * 0.3, 0.72, L * 0.34, false)); // Positionslichter (links rot, rechts grün)
-      this.group.add(box(0.16, 0.28, 0.16, whiteBoxMat, sx * (W / 2 + 0.06), 0.42, -L * 0.3, false)); // Fender
-    }
-    this.group.add(box(W * 0.88, 0.05, 0.05, chromeMat, 0, 1.12, L * 0.08, false)); // Rahmenoberkante der Scheibe
-    this.group.add(box(0.05, 0.4, 0.05, chromeMat, 0.4, 0.4, -L * 0.5 + 0.02, false), box(0.05, 0.4, 0.05, chromeMat, 0.2, 0.4, -L * 0.5 + 0.02, false)); // Badeleiter
-    this.group.add(box(0.2, 0.05, 0.05, chromeMat, 0.3, 0.5, -L * 0.5 + 0.02, false));
+    this.mount(carModel(spec.name)!.parts, bodyMat);
   }
 
   /** Militärjeep und Radpanzer: ein Mesh mit Lack-Faktoren, dazu Räder mit Stollenprofil, Scheiben, Lichter und Bremslichter. */
@@ -898,7 +828,8 @@ export class Vehicle {
     const { length: L, width: W, bodyH: H } = spec;
     const top = 0.35 + H;
     switch (spec.style) {
-      case 'pickup': { // offene Ladefläche hinter der Kabine
+      case 'pickup': { // offene Ladefläche hinter der Kabine (Modelle aus Blender bringen ihre eigene mit)
+        if (blenderCar(spec)) break;
         const bz = -L * 0.3, bl = L * 0.36;
         this.group.add(box(W * 0.96, 0.08, bl, trimMat, 0, top + 0.02, bz));
         this.group.add(box(0.08, 0.45, bl, bodyMat, -W / 2 + 0.06, top + 0.25, bz));
@@ -911,6 +842,7 @@ export class Vehicle {
         for (const sx of [-1, 1]) this.group.add(box(0.05, 0.06, L * 0.6, trimMat, sx * W * 0.34, cabY + spec.cabinH / 2 + 0.07, -L * 0.1, false));
         break;
       case 'hearse': { // vorn helle Gardinen, hinten geschlossene Seitenwand mit Chrom-Zierbügel (Landau), Chromleiste am Dach
+        if (blenderCar(spec)) break;
         const curtain = new THREE.MeshLambertMaterial({ color: 0xd8d2c4 }), chrome = new THREE.MeshPhongMaterial({ color: 0xd8dde2, shininess: 90 });
         const zf = L * spec.cabinZ + L * spec.cabinLen * 0.08, zm = zf - L * spec.cabinLen * 0.22, zr = zf - L * spec.cabinLen * 0.5;
         const gy = cabY + 0.02, gh = spec.cabinH * 0.6;
@@ -958,6 +890,7 @@ export class Vehicle {
         break;
       }
       case 'limo': { // Chromleisten, Dachfenster
+        if (blenderCar(spec)) break;
         for (const sx of [-1, 1]) this.group.add(box(0.04, 0.05, L * 0.94, chromeMat, sx * (W / 2 + 0.01), bodyY + 0.05, 0, false));
         this.group.add(box(0.8, 0.02, L * 0.4, glassMat, 0, cabY + spec.cabinH / 2 + 0.05, -L * 0.1, false));
         this.group.add(box(0.2, 0.12, 0.06, chromeMat, 0, bodyY + 0.12, L / 2 + 0.02, false));

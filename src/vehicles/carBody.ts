@@ -398,14 +398,14 @@ function mirrorX(src: THREE.BufferGeometry) {
 }
 
 /** Radbauart: Pkw (Speichenfelge), Kastenwagen und LKW (Lochfelge aus Stahl, beim LKW mit vorstehender Nabe), Militär (Stollenprofil). */
-export type WheelKind = 'car' | 'van' | 'truck' | 'mil';
+export type WheelKind = 'car' | 'van' | 'truck' | 'mil' | 'bike';
 /**
  * Rad mit Reifen (Flanke abgerundet), Felge mit fünf Speichen (Nutzfahrzeuge: Lochfelge) und Nabendeckel; Farben als Vertexfarben, damit das ganze Rad
  * ein Mesh bleibt. Achse entlang x; side = Seite des Fahrzeugs (Felge zeigt nach außen).
  */
 export function wheelGeometry(side: number, rim: boolean, paint: (g: THREE.BufferGeometry, color: number, dx?: number) => THREE.BufferGeometry, kind: WheelKind = 'car') {
-  const model = kind === 'car' && rim ? carModel('Rad') : undefined;
-  if (model) { // Rad aus Blender (für +x modelliert, links gespiegelt)
+  const model = kind === 'bike' ? carModel('Zweiradrad') : kind === 'car' && rim ? carModel('Rad') : undefined;
+  if (model) { // Räder aus Blender (für +x modelliert, links gespiegelt)
     const painted = model.parts.map((p) => paint(side < 0 ? mirrorX(p.g) : p.g.clone(), p.mat as number));
     const merged = mergeGeometries(painted)!;
     painted.forEach((p) => p.dispose());

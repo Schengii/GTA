@@ -10,7 +10,7 @@ const cars = Object.values(VEHICLE_SPECS).filter((s) => profiledCar(s as Vehicle
 const wear = (v: Vehicle) => (v as unknown as { wear: { hurt: { value: THREE.Vector4 } } }).wear.hurt.value;
 
 describe('Karosserie (carBody)', () => {
-  it('alle Pkw: gültige Zahlen, im Maß der Spezifikation, ohne Räder höchstens 4600 Dreiecke, aus Blender 9500', () => {
+  it('alle Pkw: gültige Zahlen, im Maß der Spezifikation, ohne Räder höchstens 4600 Dreiecke, aus Blender 11000', () => {
     for (const s of cars) {
       const g = carGeometries(s);
       let tris = 0;
@@ -21,7 +21,7 @@ describe('Karosserie (carBody)', () => {
         tris += a.length / 9;
         p.g.computeBoundingBox(); box.union(p.g.boundingBox!);
       }
-      expect(tris, s.name).toBeLessThan(blenderCar(s) ? 9500 : 4600);
+      expect(tris, s.name).toBeLessThan(blenderCar(s) ? 11_000 : 4600);
       expect(box.max.z, s.name).toBeLessThan(s.length / 2 + 0.12);
       expect(box.min.z, s.name).toBeGreaterThan(-s.length / 2 - 0.16);
       expect(box.max.x, s.name).toBeLessThan(s.width / 2 + 0.16); // Außenspiegel
