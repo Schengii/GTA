@@ -72,10 +72,11 @@ export function tramDistance(x: number, z: number): number {
       if (t < -0.5 || t > g.len + 0.5) continue;
       best = Math.min(best, Math.abs(px * g.dz - pz * g.dx));
     } else {
-      const px = x - g.cx, pz = z - g.cz, d = Math.hypot(px, pz);
+      const px = x - g.cx, pz = z - g.cz, off = Math.abs(Math.hypot(px, pz) - TRAM_R);
+      if (off >= best) continue; // ein näheres Segment steht schon fest: Winkel sparen (läuft je Prop und je Fahrzeug)
       let da = Math.atan2(pz, px) - g.a0; da = Math.atan2(Math.sin(da), Math.cos(da));
       if (da * Math.sign(g.sweep) < -0.05 || da * Math.sign(g.sweep) > Math.abs(g.sweep) + 0.05) continue;
-      best = Math.min(best, Math.abs(d - TRAM_R));
+      best = off;
     }
   }
   return best;
@@ -90,9 +91,12 @@ export function tramArc(x: number, z: number): { s: number; d: number } {
       if (t < 0 || t > g.len) continue;
       s = g.s0 + t; d = Math.abs(px * g.dz - pz * g.dx);
     } else {
-      const px = x - g.cx, pz = z - g.cz, da = Math.atan2(pz, px) - g.a0, t = Math.atan2(Math.sin(da), Math.cos(da)) / g.sweep;
+      const px = x - g.cx, pz = z - g.cz;
+      d = Math.abs(Math.hypot(px, pz) - TRAM_R);
+      if (d >= best.d) continue;
+      const da = Math.atan2(pz, px) - g.a0, t = Math.atan2(Math.sin(da), Math.cos(da)) / g.sweep;
       if (t < 0 || t > 1) continue;
-      s = g.s0 + t * g.len; d = Math.abs(Math.hypot(px, pz) - TRAM_R);
+      s = g.s0 + t * g.len;
     }
     if (d < best.d) { best.s = s; best.d = d; }
   }

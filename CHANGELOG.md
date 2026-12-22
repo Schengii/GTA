@@ -2,6 +2,8 @@
 
 ## [Unreleased]
 - Figuren neu in Blender modelliert (`scripts/blender/figuren.py` → `src/npc/figures.bin`): Gesicht mit Nase, Lippen, Brauenwulst und Augenhöhlen, geformte Ohren, Hände mit Fingern, anatomischer Rumpf und Glieder, neue Schuhe und Frisuren. Skelett, Animationen und Farbvarianten bleiben. Nah rund 9.000 statt 2.500 Dreiecke je Figur, fern rund 1.400 statt 670; die Fernfassung greift jetzt einheitlich ab 18 m (vorher 25 bis 40 m).
+- Behoben (je nach Grafikkarte, gesehen auf einer NVIDIA RTX 2070): Fenster, Schaufenster und Wände rauschten Pixel für Pixel, weil Werte je Haus über die Fläche interpoliert wurden (jetzt `flat`); dunkle waagerechte Linien auf dem Boden durch die Umgebungsverdeckung, die Tiefe auf Pixelgrenzen abfragte (`render/ssao.ts`).
+- Ruckler beim Fahren verringert (Messfahrt: längstes Bild 518 auf rund 90 ms): Shader werden für das wirklich benutzte Bildziel vorbereitet (`warmShaders`), Buslinien erzeugen höchstens einen Chunk je Schritt, Chunks entstehen in zwei Bildern, `separateTops` und `tramArc` rechnen weniger.
 - Flugsicht: Ab 25 m über Grund wächst die Sichtweite, ab 110 m reicht sie über einen Kilometer statt 340 m. Dahinter stehen die ganze Stadt und das Umland in einfacher Form (`world/farCity.ts`, ein Web Worker rechnet die Stadt-Chunks). Am Boden, bei Regen, Nebel und Sandsturm bleibt die Sicht wie bisher.
 - Fassaden: Fensterraster und beleuchtete Fenster bleiben bis in die Ferne erhalten, statt ab 260 m zu Farbflecken zu verschmelzen; umgeblendet wird nach Pixelgröße.
 - Autohaus: Die Glasfront zeigt Rahmen, Raumtiefe und Spiegelung. Behoben: Auf der niedrigsten Grafikstufe lagen die Sterne hinter der Fernebene.

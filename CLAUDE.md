@@ -20,6 +20,7 @@ Ausführliche Beschreibung jedes Punkts: `docs/ARCHITEKTUR.md` (gleiche Übersch
 Alles läuft in `src/main.ts`: Es baut Renderer, Szene und Eingabe auf, hält den Spielzustand und ruft pro Frame `update(dt)` auf. Die Module darunter sind we…
 - **Welt** – `city.ts`, `render/materials.ts`
 - **Shader-Vorbereitung** – `main.ts`, `chunkManager.ts`
+- **Shader auf verschiedenen Grafikkarten** – Werte, die je Instanz gleich sind, immer als `flat varying` übergeben (`vBC`, `vBS`), sonst springt `floor()` je Pixel; Tiefe nur in Pixelmitten abfragen. Shader immer über `warmShaders` vorbereiten, nie direkt `compileAsync`: Mit Nachbearbeitung gelten andere Programme.
 - **Himmel und Spiegelungen** – `render/sky.ts`, `render/materials.ts`
 - **Licht und Farben** – `render/daynight.ts`, `render/toneCurve.ts`
 - **Fenster und Anbauten** – `scripts/fps-messung.mjs`

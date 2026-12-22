@@ -122,7 +122,7 @@ export function patchCrownMaterial(mat: THREE.MeshLambertMaterial, kind: 'leaf' 
 function patch(mat: THREE.MeshLambertMaterial, key: string, fragmentSnippet: string) {
   mat.onBeforeCompile = (shader) => {
     shader.vertexShader = shader.vertexShader
-      .replace('#include <common>', '#include <common>\nvarying vec3 vWPos;\nvarying vec3 vWN;\nvarying vec3 vBC;\nvarying vec3 vBS;')
+      .replace('#include <common>', '#include <common>\nvarying vec3 vWPos;\nvarying vec3 vWN;\nflat varying vec3 vBC;\nflat varying vec3 vBS;')
       .replace(
         '#include <project_vertex>',
         `#include <project_vertex>
@@ -148,8 +148,9 @@ function patch(mat: THREE.MeshLambertMaterial, key: string, fragmentSnippet: str
         `#include <common>
         varying vec3 vWPos;
         varying vec3 vWN;
-        varying vec3 vBC;
-        varying vec3 vBS;
+        // flat: Werte je Haus nicht interpolieren, sonst weichen sie je Pixel in der letzten Stelle ab, floor() springt und Fenster rauschen (NVIDIA)
+        flat varying vec3 vBC;
+        flat varying vec3 vBS;
         uniform float uNight;
         uniform float uHour;
         uniform float uPower;
