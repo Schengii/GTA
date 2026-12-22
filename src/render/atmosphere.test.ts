@@ -1,6 +1,6 @@
 import { describe, expect, it, vi } from 'vitest';
 import * as THREE from 'three';
-import { createAtmosphere, type AtmosphereEnv } from './atmosphere';
+import { airLift, airView, createAtmosphere, type AtmosphereEnv } from './atmosphere';
 import { Lightning, Weather } from './weather';
 import { nightUniform } from './daynight';
 import { roadConditions } from '../vehicles/vehicle';
@@ -25,6 +25,16 @@ function setup(over: Partial<AtmosphereEnv> & { time?: number } = {}) {
 }
 
 describe('Atmosphäre', () => {
+  it('Sicht wächst erst in der Höhe, bei Regen und Nebel gar nicht', () => {
+    expect(airLift(20, 0)).toBe(0);
+    expect(airLift(60, 0)).toBeGreaterThan(0);
+    expect(airLift(150, 0)).toBe(1);
+    expect(airLift(150, 1)).toBe(0);
+    const ground = setup(), air = setup({ lift: () => 1 });
+    ground.atm.apply(); air.atm.apply();
+    expect(air.env.fog.far).toBeCloseTo(ground.env.fog.far * airView(1), 3);
+    expect(air.env.fog.far).toBeLessThan(450 * airView(1)); // Nebel endet vor der Fernebene
+  });
   it('Mittag ist hell, Nacht dunkel, Verkehr und Polizei bekommen die Nacht', () => {
     const day = setup({ time: 0.5 });
     day.atm.apply();
