@@ -18,10 +18,10 @@ describe('Wildlife', () => {
     expect(w.count).toBeGreaterThan(0);
     const a = w.list.find((x) => x.kind !== 'gull');
     expect(a).toBeDefined(); if (!a) return;
-    const d0 = Math.hypot(a.x - (a.x - 4), a.z - a.z);
-    w.update(0.1, 2400, 2400, [{ x: a.x - 4, z: a.z, speed: 1 }]);
-    for (let i = 0; i < 20; i++) w.update(0.1, 2400, 2400, [{ x: a.x - 4, z: a.z, speed: 1 }]);
-    expect(a.x).toBeGreaterThan(a.x - 4 + d0 - 0.01);
+    const x0 = a.x, threat = { x: a.x - 4, z: a.z, speed: 1 };
+    // Nur 0,5 s: später kann das Tier an Wasser oder Stadtrand stoßen, abdrehen und die Flucht neu beginnen
+    for (let i = 0; i < 5; i++) w.update(0.1, 2400, 2400, [threat]);
+    expect(a.x).toBeGreaterThan(x0 + 3);
     expect(a.fleeT).toBeGreaterThan(0);
   });
 });
