@@ -243,6 +243,7 @@ export class TowRig {
 
   private setWreckPose(x: number, z: number, h: number, tilt: number) {
     const w = this.wreck, t = this.truck;
+    if (w.tumble) w.upright(); // lag auf dem Dach
     w.vx = 0; w.vz = 0;
     w.x = x; w.z = z; w.heading = h;
     w.group.position.x = x; w.group.position.z = z;

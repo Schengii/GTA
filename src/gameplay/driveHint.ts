@@ -15,9 +15,12 @@ export interface DriveHintIn {
   combo: string | null;
   /** Panzer: Ladezeit der Kanone in s (0 = bereit), sonst null. */
   tankCd: number | null;
+  /** Wagen liegt auf dem Dach (realistisches Fahrverhalten). */
+  flipped?: boolean;
 }
 
 export function driveHint(h: DriveHintIn): string {
+  if (h.flipped) return 'Auf dem Dach · A oder D halten: aufrichten · F: aussteigen';
   if (h.exitPending) return 'Bremst zum Aussteigen … (F: weiterfahren)';
   const job = h.taxiDuty !== null ? (h.taxiDuty ? ' · J: Dienst beenden' : ' · J: Taxi-Dienst starten')
     : h.dutyOn !== null ? (h.dutyOn ? ' · J: Dienst beenden' : ' · J: Einsatzdienst starten') : '';

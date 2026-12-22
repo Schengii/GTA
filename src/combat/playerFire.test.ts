@@ -16,7 +16,7 @@ function setup(over: Partial<Record<string, unknown>> = {}) {
     camera, scene: new THREE.Scene(),
     bullets: { fire: (x: number, y: number, z: number, dx: number, dy: number, dz: number, speed: number, damage: number, owner: string, life?: number) => { const b = { x, y, z, dx, dy, dz, speed, damage, owner, life } as Shot & { rocket?: boolean }; shots.push(b); return b; } },
     grenades: { throw: (...a: number[]) => log.throws.push(a) },
-    particles: { flash: vi.fn(), smoke: vi.fn(), sparks: vi.fn() },
+    particles: { flash: vi.fn(), smoke: vi.fn(), sparks: vi.fn(), emit: vi.fn() },
     sfx: { shot: vi.fn() },
     pedestrians: { alarm: vi.fn() },
     loadout,
@@ -36,6 +36,7 @@ function setup(over: Partial<Record<string, unknown>> = {}) {
     onShot: (c: number) => log.onShot.push(c),
     noteShot: () => { log.noteShot++; },
     crime: (n: number) => log.crime.push(n),
+    crouched: () => false, aimed: () => true, sleeve: () => ({ shirt: 0x112233, skin: 0xf0c8a0, short: false }), kick: vi.fn(), casing: vi.fn(),
     recoil: (t: number) => log.recoil.push(t),
     shake: vi.fn(),
     shell: (s: unknown) => log.shell.push(s),
@@ -54,7 +55,9 @@ describe('Schuss zu Fuß', () => {
     expect(shots[0].dz).toBeGreaterThan(0.9); // nach vorn
     expect(log.onShot).toEqual([0.15]); // leichte Waffe in der Stadt
     expect(log.noteShot).toBe(1);
-    expect(log.recoil).toEqual([0.05]);
+    expect(log.recoil).toEqual([0.03]);
+    expect(env.casing).toHaveBeenCalledTimes(1);
+    expect(env.kick).toHaveBeenCalledWith(0.45);
     expect(env.pedestrians.alarm).toHaveBeenCalled();
     expect(env.sfx.shot).toHaveBeenCalledWith('pistol');
   });
@@ -64,7 +67,30 @@ describe('Schuss zu Fuß', () => {
     expect(shots.length).toBe(8);
     expect(new Set(shots.map((s) => s.dx.toFixed(4))).size).toBeGreaterThan(1);
     expect(log.onShot).toEqual([0.4]);
-    expect(log.recoil).toEqual([0.12]);
+    expect(log.recoil).toEqual([0.08]);
+  });
+  it('Schalldämpfer: eigener Ton, kein Mündungsfeuer, Marktstände und ferne Passanten merken nichts', () => {
+    const heard: unknown[] = [], { fire, log, env, loadout, shots } = setup({ shotHeard: (_x: number, _z: number, m?: boolean) => { heard.push(m); return !m; } });
+    expect(loadout.addMod('pistol', 'silencer')).toBe(true);
+    fire.fireWeapon('pistol', WEAPONS.pistol);
+    expect(env.sfx.shot).toHaveBeenCalledWith('silenced');
+    expect(env.particles.flash).not.toHaveBeenCalled();
+    expect(log.noteShot).toBe(0); expect(log.onShot).toEqual([0]); expect(heard).toEqual([true]);
+    expect((env.pedestrians.alarm as ReturnType<typeof vi.fn>).mock.calls[0][2]).toBeLessThan(15);
+    expect(shots[0].damage).toBeCloseTo(WEAPONS.pistol.damage * 0.9);
+  });
+  it('Rückstoß zieht hoch, Dauerfeuer streut mehr, geduckt weniger; im Gebäude bleibt das Ziel ruhig', () => {
+    const wide = (over: Record<string, unknown>, warm: number) => {
+      const { fire, shots } = setup(over);
+      for (let i = 0; i < warm; i++) fire.recoil.shot('rifle', 1, 0.5);
+      for (let i = 0; i < 300; i++) fire.fireWeapon('lmg', WEAPONS.lmg);
+      return { w: Math.max(...shots.map((s) => Math.abs(s.dx))), up: fire.recoil.step(1).up };
+    };
+    const stand = wide({}, 0), duck = wide({ crouched: () => true }, 0);
+    expect(stand.up).toBeGreaterThan(0.1);
+    expect(duck.w).toBeLessThan(stand.w * 0.7);
+    expect(duck.up).toBeLessThan(stand.up * 0.6);
+    expect(wide({ indoors: () => true }, 0).up).toBe(0);
   });
   it('Schüsse ohne Zeugen im Umland: keine Fahndungshitze', () => {
     const { fire, log } = setup({ shotHeard: () => false });

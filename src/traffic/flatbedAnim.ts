@@ -113,6 +113,7 @@ export class FlatbedRig implements HookScene {
   }
   private apply(x: number, z: number, h: number, y: number, pitch: number) {
     const w = this.wreck;
+    if (w.tumble) w.upright(); // lag auf dem Dach
     w.vx = 0; w.vz = 0; w.x = x; w.z = z; w.heading = h;
     w.group.position.set(x, y, z);
     w.group.rotation.y = h; w.group.rotation.x = this.pitchSign * pitch; w.group.rotation.z = 0;

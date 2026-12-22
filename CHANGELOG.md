@@ -1,6 +1,14 @@
 # Changelog
 
 ## [Unreleased]
+- Fahrverhalten als Einstellung (klassisch oder realistisch, Standard klassisch): Realistisch haben die Reifen eine Haftgrenze: Wer zu schnell lenkt, beim Lenken bremst oder die Handbremse zieht, rutscht. Sand, Wiese und Feldweg greifen schlechter, schwere Wagen reagieren träger. Wer seitlich gegen einen Bordstein rutscht, kann sich überschlagen und auf dem Dach liegen; A oder D halten richtet den Wagen auf (`vehicles/handling.ts`).
+- Fahrgefühl in beiden Fahrverhalten: Reifenspuren auf Asphalt, Sand und Wiese, Qualm und Staub, Quietschen und Knirschen der Reifen, Federung nach Sprüngen. Controller vibrieren bei Aufprall, Schuss und Rutschen (abschaltbar).
+- Waffen: Rückstoß zieht das Ziel hoch, je Waffe verschieden, geduckt und gezielt schwächer. Aufsätze im Waffenladen: Schalldämpfer (Schüsse hören nur Leute ganz nah), Visier und großes Magazin, sichtbar an der Waffe. Patronenhülsen, Einschusslöcher in Boden und Wänden, eigener Klang für jede Waffe.
+- Schleichen: Geduckt sieht die Polizei den Spieler erst aus kürzerer Entfernung, hinter einem Wagen gar nicht.
+- Figur: Die Pistole wird beidhändig gehalten, der Arm im Autofenster trägt das gewählte Outfit. Sturmgewehr, Selbstladegewehr und leichtes MG sind auf einen Blick zu unterscheiden.
+- Stürze aus mehr als rund 3 m verletzen.
+- Ladenmenüs mit langen Listen (Waffenladen, Kommando) passen ganz ins Fenster, vorher fehlten unten Posten und Tastenhinweise.
+- Start-Bundle: Ladenmenü, Kaufkontext und Hinweise im Innenraum laden erst mit den Innenräumen (`ui/indoor.ts`).
 - Laden im Hintergrund: Neue Stadtteile, Umland-Gelände und Buslinien rechnet ein Web Worker (`world/chunkFeed.ts`); Schilder laden nur noch ihre eigene Fläche in den Grafikspeicher, Brand-Effekte werden beim Start vorbereitet. Messfahrt (RTX 2070): Hänger an Stadtteilgrenzen von 54 bis 105 ms auf höchstens rund 45 ms.
 - Verkehr: Wagen warten hinter einem haltenden Bus, statt zu wenden; Busse erscheinen nicht mehr in Kreuzungen oder Straßenbahnen; ausweichende Wagen lassen kein Heck in der Kreuzung stehen; Einsatzwagen fahren nicht mehr auf langsamere Wagen auf. In der Messung über sechs Läufe 5 statt 26 leichte Anstöße.
 - Abschlepp- und Einsatzwagen, die von einem Grundstück losfahren, biegen gleich in Richtung Ziel ab, statt auf der nächsten Kreuzung zu wenden und in den Block zu fahren (`joinRoute`).

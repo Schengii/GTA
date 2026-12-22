@@ -15,6 +15,8 @@ export interface ShopMenuView {
   stars?: number;
   /** Im Krankenhaus wartet ein Patient: zwei Einträge zum Herausholen (Bestechung, Gegenleistung). */
   patient?: { bribe: number; ammo: number };
+  /** Waffenladen: Aufsätze für die Waffe in der Hand (letzte Posten vor dem Wechsel der Waffe). */
+  mods?: readonly { label: string; note?: string }[];
   /** Meldung unten im Menü (letzter Kauf oder Kontostand). */
   msg: string;
   /** Inhaber-Vorteil: Artikel gratis; Faktor auf Tuning-Preise. */
@@ -23,6 +25,13 @@ export interface ShopMenuView {
   /** Zusätzliche Posten unten (Unternehmen), fortlaufend nummeriert. */
   extra?: readonly string[];
 }
+
+/** Erster Aufsatz in der Liste des Waffenladens. */
+const GUN_MODS_AT = 12;
+
+/** Ab so vielen Posten steht die Liste enger (in niedrigen Fenstern zweispaltig, siehe `.sh-many` in index.html): Das Menü lässt sich nicht rollen. */
+const MANY = 11;
+const list = (rows: readonly string[]) => (rows.length >= MANY ? '<div class="sh-many">' + rows.join('') + '</div>' : rows.join(''));
 
 const item = (n: number, label: string, right?: string) => `<div class="sh-item"><b>${n}</b><span class="sh-l">${label}</span>${right === undefined ? '' : `<span class="sh-p">${right}</span>`}</div>`;
 
@@ -33,6 +42,8 @@ export function shopMenuHtml(v: ShopMenuView): string {
     if (v.kind === 'kiosk' && i === 0) return item(1, 'Tankrechnung bezahlen', v.fuelDebt > 0 ? money(Math.ceil(v.fuelDebt)) : 'keine offen');
     if (v.kind === 'bank') return item(i + 1, esc(it.label));
     if (v.kind === 'police' && i < 2 && v.stars === 0) return item(i + 1, esc(it.label), 'keine Fahndung');
+    const mod = v.kind === 'gun' ? v.mods?.[i - GUN_MODS_AT] : undefined;
+    if (mod) return item(i + 1, esc(mod.label), mod.note ?? money(it.price * v.priceFactor));
     if (v.free?.(i)) return item(i + 1, esc(it.label), 'gratis');
     if (v.kind !== 'garage' || i < 2) return item(i + 1, esc(it.label), it.price ? money(it.price * v.priceFactor) : 'gratis');
     const tk = TUNE_KEYS[i - 2], lv = v.tune ? v.tune[tk] : 0;
@@ -44,14 +55,14 @@ export function shopMenuHtml(v: ShopMenuView): string {
     lines.push(item(4, 'Patient mitnehmen: Pfleger bestechen', money(v.patient.bribe)), item(5, `Patient mitnehmen: Gegenleistung (${v.patient.ammo} Schuss Pistolenmunition)`));
     maxKey = 5;
   }
-  return `<div class="sh-title">${esc(def.clerk ? def.name + ' · ' + def.clerk : def.name)}</div>` + lines.join('') +
+  return `<div class="sh-title">${esc(def.clerk ? def.name + ' · ' + def.clerk : def.name)}</div>` + list(lines) +
     `<div class="sh-msg">${esc(v.msg)}</div><div class="sh-hint">${esc(maxKey > 10 ? 'Taste 1-0 (ab 11: Umschalt + Ziffer)' : `Taste 1-${maxKey}`)}: wählen · E/Esc: schließen</div>`;
 }
 
 /** HTML des Zuhause-Menüs (Einträge aus ui/homeMenu.ts). */
 export function homeMenuHtml(title: string, labels: readonly string[], msg: string, mainPage: boolean): string {
   return `<div class="sh-title">${esc(title)}</div>` +
-    labels.map((l, i) => item(i + 1, esc(l))).join('') +
+    list(labels.map((l, i) => item(i + 1, esc(l)))) +
     `<div class="sh-msg">${esc(msg)}</div><div class="sh-hint">Zifferntaste: wählen · E/Esc: ${mainPage ? 'schließen' : 'zurück'}</div>`;
 }
 

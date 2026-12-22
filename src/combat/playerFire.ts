@@ -7,6 +7,8 @@ import * as THREE from 'three';
 import type { Bullets } from './bullets';
 import type { Grenades } from './grenades';
 import type { Loadout, WeaponId, WeaponSpec } from './weapons';
+import { QUIET_ALARM, modSpec, quiet } from './mods';
+import { Recoil, stance } from './recoil';
 import { weaponMesh } from './models';
 import { TANK_RANGE, TANK_RELOAD, TANK_SHELL_SPEED, shellImpact, turnTurret } from './tankGun';
 import type { Vehicle } from '../vehicles/vehicle';
@@ -45,9 +47,17 @@ export interface PlayerFireEnv {
   aimAssist: (fx: number, fz: number, ox: number, oy: number, oz: number, cone?: number) => Dir | null;
   crosshairAssist: (cam: V3, dir: V3, muzzle: V3) => (Dir & V3) | null;
   crosshairPoint: (cam: V3, dir: V3, far?: number) => V3;
-  shotHeard: (x: number, z: number) => boolean;
+  shotHeard: (x: number, z: number, muffled?: boolean) => boolean;
   /** Schuss gezählt und Fahndung je nach Lautstärke. */
-  onShot: (crime: number) => void;
+  onShot: (crime: number, muffled: boolean) => void;
+  /** Geduckt? Zielt mit der rechten Maustaste (sonst aus der Hüfte)? */
+  crouched: () => boolean;
+  aimed: () => boolean;
+  /** Farben des Arms im Autofenster: Ärmel, Haut, kurze Ärmel. */
+  sleeve: () => { shirt: number; skin: number; short: boolean };
+  /** Rückstoß an der Figur (0..1) und ausgeworfene Hülse. */
+  kick: (k: number) => void;
+  casing: (id: WeaponId, x: number, y: number, z: number, fx: number, fz: number) => void;
   /** Marktstände merken sich Schüsse (Händler ducken sich). */
   noteShot: (x: number, z: number) => void;
   /** Granatwurf erhöht die Fahndung. */
@@ -60,19 +70,19 @@ export interface PlayerFireEnv {
 
 export function createPlayerFire(env: PlayerFireEnv) {
   const { camera, bullets, particles, sfx, pedestrians, loadout, city, vehicles } = env;
-  const aimDir = new THREE.Vector3();
+  const aimDir = new THREE.Vector3(), recoil = new Recoil();
   /** Schussrichtung aus dem Auto relativ zur Fahrtrichtung: 0 = vorn, -1 = links (Z), 1 = rechts (C). */
   let carFireSide = 0;
   /** Schießender Arm samt Waffe, der beim Schuss aus dem Autofenster ragt. */
   const carArm = new THREE.Group();
-  {
-    const bx = (w: number, h: number, d: number, c: number, x: number, y: number, z: number) => { const m = new THREE.Mesh(new THREE.BoxGeometry(w, h, d), new THREE.MeshLambertMaterial({ color: c })); m.position.set(x, y, z); carArm.add(m); };
-    bx(0.2, 0.2, 0.4, 0xd9531e, 0, 0, 0.1); // Ärmel
-    bx(0.13, 0.13, 0.4, 0xf0c8a0, 0, 0, 0.45); // Unterarm und Hand
-    carArm.visible = false;
-  }
+  const armPart = (r0: number, r1: number, z0: number, z1: number) => { // Glied entlang +z, hinten r0, vorn r1
+    const g = new THREE.CylinderGeometry(r1, r0, z1 - z0, 9); g.rotateX(Math.PI / 2); g.translate(0, 0, (z0 + z1) / 2);
+    const m = new THREE.Mesh(g, new THREE.MeshLambertMaterial()); carArm.add(m); return m.material;
+  };
+  const upperMat = armPart(0.085, 0.07, -0.1, 0.24), foreMat = armPart(0.066, 0.05, 0.22, 0.54), handMat = armPart(0.052, 0.046, 0.53, 0.66);
+  carArm.visible = false;
   /** Waffe in der Hand des Arms (dasselbe Modell wie zu Fuß, Lauf entlang +z). */
-  let carGun: { id: WeaponId; mesh: THREE.Mesh } | null = null;
+  let carGun: { key: string; mesh: THREE.Mesh } | null = null;
   let carArmT = 0;
   /** Freies Zielen im Auto: Fenster und Armwinkel aus der Blickrichtung (null = feste Seite über Z/C). */
   let freeAim: DriveByAim | null = null;
@@ -101,9 +111,11 @@ export function createPlayerFire(env: PlayerFireEnv) {
     if (!driving) return;
     const sp = driving.spec;
     if (carArm.parent !== driving.group) driving.group.add(carArm);
-    if (carGun?.id !== loadout.current) {
+    const look = env.sleeve(), mods = loadout.mods[loadout.current], key = loadout.current + (mods ?? '');
+    upperMat.color.setHex(look.shirt); foreMat.color.setHex(look.short ? look.skin : look.shirt); handMat.color.setHex(look.skin);
+    if (carGun?.key !== key) {
       if (carGun) carArm.remove(carGun.mesh);
-      carGun = { id: loadout.current, mesh: weaponMesh(loadout.current) };
+      carGun = { key, mesh: weaponMesh(loadout.current, mods) };
       carGun.mesh.rotation.x = -Math.PI / 2; carGun.mesh.position.set(0, 0.02, 0.64);
       carArm.add(carGun.mesh);
     }
@@ -115,9 +127,9 @@ export function createPlayerFire(env: PlayerFireEnv) {
   }
 
   /** Schuss mit der gewählten Waffe: bei Schrot mehrere Kugeln, jede mit eigener Streuung (Kegel). */
-  function fireWeapon(id: WeaponId, spec: WeaponSpec) {
-    const player = env.player(), driving = env.driving(), indoors = env.indoors();
-    pedestrians.alarm(player.position.x, player.position.z, 40, 5); // Schüsse: Passanten fliehen
+  function fireWeapon(id: WeaponId, base: WeaponSpec) {
+    const player = env.player(), driving = env.driving(), indoors = env.indoors(), spec = modSpec(loadout, id, base);
+    pedestrians.alarm(player.position.x, player.position.z, quiet(loadout, id) ? QUIET_ALARM : 40, 5); // Schüsse: Passanten fliehen
     // Aus dem Auto: Schuss in Fahrtrichtung oder seitlich aus dem Fenster, größerer Zielassistent
     const hs = driving ? Math.sin(driving.heading) : 0, hc = driving ? Math.cos(driving.heading) : 0;
     const fx = driving ? (carFireSide === 0 ? hs : -carFireSide * hc) : Math.sin(player.rotation.y);
@@ -128,7 +140,7 @@ export function createPlayerFire(env: PlayerFireEnv) {
     let bx = fx, bz = fz, by = 0;
     if (driving && freeAim) { // freies Zielen: Mündung am gewählten Fenster, Ziel unter dem Fadenkreuz (nach hinten begrenzt)
       const d = freeAimShot(driving, freeAim);
-      fireFrom(id, spec, d.mx, d.my, d.mz, d.bx, d.by, d.bz, d.bx, d.bz, 0.8);
+      fireFrom(id, spec, d.mx, d.my, d.mz, d.bx, d.by, d.bz, d.bx, d.bz, 0.8 * (1 + recoil.bloom));
       return;
     }
     if (!driving && !indoors) { // Zu Fuß: Ziel unter dem Fadenkreuz (Kamerastrahl), Zielhilfe nur in einem engen Kegel darum
@@ -146,7 +158,8 @@ export function createPlayerFire(env: PlayerFireEnv) {
       const assist = env.aimAssist(fx, fz, mx, my, mz, driving ? 0.35 : 0.3);
       if (assist) { bx = assist.dx; bz = assist.dz; by = assist.dy; }
     }
-    fireFrom(id, spec, mx, my, mz, bx, by, bz, fx, fz, !driving && env.gunDown() ? 0.45 : 1); // Zielen: deutlich weniger Streuung
+    // Zielen: deutlich weniger Streuung; geduckt noch ruhiger, bei Dauerfeuer wächst sie
+    fireFrom(id, spec, mx, my, mz, bx, by, bz, fx, fz, (!driving && env.gunDown() ? 0.45 * stance(id, env.crouched(), env.aimed()) : 1) * (1 + recoil.bloom));
   }
 
   /** Mündung und Richtung beim freien Zielen aus dem Auto. */
@@ -172,7 +185,7 @@ export function createPlayerFire(env: PlayerFireEnv) {
 
   /** Feuert alle Kugeln eines Schusses mit Streuung (k: Faktor auf die Streuung) und zeigt Mündungsfeuer, Rückstoß, Fahndung. */
   function fireFrom(id: WeaponId, spec: WeaponSpec, mx: number, my: number, mz: number, bx: number, by: number, bz: number, fx: number, fz: number, aimK: number) {
-    const player = env.player(), driving = env.driving();
+    const player = env.player(), driving = env.driving(), muffled = quiet(loadout, id);
     for (let i = 0; i < spec.pellets; i++) {
       const a = (Math.random() - 0.5) * 2 * spec.spread * aimK, e = (Math.random() - 0.5) * 2 * spec.spread * 0.6 * aimK;
       const c = Math.cos(a), s = Math.sin(a);
@@ -180,13 +193,17 @@ export function createPlayerFire(env: PlayerFireEnv) {
       if (id === 'rpg') b.rocket = true;
     }
     if (driving) showCarArm();
-    sfx.shot(spec.sound); env.noteShot(player.position.x, player.position.z);
-    particles.flash(mx, my, mz);
+    sfx.shot(spec.sound);
+    if (muffled) particles.emit(mx, my, mz, bx * 1.4, 0.4, bz * 1.4, 0xc4c4c4, 0.14, 0.4, 0.9, 0.35); // Schalldämpfer: ein Rauchfähnchen statt Mündungsfeuer
+    else { env.noteShot(player.position.x, player.position.z); particles.flash(mx, my, mz); }
+    env.casing(id, mx, my, mz, fx, fz);
     const heavy = id === 'rpg' || id === 'shotgun' || id === 'autoshot' || id === 'sniper' || id === 'dmr' || id === 'revolver';
-    if (heavy) particles.flash(mx + fx * 0.3, my, mz + fz * 0.3);
+    if (heavy && !muffled) particles.flash(mx + fx * 0.3, my, mz + fz * 0.3);
+    if (!env.indoors()) recoil.shot(id, driving ? 0.5 : stance(id, env.crouched(), env.aimed()), Math.random()); // zieht das Ziel hoch
+    env.kick(heavy ? 1 : 0.45);
     if (id === 'rpg') for (let i = 0; i < 6; i++) particles.smoke(mx - bx * 0.8 + (Math.random() - 0.5) * 0.6, mz - bz * 0.8 + (Math.random() - 0.5) * 0.6, my + (Math.random() - 0.3) * 0.4, 0x8a8a8a); // Rückstoßwolke
-    env.recoil(id === 'rpg' ? 0.3 : id === 'sniper' ? 0.18 : heavy ? 0.12 : 0.05);
-    env.onShot(env.shotHeard(player.position.x, player.position.z) ? (heavy ? 0.4 : 0.15) : 0); // Schüsse fallen in der Stadt oder vor Zeugen auf
+    env.recoil(id === 'rpg' ? 0.3 : id === 'sniper' ? 0.12 : heavy ? 0.08 : 0.03);
+    env.onShot(env.shotHeard(player.position.x, player.position.z, muffled) ? (heavy ? 0.4 : 0.15) : 0, muffled); // Schüsse fallen in der Stadt oder vor Zeugen auf
   }
 
   function throwGrenade() {
@@ -219,7 +236,7 @@ export function createPlayerFire(env: PlayerFireEnv) {
     v.vx -= dx * 1.2; v.vz -= dz * 1.2; // Rückstoß
     env.shake(0.25); env.recoil(0.15);
     pedestrians.alarm(mx, mz, 80, 8);
-    env.onShot(env.shotHeard(mx, mz) ? 0.6 : 0);
+    env.onShot(env.shotHeard(mx, mz) ? 0.6 : 0, false);
   }
 
   /** Je Bild: Arm im Auto ausblenden, Seite aus Z/C, rotes Fadenkreuz, wenn die Zielhilfe ein Ziel erfasst. */
@@ -249,5 +266,5 @@ export function createPlayerFire(env: PlayerFireEnv) {
     if (!freeAim) reticle.classList.remove('blocked');
   }
 
-  return { fireWeapon, throwGrenade, updateTankGun, update, get carFireSide() { return carFireSide; }, get tankCd() { return tankCd; } };
+  return { recoil, fireWeapon, throwGrenade, updateTankGun, update, get carFireSide() { return carFireSide; }, get tankCd() { return tankCd; } };
 }

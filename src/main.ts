@@ -8,7 +8,7 @@ import * as THREE from 'three';
 import { ChunkManager, sampleChunkMeshes, setStreetPower } from './world/chunkManager';
 import { BLOCK, ROAD, PRISON_BLOCK, groundHeight, deckNear, CHUNK_SIZE } from './world/city';
 import { DEFAULT_SETTINGS, QUALITY, SETTINGS_KEY, changeSetting, parseSettings, pixelRatioFor, settingRows, type Settings } from './ui/settings';
-import { Vehicle, VEHICLE_SPECS, type VehicleSpec, collideVehicles, transitEvents } from './vehicles/vehicle';
+import { Vehicle, VEHICLE_SPECS, type DriveInput, type VehicleSpec, collideVehicles, transitEvents } from './vehicles/vehicle';
 import { createHuman, randomLook } from './npc/human';
 import { createCine } from './gameplay/cine';
 import { createStoryRun } from './gameplay/storyRun';
@@ -28,7 +28,6 @@ import type { StationRuns } from './traffic/stationRuns';
 import type { createShopHoldup } from './gameplay/holdup';
 import type { createStallRunner, createVanHeistRunner } from './gameplay/holdupWiring';
 import { createRepairCrewShell } from './traffic/repairCrewShell';
-import { createShopCtx } from './ui/shopContext';
 import { blessedTerms, fitnessBonus } from './gameplay/wellness';
 import type { createNav } from './ui/navRoute';
 import { DIFFICULTIES } from './gameplay/difficulty';
@@ -42,7 +41,6 @@ import { buildPackageMesh, updatePackageMesh } from './world/collectibleMesh';
 import { StuntTracker, STUNT_XP, stuntCount, stuntMessage } from './gameplay/stunts';
 import { doorAccess } from './gameplay/doorAccess';
 import { exitSpot } from './vehicles/exitSpot';
-import { interiorStep } from './gameplay/interiorActions';
 import type * as DriveSkillMod from './gameplay/driveSkill';
 import type { DriveSkill, SkillEvent } from './gameplay/driveSkill';
 import { createDispatchShell } from './traffic/dispatchWiring';
@@ -51,6 +49,8 @@ import type { PhoneKit } from './ui/phoneKit';
 import { createPlaceLabel } from './ui/placeLabel';
 import { createWeaponMenu } from './ui/weaponMenu';
 import { AIM_POSES, heldModel, type HeldId } from './combat/models';
+import { MOD_IDS, SCOPE_ZOOM, modRow } from './combat/mods';
+import { carCover } from './combat/cover';
 import { weaponIcon } from './ui/weaponIcons';
 import { HitboxDebug } from './combat/debug';
 import { HUMAN } from './combat/hitbox';
@@ -96,7 +96,6 @@ import { Input, type InputTarget } from './ui/input';
 import type { createGamepad } from './ui/gamepadDom';
 import { installDebugApi } from './debugApi';
 import { driverLookFor } from './npc/driverLook';
-import { homeMenuHtml, shopMenuHtml } from './ui/shopMenu';
 import { createCameraRig, speedFovFor } from './render/cameraRig';
 import { createMouse } from './ui/mouse';
 import { CAM_REPAIR, camHead, camsNear, cameraSeeing, type SecCam } from './world/cameras';
@@ -120,7 +119,7 @@ import type { NightScene } from './world/nightScene';
 import type { StopDecor } from './world/stopDecor';
 import type { TramPassengers } from './trains/tramPassengers';
 import { createRangeRun } from './gameplay/rangeRun';
-import { createFootWorld } from './gameplay/footWorld';
+import { createFootWorld, fallDamage } from './gameplay/footWorld';
 import { createFootActions } from './gameplay/footActions';
 import { Sfx, hornGain, sirenPan, type SirenEmitter, type SirenKind } from './audio/sfx';
 const camDir = new THREE.Vector3();
@@ -467,7 +466,7 @@ let dustNow = 0, dustTold = false, sandstorm = null as import('./render/sandstor
 const murk = () => Math.max(weather.rain, weather.fog, dustNow);
 function updateSandstorm(dt: number) {
   dustNow = weather.dust > 0 ? weather.dust * desertAt(camera.position.x, camera.position.z) : 0;
-  police.sight = 1 - 0.5 * Math.max(weather.fog, dustNow);
+  police.sight = (1 - 0.5 * Math.max(weather.fog, dustNow)) * (isCrouched() && !driving ? CROUCH_SIGHT : 1); // geduckt fällt man weniger auf
   if (dustNow > 0.35 && !dustTold) { dustTold = true; banner('SANDSTURM: SCHLECHTE SICHT, WENIG GRIP'); }
   if (dustNow < 0.1) dustTold = false;
   if (dustNow > 0.03 && !sandstorm && !sandLoading) {
@@ -630,6 +629,7 @@ void stationsReady.catch(() => {});
 /** Sichtlinie des Hubschraubers zum Spieler (Gebäude verdecken). */
 police.copLos = (ax, az, bx, bz) => {
   const d = Math.hypot(bx - ax, bz - az) || 1;
+  if (isCrouched() && !driving && Math.hypot(bx - player.position.x, bz - player.position.z) < 1 && carCover(ax, az, bx, bz, vehicles)) return false; // hockt hinter einem Wagen
   return !city.rayHit({ ox: ax, oy: 1.6, oz: az, dx: (bx - ax) / d, dy: 0, dz: (bz - az) / d }, d - 1.5, 'building');
 };
 police.onStrip.push((v) => { if (v === driving) banner('NAGELBAND – REIFEN PLATT'); sfx.crash(6); });
@@ -729,10 +729,10 @@ const interiors = new Map<ShopKind, Interior>();
 /** Innenräume bauen (world/interior.ts) wird nachgeladen: beim Start im Hintergrund, spätestens beim ersten Betreten. */
 type InteriorModule = typeof import('./world/interior');
 let interiorMod: InteriorModule | null = null, interiorLoad: Promise<InteriorModule> | null = null;
-/** Zuhause-Menü: gibt es nur drinnen, daher zusammen mit den Innenräumen geladen. */
-let homeUi: typeof import('./ui/homeMenu') | null = null;
+/** Menüs, Kaufkontext und Hinweise gibt es nur drinnen, daher zusammen mit den Innenräumen geladen (`interior` ist erst danach gesetzt). */
+let indoor: typeof import('./ui/indoor') | null = null;
 function loadInterior() {
-  return interiorLoad ??= Promise.all([import('./world/interior'), import('./ui/homeMenu')]).then(([m, h]) => { homeUi = h; return (interiorMod = m); }).catch((e: unknown) => { interiorLoad = null; throw e; });
+  return interiorLoad ??= Promise.all([import('./world/interior'), import('./ui/indoor')]).then(([m, h]) => { indoor = h; return (interiorMod = m); }).catch((e: unknown) => { interiorLoad = null; throw e; });
 }
 void loadInterior().catch(() => {});
 let interior: { kind: ShopKind; data: Interior; cx: number; cz: number; prop?: string } | null = null;
@@ -955,6 +955,14 @@ function updateStunts(dt: number) {
 let skillMod: typeof DriveSkillMod | null = null;
 let driveSkill: DriveSkill | null = null;
 const driveSkillReady = retryLoad(() => import('./gameplay/driveSkill')).then((m) => { skillMod = m; driveSkill = new m.DriveSkill(); }).catch(() => {});
+/** Fahrgefühl (vehicles/roadFeel.ts, nachgeladen): Reifenspuren, Staub, Reifenton und das realistische Fahrverhalten. */
+let roadFeel: import('./vehicles/roadFeel').RoadFeel | null = null, lastDrive: DriveInput | null = null;
+const roadFeelReady = retryLoad(() => import('./vehicles/roadFeel')).then((m) => {
+  roadFeel = m.createRoadFeel({
+    scene, particles, audio: () => sfx.envOut, lawn: city.lawnAt,
+    crash: (v, n) => { sfx.crash(n); particles.sparks(v.x, v.group.position.y + 0.5, v.z, 8); particles.debris(v.x, v.group.position.y, v.z, v.paint, 4); shakeT = Math.max(shakeT, 0.2); gamepad?.rumble(1, 0.6, 220); damageVehicle(v, n); },
+  });
+}).catch(() => {});
 function skillEvents(events: SkillEvent[]) {
   for (const e of events) {
     if (e.type === 'payout') {
@@ -1046,7 +1054,7 @@ const mouse = createMouse({
   requestLock: () => { try { void Promise.resolve(renderer.domElement.requestPointerLock?.()).catch(() => {}); } catch { /* nicht erlaubt */ } },
   playing: () => state === 'playing',
   isUi: (t) => !!(t as Element | null)?.closest?.('button, input, select, a, [data-act], #phone'),
-  look: (dx, dy) => { yaw += dx; pitch = THREE.MathUtils.clamp(pitch + dy, pitchMin(), PITCH_MAX); },
+  look: (dx, dy) => { yaw += dx; playerFire.recoil.counter(dy); pitch = THREE.MathUtils.clamp(pitch + dy, pitchMin(), PITCH_MAX); },
   sensitivity: () => settings.mouse, invertY: () => settings.invertY,
   onLockLost: () => {
     if (phoneKit?.menu.open) closePhone(); // Esc bei offenem Handy: nur Handy zu
@@ -1062,6 +1070,8 @@ const triggerDown = () => !swimming && (keys.has('KeyG') || mouse.fire);
 let carSwapBack: WeaponId | null = null;
 /** Zielfernrohr der aktuellen Waffe beim Zielen zu Fuß (Grad Zoom, 0 = keins). */
 const scopeDeg = () => (aiming() && !driving && !flying && !interior ? WEAPONS[loadout.current].scope ?? 0 : 0);
+/** Visier (Aufsatz): etwas Zoom über die Schulter, ohne Fernrohr-Rahmen. */
+const sightDeg = () => (aiming() && !flying && !interior && loadout.hasMod(loadout.current, 'scope') ? SCOPE_ZOOM : 0);
 const scopeEl = document.getElementById('scope') as HTMLElement;
 const carAiming = () => !!driving && driving.spec.kind !== 'tank' && !interior && canDriveBy(loadout.current) && (mouse.aim || padLookT > 0);
 addEventListener('resize', () => {
@@ -1119,7 +1129,8 @@ const aiming = () => !driving && !flying && (!interior || range.active) && gunDo
 
 /** Ducken (C halten, zu Fuß): 0 = aufrecht, 1 = geduckt. Senkt Figur und Trefferhöhe, damit niedrige Deckung (Autos, Mauern) Schüsse abfängt. */
 let crouchK = 0;
-const CROUCH_HEIGHT = 1.3;
+/** Trefferhöhe geduckt und Faktor auf die Sichtweite der Polizei. */
+const CROUCH_HEIGHT = 1.3, CROUCH_SIGHT = 0.65;
 const isCrouched = () => crouchK > 0.6;
 function updateCrouch(dt: number) {
   const want = keys.has('KeyC') && !driving && !interior && !swimming;
@@ -1249,6 +1260,7 @@ const updateRange = createRangeRun({
 
 const footWorld = createFootWorld({
   city, player: () => player, vehicles, keys, seaLevel: SEA_LEVEL, isCityChunk, chunkSize: CHUNK_SIZE, groundHeight, isCrouched, rescueFromWater, banner,
+  hardLanding: (v) => { stats.damage((fallDamage(v) / 100) * stats.maxHealth); sfx.crash(v * 0.6); shakeT = Math.max(shakeT, 0.15); hurtEl.style.opacity = '1'; hurtT = 0.4; gamepad?.rumble(0.8, 0.4, 200); },
   cordons: () => [...rescue.incidents.map((n) => n.cordon?.build), ...police.investigations.list.map((n) => n.cordon)],
   vy: { get: () => vy, set: (v) => { vy = v; } }, swimming: { get: () => swimming, set: (v) => { swimming = v; } },
 }).update;
@@ -1311,13 +1323,15 @@ function gearLabel(v: Vehicle) {
 
 function updateDriving(dt: number, v: Vehicle) {
   let throttle = gamepad?.analog.throttle || (keys.has('KeyW') ? 1 : 0) - (keys.has('KeyS') ? 1 : 0);
-  if (pressed.has('KeyF') && (v.speed >= EXIT_SPEED || v.airborne)) exitPending = exitPending === v ? null : v;
+  if (pressed.has('KeyF') && (v.speed >= EXIT_SPEED || v.airborne || v.rolling)) exitPending = exitPending === v ? null : v;
   if (exitPending === v) throttle = v.speed > 0.3 ? -1 : 0; // zum Aussteigen bremsen
   throttle = fuel.consume(dt, v, throttle); // Spritverbrauch: bei leerem Tank geht der Motor aus
   const raceHold = race.countdown > 0; // Startaufstellung: alle warten auf das Los
   if (raceHold) throttle = 0;
   const steer = gamepad?.analog.moveX ? -gamepad.analog.moveX : (keys.has('KeyA') ? 1 : 0) - (keys.has('KeyD') ? 1 : 0);
-  v.update(dt, { throttle, steer, handbrake: raceHold || keys.has('Space'), gears: true }, city);
+  lastDrive = { throttle, steer, handbrake: raceHold || keys.has('Space'), gears: true, real: settings.handling && v.spec.kind !== 'tank' ? roadFeel?.real : null };
+  if (!lastDrive.real && v.flipped) v.upright(); // Einstellung umgestellt: wieder auf die Räder
+  v.update(dt, lastDrive, city);
   player.position.set(v.x, v.group.position.y, v.z);
 
   // Ankauf: an Werkstätten mit Autoankauf lassen sich fremde Autos verkaufen (nicht eigene, keine Story-Wagen, nicht bei Fahndung)
@@ -1330,7 +1344,7 @@ function updateDriving(dt: number, v: Vehicle) {
   hintEl.textContent = driveHint({
     exitPending: exitPending === v, slow: v.speed < EXIT_SPEED, sellPrice: canSell ? carSellValue(v.spec, v.hp) : null,
     taxiDuty: v.spec.name === 'Taxi' ? taxiDuty : null, dutyOn: dk ? dutyRun.on : null,
-    combo: driveSkill?.active ? skillMod!.comboLabel(driveSkill) : null, tankCd: v.spec.kind === 'tank' ? playerFire.tankCd : null,
+    combo: driveSkill?.active ? skillMod!.comboLabel(driveSkill) : null, tankCd: v.spec.kind === 'tank' ? playerFire.tankCd : null, flipped: v.flipped,
   });
   if (canSell && pressed.has('KeyE')) {
     if (wanted.stars > 0) banner('KEIN ANKAUF BEI FAHNDUNG');
@@ -1348,7 +1362,7 @@ function updateDriving(dt: number, v: Vehicle) {
       return;
     }
   }
-  if ((pressed.has('KeyF') || exitPending === v) && v.speed < EXIT_SPEED && !v.airborne) {
+  if ((pressed.has('KeyF') || exitPending === v) && v.speed < EXIT_SPEED && !v.airborne && !v.rolling) {
     exitPending = null;
     const dp = v.doorPoint(-v.spec.width / 2); // Fahrzeugmitte auf Höhe der Fahrertür: von dort aus wird gesucht, sonst stiege man in Wagenmitte aus
     const ex = exitSpot({ x: dp.x, z: dp.z, heading: v.heading, width: v.spec.width }, (x, z) => !!city.pushOutCircle(x, z, 0.6)); // links, sonst versetzt oder rechts
@@ -1381,7 +1395,7 @@ function updateCameraBase(dt: number) {
   const r = cameraRig.update(dt, {
     window: !!riding && ride.windowView, ego: egoView && !riding,
     yaw, pitch, free: mouse.dragging || padLookT > 0 || mouse.lookT > 0 || carAiming(), zoom: cineCtl.current?.kind === 'wake' ? 1 - dramatic : dramatic, interior, flying,
-    follow: driving ?? riding, driving, player, aim: aiming() || carAiming(), carAim: carAiming(), scope: scopeDeg(), crouchK,
+    follow: driving ?? riding, driving, player, aim: aiming() || carAiming(), carAim: carAiming(), scope: scopeDeg(), sight: sightDeg(), crouchK,
     speedFov: driving && !carAiming() ? speedFovFor(driving.speed, prefersReducedMotion()) : 0, // Tempogefühl
   });
   yaw = r.yaw; pitch = r.pitch;
@@ -1467,7 +1481,7 @@ const homeCtx: HomeCtx = {
   rebuildHouse: () => { if (interior) city.reloadChunkAt(interior.cx, interior.cz); },
   setOutfit: (i) => setOutfit(i),
 };
-const homeItemsNow = () => homeUi?.homeItems(homePage, homeCtx) ?? [];
+const homeItemsNow = () => indoor?.homeItems(homePage, homeCtx) ?? [];
 
 /** Sprit, Tankstelle, Kanister und Pannenhilfe (gameplay/fuel.ts). */
 const fuel = createFuel({
@@ -1628,18 +1642,19 @@ function updatePatient() {
 }
 
 function renderShopMenu(msg = '') {
-  if (!shopMenu) { shopEl.style.display = 'none'; return; }
+  if (!shopMenu || !indoor) { shopEl.style.display = 'none'; return; }
   if (shopMenu === 'home') {
-    const title = (homeUi?.HOME_TITLES[homePage] ?? '') + (interior?.prop ? ' · ' + PROPERTIES[interior.prop].name : '');
-    shopEl.innerHTML = homeMenuHtml(title, homeItemsNow().map((it) => it.label), msg || homeMsg || `Du hast ${money(stats.money)}`, homePage === 'main');
+    const title = (indoor.HOME_TITLES[homePage] ?? '') + (interior?.prop ? ' · ' + PROPERTIES[interior.prop].name : '');
+    shopEl.innerHTML = indoor.homeMenuHtml(title, homeItemsNow().map((it) => it.label), msg || homeMsg || `Du hast ${money(stats.money)}`, homePage === 'main');
   } else {
     const cur = shopMenu === 'garage' ? owned.find((e) => e.v === lastDriven) : undefined; // Tuning-Stufen des letzten eigenen Wagens
     const patient = shopMenu === 'hospital' && interior && medics.patientsAt(interior.cx, interior.cz).length ? { bribe: BRIBE, ammo: BRIBE_AMMO } : undefined; // nur gegen Bestechung herauszuholen
     const info = shopMenu === 'bank' ? `Bargeld ${money(stats.money)} · Konto ${money(stats.bank)}` : `Du hast ${money(stats.money)}`;
     const sm = shopMenu;
-    shopEl.innerHTML = shopMenuHtml({
+    shopEl.innerHTML = indoor.shopMenuHtml({
       kind: sm, priceFactor: priceFactor(levelOf(progress.xp)), tune: cur?.v.tune, fuelDebt: fuel.debt, stars: wanted.stars, patient, msg: msg || info,
       free: (i) => perkFree(bizRun.owns, sm, i), tuneFactor: bizRun.owns('garage') ? TUNE_DISCOUNT : 1, extra: bizItemsNow().map((it) => it.label),
+      mods: sm === 'gun' ? MOD_IDS.map((k) => modRow(loadout, k)) : undefined,
     });
   }
   shopEl.style.display = 'block';
@@ -1746,7 +1761,7 @@ function interiorHints(dt: number) {
   if (shopMenu) { hintEl.textContent = ''; return; }
   const key = `${Math.round(interior.cx)},${Math.round(interior.cz)}`;
   const lastRob = robbedShops.get(key), emptyTill = lastRob !== undefined && progress.playSeconds - lastRob < ROBBERY_COOLDOWN;
-  const { hint, action } = interiorStep({
+  const { hint, action } = indoor!.interiorStep({
     kind: interior.kind, lz: player.position.z - interior.cz, gunDown: gunDown(), policeAlarmed, emptyTill,
     holdup: shopHoldup ?? NO_HOLDUP, locked: !!bankAlarm.state, pressedH: pressed.has('KeyH'), pressedE: pressed.has('KeyE'),
   });
@@ -1783,7 +1798,7 @@ input.onKeyDown((e) => {
 /** Controller (ui/gamepadDom.ts): erst laden, wenn einer angeschlossen ist. */
 const padConnected = () => [...(navigator.getGamepads?.() ?? [])].some((g) => !!g && g.connected !== false);
 let padLoad: Promise<void> | null = null;
-const loadPad = () => padLoad ??= retryLoad(() => import('./ui/gamepadDom')).then((m) => { gamepad = m.createGamepad(padEnv); padEnv.onConnect(); }).catch(() => {});
+const loadPad = () => padLoad ??= retryLoad(() => import('./ui/gamepadDom')).then((m) => { gamepad = m.createGamepad(padEnv); gamepad.vibrate = settings.rumble; padEnv.onConnect(); }).catch(() => {});
 const padEnv: Parameters<typeof createGamepad>[0] = {
   context: () => (menus.visible ? 'menu' : state === 'map' ? 'map' : state !== 'playing' ? 'menu' : shopMenu ? 'shop' : phoneKit?.menu.open ? 'phone' : storyRun.dialogue ? 'dialogue' : flying ? 'air' : driving ? 'car' : 'foot'),
   menuRoot: () => menus.el,
@@ -1793,7 +1808,7 @@ const padEnv: Parameters<typeof createGamepad>[0] = {
 const weaponMenu = createWeaponMenu(loadout, document.getElementById('wmenu')!, () => state === 'playing' && !shopMenu && !storyRun.dialogue && !interior && !phoneKit?.menu.open, () => state === 'playing');
 
 /** Kaufkontext für Läden (ui/shopContext.ts): frisch pro Kauf, damit Level und Preisfaktor aktuell sind. */
-const shopCtx = () => createShopCtx({
+const shopCtx = () => indoor!.createShopCtx({
   stats, loadout, gear, wanted, police, weather, home, vehicles, aircraft, fleet, owned, blocked: curbBlocked,
   xp: () => progress.xp, progress: () => progress, lastDriven: () => lastDriven, flying: () => flying, interior: () => interior,
   bankAction: (i) => bankAction(i), payFuelDebt: () => (bizRun.owns('kiosk') ? fuel.forgive() : fuel.payDebt()),
@@ -2011,6 +2026,7 @@ const shots = createBulletHits({
   shake: (n) => { shakeT = n; },
   cameraHeads: () => camHeads,
   cover: () => (flying?.armor ? 0.2 : 1),
+  impact: (x, y, z, wall, floor, dmg) => gunFx?.impact(x, y, z, wall, floor, dmg > 60 ? 1.5 : dmg < 13 ? 0.75 : 1),
   shotAt: (x, y, z, m) => buildingFire?.shotAt(x, y, z, m),
   foes: () => allFoes(), onBlast: (x, z) => powerWorks?.blast(x, z), air: () => airTargets(),
   marks: () => [...(airOps?.marks() ?? []), ...(powerWorks?.marks() ?? [])], sanctioned: (x, z) => !!airOps?.sanctioned(x, z),
@@ -2040,12 +2056,20 @@ function crashBoom(x: number, y: number, z: number) {
 }
 police.onHeliCrash.push((x, y, z) => crashBoom(x, y, z));
 
+/** Patronenhülsen und Einschusslöcher (combat/gunFx.ts, nachgeladen). */
+let gunFx = null as import('./combat/gunFx').GunFx | null;
+const gunFxReady = retryLoad(() => import('./combat/gunFx')).then((m) => { gunFx = m.createGunFx(scene, groundHeight); });
+void gunFxReady.catch(() => {});
+
 /** Schießen des Spielers: Waffe, Arm im Auto, Granate, Panzerkanone, Fadenkreuz (combat/playerFire.ts). */
 const playerFire = createPlayerFire({
   camera, scene, bullets, grenades, particles, sfx, pedestrians, loadout, city, vehicles,
   player: () => player, driving: () => driving, indoors: () => !!interior, gunDown, triggerDown, carAim: carAiming, yaw: () => yaw,
   aimAssist, crosshairAssist, crosshairPoint, shotHeard,
-  onShot: (crime) => { progress.shots++; if (crime > 0 && !bizRun.selfDefense(player.position.x, player.position.z) && !bountyRun?.selfDefense(player.position.x, player.position.z) && !streetRun?.selfDefense(player.position.x, player.position.z)) wanted.offense(crime, { r: 70, heard: true, max: SHOT_HEAT_MAX }); }, // Notwehr am eigenen Laden
+  crouched: isCrouched, aimed: () => mouse.aim, kick: (k) => playerHuman.kick(k),
+  sleeve: () => { const o = OUTFITS[home.outfit] ?? OUTFITS[0]; return { shirt: o.shirt, skin: 0xf0c8a0, short: !!o.shortSleeves }; },
+  casing: (id, x, y, z, fx, fz) => gunFx?.casing(id, x, y, z, fx, fz),
+  onShot: (crime, muffled) => { progress.shots++; if (crime > 0 && !bizRun.selfDefense(player.position.x, player.position.z) && !bountyRun?.selfDefense(player.position.x, player.position.z) && !streetRun?.selfDefense(player.position.x, player.position.z)) wanted.offense(crime, { r: muffled ? 14 : 70, heard: true, max: SHOT_HEAT_MAX }); }, // Notwehr am eigenen Laden
   noteShot: (x, z) => stalls?.noteShot(x, z),
   crime: (n) => { wanted.offense(n, { r: 40 }); },
   recoil: (t) => { recoilT = t; },
@@ -2093,11 +2117,12 @@ function melee() {
 }
 
 /** Waffe in der Hand je nach Zustand: gewählte Waffe, beim Schlag mit Schläger der Schläger, im Auto nichts. */
-let heldKey: HeldId | null | undefined;
+let heldKey: string | null | undefined;
 function updateHeld() {
   let want: HeldId | null = null;
   if (!driving && (!interior || range.active) && !swimming) want = meleeT > 0 && loadout.bat ? 'bat' : loadout.current;
-  if (want !== heldKey) { heldKey = want; playerHuman.hold(want ? heldModel(want) : null); }
+  const mods = want && want !== 'bat' ? loadout.mods[want] : undefined, key = want && want + (mods ?? '');
+  if (key !== heldKey) { heldKey = key; playerHuman.hold(want ? heldModel(want, mods) : null); }
   playerHuman.reload(!driving && !interior && loadout.reloading ? 1 - loadout.reloadT / WEAPONS[loadout.current].reload : 0);
   playerHuman.setAim(!driving && (!interior || range.active) && gunDown() && loadout.current !== 'grenade', AIM_POSES[loadout.current]);
 }
@@ -2355,6 +2380,8 @@ function updateCombat(dt: number) {
   if (meleeT > 0) { meleeT = Math.max(0, meleeT - dt * 3.2); playerHuman.punch(1 - meleeT, meleeVar); }
   if (!driving && !interior && pressed.has('KeyV') && meleeCd <= 0) { meleeT = 1; melee(); }
   updateHeld();
+  { const k = playerFire.recoil.step(dt); if (k.up || k.side) { pitch = THREE.MathUtils.clamp(pitch - k.up, pitchMin(), PITCH_MAX); yaw -= k.side; } } // Rückstoß zieht das Ziel hoch
+  gunFx?.update(dt);
   recoilT = Math.max(0, recoilT - dt); shakeT = Math.max(0, shakeT - dt);
   const wtxt = (driving && !carAiming()) || flying || interior ? '' : loadout.hud(); // im Auto nur beim Zielen
   if (wtxt !== weaponTxt) { weaponTxt = wtxt; weaponEl.replaceChildren(); if (wtxt) { weaponEl.insertAdjacentHTML('afterbegin', weaponIcon(loadout.current)); weaponEl.append(wtxt); } } // nur bei Änderung neu aufbauen
@@ -2376,12 +2403,10 @@ function updateVehicleEffects(dt: number, px: number, pz: number) {
       sfx.crash(driving.lastImpact);
       particles.sparks(driving.x + Math.sin(driving.heading) * 2, 0.6, driving.z + Math.cos(driving.heading) * 2);
     }
-    if (driving.speed > 7 && keys.has('Space')) {
-      const s = Math.sin(driving.heading), c = Math.cos(driving.heading);
-      particles.smoke(driving.x - s * 1.6 + c * 0.8, driving.z - c * 1.6 - s * 0.8);
-      particles.smoke(driving.x - s * 1.6 - c * 0.8, driving.z - c * 1.6 + s * 0.8);
-    }
+    if (driving.lastImpact > 3) gamepad?.rumble(Math.min(1, driving.lastImpact / 16), 0.5, 180);
   }
+  if (roadFeel) { roadFeel.update(dt, driving, lastDrive); if (roadFeel.slip > 0.3) gamepad?.rumble(0, roadFeel.slip * 0.35, 90); }
+  if (shakeT > 0.1) gamepad?.rumble(Math.min(1, shakeT * 1.6), 0.4, 160); else if (recoilT > 0.04) gamepad?.rumble(recoilT * 3, 0.45, 80);
   const throttle = driving ? (keys.has('KeyW') ? 1 : 0) - (keys.has('KeyS') ? 1 : 0) : 0;
   sfx.update(!!driving, driving ? driving.gearbox?.rpm ?? Math.abs(driving.forwardSpeed) / driving.spec.maxSpeed : 0, throttle, Infinity, 0, police.heli ? police.heli.distTo(px, pz) : Infinity);
   {
@@ -2842,7 +2867,7 @@ const menus = new Menus({
   onSave: () => { const ok = saveGame(); const b = document.querySelector('#menus button[data-act="save"]'); if (b) b.textContent = ok ? 'Gespeichert' : 'Speichern fehlgeschlagen (Speicher voll oder gesperrt)'; },
   onMainMenu: () => { saveGame(); saveEnabled = false; blackout.reset(); setState('menu'); },
   onSettings: () => showSettingsMenu(),
-  onSetting: (key, dir) => { settings = changeSetting(settings, key as keyof Settings, dir); applySettings(); showSettingsMenu(); },
+  onSetting: (key, dir) => { settings = changeSetting(settings, key as keyof Settings, dir); applySettings(); if (gamepad) gamepad.vibrate = settings.rumble; showSettingsMenu(); },
   onKeys: () => showKeysMenu(),
   onKeyBind: (logical, physical) => {
     const r = rebind(bindings, logical, physical);
@@ -3159,6 +3184,8 @@ if (!noRender) void Promise.allSettled([wildReady, postLoad]).then(() => { // Sh
   void Promise.all([warmShaders(scene), warmShaders(sample.group, scene)])
     .catch((e: unknown) => console.warn('Shader-Vorbereitung:', e)).finally(() => { sample.dispose(); if (!manualTime) for (const [cx, cz] of TOWN_CHUNKS) orderBrief(cx, cz); }); // Ladentüren für Schnellreise und Kopfgeldbüro
   void trainsReady.then(() => warmShaders(scene)); // die Züge kommen erst nach
+  void roadFeelReady.then(() => { if (roadFeel) void warmShaders(roadFeel.marks.mesh, scene); });
+  void gunFxReady.then(() => gunFx?.meshes.forEach((o) => { void warmShaders(o, scene); })).catch(() => {});
   void buildingFireReady.then(() => buildingFire?.prepare().forEach((o) => { void warmShaders(o, scene); }));
 });
 renderer.setAnimationLoop(tick);

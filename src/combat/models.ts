@@ -1,5 +1,6 @@
 import * as THREE from 'three';
 import type { WeaponId } from './weapons';
+import type { ModId } from './mods';
 import { extrudeZ, merge, paint, rod, vbox, vcyl, type Geo } from '../render/vcGeo';
 import type { AimPose } from '../npc/human';
 
@@ -8,7 +9,7 @@ export type HeldId = WeaponId | 'bat';
 /** Farben: Kunststoff, Stahl (dunkel, mittel, hell), Mündung, Holz, Oliv, Gummi, Messing, Glas. */
 const C = {
   poly: 0x26292d, grip: 0x34353a, dark: 0x3a3f46, steel: 0x5b616a, light: 0x8a919b, muzzle: 0x0b0b0c,
-  wood: 0x7b4a28, woodDark: 0x58331a, olive: 0x4b5838, oliveDark: 0x343e27, rubber: 0x151515, brass: 0xb08d3a, lens: 0x3f86c9, red: 0xc0392b,
+  wood: 0x7b4a28, woodDark: 0x58331a, olive: 0x4b5838, oliveDark: 0x343e27, rubber: 0x151515, brass: 0xb08d3a, lens: 0x3f86c9, red: 0xc0392b, sand: 0x94835f, sandDark: 0x6d6046,
   bat: 0xc4955c, tape: 0x1a1a1a,
 } as const;
 
@@ -160,40 +161,37 @@ function shotgun(): Geo {
   return toHand(p, 0.04);
 }
 
-/** Teile des Sturmgewehrs (vor `toHand`), Grundlage auch für das Selbstladegewehr. */
-function rifleParts(): Geo[] {
+/** Teile des Sturmgewehrs (vor `toHand`), Grundlage auch für das Selbstladegewehr: `main` und `dark` färben Handschutz und Schaft. */
+function rifleParts(main: number, dark: number): Geo[] {
   const stock: [number, number][] = [[-0.065, 0.058], [-0.065, 0], [-0.12, -0.02], [-0.32, -0.048], [-0.32, 0.062], [-0.2, 0.066], [-0.12, 0.07]];
   const p: Geo[] = [
     vbox(0.044, 0.058, 0.27, 0, 0.03, 0.07, C.dark), // Gehäuse
-    vbox(0.05, 0.05, 0.28, 0, 0.032, 0.345, C.olive), // Handschutz
+    vbox(0.05, 0.05, 0.28, 0, 0.032, 0.345, main), // Handschutz
     vbox(0.022, 0.008, 0.52, 0, 0.063, 0.2, C.poly), // Schiene
     tube(0.034, 0.485, 0.7, 0.009, 0.009, C.dark, 8), // Lauf
     tube(0.034, 0.7, 0.75, 0.015, 0.015, C.steel, 8), // Mündungsbremse
     vbox(0.032, 0.006, 0.006, 0, 0.034, 0.715, C.muzzle), vbox(0.032, 0.006, 0.006, 0, 0.034, 0.732, C.muzzle),
     vbox(0.008, 0.04, 0.01, 0, 0.083, 0.46, C.poly), // Klappkorn
-    // Rotpunktvisier mit Glas
-    vbox(0.028, 0.012, 0.06, 0, 0.073, 0.06, C.poly),
-    tube(0.1, 0.035, 0.09, 0.019, 0.019, C.poly, 10),
-    vbox(0.026, 0.026, 0.002, 0, 0.1, 0.092, C.lens),
-    vbox(0.004, 0.004, 0.002, 0, 0.1, 0.0335, C.red),
+    vbox(0.026, 0.03, 0.012, 0, 0.08, -0.03, C.poly), // Klappkimme
+    vbox(0.022, 0.07, 0.024, 0, -0.025, 0.4, C.poly), // Vordergriff
     vbox(0.028, 0.115, 0.055, 0, -0.045, 0.125, C.dark, 0, -0.22), // gebogenes Magazin
     vbox(0.03, 0.06, 0.05, 0, -0.112, 0.152, C.dark, 0, -0.45),
     rod(0.023, 0.044, 0.15, 0.04, 0.044, 0.15, 0.005, C.light, 6), // Spannhebel
-    side(stock, 0.04, C.olive),
-    vbox(0.042, 0.012, 0.11, 0, 0.074, -0.2, C.oliveDark), // Wangenauflage
+    side(stock, 0.04, main),
+    vbox(0.042, 0.012, 0.11, 0, 0.074, -0.2, dark), // Wangenauflage
     side([[-0.32, -0.048], [-0.32, 0.062], [-0.34, 0.062], [-0.34, -0.05]], 0.043, C.rubber),
     ...pistolGrip(0.0, 0.0, 0.1, 0.034),
     ...trigger(0.01, 0),
   ];
-  for (let k = 0; k < 4; k++) p.push(vbox(0.052, 0.012, 0.03, 0, 0.03, 0.245 + k * 0.06, C.oliveDark)); // Lüftungsschlitze im Handschutz
+  for (let k = 0; k < 4; k++) p.push(vbox(0.052, 0.012, 0.03, 0, 0.03, 0.245 + k * 0.06, dark)); // Lüftungsschlitze im Handschutz
   return p;
 }
-const rifle = (): Geo => toHand(rifleParts(), 0.02);
+const rifle = (): Geo => toHand(rifleParts(C.grip, C.steel), 0.02); // schwarz mit Metallschlitzen
 
-/** Selbstladegewehr: Sturmgewehr mit langem Lauf und Zielfernrohr. */
+/** Selbstladegewehr: sandfarbenes Gewehr mit langem Lauf und Zielfernrohr. */
 function dmr(): Geo {
   return toHand([
-    ...rifleParts(),
+    ...rifleParts(C.sand, C.sandDark),
     tube(0.034, 0.75, 0.92, 0.011, 0.011, C.dark, 8), // verlängerter Lauf
     vbox(0.022, 0.03, 0.02, 0, 0.098, 0.0, C.poly), vbox(0.022, 0.03, 0.02, 0, 0.098, 0.2, C.poly), // Montage
     tube(0.128, -0.04, 0.3, 0.021, 0.021, C.poly, 10), // Zielfernrohr
@@ -202,18 +200,20 @@ function dmr(): Geo {
   ], 0.02);
 }
 
-/** Leichtes MG: kurzer Kasten, langer Lauf mit Mantel, Kastenmagazin, Zweibein, Tragegriff. */
+/** Leichtes MG: hoher Kasten, dicker Lauf mit Kühlrippen, große Gurttrommel mit Messinggurt, ausgeklapptes Zweibein, Tragegriff. */
 function lmg(): Geo {
   const stock: [number, number][] = [[-0.065, 0.058], [-0.065, 0], [-0.14, -0.02], [-0.34, -0.05], [-0.34, 0.06], [-0.14, 0.07]];
   return toHand([
-    vbox(0.05, 0.075, 0.34, 0, 0.03, 0.05, C.dark), // Gehäuse
-    vbox(0.04, 0.02, 0.3, 0, 0.082, 0.05, C.steel), // Deckel
+    vbox(0.056, 0.085, 0.34, 0, 0.03, 0.05, C.dark), // Gehäuse
+    vbox(0.052, 0.022, 0.28, 0, 0.084, 0.04, C.steel), // Gurtdeckel
+    ...[0, 1, 2, 3, 4].map((k) => vbox(0.05, 0.012, 0.011, 0.0, 0.052 - k * 0.017, 0.15 + k * 0.002, C.brass)), // Messinggurt aus der Trommel
+    ...[0, 1, 2, 3, 4, 5].map((k) => tube(0.035, 0.58 + k * 0.04, 0.595 + k * 0.04, 0.021, 0.021, C.steel, 8)), // Kühlrippen
     tube(0.035, 0.22, 0.85, 0.012, 0.012, C.dark, 8), // Lauf
     tube(0.035, 0.2, 0.55, 0.026, 0.026, C.olive, 8), // Laufmantel
     tube(0.035, 0.85, 0.92, 0.016, 0.016, C.steel, 8), // Mündungsfeuerdämpfer
     vbox(0.014, 0.04, 0.014, 0, 0.115, 0.1, C.light), vbox(0.014, 0.04, 0.014, 0, 0.115, 0.3, C.light), vbox(0.012, 0.012, 0.22, 0, 0.138, 0.2, C.light), // Tragegriff
-    vbox(0.06, 0.11, 0.1, 0, -0.08, 0.07, C.oliveDark), vbox(0.062, 0.012, 0.104, 0, -0.14, 0.07, C.steel), // Kastenmagazin
-    rod(0.018, 0.02, 0.5, 0.04, -0.11, 0.6, 0.005, C.light, 4), rod(-0.018, 0.02, 0.5, -0.04, -0.11, 0.6, 0.005, C.light, 4), // Zweibein
+    vbox(0.084, 0.12, 0.13, 0, -0.085, 0.1, C.olive), vbox(0.086, 0.014, 0.134, 0, -0.15, 0.1, C.steel), vbox(0.086, 0.012, 0.134, 0, -0.06, 0.1, C.oliveDark), // Gurtkasten
+    rod(0.018, 0.015, 0.68, 0.043, -0.17, 0.74, 0.006, C.light, 4), rod(-0.018, 0.015, 0.68, -0.043, -0.17, 0.74, 0.006, C.light, 4), // Zweibein
     side(stock, 0.045, C.olive),
     side([[-0.34, -0.05], [-0.34, 0.06], [-0.36, 0.06], [-0.36, -0.052]], 0.048, C.rubber),
     ...pistolGrip(0.0, 0.0, 0.1, 0.034),
@@ -279,28 +279,64 @@ function rpg(): Geo {
 }
 
 const BUILD: Record<HeldId, () => Geo> = { pistol, revolver, smg, shotgun, rifle, sniper, grenade, bat, autoshot, dmr, lmg, rpg };
-const geos = new Map<HeldId, Geo>();
-const material = new THREE.MeshLambertMaterial({ vertexColors: true });
 
-/** Gemeinsame Geometrie je Waffe (ein Zeichenaufruf, Vertexfarben); nie freigeben, sie wird geteilt. */
-export function weaponGeometry(id: HeldId): Geo {
-  let g = geos.get(id);
-  if (!g) { g = BUILD[id](); geos.set(id, g); }
+/** Ansatzpunkte der Aufsätze im Bauraum: Verschiebung wie in `toHand`, Mündung und Visier als [y, z], dazu die Teile des großen Magazins. */
+const MOUNT: Partial<Record<HeldId, { fwd: number; muzzle?: [number, number]; sight?: [number, number]; mag?: () => Geo[] }>> = {
+  pistol: { fwd: 0.05, muzzle: [0.026, 0.15], mag: () => [vbox(0.028, 0.045, 0.042, 0, -0.135, -0.036, C.dark, 0, 0.12), vbox(0.032, 0.008, 0.046, 0, -0.16, -0.04, C.steel, 0, 0.12)] },
+  revolver: { fwd: 0.04, sight: [0.062, 0.0] },
+  smg: { fwd: 0.02, muzzle: [0.032, 0.295], sight: [0.066, 0.05], mag: () => [vbox(0.026, 0.07, 0.034, 0, -0.152, 0.111, C.dark, 0, -0.12), vbox(0.03, 0.01, 0.04, 0, -0.19, 0.116, C.steel, 0, -0.12)] },
+  shotgun: { fwd: 0.04, mag: () => [tube(0.018, 0.61, 0.65, 0.013, 0.013, C.light, 10), vbox(0.03, 0.03, 0.12, 0.028, 0.03, 0.06, C.poly)] }, // längeres Rohr und Patronenhalter
+  rifle: { fwd: 0.02, muzzle: [0.034, 0.745], sight: [0.068, 0.06], mag: () => [vbox(0.03, 0.07, 0.05, 0, -0.165, 0.183, C.dark, 0, -0.62), vbox(0.032, 0.012, 0.054, 0, -0.195, 0.204, C.steel, 0, -0.62)] },
+  sniper: { fwd: 0.02, muzzle: [0.032, 0.98], mag: () => [vbox(0.03, 0.05, 0.074, 0, -0.08, 0.09, C.steel)] },
+  autoshot: { fwd: 0.02, sight: [0.076, 0.08], mag: () => [tube(0.015, 0.63, 0.7, 0.0135, 0.0135, C.light, 8), vbox(0.032, 0.03, 0.13, 0.028, 0.03, 0.06, C.poly)] },
+  dmr: { fwd: 0.02, muzzle: [0.034, 0.915], mag: () => [vbox(0.03, 0.07, 0.05, 0, -0.165, 0.183, C.dark, 0, -0.62), vbox(0.032, 0.012, 0.054, 0, -0.195, 0.204, C.steel, 0, -0.62)] },
+  lmg: { fwd: 0.02, sight: [0.095, -0.04], mag: () => [vbox(0.092, 0.06, 0.15, 0, -0.185, 0.1, C.oliveDark), vbox(0.094, 0.012, 0.154, 0, -0.218, 0.1, C.steel)] },
+};
+function attachments(id: HeldId, mods: readonly ModId[]): Geo[] {
+  const m = MOUNT[id], out: Geo[] = [];
+  if (!m) return out;
+  if (mods.includes('silencer') && m.muzzle) {
+    const [y, z] = m.muzzle, l = id === 'pistol' || id === 'smg' ? 0.15 : 0.2;
+    out.push(tube(y, z, z + l, 0.018, 0.018, C.poly, 10), tube(y, z + l, z + l + 0.004, 0.01, 0.01, C.muzzle, 8), tube(y, z, z + 0.014, 0.0195, 0.0195, C.steel, 10));
+  }
+  if (mods.includes('scope') && m.sight) { // Rotpunktvisier mit Glas
+    const [y, z] = m.sight;
+    out.push(vbox(0.028, 0.014, 0.06, 0, y + 0.004, z, C.poly), tube(y + 0.03, z - 0.035, z + 0.035, 0.021, 0.021, C.poly, 12), tube(y + 0.03, z + 0.035, z + 0.038, 0.017, 0.017, C.lens, 10), tube(y + 0.03, z - 0.038, z - 0.035, 0.017, 0.017, C.lens, 10),
+      vbox(0.005, 0.005, 0.002, 0, y + 0.03, z - 0.0395, C.red));
+  }
+  if (mods.includes('mag')) out.push(...(m.mag?.() ?? []));
+  return out;
+}
+
+const geos = new Map<string, Geo>();
+const material = new THREE.MeshLambertMaterial({ vertexColors: true });
+const keyOf = (id: HeldId, mods?: readonly ModId[]) => (mods?.length ? `${id}+${[...mods].sort().join('+')}` : id);
+
+/** Gemeinsame Geometrie je Waffe und Aufsätzen (ein Zeichenaufruf, Vertexfarben); nie freigeben, sie wird geteilt. */
+export function weaponGeometry(id: HeldId, mods?: readonly ModId[]): Geo {
+  const key = keyOf(id, mods);
+  let g = geos.get(key);
+  if (!g) {
+    const extra = mods?.length ? attachments(id, mods) : [];
+    g = extra.length ? merge([BUILD[id](), toHand(extra, MOUNT[id]!.fwd)]) : mods?.length ? weaponGeometry(id) : BUILD[id]();
+    geos.set(key, g);
+  }
   return g;
 }
 
 /** Neues Mesh mit geteilter Geometrie, z. B. für Polizisten oder den Arm aus dem Autofenster. */
-export function weaponMesh(id: HeldId): THREE.Mesh {
-  const m = new THREE.Mesh(weaponGeometry(id), material);
+export function weaponMesh(id: HeldId, mods?: readonly ModId[]): THREE.Mesh {
+  const m = new THREE.Mesh(weaponGeometry(id, mods), material);
   m.castShadow = true;
   return m;
 }
 
-const cache = new Map<HeldId, THREE.Group>();
-/** Waffe für die rechte Hand der Spielfigur (je Waffe ein gecachtes Objekt). */
-export function heldModel(id: HeldId): THREE.Group {
-  let m = cache.get(id);
-  if (!m) { m = new THREE.Group(); m.add(weaponMesh(id)); cache.set(id, m); }
+const cache = new Map<string, THREE.Group>();
+/** Waffe für die rechte Hand der Spielfigur (je Waffe und Aufsätzen ein gecachtes Objekt). */
+export function heldModel(id: HeldId, mods?: readonly ModId[]): THREE.Group {
+  const key = keyOf(id, mods);
+  let m = cache.get(key);
+  if (!m) { m = new THREE.Group(); m.add(weaponMesh(id, mods)); cache.set(key, m); }
   return m;
 }
 

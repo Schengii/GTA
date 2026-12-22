@@ -6,6 +6,10 @@ import type { Vehicle } from '../vehicles/vehicle';
 /** Tempo (m/s), mit dem eine fertige Absperrung den Spieler hinausschiebt. */
 const CORDON_PUSH = 2.5;
 
+/** Bis zu diesem Tempo (m/s, rund 3 m Fallhöhe) landet man unverletzt; Schaden je m/s darüber in Prozent der vollen Gesundheit (20 m Höhe: tödlich). */
+export const FALL_SAFE = 12.5, FALL_HURT = 9;
+export const fallDamage = (v: number) => Math.max(0, v - FALL_SAFE) * FALL_HURT;
+
 export interface FootWorldEnv {
   city: ChunkManager;
   player(): THREE.Object3D;
@@ -21,6 +25,8 @@ export interface FootWorldEnv {
   /** Fallgeschwindigkeit (gehört dem Hauptmodul, wird auch beim Teleportieren zurückgesetzt). */
   vy: { get(): number; set(v: number): void };
   swimming: { get(): boolean; set(v: boolean): void };
+  /** Aufprall nach einem Sturz mit `v` m/s (über `FALL_SAFE`). */
+  hardLanding(v: number): void;
   rescueFromWater(): void;
   banner(text: string): void;
 }
@@ -57,7 +63,10 @@ export function createFootWorld(env: FootWorldEnv) {
     env.swimming.set(swimming);
     // Im Wasser schwimmt man an der Oberfläche (langsamer, kein Springen); wer lange schwimmt, wird ans Ufer gespült
     const floor = swimming ? env.seaLevel - 0.7 : terrain;
-    if (pos.y <= floor) { pos.y = footFloor = floor; env.vy.set(0); if (keys.has('Space') && !swimming && !env.isCrouched()) env.vy.set(8); }
+    if (pos.y <= floor) {
+      if (!swimming && env.vy.get() < -FALL_SAFE) env.hardLanding(-env.vy.get());
+      pos.y = footFloor = floor; env.vy.set(0); if (keys.has('Space') && !swimming && !env.isCrouched()) env.vy.set(8);
+    }
     swimT = swimming ? swimT + dt : 0;
     if (swimT > 30) { swimT = 0; env.rescueFromWater(); env.banner('AN LAND GESPÜLT'); }
   }

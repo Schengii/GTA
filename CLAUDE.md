@@ -34,8 +34,10 @@ Alles läuft in `src/main.ts`: Es baut Renderer, Szene und Eingabe auf, hält de
 - **Grafikstufe** – `ui/settings.ts`, `main.ts`
 - **Menüs/Zustand** – `src/ui/menus.ts`, `main.ts`
 - **Kampf** – `weapons.ts`, `grenades.ts`
+- **Waffengefühl** – `combat/recoil.ts`, `combat/mods.ts`
 - **Gelände** – `src/world/terrain.ts`, `wild.ts`
 - **Fahrzeuge** – `src/vehicles/vehicle.ts`, `vehicles/carBody.ts`
+- **Fahrgefühl** – `vehicles/handling.ts`, `vehicles/realDrive.ts`
 - **Fahr-KI** – `traffic/trafficAI.ts`, `traffic/lanePath.ts`
 - **Zweirad-Sturz** – `vehicles/bikeFall.ts`, `main.ts`
 - **Verkehr und NPCs** – `signals.ts`, `pedGraph.ts`
