@@ -245,6 +245,9 @@ export function createBounty(env: BountyEnv, saved?: unknown) {
     taskForce.report(x, z, env.groundHeight(x, z));
   }
 
+  /** Jemand anderes setzt ein Kopfgeld aus (Dante): die Jäger kommen, sobald die Polizei Ruhe gibt. */
+  function place(amount: number) { bounty.add(amount); huntT = HUNT_GAP * 0.4; drawBoard(); env.banner(`KOPFGELD AUSGESETZT: ${money(bounty.amount)}`); }
+
   /** Schwere Straftat (Mord, Banküberfall): das FBI rückt vom Hauptquartier aus, sichert den Tatort und befragt Zeugen (ohne Kopfgeld). */
   function crimeScene(x: number, z: number) { taskForce.report(x, z, env.groundHeight(x, z), false); }
 
@@ -301,7 +304,7 @@ export function createBounty(env: BountyEnv, saved?: unknown) {
   }
 
   return {
-    bounty, taskForce, office, /** Standplatz vor der Tür. */ entrance: office ? { x: office.x + 0.85, z: office.z } : null, update, officerKilled, crimeScene, caught, foes, selfDefense, openOffice, near, ambush,
+    bounty, taskForce, office, /** Standplatz vor der Tür. */ entrance: office ? { x: office.x + 0.85, z: office.z } : null, update, officerKilled, place, crimeScene, caught, foes, selfDefense, openOffice, near, ambush,
     save: () => bounty.toJSON(),
     /** Büro auf Minikarte und großer Karte. */
     mapDots: (): MapDot[] => (office ? [{ x: office.x, z: office.z, color: '#ffcf4a', r: 4, ring: '#7a1f1a' }] : []),

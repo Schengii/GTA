@@ -1,6 +1,14 @@
 # Changelog
 
 ## [Unreleased]
+- Hauptgeschichte: fünf neue Kapitel (13 bis 17) mit Dante als Gegner und einem Finale am Pier. Wer die Geschichte schon beendet hatte, spielt bei Kapitel 13 weiter.
+- Neue Missionsarten: Beschatten (Abstand halten, nicht verlieren), Geleitschutz mit Verfolgern, fliehende Wagen stoppen, an Wachen mit sichtbarem Blickfeld vorbeischleichen (unentdeckt gibt es einen Bonus), Schusswechsel mit Anführer und Verstärkung, Fotoaufträge (`gameplay/storyActors.ts`).
+- Entscheidungen mit Folgen: Ricos Schicksal ändert die Gegner der nächsten Kapitel und den Fahrer beim Bankraub, Dantes Ende wirkt dauerhaft (Fahndung klingt schneller ab, Waffen 25 % billiger, oder viel Geld und ein Kopfgeld).
+- Zwischenstände: Nach Tod, Haft oder Neuladen geht ein Auftrag ab dem letzten sinnvollen Ziel weiter statt von vorn.
+- FBI-Aufträge: fünf wiederholbare Einsätze für Agentin Kern (blauer Marker am Hauptquartier, ab Kapitel 8). Das Hauptquartier hat zwei weitere Stockwerke, Ermittlungsabteilung und Asservatenkammer, mit Aufzug (Dienstausweis) und Treppenhaus.
+- Acht neue Nebenaufträge (18 bis 25), darunter mit Motorrad, LKW, Linienbus und Müllwagen.
+- Große Karte: Legende unterscheidet Geschichte, Nebenauftrag und FBI-Auftrag. Behoben: Lange Namen auf Schildern in Innenräumen wurden abgeschnitten.
+- Der Bankraub wird schon nach Kapitel 12 frei, nicht erst nach der ganzen Geschichte.
 - Fahrverhalten als Einstellung (klassisch oder realistisch, Standard klassisch): Realistisch haben die Reifen eine Haftgrenze: Wer zu schnell lenkt, beim Lenken bremst oder die Handbremse zieht, rutscht. Sand, Wiese und Feldweg greifen schlechter, schwere Wagen reagieren träger. Wer seitlich gegen einen Bordstein rutscht, kann sich überschlagen und auf dem Dach liegen; A oder D halten richtet den Wagen auf (`vehicles/handling.ts`).
 - Fahrgefühl in beiden Fahrverhalten: Reifenspuren auf Asphalt, Sand und Wiese, Qualm und Staub, Quietschen und Knirschen der Reifen, Federung nach Sprüngen. Controller vibrieren bei Aufprall, Schuss und Rutschen (abschaltbar).
 - Waffen: Rückstoß zieht das Ziel hoch, je Waffe verschieden, geduckt und gezielt schwächer. Aufsätze im Waffenladen: Schalldämpfer (Schüsse hören nur Leute ganz nah), Visier und großes Magazin, sichtbar an der Waffe. Patronenhülsen, Einschusslöcher in Boden und Wänden, eigener Klang für jede Waffe.

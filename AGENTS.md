@@ -4,7 +4,7 @@ This file provides guidance to Codex (claude.ai/code) when working with code in 
 
 ## Befehle
 - `npm run dev` startet Vite (Standard-Port 5173), `npm run build` führt `tsc --noEmit` und danach den Vite-Build aus. Ein Typfehler bricht also den Build ab, auch in Testdateien (`tsconfig` umfasst `src`).
-- `npm run check` prüft alles (Typen für `src` und `e2e`, Tests, Build, Bundle-Budget); CI ruft genau das auf. `npm run size` (`scripts/bundle-size.mjs`): Bytes, die beim Start geladen werden (`index` und alle statisch eingebundenen Chunks, ohne Three.js), Budget 900 kB (2026-12-17 von 800 kB angehoben, Stand 2026-12-20: 848,2 kB). Nur `index-*.js` zu messen täuscht, weil Rolldown gemeinsame Module je nach Importen abspaltet.
+- `npm run check` prüft alles (Typen für `src` und `e2e`, Tests, Build, Bundle-Budget); CI ruft genau das auf. `npm run size` (`scripts/bundle-size.mjs`): Bytes, die beim Start geladen werden (`index` und alle statisch eingebundenen Chunks, ohne Three.js), Budget 900 kB (2026-12-17 von 800 kB angehoben, Stand 2026-12-22: 891,0 kB). Nur `index-*.js` zu messen täuscht, weil Rolldown gemeinsame Module je nach Importen abspaltet.
 - `npm test` (Vitest, einmaliger Lauf), einzelne Datei: `npx vitest run src/gameplay/gameplay.test.ts`, einzelner Test: `npx vitest run -t "Teil des Testnamens"`.
 - Weitere Skripte: `npm run typecheck` (nur Typen, `src` und `e2e`), `npm run test:cov` (Coverage mit Mindestwert 75 % Zeilen, auch in der CI; Stand 2026-12-20: 77,2 % mit `main.ts`. Quellen in Tests nie per `import.meta.glob('?raw')` laden, sonst zählen sie mit 0 Zeilen, siehe `ui/escaping.test.ts`), `npm run docs:keys` (Tastenliste neu in README und Hilfe schreiben), `npm run measure:dispatch` (Feuerwehr-Messlauf, 192 Anfahrten, rund 6 Minuten, kein Test; Vergleichswerte in `e2e/messung-feuerwehr.e2e.ts`), `npm run e2e` (Playwright, braucht Chrome; startet immer einen eigenen Server auf 5199, einen laufenden nur mit `E2E_REUSE=1`; die CI meldet wackelige Szenarien aus `test-results/results.json`).
 - Es gibt keinen ESLint; die Prüfung übernimmt `tsc` mit `noUnusedLocals`, `noUnusedParameters`, `noFallthroughCasesInSwitch` (ein ungenutzter Import bricht den Build). Node ab 22.12 (`.nvmrc`, `engines`). Tests laufen in Node ohne DOM: Logikmodule dürfen kein `document`/`window` beim Import anfassen (Three.js-Objekte ohne Renderer sind ok, siehe `vehicle.test.ts`).
@@ -45,7 +45,7 @@ Alles läuft in `src/main.ts`: Es baut Renderer, Szene und Eingabe auf, hält de
 - **Fortschritt** – `gameplay/completion.ts`, `main.ts`
 - **Gameplay** – `progress.ts`, `health.ts`
 - **Bankraub** – `gameplay/bankHeist.ts`, `main.ts`
-- **Story-Engine** – `main.ts`, `gameplay/storyExec.ts`
+- **Story-Engine** – `gameplay/quests.ts`, `gameplay/storyActors.ts`
 - **Läden/Interiors** – `gameplay/shops.ts`, `world/parking.ts`
 - **Große Karte** – `ui/bigMap.ts`, `gameplay/shopBuy.ts`
 - **UI** – `src/ui/minimap.ts`
@@ -109,7 +109,7 @@ Alles läuft in `src/main.ts`: Es baut Renderer, Szene und Eingabe auf, hält de
 - **Straßenmöbel-Formen** – `world/propShapes.ts`, `render/materials.ts`
 - **Zerbrechliches Straßenmöbel** – `gameplay/debris.ts`, `world/propFilter.ts`
 - **Autoklau und -verkauf** – `gameplay/ejected.ts`, `gameplay/carSale.ts`
-- **Begehbare Gebäude** – `gameplay/shops.ts`, `world/interior.ts`
+- **Begehbare Gebäude** – `gameplay/shops.ts`, `gameplay/floors.ts`
 - **Navi** – `ui/navRoute.ts`, `ui/minimap.ts`
 - **Eisenbahn** – `trains/train.ts`, `main.ts`
 - **Tatortarbeit und Sperren-Deko** – `npc/investigationDesk.ts`, `npc/investigation.ts`
@@ -156,7 +156,7 @@ Notruf-Details: Einsatzwagen kommen überall an Land hin (`dispatchableAt`; im U
 - **Einsatzfahrten** – `traffic/netRoute.ts`, `world/network.ts`
 - **Dev-Schalter für Tests** – `src/devFlags.ts`
 - **E2E-Dateien** – `playwright.config.ts`
-- **Story-Durchlauf** – `e2e/story.e2e.ts`
+- **Story-Durchlauf** – `e2e/story.e2e.ts`, `e2e/missionen.e2e.ts`
 - **E2E für neue Funktionen** – `e2e/ueberfaelle.e2e.ts`
 - **Bautrupp** – `traffic/repairCrew.ts`
 - **Militär bei 5 Sternen** – `gameplay/flightWiring.ts`

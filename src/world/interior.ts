@@ -6,6 +6,8 @@ import { VEHICLE_SPECS, Vehicle } from '../vehicles/vehicle';
 import { CLERK_Z, ROOM, type Interior, GUESTS, guestSip } from './interiorLayout';
 import { extrudeZ, type Geo, merge, rod, vbox, vcyl } from '../render/vcGeo';
 import { detailGeometry } from './interiorDetails';
+import { LIFTS } from '../gameplay/floors';
+import { addEvidenceRoom, addLiftDoor, addOpsFloor, type RoomKit } from './fbiFloors';
 export * from './interiorLayout';
 
 const THEME: Record<ShopKind, { wall: number; floor: number; accent: number }> = {
@@ -31,6 +33,8 @@ const THEME: Record<ShopKind, { wall: number; floor: number; accent: number }> =
   fire: { wall: 0xe6e2da, floor: 0x6a6e74, accent: 0xc8281c },
   station: { wall: 0xe4dccb, floor: 0x8a8f96, accent: 0x1f4e8c },
   fbi: { wall: 0xc4c9cf, floor: 0x363b43, accent: 0xd4ad35 },
+  fbi2: { wall: 0xd3d8de, floor: 0x3d4a5c, accent: 0x24527a },
+  fbi3: { wall: 0x8f959b, floor: 0x5a5e63, accent: 0x7a6a3a },
   rescue: { wall: 0xeef2f4, floor: 0x9aa6ae, accent: 0xe8453c },
   bounty: { wall: 0xb89a72, floor: 0x4a3422, accent: 0x7a1f1a },
   military: { wall: 0x7d8468, floor: 0x4a4f3c, accent: 0x6b8e3a },
@@ -62,7 +66,7 @@ function nameplate(text: string, accent: number) {
   g.font = '700 54px sans-serif';
   g.textAlign = 'center';
   g.textBaseline = 'middle';
-  g.fillText(text, 256, 50);
+  g.fillText(text, 256, 50, 476); // lange Namen werden schmaler, nie abgeschnitten
   const tex = new THREE.CanvasTexture(c);
   tex.colorSpace = THREE.SRGBColorSpace;
   return new THREE.Mesh(new THREE.PlaneGeometry(4.5, 0.85), new THREE.MeshBasicMaterial({ map: tex }));
@@ -1393,6 +1397,8 @@ function addDealerExtras(group: THREE.Group) {
   for (const z of [-3.9, -1.3, 1.3, 3.9]) for (const x of [-4.6, 4.6]) group.add(glowBox(1.6, 0.06, 0.4, 0xfff4d0, x, 3.85, z));
 }
 
+/** Bausteine für ausgelagerte Räume (fbiFloors.ts). */
+const kit: RoomKit = { plane: canvasPlane, glow: glowBox, mat: vcMat };
 const cupGeo = new THREE.CylinderGeometry(0.04, 0.032, 0.11, 8), cupMat = new THREE.MeshLambertMaterial({ color: 0xf4f0e6 });
 
 export function buildInterior(kind: ShopKind): Interior {
@@ -1415,6 +1421,8 @@ export function buildInterior(kind: ShopKind): Interior {
   else if (kind === 'garage') addGarageRoom(group);
   else if (kind === 'hospital') addHospitalRoom(group);
   else if (kind === 'fbi') addFbiRoom(group);
+  else if (kind === 'fbi2') addOpsFloor(group, kit);
+  else if (kind === 'fbi3') addEvidenceRoom(group, kit);
   else if (kind === 'airport') addTerminalHall(group);
   else if (kind === 'tower') addTowerRoom(group);
   else if (kind === 'bank' || kind === 'prison' || kind === 'police' || kind === 'military' || kind === 'realtor' || kind === 'hangar' || kind === 'barracks' || kind === 'armory' || kind === 'infirmary' || kind === 'hotel' || kind === 'bounty') addServiceRoom(group, kind);
@@ -1431,6 +1439,7 @@ export function buildInterior(kind: ShopKind): Interior {
   }
 
   if (['kiosk', 'food', 'gun', 'garage', 'dealer', 'bank', 'jewelry', 'realtor'].includes(kind)) addShopExtras(group, kind);
+  if (LIFTS[kind]) addLiftDoor(group, LIFTS[kind]!.floors.find((f) => f.kind === kind)!.label, kit);
   const details = detailGeometry(kind);
   if (details) group.add(new THREE.Mesh(details, vcMat));
 
@@ -1444,7 +1453,7 @@ export function buildInterior(kind: ShopKind): Interior {
   group.add(exit);
 
   // Verkäufer
-  const clerk = createHuman({ shirt: kind === 'fbi' ? 0x111318 : t.accent, pants: kind === 'fbi' ? 0x111318 : 0x222833, skin: 0xe0b48c, scale: kind === 'fbi' ? 1.04 : 1.1, top: 2, accent: kind === 'fbi' ? 0xf2f2ee : 0xf2f2f2, glasses: kind === 'fbi' });
+  const clerk = createHuman(kind === 'fbi2' ? { shirt: 0x2a3140, pants: 0x1c212b, skin: 0xc98f68, scale: 1.04, top: 2, female: true, hairStyle: 5, hair: 0x2a1a12, accent: 0xf2f2ee } : { shirt: kind === 'fbi' ? 0x111318 : t.accent, pants: kind === 'fbi' ? 0x111318 : 0x222833, skin: 0xe0b48c, scale: kind === 'fbi' ? 1.04 : 1.1, top: 2, accent: kind === 'fbi' ? 0xf2f2ee : 0xf2f2f2, glasses: kind === 'fbi' });
   clerk.group.position.set(0, 0.1, CLERK_Z + 0.4);
   clerk.group.rotation.y = 0; // blickt zur Tür (+z)
   clerk.group.visible = kind !== 'home' && kind !== 'house' && kind !== 'office' && kind !== 'school' && kind !== 'kinder' && kind !== 'church' && kind !== 'library' && kind !== 'gym';

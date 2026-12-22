@@ -25,6 +25,8 @@ export interface GameSnapshot {
   bounty?: unknown;
   air?: unknown;
   gear?: unknown;
+  /** FBI-Fortschritt, Zwischenstände, Entscheidungen (`QuestExtra`), ungeprüft durchgereicht. */
+  quest?: unknown;
 }
 
 /** Endliche Zahl oder Ersatzwert: ein NaN würde als null gespeichert und `parseSave` verwürfe den ganzen Stand. */
@@ -42,6 +44,7 @@ export function snapshotToSave(s: GameSnapshot): Omit<SaveData, 'v'> {
     ...(s.bounty ? { bounty: s.bounty } : {}),
     ...(s.air ? { air: s.air } : {}),
     ...(s.gear ? { gear: s.gear } : {}),
+    ...(s.quest ? { quest: s.quest } : {}),
   };
 }
 
@@ -84,7 +87,7 @@ export function saveToState(d: SaveData): RestoredState {
     owned: d.owned, weapons: d.weapons, progress, home: parseHome(d.home), fleet: parseFleet(d.fleet), canisters: d.canisters ?? 0,
     heat: d.heat ?? 0, lethal: d.lethal === true, jail: d.jail ?? 0,
     business: (d.business && typeof d.business === 'object' ? d.business : { owned: [], earned: 0, defended: 0 }) as BusinessSave, // geprüft wird beim Laden (`Business.parse`)
-    bounty: d.bounty, air: d.air, gear: d.gear,
+    bounty: d.bounty, air: d.air, gear: d.gear, quest: d.quest,
     maxHealth: maxHealthFor(levelOf(progress.xp)) + fitnessBonus(progress),
   };
 }

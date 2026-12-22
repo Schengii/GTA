@@ -48,9 +48,12 @@ describe('Wege in der Militärbasis', () => {
   // Mauern, Gebäude und Geräte aus den Chunk-Daten, wie `ChunkManager.pushOutCircle`
   const chunks = new Map<string, ReturnType<typeof generateChunk>>();
   for (let cx = Math.floor((BASE.x0 - 20) / CHUNK_SIZE); cx <= Math.floor((BASE.x1 + 20) / CHUNK_SIZE); cx++) for (let cz = Math.floor((BASE.z0 - 20) / CHUNK_SIZE); cz <= Math.floor((BASE.z1 + 20) / CHUNK_SIZE); cz++) chunks.set(`${cx},${cz}`, generateChunk(cx, cz));
-  const solid = [...chunks.values()];
-  const hit = (x: number, z: number, r: number) => solid.some((d) => d.colliders.some((c) => c.r > 0 && Math.hypot(c.x - x, c.z - z) < c.r + r)
-    || d.buildings.some((b) => Math.abs(b.x - x) < b.w / 2 + r && Math.abs(b.z - z) < b.d / 2 + r));
+  // je Rasterfeld nur die Körper, die es (mit 4 m Rand für `r`) berühren: alle abzusuchen dauerte unter Coverage über 30 s
+  type Body = { x: number; z: number; r?: number; w?: number; d?: number };
+  const GRID = 8, cells = new Map<string, Body[]>();
+  const put = (b: Body, hx: number, hz: number) => { for (let i = Math.floor((b.x - hx - 4) / GRID); i <= Math.floor((b.x + hx + 4) / GRID); i++) for (let k = Math.floor((b.z - hz - 4) / GRID); k <= Math.floor((b.z + hz + 4) / GRID); k++) { const id = `${i},${k}`, l = cells.get(id); if (l) l.push(b); else cells.set(id, [b]); } };
+  for (const d of chunks.values()) { for (const c of d.colliders) if (c.r > 0) put({ x: c.x, z: c.z, r: c.r }, c.r, c.r); for (const b of d.buildings) put(b, b.w / 2, b.d / 2); }
+  const hit = (x: number, z: number, r: number) => { if (r > 4) throw new Error('Rasterrand zu klein'); return !!cells.get(`${Math.floor(x / GRID)},${Math.floor(z / GRID)}`)?.some((b) => b.w === undefined ? Math.hypot(b.x - x, b.z - z) < b.r! + r : Math.abs(b.x - x) < b.w / 2 + r && Math.abs(b.z - z) < b.d! / 2 + r); };
   const clear = (a: { x: number; z: number }, b: { x: number; z: number }) => { const n = Math.ceil(Math.hypot(b.x - a.x, b.z - a.z)); for (let k = 0; k <= n; k++) if (hit(a.x + ((b.x - a.x) * k) / n, a.z + ((b.z - a.z) * k) / n, 1.1)) return false; return true; };
 
   it('führt von jedem Startpunkt frei zum Ziel, auch durch ein Tor hinaus', () => {

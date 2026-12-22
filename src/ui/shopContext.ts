@@ -37,11 +37,14 @@ export interface ShopEnv {
   xp: () => number;
   lastDriven: () => Vehicle | null;
   flying: () => Aircraft | null;
-  interior: () => { cx: number; cz: number } | null;
+  interior: () => { cx: number; cz: number; kind?: ShopKind } | null;
   bankAction: (index: number) => BuyResult;
   payFuelDebt: () => BuyResult;
   /** Inhaber-Vorteile: gratis Artikel, Faktor auf Tuning-Preise. */
   free?: (kind: ShopKind, index: number) => boolean;
+  /** Preisfaktor für Waffen und Munition (Folge der Geschichte). */
+  gunFactor?: () => number;
+  tipPackage?: () => boolean;
   tuneFactor?: () => number;
   setTimeOfDay: (t: number) => void;
   save: () => void;
@@ -61,7 +64,8 @@ export function createShopCtx(env: ShopEnv): ShopCtx {
   return {
     stats: env.stats,
     wantedStars: env.wanted.stars,
-    priceFactor: priceFactor(level()),
+    priceFactor: priceFactor(level()) * (env.interior()?.kind === 'gun' ? env.gunFactor?.() ?? 1 : 1),
+    tipPackage: env.tipPackage,
     free: env.free,
     ownedCap: ownedCapFor(level()),
     repair: () => { const v = env.lastDriven(); return !v ? 'none' : v.wrecked ? 'wrecked' : v.hp >= 100 ? 'full' : (v.repair(), 'ok'); },

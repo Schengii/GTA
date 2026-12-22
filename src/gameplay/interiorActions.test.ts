@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { interiorStep, type InteriorView } from './interiorActions';
-import { CLERK_Z, DOOR_Z } from '../world/interiorLayout';
+import { CLERK_Z, DOOR_Z, ROOM } from '../world/interiorLayout';
+import { LIFT_Z } from './floors';
 
 const idle = { active: false, phase: 'idle', progress: 0 };
 const view = (o: Partial<InteriorView>): InteriorView => ({
@@ -39,6 +40,22 @@ describe('Innenraum: Hinweis und Aktion', () => {
     expect(r.action).toBeNull();
     expect(r.hint).toContain('42 %');
     expect(interiorStep(view({ holdup: { active: true, phase: 'threat', progress: 0 } })).hint).toContain('Hände hoch');
+  });
+
+  it('Aufzug im FBI: nur mit Dienstausweis, bietet die übrigen Stockwerke an', () => {
+    const lift = { kind: 'fbi' as const, lx: ROOM.hx - 1, lz: LIFT_Z };
+    expect(interiorStep(view(lift)).hint).toContain('Dienstausweis');
+    expect(interiorStep(view({ ...lift, pressedE: true })).action).toEqual({ type: 'noPass' });
+    const open = interiorStep(view({ ...lift, pass: true, pressedE: true }));
+    expect(open.hint).toBe('E: Aufzug');
+    expect(open.action).toMatchObject({ type: 'lift', floors: [{ kind: 'fbi2' }, { kind: 'fbi3' }] });
+    expect(interiorStep(view({ ...lift, kind: 'kiosk', pass: true, pressedE: true })).action).toBeNull();
+  });
+
+  it('Tür der oberen Stockwerke führt ins Erdgeschoss, die unten hinaus', () => {
+    expect(interiorStep(view({ kind: 'fbi2', lz: DOOR_Z, pressedE: true })).action).toEqual({ type: 'stairs', kind: 'fbi' });
+    expect(interiorStep(view({ kind: 'fbi3', lz: DOOR_Z })).hint).toContain('Treppenhaus');
+    expect(interiorStep(view({ kind: 'fbi', lz: DOOR_Z, pressedE: true })).action).toEqual({ type: 'leave' });
   });
 
   it('Waffe in der Wache löst einmal Alarm aus', () => {

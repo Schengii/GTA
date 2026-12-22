@@ -41,6 +41,7 @@ export const GUESTS: Partial<Record<ShopKind, readonly Guest[]>> = {
   hospital: [{ x: -5.9, z: 3.4, ry: Math.PI, seat: 0.5 }, { x: -4.5, z: 1.2, ry: Math.PI, seat: 0.5 }],
   station: [{ x: -3.2, z: 3.0, ry: Math.PI, seat: 0.45 }, { x: 3.6, z: 3.0, ry: Math.PI, seat: 0.45 }, { x: -6.3, z: 2.6, ry: -R }, { x: 1.4, z: -0.4, ry: Math.PI }],
   fbi: [{ x: -5.7, z: 2.2, ry: Math.PI, seat: 0.5 }, { x: 5.7, z: 2.2, ry: Math.PI, seat: 0.5 }],
+  fbi2: [{ x: -5.6, z: -0.05, ry: 0, seat: 0.5 }, { x: -2.9, z: 3.45, ry: Math.PI, seat: 0.5 }, { x: 4.6, z: 4.75, ry: Math.PI, seat: 0.5 }, { x: -6.9, z: 4.2, ry: R }],
 };
 
 /** Trinken der sitzenden Gäste: 0 = Hände im Schoß, 1 = Becher am Mund. Jeder Platz hat seinen eigenen Takt. */
@@ -122,6 +123,10 @@ export function interiorBoxes(kind: ShopKind): InteriorBox[] {
     out.push(b(-4.6, 2.2, 1.3, 0.65), b(-3.2, 3.6, 0.3, 0.3), b(3.2, 3.6, 0.3, 0.3), b(-4.2, -5.0, 0.95, 0.45), b(0, -5.0, 0.95, 0.45), b(4.2, -5.0, 0.95, 0.45), b(-6.9, -5.2, 0.5, 0.3), b(6.9, -5.2, 0.5, 0.3), b(ROOM.hx - 0.9, ROOM.hz - 1.2, 0.3, 0.3)); // Kartentisch, Stühle, Konsolen, Funkgestelle, Pflanze
   } else if (kind === 'fbi') {
     out.push(b(-5.7, 2.2, 1.2, 0.4), b(5.7, 2.2, 1.2, 0.4), b(-5.8, -4.5, 1.4, 0.55), b(5.8, -4.5, 1.4, 0.55), b(-ROOM.hx + 0.5, -0.2, 0.35, 0.4), b(ROOM.hx - 0.5, -0.2, 0.35, 0.4), b(ROOM.hx - 0.9, ROOM.hz - 1.2, 0.3, 0.3)); // Wartesitze, Aktenschränke, Sicherheitsleser, Pflanze
+  } else if (kind === 'fbi2') {
+    out.push(b(-5.6, 0.95, 0.95, 0.5), b(-2.9, 2.45, 0.95, 0.5), b(-5.6, 2.45, 0.95, 0.5), b(3.6, 3.7, 1.7, 0.6), b(-ROOM.hx + 0.35, -0.6, 0.3, 0.5)); // Schreibtische, Besprechungstisch, Drucker
+  } else if (kind === 'fbi3') {
+    out.push(b(-5.2, 0.2, 1.7, 0.4), b(-5.2, 2.2, 1.7, 0.4), b(-5.2, 4.2, 1.7, 0.4), b(2.7, 3.2, 0.95, 0.6), b(5.0, 4.6, 1.0, 0.45), b(ROOM.hx - 0.35, 3.0, 0.3, 0.7)); // Regale, Palette, Kisten, Waffenständer
   } else if (kind === 'armory') {
     out.push(b(-5.7, 3.4, 1.0, 0.5), b(6.4, 3.6, 0.9, 0.5), b(5.6, 0.4, 1.3, 0.5), b(-2.4, -5.5, 4.4, 0.4));
   } else if (kind === 'infirmary') {
