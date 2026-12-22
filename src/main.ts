@@ -12,6 +12,7 @@ import { Vehicle, VEHICLE_SPECS, type VehicleSpec, collideVehicles, transitEvent
 import './npc/figuresLoad';
 import './vehicles/carsLoad';
 import './world/treesLoad';
+import './combat/weaponsLoad';
 import { createHuman, randomLook } from './npc/human';
 import { createCine } from './gameplay/cine';
 import { createStoryRun } from './gameplay/storyRun';
@@ -53,7 +54,7 @@ import type { JobContact } from './gameplay/phone';
 import type { PhoneKit } from './ui/phoneKit';
 import { createPlaceLabel } from './ui/placeLabel';
 import { createWeaponMenu } from './ui/weaponMenu';
-import { AIM_POSES, heldModel, type HeldId } from './combat/models';
+import { AIM_POSES, heldModel, weaponMesh, type HeldId } from './combat/models';
 import { weaponIcon } from './ui/weaponIcons';
 import { HitboxDebug } from './combat/debug';
 import { HUMAN } from './combat/hitbox';
@@ -3155,6 +3156,7 @@ function onHidden() {
 document.addEventListener('visibilitychange', onHidden);
 if (!noRender) void Promise.allSettled([wildReady, postLoad]).then(() => { // Shader vorab übersetzen (auch verborgene Effekte und Beläge fern vom Start), sonst ruckelt es beim ersten Anblick
   const sample = sampleChunkMeshes();
+  sample.group.add(weaponMesh('pistol'));
   void Promise.all([warmShaders(scene), warmShaders(sample.group, scene)])
     .catch((e: unknown) => console.warn('Shader-Vorbereitung:', e)).finally(sample.dispose);
   void trainsReady.then(() => warmShaders(scene)); // die Züge kommen erst nach

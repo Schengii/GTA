@@ -4,10 +4,13 @@ import './world/wild';
 import figures from './npc/figures.bin?inline';
 import cars from './vehicles/cars.bin?inline';
 import trees from './world/trees.bin?inline';
+import weapons from './combat/weapons.bin?inline';
+import { setWeaponData } from './combat/weaponData';
 import { setTreeData } from './world/treeData';
 import { setCarData } from './vehicles/carData';
 import { setFigureData } from './npc/figureData';
 
 setFigureData(Uint8Array.from(atob(figures.slice(figures.indexOf(',') + 1)), (c) => c.charCodeAt(0)).buffer);
+setWeaponData(Uint8Array.from(atob(weapons.slice(weapons.indexOf(',') + 1)), (c) => c.charCodeAt(0)).buffer);
 setTreeData(Uint8Array.from(atob(trees.slice(trees.indexOf(',') + 1)), (c) => c.charCodeAt(0)).buffer);
 setCarData(Uint8Array.from(atob(cars.slice(cars.indexOf(',') + 1)), (c) => c.charCodeAt(0)).buffer);
