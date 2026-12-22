@@ -23,7 +23,7 @@ const SOFT_ALWAYS_LENGTH = 6.5;
 export const SOFT_MIN_SPEED = 2, SOFT_DRAG = 0.94;
 import type { ChunkManager } from '../world/chunkManager';
 import type { Collider } from '../world/city';
-import { carGeometries, carShape, profiledCar, wheelGeometry, type CarGeometries, type WheelKind } from './carBody';
+import { blenderCar, carGeometries, carShape, profiledCar, wheelGeometry, type CarGeometries, type WheelKind } from './carBody';
 import { tankGeometries, useVertexPaint } from './tankModel';
 import { militaryGeometry } from './militaryModel';
 import { riderMeshes } from './riderModel';
@@ -123,8 +123,8 @@ const crewMats = new Map<number, THREE.MeshLambertMaterial>();
 const crewMat = (c: number) => { let m = crewMats.get(c); if (!m) { m = new THREE.MeshLambertMaterial({ color: c }); crewMats.set(c, m); SHARED_MATS.add(m); SHARED_NAMES.set(m, 'crew' + c.toString(16)); } return m; };
 const glassMat = patchGloss(new THREE.MeshPhongMaterial({ color: 0x1a2430, specular: 0x8a9aaa, shininess: 120 }), 0.12, 'glass');
 /** Pkw-Scheiben: durchsichtig mit Blick auf Innenraum und Fahrer, im flachen Blick spiegeln sie (`patchGloss`); ab `CRACK_HP` mit Sprüngen. */
-const cabinGlassMat = patchGloss(new THREE.MeshPhongMaterial({ color: 0x0c1318, specular: 0x8a9aaa, shininess: 120, transparent: true, opacity: 0.34, depthWrite: false }), 0.07, 'cabin');
-const crackedGlassMat = patchGloss(new THREE.MeshPhongMaterial({ color: 0x0c1318, specular: 0x8a9aaa, shininess: 120, transparent: true, opacity: 0.34, depthWrite: false }), 0.07, 'crack');
+const cabinGlassMat = patchGloss(new THREE.MeshPhongMaterial({ color: 0x16242e, specular: 0xaabccc, shininess: 120, transparent: true, opacity: 0.55, depthWrite: false }), 0.07, 'cabin');
+const crackedGlassMat = patchGloss(new THREE.MeshPhongMaterial({ color: 0x16242e, specular: 0xaabccc, shininess: 120, transparent: true, opacity: 0.55, depthWrite: false }), 0.07, 'crack');
 const CRACK_HP = 55;
 const headMat = new THREE.MeshBasicMaterial({ color: 0xe6ebe8 });
 const tailMat = new THREE.MeshBasicMaterial({ color: 0xa81414 });
@@ -906,7 +906,8 @@ export class Vehicle {
         this.group.add(box(W * 0.96, 0.45, 0.08, bodyMat, 0, top + 0.25, bz - bl / 2 + 0.04));
         break;
       }
-      case 'wagon': // Dachreling
+      case 'wagon': // Dachreling (Modelle aus Blender bringen ihre eigene mit)
+        if (blenderCar(spec)) break;
         for (const sx of [-1, 1]) this.group.add(box(0.05, 0.06, L * 0.6, trimMat, sx * W * 0.34, cabY + spec.cabinH / 2 + 0.07, -L * 0.1, false));
         break;
       case 'hearse': { // vorn helle Gardinen, hinten geschlossene Seitenwand mit Chrom-Zierbügel (Landau), Chromleiste am Dach

@@ -1,6 +1,7 @@
 import * as THREE from 'three';
 import { mergeGeometries, toCreasedNormals } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 import type { VehicleSpec } from './vehicle';
+import { carModel } from './carData';
 
 /**
  * Pkw-Karosserie als gewölbte Haut (`carGeometries`): Seitenwand mit Sicke, ausgestellten Radläufen und eingezogenen Enden,
@@ -159,10 +160,16 @@ export class Skin {
 export const BLACK = 0x0c0d0f, TRIM = 0x23262b, CHROME = 0xb9bec4, SEAM = 0x08090a, LINING = 0x3a3c42, SEAT = 0x2b2d33;
 const cache = new Map<string, CarGeometries>();
 
+/** Modell aus Blender; Name, Bauart und Dachschild müssen passen (abgeleitete Fahrzeuge wie der Geldtransporter bleiben außen vor). */
+export function blenderCar(spec: VehicleSpec) {
+  const m = carModel(spec.name);
+  return m && m.style === (spec.style ?? '') && m.sign === !!spec.roofSign ? m : undefined;
+}
+
 export function carGeometries(spec: VehicleSpec): CarGeometries {
   const key = [spec.name, spec.style, spec.length, spec.width, spec.bodyH, spec.cabinLen, spec.cabinH, spec.cabinZ, spec.roofSign].join('|');
   let c = cache.get(key);
-  if (!c) cache.set(key, c = buildCar(spec));
+  if (!c) cache.set(key, c = blenderCar(spec) ?? buildCar(spec));
   return c;
 }
 
@@ -379,6 +386,17 @@ function buildCar(spec: VehicleSpec): CarGeometries {
 /** Höhen eines Vierecks (Anteile) ringsum etwas nach innen gezogen: Reflektor im Scheinwerfergehäuse. */
 const insetK = (p: Quad): [number, number, number, number] => [lerp(p[2], p[4], 0.22), lerp(p[3], p[5], 0.22), lerp(p[2], p[4], 0.8), lerp(p[3], p[5], 0.8)];
 
+/** An der Mittelebene gespiegelte Kopie (nicht indiziert): x umdrehen und den Umlaufsinn jedes Dreiecks tauschen. */
+function mirrorX(src: THREE.BufferGeometry) {
+  const g = src.clone().scale(-1, 1, 1);
+  for (const a of Object.values(g.attributes)) for (let i = 0; i < a.count; i += 3) for (let k = 0; k < a.itemSize; k++) {
+    const t = a.getComponent(i + 1, k);
+    a.setComponent(i + 1, k, a.getComponent(i + 2, k));
+    a.setComponent(i + 2, k, t);
+  }
+  return g;
+}
+
 /** Radbauart: Pkw (Speichenfelge), Kastenwagen und LKW (Lochfelge aus Stahl, beim LKW mit vorstehender Nabe), Militär (Stollenprofil). */
 export type WheelKind = 'car' | 'van' | 'truck' | 'mil';
 /**
@@ -386,6 +404,13 @@ export type WheelKind = 'car' | 'van' | 'truck' | 'mil';
  * ein Mesh bleibt. Achse entlang x; side = Seite des Fahrzeugs (Felge zeigt nach außen).
  */
 export function wheelGeometry(side: number, rim: boolean, paint: (g: THREE.BufferGeometry, color: number, dx?: number) => THREE.BufferGeometry, kind: WheelKind = 'car') {
+  const model = kind === 'car' && rim ? carModel('Rad') : undefined;
+  if (model) { // Rad aus Blender (für +x modelliert, links gespiegelt)
+    const painted = model.parts.map((p) => paint(side < 0 ? mirrorX(p.g) : p.g.clone(), p.mat as number));
+    const merged = mergeGeometries(painted)!;
+    painted.forEach((p) => p.dispose());
+    return merged;
+  }
   const R = CAR_WHEEL_R, w = 0.26;
   const tirePts = [
     new THREE.Vector2(R * 0.62, -w / 2), new THREE.Vector2(R * 0.92, -w / 2), new THREE.Vector2(R, -w * 0.3),
