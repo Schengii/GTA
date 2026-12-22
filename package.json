@@ -17,6 +17,7 @@
     "e2e": "playwright test",
     "measure:dispatch": "playwright test e2e/messung-feuerwehr.e2e.ts --fully-parallel --workers=3 --reporter=list",
     "measure:traffic": "playwright test messung-verkehr --fully-parallel --workers=3 --reporter=list",
+    "measure:vehicles": "playwright test messung-fahrzeuge --reporter=list",
     "size": "node scripts/bundle-size.mjs",
     "check": "npm run typecheck && npm test && npm run build && npm run size"
   },
