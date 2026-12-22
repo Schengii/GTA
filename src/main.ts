@@ -203,6 +203,11 @@ const START_Z = BLOCK + ROAD / 2;
 const PLAYER_START = { x: START_X + ROAD / 2 + 1.6, z: START_Z + 17 };
 
 const renderer = new THREE.WebGLRenderer({ antialias: true });
+// `flat` in den Fassaden-Shadern: erster statt letzter Eckpunkt, sonst muss Direct3D dafür eine langsame Zusatzstufe einschieben
+{
+  const pv = renderer.getContext().getExtension('WEBGL_provoking_vertex') as { FIRST_VERTEX_CONVENTION_WEBGL: number; provokingVertexWEBGL(mode: number): void } | null;
+  pv?.provokingVertexWEBGL(pv.FIRST_VERTEX_CONVENTION_WEBGL);
+}
 renderer.setPixelRatio(Math.min(devicePixelRatio, 2));
 renderer.setSize(innerWidth, innerHeight);
 renderer.shadowMap.enabled = true;
@@ -801,6 +806,12 @@ let postFx: PostFx | null = null;
 /** Pixeldichte der Nachbearbeitung: höchstens 1,5 (bei 2x-Bildschirmen kosten AO und Leuchten sonst das Vierfache). */
 const postRatio = () => Math.min(renderer.getPixelRatio(), 1.5);
 let postLoad: Promise<typeof import('./render/post')> | null = null;
+/** Shader vorab übersetzen, und zwar für das Ziel, in das wirklich gezeichnet wird: Mit Nachbearbeitung ist das ein lineares HDR-Bild, für das Three.js eigene Programme braucht (sonst war die Vorbereitung wirkungslos). */
+function warmShaders(obj: THREE.Object3D, into: THREE.Scene | null = null) {
+  const before = renderer.getRenderTarget();
+  if (postFx) renderer.setRenderTarget(postFx.target);
+  try { return renderer.compileAsync(obj, camera, into); } finally { renderer.setRenderTarget(before); } // die Programme entstehen sofort, gewartet wird nur auf den Treiber
+}
 function syncPostFx() {
   if (noRender) return;
   if (!settings.effects) { postFx?.dispose(); postFx = null; return; }
@@ -3139,10 +3150,10 @@ function onHidden() {
   if (state === 'playing' && !shopMenu) setState('pause'); // nach der Rückkehr nicht mitten in der Verfolgung weiterlaufen
 }
 document.addEventListener('visibilitychange', onHidden);
-if (!noRender) void wildReady.then(() => { // Shader vorab übersetzen (auch verborgene Effekte und Beläge fern vom Start), sonst ruckelt es beim ersten Anblick
+if (!noRender) void Promise.allSettled([wildReady, postLoad]).then(() => { // Shader vorab übersetzen (auch verborgene Effekte und Beläge fern vom Start), sonst ruckelt es beim ersten Anblick
   const sample = sampleChunkMeshes();
-  void Promise.all([renderer.compileAsync(scene, camera), renderer.compileAsync(sample.group, camera, scene)])
+  void Promise.all([warmShaders(scene), warmShaders(sample.group, scene)])
     .catch((e: unknown) => console.warn('Shader-Vorbereitung:', e)).finally(sample.dispose);
-  void trainsReady.then(() => renderer.compileAsync(scene, camera)); // die Züge kommen erst nach
+  void trainsReady.then(() => warmShaders(scene)); // die Züge kommen erst nach
 });
 renderer.setAnimationLoop(tick);

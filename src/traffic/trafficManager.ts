@@ -256,8 +256,7 @@ export class TrafficManager {
     this.zob.update(dt, px, pz);
     this.lineTimer -= dt;
     if (this.lineTimer <= 0) { // Linien bauen (eine je Takt) und fehlende Fahrplanbusse einsetzen, unabhängig von der Zielzahl der Autos
-      this.lineTimer = 0.4;
-      if (!this.busService.ensureNear(px, pz)) this.spawnLineBus(px, pz);
+      if (this.busService.ensureNear(px, pz, true)) this.lineTimer = 0.15; else { this.lineTimer = 0.4; this.spawnLineBus(px, pz); }
     }
     this.spawnTimer -= dt;
     if (this.spawnTimer <= 0 && this.ais.length - this.lineBuses < this.target) {

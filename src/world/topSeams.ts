@@ -35,7 +35,7 @@ export function separateTops(data: ChunkData, sidewalkH: number) {
     if (roofs.some((r) => coplanar(a, r))) { drop.add(i); continue; }
     for (let j = i + 1; j < trims.length; j++) {
       const b = tops[j];
-      if (trims[i].color === trims[j].color || !coplanar(a, b)) continue;
+      if (!coplanar(a, b) || trims[i].color === trims[j].color) continue;
       drop.add(a.w * a.d >= b.w * b.d ? i : j);
     }
   }
@@ -49,12 +49,15 @@ export function separateTops(data: ChunkData, sidewalkH: number) {
   // mehrere Durchgänge: zwei gehobene Stücke können danach wieder gleich hoch liegen (Flicken auf Flicken)
   for (let pass = 0; pass < 4; pass++) {
     const lift = new Set<number>();
-    for (let a = 0; a < flat.length; a++) {
-      const p = props[flat[a]], pt: Top = { x: p.x, z: p.z, w: p.w, d: p.d, top: p.y + p.h };
-      for (let b = a + 1; b < flat.length; b++) {
-        const q = props[flat[b]];
-        if (p.color === q.color || !coplanar(pt, { x: q.x, z: q.z, w: q.w, d: q.d, top: q.y + q.h })) continue;
-        lift.add(p.w * p.d <= q.w * q.d ? flat[a] : flat[b]);
+    // nach der linken Kante sortiert: nur Nachbarn vergleichen, die sich in x überdecken (jedes Paar kostete bis 50 ms je Chunk)
+    const list = flat.map((i) => { const p = props[i]; return { i, color: p.color, x: p.x, z: p.z, w: p.w, d: p.d, top: p.y + p.h, x0: p.x - p.w / 2 }; }).sort((a, b) => a.x0 - b.x0);
+    for (let a = 0; a < list.length; a++) {
+      const p = list[a], end = p.x + p.w / 2;
+      for (let b = a + 1; b < list.length && list[b].x0 < end; b++) {
+        const q = list[b];
+        if (p.color === q.color || !coplanar(p, q)) continue;
+        const pa = p.w * p.d, qa = q.w * q.d;
+        lift.add(pa === qa ? Math.min(p.i, q.i) : pa < qa ? p.i : q.i);
       }
     }
     if (!lift.size) break;
