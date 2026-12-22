@@ -128,7 +128,7 @@ export class Wildlife {
       a.group.rotation.y = a.heading;
       const sw = Math.sin(a.phase * (a.speed > 5 ? 14 : 6)) * Math.min(0.9, a.speed * 0.18);
       a.legs.forEach((l, i) => { l.rotation.x = (i % 3 === 0 ? 1 : -1) * sw; });
-      if (a.human) { a.human.setFar(Math.hypot(a.x - px, a.z - pz) > 40); a.human.animate(a.speed, dt); }
+      if (a.human) { a.human.animate(a.speed, dt); }
       this.placeShadow(a);
     }
     this.spawnT -= dt;

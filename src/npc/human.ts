@@ -49,6 +49,9 @@ export interface AimPose { armR: readonly [number, number, number]; elbowR: numb
 
 export type { HairStyle };
 
+/** Ab diesem Abstand (m) zeigen Figuren die grobe Fassung (`setFar`); nah hat eine rund 9000 Dreiecke. */
+export const FIGURE_FAR = 18;
+
 export interface HumanOpts {
   shirt: number; pants: number; skin: number; scale?: number;
   /** Haar-/Mützenfarbe (Standard dunkelbraun). */
@@ -164,6 +167,21 @@ export function createHuman(opts: HumanOpts): Human {
   inner.add(body);
   group.updateMatrixWorld(true);
   body.bind(new THREE.Skeleton(bones));
+
+  const setFar = (far: boolean) => { // grobe Fassung in der Ferne; beide gehören der Figur, die unbenutzte wartet in `altGeo`
+    if (far === isFar) return;
+    isFar = far;
+    const next = (body.userData.altGeo as THREE.BufferGeometry | undefined) ?? bodyGeometryFor(look, true);
+    body.userData.altGeo = body.geometry;
+    body.geometry = next;
+  };
+  // Jede Figur wählt ihre Fassung selbst nach dem Abstand zur Kamera (gilt ab dem nächsten Bild); 2 m Spielraum gegen Flackern
+  const detail = (camera: THREE.Camera) => {
+    const e = body.matrixWorld.elements, c = camera.matrixWorld.elements;
+    setFar(Math.hypot(e[12] - c[12], e[13] - c[13], e[14] - c[14]) > (isFar ? FIGURE_FAR - 2 : FIGURE_FAR));
+  };
+  body.onBeforeRender = (_r, _s, camera) => detail(camera);
+  body.onBeforeShadow = (_r, _o, camera) => detail(camera);
 
   const hand = new THREE.Group();
   hand.position.set(0, -B.foreArm - 0.04, 0.02);
@@ -405,13 +423,7 @@ export function createHuman(opts: HumanOpts): Human {
     sit(k: number) { sitK = Math.max(0, Math.min(1, k)); },
     kneel(k: number) { kneelK = Math.max(0, Math.min(1, k)); },
     setAim(on: boolean, pose?: AimPose | null) { aim = on; aimPose = pose ?? null; },
-    setFar(far: boolean) { // grobe Fassung in der Ferne; beide gehören der Figur, die unbenutzte wartet in `altGeo`
-      if (far === isFar) return;
-      isFar = far;
-      const next = (body.userData.altGeo as THREE.BufferGeometry | undefined) ?? bodyGeometryFor(look, true);
-      body.userData.altGeo = body.geometry;
-      body.geometry = next;
-    },
+    setFar,
     hold(obj: THREE.Object3D | null) {
       hand.clear();
       if (obj) hand.add(obj);

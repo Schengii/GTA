@@ -446,7 +446,6 @@ export class PoliceManager {
   private updateGuard(o: Officer, dt: number, stars: number, tx: number, tz: number, world: ChunkManager | null) {
     const g = o.human.group, dx = tx - o.x, dz = tz - o.z, dist = Math.hypot(dx, dz);
     if (dist > 260) { this.scene.remove(g); this.officers.splice(this.officers.indexOf(o), 1); return; }
-    o.human.setFar(dist > 25);
     if (stars >= GUARD_MIN_STARS && dist < GUARD_RANGE) {
       g.rotation.y = Math.atan2(dx, dz);
       o.shootCd -= dt;
@@ -488,7 +487,6 @@ export class PoliceManager {
     g.rotation.y = ang;
     g.position.set(o.x, groundHeight(o.x, o.z, g.position.y + 0.5), o.z);
     if (world) { world.resolveCollisions(g.position, 0.45); o.x = g.position.x; o.z = g.position.z; }
-    o.human.setFar(dist > 25);
     o.human.animate(speed, dt);
     return trespass && dist < 160;
   }
@@ -787,7 +785,6 @@ export class PoliceManager {
       } else g.rotation.y = Math.atan2(dx, dz);
       g.position.set(o.x, groundHeight(o.x, o.z, g.position.y + 0.5), o.z);
       if (world) { world.resolveCollisions(g.position, 0.45); o.x = g.position.x; o.z = g.position.z; }
-      o.human.setFar(dist > 25);
       this.arm(o, mode === 'armed', speed === 0 && dist < OFFICER_RANGE && dist >= OFFICER_PUNCH_RANGE);
       o.human.animate(speed, dt);
       o.shootCd -= dt;

@@ -1,11 +1,12 @@
 import * as THREE from 'three';
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 import { waterTime } from '../render/materials';
+import { figurePart } from './figureData';
 
 /**
- * Körper einer Figur als ein verformbares Mesh (Skelett statt starrer Quader): gezogener Rumpf mit Schulterübergang,
- * modellierter Kopf, Frisur als Schale über der Kopfform, Arme mit Händen, Beine mit Schuhen, Kragen, Kapuze, Mantel,
- * Rock und Taschen. Farben als Vertexfarben, das Gesicht zeichnet der Shader (aHead: Lage relativ zur Kopfmitte;
+ * Körper einer Figur als ein verformbares Mesh (Skelett statt starrer Quader). Rumpf, Kopf mit Gesichtsrelief, Frisuren,
+ * Hände, Glieder, Schuhe, Kragen und Kapuze sind in Blender modelliert (`scripts/blender/figuren.py` → `figures.bin`),
+ * Mantel, Rock und Taschen entstehen hier. Farben als Vertexfarben, das Gesicht zeichnet der Shader (aHead: Lage relativ zur Kopfmitte;
  * w ab 1 Kopfhaut mit Merkmalen und Eigenart, -1 Haar, -2 Locken, -3 Strick).
  * Alle Maße in Metern bei Größe 1 (Figur steht auf y = 0, Blick nach +z).
  */
@@ -66,21 +67,14 @@ const ROLE = { shirt: 1, pants: 2, skin: 3, hair: 4, shoes: 5, accent: 6, bag: 7
 const roleHex = (r: number) => r * ROLE_BASE + 1000;
 let recording = false;
 
-/** Profil um die y-Achse drehen; pts von unten nach oben (r, y). sx/sz verformen den Querschnitt zur Ellipse. */
-function lathe(pts: [number, number][], seg: number, sx = 1, sz = 1) {
-  const g = new THREE.LatheGeometry(pts.map(([r, y]) => new THREE.Vector2(r, y)), seg);
-  g.scale(sx, 1, sz);
-  return g;
-}
-
 const tmp = new THREE.Vector3();
 const col = new THREE.Color();
 
 /** Teil mit Farbe (fest oder je Punkt), Knochenzuordnung und Kopfmarke anhängen. */
 function finish(g: THREE.BufferGeometry, color: number | ((v: THREE.Vector3) => number), skin: Skin, head = 0, cloth: (v: THREE.Vector3) => number = () => 0, accent = 0) {
-  const n = g.index ? g.toNonIndexed() : g;
-  if (n !== g) g.dispose();
+  const n = g;
   n.deleteAttribute('uv');
+  if (!n.index) n.setIndex([...Array(n.attributes.position.count).keys()]); // alle Teile indiziert, sonst lassen sie sich nicht verschmelzen
   const p = n.attributes.position as THREE.BufferAttribute, c = p.count;
   const colors = new Float32Array(c * 3), si = new Float32Array(c * 4), sw = new Float32Array(c * 4), hd = new Float32Array(c * 4), cl = new Float32Array(c * 4);
   const ac = new THREE.Color(accent >= ROLE_BASE ? 0 : accent);
@@ -105,18 +99,9 @@ function finish(g: THREE.BufferGeometry, color: number | ((v: THREE.Vector3) => 
   return n;
 }
 
-/** Radius eines Profils an der Höhe y (lineare Zwischenwerte der Punkte mit r > 0), für eingeschobene Farbgrenz-Ringe. */
-function radiusAt(pts: [number, number][], y: number) {
-  const q = pts.filter(([r]) => r > 0);
-  for (let i = 0; i < q.length - 1; i++) if (y >= q[i][1] && y <= q[i + 1][1]) return q[i][0] + (q[i + 1][0] - q[i][0]) * (y - q[i][1]) / (q[i + 1][1] - q[i][1]);
-  return q[0][0];
-}
 const fixed = (b: number): Skin => () => [b, b, 0];
 /** Glied mit Gelenk: oberhalb von j0 ganz Knochen a, unterhalb j1 ganz b, dazwischen weich. */
 const joint = (a: number, b: number, j0: number, j1: number): Skin => (v) => [a, b, THREE.MathUtils.clamp((j0 - v.y) / (j0 - j1), 0, 1)];
-
-/** Finger je Hand: Versatz zur Handmitte nach innen (Zeigefinger zuerst) und Länge (m). */
-const FINGERS: [number, number][] = [[0.018, 0.042], [0.006, 0.047], [-0.006, 0.045], [-0.018, 0.036]];
 
 /** Querschnitt eines gezogenen Körpers: Höhe, halbe Breite, Tiefe nach vorn und nach hinten, Versatz der Mitte nach vorn. */
 type Ring = [y: number, w: number, zf: number, zb: number, z?: number];
@@ -146,50 +131,7 @@ const { clamp, lerp, smoothstep } = THREE.MathUtils;
 /** Farbe oder Farbrolle mal Faktor. */
 const dark = (c: number, f: number) => (c >= ROLE_BASE ? Math.floor(c / ROLE_BASE) * ROLE_BASE + Math.round((c % ROLE_BASE) * f) : col.setHex(c).multiplyScalar(f).getHex());
 /** Der Oberarm sitzt oben näher am Rumpf als sein Drehpunkt, sonst wirken die Schultern angesetzt. */
-const armShift = (y: number) => 0.046 * smoothstep(y, BODY.shoulderY - BODY.upperArm, BODY.shoulderY);
-
-/** Punkt der Kopfoberfläche in Richtung n (Einheitsvektor), um `t` nach außen versetzt: schmaler Kiefer, Kinn, Augenhöhlen. */
-function headAt(n: THREE.Vector3, t: number, out: THREE.Vector3) {
-  const R = BODY.headR, down = Math.max(0, -n.y), ax = Math.abs(n.x);
-  let z = n.z * (n.z > 0 ? R * (0.99 - 0.06 * down) : R * 1.06 * (1 - 0.3 * down));
-  if (n.z > 0.4) z += 0.009 * smoothstep(down, 0.55, 0.8) * (1 - smoothstep(ax, 0.1, 0.45)) - 0.006 * (1 - smoothstep(Math.hypot(ax - 0.36, n.y - 0.12), 0.05, 0.3));
-  return out.set(n.x * (R * 0.87 * (1 - 0.3 * down ** 1.5) + t), n.y * (R * 1.13 + t), z + n.z * t);
-}
-
-/** Haaransatz: Höhe (Sinus) über dem Azimut az (0 = Stirn, π = Nacken). */
-const HAIRLINE: [number, number][] = [[0, 0.6], [0.6, 0.58], [1.0, 0.2], [1.25, -0.16], [1.5, -0.1], [1.85, -0.5], [Math.PI, -0.62]];
-function hairline(az: number) {
-  let i = 0; while (i < HAIRLINE.length - 2 && az > HAIRLINE[i + 1][0]) i++;
-  const [a, b] = [HAIRLINE[i], HAIRLINE[i + 1]];
-  return lerp(a[1], b[1], clamp((az - a[0]) / (b[0] - a[0]), 0, 1));
-}
-/** Dicke der Frisur über der Kopfhaut in Richtung n (≤ 0: keine Haare). */
-function hairThickness(style: HairStyle, n: THREE.Vector3): number {
-  const az = Math.atan2(Math.abs(n.x), n.z), top = smoothstep(n.y, 0.3, 1);
-  const up = (limit: number, t: number, soft = 0.22) => t * smoothstep(n.y - limit, -0.04, soft) - 0.005;
-  switch (style) {
-    case 2: return up(hairline(az), 0.021 + 0.008 * top);
-    case 3: return up(az < 1.5 ? 0.34 : 0.12, 0.016 + 0.012 * top, 0.1);
-    case 4: case 5: return up(hairline(az), 0.013 + 0.004 * top);
-    case 6: return up(hairline(az) + 0.03, 0.042 + 0.014 * top, 0.3);
-    case 7: return up(hairline(az) - (az > 0.9 ? 0.1 : 0.12), 0.026 + 0.006 * top);
-    case 8: return up(hairline(az), 0.013 + 0.02 * top * (0.6 + 0.6 * smoothstep(n.z, -0.6, 0.6)) * (n.x > -0.3 ? 1 : 0.45));
-    case 9: return up(az < 1.2 ? 0.36 : 0.02, 0.02 + 0.014 * top, 0.08);
-    case 10: return Math.min(up(hairline(az), 0.013), 0.013 * smoothstep(0.62 - n.y, 0, 0.2) - 0.005);
-    case 11: return 0.019 * smoothstep(Math.acos(clamp(n.z * 0.995 - n.y * 0.1, -1, 1)), 0.82, 1.05) - 0.005;
-    default: return up(hairline(az), 0.013 + 0.008 * top);
-  }
-}
-
-/** Kopfform als Kugelnetz; mit `thick` nur die Schale, wo Haare oder Stoff sitzen. */
-function skull(far: boolean, thick?: (n: THREE.Vector3) => number) {
-  const g = new THREE.SphereGeometry(1, far ? 8 : 16, far ? 6 : 12), p = g.attributes.position as THREE.BufferAttribute;
-  const v = new THREE.Vector3(), o = new THREE.Vector3(), t: number[] = [];
-  for (let i = 0; i < p.count; i++) { v.fromBufferAttribute(p, i).normalize(); t.push(thick ? thick(v) : 0); headAt(v, t[i], o); p.setXYZ(i, o.x, o.y, o.z); }
-  if (thick) { const ix = g.index!.array, keep: number[] = []; for (let i = 0; i < ix.length; i += 3) if (Math.max(t[ix[i]], t[ix[i + 1]], t[ix[i + 2]]) > 0) keep.push(ix[i], ix[i + 1], ix[i + 2]); g.setIndex(keep); }
-  g.computeVertexNormals();
-  return g.translate(0, BODY.headY, 0.004);
-}
+const armShift = (y: number) => 0.054 * smoothstep(y, BODY.shoulderY - BODY.upperArm, BODY.shoulderY);
 
 /** Schoß von Mantel oder Rock: hängt am Becken und folgt nach unten den Oberschenkeln. */
 function flare(y1: number, y0: number, w1: number, w0: number, far: boolean) {
@@ -208,91 +150,43 @@ const cutOf = (top: TopStyle) => (top === 2 || top === 6 ? 1 : top === 3 ? 2 : t
 /** `far`: grobe Fassung für die Ferne (gleiches Skelett, weniger Segmente, ohne Finger, Gesichtsteile und Kleinteile). */
 function bodyParts(l: BodyLook, far: boolean): THREE.BufferGeometry[] {
   const B = BODY, parts: THREE.BufferGeometry[] = [];
-  const round = far ? 6 : 14, limb = far ? 4 : 8, cut = cutOf(l.top);
+  const cut = cutOf(l.top), lod = far ? '_f' : '';
+  const part = (name: string, mirror = false) => figurePart(name + lod, mirror);
   const spine = fixed(BONE.spine), torsoSkin = joint(BONE.root, BONE.spine, 0.95, 1.12);
   const top = () => CLOTH_TORSO + (l.top || 9); // 9 = schlicht (nur Falten)
 
-  // Rumpf: Taille, Brustkorb, Schultern mit Trapezmuskel zum Hals; Jacke und Pulli sitzen weiter als das eingesteckte Hemd
-  const e = cut === 1 ? 0 : cut === 0 ? 0.004 : 0.01, hem = cut === 1 ? 0.89 : 0.855;
-  const rings: Ring[] = [
-    [hem, cut === 1 ? 0.15 : 0.17 + e * 0.4, cut === 1 ? 0.1 : 0.117, cut === 1 ? 0.098 : 0.122], [0.95, 0.15 + e * 1.4, 0.101 + e, 0.092 + e], [1.03, 0.148 + e, 0.101 + e, 0.09 + e], [1.12, 0.163 + e, 0.108 + e, 0.1 + e],
-    [1.21, 0.181 + e, 0.117 + e, 0.112 + e], [1.285, 0.196 + e, 0.106 + e, 0.114 + e], [1.33, 0.194 + e, 0.082 + e, 0.102 + e], [1.358, 0.18 + e, 0.068 + e, 0.09 + e], [1.384, 0.128 + e, 0.06 + e, 0.078 + e], [1.4, 0.096 + e, 0.058 + e, 0.074 + e], [1.415, 0.06, 0.05, 0.056],
-  ];
-  parts.push(finish(loft(far ? rings.filter((_, i) => [0, 2, 4, 6, 10].includes(i)) : rings, round), (v) => (v.y > 1.39 ? dark(l.shirt, 0.8) : l.shirt), torsoSkin, 0, top, l.accent));
+  // Rumpf: drei Schnitte (fällt über die Hose, eingesteckt, weit), Brustkorb, Schulterblätter, Trapez
+  parts.push(finish(part(`torso${Math.min(cut, 2)}`), (v) => (v.y > 1.39 ? dark(l.shirt, 0.8) : l.shirt), torsoSkin, 0, top, l.accent));
   // Becken und Gürtel (Hosenfarbe), Gürtelschnalle
-  const pelvis: Ring[] = [[0.73, 0.12, 0.07, 0.08], [0.765, 0.166, 0.1, 0.112], [0.82, 0.168, 0.108, 0.12], [0.872, 0.16, 0.106, 0.11], [0.878, 0.162, 0.109, 0.111], [0.907, 0.16, 0.108, 0.108]];
-  parts.push(finish(loft(far ? pelvis.filter((_, i) => i !== 1 && i !== 3) : pelvis, round), (v) => (v.y > 0.874 ? 0x1c1a18 : l.pants), (v) => (v.y < 0.77 ? [BONE.root, v.x < 0 ? BONE.legL : BONE.legR, 0.5] : [BONE.root, BONE.root, 0]), 0, (v) => (v.y > 0.874 ? 0 : CLOTH_PELVIS + Math.min(l.legs, 1))));
+  parts.push(finish(part('pelvis'), (v) => (v.y > 0.874 ? 0x1c1a18 : l.pants), (v) => (v.y < 0.77 ? [BONE.root, v.x < 0 ? BONE.legL : BONE.legR, 0.5] : [BONE.root, BONE.root, 0]), 0, (v) => (v.y > 0.874 ? 0 : CLOTH_PELVIS + Math.min(l.legs, 1))));
   if (!far && cut === 1) parts.push(finish(new THREE.BoxGeometry(0.046, 0.03, 0.012).translate(0, 0.892, 0.109), 0xb8a46a, fixed(BONE.root)));
   if (l.legs === 2) parts.push(finish(flare(0.9, 0.47, 0.168, 0.205, far), l.pants, flareSkin, 0, () => CLOTH_SKIRT));
   if (cut === 4) parts.push(finish(flare(0.94, 0.5, 0.174, 0.216, far), l.shirt, flareSkin, 0, () => CLOTH_COAT, l.accent));
   // Kragen (Hemd, Jacke, Mantel), Kapuze im Nacken
-  if (!far && cut && cut !== 3) {
-    const t = cut === 1 ? 0 : 0.008;
-    parts.push(finish(lathe([[0.062 + t, 1.385], [0.07 + t, 1.4], [0.064 + t, 1.43 + t], [0.054 + t, 1.43 + t], [0.052, 1.4]], 10, 1.05, 1).translate(0, 0, 0.002), dark(l.shirt, cut === 1 ? 1.08 : 0.82), spine));
-  }
-  if (cut === 3) parts.push(finish(new THREE.SphereGeometry(1, far ? 5 : 10, far ? 3 : 6).scale(0.105, 0.05, 0.07).rotateX(0.35).translate(0, 1.378, -0.072), dark(l.shirt, 0.9), spine));
-  // Hals mit Ansatz auf den Schultern
-  parts.push(finish(loft([[1.375, 0.062, 0.05, 0.062], [1.41, 0.053, 0.048, 0.056, -0.002], [1.48, 0.051, 0.05, 0.056, 0]], far ? 5 : 10), l.skin, joint(BONE.spine, BONE.head, 1.43, 1.47)));
+  if (!far && cut && cut !== 3) parts.push(finish(part(`collar${cut === 1 ? 1 : 2}`), dark(l.shirt, cut === 1 ? 1.08 : 0.82), spine));
+  if (cut === 3) parts.push(finish(part('hood'), dark(l.shirt, 0.9), spine));
+  parts.push(finish(part('neck'), l.skin, joint(BONE.spine, BONE.head, 1.43, 1.47)));
 
-  // Kopf; Nase mit Rücken und Flügeln, Ohren
-  parts.push(finish(skull(far), l.skin, fixed(BONE.head), 1, () => 0, recording ? roleHex(ROLE.brow) : browColor(l)));
-  if (!far) {
-    const nose = new THREE.BufferGeometry(), P = [[0, 0.016, 0.104], [0, -0.02, 0.13], [0.009, 0.004, 0.102], [-0.009, 0.004, 0.102], [0.0155, -0.028, 0.106], [-0.0155, -0.028, 0.106], [0, -0.032, 0.11]];
-    nose.setAttribute('position', new THREE.Float32BufferAttribute(P.flat(), 3));
-    nose.setIndex([0, 1, 2, 0, 3, 1, 2, 1, 4, 3, 5, 1, 4, 1, 6, 5, 6, 1]);
-    nose.computeVertexNormals();
-    parts.push(finish(nose.translate(0, B.headY, 0), l.skin, fixed(BONE.head)));
-    for (const sx of [-1, 1]) parts.push(finish(new THREE.SphereGeometry(0.024, 6, 5).scale(0.42, 1.05, 0.72).rotateY(sx * 0.35).translate(sx * 0.097, B.headY - 0.004, -0.008), dark(l.skin, 0.9), fixed(BONE.head)));
-  }
+  // Kopf mit Nase, Lippen und Augenhöhlen; Ohren
+  parts.push(finish(part('head'), l.skin, fixed(BONE.head), 1, () => 0, recording ? roleHex(ROLE.brow) : browColor(l)));
+  for (const mirror of [true, false]) parts.push(finish(part('ear', mirror), dark(l.skin, 0.92), fixed(BONE.head)));
 
-  // Arme: Oberarm, Ellbogen, Unterarm, Hand mit Daumen; Ärmel kurz oder lang
+  // Arme mit Händen, Ärmel kurz oder lang; Beine mit Schuhen
   for (const sx of [-1, 1]) {
-    const a = sx < 0 ? BONE.armL : BONE.armR, e = sx < 0 ? BONE.elbowL : BONE.elbowR;
-    const sy = B.shoulderY, el = sy - B.upperArm, wr = el - B.foreArm, x = sx * B.shoulderX;
-    const se = l.shortSleeves ? el + 0.12 : wr + 0.015;
-    const arm = lathe(([[0.0, wr], [0.03, wr], [0.036, wr + 0.08], [0.04, el - 0.02], [0.042, el + 0.03], [0.05, el + 0.15], [0.056, sy - 0.05], [0.053, sy - 0.015], [0.04, sy + 0.012], [0.02, sy + 0.026], [0.0, sy + 0.03], [0.0, se - 0.004], [0.0, se + 0.004]] as [number, number][]).map(([r, y]): [number, number] => [r, y]).sort((p, q) => p[1] - q[1]).map(([r, y], i, all) => [r || (i === 0 || i === all.length - 1 ? 0 : radiusAt(all, y)), y]), limb, 1, 1.05);
-    { const p = arm.attributes.position as THREE.BufferAttribute; for (let i = 0; i < p.count; i++) p.setX(i, p.getX(i) + x - sx * armShift(p.getY(i))); }
+    const mirror = sx < 0, a = mirror ? BONE.armL : BONE.armR, e = mirror ? BONE.elbowL : BONE.elbowR;
+    const el = B.shoulderY - B.upperArm, wr = el - B.foreArm;
     const sleeveEnd = l.shortSleeves ? el + 0.12 : wr + 0.015;
-    parts.push(finish(arm, (v) => (v.y > sleeveEnd ? l.shirt : v.y > sleeveEnd - 0.012 && !l.shortSleeves ? dark(l.shirt, 0.75) : l.skin), joint(a, e, el + 0.03, el - 0.04), 0, (v) => (v.y > sleeveEnd ? CLOTH_SLEEVE + l.top : 0), l.accent));
-    // Hand: Handfläche, vier Finger (Zeigefinger innen, kleiner Finger außen, leicht zur Handfläche gekrümmt), Daumen nach vorn innen
-    const hx = x + sx * 0.004;
-    parts.push(finish(new THREE.BoxGeometry(0.05, 0.052, 0.028).translate(hx, wr - 0.028, 0.004), l.skin, fixed(e)));
-    if (far) continue;
-    FINGERS.forEach(([off, len], k) => {
-      const fg = new THREE.BoxGeometry(0.0105, len, 0.014).translate(0, -len / 2, 0).rotateX(0.28 + k * 0.05).translate(hx - sx * off, wr - 0.052, 0.003);
-      parts.push(finish(fg, l.skin, fixed(e)));
-    });
-    parts.push(finish(new THREE.BoxGeometry(0.014, 0.042, 0.015).translate(0, -0.021, 0).rotateZ(sx * 0.2).rotateX(-0.4).translate(x - sx * 0.02, wr - 0.018, 0.016), l.skin, fixed(e)));
+    parts.push(finish(part('arm', mirror), (v) => (v.y > sleeveEnd ? l.shirt : v.y > sleeveEnd - 0.012 && !l.shortSleeves ? dark(l.shirt, 0.75) : l.skin), joint(a, e, el + 0.03, el - 0.04), 0, (v) => (v.y > sleeveEnd ? CLOTH_SLEEVE + l.top : 0), l.accent));
+    parts.push(finish(part('hand', mirror), l.skin, fixed(e)));
   }
-
-  // Beine: Oberschenkel, Knie, Wade, Knöchel; Schuh mit Sohle und Kappe
   for (const sx of [-1, 1]) {
-    const a = sx < 0 ? BONE.legL : BONE.legR, k = sx < 0 ? BONE.kneeL : BONE.kneeR;
-    const hip = B.hipY, knee = hip - B.thigh, ankle = knee - B.shin + 0.06, x = sx * B.hipX;
-    const ce = l.shorts ? knee + 0.06 : ankle + 0.05;
-    const leg = lathe(([[0.0, ankle], [0.04, ankle], [0.045, ankle + 0.1], [0.058, knee - 0.12], [0.052, knee - 0.02], [0.055, knee + 0.04], [0.073, knee + 0.2], [0.078, hip - 0.06], [0.0, hip + 0.02], [0.0, ce - 0.004], [0.0, ce + 0.004]] as [number, number][]).sort((p, q) => p[1] - q[1]).map(([r, y], i, all) => [r || (i === 0 || i === all.length - 1 ? 0 : radiusAt(all, y)), y]), limb, 1, 1.05);
-    { const p = leg.attributes.position as THREE.BufferAttribute; for (let i = 0; i < p.count; i++) { const y = p.getY(i); p.setX(i, p.getX(i) + x); p.setZ(i, p.getZ(i) - 0.012 * Math.exp(-(((y - 0.28) / 0.09) ** 2)) + 0.006 * Math.exp(-(((y - 0.62) / 0.12) ** 2))); } } // Wade hinten, Oberschenkel vorn
-    const shortEnd = knee + 0.06;
-    parts.push(finish(leg, (v) => (l.shorts && v.y < shortEnd ? l.skin : v.y < ankle + 0.05 ? dark(l.pants, 0.85) : l.pants), joint(a, k, knee + 0.04, knee - 0.04), 0, (v) => (l.shorts && v.y < shortEnd ? 0 : CLOTH_LEG + Math.min(l.legs, 1))));
-    const foot = sx < 0 ? BONE.footL : BONE.footR;
-    // Schuh: Seitenprofil (z nach vorn, y nach oben) mit Kappe, Spann, Schaft und Ferse, nach vorn schmaler und abgerundet; Sohle abgesetzt
-    const side = (pts: [number, number][], w: number, bevel: number) => {
-      const sh = new THREE.Shape(pts.map(([z, y]) => new THREE.Vector2(z, y)));
-      const g = new THREE.ExtrudeGeometry(sh, { depth: w - 2 * bevel, bevelEnabled: true, bevelThickness: bevel, bevelSize: bevel, bevelSegments: far ? 1 : 2, curveSegments: 4 });
-      g.translate(0, 0, -(w - 2 * bevel) / 2).rotateY(-Math.PI / 2);
-      const p = g.attributes.position as THREE.BufferAttribute;
-      for (let i = 0; i < p.count; i++) { const t = THREE.MathUtils.clamp((p.getZ(i) - 0.0) / 0.19, 0, 1); p.setX(i, p.getX(i) * (1 - 0.34 * t * t)); } // Spitze schmaler
-      g.translate(x, 0, 0);
-      return g;
-    };
-    if (far) { parts.push(finish(new THREE.BoxGeometry(0.095, 0.075, 0.24).translate(x, 0.045, 0.04), l.shoes, fixed(foot))); continue; }
-    const upper = side([[-0.078, 0.02], [-0.082, 0.05], [-0.07, 0.092], [-0.045, 0.128], [0.012, 0.126], [0.03, 0.098], [0.085, 0.078], [0.14, 0.066], [0.178, 0.05], [0.19, 0.03], [0.186, 0.018]], 0.094, 0.006);
-    parts.push(finish(upper, l.shoes, fixed(foot)));
-    parts.push(finish(side([[-0.082, 0], [0.19, 0], [0.196, 0.01], [0.19, 0.022], [-0.082, 0.026]], 0.098, 0.004), dark(l.shoes, 0.45), fixed(foot))); // Sohle
-    if (!far) {
-      parts.push(finish(new THREE.BoxGeometry(0.036, 0.006, 0.075).rotateX(0.36).translate(x, 0.095, 0.058), dark(l.shoes, 1.35), fixed(foot))); // Schnürung
-      parts.push(finish(new THREE.BoxGeometry(0.07, 0.022, 0.012).translate(x, 0.115, -0.07), dark(l.shoes, 0.8), fixed(foot))); // Fersenkappe
-    }
+    const mirror = sx < 0, a = mirror ? BONE.legL : BONE.legR, k = mirror ? BONE.kneeL : BONE.kneeR;
+    const knee = B.hipY - B.thigh, ankle = knee - B.shin + 0.06, shortEnd = knee + 0.06;
+    parts.push(finish(part('leg', mirror), (v) => (l.shorts && v.y < shortEnd ? l.skin : v.y < ankle + 0.05 ? dark(l.pants, 0.85) : l.pants), joint(a, k, knee + 0.04, knee - 0.04), 0, (v) => (l.shorts && v.y < shortEnd ? 0 : CLOTH_LEG + Math.min(l.legs, 1))));
+    const foot = fixed(mirror ? BONE.footL : BONE.footR);
+    parts.push(finish(part('shoe', mirror), l.shoes, foot));
+    parts.push(finish(part('sole', mirror), dark(l.shoes, 0.45), foot));
+    if (!far) parts.push(finish(part('laces', mirror), dark(l.shoes, 1.35), foot));
   }
 
   return parts;
@@ -302,16 +196,12 @@ function bodyParts(l: BodyLook, far: boolean): THREE.BufferGeometry[] {
 function hairParts(l: BodyLook, far: boolean): THREE.BufferGeometry[] {
   const st = l.hairStyle, B = BODY, parts: THREE.BufferGeometry[] = [], h = fixed(BONE.head), mark = st === 6 ? -2 : st === 9 ? -3 : st === 3 || st === 11 ? 0 : -1;
   if (!st) return parts;
-  parts.push(finish(skull(far, (n) => hairThickness(st, n)), l.hair, h, mark));
-  const ball = (x: number, y: number, z: number, rx: number, ry: number, rz: number) => new THREE.SphereGeometry(1, far ? 5 : 9, far ? 4 : 7).scale(rx, ry, rz).translate(x, B.headY + y, z);
-  const falls = joint(BONE.head, BONE.spine, B.headY - 0.07, B.headY - 0.2);
-  if (st === 2) parts.push(finish(loft([[B.headY - 0.235, 0.07, 0.02, 0.026, -0.082], [B.headY - 0.2, 0.104, 0.036, 0.04, -0.072], [B.headY - 0.1, 0.108, 0.05, 0.062, -0.05], [B.headY + 0.02, 0.112, 0.055, 0.08, -0.04], [B.headY + 0.07, 0.08, 0.04, 0.06, -0.04]], far ? 6 : 12), l.hair, falls, mark));
-  if (st === 7) parts.push(finish(loft([[B.headY - 0.125, 0.1, 0.06, 0.07, -0.03], [B.headY - 0.1, 0.115, 0.068, 0.085, -0.03], [B.headY + 0.02, 0.118, 0.062, 0.09, -0.034], [B.headY + 0.07, 0.09, 0.04, 0.07, -0.034]], far ? 6 : 12), l.hair, h, mark));
-  if (st === 4) parts.push(finish(loft([[B.headY - 0.17, 0.008, 0.008, 0.008, -0.15], [B.headY - 0.1, 0.026, 0.02, 0.022, -0.162], [B.headY - 0.02, 0.032, 0.026, 0.028, -0.158], [B.headY + 0.04, 0.024, 0.02, 0.024, -0.136], [B.headY + 0.065, 0.012, 0.014, 0.01, -0.118]], far ? 4 : 8), l.hair, h, mark));
-  if (st === 5) parts.push(finish(ball(0, 0.072, -0.1, 0.044, 0.04, 0.04), l.hair, h, mark));
-  if (st === 3) parts.push(finish(new THREE.CylinderGeometry(0.083, 0.09, 0.01, far ? 6 : 12, 1, false, -Math.PI / 2, Math.PI).scale(1, 1, 1.05).rotateX(0.1).translate(0, B.headY + 0.046, 0.072), dark(l.hair, 0.8), h));
-  if (st === 9) parts.push(finish(ball(0, 0.158, -0.012, 0.026, 0.024, 0.026), dark(l.hair, 1.15), h, mark));
-  if (st === 11) parts.push(finish(loft([[B.headY - 0.23, 0.135, 0.1, 0.115, -0.01], [B.headY - 0.18, 0.12, 0.092, 0.1, -0.008], [B.headY - 0.13, 0.085, 0.085, 0.085, 0.004], [B.headY - 0.1, 0.08, 0.06, 0.09, 0]], far ? 6 : 12), dark(l.hair, 0.93), joint(BONE.head, BONE.spine, B.headY - 0.1, B.headY - 0.19)));
+  const part = (name: string) => figurePart(name + (far ? '_f' : ''));
+  // Langes Haar fällt auf die Schultern und folgt dort dem Oberkörper
+  parts.push(finish(part(`hair${st}`), l.hair, st === 2 ? joint(BONE.head, BONE.spine, B.headY - 0.07, B.headY - 0.2) : h, mark));
+  if (st === 3) parts.push(finish(part('brim'), dark(l.hair, 0.8), h));
+  if (st === 9) parts.push(finish(part('bobble'), dark(l.hair, 1.15), h, mark));
+  if (st === 11) parts.push(finish(part('scarf'), dark(l.hair, 0.93), joint(BONE.head, BONE.spine, B.headY - 0.1, B.headY - 0.19)));
   return parts;
 }
 
@@ -384,7 +274,7 @@ export function buildBodyGeometry(l: BodyLook, far = false): THREE.BufferGeometr
 }
 
 const ATTRS = ['position', 'normal', 'color', 'skinIndex', 'skinWeight', 'aHead', 'aCloth', 'aRole'] as const;
-type Template = Record<(typeof ATTRS)[number], Float32Array | Uint16Array>;
+type Template = Record<(typeof ATTRS)[number] | 'index', Float32Array | Uint16Array>;
 const templates = new Map<string, Template | null>();
 
 /** Vorlage eines Bausteins (Körper, Frisur, Tasche): je Form einmal gebaut, Farben je Rolle aufgezeichnet. */
@@ -399,7 +289,7 @@ function template(kind: string, build: (l: BodyLook, far: boolean) => THREE.Buff
     }, far);
     const g = parts.length ? mergeGeometries(parts)! : null;
     parts.forEach((p) => p.dispose());
-    t = g && Object.fromEntries(ATTRS.map((n) => [n, g.getAttribute(n).array])) as Template;
+    t = g && Object.fromEntries([...ATTRS.map((n) => [n, g.getAttribute(n).array]), ['index', g.index!.array]]) as Template;
   } finally { recording = false; }
   templates.set(key, t);
   return t;
@@ -422,6 +312,9 @@ export function bodyGeometryFor(l: BodyLook, far = false): THREE.BufferGeometry 
     let at = 0; for (const t of ts) { a.set(t[name], at); at += t[name].length; }
     g.setAttribute(name, new THREE.BufferAttribute(a, size));
   }
+  const index = new Uint16Array(ts.reduce((a, t) => a + t.index.length, 0));
+  let ii = 0, base = 0; for (const t of ts) { for (let k = 0; k < t.index.length; k++) index[ii++] = t.index[k] + base; base += t.position.length / 3; }
+  g.setIndex(new THREE.BufferAttribute(index, 1));
   const colors = g.getAttribute('color').array as Float32Array, cl = g.getAttribute('aCloth').array as Float32Array;
   const pal = [0, l.shirt, l.pants, l.skin, l.hair, l.shoes, l.accent, l.bagColor ?? 0x3a3f48, browColor(l)].map((c) => new THREE.Color(c));
   let i = 0;

@@ -71,8 +71,6 @@ export class PlatformPax {
       }
       for (let k = s.people.length - 1; k >= 0; k--) {
         const p = s.people[k], g = p.human.group;
-        const q0 = pos(p.a, p.lat);
-        p.human.setFar(Math.hypot(q0.x - px, q0.z - pz) > 40);
         if (p.state === 'wait') { p.human.animate(0, dt); continue; }
         p.t += dt;
         const da = p.ta - p.a, dl = p.tl - p.lat, dist = Math.hypot(da, dl);
