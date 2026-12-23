@@ -15,8 +15,8 @@ import url from './facade.bin?url';
 export const loadFacade = () => loadModels(url);
 
 type Ring = keyof typeof REACH;
-/** Baustoffe mit Muster im Shader; ohne feste Farbe (`name#rrggbb`) nehmen alle außer Glas und Leuchte die Farbe der Aufstellung an. */
-const KIND: Record<string, number> = { glas: 1, licht: 2, klinker: 3, stein: 4, ziegel: 5, schiefer: 6, blech: 7, holz: 8 }, FIXED: Record<string, number> = { glas: 0x26333d, licht: 0xffe6b4 };
+/** Baustoffe mit Muster im Shader; ohne feste Farbe (`name#rrggbb`) nehmen alle außer Glas (`halle`: vor großen Räumen, abends durchgehend hell) und Leuchte die Farbe der Aufstellung an. */
+const KIND: Record<string, number> = { glas: 1, licht: 2, klinker: 3, stein: 4, ziegel: 5, schiefer: 6, blech: 7, holz: 8, halle: 9 }, FIXED: Record<string, number> = { glas: 0x26333d, halle: 0x26333d, licht: 0xffe6b4 };
 /** Modell als eine Geometrie: Vertexfarbe und `aKind` (nimmt die Aufstellungsfarbe an, Nummer aus `KIND`). */
 export function facadeGeometry(model: string): THREE.BufferGeometry {
   return mergeGeometries(carModel(model)!.parts.map((p) => {
@@ -29,17 +29,18 @@ export function facadeGeometry(model: string): THREE.BufferGeometry {
 }
 
 /** Material der Fassadenteile und Sonderbauten: Glas spiegelt und ist abends teils beleuchtet, Leuchten brennen nachts. `reach`: wächst dort aus der Wand. */
-export function facadeMaterial(reach: { value: number } | null): THREE.MeshLambertMaterial {
-  const mat = patch(new THREE.MeshLambertMaterial({ vertexColors: true }), 'gta-facade' + (reach ? '-grow' : ''), /* glsl */ `
+export function facadeMaterial(reach: { value: number } | null, batched = false): THREE.MeshLambertMaterial {
+  const mat = patch(new THREE.MeshLambertMaterial({ vertexColors: true }), 'gta-facade' + (reach ? '-grow' : '') + (batched ? '-batch' : ''), /* glsl */ `
     {
       float d = length(cameraPosition - vWPos);
       vec3 n = normalize(vWN);
-      if (vKind.y > 0.5 && vKind.y < 1.5) {
+      if (vKind.y > 0.5 && vKind.y < 1.5 || vKind.y > 8.5) {
         vec3 V = normalize(cameraPosition - vWPos);
         float fres = 0.1 + 0.9 * pow(1.0 - clamp(abs(dot(V, n)), 0.0, 1.0), 5.0);
         gRefl = skyReflect(reflect(-V, n)) * fres;
         float hr = uHour < 12.0 ? uHour + 24.0 : uHour, w = lattice(ivec2(floor(vBC.xz * 2.0)) + ivec2(int(floor(vWPos.y / 3.4)) * 37, int(floor(dot(vWPos.xz, vec2(n.z, -n.x)) / 2.6)) * 53));
-        if (w < (hr < 22.5 ? 0.62 : 0.2)) gGlow += mix(vec3(1.0, 0.76, 0.44), vec3(0.95, 0.9, 0.78), fract(w * 17.0)) * (0.3 + 0.3 * fract(w * 53.0));
+        if (vKind.y > 8.5) gGlow += vec3(1.0, 0.85, 0.6) * (hr < 25.0 ? 0.5 : 0.3) * (0.8 + 0.4 * vnoise(vec2(dot(vWPos.xz, vec2(n.z, -n.x)) * 0.35, vWPos.y * 0.6)));
+        else if (w < (hr < 22.5 ? 0.62 : 0.2)) gGlow += mix(vec3(1.0, 0.76, 0.44), vec3(0.95, 0.9, 0.78), fract(w * 17.0)) * (0.3 + 0.3 * fract(w * 53.0));
       } else if (vKind.y > 1.5 && vKind.y < 2.5) gGlow += diffuseColor.rgb * 1.5;
       else {
         if (vKind.y > 2.5) { // Mauerwerk, Dachdeckung, Blech und Holz: u entlang der Fläche, v aufwärts (auf Schrägen entlang der Neigung)
@@ -73,6 +74,8 @@ export function facadeMaterial(reach: { value: number } | null): THREE.MeshLambe
     s.vertexShader = s.vertexShader.replace('#include <common>', `#include <common>\nattribute vec2 aKind;\nflat varying vec2 vKind;${reach ? '\nuniform float uReach;' : ''}`)
       .replace('#include <color_vertex>', '#include <color_vertex>\nvKind = aKind;\n#ifdef USE_INSTANCING_COLOR\nvColor.rgb = color * mix(vec3(1.0), instanceColor, aKind.x);\n#endif')
       .replace('#include <begin_vertex>', `#include <begin_vertex>${reach ? '\ntransformed.z *= 1.0 - smoothstep(uReach * 0.82, uReach, distance(instanceMatrix[3].xyz, cameraPosition));' : ''}`);
+    if (batched) s.vertexShader = s.vertexShader.replace(/#ifdef USE_INSTANCING\b/g, '#ifdef USE_BATCHING').replace(/\binstanceMatrix\b/g, 'batchingMatrix')
+      .replace('#ifdef USE_INSTANCING_COLOR', '#ifdef USE_BATCHING_COLOR').replace(/\binstanceColor\b/g, 'getBatchingColor(getIndirectIndex(gl_DrawID)).rgb');
     s.fragmentShader = s.fragmentShader.replace('varying vec3 vWN;', 'varying vec3 vWN;\nflat varying vec2 vKind;');
   };
   return mat;

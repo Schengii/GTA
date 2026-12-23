@@ -3,7 +3,8 @@ import { DOOR_GLASS, PANE_COLOR } from './dims';
 import type { ChunkData, PropShape } from './city';
 import { OP, OP_REACH, profileAt } from './overpass';
 import { nextSign } from './roadSigns';
-import { facing, special } from './specials';
+import { facing, sharedSpecial, special } from './specials';
+import { hashCoords } from './rng';
 import { houseSeed } from './houseLook';
 
 /** Gehwegniveau (gleicher Wert wie SIDEWALK_H in city.ts, hier dupliziert wegen Importzyklus). */
@@ -851,6 +852,8 @@ export function addRoundabout(data: ChunkData, x: number, z: number, _rnd: () =>
   flowers.forEach((col, k) => { const a = k * Math.PI / 3 + 0.3; data.props.push({ x: x + Math.cos(a) * 1.7, y: 0.1, z: z + Math.sin(a) * 1.7, w: 0.75, h: 0.5, d: 0.7, color: col, shape: 'flowers' }); });
 }
 
+/** Anstrich der Stahlträger und Geländer. */
+const BRIDGE_PAINT = [0x4d6b7e, 0x4c7360, 0x8d4636, 0x6e767c];
 /**
  * Überführung: Die Hauptstraße (Achse 'z' = Nord-Süd, 'x' = Ost-West) steigt auf massiven Rampen an und läuft auf einer Brücke
  * über die Querstraße. Hier entstehen nur Pfeiler, Laternen und Hindernisse; Rampen, Fahrbahn und Geländer zeichnet world/overpassScene.ts.
@@ -870,26 +873,30 @@ export function addOverpass(data: ChunkData, cx: number, cz: number, axis: 'z' |
     const o = at(s, sd * (OP.half - 0.15));
     if (inside(o.x, o.z)) data.colliders.push({ x: o.x, z: o.z, r: 0.45, h: 1.1, y: profileAt(s) });
   }
+  const simple: (() => void)[] = []; // einfache Fassung: nahe steht das Modell `Ueberfuehrung` (scripts/blender/bruecken.py)
   for (let s = -32.5, lampSide = -1; s < 36; s += 13, lampSide = -lampSide) { // Laternen abwechselnd links und rechts, Ausleger über die Fahrbahn
     const h = profileAt(s), o = at(s, lampSide * (OP.half - 0.15)), arm = at(s, lampSide * (OP.half - 1.4));
     if (!inside(o.x, o.z)) continue;
-    data.props.push({ x: o.x, y: h + 0.5, z: o.z, w: 0.16, h: 5.6, d: 0.16, color: RAIL_DARK, shape: 'cyl' });
-    place(s, lampSide * (OP.half - 0.8), h + 6.0, 0.1, 1.3, 0.1, RAIL_DARK);
+    const side = lampSide;
+    simple.push(() => { data.props.push({ x: o.x, y: h + 0.5, z: o.z, w: 0.16, h: 5.6, d: 0.16, color: RAIL_DARK, shape: 'cyl' }); place(s, side * (OP.half - 0.8), h + 6.0, 0.1, 1.3, 0.1, RAIL_DARK); });
     data.glows.push({ x: arm.x, y: h + 5.85, z: arm.z, w: 0.5, h: 0.12, d: 0.5, color: 0xfff0b8 });
   }
   for (const sd of [-1, 1]) { // Durchfahrtshöhe an beiden Stirnseiten, Nachtlicht unter der Platte
-    for (const s of [-3.6, 3.6]) { const o = at(s, sd * (OP.half + 0.04)); if (inside(o.x, o.z)) data.labels.push({ x: o.x, y: OP.h - 0.42, z: o.z, ry: axis === 'z' ? (sd * Math.PI) / 2 : sd > 0 ? 0 : Math.PI, w: 0.95, h: 0.95, text: '3,2', style: 'speed' }); }
+    for (const s of [-3.6, 3.6]) { const o = at(s, sd * (OP.half + 0.14)); if (inside(o.x, o.z)) data.labels.push({ x: o.x, y: OP.h - 0.42, z: o.z, ry: axis === 'z' ? (sd * Math.PI) / 2 : sd > 0 ? 0 : Math.PI, w: 0.95, h: 0.95, text: '3,2', style: 'speed' }); }
     for (const lat of [-4.6, 0, 4.6]) { const o = at(sd * (OP.flat - 1.6), lat); if (inside(o.x, o.z)) data.glows.push({ x: o.x, y: OP.h - 0.99, z: o.z, w: 1.1, h: 0.05, d: 0.24, color: 0xfff0d0 }); }
   }
   for (const s of [-8.2, 8.2]) { // Pfeiler: Querträger unter der Platte auf zwei runden Stützen mit Kopf
-    place(s, 0, OP.h - 1.75, 1.4, OP.half * 2 - 0.6, 0.45, EDGE);
+    simple.push(() => place(s, 0, OP.h - 1.75, 1.4, OP.half * 2 - 0.6, 0.45, EDGE));
     for (const sd of [-1, 1]) {
       const o = at(s, sd * (OP.half - 1.0));
       if (!inside(o.x, o.z)) continue;
-      data.props.push({ x: o.x, y: 0, z: o.z, w: 1.0, h: OP.h - 1.95, d: 1.0, color: CORE, shape: 'cyl' });
-      data.props.push({ x: o.x, y: OP.h - 2.05, z: o.z, w: 1.3, h: 0.3, d: 1.3, color: EDGE, shape: 'cyl' });
-      data.props.push({ x: o.x, y: 0, z: o.z, w: 1.4, h: 0.3, d: 1.4, color: PLINTH });
+      simple.push(() => {
+        data.props.push({ x: o.x, y: 0, z: o.z, w: 1.0, h: OP.h - 1.95, d: 1.0, color: CORE, shape: 'cyl' });
+        data.props.push({ x: o.x, y: OP.h - 2.05, z: o.z, w: 1.3, h: 0.3, d: 1.3, color: EDGE, shape: 'cyl' });
+        data.props.push({ x: o.x, y: 0, z: o.z, w: 1.4, h: 0.3, d: 1.4, color: PLINTH });
+      });
       data.colliders.push({ x: o.x, z: o.z, r: 0.6, h: OP.h - 1.3, y: 0 }); // endet unter dem Deck (pushOutCircle lässt 1 m Spiel), sonst stößt man oben an
     }
   }
+  sharedSpecial(data, { model: 'Ueberfuehrung', x: cx, y: 0, z: cz, ry: axis === 'z' ? 0 : Math.PI / 2, mirror: axis === 'x', color: BRIDGE_PAINT[(hashCoords(Math.round(cx), Math.round(cz), 1303) >>> 0) % BRIDGE_PAINT.length] }, () => simple.forEach((f) => f()));
 }

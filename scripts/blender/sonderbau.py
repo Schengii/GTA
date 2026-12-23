@@ -15,6 +15,8 @@ sys.path.insert(0, HERE)
 from autos import TAU, export, make, scene  # noqa: E402
 import fassaden as F  # noqa: E402
 from bauwerk import DARK, G, GOLD, IRON, L, STEEL, WHITE, ZINC, Bau, Loch, Wand, lit  # noqa: E402
+import bruecken  # noqa: E402
+import verkehrsbau  # noqa: E402
 
 T = 'stoff'
 SAND, KALK, BETON = 0xd9d0bd, 0xe6dfd0, 0xa9aaa6
@@ -2144,6 +2146,8 @@ MODELS = {
     **{f'Ladenfront-{a}': (lambda a=a: ladenfront(a)) for a in ('food', 'gun', 'garage', 'dealer')},
     **{f'Ladenhof-{a}': (lambda a=a: ladenhof(a)) for a in ('food', 'gun', 'garage', 'dealer')},
     **{f'Ladenhof-{a}-eng': (lambda a=a: ladenhof(a, True)) for a in ('food', 'gun', 'garage', 'dealer')},
+    **verkehrsbau.MODELS,
+    **bruecken.MODELS,
 }
 
 

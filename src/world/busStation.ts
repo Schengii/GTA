@@ -1,3 +1,4 @@
+import { special } from './specials';
 import { BLOCK, CELL, CHUNK_CELLS } from './dims';
 import { clearInside } from './rail';
 import { filterProps } from './propFilter';
@@ -72,9 +73,11 @@ export function carveBusStation(data: ChunkData, cx: number, cz: number) {
   for (const x of [left, right]) post(x, bz + 3, 9.6); // tragen auch die große Abfahrtstafel (world/stopDecor.ts, ZOB_BOARD)
 
   // Südseite: Hotel und Postgebäude
-  data.buildings.push({ x: bx + 15, z: bz + 40, w: 24, d: 10, h: 17, color: 0x9fa7b5 });
-  data.buildings.push({ x: bx + 38, z: bz + 40, w: 12, d: 9, h: 6.5, color: 0xd8c6a0 });
-  data.trims.push({ x: bx + 15, z: bz + 40, w: 24.6, d: 10.6, y: H, h: 0.7, color: 0x5d6470 });
+  special(data, { model: 'Bahnhofshotel', x: bx + 15, y: H, z: bz + 40, ry: Math.PI, color: 0xc9b98f }, () => {
+    data.buildings.push({ x: bx + 15, z: bz + 40, w: 24, d: 10, h: 17, color: 0x9fa7b5 });
+    data.trims.push({ x: bx + 15, z: bz + 40, w: 24.6, d: 10.6, y: H, h: 0.7, color: 0x5d6470 });
+  });
+  special(data, { model: 'Postamt', x: bx + 38, y: H, z: bz + 40, ry: Math.PI, color: 0xb5674a }, () => { data.buildings.push({ x: bx + 38, z: bz + 40, w: 12, d: 9, h: 6.5, color: 0xd8c6a0 }); });
   data.labels.push({ x: bx + 15, y: H + 11, z: bz + 40 - 5.05, ry: Math.PI, w: 5.6, h: 0.9, text: 'HOTEL AM BAHNHOF', style: 'poster' });
   data.labels.push({ x: bx + 38, y: H + 4.6, z: bz + 40 - 4.55, ry: Math.PI, w: 4.4, h: 0.8, text: 'POST', style: 'poster' });
   for (const [lx, lz] of [[3, 3], [45, 3], [3, 31], [45, 31]] as const) data.lamps.push({ x: bx + lx, z: bz + lz });

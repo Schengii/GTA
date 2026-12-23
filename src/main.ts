@@ -35,7 +35,8 @@ import type { createStallRunner, createVanHeistRunner } from './gameplay/holdupW
 import { createRepairCrewShell } from './traffic/repairCrewShell';
 import { createShopCtx } from './ui/shopContext';
 import { blessedTerms, fitnessBonus } from './gameplay/wellness';
-import type { createNav } from './ui/navRoute';
+import type { NavPoint, createNav } from './ui/navRoute';
+import { AutoBlinker, routeTurn } from './vehicles/autoBlinker';
 import { DIFFICULTIES } from './gameplay/difficulty';
 import { statRows } from './ui/statRows';
 import { ramps } from './world/ramps';
@@ -1336,6 +1337,17 @@ function gearLabel(v: Vehicle) {
   return v.forwardSpeed < -0.5 ? 'R' : String(gb.gear);
 }
 
+/** Blinker des eigenen Wagens: gehen beim Abbiegen von selbst an und aus (vehicles/autoBlinker.ts), nach dem Aussteigen aus. */
+const autoBlinker = new AutoBlinker();
+let blinkCar: Vehicle | null = null, shownRoute: NavPoint[] | null = null;
+function updateBlinker(dt: number, v: Vehicle | null) {
+  if (blinkCar !== v) { blinkCar?.setIndicator(0, 0); blinkCar = v; autoBlinker.reset(); }
+  if (!v) return;
+  if (v.wrecked || v.airborne) autoBlinker.reset();
+  else autoBlinker.update(dt, { steer: v.steer, speed: v.forwardSpeed, route: waypoint ? routeTurn(shownRoute, v.x, v.z, v.heading) : 0 });
+  v.setIndicator(autoBlinker.side, autoBlinker.t);
+}
+
 function updateDriving(dt: number, v: Vehicle) {
   let throttle = gamepad?.analog.throttle || (keys.has('KeyW') ? 1 : 0) - (keys.has('KeyS') ? 1 : 0);
   if (pressed.has('KeyF') && (v.speed >= EXIT_SPEED || v.airborne)) exitPending = exitPending === v ? null : v;
@@ -1345,6 +1357,7 @@ function updateDriving(dt: number, v: Vehicle) {
   if (raceHold) throttle = 0;
   const steer = gamepad?.analog.moveX ? -gamepad.analog.moveX : (keys.has('KeyA') ? 1 : 0) - (keys.has('KeyD') ? 1 : 0);
   v.update(dt, { throttle, steer, handbrake: raceHold || keys.has('Space'), gears: true }, city);
+  updateBlinker(dt, v);
   player.position.set(v.x, v.group.position.y, v.z);
 
   // Ankauf: an Werkstätten mit Autoankauf lassen sich fremde Autos verkaufen (nicht eigene, keine Story-Wagen, nicht bei Fahndung)
@@ -2469,7 +2482,7 @@ function updateHud(dt: number, px: number, pz: number) {
     if (minimapElapsed >= 1 / 15) {
       minimapElapsed %= 1 / 15;
       const dots = [...minimapDots(mapSource(250), px, pz), ...bizRun.mapDots(bizFlash()), ...(bountyRun?.mapDots() ?? []), ...(airOps?.mapDots() ?? [])];
-      const route = navRoute(dt, px, pz);
+      const route = shownRoute = navRoute(dt, px, pz);
       if (waypoint && route?.length && routeDirection && missions.phase !== 'active' && !taxiJob.target) {
         const meters = route.slice(1).reduce((sum, p, i) => sum + Math.hypot(p.x - route[i].x, p.z - route[i].z), 0);
         missionEl.textContent = `Markierung · ${Math.round(meters)} m · ${routeDirection(route)}`;
@@ -2605,6 +2618,7 @@ function stepHousekeeping(dt: number) {
 
 /** Spieler je nach Lage (Filmszene, Flug, Fahrt, Mitfahrt, zu Fuß), Tankstelle, Kontakte, Angeln. */
 function stepPlayer(dt: number) {
+  if (!driving && blinkCar) updateBlinker(dt, null);
   if (cineCtl.current) updateCine(dt); else if (flying) updateFlying(dt, flying); else if (driving) updateDriving(dt, driving); else if (riding) { if (isTrainCar(riding)) ride.train(riding); else if (isTramCar(riding)) ride.tram(riding); else if (isRingCar(riding)) ride.ring(riding); else ride.bus(riding); } else updateOnFoot(dt);
   updateFuelStation();
   updateContacts(dt);
@@ -3119,7 +3133,7 @@ function frame() {
        if (!manualTime) { const st = frameSteps(dt); for (let k = 0; k < fast; k++) for (let j = 0; j < st.n; j++) update(st.h); } } else frozenFrame(dt); // Y im Bus: Zeitraffer
   const seen = driving ?? player.position; crownFocus.value.set(seen.x, (driving ? driving.group.position.y : player.position.y) + 1.5, seen.z);
   if (!noRender) {
-    updateAirView(); updateLandmarks(); city.specialReach = specialReach * city.treeReach / 55; city.cull(camera); facadeScene?.update(city.lots, camera, city.treeReach / 55); specialScene?.update(city.nearSpecials); renderer.info.reset(); // mehrere Durchgänge je Bild (Nachbearbeitung): Zähler selbst zurücksetzen
+    updateAirView(); updateLandmarks(); city.specialReach = specialReach * city.treeReach / 55; city.cull(camera); facadeScene?.update(city.lots, camera, city.treeReach / 55); specialScene?.update(city.nearSpecials); overpassScene?.showNear(city.nearSpecials); bridgeArches.showNear(city.nearSpecials); renderer.info.reset(); // mehrere Durchgänge je Bild (Nachbearbeitung): Zähler selbst zurücksetzen
     if (postFx) postFx.render(); else renderer.render(scene, camera);
     if (shotPending) saveScreenshot();
   }

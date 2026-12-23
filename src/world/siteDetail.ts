@@ -13,6 +13,9 @@ const H = SIDEWALK_H, GLASS = 0x2d4256, YELLOW = 0xe0a800;
 
 /** Zeichnet die einfachen Teile und meldet dazu die feine Fassung aus Blender (`scripts/blender/baustelle.py`) an; (x, z) = Mitte, r = Radius. */
 const swapper = (m: Mesher, items?: NearItem[]): Swap => (x, z, r, far, near) => { const from = m.tris * 3; far(); items?.push({ x, z, r, from, to: m.tris * 3, near }); };
+/** So nah (m) steht die Fußgängerbrücke als Modell; Anstrich je Brücke. */
+export const STEG_NEAR = 95;
+const STEG_PAINT = [0x2f5d8a, 0x3f7a5c, 0x9a4632, 0x5b6670];
 /** Laufkatze, Kabine und Last des Krans sind von weit unten zu sehen. */
 const CRANE_R = 22;
 
@@ -233,6 +236,10 @@ function plaza(m: Mesher, s: SiteSpot, sw: Swap) {
 /** `items`: nimmt die Gruppen auf, die in der Nähe als Modell erscheinen (`NearSwap`). */
 export function buildSite(m: Mesher, s: SiteSpot, items?: NearItem[]) {
   const sw = swapper(m, items);
-  if (s.kind === 'deck') parkingDeck(m, s, carModel('Radstopper') ? sw : undefined); else if (s.kind === 'steg') footbridge(m, s);
+  if (s.kind === 'deck') parkingDeck(m, s, carModel('Radstopper') ? sw : undefined); else if (s.kind === 'steg') {
+    const from = m.tris * 3;
+    footbridge(m, s);
+    items?.push({ x: s.x, z: s.z, r: 0, from, to: m.tris * 3, reach: STEG_NEAR, ready: () => !!carModel('Fussgaengersteg'), near: (k) => k.put('Fussgaengersteg', s.x, 0, s.z, 0, STEG_PAINT[Math.abs(Math.round(s.x / 62) + Math.round(s.z / 62)) % 4]) });
+  }
   else if (s.kind === 'build') construction(m, s, sw); else if (s.kind === 'scrap') scrapyard(m, s, sw); else if (s.kind === 'park') carPark(m, s, sw); else plaza(m, s, sw);
 }

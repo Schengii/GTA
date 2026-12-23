@@ -1,6 +1,7 @@
 import { withModel } from './playground';
 import { BLOCK, CELL, CHUNK_CELLS, ROAD } from './dims';
 import { clearInside } from './rail';
+import { special } from './specials';
 import type { ChunkData, Prop, PropShape } from './city';
 
 /**
@@ -120,8 +121,10 @@ export function carveHub(data: ChunkData, cx: number, cz: number) {
   HUB_TAXIS.forEach((t, k) => data.parking.push({ x: t.x, z: t.z, heading: t.heading, id: `hub-taxi-${k}`, seed: 9100 + k, model: 'taxi' }));
 
   // Reisezentrum (kleines Gebäude) und Laternen, Bäume, Bänke am Rand der Wege
-  data.buildings.push({ x: HUB_X0 + 36, z: HUB_Z0 + 13, w: 11, d: 7, h: 4.4, color: 0xd9d2c3 });
-  data.trims.push({ x: HUB_X0 + 36, z: HUB_Z0 + 13, w: 11.6, d: 7.6, y: H + 4.4, h: 0.4, color: 0x4a5058 });
+  special(data, { model: 'Fahrkartenhaus', x: HUB_X0 + 36, y: H, z: HUB_Z0 + 13, ry: 0, color: 0xd9d2c3 }, () => {
+    data.buildings.push({ x: HUB_X0 + 36, z: HUB_Z0 + 13, w: 11, d: 7, h: 4.4, color: 0xd9d2c3 });
+    data.trims.push({ x: HUB_X0 + 36, z: HUB_Z0 + 13, w: 11.6, d: 7.6, y: H + 4.4, h: 0.4, color: 0x4a5058 });
+  });
   data.labels.push({ x: HUB_X0 + 36, y: H + 3.1, z: HUB_Z0 + 13 + 3.55, ry: 0, w: 5.2, h: 0.8, text: 'FAHRKARTEN', style: 'poster' });
   for (const [lx, lz] of [[8, 8], [40, 8], [4, 29], [40, 40]] as const) data.lamps.push({ x: HUB_X0 + lx, z: HUB_Z0 + lz });
   for (const [tx, tz, k] of [[9, 24, 0], [39, 24, 1], [24, 9, 0], [25, 39, 1]] as const) data.trees.push({ x: HUB_X0 + tx, z: HUB_Z0 + tz, s: 0.7, kind: k });
