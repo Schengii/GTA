@@ -335,13 +335,9 @@ export function patchCarPaint(mat: THREE.MeshPhongMaterial, wear: CarWear, camo 
     gloss.call(mat, shader, renderer);
     Object.assign(shader.uniforms, { uHurt: wear.hurt, uDirt: wear.dirt, uShape: wear.shape, uWreck: wear.wreck });
     shader.vertexShader = shader.vertexShader
-      .replace('#include <common>', '#include <common>\nvarying vec3 vLP;\nuniform vec4 uHurt, uShape;\nuniform float uWreck;')
+      .replace('#include <common>', '#include <common>\nvarying vec3 vLP;\nuniform vec4 uShape;\nuniform float uWreck;')
       .replace('#include <begin_vertex>', `#include <begin_vertex>
         vLP = position;
-        if (uHurt.x > 0.15 && position.z > uShape.z && position.y > uShape.w - 0.3) { // Haube wirft sich auf
-          float hs = clamp((position.z - uShape.z) / (uShape.x - uShape.z), 0.0, 1.0), hx = position.x / uShape.y;
-          transformed.y += (uHurt.x - 0.15) * 0.24 * sin(hs * 3.14159) * max(0.0, 1.0 - hx * hx * 1.6) * (1.0 + 0.5 * sin(position.x * 5.0));
-        }
         if (uWreck > 0.5) { // Wrack: Dach und Haube sacken ein, das Blech wirft Falten
           float wk = smoothstep(uShape.w - 0.05, uShape.w + 0.45, position.y);
           transformed.y -= wk * (0.07 + 0.05 * sin(position.x * 7.0 + position.z * 5.0)) + 0.02 * sin(position.z * 9.0 + position.x * 3.0) * smoothstep(0.1, 0.6, position.y);

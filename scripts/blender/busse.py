@@ -18,14 +18,15 @@ def tail(b, sx, d0, d1, y0, y1):
     w = d1 - d0
     b.panel(BLACK, r, u, (y0 + y1) / 2, w, y1 - y0, 0.05, 0.01, TRIM, 0.01)
     n = 4
-    for k, m in enumerate(('tail', 'tail', 'amber', WHITE)):
-        y = lerp(y1, y0, (k + 0.5) / n)
-        s = min(w, (y1 - y0) / n) * 0.8
-        b.panel(CHROME, r, u, y, s, s, s * 0.48, 0.016)
-        b.panel(m, r, u, y, s * 0.86, s * 0.86, s * 0.42, 0.02, None, 0, 0.012)
-        lamp = {0: 'brake', 1: 'brake', 2: 'blinkL' if sx > 0 else 'blinkR'}.get(k)
-        if lamp:
-            b.panel(lamp, r, u, y, s * 0.88, s * 0.88, s * 0.43, 0.034)
+    with b.of('tailL' if sx > 0 else 'tailR'):
+        for k, m in enumerate(('tail', 'tail', 'amber', WHITE)):
+            y = lerp(y1, y0, (k + 0.5) / n)
+            s = min(w, (y1 - y0) / n) * 0.8
+            b.panel(CHROME, r, u, y, s, s, s * 0.48, 0.016)
+            b.panel(m, r, u, y, s * 0.86, s * 0.86, s * 0.42, 0.02, None, 0, 0.012)
+            lamp = {0: 'brake', 1: 'brake', 2: 'blinkL' if sx > 0 else 'blinkR'}.get(k)
+            if lamp:
+                b.panel(lamp, r, u, y, s * 0.88, s * 0.88, s * 0.43, 0.034)
 
 
 def seats(L, doors):
@@ -76,6 +77,7 @@ def bus(L, W, H, kind):
     ys = [bot, 0.36, 0.42, 0.5, 0.62, 0.8, front_lo, lo, lerp(lo, ledge, 0.33), lerp(lo, ledge, 0.67), ledge, hi, T - 0.16, T - 0.12, T - 0.09, T - 0.06, T - 0.04, T - 0.02, T - 0.008, T]
     zs = [first, last, *edges, *(q + d for q in posts for d in (-P, P))]
     b = Body(W, zF, zR, ys, zs, front, inset, rear, axles, 0.56, 0.45, rF=0.2, rR=0.14, bow=0.1, piv=zF - 0.4, crown=0.04, cell=cell, lean=0.03, yLean=lo, flare=0.02)
+    b.panes = 'vorn'
     b.gap = lambda sx, seg, y, z: seg == 'S' and sx < 0 and 0.62 < y < hi and in_door(z)
     b.build()
     f, r = b.f, b.r
@@ -96,10 +98,13 @@ def bus(L, W, H, kind):
         b.on('head').ellipsoid(f(sx * hw * 0.6, 0.47, 0.01), (0.036, 0.036, 0.014), 10, 4)
         # Spiegel an geschwungenen Armen
         x, zm = hw + 0.03, zF + 0.2
-        b.on(BLACK).tube([b.wrap(sx * (hw - 0.2), T - 0.14, 0.0), (sx * (hw - 0.03), T - 0.1, zF + 0.05), (sx * x, T - 0.16, zm), (sx * x, T - 0.3, zm)], 0.028, seg=6)
-        b.on(BLACK).rbox((0.2, 0.42, 0.12), (sx * x, T - 0.48, zm), 0.05)
-        b.on('dark').rbox((0.16, 0.24, 0.012), (sx * x, T - 0.42, zm - 0.06), 0.005)
-        b.on('dark').rbox((0.16, 0.1, 0.012), (sx * x, T - 0.61, zm - 0.06), 0.005)
+        with b.of('mirrorL' if sx > 0 else 'mirrorR'):
+            b.on(BLACK).tube([b.wrap(sx * (hw - 0.2), T - 0.14, 0.0), (sx * (hw - 0.03), T - 0.1, zF + 0.05), (sx * x, T - 0.16, zm), (sx * x, T - 0.3, zm)], 0.028, seg=6)
+            b.on(BLACK).rbox((0.2, 0.42, 0.12), (sx * x, T - 0.48, zm), 0.05)
+            b.on('dark').rbox((0.16, 0.24, 0.012), (sx * x, T - 0.42, zm - 0.06), 0.005)
+            b.on('dark').rbox((0.16, 0.1, 0.012), (sx * x, T - 0.61, zm - 0.06), 0.005)
+        with b.of(('mirrorL' if sx > 0 else 'mirrorR') + '!'):  # Stumpf des Arms
+            b.on(BLACK).tube([b.wrap(sx * (hw - 0.2), T - 0.14, 0.0), (sx * (hw - 0.1), T - 0.115, zF - 0.03)], 0.028, seg=6)
         tail(b, sx, hw - 0.36, hw - 0.17, 0.74, 1.42)
         # Fensterband: Gummi oben und unten, Klappfenster
         runs = [(last, first)] if sx > 0 else [(last, edges[0] - 0.03), (edges[1] + 0.03, edges[2] - 0.03)]

@@ -11,16 +11,16 @@ const S = VEHICLE_SPECS as Record<string, VehicleSpec>, ME = { shirt: 1, skin: 2
 const ARMORED: VehicleSpec = { ...S.suv, name: 'Gepanzerter SUV', style: 'armored', length: 5, width: 2.1, bodyH: 0.85 };
 /** Aufbau, Erzeuger, Obergrenze der Dreiecke ohne Räder und Aufbauten. */
 const BODIES: [string, (s: VehicleSpec) => ServiceGeometries, number][] = [
-  ['van', vanGeometries, 12500], ['ambulance', vanGeometries, 14000], ['camper', vanGeometries, 17000],
+  ['van', vanGeometries, 12500], ['ambulance', vanGeometries, 17000], ['bigAmbulance', vanGeometries, 24000], ['camper', vanGeometries, 17000],
   ['truck', cabGeometries, 14500], ['garbage', cabGeometries, 14000], ['firetruck', cabGeometries, 17500], ['flatbed', cabGeometries, 13000],
   ['bus', busGeometries, 17500], ['coach', busGeometries, 18000], ['shuttle', busGeometries, 14500],
 ];
-function measure(parts: { g: THREE.BufferGeometry; mat?: PartMat }[], name: string) {
+function measure(parts: { g: THREE.BufferGeometry; mat?: PartMat; part?: string }[], name: string) {
   const box = new THREE.Box3(); let tris = 0;
-  for (const { g, mat } of parts) {
+  for (const { g, mat, part } of parts) {
     const a = g.attributes.position.array, n = g.attributes.normal.array;
     expect(a.every(Number.isFinite) && n.every(Number.isFinite), `${name} ${mat}`).toBe(true);
-    tris += (g.index ? g.index.count : g.attributes.position.count) / 3;
+    tris += part?.endsWith('!') ? 0 : (g.index ? g.index.count : g.attributes.position.count) / 3; // Innenleben hinter Türen zeichnet nur ein offener Wagen
     g.computeBoundingBox(); box.union(g.boundingBox!);
   }
   return { box, tris };

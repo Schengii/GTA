@@ -97,6 +97,7 @@ def cab(W, T, kind):
 
     ys = [bot, 0.66, 0.7, 0.78, 0.92, 1.06, 1.1, 1.3, belt - 0.06, belt, lerp(belt, wT, 0.33), lerp(belt, wT, 0.67), wT, T - 0.22, T - 0.16, T - 0.11, T - 0.08, T - 0.05, T - 0.03, T - 0.014, T]
     b = Body(W, 0.0, zR, ys, [d0, d1, *((r0, r1) if fire else ())], front, inset, rear, [-1.2], ARCH, HUB, rF=0.2, rR=0.07, bow=0.08, piv=d1, crown=0.05, cell=cell, lean=0.045, yLean=belt)
+    b.panes = 'alle'
     b.build()
     f = b.f
     a = lambda y: hw - b.inset(y) - b.rF
@@ -127,7 +128,8 @@ def cab(W, T, kind):
         if army:
             for r, m, off in ((0.13, BLACK, 0.012), (0.105, CHROME, 0.02)):
                 b.panel(m, f, sx * hw * 0.78, 0.93, 2 * r, 2 * r, r * 0.96, off)
-            b.on('head').ellipsoid(f(sx * hw * 0.78, 0.93, 0.014), (0.085, 0.085, 0.035), 12, 5)
+            with b.of('headL' if sx > 0 else 'headR'):
+                b.on('head').ellipsoid(f(sx * hw * 0.78, 0.93, 0.014), (0.085, 0.085, 0.035), 12, 5)
             b.on('amber').rbox((0.13, 0.07, 0.04), f(sx * hw * 0.78, 1.14, 0.02), 0.012)
             b.on('blinkL' if sx > 0 else 'blinkR').rbox((0.14, 0.08, 0.04), f(sx * hw * 0.78, 1.14, 0.028), 0.012)
         else:
@@ -157,12 +159,16 @@ def cab(W, T, kind):
             b.text(WHITE, s, '112', zR + 0.68, belt - 0.22, 0.2, 0.009, -sx)
         # Spiegel: zwei Arme, Haupt- und Weitwinkelspiegel
         x, y, z = hw + 0.17, belt + 0.38, -0.2
-        for dy in (-0.26, 0.3):
-            b.on(BLACK).tube([(sx * (hw - 0.09), y + dy, z - 0.12), (sx * (x - 0.06), y + dy, z + 0.02), (sx * x, y + dy, z)], 0.018, seg=5)
-        b.on(BLACK).rbox((0.23, 0.42, 0.13), (sx * x, y + 0.08, z), 0.05)
-        b.on(BLACK).rbox((0.23, 0.2, 0.13), (sx * x, y - 0.25, z), 0.05)
-        b.on('dark').rbox((0.19, 0.34, 0.012), (sx * x, y + 0.08, z - 0.063), 0.005)
-        b.on('dark').rbox((0.19, 0.14, 0.012), (sx * x, y - 0.25, z - 0.063), 0.005)
+        with b.of('mirrorL' if sx > 0 else 'mirrorR'):
+            for dy in (-0.26, 0.3):
+                b.on(BLACK).tube([(sx * (hw - 0.09), y + dy, z - 0.12), (sx * (x - 0.06), y + dy, z + 0.02), (sx * x, y + dy, z)], 0.018, seg=5)
+            b.on(BLACK).rbox((0.23, 0.42, 0.13), (sx * x, y + 0.08, z), 0.05)
+            b.on(BLACK).rbox((0.23, 0.2, 0.13), (sx * x, y - 0.25, z), 0.05)
+            b.on('dark').rbox((0.19, 0.34, 0.012), (sx * x, y + 0.08, z - 0.063), 0.005)
+            b.on('dark').rbox((0.19, 0.14, 0.012), (sx * x, y - 0.25, z - 0.063), 0.005)
+        with b.of(('mirrorL' if sx > 0 else 'mirrorR') + '!'):  # abgerissene Arme
+            for dy in (-0.26, 0.3):
+                b.on(BLACK).tube([(sx * (hw - 0.09), y + dy, z - 0.12), (sx * (hw + 0.02), y + dy - 0.02 * dy, z - 0.05)], 0.018, seg=5)
         if kind in ('zivil', 'muell'):  # Windabweiser an der A-Säule
             b.patch(TRIM, f, (sx * (a(1.3) + b.rF * 0.75), sx * (a(1.3) + b.rF * 1.25), 1.12, 1.12, belt - 0.04, belt - 0.04), 0.012, 3, 3)
     # Dach: Sonnenblende, Positionsleuchten, Druckluftfanfaren
@@ -253,10 +259,11 @@ def chassis(p, L, W, cabR, axles, ty, guards=True, zEnd=None):
         p.on(BLACK).rbox((0.38, 0.46, 0.02), (sx * (hw - 0.22), 0.45, axles[-1] - 0.6), 0.005)
         x = sx * W * 0.37
         p.on(BLACK).rbox((0.52, 0.2, 0.08), (x, ty, zE - 0.02), 0.03)
-        for dx, m in ((0.15, 'amber'), (0.0, 'tail'), (-0.15, WHITE)):
-            p.on(m).rbox((0.13, 0.13, 0.04), (x + sx * dx, ty, zE - 0.055), 0.015)
-        p.on('brake').rbox((0.14, 0.14, 0.03), (x, ty, zE - 0.068), 0.006)
-        p.on('blinkL' if sx > 0 else 'blinkR').rbox((0.14, 0.14, 0.03), (x + sx * 0.15, ty, zE - 0.068), 0.006)
+        with p.of('tailL' if sx > 0 else 'tailR'):
+            for dx, m in ((0.15, 'amber'), (0.0, 'tail'), (-0.15, WHITE)):
+                p.on(m).rbox((0.13, 0.13, 0.04), (x + sx * dx, ty, zE - 0.055), 0.015)
+            p.on('brake').rbox((0.14, 0.14, 0.03), (x, ty, zE - 0.068), 0.006)
+            p.on('blinkL' if sx > 0 else 'blinkR').rbox((0.14, 0.14, 0.03), (x + sx * 0.15, ty, zE - 0.068), 0.006)
         p.on(TRIM).rbox((0.07, 0.34, 0.06), (sx * 0.5, 0.66, zE - 0.03), 0.01)
     p.on(TRIM).rbox((W * 0.92, 0.13, 0.09), (0, 0.52, zE - 0.06), 0.025)
     n = 10

@@ -10,7 +10,7 @@ const cars = Object.values(VEHICLE_SPECS).filter((s) => profiledCar(s as Vehicle
 const wear = (v: Vehicle) => (v as unknown as { wear: { hurt: { value: THREE.Vector4 } } }).wear.hurt.value;
 
 describe('Karosserie (carBody)', () => {
-  it('alle Pkw: gültige Zahlen, im Maß der Spezifikation, ohne Räder höchstens 4600 Dreiecke, aus Blender 11000', () => {
+  it('alle Pkw: gültige Zahlen, im Maß der Spezifikation, ohne Räder höchstens 4600 Dreiecke, aus Blender 13000 (Feinheiten und Reste extra)', () => {
     for (const s of cars) {
       const g = carGeometries(s);
       let tris = 0;
@@ -18,10 +18,10 @@ describe('Karosserie (carBody)', () => {
       for (const p of g.parts) {
         const a = p.g.attributes.position.array, n = p.g.attributes.normal.array;
         expect(a.every(Number.isFinite) && n.every(Number.isFinite), `${s.name} ${p.mat}`).toBe(true);
-        tris += a.length / 9;
+        if (!/[+!~]$/.test(p.part ?? '')) tris += a.length / 9;
         p.g.computeBoundingBox(); box.union(p.g.boundingBox!);
       }
-      expect(tris, s.name).toBeLessThan(blenderCar(s) ? 11_000 : 4600);
+      expect(tris, s.name).toBeLessThan(blenderCar(s) ? 13_000 : 4600);
       expect(box.max.z, s.name).toBeLessThan(s.length / 2 + 0.12);
       expect(box.min.z, s.name).toBeGreaterThan(-s.length / 2 - 0.16);
       expect(box.max.x, s.name).toBeLessThan(s.width / 2 + 0.16); // Außenspiegel
@@ -99,6 +99,6 @@ describe('Fahrer und Kennzeichen', () => {
     expect(d.counts.people).toBeGreaterThan(0);
     expect(d.counts.plates).toBe(6);
     d.update(list, null, { x: 500, z: 30 }, ME);
-    expect(d.counts).toEqual({ people: 0, plates: 0 });
+    expect(d.counts).toEqual({ people: 0, plates: 0, holes: 0 });
   });
 });

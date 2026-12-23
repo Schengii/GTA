@@ -15,6 +15,7 @@ import { LEAVE_WAIT, capSpeed, driveRoute as driveTo, hitsVehicle, leaveSlow, sc
 import { CordonBuild, type CordonWalker, type WalkFn } from './cordon';
 import { CORDON_LINGER } from '../npc/investigation';
 import { StretcherCrew } from './stretcher';
+import { AID_REACH, AID_SPEED, FirstAid, type Casualty } from '../npc/firstAid';
 import { FireCrew } from './fireCrew';
 import { RescueHeli, type RoofPad } from './rescueHeli';
 import { CELL, BLOCK } from '../world/dims';
@@ -60,7 +61,7 @@ export const HELI_MIN_INJURED = 3, HELI_COOLDOWN = 240;
 
 type Phase = 'burn' | 'fireArrive' | 'spray' | 'towWait' | 'towArrive' | 'hook' | 'hook2' | 'haul' | 'drop' | 'towBy';
 interface Incident {
-  cordon?: { build: CordonBuild; officers: CordonWalker[] }; wreck: Vehicle; phase: Phase; t: number; age: number;
+  cordon?: { build: CordonBuild; officers: CordonWalker[]; /** Erste Hilfe des ersten Beamten, bis die Sanitäter da sind. */ aid: FirstAid }; /** Verletzter als Ziel der Ersten Hilfe. */ hurt?: Casualty; wreck: Vehicle; phase: Phase; t: number; age: number;
   /** Rettungshubschrauber nimmt den Schwerverletzten dieses Einsatzes mit (siehe `tickHeli`). */ heliOp?: HeliOp;
   /** Zweites Einsatzfahrzeug der Feuerwehr (Einsatzleitwagen, Rüstwagen): steht am Ort, bis die Feuerwehr abrückt. */ support?: Responder | null;
   fire: Responder | null; tow: Responder | null; cop: Responder | null; amb: Responder | null;
@@ -130,6 +131,8 @@ export interface RescueHooks {
   hospital?: (x: number, z: number) => { x: number; z: number } | null;
   /** Staub vom Rotorabwind. */
   dust?: (x: number, z: number) => void;
+  /** Verletzte Passanten im Umkreis ohne Sanitäter: Die Streife am Wrack leistet ihnen Erste Hilfe. */
+  casualties?: (x: number, z: number, r: number) => Casualty[];
   /** Meldung der Leitstelle (Großschadenslage, Ersatz, Abbruch). */
   notice?: (text: string) => void;
 }
@@ -274,6 +277,12 @@ export class RescueService {
     return best;
   }
 
+  /** Zweites Wrack fest einplanen, wenn eins fertig ist: Es wartet dann auf den Haken dieses Wagens. */
+  private takePartner(inc: Incident) {
+    const p = this.pickPartner(inc);
+    if (p) { inc.partner = p; p.phase = 'towBy'; p.towedWith = inc; p.t = 0; }
+  }
+
   /**
    * Polizei sperrt den Einsatzort ab: zwei Beamte steigen aus dem Streifenwagen, stellen ringsum Leitkegel und Baken mit
    * Blinkleuchten auf, spannen Flatterband und bleiben danach an zwei Ecken stehen (siehe `cordon.ts`).
@@ -293,13 +302,14 @@ export class RescueService {
         officers.push({ human, x, z });
       }
     } else build.placeAll();
-    inc.cordon = { build, officers };
+    inc.cordon = { build, officers, aid: new FirstAid() };
   }
 
   /** Absperrung bleibt nach dem Ende des Einsatzes noch `CORDON_LINGER` s stehen (Beamte halten Wache), dann wird sie abgebaut. */
-  private lingering: { cordon: NonNullable<Incident['cordon']>; t: number }[] = [];
+  private lingering: { cordon: { build: CordonBuild; officers: CordonWalker[] }; t: number }[] = [];
   private lingerCordon(inc: Incident) {
     if (!inc.cordon) return;
+    inc.cordon.aid.stop(inc.cordon.officers[0]);
     this.lingering.push({ cordon: inc.cordon, t: CORDON_LINGER });
     inc.cordon = undefined;
   }
@@ -312,9 +322,10 @@ export class RescueService {
     inc.cordon = undefined;
   }
 
-  private cordonWalk: WalkFn = (o, tx, tz, dt) => {
+  private aidWalk: WalkFn = (o, tx, tz, dt) => this.cordonWalk(o, tx, tz, dt, AID_SPEED);
+  private cordonWalk = (o: CordonWalker, tx: number, tz: number, dt: number, speed = 2.1) => {
     const m = { h: o.human, x: o.x, z: o.z };
-    const r = this.walk(m, tx, tz, 2.1, dt);
+    const r = this.walk(m, tx, tz, speed, dt);
     o.x = m.x; o.z = m.z;
     return r;
   };
@@ -387,12 +398,24 @@ export class RescueService {
 
   private anchor(r: Responder | null, on: boolean) { if (!r) return; r.v.anchored = on; if (on) { r.v.vx = 0; r.v.vz = 0; } }
 
+  /** Verletzte am Ort, bei denen noch kein Sanitäter ist: aus den Wracks und (über `hooks.casualties`) Passanten. */
+  private casualties(x: number, z: number): Casualty[] {
+    const out = this.hooks.casualties?.(x, z, AID_REACH) ?? [];
+    for (const n of this.incidents) {
+      if (!n.injured || n.dead || n.crew?.reached || n.heliOp?.heli.crew?.reached || n.ambState === 'done' || Math.hypot(n.injured.x - x, n.injured.z - z) > AID_REACH) continue;
+      const c = n.hurt ??= { x: n.injured.x, z: n.injured.z, human: n.injured.h };
+      c.taken = !!(n.crew ?? n.heliOp?.heli.crew); c.relieved = false; // zu dem geht niemand mehr hin, wer schon hilft, macht weiter
+      out.push(c);
+    }
+    return out;
+  }
+
   private startTreatment(inc: Incident, amb: Responder) {
     this.anchor(amb, true);
     inc.ambState = 'treat'; inc.ambT = 0;
     const wk = inc.wreck;
-    inc.crew = new StretcherCrew(this.scene, amb.v, inc.injured ?? null, (x, z) => groundHeight(x, z),
-      () => [{ x: wk.x, z: wk.z, heading: wk.heading, hl: wk.spec.length / 2, hw: wk.spec.width / 2 }], { x: wk.x, z: wk.z }, { hearse: inc.dead });
+    inc.crew = new StretcherCrew(this.scene, amb.v, inc.injured ? { ...inc.injured, dead: inc.dead } : null, (x, z) => groundHeight(x, z),
+      () => [{ x: wk.x, z: wk.z, heading: wk.heading, hl: wk.spec.length / 2, hw: wk.spec.width / 2 }], { x: wk.x, z: wk.z });
   }
 
   /** Bereit für den Abschleppwagen: Polizei steht an der Stelle und der Verletzte ist versorgt. */
@@ -565,7 +588,8 @@ export class RescueService {
     }
     if (inc.cordon) {
       const c = inc.cordon;
-      c.officers.forEach((o, k) => c.build.drive(k as 0 | 1, o, dt, this.cordonWalk));
+      const hurt = c.officers.length ? this.casualties(w.x, w.z) : [];
+      c.officers.forEach((o, k) => { if (k || !c.aid.drive(o, dt, this.aidWalk, hurt)) c.build.driveFor(k as 0 | 1, o, dt, this.cordonWalk, !!k && !!c.aid.target); });
       c.build.update(dt);
     }
     const leadAmb = this.leadOf(inc)?.ambState;
@@ -584,7 +608,8 @@ export class RescueService {
       } else if (inc.ambState === 'wait') { // steht mit Blaulicht und wartet, bis die Polizei abgesperrt hat
         amb.v.update(dt, { throttle: 0, steer: 0, handbrake: true }, world);
         inc.ambT += dt;
-        if (this.cordonReady(inc) || inc.ambT > AMB_WAIT_MAX) this.startTreatment(inc, amb);
+        // Kniet schon ein Beamter beim Verletzten, ist der Ort sicher genug: Die Sanitäter lösen ihn gleich ab
+        if (this.cordonReady(inc) || inc.ambT > AMB_WAIT_MAX || (inc.ambT > 3 && inc.cordon?.aid.active)) this.startTreatment(inc, amb);
       } else if (inc.ambState === 'treat') {
         amb.v.update(dt, { throttle: 0, steer: 0, handbrake: true }, world);
         inc.ambT += dt;
@@ -793,8 +818,7 @@ export class RescueService {
             if (heavy) {
               inc.flat = new FlatbedRig(this.scene, r.v, w, plan ?? turnaroundLegs({ x: r.v.x, z: r.v.z, h: r.v.heading }, w, 0, reach), clear);
               inc.rig = inc.flat;
-              const p = this.pickPartner(inc);
-              if (p) { inc.partner = p; p.phase = 'towBy'; p.towedWith = inc; p.t = 0; }
+              this.takePartner(inc);
             } else inc.rig = new TowRig(this.scene, r.v, w, free, plan, clear);
           }
         }
@@ -808,6 +832,7 @@ export class RescueService {
         if (t0 < rg.tAttach && t1 >= rg.tAttach) this.hooks.sound?.('hook', w.x, w.z);
         if (t0 < rg.tBack && t1 >= rg.tBack) this.hooks.sound?.('winch', w.x, w.z);
         if (done) {
+          if (inc.heavy && !inc.partner) this.takePartner(inc); // beim Ankommen war noch keins frei: nach dem Aufladen noch einmal nachsehen
           const p = inc.partner;
           if (p && this.vehicles.includes(p.wreck)) { // zweites Wrack kommt an den Haken
             const pw = p.wreck, hitch = flatHitch(pw.spec.length);

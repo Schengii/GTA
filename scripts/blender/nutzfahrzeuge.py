@@ -13,14 +13,16 @@ from mathutils import Vector
 HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, HERE)
 from autos import BLACK, CHROME, LINING, SEAM, SEAT, TAU, TRIM, curve, export, lerp, make, paint_preview, scene  # noqa: E402
-from karosserie import ALU, BLUE, GREY, NEON, RED, RUBBER, WHITE, YELLOW, Body, chevrons, grip, headlight, star_of_life, stripes, thin  # noqa: E402
+from karosserie import ALU, BLUE, GREY, NEON, RED, RUBBER, WHITE, YELLOW, Body, chevrons, grip, broken, headlight, star_of_life, stripes, thin  # noqa: E402
 import busse  # noqa: E402
 import lastwagen  # noqa: E402
+import rettung  # noqa: E402
+import rettungsheli  # noqa: E402
 
 
 # ---------- Kabine der Kastenwagen ----------
 
-def van_body(W, zF, zR, t, R, zCab, axles, press=(), extra=()):
+def van_body(W, zF, zR, t, R, zCab, axles, press=(), extra=(), gate=None):
     belt, cowl, wT = t + 0.13, t + 0.25, R - 0.2
     front = lambda y: curve([(0.33, -0.09), (0.4, -0.02), (0.5, 0.0), (0.62, 0.0), (0.66, -0.018), (t - 0.15, -0.03), (t, -0.06), (t + 0.06, -0.12), (t + 0.13, -0.28),
                              (t + 0.2, -0.48), (cowl, -0.64), (wT, -1.22), (R - 0.1, -1.36), (R - 0.05, -1.5), (R - 0.02, -1.65), (R, -1.85)], y)
@@ -38,9 +40,10 @@ def van_body(W, zF, zR, t, R, zCab, axles, press=(), extra=()):
             return 'glass'
         return 'paint'
 
-    ys = [0.33, 0.37, 0.42, 0.5, 0.56, 0.62, 0.66, 0.72, t - 0.15, t - 0.07, t - 0.035, t, t + 0.03, t + 0.06, t + 0.1, belt, t + 0.165, t + 0.2, cowl,
+    ys = [*(gate[1:] if gate else ()), 0.33, 0.37, 0.42, 0.5, 0.56, 0.62, 0.66, 0.72, t - 0.15, t - 0.07, t - 0.035, t, t + 0.03, t + 0.06, t + 0.1, belt, t + 0.165, t + 0.2, cowl,
           lerp(cowl, wT, 0.33), lerp(cowl, wT, 0.67), wT, R - 0.15, R - 0.1, R - 0.07, R - 0.05, R - 0.03, R - 0.02, R]
     b = Body(W, zF, zR, ys, [cF, cR, zCab - 0.1, *extra], front, inset, rear, axles, piv=cR, press=press, cell=cell)
+    b.panes, b.gate = 'alle', gate
     b.t, b.R, b.belt, b.cowl, b.wT, b.zCab, b.cF, b.cR = t, R, belt, cowl, wT, zCab, cF, cR
     b.build()
     cab(b)
@@ -80,11 +83,15 @@ def cab(b):
         # Spiegel: Arm, zweiteiliges Gehäuse, Glas nach hinten
         mz = b.side_z(b.cF, b.belt) - 0.06
         x = hw - b.inset(b.belt)
-        b.on(BLACK).tube([(sx * (x - 0.03), b.belt + 0.03, mz), (sx * (x + 0.07), b.belt + 0.06, mz + 0.02), (sx * (x + 0.12), b.belt + 0.1, mz + 0.01)], 0.028, seg=6)
-        b.on(BLACK).rbox((0.19, 0.31, 0.12), (sx * (x + 0.15), b.belt + 0.2, mz), 0.045)
-        b.on('dark').rbox((0.15, 0.17, 0.012), (sx * (x + 0.15), b.belt + 0.25, mz - 0.058), 0.005)
-        b.on('dark').rbox((0.15, 0.07, 0.012), (sx * (x + 0.15), b.belt + 0.105, mz - 0.058), 0.005)
-        b.on('amber').rbox((0.012, 0.03, 0.06), (sx * (x + 0.245), b.belt + 0.2, mz + 0.01), 0.004)
+        with b.of('mirrorL' if sx > 0 else 'mirrorR'):
+            b.on(BLACK).tube([(sx * (x - 0.03), b.belt + 0.03, mz), (sx * (x + 0.07), b.belt + 0.06, mz + 0.02), (sx * (x + 0.12), b.belt + 0.1, mz + 0.01)], 0.028, seg=6)
+            b.on(BLACK).rbox((0.19, 0.31, 0.12), (sx * (x + 0.15), b.belt + 0.2, mz), 0.045)
+            b.on('dark').rbox((0.15, 0.17, 0.012), (sx * (x + 0.15), b.belt + 0.25, mz - 0.058), 0.005)
+            b.on('dark').rbox((0.15, 0.07, 0.012), (sx * (x + 0.15), b.belt + 0.105, mz - 0.058), 0.005)
+            b.on('amber').rbox((0.012, 0.03, 0.06), (sx * (x + 0.245), b.belt + 0.2, mz + 0.01), 0.004)
+        with b.of(('mirrorL' if sx > 0 else 'mirrorR') + '!'):  # abgerissener Arm
+            b.on(BLACK).tube([(sx * (x - 0.03), b.belt + 0.03, mz), (sx * (x + 0.045), b.belt + 0.052, mz + 0.012)], 0.027, seg=6)
+            b.on(0xa02020).tube([(sx * (x + 0.04), b.belt + 0.05, mz + 0.01), (sx * (x + 0.075), b.belt - 0.05, mz)], 0.006, seg=4)
         # Scheinwerfer um die Ecke gezogen
         d1 = a(t - 0.1) + b.rF * 1.05
         lamp = (0.53, d1, t - 0.2, t - 0.15, t - 0.05, t + 0.015)
@@ -142,14 +149,17 @@ def tail_lamp(b, sx, d0, d1, y0, y1):
     r = b.r
     q = lambda a, c: (sx * (d0 + 0.012), sx * (d1 - 0.012), lerp(y0, y1, a), lerp(y0, y1, a), lerp(y0, y1, c), lerp(y0, y1, c))
     b.frame(BLACK, b.patch(BLACK, r, (sx * d0, sx * d1, y0, y0, y1, y1), 0.012, 5, 4), 0.01)
-    b.patch('tail', r, q(0.5, 0.97), 0.024, 4, 2)
-    b.patch('amber', r, q(0.27, 0.47), 0.024, 4, 1)
-    b.patch(WHITE, r, q(0.04, 0.24), 0.024, 4, 1)
-    b.patch('brake', r, q(0.52, 0.86), 0.034, 4, 2)
-    b.patch('blinkL' if sx > 0 else 'blinkR', r, q(0.27, 0.47), 0.034, 4, 1)
+    with b.of('tailL' if sx > 0 else 'tailR'):
+        b.patch('tail', r, q(0.5, 0.97), 0.024, 4, 2)
+        b.patch('amber', r, q(0.27, 0.47), 0.024, 4, 1)
+        b.patch(WHITE, r, q(0.04, 0.24), 0.024, 4, 1)
+        b.patch('brake', r, q(0.52, 0.86), 0.034, 4, 2)
+        b.patch('blinkL' if sx > 0 else 'blinkR', r, q(0.27, 0.47), 0.034, 4, 1)
+    with b.of(('tailL' if sx > 0 else 'tailR') + '!'):
+        broken(b, sx, r, q(0.03, 0.97), 7)
 
 
-def van(L, W, t, R, plain=True, press=True, flap=-0.2):
+def van(L, W, t, R, plain=True, press=True, flap=-0.2, gate=None):
     """Kastenwagen (`vanShape`): Schiebetür rechts, zwei Hecktüren."""
     zF, zR = L / 2 - 0.02, -L / 2 + 0.02
     zCab = L / 2 - 1.3 - 0.85
@@ -157,7 +167,7 @@ def van(L, W, t, R, plain=True, press=True, flap=-0.2):
     zd = z1 - 1.28  # hintere Kante der Schiebetür
     p0, p1 = t + 0.2, R - 0.3
     fields = [(zd + 0.1, z1 - 0.1, p0, p1, 0.02), (zR + 0.2, zd - 0.1, p0, p1, 0.02)] if press else []
-    b = van_body(W, zF, zR, t, R, zCab, [L / 2 - 0.9, -L / 2 + 1.0], fields, [zd])
+    b = van_body(W, zF, zR, t, R, zCab, [L / 2 - 0.9, -L / 2 + 1.0], fields, [zd], gate)
     hw = W / 2
     s = b.s(-1)
     b.line(SEAM, s, [(z1, R - 0.17), (z1, 0.45), (zd, 0.45), (zd, R - 0.17), (z1, R - 0.17)], 0.006)
@@ -166,20 +176,25 @@ def van(L, W, t, R, plain=True, press=True, flap=-0.2):
     grip(b, -1, z1 - 0.18, t - 0.005)
     b.panel('paint', b.s(1), flap, t - 0.2, 0.2, 0.2, 0.04, 0.005, SEAM, 0.004)  # Tankklappe
     for sx in (-1, 1):
-        for y in (0.72, R - 0.34):  # Scharniere
+        for y in () if gate else (0.72, R - 0.34):  # Scharniere
             b.on('paint').rbox((0.05, 0.1, 0.05), (sx * (hw - 0.03 - b.inset(y)), y, zR + b.rear(y) + 0.02), 0.012)
         tail_lamp(b, sx, hw - 0.2, hw + 0.02, t - 0.24, t + 0.34)
         if plain:
             b.panel('dark', b.r, sx * 0.4, lerp(t + 0.18, R - 0.24, 0.52), 0.58, R - t - 0.5, 0.07, 0.012, RUBBER)
-    b.line(SEAM, b.r, [(0, 0.5), (0, R - 0.1)], 0.008)
-    b.line(SEAM, b.r, [(-hw + 0.23, R - 0.12), (hw - 0.23, R - 0.12)], 0.006)
-    b.panel(TRIM, b.r, -0.09, t - 0.03, 0.09, 0.2, 0.03, 0.012)
-    b.on(CHROME).tube([b.r(-0.09, t - 0.1, 0.03), b.r(-0.09, t + 0.04, 0.03)], 0.012, seg=6)
-    b.on(TRIM).rbox((W * 0.96, 0.2, 0.17), (0, 0.44, zR - 0.02), 0.05)  # Stoßfänger mit Trittstufe
-    b.on(BLACK).rbox((W * 0.5, 0.012, 0.13), (0, 0.544, zR - 0.02), 0.005)
-    for sx in (-1, 1):
-        b.on('tail').rbox((0.16, 0.04, 0.015), (sx * hw * 0.78, 0.46, zR - 0.108), 0.006)
-    b.on(TRIM).rbox((0.62, 0.05, 0.05), (0, 0.66, zR - 0.02), 0.015)  # Kennzeichenleuchte
+    if not gate:
+        b.line(SEAM, b.r, [(0, 0.5), (0, R - 0.1)], 0.008)
+        b.line(SEAM, b.r, [(-hw + 0.23, R - 0.12), (hw - 0.23, R - 0.12)], 0.006)
+        b.panel(TRIM, b.r, -0.09, t - 0.03, 0.09, 0.2, 0.03, 0.012)
+        b.on(CHROME).tube([b.r(-0.09, t - 0.1, 0.03), b.r(-0.09, t + 0.04, 0.03)], 0.012, seg=6)
+    with b.of('bumperR'):
+        b.on(TRIM).rbox((W * 0.96, 0.2, 0.17), (0, 0.44, zR - 0.02), 0.05)  # Stoßfänger mit Trittstufe
+        b.on(BLACK).rbox((W * 0.5, 0.012, 0.13), (0, 0.544, zR - 0.02), 0.005)
+        for sx in (-1, 1):
+            b.on('tail').rbox((0.16, 0.04, 0.015), (sx * hw * 0.78, 0.46, zR - 0.108), 0.006)
+    with b.of('bumperR!'):
+        b.on(0x8f969d).rbox((W * 0.86, 0.1, 0.06), (0, 0.45, zR + 0.0), 0.01)
+    if not gate:
+        b.on(TRIM).rbox((0.62, 0.05, 0.05), (0, 0.66, zR - 0.02), 0.015)  # Kennzeichenleuchte
     for k in range(-2, 3):  # Sicken im Dach
         x = k * hw * 0.27
         y = lambda z: R + b.crown * (1 - (abs(x) / (hw - 0.31)) ** 2) + 0.004
@@ -201,7 +216,8 @@ def meta(b, rear):
 
 def ambulance():
     L, W, t, R = 5.4, 2.1, 1.05, 2.0
-    b = van(L, W, t, R, press=False, flap=-2.42)
+    gate = (0.8, 0.575, R - 0.12)
+    b = van(L, W, t, R, plain=False, press=False, flap=-2.42, gate=gate)
     hw, zR = b.hw, b.zR
     z0, z1 = zR + 0.12, b.cR - 0.08
     for sx in (-1, 1):
@@ -221,13 +237,17 @@ def ambulance():
         b.on(BLUE).rbox((0.32, 0.11, 0.15), (sx * (hw - 0.4), R + 0.08, zR + 0.24), 0.04)
         for d in (0.22,):  # Frontblitzer im Grill
             b.on(BLUE).rbox((0.13, 0.035, 0.03), b.f(sx * d, t - 0.17, 0.03), 0.01)
-    chevrons(b, 0.03, hw - 0.24, 0.58, t + 0.14, NEON, RED)
-    b.text(RED, b.r, '112', -0.45, R - 0.17, 0.13, 0.012, -1)
-    b.text(RED, b.r, 'NOTRUF', 0.42, R - 0.17, 0.11, 0.012, -1)
+    chevrons(b, 0.03, gate[0] - 0.02, 0.66, t + 0.14, NEON, RED)
+    with b.of('gateR'):
+        b.text(RED, b.r, '112', -0.4, R - 0.19, 0.11, 0.012, -1)
+    with b.of('gateL'):
+        b.text(RED, b.r, 'NOTRUF', 0.4, R - 0.19, 0.1, 0.012, -1)
+    rettung.gates(b, (t + 0.44, 0.56, 0.44), t + 0.03)
+    racks = rettung.rtw_inside(b)
     b.text(RED, b.f, 'AMBULANZ', 0, t + 0.1, 0.08, 0.012, 1, 1.35)
     b.on(TRIM).rbox((W * 0.62, 0.05, 0.3), (0, R + 0.03, -0.9), 0.02)  # Dachlüfter
     b.on(WHITE).rbox((0.5, 0.1, 0.5), (0, R + 0.08, -0.9), 0.04)
-    return meta(b, (0.44, zR - 0.12)), b.skins
+    return {**meta(b, (0.44, zR - 0.12)), 'racks': racks, 'gate': list(gate)}, b.skins
 
 
 def only(b):
@@ -382,14 +402,18 @@ def main():
     b = van(5.2, 2.1, 0.95, 1.95)
     m = {**meta(b, (0.44, b.zR - 0.12)), 'keep': b.press}
     built['Lieferwagen'] = (m, b.skins, '')
+    empty_part = {'plates': [], 'seat': [0, 0, 0, 0], 'sign': False, 'scale': 12000}
     empty = {'plates': [], 'seat': [0, 0, 0, 0], 'sign': False, 'use': [['Lieferwagen', 0]]}
     built['Geldtransporter'] = (dict(empty), transporter(only(b), 'WERTTRANSPORT', YELLOW), '')
     built['Schmucktransporter'] = (dict(empty), transporter(only(b), 'JUWELEN', 0xb08d3a), '')
     built['Baustellenwagen'] = (dict(empty), works(only(b)), '')
     built['Krankenwagen'] = (*ambulance(), 'ambulance')
+    built['Großraum-Rettungswagen'] = (*rettung.grtw(van_body, tail_lamp, meta), 'ambulance')
     built['Wohnmobil'] = (*camper(), 'camper')
     built.update(lastwagen.models())
     built.update(busse.models())
+    built.update({n: (dict(empty_part), skins, '') for n, skins in rettung.equipment().items()})
+    built.update(rettungsheli.models(empty_part))
     models = {}
     for i, (name, (m, skins, style)) in enumerate(built.items()):
         m['style'] = style
@@ -403,7 +427,9 @@ def main():
                 objects[mat].location.x = i * 3.2
         m.pop('keep', None)
         models[name] = (m, objects)
-    size = export(models, os.path.normpath(os.path.join(HERE, '..', '..', 'src', 'vehicles', 'service.bin')))
+    out = lambda name: os.path.normpath(os.path.join(HERE, '..', '..', 'src', 'vehicles', name))
+    heli = {n: models.pop(n) for n in list(models) if n.startswith('Rettungshubschrauber')}
+    size = export(models, out('service.bin')), export(heli, out('rescueheli.bin'))  # der Hubschrauber wird erst mit den Fluggeräten geladen
     print('NUTZ', size, {n: sum(len(p.vertices) - 2 for o in objs.values() for p in o.data.polygons) for n, (_, objs) in models.items()})
 
 

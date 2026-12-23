@@ -100,6 +100,43 @@ export function heliModel(color: number, accent?: number, belly?: number, attack
   return { group: g, rotor, tail };
 }
 
+/** Weitester Winkel der Türschalen am Heck des Rettungshubschraubers (rad). */
+const SHELL_SWING = 2.1;
+interface RescueGeo { body: Geo; glass: Geo; lamp: Geo; gates: [Geo, Geo]; far: Geo; rotor: Geo; tail: Geo }
+let rescueGeo: RescueGeo | null = null;
+const cockpitGlass = new THREE.MeshPhongMaterial({ color: 0x1b2c38, specular: 0xaabccc, shininess: 120, transparent: true, opacity: 0.42, depthWrite: false });
+const cabinLamp = new THREE.MeshBasicMaterial({ color: 0xf4f1e4 });
+
+/** Netze des Rettungshubschraubers (`scripts/blender/rettungsheli.py`), einmal gebaut und geteilt. */
+function rescueGeometry(): RescueGeo {
+  if (rescueGeo) return rescueGeo;
+  const m = carModel('Rettungshubschrauber')!, [hx, hz] = m.hinge!, group = new Map<string, Geo[]>();
+  for (const p of m.parts) {
+    const mat = p.mat as string | number, key = p.part ?? (mat === 'glass' || mat === 'lamp' ? mat : 'body');
+    group.set(key, [...group.get(key) ?? [], paint(p.g.clone(), typeof mat === 'number' ? mat : mat === 'glass' || mat === 'dark' ? GLASS : 0xeceff1)]);
+  }
+  const of = (k: string) => merge(group.get(k)!), shut = [of('gateL'), of('gateR')], body = of('body'), glass = of('glass');
+  const far = farGeometry(merge([body, glass, ...shut].map((g) => g.clone())));
+  const single = (n: string) => merge(carModel(n)!.parts.map((p) => paint(p.g.clone(), p.mat as unknown as number)));
+  rescueGeo = { body, glass, lamp: of('lamp'), far, gates: [shut[0].translate(-hx, 0, -hz), shut[1].translate(hx, 0, -hz)], rotor: single('Rettungshubschrauber-Rotor'), tail: single('Rettungshubschrauber-Heckrotor') };
+  return rescueGeo;
+}
+
+/** Rettungshubschrauber: durchsichtige Kanzel mit Pilot, Patientenkabine; `setGate` (0..1) schwenkt die Türschalen am Heck nach außen. */
+export function rescueHeliModel(): { group: THREE.Group; rotor: THREE.Mesh; tail: THREE.Mesh; setGate(k: number): void } {
+  const geo = rescueGeometry(), m = carModel('Rettungshubschrauber')!, [hx, hz] = m.hinge!, g = new THREE.Group();
+  const near = new THREE.Group(), solid = (q: Geo) => { const mesh = new THREE.Mesh(q, aircraftMat); mesh.castShadow = true; return mesh; };
+  const gates = geo.gates.map((q, i) => { const door = solid(q); door.position.set(i ? -hx : hx, 0, hz); return door; });
+  near.add(solid(geo.body), new THREE.Mesh(geo.lamp, cabinLamp), new THREE.Mesh(geo.glass, cockpitGlass), ...gates);
+  const lod = ownRandom(() => new THREE.LOD());
+  lod.addLevel(near, 0, 0.05); lod.addLevel(solid(geo.far), FAR, 0.05);
+  const rotor = solid(geo.rotor), tail = new THREE.Mesh(geo.tail, aircraftMat);
+  rotor.position.y = 3.34;
+  tail.position.set(0, m.plates[0].y, m.plates[0].z);
+  g.add(lod, rotor, tail);
+  return { group: g, rotor, tail, setGate(k) { gates.forEach((d, i) => { d.rotation.y = (i ? 1 : -1) * k * SHELL_SWING; }); } };
+}
+
 /** Bewaffnung einer Militärmaschine: Raketen unter den Flügeln (je ein Teil namens `store`, verschwindet beim Abschuss) bzw. Stummelflügel mit Werferbehältern. */
 export function militaryStores(kind: 'jet' | 'prop' | 'heli'): THREE.Object3D {
   if (kind === 'heli') return new THREE.Mesh(part('Luft-stummel'), aircraftMat);

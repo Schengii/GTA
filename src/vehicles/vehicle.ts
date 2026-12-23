@@ -1,4 +1,6 @@
 import { farGeometry } from './farGeo';
+import { buildShell, farShell, midShell, shellOf } from './bodyShell';
+import { BodyDamage, limitOf, strikeLoad, type BodyHit, type Lost } from './bodyDamage';
 import * as THREE from 'three';
 import { ownGeometry } from '../render/autoDispose';
 import { carWear, patchCarPaint, patchGloss, type CarWear } from '../render/materials';
@@ -17,6 +19,8 @@ import { RAMP_H, RAMP_LEN, rampAt } from '../world/ramps';
 export const AIR_GRAVITY = 14;
 /** Ab dieser Sinkgeschwindigkeit (m/s) zählt eine Landung als Aufprall (`lastImpact`). */
 export const HARD_LANDING = 9;
+/** Weitester Winkel der Hecktüren (rad): schwingen nach hinten außen und stehen dann schräg an den Seitenwänden. */
+const GATE_SWING = 2.6;
 /** Fahrzeuge länger als so (m) fahren immer durch weiche Hindernisse. */
 const SOFT_ALWAYS_LENGTH = 6.5;
 /** Ab diesem Tempo (m/s) fährt ein Wagen durch Leitkegel und Schildermasten hindurch; jedes umgeworfene Teil kostet `SOFT_DRAG` des Tempos. */
@@ -24,7 +28,7 @@ export const SOFT_MIN_SPEED = 2, SOFT_DRAG = 0.94;
 import type { ChunkManager } from '../world/chunkManager';
 import type { Collider } from '../world/city';
 import { carModel } from './carData';
-import { blenderCar, carGeometries, carShape, profiledCar, wheelGeometry, type CarGeometries, type WheelKind } from './carBody';
+import { blenderCar, carGeometries, carShape, hasCap, profiledCar, wheelGeometry, type CarGeometries, type WheelKind, type WheelLook } from './carBody';
 import { tankGeometries, useVertexPaint } from './tankModel';
 import { militaryGeometry } from './militaryModel';
 import { riderMeshes } from './riderModel';
@@ -82,6 +86,7 @@ export const VEHICLE_SPECS = {
   suv: { name: 'Geländewagen', maxSpeed: 35, accel: 11, brake: 22, steerMax: 0.5, grip: 5.5, length: 4.6, width: 2.0, color: 0x39424a, bodyH: 0.75, cabinLen: 0.62, cabinH: 0.55, cabinZ: -0.12, glass: true, fragile: 0.85 },
   pickup: { name: 'Pickup', maxSpeed: 34, accel: 11, brake: 21, steerMax: 0.5, grip: 5.5, length: 5.2, width: 2.0, color: 0xb5651d, bodyH: 0.7, cabinLen: 0.34, cabinH: 0.5, cabinZ: 0.14, glass: true, style: 'pickup', fragile: 0.9 },
   ambulance: { name: 'Krankenwagen', maxSpeed: 36, accel: 11, brake: 22, steerMax: 0.5, grip: 5, length: 5.4, width: 2.1, color: 0xf2f2f2, bodyH: 0.7, cabinLen: 0.7, cabinH: 0.95, cabinZ: -0.1, glass: false, style: 'ambulance', fixedColor: true, fragile: 0.8 },
+  bigAmbulance: { name: 'Großraum-Rettungswagen', engine: 'diesel', maxSpeed: 31, accel: 8, brake: 20, steerMax: 0.48, grip: 5, length: 8.4, width: 2.5, color: 0xf2f2f2, bodyH: 0.77, cabinLen: 0.75, cabinH: 1.95, cabinZ: -0.1, glass: false, style: 'ambulance', fixedColor: true, fragile: 0.6 },
   hearse: { name: 'Leichenwagen', maxSpeed: 32, accel: 9, brake: 22, steerMax: 0.5, grip: 5.5, length: 5.7, width: 1.95, color: 0x101114, bodyH: 0.58, cabinLen: 0.76, cabinH: 0.62, cabinZ: -0.1, glass: true, style: 'hearse', fixedColor: true },
   garbage: { name: 'Müllwagen', maxSpeed: 22, accel: 5.5, brake: 17, steerMax: 0.45, grip: 4.8, length: 7.2, width: 2.4, color: 0x3c8d4f, bodyH: 1.3, cabinLen: 0.28, cabinH: 0.7, cabinZ: 0.36, glass: true, style: 'garbage', fixedColor: true, fragile: 0.6 },
   scooter: { name: 'Roller', maxSpeed: 27, accel: 12, brake: 18, steerMax: 0.75, grip: 8, length: 1.8, width: 0.7, color: 0xe58aa8, bodyH: 0.35, cabinLen: 0, cabinH: 0, cabinZ: 0, glass: false, kind: 'bike', fragile: 1.8 },
@@ -151,7 +156,20 @@ const blackMat = new THREE.MeshLambertMaterial({ color: 0x0c0d0f });
 /** Ereignisse des öffentlichen Verkehrs für den Ton (main.ts hängt sich ein): Bus öffnet (`true`) oder schließt (`false`) seine Türen bei (x, z). */
 export const transitEvents = { busDoors: null as ((open: boolean, x: number, z: number) => void) | null };
 /** Blinker (aufleuchtend im Takt, nur bei Bedarf gebaut). */
-const blinkMat = new THREE.MeshBasicMaterial({ color: 0xffa800 });
+const blinkMat = new THREE.MeshBasicMaterial({ color: new THREE.Color(4.6, 1.25, 0.03) }); // über 1 (HDR): strahlt auch am Tag, orange bleibt orange
+export interface LampSpot { x: number; y: number; z: number }
+const NO_LAMPS: readonly LampSpot[] = [];
+const blinkCache = new WeakMap<THREE.BufferGeometry, LampSpot[]>();
+/** Mitte der vorderen und der hinteren Blinkleuchte eines Netzes (je Netz einmal gerechnet). */
+function blinkSpots(g: THREE.BufferGeometry): LampSpot[] {
+  let out = blinkCache.get(g);
+  if (!out) {
+    const p = g.attributes.position, box = [new THREE.Box3(), new THREE.Box3()], v = new THREE.Vector3();
+    for (let i = 0; i < p.count; i++) { v.fromBufferAttribute(p, i); box[v.z > 0 ? 0 : 1].expandByPoint(v); }
+    blinkCache.set(g, out = box.filter((b) => !b.isEmpty()).map((b) => { const c = b.getCenter(new THREE.Vector3()); return { x: c.x, y: c.y, z: c.z > 0 ? b.max.z : b.min.z }; }));
+  }
+  return out;
+}
 /** Zielanzeige und Blinker (Bus, LKW). */
 const displayMat = new THREE.MeshBasicMaterial({ color: 0xffa02e });
 
@@ -166,11 +184,11 @@ function paintedClone(g: THREE.BufferGeometry, color: number, dx = 0) {
   c.setAttribute('color', new THREE.BufferAttribute(arr, 3));
   return c;
 }
-function wheelWithHub(side: number, hub: boolean, kind: WheelKind) {
-  const key = `${side}|${hub}|${kind}`;
+export function wheelWithHub(side: number, hub: boolean, kind: WheelKind, look: WheelLook = 'full', capless = false) {
+  const key = `${side}|${hub}|${kind}|${look}|${capless}`;
   let g = wheelGeoCache.get(key);
   if (!g) {
-    g = wheelGeometry(side, hub, paintedClone, kind);
+    g = wheelGeometry(side, hub, paintedClone, kind, look, capless);
     wheelGeoCache.set(key, g);
   }
   return g;
@@ -180,6 +198,11 @@ function wheelWithHub(side: number, hub: boolean, kind: WheelKind) {
 const SHARED_MATS = new Set<THREE.Material>([wheelMat, glassMat, cabinGlassMat, headMat, tailMat, trimMat, plateMat, signMat, hubMat, armorMat, whiteBoxMat, blackMat, displayMat]);
 const mergedCache = new Map<string, THREE.BufferGeometry>();
 const SHARED_NAMES = new Map<THREE.Material, string>([[wheelMat, 'wheel'], [glassMat, 'glass'], [cabinGlassMat, 'cabin'], [headMat, 'head'], [tailMat, 'tail'], [trimMat, 'trim'], [plateMat, 'plate'], [signMat, 'sign'], [hubMat, 'hub'], [armorMat, 'armor'], [whiteBoxMat, 'white'], [blackMat, 'black'], [displayMat, 'display']]);
+
+/** Felge je Bauart: Stahlrad mit Kappe für Alltag und Dienst, dunkle Sportfelge, Geländereifen. */
+const wheelKindOf = (s: VehicleSpec): WheelKind => s.style === 'police' || s.roofSign || s.name === 'Kleinwagen' ? 'steel' : s.name === 'Sportwagen' || s.style === 'muscle' ? 'sport' : s.name === 'Geländewagen' || s.style === 'pickup' || s.style === 'armored' ? 'offroad' : 'car';
+/** Rasterweite (m) der Räder in mittlerer Entfernung. */
+const WHEEL_MID = 0.04;
 
 function box(w: number, h: number, d: number, mat: THREE.Material, x: number, y: number, z: number, shadow = true) {
   const m = new THREE.Mesh(bodyGeo, mat);
@@ -203,6 +226,12 @@ const sootMat = [0.34, 0.3].map((o) => new THREE.MeshBasicMaterial({ color: 0x0b
 const WRECK_TIRE = 0.72;
 /** Platter Reifen: Rest der Höhe, und wie lange (s) die Luft fehlt, bevor der Wagen wieder rollt */
 const FLAT_TIRE = 0.55, FLAT_TIME = 20;
+/** Radius (Anteil des heilen Rades) je Zustand: platter Reifen, blanke Felge, nur noch die Bremsscheibe */
+const LOOK_R: Partial<Record<WheelLook, number>> = { flat: 0.72, rim: 0.677, hub: 0.48 };
+/** So weit (m) hält ein platter Reifen, dann fliegt er von der Felge. */
+export const FLAT_RUN = 320;
+/** Zug zur Seite je Rad: ein fehlendes Rad zieht stärker als ein platter Reifen. */
+const LOOK_PULL: Partial<Record<WheelLook, number>> = { rim: 1.3, hub: 1.6 };
 /** Dauer (s) des Totalschaden-Hüpfers; danach liegt die Wrackhaltung fest */
 export const WRECK_SETTLE = 1.4;
 /**
@@ -310,7 +339,14 @@ export class Vehicle {
   readonly tag: number;
   private wear: CarWear;
   /** Richtung des letzten Aufpralls (Weltkoordinaten, zum Hindernis hin): entscheidet, welche Seite verbeult. */
-  hit: { x: number; z: number } | null = null;
+  hit: { x: number; z: number; /** Berührungspunkt in der Welt */ px?: number; pz?: number } | null = null;
+  /** Teile, die seit dem letzten Bild abgefallen sind; `damageWiring` holt sie ab und lässt sie fliegen. */
+  readonly lost: Lost[] = [];
+  /** Der Aufprall kam von einer harten Landung (Fahrwerk), nicht von einem Hindernis. */
+  private landed = false;
+  /** Netze der Karosserie (je Material eines) samt Brems- und Blinklicht: aus Bauteilen zusammengesetzt (`bodyShell.ts`). */
+  private shellMeshes: THREE.Mesh[] = [];
+  private damageState: BodyDamage | null = null;
   private glassMesh: THREE.Mesh | null = null;
   /** Flügel der Bustüren (rechts): Mesh, Grundlage z, Schieberichtung; Türstellung 0..1. */
   private busWings: { mesh: THREE.Mesh; z: number; dir: number; x: number }[] = [];
@@ -320,6 +356,9 @@ export class Vehicle {
   /** Boote: Zeit für das Schaukeln auf den Wellen. */
   private bobT = 0;
   private spinners: THREE.Mesh[] = [];
+  private wheels: { side: number; hub: boolean; kind: WheelKind; look: WheelLook; capless: boolean; run: number; load: number }[] = [];
+  /** Mittlere Entfernung: Räder und Karosserie ohne Feinheiten. */
+  private fine = true;
   /** Fernstufe: ohne Räder gezeichnet (spart je Wagen vier Draw-Calls; aus der Ferne unter der Karosserie kaum zu sehen). */
   private far = false;
   /** Scheinwerfer- und Rücklichtflächen (geteilte Lichtmaterialien); tagsüber in der Ferne nicht gezeichnet (Draw-Calls). */
@@ -337,16 +376,66 @@ export class Vehicle {
     if (far === this.far) return;
     this.far = far;
     for (const w of this.spinners) w.visible = !far;
+    if (far) this.damageState?.release();
+    for (const m of this.shellMeshes) { const s = shellOf(m.geometry); if (s) m.geometry = far ? farShell(s, this.flush(m) ? 0 : 0.02) : s.near; }
+    if (!far) this.showDetail();
     if (far) { // grobe Geometrie (`farGeo.ts`), je Teil einmal berechnet und geteilt
       this.group.traverse((o) => {
         const m = o as THREE.Mesh;
-        if (!m.isMesh || (m as unknown as THREE.InstancedMesh).isInstancedMesh || (m as THREE.SkinnedMesh).isSkinnedMesh || m.userData.ownGeo || !m.visible) return;
+        if (!m.isMesh || (m as unknown as THREE.InstancedMesh).isInstancedMesh || (m as THREE.SkinnedMesh).isSkinnedMesh || m.userData.ownGeo || !m.visible || this.shellMeshes.includes(m)) return;
         const g = farGeometry(m.geometry, m.material === this.bodyMat || m.material === cabinGlassMat ? 0 : 0.02);
         if (g !== m.geometry) { this.nearGeo.push([m, m.geometry]); m.geometry = g; }
       });
     } else { for (const [m, g] of this.nearGeo) m.geometry = g; this.nearGeo.length = 0; }
   }
   get isFar() { return this.far; }
+  /** Feinheiten (Nähte, Gitter, Instrumente, Profil) nur ganz nah zeichnen. */
+  setFine(on: boolean) { if (on !== this.fine) { this.fine = on; if (!this.far) this.showDetail(); } }
+  get isFine() { return this.fine; }
+  /** Blech und Glas liegen selbst außen; alles andere sind Flicken, die in groben Fassungen etwas Abstand brauchen. */
+  private flush(m: THREE.Mesh) { return m.material === this.bodyMat || m.material === cabinGlassMat || m.material === crackedGlassMat; }
+  private showDetail() {
+    const b = this.damageState;
+    if (b && (b.damaged || b.ajar)) { if (b.dirty) b.refresh(); } else for (const m of this.shellMeshes) { const s = shellOf(m.geometry); if (s) m.geometry = this.fine ? s.near : midShell(s, this.flush(m) ? 0 : m.material === wheelHubMat ? 0.006 : 0.028); }
+    this.spinners.forEach((_, i) => this.wheelShape(i));
+  }
+  private wheelShape(i: number) {
+    const w = this.wheels[i], g = wheelWithHub(w.side, w.hub, w.kind, w.look, w.capless);
+    this.spinners[i].geometry = this.fine ? g : farGeometry(g, 0, WHEEL_MID);
+  }
+
+  /** Schadensbild; entsteht erst mit dem ersten Treffer. */
+  get body() {
+    if (!this.damageState) {
+      const s = this.spec, car = profiledCar(s);
+      this.damageState = new BodyDamage(this.shellMeshes, car ? { z0: carShape(s).zWinFoot, z1: s.length / 2, y: 0.05 + s.bodyH, half: s.width / 2 } : null);
+    }
+    return this.damageState;
+  }
+  get damageLook(): BodyDamage | null { return this.damageState; }
+  /** Fehlt das Bauteil (`headL`, `bumperF`, …)? */
+  lacks(part: string) { return !!this.damageState?.gone.has(part); }
+  /** Ist etwas kaputt, das die Werkstatt richten kann, auch wenn der Wagen noch volle Lebenspunkte hat? */
+  get scarred() { return !!this.damageState && (this.damageState.damaged || this.damageState.holes.length > 0) || this.wheels.some((w) => w.look !== 'full' || w.capless); }
+  /** Heile Scheinwerfer (im Wagen, vordere Mitte des Glases): Lage aus dem Modell, sonst aus den Maßen; Zweiräder haben einen. */
+  headLamps(): LampSpot[] {
+    const s = this.spec, bike = s.kind === 'bike';
+    if (!this.lampSpots) {
+      const a = bike ? undefined : this.body.parts, l = a?.get('headL'), r = a?.get('headR');
+      this.lampSpots = l && r ? [l, r].map((p) => ({ x: p.x, y: p.y, z: p.z + p.hz })) : bike ? [{ x: 0, y: 0.85, z: s.length * 0.42 }] : [1, -1].map((k) => ({ x: k * s.width * 0.36, y: 0.45 + s.bodyH * 0.35, z: s.length / 2 }));
+    }
+    return this.lampSpots.filter((p) => bike || !this.lacks(p.x > 0 ? 'headL' : 'headR'));
+  }
+  private lampSpots: LampSpot[] | null = null;
+  /** Gerade aufleuchtende Blinker (im Wagen, vorn und hinten), sonst leer. */
+  blinkLamps(): readonly LampSpot[] {
+    const i = this.blinkers ? this.blinkers.findIndex((m) => m.visible) : -1;
+    if (i < 0) return NO_LAMPS;
+    const side = i ? 'R' : 'L';
+    return blinkSpots(this.blinkGeos?.[i] ?? this.blinkers![i].geometry).filter((p) => !this.lacks((p.z > 0 ? 'head' : 'tail') + side));
+  }
+  /** Netze nach einem Schaden nachziehen (je Bild, nur wenn nötig und nah). */
+  refreshBody() { if (this.damageState?.dirty && !this.far) this.damageState.refresh(); }
   /** Panzer: drehbarer Turm mit Rohr (zeigt zum Ziel), sonst null. */
   turret: THREE.Group | null = null;
   /** Panzer: Bezugspunkt an der Rohrmündung (im Turm), sonst null. */
@@ -424,7 +513,7 @@ export class Vehicle {
     if (side === 0 && !this.blinkers) return;
     if (!this.blinkers) {
       const L = this.spec.length, W = this.spec.width, y = 0.42 + this.spec.bodyH * 0.3;
-      this.blinkers = this.blinkGeos ? this.blinkGeos.map((g) => { const m = new THREE.Mesh(g, blinkMat); m.visible = false; this.group.add(m); return m; }) : [1, -1].map((sx) => { // links = +x, rechts = -x
+      this.blinkers = this.blinkGeos ? this.blinkGeos.map((g) => { const m = new THREE.Mesh(g, blinkMat); m.visible = false; this.group.add(m); if (shellOf(g)) { this.shellMeshes.push(m); if (this.damageState?.damaged) this.damageState.dirty = true; } return m; }) : [1, -1].map((sx) => { // links = +x, rechts = -x
         const parts = [1, -1].map((sz) => new THREE.BoxGeometry(0.2, 0.12, 0.08).translate(sx * (W / 2 - 0.14), y, sz * (L / 2 - 0.02)));
         const m = ownGeometry(new THREE.Mesh(mergeGeometries(parts)!, blinkMat));
         parts.forEach((g) => g.dispose());
@@ -454,6 +543,7 @@ export class Vehicle {
     const p = this.doorPivot;
     if (!p) return;
     p.rotation.y = -Math.max(0, Math.min(1, k)) * 1.05;
+    if (this.modelDoor) { this.swingDoor('doorL', p, k > 0.02); return; }
     if (this.doorHole) this.doorHole.visible = k > 0.02;
     if (this.doorHides) for (const c of p.children) c.visible = k > 0.02; // Seitenlinien-Karosserie: geschlossen liegt die Tür in der Wand
   }
@@ -468,9 +558,38 @@ export class Vehicle {
   }
   /** Tür nur beim Öffnen sichtbar (Pkw mit Seitenlinie). */
   private doorHides = false;
+  /** Die Tür ist ein eigenes Bauteil des Modells: Beim Öffnen übernimmt das Gelenk ihre Netze, dahinter liegt der Innenraum frei. */
+  private modelDoor = false;
+  private doorLen = 0;
+  /** Hecktüren des Rettungswagens (Bauteile `gateL`, `gateR`): Gelenke an den Außenkanten, 0 geschlossen, 1 weit offen. */
+  private gates: THREE.Group[] | null = null;
+  setGate(k: number) {
+    const d = this.gateSpec;
+    if (!d) return;
+    this.gates ??= [1, -1].map((side) => { const g = new THREE.Group(); g.position.set(side * d.x, 0, -this.spec.length / 2 + 0.02); this.group.add(g); return g; });
+    const u = Math.max(0, Math.min(1, k));
+    this.gates.forEach((g, i) => { g.rotation.y = (i ? 1 : -1) * u * GATE_SWING; this.swingDoor(i ? 'gateR' : 'gateL', g, u > 0.01); });
+  }
+  /** Maße der Hecktüren und Liegeplätze im Wagen (Mitte der Auflage, im Wagen), falls das Modell welche hat. */
+  get gateSpec() { return this.spec.style === 'ambulance' ? carModel(this.spec.name)?.gate : undefined; }
+  get racks(): readonly [number, number, number][] { return carModel(this.spec.name)?.racks ?? []; }
+  private swingDoor(part: string, p: THREE.Group, open: boolean) {
+    if (!open && !this.damageState) return;
+    const b = this.body;
+    if (open === b.open.has(part)) return;
+    const near = !this.far;
+    for (const c of [...p.children]) { if (c.userData.ownGeo) (c as THREE.Mesh).geometry.dispose(); p.remove(c); }
+    if (open && !b.gone.has(part)) for (const { mesh, own } of b.doorMeshes(part)) {
+      mesh.position.set(-p.position.x, 0, -p.position.z);
+      if (own) ownGeometry(mesh);
+      p.add(mesh);
+    }
+    if (open) b.open.add(part); else b.open.delete(part);
+    if (near) { if (b.damaged || b.ajar) b.refresh(); else this.showDetail(); } else b.dirty = b.damaged || b.ajar;
+  }
   get hasDoor() { return !!this.doorPivot; }
   /** Längsposition der Fahrertür (Mitte, in Fahrtrichtung vom Fahrzeugmittelpunkt): Lieferwagen und Lkw haben sie weit vorn, Pkw nahe der Mitte. 0 ohne Tür. */
-  get doorZ() { const p = this.doorPivot; return p ? p.position.z + (p.children[0]?.position.z ?? 0) : 0; }
+  get doorZ() { const p = this.doorPivot; return p ? p.position.z - this.doorLen / 2 : 0; }
   /** Weltpunkt neben der Fahrertür (`side` +1 links, −1 rechts) in `out` Metern Abstand von der Seitenwand. */
   doorPoint(out: number, side = 1) {
     const s = Math.sin(this.heading), c = Math.cos(this.heading), dz = this.doorZ, d = this.spec.width / 2 + out;
@@ -506,28 +625,27 @@ export class Vehicle {
     }
     const specKey = JSON.stringify({ ...spec, color: 0 });
     for (const [key, b] of buckets) {
-      if (b.meshes.length < 2) continue;
       const flatColor = key.startsWith('flat');
       const colors = () => b.meshes.map((m) => (m.material as THREE.MeshLambertMaterial).color.getHexString()).join();
       const cacheKey = `${specKey}|${key}|${flatColor ? colors() : b.mat === bodyMat ? 'body' : SHARED_NAMES.get(b.mat)}`;
       let geo = mergedCache.get(cacheKey);
       if (!geo) {
-        const flat = (g: THREE.BufferGeometry) => { const n = g.index ? g.toNonIndexed() : g.clone(); for (const k of Object.keys(n.attributes)) if (k !== 'position' && k !== 'normal' && k !== 'uv') n.deleteAttribute(k); return n; };
-        geo = mergeGeometries(b.meshes.map((m) => {
+        const flat = (g: THREE.BufferGeometry) => { const n = g.index ? g.toNonIndexed() : g.clone(); for (const k of Object.keys(n.attributes)) if (k !== 'position' && k !== 'normal') n.deleteAttribute(k); return n; };
+        geo = buildShell(b.meshes.map((m) => {
           m.updateMatrix();
           const g = flat(m.geometry).applyMatrix4(m.matrix);
-          if (!flatColor) return g;
-          g.deleteAttribute('uv'); // ohne Textur; manche Teile haben gar keine, dann ließen sie sich nicht zusammenfassen
+          if (!flatColor) return { g, part: m.userData.part as string | undefined };
           const { r, g: green, b: blue } = (m.material as THREE.MeshLambertMaterial).color, col = new Float32Array(g.attributes.position.count * 3);
           for (let i = 0; i < col.length; i += 3) col.set([r, green, blue], i);
           g.setAttribute('color', new THREE.BufferAttribute(col, 3));
-          return g;
-        }))!;
+          return { g, part: m.userData.part as string | undefined };
+        })).near;
         mergedCache.set(cacheKey, geo);
       }
       for (const m of b.meshes) this.group.remove(m);
       const merged = new THREE.Mesh(geo, flatColor ? wheelHubMat : b.mat);
       merged.castShadow = b.cast;
+      this.shellMeshes.push(merged);
       this.group.add(merged);
     }
   }
@@ -541,6 +659,7 @@ export class Vehicle {
     pivot.add(wheel);
     parent.add(pivot);
     this.spinners.push(wheel);
+    this.wheels.push({ side: Math.sign(x) || 1, hub: thin === 1, kind, look: 'full', capless: false, run: 0, load: 0 });
     if (steered) this.frontPivots.push(pivot);
   }
 
@@ -577,9 +696,11 @@ export class Vehicle {
     return m;
   }
 
+  /** Einfaches Anbauteil, das mit dem Bauteil `part` abfällt. */
+  private addTo(part: string, m: THREE.Mesh) { m.userData.part = part; this.group.add(m); }
   /** Karosserieteile einhängen (Lack wirft Schatten, der Rest nicht). */
   private mount(parts: CarGeometries['parts'], bodyMat: THREE.Material) {
-    for (const p of parts) this.part(p.g, this.partMaterial(p.mat, bodyMat), p.mat === 'paint');
+    for (const p of parts) this.part(p.g, this.partMaterial(p.mat, bodyMat), p.mat === 'paint').userData.part = p.part;
   }
   private partMaterial(mat: CarGeometries['parts'][number]['mat'], bodyMat: THREE.Material) {
     const named = { paint: bodyMat, glass: cabinGlassMat, dark: glassMat, head: headMat, tail: tailMat, amber: displayMat };
@@ -592,9 +713,10 @@ export class Vehicle {
     bm.visible = false;
     this.group.add(bm);
     this.brakeLights.push(bm);
+    if (shellOf(g.brake)) this.shellMeshes.push(bm);
     this.blinkGeos = g.blink;
     this.seat = g.seat;
-    for (const p of g.plates) this.group.add(box(0.52, 0.12, 0.025, plateMat, 0, p.y, p.z, false));
+    for (const p of g.plates) { const m = box(0.52, 0.12, 0.025, plateMat, 0, p.y, p.z, false); m.userData.part = p.rear ? 'bumperR' : 'bumperF'; this.group.add(m); }
   }
   /** Fahrertür (+x) als dünnes Blech in der Seitenwand: nur sichtbar, wenn sie beim Aussteigen aufschwingt. */
   private addHiddenDoor(d: ServiceGeometries['door'], bodyMat: THREE.Material) {
@@ -606,6 +728,7 @@ export class Vehicle {
     this.group.add(pivot);
     this.doorPivot = pivot;
     this.doorHides = true;
+    this.doorLen = d.len;
     this.addDoorHole(W / 2 + 0.006, y, d.z - d.len / 2, h, d.len);
   }
   /** Zwei Blaulichter auf einem Balken (Blinken über `beacon`). */
@@ -670,10 +793,15 @@ export class Vehicle {
 
   /** Kastenwagen und Wohnmobil (`vanGeometries`); der Rettungswagen bekommt den Blaulichtbalken. */
   private buildVan(spec: VehicleSpec, bodyMat: THREE.MeshPhongMaterial) {
-    const { length: L, width: W } = spec, camper = spec.style === 'camper', g = vanGeometries(spec);
+    const { length: L, width: W } = spec, camper = spec.style === 'camper', g = vanGeometries(spec), big = W > 2.4 && spec.style === 'ambulance';
     this.mountBody(g, bodyMat);
     this.addHiddenDoor(g.door, bodyMat);
     this.group.add(box(W * 0.8, 0.06, L * 0.86, blackMat, 0, 0.3, 0, false)); // Unterboden
+    if (big) { // Großraum-Rettungswagen: Koffer auf zwei Hinterachsen, Blaulicht an der Stirnwand des Koffers
+      this.addLightBar(0.72, 3.16, L / 2 - 2.75);
+      for (const [i, az] of [L / 2 - 0.92, -L / 2 + 2.32, -L / 2 + 1.32].entries()) for (const sx of [-1, 1]) this.addWheel(this.group, sx * (W / 2 - (i ? 0.2 : 0.27)), WHEEL_R, az, 1, !i, 1, 'van');
+      return;
+    }
     if (spec.style === 'ambulance') this.addLightBar(0.62, 0.35 + spec.bodyH + spec.cabinH + 0.14, L / 2 - 1.85);
     for (const az of [L / 2 - 0.92, -L / 2 + (camper ? 1.27 : 1.0)]) for (const sx of [-1, 1]) this.addWheel(this.group, sx * (W / 2 - (camper ? 0.24 : 0.16)), WHEEL_R, az, 1, az > 0, 1, 'van');
   }
@@ -690,14 +818,21 @@ export class Vehicle {
     const sh = carShape(spec), t = sh.top;
     this.mountBody(carGeometries(spec), bodyMat);
     this.group.add(box(W * 0.84, 0.06, L * 0.84, blackMat, 0, 0.31, 0, false)); // Unterboden
+    const model = blenderCar(spec);
+    if (model?.door) { // Tür ist Teil des Modells
+      const pivot = this.doorPivot = new THREE.Group();
+      pivot.position.set(W / 2 - 0.05, 0, model.door.z);
+      this.doorLen = model.door.len; this.modelDoor = true;
+      this.group.add(pivot);
+    }
     const dz0 = sh.zWinFoot - 0.1, dl = Math.max(0.8, Math.min(1.2, dz0 - (sh.zRoofFront + sh.zRoofRear) / 2 + 0.25));
-    this.addHiddenDoor({ z: dz0, len: dl, y0: 0.41, y1: t - 0.01 }, bodyMat);
+    if (!model?.door) this.addHiddenDoor({ z: dz0, len: dl, y0: 0.41, y1: t - 0.01 }, bodyMat);
     if (spec.roofSign) { // Taxi: Dachschild mit Sockel
       this.group.add(box(0.74, 0.18, 0.28, signMat, 0, sh.roofY + 0.15, (sh.zRoofFront + sh.zRoofRear) / 2, false));
       this.group.add(box(0.8, 0.05, 0.34, trimMat, 0, sh.roofY + 0.05, (sh.zRoofFront + sh.zRoofRear) / 2, false));
     }
     this.buildExtras(spec, bodyMat, 0.35 + spec.bodyH / 2, 0.35 + spec.bodyH + spec.cabinH / 2);
-    for (const az of sh.axles) for (const sx of [-1, 1]) this.addWheel(this.group, sx * (W / 2 - 0.14), WHEEL_R, az, 1, az === sh.axles[0]);
+    for (const az of sh.axles) for (const sx of [-1, 1]) this.addWheel(this.group, sx * (W / 2 - 0.14), WHEEL_R, az, 1, az === sh.axles[0], 1, blenderCar(spec) ? wheelKindOf(spec) : 'car');
   }
 
   /** Motorboot aus Blender (weißer Rumpf, blauer Kiel und Streifen, Teakdeck). Ursprung auf der Wasserlinie. */
@@ -806,9 +941,9 @@ export class Vehicle {
         break;
       }
       case 'muscle': { // Rennstreifen, Lufthutze, Heckspoiler
-        this.group.add(box(0.24, 0.07, 0.62, bodyMat, 0, top + 0.035, L * 0.27, false));
-        this.group.add(box(W * 0.9, 0.06, 0.34, blackMat, 0, top + 0.32, -L / 2 + 0.2, false));
-        for (const sx of [-1, 1]) this.group.add(box(0.06, 0.28, 0.06, blackMat, sx * W * 0.35, top + 0.17, -L / 2 + 0.2, false));
+        this.addTo('hood', box(0.24, 0.07, 0.62, bodyMat, 0, top + 0.035, L * 0.27, false));
+        this.addTo('trunk', box(W * 0.9, 0.06, 0.34, blackMat, 0, top + 0.32, -L / 2 + 0.2, false));
+        for (const sx of [-1, 1]) this.addTo('trunk', box(0.06, 0.28, 0.06, blackMat, sx * W * 0.35, top + 0.17, -L / 2 + 0.2, false));
         break;
       }
       case 'cabrio': { // offenes Verdeck: Überrollbügel hinter den Sitzen
@@ -869,12 +1004,14 @@ export class Vehicle {
     return { x: this.x + p.x * c + p.z * s, z: this.z - p.x * s + p.z * c, side: Math.sign(p.x), front: Math.sign(p.z) };
   }
   get wheelCount() { return this.spinners.length; }
+  /** Zustand der Räder (`full`, `flat`, `rim`, `hub`), Reihenfolge wie `spinners`. */
+  wheelLook(i: number) { return this.wheels[i].look; }
   /** Wie viele Räder gerade platt sind */
   get flatCount() { return this.tireHit.filter(Boolean).length; }
   /** Zug zur Seite der platten Räder: +1 rechts (lokal +x), −1 links, 0 ausgeglichen; Betrag wächst mit der Zahl platter Räder */
   get flatPull() {
     let r = 0, l = 0;
-    this.tireHit.forEach((h, i) => { if (!h || !this.spinners[i]) return; if (this.spinners[i].parent!.position.x > 0) r++; else l++; });
+    this.tireHit.forEach((h, i) => { if (!h || !this.spinners[i]) return; if (this.spinners[i].parent!.position.x > 0) r += LOOK_PULL[this.wheels[i].look] ?? 1; else l += LOOK_PULL[this.wheels[i].look] ?? 1; });
     return Math.max(-1, Math.min(1, (r - l) * 0.6));
   }
 
@@ -890,8 +1027,123 @@ export class Vehicle {
       const w = this.wheelWorld(i);
       if (hit(w.x, w.z)) { this.tireHit[i] = true; this.tireK[i] ??= 0; n++; }
     }
-    if (n) this.flat = Math.max(this.flat, FLAT_TIME);
+    if (n) { this.flat = Math.max(this.flat, FLAT_TIME); this.deflate(); }
     return n;
+  }
+  /** Platte Reifen zeigen (Zweiräder ohne eigenes Modell schrumpfen stattdessen, siehe `applyTires`). */
+  private deflate() {
+    this.wheels.forEach((w, i) => { if (this.tireHit[i] && w.look === 'full' && w.kind !== 'bike') { w.look = 'flat'; w.run = 0; this.wheelShape(i); } });
+  }
+  /** Panzer, Boote und Militärräder (Notlaufreifen) platzen nicht. */
+  private get runFlat() { return !!this.spec.model || this.spec.kind === 'tank' || this.spec.kind === 'boat'; }
+  /** Reifen `i` platzt und bleibt platt, bis die Werkstatt ihn wechselt. */
+  burst(i: number): boolean {
+    if (this.wrecked || this.runFlat || !this.wheels[i] || this.wheels[i].look !== 'full') return false;
+    this.tireHit[i] = true; this.tireK[i] ??= 0; this.flat = Infinity;
+    this.deflate();
+    this.applyTires();
+    return true;
+  }
+  private wheelLost(i: number, part: string, dx?: number, dz?: number) {
+    const p = this.spinners[i].parent!.position;
+    this.lost.push({ part, x: p.x, y: p.y, z: p.z, dx: dx ?? Math.sign(p.x), dz: dz ?? 0, wheel: i });
+  }
+  /** Radkappe springt ab. */
+  popCap(i: number) { const w = this.wheels[i]; if (!hasCap(w.kind) || w.capless || w.look === 'hub') return; w.capless = true; this.wheelLost(i, 'cap'); this.wheelShape(i); }
+  /** Der Reifen löst sich von der Felge: Der Wagen rollt auf blankem Metall. */
+  shedTire(i: number) {
+    const w = this.wheels[i];
+    if (w.look !== 'flat') return;
+    this.popCap(i);
+    w.look = 'rim'; this.flat = Infinity;
+    this.wheelLost(i, 'tire');
+    this.wheelShape(i); this.applyTires();
+  }
+  /** Das ganze Rad reißt ab, übrig bleibt die Bremsscheibe. Zwei Räder behält jeder Wagen. */
+  loseWheel(i: number, dx?: number, dz?: number): boolean {
+    const w = this.wheels[i];
+    if (!w || w.look === 'hub' || w.kind === 'bike' || this.runFlat || this.wheels.filter((o) => o.look === 'hub').length >= this.wheels.length - 2) return false;
+    this.wheelLost(i, w.look === 'rim' ? 'rim' : 'wheel', dx, dz);
+    w.look = 'hub'; this.tireHit[i] = true; this.tireK[i] ??= 0; this.flat = Infinity;
+    this.wheelShape(i); this.applyTires();
+    return true;
+  }
+  /** Radnabe oder Felge schleift über den Asphalt (Funken): Weltlage, sonst `null`. */
+  get grinding() { const i = this.wheels.findIndex((w) => w.look === 'hub' || w.look === 'rim'); return i < 0 ? null : this.wheelWorld(i); }
+
+  /** Aufprall mit `power` (m/s): Beule am Berührungspunkt, Leuchten, Spiegel, Stoßfänger, Hauben, Türen und Räder nach ihrer Belastung. */
+  strike(power: number) {
+    if (this.wrecked || this.spec.kind === 'bike' || this.spec.kind === 'boat' || !this.shellMeshes.length) return;
+    const k = power * Math.min(1, this.spec.fragile ?? 1), L = this.spec.length / 2, W = this.spec.width / 2, load = strikeLoad(k);
+    const s = Math.sin(this.heading), c = Math.cos(this.heading), h: { x: number; z: number; px?: number; pz?: number } | null = this.hit ?? (this.landed ? null : { x: s, z: c });
+    this.landed = false;
+    if (!h) { // harte Landung: Fahrwerk
+      this.wheels.forEach((w, i) => { w.load += load * 0.45; this.strainWheel(i); });
+      return;
+    }
+    let nx = h.x * c - h.z * s, nz = h.x * s + h.z * c; // Richtung zum Hindernis, im Wagen
+    const ox = (h.px ?? this.x) - this.x, oz = (h.pz ?? this.z) - this.z, front = Math.abs(nz) > Math.abs(nx);
+    let x = h.px === undefined ? nx * W : ox * c - oz * s, z = h.px === undefined ? nz * L : ox * s + oz * c;
+    x = Math.max(-W, Math.min(W, x)); z = Math.max(-L, Math.min(L, z));
+    if (front) { z = Math.sign(nz) * L; nx *= 0.4; } else { x = Math.sign(nx) * W; nz *= 0.4; }
+    const len = Math.hypot(nx, nz) || 1;
+    nx /= len; nz /= len;
+    if (load > 0) this.lost.push(...this.body.strike(x, z, -nx, -nz, k));
+    if (!front && power > 1.2 && this.speed > 5) this.lost.push(...this.scrape(Math.sign(nx), power)); // an der Wand entlang: Spiegel
+    this.wheels.forEach((w, i) => {
+      const p = this.spinners[i].parent!.position;
+      if (Math.sign(p.x) !== Math.sign(x) && Math.abs(x) > 0.3) return;
+      const near = Math.max(0, 1 - Math.max(0, Math.hypot(p.x - x, p.z - z) - WHEEL_R) / 0.8);
+      if (near > 0 && load > 0) { w.load += load * near; this.strainWheel(i, nx, nz); }
+    });
+  }
+  private strainWheel(i: number, dx?: number, dz?: number) {
+    const w = this.wheels[i];
+    if (w.load >= limitOf('cap')) this.popCap(i);
+    if (w.load >= limitOf('wheel') && this.loseWheel(i, dx, dz)) return;
+    if (w.load >= limitOf('tire')) this.burst(i);
+  }
+  /** Außenspiegel an einer Seite abfahren. */
+  private scrape(side: number, power: number): Lost[] {
+    const b = this.body, part = side > 0 ? 'mirrorL' : 'mirrorR';
+    if (!b.stress(part, power)) return [];
+    const l = b.drop(part, side * 0.4, -Math.sign(this.forwardSpeed || 1));
+    return l ? [l] : [];
+  }
+
+  /** Explosion: Hauben, Türen, Stoßfänger und Scheiben fliegen weg, je nach Wagennummer auch ein Rad. */
+  blow() {
+    const b = this.body, t = this.tag;
+    for (const p of ['hood', 'winF', 'winB', 'winL', 'winR', 'winLB', 'winRB', 'headL', 'headR', 'tailL', 'tailR', t % 2 ? 'doorL' : 'doorR', ...(t % 3 ? ['trunk'] : []), ...(t % 5 < 3 ? ['bumperF'] : ['bumperR'])]) { const l = b.drop(p); if (l) this.lost.push(l); }
+    if (t % 5 < 2 && this.wheels.length) this.loseWheel(t % this.wheels.length);
+  }
+
+  /** Geschoss am Punkt (px, py, pz) mit Richtung (dx, dy, dz): sucht die Stelle auf dem Blech. `tires`: `weak` Reifen platzen erst nach mehreren Treffern (Beschuss auf den Spieler), `safe` gar nicht (Auftragswagen). */
+  shot(px: number, py: number, pz: number, dx: number, dy: number, dz: number, tires: 'burst' | 'weak' | 'safe' = 'burst'): 'glass' | 'lamp' | 'tire' | 'metal' | null {
+    if (this.wrecked || this.spec.kind === 'bike' || !this.shellMeshes.length) return null;
+    this.group.updateMatrixWorld();
+    const inv = new THREE.Matrix4().copy(this.group.matrixWorld).invert(), d = new THREE.Vector3(dx, dy, dz).transformDirection(inv), o = new THREE.Vector3(px, py, pz).applyMatrix4(inv).addScaledVector(d, -0.5);
+    let hit: BodyHit | null = this.body.ray(o.x, o.y, o.z, d.x, d.y, d.z, this.spec.length + 2), wheel = -1;
+    this.spinners.forEach((w, i) => { // Räder: Scheibe an der Außenseite
+      const p = w.parent!.position, side = Math.sign(p.x);
+      if (d.x * side >= -0.05 || this.wheels[i].look === 'hub') return;
+      const t = (p.x + side * 0.12 - o.x) / d.x, r = Math.hypot(o.y + d.y * t - p.y - w.position.y, o.z + d.z * t - p.z), R = p.y * (LOOK_R[this.wheels[i].look] ?? 1);
+      if (t > 0 && r < R && (!hit || t < hit.t)) { hit = { t, x: 0, y: 0, z: 0, nx: 0, ny: 0, nz: 0, part: '', mesh: null, tire: r > R * 0.62 }; wheel = i; }
+    });
+    const h = hit as BodyHit | null;
+    if (!h) return null;
+    if (wheel >= 0) { if (!h.tire) { this.popCap(wheel); return 'metal'; } if (tires === 'weak') { const w = this.wheels[wheel]; w.load += 7; if (w.load < limitOf('tire')) return 'metal'; } return tires !== 'safe' && this.burst(wheel) ? 'tire' : 'metal'; }
+    const l = this.body.shot(h);
+    if (l) this.lost.push(l);
+    return h.part.startsWith('win') || (h.mesh?.material as THREE.Material).transparent ? 'glass' : /^(head|tail)/.test(h.part) ? 'lamp' : 'metal';
+  }
+
+  /** Netz und Farbe eines abgefallenen Teils (gehört dem Aufrufer, wenn `own`). */
+  lostGeometry(l: Lost): { geo: THREE.BufferGeometry; own: boolean } | null {
+    if (l.wheel !== undefined) { const w = this.wheels[l.wheel]; return { geo: wheelWithHub(w.side, true, w.kind, l.part as WheelLook, w.capless && l.part !== 'cap'), own: false }; }
+    const glass = new THREE.Color(0x7d929c), paint = new THREE.Color(this.paint).multiplyScalar(this.wrecked ? 0.25 : 0.7 + 0.3 * (this.hp / 100));
+    const geo = this.body.extract(l.part, (m) => m === this.bodyMat ? paint : m === cabinGlassMat || m === crackedGlassMat ? glass : m === wheelHubMat ? null : (m as THREE.MeshBasicMaterial).color ?? glass);
+    return geo && { geo, own: true };
   }
 
   /**
@@ -904,11 +1156,11 @@ export class Vehicle {
     const n = this.spinners.length, drop: number[] = [];
     let sx = 0, sz = 0, sd = 0, sxd = 0, szd = 0;
     this.spinners.forEach((w, i) => {
-      const b = this.tireBase![i], f = this.wrecked ? 0 : (this.tireK[i] ?? 0), k = (this.wrecked ? WRECK_TIRE : 1) * (1 - (1 - FLAT_TIRE) * f);
+      const b = this.tireBase![i], look = LOOK_R[this.wheels[i].look], f = this.wrecked ? (look ? 1 : 0) : (this.tireK[i] ?? 0), k = look ? 1 : (this.wrecked ? WRECK_TIRE : 1) * (1 - (1 - FLAT_TIRE) * f), r = b.py * (look ?? k);
       w.scale.set(w.scale.x, b.y * k, b.z * k);
-      const d = f > 0 ? b.py * (1 - FLAT_TIRE) * f : 0, p = w.parent!.position;
+      const d = this.wrecked ? Math.max(0, b.py - r - 0.1) : f > 0 ? (look ? b.py - r : b.py * (1 - FLAT_TIRE)) * f : 0, p = w.parent!.position;
       drop.push(d); sx += p.x * p.x; sz += p.z * p.z; sd += d; sxd += p.x * d; szd += p.z * d;
-      w.position.y = -b.py * (1 - k); // Unterkante am Boden (ohne Neigung, die kommt unten dazu)
+      w.position.y = r - b.py; // Unterkante am Boden (ohne Neigung, die kommt unten dazu)
     });
     // Ebene Δ(x, z) = y0 + x·roll − z·pitch (Drehreihenfolge YXZ, vorn = +z) durch die Absenkungen (−d)
     const y0 = n ? -sd / n : 0, roll = sx > 0 ? -sxd / sx : 0, pitch = sz > 0 ? szd / sz : 0;
@@ -926,6 +1178,8 @@ export class Vehicle {
     let change = false;
     for (let i = 0; i < this.spinners.length; i++) {
       const goal = this.tireHit[i] && this.flat > 0 ? 1 : 0, cur = this.tireK[i] ?? 0;
+      if (!goal && this.wheels[i].look === 'flat') { this.wheels[i].look = 'full'; this.wheelShape(i); change = true; }
+      if (this.wheels[i].look === 'flat' && !this.wrecked && !this.airborne) { this.wheels[i].run += this.speed * dt; if (this.wheels[i].run > FLAT_RUN) { this.shedTire(i); change = true; } }
       if (cur === goal) continue;
       this.tireK[i] = goal ? Math.min(1, cur + dt * 2.5) : Math.max(0, cur - dt * 1.2);
       if (!goal && this.tireK[i] === 0) this.tireHit[i] = false;
@@ -956,6 +1210,12 @@ export class Vehicle {
     this.hp = 100;
     this.wear.hurt.value.set(0, 0, 0, 0);
     this.wear.dirt.value.x = 0; // repariert und gewaschen
+    this.damageState?.repair();
+    this.wheels.forEach((w) => { w.look = 'full'; w.capless = false; w.run = w.load = 0; });
+    if (this.flat === Infinity) this.flat = 0;
+    if (this.tireHit.length) { this.tireHit = []; this.tireK = []; this.applyTires(); }
+    if (!this.far) this.showDetail();
+    this.lost.length = 0;
     this.refreshPaint();
     return true;
   }
@@ -1017,7 +1277,7 @@ export class Vehicle {
 
     if (this.flat > 0) {
       this.flat -= dt;
-      const cap = spec.maxSpeed * 0.45;
+      const bare = this.wheels.some((w) => w.look === 'hub'), cap = spec.maxSpeed * (bare ? 0.28 : this.wheels.some((w) => w.look === 'rim') ? 0.38 : 0.45);
       if (fs > cap) fs -= (fs - cap) * Math.min(1, dt * 2.5);
       this.heading += 0.3 * this.flatPull * Math.min(1, Math.abs(fs) / 10) * dt; // zieht zur Seite des platten Rades
       grip *= 0.7;
@@ -1091,7 +1351,7 @@ export class Vehicle {
         this.vx -= 1.25 * vn * nx;
         this.vz -= 1.25 * vn * nz;
         this.vx *= 0.92; this.vz *= 0.92;
-        if (-vn >= this.lastImpact) this.hit = { x: -nx, z: -nz };
+        if (-vn >= this.lastImpact) this.hit = { x: -nx, z: -nz, px: this.x + s * off - nx * r, pz: this.z + c * off - nz * r };
         this.lastImpact = Math.max(this.lastImpact, -vn);
         // An der Wand entlanggleiten: Fahrzeug dreht bei schrägem Aufprall in Richtung der Wand, statt hängen zu bleiben
         if (Math.abs(fwdSpeed) > 1.5) {
@@ -1140,7 +1400,7 @@ export class Vehicle {
       y = cy + this.vy * dt;
       if (y <= gy) { // Landung
         y = gy;
-        if (-this.vy > HARD_LANDING) this.lastImpact = Math.max(this.lastImpact, -this.vy - HARD_LANDING);
+        if (-this.vy > HARD_LANDING) { this.lastImpact = Math.max(this.lastImpact, -this.vy - HARD_LANDING); this.hit = null; this.landed = true; }
         this.airborne = false; this.vy = 0;
       } else { pitch = -Math.atan2(this.vy, Math.max(8, this.speed)) * 0.7; roll = 0; } // Nase folgt der Flugbahn
     } else if (dt && this.onRamp !== null && !ramp && cy - gy > 0.6 && this.forwardSpeed > 6) { // Absprung
@@ -1241,8 +1501,8 @@ export function collideVehicles(a: Vehicle, b: Vehicle, ridden: Vehicle | null =
         const j = -rel * 0.9;
         a.vx -= j * nx * ka; a.vz -= j * nz * ka;
         b.vx += j * nx * kb; b.vz += j * nz * kb;
-        if (-rel >= a.lastImpact) a.hit = { x: nx, z: nz };
-        if (-rel >= b.lastImpact) b.hit = { x: -nx, z: -nz };
+        if (-rel >= a.lastImpact) a.hit = { x: nx, z: nz, px: ax + nx * ra, pz: az + nz * ra };
+        if (-rel >= b.lastImpact) b.hit = { x: -nx, z: -nz, px: bx - nx * rb, pz: bz - nz * rb };
         a.lastImpact = Math.max(a.lastImpact, -rel);
         b.lastImpact = Math.max(b.lastImpact, -rel);
       }

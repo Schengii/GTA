@@ -528,7 +528,18 @@ export function addHospital(data: ChunkData, cx: number, cz: number, rnd: () => 
   T(c, cx, H, cz + 3, 38.4, 1.2, 22.4, 0x7a8a96); T(c, cx, H + 22 - 0.5, cz + 3, 38.4, 0.6, 22.4, 0xc0262c);
   T(c, cx, H + 11, cz + 3, 38.4, 0.7, 22.4, 0xc0262c);
   T(c, cx + 10, H + 22, cz + 3, 12, 0.25, 12, 0x555a60); // Landeplatz
-  label(c, cx + 10, H + 22.3, cz + 3, 0, 5, 'H');
+  // Markierung auf der Landefläche: weißes Kreuz mit rotem H (von Osten lesbar, dorthin zeigt die Nase)
+  for (const [w, d] of [[7.2, 2.6], [2.6, 7.2]]) P(c, cx + 10, H + 22.25, cz + 3, w, 0.012, d, 0xe8ebed);
+  for (const k of [-1, 1]) P(c, cx + 10, H + 22.25, cz + 3 + k * 0.72, 2.2, 0.024, 0.4, 0xc0262c);
+  P(c, cx + 10, H + 22.25, cz + 3, 0.4, 0.024, 1.1, 0xc0262c);
+  // Aufzughaus für die Trage aus dem Rettungshubschrauber, offen zur Landefläche (`LIFT` in `traffic/rescueHeli.ts`)
+  const lx = cx - 4.2, lz = cz + 8.5, ly = H + 22.14;
+  P(c, cx, H + 22.1, cz + 3, 37.4, 0.04, 21.4, 0x7f868b); // Kiesdach in der roten Dachkante
+  for (const k of [-1, 1]) T(c, lx - 1.75, ly, lz + k * 1.45, 3.5, 2.9, 0.5, 0xeaeff2);
+  T(c, lx - 3.6, ly, lz, 0.3, 2.9, 3.4, 0xc4ccd2); T(c, lx - 1.8, ly + 2.9, lz, 4.1, 0.3, 3.7, 0x7a8a96);
+  T(c, lx + 0.02, ly + 2.45, lz, 0.12, 0.45, 2.5, 0xc0262c); P(c, lx - 1.75, ly, lz, 3.4, 0.03, 2.4, 0x59626a);
+  P(c, lx - 3.42, ly + 0.05, lz, 0.05, 2.3, 1.9, 0x9aa4ac); P(c, lx - 3.38, ly + 0.05, lz, 0.03, 2.3, 0.05, 0x3a4248); // Aufzugtür
+  P(c, lx + 1.7, ly, lz, 3.2, 0.015, 2.4, 0xd8b400); P(c, lx + 1.7, ly + 0.004, lz, 3.2, 0.015, 2.1, 0x6a747c); // Fahrweg
   T(c, cx, H + 13.5, cz + 14.2, 1.6, 6, 0.35, 0xd0202a); T(c, cx, H + 15.7, cz + 14.2, 6, 1.6, 0.35, 0xd0202a); // rotes Kreuz an der Südfront
   label(c, cx, H + 8, cz + 14.18, 0, 12, 'KRANKENHAUS');
   label(c, cx + 19.06, H + 8, cz + 3, Math.PI / 2, 10, 'KRANKENHAUS');

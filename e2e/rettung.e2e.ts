@@ -1,9 +1,10 @@
 import { test, expect } from '@playwright/test';
 /**
  * Wrack-Einsatz ohne Ruckeln: Sanitäter, Trage, Verletzter, Fahrer und Abschleppwagen springen nicht (je Schritt 0,05 s),
- * das Wrack dreht sich beim Einhängen nie und schwenkt bei der Fahrt nach; der Rettungswagen wartet auf die Absperrung.
+ * das Wrack dreht sich beim Einhängen nie und schwenkt bei der Fahrt nach; die Sanitäter
+ * übernehmen, wenn abgesperrt ist oder ein Beamter schon Erste Hilfe leistet.
  */
-test('Wrack-Einsatz: Rettung wartet auf die Absperrung, Trage und Abschleppen ohne Sprünge', async ({ page }) => {
+test('Wrack-Einsatz: Erste Hilfe durch die Polizei, Absperrung, Trage und Abschleppen ohne Sprünge', async ({ page }) => {
   test.setTimeout(240_000);
   await page.goto('/?seed=1&manual&norender');
   await page.waitForFunction(() => !!(window as any).__game);
@@ -27,7 +28,7 @@ test('Wrack-Einsatz: Rettung wartet auf die Absperrung, Trage und Abschleppen oh
       }
       last.set(o, { x, z, h });
     };
-    let truckPrev: any = null, gone = -1, cordonDoneAt = -1, treatAt = -1;
+    let truckPrev: any = null, gone = -1, cordonDoneAt = -1, treatAt = -1, aidAt = -1;
     for (let i = 0; i < 4400; i++) {
       g.step(0.05);
       const inc = g.rescue.incidents.find((k: any) => k.wreck === wreck);
@@ -35,6 +36,7 @@ test('Wrack-Einsatz: Rettung wartet auf die Absperrung, Trage und Abschleppen oh
       const ph = `${inc.phase}/${inc.copState}/${inc.ambState}/${inc.crew?.phase ?? '-'}`;
       if (ph !== lastPh) { phaseLog.push(`${(i * 0.05).toFixed(1)} ${ph}`); lastPh = ph; }
       if (cordonDoneAt < 0 && inc.cordon?.build.done) cordonDoneAt = i * 0.05;
+      if (aidAt < 0 && inc.cordon?.aid.active) aidAt = i * 0.05;
       if (treatAt < 0 && inc.crew && inc.crew.phase === 'treat') treatAt = i * 0.05;
       const c = inc.crew;
       if (c) {
@@ -57,12 +59,13 @@ test('Wrack-Einsatz: Rettung wartet auf die Absperrung, Trage und Abschleppen oh
         truckPrev = { x: tr.x, z: tr.z };
       }
     }
-    return { gone, cordonDoneAt, treatAt, jumps, maxJ: Object.fromEntries(Object.entries(maxJ).map(([k, v]) => [k, +v.toFixed(2)])), phaseLog };
+    return { gone, cordonDoneAt, treatAt, aidAt, jumps, maxJ: Object.fromEntries(Object.entries(maxJ).map(([k, v]) => [k, +v.toFixed(2)])), phaseLog };
   });
   console.log('EINSATZ', JSON.stringify(out));
   expect(out.gone).toBeGreaterThan(0); // abgeschleppt
   expect(out.jumps).toEqual({}); // keine Sprünge, keine ruckartigen Drehungen
-  expect(out.treatAt).toBeGreaterThanOrEqual(out.cordonDoneAt); // erst Absperrung, dann Sanitäter
+  expect(out.aidAt).toBeGreaterThan(0); // ein Beamter hilft, der andere sperrt ab
+  expect(out.treatAt).toBeGreaterThan(out.aidAt); // dann übernehmen die Sanitäter
   expect(out.cordonDoneAt).toBeGreaterThan(0);
   expect(out.maxJ['haken-max'] - out.maxJ['haken-min']).toBeLessThan(0.5); // Seil bleibt gespannt
 });

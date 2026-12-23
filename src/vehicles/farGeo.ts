@@ -16,9 +16,9 @@ export function farGeometry(src: THREE.BufferGeometry, lift = 0, size = CELL): T
   if (hit) return hit;
   const g = src.index ? src.toNonIndexed() : src, p = g.attributes.position, n = g.attributes.normal, cnt = p.count;
   if (cnt / 3 < MIN_TRIS || !n) { cache.set(src, src); return src; }
-  const ids = new Map<string, number>(), cell = new Int32Array(cnt), sum: number[] = [];
+  const ids = new Map<number, number>(), cell = new Int32Array(cnt), sum: number[] = [];
   for (let i = 0; i < cnt; i++) {
-    const x = p.getX(i), y = p.getY(i), z = p.getZ(i), k = `${Math.round(x / size)},${Math.round(y / size)},${Math.round(z / size)}`;
+    const x = p.getX(i), y = p.getY(i), z = p.getZ(i), k = ((Math.round(x / size) + 4096) * 16384 + Math.round(y / size) + 4096) * 16384 + Math.round(z / size) + 4096;
     let c = ids.get(k);
     if (c === undefined) { c = ids.size; ids.set(k, c); sum.push(0, 0, 0, 0); }
     cell[i] = c; sum[c * 4] += x; sum[c * 4 + 1] += y; sum[c * 4 + 2] += z; sum[c * 4 + 3]++;

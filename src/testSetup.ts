@@ -12,4 +12,4 @@ const read = (file: string) => Uint8Array.from(fs.readFileSync(`src/${file}.bin`
 setFigureData(read('npc/figures'));
 setWeaponData(read('combat/weapons'));
 setTreeData(read('world/trees'));
-for (const file of ['vehicles/cars', 'vehicles/service', 'vehicles/military', 'world/animals', 'world/nature', 'world/street', 'world/park', 'world/furnishing', 'trains/tram', 'trains/zug']) setCarData(read(file));
+for (const file of ['vehicles/cars', 'vehicles/service', 'vehicles/military', 'vehicles/rescueheli', 'world/animals', 'world/nature', 'world/street', 'world/park', 'world/furnishing', 'trains/tram', 'trains/zug']) setCarData(read(file));

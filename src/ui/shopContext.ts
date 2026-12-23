@@ -64,7 +64,7 @@ export function createShopCtx(env: ShopEnv): ShopCtx {
     priceFactor: priceFactor(level()),
     free: env.free,
     ownedCap: ownedCapFor(level()),
-    repair: () => { const v = env.lastDriven(); return !v ? 'none' : v.wrecked ? 'wrecked' : v.hp >= 100 ? 'full' : (v.repair(), 'ok'); },
+    repair: () => { const v = env.lastDriven(); return !v ? 'none' : v.wrecked ? 'wrecked' : v.hp >= 100 && !v.scarred ? 'full' : (v.repair(), 'ok'); },
     loadout: env.loadout,
     gear: env.gear,
     bank: env.bankAction,

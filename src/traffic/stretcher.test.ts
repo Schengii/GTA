@@ -31,12 +31,20 @@ describe('Sanitäter mit Trage', () => {
     // liegt rechts neben dem Wrack, parallel (Füße zum Heck, Kopf nach vorn = +z)
     const patient = { h, x: -2.9, z: -0.9 }; h.group.position.set(patient.x, 0, patient.z); h.group.rotation.y = Math.PI; scene.add(h.group);
     const crew = new StretcherCrew(scene, amb, patient, () => 0, () => [wreck], { x: 0, z: 0 });
-    const doorsBefore = amb.group.children.length;
+    // Türflügel schwingen nach hinten außen, nie durch den Patientenraum
+    for (const k of [0.2, 0.5, 0.8]) {
+      amb.setGate(k); amb.group.updateMatrixWorld(true);
+      for (const g of (amb as unknown as { gates: THREE.Group[] }).gates) expect(new THREE.Box3().setFromObject(g, true).max.z).toBeLessThan(amb.z - amb.spec.length / 2 + 0.12);
+    }
+    amb.setGate(0);
+    const leaf = () => Math.abs((amb as unknown as { gates: THREE.Group[] | null }).gates?.[0].rotation.y ?? 0);
+    let doorsOpen = 0;
     const phases: string[] = [];
     let t = 0, inWreck = 0, onStretcherHigh = false;
     while (t < 120 && !crew.update(0.05)) {
       t += 0.05;
       if (phases.at(-1) !== crew.phase) phases.push(crew.phase);
+      doorsOpen = Math.max(doorsOpen, leaf());
       const st = crew.stretcher.position;
       if (crew.stretcher.visible && segmentHitsBox(st.x, st.z, st.x + 0.01, st.z, wreck, 0.2)) inWreck++;
       for (const m of crew.medics) if (m.group.visible && segmentHitsBox(m.group.position.x, m.group.position.z, m.group.position.x + 0.01, m.group.position.z, wreck, 0.1)) inWreck++;
@@ -49,7 +57,28 @@ describe('Sanitäter mit Trage', () => {
     expect(h.group.visible).toBe(false); // eingeladen
     expect(crew.medics.every((m) => !m.group.visible)).toBe(true); // eingestiegen
     crew.dispose();
-    expect(amb.group.children.length).toBe(doorsBefore - 2); // Flügeltüren wieder entfernt
+    expect(doorsOpen).toBeGreaterThan(1.8); // Hecktüren schwangen auf ...
+    expect(leaf()).toBeCloseTo(0); // ... und sind wieder zu
+    expect(amb.damageLook!.ajar).toBe(false);
     expect(scene.children.filter((o) => o.name === 'stretcher')).toHaveLength(0);
+  });
+
+  it('zwei Opfer: das erste kommt auf den Liegeplatz, die Trage rollt noch einmal hinaus', () => {
+    const scene = new THREE.Scene(), amb = new Vehicle(VEHICLE_SPECS.ambulance, 0, 0, 0); scene.add(amb.group);
+    const lie = (x: number, z: number, r: number, dead = false) => { const h = createHuman({ shirt: 1, pants: 2, skin: 3 }); h.fall(1); h.group.position.set(x, 0, z); h.group.rotation.y = r; scene.add(h.group); return { h, x, z, dead }; };
+    const a = lie(3, -9, 0.4), b = lie(-4, -8, 2.2, true), rest = [b];
+    const crew = new StretcherCrew(scene, amb, a, () => 0, () => [], undefined, { more: () => rest.shift() ?? null });
+    let t = 0, jump = 0, stowed = false; const last = crew.medics.map(() => new THREE.Vector3());
+    while (t < 200 && !crew.update(0.05)) {
+      t += 0.05;
+      crew.medics.forEach((m, k) => { if (m.group.visible && last[k].lengthSq() > 0) jump = Math.max(jump, m.group.position.distanceTo(last[k])); if (m.group.visible) last[k].copy(m.group.position); });
+      if (crew.phase === 'stow') stowed = true;
+      if (crew.current === b && crew.phase === 'treat') { const r = amb.racks[0]; expect(a.h.group.position.x).toBeCloseTo(r[0], 1); expect(a.h.group.position.y).toBeCloseTo(r[1] + amb.group.position.y, 1); } // liegt auf der Bank
+    }
+    expect(stowed).toBe(true);
+    expect(crew.loaded).toEqual([a, b]);
+    expect(t).toBeLessThan(110);
+    expect(jump).toBeLessThan(0.3); // niemand springt
+    expect(a.h.group.visible || b.h.group.visible).toBe(false);
   });
 });

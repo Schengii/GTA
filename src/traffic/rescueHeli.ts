@@ -1,27 +1,42 @@
 import * as THREE from 'three';
 import { withAircraftModels } from '../vehicles/modelLoader';
 import { createHuman, type Human } from '../npc/human';
-import { StretcherCrew, buildStretcher, STRETCHER_LEN, type CrewBox, type CrewPatient } from './stretcher';
+import { carModel } from '../vehicles/carData';
+import { gear } from './emsGear';
+import { BODY_LEN, HANDLE, SLOTS, StretcherCrew, buildStretcher, medicLook, type CrewBox, type CrewPatient } from './stretcher';
 
 /**
  * Rettungshubschrauber: fliegt aus der Ferne an, schwebt über dem Landeplatz, bis die Polizei ihn abgesperrt hat, landet,
  * die Besatzung holt den Schwerverletzten mit der Trage vom Unfallort, lädt ihn über die Hecktüren ein (`StretcherCrew`),
- * hebt ab und fliegt zum Krankenhaus.
+ * hebt ab und fliegt zum Krankenhaus. Auf dem Dach schiebt die Besatzung die Trage in das Aufzughaus (`LIFT`).
+ * Modell mit Türschalen am Heck, Kabine und Pilot: `rescueHeliModel` in `vehicles/aircraftModels.ts`.
  */
 export type HeliPhase = 'approach' | 'hold' | 'land' | 'load' | 'lift' | 'away' | 'hover' | 'pad' | 'unload' | 'rise' | 'leave' | 'done';
 /** Landeplatz auf dem Dach des Krankenhauses (Mitte und Höhe der Landefläche). */
 export interface RoofPad { x: number; z: number; y: number }
 
 const CRUISE = 48, LAND_RATE = 3.2, ROTOR_FULL = 42, ROTOR_IDLE = 16;
-const redMat = new THREE.MeshBasicMaterial({ color: 0x400000 }), blueMat = new THREE.MeshBasicMaterial({ color: 0x000a40 });
+const beaconMat = new THREE.MeshBasicMaterial({ color: 0x400000 }), strobeMat = new THREE.MeshBasicMaterial({ color: 0x55585c }), blueMat = new THREE.MeshBasicMaterial({ color: 0x000a40 });
+/** Auf dem Dach steht die Nase nach Osten: Das Heck zeigt zum Aufzughaus. */
+const PAD_HEADING = Math.PI / 2;
+/** Aufzughaus auf dem Krankenhausdach (`addHospital` in `world/civic.ts`): Mitte der Öffnung (Ostseite) und Tiefe, ab Mitte der Landefläche. */
+export const LIFT = { x: -14.2, z: 5.5, depth: 3 };
+/** Ablauf der Übergabe (s): Türen, Trage heraus, Tempo der Trage (m/s), Ende. */
+const UNLOAD = { doors: 1.3, out: 2.6, pull: 1.7, speed: 1.9, shut: 7.2, end: 12.5 };
+const smooth = (t: number) => { const u = Math.max(0, Math.min(1, t)); return u * u * (3 - 2 * u); };
 const angDiff = (a: number, b: number) => Math.atan2(Math.sin(a - b), Math.cos(a - b));
 
 export class RescueHeli {
   readonly group = new THREE.Group();
   phase: HeliPhase = 'approach';
   x: number; z: number; y: number; heading: number;
-  /** Zum `StretcherCrew`: Heck der Kabine für die Türen (Kabinenlänge/-breite). */
-  readonly spec = { length: 4.3, width: 2.0 };
+  /** Zum `StretcherCrew`: Kabine zwischen Nasenansatz und Türschalen (Länge/Breite) und Türöffnung. */
+  readonly spec = { length: 4.74, width: 1.9 };
+  get gateSpec() { return carModel('Rettungshubschrauber')?.gate; }
+  private gate = 0;
+  private swing: ((k: number) => void) | null = null;
+  /** Türschalen am Heck: 0 zu, 1 offen. */
+  setGate(k: number) { this.gate = k; this.swing?.(k); }
   crew: StretcherCrew | null = null;
   private rotor: THREE.Object3D | null = null;
   private tail: THREE.Object3D | null = null;
@@ -36,8 +51,10 @@ export class RescueHeli {
   private exit: { x: number; z: number };
   /** Dachlandeplatz des Krankenhauses: dort wird der Patient übergeben, bevor der Hubschrauber abfliegt. */
   private pad: RoofPad | null;
-  /** Trage mit Patient, die auf dem Dach aus dem Heck rollt (nur während `unload`). */
-  private roofBed: THREE.Group | null = null;
+  /** Trage mit Patient, die auf dem Dach aus dem Heck rollt (nur während `unload`), ihr Weg und ihre Richtung (Kopfende). */
+  private roofBed: ReturnType<typeof buildStretcher> | null = null;
+  private roofPath: { x: number; z: number }[] = [];
+  private bedH = 0;
   private roofMedics: Human[] = [];
 
   constructor(private scene: THREE.Scene, private lz: { x: number; z: number }, from: { x: number; z: number }, private ground: (x: number, z: number) => number,
@@ -50,12 +67,14 @@ export class RescueHeli {
     this.pad = hospital;
     this.exit = hospital ?? { x: lz.x - ux * 900, z: lz.z - uz * 900 };
     withAircraftModels((m) => {
-      const model = m.heliModel(0xd8261c, 0xffffff, 0xf2f2f2);
+      const model = m.rescueHeliModel();
       this.group.add(model.group);
-      this.rotor = model.rotor; this.tail = model.tail;
+      this.rotor = model.rotor; this.tail = model.tail; this.swing = model.setGate; model.setGate(this.gate);
     });
-    const mk = (m: THREE.Material, x: number) => { const b = new THREE.Mesh(new THREE.BoxGeometry(0.4, 0.14, 0.3), m); b.position.set(x, 2.78, 0.3); return b; };
-    this.group.add(mk(redMat, -0.5), mk(blueMat, 0.5));
+    // Rote Zusammenstoßlichter oben und unten, weiße Blitzer an Leitwerk und Kufen, Blaulicht vorn unter der Kanzel
+    for (const [mat, r, x, y, z] of [[beaconMat, 0.09, 0, 2.95, -1.55], [beaconMat, 0.08, 0, 0.53, -0.4], [strobeMat, 0.07, 0, 4.27, -7.57], [strobeMat, 0.05, 1.16, 0.12, -1.8], [strobeMat, 0.05, -1.16, 0.12, -1.8], [blueMat, 0.07, 0.3, 0.63, 2.55], [blueMat, 0.07, -0.3, 0.63, 2.55]] as const) {
+      const b = new THREE.Mesh(new THREE.SphereGeometry(r, 10, 7), mat); b.position.set(x, y, z); this.group.add(b);
+    }
     this.place();
     scene.add(this.group);
   }
@@ -99,8 +118,10 @@ export class RescueHeli {
     this.t += dt; this.flash += dt;
     this.rotor && (this.rotor.rotation.y += dt * this.rotorSpeed);
     this.tail && (this.tail.rotation.x += dt * this.rotorSpeed * 1.4);
-    const on = Math.sin(this.flash * 12) > 0;
-    redMat.color.setHex(on ? 0xff3020 : 0x300606); blueMat.color.setHex(on ? 0x050a30 : 0x3a6bff);
+    const f = this.flash % 1.1; // Doppelblitz
+    beaconMat.color.setHex(this.flash % 1 < 0.45 ? 0xff3020 : 0x4a0a08);
+    strobeMat.color.setHex(f < 0.06 || (f > 0.16 && f < 0.22) ? 0xffffff : 0x55585c);
+    blueMat.color.setHex(Math.sin(this.flash * 12) > 0 ? 0x3a6bff : 0x050a30);
     switch (this.phase) {
       case 'approach': {
         const dx = this.hover.x - this.x, dz = this.hover.z - this.z, d = Math.hypot(dx, dz);
@@ -125,7 +146,7 @@ export class RescueHeli {
         void k;
         if (this.y - this.lzY < 0.03) {
           this.y = this.lzY; this.rotorSpeed = ROTOR_IDLE; this.phase = 'load'; this.t = 0;
-          this.crew = new StretcherCrew(this.scene, this as never, this.patient, this.ground, this.obstacles, this.scene_, {});
+          this.crew = new StretcherCrew(this.scene, this, this.patient, this.ground, this.obstacles, this.scene_, {});
         }
         break;
       }
@@ -152,9 +173,9 @@ export class RescueHeli {
       }
       case 'hover': { // über dem Dach: ausrichten und sinken
         const pad = this.pad!;
-        this.turn(this.approachHeading, dt, 0.8);
+        this.turn(PAD_HEADING, dt, 0.8);
         this.fly(pad.x, pad.z, pad.y + 6, 5, dt);
-        if (Math.hypot(pad.x - this.x, pad.z - this.z) < 0.5 && this.y - pad.y < 7) { this.phase = 'pad'; this.t = 0; }
+        if (Math.hypot(pad.x - this.x, pad.z - this.z) < 0.5 && this.y - pad.y < 7 && Math.abs(angDiff(PAD_HEADING, this.heading)) < 0.05) { this.phase = 'pad'; this.t = 0; }
         break;
       }
       case 'pad': {
@@ -166,8 +187,8 @@ export class RescueHeli {
       }
       case 'unload': { // Patient wird übergeben, Rotor im Leerlauf
         this.rotorSpeed += (ROTOR_IDLE - this.rotorSpeed) * Math.min(1, dt);
-        this.moveBed();
-        if (this.t > 9) { this.dropBed(); this.phase = 'rise'; this.t = 0; this.rotorSpeed = ROTOR_FULL; }
+        this.moveBed(dt);
+        if (this.t > UNLOAD.end) { this.dropBed(); this.phase = 'rise'; this.t = 0; this.rotorSpeed = ROTOR_FULL; }
         break;
       }
       case 'rise': {
@@ -195,36 +216,63 @@ export class RescueHeli {
     const d = this.spec.length / 2 + back, s = Math.sin(this.heading), c = Math.cos(this.heading);
     return { x: this.x - s * d, z: this.z - c * d };
   }
+  /** Dachhöhe: Die Landefläche (12 x 12 m) liegt 11 cm über dem Dach. */
+  private roofY(x: number, z: number) { const p = this.pad!, d = Math.max(Math.abs(x - p.x), Math.abs(z - p.z)) - 6; return p.y - 0.11 * Math.max(0, Math.min(1, d / 0.5)); }
   private startUnload() {
-    const bed = buildStretcher();
-    // Patient unter einer Decke: liegt auf der Matratze (Gruppe `top` hängt mit an der Liegehöhe)
-    const body = new THREE.Mesh(new THREE.BoxGeometry(0.5, 0.2, 1.45), new THREE.MeshLambertMaterial({ color: 0xe8e8e8 }));
-    body.position.set(0, 0.2, -0.12);
-    bed.userData.top.add(body);
-    this.roofBed = bed; this.scene.add(bed);
-    const look = { shirt: 0xe0401c, pants: 0x222833, skin: 0xe0b48c, scale: 1.08, top: 6 as const, accent: 0xd8e2e2 };
-    this.roofMedics = [createHuman(look), createHuman({ ...look, skin: 0xc49068, hairStyle: 2, hair: 0x2a1c12 })];
+    const pad = this.pad!, bed = buildStretcher(), body = createHuman({ shirt: 0x6a7a9a, pants: 0x3a3a44, skin: 0xe0b48c, scale: 1.1, top: 2, accent: 0xe8e8e8 }), belts = gear('Trage-Gurte');
+    // Patient liegt zugedeckt und angegurtet auf der Matratze (`top` hängt an der Liegehöhe)
+    body.fall(1); body.rest(1); body.animate(0, 0);
+    body.group.position.set(0, 0.1, -(BODY_LEN / 2 - 0.02)); body.group.rotation.y = Math.PI;
+    belts.rotation.y = Math.PI; belts.position.set(0, -0.1, 0.075 - 1);
+    body.group.add(belts);
+    bed.userData.top.add(body.group);
+    this.roofBed = bed; this.bedH = this.heading; this.scene.add(bed);
+    this.roofMedics = [createHuman(medicLook(0)), createHuman(medicLook(1))];
     for (const m of this.roofMedics) this.scene.add(m.group);
-    this.moveBed();
+    const lift = { x: pad.x + LIFT.x, z: pad.z + LIFT.z };
+    this.roofPath = [this.rear(-SLOTS[0]), this.rear(2.3), { x: lift.x + 3, z: lift.z }, { x: lift.x - LIFT.depth / 2, z: lift.z }];
+    this.moveBed(0);
   }
-  /** Die Trage rollt in 4 s vom Heck 5 m über das Dach zur Tür und bleibt dort stehen. */
-  private moveBed() {
-    const bed = this.roofBed, pad = this.pad;
-    if (!bed || !pad) return;
-    const k = Math.min(1, this.t / 4), e = k * k * (3 - 2 * k), p = this.rear(0.4 + e * 5);
-    bed.position.set(p.x, pad.y, p.z);
-    bed.rotation.y = this.heading;
-    const moving = k < 1, hx = Math.sin(this.heading), hz = Math.cos(this.heading);
-    this.roofMedics.forEach((m, i) => { // einer am Kopfende (zur Kabine), einer am Fußende (voran)
-      const d = (STRETCHER_LEN / 2 + 0.45) * (i === 0 ? 1 : -1), x = p.x + hx * d, z = p.z + hz * d;
-      m.group.position.set(x, pad.y, z);
-      m.group.rotation.y = this.heading + Math.PI; // beide schauen in Fahrtrichtung (vom Heck weg)
-      m.grip(1); m.crouch(0); m.animate(moving ? 1.5 : 0, 1 / 60);
+  /** Weg der Trage nach `s` Metern: Punkt und Fahrtrichtung. */
+  private along(s: number) {
+    const p = this.roofPath;
+    for (let i = 1; i < p.length; i++) {
+      const a = p[i - 1], b = p[i], d = Math.hypot(b.x - a.x, b.z - a.z);
+      if (s <= d || i === p.length - 1) { const k = Math.min(1, s / d); return { x: a.x + (b.x - a.x) * k, z: a.z + (b.z - a.z) * k, h: Math.atan2(b.x - a.x, b.z - a.z), end: s >= d }; }
+      s -= d;
+    }
+    return { ...p[0], h: this.heading + Math.PI, end: true };
+  }
+  /** Besatzung kommt zum Heck, öffnet die Türschalen, zieht die Trage heraus und schiebt sie in das Aufzughaus. */
+  private moveBed(dt: number) {
+    const bed = this.roofBed, t = this.t, U = UNLOAD;
+    if (!bed) return;
+    this.setGate(smooth((t - U.doors + 0.9) / 1.1) * (1 - smooth((t - U.shut) / 1.1)));
+    const first = SLOTS[0] + 2.3, pull = smooth((t - U.doors - 0.4) / U.pull), rolled = Math.max(0, t - U.out - U.pull * 0.4), s = first * pull + Math.max(0, rolled - 0.6) * U.speed, p = this.along(s);
+    const inside = smooth((SLOTS[0] - s + 1) / 1.5), g = this.gateSpec, y = this.roofY(p.x, p.z);
+    this.bedH += Math.sign(angDiff(p.h + Math.PI, this.bedH)) * Math.min(Math.abs(angDiff(p.h + Math.PI, this.bedH)), 1.5 * dt); // Fußende voran
+    bed.position.set(p.x, y + ((g?.y0 ?? 0.7) + 0.045) * inside, p.z);
+    bed.rotation.y = this.bedH;
+    bed.userData.setLift(1 - inside);
+    const moving = pull > 0 && !p.end, hx = Math.sin(this.bedH), hz = Math.cos(this.bedH);
+    this.roofMedics.forEach((m, i) => { // 1 zieht am Fußende, 0 schiebt am Kopfende
+      const d = i ? -(HANDLE + 0.27) : HANDLE + 0.4, side = i ? -1 : 1, wait = this.rear(1.3), c = Math.cos(this.heading), sn = Math.sin(this.heading);
+      const grip = { x: p.x + hx * d, z: p.z + hz * d }, spot = { x: wait.x + c * side * 0.85, z: wait.z - sn * side * 0.85 };
+      const start = this.rear(-2.6), from = { x: start.x + c * side * 1.5, z: start.z - sn * side * 1.5 }, bend = { x: wait.x + c * side * 1.5, z: wait.z - sn * side * 1.5 };
+      const on = i ? smooth((t - U.doors) / 0.6) : smooth((s - first + 1) / 1.2); // an den Griff treten
+      const w = Math.min(1, t / (U.doors - 0.1)), a = w < 0.75 ? from : bend, b = w < 0.75 ? bend : spot, k = w < 0.75 ? w / 0.75 : (w - 0.75) / 0.25;
+      const x0 = a.x + (b.x - a.x) * k, z0 = a.z + (b.z - a.z) * k, x = x0 + (grip.x - x0) * on, z = z0 + (grip.z - z0) * on;
+      const v = dt > 0 ? Math.hypot(x - m.group.position.x, z - m.group.position.z) / dt : 0, walk = w < 1 ? Math.atan2(b.x - a.x, b.z - a.z) : this.heading;
+      const face = on > 0.5 ? (i && s < first * 0.98 ? this.heading : this.bedH + Math.PI) : walk, turn = angDiff(face, m.group.rotation.y);
+      m.group.position.set(x, this.roofY(x, z), z);
+      m.group.rotation.y = dt > 0 ? m.group.rotation.y + Math.sign(turn) * Math.min(Math.abs(turn), 5 * dt) : walk;
+      m.grip(on > 0.5 ? 1 : 0, i && s >= first * 0.98 ? -1 : 1);
+      m.animate(moving || v > 0.3 ? Math.min(3, v) : 0, dt);
     });
   }
   private dropBed() {
     if (!this.roofBed) return;
-    this.scene.remove(this.roofBed); this.roofBed = null;
+    this.scene.remove(this.roofBed); this.roofBed = null; this.setGate(0);
     for (const m of this.roofMedics) this.scene.remove(m.group);
     this.roofMedics = [];
   }

@@ -6,6 +6,8 @@
 import * as THREE from 'three';
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 import { LOOKS } from '../npc/driverLook';
+import { carModel } from './carData';
+import type { BodyDamage, Hole } from './bodyDamage';
 
 /** Ausschnitt von `Vehicle`, den die Darstellung braucht. */
 export interface DetailCar {
@@ -15,11 +17,16 @@ export interface DetailCar {
   x: number; z: number; steer: number;
   spec: { name: string; style?: string; kind?: string; hiddenBeacon?: boolean };
   group: THREE.Object3D;
+  /** Schadensbild mit Einschüssen (`bodyDamage.ts`) und Frage nach fehlenden Bauteilen. */
+  damageLook?: BodyDamage | null; lacks?(part: string): boolean;
+  /** Nahe Fassung (sonst liegt der Kasten des Kennzeichens etwas weiter außen). */
+  isFine?: boolean;
 }
 export interface Look { shirt: number; skin: number; hair: number }
 
-export const DRIVER_REACH = 60, PLATE_REACH = 34;
+export const DRIVER_REACH = 60, PLATE_REACH = 34, HOLE_REACH = 45;
 const MAX_PEOPLE = 48, MAX_PLATES = 48;
+export const MAX_SHOWN_HOLES = 160;
 const SHIRTS = [0x3a5a8a, 0x8a2f2f, 0xd8d4c8, 0x2f6a4a, 0x2b2d33, 0xb58a3a, 0x6a4a7a, 0x5a6670, 0xc9763a, 0x1f3a55];
 const SKINS = [0xf0c8a0, 0xe0b48c, 0xc68e62, 0x8d5a38, 0x5c3a26], HAIRS = [0x2a1c12, 0x0f0d0c, 0x6a4526, 0xb88a4a, 0x8a8a88, 0x7a2f1a];
 const pick = (a: readonly number[], h: number) => a[Math.floor(h) % a.length];
@@ -89,6 +96,20 @@ function sitterGeometry() {
   return g;
 }
 
+/** Einschuss aus Blender (`scripts/blender/autoteile.py`): ein Netz mit Farbe je Punkt, Ebene z = 0, außen +z. */
+function holeGeometry(name: string): THREE.BufferGeometry {
+  const model = carModel(name);
+  if (!model) return new THREE.CircleGeometry(0.015, 8).setAttribute('color', new THREE.BufferAttribute(new Float32Array(10 * 3), 3));
+  const list = model.parts.map((p) => {
+    const g = p.g.clone(), n = g.attributes.position.count, c = new THREE.Color(typeof p.mat === 'number' ? p.mat : 0x101214), a = new Float32Array(n * 3);
+    for (let i = 0; i < n; i++) c.toArray(a, i * 3);
+    return g.setAttribute('color', new THREE.BufferAttribute(a, 3));
+  });
+  const g = mergeGeometries(list)!;
+  list.forEach((p) => p.dispose());
+  return g;
+}
+
 function glyphTexture(): THREE.Texture | null {
   if (typeof document === 'undefined') return null;
   const n = GLYPHS.length, c = document.createElement('canvas');
@@ -104,6 +125,8 @@ function glyphTexture(): THREE.Texture | null {
 
 export class CarDetail {
   private people: THREE.InstancedMesh;
+  private metal: THREE.InstancedMesh; private glass: THREE.InstancedMesh;
+  private n = new THREE.Vector3(); private z = new THREE.Vector3(0, 0, 1); private q2 = new THREE.Quaternion();
   private plates: THREE.InstancedMesh;
   private hair: THREE.InstancedBufferAttribute; private skin: THREE.InstancedBufferAttribute;
   private chars: THREE.InstancedBufferAttribute; private chars2: THREE.InstancedBufferAttribute;
@@ -143,7 +166,10 @@ export class CarDetail {
     };
     pm.customProgramCacheKey = () => 'gta-plates';
     this.plates = new THREE.InstancedMesh(pg, pm, MAX_PLATES);
-    for (const m of [this.people, this.plates]) {
+    const hm = new THREE.MeshLambertMaterial({ vertexColors: true, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -2 });
+    this.metal = new THREE.InstancedMesh(holeGeometry('Einschuss'), hm, MAX_SHOWN_HOLES);
+    this.glass = new THREE.InstancedMesh(holeGeometry('Einschuss-Glas'), hm, MAX_SHOWN_HOLES);
+    for (const m of [this.people, this.plates, this.metal, this.glass]) {
       m.count = 0; m.frustumCulled = false; m.castShadow = false; m.instanceMatrix.setUsage(THREE.DynamicDrawUsage); // höchstens 48 Instanzen nahe der Kamera
       m.visible = false;
       scene.add(m);
@@ -151,7 +177,26 @@ export class CarDetail {
     this.people.setColorAt(0, this.c); // legt die Farbtabelle an, bevor der Shader übersetzt wird
   }
 
-  get counts() { return { people: this.people.count, plates: this.plates.count }; }
+  get counts() { return { people: this.people.count, plates: this.plates.count, holes: this.metal.count + this.glass.count }; }
+
+  /** Einschüsse der Wagen nahe der Kamera, auf dem (verbeulten) Blech ausgerichtet. */
+  private drawHoles(cars: readonly DetailCar[], cam: { x: number; z: number }) {
+    let a = 0, b = 0;
+    for (const c of cars) {
+      const look = c.damageLook;
+      if (!look?.holes.length || c.wrecked || !c.group.visible || Math.hypot(c.x - cam.x, c.z - cam.z) > HOLE_REACH) continue;
+      c.group.updateMatrixWorld();
+      for (const h of look.visibleHoles() as Hole[]) {
+        if (h.glass ? b >= MAX_SHOWN_HOLES : a >= MAX_SHOWN_HOLES) continue;
+        look.place(h, this.p, this.n);
+        this.q.setFromUnitVectors(this.z, this.n).multiply(this.q2.setFromAxisAngle(this.z, h.spin));
+        this.p.addScaledVector(this.n, 0.002);
+        this.m.multiplyMatrices(c.group.matrixWorld, this.l.compose(this.p, this.q, this.s.setScalar(0.65 + (h.spin % 1) * 0.3)));
+        if (h.glass) this.glass.setMatrixAt(b++, this.m); else this.metal.setMatrixAt(a++, this.m);
+      }
+    }
+    for (const [m, k] of [[this.metal, a], [this.glass, b]] as const) { m.count = k; m.visible = k > 0; if (k) m.instanceMatrix.needsUpdate = true; }
+  }
 
   private textOf(c: DetailCar) {
     let t = this.texts.get(c);
@@ -177,13 +222,18 @@ export class CarDetail {
       }
       if (d < PLATE_REACH) for (const pl of c.plates) {
         if (k >= MAX_PLATES) break;
-        this.l.compose(this.p.set(0, pl.y, pl.z), this.q.setFromEuler(this.e.set(0, pl.rear ? Math.PI : 0, 0)), this.s.setScalar(1));
+        if (c.lacks?.(pl.rear ? 'bumperR' : 'bumperF')) continue; // mit dem Stoßfänger abgefallen
+        this.p.set(0, pl.y, pl.z); this.n.set(0, 0, pl.rear ? -1 : 1);
+        if (c.isFine === false) this.p.z += this.n.z * 0.016;
+        if (c.damageLook?.dents.length) { c.damageLook.place({ x: 0, y: pl.y, z: pl.z, nx: 0, ny: 0, nz: this.n.z }, this.p, this.n); this.n.y = 0; this.n.normalize(); this.p.addScaledVector(this.n, 0.03); } // sitzt auf dem verbeulten Stoßfänger
+        this.l.compose(this.p, this.q.setFromEuler(this.e.set(0, Math.atan2(this.n.x, this.n.z), 0)), this.s.setScalar(1));
         this.plates.setMatrixAt(k, this.m.multiplyMatrices(c.group.matrixWorld, this.l));
         const t = this.textOf(c);
         for (let i = 0; i < 4; i++) { this.chars.array[k * 4 + i] = t[i]; this.chars2.array[k * 4 + i] = t[i + 4]; }
         k++;
       }
     }
+    this.drawHoles(cars, cam);
     this.people.count = n; this.people.visible = n > 0; this.plates.count = k; this.plates.visible = k > 0;
     if (n) { this.people.instanceMatrix.needsUpdate = this.people.instanceColor!.needsUpdate = this.skin.needsUpdate = this.hair.needsUpdate = true; }
     if (k) { this.plates.instanceMatrix.needsUpdate = this.chars.needsUpdate = this.chars2.needsUpdate = true; }

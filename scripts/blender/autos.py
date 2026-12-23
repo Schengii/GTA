@@ -4,10 +4,12 @@ Aufruf:  blender -b -P scripts/blender/autos.py
 Alle Maße wie im Spiel: Meter, y nach oben, Fahrtrichtung +z (Blender: x, -z, y).
 Die Eckmaße (Kabine, Achsen) folgen `carShape` in vehicles/carBody.ts, damit Tür, Sitz und Räder passen.
 """
+import contextlib
 import json
 import math
 import os
 import struct
+import sys
 
 import bpy
 from mathutils import Matrix, Vector
@@ -196,10 +198,25 @@ class Car:
         self.nose, self.tail = self.t - self.drop, self.t - (0.03 if sporty else 0.02)
         self.bow = 0.22
         self.hwe = self.half_w(self.fz)
+        # Vordertür: hinter dem Radlauf, bis zur B-Säule
+        mid = (self.zrf + self.zrr) / 2 + (self.zrf - self.zrr) * 0.08
+        self.d1 = min(self.zwf - 0.1, self.axles[0] - ARCH - 0.06)
+        self.d0 = self.d1 - (min(1.05, self.d1 - self.zopen - 0.12) if self.cabrio else clamp(self.d1 - mid, 0.8, 1.3))
+        self.has_trunk = not steep and kind != 'pickup'
         self.skins = {}
+        self.part = ''
 
-    def on(self, mat):
-        return self.skins.setdefault(mat, Skin())
+    def on(self, mat, part=None):
+        """Haut je Material und Bauteil. Bauteile (`headL`, `doorR`, …; L = +x) kann das Spiel einzeln entfernen. Zusatz am Namen:
+        `+` Feinheit (nur nah), `!` Rest, der erst nach dem Verlust erscheint, `~` nur in der Fernfassung."""
+        part = self.part if part is None else part
+        return self.skins.setdefault(f'{mat}@{part}' if part else mat, Skin())
+
+    @contextlib.contextmanager
+    def of(self, part):
+        old, self.part = self.part, part
+        yield
+        self.part = old
 
     # ---------- Flächenfunktionen ----------
 
@@ -246,14 +263,22 @@ class Car:
         u = min(1.0, abs(x) / self.hwe)
         return self.bow * (0.55 * u * u + 0.45 * u ** 5)
 
+    @staticmethod
+    def keep(z, limit, room=0.14, soft=0.06):
+        """Weich begrenzen: Ecken von Bug und Heck bleiben vor dem Radlauf, sonst staucht sich der Kotflügel zu einer Stufe."""
+        d = z - limit - room
+        return z if d > soft else limit + room + (soft * math.exp((d - soft) / (2 * soft)) if d < soft else d)
+
     def front_z(self, x, y):
         k = (y - self.b) / (self.nose - self.b)
         s = self.slope
-        return self.fz + curve([(0, -0.09), (0.1, -0.005), (0.24, 0.028), (0.4, 0.034), (0.47, 0.006), (0.58, 0.012), (0.8, -0.35 * s), (1, -s - 0.025)], k) - self.bow_at(x)
+        z = self.fz + curve([(0, -0.09), (0.1, -0.005), (0.24, 0.028), (0.4, 0.034), (0.47, 0.006), (0.58, 0.012), (0.8, -0.35 * s), (1, -s - 0.025)], k) - self.bow_at(x)
+        return self.keep(z, self.axles[0] + ARCH + 0.07)
 
     def rear_z(self, x, y):
         k = (y - self.b) / (self.tail - self.b)
-        return -self.fz - curve([(0, -0.08), (0.1, -0.008), (0.24, 0.028), (0.38, 0.034), (0.46, 0.006), (0.6, 0.01), (0.86, -0.004), (1, -0.05)], k) + self.bow_at(x) * 0.8
+        z = -self.fz - curve([(0, -0.08), (0.1, -0.008), (0.24, 0.028), (0.38, 0.034), (0.46, 0.006), (0.6, 0.01), (0.86, -0.004), (1, -0.05)], k) + self.bow_at(x) * 0.8
+        return -self.keep(-z, -self.axles[-1] + ARCH + 0.07)
 
     # ---------- Karosseriehaut ----------
 
@@ -261,14 +286,15 @@ class Car:
     US = [-1, -0.92, -0.78, -0.52, -0.26, 0, 0.26, 0.52, 0.78, 0.92, 1]
 
     def skin(self):
-        paint = self.on('paint')
         a_f, a_r = self.axles[0], self.axles[-1]
         z0f, z0r = a_f + ARCH + 0.07, a_r - ARCH - 0.07
-        zs = set()
+        arch = set()
         for a in self.axles:
-            zs.update(a + ARCH * math.cos(k / 10 * math.pi) for k in range(11))
-            zs.update((a + ARCH + 0.07, a - ARCH - 0.07, a + ARCH + 0.03, a - ARCH - 0.03))
-        for z in (self.zwf, self.zopen, self.zwf + 0.12, self.zopen - 0.1, -0.67, -0.33, 0.0, 0.33, 0.67) + ((-2.0, -1.5, -1.1, 1.1, 1.5, 2.0) if self.L > 5.5 else ()):
+            arch.update(a + ARCH * math.cos(k / 10 * math.pi) for k in range(11))
+            arch.update((a + ARCH + 0.07, a - ARCH - 0.07, a + ARCH + 0.03, a - ARCH - 0.03))
+        zs = {self.d0, self.d1} | {z for z in arch if min(abs(z - self.d0), abs(z - self.d1)) > 0.012}
+        wish = [self.zwf, self.zopen, self.zwf + 0.12, self.zopen - 0.1] + [i * 0.22 for i in range(-13, 14)]
+        for z in wish:
             if z0r + 0.04 < z < z0f - 0.04 and all(abs(q - z) > 0.05 for q in zs):
                 zs.add(z)
         cols = [(z, 0, 0.0) for z in sorted(zs)]
@@ -287,7 +313,16 @@ class Car:
         def face_y(col, default):
             return self.nose if col[1] > 0 else self.tail if col[1] < 0 else default
 
+        self.at, self.cols = at, cols
         self.col_z = [c[0] for c in cols if c[1] == 0]
+
+        def panels(rows, out, part):
+            """Wie `grid`, aber jede Fläche kommt zu ihrem Blechteil: part(Reihe, Spalte)."""
+            for j in range(1, len(rows)):
+                for i in range(1, len(rows[j])):
+                    self.on('paint', part(j, i)).face([rows[j - 1][i - 1], rows[j - 1][i], rows[j][i], rows[j][i - 1]], out)
+
+        bump = self.FR.index(0.45)  # Oberkante der Stoßfänger
         for sx in (-1, 1):
             rows = []
             for i, f in enumerate(self.FR):
@@ -305,10 +340,19 @@ class Car:
                     y = lerp(self.belt_y(z), self.edge_y(z), math.sin(k * math.pi / 2))
                     row.append(at(col, sx * lerp(x0, x1, 1 - math.cos(k * math.pi / 2)), y, face_y(col, 0)))
                 rows.append(row)
-            paint.grid(rows, (sx, 0.45, 0))
+
+            def part(j, i):
+                a, b = cols[i - 1], cols[i]
+                if (a[1] < 0 or b[1] > 0) and j <= bump:
+                    return 'bumperF' if b[1] > 0 else 'bumperR'
+                if j > self.DOOR_ROW and a[0] >= self.d0 - 1e-6 and b[0] <= self.d1 + 1e-6 and a[1] == b[1] == 0:
+                    return 'doorL' if sx > 0 else 'doorR'
+                return ''
+            panels(rows, (sx, 0.45, 0), part)
         lid_row = lambda col: [at(col, u * self.inner(col[0]), self.top_y(u * self.inner(col[0]), col[0]), face_y(col, 0)) for u in self.US]
-        paint.grid([lid_row(c) for c in cols if c[0] >= self.zwf - 0.01], (0, 1, 0))
-        paint.grid([lid_row(c) for c in cols if c[0] <= self.zopen + 0.01], (0, 1, 0))
+        lid = lambda name: lambda j, i: name if 1 < i < len(self.US) - 1 else ''
+        panels([lid_row(c) for c in cols if c[0] >= self.zwf - 0.01], (0, 1, 0), lid('hood'))
+        panels([lid_row(c) for c in cols if c[0] <= self.zopen + 0.01], (0, 1, 0), lid('trunk' if self.has_trunk else ''))
         for e in (1, -1):
             col = cols[-1 if e > 0 else 0]
             rows = []
@@ -321,7 +365,7 @@ class Car:
             x = lerp(x0, x1, 1 - math.cos(math.pi / 4))
             rows.append([at(col, u * x, y, self.nose if e > 0 else self.tail) for u in self.US])
             rows.append(lid_row(col))
-            paint.grid(rows, (0, 0.25, e))
+            panels(rows, (0, 0.25, e), lambda j, i: '' if j > bump else 'bumperF' if e > 0 else 'bumperR')
         # Radkästen und Unterseite
         liner = self.on(SEAM)
         for a in self.axles:
@@ -340,8 +384,45 @@ class Car:
                     liner.face([back[k - 1], back[k], (sx * self.W * 0.27, HUB, a)], (sx, 0, 0))
                 lip = [(p[0] + sx * 0.004, p[1], p[2]) for p in rim(0, ARCH + 0.012)]
                 self.on(TRIM).tube(lip, 0.016, seg=4, squash=(0.7, 1.0))
+                # Bremssattel hinter den Speichen (dreht nicht mit)
+                cx = sx * (self.W / 2 - 0.115)
+                self.on(0xb02020 if self.face.get('sporty') else 0x7a7f86, '+').rbox((0.05, 0.13, 0.07), (cx, HUB + 0.05, a - math.copysign(0.115, a)), 0.012)
         w = self.W * 0.42
-        paint.face([(-w, self.b, -self.L * 0.44), (w, self.b, -self.L * 0.44), (w, self.b, self.L * 0.44), (-w, self.b, self.L * 0.44)], (0, -1, 0))
+        self.on('paint').face([(-w, self.b, -self.L * 0.44), (w, self.b, -self.L * 0.44), (w, self.b, self.L * 0.44), (-w, self.b, self.L * 0.44)], (0, -1, 0))
+        self.door_frames()
+
+    DOOR_ROW = 2  # Türblech beginnt über dem Schweller (Reihe in FR)
+
+    def door_frames(self):
+        """Türdicke mit Innenverkleidung und die Öffnung dahinter (Schweller, Pfosten, Scharniere)."""
+        xi = self.W / 2 - 0.19
+        for sx in (-1, 1):
+            name = 'doorL' if sx > 0 else 'doorR'
+            fs = self.FR[self.DOOR_ROW:]
+
+            def edge(z, shift=0.0):
+                ys = [max(lerp(self.b, self.belt_y(z), f), self.low_y(z) + 0.003 * (i + self.DOOR_ROW)) for i, f in enumerate(fs)] + [self.edge_y(z)]
+                xs = [self.side_x(y, z) for y in ys[:-1]] + [self.inner(z)]
+                return [(sx * (x - shift), y, z) for x, y in zip(xs, ys)]
+            for z, n in ((self.d0, -1), (self.d1, 1)):
+                e = edge(z)
+                for mat, part, out in ((0x3a3d42, name, n), (0x24272b, name + '!', -n)):  # Türkante und gegenüber der Pfosten
+                    self.on(mat, part).grid([[p, (sx * xi, p[1], z)] for p in e], (0, 0, out))
+            ya, yb = edge(self.d0)[0], edge(self.d1)[0]
+            zs = [z for z in self.col_z if self.d0 - 1e-6 <= z <= self.d1 + 1e-6]
+            low = [edge(z)[0] for z in zs]
+            self.on(0x3a3d42, name).grid([low, [(sx * xi, p[1], p[2]) for p in low]], (0, -1, 0))
+            self.on(0x24272b, name + '!').grid([low, [(sx * xi, p[1], p[2]) for p in low]], (0, 1, 0))
+            for y in (ya[1] + 0.12, yb[1] + 0.33):
+                self.on(CHROME, name + '!').rbox((0.05, 0.07, 0.04), (sx * (xi + 0.07), y, self.d1 - 0.02), 0.01)
+            # Verkleidung mit Armlehne, Griff und Lautsprecher
+            t = self.t
+            y0 = max(ya[1], yb[1], 0.42)
+            self.on(LINING, name).face([(sx * xi, y0 - 0.02, self.d0), (sx * xi, y0 - 0.02, self.d1), (sx * xi, t, self.d1), (sx * xi, t, self.d0)], (-sx, 0, 0))
+            mz = (self.d0 + self.d1) / 2
+            self.on(TRIM, name + '+').rbox((0.07, 0.05, (self.d1 - self.d0) * 0.62), (sx * (xi - 0.02), t - 0.2, mz), 0.02)
+            self.on(CHROME, name + '+').tube([(sx * (xi - 0.012), t - 0.1, mz + 0.2), (sx * (xi - 0.03), t - 0.1, mz + 0.24), (sx * (xi - 0.012), t - 0.1, mz + 0.32)], 0.01, seg=5)
+            self.on(BLACK, name + '+').ellipsoid((sx * xi, y0 + 0.09, self.d1 - 0.17), (0.012, 0.07, 0.07), 12, 4)
 
     # ---------- Flicken auf Front, Heck und Seite ----------
 
@@ -381,7 +462,13 @@ class Car:
         self.on(mat).grid(rows, (sx, 0, 0))
 
     def decal(self, mat, sx, z0, z1, f0, f1, off):
-        """Beklebung: tastet die Haut an denselben Stellen ab wie `skin`, sonst stößt der Lack durch."""
+        """Beklebung: tastet die Haut an denselben Stellen ab wie `skin`, sonst stößt der Lack durch. An der Vordertür geteilt."""
+        cuts = [z0] + [z for z in (self.d0, self.d1) if z0 + 0.004 < z < z1 - 0.004] + [z1]
+        for a, b in zip(cuts, cuts[1:]):
+            with self.of(('doorL' if sx > 0 else 'doorR') if self.d0 <= (a + b) / 2 <= self.d1 and f0 > 0.12 else self.part):
+                self.decal_piece(mat, sx, a, b, f0, f1, off)
+
+    def decal_piece(self, mat, sx, z0, z1, f0, f1, off):
         zs = [z0] + [z for z in self.col_z if z0 + 0.01 < z < z1 - 0.01] + [z1]
         fs = [f0] + [f for f in self.FR if f0 + 0.02 < f < f1 - 0.02] + [f1]
         rows = []
@@ -392,6 +479,283 @@ class Car:
                 row.append((sx * (self.side_x(y, z) + off), y, z))
             rows.append(row)
         self.on(mat).grid(rows, (sx, 0, 0))
+
+    def sub(self, q, u0, u1, v0, v1):
+        """Ausschnitt eines Flickens: Anteile quer (innen nach außen) und hoch."""
+        x0, x1, b0, b1, t0, t1 = q
+        k = lambda u, v: lerp(lerp(b0, b1, u), lerp(t0, t1, u), v)
+        return (lerp(x0, x1, u0), lerp(x0, x1, u1), k(u0, v0), k(u1, v0), k(u0, v1), k(u1, v1))
+
+    def spot(self, sx, q, u, v, e, off):
+        """Punkt auf der Front (e = 1) oder dem Heck in einem Flicken."""
+        x0, x1, *_ = self.sub(q, u, u, v, v)
+        x = sx * x0 * (self.hwe - 0.02)
+        y = lerp(self.b, self.nose if e > 0 else self.tail, self.sub(q, u, u, v, v)[2])
+        return (x, y, (self.front_z if e > 0 else self.rear_z)(x, y) + e * off)
+
+    def ring(self, mat, c, r, tube, seg=12, e=1, squash=1.0):
+        self.on(mat).tube([(c[0] + math.cos(a / seg * TAU) * r, c[1] + math.sin(a / seg * TAU) * r * squash, c[2]) for a in range(seg + 1)], tube, seg=4, caps=False)
+
+    def shards(self, mat, rows, out, size=0.35, step=1):
+        """Splitter, die nach dem Bruch im Rahmen stehen bleiben: Zacken vom Rand eines Flickens nach innen, beidseitig sichtbar."""
+        loop = rows[0][::step] + [row[-1] for row in rows[1:]] + rows[-1][::-1][1:][::step] + [row[0] for row in rows[::-1][1:]]
+        mid = sum((Vector(p) for p in loop), Vector()) / len(loop)
+        for i in range(len(loop) - 1):
+            a, b = Vector(loop[i]), Vector(loop[i + 1])
+            k = size * (0.35 + 0.65 * ((i * 37 + 11) % 17) / 16)
+            tip = (a + b) / 2 + ((mid - (a + b) / 2) * k) + (b - a) * (0.3 * math.sin(i * 2.3))
+            for n in (out, tuple(-c for c in out)):
+                self.on(mat).face([tuple(a), tuple(b), tuple(tip)], n)
+
+    def headlamp(self, sx, side):
+        F, q = self.face, self.face['head']
+        rnd = F.get('round')
+        lens = 'headL' if sx > 0 else 'headR'
+        with self.of(lens):
+            if rnd:
+                for u, k, r in rnd:
+                    cx, cy = sx * u * self.hwe, lerp(self.b, self.nose, k)
+                    z = self.front_z(cx, cy)
+                    self.ring(CHROME, (cx, cy, z + 0.03), r, 0.017, 16)
+                    self.on(0x8d949b).ellipsoid((cx, cy, z + 0.006), (r * 0.96, r * 0.96, 0.02), 14, 4)
+                    self.on('head').ellipsoid((cx, cy, z + 0.02), (r * 0.62, r * 0.62, 0.03), 12, 4)
+                    with self.of(lens + '+'):
+                        self.ring('head', (cx, cy, z + 0.027), r * 0.84, 0.007, 16)
+                        for d in (-0.4, 0.0, 0.4):  # Riffelung der Streuscheibe
+                            h = r * math.sqrt(1 - d * d) * 0.9
+                            self.on(0xc9d2d8).tube([(cx + d * r, cy - h, z + 0.022), (cx + d * r, cy, z + 0.05 - abs(d) * 0.02), (cx + d * r, cy + h, z + 0.022)], 0.0035, seg=3)
+                    with self.of(lens + '!'):
+                        self.on(BLACK).ellipsoid((cx, cy, z - 0.002), (r * 0.98, r * 0.98, 0.012), 12, 4)
+                        self.ring(CHROME, (cx, cy, z + 0.018), r, 0.013, 16)
+                        rim = [[(cx + math.cos(a / 12 * TAU) * r, cy + math.sin(a / 12 * TAU) * r, z + 0.03) for a in range(13)]] * 2
+                        self.shards(0xb9c6cc, [rim[0], [rim[0][0]]], (0, 0, 1), 0.7)
+                        self.on(0xd8c890).ellipsoid((cx + 0.012, cy - 0.02, z + 0.02), (0.014, 0.014, 0.03), 8, 4)
+                if len(rnd) == 1:
+                    pass
+            else:
+                self.frame(BLACK, self.face_patch(BLACK, q, sx, 1, 0.01), 0.009)
+                self.face_patch(0x4a5056, self.sub(q, 0.05, 0.95, 0.1, 0.9), sx, 1, 0.014, 8, 2)  # Gehäuse
+                w = (q[1] - q[0]) * self.hwe
+                h = (min(q[4], q[5]) - max(q[2], q[3])) * (self.nose - self.b)
+                r = clamp(min(w * 0.2, h * 0.36), 0.026, 0.062)
+                for u in (0.27, 0.62) if w > r * 5 else (0.4,):  # Projektorlinsen
+                    c = self.spot(sx, q, u, 0.46, 1, 0.015)
+                    self.ring(CHROME, c, r * 1.12, 0.008, 14)
+                    self.on('head').ellipsoid(c, (r, r, 0.018), 12, 5)
+                # Tagfahrlicht: Leiste oben, außen herabgezogen
+                self.face_patch('head', self.sub(q, 0.06, 0.95, 0.83, 0.94), sx, 1, 0.024, 9, 1)
+                self.face_patch('head', self.sub(q, 0.88, 0.95, 0.2, 0.83), sx, 1, 0.024, 1, 3)
+                with self.of(lens + '+'):
+                    for v in (0.24, 0.7):
+                        self.face_patch(CHROME, self.sub(q, 0.08, 0.84, v - 0.012, v + 0.012), sx, 1, 0.019, 7, 1)
+                with self.of(lens + '~'):  # in der Ferne eine schlichte helle Fläche
+                    self.face_patch('head', self.sub(q, 0.1, 0.9, 0.15, 0.85), sx, 1, 0.02, 4, 1)
+                with self.of(lens + '!'):
+                    rows = self.face_patch(BLACK, q, sx, 1, 0.006, 8, 2)
+                    self.frame(BLACK, rows, 0.009)
+                    self.shards(0xb9c6cc, self.face_patch(0x2b2f33, self.sub(q, 0.04, 0.96, 0.06, 0.94), sx, 1, 0.009, 8, 3), (0, 0, 1), 0.5)
+                    c = self.spot(sx, q, 0.4, 0.45, 1, 0.012)
+                    self.ring(0x8a8f95, c, r, 0.009, 10)
+                    self.on(0xd8c890).ellipsoid(c, (0.012, 0.012, 0.025), 8, 4)
+                    a, b = self.spot(sx, q, 0.7, 0.3, 1, 0.01), self.spot(sx, q, 0.8, 0.0, 1, 0.05)
+                    self.on(0xa02020).tube([a, (b[0], b[1] + 0.03, b[2]), (b[0], b[1] - 0.05, b[2] - 0.01)], 0.005, seg=4)
+            h0, h1 = q[0], q[1]
+            blink = (0.72, 0.96, 0.36, 0.36, 0.45, 0.45) if rnd else self.sub(q, 0.55, 0.96, 0.04, 0.15)
+            self.face_patch(side, blink, sx, 1, 0.034, 3, 1)
+
+    def taillamp(self, sx, side):
+        q = self.face['tail']
+        name = 'tailL' if sx > 0 else 'tailR'
+        wide = (q[1] - q[0]) * self.hwe > (q[4] - q[2]) * (self.tail - self.b)
+        # Felder: Schlusslichtrahmen, Bremslicht, Rückfahrlicht, Blinker (quer oder hochkant angeordnet)
+        cell = (lambda a, b, c, d: self.sub(q, a, b, c, d)) if wide else (lambda a, b, c, d: self.sub(q, c, d, a, b))
+        with self.of(name):
+            self.frame(BLACK, self.face_patch(0x3a0606, q, sx, -1, 0.012, 8, 3), 0.009)
+            self.face_patch('tail', cell(0.05, 0.95, 0.76, 0.93), sx, -1, 0.022, 8, 2)
+            self.face_patch('tail', cell(0.05, 0.95, 0.07, 0.2), sx, -1, 0.022, 8, 2)
+            self.face_patch('tail', cell(0.05, 0.11, 0.2, 0.76), sx, -1, 0.022, 2, 2)
+            self.face_patch('tail', cell(0.89, 0.95, 0.2, 0.76), sx, -1, 0.022, 2, 2)
+            self.face_patch('brake', cell(0.14, 0.5, 0.26, 0.7), sx, -1, 0.026, 5, 2)
+            self.face_patch(0x7c1010, cell(0.14, 0.5, 0.26, 0.7), sx, -1, 0.018, 5, 2)
+            self.face_patch(0xdfe5e8, cell(0.53, 0.67, 0.28, 0.68), sx, -1, 0.02, 2, 2)  # Rückfahrlicht
+            self.face_patch(0xb8691a, cell(0.7, 0.86, 0.28, 0.68), sx, -1, 0.02, 2, 2)
+            self.face_patch(side, cell(0.7, 0.86, 0.28, 0.68), sx, -1, 0.03, 2, 2)
+        with self.of(name + '+'):  # Waben im Bremslicht
+            for k in range(1, 5):
+                u = lerp(0.14, 0.5, k / 5)
+                self.face_patch(0x2a0404, cell(u - 0.006, u + 0.006, 0.26, 0.7), sx, -1, 0.021, 1, 2)
+        with self.of(name + '~'):
+            self.face_patch('tail', self.sub(q, 0.06, 0.94, 0.08, 0.92), sx, -1, 0.02, 4, 1)
+        with self.of(name + '!'):
+            self.frame(BLACK, self.face_patch(BLACK, q, sx, -1, 0.006, 8, 3), 0.009)
+            self.shards(0x9a1414, self.face_patch(0x24272b, self.sub(q, 0.04, 0.96, 0.05, 0.95), sx, -1, 0.009, 6, 2), (0, 0, -1), 0.55)
+            for u, v in ((0.3, 0.5), (0.65, 0.45)):
+                self.on(0xd8c890).ellipsoid(self.spot(sx, q, u, v, -1, 0.014), (0.014, 0.014, 0.018), 8, 4)
+
+    def mirror(self, sx):
+        """Außenspiegel an der Tür: Fuß, Schale in Wagenfarbe mit dunkler Unterseite, Blinkleiste, Glas."""
+        name = 'mirrorL' if sx > 0 else 'mirrorR'
+        mz = min(self.zwf - 0.22, self.d1 - 0.09)
+        mx, my = sx * (self.W / 2 + 0.035), self.t + 0.115
+        foot = (sx * (self.W / 2 - 0.13), self.t + 0.035, mz + 0.03)
+
+        def shellpart(mat, y0, y1, grow=0.0):
+            rows = []
+            for j in range(6):
+                v = lerp(y0, y1, j / 5)
+                row = []
+                for i in range(13):  # gewölbt nach vorn, hinten flach zum Glas
+                    a = -math.pi * 0.5 + math.pi * i / 12
+                    k = max(0.0, 1 - abs(v) ** 3.2) ** (1 / 3.2)
+                    row.append((mx + math.copysign(abs(math.sin(a)) ** 0.75, math.sin(a)) * (0.112 + grow) * k, my + v * (0.076 + grow), mz - 0.045 + abs(math.cos(a)) ** 0.8 * (0.105 + grow) * k))
+                rows.append(row)
+            self.on(mat).grid(rows, lambda p: (p[0] - mx, p[1] - my, p[2] - mz + 0.045))
+        with self.of(name):
+            self.on(BLACK).tube([foot, (sx * (self.W / 2 - 0.02), self.t + 0.075, mz)], 0.024, seg=6, squash=(1.0, 0.7))
+            shellpart('paint', -0.42, 1.0)
+            shellpart(BLACK, -1.0, -0.42)
+            rim = [(mx + math.cos(k / 14 * TAU) * 0.104, my + math.sin(k / 14 * TAU) * 0.07, mz - 0.047) for k in range(14)]
+            self.on(BLACK).face(rim, (0, 0, -1))
+            self.on(BLACK).tube(rim + rim[:1], 0.008, seg=4, caps=False)
+            self.on('dark').face([(x, y, z - 0.004) for x, y, z in ((mx + (p[0] - mx) * 0.9, my + (p[1] - my) * 0.88, p[2]) for p in rim)], (0, 0, -1))
+        with self.of(name + '+'):
+            self.on(ORANGE).tube([(mx + sx * d, my - 0.012, mz + dz) for d, dz in ((0.02, 0.062), (0.07, 0.05), (0.104, 0.012))], 0.007, seg=4)
+        with self.of(name + '!'):  # abgerissener Fuß mit baumelnden Kabeln
+            x1 = sx * (self.W / 2 - 0.045)
+            self.on(BLACK).tube([foot, (x1, self.t + 0.066, mz + 0.01)], 0.024, seg=6, squash=(1.0, 0.7))
+            for k, (c, d) in enumerate(((0xa02020, 0.0), (0x2a5fa0, 0.016), (0xc8a020, -0.014))):
+                self.on(c).tube([(x1, self.t + 0.064, mz + 0.01 + d), (x1 + sx * 0.045, self.t + 0.05 - k * 0.006, mz + d * 2), (x1 + sx * 0.062, self.t - 0.05 - k * 0.022, mz + d * 2.6)], 0.0045, seg=4)
+            for a in range(5):
+                b = a / 5 * TAU
+                p = (x1 + sx * 0.004, self.t + 0.066, mz + 0.01)
+                tip = (x1 + sx * 0.035, p[1] + math.cos(b) * 0.03, p[2] + math.sin(b) * 0.036)
+                for n in (1, -1):
+                    self.on(0x3a3d42).face([(p[0], p[1] + math.cos(b - 0.5) * 0.022, p[2] + math.sin(b - 0.5) * 0.024), (p[0], p[1] + math.cos(b + 0.5) * 0.022, p[2] + math.sin(b + 0.5) * 0.024), tip], (n * sx, math.cos(b) * n, math.sin(b) * n))
+
+    def bumpers(self):
+        full = lambda hw, k0, k1: (-hw, hw, k0, k0, k1, k1)
+        iw, i0, i1 = self.face['intake']
+        with self.of('bumperF'):
+            self.face_patch(BLACK, (-iw * 0.9, iw * 0.9, i0, i0, i1, i1), 1, 1, 0.012, 12, 2)
+            self.face_patch(TRIM, full(0.97, 0.005, 0.085), 1, 1, 0.012, 16, 1)
+            for sx in (-1, 1):
+                fog = (0.66, 0.92, 0.12, 0.13, 0.26, 0.29)
+                self.face_patch(BLACK, fog, sx, 1, 0.014, 4, 2)
+                self.on(CHROME).ellipsoid(self.spot(sx, fog, 0.42, 0.5, 1, 0.012), (0.034, 0.034, 0.01), 12, 4)
+                self.on(0xdfe5e8).ellipsoid(self.spot(sx, fog, 0.42, 0.5, 1, 0.016), (0.026, 0.026, 0.01), 10, 4)
+        with self.of('bumperF+'):
+            for i in range(1, 4):  # Lamellen im Lufteinlass
+                k = lerp(i0, i1, i / 4)
+                self.face_patch(0x2c2f34, full(iw * 0.88, k - 0.008, k + 0.008), 1, 1, 0.02, 10, 1)
+            for i in range(-6, 7):
+                x = i / 6.6 * iw * 0.88
+                self.face_patch(0x202327, (x - 0.004, x + 0.004, i0, i0, i1, i1), 1, 1, 0.017, 1, 2)
+            for u in (-0.72, -0.3, 0.3, 0.72):  # Einparksensoren
+                c = self.spot(1, full(1.0, 0.35, 0.35), 0.5 + u / 2, 0, 1, 0.004)
+                self.on(0x1a1c20).ellipsoid(c, (0.013, 0.013, 0.006), 8, 4)
+            self.frame(SEAM, self.face_patch(0x1c1f23, (-0.29, 0.29, 0.215, 0.215, 0.395, 0.395), 1, 1, 0.01, 4, 1), 0.007)  # Kennzeichenhalter
+            c = self.spot(1, full(1.0, 0.33, 0.33), 0.73, 0, 1, 0.003)
+            self.frame(SEAM, [[(c[0] - 0.03, c[1] - 0.03, c[2]), (c[0] + 0.03, c[1] - 0.03, c[2])], [(c[0] - 0.03, c[1] + 0.03, c[2]), (c[0] + 0.03, c[1] + 0.03, c[2])]], 0.0035)  # Deckel der Abschleppöse
+        with self.of('bumperR'):
+            self.face_patch(TRIM, full(0.95, 0.0, 0.2), 1, -1, 0.012, 14, 2)
+            for sx in (-1, 1):
+                self.face_patch(0x8c1212, (0.62, 0.9, 0.24, 0.24, 0.29, 0.29), sx, -1, 0.012, 4, 1)  # Rückstrahler
+        with self.of('bumperR+'):
+            for i in range(-3, 4):  # Finnen des Diffusors
+                x = i * 0.13
+                self.face_patch(BLACK, (x - 0.008, x + 0.008, 0.01, 0.01, 0.16, 0.16), 1, -1, 0.026, 1, 2)
+            self.frame(SEAM, self.face_patch(0x1c1f23, (-0.31, 0.31, 0.215, 0.215, 0.41, 0.41), 1, -1, 0.01, 4, 1), 0.007)
+            for u in (-0.6, -0.25, 0.25, 0.6):
+                self.on(0x1a1c20).ellipsoid(self.spot(1, full(1.0, 0.35, 0.35), 0.5 + u / 2, 0, -1, 0.004), (0.013, 0.013, 0.006), 8, 4)
+        self.face_patch(SEAM, full(0.93, 0.446, 0.462), 1, 1, 0.007, 16, 1)
+        self.face_patch(SEAM, full(0.93, 0.448, 0.462), 1, -1, 0.006, 14, 1)
+        # Dahinter: Querträger, Kühler, abgeschlossener Bug
+        for e, name in ((1, 'bumperF!'), (-1, 'bumperR!')):
+            a = self.axles[0] if e > 0 else self.axles[-1]
+            top = self.nose if e > 0 else self.tail
+            y1 = lerp(self.b, top, 0.452)
+            za, ze = a + e * (ARCH + 0.075), e * (self.fz - 0.2)
+            xa, xe = self.half_w(za) - 0.03, self.half_w(ze) - 0.1
+            with self.of(name):
+                black = self.on(0x15171a)
+                black.face([(-xa, self.b, za), (xa, self.b, za), (xa, y1, za), (-xa, y1, za)], (0, 0, e))
+                for sx in (-1, 1):
+                    black.face([(sx * xa, self.b, za), (sx * xe, self.b, ze), (sx * xe, y1, ze), (sx * xa, y1, za)], (sx, 0, 0))
+                black.face([(-xe, self.b, ze), (xe, self.b, ze), (xe, y1, ze), (-xe, y1, ze)], (0, 0, e))
+                black.face([(-xa, y1, za), (xa, y1, za), (xe, y1, e * (self.fz - 0.03)), (-xe, y1, e * (self.fz - 0.03))], (0, -1, 0))
+                ym = lerp(self.b, y1, 0.6)
+                self.on(0x8f969d).tube([(x * xe, ym, e * (self.fz - 0.1 - 0.1 * x * x)) for x in (-1, -0.6, -0.2, 0.2, 0.6, 1)], 0.045, seg=6, squash=(1.0, 0.8))  # Querträger
+                for sx in (-1, 1):
+                    self.on(0x6a7077).rbox((0.09, 0.1, 0.16), (sx * xe * 0.62, ym, e * (self.fz - 0.2)), 0.02)  # Pralltopf
+                    self.on(BLACK).tube([(sx * xe * 0.9, ym + 0.05, ze + e * 0.01), (sx * xe * 0.8, ym - 0.03, ze + e * 0.07), (sx * xe * 0.7, self.b - 0.03, ze + e * 0.08)], 0.008, seg=4)
+                if e > 0:
+                    self.on(0x55606a).rbox((xe * 1.25, (y1 - self.b) * 0.72, 0.03), (0, lerp(self.b, y1, 0.42), ze + 0.022), 0.01)
+                    for k in range(9):
+                        x = lerp(-0.58, 0.58, k / 8) * xe
+                        self.on(0x343a40).rbox((0.012, (y1 - self.b) * 0.66, 0.012), (x, lerp(self.b, y1, 0.42), ze + 0.04), 0.003)
+                else:
+                    self.on(0x7a6a58).tube([(-xe * 0.75, self.b + 0.07, ze - 0.05), (xe * 0.75, self.b + 0.07, ze - 0.05)], 0.06, seg=8)  # Endschalldämpfer
+
+    def bays(self):
+        """Motorraum unter der Haube und Kofferraum: erst sichtbar, wenn der Deckel fehlt."""
+        spaces = [('hood!', self.zwf + 0.02, self.fz - 0.13)] + ([('trunk!', -self.fz + 0.13, self.zopen - 0.02)] if self.has_trunk else [])
+        for name, z0, z1 in spaces:
+            zs = [lerp(z0, z1, i / 8) for i in range(9)]
+            rim = lambda z: 0.9 * self.inner(z) - 0.005
+            ledge = lambda z: min(HUB + ARCH + 0.035, self.top_y(rim(z), z) - 0.05)
+            w, floor = self.W * 0.265, 0.4
+            with self.of(name):
+                dark = self.on(0x1d2024)
+                for sx in (-1, 1):
+                    dark.grid([[(sx * rim(z), self.top_y(rim(z), z) - 0.004, z) for z in zs], [(sx * rim(z), ledge(z), z) for z in zs]], (-sx, 0, 0))
+                    dark.grid([[(sx * rim(z), ledge(z), z) for z in zs], [(sx * min(w, rim(z)), ledge(z), z) for z in zs]], (0, 1, 0))
+                    dark.grid([[(sx * min(w, rim(z)), ledge(z), z) for z in zs], [(sx * min(w, rim(z)), floor, z) for z in zs]], (-sx, 0, 0))
+                dark.grid([[(-min(w, rim(z)), floor, z) for z in zs], [(min(w, rim(z)), floor, z) for z in zs]], (0, 1, 0))
+                for z, n in ((z0, 1), (z1, -1)):
+                    us = [-1, -0.5, 0, 0.5, 1]
+                    dark.grid([[(u * rim(z), self.top_y(u * rim(z), z) - 0.004, z) for u in us], [(u * rim(z), ledge(z), z) for u in us], [(u * min(w, rim(z)), floor, z) for u in us]], (0, 0, n))
+                if name == 'hood!':
+                    self.engine(z0, z1, w, ledge, rim)
+                else:
+                    y, m = floor + 0.05, (z0 + z1) / 2
+                    self.on(0x33363b).rbox((2 * w - 0.04, 0.04, (z1 - z0) * 0.92), (0, y, m), 0.012)
+                    self.on(0x161719).tube([(0, y + 0.02, m), (0, y + 0.1, m)], min(0.3, (z1 - z0) * 0.34), seg=16)
+                    self.on(0x9aa0a6).tube([(0, y + 0.1, m), (0, y + 0.115, m)], min(0.19, (z1 - z0) * 0.22), seg=12)
+                    self.on(0xb02a20).rbox((0.12, 0.17, 0.24), (w - 0.1, y + 0.1, m), 0.02)
+
+    def engine(self, z0, z1, w, ledge, rim):
+        zc, ln = lerp(z0, z1, 0.48), z1 - z0
+        top = min(self.top_y(0, z) for z in (z0, zc, lerp(z0, z1, 0.75))) - 0.07
+        self.on(0x5a6068).rbox((w * 1.15, max(0.1, top - 0.48), ln * 0.5), (0, (top + 0.4) / 2 - 0.02, zc), 0.03)
+        cover = self.on(0x22252a)
+        cover.rbox((w * 0.92, 0.06, ln * 0.42), (0, top - 0.02, zc), 0.022)
+        for k in range(4):  # Rippen und Zündspulen
+            z = zc + (k - 1.5) * ln * 0.09
+            self.on(CHROME).rbox((w * 0.66, 0.014, 0.018), (0, top + 0.014, z), 0.005)
+            self.on(0xb02a20).tube([(w * 0.42, top, z), (w * 0.62, top - 0.05, z)], 0.012, seg=5)
+        y = ledge(zc)
+        side = (w + rim(zc)) / 2
+        self.on(BLACK).rbox((0.17, 0.15, 0.24), (side, y + 0.02, lerp(z0, z1, 0.2)), 0.015)  # Batterie
+        for dz, c in ((-0.07, 0xc02020), (0.07, 0x30343a)):
+            self.on(c).tube([(side, y + 0.09, lerp(z0, z1, 0.2) + dz), (side, y + 0.115, lerp(z0, z1, 0.2) + dz)], 0.018, seg=8)
+        self.on(0xd8dcd2).ellipsoid((-side, y + 0.02, lerp(z0, z1, 0.22)), (0.075, 0.06, 0.09), 12, 6)  # Kühlmittel
+        self.on(0x1a1c20).tube([(-side, y + 0.075, lerp(z0, z1, 0.22)), (-side, y + 0.095, lerp(z0, z1, 0.22))], 0.025, seg=8)
+        self.on(0x2a5fa0).tube([(-side, y + 0.0, lerp(z0, z1, 0.62)), (-side, y + 0.05, lerp(z0, z1, 0.62))], 0.03, seg=8)  # Wischwasser
+        for sx in (-1, 1):  # Federbeindome
+            self.on(0x3a3f45).ellipsoid((sx * side * 0.98, y, lerp(z0, z1, 0.42)), (0.085, 0.035, 0.085), 12, 4)
+        self.on(BLACK).tube([(-w * 0.5, top - 0.03, lerp(z0, z1, 0.72)), (-w * 0.2, top - 0.01, lerp(z0, z1, 0.86)), (w * 0.5, top - 0.03, lerp(z0, z1, 0.84)), (w * 0.8, y + 0.02, lerp(z0, z1, 0.6))], 0.035, seg=7)  # Ansaugrohr
+        self.on(0x868d94).rbox((w * 1.7, 0.05, 0.05), (0, min(top, self.top_y(0, z1) - 0.05), z1 - 0.04), 0.012)  # Kühler
+        self.on(0x343a40).rbox((w * 1.6, 0.16, 0.03), (0, min(top, self.top_y(0, z1) - 0.05) - 0.1, z1 - 0.05), 0.008)
+
+    def lid_seam(self, sx, e):
+        """Fuge neben Haube (e = 1) oder Kofferraumdeckel genau auf den Punkten der Haut."""
+        cols = [c for c in self.cols if (c[0] >= self.zwf - 0.01 if e > 0 else c[0] <= self.zopen + 0.01)]
+        out = []
+        for c in cols:
+            x = 0.92 * self.inner(c[0])
+            p = self.at(c, sx * x, self.top_y(x, c[0]), self.nose if c[1] > 0 else self.tail if c[1] < 0 else 0)
+            out.append((p[0], p[1] + 0.0005, p[2]))
+        return out
 
     def details(self):
         full = lambda hw, k0, k1: (-hw, hw, k0, k0, k1, k1)
@@ -407,60 +771,70 @@ class Car:
             else:
                 x = lerp(-gw, gw, k)
                 self.face_patch(CHROME, (x - 0.012, x + 0.012, g0, g0, g1, g1), 1, 1, 0.024, 1, 2)
-        iw, i0, i1 = F['intake']
-        self.face_patch(BLACK, (-iw * 0.9, iw * 0.9, i0, i0, i1, i1), 1, 1, 0.012, 12, 2)
-        self.face_patch(TRIM, full(0.97, 0.005, 0.085), 1, 1, 0.012, 16, 1)
-        self.face_patch(TRIM, full(0.95, 0.0, 0.2), 1, -1, 0.012, 14, 2)
-        self.face_patch(SEAM, full(0.93, 0.465, 0.48), 1, -1, 0.008, 14, 1)
+        with self.of('+'):
+            for i in range(-7, 8):  # feines Gitter hinter den Stäben
+                x = i / 7.6 * gw
+                self.face_patch(0x2c2f34, (x - 0.004, x + 0.004, g0, g0, g1, g1), 1, 1, 0.018, 1, 2)
+            c = self.spot(1, full(1.0, lerp(g0, g1, 0.52), lerp(g0, g1, 0.52)), 0.5, 0, 1, 0.03)  # Emblem
+            self.ring(CHROME, c, 0.045, 0.007, 14)
+            self.on(0x1f3f7a).ellipsoid((c[0], c[1], c[2] - 0.004), (0.041, 0.041, 0.007), 12, 4)
+            self.on(CHROME).tube([(c[0] - 0.028, c[1] - 0.02, c[2] + 0.004), (c[0], c[1] + 0.026, c[2] + 0.004), (c[0] + 0.028, c[1] - 0.02, c[2] + 0.004)], 0.006, seg=4)
+            k = 0.545
+            c = self.spot(1, full(1.0, k, k), 0.5, 0, -1, 0.008)
+            self.ring(CHROME, c, 0.04, 0.007, 14)
+            self.on(0x1f3f7a).ellipsoid(c, (0.037, 0.037, 0.006), 12, 4)
+            for i in range(5):  # Typenschild
+                x, y = 0.3 * self.hwe + i * 0.028, lerp(self.b, self.tail, 0.5)
+                self.on(CHROME).rbox((0.018, 0.024 if i % 2 else 0.03, 0.006), (x, y, self.rear_z(x, y) - 0.004), 0.002)
+        self.bumpers()
+        self.bays()
         for sx in (-1, 1):
-            head, tail = F['head'], F['tail']
-            if F.get('round'):
-                for u, k, r in F['round']:
-                    cx, cy = sx * u * self.hwe, lerp(self.b, self.nose, k)
-                    z = self.front_z(cx, cy)
-                    self.on(CHROME).tube([(cx + math.cos(a / 14 * TAU) * r, cy + math.sin(a / 14 * TAU) * r, z + 0.03) for a in range(15)], 0.017, seg=4, caps=False)
-                    self.on('head').ellipsoid((cx, cy, z + 0.02), (r, r, 0.03), 12, 4)
-            else:
-                self.frame(CHROME, self.face_patch(BLACK, head, sx, 1, 0.012), 0.01)
-                self.face_patch(CHROME, shrink(head, 0.08, 0.14), sx, 1, 0.017, 8, 2)  # Reflektor
-                self.face_patch('head', shrink(head, 0.15, 0.27), sx, 1, 0.024, 8, 2)
-            self.frame(BLACK, self.face_patch('tail', tail, sx, -1, 0.016), 0.01)
-            self.face_patch('brake', shrink(tail, 0.08, 0.1), sx, -1, 0.026, 6, 2)
             side = 'blinkL' if sx > 0 else 'blinkR'
-            h0, h1, t0, t1 = head[0], head[1], tail[0], tail[1]
-            blink = (0.72, 0.96, 0.36, 0.36, 0.45, 0.45) if F.get('round') else (lerp(h0, h1, 0.6), h1, head[3] - 0.08, head[3] - 0.04, head[3] + 0.0, head[3] + 0.04)
-            self.face_patch(side, blink, sx, 1, 0.034, 3, 1)
-            mid = lerp(tail[3], tail[5], 0.4)
-            self.face_patch(side, (lerp(t0, t1, 0.6), t1, tail[3], tail[3], mid, mid), sx, -1, 0.034, 3, 1)
-            self.face_patch(BLACK, (0.64, 0.9, 0.12, 0.12, 0.24, 0.24), sx, 1, 0.014, 4, 1)
-            self.face_patch(CHROME, (0.66, 0.88, 0.17, 0.17, 0.185, 0.185), sx, 1, 0.022, 4, 1)
+            self.headlamp(sx, side)
+            self.taillamp(sx, side)
             for e in (1, -1):
                 self.strip(ORANGE, sx, e * (self.L / 2 - 0.42), e * (self.L / 2 - 0.34), 0.6, 0.66, 0.006)
             a_f, a_r = self.axles[0], self.axles[-1]
             self.strip(TRIM, sx, a_f - ARCH - 0.06, a_r + ARCH + 0.06, 0, 0.13, 0.009, 8)
-            dz = self.zwf - 0.1
-            dm = max(0.8, min(1.2, dz - (self.zrf + self.zrr) / 2 + 0.25))
-            two = self.cabrio or self.face.get('sporty') or (self.kind == 'pickup' and dz - dm - 0.5 < self.zopen)
-            doors = [dz, dz - dm] if two else [dz, dz - dm, max(a_r + ARCH * 0.75, dz - dm - 0.85)]
+            two = self.cabrio or self.face.get('sporty') or (self.kind == 'pickup' and self.d0 - 0.5 < self.zopen)
+            doors = [self.d1, self.d0] if two else [self.d1, self.d0, max(a_r + ARCH * 0.75, self.d0 - 0.85)]
             for z in doors:
                 if z > a_r + 0.1:
-                    self.strip(SEAM, sx, z - 0.006, z + 0.006, 0.13, 1, 0.01 if self.livery else 0.005)
-            for z in doors[1:]:
+                    self.strip(SEAM, sx, z - 0.005, z + 0.005, 0.13, 1, 0.01 if self.livery else 0.004)
+            self.strip(SEAM, sx, self.d0, self.d1, 0.148, 0.162, 0.004, 5)  # Unterkante der Tür
+            for i, z in enumerate(doors[1:]):
                 hz = z + 0.17
                 y = lerp(self.b, self.belt_y(hz), 0.82)
-                x = sx * (self.side_x(y, hz) + 0.012)
-                self.on(CHROME).tube([(x - sx * 0.008, y, hz - 0.085), (x + sx * 0.008, y, hz - 0.06), (x + sx * 0.008, y, hz + 0.06), (x - sx * 0.008, y, hz + 0.085)], 0.014, seg=6)
-            # Außenspiegel: Fuß, Gehäuse in Wagenfarbe, Glas
-            mz = self.zwf - 0.22
-            mx, my = sx * (self.W / 2 + 0.035), self.t + 0.115
-            self.on(BLACK).tube([(sx * (self.W / 2 - 0.13), self.t + 0.04, mz + 0.03), (sx * (self.W / 2 - 0.02), self.t + 0.085, mz)], 0.022, seg=6, squash=(1.0, 0.7))
-            self.on('paint').ellipsoid((mx, my, mz), (0.108, 0.072, 0.065), 12, 8)
-            self.on('dark').rbox((0.16, 0.09, 0.016), (mx, my, mz - 0.058), 0.007)
-        # Auspuff, Wischer, Antenne
+                x = self.side_x(y, hz)
+                with self.of('' if i else 'doorL' if sx > 0 else 'doorR'):
+                    self.on(CHROME).tube([(sx * (x + 0.002), y, hz - 0.095), (sx * (x + 0.022), y, hz - 0.07), (sx * (x + 0.024), y, hz + 0.065), (sx * (x + 0.002), y, hz + 0.09)], 0.013, seg=6, squash=(1.0, 0.8))
+                with self.of(self.part + '+' if i else ('doorL+' if sx > 0 else 'doorR+')):
+                    self.on(0x14161a).ellipsoid((sx * x, y - 0.002, hz), (0.008, 0.032, 0.075), 12, 4)  # Griffmulde
+                    self.on(CHROME).ellipsoid((sx * (x + 0.002), y - 0.005, hz - 0.13), (0.006, 0.011, 0.011), 8, 4)  # Schloss
+            self.mirror(sx)
+            with self.of('hood+'):  # Spaltmaß der Haube
+                self.on(SEAM).tube(self.lid_seam(sx, 1), 0.0045, seg=4)
+                self.on(BLACK).rbox((0.03, 0.012, 0.022), (sx * 0.3, self.top_y(0.3, self.zwf + 0.14) + 0.006, self.zwf + 0.14), 0.004)  # Spritzdüse
+            if self.has_trunk:
+                with self.of('trunk+'):
+                    self.on(SEAM).tube(self.lid_seam(sx, -1), 0.0045, seg=4)
+        with self.of('+'):  # Tankdeckel hinten rechts
+            z = a_r - 0.02
+            y = lerp(HUB + ARCH, self.belt_y(z), 0.55) + 0.02
+            if self.belt_y(z) - HUB - ARCH > 0.1:
+                r = min(0.065, (self.belt_y(z) - HUB - ARCH) * 0.42)
+                self.on(SEAM).tube([(-(self.side_x(y + math.sin(k / 14 * TAU) * r, z + math.cos(k / 14 * TAU) * r) + 0.001), y + math.sin(k / 14 * TAU) * r, z + math.cos(k / 14 * TAU) * r) for k in range(15)], 0.0045, seg=4, caps=False)
+        # Auspuff, Wischer
         for u in (-0.3, 0.3) if self.face.get('sporty') else (-0.3,):
-            self.on(CHROME).tube([(u * self.W, self.b + 0.02, -self.fz + 0.14), (u * self.W, self.b + 0.02, -self.fz - 0.07)], 0.045, seg=10)
+            x, y = u * self.W, self.b + 0.02
+            self.on(CHROME).tube([(x, y, -self.fz + 0.14), (x, y, -self.fz - 0.07)], 0.045, seg=12, caps=False)
+            self.on(BLACK).tube([(x, y, -self.fz - 0.04), (x, y, -self.fz - 0.055)], 0.038, seg=10)
         for sx in (-1, 1):
-            self.on(BLACK).tube([(sx * self.W * 0.04, self.t + 0.055, self.zwf + 0.06), (sx * self.W * 0.17, self.t + 0.058, self.zwf + 0.045), (sx * self.W * 0.31, self.t + 0.06, self.zwf - 0.01)], 0.009, seg=4)
+            p = [(sx * self.W * 0.04, self.t + 0.055, self.zwf + 0.06), (sx * self.W * 0.17, self.t + 0.058, self.zwf + 0.045), (sx * self.W * 0.31, self.t + 0.06, self.zwf - 0.01)]
+            self.on(BLACK).tube(p, 0.009, seg=4)
+            with self.of('+'):
+                self.on(0x26292d).tube([(x + sx * 0.02, y + 0.012, z - 0.012) for x, y, z in p[1:]], 0.0065, seg=4)
+                self.on(BLACK).ellipsoid(p[0], (0.02, 0.016, 0.02), 8, 4)
 
     # ---------- Beklebung ----------
 
@@ -477,7 +851,7 @@ class Car:
             for i in range(9):
                 z = lerp(z0, z1, i / 8)
                 rows.append([(x, self.top_y(x, z) + 0.007, z) for x in (-w, -w / 2, 0, w / 2, w)])
-            self.on(0xe9ecef).grid(rows, (0, 1, 0))
+            self.on(0xe9ecef, 'hood').grid(rows, (0, 1, 0))
         if self.kind == 'muscle':  # Rennstreifen auf Haube und Heck
             for x in (-0.22, 0.22):
                 for z0, z1 in ((self.zwf + 0.02, self.fz - 0.2), (-self.fz + 0.16, self.zrw - 0.02)):
@@ -485,7 +859,7 @@ class Car:
                     for i in range(7):
                         z = lerp(z0, z1, i / 6)
                         rows.append([(x + d, self.top_y(x + d, z) + 0.008, z) for d in (-0.1, 0, 0.1)])
-                    self.on(BLACK).grid(rows, (0, 1, 0))
+                    self.on(BLACK, 'hood' if z0 > 0 else 'trunk').grid(rows, (0, 1, 0))
         if self.livery == 'taxi':
             for k in range(14):
                 for sx in (-1, 1):
@@ -500,7 +874,7 @@ class Car:
         xb = self.W / 2 - 0.15
         xr = xb - 0.2 * (self.roof - self.t)
         g0 = t - 0.02
-        glass, paint, black = self.on('glass'), self.on('paint'), self.on(BLACK)
+        paint, black = self.on('paint'), self.on(BLACK)
         side_x = lambda h: lerp(xb, xr, h) + 0.022 * math.sin(h * math.pi)
         hy = lambda h: lerp(g0, y1, h)
         wbow = lambda u, k: k * (1 - u * u)
@@ -512,7 +886,23 @@ class Car:
 
         screens = [(self.zwf, self.zrf, 0.11, 1)] + ([] if self.cabrio else [(self.zrw, self.zrr, 0.06, -1)])
         for zb, zt, k, e in screens:
-            glass.grid([[screen_point(zb, zt, k, e, u, h) for u in us] for h in hs], (0, 0.3, e))
+            win = 'winF' if e > 0 else 'winB'
+            pane = [[screen_point(zb, zt, k, e, u, h) for u in us] for h in hs]
+            self.on('glass', win).grid(pane, (0, 0.3, e))
+            with self.of(win + '!'):
+                self.shards('glass', pane, (0, 0.3, e), 0.3)
+            lift = lambda p, d=0.004: (p[0], p[1] + d * 0.4, p[2] + e * d)
+            with self.of(win + '+'):
+                if e > 0:  # Keramikrand, Sonnenschutzband und Plakette
+                    for h0, h1, c in ((0.0, 0.05, BLACK), (0.93, 0.985, BLACK)):
+                        self.on(c).grid([[lift(screen_point(zb, zt, k, e, u, h)) for u in us] for h in (h0, h1)], (0, 0.3, e))
+                    self.on(0xf0d040).grid([[lift(screen_point(zb, zt, k, e, u, h)) for u in (-0.9, -0.84)] for h in (0.08, 0.13)], (0, 0.3, e))
+                else:  # Heizdrähte und dritte Bremsleuchte
+                    for i in range(7):
+                        h = 0.16 + i * 0.11
+                        self.on(0x5a3a20).grid([[lift(screen_point(zb, zt, k, e, u, q)) for u in (-0.86, -0.43, 0, 0.43, 0.86)] for q in (h, h + 0.007)], (0, 0.3, e))
+                    self.on(0x7c1010).grid([[lift(screen_point(zb, zt, k, e, u, h), 0.005) for u in (-0.17, 0, 0.17)] for h in (0.9, 0.95)], (0, 0.3, e))
+                    self.on('brake', win).grid([[lift(screen_point(zb, zt, k, e, u, h), 0.009) for u in (-0.17, 0, 0.17)] for h in (0.9, 0.95)], (0, 0.3, e))
             # Gummirahmen und A- bzw. C-Säulen als durchgehende Rundprofile
             black.tube([screen_point(zb, zt, k, e, u, 0.015) for u in us], 0.016, seg=4)
             for u in (-1, 1):
@@ -521,10 +911,20 @@ class Car:
                     paint.tube(path, lambda s: lerp(0.052, 0.036, s), seg=6, squash=(0.8, 1.0))
         z_front = lambda h: lerp(self.zwf, self.zrf, h) + 0.035 * math.sin(h * math.pi)
         z_rear = lambda h: lerp(self.zrw, self.zrr, h) - 0.035 * math.sin(h * math.pi)
-        zbp = (self.zrf + self.zrr) / 2 + (self.zrf - self.zrr) * 0.08
+        zbp = self.d0
         for sx in () if self.cabrio else (-1, 1):
             side_point = lambda h, z, d=0.0: (sx * (side_x(h) + d), hy(h), z)
-            glass.grid([[side_point(h, lerp(z_rear(h), z_front(h), k / 6)) for k in range(7)] for h in hs], (sx, 0.25, 0))
+            s = 'L' if sx > 0 else 'R'
+            back = [[side_point(h, lerp(z_rear(h), max(zbp, z_rear(h) + 0.02), k / 4)) for k in range(5)] for h in hs]
+            front = [[side_point(h, lerp(zbp, min(self.d1, z_front(h)), k / 4)) for k in range(5)] for h in hs]
+            for name, pane in (('win' + s, front), ('win' + s + 'B', back)):
+                self.on('glass', name).grid(pane, (sx, 0.25, 0))
+                with self.of(name + '!'):
+                    self.shards('glass', pane, (sx, 0.25, 0), 0.24)
+            low = [h for h in [i / 8 for i in range(9)] if z_front(h) > self.d1 + 0.01]
+            if len(low) > 1:  # Dreiecksfenster vor der Tür mit Steg
+                self.on('glass').grid([[side_point(h, lerp(self.d1, z_front(h), k)) for k in (0, 1)] for h in low], (sx, 0.25, 0))
+                black.grid([[side_point(h, self.d1 + d, 0.008) for d in (-0.014, 0.014)] for h in low], (sx, 0.2, 0))
             # C-Säule: breites Blechfeld vor der Heckscheibe
             cw0, cw1 = (0.16, 0.11) if self.face['steep'] else (0.40, 0.13)
             c_rows = [[side_point(h, z_rear(h) + lerp(cw0, cw1, h) * k / 2, 0.014) for k in range(3)] for h in hs]
@@ -534,6 +934,9 @@ class Car:
             paint.grid([[side_point(h, z_rear(h) + 0.005 * k, 0.014 * (1 - k)) for k in (0, 1)] for h in hs], (0, 0, -1))
             paint.tube([side_point(h, z_rear(h) + 0.01, 0.0) for h in hs], lambda s: lerp(0.05, 0.034, s), seg=6, squash=(0.75, 1.0))
             black.grid([[side_point(h, zbp + lerp(0.052, 0.036, h) * k, 0.01) for k in (-1, 0, 1)] for h in hs], (sx, 0.2, 0))
+            with self.of('+'):  # Gurt an der B-Säule, Dichtlippe am Dach
+                self.on(0x2a2c30).grid([[side_point(h, zbp + d, -0.03) for d in (-0.02, 0.02)] for h in hs], (-sx, 0, 0))
+                self.on(SEAM).tube([(sx * (xr + 0.006), y1 + 0.03 - 0.02 * abs(k - 4) / 4, lerp(self.zrr + 0.05, self.zrf - 0.05, k / 8)) for k in range(9)], 0.005, seg=4)
             self.window_extras(side_point, sx, zbp)
             # Dachholm über den Fenstern und Zierleiste am Fensterfuß
             paint.tube([side_point(1.0, lerp(self.zrr - 0.02, self.zrf + 0.02, k / 10), 0.004) for k in range(11)], 0.036, seg=6, squash=(1.0, 0.75))
@@ -571,6 +974,16 @@ class Car:
             black.tube([(u * side_x(1), y1 + 0.004, zz + e * wbow(u, 0.11 if e > 0 else 0.06)) for u in us], 0.016, seg=4)
         if not self.livery and self.kind != 'hearse':  # Haifischflosse (bei Taxi und Streife sitzt dort Schild bzw. Blaulicht)
             black.rbox((0.04, 0.07, 0.15), (0, y1 + 0.1, zr + 0.17), 0.018, -0.35)
+        with self.of('+'):  # Innenspiegel, Sonnenblenden, Dachleuchte
+            black.rbox((0.2, 0.055, 0.025), (0, y1 - 0.1, zf - 0.02), 0.01)
+            self.on('dark').rbox((0.18, 0.042, 0.006), (0, y1 - 0.1, zf - 0.036), 0.002)
+            for sx in (-1, 1):
+                self.on(0x6a6c72).rbox((0.36, 0.012, 0.14), (sx * 0.3, y1 - 0.03, zf - 0.1), 0.005)
+            self.on(0xd8dcd2).rbox((0.14, 0.012, 0.08), (0, y1 - 0.022, zf - 0.35), 0.004)
+        if self.kind in ('hatch', 'sport', 'suv') and zf - zr > 0.7:  # Glasdach
+            z0, z1 = lerp(zr, zf, 0.52), lerp(zr, zf, 0.86)
+            crown = lambda x, z: y1 + 0.012 + 0.036 * (1 - abs(x / rx) ** 3) + 0.036 * (1 - (2 * (z - zr) / (zf - zr) - 1) ** 2) ** 0.5 * 0.9 + 0.006
+            self.on('dark').grid([[(u * rx * 0.62, crown(u * rx * 0.62, z), z) for u in (-1, -0.5, 0, 0.5, 1)] for z in (z0, (z0 + z1) / 2, z1)], (0, 1, 0))
         if self.face.get('rails'):
             for sx in (-1, 1):
                 x = sx * rx * 0.8
@@ -638,7 +1051,9 @@ class Car:
         x, y0, y1, za, zb = tub / 2, 0.4, t, self.zopen, self.zwf
         lining.face([(-x, y0, za), (x, y0, za), (x, y0, zb), (-x, y0, zb)], (0, 1, 0))
         for sx in (-1, 1):
-            lining.face([(sx * x, y0, za), (sx * x, y1, za), (sx * x, y1, zb), (sx * x, y0, zb)], (-sx, 0, 0))
+            for z0, z1 in ((za, self.d0), (self.d1, zb)):
+                if z1 - z0 > 0.02:
+                    lining.face([(sx * x, y0, z0), (sx * x, y1, z0), (sx * x, y1, z1), (sx * x, y0, z1)], (-sx, 0, 0))
         for z, n in ((za, 1), (zb, -1)):
             lining.face([(-x, y0, z), (x, y0, z), (x, y1, z), (-x, y1, z)], (0, 0, n))
         low = self.roof < 1.3
@@ -650,6 +1065,26 @@ class Car:
         wheel = [(sx0 + 0.17 * math.cos(k / 14 * TAU), t + 0.17 * math.sin(k / 14 * TAU) * 0.9, self.zwf - 0.52 - 0.17 * math.sin(k / 14 * TAU) * 0.43) for k in range(15)]
         self.on(BLACK).tube(wheel, 0.019, seg=5, caps=False)
         self.on(BLACK).tube([(sx0, t - 0.03, self.zwf - 0.36), (sx0, t, self.zwf - 0.52)], 0.035, seg=6)
+        with self.of('+'):
+            zd, yd = self.zwf - 0.43, t + 0.0  # Armaturenbrett: Instrumente, Bildschirm, Lüftung
+            self.on(0x1a1c20).rbox((0.36, 0.07, 0.1), (sx0, yd + 0.025, zd + 0.06), 0.02)
+            for dx in (-0.075, 0.075):
+                self.on(0xc9d2d8).ellipsoid((sx0 + dx, yd + 0.005, zd + 0.012), (0.048, 0.03, 0.004), 12, 4)
+                self.on(BLACK).ellipsoid((sx0 + dx, yd + 0.005, zd + 0.009), (0.042, 0.025, 0.004), 12, 4)
+                self.on(0xd02818).tube([(sx0 + dx, yd, zd + 0.004), (sx0 + dx + 0.02, yd + 0.016, zd + 0.004)], 0.003, seg=3)
+            self.on(0x2f6f96).rbox((0.2, 0.11, 0.012), (0, yd + 0.01, zd + 0.0), 0.004)
+            for dx in (-0.44, -0.14, 0.14):
+                self.on(BLACK).rbox((0.1, 0.045, 0.012), (dx * (self.W / 1.85), yd - 0.075, zd + 0.0), 0.004)
+            for dz in (0, 0.05):
+                self.on(CHROME).tube([(0.03, yd - 0.09, zd - 0.004), (0.045, yd - 0.09, zd - 0.004)], 0.014, seg=8)
+            self.on(CHROME).tube([(0, 0.57, self.zwf - 0.72), (0, 0.68, self.zwf - 0.7)], 0.012, seg=6)  # Schalthebel
+            self.on(BLACK).ellipsoid((0, 0.7, self.zwf - 0.7), (0.026, 0.03, 0.026), 8, 5)
+            self.on(BLACK).tube([(0.05, 0.6, self.zwf - 1.05), (0.05, 0.65, self.zwf - 0.86)], 0.016, seg=6)  # Handbremse
+            for dx in (-0.1, 0.0, 0.1):
+                self.on(0x55595f).rbox((0.05, 0.07, 0.015), (sx0 + dx, 0.5, self.zwf - 0.24), 0.005, 0.4)
+            for a in (0.0, 2.1, 4.2):  # Speichen und Prallplatte
+                self.on(BLACK).tube([(sx0, t, self.zwf - 0.525), (sx0 + 0.165 * math.cos(a), t + 0.165 * math.sin(a) * 0.9, self.zwf - 0.52 - 0.165 * math.sin(a) * 0.43)], 0.014, seg=4)
+            self.on(0x1a1c20).ellipsoid((sx0, t, self.zwf - 0.53), (0.055, 0.05, 0.03), 10, 5)
         color = 0x7a4a2c if self.cabrio else 0x4a2f22 if self.kind == 'limo' else SEAT
         seat = self.on(color)
         up = 0.06 if low else 0.12
@@ -657,6 +1092,12 @@ class Car:
             seat.rbox((0.48, 0.14, 0.46), (x, hip - 0.1, zseat + 0.05), 0.06)
             seat.rbox((0.46, t - hip + up + 0.12, 0.13), (x, (hip + t + up) / 2 - 0.05, zseat - 0.27), 0.06, -0.22)
             seat.rbox((0.23, 0.14, 0.1), (x, t + up + 0.11, zseat - 0.37), 0.045)
+            with self.of('+'):  # Seitenwangen, Nähte, Kopfstützenrohre, Gurtschloss
+                for e in (-1, 1):
+                    self.on(color).rbox((0.07, 0.08, 0.42), (x + e * 0.2, hip - 0.02, zseat + 0.05), 0.03)
+                    self.on(CHROME).tube([(x + e * 0.05, t + up - 0.02, zseat - 0.36), (x + e * 0.05, t + up + 0.06, zseat - 0.37)], 0.006, seg=4)
+                    self.on(0x8a8d92).tube([(x + e * 0.13, hip - 0.025, zseat - 0.16), (x + e * 0.13, hip - 0.025, zseat + 0.25)], 0.004, seg=3)
+                self.on(0xb02a20).rbox((0.03, 0.05, 0.02), (x - math.copysign(0.25, x), hip - 0.02, zseat - 0.12), 0.006)
         zb2 = zseat - 0.92
         while zb2 > self.zopen + (0.9 if self.kind in ('wagon', 'hearse') else 0.46):
             seat.rbox((tub * 0.9, 0.14, 0.46), (0, hip - 0.1, zb2 + 0.05), 0.06)
@@ -669,6 +1110,7 @@ class Car:
     def build(self):
         self.skin()
         self.details()
+        assert not self.part
         self.paint_job()
         self.extras()
         self.cabin()
@@ -676,6 +1118,7 @@ class Car:
         py, ry = lerp(self.b, self.nose, 0.3), lerp(self.b, self.tail, 0.31)
         meta = {
             'plates': [[round(py, 4), round(self.front_z(0, py) + 0.03, 4)], [round(ry, 4), round(self.rear_z(0, ry) - 0.03, 4)]],
+            'door': [round(self.d1, 4), round(self.d1 - self.d0, 4), 0.42, round(self.t - 0.01, 4)],
             'seat': [round(sx0, 4), round(hip - 0.02, 4), round(zseat, 4), 0.95 if self.cabrio else round(min(1.0, (self.roof - 0.06 - hip) / 0.86), 4)],
         }
         return meta, self.skins
@@ -719,40 +1162,6 @@ MODELS = {
     'Stretchlimousine': ((7.6, 1.9, 0.55, 0.7, 0.45, -0.08), 'limo', 'limo'),
     'Leichenwagen': ((5.7, 1.95, 0.58, 0.76, 0.62, -0.1), 'hearse', 'hearse'),
 }
-
-
-def wheel():
-    """Pkw-Rad für die rechte Seite (+x), Achse entlang x: Reifen mit runder Schulter und Rillen, fünf Doppelspeichen."""
-    skins = {}
-    on = lambda c: skins.setdefault(c, Skin())
-    R, seg = 0.35, 20
-
-    def lathe(color, profile, n=seg):
-        rows = [[(x, r * math.cos(k / n * TAU), r * math.sin(k / n * TAU)) for k in range(n + 1)] for x, r in profile]
-        for j in range(1, len(rows)):
-            (x0, r0), (x1, r1) = profile[j - 1], profile[j]
-            for k in range(1, len(rows[j])):
-                q = [rows[j - 1][k - 1], rows[j - 1][k], rows[j][k], rows[j][k - 1]]
-                a = (k - 0.5) / n * TAU
-                # Außen: Normale des Profilabschnitts, um die Achse gedreht (Profil läuft von innen nach außen)
-                nx, nr = r0 - r1, x1 - x0
-                on(color).face(q, (nx, nr * math.cos(a), nr * math.sin(a)))
-
-    tyre = 0x1b1c1e
-    lathe(tyre, [(-0.125, 0.225), (-0.133, 0.29), (-0.118, 0.335), (-0.085, R), (-0.045, R), (-0.035, 0.338), (-0.02, R),
-                 (0.02, R), (0.035, 0.338), (0.045, R), (0.085, R), (0.118, 0.335), (0.133, 0.29), (0.125, 0.225)])
-    lathe(0xc4c9cf, [(0.125, 0.225), (0.108, 0.218), (0.1, 0.2)])  # Felgenhorn
-    lathe(0x3a3e44, [(0.1, 0.2), (0.02, 0.19)])  # Felgenbett
-    lathe(0x6a6f76, [(0.045, 0.15), (0.045, 0.001)], 12)  # Bremsscheibe
-    for k in range(5):
-        a = k / 5 * TAU
-        for side in (-1, 1):
-            d0, d1 = a + side * 0.2, a + side * 0.11
-            p = [(0.095, 0.052 * math.cos(d0), 0.052 * math.sin(d0)), (0.108, 0.206 * math.cos(d1), 0.206 * math.sin(d1))]
-            on(0xc4c9cf).tube(p, 0.017, seg=4, squash=(0.8, 1.0), caps=False)
-    lathe(0xc4c9cf, [(0.105, 0.072), (0.115, 0.05)], 10)
-    lathe(0xd8dce0, [(0.115, 0.05), (0.128, 0.03), (0.132, 0.001)], 10)  # Nabendeckel
-    return skins
 
 
 # ---------- Zweiräder und Boot ----------
@@ -1417,14 +1826,24 @@ def pack(me, scale):
 
 
 def export(models, path):
-    """Kopf: Länge (u32) und JSON {Modell: {plates, seat, parts: [[Material, Punkte, Indizes]]}}, dann die Teile."""
-    index, blobs = {}, []
+    """Kopf: Länge (u32) und JSON {Modell: {plates, seat, parts: [[Material, Punkte, Indizes, gefärbt, Bauteil, Verweis]]}}, dann die Teile.
+
+    Verweis: Nummer eines früheren, bytegleichen Teils der Datei (Räder, Polizei- und Taxi-Karosserie), das hier nicht noch einmal gespeichert ist."""
+    index, blobs, seen, count = {}, [], {}, 0
     for name, (meta, objects) in models.items():
         parts = []
         for mat, ob in objects.items():
             nv, ni, blob = pack(ob.data, meta.get('scale', 5000))
-            parts.append([mat, nv, ni, 1] if ob.data.color_attributes else [mat, nv, ni])
-            blobs.append(blob)
+            mat, _, part = str(mat).partition('@')
+            colored = 1 if ob.data.color_attributes else 0
+            entry = [mat, nv, ni, colored, part] if part else [mat, nv, ni, 1] if colored else [mat, nv, ni]
+            if blob in seen and ni > 60:
+                entry = [mat, nv, ni, colored, part, seen[blob]]
+            else:
+                seen.setdefault(blob, count)
+                blobs.append(blob)
+            count += 1
+            parts.append(entry)
         index[name] = {**meta, 'parts': parts}
     head = json.dumps(index, separators=(',', ':')).encode()
     head += b' ' * (-(4 + len(head)) % 2)
@@ -1435,7 +1854,9 @@ def export(models, path):
 
 def paint_preview(mat, ob):
     named = {'paint': (0.03, 0.16, 0.45), 'glass': (0.25, 0.4, 0.5), 'dark': (0.02, 0.03, 0.04), 'head': (0.9, 0.9, 0.8),
-             'accent': (0.8, 0.8, 0.82), 'belly': (0.7, 0.72, 0.76), 'prop': (0.02, 0.02, 0.025), 'amber': (0.9, 0.45, 0.02), 'tail': (0.45, 0.01, 0.01), 'brake': (0.9, 0.02, 0.01), 'blinkL': (0.9, 0.4, 0.02), 'blinkR': (0.9, 0.4, 0.02)}
+             'accent': (0.8, 0.8, 0.82), 'belly': (0.7, 0.72, 0.76), 'lamp': (0.95, 0.95, 0.9), 'prop': (0.02, 0.02, 0.025), 'amber': (0.9, 0.45, 0.02), 'tail': (0.45, 0.01, 0.01), 'brake': (0.9, 0.02, 0.01), 'blinkL': (0.9, 0.4, 0.02), 'blinkR': (0.9, 0.4, 0.02)}
+    mat = str(mat).partition('@')[0]
+    mat = int(mat) if mat.isdigit() else mat
     if isinstance(mat, str):
         col = named[mat]
     else:
@@ -1463,7 +1884,10 @@ def main():
         meta, skins = Car(*dims, FACES[face], livery, face).build()
         meta['sign'] = bool(sign)
         built.append((name, (meta, skins), style))
-    built.append(('Rad', ({'plates': [], 'seat': [0, 0, 0, 0], 'sign': False}, wheel()), ''))
+    sys.path.insert(0, os.path.dirname(os.path.abspath(FILE)))
+    from autoteile import DAMAGE, WHEELS
+    for name, make_part in {**WHEELS, **DAMAGE}.items():
+        built.append((name, ({'plates': [], 'seat': [0, 0, 0, 0], 'sign': False, **({'scale': 30000} if name in DAMAGE else {})}, make_part()), ''))
     for name, part in (('Zweiradrad', bike_wheel()), ('Motorrad', motorbike()), ('Roller', scooter()), ('Motorboot', boat())):
         built.append((name, ({'plates': [], 'seat': [0, 0, 0, 0], 'sign': False}, part), ''))
     for name, part in (('Panzer-wanne', tank_hull()), ('Panzer-turm', tank_turret())):
@@ -1484,7 +1908,9 @@ def main():
             ob.location.x = i * 2.6
     here = os.path.dirname(os.path.abspath(FILE))
     size = export(models, os.path.normpath(os.path.join(here, '..', '..', 'src', 'vehicles', 'cars.bin')))
-    tris = {n: sum(len(p.vertices) - 2 for o in objs.values() for p in o.data.polygons) for n, (_, objs) in models.items()}
+    def count(objs, sign):  # '' Grundfassung, '+' Feinheiten, '!' Reste, '~' Fernfassung
+        return sum(len(p.vertices) - 2 for m, o in objs.items() if (str(m)[-1] if str(m)[-1] in '+!~' else '') == sign for p in o.data.polygons)
+    tris = {n: [count(objs, c) for c in ('', '+', '!', '~')] for n, (_, objs) in models.items()}
     return {'bytes': size, 'tris': tris}
 
 

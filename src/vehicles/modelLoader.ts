@@ -1,9 +1,12 @@
+import url from './rescueheli.bin?url';
+import { loadModels } from './carData';
+
 /** Die Flugzeug- und Hubschraubermodelle werden nachgeladen (sie gehören nicht ins Startbundle). */
 type Models = typeof import('./aircraftModels');
 let models: Models | null = null, loading: Promise<void> | null = null;
 
 export function loadAircraftModels(): Promise<void> {
-  loading ??= import('./aircraftModels').then((m) => { models = m; }, () => { loading = null; });
+  loading ??= Promise.all([import('./aircraftModels'), loadModels(url)]).then(([m]) => { models = m; }, () => { loading = null; });
   return loading;
 }
 

@@ -30,8 +30,15 @@ export interface Human {
   umbrella(k: number): void;
   /** Gehtempo dieser Person gegenüber dem üblichen (Ältere gehen langsamer). */
   readonly pace: number;
-  /** Beide Hände vorn an Griffen in Hüfthöhe (Trage schieben, tragen): 0 = aus, 1 = fest im Griff. Wirkt bei animate(). */
-  grip(k: number): void;
+  /**
+   * Beide Hände an Griffen (0 = aus, 1 = fest im Griff). `mode` 0: vorn in Bauchhöhe (Rohr, Last); 1: vorn in Hüfthöhe, Körper leicht
+   * vorgebeugt (Trage schieben); -1: Hände hinter dem Körper (Trage hinter sich herziehen); Zwischenwerte blenden über. Wirkt bei animate().
+   */
+  grip(k: number, mode?: number): void;
+  /** Erste Hilfe (0..1): auf den Knien vorgebeugt, Hände auf dem Liegenden davor. `press` 0..1 drückt durch (Herzdruckmassage), ohne Angabe arbeiten die Hände. Wirkt bei animate(). */
+  aid(k: number, press?: number): void;
+  /** Liegende (nach `fall`): Arme an den Körper, Beine gerade, Kopf mittig (auf der Trage). Wirkt bei animate(). */
+  rest(k: number): void;
   /** Waffenarm waagerecht nach vorn halten (Zielen); mit `pose` beidhändiger Anschlag einer Langwaffe (Schaft an der Schulter). */
   setAim(on: boolean, pose?: AimPose | null): void;
   /** Schwimmen: liegt beim Vorankommen waagerecht im Kraulzug, wassertretend im Stand aufrecht. Wird weich überblendet, wirkt bei animate(). */
@@ -196,7 +203,7 @@ export function createHuman(opts: HumanOpts): Human {
   hand.position.set(0, -B.foreArm - 0.04, 0.02);
   hand.name = 'hand';
   elbowR.add(hand);
-  let fallK = 0, kneelK = 0, sitK = 0;
+  let fallK = 0, kneelSet = 0, kneelK = 0, sitK = 0;
   let swimOn = false, swimK = 0, swimLay = 0, swimPh = 0, wasSwim = false;
   const smooth = (x: number) => { const t = Math.max(0, Math.min(1, x)); return t * t * (3 - 2 * t); };
   /** Zusammenbruch: erst knicken die Knie ein (buckle), dann kippt der Körper nach hinten (tip) und liegt flach. */
@@ -206,7 +213,7 @@ export function createHuman(opts: HumanOpts): Human {
     inner.rotation.x = -tip * (Math.PI / 2);
     inner.position.y = (-0.28 * buckle + 0.13 * tip) * s; // Hüfte sinkt, liegend Rücken auf dem Boden
   };
-  let gripK = 0, brollyK = 0;
+  let gripK = 0, gripMode = 0, aidK = 0, aidPress = -1, restK = 0, brollyK = 0;
   let aimPose: AimPose | null = null;
   let aim = false, crouchK = 0, wasCrouched = false, handsK = 0, waving = false, wavePhase = 0, reloadK = 0, calling = false;
   let phase = Math.random() * Math.PI * 2, idle = Math.random() * 10;
@@ -237,6 +244,7 @@ export function createHuman(opts: HumanOpts): Human {
   return {
     group, pace,
     animate(speed: number, dt: number) {
+      kneelK = Math.max(kneelSet, aidK);
       const k = 1 - Math.exp(-dt * 7);
       cur += (speed - cur) * k;
       if (Math.abs(cur - speed) < 0.02) cur = speed;
@@ -334,10 +342,20 @@ export function createHuman(opts: HumanOpts): Human {
       }
       if (gripK > 0) { // Hände an den Griffen: Oberarme leicht vor, Unterarme fast waagerecht nach vorn
         const g = gripK, mix = (a: number, b: number) => a * (1 - g) + b * g;
-        armL.rotation.x = mix(armL.rotation.x, -0.42); armR.rotation.x = mix(armR.rotation.x, -0.42);
-        armL.rotation.z = mix(armL.rotation.z, 0.1); armR.rotation.z = mix(armR.rotation.z, -0.1);
-        elbowL.rotation.x = mix(elbowL.rotation.x, -0.95); elbowR.rotation.x = mix(elbowR.rotation.x, -0.95);
-        spine.rotation.y *= 1 - g; spine.rotation.x += 0.08 * g;
+        const lo = Math.max(0, gripMode), re = Math.max(0, -gripMode), hi = 1 - lo - re; // Griffhöhe: Bauch, Hüfte, hinter dem Körper
+        const ax = -0.42 * hi - 0.62 * lo + 0.52 * re, az = 0.1 * hi + 0.02 * lo - 0.06 * re, el = -0.95 * hi - 0.22 * lo - 0.1 * re;
+        armL.rotation.x = mix(armL.rotation.x, ax); armR.rotation.x = mix(armR.rotation.x, ax);
+        armL.rotation.z = mix(armL.rotation.z, az); armR.rotation.z = mix(armR.rotation.z, -az);
+        elbowL.rotation.x = mix(elbowL.rotation.x, el); elbowR.rotation.x = mix(elbowR.rotation.x, el);
+        spine.rotation.y *= 1 - g; spine.rotation.x += (0.08 * hi + 0.2 * lo + 0.1 * re) * g;
+      }
+      if (aidK > 0) { // Erste Hilfe: Oberkörper über den Liegenden, gestreckte Arme senkrecht nach unten, Blick auf die Hände
+        const g = aidK, mix = (a: number, b: number) => a * (1 - g) + b * g, cpr = aidPress >= 0, p = cpr ? aidPress : 0;
+        const lean = 0.82 + 0.13 * p, busy = cpr ? 0 : 1, wa = Math.sin(idle * 2.3) * 0.12 * busy, wb = Math.sin(idle * 3.1 + 1) * 0.12 * busy;
+        spine.rotation.set(mix(spine.rotation.x, lean), mix(spine.rotation.y, wa * 0.3), 0);
+        armL.rotation.set(mix(armL.rotation.x, -lean - 0.16 + wa), 0, mix(armL.rotation.z, 0.42 - 0.22 * busy)); armR.rotation.set(mix(armR.rotation.x, -lean - 0.16 + wb), 0, mix(armR.rotation.z, -0.42 + 0.22 * busy));
+        elbowL.rotation.x = mix(elbowL.rotation.x, -0.04 - busy * (0.3 + wa)); elbowR.rotation.x = mix(elbowR.rotation.x, -0.04 - busy * (0.3 + wb));
+        headJ.rotation.set(mix(headJ.rotation.x, 0.1), mix(headJ.rotation.y, 0), 0);
       }
       if (brollyK > 0) { // Schirm: Oberarm am Körper, Unterarm nach oben
         const mix = (a: number, b: number) => a * (1 - brollyK) + b * brollyK;
@@ -407,6 +425,13 @@ export function createHuman(opts: HumanOpts): Human {
         elbowL.rotation.x = -0.5 * buckle - 0.25 * tip; elbowR.rotation.x = -0.4 * buckle - 0.45 * tip;
         headJ.rotation.x = 0.2 * buckle - 0.15 * tip; headJ.rotation.y = 0.45 * tip;
         spine.rotation.set(0.15 * buckle, 0, 0); inner.rotation.y = 0; inner.rotation.z = 0;
+        if (restK > 0) {
+          const a = 1 - restK;
+          armL.rotation.x *= a; armR.rotation.x *= a; elbowL.rotation.x = elbowL.rotation.x * a - 0.12 * restK; elbowR.rotation.x = elbowR.rotation.x * a - 0.12 * restK;
+          armL.rotation.z = armL.rotation.z * a - 0.03 * restK; armR.rotation.z = armR.rotation.z * a + 0.03 * restK;
+          legL.rotation.z = legL.rotation.z * a - 0.03 * restK; legR.rotation.z = legR.rotation.z * a + 0.03 * restK;
+          headJ.rotation.x = headJ.rotation.x * a + 0.12 * restK; headJ.rotation.y *= a;
+        }
         applyFallBody();
       } else { legL.rotation.z = 0; legR.rotation.z = 0; }
       // Hände: rechts folgt die Hand dem gehaltenen Gegenstand und schließt die Finger darum, links greift sie den Vorderschaft
@@ -435,11 +460,13 @@ export function createHuman(opts: HumanOpts): Human {
     },
     phone(on: boolean) { calling = on; },
     umbrella(k: number) { brollyK = Math.max(0, Math.min(1, k)); },
-    grip(k: number) { gripK = Math.max(0, Math.min(1, k)); },
+    grip(k: number, mode = 0) { gripK = Math.max(0, Math.min(1, k)); gripMode = Math.max(-1, Math.min(1, mode)); },
+    aid(k: number, press = -1) { aidK = Math.max(0, Math.min(1, k)); aidPress = Math.min(1, press); },
+    rest(k: number) { restK = Math.max(0, Math.min(1, k)); },
     reload(progress: number) { reloadK = Math.max(0, Math.min(1, progress)); },
     crouch(k: number) { crouchK = Math.max(0, Math.min(1, k)); },
     sit(k: number) { sitK = Math.max(0, Math.min(1, k)); },
-    kneel(k: number) { kneelK = Math.max(0, Math.min(1, k)); },
+    kneel(k: number) { kneelSet = Math.max(0, Math.min(1, k)); },
     setAim(on: boolean, pose?: AimPose | null) { aim = on; aimPose = pose ?? null; },
     setFar,
     hold(obj: THREE.Object3D | null) {

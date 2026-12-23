@@ -1,4 +1,5 @@
 """Werkzeuge für Karosserien (`nutzfahrzeuge.py`, `lastwagen.py`): Haut aus Ringen, Flicken darauf, wiederkehrende Bauteile."""
+import contextlib
 import math
 
 import bmesh
@@ -63,9 +64,17 @@ class Teile:
 
     def __init__(self, skins=None):
         self.skins = {} if skins is None else skins
+        self.part = ''
 
     def on(self, mat):
-        return self.skins.setdefault(mat, Haut())
+        return self.skins.setdefault(f'{mat}@{self.part}' if self.part and '@' not in str(mat) else mat, Haut())
+
+    @contextlib.contextmanager
+    def of(self, part):
+        """Alles darin gehört zum Bauteil `part` (siehe `Car.on` in autos.py): Das Spiel kann es einzeln entfernen."""
+        old, self.part = self.part, part
+        yield
+        self.part = old
 
     def patch(self, mat, place, q, off, nx=6, ny=2, out=None):
         """q = (u0, u1, unten0, unten1, oben0, oben1): Viereck in Flächenkoordinaten, `place(u, y, off)` legt es auf die Haut."""
@@ -217,8 +226,12 @@ class Body(Teile):
             yy = max(y, self.low(z) + 0.002 * i) if y < self.hub + self.arch + 0.1 else y
             out.append(('S', (self.side_x(yy, z), yy, z)))
         out += [('D', self.wrap(b + self.rR * math.pi / 2 * (1 - k / 4), y, 0, -1)) for k in range(5)]
-        out += [('R', self.wrap(b * (1 - k / 4), y, 0, -1)) for k in range(1, 5)]
+        w = self.gate[0] if self.gate else b * 0.75  # erste Stützstelle neben der Hecktür
+        out += [('R', self.wrap(w * (1 - (k - 1) / 3), y, 0, -1)) for k in range(1, 5)]
         return out
+
+    gate = None  # Hecktüren (halbe Breite, Unterkante, Oberkante): dieser Teil der Heckfläche gehört zu den Bauteilen `gateL` und `gateR`
+    panes = ''  # 'vorn': Frontscheibe als eigenes Bauteil, 'alle': auch die Seitenscheiben
 
     def build(self):
         rings = [self.ring(y, i) for i, y in enumerate(self.ys)]
@@ -237,6 +250,10 @@ class Body(Teile):
                     mat = self.cell(seg, (self.ys[j - 1] + self.ys[j]) / 2, z)
                     if mat is None:
                         continue
+                    if self.gate and seg == 'R' and i > len(lo) - 4 and self.gate[1] < (self.ys[j - 1] + self.ys[j]) / 2 < self.gate[2]:
+                        mat = f"{mat}@gate{'L' if sx > 0 else 'R'}"
+                    if mat == 'glass' and self.panes:  # Scheiben einzeln: vorn und je Seite
+                        mat = 'glass@winF' if seg in 'FC' else f"glass@win{'L' if sx > 0 else 'R'}" if self.panes == 'alle' else mat
                     out = {'F': (0, 0.4, 1), 'C': (1, 0.3, 1), 'S': (1, 0.1, 0), 'D': (1, 0.1, -1), 'R': (0, 0.1, -1)}[seg]
                     self.on(mat).face([flip(p) for p in q], (sx * out[0], out[1], out[2]))
             # Dach: der oberste Ring läuft in drei Stufen zur Mittellinie
@@ -277,18 +294,40 @@ class Body(Teile):
         return lambda z, y, off: self.side(sx, z, y, off)
 
 
+def broken(b, sx, place, q, n=8):
+    """Rest einer zerschlagenen Leuchte: dunkler Topf mit Splittern am Rand. q wie bei `patch`."""
+    b.patch(0x23262a, place, q, 0.014, 8, 2)
+    u0, u1, b0, b1, t0, t1 = q
+    at = lambda u, v, off=0.022: place(lerp(u0, u1, u), lerp(lerp(b0, b1, u), lerp(t0, t1, u), v), off)
+    for k in range(n):
+        if k % 4 == 2:
+            continue  # hier ist nichts stehen geblieben
+        u, top = (k + 0.5) / n, 0 if k % 3 else 1
+        h, w = 0.1 + 0.42 * ((k * 53 + 7) % 11) / 10, 0.25 + 0.35 * ((k * 29 + 3) % 7) / 6
+        tri = [at(max(0.0, u - w / n), top), at(min(1.0, u + (0.8 - w) / n), top), at(clamp(u + (0.9 if k % 2 else -0.8) / n), abs(top - h))]
+        o = b.out_of(place, (u0 + u1) / 2, (b0 + t1) / 2)
+        b.on(0x8fa0a8).face(tri, o)
+        b.on(0x8fa0a8).face(tri, tuple(-c for c in o))
+    c = at(0.45, 0.45, 0.02)
+    b.on(0xd8c890).ellipsoid(c, (0.013, 0.013, 0.02), 8, 4)
+
+
 def headlight(b, sx, lamp, lens=(0.26, 0.55), size=(0.062, 0.052)):
     """Scheinwerfer um die Ecke: lamp = (innen, außen, unten innen, unten außen, oben innen, oben außen)."""
     f = b.f
     q = lambda k0, k1, b0, b1: (sx * lerp(lamp[0], lamp[1], k0), sx * lerp(lamp[0], lamp[1], k1), *[lerp(lerp(lamp[2], lamp[3], k), lerp(lamp[4], lamp[5], k), v) for v in (b0, b1) for k in (k0, k1)])
     b.frame(BLACK, b.patch(BLACK, f, q(0, 1, 0, 1), 0.01, 10, 2), 0.011)
-    b.patch(CHROME, f, q(0.05, 0.95, 0.1, 0.9), 0.015, 9, 2)
-    for k in lens:
-        y = lerp(lerp(lamp[2], lamp[3], k), lerp(lamp[4], lamp[5], k), 0.48)
-        b.on('head').ellipsoid(f(sx * lerp(lamp[0], lamp[1], k), y, 0.012), (*size, 0.022), 12, 5)
-    b.patch('head', f, q(0.08, 0.94, 0.88, 0.99), 0.024, 9, 1)  # Tagfahrlicht
-    b.patch('amber', f, q(0.76, 0.93, 0.2, 0.8), 0.021, 3, 1)
-    b.patch('blinkL' if sx > 0 else 'blinkR', f, q(0.74, 0.95, 0.12, 0.85), 0.03, 3, 1)
+    name = 'headL' if sx > 0 else 'headR'
+    with b.of(name):
+        b.patch(CHROME, f, q(0.05, 0.95, 0.1, 0.9), 0.015, 9, 2)
+        for k in lens:
+            y = lerp(lerp(lamp[2], lamp[3], k), lerp(lamp[4], lamp[5], k), 0.48)
+            b.on('head').ellipsoid(f(sx * lerp(lamp[0], lamp[1], k), y, 0.012), (*size, 0.022), 12, 5)
+        b.patch('head', f, q(0.08, 0.94, 0.88, 0.99), 0.024, 9, 1)  # Tagfahrlicht
+        b.patch('amber', f, q(0.76, 0.93, 0.2, 0.8), 0.021, 3, 1)
+        b.patch('blinkL' if sx > 0 else 'blinkR', f, q(0.74, 0.95, 0.12, 0.85), 0.03, 3, 1)
+    with b.of(name + '!'):
+        broken(b, sx, f, q(0.04, 0.96, 0.08, 0.92))
 
 
 def grip(b, sx, z, y):
@@ -329,7 +368,7 @@ def chevrons(b, x0, x1, y0, y1, c0, c1, w=0.13, off=0.01):
                 if not poly:
                     break
             if len(poly) > 2:
-                b.on(c).face([b.r(sx * x, y, off) for x, y in poly], (0, 0, -1))
+                b.on(f"{c}@gate{'L' if sx > 0 else 'R'}" if b.gate else c).face([b.r(sx * x, y, off) for x, y in poly], (0, 0, -1))
 
 
 def star_of_life(b, sx, z, y, r):
