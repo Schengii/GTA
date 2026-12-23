@@ -5,7 +5,8 @@ import { BRIDGE_DECK, BRIDGE_HALF, BRIDGE_WIDTH, SEA_LEVEL, TUNNEL_COVER, TUNNEL
 import { addHighway } from './highway';
 import { addMilitaryBase } from './militaryBuild';
 import { special } from './specials';
-import { addBeach } from './beach';
+import { addBeach, towel, umbrella } from './beach';
+import { withModel, withPerson } from './withModel';
 import { addBeachPath } from './beachPath';
 import { clearLandmarks } from './landmarkSpots';
 import { addRestStop } from './restStopBuild';
@@ -124,9 +125,9 @@ export function fillWild(data: ChunkData, cx: number, cz: number) {
         data.colliders.push({ x, z, r: 0.3, h: 5 * s, y: h });
       } else if (r1 < 0.2) { // Sonnenschirm mit Liegen
         const col = [0xd9453a, 0x2f80c8, 0xf2c200, 0xffffff, 0x2fa56a][Math.floor(r2 * 5)];
-        P(x, h, z, 0.16, 2.4, 0.16, 0xdddddd); P(x, h + 2.35, z, 2.6, 0.15, 2.6, col);
-        P(x + 1.5, h, z + 0.4, 0.7, 0.3, 1.8, 0xf2f2ee); P(x - 1.5, h, z - 0.2, 0.7, 0.3, 1.8, 0xf2f2ee);
-      } else if (r1 < 0.25) P(x, h, z, 0.5, 0.2, 0.9, 0xffffff - Math.floor(r2 * 0x00ffff)); // Handtuch
+        umbrella(data, P, x, h, z, col);
+        for (const [lx, lz] of [[x + 1.5, z + 0.4], [x - 1.5, z - 0.2]]) withModel(data, () => P(lx, h, lz, 0.7, 0.3, 1.8, 0xf2f2ee), { model: 'Strandliege', x: lx, y: terrainHeight(lx, lz), z: lz, ry: 0, reach: 1.5 });
+      } else if (r1 < 0.25) towel(data, P, x, h, z, 0xffffff - Math.floor(r2 * 0x00ffff));
     }
   }
 
@@ -162,8 +163,10 @@ export function fillWild(data: ChunkData, cx: number, cz: number) {
         for (const o of [-1.6, 0, 1.6]) data.colliders.push({ x: wx + (alongX ? o : 0), z: wz + (alongX ? 0 : o), r: 0.9, h: hh, y: base });
       }
     } else if (w0.sea > 0.5 && terrainHeight(sx, sz) < 2.5 && kind < 0.5) { // Rettungsturm
+      withModel(data, () => {
       for (const [dx, dz] of [[-1, -1], [1, -1], [-1, 1], [1, 1]]) P(sx + dx * 1.3, base, sz + dz * 1.3, 0.2, 2.6, 0.2, 0xe6e6e0);
       P(sx, base + 2.6, sz, 3.6, 0.2, 3.6, 0xe6e6e0); P(sx, base + 2.8, sz, 2.8, 1.5, 2.8, 0xd9453a); P(sx, base + 4.3, sz, 3.4, 0.2, 3.4, 0xe6e6e0);
+      }, { model: 'Rettungsturm', x: sx, y: base, z: sz, ry: 0 });
       data.colliders.push({ x: sx, z: sz, r: 1.8, h: 4.5, y: base });
     }
   }
@@ -180,22 +183,30 @@ export function fillWild(data: ChunkData, cx: number, cz: number) {
       if (kb === null) continue;
       const wall = [0xf2e6c8, 0x7fc4d8, 0xf0b84a][Math.floor(krng() * 3)], awn = [0xd9453a, 0x2f80c8, 0x2fa56a][Math.floor(krng() * 3)];
       data.buildings.push({ x: kx, z: kz, w: 4.4, d: 3.4, h: 2.7, color: wall, y: kb });
+      const at = { x: kx, y: kb, z: kz, ry: 0, reach: 1.3 };
+      withModel(data, () => {
       P(kx, kb + 2.7, kz, 5.2, 0.2, 4.2, 0x6a4f35); // Dach
       P(kx, kb + 2.3, kz + 2.6, 5.0, 0.15, 1.8, awn); // Vordach
       for (const dx of [-2.3, 2.3]) P(kx + dx, kb, kz + 3.3, 0.12, 2.3, 0.12, 0xdddddd);
-      P(kx, kb + 1.0, kz + 1.95, 3.6, 0.12, 0.7, 0x8a6a3c); // Theke
-      data.glows.push({ x: kx, y: kb + 2.0, z: kz + 1.75, w: 2.4, h: 0.5, d: 0.08, color: 0xfff0b0 }); // Schild
+      P(kx, kb + 1.0, kz + 2.2, 3.6, 0.12, 0.7, 0x8a6a3c); // Theke
+      }, { model: 'Strandkiosk', ...at }, { model: 'Kioskwand-Farbe', ...at, tint: wall }, { model: 'Kioskmarkise', ...at }, { model: 'Kioskmarkise-Farbe', ...at, tint: awn });
+      data.glows.push({ x: kx, y: kb + 2.25, z: kz + 1.84, w: 3.4, h: 0.12, d: 0.08, color: 0xfff0b0 }); // Lichtleiste über dem Fenster
+      data.labels.push({ x: kx, y: kb + 3.02, z: kz + 2.36, ry: 0, w: 2.8, h: 0.5, text: 'STRANDBAR', style: 'poster' });
       { // Verkäufer hinter der Theke (Blockfigur, blickt zur Straße), Lage und Farben aus der Position
-        const hh = hashCoords(Math.round(kx), Math.round(kz), 997), sx = kx + ((hh % 5) - 2) * 0.35, sz = kz + 1.85;
+        const hh = hashCoords(Math.round(kx), Math.round(kz), 997), sx = kx + ((hh % 5) - 2) * 0.35, sz = kz + 1.95;
         const skin = [0xe0b48c, 0xc68d62, 0x8d5a3b, 0xf1c9a5][hh % 4], shirt = [0xffffff, awn, 0xf2c200][hh % 3];
+        withPerson(data, { pose: 'sell', x: sx, y: kb, z: sz, ry: 0, skin, cloth: shirt }, () => {
         P(sx - 0.14, kb, sz, 0.22, 0.85, 0.24, 0x2a3040); P(sx + 0.14, kb, sz, 0.22, 0.85, 0.24, 0x2a3040); // Beine
         P(sx, kb + 0.85, sz, 0.55, 0.7, 0.3, shirt); // Oberkörper
         for (const s of [-1, 1]) P(sx + s * 0.36, kb + 0.9, sz + 0.1, 0.16, 0.6, 0.16, shirt); // Arme auf der Theke
         P(sx, kb + 1.55, sz, 0.3, 0.3, 0.3, skin); P(sx, kb + 1.83, sz, 0.34, 0.1, 0.34, awn); // Kopf und Mütze
+        });
       }
-      data.shops.push({ x: kx, z: kz + 2.7, nx: 0, nz: 1, kind: 'food' }); // betretbar (Imbiss-Innenraum)
+      data.shops.push({ x: kx, z: kz + 2.7, nx: 0, nz: 1, kind: 'food', open: true }); // betretbar (Imbiss-Innenraum)
       for (const [dx, dz] of [[-4, 5], [4.5, 6], [0.5, 8]]) { // Tische mit Schirm
-        P(kx + dx, kb, kz + dz, 0.8, 0.8, 0.8, 0xf2f2ee); P(kx + dx, kb + 0.8, kz + dz, 0.08, 1.7, 0.08, 0xdddddd); P(kx + dx, kb + 2.5, kz + dz, 2.4, 0.12, 2.4, awn);
+        const spot = { x: kx + dx, y: kb, z: kz + dz, ry: dx, reach: 2 };
+        withModel(data, () => { P(kx + dx, kb, kz + dz, 0.8, 0.8, 0.8, 0xf2f2ee); P(kx + dx, kb + 0.8, kz + dz, 0.08, 1.7, 0.08, 0xdddddd); P(kx + dx, kb + 2.5, kz + dz, 2.4, 0.12, 2.4, awn); },
+          { model: 'Kiosktisch', ...spot }, { model: 'Strandschirm-Farbe', ...spot, y: kb + 0.2, tint: awn });
         data.colliders.push({ x: kx + dx, z: kz + dz, r: 0.5, h: 0.8, y: kb });
       }
       break;
@@ -339,46 +350,54 @@ export function fillWild(data: ChunkData, cx: number, cz: number) {
   // Pier: Holzsteg ins Meer (Planken, Pfähle, Geländer, Laternen, Bänke, Plattform am Ende)
   if (PIER_X + PIER_HALF + 1 >= x0 && PIER_X - PIER_HALF - 1 < x0 + CHUNK_SIZE) {
     const D = PIER_DECK, zA = PIER_Z - PIER_LAND, zE = PIER_Z + PIER_LEN, inZ = (z: number) => z >= z0 && z < z0 + CHUNK_SIZE;
-    for (let z = zA + 1; z < zE; z += 2) {
-      if (!inZ(z)) continue;
-      P(PIER_X, D - 0.25, z, PIER_HALF * 2, 0.25, 2, (Math.round(z / 2) % 2) ? 0x8a6a3c : 0x7e5f36);
-    }
-    for (let z = zA + 3; z < zE; z += 6) { // Pfähle und Querbalken
-      if (!inZ(z)) continue;
-      P(PIER_X, D - 0.55, z, PIER_HALF * 2 + 0.5, 0.3, 0.4, 0x5a4330);
-      for (const sg of [-1, 1]) {
-        const bed = terrainHeight(PIER_X + sg * (PIER_HALF - 0.2), z);
-        if (bed < D - 0.5) P(PIER_X + sg * (PIER_HALF - 0.2), bed - 0.3, z, 0.35, D - bed - 0.3, 0.35, 0x4a3828);
-      }
+    const N = 14, L = (zE - zA) / N; // Stücke zu 6,14 m wie `PIER` in scripts/blender/strand.py
+    for (let k = 0; k < N; k++) {
+      const zc = zA + (k + 0.5) * L;
+      if (!inZ(zc)) continue;
+      withModel(data, () => {
+        for (let j = 0; j < 3; j++) P(PIER_X, D - 0.25, zc + (j - 1) * L / 3, PIER_HALF * 2, 0.25, L / 3, (k * 3 + j) % 2 ? 0x8a6a3c : 0x7e5f36);
+        P(PIER_X, D - 0.55, zc, PIER_HALF * 2 + 0.5, 0.3, 0.4, 0x5a4330); // Querbalken, Pfähle, Geländer
+        for (const sg of [-1, 1]) {
+          const x = PIER_X + sg * PIER_HALF, bed = terrainHeight(x - sg * 0.2, zc);
+          if (bed < D - 0.5) P(x - sg * 0.2, bed - 0.3, zc, 0.35, D - bed - 0.3, 0.35, 0x4a3828);
+          for (let j = 0; j < 3; j++) P(x, D, zc + (j - 1) * L / 3, 0.12, 1.0, 0.12, 0xd8d0c0);
+          P(x, D + 0.95, zc, 0.1, 0.08, L, 0xd8d0c0);
+        }
+      }, { model: 'Pierstueck', x: PIER_X, y: D, z: zc, ry: 0 });
     }
     for (let z = zA + 0.5; z < zE; z += 1) { // Geländer (blockiert seitlich, Ende bleibt offen)
-      if (!inZ(z)) continue;
-      for (const sg of [-1, 1]) {
-        data.colliders.push({ x: PIER_X + sg * PIER_HALF, z, r: 0.5, h: 1.0, y: D });
-        if (Math.round(z * 2) % 4 === 1) P(PIER_X + sg * PIER_HALF, D, z, 0.12, 1.0, 0.12, 0xd8d0c0);
-      }
+      if (inZ(z)) for (const sg of [-1, 1]) data.colliders.push({ x: PIER_X + sg * PIER_HALF, z, r: 0.5, h: 1.0, y: D });
     }
-    for (const sg of [-1, 1]) if (inZ(zA + 1)) P(PIER_X + sg * PIER_HALF, D + 0.95, (zA + zE) / 2, 0.1, 0.08, zE - zA, 0xd8d0c0); // Handlauf (ein Stück, nur im Startchunk)
     for (let z = zA + 14; z < zE - 2; z += 16) { // Laternen
       if (!inZ(z)) continue;
-      for (const sg of [-1, 1]) { P(PIER_X + sg * PIER_HALF, D, z, 0.14, 3.2, 0.14, 0x3a3a3e); data.glows.push({ x: PIER_X + sg * (PIER_HALF - 0.25), y: D + 3.1, z, w: 0.4, h: 0.3, d: 0.4, color: 0xfff0b8 }); }
+      for (const sg of [-1, 1]) {
+        withModel(data, () => P(PIER_X + sg * PIER_HALF, D, z, 0.14, 3.2, 0.14, 0x3a3a3e), { model: 'Pierlaterne', x: PIER_X + sg * PIER_HALF, y: D, z, ry: sg > 0 ? Math.PI : 0 }, { model: 'Laternenring', x: PIER_X + sg * PIER_HALF, y: D, z, ry: sg > 0 ? Math.PI : 0, reach: 2 });
+        data.glows.push({ x: PIER_X + sg * (PIER_HALF - 0.25), y: D + 3.1, z, w: 0.4, h: 0.3, d: 0.4, color: 0xfff0b8 });
+      }
     }
     const bz = PIER_Z + 30; // Bank
-    if (inZ(bz)) { P(PIER_X - 1.4, D, bz, 0.5, 0.5, 2.0, 0x8a6a3c); P(PIER_X - 1.65, D + 0.5, bz, 0.12, 0.6, 2.0, 0x8a6a3c); }
+    if (inZ(bz)) withModel(data, () => { P(PIER_X - 1.4, D, bz, 0.5, 0.5, 2.0, 0x8a6a3c); P(PIER_X - 1.65, D + 0.5, bz, 0.12, 0.6, 2.0, 0x8a6a3c); }, { model: 'Bank', x: PIER_X - 1.5, y: D, z: bz, ry: Math.PI / 2 });
     const az = PIER_Z + 52; // Angler am Geländer mit Eimer
-    if (inZ(az)) {
+    if (inZ(az)) { // schaut über das Geländer nach Osten
+      withPerson(data, { pose: 'fish', x: PIER_X + 1.75, y: D, z: az, ry: Math.PI / 2, skin: 0xf0c8a0, cloth: 0x2f6fb5 }, () => {
       P(PIER_X + 1.6, D, az, 0.5, 0.9, 0.35, 0x2f6fb5); P(PIER_X + 1.6, D + 0.9, az, 0.45, 0.4, 0.4, 0xf0c8a0); P(PIER_X + 1.6, D + 1.3, az, 0.55, 0.15, 0.55, 0xd9c06a);
-      P(PIER_X + 1.95, D + 0.9, az + 1.4, 0.05, 0.05, 3.4, 0x3a2a1a); P(PIER_X + 1.95, D + 0.5, az + 2.9, 0.02, 1.2, 0.02, 0xdddddd); P(PIER_X + 1.2, D, az - 0.4, 0.3, 0.3, 0.3, 0xcfcfcf);
+});
+      withModel(data, () => { P(PIER_X + 3.4, D + 1.4, az, 3.4, 0.05, 0.05, 0x3a2a1a); P(PIER_X + 1.2, D, az - 0.4, 0.3, 0.3, 0.3, 0xcfcfcf); }, { model: 'Angelplatz', x: PIER_X + 2, y: D, z: az, ry: Math.PI / 2 });
     }
     if (inZ(zE - 14)) { // Ruderboot am Steg (Rumpf auf dem Wasser)
       const bx = PIER_X + PIER_HALF + 3.2, bz = zE - 14, wl = SEA_LEVEL + 0.05;
-      P(bx, wl, bz, 2.0, 0.55, 5.2, 0xb5651d); P(bx, wl + 0.5, bz, 2.2, 0.08, 5.4, 0x8a6a3c);
-      P(bx, wl + 0.55, bz - 0.6, 1.8, 0.1, 0.35, 0x5a4330); P(bx, wl + 0.55, bz + 0.9, 1.8, 0.1, 0.35, 0x5a4330);
+      withModel(data, () => {
+      P(bx, wl, bz, 1.5, 0.4, 3.9, 0x7c4630); P(bx, wl + 0.4, bz, 1.55, 0.06, 4, 0x8a6a3c);
+      }, { model: 'Steg-Ruderboot', x: bx, y: SEA_LEVEL, z: bz, ry: 0, reach: 1.4 });
       P(PIER_X + PIER_HALF + 0.9, D - 0.3, bz, 2.4, 0.04, 0.05, 0xddd8c8); // Leine
     }
     if (inZ(zE)) { // Endplattform mit Pollern
-      P(PIER_X, D - 0.25, zE + 3, 10, 0.25, 6, 0x7e5f36);
-      for (const [dx, dz] of [[-4.5, 5.5], [4.5, 5.5], [0, 5.8]]) { P(PIER_X + dx, D, zE + dz, 0.3, 0.5, 0.3, 0x3a3a3e); data.colliders.push({ x: PIER_X + dx, z: zE + dz, r: 0.4, h: 0.5, y: D }); }
+      const bollards = [[-4.5, 5.5], [4.5, 5.5], [0, 5.8]];
+      withModel(data, () => {
+        P(PIER_X, D - 0.25, zE + 3, 10, 0.25, 6, 0x7e5f36);
+        for (const [dx, dz] of bollards) P(PIER_X + dx, D, zE + dz, 0.3, 0.5, 0.3, 0x3a3a3e);
+      }, { model: 'Pierende', x: PIER_X, y: D, z: zE + 3, ry: 0 });
+      for (const [dx, dz] of bollards) { data.colliders.push({ x: PIER_X + dx, z: zE + dz, r: 0.4, h: 0.5, y: D }); }
     }
   }
 

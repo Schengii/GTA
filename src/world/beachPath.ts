@@ -7,6 +7,7 @@ import type { ChunkData } from './city';
 import { CHUNK_SIZE } from './dims';
 import { PROMENADE } from './beach';
 import { filterProps } from './propFilter';
+import { withModel } from './withModel';
 import { PIER_X, isCityChunk, roadDistance, terrainHeight } from './terrain';
 
 export const PATH_HALF = 2, CLEAR_HALF = 7;
@@ -57,8 +58,8 @@ export function addBeachPath(data: ChunkData, cx: number, cz: number, P: Put) {
     if (z > to - 16 || roadDistance(PIER_X, mid) < 12) continue;
     if (k % 8 === 2) { // Laterne westlich
       const x = PIER_X - PATH_HALF - 0.8, y = terrainHeight(x, mid);
-      P(x, y, mid, 0.14, 3.2, 0.14, 0x3a3a3e);
-      data.glows.push({ x, y: y + 3.1, z: mid, w: 0.4, h: 0.3, d: 0.4, color: 0xfff0b8 });
+      withModel(data, () => P(x, y, mid, 0.14, 3.2, 0.14, 0x3a3a3e), { model: 'Pierlaterne', x, y, z: mid, ry: 0 });
+      data.glows.push({ x: x + 0.25, y: y + 3.1, z: mid, w: 0.4, h: 0.3, d: 0.4, color: 0xfff0b8 });
       data.colliders.push({ x, z: mid, r: 0.12, h: 3.2, y });
     } else if (k % 12 === 6) { // Palme östlich
       const x = PIER_X + PATH_HALF + 2, y = terrainHeight(x, mid);
@@ -66,7 +67,7 @@ export function addBeachPath(data: ChunkData, cx: number, cz: number, P: Put) {
       data.colliders.push({ x, z: mid, r: 0.3, h: 5.5, y });
     } else if (k % 16 === 12) { // Bank westlich, Blick zum Weg
       const x = PIER_X - PATH_HALF - 0.9, y = terrainHeight(x, mid);
-      P(x, y, mid, 0.5, 0.45, 1.8, 0x8a6a3c); P(x - 0.22, y + 0.45, mid, 0.1, 0.55, 1.8, 0x8a6a3c);
+      withModel(data, () => { P(x, y, mid, 0.5, 0.45, 1.8, 0x8a6a3c); P(x - 0.22, y + 0.45, mid, 0.1, 0.55, 1.8, 0x8a6a3c); }, { model: 'Bank', x, y, z: mid, ry: Math.PI / 2 });
       data.colliders.push({ x, z: mid, r: 0.5, h: 0.9, y });
     }
   }

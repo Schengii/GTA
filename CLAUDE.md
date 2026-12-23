@@ -65,7 +65,7 @@ Alles läuft in `src/main.ts`: Es baut Renderer, Szene und Eingabe auf, hält de
 - **Stadtfluss** – `world/river.ts`, `world/riverScene.ts`
 - **Landschaft** – `world/fields.ts`, `wild.ts`
 - **Props-Material**
-- **Strand** – `world/beach.ts`, `terrain.ts`
+- **Strand** – `world/beach.ts`, `world/withModel.ts`, `world/beachLife.ts`, `scripts/blender/strand.py`
 - **Strandweg** – `world/beachPath.ts`
 - **Stunt-Rampen** – `world/ramps.ts`, `gameplay/stunts.ts`
 - **Kopfgeld** – `gameplay/bounty.ts`, `gameplay/bountyWiring.ts`

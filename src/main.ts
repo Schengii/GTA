@@ -6,7 +6,7 @@ import { createFuel } from './gameplay/fuel';
 import { createHud, dialTop } from './ui/hud';
 import * as THREE from 'three';
 import { loadGear } from './traffic/gearModels';
-import { ChunkManager, sampleChunkMeshes, setStreetPower } from './world/chunkManager';
+import { ChunkManager, PEOPLE_REACH, sampleChunkMeshes, setStreetPower } from './world/chunkManager';
 import { BLOCK, ROAD, PRISON_BLOCK, groundHeight, deckNear, CHUNK_SIZE } from './world/city';
 import { DEFAULT_SETTINGS, QUALITY, SETTINGS_KEY, changeSetting, parseSettings, pixelRatioFor, settingRows, type Settings } from './ui/settings';
 import { Vehicle, VEHICLE_SPECS, type VehicleSpec, collideVehicles, transitEvents } from './vehicles/vehicle';
@@ -392,6 +392,9 @@ let trainHitCd = 0;
 const TRAM_HIT_DAMAGE = 80;
 let countryTraffic = null as CountryTraffic | null;
 const countryReady = retryLoad(() => import('./traffic/countryTraffic')).then((m) => { countryTraffic = new m.CountryTraffic(scene, vehicles, 9); countryTraffic.onHorn = (x, z) => { const d = Math.hypot(x - player.position.x, z - player.position.z); if (d < 160) sfx.carHorn(hornGain(d)); }; });
+/** Badegäste am Strand (nachgeladen, `world/beachLife.ts`). */
+let beachLife: import('./world/beachLife').BeachLife | null = null;
+const beachLifeReady = retryLoad(() => import('./world/beachLife')).then((m) => { beachLife = new m.BeachLife(scene); }).catch(() => {});
 let wildlife = null as Wildlife | null;
 const wildlifeReady = retryLoad(() => import('./world/wildlife')).then((m) => { wildlife = new m.Wildlife(scene, 14); });
 const album = new PhotoAlbum();
@@ -2576,6 +2579,7 @@ function stepTraffic(dt: number) {
   countryTraffic?.update(dt, player.position.x, player.position.z, city, obstacles);
   parkedCars.update(dt, player.position.x, player.position.z, city, driving);
   album.update(dt);
+  beachLife?.update(dt, player.position.x, player.position.z, Math.min(PEOPLE_REACH, city.treeReach), (x, z, r) => city.peopleNear(x, z, r));
   wildlife?.update(dt, player.position.x, player.position.z, [
     ...(driving || interior ? [] : [{ x: player.position.x, z: player.position.z, speed: 1 }]),
     ...vehicles.filter((v) => v.speed > 1 && Math.hypot(v.x - player.position.x, v.z - player.position.z) < 200).map((v) => ({ x: v.x, z: v.z, speed: v.speed })),
@@ -3000,7 +3004,7 @@ if (import.meta.env.DEV) input.onKeyDown((e) => {
   if (e.code === 'KeyN' && e.shiftKey) { clearSave(); stopAutosave(); location.reload(); }
 });
 
-if (import.meta.env.DEV) void Promise.allSettled([wildReady, driveSkillReady, navReady, railSceneReady, carDetailReady, loosePartsReady, umbrellasReady, overpassSceneReady, grassReady, riverSceneReady, lotSceneReady, facadeReady, specialReady, nightSceneReady, loadInterior(), loadTrams(), bizReady, loadAircraftModels(), loadAirArms(), investigationReady, phoneReady, buyReady, bigMapReady, wildlifeReady, countryReady, airTrafficReady, busPassengersReady, taxiFaresReady, buildingFireReady, trainPassengersReady, ringTrainReady, powerReady, landmarksReady, umlandReady, trainsReady, dispatchReady, stationsReady, holdupReady, padConnected() ? loadPad() : null]).finally(() => installDebugApi({ // Tests starten erst, wenn Innenräume und Straßenbahn da sind
+if (import.meta.env.DEV) void Promise.allSettled([wildReady, beachLifeReady, driveSkillReady, navReady, railSceneReady, carDetailReady, loosePartsReady, umbrellasReady, overpassSceneReady, grassReady, riverSceneReady, lotSceneReady, facadeReady, specialReady, nightSceneReady, loadInterior(), loadTrams(), bizReady, loadAircraftModels(), loadAirArms(), investigationReady, phoneReady, buyReady, bigMapReady, wildlifeReady, countryReady, airTrafficReady, busPassengersReady, taxiFaresReady, buildingFireReady, trainPassengersReady, ringTrainReady, powerReady, landmarksReady, umlandReady, trainsReady, dispatchReady, stationsReady, holdupReady, padConnected() ? loadPad() : null]).finally(() => installDebugApi({ // Tests starten erst, wenn Innenräume und Straßenbahn da sind
   get bounty() { return bountyRun; }, get airOps() { return airOps; }, get streetEvents() { return streetRun; },
   biz: bizRun, bizItems: () => bizItemsNow(interior?.kind ?? null).map((it) => it.label), runBizItem: (i: number) => bizItemsNow(interior?.kind ?? null)[i]?.run(),
   progress, railState,
@@ -3087,7 +3091,7 @@ if (import.meta.env.DEV) void Promise.allSettled([wildReady, driveSkillReady, na
   get trams() { return trams; },
   vehicles,
   traffic,
-  get wildlife() { return wildlife!; },
+  get wildlife() { return wildlife!; }, get beachLife() { return beachLife; },
   get countryTraffic() { return countryTraffic!; },
   parkedCars,
   pedestrians,

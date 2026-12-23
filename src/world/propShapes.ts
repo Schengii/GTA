@@ -58,7 +58,9 @@ export type ParkModel = 'Spielturm' | 'Schaukel' | 'Wippe' | 'Sandkasten' | 'Tor
 export type RestModel = 'Rasthaus' | 'Tankdach' | 'Zapfsaeule-Rast' | 'Motelbau' | 'Picknicktisch' | 'Hofleuchte' | 'Rasthofmast';
 /** Autobahn aus Blender (`scripts/blender/autobahn.py`), aufgestellt in `highway.ts`. */
 export type HighwayModel = 'Schutzwand' | 'Schutzwand-Ende' | 'Schutzplanke' | 'Planke-Ende-R' | 'Planke-Ende-L' | 'Schilderbruecke' | 'Leitpfosten' | 'Notrufsaeule';
-export type StreetModel = 'Bank' | 'Muelleimer' | 'Briefkasten' | 'Hydrant' | 'Litfass' | 'Verteiler' | 'Parkautomat' | 'Radbuegel' | 'Kuebel' | 'Haltestelle' | 'Wartehaus' | 'Vitrine' | 'Leitkegel' | ParkModel | RestModel | HighwayModel;
+/** Strand, Pier und Promenade aus Blender (`scripts/blender/strand.py`); `-Farbe` = weiße Teile, die `Furniture.tint` einfärbt. */
+export type BeachModel = 'Strandschirm' | 'Strandschirm-Farbe' | 'Handtuch-Farbe' | 'Strandliege' | 'Volleyballnetz' | 'Rettungsturm' | 'Strandkiosk' | 'Kioskwand-Farbe' | 'Kioskmarkise' | 'Kioskmarkise-Farbe' | 'Kiosktisch' | 'Pierstueck' | 'Pierlaterne' | 'Laternenring' | 'Pierende' | 'Steg-Ruderboot' | 'Angelplatz' | 'Bohlenweg';
+export type StreetModel = 'Bank' | 'Muelleimer' | 'Briefkasten' | 'Hydrant' | 'Litfass' | 'Verteiler' | 'Parkautomat' | 'Radbuegel' | 'Kuebel' | 'Haltestelle' | 'Wartehaus' | 'Vitrine' | 'Leitkegel' | ParkModel | RestModel | HighwayModel | BeachModel;
 const street = new Map<string, THREE.BufferGeometry>();
 export function streetGeometry(model: StreetModel | 'Laterne' | 'Laterne-alt' | 'Ampelmast' | 'Ampelkopf' | 'Stunt-Rampe') {
   let g = street.get(model);

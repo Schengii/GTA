@@ -3,7 +3,7 @@ import { fillWild } from './wild';
 import { CHUNK_SIZE } from './dims';
 import type { ChunkData } from './city';
 
-const empty = () => ({ props: [], trees: [], colliders: [], buildings: [], gables: [], glows: [], shops: [] }) as unknown as ChunkData;
+const empty = () => ({ props: [], trees: [], colliders: [], buildings: [], gables: [], glows: [], labels: [], shops: [] }) as unknown as ChunkData;
 
 describe('fillWild', () => {
   it('Strand-Kioske haben einen Eingang (Imbiss) direkt vor der Theke', () => {

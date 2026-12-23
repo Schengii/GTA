@@ -288,8 +288,8 @@ def ramp():
         beam(on(ZINC), (x, 1.2, L - 0.3), (x, 5.4, L - 0.3), 0.05, 0.05)
         col = 0xd23a2a if s < 0 else YELLOW
         rows = [[(x + 0.09 * math.sin(k * 1.25), yy - 0.012 * k * k, L - 0.33 - k * 0.2) for k in range(7)] for yy in (4.75, 5.35)]
-        for f in (-1, 1):
-            on(col).grid(rows, (f, 0, 0))
+        for f in (-1, 1):  # zwei Seiten mit Abstand: deckungsgleiche Flächen verwirft Blender
+            on(col).grid([[(px + f * 0.005, py, pz) for px, py, pz in q] for q in rows], (f, 0, 0))
         for i, (tz, m) in enumerate(((-L + 0.35, 2), (L - 1.0, 3))):
             for k in range(m):
                 lathe(on(0x26272a if k % 2 == 0 or i else 0xe9e4d6), [(0.2, 0.02), (0.36, 0.0), (0.41, 0.06), (0.41, 0.17), (0.36, 0.23), (0.2, 0.21), (0.2, 0.02)], s * (W + 0.62) + r.uniform(-0.04, 0.04), tz + r.uniform(-0.04, 0.04), 14, 0.23 * k - 0.05)
