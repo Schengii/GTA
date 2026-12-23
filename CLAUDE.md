@@ -53,6 +53,7 @@ Alles läuft in `src/main.ts`: Es baut Renderer, Szene und Eingabe auf, hält de
 - **Audio/Effekte**
 - **Dachabschlüsse** – `world/crowns.ts`
 - **Brücken** – `world/overpassScene.ts`, `world/civic.ts`
+- **Überführungen aus Blender** – `world/overpassScene.ts`, `scripts/blender/bruecke.py`
 - **Rampen sind massiv** – `world/rampSolid.ts`, `city.ts`
 - **Ladenzeile** – `render/shopNames.ts`, `chunkManager.ts`
 - **Zielmarker** – `render/markerBeam.ts`

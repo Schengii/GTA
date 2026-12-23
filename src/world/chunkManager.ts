@@ -74,7 +74,7 @@ type Slot = [THREE.InstancedMesh, number][];
 /** Größtes Maß eines Möbelmodells (m). */
 const modelSize = (f: Furniture) => { const b = streetGeometry(f.model).boundingBox!; return Math.max(b.max.x - b.min.x, b.max.y, b.max.z - b.min.z) * (f.s ?? 1); };
 /** Große Möbel werfen Schatten; bei den kleinen lohnt der zusätzliche Zeichenaufruf nicht. */
-const MODEL_SHADOW: ReadonlySet<StreetModel> = new Set<StreetModel>(['Wartehaus', 'Litfass', 'Bank', 'Rasthaus', 'Tankdach', 'Motelbau', 'Rasthofmast']);
+const MODEL_SHADOW: ReadonlySet<StreetModel> = new Set<StreetModel>(['Wartehaus', 'Litfass', 'Bank', 'Rasthaus', 'Tankdach', 'Motelbau', 'Rasthofmast', 'Brueckenpfeiler']);
 /** Größe (m), nach der Laternen und Ampeln auf die Fernfassung wechseln (`nearReach`). */
 const POLE_SIZE = 3.5;
 const glowMat = new THREE.MeshBasicMaterial();

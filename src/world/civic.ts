@@ -823,8 +823,9 @@ export function addOverpass(data: ChunkData, cx: number, cz: number, axis: 'z' |
   for (let s = -32.5, lampSide = -1; s < 36; s += 13, lampSide = -lampSide) { // Laternen abwechselnd links und rechts, Ausleger über die Fahrbahn
     const h = profileAt(s), o = at(s, lampSide * (OP.half - 0.15)), arm = at(s, lampSide * (OP.half - 1.4));
     if (!inside(o.x, o.z)) continue;
-    data.props.push({ x: o.x, y: h + 0.5, z: o.z, w: 0.16, h: 5.6, d: 0.16, color: RAIL_DARK, shape: 'cyl' });
-    place(s, lampSide * (OP.half - 0.8), h + 6.0, 0.1, 1.3, 0.1, RAIL_DARK);
+    const n = data.props.length, mid = at(s, lampSide * (OP.half - 0.8));
+    data.props.push({ x: o.x, y: h + 0.5, z: o.z, w: 0.16, h: 5.6, d: 0.16, color: RAIL_DARK, shape: 'cyl' }, { x: mid.x, y: h + 6.0, z: mid.z, w: axis === 'z' ? 1.3 : 0.1, h: 0.1, d: axis === 'z' ? 0.1 : 1.3, color: RAIL_DARK });
+    (data.furniture ??= []).push({ model: 'Brueckenlaterne', x: o.x, y: h + 0.5, z: o.z, ry: axis === 'z' ? (lampSide > 0 ? Math.PI : 0) : (lampSide * Math.PI) / 2, br: [n, n + 2] }); // Ausleger zur Fahrbahn
     data.glows.push({ x: arm.x, y: h + 5.85, z: arm.z, w: 0.5, h: 0.12, d: 0.5, color: 0xfff0b8 });
   }
   for (const sd of [-1, 1]) { // Durchfahrtshöhe an beiden Stirnseiten, Nachtlicht unter der Platte
@@ -839,6 +840,7 @@ export function addOverpass(data: ChunkData, cx: number, cz: number, axis: 'z' |
       data.props.push({ x: o.x, y: 0, z: o.z, w: 1.0, h: OP.h - 1.95, d: 1.0, color: CORE, shape: 'cyl' });
       data.props.push({ x: o.x, y: OP.h - 2.05, z: o.z, w: 1.3, h: 0.3, d: 1.3, color: EDGE, shape: 'cyl' });
       data.props.push({ x: o.x, y: 0, z: o.z, w: 1.4, h: 0.3, d: 1.4, color: PLINTH });
+      (data.furniture ??= []).push({ model: 'Brueckenpfeiler', x: o.x, y: 0, z: o.z, ry: s + sd, br: [data.props.length - 3, data.props.length] });
       data.colliders.push({ x: o.x, z: o.z, r: 0.6, h: OP.h - 1.3, y: 0 }); // endet unter dem Deck (pushOutCircle lässt 1 m Spiel), sonst stößt man oben an
     }
   }
