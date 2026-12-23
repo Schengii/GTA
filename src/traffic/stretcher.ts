@@ -81,9 +81,9 @@ export const SLOTS = [1.42, 3.95] as const;
 export function buildStretcher(): THREE.Group & { userData: { setLift(k: number): void; top: THREE.Group } } {
   const g = new THREE.Group() as THREE.Group & { userData: { setLift(k: number): void; top: THREE.Group } };
   g.name = 'stretcher';
-  const top = new THREE.Group(), legs = gear('Trage-Beine');
-  top.add(gear('Trage'));
-  g.add(top, legs, gear('Trage-Rollen'));
+  const top = new THREE.Group(), legs = gear('Rolltrage-Beine');
+  top.add(gear('Rolltrage'));
+  g.add(top, legs, gear('Rolltrage-Rollen'));
   g.userData = {
     top,
     setLift(k: number) {
@@ -159,7 +159,7 @@ export class StretcherCrew {
     this.stretcher.visible = false;
     scene.add(this.stretcher);
     for (const m of this.medics) { m.group.visible = false; scene.add(m.group); }
-    this.bag = gear('Notfallrucksack');
+    this.bag = gear('Sanitaetsrucksack');
     this.wearBag();
     this.sh = v.heading; this.slide(SLOTS[this.slot]);
   }
@@ -193,7 +193,7 @@ export class StretcherCrew {
   private cover(p: CrewPatient, k: number) {
     let m = this.covers.get(p);
     if (k <= 0) return;
-    if (!m) { m = gear(p.dead ? 'Leichentuch' : 'Trage-Gurte'); if (!p.dead) { m.rotation.y = Math.PI; m.position.y = -0.1; } p.h.group.add(m); this.covers.set(p, m); }
+    if (!m) { m = gear(p.dead ? 'Leichentuch' : 'Rolltrage-Gurte'); if (!p.dead) { m.rotation.y = Math.PI; m.position.y = -0.1; } p.h.group.add(m); this.covers.set(p, m); }
     const s = Math.max(0.02, Math.min(1, k));
     m.scale.z = s; m.position.z = p.dead ? 0.175 - 1.1 * s : 0.075 - s;
   }

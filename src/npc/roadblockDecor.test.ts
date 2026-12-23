@@ -1,6 +1,8 @@
 import { STATIONS } from '../world/rail';
 import { describe, expect, it } from 'vitest';
-import { roadblockDecorSpecs } from './roadblockDecor';
+import type * as THREE from 'three';
+import { buildRoadblockDecor, roadblockDecorSpecs } from './roadblockDecor';
+import { gearGeometry } from '../traffic/gearModels';
 import { generateChunk } from '../world/city';
 import { isCityChunk } from '../world/terrain';
 
@@ -16,6 +18,13 @@ describe('Straßensperre: Aufbau', () => {
     expect(Math.max(...xs)).toBeGreaterThan(spot.x + 6);
     expect(labels.filter((l) => l.style === 'police').length).toBe(2);
     expect(labels.some((l) => l.style === 'warn')).toBe(true);
+  });
+  it('stellt Fußplatten, Leuchten, Fackeln, Nagelsperre und Sandsäcke als Modelle auf', () => {
+    const meshes = (o: { strip?: boolean; military?: boolean }) => buildRoadblockDecor({ ...spot, ...o } as never).children as THREE.InstancedMesh[];
+    const count = (list: THREE.InstancedMesh[], name: string, tint?: number) => list.find((m) => m.geometry === gearGeometry(name, tint))?.count ?? 0;
+    const police = meshes({ strip: true }), army = meshes({ military: true });
+    expect([count(police, 'Fussplatte'), count(police, 'Warnleuchte'), count(police, 'Fackel'), count(police, 'Nagelsperre')]).toEqual([12, 8, 10, 2]);
+    expect(count(army, 'Sandsackpaar', 0x8f8258)).toBe(24);
   });
   it('dreht sich mit der Fahrtrichtung (Straße in x)', () => {
     const { boxes } = roadblockDecorSpecs({ x: 0, z: 0, road: 'x', dx: -1, dz: 0 });

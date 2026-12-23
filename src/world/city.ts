@@ -79,7 +79,7 @@ export interface ChunkData {
   stations?: { x: number; z: number; big: boolean; /** Markierte Stellplätze der Wache (Fahrzeugmitte, Fahrtrichtung: Nase zum Gebäude). */ bays?: { x: number; z: number; heading: number }[]; kind?: StationKind }[];
   shops: { x: number; z: number; nx: number; nz: number; kind: 'kiosk' | 'hotel' | 'jewelry' | 'house' | 'office' | 'school' | 'kinder' | 'church' | 'library' | 'cafe' | 'gym' | 'bank' | 'food' | 'gun' | 'garage' | 'dealer' | 'home' | 'hospital' | 'prison' | 'police' | 'military' | 'airport' | 'realtor' | 'tower' | 'hangar' | 'barracks' | 'armory' | 'infirmary' | 'fire' | 'rescue' | 'station' | 'fbi'; /** Immobilien-Schlüssel (kind 'home') */ prop?: string; /** Werkstatt mit Autoankauf */ buys?: boolean }[];
   /** Parkplätze für abgestellte, unbenutzte Autos (Kennung, Ausrichtung, Zufallswert für Modell und Farbe). */
-  parking: { x: number; z: number; heading: number; id: string; seed: number; y?: number; /** festes Modell (Einsatzfahrzeug an der Wache) statt Alltagsauto */ model?: 'ambulance' | 'firetruck' | 'taxi' | 'bus' | 'coach' | 'shuttle' }[];
+  parking: { x: number; z: number; heading: number; id: string; seed: number; y?: number; /** längstes Fahrzeug, das hier passt (Parkhaus) */ len?: number; /** festes Modell (Einsatzfahrzeug an der Wache) statt Alltagsauto */ model?: 'ambulance' | 'firetruck' | 'taxi' | 'bus' | 'coach' | 'shuttle' }[];
   /** Ampelmasten: Position und Fahrtrichtung (dx,dz), für die der Mast gilt. */
   signals: { x: number; z: number; dx: number; dz: number }[];
   /** Straßenmöbel als Quader (Fahrbahnrand, Haltestellen, Hydranten, Mülleimer, Bänke); y = Unterkante. */
@@ -173,6 +173,8 @@ export function shopKindFor(district: District, u: number): 'food' | 'gun' | 'ga
  * Auf halber Höhe ist die Rampenwand offen, dort fährt man seitlich auf Ebene 1. Ebene 1 und Dach liegen über den Stellplatzreihen.
  */
 export interface Deck { cx: number; cz: number; half: number; top: number }
+/** Längstes Auto im Parkhaus: Stellplatzmitte 5,4 m neben der Achse, Längeres ragte in die Rampe (und kippte auf den oberen Ebenen hinein). */
+export const DECK_CAR = 4.9;
 export const DECK_RISE = 3.0, DECK_AISLE = 2.9, DECK_CAP = 4, DECK_LEVELS = 2;
 /** Anteil der Rampe (0 = Einfahrt, 1 = Dach), in dem die Wand zu Ebene 1 offen ist. */
 export const DECK_GAP: [number, number] = [0.33, 0.67];
@@ -418,6 +420,7 @@ function addConstructionSite(data: ChunkData, cx: number, cz: number, size: numb
   P(cx - half + 3.6, H + 2.6, cz + half - 2.4, 6, 2.6, 2.4, [0xca6f1e, 0x1e8449, 0xb03a2e, 0x1f618d][hashCoords(i, j, 558) % 4]);
   for (const k of [1.6, 3.6, 5.6]) data.colliders.push({ x: cx - half + k, z: cz + half - 2.4, r: 0.9, h: 5 });
   data.colliders.push({ x: cx + 6.2, z: cz + 5.2, r: 1.0, h: 2.4 }); // Minibagger
+  data.colliders.push({ x: cx - 2.4, z: cz - 3.9, r: 0.7, h: 1 }, { x: cx + 3, z: cz + 0.6, r: 0.6, h: 0.6 }, { x: cx + 1.4, z: cz + 1.2, r: 0.55, h: 1.3 }); // Ziegel, Zement, Betonmischer im Rohbau
   // Leitkegel vor der Einfahrt
   for (let k = -2; k <= 2; k += 2) {
     const at = { x: cx + k * 2.5, y: H, z: cz + half + 2.6 }, n = data.props.push({ ...at, w: 0.42, h: 0.75, d: 0.42, color: 0xe5671c, shape: 'cone' });
@@ -547,11 +550,11 @@ function addParkingLot(data: ChunkData, cx: number, cz: number, size: number, i:
     if (!covered) P(cx, H + 0.04, rz + row * 2.5, stalls * 2.6, 0.01, 0.1, 0xe8e8e0); // hintere Linie
     for (let n = 0; n < stalls; n++) {
       const id = `${i},${j},${lx},${lz},${n},${row}`, seed = hashCoords(i * 31 + n, j * 17 + row, 884);
-      if (seed % 100 < 62) data.parking.push({ x: x0 + n * 2.6 + 1.3, z: rz, heading: row < 0 ? 0 : Math.PI, id, seed }); // Nase zur Fahrgasse
+      if (seed % 100 < 62) data.parking.push({ x: x0 + n * 2.6 + 1.3, z: rz, heading: row < 0 ? 0 : Math.PI, id, seed, ...(covered && { len: DECK_CAR }) }); // Nase zur Fahrgasse
       for (let lv = 1; covered && lv <= DECK_LEVELS; lv++) { // Autos auf Ebene 1 und dem Dach (nicht an der Rampenöffnung)
         const sx = x0 + n * 2.6 + 1.3, t = (cx + half - sx) / (2 * half - DECK_CAP), sl = lv === 1 ? hashCoords(i * 37 + n, j * 19 + row, 885) : hashCoords(i * 41 + n, j * 23 + row, 886);
         if (sx > cx - half + 1 && sl % 100 < 50 && !(lv === 1 && t > DECK_GAP[0] - 0.05 && t < DECK_GAP[1] + 0.05)) {
-          data.parking.push({ x: sx, z: rz, heading: row < 0 ? 0 : Math.PI, id: id + (lv === 1 ? ',d' : ',e'), seed: sl, y: H + lv * DECK_RISE });
+          data.parking.push({ x: sx, z: rz, heading: row < 0 ? 0 : Math.PI, id: id + (lv === 1 ? ',d' : ',e'), seed: sl, y: H + lv * DECK_RISE, len: DECK_CAR });
         }
       }
     }

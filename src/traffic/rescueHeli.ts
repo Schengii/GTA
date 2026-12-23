@@ -219,7 +219,7 @@ export class RescueHeli {
   /** Dachhöhe: Die Landefläche (12 x 12 m) liegt 11 cm über dem Dach. */
   private roofY(x: number, z: number) { const p = this.pad!, d = Math.max(Math.abs(x - p.x), Math.abs(z - p.z)) - 6; return p.y - 0.11 * Math.max(0, Math.min(1, d / 0.5)); }
   private startUnload() {
-    const pad = this.pad!, bed = buildStretcher(), body = createHuman({ shirt: 0x6a7a9a, pants: 0x3a3a44, skin: 0xe0b48c, scale: 1.1, top: 2, accent: 0xe8e8e8 }), belts = gear('Trage-Gurte');
+    const pad = this.pad!, bed = buildStretcher(), body = createHuman({ shirt: 0x6a7a9a, pants: 0x3a3a44, skin: 0xe0b48c, scale: 1.1, top: 2, accent: 0xe8e8e8 }), belts = gear('Rolltrage-Gurte');
     // Patient liegt zugedeckt und angegurtet auf der Matratze (`top` hängt an der Liegehöhe)
     body.fall(1); body.rest(1); body.animate(0, 0);
     body.group.position.set(0, 0.1, -(BODY_LEN / 2 - 0.02)); body.group.rotation.y = Math.PI;

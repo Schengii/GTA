@@ -383,4 +383,4 @@ def bag():
 
 
 def equipment():
-    return {'Trage': stretcher(), 'Trage-Gurte': belts(), 'Trage-Beine': legs(), 'Trage-Rollen': casters(), 'Leichentuch': sheet(), 'Notfallrucksack': bag()}
+    return {'Rolltrage': stretcher(), 'Rolltrage-Gurte': belts(), 'Rolltrage-Beine': legs(), 'Rolltrage-Rollen': casters(), 'Leichentuch': sheet(), 'Sanitaetsrucksack': bag()}

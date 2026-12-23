@@ -5,6 +5,8 @@ import { ROAD } from '../world/dims';
 import { GATE_DZ, GATE_X, RAIL_H, crossingTracks, gapX } from '../world/rail';
 import type { Collider } from '../world/city';
 import { railMaterial } from '../world/railScene';
+import { modelKit } from '../world/modelKit';
+import { carModel } from '../vehicles/carData';
 
 /**
  * Bahnübergang (Teil des nachgeladenen Zug-Moduls): je Anfahrt eine Halbschranke mit Antriebskasten, Gegengewicht und roten
@@ -62,10 +64,13 @@ function armGeometry(): THREE.BufferGeometry {
 }
 
 const disc = (x: number, y: number, z: number, r: number, color: number): Geo => rod(x, y, z, x, y, z + 0.05, r, color, 12);
+/** Modell aus Blender (`railModels.ts`), sonst das einfache Teil. */
+const model = (name: string, simple: () => THREE.BufferGeometry) => (carModel(name) ? modelKit().put(name, 0, 0, 0).all()! : simple());
+const fineMat = new THREE.MeshLambertMaterial({ vertexColors: true, side: THREE.DoubleSide });
 interface Shared { post: THREE.BufferGeometry; arm: THREE.BufferGeometry; lamp: [THREE.BufferGeometry, THREE.BufferGeometry]; led: THREE.BufferGeometry }
 let shared: Shared | null = null;
 const geometries = (): Shared => (shared ??= {
-  post: postGeometry(), arm: armGeometry(),
+  post: model('Schrankenantrieb', postGeometry), arm: model('Schrankenbaum', armGeometry),
   lamp: [-0.27, 0.17].map((x) => disc(x, 2.0, 0.82, 0.13, 0xffffff)) as [Geo, Geo],
   led: (() => { const m = new Mesher(); for (const x of [2.4, 4.6, GATE_LEN + 0.1]) m.box(x, 0.06, 0, 0.16, 0.1, 0.12, 0xffffff); return m.build(); })(),
 });
@@ -85,7 +90,7 @@ export class CrossingGate {
   /** Hitbox je Baum: Kreise entlang des Baums; aktiv nur bei gesenktem Baum. */
   private readonly hit: { cols: Collider[] }[] = [];
   constructor(readonly k: number, scene: THREE.Scene, private extra: Collider[] = []) {
-    const g = geometries(), ts = crossingTracks(k), mat = railMaterial();
+    const g = geometries(), ts = crossingTracks(k), mat = carModel('Schrankenbaum') ? fineMat : railMaterial();
     // Ruhende Teile (Pfosten mit Andreaskreuz, je Blinklicht eine Lampe) aller vier Seiten fassen wir zu je einem Mesh zusammen: 20 statt 5 Draw-Calls je Seite
     const posts: THREE.BufferGeometry[] = [], lampsA: Geo[] = [], lampsB: Geo[] = [], at = new THREE.Matrix4();
     for (const s of [-1, 1]) for (const l of [-1, 1]) { // beide Seiten des Gleises, beide Fahrspuren (l = Straßenhälfte); Einfahrt: s === l

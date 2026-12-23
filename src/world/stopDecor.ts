@@ -6,6 +6,8 @@ import { TRAM_STOP_SPOTS } from './tramRoute';
 import { SIDEWALK_H, type Collider } from './city';
 import { stopName } from './names';
 import { railMaterial } from './railScene';
+import { modelKit } from './modelKit';
+export { loadStops } from './stopModels';
 import { formatClock } from '../render/daynight';
 import type { BusService, LineRunner } from '../traffic/busService';
 import { ZOB_Z0, ZOB_BAYS } from './busStation';
@@ -19,7 +21,17 @@ import { ZOB_Z0, ZOB_BAYS } from './busStation';
 const BLUE = 0x1f5fbf, DARK = 0x23282e, TACTILE = 0xe6d27a;
 const hash = (a: number, b: number) => { let h = (Math.imul(Math.floor(a) | 0, 374761393) ^ Math.imul(Math.floor(b) | 0, 668265263)) >>> 0; h = Math.imul(h ^ (h >>> 13), 1274126177) >>> 0; return (h ^ (h >>> 16)) >>> 0; };
 
-const solidMat = () => new THREE.MeshLambertMaterial({ vertexColors: true });
+const solidMat = new THREE.MeshLambertMaterial({ vertexColors: true }), glowMat = new THREE.MeshBasicMaterial({ vertexColors: true });
+/** Ab diesem Abstand (m) steht die einfache Fassung. */
+const FAR = 42;
+/** Feines Modell nah, einfache Fassung fern. */
+function twoLevels(near: { solid: THREE.BufferGeometry; glow: THREE.BufferGeometry | null; ceiling?: THREE.BufferGeometry }, far: THREE.Mesh) {
+  const lod = new THREE.LOD(), fine = new THREE.Mesh(near.solid, solidMat);
+  fine.castShadow = far.castShadow;
+  if (near.glow) fine.add(new THREE.Mesh(near.glow, glowMat));
+  if (near.ceiling) fine.add(new THREE.Mesh(near.ceiling, railMaterial()));
+  return lod.addLevel(fine, 0).addLevel(far, FAR, 0.1);
+}
 
 /** Wartehäuschen-Zubehör in lokalen Koordinaten (x zur Straße hin positiv, z in Fahrtrichtung). */
 type Spot = [x: number, z: number, r: number, h: number];
@@ -125,16 +137,21 @@ function nameTexture(name: string): THREE.Texture {
 const TRAM_LINE_NO = '4';
 const paneMat = new THREE.MeshPhongMaterial({ color: 0xa9c4cf, transparent: true, opacity: 0.24, depthWrite: false, specular: 0x9ab0c0, shininess: 90, side: THREE.DoubleSide });
 
+const HALL = { back: -1.38, half: 2.75 };
+/** Dachbogen: flach, nach hinten geneigt. */
+const hallArc = () => Array.from({ length: 7 }, (_, k) => { const t = k / 6; return { s: HALL.back - 0.14 + t * 1.86, u: 2.46 + 0.3 * t + 0.1 * Math.sin(t * Math.PI) }; });
+const hallSpan = [{ x: 0, y: 0, z: -HALL.half - 0.15, h: 0 }, { x: 0, y: 0, z: HALL.half + 0.15, h: 0 }];
+/** Helle Dachunterseite, nachts beleuchtet (`KIND.ceiling`); auch unter dem Modell aus Blender. */
+const tramCeiling = (m: Mesher, drop = 0) => m.sweep(hallSpan, hallArc().map((p) => ({ ...p, u: p.u - drop })).reverse(), 0xd8dade, KIND.ceiling);
 /** Bau der Wartehalle in lokalen Koordinaten (x zum Gleis hin, Bordstein bei x = 0,6; z in Fahrtrichtung). Rein, für Tests. */
 export function tramShelter(): Mesher {
-  const m = new Mesher(), BACK = -1.38, L = 2.75, FRAME = 0x2b3036, C = KIND.concrete, P = KIND.paving;
+  const m = new Mesher(), BACK = HALL.back, L = HALL.half, FRAME = 0x2b3036, C = KIND.concrete, P = KIND.paving;
   m.box(0.46, 0.002, 0, 0.26, 0.05, 27, 0xcfcbc1, C); // heller Formstein an der Kante
   for (let z = -13; z < 13; z += 1) m.box(0.16, 0.004, z + 0.5, 0.3, 0.016, 0.96, TACTILE, P);
   m.box(-0.6, 0.004, 0, 1.2, 0.014, 0.5, TACTILE, P); // Auffindestreifen zur Tür
-  // Dach: flacher Bogen, nach hinten geneigt, Unterseite hell, Lichtband
-  const arc = Array.from({ length: 7 }, (_, k) => { const t = k / 6; return { s: BACK - 0.14 + t * 1.86, u: 2.46 + 0.3 * t + 0.1 * Math.sin(t * Math.PI) }; });
-  const F = [{ x: 0, y: 0, z: -L - 0.15, h: 0 }, { x: 0, y: 0, z: L + 0.15, h: 0 }];
-  m.sweep(F, arc.map((p) => ({ ...p, u: p.u + 0.07 })), 0x3a4149); m.sweep(F, arc.map((p) => p).reverse(), 0xd8dade, KIND.ceiling);
+  // Dach: Unterseite hell, Lichtband
+  const arc = hallArc();
+  m.sweep(hallSpan, arc.map((p) => ({ ...p, u: p.u + 0.07 })), 0x3a4149); tramCeiling(m);
   for (const e of [-1, 1]) for (let k = 0; k < 6; k++) { const a = arc[k], b = arc[k + 1], z = e * (L + 0.15); m.quad([a.s, a.u, z], [b.s, b.u, z], [b.s, b.u + 0.07, z], [a.s, a.u + 0.07, z], FRAME, 0, true); }
   m.box(arc[6].s + 0.02, arc[6].u - 0.09, 0, 0.05, 0.19, 2 * L + 0.3, 0xc41e2c, 0, 0, true); m.box(arc[0].s, arc[0].u - 0.02, 0, 0.1, 0.1, 2 * L + 0.3, FRAME, 0, 0, true); // rote Blende vorn, Rinne hinten
   m.box(-0.45, 2.66, 0, 0.12, 0.03, 2 * L - 0.8, 0xfff3d6, KIND.glow, 0, true);
@@ -160,12 +177,12 @@ export function tramShelter(): Mesher {
 }
 
 /** Wartehalle der Straßenbahn: Bau, Glas, Plakat und Netzplan, Name und Abfahrtstafel. */
-function tramStop(group: THREE.Group, boards: Board[], i: number, spot: { x: number; z: number; heading: number }, shared: { geo: THREE.BufferGeometry; glass: THREE.BufferGeometry; art: THREE.BufferGeometry; artMat: THREE.Material }, cols: Collider[]) {
+function tramStop(group: THREE.Group, boards: Board[], i: number, spot: { x: number; z: number; heading: number }, shared: { geo: THREE.BufferGeometry; near: Parameters<typeof twoLevels>[0]; glass: THREE.BufferGeometry; art: THREE.BufferGeometry; artMat: THREE.Material }, cols: Collider[]) {
   const g = new THREE.Group(); g.position.set(spot.x, SIDEWALK_H, spot.z); g.rotation.y = spot.heading;
   const body = new THREE.Mesh(shared.geo, railMaterial()); body.castShadow = body.receiveShadow = true;
   const name = stopName(spot.x + Math.cos(spot.heading) * 7.6, spot.z - Math.sin(spot.heading) * 7.6).split(' / ').pop()!;
   const faces = mergeGeometries([new THREE.PlaneGeometry(3, 0.17).rotateY(Math.PI / 2).translate(0.395, 2.76, 0), new THREE.PlaneGeometry(2.2, 0.2).rotateY(Math.PI / 2).translate(-1.3, 2.32, 0)])!;
-  g.add(body, new THREE.Mesh(shared.glass, paneMat), new THREE.Mesh(shared.art, shared.artMat), new THREE.Mesh(faces, new THREE.MeshBasicMaterial({ map: nameTexture(name) })));
+  g.add(twoLevels(shared.near, body), new THREE.Mesh(shared.glass, paneMat), new THREE.Mesh(shared.art, shared.artMat), new THREE.Mesh(faces, new THREE.MeshBasicMaterial({ map: nameTexture(name) })));
   newBoard(name, spot.x, spot.z, i, g, -0.2, 2.3, -3.5, boards);
   const sa = Math.sin(spot.heading), ca = Math.cos(spot.heading);
   for (const [lx, lz, r, h] of [[-0.95, 3.35, 0.25, 0.95], [-0.75, 4.4, 0.36, 1.7], [-0.2, -3.5, 0.08, 2.7], [0.05, 5.1, 0.08, 3.2], ...[-2.75, -2.05, -1.35, -0.65, 0.05, 0.75, 1.45, 2.15, 2.75].map((z) => [-1.38, z, 0.12, 2.5]), [-1.0, -2.75, 0.15, 2.2], [-0.6, -2.75, 0.15, 2.2], [-0.95, 2.75, 0.1, 2.4], [-1.05, -1.6, 0.3, 0.5], [-1.05, -0.9, 0.3, 0.5], [-1.05, -0.2, 0.3, 0.5]] as Spot[]) cols.push({ x: spot.x + lx * ca + lz * sa, z: spot.z - lx * sa + lz * ca, r, h });
@@ -182,9 +199,12 @@ function busStop(boards: Board[], s: { x: number; z: number; dx: number; dz: num
   const fell = () => { g.visible = false; for (const c of cols) c.r = -1e3; return () => {}; }; // Ausstattung zerfällt als Ganzes
   const cols: Collider[] = spots.map(([lx, lz, r, h]) => ({ x: s.x + lx * ca + lz * sa, z: s.z - lx * sa + lz * ca, r, h }));
   cols.forEach((c) => { c.fell = fell; });
-  p.push(vbox(0.5, 0.012, 9, -3.75, 0.006, 4, TACTILE));
-  p.push(vcyl(0.05, 0.05, 2.6, -3.9, 0, 0.8, 0x8c9299, 6), vbox(1.2, 0.8, 0.1, -3.9, 2.3, 0.8, 0x15181c));
-  g.add(new THREE.Mesh(merge(p), solidMat()));
+  const strip = () => vbox(0.5, 0.012, 9, -3.75, 0.006, 4, TACTILE);
+  p.push(strip(), vcyl(0.05, 0.05, 2.6, -3.9, 0, 0.8, 0x8c9299, 6), vbox(1.2, 0.8, 0.1, -3.9, 2.3, 0.8, 0x15181c));
+  const kit = modelKit().put('Tafelmast', -3.9, 0, 0.8).put('Muelleimer', -4.3, 0, 0.4, Math.PI / 2).put('Fahrkartenautomat', -4.2, 0, -0.4, Math.PI / 2);
+  for (let k = 0; k < 3; k++) kit.put('Radbuegel', -4.3, 0, 7.6 + k * 0.55);
+  kit.add(strip(), TACTILE);
+  g.add(twoLevels({ solid: kit.solid()!, glow: kit.glow() }, new THREE.Mesh(merge(p), solidMat)));
   newBoard(stopName(s.x, s.z).split(' / ')[0], s.x, s.z, hash(s.x, s.z), g, -3.9, 2.3, 0.8, boards, { x: s.x, z: s.z, dx: s.dx, dz: s.dz });
   return { g, cols };
 }
@@ -202,8 +222,8 @@ export class StopDecor {
     this.group.add(this.zob.group);
     // Rückwand in zwei Feldern, Seitenscheibe vorn
     const pane = (w: number, h: number, ry: number, x: number, y: number, z: number) => new THREE.PlaneGeometry(w, h).rotateY(ry).translate(x, y, z);
-    const shared = {
-      geo: tramShelter().build(),
+    const hall = modelKit().put('Tramhalle', 0, 0, 0), shared = {
+      geo: tramShelter().build(), near: { solid: hall.solid()!, glow: hall.glow(), ceiling: tramCeiling(new Mesher(), 0.012).build() },
       glass: mergeGeometries([pane(2.65, 1.97, Math.PI / 2, -1.38, 1.25, -1.375), pane(2.65, 1.97, Math.PI / 2, -1.38, 1.25, 1.375), pane(0.95, 1.97, 0, -0.88, 1.25, 2.75)])!,
       art: mergeGeometries([
         artPlane('ad', -0.76, 1.2, -2.665, 1.1, 1.85, 0), artPlane('ad', -0.76, 1.2, -2.835, 1.1, 1.85, Math.PI), artPlane('map', -1.3, 1.42, 1.35, 1.2, 0.9, Math.PI / 2),
@@ -229,7 +249,7 @@ export class StopDecor {
     for (const [k, v] of this.stops) if (!seen.has(k)) {
       this.group.remove(v.g);
       for (const c of v.cols) { const i = this.extra.indexOf(c); if (i >= 0) this.extra.splice(i, 1); }
-      v.g.traverse((o) => { const m = o as THREE.Mesh; if (m.isMesh) { m.geometry.dispose(); const mat = m.material as THREE.MeshBasicMaterial; mat.map?.dispose(); mat.dispose(); } });
+      v.g.traverse((o) => { const m = o as THREE.Mesh; if (m.isMesh) { m.geometry.dispose(); const mat = m.material as THREE.MeshBasicMaterial; if (mat.map) { mat.map.dispose(); mat.dispose(); } } });
       this.stops.delete(k);
     }
     for (const v of this.stops.values()) for (const b of v.boards) draw(b, time01, busRows(b, bus?.svc ?? null, bus?.now ?? 0, bus?.ais ?? []));

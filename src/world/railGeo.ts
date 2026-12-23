@@ -1,4 +1,5 @@
 import { KIND, Mesher, straightX, type Frame, type Kind, type ProfilePoint } from '../render/mesher';
+import type { NearItem } from './nearSwap';
 import { BLOCK, CELL, ROAD } from './dims';
 import {
   DECK_HALF, DECK_RAMP, DECK_SIDE, DECK_WALK, HUB, MAST_DZ, PLAT_BACK, PLAT_EDGE, PLAT_H, PLAT_HALF, PLAT_ISLAND, PLAT_STAIR, PLAT_STEPS, RAIL2_DZ, RAIL_H, RAIL_I0, RAIL_I1, RAIL_TOP, RAIL_Z,
@@ -245,7 +246,7 @@ export function crossingDeck(m: Mesher, k: number) {
 }
 
 /** Ein Bahnsteig: Körper mit Kante, Leitstreifen, Treppen, Dach auf Stützen, Möbel und Geländer. */
-export function platform(m: Mesher, i: number, s: 1 | -1) {
+export function platform(m: Mesher, i: number, s: 1 | -1, items?: NearItem[]) {
   const cx = i * CELL + BLOCK / 2, island = i === STATIONS[HUB].i && s > 0, top = H + PLAT_H;
   const za = RAIL_Z + s * PLAT_EDGE, zb = RAIL_Z + s * (island ? PLAT_ISLAND : PLAT_BACK), zm = (za + zb) / 2, dz = Math.abs(zb - za), L = PLAT_HALF * 2, axis = platformAxis(i, s);
   // Körper leicht zurückgesetzt, darüber die auskragende Kante
@@ -276,9 +277,14 @@ export function platform(m: Mesher, i: number, s: 1 | -1) {
   const rw = island ? 2.55 : 2.2, r = ROOF_Y, x0 = cx - PLAT_HALF + 0.4, x1 = cx + PLAT_HALF - 0.4;
   m.sweep(straightX(x0, x1, 0, axis), [{ s: -rw, u: r + 0.42, color: 0x6f7880 }, { s: 0, u: r + 0.16, color: 0x6f7880 }, { s: rw, u: r + 0.42 }, { s: rw, u: r + 0.14, color: 0xc9ced2, kind: KIND.ceiling }, { s: 0, u: r, color: 0xc9ced2, kind: KIND.ceiling }, { s: -rw, u: r + 0.14 }, { s: -rw, u: r + 0.42 }], BLUE);
   for (const x of [x0, x1]) for (const e of [-1, 1]) m.quad([x, r, axis], [x, r + 0.14, axis + e * rw], [x, r + 0.42, axis + e * rw], [x, r + 0.16, axis], BLUE, 0, true);
-  for (const it of platformItems(i)) if (it.s === s) furniture(m, it.kind, it.x, top, it.z, rw);
+  const own = platformItems(i).filter((it) => it.s === s), fine = own.filter((it) => it.kind in FINE), from = m.tris * 3;
+  for (const it of fine) furniture(m, it.kind, it.x, top, it.z, rw);
+  items?.push({ x: cx, z: axis, r: 6, from, to: m.tris * 3, near: (k) => { for (const it of fine) k.put(FINE[it.kind]!, it.x, top, it.z, 0, undefined, it.kind === 'column' ? [1, 1, (rw - 0.5) / 1.7] : 1); } });
+  for (const it of own) if (!(it.kind in FINE)) furniture(m, it.kind, it.x, top, it.z, rw);
 }
 
+/** Modelle der Bahnsteigmöbel (`scripts/blender/halte.py`), die in der Nähe an die Stelle der einfachen Teile treten. */
+const FINE: Partial<Record<PlatformItem['kind'], string>> = { column: 'Bahnsteigstuetze', bench: 'Bahnsteigbank', machine: 'Bahnsteigautomat', case: 'Fahrplanvitrine', bin: 'Trennmuell' };
 function furniture(m: Mesher, kind: PlatformItem['kind'], x: number, y: number, z: number, rw: number) {
   switch (kind) {
     case 'column': // Rundstütze mit Y-Armen
@@ -320,13 +326,13 @@ function furniture(m: Mesher, kind: PlatformItem['kind'], x: number, y: number, 
 }
 
 /** Alles eines Blocks, was immer zu sehen ist (ohne Einzelschwellen). */
-export function buildBlock(i: number): Mesher {
+export function buildBlock(i: number, items?: NearItem[]): Mesher {
   const m = new Mesher();
   for (const [n, tz] of blockTracks(i).entries()) { blockTrack(m, i, tz); blockCatenary(m, i, n); }
   if (i === XOVER_I) turnout(m, 0);
   if (i === XOVER_I + 1) turnout(m, 1);
   crossingDeck(m, i);
-  if (STATIONS.some((s) => s.i === i)) { platform(m, i, -1); platform(m, i, 1); } else fence(m, i);
+  if (STATIONS.some((s) => s.i === i)) { platform(m, i, -1, items); platform(m, i, 1, items); } else fence(m, i);
   if (i === RAIL_I0) bufferStop(m, i * CELL + 1.75, RAIL_Z, -1);
   if (i === RAIL_I1) bufferStop(m, i * CELL + BLOCK - 1.75, RAIL_Z, 1);
   if (i === STATIONS[HUB].i) bufferStop(m, i * CELL + 1.75, RAIL_Z + RAIL2_DZ, -1);

@@ -5,6 +5,7 @@ import { createPlayerFire } from './combat/playerFire';
 import { createFuel } from './gameplay/fuel';
 import { createHud, dialTop } from './ui/hud';
 import * as THREE from 'three';
+import { loadGear } from './traffic/gearModels';
 import { ChunkManager, sampleChunkMeshes, setStreetPower } from './world/chunkManager';
 import { BLOCK, ROAD, PRISON_BLOCK, groundHeight, deckNear, CHUNK_SIZE } from './world/city';
 import { DEFAULT_SETTINGS, QUALITY, SETTINGS_KEY, changeSetting, parseSettings, pixelRatioFor, settingRows, type Settings } from './ui/settings';
@@ -323,8 +324,8 @@ let lotScene: LotScene | null = null;
 /** Wandleuchten, Leuchtreklamen und ihr Schein (world/nightScene.ts, nachgeladen). */
 let nightScene: NightScene | null = null;
 const nightSceneReady = retryLoad(() => import('./world/nightScene')).then((m) => { nightScene = new m.NightScene(scene); }).catch(() => {});
-const lotSceneReady = retryLoad(() => import('./world/lotScene')).then((m) => { lotScene = new m.LotScene(scene); }).catch(() => {});
-const riverSceneReady = retryLoad(() => import('./world/riverScene')).then((m) => { riverScene = new m.RiverScene(scene); }).catch(() => {});
+const lotSceneReady = retryLoad(() => import('./world/lotScene')).then(async (m) => { await m.loadYard(); lotScene = new m.LotScene(scene); }).catch(() => {});
+const riverSceneReady = retryLoad(() => import('./world/riverScene')).then(async (m) => { await m.loadShore().catch(() => {}); riverScene = new m.RiverScene(scene); }).catch(() => {});
 /** Gras, Getreide und Strandhafer rund um den Spieler (world/grassField.ts, nachgeladen). */
 let grassField: GrassField | null = null;
 const grassReady = retryLoad(() => import('./world/grassField')).then((m) => { grassField = new m.GrassField(scene, city.lawnAt); }).catch(() => {});
@@ -336,7 +337,7 @@ const overpassSceneReady = retryLoad(() => import('./world/overpassScene')).then
 let stopDecor: StopDecor | null = null;
 /** Fahrgäste an den Straßenbahnhaltestellen (nachgeladen, sobald die Bahn da ist). */
 let tramPax: TramPassengers | null = null;
-const trainsReady = retryLoad(() => Promise.all([import('./trains/train'), import('./trains/railModels').then((r) => r.loadTrainModels())])).then(([m]) => {
+const trainsReady = retryLoad(() => Promise.all([import('./trains/train'), import('./trains/railModels').then((r) => Promise.all([r.loadTrainModels(), r.loadGateModels()]))])).then(([m]) => {
   trainList.push(new m.TrainSystem(scene, 0, SERVICES[0].stops[1], city.extraColliders));
   for (const t of trainList) {
     t.peers = trainList;
@@ -347,7 +348,7 @@ const trainsReady = retryLoad(() => Promise.all([import('./trains/train'), impor
   findTrainCar = m.boardableCar;
 });
 void trainsReady.then(() => retryLoad(() => import('./world/stationFixtures'))).then((m) => { stationFx = new m.StationFixtures(scene); }).catch(() => {});
-void retryLoad(() => import('./world/stopDecor')).then((m) => { stopDecor = new m.StopDecor(scene, city.extraColliders); }).catch(() => {});
+void retryLoad(() => import('./world/stopDecor')).then(async (m) => { await m.loadStops(); stopDecor = new m.StopDecor(scene, city.extraColliders); }).catch(() => {});
 /** Straßenbahn auf dem Ring (trains/tram.ts); Mitfahren mit B an der Haltestelle (TRAM_FARE). */
 /** Eigener Teil des Bundles, gleich beim Start nachgeladen; bis dahin fährt keine Bahn. */
 let trams: TramSystem | null = null, tramLoad: Promise<void> | null = null;
@@ -364,7 +365,7 @@ void loadTrams().then(() => retryLoad(() => import('./trains/tramPassengers'))).
 const railAnnounce = (text: string, from: RingLike) => { if (riding && isRingCar(riding) && riding.train === from) banner(text); };
 /** Ringbahn um die Stadt (trains/ringTrain.ts, nachgeladen). */
 let ringTrain = null as RingTrain | null;
-const ringTrainReady = retryLoad(() => Promise.all([import('./trains/ringTrain'), import('./trains/railModels').then((r) => r.loadTrainModels())])).then(([m]) => {
+const ringTrainReady = retryLoad(() => Promise.all([import('./trains/ringTrain'), import('./trains/railModels').then((r) => Promise.all([r.loadTrainModels(), r.loadStationModels()]))])).then(([m]) => {
   ringTrain = new m.RingTrain(scene);
   ringTrain.onDoors = doorSound;
   ringTrain.onAnnounce = railAnnounce;
@@ -554,7 +555,7 @@ const rescueHooks: RescueHooks = {
 let rescueSvc: RescueService | null = null, medicSvc: MedicService | null = null, rescueLoad: Promise<void> | null = null;
 /** Wrack-Einsatz und Rettungsdienst (teilen sich die Trage-Animation) in einem nachgeladenen Teil. Auch Tote holt der Rettungswagen. */
 function loadRescue() {
-  return rescueLoad ??= Promise.all([import('./traffic/rescue'), import('./traffic/medics')]).then(([m, md]) => {
+  return rescueLoad ??= Promise.all([import('./traffic/rescue'), import('./traffic/medics'), loadGear()]).then(([m, md]) => {
     rescueSvc = new m.RescueService(scene, vehicles, rescueHooks);
     medicSvc = new md.MedicService(scene, vehicles, pedestrians, { hospitals: (x, z, r) => city.stationsNear(x, z, r).filter((s) => s.kind === 'hospital'),
       fallen: { list: () => police.officers.filter((o) => o.state === 'down' && o.hp <= 0 && !o.cuffed), remove: (b) => { const i = police.officers.indexOf(b as (typeof police.officers)[number]); if (i >= 0) { scene.remove(police.officers[i].human.group); police.officers.splice(i, 1); } } } });
@@ -952,7 +953,7 @@ function updateSiteDecor(px: number, pz: number, dt: number) {
   if (siteDecor) { siteDecor.update(px, pz, dt, traffic.night); return; }
   if (siteDecorLoading || !SITE_CENTERS.some((c) => Math.hypot(px - c.x, pz - c.z) < SITE_REACH + 150)) return;
   siteDecorLoading = true;
-  void import('./world/siteDecor').then((m) => { siteDecor = new m.SiteDecor(scene); }).catch(() => { siteDecorLoading = false; });
+  void import('./world/siteDecor').then(async (m) => { await m.loadApron(); siteDecor = new m.SiteDecor(scene); }).catch(() => { siteDecorLoading = false; });
 }
 const stunts = new StuntTracker(0, (id) => ramps()[id]?.goal ?? 24);
 function updateStunts(dt: number) {

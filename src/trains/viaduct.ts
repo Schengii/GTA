@@ -4,6 +4,8 @@ import { bracket, rails, sleeper, wireSpan } from '../world/railGeo';
 import { PLATFORM_HALF, pathAt, type Path } from '../world/ringLine';
 import { SPUR_Z } from '../world/ringSpur';
 import { terrainHeight } from '../world/terrain';
+import { carModel } from '../vehicles/carData';
+import type { NearItem } from '../world/nearSwap';
 
 /**
  * Bauwerk der Ringbahn (rein, Teil des nachgeladenen `ringTrain.ts`): Hohlkastenträger mit Brüstung und fester Fahrbahn, flacher
@@ -102,7 +104,8 @@ export function platformSide(path: Path, s: number, ex: number, ez: number): 1 |
 }
 
 /** Bahnsteig auf der Stadtseite: Platte auf Kragarmen, Leitstreifen, Rückwand aus Glas, Dach, Bänke, Aufzugturm mit Steg. */
-export function buildStation(m: Mesher, path: Path, s: number, ex: number, ez: number) {
+export function buildStation(m: Mesher, path: Path, s: number, ex: number, ez: number, items?: NearItem[]) {
+  const fine = items && carModel('Ringstuetze') ? items : null; // Gruppen, die in der Nähe als Modell erscheinen (`NearSwap`)
   const p = pathAt(path, s), inner = platformSide(path, s, ex, ez), H = PLATFORM_HALF, top = 0.65;
   const fr = frames(path, s - H, s + H, 8), roof = frames(path, s - H + 2, s + H - 2, 8);
   const prof = (pts: ProfilePoint[]) => mirror(pts, inner);
@@ -118,16 +121,19 @@ export function buildStation(m: Mesher, path: Path, s: number, ex: number, ez: n
   }
   // Stützen, Glasrückwand und Holme; die Lücke in der Mitte führt zum Aufzug
   for (let k = 0; k < 12; k++) {
-    const d0 = -H + k * 4, f = frameAt(path, s + d0), g = frameAt(path, s + d0 + 4), open = Math.abs(d0 + 2) < 2.1;
+    const d0 = -H + k * 4, f = frameAt(path, s + d0), g = frameAt(path, s + d0 + 4), open = Math.abs(d0 + 2) < 2.1, start = m.tris * 3, c = beside(f, inner * 4.75, top), w = frameAt(path, s + d0 + 2), v = beside(w, inner * 4.8, top), turn = inner > 0 ? 0 : Math.PI;
+    const done = () => fine?.push({ x: v[0], z: v[2], r: 2.5, from: start, to: m.tris * 3, near: (kit) => { kit.put('Ringstuetze', ...c, f.h + turn); if (!open) kit.put('Ringglaswand', ...v, w.h + turn); } });
     m.rod(beside(f, inner * 4.75, top), beside(f, inner * 4.75, 4.1), 0.06, STEEL_D, 6);
-    if (open) continue;
+    if (open) { done(); continue; }
     m.quad(beside(f, inner * 4.8, top + 0.15), beside(g, inner * 4.8, top + 0.15), beside(g, inner * 4.8, top + 1.25), beside(f, inner * 4.8, top + 1.25), GLASS, 0, true);
     m.rod(beside(f, inner * 4.8, top + 1.3), beside(g, inner * 4.8, top + 1.3), 0.035, STEEL, 4);
+    done();
   }
   for (const d of [-16, -8, 8, 16]) { // Bänke
-    const f = frameAt(path, s + d), c = beside(f, inner * 4.3, top);
+    const f = frameAt(path, s + d), c = beside(f, inner * 4.3, top), start = m.tris * 3;
     for (const o of [-0.6, 0.6]) m.box(c[0] + Math.sin(f.h) * o, c[1], c[2] + Math.cos(f.h) * o, 0.4, 0.42, 0.06, STEEL_D, 0, f.h);
     m.box(c[0], c[1] + 0.42, c[2], 0.46, 0.06, 1.7, 0x9a6a3c, 0, f.h);
+    if (carModel('Bahnsteigbank')) fine?.push({ x: c[0], z: c[2], r: 1, from: start, to: m.tris * 3, near: (kit) => { kit.put('Bahnsteigbank', ...c, f.h + Math.PI / 2); } });
   }
   // Aufzugturm: Stahlrahmen mit Glasfeldern, heller Eingang unten
   const g = terrainHeight(ex, ez), h = p.y + 4.4 - g, ry = Math.atan2(p.x - ex, p.z - ez);
@@ -135,8 +141,9 @@ export function buildStation(m: Mesher, path: Path, s: number, ex: number, ez: n
   const corner = (a: number, b: number): [number, number] => [ex + Math.cos(ry) * a + Math.sin(ry) * b, ez - Math.sin(ry) * a + Math.cos(ry) * b];
   for (const a of [-1.2, 1.2]) for (const b of [-1.2, 1.2]) { const c = corner(a, b); m.box(c[0], g, c[1], 0.16, h, 0.16, STEEL_D, 0, ry); }
   for (let u = 2.6; u < h - 0.5; u += 2.6) m.box(ex, g + u, ez, 2.52, 0.12, 2.52, STEEL_D, 0, ry);
-  const door = corner(0, -1.23);
+  const door = corner(0, -1.23), start = m.tris * 3;
   m.box(door[0], g + 0.12, door[1], 1.3, 2.15, 0.06, 0xc3c9d0, 0, ry).box(door[0], g + 2.32, door[1], 1.7, 0.2, 0.1, 0xfff4d8, KIND.glow, ry);
+  fine?.push({ x: door[0], z: door[1], r: 1.5, from: start, to: m.tris * 3, near: (kit) => { kit.put('Aufzugportal', door[0], g + 0.12, door[1], ry + Math.PI); } });
   const len = Math.hypot(p.x - ex, p.z - ez) - 4.9 - 1.1; // Steg vom Turm zum Bahnsteig
   if (len > 0.2) { const c = corner(0, 1.1 + len / 2); m.box(c[0], p.y + top - 0.22, c[1], 1.8, 0.22, len + 0.3, 0xb9b6ae, KIND.paving, ry, true); }
 }

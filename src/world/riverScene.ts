@@ -3,8 +3,14 @@ import { KIND, Mesher } from '../render/mesher';
 import { BLOCK, CELL } from './dims';
 import { RAIL_J, RAIL_Z } from './rail';
 import { BRIDGE_INSET, RIVER_I, RIVER_J0, RIVER_J1, RIVER_W, STEP_HALF, STEP_LEN, STEP_SLOPE, riverBridge } from './river';
+import { modelKit } from './modelKit';
+import { carModel, loadModels } from '../vehicles/carData';
 import { railMaterial } from './railScene';
 import { SEA_LEVEL } from './terrain';
+import url from './shore.bin?url';
+
+/** Modelle für Boote und Ufer (`scripts/blender/ufer.py`), vor der ersten `RiverScene` laden. */
+export const loadShore = () => loadModels(url);
 
 /**
  * Sichtbares Bauwerk des Stadtflusses (nachgeladen): Flussbett, Kaimauern, Treppen, Geländer, Bogenbrücken und Boote.
@@ -17,6 +23,9 @@ const MUD_Y = SEA_LEVEL - 0.14;
 const STONE = 0x9a958a, COPING = 0xb9b4a8, STEP = 0xa7a297, IRON = 0x2f363c, MUD = 0x2c3328, SOFFIT = 0x6f6b62, DARK = 0x0d0f10;
 /** Reichweite der Kleinteile (Geländer, Treppen) in m. */
 export const RIVER_DETAIL = 210;
+/** So nah (m) am Block steht das feine Geländer, so nah liegen die feinen Boote. */
+const RAIL_NEAR = 30, ROW_NEAR = 45, TOUR_NEAR = 90;
+const fineMat = new THREE.MeshLambertMaterial({ vertexColors: true, side: THREE.DoubleSide });
 const MID_X = RIVER_I * CELL + BLOCK / 2;
 
 /** Mauern, Bett und Abdeckung eines Wasserabschnitts von z0 bis z1. */
@@ -28,16 +37,46 @@ export function quay(m: Mesher, z0: number, z1: number, oz = 0) {
   for (const sg of [-1, 1]) for (const [u, v] of [[a - 0.7, zm - STEP_HALF], [zm + STEP_HALF, b + 0.7]]) m.box(sg * (W + 0.3), H, (u + v) / 2, 0.8, 0.16, v - u, COPING, KIND.concrete);
 }
 
+/** Geländerabschnitte zu beiden Seiten der Treppe mit Zahl der Felder. */
+const railRuns = (a: number, b: number) => { const zm = (a + b) / 2; return [[a, zm - STEP_HALF - 0.1], [zm + STEP_HALF + 0.1, b]].map(([u, v]) => ({ u, v, n: Math.max(1, Math.round((v - u) / 2.2)) })); };
+
+/** Feine Fassung von `quayRail` aus Modellen. */
+export function quayRailNear(z0: number, z1: number) {
+  const kit = modelKit(), top = H + 0.16;
+  for (const sg of [-1, 1]) {
+    const x = sg * (W + 0.35);
+    for (const { u, v, n } of railRuns(z0, z1)) {
+      const d = (v - u) / (n * 2);
+      for (let k = 0; k <= n; k++) kit.put('Kaipfosten', x, top, u + ((v - u) * k) / n);
+      for (let k = 0; k < n * 2; k++) kit.put('Kaigelaender', x, top, u + (k + 0.5) * d, 0, undefined, [1, 1, d]);
+    }
+    kit.put('Rettungsring', x + sg * 0.07, top, (z0 + z1) / 2 + sg * (STEP_HALF + 1.4), sg > 0 ? 0 : Math.PI); // zum Gehweg hin
+  }
+  return kit.all()!;
+}
+
 /** Geländer, Treppen und Rettungsringe eines Abschnitts. */
-export function quayDetail(m: Mesher, z0: number, z1: number, oz = 0) {
+export function quayDetail(m: Mesher, z0: number, z1: number, oz = 0) { quayRail(m, z0, z1, oz); quaySteps(m, z0, z1, oz); }
+/** Geländer und Rettungsringe (einfache Fassung für die Ferne). */
+function quayRail(m: Mesher, z0: number, z1: number, oz = 0) {
   const a = oz + z0, b = oz + z1, zm = (a + b) / 2, top = H + 0.16;
   for (const sg of [-1, 1]) {
     const x = sg * (W + 0.35);
-    for (const [u, v] of [[a, zm - STEP_HALF - 0.1], [zm + STEP_HALF + 0.1, b]]) {
-      const n = Math.max(1, Math.round((v - u) / 2.2));
+    for (const { u, v, n } of railRuns(a, b)) {
       for (let k = 0; k <= n; k++) { const z = u + ((v - u) * k) / n; m.box(x, top, z, 0.09, 1.0, 0.09, IRON); }
       for (const [y, r] of [[1.02, 0.045], [0.7, 0.02], [0.42, 0.02], [0.14, 0.02]]) m.rod([x, top + y, u], [x, top + y, v], r, IRON, 4);
     }
+    const rz = zm + sg * (STEP_HALF + 1.4); // Rettungsring am Geländer
+    for (let k = 0; k < 8; k++) {
+      const t0 = (k / 8) * Math.PI * 2, t1 = ((k + 1) / 8) * Math.PI * 2, R = 0.32;
+      m.rod([x - sg * 0.1, top + 0.62 + Math.sin(t0) * R, rz + Math.cos(t0) * R], [x - sg * 0.1, top + 0.62 + Math.sin(t1) * R, rz + Math.cos(t1) * R], 0.07, k % 2 ? 0xf0efe8 : 0xd23a2a, 4);
+    }
+  }
+}
+/** Treppen ins Wasser mit Wangen. */
+function quaySteps(m: Mesher, z0: number, z1: number, oz = 0) {
+  const zm = oz + (z0 + z1) / 2;
+  for (const sg of [-1, 1]) {
     const n = 8, run = STEP_LEN / n; // Treppe ins Wasser, davor je eine Wange
     for (let k = 0; k < n; k++) { const y = H - k * run * STEP_SLOPE - 0.02; m.box(sg * (W - (k + 0.5) * run), y - 0.5, zm, run, 0.5, STEP_HALF * 2, STEP, KIND.concrete); }
     for (const c of [-1, 1]) {
@@ -50,11 +89,6 @@ export function quayDetail(m: Mesher, z0: number, z1: number, oz = 0) {
       if (sg > 0) m.quad([xb, yb, z + 0.15], [xa, ya, z + 0.15], [xa, ya, z - 0.15], [xb, yb, z - 0.15], COPING, KIND.concrete);
       else m.quad([xa, ya, z + 0.15], [xb, yb, z + 0.15], [xb, yb, z - 0.15], [xa, ya, z - 0.15], COPING, KIND.concrete);
       m.quad([xb, BED, z - sg * 0.15], [xb, yb, z - sg * 0.15], [xb, yb, z + sg * 0.15], [xb, BED, z + sg * 0.15], STONE, KIND.stone, true);
-    }
-    const rz = zm + sg * (STEP_HALF + 1.4); // Rettungsring am Geländer
-    for (let k = 0; k < 8; k++) {
-      const t0 = (k / 8) * Math.PI * 2, t1 = ((k + 1) / 8) * Math.PI * 2, R = 0.32;
-      m.rod([x - sg * 0.1, top + 0.62 + Math.sin(t0) * R, rz + Math.cos(t0) * R], [x - sg * 0.1, top + 0.62 + Math.sin(t1) * R, rz + Math.cos(t1) * R], 0.07, k % 2 ? 0xf0efe8 : 0xd23a2a, 4);
     }
   }
 }
@@ -162,10 +196,13 @@ export function moorings() {
 export class RiverScene {
   readonly group = new THREE.Group();
   private detail: THREE.InstancedMesh;
+  private steps: THREE.InstancedMesh;
   private boats: THREE.InstancedMesh;
   private tours: THREE.InstancedMesh;
+  /** Feine Fassungen aus Blender, nur in der Nähe (fehlen, wenn die Modelle nicht geladen sind). */
+  private fine: { rail: THREE.InstancedMesh; bollards: THREE.InstancedMesh; boats: THREE.InstancedMesh; tours: THREE.InstancedMesh } | null = null;
   private spots = moorings();
-  private at = NaN;
+  private at = '';
 
   constructor(scene: THREE.Scene) {
     this.group.name = 'riverScene';
@@ -174,7 +211,8 @@ export class RiverScene {
     const of = (f: (m: Mesher) => void) => { const m = new Mesher(); f(m); return m.build(); };
     this.place('kai', of((m) => quay(m, Z0, Z1)), std);
     this.place('bruecken', of(bridge), bridges);
-    this.detail = this.place('gelaender', of((m) => quayDetail(m, Z0, Z1)), std);
+    this.detail = this.place('gelaender', of((m) => quayRail(m, Z0, Z1)), std);
+    this.steps = this.place('treppen', of((m) => quaySteps(m, Z0, Z1)), std);
     const railEnd = RAIL_Z - 3.4 - RAIL_J * CELL;
     this.place('enden', of((m) => { // Einzelstücke in Weltlage von z
       closedEnd(m, RIVER_J0 * CELL + Z0, 1); closedEnd(m, RIVER_J1 * CELL + Z1, -1);
@@ -183,12 +221,21 @@ export class RiverScene {
     }), [0]);
     this.boats = this.place('boote', rowboat().build(), this.spots.row.map(() => 0));
     this.tours = this.place('ausflugsschiffe', tourBoat().build(), this.spots.tour.map(() => 0));
+    if (carModel('Ruderboot')) {
+      const near = (name: string, geo: THREE.BufferGeometry, n: number) => { const o = this.place(name, geo, Array.from({ length: n }, () => 0), fineMat); o.count = 0; return o; };
+      const one = (model: string) => modelKit().put(model, 0, 0, 0).all()!;
+      this.fine = { rail: near('gelaender-nah', quayRailNear(Z0, Z1), std.length), bollards: near('poller', one('Poller'), this.bollards.length), boats: near('boote-nah', one('Ruderboot'), this.spots.row.length), tours: near('ausflugsschiffe-nah', one('Ausflugsschiff'), this.spots.tour.length) };
+      this.fine.boats.castShadow = this.fine.tours.castShadow = true;
+    }
     this.boats.castShadow = this.tours.castShadow = true;
     scene.add(this.group);
   }
 
-  private place(name: string, geo: THREE.BufferGeometry, js: number[]) {
-    const m = new THREE.InstancedMesh(geo, railMaterial(), js.length);
+  /** Poller auf der Mauerkrone vor jedem Boot. */
+  private bollards = [...this.spots.row.map((s) => ({ s, dz: 0 })), ...this.spots.tour.flatMap((s) => [-6.5, 6].map((dz) => ({ s, dz })))].map(({ s, dz }) => ({ x: MID_X + Math.sign(s.x - MID_X) * (W + 0.1), z: s.z + dz }));
+
+  private place(name: string, geo: THREE.BufferGeometry, js: number[], mat: THREE.Material = railMaterial()) {
+    const m = new THREE.InstancedMesh(geo, mat, js.length);
     m.name = name; m.receiveShadow = true;
     js.forEach((j, i) => m.setMatrixAt(i, new THREE.Matrix4().makeTranslation(MID_X, 0, j * CELL)));
     m.computeBoundingSphere();
@@ -200,29 +247,49 @@ export class RiverScene {
   update(px: number, pz: number, time: number) {
     this.group.visible = Math.abs(px - MID_X) < 700;
     if (!this.group.visible) return;
-    const j = Math.floor(pz / CELL);
-    if (j !== this.at) {
-      this.at = j;
-      const near: number[] = [];
-      for (let k = RIVER_J0; k <= RIVER_J1; k++) if (k !== RAIL_J && Math.abs((k + 0.4) * CELL - pz) < RIVER_DETAIL) near.push(k);
-      const m = new THREE.Matrix4();
-      near.forEach((k, i) => this.detail.setMatrixAt(i, m.makeTranslation(MID_X, 0, k * CELL)));
-      this.detail.count = near.length; this.detail.instanceMatrix.needsUpdate = true;
-      if (near.length) this.detail.computeBoundingSphere();
+    const near: number[] = [], close: number[] = [], beside = this.fine && Math.abs(px - MID_X) < W + RAIL_NEAR;
+    for (let k = RIVER_J0; k <= RIVER_J1; k++) {
+      if (k === RAIL_J) continue;
+      if (beside && Math.max(k * CELL + Z0 - pz, pz - k * CELL - Z1) < RAIL_NEAR) close.push(k);
+      if (Math.abs((k + 0.4) * CELL - pz) < RIVER_DETAIL) near.push(k);
     }
-    this.detail.visible = this.detail.count > 0 && Math.abs(px - MID_X) < RIVER_DETAIL;
-    const near = Math.hypot(px - MID_X, 0) < 400;
-    this.boats.visible = this.tours.visible = near;
-    if (near) { this.rock(this.boats, this.spots.row, time, 1); this.rock(this.tours, this.spots.tour, time * 0.6, 0.35); }
+    const key = `${near}|${close}`;
+    if (key !== this.at) {
+      this.at = key;
+      this.put(this.steps, near.map((k) => ({ x: MID_X, y: 0, z: k * CELL })));
+      this.put(this.detail, near.filter((k) => !close.includes(k)).map((k) => ({ x: MID_X, y: 0, z: k * CELL })));
+      if (this.fine) {
+        this.put(this.fine.rail, close.map((k) => ({ x: MID_X, y: 0, z: k * CELL })));
+        this.put(this.fine.bollards, this.bollards.filter((b) => close.includes(Math.floor(b.z / CELL))).map((b) => ({ x: b.x, y: H + 0.16, z: b.z })));
+      }
+    }
+    const inReach = Math.abs(px - MID_X) < RIVER_DETAIL;
+    this.detail.visible = this.detail.count > 0 && inReach; this.steps.visible = this.steps.count > 0 && inReach;
+    const seen = Math.abs(px - MID_X) < 400;
+    this.boats.visible = this.tours.visible = seen;
+    if (this.fine) this.fine.boats.visible = this.fine.tours.visible = seen;
+    if (seen) { this.rock(this.boats, this.fine?.boats, this.spots.row, time, 1, px, pz, ROW_NEAR); this.rock(this.tours, this.fine?.tours, this.spots.tour, time * 0.6, 0.35, px, pz, TOUR_NEAR); }
+  }
+  private put(mesh: THREE.InstancedMesh, at: { x: number; y: number; z: number }[]) {
+    at.forEach((p, i) => mesh.setMatrixAt(i, this.m.makeTranslation(p.x, p.y, p.z)));
+    mesh.count = at.length; mesh.visible = at.length > 0; mesh.instanceMatrix.needsUpdate = true;
+    if (at.length) mesh.computeBoundingSphere();
   }
 
   private e = new THREE.Euler(0, 0, 0, 'YXZ'); private q = new THREE.Quaternion(); private p = new THREE.Vector3(); private m = new THREE.Matrix4(); private one = new THREE.Vector3(1, 1, 1);
-  private rock(mesh: THREE.InstancedMesh, spots: { x: number; z: number; ry: number }[], t: number, k: number) {
+  /** Schaukelt die Boote; wer näher als `reach` liegt, kommt in das feine Mesh. */
+  private rock(far: THREE.InstancedMesh, fine: THREE.InstancedMesh | undefined, spots: { x: number; z: number; ry: number }[], t: number, k: number, px: number, pz: number, reach: number) {
+    let nf = 0, nn = 0;
     spots.forEach((s, i) => {
       this.q.setFromEuler(this.e.set(Math.sin(t * 1.1 + i * 2.1) * 0.025 * k, s.ry, Math.sin(t * 1.5 + i * 1.3) * 0.045 * k));
-      mesh.setMatrixAt(i, this.m.compose(this.p.set(s.x, SEA_LEVEL + 0.05 + Math.sin(t * 0.9 + i) * 0.03, s.z), this.q, this.one));
+      this.m.compose(this.p.set(s.x, SEA_LEVEL + 0.05 + Math.sin(t * 0.9 + i) * 0.03, s.z), this.q, this.one);
+      if (fine && Math.hypot(s.x - px, s.z - pz) < reach) fine.setMatrixAt(nn++, this.m); else far.setMatrixAt(nf++, this.m);
     });
-    mesh.instanceMatrix.needsUpdate = true;
-    if (!mesh.userData.sphere) { mesh.computeBoundingSphere(); mesh.userData.sphere = true; }
+    for (const [mesh, n] of [[far, nf], [fine, nn]] as const) {
+      if (!mesh) continue;
+      const changed = mesh.count !== n || !mesh.userData.sphere;
+      mesh.count = n; mesh.instanceMatrix.needsUpdate = true;
+      if (changed && n) { mesh.computeBoundingSphere(); mesh.userData.sphere = true; }
+    }
   }
 }

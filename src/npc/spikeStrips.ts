@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import { gearGeometry, gearMat } from '../traffic/gearModels';
 import type { Vehicle } from '../vehicles/vehicle';
 
 /** Ab so vielen Sternen werfen Streifenwagen Nagelbänder vor den Wagen des Spielers. */
@@ -51,7 +52,9 @@ function buildStrip(): { group: THREE.Group; roll: THREE.Object3D } {
   const spikes = new THREE.InstancedMesh(spikeGeo, spikeMat, SPIKES), m = new THREE.Matrix4();
   for (let i = 0; i < SPIKES; i++) { m.makeTranslation(((i + 0.5) / SPIKES - 0.5) * (SPIKE_LEN - 0.3), 0.14, (i % 2 ? 1 : -1) * 0.11); spikes.setMatrixAt(i, m); }
   spikes.castShadow = false;
-  roll.add(base, spikes); group.add(roll);
+  const fine = gearGeometry('Nagelsperre');
+  if (fine) roll.add(new THREE.Mesh(fine, gearMat)); else roll.add(base, spikes);
+  group.add(roll);
   return { group, roll };
 }
 

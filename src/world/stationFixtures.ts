@@ -4,6 +4,8 @@ import { KIND, Mesher } from '../render/mesher';
 import { formatClock } from '../render/daynight';
 import { HUB, RAIL_H, RING_TRACK, ROOF_Y, SERVICES, STATIONS, nextOnService, platformAxis, stationX } from './rail';
 import { railMaterial } from './railScene';
+import { modelKit } from './modelKit';
+import { carModel } from '../vehicles/carData';
 import { railSignals, signalAspect, type Aspect, type RailSignal, type SignalTrain } from './railSignals';
 
 /**
@@ -99,6 +101,21 @@ export class StationFixtures {
   /** Zuletzt gezeigte Signalbilder (gleiche Reihenfolge wie `signals`). */
   aspects: Aspect[] = this.signals.map(() => 'halt');
   private lamps: THREE.InstancedMesh;
+  /** Signalmasten: einfach und (wenn geladen) das Modell aus Blender für die nahen. */
+  private masts: THREE.InstancedMesh[];
+  private nearKey = '';
+  private placeMasts(px: number) {
+    const near = this.signals.map((s) => (this.masts.length > 1 && Math.abs(s.x - px) < SIGNAL_NEAR ? 1 : 0)), key = near.join('');
+    if (key === this.nearKey) return;
+    this.nearKey = key;
+    const m = new THREE.Matrix4();
+    this.masts.forEach((o, i) => {
+      o.count = 0;
+      this.signals.forEach((s, n) => { if (near[n] === i) o.setMatrixAt(o.count++, m.makeRotationY(s.dir < 0 ? 0 : Math.PI).setPosition(s.x, 0, s.z)); });
+      o.visible = o.count > 0; o.instanceMatrix.needsUpdate = true;
+      if (o.count) o.computeBoundingSphere();
+    });
+  }
   private clock = canvasTexture(128, 128);
   private clockAt = '';
   private xs = STATIONS.map((s) => stationX(s));
@@ -141,7 +158,12 @@ export class StationFixtures {
     this.group.add(new THREE.Mesh(planes(clocks), new THREE.MeshBasicMaterial({ map: this.clock.tex, transparent: true, alphaTest: 0.5 })));
     numbers.forEach((list, n) => this.group.add(new THREE.Mesh(planes(list), new THREE.MeshBasicMaterial({ map: trackTexture(n + 1), color: 0xe6e6e6 }))));
     // Signale: Mast mit weiß-rot-weißem Schild, Schirm mit drei Optiken, Leiter; die Lampen sind ein InstancedMesh mit Farbe je Instanz
-    for (const s of this.signals) signalPost(solid, s);
+    const simple = new Mesher();
+    signalPost(simple, { ...this.signals[0], x: 0, z: 0, dir: -1 }); // Blick nach +x
+    this.masts = [new THREE.InstancedMesh(simple.build(), railMaterial(), this.signals.length)];
+    if (carModel('Ausfahrsignal')) this.masts.push(new THREE.InstancedMesh(modelKit().put('Ausfahrsignal', 0, RAIL_H, 0, Math.PI / 2).all()!, new THREE.MeshLambertMaterial({ vertexColors: true, side: THREE.DoubleSide }), this.signals.length));
+    this.masts.forEach((o, i) => { o.name = i ? 'ausfahrsignale-nah' : 'ausfahrsignale'; this.group.add(o); });
+    this.placeMasts(Infinity);
     const solidMesh = new THREE.Mesh(solid.build(), railMaterial());
     solidMesh.name = 'bahnsteig-tafeln';
     this.group.add(solidMesh);
@@ -237,6 +259,7 @@ export class StationFixtures {
     this.tick -= dt;
     if (this.tick > 0) return;
     this.tick = 0.5;
+    this.placeMasts(px);
     const trains = getTrains(), ring = getRing();
     for (const b of this.boards) {
       const near = Math.abs(b.sx - px) < REACH;
@@ -252,6 +275,8 @@ export class StationFixtures {
     this.setSignals(list);
   }
 }
+/** Bis zu diesem Abstand entlang der Strecke (m) stehen die feinen Signalmasten. */
+const SIGNAL_NEAR = 70;
 /** Halbe Zuglänge (m). */
 const TRAIN_HALF = 22.6;
 

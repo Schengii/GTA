@@ -13,6 +13,13 @@ export function parkedLook(seed: number): { spec: VehicleSpec; color: number } {
   return { spec: base, color: base.fixedColor ? base.color : COLORS[Math.floor(seed / 7) % COLORS.length] };
 }
 
+/** Wie `parkedLook`, aber höchstens `len` lang: sonst das nächste passende Auto. */
+export function fittingLook(seed: number, len = Infinity) {
+  let look = parkedLook(seed);
+  for (let k = 1; look.spec.length > len && k < SPECS.length; k++) look = parkedLook(seed + k);
+  return look;
+}
+
 interface Slot { id: string; vehicle: Vehicle; x: number; z: number; /** fester Stellplatz (Taxistand, Bussteig, Wache): zählt nicht zur Obergrenze */ fixed: boolean }
 
 /**
@@ -47,7 +54,7 @@ export class ParkedCars {
       if (Math.hypot(sp.x - px, sp.z - pz) < 12) continue; // nicht direkt vor der Nase einblenden
       const sy = sp.y ?? 0;
       if (this.vehicles.some((o) => Math.hypot(o.x - sp.x, o.z - sp.z) < 3 && Math.abs(o.group.position.y - sy) < 2.5)) continue;
-      const look = sp.model ? { spec: S[sp.model], color: S[sp.model].color } : parkedLook(sp.seed);
+      const look = sp.model ? { spec: S[sp.model], color: S[sp.model].color } : fittingLook(sp.seed, sp.len);
       const v = new Vehicle({ ...look.spec, color: look.color }, sp.x, sp.z, sp.heading);
       if (sy > 0) { v.group.position.y = sy; v.sync(); }
       this.scene.add(v.group);

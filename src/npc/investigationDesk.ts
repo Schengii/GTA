@@ -5,6 +5,7 @@ import type { Investigation, Investigations, WitnessDesk } from './investigation
 import type { PoliceManager } from './police';
 import type { Casualty } from './firstAid';
 import { retryLoad } from '../faultGuard';
+import { loadGear } from '../traffic/gearModels';
 
 /**
  * Tatortarbeit (`investigation.ts`) und Aufbau der Straßensperren (`roadblockDecor.ts`) werden nach dem Start nachgeladen.
@@ -12,7 +13,7 @@ import { retryLoad } from '../faultGuard';
  */
 let Cls: typeof Investigations | null = null;
 export let decor: typeof import('./roadblockDecor') | null = null;
-export const investigationReady = retryLoad(() => Promise.all([import('./investigation'), import('./roadblockDecor')]))
+export const investigationReady = retryLoad(() => Promise.all([import('./investigation'), import('./roadblockDecor'), loadGear()]))
   .then(([m, d]) => { Cls = m.Investigations; decor = d; return m.cordonReady; }).catch(() => {});
 
 /** Laufende Einsätze und Anschlüsse nach außen; die Arbeit macht `Investigations`. */

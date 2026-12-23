@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import { gearMat, gearMesh } from './gearModels';
 import { createHuman, type Human } from '../npc/human';
 import type { Vehicle } from '../vehicles/vehicle';
 
@@ -47,7 +48,7 @@ export class FireCrew {
     this.hose = new THREE.InstancedMesh(new THREE.CylinderGeometry(0.05, 0.05, 1, 6), new THREE.MeshLambertMaterial({ color: 0xd9b01c }), HOSE_SEGS);
     this.hose.frustumCulled = false; this.hose.visible = false; this.hose.count = 0;
     scene.add(this.hose);
-    this.nozzle = new THREE.Mesh(new THREE.CylinderGeometry(0.05, 0.08, 0.6, 8).rotateX(Math.PI / 2), new THREE.MeshLambertMaterial({ color: 0xb02a1c }));
+    this.nozzle = gearMesh('Strahlrohr', () => new THREE.Mesh(new THREE.CylinderGeometry(0.05, 0.08, 0.6, 8).rotateX(Math.PI / 2), new THREE.MeshLambertMaterial({ color: 0xb02a1c })));
     const L = truck.spec.length, W = truck.spec.width, s = Math.sin(truck.heading), c = Math.cos(truck.heading);
     // Schlauchhaspel hinten links, Tür links vorn (Fahrertür)
     this.reel = { x: truck.x - s * (L / 2 - 1.2) + c * (W / 2 - 0.2), y: 0.9, z: truck.z - c * (L / 2 - 1.2) - s * (W / 2 - 0.2) };
@@ -256,6 +257,6 @@ export class FireCrew {
     for (const m of this.men) { m.h.hold(null); this.scene.remove(m.h.group); }
     this.scene.remove(this.hose);
     this.hose.geometry.dispose(); (this.hose.material as THREE.Material).dispose(); this.hose.dispose();
-    this.nozzle.geometry.dispose(); (this.nozzle.material as THREE.Material).dispose();
+    if (this.nozzle.material !== gearMat) { this.nozzle.geometry.dispose(); (this.nozzle.material as THREE.Material).dispose(); }
   }
 }
