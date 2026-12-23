@@ -1237,87 +1237,6 @@ def helicopter():
 SEAT_C = 0x2b2d33
 
 
-# ---------- Tiere ----------
-# Rumpf steht über y = 0 (Schulterhöhe bh), Kopf +z; Beine hängen ab dem Hüftpunkt nach -y, Möwenflügel ab dem Ansatz zur Seite.
-def limb(skin, pts, radii, seg=10, squash=(1, 1)):
-    """Rohr mit eigenem Radius je Stützpunkt."""
-    n = len(pts) - 1
-    skin.tube(pts, lambda s: radii[round(s * n)], seg=seg, squash=squash)
-
-
-def quadruped(deer):
-    skins = {}
-    on = lambda m: skins.setdefault(m, Skin())
-    fur, pale, dark, head = (0x9a6a3c, 0xe6d8c0, 0x35261a, 0x8d5f36) if deer else (0xb59c72, 0xe2d6bc, 0x3a2e22, 0xa89066)
-    s = 1.0 if deer else 0.62
-    bh = 0.95 * s
-    p = lambda x, y, z: (x * s, bh + y * s, z * s)
-    body = [p(0, 0.05, -0.64), p(0, 0.05, -0.52), p(0, 0.01, -0.28), p(0, -0.02, 0.05), p(0, 0.02, 0.36), p(0, 0.05, 0.56), p(0, 0.06, 0.66)]
-    limb(on(fur), body, [r * s for r in (0.07, 0.2, 0.255, 0.235, 0.275, 0.19, 0.06)], 14, (0.88, 1.08))
-    on(pale).ellipsoid(p(0, -0.13, 0.06), (0.17 * s, 0.13 * s, 0.4 * s), 10, 6)  # Bauch
-    neck = [p(0, 0.08, 0.46), p(0, 0.34, 0.63), p(0, 0.6, 0.72)]
-    limb(on(fur), neck, [r * s for r in ((0.16, 0.1, 0.085) if deer else (0.19, 0.14, 0.11))], 10)
-    skull = [p(0, 0.64, 0.64), p(0, 0.66, 0.76), p(0, 0.62, 0.89), p(0, 0.57, 1.03), p(0, 0.55, 1.08)]
-    limb(on(head), skull, [r * s for r in ((0.08, 0.125, 0.08, 0.05, 0.02) if deer else (0.1, 0.15, 0.085, 0.045, 0.015))], 10)
-    on(dark).ellipsoid(p(0, 0.56, 1.09), (0.04 * s, 0.035 * s, 0.03 * s), 8, 4)  # Nase
-    for sx in (-1, 1):
-        on(dark).ellipsoid(p(sx * 0.1, 0.68, 0.82), (0.02 * s, 0.024 * s, 0.03 * s), 6, 4)  # Augen
-        tip = p(sx * (0.23 if deer else 0.16), 0.9 if deer else 0.99, 0.66)
-        limb(on(head), [p(sx * 0.07, 0.73, 0.73), p(sx * 0.15, 0.84, 0.69), tip], [0.03 * s, 0.06 * s, 0.006], 8, (1, 0.45))  # Ohren
-    if deer:
-        on(pale).ellipsoid(p(0, 0.07, -0.6), (0.12, 0.14, 0.06), 10, 6)  # Spiegel
-        limb(on(pale), [p(0, 0.13, -0.6), p(0, 0.1, -0.71), p(0, 0.0, -0.75)], [0.045, 0.04, 0.008], 8)
-        for sx in (-1, 1):
-            horn = on(0xd8c8a0)
-            stem = [p(sx * 0.05, 0.75, 0.73), p(sx * 0.13, 0.96, 0.68), p(sx * 0.24, 1.14, 0.7), p(sx * 0.25, 1.3, 0.8)]
-            limb(horn, stem, [0.027, 0.022, 0.017, 0.004], 6)
-            limb(horn, [stem[1], p(sx * 0.11, 1.07, 0.86)], [0.017, 0.004], 5)
-            limb(horn, [stem[2], p(sx * 0.33, 1.3, 0.6)], [0.015, 0.004], 5)
-    else:
-        tail = [p(0, 0.05, -0.58), p(0, -0.08, -0.86), p(0, -0.3, -1.04), p(0, -0.44, -1.1)]
-        limb(on(fur), tail, [r * s for r in (0.06, 0.13, 0.1, 0.05)], 10)
-        limb(on(dark), [tail[-1], p(0, -0.54, -1.13)], [0.05 * s, 0.006], 8)  # Schwanzspitze
-    return skins
-
-
-def leg(deer):
-    """Ein Bein mit Gelenk, Huf oder Pfote; Ursprung an der Hüfte, Fußsohle bei -bh."""
-    skins = {}
-    on = lambda m: skins.setdefault(m, Skin())
-    fur, foot = (0x8a5e34, 0x2a1e14) if deer else (0xa89066, 0x6e5c42)
-    s = 1.0 if deer else 0.62
-    bh = 0.95 * s
-    pts = [(0, 0.04 * s, 0), (0, -0.2 * bh, 0.005), (0, -0.5 * bh, -0.045 * s), (0, -0.66 * bh, -0.02 * s), (0, -bh + 0.05, 0.01 * s)]
-    limb(on(fur), pts, [r * s for r in ((0.085, 0.065, 0.038, 0.027, 0.028) if deer else (0.11, 0.085, 0.05, 0.042, 0.044))], 8)
-    limb(on(foot), [(0, -bh, 0.035 * s), (0, -bh + 0.075, 0.012 * s)], [0.048 * s, 0.03 * s] if deer else [0.07 * s, 0.045 * s], 8, (1, 1.25))
-    return skins
-
-
-def gull():
-    skins = {}
-    on = lambda m: skins.setdefault(m, Skin())
-    white, grey, black, beak = 0xf2f2ee, 0xb9c0c8, 0x202226, 0xe8a020
-    limb(on(white), [(0, 0, -0.3), (0, 0, -0.18), (0, 0, 0.04), (0, 0.02, 0.18), (0, 0.07, 0.27)], [0.02, 0.075, 0.115, 0.08, 0.05], 12, (0.9, 1))
-    on(white).ellipsoid((0, 0.09, 0.31), (0.065, 0.065, 0.08), 10, 6)
-    limb(on(beak), [(0, 0.08, 0.37), (0, 0.07, 0.45), (0, 0.055, 0.475)], [0.022, 0.014, 0.003], 8)
-    for sx in (-1, 1):
-        on(black).ellipsoid((sx * 0.055, 0.11, 0.345), (0.012, 0.012, 0.012), 6, 4)
-        limb(on(beak), [(sx * 0.045, -0.09, -0.06), (sx * 0.05, -0.11, -0.2)], [0.014, 0.01], 6)  # angelegte Füße
-    on(grey).face([(0, 0.02, -0.22), (-0.11, 0.0, -0.45), (0, 0.01, -0.4), (0.11, 0.0, -0.45)], (0, 1, 0))  # Schwanz
-    on(white).face([(0, 0.015, -0.22), (-0.11, -0.005, -0.45), (0, 0.005, -0.4), (0.11, -0.005, -0.45)], (0, -1, 0))
-    return skins
-
-
-def gull_wing(sx):
-    skins = {}
-    on = lambda m: skins.setdefault(m, Skin())
-    stations = [(0.04, 0.0, 0.14, 0.27, 0.035), (0.3, 0.03, 0.17, 0.25, 0.028), (0.52, 0.035, 0.11, 0.2, 0.018)]
-    wing(on(0xc3c9d0), sx, stations)
-    wing(on(0x8e959f), sx, [stations[-1], (0.72, 0.022, 0.0, 0.13, 0.012)])
-    wing(on(0x202226), sx, [(0.72, 0.022, 0.0, 0.13, 0.012), (0.88, 0.012, -0.1, 0.05, 0.006)])
-    return skins
-
-
 # ---------- Kampfpanzer ----------
 # Farben sind Faktoren auf die Lackfarbe (Weiß = Lack); den Tarnanstrich macht der Shader. L = 6,6, W = 3,2, Nase +z.
 TPAINT, TSHADE, TDARK, TTRACK, TRUBBER, TSTEEL, TGLASS = 0xffffff, 0xd2d2c8, 0x3a3a38, 0x2e2e2c, 0x262624, 0x8a8a84, 0x1a2630
@@ -1470,10 +1389,11 @@ def make(sc, name, skin):
 
 
 def pack(me, scale):
-    """Je Ecke Lage (int16, 2 mm... 0,2 mm) und Normale (int8), gleiche Ecken zusammengelegt."""
+    """Je Ecke Lage (int16, 2 mm... 0,2 mm) und Normale (int8), gleiche Ecken zusammengelegt; mit Farbattribut dazu RGB je Ecke."""
     me.calc_loop_triangles()
     normals = me.corner_normals
-    ids, pos, nor, idx = {}, [], [], []
+    ids, pos, nor, idx, rgb = {}, [], [], [], bytearray()
+    colors = me.color_attributes[0].data if me.color_attributes else None
     for tri in me.loop_triangles:
         for loop in tri.loops:
             vi = me.loops[loop].vertex_index
@@ -1484,8 +1404,10 @@ def pack(me, scale):
                 x, y, z = me.vertices[vi].co
                 pos.extend((round(x * scale), round(z * scale), round(-y * scale)))
                 nor.extend((n[0], n[2], -n[1]))
+                if colors:
+                    rgb.extend(round(clamp(c) * 255) for c in colors[vi].color[:3])
             idx.append(ids[key])
-    blob = struct.pack(f'<{len(pos)}h', *pos) + struct.pack(f'<{len(nor)}b', *nor)
+    blob = struct.pack(f'<{len(pos)}h', *pos) + struct.pack(f'<{len(nor)}b', *nor) + bytes(rgb)
     blob += b'\0' * (len(blob) % 2) + struct.pack(f'<{len(idx)}H', *idx)
     return len(ids), len(idx), blob
 
@@ -1497,7 +1419,7 @@ def export(models, path):
         parts = []
         for mat, ob in objects.items():
             nv, ni, blob = pack(ob.data, meta.get('scale', 5000))
-            parts.append([mat, nv, ni])
+            parts.append([mat, nv, ni, 1] if ob.data.color_attributes else [mat, nv, ni])
             blobs.append(blob)
         index[name] = {**meta, 'parts': parts}
     head = json.dumps(index, separators=(',', ':')).encode()
@@ -1546,9 +1468,6 @@ def main():
     for name, make_part, hub in (('Flug-high', cessna, 6.2), ('Flug-low', sport, 6.2), ('Flug-biplane', biplane, 5.5), ('Flug-ultra', ultralight, 4.65),
                                  ('Flug-jet', jetliner, 0), ('Flug-heli', helicopter, 0)):
         built.append((name, ({'plates': [[CY, hub]], 'seat': [0, 0, 0, 0], 'sign': False, 'scale': 3000}, make_part()), ''))
-    for name, part in (('Tier-deer', quadruped(True)), ('Tier-deer-bein', leg(True)), ('Tier-coyote', quadruped(False)), ('Tier-coyote-bein', leg(False)),
-                       ('Tier-gull', gull()), ('Tier-gull-links', gull_wing(-1)), ('Tier-gull-rechts', gull_wing(1))):
-        built.append((name, ({'plates': [], 'seat': [0, 0, 0, 0], 'sign': False}, part), ''))
     for name, (meta, skins), style in built:
         meta['style'] = style
         objects = {}

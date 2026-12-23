@@ -31,10 +31,13 @@ const part = (g: THREE.Group, geo: THREE.BufferGeometry, x: number, y: number, z
   return mesh;
 };
 
-/** Modell aus Blender (`scripts/blender/autos.py`, `Tier-…`): Die Materialnummern sind die Farben, alles wird ein Mesh. */
-const blender = (name: string) => shared(name, () => merge(carModel(`Tier-${name}`)!.parts.map((p) => paint(p.g.clone(), p.mat as unknown as number))));
+/** Modell aus Blender (`scripts/blender/tiere.py`, `Tier-…`): Das Fell bringt Vertexfarben mit, bei den übrigen Teilen ist die Materialnummer die Farbe. */
+const blender = (name: string) => shared(name, () => merge(carModel(`Tier-${name}`)!.parts.map((p) => {
+  const g = p.g.clone();
+  return g.getAttribute('color') ? g.deleteAttribute('uv') : paint(g, p.mat as unknown as number);
+})));
 
-function buildModel(kind: AnimalKind): { group: THREE.Group; wings?: THREE.Mesh[]; legs: THREE.Mesh[]; human?: Human } {
+export function buildModel(kind: AnimalKind): { group: THREE.Group; wings?: THREE.Mesh[]; legs: THREE.Mesh[]; human?: Human } {
   const g = new THREE.Group(), legs: THREE.Mesh[] = [];
   if (kind === 'hiker') { const human = createHuman(randomLook()); return { group: human.group, legs, human }; }
   if (kind === 'gull') {
@@ -45,8 +48,7 @@ function buildModel(kind: AnimalKind): { group: THREE.Group; wings?: THREE.Mesh[
   }
   const s = kind === 'deer' ? 1 : 0.62, bh = 0.95 * s;
   part(g, blender(kind), 0, 0, 0);
-  const legGeo = blender(`${kind}-bein`); // Drehpunkt oben
-  for (const [lx, lz] of [[-1, 1], [1, 1], [-1, -1], [1, -1]]) legs.push(part(g, legGeo, lx * 0.17 * s, bh, lz * 0.4 * s));
+  for (const [lx, lz] of [[-1, 1], [1, 1], [-1, -1], [1, -1]]) legs.push(part(g, blender(`${kind}-${lz > 0 ? 'vorn' : 'hinten'}`), lx * (kind === 'deer' ? 0.108 : 0.095) * s, bh, lz * 0.4 * s)); // Drehpunkt oben
   return { group: g, legs };
 }
 

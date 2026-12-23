@@ -1,5 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import * as THREE from 'three';
+import { carModel } from '../vehicles/carData';
 import { Wildlife, animalFor } from './wildlife';
 
 /** Fester Zufallsstrom: der Test hing sonst vom Zufall ab (Spawn kann in 40 s ausbleiben). */
@@ -9,6 +10,16 @@ afterEach(() => { vi.restoreAllMocks(); });
 describe('Wildlife', () => {
   it('Tierarten passen zum Gebiet', () => {
     expect(animalFor(2400, 2400, 0)).toBe('coyote'); // Wüste (Osten)
+  });
+  it('Modelle haben Fell mit Verlauf und stehen auf dem Boden', () => {
+    for (const kind of ['deer', 'coyote'] as const) {
+      const color = carModel(`Tier-${kind}`)!.parts.find((p) => (p.mat as unknown) === 'fell')!.g.getAttribute('color');
+      expect(new Set(color.array).size).toBeGreaterThan(100);
+      for (const leg of ['vorn', 'hinten']) {
+        const low = Math.min(...carModel(`Tier-${kind}-${leg}`)!.parts.map((p) => { p.g.computeBoundingBox(); return p.g.boundingBox!.min.y; }));
+        expect(low).toBeCloseTo(kind === 'deer' ? -0.95 : -0.589, 1);
+      }
+    }
   });
   it('erscheint nur in der Wildnis und flieht vor dem Spieler', () => {
     const w = new Wildlife(new THREE.Scene(), 5);
