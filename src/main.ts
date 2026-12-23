@@ -345,7 +345,7 @@ const trainsReady = retryLoad(() => Promise.all([import('./trains/train'), impor
   findTrainCar = m.boardableCar;
 });
 void trainsReady.then(() => retryLoad(() => import('./world/stationFixtures'))).then((m) => { stationFx = new m.StationFixtures(scene); }).catch(() => {});
-void retryLoad(() => import('./world/stopDecor')).then((m) => { stopDecor = new m.StopDecor(scene, city.extraColliders); }).catch(() => {});
+void retryLoad(() => import('./world/stopDecor')).then(async (m) => { await m.loadStops(); stopDecor = new m.StopDecor(scene, city.extraColliders); }).catch(() => {});
 /** Straßenbahn auf dem Ring (trains/tram.ts); Mitfahren mit B an der Haltestelle (TRAM_FARE). */
 /** Eigener Teil des Bundles, gleich beim Start nachgeladen; bis dahin fährt keine Bahn. */
 let trams: TramSystem | null = null, tramLoad: Promise<void> | null = null;
