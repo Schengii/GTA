@@ -1,6 +1,7 @@
 # Changelog
 
 ## [Unreleased]
+- Militärjeep, Radpanzer und Truppentransporter neu in Blender modelliert (`scripts/blender/militaer.py`): Jeep mit gewölbter Haube, Schlitzgrill, Winde, Überrollbügel, Sitzen und Ersatzrad; Radpanzer mit Keilwanne, Aufsatzpanzerung, Luken mit Winkelspiegeln und Waffenstation; Lastwagen mit verglaster Kabine, durchhängender Plane über Spriegeln, Bordwänden und Sitzbänken.
 - S-Bahn und Ringbahn neu in Blender modelliert (`scripts/blender/zug.py`): gerundeter Kopf mit Panoramascheibe und S-Emblem, Türen in Linienfarbe mit hohen Scheiben, durchsichtige Fenster mit Sitzgruppen, Fahrgästen und Zugführer, Drehgestelle mit Federn, Klimageräte, Einholm-Stromabnehmer und Faltenbalg; nachts bleibt der Lack farbig statt grau.
 - Straßenbahn neu in Blender modelliert (`scripts/blender/strassenbahn.py`): gerundete Front mit Scheinwerferband, durchsichtige Scheiben mit Innenraum (Doppelsitze, Haltestangen, Podeste, Lichtbänder), Fahrer und Fahrgäste, verglaste Türflügel, Faltenbalg, Klimageräte und Einholm-Stromabnehmer; nachts ist der Innenraum beleuchtet.
 - Reh, Kojote und Möwe neu in Blender modelliert (`scripts/blender/tiere.py`): durchgehende Körper mit Muskeln, weiches Fell mit Farbverlauf, gewölbte Ohren, gespaltene Hufe und Pfoten, eigene Vorder- und Hinterbeine; der Kojote hat einen eigenen Körper statt des verkleinerten Rehs, die Möwe einzelne Schwungfedern.

@@ -2,11 +2,12 @@ import * as THREE from 'three';
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 import url from './cars.bin?url';
 import serviceUrl from './service.bin?url';
+import militaryUrl from './military.bin?url';
 import animalsUrl from '../world/animals.bin?url';
 import type { CarGeometries, PartMat } from './carBody';
 
 /**
- * In Blender modellierte Karosserien (`scripts/blender/autos.py`, Nutzfahrzeuge `nutzfahrzeuge.py`, Tiere `tiere.py`, Bahnen `strassenbahn.py`, `zug.py`). Die Dateien werden einmal beim Start geholt
+ * In Blender modellierte Karosserien (`scripts/blender/autos.py`, Nutzfahrzeuge `nutzfahrzeuge.py`, Militär `militaer.py`, Tiere `tiere.py`, Bahnen `strassenbahn.py`, `zug.py`). Die Dateien werden einmal beim Start geholt
  * (`carsLoad.ts`), erst danach lassen sich diese Modelle bauen; alle anderen kommen aus `carBody.ts`.
  * Aufbau: Länge (u32), JSON {Modell: {plates, seat, parts: [[Material, Punkte, Indizes]]}}, je Teil int16 Lage
  * (1/`scale` m, sonst 0,2 mm; Flugzeuge gröber, weil ihre Flügel weiter reichen), int8 Normale, u16 Indizes.
@@ -65,7 +66,7 @@ async function fetchModels(u: string) {
 }
 
 export async function loadCars() {
-  (await Promise.all([url, serviceUrl, animalsUrl].map(fetchModels))).forEach(setCarData);
+  (await Promise.all([url, serviceUrl, militaryUrl, animalsUrl].map(fetchModels))).forEach(setCarData);
 }
 
 /** Schienenfahrzeuge: erst mit ihrem Modul geladen (`trains/railModels.ts`). */
