@@ -67,12 +67,8 @@ const ROOMS: Record<string, (p: Geo[]) => void> = {
   },
   infirmary: (p) => {
     for (const sx of [-1, 1]) {
-      p.push(vbox(2.1, 1.2, 0.03, sx * 5.85, 1.45, 2.1, 0x9ec5d6), rod(sx * 4.8, 2.1, 2.1, sx * 6.9, 2.1, 2.1, 0.02, STEEL, 4)); // Vorhang zwischen den Betten
       for (const z of [0.8, 3.4]) p.push(vbox(0.4, 0.55, 0.45, sx * 7.5, 0.3, z - 0.55 * (z > 2 ? -1 : 1), 0xdfe3e6), vbox(0.45, 0.04, 0.5, sx * 7.5, 0.6, z - 0.55 * (z > 2 ? -1 : 1), STEEL)); // Nachttische
     }
-    p.push(vbox(0.5, 0.45, 0.2, 6.6, 1.5, -hz + 0.15, 0x2a7a3a), vbox(0.3, 0.08, 0.04, 6.6, 1.5, -hz + 0.27, WHITE), vbox(0.08, 0.3, 0.04, 6.6, 1.5, -hz + 0.27, WHITE)); // Erste-Hilfe-Kasten
-    p.push(vbox(0.4, 0.3, 0.16, 7.3, 1.45, -hz + 0.14, 0xe0b400), vbox(0.12, 0.12, 0.04, 7.3, 1.45, -hz + 0.24, 0xc9302c)); // Defibrillator
-    for (const x of [-7.3, -6.9, -6.5]) p.push(vcyl(0.12, 0.12, 1.0, x, 0.1, -hz + 0.45, x === -6.9 ? 0x2a7a3a : 0x2a5a9a, 10)); // Sauerstoffflaschen
     p.push(vbox(0.6, 0.35, 0.03, -2.6, 2.2, -hz + 0.05, WHITE), vbox(0.4, 0.04, 0.04, -2.6, 2.3, -hz + 0.08, DARK), vbox(0.3, 0.04, 0.04, -2.6, 2.2, -hz + 0.08, DARK), vbox(0.2, 0.04, 0.04, -2.6, 2.1, -hz + 0.08, DARK)); // Sehtafel
     p.push(vbox(0.3, 0.4, 0.15, 3.0, 1.35, -hz + 0.12, WHITE), vbox(0.2, 0.12, 0.04, 3.0, 1.4, -hz + 0.22, 0x5aa0d8)); // Desinfektionsspender
     pipes(p, -2.6); clock(p, 3.7); lamps(p);
