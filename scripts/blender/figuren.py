@@ -225,7 +225,8 @@ def bake(sc, ob):
 
 # ---------- Rumpf, Becken, Glieder ----------
 
-def torso(cut, far):
+def torso_form(cut):
+    """Querschnitte, Zuschlag und Saumhöhe des Rumpfs (auch Unterlage für Revers und Weste)."""
     e = 0.0 if cut == 1 else 0.004 if cut == 0 else 0.01
     hem = 0.89 if cut == 1 else 0.855
     base = [  # y, w, zf, zb, z
@@ -233,7 +234,8 @@ def torso(cut, far):
         (1.285, 0.198, 0.106, 0.113), (1.33, 0.206, 0.084, 0.102), (1.36, 0.19, 0.07, 0.09), (1.385, 0.14, 0.06, 0.077),
         (1.402, 0.092, 0.056, 0.07), (1.416, 0.056, 0.047, 0.055)]
     first = (hem, 0.15 if cut == 1 else 0.17 + e * 0.4, 0.098 if cut == 1 else 0.116, 0.096 if cut == 1 else 0.12)
-    rows = [(*first, 0.0, 0.0)] + [(y, w + (e * 1.4 if y < 0.96 else e if y < 1.41 else 0), zf + (e if y < 1.41 else 0), zb + (e if y < 1.41 else 0), 0.0, 0.0) for y, w, zf, zb in base]
+    under = [] if cut == 1 else [(0.905, 0.166 + e, 0.115 + e * 0.6, 0.118 + e * 0.6, 0.0, 0.0)]  # über Gürtel und Bund
+    rows = [(*first, 0.0, 0.0)] + under + [(y, w + (e * 1.4 if y < 0.96 else e if y < 1.41 else 0), zf + (e if y < 1.41 else 0), zb + (e if y < 1.41 else 0), 0.0, 0.0) for y, w, zf, zb in base]
     loose = 0.0 if cut == 1 else 1.0
 
     def shape(a, y):
@@ -252,12 +254,105 @@ def torso(cut, far):
         d += loose * 0.0022 * math.sin(a * 7 + y * 40) * bump(y, 1.0, 0.055)  # Stauchfalten über dem Bund
         return d
 
+    return rows, shape, hem
+
+
+def torso(cut, far):
+    rows, shape, hem = torso_form(cut)
     ys = levels(hem, 1.416, 0.1 if far else 0.022, (1.39,))
     return loft(rows, ys, 10 if far else 22, shape)
 
 
+def on_torso(form, x, y, side):
+    """Tiefe z der Rumpfoberfläche bei x, y; side 1 vorn, -1 hinten."""
+    rows, shape, _ = form
+    w, zf, zb, z, _ = spline(rows, y)
+    d = 0.0
+    for _ in range(3):
+        c = clamp(abs(x) / (w + d), 0, 0.9999) ** (1 / 0.9)
+        a = side * (math.acos(c) if x >= 0 else math.pi - math.acos(c))
+        d = shape(a, y)
+    return z + side * ((zf if side > 0 else zb) + d) * (1 - c * c) ** 0.45
+
+
+def strip(rows):
+    """Band aus gleich langen Punktreihen (offene Fläche)."""
+    n = len(rows[0])
+    verts = [p for r in rows for p in r]
+    faces = [(j * n + i, j * n + i + 1, (j + 1) * n + i + 1, (j + 1) * n + i) for j in range(len(rows) - 1) for i in range(n - 1)]
+    return verts, faces
+
+
+def lapel():
+    """Kanten der offenen Jacke mit umgeschlagenem Revers (Öffnung wie im Shader: `w`)."""
+    form = torso_form(2)
+    rows = []
+    for i in range(15):
+        y = lerp(0.925, 1.392, i / 14)
+        w = 0.028 + max(y - 0.95, 0) * 0.14
+        lap = 0.009 + 0.034 * smooth(y, 1.1, 1.26) * (1 - 0.55 * smooth(y, 1.29, 1.39))
+        rise = 0.006 + 0.004 * smooth(y, 1.1, 1.26)
+        z = [on_torso(form, x, y, 1) for x in (w - 0.004, w, w + lap * 0.5, w + lap, w + lap + 0.002)]
+        rows.append([(w - 0.004, y, z[0] - 0.004), (w - 0.003, y, z[1] + rise), (w + lap * 0.5, y, z[2] + rise + 0.002), (w + lap, y, z[3] + rise * 0.8), (w + lap + 0.002, y, z[4] - 0.003)])
+    right = strip(rows)
+    return join(right, mirror_x(right))
+
+
+def pouch(c, r, nu=12, nv=7):
+    """Tasche mit runden Kanten."""
+    v, f = ellipsoid((0, 0, 0), (1, 1, 1), nu, nv)
+    p = lambda t, e: math.copysign(abs(t) ** e, t)
+    return [(c[0] + r[0] * p(x, 0.4), c[1] + r[1] * p(y, 0.5), c[2] + r[2] * p(z, 0.5)) for x, y, z in v], f
+
+
+def vest(far):
+    """Schutzweste über dem eingesteckten Hemd: Brust- und Rückenteil, Schultergurte."""
+    form, parts = torso_form(1), []
+    n, m = (3, 4) if far else (9, 12)
+    for side in (1, -1):
+        rows = []
+        for j in range(n + 1):
+            y = lerp(0.975, 1.325, j / n)
+            w = spline(form[0], y)[0]
+            lim = lerp(w * 0.995, 0.118, smooth(y, 1.13, 1.23))
+            edge = 0.4 if j in (0, n) else 1.0
+            row = [(lim * (2 * i / m - 1) * side, y, 0) for i in range(m + 1)]
+            rows.append([(x, y, on_torso(form, x, y, side) + side * 0.017 * edge * (0.35 if i in (0, m) and y > 1.16 else 1)) for i, (x, y, _) in enumerate(row)])
+            if y < 1.2:  # Seiten schließen
+                out = 0.014 * (1 - smooth(y, 1.13, 1.2))
+                for i in (0, m):
+                    x, yy, z = rows[-1][i]
+                    rows[-1][i] = (x + math.copysign(out, x), yy, z * 0.4)
+        rows.insert(0, [(x * 0.97, y - 0.002, z * 0.9) for x, y, z in rows[0]])
+        rows.append([(x * 0.98, y + 0.002, z - side * 0.012) for x, y, z in rows[-1]])
+        parts.append(strip(rows))
+    for sx in (1, -1):
+        path = []
+        for y, side in ((1.31, 1), (1.345, 1), (1.375, 1), (1.402, 0), (1.378, -1), (1.345, -1), (1.31, -1)):
+            pts = []
+            for x in ((0.062, 0.086, 0.11) if sx > 0 else (-0.11, -0.086, -0.062)):
+                drop = 0.32 * (abs(x) - 0.062)  # die Schulter fällt nach außen ab
+                yy = y - drop
+                pts.append((x, yy + (0.012 if side == 0 else 0.004), -0.008 if side == 0 else on_torso(form, x, min(yy, 1.372), side) + side * 0.016))
+            path.append(pts)
+        parts.append(strip(path))
+    return join(*parts)
+
+
+def pouches():
+    """Magazintaschen, Funkgerät und Rückenfach der Weste."""
+    form, parts = torso_form(1), []
+    for x in (-0.085, -0.028, 0.029, 0.086):
+        parts.append(pouch((x, 1.045, on_torso(form, x, 1.045, 1) + 0.024), (0.025, 0.042, 0.017)))
+    z = on_torso(form, 0.078, 1.235, 1)
+    parts.append(pouch((0.078, 1.235, z + 0.026), (0.019, 0.042, 0.014)))
+    parts.append(capsule((0.09, 1.27, z + 0.024), (0.09, 1.33, z + 0.016), 0.0045, 0.003, 6, 1))
+    parts.append(pouch((0, 1.16, on_torso(form, 0, 1.16, -1) - 0.024), (0.085, 0.075, 0.016)))
+    return join(*parts)
+
+
 def pelvis(far):
-    rows = [(0.73, 0.075, 0.056, 0.066), (0.765, 0.169, 0.099, 0.113), (0.82, 0.167, 0.106, 0.122), (0.872, 0.158, 0.103, 0.108), (0.907, 0.157, 0.104, 0.105)]
+    rows = [(0.7, 0.03, 0.05, 0.056), (0.735, 0.105, 0.072, 0.09), (0.775, 0.158, 0.09, 0.11), (0.82, 0.166, 0.102, 0.122), (0.872, 0.158, 0.103, 0.108), (0.907, 0.157, 0.104, 0.105)]
     rows = [(*r, 0.0, 0.0) for r in rows]
 
     def shape(a, y):
@@ -266,7 +361,7 @@ def pelvis(far):
             return 0.012 * bump(y, 0.8, 0.04) * (bump(b, 0.5, 0.35) + bump(b, -0.5, 0.35)) - 0.006 * bump(b, 0, 0.1) * bump(y, 0.79, 0.05)
         return 0.004 * bump(y, 0.89, 0.014)  # Gürtel
 
-    ys = levels(0.73, 0.907, 0.06 if far else 0.02, (0.872, 0.878))
+    ys = levels(0.7, 0.907, 0.06 if far else 0.02, (0.872, 0.878))
     return loft(rows, ys, 10 if far else 20, shape)
 
 
@@ -307,6 +402,49 @@ def arm(far):
     return loft(rows, ys, 6 if far else 10, shape, 1.0)
 
 
+def sleeve(far, short=False):
+    """Weiter Ärmel, lang mit Bündchen oder kurz mit offenem Saum; Achse wie `arm`."""
+    cap = [(1.28, 0.0585), (1.318, 0.05), (SHOULDER_Y + 0.004, 0.036), (SHOULDER_Y + 0.022, 0.011)]
+    low = [(1.15, 0.0635), (1.165, 0.0645), (1.22, 0.0605)] if short else [
+        (WRIST - 0.006, 0.0335), (WRIST + 0.024, 0.0345), (WRIST + 0.042, 0.0425), (WRIST + 0.1, 0.0475), (WRIST + 0.17, 0.0515),
+        (ELBOW - 0.02, 0.0495), (ELBOW + 0.03, 0.0505), (ELBOW + 0.11, 0.0575), (ELBOW + 0.17, 0.0565)]
+    rows = [(y, r * lerp(0.86, 1, smooth(y, WRIST, WRIST + 0.12)), r * 1.05, r * 1.05, 0.0, SHOULDER_X - 0.054 * smooth(y, ELBOW, SHOULDER_Y)) for y, r in low + cap]
+
+    def shape(a, y):
+        back, front = bump(angdist(a, -math.pi / 2), 0, 0.8), bump(angdist(a, math.pi / 2), 0, 0.8)
+        d = 0.0015 * bump(y, 1.16, 0.008) if short else 0.0
+        if not short:
+            d += 0.004 * back * bump(y, ELBOW, 0.02) - 0.003 * front * bump(y, ELBOW, 0.015)
+            d += 0.003 * math.sin(a * 2 + y * 170) * (bump(y, WRIST + 0.07, 0.025) + 0.8 * front * bump(y, ELBOW, 0.045))  # Stoff staut sich über dem Bündchen und in der Armbeuge
+        return d
+
+    ys = levels(rows[0][0], SHOULDER_Y + 0.022, 0.1 if far else 0.018, () if short else (WRIST + 0.026, WRIST + 0.034))
+    return loft(rows, ys, 6 if far else 12, shape, 1.0)
+
+
+def trouser(far, short=False):
+    """Hosenbein mit geradem Fall, das auf dem Schuh aufsitzt, oder kurze Hose mit weitem Saum."""
+    top = [(HIP_Y - 0.06, 0.079, 0.084, 0.091, 0.0), (HIP_Y + 0.02, 0.047, 0.05, 0.057, 0.0)]
+    low = [(0.485, 0.0845, 0.09, 0.087, 0.002), (0.5, 0.085, 0.091, 0.088, 0.002), (0.63, 0.082, 0.089, 0.086, 0.004)] if short else [
+        (0.036, 0.058, 0.074, 0.074, 0.0), (0.06, 0.058, 0.074, 0.073, 0.0), (0.12, 0.057, 0.066, 0.067, 0.0), (0.22, 0.061, 0.06, 0.071, 0.0),
+        (KNEE - 0.12, 0.065, 0.062, 0.075, -0.002), (KNEE - 0.025, 0.063, 0.065, 0.066, 0.0), (KNEE + 0.04, 0.065, 0.07, 0.064, 0.002), (KNEE + 0.19, 0.078, 0.085, 0.08, 0.004)]
+    rows = [(*r, HIP_X) for r in low + top]
+
+    def shape(a, y):
+        if short:
+            return 0.0015 * bump(y, 0.495, 0.008)
+        front, back = bump(angdist(a, math.pi / 2), 0, 0.8), bump(angdist(a, -math.pi / 2), 0, 0.8)
+        d = 0.0045 * math.sin(a * 2 + y * 125) * bump(y, 0.115, 0.045) * (0.6 + 0.6 * front)  # Stoff staut sich über dem Schuh
+        d += 0.0035 * math.sin(a * 2 - y * 150) * back * bump(y, KNEE, 0.05) + 0.004 * front * bump(y, KNEE + 0.005, 0.03)
+        return d + 0.0015 * bump(y, 0.045, 0.01)
+
+    ys = levels(rows[0][0], HIP_Y + 0.02, 0.1 if far else 0.02, () if short else (0.05, 0.058))
+    v, f = loft(rows, ys, 6 if far else 14, shape, 1.0)
+    if not short:  # Saum vorn etwas höher als an der Ferse
+        v = [(x, y + 0.016 * smooth(z, -0.02, 0.07) * (1 - smooth(y, 0.04, 0.12)), z) for x, y, z in v]
+    return v, f
+
+
 def leg(far):
     """Rechtes Bein (x > 0)."""
     profile = [  # y, breite, vorn, hinten, z
@@ -328,20 +466,27 @@ def leg(far):
 # ---------- Hände und Schuhe ----------
 
 def hand(far):
-    """Rechte Hand (x > 0), leicht entspannt gekrümmt, Daumen nach vorn innen."""
+    """Rechte Hand (x > 0), leicht entspannt gekrümmt, Handteller zum Schenkel, Daumen nach vorn."""
+    v, f = hand_flat(far)
+    hx = SHOULDER_X + 0.004
+    return [(hx - z, y, x - hx) for x, y, z in v], f
+
+
+def hand_flat(far):
+    """Vorlage der Hand: Handteller nach +z, Daumen nach +x."""
     hx, top = SHOULDER_X + 0.004, WRIST
     if far:
         return ellipsoid((hx, top - 0.045, 0.006), (0.024, 0.05, 0.016), 6, 4)
     parts = [capsule((hx, top + 0.012, 0.0), (hx, top - 0.02, 0.003), 0.021, 0.022, 12),
              ellipsoid((hx, top - 0.033, 0.004), (0.027, 0.03, 0.0135), 14, 10)]
     for k, (off, ln, r) in enumerate(((0.0195, 0.064, 0.0082), (0.0065, 0.071, 0.0084), (-0.0068, 0.067, 0.0081), (-0.0195, 0.054, 0.0074))):
-        x = hx - off  # Zeigefinger innen (Richtung Körper)
+        x = hx + off  # Zeigefinger auf der Daumenseite
         p = (x, top - 0.052, 0.004)
         for j, (part, curl) in enumerate(((0.45, 0.16), (0.31, 0.42 + k * 0.05), (0.24, 0.68 + k * 0.07))):
-            q = (p[0] - off * 0.03, p[1] - ln * part * math.cos(curl), p[2] + ln * part * math.sin(curl))
+            q = (p[0] + off * 0.03, p[1] - ln * part * math.cos(curl), p[2] + ln * part * math.sin(curl))
             parts.append(capsule(p, q, r * (1 - 0.07 * j), r * (0.93 - 0.07 * j), 9, 3))
             p = q
-    t0, t1, t2 = (hx - 0.015, top - 0.02, 0.009), (hx - 0.032, top - 0.045, 0.022), (hx - 0.035, top - 0.07, 0.028)
+    t0, t1, t2 = (hx + 0.015, top - 0.02, 0.009), (hx + 0.032, top - 0.045, 0.022), (hx + 0.035, top - 0.07, 0.028)
     parts.append(capsule(t0, t1, 0.0115, 0.0085, 10, 3))
     parts.append(capsule(t1, t2, 0.0085, 0.0066, 10, 3))
     return join(*parts)
@@ -643,6 +788,11 @@ def build():
         parts['neck' + s] = make(sc, 'neck' + s, neck(far))
         parts['arm' + s] = make(sc, 'arm' + s, arm(far))
         parts['leg' + s] = make(sc, 'leg' + s, leg(far))
+        for short in (False, True):
+            n = 'S' if short else ''
+            parts[f'sleeve{n}{s}'] = make(sc, f'sleeve{n}{s}', sleeve(far, short))
+            parts[f'trouser{n}{s}'] = make(sc, f'trouser{n}{s}', trouser(far, short))
+        parts['vest' + s] = make(sc, 'vest' + s, vest(far))
         parts['hand' + s] = make(sc, 'hand' + s, hand(far), 0 if far else 0.0022, 0 if far else 2, 0 if far else 440)
         parts['shoe' + s] = make(sc, 'shoe' + s, shoe(far))
         parts['sole' + s] = make(sc, 'sole' + s, shoe(far, True))
@@ -654,6 +804,8 @@ def build():
         parts['brim' + s] = make(sc, 'brim' + s, cap_brim(far))
         parts['bobble' + s] = make(sc, 'bobble' + s, bobble(far))
         parts['scarf' + s] = make(sc, 'scarf' + s, scarf(far), 0, 0, 0 if far else 500)
+    parts['lapel'] = make(sc, 'lapel', lapel())
+    parts['pouches'] = make(sc, 'pouches', pouches())
     parts['laces'] = make(sc, 'laces', laces())
     parts['collar1'] = make(sc, 'collar1', collar(1))
     parts['collar2'] = make(sc, 'collar2', collar(2))

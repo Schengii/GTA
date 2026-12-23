@@ -1,5 +1,6 @@
 import * as THREE from 'three';
 import { ownGeometry } from '../render/autoDispose';
+import { ownRandom } from '../ownRandom';
 import { BODY, bodyMat, bodyGeometryFor, type BagStyle, type BodyLook, type HairStyle, type LegStyle, type TopStyle } from './humanBody';
 
 export interface Human {
@@ -70,6 +71,8 @@ export interface HumanOpts {
   /** Körper und Gesicht, siehe `BodyLook` (Standard: schlanke Statur, mittleres Alter, ohne Bart, Brille und Tasche). */
   female?: boolean; girth?: number; old?: boolean; beard?: boolean; glasses?: boolean; seed?: number;
   bag?: BagStyle; bagColor?: number;
+  /** Schutzweste in dieser Farbe. */
+  vest?: number;
 }
 
 const SHIRTS = [0xb5532e, 0x2f6fb5, 0x3f7a4d, 0xc2a45c, 0x6a5a78, 0xcfcfcf, 0x222222, 0xa8322c, 0x2a8290, 0xd08ca0, 0x27374f, 0x6e7466, 0xe6dfce, 0x7a8da3, 0x5b3a33, 0x4a4f57];
@@ -126,6 +129,10 @@ export function randomClothes(): Pick<HumanOpts, 'top' | 'accent' | 'legs'> {
 /** Radius der festen Hüllkugel um (0, 0,9, 0): deckt Liegen (Kopf 1,8 m vom Fußpunkt) und erhobene Arme. */
 const BODY_REACH = 2.1;
 
+/** Linke Hand unter dem Vorderschaft (Raum der Figur): Handteller nach oben, Finger schräg nach rechts über den Schaft, Daumen vorn. */
+const FOREND_GRIP = (() => { const f = 0.7; return new THREE.Quaternion().setFromRotationMatrix(new THREE.Matrix4().makeBasis(new THREE.Vector3(0, 1, 0), new THREE.Vector3(-Math.cos(f), 0, -Math.sin(f)), new THREE.Vector3(-Math.sin(f), 0, Math.cos(f)))); })();
+const gq = new THREE.Quaternion();
+
 export function createHuman(opts: HumanOpts): Human {
   const group = new THREE.Group();
   const inner = new THREE.Group();
@@ -148,15 +155,17 @@ export function createHuman(opts: HumanOpts): Human {
   const footL = joint(kneeL, 0, -(B.shin - 0.06)), footR = joint(kneeR, 0, -(B.shin - 0.06)); // Knöchel
   const elbowL = joint(armL, 0, -B.upperArm), elbowR = joint(armR, 0, -B.upperArm);
   armL.rotation.order = 'XZY'; armR.rotation.order = 'XZY'; // Drehung um die eigene Oberarmachse zuletzt (ohne y wie XYZ)
-  for (const [g, n] of [[legL, 'legL'], [legR, 'legR'], [kneeL, 'kneeL'], [kneeR, 'kneeR'], [armL, 'armL'], [armR, 'armR'], [elbowL, 'elbowL'], [elbowR, 'elbowR'], [headJ, 'head'], [spine, 'spine'], [footL, 'footL'], [footR, 'footR']] as const) g.name = n;
-  // Reihenfolge wie BONE: root, head, legL, kneeL, legR, kneeR, armL, elbowL, armR, elbowR, spine, footL, footR
-  bone(headJ); bone(legL); bone(kneeL); bone(legR); bone(kneeR); bone(armL); bone(elbowL); bone(armR); bone(elbowR); bone(spine); bone(footL); bone(footR);
+  // Handgelenke und Fingerknöchel
+  const [handL, handR, fingersL, fingersR] = ownRandom(() => { const l = joint(elbowL, 0, -B.foreArm), r = joint(elbowR, 0, -B.foreArm); return [l, r, joint(l, 0, -0.052), joint(r, 0, -0.052)]; });
+  for (const [g, n] of [[legL, 'legL'], [legR, 'legR'], [kneeL, 'kneeL'], [kneeR, 'kneeR'], [armL, 'armL'], [armR, 'armR'], [elbowL, 'elbowL'], [elbowR, 'elbowR'], [headJ, 'head'], [spine, 'spine'], [footL, 'footL'], [footR, 'footR'], [handL, 'handL'], [handR, 'handR'], [fingersL, 'fingersL'], [fingersR, 'fingersR']] as const) g.name = n;
+  // Reihenfolge wie BONE: root, head, legL, kneeL, legR, kneeR, armL, elbowL, armR, elbowR, spine, footL, footR, handL, fingersL, handR, fingersR
+  bone(headJ); bone(legL); bone(kneeL); bone(legR); bone(kneeR); bone(armL); bone(elbowL); bone(armR); bone(elbowR); bone(spine); bone(footL); bone(footR); ownRandom(() => { bone(handL); bone(fingersL); bone(handR); bone(fingersR); });
 
   const look: BodyLook = {
     shirt: opts.shirt, pants: opts.pants, skin: opts.skin, hair: opts.hair ?? 0x2a1c12, hairStyle: opts.hairStyle ?? 1,
     shoes: opts.shoes ?? 0x1a1a1a, shortSleeves: !!opts.shortSleeves, shorts: !!opts.shorts,
     top: opts.shortSleeves && (opts.top === 3 || opts.top === 7) ? 0 : opts.top ?? 0, accent: opts.accent ?? 0xf2f2f2, legs: opts.legs ?? 1,
-    female: opts.female, girth: opts.girth, old: opts.old, beard: opts.beard, glasses: opts.glasses, seed: opts.seed, bag: opts.bag, bagColor: opts.bagColor,
+    female: opts.female, girth: opts.girth, old: opts.old, beard: opts.beard, glasses: opts.glasses, seed: opts.seed, bag: opts.bag, bagColor: opts.bagColor, vest: opts.vest,
   };
   const body = ownGeometry(new THREE.SkinnedMesh(bodyGeometryFor(look), bodyMat));
   // Feste Hüllkugel für alle Posen (auch liegend, Arme hoch): spart die Punkt-für-Punkt-Rechnung beim ersten Zeichnen
@@ -400,6 +409,15 @@ export function createHuman(opts: HumanOpts): Human {
         spine.rotation.set(0.15 * buckle, 0, 0); inner.rotation.y = 0; inner.rotation.z = 0;
         applyFallBody();
       } else { legL.rotation.z = 0; legR.rotation.z = 0; }
+      // Hände: rechts folgt die Hand dem gehaltenen Gegenstand und schließt die Finger darum, links greift sie den Vorderschaft
+      const holding = hand.children.length > 0, twoHand = aim && !!aimPose && handsK < 0.5 && !waving && reloadK <= 0 && fallK <= 0;
+      handR.quaternion.copy(hand.quaternion);
+      handR.position.set(holding ? 0.018 : 0, holding ? 0.018 : 0.04, -0.02).applyQuaternion(hand.quaternion).add(hand.position);
+      fingersR.rotation.z = holding || brollyK > 0 || calling ? -1.25 : -0.9 * gripK;
+      if (twoHand) {
+        gq.copy(spine.quaternion).multiply(armL.quaternion).multiply(elbowL.quaternion).invert();
+        handL.quaternion.copy(gq.multiply(FOREND_GRIP)); fingersL.rotation.z = 1.35;
+      } else { handL.quaternion.identity(); fingersL.rotation.z = look.bag === 3 ? 1.3 : 0.9 * gripK; }
       // Füße: flach auf dem Boden (gegen Bein und Knie), beim Abdruck hebt die Ferse, beim Knien liegt der Spann am Boden
       for (const [leg, knee, ft] of [[legL, kneeL, footL], [legR, kneeR, footR]] as const) {
         const sum = leg.rotation.x + knee.rotation.x;

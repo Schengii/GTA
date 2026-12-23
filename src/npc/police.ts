@@ -574,7 +574,7 @@ export class PoliceManager {
   spawnOfficerAt(x: number, z: number, post: boolean, army = false, y = Infinity, fbi = false): Officer { // y: Höhe, aus der er kommt (unter oder auf einer Brücke)
     const [ni, nj] = post ? [0, 0] as [number, number] : nearestNode(x, z); // Streife startet auf dem Gehweg, Posten genau am Platz
     const sx = post ? x : nodeCoord(ni), sz = post ? z : nodeCoord(nj);
-    const human = createHuman({ ...(fbi ? agentLook(sx * 0.0137 + sz * 0.0731 + 0.2) : army ? { shirt: 0x4a5a3a, pants: 0x3a4630, skin: 0xe8be96, scale: 1.1, hair: 0x2a2218, hairStyle: 3, top: 2, accent: 0x3a4630 } : { shirt: 0x1b2a4a, pants: 0x14192b, skin: 0xe8be96, scale: 1.1, hair: 0x1b2a4a, hairStyle: 3, top: 2, accent: 0xc8ccd4 }), ...uniformTraits(sx * 0.0137 + sz * 0.0731) });
+    const human = createHuman({ ...(fbi ? agentLook(sx * 0.0137 + sz * 0.0731 + 0.2) : army ? { shirt: 0x4a5a3a, pants: 0x3a4630, skin: 0xe8be96, scale: 1.1, hair: 0x2a2218, hairStyle: 3, top: 2, accent: 0x3a4630, vest: 0x333d28 } : { shirt: 0x1b2a4a, pants: 0x14192b, skin: 0xe8be96, scale: 1.1, hair: 0x1b2a4a, hairStyle: 3, top: 2, accent: 0xc8ccd4, vest: 0x181c22 }), ...uniformTraits(sx * 0.0137 + sz * 0.0731) });
     human.group.position.set(sx, groundHeight(sx, sz, y), sz);
     this.scene.add(human.group);
     const o: Officer = { human, hp: OFFICER_HP, x: sx, z: sz, state: 'run', downT: 0, shootCd: 1 + Math.random(), side: 0, node: post ? nearestNode(sx, sz) : [ni, nj], post, army: army || undefined };

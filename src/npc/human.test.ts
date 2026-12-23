@@ -1,6 +1,6 @@
 import { describe, it, expect } from 'vitest';
 import * as THREE from 'three';
-import { createHuman, randomLook, strollLook, uniformTraits } from './human';
+import { createHuman, randomLook, strollLook, uniformTraits, type HumanOpts } from './human';
 import { BODY, BONE } from './humanBody';
 import { AIM_POSES, weaponMesh } from '../combat/models';
 
@@ -191,6 +191,23 @@ describe('Figur: natürlicher Gang', () => {
       const spine = h.group.getObjectByName('spine')!;
       expect(Math.abs(spine.rotation.y) > 0.3, `${id}: Oberkörper eingedreht`).toBe(id !== 'pistol');
     }
+  });
+  it('linke Hand greift bei jeder Langwaffe unter den Vorderschaft, die Finger schließen sich', () => {
+    for (const [id, pose] of Object.entries(AIM_POSES)) {
+      const h = createHuman({ shirt: 0x2f6fb5, pants: 0x223355, skin: 0xf0c8a0 }), gun = weaponMesh(id as Parameters<typeof weaponMesh>[0]);
+      h.hold(gun); h.setAim(true, pose); h.animate(0, 0.016); h.group.updateMatrixWorld(true);
+      const p = gun.worldToLocal(h.group.getObjectByName('fingersL')!.getWorldPosition(new THREE.Vector3())); // Mündung -y, oben +z
+      expect(p.y, id).toBeLessThan(-0.2); expect(Math.abs(p.z + 0.01), id).toBeLessThan(0.03); expect(Math.abs(p.x), id).toBeLessThan(0.06);
+      expect(h.group.getObjectByName('fingersL')!.rotation.z, id).toBeGreaterThan(1);
+      h.hold(null); h.setAim(false); h.animate(0, 0.016);
+      expect(h.group.getObjectByName('fingersL')!.rotation.z + h.group.getObjectByName('fingersR')!.rotation.z, id).toBeCloseTo(0);
+    }
+  });
+  it('lange Hosen reichen bis auf den Schuh, die Weste liegt über dem Hemd', () => {
+    const at = (o: Partial<HumanOpts>, f: (p: THREE.BufferAttribute, i: number) => number) => { const p = (meshes(createHuman({ shirt: 1, pants: 2, skin: 3, ...o }))[0] as THREE.SkinnedMesh).geometry.getAttribute('position') as THREE.BufferAttribute; let m = 0; for (let i = 0; i < p.count; i++) m = Math.max(m, f(p, i)); return m; };
+    const shin = (p: THREE.BufferAttribute, i: number) => (Math.abs(p.getY(i) - 0.2) < 0.03 ? -p.getZ(i) : 0), chest = (p: THREE.BufferAttribute, i: number) => (Math.abs(p.getY(i) - 1.15) < 0.03 && Math.abs(p.getX(i)) < 0.05 ? p.getZ(i) : 0);
+    expect(at({}, shin)).toBeGreaterThan(at({ shorts: true }, shin) + 0.005);
+    expect(at({ top: 2, vest: 0x181c22 }, chest)).toBeGreaterThan(at({ top: 2 }, chest) + 0.01);
   });
   it('zwei Figuren gehen nicht im Gleichschritt', () => {
     // mehrere Figuren: zwei zufällige Phasen können auch einmal zusammenfallen

@@ -1,6 +1,7 @@
 # Changelog
 
 ## [Unreleased]
+- Kleidung der Figuren neu in Blender (`scripts/blender/figuren.py`, `stoff.py`): Hosen fallen gerade auf den Schuh, Ärmel sind weit mit Bündchen, kurze Ärmel und Hosen haben offene Säume, Jacke und Mantel ein Revers, Polizei und Militär tragen Schutzwesten mit Taschen und Funkgerät. Falten kommen aus einer Stoffsimulation (`src/npc/cloth.webp`, 20 kB). Behoben: Handteller und Daumen saßen verkehrt herum; Hände umfassen jetzt Griff und Vorderschaft (Finger-Knochen, Haltung je Langwaffe neu gelöst, Pumpgriff der Flinte näher am Schützen).
 - Weniger Dreiecke in der Ferne: Straßenmöbel, das kleiner als rund zwei Bildpunkte wäre, wird nicht gezeichnet (`PROP_CULL`), Bäume wechseln je nach Grafikstufe ab 30, 42 oder 55 m in die Fernstufe.
 - Alle zwölf Waffen neu in Blender modelliert (`scripts/blender/waffen.py` → `src/combat/weapons.bin`): gefaste Kanten mit Abrieb, Auswurffenster, Kühlschlitze, Schienen, Zielfernrohre, geschwungene Schäfte, Trommel mit Kammern, Patronengurt; Stahl glänzt matt. Griffe, Längen und Haltungen bleiben. Rund 1.500 bis 5.200 Dreiecke je Waffe.
 - Bäume neu in Blender modelliert (`scripts/blender/baeume.py` → `src/world/trees.bin`, `trees.webp`): Tanne, runde Laubkrone (Linde, Ahorn, Zierkirsche), hängende Birke und Säulenhainbuche mit eigenem Astwerk, Zweigen aus einzelnen Blättern und Nadeln, Borke und weißer Birkenrinde. Nah rund 570 statt 120 bis 240 Dreiecke je Baum, fern 14 statt 20 bis 28 (gekreuzte Bilder der Krone). Schatten zeigen jetzt das Laub.

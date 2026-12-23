@@ -1,6 +1,7 @@
 import * as THREE from 'three';
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 import { waterTime } from '../render/materials';
+import { ownRandom } from '../ownRandom';
 import { figurePart } from './figureData';
 
 /**
@@ -19,7 +20,7 @@ export const BODY = {
 } as const;
 
 /** Knochen-Reihenfolge des Skeletts. */
-export const BONE = { root: 0, head: 1, legL: 2, kneeL: 3, legR: 4, kneeR: 5, armL: 6, elbowL: 7, armR: 8, elbowR: 9, spine: 10, footL: 11, footR: 12 } as const;
+export const BONE = { root: 0, head: 1, legL: 2, kneeL: 3, legR: 4, kneeR: 5, armL: 6, elbowL: 7, armR: 8, elbowR: 9, spine: 10, footL: 11, footR: 12, handL: 13, fingersL: 14, handR: 15, fingersR: 16 } as const;
 
 /** Oberteil: 0 schlicht, 1 gestreift, 2 Hemd (Knopfleiste, Brusttasche), 3 offene Jacke, 4 Kapuzenpulli, 5 kariert, 6 Warnkleidung (Reflexstreifen), 7 Mantel. */
 export type TopStyle = 0 | 1 | 2 | 3 | 4 | 5 | 6 | 7;
@@ -45,6 +46,8 @@ export interface BodyLook {
   girth?: number;
   old?: boolean; beard?: boolean; glasses?: boolean;
   bag?: BagStyle; bagColor?: number;
+  /** Farbe der Schutzweste über dem Hemd (ohne: keine). */
+  vest?: number;
   /** Eigenart 0..1: Augenfarbe, Lidschlag, Blickrichtung, Bartlänge. */
   seed?: number;
 }
@@ -133,6 +136,12 @@ const dark = (c: number, f: number) => (c >= ROLE_BASE ? Math.floor(c / ROLE_BAS
 /** Der Oberarm sitzt oben näher am Rumpf als sein Drehpunkt, sonst wirken die Schultern angesetzt. */
 const armShift = (y: number) => 0.054 * smoothstep(y, BODY.shoulderY - BODY.upperArm, BODY.shoulderY);
 
+/** Hand: Finger ab den Knöcheln am eigenen Knochen (krümmen sich um Griffe), Daumen und Handteller am Handgelenk. */
+const handSkin = (left: boolean): Skin => (v) => {
+  const inner = BODY.shoulderX + 0.004 - Math.abs(v.x), w = BODY.shoulderY - BODY.upperArm - BODY.foreArm - v.y;
+  return [left ? BONE.handL : BONE.handR, left ? BONE.fingersL : BONE.fingersR, inner + v.z > 0.043 && w < 0.083 ? 0 : smoothstep(w, 0.046, 0.06)];
+};
+
 /** Schoß von Mantel oder Rock: hängt am Becken und folgt nach unten den Oberschenkeln. */
 function flare(y1: number, y0: number, w1: number, w0: number, far: boolean) {
   const rings: Ring[] = [];
@@ -152,6 +161,7 @@ function bodyParts(l: BodyLook, far: boolean): THREE.BufferGeometry[] {
   const B = BODY, parts: THREE.BufferGeometry[] = [];
   const cut = cutOf(l.top), lod = far ? '_f' : '';
   const part = (name: string, mirror = false) => figurePart(name + lod, mirror);
+  const extra = (name: string, mirror = false) => ownRandom(() => part(name, mirror)); // liegt zusätzlich über dem Körper
   const spine = fixed(BONE.spine), torsoSkin = joint(BONE.root, BONE.spine, 0.95, 1.12);
   const top = () => CLOTH_TORSO + (l.top || 9); // 9 = schlicht (nur Falten)
 
@@ -164,6 +174,11 @@ function bodyParts(l: BodyLook, far: boolean): THREE.BufferGeometry[] {
   if (cut === 4) parts.push(finish(flare(0.94, 0.5, 0.174, 0.216, far), l.shirt, flareSkin, 0, () => CLOTH_COAT, l.accent));
   // Kragen (Hemd, Jacke, Mantel), Kapuze im Nacken
   if (!far && cut && cut !== 3) parts.push(finish(part(`collar${cut === 1 ? 1 : 2}`), dark(l.shirt, cut === 1 ? 1.08 : 0.82), spine));
+  if (!far && (cut === 2 || cut === 4)) parts.push(finish(extra('lapel'), dark(l.shirt, 0.86), torsoSkin)); // Revers
+  if (l.vest !== undefined) {
+    parts.push(finish(extra('vest'), l.vest, torsoSkin));
+    if (!far) parts.push(finish(extra('pouches'), dark(l.vest, 1.35), torsoSkin));
+  }
   if (cut === 3) parts.push(finish(part('hood'), dark(l.shirt, 0.9), spine));
   parts.push(finish(part('neck'), l.skin, joint(BONE.spine, BONE.head, 1.43, 1.47)));
 
@@ -176,13 +191,16 @@ function bodyParts(l: BodyLook, far: boolean): THREE.BufferGeometry[] {
     const mirror = sx < 0, a = mirror ? BONE.armL : BONE.armR, e = mirror ? BONE.elbowL : BONE.elbowR;
     const el = B.shoulderY - B.upperArm, wr = el - B.foreArm;
     const sleeveEnd = l.shortSleeves ? el + 0.12 : wr + 0.015;
-    parts.push(finish(part('arm', mirror), (v) => (v.y > sleeveEnd ? l.shirt : v.y > sleeveEnd - 0.012 && !l.shortSleeves ? dark(l.shirt, 0.75) : l.skin), joint(a, e, el + 0.03, el - 0.04), 0, (v) => (v.y > sleeveEnd ? CLOTH_SLEEVE + l.top : 0), l.accent));
-    parts.push(finish(part('hand', mirror), l.skin, fixed(e)));
+    const bend = joint(a, e, el + 0.03, el - 0.04);
+    if (l.shortSleeves) parts.push(finish(part('arm', mirror), (v) => (v.y > sleeveEnd ? l.shirt : l.skin), bend, 0, (v) => (v.y > sleeveEnd ? CLOTH_SLEEVE + l.top : 0), l.accent));
+    parts.push(finish(l.shortSleeves ? extra('sleeveS', mirror) : part('sleeve', mirror), l.shirt, bend, 0, () => CLOTH_SLEEVE + l.top, l.accent)); // langer Ärmel ersetzt den Arm
+    parts.push(finish(part('hand', mirror), l.skin, handSkin(mirror)));
   }
   for (const sx of [-1, 1]) {
     const mirror = sx < 0, a = mirror ? BONE.legL : BONE.legR, k = mirror ? BONE.kneeL : BONE.kneeR;
-    const knee = B.hipY - B.thigh, ankle = knee - B.shin + 0.06, shortEnd = knee + 0.06;
-    parts.push(finish(part('leg', mirror), (v) => (l.shorts && v.y < shortEnd ? l.skin : v.y < ankle + 0.05 ? dark(l.pants, 0.85) : l.pants), joint(a, k, knee + 0.04, knee - 0.04), 0, (v) => (l.shorts && v.y < shortEnd ? 0 : CLOTH_LEG + Math.min(l.legs, 1))));
+    const knee = B.hipY - B.thigh, shortEnd = knee + 0.06, bend = joint(a, k, knee + 0.04, knee - 0.04), cloth = () => CLOTH_LEG + Math.min(l.legs, 1);
+    if (l.shorts) parts.push(finish(part('leg', mirror), (v) => (v.y < shortEnd ? l.skin : l.pants), bend, 0, (v) => (v.y < shortEnd ? 0 : cloth())));
+    if (!l.shorts || l.legs !== 2) parts.push(finish(l.shorts ? extra('trouserS', mirror) : part('trouser', mirror), l.pants, bend, 0, cloth)); // langes Hosenbein ersetzt das Bein
     const foot = fixed(mirror ? BONE.footL : BONE.footR);
     parts.push(finish(part('shoe', mirror), l.shoes, foot));
     parts.push(finish(part('sole', mirror), dark(l.shoes, 0.45), foot));
@@ -249,7 +267,7 @@ function shapeBody(g: THREE.BufferGeometry, l: BodyLook) {
     const o = i * 3, x = pos[o], y = pos[o + 1], z = pos[o + 2], b = si[i * 4], sx = x < 0 ? -1 : 1;
     if (hd[i * 4 + 3] > 0) { hd[i * 4 + 3] = mark; if (f && y < BODY.headY) pos[o] = x * (1 - 0.09 * clamp((BODY.headY - y) / 0.1, 0, 1)); continue; }
     if (b === BONE.head || b === BONE.footL || b === BONE.footR) continue;
-    if (b >= BONE.armL && b <= BONE.elbowR) { // Arm um seine Achse stärker oder schmaler, Schulter rückt mit
+    if ((b >= BONE.armL && b <= BONE.elbowR) || b >= BONE.handL) { // Arm um seine Achse stärker oder schmaler, Schulter rückt mit
       const ax = sx * (BODY.shoulderX - armShift(y)), k = 1 + 0.13 * gi - 0.13 * f;
       pos[o] = ax + (x - ax) * k + sx * (0.02 * fat - 0.016 * f); pos[o + 2] = z * k;
     } else if (b >= BONE.legL && b <= BONE.kneeR) {
@@ -301,7 +319,7 @@ function template(kind: string, build: (l: BodyLook, far: boolean) => THREE.Buff
  */
 export function bodyGeometryFor(l: BodyLook, far = false): THREE.BufferGeometry {
   const ts = [
-    template(`k${cutOf(l.top)}|${l.shortSleeves ? 1 : 0}|${l.shorts ? 1 : 0}|${l.legs === 2 ? 1 : 0}`, bodyParts, l, far),
+    template(`k${cutOf(l.top)}|${l.shortSleeves ? 1 : 0}|${l.shorts ? 1 : 0}|${l.legs === 2 ? 1 : 0}|${l.vest ?? ''}`, bodyParts, l, far),
     template(`h${l.hairStyle}`, hairParts, l, far), template(`t${l.bag ?? 0}`, bagParts, l, far),
   ].filter((t): t is Template => !!t);
   const g = new THREE.BufferGeometry(), n = ts.reduce((a, t) => a + t.position.length / 3, 0);
@@ -330,21 +348,29 @@ export function bodyGeometryFor(l: BodyLook, far = false): THREE.BufferGeometry 
   return g;
 }
 
+/** Faltenrelief der Kleidung (`scripts/blender/stoff.py`), Bild kommt mit `loadFigures`. Felder von unten: Oberteil, Ärmel, Hosenbein. */
+export const clothRelief = ownRandom(() => new THREE.Texture());
+clothRelief.wrapS = THREE.RepeatWrapping;
+clothRelief.generateMipmaps = true;
+clothRelief.minFilter = THREE.LinearMipmapLinearFilter;
+clothRelief.flipY = false; // ImageBitmap: schon beim Einlesen gedreht
+
 /** Gemeinsames Material aller Figuren: Vertexfarben, Gesicht (Augen, Brauen, Mund) aus aHead im Shader. */
 export const bodyMat = (() => {
   const m = new THREE.MeshLambertMaterial({ vertexColors: true });
   m.onBeforeCompile = (shader) => {
     shader.uniforms.uTime = waterTime;
+    shader.uniforms.uCloth = { value: clothRelief };
     shader.vertexShader = shader.vertexShader
       .replace('#include <common>', '#include <common>\nattribute vec4 aHead;\nattribute vec4 aCloth;\nvarying vec4 vHead;\nvarying vec4 vCloth;\nvarying vec3 vObj;')
       .replace('#include <begin_vertex>', '#include <begin_vertex>\nvHead = aHead;\nvCloth = aCloth;\nvObj = position;');
     shader.fragmentShader = shader.fragmentShader
-      .replace('#include <common>', '#include <common>\nuniform float uTime;\nvarying vec4 vHead;\nvarying vec4 vCloth;\nvarying vec3 vObj;')
+      .replace('#include <common>', '#include <common>\nuniform float uTime;\nuniform sampler2D uCloth;\nvec2 clothH = vec2(0.0);\nvarying vec4 vHead;\nvarying vec4 vCloth;\nvarying vec3 vObj;')
       .replace('#include <color_fragment>', /* glsl */ `#include <color_fragment>
         {
           // Kleidung: Muster in Ruhelage-Koordinaten (vObj), bewegt sich mit der Haut
           int pc = int(vCloth.x + 0.5);
-          vec3 acc = vCloth.yzw, p = vObj;
+          vec3 acc = vCloth.yzw, p = vObj, dpx = dFdx(vObj), dpy = dFdy(vObj);
           bool front = p.z > 0.0;
           int t = pc < 10 ? pc : pc < 20 ? pc - 10 : -1;
           if (t == 1 && fract(p.y * 14.0) < 0.4) diffuseColor.rgb = acc; // Streifen
@@ -386,9 +412,24 @@ export const bodyMat = (() => {
           if (pc > 0) { // Falten: an Ellbogen, Taille, Knien und Saum, dazu senkrechter Fall bei Mantel und Rock
             #define BUMP(c, r) exp(-pow((p.y - c) / r, 2.0))
             float m = pc < 10 ? 0.35 + 0.8 * BUMP(0.98, 0.07) + 0.5 * BUMP(1.27, 0.05) : pc < 20 ? 0.2 + BUMP(1.06, 0.06) + 0.8 * BUMP(0.86, 0.05) + 0.6 * BUMP(1.27, 0.05) : pc < 40 ? 0.2 + BUMP(0.44, 0.07) + 1.1 * BUMP(0.12, 0.05) + 0.9 * BUMP(0.78, 0.05) : 0.0;
-            float f = sin(p.y * 95.0 + 2.6 * sin(p.x * 27.0 + p.z * 21.0) + p.x * 30.0) * (0.55 + 0.45 * sin(p.x * 19.0 - p.z * 33.0 + p.y * 14.0));
-            float fall = pc >= 40 ? sin(atan(p.x, p.z) * 15.0 + 1.5 * sin(p.y * 9.0)) * smoothstep(0.9, 0.62, p.y) : 0.0;
-            diffuseColor.rgb *= 1.0 + 0.15 * m * f + 0.13 * fall;
+            // Winkel um die Achse von Rumpf, Ärmel oder Bein; Feld im Relief: unterste Höhe, Höhe, mittlerer Halbmesser (wie FIELDS in stoff.py)
+            float side = pc < 10 || pc >= 40 ? p.x : abs(p.x) - (pc < 20 ? 0.235 - 0.054 * smoothstep(1.06, 1.34, p.y) : 0.095);
+            vec2 c = vec2(side, p.z), cx = vec2(p.x < 0.0 && pc >= 10 && pc < 40 ? -dpx.x : dpx.x, dpx.z), cy = vec2(p.x < 0.0 && pc >= 10 && pc < 40 ? -dpy.x : dpy.x, dpy.z);
+            float r2 = max(dot(c, c), 0.0004), ang = atan(c.y, c.x);
+            vec2 da = vec2(c.x * cx.y - c.y * cx.x, c.x * cy.y - c.y * cy.x) / r2, dy = vec2(dpx.y, dpy.y);
+            if (pc < 40) {
+              vec4 fd = pc < 10 ? vec4(0.84, 0.58, 0.1435, 0.0) : pc < 20 ? vec4(0.76, 0.62, 0.052, 1.0) : vec4(0.06, 0.86, 0.0765, 2.0);
+              vec2 uv = vec2(ang * 0.15915494 + (p.x < 0.0 && pc >= 10 ? 0.37 : 0.0), (clamp((p.y - fd.x) / fd.y, 0.01, 0.99) + fd.w) / 3.0);
+              vec3 t = textureGrad(uCloth, uv, vec2(da.x * 0.159, dy.x / fd.y / 3.0), vec2(da.y * 0.159, dy.y / fd.y / 3.0)).rgb;
+              float k = min(0.45 + 0.75 * m, 1.3);
+              t.xy = (t.xy * 2.0 - 1.0) * k;
+              clothH = t.x * fd.z * da + t.y * dy;
+              diffuseColor.rgb *= 1.0 + 0.55 * k * (t.z - 0.75);
+            } else { // Mantel und Rock: senkrechte Bahnen
+              float w = ang * 15.0 + 1.5 * sin(p.y * 9.0), s = smoothstep(0.9, 0.62, p.y);
+              clothH = 0.05 * s * cos(w) * da;
+              diffuseColor.rgb *= 1.0 + 0.09 * s * sin(w);
+            }
           }
         }
         if (vHead.w < -0.5) { // Haar: Strähnen und Glanzband, Locken, Strickrippen
@@ -452,8 +493,14 @@ export const bodyMat = (() => {
             }
           } else if ((fl & 8) > 0 && abs(ey - 0.004) < 0.0015) skin = vec3(0.03); // Brillenbügel
           diffuseColor.rgb = skin;
+        }`)
+      .replace('#include <normal_fragment_maps>', /* glsl */ `#include <normal_fragment_maps>
+        if (clothH != vec2(0.0)) { // Falten kippen die Normale (Höhenänderung je Bildpunkt)
+          vec3 sx = dFdx(-vViewPosition), sy = dFdy(-vViewPosition), r1 = cross(sy, normal), r2 = cross(normal, sx);
+          float det = dot(sx, r1) * faceDirection;
+          normal = normalize(abs(det) * normal - sign(det) * (clothH.x * r1 + clothH.y * r2));
         }`);
   };
-  m.customProgramCacheKey = () => 'human-body-4';
+  m.customProgramCacheKey = () => 'human-body-5';
   return m;
 })();

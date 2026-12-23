@@ -1,5 +1,7 @@
 import * as THREE from 'three';
 import url from './figures.bin?url';
+import clothUrl from './cloth.webp?url';
+import { clothRelief } from './humanBody';
 
 /**
  * In Blender modellierte Körperteile (`scripts/blender/figuren.py`). Die Datei wird einmal beim Start geholt
@@ -23,9 +25,11 @@ export function setFigureData(buf: ArrayBuffer) {
 }
 
 export async function loadFigures() {
-  const res = await fetch(url);
-  if (!res.ok) throw new Error(`Figurenmodelle fehlen (${res.status})`);
+  const [res, img] = await Promise.all([fetch(url), fetch(clothUrl)]);
+  if (!res.ok || !img.ok) throw new Error(`Figurenmodelle fehlen (${res.status}, ${img.status})`);
   setFigureData(await res.arrayBuffer());
+  clothRelief.image = await createImageBitmap(await img.blob(), { imageOrientation: 'flipY', premultiplyAlpha: 'none', colorSpaceConversion: 'none' });
+  clothRelief.needsUpdate = true;
 }
 
 /** Eigene Kopie eines Teils; `mirror` spiegelt an der Mittelebene (linke Seite). */
