@@ -52,7 +52,9 @@ export const natureGeometry = (model: string, far: boolean) => carModel(far ? `$
  * Straßenmöbel, Laternen und Ampeln aus Blender (`scripts/blender/moebel.py`) in echten Maßen, Fuß bei y = 0, Vorderseite nach +z:
  * Teile je Farbe zu einer Geometrie mit Vertexfarben zusammengefasst (geteilt, nie verändern oder freigeben).
  */
-export type StreetModel = 'Bank' | 'Muelleimer' | 'Briefkasten' | 'Hydrant' | 'Litfass' | 'Verteiler' | 'Parkautomat' | 'Radbuegel' | 'Kuebel' | 'Haltestelle' | 'Wartehaus' | 'Vitrine' | 'Leitkegel';
+/** Spielgeräte und Parkmöbel (`scripts/blender/park.py`, gesetzt in `playground.ts`, `parkDesign.ts`, `hub.ts`, `civic.ts`). */
+export type ParkModel = 'Spielturm' | 'Schaukel' | 'Wippe' | 'Sandkasten' | 'Tor' | 'Basketballkorb' | 'Brunnen' | 'Brunnen-gross' | 'Teich' | 'Seerose' | 'Schilf' | 'Ente' | 'Steg' | 'Spielsand' | 'Brunnenplatz' | 'Beet' | 'Rundbeet' | 'Pergola' | 'Mittelkreis';
+export type StreetModel = 'Bank' | 'Muelleimer' | 'Briefkasten' | 'Hydrant' | 'Litfass' | 'Verteiler' | 'Parkautomat' | 'Radbuegel' | 'Kuebel' | 'Haltestelle' | 'Wartehaus' | 'Vitrine' | 'Leitkegel' | ParkModel;
 const street = new Map<string, THREE.BufferGeometry>();
 export function streetGeometry(model: StreetModel | 'Laterne' | 'Laterne-alt' | 'Ampelmast' | 'Ampelkopf') {
   let g = street.get(model);

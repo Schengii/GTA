@@ -1,6 +1,7 @@
 # Changelog
 
 ## [Unreleased]
+- Parks, Spielplätze und Brunnen neu in Blender modelliert (`scripts/blender/park.py` → `src/world/park.bin`, 19 Modelle): Spielturm mit Rutsche und Kletternetz, Schaukel, Wippe, Sandkasten, Tore mit echtem Netz, Basketballkorb, Schalenbrunnen mit Wasserstrahlen (auch am Bahnhofsplatz), Teich mit Steinufer, Seerosen, Schilf, Stockenten und Steg, Pergola mit Kletterrosen, Beete mit Steinkranz, gepflasterter Brunnenplatz. Kindergarten und Schulhof nutzen dieselben Geräte.
 - Einrichtung der Innenräume neu in Blender modelliert (`scripts/blender/einrichtung.py` → `src/world/furnishing.bin`, 41 Möbel): Sofas, Betten, Küche, Schreibtische mit Bürostühlen, Regale voller Bücher, Kirchenbänke, Hantelbänke, Krankenbetten, Wartebänke, Tresen mit Kasse, Werkbänke, Pflanzen. Möbel in Wohnhaus, Büro, Schule, Café, Fitnessstudio, Bibliothek, Kirche und Kindergarten sind jetzt massiv.
 - Behoben: Im FBI saßen Gäste ohne Bank, im Gefängnis schwebte der Bildschirm ohne Tisch, die Zierleiste stach durch Schränke an der Rückwand.
 - Straßenmöbel, Laternen und Ampeln neu in Blender modelliert (`scripts/blender/moebel.py`): Parkbank mit gusseisernen Wangen und Latten, Mülleimer, Briefkasten mit Posthorn, Hydrant, Litfaßsäule mit Kuppel, Verteilerkasten, Parkscheinautomat, Fahrradbügel, Blumenkübel, Haltestellenschild, Wartehäuschen mit gewölbtem Dach, Leitkegel, LED-Peitschenleuchte, Altstadtlaterne, Ampel mit runden Schuten. Umgefahrene Laternen und Ampeln kippen als Ganzes um.

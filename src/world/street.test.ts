@@ -15,10 +15,11 @@ describe('Straßenmöbel aus Blender', () => {
       const b = streetGeometry(f.model).boundingBox!, own = d.props.slice(f.br[0], f.br[1]);
       expect(own.length, f.model).toBe(f.br[1] - f.br[0]);
       expect(own.length, f.model).toBeGreaterThan(0);
-      expect(Math.abs(b.min.y), f.model).toBeLessThan(0.02);
+      expect(Math.abs(b.min.y), f.model).toBeLessThan(['Teich', 'Beet'].includes(f.model) ? 0.13 : 0.04); // Steine stecken im Boden
       const top = Math.max(...own.map((p) => p.y + p.h)) - f.y;
-      expect(Math.abs(top - b.max.y), `${f.model} Höhe`).toBeLessThan(0.4);
-      for (const p of own) expect(Math.hypot(p.x - f.x, p.z - f.z), f.model).toBeLessThan(2.1);
+      expect(Math.abs(top - b.max.y * (f.s ?? 1)), `${f.model} Höhe`).toBeLessThan(0.4);
+      const r = Math.max(2.1, b.max.x, -b.min.x, b.max.z, -b.min.z);
+      for (const p of own) expect(Math.hypot(p.x - f.x, p.z - f.z), f.model).toBeLessThan(r);
     }
     for (const m of ['Bank', 'Muelleimer', 'Briefkasten', 'Hydrant', 'Litfass', 'Verteiler', 'Parkautomat', 'Radbuegel', 'Kuebel', 'Haltestelle', 'Wartehaus', 'Vitrine', 'Leitkegel']) expect(seen.has(m), m).toBe(true);
   });

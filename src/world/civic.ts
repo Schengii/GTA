@@ -1,3 +1,4 @@
+import { playTower, sandbox, swingSet, withModel } from './playground';
 import { DOOR_GLASS, PANE_COLOR } from './dims';
 import type { ChunkData, PropShape } from './city';
 import { OP, OP_REACH, profileAt } from './overpass';
@@ -91,7 +92,8 @@ export function addSchool(data: ChunkData, cx: number, cz: number, size: number,
   P(c, cx, H, cz + 5, size - 4, 0.04, size - 15, 0xb8b2a6); // Hof
   P(c, cx, H + 0.04, cz + 5, 0.08, 0.01, size - 15, 0xffffff); P(c, cx, H + 0.04, cz + 5, size - 4, 0.01, 0.08, 0xffffff);
   P(c, cx - size / 2 + 3, H, cz + size / 2 - 3, 0.15, 7, 0.15, 0xcfd2d6); P(c, cx - size / 2 + 3.5, H + 6.2, cz + size / 2 - 3, 1, 0.7, 0.04, 0xc9302c); // Fahne
-  P(c, cx + size / 2 - 4, H, cz + 3, 0.1, 3, 0.1, 0x888888); P(c, cx + size / 2 - 4, H + 2.9, cz + 3, 0.9, 0.08, 0.9, 0xf2c200); // Korb
+  withModel(data, 'Basketballkorb', cx + size / 2 - 4, H + 0.04, cz + 3, 0, (b) => { b(0, 0, -0.55, 0.14, 3.2, 0.14, 0x3a3f45); b(0, 2.88, 0, 1.5, 0.95, 0.05, 0xb4b4b2); b(0, 3.02, 0.3, 0.45, 0.04, 0.45, 0xc0541c, 'cyl'); });
+  data.colliders.push({ x: cx + size / 2 - 4, z: cz + 2.45, r: 0.2, h: 3 });
   tree(c, cx - size / 2 + 3, cz + 2); tree(c, cx + size / 2 - 3, cz - 1);
   T(c, cx + 3, H, bz + 4.56, 2.2, 3.0, 0.16, 0x3a4a56); data.shops.push({ x: cx + 3, z: bz + 5.4, nx: 0, nz: 1, kind: 'school' }); // Haupteingang
   mark(c, cx, cz, false, 'school');
@@ -108,9 +110,7 @@ export function addKindergarten(data: ChunkData, cx: number, cz: number, size: n
   T(c, cx + 4, H, bz + 3.56, 1.6, 2.4, 0.16, 0x7a4a2a); data.shops.push({ x: cx + 4, z: bz + 4.4, nx: 0, nz: 1, kind: 'kinder' }); // Eingang
   fenceRect(c, cx, cz, size - 1, size - 1, 2, 0xf2c200, 1.0);
   P(c, cx, H, cz + 4, size - 4, 0.04, size - 11, 0xd9c28c); // Sandboden
-  P(c, cx - 3, H, cz + 3, 3, 0.3, 3, 0x7a5a2a); // Sandkasten
-  P(c, cx + 3, H + 1.2, cz + 3, 0.2, 1.2, 2.6, 0xc9302c); P(c, cx + 3, H, cz + 4.2, 2, 0.15, 0.8, 0x2f80c8); // Rutsche
-  P(c, cx + 5.5, H, cz + 6, 0.1, 2.2, 0.1, 0x888888); P(c, cx + 7, H, cz + 6, 0.1, 2.2, 0.1, 0x888888); P(c, cx + 6.25, H + 2.1, cz + 6, 1.7, 0.1, 0.1, 0x888888); // Schaukel
+  sandbox(data, cx - 4, H + 0.04, cz + 3.4); playTower(data, cx + 1.2, H + 0.04, cz + 2.6); swingSet(data, cx + 4.6, H + 0.04, cz + 6.2);
   tree(c, cx - size / 2 + 2.6, cz + 5); tree(c, cx + size / 2 - 2.6, cz - 2);
 }
 

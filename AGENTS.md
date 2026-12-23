@@ -104,6 +104,7 @@ Alles läuft in `src/main.ts`: Es baut Renderer, Szene und Eingabe auf, hält de
 - **Notruf-Wagen** – `traffic/dispatch.ts`, `traffic/autodrive.ts`
 - **Straßencharakter** – `city.ts`, `world/roadMarks.ts`
 - **Straßenmöbel-Formen** – `world/propShapes.ts`, `render/materials.ts`
+- **Parkmöbel und Spielgeräte aus Blender** – `world/playground.ts`, `scripts/blender/park.py`
 - **Zerbrechliches Straßenmöbel** – `gameplay/debris.ts`, `world/propFilter.ts`
 - **Autoklau und -verkauf** – `gameplay/ejected.ts`, `gameplay/carSale.ts`
 - **Begehbare Gebäude** – `gameplay/shops.ts`, `world/interior.ts`
