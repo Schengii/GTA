@@ -322,7 +322,7 @@ let lotScene: LotScene | null = null;
 let nightScene: NightScene | null = null;
 const nightSceneReady = retryLoad(() => import('./world/nightScene')).then((m) => { nightScene = new m.NightScene(scene); }).catch(() => {});
 const lotSceneReady = retryLoad(() => import('./world/lotScene')).then(async (m) => { await m.loadYard(); lotScene = new m.LotScene(scene); }).catch(() => {});
-const riverSceneReady = retryLoad(() => import('./world/riverScene')).then((m) => { riverScene = new m.RiverScene(scene); }).catch(() => {});
+const riverSceneReady = retryLoad(() => import('./world/riverScene')).then(async (m) => { await m.loadShore().catch(() => {}); riverScene = new m.RiverScene(scene); }).catch(() => {});
 /** Gras, Getreide und Strandhafer rund um den Spieler (world/grassField.ts, nachgeladen). */
 let grassField: GrassField | null = null;
 const grassReady = retryLoad(() => import('./world/grassField')).then((m) => { grassField = new m.GrassField(scene, city.lawnAt); }).catch(() => {});
@@ -334,7 +334,7 @@ const overpassSceneReady = retryLoad(() => import('./world/overpassScene')).then
 let stopDecor: StopDecor | null = null;
 /** Fahrgäste an den Straßenbahnhaltestellen (nachgeladen, sobald die Bahn da ist). */
 let tramPax: TramPassengers | null = null;
-const trainsReady = retryLoad(() => Promise.all([import('./trains/train'), import('./trains/railModels').then((r) => r.loadTrainModels())])).then(([m]) => {
+const trainsReady = retryLoad(() => Promise.all([import('./trains/train'), import('./trains/railModels').then((r) => Promise.all([r.loadTrainModels(), r.loadGateModels()]))])).then(([m]) => {
   trainList.push(new m.TrainSystem(scene, 0, SERVICES[0].stops[1], city.extraColliders));
   for (const t of trainList) {
     t.peers = trainList;

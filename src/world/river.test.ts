@@ -1,5 +1,6 @@
 import { Mesher } from '../render/mesher';
-import { bridge, moorings, quay, quayDetail } from './riverScene';
+import * as THREE from 'three';
+import { RiverScene, bridge, moorings, quay, quayDetail, quayRailNear } from './riverScene';
 import { overpassHeight } from './overpass';
 import { describe, expect, it } from 'vitest';
 import { CELL, BLOCK, CHUNK_CELLS, generateChunk, groundHeight } from './city';
@@ -76,5 +77,16 @@ describe('Stadtfluss', () => {
     const { row, tour } = moorings();
     expect(tour.length).toBeGreaterThan(0);
     for (const b of [...row, ...tour]) { expect(inCityRiver(b.x, b.z)).toBe(true); expect(groundHeight(b.x, b.z)).toBe(RIVER_FLOOR); }
+  });
+  it('feine Fassungen: jedes Boot liegt genau in einem der beiden Meshes, fern bleibt alles einfach', () => {
+    const { row, tour } = moorings(), rs = new RiverScene(new THREE.Scene()), of = (n: string) => rs.group.children.find((c) => c.name === n) as THREE.InstancedMesh, t = row[0];
+    rs.update(t.x, t.z, 1);
+    expect(of('boote-nah').count).toBeGreaterThan(0); expect(of('boote').count + of('boote-nah').count).toBe(row.length);
+    expect(of('ausflugsschiffe').count + of('ausflugsschiffe-nah').count).toBe(tour.length);
+    expect(of('gelaender-nah').count).toBeGreaterThan(0); expect(of('gelaender').count + of('gelaender-nah').count).toBe(of('treppen').count);
+    rs.update(t.x + 300, t.z, 1);
+    expect(of('boote-nah').count).toBe(0); expect(of('gelaender-nah').count).toBe(0);
+    const g = quayRailNear(BRIDGE_INSET, BLOCK - BRIDGE_INSET);
+    expect((g.index?.count ?? g.attributes.position.count) / 3).toBeLessThan(22_000);
   });
 });
