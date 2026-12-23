@@ -3,6 +3,7 @@
  * das Opfer zu, setzen Spurentafeln, fotografieren, befragen Zeugen, setzen das Kopfgeld aus und rücken wieder ab.
  */
 import * as THREE from 'three';
+import { gearGeometry, gearMat, gearMesh } from '../traffic/gearModels';
 import { Vehicle } from '../vehicles/vehicle';
 import { spawnAtStation, spawnOnRoad, type Responder } from '../traffic/responder';
 import { FBI_BLOCK } from '../world/city';
@@ -237,9 +238,9 @@ export function createTaskForce(env: TaskForceEnv) {
   }
 
   function deploy(c: TaskCase) {
-    const sheet = new THREE.Mesh(sheetGeo, sheetMat);
+    const cover = gearGeometry('Abdecktuch', 0xe9e9e4), sheet = new THREE.Mesh(cover ?? sheetGeo, cover ? gearMat : sheetMat);
     sheet.position.set(c.x, c.y + 0.12, c.z);
-    sheet.scale.y = 0.05;
+    if (cover) sheet.scale.set(0.95, 0.65, 0.95); else sheet.scale.y = 0.05;
     c.props.add(sheet);
     c.cordon = new CordonBuild(c.x, c.z, c.y, 4.5, 4.5, 0);
     c.cordon.placeAll(0.35); // Kegel und Baken erscheinen nacheinander
@@ -254,7 +255,7 @@ export function createTaskForce(env: TaskForceEnv) {
       const x = v ? v.x + Math.cos(v.heading) * side * 1.7 : c.x + side * 6;
       const z = v ? v.z - Math.sin(v.heading) * side * 1.7 : c.z + (i - 1.5);
       h.group.position.set(x, env.groundHeight(x, z, c.y), z);
-      if (role === 'photo') h.hold(new THREE.Mesh(camGeo, camMat));
+      if (role === 'photo') h.hold(gearMesh('Fotokamera', () => new THREE.Mesh(camGeo, camMat)));
       env.scene.add(h.group);
       c.crew.push({ h, role, hp: 120, downT: 0, car });
     });

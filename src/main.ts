@@ -5,6 +5,7 @@ import { createPlayerFire } from './combat/playerFire';
 import { createFuel } from './gameplay/fuel';
 import { createHud, dialTop } from './ui/hud';
 import * as THREE from 'three';
+import { loadGear } from './traffic/gearModels';
 import { ChunkManager, sampleChunkMeshes, setStreetPower } from './world/chunkManager';
 import { BLOCK, ROAD, PRISON_BLOCK, groundHeight, deckNear, CHUNK_SIZE } from './world/city';
 import { DEFAULT_SETTINGS, QUALITY, SETTINGS_KEY, changeSetting, parseSettings, pixelRatioFor, settingRows, type Settings } from './ui/settings';
@@ -539,7 +540,7 @@ const rescueHooks: RescueHooks = {
 let rescueSvc: RescueService | null = null, medicSvc: MedicService | null = null, rescueLoad: Promise<void> | null = null;
 /** Wrack-Einsatz und Rettungsdienst (teilen sich die Trage-Animation) in einem nachgeladenen Teil. Auch Tote holt der Rettungswagen. */
 function loadRescue() {
-  return rescueLoad ??= Promise.all([import('./traffic/rescue'), import('./traffic/medics')]).then(([m, md]) => {
+  return rescueLoad ??= Promise.all([import('./traffic/rescue'), import('./traffic/medics'), loadGear()]).then(([m, md]) => {
     rescueSvc = new m.RescueService(scene, vehicles, rescueHooks);
     medicSvc = new md.MedicService(scene, vehicles, pedestrians, { hospitals: (x, z, r) => city.stationsNear(x, z, r).filter((s) => s.kind === 'hospital'),
       fallen: { list: () => police.officers.filter((o) => o.state === 'down' && o.hp <= 0 && !o.cuffed), remove: (b) => { const i = police.officers.indexOf(b as (typeof police.officers)[number]); if (i >= 0) { scene.remove(police.officers[i].human.group); police.officers.splice(i, 1); } } } });

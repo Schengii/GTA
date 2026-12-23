@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import { gearGeometry, gearMat, gearMesh } from './gearModels';
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 import { createHuman, type Human } from '../npc/human';
 
@@ -116,10 +117,10 @@ export function buildStretcher(dark = false): THREE.Group & { userData: { setLif
   const top = new THREE.Group();
   const pad = new THREE.Mesh(geo.pad, dark ? mats.pall : mats.pad); pad.position.y = 0.05;
   const pillow = new THREE.Mesh(geo.pillow, mats.pillow); pillow.position.set(0, 0.13, STRETCHER_LEN / 2 - 0.28);
-  top.add(pad, pillow);
-  top.add(new THREE.Mesh(merged.frame, mats.frame));
-  const legs = new THREE.Mesh(merged.legs, mats.frame);
-  g.add(top, legs, new THREE.Mesh(merged.wheels, mats.wheel));
+  const bed = gearGeometry('Trage-Liege', (dark ? mats.pall : mats.pad).color.getHex());
+  if (bed) top.add(new THREE.Mesh(bed, gearMat)); else top.add(pad, pillow, new THREE.Mesh(merged.frame, mats.frame));
+  const legs = gearMesh('Trage-Beine', () => new THREE.Mesh(merged.legs, mats.frame));
+  g.add(top, legs, gearMesh('Trage-Rollen', () => new THREE.Mesh(merged.wheels, mats.wheel)));
   g.userData = {
     top,
     setLift(k: number) {
@@ -162,7 +163,7 @@ export class StretcherCrew {
     this.medics = [createHuman(look), createHuman({ ...look, skin: 0xc49068, hairStyle: 2, hair: 0x2a1c12 })];
     this.stretcher = buildStretcher(opts.hearse);
     if (opts.hearse && patient) { // Tuch über dem Toten, erscheint beim Zudecken
-      this.sheet = new THREE.Mesh(geo.sheet, mats.sheet); this.sheet.visible = false; scene.add(this.sheet);
+      this.sheet = gearMesh('Abdecktuch', () => new THREE.Mesh(geo.sheet, mats.sheet), 0xd6d4cc); this.sheet.visible = false; scene.add(this.sheet);
     }
     // Trage steht anfangs im Wagen (unsichtbar), Kopfende zur Fahrerkabine
     const f = this.fwd();

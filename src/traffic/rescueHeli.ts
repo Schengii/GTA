@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import { gearGeometry, gearMat } from './gearModels';
 import { withAircraftModels } from '../vehicles/modelLoader';
 import { createHuman, type Human } from '../npc/human';
 import { StretcherCrew, buildStretcher, STRETCHER_LEN, type CrewBox, type CrewPatient } from './stretcher';
@@ -198,8 +199,8 @@ export class RescueHeli {
   private startUnload() {
     const bed = buildStretcher();
     // Patient unter einer Decke: liegt auf der Matratze (Gruppe `top` hängt mit an der Liegehöhe)
-    const body = new THREE.Mesh(new THREE.BoxGeometry(0.5, 0.2, 1.45), new THREE.MeshLambertMaterial({ color: 0xe8e8e8 }));
-    body.position.set(0, 0.2, -0.12);
+    const cover = gearGeometry('Abdecktuch', 0xe8e8e8), body = cover ? new THREE.Mesh(cover, gearMat) : new THREE.Mesh(new THREE.BoxGeometry(0.5, 0.2, 1.45), new THREE.MeshLambertMaterial({ color: 0xe8e8e8 }));
+    if (cover) { body.scale.set(0.62, 0.8, 0.72); body.position.set(0, 0.24, -0.12); } else body.position.set(0, 0.2, -0.12);
     bed.userData.top.add(body);
     this.roofBed = bed; this.scene.add(bed);
     const look = { shirt: 0xe0401c, pants: 0x222833, skin: 0xe0b48c, scale: 1.08, top: 6 as const, accent: 0xd8e2e2 };

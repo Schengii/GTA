@@ -30,6 +30,10 @@ test('Streifenwagen rückt von vorn an und legt ein Nagelband aus', async ({ pag
     const q = (window as any).__game;
     for (let i = 0; i < 1500; i++) {
       q.step(0.05);
+      // Der Testwagen fährt ungelenkt geradeaus: Spur vor ihm freihalten, sonst steckt er je nach Zufallsstrom im Verkehr und der Beamte gibt (richtig) auf
+      const own = q.testCar, cops = new Set(q.police.cops.map((c: any) => c.vehicle));
+      for (const o of q.vehicles) if (o !== own && !cops.has(o) && Math.abs(o.x - own.x) < 5 && o.z > own.z && o.z - own.z < 45) o.x += 400;
+      own.x = 55; own.heading = 0;
       const sp = q.police.cops.find((c: any) => c.spike);
       if (sp) { const c = q.testCar, k = 9 / Math.max(9, c.speed); c.vx *= k; c.vz *= k; } // mit Vollgas (19 m/s) ist der Spieler vorbei, bevor das Band fliegt
       if (ph === 'strip' ? q.police.spikes.strips.length : sp?.spike.phase === ph) {

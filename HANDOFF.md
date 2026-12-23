@@ -1,6 +1,8 @@
 # HANDOFF (Stand 2026-12-21, PR #167 in `main` gemergt)
 
 ## Ziel
+
+- **Abschleppen, Drehsprung (offen, 2026-12-23):** `e2e/rettung.e2e.ts` („Wrack-Einsatz“) fällt je nach Zufallsstrom durch, gemessen mit den Startzahlen 2 bis 24: vor den Grafikgruppen 5 von 23, danach 7 von 23. Meist dreht sich das Wrack beim Wegfahren einmal ruckartig (`wrack-dreh`), selten steckt der Abschleppwagen fest. Jedes zusätzliche Mesh verschiebt den Strom von `?seed` (Three.js würfelt die UUID), daher wechselt die betroffene Startzahl mit jeder Änderung.
 Polizei, FBI und Festnahme glaubwürdiger machen: Nagelband mit Ablauf, platte Reifen ohne Fehler, FBI als eigene Einheit, Haft-Szenen.
 
 ## Erledigt

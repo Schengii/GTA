@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import { gearGeometry, gearMat } from '../traffic/gearModels';
 import { carShape } from '../vehicles/carBody';
 import type { Vehicle } from '../vehicles/vehicle';
 import { SPIKE_LEN } from './spikeStrips';
@@ -64,9 +65,9 @@ const rollGeo = new THREE.CylinderGeometry(0.1, 0.1, 0.55, 10), rollMat = new TH
 const bandGeo = new THREE.CylinderGeometry(0.104, 0.104, 0.05, 10);
 /** Die zusammengerollte Sperre in der Hand des Beamten (Achse der Rolle entlang der Handachse). */
 export function buildRoll(): THREE.Object3D {
-  const g = new THREE.Group(), m = new THREE.Mesh(rollGeo, rollMat);
-  g.add(m);
-  for (const y of [-0.17, 0.17]) { const b = new THREE.Mesh(bandGeo, bandMat); b.position.y = y; g.add(b); }
+  const g = new THREE.Group(), fine = gearGeometry('Nagelsperre-gefaltet');
+  g.add(fine ? new THREE.Mesh(fine, gearMat) : new THREE.Mesh(rollGeo, rollMat));
+  if (!fine) for (const y of [-0.17, 0.17]) { const b = new THREE.Mesh(bandGeo, bandMat); b.position.y = y; g.add(b); }
   g.position.set(0, -0.08, 0.06);
   return g;
 }

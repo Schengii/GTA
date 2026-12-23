@@ -117,9 +117,9 @@ export const ACCIDENT_SIGN_BACK = 42, DETOUR_SIGN_BACK = 18;
 export function closureDecorSpecs(s: ClosureSpot, ground: (x: number, z: number) => number = () => 0, turn: DetourTurn | null = null): { gate: DecorBox[]; gateLabels: Label[]; fixed: DecorBox[]; approach: DecorBox[]; labels: Label[] } {
   const gate: DecorBox[] = [], fixed: DecorBox[] = [], approach: DecorBox[] = [], labels: Label[] = [], gateLabels: Label[] = [];
   const acrossX = s.dz !== 0; // Straße läuft in z: quer dazu ist x
-  const boxes = (out: DecorBox[]): PutBox => (along, across, y, len, thick, h, color, glow = false, shape) => {
+  const boxes = (out: DecorBox[]): PutBox => (along, across, y, len, thick, h, color, glow = false, shape, fine) => {
     const p = closurePoint(s, along, across);
-    out.push({ x: p.x, y: ground(p.x, p.z) + y, z: p.z, w: acrossX ? len : thick, h, d: acrossX ? thick : len, color, glow, shape, ...(shape === 'bake' && { ry: acrossX ? 0 : Math.PI / 2 }) });
+    out.push({ x: p.x, y: ground(p.x, p.z) + y, z: p.z, w: acrossX ? len : thick, h, d: acrossX ? thick : len, color, glow, shape, fine, ...((shape === 'bake' || fine) && { ry: acrossX ? 0 : Math.PI / 2 }) });
   };
   const faceRy = Math.atan2(-s.dx, -s.dz); // dem Verkehr zugewandt
   const tafeln = (out: Label[]): PutLabel => (along, across, y, w, h, style, text, back) => { const p = closurePoint(s, along, across); out.push({ x: p.x, y: ground(p.x, p.z) + y, z: p.z, ry: faceRy + (back ? Math.PI : 0), w, h, text, style }); };
