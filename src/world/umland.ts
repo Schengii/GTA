@@ -7,7 +7,7 @@ import type { Collider } from './city';
 import { modelKit } from './modelKit';
 import shipsUrl from './ships.bin?url';
 import { makeRng } from './rng';
-import { REST_LIGHTS, REST_WALLS } from './restStop';
+import { REST_LIGHTS, REST_WALLS } from './restStopBuild';
 import { SEA_LEVEL, restY } from './terrain';
 import { BUOYS, LANES, laneAt, laneStep, rockSpots, type Lane, type RockSpot } from './umlandSpots';
 

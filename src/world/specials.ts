@@ -8,6 +8,8 @@ import type { ChunkData } from './city';
 export interface Special { model: string; x: number; y: number; z: number; ry: number; mirror?: boolean; sx?: number; sy?: number; sz?: number; /** Wandfarbe */ color: number }
 /** Teile mit Verweis auf ihr Sondergebäude verschwinden, solange dessen Modell steht. */
 export interface Owned { sp?: Special }
+/** Anteil der Sichtweite: Kleinbauten kürzer, weithin sichtbare Flughafengebäude viel weiter. */
+export const specialShare = (model: string) => (model.startsWith('Laden') || model === 'Schuppen' ? 0.45 : model.startsWith('Garten') ? 0.65 : /^(Terminal|Stadtterminal|Kontrollturm|Hangar|Flug[hp])/.test(model) ? 4 : model === 'Bogenbruecke' ? 2.4 : model === 'Ueberfuehrung' ? 1.2 : model === 'Flussbruecke' ? 0.55 : 1);
 
 const LISTS = ['buildings', 'trims', 'props', 'gables', 'roofs', 'glows', 'shops', 'antennas'] as const;
 /** Stellt das Modell auf; alles, was `build` in die Listen legt, ist seine einfache Fassung für die Ferne. */
@@ -17,6 +19,15 @@ export function special(data: ChunkData, s: Special, build: () => void): Special
   build();
   LISTS.forEach((k, i) => { for (const o of (data[k] as Owned[]).slice(at[i])) o.sp ??= s; });
   return s;
+}
+
+const shared = new Map<string, Special>();
+/** Wie `special` für Bauten, die über mehrere Chunks reichen: Alle Chunks verweisen auf dasselbe Haus, einer ohne Teile davon lässt es weg. */
+export function sharedSpecial(data: ChunkData, s: Special, build: () => void) {
+  const id = `${s.model}|${s.x}|${s.z}`, one = shared.get(id) ?? s, size = () => LISTS.reduce((n, k) => n + data[k].length, 0), n = size();
+  shared.set(id, one);
+  special(data, one, build);
+  if (size() === n) data.specials.pop();
 }
 
 /** Drehung und Spiegelung für Häuser, deren Straßenseite in x liegt (`side` +1 Osten, -1 Westen). */

@@ -2,7 +2,7 @@ import * as THREE from 'three';
 import { modelKit, type ModelKit } from './modelKit';
 
 /** Gruppe um (x, z) mit Radius r: Eckenbereich [from, to) der einfachen Teile, `near` stellt die Modelle auf. `y`: nur nah, wenn die Kamera höher ist (Dächer). */
-export interface NearItem { x: number; z: number; r: number; from: number; to: number; near: (k: ModelKit) => void; y?: number }
+export interface NearItem { x: number; z: number; r: number; from: number; to: number; near: (k: ModelKit) => void; y?: number; /** eigene Reichweite statt der gemeinsamen */ reach?: number; /** erst tauschen, wenn das Modell geladen ist */ ready?: () => boolean }
 interface State extends NearItem { mesh: THREE.Mesh | null; on: boolean }
 /** Zurück zur Fernfassung geht es so viele Meter später. */
 const SLACK = 8;
@@ -28,7 +28,7 @@ export class NearSwap {
   update(px: number, pz: number, py = Infinity) {
     let changed = false, built = false;
     for (const it of this.items) {
-      const more = it.on ? SLACK : 0, on = Math.hypot(px - it.x, pz - it.z) - it.r < this.reach + more && py > (it.y ?? -Infinity) - more / 4;
+      const more = it.on ? SLACK : 0, on = Math.hypot(px - it.x, pz - it.z) - it.r < (it.reach ?? this.reach) + more && (it.on || (it.ready?.() ?? true)) && py > (it.y ?? -Infinity) - more / 4;
       if (on === it.on || (on && !it.mesh && built)) continue;
       it.on = on; changed = true;
       if (on && !it.mesh) {

@@ -1,4 +1,4 @@
-import type { Owned, Special } from './specials';
+import { specialShare, type Owned, type Special } from './specials';
 import { treeGeometry, treeAtlas } from './treeData';
 import { TREE_FORMS, treeLook } from './treeLook';
 import { districtAt, type District } from './names';
@@ -75,7 +75,7 @@ type Slot = [THREE.InstancedMesh, number][];
 /** Größtes Maß eines Möbelmodells (m). */
 const modelSize = (f: Furniture) => { const b = streetGeometry(f.model).boundingBox!; return Math.max(b.max.x - b.min.x, b.max.y, b.max.z - b.min.z) * (f.s ?? 1); };
 /** Große Möbel werfen Schatten; bei den kleinen lohnt der zusätzliche Zeichenaufruf nicht. */
-const MODEL_SHADOW: ReadonlySet<StreetModel> = new Set<StreetModel>(['Wartehaus', 'Litfass', 'Bank', 'Rasthaus', 'Tankdach', 'Motelbau', 'Rasthofmast', 'Brueckenpfeiler']);
+const MODEL_SHADOW: ReadonlySet<StreetModel> = new Set<StreetModel>(['Wartehaus', 'Litfass', 'Bank', 'Rasthaus', 'Tankdach', 'Motelbau', 'Rasthofmast']);
 /** Größe (m), nach der Laternen und Ampeln auf die Fernfassung wechseln (`nearReach`). */
 const POLE_SIZE = 3.5;
 const glowMat = new THREE.MeshBasicMaterial();
@@ -211,7 +211,6 @@ export const PROP_CULL = 400;
 export const nearReach = (size: number) => 8 + 9 * size;
 /** Rasterweite (m), in der die Spielerposition die Baumauswahl neu anstößt. */
 /** Kleine Modelle stehen nur auf einem Teil der Reichweite: Ladenfronten samt Ausstattung, Gartenhäuser und Schuppen. */
-const specialShare = (model: string) => (model.startsWith('Laden') || model === 'Schuppen' ? 0.45 : model.startsWith('Garten') ? 0.65 : 1);
 const TREE_LOD_STEP = 12;
 
 /** Geländenetz eines Wildnis-Chunks: Höhen und Normalen aus der Höhenfunktion (nahtlos zu Nachbarn), Vertexfarben nach Gebiet. */
@@ -311,7 +310,7 @@ function buildChunk(data: ChunkData): LoadedChunk {
   /** Merkt je Instanz, zu welchem Sondergebäude sie gehört (Nummer in `data.specials`): sie fällt weg, solange dessen Modell steht. */
   const owned = (m: THREE.InstancedMesh, list: readonly Owned[]) => { if (list.some((o) => o.sp)) m.userData.special = list.map((o) => (o.sp ? data.specials.indexOf(o.sp) : -1)); return m; };
   const ownShop = ownShopOf(data);
-  add(owned(buildingMesh(data), [...data.buildings, ...data.towers.map(() => ({}))]));
+  add(owned(buildingMesh(data), [...data.buildings, ...data.towers]));
   // Ladenlicht auf dem Gehweg (nur nachts sichtbar); Höhe des Hauses steckt in der y-Skalierung der flachen Fläche
   const rows = data.buildings.filter((b) => b.row && !ownShop(b)), lit = instanced(spillGeo, spillMat, rows.length);
   rows.forEach((b, i) => lit.setMatrixAt(i, mtx.compose(new THREE.Vector3(b.x, SHOP_ROW_Y + 0.06, b.z), q, new THREE.Vector3(b.w + 2 * SPILL_REACH, b.h, b.d + 2 * SPILL_REACH))));

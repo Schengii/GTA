@@ -6,7 +6,7 @@ import type { SiteSpot } from './city';
 import { CELL, CHUNK_SIZE } from './dims';
 import { railMaterial } from './railScene';
 import { buildRoofs } from './roofDetail';
-import { buildSite } from './siteDetail';
+import { STEG_NEAR, buildSite } from './siteDetail';
 import { buildYard, hasModel } from './yardDetail';
 import { NearSwap, type NearItem } from './nearSwap';
 import { loadModels } from '../vehicles/carData';
@@ -101,7 +101,7 @@ export class LotScene {
           q.mesh = this.mesh('grundstuecke', m);
           if (items.length) q.swap = new NearSwap(q.mesh, items, SITE_NEAR, nearMat, glowMat);
         }
-        if (q.mesh) { const far = tileDist(q, SITE_TILE, x, z); q.mesh.castShadow = far < SITE_SHADOW; if (far < SITE_NEAR + 40) q.swap?.update(x, z); }
+        if (q.mesh) { const far = tileDist(q, SITE_TILE, x, z); q.mesh.castShadow = far < SITE_SHADOW; if (far < STEG_NEAR + 20) q.swap?.update(x, z); }
       }
       if (!e.roofs && d < reach && !built) { built = true; e.roofs = this.roofs('daecher', src, false, e.swaps); }
       if (!e.high && d < reach && y > HIGH_CAM && !built) { built = true; e.high = this.roofs('hochdaecher', src, true, e.swaps); }

@@ -1,3 +1,4 @@
+import { special } from './specials';
 import { CELL, BLOCK, ROAD, CHUNK_CELLS } from './dims';
 import { filterProps } from './propFilter';
 import type { ChunkData, Prop } from './city';
@@ -295,26 +296,31 @@ export function clearInside(data: ChunkData, inside: (x: number, z: number) => b
  */
 function stationDoor(data: ChunkData, P: (x: number, y: number, z: number, w: number, h: number, d: number, color: number) => void, x: number, wz: number, s: 1 | -1) {
   const H = RAIL_H, ry = s > 0 ? 0 : Math.PI, o = (d: number) => wz + s * d;
-  data.trims.push({ x, z: o(0.06), w: 4.2, d: 0.14, y: H, h: 3.5, color: 0xe9e4d8 }); // Rahmen
-  P(x, H + 0.1, o(0.16), 3.6, 3.1, 0.06, 0x2a3a4c); // dunkle Türfläche
-  for (let k = 0; k < 4; k++) P(x - 1.35 + k * 0.9, H + 0.12, o(0.22), 0.8, 2.95, 0.04, 0x5a8aa8); // Glasflügel
-  P(x, H + 0.12, o(0.25), 0.07, 2.95, 0.06, 0xe9e4d8); P(x - 0.9, H + 0.12, o(0.25), 0.05, 2.95, 0.05, 0xc8ccd0); P(x + 0.9, H + 0.12, o(0.25), 0.05, 2.95, 0.05, 0xc8ccd0);
-  for (const g of [-0.35, 0.35]) P(x + g, H + 1.0, o(0.3), 0.05, 0.9, 0.05, 0xc8ccd0); // Griffstangen
-  P(x, H, o(1.0), 5.0, 0.12, 2.0, 0xb7b2a6); // Stufe
-  P(x, H + 3.55, o(1.0), 5.2, 0.2, 2.2, 0x1f4e8c); P(x, H + 3.75, o(1.0), 5.3, 0.08, 2.3, 0xf2f2f2); // Vordach
-  for (const px of [-2.3, 2.3]) { P(x + px, H, o(1.8), 0.32, 3.55, 0.32, 0xe9e4d8); data.colliders.push({ x: x + px, z: o(1.8), r: 0.3, h: 3.55 }); }
-  data.glows.push({ x, y: H + 3.5, z: o(1.2), w: 3.4, h: 0.06, d: 0.3, color: 0xfff1d6 });
-  for (const px of [-2.3, 2.3]) data.glows.push({ x: x + px, y: H + 2.6, z: o(2.0), w: 0.14, h: 0.4, d: 0.14, color: 0xfff1d6 });
+  // Modell `Bahnhofsportal`; alles in diesem Block ist die einfache Fassung für die Ferne
+  special(data, { model: 'Bahnhofsportal', x, y: H, z: wz, ry, mirror: s < 0, color: 0xe9e4d8 }, () => {
+    data.trims.push({ x, z: o(0.06), w: 4.2, d: 0.14, y: H, h: 3.5, color: 0xe9e4d8 }); // Rahmen
+    P(x, H + 0.1, o(0.16), 3.6, 3.1, 0.06, 0x2a3a4c); // dunkle Türfläche
+    for (let k = 0; k < 4; k++) P(x - 1.35 + k * 0.9, H + 0.12, o(0.22), 0.8, 2.95, 0.04, 0x5a8aa8); // Glasflügel
+    P(x, H + 0.12, o(0.25), 0.07, 2.95, 0.06, 0xe9e4d8); P(x - 0.9, H + 0.12, o(0.25), 0.05, 2.95, 0.05, 0xc8ccd0); P(x + 0.9, H + 0.12, o(0.25), 0.05, 2.95, 0.05, 0xc8ccd0);
+    for (const g of [-0.35, 0.35]) P(x + g, H + 1.0, o(0.3), 0.05, 0.9, 0.05, 0xc8ccd0); // Griffstangen
+    P(x, H, o(1.0), 5.0, 0.12, 2.0, 0xb7b2a6); // Stufe
+    P(x, H + 3.55, o(1.0), 5.2, 0.2, 2.2, 0x1f4e8c); P(x, H + 3.75, o(1.0), 5.3, 0.08, 2.3, 0xf2f2f2); // Vordach
+    for (const px of [-2.3, 2.3]) { P(x + px, H, o(1.8), 0.32, 3.55, 0.32, 0xe9e4d8); }
+    data.glows.push({ x, y: H + 3.5, z: o(1.2), w: 3.4, h: 0.06, d: 0.3, color: 0xfff1d6 });
+    for (const px of [-2.3, 2.3]) data.glows.push({ x: x + px, y: H + 2.6, z: o(2.0), w: 0.14, h: 0.4, d: 0.14, color: 0xfff1d6 });
+    P(x - 2.9, H + 2.4, o(0.2), 0.9, 0.9, 0.06, 0xf2f2f2); P(x - 2.9, H + 2.43, o(0.24), 0.04, 0.8, 0.04, 0x111111); P(x - 2.9, H + 2.8, o(0.24), 0.8, 0.04, 0.04, 0x111111); // Wanduhr
+    for (let k = 0; k < 4; k++) { P(x + 4.4 + k * 0.5, H, o(1.3), 0.06, 1.1, 0.5, 0x9aa0a6); P(x + 4.4 + k * 0.5, H + 0.9, o(1.3), 0.3, 0.05, 0.55, 0x9aa0a6); } // Fahrradständer
+    P(x - 5.0, H, o(1.6), 1.8, 0.5, 0.5, 0x8a6a48); P(x - 5.0, H + 0.5, o(1.85), 1.8, 0.5, 0.08, 0x8a6a48); // Bank
+    for (const k of [0, 1]) { P(x + 3.6 + k * 0.6, H, o(2.6), 0.6, 1.0, 0.9, 0x7a808a); P(x + 3.6 + k * 0.6, H + 1.0, o(2.6), 0.6, 0.06, 0.95, 0xc8ccd0); } // Gepäckwagen
+    data.props.push({ x: x - 3.4, y: H, z: o(2.4), w: 0.22, h: 0.9, d: 0.22, color: 0x1f4e8c, shape: 'cyl' }, { x: x + 3.4, y: H, z: o(2.4), w: 0.22, h: 0.9, d: 0.22, color: 0x1f4e8c, shape: 'cyl' });
+  });
+  for (const px of [-2.3, 2.3]) data.colliders.push({ x: x + px, z: o(1.8), r: 0.3, h: 3.55 });
+  data.colliders.push({ x: x - 5.0, z: o(1.6), r: 0.9, h: 0.6 });
+  data.colliders.push({ x: x + 3.9, z: o(2.6), r: 0.8, h: 1.1 });
+  data.colliders.push({ x: x - 3.4, z: o(2.4), r: 0.2, h: 0.9 }, { x: x + 3.4, z: o(2.4), r: 0.2, h: 0.9 });
   data.labels.push({ x, y: H + 3.95, z: o(0.09), ry, w: 3.6, h: 0.55, text: 'BAHNHOFSHALLE', style: 'poster' });
   data.labels.push({ x: x + 2.9, y: H + 2.4, z: o(0.09), ry, w: 0.8, h: 0.8, text: 'i', style: 'poster' });
-  P(x - 2.9, H + 2.4, o(0.2), 0.9, 0.9, 0.06, 0xf2f2f2); P(x - 2.9, H + 2.43, o(0.24), 0.04, 0.8, 0.04, 0x111111); P(x - 2.9, H + 2.8, o(0.24), 0.8, 0.04, 0.04, 0x111111); // Wanduhr
-  data.shops.push({ x, z: o(1.2), nx: 0, nz: s, kind: 'station' });
-  for (let k = 0; k < 4; k++) { P(x + 4.4 + k * 0.5, H, o(1.3), 0.06, 1.1, 0.5, 0x9aa0a6); P(x + 4.4 + k * 0.5, H + 0.9, o(1.3), 0.3, 0.05, 0.55, 0x9aa0a6); } // Fahrradständer
-  P(x - 5.0, H, o(1.6), 1.8, 0.5, 0.5, 0x8a6a48); P(x - 5.0, H + 0.5, o(1.85), 1.8, 0.5, 0.08, 0x8a6a48); data.colliders.push({ x: x - 5.0, z: o(1.6), r: 0.9, h: 0.6 }); // Bank
-  for (const k of [0, 1]) { P(x + 3.6 + k * 0.6, H, o(2.6), 0.6, 1.0, 0.9, 0x7a808a); P(x + 3.6 + k * 0.6, H + 1.0, o(2.6), 0.6, 0.06, 0.95, 0xc8ccd0); } // Gepäckwagen
-  data.colliders.push({ x: x + 3.9, z: o(2.6), r: 0.8, h: 1.1 });
-  data.props.push({ x: x - 3.4, y: H, z: o(2.4), w: 0.22, h: 0.9, d: 0.22, color: 0x1f4e8c, shape: 'cyl' }, { x: x + 3.4, y: H, z: o(2.4), w: 0.22, h: 0.9, d: 0.22, color: 0x1f4e8c, shape: 'cyl' });
-  data.colliders.push({ x: x - 3.4, z: o(2.4), r: 0.2, h: 0.9 }, { x: x + 3.4, z: o(2.4), r: 0.2, h: 0.9 });
+  data.shops.push({ x, z: o(1.2), nx: 0, nz: s, kind: 'station', sp: data.specials.at(-1) }); // nahe zeigt das Modell die Tür
 }
 
 /**
@@ -324,13 +330,15 @@ function stationDoor(data: ChunkData, P: (x: number, y: number, z: number, w: nu
 function grandStation(data: ChunkData, bx: number, zc: number, P: (x: number, y: number, z: number, w: number, h: number, d: number, color: number) => void) {
   const H = RAIL_H, cx = bx + BLOCK / 2;
   // Empfangsgebäude (Nordseite): langer Riegel, zwei Seitenflügel, Mittelturm mit Uhr
-  data.buildings.push({ x: cx, z: zc - 18, w: 44, d: 10, h: 11, color: 0xc2ad8e });
-  data.buildings.push({ x: bx + 6.5, z: zc - 17, w: 11, d: 12, h: 8.5, color: 0xb59f80 });
-  data.buildings.push({ x: bx + BLOCK - 6.5, z: zc - 17, w: 11, d: 12, h: 8.5, color: 0xb59f80 });
-  data.towers.push({ x: cx, z: zc - 18.5, w: 9, d: 9, h: 9, y: H + 11, color: 0xa8957a });
-  data.trims.push({ x: cx, z: zc - 18, w: 44.6, d: 10.6, y: H, h: 0.8, color: 0x6a5a48 });
-  data.trims.push({ x: cx, z: zc - 18, w: 44.6, d: 10.6, y: H + 10.6, h: 0.5, color: 0x6a5a48 });
-  data.trims.push({ x: cx, z: zc - 18.5, w: 9.6, d: 9.6, y: H + 19.6, h: 0.5, color: 0x6a5a48 });
+  special(data, { model: 'Hauptbahnhof', x: cx, y: H, z: zc - 18, ry: Math.PI, color: 0xc2ad8e }, () => {
+    data.buildings.push({ x: cx, z: zc - 18, w: 44, d: 10, h: 11, color: 0xc2ad8e });
+    data.buildings.push({ x: bx + 6.5, z: zc - 17, w: 11, d: 12, h: 8.5, color: 0xb59f80 });
+    data.buildings.push({ x: bx + BLOCK - 6.5, z: zc - 17, w: 11, d: 12, h: 8.5, color: 0xb59f80 });
+    data.towers.push({ x: cx, z: zc - 18.5, w: 9, d: 9, h: 9, y: H + 11, color: 0xa8957a, sp: data.specials.at(-1) });
+    data.trims.push({ x: cx, z: zc - 18, w: 44.6, d: 10.6, y: H, h: 0.8, color: 0x6a5a48 });
+    data.trims.push({ x: cx, z: zc - 18, w: 44.6, d: 10.6, y: H + 10.6, h: 0.5, color: 0x6a5a48 });
+    data.trims.push({ x: cx, z: zc - 18.5, w: 9.6, d: 9.6, y: H + 19.6, h: 0.5, color: 0x6a5a48 });
+  });
   const back = zc - 18 - 5.05; // Nordfront (Platz)
   data.labels.push({ x: cx, y: H + 14.4, z: back - 0.05, ry: Math.PI, w: 7.4, h: 1.0, text: 'HAUPTBAHNHOF', style: 'shopdealer' });
   data.labels.push({ x: cx, y: H + 14.4, z: zc - 18.5 + 4.55, ry: 0, w: 7.4, h: 1.0, text: 'HAUPTBAHNHOF', style: 'shopdealer' });
@@ -338,15 +346,15 @@ function grandStation(data: ChunkData, bx: number, zc: number, P: (x: number, y:
   stationDoor(data, P, cx, zc - 13, 1); stationDoor(data, P, cx + 14, back, -1);
   // Gleishalle: Stahlstützen und Glasdach über allen Bahnsteigen, Stahlbinder alle 8 m (die Südstützen bleiben im Block)
   const zn = zc - 9.4, zs = zc + RAIL_SPAN + 4.4, hz0 = (zn + zs) / 2, hw = zs - zn + 1.2;
-  for (const zz of [zn, zs]) for (let t = 4; t <= 44; t += 8) {
-    P(bx + t, H, zz, 0.5, 9.4, 0.5, 0x4a5058);
-    data.colliders.push({ x: bx + t, z: zz, r: 0.3, h: 9.4 });
-  }
-  for (let t = 4; t <= 44; t += 8) P(bx + t, H + 9.2, hz0, 0.4, 0.45, hw - 0.4, 0x4a5058);
+  for (const zz of [zn, zs]) for (let t = 4; t <= 44; t += 8) data.colliders.push({ x: bx + t, z: zz, r: 0.3, h: 9.4 });
+  special(data, { model: 'Gleishalle', x: cx, y: H, z: hz0, ry: 0, color: 0x4a5058 }, () => { // Stahlwerk; das Glas bleibt, weil es durchsichtig ist
+    for (const zz of [zn, zs]) for (let t = 4; t <= 44; t += 8) P(bx + t, H, zz, 0.5, 9.4, 0.5, 0x4a5058);
+    for (let t = 4; t <= 44; t += 8) P(bx + t, H + 9.2, hz0, 0.4, 0.45, hw - 0.4, 0x4a5058);
+    for (const sz of [-1, 1]) P(cx, H + 9.2, hz0 + sz * (hw / 2 - 0.3), 41, 0.5, 0.35, 0x4a5058); // Traufen
+  });
   const glass = { x: cx, y: H + 9.65, z: hz0 } as const;
   data.props.push({ x: glass.x, y: glass.y, z: glass.z, w: 41, h: 0.12, d: hw - 1.2, color: 0xa9c6d6, shape: 'glass' } as Prop);
   data.props.push({ x: glass.x, y: glass.y + 0.12, z: glass.z, w: 41, h: 0.35, d: 5, color: 0xa9c6d6, shape: 'glass' } as Prop); // Firstaufsatz
-  for (const sz of [-1, 1]) P(cx, H + 9.2, hz0 + sz * (hw / 2 - 0.3), 41, 0.5, 0.35, 0x4a5058); // Traufen
   for (let t = 6; t <= 42; t += 12) data.glows.push({ x: bx + t, y: H + 9.1, z: hz0, w: 0.5, h: 0.08, d: 8, color: 0xdfe6ee });
 }
 
@@ -443,8 +451,11 @@ export function carveRail(data: ChunkData, cx: number, cz: number) {
         }
         if (i === hubI) grandStation(data, bx, zc, P);
         else {
-          data.buildings.push({ x: bx + BLOCK / 2, z: zc - 17.5, w: 34, d: 9, h: 7.5, color: 0xb8a58a });
-          data.trims.push({ x: bx + BLOCK / 2, z: zc - 17.5, w: 34.6, d: 9.6, y: H, h: 0.7, color: 0x6a5a48 });
+          const brick = STATIONS.indexOf(st) % 2 === 0;
+          special(data, { model: brick ? 'Vorortbahnhof-A' : 'Vorortbahnhof-B', x: bx + BLOCK / 2, y: H, z: zc - 17.5, ry: 0, color: brick ? 0xa9553d : 0xe6d9bd }, () => {
+            data.buildings.push({ x: bx + BLOCK / 2, z: zc - 17.5, w: 34, d: 9, h: 7.5, color: 0xb8a58a });
+            data.trims.push({ x: bx + BLOCK / 2, z: zc - 17.5, w: 34.6, d: 9.6, y: H, h: 0.7, color: 0x6a5a48 });
+          });
           data.labels.push({ x: bx + BLOCK / 2, y: H + 5.6, z: zc - 17.5 + 4.7, ry: 0, w: 6.6, h: 0.9, text: st.name.toUpperCase(), style: 'shopdealer' });
           stationDoor(data, P, bx + BLOCK / 2, zc - 13, 1);
         }

@@ -23,32 +23,58 @@ export function specialGeometry(model: string, mirror = false): THREE.BufferGeom
 /** Reichweite (m) der Modelle bei mittlerer Grafikstufe; dahinter bleibt der einfache Bau. */
 export const SPECIAL_REACH = 165;
 
-/** Zeichnet die Sondergebäude, die `ChunkManager.nearSpecials` meldet (dort fallen im selben Bild die einfachen Teile weg). */
+/** Anfangsgröße des gemeinsamen Speichers (Gebäude, Punkte); wächst bei Bedarf auf das Doppelte. */
+const START_COUNT = 48, START_POINTS = 120_000;
+
+/**
+ * Zeichnet die Sondergebäude, die `ChunkManager.nearSpecials` meldet (dort fallen im selben Bild die einfachen Teile weg).
+ * Alle zusammen in einem Zeichenaufruf (`BatchedMesh`), jedes für sich mit Sichtprüfung. Einmal gebaute Modelle bleiben im Speicher.
+ */
 export class SpecialScene {
   readonly group = new THREE.Group();
-  private mat = facadeMaterial(null);
-  private geos = new Map<string, THREE.BufferGeometry>();
+  private mesh: THREE.BatchedMesh;
+  private geos = new Map<string, number>();
+  private ids = new Map<Special, number>();
+  private points = START_POINTS; private used = 0; private count = START_COUNT;
   private shown: readonly Special[] = [];
 
-  constructor(scene: THREE.Scene) { this.group.name = 'sonderbauten'; scene.add(this.group); }
+  constructor(scene: THREE.Scene) {
+    this.group.name = 'sonderbauten';
+    const o = this.mesh = new THREE.BatchedMesh(START_COUNT, START_POINTS, 0, facadeMaterial(null, true));
+    o.castShadow = o.receiveShadow = true; o.sortObjects = false; o.frustumCulled = false; o.visible = false; o.name = 'sonderbauten-alle';
+    this.group.add(o); scene.add(this.group);
+  }
+
+  /** Gerade gezeichnete Gebäude (für Tests und Messungen). */
+  get size() { return this.ids.size; }
 
   update(near: readonly Special[]) {
     if (near === this.shown) return;
     this.shown = near;
     const want = new Set(near);
-    for (const o of [...this.group.children] as THREE.InstancedMesh[]) if (!want.delete(o.userData.special as Special)) { this.group.remove(o); o.dispose(); }
-    for (const s of want) this.group.add(this.mesh(s));
+    for (const [s, id] of this.ids) if (!want.delete(s)) { this.mesh.deleteInstance(id); this.ids.delete(s); }
+    for (const s of want) this.add(s);
+    this.mesh.visible = this.ids.size > 0;
   }
 
-  private mesh(s: Special) {
-    const key = s.model + (s.mirror ? '|' : '');
-    let geo = this.geos.get(key);
-    if (!geo) this.geos.set(key, geo = specialGeometry(s.model, s.mirror));
-    const o = new THREE.InstancedMesh(geo, this.mat, 1);
-    o.setMatrixAt(0, new THREE.Matrix4().compose(new THREE.Vector3(s.x, s.y, s.z), new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(0, 1, 0), s.ry), new THREE.Vector3(s.sx ?? 1, s.sy ?? 1, s.sz ?? 1)));
-    o.setColorAt(0, new THREE.Color(s.color));
-    o.name = s.model; o.userData.special = s; o.castShadow = o.receiveShadow = true;
-    o.computeBoundingSphere();
-    return o;
+  private add(s: Special) {
+    if (this.ids.size >= this.count) this.mesh.setInstanceCount(this.count *= 2);
+    const id = this.mesh.addInstance(this.geometry(s.model, !!s.mirror));
+    this.mesh.setMatrixAt(id, new THREE.Matrix4().compose(new THREE.Vector3(s.x, s.y, s.z), new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(0, 1, 0), s.ry), new THREE.Vector3(s.sx ?? 1, s.sy ?? 1, s.sz ?? 1)));
+    this.mesh.setColorAt(id, new THREE.Color(s.color));
+    this.ids.set(s, id);
+  }
+
+  private geometry(model: string, mirror: boolean): number {
+    const key = model + (mirror ? '|' : '');
+    let id = this.geos.get(key);
+    if (id === undefined) {
+      const geo = specialGeometry(model, mirror), n = geo.getAttribute('position').count;
+      if (this.used + n > this.points) { while (this.used + n > this.points) this.points *= 2; this.mesh.setGeometrySize(this.points, 0); }
+      this.geos.set(key, id = this.mesh.addGeometry(geo));
+      this.used += n;
+      geo.dispose();
+    }
+    return id;
   }
 }
