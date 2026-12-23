@@ -1,5 +1,6 @@
 import type { ChunkData } from './city';
 import { DOOR_GLASS, OFFICE_Y } from './dims';
+import { special } from './specials';
 
 /** Gehwegniveau (wie SIDEWALK_H in city.ts, hier dupliziert wegen Importzyklus). */
 const SIDEWALK_H = 0.25;
@@ -31,14 +32,18 @@ export function addFbiHq(data: ChunkData, cx: number, cz: number) {
 
   data.stations = data.stations ?? [];
   data.stations.push({ x: cx, z: cz + 20, big: true, kind: 'fbi' }); // Karte und Navi: Punkt vor dem Tor
-  data.shops.push({ x: cx, z: cz - 3.8, nx: 0, nz: 1, kind: 'fbi' }); // begehbarer Haupteingang
+  data.shops.push({ x: cx, z: cz - 3.0, nx: 0, nz: 1, kind: 'fbi' }); // begehbarer Haupteingang
 
   // Baukörper: Podium und Turm
+  special(data, { model: 'FBI-Podium', x: cx, y: H, z: pz, ry: 0, color: 0x4b5560 }, () => {
   data.buildings.push({ x: cx, z: pz, w: FBI.podiumW, d: FBI.podiumD, h: FBI.podiumH, y: OFFICE_Y, color: 0x4b5560 });
+  });
+  special(data, { model: 'FBI-Turm', x: cx, y: H, z: pz + 0.5, ry: 0, color: GLASS }, () => {
   data.buildings.push({ x: cx, z: pz + 0.5, w: FBI.towerW, d: FBI.towerD, h: FBI.towerH + FBI.podiumH, y: OFFICE_Y, color: GLASS }); // ohne `row`: sonst stellt `furnishYards` Feuertreppe und Paletten an die Front; Mitte so gewählt, dass der Fassadenshader Glas statt Klinker wählt (houseSeed)
   TR(cx, H, pz, FBI.podiumW + 0.3, 0.8, FBI.podiumD + 0.3, G);
   TR(cx, H + FBI.podiumH - 0.5, pz, FBI.podiumW + 0.5, 0.5, FBI.podiumD + 0.5, G);
   TR(cx, H + FBI.podiumH + FBI.towerH - 0.5, pz + 0.5, FBI.towerW + 0.5, 0.5, FBI.towerD + 0.5, G);
+  });
   const top = H + FBI.podiumH + FBI.towerH;
   TR(cx + 6, top, pz + 0.5, 0.7, 22, 0.7, 0x3a414b); // Funkmast
   data.glows.push({ x: cx + 6, y: top + 22.2, z: pz + 0.5, w: 0.5, h: 0.5, d: 0.5, color: 0xff3020 });

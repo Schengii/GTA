@@ -44,7 +44,7 @@ export function travelSpots(properties: readonly (keyof typeof PROPERTIES)[], st
     at('Stadt', 'Hauptbahnhof Gleis 2 (Ringbahn)', stationX(STATIONS[HUB]) + 8, RAIL_Z + 4.5, 0), // Mittelbahnsteig, hier endet der Abstecher
     ringOst(),
     ...shopSpots(),
-    ...properties.map((id) => { const d = propertyPos(id).door; return at('Zuhause', PROPERTIES[id].name, d.x + DOOR_DIST, d.z, Math.PI / 2); }),
+    ...properties.map((id) => { const d = propertyPos(id).door; return at('Zuhause', PROPERTIES[id].name, d.x + d.side * DOOR_DIST, d.z, d.side * Math.PI / 2); }),
     at('Flug und Militär', 'Flughafen', AIRPORT_DOOR.x, AIRPORT_DOOR.z, Math.PI),
     at('Flug und Militär', 'Stadtflughafen', FIELD_DOOR.x, FIELD_DOOR.z, Math.PI),
     at('Flug und Militär', 'Militärbasis (Tor)', BASE_GATES[0].x, BASE_GATES[0].z, Math.PI / 2),

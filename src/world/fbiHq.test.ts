@@ -42,6 +42,6 @@ describe('FBI-Hauptquartier', () => {
     for (const f of flags) expect(Math.abs(f.x - sign.x) - f.w / 2).toBeGreaterThan(sign.w / 2);
   });
   it('hat einen begehbaren Haupteingang in der Mitte der Südfront', () => {
-    expect(d.shops.filter((s) => s.kind === 'fbi')).toEqual([{ x: cx, z: cz - 3.8, nx: 0, nz: 1, kind: 'fbi' }]);
+    expect(d.shops.filter((s) => s.kind === 'fbi')).toEqual([{ x: cx, z: cz - 3.0, nx: 0, nz: 1, kind: 'fbi' }]);
   });
 });

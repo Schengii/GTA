@@ -1,3 +1,4 @@
+import type { Owned, Special } from './specials';
 import { treeGeometry, treeAtlas } from './treeData';
 import { TREE_FORMS, treeLook } from './treeLook';
 import { districtAt, type District } from './names';
@@ -5,11 +6,12 @@ import { nightUniform, powerUniform } from '../render/daynight';
 import * as THREE from 'three';
 import { type Crown, crownOf } from '../render/cameraClip';
 import { rampPush } from './rampSolid';
-import { BLOCK, CELL, CHUNK_SIZE, SIDEWALK_H, deckRampPush, generateChunk, wildReady, type Box, type ChunkData, type Collider, type Furniture, type PropShape, type Seat } from './city';
+import { BLOCK, CELL, CHUNK_SIZE, SHOP_ROW_Y, SIDEWALK_H, deckRampPush, generateChunk, wildReady, type Box, type ChunkData, type Collider, type Furniture, type PropShape, type Seat } from './city';
+import { MANSARD_IN, houseSeed, houseStyle } from './houseLook';
 import { streetGeometry, type StreetModel, NATURE, PROP_SHAPES, isNature, natureGeometry, propGlassMat, lampPostGeo, oldLampPostGeo, lampConeGeo, lampGlowGeo, signalHeadGeo, signalLensGeo, signalMastGeo } from './propShapes';
 import type { StationKind } from './civic';
 import { rayAabb, rayCylinder, type Ray } from '../combat/hitbox';
-import { makeLampConeMaterial, patchAsphaltMaterial, patchMarkingMaterial, patchPavingMaterial, patchBuildingMaterial, patchRoofBoxMaterial, patchGrassMaterial, patchSidewalkMaterial, patchTerrainMaterial, patchTreeMaterial, patchBushMaterial, patchPropMaterial, makeSpillMaterial, patchTrimMaterial, patchDoorMaterial, SPILL_REACH } from '../render/materials';
+import { makeLampConeMaterial, patchAsphaltMaterial, patchMarkingMaterial, patchPavingMaterial, patchBuildingMaterial, patchRoofBoxMaterial, patchGrassMaterial, patchSidewalkMaterial, patchTerrainMaterial, patchTreeMaterial, patchBushMaterial, patchPropMaterial, makeSpillMaterial, patchTrimMaterial, patchRoofTiles, patchGableWall, patchDoorMaterial, SPILL_REACH } from '../render/materials';
 import { BRIDGE_HALF, TUNNEL_HALF, TUNNEL_X, TUNNEL_Z, bridgeNear, isCityChunk, terrainColor, terrainHeightExact, TERRAIN_N, tunnelGapCell } from './terrain';
 import type { Axis, Light, LensState } from '../traffic/signals';
 import { buildLabelMeshes } from '../render/labels';
@@ -26,7 +28,6 @@ const gableGeo = (() => {
 })();
 
 /** Unterkante eines Hauses mit Ladenzeile: 4 mm über dem Gehweg, daran erkennt sie der Fassaden-Shader (`named`). */
-const SHOP_ROW_Y = SIDEWALK_H + 0.004;
 /** Gehwegplatten je Viertel (Faktor auf die Grundfarbe): Altstadt Sandstein, Hafen Basalt, Wohnviertel rötlich, Industrie Beton. */
 const tint = (r: number, g: number, b: number) => new THREE.Color().setRGB(r, g, b);
 const PAVE_TINT: Record<District, THREE.Color> = {
@@ -92,7 +93,9 @@ litMat.onBeforeCompile = (shader) => {
 const hash01 = (x: number, z: number) => { const h = Math.sin(x * 12.9898 + z * 78.233) * 43758.5453; return h - Math.floor(h); };
 const awningMat = new THREE.MeshLambertMaterial();
 const trimMat = patchTrimMaterial(new THREE.MeshLambertMaterial());
-const gableMat = new THREE.MeshLambertMaterial();
+const gableMat = patchRoofTiles(new THREE.MeshLambertMaterial()), giebelMat = patchGableWall(new THREE.MeshLambertMaterial());
+/** Ziegelton im Wand-Shader (linear). */
+const BRICK_WALL = new THREE.Color().setRGB(0.55, 0.28, 0.2);
 const beaconMat = new THREE.MeshBasicMaterial({ color: 0xff2a1a });
 const signMat = new THREE.MeshBasicMaterial();
 const doorMatMat = new THREE.MeshBasicMaterial();
@@ -108,7 +111,7 @@ const LIGHT_DARK: Record<Light, number> = { red: 0x3a1410, yellow: 0x3a3010, gre
 const LENS_ORDER: Light[] = ['red', 'yellow', 'green'];
 
 /** Ausschnitt eines geladenen Chunks, den `world/lotScene.ts` braucht. */
-export type LotSource = Pick<LoadedChunk, 'boxes' | 'towers' | 'roofs' | 'gables' | 'sites' | 'yards' | 'ox' | 'oz' | 'wild'>;
+export type LotSource = Pick<LoadedChunk, 'boxes' | 'towers' | 'roofs' | 'gables' | 'sites' | 'yards' | 'shops' | 'awnings' | 'posters' | 'ox' | 'oz' | 'wild'>;
 
 interface LoadedChunk {
   /** Bäume des Chunks (Kamera: nicht in Kronen stehen). */
@@ -133,6 +136,9 @@ interface LoadedChunk {
   towers: ChunkData['towers'];
   /** Dachkästen, Satteldächer und Sondergrundstücke (Ausstattung: world/lotScene.ts). */
   roofs: ChunkData['roofs']; gables: ChunkData['gables']; sites: ChunkData['sites']; yards: ChunkData['yards'];
+  specials: ChunkData['specials'];
+  /** Markisen und Werbetafeln an Häusern (Fassadenteile: world/facade.ts). */
+  awnings: ChunkData['awnings']; posters: ChunkData['labels'];
   colliders: Collider[];
   /** Ursprung (Weltkoordinaten) des Chunks, wird beim Laden gesetzt. */
   ox: number; oz: number;
@@ -154,6 +160,30 @@ function instanced(geo: THREE.BufferGeometry, mat: THREE.Material, count: number
 
 /** Zugabe (m) um die Hülle eines Chunks beim Sichttest. */
 const VIEW_PAD = 4;
+
+/** Dach eines Hauses im Einheitsmaß: zwei Dachflächen mit Dicke und offenen Giebeln (dort steht die Wand, `giebelGeo`). First entlang z. */
+const T_ROOF = 0.07;
+const quads = (list: number[][][]) => {
+  const pos = list.flatMap(([a, b, c, d]) => [a, b, c, a, c, d].flat()), g = new THREE.BufferGeometry();
+  g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); g.computeVertexNormals();
+  return g;
+};
+const houseRoofGeo = quads([-1, 1].flatMap((s) => {
+  const o = 0.5 * s, i = s > 0 ? -0.5 : 0.5, j = -i, slope = (y: number) => [[o, y, i], [o, y, j], [0, 1 + y, j], [0, 1 + y, i]];
+  const top = s > 0 ? slope(0).reverse() : slope(0).reverse(), under = slope(-T_ROOF);
+  const ends = [i, j].map((z) => { const q = [[o, 0, z], [0, 1, z], [0, 1 - T_ROOF, z], [o, -T_ROOF, z]]; return (z > 0) === (s > 0) ? q : q.reverse(); });
+  return [top, under, ...ends, [[o, 0, i], [o, 0, j], [o, -T_ROOF, j], [o, -T_ROOF, i]].reverse()];
+}));
+/** Giebelwände: zwei Dreiecke an den Enden, Einheitsmaß wie das Dach. */
+const giebelGeo = (() => {
+  const g = new THREE.BufferGeometry();
+  g.setAttribute('position', new THREE.Float32BufferAttribute([-0.5, 0, 0.5, 0.5, 0, 0.5, 0, 1, 0.5, 0.5, 0, -0.5, -0.5, 0, -0.5, 0, 1, -0.5], 3)); g.computeVertexNormals();
+  return g;
+})();
+const mansardGeo = (() => {
+  const a = 0.5, b = 0.5 - MANSARD_IN, r = (k: number, y: number) => [[-k, y, k], [k, y, k], [k, y, -k], [-k, y, -k]], lo = r(a, 0), hi = r(b, 1);
+  return quads([...[0, 1, 2, 3].map((k) => [lo[k], lo[(k + 1) % 4], hi[(k + 1) % 4], hi[k]]), hi]);
+})();
 
 /** Im Schattendurchgang nur die ersten `userData.shadowCount` Instanzen zeichnen (Three.js liest `count` erst nach `onBeforeShadow`). */
 function limitShadowInstances(m: THREE.InstancedMesh) {
@@ -180,6 +210,8 @@ export const PROP_CULL = 400;
 /** Reichweite (m) der feinen Fassung von Naturformen und Straßenmöbeln nach ihrem größten Maß (Hydrant 15 m, Bank 25 m, Kaktus 45 m), höchstens `treeReach`. */
 export const nearReach = (size: number) => 8 + 9 * size;
 /** Rasterweite (m), in der die Spielerposition die Baumauswahl neu anstößt. */
+/** Kleine Modelle stehen nur auf einem Teil der Reichweite: Ladenfronten samt Ausstattung, Gartenhäuser und Schuppen. */
+const specialShare = (model: string) => (model.startsWith('Laden') || model === 'Schuppen' ? 0.45 : model.startsWith('Garten') ? 0.65 : 1);
 const TREE_LOD_STEP = 12;
 
 /** Geländenetz eines Wildnis-Chunks: Höhen und Normalen aus der Höhenfunktion (nahtlos zu Nachbarn), Vertexfarben nach Gebiet. */
@@ -276,8 +308,10 @@ function buildChunk(data: ChunkData): LoadedChunk {
   /** Kleinteile (Schilder, Laternen, Bäume, Möbel, Markierungen): nur in der Nähe gezeichnet. */
   const addDetail = (m: THREE.InstancedMesh) => { m.userData.detail = true; meshes.push(m); }; // Datenhalter: gezeichnet werden die über alle Chunks verschmolzenen Meshes (ChunkManager.rebuildMerged)
 
+  /** Merkt je Instanz, zu welchem Sondergebäude sie gehört (Nummer in `data.specials`): sie fällt weg, solange dessen Modell steht. */
+  const owned = (m: THREE.InstancedMesh, list: readonly Owned[]) => { if (list.some((o) => o.sp)) m.userData.special = list.map((o) => (o.sp ? data.specials.indexOf(o.sp) : -1)); return m; };
   const ownShop = ownShopOf(data);
-  add(buildingMesh(data));
+  add(owned(buildingMesh(data), [...data.buildings, ...data.towers.map(() => ({}))]));
   // Ladenlicht auf dem Gehweg (nur nachts sichtbar); Höhe des Hauses steckt in der y-Skalierung der flachen Fläche
   const rows = data.buildings.filter((b) => b.row && !ownShop(b)), lit = instanced(spillGeo, spillMat, rows.length);
   rows.forEach((b, i) => lit.setMatrixAt(i, mtx.compose(new THREE.Vector3(b.x, SHOP_ROW_Y + 0.06, b.z), q, new THREE.Vector3(b.w + 2 * SPILL_REACH, b.h, b.d + 2 * SPILL_REACH))));
@@ -290,18 +324,34 @@ function buildChunk(data: ChunkData): LoadedChunk {
     tm.setMatrixAt(i, mtx);
     tm.setColorAt(i, col.setHex(t.color));
   });
-  addDetail(tm);
+  addDetail(owned(tm, data.trims));
 
   // Satteldächer: rot 0 = First entlang z (Prisma-Länge = d), rot 1 = entlang x
-  const gm = instanced(gableGeo, gableMat, data.gables.length, true);
   const qy = new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(0, 1, 0), Math.PI / 2);
-  data.gables.forEach((g, i) => {
-    if (g.rot === 0) mtx.compose(new THREE.Vector3(g.x, g.y, g.z), q, new THREE.Vector3(g.w, g.h, g.d));
-    else mtx.compose(new THREE.Vector3(g.x, g.y, g.z), qy, new THREE.Vector3(g.d, g.h, g.w));
-    gm.setMatrixAt(i, mtx);
-    gm.setColorAt(i, col.setHex(g.color));
+  // Häuser: Dach mit offenem Giebel und verputzter oder gemauerter Giebelwand; Hallen ohne Haus darunter bleiben einfache Prismen
+  const under = data.gables.map((g) => g.mansard ? undefined : data.buildings.find((b) => Math.abs(b.x - g.x) < 0.1 && Math.abs(b.z - g.z) < 0.1 && Math.abs((b.y ?? SIDEWALK_H) + b.h - g.y) < 0.1));
+  const kindOf = (i: number) => (data.gables[i].mansard ? 2 : under[i] ? 1 : 0);
+  for (const kind of [0, 1, 2]) {
+    const list = data.gables.filter((_, i) => kindOf(i) === kind);
+    if (!list.length) continue;
+    const gm = instanced([gableGeo, houseRoofGeo, mansardGeo][kind], gableMat, list.length, true);
+    list.forEach((g, i) => {
+      if (g.rot === 0) mtx.compose(new THREE.Vector3(g.x, g.y, g.z), q, new THREE.Vector3(g.w, g.h, g.d));
+      else mtx.compose(new THREE.Vector3(g.x, g.y, g.z), qy, new THREE.Vector3(g.d, g.h, g.w));
+      gm.setMatrixAt(i, mtx);
+      gm.setColorAt(i, col.setHex(g.color));
+    });
+  add(owned(gm, list));
+  }
+  const walled = data.gables.map((g, i) => ({ g, b: under[i] })).filter((o) => o.b), wm = instanced(giebelGeo, giebelMat, walled.length);
+  walled.forEach(({ g, b }, i) => {
+    const w = g.rot === 0 ? b!.w : b!.d, L = (g.rot === 0 ? b!.d : b!.w) + 0.01, span = g.rot === 0 ? g.w : g.d;
+    wm.setMatrixAt(i, mtx.compose(new THREE.Vector3(g.x, g.y, g.z), g.rot === 0 ? q : qy, new THREE.Vector3(w, g.h * Math.min(1, w / span + 0.02), L)));
+    col.setHex(b!.color);
+    if (b!.row && houseStyle(b!.h + SIDEWALK_H, houseSeed(b!.x, b!.z)) === 3) col.lerp(BRICK_WALL, 0.75);
+    wm.setColorAt(i, col);
   });
-  add(gm);
+  if (walled.length) add(owned(wm, walled.map((o) => o.g)));
 
   // Laden: Leuchtschild über der Tür und farbige Bodenmatte davor
   const ss = instanced(unitBox, signMat, data.shops.length);
@@ -311,11 +361,11 @@ function buildChunk(data: ChunkData): LoadedChunk {
     mtx.compose(new THREE.Vector3(s.x - s.nx * 0.95, SIDEWALK_H + 2.95, s.z - s.nz * 0.95), q, alongZ ? new THREE.Vector3(0.45, 0.3, 3.4) : new THREE.Vector3(3.4, 0.3, 0.45));
     ss.setMatrixAt(i, mtx);
     ss.setColorAt(i, col.setHex(SHOP_COLORS[s.kind]));
-    mtx.compose(new THREE.Vector3(s.x, SIDEWALK_H + 0.01, s.z), q, new THREE.Vector3(1.8, 0.03, 1.8));
+    mtx.compose(new THREE.Vector3(s.x, SIDEWALK_H + 0.025, s.z), q, new THREE.Vector3(1.8, 0.06, 1.8));
     sm2.setMatrixAt(i, mtx);
     sm2.setColorAt(i, col.setHex(SHOP_COLORS[s.kind]));
   });
-  addDetail(ss); addDetail(sm2);
+  addDetail(owned(ss, data.shops)); addDetail(sm2);
   // sichtbare Tür: Rahmen und dunkles Türblatt in der Fassade (Wand liegt etwa 0,95 m hinter dem Türpunkt)
   const df = instanced(unitBox, doorFrameMat, data.shops.length), dl = instanced(unitBox, doorLeafMat, data.shops.length);
   data.shops.forEach((s, i) => {
@@ -325,7 +375,7 @@ function buildChunk(data: ChunkData): LoadedChunk {
     mtx.compose(new THREE.Vector3(s.x - s.nx * 0.88, y + 0.02, s.z - s.nz * 0.88), q, alongZ ? new THREE.Vector3(0.1, 2.2, 1.25) : new THREE.Vector3(1.25, 2.2, 0.1));
     dl.setMatrixAt(i, mtx);
   });
-  addDetail(df); addDetail(dl);
+  addDetail(owned(df, data.shops)); addDetail(owned(dl, data.shops));
 
   // Antennen mit Warnleuchte
   const an = instanced(antennaGeo, poleMat, data.antennas.length, true);
@@ -391,7 +441,7 @@ function buildChunk(data: ChunkData): LoadedChunk {
     mtx.compose(new THREE.Vector3(r.x, r.y, r.z), q, new THREE.Vector3(r.w, r.h, r.d));
     rm.setMatrixAt(i, mtx);
   });
-  add(rm);
+  add(owned(rm, data.roofs));
 
   // Zebrastreifen
   const zm = instanced(unitBox, zebraMat, data.crosswalks.length);
@@ -501,7 +551,7 @@ function buildChunk(data: ChunkData): LoadedChunk {
     });
     if (shape !== 'glass') m.userData.sizes = Float32Array.from(idx, (pi) => Math.max(data.props[pi].w, data.props[pi].h, data.props[pi].d)); // für `PROP_CULL`
     if (idx.some((pi) => modelOf.has(pi))) m.userData.model = Float32Array.from(idx.flatMap((pi) => { const f = modelOf.get(pi); return f ? [f.x, f.z, nearReach(modelSize(f))] : [0, 0, 0]; }));
-    addDetail(m);
+    addDetail(owned(m, idx.map((pi) => data.props[pi])));
   }
   // Feine Straßenmöbel aus Blender, nur im Nahbereich (`lod` 0); in der Ferne stehen ihre einfachen Teile
   for (const model of new Set((data.furniture ?? []).map((f) => f.model))) {
@@ -518,7 +568,7 @@ function buildChunk(data: ChunkData): LoadedChunk {
   if (data.glows.length) {
     const gm2 = instanced(unitBox, glowMat, data.glows.length); gm2.userData.glows = true;
     data.glows.forEach((p, i) => { mtx.compose(new THREE.Vector3(p.x, p.y, p.z), q, new THREE.Vector3(p.w, p.h, p.d)); gm2.setMatrixAt(i, mtx); gm2.setColorAt(i, col.setHex(p.color)); });
-    addDetail(gm2);
+    addDetail(owned(gm2, data.glows));
   }
 
   if (data.lit?.length) {
@@ -542,7 +592,7 @@ function buildChunk(data: ChunkData): LoadedChunk {
     x: b.x, z: b.z,
     holes: data.props.filter((p) => p.y < 0.6 && p.shape !== 'bush' && Math.abs(p.x - b.x) < BLOCK / 2 && Math.abs(p.z - b.z) < BLOCK / 2),
   }));
-  return { lawns, yards: data.yards, trees: data.trees, casterBox, viewBox, group, boxes: data.buildings, meshes, extras, lens, lensAxes, shops: data.shops, stations: data.stations ?? [], atms: data.atms ?? [], pumps: data.pumps ?? [], stalls: data.stalls ?? [], seats: data.seats ?? [], parking: data.parking, busStops: data.busStops, towers: data.towers, roofs: data.roofs, gables: data.gables, sites: data.sites, colliders: data.colliders, ox: 0, oz: 0, wild: data.kind === 'wild' };
+  return { lawns, specials: data.specials, yards: data.yards, trees: data.trees, casterBox, viewBox, group, boxes: data.buildings, meshes, extras, lens, lensAxes, shops: data.shops, stations: data.stations ?? [], atms: data.atms ?? [], pumps: data.pumps ?? [], stalls: data.stalls ?? [], seats: data.seats ?? [], parking: data.parking, busStops: data.busStops, towers: data.towers, roofs: data.roofs, gables: data.gables, sites: data.sites, awnings: data.awnings, posters: data.labels.filter((l) => l.style === 'poster'), colliders: data.colliders, ox: 0, oz: 0, wild: data.kind === 'wild' };
 }
 
 /**
@@ -827,6 +877,11 @@ export class ChunkManager {
   get treeReach() { return this.treeReachM; }
   set treeReach(m: number) { if (m !== this.treeReachM) { this.treeReachM = m; this.mergedDirty = true; } }
   private treeReachM = TREE_LOD_REACH;
+  /** Sondergebäude im Nahbereich (neue Liste, sobald sich etwas ändert): `SpecialScene` zeichnet sie, ihre einfachen Teile fehlen. */
+  nearSpecials: readonly Special[] = [];
+  /** Bis zu dieser Entfernung stehen die Modelle; 0, solange sie nicht geladen sind. */
+  set specialReach(m: number) { if (m !== this.specialReachM) { this.specialReachM = m; this.mergedDirty = true; } }
+  private specialReachM = 0;
   /** Schattenwerfendes Licht (Sonne). Ohne Angabe zeichnet der Schattendurchgang alle sichtbaren Chunks. */
   shadowLight: THREE.DirectionalLight | null = null;
   private shadowArea(): THREE.Frustum | null {
@@ -869,10 +924,12 @@ export class ChunkManager {
     // Meshes ohne Schatten zeichnet nur der Hauptdurchgang: dort zuerst die Chunks im Blick, Chunks nur im Schattenbereich fallen weg.
     const code = (key: string) => this.ranks.get(key) ?? 0;
     const ordered = [...this.chunks].sort((a, b) => castOrder(code(a[0])) - castOrder(code(b[0])));
-    const chunkOf = new Map<THREE.InstancedMesh, string>();
+    const chunkOf = new Map<THREE.InstancedMesh, string>(), special: Special[] = [];
     for (const [ck, c] of ordered) {
       const full = this.visibleKeys.get(ck);
       if (full === undefined) continue; // jenseits der Nebelgrenze: nicht zeichnen
+      const here = c.specials.map((s) => Math.hypot(s.x - this.lastX, s.z - this.lastZ) < this.specialReachM * specialShare(s.model)), some = here.includes(true);
+      if (some) special.push(...c.specials.filter((_, i) => here[i]));
       for (const m of c.meshes) {
         if (m === c.lens || m.count === 0 || (!full && m.userData.detail)) continue;
         if (m.userData.lod !== undefined) { // Detailstufe von Bäumen und Naturformen je Instanz nach Abstand zum Spieler
@@ -894,12 +951,19 @@ export class ChunkManager {
           if (!idx.length) continue;
           if (idx.length < m.count) picks.set(m, idx);
         }
+        const own = some && m.userData.special as number[] | undefined;
+        if (own) { // Sondergebäude, deren Modell steht
+          const idx = (picks.get(m) ?? own.map((_, i) => i)).filter((i) => i < m.count && !here[own[i]]);
+          if (!idx.length) { picks.delete(m); continue; }
+          picks.set(m, idx);
+        }
         const key = (m.geometry.getAttribute('aRect') ? 'label' : m.geometry.uuid) + '|' + (m.material as THREE.Material).uuid + '|' + (m.userData.casts ? 1 : 0);
         const l = groups.get(key);
         if (l) l.push(m); else groups.set(key, [m]);
         chunkOf.set(m, ck);
       }
     }
+    if (special.length !== this.nearSpecials.length || special.some((s, i) => s !== this.nearSpecials[i])) this.nearSpecials = special;
     for (const [key, list] of groups) {
       const casts = !!list[0].userData.casts, order = (m: THREE.InstancedMesh) => (casts ? castOrder : viewOrder)(code(chunkOf.get(m)!));
       if (!casts) list.sort((a, b) => order(a) - order(b)); // stabil: innerhalb gleicher Stufe bleibt die Reihenfolge

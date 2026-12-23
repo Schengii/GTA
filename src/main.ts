@@ -124,6 +124,8 @@ import type { GrassField } from './world/grassField';
 import type { RiverScene } from './world/riverScene';
 import type { LotScene } from './world/lotScene';
 import type { NightScene } from './world/nightScene';
+import type { FacadeScene } from './world/facadeScene';
+import type { SpecialScene } from './world/specialScene';
 import type { StopDecor } from './world/stopDecor';
 import type { TramPassengers } from './trains/tramPassengers';
 import { createRangeRun } from './gameplay/rangeRun';
@@ -324,6 +326,12 @@ let lotScene: LotScene | null = null;
 /** Wandleuchten, Leuchtreklamen und ihr Schein (world/nightScene.ts, nachgeladen). */
 let nightScene: NightScene | null = null;
 const nightSceneReady = retryLoad(() => import('./world/nightScene')).then((m) => { nightScene = new m.NightScene(scene); }).catch(() => {});
+/** Fassadenteile aus Blender an gewöhnlichen Häusern (world/facadeScene.ts, nachgeladen). */
+let facadeScene: FacadeScene | null = null;
+const facadeReady = retryLoad(() => import('./world/facadeScene')).then(async (m) => { await m.loadFacade(); facadeScene = new m.FacadeScene(scene); }).catch(() => {});
+/** Sondergebäude aus Blender (world/specialScene.ts, nachgeladen). */
+let specialScene: SpecialScene | null = null, specialReach = 0;
+const specialReady = retryLoad(() => import('./world/specialScene')).then(async (m) => { await m.loadSpecials(); specialReach = m.SPECIAL_REACH; specialScene = new m.SpecialScene(scene); }).catch(() => {});
 const lotSceneReady = retryLoad(() => import('./world/lotScene')).then(async (m) => { await m.loadYard(); lotScene = new m.LotScene(scene); }).catch(() => {});
 const riverSceneReady = retryLoad(() => import('./world/riverScene')).then(async (m) => { await m.loadShore().catch(() => {}); riverScene = new m.RiverScene(scene); }).catch(() => {});
 /** Gras, Getreide und Strandhafer rund um den Spieler (world/grassField.ts, nachgeladen). */
@@ -1960,7 +1968,7 @@ const RESPAWN_PISTOL_RESERVE = 24;
 /** Aufwachpunkt nach dem Tod: vor der Tür der Immobilie, die als Respawn-Punkt gewählt ist. */
 function wakeSpot() {
   const d = propertyPos(home.respawn in PROPERTIES ? home.respawn : 'home').door;
-  return { x: d.x + 1.8, z: d.z };
+  return { x: d.x + d.side * 1.8, z: d.z };
 }
 
 function respawnPlayer(text: string, penalty: number) {
@@ -2975,7 +2983,7 @@ if (import.meta.env.DEV) input.onKeyDown((e) => {
   if (e.code === 'KeyN' && e.shiftKey) { clearSave(); stopAutosave(); location.reload(); }
 });
 
-if (import.meta.env.DEV) void Promise.allSettled([wildReady, driveSkillReady, navReady, railSceneReady, carDetailReady, loosePartsReady, umbrellasReady, overpassSceneReady, grassReady, riverSceneReady, lotSceneReady, nightSceneReady, loadInterior(), loadTrams(), bizReady, loadAircraftModels(), loadAirArms(), investigationReady, phoneReady, buyReady, bigMapReady, wildlifeReady, countryReady, airTrafficReady, busPassengersReady, taxiFaresReady, buildingFireReady, trainPassengersReady, ringTrainReady, powerReady, landmarksReady, umlandReady, trainsReady, dispatchReady, stationsReady, holdupReady, padConnected() ? loadPad() : null]).finally(() => installDebugApi({ // Tests starten erst, wenn Innenräume und Straßenbahn da sind
+if (import.meta.env.DEV) void Promise.allSettled([wildReady, driveSkillReady, navReady, railSceneReady, carDetailReady, loosePartsReady, umbrellasReady, overpassSceneReady, grassReady, riverSceneReady, lotSceneReady, facadeReady, specialReady, nightSceneReady, loadInterior(), loadTrams(), bizReady, loadAircraftModels(), loadAirArms(), investigationReady, phoneReady, buyReady, bigMapReady, wildlifeReady, countryReady, airTrafficReady, busPassengersReady, taxiFaresReady, buildingFireReady, trainPassengersReady, ringTrainReady, powerReady, landmarksReady, umlandReady, trainsReady, dispatchReady, stationsReady, holdupReady, padConnected() ? loadPad() : null]).finally(() => installDebugApi({ // Tests starten erst, wenn Innenräume und Straßenbahn da sind
   get bounty() { return bountyRun; }, get airOps() { return airOps; }, get streetEvents() { return streetRun; },
   biz: bizRun, bizItems: () => bizItemsNow(interior?.kind ?? null).map((it) => it.label), runBizItem: (i: number) => bizItemsNow(interior?.kind ?? null)[i]?.run(),
   progress, railState,
@@ -3111,7 +3119,7 @@ function frame() {
        if (!manualTime) { const st = frameSteps(dt); for (let k = 0; k < fast; k++) for (let j = 0; j < st.n; j++) update(st.h); } } else frozenFrame(dt); // Y im Bus: Zeitraffer
   const seen = driving ?? player.position; crownFocus.value.set(seen.x, (driving ? driving.group.position.y : player.position.y) + 1.5, seen.z);
   if (!noRender) {
-    updateAirView(); updateLandmarks(); city.cull(camera); renderer.info.reset(); // mehrere Durchgänge je Bild (Nachbearbeitung): Zähler selbst zurücksetzen
+    updateAirView(); updateLandmarks(); city.specialReach = specialReach * city.treeReach / 55; city.cull(camera); facadeScene?.update(city.lots, camera, city.treeReach / 55); specialScene?.update(city.nearSpecials); renderer.info.reset(); // mehrere Durchgänge je Bild (Nachbearbeitung): Zähler selbst zurücksetzen
     if (postFx) postFx.render(); else renderer.render(scene, camera);
     if (shotPending) saveScreenshot();
   }
