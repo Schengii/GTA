@@ -32,7 +32,6 @@ const ROOMS: Record<string, (p: Geo[]) => void> = {
   military: (p) => {
     p.push(vbox(2.9, 1.5, 0.05, -4.9, 2.15, -hz + 0.1, WOOD), vbox(2.75, 1.35, 0.03, -4.9, 2.15, -hz + 0.14, 0xb9b48a)); // Lagekarte
     for (const [x, y, c] of [[-5.7, 2.4, 0xc9302c], [-5.0, 1.9, 0x2a6bff], [-4.2, 2.5, 0xc9302c], [-3.9, 1.8, 0x2a6bff]] as const) p.push(vcyl(0.07, 0.07, 0.05, x, y, -hz + 0.18, c, 8));
-    shelf(p, -1, 3.3, 2.6, [0x5a6444, 0x4a5238, 0x6a6a48]);
     p.push(vbox(1.4, 0.02, 9.4, 0, 0.12, 0.4, 0x5a6038)); // Läufer zur Theke
     // Funk und Rechner auf dem Tresen, Rifles an den Ständern, Wappen und zweite Karte
     p.push(vbox(0.7, 0.28, 0.4, 2.0, 1.3, -2.0, 0x3a4030), rod(2.3, 1.44, -2.0, 2.3, 2.0, -2.0, 0.015, DARK, 4), vbox(0.45, 0.03, 0.32, -2.0, 1.17, -2.0, DARK), vbox(0.45, 0.3, 0.02, -2.0, 1.33, -2.2, DARK), vbox(0.22, 0.08, 0.2, -0.4, 1.19, -2.0, 0x2a2e34));
@@ -53,15 +52,8 @@ const ROOMS: Record<string, (p: Geo[]) => void> = {
     pipes(p, 1.8); clock(p, -5.0); lamps(p);
   },
   barracks: (p) => {
-    for (let k = 0; k < 4; k++) { const x = -6.0 + k * 0.9; // Spindtueren mit Luftschlitzen und Nummern
-      p.push(vbox(0.7, 1.85, 0.03, x, 1.1, -hz + 0.77, 0x5a6444), vbox(0.34, 0.03, 0.02, x, 1.75, -hz + 0.79, DARK), vbox(0.34, 0.03, 0.02, x, 1.68, -hz + 0.79, DARK), vbox(0.12, 0.08, 0.02, x, 1.5, -hz + 0.79, PAPER), vbox(0.05, 0.12, 0.04, x + 0.25, 1.1, -hz + 0.79, STEEL)); }
-    for (const sx of [-1, 1]) for (const z of [0.6, 3.4]) { // Fusskisten, Stiefel, Kissen
-      p.push(vbox(0.45, 0.4, 0.9, sx * 4.3, 0.22, z, 0x4a4036), vbox(0.5, 0.05, 0.95, sx * 4.3, 0.44, z, 0x6a5a3a), vbox(0.22, 0.14, 0.09, sx * 4.0, 0.1, z - 0.32, DARK), vbox(0.22, 0.14, 0.09, sx * 4.0, 0.1, z + 0.32, DARK), vbox(0.35, 0.1, 0.5, sx * 6.5, 0.55, z, WHITE));
-    }
     p.push(vbox(0.06, 1.2, 1.8, hx - 0.05, 2.0, 1.2, 0x6a5a3a), vbox(0.05, 1.08, 1.68, hx - 0.09, 2.0, 1.2, PAPER)); // Dienstplan
     for (let k = 0; k < 5; k++) p.push(vbox(0.04, 0.05, 1.4, hx - 0.12, 2.35 - k * 0.2, 1.2, k % 2 ? 0x6a8e3a : DARK));
-    for (const z of [-3.9, -2.9]) p.push(vbox(0.5, 0.12, 0.7, hx - 0.3, 0.9, z, WHITE), vbox(0.05, 0.3, 0.05, hx - 0.15, 1.05, z, STEEL), vbox(0.04, 0.6, 0.6, hx - 0.06, 1.55, z, 0xbfe4f0)); // Waschbecken, Spiegel
-    p.push(vbox(0.5, 0.5, 0.5, 2.2, 0.25, 4.7, 0x3a3226), vbox(0.45, 0.45, 0.45, 2.1, 0.25, 4.2, 0x5a4a32), vbox(0.3, 0.12, 0.3, 2.0, 0.56, 4.7, 0x8a8e94)); // Hocker mit Helm
     p.push(vbox(0.06, 0.8, 1.2, -hx + 0.08, 2.1, -1.0, WOOD), vbox(0.04, 0.68, 1.08, -hx + 0.12, 2.1, -1.0, 0xb9b48a)); // Kartenausschnitt
     pipes(p, -2.8); clock(p, -2.4); lamps(p);
   },
@@ -75,13 +67,6 @@ const ROOMS: Record<string, (p: Geo[]) => void> = {
   },
   hangar: (p) => {
     for (const sx of [-1, 1]) p.push(vbox(0.14, 0.02, 8.4, sx * 2.6, 0.12, 0.6, 0xe0b400)); // Bodenmarkierung
-    for (let k = 0; k < 3; k++) { const a = (k / 3) * Math.PI * 2, x = 4.4; p.push(rod(x, 2.35, -hz + 0.16, x + Math.sin(a) * 0.95, 2.35 + Math.cos(a) * 0.95, -hz + 0.16, 0.08, DARK, 6)); } // Propeller an der Wand
-    p.push(rod(4.4, 2.35, -hz + 0.1, 4.4, 2.35, -hz + 0.3, 0.2, STEEL, 10));
-    p.push(rod(-3.4, 0.9, -hz + 0.75, -2.2, 0.9, -hz + 0.75, 0.42, STEEL, 14), rod(-3.55, 0.9, -hz + 0.75, -3.4, 0.9, -hz + 0.75, 0.28, DARK, 12), vbox(1.1, 0.5, 0.7, -2.8, 0.28, -hz + 0.75, 0xc9a227)); // Triebwerk auf dem Bock
-    for (let k = 0; k < 3; k++) p.push(vcyl(0.28, 0.28, 0.85, 2.4 + k * 0.62, 0.1, -hz + 0.55, k === 1 ? 0xc9302c : 0x2a5a9a, 12)); // Fässer
-    shelf(p, -1, -0.2, 3.4, [0xc9302c, 0x2a5a9a, 0xe0a21f, STEEL]);
-    for (let k = 0; k < 9; k++) p.push(vbox(0.06, 0.05 + (k % 3) * 0.03, 0.55 - (k % 4) * 0.06, hx - 0.06, 2.4, -2.6 + k * 0.4, DARK)); // Werkzeugwand
-    p.push(vbox(0.05, 1.0, 4.0, hx - 0.02, 2.35, -1.0, 0x9a7a4a));
     clock(p, -5.6); lamps(p);
   },
 };

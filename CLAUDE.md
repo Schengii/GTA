@@ -129,6 +129,7 @@ Alles läuft in `src/main.ts`: Es baut Renderer, Szene und Eingabe auf, hält de
 - **Einrichtung aus Blender** – `world/furnishing.ts`, `scripts/blender/einrichtung.py`
 - **Ladeneinrichtung aus Blender** – `world/furnishing.ts`, `world/armsRack.ts`, `scripts/blender/laden.py`
 - **Diensträume aus Blender** – `world/furnishing.ts`, `scripts/blender/wachen.py`
+- **Übrige Räume aus Blender** – `world/furnishing.ts`, `scripts/blender/raeume.py`
 - **Innenraum-Details** – `world/interiorDetails.ts`
 - **Bodenbeschriftung**
 - **Boden und Bäume** – `world/treeLook.ts`
