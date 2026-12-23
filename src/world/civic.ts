@@ -423,7 +423,7 @@ export function addFuelStation(data: ChunkData, cx: number, cz: number, size: nu
     const px = cx + sx * 6, x = Math.abs(px - kx) < 2.4 && sz < 0 ? kx + (sx > 0 ? 1 : -1) * 2.6 : px;
     P(c, x, H, pz + sz * 3.4, 0.5, 4.6, 0.5, 0xd8d8d8); data.colliders.push({ x, z: pz + sz * 3.4, r: 0.4, h: 4.6 });
   }
-  special(data, { model: 'Tankdach', x: cx, y: H, z: pz, ry: 0, color: 0xffffff }, () => {
+  special(data, { model: 'Zapfdach', x: cx, y: H, z: pz, ry: 0, color: 0xffffff }, () => {
   P(c, cx, roofY, pz, 14, 0.5, 9.5, 0xe07b1a);
   T(c, cx, roofY - 0.2, pz, 14.2, 0.3, 9.7, 0xf2f2f2);
   T(c, cx, roofY + 0.18, pz, 14.25, 0.12, 9.75, 0xc8161d); // roter Zierstreifen an der Dachblende

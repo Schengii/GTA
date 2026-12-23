@@ -2,7 +2,10 @@
 import * as THREE from 'three';
 import { FarObjects, type FarPart, type FarSky } from '../render/farObject';
 import { extrudeY, extrudeZ, merge, rod, vbox, vcyl, type Geo } from '../render/vcGeo';
+import { loadModels } from '../vehicles/carData';
 import type { Collider } from './city';
+import { modelKit } from './modelKit';
+import shipsUrl from './ships.bin?url';
 import { makeRng } from './rng';
 import { REST_LIGHTS, REST_WALLS } from './restStop';
 import { SEA_LEVEL, restY } from './terrain';
@@ -90,6 +93,7 @@ function freighter(): Geo {
   p.push(vbox(15, 15, 8, 0, 16.4, -44, WHITE), vbox(18.4, 2.6, 5, 0, 25, -43, WHITE), vbox(18.5, 1.1, 5.1, 0, 25.3, -43, 0x1f2c36), vcyl(1.5, 1.8, 7, 0, 21, -52, 0xc2482c, 10), vbox(6, 13, 6, 0, 15, -52, WHITE));
   for (let k = 0; k < 4; k++) p.push(vbox(13, 0.8, 0.1, 0, 12 + k * 3, -39.95, 0x1f2c36));
   p.push(rod(0, 26, -43, 0, 33, -43, 0.2, WHITE), rod(0, 8.9, 50, 0, 17, 50, 0.25, WHITE));
+  for (const z of [-20.5, 5.5]) p.push(rod(-8, 8.9, z, -8, 23.4, z, 0.9, 0xe0ac2a, 6), rod(-8, 22.8, z, -8, 24.6, z + 21, 0.4, 0xe0ac2a, 4)); // Ladekräne
   return merge(p);
 }
 function sailboat(hull: number): Geo {
@@ -123,7 +127,10 @@ function restGlow(): Geo {
   return g;
 }
 
-interface Ship { lane: Lane; a: number; part: FarPart; lights: THREE.MeshBasicMaterial; cols: Collider[] }
+/** Feine Modelle (`scripts/blender/schiffe.py`) und der Abstand (m), ab dem sie die einfachen Rümpfe ersetzen. */
+const FINE = { frachter: ['Containerfrachter', 420], segler: ['Segelyacht', 170], kutter: ['Fischkutter', 190] } as const;
+const SAILS = [0xf0eee6, 0x2f5f8a, 0xa8382c];
+interface Ship { lane: Lane; a: number; part: FarPart; lights: THREE.MeshBasicMaterial; cols: Collider[]; simple: THREE.Mesh; fine: THREE.Mesh | null }
 export interface UmlandSky extends FarSky { night: number }
 
 export class Umland {
@@ -132,6 +139,8 @@ export class Umland {
   private rocks: { part: FarPart; mesh: THREE.Mesh; r: number; near: Geo; far: Geo }[] = [];
   private buoys: THREE.InstancedMesh;
   private lamps: THREE.InstancedMesh<THREE.BufferGeometry, THREE.MeshBasicMaterial>;
+  /** Feine Schiffe und Tonnen geladen; ohne Datei bleiben die einfachen. */
+  readonly ready: Promise<void>;
   private clock = 0;
   private glow: THREE.Mesh<THREE.BufferGeometry, THREE.MeshBasicMaterial>;
 
@@ -146,7 +155,8 @@ export class Umland {
     }
     LANES.forEach((lane, k) => {
       const at = laneAt(lane, lane.at), big = lane.kind === 'frachter', fish = lane.kind === 'kutter', p = far.add(at.x, SEA_LEVEL, at.z, big ? 2300 : 900, 1);
-      p.root.add(new THREE.Mesh(big ? freighter() : fish ? cutter() : sailboat([0xf0eee6, 0x2f5f8a, 0xa8382c][k % 3]), solid(p)));
+      const simple = new THREE.Mesh(big ? freighter() : fish ? cutter() : sailboat(SAILS[k % 3]), solid(p));
+      p.root.add(simple);
       const lights = far.hazy(new THREE.MeshBasicMaterial({ vertexColors: true, fog: false }), p), W = 0xffe6b0, R = 0xff3020, GR = 0x30ff60;
       // Blick voraus (+z): Backbord (rot) liegt bei +x
       const geo = big ? [vbox(17, 0.7, 0.1, 0, 25.3, -40.4, W), ...[0, 1, 2].map((i) => vbox(11, 0.6, 0.1, 0, 12 + i * 3, -39.85, W)), ...[0, 1, 2].flatMap((i) => [-7.55, 7.55].map((x) => vbox(0.1, 0.7, 6, x, 12 + i * 3.4, -44, W))), vbox(1.6, 1.6, 1.6, 0, 33, -43, 0xffffff), vbox(1.6, 1.6, 1.6, 0, 17, 50, 0xffffff), vbox(0.5, 0.8, 0.8, 9.4, 24, -43, R), vbox(0.5, 0.8, 0.8, -9.4, 24, -43, GR)]
@@ -154,7 +164,7 @@ export class Umland {
       p.root.add(new THREE.Mesh(merge(geo), lights));
       const cols = Array.from({ length: big ? 8 : fish ? 3 : 1 }, (): Collider => ({ x: at.x, z: at.z, r: big ? 9 : fish ? 2.6 : 2.4, h: big ? 22 : 4, y: SEA_LEVEL - 2 }));
       colliders.push(...cols);
-      this.ships.push({ lane, a: lane.at, part: p, lights, cols });
+      this.ships.push({ lane, a: lane.at, part: p, lights, cols, simple, fine: null });
     });
     this.buoys = new THREE.InstancedMesh(buoyGeo(), new THREE.MeshLambertMaterial({ vertexColors: true }), BUOYS.length);
     this.lamps = new THREE.InstancedMesh(vcyl(0.26, 0.3, 0.5, 0, 2.6, 0, 0xffffff, 8), new THREE.MeshBasicMaterial(), BUOYS.length);
@@ -167,6 +177,13 @@ export class Umland {
     this.buoys.computeBoundingSphere(); this.lamps.computeBoundingSphere();
     this.glow = new THREE.Mesh(restGlow(), new THREE.MeshBasicMaterial({ vertexColors: true, transparent: true, blending: THREE.AdditiveBlending, depthWrite: false, side: THREE.DoubleSide, fog: false }));
     scene.add(this.buoys, this.lamps, this.glow);
+    this.ready = loadModels(shipsUrl).then(() => {
+      this.ships.forEach((s, k) => {
+        const m = s.fine = new THREE.Mesh(modelKit().put(FINE[s.lane.kind][0], 0, 0, 0, 0, SAILS[k % 3]).solid()!, s.simple.material);
+        m.visible = false; s.part.root.add(m);
+      });
+      this.buoys.geometry = modelKit().put('Fahrwassertonne', 0, 0, 0).solid()!;
+    }).catch(() => {});
   }
 
   /** Je Bild unmittelbar vor dem Zeichnen, mit der endgültigen Kameralage. */
@@ -182,6 +199,7 @@ export class Umland {
       s.cols.forEach((c, k) => { const d = n < 2 ? 0 : (k / (n - 1) - 0.5) * (s.lane.len - 2 * c.r); c.x = p.x + Math.sin(p.heading) * d; c.z = p.z + Math.cos(p.heading) * d; });
     }
     this.far.update(cam, sky, visible);
+    for (const s of this.ships) if (s.fine) { s.fine.visible = s.part.dist < FINE[s.lane.kind][1]; s.simple.visible = !s.fine.visible; }
     for (const k of this.rocks) {
       k.mesh.castShadow = k.part.dist < k.r + 110; // die Schattenkarte reicht nur rund 70 m
       k.mesh.geometry = k.part.dist > ROCK_FAR ? k.far : k.near;

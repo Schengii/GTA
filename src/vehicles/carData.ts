@@ -7,6 +7,7 @@ import animalsUrl from '../world/animals.bin?url';
 import natureUrl from '../world/nature.bin?url';
 import streetUrl from '../world/street.bin?url';
 import parkUrl from '../world/park.bin?url';
+import restUrl from '../world/rest.bin?url';
 import type { CarGeometries, PartMat } from './carBody';
 import { buildShell, type Piece } from './bodyShell';
 
@@ -94,7 +95,7 @@ async function fetchModels(u: string) {
 }
 
 export async function loadCars() {
-  (await Promise.all([url, serviceUrl, militaryUrl, animalsUrl, natureUrl, streetUrl, parkUrl].map(fetchModels))).forEach(setCarData);
+  (await Promise.all([url, serviceUrl, militaryUrl, animalsUrl, natureUrl, streetUrl, parkUrl, restUrl].map(fetchModels))).forEach(setCarData);
   buildAll();
 }
 

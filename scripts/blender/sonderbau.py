@@ -2136,7 +2136,7 @@ def _wagen(b, x, z):
 MODELS = {
     'Kirche': kirche, 'Schule': schule, 'Kindergarten': kindergarten, 'Bibliothek': bibliothek, 'Cafe': cafe, 'Fitness': fitness, 'Makler': makler, 'Bankhaus': bank, 'Hotel': hotel, 'Juwelier': juwelier,
     'Feuerwache': feuerwache, 'Rettungswache': rettungswache, 'Polizeiwache': polizei, 'Polizeipraesidium': praesidium, 'Krankenhaus': krankenhaus,
-    'Bueroturm-A': bueroturm_a, 'Bueroturm-B': bueroturm_b, 'FBI-Podium': fbi, 'FBI-Turm': fbi_turm, 'Zellenblock': zellenblock, 'Tankkiosk': tankkiosk, 'Tankdach': tankdach, 'Wachturm': wachturm, 'Pfoertnerhaus': pfoertner,
+    'Bueroturm-A': bueroturm_a, 'Bueroturm-B': bueroturm_b, 'FBI-Podium': fbi, 'FBI-Turm': fbi_turm, 'Zellenblock': zellenblock, 'Tankkiosk': tankkiosk, 'Zapfdach': tankdach, 'Wachturm': wachturm, 'Pfoertnerhaus': pfoertner,
     'Gartenhaus-A': garten_a, 'Gartenhaus-B': garten_b, 'Gartenhaus-C': garten_c, 'Schuppen': schuppen,
     **{f'Immobilie-{n}': (lambda h=h, s=s: immo_haus(h, s)) for n, (h, s) in IMMO.items()},
     **{f'Stockwerk-{s}': (lambda s=s: immo_stock(s)) for s in sorted({s for _, s in IMMO.values()})},
