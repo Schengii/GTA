@@ -1,4 +1,4 @@
-"""Modelliert Militärjeep, Radpanzer und Truppentransporter und schreibt src/vehicles/military.bin.
+"""Modelliert Militärjeep, Radpanzer und Truppentransporter (Luftfahrzeuge: `luftwaffe.py`) und schreibt src/vehicles/military.bin.
 
 Aufruf:  blender -b --factory-startup -P scripts/blender/militaer.py
 Farben sind Faktoren auf die Lackfarbe (Weiß = Tarnlack). Nase +z, Boden bei y = 0. Maße, Achsen und Lampen stehen auch in
@@ -14,6 +14,7 @@ HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, HERE)
 from autos import TAU, clamp, curve, export, lerp, make, prism, scene  # noqa: E402
 from karosserie import Body, Teile  # noqa: E402
+from luftwaffe import luft  # noqa: E402
 
 PAINT, SHADE, DARK, BLACK, STEEL, GLASS, SEAT, WOOD, CANVAS = 0xffffff, 0xd6d6cc, 0x4a4a46, 0x262624, 0xa0a09a, 0x1a2630, 0x5a5844, 0x9a7a4a, 0xc4c2a8
 META = {'plates': [], 'seat': [0, 0, 0, 0], 'sign': False, 'style': ''}
@@ -498,7 +499,7 @@ def truck():
 def main():
     sc = scene()
     models = {}
-    for name, (meta, skins) in {'Mil-jeep': jeep(), 'Mil-apc': apc(), 'Mil-truck': truck()}.items():
+    for name, (meta, skins) in {'Mil-jeep': jeep(), 'Mil-apc': apc(), 'Mil-truck': truck(), **luft()}.items():
         models[name] = (meta, {mat: make(sc, f'{name}_{mat}', skin) for mat, skin in skins.items()})
     size = export(models, os.path.normpath(os.path.join(HERE, '..', '..', 'src', 'vehicles', 'military.bin')))
     print('MIL', size, {n: sum(len(p.vertices) - 2 for o in objs.values() for p in o.data.polygons) for n, (_, objs) in models.items()})

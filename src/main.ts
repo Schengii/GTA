@@ -570,7 +570,7 @@ const airTrafficReady = retryLoad(() => import('./traffic/airTraffic')).then((m)
 /** Flugfähige Maschinen am Flughafen (Einsteigen mit F in der Nähe). */
 const aircraft: Aircraft[] = FLYABLES.map((f) => new Aircraft(f.kind, f.name, { x: f.x, z: f.z, y: airportY() + 0.1, heading: f.heading }, f.color, { jet: f.jet, variant: f.variant, scale: f.scale, speed: f.speed }))
   .concat(FIELD_FLYABLES.map((f) => new Aircraft(f.kind, f.name, { x: f.x, z: f.z, y: fieldY() + 0.1, heading: f.heading }, f.color, { jet: f.jet, variant: f.variant, scale: f.scale })))
-  .concat(BASE_FLYABLES.map((f) => Object.assign(new Aircraft(f.kind, f.name, { x: f.x, z: f.z, y: baseY() + 0.1, heading: f.heading }, f.color, { jet: f.jet, scale: f.scale, speed: f.speed, military: true }), { armor: 3 })));
+  .concat(BASE_FLYABLES.map((f) => Object.assign(new Aircraft(f.kind, f.name, { x: f.x, z: f.z, y: baseY() + 0.1, heading: f.heading }, f.color, { jet: f.jet, scale: f.scale, speed: f.speed, military: true, attack: f.attack }), { armor: 3 })));
 for (const a of aircraft) scene.add(a.group);
 /** Eigene Flugzeuge und Boote (gameplay/flightWiring.ts, Hangar-Service siehe fleet.ts). */
 const fleetMgr = createFleet(scene, vehicles, aircraft, groundHeight);

@@ -94,6 +94,15 @@ class Skin:
             ids.reverse()
         self.faces.append(ids)
 
+    def moved(self, build, f):
+        """Baut Teile mit build() und verschiebt nur deren Punkte mit f(x, y, z). Der Punktspeicher wird davor und danach
+        geleert, sonst fielen zwei an derselben Stelle gebaute Teile (links, rechts) zusammen."""
+        self.ids = {}
+        start = len(self.verts)
+        build()
+        self.verts[start:] = [f(*p) for p in self.verts[start:]]
+        self.ids = {}
+
     def grid(self, rows, out):
         """rows: Punktreihen gleicher Länge; out: Richtung oder Funktion(Punkt)."""
         for j in range(1, len(rows)):
@@ -992,7 +1001,7 @@ def propeller(on, z, r, spinner=0.3):
     for k in range(3):
         a = k / 3 * TAU
         d, n = (-math.sin(a), math.cos(a)), (math.cos(a), math.sin(a))
-        half = [(0.16, 0.05), (0.45, 0.11), (r * 0.8, 0.1), (r, 0.03)]
+        half = [(0.16, 0.05), (0.42, 0.12), (r * 0.8, 0.11), (r, 0.03)]
         for side in (-1, 1):
             rows = [[(d[0] * t + n[0] * w * u, d[1] * t + n[1] * w * u, side * 0.02 * (1 - u * u) + 0.03 * u) for u in (-1, 0, 1)] for t, w in half]
             blades.grid(rows, (0, 0, side))
@@ -1016,12 +1025,7 @@ def main_gear(on, x, z, y_top, pants=False):
         plane_wheel(on, sx * x, 0.35, z, 0.35, 0.26)
         if pants:
             rows = [(z - 0.7, 0.02, 0.46, 0.52), (z - 0.25, 0.17, 0.3, 0.72), (z + 0.25, 0.18, 0.3, 0.7), (z + 0.5, 0.05, 0.4, 0.55)]
-            start = len(on('paint').verts)
-            hull(on('paint'), rows, 12, 0.8)
-            skin = on('paint')
-            for i in range(start, len(skin.verts)):
-                vx, vy, vz = skin.verts[i]
-                skin.verts[i] = (vx + sx * x, vy, vz)
+            on('paint').moved(lambda: hull(on('paint'), rows, 12, 0.8), lambda vx, vy, vz: (vx + sx * x, vy, vz))
 
 
 def cessna():
@@ -1052,7 +1056,7 @@ def cessna():
     tail_group(on, 2.9, 1.62, -6.0, 2.0)
     nose_gear(on, 4.3, 0.75, True)
     main_gear(on, 1.35, -0.1, 0.75, True)
-    propeller(on, 6.2, 1.45)
+    propeller(on, 6.2, 1.12)
     return skins
 
 
@@ -1084,7 +1088,7 @@ def sport():
     tail_group(on, 2.8, 1.55, -5.9, 2.0)
     nose_gear(on, 4.4, 0.8)
     main_gear(on, 1.55, -0.2, 0.75)
-    propeller(on, 6.2, 1.45)
+    propeller(on, 6.2, 1.12)
     return skins
 
 
@@ -1117,7 +1121,7 @@ def biplane():
     main_gear(on, 1.2, 2.3, 0.75, True)
     on(FMETAL).tube([(0, 0.14, -5.9), (0, 1.1, -5.6)], 0.04, seg=6)  # Heckrad
     plane_wheel(on, 0, 0.14, -5.9, 0.14, 0.1)
-    propeller(on, 5.5, 1.5, 0.24)
+    propeller(on, 5.5, 1.12, 0.24)
     return skins
 
 
@@ -1146,7 +1150,7 @@ def ultralight():
     tail_group(on, 2.4, 1.55, -5.6, 1.7, 1.2)
     nose_gear(on, 3.3, 0.75)
     main_gear(on, 1.3, -0.2, 0.75)
-    propeller(on, 4.65, 1.25, 0.2)
+    propeller(on, 4.65, 1.1, 0.2)
     return skins
 
 
@@ -1177,13 +1181,13 @@ def jetliner():
         wing(on(FGREY), sx, [(0.6, 0.72, 2.0, 3.6, 0.3), (3.3, 0.82, 0.35, 2.3, 0.2), (8.4, 1.05, -2.45, 1.0, 0.07)])
         on('paint').face([(sx * 8.4, 1.05, -2.5), (sx * 8.62, 2.1, -3.45), (sx * 8.62, 2.1, -3.85), (sx * 8.4, 1.05, -3.45)], (sx, 0, 0))
         on('paint').face([(sx * 8.4, 1.05, -2.5), (sx * 8.62, 2.1, -3.45), (sx * 8.62, 2.1, -3.85), (sx * 8.4, 1.05, -3.45)], (-sx, 0, 0))
-        ex, ey = sx * 3.0, 0.42
-        on(FMETAL).tube([(ex, ey, -0.9), (ex, ey, 0.0), (ex, ey, 1.4), (ex, ey, 1.95)], lambda s: 0.26 if s == 0 else 0.46 if s < 0.5 else 0.54 if s < 0.9 else 0.5, seg=18, caps=False)
-        on('paint').tube([(ex, ey, 1.86), (ex, ey, 2.0)], 0.515, seg=18, caps=False)
-        on(FDARK).ellipsoid((ex, ey, 1.75), (0.44, 0.44, 0.12), 18, 4)
+        ex, ey = sx * 3.0, 0.52
+        on(FMETAL).tube([(ex, ey, -0.9), (ex, ey, 0.0), (ex, ey, 1.4), (ex, ey, 1.95)], lambda s: 0.24 if s == 0 else 0.4 if s < 0.5 else 0.46 if s < 0.9 else 0.43, seg=18, caps=False)
+        on('paint').tube([(ex, ey, 1.86), (ex, ey, 2.0)], 0.445, seg=18, caps=False)
+        on(FDARK).ellipsoid((ex, ey, 1.75), (0.38, 0.38, 0.12), 18, 4)
         on(FMETAL).ellipsoid((ex, ey, 1.85), (0.13, 0.13, 0.24), 10, 6)
-        on(FDARK).tube([(ex, ey, -1.25), (ex, ey, -0.9)], lambda s: 0.16 + 0.12 * s, seg=14)
-        on(FGREY).rbox((0.14, 0.4, 1.8), (ex, ey + 0.52, 0.2), 0.06)
+        on(FDARK).tube([(ex, ey, -1.25), (ex, ey, -0.9)], lambda s: 0.14 + 0.11 * s, seg=14)
+        on(FGREY).rbox((0.14, 0.4, 1.8), (ex, ey + 0.42, 0.2), 0.06)
     positions(on, 8.45, 1.05, -2.9)
     tail_group(on, 3.1, 1.6, -5.8, 2.6, 1.6)
     nose_gear(on, 5.0, 0.6)

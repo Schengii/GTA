@@ -18,13 +18,13 @@ export function buildPlane(color: number, jet: boolean, s: number, military = fa
 }
 
 /** Hubschrauber (Modell wird nachgeladen), Nase nach +z; userData.rotor und userData.tail sind die Rotoren. */
-export function buildHeli(color: number, military = false) {
+export function buildHeli(color: number, military = false, attack = false) {
   const g = new THREE.Group();
   withAircraftModels((m) => {
-    const model = m.heliModel(color, military ? 0x2e3a24 : 0x2a3a5a, military ? 0x3e4a30 : undefined);
+    const model = m.heliModel(color, military ? 0x2e3a24 : 0x2a3a5a, military ? 0x3e4a30 : undefined, attack);
     g.add(model.group);
     g.userData.rotor = model.rotor; g.userData.tail = model.tail;
-    if (military) g.add(m.militaryStores('heli'));
+    if (military && !attack) g.add(m.militaryStores('heli')); // der Kampfhubschrauber trägt sie im Modell;
   });
   return g;
 }
@@ -71,9 +71,9 @@ export class Aircraft {
   }
   private rotorSpin = 0;
 
-  constructor(readonly kind: AircraftKind, readonly name: string, readonly home: { x: number; z: number; y: number; heading: number }, color: number, opts: { jet?: boolean; scale?: number; speed?: number; military?: boolean; variant?: PlaneVariant } = {}) {
+  constructor(readonly kind: AircraftKind, readonly name: string, readonly home: { x: number; z: number; y: number; heading: number }, color: number, opts: { jet?: boolean; scale?: number; speed?: number; military?: boolean; attack?: boolean; variant?: PlaneVariant } = {}) {
     this.speedMul = opts.speed ?? 1;
-    this.group = kind === 'plane' ? buildPlane(color, opts.jet ?? false, opts.scale ?? 1, opts.military, opts.variant) : buildHeli(color, opts.military);
+    this.group = kind === 'plane' ? buildPlane(color, opts.jet ?? false, opts.scale ?? 1, opts.military, opts.variant) : buildHeli(color, opts.military, opts.attack);
     this.x = home.x; this.y = home.y; this.z = home.z; this.heading = home.heading;
     this.sync();
   }
