@@ -1,18 +1,22 @@
 import * as THREE from 'three';
-import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 import { createHuman, type Human } from '../npc/human';
+import { gear } from './emsGear';
 
 /**
- * Sanitäter mit Trage: Hecktüren öffnen, Trage herausziehen, gemeinsam zum Verletzten schieben, daneben abstellen,
- * kniend versorgen (einer drückt im Takt), Trage absenken, Verletzten hinüberheben, Trage hochfahren, zurück zum Heck
- * schieben und einladen; die Sanitäter steigen ein, die Türen schließen. Rein bis auf Three.js-Objekte (testbar ohne DOM).
+ * Sanitäter mit Trage: aussteigen, Hecktüren öffnen, Trage herausziehen, gemeinsam zum Opfer fahren (vorn zieht einer, hinten schiebt
+ * einer), daneben abstellen, kniend versorgen (Herzdruckmassage) oder zudecken, Trage absenken, Opfer hinüberheben, Trage hochfahren,
+ * zurück und einladen. Hat der Wagen noch Platz und liegt noch jemand da (`CrewOpts.more`), kommt das Opfer auf einen Liegeplatz
+ * (`stow`) und die Trage rollt wieder hinaus. Zum Schluss steigen beide ein, die Türen schließen. Ohne DOM testbar.
  */
-export type CrewPhase = 'doors' | 'out' | 'approach' | 'turn' | 'treat' | 'lower' | 'lift' | 'raise' | 'back' | 'align' | 'load' | 'board' | 'done';
+export type CrewPhase = 'doors' | 'out' | 'approach' | 'turn' | 'treat' | 'lower' | 'lift' | 'raise' | 'back' | 'align' | 'load' | 'stow' | 'board' | 'done';
 
-/** Fahrzeug aus Sicht der Besatzung. */
-export interface CrewVehicle { x: number; z: number; heading: number; group: THREE.Object3D; spec: { length: number; width: number } }
-/** Verletzter: liegt (fall(1)), Füße bei (x, z), Kopf in Richtung -z der Gruppe. */
-export interface CrewPatient { h: Human; x: number; z: number }
+/** Fahrzeug aus Sicht der Besatzung: Rettungswagen oder Rettungshubschrauber; weitere Liegeplätze hat nur der Rettungswagen. */
+export interface CrewVehicle {
+  x: number; z: number; heading: number; group: THREE.Object3D; spec: { length: number; width: number };
+  setGate?(k: number): void; readonly gateSpec?: { x: number; y0: number; y1: number }; readonly racks?: readonly [number, number, number][];
+}
+/** Opfer: liegt (fall(1)), Füße bei (x, z), Kopf in Richtung -z der Gruppe. Tote (`dead`) werden zugedeckt statt versorgt. */
+export interface CrewPatient { h: Human; x: number; z: number; dead?: boolean }
 /** Hindernis (Wrack, Rettungswagen) als gedrehtes Rechteck: Mitte, Richtung, halbe Länge und Breite. */
 export interface CrewBox { x: number; z: number; heading: number; hl: number; hw: number }
 
@@ -55,71 +59,31 @@ export function detour(a: { x: number; z: number }, b: { x: number; z: number },
 }
 
 export const STRETCHER_LEN = 2.0, STRETCHER_W = 0.62;
-/** Höhe der Liegefläche abgesenkt bzw. hochgefahren. */
-export const LOW_Y = 0.36, HIGH_Y = 0.86;
-export const PUSH_SPEED = 1.5, TREAT_TIME = 6;
+/** Höhe der Liegefläche abgesenkt bzw. hochgefahren (hoch: Auflage im Wagen, die Beine klappen beim Einladen ein). */
+export const LOW_Y = 0.36, HIGH_Y = 0.96;
+/** Tempo mit leerer und beladener Trage (m/s), Drehen der Trage (rad/s). */
+export const PUSH_SPEED = 2.8, LOADED_SPEED = 2.1, STRETCHER_TURN = 1.6;
+export const TREAT_TIME = 6;
+/** Sekunden, in denen die Sanitäter einen Toten zudecken (statt `TREAT_TIME`). */
+export const COVER_TIME = 1.9;
 /** Höchste Drehgeschwindigkeit der Sanitäter (rad/s), damit sie sich nicht ruckartig umdrehen. */
 export const CREW_TURN = 5;
-/** Anlauf und Bremsen der Sanitäter beim Gehen (m/s²) und Tempo beim Aus- und Einsteigen (m/s). */
-export const WALK_ACCEL = 3.5, WALK_DECEL = 3, EMBARK_SPEED = 2.4;
-const BODY_LEN = 1.85;
+/** Anlauf und Bremsen der Sanitäter beim Gehen (m/s²) und Tempo ohne Trage (m/s). */
+export const WALK_ACCEL = 5, WALK_DECEL = 4, EMBARK_SPEED = 3;
+export const BODY_LEN = 1.85;
+/** Griffe der Trage ab Mitte, Abstand der Trage neben dem Liegenden, Abstand der knienden Sanitäter. */
+export const HANDLE = 1.18;
+const BESIDE = 0.85, KNEEL = 0.46;
+/** Mitte der eingeladenen Trage ab Heckende: vorderer und hinterer Stellplatz im Wagen. */
+export const SLOTS = [1.42, 3.95] as const;
 
-const mats = {
-  frame: new THREE.MeshLambertMaterial({ color: 0xb8bec6 }),
-  pad: new THREE.MeshLambertMaterial({ color: 0xd8401c }),
-  pillow: new THREE.MeshLambertMaterial({ color: 0xf2f2f2 }),
-  wheel: new THREE.MeshLambertMaterial({ color: 0x1a1a1a }),
-  door: new THREE.MeshLambertMaterial({ color: 0xf0f0ee }),
-  glass: new THREE.MeshLambertMaterial({ color: 0x223040 }),
-  stripe: new THREE.MeshLambertMaterial({ color: 0xd8261c }),
-  hearseDoor: new THREE.MeshLambertMaterial({ color: 0x141518 }),
-  hearseGlass: new THREE.MeshLambertMaterial({ color: 0x3a3f46 }),
-  sheet: new THREE.MeshLambertMaterial({ color: 0xd6d4cc }),
-  pall: new THREE.MeshLambertMaterial({ color: 0x2a2c33 }),
-};
-const geo = {
-  pad: new THREE.BoxGeometry(STRETCHER_W - 0.04, 0.1, STRETCHER_LEN - 0.1),
-  pillow: new THREE.BoxGeometry(STRETCHER_W - 0.12, 0.08, 0.32),
-  rail: new THREE.BoxGeometry(0.04, 0.04, STRETCHER_LEN),
-  bar: new THREE.BoxGeometry(STRETCHER_W + 0.1, 0.035, 0.035),
-  leg: new THREE.BoxGeometry(0.035, 1, 0.035),
-  wheel: new THREE.CylinderGeometry(0.06, 0.06, 0.04, 10).rotateZ(Math.PI / 2),
-  door: new THREE.BoxGeometry(1, 1, 1),
-  sheet: new THREE.BoxGeometry(0.82, 0.34, BODY_LEN + 0.16),
-};
-
-/** Gestell, Beine und Rollen als je ein Mesh (ein Draw-Call statt vier). Die Beine sind um y = 0 gebaut, `scale.y` streckt alle gemeinsam. */
-const at = (g: THREE.BufferGeometry, x: number, y: number, z: number) => g.clone().translate(x, y, z);
-const CORNERS = [[-1, -1], [-1, 1], [1, -1], [1, 1]] as const;
-const merged = {
-  frame: mergeGeometries([
-    ...[-1, 1].map((sx) => at(geo.rail, sx * (STRETCHER_W / 2), 0.02, 0)),
-    ...[-1, 1].map((sz) => at(geo.bar, 0, 0.02, sz * (STRETCHER_LEN / 2 + 0.06))),
-  ]),
-  legs: mergeGeometries(CORNERS.map(([sx, sz]) => at(geo.leg, sx * 0.24, 0, sz * 0.7))),
-  wheels: mergeGeometries(CORNERS.map(([sx, sz]) => at(geo.wheel, sx * 0.24, 0.06, sz * 0.7))),
-};
-
-/**
- * Besatzung: Sanitäter (Standard) oder Bestatter (`hearse`: dunkle Anzüge, schwarze Hecktüren ohne Streifen,
- * Matratze dunkel, keine Behandlung; der Tote wird vor dem Umheben mit einem Tuch bedeckt).
- */
-export interface CrewOpts { hearse?: boolean }
-const UNDERTAKER = { shirt: 0x22242a, pants: 0x1c1d22, skin: 0xe0b48c, scale: 1.04, top: 3 as const, accent: 0xe8e8e8, hair: 0x3a3a3a, hairStyle: 1 as const, shoes: 0x111111 };
-/** Sekunden, in denen die Bestatter den Toten zudecken (statt `TREAT_TIME`). */
-export const COVER_TIME = 2.5;
-
-/** Trage: Liegefläche (`top`) mit Matratze, Kopfkissen am Kopfende (+z), Griffstangen an beiden Enden; Beine mit Rollen. */
-export function buildStretcher(dark = false): THREE.Group & { userData: { setLift(k: number): void; top: THREE.Group } } {
+/** Trage aus Blender: Liegefläche (`top`), Kopfende +z, Beine (`setLift` streckt sie) und Rollen. */
+export function buildStretcher(): THREE.Group & { userData: { setLift(k: number): void; top: THREE.Group } } {
   const g = new THREE.Group() as THREE.Group & { userData: { setLift(k: number): void; top: THREE.Group } };
   g.name = 'stretcher';
-  const top = new THREE.Group();
-  const pad = new THREE.Mesh(geo.pad, dark ? mats.pall : mats.pad); pad.position.y = 0.05;
-  const pillow = new THREE.Mesh(geo.pillow, mats.pillow); pillow.position.set(0, 0.13, STRETCHER_LEN / 2 - 0.28);
-  top.add(pad, pillow);
-  top.add(new THREE.Mesh(merged.frame, mats.frame));
-  const legs = new THREE.Mesh(merged.legs, mats.frame);
-  g.add(top, legs, new THREE.Mesh(merged.wheels, mats.wheel));
+  const top = new THREE.Group(), legs = gear('Rolltrage-Beine');
+  top.add(gear('Rolltrage'));
+  g.add(top, legs, gear('Rolltrage-Rollen'));
   g.userData = {
     top,
     setLift(k: number) {
@@ -132,182 +96,218 @@ export function buildStretcher(dark = false): THREE.Group & { userData: { setLif
   return g;
 }
 
+/** Kleidung der Rettungskräfte: Sanitäter k. */
+export const medicLook = (k: number) => ({ shirt: 0xe0401c, pants: 0x222833, skin: k ? 0xc49068 : 0xe0b48c, scale: 1.08, top: 6 as const, accent: 0xd8e2e2, ...(k ? { hairStyle: 2 as const, hair: 0x2a1c12 } : {}) });
+
 const ease = (t: number) => { const u = Math.max(0, Math.min(1, t)); return u * u * (3 - 2 * u); };
 const angDiff = (a: number, b: number) => Math.atan2(Math.sin(a - b), Math.cos(a - b));
+const toward = (a: number, b: number, step: number) => a + Math.sign(b - a) * Math.min(Math.abs(b - a), step);
+
+/** Gemeinsames Heck mehrerer Trupps an einem Wagen: Türstellung, wer gerade ein- oder auslädt, belegte Liege- und Stellplätze. */
+export class Bay {
+  private open = [0, 0];
+  private holder: number | null = null;
+  racks = 0; parked = 0;
+  constructor(private v: CrewVehicle, readonly teams = 1) {}
+  door(team: number, k: number) { this.open[team] = k; this.v.setGate?.(ease(Math.max(...this.open))); }
+  take(team: number) { if (this.holder !== null && this.holder !== team) return false; this.holder = team; return true; }
+  free(team: number) { if (this.holder === team) this.holder = null; }
+}
+
+export interface CrewOpts {
+  /** Nächstes Opfer, das dieser Trupp noch mitnimmt (gefragt, sobald er mit dem vorigen am Heck steht). */
+  more?: () => CrewPatient | null;
+  /** Zwei Trupps an einem Wagen (Großraum-Rettungswagen): gemeinsames Heck, eigene Nummer. */
+  bay?: Bay; team?: 0 | 1;
+}
+interface Stance { grip: number; mode: number; aid: number; crouch: number }
 
 export class StretcherCrew {
   phase: CrewPhase = 'doors';
   readonly medics: [Human, Human];
   readonly stretcher: ReturnType<typeof buildStretcher>;
+  /** Schon eingeladene Opfer. */
+  readonly loaded: CrewPatient[] = [];
   private t = 0;
   private lift = 1;
-  /** Mitte und Richtung (Kopfende) der Trage. */
-  private sx: number; private sz: number; private sh: number;
-  private doors: THREE.Group[] = [];
-  private sheet: THREE.Mesh | null = null;
+  /** 0 = Rollen auf der Straße, 1 = Trage steht mit eingeklappten Beinen auf dem Wagenboden. */
+  private inside = 1;
+  /** Mitte und Richtung (Kopfende) der Trage, Fahrtrichtung (1 = Kopfende voran) und Tempo. */
+  private sx = 0; private sz = 0; private sh = 0; private dir = -1; private speed = 0;
   private carried = false;
   private wob = 0;
-  /** Aktuelles Gehtempo je Sanitäter (m/s) und Zwischenziel (0 = Ecke am Wagen, 1 = Endpunkt) beim Aus- und Einsteigen. */
+  /** Haltung, Gehtempo (m/s) und Zwischenziel je Sanitäter. */
+  private stance: [Stance, Stance] = [{ grip: 0, mode: 1, aid: 0, crouch: 0 }, { grip: 0, mode: 1, aid: 0, crouch: 0 }];
   private pace: [number, number] = [0, 0];
   private stage: [number, number] = [0, 0];
   private emerged = false;
-  /** Zwischenpunkte des aktuellen Wegs (um Wrack und Wagen herum). */
   private route: { x: number; z: number }[] = [];
   private routeFor = '';
-  /** Lage des Verletzten, einmal festgehalten (beim Hinüberheben dreht sich die Figur, die Kniepunkte sollen dabei stehen bleiben). */
+  private next: CrewPatient | null = null;
+  private readonly bay: Bay;
+  private readonly team: number;
+  private bag: THREE.Mesh;
+  /** Decke mit Gurten bzw. Tuch je Opfer: hängt an der Figur. */
+  private covers = new Map<CrewPatient, THREE.Mesh>();
   private axis: ReturnType<StretcherCrew['computeAxis']> | null = null;
+  private slot: number;
 
   constructor(private scene: THREE.Scene, private v: CrewVehicle, private patient: CrewPatient | null, private ground: (x: number, z: number) => number, private obstacles: () => readonly CrewBox[] = () => [], private away?: { x: number; z: number }, private opts: CrewOpts = {}) {
-    const look = opts.hearse ? UNDERTAKER : { shirt: 0xe0401c, pants: 0x222833, skin: 0xe0b48c, scale: 1.08, top: 6 as const, accent: 0xd8e2e2 };
-    this.medics = [createHuman(look), createHuman({ ...look, skin: 0xc49068, hairStyle: 2, hair: 0x2a1c12 })];
-    this.stretcher = buildStretcher(opts.hearse);
-    if (opts.hearse && patient) { // Tuch über dem Toten, erscheint beim Zudecken
-      this.sheet = new THREE.Mesh(geo.sheet, mats.sheet); this.sheet.visible = false; scene.add(this.sheet);
-    }
-    // Trage steht anfangs im Wagen (unsichtbar), Kopfende zur Fahrerkabine
-    const f = this.fwd();
-    this.sx = v.x - f.x * (v.spec.length / 2 - 1.3); this.sz = v.z - f.z * (v.spec.length / 2 - 1.3); this.sh = v.heading;
+    this.bay = opts.bay ?? new Bay(v); this.team = opts.team ?? 0; this.slot = this.team;
+    this.medics = [createHuman(medicLook(0)), createHuman(medicLook(1))];
+    this.stretcher = buildStretcher();
     this.stretcher.visible = false;
     scene.add(this.stretcher);
     for (const m of this.medics) { m.group.visible = false; scene.add(m.group); }
-    this.addDoors();
+    this.bag = gear('Sanitaetsrucksack');
+    this.wearBag();
+    this.sh = v.heading; this.slide(SLOTS[this.slot]);
+  }
+
+  /** Der Trupp ist beim Opfer (oder auf den letzten Metern): Ersthelfer machen Platz. */
+  get reached() { return this.phase === 'approach' ? !!this.patient && Math.hypot(this.sx - this.patient.x, this.sz - this.patient.z) < 4 : this.phase !== 'doors' && this.phase !== 'out'; }
+  /** Opfer, um das sich der Trupp gerade kümmert. */
+  get current() { return this.patient; }
+  private fwd() { return { x: Math.sin(this.v.heading), z: Math.cos(this.v.heading) }; }
+  /** Punkt am Heck: `d` Meter hinter dem Heckende, `lat` Meter nach links. */
+  private rear(d: number, lat = 0) { const f = this.fwd(), l = this.v.spec.length / 2 + d; return { x: this.v.x - f.x * l + f.z * lat, z: this.v.z - f.z * l - f.x * lat }; }
+  /** Kabinentür des Sanitäters k (0 links, 1 rechts), knapp hinter der Front. */
+  private cabDoor(k: number) {
+    const side = k === 0 ? 1 : -1, p = this.rear(1.7 - this.v.spec.length, side * (this.v.spec.width / 2 + 0.55));
+    return { ...p, face: this.v.heading + side * Math.PI / 2 }; // Blick nach außen
+  }
+  /** Ecke am Heck, um die man außen am Wagen entlang zum Heck geht. */
+  private rearCorner(k: number) { return this.rear(1.0, (k === 0 ? 1 : -1) * (this.v.spec.width / 2 + 0.65 + this.team * 0.5)); }
+  /** Standplatz am Heck, außerhalb der aufschwingenden Türen. */
+  private rearSpot(k: number) { return this.rear(1.35 + this.team * 1.2, (k === 0 ? 1 : -1) * (0.75 + this.team * 0.9)); }
+
+  // ---------------------------------------------------------------- Türen und Ausrüstung
+  private setDoors(k: number) {
+    const u = Math.max(0, Math.min(1, k));
+    this.bay.door(this.team, u);
+    if (this.inside === 1) this.stretcher.visible = u > 0; // steht im Wagen, durch die offenen Türen zu sehen
+  }
+  private wearBag() { const s = this.medics[1].group.getObjectByName('spine')!; this.bag.position.set(0, 0.02, -0.2); this.bag.rotation.set(0, Math.PI, 0); this.bag.scale.setScalar(0.85); s.add(this.bag); }
+  private dropBag(x: number, z: number, h: number) { this.bag.position.set(x, this.ground(x, z), z); this.bag.rotation.set(0, h, 0); this.bag.scale.setScalar(1); this.scene.add(this.bag); }
+  /** Decke oder Tuch von den Füßen her über das Opfer ziehen (0..1). */
+  private cover(p: CrewPatient, k: number) {
+    let m = this.covers.get(p);
+    if (k <= 0) return;
+    if (!m) { m = gear(p.dead ? 'Leichentuch' : 'Rolltrage-Gurte'); if (!p.dead) { m.rotation.y = Math.PI; m.position.y = -0.1; } p.h.group.add(m); this.covers.set(p, m); }
+    const s = Math.max(0.02, Math.min(1, k));
+    m.scale.z = s; m.position.z = p.dead ? 0.175 - 1.1 * s : 0.075 - s;
+  }
+
+  // ---------------------------------------------------------------- Trage
+  /** Trage auf der Längsachse des Wagens: Mitte `s` Meter vor dem Heckende (negativ: dahinter). Über der Heckkante klappen die Beine ein. */
+  private slide(s: number) {
+    const p = this.rear(-s);
+    this.sx = p.x; this.sz = p.z;
+    this.inside = ease((s + 1.0) / 1.5);
     this.place();
   }
-
-  private fwd() { return { x: Math.sin(this.v.heading), z: Math.cos(this.v.heading) }; }
-  /** Punkt hinter dem Heck (Abstand d vom Heckende). */
-  private rear(d: number) { const f = this.fwd(); return { x: this.v.x - f.x * (this.v.spec.length / 2 + d), z: this.v.z - f.z * (this.v.spec.length / 2 + d) }; }
-
-  /** Kabinentür des Sanitäters k (Sanitäter 0 auf der Seite +, 1 auf der Seite −, wie der Standplatz am Heck), knapp hinter der Front. */
-  private cabDoor(k: number) {
-    const f = this.fwd(), side = k === 0 ? 1 : -1, fw = this.v.spec.length / 2 - 1.7, lat = this.v.spec.width / 2 + 0.55;
-    return { x: this.v.x + f.x * fw + f.z * lat * side, z: this.v.z + f.z * fw - f.x * lat * side, face: this.v.heading + side * Math.PI / 2 }; // Blick nach außen
-  }
-  /** Ecke am Heck, um die man außen am Wagen entlang zum Heck geht (Sanitäter k, gleiche Seite wie seine Kabinentür). */
-  private rearCorner(k: number) {
-    const p = this.rear(1.0), f = this.fwd(), side = k === 0 ? 1 : -1, lat = this.v.spec.width / 2 + 0.65;
-    return { x: p.x + f.z * lat * side, z: p.z - f.x * lat * side };
-  }
-  /** Standplatz am geöffneten Heck (Sanitäter 0 links, 1 rechts). */
-  private rearSpot(k: number) {
-    const p = this.rear(0.5), f = this.fwd();
-    return { x: p.x + f.z * (k ? -0.9 : 0.9), z: p.z - f.x * (k ? -0.9 : 0.9) };
-  }
-
-  /** Zwei Flügeltüren am Heck, an den Außenkanten angeschlagen (öffnen nach außen). */
-  private addDoors() {
-    const w = this.v.spec.width;
-    for (const side of [-1, 1]) {
-      const pivot = new THREE.Group();
-      const dark = !!this.opts.hearse, hgt = dark ? 1.0 : 1.75; // Leichenwagen: niedrige Heckflügel unter der Fensterlinie
-      const leaf = new THREE.Mesh(geo.door, dark ? mats.hearseDoor : mats.door); leaf.scale.set(w * 0.47, hgt, 0.05); leaf.position.x = -side * w * 0.235;
-      const win = new THREE.Mesh(geo.door, dark ? mats.hearseGlass : mats.glass); win.scale.set(w * 0.3, dark ? 0.3 : 0.45, 0.06); win.position.set(-side * w * 0.235, dark ? 0.25 : 0.45, 0);
-      pivot.add(leaf, win);
-      if (!dark) { const st = new THREE.Mesh(geo.door, mats.stripe); st.scale.set(w * 0.47, 0.12, 0.06); st.position.set(-side * w * 0.235, -0.25, 0); pivot.add(st); }
-      pivot.position.set(side * w * 0.47, dark ? 0.95 : 1.3, -this.v.spec.length / 2 - 0.035);
-      pivot.userData.side = side;
-      this.v.group.add(pivot);
-      this.doors.push(pivot);
-    }
-  }
-  private setDoors(k: number) { for (const d of this.doors) d.rotation.y = d.userData.side * ease(k) * 1.85; }
-
-  /** Trage, Liegenden und (wenn `push`) die Sanitäter an den Griffen ausrichten. */
-  private place(push = false, speed = 0, dt = 0, only = -1) {
-    const y = this.ground(this.sx, this.sz);
+  private place() {
+    const y0 = this.ground(this.sx, this.sz), y1 = this.v.group.position.y + (this.v.gateSpec ? this.v.gateSpec.y0 + 0.045 : 0.6), y = y0 + (y1 - y0) * this.inside;
     this.stretcher.position.set(this.sx, y, this.sz);
     this.stretcher.rotation.y = this.sh;
-    this.stretcher.userData.setLift(this.lift);
-    if (this.carried && this.patient) {
-      // Füße am Fußende, Kopf zum Kissen (Kopf liegt in Richtung -z der Figur)
-      const hx = Math.sin(this.sh), hz = Math.cos(this.sh), top = y + this.stretcher.userData.top.position.y + 0.1;
-      const fx = this.sx - hx * (BODY_LEN / 2), fz = this.sz - hz * (BODY_LEN / 2);
-      this.patient.h.group.position.set(fx, top, fz);
-      this.patient.h.group.rotation.y = this.sh + Math.PI;
+    this.stretcher.userData.setLift(this.lift * (1 - this.inside));
+    if (this.carried && this.patient) { const b = this.bed(); this.patient.h.group.position.set(b.x, b.y, b.z); this.patient.h.group.rotation.y = this.sh + Math.PI; }
+  }
+  /** Füße des Liegenden auf der Trage (Kopf zum Kissen). */
+  private bed() { return { x: this.sx - Math.sin(this.sh) * (BODY_LEN / 2 - 0.02), y: this.stretcher.position.y + this.stretcher.userData.top.position.y + 0.1, z: this.sz - Math.cos(this.sh) * (BODY_LEN / 2 - 0.02) }; }
+
+  /** Weg zum Ziel `T`, das die Trage längs der Achse `h` (Kopfende) erreicht: letzter Abschnitt gerade, `dirs` erlaubte Fahrtrichtungen. */
+  private plan(T: { x: number; z: number }, h: number, run: number, dirs: readonly number[]) {
+    const own = this.v, cur = { x: this.sx, z: this.sz };
+    const boxes = [...this.obstacles(), { x: own.x, z: own.z, heading: own.heading, hl: own.spec.length / 2, hw: own.spec.width / 2 }];
+    let best = Infinity;
+    for (const dir of dirs) {
+      const W = { x: T.x - Math.sin(h) * dir * run, z: T.z - Math.cos(h) * dir * run }, path = [...detour(cur, W, boxes), T];
+      let cost = Math.abs(angDiff(Math.atan2(path[0].x - cur.x, path[0].z - cur.z) + (dir < 0 ? Math.PI : 0), this.sh)) * 1.8, a = cur;
+      for (const p of path) { cost += Math.hypot(p.x - a.x, p.z - a.z); a = p; }
+      if (boxes.some((o) => segmentHitsBox(W.x, W.z, T.x, T.z, o, 0.45))) cost += 40;
+      if (cost < best) { best = cost; this.dir = dir; this.route = path; }
     }
-    this.placeSheet();
-    if (!push) return;
-    const hx = Math.sin(this.sh), hz = Math.cos(this.sh);
-    this.medics.forEach((m, k) => { // vorn zieht einer (schaut in Fahrtrichtung), hinten schiebt einer
-      if (only >= 0 && k !== only) return;
-      const d = (STRETCHER_LEN / 2 + 0.45) * (k === 0 ? 1 : -1);
-      const x = this.sx + hx * d, z = this.sz + hz * d;
-      m.group.position.set(x, this.ground(x, z), z);
-      m.group.rotation.y = this.sh;
-      m.grip(1); m.crouch(0);
-      m.animate(speed, dt);
-    });
   }
 
-  /** Griffpunkt eines Sanitäters an der Trage (0 vorn am Kopfende, 1 hinten). */
-  private gripPoint(k: number) {
-    const hx = Math.sin(this.sh), hz = Math.cos(this.sh), d = (STRETCHER_LEN / 2 + 0.45) * (k === 0 ? 1 : -1);
-    return { x: this.sx + hx * d, z: this.sz + hz * d };
+  /** Dem geplanten Weg folgen: Die Trage dreht sich in Fahrtrichtung und rollt nur längs, nie seitlich. true am Ziel. */
+  private roll(dt: number): boolean {
+    const p = this.route[0], last = this.route.length === 1;
+    if (!p) return true;
+    const dx = p.x - this.sx, dz = p.z - this.sz, d = Math.hypot(dx, dz);
+    if (d < (last ? 0.05 : 0.3)) { this.route.shift(); return !this.route.length; }
+    const max = this.carried ? LOADED_SPEED : PUSH_SPEED, want = Math.atan2(dx, dz) + (this.dir < 0 ? Math.PI : 0), diff = last && d < 0.5 ? 0 : angDiff(want, this.sh);
+    this.sh += Math.sign(diff) * Math.min(Math.abs(diff), STRETCHER_TURN * dt);
+    const ready = this.medics.every((m, k) => Math.abs(angDiff(this.gripFace(k), m.group.rotation.y)) < 0.5) && this.stance.every((s) => s.grip > 0.6);
+    const go = !ready || Math.abs(diff) > (d < 1.4 ? 0.3 : 0.8) ? 0 : Math.min(max, last ? 0.2 + Math.sqrt(2 * 1.4 * d) : max) * Math.cos(diff);
+    this.speed = toward(this.speed, go, (go > this.speed ? 2.4 : 4) * dt);
+    const s = Math.min(d, this.speed * dt);
+    if (last && d < 0.5) { this.sx += (dx / d) * s; this.sz += (dz / d) * s; } else { this.sx += Math.sin(this.sh) * this.dir * s; this.sz += Math.cos(this.sh) * this.dir * s; }
+    this.place();
+    this.holdBoth(dt);
+    return false;
   }
 
-  /**
-   * Sanitäter weich zu einem Punkt gehen lassen und am Ende in Richtung `face` drehen (höchstens `CREW_TURN` rad/s, keine
-   * Sprünge). true, wenn er dort steht und ausgerichtet ist.
-   */
-  private walkMedic(k: number, x: number, z: number, face: number, dt: number, speed = 1.8): boolean {
-    const m = this.medics[k], g = m.group, dx = x - g.position.x, dz = z - g.position.z, d = Math.hypot(dx, dz);
+  // ---------------------------------------------------------------- Sanitäter
+  /** Haltung weich ändern und Gliedmaßen setzen. */
+  private pose(k: number, speed: number, dt: number, to: Partial<Stance> = {}, press = -1) {
+    const s = this.stance[k], m = this.medics[k];
+    s.grip = toward(s.grip, to.grip ?? 0, dt * 4.5); s.mode = toward(s.mode, to.mode ?? s.mode, dt * 5);
+    s.aid = toward(s.aid, to.aid ?? 0, dt * 1.9); s.crouch = toward(s.crouch, to.crouch ?? 0, dt * 2.2);
+    m.grip(ease(s.grip), s.mode); m.crouch(ease(s.crouch)); m.aid(ease(s.aid), press);
+    m.animate(speed, dt);
+  }
+  /** Sanitäter 0 steht am Kopfende, 1 am Fußende; wer in Fahrtrichtung vorn ist, zieht mit den Händen hinter sich. */
+  private leads(k: number) { return (k === 0 ? 1 : -1) === this.dir; }
+  private gripFace(k: number, leads = this.leads(k)) { return this.sh + ((k === 0) === leads ? 0 : Math.PI); }
+  private gripPoint(k: number, leads = this.leads(k)) {
+    const d = (HANDLE + (leads ? 0.27 : 0.4)) * (k === 0 ? 1 : -1);
+    return { x: this.sx + Math.sin(this.sh) * d, z: this.sz + Math.cos(this.sh) * d };
+  }
+  /** Am Griff mitgehen: folgt dem Griffpunkt, dreht sich weich in Blickrichtung; die Schritte folgen dem echten Weg. */
+  private hold(k: number, dt: number, leads = this.leads(k)) {
+    const p = this.gripPoint(k, leads), g = this.medics[k].group, dx = p.x - g.position.x, dz = p.z - g.position.z, d = Math.hypot(dx, dz), step = Math.min(d, 3.2 * dt);
+    if (d > 1e-6) { g.position.x += (dx / d) * step; g.position.z += (dz / d) * step; }
+    g.position.y = this.ground(g.position.x, g.position.z);
+    const diff = angDiff(this.gripFace(k, leads), g.rotation.y);
+    g.rotation.y += Math.sign(diff) * Math.min(Math.abs(diff), CREW_TURN * dt);
+    this.pace[k] += (step / dt - this.pace[k]) * Math.min(1, dt * 10);
+    this.pose(k, this.pace[k], dt, { grip: Math.abs(diff) < 0.7 ? 1 : 0, mode: leads ? -1 : 1 });
+  }
+  private holdBoth(dt: number) { this.hold(0, dt); this.hold(1, dt); }
+
+  /** Sanitäter weich zu einem Punkt gehen lassen und am Ende in Richtung `face` drehen; true, wenn er dort steht und ausgerichtet ist. */
+  private walkMedic(k: number, x: number, z: number, face: number, dt: number, speed = EMBARK_SPEED, near = 0.05): boolean {
+    const g = this.medics[k].group, dx = x - g.position.x, dz = z - g.position.z, d = Math.hypot(dx, dz);
     const turn = (h: number) => { const diff = angDiff(h, g.rotation.y); g.rotation.y += Math.sign(diff) * Math.min(Math.abs(diff), CREW_TURN * dt); return Math.abs(diff) < 0.05; };
-    if (d > 0.06) {
+    if (this.stance[k].aid > 0.25) { this.pace[k] = 0; this.pose(k, 0, dt); return false; } // erst aufstehen
+    if (d > near) {
       // weich anlaufen und vor dem Ziel abbremsen (kein Ruck, die Schrittanimation folgt dem echten Tempo)
       const goal = Math.min(speed, 0.35 + Math.sqrt(2 * WALK_DECEL * d));
       this.pace[k] += Math.max(-WALK_DECEL * 2 * dt, Math.min(WALK_ACCEL * dt, goal - this.pace[k]));
       const st = Math.min(d, this.pace[k] * dt);
       g.position.set(g.position.x + (dx / d) * st, this.ground(x, z), g.position.z + (dz / d) * st);
-      turn(d > 0.4 ? Math.atan2(dx, dz) : face);
-      m.crouch(0); m.animate(this.pace[k], dt);
+      turn(d > 0.35 ? Math.atan2(dx, dz) : face);
+      this.pose(k, this.pace[k], dt);
       return false;
     }
     this.pace[k] = 0;
-    g.position.set(x, this.ground(x, z), z);
     const ok = turn(face);
-    m.animate(ok ? 0 : 0.6, dt);
+    this.pose(k, ok ? 0 : 0.6, dt);
     return ok;
   }
-  /** Beide an die Griffe gehen lassen; true, wenn beide dort stehen. */
-  private walkToGrips(dt: number) {
-    let ok = true;
-    for (const k of [0, 1]) { const p = this.gripPoint(k); this.medics[k].grip(0); if (!this.walkMedic(k, p.x, p.z, this.sh, dt)) ok = false; }
-    return ok;
-  }
-
-  /** Trage auf freiem Weg zum Ziel schieben (Umweg um Hindernisse wird beim ersten Aufruf je Ziel geplant). */
-  private pushRoute(key: string, tx: number, tz: number, dt: number): boolean {
-    if (this.routeFor !== key) {
-      this.routeFor = key;
-      const own = this.v, boxes = [...this.obstacles(), { x: own.x, z: own.z, heading: own.heading, hl: own.spec.length / 2, hw: own.spec.width / 2 }];
-      this.route = detour({ x: this.sx, z: this.sz }, { x: tx, z: tz }, boxes);
-    }
-    const p = this.route[0] ?? { x: tx, z: tz };
-    if (this.pushTo(p.x, p.z, dt)) { if (this.route.length > 1) { this.route.shift(); return false; } return true; }
+  /** Wie `walkMedic`, aber über Zwischenpunkte (ohne dort anzuhalten); `stage` zählt mit. */
+  private walkVia(k: number, via: readonly { x: number; z: number }[], x: number, z: number, face: number, dt: number) {
+    const p = via[this.stage[k]];
+    if (!p) return this.walkMedic(k, x, z, face, dt);
+    const g = this.medics[k].group;
+    this.walkMedic(k, p.x, p.z, g.rotation.y, dt);
+    if (Math.hypot(p.x - g.position.x, p.z - g.position.z) < 0.35) this.stage[k]++;
     return false;
   }
 
-  /** Trage zum Punkt schieben (dreht sich in Fahrtrichtung); true, wenn angekommen. */
-  private pushTo(tx: number, tz: number, dt: number): boolean {
-    const dx = tx - this.sx, dz = tz - this.sz, d = Math.hypot(dx, dz);
-    if (d < 0.08) { this.place(true, 0, dt); return true; }
-    const want = Math.atan2(dx, dz), diff = angDiff(want, this.sh);
-    this.sh += Math.sign(diff) * Math.min(Math.abs(diff), 2.2 * dt);
-    const sp = Math.abs(diff) > 0.6 ? 0.4 : PUSH_SPEED; // erst eindrehen, dann schieben
-    const s = Math.min(d, sp * dt);
-    this.sx += (dx / d) * s; this.sz += (dz / d) * s;
-    this.place(true, sp, dt);
-    return false;
-  }
-  /** Auf der Stelle drehen; true, wenn ausgerichtet. */
-  private turnTo(h: number, dt: number): boolean {
-    const diff = angDiff(h, this.sh);
-    this.sh += Math.sign(diff) * Math.min(Math.abs(diff), 1.6 * dt);
-    this.place(true, 0.6, dt);
-    return Math.abs(diff) < 0.02;
-  }
-
-  /** Lage des Verletzten: Mitte, Ausrichtung (Kopfrichtung) und Seite, auf der die Trage steht. */
+  // ---------------------------------------------------------------- Opfer
+  /** Lage des Opfers, einmal festgehalten: Mitte, Kopfrichtung und Seite, auf der die Trage steht. */
   private patientAxis() { return (this.axis ??= this.computeAxis()); }
   private computeAxis() {
     const p = this.patient!, r = p.h.group.rotation.y;
@@ -318,118 +318,177 @@ export class StretcherCrew {
     const side = ref ? ((ref.x - cx) * lx + (ref.z - cz) * lz > 0 ? -1 : 1) : ((this.v.x - cx) * lx + (this.v.z - cz) * lz > 0 ? 1 : -1);
     return { cx, cz, hx, hz, lx: lx * side, lz: lz * side, head: Math.atan2(hx, hz) };
   }
-
-  /** Sanitäter an festen Punkten neben dem Liegenden (Seite gegenüber der Trage), mit Haltung. */
-  private kneelBeside(k: number, crouch: number, dt: number, gripK = 0) {
-    const a = this.patientAxis();
-    const along = k === 0 ? 0.55 : -0.35, x = a.cx + a.hx * along - a.lx * 0.7, z = a.cz + a.hz * along - a.lz * 0.7;
-    const m = this.medics[k], g = m.group, dx = x - g.position.x, dz = z - g.position.z, d = Math.hypot(dx, dz);
-    if (d > 0.1) { // hingehen
-      m.grip(0);
-      this.walkMedic(k, x, z, Math.atan2(a.lx, a.lz), dt);
-      return false;
+  /** Punkt am Opfer: `along` zum Kopf, `lat` zur Trage hin. */
+  private beside(along: number, lat: number) { const a = this.patientAxis(); return { x: a.cx + a.hx * along + a.lx * lat, z: a.cz + a.hz * along + a.lz * lat }; }
+  private static readonly SPOT = [0.36, -0.42] as const;
+  /** Auf der freien Seite neben dem Opfer knien: Weg um Kopf bzw. Füße herum, dann auf die Knie. */
+  private kneelBeside(k: number, dt: number, press = -1) {
+    const a = this.patientAxis(), p = this.beside(StretcherCrew.SPOT[k], -KNEEL), face = Math.atan2(a.lx, a.lz), s = k === 0 ? 1 : -1, g = this.medics[k].group;
+    if (this.stage[k] < 9) {
+      if (!this.walkVia(k, [this.beside(s * 1.5, 0.2), this.beside(s * 1.15, -KNEEL - 0.15)], p.x, p.z, face, dt)) return false;
+      this.stage[k] = 9;
     }
-    const want = Math.atan2(a.lx, a.lz), diff = angDiff(want, g.rotation.y); // Blick zum Liegenden und zur Trage, weich eindrehen
-    g.rotation.y += Math.sign(diff) * Math.min(Math.abs(diff), CREW_TURN * dt);
-    m.crouch(Math.abs(diff) < 0.3 ? crouch : 0); m.grip(gripK); m.animate(0, dt);
-    return Math.abs(diff) < 0.3;
+    g.rotation.y += Math.sign(angDiff(face, g.rotation.y)) * Math.min(Math.abs(angDiff(face, g.rotation.y)), CREW_TURN * dt);
+    this.pose(k, 0, dt, { aid: 1 }, press);
+    return this.stance[k].aid > 0.9;
   }
 
   /** Ein Schritt; true, sobald alles eingeladen ist und die Türen zu sind. */
   update(dt: number): boolean {
     this.t += dt;
-    const next = (p: CrewPhase) => { this.phase = p; this.t = 0; };
+    const go = (p: CrewPhase) => { this.phase = p; this.t = 0; this.stage = [0, 0]; this.speed = 0; };
+    const p = this.patient;
+    if (p && this.phase !== 'doors' && this.phase !== 'out' && this.phase !== 'approach' && this.phase !== 'turn') {
+      p.h.rest(this.phase === 'treat' ? Math.min(1, this.t / 2) : 1);
+      p.h.animate(0, dt);
+    }
     switch (this.phase) {
-      case 'doors': { // Sanitäter steigen vorn aus, gehen außen am Wagen zum Heck, dann schwingen die Türen auf
+      case 'doors': { // aussteigen, außen am Wagen zum Heck, dann schwingen die Türen auf
         if (!this.emerged) {
+          if (this.t < this.team * 1.6) break; // der zweite Trupp steigt nach dem ersten aus
           this.emerged = true;
-          this.medics.forEach((m, k) => { const c = this.cabDoor(k); m.group.visible = true; m.group.position.set(c.x, this.ground(c.x, c.z), c.z); m.group.rotation.y = c.face; this.pace[k] = 0; this.stage[k] = 0; });
+          this.medics.forEach((m, k) => { const c = this.cabDoor(k); m.group.visible = true; m.group.position.set(c.x, this.ground(c.x, c.z), c.z); m.group.rotation.y = c.face; });
         }
-        const arrived = [0, 1].map((k) => {
-          if (this.stage[k] === 0) { const c = this.rearCorner(k); if (this.walkMedic(k, c.x, c.z, this.v.heading + Math.PI, dt, EMBARK_SPEED) || Math.hypot(this.medics[k].group.position.x - c.x, this.medics[k].group.position.z - c.z) < 0.5) this.stage[k] = 1; return false; }
-          const p = this.rearSpot(k); return this.walkMedic(k, p.x, p.z, this.v.heading + Math.PI, dt, EMBARK_SPEED);
+        const there = [0, 1].map((k) => { const q = this.rearSpot(k); return this.walkVia(k, [this.rearCorner(k)], q.x, q.z, this.v.heading, dt); });
+        const close = this.medics.every((m, k) => { const q = this.rearSpot(k); return this.stage[k] > 0 && Math.hypot(m.group.position.x - q.x, m.group.position.z - q.z) < 1; });
+        if (this.wob === 0 && ((there[0] && there[1]) || close || this.t > 8)) this.wob = this.t;
+        if (this.wob > 0) { this.setDoors((this.t - this.wob) / 1.1); if (this.t - this.wob > 1.15) { this.wob = 0; go('out'); } }
+        break;
+      }
+      case 'out': { // Sanitäter 1 zieht die Trage am Fußende heraus, der andere geht ans Kopfende
+        const end = -2.15, from = SLOTS[this.slot], q = this.gripPoint(1, false), m1 = this.medics[1].group.position;
+        if (!this.bay.take(this.team) && this.t < 60) { this.wob = this.t = 0; this.pose(0, 0, dt); this.pose(1, 0, dt); break; }
+        if (this.wob === 0) {
+          if (this.t < 0.02) this.slide(from);
+          this.walkMedic(1, q.x, q.z, this.v.heading, dt, EMBARK_SPEED);
+          if (Math.hypot(q.x - m1.x, q.z - m1.z) < 0.08 || this.t > 4 || (this.slot === 1 && Math.hypot(q.x - m1.x, q.z - m1.z) < 2.9)) this.wob = this.t;
+          this.pose(0, 0, dt);
+          break;
+        }
+        const time = (from - end) / 1.9, k = (this.t - this.wob) / time;
+        this.slide(from + (end - from) * ease(k));
+        this.stretcher.visible = true;
+        this.sh = this.v.heading;
+        this.hold(1, dt, false);
+        if (k < 0.8) { this.pose(0, 0, dt); break; }
+        const h = this.gripPoint(0, false), ok = this.walkMedic(0, h.x, h.z, this.v.heading + Math.PI, dt);
+        if (k >= 1 && (ok || k > 3)) { this.wob = 0; this.inside = 0; this.place(); go(p ? 'approach' : 'board'); }
+        break;
+      }
+      case 'approach': { // gemeinsam neben das Opfer fahren
+        if (this.routeFor !== 'approach') { this.routeFor = 'approach'; this.plan(this.beside(0, BESIDE), this.patientAxis().head, 2.4, [1, -1]); }
+        const r = this.rear(0);
+        if (Math.hypot(this.sx - r.x, this.sz - r.z) > 3.1) this.bay.free(this.team);
+        if (this.roll(dt) || this.t > 45) go('turn');
+        break;
+      }
+      case 'turn': {
+        const diff = angDiff(this.patientAxis().head, this.sh), q = this.beside(0, BESIDE);
+        this.bay.free(this.team);
+        this.sh += Math.sign(diff) * Math.min(Math.abs(diff), STRETCHER_TURN * dt);
+        this.sx = toward(this.sx, q.x, dt); this.sz = toward(this.sz, q.z, dt);
+        this.place(); this.holdBoth(dt);
+        if (Math.abs(diff) < 0.02 || this.t > 4) { this.sh = this.patientAxis().head; go('treat'); }
+        break;
+      }
+      case 'treat': { // Verletzte: Herzdruckmassage und Verbände; Tote: Tuch darüberziehen
+        const dead = !!p?.dead, time = dead ? COVER_TIME : TREAT_TIME;
+        const here = [0, 1].map((k) => this.kneelBeside(k, dt, !dead && k === 0 ? 0.5 + 0.5 * Math.sin(this.wob * 11.5) : -1));
+        if (this.stage[1] === 9 && this.bag.parent !== this.scene) { const q = this.beside(-1.05, -KNEEL - 0.1), a = this.patientAxis(); this.dropBag(q.x, q.z, Math.atan2(a.lx, a.lz)); }
+        if (here[0] && here[1]) this.wob += dt; else if (this.t > time + 9) this.wob = time;
+        if (dead) this.cover(p!, ease((this.wob - 0.3) / 1.6));
+        if (this.wob >= time) { this.wob = 0; go('lower'); this.stage = [9, 9]; }
+        break;
+      }
+      case 'lower': { // Trage absenken, die beiden bleiben beim Opfer
+        this.lift = 1 - ease(this.t / 0.7);
+        this.kneelBeside(0, dt); this.kneelBeside(1, dt);
+        this.place();
+        if (this.t > 0.72) go('lift');
+        break;
+      }
+      case 'lift': { // gemeinsam anheben, seitlich mitgehen, auf der Trage ablegen
+        const up = ease(this.t / 0.6), k = ease((this.t - 0.5) / 1.0), dn = ease((this.t - 1.5) / 0.5), g = p!.h.group, b = this.bed(), y0 = this.ground(p!.x, p!.z);
+        g.position.set(p!.x + (b.x - p!.x) * k, y0 + 0.5 * up + (b.y - y0 - 0.5) * dn, p!.z + (b.z - p!.z) * k);
+        g.rotation.y += angDiff(this.sh + Math.PI, g.rotation.y) * k;
+        [0, 1].forEach((i) => {
+          const q = this.beside(StretcherCrew.SPOT[i], -KNEEL + (BESIDE - 0.32) * k), m = this.medics[i].group.position, v = Math.hypot(q.x - m.x, q.z - m.z) / dt;
+          m.set(q.x, this.ground(q.x, q.z), q.z);
+          this.pose(i, Math.min(1.2, v), dt, { grip: 1, mode: 1, crouch: 0.75 - 0.35 * k + 0.35 * dn });
         });
-        if (this.stage[0] + this.stage[1] > 0 || this.t > 2) this.setDoors((this.t - 1.0) / 0.9);
-        if ((arrived[0] && arrived[1] && this.t > 1.9) || this.t > 7) next('out');
+        if (this.t > 2.05) { this.carried = true; this.place(); go('raise'); }
         break;
       }
-      case 'out': { // Trage rollt rückwärts aus dem Wagen
-        const f = this.fwd(), from = this.v.spec.length / 2 - 1.3, to = this.v.spec.length / 2 + 1.6, s = from + (to - from) * ease(this.t / 1.6);
-        this.sx = this.v.x - f.x * s; this.sz = this.v.z - f.z * s; this.sh = this.v.heading;
-        this.stretcher.visible = s > this.v.spec.length / 2 - 0.6;
+      case 'raise': { // zudecken und angurten, Trage hochfahren, an die Griffe
+        if (!p!.dead) this.cover(p!, ease(this.t / 0.9));
+        this.lift = ease((this.t - 0.4) / 0.9);
         this.place();
-        const atGrips = this.t > 0.8 ? this.walkToGrips(dt) : (this.medics.forEach((m) => m.animate(0, dt)), false);
-        if ((this.t > 1.7 && atGrips) || this.t > 5) { this.place(true, 0, dt); next(this.patient ? 'approach' : 'board'); }
+        if (this.t < 0.5) { this.pose(0, 0, dt, { grip: 1, mode: 1, crouch: 0.5 }); this.pose(1, 0, dt, { grip: 1, mode: 1, crouch: 0.5 }); break; }
+        if (this.bag.parent === this.scene) this.wearBag();
+        this.dir = 1;
+        const ok = [0, 1].map((k) => { const q = this.gripPoint(k), s = k === 0 ? 1 : -1; return this.walkVia(k, [this.beside(s * 1.4, 0.15)], q.x, q.z, this.gripFace(k), dt); });
+        if ((this.lift >= 1 && ok[0] && ok[1]) || this.t > 7) { this.lift = 1; this.place(); go('back'); }
         break;
       }
-      case 'approach': { // gemeinsam zum Verletzten schieben, neben ihm abstellen
-        const a = this.patientAxis(), tx = a.cx + a.lx * 1.0, tz = a.cz + a.lz * 1.0;
-        if (this.pushRoute('approach', tx, tz, dt) || this.t > 40) next('turn');
+      case 'back': { // zurück, die letzten Meter gerade auf das Heck zu
+        if (this.routeFor !== 'back') { this.routeFor = 'back'; this.plan(this.rear(2.15), this.v.heading, this.bay.teams > 1 ? 3.6 : 2.4, [1]); }
+        if (this.route.length === 1 && !this.bay.take(this.team) && this.t < 90) { this.speed = 0; this.holdBoth(dt); break; } // ein anderer Trupp steht am Heck
+        if (this.roll(dt) || this.t > 100) go('align');
         break;
       }
-      case 'turn': if (this.turnTo(this.patientAxis().head, dt) || this.t > 4) next('treat'); break;
-      case 'treat': { // kniend versorgen, einer drückt im Takt
-        this.wob += dt;
-        const dead = !!this.opts.hearse, time = dead ? COVER_TIME : TREAT_TIME;
-        const here = [0, 1].map((k) => this.kneelBeside(k, dead ? 0.7 : k === 0 ? 0.8 + 0.07 * Math.sin(this.wob * 10) : 0.85, dt, dead ? 1 : 0));
-        if (dead && this.sheet && here[0] && here[1] && this.t > COVER_TIME * 0.4) this.sheet.visible = true; // Tuch drüber
-        this.place();
-        if ((here[0] && here[1] && this.t > time) || this.t > time + 8) next('lower');
+      case 'align': {
+        const diff = angDiff(this.v.heading, this.sh), q = this.rear(2.15);
+        this.sh += Math.sign(diff) * Math.min(Math.abs(diff), STRETCHER_TURN * dt);
+        this.sx = toward(this.sx, q.x, dt * 1.5); this.sz = toward(this.sz, q.z, dt * 1.5);
+        this.place(); this.hold(1, dt);
+        const s = this.rear(1.35, 0.8), ok = this.walkMedic(0, s.x, s.z, this.v.heading - Math.PI / 2, dt); // der vordere tritt zur Seite
+        if ((ok && Math.abs(diff) < 0.02) || this.t > 4) {
+          this.sh = this.v.heading;
+          this.next = (this.v.racks?.length ?? 0) > this.bay.racks ? this.opts.more?.() ?? null : null;
+          this.slot = !this.next && this.bay.teams > 1 && this.bay.parked === 0 ? 1 : 0;
+          if (!this.next) this.bay.parked++;
+          go('load');
+        }
         break;
       }
-      case 'lower': { // Trage absenken
-        this.lift = 1 - ease(this.t / 1.0);
-        [0, 1].forEach((k) => this.kneelBeside(k, 0.35, dt));
-        this.place();
-        if (this.t > 1.1) next('lift');
+      case 'load': { // Kopfende voran hinein, der hintere schiebt nach
+        const to = SLOTS[this.slot], k = this.t / ((to + 2.15) / 1.8);
+        this.slide(-2.15 + (to + 2.15) * ease(k));
+        const lim = this.rear(0.3), g = this.medics[1].group.position, q = this.gripPoint(1, false), f = this.fwd();
+        if ((q.x - lim.x) * f.x + (q.z - lim.z) * f.z < 0) this.hold(1, dt, false); // bis zur Stoßstange, den Rest rollt sie in den Schienen
+        else { g.x = lim.x; g.z = lim.z; this.pose(1, 0, dt, { grip: k < 1 ? 1 : 0, mode: 1 }); }
+        this.pose(0, 0, dt);
+        if (k >= 1.05) {
+          if (p && !this.loaded.includes(p)) this.loaded.push(p);
+          if (this.next) go('stow'); else { this.bay.free(this.team); go('board'); }
+        }
         break;
       }
-      case 'lift': { // Verletzten hinüberheben: Bogen über die Seite auf die Liegefläche
-        const p = this.patient!, k = ease(this.t / 1.6);
-        [0, 1].forEach((i) => this.kneelBeside(i, 0.65 - 0.45 * Math.sin(k * Math.PI), dt, 1));
-        const hx = Math.sin(this.sh), hz = Math.cos(this.sh), y0 = this.ground(p.x, p.z);
-        const top = y0 + this.stretcher.userData.top.position.y + 0.1;
-        const fx = this.sx - hx * (BODY_LEN / 2), fz = this.sz - hz * (BODY_LEN / 2);
-        p.h.group.position.set(p.x + (fx - p.x) * k, y0 + (top - y0) * k + Math.sin(k * Math.PI) * 0.35, p.z + (fz - p.z) * k);
-        p.h.group.rotation.y += angDiff(this.sh + Math.PI, p.h.group.rotation.y) * k;
-        this.place();
-        if (this.t > 1.7) { this.carried = true; next('raise'); }
+      case 'stow': { // von der Trage auf einen Liegeplatz im Wagen heben, dann das nächste Opfer holen
+        const r = this.v.racks![this.bay.racks], k = ease(this.t / 1.5), b = this.bed(), f = this.fwd(), g = p!.h.group, z = r[2] - (BODY_LEN / 2);
+        this.carried = false;
+        const ex = this.v.x + f.z * r[0] + f.x * z, ez = this.v.z - f.x * r[0] + f.z * z, ey = this.v.group.position.y + r[1];
+        g.position.set(b.x + (ex - b.x) * k, b.y + (ey - b.y) * k + 0.18 * Math.sin(k * Math.PI), b.z + (ez - b.z) * k);
+        this.pose(0, 0, dt); this.pose(1, 0, dt, { grip: 1, mode: 1 });
+        if (this.t > 1.6) { this.bay.racks++; this.patient = this.next; this.next = null; this.axis = null; this.routeFor = ''; this.dir = -1; this.slot = 0; go('out'); }
         break;
       }
-      case 'raise': { // Trage hochfahren, Sanitäter an die Griffe
-        this.lift = ease(this.t / 1.0);
-        this.place();
-        const ok = this.walkToGrips(dt);
-        if ((this.t > 1.1 && ok) || this.t > 6) { this.place(true, 0, dt); next('back'); }
-        break;
-      }
-      case 'back': { // zurück zum Heck
-        const r = this.rear(2.3);
-        if (this.pushRoute('back', r.x, r.z, dt) || this.t > 45) next('align');
-        break;
-      }
-      case 'align': if (this.turnTo(this.v.heading, dt) || this.t > 4) next('load'); break;
-      case 'load': { // Kopfende voran hinein, vorderer Sanitäter tritt zur Seite, hinterer schiebt nach
-        const f = this.fwd(), from = this.v.spec.length / 2 + 2.3, to = this.v.spec.length / 2 - 1.3, s = from + (to - from) * ease(this.t / 1.8);
-        this.sx = this.v.x - f.x * s; this.sz = this.v.z - f.z * s;
-        this.place(true, 0.7, dt, 1); // nur der hintere schiebt
-        const p = this.rear(0.6);
-        this.medics[0].grip(0);
-        this.walkMedic(0, p.x + f.z * 1.1, p.z - f.x * 1.1, this.v.heading + Math.PI, dt);
-        if (this.t > 1.9) { this.stretcher.visible = false; if (this.patient) this.patient.h.group.visible = false; if (this.sheet) this.sheet.visible = false; this.stage = [0, 0]; next('board'); }
-        break;
-      }
-      case 'board': { // Sanitäter gehen außen zurück zur Kabine und steigen ein, Türen schließen
-        const inside = [0, 1].map((k) => {
-          const m = this.medics[k]; m.grip(0);
-          if (!m.group.visible) return true;
-          if (this.stage[k] === 0) { const c = this.rearCorner(k); if (this.walkMedic(k, c.x, c.z, this.v.heading, dt, EMBARK_SPEED) || Math.hypot(m.group.position.x - c.x, m.group.position.z - c.z) < 0.5) this.stage[k] = 1; return false; }
-          const c = this.cabDoor(k);
-          if (this.walkMedic(k, c.x, c.z, c.face + Math.PI, dt, EMBARK_SPEED) || Math.hypot(m.group.position.x - c.x, m.group.position.z - c.z) < 0.35) { m.group.visible = false; return true; }
+      case 'board': { // außen zurück zur Kabine und einsteigen, Türen schließen
+        const inn = [0, 1].map((k) => {
+          const g = this.medics[k].group;
+          if (!g.visible) return true;
+          const c = this.cabDoor(k), n = this.stage[k];
+          this.walkVia(k, [this.rearCorner(k)], c.x, c.z, c.face + Math.PI, dt);
+          if (n > 0 && Math.hypot(g.position.x - c.x, g.position.z - c.z) < 0.3) { g.visible = false; return true; }
           return false;
         });
-        this.setDoors(1 - (this.t - 0.5) / 0.9);
-        if ((inside[0] && inside[1] && this.t > 1.5) || this.t > 9) { for (const m of this.medics) m.group.visible = false; this.stretcher.visible = false; next('done'); }
+        this.setDoors(1 - (this.t - 0.9) / 1.0);
+        if ((inn[0] && inn[1] && this.t > 2) || this.t > 12) {
+          for (const m of this.medics) m.group.visible = false;
+          this.setDoors(0);
+          this.stretcher.visible = false; for (const l of this.loaded) l.h.group.visible = false;
+          go('done');
+        }
         break;
       }
       case 'done': return true;
@@ -437,22 +496,12 @@ export class StretcherCrew {
     return false;
   }
 
-  /** Tuch über dem Liegenden (folgt der Figur: am Boden, beim Umheben, auf der Trage). */
-  private placeSheet() {
-    const s = this.sheet, p = this.patient;
-    if (!s || !p || !s.visible) return;
-    const g = p.h.group, r = g.rotation.y;
-    s.position.set(g.position.x - Math.sin(r) * (BODY_LEN / 2), g.position.y + 0.2, g.position.z - Math.cos(r) * (BODY_LEN / 2));
-    s.rotation.y = r;
-    s.visible = g.visible;
-  }
-
-  /** Alles aus der Szene nehmen (Türen vom Wagen, Trage, Sanitäter, Tuch; der Verletzte gehört dem Aufrufer). */
+  /** Alles aus der Szene nehmen und die Türen schließen; die Opfer gehören dem Aufrufer (eingeladene sind unsichtbar). */
   dispose() {
-    if (this.sheet) this.scene.remove(this.sheet);
-    for (const d of this.doors) d.removeFromParent();
-    this.doors = [];
-    this.scene.remove(this.stretcher);
+    this.bay.free(this.team);
+    this.bay.door(this.team, 0);
+    for (const [p, m] of this.covers) { if (this.loaded.includes(p)) p.h.group.visible = false; else if (!p.dead) p.h.group.remove(m); }
+    this.scene.remove(this.stretcher, this.bag);
     for (const m of this.medics) this.scene.remove(m.group);
   }
 }

@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import * as THREE from 'three';
-import { TramSystem } from './tram';
+import { TramSystem, tramSeats } from './tram';
 import { TRAM_STOP_SIDE } from '../world/tramRoute';
 import { tramPoint, TRAM_STOPS } from '../world/tramRoute';
 import { Vehicle, VEHICLE_SPECS } from '../vehicles/vehicle';
@@ -17,6 +17,25 @@ function untilStop(sys: TramSystem) {
   }
   throw new Error('keine Bahn hat gehalten');
 }
+
+describe('Straßenbahn: Modell', () => {
+  it('Türen aller Wagenteile rechts, kein Sitz in der Türöffnung', () => {
+    for (const cab of [1, 0, -1] as const) {
+      const seats = tramSeats(cab);
+      expect(seats.length).toBeGreaterThanOrEqual(8);
+      expect(seats.some(([sx, z]) => sx < 0 && Math.abs(z) < 1.05)).toBe(false);
+    }
+  });
+  it('in der Ferne grobe Fassung, nah wieder die volle', () => {
+    const sys = new TramSystem(new THREE.Scene()), c = sys.trams[0].cars[0];
+    const tris = () => { let n = 0; c.group.traverse((o) => { const m = o as THREE.Mesh; if (m.isMesh && m.visible) n += m.geometry.attributes.position.count / 3; }); return n; };
+    const at = (d: number) => { sys.update(0, { time: 0, blockers: [], night: 0, px: c.x, pz: c.z, cx: c.x + d, cz: c.z }); return tris(); };
+    const near = at(5), far = at(100);
+    expect(near).toBeLessThan(20000);
+    expect(far).toBeLessThan(near * 0.35);
+    expect(at(5)).toBe(near);
+  });
+});
 
 describe('Straßenbahn: Mitfahren', () => {
   it('Haltestelle liegt am Gehweg neben dem Gleis, dort kann man einsteigen', () => {

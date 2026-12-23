@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import * as THREE from 'three';
-import { SAFE_GAP, TrainSystem, safeSpeed } from './train';
+import { SAFE_GAP, TrainSystem, buildCar, safeSpeed, type Seats } from './train';
 import { CELL, BLOCK } from '../world/dims';
 import { RAIL_I0, RAIL_I1, RAIL_J, RAIL_Z, STATIONS, crossingAt, gapX, railState, railStopDistance, stationX } from '../world/rail';
 import { generateChunk } from '../world/city';
@@ -232,5 +232,22 @@ describe('Gleise sind frei', () => {
       for (const p of d.parking ?? []) for (const zt of p.x > -50 ? [RAIL_Z, RAIL_Z + 9] : [RAIL_Z]) if (Math.abs(p.z - zt) < 3.2) bad.push(`parking ${Math.round(p.x)},${Math.round(p.z)}`);
     }
     expect(bad).toEqual([]);
+  });
+});
+
+describe('Zugmodell', () => {
+  it('Wagen haben vier Türflügel, besetzbare Plätze und eine sparsame Fernfassung', () => {
+    const livery = { stripe: 0xe07a1f }, tris = (o: THREE.Object3D) => { let n = 0; o.traverse((q) => { const m = q as THREE.Mesh; if (m.isMesh && !m.geometry.index) n += m.geometry.attributes.position.count / 3; }); return n; };
+    for (const cab of [-1, 0, 1] as const) {
+      const g = buildCar(cab ? 15 : 14, cab, livery);
+      expect((g.userData.leaves as unknown[]).length).toBe(4);
+      const pax = g.userData.pax as Seats;
+      expect(pax.count).toBe(cab ? 14 : 18);
+      pax.show(() => false); expect(pax.mesh.visible).toBe(false);
+      let k = 0; pax.show(() => k++ === 2); expect(pax.mesh.geometry.drawRange.count).toBe(pax.mesh.geometry.index!.count / pax.count);
+      const lod = g.children.find((o): o is THREE.LOD => o instanceof THREE.LOD)!;
+      expect(tris(lod.levels[0].object)).toBeLessThan(24000);
+      expect(tris(lod.levels[1].object)).toBeLessThan(tris(lod.levels[0].object) * 0.35);
+    }
   });
 });

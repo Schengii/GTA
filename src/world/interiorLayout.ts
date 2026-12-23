@@ -68,15 +68,15 @@ export function interiorBoxes(kind: ShopKind): InteriorBox[] {
   if (kind === 'food') {
     for (const sx of [-1, 1]) for (const z of [0.4, 3.0]) out.push(b(sx * 5.8, z, 1.25, 0.65)); // Sitzecken
     for (const x of [-1.8, -0.6, 0.6, 1.8]) out.push(b(x, -0.4, 0.25, 0.25)); // Hocker
-    out.push(b(-3.4, -0.6, 0.3, 0.25), b(3.4, -0.6, 0.3, 0.25), b(-ROOM.hx + 0.5, 4.7, 0.45, 0.4), b(ROOM.hx - 0.5, 5.0, 0.45, 0.3)); // Bestellterminals, Müllstation, Jukebox
+    out.push(b(-3.4, -0.6, 0.3, 0.25), b(3.4, -0.6, 0.3, 0.25), b(-ROOM.hx + 0.42, 4.7, 0.4, 0.45), b(ROOM.hx - 0.36, 4.95, 0.35, 0.45)); // Bestellterminals, Müllstation, Jukebox
   } else if (kind === 'gun') {
     out.push(b(ROOM.hx - 0.4, 0.2, 0.3, 2.8)); // Gewehrständer
-    out.push(b(-5.95, 4.3, 0.9, 0.3)); // Munitionskisten
+    out.push(b(-5.95, 4.3, 1.0, 0.35)); // Munitionskisten
     out.push(b(-3.6, 1.8, 0.95, 0.4), b(6.4, 4.5, 0.3, 0.3), b(5.2, 4.8, 0.3, 0.3)); // Schaukasten, Westenbüsten
   } else if (kind === 'garage') {
     out.push(b(4.3, 1.4, 2.3, 1.65)); // Hebebühne: Wagen längs (x), Säulen daneben (z)
     out.push(b(-ROOM.hx + 0.4, 0.3, 0.3, 2.6)); // Reifenregal
-    out.push(b(-3.2, 3.4, 0.55, 0.55), b(-3.2, 1.2, 0.55, 0.5), b(-ROOM.hx + 1.3, 4.6, 0.45, 0.45), b(-1.2, 3.0, 0.35, 0.3), b(4.6, -5.25, 2.0, 0.35), b(-4.6, 4.9, 1.0, 0.35)); // Reifenmontage, Wuchtmaschine, Kompressor, Diagnosewagen, Teileregal, Wartebereich
+    out.push(b(-3.2, 3.4, 0.55, 0.55), b(-3.2, 1.2, 0.55, 0.5), b(-ROOM.hx + 1.3, 4.6, 0.45, 0.45), b(-1.2, 3.0, 0.35, 0.3), b(4.6, -5.25, 2.0, 0.35), b(-4.65, 4.85, 1.2, 0.4)); // Reifenmontage, Wuchtmaschine, Kompressor, Diagnosewagen, Teileregal, Wartebereich
   } else if (kind === 'kiosk') {
     for (const sx of [-1, 1]) out.push(b(sx * 4.2, 2.0, 0.5, 1.65)); // Regalgondeln
     out.push(b(-ROOM.hx + 0.45, 1.75, 0.45, 2.95)); // Kühlschränke
@@ -99,44 +99,59 @@ export function interiorBoxes(kind: ShopKind): InteriorBox[] {
   } else if (kind === 'home') {
     out.push(b(-1.5, 2.75, 1.3, 0.6), b(-1.5, 1.4, 0.6, 0.35)); // Sofa, Couchtisch
   } else if (kind === 'hospital') {
-    out.push(b(-5.2, 1.2, 1.3, 0.35), b(-5.2, 3.4, 1.3, 0.35), b(6.2, 1.1, 1.05, 0.5), b(6.2, 3.7, 1.05, 0.5), b(6.4, 2.4, 1.3, 0.1), b(-5.5, -5.2, 2.1, 0.35), b(4.4, -5.4, 0.6, 0.2), b(5.8, -5.4, 0.6, 0.2), b(-ROOM.hx + 0.45, -0.5, 0.35, 0.45), b(-1.6, 4.5, 0.35, 0.3), b(-ROOM.hx + 0.8, ROOM.hz - 0.8, 0.3, 0.3), b(ROOM.hx - 0.9, ROOM.hz - 1.2, 0.3, 0.3)); // Stuhlreihen, Betten, Vorhang, Medikamentenschrank, Schaukästen, Automat, Rollstuhl, Pflanzen
+    out.push(b(-5.2, 1.2, 1.3, 0.35), b(-5.2, 3.4, 1.3, 0.35), b(6.2, 1.1, 1.05, 0.5), b(6.2, 3.7, 1.05, 0.5), b(6.4, 2.4, 1.3, 0.1), b(-5.5, -5.2, 2.1, 0.35), b(4.4, -5.4, 0.6, 0.2), b(5.8, -5.4, 0.6, 0.2), b(-ROOM.hx + 0.45, -0.5, 0.35, 0.45), b(-1.6, 4.5, 0.45, 0.45), b(-ROOM.hx + 0.8, ROOM.hz - 0.8, 0.3, 0.3), b(ROOM.hx - 0.9, ROOM.hz - 1.2, 0.3, 0.3)); // Stuhlreihen, Betten, Vorhang, Medikamentenschrank, Schaukästen, Automat, Rollstuhl, Pflanzen
   } else if (kind === 'bounty') {
     out.push(b(-5.4, 2.6, 1.3, 0.55), b(5.2, 1.8, 1.0, 0.55), b(ROOM.hx - 0.7, -2.85, 0.4, 1.1)); // Bank, Kartentisch, Schränke
   } else if (kind === 'police') {
     out.push(b(-4.0, 2.4, 0.2, 2.25), b(-6.0, 0.2, 2.0, 0.12), b(-6.0, 2.4, 2.0, 0.12), b(-6.0, 4.6, 2.0, 0.12)); // Zellen
-    out.push(b(4.9, 0.46, 1.0, 0.75), b(4.9, 2.85, 1.0, 0.78), b(ROOM.hx - 0.3, -3.35, 0.3, 1.8), b(5.2, -5.0, 0.95, 0.45), b(-6.0, -5.2, 1.35, 0.4), b(-5.6, -2.4, 1.15, 0.3), b(-7.4, -2.4, 0.3, 0.3), b(-3.4, -1.0, 0.2, 0.2), b(ROOM.hx - 0.9, ROOM.hz - 1.2, 0.3, 0.3)); // Dienstplätze, Spinde, Erfassung, Waffenschrank, Bank, Spender, Nummernautomat, Pflanze
+    out.push(b(4.9, 0.46, 1.0, 0.75), b(4.9, 2.85, 1.0, 0.78), b(ROOM.hx - 0.3, -3.4, 0.3, 1.75), b(5.2, -5.1, 0.95, 0.42), b(-6.0, -5.2, 1.35, 0.4), b(-5.6, -2.4, 1.15, 0.3), b(-7.4, -2.4, 0.3, 0.3), b(-3.4, -1.0, 0.2, 0.2), b(ROOM.hx - 0.9, ROOM.hz - 1.2, 0.3, 0.3)); // Dienstplätze, Spinde, Erfassung, Waffenschrank, Bank, Spender, Nummernautomat, Pflanze
   } else if (kind === 'fire') {
-    out.push(b(-5.7, -5.2, 2.05, 0.35), b(5.5, -5.3, 2.2, 0.35), b(ROOM.hx - 0.3, -0.2, 0.3, 1.0), b(6.3, 4.2, 0.35, 0.35), b(-5.0, 2.9, 1.05, 1.0), b(-ROOM.hx + 0.4, 4.4, 0.35, 0.75), b(-ROOM.hx + 0.4, 3.4, 0.35, 0.4), b(ROOM.hx - 0.9, ROOM.hz - 1.2, 0.3, 0.3)); // Spinde, Atemschutz und Haspel, Schlauchregal, Rutschstange, Tisch, Küche, Kühlschrank, Pflanze
+    out.push(b(-5.7, -5.2, 2.05, 0.35), b(5.5, -5.3, 2.2, 0.35), b(ROOM.hx - 0.3, -0.2, 0.3, 1.0), b(6.3, 4.2, 0.35, 0.35), b(-5.0, 2.9, 1.05, 1.0), b(-ROOM.hx + 0.42, 4.6, 0.38, 0.92), b(-ROOM.hx + 0.38, 3.35, 0.36, 0.35), b(ROOM.hx - 0.9, ROOM.hz - 1.2, 0.3, 0.3)); // Spinde, Atemschutz und Haspel, Schlauchregal, Rutschstange, Tisch, Küche, Kühlschrank, Pflanze
   } else if (kind === 'station') {
     out.push(b(-ROOM.hx + 0.5, 2.6, 0.4, 1.9), b(ROOM.hx - 0.45, -0.8, 0.4, 2.3), b(-3.2, 3.0, 1.4, 0.4), b(3.6, 3.0, 1.4, 0.4), b(-5.4, -4.9, 2.1, 0.6), b(5.6, -5.2, 1.4, 0.4), b(ROOM.hx - 0.9, ROOM.hz - 1.2, 0.3, 0.3)); // Automaten, Schließfächer, Bänke, Bäckertheke, Infosäule, Pflanze
   } else if (kind === 'rescue') {
-    out.push(b(-5.7, -5.2, 2.05, 0.35), b(4.2, -5.3, 1.1, 0.35), b(6.6, -5.3, 1.15, 0.3), b(ROOM.hx - 0.3, -0.2, 0.3, 0.95), b(-ROOM.hx + 0.7, 1.2, 0.5, 1.05), b(-ROOM.hx + 0.4, 3.9, 0.35, 0.5), b(5.0, 2.6, 1.05, 0.45), b(-3.6, 3.4, 0.85, 0.95), b(ROOM.hx - 0.9, ROOM.hz - 1.2, 0.3, 0.3)); // Spinde, Sauerstoff, Materialregal, Medikamentenschrank, Liege, Waschbecken, Fahrtrage, Tisch, Pflanze
+    out.push(b(-5.7, -5.2, 2.05, 0.35), b(4.2, -5.3, 1.1, 0.35), b(6.6, -5.3, 1.15, 0.3), b(ROOM.hx - 0.3, -0.2, 0.3, 0.95), b(-ROOM.hx + 0.7, 1.2, 0.5, 1.05), b(-ROOM.hx + 0.4, 3.9, 0.35, 0.5), b(5.0, 2.6, 1.1, 0.4), b(5.3, 3.35, 0.3, 0.22), b(-3.6, 3.4, 0.85, 0.95), b(ROOM.hx - 0.9, ROOM.hz - 1.2, 0.3, 0.3)); // Spinde, Sauerstoff, Materialregal, Medikamentenschrank, Liege, Waschbecken, Fahrtrage, Tisch, Pflanze
   } else if (kind === 'prison') {
-    out.push(b(-4.0, 2.3, 0.2, 1.5), b(4.8, 2.0, 0.8, 0.45), b(6.8, 0.2, 0.5, 0.5));
+    out.push(b(-4.0, 2.3, 0.2, 1.5), b(4.8, 2.0, 0.8, 0.45), b(6.85, 0.3, 0.6, 0.35), b(ROOM.hx - 0.3, -3.03, 0.3, 1.35)); // Schreibtisch, Aktenschränke, Spinde
     out.push(b(-4.0, 1.2, 0.2, 1.1), b(-4.0, 3.4, 0.2, 1.1), b(-6.0, 0.1, 2.0, 0.1), b(-6.0, 2.3, 2.0, 0.1), b(-6.0, 4.5, 2.0, 0.1), b(7.4, 3.5, 0.3, 1.0)); // Zellenmauern, Gitterfront, Besucherbank
   } else if (kind === 'military') {
     out.push(b(-5.2, 0.4, 1.9, 1.0), b(5.7, 3.6, 1.0, 0.5));
   } else if (kind === 'airport') {
-    out.push(b(-5.8, -4.3, 1.3, 0.45), b(5.8, -4.3, 1.3, 0.45), b(6.4, 2.9, 0.6, 1.5), b(5.4, 4.9, 0.7, 0.12), b(-ROOM.hx + 0.4, -0.2, 0.4, 1.1), b(-5.5, 1.6, 1.3, 0.3), b(-5.5, 2.8, 1.3, 0.3), b(-5.5, 4.0, 1.3, 0.3), b(3.4, 3.6, 0.3, 0.3), b(-2.5, 4.9, 0.4, 0.5), b(ROOM.hx - 0.9, ROOM.hz - 1.2, 0.3, 0.3)); // Check-in-Tresen, Röntgenband, Metalldetektor, Duty-Free, Wartereihen, Infosäule, Gepäckwagen, Pflanze
+    out.push(b(-5.8, -4.3, 1.3, 0.45), b(5.8, -4.3, 1.3, 0.45), b(6.5, 2.9, 0.6, 1.55), b(4.55, 4.9, 0.08, 0.22), b(5.85, 4.9, 0.08, 0.22), b(-ROOM.hx + 0.4, -0.2, 0.4, 1.1), b(-5.5, 1.6, 1.3, 0.3), b(-5.5, 2.8, 1.3, 0.3), b(-5.5, 4.0, 1.3, 0.3), b(3.2, 3.6, 0.36, 0.25), b(-2.6, 4.7, 0.65, 0.42), b(ROOM.hx - 0.9, ROOM.hz - 1.2, 0.3, 0.3)); // Check-in-Tresen, Röntgenband, Metalldetektor, Duty-Free, Wartereihen, Infosäule, Gepäckwagen, Pflanze
   } else if (kind === 'tower') {
-    out.push(b(-4.6, 2.2, 1.3, 0.65), b(-3.2, 3.6, 0.3, 0.3), b(3.2, 3.6, 0.3, 0.3), b(-4.2, -5.0, 0.95, 0.45), b(0, -5.0, 0.95, 0.45), b(4.2, -5.0, 0.95, 0.45), b(-6.9, -5.2, 0.5, 0.3), b(6.9, -5.2, 0.5, 0.3), b(ROOM.hx - 0.9, ROOM.hz - 1.2, 0.3, 0.3)); // Kartentisch, Stühle, Konsolen, Funkgestelle, Pflanze
+    out.push(b(-4.6, 2.2, 1.3, 0.65), b(-4.6, 3.3, 0.3, 0.3), b(3.2, 3.6, 0.3, 0.3), b(ROOM.hx - 0.7, 1.0, 0.3, 0.3), b(-4.2, -5.0, 0.95, 0.45), b(0, -5.0, 0.95, 0.45), b(4.2, -5.0, 0.95, 0.45), b(-6.9, -5.2, 0.5, 0.3), b(6.9, -5.2, 0.5, 0.3), b(ROOM.hx - 0.9, ROOM.hz - 1.2, 0.3, 0.3)); // Kartentisch, Stühle, Konsolen, Funkgestelle, Pflanze
   } else if (kind === 'fbi') {
-    out.push(b(-5.7, 2.2, 1.2, 0.4), b(5.7, 2.2, 1.2, 0.4), b(-5.8, -4.5, 1.4, 0.55), b(5.8, -4.5, 1.4, 0.55), b(-ROOM.hx + 0.5, -0.2, 0.35, 0.4), b(ROOM.hx - 0.5, -0.2, 0.35, 0.4), b(ROOM.hx - 0.9, ROOM.hz - 1.2, 0.3, 0.3)); // Wartesitze, Aktenschränke, Sicherheitsleser, Pflanze
+    out.push(b(-5.7, 2.2, 1.2, 0.4), b(5.7, 2.2, 1.2, 0.4), b(-5.8, -4.5, 1.4, 0.55), b(5.8, -4.5, 1.4, 0.55), b(-ROOM.hx + 0.65, -0.9, 0.57, 0.57), b(ROOM.hx - 0.65, -0.9, 0.57, 0.57), b(-4.8, 0.7, 1.56, 0.72), b(ROOM.hx - 0.9, ROOM.hz - 1.2, 0.3, 0.3)); // Wartesitze, Aktenschränke, Sicherheitsleser, Pflanze
   } else if (kind === 'armory') {
     out.push(b(-5.7, 3.4, 1.0, 0.5), b(6.4, 3.6, 0.9, 0.5), b(5.6, 0.4, 1.3, 0.5), b(-2.4, -5.5, 4.4, 0.4));
   } else if (kind === 'infirmary') {
     for (const sx of [-1, 1]) for (const z of [0.8, 3.4]) out.push(b(sx * 5.8, z, 1.1, 0.55));
   } else if (kind === 'barracks') {
-    for (const sx of [-1, 1]) for (const z of [0.6, 3.4]) out.push(b(sx * 5.8, z, 1.1, 0.55));
+    for (const sx of [-1, 1]) for (const z of [0.6, 3.4]) out.push(b(sx * 5.4, z, 1.5, 0.55)); // Bett mit Fußkiste
     out.push(b(0, 4.2, 1.3, 0.55), b(-4.5, -5.5, 2.0, 0.4));
   } else if (kind === 'hangar') {
-    out.push(b(-5.2, -5.5, 1.9, 0.6), b(5.8, -5.5, 0.4, 0.4), b(-5.2, 3.9, 1.5, 0.3), b(5.0, 2.4, 0.9, 1.9));
+    out.push(b(-5.2, -5.5, 1.9, 0.6), b(5.8, -5.5, 0.4, 0.4), b(-5.35, 4.2, 0.85, 0.42), b(-5.0, 1.8, 0.92, 0.6), b(-ROOM.hx + 0.26, -0.4, 0.26, 1.5), b(5.05, 2.4, 0.7, 1.85));
   } else if (kind === 'bank') {
     out.push(b(-6.4, -5.2, 0.7, 0.6), b(-5.0, 0.8, 1.0, 0.75)); // Automat, Beratungstisch samt Stuhl
     for (const sx of [-1, 1]) out.push(b(sx * 7.2, 4.8, 0.45, 0.45)); // Pflanzen
-  } else if (kind === 'realtor') {
-    out.push(b(-5.2, 0.4, 1.9, 0.9), b(-5.8, 3.8, 0.6, 0.3), b(5.8, 3.8, 0.6, 0.3));
-  }
+  } else if (kind === 'realtor') out.push(b(-5.2, 0.4, 1.9, 0.9), b(4.6, 0.4, 1.0, 0.75), b(2.6, ROOM.hz - 0.3, 0.27, 0.22), b(-5.8, 3.8, 0.75, 0.35), b(5.8, 3.8, 0.75, 0.35));
+  // Wohn- und Nutzräume: nur Möbel im begehbaren Teil (weiter hinten als z = -1 kommt man nicht)
+  else if (kind === 'house') out.push(b(0.5, -0.5, 0.9, 0.95), b(-ROOM.hx + 0.2, 1.6, 0.2, 1.32), b(ROOM.hx - 0.9, 3.5, 0.3, 0.3), b(-ROOM.hx + 0.7, 4.8, 0.3, 0.3)); // Esstisch, Regale, Pflanzen
+  else if (kind === 'office') {
+    for (const x of [-5, -1.7, 1.7, 5]) out.push(b(x, 0.35, 0.8, 0.7)); // Schreibtische samt Stuhl
+    out.push(b(-4.6, 3.6, 1.5, 1.2), b(ROOM.hx - 0.35, 4.2, 0.25, 0.25), b(ROOM.hx - 0.9, 3.0, 0.3, 0.3)); // Besprechung, Wasserspender, Pflanze
+  } else if (kind === 'school') {
+    for (const x of [-5.2, -2.6, 0, 2.6, 5.2]) for (const z of [-1.2, 1.0]) out.push(b(x, z + 0.25, 0.6, 0.5)); // Schulbänke
+    out.push(b(-ROOM.hx + 0.3, 1.3, 0.25, 0.45), b(-ROOM.hx + 0.3, 4.2, 0.25, 0.45), b(ROOM.hx - 0.2, 3.0, 0.2, 1.32)); // Spinde, Regale
+  } else if (kind === 'cafe') {
+    for (const x of [-4.5, -1.5, 1.5, 4.5]) for (const z of [0.2, 3.2]) out.push(b(x, z, 0.95, 0.35)); // Tische mit Stühlen
+  } else if (kind === 'gym') out.push(b(ROOM.hx - 0.5, 0.6, 0.3, 0.86), b(-ROOM.hx + 0.35, -1.4, 0.25, 0.25), b(ROOM.hx - 0.8, 4.6, 0.3, 0.3)); // Hanteln, Wasserspender, Pflanze
+  else if (kind === 'library') {
+    for (const x of [-5.4, -2.7, 0, 2.7, 5.4]) out.push(b(x, -2.2, 0.27, 2.62)); // Regalreihen
+    out.push(b(-4.1, 3.7, 3.1, 0.95), b(ROOM.hx - 1.8, ROOM.hz - 1.6, 1.4, 0.5)); // Lesetische, Ausleihe
+  } else if (kind === 'church') {
+    for (const z of [-1.4, 0.4, 2.2, 4.0]) for (const sx of [-1, 1]) out.push(b(sx * 3.1, z, 1.6, 0.3)); // Kirchenbänke
+  } else if (kind === 'kinder') out.push(b(ROOM.hx - 0.2, 1.4, 0.2, 1.6), b(-ROOM.hx + 0.8, 4.6, 0.3, 0.3)); // Regale, Pflanze
   for (const g of GUESTS[kind] ?? []) out.push(b(g.x, g.z, 0.3, 0.3));
   return out;
 }

@@ -17,7 +17,9 @@ describe('Waffenmodelle', () => {
       expect(len, id).toBeGreaterThan(LENGTH[id][0]);
       expect(len, id).toBeLessThan(LENGTH[id][1]);
       expect(-b.min.y, `${id}: Mündung vorn (−y) weiter weg als das Heck`).toBeGreaterThan(b.max.y);
-      expect(b.max.x - b.min.x, `${id}: schmal`).toBeLessThan(0.1);
+      expect(b.max.x - b.min.x, `${id}: schmal`).toBeLessThan(0.12);
+      expect(g.index!.count / 3, `${id}: Dreiecke`).toBeLessThan(6000);
+      expect(Math.max(...(g.index!.array as Uint16Array)), id).toBeLessThan(g.getAttribute('position').count);
     }
   });
   it('Meshes teilen sich die Geometrie, die Spielfigur bekommt je Waffe ein festes Objekt', () => {

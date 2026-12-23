@@ -97,7 +97,7 @@ export function createBulletHits(env: BulletEnv) {
     for (const v of vehicles) {
       if (v === own || Math.hypot(v.x - ox, v.z - oz) > len + v.spec.length) continue;
       const base = v.group.position.y; // im Umland liegt das Gelände höher als die Stadt
-      const t = rayObb(r, v.x, v.z, v.heading, v.spec.width / 2, v.spec.length / 2, base + 0.25, base + vehicleTop(v.spec), limit());
+      const t = rayObb(r, v.x, v.z, v.heading, v.spec.width / 2, v.spec.length / 2, base + 0.1, base + vehicleTop(v.spec), limit());
       if (t !== null) take({ t, kind: 'vehicle', v });
     }
     const human = (x: number, z: number, feetY: number, height: number = HUMAN.height) => {
@@ -194,6 +194,11 @@ export function createBulletHits(env: BulletEnv) {
         particles.sparks(px, py, pz, 5);
         env.shotAt?.(px, py, pz, mine);
         env.sfx.crash(5);
+        { // Einschussloch, zersprungene Scheibe, kaputte Leuchte oder platter Reifen
+          const what = h.v.shot?.(px, py, pz, b.vx, b.vy, b.vz, mine ? (env.isStoryVehicle(h.v) ? 'safe' : 'burst') : 'weak');
+          if (what === 'glass' || what === 'lamp') { for (let i = 0; i < 5; i++) particles.emit(px, py, pz, -dx * 2 + (Math.random() - 0.5) * 3, Math.random() * 2.5, -dz * 2 + (Math.random() - 0.5) * 3, 0xcfe3ee, 0.04 + Math.random() * 0.05, 0.6, 0, 0.9); env.sfx.glass?.(0.6); }
+          if (what === 'tire') { env.sfx.tireBurst?.(); particles.smoke(px, pz, py, 0xc8c8c8); }
+        }
         // Story-Fahrzeuge zählen Schüsse nicht (siehe Auftragstext)
         if (!(mine && env.isStoryVehicle(h.v))) env.damageVehicle(h.v, mine ? 9 : 5);
         if (mine && police.isCop(h.v)) wanted.crime(0.1, SHOT_HEAT_MAX);
@@ -303,7 +308,7 @@ export function createBulletHits(env: BulletEnv) {
       const dmg = blastDamage(80, reach(dx, dz, v.group.position.y), 6, 2);
       if (dmg <= 0) continue;
       v.vx += (dx / (d || 1)) * (dmg / 12); v.vz += (dz / (d || 1)) * (dmg / 12);
-      if (!env.isStoryVehicle(v)) env.damageVehicle(v, dmg);
+      if (!env.isStoryVehicle(v)) { v.hit = { x: -dx / (d || 1), z: -dz / (d || 1) }; v.strike?.(4 + dmg * 0.22); env.damageVehicle(v, dmg); } // Druckwelle: Scheiben, Leuchten, Blech
       if (byPlayer && police.isCop(v)) wanted.crime(0.5);
     }
     if (!env.indoors()) {

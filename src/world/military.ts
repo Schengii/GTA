@@ -15,12 +15,12 @@ export const BASE_SPOTS: { x: number; z: number; heading: number; kind: 'tank' |
 export const BASE_RUNWAY = { z: 181, x0: 3062, x1: 3282, w: 14 };
 export const BASE_PADS = [{ x: 3196, z: 108 }, { x: 3196, z: 134 }];
 /** Gepanzerte Militärmaschinen zum Selbstfliegen (Höhe `baseY()`, drei Treffer Panzerung). */
-export const BASE_FLYABLES: { kind: 'plane' | 'heli'; name: string; x: number; z: number; heading: number; color: number; jet?: boolean; scale?: number; speed?: number }[] = [
+export const BASE_FLYABLES: { kind: 'plane' | 'heli'; name: string; x: number; z: number; heading: number; color: number; jet?: boolean; scale?: number; speed?: number; attack?: boolean }[] = [
   { kind: 'plane', name: 'Kampfjet', x: 3072, z: BASE_RUNWAY.z, heading: Math.PI / 2, color: 0x6a737c, jet: true, scale: 0.75, speed: 1.35 },
   { kind: 'plane', name: 'Abfangjäger', x: 3234, z: 108, heading: -Math.PI / 2, color: 0x4d5a66, jet: true, scale: 0.7, speed: 1.4 },
   { kind: 'plane', name: 'Erdkampfflugzeug', x: 3268, z: 108, heading: -Math.PI / 2, color: 0x56653d, scale: 0.7, speed: 1.1 },
   { kind: 'plane', name: 'Militärtransporter', x: 3252, z: 136, heading: -Math.PI / 2, color: 0x6b7561, scale: 0.9 },
-  { kind: 'heli', name: 'Kampfhubschrauber', x: BASE_PADS[0].x, z: BASE_PADS[0].z, heading: 0, color: 0x3f4a32, speed: 1.3 },
+  { kind: 'heli', name: 'Kampfhubschrauber', x: BASE_PADS[0].x, z: BASE_PADS[0].z, heading: 0, color: 0x3f4a32, speed: 1.3, attack: true },
   { kind: 'heli', name: 'Transporthubschrauber', x: BASE_PADS[1].x, z: BASE_PADS[1].z, heading: 0, color: 0x56653d },
 ];
 /** Stellplatz für den gekauften Kampfpanzer (vor dem Kommando, Nase nach Westen zum Tor). */

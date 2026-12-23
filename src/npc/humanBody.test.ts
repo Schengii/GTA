@@ -22,6 +22,7 @@ describe('bodyGeometryFor (Vorlage je Form)', () => {
         expect(y.length, name).toBe(x.length);
         for (let i = 0; i < x.length; i++) if (Math.abs(x[i] - y[i]) > 1e-6) throw new Error(`${name}[${i}] ${x[i]} != ${y[i]} (${JSON.stringify(l)})`);
       }
+      expect(b.index!.array).toEqual(new Uint16Array(a.index!.array));
       const ca = (a.getAttribute('color') as THREE.BufferAttribute).array, cb = (b.getAttribute('color') as THREE.BufferAttribute).array;
       let worst = 0;
       for (let i = 0; i < ca.length; i++) worst = Math.max(worst, Math.abs(ca[i] - cb[i]));

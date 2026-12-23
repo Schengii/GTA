@@ -81,7 +81,6 @@ export class TramPassengers {
       }
       for (let k = st.people.length - 1; k >= 0; k--) {
         const p = st.people[k], g = p.human.group;
-        p.human.setFar(Math.hypot(p.x - px, p.z - pz) > 40);
         if (p.state === 'wait') { p.human.animate(0, dt); continue; }
         const dx = p.tx - p.x, dz = p.tz - p.z, dist = Math.hypot(dx, dz);
         if (p.t >= 0) p.t += dt;

@@ -1,2 +1,15 @@
 // Wildnis-Chunks werden im Spiel nachgeladen; die Tests brauchen sie sofort.
 import './world/wild';
+import { setWeaponData } from './combat/weaponData';
+import { setTreeData } from './world/treeData';
+import { setCarData } from './vehicles/carData';
+import { setFigureData } from './npc/figureData';
+
+// Modelle: im Spiel per fetch, in den Tests direkt von der Platte (`?inline` von Vite dauerte je Testdatei Sekunden).
+const fs = (globalThis as unknown as { process: { getBuiltinModule(n: string): { readFileSync(p: string): Uint8Array } } }).process.getBuiltinModule('node:fs');
+const read = (file: string) => Uint8Array.from(fs.readFileSync(`src/${file}.bin`)).buffer as ArrayBuffer;
+
+setFigureData(read('npc/figures'));
+setWeaponData(read('combat/weapons'));
+setTreeData(read('world/trees'));
+for (const file of ['vehicles/cars', 'vehicles/service', 'vehicles/military', 'vehicles/rescueheli', 'world/animals', 'world/nature', 'world/street', 'world/park', 'world/furnishing', 'world/shopfit', 'world/duty', 'world/rooms', 'world/sights', 'world/plant', 'world/apron', 'world/yard', 'world/stops', 'world/sites', 'trains/tram', 'trains/zug', 'trains/gates', 'world/shore', 'traffic/gear', 'world/deck']) setCarData(read(file));

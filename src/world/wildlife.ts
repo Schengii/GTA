@@ -1,5 +1,8 @@
 import * as THREE from 'three';
-import { merge, vbox } from '../render/vcGeo';
+import { merge, paint } from '../render/vcGeo';
+import { ownRandom } from '../ownRandom';
+import { carModel } from '../vehicles/carData';
+import { farGeometry } from '../vehicles/farGeo';
 import { CHUNK_SIZE, groundHeight } from './city';
 import { SEA_LEVEL, biomeWeights, isCityChunk, terrainHeight } from './terrain';
 import { createHuman, randomLook, type Human } from '../npc/human';
@@ -30,37 +33,30 @@ const part = (g: THREE.Group, geo: THREE.BufferGeometry, x: number, y: number, z
   return mesh;
 };
 
-/** Starre Teile eines Rehs oder Kojoten (Rumpf, Hals, Kopf, Ohren, Geweih, Schwanz). */
-function quadrupedBody(deer: boolean): THREE.BufferGeometry {
-  const body = deer ? 0x9a6a3c : 0xb59c72, s = deer ? 1 : 0.62, bh = 0.95 * s;
-  const parts = [
-    vbox(0.5 * s, 0.5 * s, 1.15 * s, 0, bh, 0, body),
-    vbox(0.2 * s, 0.55 * s, 0.22 * s, 0, bh + 0.35 * s, 0.55 * s, body), // Hals
-    vbox(0.24 * s, 0.24 * s, deer ? 0.4 * s : 0.5 * s, 0, bh + 0.62 * s, 0.75 * s, deer ? 0x8a5a30 : 0xa08a60), // Kopf
-    vbox(0.08, 0.14, 0.08, 0.1 * s, bh + 0.82 * s, 0.62 * s, 0x3a2a1a), vbox(0.08, 0.14, 0.08, -0.1 * s, bh + 0.82 * s, 0.62 * s, 0x3a2a1a), // Ohren
-    vbox(0.1 * s, 0.1 * s, 0.4 * s, 0, bh + 0.1 * s, -0.7 * s, deer ? 0xf0e8d8 : 0x8a7a58), // Schwanz
-  ];
-  if (deer) for (const sg of [-1, 1]) parts.push(vbox(0.05, 0.4, 0.05, sg * 0.1, bh + 1.1, 0.6, 0xd8c8a0), vbox(0.05, 0.05, 0.3, sg * 0.1, bh + 1.35, 0.52, 0xd8c8a0));
-  return merge(parts);
-}
+/** Modell aus Blender (`scripts/blender/tiere.py`, `Tier-…`): Das Fell bringt Vertexfarben mit, bei den übrigen Teilen ist die Materialnummer die Farbe. */
+const blender = (name: string) => shared(name, () => merge(carModel(`Tier-${name}`)!.parts.map((p) => {
+  const g = p.g.clone();
+  return g.getAttribute('color') ? g.deleteAttribute('uv') : paint(g, p.mat as unknown as number);
+})));
 
-function buildModel(kind: AnimalKind): { group: THREE.Group; wings?: THREE.Mesh[]; legs: THREE.Mesh[]; human?: Human } {
+export function buildModel(kind: AnimalKind): { group: THREE.Group; wings?: THREE.Mesh[]; legs: THREE.Mesh[]; human?: Human } {
   const g = new THREE.Group(), legs: THREE.Mesh[] = [];
   if (kind === 'hiker') { const human = createHuman(randomLook()); return { group: human.group, legs, human }; }
   if (kind === 'gull') {
-    part(g, shared('gull', () => merge([vbox(0.22, 0.2, 0.55, 0, 0, 0, 0xf2f2ee), vbox(0.12, 0.12, 0.15, 0, 0.08, 0.3, 0xf2f2ee), vbox(0.05, 0.04, 0.12, 0, 0.07, 0.42, 0xe8a020)])), 0, 0, 0);
+    part(g, blender('gull'), 0, 0, 0);
     // Flügel mit Drehpunkt am Rumpf (Geometrie zur Seite verschoben)
-    const wings = [-1, 1].map((sg) => part(g, shared(`wing${sg}`, () => vbox(0.8, 0.04, 0.3, sg * 0.4, 0, 0, 0xe4e4e0)), 0, 0.05, 0));
+    const wings = ['gull-links', 'gull-rechts'].map((n) => part(g, blender(n), 0, 0.05, 0));
     return { group: g, wings, legs };
   }
-  const deer = kind === 'deer', s = deer ? 1 : 0.62, bh = 0.95 * s;
-  part(g, shared(kind, () => quadrupedBody(deer)), 0, 0, 0);
-  const legGeo = shared(`${kind}-leg`, () => vbox(0.1 * s, bh, 0.1 * s, 0, -bh / 2, 0, deer ? 0x6a4a2a : 0x8a7a58)); // Drehpunkt oben
-  for (const [lx, lz] of [[-1, 1], [1, 1], [-1, -1], [1, -1]]) legs.push(part(g, legGeo, lx * 0.17 * s, bh, lz * 0.4 * s));
+  const s = kind === 'deer' ? 1 : 0.62, bh = 0.95 * s;
+  part(g, blender(kind), 0, 0, 0);
+  for (const [lx, lz] of [[-1, 1], [1, 1], [-1, -1], [1, -1]]) legs.push(part(g, blender(`${kind}-${lz > 0 ? 'vorn' : 'hinten'}`), lx * (kind === 'deer' ? 0.108 : 0.095) * s, bh, lz * 0.4 * s)); // Drehpunkt oben
   return { group: g, legs };
 }
 
-interface Animal { kind: AnimalKind; group: THREE.Group; shadow: THREE.Mesh; x: number; z: number; y: number; heading: number; speed: number; turnT: number; fleeT: number; phase: number; wings?: THREE.Mesh[]; legs: THREE.Mesh[]; human?: Human; cx?: number; cz?: number; rad?: number; alt?: number }
+/** Ab dieser Entfernung grobe Fassung (`farGeo.ts`): ein Reh hat nah rund 5400 Dreiecke. */
+const FAR = 35;
+interface Animal { far?: boolean; kind: AnimalKind; group: THREE.Group; shadow: THREE.Mesh; x: number; z: number; y: number; heading: number; speed: number; turnT: number; fleeT: number; phase: number; wings?: THREE.Mesh[]; legs: THREE.Mesh[]; human?: Human; cx?: number; cz?: number; rad?: number; alt?: number }
 const shadowGeo = new THREE.CircleGeometry(1, 14).rotateX(-Math.PI / 2);
 const shadowMat = new THREE.MeshBasicMaterial({ color: 0x000000, transparent: true, opacity: 0.32, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -2 });
 export interface Threat { x: number; z: number; speed: number }
@@ -103,10 +99,21 @@ export class Wildlife {
     }
   }
 
+  /** Rumpf, Beine und Flügel gegen die grobe Fassung tauschen und zurück. */
+  private detail(a: Animal, far: boolean) {
+    if (a.human || !!a.far === far) return;
+    a.far = far;
+    for (const o of a.group.children) {
+      const m = o as THREE.Mesh;
+      m.userData.near ??= m.geometry;
+      m.geometry = far ? ownRandom(() => farGeometry(m.userData.near as THREE.BufferGeometry, 0, a.kind === 'deer' ? 0.07 : 0.05)) : m.userData.near as THREE.BufferGeometry;
+    }
+  }
   update(dt: number, px: number, pz: number, threats: Threat[]) {
     for (const a of [...this.animals]) {
       if (Math.hypot(a.x - px, a.z - pz) > 170) { this.kill(a); continue; }
       a.phase += dt;
+      this.detail(a, Math.hypot(a.x - px, a.z - pz) > FAR);
       if (a.kind === 'gull') { this.flyGull(a, dt); this.placeShadow(a); continue; }
       let fx = 0, fz = 0;
       for (const t of threats) {
@@ -128,7 +135,7 @@ export class Wildlife {
       a.group.rotation.y = a.heading;
       const sw = Math.sin(a.phase * (a.speed > 5 ? 14 : 6)) * Math.min(0.9, a.speed * 0.18);
       a.legs.forEach((l, i) => { l.rotation.x = (i % 3 === 0 ? 1 : -1) * sw; });
-      if (a.human) { a.human.setFar(Math.hypot(a.x - px, a.z - pz) > 40); a.human.animate(a.speed, dt); }
+      if (a.human) { a.human.animate(a.speed, dt); }
       this.placeShadow(a);
     }
     this.spawnT -= dt;

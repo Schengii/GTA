@@ -203,6 +203,11 @@ export class CordonBuild {
     return false;
   }
 
+  /** Steht die Hälfte k (Kegel, Baken, Band)? */
+  laid(k: 0 | 1) { return this.walkers[k]?.state === 'guard'; }
+  /** Wie `drive`; leistet der Kollege gerade Erste Hilfe (`alone`), übernimmt der Beamte nach seiner Hälfte auch dessen. */
+  driveFor(k: 0 | 1, w: CordonWalker, dt: number, walk: WalkFn, alone: boolean) { const o = (1 - k) as 0 | 1; return this.drive(alone && this.laid(k) && !this.laid(o) ? o : k, w, dt, walk); }
+
   /** Weg des Beamten k bis zum Platz (0 vorwärts ab s=0, 1 rückwärts ab s=length). */
   private along(k: 0 | 1, sl: Slot) { return k === 0 ? sl.s : this.length - sl.s; }
 

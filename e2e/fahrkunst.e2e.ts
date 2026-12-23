@@ -32,6 +32,8 @@ test('Fahrkunst: Beinahe-Unfall und Gegenspur werden ausgezahlt', async ({ page 
     kd('KeyW', true);
     let near = 0, maxPts = 0, label = '';
     for (let i = 0; i < 90; i++) {
+      // Gegenverkehr laufend räumen: Welcher Wagen hier einbiegt, hängt am Zufallsstrom (schon ein neues Netz verschiebt ihn)
+      for (const v of [...g.vehicles]) if (v !== car && v !== other && Math.abs(v.z - RC) < 12 && Math.abs(v.x - car.x) < 90) { g.scene.remove(v.group); g.vehicles.splice(g.vehicles.indexOf(v), 1); }
       other.x -= 10 * 0.05; other.vx = -10; other.vz = 0; other.sync();
       if (car.speed > 24) kd('KeyW', false); else if (car.speed < 20) kd('KeyW', true);
       g.step(0.05);

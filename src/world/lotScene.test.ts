@@ -5,6 +5,10 @@ import { CHUNK_SIZE, generateChunk, type ChunkData } from './city';
 import type { LotSource } from './chunkManager';
 import { PASSAGE, YARD_SIZE } from './courtyards';
 import { LotScene } from './lotScene';
+import { buildStation } from '../trains/viaduct';
+import { modelKit } from './modelKit';
+import { ringLine } from './ringLine';
+import type { NearItem } from './nearSwap';
 import { flatRoofs, furnishRoof } from './roofDetail';
 import { buildSite } from './siteDetail';
 import { buildYard } from './yardDetail';
@@ -45,6 +49,24 @@ describe('Sondergrundstücke', () => {
       expect(p.array.some(Number.isNaN)).toBe(false);
     }
     expect([...kinds].sort()).toEqual(['build', 'deck', 'park', 'plaza', 'scrap', 'steg']);
+  });
+  it('Parkhaus und Ringbahnsteig: jede Gruppe ersetzt genau ihre einfachen Teile, die Modelle bleiben im Rahmen', () => {
+    const s = chunks.flatMap((d) => d.sites).find((q) => q.kind === 'deck')!, m = new Mesher(), items: NearItem[] = [];
+    buildSite(m, s, items);
+    const station = new Mesher(), at = ringLine().stations[0], ring: NearItem[] = [];
+    buildStation(station, ringLine(), at.s, at.ex, at.ez, ring);
+    for (const [mesh, list, budget] of [[m, items, 26000], [station, ring, 15000]] as const) {
+      let end = 0, tris = 0;
+      for (const it of list) {
+        expect(it.from).toBeGreaterThanOrEqual(end); end = it.to;
+        const kit = modelKit(); it.near(kit);
+        const g = kit.all()!; g.computeBoundingSphere(); tris += (g.index?.count ?? g.attributes.position.count) / 3;
+        expect(Math.hypot(g.boundingSphere!.center.x - it.x, g.boundingSphere!.center.z - it.z)).toBeLessThan(3);
+      }
+      expect(end).toBeLessThanOrEqual(mesh.tris * 3);
+      expect(list.length).toBeGreaterThan(12);
+      expect(tris).toBeLessThan(budget);
+    }
   });
   it('wo eine Brückentreppe ein Haus verdrängt hat, schwebt kein Gesims mehr', () => {
     let n = 0;
@@ -100,5 +122,44 @@ describe('LotScene', () => {
     expect(ls.group.children.find((c) => c.name === 'daecher')!.visible).toBe(false);
     expect(yards()).toBe(0);
     ls.update(new Map(), x, 5, z); expect(ls.group.children.length).toBe(0);
+  });
+});
+
+describe('Höfe und Dächer aus der Nähe', () => {
+  it('Modelle treten an die Stelle der einfachen Teile und verschwinden wieder', () => {
+    const d = chunks.find((c) => c.yards!.some((s) => s.kind === 'bins') && flatRoofs(source(c)).some((r) => r.low))!, src = source(d);
+    const scene = new THREE.Scene(), lot = new LotScene(scene), lots = new Map([['a', src]]), s = d.yards!.find((q) => q.kind === 'bins')!, r = flatRoofs(src).find((q) => q.low && q.y < 14)!;
+    const fine = (name: string) => lot.group.children.filter((o) => o.name === name).flatMap((o) => o.children).filter((o) => o.visible).length;
+    const go = (x: number, y: number, z: number) => { for (let k = 0; k < 40; k++) lot.update(lots, x, y, z); };
+    go(s.x + s.nx, 2, s.z + s.nz);
+    expect(fine('hof')).toBeGreaterThan(0);
+    expect(fine('daecher')).toBe(0); // von unten bleibt das Dach einfach
+    go(r.x, r.y + 3, r.z);
+    expect(fine('daecher')).toBeGreaterThan(0);
+    go(r.x + 600, 2, r.z);
+    expect(lot.group.children.filter((o) => o.name === 'hof')).toHaveLength(0);
+  });
+});
+
+describe('Sondergrundstücke aus der Nähe', () => {
+  it('jede Gruppe hat eine Fassung aus Modellen, die auf dem Grundstück und über dem Boden bleibt', () => {
+    const sites = chunks.flatMap((c) => c.sites ?? []);
+    for (const kind of ['build', 'scrap', 'park', 'plaza'] as const) {
+      const s = sites.find((q) => q.kind === kind)!, m = new Mesher(), items: NearItem[] = [];
+      buildSite(m, s, items);
+      expect(items.length, kind).toBeGreaterThan(1);
+      let end = 0;
+      for (const it of items) {
+        expect(it.from, kind).toBeGreaterThanOrEqual(end); expect(it.to, kind).toBeGreaterThan(it.from); end = it.to; // Bereiche überlappen nicht
+        const kit = modelKit(); it.near(kit);
+        const g = kit.all()!; g.computeBoundingBox();
+        const b = g.boundingBox!, edge = kind === 'plaza' ? 0.6 : 0.9;
+        expect(Number.isFinite(b.min.x + b.max.y), kind).toBe(true);
+        expect(b.min.y, kind).toBeGreaterThan(0);
+        expect(b.min.x, kind).toBeGreaterThan(s.x - s.w / 2 - edge); expect(b.max.x, kind).toBeLessThan(s.x + s.w / 2 + (kind === 'build' ? 3.5 : edge));
+        expect(b.min.z, kind).toBeGreaterThan(s.z - s.d / 2 - edge); expect(b.max.z, kind).toBeLessThan(s.z + s.d / 2 + edge);
+      }
+      expect(end).toBeLessThanOrEqual(m.tris * 3);
+    }
   });
 });

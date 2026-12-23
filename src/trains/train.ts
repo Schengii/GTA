@@ -5,7 +5,10 @@ import { DestSign, signPlane } from './destSign';
 import { HeadBeam } from './headBeam';
 import { CLEAR_AFTER, LOOK_AHEAD, blockerAhead, obstacleSpeed, type Blocker } from './obstacles';
 import { ownGeometry } from '../render/autoDispose';
-import { extrudeY, extrudeZ, merge, nosePlan, rod, roofProfile, taperZ, vbox, vcyl, type Geo } from '../render/vcGeo';
+import { merge, vbox, type Geo } from '../render/vcGeo';
+import { ownRandom } from '../ownRandom';
+import { farGeometry } from '../vehicles/farGeo';
+import { driverGeos, insideMaterial, modelGeos, seatHash, sitterGeos, tintEmissive } from './carParts';
 import { CELL, ROAD } from '../world/dims';
 import type { Collider } from '../world/city';
 import { CrossingGate } from './crossing';
@@ -26,7 +29,7 @@ export const QUICK_DWELL = 9, QUICK_FAR = 180;
 /** Nachts hellt ein schwacher Eigenlicht-Anteil den Lack auf, sonst sind die Wagen bei Regen und Dunkelheit fast schwarz. */
 export function nightLift(m: THREE.MeshLambertMaterial | THREE.MeshPhongMaterial, night: number) {
   const k = Math.max(0, Math.min(1, (night - 0.2) / 0.6));
-  m.emissive.setRGB(0.07 * k, 0.08 * k, 0.1 * k);
+  m.emissive.setRGB(0.16 * k, 0.17 * k, 0.2 * k); // mal Vertexfarbe (`tintEmissive`), sonst bleicht der Lack aus
 }
 /** Ruck (m/s³): Beschleunigung wird weich auf- und abgebaut, der Zug ruckt nicht mehr an und hält ohne Stoß. */
 const JERK = 0.9;
@@ -55,11 +58,10 @@ export interface TrainCar {
 /** Sitzplätze eines Wagens: ein Mesh für alle, `show` fragt je Platz und zeichnet nur die besetzten. */
 export interface Seats { count: number; mesh: THREE.Mesh; show(taken: () => boolean): void }
 
-/** Ecken je Platz (zwei Kästen zu je 36, ohne Index aus `merge`). */
-const SEAT_VERTS = 72;
-function seats(parts: Geo[]): Seats {
-  const count = parts.length / 2, mesh = ownGeometry(new THREE.Mesh(merge(parts), paxMat));
-  const index = new THREE.BufferAttribute(new Uint16Array(count * SEAT_VERTS), 1);
+/** Ein Mesh für alle Plätze (je Platz gleich viele Ecken); gezeichnet wird, was `show` besetzt. */
+function seats(figures: Geo[]): Seats {
+  const count = figures.length, each = figures[0].attributes.position.count, mesh = ownGeometry(new THREE.Mesh(merge(figures), insideMat));
+  const index = new THREE.BufferAttribute(new Uint16Array(count * each), 1);
   mesh.geometry.setIndex(index);
   mesh.visible = false;
   return {
@@ -68,7 +70,7 @@ function seats(parts: Geo[]): Seats {
       let n = 0;
       for (let s = 0; s < count; s++) {
         if (!taken()) continue;
-        for (let k = 0; k < SEAT_VERTS; k++) index.array[n++] = s * SEAT_VERTS + k;
+        for (let k = 0; k < each; k++) index.array[n++] = s * each + k;
       }
       index.needsUpdate = true;
       mesh.geometry.setDrawRange(0, n);
@@ -77,62 +79,21 @@ function seats(parts: Geo[]): Seats {
   };
 }
 
-/** Scheiben: dunkel mit Himmelsspiegelung, nachts scheint das Wageninnere durch (`emissive`, siehe `TrainSystem.update`). */
-const windowMat = patchGloss(new THREE.MeshPhongMaterial({ color: 0x1d2733, vertexColors: true, specular: 0x222222, shininess: 60 }), 0.1, 'zugglas', 0.4);
+const windowMat = patchGloss(new THREE.MeshPhongMaterial({ color: 0x16242e, specular: 0xaabccc, shininess: 120, transparent: true, opacity: 0.4, depthWrite: false }), 0.07, 'cabin');
 const lampEast = new THREE.MeshBasicMaterial({ color: 0xfff6cc, vertexColors: true }), lampWest = new THREE.MeshBasicMaterial({ color: 0xd01818, vertexColors: true });
-const bodyMat = patchGloss(new THREE.MeshPhongMaterial({ vertexColors: true, specular: 0x1c1c1c, shininess: 40 }), 0.03, 'zuglack', 0.08);
-const paxMat = new THREE.MeshLambertMaterial({ vertexColors: true });
-const SKIN = [0xd9a47c, 0xb97a56, 0xf0c8a0, 0x8a5a3a], CLOTH = [0x2d3a4a, 0x6a2f2f, 0x3d5a3a, 0x555555, 0xcfa32a, 0x2a5fa8];
+const bodyMat = patchGloss(new THREE.MeshPhongMaterial({ vertexColors: true, specular: 0x1c1c1c, shininess: 40 }), 0.03, 'zuglack-nacht', 0.08);
+tintEmissive(bodyMat);
+/** Innenraum und Fahrgäste, nachts beleuchtet (`TrainSystem.update`). */
+const insideMat = insideMaterial();
 
-const WHITE = 0xe6e8ec, ROOF = 0x9aa0a6, UNDER = 0x2b2e33, DOOR = 0xc3c9d0, METAL = 0x7c8288, BLACK = 0x15181c;
-/** Höhenbänder des Wagenkastens (Unterkante, Oberkante, halbe Breite). */
-const BAND = { under: [0.5, 0.95, 1.38], low: [0.95, 1.3, 1.5], stripe: [1.3, 1.62, 1.505], mid: [1.62, 2.0, 1.5], glass: [2.0, 2.95, 1.48], up: [2.95, 3.35, 1.46], roof: [3.35, 3.78, 1.46] } as const;
-/** Länge der Kopfform am Führerstand (in der Wagenlänge enthalten); Lage der Doppeltüren; Fahrdrahthöhe über dem Wagenboden. */
-const NOSE = 2.4, DOOR_Z = 3.9, WIRE_LOCAL = 5.5 - RAIL_TOP;
-const rect = (hw: number, y0: number, y1: number): [number, number][] => [[-hw, y0], [hw, y0], [hw, y1], [-hw, y1]];
+/** Lage der Doppeltüren (z = ±), Fußboden; ab `FAR` m zeichnet `THREE.LOD` die grobe Fassung (`farGeo.ts`). */
+const DOOR_Z = 3.9, FLOOR = 1, FAR = 70;
+/** Doppelsitze je Seite (z, Blickrichtung) wie `seats` in `scripts/blender/zug.py`; Wagen mit Führerstand in +z ohne die letzten zwei. */
+export const CAR_SEATS: readonly [number, number][] = [[-6.45, 1], [-5.2, -1], [-2.3, 1], [-1.0, -1], [-0.35, 1], [0.95, -1], [1.6, 1], [5.2, 1], [6.45, -1]];
 
-/** Lackierung je Gleis: Wagenkasten, Streifen, Kopf (nur Gleis 1). */
-export interface Livery { body: number; stripe: number; front: number }
-const LIVERIES: Livery[] = [{ body: WHITE, stripe: 0xe07a1f, front: 0xe07a1f }];
-
-/** Kopf für die Spitze in +z ab z = 0 (danach gedreht und an das Wagenende geschoben): farbige Front, schräge Scheibe. */
-function headParts(cab: 1 | -1, e: number, L: Livery) {
-  const body: Geo[] = [], glass: Geo[] = [], lamp: Geo[] = [];
-  const place = (g: Geo) => { if (cab < 0) g.rotateY(Math.PI); g.translate(0, 0, e - cab * NOSE); return g; };
-  const band = (b: readonly [number, number, number], depth: number, k1: number, color: number, tip = 0.62) =>
-    place(taperZ(extrudeY(nosePlan(b[2], 0, depth, tip, 8), b[0], b[1], color), 0, b[0], b[1], k1));
-  body.push(band(BAND.under, NOSE - 0.25, 1, UNDER), band(BAND.low, NOSE, 0.98, L.front), band(BAND.stripe, NOSE * 0.98, 0.99, L.stripe), band(BAND.mid, NOSE * 0.97, 0.93, L.front));
-  glass.push(band(BAND.glass, NOSE * 0.9, 0.45, 0xffffff));
-  body.push(band(BAND.up, NOSE * 0.4, 0.8, L.body), band([BAND.roof[0], BAND.roof[1] - 0.08, BAND.roof[2]], NOSE * 0.32, 0.35, ROOF));
-  body.push(place(vbox(2.1, 0.34, 0.28, 0, 0.34, NOSE - 0.42, 0x3a3e44)), place(vbox(2.2, 0.08, 0.34, 0, 0.6, NOSE - 0.4, 0xd9b01c))); // Schienenräumer mit gelber Kante
-  body.push(place(rod(0, 0.82, NOSE - 0.5, 0, 0.82, NOSE + 0.12, 0.09, 0x2a2d31, 8)), place(vbox(0.42, 0.4, 0.22, 0, 0.82, NOSE + 0.02, 0x4a4f55)), place(vbox(0.2, 0.2, 0.06, 0, 0.82, NOSE + 0.15, 0x8a9096))); // Mittelpufferkupplung
-  for (const sx of [-1, 1]) body.push(place(rod(sx * 0.32, 0.72, NOSE - 0.15, sx * 0.42, 0.5, NOSE - 0.05, 0.025, sx < 0 ? 0xb02a20 : 0x23262a, 5))); // Bremsschläuche
-  body.push(place(rod(0, 2.02, NOSE * 0.86 + 0.02, 0, 2.93, NOSE * 0.4 + 0.02, 0.03, BLACK, 4))); // Mittelholm
-  for (const sx of [-1, 1]) body.push(place(rod(sx * 0.12, 2.03, NOSE * 0.86 + 0.05, sx * 0.62, 2.46, NOSE * 0.6 + 0.09, 0.016, BLACK, 3))); // Scheibenwischer
-  for (const sx of [-1, 1]) { // Leuchteneinheit: schwarzes Gehäuse, zwei runde Optiken
-    body.push(place(vbox(0.6, 0.3, 0.5, sx * 0.72, 1.46, NOSE * 0.83, BLACK)));
-    for (const o of [-0.14, 0.14]) lamp.push(place(rod(sx * 0.72 + o, 1.46, NOSE * 0.83 + 0.2, sx * 0.72 + o, 1.46, NOSE * 0.83 + 0.275, 0.105, 0xffffff, 12)));
-    body.push(place(vbox(0.05, 0.36, 0.1, sx * 1.56, 2.5, NOSE * 0.1, BLACK)), place(vbox(0.14, 0.04, 0.05, sx * 1.5, 2.66, NOSE * 0.1, BLACK))); // Rückspiegel
-  }
-  body.push(place(vbox(1.66, 0.37, 0.16, 0, 3.14, NOSE * 0.4 - 0.02, BLACK))); // Gehäuse der Zielanzeige
-  lamp.push(place(rod(0, 3.43, NOSE * 0.2, 0, 3.43, NOSE * 0.42, 0.08, 0xffffff, 10))); // Spitzenlicht oben
-  return { body, glass, lamp };
-}
-
-/** Scherenstromabnehmer bis an den Fahrdraht (bei z = zc auf dem Dach). */
-function pantograph(zc: number): Geo[] {
-  const out: Geo[] = [], y0 = BAND.roof[1] + 0.12, top = WIRE_LOCAL - 0.03, mid = (y0 + top) / 2;
-  out.push(vbox(1.2, 0.1, 1.6, 0, y0 - 0.05, zc, UNDER));
-  for (const [x, z] of [[-0.5, -0.65], [0.5, -0.65], [-0.5, 0.65], [0.5, 0.65]]) out.push(vcyl(0.06, 0.07, 0.14, x, BAND.roof[1] - 0.02, zc + z, 0x6b3b2a, 6));
-  for (const sx of [-0.35, 0.35]) { // Raute aus vier Armen je Seite
-    out.push(rod(sx, y0, zc - 0.7, sx * 0.6, mid, zc, 0.03, METAL), rod(sx, y0, zc + 0.7, sx * 0.6, mid, zc, 0.03, METAL));
-    out.push(rod(sx * 0.6, mid, zc, sx * 0.3, top - 0.08, zc - 0.45, 0.03, METAL), rod(sx * 0.6, mid, zc, sx * 0.3, top - 0.08, zc + 0.45, 0.03, METAL));
-  }
-  for (const dz of [-0.45, 0.45]) out.push(rod(-0.85, top - 0.04, zc + dz * 0.5, 0.85, top - 0.04, zc + dz * 0.5, 0.035, BLACK)); // Schleifleisten
-  for (const sx of [-1, 1]) out.push(rod(sx * 0.85, top - 0.04, zc, sx * 1.02, top - 0.25, zc, 0.03, BLACK));
-  out.push(rod(-0.15, top - 0.08, zc - 0.45, -0.15, top - 0.08, zc + 0.45, 0.025, METAL), rod(0.15, top - 0.08, zc - 0.45, 0.15, top - 0.08, zc + 0.45, 0.025, METAL));
-  return out;
-}
+/** Linienfarbe: Streifen, Front und Türen. */
+export interface Livery { stripe: number }
+const LIVERIES: Livery[] = [{ stripe: 0xe07a1f }];
 
 /** Ziffer aus sieben Strichen an der Wagenseite `s` (Höhe y, Mitte z): Wagennummer ohne eigene Textur. */
 const SEGMENTS: Record<string, string> = { '0': 'abcdef', '1': 'bc', '2': 'abged', '3': 'abgcd', '4': 'fgbc', '5': 'afgcd', '6': 'afgedc', '7': 'abc', '8': 'abcdefg', '9': 'abcdfg' };
@@ -157,112 +118,58 @@ export function setDoorOpen(g: THREE.Group, k: number, closedSide = 0) {
   }
 }
 
+/** Geteilte Teile eines Wagens (je Bauart und Linienfarbe einmal). */
+const parts = new Map<string, { near: [Geo, THREE.Material][]; far: [Geo, THREE.Material][]; lamp: Geo | null; frame: Geo; pane: Geo }>();
+function carGeos(cab: -1 | 0 | 1, L: Livery) {
+  const key = `${cab}|${L.stripe}`;
+  let hit = parts.get(key);
+  if (!hit) {
+    const m = modelGeos(cab ? 'Zug-ende' : 'Zug-mitte', cab < 0, L as unknown as Record<string, number>), door = modelGeos('Zug-tuer', false, L as unknown as Record<string, number>);
+    const near: [Geo, THREE.Material][] = [[m.body, bodyMat], [merge(m.inside), insideMat], [m.glass!, windowMat]];
+    parts.set(key, hit = { near, far: near.map(([g, mat]) => [farGeometry(g), mat]), lamp: m.glow, frame: door.body, pane: door.glass! });
+  }
+  return hit;
+}
+
 /** Ein Wagen mit der Längsachse z; `sign`: Zielanzeige an Front und Seiten; `number`: Wagennummer an der Seite; cab: -1 Führerstand am -z-Ende, 1 am +z-Ende, 0 keiner. */
-export function buildCar(len: number, cab: -1 | 0 | 1, L: Livery, headLamp?: THREE.Material, sign?: DestSign, number = ''): THREE.Group {
-  const g = new THREE.Group();
-  const pax: Geo[] = [];
-  const body: Geo[] = [], glass: Geo[] = [], lamp: Geo[] = [];
-  /** Türblätter je Seite und Schieberichtung getrennt, damit sie beim Halt aufgleiten (`setDoorOpen`). */
-  const leaf: Record<string, Geo[]> = {};
-  const hl = len / 2, z0 = cab < 0 ? -hl + NOSE : -hl + 0.15, z1 = cab > 0 ? hl - NOSE : hl - 0.15, B = BAND;
-  body.push(extrudeZ(rect(B.under[2], B.under[0], B.under[1]), z0 + 0.3, z1 - 0.3, UNDER));
-  body.push(extrudeZ(rect(B.low[2], B.low[0], B.low[1]), z0, z1, L.body));
-  body.push(extrudeZ(rect(B.stripe[2], B.stripe[0], B.stripe[1]), z0, z1, L.stripe));
-  body.push(extrudeZ(rect(B.mid[2], B.mid[0], B.mid[1]), z0, z1, L.body));
-  glass.push(extrudeZ(rect(B.glass[2], B.glass[0], B.glass[1]), z0, z1, 0xffffff));
-  body.push(extrudeZ(rect(B.up[2], B.up[0], B.up[1]), z0, z1, L.body));
-  body.push(extrudeZ(roofProfile(B.roof[2], B.roof[0], B.roof[1], 0.42, 5), z0, z1, ROOF));
-  // Fenster: 1,9 m breit, dazwischen weiße Holme; die Fahrgäste sitzen hinter den mittleren Fenstern
-  const n = Math.floor((len - 5) / 2.6), wins: number[] = [];
-  for (let k = 0; k < n; k++) wins.push((k - (n - 1) / 2) * 2.6);
-  for (const t of [-1, 1]) { const wz = t * (DOOR_Z + 0.75 + 1.25); if (wz - 1 > z0 && wz + 1 < z1) wins.push(wz); }
-  const gx = B.glass[2] + 0.006;
-  for (const s of [-1, 1]) {
-    // weiße Flächen zwischen den Fenstern (Fensterband ist durchgehend dunkel)
-    const edges = [z0, ...wins.flatMap((w) => [w - 0.95, w + 0.95]).sort((a, b) => a - b), z1];
-    for (let k = 0; k + 1 < edges.length; k += 2) {
-      const a = edges[k], b = edges[k + 1];
-      if (b - a > 0.05) body.push(vbox(0.02, 0.95, b - a, s * gx, 2.475, (a + b) / 2, L.body));
-    }
-    for (const w of wins) body.push(vbox(0.025, 0.06, 1.9, s * (gx + 0.002), 2.03, w, BLACK), vbox(0.025, 0.06, 1.9, s * (gx + 0.002), 2.92, w, BLACK)); // Fensterrahmen
-    for (const t of [-1, 1]) { // Doppeltür mit Scheiben, Trittstufe, grüner Taster
-      const dz = t * DOOR_Z;
-      glass.push(vbox(0.03, 2.05, 1.5, s * 1.51, 1.98, dz, 0x9a9a9a)); // Türöffnung: nachts scheint das Licht heraus
-      for (const f of [-1, 1]) (leaf[`${s}|${f}`] ??= []).push(vbox(0.04, 2.0, 0.72, s * 1.525, 1.98, dz + f * 0.37, DOOR), vbox(0.045, 0.85, 0.46, s * 1.53, 2.45, dz + f * 0.37, 0x1d2733));
-      body.push(vbox(0.06, 0.1, 0.1, s * 1.54, 1.7, dz + 0.85, 0x3aa84a), vbox(0.04, 0.16, 0.16, s * 1.53, 1.7, dz + 0.85, 0x2a2d31)); // Türtaster
-      for (const f of [-1, 1]) body.push(vbox(0.05, 2.06, 0.06, s * 1.515, 1.98, dz + f * 0.77, 0x2f343a)); // Türrahmen
-      body.push(vbox(0.06, 0.07, 1.56, s * 1.515, 3.03, dz, 0x2f343a), vbox(0.06, 0.06, 0.34, s * 1.53, 3.11, dz, 0xd9641c)); // Sturz mit Warnleuchte
-      body.push(vbox(0.25, 0.06, 1.5, s * 1.55, 0.92, dz, METAL), vbox(0.04, 0.065, 1.5, s * 1.665, 0.92, dz, 0xe8c52a)); // Trittstufe mit gelber Kante
-      for (const f of [-1, 1]) (leaf[`${s}|${f}`]).push(vbox(0.045, 1.9, 0.03, s * 1.532, 1.98, dz + f * 0.03, 0xe8c52a)); // gelbe Schließkante
-    }
-    for (const wz of wins.slice(0, n)) { // Fahrgäste vor dem Fensterband
-      pax.push(vbox(0.04, 0.3, 0.32, s * (gx + 0.03), 2.75, wz, SKIN[Math.abs(Math.round(wz + len)) % SKIN.length]), vbox(0.04, 0.42, 0.62, s * (gx + 0.03), 2.3, wz, CLOTH[Math.abs(Math.round(wz * 3 + len)) % CLOTH.length]));
-    }
-  }
-  // Feine Kanten: Regenrinne, Schürzenkante, Fugen der Schürze, Zierlinie unter dem Streifen
-  for (const s of [-1, 1]) {
-    body.push(vbox(0.05, 0.05, z1 - z0, s * 1.475, 3.36, (z0 + z1) / 2, 0x7d848a), vbox(0.03, 0.04, z1 - z0, s * 1.5, 0.965, (z0 + z1) / 2, 0x5a6066), vbox(0.02, 0.03, z1 - z0, s * 1.505, 1.25, (z0 + z1) / 2, L.stripe));
-    for (let z = z0 + 1.2; z < z1 - 0.6; z += 2.4) body.push(vbox(0.02, 0.42, 0.025, s * 1.385, 0.72, z, 0x15181b));
-  }
-  // Drehgestelle: Rahmen, Räder, Federn; Unterflurkästen dazwischen
-  for (const t of [-1, 1]) {
-    const bz = t * len * 0.33;
-    body.push(vbox(2.2, 0.25, 3.0, 0, 0.62, bz, UNDER));
-    for (const s of [-1, 1]) {
-      body.push(vbox(0.16, 0.4, 3.2, s * 1.05, 0.5, bz, 0x24272b));
-      for (const az of [-1.1, 1.1]) {
-        body.push(rod(s * 0.65, 0.46, bz + az, s * 0.8, 0.46, bz + az, 0.46, 0x16181b, 14));
-        body.push(rod(s * 0.83, 0.46, bz + az, s * 0.88, 0.46, bz + az, 0.16, METAL, 8)); // Radlagerdeckel
-        body.push(vcyl(0.11, 0.11, 0.3, s * 1.05, 0.72, bz + az * 0.55, 0x8a2a20, 6)); // Feder
-      }
-    }
-  }
-  for (const [z, w] of [[0, 3.2], [len * 0.17, 1.4], [-len * 0.17, 1.4]] as const) body.push(vbox(2.2, 0.45, w, 0, 0.62, z, 0x3a3e44));
-  // Dach: Klimageräte, bei Führerstandswagen der Stromabnehmer
-  for (const t of [-1, 1]) if (!(cab && t === cab)) body.push(extrudeZ(roofProfile(0.75, B.roof[1] - 0.05, B.roof[1] + 0.3, 0.14), t * len * 0.2 - 1.0, t * len * 0.2 + 1.0, 0xb4b9be));
-  if (cab !== 0) {
-    const e = cab * hl;
-    const h = headParts(cab, e, L); body.push(...h.body); glass.push(...h.glass); lamp.push(...h.lamp);
-    body.push(...pantograph(e - cab * 4.4));
-  }
-  for (const s of [-1, 1]) { // Übergang zum Nachbarwagen: Faltenbalg (je Wagen die halbe Lücke), Kupplung
-    if (cab === s) continue;
-    const e0 = s * (hl - 0.15);
-    for (let k = 0; k < 4; k++) { const a = e0 + s * k * 0.1, b = e0 + s * (k + 1) * 0.1; body.push(extrudeZ(roofProfile(1.2 - (k % 2) * 0.08, 0.95, 3.45, 0.3), Math.min(a, b), Math.max(a, b), k % 2 ? 0x24272b : 0x3a3e44)); }
-    body.push(vbox(0.8, 0.22, 0.4, 0, 0.8, s * (hl - 0.05), BLACK));
-  }
-  // Innenraum (nur beim Fensterblick sichtbar, `userData.interior`): Boden, Sitzbänke zwischen den Türen, Haltestangen, Deckenband
-  const inner: Geo[] = [vbox(2.9, 0.05, len - 0.4, 0, 1.0, 0, 0x5a5f66), vbox(1.2, 0.05, len - 0.4, 0, 3.3, 0, 0xd8dbe0)];
-  for (const s of [-1, 1]) {
-    const bays: [number, number][] = [[-hl + 1.0, -DOOR_Z - 1.2], [-DOOR_Z + 1.2, DOOR_Z - 1.2], [DOOR_Z + 1.2, hl - 1.0]];
-    for (const [a, b] of bays) {
-      if (b - a < 1) continue;
-      const mid = (a + b) / 2, w = b - a - 0.2, seatCol = cab && Math.abs(mid) > hl - 4 ? 0x2c4a7a : 0x3a5c8e;
-      inner.push(vbox(0.6, 0.1, w, s * 1.1, 1.45, mid, seatCol), vbox(0.1, 0.3, w, s * 1.42, 1.65, mid, seatCol), vbox(0.5, 0.3, w, s * 1.1, 1.22, mid, 0x24272b));
-    }
-    for (const t of [-1, 1]) inner.push(vbox(0.05, 2.0, 0.05, s * 0.95, 2.3, t * (DOOR_Z + 0.9), METAL), vbox(0.05, 2.0, 0.05, s * 0.95, 2.3, t * (DOOR_Z - 0.9), METAL));
-    inner.push(vbox(0.04, 0.04, len - 1, s * 0.55, 3.15, 0, METAL)); // Haltegriff-Stange längs unter der Decke
-  }
-  const im = ownGeometry(new THREE.Mesh(merge(inner), bodyMat)); im.visible = false; g.add(im); g.userData.interior = im;
-  for (const s of [-1, 1]) [...number].forEach((d, i) => body.push(...digit(d, s, 1.12, s * (-(number.length - 1) / 2 + i) * -0.17 + (cab || 1) * (hl - 4.2), 0x2a2f35)));
-  const bm = new THREE.Mesh(merge(body), bodyMat); bm.castShadow = true;
-  g.add(ownGeometry(bm), ownGeometry(new THREE.Mesh(merge(glass), windowMat)));
+export const buildCar = (...args: Parameters<typeof makeCar>) => ownRandom(() => makeCar(...args)); // Kennungen der Geometrien verschieben sonst den Zufallsstrom
+function makeCar(len: number, cab: -1 | 0 | 1, L: Livery, headLamp?: THREE.Material, sign?: DestSign, number = ''): THREE.Group {
+  const g = new THREE.Group(), hl = len / 2, geos = carGeos(cab, L);
+  const near = new THREE.Group(), far = new THREE.Group(), lod = new THREE.LOD();
+  for (const [to, list] of [[near, geos.near], [far, geos.far]] as const) for (const [geo, mat] of list) { const m = new THREE.Mesh(geo, mat); m.castShadow = mat === bodyMat; to.add(m); }
+  const digits: Geo[] = [];
+  for (const s of [-1, 1]) [...number].forEach((d, i) => digits.push(...digit(d, s, 1.12, s * (-(number.length - 1) / 2 + i) * -0.17, 0x2a2f35)));
+  if (digits.length) near.add(ownGeometry(new THREE.Mesh(merge(digits), bodyMat)));
+  lod.addLevel(near, 0); lod.addLevel(far, FAR, 0.05);
+  g.add(lod);
+  // Türflügel: je Seite und Schieberichtung einer für beide Türen, damit sie beim Halt aufgleiten (`setDoorOpen`)
   const leaves: DoorLeaf[] = [];
-  for (const key of Object.keys(leaf)) {
-    const [s, f] = key.split('|').map(Number);
-    const m = ownGeometry(new THREE.Mesh(merge(leaf[key]), bodyMat));
-    g.add(m); leaves.push({ mesh: m, s, f });
+  for (const s of [-1, 1]) for (const f of [-1, 1]) {
+    const at = (geo: Geo) => merge([-DOOR_Z, DOOR_Z].map((z) => geo.clone().translate(s * (WIDTH / 2), 0, z + f * 0.375)));
+    const m = ownGeometry(new THREE.Mesh(at(geos.frame), bodyMat)), pane = new THREE.LOD();
+    pane.addLevel(ownGeometry(new THREE.Mesh(at(geos.pane), windowMat)), 0); pane.addLevel(new THREE.Object3D(), FAR, 0.05);
+    m.add(pane); g.add(m); leaves.push({ mesh: m, s, f });
   }
   g.userData.leaves = leaves;
-  if (pax.length) { const p = seats(pax); g.add(p.mesh); g.userData.pax = p; }
-  if (sign) { // Zielanzeigen: an der Front über der Scheibe, seitlich in Wagenmitte unter der Dachkante
+  const turn = cab < 0 ? -1 : 1, seed = len * 7 + Number(number || 0), figures: Geo[] = [];
+  for (const s of [-1, 1]) (cab ? CAR_SEATS.slice(0, -2) : CAR_SEATS).forEach(([z, face], i) => {
+    const h = seatHash(seed, i * 2 + (s > 0 ? 1 : 0));
+    figures.push(merge(sitterGeos(h, s * (WIDTH / 2 - 0.6 + (h & 64 ? 0.23 : -0.23)), FLOOR + 0.56, z * turn, face * turn)));
+  });
+  const pax = seats(figures); near.add(pax.mesh); g.userData.pax = pax;
+  if (cab) { const d = ownGeometry(new THREE.Mesh(merge(driverGeos(seed, 0, FLOOR + 0.66, cab * (hl - 1.98), cab)), insideMat)); near.add(d); g.userData.driver = d; }
+  if (sign) { // Zielanzeigen: an der Front über der schrägen Scheibe, seitlich in Wagenmitte unter der Dachkante
     const faces: THREE.BufferGeometry[] = [];
-    if (cab) faces.push(signPlane(0, 3.14, cab * (hl - NOSE + NOSE * 0.4 + 0.065), 1.56, 0.3, cab > 0 ? 0 : Math.PI, 0));
-    for (const s of [-1, 1]) faces.push(signPlane(s * 1.478, 3.16, 0, 1.9, 0.27, (s * Math.PI) / 2, 1));
+    if (cab) faces.push(signPlane(0, 0, 0, 1.4, 0.27, 0, 0).rotateX(-0.74).translate(0, 3.16, hl - 1.17).rotateY(cab > 0 ? 0 : Math.PI));
+    for (const s of [-1, 1]) faces.push(signPlane(s * 1.468, 3.14, 0, 1.9, 0.27, (s * Math.PI) / 2, 1));
     g.add(ownGeometry(new THREE.Mesh(mergeGeometries(faces)!, sign.material)));
   }
-  if (lamp.length) g.add(ownGeometry(new THREE.Mesh(merge(lamp), headLamp ?? (cab > 0 ? lampEast : lampWest))));
+  if (geos.lamp) g.add(new THREE.Mesh(geos.lamp, headLamp ?? (cab > 0 ? lampEast : lampWest)));
   return g;
+}
+/** Zugführer nur im vorderen Führerstand. */
+export function showDriver(cars: readonly { group: THREE.Group }[], lead: { group: THREE.Group }) {
+  for (const c of cars) { const d = c.group.userData.driver as THREE.Object3D | undefined; if (d) d.visible = c === lead; }
 }
 
 /**
@@ -396,7 +303,7 @@ export class TrainSystem {
 
   /** Besetzung der Fenster neu würfeln (nach jedem Halt). */
   private shuffleOccupants() {
-    for (const c of this.cars) c.pax?.show(() => Math.random() < 0.4);
+    for (const c of this.cars) ownRandom(() => c.pax?.show(() => Math.random() < 0.4));
   }
 
   /** Fahrtrichtung wechseln (nur im Stand, Zugführer-Modus). */
@@ -521,9 +428,9 @@ export class TrainSystem {
     this.updateDoors(dt);
     this.sway(dt);
     railState.parts[this.track] = { cars: this.cars.map((c) => ({ x: c.x, z: c.z, hl: c.spec.length / 2, speed: this.speed, dir: this.dir })), speed: this.speed, dir: this.dir, closed: new Set<number>() };
-    if (night > 0.35) windowMat.emissive.setHex(0xffe0a0); else windowMat.emissive.setHex(0);
+    insideMat.emissive.setHex(0xffe6bc).multiplyScalar(0.12 + Math.min(1, night * 1.1) * 0.75);
     nightLift(bodyMat, night);
-    { const lead = this.cars[this.dir > 0 ? this.cars.length - 1 : 0]; this.beam.update(lead.group, lead.spec.length, this.dir, night); }
+    { const lead = this.cars[this.dir > 0 ? this.cars.length - 1 : 0]; this.beam.update(lead.group, lead.spec.length, this.dir, night); showDriver(this.cars, lead); }
     lampEast.color.setHex(this.dir > 0 ? 0xfff6cc : 0xd01818);
     lampWest.color.setHex(this.dir > 0 ? 0xd01818 : 0xfff6cc);
 

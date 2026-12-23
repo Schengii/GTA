@@ -113,7 +113,6 @@ function turnTo(g: THREE.Object3D, target: number, dt: number) {
 const rand = (a: number, b: number) => a + Math.random() * (b - a);
 
 /** Ab diesem Abstand zeichnet ein Fußgänger nur ein verschmolzenes Mesh. */
-const FAR_DIST = 25;
 
 /** Tote: höchstens so lange liegen (s), bis zu diesem Abstand zum Spieler (m), höchstens so viele gleichzeitig. */
 export const CORPSE_STAY = 300, CORPSE_REACH = 260, CORPSE_MAX = 10;
@@ -615,7 +614,6 @@ export class PedestrianManager {
     for (let i = this.peds.length - 1; i >= 0; i--) {
       const p = this.peds[i];
       const pd = Math.hypot(p.x - px, p.z - pz);
-      p.human.setFar(pd > FAR_DIST);
       if (p.taken) continue; // Sanitäter tragen ihn gerade
       if (pd > (p.hp <= 0 ? CORPSE_REACH : 160) || !isCityChunk(Math.floor(p.x / CHUNK_SIZE), Math.floor(p.z / CHUNK_SIZE))) { this.remove(i); continue; }
 

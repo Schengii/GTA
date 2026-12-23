@@ -143,6 +143,7 @@ export function carveRiver(data: ChunkData, cx: number, cz: number) {
         if (rail && z > RAIL_Z - 6 && z < RAIL_Z_LAST + 6) continue;
         P(px + side * 1.2, H, z, 0.6, 0.45, 1.8, 0x7a5a3a);
         P(px + side * 1.5, H + 0.45, z, 0.12, 0.45, 1.8, 0x7a5a3a);
+        (data.furniture ??= []).push({ model: 'Bank', x: px + side * 1.2, y: H, z, ry: -side * Math.PI / 2, br: [data.props.length - 2, data.props.length] }); // Lehne zur Außenseite
       }
       for (const t of [0.12, 0.38, 0.62, 0.88]) {
         const z = bz + BLOCK * t;

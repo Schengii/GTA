@@ -23,6 +23,14 @@ describe('Innenraum: Möbelkollision', () => {
       expect(pushOutOfBoxes(x, z, 0, 0, k)).toEqual({ x, z });
     }
   });
+  it('Wohn- und Nutzräume: Möbel sind solide, der Weg von der Tür in den Raum bleibt frei', () => {
+    for (const k of ['house', 'office', 'school', 'cafe', 'gym', 'library', 'church', 'kinder'] as const) {
+      const boxes = interiorBoxes(k);
+      expect(boxes.length, k).toBeGreaterThan(0);
+      for (const b of boxes) { expect(Math.abs(b.x) + b.hx, k).toBeLessThanOrEqual(ROOM.hx + 0.01); expect(Math.abs(b.z) + b.hz, k).toBeLessThanOrEqual(ROOM.hz + 0.01); }
+      for (let z = ROOM.hz - 0.6; z > 2.2; z -= 0.25) expect(pushOutOfBoxes(0, z, 0, 0, k), k).toEqual({ x: 0, z });
+    }
+  });
   it('Autos im Autohaus blockieren', () => {
     const p = pushOutOfBoxes(-4.6, -1.3, 0, 0, 'dealer');
     expect(Math.abs(p.x + 4.6) + Math.abs(p.z + 1.3)).toBeGreaterThan(0.5);

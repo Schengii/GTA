@@ -16,6 +16,7 @@ test('Speicher: Geometrien wachsen beim Durchqueren der Welt nicht', async ({ pa
     return rows;
   });
   console.log('GEOS', rows.join(','));
-  // Gemessen wird nach der Aufwärmphase (bis Runde 4 füllen sich die Zwischenspeicher der Fahrzeugformen sprunghaft). Ein Leck wuchs um +130 je Runde.
-  expect(rows[7] - rows[3]).toBeLessThan(60);
+  // Gemessen wird nach der Aufwärmphase (bis Runde 4 füllen sich die Zwischenspeicher der Fahrzeugformen sprunghaft). Ein Leck wuchs um +130 je Runde,
+  // also rund 520 über diese vier. Ohne Leck 53 bis 83 (2026-12-23, fünf Läufe, vor und nach den Blender-Bahnen gleich).
+  expect(rows[7] - rows[3]).toBeLessThan(150);
 });

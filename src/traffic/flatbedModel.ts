@@ -2,37 +2,33 @@ import * as THREE from 'three';
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 import type { Vehicle, VehicleSpec } from '../vehicles/vehicle';
 import { VEHICLE_SPECS } from '../vehicles/vehicle';
-import { BED_FRONT, BED_PIVOT, BED_REAR, BED_TOP, CONTROL_Z, FLAT_WIDTH, WINCH } from './flatbedDims';
+import { carModel } from '../vehicles/carData';
+import { BED_PIVOT, CONTROL_Z, FLAT_WIDTH } from './flatbedDims';
 
 /** Großer Abschleppwagen: Frontlenker-Fahrgestell mit Kippladefläche (Aufbau siehe `attachFlatbed`). */
 export const FLATBED_SPEC: VehicleSpec = VEHICLE_SPECS.flatbed;
 
-const box = new THREE.BoxGeometry(1, 1, 1);
-const cyl = new THREE.CylinderGeometry(0.5, 0.5, 1, 14);
-const lamps = new Map<number, THREE.MeshBasicMaterial>();
-const lamp = (c: number) => { let m = lamps.get(c); if (!m) lamps.set(c, m = new THREE.MeshBasicMaterial({ color: c })); return m; };
-const mat = (c: number) => new THREE.MeshLambertMaterial({ color: c });
-let mats: { deck: THREE.Material; yellow: THREE.Material; chrome: THREE.Material; dark: THREE.Material; red: THREE.MeshBasicMaterial; stripe: THREE.Material; orange: THREE.Material } | null = null;
-const materials = () => mats ??= { deck: mat(0x3a3f45), yellow: mat(0xf2c200), chrome: mat(0xb8bcc2), dark: mat(0x16181b), red: new THREE.MeshBasicMaterial({ color: 0xb01010 }), stripe: mat(0xd8d8d0), orange: mat(0xe5671c) };
+const deckMat = new THREE.MeshLambertMaterial({ vertexColors: true }), lampMat = new THREE.MeshBasicMaterial({ color: 0xb01010 });
+const levers = [0xd02020, 0x20a040, 0xe0b400];
+let deck: { solid: THREE.BufferGeometry; lamps: THREE.BufferGeometry[]; desk: THREE.BufferGeometry } | null = null;
 
-/** Sammelt Kästen und Zylinder und fasst sie je Material zu einem Mesh zusammen (wenige Draw-Calls trotz vieler Einzelteile). */
-class Batch {
-  private by = new Map<THREE.Material, THREE.BufferGeometry[]>();
-  add(geo: THREE.BufferGeometry, m: THREE.Material, w: number, h: number, d: number, x: number, y: number, z: number, rotZ = 0) {
-    const g = geo.clone();
-    g.applyMatrix4(new THREE.Matrix4().compose(new THREE.Vector3(x, y, z), new THREE.Quaternion().setFromEuler(new THREE.Euler(0, 0, rotZ)), new THREE.Vector3(w, h, d)));
-    const list = this.by.get(m) ?? [];
-    list.push(g); this.by.set(m, list);
-  }
-  flush(parent: THREE.Object3D) {
-    for (const [m, list] of this.by) {
-      const mesh = new THREE.Mesh(mergeGeometries(list)!, m);
-      mesh.castShadow = !(m instanceof THREE.MeshBasicMaterial);
-      parent.add(mesh);
-      for (const g of list) g.dispose();
-    }
-    this.by.clear();
-  }
+/** Einfarbige Teile mit Vertexfarben, damit die ganze Fläche ein Zeichenaufruf bleibt. */
+function tinted(g: THREE.BufferGeometry, color: number) {
+  const c = new THREE.Color(color), n = g.index ? g.toNonIndexed() : g.clone(), col = new Float32Array(n.attributes.position.count * 3);
+  for (let i = 0; i < col.length; i += 3) col.set([c.r, c.g, c.b], i);
+  n.deleteAttribute('uv');
+  return n.setAttribute('color', new THREE.BufferAttribute(col, 3));
+}
+/** Ladefläche aus Blender (`bed` in `scripts/blender/lastwagen.py`) und das Bedienpult mit Hebeln; einmal gebaut, von allen Wagen geteilt. */
+function deckParts() {
+  if (deck) return deck;
+  const parts = carModel('Abschlepp-Fläche')!.parts, cube = (w: number, h: number, d: number, x: number, y: number, z: number, c: number) => tinted(new THREE.BoxGeometry(w, h, d).translate(x, y, z), c);
+  const x = FLAT_WIDTH / 2 + 0.05;
+  return deck = {
+    solid: mergeGeometries(parts.filter((p) => p.mat !== 'tail').map((p) => tinted(p.g, p.mat === 'amber' ? 0xe08a1e : p.mat as number)))!,
+    lamps: parts.filter((p) => p.mat === 'tail').map((p) => p.g),
+    desk: mergeGeometries([cube(0.3, 0.55, 0.2, x, 1.2, CONTROL_Z, 0x16181b), ...levers.map((c, i) => cube(0.06, 0.06, 0.06, x + 0.07, 1.34, CONTROL_Z - 0.06 + i * 0.06, c)), cube(FLAT_WIDTH * 0.8, 0.12, 0.6, 0, 1.0, BED_PIVOT.z - 0.1, 0x16181b)])!,
+  };
 }
 
 /** Beweglicher Teil der Ladefläche eines Bergungsfahrzeugs. */
@@ -48,48 +44,15 @@ export function setBed(v: Vehicle, tilt: number, slide: number) {
   b.slide.position.z = -slide;
 }
 
-/**
- * Baut den Aufbau an ein Fahrgestell (Spec `FLATBED_SPEC`): Ladefläche aus Riffelblech mit Seitenschienen, Kopfwand mit Seilwinde
- * und Warnstreifen, Rampenkante hinten, seitliche Werkzeugkästen, Bedienpult, Heckleuchten und Kennzeichen.
- */
+/** Hängt Ladefläche (beweglich) und Bedienpult an ein Fahrgestell (Spec `FLATBED_SPEC`); Werkzeugkästen und Rahmen gehören zur Karosserie. */
 export function attachFlatbed(v: Vehicle) {
   if (beds.has(v)) return;
-  const M = materials(), W = FLAT_WIDTH, len = BED_FRONT - BED_REAR, mid = (BED_FRONT + BED_REAR) / 2;
-  // beweglich: Drehpunkt am Rahmen, darauf die Schiebegruppe mit der Fläche
-  const pivot = new THREE.Group(), slide = new THREE.Group(), sb = new Batch(), fb = new Batch();
+  const pivot = new THREE.Group(), slide = new THREE.Group(), d = deckParts(); // Drehpunkt am Rahmen, darauf die Schiebegruppe mit der Fläche
   pivot.position.set(0, BED_PIVOT.y, BED_PIVOT.z);
   pivot.add(slide);
-  sb.add(box, M.deck, W * 0.98, 0.16, len, 0, BED_TOP - 0.08, mid);
-  for (let z = BED_REAR + 0.4; z < BED_FRONT - 0.3; z += 0.55) sb.add(box, M.dark, W * 0.9, 0.012, 0.06, 0, BED_TOP + 0.006, z); // Riffelung
-  for (const sx of [-1, 1]) {
-    sb.add(box, M.yellow, 0.1, 0.22, len, sx * (W / 2 - 0.05), BED_TOP + 0.11, mid); // Seitenschiene
-    sb.add(box, M.chrome, 0.06, 0.06, len, sx * (W / 2 - 0.05), BED_TOP + 0.25, mid);
-    for (let z = BED_REAR + 0.5; z < BED_FRONT - 0.5; z += 1.15) sb.add(box, M.dark, 0.12, 0.1, 0.14, sx * (W / 2 - 0.05), BED_TOP + 0.05, z); // Zurrösen
-    sb.add(box, M.dark, 0.1, 0.46, len, sx * (W / 2 - 0.05), BED_TOP - 0.38, mid); // Unterfahrschutz seitlich
-  }
-  sb.add(box, M.yellow, W * 0.98, 0.12, 0.34, 0, BED_TOP - 0.02, BED_REAR - 0.1); // Rampenkante
-  for (let k = 0; k < 8; k++) sb.add(box, k % 2 ? M.dark : M.stripe, W * 0.98 / 8, 0.05, 0.36, -W * 0.49 + W * 0.98 / 16 + k * W * 0.98 / 8, BED_TOP + 0.03, BED_REAR - 0.1); // Warnstreifen
-  // Kopfwand mit Gitter, Seilwinde und Rundumlicht
-  sb.add(box, M.yellow, W * 0.98, 1.2, 0.18, 0, BED_TOP + 0.6, BED_FRONT - 0.09);
-  for (let k = -3; k <= 3; k++) sb.add(box, M.dark, 0.05, 0.8, 0.2, k * 0.3, BED_TOP + 0.7, BED_FRONT - 0.09);
-  sb.add(box, M.chrome, W * 0.98, 0.08, 0.24, 0, BED_TOP + 1.22, BED_FRONT - 0.09);
-  sb.add(cyl, M.chrome, 0.34, 1.1, 0.34, 0, WINCH.y, WINCH.z - 0.15, Math.PI / 2);
-  for (const sx of [-1, 1]) sb.add(box, M.dark, 0.08, 0.5, 0.5, sx * 0.6, WINCH.y, WINCH.z - 0.15);
-  // Rücklichter und Kennzeichen am Ende der Fläche
-  for (const sx of [-1, 1]) sb.add(box, M.red, 0.3, 0.14, 0.05, sx * (W / 2 - 0.3), BED_TOP - 0.1, BED_REAR - 0.3);
-  sb.add(box, M.chrome, 0.5, 0.12, 0.03, 0, BED_TOP - 0.1, BED_REAR - 0.3);
-  sb.flush(slide);
-  v.group.add(pivot);
-  // fest am Rahmen: Werkzeugkästen, Bedienpult, Stützbock unter der Fläche, Spritzschutz
-  const fixed = new THREE.Group();
-  for (const sx of [-1, 1]) {
-    fb.add(box, M.orange, 0.5, 0.5, 1.3, sx * (W / 2 - 0.25), 0.78, 0.4);
-    fb.add(box, M.chrome, 0.52, 0.04, 1.32, sx * (W / 2 - 0.25), 1.04, 0.4);
-  }
-  fb.add(box, M.dark, 0.3, 0.55, 0.2, W / 2 + 0.05, 1.2, CONTROL_Z); // Bedienpult mit Hebeln
-  for (const [i, c] of [0xd02020, 0x20a040, 0xe0b400].entries()) fb.add(box, lamp(c), 0.06, 0.06, 0.06, W / 2 + 0.12, 1.34, CONTROL_Z - 0.06 + i * 0.06);
-  fb.add(box, M.dark, W * 0.8, 0.12, 0.6, 0, 1.02, BED_PIVOT.z - 0.1); // Drehlager
-  fb.flush(fixed);
-  v.group.add(fixed);
+  const top = new THREE.Mesh(d.solid, deckMat), desk = new THREE.Mesh(d.desk, deckMat);
+  top.castShadow = desk.castShadow = true;
+  slide.add(top, ...d.lamps.map((g) => new THREE.Mesh(g, lampMat)));
+  v.group.add(pivot, desk);
   beds.set(v, { pivot, slide });
 }

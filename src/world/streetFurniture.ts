@@ -6,6 +6,7 @@
 import type { ChunkData, Prop, PropShape } from './city';
 import { BLOCK, CELL, CHUNK_CELLS } from './dims';
 import { hashCoords, makeRng } from './rng';
+import type { StreetModel } from './propShapes';
 import { overpassHeight } from './overpass';
 import { footbridgeHeight } from './footbridge';
 import { inCityRiver } from './river';
@@ -54,6 +55,8 @@ export function furnishStreets(data: ChunkData, cx: number, cz: number) {
           data.props.push(o);
         };
         const col = (t: number, inset: number, r: number, h: number, br?: [number, number]) => { const p = pt(t, inset); data.colliders.push(br ? { x: p.x, z: p.z, r, h, br } : { x: p.x, z: p.z, r, h }); };
+        /** Feines Modell für die Props ab `from`. */
+        const model = (name: StreetModel, t: number, inset: number, from: number) => (data.furniture ??= []).push({ model: name, ...pt(t, inset), y: H, ry: sd.alongX ? (sd.inward < 0 ? 0 : Math.PI) : -sd.inward * Math.PI / 2, br: [from, data.props.length] });
         /** Sucht eine freie Stelle entlang der Kante (bis zu drei Versuche); gibt t zurück oder null. */
         const spot = (inset: number, r: number, len = 0) => {
           for (let k = 0; k < 3; k++) {
@@ -67,21 +70,24 @@ export function furnishStreets(data: ChunkData, cx: number, cz: number) {
         if (fr() < 0.05) { // Litfaßsäule: Sockel, Säule mit Plakatband, Gesims und Kuppel
           const t = spot(FURNITURE.mid, 0.6);
           if (t !== null) {
-            const c = POSTERS[Math.floor(fr() * POSTERS.length)];
+            const c = POSTERS[Math.floor(fr() * POSTERS.length)], n0 = data.props.length;
             put(t, FURNITURE.mid, H, 1.15, 1.15, 0.3, 0x4a4d50, 'cyl');
             put(t, FURNITURE.mid, H + 0.3, 1.0, 1.0, 2.2, 0xd8d2c0, 'cyl');
             put(t, FURNITURE.mid, H + 0.9, 1.03, 1.03, 1.2, c, 'cyl');
             put(t, FURNITURE.mid, H + 2.5, 1.2, 1.2, 0.12, 0x2f5a3a, 'cyl');
             put(t, FURNITURE.mid, H + 2.62, 0.8, 0.8, 0.22, 0x2f5a3a, 'cyl');
+            model('Litfass', t, FURNITURE.mid, n0);
             col(t, FURNITURE.mid, 0.55, 2.9);
           }
         }
         if (fr() < 0.1) { // Verteilerkasten: grauer Schaltschrank mit Dachkante und Türfuge, hinten am Gehweg
           const t = spot(FURNITURE.back, 0.5);
           if (t !== null) {
+            const n0 = data.props.length;
             put(t, FURNITURE.back, H, 0.9, 0.38, 1.15, 0x8d9194);
             put(t, FURNITURE.back, H + 1.15, 0.96, 0.44, 0.05, 0x5c6064);
             put(t, FURNITURE.back - 0.2, H + 0.12, 0.02, 0.01, 0.9, 0x4a4e52); // Türfuge zur Straße
+            model('Verteiler', t, FURNITURE.back, n0);
             col(t, FURNITURE.back, 0.48, 1.2);
           }
         }
@@ -93,6 +99,7 @@ export function furnishStreets(data: ChunkData, cx: number, cz: number) {
             put(t, FURNITURE.curb, H + 0.95, 0.32, 0.24, 0.48, 0x2f5f9a);
             put(t, FURNITURE.curb - 0.13, H + 1.22, 0.18, 0.02, 0.12, 0x9fd8ff); // Anzeige zur Fahrbahn
             put(t, FURNITURE.curb - 0.13, H + 1.08, 0.08, 0.02, 0.05, 0x1a1a1a); // Münzschlitz
+            model('Parkautomat', t, FURNITURE.curb, n0);
             col(t, FURNITURE.curb, 0.2, 1.45, [n0, data.props.length]);
           }
         }
@@ -100,8 +107,10 @@ export function furnishStreets(data: ChunkData, cx: number, cz: number) {
           const t = spot(FURNITURE.mid, 0.6, 1.8);
           if (t !== null) {
             for (const d of [-0.8, 0, 0.8]) {
+              const n0 = data.props.length;
               for (const s of [-0.3, 0.3]) put(t + d, FURNITURE.mid + s, H, 0.06, 0.06, 0.8, 0x6d7378);
               put(t + d, FURNITURE.mid, H + 0.78, 0.06, 0.66, 0.06, 0x6d7378);
+              model('Radbuegel', t + d, FURNITURE.mid, n0);
             }
             for (const d of [-0.8, 0.8]) col(t + d, FURNITURE.mid, 0.35, 0.85);
             col(t, FURNITURE.mid, 0.35, 0.85);
@@ -112,10 +121,12 @@ export function furnishStreets(data: ChunkData, cx: number, cz: number) {
           if (t !== null) {
             const bloom = [0xb5302a, 0xd9a21f, 0x8a3fb5][Math.floor(fr() * 3)];
             for (const d of [-1.2, 1.2]) {
+              const n0 = data.props.length;
               put(t + d, FURNITURE.mid, H, 0.85, 0.85, 0.55, 0x8a8680);
               put(t + d, FURNITURE.mid, H + 0.55, 0.92, 0.92, 0.05, 0x6f6c66); // Rand
               put(t + d, FURNITURE.mid, H + 0.5, 0.74, 0.74, 0.42, 0x2f5a26, 'cyl'); // Busch
               put(t + d, FURNITURE.mid, H + 0.9, 0.3, 0.3, 0.1, bloom);
+              model('Kuebel', t + d, FURNITURE.mid, n0);
               col(t + d, FURNITURE.mid, 0.45, 1.0);
             }
           }

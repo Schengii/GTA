@@ -117,8 +117,10 @@ Checkliste zum Abhaken. Vorher einmal eine echte Taste drücken (schaltet den To
 - [ ] Fahndung mit Zeugen: Auto klauen ohne Zuschauer (keine Sterne), vor einer Kamera (Meldung nach 3 s), neben Passanten (Anruf); 5 Sternen mit schnellem Wagen oder durch Tunnel/Brücke entkommen; Verkehr bleibt nicht hängen
 - [ ] Kamera zerschießen (Gehäuse klappt herunter, Minikarte grau), danach vor ihr ein Auto klauen: keine Meldung; nach dem Tod sind die Sterne weg
 - [ ] Passanten umfahren: Leiche bleibt liegen, Zeuge ruft an, Polizei kommt, dann holt der Rettungsdienst ohne Blaulicht den Toten mit Trage und Tuch ab (den Leichenwagen gibt es nicht mehr); bei Fahndung versteckt bleiben: Streifen suchen um den Tatort, Passanten melden dich
-- [ ] Wrack-Einsatz ansehen: Rettungswagen wartet, bis abgesperrt ist; Trage ohne Ruckeln; Abschleppwagen setzt rückwärts an, Wrack schwenkt bei der Fahrt nach
-- [ ] Passanten schwer verletzen (nicht töten): Rettungswagen kommt, Sanitäter holen ihn mit der Trage
+- [ ] Wrack-Einsatz ansehen: ein Beamter leistet Erste Hilfe, der andere sperrt ab, dann übernehmen die Sanitäter; Trage ohne Ruckeln; Abschleppwagen setzt rückwärts an, Wrack schwenkt bei der Fahrt nach
+- [ ] Passanten schwer verletzen (nicht töten): Rettungswagen kommt, Sanitäter holen ihn mit der Trage; die Hecktüren schwingen nach außen, innen ist der Patientenraum eingerichtet
+- [ ] Großer Einsatz (mehrere Tote und Verletzte, auch gefallene Polizisten): Großraum-Rettungswagen kommt, Verletzte und Polizisten werden zuerst geholt, niemand bleibt lange liegen
+- [ ] Mehrere Wracks mit Verletzten: Rettungshubschrauber landet, Trage durch die Hecktüren, auf dem Krankenhausdach rollt sie ins Aufzughaus; am Flughafen steht derselbe Hubschrauber zum Mitfliegen
 
 | Datum | Gerät / Controller | Grafikstufe: FPS | Ergebnis |
 | --- | --- | --- | --- |
@@ -142,6 +144,8 @@ Alles unten ist automatisch geprüft (Unit- und Browsertests), aber noch nicht v
 - [ ] **Angeln:** Handy > Angeln am Pier oder Strand, Biss abwarten, mit E einholen (Fenster 1,2 s). Fangwerte (Erwartung etwa 19 $ je Fang, 6.800 $/h) zu hoch oder zu niedrig?
 - [ ] **Tagesziele:** Handy > Ziele > Tagesziele, drei Ziele je Spieltag (600 s), Auszahlung automatisch. Belohnungen und Zielgrößen angemessen?
 - [ ] **Sichtbares Tuning:** In der Werkstatt Motor, Panzerung und Reifen kaufen. Auspuff, Lufthutze, Heckflügel, Schweller, Rammbügel, Streifen und Unterbodenlicht sitzen an der Karosserie, ohne durch sie zu ragen? Bei Limousine, Sportwagen, Lieferwagen prüfen.
+- [ ] **Fahrzeuglicht:** Nachts fahren: Kommt das Licht aus beiden Scheinwerfern, ist die Straße hell genug, ohne zu blenden? Blinken abbiegende Wagen bei Tag und Nacht deutlich, ohne zu grell zu sein?
+- [ ] **Fahrzeugschaden:** Limousine an einer Mauer entlang schrammen (Spiegel), mit rund 70 km/h frontal auffahren (Scheinwerfer, Stoßfänger, Beule), auf Türen, Scheiben und Reifen schießen, auf plattem Reifen weiterfahren. Fallen Teile zu leicht oder zu schwer ab? Ist der Wagen mit verlorenem Rad noch fahrbar genug? In der Werkstatt muss danach alles heil sein.
 - [ ] **Stromausfall:** Nach etwa 7 Minuten Spielzeit fallen Ampeln aus (60 bis 90 s). Verkehr fährt langsam durch, ohne zu stauen oder zu kollidieren? Häufigkeit (alle 8 bis 15 Minuten) passend?
 - [ ] **KI-Unfälle:** Alle 5 bis 10 Minuten verunglückt in Sichtnähe ein Wagen. Rettungskette läuft, Häufigkeit nicht zu oft?
 - [ ] **Kirche und Bibliothek:** Beide betreten und wieder verlassen. Einrichtung, Licht und Eingang (Kirche im Turm) stimmig? Optik von außen im Bild ansehen.

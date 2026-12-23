@@ -1,6 +1,7 @@
 import * as THREE from 'three';
 import { mergeGeometries, toCreasedNormals } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 import type { VehicleSpec } from './vehicle';
+import { carModel } from './carData';
 
 /**
  * Pkw-Karosserie als gewölbte Haut (`carGeometries`): Seitenwand mit Sicke, ausgestellten Radläufen und eingezogenen Enden,
@@ -53,8 +54,12 @@ export function extrudeSide(s: THREE.Shape, w: number, bevel = BEVEL, segs = 2) 
 
 /** Material eines Karosserieteils: benannt (Lack, Scheibe, undurchsichtige Scheibe, Leuchten, oranges Licht) oder einfarbig als Farbwert. */
 export type PartMat = 'paint' | 'glass' | 'dark' | 'head' | 'tail' | 'amber' | number;
+/** Zustand eines Rades: heil, platt, nur noch Felge, abgerissen (Bremsscheibe bleibt); dazu lose Teile. */
+export type WheelLook = 'full' | 'flat' | 'rim' | 'hub' | 'wheel' | 'tire' | 'cap';
 export interface CarGeometries {
-  parts: { g: THREE.BufferGeometry; mat: PartMat }[];
+  parts: { g: THREE.BufferGeometry; mat: PartMat; /** Kennung des Bauteils (`bodyShell.ts`) */ part?: string }[];
+  /** Fahrertür aus dem Modell: Scharnier z, Länge, Unter- und Oberkante. */
+  door?: { z: number; len: number; y0: number; y1: number };
   /** Bremslicht (beide Seiten) und Blinker [links +x, rechts -x], je vorn und hinten. */
   brake: THREE.BufferGeometry; blink: THREE.BufferGeometry[];
   /** Kennzeichen: Mitte und Seite. */
@@ -159,10 +164,16 @@ export class Skin {
 export const BLACK = 0x0c0d0f, TRIM = 0x23262b, CHROME = 0xb9bec4, SEAM = 0x08090a, LINING = 0x3a3c42, SEAT = 0x2b2d33;
 const cache = new Map<string, CarGeometries>();
 
+/** Modell aus Blender; Name, Bauart und Dachschild müssen passen (abgeleitete Fahrzeuge wie der Geldtransporter bleiben außen vor). */
+export function blenderCar(spec: VehicleSpec) {
+  const m = carModel(spec.name);
+  return m && m.style === (spec.style ?? '') && m.sign === !!spec.roofSign ? m : undefined;
+}
+
 export function carGeometries(spec: VehicleSpec): CarGeometries {
   const key = [spec.name, spec.style, spec.length, spec.width, spec.bodyH, spec.cabinLen, spec.cabinH, spec.cabinZ, spec.roofSign].join('|');
   let c = cache.get(key);
-  if (!c) cache.set(key, c = buildCar(spec));
+  if (!c) cache.set(key, c = blenderCar(spec) ?? buildCar(spec));
   return c;
 }
 
@@ -379,32 +390,66 @@ function buildCar(spec: VehicleSpec): CarGeometries {
 /** Höhen eines Vierecks (Anteile) ringsum etwas nach innen gezogen: Reflektor im Scheinwerfergehäuse. */
 const insetK = (p: Quad): [number, number, number, number] => [lerp(p[2], p[4], 0.22), lerp(p[3], p[5], 0.22), lerp(p[2], p[4], 0.8), lerp(p[3], p[5], 0.8)];
 
+/** An der Mittelebene gespiegelte Kopie (nicht indiziert): x umdrehen und den Umlaufsinn jedes Dreiecks tauschen. */
+function mirrorX(src: THREE.BufferGeometry) {
+  const g = src.clone().scale(-1, 1, 1);
+  for (const a of Object.values(g.attributes)) for (let i = 0; i < a.count; i += 3) for (let k = 0; k < a.itemSize; k++) {
+    const t = a.getComponent(i + 1, k);
+    a.setComponent(i + 1, k, a.getComponent(i + 2, k));
+    a.setComponent(i + 2, k, t);
+  }
+  return g;
+}
+
 /** Radbauart: Pkw (Speichenfelge), Kastenwagen und LKW (Lochfelge aus Stahl, beim LKW mit vorstehender Nabe), Militär (Stollenprofil). */
-export type WheelKind = 'car' | 'van' | 'truck' | 'mil';
+export type WheelKind = 'car' | 'sport' | 'steel' | 'offroad' | 'van' | 'truck' | 'mil' | 'bike';
+/** Pkw-Räder aus Blender (`scripts/blender/autoteile.py`): zerlegbar in Reifen, Felge, Radkappe und Nabe. */
+const WHEEL_MODELS: Partial<Record<WheelKind, string>> = { car: 'Rad', sport: 'Rad-Sport', steel: 'Rad-Stahl', offroad: 'Rad-Gelände', bike: 'Zweiradrad' };
+const LOOKS: Record<WheelLook, (part: string) => boolean> = {
+  full: (p) => p !== 'tire!', flat: (p) => p !== 'tire' && p !== 'tire+', rim: (p) => !/^(tire|cap)/.test(p), hub: (p) => p === '',
+  wheel: (p) => p !== '' && p !== 'tire!', tire: (p) => p === 'tire' || p === 'tire+', cap: (p) => p === 'cap',
+};
+/** Radkappe, die abspringen kann, gibt es nur auf Stahlfelgen. */
+export const hasCap = (kind: WheelKind) => kind === 'steel';
 /**
  * Rad mit Reifen (Flanke abgerundet), Felge mit fünf Speichen (Nutzfahrzeuge: Lochfelge) und Nabendeckel; Farben als Vertexfarben, damit das ganze Rad
  * ein Mesh bleibt. Achse entlang x; side = Seite des Fahrzeugs (Felge zeigt nach außen).
  */
-export function wheelGeometry(side: number, rim: boolean, paint: (g: THREE.BufferGeometry, color: number, dx?: number) => THREE.BufferGeometry, kind: WheelKind = 'car') {
+export function wheelGeometry(side: number, rim: boolean, paint: (g: THREE.BufferGeometry, color: number, dx?: number) => THREE.BufferGeometry, kind: WheelKind = 'car', look: WheelLook = 'full', capless = false): THREE.BufferGeometry {
+  const name = WHEEL_MODELS[kind], model = name && (rim || kind === 'bike') ? carModel(name) : undefined, want = LOOKS[look];
+  if (model) { // Räder aus Blender (für +x modelliert, links gespiegelt)
+    const painted = model.parts.filter((p) => kind === 'bike' || (want(p.part ?? '') && !(capless && p.part === 'cap'))).map((p) => paint(side < 0 ? mirrorX(p.g) : p.g.clone(), p.mat as number));
+    const merged = mergeGeometries(painted)!;
+    painted.forEach((p) => p.dispose());
+    return merged;
+  }
   const R = CAR_WHEEL_R, w = 0.26;
   const tirePts = [
     new THREE.Vector2(R * 0.62, -w / 2), new THREE.Vector2(R * 0.92, -w / 2), new THREE.Vector2(R, -w * 0.3),
     new THREE.Vector2(R, w * 0.3), new THREE.Vector2(R * 0.92, w / 2), new THREE.Vector2(R * 0.62, w / 2),
   ];
   const tire = new THREE.LatheGeometry(tirePts, 12).rotateZ(Math.PI / 2); // Lathe dreht um y → Achse nach x legen
-  const parts = [paint(tire.toNonIndexed(), 0x1f2022)];
+  const flat = look === 'flat';
+  if (flat) { // platt: Flanken zusammengesunken und ausgewalkt
+    const p = tire.attributes.position;
+    for (let i = 0; i < p.count; i++) { const r = Math.hypot(p.getY(i), p.getZ(i)), k = (R * 0.62 + Math.max(0, r - R * 0.62) * 0.26) / r; p.setXYZ(i, p.getX(i) * 1.22, p.getY(i) * k, p.getZ(i) * k); }
+    tire.computeVertexNormals();
+  }
+  if (look === 'hub') { tire.dispose(); return paint(new THREE.CylinderGeometry(0.15, 0.15, 0.06, 16).rotateZ(Math.PI / 2).translate(side * 0.03, 0, 0).toNonIndexed(), 0x858b92); }
+  const parts = look === 'rim' ? [] : [paint(tire.toNonIndexed(), 0x1f2022)];
   tire.dispose();
   const ox = side * w * 0.38;
   const add = (g: THREE.BufferGeometry, color: number, dx = 0) => { const n = g.index ? g.toNonIndexed() : g; parts.push(paint(n, color, dx)); if (n !== g) n.dispose(); g.dispose(); };
-  if (kind === 'mil') for (let k = 0; k < 11; k++) for (const sx of [-1, 1]) add(new THREE.BoxGeometry(w * 0.5, 0.035, 0.085).rotateY(sx * 0.45).translate(sx * w * 0.26, R, 0).rotateX(((k + (sx > 0 ? 0.5 : 0)) / 11) * Math.PI * 2), 0x1a1b1c); // Stollen
-  if (rim && kind !== 'car') {
+  if (look === 'rim') add(new THREE.CylinderGeometry(R * 0.6, R * 0.6, w * 0.8, 14).rotateZ(Math.PI / 2), 0x5a5f65); // Felgenbett
+  if (kind === 'mil' && !flat && look !== 'rim') for (let k = 0; k < 11; k++) for (const sx of [-1, 1]) add(new THREE.BoxGeometry(w * 0.5, 0.035, 0.085).rotateY(sx * 0.45).translate(sx * w * 0.26, R, 0).rotateX(((k + (sx > 0 ? 0.5 : 0)) / 11) * Math.PI * 2), 0x1a1b1c); // Stollen
+  if (rim && look !== 'tire' && kind !== 'car') {
     const face = kind === 'mil' ? 0x4a5238 : kind === 'van' ? 0x9aa0a6 : 0xc2c6ca, r = R * 0.6, out = side * Math.PI / 2, up = (x: number) => ox + side * x;
     add(new THREE.CylinderGeometry(r, r, 0.06, 12, 1, true).rotateZ(Math.PI / 2), 0x55595f, up(-0.01));
     add(new THREE.CylinderGeometry(side > 0 ? r : r * 0.55, side > 0 ? r * 0.55 : r, 0.045, 12, 1, true).rotateZ(Math.PI / 2), face, up(-0.02)); // Schüssel
     add(new THREE.CircleGeometry(r * 0.56, 12).rotateY(out), face, up(0.002));
     for (let k = 0; k < 8; k++) { const a = (k / 8) * Math.PI * 2; add(new THREE.CircleGeometry(0.02, 5).rotateY(out).translate(0, Math.cos(a) * r * 0.78, Math.sin(a) * r * 0.78), 0x101113, up(-0.006)); } // Lüftungslöcher
     add(new THREE.CylinderGeometry(0.055, 0.065, kind === 'van' ? 0.03 : 0.08, 8).rotateZ(Math.PI / 2), kind === 'mil' ? 0x3a4230 : 0x7c8288, up(0.02));
-  } else if (rim) {
+  } else if (rim && look !== 'tire') {
     const dish = new THREE.CylinderGeometry(R * 0.64, R * 0.64, 0.05, 10, 1, true).rotateZ(Math.PI / 2);
     parts.push(paint(dish.toNonIndexed(), 0x44484e, ox - side * 0.03));
     const disc = new THREE.CircleGeometry(R * 0.64, 10).rotateY(side * Math.PI / 2);

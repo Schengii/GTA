@@ -30,7 +30,7 @@ export function pullCameraOut(cam: { x: number; y: number; z: number }, target: 
 
 /** Baumkrone als Kugel für die Kamera. */
 export interface Crown { x: number; y: number; z: number; r: number }
-/** Kugel um die Krone eines Baums mit Fußpunkt (x, y, z), Maßstab s; kind 1 = Laubbaum, 0 = Nadelbaum (Maße aus world/propShapes.ts). */
+/** Kugel um die Krone eines Baums mit Fußpunkt (x, y, z), Maßstab s; kind 1 = Laubbaum, 0 = Nadelbaum (Maße aus scripts/blender/baeume.py). */
 export function crownOf(x: number, y: number, z: number, s: number, kind: 0 | 1): Crown {
   return kind === 1 ? { x, y: y + 3.75 * s, z, r: 1.9 * s } : { x, y: y + 3.4 * s, z, r: 1.55 * s };
 }

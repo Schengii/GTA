@@ -5,21 +5,28 @@ test.use({ viewport: perfViewport });
 
 /** Messung mit Budget: Drawcalls und Dreiecke je Ort nach echten Frames. Die Budgets liegen rund 25 % über dem Stand vom 2026-12-02 nach dem Grafik-Umbau (Stadt 391 / 407k, Stadtrand 263 / 437k, Wüste 65 / 86k; vorher 238k und 325k Dreiecke, mehr Details an Autos, Möbeln, Bäumen). Nach der Baum-Fernstufe: Stadt 405k, Stadtrand 425k. Headless nutzt Software-GL, die FPS werden nur ausgegeben, nicht geprüft. */
 const BUDGET: Record<string, { calls: number; tris: number }> = {
+  // 2026-12-22: Figuren aus Blender (rund 9.000 statt 2.500 Dreiecke nah). Gemessen Stadt 515k, Wüste 118k, Flughafen 128k, Basis 150k, Abend 521k, Unfallort 676k; Bildrate unverändert.
+  // 2026-12-22: Pkw aus Blender (rund 9.000 Dreiecke je Karosserie): Abend bis 547k, Stadt-Grenzen daher 580k.
+  // 2026-12-22: Flugzeuge aus Blender, Flughafen mit abgestellten Maschinen 144k, Grenze daher 155k.
+  // 2026-12-22: Panzer aus Blender, Militärbasis 161k bis 164k (schwankt mit dem Verkehr), Grenze daher 175k.
+  // 2026-12-22: Unfallort schwankt mit der Zahl der Fahrzeuge zwischen 697k und 763k, Grenze daher 800k.
+  // 2026-12-23: Vorfeld und Basis aus Blender, nah im Mittel +9k und +7k (Flughafen 152k bis 158k, Basis 168k bis 179k). Schon ohne diese Modelle lagen
+  // Basis (175,6k) und Unfallort (813k) in einzelnen Läufen über der Grenze (6 Vergleichsläufe je Stand); Grenzen daher 165k, 190k und 840k.
   // Draw-Calls Stadt, Abend und Unfallort: nach dem Zusammenfassen der Meshes (2026-12-13) gemessen 263 bis 360, Reserve rund 25 %
   // 2026-12-19: Bahnübergänge zusammengefasst und nur im Umkreis von 190 m gebaut (vorher 11 Übergänge mit je 20 Meshes, rund 150 von 410 Draw-Calls): Stadt 240 bis 250
-  stadt: { calls: 320, tris: 510_000 },
+  stadt: { calls: 320, tris: 580_000 },
   'stadt-rand': { calls: 340, tris: 550_000 },
-  wueste: { calls: 100, tris: 110_000 },
+  wueste: { calls: 100, tris: 135_000 }, // 2026-12-23 von 125 000: gerippte Kakteen und Felsen mit Schatten im Nahbereich (gemessen 127 000 bis 132 000)
   // Flughafen und Basis mit nachgeladener Ausstattung (world/siteDecor.ts), gemessen 2026-12-03: 59 / 74k und 92 / 116k
   // (Flughafen 2026-12-13: 92k bis 96k Dreiecke, Grenze daher mit rund 20 % Reserve)
-  flughafen: { calls: 100, tris: 120_000 }, // Draw-Calls schwanken hier stark (gemessen 48 bis 81, je nach nachgeladener Deko und Flugverkehr)
-  basis: { calls: 120, tris: 145_000 },
+  flughafen: { calls: 115, tris: 165_000 }, // Draw-Calls schwanken hier stark (gemessen 48 bis 97, je nach nachgeladener Deko und Flugverkehr)
+  basis: { calls: 120, tris: 190_000 },
   stadtflughafen: { calls: 300, tris: 300_000 },
   // Tiefe Sonne: der Schattenbereich reicht weiter (2026-12-07: vorher 582k, nach `viewOrder` für Meshes ohne Schatten 477k)
-  'stadt-abend': { calls: 380, tris: 510_000 }, // gemessen 259 bis 332
+  'stadt-abend': { calls: 380, tris: 580_000 }, // gemessen 259 bis 332
   // Unfallort mit zwei Wracks nach 60 s (Polizei, Feuerwehr, Rettungswagen, Absperrung), Mittag
   // Draw-Calls schwanken je nach Einsatzfahrzeugen von Lauf zu Lauf (373 bis 467 ohne Codeänderung): Grenze am oberen Ende
-  unfallort: { calls: 470, tris: 640_000 }, // gemessen 365 bis 397 Draw-Calls; Dreiecke 2026-12-19: 600k bis 625k (2026-12-16: 518k bis 565k; schwankt mit den Einsatzfahrzeugen)
+  unfallort: { calls: 470, tris: 840_000 }, // gemessen 365 bis 397 Draw-Calls; Dreiecke 2026-12-19: 600k bis 625k (2026-12-16: 518k bis 565k; schwankt mit den Einsatzfahrzeugen)
 };
 
 test('Messung: update-Zeit und Renderlast', async ({ page }) => {

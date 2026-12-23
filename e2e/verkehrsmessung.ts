@@ -19,7 +19,7 @@ export async function measureTraffic(page: Page, seed: number, points: [number, 
   await page.waitForFunction(() => !!(window as any).__game);
   return page.evaluate(async ({ points, seconds }) => {
     const g = (window as any).__game;
-    const net = await import('/src/world/network.ts' as string);
+    const net = await import('/src/world/network.ts' as string), { ZOB_CENTER } = await import('/src/world/busStation.ts' as string);
     g.ui.start(); g.step(0.05);
     const CELL = 62, RC = 55, DT = 0.05;
     const still = new Map<any, number>(), jam = new Map<any, number>(), cool = new Map<any, number>();
@@ -61,6 +61,7 @@ export async function measureTraffic(page: Page, seed: number, points: [number, 
           const s = Math.sin(v.heading), c = Math.cos(v.heading), L = v.spec.length / 2, W = v.spec.width / 2;
           let k = 0, r = 0;
           for (const e of [-1, 1]) for (const f of [-1, 1]) { const o = over(v.x + s * L * e + c * W * f, v.z + c * L * e - s * W * f); k = Math.max(k, o.k); r = Math.max(r, o.s); }
+          if (Math.abs(v.x - ZOB_CENTER.x) < 26 && Math.abs(v.z - ZOB_CENTER.z) < 26) continue; // Busbahnhof: Busse fahren dort zu Recht abseits der Straße
           if (k > 0.1) kerb++;
           if (r > 0.1) strip++;
           const d = a.dir, ci = Math.round((v.x - RC) / CELL), cj = Math.round((v.z - RC) / CELL), ox = v.x - RC - ci * CELL, oz = v.z - RC - cj * CELL;

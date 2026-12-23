@@ -221,5 +221,11 @@ export class Sfx {
   /** Aufprall, Stärke grob in m/s. */
   /** Donner: langes, tiefes Grollen (je weiter weg, desto leiser und dumpfer). */
   thunder(delay: number) { this.noise(2.6, Math.max(0.25, 0.9 - delay * 0.15), 220 - delay * 30, 'lowpass'); }
+  /** Zerspringendes Glas: heller Schlag, dann rieselnde Splitter. */
+  glass(gain = 1) { this.noise(0.12, 0.6 * gain, 4200, 'highpass'); for (let k = 0; k < 4; k++) setTimeout(() => this.noise(0.05, 0.22 * gain, 5200 + k * 600, 'highpass'), 70 + k * 55); }
+  /** Geplatzter Reifen: dumpfer Knall und entweichende Luft. */
+  tireBurst(gain = 1) { this.noise(0.12, 0.9 * gain, 700, 'lowpass'); setTimeout(() => this.noise(0.5, 0.22 * gain, 2600, 'highpass'), 60); }
+  /** Blech- oder Kunststoffteil schlägt auf; Räder klingen dumpf. */
+  clank(gain = 1, round = false) { this.noise(round ? 0.14 : 0.07, (round ? 0.4 : 0.45) * gain, round ? 420 : 1900, round ? 'lowpass' : 'bandpass'); }
   crash(strength: number) { this.noise(0.25, Math.min(1, strength / 20), 350, 'lowpass'); }
 }

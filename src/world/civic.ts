@@ -1,3 +1,4 @@
+import { playTower, sandbox, swingSet, withModel } from './playground';
 import { DOOR_GLASS, PANE_COLOR } from './dims';
 import type { ChunkData, PropShape } from './city';
 import { OP, OP_REACH, profileAt } from './overpass';
@@ -91,7 +92,8 @@ export function addSchool(data: ChunkData, cx: number, cz: number, size: number,
   P(c, cx, H, cz + 5, size - 4, 0.04, size - 15, 0xb8b2a6); // Hof
   P(c, cx, H + 0.04, cz + 5, 0.08, 0.01, size - 15, 0xffffff); P(c, cx, H + 0.04, cz + 5, size - 4, 0.01, 0.08, 0xffffff);
   P(c, cx - size / 2 + 3, H, cz + size / 2 - 3, 0.15, 7, 0.15, 0xcfd2d6); P(c, cx - size / 2 + 3.5, H + 6.2, cz + size / 2 - 3, 1, 0.7, 0.04, 0xc9302c); // Fahne
-  P(c, cx + size / 2 - 4, H, cz + 3, 0.1, 3, 0.1, 0x888888); P(c, cx + size / 2 - 4, H + 2.9, cz + 3, 0.9, 0.08, 0.9, 0xf2c200); // Korb
+  withModel(data, 'Basketballkorb', cx + size / 2 - 4, H + 0.04, cz + 3, 0, (b) => { b(0, 0, -0.55, 0.14, 3.2, 0.14, 0x3a3f45); b(0, 2.88, 0, 1.5, 0.95, 0.05, 0xb4b4b2); b(0, 3.02, 0.3, 0.45, 0.04, 0.45, 0xc0541c, 'cyl'); });
+  data.colliders.push({ x: cx + size / 2 - 4, z: cz + 2.45, r: 0.2, h: 3 });
   tree(c, cx - size / 2 + 3, cz + 2); tree(c, cx + size / 2 - 3, cz - 1);
   T(c, cx + 3, H, bz + 4.56, 2.2, 3.0, 0.16, 0x3a4a56); data.shops.push({ x: cx + 3, z: bz + 5.4, nx: 0, nz: 1, kind: 'school' }); // Haupteingang
   mark(c, cx, cz, false, 'school');
@@ -108,9 +110,7 @@ export function addKindergarten(data: ChunkData, cx: number, cz: number, size: n
   T(c, cx + 4, H, bz + 3.56, 1.6, 2.4, 0.16, 0x7a4a2a); data.shops.push({ x: cx + 4, z: bz + 4.4, nx: 0, nz: 1, kind: 'kinder' }); // Eingang
   fenceRect(c, cx, cz, size - 1, size - 1, 2, 0xf2c200, 1.0);
   P(c, cx, H, cz + 4, size - 4, 0.04, size - 11, 0xd9c28c); // Sandboden
-  P(c, cx - 3, H, cz + 3, 3, 0.3, 3, 0x7a5a2a); // Sandkasten
-  P(c, cx + 3, H + 1.2, cz + 3, 0.2, 1.2, 2.6, 0xc9302c); P(c, cx + 3, H, cz + 4.2, 2, 0.15, 0.8, 0x2f80c8); // Rutsche
-  P(c, cx + 5.5, H, cz + 6, 0.1, 2.2, 0.1, 0x888888); P(c, cx + 7, H, cz + 6, 0.1, 2.2, 0.1, 0x888888); P(c, cx + 6.25, H + 2.1, cz + 6, 1.7, 0.1, 0.1, 0x888888); // Schaukel
+  sandbox(data, cx - 4, H + 0.04, cz + 3.4); playTower(data, cx + 1.2, H + 0.04, cz + 2.6); swingSet(data, cx + 4.6, H + 0.04, cz + 6.2);
   tree(c, cx - size / 2 + 2.6, cz + 5); tree(c, cx + size / 2 - 2.6, cz - 2);
 }
 
@@ -339,7 +339,7 @@ export function addEmergencyStation(data: ChunkData, cx: number, cz: number, siz
     P(c, fx + side * 3.0, H, cz - 7.5, 0.5, 0.5, 1.6, 0x8a6a48); P(c, fx + side * 3.25, H + 0.5, cz - 7.5, 0.1, 0.6, 1.6, 0x8a6a48); data.colliders.push({ x: fx + side * 3.0, z: cz - 7.5, r: 0.8, h: 0.6 });
     data.props.push({ x: fx + side * 1.0, y: H, z: cz - 11.4, w: 0.1, h: 7, d: 0.1, color: 0xc8ccd0, shape: 'cyl' }); data.colliders.push({ x: fx + side * 1.0, z: cz - 11.4, r: 0.16, h: 7 });
     P(c, fx + side * 1.0, H + 6.1, cz - 11.9, 0.03, 0.4, 0.9, 0xe8453c); P(c, fx + side * 1.0, H + 5.7, cz - 11.9, 0.03, 0.4, 0.9, 0xf2f2f2);
-    data.props.push({ x: fx + side * 1.2, y: H, z: cz + 8.6, w: 0.3, h: 0.7, d: 0.3, color: 0xe8453c, shape: 'hydrant' }); data.colliders.push({ x: fx + side * 1.2, z: cz + 8.6, r: 0.25, h: 0.7 });
+    data.props.push({ x: fx + side * 1.2, y: H, z: cz + 8.6, w: 0.3, h: 0.7, d: 0.3, color: 0xe8453c, shape: 'hydrant' }); (data.furniture ??= []).push({ model: 'Hydrant', x: fx + side * 1.2, y: H, z: cz + 8.6, ry: side * Math.PI / 2, s: 0.93, br: [data.props.length - 1, data.props.length] }); data.colliders.push({ x: fx + side * 1.2, z: cz + 8.6, r: 0.25, h: 0.7 });
     data.glows.push({ x: fx + side * 0.3, y: H + 3.35, z: cz + dz - 1.1, w: 0.16, h: 0.16, d: 0.16, color: 0xfff1d6 });
   }
   if (fire) {
@@ -355,7 +355,7 @@ export function addEmergencyStation(data: ChunkData, cx: number, cz: number, siz
     data.props.push({ x: fx + side * 1.0, y: H, z: cz - 11.4, w: 0.1, h: 7, d: 0.1, color: 0xc8ccd0, shape: 'cyl' }); data.colliders.push({ x: fx + side * 1.0, z: cz - 11.4, r: 0.16, h: 7 });
     P(c, fx + side * 1.0, H + 6.1, cz - 11.9, 0.03, 0.4, 0.9, 0xc8281c); P(c, fx + side * 1.0, H + 5.7, cz - 11.9, 0.03, 0.4, 0.9, 0xf2f2f2);
     P(c, fx + side * 0.25, H + 0.9, cz + 8.1, 0.3, 0.8, 0.5, 0xc8281c); T(c, fx + side * 0.2, H + 1.7, cz + 8.1, 0.12, 0.08, 0.52, 0xf2f2f2); // Schlauchkasten
-    data.props.push({ x: fx + side * 1.2, y: H, z: cz + 8.6, w: 0.3, h: 0.7, d: 0.3, color: 0xc8281c, shape: 'hydrant' }); data.colliders.push({ x: fx + side * 1.2, z: cz + 8.6, r: 0.25, h: 0.7 });
+    data.props.push({ x: fx + side * 1.2, y: H, z: cz + 8.6, w: 0.3, h: 0.7, d: 0.3, color: 0xc8281c, shape: 'hydrant' }); (data.furniture ??= []).push({ model: 'Hydrant', x: fx + side * 1.2, y: H, z: cz + 8.6, ry: side * Math.PI / 2, s: 0.93, br: [data.props.length - 1, data.props.length] }); data.colliders.push({ x: fx + side * 1.2, z: cz + 8.6, r: 0.25, h: 0.7 });
   } else { // Rettungswache: rotes Kreuz an der Fassade über dem Tor
     T(c, fx + side * 0.14, H + 4.6, cz - 9.4, 0.1, 1.2, 0.34, 0xe8453c); T(c, fx + side * 0.14, H + 4.6 + 0.43, cz - 9.4 - 0.43, 0.1, 0.34, 1.2, 0xe8453c);
   }
@@ -499,9 +499,9 @@ export function addMarket(data: ChunkData, cx: number, cz: number, size: number,
     Y(x + 0.2, H + 0.5, z + back * 0.55, 0.9, 0.45, 0.6, 0xa98660);
     for (let q = 0; q < 4; q++) { // Ware: Körbe, Eimer, Kisten je Standart
       const wx = x - 1.35 + q * 0.9, wz = z - back * 0.1;
-      if (kind === 0) { Y(wx, H + 0.96, wz, 0.7, 0.18, 0.7, 0x8a6a3a, 'cyl'); Y(wx, H + 1.08, wz, 0.7, 0.3, 0.6, fruit[q], 'bush'); }
-      else if (kind === 1) { Y(wx, H + 0.96, wz, 0.5, 0.35, 0.5, 0x6a8fb0, 'cyl'); Y(wx, H + 1.18, wz, 0.65, 0.5, 0.6, [0xe0507a, 0xf2c200, 0xffffff, 0xb455e0][q], 'bush'); }
-      else if (kind === 2) { Y(wx, H + 0.96, wz, 0.7, 0.2, 0.6, 0x9a7a52); Y(wx, H + 1.1, wz, 0.62, 0.3, 0.52, [0xc9302c, 0x6ab04c, 0xe07a1f, 0x8a4a9a][q], 'bush'); }
+      if (kind === 0) { Y(wx, H + 0.96, wz, 0.7, 0.18, 0.7, 0x8a6a3a, 'cyl'); Y(wx, H + 1.08, wz, 0.7, 0.3, 0.6, fruit[q], 'fruit'); }
+      else if (kind === 1) { Y(wx, H + 0.96, wz, 0.5, 0.35, 0.5, 0x6a8fb0, 'cyl'); Y(wx, H + 1.18, wz, 0.65, 0.5, 0.6, [0xe0507a, 0xf2c200, 0xffffff, 0xb455e0][q], 'flowers'); }
+      else if (kind === 2) { Y(wx, H + 0.96, wz, 0.7, 0.2, 0.6, 0x9a7a52); Y(wx, H + 1.1, wz, 0.62, 0.3, 0.52, [0xc9302c, 0x6ab04c, 0xe07a1f, 0x8a4a9a][q], 'fruit'); }
       else { Y(wx, H + 0.96, wz, 0.7, 0.14, 0.5, 0xf0e4c8); Y(wx, H + 1.1, wz, 0.55, 0.2, 0.3, [0xc89a5a, 0xe0b878, 0xf2d27a, 0xb88a4a][q], 'round'); }
     }
     for (const dx of [-1.2, 0, 1.2]) data.colliders.push({ x: x + dx, z, r: 0.9, h: 2.4 });
@@ -514,7 +514,7 @@ export function addMarket(data: ChunkData, cx: number, cz: number, size: number,
   P(c, cx + size / 2 - 2, H, cz + size / 2 - 2, 0.12, 3.2, 0.12, 0x666666);
   label(c, cx, H + 3.8, cz + size / 2 - 0.2, 0, 7, 'MARKT');
   for (let k = 0; k < 4; k++) Y(cx - 8 + k * 5, H, cz + size / 2 - 2, 0.8, 0.6, 0.8, 0x9a7a52); // Kisten
-  Y(cx + 10, H + 0.35, cz + size / 2 - 2, 1.2, 0.08, 0.7, 0x74563a); Y(cx + 10, H + 0.43, cz + size / 2 - 2, 1.0, 0.3, 0.6, 0x6ab04c, 'bush'); // Karre mit Kohl
+  Y(cx + 10, H + 0.35, cz + size / 2 - 2, 1.2, 0.08, 0.7, 0x74563a); Y(cx + 10, H + 0.43, cz + size / 2 - 2, 1.0, 0.3, 0.6, 0x6ab04c, 'fruit'); // Karre mit Kohl
   for (const wx of [9.6, 10.4]) Y(cx + wx, H, cz + size / 2 - 2, 0.1, 0.35, 0.35, 0x2a2c30, 'cyl');
   Y(cx - size / 2 + 2, H, cz + size / 2 - 2, 0.5, 0.9, 0.5, 0x2f4a3a, 'cyl');
   data.colliders.push({ x: cx - size / 2 + 2, z: cz + size / 2 - 2, r: 0.28, h: 0.9 });
@@ -528,7 +528,18 @@ export function addHospital(data: ChunkData, cx: number, cz: number, rnd: () => 
   T(c, cx, H, cz + 3, 38.4, 1.2, 22.4, 0x7a8a96); T(c, cx, H + 22 - 0.5, cz + 3, 38.4, 0.6, 22.4, 0xc0262c);
   T(c, cx, H + 11, cz + 3, 38.4, 0.7, 22.4, 0xc0262c);
   T(c, cx + 10, H + 22, cz + 3, 12, 0.25, 12, 0x555a60); // Landeplatz
-  label(c, cx + 10, H + 22.3, cz + 3, 0, 5, 'H');
+  // Markierung auf der Landefläche: weißes Kreuz mit rotem H (von Osten lesbar, dorthin zeigt die Nase)
+  for (const [w, d] of [[7.2, 2.6], [2.6, 7.2]]) P(c, cx + 10, H + 22.25, cz + 3, w, 0.012, d, 0xe8ebed);
+  for (const k of [-1, 1]) P(c, cx + 10, H + 22.25, cz + 3 + k * 0.72, 2.2, 0.024, 0.4, 0xc0262c);
+  P(c, cx + 10, H + 22.25, cz + 3, 0.4, 0.024, 1.1, 0xc0262c);
+  // Aufzughaus für die Trage aus dem Rettungshubschrauber, offen zur Landefläche (`LIFT` in `traffic/rescueHeli.ts`)
+  const lx = cx - 4.2, lz = cz + 8.5, ly = H + 22.14;
+  P(c, cx, H + 22.1, cz + 3, 37.4, 0.04, 21.4, 0x7f868b); // Kiesdach in der roten Dachkante
+  for (const k of [-1, 1]) T(c, lx - 1.75, ly, lz + k * 1.45, 3.5, 2.9, 0.5, 0xeaeff2);
+  T(c, lx - 3.6, ly, lz, 0.3, 2.9, 3.4, 0xc4ccd2); T(c, lx - 1.8, ly + 2.9, lz, 4.1, 0.3, 3.7, 0x7a8a96);
+  T(c, lx + 0.02, ly + 2.45, lz, 0.12, 0.45, 2.5, 0xc0262c); P(c, lx - 1.75, ly, lz, 3.4, 0.03, 2.4, 0x59626a);
+  P(c, lx - 3.42, ly + 0.05, lz, 0.05, 2.3, 1.9, 0x9aa4ac); P(c, lx - 3.38, ly + 0.05, lz, 0.03, 2.3, 0.05, 0x3a4248); // Aufzugtür
+  P(c, lx + 1.7, ly, lz, 3.2, 0.015, 2.4, 0xd8b400); P(c, lx + 1.7, ly + 0.004, lz, 3.2, 0.015, 2.1, 0x6a747c); // Fahrweg
   T(c, cx, H + 13.5, cz + 14.2, 1.6, 6, 0.35, 0xd0202a); T(c, cx, H + 15.7, cz + 14.2, 6, 1.6, 0.35, 0xd0202a); // rotes Kreuz an der Südfront
   label(c, cx, H + 8, cz + 14.18, 0, 12, 'KRANKENHAUS');
   label(c, cx + 19.06, H + 8, cz + 3, Math.PI / 2, 10, 'KRANKENHAUS');
@@ -787,7 +798,7 @@ export function addRoundabout(data: ChunkData, x: number, z: number, _rnd: () =>
   cyl(4.9, 0.17, 0.02, 0x5f9a4a); // Rasen
   data.trees.push({ x, z, s: 0.9, kind: 1 });
   const flowers = [0xe0507a, 0xf2c200, 0xffffff, 0xb455e0, 0xff8a2a, 0xe0507a];
-  flowers.forEach((col, k) => { const a = k * Math.PI / 3 + 0.3; data.props.push({ x: x + Math.cos(a) * 1.7, y: 0.1, z: z + Math.sin(a) * 1.7, w: 0.75, h: 0.5, d: 0.7, color: col, shape: 'bush' }); });
+  flowers.forEach((col, k) => { const a = k * Math.PI / 3 + 0.3; data.props.push({ x: x + Math.cos(a) * 1.7, y: 0.1, z: z + Math.sin(a) * 1.7, w: 0.75, h: 0.5, d: 0.7, color: col, shape: 'flowers' }); });
 }
 
 /**

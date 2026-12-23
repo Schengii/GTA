@@ -110,7 +110,7 @@ export interface Cop extends LaneState {
 }
 
 /** Gefallene Polizisten bleiben so lange (s) liegen, bevor sie verschwinden (weit weg früher). */
-const OFFICER_CORPSE_STAY = 120;
+const OFFICER_CORPSE_STAY = 240;
 export interface Officer { /** Legt gerade ein Nagelband aus (Ablauf in `runSpike`, sonst nicht gesteuert) */ spiker?: boolean; /** Aus einem Streifenwagen gestiegen: läuft direkt zum Spieler (kein Gehwegraster); nach der Fahndung geht er zurück zu diesem Wagen (`car`) und steigt ein */ fromCar?: boolean; car?: Vehicle; backT?: number; /** Waffe in der Hand (Pistole, bei Soldaten Sturmgewehr) */ armed?: boolean; /** Ermittler am Tatort: wird von Investigations gesteuert, bleibt auch ohne Fahndung */ invest?: boolean; /** Wachsoldat der Basis (patrouilliert, greift Eindringlinge an) */ soldier?: boolean; /** Soldat der Verstärkung bei 5 Sternen */ army?: boolean; wp?: number; human: Human; hp: number; stun?: number; meleeCd?: number; punchT?: number; x: number; z: number; state: 'run' | 'down'; downT: number; /** Rettungsdienst holt den Gefallenen gerade ab (nicht wegräumen). */ taken?: boolean; shootCd: number; side: number; node: [number, number]; /** Posten an einer Straßensperre: bleibt stehen, bis der Spieler nah kommt */ post?: boolean; /** Vom Spieler gefesselt (blieb niedergeschlagen liegen, Beute genommen) */ cuffed?: boolean; /** Wache vor einer Polizeistation: Standort (schießt auf Gesuchte in Reichweite) */ guard?: { x: number; z: number; key: string } }
 
 /** Feuerpausen (Sekunden: Mindestwert, Zufallsanteil) und Schadensfaktor der Armee bei 5 Sternen. */
@@ -446,7 +446,6 @@ export class PoliceManager {
   private updateGuard(o: Officer, dt: number, stars: number, tx: number, tz: number, world: ChunkManager | null) {
     const g = o.human.group, dx = tx - o.x, dz = tz - o.z, dist = Math.hypot(dx, dz);
     if (dist > 260) { this.scene.remove(g); this.officers.splice(this.officers.indexOf(o), 1); return; }
-    o.human.setFar(dist > 25);
     if (stars >= GUARD_MIN_STARS && dist < GUARD_RANGE) {
       g.rotation.y = Math.atan2(dx, dz);
       o.shootCd -= dt;
@@ -488,7 +487,6 @@ export class PoliceManager {
     g.rotation.y = ang;
     g.position.set(o.x, groundHeight(o.x, o.z, g.position.y + 0.5), o.z);
     if (world) { world.resolveCollisions(g.position, 0.45); o.x = g.position.x; o.z = g.position.z; }
-    o.human.setFar(dist > 25);
     o.human.animate(speed, dt);
     return trespass && dist < 160;
   }
@@ -576,7 +574,7 @@ export class PoliceManager {
   spawnOfficerAt(x: number, z: number, post: boolean, army = false, y = Infinity, fbi = false): Officer { // y: Höhe, aus der er kommt (unter oder auf einer Brücke)
     const [ni, nj] = post ? [0, 0] as [number, number] : nearestNode(x, z); // Streife startet auf dem Gehweg, Posten genau am Platz
     const sx = post ? x : nodeCoord(ni), sz = post ? z : nodeCoord(nj);
-    const human = createHuman({ ...(fbi ? agentLook(sx * 0.0137 + sz * 0.0731 + 0.2) : army ? { shirt: 0x4a5a3a, pants: 0x3a4630, skin: 0xe8be96, scale: 1.1, hair: 0x2a2218, hairStyle: 3, top: 2, accent: 0x3a4630 } : { shirt: 0x1b2a4a, pants: 0x14192b, skin: 0xe8be96, scale: 1.1, hair: 0x1b2a4a, hairStyle: 3, top: 2, accent: 0xc8ccd4 }), ...uniformTraits(sx * 0.0137 + sz * 0.0731) });
+    const human = createHuman({ ...(fbi ? agentLook(sx * 0.0137 + sz * 0.0731 + 0.2) : army ? { shirt: 0x4a5a3a, pants: 0x3a4630, skin: 0xe8be96, scale: 1.1, hair: 0x2a2218, hairStyle: 3, top: 2, accent: 0x3a4630, vest: 0x333d28 } : { shirt: 0x1b2a4a, pants: 0x14192b, skin: 0xe8be96, scale: 1.1, hair: 0x1b2a4a, hairStyle: 3, top: 2, accent: 0xc8ccd4, vest: 0x181c22 }), ...uniformTraits(sx * 0.0137 + sz * 0.0731) });
     human.group.position.set(sx, groundHeight(sx, sz, y), sz);
     this.scene.add(human.group);
     const o: Officer = { human, hp: OFFICER_HP, x: sx, z: sz, state: 'run', downT: 0, shootCd: 1 + Math.random(), side: 0, node: post ? nearestNode(sx, sz) : [ni, nj], post, army: army || undefined };
@@ -787,7 +785,6 @@ export class PoliceManager {
       } else g.rotation.y = Math.atan2(dx, dz);
       g.position.set(o.x, groundHeight(o.x, o.z, g.position.y + 0.5), o.z);
       if (world) { world.resolveCollisions(g.position, 0.45); o.x = g.position.x; o.z = g.position.z; }
-      o.human.setFar(dist > 25);
       this.arm(o, mode === 'armed', speed === 0 && dist < OFFICER_RANGE && dist >= OFFICER_PUNCH_RANGE);
       o.human.animate(speed, dt);
       o.shootCd -= dt;

@@ -1,8 +1,9 @@
 import * as THREE from 'three';
+import { streetGeometry } from '../world/propShapes';
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 
 /** Leitkegel und Leitbake in echten Maßen (m, Fuß bei y = 0, Vertexfarben); geteilt von Absperrung, Sperren und Bautrupp. */
-const RED = 0xc01f18, WHITE = 0xf4f4ee, ORANGE = 0xf2500c, RUBBER = 0x1c1d1f;
+const RED = 0xc01f18, WHITE = 0xf4f4ee, RUBBER = 0x1c1d1f;
 export const kitMaterial = () => new THREE.MeshLambertMaterial({ vertexColors: true });
 
 /** Teil in einer Farbe (Vertexfarben, ohne Index und UV). */
@@ -14,20 +15,9 @@ function colored(g: THREE.BufferGeometry, color: number): THREE.BufferGeometry {
   return n;
 }
 
-/** Radius des Kegelmantels auf Höhe y. */
-const coneR = (y: number) => 0.165 - (y - 0.05) * (0.13 / 0.7);
-
-let coneGeo: THREE.BufferGeometry | null = null, bakeGeo: THREE.BufferGeometry | null = null;
-/** Leitkegel (75 cm): orange mit zwei weißen Reflexbändern auf schwarzem Gummifuß. */
-export function coneGeometry() {
-  if (coneGeo) return coneGeo;
-  const bands: [number, number, number][] = [[0.05, 0.29, ORANGE], [0.29, 0.42, WHITE], [0.42, 0.52, ORANGE], [0.52, 0.63, WHITE], [0.63, 0.75, ORANGE]];
-  return coneGeo = mergeGeometries([
-    ...bands.map(([a, b, c]) => colored(new THREE.CylinderGeometry(coneR(b), coneR(a), b - a, 12, 1, true).translate(0, (a + b) / 2, 0), c)),
-    colored(new THREE.CircleGeometry(coneR(0.75), 12).rotateX(-Math.PI / 2).translate(0, 0.75, 0), 0x7a2806),
-    colored(new THREE.BoxGeometry(0.42, 0.05, 0.42).translate(0, 0.025, 0), RUBBER),
-  ])!;
-}
+let bakeGeo: THREE.BufferGeometry | null = null;
+/** Leitkegel (75 cm): orange mit zwei weißen Reflexbändern auf schwarzem Gummifuß, Modell aus Blender. */
+export const coneGeometry = () => streetGeometry('Leitkegel');
 
 /** Rote Schrägstreifen (45°) auf einer Tafel w × h um (0, 0), als Vielecke gegen den Uhrzeigersinn. */
 export function stripePolygons(w: number, h: number, step: number): [number, number][][] {

@@ -59,7 +59,9 @@ describe('SpikeStrips', () => {
     for (let i = 0; i < 40; i++) car.update(1 / 30, { throttle: 0, steer: 0, handbrake: false }, null);
     const wheel = (car as unknown as { spinners: THREE.Mesh[] }).spinners.find((_, i) => (car as unknown as { tireHit: boolean[] }).tireHit[i])!;
     const intact = (car as unknown as { spinners: THREE.Mesh[] }).spinners.find((_, i) => !(car as unknown as { tireHit: boolean[] }).tireHit[i]);
-    if (intact) expect(wheel.scale.y).toBeLessThan(intact.scale.y);
+    const low = (m: THREE.Mesh) => { m.geometry.computeBoundingBox(); return m.geometry.boundingBox!.min.y * m.scale.y; };
+    expect(car.wheelLook((car as unknown as { tireHit: boolean[] }).tireHit.indexOf(true))).toBe('flat');
+    if (intact) expect(low(wheel)).toBeGreaterThan(low(intact) + 0.05);
     // dasselbe Band trifft einen Wagen nicht zweimal
     const n = car.flatCount;
     strips.update(0.05, 5, [car], () => false);

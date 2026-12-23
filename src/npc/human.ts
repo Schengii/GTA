@@ -1,5 +1,6 @@
 import * as THREE from 'three';
 import { ownGeometry } from '../render/autoDispose';
+import { ownRandom } from '../ownRandom';
 import { BODY, bodyMat, bodyGeometryFor, type BagStyle, type BodyLook, type HairStyle, type LegStyle, type TopStyle } from './humanBody';
 
 export interface Human {
@@ -29,8 +30,15 @@ export interface Human {
   umbrella(k: number): void;
   /** Gehtempo dieser Person gegenüber dem üblichen (Ältere gehen langsamer). */
   readonly pace: number;
-  /** Beide Hände vorn an Griffen in Hüfthöhe (Trage schieben, tragen): 0 = aus, 1 = fest im Griff. Wirkt bei animate(). */
-  grip(k: number): void;
+  /**
+   * Beide Hände an Griffen (0 = aus, 1 = fest im Griff). `mode` 0: vorn in Bauchhöhe (Rohr, Last); 1: vorn in Hüfthöhe, Körper leicht
+   * vorgebeugt (Trage schieben); -1: Hände hinter dem Körper (Trage hinter sich herziehen); Zwischenwerte blenden über. Wirkt bei animate().
+   */
+  grip(k: number, mode?: number): void;
+  /** Erste Hilfe (0..1): auf den Knien vorgebeugt, Hände auf dem Liegenden davor. `press` 0..1 drückt durch (Herzdruckmassage), ohne Angabe arbeiten die Hände. Wirkt bei animate(). */
+  aid(k: number, press?: number): void;
+  /** Liegende (nach `fall`): Arme an den Körper, Beine gerade, Kopf mittig (auf der Trage). Wirkt bei animate(). */
+  rest(k: number): void;
   /** Waffenarm waagerecht nach vorn halten (Zielen); mit `pose` beidhändiger Anschlag einer Langwaffe (Schaft an der Schulter). */
   setAim(on: boolean, pose?: AimPose | null): void;
   /** Schwimmen: liegt beim Vorankommen waagerecht im Kraulzug, wassertretend im Stand aufrecht. Wird weich überblendet, wirkt bei animate(). */
@@ -48,6 +56,9 @@ export interface Human {
 export interface AimPose { armR: readonly [number, number, number]; elbowR: number; wrist: readonly [number, number, number]; armL: readonly [number, number, number]; elbowL: number; spine: number }
 
 export type { HairStyle };
+
+/** Ab diesem Abstand (m) zeigen Figuren die grobe Fassung (`setFar`); nah hat eine rund 9000 Dreiecke. */
+export const FIGURE_FAR = 18;
 
 export interface HumanOpts {
   shirt: number; pants: number; skin: number; scale?: number;
@@ -67,6 +78,8 @@ export interface HumanOpts {
   /** Körper und Gesicht, siehe `BodyLook` (Standard: schlanke Statur, mittleres Alter, ohne Bart, Brille und Tasche). */
   female?: boolean; girth?: number; old?: boolean; beard?: boolean; glasses?: boolean; seed?: number;
   bag?: BagStyle; bagColor?: number;
+  /** Schutzweste in dieser Farbe. */
+  vest?: number;
 }
 
 const SHIRTS = [0xb5532e, 0x2f6fb5, 0x3f7a4d, 0xc2a45c, 0x6a5a78, 0xcfcfcf, 0x222222, 0xa8322c, 0x2a8290, 0xd08ca0, 0x27374f, 0x6e7466, 0xe6dfce, 0x7a8da3, 0x5b3a33, 0x4a4f57];
@@ -123,6 +136,10 @@ export function randomClothes(): Pick<HumanOpts, 'top' | 'accent' | 'legs'> {
 /** Radius der festen Hüllkugel um (0, 0,9, 0): deckt Liegen (Kopf 1,8 m vom Fußpunkt) und erhobene Arme. */
 const BODY_REACH = 2.1;
 
+/** Linke Hand unter dem Vorderschaft (Raum der Figur): Handteller nach oben, Finger schräg nach rechts über den Schaft, Daumen vorn. */
+const FOREND_GRIP = (() => { const f = 0.7; return new THREE.Quaternion().setFromRotationMatrix(new THREE.Matrix4().makeBasis(new THREE.Vector3(0, 1, 0), new THREE.Vector3(-Math.cos(f), 0, -Math.sin(f)), new THREE.Vector3(-Math.sin(f), 0, Math.cos(f)))); })();
+const gq = new THREE.Quaternion();
+
 export function createHuman(opts: HumanOpts): Human {
   const group = new THREE.Group();
   const inner = new THREE.Group();
@@ -145,15 +162,17 @@ export function createHuman(opts: HumanOpts): Human {
   const footL = joint(kneeL, 0, -(B.shin - 0.06)), footR = joint(kneeR, 0, -(B.shin - 0.06)); // Knöchel
   const elbowL = joint(armL, 0, -B.upperArm), elbowR = joint(armR, 0, -B.upperArm);
   armL.rotation.order = 'XZY'; armR.rotation.order = 'XZY'; // Drehung um die eigene Oberarmachse zuletzt (ohne y wie XYZ)
-  for (const [g, n] of [[legL, 'legL'], [legR, 'legR'], [kneeL, 'kneeL'], [kneeR, 'kneeR'], [armL, 'armL'], [armR, 'armR'], [elbowL, 'elbowL'], [elbowR, 'elbowR'], [headJ, 'head'], [spine, 'spine'], [footL, 'footL'], [footR, 'footR']] as const) g.name = n;
-  // Reihenfolge wie BONE: root, head, legL, kneeL, legR, kneeR, armL, elbowL, armR, elbowR, spine, footL, footR
-  bone(headJ); bone(legL); bone(kneeL); bone(legR); bone(kneeR); bone(armL); bone(elbowL); bone(armR); bone(elbowR); bone(spine); bone(footL); bone(footR);
+  // Handgelenke und Fingerknöchel
+  const [handL, handR, fingersL, fingersR] = ownRandom(() => { const l = joint(elbowL, 0, -B.foreArm), r = joint(elbowR, 0, -B.foreArm); return [l, r, joint(l, 0, -0.052), joint(r, 0, -0.052)]; });
+  for (const [g, n] of [[legL, 'legL'], [legR, 'legR'], [kneeL, 'kneeL'], [kneeR, 'kneeR'], [armL, 'armL'], [armR, 'armR'], [elbowL, 'elbowL'], [elbowR, 'elbowR'], [headJ, 'head'], [spine, 'spine'], [footL, 'footL'], [footR, 'footR'], [handL, 'handL'], [handR, 'handR'], [fingersL, 'fingersL'], [fingersR, 'fingersR']] as const) g.name = n;
+  // Reihenfolge wie BONE: root, head, legL, kneeL, legR, kneeR, armL, elbowL, armR, elbowR, spine, footL, footR, handL, fingersL, handR, fingersR
+  bone(headJ); bone(legL); bone(kneeL); bone(legR); bone(kneeR); bone(armL); bone(elbowL); bone(armR); bone(elbowR); bone(spine); bone(footL); bone(footR); ownRandom(() => { bone(handL); bone(fingersL); bone(handR); bone(fingersR); });
 
   const look: BodyLook = {
     shirt: opts.shirt, pants: opts.pants, skin: opts.skin, hair: opts.hair ?? 0x2a1c12, hairStyle: opts.hairStyle ?? 1,
     shoes: opts.shoes ?? 0x1a1a1a, shortSleeves: !!opts.shortSleeves, shorts: !!opts.shorts,
     top: opts.shortSleeves && (opts.top === 3 || opts.top === 7) ? 0 : opts.top ?? 0, accent: opts.accent ?? 0xf2f2f2, legs: opts.legs ?? 1,
-    female: opts.female, girth: opts.girth, old: opts.old, beard: opts.beard, glasses: opts.glasses, seed: opts.seed, bag: opts.bag, bagColor: opts.bagColor,
+    female: opts.female, girth: opts.girth, old: opts.old, beard: opts.beard, glasses: opts.glasses, seed: opts.seed, bag: opts.bag, bagColor: opts.bagColor, vest: opts.vest,
   };
   const body = ownGeometry(new THREE.SkinnedMesh(bodyGeometryFor(look), bodyMat));
   // Feste Hüllkugel für alle Posen (auch liegend, Arme hoch): spart die Punkt-für-Punkt-Rechnung beim ersten Zeichnen
@@ -165,11 +184,26 @@ export function createHuman(opts: HumanOpts): Human {
   group.updateMatrixWorld(true);
   body.bind(new THREE.Skeleton(bones));
 
+  const setFar = (far: boolean) => { // grobe Fassung in der Ferne; beide gehören der Figur, die unbenutzte wartet in `altGeo`
+    if (far === isFar) return;
+    isFar = far;
+    const next = (body.userData.altGeo as THREE.BufferGeometry | undefined) ?? bodyGeometryFor(look, true);
+    body.userData.altGeo = body.geometry;
+    body.geometry = next;
+  };
+  // Jede Figur wählt ihre Fassung selbst nach dem Abstand zur Kamera (gilt ab dem nächsten Bild); 2 m Spielraum gegen Flackern
+  const detail = (camera: THREE.Camera) => {
+    const e = body.matrixWorld.elements, c = camera.matrixWorld.elements;
+    setFar(Math.hypot(e[12] - c[12], e[13] - c[13], e[14] - c[14]) > (isFar ? FIGURE_FAR - 2 : FIGURE_FAR));
+  };
+  body.onBeforeRender = (_r, _s, camera) => detail(camera);
+  body.onBeforeShadow = (_r, _o, camera) => detail(camera);
+
   const hand = new THREE.Group();
   hand.position.set(0, -B.foreArm - 0.04, 0.02);
   hand.name = 'hand';
   elbowR.add(hand);
-  let fallK = 0, kneelK = 0, sitK = 0;
+  let fallK = 0, kneelSet = 0, kneelK = 0, sitK = 0;
   let swimOn = false, swimK = 0, swimLay = 0, swimPh = 0, wasSwim = false;
   const smooth = (x: number) => { const t = Math.max(0, Math.min(1, x)); return t * t * (3 - 2 * t); };
   /** Zusammenbruch: erst knicken die Knie ein (buckle), dann kippt der Körper nach hinten (tip) und liegt flach. */
@@ -179,7 +213,7 @@ export function createHuman(opts: HumanOpts): Human {
     inner.rotation.x = -tip * (Math.PI / 2);
     inner.position.y = (-0.28 * buckle + 0.13 * tip) * s; // Hüfte sinkt, liegend Rücken auf dem Boden
   };
-  let gripK = 0, brollyK = 0;
+  let gripK = 0, gripMode = 0, aidK = 0, aidPress = -1, restK = 0, brollyK = 0;
   let aimPose: AimPose | null = null;
   let aim = false, crouchK = 0, wasCrouched = false, handsK = 0, waving = false, wavePhase = 0, reloadK = 0, calling = false;
   let phase = Math.random() * Math.PI * 2, idle = Math.random() * 10;
@@ -210,6 +244,7 @@ export function createHuman(opts: HumanOpts): Human {
   return {
     group, pace,
     animate(speed: number, dt: number) {
+      kneelK = Math.max(kneelSet, aidK);
       const k = 1 - Math.exp(-dt * 7);
       cur += (speed - cur) * k;
       if (Math.abs(cur - speed) < 0.02) cur = speed;
@@ -307,10 +342,20 @@ export function createHuman(opts: HumanOpts): Human {
       }
       if (gripK > 0) { // Hände an den Griffen: Oberarme leicht vor, Unterarme fast waagerecht nach vorn
         const g = gripK, mix = (a: number, b: number) => a * (1 - g) + b * g;
-        armL.rotation.x = mix(armL.rotation.x, -0.42); armR.rotation.x = mix(armR.rotation.x, -0.42);
-        armL.rotation.z = mix(armL.rotation.z, 0.1); armR.rotation.z = mix(armR.rotation.z, -0.1);
-        elbowL.rotation.x = mix(elbowL.rotation.x, -0.95); elbowR.rotation.x = mix(elbowR.rotation.x, -0.95);
-        spine.rotation.y *= 1 - g; spine.rotation.x += 0.08 * g;
+        const lo = Math.max(0, gripMode), re = Math.max(0, -gripMode), hi = 1 - lo - re; // Griffhöhe: Bauch, Hüfte, hinter dem Körper
+        const ax = -0.42 * hi - 0.62 * lo + 0.52 * re, az = 0.1 * hi + 0.02 * lo - 0.06 * re, el = -0.95 * hi - 0.22 * lo - 0.1 * re;
+        armL.rotation.x = mix(armL.rotation.x, ax); armR.rotation.x = mix(armR.rotation.x, ax);
+        armL.rotation.z = mix(armL.rotation.z, az); armR.rotation.z = mix(armR.rotation.z, -az);
+        elbowL.rotation.x = mix(elbowL.rotation.x, el); elbowR.rotation.x = mix(elbowR.rotation.x, el);
+        spine.rotation.y *= 1 - g; spine.rotation.x += (0.08 * hi + 0.2 * lo + 0.1 * re) * g;
+      }
+      if (aidK > 0) { // Erste Hilfe: Oberkörper über den Liegenden, gestreckte Arme senkrecht nach unten, Blick auf die Hände
+        const g = aidK, mix = (a: number, b: number) => a * (1 - g) + b * g, cpr = aidPress >= 0, p = cpr ? aidPress : 0;
+        const lean = 0.82 + 0.13 * p, busy = cpr ? 0 : 1, wa = Math.sin(idle * 2.3) * 0.12 * busy, wb = Math.sin(idle * 3.1 + 1) * 0.12 * busy;
+        spine.rotation.set(mix(spine.rotation.x, lean), mix(spine.rotation.y, wa * 0.3), 0);
+        armL.rotation.set(mix(armL.rotation.x, -lean - 0.16 + wa), 0, mix(armL.rotation.z, 0.42 - 0.22 * busy)); armR.rotation.set(mix(armR.rotation.x, -lean - 0.16 + wb), 0, mix(armR.rotation.z, -0.42 + 0.22 * busy));
+        elbowL.rotation.x = mix(elbowL.rotation.x, -0.04 - busy * (0.3 + wa)); elbowR.rotation.x = mix(elbowR.rotation.x, -0.04 - busy * (0.3 + wb));
+        headJ.rotation.set(mix(headJ.rotation.x, 0.1), mix(headJ.rotation.y, 0), 0);
       }
       if (brollyK > 0) { // Schirm: Oberarm am Körper, Unterarm nach oben
         const mix = (a: number, b: number) => a * (1 - brollyK) + b * brollyK;
@@ -380,8 +425,24 @@ export function createHuman(opts: HumanOpts): Human {
         elbowL.rotation.x = -0.5 * buckle - 0.25 * tip; elbowR.rotation.x = -0.4 * buckle - 0.45 * tip;
         headJ.rotation.x = 0.2 * buckle - 0.15 * tip; headJ.rotation.y = 0.45 * tip;
         spine.rotation.set(0.15 * buckle, 0, 0); inner.rotation.y = 0; inner.rotation.z = 0;
+        if (restK > 0) {
+          const a = 1 - restK;
+          armL.rotation.x *= a; armR.rotation.x *= a; elbowL.rotation.x = elbowL.rotation.x * a - 0.12 * restK; elbowR.rotation.x = elbowR.rotation.x * a - 0.12 * restK;
+          armL.rotation.z = armL.rotation.z * a - 0.03 * restK; armR.rotation.z = armR.rotation.z * a + 0.03 * restK;
+          legL.rotation.z = legL.rotation.z * a - 0.03 * restK; legR.rotation.z = legR.rotation.z * a + 0.03 * restK;
+          headJ.rotation.x = headJ.rotation.x * a + 0.12 * restK; headJ.rotation.y *= a;
+        }
         applyFallBody();
       } else { legL.rotation.z = 0; legR.rotation.z = 0; }
+      // Hände: rechts folgt die Hand dem gehaltenen Gegenstand und schließt die Finger darum, links greift sie den Vorderschaft
+      const holding = hand.children.length > 0, twoHand = aim && !!aimPose && handsK < 0.5 && !waving && reloadK <= 0 && fallK <= 0;
+      handR.quaternion.copy(hand.quaternion);
+      handR.position.set(holding ? 0.018 : 0, holding ? 0.018 : 0.04, -0.02).applyQuaternion(hand.quaternion).add(hand.position);
+      fingersR.rotation.z = holding || brollyK > 0 || calling ? -1.25 : -0.9 * gripK;
+      if (twoHand) {
+        gq.copy(spine.quaternion).multiply(armL.quaternion).multiply(elbowL.quaternion).invert();
+        handL.quaternion.copy(gq.multiply(FOREND_GRIP)); fingersL.rotation.z = 1.35;
+      } else { handL.quaternion.identity(); fingersL.rotation.z = look.bag === 3 ? 1.3 : 0.9 * gripK; }
       // Füße: flach auf dem Boden (gegen Bein und Knie), beim Abdruck hebt die Ferse, beim Knien liegt der Spann am Boden
       for (const [leg, knee, ft] of [[legL, kneeL, footL], [legR, kneeR, footR]] as const) {
         const sum = leg.rotation.x + knee.rotation.x;
@@ -399,19 +460,15 @@ export function createHuman(opts: HumanOpts): Human {
     },
     phone(on: boolean) { calling = on; },
     umbrella(k: number) { brollyK = Math.max(0, Math.min(1, k)); },
-    grip(k: number) { gripK = Math.max(0, Math.min(1, k)); },
+    grip(k: number, mode = 0) { gripK = Math.max(0, Math.min(1, k)); gripMode = Math.max(-1, Math.min(1, mode)); },
+    aid(k: number, press = -1) { aidK = Math.max(0, Math.min(1, k)); aidPress = Math.min(1, press); },
+    rest(k: number) { restK = Math.max(0, Math.min(1, k)); },
     reload(progress: number) { reloadK = Math.max(0, Math.min(1, progress)); },
     crouch(k: number) { crouchK = Math.max(0, Math.min(1, k)); },
     sit(k: number) { sitK = Math.max(0, Math.min(1, k)); },
-    kneel(k: number) { kneelK = Math.max(0, Math.min(1, k)); },
+    kneel(k: number) { kneelSet = Math.max(0, Math.min(1, k)); },
     setAim(on: boolean, pose?: AimPose | null) { aim = on; aimPose = pose ?? null; },
-    setFar(far: boolean) { // grobe Fassung in der Ferne; beide gehören der Figur, die unbenutzte wartet in `altGeo`
-      if (far === isFar) return;
-      isFar = far;
-      const next = (body.userData.altGeo as THREE.BufferGeometry | undefined) ?? bodyGeometryFor(look, true);
-      body.userData.altGeo = body.geometry;
-      body.geometry = next;
-    },
+    setFar,
     hold(obj: THREE.Object3D | null) {
       hand.clear();
       if (obj) hand.add(obj);

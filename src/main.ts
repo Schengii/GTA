@@ -5,10 +5,15 @@ import { createPlayerFire } from './combat/playerFire';
 import { createFuel } from './gameplay/fuel';
 import { createHud, dialTop } from './ui/hud';
 import * as THREE from 'three';
+import { loadGear } from './traffic/gearModels';
 import { ChunkManager, sampleChunkMeshes, setStreetPower } from './world/chunkManager';
 import { BLOCK, ROAD, PRISON_BLOCK, groundHeight, deckNear, CHUNK_SIZE } from './world/city';
 import { DEFAULT_SETTINGS, QUALITY, SETTINGS_KEY, changeSetting, parseSettings, pixelRatioFor, settingRows, type Settings } from './ui/settings';
 import { Vehicle, VEHICLE_SPECS, type VehicleSpec, collideVehicles, transitEvents } from './vehicles/vehicle';
+import './npc/figuresLoad';
+import './vehicles/carsLoad';
+import './world/treesLoad';
+import './combat/weaponsLoad';
 import { createHuman, randomLook } from './npc/human';
 import { createCine } from './gameplay/cine';
 import { createStoryRun } from './gameplay/storyRun';
@@ -50,7 +55,7 @@ import type { JobContact } from './gameplay/phone';
 import type { PhoneKit } from './ui/phoneKit';
 import { createPlaceLabel } from './ui/placeLabel';
 import { createWeaponMenu } from './ui/weaponMenu';
-import { AIM_POSES, heldModel, type HeldId } from './combat/models';
+import { AIM_POSES, heldModel, weaponMesh, type HeldId } from './combat/models';
 import { weaponIcon } from './ui/weaponIcons';
 import { HitboxDebug } from './combat/debug';
 import { HUMAN } from './combat/hitbox';
@@ -67,6 +72,7 @@ import { achRows, unlockAchievements } from './gameplay/achievements';
 import { ParkedCars } from './vehicles/parkedCars';
 import type { RescueHooks, RescueService } from './traffic/rescue';
 import type { MedicService } from './traffic/medics';
+import type { Casualty } from './npc/firstAid';
 import { BRIBE, BRIBE_AMMO } from './traffic/hospitalTerms';
 import type { BusPassengers } from './traffic/busPassengers';
 import { ZOB_BAY_STOPS } from './world/busStation';
@@ -111,6 +117,7 @@ import type { RailAudio } from './audio/railSound';
 import type { StationFixtures } from './world/stationFixtures';
 import type { RailScene } from './world/railScene';
 import type { CarDetail } from './vehicles/carDetail';
+import type { LooseParts } from './vehicles/looseParts';
 import type { Umbrellas } from './npc/umbrellas';
 import type { OverpassScene } from './world/overpassScene';
 import type { GrassField } from './world/grassField';
@@ -317,8 +324,8 @@ let lotScene: LotScene | null = null;
 /** Wandleuchten, Leuchtreklamen und ihr Schein (world/nightScene.ts, nachgeladen). */
 let nightScene: NightScene | null = null;
 const nightSceneReady = retryLoad(() => import('./world/nightScene')).then((m) => { nightScene = new m.NightScene(scene); }).catch(() => {});
-const lotSceneReady = retryLoad(() => import('./world/lotScene')).then((m) => { lotScene = new m.LotScene(scene); }).catch(() => {});
-const riverSceneReady = retryLoad(() => import('./world/riverScene')).then((m) => { riverScene = new m.RiverScene(scene); }).catch(() => {});
+const lotSceneReady = retryLoad(() => import('./world/lotScene')).then(async (m) => { await m.loadYard(); lotScene = new m.LotScene(scene); }).catch(() => {});
+const riverSceneReady = retryLoad(() => import('./world/riverScene')).then(async (m) => { await m.loadShore().catch(() => {}); riverScene = new m.RiverScene(scene); }).catch(() => {});
 /** Gras, Getreide und Strandhafer rund um den Spieler (world/grassField.ts, nachgeladen). */
 let grassField: GrassField | null = null;
 const grassReady = retryLoad(() => import('./world/grassField')).then((m) => { grassField = new m.GrassField(scene, city.lawnAt); }).catch(() => {});
@@ -330,7 +337,7 @@ const overpassSceneReady = retryLoad(() => import('./world/overpassScene')).then
 let stopDecor: StopDecor | null = null;
 /** Fahrgäste an den Straßenbahnhaltestellen (nachgeladen, sobald die Bahn da ist). */
 let tramPax: TramPassengers | null = null;
-const trainsReady = retryLoad(() => import('./trains/train')).then((m) => {
+const trainsReady = retryLoad(() => Promise.all([import('./trains/train'), import('./trains/railModels').then((r) => Promise.all([r.loadTrainModels(), r.loadGateModels()]))])).then(([m]) => {
   trainList.push(new m.TrainSystem(scene, 0, SERVICES[0].stops[1], city.extraColliders));
   for (const t of trainList) {
     t.peers = trainList;
@@ -341,12 +348,12 @@ const trainsReady = retryLoad(() => import('./trains/train')).then((m) => {
   findTrainCar = m.boardableCar;
 });
 void trainsReady.then(() => retryLoad(() => import('./world/stationFixtures'))).then((m) => { stationFx = new m.StationFixtures(scene); }).catch(() => {});
-void retryLoad(() => import('./world/stopDecor')).then((m) => { stopDecor = new m.StopDecor(scene, city.extraColliders); }).catch(() => {});
+void retryLoad(() => import('./world/stopDecor')).then(async (m) => { await m.loadStops(); stopDecor = new m.StopDecor(scene, city.extraColliders); }).catch(() => {});
 /** Straßenbahn auf dem Ring (trains/tram.ts); Mitfahren mit B an der Haltestelle (TRAM_FARE). */
 /** Eigener Teil des Bundles, gleich beim Start nachgeladen; bis dahin fährt keine Bahn. */
 let trams: TramSystem | null = null, tramLoad: Promise<void> | null = null;
 function loadTrams() {
-  return tramLoad ??= retryLoad(() => import('./trains/tram')).then((m) => {
+  return tramLoad ??= retryLoad(() => Promise.all([import('./trains/tram'), import('./trains/railModels').then((r) => r.loadTramModels())])).then(([m]) => {
     trams = new m.TramSystem(scene, 2, city.extraColliders);
     trams.onDoors = doorSound;
     trams.onHorn = (x, z) => railAudio?.tramBell(Math.max(0, 1 - Math.hypot(x - player.position.x, z - player.position.z) / 90) ** 1.3); // Klingel statt Hupe
@@ -358,7 +365,7 @@ void loadTrams().then(() => retryLoad(() => import('./trains/tramPassengers'))).
 const railAnnounce = (text: string, from: RingLike) => { if (riding && isRingCar(riding) && riding.train === from) banner(text); };
 /** Ringbahn um die Stadt (trains/ringTrain.ts, nachgeladen). */
 let ringTrain = null as RingTrain | null;
-const ringTrainReady = retryLoad(() => import('./trains/ringTrain')).then((m) => {
+const ringTrainReady = retryLoad(() => Promise.all([import('./trains/ringTrain'), import('./trains/railModels').then((r) => Promise.all([r.loadTrainModels(), r.loadStationModels()]))])).then(([m]) => {
   ringTrain = new m.RingTrain(scene);
   ringTrain.onDoors = doorSound;
   ringTrain.onAnnounce = railAnnounce;
@@ -441,6 +448,12 @@ police.releasePatrol = (v) => { traffic.release(v); v.disposable = true; };
 /** Notruf vom Handy: Streife, Rettungswagen und Feuerwehr fahren zum Spieler (traffic/dispatch.ts). */
 const ejectedDrivers = new EjectedDrivers(scene);
 const debris = new DebrisField(scene);
+/** Abgefallene Fahrzeugteile (vehicles/looseParts.ts, nachgeladen). */
+let looseParts: LooseParts | null = null;
+const loosePartsReady = retryLoad(() => import('./vehicles/looseParts')).then((m) => {
+  looseParts = new m.LooseParts(scene, { ground: (x, z, y) => groundHeight(x, z, y), push: (x, z, r, y) => city.pushOutCircle(x, z, r, y),
+    clank: (x, z, loud, round) => { const d = Math.hypot(x - player.position.x, z - player.position.z); if (d < 45) sfx.clank(loud * (1 - d / 45), round); } });
+}).catch(() => {});
 /** Bautrupp richtet umgefahrene Laternen und Ampeln wieder auf. */
 /** Bautrupp (traffic/repairCrew.ts): eigener Teil des Bundles, nach dem Start nachgeladen; Meldungen davor warten in `crewQueue`. */
 const crewShell = createRepairCrewShell({
@@ -522,7 +535,14 @@ void dispatchReady.catch(() => {});
  * Wrack-Einsatz (Polizei sperrt ab, Rettung, Feuerwehr, Abschleppwagen): eigener Teil des Bundles, wird nach dem
  * Start im Hintergrund geladen. Bis dahin warten Wracks einfach (`rescue` ist eine Hülle mit leeren Werten).
  */
+/** Verletzte ohne Sanitäter im Umkreis, denen Beamte Erste Hilfe leisten; liegt dort keiner, versuchen sie es bei gefallenen Kollegen. */
+const casualtiesNear = (x: number, z: number, r: number): Casualty[] => {
+  const near = (p: { x: number; z: number; taken?: boolean; relieved?: boolean; state: string }) => p.state === 'down' && !(p.taken && p.relieved !== false) && Math.hypot(p.x - x, p.z - z) < r;
+  const hurt = pedestrians.peds.filter((p) => p.injured && p.hp > 0 && !p.bridge && near(p));
+  return hurt.some((p) => !p.taken) ? hurt : [...hurt, ...police.officers.filter((o) => o.hp <= 0 && !o.cuffed && !o.soldier && near(o))];
+};
 const rescueHooks: RescueHooks = {
+  casualties: (x, z, r) => casualtiesNear(x, z, r),
   hospital: (x, z) => { const h = city.shopsNear(x, z, 900).filter((s) => s.kind === 'hospital').sort((a, b) => Math.hypot(a.x - x, a.z - z) - Math.hypot(b.x - x, b.z - z))[0]; return h ? { x: h.x, z: h.z } : null; },
   dust: (x, z) => particles.smoke(x, z, 0.3, 0xcfc8b8),
   skip: (v) => v === driving || v === riding || dutyRun.owns(v) || !!airOps?.owns(v) || owned.some((o) => o.v === v) || [...storyVehicles.values()].includes(v),
@@ -535,7 +555,7 @@ const rescueHooks: RescueHooks = {
 let rescueSvc: RescueService | null = null, medicSvc: MedicService | null = null, rescueLoad: Promise<void> | null = null;
 /** Wrack-Einsatz und Rettungsdienst (teilen sich die Trage-Animation) in einem nachgeladenen Teil. Auch Tote holt der Rettungswagen. */
 function loadRescue() {
-  return rescueLoad ??= Promise.all([import('./traffic/rescue'), import('./traffic/medics')]).then(([m, md]) => {
+  return rescueLoad ??= Promise.all([import('./traffic/rescue'), import('./traffic/medics'), loadGear()]).then(([m, md]) => {
     rescueSvc = new m.RescueService(scene, vehicles, rescueHooks);
     medicSvc = new md.MedicService(scene, vehicles, pedestrians, { hospitals: (x, z, r) => city.stationsNear(x, z, r).filter((s) => s.kind === 'hospital'),
       fallen: { list: () => police.officers.filter((o) => o.state === 'down' && o.hp <= 0 && !o.cuffed), remove: (b) => { const i = police.officers.indexOf(b as (typeof police.officers)[number]); if (i >= 0) { scene.remove(police.officers[i].human.group); police.officers.splice(i, 1); } } } });
@@ -566,7 +586,7 @@ const airTrafficReady = retryLoad(() => import('./traffic/airTraffic')).then((m)
 /** Flugfähige Maschinen am Flughafen (Einsteigen mit F in der Nähe). */
 const aircraft: Aircraft[] = FLYABLES.map((f) => new Aircraft(f.kind, f.name, { x: f.x, z: f.z, y: airportY() + 0.1, heading: f.heading }, f.color, { jet: f.jet, variant: f.variant, scale: f.scale, speed: f.speed }))
   .concat(FIELD_FLYABLES.map((f) => new Aircraft(f.kind, f.name, { x: f.x, z: f.z, y: fieldY() + 0.1, heading: f.heading }, f.color, { jet: f.jet, variant: f.variant, scale: f.scale })))
-  .concat(BASE_FLYABLES.map((f) => Object.assign(new Aircraft(f.kind, f.name, { x: f.x, z: f.z, y: baseY() + 0.1, heading: f.heading }, f.color, { jet: f.jet, scale: f.scale, speed: f.speed, military: true }), { armor: 3 })));
+  .concat(BASE_FLYABLES.map((f) => Object.assign(new Aircraft(f.kind, f.name, { x: f.x, z: f.z, y: baseY() + 0.1, heading: f.heading }, f.color, { jet: f.jet, scale: f.scale, speed: f.speed, military: true, attack: f.attack }), { armor: 3 })));
 for (const a of aircraft) scene.add(a.group);
 /** Eigene Flugzeuge und Boote (gameplay/flightWiring.ts, Hangar-Service siehe fleet.ts). */
 const fleetMgr = createFleet(scene, vehicles, aircraft, groundHeight);
@@ -728,7 +748,7 @@ let interiorMod: InteriorModule | null = null, interiorLoad: Promise<InteriorMod
 /** Zuhause-Menü: gibt es nur drinnen, daher zusammen mit den Innenräumen geladen. */
 let homeUi: typeof import('./ui/homeMenu') | null = null;
 function loadInterior() {
-  return interiorLoad ??= Promise.all([import('./world/interior'), import('./ui/homeMenu')]).then(([m, h]) => { homeUi = h; return (interiorMod = m); }).catch((e: unknown) => { interiorLoad = null; throw e; });
+  return interiorLoad ??= Promise.all([import('./world/interior'), import('./ui/homeMenu'), import('./world/furnishing').then((f) => f.loadFurnishing())]).then(([m, h]) => { homeUi = h; return (interiorMod = m); }).catch((e: unknown) => { interiorLoad = null; throw e; });
 }
 void loadInterior().catch(() => {});
 let interior: { kind: ShopKind; data: Interior; cx: number; cz: number; prop?: string } | null = null;
@@ -749,6 +769,8 @@ function playerBusStub(v: Vehicle) {
 }
 /** Ab dieser Entfernung (m) von der Kamera fehlen den Fahrzeugen die Räder. */
 const WHEEL_FAR = 70;
+/** Nur so nah (m) zeigen Fahrzeuge alle Feinheiten (Fugen, Gitter, Instrumente, Reifenprofil). */
+const FINE_NEAR = 24;
 const OWNED_COLORS = [0xc9302c, 0x2f6fb5, 0x2f8f4f, 0x202020, 0xe8e8e8, 0x6a3fa0];
 
 /** Stellt ein gekauftes Fahrzeug an einen Platz. Wracks und Entfernte fallen aus der Liste. */
@@ -854,6 +876,7 @@ function banner(text: string) { bannerEl.textContent = text; bannerEl.classList.
 pedestrians.onWitness.push((x, z) => { police.report(x, z); });
 wildSolid.hit = (x, z, r) => !!city.pushOutCircle(x, z, r);
 police.investigations.witnesses = pedestrians; // Streife befragt die Zeugen am Ort
+police.investigations.casualties = casualtiesNear;
 police.investigations.covered = (x, z) => rescue.incidents.some((n) => Math.hypot(n.wreck.x - x, n.wreck.z - z) < 40); // Wrack-Einsatz bringt eigene Streife mit
 pedestrians.onTestimony.push((x, z, culprit) => { // Täterbeschreibung: die Fahndung flammt wieder auf
   if (!culprit || jailer.state) return;
@@ -930,7 +953,7 @@ function updateSiteDecor(px: number, pz: number, dt: number) {
   if (siteDecor) { siteDecor.update(px, pz, dt, traffic.night); return; }
   if (siteDecorLoading || !SITE_CENTERS.some((c) => Math.hypot(px - c.x, pz - c.z) < SITE_REACH + 150)) return;
   siteDecorLoading = true;
-  void import('./world/siteDecor').then((m) => { siteDecor = new m.SiteDecor(scene); }).catch(() => { siteDecorLoading = false; });
+  void import('./world/siteDecor').then(async (m) => { await m.loadApron(); siteDecor = new m.SiteDecor(scene); }).catch(() => { siteDecorLoading = false; });
 }
 const stunts = new StuntTracker(0, (id) => ramps()[id]?.goal ?? 24);
 function updateStunts(dt: number) {
@@ -1273,7 +1296,7 @@ function boardVehicle(near: Vehicle) {
   fuel.resetWarn();
   near.anchored = false; near.careful = false; near.staged = false; // Einsatzwagen am Unfallort: der Spieler fährt ihn ganz normal
   {
-    driving = near;
+    driving = near; near.setIndicator(0, 0); // ein übernommener Verkehrswagen blinkt sonst dauerhaft weiter
     lastDriven = near;
     const wasDispatch = dispatch.release(near);
     if (wasAi && near.spec.kind !== 'bus') ejectedDrivers.spawn(near.doorPoint(-0.8).x, near.doorPoint(-0.8).z, near.group.position.y, near.heading, undefined, driverLookFor(near.spec)); // Fahrer fliegt raus: der Mensch, der zum Fahrzeug gehört
@@ -1362,7 +1385,6 @@ function updateCamera(dt: number) {
   }
 }
 
-let shownInterior: THREE.Object3D | null = null;
 /** Verfolgerkamera (render/cameraRig.ts); bei Festnahme, Tod und Aufwachen zoomt sie sanft heran bzw. wieder heraus. */
 const cameraRig = createCameraRig(camera, city, vehicles);
 function updateCameraBase(dt: number) {
@@ -1370,10 +1392,6 @@ function updateCameraBase(dt: number) {
   if (pitch < pitchMin()) pitch += (pitchMin() - pitch) * Math.min(1, dt * 6); // nach dem Zielen sanft in den normalen Bereich
   const cn = cineCtl.current, dramatic = cn && (cn.kind === 'bust' || cn.kind === 'fall' || cn.kind === 'wake') ? Math.min(1, cn.t / cn.dur) : 0;
   if (!riding && ride.windowView) ride.windowView = false;
-  { // Innenraum des Wagens nur beim Fensterblick zeigen (trains/train.ts, `userData.interior`)
-    const grp = (riding as { group?: THREE.Object3D } | null)?.group, inner = ride.windowView ? grp?.userData.interior as THREE.Object3D | undefined : undefined;
-    if (shownInterior !== inner) { if (shownInterior) shownInterior.visible = false; if (inner) inner.visible = true; shownInterior = inner ?? null; }
-  }
   const r = cameraRig.update(dt, {
     window: !!riding && ride.windowView, ego: egoView && !riding,
     yaw, pitch, free: mouse.dragging || padLookT > 0 || mouse.lookT > 0 || carAiming(), zoom: cineCtl.current?.kind === 'wake' ? 1 - dramatic : dramatic, interior, flying,
@@ -2266,7 +2284,7 @@ const vehicleDamage = createVehicleDamage({
   vehicles, city, particles, sfx, debris, repairCrew, police, pedestrians,
   driving: () => driving, player: () => player.position, hurt: (n, k) => stats.damage(n, k), crime: (n) => { wanted.offense(n, { r: 90, heard: true }); },
   eject: (x, z) => { player.position.set(x, 0, z); player.visible = true; driving = null; },
-  shake: (n) => { shakeT = Math.max(shakeT, n); },
+  shake: (n) => { shakeT = Math.max(shakeT, n); }, loose: () => looseParts,
 });
 const explode = vehicleDamage.explode;
 const buildingFireReady = retryLoad(() => import('./gameplay/buildingFire')).then((m) => {
@@ -2292,7 +2310,7 @@ function updateWorldState(dt: number, px: number, pz: number) {
     tunnelLight += ((inTunnel ? 0.9 : 0) - tunnelLight) * Math.min(1, dt * 4);
   }
   // Fernstufe: Fahrzeuge weit von der Kamera ohne Räder zeichnen (Draw-Calls); mit Spielraum, damit nichts flackert
-  for (const v of vehicles) { const d = Math.hypot(v.x - camera.position.x, v.z - camera.position.z); v.setFar(v !== driving && (v.isFar ? d > WHEEL_FAR - 12 : d > WHEEL_FAR), traffic.night < 0.2); }
+  for (const v of vehicles) { const d = Math.hypot(v.x - camera.position.x, v.z - camera.position.z); v.setFar(v !== driving && (v.isFar ? d > WHEEL_FAR - 12 : d > WHEEL_FAR), traffic.night < 0.2); v.setFine(v === driving || d < (v.isFine ? FINE_NEAR + 4 : FINE_NEAR)); }
   // Fahrzeuge im Wasser werden gebremst und gehen nach wenigen Sekunden unter (Wrack)
   for (const v of vehicles) {
     if (v.wrecked || interior) continue;
@@ -2512,7 +2530,7 @@ function stepTraffic(dt: number) {
   const obstacles = pedestrians.positions();
   if (trams) {
     const tramBlockers = [...vehicles.map((v) => ({ x: v.x, z: v.z })), ...obstacles, ...(driving || riding ? [] : [{ x: player.position.x, z: player.position.z }])];
-    trams.update(dt, { time: traffic.time, blockers: tramBlockers, night: nightUniform.value, px: player.position.x, pz: player.position.z });
+    trams.update(dt, { time: traffic.time, blockers: tramBlockers, night: nightUniform.value, px: player.position.x, pz: player.position.z, cx: camera.position.x, cz: camera.position.z });
     { // Spieler zu Fuß aus den Wagenkästen schieben; erfasst die fahrende Bahn ihn, gibt es Schaden (sie bremst sonst vor ihm)
       const foot = !driving && !riding && !flying && !interior && state === 'playing' ? { x: player.position.x, z: player.position.z } : null;
       trams.collide(vehicles, foot, (hit) => {
@@ -2573,6 +2591,7 @@ function stepHousekeeping(dt: number) {
   updateDoors(dt);
   soldCars.update(dt, city, player.position.x, player.position.z);
   debris.update(dt);
+  looseParts?.update(dt);
   ejectedDrivers.update(dt, (x, z, y) => groundHeight(x, z, y));
 }
 
@@ -2956,7 +2975,7 @@ if (import.meta.env.DEV) input.onKeyDown((e) => {
   if (e.code === 'KeyN' && e.shiftKey) { clearSave(); stopAutosave(); location.reload(); }
 });
 
-if (import.meta.env.DEV) void Promise.allSettled([wildReady, driveSkillReady, navReady, railSceneReady, carDetailReady, umbrellasReady, overpassSceneReady, grassReady, riverSceneReady, lotSceneReady, nightSceneReady, loadInterior(), loadTrams(), bizReady, loadAircraftModels(), loadAirArms(), investigationReady, phoneReady, buyReady, bigMapReady, wildlifeReady, countryReady, airTrafficReady, busPassengersReady, taxiFaresReady, buildingFireReady, trainPassengersReady, ringTrainReady, powerReady, landmarksReady, umlandReady, trainsReady, dispatchReady, stationsReady, holdupReady, padConnected() ? loadPad() : null]).finally(() => installDebugApi({ // Tests starten erst, wenn Innenräume und Straßenbahn da sind
+if (import.meta.env.DEV) void Promise.allSettled([wildReady, driveSkillReady, navReady, railSceneReady, carDetailReady, loosePartsReady, umbrellasReady, overpassSceneReady, grassReady, riverSceneReady, lotSceneReady, nightSceneReady, loadInterior(), loadTrams(), bizReady, loadAircraftModels(), loadAirArms(), investigationReady, phoneReady, buyReady, bigMapReady, wildlifeReady, countryReady, airTrafficReady, busPassengersReady, taxiFaresReady, buildingFireReady, trainPassengersReady, ringTrainReady, powerReady, landmarksReady, umlandReady, trainsReady, dispatchReady, stationsReady, holdupReady, padConnected() ? loadPad() : null]).finally(() => installDebugApi({ // Tests starten erst, wenn Innenräume und Straßenbahn da sind
   get bounty() { return bountyRun; }, get airOps() { return airOps; }, get streetEvents() { return streetRun; },
   biz: bizRun, bizItems: () => bizItemsNow(interior?.kind ?? null).map((it) => it.label), runBizItem: (i: number) => bizItemsNow(interior?.kind ?? null)[i]?.run(),
   progress, railState,
@@ -3018,7 +3037,7 @@ if (import.meta.env.DEV) void Promise.allSettled([wildReady, driveSkillReady, na
   range,
   get busPassengers() { return busPassengers!; },
   get railAudio() { return railAudio; },
-  get umbrellas() { return umbrellas; }, get tramPax() { return tramPax; }, get taxiFares() { return taxiFares; }, get buildingFire() { return buildingFire; }, get stationFx() { return stationFx; }, get railScene() { return railScene; }, get carDetail() { return carDetail; }, get stopDecor() { return stopDecor; },
+  get umbrellas() { return umbrellas; }, get tramPax() { return tramPax; }, get taxiFares() { return taxiFares; }, get buildingFire() { return buildingFire; }, get stationFx() { return stationFx; }, get railScene() { return railScene; }, get carDetail() { return carDetail; }, get looseParts() { return looseParts; }, get stopDecor() { return stopDecor; },
   get trains() { return trainList[0]; },
   get ringTrain() { return ringTrain!; },
   get riding() { return !!riding; },
@@ -3152,6 +3171,7 @@ function onHidden() {
 document.addEventListener('visibilitychange', onHidden);
 if (!noRender) void Promise.allSettled([wildReady, postLoad]).then(() => { // Shader vorab übersetzen (auch verborgene Effekte und Beläge fern vom Start), sonst ruckelt es beim ersten Anblick
   const sample = sampleChunkMeshes();
+  sample.group.add(weaponMesh('pistol'));
   void Promise.all([warmShaders(scene), warmShaders(sample.group, scene)])
     .catch((e: unknown) => console.warn('Shader-Vorbereitung:', e)).finally(sample.dispose);
   void trainsReady.then(() => warmShaders(scene)); // die Züge kommen erst nach

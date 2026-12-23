@@ -15,3 +15,4 @@ playwright-report/
 
 # Bildschirmfotos aus Hilfsskripten mit fehlendem Zielpfad
 undefined/
+__pycache__/

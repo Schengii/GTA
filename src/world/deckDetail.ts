@@ -1,6 +1,7 @@
 import { KIND, type Kind, type Mesher, type ProfilePoint } from '../render/mesher';
 import { DECK_AISLE, DECK_CAP, DECK_GAP, DECK_LEVELS, DECK_RISE, ROAD, SIDEWALK_H, type SiteSpot } from './city';
 import { FB, FB_DECK, FB_REACH } from './footbridge';
+import type { ModelKit } from './modelKit';
 import { hashCoords } from './rng';
 
 /**
@@ -8,12 +9,14 @@ import { hashCoords } from './rng';
  * Schilder und Leuchtflächen bleiben in `city.ts` bzw. `footbridge.ts`; beide Seiten nutzen dieselben Maße. Rein.
  */
 type V3 = [number, number, number];
+/** Gruppe um (x, z) mit Radius r: `far` zeichnet die einfachen Teile, `near` stellt die Modelle auf (`swapper` in `siteDetail.ts`). */
+export type Swap = (x: number, z: number, r: number, far: () => void, near: (k: ModelKit) => void) => void;
 const H = SIDEWALK_H, C = KIND.concrete;
 
 const SLAB = 0xaaa79e, EDGE = 0xc2beb3, COAT = 0x777c80, RAMP = 0x565a60, LINE = 0xe8e8e0, STEEL = 0x4a5259, RAILING = 0x9aa1a7, FIN = [0xa9c2a6, 0xc3d3bb, 0xdcdfd0, 0xeeeae0];
 
 /** Parkhaus: beschichtete Decken, glatte Rampe, Betonbrüstung mit Geländer, Lamellenfassade, Leuchten, Einfahrt mit Schranke. */
-export function parkingDeck(m: Mesher, s: SiteSpot) {
+export function parkingDeck(m: Mesher, s: SiteSpot, sw: Swap = (_x, _z, _r, far) => far()) {
   const { x, z } = s, half = s.w / 2, A = DECK_AISLE, top = H + DECK_LEVELS * DECK_RISE, strip = half - A, x1 = x - half + DECK_CAP, x0 = x + half;
   const flat = (cx: number, cz: number, w: number, d: number, y: number, color: number, kind: Kind = KIND.asphalt) => m.quad([cx - w / 2, y, cz + d / 2], [cx + w / 2, y, cz + d / 2], [cx + w / 2, y, cz - d / 2], [cx - w / 2, y, cz - d / 2], color, kind);
   const slab = (cx: number, cz: number, w: number, d: number, y: number) => {
@@ -26,11 +29,12 @@ export function parkingDeck(m: Mesher, s: SiteSpot) {
     const y = H + lv * DECK_RISE, cz = z + e * (A + strip / 2);
     slab(x, cz, s.w, strip, y);
     for (let k = 1; k < 4; k++) m.box(x - half + (s.w * k) / 4, y - 0.75, cz, 0.3, 0.35, strip - 0.4, SLAB, KIND.ceiling, 0, true); // Unterzüge
-    m.rod([x - half + 0.6, y - 0.55, z + e * (half - 1.4)], [x0 - 0.6, y - 0.55, z + e * (half - 1.4)], 0.05, 0xa83226, 6); // Löschwasserleitung
+    const run = s.w - 1.2, parts = Math.round(run / 2.6), pz = z + e * (half - 1.4);
+    sw(x, pz, half * 0.7, () => { m.rod([x - half + 0.6, y - 0.55, z + e * (half - 1.4)], [x0 - 0.6, y - 0.55, z + e * (half - 1.4)], 0.05, 0xa83226, 6); }, (k) => { for (let n = 0; n < parts; n++) k.put('Sprinklerrohr', x + (n + 0.5 - parts / 2) * (run / parts), y - 0.55, pz, 0, undefined, [run / parts / 2.6, 1, 1]); }); // Löschwasserleitung
     for (let n = 0; n <= stalls; n++) if (sx0 + n * 2.6 > x - half + 0.5) flat(sx0 + n * 2.6, z + e * 5.4, 0.1, 5, y + 0.012, LINE, lv < DECK_LEVELS ? KIND.ceiling : KIND.asphalt);
     flat(x, z + e * 7.9, stalls * 2.6, 0.1, y + 0.012, LINE, lv < DECK_LEVELS ? KIND.ceiling : KIND.asphalt);
   }
-  for (let lv = 0; lv <= DECK_LEVELS; lv++) for (const e of [-1, 1]) for (let n = 0; n < stalls; n++) m.box(sx0 + n * 2.6 + 1.3, H + lv * DECK_RISE + (lv ? 0 : 0.04), z + e * 7.5, 1.7, 0.1, 0.16, 0xd8d4c8, lv < DECK_LEVELS ? KIND.ceiling : C); // Radstopper
+  for (let lv = 0; lv <= DECK_LEVELS; lv++) for (const e of [-1, 1]) sw(x, z + e * 7.5, half * 0.7, () => { for (let n = 0; n < stalls; n++) m.box(sx0 + n * 2.6 + 1.3, H + lv * DECK_RISE + (lv ? 0 : 0.04), z + e * 7.5, 1.7, 0.1, 0.16, 0xd8d4c8, lv < DECK_LEVELS ? KIND.ceiling : C); }, (k) => { for (let n = 0; n < stalls; n++) k.put('Radstopper', sx0 + n * 2.6 + 1.3, H + lv * DECK_RISE + (lv ? 0 : 0.04), z + e * 7.5); }); // Radstopper
   for (const e of [-1, 1]) flat(x, z + e * (A + strip / 2), s.w - 0.1, strip - 0.1, H + 0.047, 0x7a7f85, KIND.ceiling); // Boden unter der Decke
   slab(x - half + DECK_CAP / 2, z, DECK_CAP, 2 * A, top);
   // Rampe: glatte Fahrfläche mit Querrillen und Pfeilen, geschlossene Wangen, Randlinien
@@ -68,7 +72,16 @@ export function parkingDeck(m: Mesher, s: SiteSpot) {
     for (let lv = 0; lv < DECK_LEVELS; lv++) { const y = H + lv * DECK_RISE; for (let k = 0; k < 4; k++) m.box(x + px, y + 0.25 + k * 0.2, z + pz, 0.72, 0.2, 0.72, k % 2 ? 0x1d1f22 : 0xe6b422); m.box(x + px, y + 1.5, z + pz, 0.72, 0.5, 0.72, lv ? 0x2f6fa8 : 0x3f8f62); }
   }
   // Leuchten unter den Decken
-  for (let lv = 1; lv <= DECK_LEVELS; lv++) for (const lx of [-4.5, 4.5]) for (const e of [-1, 1]) m.box(x + lx, H + lv * DECK_RISE - 0.42, z + e * 6.2, 1.95, 0.03, 0.42, 0xe4e6e8, 0, 0, true);
+  for (let lv = 1; lv <= DECK_LEVELS; lv++) for (const lx of [-4.5, 4.5]) for (const e of [-1, 1]) sw(x + lx, z + e * 6.2, 1.5, () => { m.box(x + lx, H + lv * DECK_RISE - 0.42, z + e * 6.2, 1.95, 0.03, 0.42, 0xe4e6e8, 0, 0, true); }, (k) => k.put('Deckenleuchte', x + lx, H + lv * DECK_RISE - 0.4, z + e * 6.2));
+  // Nur in der Nähe: Feuerlöscher und Rettungszeichen an den mittleren Pfeilern, Kassenautomat am Pfeiler neben der Einfahrt
+  for (const e of [-1, 1]) sw(x, z + e * (A + 0.55), 1, () => {}, (k) => {
+    for (let lv = 0; lv < DECK_LEVELS; lv++) {
+      const y = H + lv * DECK_RISE, pz = z + e * (A + 0.55);
+      k.put('Feuerloescher', x, y, pz + e * 0.365, e > 0 ? 0 : Math.PI);
+      for (const q of [-1, 1]) k.put('Fluchtwegschild', x + q * 0.355, y + 2.1, pz, (q * Math.PI) / 2);
+    }
+  });
+  for (const e of [-1, 1]) sw(x + half - 0.4, z + e * (A + 0.9), 0.5, () => {}, (k) => k.put('Kassenautomat', x + half - 0.4, H + 0.04, z + e * (A + 0.915), e > 0 ? 0 : Math.PI));
   // Lamellen vor der Nord- und Südseite, nach oben unregelmäßig
   for (const e of [-1, 1]) {
     const fz = z + e * (half + 0.16), n = Math.floor((s.w - 0.6) / 0.5);
@@ -81,17 +94,19 @@ export function parkingDeck(m: Mesher, s: SiteSpot) {
   }
   // Einfahrt: Höhenbegrenzung, Schrankensäulen mit offenem Baum, Parkscheinautomat, Haltlinie
   const ex = x0 + 0.1;
-  m.box(ex, H + 2.95, z, 0.14, 0.95, 5.4, 0x2a3a44, 0, 0, true);
-  for (let k = 0; k < 10; k++) m.box(ex + 0.02, H + 2.3, z - 2.43 + k * 0.54, 0.12, 0.16, 0.54, k % 2 ? 0x1d1f22 : 0xe6b422, 0, 0, true);
-  for (const q of [-2, 2]) m.rod([ex, H + 2.95, z + q], [ex, H + 2.46, z + q], 0.015, STEEL, 3);
-  for (const e of [-1, 1]) {
-    const gz = z + e * (A + 0.3);
-    m.box(ex, H, gz, 0.34, 1.05, 0.3, 0xe6b422); m.box(ex, H + 1.05, gz, 0.38, 0.05, 0.34, 0x23282e); m.box(ex + 0.18, H + 0.72, gz, 0.02, 0.16, 0.18, e > 0 ? 0x38c060 : 0x7fb6e8, KIND.glow);
-    for (let k = 0; k < 5; k++) m.box(ex + 0.24, H + 0.95 + k * 0.44, gz, 0.05, 0.44, 0.1, k % 2 ? 0xc4281c : 0xf0f0ea);
-  }
+  sw(ex, z, 3, () => {
+    m.box(ex, H + 2.95, z, 0.14, 0.95, 5.4, 0x2a3a44, 0, 0, true);
+    for (let k = 0; k < 10; k++) m.box(ex + 0.02, H + 2.3, z - 2.43 + k * 0.54, 0.12, 0.16, 0.54, k % 2 ? 0x1d1f22 : 0xe6b422, 0, 0, true);
+    for (const q of [-2, 2]) m.rod([ex, H + 2.95, z + q], [ex, H + 2.46, z + q], 0.015, STEEL, 3);
+    for (const e of [-1, 1]) {
+      const gz = z + e * (A + 0.3);
+      m.box(ex, H, gz, 0.34, 1.05, 0.3, 0xe6b422); m.box(ex, H + 1.05, gz, 0.38, 0.05, 0.34, 0x23282e); m.box(ex + 0.18, H + 0.72, gz, 0.02, 0.16, 0.18, e > 0 ? 0x38c060 : 0x7fb6e8, KIND.glow);
+      for (let k = 0; k < 5; k++) m.box(ex + 0.24, H + 0.95 + k * 0.44, gz, 0.05, 0.44, 0.1, k % 2 ? 0xc4281c : 0xf0f0ea);
+    }
+  }, (k) => { k.put('Hoehenbegrenzung', ex, H, z); for (const e of [-1, 1]) k.put('Parkschranke', ex, H, z + e * (A + 0.3)); });
   flat(x0 - 0.3, z + 1.45, 0.3, 2.4, H + 0.09, LINE);
   // Dachbeleuchtung auf der Brüstung zur Rampe
-  for (const lx of [-3.5, 4]) for (const e of [-1, 1]) { const p: V3 = [x + lx, top + 0.5, z + e * A]; m.rod(p, [p[0], top + 4.2, p[2]], 0.06, STEEL, 6, 0.045); m.box(p[0], top + 4.2, p[2] + e * 0.45, 0.22, 0.07, 1.1, STEEL, 0, 0, true); m.box(p[0], top + 4.18, p[2] + e * 0.6, 0.16, 0.02, 0.7, 0xfff3d6, KIND.glow, 0, true); }
+  for (const lx of [-3.5, 4]) for (const e of [-1, 1]) sw(x + lx, z + e * A, 0.5, () => { const p: V3 = [x + lx, top + 0.5, z + e * A]; m.rod(p, [p[0], top + 4.2, p[2]], 0.06, STEEL, 6, 0.045); m.box(p[0], top + 4.2, p[2] + e * 0.45, 0.22, 0.07, 1.1, STEEL, 0, 0, true); m.box(p[0], top + 4.18, p[2] + e * 0.6, 0.16, 0.02, 0.7, 0xfff3d6, KIND.glow, 0, true); }, (k) => k.put('Dachmast', x + lx, top + 0.5, z + e * A, e > 0 ? 0 : Math.PI));
 }
 
 /** Fußgängerbrücke: Treppen mit glatten Wangen und Handläufen, Fachwerksteg mit Drahtgitter, Tonnendach, Y-Stützen. */

@@ -40,20 +40,14 @@ float tNoise3(vec3 p) {
              mix(mix(tHash3(i + vec3(0, 0, 1)), tHash3(i + vec3(1, 0, 1)), f.x), mix(tHash3(i + vec3(0, 1, 1)), tHash3(i + vec3(1, 1, 1)), f.x), f.y), f.z);
 }`;
 
-/**
- * Bäume: Laub, das zwischen Kamera und `crownFocus` liegt, gerastert ausblenden (Schatten bleiben). `kind`: Laub und
- * Nadeln bekommen Blattbüschel, Schatten im Inneren und ausgefranste Ränder, die Rinde Furchen.
- */
-export function patchCrownMaterial(mat: THREE.MeshLambertMaterial, kind: 'leaf' | 'pine' | 'bark' | 'bush' = 'leaf') {
-  mat.onBeforeCompile = (shader) => {
-    shader.uniforms.uFocus = crownFocus;
-    shader.uniforms.uTime = waterTime;
-    shader.uniforms.uWind = windUniform;
-    shader.vertexShader = shader.vertexShader
-      .replace('#include <common>', '#include <common>\nvarying vec3 vLeafPos;\nvarying vec3 vLocal;\nattribute vec3 aCard;\nvarying vec3 vCard;\nuniform float uTime;\nuniform float uWind;')
-      // Wind: Krone wiegt sich, oben stärker als unten; Phase je Baum aus der Lage, damit nicht alle im Takt schwingen
-      .replace('#include <begin_vertex>', `#include <begin_vertex>
-        vLocal = position; vCard = aCard;
+/** Wind für Bäume und Büsche: oben stärker als unten; Phase je Pflanze aus der Lage, damit nicht alle im Takt schwingen. */
+function addPlantWind(shader: THREE.WebGLProgramParametersWithUniforms, head: string, body: string) {
+  shader.uniforms.uTime = waterTime;
+  shader.uniforms.uWind = windUniform;
+  shader.vertexShader = shader.vertexShader
+    .replace('#include <common>', '#include <common>\nvarying vec3 vLeafPos;\nvarying vec3 vLocal;\nuniform float uTime;\nuniform float uWind;' + head)
+    .replace('#include <begin_vertex>', `#include <begin_vertex>
+        vLocal = position;
         {
           #ifdef USE_INSTANCING
             vec3 root = instanceMatrix[3].xyz;
@@ -65,16 +59,29 @@ export function patchCrownMaterial(mat: THREE.MeshLambertMaterial, kind: 'leaf' 
           float up = clamp(position.y, 0.0, 6.0) * 0.06;
           transformed.x += sway * up * uWind;
           transformed.z += sway * up * uWind * 0.6;
-        }`)
-      .replace('#include <project_vertex>', `#include <project_vertex>
+        }` + body)
+    .replace('#include <project_vertex>', `#include <project_vertex>
         vec4 leaf4 = vec4(transformed, 1.0);
         #ifdef USE_INSTANCING
           leaf4 = instanceMatrix * leaf4;
         #endif
         vLeafPos = (modelMatrix * leaf4).xyz;`);
+}
+
+/**
+ * Bäume aus Blender (`world/treeData.ts`): Zweige und Rinde aus dem Atlas, Laubfarbe aus der Instanzfarbe (Rinde behält
+ * ihre eigene). `aLeaf`: x = Schattierung (innen und unten dunkler), y = 1 Laub, 0 Rinde. Laub, das zwischen Kamera und
+ * `crownFocus` liegt, wird gerastert ausgeblendet (Schatten bleiben).
+ */
+export function patchTreeMaterial(mat: THREE.MeshLambertMaterial) {
+  mat.side = THREE.DoubleSide;
+  mat.alphaTest = 0.42;
+  mat.onBeforeCompile = (shader) => {
+    shader.uniforms.uFocus = crownFocus;
+    addPlantWind(shader, '\nattribute vec2 aLeaf;\nvarying vec2 vLeaf;', '\nvLeaf = aLeaf;');
     shader.fragmentShader = shader.fragmentShader
-      .replace('#include <common>', '#include <common>\nvarying vec3 vLeafPos;\nvarying vec3 vLocal;\nvarying vec3 vCard;\nuniform vec3 uFocus;' + NOISE3_GLSL)
-      .replace('#include <clipping_planes_fragment>', kind === 'bush' ? '#include <clipping_planes_fragment>' : `#include <clipping_planes_fragment>
+      .replace('#include <common>', '#include <common>\nvarying vec3 vLeafPos;\nvarying vec3 vLocal;\nvarying vec2 vLeaf;\nuniform vec3 uFocus;')
+      .replace('#include <clipping_planes_fragment>', `#include <clipping_planes_fragment>
         {
           vec3 ray = uFocus - cameraPosition;
           float t = dot(vLeafPos - cameraPosition, ray) / max(dot(ray, ray), 0.001);
@@ -84,38 +91,44 @@ export function patchCrownMaterial(mat: THREE.MeshLambertMaterial, kind: 'leaf' 
           if (t > 0.0 && t < 0.93) hide = max(hide, 1.0 - smoothstep(1.9, 2.15, length(vLeafPos - cameraPosition - ray * t)));
           if (hide >= 0.999 || hide > fract(52.9829189 * fract(dot(gl_FragCoord.xy, vec2(0.06711056, 0.00583715))))) discard;
         }`)
-      .replace('#include <color_fragment>', kind === 'bark' ? `#include <color_fragment>
-        { // Rinde: senkrechte Furchen, unten dunkler und moosig
-          float a = atan(vLocal.x, vLocal.z), fur = tNoise3(vec3(a * 2.5, vLocal.y * 1.6, 0.0)) * 0.6 + tNoise3(vec3(a * 7.0, vLocal.y * 4.0, 3.0)) * 0.4;
-          diffuseColor.rgb *= 0.62 + 0.55 * fur;
-          diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.2, 0.26, 0.12), 0.35 * smoothstep(0.7, 0.0, vLocal.y));
-        }` : kind === 'bush' ? `#include <color_fragment>
-        { // Strauch: Blätter und Schatten in Weltmaßen, damit große und kleine Büsche gleich feines Laub haben
+      .replace('#include <map_fragment>', `
+        vec4 leafTex = texture2D(map, vMapUv);
+        leafTex.rgb = pow(leafTex.rgb / max(leafTex.a, 0.02), vec3(2.2)); // Farbe liegt mit Alpha vorverrechnet im Atlas
+        {
+          // kleine Mip-Stufen mitteln die Lücken weg, das Laub würde in der Ferne ausdünnen: Deckung nachziehen
+          vec2 lx = dFdx(vMapUv) * vec2(2048.0, 1024.0), ly = dFdy(vMapUv) * vec2(2048.0, 1024.0);
+          diffuseColor.a = leafTex.a * (1.0 + 0.28 * max(0.0, 0.5 * log2(max(max(dot(lx, lx), dot(ly, ly)), 1.0))));
+        }`)
+      .replace('#include <color_fragment>', `#include <color_fragment>
+        if (vLeaf.y > 0.5) diffuseColor.rgb *= leafTex.rgb * (0.35 + 2.3 * vLeaf.x);
+        else diffuseColor.rgb = mix(leafTex.rgb * 1.5 * vLeaf.x, vec3(0.05, 0.065, 0.03), 0.4 * smoothstep(0.6, 0.0, vLocal.y));`)
+      // Zweigflächen sind von beiden Seiten gleich beleuchtet, die Normale zeigt immer aus der Krone heraus
+      .replace('#include <normal_fragment_maps>', `#include <normal_fragment_maps>
+        if (vLeaf.y > 0.5) normal = normalize(vNormal);`);
+  };
+  mat.customProgramCacheKey = () => 'gta-tree';
+  return mat;
+}
+
+/** Sträucher: Blätter und Schatten in Weltmaßen, damit große und kleine Büsche gleich feines Laub haben, dazu ein ausgefranster Umriss. */
+export function patchBushMaterial(mat: THREE.MeshLambertMaterial) {
+  mat.onBeforeCompile = (shader) => {
+    addPlantWind(shader, '', '');
+    shader.fragmentShader = shader.fragmentShader
+      .replace('#include <common>', '#include <common>\nvarying vec3 vLeafPos;\nvarying vec3 vLocal;' + NOISE3_GLSL)
+      .replace('#include <color_fragment>', `#include <color_fragment>
+        {
           float far = smoothstep(25.0, 60.0, length(vLeafPos - cameraPosition));
           float n = tNoise3(vLeafPos * 5.0) * 0.55 + mix(tNoise3(vLeafPos * 15.0 + 7.0), 0.5, far) * 0.45;
           diffuseColor.rgb *= (0.45 + 0.6 * smoothstep(0.0, 0.8, vLocal.y)) * (0.35 + 1.15 * n);
-        }` : `#include <color_fragment>
-        ${kind === 'leaf' ? `if (vCard.z > 0.5) { // Zweigfläche: einzelne Blätter, zum Rand hin lichter
-          vec2 lg = vCard.xy * 4.2 + floor(vCard.z) * 3.7, li = floor(lg), lf = fract(lg) - 0.5;
-          float lh = tHash3(vec3(li, vCard.z)), la = lh * 25.0;
-          lf = mat2(cos(la), sin(la), -sin(la), cos(la)) * lf;
-          if (length(lf * vec2(1.0, 1.75)) > 0.52 || lh < dot(vCard.xy, vCard.xy) * 0.85 - 0.1) discard;
-        }` : ''}
-        { // Blattbüschel, helle Spitzen, Schatten unten und im Inneren der Krone
-          float n = tNoise3(vLocal * ${kind === 'pine' ? '4.5' : '2.6'}) * 0.6 + tNoise3(vLocal * 8.0 + 7.0) * 0.4;
-          float lit = smoothstep(${kind === 'pine' ? '1.6, 5.8' : '2.0, 5.2'}, vLocal.y);
-          diffuseColor.rgb *= (0.5 + 0.55 * lit) * (0.46 + 0.92 * n);
-          diffuseColor.rgb += vec3(0.05, 0.07, 0.0) * smoothstep(0.62, 0.85, n) * lit;
         }`)
-      .replace('#include <normal_fragment_maps>', kind === 'bark' ? '#include <normal_fragment_maps>' : `#include <normal_fragment_maps>
-        { // ausgefranster Umriss: am Rand der Krone fallen Lücken zwischen den Blättern
+      .replace('#include <normal_fragment_maps>', `#include <normal_fragment_maps>
+        {
           float rim = 1.0 - abs(dot(normal, normalize(vViewPosition)));
-          float gap = tNoise3(vLocal * ${kind === 'pine' ? '6.0' : '4.2'} + 11.0);${kind === 'bush' ? '\n          gap = tNoise3(vLeafPos * 9.0);' : ''}
-          float edge = ${kind === 'pine' ? '0.62' : '0.5'};
-          if (vCard.z < 0.5 && rim > edge && gap < (rim - edge) * ${kind === 'pine' ? '1.3' : '1.9'}) discard;
+          if (rim > 0.5 && tNoise3(vLeafPos * 9.0) < (rim - 0.5) * 1.9) discard;
         }`);
   };
-  mat.customProgramCacheKey = () => 'gta-crown-' + kind;
+  mat.customProgramCacheKey = () => 'gta-crown-bush';
   return mat;
 }
 
@@ -322,13 +335,9 @@ export function patchCarPaint(mat: THREE.MeshPhongMaterial, wear: CarWear, camo 
     gloss.call(mat, shader, renderer);
     Object.assign(shader.uniforms, { uHurt: wear.hurt, uDirt: wear.dirt, uShape: wear.shape, uWreck: wear.wreck });
     shader.vertexShader = shader.vertexShader
-      .replace('#include <common>', '#include <common>\nvarying vec3 vLP;\nuniform vec4 uHurt, uShape;\nuniform float uWreck;')
+      .replace('#include <common>', '#include <common>\nvarying vec3 vLP;\nuniform vec4 uShape;\nuniform float uWreck;')
       .replace('#include <begin_vertex>', `#include <begin_vertex>
         vLP = position;
-        if (uHurt.x > 0.15 && position.z > uShape.z && position.y > uShape.w - 0.3) { // Haube wirft sich auf
-          float hs = clamp((position.z - uShape.z) / (uShape.x - uShape.z), 0.0, 1.0), hx = position.x / uShape.y;
-          transformed.y += (uHurt.x - 0.15) * 0.24 * sin(hs * 3.14159) * max(0.0, 1.0 - hx * hx * 1.6) * (1.0 + 0.5 * sin(position.x * 5.0));
-        }
         if (uWreck > 0.5) { // Wrack: Dach und Haube sacken ein, das Blech wirft Falten
           float wk = smoothstep(uShape.w - 0.05, uShape.w + 0.45, position.y);
           transformed.y -= wk * (0.07 + 0.05 * sin(position.x * 7.0 + position.z * 5.0)) + 0.02 * sin(position.z * 9.0 + position.x * 3.0) * smoothstep(0.1, 0.6, position.y);
@@ -1541,11 +1550,14 @@ export const patchDoorMaterial = (mat: THREE.MeshLambertMaterial) => withPane(pa
  * Straßenmöbel und Bodenplatten (Instanzen des Einheitsquaders): große waagerechte Flächen bekommen Plattenfugen und Flecken,
  * und sehr helle werden gedämpft (sie brannten mittags zu reinem Weiß aus). Schmale Teile wie Markierungen bleiben unverändert.
  */
+/** Kennfarbe des Plakatbands im Modell der Litfaßsäule (`scripts/blender/moebel.py`). */
+const POSTER_BAND = 0x6b5f4d;
 export function patchPropMaterial(mat: THREE.MeshLambertMaterial) {
   return withPane(patch(mat, 'gta-prop', /* glsl */ `
     if (distance(diffuseColor.rgb, ${lin(DOOR_GLASS, 1.9)}) < 0.004) shopPane(diffuseColor.rgb, false); // gläserne Türflügel (1,9 = PROP_BOOST in chunkManager.ts)
-    if (abs(vBS.x - 1.03) < 0.004 && abs(vBS.y - 1.2) < 0.004) { // Plakatband der Litfaßsäule (world/streetFurniture.ts): fünf Plakate mit Kopf, Bild und Zeilen
-      float pa = (atan(vWPos.z - vBC.z, vWPos.x - vBC.x) / 6.2832 + 0.5) * 5.0, pu = fract(pa), pv = (vWPos.y - vBC.y) / 1.2;
+    bool posterNear = distance(diffuseColor.rgb, ${lin(POSTER_BAND, 1.9)}) < 0.004; // feines Modell: Band ab 0,9 m
+    if (posterNear || (abs(vBS.x - 1.03) < 0.004 && abs(vBS.y - 1.2) < 0.004)) { // Plakatband der Litfaßsäule (world/streetFurniture.ts): fünf Plakate mit Kopf, Bild und Zeilen
+      float pa = (atan(vWPos.z - vBC.z, vWPos.x - vBC.x) / 6.2832 + 0.5) * 5.0, pu = fract(pa), pv = (vWPos.y - vBC.y - (posterNear ? 0.9 : 0.0)) / 1.2;
       float ph = hash21(floor(pa) + vBC.xz);
       vec3 pc = 0.35 + 0.6 * cos(6.2832 * (ph + vec3(0.0, 0.33, 0.67)));
       vec3 col = mix(pc, vec3(0.93, 0.9, 0.82), step(0.5, fract(ph * 7.0)) * step(pv, 0.62));

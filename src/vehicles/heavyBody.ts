@@ -1,6 +1,5 @@
 import * as THREE from 'three';
 import { RoundedBoxGeometry } from 'three/examples/jsm/geometries/RoundedBoxGeometry.js';
-import { extrudeSide } from './carBody';
 import type { VehicleSpec } from './vehicle';
 
 /** Maße und Einzelteile der Nutzfahrzeuge; die Karosserien selbst baut `serviceBody.ts`. Geometrien gecacht (geteilt, nie verändern). */
@@ -13,29 +12,12 @@ export function busShape(spec: VehicleSpec) {
     bot, top, y0,
     /** Unter- und Oberkante des Fensterbands. */
     winLo: y0 + spec.bodyH * 0.42, winHi: top - 0.22,
-    axles: [L * 0.27, -L * 0.3],
+    axles: [Math.min(L * 0.27, L / 2 - 2.145), -L * 0.3] /* vorn nie in der Tür des kurzen Busses */,
     wheelY: 0.45, archR: 0.56,
     /** Türen auf der rechten Seite (-x): Mitte und Breite. */
     doors: [{ z: L / 2 - 0.95, w: 1.15 }, { z: -L * 0.06, w: 1.25 }],
   };
 }
-
-/** LKW (Frontlenker): Windleitblech auf dem Fahrerhaus als Keil in Seitenansicht. */
-const deflectorCache = new Map<string, THREE.BufferGeometry>();
-export function truckDeflector(zFront: number, zRear: number, y: number, h: number, w: number) {
-  const key = `${zFront}|${zRear}|${y}|${h}|${w}`;
-  let g = deflectorCache.get(key);
-  if (!g) {
-    const s = new THREE.Shape();
-    s.moveTo(zFront, y); s.lineTo(zRear, y); s.lineTo(zRear, y + h); s.quadraticCurveTo(zRear + (zFront - zRear) * 0.35, y + h, zFront, y);
-    g = extrudeSide(s, w, 0.04, 1);
-    deflectorCache.set(key, g);
-  }
-  return g;
-}
-
-/** Dieseltank (liegender Zylinder entlang z, Ursprung in der Mitte). */
-export const tankGeo = new THREE.CylinderGeometry(0.28, 0.28, 1.1, 10).rotateX(Math.PI / 2);
 
 /** Quader mit gerundeten Kanten (Fahrerhaus, Pressaufbau), Ursprung in der Mitte. */
 const roundCache = new Map<string, THREE.BufferGeometry>();

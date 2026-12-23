@@ -8,6 +8,7 @@ import type { DebrisField } from '../gameplay/debris';
 import type { RepairCrew } from '../traffic/repairCrew';
 import type { PoliceManager } from '../npc/police';
 import type { PedestrianManager } from '../npc/pedestrians';
+import type { LooseParts } from './looseParts';
 
 export interface DamageEnv {
   vehicles: Vehicle[];
@@ -27,13 +28,37 @@ export interface DamageEnv {
   /** Kamerabeben mindestens so stark. */
   shake: (amount: number) => void;
   crime: (points: number) => void;
+  /** Umherfliegende Bauteile (nachgeladen, fehlt anfangs). */
+  loose?: () => Pick<LooseParts, 'launch'> | null;
 }
+
+/** Glas- und Kunststoffsplitter: Scheiben und Leuchten zerfallen, alles andere fliegt als ganzes Teil. */
+const SHATTER = /^(win|head|tail)/;
 
 export function createVehicleDamage(env: DamageEnv) {
   const { vehicles, city, particles, sfx, debris, police, pedestrians } = env;
   let clock = 0;
   const lastHitAt = new WeakMap<Vehicle, number>();
   const fireTick = new WeakMap<Vehicle, number>();
+  let grindT = 0;
+  /** Abgefallene Teile des Wagens in die Welt entlassen und seine Netze nachziehen. */
+  function shed(v: Vehicle, kick = 0) {
+    if (v.lost?.length) {
+      if (near(v, 90)) {
+        const s = Math.sin(v.heading), c = Math.cos(v.heading), y0 = v.group.position.y;
+        let glass = false;
+        for (const l of v.lost) {
+          if (!SHATTER.test(l.part)) { env.loose?.()?.launch(v, l, kick); continue; }
+          glass = true;
+          const x = v.x + l.x * c + l.z * s, z = v.z - l.x * s + l.z * c, color = l.part.startsWith('tail') ? 0xb01818 : 0xcfe3ee;
+          for (let i = 0; i < 7; i++) particles.emit(x, y0 + l.y, z, (l.dx * c + l.dz * s) * 2 + (Math.random() - 0.5) * 3 + v.vx * 0.5, 0.5 + Math.random() * 2, (l.dz * c - l.dx * s) * 2 + (Math.random() - 0.5) * 3 + v.vz * 0.5, color, 0.05 + Math.random() * 0.07, 0.7, 0, 0.9);
+        }
+        if (glass) sfx.glass?.(0.7);
+      }
+      v.lost.length = 0;
+    }
+    v.refreshBody?.();
+  }
   const near = (v: Vehicle, r: number) => { const p = env.player(); return Math.hypot(v.x - p.x, v.z - p.z) < r; };
 
   function explode(v: Vehicle) {
@@ -54,6 +79,8 @@ export function createVehicleDamage(env: DamageEnv) {
       env.hurt(35);
     } else if (Math.hypot(v.x - p.x, v.z - p.z) < 6) env.hurt(45);
     if (killed > 0) env.crime(killed * 1.5);
+    v.blow?.();
+    shed(v, 6);
     for (const o of vehicles) { // Druckwelle schiebt Nachbarn und beschädigt sie
       if (o === v) continue;
       const d = Math.hypot(o.x - v.x, o.z - v.z);
@@ -66,9 +93,9 @@ export function createVehicleDamage(env: DamageEnv) {
     const gy = groundHeight(s.x, s.z);
     if (s.pole) {
       if (s.restore) env.repairCrew.report(s.x, s.z, s.restore);
-      debris.topple(s.x, s.z, s.h, s.color, v.x, v.z, gy, s.pole === 'lamp');
+      debris.topple(s.x, s.z, s.h, s.color, v.x, v.z, gy, s.pole === 'lamp', s.model);
       particles.sparks(s.x, 1.2, s.z);
-    } else if (s.soft === 'cone') debris.fling(s.x, s.z, s.h, s.color, v.x, v.z, power, gy);
+    } else if (s.soft === 'cone') debris.fling(s.x, s.z, s.h, v.x, v.z, power, gy);
     else if (s.soft === 'sign') { debris.topple(s.x, s.z, s.h, s.color, v.x, v.z, gy, s.plate ?? [0xe9ecef, 0.5, 0.5]); particles.sparks(s.x, 0.6, s.z); }
     else { debris.burst(s.x, s.z, s.h, s.color, v.x, v.z, Math.abs(power) + 4, gy); particles.sparks(s.x, 0.5, s.z); }
     sfx.crash(s.soft === 'cone' ? 1.5 : Math.min(6, power));
@@ -77,6 +104,8 @@ export function createVehicleDamage(env: DamageEnv) {
   /** Je Bild: Aufpralle verbrauchen (`lastImpact`), Straßenmöbel zerschlagen, Brand und Rauch. */
   function update(dt: number) {
     clock += dt;
+    const grind = (grindT -= dt) <= 0;
+    if (grind) grindT = 0.07;
     for (const v of vehicles) {
       if (v.softHits.size) { // durchfahrene Leitkegel und Schildermasten umwerfen (Fahrzeug bremst kaum, siehe SOFT_DRAG)
         const speed = Math.hypot(v.vx, v.vz);
@@ -93,11 +122,16 @@ export function createVehicleDamage(env: DamageEnv) {
           const fx = v.x + Math.sin(v.heading) * v.spec.length * 0.5 * Math.sign(v.speed || 1), fz = v.z + Math.cos(v.heading) * v.spec.length * 0.5 * Math.sign(v.speed || 1);
           for (const s of city.smashProps(fx, fz, 1.6, v.lastImpact)) scatter(s, v, v.lastImpact);
         }
+        v.strike?.(v.lastImpact);
+        shed(v);
         v.lastImpact = 0; // verbraucht, sonst würden stehende Wracks jedes Bild erneut Schaden nehmen
         const wrecked = v.damage(dmg);
+        v.hit = null;
         if (wrecked) explode(v);
         if (!wrecked && dmg >= 20 && v.spec.style !== 'police' && near(v, 160)) police.report(v.x, v.z, true); // Unfall: Streife sichert die Stelle ab
       }
+      if (v.lost?.length || v.damageLook?.dirty) shed(v);
+      if (grind && v.speed > 3 && near(v, 70)) { const g = v.grinding; if (g) { particles.sparks(g.x, v.group.position.y + 0.08, g.z, 2); if (v === env.driving()) sfx.crash(1.2); } } // Felge oder Nabe schleift
       const burning = v.wrecked ? v.burn > 0 : v.hp < 40;
       if (v.wrecked && v.burn > 0) v.burn -= dt;
       if (v.wrecked && v.burn > 0 && near(v, 120) && (clock % 1.5) < dt) pedestrians.alarm(v.x, v.z, 26, 3.5); // Feuer: Abstand halten

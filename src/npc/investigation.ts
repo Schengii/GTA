@@ -9,6 +9,7 @@ import { DIRS, ROAD_CENTER, intersectionCenter, laneTo } from '../traffic/traffi
 import { LEAVE_WAIT, SCENE_R, driveRoute as driveTo, leaveSlow, sceneBusy, type RouteState as DriveState } from '../traffic/autodrive';
 import { approachOpen } from '../world/network';
 import type { InvestigationDesk } from './investigationDesk';
+import { AID_REACH, AID_SPEED, FirstAid } from './firstAid';
 import type { Cop, Officer, PoliceManager } from './police';
 import type { CordonBuild, WalkFn } from '../traffic/cordon';
 
@@ -60,12 +61,15 @@ export interface Investigation {
   repl?: number[]; replT?: number[];
   /** Zeuge, den der zweite Beamte gerade befragt, und Gesprächsdauer; Zahl der befragten Zeugen. */
   witness?: { x: number; z: number }; askT?: number; asked?: number;
+  /** Erste Hilfe je Beamter, bis der Rettungsdienst übernimmt. */
+  aid?: [FirstAid, FirstAid];
 }
 
 /**
  * Tatortarbeit: Nach einem Überfall oder Mord fährt ein Streifenwagen mit Blaulicht zum Tatort, zwei Beamte steigen aus,
  * sperren den Ort mit Kegeln, Baken und Flatterband ab (`traffic/cordon.ts`), einer untersucht ihn kniend, der andere
  * steht Wache und befragt die Zeugen, die am Ort gewartet haben (`WitnessDesk`); erst danach fahren sie zurück zur Wache.
+ * Liegen Verletzte am Ort, geht Hilfe vor: Einer leistet Erste Hilfe (`firstAid.ts`), bis die Sanitäter da sind, der andere sperrt allein ab.
  * Die Beamten sind normale Polizisten (verwundbar).
  */
 export class Investigations {
@@ -161,6 +165,7 @@ export class Investigations {
   }
 
   private removeCop(o: Officer) {
+    for (const n of this.list) { const k = n.cops.indexOf(o); if (k === 0 || k === 1) n.aid?.[k].stop(); }
     this.scene.remove(o.human.group);
     const k = this.police.officers.indexOf(o);
     if (k >= 0) this.police.officers.splice(k, 1);
@@ -169,10 +174,10 @@ export class Investigations {
   /** Beamten Schritt zum Punkt führen; gibt true, wenn angekommen. */
   /** Aktuelles Gehtempo je Beamter (weich anlaufen und vor dem Ziel abbremsen, statt mit festem Tempo zu ruckeln). */
   private pace = new WeakMap<Officer, number>();
-  private walk(o: Officer, tx: number, tz: number, dt: number, world: ChunkManager | null): boolean {
+  private walk(o: Officer, tx: number, tz: number, dt: number, world: ChunkManager | null, max = WALK): boolean {
     const dx = tx - o.x, dz = tz - o.z, d = Math.hypot(dx, dz);
     if (d < 0.35) { this.pace.set(o, 0); o.human.animate(0, dt); return true; }
-    const v0 = this.pace.get(o) ?? 0, goal = Math.min(WALK, 0.4 + Math.sqrt(2 * 3 * d));
+    const v0 = this.pace.get(o) ?? 0, goal = Math.min(max, 0.4 + Math.sqrt(2 * 3 * d));
     const v = v0 + Math.max(-6 * dt, Math.min(3.5 * dt, goal - v0));
     this.pace.set(o, v);
     // Körper dreht weich ein (höchstens 7 rad/s), gegangen wird nur in etwa Blickrichtung
@@ -246,13 +251,18 @@ export class Investigations {
           }
         }
         const walk: WalkFn = (w, tx, tz, wdt) => this.walk(w as Officer, tx, tz, wdt, world);
+        const run: WalkFn = (w, tx, tz, wdt) => this.walk(w as Officer, tx, tz, wdt, world, AID_SPEED);
         // Befragt wird vom zweiten Beamten; fällt er aus, übernimmt der erste
         const asker = [n.cops[1], n.cops[0]].find((o) => o && o.state === 'run' && this.police.officers.includes(o));
+        const hurt = this.desk.casualties?.(n.x, n.z, AID_REACH) ?? [], aid = n.aid ??= [new FirstAid(), new FirstAid()];
         n.cops.forEach((o, k) => {
+          if ((k === 0 || k === 1) && (o.hp <= 0 || o.state !== 'run')) aid[k].stop();
           if (!this.police.officers.includes(o) || o.hp <= 0) return;
           alive++;
           if (o.state !== 'run') return;
-          if (c && !c.done && k < 2) { c.drive(k as 0 | 1, o, dt, walk); return; } // erst absperren
+          if (k === 0 && aid[0].drive(o, dt, run, hurt)) return; // Verletzte gehen vor
+          if (c && !c.done && k < 2) { c.driveFor(k as 0 | 1, o, dt, walk, k === 1 && !!aid[0].target); return; } // erst absperren
+          if (k === 1 && !n.witness && aid[1].drive(o, dt, run, hurt)) return; // Ort gesichert: hilft beim nächsten Verletzten
           if (o === asker && c?.done && this.questionWitness(n, o, dt, world)) { o.human.crouch(0); return; } // befragt einen Zeugen
           if (k === 0) { // untersucht den Tatort kniend
             const here = this.walk(o, n.spots[0].x, n.spots[0].z, dt, world);
@@ -268,8 +278,8 @@ export class Investigations {
           c.update(dt);
           if (c.done) n.secured = (n.secured ?? 0) + dt;
         }
-        const busy = !!n.witness || (!!this.witnesses && this.witnesses.witnessesAt(n.x, n.z, WITNESS_REACH).length > 0); // erst alle Zeugen befragen
-        if (((n.secured ?? 0) > INVESTIGATE_TIME * 0.6 && !busy) || (n.t > 120 && !n.witness) || n.t > 180 || (alive === 0 && !pending)) { this.endQuestion(n); n.phase = 'back'; n.t = 0; for (const o of n.cops) o.human.crouch(0); }
+        const busy = aid.some((a) => a.target) || !!n.witness || (!!this.witnesses && this.witnesses.witnessesAt(n.x, n.z, WITNESS_REACH).length > 0); // erst alle Zeugen befragen
+        if (((n.secured ?? 0) > INVESTIGATE_TIME * 0.6 && !busy) || (n.t > 120 && !n.witness) || n.t > 180 || (alive === 0 && !pending)) { this.endQuestion(n); n.phase = 'back'; n.t = 0; for (const [k, o] of n.cops.entries()) { o.human.crouch(0); if (k < 2) aid[k].stop(o); } }
       } else if (n.phase === 'back') {
         v.update(dt, { throttle: 0, steer: 0, handbrake: true }, world);
         this.police.setBeaconPhase(n.cop, lamp);

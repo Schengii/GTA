@@ -1,3 +1,4 @@
+import { withModel } from './playground';
 import { BLOCK, CELL, CHUNK_CELLS, ROAD } from './dims';
 import { clearInside } from './rail';
 import type { ChunkData, Prop, PropShape } from './city';
@@ -75,10 +76,10 @@ export function carveHub(data: ChunkData, cx: number, cz: number) {
     P(cx0 + s * 20.5, H + 0.04, cz0, 0.5, 0.012, BLOCK - 3, 0x8c8676);
   }
   // Brunnen in der Mitte
-  P(cx0, H, cz0, 9.5, 0.75, 9.5, 0x9aa3a8, 'cyl');
-  P(cx0, H + 0.04, cz0, 8.6, 0.74, 8.6, 0x4a90c8, 'cyl');
-  P(cx0, H, cz0, 1.1, 3.2, 1.1, 0xaab2b7, 'cyl');
-  P(cx0, H + 3.2, cz0, 2.6, 0.25, 2.6, 0x9aa3a8, 'cyl');
+  withModel(data, 'Brunnen-gross', cx0, H, cz0, 0, (b) => {
+    b(0, 0, 0, 9.5, 0.72, 9.5, 0x7a776f, 'cyl'); b(0, 0.02, 0, 8.6, 0.72, 8.6, 0x2f6a8c, 'cyl');
+    b(0, 0, 0, 0.8, 3.2, 0.8, 0x7a776f, 'cyl'); b(0, 1.6, 0, 3.8, 0.2, 3.8, 0x7a776f, 'cyl'); b(0, 2.88, 0, 2.1, 0.18, 2.1, 0x7a776f, 'cyl');
+  });
   for (let k = 0; k < 12; k++) col(cx0 + Math.cos((k * Math.PI) / 6) * 4.1, cz0 + Math.sin((k * Math.PI) / 6) * 4.1, 0.95, 0.8); // Beckenrand als Ring kleiner Hindernisse
   data.labels.push({ x: cx0, y: H + 4.4, z: cz0 + 1.1, ry: 0, w: 5.4, h: 0.9, text: 'BAHNHOFSPLATZ', style: 'poster' });
 

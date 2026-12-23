@@ -54,7 +54,7 @@ export class PoliceHeli {
     this.x = x; this.z = z; this.y = startY ?? terrainHeight(x, z) + 40;
     const g = this.group;
     withAircraftModels((m) => {
-      const model = m.heliModel(bodyColor ?? (army ? 0x4a5a3a : 0x1b2a4a), army ? 0x2e3a24 : 0xe8ecf2, army ? 0x3e4a30 : 0xe8ecf2);
+      const model = m.heliModel(bodyColor ?? (army ? 0x4a5a3a : 0x1b2a4a), army ? 0x2e3a24 : 0xe8ecf2, army ? 0x3e4a30 : 0xe8ecf2, army);
       model.group.position.y = -1.45; // Modell steht auf den Kufen, der Hubschrauber rechnet von der Rumpfmitte
       g.add(model.group);
       this.rotor = model.rotor;

@@ -1,8 +1,8 @@
 import { describe, expect, it } from 'vitest';
 import { carSellValue, muggingLoot, robberyLoot } from './shops';
 import { VEHICLE_SPECS } from '../vehicles/vehicle';
-import { parkedLook } from '../vehicles/parkedCars';
-import { generateChunk } from '../world/city';
+import { fittingLook, parkedLook } from '../vehicles/parkedCars';
+import { DECK_CAR, generateChunk } from '../world/city';
 import { MissionManager } from './missions';
 
 describe('Autoankauf und Überfälle', () => {
@@ -26,6 +26,10 @@ describe('Parkplätze', () => {
     const ids = new Set<string>(); let total = 0;
     for (let cx = -3; cx <= 3; cx++) for (let cz = -3; cz <= 3; cz++) for (const k of generateChunk(cx, cz).parking) { expect(ids.has(k.id)).toBe(false); ids.add(k.id); total++; expect(parkedLook(k.seed)).toEqual(parkedLook(k.seed)); }
     expect(total).toBeGreaterThan(10);
+  });
+  it('im Parkhaus stehen nur Autos, die nicht in die Rampe ragen', () => {
+    for (let seed = 0; seed < 200; seed++) expect(fittingLook(seed, DECK_CAR).spec.length).toBeLessThanOrEqual(DECK_CAR);
+    expect(fittingLook(7)).toEqual(parkedLook(7));
   });
   it('mindestens eine Werkstatt kauft Autos an', { timeout: 30_000 }, () => {
     let buys = 0, garages = 0;

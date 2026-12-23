@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
-import { leafCrownGeo, leafCrownFarGeo } from './propShapes';
-import { treeLook } from './treeLook';
+import { treeGeometry } from './treeData';
+import { TREE_FORMS, treeLook } from './treeLook';
 import { tuftsAt } from './grassField';
 
 describe('Baumarten', () => {
@@ -12,19 +12,29 @@ describe('Baumarten', () => {
       for (const l of [a, b, treeLook(0, h, true)]) {
         expect(l.w).toBeGreaterThan(0.6); expect(l.w).toBeLessThanOrEqual(1.12);
         expect(l.h).toBeGreaterThan(0.8); expect(l.h).toBeLessThan(1.2);
-        expect([...l.crown, ...l.bark].every((v) => Number.isFinite(v) && v > 0)).toBe(true);
+        expect(l.crown.every((v) => Number.isFinite(v) && v > 0)).toBe(true);
       }
     }
     expect([...city].sort()).toEqual(['ahorn', 'birke', 'hainbuche', 'kirsche', 'linde']);
     expect(wild.has('kirsche')).toBe(false);
     expect(treeLook(1, 0.5, true)).toEqual(treeLook(1, 0.5, true));
   });
-  it('Zweigflächen: gültige Zahlen, Kennung nur an ihnen, Dreiecke begrenzt', () => {
-    const p = leafCrownGeo.attributes.position, c = leafCrownGeo.attributes.aCard;
-    expect(p.count / 3).toBeLessThan(200); expect(leafCrownFarGeo.attributes.position.count / 3).toBe(20);
-    expect((p.array as Float32Array).every(Number.isFinite)).toBe(true);
-    let cards = 0; for (let i = 0; i < c.count; i++) if (c.getZ(i) > 0.5) cards++;
-    expect(cards).toBe(16 * 12);
+  it('Baummodelle aus Blender: gültige Zahlen, Kronen passen zur Kamera-Kollision, Dreiecke begrenzt', () => {
+    for (const form of TREE_FORMS) {
+      const near = treeGeometry(form), far = treeGeometry(form, true), p = near.attributes.position, leaf = near.attributes.aLeaf;
+      expect(near.index!.count / 3, form).toBeLessThan(650); expect(far.index!.count / 3, form).toBeLessThan(20);
+      expect(Math.max(...(near.index!.array as Uint16Array))).toBeLessThan(p.count);
+      expect((p.array as Float32Array).every(Number.isFinite)).toBe(true);
+      let top = 0, low = 9, wide = 0, bark = 0;
+      for (let i = 0; i < p.count; i++) {
+        if (leaf.getY(i) < 0.5) { bark++; continue; }
+        top = Math.max(top, p.getY(i)); low = Math.min(low, p.getY(i)); wide = Math.max(wide, Math.hypot(p.getX(i), p.getZ(i)));
+      }
+      expect(bark).toBeGreaterThan(20);
+      expect(top, form).toBeGreaterThan(5); expect(top, form).toBeLessThan(6.8);
+      expect(low, form).toBeGreaterThan(0.1); // durchsichtige Ecken der Zweigflächen, das Laub endet höher
+      expect(wide, form).toBeLessThan(2.6);
+    }
   });
   it('Parkrasen: Halme nur auf freier Wiese, ohne Stadtpark keine', () => {
     expect(tuftsAt(5, 5)).toHaveLength(0);

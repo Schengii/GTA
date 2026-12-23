@@ -29,6 +29,23 @@ describe('Licht der KI-Fahrzeuge', () => {
     expect(placeCarLights(cars, mine, 1, 0, 0, 0)).toEqual([]);
   });
 
+  it('Wagen des Spielers: je heilem Scheinwerfer ein Streifen an dessen Stelle', () => {
+    const lamps = [{ x: 0.7, y: 0.65, z: 2.1 }, { x: -0.7, y: 0.65, z: 2.1 }], mine = car(10, 20, { headLamps: () => lamps });
+    const both = placeCarLights([mine], mine, 1, 0, 0, 0);
+    expect(both.map((l) => Math.sign(l.x - 10))).toEqual([1, -1]);
+    expect(both.every((l) => l.z > 22 && l.r > l.b)).toBe(true);
+    expect(placeCarLights([mine], car(10, 20, { headLamps: () => lamps.slice(1) }), 1, 0, 0, 0).filter((l) => l.l > 15)).toHaveLength(1);
+    expect(placeCarLights([mine], mine, 0, 0, 0, 0)).toEqual([]);
+  });
+
+  it('Blinker werfen nachts gelben Schein zur Seite, auch am Wagen des Spielers', () => {
+    const c = car(0, 0, { aiControlled: false, blinkLamps: () => [{ x: 0.8, y: 0.6, z: 2 }, { x: 0.8, y: 0.6, z: -2 }] });
+    const out = placeCarLights([c], c, 1, 0, 0, 0);
+    expect(out).toHaveLength(2);
+    expect(out.every((l) => l.x > 0 && l.heading > 0 && l.r > l.g && l.g > l.b * 5)).toBe(true);
+    expect(placeCarLights([c], c, 0, 0, 0, 0)).toEqual([]);
+  });
+
   it('Bremsen macht den Heckschein heller, Regen alles heller', () => {
     const [, tail] = placeCarLights([car(0, 0)], null, 1, 0, 0, 0);
     const [, braking] = placeCarLights([car(0, 0, { braking: true })], null, 1, 0, 0, 0);

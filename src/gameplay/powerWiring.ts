@@ -8,16 +8,18 @@ import { RepairCrew, type CrewHooks } from '../traffic/repairCrew';
 import type { Vehicle } from '../vehicles/vehicle';
 import type { ChunkManager } from '../world/chunkManager';
 import { CABINET, CHIMNEY, GATE, TOWERS, TRANSFORMERS } from '../world/powerPlant';
-import { PLANT, plantY } from '../world/terrain';
+import { PLANT, plantDist, plantY } from '../world/terrain';
 import type { BlackoutState } from './blackout';
-import { BELT, buildLights, buildPlant } from './powerPlantMesh';
+import { BELT, buildFine, buildLights, buildPlant, pylonGeo, pylonSpots } from './powerPlantMesh';
+import { loadModels } from '../vehicles/carData';
+import plantUrl from '../world/plant.bin?url';
 import { createPowerStaff, type StaffEnv } from './powerStaff';
 
 /** Dauer der Sabotage, Anfahrt der Handwerker (Wartezeit), Arbeitszeit und Notfrist, nach der der Strom sicher wiederkommt. */
 export const SABOTAGE_TIME = 2.5, REPAIR_DELAY = 45, REPAIR_WORK = 30, REPAIR_LIMIT = 180;
 /** Reichweite der Schaltanlage. */
 /** Reichweite der Schaltanlage; so weit sind die Umrisse bzw. die Einzelheiten zu sehen. */
-const REACH = 3, SHOW = 1100, DETAIL = 350;
+const REACH = 3, SHOW = 1100, DETAIL = 350, FINE = 110, MAST_NEAR = 130;
 /** So viele Treffer hält ein Trafo aus; Sirene nach der Tat (s); so nah hebt sich die Schranke. */
 export const TRAFO_HITS = 4;
 const SIREN_TIME = 12, GATE_REACH = 11, TRAFO_BLAST = 8;
@@ -47,12 +49,31 @@ export interface PowerEnv extends Partial<Omit<StaffEnv, 'scene' | 'vehicles' | 
 export function createPowerWorks(env: PowerEnv) {
   const geo = buildPlant(), material = new THREE.MeshLambertMaterial({ vertexColors: true });
   const mesh = new THREE.Mesh(merge(geo.far), material), details = new THREE.Mesh(merge(geo.near), material);
+  const ground = new THREE.Mesh(merge(geo.ground), material), simple = new THREE.Mesh(merge(geo.simple), material);
+  ground.name = 'e-werk-grund'; simple.name = 'e-werk-einfach';
   mesh.name = 'e-werk';
   details.name = 'e-werk-details';
-  mesh.castShadow = details.castShadow = true;
+  mesh.castShadow = details.castShadow = ground.castShadow = simple.castShadow = true;
+  // Feine Bauwerke (nachgeladen): ersetzen in der Nähe Umrisse und einfache Kleinteile; ohne Datei bleibt es bei diesen
+  let fine: THREE.Mesh[] = [], lattice: THREE.InstancedMesh | null = null;
+  const masts = pylonSpots(), mast = new THREE.Matrix4();
+  const ready = loadModels(plantUrl).then(() => {
+    fine = buildFine().map((g) => { const m = new THREE.Mesh(g, material); m.castShadow = true; m.visible = false; m.name = 'e-werk-fein'; env.scene.add(m); return m; });
+    lattice = new THREE.InstancedMesh(pylonGeo(), material, masts.length);
+    lattice.count = 0; lattice.frustumCulled = false; lattice.name = 'e-werk-masten';
+    env.scene.add(lattice);
+  }).catch(() => {});
+  /** Fachwerk nur an den Masten nahe der Figur. */
+  const showMasts = (p: { x: number; z: number }) => {
+    if (!lattice) return;
+    let n = 0;
+    for (const m of masts) if (Math.hypot(m.x - p.x, m.z - p.z) < MAST_NEAR) lattice.setMatrixAt(n++, mast.makeTranslation(m.x, m.y, m.z));
+    if (n !== lattice.count || n) lattice.instanceMatrix.needsUpdate = true;
+    lattice.count = n; lattice.visible = n > 0;
+  };
   const lamp = new THREE.Mesh(new THREE.SphereGeometry(0.22, 8, 6), new THREE.MeshBasicMaterial({ color: 0x35d04a }));
   lamp.position.set(CABINET.x, plantY() + 2.35, CABINET.z);
-  env.scene.add(mesh, details, lamp);
+  env.scene.add(ground, mesh, details, simple, lamp);
   const y0 = plantY();
   const staff = createPowerStaff({ scene: env.scene, vehicles: env.vehicles, player: env.player, isPlayerCar: env.isPlayerCar ?? (() => false), ranOver: env.ranOver ?? (() => {}), killed: env.killed ?? (() => {}) });
   // Fenster und Flutlicht: eigenes Material, das mit Strom nachts leuchtet
@@ -98,7 +119,7 @@ export function createPowerWorks(env: PowerEnv) {
     boardMat.needsUpdate = true;
   }
   env.scene.add(lights, beacons, barrier, lumps, board);
-  const landmarks = [mesh, lights, beacons], close = [details, lamp, barrier, board, lumps];
+  const landmarks = [ground, lights, beacons], close = [details, lamp, barrier, board, lumps];
   let clock = 0, siren = 0, sirenT = 0, warned = false;
   // Trafos: Treffer zählen, zerstört brennen sie bis zur Reparatur
   const trafoHits = TRANSFORMERS.map(() => 0);
@@ -134,7 +155,7 @@ export function createPowerWorks(env: PowerEnv) {
   const marks = TRANSFORMERS.map((t, i) => ({ x: t.x, z: t.z, r: 3.4, y0, y1: y0 + 4.2, hit: () => damageTrafo(i, 1) }));
 
   return {
-    crew, staff, trafoBroken,
+    crew, staff, trafoBroken, ready,
     foes: () => staff.foes(),
     /** Trafos als Trefferziele. */
     marks: () => marks.filter((_, i) => !trafoBroken(i)),
@@ -145,6 +166,10 @@ export function createPowerWorks(env: PowerEnv) {
       const p = env.player(), dist = Math.hypot(p.x - CABINET.x, p.z - CABINET.z), near = dist < DETAIL;
       for (const o of landmarks) o.visible = dist < SHOW;
       for (const o of close) o.visible = near;
+      const detailed = fine.length > 0 && plantDist(p.x, p.z) < FINE; // feine Modelle statt Umriss und Kleinteilen
+      mesh.visible = dist < SHOW && !detailed; simple.visible = near && !detailed;
+      for (const o of fine) o.visible = detailed;
+      showMasts(p);
       const out = env.blackout.out;
       staff.update(dt, near, out);
       if (dist < SHOW) { // Fenster, Blinker, Dampf und Brände sieht man von weitem
