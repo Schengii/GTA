@@ -3,17 +3,18 @@ import { filterProps } from './propFilter';
 import { CHUNK_SIZE } from './dims';
 import { BRIDGE_DECK, BRIDGE_HALF, BRIDGE_WIDTH, SEA_LEVEL, TUNNEL_COVER, TUNNEL_HALF, TUNNEL_HEIGHT, TUNNEL_INNER, TUNNEL_X, TUNNEL_Z, tunnelGapBand, tunnelGapX, PIER_DECK, PIER_HALF, PIER_LAND, PIER_LEN, PIER_X, PIER_Z, WILD_ROAD_SPACING, ROAD_OFFSET, biomeWeights, bridgeNear, fbm, roadDistance as rawRoadDistance, highwayDist, baseDist, airportDist, fieldDist, isShore, terrainHeight, tunnelFloorAt } from './terrain';
 import { addHighway } from './highway';
-import { addMilitaryBase } from './military';
+import { addMilitaryBase } from './militaryBuild';
+import { special } from './specials';
 import { addBeach } from './beach';
 import { addBeachPath } from './beachPath';
 import { clearLandmarks } from './landmarkSpots';
-import { addRestStop } from './restStop';
+import { addRestStop } from './restStopBuild';
 import { clearRocks } from './umlandSpots';
 import { clearRingSpur } from './ringSpur';
 import { clearRingLine } from './ringLine';
 import { addPowerPlant } from './powerPlant';
-import { addAirport } from './airport';
-import { addAirfield } from './airfield';
+import { addAirport } from './airportBuild';
+import { addAirfield } from './airfieldBuild';
 /** Abstand zur nächsten Straße, die Autobahn zählt mit (ihr Rand liegt 11 m von der Mitte, daher −6 als Puffer). */
 const roadDistance = (x: number, z: number) => Math.min(rawRoadDistance(x, z), highwayDist(x, z) - 6, baseDist(x, z) - 8, airportDist(x, z) - 8, fieldDist(x, z) - 8);
 import { setWildFill, type ChunkData, type PropShape } from './city';
@@ -295,19 +296,26 @@ export function fillWild(data: ChunkData, cx: number, cz: number) {
     const br = bridgeNear(ROAD_OFFSET + m * WILD_ROAD_SPACING, 0.1);
     if (!br || br.xc < x0 || br.xc >= x0 + CHUNK_SIZE) continue;
     const { xc, zr } = br, D = BRIDGE_DECK;
+    special(data, { model: 'Bogenbruecke', x: xc, y: D, z: zr, ry: 0, color: 0xb53a2c }, () => { // Fernfassung; nahe steht das Modell samt Bögen (scripts/blender/bruecken.py)
     P(xc, D - 0.6, zr, BRIDGE_HALF * 2, 0.55, BRIDGE_WIDTH, 0x8c8f93);
     P(xc, D - 0.05, zr, BRIDGE_HALF * 2, 0.05, 9, 0x575a5f);
     for (let t = -36; t <= 36; t += 9) P(xc + t, D, zr, 3, 0.02, 0.22, 0xe0d8a0);
+    for (const sgn of [-1, 1]) P(xc, D, zr + sgn * 5.3, BRIDGE_HALF * 2, 0.9, 0.18, 0xb0b4b8);
+    for (let t = -32; t <= 32; t += 16) for (const sgn of [-1, 1]) { // Laternenmasten mit Ausleger, versetzt
+      const lx = xc + t + (sgn > 0 ? 8 : 0), lz = zr + sgn * 5.3;
+      if (lx > xc + BRIDGE_HALF - 2) continue;
+      P(lx, D, lz, 0.14, 4.6, 0.14, 0x3a3a3e);
+      P(lx, D + 4.5, lz - sgn * 1.0, 0.1, 0.1, 2.0, 0x3a3a3e);
+    }
+    });
+    for (const ex of [-1, 1]) for (const sgn of [-1, 1]) data.colliders.push({ x: xc + ex * 39.5, z: zr + sgn * 6.35, r: 0.8, h: 2.6, y: D - 0.6 }); // Pylone am Widerlager
     for (const sgn of [-1, 1]) {
-      P(xc, D, zr + sgn * 5.3, BRIDGE_HALF * 2, 0.9, 0.18, 0xb0b4b8);
       for (let k = -BRIDGE_HALF; k <= BRIDGE_HALF; k += 1) data.colliders.push({ x: xc + k, z: zr + sgn * 5.3, r: 0.5, h: 1.0, y: D });
     }
-    // Beleuchtung: Laternenmasten mit Ausleger über der Fahrbahn auf beiden Seiten, versetzt
+    // Beleuchtung über der Fahrbahn auf beiden Seiten, versetzt (Masten oben)
     for (let t = -32; t <= 32; t += 16) for (const sgn of [-1, 1]) {
       const lx = xc + t + (sgn > 0 ? 8 : 0), lz = zr + sgn * 5.3;
       if (lx < xc - BRIDGE_HALF + 2 || lx > xc + BRIDGE_HALF - 2) continue;
-      P(lx, D, lz, 0.14, 4.6, 0.14, 0x3a3a3e);
-      P(lx, D + 4.5, lz - sgn * 1.0, 0.1, 0.1, 2.0, 0x3a3a3e);
       data.glows.push({ x: lx, y: D + 4.4, z: lz - sgn * 1.9, w: 0.7, h: 0.14, d: 0.4, color: 0xfff0b8 });
       data.colliders.push({ x: lx, z: lz, r: 0.2, h: 4.6, y: D });
     }
@@ -319,7 +327,7 @@ export function fillWild(data: ChunkData, cx: number, cz: number) {
       data.labels.push({ x: sx + ex * 0.08, y: D + 2.3, z: sz, ry: ex * Math.PI / 2, w: 0.85, h: 0.85, text: '60', style: 'speed', sign });
       data.labels.push({ x: sx + ex * 0.08, y: D + 1.4, z: sz, ry: ex * Math.PI / 2, w: 0.85, h: 0.85, text: 'Brücke', style: 'warn', sign });
     }
-    for (const sgn of [-1, 1]) data.labels.push({ x: xc, y: D - 0.33, z: zr + sgn * (BRIDGE_WIDTH / 2 + 0.07), ry: sgn > 0 ? 0 : Math.PI, w: 9, h: 0.42, text: 'FLUSSBRÜCKE', style: 'poster' });
+    for (const sgn of [-1, 1]) data.labels.push({ x: xc, y: D - 0.33, z: zr + sgn * 6.2, ry: sgn > 0 ? 0 : Math.PI, w: 9, h: 0.42, text: 'FLUSSBRÜCKE', style: 'poster' });
     for (const t of [-36, 36]) { // nur an den Ufern: das Deck hängt an den Stahlbögen (world/bridgeArch.ts)
       const bed = terrainHeight(xc + t, zr);
       if (bed > D - 1) continue;

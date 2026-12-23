@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
-import { FIELD_DOOR, FIELD_FLYABLES, FIELD_PAVED, FIELD_RUNWAY, FIELD_RUNWAY2, addAirfield } from './airfield';
+import { FIELD_DOOR, FIELD_FLYABLES, FIELD_PAVED, FIELD_RUNWAY, FIELD_RUNWAY2 } from './airfield';
+import { addAirfield } from './airfieldBuild';
 import { FIELD_GATE } from './siteLayout';
 import { FIELD } from './terrain';
 import { generateChunk } from './city';

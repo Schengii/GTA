@@ -51,7 +51,7 @@ export interface ChunkData {
   kind: 'city' | 'wild';
   buildings: Box[];
   /** Oberstufen von Hochhäusern (Rücksprung); y = Unterkante. Keine eigene Kollision nötig (liegt im Grundriss). */
-  towers: (Box & { y: number })[];
+  towers: (Box & { y: number } & Owned)[];
   blocks: BlockInfo[];
   lamps: { x: number; z: number }[];
   /** kind 0 = Nadelbaum, 1 = Laubbaum */

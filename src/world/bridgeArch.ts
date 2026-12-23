@@ -1,5 +1,6 @@
 import * as THREE from 'three';
 import { BRIDGE_DECK, BRIDGE_HALF, ROAD_OFFSET, WILD_ROAD_SPACING, bridgeNear } from './terrain';
+import type { Special } from './specials';
 import { merge, rod, vbox, type Geo } from '../render/vcGeo';
 
 /**
@@ -68,9 +69,16 @@ export class BridgeArches {
       const mesh = new THREE.Mesh(archGeometry(b.xc, b.zr), this.mat);
       mesh.castShadow = true; mesh.name = 'bridge-arch';
       this.scene.add(mesh);
-      this.live.set(b.zr, mesh);
+      this.live.set(b.zr, mesh); this.near = null;
     }
     for (const [zr, mesh] of this.live) if (!want.has(zr)) { this.scene.remove(mesh); mesh.geometry.dispose(); this.live.delete(zr); }
+  }
+  private near: readonly Special[] | null = null;
+  /** Wo das Modell `Bogenbruecke` steht (`ChunkManager.nearSpecials`), entfallen die einfachen Bögen. */
+  showNear(near: readonly Special[]) {
+    if (near === this.near) return;
+    this.near = near;
+    for (const [zr, mesh] of this.live) mesh.visible = !near.some((s) => s.model === 'Bogenbruecke' && s.z === zr);
   }
   /** Anzahl geladener Brücken (für Tests). */
   get count() { return this.live.size; }

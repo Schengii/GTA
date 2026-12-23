@@ -3,6 +3,7 @@ import { filterProps } from './propFilter';
 import { RAIL_J, RAIL_Z } from './rail';
 /** Südende des Gleisdamms: der Damm bleibt so breit wie zur Zeit der drei Gleise (der Fluss ändert sich nicht). */
 const RAIL_Z_LAST = RAIL_Z + 18;
+import { special } from './specials';
 import type { ChunkData, Prop } from './city';
 
 /**
@@ -117,6 +118,7 @@ export function carveRiver(data: ChunkData, cx: number, cz: number) {
         } else {
           // Steinerne Balustrade: Sockel, Docken, Abdeckung; Pfeilervorlagen an den Enden und in der Mitte
           const half = (ws + 1.4) / 2;
+          special(data, { model: 'Flussbruecke', x: wm, y: 0, z: sz, ry: sz < zm ? 0 : Math.PI, color: 0xb3ab9a }, () => { // nahe: Modell mit Keilsteinen, Docken und Kandelabern
           P(wm, H, sz, ws + 1.4, 0.3, 0.7, 0x8c8a84);
           for (let x = wm - half + 0.6; x <= wm + half - 0.6; x += 0.7) if (Math.abs(x - wm) > 0.6 && half - Math.abs(x - wm) > 0.7) P(x, H + 0.3, sz, 0.18, 0.58, 0.18, 0xa9a69e); // Docken (Kästen: wenige Dreiecke)
           P(wm, H + 0.88, sz, ws + 1.6, 0.16, 0.85, 0xb7b3aa);
@@ -126,6 +128,7 @@ export function carveRiver(data: ChunkData, cx: number, cz: number) {
             P(px, H + 4.55, sz, 0.42, 0.5, 0.42, 0x2e3338);
             data.glows.push({ x: px, y: H + 4.62, z: sz, w: 0.34, h: 0.36, d: 0.34, color: 0xffe2a0 });
           }
+          });
         }
         for (let x = w.x0 - 0.5; x <= w.x1 + 0.5; x += 1.2) data.colliders.push({ x, z: sz, r: 0.95, h: 0.85, y: H + 0.15 }); // etwas höher: Schwimmer kommen unter der Brücke durch
       }

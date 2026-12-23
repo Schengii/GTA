@@ -6,12 +6,11 @@ import { type Geo, extrudeZ, merge, paint, rod, vbox, vcyl } from '../render/vcG
 import { planeModel } from '../vehicles/aircraftModels';
 import { AIRPORT, BASE, FIELD, airportY, baseY, fieldY } from './terrain';
 import { AIRPORT_FIRE, AIRPORT_RADAR, AIRPORT_TANKS, BASE_BARRELS, BASE_CONTAINERS, BASE_CORE, BASE_FLAGPOLES, BASE_FLOODS, BASE_LAMPS, BASE_SANDBAGS, BASE_TANKS, BASE_TENTS, CAR_PARK, FIELD_CARS, FIELD_FLOODS, FIELD_GATE, FIELD_HELIPADS, FIELD_PARKED, FIELD_RADAR, FIELD_TANKS, FIELD_VEHICLES, FLOODLIGHTS, PARKED_HEADING, PARKED_PLANES, SITE_REACH } from './siteLayout';
-import { patchGloss } from '../render/materials';
-import { terminalGeometry, terminalGlass } from './terminalMesh';
 import { HELIPADS, RUNWAY } from './airport';
 import { Gear, putCar } from './gear';
 import { modelKit } from './modelKit';
-import { FIELD_RUNWAY, FIELD_RUNWAY2, addAirfield } from './airfield';
+import { FIELD_RUNWAY, FIELD_RUNWAY2 } from './airfield';
+import { addAirfield } from './airfieldBuild';
 
 /**
  * Ausstattung von Flughafen und Militärbasis als eigene Meshes (nicht in den Chunk-Props, weil sie detailreicher sind):
@@ -20,8 +19,6 @@ import { FIELD_RUNWAY, FIELD_RUNWAY2, addAirfield } from './airfield';
  * und drehendes Radar. Gebaut erst in der Nähe, sichtbar nur im Umkreis `SITE_REACH`. Kollision liefern airport.ts und
  * military.ts aus denselben Lagelisten.
  */
-/** Verglasung von Terminal und Tower: spiegelt den Himmel, nachts scheint das Hallenlicht durch. */
-const terminalGlassMat = patchGloss(new THREE.MeshPhongMaterial({ vertexColors: true, shininess: 80, specular: 0x556066, emissive: 0xffd7a0, emissiveIntensity: 0 }), 0.1, 'terminal');
 const decorMat = new THREE.MeshLambertMaterial({ vertexColors: true });
 
 /** Kleiner Wagen auf vier Rädern, Achse entlang x (Länge l, Breite w), Unterkante y. */
@@ -100,7 +97,7 @@ const W = -Math.PI / 2; // Vorderseite nach -x
 const tankTruckGear = (g: Gear, x: number, y: number, z: number) => g.add(x, z, 4, (p) => tankTruck(p, x, y, z), (k) => k.put('Flugfeld-Tankwagen', x, y, z, W));
 const baggageGear = (g: Gear, x: number, y: number, z: number) => g.add(x + 5, z, 7, (p) => baggageTrain(p, x, y, z), (k) => { k.put('Gepaeckschlepper', x, y, z, W); for (let c = 1; c <= 3; c++) k.put('Gepaeckanhaenger', x + c * 3.2, y, z, W); });
 /** Zwei Löschfahrzeuge (`turn` = Blickrichtung) vor den drei Toren der Wache, deren Wand bei z = `wall` liegt. */
-const fireGear = (g: Gear, cx: number, dx: number, y: number, z: number, turn: number, wall: number, gap: number, k0: number) => g.add(cx, z, 14, (p) => {
+const fireGear = (g: Gear, cx: number, dx: number, y: number, z: number, turn: number) => g.add(cx, z, 14, (p) => {
   for (const s of [-1, 1]) {
     const from = p.length;
     fireTruck(p, 0, 0, 0);
@@ -108,7 +105,6 @@ const fireGear = (g: Gear, cx: number, dx: number, y: number, z: number, turn: n
   }
 }, (k) => {
   for (const s of [-1, 1]) k.put('Flugfeld-Loescher', cx + s * dx, y, z, turn);
-  for (const s of [-gap, 0, gap]) k.put('Sektionaltor', cx + s, y, wall, turn, 0, [k0, k0 + 0.02, 1]);
 });
 const mastGear = (g: Gear, f: { x: number; z: number }, y: number) => g.add(f.x, f.z, 2, (p) => floodMast(p, f.x, y, f.z), (k) => k.put('Flutlichtmast', f.x, y, f.z));
 const tanksGear = (g: Gear, ts: readonly { x: number; z: number; r: number }[], y: number) => g.add(ts[1].x, ts[1].z, 14, (p) => ts.forEach((t) => fuelTank(p, t, y)), (k) => ts.forEach((t) => k.put('Kerosintank', t.x, y, t.z, 0, 0xe8e8e2, [t.r / 4, 1, t.r / 4])));
@@ -144,7 +140,7 @@ function fieldGear(): Gear {
   const cols = [0x2f6fb5, 0xc9302c, 0x39424a, 0xe0e0e0, 0x3c8d4f, 0x1a1a1e, 0xe2b93b, 0x8a4fb0];
   const color = (i: number) => cols[(i * 3) % cols.length];
   g.add(-1320, 17, 24, (q) => FIELD_CARS.forEach((c, i) => parkedCar(q, c.x, y, c.z, color(i))), (k) => FIELD_CARS.forEach((c, i) => putCar(k, c.x, y, c.z, color(i), i)));
-  fireGear(g, -1108, 4, y, -23, Math.PI, -16.16, 6, 0.88);
+  fireGear(g, -1108, 4, y, -23, Math.PI);
   for (const R of [FIELD_RUNWAY, FIELD_RUNWAY2]) {
     paintGlyph(p, '0', R.x0 + 30, R.z - 2.2, y, 6, 'x+'); paintGlyph(p, '9', R.x0 + 30, R.z + 2.2, y, 6, 'x+');
     paintGlyph(p, '2', R.x1 - 30, R.z + 2.2, y, 6, 'x-'); paintGlyph(p, '7', R.x1 - 30, R.z - 2.2, y, 6, 'x-');
@@ -161,7 +157,7 @@ function fieldGear(): Gear {
 
 /** Lichtflecken am Boden (additiv, Mitte hell, Rand schwarz): je Befeuerungspunkt ein kleiner, unter den Flutlichtmasten ein großer. */
 function fieldLightGeometry(): THREE.BufferGeometry {
-  const y = fieldY(), data = { props: [], glows: [] as { x: number; y: number; z: number; color: number }[], colliders: [], buildings: [], trims: [], labels: [], shops: [], gables: [] };
+  const y = fieldY(), data = { props: [], glows: [] as { x: number; y: number; z: number; color: number }[], colliders: [], buildings: [], trims: [], labels: [], shops: [], gables: [], roofs: [], antennas: [], specials: [] };
   for (let cx = Math.floor(FIELD.x0 / CHUNK_SIZE); cx <= Math.floor(FIELD.x1 / CHUNK_SIZE); cx++)
     for (let cz = Math.floor(FIELD.z0 / CHUNK_SIZE); cz <= Math.floor(FIELD.z1 / CHUNK_SIZE); cz++) addAirfield(data as unknown as ChunkData, cx, cz);
   const spot = (x: number, z: number, r: number, color: number, k: number, lift: number) => {
@@ -238,7 +234,7 @@ function airportGear(): Gear {
     for (let lx = CAR_PARK.x0 + 12; lx < CAR_PARK.x1; lx += 30) p.push(rod(lx, y, (CAR_PARK.z0 + CAR_PARK.z1) / 2, lx, y + 7, (CAR_PARK.z0 + CAR_PARK.z1) / 2, 0.1, 0x5c6066, 6), vbox(1.2, 0.2, 0.5, lx, y + 7.1, (CAR_PARK.z0 + CAR_PARK.z1) / 2, 0xfff2c0));
     p.push(vbox(0.4, 1.3, 0.4, 2124, y + 0.65, CAR_PARK.z0 - 2, 0x5c6066), vbox(5.4, 0.12, 0.12, 2126.9, y + 1.1, CAR_PARK.z0 - 2, 0xc9302c), vbox(1.4, 0.7, 0.4, 2136.5, y + 0.4, CAR_PARK.z0 - 2, 0x5c6066)); }
   // Feuerwache: Einsatzfahrzeuge auf dem Vorplatz
-  fireGear(g, AIRPORT_FIRE.x, 3.5, y, AIRPORT_FIRE.z + 15, 0, AIRPORT_FIRE.z + AIRPORT_FIRE.d / 2 + 0.12, 7, 1);
+  fireGear(g, AIRPORT_FIRE.x, 3.5, y, AIRPORT_FIRE.z + 15, 0);
   // Caterer mit Hubkabine, Bodenstromgeräte und Gepäckband am Vorfeld
   { const x = 2200, z = -552;
     g.add(x, z, 4, (p) => {
@@ -372,10 +368,7 @@ export class SiteDecor {
 
   private buildAirport() {
     const g = new THREE.Group(), y = airportY(), site = this.sites[0];
-    const tower = { x: 2238, z: -565 };
     site.gear = airportGear(); g.add(site.gear.build(decorMat));
-    const shell = new THREE.Mesh(terminalGeometry(y, [1992, 2040], tower), decorMat); shell.receiveShadow = true; g.add(shell); // den Schatten werfen schon die Häuser dahinter
-    const glass = new THREE.Mesh(terminalGlass(y, tower), terminalGlassMat); glass.receiveShadow = true; g.add(glass);
     for (const pl of PARKED_PLANES) { const p = planeModel(pl.color, pl.jet, pl.s); p.position.set(pl.x, y, pl.z); p.rotation.y = PARKED_HEADING; g.add(p); }
     const radar = radarLod(6, 0xe8eaec, 0xd8dadc); radar.position.set(AIRPORT_RADAR.x, y + 7.5, AIRPORT_RADAR.z); g.add(radar);
     site.spin.push(radar);
@@ -404,7 +397,6 @@ export class SiteDecor {
   /** Je Bild: in der Nähe bauen und zeigen, Radar drehen. */
   update(px: number, pz: number, dt: number, night = 0) {
     this.t += dt;
-    terminalGlassMat.emissiveIntensity = night * 0.3;
     if (this.lights || this.baseLights) { if (this.lights) this.lights.visible = night > 0.05; if (this.baseLights) this.baseLights.visible = night > 0.05; fieldLightMat.opacity = night; }
     for (const s of this.sites) {
       const near = Math.hypot(px - s.cx, pz - s.cz) < SITE_REACH;

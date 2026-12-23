@@ -10,6 +10,7 @@ from autos import TAU
 from karosserie import Teile
 
 G, L = 'glas', 'licht'
+HALLE = 'halle'  # Glas vor großen Räumen: abends durchgehend beleuchtet statt raumweise
 WHITE, DARK, IRON, STEEL, ZINC, GOLD = 0xe9e7e0, 0x33383e, 0x2a2d31, 0x8f969c, 0xa9b0b5, 0xc9a227
 
 
@@ -98,7 +99,8 @@ class Wand:
 class Loch:
     """Öffnung: Mitte u, Unterkante y, Breite, Höhe. `art`: fenster, glas, tuer, tor, blind, leer; `bogen` rundet oben ab."""
 
-    def __init__(self, u, y, w, h, art='fenster', cols=2, rows=(), bogen=False, bank=None, rahmen=None, fasche=None, tuer=0x4a2e1c, b=0.05):
+    def __init__(self, u, y, w, h, art='fenster', cols=2, rows=(), bogen=False, bank=None, rahmen=None, fasche=None, tuer=0x4a2e1c, b=0.05, glas=G):
+        self.glas = glas
         self.u, self.w, self.u0, self.u1, self.y0, self.y1 = u, w, u - w / 2, u + w / 2, y, y + h
         self.art, self.cols, self.rows, self.bogen, self.bank, self.rahmen, self.fasche, self.tuer, self.b = art, cols, rows, bogen, bank, rahmen, fasche, tuer, b
 
@@ -117,7 +119,7 @@ class Loch:
             for s in (-1, 1):
                 arc = [p for p in rand[2:] if (p[0] - self.u) * s >= -1e-6]
                 arc.sort(key=lambda p: p[1])
-                w.poly(wand, arc + [(self.u + s * self.w / 2, self.y1)], o)
+                w.poly(wand, [(self.u + s * self.w / 2, self.y1)] + arc, o)  # Eckpunkt zuerst: Die ersten drei Punkte bestimmen die Blickrichtung
         for (a, ya), (b, yb) in zip(rand, rand[1:] + rand[:1]):
             w.on(laib).face([P(a, ya, o), P(b, yb, o), P(b, yb, i), P(a, ya, i)], w.V(self.u - (a + b) / 2, (self.y0 + self.y1) / 2 - (ya + yb) / 2 if abs(ya - yb) < abs(a - b) else 0, 0))
         if self.fasche:
@@ -154,7 +156,7 @@ class Loch:
         if self.art == 'blind':
             w.poly(rahmen, rand, i)
             return
-        w.poly(G, rand, i)
+        w.poly(self.glas, rand, i)
         if self.art == 'tuer':
             top = min(top, self.y0 + 2.35)
             for s in (-1, 1):
