@@ -1566,5 +1566,6 @@ def main():
 
 
 FILE = globals().get('__file__') or globals().get('AUTOS_PY')
-result = main()
-print(result)
+if __name__ == '__main__' or 'AUTOS_PY' in globals():  # `nutzfahrzeuge.py` holt sich nur die Werkzeuge
+    result = main()
+    print(result)

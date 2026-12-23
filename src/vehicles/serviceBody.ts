@@ -1,13 +1,14 @@
 import * as THREE from 'three';
 import { RoundedBoxGeometry } from 'three/examples/jsm/geometries/RoundedBoxGeometry.js';
 import { BLACK, CHROME, SEAM, SEAT, Skin, TRIM, carShape, curve, lerp, type CarGeometries, type PartMat, type V3 } from './carBody';
-import { busShape, vanShape } from './heavyBody';
+import { carModel } from './carData';
+import { busShape } from './heavyBody';
 import { LINING, Loft, type Face } from './loft';
 import type { VehicleSpec } from './vehicle';
 
 /**
  * Karosserien der Nutz- und Einsatzfahrzeuge aus dem Baukasten `Loft`: Fahrerhaus der Frontlenker (LKW, Feuerwehr, Müllwagen,
- * Abschleppwagen), Kastenwagen (Lieferwagen, Rettungswagen), Bus, Wohnmobil und Geräteaufbau der Feuerwehr. Scheiben sind
+ * Abschleppwagen), Bus und Geräteaufbau der Feuerwehr. Scheiben sind
  * Öffnungen mit Blick auf Innenraum und Fahrer. Gecacht je Maße (geteilt, nie verändern).
  */
 
@@ -22,7 +23,7 @@ function cached(kind: string, spec: VehicleSpec, make: () => ServiceGeometries) 
   return g;
 }
 
-const WHITE = 0xe9ecef, YELLOW = 0xf2c200, NEON = 0xe8e23a, RED = 0xc01818, ALU = 0xaab0b6, GREY = 0x6a6f76, BLUE = 0x1f5bff;
+const WHITE = 0xe9ecef, NEON = 0xe8e23a, RED = 0xc01818, ALU = 0xaab0b6, GREY = 0x6a6f76, BLUE = 0x1f5bff;
 type Box = [number, number, number, number, number, number];
 const boxes = (list: Box[]) => { const s = new Skin(); for (const b of list) s.box(...b); return s.geo(0); };
 
@@ -157,94 +158,10 @@ export const cabGeometries = (spec: VehicleSpec) => cached('cab', spec, () => {
 
 // ---------------------------------------------------------------- Kastenwagen
 /** Karosserie mit kurzer Haube und schräger Frontscheibe (Lieferwagen, Rettungswagen, Bug des Wohnmobils). */
-function vanLoft(W: number, zF: number, zR: number, b: number, t: number, R: number, axles: number[], zCab: number) {
-  const belt = t + 0.1, wT = R - 0.22, cF = zF - 0.36, cR = zCab + 0.1;
-  const L = new Loft({
-    W, zF, zR, ys: [b, 0.5, t - 0.28, t - 0.1, t, belt, wT, R - 0.1, R - 0.03, R], zFix: zCab,
-    front: (y) => curve([[b, -0.05], [0.5, 0], [t - 0.28, 0], [t - 0.1, -0.06], [t, -0.2], [belt, -0.62], [wT, -1.2], [R - 0.1, -1.36], [R - 0.03, -1.46], [R, -1.62]], y),
-    rear: (y) => curve([[R - 0.1, 0], [R - 0.03, 0.03], [R, 0.1]], y),
-    inset: (y) => curve([[b, 0.03], [0.5, 0], [belt, 0], [wT, 0.07], [R - 0.1, 0.1], [R - 0.03, 0.14], [R, 0.24]], y),
-    cols: [cF, cR, zCab - 0.1], rF: 0.2, rR: 0.07, bowF: 0.12, axles, archR: 0.44, hub: 0.34, crown: 0.04,
-    lining: { y: 0.6, z: zCab - 0.1 },
-    cell: (f: Face, _s, a, y) => {
-      if (y < 0.5 || (y < t - 0.28 && (f === 'F' || f === 'C'))) return TRIM;
-      if (y > belt && y < wT && (f === 'F' || (f === 'S' && a < cF && a > cR))) return 'glass';
-      return 'paint';
-    },
-  });
-  return { L, belt, cR };
-}
-
-/** Front und Innenraum der Kastenwagen-Kabine; liefert den Fahrersitz. */
-function vanFace(v: ReturnType<typeof vanLoft>, W: number, zF: number, t: number, R: number, zCab: number, blink: Skin[]) {
-  const { L, belt, cR } = v, hw = W / 2, zs = zF - 1.62, hip = t - 0.12;
-  grille(L, hw * 0.46, t - 0.25, t - 0.1, 2, CHROME);
-  L.onFront(BLACK, -hw * 0.6, hw * 0.6, 0.4, 0.5, 0.012, 4);
-  for (const sx of [-1, 1]) {
-    headlamp(L, sx, hw * 0.54, hw * 0.95, t - 0.26, t - 0.09, blink[sx > 0 ? 0 : 1]);
-    mirror(L, sx, hw, belt + 0.2, zF - 0.86, 0.34);
-    doorSeams(L, sx, cR - 0.04, zF - 0.98, 0.54, belt, t - 0.12, { z: zF - 1.36, y: 0.8 });
-    L.onSide('amber', sx, zF - 0.42, zF - 0.35, t - 0.18, t - 0.13, 0.012);
-    L.on(BLACK).strut([sx * 0.05, belt + 0.02, zF - 0.6], [sx * hw * 0.6, belt + 0.06, zF - 0.68], 0.025, 0.018);
-  }
-  cockpit(L, W, 0.5, hip, zs, belt, zF - 0.7);
-  const x = hw - 0.05, z = zCab - 0.06, y1 = R - 0.05;
-  L.on(LINING).quad([-x, 0.5, z], [x, 0.5, z], [x - 0.22, y1, z], [0.22 - x, y1, z], [0, 0, 1]); // Trennwand
-  return { x: W * 0.23, y: hip, z: zs, s: Math.min(1, (R - 0.12 - hip) / 0.84) };
-}
-
-export const vanGeometries = (spec: VehicleSpec) => cached('van', spec, () => {
-  const W = spec.width, sh = vanShape(spec), { top: t, roof: R } = sh, zF = spec.length / 2 - 0.02, zR = -zF, hw = W / 2;
-  const v = vanLoft(W, zF, zR, sh.bot, t, R, sh.axles, sh.zCab), { L } = v, blink = [new Skin(), new Skin()], brake = new Skin();
-  const seatAt = vanFace(v, W, zF, t, R, sh.zCab, blink), z0 = zR + 0.12, z1 = sh.zCab - 0.06;
-  // Schiebetür rechts (-x) mit Laufschiene, Hecktüren mit Scharnieren und Fenstern
-  doorSeams(L, -1, z1 - 1.32, z1 - 0.04, 0.54, R - 0.16, t - 0.1);
-  L.onSide(SEAM, -1, z1 - 2.2, z1 - 1.3, t + 0.3, t + 0.335, 0.009);
-  for (const sx of [-1, 1]) {
-    L.onSide(TRIM, sx, sh.axles[1] + 0.48, sh.axles[0] - 0.48, 0.5, 0.62, 0.014); // Scheuerleiste
-    L.onRear('dark', sx * 0.1, sx * (hw - 0.3), t + 0.3, R - 0.24, 0.012);
-    for (const y of [0.62, R - 0.24]) L.on(TRIM).box(0.05, 0.1, 0.04, sx * (hw - 0.16), y, zR - 0.005);
-    tailLamp(L, sx, hw - 0.22, hw - 0.05, t - 0.28, t + 0.28, brake, blink[sx > 0 ? 0 : 1]);
-  }
-  L.onRear(SEAM, -0.008, 0.008, 0.5, R - 0.12, 0.018);
-  L.on(CHROME).box(0.04, 0.16, 0.04, -0.07, t - 0.02, zR - 0.02);
-  L.on(TRIM).box(W * 0.98, 0.2, 0.14, 0, 0.45, zR - 0.03);
-  if (spec.style === 'ambulance') ambulanceMarks(L, sh, hw, zR, z0, z1);
-  if (/transporter$/.test(spec.name)) { // Geld- und Schmucktransporter: Sehschlitze, Verstärkungen, Streifen, Dachlüfter
-    for (const sx of [-1, 1]) {
-      L.onSide(BLACK, sx, z1 - 0.75, z1 - 0.25, t + 0.42, t + 0.6, 0.012); L.onSide('dark', sx, z1 - 0.72, z1 - 0.28, t + 0.45, t + 0.57, 0.016);
-      for (const z of [z0 + 0.15, z0 + 1.05, z1 - 0.1]) L.onSide(TRIM, sx, z - 0.04, z + 0.04, 0.66, R - 0.12, 0.016);
-      L.onSide(YELLOW, sx, z0, z1, t - 0.02, t + 0.12, 0.008);
-    }
-    L.on(GREY).box(0.6, 0.14, 0.6, 0, R + 0.09, -0.6);
-  }
-  if (spec.name === 'Baustellenwagen') { // rot-weiße Streifen, Dachträger mit Leiter
-    const w = (z1 - z0) / 8;
-    for (const sx of [-1, 1]) for (let k = 0; k < 8; k++) L.onSide(k % 2 ? WHITE : RED, sx, z0 + k * w, z0 + (k + 1) * w, t - 0.02, t + 0.14, 0.008);
-    chevrons(L, 0.03, hw - 0.26, 0.6, t - 0.05, WHITE, RED, 3);
-    for (const z of [0.6, -0.6, -1.8]) L.on(TRIM).box(W * 0.78, 0.04, 0.05, 0, R + 0.1, z);
-    for (const x of [0.1, 0.5]) L.on(ALU).box(0.05, 0.07, 3.1, x, R + 0.16, -0.6);
-    for (let k = 0; k < 8; k++) L.on(ALU).box(0.4, 0.03, 0.04, 0.3, R + 0.16, -2 + k * 0.4);
-  }
-  return {
-    parts: L.parts(), brake: brake.geo(0), blink: blink.map((s) => s.geo(0)),
-    plates: [{ y: 0.58, z: L.zFront(0, 0.58) + 0.03, rear: false }, { y: 0.45, z: zR - 0.115, rear: true }],
-    seat: seatAt, door: { z: zF - 0.98, len: zF - 0.94 - v.cR, y0: 0.54, y1: v.belt },
-  };
-});
-
-/** Rettungswagen: Warnmuster rundum, Stern des Lebens, Milchglasfenster, Heckblaulicht. */
-function ambulanceMarks(L: Loft, sh: ReturnType<typeof vanShape>, hw: number, zR: number, z0: number, z1: number) {
-  const { top: t, roof: R } = sh, n = 8, w = (z1 - z0) / n;
-  for (const sx of [-1, 1]) {
-    for (let k = 0; k < n; k++) for (const r of [0, 1]) L.onSide((k + r) % 2 ? RED : NEON, sx, z0 + k * w, z0 + (k + 1) * w, t - 0.14 + r * 0.14, t + r * 0.14, 0.012);
-    L.onSide(RED, sx, z1 + 0.04, sh.zCab + 1.25, t - 0.1, t + 0.02, 0.006);
-    L.onSide(0xc4d2da, sx, z1 - 1.1, z1 - 0.3, t + 0.36, R - 0.26, 0.012); // Milchglas
-    const cz = z0 + 0.75, cy = (t + R) / 2 + 0.1, x = sx * (L.half(cy) + 0.02), d = 0.25;
-    for (let k = 0; k < 3; k++) { const a = (k / 3) * Math.PI; L.on(0x1b4fa8).strut([x, cy - Math.cos(a) * d, cz - Math.sin(a) * d], [x, cy + Math.cos(a) * d, cz + Math.sin(a) * d], 0.13, 0.012); }
-    L.on(BLUE).add(new RoundedBoxGeometry(0.3, 0.12, 0.14, 1, 0.04).translate(sx * (hw - 0.34), R + 0.03, zR + 0.16));
-  }
-  chevrons(L, 0.03, hw - 0.26, 0.6, t + 0.12, NEON, RED, 3);
+/** Kastenwagen, Rettungswagen und Wohnmobil aus Blender (`scripts/blender/nutzfahrzeuge.py`); unbekannte Namen bekommen das Grundmodell ihrer Bauart. */
+export function vanGeometries(spec: VehicleSpec) {
+  const plain = spec.style === 'ambulance' ? 'Krankenwagen' : spec.style === 'camper' ? 'Wohnmobil' : 'Lieferwagen';
+  return (carModel(spec.name) ?? carModel(plain)) as ServiceGeometries;
 }
 
 // ---------------------------------------------------------------- Bus
@@ -313,48 +230,6 @@ export function busSeats(spec: VehicleSpec): [1 | -1, number][] {
   for (const sx of [-1, 1] as const) for (let z = -spec.length * 0.38; z <= spec.length * 0.3; z += 1.05) if (sx > 0 || !doors.some((d) => Math.abs(z - d.z) < d.w / 2 + 0.3)) out.push([sx, z]);
   return out;
 }
-
-// ---------------------------------------------------------------- Wohnmobil
-export const camperGeometries = (spec: VehicleSpec) => cached('camper', spec, () => {
-  const W = spec.width, zF = spec.length / 2 - 0.02, zR = -zF, t = 1.0, R = 2.02, zCab = zF - 2.13, T = 2.85, cw = W - 0.16, hw = W / 2;
-  const v = vanLoft(cw, zF, zCab - 0.45, 0.33, t, R, [zF - 0.9], zCab), blink = [new Skin(), new Skin()], brake = new Skin();
-  const seatAt = vanFace(v, cw, zF, t, R, zCab, blink), bF = zCab - 0.02, BAND = 0x2f5f9a;
-  const round = (y: number) => curve([[T - 0.14, 0], [T - 0.04, 0.04], [T, 0.14]], y);
-  const B = new Loft({ // Wohnaufbau
-    W, zF: bF, zR, ys: [0.42, 0.6, T - 0.14, T - 0.04, T], cols: [], rF: 0.06, rR: 0.16, axles: [zR + 1.25], archR: 0.44, hub: 0.34, crown: 0.03,
-    inset: round, rear: round, cell: (_f, _s, _a, y) => y < 0.6 ? TRIM : 'paint',
-  });
-  // Alkoven über der Fahrerkabine
-  const aF = zF - 0.75, aR = bF - 0.3;
-  B.on('paint').add(new RoundedBoxGeometry(W * 0.98, T - R + 0.02, aF - aR, 2, 0.2).translate(0, (T + R) / 2 - 0.01, (aF + aR) / 2));
-  B.on('dark').box(W * 0.5, 0.26, 0.02, 0, (T + R) / 2, aF);
-  const window = (sx: number, z: number, w: number) => { B.onSide(SEAM, sx, z - w / 2 - 0.04, z + w / 2 + 0.04, 1.56, 2.2, 0.01); B.onSide('dark', sx, z - w / 2, z + w / 2, 1.6, 2.16, 0.016); };
-  window(1, bF - 0.95, 0.95); window(-1, bF - 0.95, 0.95); window(1, zR + 0.95, 0.8);
-  for (const sx of [-1, 1]) {
-    B.onSide(BAND, sx, zR + 0.2, bF - 0.08, 1.2, 1.38, 0.008); B.onSide(0xb9ab8c, sx, zR + 0.2, bF - 0.08, 1.1, 1.16, 0.008);
-    for (const z of [bF - 1.5, bF - 0.7]) for (const [a, b, c, d] of [[-0.3, 0.3, 0.66, 0.675], [-0.3, 0.3, 1.02, 1.035], [-0.3, -0.285, 0.66, 1.03], [0.285, 0.3, 0.66, 1.03]]) B.onSide(SEAM, sx, z + a, z + b, c, d, 0.008); // Staufachklappen
-    tailLamp(B, sx, hw - 0.34, hw - 0.14, 0.72, 1.28, brake, blink[sx > 0 ? 0 : 1]);
-  }
-  // Eingangstür rechts (-x) mit Fenster, Trittstufe und eingerollter Markise
-  const dz = zR + 0.95;
-  doorSeams(B, -1, dz - 0.34, dz + 0.34, 0.64, 2.4, 1.45); B.onSide(SEAM, -1, dz - 0.34, dz + 0.34, 2.385, 2.4, 0.007); B.onSide('dark', -1, dz - 0.2, dz + 0.2, 1.75, 2.2, 0.012);
-  B.on(TRIM).box(0.3, 0.05, 0.6, -hw + 0.05, 0.4, dz);
-  B.on(WHITE).add(new THREE.CylinderGeometry(0.07, 0.07, 2.4, 8).rotateX(Math.PI / 2).translate(-hw - 0.05, 2.6, -0.3));
-  // Heck: Fenster, Leiter, Ersatzrad; Dach: Klimagerät, Solarfeld
-  B.onRear('dark', -hw * 0.7, hw * 0.1, 1.65, 2.2, 0.012, 2);
-  for (const x of [hw * 0.45, hw * 0.72]) B.on(CHROME).strut([x, 0.9, zR - 0.08], [x, T + 0.05, zR - 0.08], 0.035, 0.035);
-  for (let k = 0; k < 7; k++) B.on(CHROME).box(hw * 0.27, 0.03, 0.03, hw * 0.585, 1.0 + k * 0.28, zR - 0.08);
-  B.on(0x1f2022).add(new THREE.CylinderGeometry(0.34, 0.34, 0.2, 14).rotateX(Math.PI / 2).translate(-hw * 0.2, 1.2, zR - 0.08));
-  B.on(CHROME).add(new THREE.CircleGeometry(0.2, 10).rotateY(Math.PI).translate(-hw * 0.2, 1.2, zR - 0.185));
-  B.on(TRIM).box(W * 0.98, 0.18, 0.12, 0, 0.5, zR - 0.03);
-  B.on(WHITE).add(new RoundedBoxGeometry(0.9, 0.22, 1.0, 1, 0.07).translate(0, T + 0.13, -0.1));
-  B.on(0x16233c).box(1.0, 0.04, 1.5, 0, T + 0.07, -1.7);
-  return {
-    parts: [...v.L.parts(), ...B.parts()], brake: brake.geo(0), blink: blink.map((s) => s.geo(0)),
-    plates: [{ y: 0.58, z: v.L.zFront(0, 0.58) + 0.03, rear: false }, { y: 0.5, z: zR - 0.11, rear: true }],
-    seat: seatAt, door: { z: zF - 0.98, len: zF - 0.94 - v.cR, y0: 0.54, y1: v.belt },
-  };
-});
 
 // ---------------------------------------------------------------- Aufbauten
 const bodies = new Map<string, Parts>();

@@ -3,6 +3,7 @@ import './world/wild';
 // Figurenmodelle: im Spiel per fetch, in den Tests direkt aus der Datei.
 import figures from './npc/figures.bin?inline';
 import cars from './vehicles/cars.bin?inline';
+import service from './vehicles/service.bin?inline';
 import trees from './world/trees.bin?inline';
 import weapons from './combat/weapons.bin?inline';
 import { setWeaponData } from './combat/weaponData';
@@ -13,4 +14,4 @@ import { setFigureData } from './npc/figureData';
 setFigureData(Uint8Array.from(atob(figures.slice(figures.indexOf(',') + 1)), (c) => c.charCodeAt(0)).buffer);
 setWeaponData(Uint8Array.from(atob(weapons.slice(weapons.indexOf(',') + 1)), (c) => c.charCodeAt(0)).buffer);
 setTreeData(Uint8Array.from(atob(trees.slice(trees.indexOf(',') + 1)), (c) => c.charCodeAt(0)).buffer);
-setCarData(Uint8Array.from(atob(cars.slice(cars.indexOf(',') + 1)), (c) => c.charCodeAt(0)).buffer);
+for (const file of [cars, service]) setCarData(Uint8Array.from(atob(file.slice(file.indexOf(',') + 1)), (c) => c.charCodeAt(0)).buffer);

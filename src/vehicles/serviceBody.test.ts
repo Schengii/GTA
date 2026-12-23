@@ -3,14 +3,14 @@ import * as THREE from 'three';
 import type { PartMat } from './carBody';
 import { occupants, type DetailCar } from './carDetail';
 import { militaryGeometry } from './militaryModel';
-import { armorParts, basketParts, busGeometries, busSeats, cabGeometries, camperGeometries, craneParts, ladderParts, tankParts, tarpParts, turntableParts, vanGeometries, type ServiceGeometries } from './serviceBody';
+import { armorParts, basketParts, busGeometries, busSeats, cabGeometries, craneParts, ladderParts, tankParts, tarpParts, turntableParts, vanGeometries, type ServiceGeometries } from './serviceBody';
 import { VEHICLE_SPECS, Vehicle, type VehicleSpec } from './vehicle';
 
 const S = VEHICLE_SPECS as Record<string, VehicleSpec>, ME = { shirt: 1, skin: 2, hair: 3 };
 const ARMORED: VehicleSpec = { ...S.suv, name: 'Gepanzerter SUV', style: 'armored', length: 5, width: 2.1, bodyH: 0.85 };
 /** Aufbau, Erzeuger, Obergrenze der Dreiecke ohne Räder und Aufbauten. */
 const BODIES: [string, (s: VehicleSpec) => ServiceGeometries, number][] = [
-  ['van', vanGeometries, 2800], ['ambulance', vanGeometries, 4000], ['camper', camperGeometries, 3600],
+  ['van', vanGeometries, 12500], ['ambulance', vanGeometries, 14000], ['camper', vanGeometries, 17000],
   ['truck', cabGeometries, 2600], ['garbage', cabGeometries, 2600], ['firetruck', cabGeometries, 3200], ['flatbed', cabGeometries, 2600],
   ['bus', busGeometries, 4400], ['coach', busGeometries, 4700], ['shuttle', busGeometries, 4000],
 ];
@@ -45,6 +45,17 @@ describe('Nutzfahrzeuge (serviceBody)', () => {
     if (s.kind === 'bus') return; // Busse haben eigene Türflügel (`busShape().doors`)
     expect(g.door.len).toBeGreaterThan(0.4);
     expect(g.door.y1).toBeGreaterThan(g.door.y0);
+  });
+  it('Varianten bestehen aus dem Lieferwagen und eigenen Teilen; unbekannte Namen bekommen das Grundmodell', () => {
+    const van = vanGeometries(S.van);
+    for (const name of ['Geldtransporter', 'Schmucktransporter', 'Baustellenwagen']) {
+      const g = vanGeometries({ ...S.van, name });
+      expect(g.parts.slice(0, van.parts.length), name).toEqual(van.parts);
+      expect(g.parts.length, name).toBeGreaterThan(van.parts.length);
+      expect(g.seat).toBe(van.seat);
+      measure(g.parts, name);
+    }
+    expect(vanGeometries({ ...S.van, name: 'Unbekannt' })).toBe(van);
   });
   it('gleiche Spezifikation teilt die Geometrie, auch bei anderer Farbe', () => {
     expect(vanGeometries({ ...S.van, color: 0x123456 })).toBe(vanGeometries(S.van));

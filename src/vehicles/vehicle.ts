@@ -30,7 +30,7 @@ import { militaryGeometry } from './militaryModel';
 import { riderMeshes } from './riderModel';
 import { BUMP_HEIGHT, BUMP_TIME, KNOCK_DRAG, KNOCK_SPEED, makeDowned, stepDowned, type Downed } from './bikeFall';
 import { busShape, roundedBoxGeo, tankGeo, truckDeflector } from './heavyBody';
-import { busGeometries, busSeats, cabGeometries, cabShape, camperGeometries, armorParts, basketParts, craneParts, fireBodyParts, ladderParts, tankParts, tarpParts, turntableParts, vanGeometries, type ServiceGeometries } from './serviceBody';
+import { busGeometries, busSeats, cabGeometries, cabShape, armorParts, basketParts, craneParts, fireBodyParts, ladderParts, tankParts, tarpParts, turntableParts, vanGeometries, type ServiceGeometries } from './serviceBody';
 
 export interface VehicleSpec {
   name: string;
@@ -740,9 +740,9 @@ export class Vehicle {
     this.group.add(box(0.5, 0.12, 0.28, displayMat, 0, cabT + 0.08, cabZ, false)); // Rundumlicht
   }
 
-  /** Kastenwagen und Wohnmobil (`vanGeometries`, `camperGeometries`); der Rettungswagen bekommt den Blaulichtbalken. */
+  /** Kastenwagen und Wohnmobil (`vanGeometries`); der Rettungswagen bekommt den Blaulichtbalken. */
   private buildVan(spec: VehicleSpec, bodyMat: THREE.MeshPhongMaterial) {
-    const { length: L, width: W } = spec, camper = spec.style === 'camper', g = camper ? camperGeometries(spec) : vanGeometries(spec);
+    const { length: L, width: W } = spec, camper = spec.style === 'camper', g = vanGeometries(spec);
     this.mountBody(g, bodyMat);
     this.addHiddenDoor(g.door, bodyMat);
     this.group.add(box(W * 0.8, 0.06, L * 0.86, blackMat, 0, 0.3, 0, false)); // Unterboden

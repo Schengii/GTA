@@ -1,15 +1,17 @@
 import * as THREE from 'three';
 import url from './cars.bin?url';
+import serviceUrl from './service.bin?url';
 import type { CarGeometries, PartMat } from './carBody';
 
 /**
- * In Blender modellierte Karosserien (`scripts/blender/autos.py`). Die Datei wird einmal beim Start geholt
+ * In Blender modellierte Karosserien (`scripts/blender/autos.py`, Nutzfahrzeuge `nutzfahrzeuge.py`). Die Dateien werden einmal beim Start geholt
  * (`carsLoad.ts`), erst danach lassen sich diese Modelle bauen; alle anderen kommen aus `carBody.ts`.
  * Aufbau: Länge (u32), JSON {Modell: {plates, seat, parts: [[Material, Punkte, Indizes]]}}, je Teil int16 Lage
  * (1/`scale` m, sonst 0,2 mm; Flugzeuge gröber, weil ihre Flügel weiter reichen), int8 Normale, u16 Indizes.
  */
-interface Head { scale?: number; style: string; sign: boolean; plates: [number, number][]; seat: [number, number, number, number]; parts: [string, number, number][] }
-const cars = new Map<string, CarGeometries & { style: string; sign: boolean }>();
+interface Head { scale?: number; /** Grundmodell, dessen Teile dazukommen (Varianten des Lieferwagens). */ base?: string; door?: [number, number, number, number]; style: string; sign: boolean; plates: [number, number][]; seat: [number, number, number, number]; parts: [string, number, number][] }
+type Model = CarGeometries & { style: string; sign: boolean; /** Fahrertür: Scharnier z, Länge, Unter- und Oberkante (nur Nutzfahrzeuge). */ door?: { z: number; len: number; y0: number; y1: number } };
+const cars = new Map<string, Model>();
 
 export function setCarData(buf: ArrayBuffer) {
   const len = new DataView(buf).getUint32(0, true);
@@ -32,19 +34,24 @@ export function setCarData(buf: ArrayBuffer) {
       if (mat === 'brake' || mat === 'blinkL' || mat === 'blinkR') named.set(mat, g);
       else parts.push({ g, mat: (/^\d+$/.test(mat) ? Number(mat) : mat) as PartMat });
     }
-    const [x, y, z, s] = head.seat;
+    const base = head.base ? cars.get(head.base) : undefined;
+    if (base) { cars.set(name, { ...base, style: head.style, parts: [...base.parts, ...parts] }); continue; }
+    const [x, y, z, s] = head.seat, d = head.door;
     cars.set(name, {
       style: head.style, sign: head.sign, parts, brake: named.get('brake')!, blink: [named.get('blinkL')!, named.get('blinkR')!],
       plates: head.plates.map(([py, pz], i) => ({ y: py, z: pz, rear: i === 1 })),
-      seat: { x, y, z, s },
+      seat: { x, y, z, s }, door: d && { z: d[0], len: d[1], y0: d[2], y1: d[3] },
     });
   }
 }
 
 export async function loadCars() {
-  const res = await fetch(url);
-  if (!res.ok) throw new Error(`Fahrzeugmodelle fehlen (${res.status})`);
-  setCarData(await res.arrayBuffer());
+  const files = await Promise.all([url, serviceUrl].map(async (u) => {
+    const res = await fetch(u);
+    if (!res.ok) throw new Error(`Fahrzeugmodelle fehlen (${res.status})`);
+    return res.arrayBuffer();
+  }));
+  files.forEach(setCarData);
 }
 
 /** Fertiges Modell (geteilt, nie verändern) oder `undefined`, wenn es noch keines gibt. */
