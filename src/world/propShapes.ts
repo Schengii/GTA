@@ -2,7 +2,7 @@ import * as THREE from 'three';
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 import { RoundedBoxGeometry } from 'three/examples/jsm/geometries/RoundedBoxGeometry.js';
 import type { PropShape } from './city';
-import { PALM_TOP } from './propDims';
+import { carModel } from '../vehicles/carData';
 
 /**
  * Einheitsformen für Straßenmöbel: Grundfläche 1 × 1 (x, z um 0), Höhe 0..1. Die Instanzmatrix skaliert auf w, h, d,
@@ -36,85 +36,24 @@ function cone() {
   return mergeGeometries([base, c])!;
 }
 
-/** Fels: Ikosaeder mit fest verschobenen Ecken (gleiche Ecke, gleiche Verschiebung), unten abgeflacht; 20 Dreiecke. */
-function dune() {
-  const R = 4, S = 10, pos: number[] = [0.12, 1, 0], idx: number[] = [];
-  for (let j = 1; j <= R; j++) for (let i = 0; i < S; i++) { // Kamm seitlich versetzt: Luvseite flach, Leeseite steiler
-    const t = j / R, a = (i / S) * Math.PI * 2, y = (0.5 + 0.5 * Math.cos(t * Math.PI)) ** 1.15;
-    pos.push(Math.cos(a) * 0.5 * t + 0.12 * (1 - t), y, Math.sin(a) * 0.5 * t);
-  }
-  for (let i = 0; i < S; i++) {
-    idx.push(0, 1 + ((i + 1) % S), 1 + i);
-    for (let j = 0; j < R - 1; j++) { const a = 1 + j * S + i, b = 1 + j * S + ((i + 1) % S); idx.push(a, b, a + S, b, b + S, a + S); }
-  }
-  const g = new THREE.BufferGeometry();
-  g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); g.setIndex(idx); g.computeVertexNormals();
-  return flat(g);
-}
-function rock() {
-  const g = new THREE.IcosahedronGeometry(0.5, 0);
-  const p = g.attributes.position;
-  const h = (x: number, y: number, z: number, k: number) => { const s = Math.sin(x * 127.1 + y * 311.7 + z * 74.7 + k * 19.3) * 43758.5453; return s - Math.floor(s); };
-  for (let i = 0; i < p.count; i++) {
-    const x = p.getX(i), y = p.getY(i), z = p.getZ(i), f = 0.72 + 0.5 * h(x, y, z, 1);
-    p.setXYZ(i, x * f * (0.9 + 0.25 * h(x, y, z, 2)), Math.max(-0.32, y * f * 0.85), z * f);
-  }
-  g.computeBoundingBox();
-  const b = g.boundingBox!, sx = 1 / (b.max.x - b.min.x), sy = 1 / (b.max.y - b.min.y), sz = 1 / (b.max.z - b.min.z);
-  g.translate(-(b.min.x + b.max.x) / 2, -b.min.y, -(b.min.z + b.max.z) / 2).scale(sx, sy, sz); // Einheitsmaß wie die anderen Formen
-  const n = flat(g);
-  n.computeVertexNormals();
-  return n;
-}
+/**
+ * Pflanzen, Felsen, Dünen, Obst und Blumen aus Blender (`scripts/blender/natur.py`): Modellnamen je Form. Mehrere Fassungen
+ * wechseln nach der Lage des Props ab. Jede hat eine grobe Fernfassung (`<Name>-fern`).
+ */
+export type NatureShape = 'rock' | 'cactus' | 'palm' | 'fronds' | 'bush' | 'dune' | 'fruit' | 'flowers';
+export const NATURE: Record<NatureShape, readonly string[]> = {
+  rock: ['Fels-1', 'Fels-2', 'Fels-3'], cactus: ['Kaktus-1', 'Kaktus-2'], palm: ['Palme'], fronds: ['Wedel'], bush: ['Busch'], dune: ['Duene'], fruit: ['Obst'], flowers: ['Blumen'],
+};
+export const isNature = (s: PropShape | 'box'): s is NatureShape => s in NATURE;
+/** Geteilte Einheitsgeometrie (nie verändern oder freigeben). */
+export const natureGeometry = (model: string, far: boolean) => carModel(far ? `${model}-fern` : model)!.parts[0].g;
 
-/** Säulenkaktus: Stamm mit runder Kuppe und zwei angewinkelten Armen in verschiedener Höhe (54 Dreiecke). */
-function cactus() {
-  const arm = (sg: number, y: number, top: number) => [
-    flat(new THREE.CylinderGeometry(0.05, 0.05, 0.36, 3, 1, true).rotateZ(Math.PI / 2).translate(sg * 0.24, y, 0)),
-    lathe([[0.075, 0], [0.075, 0.88], [0, 1]], 4).scale(1, top - y + 0.04, 1).translate(sg * 0.42, y - 0.04, 0),
-  ];
-  return mergeGeometries([lathe([[0.115, 0], [0.115, 0.94], [0, 1]], 6), ...arm(1, 0.42, 0.8), ...arm(-1, 0.56, 0.9)])!;
-}
-
-/** Palmenstamm: leicht gebogen, unten dicker; die Spitze liegt bei x = PALM_TOP (Anteil der Breite). */
-function palm() {
-  const c = new THREE.QuadraticBezierCurve3(new THREE.Vector3(0, 0, 0), new THREE.Vector3(0, 0.55, 0), new THREE.Vector3(PALM_TOP, 1, 0));
-  const g = flat(new THREE.TubeGeometry(c, 4, 0.11, 5)), p = g.attributes.position;
-  for (let i = 0; i < p.count; i++) { const t = Math.min(1, Math.max(0, p.getY(i))), o = c.getPoint(t), k = 1.25 - 0.6 * t; p.setX(i, o.x + (p.getX(i) - o.x) * k); p.setZ(i, p.getZ(i) * k); }
-  g.computeVertexNormals();
-  return g;
-}
-
-/** Palmwedel: neun überhängende Blätter mit Mittelrippe, von beiden Seiten sichtbar; Ansatz bei y = 1. */
-function fronds() {
-  const pos: number[] = [];
-  for (let k = 0; k < 9; k++) {
-    const a = (k / 9) * Math.PI * 2 + (k % 2) * 0.2, c = Math.cos(a), s = Math.sin(a), droop = k % 2 ? 0.75 : 0.45;
-    const P = (r: number, side: number, y: number): [number, number, number] => [c * r - s * side, y, s * r + c * side];
-    const A = P(0, 0, 0.94), L = P(0.26, 0.075, 1.0), M = P(0.26, 0, 1.1), R = P(0.26, -0.075, 1.0), T = P(0.5, 0, 1.06 - droop);
-    for (const [x, y, z] of [[A, M, L], [A, R, M], [M, T, L], [M, R, T]]) pos.push(...x, ...y, ...z, ...x, ...z, ...y);
-  }
-  const g = new THREE.BufferGeometry();
-  g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
-  g.computeVertexNormals();
-  return g;
-}
-
-/** Busch: verformte Kugel, unten abgeflacht (20 Dreiecke). */
-const bush = () => { const g = lumpy(0.5, 0, 0, 0, 2.3); g.computeBoundingBox(); const b = g.boundingBox!; return g.translate(0, -b.min.y - 0.05, 0).scale(1 / (b.max.x - b.min.x), 1 / (b.max.y - b.min.y), 1 / (b.max.z - b.min.z)); };
-
-export const PROP_SHAPES: Record<PropShape, THREE.BufferGeometry> = {
+export const PROP_SHAPES: Record<Exclude<PropShape, NatureShape>, THREE.BufferGeometry> = {
   cyl: flat(new THREE.CylinderGeometry(0.5, 0.5, 1, 8).translate(0, 0.5, 0)),
   round: flat(new RoundedBoxGeometry(1, 1, 1, 1, 0.12).translate(0, 0.5, 0)),
   hydrant: hydrant(),
   cone: cone(),
   glass: flat(new THREE.BoxGeometry(1, 1, 1).translate(0, 0.5, 0)),
-  rock: rock(),
-  cactus: cactus(),
-  palm: palm(),
-  fronds: fronds(),
-  bush: bush(),
-  dune: dune(),
 };
 
 /** Glasscheiben (Wartehäuschen): leicht getönt, durchscheinend, glänzend. */
@@ -180,25 +119,3 @@ export const signalHeadGeo = (() => {
 })();
 /** Runde Linse im Einheitsmaß (Vorderseite bei z = 0,5, Unterkante y = 0). */
 export const signalLensGeo = flat(new THREE.CircleGeometry(0.5, 10).translate(0, 0.5, 0.5));
-
-/** Normalen weich setzen, statt jede Fläche hart abzusetzen (Büsche; Bäume kommen aus Blender, `treeData.ts`). */
-function softNormals(g: THREE.BufferGeometry, normal: (v: THREE.Vector3, out: THREE.Vector3) => void) {
-  const p = g.attributes.position, n = g.attributes.normal as THREE.BufferAttribute, v = new THREE.Vector3(), o = new THREE.Vector3();
-  for (let i = 0; i < p.count; i++) { normal(v.fromBufferAttribute(p, i), o); o.normalize(); n.setXYZ(i, o.x, o.y, o.z); }
-  return g;
-}
-/** Laubballen, deterministisch verrauscht. */
-function lumpy(r: number, x: number, y: number, z: number, seed: number) {
-  const g = new THREE.IcosahedronGeometry(r, 0);
-  const p = g.attributes.position as THREE.BufferAttribute, v = new THREE.Vector3();
-  for (let i = 0; i < p.count; i++) {
-    v.fromBufferAttribute(p, i);
-    const n = Math.sin(v.x * 3.1 + seed) * Math.cos(v.z * 2.7 + seed * 1.7) * Math.sin(v.y * 2.3 + seed * 0.6);
-    v.multiplyScalar(1 + n * 0.3);
-    if (v.y < -r * 0.3) v.y *= 0.7; // unten abgeflacht
-    p.setXYZ(i, v.x + x, v.y + y, v.z + z);
-  }
-  g.computeVertexNormals();
-  const c = new THREE.Vector3(x, y, z);
-  return flat(softNormals(g, (v, out) => out.copy(v).sub(c)));
-}

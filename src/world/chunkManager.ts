@@ -6,7 +6,7 @@ import * as THREE from 'three';
 import { type Crown, crownOf } from '../render/cameraClip';
 import { rampPush } from './rampSolid';
 import { BLOCK, CELL, CHUNK_SIZE, SIDEWALK_H, deckRampPush, generateChunk, wildReady, type Box, type ChunkData, type Collider, type PropShape, type Seat } from './city';
-import { PROP_SHAPES, propGlassMat, lampPostGeo, oldLampPostGeo, lampConeGeo, lampGlowGeo, signalHeadGeo, signalLensGeo, signalMastGeo } from './propShapes';
+import { NATURE, PROP_SHAPES, isNature, natureGeometry, propGlassMat, lampPostGeo, oldLampPostGeo, lampConeGeo, lampGlowGeo, signalHeadGeo, signalLensGeo, signalMastGeo } from './propShapes';
 import type { StationKind } from './civic';
 import { rayAabb, rayCylinder, type Ray } from '../combat/hitbox';
 import { makeLampConeMaterial, patchAsphaltMaterial, patchMarkingMaterial, patchPavingMaterial, patchBuildingMaterial, patchRoofBoxMaterial, patchGrassMaterial, patchSidewalkMaterial, patchTerrainMaterial, patchTreeMaterial, patchBushMaterial, patchPropMaterial, makeSpillMaterial, patchTrimMaterial, patchDoorMaterial, SPILL_REACH } from '../render/materials';
@@ -65,6 +65,8 @@ const treeMat = patchTreeMaterial(new THREE.MeshLambertMaterial({ map: treeAtlas
 const PINE_GREEN = new THREE.Color(0x46693f), LEAF_GREEN = new THREE.Color(0x628d42);
 const bushMat = patchBushMaterial(new THREE.MeshLambertMaterial());
 const propMat = patchPropMaterial(new THREE.MeshLambertMaterial());
+/** Felsen, Kakteen, Dünen, Obst und Blumen aus Blender: Vertexfarben als Faktor auf die Farbe der Instanz; Wedel von beiden Seiten. */
+const natureMat = patchPropMaterial(new THREE.MeshLambertMaterial({ vertexColors: true })), frondMat = patchPropMaterial(new THREE.MeshLambertMaterial({ vertexColors: true, side: THREE.DoubleSide }));
 /** Straßenmöbel und Felsen wirkten bei Tageslicht zu dunkel (Lambert ohne Fassaden-Shader): Instanzfarbe aufhellen. */
 const PROP_BOOST = 1.9;
 const glowMat = new THREE.MeshBasicMaterial();
@@ -167,6 +169,8 @@ const DETAIL_REACH = 230;
 export const TREE_LOD_REACH = 55;
 /** Straßenmöbel, deren größtes Maß kleiner als Abstand / dieser Wert ist, sind im Bild unter zwei Bildpunkte groß und werden nicht gezeichnet. */
 export const PROP_CULL = 400;
+/** Naturformen zeigen die feine Fassung höchstens bis zum Vielfachen ihres größten Maßes (ein Busch von 1 m bis 12 m, ein Kaktus bis rund 35 m). */
+const NEAR_SIZE = 12;
 /** Rasterweite (m), in der die Spielerposition die Baumauswahl neu anstößt. */
 const TREE_LOD_STEP = 25;
 
@@ -452,7 +456,27 @@ function buildChunk(data: ChunkData): LoadedChunk {
   pm2.userData.props = true;
   pm2.userData.slots = slots;
   for (const [shape, idx] of byShape) {
-    const m = shape === 'box' ? pm2 : instanced(PROP_SHAPES[shape], shape === 'glass' ? propGlassMat : shape === 'bush' ? bushMat : propMat, idx.length, false);
+    if (isNature(shape)) { // je Fassung ein Mesh nah und eines fern mit denselben Instanzen (wie die Bäume)
+      const kinds = NATURE[shape], mat = shape === 'bush' ? bushMat : shape === 'fronds' ? frondMat : natureMat, casts = shape === 'rock' || shape === 'cactus' || shape === 'palm' || shape === 'fronds';
+      kinds.forEach((model, n) => {
+        const own = idx.filter((pi) => Math.floor(hash01(data.props[pi].x, data.props[pi].z) * kinds.length) === n);
+        if (!own.length) return;
+        const near = instanced(natureGeometry(model, false), mat, own.length, casts), far = instanced(natureGeometry(model, true), mat, own.length);
+        own.forEach((pi, k) => {
+          const p = data.props[pi], round = shape === 'rock' || (shape === 'bush' && p.d < p.w * 1.5 && p.w < p.d * 1.5); // Hecken behalten ihre Richtung
+          const ry = p.ry ?? (round ? hash01(p.z, p.x) * Math.PI * 2 : 0);
+          mtx.compose(new THREE.Vector3(p.x, p.y, p.z), turn.setFromAxisAngle(UP, ry), new THREE.Vector3(p.w, p.h, p.d));
+          col.setHex(p.color).multiplyScalar(PROP_BOOST);
+          for (const m of [near, far]) { m.setMatrixAt(k, mtx); m.setColorAt(k, col); }
+          slots[pi] = [near, k];
+        });
+        near.userData.sizes = far.userData.sizes = Float32Array.from(own, (pi) => Math.max(data.props[pi].w, data.props[pi].h, data.props[pi].d));
+        near.userData.lod = 0; far.userData.lod = 1;
+        addDetail(near); addDetail(far);
+      });
+      continue;
+    }
+    const m = shape === 'box' ? pm2 : instanced(PROP_SHAPES[shape], shape === 'glass' ? propGlassMat : propMat, idx.length, false);
     idx.forEach((pi, k) => {
       const p = data.props[pi];
       mtx.compose(new THREE.Vector3(p.x, p.y, p.z), p.ry ? turn.setFromAxisAngle(UP, p.ry) : q, new THREE.Vector3(p.w, p.h, p.d));
@@ -515,7 +539,10 @@ export function sampleChunkMeshes(): { group: THREE.Group; dispose: () => void }
     if (wildReady()) samples.push(generateChunk(30, 0)); // Umland: Geländenetz und Felsen
     const built = samples.map(buildChunk), group = new THREE.Group();
     for (const c of built) { group.add(c.group); for (const m of c.meshes) group.add(m); }
+    const palm = instanced(natureGeometry('Wedel', false), frondMat, 1, true); // Palmen stehen nur am Strand
+    palm.setColorAt(0, new THREE.Color(1, 1, 1)); group.add(palm);
     const dispose = () => {
+      palm.dispose();
       for (const c of built) {
         c.extras.forEach((m) => m.geometry.dispose());
         c.meshes.forEach((m) => { m.dispose(); if (m.geometry.getAttribute('aRect')) m.geometry.dispose(); });
@@ -819,9 +846,13 @@ export class ChunkManager {
       if (full === undefined) continue; // jenseits der Nebelgrenze: nicht zeichnen
       for (const m of c.meshes) {
         if (m === c.lens || m.count === 0 || (!full && m.userData.detail)) continue;
-        if (m.userData.lod !== undefined) { // Baum-Detailstufe je Instanz nach Abstand zum Spieler
-          const a = m.instanceMatrix.array as Float32Array, want = m.userData.lod === 0, r2 = this.treeReach * this.treeReach, idx: number[] = [];
-          for (let i = 0; i < m.count; i++) if (((a[i * 16 + 12] - this.lastX) ** 2 + (a[i * 16 + 14] - this.lastZ) ** 2 < r2) === want) idx.push(i);
+        if (m.userData.lod !== undefined) { // Detailstufe von Bäumen und Naturformen je Instanz nach Abstand zum Spieler
+          const a = m.instanceMatrix.array as Float32Array, want = m.userData.lod === 0, r2 = this.treeReach * this.treeReach, sizes = m.userData.sizes as Float32Array | undefined, idx: number[] = [];
+          for (let i = 0; i < m.count; i++) {
+            const d2 = (a[i * 16 + 12] - this.lastX) ** 2 + (a[i * 16 + 14] - this.lastZ) ** 2;
+            const near = d2 < (sizes ? Math.min(r2, (sizes[i] * NEAR_SIZE) ** 2) : r2); // Kleines wechselt früher
+            if (near === want && (!sizes || d2 < (sizes[i] * PROP_CULL) ** 2)) idx.push(i);
+          }
           if (!idx.length) continue;
           picks.set(m, idx);
         } else if (m.userData.sizes) { // winzige Kleinteile in der Ferne auslassen

@@ -14,7 +14,7 @@ const BUDGET: Record<string, { calls: number; tris: number }> = {
   // 2026-12-19: Bahnübergänge zusammengefasst und nur im Umkreis von 190 m gebaut (vorher 11 Übergänge mit je 20 Meshes, rund 150 von 410 Draw-Calls): Stadt 240 bis 250
   stadt: { calls: 320, tris: 580_000 },
   'stadt-rand': { calls: 340, tris: 550_000 },
-  wueste: { calls: 100, tris: 125_000 },
+  wueste: { calls: 100, tris: 135_000 }, // 2026-12-23 von 125 000: gerippte Kakteen und Felsen mit Schatten im Nahbereich (gemessen 127 000 bis 132 000)
   // Flughafen und Basis mit nachgeladener Ausstattung (world/siteDecor.ts), gemessen 2026-12-03: 59 / 74k und 92 / 116k
   // (Flughafen 2026-12-13: 92k bis 96k Dreiecke, Grenze daher mit rund 20 % Reserve)
   flughafen: { calls: 100, tris: 155_000 }, // Draw-Calls schwanken hier stark (gemessen 48 bis 81, je nach nachgeladener Deko und Flugverkehr)

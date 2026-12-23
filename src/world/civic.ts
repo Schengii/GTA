@@ -499,9 +499,9 @@ export function addMarket(data: ChunkData, cx: number, cz: number, size: number,
     Y(x + 0.2, H + 0.5, z + back * 0.55, 0.9, 0.45, 0.6, 0xa98660);
     for (let q = 0; q < 4; q++) { // Ware: Körbe, Eimer, Kisten je Standart
       const wx = x - 1.35 + q * 0.9, wz = z - back * 0.1;
-      if (kind === 0) { Y(wx, H + 0.96, wz, 0.7, 0.18, 0.7, 0x8a6a3a, 'cyl'); Y(wx, H + 1.08, wz, 0.7, 0.3, 0.6, fruit[q], 'bush'); }
-      else if (kind === 1) { Y(wx, H + 0.96, wz, 0.5, 0.35, 0.5, 0x6a8fb0, 'cyl'); Y(wx, H + 1.18, wz, 0.65, 0.5, 0.6, [0xe0507a, 0xf2c200, 0xffffff, 0xb455e0][q], 'bush'); }
-      else if (kind === 2) { Y(wx, H + 0.96, wz, 0.7, 0.2, 0.6, 0x9a7a52); Y(wx, H + 1.1, wz, 0.62, 0.3, 0.52, [0xc9302c, 0x6ab04c, 0xe07a1f, 0x8a4a9a][q], 'bush'); }
+      if (kind === 0) { Y(wx, H + 0.96, wz, 0.7, 0.18, 0.7, 0x8a6a3a, 'cyl'); Y(wx, H + 1.08, wz, 0.7, 0.3, 0.6, fruit[q], 'fruit'); }
+      else if (kind === 1) { Y(wx, H + 0.96, wz, 0.5, 0.35, 0.5, 0x6a8fb0, 'cyl'); Y(wx, H + 1.18, wz, 0.65, 0.5, 0.6, [0xe0507a, 0xf2c200, 0xffffff, 0xb455e0][q], 'flowers'); }
+      else if (kind === 2) { Y(wx, H + 0.96, wz, 0.7, 0.2, 0.6, 0x9a7a52); Y(wx, H + 1.1, wz, 0.62, 0.3, 0.52, [0xc9302c, 0x6ab04c, 0xe07a1f, 0x8a4a9a][q], 'fruit'); }
       else { Y(wx, H + 0.96, wz, 0.7, 0.14, 0.5, 0xf0e4c8); Y(wx, H + 1.1, wz, 0.55, 0.2, 0.3, [0xc89a5a, 0xe0b878, 0xf2d27a, 0xb88a4a][q], 'round'); }
     }
     for (const dx of [-1.2, 0, 1.2]) data.colliders.push({ x: x + dx, z, r: 0.9, h: 2.4 });
@@ -514,7 +514,7 @@ export function addMarket(data: ChunkData, cx: number, cz: number, size: number,
   P(c, cx + size / 2 - 2, H, cz + size / 2 - 2, 0.12, 3.2, 0.12, 0x666666);
   label(c, cx, H + 3.8, cz + size / 2 - 0.2, 0, 7, 'MARKT');
   for (let k = 0; k < 4; k++) Y(cx - 8 + k * 5, H, cz + size / 2 - 2, 0.8, 0.6, 0.8, 0x9a7a52); // Kisten
-  Y(cx + 10, H + 0.35, cz + size / 2 - 2, 1.2, 0.08, 0.7, 0x74563a); Y(cx + 10, H + 0.43, cz + size / 2 - 2, 1.0, 0.3, 0.6, 0x6ab04c, 'bush'); // Karre mit Kohl
+  Y(cx + 10, H + 0.35, cz + size / 2 - 2, 1.2, 0.08, 0.7, 0x74563a); Y(cx + 10, H + 0.43, cz + size / 2 - 2, 1.0, 0.3, 0.6, 0x6ab04c, 'fruit'); // Karre mit Kohl
   for (const wx of [9.6, 10.4]) Y(cx + wx, H, cz + size / 2 - 2, 0.1, 0.35, 0.35, 0x2a2c30, 'cyl');
   Y(cx - size / 2 + 2, H, cz + size / 2 - 2, 0.5, 0.9, 0.5, 0x2f4a3a, 'cyl');
   data.colliders.push({ x: cx - size / 2 + 2, z: cz + size / 2 - 2, r: 0.28, h: 0.9 });
@@ -787,7 +787,7 @@ export function addRoundabout(data: ChunkData, x: number, z: number, _rnd: () =>
   cyl(4.9, 0.17, 0.02, 0x5f9a4a); // Rasen
   data.trees.push({ x, z, s: 0.9, kind: 1 });
   const flowers = [0xe0507a, 0xf2c200, 0xffffff, 0xb455e0, 0xff8a2a, 0xe0507a];
-  flowers.forEach((col, k) => { const a = k * Math.PI / 3 + 0.3; data.props.push({ x: x + Math.cos(a) * 1.7, y: 0.1, z: z + Math.sin(a) * 1.7, w: 0.75, h: 0.5, d: 0.7, color: col, shape: 'bush' }); });
+  flowers.forEach((col, k) => { const a = k * Math.PI / 3 + 0.3; data.props.push({ x: x + Math.cos(a) * 1.7, y: 0.1, z: z + Math.sin(a) * 1.7, w: 0.75, h: 0.5, d: 0.7, color: col, shape: 'flowers' }); });
 }
 
 /**
