@@ -6,6 +6,7 @@
  * Rein bis auf den Marker (Three.js); `main.ts` liefert alles Weitere über `HeistEnv`.
  */
 import * as THREE from 'three';
+import { HEIST_CONTACT } from './missions';
 import type { Chapter, Pt, StoryRunner } from './story';
 
 /**
@@ -45,7 +46,7 @@ export const HEIST_BASE = 40_000;
 export const HEIST_STEP = 0.15;
 /** Abklingzeit in Spielsekunden (zwei Spieltage zu 600 s). */
 export const HEIST_COOLDOWN = 1200;
-export const HEIST_CONTACT = { ci: 1, cj: -2 } as const;
+export { HEIST_CONTACT };
 export const HEIST_HIDEOUT = { ci: -3, cj: 3 } as const;
 export const HEIST_TAG = 'heist-car';
 /** Story-Hitze (wird in storyExec mit 3 multipliziert): 9 → 4 Sterne, 13 → 5 Sterne. */

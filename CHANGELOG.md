@@ -1,6 +1,7 @@
 # Changelog
 
 ## [Unreleased]
+- Behoben: Ein zufälliger Auftrag konnte genau auf dem Treffpunkt für den Bankraub liegen, startete dort von selbst und sperrte die Planung.
 - Behoben: Beim Abschleppen drehte sich das Wrack manchmal ruckartig; es schwenkt jetzt mit begrenztem Tempo nach. Stößt der Abschleppwagen mit einem Auto zusammen, ragt das Wrack nicht mehr kurz in ihn hinein. Auf Brückenrampen liegt es schräg in der Steigung.
 - Leistung: Figuren werfen ihren Schatten immer aus der groben Fassung (spart in der Stadt rund 20 000 Dreiecke, ohne sichtbaren Unterschied).
 - Überführungen in Blender ausgestattet (`scripts/blender/bruecke.py` → `src/world/bridge.bin`, 3 Modelle): Geländer mit Füllstäben und Fußplatten, Schalungsfugen und Ankerlöcher in den Wänden, Fahrbahnübergang aus Kammblechen, Lager, Querträger und Leitungen unter der Platte, Wartungstür und Graffiti, Pfeiler mit Trichterkopf und Warnband, Laternen mit gebogenem Ausleger.
