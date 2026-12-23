@@ -1,6 +1,7 @@
 # Changelog
 
 ## [Unreleased]
+- Weniger Dreiecke in der Ferne: Straßenmöbel, das kleiner als rund zwei Bildpunkte wäre, wird nicht gezeichnet (`PROP_CULL`), Bäume wechseln je nach Grafikstufe ab 30, 42 oder 55 m in die Fernstufe.
 - Alle zwölf Waffen neu in Blender modelliert (`scripts/blender/waffen.py` → `src/combat/weapons.bin`): gefaste Kanten mit Abrieb, Auswurffenster, Kühlschlitze, Schienen, Zielfernrohre, geschwungene Schäfte, Trommel mit Kammern, Patronengurt; Stahl glänzt matt. Griffe, Längen und Haltungen bleiben. Rund 1.500 bis 5.200 Dreiecke je Waffe.
 - Bäume neu in Blender modelliert (`scripts/blender/baeume.py` → `src/world/trees.bin`, `trees.webp`): Tanne, runde Laubkrone (Linde, Ahorn, Zierkirsche), hängende Birke und Säulenhainbuche mit eigenem Astwerk, Zweigen aus einzelnen Blättern und Nadeln, Borke und weißer Birkenrinde. Nah rund 570 statt 120 bis 240 Dreiecke je Baum, fern 14 statt 20 bis 28 (gekreuzte Bilder der Krone). Schatten zeigen jetzt das Laub.
 - Alle Pkw (Limousine, Taxi, Streifenwagen, Kleinwagen, Kombi, Geländewagen, Sportwagen, Muscle Car, Cabrio, Pickup, Stretchlimousine, Leichenwagen) und das Pkw-Rad, dazu Motorrad, Roller, Zweiradrad, Motorboot, die zivilen Flugzeuge (Schulter-, Tief-, Doppeldecker, Ultraleicht, Jet) und der Hubschrauber sowie Reh, Kojote, Möwe und Kampfpanzer neu in Blender modelliert (`scripts/blender/autos.py` → `src/vehicles/cars.bin`): runde Karosserie, neue Säulen, Spiegel, Leuchten, Sitze und Felgen. Scheiben aller Pkw dichter. Rund 9.000 statt unter 4.600 Dreiecke je Karosserie.

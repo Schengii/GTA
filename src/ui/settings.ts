@@ -8,9 +8,9 @@ export const QUALITY_NAMES = ['niedrig', 'mittel', 'hoch'] as const;
 /** Was eine Grafikstufe einstellt: Obergrenze der Pixeldichte, Auflösungsfaktor (unter 1 wird hochskaliert), Schattenkarte und Sichtweite (Faktor auf Nebel, Kamera-Fernebene und Himmelskuppel; ferne Chunks fallen dadurch aus dem Sichttest). */
 export interface QualityProfile { pixelRatioCap: number; renderScale: number; shadowMap: number; view: number; /** Bäume näher als diese Entfernung (m) mit voller Form, weiter weg Fernstufe */ treeReach: number }
 export const QUALITY: Record<Quality, QualityProfile> = {
-  0: { pixelRatioCap: 1, renderScale: 0.75, shadowMap: 1024, view: 0.7, treeReach: 35 },
-  1: { pixelRatioCap: 1.25, renderScale: 1, shadowMap: 1536, view: 0.85, treeReach: 55 },
-  2: { pixelRatioCap: 2, renderScale: 1, shadowMap: 2048, view: 1, treeReach: 75 },
+  0: { pixelRatioCap: 1, renderScale: 0.75, shadowMap: 1024, view: 0.7, treeReach: 30 },
+  1: { pixelRatioCap: 1.25, renderScale: 1, shadowMap: 1536, view: 0.85, treeReach: 42 },
+  2: { pixelRatioCap: 2, renderScale: 1, shadowMap: 2048, view: 1, treeReach: 55 },
 };
 /** Pixeldichte für den Renderer bei gegebener Gerätedichte. */
 export const pixelRatioFor = (q: Quality, devicePixelRatio: number) => Math.min(devicePixelRatio, QUALITY[q].pixelRatioCap) * QUALITY[q].renderScale;

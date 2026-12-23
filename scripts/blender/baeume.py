@@ -445,7 +445,7 @@ def far_tree(form, near, birch):
         for sx, y in ((-1, y0), (1, y0), (1, y1), (-1, y1)):
             p = d * sx * half + Vector((0, y, 0))
             tx = uv(form, 0.5 + sx * half / span, (y - FAR_Y0) / span, 0)
-            q.append(t.vert(p, d * sx * 0.8 + Vector((0, 0.9 if y > mid else 0.15, 0)), tx, 1.0, 1))
+            q.append(t.vert(p, d * sx * 0.8 + Vector((0, 0.9 if y > mid else 0.15, 0)), tx, 0.88, 1))
         t.tri += [(q[0], q[1], q[2]), (q[0], q[2], q[3])]
     return t
 

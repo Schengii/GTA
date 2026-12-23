@@ -164,7 +164,9 @@ const VISIBLE_REACH = 380;
 /** Kleinteile (Laternen, Schilder, Bäume, Möbel, Markierungen) nur in Chunks, deren nächste Kante näher als das liegt. */
 const DETAIL_REACH = 230;
 /** Bäume weiter als das vom Spieler zeichnen die vereinfachte Fernstufe (`userData.lod` 1 statt 0); Auswahl je Baum in `rebuildMerged`. */
-export const TREE_LOD_REACH = 75;
+export const TREE_LOD_REACH = 55;
+/** Straßenmöbel, deren größtes Maß kleiner als Abstand / dieser Wert ist, sind im Bild unter zwei Bildpunkte groß und werden nicht gezeichnet. */
+export const PROP_CULL = 400;
 /** Rasterweite (m), in der die Spielerposition die Baumauswahl neu anstößt. */
 const TREE_LOD_STEP = 25;
 
@@ -458,6 +460,7 @@ function buildChunk(data: ChunkData): LoadedChunk {
       m.setColorAt(k, col.setHex(p.color).multiplyScalar(shape === 'glass' ? 1 : PROP_BOOST));
       slots[pi] = [m, k];
     });
+    if (shape !== 'glass') m.userData.sizes = Float32Array.from(idx, (pi) => Math.max(data.props[pi].w, data.props[pi].h, data.props[pi].d)); // für `PROP_CULL`
     addDetail(m);
   }
 
@@ -821,6 +824,11 @@ export class ChunkManager {
           for (let i = 0; i < m.count; i++) if (((a[i * 16 + 12] - this.lastX) ** 2 + (a[i * 16 + 14] - this.lastZ) ** 2 < r2) === want) idx.push(i);
           if (!idx.length) continue;
           picks.set(m, idx);
+        } else if (m.userData.sizes) { // winzige Kleinteile in der Ferne auslassen
+          const a = m.instanceMatrix.array as Float32Array, sizes = m.userData.sizes as Float32Array, idx: number[] = [];
+          for (let i = 0; i < m.count; i++) if ((a[i * 16 + 12] - this.lastX) ** 2 + (a[i * 16 + 14] - this.lastZ) ** 2 < (sizes[i] * PROP_CULL) ** 2) idx.push(i);
+          if (!idx.length) continue;
+          if (idx.length < m.count) picks.set(m, idx);
         }
         const key = (m.geometry.getAttribute('aRect') ? 'label' : m.geometry.uuid) + '|' + (m.material as THREE.Material).uuid + '|' + (m.userData.casts ? 1 : 0);
         const l = groups.get(key);
