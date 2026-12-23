@@ -934,7 +934,7 @@ function updateSiteDecor(px: number, pz: number, dt: number) {
   if (siteDecor) { siteDecor.update(px, pz, dt, traffic.night); return; }
   if (siteDecorLoading || !SITE_CENTERS.some((c) => Math.hypot(px - c.x, pz - c.z) < SITE_REACH + 150)) return;
   siteDecorLoading = true;
-  void import('./world/siteDecor').then((m) => { siteDecor = new m.SiteDecor(scene); }).catch(() => { siteDecorLoading = false; });
+  void import('./world/siteDecor').then(async (m) => { await m.loadApron(); siteDecor = new m.SiteDecor(scene); }).catch(() => { siteDecorLoading = false; });
 }
 const stunts = new StuntTracker(0, (id) => ramps()[id]?.goal ?? 24);
 function updateStunts(dt: number) {
