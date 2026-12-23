@@ -1,3 +1,5 @@
+import { special, type Owned, type Special } from './specials';
+import { markLot, turnLot } from './turnLot';
 import { addCrown } from './crowns';
 import { carveRail, clearRailTrees, railGround } from './rail';
 import { carveHub, clearHubBenches } from './hub';
@@ -19,7 +21,7 @@ import type { Label } from '../render/labels';
 import { isCityChunk, roadDistance, terrainSurface } from './terrain';
 import { RAMP_H, rampAt } from './ramps';
 import { overpassAxis, overpassHeight, overpassCenter } from './overpass';
-import { clearRamps, wedgePush } from './rampSolid';
+import { clearRamps, rampPush, wedgePush } from './rampSolid';
 import type { StationKind } from './civic';
 import { addFbiHq } from './fbiHq';
 import { CORNER_APPROACH, cornerSign, addScrapyard, addJewelry, addHotel, addEmergencyStation, addBank, addFuelStation, addGardenHouse, addHospital, addKindergarten, addChurch, addLibrary, addCafe, addGym, addMarket, addOfficePark, addPrison, addRealtor, addOverpass, addRoundabout, addSchool } from './civic';
@@ -29,11 +31,14 @@ import { FLOOR_HEIGHT, PROPERTIES, PROPERTY_IDS, PROPERTY_SIZE, propertyFloors, 
 import { BLOCK, ROAD, CELL, CHUNK_CELLS, CHUNK_SIZE, DOOR_GLASS } from './dims';
 import { separateTops } from './topSeams';
 import type { StreetModel } from './propShapes';
+import { MANSARD_H, houseSeed, houseStyle } from './houseLook';
 export { BLOCK, ROAD, CELL, CHUNK_CELLS, CHUNK_SIZE };
 export const SIDEWALK_H = 0.25;
+/** Unterkante gewöhnlicher Häuser mit Ladenzeile: daran erkennt der Wand-Shader sie. */
+export const SHOP_ROW_Y = SIDEWALK_H + 0.004;
 
 /** y = Unterkante (fehlt in der Stadt: Gehwegniveau). */
-export interface Box { x: number; z: number; w: number; d: number; h: number; color: number; y?: number; /** Gewöhnliches Haus: Ladenzeile mit Namen und Auslagen im Erdgeschoss (Sonderbauten nicht) */ row?: boolean }
+export interface Box extends Owned { x: number; z: number; w: number; d: number; h: number; color: number; y?: number; /** Gewöhnliches Haus: Ladenzeile mit Namen und Auslagen im Erdgeschoss (Sonderbauten nicht) */ row?: boolean }
 /**
  * Grundstück, dessen Einzelteile `world/lotScene.ts` (nachgeladen) zeichnet: Baustelle, Schrottplatz, offener Parkplatz oder ein
  * kleiner Platz, wo eine Fußgängerbrücke ein Haus verdrängt hat. Boden, Hindernisse und Schilder stehen weiter in den Chunk-Daten.
@@ -54,18 +59,20 @@ export interface ChunkData {
   dashes: { x: number; z: number; alongX: boolean }[];
   /** Feine Straßenmöbel-Modelle für den Nahbereich (siehe `Furniture`). */
   furniture?: Furniture[];
+  /** Sondergebäude mit Modell aus Blender (`specials.ts`); ihre einfachen Teile verweisen darauf (`sp`). */
+  specials: Special[];
   /** Dachaufbauten (Klimaanlagen, Treppenhäuser); y = Unterkante. */
-  roofs: { x: number; z: number; w: number; d: number; h: number; y: number }[];
+  roofs: { sp?: Special; x: number; z: number; w: number; d: number; h: number; y: number }[];
   /** Zebrastreifen-Balken; alongX = Balken ist 3 m lang in z-Richtung, schmal in x. */
   crosswalks: { x: number; z: number; alongX: boolean }[];
   /** Markisen über Schaufenstern. */
   awnings: { x: number; z: number; w: number; d: number; y: number; color: number }[];
   /** Sockel und Gesimse (reine Optik, kein Fensterraster). */
-  trims: { x: number; z: number; w: number; d: number; y: number; h: number; color: number }[];
+  trims: { sp?: Special; x: number; z: number; w: number; d: number; y: number; h: number; color: number }[];
   /** Satteldächer; rot 0 = First entlang z, rot 1 = First entlang x. */
-  gables: { x: number; z: number; w: number; d: number; y: number; h: number; rot: 0 | 1; color: number }[];
+  gables: { sp?: Special; x: number; z: number; w: number; d: number; y: number; h: number; rot: 0 | 1; color: number; /** Mansarddach: steile Seiten, oben flach (`rot` ohne Bedeutung) */ mansard?: boolean }[];
   /** Antennenmasten mit Warnleuchte auf Hochhäusern; y = Dachkante. */
-  antennas: { x: number; z: number; y: number; h: number }[];
+  antennas: { sp?: Special; x: number; z: number; y: number; h: number }[];
   /** Ladeneingänge: Türpunkt auf dem Gehweg, Fassadennormale (nx,nz), Art des Ladens. */
   /** Polizeiwachen (Karte): big = Hauptwache. */
   /** Geldautomaten (Standplatz davor, Blickrichtung nx, nz). */
@@ -76,8 +83,8 @@ export interface ChunkData {
   stalls?: { x: number; z: number }[];
   /** Sitzplätze auf Bänken (Hüftpunkt, Blickrichtung rotation.y); Passanten setzen sich beim Halt hin. */
   seats?: Seat[];
-  stations?: { x: number; z: number; big: boolean; /** Markierte Stellplätze der Wache (Fahrzeugmitte, Fahrtrichtung: Nase zum Gebäude). */ bays?: { x: number; z: number; heading: number }[]; kind?: StationKind }[];
-  shops: { x: number; z: number; nx: number; nz: number; kind: 'kiosk' | 'hotel' | 'jewelry' | 'house' | 'office' | 'school' | 'kinder' | 'church' | 'library' | 'cafe' | 'gym' | 'bank' | 'food' | 'gun' | 'garage' | 'dealer' | 'home' | 'hospital' | 'prison' | 'police' | 'military' | 'airport' | 'realtor' | 'tower' | 'hangar' | 'barracks' | 'armory' | 'infirmary' | 'fire' | 'rescue' | 'station' | 'fbi'; /** Immobilien-Schlüssel (kind 'home') */ prop?: string; /** Werkstatt mit Autoankauf */ buys?: boolean }[];
+  stations?: { x: number; z: number; big: boolean; /** Markierte Stellplätze der Wache (Fahrzeugmitte, Fahrtrichtung: Nase zum Gebäude). */ bays?: { x: number; z: number; heading: number }[]; kind?: StationKind; /** Eingang nach -z statt +z (`turnLot`) */ turned?: boolean }[];
+  shops: { sp?: Special; x: number; z: number; nx: number; nz: number; kind: 'kiosk' | 'hotel' | 'jewelry' | 'house' | 'office' | 'school' | 'kinder' | 'church' | 'library' | 'cafe' | 'gym' | 'bank' | 'food' | 'gun' | 'garage' | 'dealer' | 'home' | 'hospital' | 'prison' | 'police' | 'military' | 'airport' | 'realtor' | 'tower' | 'hangar' | 'barracks' | 'armory' | 'infirmary' | 'fire' | 'rescue' | 'station' | 'fbi'; /** Immobilien-Schlüssel (kind 'home') */ prop?: string; /** Werkstatt mit Autoankauf */ buys?: boolean }[];
   /** Parkplätze für abgestellte, unbenutzte Autos (Kennung, Ausrichtung, Zufallswert für Modell und Farbe). */
   parking: { x: number; z: number; heading: number; id: string; seed: number; y?: number; /** längstes Fahrzeug, das hier passt (Parkhaus) */ len?: number; /** festes Modell (Einsatzfahrzeug an der Wache) statt Alltagsauto */ model?: 'ambulance' | 'firetruck' | 'taxi' | 'bus' | 'coach' | 'shuttle' }[];
   /** Ampelmasten: Position und Fahrtrichtung (dx,dz), für die der Mast gilt. */
@@ -109,7 +116,7 @@ export interface Collider { x: number; z: number; r: number; h: number; y?: numb
 export type PropShape = 'cyl' | 'round' | 'hydrant' | 'cone' | 'glass' | 'rock' | 'cactus' | 'palm' | 'fronds' | 'bush' | 'dune' | 'fruit' | 'flowers';
 /** Feines Modell aus Blender für ein Möbel: ersetzt im Nahbereich die Teile `br` [von, bis) der Props, in der Ferne bleiben diese. Vorderseite bei `ry` = 0 nach +z. */
 export interface Furniture { model: StreetModel; x: number; y: number; z: number; ry: number; /** Maßstab */ s?: number; br: [number, number] }
-export interface Prop { x: number; y: number; z: number; w: number; h: number; d: number; color: number; shape?: PropShape; /** Drehung um die Hochachse (nur Pflanzen) */ ry?: number }
+export interface Prop extends Owned { x: number; y: number; z: number; w: number; h: number; d: number; color: number; shape?: PropShape; /** Drehung um die Hochachse (nur Pflanzen) */ ry?: number }
 
 /** Drehung, mit der die Vorderseite eines Modells von der Blockkante zur Straße zeigt (`inward` = Richtung ins Blockinnere quer zur Kante). */
 export const faceStreet = (alongX: boolean, inward: number) => (alongX ? (inward < 0 ? 0 : Math.PI) : -inward * Math.PI / 2);
@@ -138,6 +145,7 @@ const darken = (c: number, f: number) => (Math.round(((c >> 16) & 255) * f) << 1
 /** Glasfassaden der Wahrzeichen-Hochhäuser im Zentrum. */
 const GLASS_COLORS = [0x71899a, 0x56697a, 0x7f9694, 0x8a7562, 0x69748a, 0x93a1aa];
 const GABLE_COLORS = [0x9b4a34, 0x7a3b2b, 0x4f5660, 0x6b5a4a, 0x8a5a3c];
+const MANSARD_COLORS = [0x565c64, 0x4b5058, 0x7a4030, 0x5f6e68];
 const AWNING_COLORS = [0xc03a2b, 0x2b6cb0, 0x2f855a, 0xd69e2e, 0x6b46c1, 0xdd6b20];
 /** Bezirksstil: Höhenfaktor, zusätzliche Parkwahrscheinlichkeit, Farbpalette (8 Farben). */
 const DISTRICT_STYLE: Record<District, { h: number; park: number; palette: number[] }> = {
@@ -232,7 +240,9 @@ function density(i: number, j: number): number {
 }
 
 type Snapshot = Record<string, number>;
-const LOT_LISTS = ['buildings', 'towers', 'trims', 'gables', 'antennas', 'shops', 'roofs', 'awnings', 'labels', 'sites'] as const;
+/** Sondergebäude mit Eingang nach +z; auf der nördlichen Blockhälfte dreht sie `turnLot` zur Straße. */
+const SOUTH_DOOR: ReadonlySet<string> = new Set(['garden', 'school', 'kinder', 'church', 'library', 'cafe', 'gym', 'fuel']);
+const LOT_LISTS = ['specials', 'buildings', 'towers', 'trims', 'gables', 'antennas', 'shops', 'roofs', 'awnings', 'labels', 'sites'] as const;
 /** Merkt die Längen der Listen, damit ein Grundstück nachträglich geleert werden kann (Baustelle). */
 function snapshot(data: ChunkData): Snapshot {
   const s: Snapshot = {};
@@ -243,19 +253,26 @@ function restore(data: ChunkData, s: Snapshot) {
   for (const k of LOT_LISTS) (data[k] as unknown[]).length = s[k];
 }
 
-/** Immobilie des Spielers: schlichtes Gebäude mit Eingang an der Ostseite (Innenraum siehe interior.ts). */
+/** Bauart der Immobilien (`IMMO` in scripts/blender/sonderbau.py). */
+const PROPERTY_LOOK: Record<string, string> = { home: 'garage', penthouse: 'modern', loft: 'loft', villa: 'villa', studio: 'modern', apartment: 'modern', hillvilla: 'hang', manor: 'villa' };
+/** Immobilie des Spielers: schlichtes Gebäude mit Eingang an der Straßenseite (Innenraum siehe interior.ts). */
 function addPropertyBuilding(data: ChunkData, id: string) {
-  const p0 = PROPERTIES[id], { cx, cz, door } = propertyPos(id), { w, d } = PROPERTY_SIZE;
+  const p0 = PROPERTIES[id], { cx, cz, door, side } = propertyPos(id), { w, d } = PROPERTY_SIZE;
   const floors = propertyFloors[id] ?? 0, p = floors ? { ...p0, h: p0.h + floors * FLOOR_HEIGHT } : p0;
+  const model = (name: string, y: number, build: () => void) => special(data, { model: name, x: cx, y: SIDEWALK_H + y, z: cz, ry: side * Math.PI / 2, color: p.color }, build);
+  model(`Immobilie-${id}`, 0, () => {
   data.buildings.push({ x: cx, z: cz, w, d, h: p.h, color: p.color });
   for (let k = 1; k <= floors; k++) data.trims.push({ x: cx, z: cz, w: w + 0.4, d: d + 0.4, y: SIDEWALK_H + p0.h + (k - 1) * FLOOR_HEIGHT - 0.2, h: 0.4, color: darken(p.color, 0.8) }); // Geschossband je Aufstockung
   data.trims.push({ x: cx, z: cz, w: w + 0.3, d: d + 0.3, y: SIDEWALK_H, h: 0.7, color: darken(p.color, 0.7) });
   data.trims.push({ x: cx, z: cz, w: w + 0.5, d: d + 0.5, y: SIDEWALK_H + p.h - 0.5, h: 0.5, color: darken(p.color, 0.7) });
+  });
+  for (let k = 0; k < floors; k++) model(`Stockwerk-${PROPERTY_LOOK[id]}`, p0.h + k * FLOOR_HEIGHT, () => {});
+  model(id === 'manor' ? 'Dach-Herrenhaus' : `Dach-${PROPERTY_LOOK[id]}`, p.h, () => {});
   // Leuchtturm-Mast in Grün: schon von Weitem als eigenes Zuhause erkennbar
   data.trims.push({ x: cx, z: cz, w: 0.9, d: 0.9, y: SIDEWALK_H + p.h, h: 16, color: 0x3ddc84 });
   data.trims.push({ x: cx, z: cz, w: 3.2, d: 3.2, y: SIDEWALK_H + p.h + 16, h: 1.2, color: 0x3ddc84 });
-  data.shops.push({ x: door.x, z: door.z, nx: 1, nz: 0, kind: 'home', prop: id });
-  data.labels.push({ x: cx + w / 2 + 0.06, y: SIDEWALK_H + Math.min(4.6, p.h - 0.95), z: cz, ry: Math.PI / 2, w: 5, h: 0.62, text: p.name.toUpperCase().slice(0, 28), style: 'poster' }); // unter der Dachkante (Kante ragt 0,25 m vor)
+  data.shops.push({ x: door.x, z: door.z, nx: side, nz: 0, kind: 'home', prop: id, sp: data.specials.at(-1) });
+  data.labels.push({ x: cx + side * (w / 2 + 0.06), y: SIDEWALK_H + Math.min(4.6, p.h - 0.95), z: cz, ry: side * Math.PI / 2, w: 5, h: 0.62, text: p.name.toUpperCase().slice(0, 28), style: 'poster' }); // unter der Dachkante (Kante ragt 0,25 m vor)
 }
 
 /** Hauptwache: ein ganzer Block. Kleine Wachen: ein Grundstück. Blau-weiß, mit Leuchtmast und Schild. */
@@ -311,10 +328,12 @@ export function civicLot(i: number, j: number, lx: number, lz: number): 'fuel' |
 }
 function addPoliceStation(data: ChunkData, cx: number, cz: number, big: boolean) {
   const w = big ? 36 : 14, d = big ? 26 : 12, h = big ? 15 : 6, H = SIDEWALK_H;
+  special(data, { model: big ? 'Polizeipraesidium' : 'Polizeiwache', x: cx, y: H, z: cz, ry: 0, color: 0xc9d3de }, () => {
   data.buildings.push({ x: cx, z: cz, w, d, h, color: 0xc9d3de });
   data.trims.push({ x: cx, z: cz, w: w + 0.3, d: d + 0.3, y: H, h: 1.1, color: 0x1b3d7a });
   data.trims.push({ x: cx, z: cz, w: w + 0.5, d: d + 0.5, y: H + h * 0.45, h: 0.9, color: 0x1b3d7a }); // blaues Band
   data.trims.push({ x: cx, z: cz, w: w + 0.6, d: d + 0.6, y: H + h - 0.6, h: 0.6, color: 0x1b3d7a });
+  });
   const my = H + h, mh = big ? 20 : 9;
   data.trims.push({ x: cx, z: cz, w: 0.7, d: 0.7, y: my, h: mh, color: 0x2a6bff });
   data.trims.push({ x: cx, z: cz, w: big ? 3.4 : 2.4, d: big ? 3.4 : 2.4, y: my + mh, h: 1.2, color: 0x2a6bff });
@@ -366,7 +385,7 @@ function addPoliceStation(data: ChunkData, cx: number, cz: number, big: boolean)
   for (let k = 0; k * 1.2 < w - 0.6; k++) {
     const sx = cx - w / 2 + 0.6 + k * 1.2;
     if (Math.abs(sx - doorX) < 1.8) continue;
-    TR(sx, H + 1.0, doorZ + 0.03, 1.2, 0.4, 0.1, k % 2 ? 0xf2f2f2 : 0x1b3d7a);
+    TR(sx, H + 1.0, doorZ + 0.03, 1.2, 0.4, 0.1, k % 2 ? 0xf2f2f2 : 0x1b3d7a); data.trims.at(-1)!.sp = data.specials.at(-1);
   }
   // Fahnenmasten rechts vom Eingang: schwarz-rot-gold, blau, weiß-blau
   const flags: number[][] = [[0x151515, 0xc8281c, 0xf2c200], [0x1b3d7a, 0x1b3d7a, 0x1b3d7a], [0xf2f2f2, 0x2a6bff, 0xf2f2f2]];
@@ -392,6 +411,9 @@ function addPoliceStation(data: ChunkData, cx: number, cz: number, big: boolean)
   }
   data.stations = data.stations ?? [];
   data.stations.push({ x: cx, z: cz, big, bays });
+  const own = data.specials.at(-1)!;
+  for (const p of data.props) if (p.y === roofY && Math.abs(p.z - cz) < d / 2 && Math.abs(p.x - cx) < w / 2 && p.shape !== 'cyl' && p.h > 0.5) p.sp = own; // Dachgeräte: im Modell enthalten
+  data.shops.at(-1)!.sp = own;
 }
 
 /** Baustelle auf einem Grundstück: Zaun mit Warnfarben, Rohbau-Stützen, Kran, Container, Leitkegel. */
@@ -457,13 +479,16 @@ function decorateShops(data: ChunkData) {
   for (const s of data.shops) {
     if (s.kind === 'kiosk' || s.kind === 'bank' || s.kind === 'home' || s.kind === 'hospital' || s.kind === 'prison' || s.kind === 'police' || s.kind === 'military' || s.kind === 'airport' || s.kind === 'realtor' || s.kind === 'tower' || s.kind === 'hangar' || s.kind === 'barracks' || s.kind === 'armory' || s.kind === 'infirmary' || s.kind === 'hotel' || s.kind === 'jewelry' || s.kind === 'house' || s.kind === 'office' || s.kind === 'school' || s.kind === 'kinder' || s.kind === 'church' || s.kind === 'library' || s.kind === 'cafe' || s.kind === 'gym' || s.kind === 'fire' || s.kind === 'rescue' || s.kind === 'station' || s.kind === 'fbi') continue; // Immobilien und Einrichtungen haben ihr eigenes Aussehen
     const look = SHOP_LOOK[s.kind];
+    const wall = data.buildings.find((b) => Math.abs(s.x - s.nx * 1.0 - b.x) < b.w / 2 + 0.1 && Math.abs(s.z - s.nz * 1.0 - b.z) < b.d / 2 + 0.1), wide = wall ? (s.nx ? wall.d : wall.w) : 0;
+    const tight = [-4, 0, 4].some((a) => rampPush(s.x + s.nx * 2 - s.nz * a, s.z + s.nz * 2 + s.nx * a, H, 0.3)); // Rampe dicht vor dem Laden: auf dem schmalen Gang steht nichts
+    const front = !wall || wide < 6 || wall.h < 4.3 ? undefined : s.sp = special(data, { model: `Ladenfront-${s.kind}`, x: s.x - s.nx, y: H, z: s.z - s.nz, ry: Math.atan2(s.nx, s.nz), sx: Math.min(1, (wide - 0.3) / 6.8), color: wall.color }, () => {}), yard = special(data, { model: `Ladenhof-${s.kind}${tight ? '-eng' : ''}`, x: s.x - s.nx, y: H, z: s.z - s.nz, ry: Math.atan2(s.nx, s.nz), color: 0xffffff }, () => {});
     const signText = s.buys ? 'Autoankauf' : look.name;
     const tx = -s.nz, tz = s.nx, alongX = s.nx !== 0;
     // a = entlang der Fassade, b = von der Tür nach außen (die Wand liegt bei b = -1)
     const at = (a: number, b: number) => ({ x: s.x + tx * a + s.nx * b, z: s.z + tz * a + s.nz * b });
-    const B = (a: number, b: number, y: number, wt: number, dn: number, h: number, color: number) => data.props.push({ ...at(a, b), y: H + y, w: alongX ? dn : wt, d: alongX ? wt : dn, h, color });
+    const B = (a: number, b: number, y: number, wt: number, dn: number, h: number, color: number) => (tight && b > -0.2 && y < 2.4 && Math.abs(a) > 0.1 ? 0 : data.props.push({ ...at(a, b), y: H + y, w: alongX ? dn : wt, d: alongX ? wt : dn, h, color, sp: b < -0.5 && y < 4 && h > 0.15 ? front : yard })); // nah: Ladenfront für alles an der Wand, sonst die Ausstattung davor
     const G = (a: number, b: number, y: number, wt: number, dn: number, h: number, color: number) => data.glows.push({ ...at(a, b), y: H + y, w: alongX ? dn : wt, d: alongX ? wt : dn, h, color });
-    const C = (a: number, b: number, r: number, h: number) => data.colliders.push({ ...at(a, b), r, h });
+    const C = (a: number, b: number, r: number, h: number) => (tight ? 0 : data.colliders.push({ ...at(a, b), r, h }));
     data.labels.push({ x: s.x - s.nx * 0.8, z: s.z - s.nz * 0.8, y: H + 3.64, ry: Math.atan2(s.nx, s.nz), w: 3.2, h: 0.8, text: signText, style: look.style });
 
     if (s.kind === 'food') {
@@ -658,7 +683,7 @@ export const wildReady = () => wildFill !== null;
 export function generateChunk(cx: number, cz: number): ChunkData {
   const data: ChunkData = {
     cx, cz, kind: 'city', buildings: [], towers: [], blocks: [], lamps: [], trees: [], dashes: [], roofs: [],
-    crosswalks: [], awnings: [], signals: [], trims: [], gables: [], antennas: [], shops: [], parking: [], props: [], glows: [], busStops: [], colliders: [], labels: [], sites: [],
+    specials: [], crosswalks: [], awnings: [], signals: [], trims: [], gables: [], antennas: [], shops: [], parking: [], props: [], glows: [], busStops: [], colliders: [], labels: [], sites: [],
   };
   if (!isCityChunk(cx, cz)) { data.kind = 'wild'; wildFill?.(data, cx, cz); separateTops(data, SIDEWALK_H); return data; }
   const rng = makeRng(hashCoords(cx, cz));
@@ -804,6 +829,11 @@ export function generateChunk(cx: number, cz: number): ChunkData {
           } else {
             data.trims.push({ x: topX, z: topZ, w: topW + 0.5, d: topD + 0.5, y: topY - 0.5, h: 0.5, color: dark });
           }
+          // Mansarddach auf jedem zweiten mittelhohen Altbau (nur Lage-Hashes): ersetzt Dachkasten und Attika
+          if (!isL && !lmk && h > 9 && topY < 32 && !data.gables.some((g) => g.x === bxc && g.z === bzc) && topY === SIDEWALK_H + h && houseStyle(topY, houseSeed(bxc, bzc)) === 2 && hashCoords(i * 2 + lx, j * 2 + lz, 6300) % 100 < 62) {
+            data.roofs.length = roofsBefore;
+            data.gables.push({ x: bxc, z: bzc, w: w + 0.4, d: d + 0.4, y: topY, h: MANSARD_H, rot: 0, color: MANSARD_COLORS[hashCoords(i * 2 + lx, j * 2 + lz, 6301) % MANSARD_COLORS.length], mansard: true });
+          }
           const antennasBefore = data.antennas.length;
           if (topY > 34 && drng() < 0.7) data.antennas.push({ x: topX + (drng() - 0.5) * topW * 0.4, z: topZ + (drng() - 0.5) * topD * 0.4, y: topY, h: 4 + drng() * 5 });
           addCrown(data, { x: topX, z: topZ, w: topW, d: topD, y: topY, color }, hashCoords(i * 2 + lx, j * 2 + lz, 6100), roofsBefore, antennasBefore);
@@ -835,9 +865,10 @@ export function generateChunk(cx: number, cz: number): ChunkData {
           }
           if (snap) {
             restore(data, snap);
+            const mark = markLot(data), gx = bx + lx * lot + lot / 2, gz = bz + lz * lot + lot / 2;
             if (propId) addPropertyBuilding(data, propId);
             else if (civic) {
-              const gx = bx + lx * lot + lot / 2, gz = bz + lz * lot + lot / 2, cr = makeRng(hashCoords(i, j, 1203 + lx * 2 + lz));
+              const cr = makeRng(hashCoords(i, j, 1203 + lx * 2 + lz));
               if (civic === 'garden') addGardenHouse(data, gx, gz, lot - 2, cr);
               else if (civic === 'school') addSchool(data, gx, gz, lot - 2, cr);
               else if (civic === 'kinder') addKindergarten(data, gx, gz, lot - 2, cr);
@@ -848,14 +879,15 @@ export function generateChunk(cx: number, cz: number): ChunkData {
               else if (civic === 'office') addOfficePark(data, gx, gz, lot - 2, cr);
               else if (civic === 'realtor') addRealtor(data, gx, gz, lot - 2, cr, lx === 0 ? -1 : 1);
               else if (civic === 'bank') addBank(data, gx, gz, lot - 2, cr, lx === 0 ? -1 : 1);
-              else if (civic === 'fuel') addFuelStation(data, gx, gz, lot - 2, cr, lx === 0 ? -1 : 1);
+              else if (civic === 'fuel') addFuelStation(data, gx, gz, lot - 2, cr, (lx === 0 ? -1 : 1) * (lz === 0 ? -1 : 1));
               else if (civic === 'hotel') addHotel(data, gx, gz, lot - 2, cr, lx === 0 ? -1 : 1);
               else if (civic === 'scrap') addScrapyard(data, gx, gz, lot - 2, cr, lz);
               else if (civic === 'jewelry') addJewelry(data, gx, gz, lot - 2, cr, lx === 0 ? -1 : 1);
               else if (civic === 'fire' || civic === 'ems') addEmergencyStation(data, gx, gz, lot - 2, cr, lx === 0 ? -1 : 1, civic);
-              else addMarket(data, gx, gz, lot - 2, cr);
+              else addMarket(data, gx, gz, lot - 2, cr, lz === 0 ? -1 : 1);
+              if (civic === 'office' ? lx === 0 : lz === 0 && SOUTH_DOOR.has(civic)) turnLot(data, mark, gx, gz); // Eingang zur Straße statt in den Innenhof
             }
-            else if (policeLot) addPoliceStation(data, bx + lx * lot + lot / 2, bz + lz * lot + lot / 2, false);
+            else if (policeLot) { addPoliceStation(data, gx, gz, false); if (lz === 0) turnLot(data, mark, gx, gz); }
             else if (parkLot) addParkingLot(data, bx + lx * lot + lot / 2, bz + lz * lot + lot / 2, lot - 3, i, j, lx, lz);
             else addConstructionSite(data, bx + lx * lot + lot / 2, bz + lz * lot + lot / 2, lot - 3, i, j);
           }
@@ -924,6 +956,15 @@ export function generateChunk(cx: number, cz: number): ChunkData {
   clearRamps(data);
   // Bäume nicht vor Ladentüren (Zugang, Aufwachpunkt und Kamerablick frei halten)
   if (data.shops.length) data.trees = data.trees.filter((t) => !data.shops.some((sh) => Math.hypot(t.x - sh.x, t.z - sh.z) < DOOR_TREE_CLEAR));
+  // vor den Rolltoren der Feuer- und Rettungswachen bleibt die Ausfahrt frei
+  for (const s of data.specials) if (s.model === 'Feuerwache' || s.model === 'Rettungswache') {
+    const sd = Math.sin(s.ry), free = (o: { x: number; z: number }) => Math.abs(o.z - s.z) > 8.4 || (o.x - s.x) * sd < 6.3 || (o.x - s.x) * sd > 13.5;
+    data.trees = data.trees.filter(free);
+    const kit = (data.furniture ?? []).filter((f) => f.model !== 'Hydrant' && !free(f)), near = (c: Collider) => kit.some((f) => Math.hypot(f.x - c.x, f.z - c.z) < 0.4);
+    const gone = [...kit.map((f) => f.br), ...data.colliders.filter((c) => c.br && !free(c)).map((c) => c.br!)];
+    data.colliders = data.colliders.filter((c) => free(c) || !(c.br || near(c)));
+    filterProps(data, (_, i) => !gone.some(([a, b]) => i >= a && i < b));
+  }
   // Lichtung: ein Teil der Stadtbäume entfällt (weniger Hindernisse). Auswahl per Hash der Lage, nie über einen Zufallsstrom, damit sich die übrige Stadt nicht verschiebt.
   data.trees = data.trees.filter((t) => hashCoords(Math.round(t.x * 4), Math.round(t.z * 4), 7731) % 100 >= TREE_THIN_PERCENT);
   furnishYards(data, cx, cz); // Innenhöfe, wenn alle anderen Schritte geräumt haben
@@ -933,6 +974,10 @@ export function generateChunk(cx: number, cz: number): ChunkData {
   data.signals.forEach((s, i) => data.colliders.push({ x: s.x, z: s.z, r: 0.18, h: 4.6, pole: { kind: 'signal', i } }));
   for (const t of data.trees) data.colliders.push({ x: t.x, z: t.z, r: 0.3 * t.s, h: 2.2 * t.s });
   dropOrphanSigns(data); // nach allen Räumschritten
+  { const kept = new Set<Special | undefined>([...data.buildings, ...data.shops, ...data.props].map((b) => b.sp)); data.specials = data.specials.filter((s) => kept.has(s) || data.specials.some((o) => o !== s && kept.has(o) && o.x === s.x && o.z === s.z));
+    const stays = (o: { sp?: Special }) => !o.sp || data.specials.includes(o.sp); // Dachaufbauten und Beete eines geräumten Hauses gehen mit
+    if (data.props.some((p) => !stays(p))) filterProps(data, stays);
+    data.trims = data.trims.filter(stays); data.glows = data.glows.filter(stays); data.roofs = data.roofs.filter(stays); data.antennas = data.antennas.filter(stays); } // Bahn oder Fluss haben das Haus geräumt
   separateTops(data, SIDEWALK_H); // Gesimse bündig mit dem Dach flimmerten
   return data;
 }

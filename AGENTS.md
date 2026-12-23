@@ -4,7 +4,7 @@ This file provides guidance to Codex (claude.ai/code) when working with code in 
 
 ## Befehle
 - `npm run dev` startet Vite (Standard-Port 5173), `npm run build` führt `tsc --noEmit` und danach den Vite-Build aus. Ein Typfehler bricht also den Build ab, auch in Testdateien (`tsconfig` umfasst `src`).
-- `npm run check` prüft alles (Typen für `src` und `e2e`, Tests, Build, Bundle-Budget); CI ruft genau das auf. `npm run size` (`scripts/bundle-size.mjs`): Bytes, die beim Start geladen werden (`index` und alle statisch eingebundenen Chunks, ohne Three.js), Budget 900 kB (2026-12-17 von 800 kB angehoben, Stand 2026-12-23: 882 kB). Nur `index-*.js` zu messen täuscht, weil Rolldown gemeinsame Module je nach Importen abspaltet.
+- `npm run check` prüft alles (Typen für `src` und `e2e`, Tests, Build, Bundle-Budget); CI ruft genau das auf. `npm run size` (`scripts/bundle-size.mjs`): Bytes, die beim Start geladen werden (`index` und alle statisch eingebundenen Chunks, ohne Three.js), Budget 900 kB (2026-12-17 von 800 kB angehoben, Stand 2026-12-23: 896 kB). Nur `index-*.js` zu messen täuscht, weil Rolldown gemeinsame Module je nach Importen abspaltet.
 - `npm test` (Vitest, einmaliger Lauf), einzelne Datei: `npx vitest run src/gameplay/gameplay.test.ts`, einzelner Test: `npx vitest run -t "Teil des Testnamens"`.
 - Weitere Skripte: `npm run typecheck` (nur Typen, `src` und `e2e`), `npm run test:cov` (Coverage mit Mindestwert 75 % Zeilen, auch in der CI; Stand 2026-12-20: 77,2 % mit `main.ts`. Quellen in Tests nie per `import.meta.glob('?raw')` laden, sonst zählen sie mit 0 Zeilen, siehe `ui/escaping.test.ts`), `npm run docs:keys` (Tastenliste neu in README und Hilfe schreiben), `npm run measure:dispatch` (Feuerwehr-Messlauf, 192 Anfahrten, rund 6 Minuten, kein Test; Vergleichswerte in `e2e/messung-feuerwehr.e2e.ts`), `npm run e2e` (Playwright, braucht Chrome; startet immer einen eigenen Server auf 5199, einen laufenden nur mit `E2E_REUSE=1`; die CI meldet wackelige Szenarien aus `test-results/results.json`).
 - Es gibt keinen ESLint; die Prüfung übernimmt `tsc` mit `noUnusedLocals`, `noUnusedParameters`, `noFallthroughCasesInSwitch` (ein ungenutzter Import bricht den Build). Node ab 22.12 (`.nvmrc`, `engines`). Tests laufen in Node ohne DOM: Logikmodule dürfen kein `document`/`window` beim Import anfassen (Three.js-Objekte ohne Renderer sind ok, siehe `vehicle.test.ts`).
@@ -143,6 +143,9 @@ Alles läuft in `src/main.ts`: Es baut Renderer, Szene und Eingabe auf, hält de
 - **Nachtlicht** – `world/nightSpots.ts`, `world/nightScene.ts`
 - **Innenhöfe** – `world/courtyards.ts`, `world/yardDetail.ts`
 - **Schilder und Absperrungen** – `render/trafficSigns.ts`, `render/labels.ts`
+- **Fassaden aus Blender** – `world/facade.ts`, `world/facadeScene.ts`, `scripts/blender/fassaden.py`
+- **Sonderbauten aus Blender** – `world/specials.ts`, `world/specialScene.ts`, `scripts/blender/sonderbau.py`
+- **Eingänge** – `world/turnLot.ts`, `world/doors.test.ts`
 - **Hochhausfassaden** – `scripts/grafik-bilder.mjs`
 - **HUD** – `ui/hud.ts`, `main.ts`
 - **Bildrate vergleichen** – `node scripts/fps-vergleich.mjs <Port alt> <Port neu>`

@@ -13,7 +13,7 @@ import type { Responder } from './responder';
  */
 
 export type StationType = 'police' | 'fire' | 'ambulance';
-export interface StationInfo { x: number; z: number; big: boolean; kind?: string; bays?: { x: number; z: number; heading: number }[] }
+export interface StationInfo { x: number; z: number; big: boolean; kind?: string; bays?: { x: number; z: number; heading: number }[]; turned?: boolean }
 export interface StationEnv {
   stations: (x: number, z: number, r: number) => StationInfo[];
   /** Haus oder festes Hindernis im Kreis um (x, z)? */
@@ -49,7 +49,7 @@ export const stationTypeOf = (spec: VehicleSpec): StationType | null =>
   spec.style === 'police' ? 'police' : spec.style === 'fire' ? 'fire' : spec.style === 'ambulance' ? 'ambulance' : null;
 const typeOfStation = (s: StationInfo): StationType | null => (s.kind === 'fire' ? 'fire' : s.kind === 'ems' || s.kind === 'hospital' ? 'ambulance' : !s.kind || s.kind === 'police' ? 'police' : null);
 /** Eingangstür einer Polizeiwache (wie in `addPoliceStation`). */
-export const policeDoor = (s: StationInfo): Pt => ({ x: s.x + (s.big ? 12 : 5.9), z: s.z + (s.big ? 13 : 6) + 0.6 });
+export const policeDoor = (s: StationInfo): Pt => { const k = s.turned ? -1 : 1; return { x: s.x + k * (s.big ? 12 : 5.9), z: s.z + k * ((s.big ? 13 : 6) + 0.6) }; };
 
 /** Abstand zur nächsten Fahrbahnmitte in Richtung `sign` (Straßen liegen bei ROAD_CENTER + k·CELL). */
 const toRoad = (v: number, sign: number) => {
@@ -121,7 +121,7 @@ export class StationRuns {
         const reuse = own ? undefined : this.vehicles.find((v) => Math.hypot(v.x - bay.x, v.z - bay.z) < 1.5 && !v.wrecked && this.env.isIdle(v));
         if (!own && !reuse && !free(bay.x, bay.z)) continue;
         // erst rückwärts aus der Parkbucht, dann zur nächsten freien Straße
-        const path = exitPath(bay.x, bay.z + BACK, tx, tz, this.env.blocked, [[0, 1], [-1, 0], [1, 0]]);
+        const out = st.turned ? -1 : 1, path = exitPath(bay.x, bay.z + out * BACK, tx, tz, this.env.blocked, [[0, out], [-1, 0], [1, 0]]);
         if (path) return { bay, reuse, path: { ...path, pts: [{ x: bay.x, z: bay.z }, ...path.pts] } };
       }
       return null;
