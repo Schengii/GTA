@@ -83,27 +83,6 @@ export function taperZ(g: Geo, z0: number, y0: number, y1: number, k1: number): 
   return g;
 }
 
-/** Grundriss einer abgerundeten Front: Breite ±hw am Ansatz z0, vorn bei z0 + depth auf ±hw·tip verengt (Bogen mit n Stützpunkten). */
-export function nosePlan(hw: number, z0: number, depth: number, tip = 0.72, n = 6): [number, number][] {
-  const pts: [number, number][] = [[-hw, z0 - 0.01]];
-  for (let k = 0; k <= n; k++) {
-    const a = (k / n) * Math.PI; // von links über die Spitze nach rechts
-    const x = -Math.cos(a), f = Math.sin(a);
-    const w = hw * (tip + (1 - tip) * Math.pow(1 - f, 0.5));
-    pts.push([x * w, z0 + depth * Math.pow(f, 0.6)]);
-  }
-  pts.push([hw, z0 - 0.01]);
-  return pts;
-}
-
-/** Querschnitt eines Rechtecks mit abgerundeten oberen Ecken (Dach). */
-export function roofProfile(hw: number, y0: number, y1: number, r: number, n = 4): [number, number][] {
-  const pts: [number, number][] = [[-hw, y0], [hw, y0]];
-  for (let k = 0; k <= n; k++) { const a = (k / n) * Math.PI / 2; pts.push([hw - r + Math.cos(a) * r, y1 - r + Math.sin(a) * r]); }
-  for (let k = 0; k <= n; k++) { const a = Math.PI / 2 + (k / n) * Math.PI / 2; pts.push([-hw + r + Math.cos(a) * r, y1 - r + Math.sin(a) * r]); }
-  return pts;
-}
-
 /** Teile zusammenfassen (leere Liste: ein unsichtbarer Winzling, damit immer eine gültige Geometrie entsteht). */
 export function merge(parts: Geo[]): Geo {
   if (!parts.length) return vbox(0.001, 0.001, 0.001, 0, -50, 0, 0);

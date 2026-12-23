@@ -1,6 +1,8 @@
 import * as THREE from 'three';
 import { merge, paint } from '../render/vcGeo';
+import { ownRandom } from '../ownRandom';
 import { carModel } from '../vehicles/carData';
+import { farGeometry } from '../vehicles/farGeo';
 import { CHUNK_SIZE, groundHeight } from './city';
 import { SEA_LEVEL, biomeWeights, isCityChunk, terrainHeight } from './terrain';
 import { createHuman, randomLook, type Human } from '../npc/human';
@@ -52,7 +54,9 @@ export function buildModel(kind: AnimalKind): { group: THREE.Group; wings?: THRE
   return { group: g, legs };
 }
 
-interface Animal { kind: AnimalKind; group: THREE.Group; shadow: THREE.Mesh; x: number; z: number; y: number; heading: number; speed: number; turnT: number; fleeT: number; phase: number; wings?: THREE.Mesh[]; legs: THREE.Mesh[]; human?: Human; cx?: number; cz?: number; rad?: number; alt?: number }
+/** Ab dieser Entfernung grobe Fassung (`farGeo.ts`): ein Reh hat nah rund 5400 Dreiecke. */
+const FAR = 35;
+interface Animal { far?: boolean; kind: AnimalKind; group: THREE.Group; shadow: THREE.Mesh; x: number; z: number; y: number; heading: number; speed: number; turnT: number; fleeT: number; phase: number; wings?: THREE.Mesh[]; legs: THREE.Mesh[]; human?: Human; cx?: number; cz?: number; rad?: number; alt?: number }
 const shadowGeo = new THREE.CircleGeometry(1, 14).rotateX(-Math.PI / 2);
 const shadowMat = new THREE.MeshBasicMaterial({ color: 0x000000, transparent: true, opacity: 0.32, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -2 });
 export interface Threat { x: number; z: number; speed: number }
@@ -95,10 +99,21 @@ export class Wildlife {
     }
   }
 
+  /** Rumpf, Beine und Flügel gegen die grobe Fassung tauschen und zurück. */
+  private detail(a: Animal, far: boolean) {
+    if (a.human || !!a.far === far) return;
+    a.far = far;
+    for (const o of a.group.children) {
+      const m = o as THREE.Mesh;
+      m.userData.near ??= m.geometry;
+      m.geometry = far ? ownRandom(() => farGeometry(m.userData.near as THREE.BufferGeometry, 0, a.kind === 'deer' ? 0.07 : 0.05)) : m.userData.near as THREE.BufferGeometry;
+    }
+  }
   update(dt: number, px: number, pz: number, threats: Threat[]) {
     for (const a of [...this.animals]) {
       if (Math.hypot(a.x - px, a.z - pz) > 170) { this.kill(a); continue; }
       a.phase += dt;
+      this.detail(a, Math.hypot(a.x - px, a.z - pz) > FAR);
       if (a.kind === 'gull') { this.flyGull(a, dt); this.placeShadow(a); continue; }
       let fx = 0, fz = 0;
       for (const t of threats) {

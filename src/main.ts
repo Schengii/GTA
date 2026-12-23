@@ -334,7 +334,7 @@ const overpassSceneReady = retryLoad(() => import('./world/overpassScene')).then
 let stopDecor: StopDecor | null = null;
 /** Fahrgäste an den Straßenbahnhaltestellen (nachgeladen, sobald die Bahn da ist). */
 let tramPax: TramPassengers | null = null;
-const trainsReady = retryLoad(() => import('./trains/train')).then((m) => {
+const trainsReady = retryLoad(() => Promise.all([import('./trains/train'), import('./trains/railModels').then((r) => r.loadTrainModels())])).then(([m]) => {
   trainList.push(new m.TrainSystem(scene, 0, SERVICES[0].stops[1], city.extraColliders));
   for (const t of trainList) {
     t.peers = trainList;
@@ -350,7 +350,7 @@ void retryLoad(() => import('./world/stopDecor')).then((m) => { stopDecor = new 
 /** Eigener Teil des Bundles, gleich beim Start nachgeladen; bis dahin fährt keine Bahn. */
 let trams: TramSystem | null = null, tramLoad: Promise<void> | null = null;
 function loadTrams() {
-  return tramLoad ??= retryLoad(() => import('./trains/tram')).then((m) => {
+  return tramLoad ??= retryLoad(() => Promise.all([import('./trains/tram'), import('./trains/railModels').then((r) => r.loadTramModels())])).then(([m]) => {
     trams = new m.TramSystem(scene, 2, city.extraColliders);
     trams.onDoors = doorSound;
     trams.onHorn = (x, z) => railAudio?.tramBell(Math.max(0, 1 - Math.hypot(x - player.position.x, z - player.position.z) / 90) ** 1.3); // Klingel statt Hupe
@@ -362,7 +362,7 @@ void loadTrams().then(() => retryLoad(() => import('./trains/tramPassengers'))).
 const railAnnounce = (text: string, from: RingLike) => { if (riding && isRingCar(riding) && riding.train === from) banner(text); };
 /** Ringbahn um die Stadt (trains/ringTrain.ts, nachgeladen). */
 let ringTrain = null as RingTrain | null;
-const ringTrainReady = retryLoad(() => import('./trains/ringTrain')).then((m) => {
+const ringTrainReady = retryLoad(() => Promise.all([import('./trains/ringTrain'), import('./trains/railModels').then((r) => r.loadTrainModels())])).then(([m]) => {
   ringTrain = new m.RingTrain(scene);
   ringTrain.onDoors = doorSound;
   ringTrain.onAnnounce = railAnnounce;
@@ -1366,7 +1366,6 @@ function updateCamera(dt: number) {
   }
 }
 
-let shownInterior: THREE.Object3D | null = null;
 /** Verfolgerkamera (render/cameraRig.ts); bei Festnahme, Tod und Aufwachen zoomt sie sanft heran bzw. wieder heraus. */
 const cameraRig = createCameraRig(camera, city, vehicles);
 function updateCameraBase(dt: number) {
@@ -1374,10 +1373,6 @@ function updateCameraBase(dt: number) {
   if (pitch < pitchMin()) pitch += (pitchMin() - pitch) * Math.min(1, dt * 6); // nach dem Zielen sanft in den normalen Bereich
   const cn = cineCtl.current, dramatic = cn && (cn.kind === 'bust' || cn.kind === 'fall' || cn.kind === 'wake') ? Math.min(1, cn.t / cn.dur) : 0;
   if (!riding && ride.windowView) ride.windowView = false;
-  { // Innenraum des Wagens nur beim Fensterblick zeigen (trains/train.ts, `userData.interior`)
-    const grp = (riding as { group?: THREE.Object3D } | null)?.group, inner = ride.windowView ? grp?.userData.interior as THREE.Object3D | undefined : undefined;
-    if (shownInterior !== inner) { if (shownInterior) shownInterior.visible = false; if (inner) inner.visible = true; shownInterior = inner ?? null; }
-  }
   const r = cameraRig.update(dt, {
     window: !!riding && ride.windowView, ego: egoView && !riding,
     yaw, pitch, free: mouse.dragging || padLookT > 0 || mouse.lookT > 0 || carAiming(), zoom: cineCtl.current?.kind === 'wake' ? 1 - dramatic : dramatic, interior, flying,
@@ -2516,7 +2511,7 @@ function stepTraffic(dt: number) {
   const obstacles = pedestrians.positions();
   if (trams) {
     const tramBlockers = [...vehicles.map((v) => ({ x: v.x, z: v.z })), ...obstacles, ...(driving || riding ? [] : [{ x: player.position.x, z: player.position.z }])];
-    trams.update(dt, { time: traffic.time, blockers: tramBlockers, night: nightUniform.value, px: player.position.x, pz: player.position.z });
+    trams.update(dt, { time: traffic.time, blockers: tramBlockers, night: nightUniform.value, px: player.position.x, pz: player.position.z, cx: camera.position.x, cz: camera.position.z });
     { // Spieler zu Fuß aus den Wagenkästen schieben; erfasst die fahrende Bahn ihn, gibt es Schaden (sie bremst sonst vor ihm)
       const foot = !driving && !riding && !flying && !interior && state === 'playing' ? { x: player.position.x, z: player.position.z } : null;
       trams.collide(vehicles, foot, (hit) => {

@@ -20,12 +20,12 @@ import { nightUniform } from '../render/daynight';
 import { DestSign } from './destSign';
 import { HeadBeam } from './headBeam';
 import { QUICK_DWELL, QUICK_FAR } from './train';
-import { buildCar, setDoorOpen, type Livery } from './train';
+import { buildCar, setDoorOpen, showDriver, type Livery } from './train';
 
 export const RING_SPEED = 30;
 const ACCEL = 1.6, BRAKE = 1.4, DWELL = 18;
 const LENGTHS = [15, 14, 15], GAP = 0.6, WIDTH = 3;
-const LIVERY: Livery = { body: 0xe6e8ec, stripe: 0x1f9e6a, front: 0x1f9e6a };
+const LIVERY: Livery = { stripe: 0x1f9e6a };
 /** Hier übernimmt die Rampe Gleis 2: am Ostrand des letzten Bahnübergangs. */
 const RAMP_X0 = (RAIL_I1 + 1) * CELL + DECK_SIDE;
 /** Abschnitte je Ring; einer wird gezeichnet, wenn seine Mitte näher als `REACH` liegt. */
@@ -277,7 +277,7 @@ export class RingTrain implements RingLike {
   }
 
   update(dt: number, px: number, pz: number) {
-    { const order = this.ordered(), lead = order[order.length - 1]; this.beam.update(lead.group, lead.spec.length, this.flipped ? -1 : 1, nightUniform.value); }
+    { const order = this.ordered(), lead = order[order.length - 1]; this.beam.update(lead.group, lead.spec.length, this.flipped ? -1 : 1, nightUniform.value); showDriver(order, lead); }
     const { stations } = this, { length } = this.path;
     this.sign.set('R', this.detour && this.target === stations.length - 1 ? 'Hauptbahnhof' : 'Ringbahn', stations[this.target].name.replace('Ringbahn ', ''));
     if (this.dwell > 0) {

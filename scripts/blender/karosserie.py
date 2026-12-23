@@ -148,6 +148,7 @@ class Body(Teile):
         self.cell = cell or (lambda seg, y, z: 'paint')
         super().__init__(skins)
         self.gap = lambda sx, seg, y, z: False
+        self.roof = 'paint'
         self.zN = zF - rF - bow * 0.8
         for z0, z1, y0, y1, _ in press:
             ys = [*ys, y0, y0 + 0.035, y1 - 0.035, y1]
@@ -246,7 +247,7 @@ class Body(Teile):
             for k in (0.3, 0.65, 1.0):
                 cur = [(p[0] * (1 - k), T + rise(p[0] * (1 - k), p[2]), p[2]) for p in top]
                 for i in range(1, len(top)):
-                    self.on('paint').face([flip(prev[i - 1]), flip(prev[i]), flip(cur[i]), flip(cur[i - 1])], (0, 1, 0))
+                    self.on(self.roof).face([flip(prev[i - 1]), flip(prev[i]), flip(cur[i]), flip(cur[i - 1])], (0, 1, 0))
                 prev = cur
             self.arches(sx)
 

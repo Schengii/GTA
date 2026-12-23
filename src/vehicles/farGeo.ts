@@ -9,15 +9,16 @@ const cache = new WeakMap<THREE.BufferGeometry, THREE.BufferGeometry>();
 /**
  * Grobe Fassung eines Fahrzeugteils für die Ferne: Ecken im selben Rasterfeld fallen zusammen, Dreiecke ohne Fläche (Fugen,
  * Griffe, Nieten, Rundungen) entfallen. `lift` hebt Flicken (Leuchten, Streifen) an, weil ihr Abstand zur Haut im Raster verloren geht.
+ * `size`: Rasterweite (Tiere feiner); je Geometrie zählt der erste Aufruf.
  */
-export function farGeometry(src: THREE.BufferGeometry, lift = 0): THREE.BufferGeometry {
+export function farGeometry(src: THREE.BufferGeometry, lift = 0, size = CELL): THREE.BufferGeometry {
   const hit = cache.get(src);
   if (hit) return hit;
   const g = src.index ? src.toNonIndexed() : src, p = g.attributes.position, n = g.attributes.normal, cnt = p.count;
   if (cnt / 3 < MIN_TRIS || !n) { cache.set(src, src); return src; }
   const ids = new Map<string, number>(), cell = new Int32Array(cnt), sum: number[] = [];
   for (let i = 0; i < cnt; i++) {
-    const x = p.getX(i), y = p.getY(i), z = p.getZ(i), k = `${Math.round(x / CELL)},${Math.round(y / CELL)},${Math.round(z / CELL)}`;
+    const x = p.getX(i), y = p.getY(i), z = p.getZ(i), k = `${Math.round(x / size)},${Math.round(y / size)},${Math.round(z / size)}`;
     let c = ids.get(k);
     if (c === undefined) { c = ids.size; ids.set(k, c); sum.push(0, 0, 0, 0); }
     cell[i] = c; sum[c * 4] += x; sum[c * 4 + 1] += y; sum[c * 4 + 2] += z; sum[c * 4 + 3]++;
