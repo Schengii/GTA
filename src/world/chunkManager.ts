@@ -75,7 +75,7 @@ type Slot = [THREE.InstancedMesh, number][];
 /** Größtes Maß eines Möbelmodells (m). */
 const modelSize = (f: Furniture) => { const b = streetGeometry(f.model).boundingBox!; return Math.max(b.max.x - b.min.x, b.max.y, b.max.z - b.min.z) * (f.s ?? 1); };
 /** Große Möbel werfen Schatten; bei den kleinen lohnt der zusätzliche Zeichenaufruf nicht. */
-const MODEL_SHADOW: ReadonlySet<StreetModel> = new Set<StreetModel>(['Wartehaus', 'Litfass', 'Bank', 'Rasthaus', 'Tankdach', 'Motelbau', 'Rasthofmast']);
+const MODEL_SHADOW: ReadonlySet<StreetModel> = new Set<StreetModel>(['Wartehaus', 'Litfass', 'Bank', 'Rasthaus', 'Tankdach', 'Motelbau', 'Rasthofmast', 'Schilderbruecke', 'Schutzwand', 'Schutzwand-Ende']);
 /** Größe (m), nach der Laternen und Ampeln auf die Fernfassung wechseln (`nearReach`). */
 const POLE_SIZE = 3.5;
 const glowMat = new THREE.MeshBasicMaterial();
@@ -557,7 +557,8 @@ function buildChunk(data: ChunkData): LoadedChunk {
     const list = data.furniture!.filter((f) => f.model === model), m = instanced(streetGeometry(model), natureMat, list.length, MODEL_SHADOW.has(model));
     m.userData.sizes = Float32Array.from(list, modelSize); m.userData.lod = 0;
     list.forEach((f, k) => {
-      mtx.compose(new THREE.Vector3(f.x, f.y, f.z), turn.setFromAxisAngle(UP, f.ry), new THREE.Vector3().setScalar(f.s ?? 1));
+      turn.setFromAxisAngle(UP, f.ry); if (f.tilt) turn.multiply(new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(0, 0, 1), f.tilt));
+      mtx.compose(new THREE.Vector3(f.x, f.y, f.z), turn, new THREE.Vector3().setScalar(f.s ?? 1));
       m.setMatrixAt(k, mtx); m.setColorAt(k, col.setScalar(model === 'Leitkegel' ? 1 : PROP_BOOST));
       slots[f.br[0]].push([m, k]); // verschwindet mit seinem ersten Teil
     });

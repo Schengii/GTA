@@ -160,3 +160,18 @@ export function drawGuide(c: Ctx, text: string, W: number, H: number) {
   c.fillStyle = g.fg; c.textAlign = 'center'; c.textBaseline = 'middle'; c.font = `700 ${g.glyph.length > 1 ? 27 : 42}px ${SIGN_FONT}, "Segoe UI Symbol"`; c.fillText(g.glyph, ix + 29, m + 3, 50);
   c.fillStyle = SIGN_BLACK; c.textAlign = 'left'; c.font = `700 48px ${SIGN_FONT}`; c.fillText(name, ix + 74, m + 4, W - 88 - 74 - 14);
 }
+/**
+ * Zeile einer Autobahntafel (blau, weiße Schrift): „Zeichen:Pfeil:Text“. Zeichen `A1` steht im weiß umrandeten Feld, eine Zahl ist
+ * die Nummer der Ausfahrt; Pfeil `s` geradeaus, `r` nach rechts oben.
+ */
+export function drawMotorway(c: Ctx, text: string, W: number, H: number) {
+  const [mark, dir, name] = text.split(':'), m = H / 2;
+  c.fillStyle = SIGN_BLUE; c.fillRect(0, 0, W, H);
+  c.textBaseline = 'middle'; c.textAlign = 'center'; c.font = `700 ${mark.length > 2 ? 32 : 40}px ${SIGN_FONT}`;
+  plate(c, 12, 11, 76, H - 22, 9, SIGN_WHITE);
+  if (mark.startsWith('A')) { plate(c, 16, 15, 68, H - 30, 6, SIGN_BLUE); c.fillStyle = SIGN_WHITE; } else c.fillStyle = SIGN_BLUE;
+  c.fillText(mark, 50, m + 3, 60);
+  c.fillStyle = SIGN_WHITE; c.textAlign = 'left'; c.font = `700 50px ${SIGN_FONT}`; c.fillText(name, 108, m + 4, W - 108 - 92);
+  c.save(); c.translate(W - 44, m); c.rotate(dir === 'r' ? Math.PI / 4 : 0);
+  c.fillRect(-5.5, -6, 11, 34); poly(c, [[-21, -1], [0, -30], [21, -1]]); c.fill(); c.restore();
+}

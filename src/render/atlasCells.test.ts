@@ -30,7 +30,7 @@ describe('Zellenvergabe der Schilder-Atlanten', () => {
 describe('Schilder-Atlas: Platzbedarf der Stadt', () => {
   // Kapazitäten aus labels.ts (wide 8x32, sq 8x8, shop 4x16, guide 2x24)
   const CAP = { wide: 256, sq: 64, shop: 64, guide: 48 } as const;
-  const atlasOf = (s: string) => (s === 'street' || s === 'number' || s === 'poster' ? 'wide' : s.startsWith('shop') ? 'shop' : s === 'guide' ? 'guide' : 'sq');
+  const atlasOf = (s: string) => (s === 'street' || s === 'number' || s === 'poster' ? 'wide' : s.startsWith('shop') ? 'shop' : s === 'guide' || s === 'motorway' ? 'guide' : 'sq');
   it('die Sichtweite (9 x 9 Chunks um den Start) braucht in jedem Atlas weniger Zellen als vorhanden', () => {
     const texts: Record<string, Set<string>> = { wide: new Set(), sq: new Set(), shop: new Set(), guide: new Set() };
     for (let x = -4; x <= 4; x++) for (let z = -4; z <= 4; z++) for (const l of generateChunk(x, z).labels ?? []) texts[atlasOf(l.style)].add(`${l.style}|${l.text}`);

@@ -40,7 +40,7 @@ import { AutoBlinker, routeTurn } from './vehicles/autoBlinker';
 import { DIFFICULTIES } from './gameplay/difficulty';
 import { statRows } from './ui/statRows';
 import { ramps } from './world/ramps';
-import { buildRampMesh } from './world/rampMesh';
+import { buildRampMesh, RampDetail } from './world/rampMesh';
 import { BridgeArches } from './world/bridgeArch';
 import { SITE_REACH, SITE_CENTERS } from './world/siteLayout';
 import { COLLECTIBLE_COUNT, collectibleAt, collectibles, foundCount, markFound, pickupReward } from './world/collectibles';
@@ -954,7 +954,8 @@ const pitchMin = () => (egoView && !interior ? PITCH_MIN_EGO : aiming() || carAi
 const minimap = new Minimap();
 let minimapElapsed = 1 / 15;
 // Stunt-Rampen im Umland (ein InstancedMesh) und Wertung der Sprünge im eigenen Fahrzeug
-scene.add(buildRampMesh(ramps()));
+const rampDetail = new RampDetail(buildRampMesh(ramps()), ramps());
+scene.add(rampDetail.far);
 /** Stahlbögen der Flussbrücken im Norden (nur in Spielernähe). */
 const bridgeArches = new BridgeArches(scene);
 /** Ausstattung von Flughafen und Basis: Modul erst in der Nähe nachladen (spart Startgröße). */
@@ -2712,7 +2713,7 @@ function stepGameplay(dt: number) {
 /** Welt um den Spieler nachziehen, Wasser, Wetter. */
 function stepWorld(dt: number) {
   city.update(player.position.x, player.position.z);
-  bridgeArches.update(player.position.x, player.position.z);
+  bridgeArches.update(player.position.x, player.position.z); rampDetail.update(player.position.x, player.position.z);
   updateSiteDecor(player.position.x, player.position.z, dt);
   updateAirArms(dt);
   ground.position.set(player.position.x, -14.5, player.position.z);

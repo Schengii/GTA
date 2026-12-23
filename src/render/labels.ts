@@ -1,6 +1,6 @@
 import * as THREE from 'three';
 import { nightUniform } from './daynight';
-import { SIGNS, SIGN_FONT, drawGuide, plate } from './trafficSigns';
+import { SIGNS, SIGN_FONT, drawGuide, drawMotorway, plate } from './trafficSigns';
 import { posterLook } from './posterLook';
 import { cellOf, newPool, type CellPool } from './atlasCells';
 
@@ -12,9 +12,9 @@ import { cellOf, newPool, type CellPool } from './atlasCells';
 export type ShopStyle = 'shopfood' | 'shopgun' | 'shopgarage' | 'shopdealer';
 /**
  * Text 'l', 'r', 's' = links, rechts, geradeaus bei `detour` (Umleitung), `turn` (vorgeschriebene Fahrtrichtung, auch kombiniert), `oneway` und `bake`;
- * `guide`: Wegweiserzeile „Richtung:Ziel“; `plate`: Zusatzzeichen mit freiem Text; `barrier`: Feld einer rot-weißen Schranke.
+ * `guide`: Wegweiserzeile „Richtung:Ziel“; `motorway`: blaue Zeile der Schilderbrücke; `plate`: Zusatzzeichen mit freiem Text; `barrier`: Feld einer rot-weißen Schranke.
  */
-export type LabelStyle = 'street' | 'number' | 'poster' | 'speed' | 'work' | 'closed' | 'police' | 'warn' | 'andreas' | 'parking' | 'track' | 'ground' | 'detour' | 'accident' | 'yield' | 'priority' | 'roundabout' | 'crossing' | 'nocars' | 'turn' | 'keepright' | 'oneway' | 'dead' | 'zone' | 'living' | 'rightfirst' | 'narrow' | 'plate' | 'barrier' | 'bake' | 'guide' | ShopStyle;
+export type LabelStyle = 'street' | 'number' | 'poster' | 'speed' | 'work' | 'closed' | 'police' | 'warn' | 'andreas' | 'parking' | 'track' | 'ground' | 'detour' | 'accident' | 'yield' | 'priority' | 'roundabout' | 'crossing' | 'nocars' | 'turn' | 'keepright' | 'oneway' | 'dead' | 'zone' | 'living' | 'rightfirst' | 'narrow' | 'plate' | 'barrier' | 'bake' | 'guide' | 'motorway' | ShopStyle;
 export interface Label { x: number; y: number; z: number; /** Blickrichtung der Vorderseite (Normale = sin, cos) */ ry: number; w: number; h: number; text: string; style: LabelStyle; /** Kennung des Schildermasts (`Collider.sign`): verschwindet, wenn er umgefahren wird */ sign?: number }
 
 type AtlasName = 'wide' | 'sq' | 'shop' | 'guide';
@@ -26,11 +26,11 @@ const ATLAS: Record<AtlasName, Atlas> = {
   guide: { cw: 512, ch: 80, cols: 2, rows: 24, canvas: null, ctx: null, tex: null, pool: newPool(2 * 24) },
 };
 
-const atlasOf = (s: LabelStyle): AtlasName => (s === 'street' || s === 'number' || s === 'poster' ? 'wide' : s.startsWith('shop') ? 'shop' : s === 'guide' ? 'guide' : 'sq');
+const atlasOf = (s: LabelStyle): AtlasName => (s === 'street' || s === 'number' || s === 'poster' ? 'wide' : s.startsWith('shop') ? 'shop' : s === 'guide' || s === 'motorway' ? 'guide' : 'sq');
 /** Schilder mit grauer Rückseite (einseitig bedruckt); die übrigen liest man von beiden Seiten. */
-const ONE_SIDED = new Set<LabelStyle>(['speed', 'work', 'closed', 'police', 'warn', 'parking', 'detour', 'accident', 'yield', 'priority', 'roundabout', 'crossing', 'nocars', 'turn', 'keepright', 'oneway', 'dead', 'zone', 'living', 'rightfirst', 'narrow', 'plate', 'guide']);
+const ONE_SIDED = new Set<LabelStyle>(['speed', 'work', 'closed', 'police', 'warn', 'parking', 'detour', 'accident', 'yield', 'priority', 'roundabout', 'crossing', 'nocars', 'turn', 'keepright', 'oneway', 'dead', 'zone', 'living', 'rightfirst', 'narrow', 'plate', 'guide', 'motorway']);
 /** Leuchtet nachts (Plakate, Geschäftsschilder). */
-const glows = (s: LabelStyle) => s === 'poster' || s.startsWith('shop');
+const glows = (s: LabelStyle) => s === 'poster' || s === 'motorway' || s.startsWith('shop');
 
 function ensure(a: Atlas) {
   if (a.canvas) return;
@@ -129,7 +129,7 @@ function cellFor(style: LabelStyle, text: string): [number, number, number, numb
     c.clearRect(x, y, a.cw, a.ch);
     const an = atlasOf(style);
     if (an === 'sq') { c.translate(x, y); c.scale(a.cw / 128, a.ch / 128); drawSquare(c, style, text, 0, 0); }
-    else if (an === 'guide') { c.translate(x, y); drawGuide(c, text, a.cw, a.ch); }
+    else if (an === 'guide') { c.translate(x, y); (style === 'motorway' ? drawMotorway : drawGuide)(c, text, a.cw, a.ch); }
     else if (an === 'shop') drawShop(c, style, text, x, y);
     else {
       const CW = a.cw, CH = a.ch;

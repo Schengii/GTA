@@ -56,9 +56,11 @@ export const natureGeometry = (model: string, far: boolean) => carModel(far ? `$
 export type ParkModel = 'Spielturm' | 'Schaukel' | 'Wippe' | 'Sandkasten' | 'Tor' | 'Basketballkorb' | 'Brunnen' | 'Brunnen-gross' | 'Teich' | 'Seerose' | 'Schilf' | 'Ente' | 'Steg' | 'Spielsand' | 'Brunnenplatz' | 'Beet' | 'Rundbeet' | 'Pergola' | 'Mittelkreis';
 /** Raststätte (`scripts/blender/raststaette.py`, gesetzt in `restStop.ts`). */
 export type RestModel = 'Rasthaus' | 'Tankdach' | 'Zapfsaeule-Rast' | 'Motelbau' | 'Picknicktisch' | 'Hofleuchte' | 'Rasthofmast';
-export type StreetModel = 'Bank' | 'Muelleimer' | 'Briefkasten' | 'Hydrant' | 'Litfass' | 'Verteiler' | 'Parkautomat' | 'Radbuegel' | 'Kuebel' | 'Haltestelle' | 'Wartehaus' | 'Vitrine' | 'Leitkegel' | ParkModel | RestModel;
+/** Autobahn aus Blender (`scripts/blender/autobahn.py`), aufgestellt in `highway.ts`. */
+export type HighwayModel = 'Schutzwand' | 'Schutzwand-Ende' | 'Schutzplanke' | 'Planke-Ende-R' | 'Planke-Ende-L' | 'Schilderbruecke' | 'Leitpfosten' | 'Notrufsaeule';
+export type StreetModel = 'Bank' | 'Muelleimer' | 'Briefkasten' | 'Hydrant' | 'Litfass' | 'Verteiler' | 'Parkautomat' | 'Radbuegel' | 'Kuebel' | 'Haltestelle' | 'Wartehaus' | 'Vitrine' | 'Leitkegel' | ParkModel | RestModel | HighwayModel;
 const street = new Map<string, THREE.BufferGeometry>();
-export function streetGeometry(model: StreetModel | 'Laterne' | 'Laterne-alt' | 'Ampelmast' | 'Ampelkopf') {
+export function streetGeometry(model: StreetModel | 'Laterne' | 'Laterne-alt' | 'Ampelmast' | 'Ampelkopf' | 'Stunt-Rampe') {
   let g = street.get(model);
   if (!g) {
     g = mergeGeometries(carModel(model)!.parts.map((p) => {
