@@ -18,7 +18,6 @@ Polizei, FBI und Festnahme glaubwürdiger machen: Nagelband mit Ablauf, platte R
 - Haft-Szenen laufen im Testmodus nicht.
 
 ## Offene Punkte
-- **Abschleppen, Drehsprung (offen, 2026-12-23):** `e2e/rettung.e2e.ts` („Wrack-Einsatz“) fällt je nach Zufallsstrom durch, gemessen mit den Startzahlen 2 bis 24: vor den Grafikgruppen 5 von 23, danach 7 von 23. Meist dreht sich das Wrack beim Wegfahren einmal ruckartig (`wrack-dreh`), selten steckt der Abschleppwagen fest. Jedes zusätzliche Mesh verschiebt den Strom von `?seed` (Three.js würfelt die UUID), daher wechselt die betroffene Startzahl mit jeder Änderung.
 - Sichtprüfung abgeschlossen: Kofferraumklappe öffnet sichtbar bis 1,15 rad (ca. 66°), FBI-Agent ist im Anzug mit heller Hemdfront und Brille erkennbar, Haftzelle und Entlassung zeigen den Spieler am plausiblen Ort. Ansichten: `test-results/durchlauf/nagelband-kofferraum.png`, `fbi-einsatz.png`, `haftszene-zelle.png`, `haftszene-entlassung.png`.
 - FBI-Hauptquartier hat einen Empfangsraum (nur Lagebesprechung am Schalter); darüber hinaus keine Etagen oder Aufträge.
 - FBI-Wagen rücken bei Nähe (≤ 130 m) vom Vorplatz aus und wieder ein (Phasen `out`, `in`). Schaut niemand zu (Wagen und Hauptquartier weit weg) oder dauert die Heimfahrt über 90 s, verschwinden sie wie bisher.

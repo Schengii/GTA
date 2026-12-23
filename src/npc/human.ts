@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 import { ownGeometry } from '../render/autoDispose';
 import { ownRandom } from '../ownRandom';
 import { BODY, bodyMat, bodyGeometryFor, type BagStyle, type BodyLook, type HairStyle, type LegStyle, type TopStyle } from './humanBody';
@@ -174,7 +175,9 @@ export function createHuman(opts: HumanOpts): Human {
     top: opts.shortSleeves && (opts.top === 3 || opts.top === 7) ? 0 : opts.top ?? 0, accent: opts.accent ?? 0xf2f2f2, legs: opts.legs ?? 1,
     female: opts.female, girth: opts.girth, old: opts.old, beard: opts.beard, glasses: opts.glasses, seed: opts.seed, bag: opts.bag, bagColor: opts.bagColor, vest: opts.vest,
   };
-  const body = ownGeometry(new THREE.SkinnedMesh(bodyGeometryFor(look), bodyMat));
+  const near = bodyGeometryFor(look), coarse = bodyGeometryFor(look, true), fine = near.index!.count;
+  const body = ownGeometry(new THREE.SkinnedMesh(mergeGeometries([near, coarse])!, bodyMat));
+  body.geometry.setDrawRange(0, fine);
   // Feste Hüllkugel für alle Posen (auch liegend, Arme hoch): spart die Punkt-für-Punkt-Rechnung beim ersten Zeichnen
   // (~1,3 ms je Figur) und verhindert, dass eine später gestürzte Figur am Bildrand verschwindet
   body.boundingSphere = new THREE.Sphere(new THREE.Vector3(0, 0.9, 0), BODY_REACH);
@@ -184,20 +187,17 @@ export function createHuman(opts: HumanOpts): Human {
   group.updateMatrixWorld(true);
   body.bind(new THREE.Skeleton(bones));
 
-  const setFar = (far: boolean) => { // grobe Fassung in der Ferne; beide gehören der Figur, die unbenutzte wartet in `altGeo`
-    if (far === isFar) return;
-    isFar = far;
-    const next = (body.userData.altGeo as THREE.BufferGeometry | undefined) ?? bodyGeometryFor(look, true);
-    body.userData.altGeo = body.geometry;
-    body.geometry = next;
-  };
+  // Beide Fassungen liegen in einem Puffer, der Zeichenbereich wählt aus: Schatten wirft immer die grobe (halbiert die Last naher Figuren)
+  const show = (far: boolean) => { if (far) body.geometry.setDrawRange(fine, Infinity); else body.geometry.setDrawRange(0, fine); };
+  const setFar = (far: boolean) => { if (far !== isFar) { isFar = far; show(far); } };
   // Jede Figur wählt ihre Fassung selbst nach dem Abstand zur Kamera (gilt ab dem nächsten Bild); 2 m Spielraum gegen Flackern
   const detail = (camera: THREE.Camera) => {
     const e = body.matrixWorld.elements, c = camera.matrixWorld.elements;
     setFar(Math.hypot(e[12] - c[12], e[13] - c[13], e[14] - c[14]) > (isFar ? FIGURE_FAR - 2 : FIGURE_FAR));
   };
   body.onBeforeRender = (_r, _s, camera) => detail(camera);
-  body.onBeforeShadow = (_r, _o, camera) => detail(camera);
+  body.onBeforeShadow = (_r, _o, camera) => { detail(camera); show(true); };
+  body.onAfterShadow = () => show(isFar);
 
   const hand = new THREE.Group();
   hand.position.set(0, -B.foreArm - 0.04, 0.02);

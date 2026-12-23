@@ -578,6 +578,7 @@ const rescue = {
   get incidents(): RescueService['incidents'] { return rescueSvc?.incidents ?? []; },
   /** Großschadenslage (Tests: `__game.rescue.service?.major`). */
   get service(): RescueService | null { return rescueSvc; },
+  settleTow() { rescueSvc?.settleTow(); },
   update: (dt: number, px: number, pz: number, world: ChunkManager | null) => { if (rescueSvc) rescueSvc.update(dt, px, pz, world); else void loadRescue().catch(() => {}); },
 };
 /** Rettungsdienst: Verletzte mit der Trage ins Krankenhaus (dort warten sie als Patienten), gefundene Tote zugedeckt weg; Hülle bis zum Nachladen. */
@@ -2695,6 +2696,7 @@ function stepCollisions() {
   for (let i = 0; i < vehicles.length; i++) {
     for (let j = i + 1; j < vehicles.length; j++) collideVehicles(vehicles[i], vehicles[j], driving);
   }
+  rescue.settleTow();
   for (const v of vehicles) if (v.knocked) bikeKnocked(v);
   if (lastDriven && lastDriven !== driving && !lastDriven.aiControlled) lastDriven.dropRider(); // abgestellt: niemand bleibt sitzen
 }

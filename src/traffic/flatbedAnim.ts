@@ -22,7 +22,7 @@ const hookMat = new THREE.MeshLambertMaterial({ color: 0xc8c8c8 });
 export interface HookScene {
   t: number; tAttach: number; tBack: number;
   hookUpdate(dt: number): boolean;
-  haulUpdate(): void;
+  haulUpdate(dt: number): void;
   dropUpdate(dt: number): boolean;
   readonly maneuvering: boolean;
   dispose(): void;
