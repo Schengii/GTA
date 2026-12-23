@@ -54,7 +54,9 @@ export const natureGeometry = (model: string, far: boolean) => carModel(far ? `$
  */
 /** Spielgeräte und Parkmöbel (`scripts/blender/park.py`, gesetzt in `playground.ts`, `parkDesign.ts`, `hub.ts`, `civic.ts`). */
 export type ParkModel = 'Spielturm' | 'Schaukel' | 'Wippe' | 'Sandkasten' | 'Tor' | 'Basketballkorb' | 'Brunnen' | 'Brunnen-gross' | 'Teich' | 'Seerose' | 'Schilf' | 'Ente' | 'Steg' | 'Spielsand' | 'Brunnenplatz' | 'Beet' | 'Rundbeet' | 'Pergola' | 'Mittelkreis';
-export type StreetModel = 'Bank' | 'Muelleimer' | 'Briefkasten' | 'Hydrant' | 'Litfass' | 'Verteiler' | 'Parkautomat' | 'Radbuegel' | 'Kuebel' | 'Haltestelle' | 'Wartehaus' | 'Vitrine' | 'Leitkegel' | ParkModel;
+/** Raststätte (`scripts/blender/raststaette.py`, gesetzt in `restStop.ts`). */
+export type RestModel = 'Rasthaus' | 'Tankdach' | 'Zapfsaeule-Rast' | 'Motelbau' | 'Picknicktisch' | 'Hofleuchte' | 'Rasthofmast';
+export type StreetModel = 'Bank' | 'Muelleimer' | 'Briefkasten' | 'Hydrant' | 'Litfass' | 'Verteiler' | 'Parkautomat' | 'Radbuegel' | 'Kuebel' | 'Haltestelle' | 'Wartehaus' | 'Vitrine' | 'Leitkegel' | ParkModel | RestModel;
 const street = new Map<string, THREE.BufferGeometry>();
 export function streetGeometry(model: StreetModel | 'Laterne' | 'Laterne-alt' | 'Ampelmast' | 'Ampelkopf') {
   let g = street.get(model);
