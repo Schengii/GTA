@@ -25,6 +25,7 @@ Alles läuft in `src/main.ts`: Es baut Renderer, Szene und Eingabe auf, hält de
 - **Licht und Farben** – `render/daynight.ts`, `render/toneCurve.ts`
 - **Fenster und Anbauten** – `scripts/fps-messung.mjs`
 - **Wahrzeichen** – `world/landmarkSpots.ts`, `world/landmarks.ts`
+- **Wahrzeichen aus Blender** – `world/landmarks.ts`, `scripts/blender/wahrzeichen.py`
 - **Umland** – `world/umlandSpots.ts`, `world/umland.ts`
 - **Flugsicht und Fernstadt** – `world/farCity.ts`, `render/atmosphere.ts`
 - **Nebel und Sandsturm** – `main.ts`, `render/sandstorm.ts`
@@ -130,6 +131,7 @@ Alles läuft in `src/main.ts`: Es baut Renderer, Szene und Eingabe auf, hält de
 - **Einrichtung aus Blender** – `world/furnishing.ts`, `scripts/blender/einrichtung.py`
 - **Ladeneinrichtung aus Blender** – `world/furnishing.ts`, `world/armsRack.ts`, `scripts/blender/laden.py`
 - **Diensträume aus Blender** – `world/furnishing.ts`, `scripts/blender/wachen.py`
+- **Übrige Räume aus Blender** – `world/furnishing.ts`, `scripts/blender/raeume.py`
 - **Innenraum-Details** – `world/interiorDetails.ts`
 - **Bodenbeschriftung**
 - **Boden und Bäume** – `world/treeLook.ts`
