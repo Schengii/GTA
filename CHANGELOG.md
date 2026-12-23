@@ -1,6 +1,7 @@
 # Changelog
 
 ## [Unreleased]
+- Leistung: Figuren werfen ihren Schatten immer aus der groben Fassung (spart in der Stadt rund 20 000 Dreiecke, ohne sichtbaren Unterschied).
 - Überführungen in Blender ausgestattet (`scripts/blender/bruecke.py` → `src/world/bridge.bin`, 3 Modelle): Geländer mit Füllstäben und Fußplatten, Schalungsfugen und Ankerlöcher in den Wänden, Fahrbahnübergang aus Kammblechen, Lager, Querträger und Leitungen unter der Platte, Wartungstür und Graffiti, Pfeiler mit Trichterkopf und Warnband, Laternen mit gebogenem Ausleger.
 - Raststätte neu in Blender modelliert (`scripts/blender/raststaette.py` → `src/world/rest.bin`, 7 Modelle): Diner und Kiosk mit Sprossenfenstern, Türen, Vordach, Dachtechnik und Kaktus auf dem Dach, Tankdach mit Schatten und Anprallschutz, Zapfsäulen mit Schläuchen, Motel mit Zimmernummern, Vorhängen und Klimageräten, Leuchtmast mit Preistafel und Stern.
 - Schiffe und Fahrwassertonnen neu in Blender modelliert (`scripts/blender/schiffe.py` → `src/world/ships.bin`): Containerfrachter mit geschwungenem Bug, Aufbau mit Umgängen, Kränen und Rettungsbooten, Segelyacht mit gewölbten Segeln und Takelage, Fischkutter mit Netztrommel und Ausleger, Tonne mit Gittergestell. Von weitem gilt weiter die einfache Fassung.

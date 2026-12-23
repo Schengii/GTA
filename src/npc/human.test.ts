@@ -32,16 +32,21 @@ describe('Figur: ein verformbares Mesh', () => {
     let k = 0; for (let i = 0; i < head.count; i++) if (head.getW(i) > 0.5) k++;
     expect(k).toBeGreaterThan(50);
   });
-  it('zeichnet in der Ferne weniger als die Hälfte der Dreiecke mit denselben Attributen', () => {
+  it('zeichnet in der Ferne und im Schatten weniger als die Hälfte der Dreiecke', () => {
     for (const hairStyle of [0, 1, 2, 3] as const) {
-      const h = createHuman({ shirt: 1, pants: 2, skin: 3, hairStyle }), m = meshes(h)[0];
-      const near = m.geometry, count = () => m.geometry.attributes.position.count / 3;
-      const n = count();
+      const h = createHuman({ shirt: 1, pants: 2, skin: 3, hairStyle }), m = meshes(h)[0], g = m.geometry, all = g.index!.count;
+      const drawn = () => (Math.min(all, g.drawRange.start + g.drawRange.count) - g.drawRange.start) / 3;
+      const n = drawn(), shadow = (hook: 'onBeforeShadow' | 'onAfterShadow') => (m[hook] as (...a: unknown[]) => void)(null, m, new THREE.PerspectiveCamera());
       h.setFar(true);
-      expect(count()).toBeLessThan(n * 0.45);
-      expect(Object.keys(m.geometry.attributes).sort()).toEqual(Object.keys(near.attributes).sort());
+      expect(drawn()).toBeLessThan(n * 0.45);
+      expect(drawn() + n).toBe(all / 3);
       h.setFar(false);
-      expect(m.geometry).toBe(near);
+      expect(drawn()).toBe(n);
+      shadow('onBeforeShadow');
+      expect(drawn()).toBeLessThan(n * 0.45); // Schatten immer aus der groben Fassung
+      shadow('onAfterShadow');
+      expect(drawn()).toBe(n);
+      expect(m.geometry).toBe(g);
     }
   });
   it('gehaltener Gegenstand bleibt in der Ferne sichtbar', () => {
