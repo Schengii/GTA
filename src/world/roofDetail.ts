@@ -1,6 +1,7 @@
 import { KIND, type Mesher } from '../render/mesher';
 import type { LotSource } from './chunkManager';
 import { SIDEWALK_H } from './city';
+import type { NearItem } from './nearSwap';
 import { hashCoords, makeRng } from './rng';
 
 /** Flachdächer gewöhnlicher Häuser: Attika, Klimageräte, Lichtkuppeln, Solarmodule, Schornsteine, Dachterrassen. Rein; Zufall folgt aus der Lage. */
@@ -98,9 +99,11 @@ function stairHouse(m: Mesher, x: number, y: number, z: number, color: number) {
   m.box(x, y + 0.05, z + 1.5, 0.95, 1.95, 0.06, 0x4c5a63); m.box(x + 0.32, y + 1, z + 1.54, 0.06, 0.06, 0.05, ZINC); m.box(x, y + 2.08, z + 1.55, 0.4, 0.1, 0.12, 0xffe2a8, KIND.glow);
 }
 
+/** Farben des Sonnenschirms. */
+const SHADES = [0xc9472f, 0xe6dcc0, 0x2f6f8f, 0x3f7a4a];
 /** Dachterrasse: Holzdeck, Tisch mit Schirm, zwei Hocker, Pflanzkübel. */
 function terrace(m: Mesher, x: number, y: number, z: number, seed: number) {
-  const c = [0xc9472f, 0xe6dcc0, 0x2f6f8f, 0x3f7a4a][seed % 4];
+  const c = SHADES[seed % 4];
   m.box(x, y, z, 4.2, 0.12, 3.6, 0x8a6544);
   for (let k = -3; k <= 3; k++) m.box(x + k * 0.6, y + 0.12, z, 0.04, 0.005, 3.6, 0x5c4330);
   for (const s of [-1, 1]) {
@@ -112,14 +115,15 @@ function terrace(m: Mesher, x: number, y: number, z: number, seed: number) {
   disc(m, x, y + 0.85, z + 0.2, 0.55, 0xe4e2da);
 }
 
-/** Attika und Ausstattung eines Flachdachs; `blocked` = Dachkästen und Oberstufen auf diesem Dach. */
-export function furnishRoof(m: Mesher, r: Deck, blocked: readonly Rect[]) {
+/** Attika und Ausstattung eines Flachdachs; `blocked` = Dachkästen und Oberstufen auf diesem Dach. `items` sammelt die Fassung für die Nähe (Modelle aus `scripts/blender/hof.py`). */
+export function furnishRoof(m: Mesher, r: Deck, blocked: readonly Rect[], items?: NearItem[]) {
   const seed = hashCoords(Math.round(r.x * 2), Math.round(r.z * 2), 4711), y = r.y, o = 0.25, wall = shade(r.color, 0.82), cap = 0xb4b8ba;
   const X = r.w / 2 + o - PARAPET_T / 2, Z = r.d / 2 + o - PARAPET_T / 2, dz = r.d + 2 * o - 2 * PARAPET_T;
   for (const s of [-1, 1]) {
     m.box(r.x, y, r.z + s * Z, r.w + 2 * o, PARAPET, PARAPET_T, wall); m.box(r.x + s * X, y, r.z, PARAPET_T, PARAPET, dz, wall);
     flat(m, r.x, y + PARAPET + 0.015, r.z + s * Z, r.w + 2 * o + 0.06, PARAPET_T + 0.06, cap); flat(m, r.x + s * X, y + PARAPET + 0.015, r.z, PARAPET_T + 0.06, dz - 0.06, cap); // Blechabdeckung: nur die Fläche von oben
   }
+  const from = m.tris * 3, near: [model: string, x: number, z: number, ry?: number, tint?: number][] = [];
   const rnd = makeRng(seed), used: Rect[] = [...blocked], iw = r.w - 1.6, id = r.d - 1.6, area = iw * id;
   /** Freie Stelle für ein Teil der Größe w × d suchen (höchstens acht Versuche). */
   const put = (w: number, d: number, draw: (x: number, z: number) => void) => {
@@ -132,28 +136,30 @@ export function furnishRoof(m: Mesher, r: Deck, blocked: readonly Rect[]) {
       return;
     }
   };
+  const dome = (x: number, z: number) => { skylight(m, x, y, z); near.push(['Lichtkuppel', x, z]); };
   const want = rnd();
-  if (!blocked.length && area > 60) put(2.8, 3.2, (x, z) => stairHouse(m, x, y, z, r.color));
+  if (!blocked.length && area > 60) put(2.8, 3.2, (x, z) => { stairHouse(m, x, y, z, r.color); near.push(['Dachhaus', x, z, 0, shade(r.color, 0.85)]); });
   if (r.low) {
-    if (want < 0.35 && area > 45) put(4.4, 3.8, (x, z) => terrace(m, x, y, z, seed));
-    else if (want < 0.7) { put(3.2, 3.6, (x, z) => solar(m, x, y, z)); if (area > 90) put(3.2, 3.6, (x, z) => solar(m, x, y, z)); }
-    put(1.4, 1, (x, z) => chimney(m, x, y, z));
-    if (rnd() < 0.5) put(1.8, 1.4, (x, z) => skylight(m, x, y, z));
-    if (rnd() < 0.5) put(1, 1.4, (x, z) => dish(m, x, y, z));
+    if (want < 0.35 && area > 45) put(4.4, 3.8, (x, z) => { terrace(m, x, y, z, seed); near.push(['Dachterrasse', x, z, 0, SHADES[seed % 4]]); });
+    else if (want < 0.7) for (let k = 0; k < (area > 90 ? 2 : 1); k++) put(3.2, 3.6, (x, z) => { solar(m, x, y, z); near.push(['Solarfeld', x, z]); });
+    put(1.4, 1, (x, z) => { chimney(m, x, y, z); near.push(['Schornstein', x, z]); });
+    if (rnd() < 0.5) put(1.8, 1.4, dome);
+    if (rnd() < 0.5) put(1, 1.4, (x, z) => { dish(m, x, y, z); near.push(['Dachschuessel', x, z]); });
   } else {
     const turn = rnd() < 0.5;
-    for (let k = 0; k < 2 + (seed % 3); k++) put(2, 2, (x, z) => acUnit(m, x, y, z, turn));
-    put(turn ? 1 : 5, turn ? 5 : 1, (x, z) => duct(m, x, y, z, 4.6, !turn));
-    if (rnd() < 0.6) put(1.8, 1.4, (x, z) => skylight(m, x, y, z));
+    for (let k = 0; k < 2 + (seed % 3); k++) put(2, 2, (x, z) => { acUnit(m, x, y, z, turn); near.push(['Klimageraet', x, z, turn ? Math.PI / 2 : 0]); });
+    put(turn ? 1 : 5, turn ? 5 : 1, (x, z) => { duct(m, x, y, z, 4.6, !turn); near.push(['Lueftungskanal', x, z, turn ? Math.PI / 2 : 0]); });
+    if (rnd() < 0.6) put(1.8, 1.4, dome);
   }
-  if (rnd() < 0.7) put(1.6, 1.2, (x, z) => vents(m, x, y, z));
+  if (rnd() < 0.7) put(1.6, 1.2, (x, z) => { vents(m, x, y, z); near.push(['Dachluefter', x, z]); });
+  if (items && near.length) items.push({ x: r.x, z: r.z, r: Math.min(r.w, r.d) / 2, y: y - 0.5, from, to: m.tris * 3, near: (k) => { for (const [model, x, z, ry, tint] of near) k.put(model, x, y, z, ry, tint); } });
 }
 
 /** Ab dieser Dachhöhe sieht man die Ausstattung von der Straße aus nicht. */
 export const HIGH_ROOF = 14;
 /** Flachdächer eines Chunks ausstatten: niedrige oder hohe (eigene Netze, weil die hohen nur aus der Höhe zu sehen sind). */
-export function buildRoofs(m: Mesher, src: Roofed, high: boolean) {
-  for (const r of flatRoofs(src)) if (r.y >= HIGH_ROOF === high) furnishRoof(m, r, [...src.roofs, ...src.towers].filter((b) => Math.abs(b.y - r.y) < 0.1 && hits(b, r)));
+export function buildRoofs(m: Mesher, src: Roofed, high: boolean, items?: NearItem[]) {
+  for (const r of flatRoofs(src)) if (r.y >= HIGH_ROOF === high) furnishRoof(m, r, [...src.roofs, ...src.towers].filter((b) => Math.abs(b.y - r.y) < 0.1 && hits(b, r)), items);
   for (const b of src.roofs) { // Tür und Blechdeckel am Technikaufbau
     if (b.w < 2 || b.d < 2 || b.y < 3 || b.y >= HIGH_ROOF !== high) continue;
     m.box(b.x, b.y + b.h, b.z, b.w + 0.16, 0.08, b.d + 0.16, 0x9ba1a5);

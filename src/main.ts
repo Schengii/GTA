@@ -321,7 +321,7 @@ let lotScene: LotScene | null = null;
 /** Wandleuchten, Leuchtreklamen und ihr Schein (world/nightScene.ts, nachgeladen). */
 let nightScene: NightScene | null = null;
 const nightSceneReady = retryLoad(() => import('./world/nightScene')).then((m) => { nightScene = new m.NightScene(scene); }).catch(() => {});
-const lotSceneReady = retryLoad(() => import('./world/lotScene')).then((m) => { lotScene = new m.LotScene(scene); }).catch(() => {});
+const lotSceneReady = retryLoad(() => import('./world/lotScene')).then(async (m) => { await m.loadYard(); lotScene = new m.LotScene(scene); }).catch(() => {});
 const riverSceneReady = retryLoad(() => import('./world/riverScene')).then((m) => { riverScene = new m.RiverScene(scene); }).catch(() => {});
 /** Gras, Getreide und Strandhafer rund um den Spieler (world/grassField.ts, nachgeladen). */
 let grassField: GrassField | null = null;

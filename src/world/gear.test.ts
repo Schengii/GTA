@@ -9,7 +9,7 @@ it('Vorfeld-Ausstattung: nah ersetzt das Modell die einfachen Teile, fern liegen
   let built = 0;
   for (const x of [0, 300]) g.add(x, 0, 2, (p) => p.push(vbox(1, 1, 1, x, 0, 0, 0xff0000), vbox(1, 1, 1, x, 1, 0, 0xff0000)), (k) => { built++; k.put('Fass', x, 0, 0); });
   g.p.push(vbox(1, 1, 1, 0, 0, 9, 0xffffff));
-  const far = g.build(mat), all = far.geometry.index!.count, box = all / 6;
+  const far = g.build(mat), all = far.geometry.attributes.position.count, box = all / 6;
   const drawn = () => Math.min(all, far.geometry.drawRange.count);
   g.update(150, 0);
   expect([drawn(), far.children.length, built]).toEqual([all, 0, 0]);

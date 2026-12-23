@@ -3,30 +3,22 @@ import { carModel, loadModels } from '../vehicles/carData';
 import { farGeometry } from '../vehicles/farGeo';
 import type { Geo } from '../render/vcGeo';
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
-import { modelKit, type ModelKit } from './modelKit';
+import type { ModelKit } from './modelKit';
+import { NearSwap, type NearItem } from './nearSwap';
 import url from './apron.bin?url';
 
 let loading: Promise<void> | null = null;
 /** Modelle für Vorfeld und Basis (`scripts/blender/vorfeld.py`), geladen vor dem ersten `SiteDecor`. */
 export const loadApron = () => loading ??= loadModels(url).catch((e: unknown) => { loading = null; throw e; });
 
-/** Ab diesem Abstand (m, vom Rand der Gruppe) ersetzt das feine Modell die einfachen Teile; zurück geht es 8 m später. */
-const NEAR = 45, SLACK = 8;
+/** Ab diesem Abstand (m, vom Rand der Gruppe) ersetzt das feine Modell die einfachen Teile. */
+const NEAR = 45;
 
-interface Item { x: number; z: number; r: number; from: number; to: number; near: (k: ModelKit) => void; mesh: THREE.Mesh | null; on: boolean }
-
-/**
- * Ausstattung mit zwei Fassungen: Die einfachen Teile aller Gruppen liegen in einem Mesh (ein Zeichenaufruf), das feine Modell
- * einer Gruppe entsteht erst beim Näherkommen. Solange es zu sehen ist, liegen ihre einfachen Teile hinten im Index außerhalb des
- * Zeichenbereichs; im Schattendurchgang zählen sie weiter mit, das feine Modell wirft dafür keinen Schatten (halbe Dreieckszahl).
- */
+/** Ausstattung eines Geländes: sammelt einfache Teile, `add` meldet Gruppen mit feiner Fassung an (`nearSwap.ts`). */
 export class Gear {
   private parts: Geo[] = [];
-  private items: Item[] = [];
-  private full: number[] = [];
-  private count = 0;
-  private index!: THREE.BufferAttribute;
-  private far!: THREE.Mesh;
+  private items: NearItem[] = [];
+  private swap: NearSwap | null = null;
 
   /** Teile ohne feine Fassung. */
   get p() { return this.parts; }
@@ -35,50 +27,21 @@ export class Gear {
   add(x: number, z: number, r: number, far: (p: Geo[]) => void, near: (k: ModelKit) => void) {
     const from = this.parts.length;
     far(this.parts);
-    this.items.push({ x, z, r, from, to: this.parts.length, near, mesh: null, on: false });
+    this.items.push({ x, z, r, from, to: this.parts.length, near });
   }
 
   build(mat: THREE.Material): THREE.Mesh {
     const start = [0];
     for (const g of this.parts) start.push(start[start.length - 1] + (g.index?.count ?? g.attributes.position.count));
-    const geo = mergeGeometries(this.parts)!;
+    const mesh = new THREE.Mesh(mergeGeometries(this.parts)!, mat);
     for (const g of this.parts) g.dispose();
     this.parts = [];
-    this.full = geo.index ? Array.from(geo.index.array) : Array.from({ length: geo.attributes.position.count }, (_, i) => i);
-    for (const it of this.items) { it.from = start[it.from]; it.to = start[it.to]; }
-    this.index = new THREE.BufferAttribute(Uint32Array.from(this.full), 1);
-    geo.setIndex(this.index);
-    this.far = new THREE.Mesh(geo, mat);
-    this.far.castShadow = true;
-    this.far.onBeforeShadow = () => geo.setDrawRange(0, Infinity);
-    this.far.onAfterShadow = () => geo.setDrawRange(0, this.count);
-    this.count = this.full.length;
-    return this.far;
+    mesh.castShadow = true;
+    this.swap = new NearSwap(mesh, this.items.map((it) => ({ ...it, from: start[it.from], to: start[it.to] })), NEAR, mat);
+    return mesh;
   }
 
-  update(px: number, pz: number) {
-    let changed = false;
-    for (const it of this.items) {
-      const on = Math.hypot(px - it.x, pz - it.z) - it.r < NEAR + (it.on ? SLACK : 0);
-      if (on === it.on) continue;
-      it.on = on; changed = true;
-      if (on && !it.mesh) {
-        const kit = modelKit();
-        it.near(kit);
-        it.mesh = new THREE.Mesh(kit.all()!, this.far.material);
-        this.far.add(it.mesh);
-      }
-      if (it.mesh) it.mesh.visible = on;
-    }
-    if (!changed) return;
-    const arr = this.index.array as Uint32Array, hidden = this.items.filter((it) => it.on).sort((a, b) => a.from - b.from);
-    let n = 0, at = 0;
-    for (const it of [...hidden, { from: this.full.length, to: this.full.length }]) { while (at < it.from) arr[n++] = this.full[at++]; at = it.to; }
-    this.count = n;
-    for (const it of hidden) for (let i = it.from; i < it.to; i++) arr[n++] = this.full[i];
-    this.far.geometry.setDrawRange(0, this.count);
-    this.index.needsUpdate = true;
-  }
+  update(px: number, pz: number) { this.swap?.update(px, pz); }
 }
 
 const CAR_COLORS: Record<string, number> = { glass: 0x1c2a38, dark: 0x17181a, head: 0xf0f0e8, tail: 0xa01818, amber: 0xe08a20 };

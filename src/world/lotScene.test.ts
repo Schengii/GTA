@@ -102,3 +102,19 @@ describe('LotScene', () => {
     ls.update(new Map(), x, 5, z); expect(ls.group.children.length).toBe(0);
   });
 });
+
+describe('Höfe und Dächer aus der Nähe', () => {
+  it('Modelle treten an die Stelle der einfachen Teile und verschwinden wieder', () => {
+    const d = chunks.find((c) => c.yards!.some((s) => s.kind === 'bins') && flatRoofs(source(c)).some((r) => r.low))!, src = source(d);
+    const scene = new THREE.Scene(), lot = new LotScene(scene), lots = new Map([['a', src]]), s = d.yards!.find((q) => q.kind === 'bins')!, r = flatRoofs(src).find((q) => q.low && q.y < 14)!;
+    const fine = (name: string) => lot.group.children.filter((o) => o.name === name).flatMap((o) => o.children).filter((o) => o.visible).length;
+    const go = (x: number, y: number, z: number) => { for (let k = 0; k < 40; k++) lot.update(lots, x, y, z); };
+    go(s.x + s.nx, 2, s.z + s.nz);
+    expect(fine('hof')).toBeGreaterThan(0);
+    expect(fine('daecher')).toBe(0); // von unten bleibt das Dach einfach
+    go(r.x, r.y + 3, r.z);
+    expect(fine('daecher')).toBeGreaterThan(0);
+    go(r.x + 600, 2, r.z);
+    expect(lot.group.children.filter((o) => o.name === 'hof')).toHaveLength(0);
+  });
+});
