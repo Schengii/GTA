@@ -12,7 +12,7 @@ export function busShape(spec: VehicleSpec) {
     bot, top, y0,
     /** Unter- und Oberkante des Fensterbands. */
     winLo: y0 + spec.bodyH * 0.42, winHi: top - 0.22,
-    axles: [L * 0.27, -L * 0.3],
+    axles: [Math.min(L * 0.27, L / 2 - 2.145), -L * 0.3] /* vorn nie in der Tür des kurzen Busses */,
     wheelY: 0.45, archR: 0.56,
     /** Türen auf der rechten Seite (-x): Mitte und Breite. */
     doors: [{ z: L / 2 - 0.95, w: 1.15 }, { z: -L * 0.06, w: 1.25 }],

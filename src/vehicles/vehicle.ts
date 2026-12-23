@@ -639,13 +639,12 @@ export class Vehicle {
     // Fahrgäste auf zufällig besetzten Plätzen: Oberkörper, Kopf und Haar, alle ein einziges Mesh
     const skin = [0xd9a47c, 0xb97a56, 0xf0c8a0, 0x8a5a3a], cloth = [0x2d3a4a, 0x6a2f2f, 0x3d5a3a, 0x555555, 0xcfa32a], hair = [0x2a1c12, 0x0f0d0c, 0x8a8a88, 0x6a4526];
     const pax: THREE.BufferGeometry[] = [];
-    const put = (g: THREE.BufferGeometry, color: number) => { const n = g.toNonIndexed(); g.dispose(); pax.push(paintedClone(n, color)); n.dispose(); };
+    const body = carModel('Fahrgast')!.parts;
     for (const [sx, z] of busSeats(spec)) {
       if (Math.random() < 0.55) continue;
-      const x = sx * (W / 2 - 0.4), y = winLo - 0.08, top = Math.floor(Math.random() * cloth.length), sk = Math.floor(Math.random() * skin.length);
-      put(new THREE.CylinderGeometry(0.13, 0.17, 0.5, 6, 1).scale(1.2, 1, 0.8).translate(x, y + 0.25, z), cloth[top]);
-      put(new THREE.SphereGeometry(0.105, 6, 5).scale(0.9, 1.15, 1).translate(x, y + 0.64, z), skin[sk]);
-      put(new THREE.SphereGeometry(0.115, 6, 3, 0, Math.PI * 2, 0, Math.PI / 2).scale(0.95, 1.1, 1.05).translate(x, y + 0.665, z - 0.015), hair[(top + sk) % hair.length]);
+      const x = sx * (W / 2 - 0.4), y = winLo - 0.06, top = Math.floor(Math.random() * cloth.length), sk = Math.floor(Math.random() * skin.length);
+      const tone: Record<number, number> = { 1: cloth[top], 2: skin[sk], 3: hair[(top + sk) % hair.length], 4: cloth[(top + sk + 1) % 4] };
+      for (const p of body) pax.push(paintedClone(p.g, tone[p.mat as number] ?? 0x16181b).translate(x, y, z - 0.06));
     }
     if (pax.length) { const pm = ownGeometry(new THREE.Mesh(mergeGeometries(pax)!, paxMat)); this.group.add(pm); pax.forEach((g) => g.dispose()); }
     this.group.add(box(W * 0.9, 0.06, L * 0.9, blackMat, 0, bot - 0.02, 0, false)); // Unterboden

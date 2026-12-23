@@ -14,6 +14,7 @@ HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, HERE)
 from autos import BLACK, CHROME, LINING, SEAM, SEAT, TAU, TRIM, curve, export, lerp, make, paint_preview, scene  # noqa: E402
 from karosserie import ALU, BLUE, GREY, NEON, RED, RUBBER, WHITE, YELLOW, Body, chevrons, grip, headlight, star_of_life, stripes, thin  # noqa: E402
+import busse  # noqa: E402
 import lastwagen  # noqa: E402
 
 
@@ -388,6 +389,7 @@ def main():
     built['Krankenwagen'] = (*ambulance(), 'ambulance')
     built['Wohnmobil'] = (*camper(), 'camper')
     built.update(lastwagen.models())
+    built.update(busse.models())
     models = {}
     for i, (name, (m, skins, style)) in enumerate(built.items()):
         m['style'] = style

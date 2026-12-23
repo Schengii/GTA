@@ -13,7 +13,7 @@ const ARMORED: VehicleSpec = { ...S.suv, name: 'Gepanzerter SUV', style: 'armore
 const BODIES: [string, (s: VehicleSpec) => ServiceGeometries, number][] = [
   ['van', vanGeometries, 12500], ['ambulance', vanGeometries, 14000], ['camper', vanGeometries, 17000],
   ['truck', cabGeometries, 14500], ['garbage', cabGeometries, 14000], ['firetruck', cabGeometries, 17500], ['flatbed', cabGeometries, 13000],
-  ['bus', busGeometries, 4400], ['coach', busGeometries, 4700], ['shuttle', busGeometries, 4000],
+  ['bus', busGeometries, 17500], ['coach', busGeometries, 18000], ['shuttle', busGeometries, 14500],
 ];
 function measure(parts: { g: THREE.BufferGeometry; mat?: PartMat }[], name: string) {
   const box = new THREE.Box3(); let tris = 0;

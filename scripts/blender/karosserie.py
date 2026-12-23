@@ -147,6 +147,7 @@ class Body(Teile):
         self.lean, self.yLean = lean, yLean
         self.cell = cell or (lambda seg, y, z: 'paint')
         super().__init__(skins)
+        self.gap = lambda sx, seg, y, z: False
         self.zN = zF - rF - bow * 0.8
         for z0, z1, y0, y1, _ in press:
             ys = [*ys, y0, y0 + 0.035, y1 - 0.035, y1]
@@ -230,6 +231,8 @@ class Body(Teile):
                     q = [lo[i - 1][1], lo[i][1], hi[i][1], hi[i - 1][1]]
                     mid = sum((Vector(p) for p in q), Vector()) / 4
                     z = (stations[i - 13] + stations[i - 12]) / 2 if 12 < i < 12 + len(stations) else mid.z
+                    if self.gap(sx, seg, (self.ys[j - 1] + self.ys[j]) / 2, z):
+                        continue  # Türöffnung
                     mat = self.cell(seg, (self.ys[j - 1] + self.ys[j]) / 2, z)
                     if mat is None:
                         continue
