@@ -11,6 +11,8 @@ export const T_WALK = 1.4, T_ATTACH = 2.6, T_BACK = 3.8;
 export const DRIVER_WALK = 1.7;
 /** Geschlepptes Wrack: Abstand der Bodenachse vom Haken (Anteil der Wagenlänge) und größter Knickwinkel (rad). */
 export const TOW_AXLE = 0.82, TOW_MAX_KINK = 0.75;
+/** So schnell dreht sich das Wrack am Haken höchstens (rad/s), auch wenn der Abschleppwagen zur Seite geschoben wird. */
+export const TRAIL_TURN = 2.4;
 /** Drehgeschwindigkeit des Fahrers beim Umkehren (rad/s). */
 export const DRIVER_TURN = 6;
 
@@ -221,15 +223,20 @@ export class TowRig {
     wreck.group.rotation.order = 'YXZ';
   }
 
+  /** Fahrbahnhöhe auf der Ebene des Abschleppwagens: unter einer Brücke zählt die Straße, nicht das Deck. */
+  private road(x: number, z: number) { return groundHeight(x, z, this.truck.group.position.y + 0.5); }
+  private slope = 0;
   /** Anker am Heck des Abschleppwagens. */
   private anchor() {
     const t = this.truck, L = t.spec.length / 2 + 0.25;
-    return new THREE.Vector3(t.x - Math.sin(t.heading) * L, t.group.position.y + 1.35, t.z - Math.cos(t.heading) * L);
+    const x = t.x - Math.sin(t.heading) * L, z = t.z - Math.cos(t.heading) * L;
+    return new THREE.Vector3(x, t.group.position.y + 1.35 + this.road(x, z) - this.road(t.x, t.z), z);
   }
   /** Einhängepunkt an der Front des Wracks (die dem Abschleppwagen zugewandte Seite folgt aus dessen Ausrichtung). */
   private front() {
     const w = this.wreck, L = w.spec.length / 2 - 0.1, h = w.heading + this.flip;
-    return new THREE.Vector3(w.x + Math.sin(h) * L, w.group.position.y + 0.55, w.z + Math.cos(h) * L);
+    const x = w.x + Math.sin(h) * L, z = w.z + Math.cos(h) * L; // auf einer Rampe liegt der Haken höher oder tiefer als die Wagenmitte
+    return new THREE.Vector3(x, w.group.position.y + 0.55 + this.road(x, z) - this.road(w.x, w.z), z);
   }
 
   /** Seil zwischen zwei Punkten zeichnen (dünner Quader) und den Haken ans Ende setzen. */
@@ -246,9 +253,11 @@ export class TowRig {
     w.vx = 0; w.vz = 0;
     w.x = x; w.z = z; w.heading = h;
     w.group.position.x = x; w.group.position.z = z;
-    w.group.position.y = groundHeight(x, z) + 0.12 + tilt * 1.4 + (t.group.position.y - groundHeight(t.x, t.z));
+    w.group.position.y = this.road(x, z) + 0.12 + tilt * 1.4 + (t.group.position.y - this.road(t.x, t.z));
     w.group.rotation.y = h;
-    w.group.rotation.x = this.flip ? tilt : -tilt; // die eingehängte Seite hoch
+    const a = w.spec.length * 0.35, ax = Math.sin(h) * a, az = Math.cos(h) * a;
+    this.slope += (Math.atan2(this.road(x + ax, z + az) - this.road(x - ax, z - az), 2 * a) - this.slope) * 0.25; // Steigung der Rampe, geglättet gegen Bordsteinkanten
+    w.group.rotation.x = (this.flip ? tilt : -tilt) - this.slope; // die eingehängte Seite hoch
     w.group.rotation.z = 0;
     this.tilt = tilt;
   }
@@ -326,7 +335,7 @@ export class TowRig {
    * Während der Fahrt: Das eingehängte Ende hängt fest hinter dem Abschleppwagen, das Wrack läuft wie ein Anhänger nach
    * (keine starre Stange, die in Kurven seitlich ausschwenkt).
    */
-  private trail(tilt: number) {
+  private trail(tilt: number, dt: number) {
     const t = this.truck, w = this.wreck, L = w.spec.length / 2, ax = w.spec.length * TOW_AXLE, sn = Math.sin(t.heading), cs = Math.cos(t.heading);
     const hx = t.x - sn * (this.hitch - L), hz = t.z - cs * (this.hitch - L); // Haken am Wrack
     // Drehpunkt ist die Achse am Boden (die angehobene Seite hängt am Haken): Richtung vom alten Achspunkt zum Haken
@@ -337,12 +346,13 @@ export class TowRig {
     // Knickwinkel begrenzen (kein Einknicken quer zum Abschleppwagen)
     const rel = angleDelta(t.heading, Math.atan2(dx, dz));
     if (Math.abs(rel) > TOW_MAX_KINK) { const a = t.heading + Math.sign(rel) * TOW_MAX_KINK; dx = Math.sin(a); dz = Math.cos(a); }
-    this.setWreckPose(hx - dx * L, hz - dz * L, Math.atan2(dx, dz) + this.flip, tilt);
+    const turn = angleDelta(h, Math.atan2(dx, dz)), most = TRAIL_TURN * dt, a = h + Math.max(-most, Math.min(most, turn));
+    this.setWreckPose(hx - Math.sin(a) * L, hz - Math.cos(a) * L, a + this.flip, tilt);
   }
 
   /** Während der Fahrt: Wrack folgt dem Abschleppwagen, Seil gespannt. */
-  haulUpdate() {
-    this.trail(TOW_TILT);
+  haulUpdate(dt: number) {
+    this.trail(TOW_TILT, dt);
     this.drawCable(this.anchor(), this.front());
     this.driver.group.visible = false;
   }
@@ -353,7 +363,7 @@ export class TowRig {
     const k = Math.min(1, this.dropT / DROP_TIME);
     // Front senkt sich, setzt auf und federt kurz nach
     const settle = k >= 1 ? 0 : 0.012 * Math.sin(k * Math.PI * 3) * (1 - k);
-    this.trail(TOW_TILT * (1 - smooth(k)) + settle);
+    this.trail(TOW_TILT * (1 - smooth(k)) + settle, dt);
     this.drawCable(this.anchor(), this.front());
     return this.dropT >= DROP_TIME;
   }

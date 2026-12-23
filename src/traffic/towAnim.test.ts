@@ -1,6 +1,6 @@
 import { describe, it, expect } from 'vitest';
 import * as THREE from 'three';
-import { TowRig, hitchPose, DROP_TIME, TOW_TILT, TOW_HITCH, planTow, planHook, legPose, YIELD_MAX } from './towAnim';
+import { TowRig, hitchPose, DROP_TIME, TOW_TILT, TOW_HITCH, planTow, planHook, legPose, YIELD_MAX, TRAIL_TURN } from './towAnim';
 import { Vehicle, VEHICLE_SPECS } from '../vehicles/vehicle';
 
 /** Wrack bei (3, −7) mit Richtung 1,2; der Abschleppwagen kommt wie im Spiel darauf zugefahren (Standard: von schräg hinten). */
@@ -69,16 +69,19 @@ describe('Abschleppen: Animation', () => {
   it('Fahrt: Wrack läuft wie ein Anhänger nach (fester Hakenabstand); Absetzen senkt es, Aufräumen entfernt alles', () => {
     const { rig, truck, wreck, scene } = setup();
     runHook(rig, truck);
-    rig.haulUpdate();
+    rig.haulUpdate(0.05);
     expect(Math.hypot(wreck.x - truck.x, wreck.z - truck.z)).toBeCloseTo(TOW_HITCH, 1);
     // Kurve fahren: Wrack schwenkt nach, Mittenabstand bleibt beinahe gleich, keine Drehsprünge
     let ph = wreck.heading;
     for (let i = 0; i < 60; i++) {
       truck.heading += 0.03; truck.x += Math.sin(truck.heading) * 0.5; truck.z += Math.cos(truck.heading) * 0.5;
-      rig.haulUpdate();
+      rig.haulUpdate(0.05);
       expect(angle(wreck.heading, ph)).toBeLessThan(0.1); ph = wreck.heading;
       expect(Math.hypot(wreck.x - truck.x, wreck.z - truck.z)).toBeGreaterThan(TOW_HITCH - 0.6);
     }
+    // Zur Seite geschobener Abschleppwagen: das Wrack schwenkt nach, statt sich in einem Schritt auszurichten
+    truck.x += Math.cos(truck.heading) * 1.5; truck.z -= Math.sin(truck.heading) * 1.5;
+    for (let i = 0; i < 20; i++) { rig.haulUpdate(0.05); expect(angle(wreck.heading, ph)).toBeLessThanOrEqual(TRAIL_TURN * 0.05 + 1e-6); ph = wreck.heading; }
     expect(wreck.towedBy).toBe(truck);
     let done = false;
     for (let t = 0; t < DROP_TIME + 0.2 && !done; t += 0.05) done = rig.dropUpdate(0.05);

@@ -670,6 +670,9 @@ export class RescueService {
     this.wrapUp(p);
   }
 
+  /** Nach den Zusammenstößen eines Schritts: Wurde ein Abschleppwagen verschoben, rückt das Wrack am Haken mit (sonst ragt es ein Bild lang in ihn hinein). */
+  settleTow() { for (const inc of this.incidents) if (inc.phase === 'haul') { inc.rig?.haulUpdate(0); inc.rig2?.haulUpdate(0); } }
+
   update(dt: number, px: number, pz: number, world: ChunkManager | null) {
     this.flash += dt;
     for (let i = this.lingering.length - 1; i >= 0; i--) {
@@ -860,8 +863,8 @@ export class RescueService {
         r.from ??= { x: w.x, z: w.z };
         leaveSlow(r.v, r.from.x, r.from.z); // langsam vom Unfallort weg
         this.flashLights(r);
-        inc.rig.haulUpdate();
-        inc.rig2?.haulUpdate();
+        inc.rig.haulUpdate(dt);
+        inc.rig2?.haulUpdate(dt);
         if ((d < 12 && r.v.speed < 4) || inc.t > HAUL_TIMEOUT) { inc.phase = 'drop'; inc.t = 0; }
         else if (Math.hypot(r.v.x - px, r.v.z - pz) > 260) { const p = inc.partner, pk = p ? this.incidents.indexOf(p) : -1; this.finish(i, false); if (p) { this.discard(p); if (pk >= 0 && pk < i) i--; } } // Spieler ist weit weg: Wracks gelten als entsorgt
       } else if (inc.phase === 'drop') {

@@ -1,6 +1,7 @@
 # Changelog
 
 ## [Unreleased]
+- Behoben: Beim Abschleppen drehte sich das Wrack manchmal ruckartig; es schwenkt jetzt mit begrenztem Tempo nach. Stößt der Abschleppwagen mit einem Auto zusammen, ragt das Wrack nicht mehr kurz in ihn hinein. Auf Brückenrampen liegt es schräg in der Steigung.
 - Leistung: Figuren werfen ihren Schatten immer aus der groben Fassung (spart in der Stadt rund 20 000 Dreiecke, ohne sichtbaren Unterschied).
 - Überführungen in Blender ausgestattet (`scripts/blender/bruecke.py` → `src/world/bridge.bin`, 3 Modelle): Geländer mit Füllstäben und Fußplatten, Schalungsfugen und Ankerlöcher in den Wänden, Fahrbahnübergang aus Kammblechen, Lager, Querträger und Leitungen unter der Platte, Wartungstür und Graffiti, Pfeiler mit Trichterkopf und Warnband, Laternen mit gebogenem Ausleger.
 - Gebäude von außen neu in Blender modelliert. Gewöhnliche Häuser (`scripts/blender/fassaden.py` → `src/world/facade.bin`, 28 Modelle) tragen je Bauart echte Bauteile: Stuckfenster mit Giebeln und Läden, Erker, Gesimse und Eckquader am Altbau, Sprossenfenster und Feuerleitern am Klinkerbau, Balkone mit Geländer oder Glas am Wohnhaus, Lisenen und Bänder am Bürohaus, dazu Hauseingänge, Ladenpfeiler, Schaufenster, Markisen und Blumenkästen. Dächer mit Ziegeln, Gauben, Schornsteinen und Rinnen, neu auch Mansarddächer.
