@@ -54,7 +54,7 @@ describe('Gebäudedetails', () => {
     for (const [cx, cz] of [[0, 0], [1, 1], [-3, 2], [6, -5]]) {
       const d = generateChunk(cx, cz);
       gables += d.gables.length; antennas += d.antennas.length; trims += d.trims.length;
-      for (const g of d.gables.filter((x) => x.y <= CROWN_MIN_Y)) { // Hochhausabschlüsse: crowns.test.ts
+      for (const g of d.gables.filter((x) => x.y <= CROWN_MIN_Y && !x.mansard)) { // Hochhausabschlüsse: crowns.test.ts, Mansarden: facade.test.ts
         const b = d.buildings.find((x) => Math.abs(x.x - g.x) < 0.01 && Math.abs(x.z - g.z) < 0.01)!;
         expect(b).toBeDefined();
         expect(b.h).toBeLessThan(16);

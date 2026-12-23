@@ -15,7 +15,7 @@ test('FBI-Hauptquartier betreten und Lagebesprechung nutzen', async ({ page }) =
     const before = g.shop.state();
     g.look(x - 9, -291, z + 4, x, -298, z - 1);
     return { before, room: g.info() };
-  }, { x: cx, z: cz - 3.8 });
+  }, { x: cx, z: cz - 3.0 });
   expect(result.before.interior).toBe(true);
   await page.screenshot({ path: 'test-results/durchlauf/fbi-hq-innenraum.png' });
   const menu = await page.evaluate(({ x, z }) => {
@@ -24,6 +24,6 @@ test('FBI-Hauptquartier betreten und Lagebesprechung nutzen', async ({ page }) =
     window.dispatchEvent(new KeyboardEvent('keydown', { key: 'e', code: 'KeyE' })); g.step(0.05);
     window.dispatchEvent(new KeyboardEvent('keyup', { key: 'e', code: 'KeyE' }));
     return g.shop.state().menu;
-  }, { x: cx, z: cz - 3.8 });
+  }, { x: cx, z: cz - 3.0 });
   expect(menu).toBe('fbi');
 });

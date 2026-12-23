@@ -132,7 +132,7 @@ export function patchBushMaterial(mat: THREE.MeshLambertMaterial) {
   return mat;
 }
 
-function patch(mat: THREE.MeshLambertMaterial, key: string, fragmentSnippet: string) {
+export function patch(mat: THREE.MeshLambertMaterial, key: string, fragmentSnippet: string) {
   mat.onBeforeCompile = (shader) => {
     shader.vertexShader = shader.vertexShader
       .replace('#include <common>', '#include <common>\nvarying vec3 vWPos;\nvarying vec3 vWN;\nflat varying vec3 vBC;\nflat varying vec3 vBS;')
@@ -533,7 +533,7 @@ export function patchBuildingMaterial(mat: THREE.MeshLambertMaterial) {
         float win = 0.0, inner = 0.0, frame = 0.0, sheen = 0.0, caveG = 1.0; // sheen: spiegelnde Brüstung ohne Raum dahinter, caveG: Schatten des Sturzes auf der Scheibe
         // Technikgeschosse: oberstes Geschoss, bei sehr hohen Türmen eines auf halber Höhe
         bool mech = style == 0 && !shop && top > 30.0 && (row >= lastRow || (lastRow > 17.0 && row == floor(lastRow * 0.55)));
-        bool loggia = style == 1 && !shop && hash21(vec2(bayId, floor(fc))) < 0.35;
+        bool loggia = style == 1 && !shop && lattice(ivec2(int(bayId), int(floor(fc)))) < 0.35; // Balkone davor: world/facade.ts
         if (mech && !attic) {
           float slat = smoothstep(0.0, 0.7, fract(y / 0.3)), post = step(abs(fx - 0.5), 0.46);
           wall = mix(base * 0.55, mix(base * 0.8, base * (0.3 + 0.4 * slat) + 0.03, post), kn);
@@ -551,7 +551,7 @@ export function patchBuildingMaterial(mat: THREE.MeshLambertMaterial) {
             float h0 = loggia ? 0.05 : y0 - 0.03, h1 = loggia ? 0.94 : y1 + 0.03;
             bool open = abs(fx - 0.5) < hole.x && (tk == 2 || (fy > h0 && fy < h1));
             float cave = 1.0; // Schatten in der Öffnung
-            bool rail = loggia && fy < 0.36; // Brüstung: verputzt, Milchglas oder Stäbe
+            bool rail = loggia && fy < 0.36 && !(d < 50.0 && named && houseSeed(vBC.xz + 63.0) < 0.62 && !yardFace(xf ? vWPos.x : vWPos.z, sign(xf ? n.x : n.z))); // nah steht dort ein Balkon (BALCONY_SHARE). Brüstung: verputzt, Milchglas oder Stäbe
             if (rail && open && seed > 0.35 && seed < 0.7) rail = fy > 0.335 || fract(along / 0.13) < 0.2 * kn;
             if (open && !rail) {
               vec3 I = vWPos - cameraPosition;
@@ -608,7 +608,7 @@ export function patchBuildingMaterial(mat: THREE.MeshLambertMaterial) {
         float nw = 1.0 - smoothstep(35.0, 75.0, d); // Nähe: Raumtiefe, Vorhänge, Anbauten
         bool flipX = xf ? n.x > 0.0 : n.z < 0.0; // Schrift von links nach rechts lesbar
         // Giebelwerbung: verblasste Wandmalerei auf einzelnen Seiten von Altbau und Backstein, ersetzt dort die Fenster
-        float adH = hash21(vec2(seed * 91.0, (xf ? 3.0 : 7.0) + sign(xf ? n.x : n.z)));
+        float adH = lattice(ivec2(floor(vBC.xz * 0.5 + 0.01)) + ivec2((xf ? 3 : 7) + int(sign(xf ? n.x : n.z)), 911));
         if (named && style >= 2 && adH < 0.2 && nb >= 4.0 && top > 13.0) {
           float aw = (nb - 2.0) * bw, ax = (loc - bw) / aw, ah = min(2.0 * flH, top - ground - 2.0), ay = (y - ground - 0.5) / ah;
           if (ax > 0.0 && ax < 1.0 && ay > 0.0 && ay < 1.0) {
@@ -776,7 +776,7 @@ export function patchBuildingMaterial(mat: THREE.MeshLambertMaterial) {
               if (r > 0.3 && f.x > 0.06 && f.x < 0.9 && f.y > 0.05 && f.y < 0.92) col = mix(col, (f.y > 0.5 ? mix(vec3(0.45, 0.12, 0.1), vec3(0.1, 0.3, 0.42), fract(r * 7.0)) : vec3(0.5, 0.47, 0.4) - 0.25 * step(0.6, fract(f.y * 9.0)) * step(f.x, 0.75)), (0.55 + 0.35 * r) * near + 0.4 * (1.0 - near));
             }
             if (um < 0.16 && um > 0.05) col = vec3(0.36, 0.37, 0.37) * (um < 0.08 ? 0.6 : 1.0) * (fract(y / 1.5) < 0.05 ? 0.6 : 1.0); // Fallrohr
-          } else if (style == 1 && h1 > 0.4) { // Wohnhaus: Haustür und zwei Fenster
+          } else if (h1 > (style == 1 ? 0.4 : style >= 2 ? 0.72 : 2.0)) { // Haustür und zwei Fenster (DOOR_UNIT in world/facade.ts)
             float dx = abs(um - uw * 0.5), wx = abs(dx - uw * 0.32);
             vec3 wood = h2 < 0.35 ? vec3(0.2, 0.11, 0.06) : h2 < 0.7 ? vec3(0.07, 0.16, 0.13) : vec3(0.12, 0.15, 0.22);
             if (dx < 0.72 && y < 2.55) {
@@ -1210,7 +1210,7 @@ export function makeSpillMaterial() {
       if (yardFace(xf ? vBC.x + side * hs.x : vBC.z + side * hs.y, side)) { // Hof: nur ein wenig Licht aus der Tür
         vec2 r = vec2(um - uw * 0.5, dist - 0.5);
         if (h1 < 0.36 && h4 > 0.3) light = vec3(1.0, 0.82, 0.58) * exp(-dot(r, r) / 1.6) * 0.2;
-      } else if (style == 1 && h1 > 0.4) { // Haustürlampe
+      } else if (h1 > (style == 1 ? 0.4 : style >= 2 ? 0.72 : 2.0)) { // Haustürlampe
         vec2 r = vec2(um - uw * 0.5, dist - 0.5);
         if (h4 > 0.3) light = vec3(1.0, 0.76, 0.46) * exp(-dot(r, r) / 2.4) * 0.3;
       } else if (h4 > 0.28 && shopOpen(int(h2 * 3.999), h4) > 0.5) { // Schaufenster (nur offene Läden): wird nach außen breiter, weicher und schwächer
@@ -1543,6 +1543,33 @@ function withPane<M extends THREE.MeshLambertMaterial>(mat: M): M {
 export const patchTrimMaterial = (mat: THREE.MeshLambertMaterial) => withPane(patch(mat, 'gta-trim', /* glsl */ `
   if (distance(diffuseColor.rgb, ${lin(PANE_COLOR)}) < 0.004) shopPane(diffuseColor.rgb, true);
 `) as THREE.MeshLambertMaterial);
+/** Dachflächen: Tonpfannen auf rötlichen, Schiefer oder Blechbahnen auf grauen Dächern; Unterseite Holz, Stirnbretter hell. */
+export const patchRoofTiles = (mat: THREE.MeshLambertMaterial) => patch(mat, 'gta-roof-tiles', /* glsl */ `
+  {
+    vec3 n = normalize(cross(dFdx(vWPos), dFdy(vWPos))); // vWN stimmt bei gestreckten Schrägen nicht
+    float d = length(cameraPosition - vWPos), near = 1.0 - smoothstep(25.0, 90.0, d);
+    if (n.y > 0.985) diffuseColor.rgb = vec3(0.15, 0.155, 0.16) * (0.8 + 0.4 * vnoise(vWPos.xz * 0.35)); // flacher Teil
+    else if (n.y > 0.12) {
+      bool xf = abs(n.x) > abs(n.z), clay = diffuseColor.r > diffuseColor.b * 1.6;
+      float u = xf ? vWPos.z : vWPos.x, s = vWPos.y / max(sqrt(1.0 - n.y * n.y), 0.2);
+      vec2 g = clay ? vec2(u / 0.26, s / 0.36) : vec2(u / 0.3 + 0.5 * mod(floor(s / 0.24), 2.0), s / 0.24);
+      vec2 c = floor(g), f = fract(g);
+      float tone = hash21(c + 5.0) - 0.5;
+      float relief = clay ? 0.72 + 0.42 * sin(f.x * 3.1416) - 0.3 * smoothstep(0.86, 1.0, f.y) : 1.0 - 0.4 * max(step(f.x, 0.05), step(0.93, f.y));
+      diffuseColor.rgb *= mix(1.0, relief * (1.0 + 0.34 * tone), near) * (0.84 + 0.3 * vnoise(vec2(u * 0.35, s * 0.3)));
+      diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.1, 0.13, 0.05), 0.3 * smoothstep(0.62, 0.85, vnoise(vec2(u * 0.7, s * 0.55) + 9.0))); // Moos
+      diffuseColor.rgb *= mix(1.0, 0.7, uWet);
+      gWet += wetSheen(vWPos, uWet * 0.2, HORIZON_C);
+    } else if (n.y < -0.12) diffuseColor.rgb = vec3(0.3, 0.2, 0.12);
+    else if (abs(vBS.x - vBS.y) > 0.01) diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.62, 0.6, 0.55), 0.7);
+  }`);
+/** Giebelwand: Putz oder Mauerwerk wie an der Hauswand darunter. */
+export const patchGableWall = (mat: THREE.MeshLambertMaterial) => patch(mat, 'gta-gable-wall', /* glsl */ `
+  {
+    float a = abs(vWN.x) > 0.5 ? vWPos.z : vWPos.x, y = vWPos.y, kn = 1.0 - smoothstep(60.0, 160.0, length(cameraPosition - vWPos));
+    if (diffuseColor.r > diffuseColor.b * 1.9 && diffuseColor.g < 0.4) diffuseColor.rgb *= 1.0 - min(step(0.88, fract(y / 0.09)) + step(0.94, fract((a + step(0.5, fract(y / 0.18)) * 0.12) / 0.24)), 1.0) * 0.18 * kn;
+    diffuseColor.rgb *= (0.88 + 0.16 * vnoise(vec2(a * 0.3, y * 0.3))) * mix(1.0, 0.86, uWet);
+  }`);
 /** Türblätter der begehbaren Gebäude. */
 export const patchDoorMaterial = (mat: THREE.MeshLambertMaterial) => withPane(patch(mat, 'gta-door', 'shopPane(diffuseColor.rgb, false);') as THREE.MeshLambertMaterial);
 

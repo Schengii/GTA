@@ -33,11 +33,12 @@ export const PROPERTY_IDS = Object.keys(PROPERTIES);
 export const PROPERTY_SIZE = { w: 14, d: 12 };
 
 const CELL = 62, LOT = 24;
-/** Mittelpunkt des Grundstücks und Tür (Ostseite, Gehweg davor) in Weltkoordinaten. */
+/** Mittelpunkt des Grundstücks und Tür an der Straßenseite (`side`: +1 Osten, -1 Westen; Gehweg davor) in Weltkoordinaten. */
 export function propertyPos(id: string) {
   const p = PROPERTIES[id];
   const cx = p.i * CELL + p.lx * LOT + LOT / 2, cz = p.j * CELL + p.lz * LOT + LOT / 2;
-  return { cx, cz, door: { x: cx + PROPERTY_SIZE.w / 2 + 1.0, z: cz } };
+  const side = p.lx === 0 ? -1 : 1;
+  return { cx, cz, side, door: { x: cx + side * (PROPERTY_SIZE.w / 2 + 1.0), z: cz, side } };
 }
 
 export const OUTFITS: { name: string; shirt: number; pants: number; hair?: number; shortSleeves?: boolean; shorts?: boolean; hairStyle?: 0 | 1 | 2 | 3; top?: 3 | 7; accent?: number }[] = [

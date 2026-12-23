@@ -155,13 +155,15 @@ export function tramBeside(s: number, right: number): TramPoint {
   const p = tramPoint(s);
   return { x: p.x - Math.cos(p.heading) * right, z: p.z + Math.sin(p.heading) * right, heading: p.heading };
 }
+/** Masten, die sonst vor einer Ladentür stünden (Juwelier): um so viele Meter versetzt. */
+const MAST_SHIFT: Readonly<Record<number, number>> = { 30: 2.7 };
 /** Fahrleitungsmasten auf den Geraden: Bogenlänge je Mast (zwei je Block). */
 export const TRAM_MASTS: readonly number[] = TRAM_SEGS.flatMap((g) => {
   if (g.kind !== 'line') return [];
   const out: number[] = [];
   for (let c = 0; c * CELL < g.len + 2 * TRAM_R - 1; c++) for (const t of TRAM_MAST_AT) out.push(g.s0 + c * CELL + t - TRAM_R);
   return out;
-});
+}).map((s, k) => s + (MAST_SHIFT[k] ?? 0));
 /** Eckmasten an den Außenecken der Bögen. */
 export const TRAM_CORNER_MASTS: readonly { x: number; z: number; seg: TramSeg }[] = TRAM_SEGS.flatMap((g) => {
   if (g.kind !== 'arc') return [];

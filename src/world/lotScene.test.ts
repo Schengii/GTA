@@ -15,7 +15,7 @@ import { buildYard } from './yardDetail';
 
 const chunks: ChunkData[] = [];
 for (let cx = -3; cx < 4; cx++) for (let cz = -3; cz < 4; cz++) { const d = generateChunk(cx, cz); if (d.kind === 'city') chunks.push(d); }
-const source = (d: ChunkData): LotSource => ({ boxes: d.buildings, towers: d.towers, roofs: d.roofs, gables: d.gables, sites: d.sites, yards: d.yards, ox: d.cx * CHUNK_SIZE, oz: d.cz * CHUNK_SIZE, wild: false });
+const source = (d: ChunkData): LotSource => ({ boxes: d.buildings, towers: d.towers, roofs: d.roofs, gables: d.gables, sites: d.sites, yards: d.yards, shops: d.shops, awnings: d.awnings, posters: [], ox: d.cx * CHUNK_SIZE, oz: d.cz * CHUNK_SIZE, wild: false });
 
 describe('Flachdächer', () => {
   it('bekommen Attika und Aufbauten, die auf dem Dach bleiben', () => {

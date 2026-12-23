@@ -197,7 +197,7 @@ export const CHAPTERS: Chapter[] = [
 
 /** Nebenmissionen: wiederholbar, jede Runde mit 25 % mehr Belohnung. Eigene Fahrzeug-Tags (side-...). */
 /** Was die Nebenaufträge aus der übrigen Welt brauchen (von main.ts hereingereicht, damit dieses Modul nichts Statisches mitzieht). */
-export interface SideDeps { doorOf: (id: string) => { x: number; z: number }; PIER_X: number; PIER_Z: number; PIER_LEN: number }
+export interface SideDeps { doorOf: (id: string) => { x: number; z: number; side: number }; PIER_X: number; PIER_Z: number; PIER_LEN: number }
 
 export const sideChapters = ({ doorOf, PIER_X, PIER_Z, PIER_LEN }: SideDeps): Chapter[] => [
   {
@@ -294,7 +294,7 @@ export const sideChapters = ({ doorOf, PIER_X, PIER_Z, PIER_LEN }: SideDeps): Ch
     intro: [{ who: 'Vinnie', text: 'Eine Kundin zieht in die Villa im Parkviertel. Der Lieferwagen muss in 200 Sekunden vor der Tür stehen.' }],
     objectives: [
       { type: 'steal', tag: 'side-van3', spec: 'van', ci: 2, cj: 4, text: 'In den Lieferwagen steigen' },
-      { type: 'deliver', tag: 'side-van3', x: doorOf('villa').x + 2, z: doorOf('villa').z, radius: 12, text: 'Den Wagen zur Villa im Parkviertel bringen', timeLimit: 200 },
+      { type: 'deliver', tag: 'side-van3', x: doorOf('villa').x + doorOf('villa').side * 2, z: doorOf('villa').z, radius: 12, text: 'Den Wagen zur Villa im Parkviertel bringen', timeLimit: 200 },
     ],
     outro: [{ who: 'Vinnie', text: 'Kein Kratzer am Sofa. Die Kundin zahlt gut.' }],
   },
@@ -303,7 +303,7 @@ export const sideChapters = ({ doorOf, PIER_X, PIER_Z, PIER_LEN }: SideDeps): Ch
     intro: [{ who: 'Vinnie', text: 'Im Penthouse steigt eine Party, und der Gastgeber braucht einen Sportwagen vor der Tür. Beeil dich.' }],
     objectives: [
       { type: 'steal', tag: 'side-sport3', spec: 'sport', ci: -2, cj: 3, text: 'In den Sportwagen steigen', heat: 1 },
-      { type: 'deliver', tag: 'side-sport3', x: doorOf('penthouse').x + 2, z: doorOf('penthouse').z, radius: 12, text: 'Den Wagen zum Penthouse bringen', timeLimit: 130 },
+      { type: 'deliver', tag: 'side-sport3', x: doorOf('penthouse').x + doorOf('penthouse').side * 2, z: doorOf('penthouse').z, radius: 12, text: 'Den Wagen zum Penthouse bringen', timeLimit: 130 },
     ],
     outro: [{ who: 'Vinnie', text: 'Der Gastgeber hat sich ins Penthouse eingeladen gefühlt. Gute Party.' }],
   },

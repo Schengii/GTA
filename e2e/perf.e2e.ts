@@ -14,8 +14,10 @@ const BUDGET: Record<string, { calls: number; tris: number }> = {
   // Basis (175,6k) und Unfallort (813k) in einzelnen Läufen über der Grenze (6 Vergleichsläufe je Stand); Grenzen daher 165k, 190k und 840k.
   // Draw-Calls Stadt, Abend und Unfallort: nach dem Zusammenfassen der Meshes (2026-12-13) gemessen 263 bis 360, Reserve rund 25 %
   // 2026-12-19: Bahnübergänge zusammengefasst und nur im Umkreis von 190 m gebaut (vorher 11 Übergänge mit je 20 Meshes, rund 150 von 410 Draw-Calls): Stadt 240 bis 250
-  stadt: { calls: 320, tris: 580_000 },
-  'stadt-rand': { calls: 340, tris: 550_000 },
+  // 2026-12-23: Gebäude aus Blender (Fassadenteile, Sonderbauten, Dächer): Stadt 626k, Rand 562k, Abend 629k, Unfallort 854k, je 14 bis 20 Draw-Calls mehr.
+  // Bildrate im direkten Wechsel (`fps-vergleich.mjs`) 8 bis 12 % niedriger, das sind rund 0,5 ms je Bild.
+  stadt: { calls: 360, tris: 690_000 },
+  'stadt-rand': { calls: 340, tris: 620_000 },
   wueste: { calls: 100, tris: 135_000 }, // 2026-12-23 von 125 000: gerippte Kakteen und Felsen mit Schatten im Nahbereich (gemessen 127 000 bis 132 000)
   // Flughafen und Basis mit nachgeladener Ausstattung (world/siteDecor.ts), gemessen 2026-12-03: 59 / 74k und 92 / 116k
   // (Flughafen 2026-12-13: 92k bis 96k Dreiecke, Grenze daher mit rund 20 % Reserve)
@@ -23,10 +25,10 @@ const BUDGET: Record<string, { calls: number; tris: number }> = {
   basis: { calls: 120, tris: 190_000 },
   stadtflughafen: { calls: 300, tris: 300_000 },
   // Tiefe Sonne: der Schattenbereich reicht weiter (2026-12-07: vorher 582k, nach `viewOrder` für Meshes ohne Schatten 477k)
-  'stadt-abend': { calls: 380, tris: 580_000 }, // gemessen 259 bis 332
+  'stadt-abend': { calls: 380, tris: 690_000 }, // gemessen 259 bis 332
   // Unfallort mit zwei Wracks nach 60 s (Polizei, Feuerwehr, Rettungswagen, Absperrung), Mittag
   // Draw-Calls schwanken je nach Einsatzfahrzeugen von Lauf zu Lauf (373 bis 467 ohne Codeänderung): Grenze am oberen Ende
-  unfallort: { calls: 470, tris: 840_000 }, // gemessen 365 bis 397 Draw-Calls; Dreiecke 2026-12-19: 600k bis 625k (2026-12-16: 518k bis 565k; schwankt mit den Einsatzfahrzeugen)
+  unfallort: { calls: 490, tris: 930_000 }, // gemessen 365 bis 397 Draw-Calls; Dreiecke 2026-12-19: 600k bis 625k (2026-12-16: 518k bis 565k; schwankt mit den Einsatzfahrzeugen)
 };
 
 test('Messung: update-Zeit und Renderlast', async ({ page }) => {
