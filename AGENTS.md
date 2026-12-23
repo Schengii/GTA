@@ -84,6 +84,7 @@ Alles läuft in `src/main.ts`: Es baut Renderer, Szene und Eingabe auf, hält de
 - **Ring-Abstecher zum Hauptbahnhof** – `world/ringSpur.ts`, `trains/ringTrain.ts`
 - **Bahn-Grafik** – `render/mesher.ts`, `world/railGeo.ts`
 - **Hinderniserkennung der Züge** – `trains/obstacles.ts`, `main.ts`
+- **E-Werk aus Blender** – `gameplay/powerPlantMesh.ts`, `scripts/blender/kraftwerk.py`
 - **E-Werk** – `world/powerPlant.ts`, `terrain.ts`
 
 - **Schilder-Atlas** – `render/atlasCells.ts`, `render/labels.ts`

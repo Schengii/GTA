@@ -1,12 +1,13 @@
 /**
  * Geometrie des E-Werks (nachgeladen mit `powerWiring.ts`): feststehende Anlage und die Fensterflächen, die nachts leuchten.
- * Lage und Hindernisse kommen aus `world/powerPlant.ts`.
+ * Lage und Hindernisse kommen aus `world/powerPlant.ts`. In der Nähe ersetzen Modelle aus Blender (`scripts/blender/kraftwerk.py`) die Teile `far` und `simple`.
  */
 import { rod, vbox, vcyl, type Geo } from '../render/vcGeo';
 import {
   BOILER, CABINET, CHIMNEY, COAL, CONTROL, FENCE, GATE, GUARDHOUSE, HALL, PYLONS, STAFF_PARKING, TANKS, TOWERS, TRANSFORMERS, type Block,
 } from '../world/powerPlant';
 import { PLANT, plantY, terrainHeight } from '../world/terrain';
+import { modelKit } from '../world/modelKit';
 
 const CONCRETE = 0xb6b9bd, BRICK = 0x9a5a44, DARK = 0x3d4148, STEEL = 0x70767e, RED = 0xc0392b, WHITE = 0xe9ecef, COPPER = 0xb87333, YELLOW = 0xf2c230;
 const ASPHALT = 0x45484d, COALBLACK = 0x17181a, PANEL = 0x7d8791, PIPE = 0x9aa3ab, ROOF = 0x2e3238, GREEN = 0x3f7d55;
@@ -18,9 +19,15 @@ export const FLOODS = [[30, 100], [62, 100], [30, 62], [62, 62], [95, 100], [95,
 /** Stützen der Flutlichtköpfe. */
 const FLOOD_H = 11;
 
-/** `far`: Umrisse, die man von weitem sieht; `near`: alles Kleinteilige, nur in der Nähe gezeichnet. */
-export function buildPlant(): { far: Geo[]; near: Geo[] } {
-  const y = plantY(), far: Geo[] = [], near: Geo[] = [];
+/** Geländehöhe am Strommast: Masten stehen auf dem Gelände, nicht auf der Werkshöhe. */
+const mastY = (p: { x: number; z: number }) => Math.max(0, terrainHeight(p.x, p.z));
+
+/**
+ * `ground`: Werksgrund, Masten und Leitungen, immer zu sehen; `far`: Umrisse der Bauwerke; `near`: Wege, Zaun und Leitungen in der Nähe;
+ * `simple`: Kleinteiliges an den Bauwerken, das die feinen Modelle ersetzen.
+ */
+export function buildPlant(): { ground: Geo[]; far: Geo[]; near: Geo[]; simple: Geo[] } {
+  const y = plantY(), ground: Geo[] = [], far: Geo[] = [], near: Geo[] = [], simple: Geo[] = [];
   let out = near;
   const block = (w: number, h: number, d: number, x: number, z: number, color: number, lift = 0) => out.push(vbox(w, h, d, x, y + lift + h / 2, z, color));
   const pipe = (ax: number, ay: number, az: number, bx: number, by: number, bz: number, r: number, color = PIPE) => out.push(rod(ax, y + ay, az, bx, y + by, bz, r, color, 8));
@@ -31,7 +38,7 @@ export function buildPlant(): { far: Geo[]; near: Geo[] } {
     block(b.w + 0.8, 0.5, b.d + 0.8, b.x, b.z, roof, b.h);
   };
 
-  out = far;
+  out = ground;
   block(PLANT.x1 - PLANT.x0, 0.15, PLANT.z1 - PLANT.z0, (PLANT.x0 + PLANT.x1) / 2, (PLANT.z0 + PLANT.z1) / 2, 0x8d8f86, -0.1);
   out = near;
   // Fahrwege: vom Tor nach Norden, Querweg zu Halle und Leitstand, Parkplatz
@@ -57,7 +64,7 @@ export function buildPlant(): { far: Geo[]; near: Geo[] } {
   out = far;
   house(HALL, BRICK);
   house(BOILER, PANEL);
-  out = near;
+  out = simple;
   for (let k = -4; k <= 4; k++) block(0.6, HALL.h, 0.4, HALL.x + k * 4.6, HALL.z + HALL.d / 2 + 0.1, 0x7f4735);
   for (let k = -2; k <= 2; k++) { out.push(vcyl(1.1, 1.3, 1.4, HALL.x + k * 7, y + HALL.h + 0.5, HALL.z - 4, STEEL, 10), vcyl(1.5, 1.5, 0.25, HALL.x + k * 7, y + HALL.h + 1.9, HALL.z - 4, DARK, 10)); }
   for (const dx of [-12, 12]) { block(5.5, 5, 0.25, HALL.x + dx, HALL.z + HALL.d / 2 + 0.25, 0x56606a); for (let h = 0.5; h < 5; h += 0.5) block(5.5, 0.06, 0.3, HALL.x + dx, HALL.z + HALL.d / 2 + 0.26, DARK, h); }
@@ -72,13 +79,18 @@ export function buildPlant(): { far: Geo[]; near: Geo[] } {
   }
   pipe(BOILER.x, 14, BOILER.z - BOILER.d / 2, CHIMNEY.x, 14, CHIMNEY.z + CHIMNEY.r, 1.2, DARK);
 
-  // Dampfleitungen Kessel → Halle und Kühlwasser Halle → Türme, auf Stützen
-  for (const dz of [-3, 0]) pipe(BOILER.x + BOILER.w / 2, 9, BOILER.z + dz, HALL.x - HALL.w / 2, 9, BOILER.z + dz, 0.55);
+  // Dampfleitungen Kessel → Halle und Kühlwasser Halle → Türme, auf Stützen, mit Flanschen
+  out = near;
+  for (const dz of [-3, 0]) {
+    const x0 = BOILER.x + BOILER.w / 2, x1 = HALL.x - HALL.w / 2;
+    pipe(x0, 9, BOILER.z + dz, x1, 9, BOILER.z + dz, 0.55);
+    for (const f of [0.25, 0.75]) pipe(x0 + (x1 - x0) * f - 0.08, 9, BOILER.z + dz, x0 + (x1 - x0) * f + 0.08, 9, BOILER.z + dz, 0.72, STEEL);
+  }
   TOWERS.forEach((t, i) => {
     const sx = HALL.x + HALL.w / 2, sz = HALL.z - 5 + i * 10;
     pipe(sx, 3.2, sz, t.x - t.r + 1, 3.2, sz, 0.8, 0x5f8f6a);
     pipe(t.x - t.r + 1, 3.2, sz, t.x - t.r + 1, 3.2, t.z, 0.8, 0x5f8f6a);
-    block(0.4, 2.6, 0.4, (sx + t.x - t.r) / 2, sz, DARK);
+    for (const f of [0.2, 0.5, 0.8]) { const px = sx + (t.x - t.r - sx) * f; block(0.4, 2.6, 0.4, px, sz, DARK); pipe(px - 0.1, 3.2, sz, px + 0.1, 3.2, sz, 0.98, 0x4a7556); }
   });
 
   // Kühltürme: auf Stützen, in der Mitte eng, mit Wasserbecken
@@ -86,7 +98,7 @@ export function buildPlant(): { far: Geo[]; near: Geo[] } {
     const waist = y + t.h * 0.7;
     out = far;
     out.push(vcyl(t.r * 0.58, t.r * 0.97, t.h * 0.7 - 2, t.x, y + 2, t.z, CONCRETE, 18), vcyl(t.r * 0.68, t.r * 0.58, t.h * 0.3, t.x, waist, t.z, CONCRETE, 18));
-    out = near;
+    out = simple;
     out.push(vcyl(t.r * 0.71, t.r * 0.71, 0.6, t.x, y + t.h, t.z, 0x9a9da2, 24), vcyl(t.r * 0.6, t.r * 0.6, 0.2, t.x, y + t.h + 0.45, t.z, DARK, 24));
     for (let a = 0; a < 16; a++) {
       const w = (a / 16) * Math.PI * 2, w2 = w + 0.25;
@@ -97,7 +109,7 @@ export function buildPlant(): { far: Geo[]; near: Geo[] } {
   // Schornstein mit Ringbühnen und Steigleiter
   out = far;
   for (let k = 0; k < 6; k++) out.push(vcyl(CHIMNEY.r * (1 - (k + 1) * 0.05), CHIMNEY.r * (1 - k * 0.05), CHIMNEY.h / 6, CHIMNEY.x, y + (k * CHIMNEY.h) / 6, CHIMNEY.z, k % 2 ? WHITE : RED, 16));
-  out = near;
+  out = simple;
   for (const h of [0.5, 0.83, 1]) out.push(vcyl(CHIMNEY.r + 0.35, CHIMNEY.r + 0.35, 0.3, CHIMNEY.x, y + CHIMNEY.h * h - 0.3, CHIMNEY.z, DARK, 16));
   for (const dx of [-0.3, 0.3]) out.push(rod(CHIMNEY.x + dx, y, CHIMNEY.z + CHIMNEY.r + 0.05, CHIMNEY.x + dx, y + CHIMNEY.h, CHIMNEY.z + CHIMNEY.r * 0.72, 0.05, STEEL));
 
@@ -120,6 +132,7 @@ export function buildPlant(): { far: Geo[]; near: Geo[] } {
       block(0.18, 1.2, 0.18, t.x, t.z + dz, COPPER, 2.9);
     }
   }
+  out = near;
   const x0 = TRANSFORMERS[0].x - 4, x1 = TRANSFORMERS[2].x + 4, tz = TRANSFORMERS[0].z;
   for (const x of [x0, x1]) for (const dz of [-4, 4]) block(0.3, 7, 0.3, x, tz + dz, STEEL);
   for (const x of [x0, x1]) pipe(x, 7, tz - 4, x, 7, tz + 4, 0.16, STEEL);
@@ -128,6 +141,7 @@ export function buildPlant(): { far: Geo[]; near: Geo[] } {
     for (const t of TRANSFORMERS) pipe(t.x, 4.1, t.z + dz, t.x, 6.8, t.z + dz, 0.05, COPPER);
   }
 
+  out = simple;
   // Öltanks mit Auffangwanne und Leiter
   for (const t of TANKS) {
     out.push(vcyl(t.r, t.r, t.h, t.x, y, t.z, WHITE, 18), vcyl(t.r * 0.2, t.r, 0.8, t.x, y + t.h, t.z, 0xcfd4d9, 18), vcyl(t.r + 0.03, t.r + 0.03, 0.4, t.x, y + t.h * 0.6, t.z, RED, 18));
@@ -152,8 +166,8 @@ export function buildPlant(): { far: Geo[]; near: Geo[] } {
   block(0.12, 0.3, 0.06, CABINET.x, CABINET.z + 0.45, DARK, 1.22);
   for (let k = -2; k <= 2; k++) block(0.12, 0.12, 0.06, CABINET.x + k * 0.22, CABINET.z + 0.43, k % 2 ? RED : GREEN, 1.85);
   // Strommasten mit Leitungen bis zum Stadtrand
-  out = far;
-  const gy = (p: { x: number; z: number }) => Math.max(0, terrainHeight(p.x, p.z)); // Masten stehen auf dem Gelände, nicht auf der Werkshöhe
+  out = ground;
+  const gy = mastY;
   for (const p of PYLONS) {
     const b = gy(p), top = b + 22;
     for (const [sx, sz] of [[-1, -1], [1, -1], [-1, 1], [1, 1]]) out.push(rod(p.x + sx * 1.6, b - 1, p.z + sz * 1.6, p.x + sx * 0.3, top, p.z + sz * 0.3, 0.14, STEEL));
@@ -166,8 +180,27 @@ export function buildPlant(): { far: Geo[]; near: Geo[] } {
     const p = ends[i], q = ends[i + 1], span = Math.hypot(q.x - p.x, q.z - p.z), mx = (p.x + q.x) / 2, my = (p.y + q.y) / 2 - Math.max(1.2, span * span * 0.00026), mz = (p.z + q.z) / 2 + dz;
     out.push(rod(p.x, p.y, p.z + dz, mx, my, mz, 0.05, DARK, 4), rod(mx, my, mz, q.x, q.y, q.z + dz, 0.05, DARK, 4));
   }
-  return { far, near };
+  // Pfosten und Rahmen der Statustafel
+  for (const dx of [-1.8, 1.8]) near.push(vbox(0.14, 3.3, 0.14, GATE.x1 + 3 + dx, y + 1.65, PLANT.z1 + 0.02, STEEL));
+  near.push(vbox(4.16, 1.76, 0.1, GATE.x1 + 3, y + 2.4, PLANT.z1 + 0.08, DARK));
+  return { ground, far, near, simple };
 }
+
+/** Feine Bauwerke, getrennt nach West- und Osthälfte des Geländes (Sichtprüfung); setzt geladene Modelle voraus. */
+export function buildFine(): Geo[] {
+  const y = plantY(), west = modelKit(), east = modelKit();
+  const at = (kit: typeof west, name: string, b: { x: number; z: number }, s: number | [number, number, number] = 1, ry = 0) => kit.put(name, b.x, y, b.z, ry, 0xffffff, s);
+  at(west, 'Turbinenhalle', HALL); at(west, 'Kesselhaus', BOILER); at(west, 'Werksschlot', CHIMNEY); at(west, 'Kohlehalde', COAL); at(west, 'Werksleitstand', CONTROL); at(west, 'Pforte', GUARDHOUSE);
+  at(west, 'Schaltanlage', CABINET);
+  for (const t of TOWERS) at(east, 'Kuehlturm', t, [t.r / 12, t.h / 32, t.r / 12]);
+  for (const t of TRANSFORMERS) at(east, 'Umspanner', t);
+  for (const t of TANKS) at(east, 'Oeltank', t, [t.r / 4, t.h / 7, t.r / 4]);
+  for (const f of FLOODS) at(f.x < PLANT.x0 + 70 ? west : east, 'Werksflutlicht', f);
+  return [west.solid() as Geo, east.solid() as Geo];
+}
+/** Zubehör eines Strommasts (Fachwerk, Isolatoren) und die Standorte dafür. */
+export const pylonGeo = () => modelKit().put('Strommast', 0, 0, 0).solid() as Geo;
+export const pylonSpots = () => PYLONS.map((p) => ({ x: p.x, y: mastY(p), z: p.z }));
 
 /** Fensterbänder und Lampenköpfe: ein Mesh, das nachts mit Strom leuchtet. */
 export function buildLights(): Geo[] {

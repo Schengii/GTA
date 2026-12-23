@@ -51,6 +51,7 @@ export function plantColliders() {
   }
   for (const t of [...TOWERS, CHIMNEY, COAL, ...TANKS]) out.push({ x: t.x, z: t.z, r: t.r, h: t.h });
   for (const p of PYLONS) out.push({ x: p.x, z: p.z, r: 1.6, h: 22, y: Math.max(0, terrainHeight(p.x, p.z)) });
+  line(COAL.x - 5.9, COAL.z + 6.5, COAL.x + 6, COAL.z + 6.5, 0.4, 1.7); // Stützwand der Halde
   out.push({ x: CABINET.x, z: CABINET.z, r: 0.9, h: 2.4 });
   return out;
 }
