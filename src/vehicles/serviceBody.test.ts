@@ -3,7 +3,8 @@ import * as THREE from 'three';
 import type { PartMat } from './carBody';
 import { occupants, type DetailCar } from './carDetail';
 import { militaryGeometry } from './militaryModel';
-import { armorParts, basketParts, busGeometries, busSeats, cabGeometries, craneParts, ladderParts, tankParts, tarpParts, turntableParts, vanGeometries, type ServiceGeometries } from './serviceBody';
+import { armorParts, busGeometries, busSeats, cabGeometries, vanGeometries, type ServiceGeometries } from './serviceBody';
+import { FIRE_LADDER_SPEC, FIRE_RESCUE_SPEC, FIRE_TANKER_SPEC } from './fireFleet';
 import { VEHICLE_SPECS, Vehicle, type VehicleSpec } from './vehicle';
 
 const S = VEHICLE_SPECS as Record<string, VehicleSpec>, ME = { shirt: 1, skin: 2, hair: 3 };
@@ -11,7 +12,7 @@ const ARMORED: VehicleSpec = { ...S.suv, name: 'Gepanzerter SUV', style: 'armore
 /** Aufbau, Erzeuger, Obergrenze der Dreiecke ohne Räder und Aufbauten. */
 const BODIES: [string, (s: VehicleSpec) => ServiceGeometries, number][] = [
   ['van', vanGeometries, 12500], ['ambulance', vanGeometries, 14000], ['camper', vanGeometries, 17000],
-  ['truck', cabGeometries, 2600], ['garbage', cabGeometries, 2600], ['firetruck', cabGeometries, 3200], ['flatbed', cabGeometries, 2600],
+  ['truck', cabGeometries, 14500], ['garbage', cabGeometries, 14000], ['firetruck', cabGeometries, 17500], ['flatbed', cabGeometries, 13000],
   ['bus', busGeometries, 4400], ['coach', busGeometries, 4700], ['shuttle', busGeometries, 4000],
 ];
 function measure(parts: { g: THREE.BufferGeometry; mat?: PartMat }[], name: string) {
@@ -61,9 +62,18 @@ describe('Nutzfahrzeuge (serviceBody)', () => {
     expect(vanGeometries({ ...S.van, color: 0x123456 })).toBe(vanGeometries(S.van));
     expect(cabGeometries(S.truck)).not.toBe(cabGeometries(S.firetruck));
   });
-  it('Aufbauten haben gültige Zahlen und bleiben sparsam', () => {
-    const all = { korb: basketParts(), kranz: turntableParts(), leiter: ladderParts(0, 6), tank: tankParts(5), kran: craneParts(5), plane: tarpParts(2.4, 2, -4), panzerung: armorParts(ARMORED) };
-    for (const [n, parts] of Object.entries(all)) expect(measure(parts, n).tris, n).toBeLessThan(1600);
+  it('Anbauten des gepanzerten Geländewagens bleiben sparsam', () => { expect(measure(armorParts(ARMORED), 'Panzerung').tris).toBeLessThan(1600); });
+  it('Lastwagen: Fahrerhaus und Aufbau zusammen, Blinker vorn und hinten, Kennzeichen an den Enden', () => {
+    for (const s of [S.truck, { ...S.truck, name: 'Militär-LKW' }, { ...S.truck, name: 'Konvoi-LKW' }, S.firetruck, FIRE_LADDER_SPEC, FIRE_TANKER_SPEC, FIRE_RESCUE_SPEC, S.garbage, S.flatbed]) {
+      const g = cabGeometries(s), { box, tris } = measure(g.parts, s.name);
+      expect(tris, s.name).toBeLessThan(17500);
+      expect(box.max.z, s.name).toBeGreaterThan(s.length / 2 - 0.2);
+      expect(box.min.z, s.name).toBeLessThan(-s.length / 2 + 0.1);
+      expect(box.min.z, s.name).toBeGreaterThan(-s.length / 2 - 0.4);
+      for (const b of g.blink) { b.computeBoundingBox(); expect(b.boundingBox!.max.z).toBeGreaterThan(s.length / 2 - 1); expect(b.boundingBox!.min.z).toBeLessThan(-s.length / 2 + 0.2); }
+      expect(g.plates.map((p) => Math.round(p.z * 2 / s.length))).toEqual([1, -1]);
+      expect(g.seat.z).toBeCloseTo(s.length / 2 - 1.34, 1);
+    }
   });
   it('Bus: Sitzplätze liegen im Fahrgastraum', () => {
     const seats = busSeats(S.bus);

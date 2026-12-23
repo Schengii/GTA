@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 import url from './cars.bin?url';
 import serviceUrl from './service.bin?url';
 import type { CarGeometries, PartMat } from './carBody';
@@ -9,7 +10,7 @@ import type { CarGeometries, PartMat } from './carBody';
  * Aufbau: Länge (u32), JSON {Modell: {plates, seat, parts: [[Material, Punkte, Indizes]]}}, je Teil int16 Lage
  * (1/`scale` m, sonst 0,2 mm; Flugzeuge gröber, weil ihre Flügel weiter reichen), int8 Normale, u16 Indizes.
  */
-interface Head { scale?: number; /** Grundmodell, dessen Teile dazukommen (Varianten des Lieferwagens). */ base?: string; door?: [number, number, number, number]; style: string; sign: boolean; plates: [number, number][]; seat: [number, number, number, number]; parts: [string, number, number][] }
+interface Head { scale?: number; /** Weitere Modelle, deren Teile dazukommen: Name und Versatz in z (Lieferwagen-Varianten, Fahrerhaus der Lastwagen). */ use?: [string, number][]; door?: [number, number, number, number]; style: string; sign: boolean; plates: [number, number][]; seat: [number, number, number, number]; parts: [string, number, number][] }
 type Model = CarGeometries & { style: string; sign: boolean; /** Fahrertür: Scharnier z, Länge, Unter- und Oberkante (nur Nutzfahrzeuge). */ door?: { z: number; len: number; y0: number; y1: number } };
 const cars = new Map<string, Model>();
 
@@ -34,11 +35,17 @@ export function setCarData(buf: ArrayBuffer) {
       if (mat === 'brake' || mat === 'blinkL' || mat === 'blinkR') named.set(mat, g);
       else parts.push({ g, mat: (/^\d+$/.test(mat) ? Number(mat) : mat) as PartMat });
     }
-    const base = head.base ? cars.get(head.base) : undefined;
-    if (base) { cars.set(name, { ...base, style: head.style, parts: [...base.parts, ...parts] }); continue; }
+    const used = (head.use ?? []).map(([from, dz]) => ({ m: cars.get(from)!, move: (g: THREE.BufferGeometry) => dz ? g.clone().translate(0, 0, dz) : g }));
+    if (used.length && !head.plates.length) { cars.set(name, { ...used[0].m, style: head.style, parts: [...used[0].m.parts, ...parts] }); continue; } // reine Variante: Sitz, Leuchten und Tür des Grundmodells
+    for (const { m, move } of used) parts.unshift(...m.parts.map((p) => ({ g: move(p.g), mat: p.mat })));
+    /** Leuchten des Modells und seiner Bausteine zusammen (Blinker vorn am Fahrerhaus, hinten am Rahmen). */
+    const lamp = (own: string, of: (m: Model) => THREE.BufferGeometry | undefined) => {
+      const all = [named.get(own), ...used.map(({ m, move }) => { const g = of(m); return g && move(g); })].filter((g) => !!g);
+      return all.length > 1 ? mergeGeometries(all)! : all[0]!;
+    };
     const [x, y, z, s] = head.seat, d = head.door;
     cars.set(name, {
-      style: head.style, sign: head.sign, parts, brake: named.get('brake')!, blink: [named.get('blinkL')!, named.get('blinkR')!],
+      style: head.style, sign: head.sign, parts, brake: lamp('brake', (m) => m.brake), blink: [lamp('blinkL', (m) => m.blink[0]), lamp('blinkR', (m) => m.blink[1])],
       plates: head.plates.map(([py, pz], i) => ({ y: py, z: pz, rear: i === 1 })),
       seat: { x, y, z, s }, door: d && { z: d[0], len: d[1], y0: d[2], y1: d[3] },
     });
