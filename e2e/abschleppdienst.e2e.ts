@@ -130,6 +130,7 @@ test('Buslinie: vier Haltestellen anfahren, Fahrt wird bezahlt', async ({ page }
     for (let k = 0; k < 6 && g.duty.phase === 'goto'; k++) {
       const t = { ...g.duty.target }; // Platz freiräumen und den Bus festhalten: Steht dort zufällig ein Auto, schiebt es ihn sonst weg
       for (const v of g.vehicles) if (v !== car && Math.hypot(v.x - t.x - 2, v.z - t.z) < 16) v.x += 300;
+      const stop = g.city.busStopsNear(t.x, t.z, 5)[0]; if (stop) car.heading = Math.atan2(stop.dx, stop.dz); // längs zur Straße, quer steckt er auf Brücken im Geländer
       for (let i = 0; i < 140; i++) { car.vx = 0; car.vz = 0; car.hp = 100; car.x = t.x + 2; car.z = t.z; g.step(0.05); } // lädt auch die Chunks
       out.stops++;
     }
