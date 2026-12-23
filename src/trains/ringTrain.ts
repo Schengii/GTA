@@ -4,6 +4,7 @@
  * Verlauf und Höhen kommen aus `world/ringLine.ts`.
  */
 import * as THREE from 'three';
+import { NearSwap, type NearItem } from '../world/nearSwap';
 import { Mesher } from '../render/mesher';
 import { railMaterial, RAIL_SHADOW } from '../world/railScene';
 import { nameTexture } from '../world/stationFixtures';
@@ -63,6 +64,9 @@ function cappedSpeed(path: Path, s: number): number {
   for (const d of [40, 100, 180, 280]) v = Math.min(v, Math.sqrt(speedCap(pathAt(path, s + d).y) ** 2 + 2 * 0.9 * BRAKE * d));
   return v;
 }
+/** Bis zu diesem Abstand (m) steht die Ausstattung der Bahnsteige als Modell aus Blender da. */
+const STATION_NEAR = 22;
+const nearMat = new THREE.MeshLambertMaterial({ vertexColors: true, side: THREE.DoubleSide }), glowMat = new THREE.MeshBasicMaterial({ vertexColors: true });
 
 export class RingTrain implements RingLike {
   readonly label = 'Ringbahn';
@@ -89,7 +93,7 @@ export class RingTrain implements RingLike {
   private doorK = 0;
   /** Gegenüber auf dem Ring (zweiter Zug ohne eigenes Bauwerk, fährt immer nur den Ring); der erste Zug bewegt ihn mit. */
   readonly twin: RingTrain | null = null;
-  private sectors: { mesh: THREE.Mesh; x: number; z: number }[] = [];
+  private sectors: { mesh: THREE.Mesh; x: number; z: number; swap?: NearSwap }[] = [];
 
   /** `detour`: Kurs mit Abstecher in den Hauptbahnhof (der erste Zug); sonst der reine Ring. `start`: Index der ersten Haltestelle. */
   constructor(scene: THREE.Scene, start = -1, detour = true) {
@@ -113,21 +117,21 @@ export class RingTrain implements RingLike {
   /** Bauwerk abschnittsweise: Ring mit Pfeilern, Oberleitung und Bahnsteigen, dazu die Rampen ab dem Bahnübergang am Stadtrand. */
   private build(scene: THREE.Scene) {
     const ring = ringLine(), { length, stations } = ring, spur = ringSpur(), step = length / SECTORS;
-    const finish = (m: Mesher, name: string, c: { x: number; z: number }) => {
+    const finish = (m: Mesher, name: string, c: { x: number; z: number }, items: NearItem[] = []) => {
       const mesh = new THREE.Mesh(m.build(), railMaterial());
       mesh.name = name; mesh.receiveShadow = true; mesh.matrixAutoUpdate = false;
       scene.add(mesh);
-      this.sectors.push({ mesh, x: c.x, z: c.z });
+      this.sectors.push({ mesh, x: c.x, z: c.z, swap: items.length ? new NearSwap(mesh, items, STATION_NEAR, nearMat, glowMat) : undefined });
     };
     const sideOf = platformSide(ring, stations[0].s, stations[0].ex, stations[0].ez), outer = -sideOf as 1 | -1; // Masten auf der Landseite
     const pillars = pillarSpots(), ringIndex = new Map(ring.pts.map((p, k) => [`${p.x},${p.z}`, k]));
     for (let i = 0; i < SECTORS; i++) {
-      const m = new Mesher(), from = i * step, to = (i + 1) * step, inside = (s: number) => s >= from && s < to;
+      const m = new Mesher(), items: NearItem[] = [], from = i * step, to = (i + 1) * step, inside = (s: number) => s >= from && s < to;
       buildSector(m, ring, from, to, [spur.out, spur.in]);
       ringCatenary(m, ring, from, to, outer, mastSpacing(ring), [spur.out, spur.in]);
-      for (const st of stations) if (inside(st.s)) buildStation(m, ring, st.s, st.ex, st.ez);
+      for (const st of stations) if (inside(st.s)) buildStation(m, ring, st.s, st.ex, st.ez, items);
       for (const p of pillars) { const k = ringIndex.get(`${p.x},${p.z}`)!; if (inside((k / ring.pts.length) * length)) pillar(m, p.x, p.z, p.ground, p.top, ring.pts[k].heading); }
-      finish(m, 'ringbahn', pathAt(ring, from + step / 2));
+      finish(m, 'ringbahn', pathAt(ring, from + step / 2), items);
     }
     // Rampen in Stücken von rund 200 m; die Bodenstrecke bis zum Übergang gehört zu `world/railScene.ts`
     const spots = spurPillars();
@@ -305,7 +309,7 @@ export class RingTrain implements RingLike {
       const open = this.speed === 0 && this.dwell > 3.2 && this.dwell < DWELL - 0.8, k = Math.max(0, Math.min(1, this.doorK + (open ? 1 : -1) * dt * 0.65));
       if (k !== this.doorK) { this.doorK = k; for (const c of this.cars) setDoorOpen(c.group, k); }
     }
-    for (const sec of this.sectors) { const d = Math.hypot(sec.x - px, sec.z - pz); sec.mesh.visible = d < REACH; sec.mesh.castShadow = d < RAIL_SHADOW + 160; }
+    for (const sec of this.sectors) { const d = Math.hypot(sec.x - px, sec.z - pz); sec.mesh.visible = d < REACH; if (sec.mesh.visible) sec.swap?.update(px, pz); sec.mesh.castShadow = d < RAIL_SHADOW + 160; }
     for (const car of this.cars) car.group.visible = Math.hypot(car.x - px, car.z - pz) < REACH;
     if (this.twin) { this.twin.onAnnounce = this.onAnnounce; this.twin.onDoors = this.onDoors; this.twin.update(dt, px, pz); }
   }

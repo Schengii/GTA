@@ -363,7 +363,7 @@ void loadTrams().then(() => retryLoad(() => import('./trains/tramPassengers'))).
 const railAnnounce = (text: string, from: RingLike) => { if (riding && isRingCar(riding) && riding.train === from) banner(text); };
 /** Ringbahn um die Stadt (trains/ringTrain.ts, nachgeladen). */
 let ringTrain = null as RingTrain | null;
-const ringTrainReady = retryLoad(() => Promise.all([import('./trains/ringTrain'), import('./trains/railModels').then((r) => r.loadTrainModels())])).then(([m]) => {
+const ringTrainReady = retryLoad(() => Promise.all([import('./trains/ringTrain'), import('./trains/railModels').then((r) => Promise.all([r.loadTrainModels(), r.loadStationModels()]))])).then(([m]) => {
   ringTrain = new m.RingTrain(scene);
   ringTrain.onDoors = doorSound;
   ringTrain.onAnnounce = railAnnounce;

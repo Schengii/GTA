@@ -5,7 +5,9 @@ import { CHUNK_SIZE, generateChunk, type ChunkData } from './city';
 import type { LotSource } from './chunkManager';
 import { PASSAGE, YARD_SIZE } from './courtyards';
 import { LotScene } from './lotScene';
+import { buildStation } from '../trains/viaduct';
 import { modelKit } from './modelKit';
+import { ringLine } from './ringLine';
 import type { NearItem } from './nearSwap';
 import { flatRoofs, furnishRoof } from './roofDetail';
 import { buildSite } from './siteDetail';
@@ -47,6 +49,24 @@ describe('Sondergrundstücke', () => {
       expect(p.array.some(Number.isNaN)).toBe(false);
     }
     expect([...kinds].sort()).toEqual(['build', 'deck', 'park', 'plaza', 'scrap', 'steg']);
+  });
+  it('Parkhaus und Ringbahnsteig: jede Gruppe ersetzt genau ihre einfachen Teile, die Modelle bleiben im Rahmen', () => {
+    const s = chunks.flatMap((d) => d.sites).find((q) => q.kind === 'deck')!, m = new Mesher(), items: NearItem[] = [];
+    buildSite(m, s, items);
+    const station = new Mesher(), at = ringLine().stations[0], ring: NearItem[] = [];
+    buildStation(station, ringLine(), at.s, at.ex, at.ez, ring);
+    for (const [mesh, list, budget] of [[m, items, 26000], [station, ring, 15000]] as const) {
+      let end = 0, tris = 0;
+      for (const it of list) {
+        expect(it.from).toBeGreaterThanOrEqual(end); end = it.to;
+        const kit = modelKit(); it.near(kit);
+        const g = kit.all()!; g.computeBoundingSphere(); tris += (g.index?.count ?? g.attributes.position.count) / 3;
+        expect(Math.hypot(g.boundingSphere!.center.x - it.x, g.boundingSphere!.center.z - it.z)).toBeLessThan(3);
+      }
+      expect(end).toBeLessThanOrEqual(mesh.tris * 3);
+      expect(list.length).toBeGreaterThan(12);
+      expect(tris).toBeLessThan(budget);
+    }
   });
   it('wo eine Brückentreppe ein Haus verdrängt hat, schwebt kein Gesims mehr', () => {
     let n = 0;

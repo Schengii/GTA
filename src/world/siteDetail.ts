@@ -1,11 +1,10 @@
 import { KIND, type Mesher } from '../render/mesher';
 import { type SiteSpot, SIDEWALK_H } from './city';
-import { footbridge, parkingDeck } from './deckDetail';
+import { footbridge, parkingDeck, type Swap } from './deckDetail';
 import { PLAZA_BED } from './footbridge';
 import { CONCRETE, DARK, STEEL, ZINC, acUnit, disc, shade } from './roofDetail';
 import { hashCoords, makeRng } from './rng';
 import { carModel } from '../vehicles/carData';
-import type { ModelKit } from './modelKit';
 import type { NearItem } from './nearSwap';
 
 /** Ausstattung der Sondergrundstücke (`ChunkData.sites`): Baustelle, Schrottplatz, offener Parkplatz, kleiner Platz. Rein; Zufall aus `seed`. */
@@ -13,7 +12,6 @@ type V3 = [number, number, number];
 const H = SIDEWALK_H, GLASS = 0x2d4256, YELLOW = 0xe0a800;
 
 /** Zeichnet die einfachen Teile und meldet dazu die feine Fassung aus Blender (`scripts/blender/baustelle.py`) an; (x, z) = Mitte, r = Radius. */
-type Swap = (x: number, z: number, r: number, far: () => void, near: (k: ModelKit) => void) => void;
 const swapper = (m: Mesher, items?: NearItem[]): Swap => (x, z, r, far, near) => { const from = m.tris * 3; far(); items?.push({ x, z, r, from, to: m.tris * 3, near }); };
 /** Laufkatze, Kabine und Last des Krans sind von weit unten zu sehen. */
 const CRANE_R = 22;
@@ -235,6 +233,6 @@ function plaza(m: Mesher, s: SiteSpot, sw: Swap) {
 /** `items`: nimmt die Gruppen auf, die in der Nähe als Modell erscheinen (`NearSwap`). */
 export function buildSite(m: Mesher, s: SiteSpot, items?: NearItem[]) {
   const sw = swapper(m, items);
-  if (s.kind === 'deck') parkingDeck(m, s); else if (s.kind === 'steg') footbridge(m, s);
+  if (s.kind === 'deck') parkingDeck(m, s, carModel('Radstopper') ? sw : undefined); else if (s.kind === 'steg') footbridge(m, s);
   else if (s.kind === 'build') construction(m, s, sw); else if (s.kind === 'scrap') scrapyard(m, s, sw); else if (s.kind === 'park') carPark(m, s, sw); else plaza(m, s, sw);
 }

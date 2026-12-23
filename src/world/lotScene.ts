@@ -10,11 +10,12 @@ import { buildSite } from './siteDetail';
 import { buildYard, hasModel } from './yardDetail';
 import { NearSwap, type NearItem } from './nearSwap';
 import { loadModels } from '../vehicles/carData';
+import { loadDeck } from './deckModels';
 import url from './yard.bin?url';
 import sites from './sites.bin?url';
 
 /** Feine Fassung von Höfen und Dächern (`scripts/blender/hof.py`) sowie Sondergrundstücken (`baustelle.py`), geladen vor der ersten `LotScene`. */
-export const loadYard = () => Promise.all([loadModels(url), loadModels(sites)]);
+export const loadYard = () => Promise.all([loadModels(url), loadModels(sites), loadDeck()]);
 
 /**
  * Ausstattung von Flachdächern (`roofDetail.ts`) und Sondergrundstücken (`siteDetail.ts`), nachgeladen: je Chunk ein Netz für die
