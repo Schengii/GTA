@@ -127,6 +127,7 @@ Alles läuft in `src/main.ts`: Es baut Renderer, Szene und Eingabe auf, hält de
 - **Militärfahrzeuge, Zweiräder, Boote** – `vehicles/militaryModel.ts`, `vehicles/riderModel.ts`
 - **Propellermaschinen** – `airport.ts`, `airfield.ts`
 - **Einrichtung aus Blender** – `world/furnishing.ts`, `scripts/blender/einrichtung.py`
+- **Ladeneinrichtung aus Blender** – `world/furnishing.ts`, `world/armsRack.ts`, `scripts/blender/laden.py`
 - **Innenraum-Details** – `world/interiorDetails.ts`
 - **Bodenbeschriftung**
 - **Boden und Bäume** – `world/treeLook.ts`

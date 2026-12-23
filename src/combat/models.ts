@@ -6,14 +6,14 @@ import type { AimPose } from '../npc/human';
 export type HeldId = WeaponId | 'bat';
 
 /** Stahl und Kunststoff glänzen matt; Farbe, Kantenabrieb und Verdeckung stehen je Punkt im Modell. */
-const material = new THREE.MeshPhongMaterial({ vertexColors: true, specular: 0x4a4e54, shininess: 38 });
+export const weaponMaterial = new THREE.MeshPhongMaterial({ vertexColors: true, specular: 0x4a4e54, shininess: 38 });
 
 /** Gemeinsame Geometrie je Waffe aus Blender (ein Zeichenaufruf); nie freigeben, sie wird geteilt. Hand-Lage: Ursprung = Hand, Mündung nach -y, +z zeigt nach oben. */
 export const weaponGeometry = (id: HeldId): THREE.BufferGeometry => weaponShape(id);
 
 /** Neues Mesh mit geteilter Geometrie, z. B. für Polizisten oder den Arm aus dem Autofenster. */
 export function weaponMesh(id: HeldId): THREE.Mesh {
-  const m = new THREE.Mesh(weaponGeometry(id), material);
+  const m = new THREE.Mesh(weaponGeometry(id), weaponMaterial);
   m.castShadow = true;
   return m;
 }

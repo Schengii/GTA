@@ -4,6 +4,7 @@ import { createHuman, type Human, randomLook } from '../npc/human';
 import { SHOPS, type ShopKind } from '../gameplay/shops';
 import { VEHICLE_SPECS, Vehicle } from '../vehicles/vehicle';
 import { CLERK_Z, ROOM, type Interior, GUESTS, guestSip } from './interiorLayout';
+import { armsRack } from './armsRack';
 import { furnish } from './furnishing';
 import { extrudeZ, type Geo, merge, rod, vbox, vcyl } from '../render/vcGeo';
 import { detailGeometry } from './interiorDetails';
@@ -353,9 +354,11 @@ function addPoliceRoom(group: THREE.Group) {
     g.fillStyle = '#f2f4f6'; g.beginPath(); for (let k = 0; k < 10; k++) { const a = -Math.PI / 2 + (k * Math.PI) / 5, r = k % 2 ? 36 : 82; g.lineTo(128 + Math.cos(a) * r, 120 + Math.sin(a) * r); } g.closePath(); g.fill();
     g.fillStyle = '#fff'; g.font = '700 28px sans-serif'; g.textAlign = 'center'; g.fillText('POLIZEI', 128, 222);
   }, -5.5, 3.05, -hz + 0.06, { basic: true }));
-  p.push(vbox(2.6, 2.2, 0.5, -6.0, 1.2, -hz + 0.35, 0x2f3338), vbox(2.7, 0.08, 0.55, -6.0, 2.34, -hz + 0.35, steel));
+  p.push(vbox(2.6, 2.2, 0.24, -6.0, 1.2, -hz + 0.22, 0x2f3338), vbox(2.6, 0.12, 0.5, -6.0, 0.2, -hz + 0.35, 0x2f3338), ...[-7.25, -4.75].map((x) => vbox(0.1, 2.2, 0.5, x, 1.2, -hz + 0.35, 0x2f3338)), vbox(2.7, 0.08, 0.55, -6.0, 2.34, -hz + 0.35, steel));
   group.add(glassBox(2.3, 1.9, 0.04, -6.0, 1.25, -hz + 0.64, 0x9fc0cc, 0.28), glowBox(0.1, 0.1, 0.03, 0xff3a2a, -4.85, 1.25, -hz + 0.67));
-  for (let k = 0; k < 5; k++) p.push(vbox(0.06, 1.4, 0.08, -6.9 + k * 0.45, 1.3, -hz + 0.5, 0x1a1c20), vbox(0.07, 0.55, 0.1, -6.9 + k * 0.45, 0.7, -hz + 0.5, 0x6a4a2a));
+  const locker = armsRack();
+  for (let k = 0; k < 5; k++) locker.hang(k % 2 ? 'rifle' : 'shotgun', -6.9 + k * 0.45, 0.95, -hz + 0.48, [0, 1, 0], [1, 0, 0]);
+  locker.into(group);
   for (const [x, c1, c2] of [[-3.2, 0x151515, 0xc8281c], [-4.1, 0x1b3d7a, 0xf2f2f2]] as const) { // Fahnen an Standfuß
     p.push(vcyl(0.2, 0.22, 0.05, x, 0.1, -hz + 0.45, steel, 12), vcyl(0.03, 0.035, 2.9, x, 0.1, -hz + 0.45, 0xc8ccd0, 8));
     [c1, c2, c1 === 0x151515 ? 0xf2c200 : 0xf2f2f2].forEach((col, r) => p.push(vbox(0.8, 0.22, 0.03, x + 0.42, 2.7 - r * 0.22, -hz + 0.45, col)));
@@ -754,6 +757,7 @@ function addShopExtras(group: THREE.Group, kind: ShopKind) {
   const { hx, hz, h } = ROOM;
   const dark = 0x2a2c30, steel = 0x9aa0a6, white = 0xf4f6f8, red = 0xc8281c;
   const p: Geo[] = [];
+  const f = furnish();
   const fz = hz - 0.07; // Vorderwand (Blick nach innen)
   const board = (w: number, hh: number, x: number, y: number, title: string, lines: string[], head: string, bg = '#f4f1e6', ink = '#2a2c30') =>
     group.add(canvasPlane(w, hh, 200, Math.round(200 * hh / w), (g) => {
@@ -775,15 +779,13 @@ function addShopExtras(group: THREE.Group, kind: ShopKind) {
     board(1.0, 1.0, -4.4, 2.1, 'FRÜHSTÜCK', ['Kaffee + Croissant $4', 'Rührei-Brötchen $5', 'Saft frisch $3', 'bis 11 Uhr'], '#c8321f');
     group.add(canvasPlane(1.1, 0.5, 110, 50, (g) => { g.fillStyle = '#10141a'; g.fillRect(0, 0, 110, 50); g.strokeStyle = '#ff3a6a'; g.lineWidth = 4; g.strokeRect(6, 6, 98, 38); g.fillStyle = '#ff5a8a'; g.font = '700 28px sans-serif'; g.textAlign = 'center'; g.fillText('OPEN', 55, 36); }, 4.6, 2.3, fz, { rotY: Math.PI }));
     group.add(glowBox(1.0, 0.03, 0.03, 0xff3a6a, 4.6, 2.03, fz - 0.03));
-    for (const x of [-5.8, -3.0, 3.0, 5.8]) { p.push(vcyl(0.02, 0.02, 0.7, x, h - 0.7, 1.7, dark, 6), vcyl(0.07, 0.3, 0.25, x, h - 0.95, 1.7, red, 12)); group.add(glowBox(0.16, 0.04, 0.16, 0xffe7b0, x, h - 0.96, 1.7)); } // Hängelampen
+    for (const sx of [-1, 1]) for (const z of [0.4, 3.0]) f.put('Pendelleuchte', sx * 5.8, z, 0, red, 1, h - 0.1);
+    for (const x of [-1.8, 1.8]) f.put('Pendelleuchte', x, 3.2, 0, red, 1, h - 0.1);
     group.add(canvasPlane(1.8, 0.5, 180, 50, (g) => { g.fillStyle = '#c8321f'; g.fillRect(0, 0, 180, 50); g.fillStyle = '#ffe9b8'; g.font = '700 26px sans-serif'; g.textAlign = 'center'; g.fillText('HIER BESTELLEN', 90, 34); }, 0, 3.15, CLERK_Z + 1.0, { rotY: 0 }));
     // Burger-Bude vertieft: Bestellnummern-Anzeige, zwei Bestellterminals, Tablett- und Mülltrennstation, Jukebox, Burger-Poster, Spender auf dem Tresen
     group.add(canvasPlane(1.5, 0.5, 150, 50, (g) => { g.fillStyle = '#0a0c10'; g.fillRect(0, 0, 150, 50); g.fillStyle = '#ff4a2a'; g.font = '700 30px monospace'; g.textAlign = 'center'; g.fillText('NR. 47', 75, 36); }, -2.6, 3.15, CLERK_Z + 1.0, { rotY: 0 }));
-    for (const x of [-3.4, 3.4]) { p.push(vbox(0.5, 1.45, 0.4, x, 0.85, -0.6, 0xe8e2d0), vbox(0.42, 0.5, 0.04, x, 1.4, -0.38, 0x14171c), vbox(0.5, 0.08, 0.44, x, 1.62, -0.6, red)); group.add(glowBox(0.36, 0.4, 0.01, 0xffb347, x, 1.4, -0.36)); }
-    p.push(vbox(0.8, 1.1, 0.7, -hx + 0.5, 0.65, 4.7, 0x6a7077), vbox(0.82, 0.05, 0.72, -hx + 0.5, 1.2, 4.7, dark));
-    for (const k of [-1, 0, 1]) p.push(vbox(0.04, 0.22, 0.2, -hx + 0.88, 0.95, 4.7 + k * 0.22, k === 0 ? 0x2f8a4a : k < 0 ? 0x2f6fd0 : 0xf2c200));
-    p.push(vbox(0.8, 1.5, 0.5, hx - 0.5, 0.85, 5.0, red), vbox(0.7, 0.3, 0.52, hx - 0.5, 1.7, 5.0, 0xc9ced3), vcyl(0.3, 0.3, 0.05, hx - 0.5, 1.82, 5.0, 0xc9ced3, 14), vbox(0.6, 0.5, 0.04, hx - 0.78, 1.1, 5.0, 0x14171c));
-    group.add(glowBox(0.5, 0.4, 0.01, 0xff3a8a, hx - 0.8, 1.1, 5.0)); group.add(glowBox(0.03, 0.12, 0.5, 0xffe27a, hx - 0.24, 1.72, 5.0));
+    for (const x of [-3.4, 3.4]) f.put('Bestellterminal', x, -0.6, 0, red);
+    f.put('Tablettstation', -hx + 0.42, 4.7, Math.PI / 2).put('Musikbox', hx - 0.36, 4.95, -Math.PI / 2);
     for (const [z, k] of [[0.4, 0], [3.0, 1]] as const) for (const sx of [-1, 1]) group.add(canvasPlane(1.0, 0.8, 100, 80, (g) => { g.fillStyle = '#2a1a10'; g.fillRect(0, 0, 100, 80); for (const [y, c, hh] of [[14, '#e8b068', 12], [28, '#4fa03a', 7], [37, '#5a2e1a', 10], [49, '#f2c200', 5], [56, '#e8b068', 14]] as const) { g.fillStyle = c; g.fillRect(14 + k * 4, y + 4, 72 - k * 8, hh); } g.fillStyle = '#fff'; g.font = '700 11px sans-serif'; g.textAlign = 'center'; g.fillText(k ? 'DOPPELT GUT' : 'SAFTIG', 50, 76); }, sx * (hx - 0.07), 2.4, z, { rotY: -sx * Math.PI / 2 }));
     for (const x of [-2.4, -1.6]) p.push(vcyl(0.05, 0.05, 0.2, x, 1.15, CLERK_Z + 1.5, 0xc8321f, 8), vcyl(0.045, 0.045, 0.2, x + 0.18, 1.15, CLERK_Z + 1.5, 0xf2c200, 8));
     p.push(vbox(0.22, 0.14, 0.14, 1.2, 1.17, CLERK_Z + 1.5, 0xe8e2d0), vbox(0.4, 0.03, 0.3, 2.3, 1.16, CLERK_Z + 1.5, 0x9a6a3a), vbox(0.4, 0.03, 0.3, 2.3, 1.19, CLERK_Z + 1.5, 0x9a6a3a));
@@ -796,8 +798,10 @@ function addShopExtras(group: THREE.Group, kind: ShopKind) {
     // Waffenladen vertieft: Panzerglas-Schaukasten, zwei Schutzwesten-Büsten, Messervitrine, Fingerabdruckleser, Sicherheitshinweis
     p.push(vbox(1.8, 0.85, 0.7, -3.6, 0.5, 1.8, 0x23262b), vbox(1.9, 0.05, 0.8, -3.6, 0.95, 1.8, 0x15171a));
     group.add(glassBox(1.76, 0.3, 0.66, -3.6, 1.12, 1.8, 0x9fd0e0, 0.25));
-    for (let k = 0; k < 4; k++) p.push(vbox(0.34, 0.07, 0.12, -4.2 + k * 0.4, 1.0, 1.8, k % 2 ? 0x222222 : 0x8a2b2b), vbox(0.1, 0.12, 0.1, -4.26 + k * 0.4, 0.97, 1.8, 0x3a3a3a));
-    for (const [x, z] of [[6.4, 4.5], [5.2, 4.8]] as const) p.push(vbox(0.5, 0.06, 0.5, x, 0.14, z, 0x2a2c30), vcyl(0.04, 0.04, 0.9, x, 0.14, z, steel, 8), vbox(0.46, 0.7, 0.28, x, 1.0, z, 0x4b5d3a), vbox(0.34, 0.4, 0.04, x, 1.1, z + 0.16, 0x2a2e33), vbox(0.2, 0.06, 0.18, x, 1.72, z, 0x4b5d3a), vbox(0.3, 0.12, 0.28, x - 0.34, 1.3, z, 0x4b5d3a), vbox(0.3, 0.12, 0.28, x + 0.34, 1.3, z, 0x4b5d3a));
+    const show = armsRack();
+    (['revolver', 'pistol', 'smg', 'pistol'] as const).forEach((id, k) => show.hang(id, -4.3 + k * 0.42, 1.01, 1.86, [1, 0, 0], [0, 0, -1]));
+    show.into(group);
+    f.put('Westenpuppe', 6.4, 4.5, Math.PI + 0.5, 0x4b5d3a).put('Westenpuppe', 5.2, 4.8, Math.PI + 0.2, 0x2f3338);
     p.push(vbox(0.12, 0.9, 1.4, -hx + 0.1, 1.7, -4.3, 0x1a1c1f));
     group.add(glassBox(0.06, 0.8, 1.3, -hx + 0.17, 1.7, -4.3, 0x9fd0e0, 0.25));
     for (let k = 0; k < 4; k++) p.push(vbox(0.03, 0.12, 0.34 + (k % 2) * 0.1, -hx + 0.16, 1.45 + k * 0.2, -4.3, 0xc8ccd2), vbox(0.03, 0.12, 0.14, -hx + 0.16, 1.45 + k * 0.2, -3.9 - (k % 2) * 0.05, 0x3a2a1a));
@@ -810,17 +814,9 @@ function addShopExtras(group: THREE.Group, kind: ShopKind) {
     p.push(vcyl(0.3, 0.3, 0.14, hx - 1.6, h - 0.34, -1.0, 0x2f6fd0, 14), vcyl(0.12, 0.12, 0.04, hx - 1.6, h - 0.38, -1.0, dark, 10), vbox(0.02, 0.6, 0.02, hx - 1.6, h - 0.95, -1.0, 0x1a1a1a)); // Schlauchaufroller
     for (const [x, z] of [[-4.0, -4.6], [2.6, -4.7], [-1.0, 2.4]] as const) group.add(canvasPlane(1.1, 0.7, 64, 40, (g) => { g.fillStyle = '#1a1c1f'; g.beginPath(); g.ellipse(32, 20, 28, 14, 0.3, 0, 7); g.fill(); g.fillStyle = '#2a2c30'; g.beginPath(); g.ellipse(24, 16, 12, 6, 0.2, 0, 7); g.fill(); }, x, 0.125, z, { rotX: -Math.PI / 2 })); // Ölflecken
     // Werkstatt vertieft: Reifenmontier- und Wuchtmaschine, Kompressor, Diagnosewagen, Ersatzteilregal, Wartebereich, Abgasschlauch
-    p.push(vbox(1.0, 0.9, 1.0, -3.2, 0.55, 3.4, 0x2a2d31), vbox(0.2, 1.3, 0.2, -3.5, 1.5, 3.4, 0x6a7077), vbox(0.8, 0.12, 0.12, -3.1, 2.2, 3.4, 0x6a7077), vcyl(0.34, 0.34, 0.2, -3.2, 1.02, 3.4, 0x1b1b1d, 16), vcyl(0.18, 0.18, 0.22, -3.2, 1.02, 3.4, 0x8a8f95, 12));
-    p.push(vbox(1.0, 0.8, 0.9, -3.2, 0.5, 1.2, 0xc8321f), vbox(0.5, 0.5, 0.12, -3.2, 1.35, 0.9, 0x14171c), vcyl(0.3, 0.3, 0.08, -3.2, 0.95, 1.3, 0x1b1b1d, 16), vbox(0.02, 0.4, 0.02, -3.2, 1.0, 1.3, 0xc8ccd2));
-    group.add(glowBox(0.4, 0.3, 0.01, 0x6fe0a0, -3.2, 1.35, 0.97));
-    p.push(vcyl(0.42, 0.42, 1.1, -hx + 1.3, 0.12, 4.6, 0x1f5fbf, 14), vcyl(0.12, 0.12, 0.3, -hx + 1.3, 1.22, 4.6, 0x2a2d31, 10), vbox(0.5, 0.3, 0.5, -hx + 1.3, 1.5, 4.6, 0xc8321f), vcyl(0.06, 0.06, 0.3, -hx + 0.9, 0.12, 4.0, 0x8a9096, 8));
-    p.push(vbox(0.6, 1.0, 0.5, -1.2, 0.6, 3.0, 0x2f6fd0), vbox(0.5, 0.35, 0.05, -1.2, 1.35, 2.82, 0x14171c), vbox(0.05, 0.4, 0.05, -1.45, 1.2, 2.9, steel), vbox(0.62, 0.05, 0.52, -1.2, 1.12, 3.0, 0xc9ced3));
-    group.add(glowBox(0.4, 0.28, 0.01, 0x6fb0e0, -1.2, 1.35, 2.79));
-    p.push(vbox(4.0, 2.0, 0.4, 4.6, 1.1, -hz + 0.35, 0x3b3f46));
-    for (const y of [0.55, 1.15, 1.75]) p.push(vbox(3.9, 0.05, 0.38, 4.6, y, -hz + 0.35, steel));
-    for (let r = 0; r < 3; r++) for (let k = 0; k < 7; k++) { const c = [0x1f5fbf, 0xf2c200, 0xc8321f, 0xe8e8e4][(k + r) % 4]; p.push(k % 2 ? vcyl(0.12, 0.12, 0.3, 2.9 + k * 0.5, 0.58 + r * 0.6, -hz + 0.35, c, 8) : vbox(0.3, 0.26, 0.28, 2.9 + k * 0.5, 0.71 + r * 0.6, -hz + 0.35, c)); }
-    p.push(vbox(0.9, 0.06, 0.5, -4.6, 0.55, 4.9, 0x8a6a48), vbox(0.06, 0.45, 0.06, -4.9, 0.3, 4.9, dark), vbox(0.06, 0.45, 0.06, -4.3, 0.3, 4.9, dark), vbox(0.35, 0.35, 0.3, -4.8, 0.78, 4.9, dark), vcyl(0.05, 0.04, 0.1, -4.4, 0.62, 4.9, white, 8));
-    for (const x of [-5.4, -3.8]) p.push(vbox(0.4, 0.06, 0.4, x, 0.5, 4.9, 0x1f5fbf), vbox(0.4, 0.4, 0.05, x, 0.75, 5.12, 0x1f5fbf));
+    f.put('Reifenmontage', -3.2, 3.4, Math.PI / 2, 0xc8321f).put('Wuchtmaschine', -3.2, 1.2, Math.PI / 2, 0xc8321f).put('Kompressor', -hx + 1.3, 4.6, 2.2, 0x1f5fbf);
+    f.put('Diagnosewagen', -1.2, 3.0, 0.5, 0x2f6fd0).put('Teileregal', 4.6, -hz + 0.27);
+    f.put('Couchtisch', -4.6, 4.75, 0, 0x8a6a48, [0.7, 1, 0.7]).put('Stuhl', -5.6, 4.85, Math.PI / 2, 0x1f5fbf).put('Stuhl', -3.7, 4.95, Math.PI, 0x1f5fbf);
     p.push(vcyl(0.07, 0.07, 1.3, 2.4, h - 1.3, 0.9, 0x2a2d31, 8), vcyl(0.1, 0.1, 0.06, 2.4, h - 0.06, 0.9, steel, 8));
   } else if (kind === 'dealer') {
     board(1.0, 1.0, -4.4, 2.1, 'FINANZIERUNG', ['ab 0,9 % effektiv', 'Inzahlungnahme', 'Probefahrt sofort', '5 Jahre Garantie'], '#20b2aa');
@@ -850,6 +846,7 @@ function addShopExtras(group: THREE.Group, kind: ShopKind) {
     board(1.0, 0.8, 4.6, 2.1, 'ENERGIEAUSWEIS', ['Klasse A bis C', 'Alle Daten im Exposé'], '#2e9e5b');
   }
   group.add(new THREE.Mesh(merge(p.filter(Boolean)), vcMat));
+  f.into(group);
 }
 
 /**
@@ -990,14 +987,15 @@ function addServiceRoom(group: THREE.Group, kind: 'bank' | 'hospital' | 'prison'
   } else if (kind === 'police') {
     addPoliceRoom(group);
   } else if (kind === 'military') {
-    group.add(box(3.6, 0.15, 1.9, 0x4a5a3a, -5.2, 0.95, 0.4)); // Kartentisch
-    for (const sx of [-1, 1]) group.add(box(0.15, 0.9, 0.15, 0x333333, -5.2 + sx * 1.6, 0.5, 0.4));
-    group.add(canvasPlane(3.2, 1.5, 128, 64, (g) => { g.fillStyle = '#3d5a2c'; g.fillRect(0, 0, 128, 64); g.strokeStyle = '#d9d0a0'; g.lineWidth = 2; g.strokeRect(10, 8, 108, 48); g.fillStyle = '#c9302c'; g.fillRect(70, 22, 8, 8); }, -5.2, 1.04, 0.4, { rotX: -Math.PI / 2 }));
-    for (let k = 0; k < 4; k++) group.add(box(0.12, 1.2, 0.5, 0x222426, ROOM.hx - 0.3, 1.5, -2.6 + k * 0.7)); // Gewehrständer
+    f.put('Kartentisch', -5.2, 0.4);
+    const rack = armsRack(); // Gewehrständer
+    for (let k = 0; k < 5; k++) rack.hang(k === 2 ? 'dmr' : 'rifle', hx - 0.2, 1.35, -2.7 + k * 0.6, [0, 1, 0], [0, 0, 1]);
+    rack.into(group);
+    group.add(box(0.06, 1.5, 3.2, 0x3a3226, hx - 0.05, 1.5, -1.5), box(0.22, 0.06, 3.2, 0x5a4632, hx - 0.14, 1.0, -1.5));
+    for (let k = 0; k < 3; k++) f.put('Serverschrank', 4.2 + k * 0.95, -hz + 0.4);
     f.put('Kiste', 5.2, 3.6, 0, 0x5a6444).put('Kiste', 6.2, 3.6, 0.1, 0x5a6444).put('Kiste', 5.7, 3.6, 0.3, 0x4a5238, 0.8, 0.66);
     group.add(box(0.1, 2.6, 0.1, 0xcfd2d6, -hx + 0.5, 1.4, -hz + 0.5), box(1.5, 0.9, 0.04, 0x3a5a2a, -hx + 1.3, 2.4, -hz + 0.5)); // Flagge
     for (let k = 0; k < 3; k++) group.add(box(0.08, 0.95, 1.3, 0x1a1c20, hx - 0.06, 2.2, 1.9 + k * 1.45), glowBox(0.04, 0.8, 1.15, [0x2a8a4a, 0x2a6a9a, 0x8a6a1a][k], hx - 0.11, 2.2, 1.9 + k * 1.45)); // Bildschirmwand
-    for (const z of [1.2, 2.7]) group.add(glowBox(0.5, 0.04, 0.35, 0x40d070, -5.2 + (z - 2) * 1.2, 1.06, z - 0.3 + 0.1)); // Leuchtfelder auf dem Kartentisch
   } else if (kind === 'tower') {
     for (let k = 0; k < 3; k++) { // Radar- und Wetterschirme
       group.add(box(1.8, 0.9, 0.8, 0x2a2e34, -4.2 + k * 4.2, 0.6, -hz + 0.9));
@@ -1006,10 +1004,11 @@ function addServiceRoom(group: THREE.Group, kind: 'bank' | 'hospital' | 'prison'
     group.add(canvasPlane(3.0, 2.0, 128, 96, (g) => { g.fillStyle = '#0b2a14'; g.fillRect(0, 0, 128, 96); g.strokeStyle = '#46e07a'; g.lineWidth = 2; g.beginPath(); g.arc(64, 48, 40, 0, 7); g.moveTo(64, 48); g.lineTo(100, 28); g.stroke(); g.fillStyle = '#46e07a'; g.fillRect(80, 40, 4, 4); }, 6.2, 2.2, -hz + 0.2));
     for (const sx of [-1, 1]) group.add(box(0.8, 0.5, 0.8, 0x333840, sx * 5.2, 0.3, 3.4)); // Drehstühle
   } else if (kind === 'armory') {
-    for (let k = 0; k < 5; k++) { // Gewehrständer an der Rückwand
-      group.add(box(0.14, 1.3, 0.5, 0x222426, -6.4 + k * 1.2, 1.4, -hz + 0.5));
-      group.add(box(0.5, 0.1, 0.1, 0x5a5d62, -6.4 + k * 1.2, 2.0, -hz + 0.5));
-    }
+    const rack = armsRack(); // Gewehrständer an der Rückwand, Waffenwand links
+    (['rifle', 'shotgun', 'dmr', 'rifle', 'lmg'] as const).forEach((id, k) => rack.hang(id, -6.4 + k * 1.0, 1.25, -hz + 0.42, [0, 1, 0], [1, 0, 0]));
+    group.add(box(5.0, 0.1, 0.4, 0x5a4632, -4.4, 0.85, -hz + 0.35), box(5.0, 0.06, 0.1, 0x5a5d62, -4.4, 1.75, -hz + 0.3));
+    for (const z of [-1.0, 0.6, 2.2]) for (const [y, id] of [[1.2, 'shotgun'], [1.75, 'rifle'], [2.3, 'sniper']] as const) rack.hang(id, -hx + 0.17, y, z + 0.2, [0, 0, -1], [0, 1, 0]);
+    rack.into(group);
     for (const [x, z, c, y] of [[-6.2, 3.4, 0x5a6444, 0], [-5.2, 3.4, 0x4a5238, 0], [-5.7, 3.4, 0x5a6444, 0.66], [6.0, 3.6, 0x4a5238, 0], [6.95, 3.6, 0x5a6444, 0]] as const) f.put('Kiste', x, z, x * 0.3, c, 0.98, y); // Munitionskisten
     f.put('Werkbank', 5.6, 0.4, 0, 0x4a5238);
   } else if (kind === 'infirmary') {
@@ -1033,17 +1032,17 @@ function addServiceRoom(group: THREE.Group, kind: 'bank' | 'hospital' | 'prison'
   } else if (kind === 'bank') {
     // Tresortür an der Rückwand, Panzerglas über dem Tresen, Geldautomat und Wartebänke
     // Tresor niedriger als bisher, damit das Schild „Bank“ darüber frei bleibt
-    group.add(box(3.2, 2.3, 0.5, 0x8a9096, 0, 1.2, -hz + 0.4), box(2.0, 1.6, 0.2, 0x5d646b, 0, 1.2, -hz + 0.72), box(0.8, 0.8, 0.12, 0xc8a02a, 0, 1.2, -hz + 0.86));
-    group.add(box(5.6, 0.9, 0.06, 0xbfe4f0, 0, 1.7, CLERK_Z + 1.9));
-    group.add(box(1.0, 1.9, 0.8, 0x2a2f36, -6.4, 1.0, -hz + 1.2), glowBox(0.7, 0.5, 0.05, 0x40d070, -6.4, 1.5, -hz + 1.62));
+    f.put('Banktresor', 0, -hz + 0.02);
+    group.add(glassBox(5.6, 0.9, 0.04, 0, 1.7, CLERK_Z + 1.9, 0xbfe4f0, 0.22), box(5.7, 0.06, 0.08, 0x8a9096, 0, 2.18, CLERK_Z + 1.9), ...[-2.8, -0.9, 0.9, 2.8].map((x) => box(0.05, 1.0, 0.07, 0x8a9096, x, 1.68, CLERK_Z + 1.9)));
+    f.put('Geldautomat', -6.4, -hz + 0.45, 0, 0x2e9e5b);
     for (const sx of [-1, 1]) f.put('Wartebank', sx * 5.8, 3.9, Math.PI, 0x3a4a5a);
     group.add(box(2.6, 0.04, 1.6, 0x2e9e5b, 4.8, 0.02, 0.6)); // Teppich im Wartebereich
     for (const z of [-0.2, 1.4]) f.put('Wartebank', 4.8, z, Math.PI, 0x2f6a4a);
     // Beratungstisch mit Stuhl und Bildschirm, Absperrpfosten vor dem Schalter, Pflanzen und Bilder
     f.put('Schreibtisch', -5.0, 1.0, Math.PI, 0x2e9e5b).put('Buerostuhl', -5.0, 0.15, 0, 0x2a2f36);
     for (const dx of [-0.45, 0.45]) f.put('Stuhl', -5.0 + dx, 1.85, Math.PI, 0x2f6a4a);
-    for (const x of [-2.4, -0.8, 0.8, 2.4]) group.add(box(0.08, 0.95, 0.08, 0xc8a02a, x, 0.5, -0.4), box(0.3, 0.05, 0.3, 0x8a7020, x, 0.04, -0.4));
-    for (const x of [-1.6, 0, 1.6]) group.add(box(1.5, 0.06, 0.06, 0x8a1a2a, x, 0.85, -0.4));
+    for (const x of [-2.4, -0.8, 0.8, 2.4]) f.put('Absperrpfosten', x, -0.4);
+    for (const x of [-1.6, 0, 1.6]) f.put('Kordel', x, -0.4, 0, 0x8a1a2a);
     for (const sx of [-1, 1]) f.put('Pflanze', sx * 7.2, 4.8, sx, 0x6a4a3a, 1.15);
     for (const sx of [-1, 1]) group.add(box(0.05, 1.1, 1.6, 0xf2efe6, sx * (hx - 0.04), 2.2, -1.2), box(0.06, 0.9, 1.4, sx < 0 ? 0x3a7a9a : 0x9a6a3a, sx * (hx - 0.07), 2.2, -1.2));
   } else if (kind === 'realtor') {
@@ -1170,32 +1169,27 @@ const checker = (a: string, b: string) => (g: CanvasRenderingContext2D) => { g.f
 function addFoodRoom(group: THREE.Group) {
   const { hx, hz } = ROOM;
   group.add(canvasPlane(hx * 2 - 0.1, hz * 2 - 0.1, 128, 128, checker('#f4f0e4', '#c8321f'), 0, 0.115, 0, { rotX: -Math.PI / 2, repeat: [hx * 1.6, hz * 1.1] }));
-  furnish().put('Tresen', 0, CLERK_Z + 1.5, 0, 0xc8321f).into(group);
+  const f = furnish();
+  f.put('Tresen', 0, CLERK_Z + 1.5, 0, 0xc8321f);
   group.add(glassBox(5.0, 0.45, 0.04, 0, 1.4, CLERK_Z + 1.9));
-  // Küche an der Rückwand
-  group.add(box(1.4, 1.9, 0.8, 0xc9ced3, -3.6, 1.0, -hz + 0.5)); group.add(box(0.05, 1.6, 0.04, 0x6a7077, -3.6, 1.0, -hz + 0.9)); // Kühlschrank
-  group.add(box(1.7, 0.95, 0.8, 0x2a2d31, -1.4, 0.55, -hz + 0.5)); group.add(box(1.5, 0.05, 0.6, 0xff6a2a, -1.4, 1.05, -hz + 0.5)); // Grillplatte
-  group.add(box(1.0, 0.95, 0.8, 0xc9ced3, 0.8, 0.55, -hz + 0.5)); group.add(box(0.7, 0.05, 0.5, 0xe0a020, 0.8, 1.05, -hz + 0.5)); // Fritteuse
-  group.add(box(3.2, 0.35, 1.1, 0xc9ced3, -0.7, 2.35, -hz + 0.7)); // Dunstabzug
-  group.add(box(1.6, 0.08, 0.5, 0x8a6a3c, 2.9, 1.7, -hz + 0.35));
-  for (let k = 0; k < 5; k++) group.add(box(0.26, 0.2, 0.26, 0xe0a458, 2.3 + k * 0.3, 1.84, -hz + 0.35)); // Brötchen im Regal
+  f.put('Imbisskueche', -1.4, -hz + 0.45).put('Broetchenregal', 2.9, -hz + 0.27, 0, undefined, 1, 1.55); // Küche an der Rückwand
   // Menütafeln beiderseits des Schilds
   const menu = (lines: [string, string][], title: string) => (g: CanvasRenderingContext2D) => {
     g.fillStyle = '#23262b'; g.fillRect(0, 0, 256, 128); g.fillStyle = '#f2c200'; g.font = '800 22px sans-serif'; g.textAlign = 'center'; g.fillText(title, 128, 24);
     g.font = '700 17px sans-serif'; g.textAlign = 'left';
     lines.forEach(([n, pr], i) => { g.fillStyle = '#f4f0e4'; g.fillText(n, 14, 52 + i * 24); g.textAlign = 'right'; g.fillStyle = '#ffb347'; g.fillText(pr, 242, 52 + i * 24); g.textAlign = 'left'; });
   };
-  group.add(canvasPlane(2.8, 1.4, 256, 128, menu([['Burger', '$9'], ['Doppelburger', '$14'], ['Pommes', '$5'], ['Cola', '$4']], 'MENÜ'), -5.1, 2.5, -hz + 0.06, { basic: true }));
-  group.add(canvasPlane(2.8, 1.4, 256, 128, menu([['Wrap', '$8'], ['Milchshake', '$6'], ['Nuggets', '$7'], ['Eis', '$3']], 'ANGEBOT'), 5.1, 2.5, -hz + 0.06, { basic: true }));
+  group.add(canvasPlane(2.8, 1.4, 256, 128, menu([['Burger', '$9'], ['Doppelburger', '$14'], ['Pommes', '$5'], ['Cola', '$4']], 'MENÜ'), -5.1, 2.8, -hz + 0.06, { basic: true }));
+  group.add(canvasPlane(2.8, 1.4, 256, 128, menu([['Wrap', '$8'], ['Milchshake', '$6'], ['Nuggets', '$7'], ['Eis', '$3']], 'ANGEBOT'), 5.1, 2.8, -hz + 0.06, { basic: true }));
   // Sitzecken (zwei je Seite): Tisch, Bänke
   for (const sx of [-1, 1]) for (const z of [0.4, 3.0]) {
-    group.add(box(1.3, 0.08, 0.9, 0xf4f0e4, sx * 5.8, 0.82, z)); group.add(box(0.12, 0.7, 0.12, 0x6a7077, sx * 5.8, 0.45, z));
-    for (const b of [-1, 1]) { group.add(box(0.5, 0.5, 1.3, 0xc8321f, sx * 5.8 + b * 1.0, 0.4, z)); group.add(box(0.12, 0.6, 1.3, 0xa82a1a, sx * 5.8 + b * 1.22, 0.9, z)); }
+    f.put('Dinertisch', sx * 5.8, z);
+    for (const b of [-1, 1]) f.put('Sitzbank', sx * 5.8 + b * 0.98, z, -b * Math.PI / 2, 0xc8321f);
   }
-  for (const x of [-1.8, -0.6, 0.6, 1.8]) { group.add(cyl(0.2, 0.08, 0xc8321f, x, 0.78, -0.4), cyl(0.04, 0.6, 0x9aa0a6, x, 0.45, -0.4)); } // Hocker an der Theke
-  // Neon und Hängelampen
+  for (const x of [-1.8, -0.6, 0.6, 1.8]) f.put('Barhocker', x, -0.4, 0, 0xc8321f); // Hocker an der Theke
+  f.into(group);
+  // Neon
   group.add(glowBox(1.6, 0.28, 0.05, 0xff3b2b, 0, 2.15, hz - 0.12));
-  for (const x of [-4.5, -1.5, 1.5, 4.5]) { group.add(box(0.03, 0.8, 0.03, 0x222222, x, 3.6, 3.2)); group.add(glowBox(0.7, 0.14, 0.7, 0xffe9a8, x, 3.2, 3.2)); } // über den Sitzecken, weiter hinten verdecken sie von der Tür aus die Menütafeln
 }
 
 /** Waffenladen: dunkle Täfelung, Waffenwand mit Pistolen und Gewehren, Glastheke, Munitionskisten, Zielscheiben, rotes Neon. */
@@ -1204,28 +1198,28 @@ function addGunRoom(group: THREE.Group) {
   group.add(canvasPlane(hx * 2 - 0.1, hz * 2 - 0.1, 128, 128, (g) => { g.fillStyle = '#4a4d54'; g.fillRect(0, 0, 128, 128); g.fillStyle = '#3e4148'; g.fillRect(0, 0, 64, 64); g.fillRect(64, 64, 64, 64); }, 0, 0.115, 0, { rotX: -Math.PI / 2, repeat: [hx * 0.6, hz * 0.4] }));
   group.add(box(1.0, 0.02, 7.4, 0xc8483a, 0, 0.12, 1.4)); // roter Laufstreifen zur Theke
   // Theke mit Glasvitrine
-  group.add(box(5.4, 1.05, 0.9, 0x23262b, 0, 0.55, CLERK_Z + 1.5), box(5.6, 0.1, 1.1, 0x15171a, 0, 1.1, CLERK_Z + 1.5));
-  group.add(glassBox(5.4, 0.2, 0.9, 0, 0.98, CLERK_Z + 1.5, 0x9fd0e0, 0.25));
-  for (let k = 0; k < 9; k++) group.add(box(0.36, 0.1, 0.12, k % 3 ? 0x222222 : 0x8a2b2b, -2.2 + k * 0.55, 0.88, CLERK_Z + 1.5)); // Pistolen in der Vitrine
-  // Waffenwand an der Rückwand
+  furnish().put('Waffentheke', 0, CLERK_Z + 1.5).into(group);
+  group.add(glassBox(5.3, 0.3, 0.86, 0, 1.04, CLERK_Z + 1.5, 0x9fd0e0, 0.18));
+  const arms = armsRack(), right = [1, 0, 0] as const, up = [0, 1, 0] as const;
+  for (let k = 0; k < 8; k++) arms.hang((['pistol', 'revolver', 'pistol', 'smg'] as const)[k % 4], -2.35 + k * 0.62, 1.03, CLERK_Z + 1.72, right, up);
+  // Waffenwand an der Rückwand: je Seite zwei Spalten Langwaffen, dazwischen Kurzwaffen
   group.add(box(hx * 2 - 0.3, 2.0, 0.08, 0x59606a, 0, 1.5, -hz + 0.08));
-  for (let r = 0; r < 2; r++) for (let k = 0; k < 6; k++) {
-    const x = (k - 2.5) * 2.2 + (k > 2 ? 0 : 0), y = 0.95 + r * 1.0;
-    if (Math.abs(x) < 1.6) continue; // Platz für das Schild
-    if ((k + r) % 2) { // Gewehr
-      group.add(box(1.3, 0.09, 0.06, 0x2a2a2a, x, y + 0.25, -hz + 0.2), box(0.5, 0.14, 0.06, 0x6a4a2a, x - 0.7, y + 0.25, -hz + 0.2), box(0.35, 0.02, 0.02, 0x999999, x + 0.6, y + 0.35, -hz + 0.2));
-    } else { // Pistole
-      group.add(box(0.42, 0.13, 0.06, 0x222222, x, y + 0.25, -hz + 0.2), box(0.12, 0.26, 0.06, 0x3a3a3a, x - 0.14, y + 0.08, -hz + 0.2));
-    }
-  }
+  const LONG = [['rifle', 'shotgun', 'sniper'], ['dmr', 'autoshot', 'rifle'], ['lmg', 'rifle', 'shotgun'], ['sniper', 'dmr', 'rpg']] as const;
+  [-6.5, -4.3, 3.9, 6.1].forEach((x, c) => LONG[c].forEach((id, r) => {
+    const y = 2.12 - r * 0.46;
+    arms.hang(id, x, y, -hz + 0.2, right, up, 1.35); // etwas größer als in der Hand, sonst verlieren sie sich an der Wand
+    group.add(box(0.03, 0.03, 0.1, 0xc9ced3, x + 0.25, y - 0.02, -hz + 0.15), box(0.12, 0.06, 0.01, 0xf4f0e4, x + 0.1, y - 0.27, -hz + 0.13)); // Haken, Preisschild
+  }));
+  for (const x of [-2.6, 2.3]) (['pistol', 'smg', 'revolver'] as const).forEach((id, r) => arms.hang(id, x, 2.12 - r * 0.46, -hz + 0.2, right, up, 1.5));
   // Gewehrständer an der rechten Wand
-  group.add(box(0.5, 2.0, 5.6, 0x3b3f46, hx - 0.4, 1.0, 0.2));
-  for (let k = 0; k < 6; k++) { group.add(box(0.08, 1.3, 0.1, 0x2a2a2a, hx - 0.7, 1.35, -2.0 + k * 0.85), box(0.12, 0.4, 0.14, 0x6a4a2a, hx - 0.7, 0.85, -2.0 + k * 0.85)); }
+  group.add(box(0.12, 2.0, 5.6, 0x3b3f46, hx - 0.1, 1.1, 0.2), box(0.45, 0.45, 5.6, 0x2c3036, hx - 0.3, 0.33, 0.2), box(0.3, 0.06, 5.6, 0x5a4632, hx - 0.25, 1.3, 0.2), box(0.45, 0.08, 5.6, 0x2c3036, hx - 0.3, 2.1, 0.2));
+  (['rifle', 'shotgun', 'dmr', 'sniper', 'autoshot', 'lmg', 'rifle', 'shotgun'] as const).forEach((id, k) => arms.hang(id, hx - 0.42, 0.92, -2.3 + k * 0.7, [0, 1, 0], [0, 0, 1]));
+  arms.into(group);
   // Zielscheiben an der linken Wand
   const target = (g: CanvasRenderingContext2D) => { g.fillStyle = '#f4f0e4'; g.fillRect(0, 0, 128, 128); [60, 44, 28, 12].forEach((r, i) => { g.beginPath(); g.arc(64, 64, r, 0, Math.PI * 2); g.fillStyle = i % 2 ? '#f4f0e4' : '#c8483a'; g.fill(); }); g.strokeStyle = '#111'; g.lineWidth = 3; g.strokeRect(2, 2, 124, 124); };
   [-2.4, 0.4, 3.2].forEach((z, i) => { const t = canvasPlane(1.3, 1.3, 128, 128, target, -hx + 0.07, 2.0, z, { rotY: Math.PI / 2, basic: true }); t.name = `rangeTarget${i}`; group.add(t); }); // Schießstand (gameplay/shootingRange.ts)
   // Munitionskisten (zwei unten, eine oben)
-  group.add(box(0.8, 0.5, 0.6, 0x4b5d3a, -6.4, 0.35, 4.3), box(0.8, 0.5, 0.6, 0x4b5d3a, -5.5, 0.35, 4.3), box(0.8, 0.5, 0.6, 0x55683f, -5.95, 0.85, 4.3));
+  furnish().put('Kiste', -6.45, 4.3, 0, 0x4b5d3a, 0.9).put('Kiste', -5.45, 4.3, 0.05, 0x4b5d3a, 0.9).put('Kiste', -5.95, 4.3, -0.08, 0x55683f, 0.9, 0.6).into(group);
   group.add(canvasPlane(2.2, 0.55, 256, 64, (g) => { g.fillStyle = '#000'; g.fillRect(0, 0, 256, 64); g.fillStyle = '#ff3b2b'; g.font = '800 42px sans-serif'; g.textAlign = 'center'; g.textBaseline = 'middle'; g.fillText('WAFFEN', 128, 34); }, -4.8, 2.9, -hz + 0.07, { basic: true })); // Neonschrift
 }
 
@@ -1236,27 +1230,20 @@ function addGarageRoom(group: THREE.Group) {
     g.fillStyle = '#585d63'; g.fillRect(0, 0, 256, 256);
     g.strokeStyle = '#f2c200'; g.lineWidth = 8; g.setLineDash([22, 16]); g.strokeRect(10, 10, 236, 236);
   }, 0, 0.115, 0, { rotX: -Math.PI / 2, repeat: [1, 1] }));
-  furnish().put('Tresen', 0, CLERK_Z + 1.5, 0, 0x1f5fbf).into(group);
+  const f = furnish();
+  f.put('Tresen', 0, CLERK_Z + 1.5, 0, 0x1f5fbf);
   // Hebebühne rechts mit Limousine
   // Wagen liegt längs (x), die Säulen stehen daneben (z), die Tragarme darunter
-  for (const dz of [-1.45, 1.45]) { group.add(box(0.35, 3.1, 0.35, 0x1f5fbf, 4.3, 1.6, 1.4 + dz), box(0.5, 0.15, 0.5, 0x2a2d31, 4.3, 0.18, 1.4 + dz)); }
-  group.add(box(3.4, 0.2, 0.3, 0x6a7077, 4.3, 1.15, 0.85), box(3.4, 0.2, 0.3, 0x6a7077, 4.3, 1.15, 1.95));
+  f.put('Hebesaeule', 4.3, -0.05, 0, 0x1f5fbf).put('Hebesaeule', 4.3, 2.85, Math.PI, 0x1f5fbf);
   const car = new Vehicle({ ...VEHICLE_SPECS.sedan, color: 0xc9302c }, 0, 0, 0);
-  car.group.position.set(4.3, 1.3, 1.4); car.group.rotation.y = Math.PI / 2;
+  car.group.position.set(4.3, 1.06, 1.4); car.group.rotation.y = Math.PI / 2;
   group.add(car.group);
   // Werkzeugwand (Lochwand) und Werkzeugwagen
-  group.add(box(3.9, 1.8, 0.06, 0xb8bcc2, -3.85, 2.0, -hz + 0.07)); // links neben dem Namensschild
-  const tools = [0xc9302c, 0xf2c200, 0x2f80c8, 0x222222, 0xdddddd];
-  for (let k = 0; k < 8; k++) group.add(box(0.1, 0.5 + (k % 3) * 0.12, 0.05, tools[k % tools.length], -5.5 + k * 0.48, 2.0 + (k % 2) * 0.35, -hz + 0.12));
-  group.add(box(1.6, 1.2, 0.7, 0xc8321f, -5.4, 0.7, -hz + 0.5));
-  for (let k = 0; k < 4; k++) group.add(box(1.5, 0.02, 0.02, 0x2a2d31, -5.4, 0.35 + k * 0.28, -hz + 0.86));
-  // Reifenregal links
-  group.add(box(0.5, 2.0, 5.2, 0x3b3f46, -hx + 0.4, 1.0, 0.3));
-  for (let r = 0; r < 3; r++) for (let k = 0; k < 4; k++) group.add(box(0.4, 0.45, 0.5, 0x1b1b1d, -hx + 0.75, 0.55 + r * 0.6, -1.7 + k * 1.15), box(0.2, 0.2, 0.52, 0x8a8f95, -hx + 0.75, 0.55 + r * 0.6, -1.7 + k * 1.15));
-  // Ölfässer und Rolltor an der rechten Wand
-  for (const [x, z] of [[hx - 1.0, -4.6], [hx - 1.0, -3.8], [hx - 1.0, -3.0]]) group.add(cyl(0.32, 0.95, 0x1f5fbf, x, 0.58, z), cyl(0.33, 0.06, 0x14407f, x, 1.08, z));
-  group.add(box(0.1, 2.8, 3.6, 0x8d9298, hx - 0.07, 1.5, 3.0));
-  for (let y = 0.3; y < 2.8; y += 0.3) group.add(box(0.14, 0.04, 3.6, 0x6a7077, hx - 0.1, 0.2 + y, 3.0));
+  f.put('Werkzeugwand', -3.85, -hz + 0.02, 0, undefined, 1, 1.95).put('Werkstattwagen', -5.4, -hz + 0.5, 0, 0xc8321f); // links neben dem Namensschild
+  f.put('Reifenregal', -hx + 0.35, 0.3, Math.PI / 2);
+  for (const z of [-4.6, -3.8, -3.0]) f.put('Oelfass', hx - 1.0, z, -Math.PI / 2, z === -3.8 ? 0x2f7a4a : 0x1f5fbf);
+  f.put('Rolltor', hx - 0.01, 3.0, -Math.PI / 2);
+  f.into(group);
   group.add(canvasPlane(2.2, 0.55, 256, 64, (g) => { g.fillStyle = '#1f5fbf'; g.fillRect(0, 0, 256, 64); g.fillStyle = '#f2c200'; g.font = '800 30px sans-serif'; g.textAlign = 'center'; g.textBaseline = 'middle'; g.fillText('SERVICE', 128, 34); }, -5.2, 3.2, -hz + 0.08, { basic: true })); // links neben dem Ladenschild
 }
 
@@ -1264,90 +1251,43 @@ function addGarageRoom(group: THREE.Group) {
 /** Ein Mesh aus vielen kleinen Quadern mit Vertexfarben (Waren, Schmuck): ein Zeichenaufruf statt Dutzender. */
 const vcMat = new THREE.MeshLambertMaterial({ vertexColors: true });
 const vcMesh = (parts: THREE.BufferGeometry[]) => new THREE.Mesh(merge(parts), vcMat);
-const PRODUCT_COLORS = [0xd8342a, 0x2a6fd8, 0xf2c200, 0x2fa84f, 0xf07a1a, 0x8a3ad0, 0xeeeeee, 0x1a1a1a];
 
 /** Tankstellen-Kiosk: Regale mit Waren, Kühlschränke mit Leuchttüren, Kaffeeautomat, Zeitungsständer, Zigaretten hinter der Kasse. */
 function addKioskRoom(group: THREE.Group) {
   const { hx, hz } = ROOM;
   group.add(canvasPlane(hx * 2 - 0.1, hz * 2 - 0.1, 128, 128, checker('#d9dcdf', '#b8bcc0'), 0, 0.115, 0, { rotX: -Math.PI / 2, repeat: [hx * 0.8, hz * 0.8] }));
   // Theke mit Kasse, Lottoständer
-  furnish().put('Tresen', 0, CLERK_Z + 1.5, 0, 0xe07b1a).into(group);
+  const f = furnish(), R = Math.PI / 2;
+  f.put('Tresen', 0, CLERK_Z + 1.5, 0, 0xe07b1a).put('Tabakregal', 0, -hz + 0.02, 0, undefined, 1, 1.12);
+  for (const sx of [-1, 1]) f.put('Warenregal', sx * 4.2, 2.0, sx * R, 0xe07b1a); // Regale links und rechts des Gangs zur Theke
+  f.put('Getraenkewand', -hx + 0.46, 1.75, R, 0x1f5fbf).put('Kaffeestation', hx - 0.52, 1.4, -R).put('Zeitungsstaender', hx - 0.3, 4.1, -R);
+  f.into(group);
   group.add(box(0.5, 0.3, 0.4, 0x2a2d31, 1.2, 1.3, CLERK_Z + 1.4), box(0.4, 0.22, 0.04, 0x6ad0ff, 1.2, 1.5, CLERK_Z + 1.2));
   group.add(box(0.7, 0.5, 0.3, 0xd8342a, -1.6, 1.4, CLERK_Z + 1.6));
-  const goods: THREE.BufferGeometry[] = [];
-  let c = 0;
-  const col = () => PRODUCT_COLORS[((c = (c + 1) | 0) * 5 + (c >> 2)) % PRODUCT_COLORS.length]; // alle Farben, ohne festes Muster
-  // Zigarettenregal hinter dem Verkäufer
-  goods.push(vbox(4.2, 1.2, 0.35, 0, 1.8, -hz + 0.2, 0x5a4632)); // unter dem Schild
-  for (let r = 0; r < 4; r++) for (let k = 0; k < 14; k++) goods.push(vbox(0.22, 0.22, 0.1, -1.95 + k * 0.3, 1.35 + r * 0.3, -hz + 0.42, col()));
-  // Zwei Regalgondeln links und rechts des Gangs zur Theke
-  for (const sx of [-1, 1]) {
-    const gx = sx * 4.2;
-    goods.push(vbox(0.5, 1.5, 3.2, gx, 0.75, 2.0, 0x4a5a6a), vbox(0.92, 0.12, 3.22, gx, 0.08, 2.0, 0x2a3440), vbox(0.94, 0.08, 3.3, gx, 1.54, 2.0, 0xe07b1a));
-    for (let lv = 0; lv < 3; lv++) goods.push(vbox(0.92, 0.04, 3.2, gx, 0.2 + lv * 0.45, 2.0, 0xb8bcc0)); // Fachböden
-    for (const face of [-1, 1]) for (let lv = 0; lv < 3; lv++) for (let k = 0; k < 7; k++) {
-      goods.push(vbox(0.18, 0.28 - (k % 3) * 0.04, 0.36, gx + face * 0.35, 0.36 + lv * 0.45 - (k % 3) * 0.02, 0.65 + k * 0.45, col()));
-    }
-  }
-  // Kühlschränke an der linken Wand: Rahmen, Leuchtfläche, Flaschen
-  goods.push(vbox(0.9, 0.25, 5.8, -hx + 0.45, 0.12, 1.75, 0xdfe3e6), vbox(0.9, 0.2, 5.8, -hx + 0.45, 2.2, 1.75, 0xdfe3e6)); // Sockel, Blende
-  for (const z of [-1.15, 4.65]) goods.push(vbox(0.9, 2.3, 0.1, -hx + 0.45, 1.15, z, 0xdfe3e6)); // Seitenwände
-  for (let lv = 0; lv < 4; lv++) {
-    goods.push(vbox(0.6, 0.03, 5.7, -hx + 0.45, 0.3 + lv * 0.5, 1.75, 0x9aa0a6)); // Fachboden
-    for (let k = 0; k < 15; k++) goods.push(vcylBottle(-hx + 0.5, 0.315 + lv * 0.5, -0.8 + k * 0.38, col())); // steht auf dem Fachboden
-  }
-  // Kaffeeautomat und Zeitungsständer rechts
-  goods.push(vbox(1.0, 1.0, 2.6, hx - 0.5, 0.5, 1.4, 0x8a6a3c), vbox(0.6, 0.9, 0.6, hx - 0.5, 1.45, 0.8, 0x2a2d31), vbox(0.5, 0.5, 0.5, hx - 0.5, 1.25, 2.0, 0x9aa0a6));
-  goods.push(vbox(0.5, 1.2, 1.4, hx - 0.4, 0.6, 4.1, 0x3a3f47));
-  for (let k = 0; k < 4; k++) goods.push(vbox(0.06, 0.4, 0.3, hx - 0.68, 0.5 + k * 0.25, 3.7 + (k % 2) * 0.6, k % 2 ? 0xeeeeee : 0xf2e6c8));
-  group.add(vcMesh(goods));
   group.add(glowBox(0.04, 1.85, 5.6, 0xd8f4ff, -hx + 0.12, 1.2, 1.75)); // beleuchtete Rückwand
   group.add(glassBox(0.04, 1.95, 5.7, -hx + 0.88, 1.2, 1.75, 0xcfe8f0, 0.25)); // Glastüren
-  for (let k = 1; k < 4; k++) group.add(box(0.06, 1.95, 0.05, 0xc9ced3, -hx + 0.9, 1.2, -1.1 + k * 1.43));
   for (const x of [-4.2, 0, 4.2]) group.add(glowBox(2.4, 0.06, 0.5, 0xf4f8ff, x, 3.9, 1.5));
 }
-
-/** Flasche als kleiner Zylinder (Kühlschrank), y = Unterkante. */
-const vcylBottle = (x: number, y: number, z: number, color: number) => vcyl(0.08, 0.08, 0.32, x, y, z, color, 6);
 
 /** Schaufenster des Juweliers: Sockel, Glashaube und leuchtender Boden; Schmuck kommt in `items`. */
 const VITRINES: [number, number][] = [[-5.2, -0.4], [-5.2, 1.7], [-5.2, 3.8], [5.2, -0.4], [5.2, 1.7], [5.2, 3.8]];
 
 /** Juwelier: Vitrinen mit Ringen, Ketten und Steinen, Glastheke, Tresortür, Spiegel, Teppich und Kronleuchter. */
 function addJewelryRoom(group: THREE.Group) {
-  const { hx, hz } = ROOM;
+  const { hx, hz, h } = ROOM;
   group.add(box(5.0, 0.02, hz * 2 - 2.0, 0x5a1e2a, 0, 0.11, 0.6)); // Läufer zur Theke
-  const solid: THREE.BufferGeometry[] = [], items: THREE.BufferGeometry[] = [];
-  const GOLD = 0xd4af37, SILVER = 0xd8dde2, GEMS = [0xe0204a, 0x2a6fd8, 0x2fc070, 0xf8f8ff];
-  let c = 0;
-  const gem = () => GEMS[(c = (c + 1) % GEMS.length)];
-  /** Schmuckstücke auf einer Fläche (Mitte x/z, Breite w, Tiefe d, Höhe y). */
-  const jewels = (x: number, y: number, z: number, w: number, d: number) => {
-    for (let i = 0; i < 4; i++) for (let j = 0; j < 2; j++) {
-      const px = x - w / 2 + (i + 0.5) * (w / 4), pz = z - d / 2 + (j + 0.5) * (d / 2), kind = (i + j * 3) % 3;
-      if (kind === 0) items.push(vcyl(0.07, 0.07, 0.03, px, y + 0.03, pz, (i + j) % 2 ? GOLD : SILVER, 8), vbox(0.04, 0.04, 0.04, px, y + 0.07, pz, gem())); // Ring mit Stein
-      else if (kind === 1) items.push(vbox(0.06, 0.22, 0.02, px, y + 0.12, pz, 0x2a2a2a), vbox(0.16, 0.03, 0.03, px, y + 0.2, pz, GOLD), vbox(0.05, 0.05, 0.03, px, y + 0.08, pz, gem())); // Kette auf Büste
-      else items.push(vbox(0.1, 0.06, 0.1, px, y + 0.04, pz, gem()));
-    }
-  };
-  // Theke: Holzsockel, Glasaufsatz, Schmuck darin
-  solid.push(vbox(5.4, 0.9, 0.9, 0, 0.45, CLERK_Z + 1.5, 0x3a2418), vbox(5.5, 0.06, 1.0, 0, 0.92, CLERK_Z + 1.5, 0xc9a227));
-  jewels(-1.4, 0.95, CLERK_Z + 1.5, 2.2, 0.7); jewels(1.4, 0.95, CLERK_Z + 1.5, 2.2, 0.7);
-  group.add(glassBox(5.3, 0.4, 0.85, 0, 1.15, CLERK_Z + 1.5, 0xcfe8f0, 0.22));
+  const f = furnish(), GOLD = 0xd4af37;
+  f.put('Schmucktheke', 0, CLERK_Z + 1.5);
+  group.add(glassBox(5.3, 0.4, 0.85, 0, 1.23, CLERK_Z + 1.5, 0xcfe8f0, 0.2));
   for (const [x, z] of VITRINES) {
-    solid.push(vbox(1.4, 0.9, 0.9, x, 0.45, z, 0x2a1a14), vbox(1.44, 0.05, 0.94, x, 0.92, z, GOLD));
-    jewels(x, 0.95, z, 1.2, 0.7);
-    group.add(glassBox(1.36, 0.45, 0.86, x, 1.18, z, 0xcfe8f0, 0.22));
+    f.put('Schmuckvitrine', x, z);
+    group.add(glassBox(1.35, 0.46, 0.85, x, 1.27, z, 0xcfe8f0, 0.2));
   }
-  // Tresortür hinten links, Spiegel an den Seitenwänden
-  solid.push(vbox(1.6, 2.2, 0.12, -5.6, 1.2, -hz + 0.08, 0x7a8088), vbox(0.7, 0.7, 0.08, -5.6, 1.3, -hz + 0.18, 0x5a6068, Math.PI / 4)); // Tür, Drehscheibe
-  for (let k = 0; k < 6; k++) { const a = (k / 6) * Math.PI * 2; solid.push(rod(-5.6, 1.3, -hz + 0.24, -5.6 + Math.cos(a) * 0.45, 1.3 + Math.sin(a) * 0.45, -hz + 0.24, 0.025, 0xc9ced3)); }
-  for (const sx of [-1, 1]) solid.push(vbox(0.04, 1.8, 1.6, sx * (hx - 0.09), 1.8, -1.6, 0xb8d4e0), vbox(0.06, 1.95, 1.75, sx * (hx - 0.04), 1.8, -1.6, GOLD)); // Spiegel vor dem Goldrahmen
-  // Pflanzen an der Tür
-  for (const sx of [-1, 1]) solid.push(vcyl(0.3, 0.25, 0.5, sx * (hx - 0.9), 0.1, hz - 1.0, 0x2a1a14, 10), vbox(0.6, 0.8, 0.6, sx * (hx - 0.9), 0.9, hz - 1.0, 0x2f7a3a));
-  group.add(vcMesh(solid), vcMesh(items));
-  // Kronleuchter
-  for (const x of [-3.5, 3.5]) { group.add(box(0.03, 0.6, 0.03, GOLD, x, 3.7, 1.6)); for (let k = 0; k < 5; k++) { const a = (k / 5) * Math.PI * 2; group.add(glowBox(0.1, 0.16, 0.1, 0xfff0c8, x + Math.cos(a) * 0.4, 3.35, 1.6 + Math.sin(a) * 0.4)); } }
+  f.put('Tresortuer', -5.6, -hz + 0.02);
+  for (const x of [-3.5, 3.5]) f.put('Kronleuchter', x, 1.6, 0, undefined, 1.3, h - 0.1);
+  for (const sx of [-1, 1]) f.put('Pflanze', sx * (hx - 0.9), hz - 1.0, sx, 0x2a1a14); // an der Tür
+  f.into(group);
+  group.add(vcMesh([-1, 1].flatMap((sx) => [vbox(0.04, 1.8, 1.6, sx * (hx - 0.09), 1.8, -1.6, 0xb8d4e0), vbox(0.06, 1.95, 1.75, sx * (hx - 0.04), 1.8, -1.6, GOLD)]))); // Spiegel vor dem Goldrahmen
 }
 
 function addDealerExtras(group: THREE.Group) {
