@@ -25,6 +25,7 @@ Alles läuft in `src/main.ts`: Es baut Renderer, Szene und Eingabe auf, hält de
 - **Licht und Farben** – `render/daynight.ts`, `render/toneCurve.ts`
 - **Fenster und Anbauten** – `scripts/fps-messung.mjs`
 - **Wahrzeichen** – `world/landmarkSpots.ts`, `world/landmarks.ts`
+- **Wahrzeichen aus Blender** – `world/landmarks.ts`, `scripts/blender/wahrzeichen.py`
 - **Umland** – `world/umlandSpots.ts`, `world/umland.ts`
 - **Flugsicht und Fernstadt** – `world/farCity.ts`, `render/atmosphere.ts`
 - **Nebel und Sandsturm** – `main.ts`, `render/sandstorm.ts`
