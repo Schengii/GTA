@@ -732,7 +732,7 @@ let interiorMod: InteriorModule | null = null, interiorLoad: Promise<InteriorMod
 /** Zuhause-Menü: gibt es nur drinnen, daher zusammen mit den Innenräumen geladen. */
 let homeUi: typeof import('./ui/homeMenu') | null = null;
 function loadInterior() {
-  return interiorLoad ??= Promise.all([import('./world/interior'), import('./ui/homeMenu')]).then(([m, h]) => { homeUi = h; return (interiorMod = m); }).catch((e: unknown) => { interiorLoad = null; throw e; });
+  return interiorLoad ??= Promise.all([import('./world/interior'), import('./ui/homeMenu'), import('./world/furnishing').then((f) => f.loadFurnishing())]).then(([m, h]) => { homeUi = h; return (interiorMod = m); }).catch((e: unknown) => { interiorLoad = null; throw e; });
 }
 void loadInterior().catch(() => {});
 let interior: { kind: ShopKind; data: Interior; cx: number; cz: number; prop?: string } | null = null;

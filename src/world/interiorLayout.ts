@@ -134,9 +134,24 @@ export function interiorBoxes(kind: ShopKind): InteriorBox[] {
   } else if (kind === 'bank') {
     out.push(b(-6.4, -5.2, 0.7, 0.6), b(-5.0, 0.8, 1.0, 0.75)); // Automat, Beratungstisch samt Stuhl
     for (const sx of [-1, 1]) out.push(b(sx * 7.2, 4.8, 0.45, 0.45)); // Pflanzen
-  } else if (kind === 'realtor') {
-    out.push(b(-5.2, 0.4, 1.9, 0.9), b(-5.8, 3.8, 0.6, 0.3), b(5.8, 3.8, 0.6, 0.3));
-  }
+  } else if (kind === 'realtor') out.push(b(-5.2, 0.4, 1.9, 0.9), b(-5.8, 3.8, 0.75, 0.35), b(5.8, 3.8, 0.75, 0.35));
+  // Wohn- und Nutzräume: nur Möbel im begehbaren Teil (weiter hinten als z = -1 kommt man nicht)
+  else if (kind === 'house') out.push(b(0.5, -0.5, 0.9, 0.95), b(-ROOM.hx + 0.2, 1.6, 0.2, 1.32), b(ROOM.hx - 0.9, 3.5, 0.3, 0.3), b(-ROOM.hx + 0.7, 4.8, 0.3, 0.3)); // Esstisch, Regale, Pflanzen
+  else if (kind === 'office') {
+    for (const x of [-5, -1.7, 1.7, 5]) out.push(b(x, 0.35, 0.8, 0.7)); // Schreibtische samt Stuhl
+    out.push(b(-4.6, 3.6, 1.5, 1.2), b(ROOM.hx - 0.35, 4.2, 0.25, 0.25), b(ROOM.hx - 0.9, 3.0, 0.3, 0.3)); // Besprechung, Wasserspender, Pflanze
+  } else if (kind === 'school') {
+    for (const x of [-5.2, -2.6, 0, 2.6, 5.2]) for (const z of [-1.2, 1.0]) out.push(b(x, z + 0.25, 0.6, 0.5)); // Schulbänke
+    out.push(b(-ROOM.hx + 0.3, 1.3, 0.25, 0.45), b(-ROOM.hx + 0.3, 4.2, 0.25, 0.45), b(ROOM.hx - 0.2, 3.0, 0.2, 1.32)); // Spinde, Regale
+  } else if (kind === 'cafe') {
+    for (const x of [-4.5, -1.5, 1.5, 4.5]) for (const z of [0.2, 3.2]) out.push(b(x, z, 0.95, 0.35)); // Tische mit Stühlen
+  } else if (kind === 'gym') out.push(b(ROOM.hx - 0.5, 0.6, 0.3, 0.86), b(-ROOM.hx + 0.35, -1.4, 0.25, 0.25), b(ROOM.hx - 0.8, 4.6, 0.3, 0.3)); // Hanteln, Wasserspender, Pflanze
+  else if (kind === 'library') {
+    for (const x of [-5.4, -2.7, 0, 2.7, 5.4]) out.push(b(x, -2.2, 0.27, 2.62)); // Regalreihen
+    out.push(b(-4.1, 3.7, 3.1, 0.95), b(ROOM.hx - 1.8, ROOM.hz - 1.6, 1.4, 0.5)); // Lesetische, Ausleihe
+  } else if (kind === 'church') {
+    for (const z of [-1.4, 0.4, 2.2, 4.0]) for (const sx of [-1, 1]) out.push(b(sx * 3.1, z, 1.6, 0.3)); // Kirchenbänke
+  } else if (kind === 'kinder') out.push(b(ROOM.hx - 0.2, 1.4, 0.2, 1.6), b(-ROOM.hx + 0.8, 4.6, 0.3, 0.3)); // Regale, Pflanze
   for (const g of GUESTS[kind] ?? []) out.push(b(g.x, g.z, 0.3, 0.3));
   return out;
 }
