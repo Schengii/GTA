@@ -99,7 +99,7 @@ describe('Schilder und Leitkegel umfahren', () => {
 
   it('Leitkegel fliegt weg und bleibt liegen, Schild kippt mit Tafel um', () => {
     const scene = new THREE.Scene(), d = new DebrisField(scene);
-    d.fling(10, 0, 0.75, 0xe5671c, 0, 0, 15, 0.3, () => 0.5);
+    d.fling(10, 0, 0.75, 0, 0, 15, 0.3, () => 0.5);
     expect(d.pieces).toHaveLength(1);
     for (let i = 0; i < 20; i++) d.update(0.05);
     const p = d.pieces[0].mesh.position;

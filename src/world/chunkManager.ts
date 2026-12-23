@@ -5,8 +5,8 @@ import { nightUniform, powerUniform } from '../render/daynight';
 import * as THREE from 'three';
 import { type Crown, crownOf } from '../render/cameraClip';
 import { rampPush } from './rampSolid';
-import { BLOCK, CELL, CHUNK_SIZE, SIDEWALK_H, deckRampPush, generateChunk, wildReady, type Box, type ChunkData, type Collider, type PropShape, type Seat } from './city';
-import { NATURE, PROP_SHAPES, isNature, natureGeometry, propGlassMat, lampPostGeo, oldLampPostGeo, lampConeGeo, lampGlowGeo, signalHeadGeo, signalLensGeo, signalMastGeo } from './propShapes';
+import { BLOCK, CELL, CHUNK_SIZE, SIDEWALK_H, deckRampPush, generateChunk, wildReady, type Box, type ChunkData, type Collider, type Furniture, type PropShape, type Seat } from './city';
+import { streetGeometry, type StreetModel, NATURE, PROP_SHAPES, isNature, natureGeometry, propGlassMat, lampPostGeo, oldLampPostGeo, lampConeGeo, lampGlowGeo, signalHeadGeo, signalLensGeo, signalMastGeo } from './propShapes';
 import type { StationKind } from './civic';
 import { rayAabb, rayCylinder, type Ray } from '../combat/hitbox';
 import { makeLampConeMaterial, patchAsphaltMaterial, patchMarkingMaterial, patchPavingMaterial, patchBuildingMaterial, patchRoofBoxMaterial, patchGrassMaterial, patchSidewalkMaterial, patchTerrainMaterial, patchTreeMaterial, patchBushMaterial, patchPropMaterial, makeSpillMaterial, patchTrimMaterial, patchDoorMaterial, SPILL_REACH } from '../render/materials';
@@ -69,6 +69,14 @@ const propMat = patchPropMaterial(new THREE.MeshLambertMaterial());
 const natureMat = patchPropMaterial(new THREE.MeshLambertMaterial({ vertexColors: true })), frondMat = patchPropMaterial(new THREE.MeshLambertMaterial({ vertexColors: true, side: THREE.DoubleSide }));
 /** Straßenmöbel und Felsen wirkten bei Tageslicht zu dunkel (Lambert ohne Fassaden-Shader): Instanzfarbe aufhellen. */
 const PROP_BOOST = 1.9;
+/** Instanzen eines Props: seine Meshes (Naturformen nah und fern) und das feine Modell, das ihn vertritt. */
+type Slot = [THREE.InstancedMesh, number][];
+/** Größtes Maß eines Möbelmodells (m). */
+const modelSize = (f: Furniture) => { const b = streetGeometry(f.model).boundingBox!; return Math.max(b.max.x - b.min.x, b.max.y, b.max.z - b.min.z) * (f.s ?? 1); };
+/** Große Möbel werfen Schatten; bei den kleinen lohnt der zusätzliche Zeichenaufruf nicht. */
+const MODEL_SHADOW: ReadonlySet<StreetModel> = new Set<StreetModel>(['Wartehaus', 'Litfass', 'Bank']);
+/** Größe (m), nach der Laternen und Ampeln auf die Fernfassung wechseln (`nearReach`). */
+const POLE_SIZE = 3.5;
 const glowMat = new THREE.MeshBasicMaterial();
 /** Weicher Lichtfleck auf dem Boden: additiv, Stärke folgt Nacht und Stromnetz. */
 const litGeo = new THREE.PlaneGeometry(1, 1).rotateX(-Math.PI / 2);
@@ -169,10 +177,10 @@ const DETAIL_REACH = 230;
 export const TREE_LOD_REACH = 55;
 /** Straßenmöbel, deren größtes Maß kleiner als Abstand / dieser Wert ist, sind im Bild unter zwei Bildpunkte groß und werden nicht gezeichnet. */
 export const PROP_CULL = 400;
-/** Naturformen zeigen die feine Fassung höchstens bis zum Vielfachen ihres größten Maßes (ein Busch von 1 m bis 12 m, ein Kaktus bis rund 35 m). */
-const NEAR_SIZE = 12;
+/** Reichweite (m) der feinen Fassung von Naturformen und Straßenmöbeln nach ihrem größten Maß (Hydrant 15 m, Bank 25 m, Kaktus 45 m), höchstens `treeReach`. */
+export const nearReach = (size: number) => 8 + 9 * size;
 /** Rasterweite (m), in der die Spielerposition die Baumauswahl neu anstößt. */
-const TREE_LOD_STEP = 25;
+const TREE_LOD_STEP = 12;
 
 /** Geländenetz eines Wildnis-Chunks: Höhen und Normalen aus der Höhenfunktion (nahtlos zu Nachbarn), Vertexfarben nach Gebiet. */
 export function buildTerrainMesh(cx: number, cz: number, N = TERRAIN_N): THREE.Mesh {
@@ -340,19 +348,24 @@ function buildChunk(data: ChunkData): LoadedChunk {
   addDetail(am);
 
   // Ampeln: Mast, Gehäuse, farbige Linse (Farbe wird je Phase gesetzt). Gehäuse (3,12 bis 4,42) sitzt am Mastkopf (4,6), Linsen davor
-  const sp = instanced(signalMastGeo, poleMat, data.signals.length, true);
-  const sh = instanced(signalHeadGeo, housingMat, data.signals.length, true); // Kopf für Fahrzeuge und Fußgängerkopf
+  const poles = (near: THREE.BufferGeometry, far: THREE.BufferGeometry, farMat: THREE.Material, kind: 'lamp' | 'signal', n: number) => {
+    const pair = [instanced(near, housingMat, n, true), instanced(far, farMat, n, true)];
+    pair.forEach((m, lod) => { m.userData.pole = kind; m.userData.lod = lod; m.userData.sizes = new Float32Array(n).fill(POLE_SIZE); });
+    return pair;
+  };
+  const sp = poles(streetGeometry('Ampelmast'), signalMastGeo, poleMat, 'signal', data.signals.length);
+  const sh = poles(streetGeometry('Ampelkopf'), signalHeadGeo, housingMat, 'signal', data.signals.length); // Kopf für Fahrzeuge und Fußgängerkopf
   const lens = instanced(signalLensGeo, lensMat, data.signals.length * 5); // drei Linsen je Ampel und zwei am Fußgängerkopf (rot, grün)
-  sp.userData.pole = 'signal'; sh.userData.pole = 'signal'; lens.userData.pole = 'signal'; lens.userData.stride = 5;
+  lens.userData.pole = 'signal'; lens.userData.stride = 5;
   const lensAxes: Axis[] = [];
   const yAxis = new THREE.Vector3(0, 1, 0);
   data.signals.forEach((s, i) => {
     // Gehäuse zeigt dem herannahenden Fahrer entgegen (Richtung -d)
     q.setFromAxisAngle(yAxis, Math.atan2(-s.dx, -s.dz));
     mtx.compose(new THREE.Vector3(s.x, SIDEWALK_H, s.z), new THREE.Quaternion(), new THREE.Vector3(1, 1, 1));
-    sp.setMatrixAt(i, mtx);
+    for (const m of sp) m.setMatrixAt(i, mtx);
     mtx.compose(new THREE.Vector3(s.x, SIDEWALK_H, s.z), q, new THREE.Vector3(1, 1, 1));
-    sh.setMatrixAt(i, mtx);
+    for (const m of sh) m.setMatrixAt(i, mtx);
     for (let k = 0; k < 3; k++) {
       mtx.compose(new THREE.Vector3(s.x - s.dx * 0.24, SIDEWALK_H + 3.97 - k * 0.4, s.z - s.dz * 0.24), q, new THREE.Vector3(0.27, 0.27, 0.05));
       lens.setMatrixAt(i * 5 + k, mtx);
@@ -369,7 +382,7 @@ function buildChunk(data: ChunkData): LoadedChunk {
     lensAxes.push(s.dz !== 0 ? 'z' : 'x');
   });
   q.identity();
-  addDetail(sp); addDetail(sh); addDetail(lens);
+  [...sp, ...sh, lens].forEach(addDetail);
   group.add(lens); // Linsen ändern ihre Farbe je Ampelphase und bleiben deshalb je Chunk eigene Meshes
 
   // Dachaufbauten
@@ -410,7 +423,7 @@ function buildChunk(data: ChunkData): LoadedChunk {
 
   // Laternen
   const old = data.lamps.length > 0 && data.kind === 'city' && districtAt(data.lamps[0].x, data.lamps[0].z) === 'Altstadt';
-  const pl = instanced(old ? oldLampPostGeo : lampPostGeo, poleMat, data.lamps.length, true);
+  const pl = poles(streetGeometry(old ? 'Laterne-alt' : 'Laterne'), old ? oldLampPostGeo : lampPostGeo, poleMat, 'lamp', data.lamps.length);
   const lh = instanced(lampGlowGeo, lampMat, data.lamps.length), lc = instanced(lampConeGeo, coneMat, data.lamps.length);
   const one = new THREE.Vector3(1, 1, 1), ql = new THREE.Quaternion(), up = new THREE.Vector3(0, 1, 0);
   data.lamps.forEach((l, i) => {
@@ -418,11 +431,11 @@ function buildChunk(data: ChunkData): LoadedChunk {
     const lx = ((l.x % CELL) + CELL) % CELL;
     ql.setFromAxisAngle(up, data.kind === 'city' && lx < BLOCK / 2 ? Math.PI : 0);
     mtx.compose(new THREE.Vector3(l.x, SIDEWALK_H, l.z), ql, one);
-    pl.setMatrixAt(i, mtx);
+    for (const m of pl) m.setMatrixAt(i, mtx);
     lh.setMatrixAt(i, mtx); lc.setMatrixAt(i, mtx);
   });
-  pl.userData.pole = 'lamp'; lh.userData.pole = 'lamp'; lc.userData.pole = 'lamp';
-  addDetail(pl); addDetail(lh); addDetail(lc);
+  lh.userData.pole = 'lamp'; lc.userData.pole = 'lamp';
+  [...pl, lh, lc].forEach(addDetail);
 
   // Bäume
   if (data.trees.length) {
@@ -450,11 +463,13 @@ function buildChunk(data: ChunkData): LoadedChunk {
   // Straßenmöbel: je Form ein Mesh (Quader, Zylinder, Hydrant, Kegel, Glas); slots ordnet jedem Prop-Index Mesh und Instanz zu (smashProps)
   const byShape = new Map<PropShape | 'box', number[]>();
   data.props.forEach((p, i) => { const k = p.shape ?? 'box'; const l = byShape.get(k); if (l) l.push(i); else byShape.set(k, [i]); });
-  const slots: [THREE.InstancedMesh, number][] = new Array(data.props.length), turn = new THREE.Quaternion(), UP = new THREE.Vector3(0, 1, 0);
+  const slots: Slot[] = new Array(data.props.length), turn = new THREE.Quaternion(), UP = new THREE.Vector3(0, 1, 0);
   const pm2 = instanced(unitBox, propMat, Math.max(1, byShape.get('box')?.length ?? 0));
   pm2.count = byShape.get('box')?.length ?? 0;
   pm2.userData.props = true;
   pm2.userData.slots = slots;
+  const modelOf = new Map<number, Furniture>(); // Prop-Index → feines Modell, das ihn im Nahbereich ersetzt
+  for (const f of data.furniture ?? []) for (let i = f.br[0]; i < f.br[1]; i++) modelOf.set(i, f);
   for (const [shape, idx] of byShape) {
     if (isNature(shape)) { // je Fassung ein Mesh nah und eines fern mit denselben Instanzen (wie die Bäume)
       const kinds = NATURE[shape], mat = shape === 'bush' ? bushMat : shape === 'fronds' ? frondMat : natureMat, casts = shape === 'rock' || shape === 'cactus' || shape === 'palm' || shape === 'fronds';
@@ -468,7 +483,7 @@ function buildChunk(data: ChunkData): LoadedChunk {
           mtx.compose(new THREE.Vector3(p.x, p.y, p.z), turn.setFromAxisAngle(UP, ry), new THREE.Vector3(p.w, p.h, p.d));
           col.setHex(p.color).multiplyScalar(PROP_BOOST);
           for (const m of [near, far]) { m.setMatrixAt(k, mtx); m.setColorAt(k, col); }
-          slots[pi] = [near, k];
+          slots[pi] = [[near, k], [far, k]];
         });
         near.userData.sizes = far.userData.sizes = Float32Array.from(own, (pi) => Math.max(data.props[pi].w, data.props[pi].h, data.props[pi].d));
         near.userData.lod = 0; far.userData.lod = 1;
@@ -482,9 +497,21 @@ function buildChunk(data: ChunkData): LoadedChunk {
       mtx.compose(new THREE.Vector3(p.x, p.y, p.z), p.ry ? turn.setFromAxisAngle(UP, p.ry) : q, new THREE.Vector3(p.w, p.h, p.d));
       m.setMatrixAt(k, mtx);
       m.setColorAt(k, col.setHex(p.color).multiplyScalar(shape === 'glass' ? 1 : PROP_BOOST));
-      slots[pi] = [m, k];
+      slots[pi] = [[m, k]];
     });
     if (shape !== 'glass') m.userData.sizes = Float32Array.from(idx, (pi) => Math.max(data.props[pi].w, data.props[pi].h, data.props[pi].d)); // für `PROP_CULL`
+    if (idx.some((pi) => modelOf.has(pi))) m.userData.model = Float32Array.from(idx.flatMap((pi) => { const f = modelOf.get(pi); return f ? [f.x, f.z, nearReach(modelSize(f))] : [0, 0, 0]; }));
+    addDetail(m);
+  }
+  // Feine Straßenmöbel aus Blender, nur im Nahbereich (`lod` 0); in der Ferne stehen ihre einfachen Teile
+  for (const model of new Set((data.furniture ?? []).map((f) => f.model))) {
+    const list = data.furniture!.filter((f) => f.model === model), m = instanced(streetGeometry(model), natureMat, list.length, MODEL_SHADOW.has(model));
+    m.userData.sizes = Float32Array.from(list, modelSize); m.userData.lod = 0;
+    list.forEach((f, k) => {
+      mtx.compose(new THREE.Vector3(f.x, f.y, f.z), turn.setFromAxisAngle(UP, f.ry), new THREE.Vector3().setScalar(f.s ?? 1));
+      m.setMatrixAt(k, mtx); m.setColorAt(k, col.setScalar(model === 'Leitkegel' ? 1 : PROP_BOOST));
+      slots[f.br[0]].push([m, k]); // verschwindet mit seinem ersten Teil
+    });
     addDetail(m);
   }
 
@@ -562,6 +589,8 @@ export interface Smashed {
   x: number; z: number; h: number; color: number;
   /** Laterne oder Ampel (kippt um, Bautrupp richtet sie wieder auf). */
   pole?: 'lamp' | 'signal';
+  /** Feine Modelle des Masts mit Drehung, damit er als Ganzes umkippt. */
+  model?: { geo: THREE.BufferGeometry; mat: THREE.Material; ry: number }[];
   /** Stellt den Mast wieder auf (Bautrupp). */
   restore?: () => void;
   /** Weiches Hindernis: Leitkegel fliegt weg, Schildermast kippt mit Tafel `plate` um. */
@@ -850,14 +879,18 @@ export class ChunkManager {
           const a = m.instanceMatrix.array as Float32Array, want = m.userData.lod === 0, r2 = this.treeReach * this.treeReach, sizes = m.userData.sizes as Float32Array | undefined, idx: number[] = [];
           for (let i = 0; i < m.count; i++) {
             const d2 = (a[i * 16 + 12] - this.lastX) ** 2 + (a[i * 16 + 14] - this.lastZ) ** 2;
-            const near = d2 < (sizes ? Math.min(r2, (sizes[i] * NEAR_SIZE) ** 2) : r2); // Kleines wechselt früher
+            const near = d2 < (sizes ? Math.min(r2, nearReach(sizes[i]) ** 2) : r2); // Kleines wechselt früher
             if (near === want && (!sizes || d2 < (sizes[i] * PROP_CULL) ** 2)) idx.push(i);
           }
           if (!idx.length) continue;
           picks.set(m, idx);
         } else if (m.userData.sizes) { // winzige Kleinteile in der Ferne auslassen
-          const a = m.instanceMatrix.array as Float32Array, sizes = m.userData.sizes as Float32Array, idx: number[] = [];
-          for (let i = 0; i < m.count; i++) if ((a[i * 16 + 12] - this.lastX) ** 2 + (a[i * 16 + 14] - this.lastZ) ** 2 < (sizes[i] * PROP_CULL) ** 2) idx.push(i);
+          const a = m.instanceMatrix.array as Float32Array, sizes = m.userData.sizes as Float32Array, own = m.userData.model as Float32Array | undefined, idx: number[] = [], r = this.treeReach;
+          for (let i = 0; i < m.count; i++) {
+            if ((a[i * 16 + 12] - this.lastX) ** 2 + (a[i * 16 + 14] - this.lastZ) ** 2 >= (sizes[i] * PROP_CULL) ** 2) continue;
+            if (own && own[i * 3 + 2] > 0 && (own[i * 3] - this.lastX) ** 2 + (own[i * 3 + 1] - this.lastZ) ** 2 < Math.min(r, own[i * 3 + 2]) ** 2) continue; // hier steht das feine Modell
+            idx.push(i);
+          }
           if (!idx.length) continue;
           if (idx.length < m.count) picks.set(m, idx);
         }
@@ -986,8 +1019,10 @@ export class ChunkManager {
           if (!o.pole || o.r < 0 || Math.hypot(o.x - x, o.z - z) > reach + o.r) continue;
           const zero = new THREE.Matrix4().makeScale(0, 0, 0), mtx = new THREE.Matrix4(), p = new THREE.Vector3();
           const saved: { m: THREE.InstancedMesh; idx: number; mat: THREE.Matrix4 }[] = [], r0 = o.r;
+          const model: Smashed['model'] = [];
           for (const m of c.meshes) {
             if (m.userData.pole !== o.pole.kind) continue;
+            if (m.userData.lod === 0) { m.getMatrixAt(o.pole.i, mtx); model.push({ geo: m.geometry, mat: m.material as THREE.Material, ry: Math.atan2(mtx.elements[8], mtx.elements[10]) }); }
             const stride = (m.userData.stride as number | undefined) ?? 1;
             for (let k = 0; k < stride; k++) { const idx = o.pole.i * stride + k; m.getMatrixAt(idx, mtx); saved.push({ m, idx, mat: mtx.clone() }); p.setFromMatrixPosition(mtx); m.setMatrixAt(idx, zero.clone().setPosition(p)); }
             m.instanceMatrix.needsUpdate = true;
@@ -995,7 +1030,7 @@ export class ChunkManager {
           o.r = -1e3;
           this.mergedDirty = true;
           const restore = () => { for (const s of saved) { s.m.setMatrixAt(s.idx, s.mat); s.m.instanceMatrix.needsUpdate = true; } o.r = r0; this.mergedDirty = true; };
-          out.push({ x: o.x, z: o.z, h: o.h, color: o.pole.kind === 'lamp' ? 0x6a7077 : 0x2d3238, pole: o.pole.kind, restore });
+          out.push({ x: o.x, z: o.z, h: o.h, color: o.pole.kind === 'lamp' ? 0x6a7077 : 0x2d3238, pole: o.pole.kind, model, restore });
         }
       }
       let pm: THREE.InstancedMesh | undefined;
@@ -1003,15 +1038,17 @@ export class ChunkManager {
         if (!o.br || o.r < 0 || Math.hypot(o.x - x, o.z - z) > reach + o.r) continue;
         pm ??= c.meshes.find((m) => m.userData.props);
         if (!pm) continue;
-        const slots = pm.userData.slots as [THREE.InstancedMesh, number][];
+        const slots = pm.userData.slots as Slot[];
         const mtx = new THREE.Matrix4(), p = new THREE.Vector3(), zero = new THREE.Matrix4().makeScale(0, 0, 0);
         let color = 0xcccccc;
         const col = new THREE.Color();
         for (let i = o.br[0]; i < o.br[1]; i++) {
-          const [sm, k] = slots[i];
-          if (i === o.br[0] && sm.instanceColor) { sm.getColorAt(k, col); color = col.getHex(); }
-          sm.getMatrixAt(k, mtx); p.setFromMatrixPosition(mtx); sm.setMatrixAt(k, zero.clone().setPosition(p));
-          sm.instanceMatrix.needsUpdate = true;
+          const [first, k0] = slots[i][0];
+          if (i === o.br[0] && first.instanceColor) { first.getColorAt(k0, col); color = col.getHex(); }
+          for (const [sm, k] of slots[i]) {
+            sm.getMatrixAt(k, mtx); p.setFromMatrixPosition(mtx); sm.setMatrixAt(k, zero.clone().setPosition(p));
+            sm.instanceMatrix.needsUpdate = true;
+          }
         }
         if (o.bg) { // Leuchtflächen des Möbels (Vitrine) gehen mit
           const gm = c.meshes.find((m) => m.userData.glows);

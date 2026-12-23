@@ -339,7 +339,7 @@ export function addEmergencyStation(data: ChunkData, cx: number, cz: number, siz
     P(c, fx + side * 3.0, H, cz - 7.5, 0.5, 0.5, 1.6, 0x8a6a48); P(c, fx + side * 3.25, H + 0.5, cz - 7.5, 0.1, 0.6, 1.6, 0x8a6a48); data.colliders.push({ x: fx + side * 3.0, z: cz - 7.5, r: 0.8, h: 0.6 });
     data.props.push({ x: fx + side * 1.0, y: H, z: cz - 11.4, w: 0.1, h: 7, d: 0.1, color: 0xc8ccd0, shape: 'cyl' }); data.colliders.push({ x: fx + side * 1.0, z: cz - 11.4, r: 0.16, h: 7 });
     P(c, fx + side * 1.0, H + 6.1, cz - 11.9, 0.03, 0.4, 0.9, 0xe8453c); P(c, fx + side * 1.0, H + 5.7, cz - 11.9, 0.03, 0.4, 0.9, 0xf2f2f2);
-    data.props.push({ x: fx + side * 1.2, y: H, z: cz + 8.6, w: 0.3, h: 0.7, d: 0.3, color: 0xe8453c, shape: 'hydrant' }); data.colliders.push({ x: fx + side * 1.2, z: cz + 8.6, r: 0.25, h: 0.7 });
+    data.props.push({ x: fx + side * 1.2, y: H, z: cz + 8.6, w: 0.3, h: 0.7, d: 0.3, color: 0xe8453c, shape: 'hydrant' }); (data.furniture ??= []).push({ model: 'Hydrant', x: fx + side * 1.2, y: H, z: cz + 8.6, ry: side * Math.PI / 2, s: 0.93, br: [data.props.length - 1, data.props.length] }); data.colliders.push({ x: fx + side * 1.2, z: cz + 8.6, r: 0.25, h: 0.7 });
     data.glows.push({ x: fx + side * 0.3, y: H + 3.35, z: cz + dz - 1.1, w: 0.16, h: 0.16, d: 0.16, color: 0xfff1d6 });
   }
   if (fire) {
@@ -355,7 +355,7 @@ export function addEmergencyStation(data: ChunkData, cx: number, cz: number, siz
     data.props.push({ x: fx + side * 1.0, y: H, z: cz - 11.4, w: 0.1, h: 7, d: 0.1, color: 0xc8ccd0, shape: 'cyl' }); data.colliders.push({ x: fx + side * 1.0, z: cz - 11.4, r: 0.16, h: 7 });
     P(c, fx + side * 1.0, H + 6.1, cz - 11.9, 0.03, 0.4, 0.9, 0xc8281c); P(c, fx + side * 1.0, H + 5.7, cz - 11.9, 0.03, 0.4, 0.9, 0xf2f2f2);
     P(c, fx + side * 0.25, H + 0.9, cz + 8.1, 0.3, 0.8, 0.5, 0xc8281c); T(c, fx + side * 0.2, H + 1.7, cz + 8.1, 0.12, 0.08, 0.52, 0xf2f2f2); // Schlauchkasten
-    data.props.push({ x: fx + side * 1.2, y: H, z: cz + 8.6, w: 0.3, h: 0.7, d: 0.3, color: 0xc8281c, shape: 'hydrant' }); data.colliders.push({ x: fx + side * 1.2, z: cz + 8.6, r: 0.25, h: 0.7 });
+    data.props.push({ x: fx + side * 1.2, y: H, z: cz + 8.6, w: 0.3, h: 0.7, d: 0.3, color: 0xc8281c, shape: 'hydrant' }); (data.furniture ??= []).push({ model: 'Hydrant', x: fx + side * 1.2, y: H, z: cz + 8.6, ry: side * Math.PI / 2, s: 0.93, br: [data.props.length - 1, data.props.length] }); data.colliders.push({ x: fx + side * 1.2, z: cz + 8.6, r: 0.25, h: 0.7 });
   } else { // Rettungswache: rotes Kreuz an der Fassade über dem Tor
     T(c, fx + side * 0.14, H + 4.6, cz - 9.4, 0.1, 1.2, 0.34, 0xe8453c); T(c, fx + side * 0.14, H + 4.6 + 0.43, cz - 9.4 - 0.43, 0.1, 0.34, 1.2, 0xe8453c);
   }

@@ -48,6 +48,27 @@ export const isNature = (s: PropShape | 'box'): s is NatureShape => s in NATURE;
 /** Geteilte Einheitsgeometrie (nie verändern oder freigeben). */
 export const natureGeometry = (model: string, far: boolean) => carModel(far ? `${model}-fern` : model)!.parts[0].g;
 
+/**
+ * Straßenmöbel, Laternen und Ampeln aus Blender (`scripts/blender/moebel.py`) in echten Maßen, Fuß bei y = 0, Vorderseite nach +z:
+ * Teile je Farbe zu einer Geometrie mit Vertexfarben zusammengefasst (geteilt, nie verändern oder freigeben).
+ */
+export type StreetModel = 'Bank' | 'Muelleimer' | 'Briefkasten' | 'Hydrant' | 'Litfass' | 'Verteiler' | 'Parkautomat' | 'Radbuegel' | 'Kuebel' | 'Haltestelle' | 'Wartehaus' | 'Vitrine' | 'Leitkegel';
+const street = new Map<string, THREE.BufferGeometry>();
+export function streetGeometry(model: StreetModel | 'Laterne' | 'Laterne-alt' | 'Ampelmast' | 'Ampelkopf') {
+  let g = street.get(model);
+  if (!g) {
+    g = mergeGeometries(carModel(model)!.parts.map((p) => {
+      const c = p.g.clone(), n = c.attributes.position.count, rgb = new THREE.Color(p.mat as unknown as number).toArray();
+      c.deleteAttribute('uv');
+      c.setAttribute('color', new THREE.BufferAttribute(Float32Array.from({ length: n * 3 }, (_, i) => rgb[i % 3]), 3));
+      return c;
+    }))!;
+    g.computeBoundingBox();
+    street.set(model, g);
+  }
+  return g;
+}
+
 export const PROP_SHAPES: Record<Exclude<PropShape, NatureShape>, THREE.BufferGeometry> = {
   cyl: flat(new THREE.CylinderGeometry(0.5, 0.5, 1, 8).translate(0, 0.5, 0)),
   round: flat(new RoundedBoxGeometry(1, 1, 1, 1, 0.12).translate(0, 0.5, 0)),
@@ -61,7 +82,7 @@ export const propGlassMat = new THREE.MeshPhongMaterial({ transparent: true, opa
 
 /**
  * Straßenlaterne: konischer Mast mit Sockel und geschwungenem Ausleger, der 1,6 m über die Fahrbahn reicht (in +x),
- * Leuchtenkopf als flacher Kasten. Ursprung am Mastfuß; der Leuchtkörper (Glas) liegt bei LAMP_HEAD.
+ * Leuchtenkopf als flacher Kasten. Fernfassung, nah steht `Laterne` aus Blender. Ursprung am Mastfuß; der Leuchtkörper (Glas) liegt bei LAMP_HEAD.
  */
 export const LAMP_HEAD = { x: 1.55, y: 6.05 };
 export const lampPostGeo = (() => {
@@ -71,7 +92,7 @@ export const lampPostGeo = (() => {
   const head = flat(new THREE.BoxGeometry(0.75, 0.16, 0.34).translate(LAMP_HEAD.x, LAMP_HEAD.y + 0.15, 0));
   return mergeGeometries([mast, arm, head])!;
 })();
-/** Laterne der Altstadt: gusseiserner Mast mit Ringen, Querarm mit Strebe, hängende Glocke; Leuchte an derselben Stelle wie LAMP_HEAD. */
+/** Laterne der Altstadt (Fernfassung): gusseiserner Mast mit Ringen, Querarm mit Strebe, hängende Glocke; Leuchte an derselben Stelle wie LAMP_HEAD. */
 export const oldLampPostGeo = (() => {
   const mast = lathe([[0.24, 0], [0.2, 0.5], [0.1, 0.75], [0.07, 5.9], [0.13, 6.5], [0, 6.8]], 6);
   const arm = flat(new THREE.BoxGeometry(LAMP_HEAD.x + 0.1, 0.07, 0.07).translate(LAMP_HEAD.x / 2, 6.45, 0));
@@ -85,7 +106,7 @@ export const lampGlowGeo = flat(new THREE.BoxGeometry(0.6, 0.05, 0.26).translate
 /** Lichtkegel unter dem Laternenkopf (offener Kegelstumpf bis zum Boden, Material `makeLampConeMaterial`). */
 export const lampConeGeo = flat(new THREE.CylinderGeometry(0.2, 2.5, LAMP_HEAD.y, 14, 1, true).translate(LAMP_HEAD.x, LAMP_HEAD.y / 2, 0));
 
-/** Ampelmast mit Sockel und Querträger; Gehäuse sitzen wie bisher am Mastkopf. */
+/** Ampelmast (Fernfassung) mit Sockel; Gehäuse sitzen am Mastkopf. */
 export const signalMastGeo = (() => {
   const mast = lathe([[0.16, 0], [0.16, 0.4], [0.1, 0.48], [0.085, 4.6], [0, 4.7]], 6);
   const box = flat(new THREE.BoxGeometry(0.2, 0.32, 0.14).translate(0, 1.1, 0.12)); // Taster-Kasten für Fußgänger
@@ -93,7 +114,7 @@ export const signalMastGeo = (() => {
 })();
 
 /**
- * Signalköpfe eines Ampelmasts (Ursprung am Mastfuß, Blick zum Autofahrer nach +z, Fußgängerkopf nach -x): Gehäuse, Schuten über
+ * Signalköpfe eines Ampelmasts, Fernfassung (Ursprung am Mastfuß, Blick zum Autofahrer nach +z, Fußgängerkopf nach -x): Gehäuse, Schuten über
  * den Linsen, Kontrastblende mit weißem Rand. Vertexfarben, damit ein Mesh reicht.
  */
 export const signalHeadGeo = (() => {

@@ -28,6 +28,7 @@ import { FLOOR_HEIGHT, PROPERTIES, PROPERTY_IDS, PROPERTY_SIZE, propertyFloors, 
 /** Ein Block (bebaubare Fläche) ist BLOCK breit, dazwischen liegt eine Straße der Breite ROAD. */
 import { BLOCK, ROAD, CELL, CHUNK_CELLS, CHUNK_SIZE, DOOR_GLASS } from './dims';
 import { separateTops } from './topSeams';
+import type { StreetModel } from './propShapes';
 export { BLOCK, ROAD, CELL, CHUNK_CELLS, CHUNK_SIZE };
 export const SIDEWALK_H = 0.25;
 
@@ -51,6 +52,8 @@ export interface ChunkData {
   /** kind 0 = Nadelbaum, 1 = Laubbaum */
   trees: { x: number; z: number; s: number; kind: 0 | 1; y?: number }[];
   dashes: { x: number; z: number; alongX: boolean }[];
+  /** Feine Straßenmöbel-Modelle für den Nahbereich (siehe `Furniture`). */
+  furniture?: Furniture[];
   /** Dachaufbauten (Klimaanlagen, Treppenhäuser); y = Unterkante. */
   roofs: { x: number; z: number; w: number; d: number; h: number; y: number }[];
   /** Zebrastreifen-Balken; alongX = Balken ist 3 m lang in z-Richtung, schmal in x. */
@@ -104,15 +107,20 @@ export interface Collider { x: number; z: number; r: number; h: number; y?: numb
 
 /** Form eines Straßenmöbels (Standard Quader): cyl = Zylinder, round = Quader mit runden Kanten, hydrant, cone = Leitkegel, glass = Glasscheibe (durchscheinend). */
 export type PropShape = 'cyl' | 'round' | 'hydrant' | 'cone' | 'glass' | 'rock' | 'cactus' | 'palm' | 'fronds' | 'bush' | 'dune' | 'fruit' | 'flowers';
+/** Feines Modell aus Blender für ein Möbel: ersetzt im Nahbereich die Teile `br` [von, bis) der Props, in der Ferne bleiben diese. Vorderseite bei `ry` = 0 nach +z. */
+export interface Furniture { model: StreetModel; x: number; y: number; z: number; ry: number; /** Maßstab */ s?: number; br: [number, number] }
 export interface Prop { x: number; y: number; z: number; w: number; h: number; d: number; color: number; shape?: PropShape; /** Drehung um die Hochachse (nur Pflanzen) */ ry?: number }
+
+/** Drehung, mit der die Vorderseite eines Modells von der Blockkante zur Straße zeigt (`inward` = Richtung ins Blockinnere quer zur Kante). */
+export const faceStreet = (alongX: boolean, inward: number) => (alongX ? (inward < 0 ? 0 : Math.PI) : -inward * Math.PI / 2);
 
 /**
  * Parkbank: zwei gusseiserne Seitenteile, drei Sitzlatten und zwei Lehnenlatten. Mitte (x, z), Länge entlang der Achse ax,
  * back = Richtung (±1) quer zur Achse, in der die Lehne liegt.
  */
 export interface Seat { x: number; z: number; ry: number }
-export function benchProps(out: Prop[], x: number, z: number, ax: 'x' | 'z', back: number, y = SIDEWALK_H, seats?: Seat[], cols?: Collider[]) {
-  const n0 = out.length;
+export function benchProps(data: Pick<ChunkData, 'props' | 'furniture'>, x: number, z: number, ax: 'x' | 'z', back: number, y = SIDEWALK_H, seats?: Seat[], cols?: Collider[]) {
+  const out = data.props, n0 = out.length;
   if (seats) { // zwei Sitze je Bank, Blick weg von der Lehne, Hüfte etwas zur Lehne hin
     const ry = ax === 'x' ? (back < 0 ? 0 : Math.PI) : (back < 0 ? Math.PI / 2 : -Math.PI / 2);
     for (const a of [-0.45, 0.45]) seats.push(ax === 'x' ? { x: x + a, z: z + 0.1 * back, ry } : { x: x + 0.1 * back, z: z + a, ry });
@@ -122,6 +130,7 @@ export function benchProps(out: Prop[], x: number, z: number, ax: 'x' | 'z', bac
   for (const a of [-0.75, 0.75]) put(a, 0.02, y, 0.06, 0.5, 0.42, 0x24272b);
   put(0, 0, y + 0.42, 1.8, 0.44, 0.04, 0x7a5a3a);
   put(0, 0.24, y + 0.55, 1.8, 0.04, 0.32, 0x6a4c30);
+  (data.furniture ??= []).push({ model: 'Bank', x, y, z, ry: faceStreet(ax === 'x', back), br: [n0, out.length] });
   if (cols) cols.push({ x, z, r: 0.75, h: y + 0.95, br: [n0, out.length], bench: true }); // Hitbox: ein Aufprall schleudert die Bank weg (smashProps)
 }
 
@@ -410,7 +419,10 @@ function addConstructionSite(data: ChunkData, cx: number, cz: number, size: numb
   for (const k of [1.6, 3.6, 5.6]) data.colliders.push({ x: cx - half + k, z: cz + half - 2.4, r: 0.9, h: 5 });
   data.colliders.push({ x: cx + 6.2, z: cz + 5.2, r: 1.0, h: 2.4 }); // Minibagger
   // Leitkegel vor der Einfahrt
-  for (let k = -2; k <= 2; k += 2) data.props.push({ x: cx + k * 2.5, y: H, z: cz + half + 2.6, w: 0.42, h: 0.75, d: 0.42, color: 0xe5671c, shape: 'cone' });
+  for (let k = -2; k <= 2; k += 2) {
+    const at = { x: cx + k * 2.5, y: H, z: cz + half + 2.6 }, n = data.props.push({ ...at, w: 0.42, h: 0.75, d: 0.42, color: 0xe5671c, shape: 'cone' });
+    (data.furniture ??= []).push({ model: 'Leitkegel', ...at, ry: k * 0.6, br: [n - 1, n] });
+  }
   // Absperrschranken (rot-weiß) mit Warnleuchten, Baustellen- und Tempo-30-Schild vor der Einfahrt
   for (const sx of [-2.4, 2.4]) {
     P(cx + sx, H + 0.75, cz + half + 1.5, 2.8, 0.25, 0.04, 0xb9bcbe);
@@ -958,6 +970,8 @@ function decorate(data: ChunkData, cx: number, cz: number) {
         const col = (t: number, inset: number, r: number, h: number, br?: [number, number]) => { const p = pt(t, inset); data.colliders.push(br ? { x: p.x, z: p.z, r, h, br } : { x: p.x, z: p.z, r, h }); };
         put(BLOCK / 2, -0.4, 0, BLOCK - 2, 0.14, 0.03, 0xd6d6cf); // weiße Randlinie am Bordstein
 
+        /** Feines Modell für die Props ab `from`. */
+        const model = (name: StreetModel, t: number, inset: number, from: number) => (data.furniture ??= []).push({ model: name, ...pt(t, inset), y: H, ry: faceStreet(sd.alongX, sd.inward), br: [from, data.props.length] });
         const stop = pr() < 0.12;
         if (stop) {
           const T = BLOCK / 2;
@@ -966,18 +980,21 @@ function decorate(data: ChunkData, cx: number, cz: number) {
           for (const dt of [-1.7, 1.7]) for (const ins of [0.35, 1.5]) put(T + dt, ins, H, 0.09, 0.09, 2.5, 0x3a4048, 'cyl');
           put(T, 0.92, H + 2.5, 3.8, 1.75, 0.08, 0x2a2e33, 'round'); // Dach
           put(T, 0.06, H + 2.38, 3.8, 0.06, 0.2, 0x1f5fbf); // Dachblende mit Haltestellenfarbe
-          put(T, 1.5, H + 0.12, 3.3, 0.03, 2.2, 0xbfd6e4, 'glass'); // Rückwand
           put(T, 1.5, H + 2.3, 3.4, 0.05, 0.08, 0x3a4048); put(T, 1.5, H + 0.08, 3.4, 0.05, 0.06, 0x3a4048); // Rahmen oben/unten
-          put(T - 1.7, 0.95, H + 0.12, 0.03, 1.05, 2.2, 0xbfd6e4, 'glass'); // Seitenscheibe
+          model('Wartehaus', T, 0.925, shelter0);
           put(T + 1.7, 0.95, H + 0.15, 0.14, 1.12, 1.95, 0x23282e); // Vitrine
+          model('Vitrine', T + 1.7, 0.95, data.props.length - 1);
+          put(T, 1.5, H + 0.12, 3.3, 0.03, 2.2, 0xbfd6e4, 'glass'); // Rückwand
+          put(T - 1.7, 0.95, H + 0.12, 0.03, 1.05, 2.2, 0xbfd6e4, 'glass'); // Seitenscheibe
           glow(T + 1.7, 0.95, H + 0.3, 0.16, 0.9, 1.6, 0xd8e4f0);
           const shelter1 = data.props.length, glow1 = data.glows.length;
-          { const p = pt(T, 1.15); benchProps(data.props, p.x, p.z, sd.alongX ? 'x' : 'z', sd.inward, undefined, (data.seats ??= [])); }
+          { const p = pt(T, 1.15); benchProps(data, p.x, p.z, sd.alongX ? 'x' : 'z', sd.inward, undefined, (data.seats ??= [])); }
           const sn0 = data.props.length;
           put(T + 2.6, 0.3, H, 0.08, 0.08, 2.7, 0x8c9299, 'cyl'); // Schildmast
           put(T + 2.6, 0.3, H + 2.15, 0.5, 0.05, 0.5, 0xf2c200); // Haltestellenschild (gelb, grünes H)
           put(T + 2.6, 0.3, H + 2.24, 0.3, 0.07, 0.32, 0x1f7a3a);
           put(T + 2.6, 0.3, H + 1.6, 0.4, 0.04, 0.45, 0xe9ecef); // Fahrplan
+          model('Haltestelle', T + 2.6, 0.3, sn0);
           put(T, -0.25, 0.005, 12, 0.14, 0.02, 0xd8b21c); // gelbe Haltestellenmarkierung am Bordstein
           for (const [dt, ins] of [[-1.7, 0.35], [1.7, 0.35], [-1.7, 1.5], [1.7, 1.5]]) { col(T + dt, ins, 0.1, 2.5, [shelter0, shelter1]); data.colliders[data.colliders.length - 1].bg = [glow0, glow1]; } // Wartehäuschen bricht beim Anfahren auseinander
           { const p = pt(T + 2.6, 0.3); data.colliders.push({ x: p.x, z: p.z, r: 0.07, h: 2.7, br: [sn0, sn0 + 4], soft: 'sign', plate: [0xf2c200, 0.5, 0.5] }); } // Haltestellenschild kippt beim Anfahren um
@@ -996,6 +1013,7 @@ function decorate(data: ChunkData, cx: number, cz: number) {
         if (pr() < 0.3) { // Hydrant
           const t = 6 + pr() * 36, n0 = data.props.length;
           put(t, 0.35, H, 0.42, 0.42, 0.75, 0xc22a1f, 'hydrant');
+          model('Hydrant', t, 0.35, n0);
           col(t, 0.35, 0.22, 0.72, [n0, data.props.length]);
         }
         if (pr() < 0.3) { // Mülleimer
@@ -1003,11 +1021,12 @@ function decorate(data: ChunkData, cx: number, cz: number) {
           // Abfallbehälter am Pfosten: Rohr, Behälter mit Einwurfring und Regenhaube
           put(t, 0.4, H, 0.09, 0.09, 1.0, 0x5a6066, 'cyl');
           put(t, 0.4, H + 0.3, 0.5, 0.5, 0.62, 0xd9661e, 'cyl'); put(t, 0.4, H + 0.9, 0.56, 0.56, 0.05, 0x2a2d31, 'cyl'); put(t, 0.4, H + 0.95, 0.4, 0.4, 0.06, 0xd9661e, 'cyl');
+          model('Muelleimer', t, 0.4, n0);
           col(t, 0.4, 0.3, 0.93, [n0, data.props.length]);
         }
         if (!stop && pr() < 0.15) { // Parkbank mit Lehne
           const t = 8 + pr() * 32;
-          const p = pt(t, 1.05); benchProps(data.props, p.x, p.z, sd.alongX ? 'x' : 'z', sd.inward, undefined, (data.seats ??= []), data.colliders);
+          const p = pt(t, 1.05); benchProps(data, p.x, p.z, sd.alongX ? 'x' : 'z', sd.inward, undefined, (data.seats ??= []), data.colliders);
         }
         if (pr() < 0.07) { // Briefkasten
           const t = 8 + pr() * 32, n0 = data.props.length;
@@ -1015,6 +1034,7 @@ function decorate(data: ChunkData, cx: number, cz: number) {
           put(t, 0.4, H, 0.1, 0.1, 0.55, 0x4a4f55, 'cyl');
           put(t, 0.4, H + 0.5, 0.56, 0.42, 0.68, 0xf2c200, 'round');
           put(t, 0.18, H + 0.98, 0.3, 0.03, 0.04, 0x1a1a1a); put(t, 0.18, H + 0.72, 0.18, 0.03, 0.14, 0x1a1a1a);
+          model('Briefkasten', t, 0.4, n0);
           col(t, 0.4, 0.28, 1.0, [n0, data.props.length]);
         }
       }
@@ -1065,6 +1085,7 @@ function varyStreets(data: ChunkData, cx: number, cz: number) {
             const n0 = data.props.length, p = at(t, off);
             if ((t / 4) % 2) { // Leitkegel (Reflexbänder und Fuß zeichnet der Shader, `patchPropMaterial`)
               put(t, off, 0.42, 0.42, 0, 0.75, 0xe5671c, 'cone');
+              (data.furniture ??= []).push({ model: 'Leitkegel', ...p, y: 0, ry: t * 0.7, br: [n0, data.props.length] });
               data.colliders.push({ ...p, r: 0.22, h: 0.75, br: [n0, data.props.length], soft: 'cone' });
             } else { // Leitbake mit gelber Warnleuchte
               const g0 = data.glows.length, sign = nextSign(data);
@@ -1086,7 +1107,7 @@ function varyStreets(data: ChunkData, cx: number, cz: number) {
     if (!bl.park) continue;
     const x = bl.x, z = bl.z, v = Math.floor(vr() * 5);
     const clear = (hw: number, hd: number) => { data.trees = data.trees.filter((t) => Math.abs(t.x - x) > hw || Math.abs(t.z - z) > hd); };
-    const bench = (px: number, pz: number, ry: boolean) => benchProps(data.props, px, pz, ry ? 'z' : 'x', -1, undefined, (data.seats ??= []), data.colliders);
+    const bench = (px: number, pz: number, ry: boolean) => benchProps(data, px, pz, ry ? 'z' : 'x', -1, undefined, (data.seats ??= []), data.colliders);
     furnishPark({ data, x, z, v, bench, clear });
   }
 }

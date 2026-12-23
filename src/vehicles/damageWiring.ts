@@ -66,9 +66,9 @@ export function createVehicleDamage(env: DamageEnv) {
     const gy = groundHeight(s.x, s.z);
     if (s.pole) {
       if (s.restore) env.repairCrew.report(s.x, s.z, s.restore);
-      debris.topple(s.x, s.z, s.h, s.color, v.x, v.z, gy, s.pole === 'lamp');
+      debris.topple(s.x, s.z, s.h, s.color, v.x, v.z, gy, s.pole === 'lamp', s.model);
       particles.sparks(s.x, 1.2, s.z);
-    } else if (s.soft === 'cone') debris.fling(s.x, s.z, s.h, s.color, v.x, v.z, power, gy);
+    } else if (s.soft === 'cone') debris.fling(s.x, s.z, s.h, v.x, v.z, power, gy);
     else if (s.soft === 'sign') { debris.topple(s.x, s.z, s.h, s.color, v.x, v.z, gy, s.plate ?? [0xe9ecef, 0.5, 0.5]); particles.sparks(s.x, 0.6, s.z); }
     else { debris.burst(s.x, s.z, s.h, s.color, v.x, v.z, Math.abs(power) + 4, gy); particles.sparks(s.x, 0.5, s.z); }
     sfx.crash(s.soft === 'cone' ? 1.5 : Math.min(6, power));

@@ -1554,11 +1554,14 @@ export const patchDoorMaterial = (mat: THREE.MeshLambertMaterial) => withPane(pa
  * Straßenmöbel und Bodenplatten (Instanzen des Einheitsquaders): große waagerechte Flächen bekommen Plattenfugen und Flecken,
  * und sehr helle werden gedämpft (sie brannten mittags zu reinem Weiß aus). Schmale Teile wie Markierungen bleiben unverändert.
  */
+/** Kennfarbe des Plakatbands im Modell der Litfaßsäule (`scripts/blender/moebel.py`). */
+const POSTER_BAND = 0x6b5f4d;
 export function patchPropMaterial(mat: THREE.MeshLambertMaterial) {
   return withPane(patch(mat, 'gta-prop', /* glsl */ `
     if (distance(diffuseColor.rgb, ${lin(DOOR_GLASS, 1.9)}) < 0.004) shopPane(diffuseColor.rgb, false); // gläserne Türflügel (1,9 = PROP_BOOST in chunkManager.ts)
-    if (abs(vBS.x - 1.03) < 0.004 && abs(vBS.y - 1.2) < 0.004) { // Plakatband der Litfaßsäule (world/streetFurniture.ts): fünf Plakate mit Kopf, Bild und Zeilen
-      float pa = (atan(vWPos.z - vBC.z, vWPos.x - vBC.x) / 6.2832 + 0.5) * 5.0, pu = fract(pa), pv = (vWPos.y - vBC.y) / 1.2;
+    bool posterNear = distance(diffuseColor.rgb, ${lin(POSTER_BAND, 1.9)}) < 0.004; // feines Modell: Band ab 0,9 m
+    if (posterNear || (abs(vBS.x - 1.03) < 0.004 && abs(vBS.y - 1.2) < 0.004)) { // Plakatband der Litfaßsäule (world/streetFurniture.ts): fünf Plakate mit Kopf, Bild und Zeilen
+      float pa = (atan(vWPos.z - vBC.z, vWPos.x - vBC.x) / 6.2832 + 0.5) * 5.0, pu = fract(pa), pv = (vWPos.y - vBC.y - (posterNear ? 0.9 : 0.0)) / 1.2;
       float ph = hash21(floor(pa) + vBC.xz);
       vec3 pc = 0.35 + 0.6 * cos(6.2832 * (ph + vec3(0.0, 0.33, 0.67)));
       vec3 col = mix(pc, vec3(0.93, 0.9, 0.82), step(0.5, fract(ph * 7.0)) * step(pv, 0.62));
