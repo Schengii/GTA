@@ -162,6 +162,7 @@ Notruf-Details: Einsatzwagen kommen überall an Land hin (`dispatchableAt`; im U
 - **Panzer des Spielers** – `vehicles/tankModel.ts`, `combat/playerFire.ts`
 - **Unternehmen** – `gameplay/business.ts`, `gameplay/businessWiring.ts`
 - **Weitere Wiring-Module** – `combat/playerFire.ts`, `gameplay/flightWiring.ts`
+- **Baustellen und Schrottplätze aus Blender** – `world/siteDetail.ts`, `scripts/blender/baustelle.py`
 - **Haltestellen und Bahnsteige aus Blender** – `world/stopModels.ts`, `scripts/blender/halte.py`
 - **Höfe und Dächer aus Blender** – `world/nearSwap.ts`, `scripts/blender/hof.py`
 - **Vorfeld und Basis aus Blender** – `world/gear.ts`, `scripts/blender/vorfeld.py`

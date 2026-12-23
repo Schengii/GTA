@@ -5,6 +5,8 @@ import { CHUNK_SIZE, generateChunk, type ChunkData } from './city';
 import type { LotSource } from './chunkManager';
 import { PASSAGE, YARD_SIZE } from './courtyards';
 import { LotScene } from './lotScene';
+import { modelKit } from './modelKit';
+import type { NearItem } from './nearSwap';
 import { flatRoofs, furnishRoof } from './roofDetail';
 import { buildSite } from './siteDetail';
 import { buildYard } from './yardDetail';
@@ -116,5 +118,28 @@ describe('Höfe und Dächer aus der Nähe', () => {
     expect(fine('daecher')).toBeGreaterThan(0);
     go(r.x + 600, 2, r.z);
     expect(lot.group.children.filter((o) => o.name === 'hof')).toHaveLength(0);
+  });
+});
+
+describe('Sondergrundstücke aus der Nähe', () => {
+  it('jede Gruppe hat eine Fassung aus Modellen, die auf dem Grundstück und über dem Boden bleibt', () => {
+    const sites = chunks.flatMap((c) => c.sites ?? []);
+    for (const kind of ['build', 'scrap', 'park', 'plaza'] as const) {
+      const s = sites.find((q) => q.kind === kind)!, m = new Mesher(), items: NearItem[] = [];
+      buildSite(m, s, items);
+      expect(items.length, kind).toBeGreaterThan(1);
+      let end = 0;
+      for (const it of items) {
+        expect(it.from, kind).toBeGreaterThanOrEqual(end); expect(it.to, kind).toBeGreaterThan(it.from); end = it.to; // Bereiche überlappen nicht
+        const kit = modelKit(); it.near(kit);
+        const g = kit.all()!; g.computeBoundingBox();
+        const b = g.boundingBox!, edge = kind === 'plaza' ? 0.6 : 0.9;
+        expect(Number.isFinite(b.min.x + b.max.y), kind).toBe(true);
+        expect(b.min.y, kind).toBeGreaterThan(0);
+        expect(b.min.x, kind).toBeGreaterThan(s.x - s.w / 2 - edge); expect(b.max.x, kind).toBeLessThan(s.x + s.w / 2 + (kind === 'build' ? 3.5 : edge));
+        expect(b.min.z, kind).toBeGreaterThan(s.z - s.d / 2 - edge); expect(b.max.z, kind).toBeLessThan(s.z + s.d / 2 + edge);
+      }
+      expect(end).toBeLessThanOrEqual(m.tris * 3);
+    }
   });
 });

@@ -11,9 +11,10 @@ import { buildYard, hasModel } from './yardDetail';
 import { NearSwap, type NearItem } from './nearSwap';
 import { loadModels } from '../vehicles/carData';
 import url from './yard.bin?url';
+import sites from './sites.bin?url';
 
-/** Feine Fassung von Höfen und Dächern (`scripts/blender/hof.py`), geladen vor der ersten `LotScene`. */
-export const loadYard = () => loadModels(url);
+/** Feine Fassung von Höfen und Dächern (`scripts/blender/hof.py`) sowie Sondergrundstücken (`baustelle.py`), geladen vor der ersten `LotScene`. */
+export const loadYard = () => Promise.all([loadModels(url), loadModels(sites)]);
 
 /**
  * Ausstattung von Flachdächern (`roofDetail.ts`) und Sondergrundstücken (`siteDetail.ts`), nachgeladen: je Chunk ein Netz für die
@@ -27,7 +28,7 @@ const ROOF_REACH_UP = 5, ROOF_REACH_MAX = 420, SITE_SHADOW = 110;
 /** Sichtweite und Schattenwurf der Innenhöfe (Abstand der Kamera zur Blockfläche). */
 const YARD_REACH = 50, YARD_SHADOW = 1;
 /** Ab diesem Abstand treten in Höfen und auf Dächern die Modelle an die Stelle der einfachen Teile. */
-const YARD_NEAR = 15, ROOF_NEAR = 22;
+const YARD_NEAR = 15, ROOF_NEAR = 22, SITE_NEAR = 20;
 const nearMat = new THREE.MeshLambertMaterial({ vertexColors: true, side: THREE.DoubleSide }), glowMat = new THREE.MeshBasicMaterial({ vertexColors: true });
 /** Kamerahöhe, ab der auch hohe Dächer gezeichnet werden. */
 const HIGH_CAM = 11;
@@ -83,7 +84,7 @@ export class LotScene {
 
   /** Je Bild höchstens ein Netz bauen, entladene Chunks abräumen. (x, y, z) = Kamera. */
   update(lots: ReadonlyMap<string, LotSource>, x: number, y: number, z: number) {
-    for (const [k, e] of this.entries) if (lots.get(k) !== e.src) { this.drop(e.roofs); this.drop(e.high); for (const w of e.swaps) w.dispose(); for (const q of e.sites) this.drop(q.mesh); for (const q of e.yards) { this.drop(q.mesh); q.swap?.dispose(); } this.entries.delete(k); }
+    for (const [k, e] of this.entries) if (lots.get(k) !== e.src) { this.drop(e.roofs); this.drop(e.high); for (const w of e.swaps) w.dispose(); for (const q of e.sites) { this.drop(q.mesh); q.swap?.dispose(); } for (const q of e.yards) { this.drop(q.mesh); q.swap?.dispose(); } this.entries.delete(k); }
     const reach = Math.min(ROOF_REACH_MAX, ROOF_REACH + Math.max(0, y - 10) * ROOF_REACH_UP);
     let built = false;
     for (const [k, src] of lots) {
@@ -92,8 +93,14 @@ export class LotScene {
       if (!e) this.entries.set(k, (e = { src, roofs: null, high: null, swaps: [], sites: tiles(src.sites, SITE_TILE), yards: tiles(src.yards, CELL) }));
       const d = Math.hypot(Math.max(src.ox - x, 0, x - src.ox - CHUNK_SIZE), Math.max(src.oz - z, 0, z - src.oz - CHUNK_SIZE));
       for (const q of e.sites) {
-        if (!q.mesh && !built) { built = true; const m = new Mesher(); for (const s of q.spots) buildSite(m, s); q.mesh = this.mesh('grundstuecke', m); }
-        if (q.mesh) q.mesh.castShadow = tileDist(q, SITE_TILE, x, z) < SITE_SHADOW;
+        if (!q.mesh && !built) {
+          built = true;
+          const m = new Mesher(), items: NearItem[] = [];
+          for (const s of q.spots) buildSite(m, s, items);
+          q.mesh = this.mesh('grundstuecke', m);
+          if (items.length) q.swap = new NearSwap(q.mesh, items, SITE_NEAR, nearMat, glowMat);
+        }
+        if (q.mesh) { const far = tileDist(q, SITE_TILE, x, z); q.mesh.castShadow = far < SITE_SHADOW; if (far < SITE_NEAR + 40) q.swap?.update(x, z); }
       }
       if (!e.roofs && d < reach && !built) { built = true; e.roofs = this.roofs('daecher', src, false, e.swaps); }
       if (!e.high && d < reach && y > HIGH_CAM && !built) { built = true; e.high = this.roofs('hochdaecher', src, true, e.swaps); }

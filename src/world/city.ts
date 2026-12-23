@@ -418,6 +418,7 @@ function addConstructionSite(data: ChunkData, cx: number, cz: number, size: numb
   P(cx - half + 3.6, H + 2.6, cz + half - 2.4, 6, 2.6, 2.4, [0xca6f1e, 0x1e8449, 0xb03a2e, 0x1f618d][hashCoords(i, j, 558) % 4]);
   for (const k of [1.6, 3.6, 5.6]) data.colliders.push({ x: cx - half + k, z: cz + half - 2.4, r: 0.9, h: 5 });
   data.colliders.push({ x: cx + 6.2, z: cz + 5.2, r: 1.0, h: 2.4 }); // Minibagger
+  data.colliders.push({ x: cx - 2.4, z: cz - 3.9, r: 0.7, h: 1 }, { x: cx + 3, z: cz + 0.6, r: 0.6, h: 0.6 }, { x: cx + 1.4, z: cz + 1.2, r: 0.55, h: 1.3 }); // Ziegel, Zement, Betonmischer im Rohbau
   // Leitkegel vor der Einfahrt
   for (let k = -2; k <= 2; k += 2) {
     const at = { x: cx + k * 2.5, y: H, z: cz + half + 2.6 }, n = data.props.push({ ...at, w: 0.42, h: 0.75, d: 0.42, color: 0xe5671c, shape: 'cone' });
