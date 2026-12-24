@@ -133,6 +133,6 @@ export function createShopCtx(env: ShopEnv): ShopCtx {
       env.gainXp(XP.tune);
       return { ok: true, msg: `${TUNES[tk].name} Stufe ${lv + 1} eingebaut (${TUNES[tk].desc}).` };
     },
-    recolor: () => { const v = env.lastDriven(); if (!v) return false; v.recolor([0xc9302c, 0x2f6fb5, 0x2f8f4f, 0xe0b020, 0x6a3fa0, 0x202020, 0xe8e8e8][Math.floor(Math.random() * 7)]); return true; },
+    recolor: () => { const v = env.lastDriven(); if (!v) return false; const cs = [0xc9302c, 0x2f6fb5, 0x2f8f4f, 0xe0b020, 0x6a3fa0, 0x202020, 0xe8e8e8].filter((c) => c !== v.paint); v.recolor(cs[Math.floor(Math.random() * cs.length)]); v.replate(); return true; },
   };
 }

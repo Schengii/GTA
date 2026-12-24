@@ -1,6 +1,7 @@
 # Changelog
 
 ## [Unreleased]
+- Neu: Die Polizei merkt sich deinen Wagen. Beamte und Kameras notieren das Kennzeichen, Passanten beschreiben Modell und Farbe, das FBI findet Reifenspuren. Streifen und Kameras erkennen den Wagen auch ohne Sterne wieder. Neulackierung (120 $, mit neuem Kennzeichen) oder ein ungesehener Wagenwechsel hilft; das Handy zeigt, welche deiner Wagen gesucht werden.
 - Das Startmenü erscheint früher: Kampf, Ladenmenüs, Kartenpunkte und Schilderzeichner werden gleich nach dem Start nachgeladen (845 statt 895 kB beim Start).
 - Behoben: Streifenwagen am Tatort hielten mitten auf der Straße und sperrten Feuerwehr und Lkw aus. Sie rollen jetzt am rechten Rand aus.
 - Behoben: Lag ein Verletzter dicht an einer Hauswand, blieb der helfende Beamte vor ihm stehen, statt zu knien.

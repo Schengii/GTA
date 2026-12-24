@@ -1907,7 +1907,7 @@ let phoneKit = null as PhoneKit | null;
 const phoneReady = retryLoad(() => import('./ui/phoneKit')).then((mod) => { phoneKit = mod.createPhoneKit({
   stats, wanted, dispatch, vehicles, owned, city, missions, progress, playerStart: PLAYER_START,
   home: () => home, pos: phonePos, blocked: phoneBlock, indoors: () => !!interior, driving: () => driving, riding: () => !!riding,
-  lastDriven: () => lastDriven, questBusy: () => questBusy, waypoint: () => waypoint, setWaypoint: (w) => { waypoint = w; },
+  lastDriven: () => lastDriven, hotCar: (v) => !!plates?.level(v), questBusy: () => questBusy, waypoint: () => waypoint, setWaypoint: (w) => { waypoint = w; },
   setSmsJob: (c) => { smsJob = c; },
   freeTaxi: () => bizRun.owns('office'),
   photo: () => {
@@ -2024,7 +2024,7 @@ function respawnPlayer(text: string, penalty: number) {
   const taken = busted ? loadout.confiscate() : 0; // Festnahme: Waffen eingezogen (Lager zu Hause bleibt)
   stats.respawn();
   if (!busted && loadout.owned.has('pistol')) { const a = loadout.ammo.pistol; a.reserve = Math.max(a.reserve, RESPAWN_PISTOL_RESERVE); } // nach dem Tod nicht waffenlos
-  wanted.clear(); // samt offener Meldungen (Kamera-Auswertung, Zeugen)
+  wanted.clear(); plates?.clear(); // samt offener Meldungen (Kamera-Auswertung, Zeugen)
   police.clear();
   pedestrians.cancelReports(); // telefonierende Zeugen melden nach dem Tod nichts mehr
   grenades.clear(); bullets.clear(); // nichts, was noch fliegt, zählt als neue Tat
@@ -2293,6 +2293,14 @@ void retryLoad(() => import('./gameplay/streetEvents')).then((mod) => {
   });
 }).catch((e: unknown) => console.error(e));
 let bountyRun = null as BountyRun | null, bountySave: unknown;
+/** Fahndung nach dem Wagen (gameplay/plateWiring.ts, Regeln in plateWatch.ts): nachgeladen, bis dahin merkt sich niemand Kennzeichen. */
+let plates: import('./gameplay/plateWiring').PlateRun | null = null;
+const platesReady = retryLoad(() => import('./gameplay/plateWiring')).then((m) => { plates = m.createPlateWatch({
+  wanted, police, driving: () => driving, exempt: (v) => isStoryVehicle(v) || dutyRun.owns(v) || questBusy || race.active,
+  camera: (x, z) => !!cameraSeeing(camList, x, z, police.copLos!, camBroken), hidden: () => police.playerHidden || !!interior,
+  banner, message: (from, text) => phoneKit?.inbox.add(from, text), el: document.getElementById('watch')!,
+}); }).catch(() => {});
+wanted.onReported.push((x, z, by) => plates?.reported(x, z, by));
 void retryLoad(() => import('./gameplay/bountyWiring')).then((mod) => {
   bountyRun = mod.createBounty({
     scene, vehicles, world: city, groundHeight: (x, z, y) => groundHeight(x, z, y ?? 0), witnesses: pedestrians,
@@ -2302,7 +2310,7 @@ void retryLoad(() => import('./gameplay/bountyWiring')).then((mod) => {
     shot: (x, z) => { sfx.shot('pistol'); particles.sparks(x, groundHeight(x, z, 0) + 1.35, z, 3); },
     blocked: (x, z) => !!city.pushOutCircle(x, z, 0.5),
     money: () => stats.money, pay: (n) => { stats.money -= n; saveGame(); }, earn: (n) => stats.earn(n), xp: (n) => gainXp(n),
-    copKilled: (x, z) => onKill('cop', x, z), ranOver,
+    copKilled: (x, z) => onKill('cop', x, z), ranOver, evidence: (x, z) => plates?.evidence(x, z),
     choose: (title, sub, options, onPick, onCancel) => { if (state === 'playing') setState('pause'); menus.showChoices(title, sub, options, onPick, onCancel); },
     closeChoice: () => { if (state === 'paused') setState('resume'); },
     targets: mapTargets, goalLine: (t) => { if (missions.phase !== 'active' && !taxiJob.target) missionEl.textContent = t; },
@@ -2489,15 +2497,16 @@ function updatePolice(dt: number, px: number, pz: number) {
     for (const [id, t] of camOff) { if (t - dt <= 0) { camOff.delete(id); camT = 0; } else camOff.set(id, t - dt); } // Ersatz montiert
     if (camT <= 0) { camT = 0.5; refreshCams(px, pz); }
     if (camList.length) swivelCameras(camMeshes, camList, (x, z) => groundHeight(x, z), camClock += dt, dt, wanted.stars > 0 && !police.playerHidden ? { x: px, z: pz } : null, camBroken);
-    if (wanted.stars > 0 && !interior && !police.playerHidden && !police.seesPlayer(px, pz) && cameraSeeing(camList, px, pz, police.copLos!, camBroken)) {
+    if (wanted.stars > 0 && police.cover === 1 && !interior && !police.playerHidden && !police.seesPlayer(px, pz) && cameraSeeing(camList, px, pz, police.copLos!, camBroken)) {
       police.tip(px, pz);
       wanted.unseen = Math.min(wanted.unseen, 2);
       if (camBannerT <= 0) { camBannerT = 8; banner('KAMERA HAT DICH ERFASST'); }
     }
     // Passanten erkennen den Gesuchten und rufen an (gemeldet wird der Ort, an dem sie ihn gesehen haben)
     spotT -= dt; spotBannerT -= dt;
-    if (spotT <= 0) { spotT = 2; if (wanted.stars > 0 && police.searching && !interior && !police.playerHidden && (!driving || driving.speed < 12) && Math.random() < 0.3) pedestrians.spotWanted(px, pz, police.copLos!); } // aus einem schnellen Auto erkennt dich keiner
+    if (spotT <= 0) { spotT = 2; if (wanted.stars > 0 && police.cover === 1 && police.searching && !interior && !police.playerHidden && (!driving || driving.speed < 12) && Math.random() < 0.3) pedestrians.spotWanted(px, pz, police.copLos!); } // aus einem schnellen Auto erkennt dich keiner
   }
+  plates?.update(dt, driving ? driving.x : px, driving ? driving.z : pz);
   wanted.update(dt, police.seesPlayer(px, pz), police.nearest(px, pz) > 120 && police.heliDistance(px, pz) > 160, police.playerHidden);
   // KI-Unfall unmittelbar vor dem Schadenssystem: `Vehicle.update` setzt `lastImpact` zurück, es muss im selben Bild verbraucht werden
   if (settings.crashes && saveEnabled && !interior && !flying) ambientCrash.update(dt, traffic.aiVehicles, player.position.x, player.position.z);
@@ -3052,8 +3061,8 @@ if (import.meta.env.DEV) input.onKeyDown((e) => {
   if (e.code === 'KeyN' && e.shiftKey) { clearSave(); stopAutosave(); location.reload(); }
 });
 
-if (import.meta.env.DEV) void Promise.allSettled([wildReady, beachLifeReady, driveSkillReady, navReady, railSceneReady, carDetailReady, loosePartsReady, umbrellasReady, overpassSceneReady, grassReady, riverSceneReady, lotSceneReady, facadeReady, specialReady, nightSceneReady, loadInterior(), loadTrams(), bizReady, loadAircraftModels(), loadAirArms(), investigationReady, phoneReady, kitReady, bigMapReady, wildlifeReady, countryReady, airTrafficReady, busPassengersReady, taxiFaresReady, buildingFireReady, trainPassengersReady, ringTrainReady, powerReady, landmarksReady, umlandReady, trainsReady, dispatchReady, stationsReady, holdupReady, padConnected() ? loadPad() : null]).finally(() => installDebugApi({ // Tests starten erst, wenn Innenräume und Straßenbahn da sind
-  get bounty() { return bountyRun; }, get airOps() { return airOps; }, get streetEvents() { return streetRun; },
+if (import.meta.env.DEV) void Promise.allSettled([wildReady, beachLifeReady, driveSkillReady, navReady, railSceneReady, carDetailReady, loosePartsReady, umbrellasReady, overpassSceneReady, grassReady, riverSceneReady, lotSceneReady, facadeReady, specialReady, nightSceneReady, loadInterior(), loadTrams(), bizReady, loadAircraftModels(), loadAirArms(), investigationReady, phoneReady, kitReady, platesReady, bigMapReady, wildlifeReady, countryReady, airTrafficReady, busPassengersReady, taxiFaresReady, buildingFireReady, trainPassengersReady, ringTrainReady, powerReady, landmarksReady, umlandReady, trainsReady, dispatchReady, stationsReady, holdupReady, padConnected() ? loadPad() : null]).finally(() => installDebugApi({ // Tests starten erst, wenn Innenräume und Straßenbahn da sind
+  get bounty() { return bountyRun; }, get plates() { return plates; }, get airOps() { return airOps; }, get streetEvents() { return streetRun; },
   biz: bizRun, bizItems: () => bizItemsNow(interior?.kind ?? null).map((it) => it.label), runBizItem: (i: number) => bizItemsNow(interior?.kind ?? null)[i]?.run(),
   progress, railState,
   ramps,

@@ -50,7 +50,7 @@ export const SHOPS: Record<ShopKind, ShopDef> = {
   garage: {
     name: 'Werkstatt', clerk: 'Mechaniker',
     items: [
-      { label: 'Reparatur deines letzten Wagens', price: 150 }, { label: 'Neulackierung deines letzten Wagens', price: 50 },
+      { label: 'Reparatur deines letzten Wagens', price: 150 }, { label: 'Neulackierung mit neuem Kennzeichen', price: 120 },
       { label: 'Motor-Tuning (Stufe 1 bis 3)', price: 800 }, { label: 'Panzerung (Stufe 1 bis 3)', price: 600 }, { label: 'Sportreifen (Stufe 1 bis 3)', price: 500 },
     ],
   },

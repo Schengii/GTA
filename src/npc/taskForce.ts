@@ -72,6 +72,8 @@ export interface TaskForceEnv {
   banner: (t: string) => void;
   /** Die Ermittler setzen das Kopfgeld aus. */
   announce: () => void;
+  /** Die Spurensicherung ist fertig: Was sie am Ort gefunden hat, zählt jetzt (Reifenspuren). */
+  evidence?: (x: number, z: number) => void;
   /** Der Spieler hat einen Agenten getötet. */
   killed: (x: number, z: number) => void;
   /** Ein Wagen hat jemanden umgefahren (Blut, Geräusch). */
@@ -395,6 +397,7 @@ export function createTaskForce(env: TaskForceEnv) {
     } else if (c.phase === 'work') {
       for (const m of alive) work(c, m, dt);
       if (!c.announced && c.bounty && c.t >= WORK_TIME * ANNOUNCE_AT && alive.length) { c.announced = true; env.announce(); }
+      if (c.t >= WORK_TIME && alive.some((m) => m.role === 'forensics')) env.evidence?.(c.x, c.z);
       if (c.t >= WORK_TIME || !alive.length) { if (c.witness) env.witnesses.question(c.witness, null); c.witness = null; for (const m of alive) c.scene?.stop(m); c.phase = 'return'; c.t = 0; }
     } else if (c.phase === 'return') {
       let all = true;

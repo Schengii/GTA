@@ -115,6 +115,7 @@ Checkliste zum Abhaken. Vorher einmal eine echte Taste drücken (schaltet den To
 - [ ] Screenreader (NVDA): Menüs und Meldungen werden vorgelesen
 - [ ] Verfolgung in der Stadt (3 Sterne): Streifen fahren über die Straßen, umfahren keine Passanten, bleiben trotzdem dran; Soldaten in der Basis anfahren
 - [ ] Fahndung mit Zeugen: Auto klauen ohne Zuschauer (keine Sterne), vor einer Kamera (Meldung nach 3 s), neben Passanten (Anruf); 5 Sternen mit schnellem Wagen oder durch Tunnel/Brücke entkommen; Verkehr bleibt nicht hängen
+- [ ] Kennzeichen: Tat im Wagen vor einer Streife (Kennzeichen wird notiert, Anzeige unter den Sternen), Sterne abkühlen lassen, an einer Streife vorbeifahren (wird erkannt), in der Werkstatt umlackieren (niemand sucht mehr); während der Flucht hinter einer Ecke den Wagen wechseln („Unerkannt unterwegs“).
 - [ ] Kamera zerschießen (Gehäuse klappt herunter, Minikarte grau), danach vor ihr ein Auto klauen: keine Meldung; nach dem Tod sind die Sterne weg
 - [ ] Passanten umfahren: Leiche bleibt liegen, Zeuge ruft an, Polizei kommt, dann holt der Rettungsdienst ohne Blaulicht den Toten mit Trage und Tuch ab (den Leichenwagen gibt es nicht mehr); bei Fahndung versteckt bleiben: Streifen suchen um den Tatort, Passanten melden dich
 - [ ] Wrack-Einsatz ansehen: ein Beamter leistet Erste Hilfe, der andere sperrt ab, dann übernehmen die Sanitäter; Trage ohne Ruckeln; Abschleppwagen setzt rückwärts an, Wrack schwenkt bei der Fahrt nach

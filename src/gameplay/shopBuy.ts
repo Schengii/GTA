@@ -306,5 +306,5 @@ export function buy(kind: ShopKind, index: number, ctx: ShopCtx): BuyResult {
   }
   if (!ctx.recolor()) return { ok: false, msg: 'Du hast keinen Wagen hier.' };
   pay();
-  return { ok: true, msg: 'Neue Farbe, neuer Look.' };
+  return { ok: true, msg: 'Neue Farbe, neues Kennzeichen. Nach dem Wagen sucht jetzt keiner mehr.' };
 }

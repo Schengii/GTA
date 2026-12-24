@@ -159,8 +159,13 @@ describe('Laden-Kontext (createShopCtx)', () => {
     restore = seedRandom(3);
     const { ctx, setLast } = setup();
     expect(ctx.recolor()).toBe(false);
-    setLast(new Vehicle(VEHICLE_SPECS.sedan, 0, 0, 0));
-    expect(ctx.recolor()).toBe(true);
+    const v = new Vehicle(VEHICLE_SPECS.sedan, 0, 0, 0);
+    setLast(v);
+    for (let i = 0; i < 12; i++) { // jedes Mal andere Farbe und neues Kennzeichen
+      const { tag, paint } = v;
+      expect(ctx.recolor()).toBe(true);
+      expect(v.tag).not.toBe(tag); expect(v.paint).not.toBe(paint);
+    }
   });
 
   it('Preisfaktor und Platz für Autos hängen am Level', () => {

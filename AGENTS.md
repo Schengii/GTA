@@ -165,6 +165,7 @@ Weitere Wiring-Module (Fabrik mit Env-Objekt aus Gettern/Rückrufen): `gameplay/
 **Handy (Taste P):** `gameplay/phone.ts` (Seiten, `PhoneMenu`, `PhoneEnv`, rein und testbar; Startseite höchstens neun Einträge, nur Ziffern 1 bis 9), `ui/ph…
 Notruf-Details: Einsatzwagen kommen überall an Land hin (`dispatchableAt`; im Umland Start und Route aus `traffic/wildAccess.ts`), sind im Dienst robust (`MI…
 - **Überfälle** – `gameplay/holdup.ts`, `main.ts`
+- **Fahndung nach dem Kennzeichen** – `gameplay/plateWatch.ts`, `gameplay/plateWiring.ts`
 - **Zeugen** – `main.ts`
 - **Polizeiwache begehbar** – `gameplay/doorAccess.ts`
 - **Wochenmarkt aus Blender** – `world/civic.ts`, `scripts/blender/markt.py`

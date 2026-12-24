@@ -338,7 +338,7 @@ export class Vehicle {
   crewOut = 0;
   readonly plates: { y: number; z: number; rear: boolean }[] = [];
   /** Nummer des Wagens für Kennzeichen und Fahreraussehen (aus dem Startort, kein Zufallsstrom). */
-  readonly tag: number;
+  tag: number;
   private wear: CarWear;
   /** Richtung des letzten Aufpralls (Weltkoordinaten, zum Hindernis hin): entscheidet, welche Seite verbeult. */
   hit: { x: number; z: number; /** Berührungspunkt in der Welt */ px?: number; pz?: number } | null = null;
@@ -1222,6 +1222,8 @@ export class Vehicle {
     return true;
   }
 
+  /** Neues Kennzeichen (Werkstatt). */
+  replate() { this.tag = (this.tag * 7 + 4001) % 9999991; }
   /** Neue Lackfarbe (Werkstatt). */
   recolor(color: number) {
     this.paint = color;

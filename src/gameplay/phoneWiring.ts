@@ -1,5 +1,6 @@
 /** Aktionen des Handys (Notruf, Taxi, Wagen holen, Bank, Navi, Aufträge) gegen den Spielzustand (aus main.ts ausgelagert). */
 import type { Vehicle } from '../vehicles/vehicle';
+import { plateText } from '../vehicles/carDetail';
 import type { ChunkManager } from '../world/chunkManager';
 import { groundHeight } from '../world/city';
 import { freeParkingSpot } from '../world/parking';
@@ -39,6 +40,8 @@ export interface PhoneDeps {
   driving: () => Vehicle | null;
   riding: () => boolean;
   lastDriven: () => Vehicle | null;
+  /** Sucht die Polizei nach diesem Wagen (gameplay/plateWatch.ts)? */
+  hotCar?: (v: Vehicle) => boolean;
   questBusy: () => boolean;
   waypoint: () => Spot | null;
   setWaypoint: (w: Spot | null) => void;
@@ -105,7 +108,7 @@ export function createPhoneEnv(d: PhoneDeps): PhoneEnv {
       return w ? taxiTo(w.x, w.z) : 'Setze erst eine Markierung (Karte M oder Navi).';
     },
     taxiTo, taxiPrice,
-    cars: () => d.owned.map(({ v }) => ({ name: v.spec.name, hp: v.wrecked ? 0 : Math.max(0, Math.min(1, v.hp / 100)), dist: distTo(v), state: carState(v) })),
+    cars: () => d.owned.map(({ v }) => ({ name: v.spec.name, hp: v.wrecked ? 0 : Math.max(0, Math.min(1, v.hp / 100)), dist: distTo(v), state: carState(v), plate: plateText(v.tag, v.spec.style).trim(), hot: !!d.hotCar?.(v) })),
     locateCar: (i) => {
       const v = d.owned[i]?.v, st = v && carState(v);
       if (!v || st === 'wrack') return 'Der Wagen ist nicht mehr zu finden.';

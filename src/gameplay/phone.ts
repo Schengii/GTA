@@ -25,7 +25,7 @@ export interface PhonePage { title: string; icon?: AppIcon; hero?: PhoneHero; it
 
 export interface NavTarget { label: string; x: number; z: number; dist: number }
 export interface TravelTarget extends NavTarget { group: string }
-export interface PhoneCar { name: string; /** Zustand 0..1 */ hp: number; dist: number; state: 'da' | 'garage' | 'wrack' | 'besetzt'; plate?: string }
+export interface PhoneCar { name: string; /** Zustand 0..1 */ hp: number; dist: number; state: 'da' | 'garage' | 'wrack' | 'besetzt'; /** Kennzeichen */ plate?: string; /** Polizei sucht den Wagen (`plateWatch.ts`) */ hot?: boolean }
 export interface WeatherState { rain: number; fog: number; dust: number; /** Uhrzeit 0..1 */ day: number; /** Sekunden bis zum nächsten Wechsel */ next: number }
 export interface PhoneMessage { from: string; text: string; at: string; /** vom Spieler geschrieben */ mine?: boolean }
 export interface BankEntry { text: string; amount: number }
@@ -234,7 +234,7 @@ function carsPage(env: PhoneEnv): PhonePage {
     hero: cars.length ? undefined : { kind: 'text', text: 'Du hast noch keinen eigenen Wagen. Kauf dir einen im Autohaus.' },
     items: [
       ...(cars.length ? [{ label: 'Letzten Wagen holen', hint: money(FETCH_FEE), run: () => env.fetchCar() }] : []),
-      ...cars.map((c, i): PhoneItem => ({ group: 'Deine Fahrzeuge', label: c.name, hint: CAR_STATE[c.state] || `${fmt(c.dist)} entfernt`, bar: c.hp, run: () => carPage(env, i) })),
+      ...cars.map((c, i): PhoneItem => ({ group: 'Deine Fahrzeuge', label: c.name, hint: `${c.hot ? 'gesucht! ' : ''}${CAR_STATE[c.state] || `${fmt(c.dist)} entfernt`}`, bar: c.hp, run: () => carPage(env, i) })),
     ],
   };
 }
@@ -247,6 +247,7 @@ function carPage(env: PhoneEnv, i: number): PhonePage {
     items: [
       { label: 'Herbringen lassen', hint: money(FETCH_FEE), run: () => env.fetchCar(i) },
       { label: 'Auf der Karte zeigen', hint: CAR_STATE[c.state] || `${fmt(c.dist)} entfernt`, run: () => env.locateCar?.(i) ?? '' },
+      ...(c.plate ? [{ label: 'Kennzeichen', hint: `${c.plate}${c.hot ? ' · gesucht' : ''}`, run: () => (c.hot ? 'Die Polizei sucht den Wagen. Eine Neulackierung in der Werkstatt hilft.' : 'Nach dem Wagen sucht niemand.') }] : []),
       { label: 'Zustand', hint: `${Math.round(c.hp * 100)} %`, bar: c.hp, run: () => (c.hp > 0.7 ? 'Alles in Ordnung.' : c.hp > 0 ? 'Die Werkstatt repariert ihn für $150.' : 'Da hilft nur ein neuer Wagen.') },
     ],
   };

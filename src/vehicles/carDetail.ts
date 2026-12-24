@@ -130,7 +130,7 @@ export class CarDetail {
   private plates: THREE.InstancedMesh;
   private hair: THREE.InstancedBufferAttribute; private skin: THREE.InstancedBufferAttribute;
   private chars: THREE.InstancedBufferAttribute; private chars2: THREE.InstancedBufferAttribute;
-  private texts = new WeakMap<DetailCar, number[]>();
+  private texts = new WeakMap<DetailCar, { tag: number; g: number[] }>();
   private m = new THREE.Matrix4(); private l = new THREE.Matrix4(); private c = new THREE.Color();
   private q = new THREE.Quaternion(); private e = new THREE.Euler(); private p = new THREE.Vector3(); private s = new THREE.Vector3();
 
@@ -200,8 +200,8 @@ export class CarDetail {
 
   private textOf(c: DetailCar) {
     let t = this.texts.get(c);
-    if (!t) this.texts.set(c, t = [...plateText(c.tag, c.spec.style)].map((ch) => Math.max(0, GLYPHS.indexOf(ch))));
-    return t;
+    if (!t || t.tag !== c.tag) this.texts.set(c, t = { tag: c.tag, g: [...plateText(c.tag, c.spec.style)].map((ch) => Math.max(0, GLYPHS.indexOf(ch))) }); // neues Kennzeichen nach dem Umlackieren
+    return t.g;
   }
 
   /** Je Bild nach der Fahrphysik; `me` ist das Aussehen der Spielfigur. */

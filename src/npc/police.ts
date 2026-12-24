@@ -863,6 +863,8 @@ export class PoliceManager {
 
   /** Sichtweite der Polizei: 1 = klar, kleiner bei Nebel und Sandsturm (setzt `main.ts`). */
   sight = 1;
+  /** Tarnung des Spielers (1 = keine): In einem unbekannten Wagen erkennt ihn die Polizei nur aus diesem Anteil der Entfernung (`gameplay/plateWatch.ts`). */
+  cover = 1;
   /**
    * Sieht die Polizei den gesuchten Spieler gerade (hält die Fahndung am Laufen)? Streifenwagen bis 70 m, Polizisten zu Fuß und
    * Sperren nur aus der Nähe (sie erscheinen laufend um den Spieler und würden sonst jedes Abkühlen verhindern), Hubschrauber mit
@@ -870,10 +872,11 @@ export class PoliceManager {
    */
   seesPlayer(x: number, z: number) {
     const los = this.copLos ?? (() => true);
-    if (this.sees(x, z, 70 * this.sight, los, false, false)) return true;
-    if (this.officers.some((o) => o.state === 'run' && !o.soldier && Math.hypot(o.x - x, o.z - z) < OFFICER_SIGHT * this.sight && los(o.x, o.z, x, z))) return true;
-    if (this.blocks.some((b) => b.cars.some((c) => Math.hypot(c.vehicle.x - x, c.vehicle.z - z) < BLOCK_SIGHT * this.sight && los(c.vehicle.x, c.vehicle.z, x, z)))) return true;
-    return this.heliLit && this.heliDistance(x, z) < HELI_HOLD * this.sight;
+    const near = this.sight * this.cover;
+    if (this.sees(x, z, 70 * near, los, false, false)) return true;
+    if (this.officers.some((o) => o.state === 'run' && !o.soldier && Math.hypot(o.x - x, o.z - z) < OFFICER_SIGHT * near && los(o.x, o.z, x, z))) return true;
+    if (this.blocks.some((b) => b.cars.some((c) => Math.hypot(c.vehicle.x - x, c.vehicle.z - z) < BLOCK_SIGHT * near && los(c.vehicle.x, c.vehicle.z, x, z)))) return true;
+    return this.heliLit && this.heliDistance(x, z) < HELI_HOLD * near;
   }
 
   /** Hat ein Polizist (zu Fuß, im Wagen oder an einer Wache geparkt) das Verbrechen an diesem Punkt mitbekommen? */
@@ -1102,8 +1105,8 @@ export class PoliceManager {
     this.heading = dir ? { x: dir.x / (Math.hypot(dir.x, dir.z) || 1), z: dir.z / (Math.hypot(dir.x, dir.z) || 1) } : null;
     if (this.heading) this.lastHeading = this.heading;
     const los = this.copLos ?? (() => true);
-    const sawNow = this.sees(tx, tz, 70, los, false, false) || this.heliLit; // nur Streifenwagen und Hubschrauber halten die Verfolgung am Laufen (nicht Sperren, nicht neu erscheinende Polizisten zu Fuß)
-    const sawAny = sawNow || this.sees(tx, tz, 70, los, false, true);
+    const sawNow = this.sees(tx, tz, 70 * this.cover, los, false, false) || (this.heliLit && (this.cover === 1 || this.heliDistance(tx, tz) < HELI_HOLD * this.cover)); // nur Streifenwagen und Hubschrauber halten die Verfolgung am Laufen (nicht Sperren, nicht neu erscheinende Polizisten zu Fuß)
+    const sawAny = sawNow || this.sees(tx, tz, 70 * this.cover, los, false, true);
     this.sawAny = sawAny; // sieht irgendein Beamter hin, darf Verstärkung kommen (sonst nur kurz nach dem Verlieren)
     if (stars === 0) { this.engaged = false; this.lostT = 0; }
     if (sawNow) this.engaged = true;
