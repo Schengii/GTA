@@ -1,4 +1,12 @@
-# HANDOFF (Stand 2026-12-21, PR #167 in `main` gemergt)
+# HANDOFF (Stand 2026-12-24, `main`)
+
+## Zuletzt erledigt (2026-12-24)
+- FBI-Tatortarbeit mit Gerät aus Blender (`npc/sceneWork.ts`), neues Handy (`gameplay/phone.ts`, `ui/phone.ts`, `gameplay/phoneNews.ts`), Unterboden der Wagen, Figuren mit Zubehör, Stadttechnik, Müllabfuhr, Gefängnis. Einzelheiten im `CHANGELOG.md`.
+- Startcode 895 von 900 kB: vor größeren Neuerungen Teile aus `main.ts` nachladen.
+- Selten (1 von 8 Läufen) steht im Szenario `verkehr seed 9` ein Feuerwehrwagen bei (-307, 180) 30 s grundlos; Ursache offen.
+- Mögliche nächste Schritte: Parkhaus von außen, Hallen der Militärbasis, neue Wahrzeichen.
+
+# Früherer Stand (2026-12-21, PR #167)
 
 ## Ziel
 Polizei, FBI und Festnahme glaubwürdiger machen: Nagelband mit Ablauf, platte Reifen ohne Fehler, FBI als eigene Einheit, Haft-Szenen.

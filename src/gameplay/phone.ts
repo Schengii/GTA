@@ -247,7 +247,7 @@ function carPage(env: PhoneEnv, i: number): PhonePage {
     items: [
       { label: 'Herbringen lassen', hint: money(FETCH_FEE), run: () => env.fetchCar(i) },
       { label: 'Auf der Karte zeigen', hint: CAR_STATE[c.state] || `${fmt(c.dist)} entfernt`, run: () => env.locateCar?.(i) ?? '' },
-      { label: 'Zustand', hint: `${Math.round(c.hp * 100)} %`, bar: c.hp, run: () => (c.hp > 0.7 ? 'Alles in Ordnung.' : c.hp > 0 ? 'Eine Werkstatt oder Lackiererei repariert ihn.' : 'Da hilft nur ein neuer Wagen.') },
+      { label: 'Zustand', hint: `${Math.round(c.hp * 100)} %`, bar: c.hp, run: () => (c.hp > 0.7 ? 'Alles in Ordnung.' : c.hp > 0 ? 'Die Werkstatt repariert ihn für $150.' : 'Da hilft nur ein neuer Wagen.') },
     ],
   };
 }
