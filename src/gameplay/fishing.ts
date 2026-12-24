@@ -13,7 +13,7 @@ export const fishCount = (mask: number) => FISH.reduce((n, _f, i) => n + ((mask 
 
 export const WAIT_MIN = 3, WAIT_MAX = 9, BITE_WINDOW = 1.2, WALK_AWAY = 4;
 export type FishState = 'idle' | 'wait' | 'bite';
-export interface FishResult { msg?: string; money?: number; mask?: number }
+export interface FishResult { msg?: string; money?: number; mask?: number; /** Nummer der gefangenen Art */ fish?: number }
 
 /** Wählt eine Art nach Gewicht; `r` in [0, 1). */
 export function pickFish(r: number): number {
@@ -49,7 +49,7 @@ export function createFishing(rng: () => number = Math.random) {
       if (reel) {
         stop();
         const i = pickFish(rng()), f = FISH[i], isNew = !((mask >> i) & 1);
-        return { msg: `${f.name} gefangen! +$${f.value}${isNew ? ' (neue Art)' : ''}`, money: f.value, mask: mask | (1 << i) };
+        return { msg: `${f.name} gefangen! +$${f.value}${isNew ? ' (neue Art)' : ''}`, money: f.value, mask: mask | (1 << i), fish: i };
       }
       t -= dt;
       if (t <= 0) { stop(); return { msg: 'Der Fisch ist entkommen.' }; }

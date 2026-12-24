@@ -3,6 +3,7 @@
  * (Freikauf und eigene Kopfgeldaufträge) und die Anzeige. Wird nach dem Start nachgeladen.
  */
 import * as THREE from 'three';
+import { gearGeometry, gearMat, loadGear } from '../traffic/gearModels';
 import { createHuman, randomLook, type Human } from '../npc/human';
 import { createTaskForce, type TaskForceEnv } from '../npc/taskForce';
 import { KNOCK_TIME, RUN_OVER_DAMAGE, thrown, underWheels } from '../npc/underWheels';
@@ -102,6 +103,13 @@ export function createBounty(env: BountyEnv, saved?: unknown) {
     awning.position.set(office.x, y + 2.35, wall + 0.35);
     g.add(sign, frame, board, jamb, leaf, awning);
     env.scene.add(g);
+    void loadGear().then(() => { // Front aus Blender; die Tafel zeichnet weiter das Spiel
+      const fine = gearGeometry('Kopfgeldbuero');
+      if (!fine) return;
+      const m = new THREE.Mesh(fine, gearMat);
+      m.position.set(office.x, y, wall); m.castShadow = m.receiveShadow = true;
+      g.clear(); board.position.z = wall + 0.045; g.add(m, board);
+    });
   }
   function drawBoard() {
     const tex = signTexture(bounty.active ? ['GESUCHT', 'DU', money(bounty.amount)] : ['GESUCHT', TARGET_NAMES[0], 'Auftrag am Tresen'], 320, 260, '#d9c38f', '#3a1d0a');

@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import { gearMesh } from '../traffic/gearModels';
 import { createHuman, randomLook, type HumanOpts } from '../npc/human';
 import { LOOKS, driverLookFor } from '../npc/driverLook';
 import { createShopHoldup, createVanHeist } from './holdup';
@@ -112,7 +113,8 @@ export function createVanHeistRunner(env: VanHeistEnv) {
       dropLoot: () => {
         const r = rear(v, 0.9);
         for (let i = 0; i < BAGS; i++) {
-          const m = new THREE.Mesh(bagGeo, bagMats[jewel ? 1 : i % 2 === 0 ? 0 : 1]);
+          const m = gearMesh(jewel ? 'Schmuckkoffer' : 'Geldsack', () => new THREE.Mesh(bagGeo, bagMats[jewel ? 1 : i % 2 === 0 ? 0 : 1]), i % 2 === 0 ? 0x2d6a3f : 0xa8864a);
+          m.name = 'beutesack'; m.castShadow = true;
           // nur nach hinten und zur Seite: nach vorn geworfene Säcke landen unter dem Wagen und sind nicht erreichbar
           const a = v.heading + Math.PI + (env.rnd() - 0.5) * 2.6, sp = 5 + env.rnd() * 4;
           m.position.set(r.x, 1.1, r.z); m.rotation.y = env.rnd() * 6.28;

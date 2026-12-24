@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import { gearMesh } from '../traffic/gearModels';
 
 export interface Grenade {
   x: number; y: number; z: number;
@@ -32,7 +33,7 @@ export class Grenades {
 
   /** Wirft eine Granate; vx/vz aus der Blickrichtung (normiert) mit Wurfweite, vy steil nach oben. */
   throw(x: number, y: number, z: number, dx: number, dz: number, power = 14, fuse = 2.2) {
-    const mesh = new THREE.Mesh(geo, mat);
+    const mesh = gearMesh('Handgranate', () => new THREE.Mesh(geo, mat));
     mesh.castShadow = true;
     mesh.position.set(x, y, z);
     this.scene.add(mesh);
@@ -62,6 +63,8 @@ export class Grenades {
         g.vx *= 0.7; g.vz *= 0.7;
       }
       g.mesh.position.set(g.x, g.y, g.z);
+      const roll = Math.hypot(g.vx, g.vz) * dt * 1.4; // überschlägt sich im Flug, rollt am Boden aus
+      g.mesh.rotation.x += roll; g.mesh.rotation.z += roll * 0.6;
       if (g.fuse <= 0) {
         this.scene.remove(g.mesh);
         this.active.splice(this.active.indexOf(g), 1);

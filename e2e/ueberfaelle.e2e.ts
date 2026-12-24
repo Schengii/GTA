@@ -31,7 +31,7 @@ test('Transporter-Überfall: Besatzung, Heck aufbrechen, Beute, Säcke', async (
     const camInside = Math.abs(ddx * cs - ddz * sn) < van.spec.width / 2 && Math.abs(ddx * sn + ddz * cs) < van.spec.length / 2 && cp.y < roof + 0.2;
     const paid = g.stats.money - m0, bags = g.heist().bags;
     step(30); // Säcke müssen erst liegen (Aufheben ab 1,2 s)
-    const bagObjs = g.scene.children.filter((c: any) => c.isMesh && c.geometry.parameters?.width === 0.5);
+    const bagObjs = g.scene.children.filter((c: any) => c.isMesh && c.name === 'beutesack');
     for (let pass = 0; pass < 1; pass++) for (const b of bagObjs) { if (!b.parent) continue; g.player.position.set(b.position.x, b.position.y, b.position.z); step(2); }
     return { camInside, start, paid, bags, total: g.stats.money - m0, left: g.heist().bags, after: g.heist().van };
   });

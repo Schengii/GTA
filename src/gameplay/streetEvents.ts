@@ -5,6 +5,7 @@
  * Nur in der Stadt, ohne Fahndung und Auftrag. Nachgeladen aus `main.ts`.
  */
 import * as THREE from 'three';
+import { gearMesh } from '../traffic/gearModels';
 import { Vehicle, VEHICLE_SPECS } from '../vehicles/vehicle';
 import { createHuman, type Human } from '../npc/human';
 import { weaponMesh } from '../combat/models';
@@ -70,6 +71,13 @@ const THIEF = { shirt: 0x2a2a2e, pants: 0x1d1d22, skin: 0xc68d62, hair: 0x101010
 const COP = { shirt: 0x1b2a44, pants: 0x1b2a44, skin: 0xe0b48c, scale: 1.08, top: 3 as const, accent: 0xf2f2f2 };
 const DRIVER = { shirt: 0xe0a030, pants: 0x3a4050, skin: 0xf1c9a5, hair: 0x3a2a18, shoes: 0x2a2a2a };
 
+/** Tasche hängt in der rechten Hand der Figur. */
+function carry(bag: THREE.Object3D, o: THREE.Object3D) {
+  const h = o.rotation.y;
+  bag.position.set(o.position.x - Math.cos(h) * 0.38, o.position.y + 0.58, o.position.z + Math.sin(h) * 0.38);
+  bag.rotation.y = h + Math.PI / 2;
+}
+
 export function createStreetEvents(env: StreetEnv) {
   let cur: Event | null = null;
   let wait = FIRST_EVENT;
@@ -105,7 +113,8 @@ export function createStreetEvents(env: StreetEnv) {
     const s = spotNear(14, 28);
     if (!s) return false;
     const person = createHuman(VICTIM), thief = createHuman(THIEF);
-    const bag = new THREE.Mesh(bagGeo, bagMat);
+    const bag = gearMesh('Handtasche', () => new THREE.Mesh(bagGeo, bagMat));
+    bag.castShadow = true;
     place(person, s.x, s.z);
     place(thief, s.x + 0.8, s.z + 0.8);
     env.scene.add(person.group, thief.group, bag);
@@ -201,7 +210,7 @@ export function createStreetEvents(env: StreetEnv) {
     e.person.group.rotation.y = Math.atan2(tp.x - e.person.group.position.x, tp.z - e.person.group.position.z);
     e.person.animate(0, dt);
     e.thief!.animate(0, dt);
-    e.bag!.position.set(e.person.group.position.x, e.person.group.position.y + 1, e.person.group.position.z);
+    carry(e.bag!, e.person.group);
     if (d < MUG_NOTICE || e.t > MUG_TIME) {
       endThreat(e);
       e.phase = 'chase';
@@ -259,7 +268,7 @@ export function createStreetEvents(env: StreetEnv) {
     e.person.animate(0, dt);
     if (e.phase === 'chase') {
       flee(e, dt, p);
-      e.bag!.position.set(tp.x, tp.y + 1, tp.z);
+      carry(e.bag!, thief.group);
       const d = dist(tp, p);
       if (d < (env.onFoot() ? CATCH_R : 2.2)) caught();
       else if (d > ESCAPE_DIST || e.t > CHASE_LIMIT) return end('DER DIEB IST ENTKOMMEN');

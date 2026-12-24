@@ -3,6 +3,7 @@
  * Autobahn, Zielscheiben in der Wüste, Abwehrfeuer, Anzeige und Rekord. Wird nachgeladen.
  */
 import * as THREE from 'three';
+import { gearGeometry, gearMat } from '../traffic/gearModels';
 import { Vehicle, VEHICLE_SPECS, type VehicleSpec } from '../vehicles/vehicle';
 import type { Bullets } from '../combat/bullets';
 import { money } from '../ui/html';
@@ -66,7 +67,8 @@ export function createAirOps(env: AirOpsEnv, saved: unknown) {
     const p = new THREE.Mesh(post, wood); p.position.y = 2.5;
     const a = new THREE.Mesh(board, white); a.position.y = 8.5;
     const b = new THREE.Mesh(inner, red); b.position.y = 8.5;
-    group.add(p, a, b);
+    const fine = gearGeometry('Zielscheibe');
+    if (fine) { const m = new THREE.Mesh(fine, gearMat); m.castShadow = true; group.add(m); } else group.add(p, a, b);
     group.position.set(x, y, z);
     env.scene.add(group);
     const t = { group, down: false, mark: { x, z, y0: y, y1: y + 13, r: 4, hit: () => { if (!t.down) { t.down = true; group.rotation.z = Math.PI / 2.2; group.position.y -= 1; env.sound(); } } } };
