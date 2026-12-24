@@ -85,6 +85,7 @@ export class TrafficManager {
   get lineRunners(): TrafficAI[] { return [...this.ais.filter((a) => a.run), ...(this.zob.runs as unknown as TrafficAI[])]; }
   /** Linienbusse (für Fahrgäste an den Haltestellen). */
   get taxis() { return this.ais.filter((a) => a.vehicle.spec.name === S.taxi.name); }
+  get garbage() { return this.ais.filter((a) => a.vehicle.spec.style === 'garbage'); }
   get buses() { return this.ais.filter((a) => a.vehicle.spec.kind === 'bus'); }
 
   /** Spieler übernimmt ein Auto: KI endet, das Auto bleibt als normales Fahrzeug bestehen. */

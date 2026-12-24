@@ -93,7 +93,8 @@ test('Müllabfuhr: drei Haltestellen, Deponie, Bezahlung', async ({ page }) => {
     const park = (x: number, z: number, n: number) => { car.x = x; car.z = z; for (let i = 0; i < n; i++) { car.vx = 0; car.vz = 0; g.step(0.05); } };
     const m0 = g.stats.money;
     for (let k = 0; k < 6 && g.duty.phase === 'goto'; k++) {
-      park(g.duty.target.x + 4, g.duty.target.z, 100);
+      const left = g.duty.stopsLeft;
+      for (let i = 0; i < 40 && g.duty.phase !== 'deliver' && g.duty.stopsLeft === left; i++) park(g.duty.target.x, g.duty.target.z, 10); // die Müllwerker brauchen je nach Abstand 10 bis 15 s
       out.stops++;
       if (g.duty.phase === 'deliver') break;
     }

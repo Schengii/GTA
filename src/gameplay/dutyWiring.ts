@@ -11,6 +11,10 @@ import { dispatchableAt } from '../traffic/dispatch';
 import { driveRoute, type RouteState } from '../traffic/autodrive';
 import { DutyJob, DUTY_NAMES, BUS_STOPS, GARBAGE_STOPS, type DutyKind } from './duty';
 import type { MapDot } from '../ui/minimap';
+import { RefuseCrew, type BinSpot } from '../traffic/refuse';
+import { LID_COLORS } from '../world/walkways';
+import { segment } from '../world/network';
+import { cellOf } from './missions';
 
 import { dutyKindOf } from './dutyKinds';
 export { dutyKindOf };
@@ -42,8 +46,8 @@ export function createDutyRunner(env: DutyEnv) {
   });
   let on = false;
   let patient: ReturnType<typeof createHuman> | null = null;
-  /** Müllabfuhr: die Tonnen an der aktuellen Haltestelle. */
-  let bins: THREE.Group | null = null;
+  /** Müllabfuhr: die Tonnen an der aktuellen Haltestelle und die beiden Müllwerker. */
+  let binSpots: BinSpot[] = [], crew: RefuseCrew | null = null;
   let wreck: Vehicle | null = null;
   /** Vom Spieler gelöschte Wracks: der Rettungsdienst würde sie sonst neu entzünden; sie verschwinden aus der Ferne. */
   const doneWrecks = new WeakSet<Vehicle>();
@@ -64,34 +68,26 @@ export function createDutyRunner(env: DutyEnv) {
   }
 
   function clearBins() {
-    if (!bins) return;
-    scene.remove(bins);
-    bins.traverse((o) => { const m = o as THREE.Mesh; if (m.isMesh) { m.geometry.dispose(); (m.material as THREE.Material).dispose(); } });
-    bins = null;
+    crew?.setBins([]);
+    binSpots = [];
   }
 
-  /** Drei Mülltonnen am Gehweg der Haltestelle. */
+  /** Drei Mülltonnen am Gehweg, ein Stück hinter der Kreuzung; das Ziel liegt auf der rechten Spur davor. Die Müllwerker auf dem Trittbrett leeren sie (`traffic/refuse.ts`). */
   function spawnBins() {
-    clearBins();
-    const t = duty.target, g = new THREE.Group(), x = t.x + ROAD / 2 + 1.2, z = t.z + ROAD / 2 + 2;
-    for (let k = 0; k < 3; k++) {
-      const col = k === 1 ? 0x2f6fb5 : 0x3c8d4f, bin = new THREE.Group();
-      const body = new THREE.Mesh(new THREE.CylinderGeometry(0.38, 0.32, 1.0, 12), new THREE.MeshLambertMaterial({ color: col }));
-      body.position.y = 0.5;
-      const rim = new THREE.Mesh(new THREE.TorusGeometry(0.385, 0.035, 6, 14), new THREE.MeshLambertMaterial({ color: 0x1d1f22 })); // Rand oben
-      rim.rotation.x = Math.PI / 2; rim.position.y = 1.0;
-      const lid = new THREE.Mesh(new THREE.CylinderGeometry(0.4, 0.4, 0.07, 12), new THREE.MeshLambertMaterial({ color: col === 0x2f6fb5 ? 0x24527f : 0x2a6a3b })); // Deckel, etwas dunkler
-      lid.position.y = 1.05;
-      const knob = new THREE.Mesh(new THREE.BoxGeometry(0.16, 0.05, 0.05), new THREE.MeshLambertMaterial({ color: 0x1d1f22 })); // Griff
-      knob.position.y = 1.11;
-      const band = new THREE.Mesh(new THREE.CylinderGeometry(0.36, 0.34, 0.06, 12), new THREE.MeshLambertMaterial({ color: 0x1d1f22 })); // Gurtband mittig
-      band.position.y = 0.5;
-      bin.add(body, rim, lid, knob, band);
-      bin.position.x = k * 0.9;
-      g.add(bin);
-    }
-    g.position.set(x, groundHeight(x, z), z);
-    scene.add(g); bins = g;
+    const t = duty.target, i = cellOf(t.x), j = cellOf(t.z);
+    const [dx, dz] = ([[0, 1, segment('z', i, j)], [0, -1, segment('z', i, j - 1)], [1, 0, segment('x', j, i)], [-1, 0, segment('x', j, i - 1)]] as const)
+      .find(([, , s]) => s.type === 'main' || s.type === 'side') ?? [0, 1];
+    const at = (along: number, right: number) => ({ x: t.x + dx * along - dz * right, z: t.z + dz * along + dx * right });
+    binSpots = [0, 1, 2].map((k) => ({ ...at(17 + k * 0.66, ROAD / 2 + 0.75), ry: Math.atan2(dz, -dx), lid: LID_COLORS[k] }));
+    duty.target = at(23, 3.9);
+    crew?.setBins(binSpots);
+  }
+
+  /** Müllwerker fahren mit, solange der Spieler einen Müllwagen im Dienst lenkt. */
+  function refuse(dt: number, truck: Vehicle | null) {
+    if (crew && crew.truck !== truck) { crew.end(); crew = null; }
+    if (truck && !crew) { crew = new RefuseCrew(scene, truck, groundHeight); crew.setBins(binSpots); }
+    crew?.update(dt, duty.kind === 'garbage' && duty.phase === 'work' && binSpots.length ? duty.progress : null);
   }
 
   /** Einsatzort einrichten: Verletzter am Gehweg, brennendes Wrack am Straßenrand oder Fluchtwagen. */
@@ -129,9 +125,10 @@ export function createDutyRunner(env: DutyEnv) {
   function update(dt: number, px: number, pz: number) {
     const v = env.driving(), kind = v && !v.wrecked ? dutyKindOf(v) ?? null : null;
     if (!kind) on = false;
+    refuse(dt, kind === 'garbage' && on ? v : null);
     const free = kind && on && !env.blocked() && !(kind === 'police' && env.stars() > 0);
     const s = suspect;
-    const ev = duty.update(dt, { kind: free ? kind : null, x: px, z: pz, speed: v?.speed ?? 0, suspect: s ? { x: s.v.x, z: s.v.z, hp: s.v.wrecked ? 0 : s.v.hp, speed: s.v.speed } : null });
+    const ev = duty.update(dt, { kind: free ? kind : null, x: px, z: pz, speed: v?.speed ?? 0, load: crew && binSpots.length ? crew.time : undefined, suspect: s ? { x: s.v.x, z: s.v.z, hp: s.v.wrecked ? 0 : s.v.hp, speed: s.v.speed } : null });
     if (ev?.type === 'offer') {
       spawn(ev.kind);
       env.banner(ev.kind === 'ambulance' ? 'EINSATZ: VERLETZTE PERSON' : ev.kind === 'tow' ? 'EINSATZ: WRACK ABSCHLEPPEN' : ev.kind === 'garbage' ? 'EINSATZ: MÜLLABFUHR' : ev.kind === 'bus' ? 'BUSLINIE: ERSTE HALTESTELLE' : ev.kind === 'fire' ? 'EINSATZ: FAHRZEUGBRAND' : 'EINSATZ: FLUCHTWAGEN STELLEN');
@@ -173,8 +170,6 @@ export function createDutyRunner(env: DutyEnv) {
       const k = duty.phase === 'work' ? Math.sin(Math.PI * Math.min(1, duty.progress)) : 0;
       if (bedOf(v)) setBed(v, BED_TILT * k, BED_SLIDE * k);
     }
-    // Müllabfuhr: Tonnen werden beim Leeren kleiner
-    if (bins) bins.scale.y = duty.phase === 'work' ? Math.max(0.05, 1 - duty.progress * 0.7) : 1;
     if (wreck && duty.kind === 'fire' && duty.phase === 'work') wreck.burn = Math.max(0.5, 10 * (1 - duty.progress));
 
     const busy = duty.busy;

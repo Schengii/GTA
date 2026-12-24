@@ -28,6 +28,8 @@ export interface DutyCtx {
   x: number; z: number; speed: number;
   /** Fluchtwagen (nur Polizei), sobald `main.ts` ihn erzeugt hat. */
   suspect?: Suspect | null;
+  /** Müllabfuhr: Dauer (s), die die Mannschaft an dieser Haltestelle wirklich braucht. */
+  load?: number;
 }
 
 export const DUTY_WAIT = 4;
@@ -35,14 +37,14 @@ export const DUTY_WAIT = 4;
 export const ARRIVE_DIST = { ambulance: 9, fire: 15, police: 10, tow: 11, garbage: 9, bus: 8 } as const;
 export const STOP_SPEED = 2;
 export const TOW_LOAD_TIME = 7;
-/** Müllabfuhr: Haltestellen je Schicht-Einsatz und Ladezeit je Haltestelle. */
-export const GARBAGE_STOPS = 3, GARBAGE_LOAD_TIME = 4;
+/** Müllabfuhr: Haltestellen je Schicht-Einsatz und übliche Ladezeit je Haltestelle (die Mannschaft meldet die genaue über `DutyCtx.load`). */
+export const GARBAGE_STOPS = 3, GARBAGE_LOAD_TIME = 10;
 /** Buslinie: Haltestellen je Fahrt und Haltezeit (Fahrgäste ein- und aussteigen lassen). */
 export const BUS_STOPS = 4, BUS_DWELL = 5;
 export const LOAD_TIME = 3, EXTINGUISH_TIME = 6, ARREST_TIME = 3;
 /** Fluchtwagen gilt als gestellt, wenn seine Lebenspunkte darunter fallen; entkommen ab dieser Entfernung. */
 export const SUSPECT_BROKEN = 45, ESCAPE_DIST = 300;
-export const BASE_PAY = { ambulance: 150, fire: 130, police: 350, tow: 160, garbage: 265, bus: 345 } as const;
+export const BASE_PAY = { ambulance: 150, fire: 130, police: 350, tow: 160, garbage: 370, bus: 345 } as const;
 export const MAX_LEVEL = 10;
 
 const dist = (a: { x: number; z: number }, b: { x: number; z: number }) => Math.hypot(a.x - b.x, a.z - b.z);
@@ -130,7 +132,7 @@ export class DutyJob {
     }
     if (this.phase === 'work') {
       if (!near) { this.progress = Math.max(0, this.progress - dt / 2); return null; } // weggefahren: Fortschritt schwindet
-      this.progress += dt / (this.kind === 'ambulance' ? LOAD_TIME : this.kind === 'tow' ? TOW_LOAD_TIME : this.kind === 'garbage' ? GARBAGE_LOAD_TIME : this.kind === 'bus' ? BUS_DWELL : EXTINGUISH_TIME);
+      this.progress += dt / (this.kind === 'ambulance' ? LOAD_TIME : this.kind === 'tow' ? TOW_LOAD_TIME : this.kind === 'garbage' ? c.load ?? GARBAGE_LOAD_TIME : this.kind === 'bus' ? BUS_DWELL : EXTINGUISH_TIME);
       if (this.progress < 1) return null;
       if (this.kind === 'fire') return this.finish();
       if (this.kind === 'bus') { // Linie: Haltestelle für Haltestelle, am Ende ist die Fahrt bezahlt (keine Abgabe)

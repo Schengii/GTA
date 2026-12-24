@@ -7,7 +7,7 @@ export interface Step { x: number; z: number; radius: number; needVehicle: boole
 export interface MissionDef { title: string; steps: Step[]; timeLimit: number; reward: number; /** Straßenrennen mit Gegnern (gameplay/race.ts). */ race?: boolean; /** Gelände statt Straßennetz: Gegner fahren direkt (Wüstenrennen). */ offroad?: boolean }
 export type MissionEvent = 'start' | 'step' | 'complete' | 'fail' | 'offer';
 
-const cellOf = (v: number) => Math.round((v - ROAD_CENTER) / CELL);
+export const cellOf = (v: number) => Math.round((v - ROAD_CENTER) / CELL);
 const dist = (a: { x: number; z: number }, b: { x: number; z: number }) => Math.hypot(a.x - b.x, a.z - b.z);
 
 /** Zufällige Kreuzung im Abstand von minCells..maxCells Zellen (Rastermaß) um einen Punkt. */
