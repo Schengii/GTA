@@ -10,7 +10,7 @@ export interface Special { model: string; x: number; y: number; z: number; ry: n
 /** Teile mit Verweis auf ihr Sondergebäude verschwinden, solange dessen Modell steht. */
 export interface Owned { sp?: Special }
 /** Anteil der Sichtweite: Kleinbauten kürzer, weithin sichtbare Flughafengebäude viel weiter. */
-export const specialShare = (model: string) => (/^(Zapfsaeule|Luftstation)/.test(model) ? 0.3 : model.startsWith('Laden') || model === 'Tankstuetze' || model === 'Schuppen' ? 0.45 : model.startsWith('Garten') || /^(Weidezaun|Traktor|Stroh|Schotterplatz|Wandertisch|Schutzhuette|Abfallkorb|Grillstelle|Wandertafel|Baumstamm|Dorfbrunnen|Ruine)/.test(model) ? 0.65 : /^(Terminal|Stadtterminal|Kontrollturm|Hangar|Flug[hp]|Windrad)/.test(model) ? 4 : model === 'Bogenbruecke' ? 2.4 : /^(Holzmast|Strom|Tunnel|Silo)/.test(model) ? 1.3 : model === 'Ueberfuehrung' ? 1.2 : model === 'Flussbruecke' ? 0.55 : 1);
+export const specialShare = (model: string) => (/^(Zapfsaeule|Luftstation|Juwelierware)/.test(model) ? 0.3 : model.startsWith('Laden') || model === 'Tankstuetze' || model === 'Schuppen' ? 0.45 : model.startsWith('Garten') || /^(Weidezaun|Traktor|Stroh|Schotterplatz|Wandertisch|Schutzhuette|Abfallkorb|Grillstelle|Wandertafel|Baumstamm|Dorfbrunnen|Ruine)/.test(model) ? 0.65 : /^(Terminal|Stadtterminal|Kontrollturm|Hangar|Flug[hp]|Windrad)/.test(model) ? 4 : model === 'Bogenbruecke' ? 2.4 : /^(Holzmast|Strom|Tunnel|Silo)/.test(model) ? 1.3 : model === 'Ueberfuehrung' ? 1.2 : model === 'Flussbruecke' ? 0.55 : 1);
 
 const LISTS = ['buildings', 'trims', 'props', 'gables', 'roofs', 'glows', 'shops', 'antennas'] as const;
 /** Stellt das Modell auf; alles, was `build` in die Listen legt, ist seine einfache Fassung für die Ferne. */

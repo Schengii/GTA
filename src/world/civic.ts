@@ -301,6 +301,7 @@ export function addJewelry(data: ChunkData, cx: number, cz: number, size: number
   data.shops.push({ x: fx + side * 1.3, z: cz - 3.0, nx: side, nz: 0, kind: 'jewelry' });
   data.glows.push({ x: fx + side * 0.4, y: H + h + 1.2, z: cz, w: 0.5, h: 0.5, d: 0.5, color: 0xffe27a });
   });
+  special(data, { model: 'Juwelierware', x: bx, y: H, z: cz, ...facing(side), color: 0xffffff }, () => {});
   data.labels.push({ x: fx + side * 0.09, y: H + 4.71, z: cz, ry: side > 0 ? Math.PI / 2 : -Math.PI / 2, w: 6.4, h: 1.04, text: 'JUWELIER', style: 'poster' }); // nicht im Modell: gespiegelte Häuser hätten Spiegelschrift
   P(c, cx - side * (size / 2 - 3), H, cz, 2.4, 0.05, size - 4, 0x6a6e74);
 }
