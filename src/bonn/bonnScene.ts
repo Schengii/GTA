@@ -9,11 +9,18 @@ import type { Ray } from '../combat/hitbox';
 import type { BonnBuilt } from './build';
 import { deckAt } from './buildParts';
 import { bonnMaterials, groundMat, markMat, partMat, roofMat, setLight, wallMat } from './materials';
+import { LANDMARKS, frame } from './landmarks';
 import type { Geo } from './mesh';
 import { bonnDist, isBonnChunk, setBonnGround } from './region';
 import { solidHit, solidPush, solidRay } from './solids';
+import { loadModels } from '../vehicles/carData';
+import type { Special } from '../world/specials';
+import { SpecialScene } from '../world/specialScene';
+import marktUrl from './markt.bin?url';
 
-interface Tile { cx: number; cz: number; group: THREE.Group; built: BonnBuilt; given: boolean }
+/** Wahrzeichen in einer Kachel: Modell, seine einfache Fassung und der Abstand, ab dem sie gilt. */
+interface Sight { s: Special; reach: number; far: THREE.Mesh[] }
+interface Tile { cx: number; cz: number; sights: Sight[]; group: THREE.Group; built: BonnBuilt; given: boolean }
 export interface TileWorker { postMessage(m: [string, number, number]): void; onmessage: ((e: MessageEvent) => void) | null; onerror: ((e: ErrorEvent) => void) | null }
 const keyOf = (cx: number, cz: number) => `${cx},${cz}`;
 /** So viele Kacheln je Seite stehen um den Spieler (der Nebel endet bei 340 m). */
@@ -40,6 +47,8 @@ export class BonnScene {
   private failed = new Map<string, number>();
   private waiting: BonnBuilt[] = [];
   private worker: TileWorker;
+  /** Modelle der Wahrzeichen, sobald die Datei da ist. */
+  private models: SpecialScene | null = null; private asking = false; private shown: Special[] = [];
   constructor(scene: THREE.Object3D, private url: (cx: number, cz: number) => string, make: () => TileWorker = () => new Worker(new URL('./bonn.worker.ts', import.meta.url), { type: 'module' }) as unknown as TileWorker) {
     scene.add(this.group); this.worker = make();
     this.worker.onmessage = (e: MessageEvent<[number, number, BonnBuilt | null, string?]>) => {
@@ -61,13 +70,22 @@ export class BonnScene {
     this.waiting = this.waiting.filter((d) => wanted.has(keyOf(d.cx, d.cz)));
     this.waiting.sort((a, b) => list.findIndex((l) => l[0] === a.cx && l[1] === a.cz) - list.findIndex((l) => l[0] === b.cx && l[1] === b.cz));
     for (let n = 0; n < builds && this.waiting.length; n++) this.place(this.waiting.shift()!);
+    this.swap(px, pz);
     for (const [cx, cz] of list) { const k = keyOf(cx, cz); if (this.asked.size >= OPEN) break; if (this.tiles.has(k) || this.asked.has(k) || (this.failed.get(k) ?? 0) > 2 || this.waiting.some((d) => d.cx === cx && d.cz === cz)) continue; this.asked.add(k); this.worker.postMessage([this.url(cx, cz), cx, cz]); }
+  }
+  /** Wahrzeichen: in der Nähe das Modell, sonst das einfache Haus. */
+  private swap(px: number, pz: number) {
+    const all = [...this.tiles.values()].flatMap((t) => t.sights); if (!all.length && !this.shown.length) return;
+    if (!this.models) { if (!this.asking) { this.asking = true; loadModels(marktUrl).then(() => { this.models = new SpecialScene(this.group); }).catch((e) => { this.asking = false; if (import.meta.env.DEV) console.warn('Bonner Wahrzeichen:', e); }); } return; }
+    const near = new Map<string, Special>(); for (const q of all) { const on = Math.hypot(q.s.x - px, q.s.z - pz) < q.reach; for (const m of q.far) m.visible = !on; if (on && !near.has(q.s.model)) near.set(q.s.model, q.s); }
+    const list = [...near.values()]; if (list.length !== this.shown.length || list.some((s, i) => s.model !== this.shown[i].model)) this.shown = list; this.models.update(this.shown);
   }
   private place(d: BonnBuilt) {
     const k = keyOf(d.cx, d.cz); if (this.tiles.has(k)) return; const group = new THREE.Group(), g = d.geos;
-    const add = (geo: Geo, mat: THREE.Material, cast: boolean, receive = true) => { if (!geo.index.length) return; const m = new THREE.Mesh(toGeometry(geo), mat); m.castShadow = cast; m.receiveShadow = receive; m.matrixAutoUpdate = false; group.add(m); };
+    const add = (geo: Geo, mat: THREE.Material, cast: boolean, receive = true) => { if (!geo.index.length) return null; const m = new THREE.Mesh(toGeometry(geo), mat); m.castShadow = cast; m.receiveShadow = receive; m.matrixAutoUpdate = false; group.add(m); return m; };
     add(g.ground, groundMat, false); add(g.marks, markMat, false); add(g.walls, wallMat, true); add(g.roofs, roofMat, true); add(g.parts, partMat, true);
-    setLight(d.cx, d.cz, d.light); this.group.add(group); this.tiles.set(k, { cx: d.cx, cz: d.cz, group, built: d, given: false });
+    const sights = d.far.map((q): Sight => { const l = LANDMARKS.find((o) => o.model === q.model)!, f = frame(l); return { s: { model: l.model, x: f.x, y: f.y, z: f.z, ry: f.ry, color: 0xffffff }, reach: l.reach, far: [add(q.walls, wallMat, true), add(q.roofs, roofMat, true)].filter((m) => m !== null) }; });
+    setLight(d.cx, d.cz, d.light); this.group.add(group); this.tiles.set(k, { cx: d.cx, cz: d.cz, sights, group, built: d, given: false });
     const ox = d.cx * CHUNK_SIZE, oz = d.cz * CHUNK_SIZE; setBonnGround(d.cx, d.cz, { h: d.h, raise: d.raise, ...(d.decks.length && { deck: (x: number, z: number, y: number) => deckAt(d.decks, x - ox, z - oz, y) }) });
   }
   private drop(k: string) { const t = this.tiles.get(k); if (!t) return; this.group.remove(t.group); t.group.traverse((o) => { (o as THREE.Mesh).geometry?.dispose(); }); setBonnGround(t.cx, t.cz, null); this.tiles.delete(k); }

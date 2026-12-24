@@ -3,7 +3,8 @@ import { CHUNK_SIZE } from '../world/dims';
 import type { ChunkData } from '../world/city';
 import { type Deck, readTile } from './format';
 import { Drops, buildGround, heightField } from './buildGround';
-import { buildHouses } from './buildHouses';
+import { type FarHouse, buildHouses } from './buildHouses';
+import { sightParts } from './landmarks';
 import { buildLight } from './buildLight';
 import { buildParts } from './buildParts';
 import { buildThings, groundAt } from './buildThings';
@@ -11,15 +12,15 @@ import { buildSolids, type SolidData } from './solids';
 import type { Geo } from './mesh';
 
 export interface BonnBuilt {
-  cx: number; cz: number; geos: { ground: Geo; marks: Geo; walls: Geo; roofs: Geo; parts: Geo }; light: Uint8Array; h: Float32Array; raise: Uint8Array;
+  cx: number; cz: number; geos: { ground: Geo; marks: Geo; walls: Geo; roofs: Geo; parts: Geo }; /** Einfache Fassung der Wahrzeichen dieser Kachel */ far: FarHouse[]; light: Uint8Array; h: Float32Array; raise: Uint8Array;
   decks: Deck[]; solids: SolidData; things: ChunkData;
 }
 export function buildTile(bytes: Uint8Array, cx: number, cz: number): BonnBuilt {
-  const t = readTile(bytes), ox = cx * CHUNK_SIZE, oz = cz * CHUNK_SIZE, f = heightField(t), g = buildGround(t, f, new Drops(t), ox, oz), hs = buildHouses(t, ox, oz), Y = groundAt(f.h, g.raise);
-  return { cx, cz, geos: { ground: g.ground, marks: g.marks, walls: hs.walls, roofs: hs.roofs, parts: buildParts(t, Y, hs.posts, ox, oz) }, light: buildLight(t), h: f.h, raise: g.raise, decks: t.decks, solids: buildSolids(t, ox, oz), things: buildThings(t, f.h, g.raise, cx, cz) };
+  const t = readTile(bytes), ox = cx * CHUNK_SIZE, oz = cz * CHUNK_SIZE, f = heightField(t), g = buildGround(t, f, new Drops(t), ox, oz), hs = buildHouses(t, ox, oz), Y = groundAt(f.h, g.raise), sights = sightParts(ox, oz, CHUNK_SIZE);
+  return { cx, cz, geos: { ground: g.ground, marks: g.marks, walls: hs.walls, roofs: hs.roofs, parts: buildParts(t, Y, hs.posts, ox, oz) }, far: hs.far, light: buildLight(t), h: f.h, raise: g.raise, decks: [...t.decks, ...sights.decks], solids: buildSolids(t, ox, oz, sights.solids), things: buildThings(t, f.h, g.raise, cx, cz) };
 }
 /** Speicherblöcke, die beim Versand ans Hauptprogramm übergehen statt kopiert zu werden. */
 export function transfers(b: BonnBuilt): ArrayBuffer[] {
-  const out = new Set<ArrayBuffer>(); for (const g of Object.values(b.geos)) { out.add(g.index.buffer as ArrayBuffer); for (const a of Object.values(g.attrs)) out.add(a.array.buffer as ArrayBuffer); }
+  const out = new Set<ArrayBuffer>(); for (const g of [...Object.values(b.geos), ...b.far.flatMap((q) => [q.walls, q.roofs])]) { out.add(g.index.buffer as ArrayBuffer); for (const a of Object.values(g.attrs)) out.add(a.array.buffer as ArrayBuffer); }
   for (const a of [b.light, b.h, b.raise, b.solids.ring, b.solids.at, b.solids.y, b.solids.cell, b.solids.list]) out.add(a.buffer as ArrayBuffer); return [...out];
 }

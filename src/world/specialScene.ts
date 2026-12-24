@@ -40,7 +40,7 @@ export class SpecialScene {
   private shown: readonly Special[] = [];
   private spinning: Special[] = []; private turn = 0;
 
-  constructor(scene: THREE.Scene) {
+  constructor(scene: THREE.Object3D) {
     this.group.name = 'sonderbauten';
     const o = this.mesh = new THREE.BatchedMesh(START_COUNT, START_POINTS, 0, facadeMaterial(null, true));
     o.castShadow = o.receiveShadow = true; o.sortObjects = false; o.frustumCulled = false; o.visible = false; o.name = 'sonderbauten-alle';

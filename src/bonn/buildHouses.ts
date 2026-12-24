@@ -2,6 +2,7 @@
  * Häuser einer Bonner Kachel als zwei Netze (reine Rechnung, läuft im Hintergrund): Fassaden mit ihren Maßen je Punkt, aus denen der Shader
  * (`materials.ts`) Fenster, Türen, Gesimse und Läden zeichnet, und Dächer mit Traufe, Schornsteinen und Attika.
  */
+import { landmarkOf } from './landmarks';
 import { type BonnTile, type Facade, type House, Side, Style } from './format';
 import { MeshOut, triangulate, type Geo } from './mesh';
 
@@ -24,20 +25,23 @@ const WALLS: Record<number, readonly number[]> = {
 };
 const TILES = [0x6e4133, 0x7c4a3b, 0x5f3a31, 0x82523f, 0x4d4a49, 0x3f4145, 0x574039], SLATE = [0x3a3f46, 0x33383e, 0x454a52, 0x3d3b40];
 
-export interface HousesOut { walls: Geo; roofs: Geo; /** Pfosten offener Dächer: x, y0, z, Höhe */ posts: number[] }
+/** Einfache Fassung eines Wahrzeichens (`landmarks.ts`): eigene Netze, weil in der Nähe das Modell an ihre Stelle tritt. */
+export interface FarHouse { model: string; walls: Geo; roofs: Geo }
+export interface HousesOut { walls: Geo; roofs: Geo; far: FarHouse[]; /** Pfosten offener Dächer: x, y0, z, Höhe */ posts: number[] }
 
 export function buildHouses(t: BonnTile, ox: number, oz: number): HousesOut {
   // aWall: Lage entlang der Wand, Höhe über dem Boden, Breite und Traufhöhe der Fläche (m)
-  const w = new MeshOut({ aWall: ['f', 4], aLook: ['u8', 4], aMore: ['u8', 4], color: ['u8n', 3] }), r = new MeshOut({ aRoof: ['f', 2], aSort: ['u8', 4], color: ['u8n', 3] }), posts: number[] = [];
+  const nets = () => ({ w: new MeshOut({ aWall: ['f', 4], aLook: ['u8', 4], aMore: ['u8', 4], color: ['u8n', 3] }), r: new MeshOut({ aRoof: ['f', 2], aSort: ['u8', 4], color: ['u8n', 3] }) }), all = nets(), far = new Map<string, ReturnType<typeof nets>>(), posts: number[] = [];
   for (const h of t.houses) {
-    if (h.style === Style.dach) { openRoof(h, r, posts, ox, oz); continue; }
+    if (h.style === Style.dach) { openRoof(h, all.r, posts, ox, oz); continue; }
+    const sight = landmarkOf(h.solids, ox, oz); if (sight && !far.has(sight.model)) far.set(sight.model, nets()); const { w, r } = sight ? far.get(sight.model)! : all;
     const wall = rgb(h.color || pick(WALLS[h.style], h.seed)), H = (h.eave - h.base) / 100, levels = h.levels || Math.max(1, Math.round((H - 0.4) / STOREY[h.style]));
     // Haustür an der längsten Wand zur Straße, sonst zum Hof
     let door: Facade | null = null, best = 0; for (const f of h.facades) if (f.side !== Side.blind) { const L = Math.max(...f.polys.map((p) => width(p))) * (f.side === Side.strasse ? 10 : 1); if (L > best) { best = L; door = f; } }
     for (const f of h.facades) for (const poly of f.polys) facade(w, r, h, f, poly, wall, levels, f === door && poly === f.polys.reduce((a, b) => (width(b) > width(a) ? b : a)), ox, oz);
     roofs(r, h, ox, oz);
   }
-  return { walls: w.done(), roofs: r.done(), posts };
+  return { walls: all.w.done(), roofs: all.r.done(), far: [...far].map(([model, n]) => ({ model, walls: n.w.done(), roofs: n.r.done() })), posts };
 }
 const width = (p: readonly number[]) => { let a = Infinity, b = -Infinity; for (let i = 0; i < p.length; i += 2) { a = Math.min(a, p[i]); b = Math.max(b, p[i]); } return b - a; };
 

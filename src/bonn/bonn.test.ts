@@ -6,8 +6,10 @@ import { type BonnBuilt, buildTile, transfers } from './build';
 import { HN, SHOPS, ThingKind, readTile, writeTile } from './format';
 import { readMap, writeMap } from './mapFormat';
 import { PER_KIND, SHOP_SIGNS } from './names';
-import { BONN, BONN_BOX, bonnCoarse, bonnTown, inBonn, setBonnBase, setBonnGround } from './region';
+import { BONN, BONN_BOX, bonnCoarse, bonnSurface, bonnTown, inBonn, setBonnBase, setBonnGround } from './region';
 import { SIGHTS, bonnSpots } from './sights';
+import { deckAt } from './buildParts';
+import { LANDMARKS, frame, toWorld } from './landmarks';
 import { solidHit, solidPush, solidRay } from './solids';
 import { generateMission } from '../gameplay/missions';
 import { makeRng } from '../world/rng';
@@ -63,6 +65,21 @@ describe('Bonn: gebaute Kachel', () => {
   });
   it('Straßenschilder nennen zwei Straßen der Karte', () => {
     const names = new Set(readMap(load('karte')).ways.map((w) => w.name)); let n = 0; for (const [cx, cz] of [[-42, -3], [-43, 3]]) for (const o of readTile(load(`${cx}_${cz}`)).things) if (o.kind === ThingKind.schild) { n++; const [a, b] = o.text!.split('|'); expect(a).not.toBe(b); expect(names.has(a) && names.has(b)).toBe(true); } expect(n).toBeGreaterThan(3);
+  });
+});
+
+describe('Bonn: Wahrzeichen', () => {
+  it('jedes Modell ersetzt mindestens ein Haus der Karte und steht mit der Front davor', () => {
+    for (const l of LANDMARKS) for (const [x, z] of l.over) { const cx = Math.floor(x / CHUNK_SIZE), cz = Math.floor(z / CHUNK_SIZE); expect([-1, 0, 1].some((i) => [-1, 0, 1].some((j) => tile(cx + i, cz + j).far.some((f) => f.model === l.model && f.roofs.index.length > 0))), l.model).toBe(true); }
+  });
+  it('die Freitreppe des Rathauses ist begehbar, durch ihr Mauerwerk kommt man nicht', () => {
+    const l = LANDMARKS[0], f = frame(l), [cx, cz] = [Math.floor(f.x / CHUNK_SIZE), Math.floor(f.z / CHUNK_SIZE)], b = tile(cx, cz); setBonnGround(cx, cz, { h: b.h, raise: b.raise, deck: (x, z, y) => deckAt(b.decks, x - cx * CHUNK_SIZE, z - cz * CHUNK_SIZE, y) });
+    for (const s of [-1, 1]) { // Platz → Podest → Balkon
+      const way = [[0, 6], [0, 3.2], [2.2, 3.25], [6.5, 3.25], [7, 1], [6, 1], [2, 1], [0, 1.5]]; let y = bonnSurface(...toWorld(f, 0, 6), 15);
+      for (let i = 1; i < way.length; i++) for (let k = 1; k <= 20; k++) { const [x, z] = toWorld(f, s * (way[i - 1][0] + ((way[i][0] - way[i - 1][0]) * k) / 20), way[i - 1][1] + ((way[i][1] - way[i - 1][1]) * k) / 20), up = bonnSurface(x, z, y); expect(up - y).toBeLessThan(0.45); y = up; expect(solidPush(b.solids, x, z, 0.3, y), `${s} ${i} ${k}`).toBeNull(); }
+      expect(y - l.y).toBeCloseTo(4.35, 1);
+    }
+    const [x, z] = toWorld(f, 5, 4); expect(solidPush(b.solids, x, z, 0.3, l.y + 0.8)).not.toBeNull(); setBonnGround(cx, cz, null);
   });
 });
 
