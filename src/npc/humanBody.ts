@@ -399,6 +399,18 @@ clothRelief.generateMipmaps = true;
 clothRelief.minFilter = THREE.LinearMipmapLinearFilter;
 clothRelief.flipY = false; // ImageBitmap: schon beim Einlesen gedreht
 
+/** Haarsträhnen 0..1 um den Kopf herum: breite Büschel, darin feine Strähnen; rundum ohne Naht. */
+const HAIR = /* glsl */ `
+      float strandRow(float a, float n, float k) {
+        float v = a * 0.15915494 * n, i = floor(v), f = v - i;
+        f = f * f * (3.0 - 2.0 * f);
+        return mix(fract(sin(mod(i, n) * 12.9898 + k) * 43758.5453), fract(sin(mod(i + 1.0, n) * 12.9898 + k) * 43758.5453), f);
+      }
+      float strands(vec3 h) {
+        float a = atan(h.x, h.z) + 0.05 * sin(h.y * 38.0) + 0.02 * sin(h.y * 95.0 + 3.0 * h.x);
+        return 0.5 * strandRow(a, 38.0, 1.7) + 0.32 * strandRow(a + 0.03 * sin(h.y * 70.0), 96.0, 4.1) + 0.18 * strandRow(a, 230.0, 7.3);
+      }`;
+
 /** Gemeinsames Material aller Figuren: Vertexfarben, Gesicht (Augen, Brauen, Mund) aus aHead im Shader. */
 export const bodyMat = (() => {
   const m = new THREE.MeshLambertMaterial({ vertexColors: true });
@@ -409,8 +421,9 @@ export const bodyMat = (() => {
       .replace('#include <common>', '#include <common>\nattribute vec4 aHead;\nattribute vec4 aCloth;\nvarying vec4 vHead;\nvarying vec4 vCloth;\nvarying vec3 vObj;')
       .replace('#include <begin_vertex>', '#include <begin_vertex>\nvHead = aHead;\nvCloth = aCloth;\nvObj = position;');
     shader.fragmentShader = shader.fragmentShader
-      .replace('#include <common>', '#include <common>\nuniform float uTime;\nuniform sampler2D uCloth;\nvec2 clothH = vec2(0.0);\nvarying vec4 vHead;\nvarying vec4 vCloth;\nvarying vec3 vObj;')
+      .replace('#include <common>', '#include <common>\nuniform float uTime;\nuniform sampler2D uCloth;\nvec2 clothH = vec2(0.0);\nvarying vec4 vHead;\nvarying vec4 vCloth;\nvarying vec3 vObj;\n' + HAIR)
       .replace('#include <color_fragment>', /* glsl */ `#include <color_fragment>
+        vec3 hdx = dFdx(vHead.xyz), hdy = dFdy(vHead.xyz);
         {
           // Kleidung: Muster in Ruhelage-Koordinaten (vObj), bewegt sich mit der Haut
           int pc = int(vCloth.x + 0.5);
@@ -478,7 +491,11 @@ export const bodyMat = (() => {
         }
         if (vHead.w < -0.5) { // Haar: Strähnen und Glanzband, Locken, Strickrippen
           vec3 h = vHead.xyz; float a = atan(h.x, h.z);
-          if (vHead.w > -1.5) diffuseColor.rgb *= 0.86 + 0.13 * sin(a * 46.0 + h.y * 60.0 + 2.0 * sin(h.y * 40.0 + a * 5.0)) + 0.1 * sin(a * 19.0 - h.y * 25.0) + 0.3 * exp(-pow((h.y - 0.075) / 0.018, 2.0));
+          if (vHead.w > -1.5) { // Büschel und feine Strähnen mit Relief, Glanz bricht an den Strähnen
+            float near = 1.0 - smoothstep(4.0, 14.0, length(vViewPosition)), s0 = strands(h);
+            clothH = 0.006 * near * vec2(strands(h + hdx) - s0, strands(h + hdy) - s0);
+            diffuseColor.rgb *= 0.55 + 0.75 * s0 + 0.34 * s0 * exp(-pow((h.y - 0.07 - 0.02 * s0) / 0.02, 2.0));
+          }
           else if (vHead.w > -2.5) diffuseColor.rgb *= 0.85 + 0.3 * sin(h.x * 190.0 + 2.0 * sin(h.y * 130.0)) * sin(h.y * 170.0 + 2.0 * sin(h.z * 150.0)) * sin(h.z * 180.0 + 1.0);
           else diffuseColor.rgb *= h.y < 0.07 ? 0.82 + 0.1 * sin(a * 60.0) : 0.95 + 0.1 * sin(a * 44.0);
         }
@@ -545,6 +562,6 @@ export const bodyMat = (() => {
           normal = normalize(abs(det) * normal - sign(det) * (clothH.x * r1 + clothH.y * r2));
         }`);
   };
-  m.customProgramCacheKey = () => 'human-body-5';
+  m.customProgramCacheKey = () => 'human-body-6';
   return m;
 })();

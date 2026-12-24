@@ -16,7 +16,7 @@ from autos import TAU, export, make, scene  # noqa: E402
 import fassaden as F  # noqa: E402
 from bauwerk import DARK, G, GOLD, IRON, L, STEEL, WHITE, ZINC, Bau, Loch, Wand, lit, schrift  # noqa: E402
 import bruecken  # noqa: E402
-from karosserie import Teile  # noqa: E402
+from karosserie import Teile, clamp  # noqa: E402
 from gehweg import show_scooter  # noqa: E402
 import gefaengnis  # noqa: E402
 import verkehrsbau  # noqa: E402
@@ -749,28 +749,86 @@ def hotel():
     return b.t.skins
 
 
+SAMT, SAMTHELL, CREME = 0x4a1424, 0x6a2236, 'licht#f3dfb8'
+STEINE = (0x9adcf0, 0x2fa36a, 0xc8283c, 0x2f55c8, 0xe8f6fc)
+
+
+def _ring(b, P, u, y, o, col, r=0.022):
+    """Ring auf einem Kissen: Reif und gefasster Stein."""
+    x, yy, z = P(u, y, o)
+    b.on(GOLD).tube([(x + r * math.cos(k / 8 * TAU), yy + r + r * math.sin(k / 8 * TAU), z) for k in range(9)], 0.005, seg=4, caps=False)
+    b.on(col).ellipsoid((x, yy + 2.3 * r, z), (0.012, 0.011, 0.012), 6, 4)
+
+
+def _kissen(b, v, u, y, o, w, d, col):
+    """Schräges Samtkissen mit Goldkante; liefert die Höhe an der Stelle t (0 vorn, 1 hinten)."""
+    P, s = v.P, v.on(col)
+    s.face([P(u - w / 2, y + 0.03, o), P(u + w / 2, y + 0.03, o), P(u + w / 2, y + 0.11, o - d), P(u - w / 2, y + 0.11, o - d)], v.V(0, 1, 0.3))
+    s.face([P(u - w / 2, y, o), P(u + w / 2, y, o), P(u + w / 2, y + 0.03, o), P(u - w / 2, y + 0.03, o)], v.V(0, 0, 1))
+    for e in (-1, 1):
+        s.face([P(u + e * w / 2, y, o), P(u + e * w / 2, y + 0.03, o), P(u + e * w / 2, y + 0.11, o - d), P(u + e * w / 2, y, o - d)], v.V(e, 0, 0))
+    v.bar(GOLD, u - w / 2, u + w / 2, y + 0.024, y + 0.034, o, o + 0.006, ends=False)
+    return lambda t: y + 0.03 + 0.08 * t
+
+
+def _bueste(b, v, u, y, o, h, stoff, kette, stein):
+    """Halsbüste mit Kollier: Kette liegt auf der Brust, Anhänger mit Stein."""
+    x, yy, z = v.P(u, y, o)
+    k = h / 0.6
+    b.dreh(stoff, x, z, [(0.1 * k, yy), (0.1 * k, yy + 0.02), (0.04 * k, yy + 0.06 * k), (0.06 * k, yy + 0.14 * k), (0.15 * k, yy + 0.28 * k), (0.165 * k, yy + 0.36 * k), (0.12 * k, yy + 0.43 * k), (0.055 * k, yy + 0.48 * k), (0.05 * k, yy + 0.6 * k)], 12)
+    for r, tief, dick in ((1.0, 0.13, 0.008), (0.8, 0.07, 0.006))[:1 + kette]:
+        pts = []
+        for q in range(9):
+            g = (q / 8 - 0.5) * 2.5
+            yk = 0.455 - tief * math.cos(g * 0.62) ** 2 * 1.35 * r
+            rad = (0.06 + clamp((0.47 - yk) / 0.13) * 0.105) * k + 0.008
+            pts.append((x + rad * math.sin(g), yy + yk * k, z + rad * math.cos(g)))
+        b.on(GOLD).tube(pts, dick * k, seg=4, caps=False)
+        m = pts[4]
+        b.on(stein).ellipsoid((m[0], m[1] - 0.022 * k, m[2] + 0.004), (0.017 * k, 0.022 * k, 0.012 * k), 8, 5)
+        for q in (2, 3, 5, 6):
+            b.on(0xe8f6fc).ellipsoid(pts[q], (0.01 * k, 0.012 * k, 0.01 * k), 6, 4)
+
+
+def _uhr(b, v, u, y, o, col):
+    """Armbanduhr um ein stehendes Röllchen."""
+    x, yy, z = v.P(u, y, o)
+    pts = [(x, yy + 0.055 + 0.045 * math.sin(k / 10 * TAU), z + 0.035 * math.cos(k / 10 * TAU)) for k in range(11)]
+    b.on(col).tube(pts, 0.012, seg=4, caps=False)
+    ring = [(0.03 * math.cos(k / 12 * TAU), 0.03 * math.sin(k / 12 * TAU)) for k in range(12)]
+    b.on(GOLD).face([(x + p * 1.15, yy + 0.055 + q * 1.15, z + 0.049) for p, q in ring], (0, 0, 1))
+    b.on(0xf4f1e6).face([(x + p * 0.9, yy + 0.055 + q * 0.9, z + 0.051) for p, q in ring], (0, 0, 1))
+    b.on(DARK).face([(x - 0.003, yy + 0.05, z + 0.053), (x + 0.003, yy + 0.05, z + 0.053), (x + 0.003, yy + 0.077, z + 0.053), (x - 0.003, yy + 0.077, z + 0.053)], (0, 0, 1))
+    b.on(DARK).face([(x, yy + 0.052, z + 0.053), (x + 0.02, yy + 0.058, z + 0.053), (x, yy + 0.058, z + 0.053)], (0, 0, 1))
+
+
 def juwelier():
     b = Bau()
     on = b.on
     W, D, H = 12, 8, 6
-    marmor, hell = 0x24262c, lit('stein', 0xeeeae0)
+    marmor, fuge, hell, glatt = 0x1d3a34, 0x10211e, lit('stein', 0xeeeae0), 0xe9e3d4
     w = b.haus(W, D)
+    fenster, tuer = Loch(3.0, 0.85, 4.5, 2.35, 'leer'), Loch(9.0, 0.05, 1.7, 2.9, 'glastuer', rahmen=GOLD)
+    vitrinen = [Loch(6.75, 1.15, 0.9, 1.55, 'leer'), Loch(11.05, 1.15, 0.9, 1.55, 'leer')]
     for i, v in enumerate(w):
         if i == 0:
-            loch = [Loch(3.0, 1.0, 4.4, 2.1, cols=1, rahmen=GOLD, b=0.06), Loch(9.0, 0.05, 1.7, 2.9, 'glastuer', rahmen=GOLD), Loch(1.0, 4.3, 0.8, 1.2, cols=1, rahmen=GOLD), Loch(11.0, 4.3, 0.8, 1.2, cols=1, rahmen=GOLD)]
-            v.flaeche(marmor, 0, 3.55, loch[:2], t=0.3, laibung=0x3a3c44)
-            v.flaeche(hell, 3.55, H, loch[2:], t=0.2)
+            v.flaeche(fuge, 0, 3.55, [fenster], t=0.75, u1=5.7, laibung=0x2a1a1e)
+            v.flaeche(fuge, 0, 3.55, [vitrinen[0]], t=0.42, u0=5.7, u1=7.6, laibung=0x2a1a1e)
+            v.flaeche(fuge, 0, 3.55, [tuer], t=0.3, u0=7.6, u1=10.3, laibung=0x3a3c44)
+            v.flaeche(fuge, 0, 3.55, [vitrinen[1]], t=0.42, u0=10.3, laibung=0x2a1a1e)
+            v.flaeche(hell, 3.55, H, [Loch(u, 4.3, 0.8, 1.2, cols=1, rahmen=GOLD, fasche=(glatt, 0.1, 0.05)) for u in (1.15, 10.85)], t=0.2)
         else:
             us = (2.0, 4.0, 6.0) if i in (1, 3) else (2.4, 6.0, 9.6)
             v.flaeche(hell, 0, H, [Loch(u, y, 0.9, h, cols=1, rows=(0.5,), rahmen=DARK, fasche=(0xd8d2c2, 0.1, 0.05)) for y, h in ((1.2, 1.7), (3.95, 1.3)) for u in us], t=0.2)
-        for u in ([0.3, 2.4, 9.6, 11.7] if i == 0 else [0.3, v.L - 0.3]):  # Art-déco-Pfeiler, gestuft
-            y0 = 3.75 if i == 0 else 0.4
-            if i == 0 and u in (2.4, 9.6):
-                continue
-            for br, d in ((0.3, 0.1), (0.18, 0.2), (0.08, 0.28)):
-                v.bar(hell, u - br, u + br, y0, H + 0.5 - (0.3 - br), 0, d, bottom=False)
-            v.bar(GOLD, u - 0.05, u + 0.05, H - 0.9, H + 0.55, 0.28, 0.32)
-    b.rund(0x3a3a42, W, D, [(0, 0.45), (0.08, 0.42), (0.08, 0)])
+        for s in (0, 1):  # Eckpfeiler, dreifach gestuft, um die Ecke geschlossen
+            for br, d in ((0.5, 0.06), (0.38, 0.12), (0.26, 0.18)):
+                a, c = (-d, br) if s == 0 else (v.L - br, v.L + d)
+                v.bar(glatt, a, c, 0.4, H + 0.35 + (0.06 - d), 0, d, bottom=False)
+            u = 0.04 if s == 0 else v.L - 0.04
+            v.bar(GOLD, u - 0.04, u + 0.04, H - 1.1, H + 0.3, 0.18, 0.21)
+            for q in range(3):
+                v.bar(GOLD, u - 0.12, u + 0.12, H - 1.2 - q * 0.12, H - 1.14 - q * 0.12, 0.18, 0.2)
+    b.rund(0x2b2e33, W, D, [(0, 0.45), (0.08, 0.42), (0.08, 0)])
     b.rund(GOLD, W, D, [(0, 3.72), (0.12, 3.7), (0.12, 3.62), (0, 3.6)])
     b.flachdach(W, D, H + 0.35, 0.55, kante=GOLD, wand=hell)
     for v2 in w:
@@ -784,21 +842,90 @@ def juwelier():
     for q, (p, col) in enumerate((([top[0], top[1], (c - 0.2, y + 0.12)], 0x9adcf0), ([top[1], top[2], (c + 0.2, y + 0.12), (c - 0.2, y + 0.12)], 0xd8f4fc), ([top[2], top[3], (c + 0.2, y + 0.12)], 0x9adcf0),
                                   ([top[0], (c - 0.2, y + 0.12), (c, y - 0.4)], 0x6cc0dc), ([(c - 0.2, y + 0.12), (c + 0.2, y + 0.12), (c, y - 0.4)], 0xb4e8f6), ([(c + 0.2, y + 0.12), top[3], (c, y - 0.4)], 0x5aaac8))):
         v.poly(col, p, 0.22)
-    # Schaufenster: Vitrinenbühne, Büsten, Gitter
-    v.bar(0x5a1c2a, 0.85, 5.15, 1.0, 1.32, -0.28, -0.12)
+    # Marmorplatten mit Fugen, jede leicht anders im Ton; Goldleisten dazwischen
+    toene = (0x1d3a34, 0x21413a, 0x1a352f, 0x24463e)
+    for q, (u0, u1, y0, y1) in enumerate([(0.55, 5.6, 0.47, 0.72), (0.55, 5.6, 3.33, 3.55)]
+                                         + [(a, c, y, z) for a, c in ((5.72, 6.2), (7.3, 7.72), (10.28, 10.5), (11.6, 11.72)) for y, z in ((0.47, 1.45), (1.48, 2.46), (2.49, 3.55))]
+                                         + [(a, c, y, z) for a, c in ((6.23, 7.27), (10.53, 11.57)) for y, z in ((0.47, 1.02), (2.83, 3.55))]):
+        v.bar(toene[q * 7 % 4], u0, u1, y0, y1, 0, 0.03)
+    for u in (5.66, 0.6):
+        v.bar(GOLD, u - 0.025, u + 0.025, 0.47, 3.55, 0, 0.05, top=False, bottom=False)
+
+    def rahmen(h, br, d):
+        for a, c, y, z in ((h.u0 - br, h.u1 + br, h.y0 - br, h.y0), (h.u0 - br, h.u1 + br, h.y1, h.y1 + br), (h.u0 - br, h.u0, h.y0, h.y1), (h.u1, h.u1 + br, h.y0, h.y1)):
+            v.bar(GOLD, a, c, y, z, -0.04, d)
+    rahmen(fenster, 0.09, 0.08)
+    v.prof(glatt, [(0, 0.78), (0.2, 0.74), (0.2, 0.68), (0, 0.62)], 0.62, 5.38)
+    # Schaufenster: heller Rückwandbogen in Feldern, Samtstufen, Ware, Strahler
+    v.q(CREME, 0.75, 5.25, 0.85, 3.2, -0.75)
+    for q in range(6):
+        v.bar(SAMT, 0.75 + q * 0.9 - 0.05, 0.75 + q * 0.9 + 0.05, 0.85, 3.2, -0.75, -0.72, top=False, bottom=False)
+    v.bar(SAMT, 0.75, 5.25, 2.86, 3.2, -0.12, -0.08, top=False)
+    for q in range(15):  # Bogenkante der Schabracke
+        u = 0.9 + q * 0.3
+        v.poly(SAMT, [(u - 0.15, 2.87), (u + 0.15, 2.87), (u + 0.1, 2.79), (u, 2.76), (u - 0.1, 2.79)], -0.08)
+        v.bar(GOLD, u - 0.15, u + 0.15, 2.88, 2.895, -0.08, -0.07, ends=False)
+    for y, o in ((0.98, -0.18), (1.16, -0.38), (1.36, -0.56)):
+        v.bar(SAMT if o != -0.38 else SAMTHELL, 0.75, 5.25, 0.85, y, -0.75, o, ends=False, bottom=False)
+        v.bar(GOLD, 0.75, 5.25, y - 0.012, y + 0.002, o, o + 0.008, ends=False)
     for q in range(5):
-        x, _, zz = v.P(1.3 + q * 0.86, 0, -0.2)
-        b.dreh(0x1c1c20 if q % 2 else 0xe9e0d0, x, zz, [(0.09, 1.32), (0.05, 1.42), (0.13, 1.6), (0.14, 1.72), (0.05, 1.8), (0.045, 1.9)], 8)
-        on(GOLD).tube([(x - 0.1, 1.76, zz + 0.09), (x - 0.05, 1.62, zz + 0.13), (x + 0.05, 1.62, zz + 0.13), (x + 0.1, 1.76, zz + 0.09)], 0.013, seg=4)
-    for q in range(9):
-        u = 1.0 + q * 0.5
-        v.bar(GOLD, u - 0.012, u + 0.012, 1.0, 3.1, -0.05, -0.03, top=False, bottom=False)
-    v.bar(GOLD, 0.7, 5.3, 0.9, 1.0, 0, 0.1)
-    v.bar(GOLD, 0.7, 5.3, 3.1, 3.18, 0, 0.1)
+        _bueste(b, v, 1.2 + q * 0.9, 1.36, -0.655 + 0.02, 0.62 if q % 2 else 0.74, 0x17181c if q % 2 else 0xe9e0d0, q % 2, STEINE[q])
+    for q in range(4):
+        hoehe = _kissen(b, v, 1.65 + q * 0.9, 1.16, -0.41, 0.5, 0.13, 0xe9e0d0 if q % 2 else 0x17181c)
+        for k in range(4):
+            _ring(b, v.P, 1.47 + q * 0.9 + k * 0.12, hoehe(0.45), -0.41 - 0.06, STEINE[(q + k) % 5])
+    for q in range(7):
+        u = 1.05 + q * 0.65
+        if q % 2:
+            _kissen(b, v, u, 0.98, -0.21, 0.4, 0.14, 0xe9e0d0)
+            on(STEINE[q % 5]).ellipsoid(v.P(u, 1.07, -0.28), (0.035, 0.025, 0.03), 6, 4)
+            for e in (-1, 1):
+                on(STEINE[(q + 2) % 5]).ellipsoid(v.P(u + e * 0.12, 1.06, -0.28), (0.02, 0.016, 0.02), 6, 4)
+        else:
+            for k in range(3):
+                _uhr(b, v, u - 0.13 + k * 0.13, 0.98, -0.27, (0x5a3420, 0x17181c, STEEL)[(q // 2 + k) % 3])
+        v.q(0xf4f1e6, u + 0.24, u + 0.32, 0.985, 1.03, -0.17)  # Preisschild
+    for q in range(5):
+        x, y, z = v.P(1.2 + q * 0.9, 3.14, -0.3)
+        b.dreh(0x2b2e33, x, z, [(0.05, y - 0.12), (0.05, y + 0.05)], 8)
+        on(L).face([(x + 0.045 * math.cos(k / 8 * TAU), y - 0.125, z + 0.045 * math.sin(k / 8 * TAU)) for k in range(8)], (0, -1, 0))
+    for u in (2.25, 3.75):  # Sprossen, oben Fächer
+        v.bar(GOLD, u - 0.02, u + 0.02, 0.85, 3.2, -0.05, -0.02, top=False, bottom=False)
+    # Zwei Wandvitrinen: ein großes Kollier, eine Krone
+    for q, h in enumerate(vitrinen):
+        rahmen(h, 0.07, 0.07)
+        v.q(CREME, h.u0, h.u1, h.y0, h.y1, -0.42)
+        v.bar(SAMTHELL, h.u0, h.u1, h.y0, h.y0 + 0.22, -0.42, -0.08, ends=False, bottom=False)
+        v.bar(GOLD, h.u0, h.u1, h.y0 + 0.2, h.y0 + 0.222, -0.08, -0.07, ends=False)
+        v.bar(L, h.u0 + 0.05, h.u1 - 0.05, h.y1 - 0.05, h.y1 - 0.01, -0.3, -0.12)
+        if q == 0:
+            _bueste(b, v, h.u, h.y0 + 0.22, -0.25, 0.95, 0x17181c, 1, STEINE[1])
+        else:
+            x, y, z = v.P(h.u, h.y0 + 0.22, -0.25)
+            b.dreh(SAMT, x, z, [(0.2, y), (0.2, y + 0.04), (0.06, y + 0.08), (0.06, y + 0.5), (0.2, y + 0.56), (0.2, y + 0.6)], 12)
+            b.dreh(GOLD, x, z, [(0.15, y + 0.61), (0.16, y + 0.63), (0.155, y + 0.7)], 16, False)
+            for k in range(8):
+                g = k / 8 * TAU
+                p = lambda g, r, yy: (x + r * math.cos(g), y + yy, z + r * math.sin(g))
+                n = (math.cos(g), 0, math.sin(g))
+                for e in (1, -1):
+                    on(GOLD).face([p(g - 0.36, 0.156, 0.69), p(g + 0.36, 0.156, 0.69), p(g, 0.18, 0.86)], tuple(e * c for c in n))
+                on(0xe8f6fc).ellipsoid(p(g, 0.182, 0.875), (0.016, 0.016, 0.016), 6, 4)
+                on(STEINE[k % 4]).ellipsoid(p(g, 0.16, 0.665), (0.017, 0.02, 0.017), 6, 4)
+    # Tafel mit Goldrahmen; der Schriftzug ist ein Schild des Spiels (gespiegelte Häuser hätten sonst Spiegelschrift)
+    v.bar(marmor, 2.35, 9.65, 4.12, 5.3, 0, 0.06)
+    for a, c, y, z in ((2.35, 9.65, 4.12, 4.17), (2.35, 9.65, 5.25, 5.3), (2.35, 2.4, 4.17, 5.25), (9.6, 9.65, 4.17, 5.25)):
+        v.bar(GOLD, a, c, y, z, 0.06, 0.09)
+    for s in (-1, 1):
+        v.poly(GOLD, [(6 + s * 3.32 - 0.1, 4.71), (6 + s * 3.32, 4.56), (6 + s * 3.32 + 0.1, 4.71), (6 + s * 3.32, 4.86)], 0.08)
+    # Portal
     for s in (-1, 1):
         v.bar(0x14151a, 9.0 + s * 1.05 - 0.17, 9.0 + s * 1.05 + 0.17, 0, 3.2, 0, 0.2, bottom=False)
-        v.bar(GOLD, 9.0 + s * 1.05 - 0.03, 9.0 + s * 1.05 + 0.03, 0.2, 3.1, 0.2, 0.22)
+        for e in (-0.09, 0, 0.09):
+            v.bar(GOLD, 9.0 + s * 1.05 + e - 0.015, 9.0 + s * 1.05 + e + 0.015, 0.3, 1.9 if e else 3.1, 0.2, 0.215)
+        v.bar(GOLD, 9.0 + s * 1.05 - 0.12, 9.0 + s * 1.05 + 0.12, 2.04, 2.1, 0.2, 0.34)
         v.bar(L, 9.0 + s * 1.05 - 0.08, 9.0 + s * 1.05 + 0.08, 2.1, 2.5, 0.2, 0.3)
+        v.bar(GOLD, 9.0 + s * 1.05 - 0.12, 9.0 + s * 1.05 + 0.12, 2.5, 2.56, 0.2, 0.34)
     v.prof(0x1c1d22, [(0, 3.5), (0.85, 3.42), (0.85, 3.3), (0, 3.22)], 7.6, 10.4)
     v.bar(GOLD, 7.58, 10.42, 3.34, 3.4, 0, 0.88)
     b.klima(3, -1.5, H - 0.2)
@@ -1763,6 +1890,13 @@ def _kioskregal(on, rnd):
                     F.box(on(0xc9a78a), x - 0.035, x + 0.035, y + 0.05, y + 0.15, 0.055, 0.057)
 
 
+def kioskschrift():
+    """Schriftzug am Kiosk, eigenes Modell: Der Kiosk wird auf einer Straßenseite gespiegelt, Schrift darf das nicht."""
+    b = Bau()
+    schrift(b.on, 'licht#fbf3dc', 'TANKSTELLE', lambda u, y: (u, 3.52 + y, 3.306), (0, 0, 1), 0.36, 0.25)
+    return b.t.skins
+
+
 def tankkiosk():
     """Kiosk 8 × 6 × 4: Glasfront mit Auslage, umlaufende Blende, Kühltruhe, Gasflaschen; Tür bei x = 0."""
     b = Bau()
@@ -1790,7 +1924,6 @@ def tankkiosk():
         v.teil(r.skins, u, 0.78, o=-0.17)
     b.rund(orange, 8, 6, [(0, 4.04), (0.3, 4.04), (0.3, 3.38), (0, 3.34)])
     b.rund(0xf2f2f2, 8, 6, [(0.3, 4.02), (0.33, 4.01), (0.33, 3.97), (0.3, 3.96)])
-    schrift(on, 'licht#fbf3dc', 'TANKSTELLE', lambda u, y: (u, 3.52 + y, 3.306), (0, 0, 1), 0.36, 0.25)
     b.rund('licht', 8, 6, [(0.3, 3.45), (0.33, 3.44), (0.33, 3.4), (0.3, 3.39)])
     b.flachdach(8, 6, 3.95, attika=0.12)
     b.klima(-1.8, -0.8, 3.98, 1.5, 1.0, 0.8)
@@ -2306,7 +2439,7 @@ def _roller(b, x, z):
 MODELS = {
     'Kirche': kirche, 'Schule': schule, 'Kindergarten': kindergarten, 'Bibliothek': bibliothek, 'Cafe': cafe, 'Fitness': fitness, 'Makler': makler, 'Bankhaus': bank, 'Hotel': hotel, 'Juwelier': juwelier,
     'Feuerwache': feuerwache, 'Rettungswache': rettungswache, 'Polizeiwache': polizei, 'Polizeipraesidium': praesidium, 'Krankenhaus': krankenhaus,
-    'Bueroturm-A': bueroturm_a, 'Bueroturm-B': bueroturm_b, 'FBI-Podium': fbi, 'FBI-Turm': fbi_turm, 'Zellenblock': zellenblock, 'Tankkiosk': tankkiosk, 'Zapfdach': tankdach, **{f'Zapfsaeule-{n}': (lambda n=n: zapfsaeule(n)) for n in (1, 2, 3, 4)}, 'Tankstuetze': tankstuetze, 'Preistafel': preistafel, 'Luftstation': luftstation, 'Dachfahne': dachfahne, 'Wachturm': wachturm, 'Pfoertnerhaus': pfoertner,
+    'Bueroturm-A': bueroturm_a, 'Bueroturm-B': bueroturm_b, 'FBI-Podium': fbi, 'FBI-Turm': fbi_turm, 'Zellenblock': zellenblock, 'Tankkiosk': tankkiosk, 'Kioskschrift': kioskschrift, 'Zapfdach': tankdach, **{f'Zapfsaeule-{n}': (lambda n=n: zapfsaeule(n)) for n in (1, 2, 3, 4)}, 'Tankstuetze': tankstuetze, 'Preistafel': preistafel, 'Luftstation': luftstation, 'Dachfahne': dachfahne, 'Wachturm': wachturm, 'Pfoertnerhaus': pfoertner,
     'Gartenhaus-A': garten_a, 'Gartenhaus-B': garten_b, 'Gartenhaus-C': garten_c, 'Schuppen': schuppen,
     **{f'Immobilie-{n}': (lambda h=h, s=s: immo_haus(h, s)) for n, (h, s) in IMMO.items()},
     **{f'Stockwerk-{s}': (lambda s=s: immo_stock(s)) for s in sorted({s for _, s in IMMO.values()})},

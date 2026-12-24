@@ -301,7 +301,7 @@ export function addJewelry(data: ChunkData, cx: number, cz: number, size: number
   data.shops.push({ x: fx + side * 1.3, z: cz - 3.0, nx: side, nz: 0, kind: 'jewelry' });
   data.glows.push({ x: fx + side * 0.4, y: H + h + 1.2, z: cz, w: 0.5, h: 0.5, d: 0.5, color: 0xffe27a });
   });
-  data.labels.push({ x: fx + side * 0.07, y: H + 4.6, z: cz, ry: side > 0 ? Math.PI / 2 : -Math.PI / 2, w: 7, h: 1.2, text: 'JUWELIER', style: 'poster' });
+  data.labels.push({ x: fx + side * 0.09, y: H + 4.71, z: cz, ry: side > 0 ? Math.PI / 2 : -Math.PI / 2, w: 6.4, h: 1.04, text: 'JUWELIER', style: 'poster' }); // nicht im Modell: gespiegelte Häuser hätten Spiegelschrift
   P(c, cx - side * (size / 2 - 3), H, cz, 2.4, 0.05, size - 4, 0x6a6e74);
 }
 
@@ -417,6 +417,7 @@ export function addFuelStation(data: ChunkData, cx: number, cz: number, size: nu
   data.shops.push({ x: kx, z: kzz + kd / 2 + 1.2, nx: 0, nz: 1, kind: 'kiosk' });
   kioskFront(c, kx, kzz + kd / 2, kw, side);
   });
+  special(data, { model: 'Kioskschrift', x: kx, y: H, z: kzz, ry: 0, color: 0xf0e6d0 }, () => {}); // eigenes Modell, weil der Kiosk gespiegelt sein kann
   // Dach über den Zapfsäulen
   const roofY = H + 4.6, pz = cz + 3.5;
   for (const sx of [-1, 1]) for (const sz of [-1, 1]) { // Dachstützen; keine steht vor der Kiosktür (sonst versperrt sie den Zugang)
