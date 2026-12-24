@@ -32,8 +32,9 @@ describe('Strecke der Straßenbahn', () => {
   it('Masten stehen auf dem Gehweg, nicht im Haus und nicht im Baum', () => {
     expect(WIRE_Y).toBeGreaterThan(4.5);
     for (const c of trackColliders()) expect(tramDistance(c.x, c.z)).toBeGreaterThan(TRACK_HALF + 3);
+    const seen = new Map<string, ReturnType<typeof generateChunk>>(), chunk = (x: number, z: number) => { const k = `${x}/${z}`; let c = seen.get(k); if (!c) seen.set(k, c = generateChunk(x, z)); return c; }; // jedes Viertel nur einmal
     for (const s of TRAM_MASTS) {
-      const p = tramBeside(s, TRAM_MAST_SIDE), d = generateChunk(Math.floor(p.x / CHUNK_SIZE), Math.floor(p.z / CHUNK_SIZE));
+      const p = tramBeside(s, TRAM_MAST_SIDE), d = chunk(Math.floor(p.x / CHUNK_SIZE), Math.floor(p.z / CHUNK_SIZE));
       expect(d.buildings.some((b) => Math.abs(b.x - p.x) < b.w / 2 && Math.abs(b.z - p.z) < b.d / 2)).toBe(false);
       expect(d.trees.some((t) => Math.hypot(t.x - p.x, t.z - p.z) < 1.8)).toBe(false);
     }

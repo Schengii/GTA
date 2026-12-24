@@ -3,6 +3,7 @@
 ## [Unreleased]
 - Das Startmenü erscheint früher: Kampf, Ladenmenüs, Kartenpunkte und Schilderzeichner werden gleich nach dem Start nachgeladen (845 statt 895 kB beim Start).
 - Behoben: Streifenwagen am Tatort hielten mitten auf der Straße und sperrten Feuerwehr und Lkw aus. Sie rollen jetzt am rechten Rand aus.
+- Behoben: Lag ein Verletzter dicht an einer Hauswand, blieb der helfende Beamte vor ihm stehen, statt zu knien.
 - Neues Handy: Startseite mit neun Apps, Uhr, Wetter und Tagesziel. Taxi fährt zu jedem bekannten Ort, die Garage zeigt Zustand und Standort jedes eigenen Wagens, die Bank die letzten Buchungen. Kontakte und Dienste schreiben Nachrichten, die kurz eingeblendet werden (abschaltbar). Kamera mit Livebild und Filtervorschau, dazu Wettervorhersage, Musik auch zu Fuß, Statistik und vier Hintergründe. Die Spielfigur nimmt das Handy in die Hand, liest, telefoniert und fotografiert damit.
 - Das FBI arbeitet am Tatort mit Gerät aus Blender: Die Spurensicherung holt ihren Koffer aus dem Wagen, stellt nummerierte Tafeln auf, pinselt Spuren ein und tütet Beweise ein. Ein Kollege stellt einen Laserscanner auf und fotografiert mit Blitz. Einsatzleiter und Ermittler sperren von Hand ab, arbeiten mit Tablet und Telefon, zeigen die Dienstmarke und schreiben die Aussagen mit. Zum Schluss packen alle wieder ein.
 - Behoben: Beim Abbau einer Absperrung blieb ein Stück Flatterband in der Luft hängen.

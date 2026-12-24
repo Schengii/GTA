@@ -32,6 +32,12 @@ describe('Erste Hilfe der Polizei', () => {
     o.human.animate(0, 0.05); o.human.animate(0, 0.05);
     expect(o.human.group.children[0].position.y).toBeGreaterThan(-0.05);
   });
+  it('kniet auch, wenn eine Wand kurz vor dem Platz steht, statt davor zu warten', () => {
+    const aid = new FirstAid(), o = officer(8, 0), c = lying(0, 0), wall = (w: { x: number; z: number }, tx: number, tz: number, dt: number) => { const there = walk(w, tx, tz, dt); w.x = Math.max(w.x, 0.9); return there; };
+    let t = 0;
+    for (; t < 24 && !aid.active; t += 0.05) aid.drive(o, 0.05, wall, [c]);
+    expect(t).toBeLessThan(8);
+  });
   it('zwei Beamte helfen verschiedenen Verletzten; einem allein hilft nur einer', () => {
     const a = new FirstAid(), b = new FirstAid(), oa = officer(1, 0), ob = officer(2, 0), c = lying(0, 0), d = lying(6, 0);
     a.drive(oa, 0.05, walk, [c]);

@@ -13,6 +13,8 @@ export interface Casualty { x: number; z: number; human: Human; taken?: boolean;
 export const AID_REACH = 32, /** Lauftempo zum Verletzten (m/s). */ AID_SPEED = 3.6, PRESS_TIME = 11, CHECK_TIME = 3;
 /** Brust des Liegenden ab den Füßen, Abstand des Knienden zur Körpermitte, längste angerechnete Liegezeit. */
 const CHEST = 1.28, KNEEL = 0.46, HOLD_DOWN = 100;
+/** Liegt das Opfer an einer Wand, ist der Platz nicht ganz erreichbar: so nah (m) genügt, wenn der Helfer so lange (s) nicht mehr näher kommt. */
+const CLOSE = 1.2, STALL_TIME = 0.6;
 /** Wem schon jemand hilft (ein Helfer je Verletztem). */
 const helped = new WeakMap<Casualty, FirstAid>();
 /** Haben Sanitäter den Verletzten übernommen? */
@@ -22,7 +24,7 @@ const turnTo = (h: Human, want: number, step: number) => { const r = h.group.rot
 
 export class FirstAid {
   target: Casualty | null = null;
-  private k = 0; private t = 0; private here = false; private walkT = 0;
+  private k = 0; private t = 0; private here = false; private walkT = 0; private near = Infinity; private stall = 0;
   private spot = { x: 0, z: 0, face: 0 };
   /** Kniet gerade beim Verletzten. */
   get active() { return this.here && !!this.target; }
@@ -38,7 +40,7 @@ export class FirstAid {
     const r = best.human.group.rotation.y, hx = -Math.sin(r), hz = -Math.cos(r), cx = best.x + hx * CHEST, cz = best.z + hz * CHEST;
     const side = (o.x - cx) * hz - (o.z - cz) * hx > 0 ? 1 : -1; // die Seite, von der er kommt
     this.spot = { x: cx + hz * side * KNEEL, z: cz - hx * side * KNEEL, face: Math.atan2(-hz * side, hx * side) };
-    this.target = best; this.here = false; this.walkT = 0; this.t = 0;
+    this.target = best; this.here = false; this.walkT = 0; this.t = 0; this.near = Infinity; this.stall = 0;
     helped.set(best, this);
   }
 
@@ -55,8 +57,10 @@ export class FirstAid {
     h.crouch(0);
     if (!this.here) {
       this.walkT += dt;
-      if (!walk(o, s.x, s.z, dt) && this.walkT < 25) return true;
-      if (Math.hypot(s.x - o.x, s.z - o.z) > 1.2) { this.release(); return false; } // kommt nicht heran
+      const there = walk(o, s.x, s.z, dt), d = Math.hypot(s.x - o.x, s.z - o.z);
+      if (d < this.near - 0.03) { this.near = d; this.stall = 0; } else this.stall += dt;
+      if (!there && this.walkT < 25 && !(d < CLOSE && this.stall > STALL_TIME)) return true;
+      if (d > CLOSE) { this.release(); return false; } // kommt nicht heran
       this.here = true;
     }
     o.x += (s.x - o.x) * Math.min(1, dt * 5); o.z += (s.z - o.z) * Math.min(1, dt * 5);
