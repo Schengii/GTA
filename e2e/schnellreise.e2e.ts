@@ -23,11 +23,11 @@ test('Schnellreise: alle Ziele sind frei begehbar', async ({ page }) => {
     return out;
   });
   console.log('Schnellreise', JSON.stringify(r));
-  expect(r.length).toBeGreaterThanOrEqual(18);
-  const doors = ['Krankenhaus', 'Polizeiwache', 'Waffenladen', 'Autohaus', 'Werkstatt', 'Bank', 'Zuhause (Garage)'];
+  expect(r.length).toBeGreaterThanOrEqual(40);
+  const doors = ['Hauptbahnhof', 'Flughafen', 'Stadtflughafen', 'Krankenhaus', 'Polizeiwache', 'Feuerwache', 'Rettungswache', 'FBI-Hauptquartier', 'Gefängnis', 'Waffenladen', 'Autohaus', 'Werkstatt', 'Bank', 'Juwelier', 'Makler', 'Hotel', 'Café', 'Fitnessstudio', 'Bibliothek', 'Kirche', 'Zuhause (Garage)'];
   for (const s of r) {
     if (doors.includes(s.name)) expect(s.hint, `${s.name}: Hinweis zum Betreten`).toBe(true);
     expect(s.push, s.name).toBeLessThan(0.8); // nicht aus einem Hindernis herausgeschoben
-    expect(s.y, s.name).toBeGreaterThan(-0.5);
+    expect(s.y, s.name).toBeGreaterThan(-1.5); // Strand: Sand kurz vor der Wasserlinie
   }
 });
