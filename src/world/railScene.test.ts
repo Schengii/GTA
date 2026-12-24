@@ -155,7 +155,7 @@ describe('Bahnsteig', () => {
 });
 
 describe('Signale', () => {
-  const list = railSignals(), train = (o: Partial<SignalTrain>): SignalTrain => ({ track: 0, dir: 1, front: 0, stopAt: -1, dwell: 0, target: 3, ...o });
+  const list = railSignals(), train = (front: number, o: Partial<SignalTrain> = {}): SignalTrain => ({ track: 0, dir: 1, front, rear: front - 45.2, stopAt: -1, dwell: 0, ...o });
   it('stehen rechts vom Gleis und nie auf einer Straße', () => {
     expect(list.length).toBeGreaterThan(15);
     for (const s of list) {
@@ -164,18 +164,27 @@ describe('Signale', () => {
       expect(s.x - k * CELL, `x=${s.x}`).toBeGreaterThan(0.3); expect(s.x - k * CELL, `x=${s.x}`).toBeLessThan(BLOCK - 0.3);
     }
   });
-  it('Grundstellung ist Halt; Einfahrt zeigt „Halt erwarten“, hinter dem Zug wieder Halt', () => {
+  it('Grundstellung ist Fahrt; Rot, solange ein Zug oder ein Hindernis im Abschnitt ist', () => {
     const s = list.find((q) => q.kind === 'entry' && q.dir === 1 && q.station === 3)!;
-    expect(signalAspect(s, [])).toBe('halt');
-    expect(signalAspect(s, [train({ front: s.x - 100 })])).toBe('erwarten');
-    expect(signalAspect(s, [train({ front: s.x - 900 })])).toBe('halt');
-    expect(signalAspect(s, [train({ front: s.x + 5 })])).toBe('halt');
-    expect(signalAspect(s, [train({ front: s.x - 100, dir: -1 })])).toBe('halt');
+    expect(signalAspect(s, [])).toBe('fahrt');
+    expect(signalAspect(s, [train(s.x - 100)])).toBe('fahrt');
+    expect(signalAspect(s, [train(s.x + 5)])).toBe('halt');
+    expect(signalAspect(s, [train(s.end + 60)])).toBe('fahrt'); // Zugschluss hat den Abschnitt verlassen
+    expect(signalAspect(s, [], [{ track: 0, x: s.x + 20 }])).toBe('halt');
+    expect(signalAspect(s, [], [{ track: 1, x: s.x + 20 }])).toBe('fahrt');
+    expect(signalAspect(s, [], [{ track: 0, x: s.x - 20 }])).toBe('fahrt');
   });
   it('Ausfahrt wird erst kurz vor der Abfahrt frei', () => {
     const s = list.find((q) => q.kind === 'exit' && q.dir === 1 && q.station === 3)!;
-    expect(signalAspect(s, [train({ stopAt: 3, dwell: 20, front: s.x - 1 })])).toBe('halt');
-    expect(signalAspect(s, [train({ stopAt: 3, dwell: 2, front: s.x - 1 })])).toBe('fahrt');
-    expect(signalAspect(s, [train({ front: s.x - 200, target: 3 })])).toBe('halt');
+    expect(signalAspect(s, [train(s.x - 1, { stopAt: 3, dwell: 20 })])).toBe('halt');
+    expect(signalAspect(s, [train(s.x - 1, { stopAt: 3, dwell: 2 })])).toBe('fahrt');
+    expect(signalAspect(s, [train(s.x - 1, { stopAt: 3, dwell: 2 })], [{ track: 0, x: s.x + 10 }])).toBe('halt');
+  });
+  it('die Abschnitte schließen lückenlos aneinander', () => {
+    for (const s of list) {
+      expect((s.end - s.x) * s.dir, `${s.kind} ${s.station}`).toBeGreaterThan(10);
+      const next = list.filter((o) => o.track === s.track && o.dir === s.dir && (o.x - s.x) * s.dir > 1).sort((a, b) => (a.x - b.x) * s.dir)[0];
+      if (next) expect(s.end).toBe(next.x);
+    }
   });
 });

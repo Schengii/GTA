@@ -11,6 +11,8 @@ export const OBSTACLE_BRAKE = 1.0, CREEP_AFTER = 25, CREEP_SPEED = 1.4;
 export const MOVING_SPEED = 3, MOVING_NEAR = 45;
 /** Wartezeit (s) vor einem stehenden Fahrzeug, nach der es von den Gleisen geräumt wird (der Zug schiebt nichts weg und fährt unter 3 m Abstand nicht mehr an). */
 export const CLEAR_AFTER = 40;
+/** Wracks räumt zuerst der Abschleppdienst; erst nach dieser Zeit (s) verschwinden sie von selbst vom Gleis. */
+export const CLEAR_WRECK_AFTER = 150;
 
 export interface Blocker {
   x: number; z: number;

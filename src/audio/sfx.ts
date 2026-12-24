@@ -156,6 +156,8 @@ export class Sfx {
     if (open) { this.noise(0.12, 0.25, 900, 'bandpass'); setTimeout(() => this.noise(0.09, 0.18, 1400, 'bandpass'), 110); }
     else { this.noise(0.14, 0.55, 260, 'lowpass'); setTimeout(() => this.noise(0.05, 0.25, 1800, 'highpass'), 20); }
   }
+  /** Kamera: Verschluss und Blitz. */
+  shutter() { this.noise(0.03, 0.5, 3800, 'highpass'); setTimeout(() => this.noise(0.05, 0.3, 2200, 'bandpass'), 60); }
   /** Zapfsäule: Klacken des Zapfhahns, dann gluckerndes Rauschen. */
   pump() {
     this.noise(0.04, 0.45, 3000, 'highpass');

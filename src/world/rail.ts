@@ -94,8 +94,21 @@ export const TRACK_ZS = [RAIL_Z, RAIL_Z + RAIL2_DZ] as const;
 export const RING_TRACK = 1;
 export const RAIL_SPAN = (TRACK_ZS.length - 1) * RAIL2_DZ;
 export const RAIL_Z_LAST = RAIL_Z + RAIL_SPAN;
-/** Bahnsteigmitte (südlicher Bahnsteig), an der man aussteigt. */
-export const platformZ = (_track = 0) => RAIL_Z + RAIL2_DZ / 2;
+/** Seite (z) des Bahnsteigs, an der die S1 ihre Türen öffnet: Hauptbahnhof am Mittelbahnsteig (Umstieg zur Ringbahn), sonst am Bahnhofsgebäude im Norden. */
+export const boardSide = (station: number): 1 | -1 => (station === HUB ? 1 : -1);
+/** Bahnsteigmitte an Bahnhof `station` (Index in STATIONS), an der man ein- und aussteigt. */
+export const platformZ = (station = HUB) => RAIL_Z + (boardSide(station) * RAIL2_DZ) / 2;
+/** So viele Sekunden vor dem Zug beginnt ein Bahnübergang zu schließen: 2 s Blinklicht, knapp 3 s Schranke, danach mindestens 3 s freies Gleis. */
+export const CLOSE_LEAD = 9;
+/** Sekunden bis zur Zugspitze an einem Punkt `d` m voraus bei Tempo `v` und Beschleunigung `a` (Grenze `top`). */
+export function arrivalTime(d: number, v: number, a: number, top: number): number {
+  if (d <= 0) return 0;
+  if (a > 0.1 && v < top) {
+    const tTop = (top - v) / a, dTop = v * tTop + (a * tTop * tTop) / 2;
+    return d < dTop ? (Math.sqrt(v * v + 2 * a * d) - v) / a : tTop + (d - dTop) / top;
+  }
+  return v > 0.05 ? d / v : Infinity;
+}
 /** Seitenlage (z) und Neigung eines Wagens: es gibt nur noch ein Gleis, also immer gerade. */
 export function laneAt(_track: number, _x: number, _dir: 1 | -1 = 1): { z: number; slope: number } {
   return { z: RAIL_Z, slope: 0 };
@@ -286,7 +299,7 @@ export function clearInside(data: ChunkData, inside: (x: number, z: number) => b
   data.colliders = data.colliders.filter((o) => !inside(o.x, o.z));
   data.labels = data.labels.filter((o) => !inside(o.x, o.z));
   if (data.seats) data.seats = data.seats.filter((o) => !inside(o.x, o.z));
-  if (data.stalls) data.stalls = data.stalls.filter((o) => !inside(o.x, o.z));
+  for (const k of ['stalls', 'pumps', 'lit'] as const) if (data[k]) (data[k] as { x: number; z: number }[]) = data[k]!.filter((o: { x: number; z: number }) => !inside(o.x, o.z)); // Händler, Tanken und Lichtflecken gehen mit
 }
 
 
@@ -433,7 +446,7 @@ export function carveRail(data: ChunkData, cx: number, cz: number) {
       const ts = crossingTracks(i);
       if (ts.length) for (const s of [-1, 1]) for (const l of [-1, 1]) { // Schrankenantrieb und Andreaskreuz-Mast, je Seite beider Fahrspuren (trains/crossing.ts)
         const px = gapX(i) + l * GATE_X, pz = (s < 0 ? ts[0] : ts[ts.length - 1]) + s * GATE_DZ;
-        data.colliders.push({ x: px, z: pz, r: 0.3, h: 1.2 }, { x: px, z: pz + l * 0.75, r: 0.12, h: 3.3 });
+        data.colliders.push({ x: px, z: pz, r: 0.3, h: 1.2 }, { x: px, z: pz + s * 0.75, r: 0.12, h: 3.3 });
       }
       if (i === RAIL_I0 || i === RAIL_I1) data.glows.push({ x: bx + (i === RAIL_I0 ? 1.75 : BLOCK - 1.75), y: H + 1.5, z: zc, w: 0.24, h: 0.24, d: 0.24, color: 0xff3a24 }); // Warnlicht am Prellbock
       if (i === hubI) data.glows.push({ x: bx + 1.75, y: H + 1.5, z: zc + RAIL2_DZ, w: 0.24, h: 0.24, d: 0.24, color: 0xff3a24 }); // Gleis 2 endet im Hauptbahnhof

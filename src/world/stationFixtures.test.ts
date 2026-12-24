@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
-import { departDir, etaText, etaTo, type BoardTrain } from './stationFixtures';
+import { BOARD_DX, CLOCK_DX, SIGN_DX, SIGN_W, TRACK_DX, departDir, etaText, etaTo, type BoardTrain } from './stationFixtures';
+import { HUB, STATIONS, platformItems, stationX } from './rail';
 
 const xs = [-840, -40, 840]; // Westend, Hauptbahnhof, Ostbahnhof
 const base: BoardTrain = { x: 0, dir: 1, speed: 20, target: 2, stopAt: -1, dwell: 0 };
@@ -29,5 +30,19 @@ describe('Abfahrtstafel', () => {
     expect(etaText({ sec: 200, phase: 'later', dir: 1 })).toBe('3 Min');
     expect(etaText({ sec: 12.3, phase: 'halt', dir: 1 })).toBe('Halt 13 s');
     expect(etaText({ sec: 1, phase: 'halt', dir: 1 })).toBe('Abfahrt');
+  });
+});
+
+describe('Schilder am Bahnsteig', () => {
+  it('Tafeln, Stationsschilder, Uhr, Gleisschilder und Dachstützen überschneiden sich nicht', () => {
+    const things = [
+      ...BOARD_DX.map((dx) => ({ name: 'Tafel', a: dx - 0.12, b: dx + 0.12 })),
+      ...SIGN_DX.map((dx) => ({ name: 'Schild', a: dx - SIGN_W / 2, b: dx + SIGN_W / 2 })),
+      ...TRACK_DX.map((dx) => ({ name: 'Gleisschild', a: dx - 0.05, b: dx + 0.05 })),
+      { name: 'Uhr', a: CLOCK_DX - 0.12, b: CLOCK_DX + 0.12 },
+      ...platformItems(STATIONS[HUB].i).filter((i) => i.kind === 'column' && i.s > 0).map((i) => ({ name: 'Stütze', a: i.x - stationX(STATIONS[HUB]) - 0.22, b: i.x - stationX(STATIONS[HUB]) + 0.22 })),
+    ].sort((p, q) => p.a - q.a);
+    expect(things.length).toBe(13);
+    for (let k = 1; k < things.length; k++) expect(things[k].a - things[k - 1].b, `${things[k - 1].name}/${things[k].name} bei ${things[k].a}`).toBeGreaterThan(0.4);
   });
 });

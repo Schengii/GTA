@@ -96,16 +96,16 @@ export class CrossingGate {
     for (const s of [-1, 1]) for (const l of [-1, 1]) { // beide Seiten des Gleises, beide Fahrspuren (l = Straßenhälfte); Einfahrt: s === l
       const side = new THREE.Group();
       side.position.set(gapX(k) + l * GATE_X, RAIL_H, (s < 0 ? ts[0] : ts[ts.length - 1]) + s * GATE_DZ);
-      side.rotation.y = l < 0 ? Math.PI : 0; // der Baum zeigt zur Straßenmitte; Vorderseite beim Einfahrt-Baum zum ankommenden Verkehr
+      side.rotation.y = s < 0 ? Math.PI : 0; // Andreaskreuz und Lichtzeichen blicken auf beiden Straßenseiten vom Gleis weg, zu den Wartenden
       const arm = new THREE.Group(), boom = new THREE.Mesh(g.arm, mat), led = new THREE.Mesh(g.led, off);
       boom.castShadow = true;
       side.updateMatrix(); at.copy(side.matrix);
       posts.push(g.post.clone().applyMatrix4(at)); lampsA.push(g.lamp[0].clone().applyMatrix4(at)); lampsB.push(g.lamp[1].clone().applyMatrix4(at));
-      arm.position.set(0, PIVOT_Y, -0.36); arm.rotation.y = Math.PI; // der Baum zeigt zur Straßenmitte (lokal -x)
+      arm.position.set(0, PIVOT_Y, -0.36); arm.rotation.y = s === l ? Math.PI : 0; // der Baum zeigt zur Straßenmitte (Einfahrt: lokal -x)
       const tilt = new THREE.Group(); tilt.add(boom, led); arm.add(tilt);
       side.add(arm);
       this.arms.push(tilt); this.leds.push(led); this.exit.push(s !== l);
-      const pz = side.position.z + (l < 0 ? 0.36 : -0.36), cols: Collider[] = [];
+      const pz = side.position.z - s * 0.36, cols: Collider[] = [];
       for (let t = 0.5; t < GATE_LEN; t += 0.55) cols.push({ x: side.position.x - l * t, z: pz, r: -1e3, h: 1.4 });
       this.extra.push(...cols); this.hit.push({ cols });
       this.group.add(side);

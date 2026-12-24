@@ -2,11 +2,11 @@ import * as THREE from 'three';
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 import { KIND, Mesher } from '../render/mesher';
 import { formatClock } from '../render/daynight';
-import { HUB, RAIL_H, RING_TRACK, ROOF_Y, SERVICES, STATIONS, nextOnService, platformAxis, stationX } from './rail';
+import { HUB, RAIL_H, RING_TRACK, ROOF_Y, SERVICES, STATIONS, platformAxis, stationX } from './rail';
 import { railMaterial } from './railScene';
 import { modelKit } from './modelKit';
 import { carModel } from '../vehicles/carData';
-import { railSignals, signalAspect, type Aspect, type RailSignal, type SignalTrain } from './railSignals';
+import { railSignals, type Aspect, type RailSignal } from './railSignals';
 
 /**
  * Bahnhofsausstattung (nachgeladen): Anzeigetafeln auf jedem Bahnsteig mit berechneten Abfahrten in beide Richtungen, Stationsschilder,
@@ -70,14 +70,15 @@ export function followUp(e: Eta, i: number, xs: readonly number[]): { depart: 1 
 
 /** Bahnsteigseiten mit Tafel; in Gleisnähe versetzt, damit die Stützen sie nicht verdecken. */
 const SIDES = [-1, 1] as const;
-const BOARD_DX = [-13.6, 7.4], BOARD_W = 2.9, BOARD_H = 1.0, BOARD_PX = [1024, 352] as const;
-const SIGN_DX = [-12.5, 0.4, 14], CLOCK_DX = 2.6;
+export const BOARD_DX = [-13.6, 7.4], BOARD_W = 2.9, BOARD_H = 1.0, BOARD_PX = [1024, 352] as const;
+/** Stationsschilder längs (Breite `SIGN_W`): zwischen den Dachstützen (alle 9 m), frei von Tafel, Uhr und Gleisschildern (Test in `stationFixtures.test.ts`). */
+export const SIGN_DX = [-11.3, -4.5, 12.6], SIGN_W = 3.08, CLOCK_DX = 2.6, TRACK_DX = [-16.2, 16.2];
 /** Sichtweite der Tafeln und Schilder (m). */
 const REACH = 230;
 
 interface Board { tex: THREE.CanvasTexture; ctx: CanvasRenderingContext2D; station: number; sx: number; last: string; meshes: THREE.Mesh[] }
-/** Zustand des Ringzugs am Hauptbahnhof (Gleis 2): steht er dort, wie lange noch, wann kommt er sonst, und seine Lage auf der Bodenstrecke (für die Signale). */
-export interface RingInfo { atHub: boolean; ready: boolean; sec: number; ground?: SignalTrain | null }
+/** Zustand des Ringzugs am Hauptbahnhof (Gleis 2): steht er dort, wie lange noch, wann kommt er sonst. */
+export interface RingInfo { atHub: boolean; ready: boolean; sec: number }
 /** Zeile der Anzeigetafel. */
 interface Row { gleis: number; code: string; color: string; dest: string; via: string; text: string; soon: boolean }
 
@@ -92,14 +93,14 @@ function planes(list: readonly { x: number; y: number; z: number; w: number; h: 
   parts.forEach((p) => p.dispose());
   return g;
 }
-const COLORS: Record<Aspect, [number, number, number]> = { halt: [0xff2410, 0x06210c, 0x2a2004], fahrt: [0x2c0704, 0x22ff5a, 0x2a2004], erwarten: [0x2c0704, 0x06210c, 0xffb012] };
+const COLORS: Record<Aspect, [number, number, number]> = { halt: [0xff2410, 0x06210c, 0x2a2004], fahrt: [0x2c0704, 0x22ff5a, 0x2a2004] };
 
 export class StationFixtures {
   readonly group = new THREE.Group();
   private boards: Board[] = [];
   readonly signals = railSignals();
   /** Zuletzt gezeigte Signalbilder (gleiche Reihenfolge wie `signals`). */
-  aspects: Aspect[] = this.signals.map(() => 'halt');
+  aspects: Aspect[] = this.signals.map(() => 'fahrt');
   private lamps: THREE.InstancedMesh;
   /** Signalmasten: einfach und (wenn geladen) das Modell aus Blender für die nahen. */
   private masts: THREE.InstancedMesh[];
@@ -138,10 +139,10 @@ export class StationFixtures {
         for (const dx of SIGN_DX) { // Stationsschild längs, von beiden Gleisen und aus dem Zug lesbar
           const x = sx + dx, y = ROOF_Y - 0.72;
           for (const f of [1, -1]) signs.push({ x, y, z: axis + f * 0.045, w: 3.0, h: 0.56, ry: f > 0 ? 0 : Math.PI });
-          solid.box(x, y - 0.31, axis, 3.08, 0.62, 0.07, 0x1b1e22, 0, 0, true);
+          solid.box(x, y - 0.31, axis, SIGN_W, 0.62, 0.07, 0x1b1e22, 0, 0, true);
           for (const o of [-1.2, 1.2]) solid.rod([x + o, y + 0.3, axis], [x + o, ROOF_Y + 0.05, axis], 0.02, 0x59616a, 4);
         }
-        for (const dx of [-16.2, 16.2]) for (const n of st.i === STATIONS[HUB].i && s > 0 ? [0, 1] : [0]) { // Gleisnummer quer zum Bahnsteig, zum Gleis hin
+        for (const dx of TRACK_DX) for (const n of st.i === STATIONS[HUB].i && s > 0 ? [0, 1] : [0]) { // Gleisnummer quer zum Bahnsteig, zum Gleis hin
           const x = sx + dx, z = axis + (n ? 1.15 : -s * 1.15), y = ROOF_Y - 0.62;
           solid.box(x, y - 0.43, z, 0.06, 0.86, 0.86, 0x1b1e22, 0, 0, true).rod([x, y + 0.4, z], [x, ROOF_Y + 0.14, z], 0.02, 0x59616a, 4);
           for (const f of [1, -1]) numbers[n].push({ x: x + f * 0.036, y, z, w: 0.8, h: 0.8, ry: (f * Math.PI) / 2 });
@@ -178,12 +179,12 @@ export class StationFixtures {
     this.lamps.computeBoundingSphere();
     this.group.add(this.lamps);
     scene.add(this.group);
-    this.setSignals([]);
+    this.setSignals(this.aspects);
   }
 
-  private setSignals(trains: readonly SignalTrain[]) {
+  private setSignals(aspects: readonly Aspect[]) {
     const c = new THREE.Color();
-    this.aspects = this.signals.map((s) => signalAspect(s, trains));
+    this.aspects = [...aspects];
     this.aspects.forEach((a, n) => COLORS[a].forEach((hex, k) => { c.setHex(hex); if (c.r + c.g + c.b > 0.6) c.multiplyScalar(1.7); this.lamps.setColorAt(n * 3 + k, c); }));
     this.lamps.instanceColor!.needsUpdate = true;
   }
@@ -254,8 +255,9 @@ export class StationFixtures {
     c.restore(); this.clock.tex.needsUpdate = true;
   }
 
-  /** Je Bild: Tafeln und Signale etwa zweimal je Sekunde aktualisieren, nur nahe dem Spieler. */
-  update(dt: number, px: number, getTrains: () => readonly BoardTrain[], time01: number, getRing: () => RingInfo | null = () => null) {
+  /** Je Bild: Tafeln etwa zweimal je Sekunde aktualisieren, nur nahe dem Spieler; Signale folgen sofort dem Stellwerk (`aspects`, `trains/signalBox.ts`). */
+  update(dt: number, px: number, getTrains: () => readonly BoardTrain[], time01: number, getRing: () => RingInfo | null = () => null, aspects: readonly Aspect[] | null = null) {
+    if (aspects && aspects.some((a, n) => a !== this.aspects[n])) this.setSignals(aspects);
     this.tick -= dt;
     if (this.tick > 0) return;
     this.tick = 0.5;
@@ -267,18 +269,10 @@ export class StationFixtures {
       if (near) this.draw(b, trains, time01, ring);
     }
     this.drawClock(time01);
-    const list: SignalTrain[] = trains.map((t, track) => {
-      const dir = t.stopAt >= 0 ? nextOnService(SERVICES[track], t.target, t.dir).dir : t.dir;
-      return { track, dir, front: t.x + dir * TRAIN_HALF, stopAt: t.stopAt, dwell: t.dwell, target: t.target };
-    });
-    if (ring?.ground) list.push(ring.ground);
-    this.setSignals(list);
   }
 }
 /** Bis zu diesem Abstand entlang der Strecke (m) stehen die feinen Signalmasten. */
 const SIGNAL_NEAR = 70;
-/** Halbe Zuglänge (m). */
-const TRAIN_HALF = 22.6;
 
 /** Höhen der drei Optiken (rot, grün, gelb) über `RAIL_H`. */
 const LENS_Y = [4.5, 4.12, 3.74];

@@ -3,7 +3,9 @@ import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js
 import { patchGloss } from '../render/materials';
 import { DestSign, signPlane } from './destSign';
 import { HeadBeam } from './headBeam';
-import { CLEAR_AFTER, LOOK_AHEAD, blockerAhead, obstacleSpeed, type Blocker } from './obstacles';
+import { CLEAR_AFTER, CLEAR_WRECK_AFTER, LOOK_AHEAD, blockerAhead, obstacleSpeed, type Blocker } from './obstacles';
+import { signalSpeed, type SignalBox } from './signalBox';
+import type { SignalTrain } from '../world/railSignals';
 import { ownGeometry } from '../render/autoDispose';
 import { merge, vbox, type Geo } from '../render/vcGeo';
 import { ownRandom } from '../ownRandom';
@@ -14,7 +16,7 @@ import type { Collider } from '../world/city';
 import { CrossingGate } from './crossing';
 /** Schranken entstehen im Umkreis `CROSSING_BUILD` (m) um den Spieler und fallen jenseits `CROSSING_KEEP` wieder weg (Draw-Calls: jeder Übergang kostet rund 14). */
 const CROSSING_BUILD = 190, CROSSING_KEEP = 230;
-import { laneAt, GATE_DZ, crossingTracks, RAIL_H, RAIL_I0, RAIL_I1, RAIL_TOP, RAIL_Z, RAIL2_DZ, SERVICES, STATIONS, nextOnService, serviceDest, type Service, gapX, mergeRailState, railState, stationX } from '../world/rail';
+import { CLOSE_LEAD, arrivalTime, boardSide, laneAt, GATE_DZ, crossingTracks, RAIL_H, RAIL_I0, RAIL_I1, RAIL_TOP, RAIL_Z, RAIL2_DZ, SERVICES, STATIONS, nextOnService, serviceDest, type Service, gapX, mergeRailState, railState, stationX } from '../world/rail';
 import type { Vehicle } from '../vehicles/vehicle';
 
 /** Wagenlängen: Endwagen mit Führerstand, Mittelwagen. Zusammen 45 m, passt in einen Bahnsteigblock (48 m). */
@@ -87,7 +89,10 @@ tintEmissive(bodyMat);
 const insideMat = insideMaterial();
 
 /** Lage der Doppeltüren (z = ±), Fußboden; ab `FAR` m zeichnet `THREE.LOD` die grobe Fassung (`farGeo.ts`). */
-const DOOR_Z = 3.9, FLOOR = 1, FAR = 70;
+export const DOOR_Z = 3.9, FLOOR = 1;
+const FAR = 70;
+/** Augenpunkt für den Fensterblick (lokal): zwischen zwei gegenüberliegenden Sitzen vor dem Fenster, Höhe über Schienenoberkante. */
+export const VIEW_Z = -1.65, VIEW_Y = 2.42;
 /** Doppelsitze je Seite (z, Blickrichtung) wie `seats` in `scripts/blender/zug.py`; Wagen mit Führerstand in +z ohne die letzten zwei. */
 export const CAR_SEATS: readonly [number, number][] = [[-6.45, 1], [-5.2, -1], [-2.3, 1], [-1.0, -1], [-0.35, 1], [0.95, -1], [1.6, 1], [5.2, 1], [6.45, -1]];
 
@@ -151,6 +156,7 @@ function makeCar(len: number, cab: -1 | 0 | 1, L: Livery, headLamp?: THREE.Mater
     m.add(pane); g.add(m); leaves.push({ mesh: m, s, f });
   }
   g.userData.leaves = leaves;
+  g.userData.view = { y: VIEW_Y, z: VIEW_Z * (cab < 0 ? -1 : 1), side: 0.8 };
   const turn = cab < 0 ? -1 : 1, seed = len * 7 + Number(number || 0), figures: Geo[] = [];
   for (const s of [-1, 1]) (cab ? CAR_SEATS.slice(0, -2) : CAR_SEATS).forEach(([z, face], i) => {
     const h = seatHash(seed, i * 2 + (s > 0 ? 1 : 0));
@@ -205,6 +211,7 @@ export class TrainSystem {
   private swayT = Math.random() * 100;
   /** Türstellung 0..1 (zu..offen). */
   private doorK = 0;
+  get doors() { return this.doorK; }
   private closeWarned = true;
   private announcedNear = false;
   private crossings = new Map<number, CrossingGate>();
@@ -224,7 +231,7 @@ export class TrainSystem {
     const stops = this.service.stops;
     if (!stops.includes(start)) start = stops.reduce((a, b) => (Math.abs(b - start) < Math.abs(a - start) ? b : a));
     this.target = start; this.dir = start === stops[stops.length - 1] ? -1 : 1;
-    this.x = stationX(STATIONS[start]);
+    this.x = stationX(STATIONS[start]); this.doorSide = boardSide(start); this.halt = 1e9; // steht schon länger: Türen gleich auf
     LENGTHS.forEach((len, index) => {
       const g = buildCar(len, index === 0 ? -1 : index === LENGTHS.length - 1 ? 1 : 0, LIVERIES[track], undefined, this.sign, `42${track + 1}0${index + 1}`);
       g.position.y = RAIL_H + RAIL_TOP; // Räder auf den Schienenköpfen
@@ -292,14 +299,19 @@ export class TrainSystem {
     });
   }
 
-  /** Türen: gehen kurz nach der Ankunft auf und kurz nach dem Warnsignal zu; am dritten Gleis ist nur die Bahnsteigseite (Norden) offen. */
+  /** Türen: gehen kurz nach der Ankunft auf und kurz nach dem Warnsignal zu, nur auf der Bahnsteigseite (`boardSide`; lokal +x zeigt nach Norden). */
   private updateDoors(dt: number) {
-    const open = !this.manual && this.speed === 0 && this.dwell > CLOSE_WARN - 0.8 && this.dwell < DWELL - 0.8;
+    const open = !this.manual && this.speed === 0 && this.dwell > CLOSE_WARN - 0.8 && this.dwell < this.halt - 0.8;
     const k = Math.max(0, Math.min(1, this.doorK + (open ? 1 : -1) * dt * 0.65));
     if (k === this.doorK) return;
     this.doorK = k;
-    for (const c of this.cars) setDoorOpen(c.group, k, this.track === 2 ? -1 : 0);
+    for (const c of this.cars) setDoorOpen(c.group, k, this.doorSide);
   }
+
+  /** Bahnsteigseite (z) des Bahnhofs, an dem der Zug steht oder zuletzt stand. */
+  private doorSide: 1 | -1 = 1;
+  /** Dauer des laufenden Halts (s). */
+  private halt = DWELL;
 
   /** Besetzung der Fenster neu würfeln (nach jedem Halt). */
   private shuffleOccupants() {
@@ -352,7 +364,38 @@ export class TrainSystem {
   private waited = 0;
   private blocker: Vehicle | null = null;
   /** Fahrzeug, vor dem der Zug seit `CLEAR_AFTER` s steht: das Spiel räumt es von den Gleisen. */
-  get stuckBlocker(): Vehicle | null { return this.waited > CLEAR_AFTER ? this.blocker : null; }
+  get stuckBlocker(): Vehicle | null {
+    const v = this.blocker ?? this.signalBlock;
+    return v && !v.staged && this.waited > (v.wrecked ? CLEAR_WRECK_AFTER : CLEAR_AFTER) ? v : null; // am Unfallort dürfen Feuerwehr und Abschleppdienst erst arbeiten
+  }
+  /** Strecke (m) bis zum nächsten roten Signal, das der Zug beachten muss (sonst unendlich), und das Fahrzeug, das den Abschnitt sperrt. */
+  signalRoom = Infinity;
+  private signalBlock: Vehicle | null = null;
+  /** Der Zug steht am Bahnsteig fest, weil der Abschnitt hinter dem Ausfahrsignal belegt ist. */
+  private held = false;
+  private heldSaid = false;
+  /** Meldung an das Stellwerk: Lage und Richtung der laufenden bzw. nächsten Fahrt. */
+  signalTrain(): SignalTrain {
+    const dir = this.departDir, st = this.manual ? null : this.atStation;
+    return { track: this.track, dir, front: this.front(dir), rear: this.front(-dir as 1 | -1), stopAt: st ? STATIONS.indexOf(st) : -1, dwell: this.dwell };
+  }
+  /** Je Bild vor `update`: Stellung der Signale beachten. */
+  obey(box: SignalBox) {
+    this.signalRoom = Infinity; this.signalBlock = null; this.held = false;
+    const vehicle = (b: { ref?: unknown } | null) => (b?.ref && (b.ref as Vehicle).spec ? (b.ref as Vehicle) : null);
+    if (this.dwell > 0 && !this.manual) {
+      const st = this.atStation;
+      if (!st) return;
+      const { blocked, block } = box.exitBlock(this.track, this.departDir, STATIONS.indexOf(st));
+      this.held = blocked && this.dwell > CLOSE_WARN;
+      if (this.held) this.signalBlock = vehicle(block);
+      return;
+    }
+    const { room, block } = box.ahead(this.track, this.dir, this.front(), this.manual ? undefined : stationX(STATIONS[this.target]) + this.dir * 2);
+    // springt das Signal erst dicht vor dem Zug auf Rot, reicht der Bremsweg nicht: dann zählt das Hindernis selbst (`blockRoom`)
+    if (this.speed > 1 && (this.speed * this.speed) / (2 * BRAKE) > room) return;
+    this.signalRoom = room; this.signalBlock = vehicle(block);
+  }
   private blockHornCd = 0;
   /** Je Bild vor `update`: Fahrzeuge und Spielfigur zu Fuß im Schlauch voraus suchen. */
   watch(vehicles: readonly Vehicle[], foot: { x: number; z: number } | null) {
@@ -377,11 +420,16 @@ export class TrainSystem {
   private closedFor(k: number): boolean {
     const xc = gapX(k), front = this.dir > 0 ? this.x + HALF_SPAN : this.x - HALF_SPAN, rear = this.dir > 0 ? this.x - HALF_SPAN : this.x + HALF_SPAN;
     const ahead = (xc - front) * this.dir, behind = (xc - rear) * this.dir;
-    if (!this.manual && this.dwell > 0 && this.speed === 0) { // am Bahnsteig: der Übergang in Abfahrtsrichtung schließt kurz vor der Abfahrt
+    if (!this.manual && this.dwell > 0 && this.speed === 0) { // am Bahnsteig: der Übergang in Abfahrtsrichtung schließt rechtzeitig vor der Abfahrt
       const d = this.departDir, gap = d > 0 ? xc - this.x - HALF_SPAN : this.x - HALF_SPAN - xc;
-      return this.dwell < CLOSE_WARN + 1 && gap > -4 && gap < 24;
+      return !this.held && gap > -4 && this.dwell + arrivalTime(gap - 4, 0, ACCEL * 0.8, TRAIN_SPEED) < CLOSE_LEAD;
     }
-    return ahead < 6 + this.speed * 5 && behind > -4;
+    if (behind <= -4) return false; // vorbei
+    if (ahead < 6) return true; // der Zug steht darauf oder unmittelbar davor
+    // Übergänge hinter dem nächsten Halt oder hinter einem roten Signal bleiben offen, bis der Zug wirklich weiterfährt
+    if (!this.manual && ahead > (stationX(STATIONS[this.target]) - this.x) * this.dir + 3) return false;
+    if (ahead > this.signalRoom + 1) return false;
+    return arrivalTime(ahead - 6, this.speed, this.acc, TRAIN_SPEED) < CLOSE_LEAD;
   }
 
   update(dt: number, px: number, pz: number, night: number) {
@@ -393,12 +441,17 @@ export class TrainSystem {
       if (this.input > 0) this.speed = Math.min(TRAIN_SPEED, this.speed + ACCEL * dt);
       else if (this.input < 0) this.speed = Math.max(0, this.speed - BRAKE * 1.4 * dt);
       else this.speed = Math.max(0, this.speed - 0.15 * dt);
+      const cap = signalSpeed(this.signalRoom); // Zwangsbremsung vor einem roten Signal
+      if (this.speed > cap) this.speed = Math.max(cap, this.speed - BRAKE * 1.4 * dt);
       this.x += this.dir * this.speed * dt;
       const lo = RAIL_I0 * CELL + HALF_SPAN + 3, hi = stationX(STATIONS[STATIONS.length - 1]) + 0.5;
       if (this.x < lo || this.x > hi) { this.x = Math.min(hi, Math.max(lo, this.x)); this.speed = 0; } // Prellbock
     } else if (this.dwell > 0) {
       this.speed = Math.max(0, this.speed - BRAKE * dt);
-      if (this.speed < 0.3) { this.speed = 0; this.dwell -= dt; }
+      this.waited = this.held ? this.waited + dt : 0;
+      if (this.speed < 0.3) { this.speed = 0; this.dwell = this.held ? Math.max(CLOSE_WARN + 0.5, this.dwell - dt) : this.dwell - dt; } // Ausfahrt gesperrt: mit offenen Türen warten
+      if (!this.held) this.heldSaid = false;
+      else if (this.dwell < CLOSE_WARN + 1 && !this.heldSaid) { this.heldSaid = true; this.onAnnounce?.('SIGNAL ROT – ABFAHRT VERZÖGERT SICH'); }
       if (this.dwell < CLOSE_WARN && !this.closeWarned) { this.closeWarned = true; this.onDoors?.(false, this.x, this.trackZ); }
       if (this.dwell <= 0) {
         const { next } = nextOnService(this.service, this.target, this.dir);
@@ -415,14 +468,17 @@ export class TrainSystem {
       const lag = 0.7 * this.speed * PLAN_BRAKE / JERK;
       const brakeCurve = Math.sqrt(Math.max(0, 2 * PLAN_BRAKE * (remaining - lag - 0.05)));
       // Blocksicherung: nie schneller, als der Bremsweg bis `SAFE_GAP` vor dem nächsten Zug auf demselben Gleis reicht
-      this.waited = this.speed < 0.3 && this.blockRoom < 30 ? this.waited + dt : 0;
-      const desired = Math.min(safeSpeed(this.roomAhead()), obstacleSpeed(this.blockRoom, this.waited), TRAIN_SPEED, Math.max(brakeCurve, Math.min(0.4, 0.8 * Math.max(0, remaining))));
+      const atSignal = this.signalRoom < 12;
+      this.waited = this.speed < 0.3 && (this.blockRoom < 30 || atSignal) ? this.waited + dt : 0;
+      if (this.speed < 0.3 && atSignal && !this.heldSaid) { this.heldSaid = true; this.onAnnounce?.('HALT VOR ROTEM SIGNAL – GLEIS BLOCKIERT'); }
+      if (!atSignal) this.heldSaid = false;
+      const desired = Math.min(signalSpeed(this.signalRoom), safeSpeed(this.roomAhead()), obstacleSpeed(this.blockRoom, this.waited), TRAIN_SPEED, Math.max(brakeCurve, Math.min(0.4, 0.8 * Math.max(0, remaining))));
       const want = Math.max(-BRAKE, Math.min(ACCEL, (desired - this.speed) / 0.8));
       this.acc += Math.max(-JERK * dt, Math.min(JERK * dt, want - this.acc));
       this.speed = Math.max(0, this.speed + this.acc * dt);
       this.x += this.dir * this.speed * dt;
       if (!this.announcedNear && remaining < 400) { this.announcedNear = true; this.onAnnounce?.(`NÄCHSTER HALT ${STATIONS[this.target].name.toUpperCase()}`); }
-      if (Math.abs(remaining) < 0.8 && this.speed < 0.01) { this.speed = 0; this.acc = 0; this.dwell = Math.hypot(this.x - px, this.trackZ - pz) > QUICK_FAR ? QUICK_DWELL : DWELL; this.closeWarned = false; this.onDoors?.(true, this.x, this.trackZ); this.onAnnounce?.(`ANKUNFT ${STATIONS[this.target].name.toUpperCase()}`); }
+      if (Math.abs(remaining) < 0.8 && this.speed < 0.01) { this.speed = 0; this.acc = 0; this.dwell = this.halt = Math.hypot(this.x - px, this.trackZ - pz) > QUICK_FAR ? QUICK_DWELL : DWELL; this.doorSide = boardSide(this.target); this.closeWarned = false; this.onDoors?.(true, this.x, this.trackZ); this.onAnnounce?.(`ANKUNFT ${STATIONS[this.target].name.toUpperCase()}`); }
     }
     this.placeCars();
     this.updateDoors(dt);
