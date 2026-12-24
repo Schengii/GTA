@@ -77,6 +77,7 @@ import type { Casualty } from './npc/firstAid';
 import { BRIBE, BRIBE_AMMO } from './traffic/hospitalTerms';
 import type { BusPassengers } from './traffic/busPassengers';
 import { ZOB_BAY_STOPS } from './world/busStation';
+import type { RefuseRounds } from './traffic/refuse';
 import type { TaxiFares } from './traffic/taxiFares';
 import type { BuildingFire } from './gameplay/buildingFire';
 import type { TrafficAI } from './traffic/trafficAI';
@@ -107,7 +108,7 @@ import { homeMenuHtml, shopMenuHtml } from './ui/shopMenu';
 import { createCameraRig, speedFovFor } from './render/cameraRig';
 import { createMouse } from './ui/mouse';
 import { CAM_REPAIR, camHead, camsNear, cameraSeeing, type SecCam } from './world/cameras';
-import { buildCameraMeshes, updateCameraMeshes } from './world/cameraMesh';
+import { buildCameraMeshes, swivelCameras, updateCameraMeshes } from './world/cameraMesh';
 import { KEYMAP_KEY, REBINDABLE, bindingRows, keyLabel, localizeKeys, parseBindings, rebind, setKeyLayout, translate, type KeyBindings } from './ui/keymap';
 import { prefersReducedMotion, shakeFactor } from './ui/motion';
 import type { AirOps } from './gameplay/airMissionWiring';
@@ -135,7 +136,7 @@ import { createFootActions } from './gameplay/footActions';
 import { Sfx, hornGain, sirenPan, type SirenEmitter, type SirenKind } from './audio/sfx';
 const camDir = new THREE.Vector3();
 import type { TrainSystem, TrainCar, boardableCar } from './trains/train';
-import { SERVICES, STATIONS, railState } from './world/rail';
+import { RAIL_Z, SERVICES, STATIONS, railState } from './world/rail';
 import type { TramCar, TramSystem } from './trains/tram';
 import type { RingCar, RingLike, RingTrain } from './trains/ringTrain';
 import type { Foe } from './gameplay/businessWiring';
@@ -153,7 +154,9 @@ import { XP, addXp, levelInfo, levelOf, levelReward, maxHealthFor, ownedCapFor, 
 import { decodeVehicle, encodeVehicle, isTuned } from './gameplay/tuning';
 import { createRobberyAftermath } from './gameplay/robberyAftermath';
 import { SHOPS, type OwnedVehicle, type ShopKind, carSellValue, robberyLoot } from './gameplay/shops';
-import { INTERIOR_Y, ROOM, CLERK_Z, clampToRoom, pushOutOfBoxes, type Interior } from './world/interiorLayout';
+import { INTERIOR_Y, ROOM, CLERK_Z, backLimit, clampToRoom, pushOutOfBoxes, roomOf, type Interior, type RoomView } from './world/interiorLayout';
+import { CELL_VIEW } from './world/prisonLayout';
+import type { Custody } from './gameplay/custody';
 import { hideSpot, type HideSpot } from './gameplay/hiding';
 import { overpassHeight } from './world/overpass';
 import { SoldCars } from './gameplay/carSale';
@@ -311,6 +314,8 @@ transitEvents.busDoors = (open, x, z) => railAudio?.busDoors(open, x, z, player.
 const doorSound = (open: boolean, x: number, z: number) => railAudio?.doorChime(open, x, z, player.position.x, player.position.z);
 /** Abfahrtstafeln und Ausfahrsignale an den Bahnhöfen (world/stationFixtures.ts, nachgeladen). */
 let stationFx: StationFixtures | null = null;
+/** Stellwerk der Bahn (nachgeladen mit den Zügen): stellt die Signale, die Züge halten sich daran. */
+let signalBox: import('./trains/signalBox').SignalBox | null = null;
 /** Regenschirme der Passanten (npc/umbrellas.ts, nachgeladen). */
 let umbrellas: Umbrellas | null = null;
 const umbrellasReady = retryLoad(() => import('./npc/umbrellas')).then((m) => { umbrellas = new m.Umbrellas(scene); }).catch(() => {});
@@ -332,6 +337,8 @@ let facadeScene: FacadeScene | null = null;
 const facadeReady = retryLoad(() => import('./world/facadeScene')).then(async (m) => { await m.loadFacade(); facadeScene = new m.FacadeScene(scene); }).catch(() => {});
 /** Sondergebäude aus Blender (world/specialScene.ts, nachgeladen). */
 let specialScene: SpecialScene | null = null, specialReach = 0;
+/** Tor, Häftlinge und Wachen am Gefängnis (world/prisonYard.ts, mit den Innenräumen geladen). */
+let prisonYard: import('./world/prisonYard').PrisonYard | null = null;
 const specialReady = retryLoad(() => import('./world/specialScene')).then(async (m) => { await m.loadSpecials(); specialReach = m.SPECIAL_REACH; specialScene = new m.SpecialScene(scene); }).catch(() => {});
 const lotSceneReady = retryLoad(() => import('./world/lotScene')).then(async (m) => { await m.loadYard(); lotScene = new m.LotScene(scene); }).catch(() => {});
 const riverSceneReady = retryLoad(() => import('./world/riverScene')).then(async (m) => { await m.loadShore().catch(() => {}); riverScene = new m.RiverScene(scene); }).catch(() => {});
@@ -356,6 +363,7 @@ const trainsReady = retryLoad(() => Promise.all([import('./trains/train'), impor
   }
   findTrainCar = m.boardableCar;
 });
+void trainsReady.then(() => retryLoad(() => import('./trains/signalBox'))).then((m) => { signalBox = new m.SignalBox(); }).catch(() => {});
 void trainsReady.then(() => retryLoad(() => import('./world/stationFixtures'))).then((m) => { stationFx = new m.StationFixtures(scene); }).catch(() => {});
 void retryLoad(() => import('./world/stopDecor')).then(async (m) => { await m.loadStops(); stopDecor = new m.StopDecor(scene, city.extraColliders); }).catch(() => {});
 /** Straßenbahn auf dem Ring (trains/tram.ts); Mitfahren mit B an der Haltestelle (TRAM_FARE). */
@@ -398,6 +406,8 @@ const album = new PhotoAlbum();
 const parkedCars = new ParkedCars(scene, vehicles, 22);
 let busPassengers = null as BusPassengers | null;
 let buildingFire = null as BuildingFire | null;
+let refuse = null as RefuseRounds | null;
+void retryLoad(() => import('./traffic/refuse')).then((m) => { refuse = new m.RefuseRounds(scene, (x, z) => groundHeight(x, z)); }).catch(() => {});
 let taxiFares = null as TaxiFares | null;
 const taxiFaresReady = retryLoad(() => import('./traffic/taxiFares')).then((m) => { taxiFares = new m.TaxiFares(scene); });
 const busPassengersReady = retryLoad(() => import('./traffic/busPassengers')).then((m) => { busPassengers = new m.BusPassengers(scene); });
@@ -648,6 +658,7 @@ const stationsReady = retryLoad(() => import('./traffic/stationRuns')).then((m) 
   stations = m.stationRuns.current = new m.StationRuns(scene, vehicles, {
     stations: (x, z, r) => city.stationsNear(x, z, r), blocked: curbBlocked,
     player: () => (driving ? { x: driving.x, z: driving.z } : { x: player.position.x, z: player.position.z }),
+    visible: (x, z) => { const p = driving ?? player.position; return police.copLos!(p.x, p.z, x, z); }, gate: (x, z, on) => specialScene?.openGate(x, z, on) ?? false,
     isIdle: (v) => police.isIdle(v), takeIdle: (v) => police.removeIdle(v), park: (v, st) => police.parkIdle(v, st.x, st.z),
   });
   police.stationHook = stations;
@@ -667,7 +678,7 @@ police.bystanders = () => pedestrians.peds; // Streifen bremsen und weichen Pass
  */
 const camMeshes = buildCameraMeshes();
 scene.add(camMeshes.poles, camMeshes.walls, camMeshes.heads);
-let camList: SecCam[] = [], camT = 0, camBannerT = 0, spotT = 0, spotBannerT = 0, gawkT = 0;
+let camList: SecCam[] = [], camT = 0, camClock = 0, camBannerT = 0, spotT = 0, spotBannerT = 0, gawkT = 0;
 /** Zerschossene Kameras: Sekunden bis zum Ersatz. Gehäuse der intakten Kameras (für Treffer) werden mit der Liste neu bestimmt. */
 const camOff = new Map<string, number>();
 let camHeads: { id: string; x: number; y: number; z: number }[] = [];
@@ -757,11 +768,13 @@ type InteriorModule = typeof import('./world/interior');
 let interiorMod: InteriorModule | null = null, interiorLoad: Promise<InteriorModule> | null = null;
 /** Zuhause-Menü: gibt es nur drinnen, daher zusammen mit den Innenräumen geladen. */
 let homeUi: typeof import('./ui/homeMenu') | null = null;
+/** Festnahme, Einlieferung, Entlassung (gameplay/custody.ts), ebenfalls mit den Innenräumen geladen. */
+let custody: Custody | null = null;
 function loadInterior() {
-  return interiorLoad ??= Promise.all([import('./world/interior'), import('./ui/homeMenu'), import('./world/furnishing').then((f) => f.loadFurnishing())]).then(([m, h]) => { homeUi = h; return (interiorMod = m); }).catch((e: unknown) => { interiorLoad = null; throw e; });
+  return interiorLoad ??= Promise.all([import('./world/interior'), import('./ui/homeMenu'), import('./world/furnishing').then((f) => f.loadFurnishing()), import('./gameplay/custody'), import('./world/prisonYard')]).then(([m, h, , c, y]) => { homeUi = h; prisonYard ??= new y.PrisonYard(scene, PRISON_GATE.x, PRISON_GATE.z - 21, (o) => sfx.door(o)); custody ??= c.createCustody(custodyEnv); return (interiorMod = m); }).catch((e: unknown) => { interiorLoad = null; throw e; });
 }
 void loadInterior().catch(() => {});
-let interior: { kind: ShopKind; data: Interior; cx: number; cz: number; prop?: string } | null = null;
+let interior: { kind: ShopKind; data: Interior; cx: number; cz: number; prop?: string; /** Kameragrenzen in der Zelle. */ view?: RoomView } | null = null;
 /** Immobilien, Lager und Garage des Spielers (siehe gameplay/home.ts). */
 let home = emptyHome();
 let homePage: HomePage = 'main';
@@ -870,8 +883,9 @@ function applySettings() {
   syncPostFx();
   const diff = DIFFICULTIES[settings.difficulty];
   stats.damageScale = diff.damage; wanted.coolScale = diff.cooling;
-  try { localStorage.setItem(SETTINGS_KEY, JSON.stringify(settings)); } catch { /* Speicher gesperrt */ }
+  storeSettings();
 }
+function storeSettings() { try { localStorage.setItem(SETTINGS_KEY, JSON.stringify(settings)); } catch { /* Speicher gesperrt */ } }
 applySettings();
 const helpEl = document.getElementById('help')!;
 /** Taxi-Dienst: Fahrgäste gibt es nur, wenn der Spieler ihn im Taxi mit J einschaltet. */
@@ -949,8 +963,7 @@ let padLookT = 0;
 /** Kamera-Neigung: beim Zielen darf man weiter nach oben blicken (Hubschrauber, Dächer). */
 const PITCH_MIN = -0.2, PITCH_MIN_AIM = -0.45, PITCH_MIN_EGO = -1.25, PITCH_MAX = 1.3;
 /** Ego-Ansicht (Ich-Perspektive, Taste I): zu Fuß, im Fahrzeug und im Flugzeug; nicht in Innenräumen und bei Mitfahrt. */
-let egoView = false;
-const pitchMin = () => (egoView && !interior ? PITCH_MIN_EGO : aiming() || carAiming() ? PITCH_MIN_AIM : PITCH_MIN);
+const pitchMin = () => (settings.ego ? PITCH_MIN_EGO : aiming() || carAiming() ? PITCH_MIN_AIM : PITCH_MIN);
 const minimap = new Minimap();
 let minimapElapsed = 1 / 15;
 // Stunt-Rampen im Umland (ein InstancedMesh) und Wertung der Sprünge im eigenen Fahrzeug
@@ -1205,9 +1218,24 @@ bustBlinkEl.style.cssText = 'position:fixed;inset:0;background:radial-gradient(c
 document.body.appendChild(bustBlinkEl);
 /** Verkaufte Wagen: der Käufer fährt sie weg, danach verschwinden sie. */
 const soldCars = new SoldCars(scene, vehicles);
+/** Kamerablitz (Handyfoto, Erkennungsaufnahme). */
+const flashEl = Object.assign(document.createElement('div'), { id: 'photoFlash' });
+flashEl.style.cssText = 'position:fixed;inset:0;background:#fff;opacity:0;pointer-events:none;z-index:40';
+document.body.append(flashEl);
+/** Was die Haft-Szenen vom Spiel brauchen. */
+const custodyEnv: import('./gameplay/custody').CustodyEnv = {
+  scene, human: () => playerHuman, ground: (x, z, y) => groundHeight(x, z, y), dress: (w) => dress(w), leave: () => leaveShop(), gate: (k) => prisonYard?.hold(k), get gateAt() { return PRISON_GATE; },
+  clear: (ax, ay, az, bx, by, bz) => { const dx = bx - ax, dy = by - ay, dz = bz - az, d = Math.hypot(dx, dy, dz) || 1; const hit = city.rayHit({ ox: ax, oy: ay, oz: az, dx: dx / d, dy: dy / d, dz: dz / d }, d, 'building'); return hit ? hit.t / d : 1; },
+  officer: () => { let best: (typeof police.officers)[number] | null = null, bd = 14; for (const o of police.officers) { const d = Math.hypot(o.x - player.position.x, o.z - player.position.z); if (o.state !== 'down' && d < bd) { bd = d; best = o; } } return best && { x: best.x, z: best.z, group: best.human.group }; },
+  car: () => { let best: Vehicle | null = null, bd = 16; for (const { vehicle: v } of police.cops) { const d = Math.hypot(v.x - player.position.x, v.z - player.position.z); if (v.hasDoor && !v.wrecked && Math.abs(v.speed) < 2 && d < bd) { bd = d; best = v; } } return best; },
+  prison: () => (interior?.kind === 'prison' && interior.data.prison ? { rig: interior.data.prison, group: interior.data.group, cx: interior.cx, cz: interior.cz } : null),
+  fade: fadeEl, blink: bustBlinkEl, flash: flashEl, sparks: (x, y, z, n) => particles.sparks(x, y, z, n), banner,
+  sfx: { crash: (n) => sfx.crash(n), unlock: () => sfx.door(true), door: (o) => sfx.door(o), shutter: () => sfx.shutter() },
+};
 const cineCtl = createCine({
   scene, shopAt: (x, z) => city.shopsNear(x, z, 1.5)[0], groundHeight, player, human: () => playerHuman, health: () => stats.health,
   interior: () => !!interior, fade: fadeEl, blink: bustBlinkEl, hint: hintEl, keys, stopDrag: () => { mouse.dragging = false; }, door: (o) => sfx.door(o),
+  skip: () => pressed.has('Space') || pressed.has('Enter'),
 });
 const startCine = cineCtl.start, cancelCine = cineCtl.cancel, updateCine = cineCtl.update, updateDoors = cineCtl.updateDoors;
 
@@ -1245,12 +1273,12 @@ function footMove(dt: number) {
     const speed = (keys.has('ShiftLeft') && !aiming() && !isCrouched() ? 9 : 4.5) * (swimming ? 0.45 : 1) * (1 - 0.55 * crouchK) * (tilt > 0 ? Math.max(0.35, tilt) : 1);
     player.position.addScaledVector(dir, speed * dt);
     const target = Math.atan2(dir.x, dir.z);
-    if (!aiming() && !(egoView && !interior)) player.rotation.y += angleDelta(player.rotation.y, target) * Math.min(1, dt * 12);
+    if (!aiming() && !settings.ego) player.rotation.y += angleDelta(player.rotation.y, target) * Math.min(1, dt * 12);
     playerHuman.animate(speed, dt);
   } else {
     playerHuman.animate(0, dt);
   }
-  if (aiming() || (egoView && !interior)) player.rotation.y = Math.atan2(-Math.sin(yaw), -Math.cos(yaw)); // Zielen und Ego-Ansicht: Blick in Kamerarichtung
+  if (aiming() || settings.ego) player.rotation.y = Math.atan2(-Math.sin(yaw), -Math.cos(yaw)); // Zielen und Ego-Ansicht: Blick in Kamerarichtung
   vy -= 25 * dt;
   player.position.y += vy * dt;
 }
@@ -1259,12 +1287,12 @@ function footMove(dt: number) {
 function footInterior(dt: number) {
   if (!interior) return;
   {
-    const c = clampToRoom(player.position.x, player.position.z, interior.cx, interior.cz);
+    const c = clampToRoom(player.position.x, player.position.z, interior.cx, interior.cz, 0.6, roomOf(interior.kind));
     // Tresen ist solide: nicht hinter den Tresen laufen
     const p = pushOutOfBoxes(c.x, c.z, interior.cx, interior.cz, interior.kind); // Möbel sind solide
     player.position.x = p.x;
-    player.position.z = Math.max(p.z, interior.cz + CLERK_Z + 2.4);
-    if (player.position.y <= INTERIOR_Y) { player.position.y = INTERIOR_Y; vy = 0; }
+    player.position.z = Math.max(p.z, interior.cz + backLimit(interior.kind, p.x - interior.cx));
+    if (player.position.y <= INTERIOR_Y + 0.1) { player.position.y = INTERIOR_Y + 0.1; vy = 0; }
     interiorHints(dt);
     updateRange(dt);
   }
@@ -1409,13 +1437,24 @@ function updateCamera(dt: number) {
 
 /** Verfolgerkamera (render/cameraRig.ts); bei Festnahme, Tod und Aufwachen zoomt sie sanft heran bzw. wieder heraus. */
 const cameraRig = createCameraRig(camera, city, vehicles);
+/** Übernimmt die feste Kamera einer laufenden Szene; false = Verfolgerkamera. */
+function sceneCamera() {
+  const s = cineCtl.current?.scene?.shot;
+  if (!s) return false;
+  playerHuman.headless(false);
+  camera.position.set(s.x, s.y, s.z); camera.lookAt(s.tx, s.ty, s.tz);
+  if (camera.fov !== s.fov) { camera.fov = s.fov; camera.updateProjectionMatrix(); }
+  return true;
+}
+const dramaticKinds: ReadonlySet<string> = new Set(['bust', 'fall', 'wake']);
 function updateCameraBase(dt: number) {
   mouse.tick(dt);
+  if (sceneCamera()) return;
   if (pitch < pitchMin()) pitch += (pitchMin() - pitch) * Math.min(1, dt * 6); // nach dem Zielen sanft in den normalen Bereich
-  const cn = cineCtl.current, dramatic = cn && (cn.kind === 'bust' || cn.kind === 'fall' || cn.kind === 'wake') ? Math.min(1, cn.t / cn.dur) : 0;
+  const cn = cineCtl.current, dramatic = cn && dramaticKinds.has(cn.kind) ? Math.min(1, cn.t / cn.dur) : 0;
   if (!riding && ride.windowView) ride.windowView = false;
   const r = cameraRig.update(dt, {
-    window: !!riding && ride.windowView, ego: egoView && !riding,
+    window: !!riding && ride.windowView, ego: settings.ego && !riding && !(cn && dramaticKinds.has(cn.kind)), headless: (on) => playerHuman.headless(on),
     yaw, pitch, free: mouse.dragging || padLookT > 0 || mouse.lookT > 0 || carAiming(), zoom: cineCtl.current?.kind === 'wake' ? 1 - dramatic : dramatic, interior, flying,
     follow: driving ?? riding, driving, player, aim: aiming() || carAiming(), carAim: carAiming(), scope: scopeDeg(), crouchK,
     speedFov: driving && !carAiming() ? speedFovFor(driving.speed, prefersReducedMotion()) : 0, // Tempogefühl
@@ -1423,16 +1462,29 @@ function updateCameraBase(dt: number) {
   yaw = r.yaw; pitch = r.pitch;
 }
 
+/** Trägt gerade Anstaltskleidung (Haft; nach einem Ausbruch, bis die Fahndung vorbei ist). */
+let inmate = false;
 /** Kleidung wechseln: neue Figur mit denselben Maßen an derselben Stelle. */
 function setOutfit(i: number) {
-  const o = OUTFITS[i];
-  if (!o) return;
+  if (!OUTFITS[i]) return;
   home.outfit = i;
+  inmate = false;
+  wear(OUTFITS[i]);
+}
+/** Anstaltskleidung an- und ausziehen. */
+function dress(who: 'own' | 'inmate') {
+  if (inmate === (who === 'inmate')) return;
+  inmate = !inmate;
+  const o = OUTFITS[home.outfit] ?? OUTFITS[0];
+  wear(inmate ? { shirt: 0xe0691a, pants: 0xd9611a, shoes: 0xe8e4d8, accent: 0xf2f2f2, shortSleeves: true, hair: o.hair, hairStyle: o.hairStyle === 3 ? 1 : o.hairStyle } : o);
+}
+function wear(o: Partial<(typeof OUTFITS)[number]> & { shirt: number; pants: number; shoes?: number }) {
   const old = player;
-  playerHuman = createHuman({ shirt: o.shirt, pants: o.pants, skin: 0xf0c8a0, scale: 1.1, hair: o.hair, hairStyle: o.hairStyle, top: o.top, accent: o.accent, shortSleeves: o.shortSleeves, shorts: o.shorts });
+  playerHuman = createHuman({ shirt: o.shirt, pants: o.pants, shoes: o.shoes, skin: 0xf0c8a0, scale: 1.1, hair: o.hair, hairStyle: o.hairStyle, top: o.top, accent: o.accent, shortSleeves: o.shortSleeves, shorts: o.shorts });
   player = playerHuman.group;
   player.position.copy(old.position); player.rotation.copy(old.rotation); player.visible = old.visible;
   scene.remove(old); scene.add(player);
+  heldKey = undefined; // neue Figur, leere Hand
 }
 
 let decor: THREE.Group | null = null, decorLevel = -1;
@@ -1461,7 +1513,7 @@ function enterShop(kind: ShopKind, dx: number, dz: number, prop?: string) {
   if (kind === 'police' && wanted.stars > 0) banner('DER WACHTMEISTER MUSTERT DICH · E: ZUM STELLEN');
   else if (access === 'hide') banner('VERSTECKT · DIE FAHNDUNG KLINGT AB');
   if (prop && (home.rent[prop] ?? 0) >= 1) banner(`MIETE WARTET: ${money(Math.floor(home.rent[prop]))}`);
-  player.position.set(dx, INTERIOR_Y, dz + ROOM.hz - 1.8);
+  player.position.set(dx, INTERIOR_Y + 0.1, dz + ROOM.hz - 1.8);
   player.rotation.y = Math.PI;
   vy = 0;
   yaw = 0;
@@ -1470,6 +1522,7 @@ function enterShop(kind: ShopKind, dx: number, dz: number, prop?: string) {
 
 function leaveShop() {
   if (!interior) return;
+  if (interior.view) custody?.sawing(false, 0);
   scene.remove(interior.data.group);
   const { cx, cz } = interior;
   interior = null;
@@ -1692,7 +1745,7 @@ const lockupEnv: LockupEnv = {
   pressed: (c) => pressed.has(c),
   held: (c) => keys.has(c),
   banner, hint: (t) => { hintEl.textContent = t; }, leaveShop: () => leaveShop(),
-  release: () => releaseScene(),
+  release: () => releaseScene(), busy: () => !!cineCtl.current?.scene,
   wantedAtLeast: (h) => wanted.atLeast(h),
   sfx: { unlock: () => sfx.unlock(), crash: (n) => sfx.crash(n), shot: () => sfx.shot() },
   hurtPlayer: (d) => { stats.damage(d, 0.2); hurtEl.style.opacity = '1'; hurtT = 0.5; },
@@ -1734,41 +1787,29 @@ const shopHoldupEnv: Parameters<typeof createShopHoldup>[0] = {
   },
 };
 /** Tür des Gefängnisses (feste Lage). */
+const PRISON_GATE = { x: PRISON_BLOCK.i * CELL + BLOCK / 2, z: PRISON_BLOCK.j * CELL + BLOCK / 2 + 21 };
 const PRISON_DOOR = { x: PRISON_BLOCK.i * CELL + BLOCK / 2, z: PRISON_BLOCK.j * CELL + BLOCK / 2 + 5.2 };
-const jailer = createJail(lockupEnv, () => {
-  const pr = PRISON_DOOR;
-  enterShop('prison', pr.x, pr.z);
-  player.position.set(pr.x - CELL_BARS_X, INTERIOR_Y, pr.z + 1.2); // beginnt am Gitter, die Wache führt in die Zelle
-  player.rotation.y = Math.PI / 2; yaw = -Math.PI / 2;
-  if (testMode) { player.position.set(pr.x - 5.6, INTERIOR_Y, pr.z + 1.2); player.rotation.y = Math.PI / 2; yaw = -Math.PI / 2; return; }
-  startCine({ kind: 'jailIn', tx: pr.x - 5.6, tz: pr.z + 1.2, face: Math.PI / 2, done: () => { sfx.crash(1); yaw = -Math.PI / 2; } }); // Zellentür fällt zu
+const jailer = createJail(lockupEnv, (scene) => {
+  enterShop('prison', PRISON_DOOR.x, PRISON_DOOR.z);
+  if (!interior) return;
+  interior.view = CELL_VIEW;
+  yaw = 0; pitch = 0.12;
+  const s = scene ? custody?.intake() : null;
+  if (s) startCine({ kind: 'jailIn', scene: s, done: () => { yaw = 0; pitch = 0.12; } }); else custody?.lockUp();
 });
-/** Gitter der Zelle (Abstand von der Gefängnistür, x) und Zellenmitte: Ein- und Ausgang der Haft-Szenen. */
-const CELL_BARS_X = 4.2;
-/** Entlassung: Gitter öffnet, Gang zum Ausgang, Abblenden; draußen blendet es auf und der Spieler geht ein paar Schritte vom Tor weg. */
+/** Entlassung: Zellentür, eigene Sachen, Gang durchs Tor (gameplay/custody.ts). */
 function releaseScene() {
-  if (testMode) { leaveShop(); return; }
-  sfx.crash(0.2);
-  const p = player.position;
-  startCine({ kind: 'release', tx: PRISON_DOOR.x - CELL_BARS_X, tz: p.z, face: Math.PI / 2 * -1 + Math.PI, done: () => {
-    leaveShop();
-    const q = player.position;
-    startCine({ kind: 'freed', tx: q.x, tz: q.z + 2.6, face: 0, done: () => { sfx.unlock(); } });
-  } });
+  const s = testMode ? null : custody?.release();
+  if (s) startCine({ kind: 'release', scene: s, done: () => { yaw = 0; pitch = 0.3; } }); else { leaveShop(); dress('own'); }
 }
-const startJail = (stars: number) => jailer.start(stars);
-/** Der Wärter (Figur hinter dem Tresen) macht seinen Rundgang sichtbar: im Anmarsch läuft er zum Zellengitter, schaut hinein, geht zurück. */
-function jailGuardWalk(dt: number) {
-  const j = jailer.state, it = interior;
-  if (!j || !it || it.kind !== 'prison') return;
-  const g = it.data.clerk, home = { x: 0, z: CLERK_Z + 0.4 }, cell = { x: -3.3, z: player.position.z - it.cz };
-  const p0 = g.group.position, corner = { x: -3.3, z: home.z }; // links am Tresen vorbei, nie hindurch
-  const target = j.guard.phase === 'away' ? (p0.z > home.z + 0.1 && p0.x < -3.2 ? corner : home) : (p0.x > -3.25 ? corner : cell);
-  const p = g.group.position, dx = target.x - p.x, dz = target.z - p.z, d = Math.hypot(dx, dz);
-  const step = Math.min(d, 3.2 * dt);
-  if (d > 0.05) { p.x += (dx / d) * step; p.z += (dz / d) * step; g.group.rotation.y = Math.atan2(dx, dz); }
-  else g.group.rotation.y = j.guard.phase === 'away' ? 0 : -Math.PI / 2; // am Gitter: blickt in die Zelle
-  g.animate(d > 0.05 ? 3.2 : 0, dt);
+const startJail = (stars: number, scene = false) => jailer.start(stars, undefined, scene);
+/** Haft je Bild: Rundgang des Wärters, Säge in der Hand; nach einem Ausbruch bleibt die Anstaltskleidung an, bis die Fahndung vorbei ist. */
+function stepJail(dt: number) {
+  const j = jailer.state;
+  if (j && interior?.kind === 'prison' && !cineCtl.current) {
+    interior.data.prison?.patrol(j.guard.phase, dt);
+    custody?.sawing(keys.has('KeyF'), dt);
+  } else if (inmate && !j && !cineCtl.current && !wanted.stars) dress('own');
 }
 /** Restzeit einer geladenen Haft, solange das Innenraum-Modul noch lädt (siehe loadInterior). */
 let pendingJail = 0;
@@ -1776,6 +1817,7 @@ let pendingJail = 0;
 const NO_HOLDUP = { active: false, phase: 'idle', progress: 0 };
 function interiorHints(dt: number) {
   const scared = (!!shopHoldup && shopHoldup.phase !== 'idle') || !!bankAlarm.state || policeAlarmed;
+  interior!.data.prison?.update(dt, player.position.x - interior!.cx);
   interior!.data.update(dt, scared, (!!shopHoldup && shopHoldup.phase !== 'idle') || !!jailer.state);
   if (!interior) return;
   if (jailer.state) return;
@@ -1911,10 +1953,7 @@ const phoneReady = retryLoad(() => import('./ui/phoneKit')).then((mod) => { phon
   },
 }, () => formatClock(timeOfDay)); }).catch((e: unknown) => console.error(e));
 /** Blitz beim Foto: kurzes weißes Aufleuchten über dem Bild. */
-const flashEl = Object.assign(document.createElement('div'), { id: 'photoFlash' });
-flashEl.style.cssText = 'position:fixed;inset:0;background:#fff;opacity:0;pointer-events:none;transition:opacity .35s;z-index:40';
-document.body.append(flashEl);
-function flashPhoto() { flashEl.style.transition = 'none'; flashEl.style.opacity = '0.7'; void flashEl.offsetWidth; flashEl.style.transition = 'opacity .35s'; flashEl.style.opacity = '0'; }
+function flashPhoto() { flashEl.style.transition = 'none'; flashEl.style.opacity = '0.7'; void flashEl.offsetWidth; flashEl.style.transition = 'opacity .35s'; flashEl.style.opacity = '0'; setTimeout(() => { flashEl.style.transition = 'none'; }, 400); }
 const closePhone = () => { phoneKit?.menu.hide(); phoneKit?.view.render(); };
 input.onKeyDown((e) => {
   if (!phoneKit) return;
@@ -2020,7 +2059,7 @@ function respawnPlayer(text: string, penalty: number) {
   }
   vy = 0;
   banner(`${text}  -${money(loss)}${taken > 0 ? ' · WAFFEN EINGEZOGEN' : ''}`);
-  if (busted && !testMode) startJail(starsBefore);
+  if (busted && !testMode) startJail(starsBefore, true);
   else if (!testMode) { playerHuman.fall(1); startCine({ kind: 'wake', done: () => {} }); } // wacht vor der Tür auf
 }
 
@@ -2131,6 +2170,7 @@ function melee() {
 /** Waffe in der Hand je nach Zustand: gewählte Waffe, beim Schlag mit Schläger der Schläger, im Auto nichts. */
 let heldKey: HeldId | null | undefined;
 function updateHeld() {
+  if (cineCtl.current?.scene) { heldKey = undefined; return; } // Festnahme und Haft: die Szene bestimmt, was die Figur hält
   let want: HeldId | null = null;
   if (!driving && (!interior || range.active) && !swimming) want = meleeT > 0 && loadout.bat ? 'bat' : loadout.current;
   if (want !== heldKey) { heldKey = want; playerHuman.hold(want ? heldModel(want) : null); }
@@ -2145,7 +2185,7 @@ police.onHeliFire.push(shots.heliFire);
 /** Panzergranaten im Flug: schlagen nach der Flugzeit am Zielpunkt ein (Ausweichen möglich). */
 const shells: { t: number; x: number; z: number; y?: number; byPlayer?: boolean }[] = [];
 createPoliceEvents(police, {
-  cineActive: () => !!cineCtl.current, testMode: () => testMode, outdoors: () => !flying && !interior && state === 'playing',
+  cineActive: () => !!cineCtl.current, testMode: () => testMode, arrestScene: (face) => custody?.arrest(face) ?? null, outdoors: () => !flying && !interior && state === 'playing',
   driving: () => driving, riding: () => !!riding, inside: () => !!interior, playing: () => state === 'playing',
   player, stars: () => wanted.stars, leaveVehicle: () => { driving = null; },
   alight: () => {
@@ -2203,7 +2243,7 @@ const bizReady = retryLoad(() => Promise.all([import('./gameplay/businessWiring'
   bizShell.attach(w.createBusiness({
   scene, marker: questMarker(0x4cff8a), groundHeight: (x, z) => groundHeight(x, z, 0),
   player: () => (driving ? { x: driving.x, z: driving.z } : player.position),
-  stars: () => wanted.stars, dead: () => stats.dead, canBeShot: () => !interior && !jailer.state,
+  stars: () => wanted.stars, dead: () => stats.dead, canBeShot: () => !interior && !jailer.state && cineCtl.current?.kind !== 'bust',
   hurt: (dmg) => { stats.damage(dmg, 0.3); hurtEl.style.opacity = '1'; hurtT = 0.3; },
   sparks: (x, y, z, n) => particles.sparks(x, y, z, n), sfxShot: () => sfx.shot('pistol'),
   alarm: (x, z) => pedestrians.alarm(x, z, 40, 8), banner,
@@ -2456,6 +2496,7 @@ function updatePolice(dt: number, px: number, pz: number) {
     camT -= dt; camBannerT -= dt;
     for (const [id, t] of camOff) { if (t - dt <= 0) { camOff.delete(id); camT = 0; } else camOff.set(id, t - dt); } // Ersatz montiert
     if (camT <= 0) { camT = 0.5; refreshCams(px, pz); }
+    if (camList.length) swivelCameras(camMeshes, camList, (x, z) => groundHeight(x, z), camClock += dt, dt, wanted.stars > 0 && !police.playerHidden ? { x: px, z: pz } : null, camBroken);
     if (wanted.stars > 0 && !interior && !police.playerHidden && !police.seesPlayer(px, pz) && cameraSeeing(camList, px, pz, police.copLos!, camBroken)) {
       police.tip(px, pz);
       wanted.unseen = Math.min(wanted.unseen, 2);
@@ -2571,6 +2612,7 @@ function stepTraffic(dt: number) {
   const playerBus = driving && driving.spec.kind === 'bus' && !driving.wrecked ? playerBusStub(driving) : null;
   busPassengers?.update(dt, player.position.x, player.position.z, [...city.busStopsNear(player.position.x, player.position.z, 110), ...ZOB_BAY_STOPS.filter((q) => Math.hypot(q.x - player.position.x, q.z - player.position.z) < 110)], playerBus ? [...traffic.buses, ...traffic.lineRunners.filter((a) => !traffic.buses.includes(a)), playerBus] : [...traffic.buses, ...traffic.lineRunners.filter((a) => !traffic.buses.includes(a))]);
   buildingFire?.update(dt, player.position.x, player.position.z);
+  refuse?.update(dt, player.position.x, player.position.z, traffic.garbage, city);
   taxiFares?.update(dt, player.position.x, player.position.z, traffic.taxis, timeOfDay * 600);
   countryTraffic?.update(dt, player.position.x, player.position.z, city, obstacles);
   parkedCars.update(dt, player.position.x, player.position.z, city, driving);
@@ -2640,7 +2682,7 @@ function stepPlayer(dt: number) {
 /** Haft, Überfälle, Nachspiel, Panzergranaten. */
 function stepIncidents(dt: number) {
   jailer.update(dt);
-  jailGuardWalk(dt);
+  stepJail(dt);
   bankAlarm.update(dt);
   vans?.update(dt, player.position.x, player.position.z);
   stalls?.updateVendors(dt, player.position.x, player.position.z);
@@ -2651,31 +2693,42 @@ function stepIncidents(dt: number) {
   aftermath.update(dt, player.position.x, player.position.z, !interior);
   if (state === 'playing' && pressed.has('KeyK') && !cineCtl.current) refuelHelp();
   stepGear(dt);
-  if (state === 'playing' && pressed.has('KeyI') && !cineCtl.current && !interior && !riding) { egoView = !egoView; if (egoView && !driving && !flying) pitch = 0; banner(egoView ? 'EGO-ANSICHT' : 'VERFOLGERKAMERA'); }
+  if (state === 'playing' && (pressed.has('KeyI') || (driving && pressed.has('KeyV'))) && !cineCtl.current && !riding) { settings = changeSetting(settings, 'ego', 1); storeSettings(); if (settings.ego && !driving && !flying) pitch = 0; banner(settings.ego ? 'EGO-ANSICHT' : 'VERFOLGERKAMERA'); }
   for (let i = shells.length - 1; i >= 0; i--) { const s = shells[i]; s.t -= dt; if (s.t <= 0) { explodeGrenade(s.x, s.y ?? 0.4, s.z, !!s.byPlayer); shells.splice(i, 1); } }
 }
 
 /** Züge, Straßenbahn, Bahn-Szenen und Zugkollisionen. */
 function stepRail(dt: number) {
   // Zug: fährt nach Fahrplan, Schranken, Kollision mit Fahrzeugen und der Spielfigur zu Fuß
+  const onFoot = !driving && !riding && !interior ? player.position : null;
+  if (signalBox) { // Stellwerk: Züge, stehende Fahrzeuge und Verletzte auf dem Gleis bestimmen die Signale
+    const near = (z: number) => Math.abs(z - RAIL_Z - 4) < 14, ground = ringTrain?.groundTrain();
+    const things: import('./trains/signalBox').TrackThing[] = [];
+    for (const v of vehicles) if (near(v.z)) things.push({ x: v.x, z: v.z, hw: Math.abs(Math.cos(v.heading)) * v.spec.length / 2 + Math.abs(Math.sin(v.heading)) * v.spec.width / 2, speed: Math.abs(v.speed), ref: v });
+    for (const p of pedestrians.peds) if (p.state === 'down' && near(p.human.group.position.z)) things.push({ x: p.human.group.position.x, z: p.human.group.position.z, hw: 0.8, speed: 0, ref: p });
+    signalBox.update(dt, [...trainList.map((t) => t.signalTrain()), ...(ground ? [ground] : [])], things);
+    for (const t of trainList) t.obey(signalBox);
+    ringTrain?.obey(signalBox);
+  }
   for (const t of trainList) {
     if (t.manual && !(riding && isTrainCar(riding) && riding.track === t.track)) t.releaseManual();
-    t.watch(vehicles, !driving && !riding && !interior ? { x: player.position.x, z: player.position.z } : null);
+    t.watch(vehicles, onFoot);
     t.update(dt, player.position.x, player.position.z, nightUniform.value);
     const jam = t.stuckBlocker;
     if (jam && jam !== driving) clearTrack(jam, t.trackZ);
   }
-  if (ringTrain) { ringTrain.onHorn = ringTrain.onHorn ?? ((x, z) => sfx.horn(hornGain(Math.hypot(x - player.position.x, z - player.position.z)))); ringTrain.watch(vehicles, !driving && !riding && !interior ? { x: player.position.x, z: player.position.z } : null); }
+  if (ringTrain) { ringTrain.onHorn = ringTrain.onHorn ?? ((x, z) => sfx.horn(hornGain(Math.hypot(x - player.position.x, z - player.position.z)))); ringTrain.watch(vehicles, onFoot); }
   ringTrain?.update(dt, player.position.x, player.position.z);
   if (trams) tramPax?.update(dt, player.position.x, player.position.z, trams.trams);
   stopDecor?.update(dt, player.position.x, player.position.z, city.busStopsNear(player.position.x, player.position.z, 100), timeOfDay, trams, { svc: traffic.busService, now: traffic.time, ais: traffic.lineRunners });
   railScene?.update(player.position.x, player.position.z);
+  prisonYard?.update(dt, player.position.x, interior ? 1e6 : player.position.z, timeOfDay);
   overpassScene?.update(player.position.x, player.position.z);
   grassField?.update(player.position.x, player.position.z);
   nightScene?.update(city.lots, camera.position.x, camera.position.z);
   lotScene?.update(city.lots, camera.position.x, camera.position.y, camera.position.z);
   riverScene?.update(player.position.x, player.position.z, waterTime.value);
-  stationFx?.update(dt, player.position.x, () => trainList.map((t) => ({ x: t.x, dir: t.dir, speed: t.speed, target: t.target, stopAt: t.atStation ? STATIONS.indexOf(t.atStation) : -1, dwell: t.dwell })), timeOfDay, () => { const r = ringTrain; if (!r) return null; const hub = r.stations.length - 1, at = r.waitingAt(hub); return { atHub: !!at, ready: !!at && r.dwell < 4, sec: at ? r.dwell : r.eta(hub), ground: r.groundTrain() }; });
+  stationFx?.update(dt, player.position.x, () => trainList.map((t) => ({ x: t.x, dir: t.dir, speed: t.speed, target: t.target, stopAt: t.atStation ? STATIONS.indexOf(t.atStation) : -1, dwell: t.dwell })), timeOfDay, () => { const r = ringTrain; if (!r) return null; const hub = r.stations.length - 1, at = r.waitingAt(hub); return { atHub: !!at, ready: !!at && r.dwell < 4, sec: at ? r.dwell : r.eta(hub) }; }, signalBox?.aspects);
   railSound()?.tick(dt, player.position.x, player.position.z, { trains: trainList, trams: trams?.trams ?? [], rings: railRiders() }, !!riding && (isTrainCar(riding) || isTramCar(riding) || isRingCar(riding)));
   trainPassengers.forEach((p, i) => p.update(dt, player.position.x, player.position.z, trainList[i]));
   if (platformPax && ringTrain?.twin) platformPax.update(dt, player.position.x, player.position.z, [ringTrain.twin]); // der reine Ring; der Abstecherzug hält an denselben Bahnsteigen
@@ -3041,7 +3094,8 @@ if (import.meta.env.DEV) void Promise.allSettled([wildReady, driveSkillReady, na
   ejectedDrivers,
   debris,
   soldCars,
-  jailTest: { start: startJail, state: () => jailer.state },
+  jailTest: { start: startJail, state: () => jailer.state, arrest: () => startCine({ kind: 'bust', scene: custody?.arrest(player.rotation.y), done: () => {} }) },
+  cine: () => cineCtl.current?.kind ?? null,
   shop: { enter: enterShop, leave: leaveShop, state: () => ({ interior: !!interior, menu: shopMenu }) },
   story,
   storyVehicles,
@@ -3061,7 +3115,7 @@ if (import.meta.env.DEV) void Promise.allSettled([wildReady, driveSkillReady, na
   range,
   get busPassengers() { return busPassengers!; },
   get railAudio() { return railAudio; },
-  get umbrellas() { return umbrellas; }, get tramPax() { return tramPax; }, get taxiFares() { return taxiFares; }, get buildingFire() { return buildingFire; }, get stationFx() { return stationFx; }, get railScene() { return railScene; }, get carDetail() { return carDetail; }, get looseParts() { return looseParts; }, get stopDecor() { return stopDecor; },
+  get umbrellas() { return umbrellas; }, get tramPax() { return tramPax; }, get taxiFares() { return taxiFares; }, get refuse() { return refuse; }, get buildingFire() { return buildingFire; }, get signalBox() { return signalBox; }, get stationFx() { return stationFx; }, get railScene() { return railScene; }, get carDetail() { return carDetail; }, get looseParts() { return looseParts; }, get stopDecor() { return stopDecor; },
   get trains() { return trainList[0]; },
   get ringTrain() { return ringTrain!; },
   get riding() { return !!riding; },
