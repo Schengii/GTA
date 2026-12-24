@@ -3,6 +3,8 @@ import * as THREE from 'three';
 import { createDutyRunner, type DutyEnv } from './dutyWiring';
 import { Vehicle, VEHICLE_SPECS } from '../vehicles/vehicle';
 import { POLICE_SPEC } from '../npc/police';
+import { TOW_SPEC } from '../traffic/rescue';
+import { outfitTow } from '../traffic/towGear';
 import { ChunkManager } from '../world/chunkManager';
 import type { MapDot } from '../ui/minimap';
 
@@ -12,7 +14,8 @@ afterEach(() => vi.restoreAllMocks());
 function setup(specKey: keyof typeof VEHICLE_SPECS | 'police', over: Partial<Record<string, unknown>> = {}) {
   vi.spyOn(Math, 'random').mockReturnValue(0.37);
   const scene = new THREE.Scene();
-  const car = new Vehicle(specKey === 'police' ? POLICE_SPEC : VEHICLE_SPECS[specKey], 0, 0, 0);
+  const car = new Vehicle(specKey === 'police' ? POLICE_SPEC : specKey === 'pickup' ? TOW_SPEC : VEHICLE_SPECS[specKey], 0, 0, 0);
+  if (over.tech) outfitTow(car);
   scene.add(car.group);
   const log = { banner: [] as string[], pay: [] as number[], blocked: false, stars: 0 };
   const missionEl = { textContent: '' } as unknown as HTMLElement;
@@ -138,6 +141,53 @@ describe('Abschleppdienst und Müllabfuhr', () => {
     expect(said(t.log, /SCHROTTPLATZ/)).toBe(true);
     expect(t.env.vehicles.includes(w)).toBe(false); // aus der Fahrzeugliste genommen
     expect(t.run.wreck()).toBeNull();
+  });
+  describe.each(['flatbed', 'tow'] as const)('mit Abschlepptechnik (%s)', (which) => {
+    const offered = () => setup(which === 'tow' ? 'pickup' : 'flatbed', { tech: true });
+    /** Wagen so hinstellen, dass das Wrack `d` m hinter (positiv) oder vor ihm liegt. */
+    const place = (t: ReturnType<typeof setup>, w: Vehicle, d: number) => { t.car.heading = w.heading; t.goTo({ x: w.x + Math.sin(w.heading) * d, z: w.z + Math.cos(w.heading) * d }); t.car.sync(); };
+    const step = (t: ReturnType<typeof setup>, n: number, cond: () => boolean = () => false) => { for (let i = 0; i < n && !cond(); i++) { t.targets.length = 0; t.car.sync(); t.run.update(0.05, t.car.x, t.car.z); } return cond(); };
+    const far = which === 'tow' ? 6 : 8.8;
+
+    it('lädt erst, wenn das Heck zum Wrack zeigt; danach fährt das Wrack mit und steht am Ende wieder für sich', () => {
+      const t = offered();
+      t.until(() => t.run.duty.phase === 'goto');
+      const w = t.run.wreck()!;
+      place(t, w, -far);
+      step(t, 40);
+      expect(t.run.duty.phase).toBe('goto');
+      expect(t.missionEl.textContent).toMatch(/mit dem Heck zum Wrack/);
+      place(t, w, far);
+      expect(step(t, 5, () => t.run.duty.phase === 'work')).toBe(true);
+      const left = t.run.duty.timeLeft;
+      expect(step(t, 700, () => t.run.duty.phase === 'deliver')).toBe(true);
+      expect(left).toBeGreaterThan(20);
+      expect(w.group.parent === t.scene).toBe(which === 'tow');
+      expect(t.env.vehicles.includes(w)).toBe(which === 'tow');
+      expect(t.run.owns(w) || !t.env.vehicles.includes(w)).toBe(true);
+      t.car.x += 6; step(t, 3);
+      expect(Math.hypot((which === 'tow' ? w.x : t.car.x) - t.car.x, 0)).toBeLessThan(8); // rollt hinterher
+      t.goTo(t.run.duty.target); t.car.sync();
+      expect(step(t, 10, () => t.log.pay.length > 0)).toBe(true);
+      step(t, 400);
+      expect(w.towedBy).toBeNull();
+      expect(w.group.parent === null || t.run.owns(w)).toBe(true);
+    });
+    it('Losfahren beim Aufladen: Wrack bleibt stehen, neu ansetzen', () => {
+      const t = offered();
+      t.until(() => t.run.duty.phase === 'goto');
+      const w = t.run.wreck()!;
+      place(t, w, far);
+      step(t, 200);
+      expect(t.run.duty.phase).toBe('work');
+      expect(w.towedBy).toBe(t.car);
+      t.car.vz = 9; step(t, 1);
+      expect(said(t.log, /NEU ANSETZEN/)).toBe(true);
+      expect(t.run.duty.phase).toBe('goto');
+      expect(w.towedBy).toBeNull();
+      expect(t.env.vehicles.includes(w)).toBe(true);
+      expect(w.group.rotation.x).toBe(0);
+    });
   });
   it('Müllwagen: Tonnen an der Haltestelle, nächste Haltestelle nach dem Leeren, am Ende Deponie', () => {
     const t = setup('garbage');

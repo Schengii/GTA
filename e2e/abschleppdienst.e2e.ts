@@ -5,7 +5,7 @@ test('Abschleppdienst: Wrack aufladen, zum Schrottplatz bringen, Bezahlung', asy
   const errors: string[] = [];
   page.on('pageerror', (e) => errors.push(e.message));
   await page.goto('/?seed=1&norender&manual');
-  await page.waitForFunction(() => !!(window as any).__game);
+  await page.waitForFunction(() => !!(window as any).__game?.rescue?.service); // Abschlepptechnik ist geladen
   const r = await page.evaluate(async () => {
     const g = (window as any).__game, out: any = {};
     g.ui.start(); g.step(0.05); g.police.clear(); g.wanted.clear();
@@ -23,24 +23,26 @@ test('Abschleppdienst: Wrack aufladen, zum Schrottplatz bringen, Bezahlung', asy
     const wreck = g.getDutyWreck();
     out.wreck = !!wreck && wreck.wrecked;
     const park = (x: number, z: number, n: number) => { car.x = x; car.z = z; for (let i = 0; i < n; i++) { car.vx = 0; car.vz = 0; g.step(0.05); } };
-    const m0 = g.stats.money, n0 = mod.bedOf(car).slide.children.length;
-    park(g.duty.target.x + 5, g.duty.target.z + 4, 30);
+    const m0 = g.stats.money;
+    park(g.duty.target.x + 5, g.duty.target.z, 30); out.beside = g.duty.phase; // daneben: lädt noch nicht
+    car.heading = wreck.heading; park(wreck.x + Math.sin(wreck.heading) * 8.8, wreck.z + Math.cos(wreck.heading) * 8.8, 10);
     out.loading = g.duty.phase;
-    let tilt = 0;
-    for (let i = 0; i < 60 && g.duty.phase === 'work'; i++) { car.vx = 0; car.vz = 0; g.step(0.05); tilt = Math.max(tilt, Math.abs(mod.bedOf(car).pivot.rotation.x)); }
+    let tilt = 0, high = 0;
+    for (let i = 0; i < 200 && g.duty.phase === 'work'; i++) { car.vx = 0; car.vz = 0; g.step(0.05); tilt = Math.max(tilt, Math.abs(mod.bedOf(car).pivot.rotation.x)); }
     out.tilt = tilt;
-    for (let i = 0; i < 80 && g.duty.phase === 'work'; i++) { car.vx = 0; car.vz = 0; g.step(0.05); }
-    out.afterLoad = g.duty.phase; out.wreckGone = !g.vehicles.includes(wreck);
-    out.onBed = mod.bedOf(car).slide.children.length - n0; out.onBedParent = wreck.group.parent === mod.bedOf(car).slide;
+    for (let i = 0; i < 400 && g.duty.phase === 'work'; i++) { car.vx = 0; car.vz = 0; g.step(0.05); if (wreck.group.parent === g.scene) high = Math.max(high, wreck.group.position.y - car.group.position.y); }
+    out.high = high; out.afterLoad = g.duty.phase; out.wreckGone = !g.vehicles.includes(wreck);
+    out.onBedParent = wreck.group.parent === mod.bedOf(car).slide;
     park(g.duty.target.x - 150, g.duty.target.z, 5); out.onBedAfterDrive = wreck.group.parent === mod.bedOf(car).slide;
     park(g.duty.target.x, g.duty.target.z, 20);
-    out.gain = g.stats.money - m0; out.offBed = wreck.group.parent === null; out.level = g.duty.level;
+    out.gain = g.stats.money - m0; out.offBed = wreck.group.parent !== mod.bedOf(car).slide; out.level = g.duty.level;
     return out;
   });
   console.log('Abschleppdienst:', JSON.stringify(r));
   expect(r.kind).toBe('tow'); expect(r.phase).toBe('goto'); expect(r.wreck).toBe(true);
-  expect(r.loading).toBe('work'); expect(r.tilt).toBeGreaterThan(0.1);
-  expect(r.onBed).toBe(1); expect(r.onBedParent).toBe(true); expect(r.onBedAfterDrive).toBe(true); expect(r.offBed).toBe(true);
+  expect(r.beside).toBe('goto'); expect(r.loading).toBe('work'); expect(r.tilt).toBeGreaterThan(0.35);
+  expect(r.high).toBeGreaterThan(1); // die Winde zieht es sichtbar hinauf
+  expect(r.onBedParent).toBe(true); expect(r.onBedAfterDrive).toBe(true); expect(r.offBed).toBe(true);
   expect(r.afterLoad).toBe('deliver'); expect(r.wreckGone).toBe(true);
   expect(r.gain).toBeGreaterThanOrEqual(160); expect(r.level).toBe(2);
   expect(errors).toEqual([]);
@@ -65,7 +67,9 @@ test('Abschleppwagen im Autohaus kaufen: steht mit Aufbau bereit und ist ein Die
     for (let i = 0; i < 40; i++) g.step(0.05);
     const o = g.owned[g.owned.length - 1];
     const mod = await import(/* @vite-ignore */ ['', 'src', 'traffic', 'flatbedModel.ts'].join('/'));
-    return { key: o?.key, paid: m0 - g.stats.money, bed: !!(o && mod.bedOf(o.v)), name: o?.v.spec.name };
+    const paid = m0 - g.stats.money;
+    for (let i = 0; i < 100 && o && !mod.bedOf(o.v); i++) await new Promise((done) => setTimeout(done, 50)); // Aufbau wird nachgeladen
+    return { key: o?.key, paid, bed: !!(o && mod.bedOf(o.v)), name: o?.v.spec.name };
   });
   console.log('Abschleppwagen kaufen:', JSON.stringify(r));
   expect(r.key).toBe('flatbed'); expect(r.paid).toBeGreaterThanOrEqual(9000); expect(r.bed).toBe(true); expect(r.name).toBe('Abschleppwagen');

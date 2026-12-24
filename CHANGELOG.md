@@ -1,6 +1,8 @@
 # Changelog
 
 ## [Unreleased]
+- Abschleppen neu gestaltet, Technik und Bewegungen aus Blender: Der kleine Wagen hat einen Kranaufbau und eine Hubbrille, die ausklappt, unter die Achse fährt und die Räder in Gabeln fasst. Fahrer und Kollege arbeiten zusammen, setzen eine Zusatzleuchte, zurren Gurte mit der Ratsche und heben erst dann an. Beim großen Wagen schiebt und kippt die Fläche an Hydraulikzylindern, der Kollege holt den Haken von der Rampe und hängt ihn mit zwei Ketten ein, die Trommel wickelt das Seil auf und das Wrack rollt Achse für Achse hinauf. Ein zweites Wrack hängt hinten in der Hubbrille. Dazu Geräusche für Hydraulik und Ratsche; der Rußfleck bleibt an der Unfallstelle.
+- Abschleppdienst des Spielers: Das Wrack springt nicht mehr auf die Fläche. Mit dem Heck zum Wrack halten, dann hängt der Kollege es ein und die Winde zieht es hoch. Mit dem kleinen Wagen rollt es an der Hubbrille hinterher. Am Schrottplatz wird es abgesetzt. Beim Aufladen steht die Uhr, die Bezahlung ist angepasst (Grundbetrag 215 statt 160 $).
 - Neu: Friseure in der ganzen Stadt, begehbar und auf der Karte (✂). Neun Frisuren, drei Bärte und sieben Haarfarben, die Wahl gilt für jedes Outfit und bleibt im Spielstand. Wer frisch vom Friseur kommt, auf den passt die Beschreibung älterer Zeugen nicht mehr. Ladenfront mit Barbiersäulen und Einrichtung (Frisierplätze mit Glühlampenspiegeln, Waschbecken, Trockenhaube) aus Blender, am Stuhl schneidet eine Friseurin.
 - Einbruchsbeute, die der Hehler noch nicht bezahlt hat, übersteht das Neuladen, und ein ausgeräumtes Haus bleibt danach leer.
 - Fix: Wer Kaution zahlte, verlor seine Flugrekorde (Zielflug-Bestzeit, gestoppte Konvois).

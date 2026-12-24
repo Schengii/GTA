@@ -2362,6 +2362,7 @@ const dutyEnv: DutyEnv = {
   scene, vehicles, city, marker: questMarker(0xff4a3a), mapTargets, missionEl,
   driving: () => driving, blocked: () => !!interior || questBusy || missions.phase === 'active', stars: () => wanted.stars, banner,
   pay: (n) => { stats.earn(n); progress.dutyJobs++; gainXp(DUTY_XP); },
+  towSound: (kind, x, z) => rescueHooks.sound?.(kind, x, z),
 };
 let dutySvc: ReturnType<typeof import('./gameplay/dutyWiring').createDutyRunner> | null = null, dutyLoad: Promise<void> | null = null;
 function loadDuty() {

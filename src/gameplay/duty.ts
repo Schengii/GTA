@@ -30,13 +30,16 @@ export interface DutyCtx {
   suspect?: Suspect | null;
   /** Müllabfuhr: Dauer (s), die die Mannschaft an dieser Haltestelle wirklich braucht. */
   load?: number;
+  /** Abschleppdienst: Steht der Wagen richtig zum Wrack? Ohne Angabe zählt nur der Abstand. */
+  ready?: boolean;
 }
 
 export const DUTY_WAIT = 4;
 /** Stillstand neben dem Ziel: Abstand und Höchsttempo; Einsteigen bzw. Löschen dauert so lange. */
 export const ARRIVE_DIST = { ambulance: 9, fire: 15, police: 10, tow: 11, garbage: 9, bus: 8 } as const;
 export const STOP_SPEED = 2;
-export const TOW_LOAD_TIME = 7;
+/** Abschleppdienst: übliche Ladezeit; die Szene in `traffic/towDuty.ts` gibt den Fortschritt selbst vor (`DutyCtx.load` = Infinity). */
+export const TOW_LOAD_TIME = 20;
 /** Müllabfuhr: Haltestellen je Schicht-Einsatz und übliche Ladezeit je Haltestelle (die Mannschaft meldet die genaue über `DutyCtx.load`). */
 export const GARBAGE_STOPS = 3, GARBAGE_LOAD_TIME = 10;
 /** Buslinie: Haltestellen je Fahrt und Haltezeit (Fahrgäste ein- und aussteigen lassen). */
@@ -44,7 +47,7 @@ export const BUS_STOPS = 4, BUS_DWELL = 5;
 export const LOAD_TIME = 3, EXTINGUISH_TIME = 6, ARREST_TIME = 3;
 /** Fluchtwagen gilt als gestellt, wenn seine Lebenspunkte darunter fallen; entkommen ab dieser Entfernung. */
 export const SUSPECT_BROKEN = 45, ESCAPE_DIST = 300;
-export const BASE_PAY = { ambulance: 150, fire: 130, police: 350, tow: 160, garbage: 370, bus: 345 } as const;
+export const BASE_PAY = { ambulance: 150, fire: 130, police: 350, tow: 215, garbage: 370, bus: 345 } as const;
 export const MAX_LEVEL = 10;
 
 const dist = (a: { x: number; z: number }, b: { x: number; z: number }) => Math.hypot(a.x - b.x, a.z - b.z);
@@ -106,11 +109,12 @@ export class DutyJob {
       const p = this.kind === 'bus' ? this.busStop(c.x, c.z) : this.pickPlace(c.x, c.z, 2, 5);
       if (!p) { this.wait = 2; return null; }
       this.target = p; this.progress = 0;
-      this.timeLeft = Math.round(dist(c, p) / 9 + (this.kind === 'police' ? 70 : 30));
+      this.timeLeft = Math.round(dist(c, p) / 9 + (this.kind === 'police' ? 70 : this.kind === 'tow' ? 50 : 30)); // rückwärts ansetzen braucht Zeit
       this.phase = 'goto'; this.stopsLeft = this.kind === 'garbage' ? GARBAGE_STOPS : this.kind === 'bus' ? BUS_STOPS : 0;
       return { type: 'offer', kind: this.kind };
     }
-    if ((this.timeLeft -= dt) <= 0) return this.fail(this.kind === 'police' ? 'Der Fluchtwagen ist entkommen.' : 'Zu spät.');
+    const loading = this.kind === 'tow' && this.phase === 'work'; // Beim Aufladen steht die Uhr
+    if (!loading && (this.timeLeft -= dt) <= 0) return this.fail(this.kind === 'police' ? 'Der Fluchtwagen ist entkommen.' : 'Zu spät.');
 
     if (this.kind === 'police') {
       const s = c.suspect;
@@ -126,13 +130,13 @@ export class DutyJob {
 
     const near = dist(c, this.target) < (this.phase === 'deliver' ? 12 : ARRIVE_DIST[this.kind]) && c.speed < STOP_SPEED;
     if (this.phase === 'goto') {
-      if (!near) return null;
+      if (!near || c.ready === false) return null;
       this.phase = 'work'; this.progress = 0;
       return { type: 'arrived' };
     }
     if (this.phase === 'work') {
       if (!near) { this.progress = Math.max(0, this.progress - dt / 2); return null; } // weggefahren: Fortschritt schwindet
-      this.progress += dt / (this.kind === 'ambulance' ? LOAD_TIME : this.kind === 'tow' ? TOW_LOAD_TIME : this.kind === 'garbage' ? c.load ?? GARBAGE_LOAD_TIME : this.kind === 'bus' ? BUS_DWELL : EXTINGUISH_TIME);
+      this.progress += dt / (this.kind === 'ambulance' ? LOAD_TIME : this.kind === 'tow' ? c.load ?? TOW_LOAD_TIME : this.kind === 'garbage' ? c.load ?? GARBAGE_LOAD_TIME : this.kind === 'bus' ? BUS_DWELL : EXTINGUISH_TIME);
       if (this.progress < 1) return null;
       if (this.kind === 'fire') return this.finish();
       if (this.kind === 'bus') { // Linie: Haltestelle für Haltestelle, am Ende ist die Fahrt bezahlt (keine Abgabe)

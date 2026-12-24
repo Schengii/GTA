@@ -4,12 +4,15 @@ import { Vehicle, VEHICLE_SPECS } from '../vehicles/vehicle';
 import { createHuman, randomLook } from '../npc/human';
 import { BLOCK, ROAD, HOSPITAL_BLOCK, groundHeight, scrapGateNear } from '../world/city';
 import { bedOf, setBed } from '../traffic/flatbedModel';
-import { BED_FRONT, BED_REAR, BED_SLIDE, BED_TILT, BED_TOP } from '../traffic/flatbedDims';
+import { BED_SLIDE, BED_TILT } from '../traffic/flatbedDims';
+import { DUTY_PACE, dutyScene, dutySpot, parkOnBed, takeOffBed, type DutyScene } from '../traffic/towDuty';
+import { loadTow, towReady } from '../traffic/towModels';
+import type { TowSound } from '../traffic/towAnim';
 import { CELL } from '../world/dims';
 import type { ChunkManager } from '../world/chunkManager';
 import { dispatchableAt } from '../traffic/dispatch';
-import { driveRoute, type RouteState } from '../traffic/autodrive';
-import { DutyJob, DUTY_NAMES, BUS_STOPS, GARBAGE_STOPS, type DutyKind } from './duty';
+import { driveRoute, hitsVehicle, type RouteState } from '../traffic/autodrive';
+import { DutyJob, DUTY_NAMES, ARRIVE_DIST, BUS_STOPS, GARBAGE_STOPS, STOP_SPEED, type DutyKind } from './duty';
 import type { MapDot } from '../ui/minimap';
 import { RefuseCrew, type BinSpot } from '../traffic/refuse';
 import { LID_COLORS } from '../world/walkways';
@@ -35,6 +38,8 @@ export interface DutyEnv {
   stars: () => number;
   banner: (text: string) => void;
   pay: (amount: number) => void;
+  /** Geräusch der Abschlepptechnik am Ort. */
+  towSound?: (kind: TowSound['kind'], x: number, z: number) => void;
 }
 
 export function createDutyRunner(env: DutyEnv) {
@@ -53,6 +58,10 @@ export function createDutyRunner(env: DutyEnv) {
   const doneWrecks = new WeakSet<Vehicle>();
   /** Abschleppdienst: das aufgeladene Wrack (liegt auf der Ladefläche, nicht mehr in der Fahrzeugliste). */
   let cargo: Vehicle | null = null;
+  /** Aufladen läuft (mit Kollegen, Winde und Seil); `drop`: Absetzen vor dem Schrottplatz, während schon bezahlt ist. */
+  let rig: DutyScene | null = null, cargoFlip = 0, drop: { rig: DutyScene; truck: Vehicle; x: number; z: number } | null = null;
+  /** Kleiner Wagen: Das Wrack hängt an der Hubbrille und rollt hinterher. */
+  let trail: { rig: DutyScene; car: Vehicle } | null = null;
   let suspect: { v: Vehicle; st: RouteState; aimT: number; tx: number; tz: number } | null = null;
   const { scene, vehicles, marker } = env;
   marker.visible = false;
@@ -60,6 +69,8 @@ export function createDutyRunner(env: DutyEnv) {
 
   /** Einsatzort aufräumen; der Brand bleibt nach Fehlschlag stehen und geht an den Rettungsdienst. */
   function cleanup() {
+    rig?.dispose(); rig = null;
+    trail?.rig.dispose(); trail = null;
     if (cargo) { cargo.group.removeFromParent(); cargo = null; }
     if (patient) { scene.remove(patient.group); patient = null; }
     clearBins();
@@ -70,6 +81,44 @@ export function createDutyRunner(env: DutyEnv) {
   function clearBins() {
     crew?.setBins([]);
     binSpots = [];
+  }
+
+  const play = (r: DutyScene) => { for (const s of r.takeSounds()) env.towSound?.(s.kind, s.x, s.z); };
+
+  /** Aufladen einen Schritt weiter; wer wegfährt, muss neu ansetzen. */
+  function load(dt: number, truck: Vehicle, px: number, pz: number) {
+    if (!rig) return;
+    if (truck.speed >= STOP_SPEED || Math.hypot(duty.target.x - px, duty.target.z - pz) >= ARRIVE_DIST.tow) {
+      rig.dispose(); rig = null;
+      if (wreck) duty.target = { x: wreck.x, z: wreck.z };
+      duty.phase = 'goto'; duty.progress = 0;
+      env.banner('WEGGEFAHREN – NEU ANSETZEN');
+      return;
+    }
+    duty.progress = rig.hookUpdate(dt * DUTY_PACE) ? 1 : rig.share;
+    play(rig);
+  }
+
+  /** Vor dem Schrottplatz: Ist hinter dem Wagen Platz, lässt die Winde das Wrack herunter; sonst verschwindet es wie bisher. */
+  function unload(truck: Vehicle | null) {
+    if (trail && truck) {
+      doneWrecks.add(trail.car); trail.car.disposable = true;
+      drop = { rig: trail.rig, truck, x: truck.x, z: truck.z }; trail = null;
+      return;
+    }
+    if (!cargo || !truck || !bedOf(truck) || !towReady()) return;
+    const s = Math.sin(truck.heading), c = Math.cos(truck.heading);
+    for (const d of [6.8, 8.8, 10.8, 12.4]) { const x = truck.x - s * d, z = truck.z - c * d; if (env.city.pushOutCircle(x, z, 1.2) || hitsVehicle(x, z, 1.2, vehicles, truck)) return; }
+    takeOffBed(scene, truck, cargo, cargoFlip);
+    vehicles.push(cargo); doneWrecks.add(cargo); cargo.disposable = true;
+    drop = { rig: dutyScene(scene, truck, cargo, { flip: cargoFlip, legs: [] }, () => true), truck, x: truck.x, z: truck.z };
+    cargo = null;
+  }
+  function unloading(dt: number) {
+    if (!drop) return;
+    const gone = Math.hypot(drop.truck.x - drop.x, drop.truck.z - drop.z) > 0.8; // Spieler fährt los: Das Wrack rutscht den Rest herunter
+    if (!gone && !drop.rig.dropUpdate(dt * DUTY_PACE)) { play(drop.rig); return; }
+    drop.rig.dispose(); drop = null;
   }
 
   /** Drei Mülltonnen am Gehweg, ein Stück hinter der Kreuzung; das Ziel liegt auf der rechten Spur davor. Die Müllwerker auf dem Trittbrett leeren sie (`traffic/refuse.ts`). */
@@ -102,6 +151,7 @@ export function createDutyRunner(env: DutyEnv) {
     } else if (kind === 'garbage') {
       spawnBins();
     } else if (kind === 'tow') {
+      void loadTow().catch(() => {});
       const car = new Vehicle(VEHICLE_SPECS.sedan, t.x + 3.5, t.z + 12, 0.4);
       scene.add(car.group); vehicles.push(car);
       car.damage(9999); car.wreckT = 99; car.burn = 0; car.sync();
@@ -128,26 +178,36 @@ export function createDutyRunner(env: DutyEnv) {
     refuse(dt, kind === 'garbage' && on ? v : null);
     const free = kind && on && !env.blocked() && !(kind === 'police' && env.stars() > 0);
     const s = suspect;
-    const ev = duty.update(dt, { kind: free ? kind : null, x: px, z: pz, speed: v?.speed ?? 0, load: crew && binSpots.length ? crew.time : undefined, suspect: s ? { x: s.v.x, z: s.v.z, hp: s.v.wrecked ? 0 : s.v.hp, speed: s.v.speed } : null });
+    unloading(dt);
+    trail?.rig.haulUpdate(dt);
+    // Abschleppdienst: Der Wagen muss mit dem Heck zum Wrack stehen (ohne Technik lädt er wie früher von überall)
+    const tow = v && free && duty.kind === 'tow' && wreck && !drop && towReady() && (v.spec.style !== 'flatbed' || bedOf(v)) ? v : null, spot = tow && duty.phase === 'goto' ? dutySpot(tow, wreck!) : null;
+    if (tow && rig) load(dt, tow, px, pz);
+    const ev = duty.update(dt, { kind: free ? kind : null, x: px, z: pz, speed: v?.speed ?? 0, load: rig ? Infinity : crew && binSpots.length ? crew.time : undefined, ready: !(tow && duty.phase === 'goto') || !!spot, suspect: s ? { x: s.v.x, z: s.v.z, hp: s.v.wrecked ? 0 : s.v.hp, speed: s.v.speed } : null });
     if (ev?.type === 'offer') {
       spawn(ev.kind);
       env.banner(ev.kind === 'ambulance' ? 'EINSATZ: VERLETZTE PERSON' : ev.kind === 'tow' ? 'EINSATZ: WRACK ABSCHLEPPEN' : ev.kind === 'garbage' ? 'EINSATZ: MÜLLABFUHR' : ev.kind === 'bus' ? 'BUSLINIE: ERSTE HALTESTELLE' : ev.kind === 'fire' ? 'EINSATZ: FAHRZEUGBRAND' : 'EINSATZ: FLUCHTWAGEN STELLEN');
-    } else if (ev?.type === 'arrived') env.banner(duty.kind === 'fire' ? 'LÖSCHEN – STEHEN BLEIBEN' : duty.kind === 'tow' ? 'WRACK WIRD AUFGELADEN – STEHEN BLEIBEN' : duty.kind === 'garbage' ? 'TONNEN WERDEN GELEERT – STEHEN BLEIBEN' : duty.kind === 'bus' ? 'FAHRGÄSTE STEIGEN EIN – STEHEN BLEIBEN' : 'VERLETZTER STEIGT EIN – STEHEN BLEIBEN');
+    } else if (ev?.type === 'arrived') {
+      if (tow && spot) rig = dutyScene(scene, tow, wreck!, spot, (x, z, r) => !hitsVehicle(x, z, r, vehicles, tow, wreck));
+      env.banner(duty.kind === 'fire' ? 'LÖSCHEN – STEHEN BLEIBEN' : duty.kind === 'tow' ? 'WRACK WIRD AUFGELADEN – STEHEN BLEIBEN' : duty.kind === 'garbage' ? 'TONNEN WERDEN GELEERT – STEHEN BLEIBEN' : duty.kind === 'bus' ? 'FAHRGÄSTE STEIGEN EIN – STEHEN BLEIBEN' : 'VERLETZTER STEIGT EIN – STEHEN BLEIBEN');
+    }
     else if (ev?.type === 'next') { const all = duty.kind === 'bus' ? BUS_STOPS : GARBAGE_STOPS; if (duty.kind === 'garbage') spawnBins(); env.banner(`NÄCHSTE HALTESTELLE (${all - duty.stopsLeft + 1}/${all})`); }
     else if (ev?.type === 'loaded') { clearBins(); if (patient) { scene.remove(patient.group); patient = null; }
       if (duty.kind === 'tow' && wreck) {
-        const i = vehicles.indexOf(wreck); if (i >= 0) vehicles.splice(i, 1);
         const bed = v ? bedOf(v) : null;
-        if (bed) { // Wrack liegt auf der Fläche und fährt mit
-          wreck.group.removeFromParent(); wreck.group.rotation.set(0, 0, 0);
-          wreck.group.position.set(0, BED_TOP + 0.02, (BED_FRONT + BED_REAR) / 2);
-          bed.slide.add(wreck.group); cargo = wreck;
-        } else scene.remove(wreck.group);
-        wreck = null;
+        if (rig && !bed) trail = { rig, car: wreck }; // hängt an der Hubbrille und rollt hinterher
+        else {
+          const i = vehicles.indexOf(wreck); if (i >= 0) vehicles.splice(i, 1);
+          cargoFlip = rig?.flip ?? 0; rig?.dispose();
+          if (bed) { parkOnBed(bed.slide, wreck, cargoFlip); cargo = wreck; } // liegt auf der Fläche und fährt mit
+          else scene.remove(wreck.group);
+        }
+        rig = wreck = null;
       }
       env.banner(duty.kind === 'tow' ? 'ZUM SCHROTTPLATZ' : duty.kind === 'garbage' ? 'ZUR DEPONIE' : 'INS KRANKENHAUS'); }
     else if (ev?.type === 'done') {
       if (wreck && duty.kind === 'fire') { wreck.burn = Math.min(wreck.burn, 6); doneWrecks.add(wreck); wreck.disposable = true; }
+      unload(v);
       cleanup();
       env.pay(ev.pay);
       env.banner(`EINSATZ ERLEDIGT · STUFE ${ev.level}  +${ev.pay}`);
@@ -164,12 +224,12 @@ export function createDutyRunner(env: DutyEnv) {
       }
       driveRoute(d.v, d.st, d.tx, d.tz, 8, dt, env.city);
     }
-    // Löschen: Flammen werden mit dem Fortschritt kleiner
-    // Abschleppdienst: Ladefläche kippt und schiebt sich beim Aufladen aus, danach liegt sie wieder flach
-    if (v && duty.kind === 'tow') {
+    // Ohne Abschlepptechnik (noch nicht geladen): Ladefläche kippt und schiebt sich beim Aufladen aus, danach liegt sie wieder flach
+    if (v && duty.kind === 'tow' && !tow && !drop && !cargo && !trail) {
       const k = duty.phase === 'work' ? Math.sin(Math.PI * Math.min(1, duty.progress)) : 0;
       if (bedOf(v)) setBed(v, BED_TILT * k, BED_SLIDE * k);
     }
+    // Löschen: Flammen werden mit dem Fortschritt kleiner
     if (wreck && duty.kind === 'fire' && duty.phase === 'work') wreck.burn = Math.max(0.5, 10 * (1 - duty.progress));
 
     const busy = duty.busy;
@@ -179,14 +239,15 @@ export function createDutyRunner(env: DutyEnv) {
     marker.position.set(t.x, 0.2, t.z);
     env.mapTargets.push({ x: t.x, z: t.z, color: '#ff4040', label: duty.label });
     const dist = Math.round(Math.hypot(t.x - px, t.z - pz));
-    env.missionEl.textContent = `${DUTY_NAMES[duty.kind!]} · Stufe ${duty.level}: ${duty.label} · ${dist} m · ${Math.ceil(duty.timeLeft)} s${duty.phase === 'work' ? ` · ${Math.round(duty.progress * 100)} %` : ''}`;
+    const turn = tow && !spot && duty.phase === 'goto' && dist < ARRIVE_DIST.tow + 6 ? ' (mit dem Heck zum Wrack stellen)' : '';
+    env.missionEl.textContent = `${DUTY_NAMES[duty.kind!]} · Stufe ${duty.level}: ${duty.label}${turn} · ${dist} m · ${Math.ceil(duty.timeLeft)} s${duty.phase === 'work' ? ` · ${Math.round(duty.progress * 100)} %` : ''}`;
   }
 
   return {
     duty, update,
     get on() { return on; }, set on(b: boolean) { on = b; },
     /** Fahrzeuge des Einsatzes, die der Rettungsdienst nicht anfassen darf. */
-    owns: (v: Vehicle) => v === wreck || doneWrecks.has(v) || v === suspect?.v,
+    owns: (v: Vehicle) => v === wreck || v === trail?.car || doneWrecks.has(v) || v === suspect?.v,
     suspect: () => suspect?.v ?? null,
     wreck: () => wreck,
   };
