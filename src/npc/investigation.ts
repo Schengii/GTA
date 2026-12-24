@@ -8,6 +8,7 @@ import { isWild, onLand, wildSpawnSpot } from '../traffic/wildAccess';
 import { DIRS, ROAD_CENTER, intersectionCenter, laneTo } from '../traffic/trafficAI';
 import { LEAVE_WAIT, SCENE_R, driveRoute as driveTo, leaveSlow, sceneBusy, type RouteState as DriveState } from '../traffic/autodrive';
 import { approachOpen } from '../world/network';
+import { KERB_LIMIT, driveToKerb, kerbSpot, type KerbSpot } from '../traffic/kerbPark';
 import { spawnView } from '../traffic/responder';
 import type { InvestigationDesk } from './investigationDesk';
 import { AID_REACH, AID_SPEED, FirstAid } from './firstAid';
@@ -51,6 +52,8 @@ export interface Investigation {
   phase: Phase;
   t: number;
   drive: DriveState;
+  /** Halteplatz am Straßenrand (`null`: keiner frei) und Sekunden seit dem Einscheren. */
+  park?: KerbSpot | null; parkT?: number;
   cops: Officer[];
   /** Position der Beamten am Tatort (je Beamter) */
   spots: { x: number; z: number }[];
@@ -216,8 +219,13 @@ export class Investigations {
         this.police.setBeaconPhase(n.cop, lamp);
         // Liegt am Unfallort ein Wrack, weiter hinten halten: der Abschleppwagen braucht dort Platz zum Rangieren
         const stop = this.vehicles.some((o) => o.wrecked && Math.hypot(o.x - n.x, o.z - n.z) < WRECK_NEAR) ? WRECK_STOP : 9;
-        const d = driveTo(v, n.drive, n.x, n.z, stop, dt, world, this.vehicles);
-        if ((d < stop + 2 && v.speed < 1.5) || n.t > 120) {
+        // Die letzten Meter am rechten Rand ausrollen, damit neben dem Streifenwagen auch breite Wagen durchkommen
+        const far = Math.hypot(n.x - v.x, n.z - v.z);
+        if (!n.park && !n.parkT && far < stop + 30 && !isWild(n.x, n.z)) n.park = kerbSpot(v, n.x, n.z, stop, world, this.vehicles);
+        let there = false;
+        if (n.park && (n.parkT = (n.parkT ?? 0) + dt) < KERB_LIMIT) there = driveToKerb(v, n.drive, n.park, dt, world, this.vehicles);
+        else there = driveTo(v, n.drive, n.x, n.z, stop, dt, world, this.vehicles) < stop + 2 && v.speed < 1.5;
+        if (there || n.t > 120) {
           n.phase = 'work'; n.t = 0; v.anchored = true; v.vx = 0; v.vz = 0; // steht fest am Tatort
           const s = Math.sin(v.heading), c = Math.cos(v.heading);
           for (const k of [0, 1]) { // Beamte steigen auf der Beifahrerseite aus und gehen zum Tatort

@@ -350,7 +350,7 @@ export class TrafficAI {
     if (this.around) limit(Math.abs(this.goal) < 1 ? 8 : PASS_SPEED);
     if (this.obst) { // kein Vorbeikommen: mit Abstand zum Rangieren davor anhalten
       const gap = (this.obst.x - v.x) * Math.sin(v.heading) + (this.obst.z - v.z) * Math.cos(v.heading) - front;
-      limit(brakeTo(gap - (this.blocker ? 5 : 3.2)), this.blocker ? 'pass' : 'static');
+      limit(brakeTo(gap - (this.blocker ? 5 : 3.2)), this.blocker ? 'pass' : 'static', !!this.blocker?.anchored); // Einsatzstelle ohne Durchkommen: warten, nicht drängeln
       if (fs < 0.5 && gap < 9) this.blockT += dt;
     } else this.blockT = Math.max(0, this.blockT - dt * 2);
 
