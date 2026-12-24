@@ -50,3 +50,7 @@ export function drawGlyph(ctx: CanvasRenderingContext2D, x: number, y: number, R
   ctx.fillText(glyph, x, y + R * 0.06);
   ctx.restore();
 }
+
+/** Farben der Kartenpunkte (Karten und Legende). */
+export const BUS_COLOR = '#7fd0ff';
+export const SHOP_COLORS: Record<ShopKind, string> = { hotel: '#b57edc', jewelry: '#e8c64a', house: '#d9b99a', office: '#6f8fb0', school: '#b5523a', kinder: '#f2c14e', church: '#c9c3d6', library: '#a07a52', cafe: '#c98a5a', gym: '#4aa0b8', kiosk: '#e07b1a', bank: '#2e9e5b', food: '#ff9d2e', gun: '#ff5a4a', garage: '#3fd0ff', dealer: '#ff6bd5', home: '#3ddc84', hospital: '#ff3b3b', market: '#3fa34d', police: '#2a6bff', prison: '#9aa0a6', military: '#6b8e3a', airport: '#7fd0ff', realtor: '#e8c64a', tower: '#7fd0ff', hangar: '#7fd0ff', barracks: '#6b8e3a', armory: '#6b8e3a', infirmary: '#6b8e3a', bounty: '#ffcf4a', fire: '#ff5a2a', rescue: '#e8453c', station: '#8a96a8', fbi: '#d4ad35' };

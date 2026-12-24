@@ -1,7 +1,6 @@
 import { manualTime, noRender } from './devFlags';
 import { frameSteps } from './timestep';
 import { createFaultGuard, isOwnError, retryLoad, type FaultView } from './faultGuard';
-import { createPlayerFire } from './combat/playerFire';
 import { createFuel } from './gameplay/fuel';
 import { createHud, dialTop } from './ui/hud';
 import * as THREE from 'three';
@@ -33,12 +32,10 @@ import type { StationRuns } from './traffic/stationRuns';
 import type { createShopHoldup } from './gameplay/holdup';
 import type { createStallRunner, createVanHeistRunner } from './gameplay/holdupWiring';
 import { createRepairCrewShell } from './traffic/repairCrewShell';
-import { createShopCtx } from './ui/shopContext';
 import { blessedTerms, fitnessBonus } from './gameplay/wellness';
 import type { NavPoint, createNav } from './ui/navRoute';
 import { AutoBlinker, routeTurn } from './vehicles/autoBlinker';
 import { DIFFICULTIES } from './gameplay/difficulty';
-import { statRows } from './ui/statRows';
 import { ramps } from './world/ramps';
 import { buildRampMesh, RampDetail } from './world/rampMesh';
 import { BridgeArches } from './world/bridgeArch';
@@ -48,7 +45,6 @@ import { buildPackageMesh, updatePackageMesh } from './world/collectibleMesh';
 import { StuntTracker, STUNT_XP, stuntCount, stuntMessage } from './gameplay/stunts';
 import { doorAccess } from './gameplay/doorAccess';
 import { exitSpot } from './vehicles/exitSpot';
-import { interiorStep } from './gameplay/interiorActions';
 import type * as DriveSkillMod from './gameplay/driveSkill';
 import type { DriveSkill, SkillEvent } from './gameplay/driveSkill';
 import { createDispatchShell } from './traffic/dispatchWiring';
@@ -60,7 +56,6 @@ import { AIM_POSES, heldModel, weaponMesh, type HeldId } from './combat/models';
 import { weaponIcon } from './ui/weaponIcons';
 import { HitboxDebug } from './combat/debug';
 import { HUMAN } from './combat/hitbox';
-import { createBulletHits } from './combat/bulletWiring';
 import { PedestrianManager, sidewalkPoint, type Ped } from './npc/pedestrians';
 import { TrafficManager } from './traffic/trafficManager';
 import type { CountryTraffic } from './traffic/countryTraffic';
@@ -103,7 +98,6 @@ import { Input, type InputTarget } from './ui/input';
 import type { createGamepad } from './ui/gamepadDom';
 import { installDebugApi } from './debugApi';
 import { driverLookFor } from './npc/driverLook';
-import { homeMenuHtml, shopMenuHtml } from './ui/shopMenu';
 import { createCameraRig, speedFovFor } from './render/cameraRig';
 import { createMouse } from './ui/mouse';
 import { CAM_REPAIR, camHead, camsNear, cameraSeeing, type SecCam } from './world/cameras';
@@ -131,7 +125,6 @@ import type { StopDecor } from './world/stopDecor';
 import type { TramPassengers } from './trains/tramPassengers';
 import { createRangeRun } from './gameplay/rangeRun';
 import { createFootWorld } from './gameplay/footWorld';
-import { createFootActions } from './gameplay/footActions';
 import { Sfx, hornGain, sirenPan, type SirenEmitter, type SirenKind } from './audio/sfx';
 const camDir = new THREE.Vector3();
 import type { TrainSystem, TrainCar, boardableCar } from './trains/train';
@@ -164,18 +157,15 @@ import { StoryRunner, cellOf, cellPos } from './gameplay/story';
 import { contactSpots } from './gameplay/contacts';
 import { createPoliceEvents } from './gameplay/policeEvents';
 // Kapiteldaten als eigener Chunk (hält das Hauptbundle klein): ohne await nachgeladen, bis dahin ruht die Story (StoryRunner.ready)
-/** Kauflogik: nur im Laden gebraucht, wird gleich nach dem Start nachgeladen. */
-let buyItem: typeof buy | null = null;
-const buyReady = retryLoad(() => import('./gameplay/shopBuy')).then((m) => { buyItem = m.buy; });
-void buyReady.catch(() => {});
+/** Kampf, Aktionen zu Fuß, Mitfahrt, Kartenpunkte, Ladenmenüs: gleich nach dem Start nachgeladen (playKit.ts), bis dahin ruhen sie. */
+let kit: typeof import('./playKit') | null = null;
+const kitLoad = retryLoad(() => import('./playKit'));
 const chaptersLoad = retryLoad(() => import('./gameplay/chapters')); // bei Netzfehler erneut versuchen, sonst ruht die Story für immer
 import { streetAt } from './world/names';
-import { createRiding } from './gameplay/ridingWiring';
 import { Minimap, TRAM_COLOR, type MapDot } from './ui/minimap';
 import type { BigMap } from './ui/bigMap';
-import type { buy } from './gameplay/shopBuy';
-import { minimapDots, bigMapDots, BUS_COLOR, SHOP_COLORS, type MapSource } from './ui/mapDots';
-import { SIGHT_SYMBOL, STATION_SYMBOLS, SCRAP_SYMBOL, STUNT_SYMBOL } from './ui/mapSymbols';
+import type { MapSource } from './ui/mapDots';
+import { BUS_COLOR, SHOP_COLORS, SIGHT_SYMBOL, STATION_SYMBOLS, SCRAP_SYMBOL, STUNT_SYMBOL } from './ui/mapSymbols';
 import { BANKVAN_SPEC, JEWELVAN_SPEC, isCashVan } from './traffic/trafficManager';
 import { Menus, markTutorialSeen, nextState, penaltyPreview, tutorialSeen, type GameEvent, type GameState } from './ui/menus';
 import { MissionManager } from './gameplay/missions';
@@ -631,7 +621,7 @@ let airArms: AirArms | null = null, airArmsLoading: Promise<void> | null = null;
 function loadAirArms() {
   airArmsLoading ??= import('./combat/airWeapons').then(({ createAirArms }) => {
     airArms = createAirArms({
-      scene, bullets, particles, groundHeight, trace: shots.trace,
+      scene, bullets, particles, groundHeight, trace: (...a) => gunplay?.shots.trace(...a) ?? null,
       targets: () => [...vehicles.filter((v) => !v.wrecked).map((v) => ({ x: v.x, y: v.group.position.y + 0.8, z: v.z, vx: v.vx, vz: v.vz })), ...(airOps?.marks().map((m) => ({ x: m.x, y: m.y0 + 8.5, z: m.z })) ?? [])],
       sight: (a, b) => police.heliSight?.(a.x, a.y, a.z, b.x, b.y, b.z) ?? true, airHit: (x, y, z, r) => !!airTraffic?.hit(x, y, z, r, true),
       explode: (x, y, z) => explodeGrenade(x, y, z), sound: (kind) => sfx.shot(kind === 'gun' ? 'smg' : 'boom'),
@@ -1153,11 +1143,12 @@ function nearestBus(): Vehicle | null {
 }
 
 /** Mitfahrt in Zug, Straßenbahn und Bus (gameplay/ridingWiring.ts). */
-const ride = createRiding({
+let ride: ReturnType<typeof import('./playKit').createRiding> | null = null;
+void kitLoad.then((m) => { ride = m.createRiding({
   trains: trainList, get trams() { return trams!; }, city, stats, player: () => player, keys, pressed, banner,
   hint: (t) => { hintEl.textContent = t; },
   stop: () => { player.visible = true; riding = null; },
-});
+}); }).catch(() => {});
 
 /** Zielen: G halten (nur zu Fuß, nicht im Laden). */
 const aiming = () => !driving && !flying && (!interior || range.active) && gunDown();
@@ -1242,22 +1233,23 @@ const cineCtl = createCine({
 });
 const startCine = cineCtl.start, cancelCine = cineCtl.cancel, updateCine = cineCtl.update, updateDoors = cineCtl.updateDoors;
 
-const footActions = createFootActions({
+let footActions: ReturnType<typeof import('./playKit').createFootActions> | null = null;
+void kitLoad.then((m) => { footActions = m.createFootActions({
   city, player: () => player, vehicles, stats, wanted, police, pedestrians, loadout, progress, keys, pressed, hintEl, mouse, sfx, banner, gainXp, aiming, gunDown,
   driving: () => driving, interior: () => interior, home: () => home, trainList, findTrainCar: () => findTrainCar, trams: () => trams,
-  ringPrompt: (x, z) => (ringTrain ? ride.ringPrompt(railRiders(), x, z) : null),
+  ringPrompt: (x, z) => (ringTrain && ride ? ride.ringPrompt(railRiders(), x, z) : null),
   nearestVehicle, nearestAircraft, nearestBus, boardTargets, farHint: () => farHint, setFarHint: (h) => { farHint = h; },
   setRiding: (r) => { riding = r; }, setFlying: (a) => { flying = a; }, boardVehicle, startCine, enterShop, doorFor: (k, p) => doorFor(k, p), saveGame,
   shopMenu: () => shopMenu, openMenu: (k) => { shopMenu = k; if (!k) renderShopMenu(); }, resetMenu: () => { homePage = 'main'; homeMsg = ''; renderShopMenu(); },
   vans: () => vans, stalls: () => stalls, bountyRun: () => bountyRun, streetRun: () => streetRun, robbedShops: () => robbedShops,
-});
+}); }).catch(() => {});
 
 function updateOnFoot(dt: number) {
   farHint.t = Math.max(0, farHint.t - dt);
   footMove(dt);
   if (interior) { footInterior(dt); return; }
   footWorld(dt);
-  footActions.update();
+  footActions?.update();
 }
 
 /** Zu Fuß: Laufen (Tasten oder Stick), Drehen, Zielen, Schwerkraft. */
@@ -1402,7 +1394,7 @@ function updateDriving(dt: number, v: Vehicle) {
   hintEl.textContent = driveHint({
     exitPending: exitPending === v, slow: v.speed < EXIT_SPEED, sellPrice: canSell ? carSellValue(v.spec, v.hp) : null,
     taxiDuty: v.spec.name === 'Taxi' ? taxiDuty : null, dutyOn: dk ? dutyRun.on : null,
-    combo: driveSkill?.active ? skillMod!.comboLabel(driveSkill) : null, tankCd: v.spec.kind === 'tank' ? playerFire.tankCd : null,
+    combo: driveSkill?.active ? skillMod!.comboLabel(driveSkill) : null, tankCd: v.spec.kind === 'tank' ? gunplay?.fire.tankCd ?? null : null,
   });
   if (canSell && pressed.has('KeyE')) {
     if (wanted.stars > 0) banner('KEIN ANKAUF BEI FAHNDUNG');
@@ -1455,9 +1447,9 @@ function updateCameraBase(dt: number) {
   if (sceneCamera()) return;
   if (pitch < pitchMin()) pitch += (pitchMin() - pitch) * Math.min(1, dt * 6); // nach dem Zielen sanft in den normalen Bereich
   const cn = cineCtl.current, dramatic = cn && dramaticKinds.has(cn.kind) ? Math.min(1, cn.t / cn.dur) : 0;
-  if (!riding && ride.windowView) ride.windowView = false;
+  if (!riding && ride?.windowView) ride.windowView = false;
   const r = cameraRig.update(dt, {
-    window: !!riding && ride.windowView, ego: settings.ego && !riding && !(cn && dramaticKinds.has(cn.kind)), headless: (on) => playerHuman.headless(on),
+    window: !!riding && !!ride?.windowView, ego: settings.ego && !riding && !(cn && dramaticKinds.has(cn.kind)), headless: (on) => playerHuman.headless(on),
     yaw, pitch, free: mouse.dragging || padLookT > 0 || mouse.lookT > 0 || carAiming(), zoom: cineCtl.current?.kind === 'wake' ? 1 - dramatic : dramatic, interior, flying,
     follow: driving ?? riding, driving, player, aim: aiming() || carAiming(), carAim: carAiming(), scope: scopeDeg(), crouchK,
     speedFov: driving && !carAiming() ? speedFovFor(driving.speed, prefersReducedMotion()) : 0, // Tempogefühl
@@ -1720,16 +1712,16 @@ function updatePatient() {
 }
 
 function renderShopMenu(msg = '') {
-  if (!shopMenu) { shopEl.style.display = 'none'; return; }
+  if (!shopMenu || !kit) { shopEl.style.display = 'none'; return; }
   if (shopMenu === 'home') {
     const title = (homeUi?.HOME_TITLES[homePage] ?? '') + (interior?.prop ? ' · ' + PROPERTIES[interior.prop].name : '');
-    shopEl.innerHTML = homeMenuHtml(title, homeItemsNow().map((it) => it.label), msg || homeMsg || `Du hast ${money(stats.money)}`, homePage === 'main');
+    shopEl.innerHTML = kit.homeMenuHtml(title, homeItemsNow().map((it) => it.label), msg || homeMsg || `Du hast ${money(stats.money)}`, homePage === 'main');
   } else {
     const cur = shopMenu === 'garage' ? owned.find((e) => e.v === lastDriven) : undefined; // Tuning-Stufen des letzten eigenen Wagens
     const patient = shopMenu === 'hospital' && interior && medics.patientsAt(interior.cx, interior.cz).length ? { bribe: BRIBE, ammo: BRIBE_AMMO } : undefined; // nur gegen Bestechung herauszuholen
     const info = shopMenu === 'bank' ? `Bargeld ${money(stats.money)} · Konto ${money(stats.bank)}` : `Du hast ${money(stats.money)}`;
     const sm = shopMenu;
-    shopEl.innerHTML = shopMenuHtml({
+    shopEl.innerHTML = kit.shopMenuHtml({
       kind: sm, priceFactor: priceFactor(levelOf(progress.xp)), tune: cur?.v.tune, fuelDebt: fuel.debt, stars: wanted.stars, patient, msg: msg || info,
       free: (i) => perkFree(bizRun.owns, sm, i), tuneFactor: bizRun.owns('garage') ? TUNE_DISCOUNT : 1, extra: bizItemsNow().map((it) => it.label),
     });
@@ -1824,10 +1816,10 @@ function interiorHints(dt: number) {
   interior!.data.update(dt, scared, (!!shopHoldup && shopHoldup.phase !== 'idle') || !!jailer.state);
   if (!interior) return;
   if (jailer.state) return;
-  if (shopMenu) { hintEl.textContent = ''; return; }
+  if (shopMenu || !kit) { hintEl.textContent = ''; return; }
   const key = `${Math.round(interior.cx)},${Math.round(interior.cz)}`;
   const lastRob = robbedShops.get(key), emptyTill = lastRob !== undefined && progress.playSeconds - lastRob < ROBBERY_COOLDOWN;
-  const { hint, action } = interiorStep({
+  const { hint, action } = kit.interiorStep({
     kind: interior.kind, lz: player.position.z - interior.cz, gunDown: gunDown(), policeAlarmed, emptyTill,
     holdup: shopHoldup ?? NO_HOLDUP, locked: !!bankAlarm.state, pressedH: pressed.has('KeyH'), pressedE: pressed.has('KeyE'),
   });
@@ -1874,7 +1866,7 @@ const padEnv: Parameters<typeof createGamepad>[0] = {
 const weaponMenu = createWeaponMenu(loadout, document.getElementById('wmenu')!, () => state === 'playing' && !shopMenu && !storyRun.dialogue && !interior && !phoneKit?.menu.open, () => state === 'playing');
 
 /** Kaufkontext für Läden (ui/shopContext.ts): frisch pro Kauf, damit Level und Preisfaktor aktuell sind. */
-const shopCtx = () => createShopCtx({
+const shopCtx = (m: typeof import('./playKit')) => m.createShopCtx({
   stats, loadout, gear, wanted, police, weather, home, vehicles, aircraft, fleet, owned, blocked: curbBlocked,
   xp: () => progress.xp, progress: () => progress, lastDriven: () => lastDriven, flying: () => flying, interior: () => interior,
   bankAction: (i) => bankAction(i), payFuelDebt: () => (bizRun.owns('kiosk') ? fuel.forgive() : fuel.payDebt()),
@@ -1909,7 +1901,7 @@ function waterNear(x: number, z: number) {
   for (let a = 0; a < 16; a++) { const r = a < 8 ? 6 : 12, an = a * Math.PI / 4; if (terrainHeight(x + Math.cos(an) * r, z + Math.sin(an) * r) < SEA_LEVEL - 0.2) return true; }
   return false;
 }
-const statNow = () => statRows(progress, stats.money, stats.earned, missions.completed + story.index + side.progress, { earned: bizRun.biz.earned, defended: bizRun.biz.defended, owned: bizRun.biz.owned.length }, completionNow());
+const statNow = () => kit?.statRows(progress, stats.money, stats.earned, missions.completed + story.index + side.progress, { earned: bizRun.biz.earned, defended: bizRun.biz.defended, owned: bizRun.biz.owned.length }, completionNow()) ?? [];
 /** Das Handy (ui/phoneKit.ts) wird nach dem Start nachgeladen; bis dahin tut Taste P nichts. */
 let phoneKit = null as PhoneKit | null;
 const phoneReady = retryLoad(() => import('./ui/phoneKit')).then((mod) => { phoneKit = mod.createPhoneKit({
@@ -1984,7 +1976,7 @@ input.onKeyDown((e) => {
     renderShopMenu(takePatient(e.code === 'Digit5'));
   }
   else if (/^Digit[0-9]$/.test(e.code) && shopKey(e) <= SHOPS[shopMenu].items.length) { // Taste 0 = zehnter Artikel, Umschalt + Ziffer = Artikel 11 bis 20
-    const r = buyItem ? buyItem(shopMenu, shopKey(e) - 1, shopCtx()) : { ok: false, msg: 'Einen Moment, die Kasse startet noch.' };
+    const r = kit ? kit.buy(shopMenu, shopKey(e) - 1, shopCtx(kit)) : { ok: false, msg: 'Einen Moment, die Kasse startet noch.' };
     renderShopMenu(r.msg);
   } else if (/^Digit[0-9]$/.test(e.code)) { // Unternehmen: Posten nach den Artikeln
     const it = bizItemsNow()[shopKey(e) - 1 - SHOPS[shopMenu].items.length];
@@ -2072,7 +2064,9 @@ function damageVehicle(v: Vehicle, amount: number) {
 }
 
 /** Geschosse, Treffer, Zielhilfe, Hörweite (combat/bulletWiring.ts). */
-const shots = createBulletHits({
+type Kit = typeof import('./playKit');
+let gunplay: { shots: ReturnType<Kit['createBulletHits']>; fire: ReturnType<Kit['createPlayerFire']> } | null = null;
+const bulletEnv: Parameters<Kit['createBulletHits']>[0] = {
   bullets, city, vehicles, pedestrians, police, particles, sfx, wanted, stats,
   player: () => player, driving: () => driving, indoors: () => !!interior, playerHeight: () => (isCrouched() ? CROUCH_HEIGHT : HUMAN.height),
   isStoryVehicle, damageVehicle, hitMarker, hurtFlash: (t) => { hurtEl.style.opacity = '1'; hurtT = t; }, onKill,
@@ -2087,9 +2081,9 @@ const shots = createBulletHits({
     refreshCams(player.position.x, player.position.z);
     if (camBannerT <= 0) { camBannerT = 4; banner('KAMERA AUSGESCHALTET'); }
   },
-});
-const { blood, aimAssist, crosshairAssist, crosshairPoint, shotHeard } = shots;
-const explodeGrenade = shots.explosion;
+};
+const blood = (x: number, y: number, z: number) => gunplay?.shots.blood(x, y, z);
+const explodeGrenade = (x: number, y: number, z: number, byPlayer?: boolean) => gunplay?.shots.explosion(x, y, z, byPlayer);
 
 /** Abschießbare Flieger: Polizei- und Armeehubschrauber sowie Verkehrsmaschinen am Flughafen (combat/airTarget.ts). */
 function airTargets(): AirTarget[] {
@@ -2109,7 +2103,12 @@ function crashBoom(x: number, y: number, z: number) {
 police.onHeliCrash.push((x, y, z) => crashBoom(x, y, z));
 
 /** Schießen des Spielers: Waffe, Arm im Auto, Granate, Panzerkanone, Fadenkreuz (combat/playerFire.ts). */
-const playerFire = createPlayerFire({
+const kitReady = kitLoad.then((m) => {
+  kit = m;
+  const shots = m.createBulletHits(bulletEnv), { aimAssist, crosshairAssist, crosshairPoint, shotHeard } = shots;
+  police.onOfficerFire.push(shots.officerFire);
+  police.onHeliFire.push(shots.heliFire);
+  gunplay = { shots, fire: m.createPlayerFire({
   camera, scene, bullets, grenades, particles, sfx, pedestrians, loadout, city, vehicles,
   sleeve: () => OUTFITS[home.outfit]?.shirt ?? 0xd9531e,
   player: () => player, driving: () => driving, indoors: () => !!interior, gunDown, triggerDown, carAim: carAiming, yaw: () => yaw,
@@ -2120,8 +2119,8 @@ const playerFire = createPlayerFire({
   recoil: (t) => { recoilT = t; },
   shake: (t) => { shakeT = Math.max(shakeT, t); },
   shell: (sh) => shells.push(sh),
-});
-const { fireWeapon, throwGrenade } = playerFire;
+  }) };
+}).catch(() => {});
 
 /**
  * Nahkampf (V): Fausthieb-Kombination (Gerade, Gerade, Tritt mit Niederschlag) oder Schläger.
@@ -2130,7 +2129,7 @@ const { fireWeapon, throwGrenade } = playerFire;
 /** Alle Figuren außer Passanten und Polizei, die man treffen kann. */
 function allFoes(): Foe[] { return [...bizRun.foes(), ...(bountyRun?.foes() ?? []), ...(streetRun?.foes() ?? []), ...(powerWorks?.foes() ?? [])]; }
 /** Jemand wurde umgefahren. */
-function ranOver(x: number, y: number, z: number, v: Vehicle) { shots.blood(x, y + 1.1, z); sfx.crash(v === driving ? 6 : 3); if (v === driving) hitMarker(true); }
+function ranOver(x: number, y: number, z: number, v: Vehicle) { blood(x, y + 1.1, z); sfx.crash(v === driving ? 6 : 3); if (v === driving) hitMarker(true); }
 function melee() {
   const strike = combo.next(combatTime, loadout.bat);
   meleeVar = strike.variant;
@@ -2175,8 +2174,6 @@ function updateHeld() {
 
 /** Trefferkörper sichtbar machen (F4): Fahrzeug-Quader, Zylinder für Figuren und Hindernisse, Gebäudekästen. */
 // Polizisten schießen echte Geschosse: Streuung wächst mit der Entfernung, wer in Bewegung ist, wird seltener getroffen
-police.onOfficerFire.push(shots.officerFire);
-police.onHeliFire.push(shots.heliFire);
 /** Panzergranaten im Flug: schlagen nach der Flugzeit am Zielpunkt ein (Ausweichen möglich). */
 const shells: { t: number; x: number; z: number; y?: number; byPlayer?: boolean }[] = [];
 createPoliceEvents(police, {
@@ -2346,7 +2343,7 @@ const vehicleDamage = createVehicleDamage({
 const explode = vehicleDamage.explode;
 const buildingFireReady = retryLoad(() => import('./gameplay/buildingFire')).then((m) => {
   buildingFire = m.createBuildingFire({
-    scene, vehicles, city, particles, explosion: (x, y, z, byPlayer) => shots.explosion(x, y, z, byPlayer), shake: (n) => { shakeT = Math.max(shakeT, n); },
+    scene, vehicles, city, particles, explosion: explodeGrenade, shake: (n) => { shakeT = Math.max(shakeT, n); },
     player: () => player.position, driving: () => driving, allowed: () => state === 'playing' && !interior && wanted.stars === 0,
     notice: (t) => banner(t),
   });
@@ -2408,15 +2405,15 @@ function updateCombat(dt: number) {
   // Im Auto mit Langwaffe zielen oder schießen: automatisch auf die beste einhändige Waffe; zu Fuß zurück zur vorigen
   const swap = carWeaponSwap(loadout, !!driving && driving.spec.kind !== 'tank' && !interior && (mouse.aim || triggerDown() || carFireSide !== 0), carSwapBack);
   carSwapBack = driving ? swap : swap ? restoreCarSwap(loadout, swap) : null;
-  playerFire.update(dt, carFireSide, reticleEl, aiming());
+  gunplay?.fire.update(dt, carFireSide, reticleEl, aiming());
   { const want = cameraRig.scoped ? 'block' : 'none'; if (scopeEl.style.display !== want) scopeEl.style.display = want; } // Fernrohr-Rahmen
   const inTank = !!driving && driving.spec.kind === 'tank' && !!driving.turret;
-  if (inTank) playerFire.updateTankGun(dt, driving!);
+  if (inTank) gunplay?.fire.updateTankGun(dt, driving!);
   const carGun = !inTank && !!driving && !interior && (triggerDown() || carFireSide !== 0) && canDriveBy(loadout.current);
   if (carGun || (!driving && !flying && !interior && triggerDown())) {
     const shot = loadout.trigger(stats.rapid);
     if (shot && 'empty' in shot) { if (pressed.has('KeyG') || mouse.firePressed) sfx.click(); }
-    else if (shot) { if (shot.id === 'grenade') throwGrenade(); else fireWeapon(shot.id, shot.spec); }
+    else if (shot) { if (shot.id === 'grenade') gunplay?.fire.throwGrenade(); else gunplay?.fire.fireWeapon(shot.id, shot.spec); }
   }
   if (!interior && pressed.has('KeyX') && (!driving || canDriveBy(loadout.current))) loadout.reload();
   if (loadout.reloading && !wasReloading) sfx.click();
@@ -2430,7 +2427,7 @@ function updateCombat(dt: number) {
   const wtxt = (driving && !carAiming()) || flying || interior ? '' : loadout.hud(); // im Auto nur beim Zielen
   if (wtxt !== weaponTxt) { weaponTxt = wtxt; weaponEl.replaceChildren(); if (wtxt) { weaponEl.insertAdjacentHTML('afterbegin', weaponIcon(loadout.current)); weaponEl.append(wtxt); } } // nur bei Änderung neu aufbauen
   weaponEl.classList.toggle('empty', !driving && loadout.total() === 0);
-  bullets.update(dt, shots.trace, shots.onHit);
+  if (gunplay) bullets.update(dt, gunplay.shots.trace, gunplay.shots.onHit);
   hitmarkT = Math.max(0, hitmarkT - dt); if (hitmarkT <= 0) hitmarkEl.style.opacity = '0';
   hurtT = Math.max(0, hurtT - dt); if (hurtT <= 0) hurtEl.style.opacity = '0';
   mouse.firePressed = false;
@@ -2518,7 +2515,7 @@ function updateHud(dt: number, px: number, pz: number) {
     minimapElapsed += dt;
     if (minimapElapsed >= 1 / 15) {
       minimapElapsed %= 1 / 15;
-      const dots = [...minimapDots(mapSource(250), px, pz), ...bizRun.mapDots(bizFlash()), ...(bountyRun?.mapDots() ?? []), ...(airOps?.mapDots() ?? [])];
+      const dots = [...(kit?.minimapDots(mapSource(250), px, pz) ?? []), ...bizRun.mapDots(bizFlash()), ...(bountyRun?.mapDots() ?? []), ...(airOps?.mapDots() ?? [])];
       const route = shownRoute = navRoute(dt, px, pz);
       if (waypoint && route?.length && routeDirection && missions.phase !== 'active' && !taxiJob.target) {
         const meters = route.slice(1).reduce((sum, p, i) => sum + Math.hypot(p.x - route[i].x, p.z - route[i].z), 0);
@@ -2657,7 +2654,7 @@ function stepHousekeeping(dt: number) {
 /** Spieler je nach Lage (Filmszene, Flug, Fahrt, Mitfahrt, zu Fuß), Tankstelle, Kontakte, Angeln. */
 function stepPlayer(dt: number) {
   if (!driving && blinkCar) updateBlinker(dt, null);
-  if (cineCtl.current) updateCine(dt); else if (flying) updateFlying(dt, flying); else if (driving) updateDriving(dt, driving); else if (riding) { if (isTrainCar(riding)) ride.train(riding); else if (isTramCar(riding)) ride.tram(riding); else if (isRingCar(riding)) ride.ring(riding); else ride.bus(riding); } else updateOnFoot(dt);
+  if (cineCtl.current) updateCine(dt); else if (flying) updateFlying(dt, flying); else if (driving) updateDriving(dt, driving); else if (riding && ride) { if (isTrainCar(riding)) ride.train(riding); else if (isTramCar(riding)) ride.tram(riding); else if (isRingCar(riding)) ride.ring(riding); else ride.bus(riding); } else updateOnFoot(dt);
   updateFuelStation();
   updateContacts(dt);
   heistDir?.update(dt, player.position.x, player.position.z, pressed.has('KeyE'), !driving && !interior && !riding && !flying && !storyRun.dialogue && !shopMenu);
@@ -3046,7 +3043,7 @@ function frozenFrame(dt: number) {
     sky.position.copy(camera.position);
   } else if (state === 'map' && bigMap) {
     const px = player.position.x, pz = player.position.z;
-    const dots = [...bigMapDots(mapSource(300), px, pz, bigMap.range), ...bizRun.mapDots(bizFlash()), ...(bountyRun?.mapDots() ?? []), ...(airOps?.mapDots() ?? [])];
+    const dots = [...(kit?.bigMapDots(mapSource(300), px, pz, bigMap.range) ?? []), ...bizRun.mapDots(bizFlash()), ...(bountyRun?.mapDots() ?? []), ...(airOps?.mapDots() ?? [])];
     bigMap.draw({ px, pz, heading: driving ? driving.heading : player.rotation.y, dots, targets: withWaypoint(), route: navRoute(0, px, pz) });
   }
 }
@@ -3055,7 +3052,7 @@ if (import.meta.env.DEV) input.onKeyDown((e) => {
   if (e.code === 'KeyN' && e.shiftKey) { clearSave(); stopAutosave(); location.reload(); }
 });
 
-if (import.meta.env.DEV) void Promise.allSettled([wildReady, beachLifeReady, driveSkillReady, navReady, railSceneReady, carDetailReady, loosePartsReady, umbrellasReady, overpassSceneReady, grassReady, riverSceneReady, lotSceneReady, facadeReady, specialReady, nightSceneReady, loadInterior(), loadTrams(), bizReady, loadAircraftModels(), loadAirArms(), investigationReady, phoneReady, buyReady, bigMapReady, wildlifeReady, countryReady, airTrafficReady, busPassengersReady, taxiFaresReady, buildingFireReady, trainPassengersReady, ringTrainReady, powerReady, landmarksReady, umlandReady, trainsReady, dispatchReady, stationsReady, holdupReady, padConnected() ? loadPad() : null]).finally(() => installDebugApi({ // Tests starten erst, wenn Innenräume und Straßenbahn da sind
+if (import.meta.env.DEV) void Promise.allSettled([wildReady, beachLifeReady, driveSkillReady, navReady, railSceneReady, carDetailReady, loosePartsReady, umbrellasReady, overpassSceneReady, grassReady, riverSceneReady, lotSceneReady, facadeReady, specialReady, nightSceneReady, loadInterior(), loadTrams(), bizReady, loadAircraftModels(), loadAirArms(), investigationReady, phoneReady, kitReady, bigMapReady, wildlifeReady, countryReady, airTrafficReady, busPassengersReady, taxiFaresReady, buildingFireReady, trainPassengersReady, ringTrainReady, powerReady, landmarksReady, umlandReady, trainsReady, dispatchReady, stationsReady, holdupReady, padConnected() ? loadPad() : null]).finally(() => installDebugApi({ // Tests starten erst, wenn Innenräume und Straßenbahn da sind
   get bounty() { return bountyRun; }, get airOps() { return airOps; }, get streetEvents() { return streetRun; },
   biz: bizRun, bizItems: () => bizItemsNow(interior?.kind ?? null).map((it) => it.label), runBizItem: (i: number) => bizItemsNow(interior?.kind ?? null)[i]?.run(),
   progress, railState,
@@ -3072,7 +3069,7 @@ if (import.meta.env.DEV) void Promise.allSettled([wildReady, beachLifeReady, dri
   ui: { start: () => { saveEnabled = true; markTutorialSeen(localStorage); setState('start'); }, state: () => state, setState, setTestMode: (v: boolean) => { testMode = v; }, menus, bigMap: bigMap! },
   loadout,
   aiming,
-  shotHeard,
+  get shotHeard() { return gunplay!.shots.shotHeard; },
   grenades, gear,
   combo,
   explodeGrenade,
@@ -3085,8 +3082,7 @@ if (import.meta.env.DEV) void Promise.allSettled([wildReady, beachLifeReady, dri
   bullets,
   hitDebug,
   melee,
-  fireWeapon,
-  throwGrenade,
+  get fireWeapon() { return gunplay!.fire.fireWeapon; }, get throwGrenade() { return gunplay!.fire.throwGrenade; },
   owned,
   taxiJob,
   side,
@@ -3188,7 +3184,7 @@ function frame() {
   if (look && state === 'playing' && (look.lookX || look.lookY)) { // rechter Stick dreht die Kamera
     yaw -= look.lookX * 2.8 * Math.min(dt, 0.05); pitch = THREE.MathUtils.clamp(pitch + look.lookY * 1.8 * Math.min(dt, 0.05), pitchMin(), PITCH_MAX); padLookT = 1.2;
   }
-  if (state === 'playing') { const fast = riding && keys.has('KeyY') && (isTrainCar(riding) ? !trainList[riding.track].manual && (trainList[riding.track].nextStop.dist > 150 || trainList[riding.track].atStation !== null) : isTramCar(riding) ? !!trams && (trams.nextStop(riding).dist > 60 || trams.atStop(riding)) : isRingCar(riding) ? riding.train.nextStop.dist > 200 || riding.train.atStation !== null : !((ride.nextBusStop(riding)?.d ?? 999) < 45)) ? FAST_RIDE : 1; // Zeitraffer endet vor der Haltestelle
+  if (state === 'playing') { const fast = riding && keys.has('KeyY') && (isTrainCar(riding) ? !trainList[riding.track].manual && (trainList[riding.track].nextStop.dist > 150 || trainList[riding.track].atStation !== null) : isTramCar(riding) ? !!trams && (trams.nextStop(riding).dist > 60 || trams.atStop(riding)) : isRingCar(riding) ? riding.train.nextStop.dist > 200 || riding.train.atStation !== null : !((ride?.nextBusStop(riding)?.d ?? 999) < 45)) ? FAST_RIDE : 1; // Zeitraffer endet vor der Haltestelle
        if (!manualTime) { const st = frameSteps(dt); for (let k = 0; k < fast; k++) for (let j = 0; j < st.n; j++) update(st.h); } } else frozenFrame(dt); // Y im Bus: Zeitraffer
   const seen = driving ?? player.position; crownFocus.value.set(seen.x, (driving ? driving.group.position.y : player.position.y) + 1.5, seen.z);
   if (!noRender) {

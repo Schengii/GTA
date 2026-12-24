@@ -3,8 +3,7 @@ import type { MapDot } from './minimap';
 import { TRAM_COLOR } from './minimap';
 import { FERRIS, LIGHTHOUSE, TV_TOWER } from '../world/landmarkSpots';
 import { REST_PYLON } from '../world/restStop';
-import { FUEL_SYMBOL, SIGHT_SYMBOL, SHOP_SYMBOLS, STATION_SYMBOLS, PARKHAUS_SYMBOL, SCRAP_SYMBOL, RAIL_SYMBOL, ATM_SYMBOL, STUNT_SYMBOL } from './mapSymbols';
-import type { ShopKind } from '../gameplay/shops';
+import { BUS_COLOR, SHOP_COLORS, FUEL_SYMBOL, SIGHT_SYMBOL, SHOP_SYMBOLS, STATION_SYMBOLS, PARKHAUS_SYMBOL, SCRAP_SYMBOL, RAIL_SYMBOL, ATM_SYMBOL, STUNT_SYMBOL } from './mapSymbols';
 import type { Vehicle } from '../vehicles/vehicle';
 import type { ChunkManager } from '../world/chunkManager';
 import type { PoliceManager } from '../npc/police';
@@ -17,9 +16,7 @@ import { FIELD_DOOR } from '../world/airfield';
 import { BASE_CENTER } from '../world/military';
 import { hasStunt } from '../gameplay/stunts';
 
-export const BUS_COLOR = '#7fd0ff';
 export const STATION_COLORS = { police: '#2a6bff', hospital: '#ff3b3b', prison: '#9aa0a6', school: '#f2c200', military: '#6b8e3a', airport: '#7fd0ff', fire: '#ff6a1a', ems: '#e8453c', fbi: '#f2c200' };
-export const SHOP_COLORS: Record<ShopKind, string> = { hotel: '#b57edc', jewelry: '#e8c64a', house: '#d9b99a', office: '#6f8fb0', school: '#b5523a', kinder: '#f2c14e', church: '#c9c3d6', library: '#a07a52', cafe: '#c98a5a', gym: '#4aa0b8', kiosk: '#e07b1a', bank: '#2e9e5b', food: '#ff9d2e', gun: '#ff5a4a', garage: '#3fd0ff', dealer: '#ff6bd5', home: '#3ddc84', hospital: '#ff3b3b', market: '#3fa34d', police: '#2a6bff', prison: '#9aa0a6', military: '#6b8e3a', airport: '#7fd0ff', realtor: '#e8c64a', tower: '#7fd0ff', hangar: '#7fd0ff', barracks: '#6b8e3a', armory: '#6b8e3a', infirmary: '#6b8e3a', bounty: '#ffcf4a', fire: '#ff5a2a', rescue: '#e8453c', station: '#8a96a8', fbi: '#d4ad35' };
 
 /** Parkhäuser um einen Punkt (Chunk-Daten). */
 export function decksNear(px: number, pz: number, r: number) {
