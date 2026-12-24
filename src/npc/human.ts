@@ -2,7 +2,8 @@ import * as THREE from 'three';
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 import { ownGeometry } from '../render/autoDispose';
 import { ownRandom } from '../ownRandom';
-import { BODY, bodyMat, bodyGeometryFor, type BagStyle, type BodyLook, type HairStyle, type LegStyle, type TopStyle } from './humanBody';
+import { figurePart } from './figureData';
+import { BODY, bodyMat, bodyGeometryFor, type Extras, type BagStyle, type BodyLook, type HairStyle, type LegStyle, type TopStyle } from './humanBody';
 
 export interface Human {
   /** Äußere Gruppe: Position und Blickrichtung (rotation.y). */
@@ -28,7 +29,7 @@ export interface Human {
   /** Rechten Arm hochhalten und winken. Wirkt bei animate(). */
   wave(on: boolean): void;
   /** Rechte Hand ans Ohr (telefonieren). Wirkt bei animate(). */
-  phone(on: boolean): void;
+  phone(on: boolean, film?: boolean): void;
   /** Schirm halten (0..1): rechte Hand vor der Schulter, Unterarm nach oben. Wirkt bei animate(). */
   umbrella(k: number): void;
   /** Gehtempo dieser Person gegenüber dem üblichen (Ältere gehen langsamer). */
@@ -81,6 +82,8 @@ export interface HumanOpts {
   /** Körper und Gesicht, siehe `BodyLook` (Standard: schlanke Statur, mittleres Alter, ohne Bart, Brille und Tasche). */
   female?: boolean; girth?: number; old?: boolean; beard?: boolean; glasses?: boolean; seed?: number;
   bag?: BagStyle; bagColor?: number;
+  /** Zubehör: Sonnenbrille, Kopfhörer, Schmuck, Krawatte, Ausweis, Uhr. */
+  extras?: Extras;
   /** Schutzweste in dieser Farbe. */
   vest?: number;
 }
@@ -114,7 +117,20 @@ export function randomLook(): HumanOpts {
   };
   if (h(10) < (old ? 0.3 : 0.12)) { look.top = 7; look.shortSleeves = look.shorts = false; } // Mantel
   else if (female && h(11) < 0.28) { look.legs = 2; look.shorts = true; } // Rock
+  look.extras = randomExtras(look, h);
   return look;
+}
+
+const TIES = [0x7a1f24, 0x1f3358, 0x2f4a38, 0x4a2f4a, 0x22252b, 0x8a6a2c], PHONES = [0x15171b, 0xd9d9d6, 0x8f2a2a, 0x2f5a78];
+/** Zubehör eines Passanten: passend zu Kleidung und Frisur, ohne zusätzlichen Zufallswurf. */
+function randomExtras(l: HumanOpts, h: (k: number) => number): Extras {
+  const hat = l.hairStyle === 3 || l.hairStyle === 9 || l.hairStyle === 11, x: Extras = { watch: h(33) < 0.4 };
+  if (!l.old && !l.glasses && h(30) < 0.12) x.shades = true;
+  if (!l.old && !hat && l.hairStyle !== 6 && l.hairStyle !== 5 && h(31) < 0.1) { x.ears = 1; x.color = choose(PHONES, h(35)); }
+  else if (l.female && l.hairStyle !== 11 && h(31) < 0.55) x.ears = 2;
+  if (x.ears !== 1 && (l.top === 2 || l.top === 3) && !l.shortSleeves && h(32) < (l.female ? 0.25 : 0.45)) { x.neck = l.female || h(34) < 0.35 ? 3 : 1; x.color = choose(TIES, h(35)); }
+  else if (l.female && h(32) < 0.4) x.neck = 2;
+  return x;
 }
 
 /** Gesicht und Statur für Leute in Uniform, fest aus einem Wert (z. B. dem Einsatzort), damit nicht alle gleich aussehen. */
@@ -134,6 +150,28 @@ export function randomClothes(): Pick<HumanOpts, 'top' | 'accent' | 'legs'> {
   const top = pick<TopStyle>([0, 0, 0, 1, 1, 2, 2, 3, 3, 4, 4, 5]);
   const accent = top === 3 ? pick(SHIRTS) : top === 5 ? pick([0x1a1a1a, 0xf2f2f2, 0x7a1a1a, 0x1a2a5a]) : pick([0xf2f2f2, 0xe8e2d0, 0x1a1a1a]);
   return { top, accent, legs: Math.random() < 0.6 ? 0 : 1 };
+}
+
+/** Haltung beim Telefonieren und beim Filmen (Arm x/y/z, Ellbogen, Finger) und Lage des Telefons im Raum der Hand: am Ohr bzw. hochkant vor dem Gesicht. */
+const PHONE_POSE = {
+  call: { arm: [-1.439, -0.426, -0.095, -2.472], fingers: -0.55, at: [-0.031, -0.058, -0.035], rot: [-2.771, 0.415, -0.093] },
+  film: { arm: [-1.07, -0.425, 0, -1.59], fingers: -0.75, at: [-0.018, -0.072, 0.019], rot: [1.591, -1.146, -1.069] },
+} as const;
+/** Mobiltelefon in der rechten Hand; Geometrie und Material teilen sich alle. */
+let handsetGeo: THREE.BufferGeometry | null = null, handsetMat: THREE.MeshStandardMaterial | null = null;
+function handset(): THREE.Mesh {
+  return ownRandom(() => {
+    if (!handsetGeo) {
+      const parts = ([['handset', 0x15171b], ['screen', 0x86b4d8]] as const).map(([name, hex]) => {
+        const g = figurePart(name), c = new THREE.Color(hex), n = g.getAttribute('position').count;
+        g.setAttribute('color', new THREE.BufferAttribute(Float32Array.from({ length: n * 3 }, (_, i) => [c.r, c.g, c.b][i % 3]), 3));
+        return g;
+      });
+      handsetGeo = mergeGeometries(parts)!;
+      handsetMat = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.35, metalness: 0.1 });
+    }
+    return new THREE.Mesh(handsetGeo, handsetMat!);
+  });
 }
 
 /** Radius der festen Hüllkugel um (0, 0,9, 0): deckt Liegen (Kopf 1,8 m vom Fußpunkt) und erhobene Arme. */
@@ -175,7 +213,7 @@ export function createHuman(opts: HumanOpts): Human {
     shirt: opts.shirt, pants: opts.pants, skin: opts.skin, hair: opts.hair ?? 0x2a1c12, hairStyle: opts.hairStyle ?? 1,
     shoes: opts.shoes ?? 0x1a1a1a, shortSleeves: !!opts.shortSleeves, shorts: !!opts.shorts,
     top: opts.shortSleeves && (opts.top === 3 || opts.top === 7) ? 0 : opts.top ?? 0, accent: opts.accent ?? 0xf2f2f2, legs: opts.legs ?? 1,
-    female: opts.female, girth: opts.girth, old: opts.old, beard: opts.beard, glasses: opts.glasses, seed: opts.seed, bag: opts.bag, bagColor: opts.bagColor, vest: opts.vest,
+    female: opts.female, girth: opts.girth, old: opts.old, beard: opts.beard, glasses: opts.glasses, seed: opts.seed, bag: opts.bag, bagColor: opts.bagColor, vest: opts.vest, extras: opts.extras,
   };
   const near = bodyGeometryFor(look), coarse = bodyGeometryFor(look, true), fine = near.index!.count;
   const body = ownGeometry(new THREE.SkinnedMesh(mergeGeometries([near, coarse])!, bodyMat));
@@ -217,7 +255,7 @@ export function createHuman(opts: HumanOpts): Human {
   };
   let gripK = 0, gripMode = 0, aidK = 0, aidPress = -1, restK = 0, brollyK = 0;
   let aimPose: AimPose | null = null;
-  let aim = false, crouchK = 0, wasCrouched = false, handsK = 0, waving = false, wavePhase = 0, reloadK = 0, calling = false;
+  let aim = false, crouchK = 0, wasCrouched = false, handsK = 0, waving = false, wavePhase = 0, reloadK = 0, calling: keyof typeof PHONE_POSE | null = null, mobile: THREE.Mesh | null = null;
   let phase = Math.random() * Math.PI * 2, idle = Math.random() * 10;
   const legLen = B.thigh + B.shin;
   // Eigenart je Figur: Haltung, Armschwung, Federung, Schrittweite, Abstand der Arme; so gehen nicht alle im Gleichschritt
@@ -364,7 +402,7 @@ export function createHuman(opts: HumanOpts): Human {
         armR.rotation.set(mix(armR.rotation.x, -0.3), mix(armR.rotation.y, 0), mix(armR.rotation.z, 0.02)); elbowR.rotation.x = mix(elbowR.rotation.x, -2.1);
       }
       if (waving) { wavePhase += dt * 9; armR.rotation.x = -2.5; armR.rotation.z = -0.3 + Math.sin(wavePhase) * 0.4; elbowR.rotation.x = -0.4; }
-      if (calling && handsK <= 0) { armR.rotation.x = -0.55; armR.rotation.z = -0.35; elbowR.rotation.x = -2.35; headJ.rotation.z = 0.12; } // Hand ans Ohr, Kopf leicht geneigt
+      if (calling && handsK <= 0) { const a = PHONE_POSE[calling].arm; armR.rotation.set(a[0], a[1], a[2]); elbowR.rotation.x = a[3]; if (calling === 'call') headJ.rotation.z = 0.12; } // Hand ans Ohr, Kopf leicht geneigt
       hand.rotation.set(0, 0, 0);
       if (reloadK > 0) { // Waffe zur Brust, kippen, mit der linken Hand das Magazin wechseln, wieder anlegen
         const e = Math.sin(Math.min(1, reloadK) * Math.PI);
@@ -437,10 +475,10 @@ export function createHuman(opts: HumanOpts): Human {
         applyFallBody();
       } else { legL.rotation.z = 0; legR.rotation.z = 0; }
       // Hände: rechts folgt die Hand dem gehaltenen Gegenstand und schließt die Finger darum, links greift sie den Vorderschaft
-      const holding = hand.children.length > 0, twoHand = aim && !!aimPose && handsK < 0.5 && !waving && reloadK <= 0 && fallK <= 0;
+      const holding = hand.children.length > 0 && !mobile, twoHand = aim && !!aimPose && handsK < 0.5 && !waving && reloadK <= 0 && fallK <= 0;
       handR.quaternion.copy(hand.quaternion);
       handR.position.set(holding ? 0.018 : 0, holding ? 0.018 : 0.04, -0.02).applyQuaternion(hand.quaternion).add(hand.position);
-      fingersR.rotation.z = holding || brollyK > 0 || calling ? -1.25 : -0.9 * gripK;
+      fingersR.rotation.z = calling && handsK <= 0 ? PHONE_POSE[calling].fingers : holding || brollyK > 0 ? -1.25 : -0.9 * gripK;
       if (twoHand) {
         gq.copy(spine.quaternion).multiply(armL.quaternion).multiply(elbowL.quaternion).invert();
         handL.quaternion.copy(gq.multiply(FOREND_GRIP)); fingersL.rotation.z = 1.35;
@@ -460,7 +498,12 @@ export function createHuman(opts: HumanOpts): Human {
       swimOn = on;
       if (instant && !on && wasSwim) { swimK = 0; swimLay = 0; wasSwim = false; inner.rotation.x = 0; inner.position.set(0, 0, 0); }
     },
-    phone(on: boolean) { calling = on; },
+    phone(on: boolean, film = false) {
+      calling = !on ? null : film ? 'film' : 'call';
+      if (calling && !mobile && !hand.children.length) hand.add(mobile = handset());
+      if (!calling && mobile) { hand.remove(mobile); mobile = null; }
+      if (calling && mobile) { const p = PHONE_POSE[calling]; mobile.position.set(p.at[0], p.at[1], p.at[2]); mobile.rotation.set(p.rot[0], p.rot[1], p.rot[2]); }
+    },
     umbrella(k: number) { brollyK = Math.max(0, Math.min(1, k)); },
     grip(k: number, mode = 0) { gripK = Math.max(0, Math.min(1, k)); gripMode = Math.max(-1, Math.min(1, mode)); },
     aid(k: number, press = -1) { aidK = Math.max(0, Math.min(1, k)); aidPress = Math.min(1, press); },
@@ -473,7 +516,7 @@ export function createHuman(opts: HumanOpts): Human {
     setAim(on: boolean, pose?: AimPose | null) { aim = on; aimPose = pose ?? null; },
     setFar,
     hold(obj: THREE.Object3D | null) {
-      hand.clear();
+      hand.clear(); mobile = null;
       if (obj) hand.add(obj);
     },
     punch(t: number, variant: 0 | 1 | 2 = 0) {

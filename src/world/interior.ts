@@ -1167,7 +1167,7 @@ export function buildInterior(kind: ShopKind): Interior {
   group.add(exit);
 
   // Verkäufer
-  const clerk = createHuman(kind === 'prison' ? { ...WARDEN, skin: 0xf0c8a0, seed: 0.9 } : { shirt: kind === 'fbi' ? 0x111318 : t.accent, pants: kind === 'fbi' ? 0x111318 : 0x222833, skin: 0xe0b48c, scale: kind === 'fbi' ? 1.04 : 1.1, top: 2, accent: kind === 'fbi' ? 0xf2f2ee : 0xf2f2f2, glasses: kind === 'fbi' });
+  const clerk = createHuman(kind === 'prison' ? { ...WARDEN, skin: 0xf0c8a0, seed: 0.9 } : { shirt: kind === 'fbi' ? 0x111318 : t.accent, pants: kind === 'fbi' ? 0x111318 : 0x222833, skin: 0xe0b48c, scale: kind === 'fbi' ? 1.04 : 1.1, top: 2, accent: kind === 'fbi' ? 0xf2f2ee : 0xf2f2f2, glasses: kind === 'fbi', extras: kind === 'bank' || kind === 'jewelry' ? { neck: 1, color: 0x1f3358, watch: true } : { neck: 3, color: kind === 'fbi' ? 0x1f3358 : 0x2a2e36 } }); // Krawatte oder Ausweis am Band
   clerk.group.position.set(0, 0.1, CLERK_Z + 0.4);
   clerk.group.rotation.y = 0; // blickt zur Tür (+z)
   clerk.group.visible = kind !== 'home' && kind !== 'house' && kind !== 'office' && kind !== 'school' && kind !== 'kinder' && kind !== 'church' && kind !== 'library' && kind !== 'gym';
@@ -1183,7 +1183,7 @@ export function buildInterior(kind: ShopKind): Interior {
   prison?.light(l1, l2);
   let guard: Human | undefined;
   if (kind === 'bank' || kind === 'police') {
-    guard = createHuman({ shirt: 0x1b2a44, pants: 0x1b2a44, skin: 0xe0b48c, scale: 1.12, top: 3, accent: 0xf2f2f2 });
+    guard = createHuman({ shirt: 0x1b2a44, pants: 0x1b2a44, skin: 0xe0b48c, scale: 1.12, top: 3, accent: 0xf2f2f2, extras: { neck: 1, color: 0x14181f } });
     guard.group.position.set(kind === 'police' ? 1.2 : -3.2, 0.1, kind === 'police' ? 2.4 : 1.2); // in der Wache neben dem Tresen, nicht in der Zelle
     guard.group.rotation.y = 0; // blickt zur Tür
     group.add(guard.group);

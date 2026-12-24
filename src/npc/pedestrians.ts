@@ -35,7 +35,6 @@ export const CALL_SCARE = 14;
 /** Schaulustige am Wrack: höchstens so viele je Ort, angeworben aus diesem Umkreis (m), Abstand zum Wrack (m). */
 export const GAWK_MAX = 4, GAWK_RECRUIT = 30, GAWK_STAND = 8;
 
-const phoneGeo = new THREE.BoxGeometry(0.07, 0.16, 0.04), phoneMat = new THREE.MeshBasicMaterial({ color: 0x9fd8ff });
 export interface Ped {
   human: Human;
   /** Lebenspunkte (Pistole 25, Kopftreffer tötet sofort, Faust 12 bis 24). */
@@ -225,7 +224,7 @@ export class PedestrianManager {
     this.dropHelp(caller);
     caller.panic = 0; caller.flee = undefined; caller.freezeT = undefined;
     caller.help = { x, z, mode: 'report', t: CALL_TIME };
-    caller.human.handsUp(0); caller.human.phone(true); caller.human.hold(new THREE.Mesh(phoneGeo, phoneMat));
+    caller.human.handsUp(0); caller.human.hold(null); caller.human.phone(true);
     return caller;
   }
 
@@ -249,7 +248,7 @@ export class PedestrianManager {
     this.dropHelp(caller);
     caller.panic = 0; caller.flee = undefined; caller.freezeT = undefined;
     caller.help = { x, z, mode: 'report', t: CALL_TIME };
-    caller.human.handsUp(0); caller.human.phone(true); caller.human.hold(new THREE.Mesh(phoneGeo, phoneMat));
+    caller.human.handsUp(0); caller.human.hold(null); caller.human.phone(true);
     return true;
   }
 
@@ -361,7 +360,7 @@ export class PedestrianManager {
     if (!caller) return false;
     this.dropHelp(caller);
     caller.help = { x: px, z: pz, mode: 'spot', t: SPOT_TIME };
-    caller.human.phone(true); caller.human.hold(new THREE.Mesh(phoneGeo, phoneMat));
+    caller.human.hold(null); caller.human.phone(true);
     return true;
   }
 
@@ -546,7 +545,7 @@ export class PedestrianManager {
         t: 0, len: 1, speed: rand(1.15, 1.75) * human.pace, panic: 0, state: 'walk', downT: 0, x, z, vx: 0, vz: 0,
         lane: rand(0.2, 0.75), ox: 0, oz: 0, nextPause: rand(8, 50),
       };
-      if (Math.random() < 0.1) { p.walkPhone = true; human.phone(true); human.hold(new THREE.Mesh(phoneGeo, phoneMat)); }
+      if (Math.random() < 0.1) { p.walkPhone = true; human.hold(null); human.phone(true); }
       this.pickNext(p); // setzt ni,nj = Spawnknoten und wählt das Ziel
       p.bridgePlan = null; // Aufsteigen nur nach regulärem Kantenstart (sonst Sprung)
       // Auf Überwegen immer am Rand starten, damit die Ampelregel greift
@@ -718,7 +717,7 @@ export class PedestrianManager {
             p.human.animate(1.4, dt);
           } else {
             g.rotation.y = Math.atan2(dx, dz);
-            if (!h.done && (p.speed * 13.7) % 1 < 0.5) { h.done = true; p.human.phone(true); p.human.hold(new THREE.Mesh(phoneGeo, phoneMat)); } // filmt
+            if (!h.done && (p.speed * 13.7) % 1 < 0.5) { h.done = true; p.human.hold(null); p.human.phone(true, true); } // filmt
             p.human.animate(0, dt);
           }
           h.t -= dt;
@@ -843,7 +842,7 @@ export class PedestrianManager {
           if (seat) { p.seat = seat; this.seatsTaken.add(seat); p.pause = rand(14, 40); p.activity = 'sit'; p.sitK = 0; }
           else p.pause = rand(2.5, 7);
           if (!seat) p.activity = Math.random() < 0.45 && !p.walkPhone ? 'phone' : 'look';
-          if (p.activity === 'phone') { p.human.phone(true); p.human.hold(new THREE.Mesh(phoneGeo, phoneMat)); }
+          if (p.activity === 'phone') { p.human.hold(null); p.human.phone(true); }
         } else p.nextPause = 2;
       }
       if (p.pause !== undefined) {

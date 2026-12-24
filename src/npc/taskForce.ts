@@ -282,7 +282,7 @@ export function createTaskForce(env: TaskForceEnv) {
     } else if (m.role === 'photo') {
       const a = Math.floor(c.t / 3.5) * 1.3;
       if (!walk(m, c.x + Math.sin(a) * 2.4, c.z + Math.cos(a) * 2.4, c.x, c.z, dt)) { flash.visible = false; return; }
-      h.phone(true); h.animate(0, dt); // Kamera vor dem Gesicht
+      h.phone(true, true); h.animate(0, dt); // Kamera vor dem Gesicht
       flash.visible = c.t % 3.5 > 2.6 && c.t % 3.5 < 2.72;
       const g = h.group;
       flash.position.set(g.position.x + Math.sin(g.rotation.y) * 0.35, g.position.y + 1.55, g.position.z + Math.cos(g.rotation.y) * 0.35);

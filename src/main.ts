@@ -1177,9 +1177,9 @@ function updateCrouch(dt: number) {
 /** Auftraggeber der Story als Figuren: stehen neben dem Markierungsring (Voss im ersten Kapitel später an seiner Bar) und sehen dem Spieler nach. */
 const CONTACT_LOOKS: Record<string, Parameters<typeof createHuman>[0]> = {
   Voss: { shirt: 0x24262e, pants: 0x16171c, skin: 0xd9a577, hair: 0x1a1410, hairStyle: 3, scale: 1.12, beard: true, seed: 0.7, top: 7 },
-  Vinnie: { shirt: 0xb3261e, pants: 0x222226, skin: 0xc99366, hair: 0x1a1410, hairStyle: 8, scale: 1.1, girth: 0.7, top: 2 },
-  Rico: { shirt: 0x2f6a3a, pants: 0x3a3a2c, skin: 0xa8714a, hairStyle: 0, shortSleeves: true, scale: 1.12, beard: true, seed: 0.2 },
-  Maklerin: { shirt: 0xe8c64a, pants: 0x2a2a3a, skin: 0xf0c8a0, hair: 0x6b4423, hairStyle: 5, scale: 1.05, female: true, top: 2, legs: 2, shorts: true, glasses: true },
+  Vinnie: { shirt: 0xb3261e, pants: 0x222226, skin: 0xc99366, hair: 0x1a1410, hairStyle: 8, scale: 1.1, girth: 0.7, top: 2, extras: { shades: true } },
+  Rico: { shirt: 0x2f6a3a, pants: 0x3a3a2c, skin: 0xa8714a, hairStyle: 0, shortSleeves: true, scale: 1.12, beard: true, seed: 0.2, extras: { neck: 2, watch: true } },
+  Maklerin: { shirt: 0xe8c64a, pants: 0x2a2a3a, skin: 0xf0c8a0, hair: 0x6b4423, hairStyle: 5, scale: 1.05, female: true, top: 2, legs: 2, shorts: true, glasses: true, extras: { ears: 2, neck: 3, color: 0x1f3358 } },
   Unteroffizier: { shirt: 0x6b8e3a, pants: 0x4a5a3a, skin: 0xd9a577, hair: 0x3a4a2a, hairStyle: 3, scale: 1.12 },
   Pilot: { shirt: 0xeeeeee, pants: 0x223355, skin: 0xf0c8a0, hair: 0x222222, hairStyle: 3, scale: 1.1 },
   Mechaniker: { shirt: 0x2f80e0, pants: 0x2f80e0, skin: 0xd9a577, hair: 0x2a2a2a, hairStyle: 3, scale: 1.1 },

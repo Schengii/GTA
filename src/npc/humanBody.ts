@@ -34,6 +34,20 @@ export type HairStyle = 0 | 1 | 2 | 3 | 4 | 5 | 6 | 7 | 8 | 9 | 10 | 11;
 /** Tasche: 0 keine, 1 Rucksack, 2 Umhängetasche, 3 Tragetasche in der linken Hand. */
 export type BagStyle = 0 | 1 | 2 | 3;
 
+/** Zubehör aus Blender, nur in der nahen Fassung. */
+export interface Extras {
+  /** Sonnenbrille statt der gewöhnlichen Brille (`glasses`). */
+  shades?: boolean;
+  /** 1 Kopfhörer, 2 Ohrringe. */
+  ears?: 1 | 2;
+  /** 1 Krawatte (Hemd oder offene Jacke), 2 Halskette, 3 Dienstausweis am Band. */
+  neck?: 1 | 2 | 3;
+  /** Armbanduhr links (nur bei kurzen Ärmeln zu sehen). */
+  watch?: boolean;
+  /** Farbe von Krawatte, Ausweisband oder Kopfhörer. */
+  color?: number;
+}
+
 export interface BodyLook {
   shirt: number; pants: number; skin: number; hair: number; hairStyle: HairStyle; shoes: number;
   shortSleeves: boolean; shorts: boolean;
@@ -46,6 +60,7 @@ export interface BodyLook {
   girth?: number;
   old?: boolean; beard?: boolean; glasses?: boolean;
   bag?: BagStyle; bagColor?: number;
+  extras?: Extras;
   /** Farbe der Schutzweste über dem Hemd (ohne: keine). */
   vest?: number;
   /** Eigenart 0..1: Augenfarbe, Lidschlag, Blickrichtung, Bartlänge. */
@@ -66,7 +81,7 @@ type Skin = (v: THREE.Vector3) => [number, number, number, number?, number?];
  * (Rest in Tausendsteln, `dark` rechnet ihn mit). `finish` zeichnet sie dann im Attribut aRole auf.
  */
 const ROLE_BASE = 0x1000000;
-const ROLE = { shirt: 1, pants: 2, skin: 3, hair: 4, shoes: 5, accent: 6, bag: 7, brow: 8 } as const;
+const ROLE = { shirt: 1, pants: 2, skin: 3, hair: 4, shoes: 5, accent: 6, bag: 7, brow: 8, extra: 9 } as const;
 const roleHex = (r: number) => r * ROLE_BASE + 1000;
 let recording = false;
 
@@ -251,6 +266,33 @@ function bagParts(l: BodyLook, far: boolean): THREE.BufferGeometry[] {
   return parts;
 }
 
+const EXTRA_COLOR = 0x23262c, GOLD = 0xb8903a, SILVER = 0xb4b9be;
+/** Brillengestell: rund oder eckig je nach Eigenart. */
+const frameOf = (l: BodyLook) => (l.extras?.shades ? 3 : !l.glasses ? 0 : (l.seed ?? 0.3) < 0.5 ? 1 : 2);
+/** Krawatte und Ausweis liegen auf Hemd oder Jacke, die Kette auf dem Shirt, die Uhr am freien Handgelenk. */
+const neckOf = (l: BodyLook) => { const c = cutOf(l.top), n = l.extras?.neck ?? 0; return n === 2 ? (c === 0 ? 2 : 0) : n && (c === 1 || (c === 2 && l.vest === undefined)) ? n : 0; };
+const watchOf = (l: BodyLook) => !!l.extras?.watch && l.shortSleeves;
+/** Schlüssel der Form des Zubehörs (leer: keins). */
+const extrasKey = (l: BodyLook) => [frameOf(l), l.extras?.ears ?? 0, neckOf(l), neckOf(l) ? cutOf(l.top) : 0, watchOf(l) ? 1 : 0].join('');
+
+/** Brille, Kopfhörer, Schmuck, Krawatte, Ausweis und Uhr (`scripts/blender/figuren.py`, nur nah). */
+function extraParts(l: BodyLook, far: boolean): THREE.BufferGeometry[] {
+  const parts: THREE.BufferGeometry[] = [];
+  if (far) return parts;
+  const head = fixed(BONE.head), torso = joint(BONE.root, BONE.spine, 0.95, 1.12), c = l.extras?.color ?? EXTRA_COLOR, cut = Math.min(cutOf(l.top), 2);
+  const add = (name: string, color: number, s: Skin, mirror = false) => parts.push(finish(ownRandom(() => figurePart(name, mirror)), color, s));
+  const frame = frameOf(l), neck = neckOf(l);
+  if (frame) add(`glasses${frame}`, frame === 1 ? 0x6b5a34 : 0x14110f, head);
+  if (frame === 3) add('shades', 0x07080b, head);
+  if (l.extras?.ears === 1) { add('headphones', c, head); add('cushions', 0x101114, head); }
+  if (l.extras?.ears === 2) add('earrings', GOLD, head);
+  if (neck === 1) add(`tie${cut}`, c, torso);
+  if (neck === 2) add('necklace', GOLD, torso);
+  if (neck === 3) { add(`lanyard${cut}`, c, torso); add(`badge${cut}`, 0xe9ebec, torso); add(`badgefront${cut}`, 0x33506e, torso); }
+  if (watchOf(l)) { const wrist = fixed(BONE.elbowL); add('wristband', 0x1c1714, wrist, true); add('watch', SILVER, wrist, true); add('watchface', 0x0d1218, wrist, true); }
+  return parts;
+}
+
 /** Brauen und Bart: natürliche Haarfarbe, unter Mützen und Tüchern dunkelbraun. */
 const browColor = (l: BodyLook) => (l.hairStyle === 3 || l.hairStyle === 9 || l.hairStyle === 11 ? 0x2a1c12 : l.hair);
 
@@ -258,10 +300,10 @@ const browColor = (l: BodyLook) => (l.hairStyle === 3 || l.hairStyle === 9 || l.
  * Statur und Kopfmerkmale auf die fertige Form anwenden: Breite je Höhe, Bauch, Brust, Arm- und Beinstärke. Die Vorlagen
  * kommen dadurch mit einer Form je Kleidungsschnitt aus.
  */
-function shapeBody(g: THREE.BufferGeometry, l: BodyLook) {
+function shapeBody(g: THREE.BufferGeometry, l: BodyLook, far: boolean) {
   const pos = g.getAttribute('position').array as Float32Array, si = g.getAttribute('skinIndex').array as Uint16Array, hd = g.getAttribute('aHead').array as Float32Array;
   const f = l.female ? 1 : 0, gi = l.girth ?? 0, fat = Math.max(0, gi);
-  const mark = 1 + f + (l.old ? 2 : 0) + (l.beard ? 4 : 0) + (l.glasses ? 8 : 0) + (l.seed ?? 0.3) * 0.97;
+  const mark = 1 + f + (l.old ? 2 : 0) + (l.beard ? 4 : 0) + (far && frameOf(l) ? 8 : 0) + (l.seed ?? 0.3) * 0.97;
   const bump = (y: number, c: number, r: number) => Math.exp(-(((y - c) / r) ** 2));
   for (let i = 0; i < pos.length / 3; i++) {
     const o = i * 3, x = pos[o], y = pos[o + 1], z = pos[o + 2], b = si[i * 4], sx = x < 0 ? -1 : 1;
@@ -284,10 +326,10 @@ function shapeBody(g: THREE.BufferGeometry, l: BodyLook) {
 
 /** Direkter Aufbau ohne Vorlagen. */
 export function buildBodyGeometry(l: BodyLook, far = false): THREE.BufferGeometry {
-  const parts = [...bodyParts(l, far), ...hairParts(l, far), ...bagParts(l, far)];
+  const parts = [...bodyParts(l, far), ...hairParts(l, far), ...bagParts(l, far), ...extraParts(l, far)];
   const g = mergeGeometries(parts)!;
   parts.forEach((p) => p.dispose());
-  shapeBody(g, l);
+  shapeBody(g, l, far);
   return g;
 }
 
@@ -304,6 +346,7 @@ function template(kind: string, build: (l: BodyLook, far: boolean) => THREE.Buff
   try {
     const parts = build({
       ...l, shirt: roleHex(ROLE.shirt), pants: roleHex(ROLE.pants), skin: roleHex(ROLE.skin), hair: roleHex(ROLE.hair), shoes: roleHex(ROLE.shoes), accent: roleHex(ROLE.accent), bagColor: roleHex(ROLE.bag),
+      extras: { ...l.extras, color: roleHex(ROLE.extra) },
     }, far);
     const g = parts.length ? mergeGeometries(parts)! : null;
     parts.forEach((p) => p.dispose());
@@ -321,6 +364,7 @@ export function bodyGeometryFor(l: BodyLook, far = false): THREE.BufferGeometry 
   const ts = [
     template(`k${cutOf(l.top)}|${l.shortSleeves ? 1 : 0}|${l.shorts ? 1 : 0}|${l.legs === 2 ? 1 : 0}|${l.vest ?? ''}`, bodyParts, l, far),
     template(`h${l.hairStyle}`, hairParts, l, far), template(`t${l.bag ?? 0}`, bagParts, l, far),
+    ...(far ? [] : [ownRandom(() => template(`x${extrasKey(l)}`, extraParts, l, far))]),
   ].filter((t): t is Template => !!t);
   const g = new THREE.BufferGeometry(), n = ts.reduce((a, t) => a + t.position.length / 3, 0);
   for (const name of ATTRS) {
@@ -334,7 +378,7 @@ export function bodyGeometryFor(l: BodyLook, far = false): THREE.BufferGeometry 
   let ii = 0, base = 0; for (const t of ts) { for (let k = 0; k < t.index.length; k++) index[ii++] = t.index[k] + base; base += t.position.length / 3; }
   g.setIndex(new THREE.BufferAttribute(index, 1));
   const colors = g.getAttribute('color').array as Float32Array, cl = g.getAttribute('aCloth').array as Float32Array;
-  const pal = [0, l.shirt, l.pants, l.skin, l.hair, l.shoes, l.accent, l.bagColor ?? 0x3a3f48, browColor(l)].map((c) => new THREE.Color(c));
+  const pal = [0, l.shirt, l.pants, l.skin, l.hair, l.shoes, l.accent, l.bagColor ?? 0x3a3f48, browColor(l), l.extras?.color ?? EXTRA_COLOR].map((c) => new THREE.Color(c));
   let i = 0;
   for (const t of ts) for (let k = 0; k < t.aRole.length; k += 3, i++) {
     const c = pal[t.aRole[k]], f = t.aRole[k + 1];
@@ -344,7 +388,7 @@ export function bodyGeometryFor(l: BodyLook, far = false): THREE.BufferGeometry 
     const a = pal[t.aRole[k + 2]], on = t.aRole[k + 2] > 0 ? 1 : 0;
     cl[i * 4 + 1] = a.r * on; cl[i * 4 + 2] = a.g * on; cl[i * 4 + 3] = a.b * on;
   }
-  shapeBody(g, l);
+  shapeBody(g, l, far);
   return g;
 }
 

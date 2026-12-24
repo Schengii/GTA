@@ -9,7 +9,7 @@ import type { HumanOpts } from './human';
 export const FBI_SPEC: VehicleSpec = { ...VEHICLE_SPECS.suv, name: 'FBI-SUV', style: 'armored', color: 0x0c0d10, fixedColor: true, hiddenBeacon: true, maxSpeed: 27, accel: 8, length: 5.3, width: 2.15, bodyH: 0.88, tough: 0.3, fragile: 0.4 };
 
 /** Agent: schwarzer Anzug, weißes Hemd, kurzes dunkles Haar, Sonnenbrille. `seed` gibt jedem ein eigenes Gesicht. */
-export const agentLook = (seed = 0.3): HumanOpts => ({ shirt: 0x111318, pants: 0x111318, skin: [0xf0c8a0, 0xd9a577, 0xa8714a, 0x7a4e2f][Math.floor(seed * 7) % 4], hair: 0x15100c, hairStyle: 1, shoes: 0x0a0a0a, top: 3, accent: 0xf2f2ee, legs: 1, glasses: true, seed, scale: 1.04 });
+export const agentLook = (seed = 0.3): HumanOpts => ({ shirt: 0x111318, pants: 0x111318, skin: [0xf0c8a0, 0xd9a577, 0xa8714a, 0x7a4e2f][Math.floor(seed * 7) % 4], hair: 0x15100c, hairStyle: 1, shoes: 0x0a0a0a, top: 3, accent: 0xf2f2ee, legs: 1, seed, scale: 1.04, extras: { shades: true, neck: 1, color: 0x0b0c10 } });
 /** Spurensicherung des FBI: dunkelblaue Windjacke mit gelben Streifen. */
 export const forensicLook = (seed = 0.6): HumanOpts => ({ shirt: 0x14213f, pants: 0x1a1f2a, skin: [0xf0c8a0, 0xe6b48e, 0xc08a5c][Math.floor(seed * 5) % 3], hair: 0x3b2616, hairStyle: 1, shoes: 0x14161a, top: 6, accent: 0xe8c800, seed });
 

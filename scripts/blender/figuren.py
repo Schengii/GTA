@@ -775,6 +775,194 @@ def hood(far):
     return out, f
 
 
+# ---------- Zubehör (nur nahe Fassung) ----------
+
+def tube(pts, r, seg=6, closed=False):
+    """Draht entlang einer Punktfolge (Brillengestell, Kette, Bügel)."""
+    n, verts, faces = len(pts), [], []
+    for i, p in enumerate(pts):
+        a, b = pts[(i - 1) % n] if closed or i else p, pts[(i + 1) % n] if closed or i < n - 1 else p
+        d = [b[k] - a[k] for k in range(3)]
+        ln = math.sqrt(sum(v * v for v in d)) or 1
+        d = [v / ln for v in d]
+        ref = (0, 1, 0) if abs(d[1]) < 0.8 else (0, 0, 1)
+        u = [d[1] * ref[2] - d[2] * ref[1], d[2] * ref[0] - d[0] * ref[2], d[0] * ref[1] - d[1] * ref[0]]
+        lu = math.sqrt(sum(v * v for v in u))
+        u = [v / lu for v in u]
+        w = [d[1] * u[2] - d[2] * u[1], d[2] * u[0] - d[0] * u[2], d[0] * u[1] - d[1] * u[0]]
+        for k in range(seg):
+            t = TAU * k / seg
+            verts.append(tuple(p[j] + r * (math.cos(t) * u[j] + math.sin(t) * w[j]) for j in range(3)))
+    for i in range(n if closed else n - 1):
+        for k in range(seg):
+            a, b, c, e = i * seg + k, i * seg + (k + 1) % seg, ((i + 1) % n) * seg + (k + 1) % seg, ((i + 1) % n) * seg + k
+            faces.append((a, b, c, e))
+    if not closed:
+        faces.append(tuple(range(seg))[::-1])
+        faces.append(tuple(range((n - 1) * seg, n * seg)))
+    return verts, faces
+
+
+def slab(c, s):
+    """Quader um c mit Kantenlängen s, Kanten leicht gebrochen."""
+    x, y, z = (v / 2 for v in s)
+    b = min(x, y, z) * 0.45
+    verts, faces = [], []
+    for zz, inset in ((-z, b), (-z + b, 0), (z - b, 0), (z, b)):
+        verts += [(c[0] + px * (x - inset), c[1] + py * (y - inset), c[2] + zz) for px, py in ((-1, -1), (1, -1), (1, 1), (-1, 1))]
+    for j in range(3):
+        faces += [(j * 4 + k, j * 4 + (k + 1) % 4, j * 4 + 4 + (k + 1) % 4, j * 4 + 4 + k) for k in range(4)]
+    return verts, faces + [(3, 2, 1, 0), (12, 13, 14, 15)]
+
+
+def lens_z(x):
+    """Ebene der Gläser, folgt der Stirn nach außen."""
+    return 0.1245 - 4.0 * x * x
+
+
+def lens_ring(rx, ry, cy, power, n=22):
+    """Rand eines Glases (rechte Seite), power 1 = Ellipse, kleiner = eckiger."""
+    out = []
+    for i in range(n):
+        a = TAU * i / n
+        c, s = math.cos(a), math.sin(a)
+        x = 0.0355 + rx * math.copysign(abs(c) ** power, c)
+        out.append((x, HEAD_Y + cy + ry * math.copysign(abs(s) ** power, s) * (1.0 + 0.1 * c * (1 if s < 0 else 0)), lens_z(x)))
+    return out
+
+
+def glasses(kind):
+    """Gestell: 1 rund und dünn, 2 eckig und kräftig, 3 Sonnenbrille. Bügel laufen um den Kopf hinter die Ohren."""
+    rx, ry, cy, power, r = {1: (0.0225, 0.0195, 0.011, 1.0, 0.0014), 2: (0.0245, 0.0165, 0.012, 0.62, 0.0022), 3: (0.0265, 0.021, 0.0085, 0.85, 0.0017)}[kind]
+    ring = lens_ring(rx, ry, cy, power)
+    side = 0.0355 + rx
+    y = HEAD_Y + cy + 0.005
+    bow = [(side, y, lens_z(side)), (side + 0.012, y, 0.094), (0.083, y, 0.07), (0.0925, y - 0.001, 0.04), (0.0985, y - 0.001, 0.012), (0.1, y - 0.004, -0.008), (0.097, y - 0.022, -0.026)]
+    half = join(tube(ring, r, 6, True), tube(bow, r * 1.15, 6))
+    if kind != 3:  # Nasenstege
+        half = join(half, ellipsoid((0.0125, HEAD_Y + cy - 0.009, lens_z(0) - 0.006), (0.0014, 0.0045, 0.0028), 6, 5))
+    inner = 0.0355 - rx
+    span = [(-inner, y, lens_z(inner)), (-inner * 0.4, y + 0.003, lens_z(0) + 0.0015), (inner * 0.4, y + 0.003, lens_z(0) + 0.0015), (inner, y, lens_z(inner))]
+    parts = [half, mirror_x(half), tube(span, r, 6)]
+    if kind == 3:  # zweiter Steg wie bei einer Pilotenbrille
+        parts.append(tube([(p[0] * 1.6, p[1] + 0.0075, p[2]) for p in span], r * 0.8, 6))
+    return join(*parts)
+
+
+def shades():
+    """Dunkle Gläser der Sonnenbrille, leicht gewölbt."""
+    ring = lens_ring(0.0265, 0.021, 0.0085, 0.85)
+    n = len(ring)
+    mid = (0.0355, HEAD_Y + 0.0085, lens_z(0.0355) + 0.0032)
+    half = [tuple(lerp(p[k], mid[k], 0.45) + (0.0012 if k == 2 else 0) for k in range(3)) for p in ring]
+    verts = ring + half + [mid]
+    faces = [(i, (i + 1) % n, n + (i + 1) % n, n + i) for i in range(n)] + [(n + i, n + (i + 1) % n, 2 * n) for i in range(n)]
+    back = [(x, y, z - 0.002) for x, y, z in verts]
+    right = join((verts, faces), (back, [f[::-1] for f in faces]))
+    return join(right, mirror_x(right))
+
+
+def headphones():
+    """Bügelkopfhörer: gepolsterter Bügel über dem Haar, ovale Muscheln auf den Ohren."""
+    arc = [(0.114 * math.cos(a), HEAD_Y + 0.012 + 0.152 * math.sin(a), -0.008 - 0.012 * math.sin(a)) for a in [math.pi * i / 22 for i in range(23)]]
+    pad = [(x * 0.985, y - 0.003, z) for x, y, z in arc[7:16]]
+    rail = join(tube([(x, y, z - 0.006) for x, y, z in arc], 0.0034, 7), tube([(x, y, z + 0.006) for x, y, z in arc], 0.0034, 7), tube(pad, 0.0088, 8))
+    cup = join(ellipsoid((0.116, HEAD_Y - 0.004, -0.008), (0.0125, 0.034, 0.029), 18, 9), ellipsoid((0.126, HEAD_Y - 0.004, -0.008), (0.0055, 0.022, 0.019), 14, 7))
+    return join(rail, cup, mirror_x(cup))
+
+
+def cushions():
+    """Ohrpolster der Kopfhörer (dunkel)."""
+    pts = [(0.106, HEAD_Y - 0.004 + 0.028 * math.sin(a), -0.008 + 0.0235 * math.cos(a)) for a in [TAU * i / 18 for i in range(18)]]
+    right = tube(pts, 0.0085, 7, True)
+    return join(right, mirror_x(right))
+
+
+def earrings():
+    pts = [(0.102, HEAD_Y - 0.038 + 0.0105 * math.sin(a), -0.001 + 0.0105 * math.cos(a)) for a in [TAU * i / 16 for i in range(16)]]
+    right = join(tube(pts, 0.0014, 5, True), ellipsoid((0.103, HEAD_Y - 0.0275, -0.001), (0.0026, 0.0026, 0.0026), 7, 5))
+    return join(right, mirror_x(right))
+
+
+def necklace():
+    """Kette mit Anhänger über dem Ausschnitt."""
+    form, pts = torso_form(0), []
+    for i in range(25):
+        x = lerp(-0.078, 0.078, i / 24)
+        y = 1.392 - 0.075 * (1 - (x / 0.078) ** 2) ** 0.8
+        pts.append((x, y, on_torso(form, x, y, 1) + 0.0025))
+    drop = pts[12]
+    return join(tube(pts, 0.0017, 5), ellipsoid((0, drop[1] - 0.009, drop[2] + 0.002), (0.0075, 0.0095, 0.003), 12, 8))
+
+
+def tie(cut):
+    """Krawatte mit Knoten; liegt auf dem Hemd bzw. in der Öffnung der Jacke."""
+    form, rows = torso_form(cut), []
+    prof = [(1.372, 0.0125), (1.36, 0.011), (1.33, 0.0125), (1.25, 0.0165), (1.15, 0.0205), (1.05, 0.0245 if cut == 1 else 0.021), (0.985, 0.027 if cut == 1 else 0.0195), (0.955, 0.001)]
+    for y, w in prof:
+        z = [on_torso(form, x, max(y, 0.9), 1) for x in (w, w * 0.5, 0)]
+        t = 0.005 + 0.003 * smooth(y, 1.3, 1.36)
+        rows.append([(-w, y, z[0] + 0.0005), (-w * 0.92, y, z[0] + t), (-w * 0.45, y, z[1] + t + 0.0015), (0, y, z[2] + t + 0.002), (w * 0.45, y, z[1] + t + 0.0015), (w * 0.92, y, z[0] + t), (w, y, z[0] + 0.0005)])
+    knot = []
+    for y, w, d in ((1.398, 0.017, 0.006), (1.392, 0.0175, 0.013), (1.376, 0.0145, 0.014), (1.366, 0.0115, 0.011), (1.362, 0.01, 0.004)):
+        z = on_torso(form, 0, 1.376, 1)
+        knot.append([(-w, y, z + d * 0.3), (-w * 0.6, y, z + d * 0.9), (0, y, z + d), (w * 0.6, y, z + d * 0.9), (w, y, z + d * 0.3)])
+    # Reihen laufen von oben nach unten: umdrehen, damit die Fläche nach vorn zeigt
+    return join(strip(rows[::-1]), strip(knot[::-1]))
+
+
+def lanyard(cut):
+    """Umhängeband für den Dienstausweis."""
+    form, rows = torso_form(cut), []
+    for i in range(11):
+        t = i / 10
+        y, x = lerp(1.135, 1.39, t), lerp(0.004, 0.064, t ** 0.9)
+        z = [on_torso(form, x + o, y, 1) for o in (0, 0.0055, 0.011)]
+        lift = 0.0035 + 0.007 * smooth(y, 1.34, 1.385)
+        rows.append([(x, y, z[0] + lift), (x + 0.0055, y, z[1] + lift + 0.001), (x + 0.011, y, z[2] + lift)])
+    right = strip(rows)
+    return join(right, mirror_x(right))
+
+
+def badge(cut, front):
+    """Ausweiskarte; `front`: Lichtbildfeld und Clip (dunkel)."""
+    z = on_torso(torso_form(cut), 0, 1.095, 1) + 0.0075
+    if front:
+        return join(slab((-0.012, 1.1, z + 0.0022), (0.02, 0.026, 0.0012)), slab((0, 1.071, z + 0.0022), (0.04, 0.0055, 0.0012)), slab((0, 1.139, z + 0.0005), (0.01, 0.014, 0.004)))
+    return slab((0, 1.095, z), (0.054, 0.076, 0.0032))
+
+
+def wrist_band():
+    """Uhrenarmband am rechten Handgelenk (das Spiel spiegelt es nach links)."""
+    rows = []
+    for y, d in ((WRIST + 0.004, 0.0005), (WRIST + 0.006, 0.003), (WRIST + 0.022, 0.003), (WRIST + 0.024, 0.0005)):
+        rows.append([(SHOULDER_X + (0.0232 + d) * math.cos(a), y, (0.0292 + d) * math.sin(a)) for a in [TAU * i / 20 for i in range(21)]])
+    return strip(rows[::-1])
+
+
+def watch(face):
+    """Gehäuse mit Krone bzw. Zifferblatt mit Zeigern auf der Außenseite."""
+    y, x = WRIST + 0.014, SHOULDER_X + 0.0262
+
+    def disc(r, x0, x1, bevel):
+        v, f, n = [], [], 18
+        for xx, rr in ((x0, r), (x1 - bevel, r), (x1, r - bevel)):
+            v += [(xx, y + rr * math.cos(TAU * i / n), rr * math.sin(TAU * i / n)) for i in range(n)]
+        for j in range(2):
+            f += [(j * n + i, j * n + (i + 1) % n, (j + 1) * n + (i + 1) % n, (j + 1) * n + i) for i in range(n)]
+        return v, f + [tuple(range(2 * n, 3 * n))]
+    if face:
+        return disc(0.0128, x, x + 0.0072, 0.0004)
+    return join(disc(0.0165, x - 0.006, x + 0.0068, 0.002), ellipsoid((x + 0.002, y, 0.0178), (0.002, 0.002, 0.002), 6, 5))
+
+
+def handset(screen):
+    """Mobiltelefon um den Ursprung, Rückseite nach +x (vom Ohr weg)."""
+    if screen:
+        return slab((-0.0044, 0, 0), (0.0008, 0.132, 0.062))
+    return join(slab((0, 0, 0), (0.0085, 0.146, 0.071)), slab((0.0052, 0.05, -0.018), (0.003, 0.03, 0.022)))
+
+
 # ---------- Aufbau und Export ----------
 
 def build():
@@ -809,6 +997,12 @@ def build():
     parts['laces'] = make(sc, 'laces', laces())
     parts['collar1'] = make(sc, 'collar1', collar(1))
     parts['collar2'] = make(sc, 'collar2', collar(2))
+    extras = {'glasses1': glasses(1), 'glasses2': glasses(2), 'glasses3': glasses(3), 'shades': shades(), 'headphones': headphones(), 'cushions': cushions(), 'earrings': earrings(), 'necklace': necklace(),
+              'wristband': wrist_band(), 'watch': watch(False), 'watchface': watch(True), 'handset': handset(False), 'screen': handset(True)}
+    for cut in (1, 2):
+        extras.update({f'tie{cut}': tie(cut), f'lanyard{cut}': lanyard(cut), f'badge{cut}': badge(cut, False), f'badgefront{cut}': badge(cut, True)})
+    for name, part in extras.items():
+        parts[name] = make(sc, name, part)
     return sc, parts
 
 

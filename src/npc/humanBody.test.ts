@@ -12,6 +12,10 @@ for (const hairStyle of [4, 5, 6, 7, 8, 9, 10, 11] as const) {
   looks.push({ shirt: 0x3355aa, pants: 0x222244, skin: 0xc68642, hair: 0x5a3a1a, shoes: 0x101010, accent: 0xf2f2f2, hairStyle, shortSleeves: false, shorts: k % 2 === 0, top: k % 2 ? 7 : 4, legs: k % 2 ? 1 : 2,
     female: k % 2 === 0, girth: k / 6 - 1, old: k > 8, beard: k % 2 === 1, glasses: k % 3 === 0, bag: (k % 4) as 0 | 1 | 2 | 3, bagColor: 0x8a2f2a, seed: k / 12 });
 }
+// Zubehör: jede Art auf Hemd, Jacke und Shirt
+for (const [k, top] of ([2, 3, 0] as TopStyle[]).entries()) for (const neck of [1, 2, 3] as const) {
+  looks.push({ ...looks[0], top, shortSleeves: k !== 1, extras: { shades: neck === 1, ears: neck === 3 ? 2 : 1, neck, watch: true, color: 0x7a1f24 }, glasses: neck === 2, seed: neck / 4 });
+}
 
 describe('bodyGeometryFor (Vorlage je Form)', () => {
   it('liefert dieselben Punkte, Knochen und Muster wie der direkte Aufbau', () => {
@@ -43,7 +47,7 @@ describe('bodyGeometryFor (Vorlage je Form)', () => {
         }
         return max;
       });
-      expect(Math.abs(top[0] - top[1])).toBeLessThan(0.03);
+      expect(Math.abs(top[0] - top[1])).toBeLessThan(l.extras?.ears === 1 ? 0.05 : 0.03); // Kopfhörer gibt es nur nah
     }
   });
 
