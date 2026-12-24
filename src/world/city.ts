@@ -964,7 +964,6 @@ export function generateChunk(cx: number, cz: number): ChunkData {
   decorateRoads(data, cx, cz);
   varyStreets(data, cx, cz);
   characterStreets(data, cx, cz);
-  if (data.pavings?.length) filterProps(data, (p) => !(p.h === PATCH_H && data.pavings!.some((q) => Math.abs(q.x - p.x) < q.w / 2 && Math.abs(q.z - p.z) < q.d / 2))); // Asphaltflicken passen nicht auf Pflaster
   furnishStreets(data, cx, cz); // weitere Straßenmöbel (eigener Zufallsstrom)
   addRoadSigns(data, cx, cz); // Verkehrszeichen nach Straßennetz, Wegweiser (kein Zufall)
   roadMarks(data, cx, cz); // Richtungspfeile, Abläufe, Kanaldeckel (nur Hashes)
@@ -1115,12 +1114,10 @@ function decorate(data: ChunkData, cx: number, cz: number) {
 }
 
 /**
- * Abwechslung im Straßenbild (eigener Zufallsstrom, nur Anhängen): Flickstellen, Risse und Kanaldeckel im Asphalt,
+ * Abwechslung im Straßenbild (eigener Zufallsstrom, nur Anhängen): Kanaldeckel im Asphalt,
  * je Straßenabschnitt ein Charakter (Allee, Radstreifen, Baustelle, unscheinbar) und Parks mit eigener Ausstattung
  * (Teich, Spielplatz, Bolzplatz, Brunnen). Farben sind dunkel gewählt, weil Props aufgehellt werden (PROP_BOOST).
  */
-/** Höhe der Flickstellen im Asphalt (Kennung zum Entfernen auf Pflaster). */
-const PATCH_H = 0.017;
 function varyStreets(data: ChunkData, cx: number, cz: number) {
   const vr = makeRng(hashCoords(cx + 4421, cz - 1873));
   for (let a = 0; a < CHUNK_CELLS; a++) {
@@ -1134,11 +1131,9 @@ function varyStreets(data: ChunkData, cx: number, cz: number) {
         const put = (t: number, off: number, along: number, across: number, y: number, h: number, color: number, shape?: PropShape) =>
           data.props.push(axis === 'x' ? { x: t0 + t, y, z: c + off, w: along, h, d: across, color, ...(shape && { shape }) } : { x: c + off, y, z: t0 + t, w: across, h, d: along, color, ...(shape && { shape }) });
         const at = (t: number, off: number) => (axis === 'x' ? { x: t0 + t, z: c + off } : { x: c + off, z: t0 + t });
-        // Flickstellen (dunkler Ausbesserungsbelag oder hellerer Altbelag), Risse und Kanaldeckel
-        for (let k = Math.floor(vr() * 4); k > 0; k--) {
-          put(6 + vr() * (BLOCK - 12), (vr() - 0.5) * 8, 1.5 + vr() * 3.5, 1 + vr() * 1.4, 0.01, PATCH_H, vr() < 0.55 ? 0x2b2d31 : 0x383b40);
-        }
-        if (vr() < 0.35) put(5 + vr() * (BLOCK - 10), (vr() - 0.5) * 9, 3 + vr() * 5, 0.07, 0.012, 0.03, 0x1a1b1e);
+        // Flickstellen und Risse zeichnet der Fahrbahn-Shader (als dünne Kästen sahen sie von schräg wie Bretter aus); die Würfe bleiben, damit alles Weitere gleich fällt
+        for (let k = Math.floor(vr() * 4) * 5; k > 0; k--) vr();
+        if (vr() < 0.35) for (let k = 0; k < 3; k++) vr();
         if (vr() < 0.3) {
           put(8 + vr() * (BLOCK - 16), (vr() < 0.5 ? -1 : 1) * (2.2 + vr() * 2), 0.8, 0.8, 0.012, 0.03, 0x30333a);
           const n = data.props.length, { x, z } = data.props[n - 1];

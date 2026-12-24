@@ -3,6 +3,7 @@ import { BLOCK, CELL, DOOR_GLASS, OFFICE_Y, PANE_COLOR } from '../world/dims';
 import { BRIDGE_INSET, RIVER_I, RIVER_J0, RIVER_J1, RIVER_W } from '../world/river';
 import { RAIL_J } from '../world/rail';
 import { shopNameTexture } from './shopNames';
+import { loadWares } from './wares';
 import { hourUniform, nightUniform, powerUniform } from './daynight';
 
 /** Nässe der Oberflächen 0..1 (von main.ts aus dem Regen gesetzt). */
@@ -820,41 +821,14 @@ export function patchBuildingMaterial(mat: THREE.MeshLambertMaterial) {
                 room = paint * (0.55 + 0.35 * smoothstep(0.2, 2.6, p2.y));
                 vec3 goods = room;
                 if (near > 0.0) { // fern nur die gemittelte Raumfarbe (spart Rechenzeit)
-                vec2 sc = vec2(p2.x / 0.3, p2.y / 0.48), sf = fract(sc);
-                if (p2.y > 0.2 && p2.y < 2.35) { // Regale an der Rückwand
-                  float it = hash21(floor(sc) + sid);
-                  if (sf.y < 0.09) room = paint * 0.35;
-                  else if (sf.x > 0.1 && sf.y < 0.35 + 0.5 * it && it > 0.2) room = mix(paint * 0.5, 0.15 + 0.5 * vec3(it, fract(it * 7.3), fract(it * 13.7)), 0.65);
-                } else if (p2.y <= 0.2) room = vec3(0.3, 0.25, 0.2) * 0.8; // Boden
+                vec2 gx = vec2(xf ? pdx.z : pdx.x, pdx.y), gy = vec2(xf ? pdy.z : pdy.x, pdy.y);
+                if (p2.y < 0.0) room = vec3(0.3, 0.25, 0.2) * 0.8; // Boden
                 else if (p2.y > 3.1) room = vec3(0.5) + 0.5 * step(abs(fract(p2.x / 1.6) - 0.5), 0.2); // Decke mit Leuchten
+                else { vec4 w = wares(vec2(p2.x + h1 * 9.0, p2.y), 3.2, vec2(cat, 0.0), gx * (1.0 + 3.0 / d), gy * (1.0 + 3.0 / d)); room = mix(room, w.rgb, w.a); }
                 goods = room;
                 if (!door) {
-                  if (p1.y < 0.78) goods = paint * (p1.y > 0.73 ? 1.2 : 0.6); // Podest
-                  else if (cat == 0) { // Backwaren und Obst auf drei Brettern
-                    vec2 q = vec2(p1.x / 0.21, (p1.y - 0.78) / 0.42), f = fract(q);
-                    float it = hash21(floor(q) + sid);
-                    if (q.y < 3.0 && f.y < 0.07) goods = vec3(0.26, 0.15, 0.08);
-                    else if (q.y < 3.0 && it > 0.12 && length((f - vec2(0.5, 0.3)) * vec2(1.0, 1.7)) < 0.44) goods = (it < 0.45 ? vec3(0.6, 0.33, 0.12) : it < 0.65 ? vec3(0.75, 0.5, 0.2) : it < 0.8 ? vec3(0.62, 0.08, 0.05) : vec3(0.25, 0.42, 0.08)) * (0.75 + 0.7 * f.y);
-                  } else if (cat == 1) { // Schaufensterpuppen
-                    float ci = floor(p1.x / 0.95), x = (fract(p1.x / 0.95) - 0.5) * 0.95, yy = p1.y - 0.78, it = hash21(vec2(ci, 3.0) + sid);
-                    vec3 cloth = it < 0.25 ? vec3(0.55, 0.05, 0.08) : it < 0.5 ? vec3(0.04, 0.1, 0.35) : it < 0.75 ? vec3(0.75, 0.68, 0.5) : vec3(0.05, 0.3, 0.26);
-                    if (yy < 0.75 && abs(abs(x) - 0.085) < 0.07) goods = cloth * 0.3 + 0.03;
-                    else if (yy > 0.6 && yy < 1.4 && abs(x) < 0.15 + 0.1 * smoothstep(0.95, 1.35, yy) + (it > 0.5 ? 0.25 * smoothstep(1.0, 0.6, yy) : 0.0)) goods = cloth;
-                    else if (length(vec2(x, (yy - 1.58) * 0.85)) < 0.1) goods = vec3(0.72, 0.6, 0.5);
-                  } else if (cat == 2) { // Kartons, Bücher, Bildschirme
-                    vec2 q = vec2(p1.x / 0.36, (p1.y - 0.78) / 0.46), f = fract(q);
-                    float it = hash21(floor(q) + sid);
-                    if (q.y < 3.0 && f.y < 0.06) goods = vec3(0.12);
-                    else if (q.y < 3.0 && it > 0.15 && abs(f.x - 0.5) < 0.4 && f.y < 0.5 + 0.4 * it) goods = abs(f.x - 0.5) < 0.33 && f.y > 0.14 && f.y < 0.42 + 0.4 * it ? 0.12 + 0.65 * vec3(fract(it * 5.1), fract(it * 9.7), fract(it * 3.3)) : vec3(0.07);
-                  } else { // Pflanzen unten, Plakate an der Scheibe
-                    vec2 q = vec2(p1.x / 0.5, p1.y), f = vec2(fract(q.x) - 0.5, q.y - 1.12);
-                    float it = hash21(vec2(floor(q.x), 1.0) + sid), leaf = 0.2 + 0.1 * it + 0.05 * sin(atan(f.y, f.x) * 9.0);
-                    if (abs(f.x) < 0.22 && q.y < 0.98) goods = vec3(0.5, 0.2, 0.1);
-                    else if (length(f * vec2(0.62, 1.0)) < leaf) goods = it > 0.6 && hash21(floor(p1 / 0.07)) > 0.6 ? vec3(0.75, 0.2, 0.35) : vec3(0.08, 0.3, 0.07) * (0.8 + f.y * 2.0);
-                    vec2 po = vec2(fract(um / 1.5), (y - 1.75) / 0.9);
-                    float ph = hash21(vec2(floor(um / 1.5), 9.0) + sid);
-                    if (ph > 0.35 && po.x > 0.3 && po.x < 0.72 && po.y > 0.0 && po.y < 1.0) goods = po.y > 0.45 ? mix(vec3(0.1, 0.3, 0.5), vec3(0.8, 0.45, 0.15), fract(ph * 7.0)) * (0.7 + 0.5 * po.y) : vec3(0.75) - 0.45 * step(0.55, fract(po.y * 11.0)) * step(abs(po.x - 0.51), 0.15);
-                  }
+                  vec4 w = wares(vec2(p1.x + h1 * 5.0, p1.y - 0.5), 2.4, vec2(cat, 1.0), gx * (1.0 + 0.6 / d), gy * (1.0 + 0.6 / d));
+                  goods = mix(room * (1.0 - 0.25 * smoothstep(1.4, 0.6, p1.y)), w.rgb, w.a);
                 } else if (dx > 0.36 && dx < 0.41 && y > 0.85 && y < 1.35) { goods = vec3(0.7); glassM = 0.3; } // Türgriff
                 }
                 room = mix(paint * 0.55, goods, near);
@@ -942,7 +916,8 @@ export function patchBuildingMaterial(mat: THREE.MeshLambertMaterial) {
   base.onBeforeCompile = (shader, renderer) => {
     prev.call(base, shader, renderer);
     shader.uniforms.uShopNames = { value: shopNameTexture() };
-    shader.fragmentShader = shader.fragmentShader.replace('varying vec3 vWN;', 'varying vec3 vWN;\nuniform sampler2D uShopNames;');
+    shader.fragmentShader = shader.fragmentShader.replace('varying vec3 vWN;', 'varying vec3 vWN;\nuniform sampler2D uShopNames;\n' + WARES);
+    shader.uniforms.uWares = { value: loadWares() };
   };
   return base;
 }
@@ -1006,11 +981,11 @@ export function patchAsphaltMaterial(mat: THREE.MeshLambertMaterial) {
       {
         vec2 pg = vec2(11.0, 9.0), pc = floor(wp / pg), pf = (fract(wp / pg) - 0.5) * pg;
         float h1 = hash21(pc + 5.0), h2 = hash21(pc + 9.0), h3 = hash21(pc + 14.0);
-        if (h3 > 0.68 && k > 0.0) {
+        if (h3 > 0.56 && k > 0.0) {
           vec2 hs = vec2(0.5 + 1.9 * h1, 0.5 + 1.3 * h2);
           vec2 r = abs(pf - (vec2(h2, h1) - 0.5) * 3.0) - hs;
           float sd = max(r.x, r.y) + (vnoise(wp * 2.6) - 0.5) * 0.14;
-          diffuseColor.rgb *= 1.0 - (1.0 - smoothstep(-0.04, 0.08, sd)) * (0.1 + 0.12 * h1) * k;
+          diffuseColor.rgb *= 1.0 - (1.0 - smoothstep(-0.04, 0.08, sd)) * (h2 > 0.75 ? -0.1 : 0.1 + 0.12 * h1) * k; // meist frischer Belag, manchmal heller Altbelag
           diffuseColor.rgb *= 1.0 - (1.0 - smoothstep(0.02, 0.07, abs(sd))) * 0.3 * k;
         }
       }
@@ -1606,6 +1581,12 @@ const LAWN = /* glsl */ `{
         diffuseColor.rgb = mix(diffuseColor.rgb, diffuseColor.rgb * vec3(1.6, 1.15, 0.8), smoothstep(0.55, 0.85, vnoise(gp * 0.8 + 31.0)) * 0.5 * gk);
         vec2 fi = floor(gp / 0.3); diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.6, 0.58, 0.46), gf * step(0.94, hash21(fi + 11.0)) * step(length(fract(gp / 0.3) - 0.3 - 0.4 * hash21(fi)), 0.055));
       }`;
+/** Bildatlas der Auslagen (`render/wares.ts`): `p` in Metern ab links unten, `size` Kantenlänge des Felds, `cell` Spalte und Zeile; waagerecht fortgesetzt, 8 von 512 Pixeln Rand wie in `auslagen.py`. */
+const WARES = /* glsl */ `uniform sampler2D uWares;
+  vec4 wares(vec2 p, float size, vec2 cell, vec2 gx, vec2 gy) {
+    vec2 k = vec2(0.25, 0.5) * 0.96875 / size, t = vec2(fract(p.x / size), clamp(p.y / size, 0.0, 1.0));
+    return textureGrad(uWares, (cell + 0.015625 + 0.96875 * t) * vec2(0.25, 0.5), gx * k, gy * k);
+  }`;
 /** Kennfarbe des Plakatbands im Modell der Litfaßsäule (`scripts/blender/moebel.py`). */
 const POSTER_BAND = 0x6b5f4d;
 export function patchPropMaterial(mat: THREE.MeshLambertMaterial) {
@@ -1650,6 +1631,13 @@ export function patchPropMaterial(mat: THREE.MeshLambertMaterial) {
         vec2 t = vWPos.xz / 1.2, g = fract(t);
         diffuseColor.rgb *= 1.0 + (hash21(floor(t)) - 0.5) * 0.08 * near;
         diffuseColor.rgb *= 1.0 - 0.2 * min(step(g.x, 0.025) + step(g.y, 0.025), 1.0) * near;
+      } else if (vBS.y > 0.045 && vBS.y < 0.06 && lum > 0.2) { // graue Hofzufahrt: Betonpflaster im Verband, Flecken, Moos in den Fugen
+        vec2 t = vWPos.xz / vec2(0.4, 0.2); t.x += 0.5 * mod(floor(t.y), 2.0);
+        vec2 g = abs(fract(t) - 0.5) * vec2(0.4, 0.2); float fine = 1.0 - smoothstep(9.0, 26.0, length(cameraPosition - vWPos));
+        float joint = smoothstep(0.006, 0.014, min(0.2 - g.x, 0.1 - g.y)), moss = smoothstep(0.52, 0.75, vnoise(vWPos.xz * 0.9 + 5.0));
+        diffuseColor.rgb *= vec3(1.1, 1.02, 0.9) * (0.82 + 0.3 * vnoise(vWPos.xz * 0.7)) * (1.0 + (hash21(floor(t)) - 0.5) * 0.3 * near);
+        diffuseColor.rgb = mix(diffuseColor.rgb, mix(diffuseColor.rgb * 0.45, vec3(0.06, 0.085, 0.03), moss), (1.0 - joint) * fine);
+        diffuseColor.rgb *= 1.0 - 0.35 * smoothstep(0.62, 0.8, vnoise(vWPos.xz * 1.7 + 40.0)) * near;
       }
       if (vWPos.y < 1.0) gGlow += diffuseColor.rgb * vec3(1.0, 0.82, 0.58) * lampPool(vWPos.xz) * 0.7; // Laternenlicht wie auf dem Gehweg daneben
     }
