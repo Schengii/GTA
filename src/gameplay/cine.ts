@@ -4,8 +4,18 @@ import type { Human } from '../npc/human';
 import type { Vehicle } from '../vehicles/vehicle';
 import { angleDelta } from '../util/angle';
 
-export interface Cine { kind: 'car' | 'exit' | 'door' | 'fade' | 'bust' | 'fall' | 'wake' | 'jailIn' | 'release' | 'freed'; veh?: Vehicle; t: number; dur: number; sx: number; sz: number; tx: number; tz: number; face: number; done: () => void; faded: boolean }
-export interface CineStart { kind: Cine['kind']; tx?: number; tz?: number; face?: number; done: () => void; veh?: Vehicle; from?: { x: number; z: number } }
+/** Feste Kameraeinstellung einer Szene (Welt): Standpunkt, Blickpunkt, Blickwinkel. */
+export interface Shot { x: number; y: number; z: number; tx: number; ty: number; tz: number; fov: number }
+/** Ausgelagerte Szene mit eigener Kamera (Festnahme, Einlieferung, Entlassung: `custody.ts`). */
+export interface CineScene {
+  shot: Shot | null;
+  /** Ein Bild weiter; `skip` = Spieler überspringt. Liefert true, sobald die Szene vorbei ist. */
+  update(dt: number, skip: boolean): boolean;
+  /** Aufräumen, auch nach einem Abbruch. */
+  end(): void;
+}
+export interface Cine { scene?: CineScene; kind: 'car' | 'exit' | 'door' | 'fade' | 'bust' | 'fall' | 'wake' | 'jailIn' | 'release'; veh?: Vehicle; t: number; dur: number; sx: number; sz: number; tx: number; tz: number; face: number; done: () => void; faded: boolean }
+export interface CineStart { scene?: CineScene | null; kind: Cine['kind']; tx?: number; tz?: number; face?: number; done: () => void; veh?: Vehicle; from?: { x: number; z: number } }
 
 export interface CineEnv {
   scene: THREE.Object3D;
@@ -23,6 +33,8 @@ export interface CineEnv {
   keys: Set<string>;
   stopDrag(): void;
   door(open: boolean): void;
+  /** Überspringen gedrückt (nur Szenen mit eigener Kamera). */
+  skip?(): boolean;
 }
 
 export function createCine(env: CineEnv) {
@@ -57,21 +69,27 @@ export function createCine(env: CineEnv) {
     if (cine) return;
     const sx = o.from?.x ?? player.position.x, sz = o.from?.z ?? player.position.z, tx = o.tx ?? sx, tz = o.tz ?? sz;
     const dist = Math.hypot(tx - sx, tz - sz);
-    cine = { kind: o.kind, t: 0, dur: o.kind === 'fade' ? 0.45 : o.kind === 'bust' ? 3.2 : o.kind === 'jailIn' ? 2.4 : o.kind === 'release' ? 2.0 : o.kind === 'freed' ? 1.8 : o.kind === 'fall' ? 1.15 : o.kind === 'wake' ? 1.8 : Math.max(0.35, Math.min(0.8, dist / 4.5 + 0.2)), sx, sz, tx, tz, face: o.face ?? player.rotation.y, done: o.done, veh: o.veh, faded: false };
+    cine = { kind: o.kind, t: 0, dur: o.kind === 'fade' ? 0.45 : o.kind === 'bust' ? 3.2 : o.kind === 'fall' ? 1.15 : o.kind === 'wake' ? 1.8 : Math.max(0.35, Math.min(0.8, dist / 4.5 + 0.2)), sx, sz, tx, tz, face: o.face ?? player.rotation.y, done: o.done, veh: o.veh, faded: false, scene: o.scene ?? undefined };
     env.stopDrag();
     env.keys.clear();
     if (o.kind === 'door' || o.kind === 'exit') env.door(true); else if (o.kind === 'fade') env.door(false);
     if (o.kind === 'door') placeAnimDoor(tx, tz); else animDoor.visible = false;
     if (o.kind === 'exit') { player.position.set(sx, env.groundHeight(sx, sz, player.position.y + 0.5), sz); player.visible = true; }
-    if (o.kind === 'jailIn' || o.kind === 'freed') env.fade.style.opacity = '1'; // beginnt schwarz und blendet auf
   }
 
   function update(dt: number) {
     const c = cine!;
     const human = env.human();
-    if (env.health() <= 0 && c.kind !== 'fall') { cine = null; env.fade.style.opacity = '0'; return; }
+    if (env.health() <= 0 && c.kind !== 'fall') { cine = null; c.scene?.end(); env.fade.style.opacity = '0'; return; }
     c.t += dt;
     env.hint.textContent = '';
+    if (c.scene) {
+      if (c.t > 0.8) env.hint.textContent = 'Leertaste: überspringen';
+      if (!c.scene.update(dt, c.t > 0.4 && !!env.skip?.())) return;
+      env.hint.textContent = '';
+      cine = null; c.scene.end(); c.done();
+      return;
+    }
     const k = Math.min(1, c.t / c.dur);
     if (c.kind !== 'fade') { // zum Ziel gehen
       const walk = Math.min(1, k / 0.75);
@@ -92,15 +110,6 @@ export function createCine(env: CineEnv) {
         human.crouch(0.25 * cuffed);
         env.blink.style.opacity = String(0.25 + 0.25 * Math.sin(c.t * 14));
         env.fade.style.opacity = String(ss(0.82, 1, k));
-      } else if (c.kind === 'jailIn') { // Wache führt in die Zelle: Aufblenden, Gang zum Bett, Zellentür fällt zu
-        human.grip?.(1 - ss(0.7, 0.95, k));
-        human.crouch(0.12 * (1 - ss(0.6, 0.9, k)));
-        env.fade.style.opacity = String(1 - ss(0, 0.35, k));
-      } else if (c.kind === 'release') { // Tür auf, zum Ausgang gehen, Abblenden
-        human.grip?.(0);
-        env.fade.style.opacity = String(ss(0.55, 1, k));
-      } else if (c.kind === 'freed') { // draußen: Aufblenden, ein paar Schritte vom Tor weg
-        env.fade.style.opacity = String(1 - ss(0, 0.4, k));
       } else if (c.kind === 'fall') { // Tod: bricht zusammen, bleibt liegen
         human.fall(ss(0, 0.8, k));
       } else if (c.kind === 'wake') { // Aufwachen nach dem Krankenhaus: liegt, richtet sich auf
@@ -117,7 +126,6 @@ export function createCine(env: CineEnv) {
       cine = null;
       animDoor.visible = false;
       if (c.kind === 'bust') { env.blink.style.opacity = '0'; human.handsUp(0); human.kneel(0); human.grip?.(0); human.crouch(0); } // das Schwarz bleibt: die Zelle blendet auf
-      if (c.kind === 'jailIn' || c.kind === 'freed') env.fade.style.opacity = '0';
       if (c.kind === 'wake') { human.fall(0); env.fade.style.opacity = '0'; }
       c.done();
       if (c.veh) { if (c.kind === 'car') closingDoors.push({ v: c.veh, k: 1 }); else c.veh.setDoor(0); }
@@ -128,6 +136,7 @@ export function createCine(env: CineEnv) {
 
   /** Zwischenanimation abbrechen (Teleport, Tod, Menüwechsel): Überblendung und Türen zurücksetzen. */
   function cancel() {
+    cine?.scene?.end();
     const human = env.human();
     animDoor.visible = false;
     env.blink.style.opacity = '0'; human.handsUp(0); human.kneel(0); human.grip?.(0);

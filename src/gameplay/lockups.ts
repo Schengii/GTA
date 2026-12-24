@@ -10,6 +10,8 @@ export interface LockupEnv {
   held: (code: string) => boolean;
   banner: (text: string) => void;
   hint: (text: string) => void;
+  /** Einlieferung oder Entlassung läuft noch als Szene: Die Haftzeit steht. */
+  busy?: () => boolean;
   leaveShop: () => void;
   /** Haftende: Szene (Gitter öffnet, Gang zum Ausgang, Abblenden, draußen aufblenden); ohne Angabe geht es direkt hinaus. */
   release?: () => void;
@@ -44,14 +46,14 @@ export const jailTime = (stars: number) => 25 + 12 * Math.max(1, stars);
  * kündigt sich mit Schritten an. Wer sägt, während sie in die Zelle schaut, wird erwischt (10 s länger, Fortschritt
  * schrumpft, Wachen schießen). Ist das Gitter durch, ist man draußen und wird gesucht.
  */
-export function createJail(env: LockupEnv, enter: () => void) {
+export function createJail(env: LockupEnv, enter: (scene: boolean) => void) {
   let jail: JailState | null = null;
   const awayTime = () => GUARD_AWAY[0] + Math.random() * (GUARD_AWAY[1] - GUARD_AWAY[0]);
   return {
     get state() { return jail; },
-    /** Haft beginnen; `t` setzt die Restzeit (geladener Spielstand), sonst gilt `jailTime(stars)`. */
-    start(stars: number, t?: number) {
-      enter();
+    /** Haft beginnen; `t` setzt die Restzeit (geladener Spielstand), sonst gilt `jailTime(stars)`. `scene` = mit Einlieferungsszene. */
+    start(stars: number, t?: number, scene = false) {
+      enter(scene);
       jail = { t: t ?? jailTime(stars), saw: 0, guard: { phase: 'away', t: awayTime() } };
       env.banner(`GEFÄNGNIS · ${Math.ceil(jail.t)} S`);
     },
@@ -59,6 +61,7 @@ export function createJail(env: LockupEnv, enter: () => void) {
       if (!jail) return;
       const it = env.interior();
       if (!it || it.kind !== 'prison') { jail = null; return; }
+      if (env.busy?.()) return;
       jail.t -= dt;
       const g = jail.guard;
       if ((g.t -= dt) <= 0) {

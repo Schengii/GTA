@@ -6,6 +6,8 @@ import type * as THREE from 'three';
 import type { Human } from '../npc/human';
 import type { ShopKind } from '../gameplay/shops';
 import { VEHICLE_SPECS } from '../vehicles/vehicle';
+import { prisonBoxes, WING_EDGE } from './prisonLayout';
+import type { PrisonRig } from './prisonRoom';
 
 /**
  * Begehbare Läden: Der Innenraum steht 300 m unter der Stadt direkt unter dem Eingang.
@@ -13,6 +15,14 @@ import { VEHICLE_SPECS } from '../vehicles/vehicle';
  */
 export const INTERIOR_Y = -300;
 export const ROOM = { hx: 8, hz: 5.6, h: 4 };
+/** Grenzen eines Raums oder des Kamerabereichs (lokal zur Raummitte). */
+export interface RoomView { x0: number; x1: number; z0: number; z1: number; h: number }
+export const ROOM_VIEW: RoomView = { x0: -ROOM.hx, x1: ROOM.hx, z0: -ROOM.hz, z1: ROOM.hz, h: ROOM.h };
+const PRISON_VIEW: RoomView = { ...ROOM_VIEW, x0: -30, h: 6.7 };
+/** Begehbarer Bereich je Art: nur das Gefängnis ist größer (Aufnahme und Zellentrakt). */
+export const roomOf = (kind: ShopKind) => (kind === 'prison' ? PRISON_VIEW : ROOM_VIEW);
+/** Weiter hinten als hier kommt man nicht (Tresen); im Zellentrakt gibt es keinen. */
+export const backLimit = (kind: ShopKind, lx: number) => (kind === 'prison' && lx < WING_EDGE ? -ROOM.hz + 0.3 : CLERK_Z + 2.4);
 /** Lokale Position des Verkäufers (hinter dem Tresen) und der Tür. */
 export const CLERK_Z = -3.4;
 export const DOOR_Z = ROOM.hz - 0.4;
@@ -27,6 +37,8 @@ export interface Interior {
   guests: Human[];
   /** Leben im Raum, je Bild: Kundschaft atmet, schaut sich um und trinkt; `scared` = Hände hoch, `clerkBusy` = Verkäufer wird von Überfall oder Haft gesteuert. */
   update(dt: number, scared: boolean, clerkBusy: boolean): void;
+  /** Nur Gefängnis: Zellentür, Schleuse, Insassen (`prisonRoom.ts`). */
+  prison?: PrisonRig;
 }
 
 /** Kundin oder Kunde: Platz (lokal), Blickrichtung und bei Sitzenden die Höhe der Sitzfläche. */
@@ -51,10 +63,10 @@ export function guestSip(i: number, t: number) {
 }
 
 /** Hält eine Weltposition innerhalb des Raums (Mittelpunkt cx,cz). */
-export function clampToRoom(x: number, z: number, cx: number, cz: number, margin = 0.6) {
+export function clampToRoom(x: number, z: number, cx: number, cz: number, margin = 0.6, room = ROOM_VIEW) {
   return {
-    x: Math.max(cx - ROOM.hx + margin, Math.min(cx + ROOM.hx - margin, x)),
-    z: Math.max(cz - ROOM.hz + margin, Math.min(cz + ROOM.hz - margin, z)),
+    x: Math.max(cx + room.x0 + margin, Math.min(cx + room.x1 - margin, x)),
+    z: Math.max(cz + room.z0 + margin, Math.min(cz + room.z1 - margin, z)),
   };
 }
 
@@ -112,8 +124,7 @@ export function interiorBoxes(kind: ShopKind): InteriorBox[] {
   } else if (kind === 'rescue') {
     out.push(b(-5.7, -5.2, 2.05, 0.35), b(4.2, -5.3, 1.1, 0.35), b(6.6, -5.3, 1.15, 0.3), b(ROOM.hx - 0.3, -0.2, 0.3, 0.95), b(-ROOM.hx + 0.7, 1.2, 0.5, 1.05), b(-ROOM.hx + 0.4, 3.9, 0.35, 0.5), b(5.0, 2.6, 1.1, 0.4), b(5.3, 3.35, 0.3, 0.22), b(-3.6, 3.4, 0.85, 0.95), b(ROOM.hx - 0.9, ROOM.hz - 1.2, 0.3, 0.3)); // Spinde, Sauerstoff, Materialregal, Medikamentenschrank, Liege, Waschbecken, Fahrtrage, Tisch, Pflanze
   } else if (kind === 'prison') {
-    out.push(b(-4.0, 2.3, 0.2, 1.5), b(4.8, 2.0, 0.8, 0.45), b(6.85, 0.3, 0.6, 0.35), b(ROOM.hx - 0.3, -3.03, 0.3, 1.35)); // Schreibtisch, Aktenschränke, Spinde
-    out.push(b(-4.0, 1.2, 0.2, 1.1), b(-4.0, 3.4, 0.2, 1.1), b(-6.0, 0.1, 2.0, 0.1), b(-6.0, 2.3, 2.0, 0.1), b(-6.0, 4.5, 2.0, 0.1), b(7.4, 3.5, 0.3, 1.0)); // Zellenmauern, Gitterfront, Besucherbank
+    out.push(...prisonBoxes());
   } else if (kind === 'military') {
     out.push(b(-5.2, 0.4, 1.9, 1.0), b(5.7, 3.6, 1.0, 0.5));
   } else if (kind === 'airport') {

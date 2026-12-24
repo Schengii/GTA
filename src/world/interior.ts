@@ -8,6 +8,8 @@ import { armsRack } from './armsRack';
 import { furnish } from './furnishing';
 import { extrudeZ, type Geo, merge, rod, vbox, vcyl } from '../render/vcGeo';
 import { detailGeometry } from './interiorDetails';
+import { box, canvasPlane, glassBox, glowBox } from './interiorKit';
+import { buildPrison, WARDEN, type PrisonRig } from './prisonRoom';
 export * from './interiorLayout';
 
 const THEME: Record<ShopKind, { wall: number; floor: number; accent: number }> = {
@@ -47,12 +49,6 @@ const THEME: Record<ShopKind, { wall: number; floor: number; accent: number }> =
   kiosk: { wall: 0xf0e6d0, floor: 0x5a5a5a, accent: 0xe07b1a },
 };
 
-
-function box(w: number, h: number, d: number, color: number, x: number, y: number, z: number) {
-  const m = new THREE.Mesh(new THREE.BoxGeometry(w, h, d), new THREE.MeshLambertMaterial({ color }));
-  m.position.set(x, y, z);
-  return m;
-}
 
 function nameplate(text: string, accent: number) {
   const c = document.createElement('canvas');
@@ -242,66 +238,6 @@ function dressPrivateRoom(group: THREE.Group, kind: 'house' | 'office' | 'school
     group.add(vcMesh(flags));
     lamps(0xfff6e0, 1.0);
   }
-}
-
-/** Gefängnis: Betonraum mit Sockelanstrich, gesicherter Schalter hinter Panzerglas, Metalldetektor, zwei geschlossene Zellen, Besucherbank, Dienstschreibtisch. */
-function addPrisonRoom(group: THREE.Group) {
-  const { hx, hz, h } = ROOM;
-  const f = furnish(), R = Math.PI / 2;
-  const steel = 0x2a2c30, conc = 0x7d8288, band = 0x3f4a47, yel = 0xe0a21f;
-  // Boden mit Fliesenfugen, Besucherlinie, Wände mit Sockelanstrich
-  group.add(canvasPlane(hx * 2 - 0.1, hz * 2 - 0.1, 256, 256, (g) => {
-    g.fillStyle = '#5b5e63'; g.fillRect(0, 0, 256, 256);
-    g.strokeStyle = '#4a4d52'; g.lineWidth = 3; for (let k = 0; k <= 4; k++) { g.beginPath(); g.moveTo(k * 64, 0); g.lineTo(k * 64, 256); g.moveTo(0, k * 64); g.lineTo(256, k * 64); g.stroke(); }
-    for (let k = 0; k < 90; k++) { g.fillStyle = k % 2 ? '#64676c' : '#505358'; g.fillRect((k * 53) % 250, (k * 91) % 250, 3, 2); }
-  }, 0, 0.115, 0, { rotX: -Math.PI / 2, repeat: [5, 3.5] }));
-  group.add(box(hx * 2 - 0.4, 0.012, 0.14, yel, 0, 0.125, 0.55)); // Besucherlinie
-  group.add(box(0.14, 0.012, 3.6, yel, 0.6, 0.125, 3.4), box(0.14, 0.012, 3.6, yel, -0.6, 0.125, 3.4)); // Laufweg zum Schalter
-  group.add(box(hx * 2 - 0.04, 1.3, 0.06, band, 0, 0.75, -hz + 0.05), box(0.06, 1.3, hz * 2 - 0.04, band, -hx + 0.05, 0.75, 0), box(0.06, 1.3, hz * 2 - 0.04, band, hx - 0.05, 0.75, 0));
-  for (const s of [-1, 1]) group.add(box(hx - 1.2, 1.3, 0.06, band, s * (hx / 2 + 0.6), 0.75, hz - 0.05)); // Frontwand mit Lücke für die Tür
-  group.add(box(hx * 2 - 0.04, 0.05, 0.08, yel, 0, 1.42, -hz + 0.06), box(0.08, 0.05, hz * 2 - 0.04, yel, -hx + 0.06, 1.42, 0), box(0.08, 0.05, hz * 2 - 0.04, yel, hx - 0.06, 1.42, 0)); // Zierlinie
-  // Decke: Betonbalken, vergitterte Lampen, Kuppelkameras
-  for (const z of [-3.4, 0, 3.4]) group.add(box(hx * 2 - 0.1, 0.22, 0.3, 0x6d7177, 0, h - 0.12, z));
-  for (const [x, z] of [[-4.6, -1.6], [4.6, -1.6], [-4.6, 2.2], [4.6, 2.2], [0, 3.6]] as const) {
-    group.add(glowBox(1.0, 0.06, 0.34, 0xfff6e0, x, h - 0.26, z));
-    group.add(box(1.1, 0.04, 0.04, steel, x, h - 0.3, z - 0.18), box(1.1, 0.04, 0.04, steel, x, h - 0.3, z + 0.18)); // Schutzgitter
-  }
-  for (const [x, z] of [[-hx + 0.35, -hz + 0.35], [hx - 0.35, -hz + 0.35], [hx - 0.35, hz - 0.35], [-hx + 0.35, hz - 0.35]] as const) {
-    group.add(box(0.28, 0.16, 0.28, steel, x, h - 0.3, z), glowBox(0.06, 0.06, 0.06, 0xff2a1a, x, h - 0.36, z));
-  }
-  // Sichtfenster hinter dem Schalter: Panzerglas im Stahlrahmen mit Sprechgitter und Durchreiche
-  group.add(glassBox(5.4, 0.95, 0.05, 0, 1.62, CLERK_Z + 1.9, 0x9fc0cc, 0.28));
-  for (const x of [-2.7, 0, 2.7]) group.add(box(0.08, 1.0, 0.08, steel, x, 1.62, CLERK_Z + 1.9));
-  group.add(box(5.5, 0.06, 0.1, steel, 0, 2.12, CLERK_Z + 1.9), box(5.5, 0.06, 0.1, steel, 0, 1.12, CLERK_Z + 1.9));
-  for (let k = 0; k < 6; k++) group.add(box(0.03, 0.18, 0.02, steel, -0.15 + k * 0.06, 1.55, CLERK_Z + 1.93)); // Sprechgitter
-  group.add(box(0.5, 0.05, 0.3, 0x9aa0a6, 1.4, 1.18, CLERK_Z + 1.72)); // Durchreiche
-  // Schlüsselschrank, Hausordnung, Notrufmelder und Feuerlöscher an der Rückwand
-  f.put('Schluesselschrank', -5.2, -hz + 0.04, 0, undefined, 1, 1.9).put('Wandloescher', 6.9, -hz + 0.05, 0, undefined, 1, 0.8);
-  group.add(canvasPlane(1.5, 1.05, 256, 180, (g) => {
-    g.fillStyle = '#f2ecd8'; g.fillRect(0, 0, 256, 180); g.fillStyle = '#7a1f1a'; g.fillRect(0, 0, 256, 34);
-    g.fillStyle = '#fff'; g.font = '700 24px sans-serif'; g.textAlign = 'center'; g.fillText('HAUSORDNUNG', 128, 25);
-    g.fillStyle = '#2a2c30'; g.textAlign = 'left'; g.font = '600 16px sans-serif';
-    ['1. Besuchszeit nur mit Anmeldung', '2. Keine Gegenstände übergeben', '3. Anweisungen der Wärter folgen', '4. Fluchtversuch: Strafverlängerung'].forEach((t, i) => g.fillText(t, 10, 62 + i * 30, 236));
-  }, 3.6, 2.35, -hz + 0.12));
-  group.add(box(0.28, 0.34, 0.1, 0xd0202a, 6.2, 1.6, -hz + 0.12), glowBox(0.12, 0.12, 0.04, 0xff4a3a, 6.2, 1.6, -hz + 0.19)); // Notruftaster
-  // Metalldetektor am Eingang (durchgehbar), Gitter an der Tür
-  f.put('Metalldetektor', 0, 2.7);
-  // Zellen: abgeschlossene Räume (Mauer, Trennwand), Gitterfront mit Tür, Stockbett, Toilette, Waschbecken, Fenster
-  for (const [zc, side] of [[1.2, 1], [3.4, -1]] as const) {
-    group.add(box(4.0, 2.7, 0.18, conc, -6.0, 1.45, zc - side * 1.1 - (side > 0 ? 0 : 0) )); // Wand zur Gangseite (Zelle 1: Nord, Zelle 2: Süd)
-    f.put('Zellengitter', -4.0, zc, R, 0x3a4a6a).put('Stockbett', -7.45, zc, -side * R, 0x5a6a8a, [0.98, 1, 0.9]).put('Zellensanitaer', -5.5, zc - side * 1.0, side > 0 ? 0 : Math.PI);
-    // vergittertes Fenster mit Tageslicht, Strichliste, Zellennummer
-    group.add(glowBox(0.04, 0.4, 0.7, 0xbfdcec, -hx + 0.1, 2.5, zc), ...[-0.2, 0, 0.2].map((o) => box(0.05, 0.42, 0.04, steel, -hx + 0.13, 2.5, zc + o)));
-    group.add(canvasPlane(0.7, 0.45, 128, 80, (g) => { g.fillStyle = '#80868c'; g.fillRect(0, 0, 128, 80); g.strokeStyle = '#2a2c30'; g.lineWidth = 3; for (let r = 0; r < 3; r++) for (let k = 0; k < 4; k++) { const x = 12 + k * 28 + (r % 2) * 4, y = 12 + r * 22; g.beginPath(); g.moveTo(x, y); g.lineTo(x, y + 16); g.stroke(); g.beginPath(); g.moveTo(x + 6, y); g.lineTo(x + 6, y + 16); g.stroke(); } }, -hx + 0.07, 1.9, zc - 0.6 * side, { rotY: Math.PI / 2 }));
-    group.add(canvasPlane(0.5, 0.22, 128, 56, (g) => { g.fillStyle = '#e8e8e0'; g.fillRect(0, 0, 128, 56); g.fillStyle = '#2a2c30'; g.font = '700 34px sans-serif'; g.textAlign = 'center'; g.fillText(`ZELLE ${side > 0 ? 1 : 2}`, 64, 40, 120); }, -3.9, 2.45, zc - 0.7, { rotY: Math.PI / 2 }));
-  }
-  group.add(box(4.0, 2.7, 0.18, conc, -6.0, 1.45, 2.3)); // Trennwand zwischen den Zellen
-  // Besucherbank an der rechten Wand, Dienstschreibtisch mit Bildschirm, Stuhl, Aktenschrank mit Schubladen, Spinde
-  f.put('Holzbank', 7.55, 3.5, -R, 0x6a5a48, [0.77, 1, 1]).put('Aktenschrank', 6.55, 0.3, 0, 0x4a5258).put('Aktenschrank', 7.15, 0.3, 0, 0x4a5258);
-  f.put('Schreibtisch', 4.8, 2.0, 0, 0xc9302c).put('Buerostuhl', 4.8, 2.8, Math.PI, 0x2a3440);
-  for (let k = 0; k < 3; k++) f.put('Spind', hx - 0.3, -3.9 + k * 0.87, -R, 0x4a5a6a);
-  f.into(group);
-  group.add(box(0.3, 0.5, 0.3, 0x3a3e44, 5.4, 0.35, 4.5), box(0.28, 0.04, 0.28, 0x1f2226, 5.4, 0.62, 4.5)); // Mülleimer
 }
 
 /** Polizeiwache: Empfangstresen hinter Glas, Fahndungstafel, Waffenschrank, Beweisspinde, Erfassungstisch, zwei geschlossene Zellen, Dienstplätze, Wartebank. */
@@ -868,7 +804,7 @@ function addTowerRoom(group: THREE.Group) {
 }
 
 /** Einrichtungen: Tresen mit Schalterkraft und Ausstattung je Art (Krankenbetten, Zellen, Kartentisch, Abflugtafel). */
-function addServiceRoom(group: THREE.Group, kind: 'bank' | 'prison' | 'police' | 'military' | 'realtor' | 'hangar' | 'barracks' | 'armory' | 'infirmary' | 'hotel' | 'bounty') {
+function addServiceRoom(group: THREE.Group, kind: 'bank' | 'police' | 'military' | 'realtor' | 'hangar' | 'barracks' | 'armory' | 'infirmary' | 'hotel' | 'bounty') {
   const { hx, hz } = ROOM;
   const acc = THEME[kind].accent;
   const f = furnish(), R = Math.PI / 2;
@@ -892,8 +828,6 @@ function addServiceRoom(group: THREE.Group, kind: 'bank' | 'prison' | 'police' |
     for (const x of [-6.2, -4.6]) f.put('Wartebank', x, 2.5, Math.PI, 0x5a3d22);
     f.put('Schreibtisch', 5.2, 1.8, 0, 0x2f6a3a).put('Buerostuhl', 5.2, 2.6, Math.PI, 0x4a2a1a);
     for (let k = 0; k < 3; k++) f.put('Aktenschrank', hx - 0.4, -3.6 + k * 0.75, -R, 0x74787e);
-  } else if (kind === 'prison') {
-    addPrisonRoom(group);
   } else if (kind === 'police') {
     addPoliceRoom(group);
   } else if (kind === 'military') {
@@ -1042,34 +976,6 @@ function cyl(r: number, h: number, color: number, x: number, y: number, z: numbe
 }
 
 /** Leuchtender Quader (Neon, Lampen): sichtbar auch im dunklen Raum. */
-function glowBox(w: number, h: number, d: number, color: number, x: number, y: number, z: number) {
-  const m = new THREE.Mesh(new THREE.BoxGeometry(w, h, d), new THREE.MeshBasicMaterial({ color }));
-  m.position.set(x, y, z);
-  return m;
-}
-
-function glassBox(w: number, h: number, d: number, x: number, y: number, z: number, color = 0x9fd0e0, opacity = 0.32) {
-  const m = new THREE.Mesh(new THREE.BoxGeometry(w, h, d), new THREE.MeshLambertMaterial({ color, transparent: true, opacity, depthWrite: false }));
-  m.position.set(x, y, z);
-  return m;
-}
-
-/** Fläche mit Canvas-Textur (Karos, Tafeln, Poster). */
-function canvasPlane(w: number, h: number, pw: number, ph: number, draw: (g: CanvasRenderingContext2D) => void, x: number, y: number, z: number, opts: { rotY?: number; rotX?: number; repeat?: [number, number]; basic?: boolean } = {}) {
-  const c = document.createElement('canvas');
-  c.width = pw; c.height = ph;
-  draw(c.getContext('2d')!);
-  const tex = new THREE.CanvasTexture(c);
-  tex.colorSpace = THREE.SRGBColorSpace;
-  if (opts.repeat) { tex.wrapS = tex.wrapT = THREE.RepeatWrapping; tex.repeat.set(opts.repeat[0], opts.repeat[1]); }
-  const mat = opts.basic ? new THREE.MeshBasicMaterial({ map: tex }) : new THREE.MeshLambertMaterial({ map: tex });
-  const m = new THREE.Mesh(new THREE.PlaneGeometry(w, h), mat);
-  m.position.set(x, y, z);
-  if (opts.rotX) m.rotation.x = opts.rotX;
-  if (opts.rotY) m.rotation.y = opts.rotY;
-  return m;
-}
-
 const checker = (a: string, b: string) => (g: CanvasRenderingContext2D) => { g.fillStyle = a; g.fillRect(0, 0, 128, 128); g.fillStyle = b; g.fillRect(0, 0, 64, 64); g.fillRect(64, 64, 64, 64); };
 
 /** Burger-Bude: Karo-Boden, rote Theke mit Glasschutz, Küche mit Grill und Fritteuse, Menütafeln, Sitzecken, Hocker, Neon. */
@@ -1214,13 +1120,16 @@ export function buildInterior(kind: ShopKind): Interior {
   const group = new THREE.Group();
 
   // Raumhülle: Innenseiten sichtbar
-  const shell = new THREE.Mesh(new THREE.BoxGeometry(hx * 2, h, hz * 2), new THREE.MeshLambertMaterial({ color: t.wall, side: THREE.BackSide }));
+  const hull = new THREE.BoxGeometry(hx * 2, h, hz * 2);
+  if (kind === 'prison') { const i = [...hull.index!.array]; i.splice(6, 6); hull.setIndex(i); } // Westwand offen: dort liegt die Schleuse zum Zellentrakt
+  const shell = new THREE.Mesh(hull, new THREE.MeshLambertMaterial({ color: t.wall, side: THREE.BackSide }));
   shell.position.y = h / 2;
   group.add(shell);
   group.add(box(hx * 2 - 0.02, 0.1, hz * 2 - 0.02, t.floor, 0, 0.05, 0));
   const deep = kind === 'cafe' ? 0.35 : 0.1; // Zierleiste hinten; im Café tief genug als Ablage, sonst flach, damit sie nicht durch Schränke stößt
   group.add(box(hx * 2, 0.35, deep, t.accent, 0, 0.9, -hz + deep / 2));
 
+  let prison: PrisonRig | undefined;
   // Einrichtung je Geschäftsart (Zuhause: Wohnraum mit Bett, Schrank, Tresor und Garagenplatz)
   if (kind === 'house' || kind === 'office' || kind === 'school' || kind === 'kinder' || kind === 'church' || kind === 'library' || kind === 'cafe' || kind === 'gym') addPrivateRoom(group, kind);
   else if (kind === 'home') addHomeRoom(group);
@@ -1231,7 +1140,8 @@ export function buildInterior(kind: ShopKind): Interior {
   else if (kind === 'fbi') addFbiRoom(group);
   else if (kind === 'airport') addTerminalHall(group);
   else if (kind === 'tower') addTowerRoom(group);
-  else if (kind === 'bank' || kind === 'prison' || kind === 'police' || kind === 'military' || kind === 'realtor' || kind === 'hangar' || kind === 'barracks' || kind === 'armory' || kind === 'infirmary' || kind === 'hotel' || kind === 'bounty') addServiceRoom(group, kind);
+  else if (kind === 'bank' || kind === 'police' || kind === 'military' || kind === 'realtor' || kind === 'hangar' || kind === 'barracks' || kind === 'armory' || kind === 'infirmary' || kind === 'hotel' || kind === 'bounty') addServiceRoom(group, kind);
+  else if (kind === 'prison') prison = buildPrison(group);
   else if (kind === 'fire') addFireRoom(group);
   else if (kind === 'rescue') addRescueRoom(group);
   else if (kind === 'station') addStationHall(group);
@@ -1257,7 +1167,7 @@ export function buildInterior(kind: ShopKind): Interior {
   group.add(exit);
 
   // Verkäufer
-  const clerk = createHuman({ shirt: kind === 'fbi' ? 0x111318 : t.accent, pants: kind === 'fbi' ? 0x111318 : 0x222833, skin: 0xe0b48c, scale: kind === 'fbi' ? 1.04 : 1.1, top: 2, accent: kind === 'fbi' ? 0xf2f2ee : 0xf2f2f2, glasses: kind === 'fbi' });
+  const clerk = createHuman(kind === 'prison' ? { ...WARDEN, skin: 0xf0c8a0, seed: 0.9 } : { shirt: kind === 'fbi' ? 0x111318 : t.accent, pants: kind === 'fbi' ? 0x111318 : 0x222833, skin: 0xe0b48c, scale: kind === 'fbi' ? 1.04 : 1.1, top: 2, accent: kind === 'fbi' ? 0xf2f2ee : 0xf2f2f2, glasses: kind === 'fbi' });
   clerk.group.position.set(0, 0.1, CLERK_Z + 0.4);
   clerk.group.rotation.y = 0; // blickt zur Tür (+z)
   clerk.group.visible = kind !== 'home' && kind !== 'house' && kind !== 'office' && kind !== 'school' && kind !== 'kinder' && kind !== 'church' && kind !== 'library' && kind !== 'gym';
@@ -1270,6 +1180,7 @@ export function buildInterior(kind: ShopKind): Interior {
   const l2 = new THREE.PointLight(0xfff0d8, 11, 16, 1.2);
   l2.position.set(0, h - 1.1, 2.5);
   group.add(l1, l2);
+  prison?.light(l1, l2);
   let guard: Human | undefined;
   if (kind === 'bank' || kind === 'police') {
     guard = createHuman({ shirt: 0x1b2a44, pants: 0x1b2a44, skin: 0xe0b48c, scale: 1.12, top: 3, accent: 0xf2f2f2 });
@@ -1303,5 +1214,5 @@ export function buildInterior(kind: ShopKind): Interior {
     }
     if (!scared && !clerkBusy) clerk.animate(0, dt);
   };
-  return { kind, group, clerk, guard, guests, update };
+  return { kind, group, clerk, guard, guests, update, prison };
 }

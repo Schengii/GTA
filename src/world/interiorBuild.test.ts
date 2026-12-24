@@ -2,7 +2,7 @@ import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
 import * as THREE from 'three';
 import { SHOPS, type ShopKind } from '../gameplay/shops';
 import { buildInterior, homeDecor, ROOM } from './interior';
-import { guestSip } from './interiorLayout';
+import { guestSip, roomOf } from './interiorLayout';
 
 /** Canvas-Ersatz für Node: Schilder und Texturen zeichnen ins Leere. */
 function fakeCanvas() {
@@ -38,12 +38,12 @@ describe('Innenraum bauen', () => {
     expect(shell).toBeInstanceOf(THREE.Mesh);
     expect(it.group.children.length).toBeGreaterThan(6);
     const bb = contentBounds(it.group, shell);
-    const tol = 0.25; // Türrahmen und Schild sitzen bündig an der Wand
-    expect(bb.min.x).toBeGreaterThanOrEqual(-ROOM.hx - tol);
-    expect(bb.max.x).toBeLessThanOrEqual(ROOM.hx + tol);
-    expect(bb.min.z).toBeGreaterThanOrEqual(-ROOM.hz - tol);
-    expect(bb.max.z).toBeLessThanOrEqual(ROOM.hz + tol);
-    expect(bb.max.y).toBeLessThanOrEqual(ROOM.h + tol);
+    const room = roomOf(kind), tol = 0.25; // Türrahmen und Schild sitzen bündig an der Wand
+    expect(bb.min.x).toBeGreaterThanOrEqual(room.x0 - tol);
+    expect(bb.max.x).toBeLessThanOrEqual(room.x1 + tol);
+    expect(bb.min.z).toBeGreaterThanOrEqual(room.z0 - tol);
+    expect(bb.max.z).toBeLessThanOrEqual(room.z1 + tol);
+    expect(bb.max.y).toBeLessThanOrEqual(room.h + tol);
   });
 
   it('Verkäufer nur in Läden, Wache nur in Bank und Polizeiwache', () => {

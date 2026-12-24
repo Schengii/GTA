@@ -9,12 +9,12 @@ function setup(health = 100) {
   const human = { animate: vi.fn(), crouch: vi.fn(), handsUp: vi.fn(), kneel: vi.fn(), fall: vi.fn() };
   const fade = { style: { opacity: '0' } }, blink = { style: { opacity: '0' } }, hint = { textContent: 'x' as string | null };
   const keys = new Set(['KeyW']);
-  const state = { health, drag: true };
+  const state = { health, drag: true }, skip = { on: false };
   const cine = createCine({
     scene: new THREE.Group(), shopAt: () => undefined, groundHeight: () => 0, player, human: () => human, health: () => state.health,
-    interior: () => false, fade, blink, hint, keys, stopDrag: () => { state.drag = false; }, door: (o) => log.push(o ? 'auf' : 'zu'),
+    interior: () => false, fade, blink, hint, keys, stopDrag: () => { state.drag = false; }, door: (o) => log.push(o ? 'auf' : 'zu'), skip: () => skip.on,
   });
-  return { cine, player, human, fade, blink, hint, keys, state, log };
+  return { cine, player, human, fade, blink, hint, keys, state, log, skip };
 }
 const car = () => ({ setDoor: vi.fn() }) as unknown as Vehicle & { setDoor: ReturnType<typeof vi.fn> };
 
@@ -67,24 +67,24 @@ describe('Zwischenanimationen', () => {
     expect(s.fade.style.opacity).toBe('1'); // bleibt schwarz, bis die Zelle aufblendet
   });
 
-  it('Einlieferung blendet aus Schwarz auf, Entlassung blendet ab und draußen wieder auf', () => {
+  it('Szene mit eigener Kamera: läuft bis zum Ende, lässt sich überspringen, räumt auch beim Abbruch auf', () => {
     const s = setup();
-    const done = vi.fn();
-    s.cine.start({ kind: 'jailIn', tx: 3, tz: 0, done });
-    expect(s.fade.style.opacity).toBe('1');
-    s.cine.update(1.0);
-    expect(Number(s.fade.style.opacity)).toBeLessThan(0.2);
-    s.cine.update(1.5);
-    expect(done).toHaveBeenCalledTimes(1);
-    expect(s.fade.style.opacity).toBe('0');
-    s.cine.start({ kind: 'release', tx: 2, tz: 0, done });
-    s.cine.update(1.9);
-    expect(Number(s.fade.style.opacity)).toBeGreaterThan(0.8);
-    s.cine.update(0.3);
-    s.cine.start({ kind: 'freed', tx: 0, tz: 2, done });
-    expect(s.fade.style.opacity).toBe('1');
-    s.cine.update(2);
-    expect(s.fade.style.opacity).toBe('0');
+    const make = () => ({ shot: null, update: vi.fn((_dt: number, skip: boolean) => skip), end: vi.fn() });
+    const done = vi.fn(), a = make(), b = make();
+    s.cine.start({ kind: 'jailIn', scene: a, done });
+    s.cine.update(0.1); // Überspringen gilt erst nach einem Moment, damit ein gehaltener Tastendruck nicht durchrutscht
+    expect(a.update).toHaveBeenLastCalledWith(0.1, false);
+    s.skip.on = true;
+    s.cine.update(0.1);
+    expect(s.cine.current).not.toBeNull();
+    s.cine.update(0.4);
+    expect(a.end).toHaveBeenCalledOnce();
+    expect(done).toHaveBeenCalledOnce();
+    expect(s.cine.current).toBeNull();
+    s.cine.start({ kind: 'release', scene: b, done });
+    s.cine.cancel();
+    expect(b.end).toHaveBeenCalledOnce();
+    expect(done).toHaveBeenCalledOnce();
   });
 
   it('Tod bricht alles außer dem Sturz ab, Abbruch setzt zurück', () => {

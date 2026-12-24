@@ -1,12 +1,13 @@
 import { COP_HIT_HEAT, COP_KILL_HEAT, COP_MIN_HEAT } from './wanted';
 import type { Vehicle } from '../vehicles/vehicle';
 import type { PoliceManager } from '../npc/police';
+import type { CineScene } from './cine';
 
 /** Mündungsgeschwindigkeit der Panzergranate (m/s) und Vorhalt auf den fahrenden Spieler (s). */
 export const SHELL_SPEED = 48, SHELL_LEAD = 0.6;
 
 /** Szene, die `policeEvents` starten kann (Teilmenge von `startCine` in `main.ts`). */
-export interface PoliceCine { kind: 'exit' | 'bust'; veh?: Vehicle; from?: { x: number; z: number }; tx?: number; tz?: number; face?: number; done: () => void }
+export interface PoliceCine { scene?: CineScene | null; kind: 'exit' | 'bust'; veh?: Vehicle; from?: { x: number; z: number }; tx?: number; tz?: number; face?: number; done: () => void }
 
 /** Alles, was die Polizei-Ereignisse vom Spiel brauchen (Getter und Rückrufe, ohne DOM testbar). */
 export interface PoliceEventsEnv {
@@ -29,6 +30,8 @@ export interface PoliceEventsEnv {
   /** Spieler aus dem Wagen holen (`driving = null`). */
   leaveVehicle(): void;
   startCine(c: PoliceCine): void;
+  /** Festnahme-Szene mit eigener Kamera (nachgeladen; ohne sie läuft die kurze Fassung). */
+  arrestScene?(face: number): CineScene | null;
   /** Festnahme abschließen (Verhaftungsbildschirm). */
   busted(): void;
   banner(text: string): void;
@@ -68,7 +71,7 @@ export function createPoliceEvents(police: PoliceManager, env: PoliceEventsEnv) 
     env.sfx.crash(6);
     if (killed) { env.earn(50); env.onKill('cop', o.x, o.z); }
   });
-  police.onOfficerMelee.push((dmg) => { if (!env.driving() && !env.inside()) { env.hurt(dmg, 0.3, 0.3); env.sfx.crash(4); } });
+  police.onOfficerMelee.push((dmg) => { if (!env.driving() && !env.inside() && !env.cineActive()) { env.hurt(dmg, 0.3, 0.3); env.sfx.crash(4); } });
 
   function bustedOnFoot() {
     if (env.cineActive()) return;
@@ -78,7 +81,7 @@ export function createPoliceEvents(police: PoliceManager, env: PoliceEventsEnv) 
       const p = env.player.position;
       const face = bustFacing(p.x, p.z, [...police.officers, ...police.cops.map((c) => c.vehicle)], env.player.rotation.y);
       env.banner('FESTNAHME!'); env.sfx.unlock();
-      env.startCine({ kind: 'bust', face, done: () => env.busted() });
+      env.startCine({ kind: 'bust', face, scene: env.arrestScene?.(face), done: () => env.busted() });
     } else env.busted();
   }
   police.onBusted.push(() => {

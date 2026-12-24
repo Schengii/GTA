@@ -15,6 +15,8 @@ export interface Human {
   punch(t: number, variant?: 0 | 1 | 2): void;
   /** Hocke: 0 = aufrecht, 1 = tief geduckt (Hüfte runter, Beine angewinkelt, Arme vor dem Körper). */
   crouch(k: number): void;
+  /** Kopf ausblenden (Ego-Ansicht: Körper, Arme und Waffe bleiben zu sehen). */
+  headless(on: boolean): void;
   /** Auf beide Knie gehen (0..1): Oberschenkel senkrecht, Schienbeine nach hinten am Boden (Festnahme). */
   kneel(k: number): void;
   /** Sitzen auf einer Bank (0..1): Oberschenkel waagerecht, Schienbeine senkrecht, Hände im Schoß; Sitzfläche etwa 0,46 m über dem Standpunkt. */
@@ -464,6 +466,7 @@ export function createHuman(opts: HumanOpts): Human {
     aid(k: number, press = -1) { aidK = Math.max(0, Math.min(1, k)); aidPress = Math.min(1, press); },
     rest(k: number) { restK = Math.max(0, Math.min(1, k)); },
     reload(progress: number) { reloadK = Math.max(0, Math.min(1, progress)); },
+    headless(on: boolean) { headJ.scale.setScalar(on ? 0.001 : 1); },
     crouch(k: number) { crouchK = Math.max(0, Math.min(1, k)); },
     sit(k: number) { sitK = Math.max(0, Math.min(1, k)); },
     kneel(k: number) { kneelSet = Math.max(0, Math.min(1, k)); },
