@@ -1,6 +1,7 @@
 import * as THREE from 'three';
 import { describe, expect, it, vi } from 'vitest';
 import { patchBuildingMaterial } from '../render/materials';
+import { carModel } from '../vehicles/carData';
 import { generateChunk, SHOP_ROW_Y, SIDEWALK_H, type ChunkData } from './city';
 import { BALCONY_SHARE, NOMINAL, REACH_OF, facadeWalls, raster, type FacadeModel, type Part } from './facade';
 import { facadeGeometry } from './facadeScene';
@@ -52,8 +53,10 @@ describe('Fassadenteile aus Blender', () => {
 
   it('ragen in Kopfhöhe nicht auf den Gehweg', () => {
     const bad = walls.flat().flatMap((w) => w.parts).filter((p) => { const b = box.get(p.m)!; return p.y + b.min.y * p.sy < SIDEWALK_H + 2.1 && b.max.z * p.sz > 0.45; });
-    // Vordächer und Lampen hängen am Hauseingang, ihre Unterkante liegt über 2,1 m
-    expect(bad.filter((p) => p.m !== 'Hauseingang' && p.m !== 'Hausportal').map(show)).toEqual([]);
+    // Vordächer und Lampen hängen an Eingängen, ihre Unterkante liegt über 2,1 m; Stufe und Kellerrost am Hof sind höchstens 0,11 m hoch
+    const low = new Set(['Hauseingang', 'Hausportal', 'Hoftuer', 'Hoffenster']);
+    expect(bad.filter((p) => !low.has(p.m)).map(show)).toEqual([]);
+    for (const m of ['Hoftuer', 'Hoffenster']) for (const { g } of carModel(m)!.parts) { const q = g.attributes.position; for (let i = 0; i < q.count; i++) if (q.getZ(i) > 0.3) expect(q.getY(i) < 0.12 || q.getY(i) > 2.1).toBe(true); }
   });
 
   it('halten Ladentüren frei', () => {

@@ -1492,8 +1492,7 @@ export function patchRailMaterial(mat: THREE.MeshLambertMaterial) {
         diffuseColor.rgb *= mix(1.0, 0.76, uWet);
         gWet += wetSheen(vWPos, uWet * 0.04, HORIZON_C);
       } else if (kd == 8) { // Gras
-        diffuseColor.rgb *= 1.0 + (hash21(floor(vWPos.xz * 5.0)) - 0.5) * 0.3 * near;
-        diffuseColor.rgb = mix(diffuseColor.rgb, diffuseColor.rgb * vec3(1.2, 1.05, 0.7), smoothstep(0.45, 0.85, vnoise(vWPos.xz * 0.17)) * 0.6);
+        ${LAWN}
         diffuseColor.rgb *= mix(1.0, 0.85, uWet);
         gGlow += vec3(1.0, 0.82, 0.58) * lampPool(vWPos.xz) * 0.1;
       } else diffuseColor.rgb *= mix(1.0, 0.85, uWet);
@@ -1599,6 +1598,14 @@ export const patchDoorMaterial = (mat: THREE.MeshLambertMaterial) => withPane(pa
  * Straßenmöbel und Bodenplatten (Instanzen des Einheitsquaders): große waagerechte Flächen bekommen Plattenfugen und Flecken,
  * und sehr helle werden gedämpft (sie brannten mittags zu reinem Weiß aus). Schmale Teile wie Markierungen bleiben unverändert.
  */
+/** Rasenstreifen (Mittelstreifen, Rasengleis): Flecken, Büschel, Halme und einzelne Blüten auf waagerechten Flächen. */
+const LAWN = /* glsl */ `{
+        vec2 gp = vWPos.xz; float gd = length(cameraPosition.xz - gp), gk = 1.0 - smoothstep(30.0, 100.0, gd), gf = 1.0 - smoothstep(10.0, 30.0, gd);
+        float mid = vnoise(gp * 0.41 + 7.0), tuft = vnoise(gp * 2.3), blade = gf <= 0.0 ? 0.5 : vnoise(vec2(gp.x * 13.0 + gp.y * 4.0, gp.y * 31.0 - gp.x * 9.0)) * 0.6 + vnoise(gp * 47.0) * 0.4;
+        diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.055, 0.1, 0.028), 0.75) * (0.78 + 0.4 * mid) * (1.0 + (tuft - 0.5) * 0.5 * gk + (blade - 0.5) * 0.9 * gf);
+        diffuseColor.rgb = mix(diffuseColor.rgb, diffuseColor.rgb * vec3(1.6, 1.15, 0.8), smoothstep(0.55, 0.85, vnoise(gp * 0.8 + 31.0)) * 0.5 * gk);
+        vec2 fi = floor(gp / 0.3); diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.6, 0.58, 0.46), gf * step(0.94, hash21(fi + 11.0)) * step(length(fract(gp / 0.3) - 0.3 - 0.4 * hash21(fi)), 0.055));
+      }`;
 /** Kennfarbe des Plakatbands im Modell der Litfaßsäule (`scripts/blender/moebel.py`). */
 const POSTER_BAND = 0x6b5f4d;
 export function patchPropMaterial(mat: THREE.MeshLambertMaterial) {
@@ -1621,6 +1628,19 @@ export function patchPropMaterial(mat: THREE.MeshLambertMaterial) {
       diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.02), step(ky, 0.085));
       gGlow += diffuseColor.rgb * band * uNight * 0.2;
     }
+    bool leafy = diffuseColor.r < diffuseColor.g * 0.45 && diffuseColor.b < diffuseColor.g * 0.3;
+    if (leafy && vWN.y > 0.7 && vBS.y < 0.1 && max(vBS.x, vBS.z) > 4.0) ${LAWN}
+    else if (leafy && vBS.y > 0.4) { // geschnittene Hecke: Laub in Büscheln, innen dunkel, oben heller Austrieb
+      vec2 hp = abs(vWN.y) > 0.6 ? vWPos.xz : vec2(abs(vWN.x) > 0.7 ? vWPos.z : vWPos.x, vWPos.y);
+      float hd = 1.0 - smoothstep(14.0, 50.0, length(cameraPosition - vWPos)), lf = vnoise(hp * 21.0) * 0.55 + vnoise(hp * 8.0) * 0.45;
+      diffuseColor.rgb *= mix(1.0, 0.25 + 1.6 * lf * lf + 0.3 * lf, hd) * (0.7 + 0.45 * smoothstep(0.0, 1.0, (vWPos.y - vBC.y) / vBS.y));
+      diffuseColor.rgb *= vec3(1.0 + 0.5 * vnoise(hp * 1.3), 1.0, 0.9);
+    } else if (vBS.y < 0.05 && max(vBS.x, vBS.z) > 3.0 && (diffuseColor.r > diffuseColor.g * 2.0 || diffuseColor.g > 0.9)) { // Farbbelag (Radstreifen) und Linien: Korn, Reifenschmutz, abgefahrene Stellen
+      vec2 mp = vWPos.xz; float bd = length(cameraPosition.xz - mp), bk = 1.0 - smoothstep(12.0, 34.0, bd), gr = hash21(floor(mp * 85.0)) * 0.6 + hash21(floor(mp * 31.0)) * 0.4;
+      float wr = vnoise(mp * 1.1) * 0.5 + vnoise(mp * 6.3) * 0.5;
+      diffuseColor.rgb *= (0.76 + 0.3 * vnoise(mp * 0.35)) * (1.0 + (gr - 0.5) * 0.5 * bk);
+      diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.1, 0.107, 0.12) * (0.8 + 0.5 * gr), 0.42 * smoothstep(0.12, -0.12, wr - 0.33 + (gr - 0.5) * 0.3 * bk) * (1.0 - smoothstep(40.0, 80.0, bd)));
+    }
     if (vWN.y > 0.7 && min(vBS.x, vBS.z) > 2.0) {
       float lum = dot(diffuseColor.rgb, vec3(0.2126, 0.7152, 0.0722));
       diffuseColor.rgb *= min(1.0, (0.34 + 0.22 * smoothstep(0.34, 1.0, lum)) / max(lum, 0.01)); // 0,34 entspricht etwa dem Gehweg
@@ -1633,7 +1653,7 @@ export function patchPropMaterial(mat: THREE.MeshLambertMaterial) {
       }
       if (vWPos.y < 1.0) gGlow += diffuseColor.rgb * vec3(1.0, 0.82, 0.58) * lampPool(vWPos.xz) * 0.7; // Laternenlicht wie auf dem Gehweg daneben
     }
-    // nasse Beläge (Busspur, Radstreifen, Flächen): dunkler und im flachen Blick glänzend; Markierungen ohne Höhe haben keine brauchbare Normale (nach dem Helligkeitsausgleich, der die Abdunklung sonst aufhebt)
+    // nasse Beläge (Radstreifen, Flächen): dunkler und im flachen Blick glänzend; Markierungen ohne Höhe haben keine brauchbare Normale (nach dem Helligkeitsausgleich, der die Abdunklung sonst aufhebt)
     if (uWet > 0.01 && (vBS.y < 0.05 || (vWN.y > 0.7 && min(vBS.x, vBS.z) > 2.0))) {
       diffuseColor.rgb *= mix(1.0, 0.74, uWet);
       gWet += wetSheen(vWPos, uWet * 0.06 * (1.0 - 0.6 * uNight), HORIZON_C);

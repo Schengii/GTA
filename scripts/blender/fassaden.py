@@ -13,6 +13,7 @@ import sys
 HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, HERE)
 from autos import TAU, export, make, scene  # noqa: E402
+from bauwerk import schrift  # noqa: E402
 from karosserie import Teile  # noqa: E402
 
 T, G = 'stoff', 'glas'
@@ -621,6 +622,174 @@ def awning():
     return t.skins
 
 
+# ---------------------------------------------------------------- Rückwand am Hof (Lage wie im Wand-Shader, Mitte der Ladeneinheit)
+
+def yard_door():
+    """Stahltür 1,24 × 2,28 mit Sockelblech, Drücker, Türschließer und Blechdach; links Lüftungsgitter, rechts Zählerkasten mit Leerrohr. T = Türfarbe."""
+    t = Teile()
+    on = t.on
+    for s in (-1, 1):
+        box(on(0x4a4f54), s * 0.59 - 0.05, s * 0.59 + 0.05, 0.1, 2.3, 0, 0.09)
+    box(on(0x4a4f54), -0.64, 0.64, 2.2, 2.3, 0, 0.09)
+    box(on(T), -0.54, 0.54, 0.1, 2.2, 0, 0.045, bottom=False)
+    for y0, y1 in ((0.42, 1.08), (1.32, 1.98)):  # Sicken
+        for x0, x1, a, c in ((-0.38, 0.38, y0, y0 + 0.025), (-0.38, 0.38, y1 - 0.025, y1), (-0.38, -0.355, y0, y1), (0.355, 0.38, y0, y1)):
+            box(on(T), x0, x1, a, c, 0.045, 0.06)
+    on(G).face([(-0.2, 1.5, 0.048), (0.2, 1.5, 0.048), (0.2, 1.88, 0.048), (-0.2, 1.88, 0.048)], (0, 0, 1))
+    for x in (-0.12, 0.0, 0.12):
+        on(IRON).tube([(x, 1.48, 0.062), (x, 1.9, 0.062)], 0.008, seg=4, caps=False)
+    box(on(STEEL), -0.5, 0.5, 0.12, 0.34, 0.045, 0.05)  # Trittblech
+    box(on(STEEL), 0.4, 0.46, 0.98, 1.2, 0.045, 0.055)
+    on(STEEL).tube([(0.43, 1.12, 0.05), (0.43, 1.12, 0.1), (0.3, 1.12, 0.1)], 0.011, seg=5)
+    for y in (0.45, 1.15, 1.95):
+        on(IRON).tube([(-0.545, y - 0.06, 0.05), (-0.545, y + 0.06, 0.05)], 0.016, seg=5)
+    box(on(IRON), -0.42, -0.12, 2.06, 2.13, 0.045, 0.1)
+    on(IRON).tube([(-0.2, 2.1, 0.1), (0.05, 2.12, 0.16), (0.28, 2.22, 0.09)], 0.01, seg=4)
+    box(on(0x8f8c84), -0.85, 0.85, 0, 0.1, 0, 0.55)  # Stufe mit Gitterrost
+    box(on(0x5b6066), -0.55, 0.55, 0.1, 0.106, 0.1, 0.48)
+    for k in range(9):
+        box(on(0x25282b), -0.53 + k * 0.12, -0.45 + k * 0.12, 0.106, 0.108, 0.13, 0.45)
+    on(0x6d757b).face([(-0.85, 2.62, 0), (0.85, 2.62, 0), (0.85, 2.46, 0.72), (-0.85, 2.46, 0.72)], (0, 1, 0.2))  # Blechdach auf Winkeln
+    on(0x565d63).face([(-0.85, 2.6, 0), (0.85, 2.6, 0), (0.85, 2.44, 0.72), (-0.85, 2.44, 0.72)], (0, -1, -0.2))
+    box(on(0x565d63), -0.85, 0.85, 2.41, 2.47, 0.71, 0.73, back=True)
+    for x in (-0.72, 0.72):
+        on(IRON).tube([(x, 2.28, 0.02), (x, 2.46, 0.6)], 0.014, seg=4)
+    # Zählerkasten
+    x = 1.5
+    box(on(0x6b6f6c), x - 0.36, x + 0.36, 0.75, 1.75, 0, 0.16)
+    box(on(0x767b77), x - 0.33, x - 0.01, 0.78, 1.72, 0.16, 0.172)
+    box(on(0x767b77), x + 0.01, x + 0.33, 0.78, 1.72, 0.16, 0.172)
+    for k in range(5):
+        box(on(0x3a3e3c), x + 0.07, x + 0.27, 1.45 + k * 0.045, 1.465 + k * 0.045, 0.172, 0.175)
+    box(on(IRON), x - 0.055, x - 0.03, 1.18, 1.3, 0.172, 0.195)
+    on(0xd8a92c).face([(x - 0.27, 1.4, 0.175), (x - 0.09, 1.4, 0.175), (x - 0.18, 1.57, 0.175)], (0, 0, 1))
+    on(0x1c1e20).face([(x - 0.19, 1.43, 0.177), (x - 0.165, 1.48, 0.177), (x - 0.18, 1.48, 0.177), (x - 0.17, 1.54, 0.177), (x - 0.2, 1.475, 0.177), (x - 0.185, 1.475, 0.177)], (0, 0, 1))
+    on(0x565d5b).face([(x - 0.38, 1.8, 0), (x + 0.38, 1.8, 0), (x + 0.38, 1.75, 0.2), (x - 0.38, 1.75, 0.2)], (0, 1, 0.2))
+    for dx, y1 in ((-0.2, 3.0), (-0.12, 2.6)):
+        on(STEEL).tube([(x + dx, 1.78, 0.05), (x + dx, y1, 0.05), (x + dx, y1 + 0.06, 0.0)], 0.022, seg=6, caps=False)
+    on(STEEL).tube([(x + 0.2, 0.76, 0.05), (x + 0.2, 0.0, 0.05)], 0.03, seg=6, caps=False)
+    for y in (2.0, 2.5):
+        box(on(STEEL), x - 0.25, x - 0.07, y, y + 0.025, 0, 0.078)
+    # Lüftungsgitter
+    x = -1.5
+    for x0, x1, a, c in ((-0.36, 0.36, 2.33, 2.38), (-0.36, 0.36, 2.82, 2.87), (-0.36, -0.31, 2.38, 2.82), (0.31, 0.36, 2.38, 2.82)):
+        box(on(0x8b9196), x + x0, x + x1, a, c, 0, 0.07)
+    on(0x17191b).face([(x - 0.31, 2.38, 0.01), (x + 0.31, 2.38, 0.01), (x + 0.31, 2.82, 0.01), (x - 0.31, 2.82, 0.01)], (0, 0, 1))
+    for k in range(6):
+        y = 2.39 + k * 0.073
+        on(0x7d8388).face([(x - 0.31, y + 0.05, 0.015), (x + 0.31, y + 0.05, 0.015), (x + 0.31, y, 0.06), (x - 0.31, y, 0.06)], (0, 0.7, 0.7))
+    return t.skins
+
+
+def yard_windows():
+    """Zwei hohe Hoffenster bei ±0,95 (je 1,2 × 1,32 ab 1,42 m): Sohlbank, Metallrahmen mit Kippflügel, Korbgitter; darunter Kellerschächte mit Rost. T = Einfassung."""
+    t = Teile()
+    on = t.on
+    for s in (-1, 1):
+        c = s * 0.95
+        for x0, x1, a, b in ((-0.62, -0.5, 1.5, 2.76), (0.5, 0.62, 1.5, 2.76), (-0.62, 0.62, 2.64, 2.78)):
+            box(on(T), c + x0, c + x1, a, b, 0, 0.05)
+        profile(on(T), [(0, 1.54), (0.13, 1.51), (0.13, 1.44), (0.09, 1.44), (0, 1.42)], c - 0.66, c + 0.66)
+        on(G).face([(c - 0.5, 1.52, 0.01), (c + 0.5, 1.52, 0.01), (c + 0.5, 2.64, 0.01), (c - 0.5, 2.64, 0.01)], (0, 0, 1))
+        for x in (-0.475, 0.0, 0.475):
+            box(on(DARK), c + x - 0.025, c + x + 0.025, 1.54, 2.64, 0.01, 0.04, bottom=False, top=False)
+        for y in (1.56, 2.2, 2.615):
+            box(on(DARK), c - 0.5, c + 0.5, y - 0.025, y + 0.025, 0.01, 0.045)
+        for k in range(7):  # Korbgitter
+            x = c - 0.48 + k * 0.16
+            on(IRON).tube([(x, 2.68, 0.06), (x, 2.62, 0.14), (x, 1.75, 0.14), (x, 1.62, 0.2), (x, 1.56, 0.12)], 0.0095, seg=4, caps=False)
+        for y in (1.8, 2.2, 2.55):
+            on(IRON).tube([(c - 0.56, y, 0.05), (c - 0.5, y, 0.14), (c + 0.5, y, 0.14), (c + 0.56, y, 0.05)], 0.011, seg=4, caps=False)
+        box(on(0x8f8c84), c - 0.42, c + 0.42, 0, 0.42, 0, 0.05)  # Kellerfenster mit Lochblech und Lichtschacht
+        on(0x121416).face([(c - 0.33, 0.1, 0.052), (c + 0.33, 0.1, 0.052), (c + 0.33, 0.36, 0.052), (c - 0.33, 0.36, 0.052)], (0, 0, 1))
+        for k in range(9):
+            box(on(0x5b6066), c - 0.32 + k * 0.075, c - 0.29 + k * 0.075, 0.1, 0.36, 0.052, 0.066, top=False, bottom=False)
+        box(on(0x8f8c84), c - 0.46, c + 0.46, 0, 0.02, 0, 0.5)
+        box(on(0x202326), c - 0.4, c + 0.4, 0.02, 0.022, 0.06, 0.44)
+        for k in range(10):
+            box(on(0x6a7077), c - 0.4 + k * 0.085, c - 0.37 + k * 0.085, 0.022, 0.03, 0.06, 0.44)
+    return t.skins
+
+
+def yard_gate():
+    """Rolltor der Anlieferung 2,6 × 2,95: Führungsschienen, Lamellenpanzer, Rollkasten, Anfahrpuffer, Warnleiste, Schild. T = Torfarbe."""
+    t = Teile()
+    on = t.on
+    for s in (-1, 1):
+        box(on(0x4a4f54), s * 1.26 - 0.07, s * 1.26 + 0.07, 0, 2.86, 0, 0.12)
+        box(on(0x1a1b1d), s * 1.46 - 0.09, s * 1.46 + 0.09, 0.45, 0.95, 0, 0.16)
+        for k in range(3):
+            y = 0.1 + k * 0.13
+            box(on(0xd8a92c if k % 2 == 0 else 0x1c1e20), s * 1.26 - 0.072, s * 1.26 + 0.072, y, y + 0.13, 0, 0.123, top=False, bottom=False)
+    n, y0, y1 = 17, 0.16, 2.78
+    h = (y1 - y0) / n
+    rows = []
+    for k in range(n, 0, -1):
+        y = y0 + k * h
+        rows += [(0.028, y), (0.06, y - h * 0.25), (0.06, y - h * 0.75)]
+    profile(on(T), rows + [(0.028, y0)], -1.2, 1.2, ends=False)
+    box(on(0x2a2d30), -1.2, 1.2, 0.02, 0.16, 0, 0.07)
+    for k in range(12):
+        a = -1.2 + k * 0.2
+        on(0xd8a92c if k % 2 else 0x1c1e20).face([(a, 0.04, 0.072), (a + 0.2, 0.04, 0.072), (a + 0.2, 0.14, 0.072), (a, 0.14, 0.072)], (0, 0, 1))
+    upright(on(0x7a8086), [(-1.38, 0), (-1.38, 0.3), (1.38, 0.3), (1.38, 0)], 2.78, 3.1)
+    box(on(0x5f656b), -1.38, 1.38, 2.76, 2.79, 0, 0.31)
+    box(on(IRON), 0.05, 0.25, 0.3, 0.34, 0.06, 0.085)
+    x = 1.72
+    box(on(0x6b6f6c), x - 0.1, x + 0.1, 1.15, 1.5, 0, 0.09)  # Schaltkasten
+    for y, c in ((1.41, 0x2f8a4a), (1.32, 0x1c1e20), (1.23, 0xb8201c)):
+        on(c).face([(x + 0.03 * math.cos(k / 8 * TAU), y + 0.03 * math.sin(k / 8 * TAU), 0.095) for k in range(8)], (0, 0, 1))
+    on(STEEL).tube([(x, 1.5, 0.04), (x, 2.95, 0.04), (1.38, 2.95, 0.04)], 0.018, seg=5, caps=False)
+    box(on(0xe4e0d2), -0.55, 0.55, 1.5, 1.92, 0.06, 0.07)
+    schrift(on, 0xb8201c, 'EINFAHRT', lambda u, v: (u, 1.74 + v, 0.073), (0, 0, 1), 0.11)
+    schrift(on, 0x1c1e20, 'FREIHALTEN', lambda u, v: (u, 1.57 + v, 0.073), (0, 0, 1), 0.09)
+    return t.skins
+
+
+def yard_posters():
+    """Zugemauerte Öffnung hinter einer Bretterwand 3,1 × 2,2 mit überklebten Plakaten, Ecken gelöst."""
+    t = Teile()
+    on, rnd = t.on, random.Random(12)
+    for k in range(9):
+        x0 = -1.55 + k * 0.345
+        box(on((0x7d6a50, 0x71604a, 0x877257)[k % 3]), x0, x0 + 0.335, 0.72, 2.98, 0, 0.035 + 0.008 * (k % 2))
+    for y in (0.95, 2.75):
+        box(on(0x66563f), -1.58, 1.58, y - 0.05, y + 0.05, 0.03, 0.06)
+    blatt = ((-1.12, 1.95, 0.62, 0.92, 0xb8382c, 0xf2e6c8, ('ROCK', 'NACHT', '24.8.')), (-0.42, 2.0, 0.66, 0.9, 0x24506e, 0xf0e2b0, ('ZIRKUS', 'ROMANI', 'JETZT')), (0.32, 1.98, 0.64, 0.94, 0xd6a63a, 0x2a1c14, ('FLOH', 'MARKT', 'SONNTAG')),
+             (1.08, 1.96, 0.66, 0.9, 0x3a5a44, 0xf2ecd8, ('THEATER', 'IM HOF', '19 UHR')), (-0.82, 1.12, 0.7, 0.62, 0xd9d2c0, 0x7a2030, ('KATZE', 'WEG', '555-37')), (0.02, 1.1, 0.62, 0.7, 0x2b2b30, 0xe26a9a, ('DISCO', 'FREITAG', 'BAR 7')), (0.86, 1.1, 0.72, 0.64, 0xc8682c, 0xf6efdc, ('TANZ', 'KURS', 'AB 9 J')))
+    for i, (x, y, w, h, c, ink, text) in enumerate(blatt):
+        a, z = rnd.uniform(-0.05, 0.05), 0.062 + 0.004 * (i % 3)
+
+        def P(u, v, o=0.0):
+            return (x + u * math.cos(a) - v * math.sin(a), y + u * math.sin(a) + v * math.cos(a), z + o)
+        on(c).face([P(-w / 2, -h / 2), P(w / 2 - 0.1, -h / 2), P(w / 2, -h / 2 + 0.12), P(w / 2, h / 2), P(-w / 2, h / 2)], (0, 0, 1))
+        on(0xb9b2a0).face([P(w / 2 - 0.1, -h / 2), P(w / 2, -h / 2 + 0.12), P(w / 2 - 0.09, -h / 2 + 0.1, 0.035)], (0.4, -0.3, 1))
+        if h > 0.8:  # Bildfeld: Kreis und Strahlen
+            for k in range(7):
+                b = k / 7 * math.pi
+                on(ink).face([P(0.03 * math.cos(b), 0.1 + 0.03 * math.sin(b), 0.002), P(0.19 * math.cos(b - 0.1), 0.1 + 0.19 * math.sin(b - 0.1), 0.002), P(0.19 * math.cos(b + 0.1), 0.1 + 0.19 * math.sin(b + 0.1), 0.002)], (0, 0, 1))
+        for k, (zeile, hoch) in enumerate(zip(text, (0.13, 0.1, 0.075))):
+            v = h / 2 - 0.18 if k == 0 else (-0.13, -0.27)[k - 1] * (h / 0.9)
+            hoch = min(hoch, w * 0.9 / (len(zeile) * 0.95) )
+            schrift(on, ink, zeile, lambda u, vv: P(u, v + vv, 0.003), (0, 0, 1), hoch, 0.22)
+    return t.skins
+
+
+def downpipe():
+    """Standrohr am Hof, 3 m: gusseiserner Fuß mit Reinigungsklappe, Zinkrohr mit Schellen, oben Bogen in die Wand."""
+    t = Teile()
+    on = t.on
+    on(0x54504a).tube([(0, 0, 0.09), (0, 1.05, 0.09)], 0.062, seg=8)
+    for y in (0.0, 1.0):
+        on(0x54504a).tube([(0, y, 0.09), (0, y + 0.07, 0.09)], 0.076, seg=8)
+    box(on(0x47443f), -0.035, 0.035, 0.4, 0.62, 0.14, 0.158)
+    on(ZINC).tube([(0, 1.05, 0.09), (0, 2.78, 0.09), (0, 2.95, 0.02)], 0.05, seg=8, caps=False)
+    for y in (1.5, 2.45):
+        on(STEEL).tube([(0, y, 0.09), (0, y + 0.035, 0.09)], 0.058, seg=8)
+        box(on(STEEL), -0.012, 0.012, y + 0.005, y + 0.03, 0, 0.05)
+    return t.skins
+
+
 def fire_escape():
     """Feuerleiter je Geschoss (4 m), 2,9 × 1,05: Podest aus Gitterrost, Geländer, Treppe zum nächsten Podest."""
     t = Teile()
@@ -747,6 +916,7 @@ MODELS = {
     'Balkon-Stab': balcony_bars, 'Balkon-Glas': balcony_glass, 'Erker': oriel, 'Erkerfuss': oriel_foot, 'Erkerdach': oriel_roof,
     'Gesims-Altbau': cornice_old, 'Gesims-Klinker': cornice_brick, 'Eckquader': quoins, 'Lisene': pier, 'Gurtgesims': band,
     'Hausportal': portal, 'Hauseingang': entrance, 'Ladenpfeiler': shop_pier, 'Ladengesims': shop_ledge, 'Schaufenster': show_window, 'Schaufenster-Mode': lambda: show_window(_mode), 'Schaufenster-Technik': lambda: show_window(_technik), 'Ladenmarkise': awning, 'Feuerleiter': fire_escape,
+    'Hoftuer': yard_door, 'Hoffenster': yard_windows, 'Hoftor': yard_gate, 'Plakatwand': yard_posters, 'Standrohr': downpipe,
     'Dachgaube': dormer, 'Schornstein-Ziegel': chimney, 'Traufe': eave, 'Firstziegel': ridge, 'Giebelfenster': gable_window,
 }
 

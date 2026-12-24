@@ -21,13 +21,19 @@ function drawSquare(c: Ctx, style: LabelStyle, text: string, x: number, y: numbe
   }
   else if (style === 'ground' && text.startsWith('arrow:')) { // Richtungspfeil auf der Fahrspur (l/s/r, world/roadMarks.ts); Zelle wird auf 1,5 × 5 m gestreckt
     const t = text.slice(6);
-    c.fillStyle = c.strokeStyle = '#e6e4dc'; c.lineWidth = 20;
-    c.beginPath(); c.moveTo(cx, y + 128); c.lineTo(cx, y + (t.includes('s') ? 46 : 70)); c.stroke();
-    if (t.includes('s')) { poly(c, [[cx - 30, y + 50], [cx, y + 4], [cx + 30, y + 50]]); c.fill(); }
+    c.save(); c.beginPath(); c.rect(x, y, 128, 128); c.clip(); // schlank wie auf echten Straßen: Schaft 0,15 m, Spitze 2 m lang, Abzweig im Bogen
+    c.fillStyle = '#cfccc2';
+    const both = t.includes('l') && t.includes('r'), s = t.includes('s'), w = 6.5;
+    c.fillRect(cx - w, y + (s ? 48 : 84), 2 * w, 80);
+    if (s) { poly(c, [[cx - 21, y + 54], [cx, y + 2], [cx + 21, y + 54]]); c.fill(); }
     for (const [ch, k] of [['l', -1], ['r', 1]] as const) if (t.includes(ch)) {
-      c.beginPath(); c.moveTo(cx, y + 78); c.lineTo(cx + k * 34, y + 40); c.stroke();
-      poly(c, [[cx + k * 18, y + 25], [cx + k * 56, y + 16], [cx + k * 50, y + 55]]); c.fill();
+      const o = s ? 16 : both ? 4 : 0;
+      c.beginPath(); c.moveTo(cx - k * w, y + 90 + o); c.quadraticCurveTo(cx - k * w, y + 40 + o, cx + k * 30, y + 34 + o); c.lineTo(cx + k * 30, y + 46 + o); c.quadraticCurveTo(cx + k * w, y + 52 + o, cx + k * w, y + 96 + o); c.closePath(); c.fill();
+      poly(c, [[cx + k * 28, y + 18 + o], [cx + k * 60, y + 40 + o], [cx + k * 28, y + 62 + o]]); c.fill();
     }
+    c.globalCompositeOperation = 'destination-out'; // abgefahren: feine Lücken, in Fahrtrichtung gestreckt
+    for (let i = 0, n = t.length * 7919 + 17; i < 420; i++) { n = (n * 1103515245 + 12345) & 0x7fffffff; const px = n % 128, py = (n >> 8) % 128; c.globalAlpha = 0.15 + 0.4 * ((n >> 16) % 100) / 100; c.fillRect(x + px, y + py, 1 + (n >> 5) % 2, 1); }
+    c.restore();
   } else if (style === 'ground') { // flach auf den Boden gemalte Schrift (Landeplatz-H, reservierte Stellfläche)
     const big = text.length === 1;
     c.fillStyle = big ? '#2b3a4a' : '#e8c64a'; c.font = `800 ${big ? 112 : 34}px sans-serif`; c.fillText(text, cx, cy + (big ? 7 : 2), 122);

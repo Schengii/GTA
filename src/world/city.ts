@@ -1252,7 +1252,7 @@ function decorateRoads(data: ChunkData, cx: number, cz: number) {
 
 /**
  * Charakter je Straße (eigener Zufallsstrom, nur Anhängen; Lage aus hashCoords, damit es stabil bleibt):
- * Hauptstraßen je Linie als Allee mit Baum-Mittelstreifen, Mittelstreifen mit Hecken, doppelte Mittellinie oder Busspur;
+ * Hauptstraßen je Linie als Allee mit Baum-Mittelstreifen, Mittelstreifen mit Hecken, doppelte Mittellinie oder Radfahrstreifen;
  * Nebenstraßen je Bezirk mit Kopfsteinpflaster (Altstadt), Spielstraße oder Bremsschwellen (Wohnviertel), Betonplatten
  * (Industrie), sonst Parkbuchten auf den Randstreifen. Ausgespart: Überführungen, Fußgängerbrücken, Fluss, Bahn.
  */
@@ -1279,7 +1279,7 @@ function carveTram(data: ChunkData) {
   data.trees = data.trees.filter((t) => !atStop(t));
 }
 
-/** Gestaltung einer Hauptstraße: 0 und 1 bepflanzter Mittelstreifen (0,85 m je Seite), 2 doppelte Mittellinie, 3 Busspur. */
+/** Gestaltung einer Hauptstraße: 0 und 1 bepflanzter Mittelstreifen (0,85 m je Seite), 2 doppelte Mittellinie, 3 roter Radfahrstreifen. */
 export const mainStyle = (axis: 'x' | 'z', line: number) => hashCoords(line, axis === 'x' ? 1 : 2, 8801) % 4;
 
 function characterStreets(data: ChunkData, cx: number, cz: number) {
@@ -1340,11 +1340,11 @@ function characterStreets(data: ChunkData, cx: number, cz: number) {
           } else if (ls === 2) { // doppelte durchgezogene Mittellinie
             dropDashes(axis, c, t0 - 1, t0 + BLOCK + 1);
             for (const off of [-0.17, 0.17]) put(BLOCK / 2, off, BLOCK - 4, 0.12, 0, 0.022, 0xd6d6cf);
-          } else { // Busspur auf einer Seite, rot mit Randlinie
+          } else { // roter Radfahrstreifen am Bordstein auf einer Seite; Autos fahren bei 3,5 m und bleiben links der Linie
             const sgn = hashCoords(line, 3, 8802) % 2 ? 1 : -1;
-            put(BLOCK / 2, sgn * 5.2, BLOCK - 8, 2.8, 0, 0.018, 0x5a2420);
-            put(BLOCK / 2, sgn * 3.7, BLOCK - 8, 0.2, 0, 0.022, 0xd6d6cf);
-            for (const t of [10, 30]) { put(t, sgn * 5.2, 1.6, 0.14, 0, 0.024, 0xd6d6cf); put(t + 1, sgn * 5.2, 0.14, 1.0, 0, 0.024, 0xd6d6cf); } // Schriftzug angedeutet
+            put(BLOCK / 2, sgn * 5.75, BLOCK - 8, 1.7, 0, 0.018, 0x5a2420);
+            put(BLOCK / 2, sgn * 4.82, BLOCK - 8, 0.2, 0, 0.022, 0xd6d6cf);
+            for (const t of [10, 30]) data.labels.push({ ...at(t, sgn * 5.75), y: 0.026, ry: axis === 'x' ? (-sgn * Math.PI) / 2 : sgn > 0 ? 0 : Math.PI, w: 1.15, h: 1.5, text: 'mark:bike', style: 'ground' });
           }
           continue;
         }
