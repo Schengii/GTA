@@ -175,7 +175,7 @@ export class Umland {
       colliders.push({ x: b.x, z: b.z, r: 0.9, h: 3, y: SEA_LEVEL - 1 });
     });
     this.buoys.computeBoundingSphere(); this.lamps.computeBoundingSphere();
-    this.glow = new THREE.Mesh(restGlow(), new THREE.MeshBasicMaterial({ vertexColors: true, transparent: true, blending: THREE.AdditiveBlending, depthWrite: false, side: THREE.DoubleSide, fog: false }));
+    this.glow = new THREE.Mesh(restGlow(), new THREE.MeshBasicMaterial({ vertexColors: true, transparent: true, blending: THREE.AdditiveBlending, depthWrite: false, side: THREE.DoubleSide, forceSinglePass: true, fog: false }));
     scene.add(this.buoys, this.lamps, this.glow);
     this.ready = loadModels(shipsUrl).then(() => {
       this.ships.forEach((s, k) => {

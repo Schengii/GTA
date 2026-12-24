@@ -29,7 +29,7 @@ function beamGeometry() {
 export class HeadBeam {
   readonly mesh: THREE.Mesh;
   constructor() {
-    mat ??= new THREE.MeshBasicMaterial({ vertexColors: true, transparent: true, blending: THREE.AdditiveBlending, depthWrite: false, side: THREE.DoubleSide });
+    mat ??= new THREE.MeshBasicMaterial({ vertexColors: true, transparent: true, blending: THREE.AdditiveBlending, depthWrite: false, side: THREE.DoubleSide, forceSinglePass: true });
     this.mesh = new THREE.Mesh(beamGeometry(), mat);
     this.mesh.frustumCulled = false; this.mesh.renderOrder = 2; this.mesh.visible = false;
   }

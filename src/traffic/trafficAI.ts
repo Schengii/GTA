@@ -4,7 +4,7 @@ import type { ChunkManager } from '../world/chunkManager';
 import { roadConditions, type Vehicle } from '../vehicles/vehicle';
 import type { Collider } from '../world/city';
 import { overpassAxis, overpassHeight } from '../world/overpass';
-import { TRAM_HALF_W, tramArc, tramComing, tramState } from '../world/tramRoute';
+import { TRAM_HALF_W, nearTram, tramArc, tramComing, tramState } from '../world/tramRoute';
 import { CAUTION_SPEED, grid, signalState } from './signals';
 import { hazardAt, oncomingFree, pickShift, shiftAt, shiftLimits } from './obstacleAvoid';
 import { LONG, PathSamples, STEP, junctionPath, lookahead, steerLock, steerTo, type Dir, type Pt } from './lanePath';
@@ -530,6 +530,7 @@ export class TrafficAI {
   private giveTram(dC: number, front: number, fs: number, limit: Limit): boolean {
     if (!tramState.list.length || level(this.vehicle) > 2) return false;
     const p = this.path, r = this.vehicle.spec.width / 2, reach = TRAM_HALF_W + r + 0.25;
+    if (!nearTram(this.vehicle.x, this.vehicle.z, p.n * STEP + reach + 5)) return false; // sonst prüft jeder Wagen der Stadt seine ganze Fahrlinie gegen alle Gleisabschnitte
     const at = (k: number) => { const sh = shiftAt(this.shift, this.goal, k * STEP); return tramArc(p.x[k] - p.tz[k] * sh, p.z[k] + p.tx[k] * sh); };
     const k0 = Math.ceil(front / STEP);
     if (k0 >= p.n || at(k0).d < reach) return false; // Bug schon auf dem Gleis: räumen

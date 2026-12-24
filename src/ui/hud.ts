@@ -30,13 +30,13 @@ export function createHud(get: (id: string) => HudEl) {
   const prop = (id: string, k: string, v: string) => { if (changed(id + k, v)) get(id).style.setProperty(k, v); };
   const flag = (id: string, c: string, on: boolean) => { if (changed(id + '.' + c, String(on))) get(id).classList.toggle(c, on); };
   const pct = (x: number) => `${Math.round(Math.max(0, Math.min(1, x)) * 1000) / 10}%`;
-  let cash = NaN, delta = 0, deltaT = 0, xp = '', xpT = 0;
+  let shown = NaN, cash = NaN, delta = 0, deltaT = 0, xp = '', xpT = 0;
 
   return {
     stats(dt: number, s: HudStats) {
       const stars = starsHtml(s.stars, s.searching);
       if (changed('stars', stars)) get('stars').innerHTML = stars;
-      text('money', money(s.money));
+      if (s.money !== shown) text('money', money(shown = s.money)); // Zahlen formatieren ist teuer
       // Geldbewegung: schnell aufeinanderfolgende Beträge werden zusammengezählt
       const now = Math.round(s.money);
       if (!Number.isNaN(cash) && now !== cash) { delta = (deltaT > 0 ? delta : 0) + now - cash; deltaT = DELTA_SHOW; }

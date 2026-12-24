@@ -92,7 +92,7 @@ export function createPlayerFire(env: PlayerFireEnv) {
   let tankCd = 0;
   const tankMuzzle = new THREE.Vector3();
   /** Einschlagmarkierung der Kanone: Ring am Boden (rot = bereit, grau = lädt nach), nur im Panzer sichtbar. */
-  const markMat = new THREE.MeshBasicMaterial({ color: 0xff3b30, transparent: true, opacity: 0.75, depthWrite: false, side: THREE.DoubleSide });
+  const markMat = new THREE.MeshBasicMaterial({ color: 0xff3b30, transparent: true, opacity: 0.75, depthWrite: false, side: THREE.DoubleSide, forceSinglePass: true });
   const mark = new THREE.Mesh(new THREE.RingGeometry(0.75, 1, 28).rotateX(-Math.PI / 2), markMat);
   mark.add(new THREE.Mesh(new THREE.CircleGeometry(0.16, 12).rotateX(-Math.PI / 2), markMat));
   mark.visible = false; mark.renderOrder = 5;

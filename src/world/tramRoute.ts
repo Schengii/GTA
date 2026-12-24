@@ -63,6 +63,13 @@ export function tramPoint(s: number): TramPoint {
   return { x: g.cx + Math.cos(a) * TRAM_R, z: g.cz + Math.sin(a) * TRAM_R, heading: Math.atan2(-Math.sin(a) * sg, Math.cos(a) * sg) };
 }
 
+const { i0: TI0, i1: TI1, j0: TJ0, j1: TJ1 } = TRAM_LINES, X0 = Math.min(lineCoord(TI0), lineCoord(TI1)), X1 = Math.max(lineCoord(TI0), lineCoord(TI1)), Z0 = Math.min(lineCoord(TJ0), lineCoord(TJ1)), Z1 = Math.max(lineCoord(TJ0), lineCoord(TJ1));
+/** Kann das Gleis im Umkreis `r` liegen? Schnelle Vorprüfung (Rahmen um das Streckenrechteck), nie fälschlich nein. */
+export const nearTram = (x: number, z: number, r: number) => {
+  const i = r + TRAM_R;
+  return x > X0 - r && x < X1 + r && z > Z0 - r && z < Z1 + r && !(x > X0 + i && x < X1 - i && z > Z0 + i && z < Z1 - i);
+};
+
 /** Abstand zur Gleismitte (für Gleiskörper, Abräumen und Kollision), Infinity weit weg. */
 export function tramDistance(x: number, z: number): number {
   let best = Infinity;

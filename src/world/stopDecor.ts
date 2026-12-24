@@ -24,6 +24,8 @@ const hash = (a: number, b: number) => { let h = (Math.imul(Math.floor(a) | 0, 3
 const solidMat = new THREE.MeshLambertMaterial({ vertexColors: true }), glowMat = new THREE.MeshBasicMaterial({ vertexColors: true });
 /** Ab diesem Abstand (m) steht die einfache Fassung. */
 const FAR = 42;
+/** Bis hier (m) zeichnet ein Straßenbahnhalt Scheiben und Plakate, bis dort Schrift und Abfahrtstafel. */
+const WIDE_REACH = 130, CLOSE_REACH = 95;
 /** Feines Modell nah, einfache Fassung fern. */
 function twoLevels(near: { solid: THREE.BufferGeometry; glow: THREE.BufferGeometry | null; ceiling?: THREE.BufferGeometry }, far: THREE.Mesh) {
   const lod = new THREE.LOD(), fine = new THREE.Mesh(near.solid, solidMat);
@@ -50,8 +52,8 @@ interface Board { tex: THREE.CanvasTexture; ctx: CanvasRenderingContext2D; x: nu
 function newBoard(title: string, x: number, z: number, seed: number, group: THREE.Group, lx: number, ly: number, lz: number, boards: Board[], stop?: Board['stop']) {
   const canvas = document.createElement('canvas'); canvas.width = 256; canvas.height = 160;
   const tex = new THREE.CanvasTexture(canvas); tex.colorSpace = THREE.SRGBColorSpace; tex.anisotropy = 4;
-  const mat = new THREE.MeshBasicMaterial({ map: tex });
-  for (const f of [1, -1]) { const m = new THREE.Mesh(new THREE.PlaneGeometry(1.1, 0.69), mat); m.position.set(lx, ly, lz + f * 0.055); m.rotation.y = f > 0 ? 0 : Math.PI; group.add(m); }
+  const side = (ry: number, z: number) => new THREE.PlaneGeometry(1.1, 0.69).rotateY(ry).translate(lx, ly, lz + z); // beide Seiten in einem Aufruf
+  group.add(new THREE.Mesh(mergeGeometries([side(0, 0.055), side(Math.PI, -0.055)])!, new THREE.MeshBasicMaterial({ map: tex })));
   boards.push({ tex, ctx: canvas.getContext('2d')!, x, z, seed, last: '', title, stop });
 }
 
@@ -135,7 +137,7 @@ function nameTexture(name: string): THREE.Texture {
   return tex;
 }
 const TRAM_LINE_NO = '4';
-const paneMat = new THREE.MeshPhongMaterial({ color: 0xa9c4cf, transparent: true, opacity: 0.24, depthWrite: false, specular: 0x9ab0c0, shininess: 90, side: THREE.DoubleSide });
+const paneMat = new THREE.MeshPhongMaterial({ color: 0xa9c4cf, transparent: true, opacity: 0.24, depthWrite: false, specular: 0x9ab0c0, shininess: 90, side: THREE.DoubleSide, forceSinglePass: true });
 
 const HALL = { back: -1.38, half: 2.75 };
 /** Dachbogen: flach, nach hinten geneigt. */
@@ -182,12 +184,15 @@ function tramStop(group: THREE.Group, boards: Board[], i: number, spot: { x: num
   const body = new THREE.Mesh(shared.geo, railMaterial()); body.castShadow = body.receiveShadow = true;
   const name = stopName(spot.x + Math.cos(spot.heading) * 7.6, spot.z - Math.sin(spot.heading) * 7.6).split(' / ').pop()!;
   const faces = mergeGeometries([new THREE.PlaneGeometry(3, 0.17).rotateY(Math.PI / 2).translate(0.395, 2.76, 0), new THREE.PlaneGeometry(2.2, 0.2).rotateY(Math.PI / 2).translate(-1.3, 2.32, 0)])!;
-  g.add(twoLevels(shared.near, body), new THREE.Mesh(shared.glass, paneMat), new THREE.Mesh(shared.art, shared.artMat), new THREE.Mesh(faces, new THREE.MeshBasicMaterial({ map: nameTexture(name) })));
-  newBoard(name, spot.x, spot.z, i, g, -0.2, 2.3, -3.5, boards);
+  const wide = new THREE.Group(), close = new THREE.Group(); // Scheiben und Plakate, Schrift und Tafel: in der Ferne nur wenige Bildpunkte groß
+  wide.add(new THREE.Mesh(shared.glass, paneMat), new THREE.Mesh(shared.art, shared.artMat));
+  close.add(new THREE.Mesh(faces, new THREE.MeshBasicMaterial({ map: nameTexture(name) })));
+  newBoard(name, spot.x, spot.z, i, close, -0.2, 2.3, -3.5, boards);
+  g.add(twoLevels(shared.near, body), wide, close);
   const sa = Math.sin(spot.heading), ca = Math.cos(spot.heading);
   for (const [lx, lz, r, h] of [[-0.95, 3.35, 0.25, 0.95], [-0.75, 4.4, 0.36, 1.7], [-0.2, -3.5, 0.08, 2.7], [0.05, 5.1, 0.08, 3.2], ...[-2.75, -2.05, -1.35, -0.65, 0.05, 0.75, 1.45, 2.15, 2.75].map((z) => [-1.38, z, 0.12, 2.5]), [-1.0, -2.75, 0.15, 2.2], [-0.6, -2.75, 0.15, 2.2], [-0.95, 2.75, 0.1, 2.4], [-1.05, -1.6, 0.3, 0.5], [-1.05, -0.9, 0.3, 0.5], [-1.05, -0.2, 0.3, 0.5]] as Spot[]) cols.push({ x: spot.x + lx * ca + lz * sa, z: spot.z - lx * sa + lz * ca, r, h });
   group.add(g);
-  return g;
+  return { g, wide, close };
 }
 
 /** Bushaltestelle: Zubehör im lokalen Rahmen (z in Fahrtrichtung, x = -Richtung zum Gehweg), Anzeige und Leitstreifen. */
@@ -213,7 +218,7 @@ export class StopDecor {
   readonly group = new THREE.Group();
   private stops = new Map<string, { g: THREE.Group; boards: Board[]; cols: Collider[] }>();
   private fixed: Board[] = [];
-  private tramStops: THREE.Group[] = [];
+  private tramStops: ReturnType<typeof tramStop>[] = [];
   private tick = 0;
   private zob = new ZobBoard();
 
@@ -256,7 +261,8 @@ export class StopDecor {
     this.zob.update(px, pz, time01, bus);
     for (const [i, b] of this.fixed.entries()) {
       const d = Math.hypot(b.x - px, b.z - pz);
-      this.tramStops[i].visible = d < 240;
+      const t = this.tramStops[i];
+      t.g.visible = d < 240; t.wide.visible = d < WIDE_REACH; t.close.visible = d < CLOSE_REACH;
       if (d < 90) draw(b, time01, tramRows(trams?.arrivals(i) ?? []));
     }
   }

@@ -77,6 +77,7 @@ import { crownFocus, waterTime, wetUniform } from './render/materials';
 import { createSpray } from './render/spray';
 import { ShootingRange } from './gameplay/shootingRange';
 import { createSceneBasics } from './render/sceneSetup';
+import { skipHidden, splitShadowMaterials } from './render/drawCost';
 import { createCarLights } from './render/carLights';
 import { inCityRiver, riverBlockWater } from './world/river';
 import { CELL } from './world/dims';
@@ -236,6 +237,7 @@ scene.add(rain.mesh);
 let timeOfDay = 0.4; // Vormittag; ein Tag dauert 10 Minuten
 const DAY_SECONDS = 600;
 
+splitShadowMaterials(); skipHidden(scene);
 const { hemi, sun, ground, water, aimHeadlight } = createSceneBasics(scene);
 /** Lichtflecken der KI-Fahrzeuge bei Nacht (ein InstancedMesh). */
 const carLights = createCarLights(scene);

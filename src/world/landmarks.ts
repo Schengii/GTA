@@ -136,7 +136,7 @@ export class Landmarks {
     this.lamp = glow(house, 0xffffff);
     const lampFar = new THREE.Mesh(vcyl(1.1, 1.1, 2.6, 0, LIGHTHOUSE.light - 1.6, 0, 0xffffff, 12), this.lamp);
     house.root.add(lampFar);
-    this.beam = new THREE.Mesh(beamGeo(), new THREE.MeshBasicMaterial({ color: 0xffedc0, vertexColors: true, transparent: true, opacity: 0, blending: THREE.AdditiveBlending, depthWrite: false, side: THREE.DoubleSide, fog: false }));
+    this.beam = new THREE.Mesh(beamGeo(), new THREE.MeshBasicMaterial({ color: 0xffedc0, vertexColors: true, transparent: true, opacity: 0, blending: THREE.AdditiveBlending, depthWrite: false, side: THREE.DoubleSide, forceSinglePass: true, fog: false }));
     this.beam.position.y = LIGHTHOUSE.light - 0.3;
     house.root.add(this.beam);
     for (const x of [-9, 9]) for (const s of [-1, 1]) colliders.push({ x: FERRIS.x + x, z: FERRIS.z + s * 3.4, r: 0.6, h: 8, y: FERRIS.ground });

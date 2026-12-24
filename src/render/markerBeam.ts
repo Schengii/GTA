@@ -32,7 +32,7 @@ function markerGeometry(): THREE.BufferGeometry {
  * breiter, damit er auffindbar bleibt; nah am Ziel verdeckt nichts die Straße. Ohne Nebel, damit er weit sichtbar ist.
  */
 export function questMarker(color: number): THREE.Mesh<THREE.BufferGeometry, THREE.MeshBasicMaterial> {
-  const mat = new THREE.MeshBasicMaterial({ color, transparent: true, depthWrite: false, fog: false, side: THREE.DoubleSide });
+  const mat = new THREE.MeshBasicMaterial({ color, transparent: true, depthWrite: false, fog: false, side: THREE.DoubleSide, forceSinglePass: true });
   mat.onBeforeCompile = (shader) => {
     shader.uniforms.uMarkerT = markerClock;
     shader.vertexShader = shader.vertexShader

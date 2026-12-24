@@ -193,7 +193,13 @@ export function createHuman(opts: HumanOpts): Human {
   // Gerüst: Gelenkgruppen (von animate gedreht), je mit einem Knochen für die Hautverformung
   const bones: THREE.Bone[] = [];
   const bone = (parent: THREE.Object3D) => { const b = new THREE.Bone(); parent.add(b); bones.push(b); return b; };
-  const joint = (parent: THREE.Object3D, x: number, y: number) => { const g = new THREE.Group(); g.position.set(x, y, 0); parent.add(g); return g; };
+  const joint = (parent: THREE.Object3D, x: number, y: number) => {
+    const g = new THREE.Group(); g.position.set(x, y, 0); parent.add(g);
+    // Three.js rechnet bei jeder gesetzten Achse sofort die Quaternion um; hier genügt einmal, wenn die Matrix entsteht
+    g.rotation._onChange(() => {});
+    g.updateMatrix = () => { g.quaternion.setFromEuler(g.rotation, false); THREE.Object3D.prototype.updateMatrix.call(g); };
+    return g;
+  };
   bone(inner); // Rumpf
   const legL = joint(inner, -B.hipX, B.hipY), legR = joint(inner, B.hipX, B.hipY);
   // Wirbelsäule: Oberkörper dreht und neigt sich gegen das Becken (Arme und Kopf hängen daran)
@@ -481,6 +487,7 @@ export function createHuman(opts: HumanOpts): Human {
       handR.position.set(holding ? 0.018 : 0, holding ? 0.018 : 0.04, -0.02).applyQuaternion(hand.quaternion).add(hand.position);
       fingersR.rotation.z = calling && handsK <= 0 ? PHONE_POSE[calling].fingers : holding || brollyK > 0 ? -1.25 : -0.9 * gripK;
       if (twoHand) {
+        for (const j of [spine, armL, elbowL]) j.quaternion.setFromEuler(j.rotation, false); // die Gelenke rechnen sonst erst mit der Matrix um (`joint`)
         gq.copy(spine.quaternion).multiply(armL.quaternion).multiply(elbowL.quaternion).invert();
         handL.quaternion.copy(gq.multiply(FOREND_GRIP)); fingersL.rotation.z = 1.35;
       } else { handL.quaternion.identity(); fingersL.rotation.z = look.bag === 3 ? 1.3 : 0.9 * gripK; }

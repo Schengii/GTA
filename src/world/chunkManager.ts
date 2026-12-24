@@ -8,7 +8,7 @@ import { type Crown, crownOf } from '../render/cameraClip';
 import { rampPush } from './rampSolid';
 import { type BeachPerson, BLOCK, CELL, CHUNK_SIZE, SHOP_ROW_Y, SIDEWALK_H, deckRampPush, generateChunk, wildReady, type Box, type ChunkData, type Collider, type Furniture, type PropShape, type Seat } from './city';
 import { MANSARD_IN, houseSeed, houseStyle } from './houseLook';
-import { streetGeometry, type StreetModel, NATURE, PROP_SHAPES, isNature, natureGeometry, propGlassMat, ARM_HEAD, signalArmGeo, lampPostGeo, oldLampPostGeo, lampConeGeo, lampGlowGeo, signalHeadGeo, signalLensGeo, signalMastGeo } from './propShapes';
+import { streetGeometry, type StreetModel, NATURE, PROP_SHAPES, cylFarGeo, topGeo, isNature, natureGeometry, propGlassMat, ARM_HEAD, signalArmGeo, lampPostGeo, oldLampPostGeo, lampConeGeo, lampGlowGeo, signalHeadGeo, signalLensGeo, signalMastGeo } from './propShapes';
 import type { StationKind } from './civic';
 import { rayAabb, rayCylinder, type Ray } from '../combat/hitbox';
 import { makeLampConeMaterial, patchAsphaltMaterial, patchMarkingMaterial, patchPavingMaterial, patchBuildingMaterial, patchRoofBoxMaterial, patchGrassMaterial, patchSidewalkMaterial, patchTerrainMaterial, patchTreeMaterial, patchBushMaterial, patchPropMaterial, makeSpillMaterial, patchTrimMaterial, patchRoofTiles, patchGableWall, patchDoormat, patchDoorMaterial, SPILL_REACH } from '../render/materials';
@@ -232,8 +232,11 @@ export const TREE_LOD_REACH = 55;
 export const PROP_CULL = 400;
 /** Reichweite (m) der feinen Fassung von Naturformen und Straßenmöbeln nach ihrem größten Maß (Hydrant 15 m, Bank 25 m, Kaktus 45 m), höchstens `treeReach`. */
 export const nearReach = (size: number) => 8 + 9 * size;
+/** Reichweite (m) des achtseitigen Zylinders nach seinem größten Maß: dahinter ist er höchstens rund 12 Bildpunkte groß und hat fünf Seiten. */
+const cylReach = (size: number) => 10 + 30 * size;
+/** Quader bis zu dieser Höhe (m), die auf Fahrbahn oder Gehweg liegen, zeichnen nur ihre Oberseite. */
+const FLAT_H = 0.03;
 /** Rasterweite (m), in der die Spielerposition die Baumauswahl neu anstößt. */
-/** Kleine Modelle stehen nur auf einem Teil der Reichweite: Ladenfronten samt Ausstattung, Gartenhäuser und Schuppen. */
 const TREE_LOD_STEP = 12;
 
 /** Geländenetz eines Wildnis-Chunks: Höhen und Normalen aus der Höhenfunktion (nahtlos zu Nachbarn), Vertexfarben nach Gebiet. */
@@ -477,7 +480,7 @@ function buildChunk(data: ChunkData): LoadedChunk {
   add(owned(rm, data.roofs));
 
   // Zebrastreifen
-  const zm = instanced(unitBox, zebraMat, data.crosswalks.length);
+  const zm = instanced(topGeo, zebraMat, data.crosswalks.length);
   data.crosswalks.forEach((c, i) => {
     mtx.compose(new THREE.Vector3(c.x, 0.015, c.z), q, c.alongX ? new THREE.Vector3(0.8, 0.02, 3) : new THREE.Vector3(3, 0.02, 0.8));
     zm.setMatrixAt(i, mtx);
@@ -491,13 +494,13 @@ function buildChunk(data: ChunkData): LoadedChunk {
   for (const kind of [0, 1, 2] as const) {
     const list = (data.pavings ?? []).filter((p) => p.kind === kind);
     if (!list.length) continue;
-    const pv = instanced(unitBox, pavingMats[kind], list.length);
+    const pv = instanced(topGeo, pavingMats[kind], list.length);
     list.forEach((p, i) => { mtx.compose(new THREE.Vector3(p.x, 0.002, p.z), q, new THREE.Vector3(p.w, 0.012, p.d)); pv.setMatrixAt(i, mtx); });
     add(pv);
   }
 
   // Mittellinien
-  const dm = instanced(unitBox, dashMat, data.dashes.length);
+  const dm = instanced(topGeo, dashMat, data.dashes.length);
   data.dashes.forEach((d, i) => {
     mtx.compose(new THREE.Vector3(d.x, 0.02, d.z), q, d.alongX ? new THREE.Vector3(3, 0.02, 0.3) : new THREE.Vector3(0.3, 0.02, 3));
     dm.setMatrixAt(i, mtx);
@@ -544,8 +547,8 @@ function buildChunk(data: ChunkData): LoadedChunk {
 
   // Straßenmöbel: ein einziger Draw-Call für alle Quader
   // Straßenmöbel: je Form ein Mesh (Quader, Zylinder, Hydrant, Kegel, Glas); slots ordnet jedem Prop-Index Mesh und Instanz zu (smashProps)
-  const byShape = new Map<PropShape | 'box', number[]>();
-  data.props.forEach((p, i) => { const k = p.shape ?? 'box'; const l = byShape.get(k); if (l) l.push(i); else byShape.set(k, [i]); });
+  const byShape = new Map<PropShape | 'box' | 'flat', number[]>();
+  data.props.forEach((p, i) => { const k = p.shape ?? (p.h <= FLAT_H && p.y < SIDEWALK_H + FLAT_H ? 'flat' : 'box'); const l = byShape.get(k); if (l) l.push(i); else byShape.set(k, [i]); });
   const slots: Slot[] = new Array(data.props.length), turn = new THREE.Quaternion(), UP = new THREE.Vector3(0, 1, 0);
   const pm2 = instanced(unitBox, propMat, Math.max(1, byShape.get('box')?.length ?? 0));
   pm2.count = byShape.get('box')?.length ?? 0;
@@ -556,7 +559,7 @@ function buildChunk(data: ChunkData): LoadedChunk {
   const personOf = new Map<number, BeachPerson>();
   for (const p of data.people ?? []) for (let i = p.br[0]; i < p.br[1]; i++) personOf.set(i, p);
   for (const [shape, idx] of byShape) {
-    if (isNature(shape)) { // je Fassung ein Mesh nah und eines fern mit denselben Instanzen (wie die Bäume)
+    if (shape !== 'flat' && isNature(shape)) { // je Fassung ein Mesh nah und eines fern mit denselben Instanzen (wie die Bäume)
       const kinds = NATURE[shape], mat = shape === 'bush' ? bushMat : shape === 'fronds' ? frondMat : natureMat, casts = shape === 'rock' || shape === 'cactus' || shape === 'palm' || shape === 'fronds';
       kinds.forEach((model, n) => {
         const own = idx.filter((pi) => Math.floor(hash01(data.props[pi].x, data.props[pi].z) * kinds.length) === n);
@@ -576,17 +579,24 @@ function buildChunk(data: ChunkData): LoadedChunk {
       });
       continue;
     }
-    const m = shape === 'box' ? pm2 : instanced(PROP_SHAPES[shape], shape === 'glass' ? propGlassMat : propMat, idx.length, false);
+    const m = shape === 'box' ? pm2 : instanced(shape === 'flat' ? topGeo : PROP_SHAPES[shape], shape === 'glass' ? propGlassMat : propMat, idx.length, false);
+    const far = shape === 'cyl' ? instanced(cylFarGeo, propMat, idx.length, false) : null; // Fernfassung mit denselben Instanzen
     idx.forEach((pi, k) => {
       const p = data.props[pi];
       mtx.compose(new THREE.Vector3(p.x, p.y, p.z), p.ry ? turn.setFromAxisAngle(UP, p.ry) : q, new THREE.Vector3(p.w, p.h, p.d));
       m.setMatrixAt(k, mtx);
       m.setColorAt(k, col.setHex(p.color).multiplyScalar(shape === 'glass' ? 1 : PROP_BOOST));
       slots[pi] = [[m, k]];
+      if (far) { far.setMatrixAt(k, mtx); far.setColorAt(k, col); slots[pi].push([far, k]); }
     });
     if (shape !== 'glass') m.userData.sizes = Float32Array.from(idx, (pi) => Math.max(data.props[pi].w, data.props[pi].h, data.props[pi].d)); // für `PROP_CULL`
     if (idx.some((pi) => modelOf.has(pi) || personOf.has(pi))) m.userData.model = Float32Array.from(idx.flatMap((pi) => { const f = modelOf.get(pi), h = personOf.get(pi); return h ? [h.x, h.z, PEOPLE_REACH] : f ? [f.x, f.z, nearReach(modelSize(f))] : [0, 0, 0]; }));
     addDetail(owned(m, idx.map((pi) => data.props[pi])));
+    if (far) {
+      m.userData.lod = 0; far.userData.lod = 1; m.userData.round = far.userData.round = true;
+      far.userData.sizes = m.userData.sizes; far.userData.model = m.userData.model;
+      addDetail(owned(far, idx.map((pi) => data.props[pi])));
+    }
   }
   // Feine Straßenmöbel aus Blender, nur im Nahbereich (`lod` 0); in der Ferne stehen ihre einfachen Teile
   for (const model of new Set((data.furniture ?? []).map((f) => f.model))) {
@@ -992,6 +1002,11 @@ export class ChunkManager {
     const code = (key: string) => this.ranks.get(key) ?? 0;
     const ordered = [...this.chunks].sort((a, b) => castOrder(code(a[0])) - castOrder(code(b[0])));
     const chunkOf = new Map<THREE.InstancedMesh, string>(), special: Special[] = [];
+    /** Steht statt dieser Instanz schon das feine Modell? */
+    const modelStands = (m: THREE.InstancedMesh, i: number) => {
+      const own = m.userData.model as Float32Array | undefined;
+      return !!own && own[i * 3 + 2] > 0 && (own[i * 3] - this.lastX) ** 2 + (own[i * 3 + 1] - this.lastZ) ** 2 < Math.min(this.treeReach, own[i * 3 + 2]) ** 2;
+    };
     for (const [ck, c] of ordered) {
       const full = this.visibleKeys.get(ck);
       if (full === undefined) continue; // jenseits der Nebelgrenze: nicht zeichnen
@@ -1001,19 +1016,19 @@ export class ChunkManager {
         if (m === c.lens || m.count === 0 || (!full && m.userData.detail)) continue;
         if (m.userData.lod !== undefined) { // Detailstufe von Bäumen und Naturformen je Instanz nach Abstand zum Spieler
           const a = m.instanceMatrix.array as Float32Array, want = m.userData.lod === 0, r2 = this.treeReach * this.treeReach, sizes = m.userData.sizes as Float32Array | undefined, idx: number[] = [];
+          const reach = m.userData.round ? cylReach : nearReach;
           for (let i = 0; i < m.count; i++) {
             const d2 = (a[i * 16 + 12] - this.lastX) ** 2 + (a[i * 16 + 14] - this.lastZ) ** 2;
-            const near = d2 < (sizes ? Math.min(r2, nearReach(sizes[i]) ** 2) : r2); // Kleines wechselt früher
-            if (near === want && (!sizes || d2 < (sizes[i] * PROP_CULL) ** 2)) idx.push(i);
+            const near = d2 < (sizes ? Math.min(r2, reach(sizes[i]) ** 2) : r2); // Kleines wechselt früher
+            if (near === want && (!sizes || d2 < (sizes[i] * PROP_CULL) ** 2) && !modelStands(m, i)) idx.push(i);
           }
           if (!idx.length) continue;
           picks.set(m, idx);
         } else if (m.userData.sizes) { // winzige Kleinteile in der Ferne auslassen
-          const a = m.instanceMatrix.array as Float32Array, sizes = m.userData.sizes as Float32Array, own = m.userData.model as Float32Array | undefined, idx: number[] = [], r = this.treeReach;
+          const a = m.instanceMatrix.array as Float32Array, sizes = m.userData.sizes as Float32Array, idx: number[] = [];
           for (let i = 0; i < m.count; i++) {
             if ((a[i * 16 + 12] - this.lastX) ** 2 + (a[i * 16 + 14] - this.lastZ) ** 2 >= (sizes[i] * PROP_CULL) ** 2) continue;
-            if (own && own[i * 3 + 2] > 0 && (own[i * 3] - this.lastX) ** 2 + (own[i * 3 + 1] - this.lastZ) ** 2 < Math.min(r, own[i * 3 + 2]) ** 2) continue; // hier steht das feine Modell
-            idx.push(i);
+            if (!modelStands(m, i)) idx.push(i);
           }
           if (!idx.length) continue;
           if (idx.length < m.count) picks.set(m, idx);

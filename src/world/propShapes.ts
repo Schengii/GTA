@@ -85,8 +85,23 @@ export function streetGeometry(model: StreetModel | FixtureModel) {
   return g;
 }
 
+/** Zylinder im Einheitsmaß ohne Mittelpunkte in den Deckeln; die Fernfassung hat fünf Seiten und keinen Boden. */
+function cylinder(n: number, floor: boolean) {
+  const pos: number[] = [], nor: number[] = [];
+  /** Ecke `k` in Höhe `y`; `cap` = Normale des Deckels (0: Mantel, rund schattiert). */
+  const p = (k: number, y: number, cap = 0) => { const x = Math.sin((k / n) * Math.PI * 2), z = Math.cos((k / n) * Math.PI * 2); pos.push(x * 0.5, y, z * 0.5); nor.push(cap ? 0 : x, cap, cap ? 0 : z); };
+  for (let k = 0; k < n; k++) { p(k, 0); p(k + 1, 0); p(k + 1, 1); p(k, 0); p(k + 1, 1); p(k, 1); }
+  for (let k = 1; k < n - 1; k++) { p(0, 1, 1); p(k, 1, 1); p(k + 1, 1, 1); if (floor) { p(0, 0, -1); p(k + 1, 0, -1); p(k, 0, -1); } }
+  const g = new THREE.BufferGeometry();
+  g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); g.setAttribute('normal', new THREE.Float32BufferAttribute(nor, 3));
+  return g;
+}
+export const cylFarGeo = cylinder(5, false);
+/** Nur die Oberseite des Einheitswürfels: für alles, was flach am Boden liegt (Markierungen, Beläge, Deckel). */
+export const topGeo = new THREE.PlaneGeometry(1, 1).rotateX(-Math.PI / 2).translate(0, 1, 0);
+
 export const PROP_SHAPES: Record<Exclude<PropShape, NatureShape>, THREE.BufferGeometry> = {
-  cyl: flat(new THREE.CylinderGeometry(0.5, 0.5, 1, 8).translate(0, 0.5, 0)),
+  cyl: cylinder(8, true),
   round: flat(new RoundedBoxGeometry(1, 1, 1, 1, 0.12).translate(0, 0.5, 0)),
   hydrant: hydrant(),
   cone: cone(),
@@ -102,9 +117,9 @@ export const propGlassMat = new THREE.MeshPhongMaterial({ transparent: true, opa
  */
 export const LAMP_HEAD = { x: 1.55, y: 6.05 };
 export const lampPostGeo = (() => {
-  const mast = lathe([[0.16, 0], [0.11, 0.6], [0.07, 6.1]], 6);
+  const mast = lathe([[0.12, 0], [0.07, 6.1]], 4); // steht erst ab rund 55 m: dort ist der Mast zwei Bildpunkte breit
   const curve = new THREE.QuadraticBezierCurve3(new THREE.Vector3(0, 5.8, 0), new THREE.Vector3(0.1, 6.35, 0), new THREE.Vector3(1.2, 6.3, 0));
-  const arm = flat(new THREE.TubeGeometry(curve, 4, 0.05, 3));
+  const arm = flat(new THREE.TubeGeometry(curve, 3, 0.05, 3));
   const head = flat(new THREE.BoxGeometry(0.75, 0.16, 0.34).translate(LAMP_HEAD.x, LAMP_HEAD.y + 0.15, 0));
   return mergeGeometries([mast, arm, head])!;
 })();

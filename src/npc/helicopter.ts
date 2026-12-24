@@ -68,7 +68,7 @@ export class PoliceHeli {
     const blue = box(0.3, 0.14, 0.3, new THREE.MeshBasicMaterial({ color: 0x3a6bff }), -0.45, 1.45, -1.2);
     g.add(red, blue);
     // Suchscheinwerfer: Lichtkegel nach unten (additiv) und Lichtfleck am Boden
-    const coneMat = new THREE.MeshBasicMaterial({ color: 0xfff3c0, transparent: true, opacity: 0.09, blending: THREE.AdditiveBlending, depthWrite: false, side: THREE.DoubleSide, fog: false });
+    const coneMat = new THREE.MeshBasicMaterial({ color: 0xfff3c0, transparent: true, opacity: 0.09, blending: THREE.AdditiveBlending, depthWrite: false, side: THREE.DoubleSide, forceSinglePass: true, fog: false });
     this.cone = new THREE.Mesh(new THREE.ConeGeometry(1, 1, 20, 1, true), coneMat);
     this.spot = new THREE.Mesh(new THREE.CircleGeometry(1, 24).rotateX(-Math.PI / 2), new THREE.MeshBasicMaterial({ color: 0xfff3c0, transparent: true, opacity: 0.35, blending: THREE.AdditiveBlending, depthWrite: false, fog: false }));
     this.group.userData.parts = { red, blue };

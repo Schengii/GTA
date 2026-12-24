@@ -57,7 +57,7 @@ Alles läuft in `src/main.ts`: Es baut Renderer, Szene und Eingabe auf, hält de
 - **Dachabschlüsse** – `world/crowns.ts`
 - **Brücken** – `world/overpassScene.ts`, `world/civic.ts`, `scripts/blender/bruecken.py`
 - **Rampen sind massiv** – `world/rampSolid.ts`, `city.ts`
-- **Ladenzeile** – `render/shopNames.ts`, `chunkManager.ts`
+- **Ladenzeile** – `render/shopNames.ts`, `chunkManager.ts`, Auslagen `render/wares.ts`, `scripts/blender/auslagen.py`
 - **Zielmarker** – `render/markerBeam.ts`
 - **Ladenlicht**
 - **Straßenbahn-Strecke** – `trains/tramTrack.ts`, `world/tramRoute.ts`
@@ -96,11 +96,13 @@ Alles läuft in `src/main.ts`: Es baut Renderer, Szene und Eingabe auf, hält de
 - **Regen unter Dächern** – `render/rainCover.ts`, `render/weather.ts`
 - **Fahrbahnpfeile am Stadtrand** – `world/roadMarks.ts`
 - **Nachgeladene Teile des Starts (D1)** – `src/playKit.ts`, `render/labelArt.ts`, `world/wild.ts` (`setWildFill`), `world/*Build.ts`, `ui/navRoute.ts`, `gameplay/driveSkill.ts`
+- **Modelldateien laden** – `src/binFile.ts`, `src/modelsLoad.ts`, `scripts/startzeit.mjs`
 - **Skripte und CI** – `scripts/lib/browser.mjs`, `.github/workflows/ci.yml`
 ## Einsätze, Wracks, Zerstörung
 
 - **Aus- und Einrücken** – `traffic/stationRuns.ts`
 - **Sichtbarkeit der zusammengelegten Meshes** – `main.ts`
+- **Rechenzeit beim Zeichnen** – `render/drawCost.ts`
 - **Großschadenslage** – `traffic/majorIncident.ts`, `traffic/closureDecor.ts`
 - **Großer Abschleppwagen** – `traffic/flatbedModel.ts`, `flatbedDims.ts`
 - **Rettungsdienst** – `traffic/medics.ts`, `traffic/stretcher.ts`, `scripts/blender/rettung.py`

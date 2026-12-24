@@ -100,7 +100,7 @@ export class SceneWork<A extends Actor> {
       const g = new THREE.BufferGeometry(), v: number[] = [], col: number[] = [];
       for (let i = 0; i < 10; i++) { const a = -0.95 + i * 0.17, b = a + 0.17; v.push(0, 0.17, 0, 0, 0.17 + Math.sin(a) * 7, Math.cos(a) * 7, 0, 0.17 + Math.sin(b) * 7, Math.cos(b) * 7); col.push(0.1, 0.8, 0.35, 0, 0, 0, 0, 0, 0); }
       g.setAttribute('position', new THREE.BufferAttribute(new Float32Array(v), 3)); g.setAttribute('color', new THREE.BufferAttribute(new Float32Array(col), 3));
-      return new THREE.Mesh(g, new THREE.MeshBasicMaterial({ vertexColors: true, transparent: true, opacity: 0.16, blending: THREE.AdditiveBlending, depthWrite: false, side: THREE.DoubleSide }));
+      return new THREE.Mesh(g, new THREE.MeshBasicMaterial({ vertexColors: true, transparent: true, opacity: 0.16, blending: THREE.AdditiveBlending, depthWrite: false, side: THREE.DoubleSide, forceSinglePass: true }));
     });
     this.fan.visible = false;
     this.head.add(this.fan);
